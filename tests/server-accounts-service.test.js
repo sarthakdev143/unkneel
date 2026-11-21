@@ -144,7 +144,7 @@ test('signInGoogle: creates the account (no access clock: lean_until stays 0), m
   const g = fakeConn();
   const { guestToken } = t.accounts.bindHello(g);
   const guestRow = t.store.getProfile(t.accounts.ensureProfile(g));
-  t.store.updateProfile(guestRow.id, { xp: 900, heldXp: 600, matches: 2, humanMatches: 1, wins: 1, kills: 14, deaths: 9, assists: 3, headshots: 4, shots: 300, hits: 120, lastMatchDay: 100 });
+  t.store.updateProfile(guestRow.id, { xp: 900, heldXp: 600, matches: 2, humanMatches: 1, wins: 1, kills: 14, deaths: 9, assists: 3, headshots: 4, shots: 300, hits: 120, lastMatchDay: 100, equipped: { camo: 'stock', title: 't_rifleman' }, loadouts: [{ primary: 'longbow', secondary: 'judge', tactical: 'smoke' }] });
   t.store.addWeaponKills(guestRow.id, { kr7: 10, knife: 4 });
   t.store.setChallenge(guestRow.id, 'd2026-11-14', 'd_kills', 14, 0);
 
@@ -162,6 +162,8 @@ test('signInGoogle: creates the account (no access clock: lean_until stays 0), m
   assert.equal(acct.lastMatchDay, 100);
   assert.deepEqual(Object.fromEntries(t.store.weaponKills(acct.id).map((r) => [r.weapon, r.kills])), { kr7: 10, knife: 4 });
   assert.equal(t.store.getProfile(guestRow.id).mergedInto, acct.id);
+  assert.deepEqual(acct.equipped, { camo: 'stock', title: 't_rifleman' }, 'a new account keeps what its guest wore');
+  assert.deepEqual(acct.loadouts, [{ primary: 'longbow', secondary: 'judge', tactical: 'smoke' }], 'and its loadouts');
   assert.deepEqual(t.store.getChallenges(guestRow.id, ['d2026-11-14']), [], 'the guest challenges are gone');
   assert.deepEqual(verifySession(secretOf(t.accounts), out.sessionToken, Math.floor(t.clock.now / 1000)), { profileId: acct.id, epoch: 0 });
   assert.equal(t.accounts.sessionFromCookie(`${SESSION_COOKIE}=${out.sessionToken}; other=1`), acct.id);
@@ -193,6 +195,20 @@ test('signInGoogle: a returning account on a new device merges that new guest in
   assert.equal(row.kills, 7);
   assert.equal(row.streakDays, 2);
   assert.equal(row.lastLoginDay, 9);
+});
+
+test('signInGoogle: an account that has its own finish, title and loadouts keeps them over the picks of the guest it absorbs', async () => {
+  const t = await testAccounts();
+  const first = await t.accounts.signInGoogle(credential(t));
+  const mine = { equipped: { camo: 'slate', title: 't_operator' }, loadouts: [{ primary: 'kr7', secondary: 'p9', tactical: 'flash' }] };
+  t.store.updateProfile(first.profileId, { xp: 5000, ...mine });
+  const device = fakeConn();
+  const { guestToken } = t.accounts.bindHello(device);
+  t.store.updateProfile(t.accounts.ensureProfile(device), { xp: 300, equipped: { camo: 'sand', title: 't_rifleman' }, loadouts: [{ primary: 'longbow', secondary: 'judge', tactical: 'smoke' }] });
+  await t.accounts.signInGoogle(credential(t), guestToken);
+  const row = t.store.getProfile(first.profileId);
+  assert.deepEqual(row.equipped, mine.equipped, 'the account’s own finish and title win');
+  assert.deepEqual(row.loadouts, mine.loadouts, 'and its own loadouts');
 });
 
 test('rebindGuest: two connections of one guest both become the account and both get a profile; another guest is untouched', async () => {
@@ -324,7 +340,7 @@ test('signInDev: refused unless dev login is switched on (DEV_LOGIN=1), and alwa
   assert.equal(row.name, 'Rook');
 });
 
-test('profileView: a level-5 account owns every unlock up to 5 and has 2 loadout slots; a level-5 guest owns none but shows its level; 3 daily + 2 weekly challenges with endsAt', async () => {
+test('profileView: a level-5 account owns every unlock up to 5 and has 2 loadout slots; a level-5 guest too (its row and its level are kept by the server: the same gates); 3 daily + 2 weekly challenges with endsAt', async () => {
   const t = await testAccounts();
   const { profileId } = t.accounts.signInDev('Rook');
   t.store.updateProfile(profileId, { xp: totalXpFor(5) + 10, kills: 10, deaths: 5 });
@@ -354,7 +370,11 @@ test('profileView: a level-5 account owns every unlock up to 5 and has 2 loadout
   const gv = t.accounts.profileView(g.identity);
   assert.equal(gv.kind, 'guest');
   assert.equal(gv.level, 5);
-  assert.deepEqual(gv.owned, []);
+  assert.deepEqual(gv.owned.sort(), view.owned.sort(), 'a guest owns what its level has unlocked, as an account does');
+  assert.equal(gv.loadoutSlots, 2);
+  assert.deepEqual(gv.loadouts, []);
+  assert.deepEqual(gv.equipped, { camo: 'stock', card: 'card_basic', title: '' });
+  assert.equal(gv.referral, null, 'the invite link stays with accounts');
   assert.equal(gv.challenges.length, 5);
   t.accounts.sendProfile(g);
   assert.equal(profiles(g).at(-1).level, 5);

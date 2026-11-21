@@ -12,7 +12,7 @@ import { createSounds } from './sounds.js';
 import { createKeys } from './keys.js';
 import { createToasts } from './toasts.js';
 import { createNoticeGate } from './notices.js';
-import { uiScale, ownTeamKey, createSlotModel, panelGround, panelBackdrop } from './model.js';
+import { uiScale, ownTeamKey, createSlotModel, panelGround, panelBackdrop, closeScope, closesOnSpawn, closesOnLive } from './model.js';
 import { createMenuScreen } from './screenMenu.js';
 import { createLobbyScreen } from './screenLobby.js';
 import { createLoadingScreen } from './screenLoading.js';
@@ -76,7 +76,8 @@ export function createShell() {
   let resizeObserver = null;
   let chatOpen = false;
   let pauseOpenedAt = -Infinity;
-  let loadoutOpenedDead = false;
+  /** A LOCAL_DIED since the last spawn: the next LOCAL_SPAWNED is a respawn, not a pre-round re-equip. */
+  let deathSeen = false;
   let blurOn = false;
   let returnFocus = null;
   let dismissedJoin = null;
@@ -210,7 +211,6 @@ export function createShell() {
     const at = stack.indexOf(name);
     if (at >= 0) stack.length = at;
     stack.push(name);
-    if (name === 'loadout') loadoutOpenedDead = inMatch() && ctx.game?.getLocalView?.()?.alive === false;
     mount(view, panelHost);
     announce();
     focusEl(view.focusTarget?.() || view.el.querySelector('[data-autofocus]') || view.el.querySelector('.sh-dialog') || view.el);
@@ -219,6 +219,8 @@ export function createShell() {
 
   /** @param {boolean} byUser the close came from a click or key press */
   function closePanel(byUser) {
+    // The board closed while dead: straight back to the death card (and the held respawn), never the Pause.
+    if (closeScope(top(), { inMatch: inMatch(), dead: ctx?.game?.getLocalView?.()?.alive === false }) === 'all') return closeEvery(byUser);
     const name = stack.pop();
     if (!name) return;
     unmount(panels[name]);
@@ -234,11 +236,16 @@ export function createShell() {
   }
 
   function closeAll() {
+    closeEvery(false);
+  }
+
+  /** @param {boolean} byUser */
+  function closeEvery(byUser) {
     if (stack.length === 0) return;
     unmount(panels[top()]);
     stack.length = 0;
     announce();
-    afterLastPanel(false);
+    afterLastPanel(byUser);
   }
 
   function afterLastPanel(byUser) {
@@ -337,6 +344,9 @@ export function createShell() {
         // Panels belong to the screen they were opened over; only a running match keeps them.
         const stays = (p.state === 'preround' || p.state === 'live') && (p.prev === 'preround' || p.prev === 'live');
         if (stack.length > 0 && !stays) closeAll();
+        // The board taken into the pre-round closes when the round goes live (CONTRACT 9.12).
+        if (closesOnLive(p.prev, p.state, stack)) closeAll();
+        if (!stays) deathSeen = false;
         // The room as it stands now, not only as the last ROOM_STATE said (a screen can come up
         // on a room this shell never heard announced).
         setOwnTeam(p.state === 'menu' ? null : ownTeamKey(ctx.game?.getRoom?.(), ctx.game?.getLocalId?.()));
@@ -357,8 +367,15 @@ export function createShell() {
       on(EV.UI_CHAT_OPEN, (p) => {
         chatOpen = !!p.open;
       });
+      // A respawn after a death closes the board wherever it is in the stack (the server held the
+      // respawn while it was up, CONTRACT 9.12): a player is never alive behind it.
+      on(EV.LOCAL_DIED, () => {
+        deathSeen = true;
+      });
       on(EV.LOCAL_SPAWNED, () => {
-        if (top() === 'loadout' && loadoutOpenedDead && inMatch()) closePanel(false);
+        const afterDeath = deathSeen;
+        deathSeen = false;
+        if (closesOnSpawn(stack, { inMatch: inMatch(), afterDeath })) closeAll();
       });
       on(EV.TOAST, (p) => notices.push(p.text, p.kind, p.ms));
       // The first PROFILE of an account: its saved slot goes in use when this browser's kit is none of them.

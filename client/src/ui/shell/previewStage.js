@@ -24,6 +24,36 @@ const BASE_YAW = Math.PI / 2;
 const FIT_MARGIN = 1.08;
 
 /**
+ * The workbench's studio light (the stage's, and the arsenal card bake's: client/dev/arsenal.js):
+ * a warm key from the upper left, a cool rim from behind, a soft front fill; without the studio
+ * environment (`room` false) a sky / floor fill too, so the metal is not black (no PMREM pass).
+ * @param {THREE.Scene} scene @param {boolean} room
+ */
+export function addStudioLights(scene, room) {
+  const key = new THREE.DirectionalLight(0xfff0dc, 4.4);
+  key.position.set(-2.2, 3.2, 3.0);
+  const rim = new THREE.DirectionalLight(0xc8dcff, 3.6);
+  rim.position.set(2.6, 1.8, -3.2);
+  const fill = new THREE.DirectionalLight(0xe8ecf2, 0.9);
+  fill.position.set(1.5, -0.6, 2.8);
+  scene.add(key, rim, fill);
+  if (!room) scene.add(new THREE.HemisphereLight(0xdfe6ee, 0x2a2622, 2.2));
+}
+
+/**
+ * The PMREM studio environment (RoomEnvironment) the workbench reflects.
+ * @param {THREE.WebGLRenderer} renderer @param {number} [size] @returns {THREE.WebGLRenderTarget}
+ */
+export function studioEnvironment(renderer, size) {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const studio = new RoomEnvironment();
+  const env = pmrem.fromScene(studio, 0.03, 0.1, 100, { size: Number(size) > 0 ? Number(size) : 128 });
+  studio.dispose?.();
+  pmrem.dispose();
+  return env;
+}
+
+/**
  * @param {HTMLElement} host the viewport element; the canvas fills it
  * @param {{pixelRatio?: number, antialias?: boolean, env?: 'room'|'fill', envSize?: number, onLost?: () => void}} [opts]
  *   from model.stageQuality (the defaults are its cheapest)
@@ -53,27 +83,13 @@ export function createPreviewStage(host, opts = {}) {
   const holder = new THREE.Group();
   pivot.add(holder);
   scene.add(pivot);
-  // Three-point studio light: warm key from the upper left, cool rim from behind, soft front fill.
-  const key = new THREE.DirectionalLight(0xfff0dc, 4.4);
-  key.position.set(-2.2, 3.2, 3.0);
-  const rim = new THREE.DirectionalLight(0xc8dcff, 3.6);
-  rim.position.set(2.6, 1.8, -3.2);
-  const fill = new THREE.DirectionalLight(0xe8ecf2, 0.9);
-  fill.position.set(1.5, -0.6, 2.8);
-  scene.add(key, rim, fill);
   const room = opts.env === 'room';
-  // Without the studio environment: a sky / floor fill so the metal is not black (no PMREM pass).
-  const sky = room ? null : new THREE.HemisphereLight(0xdfe6ee, 0x2a2622, 2.2);
-  if (sky) scene.add(sky);
+  addStudioLights(scene, room);
   /** The PMREM studio, built once, when the first weapon arrives (its programs compile with it). */
   let env = null;
   function ensureEnvironment() {
     if (!room || env) return;
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    const studio = new RoomEnvironment();
-    env = pmrem.fromScene(studio, 0.03, 0.1, 100, { size: Number(opts.envSize) > 0 ? Number(opts.envSize) : 128 });
-    studio.dispose?.();
-    pmrem.dispose();
+    env = studioEnvironment(renderer, opts.envSize);
     scene.environment = env.texture;
   }
 

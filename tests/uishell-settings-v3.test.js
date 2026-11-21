@@ -241,10 +241,10 @@ test('controls: one list in four groups, Combat first with Reload third; one act
   }
   for (const def of ACTIONS) assert.equal((seen.get(def.action) || []).length, 1, `${def.action}: ${JSON.stringify(seen.get(def.action))}`);
   const labels = (id) => groups[id].map((r) => r.label);
-  assert.deepEqual(labels('combat'), ['Fire', 'Aim down sights', 'Reload', 'Melee', 'Lethal', 'Tactical']);
+  assert.deepEqual(labels('combat'), ['Fire', 'Aim down sights', 'Reload', 'Quick knife', 'Frag', 'Tactical']);
   assert.equal(groups.combat[2].id, 'reload', 'Reload is the third line of the list');
   assert.deepEqual(labels('movement'), ['Move forward', 'Strafe left', 'Move back', 'Strafe right', 'Sprint', 'Crouch / Slide', 'Jump', 'Lean left', 'Lean right', 'Look']);
-  assert.deepEqual(labels('weapons'), ['Primary weapon', 'Secondary weapon', 'Melee weapon', 'Switch weapon', 'Next weapon', 'Previous weapon', 'Zoom in', 'Zoom out']);
+  assert.deepEqual(labels('weapons'), ['Primary', 'Sidearm', 'Knife', 'Switch weapon', 'Next weapon', 'Previous weapon', 'Zoom in', 'Zoom out']);
   assert.deepEqual(labels('interface'), ['Scoreboard', 'Chat (all)', 'Chat (team)', 'Loadout', 'Mute sound', 'Pause']);
   assert.equal(groups.movement.at(-1).fixed, 'Mouse');
   assert.equal(groups.interface.at(-1).fixed, 'Esc');

@@ -1,4 +1,4 @@
-// Real-browser check of the v3 Post-match, Loadout and Profile (CONTRACT 9.12): the keyboard and a
+// Real-browser check of the v3 Post-match and Profile (CONTRACT 9.12; the Loadout's is tools/loadout-v4-check.mjs): the keyboard and a
 // gamepad reach every control, Enter / A selects, Esc / B goes back, no text field traps the d-pad,
 // the first focus is sensible and Tab follows the screen. Keys are pressed for real, and a pad is
 // played the way client/src/core/input.js plays it: the d-pad and B as a synthetic keydown dispatched
@@ -186,72 +186,7 @@ await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu',
 await page.waitForFunction(() => window.__bl?.ctx?.net?.getStatus?.() === 'open', null, { timeout: 60000 });
 await sleep(800);
 
-await open('loadout');
-check('Loadout: opens on PRIMARY', (await d.active()) === 'kit:primary', await d.active());
-const kitWalk = [];
-for (let i = 0; i < 6; i++) {
-  await d.pad('ArrowDown');
-  kitWalk.push(await d.active());
-}
-check('PAD: the d-pad walks the kit and stops on DONE', kitWalk.join(',') === 'kit:secondary,kit:tactical,kit:camo,kit:presets,Done,Done', kitWalk.join(','));
-for (let i = 0; i < 6; i++) await d.press('ArrowUp');
-check('Loadout: Up from PRIMARY reaches the slot row', await page.evaluate(() => document.activeElement?.classList.contains('sh-slot')), await d.active());
-await d.pad('ArrowRight');
-const slotRight = await page.evaluate(() => [document.activeElement?.dataset?.slot, document.activeElement?.getAttribute('aria-disabled'), document.querySelector('.sh-loadout__why')?.textContent]);
-check('PAD: d-pad Right walks the slot row onto a shut slot, which says why', slotRight[0] === '1' && slotRight[1] === 'true' && !!slotRight[2], slotRight.join(' / '));
-await d.press('ArrowRight');
-check('Loadout: Right again reaches slot 3', (await page.evaluate(() => document.activeElement?.dataset?.slot)) === '2', '');
-await d.press('ArrowLeft');
-await d.pad('ArrowLeft');
-check('Loadout: Left walks back to slot 1', (await page.evaluate(() => document.activeElement?.dataset?.slot)) === '0', '');
-await d.pad('ArrowDown');
-check('PAD: d-pad Down from the slot row comes back to PRIMARY', (await d.active()) === 'kit:primary', await d.active());
-// The sidearm and the tactical lists, as the primary's.
-const kitOf = (slot) => page.evaluate((s) => window.__bl.ctx.game.getLoadout?.()?.[s] || window.__bl.ctx.settings.get('loadout')?.[s], slot);
-for (const [slot, line] of [
-  ['secondary', 'kit:secondary'],
-  ['tactical', 'kit:tactical'],
-]) {
-  await d.pad('ArrowDown');
-  const was = await kitOf(slot);
-  await d.padA();
-  check(`Loadout: A on ${slot.toUpperCase()} lists its choices, the focus on the one equipped`, (await d.active()) === was && (await d.shown('.sh-loadout__list')), `${await d.active()} / ${was}`);
-  await d.pad('ArrowDown');
-  if ((await d.active()) === 'Back') await d.pad('ArrowUp');
-  if ((await d.active()) === was) await d.pad('ArrowUp');
-  const next = await d.active();
-  await d.padA();
-  await sleep(400);
-  check(`PAD: A equips the ${slot} and comes back to its line`, (await kitOf(slot)) === next && (await d.active()) === line, `${await kitOf(slot)} / ${await d.active()}`);
-}
-await d.pad('ArrowUp');
-await d.pad('ArrowUp');
-const before = await page.evaluate(() => window.__bl.ctx.game.getLoadout?.()?.primary || window.__bl.ctx.settings.get('loadout')?.primary);
-await d.press('Enter');
-check('Loadout: Enter on PRIMARY lists the primaries, the focus on the one equipped', (await d.active()) === before && (await d.shown('.sh-loadout__list')), `${await d.active()} / ${before}`);
-await d.pad('ArrowDown');
-const pick = await d.active();
-check('Loadout: the row on focus is the picture, against the one equipped', (await page.evaluate(() => document.querySelector('.sh-loadout__stats')?.classList.contains('has-specs'))) && pick !== before, pick);
-await d.padA();
-await sleep(400);
-const after = await page.evaluate(() => window.__bl.ctx.game.getLoadout?.()?.primary || window.__bl.ctx.settings.get('loadout')?.primary);
-check('PAD: A equips it and comes back to PRIMARY', after === pick && (await d.active()) === 'kit:primary', `${after} / ${await d.active()}`);
-await d.press('ArrowDown');
-await d.press('ArrowDown');
-await d.press('ArrowDown');
-await d.press('Enter');
-check('Loadout: Enter on CAMO opens the camo row, the focus on a swatch', await page.evaluate(() => document.activeElement?.classList.contains('sh-camo')), await d.active());
-await d.pad('ArrowRight');
-check('PAD: d-pad Right walks the swatches', await page.evaluate(() => document.activeElement?.classList.contains('sh-camo')), await d.active());
-await d.pad('ArrowUp');
-check('PAD: d-pad Up closes the row onto CAMO', (await d.active()) === 'kit:camo' && !(await d.shown('.sh-loadout__camos')), await d.active());
-await d.press('ArrowDown');
-await d.press('Enter');
-check('Loadout: Enter on PRESETS lists them', await d.shown('.sh-loadout__presets'), await d.active());
-await d.pad('Escape');
-check('PAD: B goes back to PRESETS (the page stays open)', (await d.active()) === 'kit:presets' && (await panel()) === 'loadout', await d.active());
-await d.pad('Escape');
-check('PAD: B at the kit closes the page', (await panel()) === null, String(await panel()));
+// The Loadout (the Arsenal Board) has its own check: tools/loadout-v4-check.mjs.
 
 await open('profile');
 check('Profile: opens on CAREER, Career on show', (await d.active()) === 'Career' && (await d.shown('.sh-prof__page[data-page="career"]')), await d.active());
@@ -310,13 +245,10 @@ await page.close();
     await sleep(500);
     const over = await pm.evaluate(() => [window.__bl.ctx.shell.getPanel(), document.querySelector('.sh-loadout')?.dataset.ground]);
     check('Death card: [L] Change loadout opens the loadout over the match', over[0] === 'loadout' && over[1] === 'match', over.join(' / '));
-    check('Death card: the loadout opens on PRIMARY', (await md.active()) === 'kit:primary', await md.active());
-    await md.pad('ArrowDown');
-    await md.padA();
-    check('PAD: from the death card, A on SIDEARM lists its choices', await md.shown('.sh-loadout__list'), await md.active());
+    const primary = await pm.evaluate(() => window.__bl.ctx.game.getLoadout()?.primary);
+    check('Death card: the loadout opens on the primary in use', (await md.active()) === primary, `${await md.active()} / ${primary}`);
     await md.pad('Escape');
-    await md.pad('Escape');
-    check('PAD: B, B: back to the kit, then the page closes (back to the match)', (await pm.evaluate(() => window.__bl.ctx.shell.getPanel())) === null, '');
+    check('PAD: B closes the page (back to the match)', (await pm.evaluate(() => window.__bl.ctx.shell.getPanel())) === null, '');
   }
   check('Match: no page errors', merr.length === 0, merr.slice(0, 2).join(' | '));
   await pm.close();
@@ -358,15 +290,6 @@ for (const [w, h] of [
   await pb.goto(`${base}/?mute=1`);
   await pb.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu', null, { timeout: 120000 });
   await sleep(800);
-  await pb.evaluate(() => window.__bl.exec('shell.panel', 'loadout'));
-  await sleep(500);
-  for (let i = 0; i < 5; i++) await bd.pad('ArrowDown');
-  check(`${tag} loadout: the walk to DONE keeps it in view`, (await bd.active()) === 'Done' && (await inView(pb)), await bd.active());
-  for (let i = 0; i < 2; i++) await bd.pad('ArrowUp');
-  await bd.padA();
-  check(`${tag} loadout: the camo row opened under the picture comes into view`, (await pb.evaluate(() => document.activeElement?.classList.contains('sh-camo'))) && (await inView(pb)), await bd.active());
-  await bd.pad('Escape');
-  await bd.pad('Escape');
   await pb.evaluate(() => window.__bl.exec('shell.panel', 'profile'));
   await sleep(500);
   await bd.pad('ArrowDown');

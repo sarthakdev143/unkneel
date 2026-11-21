@@ -157,8 +157,8 @@ function rewardsPanel(ctx, shell) {
     const shown = progress.unlocked.slice(0, TIMING.MAX_UNLOCK_CARDS);
     tiles = shown.map((id) => {
       const tile = unlockTile({ status: true });
-      // A guest reaches the level but keeps the unlock only by signing in (or locally, when sign-in is unset).
-      tile.update(UNLOCK_BY_ID[id], progress.held ? 'held' : unlockState(id, profile) === 'equipped' ? 'equipped' : 'owned', config);
+      // A guest's unlock is usable at once, as an account's: the server keeps its row and its level.
+      tile.update(UNLOCK_BY_ID[id], unlockState(id, profile) === 'equipped' ? 'equipped' : 'owned', config);
       return { tile, t: -1 };
     });
     unlockRow.replaceChildren(...tiles.map((x) => x.tile.el));

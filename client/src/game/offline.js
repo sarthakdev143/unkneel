@@ -6,7 +6,7 @@
 // serverEvents.js, so every other module sees exactly what it sees online.
 
 import {
-  DT, PHASE, TEAM, PFLAG, ZONE, HIT_KIND, RAY, MEDAL, SCORE, MAX_PLAYERS, HEALTH_MAX, REGEN_DELAY, REGEN_RATE, RESPAWN_DELAY,
+  DT, PHASE, TEAM, PFLAG, ZONE, HIT_KIND, RAY, MEDAL, SCORE, MAX_PLAYERS, HEALTH_MAX, REGEN_DELAY, REGEN_RATE, RESPAWN_DELAY, RESPAWN_HOLD_MAX,
   SPAWN_PROTECTION, KILL_PLANE_MARGIN, PROJECTILE_RADIUS, MULTIKILL_WINDOW, LONGSHOT_DISTANCE, SWEEP_EVERY_KILLS, SWEEP_DURATION, MOVE,
 } from '../../../shared/constants.js';
 import { defaultRoomSettings } from '../../../shared/protocol.js';
@@ -53,6 +53,9 @@ export function createOfflineAuthority(g) {
   let nextProjId = 1;
   let spawnIndex = 0;
   let respawnAt = 0;
+  /** The board is up after a death (session holdRespawn): the respawn waits, up to RESPAWN_HOLD_MAX after it. */
+  let holdRespawn = false;
+  let diedAt = 0;
   let hurtAt = -1e9;
   let firstBlood = false;
   let lastKillAt = -1e9;
@@ -214,6 +217,8 @@ export function createOfflineAuthority(g) {
     killVector(s.x, s.z, sx, sz, cause);
     killPlayerState(s);
     respawnAt = now() + RESPAWN_DELAY * 1000;
+    diedAt = now();
+    holdRespawn = false;
     const row = rows.get(LOCAL_ID);
     row.deaths += 1;
     row.streak = 0;
@@ -406,7 +411,8 @@ export function createOfflineAuthority(g) {
     if (expired) g.applySmokes(smokes.slice(), time);
     if (s.alive) {
       if (s.health < HEALTH_MAX && time - hurtAt >= REGEN_DELAY * 1000) s.health = Math.min(HEALTH_MAX, s.health + REGEN_RATE * DT);
-    } else if (g.local.hasEntity() && time >= respawnAt) {
+    } else if (g.local.hasEntity() && time >= respawnAt && (!holdRespawn || time >= diedAt + RESPAWN_HOLD_MAX * 1000)) {
+      holdRespawn = false;
       spawnLocal(false);
     }
     for (const d of dummies) {
@@ -440,6 +446,10 @@ export function createOfflineAuthority(g) {
     start,
     spawnLocal,
     afterStep,
+    /** @param {boolean} on honoured only while the local player is dead */
+    holdRespawn(on) {
+      holdRespawn = on === true && g.local.hasEntity() && !local().alive;
+    },
     /** Dev commands (`game.hurt`, `game.kill`, `game.respawn`): poke the local player. */
     hurt(amount) {
       const s = local();

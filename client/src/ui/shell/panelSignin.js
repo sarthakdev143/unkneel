@@ -11,7 +11,7 @@ import { mountGoogleButton } from './googleButton.js';
 /** What signing in gives: your progress kept, nothing more to play (every bit of the game is free). */
 const BENEFITS = [
   ['user', 'Keep your level, XP and stats on any device'],
-  ['star', 'Equip the camos, cards and titles you unlock'],
+  ['star', 'Your finishes, cards and titles on every device'],
   ['check', 'Daily and weekly challenges count'],
 ];
 

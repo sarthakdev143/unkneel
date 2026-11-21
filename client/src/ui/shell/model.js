@@ -5,7 +5,7 @@ import { ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH, TEAM, TEAM_NAMES, MODE_NAMES, GAM
 import { UNLOCK_BY_ID, UNLOCKS, levelInfo, totalXpFor } from '../../../../shared/progression.js';
 import { causeName } from '../../../../shared/weapons.js';
 import { sanitizeName } from '../../../../shared/protocol.js';
-import { sanitizeLoadout, loadoutsEqual } from '../../../../shared/loadouts.js';
+import { sanitizeLoadout, loadoutsEqual, LOADOUT_SLOT_DEFAULTS } from '../../../../shared/loadouts.js';
 
 /**
  * What a full-screen panel stands on: a running match (preround, live) stays behind a dark
@@ -603,7 +603,8 @@ export function careerRows(stats) {
 export function unlockNote(state, level, config) {
   const unset = signInUnset(config);
   if (state === 'locked') return unset ? `Unlocks at level ${level}` : `Level ${level}`;
-  if (state === 'held') return unset ? 'Progress is kept on this browser' : 'Sign in to keep';
+  // Held: a guest with no row yet (it has earned nothing, I1) reached the level but owns only what it wears.
+  if (state === 'held') return 'Play a match to wear it';
   if (state === 'equipped') return 'Equipped';
   return '';
 }
@@ -672,16 +673,16 @@ export function readySummary(players, hostId) {
 const SLOT_LEVELS = [1, 5, 15];
 
 /**
- * The three loadout slots: open, held (a guest reached the level: kept once signed in) or locked.
+ * The three loadout slots: open or locked. A guest's slots open by its level as an account's do (the
+ * server keeps both rows and says how many, `loadoutSlots`); a shut one says the level that opens it.
  * @param {import('../../../../shared/types.js').ProfileView|null} profile
- * @returns {Array<{state: 'open'|'locked'|'held', note: string}>}
+ * @returns {Array<{state: 'open'|'locked', note: string}>}
  */
 export function slotStates(profile, config) {
   const unset = signInUnset(config);
   return SLOT_LEVELS.map((level, i) => {
     if (i === 0) return { state: 'open', note: '' };
-    if (profile && profile.kind === 'account' && profile.loadoutSlots > i) return { state: 'open', note: '' };
-    if (profile && profile.kind !== 'account' && profile.level >= level) return { state: 'held', note: unset ? 'Progress is kept on this browser' : 'Sign in to keep' };
+    if (profile && profile.loadoutSlots > i) return { state: 'open', note: '' };
     return { state: 'locked', note: unset ? `Unlocks at level ${level}` : `Level ${level}` };
   });
 }
@@ -730,14 +731,47 @@ export function slotSaver(save, { wait = 1200, timers = { setTimeout: (fn, ms) =
  * Which loadout slot an account is editing, and when a change may be saved into it (I2). One per
  * page (the shell's): the first PROFILE of an account picks the slot whose saved loadout is the
  * one in use; if none is, slot 1's saved loadout is put in use (the server wins over this
- * browser); an empty slot takes the kit in use. Nothing is saved into a slot before that, so a
- * second device never overwrites the server's slot 1 with its local kit.
+ * browser); an empty slot 1 takes the kit in use. Nothing is saved into a slot before that, so a
+ * second device never overwrites the server's slot 1 with its local kit. A slot tab puts that slot's
+ * saved loadout in use, or, while it is empty, its default (LOADOUT_SLOT_DEFAULTS: 2 CQB, 3 Recon).
  */
+/**
+ * Closing the top panel in a match (CONTRACT 9.12): the loadout board closed while the local player is
+ * dead closes every panel, back to the death card (the held respawn follows), never to the Pause it
+ * was opened from. @param {string|null} top @param {{inMatch: boolean, dead: boolean}} at
+ * @returns {'all'|'top'}
+ */
+export function closeScope(top, at) {
+  return top === 'loadout' && at.inMatch && at.dead ? 'all' : 'top';
+}
+
+/**
+ * A respawn after a death (not a pre-round re-equip) with the loadout board anywhere in the stack
+ * closes every panel: a player is never alive behind the board (the hold's cap, or a release that lost
+ * the race). @param {string[]} stack @param {{inMatch: boolean, afterDeath: boolean}} at
+ */
+export function closesOnSpawn(stack, at) {
+  return at.inMatch && at.afterDeath && stack.includes('loadout');
+}
+
+/**
+ * The pre-round turning live with the loadout board up (opened by L for the pre-round) closes every
+ * panel: the pick already went in (a pre-round change re-equips in place, and that body plays on), and
+ * a player must never be alive, frozen and blind behind the board. The close has no gesture, so the
+ * pointer is not taken back: the HUD's "Click to resume" is up, and that click only takes it back.
+ * @param {string} prev @param {string} state @param {string[]} stack
+ */
+export function closesOnLive(prev, state, stack) {
+  return prev === 'preround' && state === 'live' && stack.includes('loadout');
+}
+
 export function createSlotModel() {
   let index = 0;
-  /** Has this page's account had its slot picked? (Signing out reloads the page; a rename must not re-sync.) */
+  /** Has this page's profile had its slot picked, and as which kind? (A guest who signs in is synced again, as the account; a rename is not.) */
   let synced = false;
-  const account = (profile) => !!profile && profile.kind === 'account';
+  let syncedKind = '';
+  /** A profile the server keeps slots for: an account's or a guest's (not a degraded view). */
+  const account = (profile) => !!profile && !profile.degraded && (profile.kind === 'account' || profile.kind === 'guest');
   const saved = (profile, i) => (Array.isArray(profile.loadouts) && profile.loadouts[i] ? sanitizeLoadout(profile.loadouts[i]) : null);
   const open = (profile, i) => slotStates(profile)[i]?.state === 'open';
   return {
@@ -752,11 +786,13 @@ export function createSlotModel() {
     sync(profile, inUse) {
       if (!account(profile)) {
         synced = false;
+        syncedKind = '';
         index = 0;
         return null;
       }
-      if (synced) return null;
+      if (synced && profile.kind === syncedKind) return null;
       synced = true;
+      syncedKind = profile.kind;
       const cur = sanitizeLoadout(inUse);
       for (let i = 0; i < SLOT_LEVELS.length; i++) {
         if (open(profile, i) && loadoutsEqual(saved(profile, i), cur)) {
@@ -768,14 +804,14 @@ export function createSlotModel() {
       return saved(profile, 0);
     },
     /**
-     * A slot tab.
-     * @returns {{apply: import('../../../../shared/types.js').Loadout|null}|null} null = refused
+     * A slot tab: its saved loadout, or its default while it is empty.
+     * @returns {{apply: import('../../../../shared/types.js').Loadout}|null} null = refused
      */
     pick(i, profile) {
       if (!account(profile) || !open(profile, i) || i === index) return null;
       index = i;
       synced = true;
-      return { apply: saved(profile, i) };
+      return { apply: saved(profile, i) || { ...LOADOUT_SLOT_DEFAULTS[i] } };
     },
     /** May this loadout be saved into the slot (an account's known, open slot, and a real change)? */
     shouldSave(profile, loadout) {
@@ -787,7 +823,7 @@ export function createSlotModel() {
 
 /** Which unlock leads among those of one level: the picture worth chasing first. */
 const NEXT_ORDER = { camo: 0, card: 1, slot: 2, title: 3, badge: 4 };
-const NEXT_NOUN = { camo: 'camo', card: 'card', title: 'title', badge: 'badge' };
+const NEXT_NOUN = { camo: 'finish', card: 'card', title: 'title', badge: 'badge' };
 
 /**
  * The next unlock past the level this XP reaches, and the XP still to go (B6: the "one more
@@ -810,7 +846,7 @@ export function nextUnlock(xp) {
 }
 
 /** What a stop on the level track calls each kind of unlock. */
-const TRACK_KIND = { camo: 'Camo', card: 'Player card', title: 'Title', slot: 'Loadout', badge: 'Badge' };
+const TRACK_KIND = { camo: 'Finish', card: 'Player card', title: 'Title', slot: 'Loadout', badge: 'Badge' };
 /** How many levels ahead the home menu's track shows, and where on the road the stops sit (0..1). */
 export const TRACK_STOPS = 4;
 const TRACK_FIRST = 0.08;
@@ -854,7 +890,7 @@ export function levelTrack(xp) {
   return { level: info.level, into: info.into, need: info.need, max: stops.length === 0, fill, stops };
 }
 
-/** "Crimson camo · 3,400 XP" @param {ReturnType<typeof nextUnlock>} next */
+/** "Crimson finish · 3,400 XP" @param {ReturnType<typeof nextUnlock>} next */
 export function nextUnlockLine(next) {
   return next ? `${next.label} · ${formatXp(next.xp)} XP` : '';
 }

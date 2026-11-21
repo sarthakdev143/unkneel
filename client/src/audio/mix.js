@@ -486,6 +486,20 @@ export function reloadTimeline(def, empty, shells = 0) {
   return cues;
 }
 
+/**
+ * The sound of equipping an item on the Arsenal Board (CONTRACT 9.12): its own mechanism, the charging
+ * handle of a rifle, the pump of the shotgun, the bolt of the sniper, the feed cover of the machine gun,
+ * the slide of the pistol, the cylinder of the revolver, a grenade's pin. null: no sound of its own.
+ */
+const EQUIP_FOLEY = Object.freeze({
+  kr7: 'charge:rifle', warden: 'charge:rifle', vesper: 'charge:smg', hammer: 'cycle:pump', longbow: 'bolt:close', bulwark: 'belt:close',
+  p9: 'release:pistol', judge: 'cyl:close', flash: 'pin_pull', smoke: 'pin_pull',
+});
+/** @param {any} id a weapon or tactical id @returns {string|null} a catalogue sound id */
+export function equipFoley(id) {
+  return typeof id === 'string' && Object.hasOwn(EQUIP_FOLEY, id) ? EQUIP_FOLEY[id] : null;
+}
+
 /** Dry-fire and draw families by hold pose. */
 export function handlingFamily(def) {
   return def && def.slotType === 'secondary' ? 'pistol' : 'rifle';

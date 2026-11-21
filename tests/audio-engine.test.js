@@ -775,6 +775,12 @@ test('wiring: movement, hits, grenades and match flow', () => {
 
   w.events.emit(EV.UI_SOUND, { id: 'click' });
   assert.deepEqual(w.calls.ui, ['click']);
+  // An equip on the Arsenal Board: the weapon's own bolt, at the interface volume; an item without one is the confirm.
+  w.events.emit(EV.UI_SOUND, { id: 'equip', item: 'longbow' });
+  assert.equal(idOf(w.bank, last()), 'bolt:close');
+  assert.equal(last().bus, 'ui');
+  w.events.emit(EV.UI_SOUND, { id: 'equip', item: 'nope' });
+  assert.deepEqual(w.calls.ui, ['click', 'confirm']);
   w.events.emit(EV.COUNTDOWN, { seconds: 3, final: false });
   assert.equal(idOf(w.bank, last()), 'sting:countdown');
   assert.equal(last().bus, 'ui', 'the clock is information: interface volume, not music');

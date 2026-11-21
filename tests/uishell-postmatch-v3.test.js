@@ -415,3 +415,15 @@ test('v3 column: below 1000 px wide the focused control is kept in view, and an 
     globalThis.getComputedStyle = saved;
   }
 });
+
+test('post-match v3: a guest unlock is usable at once (the server lets a guest wear what its level unlocked): "New", not "Held"', opts, async () => {
+  await withPost({ progress: { kind: 'guest', level: 2, frac: 0.4 }, config: { google: '', support: '' } }, async ({ dom, screen, q, run, prog }) => {
+    assert.ok(prog.unlocked.length > 0, 'the fixture levels up into an unlock');
+    endSlam(dom, screen);
+    run(mod.post.YOU_MS + mod.timeline.buildTimeline(prog, 9000).total + 400);
+    const states = [...q('.sh-rw--unlocks').querySelectorAll('[data-state]')].map((n) => n.dataset.state);
+    assert.ok(states.length > 0, 'the unlock tiles say what each is to you');
+    assert.ok(states.every((st) => st === 'owned' || st === 'equipped'), states.join(','));
+    assert.doesNotMatch(textOf(q('.sh-rw--unlocks')), /Held/);
+  });
+});

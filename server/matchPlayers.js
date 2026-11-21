@@ -5,7 +5,7 @@
 // stepPlayer, with the movement-only idle step as the single exception.
 
 import {
-  DT, PHASE, HEALTH_MAX, REGEN_DELAY, REGEN_RATE, KILL_PLANE_MARGIN, FIRING_FLAG_MS, LAG_COMP_MAX_MS, PITCH_LIMIT,
+  DT, PHASE, HEALTH_MAX, REGEN_DELAY, REGEN_RATE, RESPAWN_HOLD_MAX, KILL_PLANE_MARGIN, FIRING_FLAG_MS, LAG_COMP_MAX_MS, PITCH_LIMIT,
   ANGLE_DECIMALS, ZONE, STEP_KIND, SPAWN_PROTECTION,
 } from '../shared/constants.js';
 import { clamp, roundTo, wrapAngle } from '../shared/math.js';
@@ -57,6 +57,8 @@ export function createMatchPlayer(match, roomPlayer) {
     lastSentButtons: 0,
     brain: null,
     respawnAt: 0,
+    /** Dead and on the loadout board: the respawn waits (room.holdRespawn), up to RESPAWN_HOLD_MAX after the death. */
+    holdRespawn: false,
     lastDamageAt: -1e9,
     damageLog: [],
     damageLogHead: 0,
@@ -114,6 +116,7 @@ export function spawnPlayer(match, p) {
   resetForSpawn(s, sp.x, sp.y, sp.z, sp.yaw, sanitizeLoadout(p.room.loadout));
   if (match.mode.armSpawn) match.mode.armSpawn(p);
   p.spawnedAt = match.time;
+  p.holdRespawn = false;
   flushCmdQueue(p.cmdQueue);
   clearDamageLog(p);
   p.lastDamageAt = -1e9;
@@ -271,7 +274,7 @@ export function stepRegenAndRespawn(match) {
     const s = p.state;
     if (s.alive) {
       if (s.health < HEALTH_MAX && time - p.lastDamageAt >= REGEN_DELAY * 1000) s.health = Math.min(HEALTH_MAX, s.health + REGEN_RATE * DT);
-    } else if (canSpawn && time >= p.respawnAt) {
+    } else if (canSpawn && time >= p.respawnAt && (!p.holdRespawn || time >= p.lastDeathAt + RESPAWN_HOLD_MAX * 1000)) {
       spawnPlayer(match, p);
     }
   }

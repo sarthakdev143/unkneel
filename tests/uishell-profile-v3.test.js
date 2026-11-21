@@ -185,6 +185,12 @@ test('profile v3: Down from the last line reaches the support link (a button); S
   });
   await withProfile({ profile: { kind: 'guest', level: 6, streakDays: 2 }, config: { google: 'g', support: '' } }, async ({ dom, q, opened }) => {
     assert.equal(textOf(q('.sh-prof__who')), 'Level 6 · Guest · Day 2 streak');
+  });
+  // A guest wears a title as an account does: the header shows it.
+  await withProfile({ profile: { kind: 'guest', level: 6, streakDays: 2, equipped: { camo: 'stock', card: 'card_basic', title: 't_rifleman' } }, config: { google: 'g', support: '' } }, async ({ q }) => {
+    assert.equal(textOf(q('.sh-prof__who')), 'Level 6 · Rifleman · Day 2 streak');
+  });
+  await withProfile({ profile: { kind: 'guest', level: 6, streakDays: 2 }, config: { google: 'g', support: '' } }, async ({ dom, q, opened }) => {
     assert.equal(shown(q('.sh-prof__signout')), false);
     assert.equal(shown(q('.sh-prof__support')), false, 'no support page: no link');
     for (let i = 0; i < 3; i++) dom.press('ArrowDown');
@@ -196,7 +202,7 @@ test('profile v3: Down from the last line reaches the support link (a button); S
   // Sign-in not set up: no SIGN IN, and the notes say where progress lives.
   await withProfile({ profile: { kind: 'guest', level: 6 }, config: { google: '', support: '' } }, async ({ q }) => {
     assert.equal(shown(q('.sh-prof__signin')), false);
-    assert.equal(textOf(q('.sh-prof__unlocknote')), 'Progress is kept on this browser.');
+    assert.equal(textOf(q('.sh-prof__unlocknote')), 'Press an unlocked finish, card or title to equip it.', 'a guest equips by its level too; no sign-in to offer');
   });
 });
 

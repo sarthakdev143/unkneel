@@ -30,17 +30,17 @@ const BINDINGS = [
   ['fire', 'Fire', 'combat', ['Mouse0'], ['LMB']],
   ['ads', 'Aim down sights', 'combat', ['Mouse2'], ['RMB']],
   ['reload', 'Reload', 'combat', ['KeyR'], ['R']],
-  ['weapon1', 'Primary weapon', 'combat', ['Digit1'], ['1']],
-  ['weapon2', 'Secondary weapon', 'combat', ['Digit2'], ['2']],
-  ['weapon3', 'Melee weapon', 'combat', ['Digit3'], ['3']],
+  ['weapon1', 'Primary', 'combat', ['Digit1'], ['1']],
+  ['weapon2', 'Sidearm', 'combat', ['Digit2'], ['2']],
+  ['weapon3', 'Knife', 'combat', ['Digit3'], ['3']],
   ['nextWeapon', 'Next weapon', 'combat', ['WheelDown'], ['Wheel down']],
   ['prevWeapon', 'Previous weapon', 'combat', ['WheelUp'], ['Wheel up']],
   ['zoomIn', 'Zoom in', 'combat', ['WheelUp'], ['Wheel up'], true, 'sniper scope only'],
   ['zoomOut', 'Zoom out', 'combat', ['WheelDown'], ['Wheel down'], true, 'sniper scope only'],
   ['swap', 'Switch weapon', 'combat', ['KeyX'], ['X'], true, 'back to the weapon you had before'],
-  ['lethal', 'Lethal', 'combat', ['KeyG'], ['G'], true, 'hold to cook'],
+  ['lethal', 'Frag', 'combat', ['KeyG'], ['G'], true, 'hold to cook'],
   ['tactical', 'Tactical', 'combat', ['KeyF'], ['F']],
-  ['melee', 'Melee', 'combat', ['KeyV'], ['V']],
+  ['melee', 'Quick knife', 'combat', ['KeyV'], ['V']],
   ['scoreboard', 'Scoreboard', 'ui', ['Tab'], ['Tab']],
   ['chat_all', 'Chat (all)', 'ui', ['Enter'], ['Enter']],
   ['chat_team', 'Chat (team)', 'ui', ['KeyY'], ['Y']],
@@ -239,7 +239,7 @@ export function createFixture(stage, opts = {}) {
       pushRoom();
     }),
     events.on(EV.UI_EQUIP, (p) => {
-      if (!profile || profile.kind !== 'account') return;
+      if (!profile) return;
       profile = { ...profile, equipped: { ...profile.equipped, [p.kind]: p.id } };
       events.emit(EV.PROFILE, { profile });
     }),
@@ -369,13 +369,14 @@ export function makeProfile(o = {}) {
     need: info.need,
     heldXp: o.heldXp ?? 0,
     equipped: o.equipped || (account ? { camo: 'slate', card: 'card_dusk', title: 't_marksman' } : { camo: 'stock', card: 'card_basic', title: '' }),
-    owned: account ? UNLOCKS.filter((u) => u.level <= info.level).map((u) => u.id) : [],
+    // A guest owns, wears and keeps loadouts by its level as an account does (the server keeps its row).
+    owned: UNLOCKS.filter((u) => u.level <= info.level).map((u) => u.id),
     loadouts: account ? [
       { primary: 'kr7', secondary: 'p9', tactical: 'flash' },
       { primary: 'longbow', secondary: 'judge', tactical: 'smoke' },
       { primary: 'vesper', secondary: 'p9', tactical: 'flash' },
     ].slice(0, loadoutSlotsFor(info.level)) : [],
-    loadoutSlots: account ? loadoutSlotsFor(info.level) : 1,
+    loadoutSlots: loadoutSlotsFor(info.level),
     challenges: [...DAILY.map((c, i) => challenge(c, daily[i] ?? 0, 'daily')), ...WEEKLY.map((c, i) => challenge(c, weekly[i] ?? 0, 'weekly'))],
     streak: { days, bonusXp: days >= 2 ? Math.min(600, 100 * (days - 1)) : 0 },
     stats: o.stats || { matches: 64, wins: 31, kills: 1188, deaths: 941, assists: 302, headshots: 257, shots: 21940, hits: 6913, favWeapon: 'kr7' },

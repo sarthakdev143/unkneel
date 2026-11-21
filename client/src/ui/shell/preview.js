@@ -226,12 +226,8 @@ export const previews = {
           el.focus({ preventScroll: true });
         }
       }
-      // loadout:<id>: its slot's list opened, that item inspected against the one equipped.
-      if (item) {
-        const arm = root.querySelector(`.sh-arm[data-id="${item}"]`);
-        root.querySelector(`.sh-kit[data-kit="${arm?.dataset.slot}"]`)?.click();
-        arm?.focus();
-      }
+      // loadout:<id>: that card has the focus, previewed against the one equipped.
+      if (item) root.querySelector(`.sh-card[data-id="${item}"]`)?.focus();
       // Private room asks for a callsign (PLAY never does: it makes one up).
       if (view.script === 'invalid') {
         const field = root.querySelector('.sh-mid__callsign');
@@ -242,7 +238,7 @@ export const previews = {
       }
       if (view.script === 'map') root.querySelector('.sh-lobby__setupbtn')?.click();
       if (view.script === 'busy') fixture.setStatus('signing-in');
-      if (view.script === 'slot2') root.querySelectorAll('.sh-slot')[1]?.click();
+      if (view.script === 'slot2') root.querySelector('.sh-tab[data-slot="1"]')?.click();
       // The countdown starts on the screen's first frames: Cancel once it counts.
       // The doors of the settled post-match: the final scoreboard, the XP breakdown (focus on their lines).
       if (view.script === 'board') setTimeout(() => {

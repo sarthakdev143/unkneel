@@ -1,0 +1,456 @@
+// Loadout v4, the Arsenal Board (CONTRACT 9.12): every choice visible as a picture card, one click
+// equips and saves, hover or focus previews, the finish strip beside the gun, the frag and the knife
+// as "Always" tiles. The panel runs on the small DOM of tests/support/v3dom.js with keys.js
+// listening as the shell does (window, capture phase), so a key takes the real path; a pad's d-pad
+// and B are untrusted keydowns on the focused element and pad A an untrusted click (core/input.js).
+// The browser run is tools/loadout-v4-check.mjs.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import * as nodeModule from 'node:module';
+import { EV, createEventBus } from '../shared/events.js';
+import { PRIMARY_IDS, SECONDARY_IDS, TACTICAL_IDS, WEAPONS } from '../shared/weapons.js';
+import { LOADOUT_SLOT_DEFAULTS } from '../shared/loadouts.js';
+import { installDom, textOf, focusName } from './support/v3dom.js';
+
+const canStubCss = typeof nodeModule.registerHooks === 'function';
+if (canStubCss) {
+  nodeModule.registerHooks({
+    load(url, context, nextLoad) {
+      if (url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true };
+      return nextLoad(url, context);
+    },
+  });
+}
+const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
+const mod = canStubCss
+  ? {
+      loadout: await import('../client/src/ui/shell/panelLoadout.js'),
+      keys: await import('../client/src/ui/shell/keys.js'),
+      fixtures: await import('../client/src/ui/shell/dev/fixtures.js'),
+      model: await import('../client/src/ui/shell/model.js'),
+    }
+  : null;
+const css = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+
+const KIT = { primary: 'kr7', secondary: 'p9', tactical: 'flash' };
+
+/**
+ * The panel open, keys.js listening. Default: a fresh guest at level 1 on a server without sign-in
+ * (the live game today), the default kit in use.
+ */
+async function withBoard({ profile = { kind: 'guest', level: 1 }, config = { google: '', support: '' }, loadout: start = KIT, inMatch = false, state = 'menu', models = null, alive = true } = {}, fn) {
+  const dom = installDom();
+  const events = createEventBus();
+  const sent = [];
+  let loadout = { ...start };
+  events.on(EV.UI_SET_LOADOUT, (p) => {
+    sent.push([EV.UI_SET_LOADOUT, p.loadout]);
+    loadout = p.loadout;
+    events.emit(EV.LOADOUT_CHANGED, { loadout, pending: inMatch });
+  });
+  for (const ev of [EV.UI_EQUIP, EV.UI_SAVE_LOADOUT]) events.on(ev, (p) => sent.push([ev, p]));
+  const sounds = [];
+  events.on(EV.UI_SOUND, (p) => sounds.push(p));
+  const prof = profile === null ? null : mod.fixtures.makeProfile(profile);
+  const ctx = {
+    events,
+    settings: { get: () => undefined },
+    game: { getLoadout: () => loadout, getProfile: () => prof, getAccountConfig: () => config, getLocalView: () => ({ active: inMatch, alive }) },
+    app: { isInMatch: () => inMatch, getState: () => state },
+    engine: { getQuality: () => null },
+    weaponModels: models,
+    debug: { reportError() {} },
+  };
+  let closed = 0;
+  const slots = mod.model.createSlotModel();
+  slots.sync(prof, loadout);
+  const panel = mod.loadout.createLoadoutPanel(ctx, {
+    closePanel: (byUser) => {
+      closed++;
+      sent.push(['close', byUser]);
+    },
+    loadoutSlots: slots,
+  });
+  dom.doc.body.append(panel.el);
+  const keys = mod.keys.createKeys({ roots: [panel.el], scope: () => panel.el, onEscape: () => panel.onEscape?.() || false, onMove() {} });
+  keys.setActive(true);
+  const q = (sel) => panel.el.querySelector(sel);
+  const qa = (sel) => [...panel.el.querySelectorAll(sel)];
+  try {
+    panel.show();
+    panel.focusTarget().focus();
+    // A change made elsewhere (the server's echo, another device): the game's kit first, then the event.
+    const setKit = (l) => {
+      loadout = { ...l };
+      events.emit(EV.LOADOUT_CHANGED, { loadout, pending: false });
+    };
+    await fn({ dom, panel, sent, sounds, q, qa, events, setKit, closed: () => closed, loadout: () => loadout, profile: prof });
+  } finally {
+    keys.dispose();
+    panel.dispose();
+    dom.restore();
+  }
+}
+const shown = (el) => !!el && el.offsetParent !== null;
+const card = (q, id) => q(`.sh-card[data-id="${id}"]`);
+
+test('arsenal: every choice is a picture card on one screen: six primaries, two sidearms, two tacticals; the frag and the knife as Always tiles', opts, async () => {
+  await withBoard({}, async ({ q, qa }) => {
+    const primaries = qa('.sh-arsenal__row[data-row="primary"] .sh-card');
+    assert.deepEqual(primaries.map((c) => c.dataset.id), [...PRIMARY_IDS]);
+    assert.deepEqual(primaries.map((c) => textOf(c.querySelector('.sh-card__sub'))), ['Assault', 'Marksman', 'CQB', 'Breacher', 'Recon', 'Support'], 'the role is each card\'s subtitle');
+    assert.equal(textOf(card(q, 'longbow').querySelector('.sh-card__class')), 'Sniper rifle', 'the class in small caps (CSS), on the card, no hover needed');
+    assert.equal(textOf(card(q, 'longbow').querySelector('.sh-card__short')), 'Sniper', 'and short, for the narrow card of a phone');
+    assert.equal(textOf(card(q, 'longbow').querySelector('.sh-card__name')), 'Longbow .338');
+    for (const c of primaries) assert.equal(c.querySelector('img.sh-card__img').getAttribute('src'), `./art/arsenal/${c.dataset.id}.webp`, 'an engine-baked picture');
+    assert.deepEqual(qa('.sh-arsenal__group[data-group="secondary"] .sh-card').map((c) => c.dataset.id), [...SECONDARY_IDS]);
+    assert.deepEqual(qa('.sh-arsenal__group[data-group="tactical"] .sh-card').map((c) => c.dataset.id), [...TACTICAL_IDS]);
+    for (const id of [...SECONDARY_IDS, ...TACTICAL_IDS]) assert.equal(card(q, id).querySelector('img.sh-card__img').getAttribute('src'), `./art/arsenal/${id}.webp`, `${id}: an engine-baked render, not an icon`);
+    const tiles = qa('.sh-arsenal__group[data-group="always"] .sh-tile');
+    assert.deepEqual(tiles.map((t) => textOf(t.querySelector('.sh-tile__name'))), ['Frag ×1', 'Knife']);
+    for (const t of tiles) {
+      assert.notEqual(t.tagName, 'BUTTON', 'not a choice');
+      assert.equal(t.querySelector('img.sh-tile__img').getAttribute('src'), `./art/arsenal/${t.dataset.id}.webp`, 'an engine-baked render');
+      assert.ok(t.querySelector('.sh-tile__lock'), 'and a lock');
+    }
+    assert.deepEqual(qa('.sh-arsenal__label').map(textOf), ['Primary', 'Sidearm', 'Tactical', 'Always']);
+  });
+});
+
+test('arsenal: every glyph is a Phosphor icon (one family, one weight); no hand-drawn icon on the board', opts, async () => {
+  await withBoard({}, async ({ panel }) => {
+    const svgs = [...panel.el.querySelectorAll('svg')];
+    assert.ok(svgs.length > 0);
+    for (const svg of svgs) assert.ok(svg.classList.contains('sh-ph'), svg.className);
+  });
+  // One copy, where the build ships it (client/public is copied as is): licenses/phosphor.txt.
+  const licence = readFileSync(new URL('../client/public/licenses/phosphor.txt', import.meta.url), 'utf8');
+  assert.match(licence, /MIT License/);
+  assert.match(licence, /Phosphor Icons/);
+});
+
+test('arsenal: what was cut stays cut (presets, the camo row, "Loadout slot", Done, Equipped / In use, the always-carried footer, key hints)', opts, async () => {
+  await withBoard({}, async ({ panel }) => {
+    const all = textOf(panel.el);
+    for (const gone of ['Presets', 'Custom', 'Loadout slot', 'Done', 'Equipped', 'In use', 'Always carried', '[Esc]', 'Camo']) assert.equal(all.includes(gone), false, gone);
+    assert.equal(panel.el.querySelectorAll('.sh-v3__foot').length, 0);
+  });
+});
+
+test('arsenal: the kit in use is lit (accent frame and check), the page opens on it, the hero shows it with four bars and no numbers', opts, async () => {
+  await withBoard({}, async ({ dom, q, qa }) => {
+    const on = qa('.sh-card.is-on').map((c) => c.dataset.id);
+    assert.deepEqual(on, ['kr7', 'p9', 'flash']);
+    for (const id of on) assert.equal(card(q, id).getAttribute('aria-pressed'), 'true');
+    assert.equal(card(q, 'longbow').getAttribute('aria-pressed'), 'false');
+    assert.equal(focusName(dom), 'kr7', 'the page opens on the primary in use');
+    assert.equal(textOf(q('.sh-arsenal__name')), 'KR-7');
+    assert.equal(textOf(q('.sh-arsenal__class')), 'Assault rifle · Mid range');
+    assert.deepEqual(qa('.sh-bar').map((b) => textOf(b.querySelector('.sh-bar__label'))), ['Damage', 'Range', 'Fire rate', 'Mobility']);
+    assert.equal(/\d/.test(textOf(q('.sh-arsenal__bars'))), false, 'no 0-100 numbers on the surface');
+    assert.equal(shown(q('.sh-arsenal__details')), false, 'the raw numbers wait behind DETAILS');
+  });
+});
+
+test('arsenal: "use the sniper" is one click on the Longbow card: it equips and saves at once, the sidearm and tactical untouched, the page stays', opts, async () => {
+  await withBoard({}, async ({ dom, q, sent, sounds, closed }) => {
+    dom.tap(card(q, 'longbow'));
+    assert.deepEqual(sent, [[EV.UI_SET_LOADOUT, { primary: 'longbow', secondary: 'p9', tactical: 'flash' }]]);
+    assert.ok(card(q, 'longbow').classList.contains('is-on'));
+    assert.equal(card(q, 'kr7').classList.contains('is-on'), false);
+    assert.equal(closed(), 0, 'no bounce back: the board stays');
+    assert.deepEqual(sounds.filter((s) => s.id === 'equip'), [{ id: 'equip', item: 'longbow' }], 'the Longbow\'s own bolt');
+    assert.equal(card(q, 'longbow').dataset.sound, 'none', 'no second, generic click sound');
+    assert.ok(card(q, 'longbow').querySelector('.sh-card__frame').classList.contains('is-drawing'), 'the accent frame draws on');
+    assert.equal(textOf(q('.sh-arsenal__name')), 'Longbow .338');
+    // A sidearm and a tactical change only their own slot.
+    dom.tap(card(q, 'judge'));
+    dom.tap(card(q, 'smoke'));
+    assert.deepEqual(sent.slice(1), [[EV.UI_SET_LOADOUT, { primary: 'longbow', secondary: 'judge', tactical: 'flash' }], [EV.UI_SET_LOADOUT, { primary: 'longbow', secondary: 'judge', tactical: 'smoke' }]]);
+    // The card in use again: nothing to change, nothing sent.
+    dom.tap(card(q, 'smoke'));
+    assert.equal(sent.length, 3);
+  });
+});
+
+test('arsenal: hover (a mouse) and focus preview without equipping: the hero and the bars show the gain and the loss against the one in use', opts, async () => {
+  await withBoard({}, async ({ dom, q, qa, sent }) => {
+    card(q, 'longbow').fire('pointerenter', { pointerType: 'mouse' });
+    assert.equal(textOf(q('.sh-arsenal__name')), 'Longbow .338');
+    const damage = qa('.sh-bar').find((b) => b.dataset.stat === 'damage');
+    const rate = qa('.sh-bar').find((b) => b.dataset.stat === 'fireRate');
+    assert.equal(damage.dataset.gain, '0.45');
+    assert.equal(rate.dataset.loss, '0.60');
+    card(q, 'longbow').fire('pointerleave', { pointerType: 'mouse' });
+    assert.equal(textOf(q('.sh-arsenal__name')), 'KR-7', 'leaving puts the one in use back');
+    assert.equal(damage.dataset.gain, '0.00');
+    // A finger has no hover: a touch pointer previews nothing (a tap equips).
+    card(q, 'hammer').fire('pointerenter', { pointerType: 'touch' });
+    assert.equal(textOf(q('.sh-arsenal__name')), 'KR-7');
+    // The keys: Right walks the primaries, each previewed.
+    dom.press('ArrowRight');
+    assert.equal(focusName(dom), 'warden');
+    assert.equal(textOf(q('.sh-arsenal__name')), 'Warden-H');
+    assert.deepEqual(sent, [], 'previewing never equips');
+    // A sidearm previews against the sidearm in use.
+    card(q, 'judge').focus();
+    assert.equal(textOf(q('.sh-arsenal__name')), 'Judge .44');
+    assert.equal(qa('.sh-bar').find((b) => b.dataset.stat === 'damage').dataset.gain, ((WEAPONS.judge.ui.damage - WEAPONS.p9.ui.damage) / 100).toFixed(2));
+  });
+});
+
+test('arsenal keys: arrows walk the grid (rows of unequal length), Enter and pad A equip, 1 / 2 / 3 switch tabs, Esc (pad B) goes back', opts, async () => {
+  const profile = { level: 16, equipped: { camo: 'arctic', card: 'card_dusk', title: 't_vanguard' } };
+  await withBoard({ profile, config: { google: 'g', support: '' } }, async ({ dom, panel, q, sent }) => {
+    dom.press('ArrowLeft');
+    assert.equal(focusName(dom), 'kr7', 'the row stops at its first card');
+    for (let i = 0; i < 6; i++) dom.pad('ArrowRight');
+    assert.equal(focusName(dom), 'bulwark', 'and at its last');
+    dom.pad('ArrowDown');
+    assert.ok(['smoke', 'flash'].includes(focusName(dom)), `down from the Bulwark lands under it (${focusName(dom)})`);
+    dom.press('ArrowUp');
+    assert.ok(PRIMARY_IDS.includes(focusName(dom)), 'and back up');
+    card(q, 'longbow').focus();
+    dom.press('Enter');
+    assert.deepEqual(sent.at(-1), [EV.UI_SET_LOADOUT, { primary: 'longbow', secondary: 'p9', tactical: 'flash' }]);
+    card(q, 'hammer').focus();
+    dom.padA();
+    assert.equal(sent.at(-1)[1].primary, 'hammer');
+    // Slot 2 holds the fixture's saved Recon kit: 2 puts it in use.
+    const before = sent.length;
+    dom.press('2');
+    assert.deepEqual(sent.slice(before).filter(([ev]) => ev === EV.UI_SET_LOADOUT).map(([, l]) => l.primary), ['longbow']);
+    assert.equal(q('.sh-tab[data-slot="1"]').getAttribute('aria-selected'), 'true');
+    assert.equal(panel.onEscape(), false, 'Esc is the shell\'s: it closes the page');
+  });
+});
+
+test('arsenal tabs: a fresh player sees one live tab and two locked ones (lock, "Level 5" / "Level 15"); a press on a locked one says when it opens and changes nothing', opts, async () => {
+  await withBoard({}, async ({ dom, q, qa, sent }) => {
+    const tabs = qa('.sh-tab');
+    assert.equal(tabs.length, 3);
+    assert.deepEqual(tabs.map((t) => textOf(t.querySelector('.sh-tab__num'))), ['1', '2', '3']);
+    assert.deepEqual(tabs.map((t) => textOf(t.querySelector('.sh-tab__role'))), ['Assault', 'CQB', 'Recon'], 'the defaults differ: what each slot will be');
+    assert.deepEqual(tabs.map((t) => t.querySelector('img.sh-tab__img').getAttribute('src')), ['./art/arsenal/kr7.webp', './art/arsenal/vesper.webp', './art/arsenal/longbow.webp']);
+    assert.equal(tabs[0].getAttribute('aria-selected'), 'true', 'the selected tab is the kit you take into the match');
+    assert.deepEqual(tabs.map((t) => t.getAttribute('aria-disabled')), ['false', 'true', 'true']);
+    assert.deepEqual(tabs.slice(1).map((t) => textOf(t.querySelector('.sh-tab__tag'))), ['Level 5', 'Level 15']);
+    assert.ok(tabs[1].querySelector('.sh-tab__lock'), 'a lock');
+    dom.tap(tabs[2]);
+    assert.equal(textOf(q('.sh-arsenal__note')), 'Unlocks at level 15');
+    dom.press('2');
+    assert.equal(textOf(q('.sh-arsenal__note')), 'Unlocks at level 5');
+    assert.deepEqual(sent, [], 'nothing changes');
+    assert.equal(tabs[0].getAttribute('aria-selected'), 'true');
+  });
+});
+
+test('arsenal tabs: an account switches slots; an empty slot puts its default in use (3 Recon) and saves it there', opts, async () => {
+  const profile = { level: 16, equipped: { camo: 'arctic', card: 'card_dusk', title: 't_vanguard' } };
+  await withBoard({ profile, config: { google: 'g', support: '' } }, async ({ dom, q, sent, profile: prof }) => {
+    prof.loadouts = [prof.loadouts[0]];
+    dom.tap(q('.sh-tab[data-slot="2"]'));
+    assert.deepEqual(sent.filter(([ev]) => ev === EV.UI_SET_LOADOUT).map(([, l]) => l), [{ ...LOADOUT_SLOT_DEFAULTS[2] }]);
+    assert.ok(card(q, 'longbow').classList.contains('is-on'));
+    assert.equal(textOf(q('.sh-tab[data-slot="2"] .sh-tab__role')), 'Recon');
+  });
+});
+
+test('arsenal finish: twelve swatches beside the gun, "Finish · All weapons"; at level 1 Stock is worn and every other swatch shows a lock and its level', opts, async () => {
+  await withBoard({}, async ({ q, qa }) => {
+    assert.equal(textOf(q('.sh-arsenal__finishhead')), 'Finish · All weapons');
+    const sw = qa('.sh-sw');
+    assert.equal(sw.length, 12);
+    assert.equal(sw[0].dataset.id, 'stock');
+    assert.equal(sw[0].dataset.state, 'equipped');
+    assert.ok(sw[0].querySelector('.sh-sw__mark--check'), 'framed with a check');
+    for (const s of sw.slice(1)) {
+      assert.equal(s.dataset.state, 'locked', s.dataset.id);
+      assert.ok(s.querySelector('.sh-sw__mark--lock'), `${s.dataset.id}: a lock`);
+      assert.match(textOf(s.querySelector('.sh-sw__tag')), /^\d+$/, `${s.dataset.id}: its level under it, no hover needed`);
+      assert.equal(s.getAttribute('aria-disabled'), 'true');
+      assert.equal(s.tagName, 'BUTTON', 'it still takes a press (and the focus)');
+      assert.match(s.querySelector('img').getAttribute('src'), /^\.\/art\/arsenal\/finish-[a-z]+\.webp$/);
+    }
+    assert.equal(textOf(q('.sh-arsenal__finishcap')), '', 'no sign-in on this server: nothing to say');
+  });
+});
+
+test('arsenal finish: a press on a locked swatch tries it on the gun and says "Unlocks at level N" right there; it never equips; the try-on ends with the page', opts, async () => {
+  const builds = [];
+  const models = { buildWeaponModel: (id, o) => (builds.push([id, o.camo]), null), buildEquipmentModel: () => null };
+  await withBoard({ models }, async ({ dom, panel, q, sent }) => {
+    builds.length = 0;
+    dom.tap(q('.sh-sw[data-id="cobalt"]'));
+    assert.deepEqual(sent, [], 'never equips');
+    assert.equal(textOf(q('.sh-arsenal__finishnote')), 'Cobalt: Unlocks at level 24');
+    assert.equal(q('.sh-arsenal__hero').dataset.finish, 'cobalt', 'the gun wears it to try');
+    assert.deepEqual(builds.at(-1), ['kr7', 'cobalt']);
+    panel.hide();
+    panel.show();
+    assert.equal(q('.sh-arsenal__hero').dataset.finish, 'stock', 'not remembered');
+  });
+});
+
+test('arsenal finish: an account presses an owned swatch: it is equipped for every weapon (UI_EQUIP) and the gun wears it at once', opts, async () => {
+  const profile = { level: 16, equipped: { camo: 'arctic', card: 'card_dusk', title: 't_vanguard' } };
+  await withBoard({ profile, config: { google: 'g', support: '' } }, async ({ dom, q, sent }) => {
+    assert.equal(q('.sh-sw[data-id="arctic"]').dataset.state, 'equipped');
+    assert.equal(textOf(q('.sh-arsenal__finishcap')), '');
+    dom.tap(q('.sh-sw[data-id="slate"]'));
+    assert.deepEqual(sent, [[EV.UI_EQUIP, { kind: 'camo', id: 'slate' }]]);
+    assert.equal(q('.sh-arsenal__hero').dataset.finish, 'slate');
+    dom.tap(q('.sh-sw[data-id="ember"]'));
+    assert.equal(sent.length, 1, 'locked at level 16');
+    assert.equal(textOf(q('.sh-arsenal__finishnote')), 'Ember: Unlocks at level 32');
+  });
+});
+
+test('arsenal finish: a guest wears a finish its level unlocked with one click, as an account does; sign-in, where it is set up, is one quiet line', opts, async () => {
+  await withBoard({ profile: { kind: 'guest', level: 6 }, config: { google: '', support: '' } }, async ({ dom, q, sent }) => {
+    const sand = q('.sh-sw[data-id="sand"]');
+    assert.equal(sand.dataset.state, 'owned');
+    assert.equal(sand.getAttribute('aria-disabled'), 'false');
+    dom.tap(sand);
+    assert.deepEqual(sent, [[EV.UI_EQUIP, { kind: 'camo', id: 'sand' }]]);
+    assert.equal(q('.sh-arsenal__hero').dataset.finish, 'sand', 'the gun wears it at once');
+    assert.equal(textOf(q('.sh-arsenal__finishcap')), '');
+    assert.doesNotMatch(textOf(q('.sh-arsenal__finish')), /account/);
+  });
+  await withBoard({ profile: { kind: 'guest', level: 6, equipped: { camo: 'olive', card: 'card_basic', title: '' } }, config: { google: 'g', support: '' } }, async ({ q }) => {
+    assert.equal(textOf(q('.sh-arsenal__finishcap')), 'Sign in to keep your progress on any device');
+    assert.equal(q('.sh-sw[data-id="olive"]').dataset.state, 'equipped');
+    assert.equal(q('.sh-arsenal__hero').dataset.finish, 'olive', 'the gun of a guest wears its finish');
+  });
+});
+
+test('arsenal tabs: a guest at level 6 switches to its second loadout like an account (its default, CQB, then saved on its row)', opts, async () => {
+  await withBoard({ profile: { kind: 'guest', level: 6 }, config: { google: '', support: '' } }, async ({ dom, q, sent }) => {
+    const two = q('.sh-tab[data-slot="1"]');
+    assert.equal(two.getAttribute('aria-disabled'), 'false');
+    dom.tap(two);
+    assert.deepEqual(sent.filter(([ev]) => ev === EV.UI_SET_LOADOUT).map(([, l]) => l.primary), ['vesper']);
+    assert.equal(two.getAttribute('aria-selected'), 'true');
+    assert.equal(q('.sh-tab[data-slot="2"]').getAttribute('aria-disabled'), 'true', 'the third opens at level 15');
+  });
+});
+
+test('arsenal: DETAILS shows the raw numbers in place of the bars, closed by default and on every visit', opts, async () => {
+  await withBoard({}, async ({ dom, panel, q }) => {
+    const btn = q('.sh-arsenal__detailsbtn');
+    assert.equal(btn.getAttribute('aria-expanded'), 'false');
+    dom.tap(btn);
+    assert.equal(btn.getAttribute('aria-expanded'), 'true');
+    assert.ok(shown(q('.sh-arsenal__details')));
+    assert.equal(shown(q('.sh-arsenal__bars')), false, 'in place of the bars');
+    const rows = Object.fromEntries([...q('.sh-arsenal__details').querySelectorAll('.sh-arsenal__detail')].map((r) => [textOf(r.querySelector('dt')), textOf(r.querySelector('dd'))]));
+    assert.equal(rows['Damage per hit'], '30 - 22');
+    assert.equal(rows['Rate of fire'], '720 rpm');
+    panel.hide();
+    panel.show();
+    assert.equal(q('.sh-arsenal__detailsbtn').getAttribute('aria-expanded'), 'false', 'not remembered');
+  });
+});
+
+test('arsenal: ‹ HOME is a real back button; over a room it says Room; in a match Back', opts, async () => {
+  await withBoard({}, async ({ dom, q, closed }) => {
+    assert.equal(textOf(q('.sh-arsenal__back')), 'Home');
+    dom.tap(q('.sh-arsenal__back'));
+    assert.equal(closed(), 1);
+  });
+  await withBoard({ state: 'lobby' }, async ({ q }) => assert.equal(textOf(q('.sh-arsenal__back')), 'Room'));
+  await withBoard({ inMatch: true, state: 'live' }, async ({ q }) => assert.equal(textOf(q('.sh-arsenal__back')), 'Back'));
+});
+
+test('arsenal in a match: the same board without the 3D gun and the finish strip, and "Applies at next spawn"', opts, async () => {
+  await withBoard({ inMatch: true, state: 'live' }, async ({ dom, panel, q, sent }) => {
+    assert.ok(panel.el.classList.contains('sh-arsenal--match'));
+    assert.equal(shown(q('.sh-arsenal__stage')), false);
+    assert.equal(shown(q('.sh-arsenal__finish')), false);
+    assert.equal(textOf(q('.sh-arsenal__note')), 'Applies at next spawn');
+    dom.tap(card(q, 'vesper'));
+    assert.deepEqual(sent, [[EV.UI_SET_LOADOUT, { primary: 'vesper', secondary: 'p9', tactical: 'flash' }]]);
+    assert.ok(card(q, 'vesper').classList.contains('is-on'));
+  });
+});
+
+test('arsenal: a change made elsewhere (the server, another slot) relights the cards', opts, async () => {
+  await withBoard({}, async ({ q, setKit }) => {
+    setKit({ primary: 'bulwark', secondary: 'judge', tactical: 'smoke' });
+    assert.ok(card(q, 'bulwark').classList.contains('is-on'));
+    assert.ok(card(q, 'judge').classList.contains('is-on'));
+    assert.ok(card(q, 'smoke').classList.contains('is-on'));
+  });
+});
+
+test('arsenal sheet: no plates, no glass, square corners; four type sizes; motion is transform and opacity only; phone layouts', () => {
+  const sheet = css('client/src/ui/shell/loadout.css');
+  assert.doesNotMatch(sheet, /backdrop-filter/);
+  assert.doesNotMatch(sheet, /--bl-color-(accent|tile|cta)\b/);
+  for (const m of sheet.matchAll(/border-radius:\s*([^;]+);/g)) assert.equal(m[1].trim(), '0', 'no rounded plates');
+  const sizes = new Set([...(sheet + css('client/src/ui/shell/v3.css')).matchAll(/font-size:\s*([^;]+);/g)].map((m) => m[1].trim()));
+  assert.ok(sizes.size <= 4, [...sizes].join(', '));
+  for (const m of sheet.matchAll(/transition:\s*([^;]+);/g)) for (const part of m[1].split(',')) assert.match(part.trim(), /^(opacity|transform|color|border-color|outline-color|background-color|none)\b/, part);
+  for (const m of sheet.matchAll(/@keyframes [\w-]+\s*\{([\s\S]*?\}\s*)\}/g)) assert.doesNotMatch(m[1], /\b(width|height|left|top|right|bottom|margin|padding)\s*:/, 'keyframes move by transform');
+  assert.match(sheet, /@media[^{]*max-height:\s*600px/, 'a phone held sideways: the split board');
+  assert.match(sheet, /@media[^{]*max-width:\s*760px/, 'a phone held upright: the stacked board');
+  assert.match(sheet, /scroll-snap-type:\s*x/, 'the primaries snap-scroll on a phone held upright');
+});
+
+test('arsenal sheet: the identity notch, one 45° cut on the top-left of every card, tab, button and badge (S 6, M 10, L 14), a brass tick in a selected one', () => {
+  const sheet = css('client/src/ui/shell/loadout.css');
+  // Every top-level rule's declarations, by each selector of its list (media queries left out).
+  const top = sheet.replace(/@media[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '');
+  const decls = new Map();
+  for (const m of top.matchAll(/([^{}]+)\{([^{}]*)\}/g)) for (const sel of m[1].split(',')) decls.set(sel.trim(), `${decls.get(sel.trim()) || ''}${m[2]}`);
+  const rule = (selector) => decls.get(selector) || '';
+  for (const [selector, size] of [['.sh-card', 14], ['.sh-tile', 10], ['.sh-arsenal__back', 10], ['.sh-tab', 6], ['.sh-arsenal__detailsbtn', 6], ['.sh-sw__chip', 6]]) {
+    assert.ok(rule(selector).includes(`--notch: calc(${size} * var(--u))`), `${selector}: notch ${size}`);
+    assert.match(rule(`${selector}::before`), /clip-path:\s*polygon\(var\(--notch\) 0, 100% 0, 100% 100%, 0 100%, 0 var\(--notch\)\)/, `${selector}: cut on its top-left corner`);
+  }
+  for (const selector of ['.sh-card.is-on::after', '.sh-tab.is-on::after', ".sh-sw[data-state='equipped'] .sh-sw__chip::after"]) {
+    assert.match(rule(selector), /background:\s*var\(--sh-v-accent\)/, `${selector}: brass`);
+    assert.match(rule(selector), /clip-path:\s*polygon\(0 0, 100% 0, 0 100%\)/, `${selector}: a tick in the notch`);
+  }
+});
+
+test('the death card door to the board reads as a button at first sight: a framed, notched "Change loadout"', () => {
+  const sheet = css('client/src/ui/hud/hudPanels.css');
+  const before = sheet.match(/\.hud-death__loadout::before\s*\{([^}]*)\}/);
+  assert.ok(before, 'a frame layer');
+  assert.match(before[1], /border:\s*1px solid var\(--edge\)/);
+  assert.match(before[1], /clip-path:\s*polygon\(var\(--notch\) 0, 100% 0, 100% 100%, 0 100%, 0 var\(--notch\)\)/);
+  assert.match(sheet, /\.hud-death__loadout\s*\{[^}]*--notch:\s*calc\(var\(--hud-px\) \* 10\)/);
+  // With the mouse captured (or a pad) it is a key prompt: no frame, no pointer, the key in a cap.
+  assert.match(sheet, /\.hud-death__loadout\.is-prompt\s*\{[^}]*pointer-events:\s*none/);
+  assert.match(sheet, /\.hud-death__loadout\.is-prompt::before\s*\{[^}]*display:\s*none/);
+  assert.match(sheet, /\.hud-death__loadout\.is-prompt \.hud-key\s*\{[^}]*border:\s*1px solid/);
+});
+
+test('arsenal while dead (the respawn held): a card goes out, then the board closes by the click (the spawn follows); a tab only switches; the line says so', opts, async () => {
+  await withBoard({ inMatch: true, state: 'live', alive: false, profile: { kind: 'guest', level: 6 } }, async ({ dom, q, sent }) => {
+    assert.equal(textOf(q('.sh-arsenal__note')), 'Pick a weapon to respawn with it');
+    dom.tap(q('.sh-tab[data-slot="1"]'));
+    assert.equal(sent.filter(([k]) => k === 'close').length, 0, 'a tab switches the kit; the board stays');
+    sent.length = 0;
+    dom.tap(card(q, 'longbow'));
+    assert.deepEqual(sent.map(([k]) => k), [EV.UI_SET_LOADOUT, 'close'], 'the pick first, then the close');
+    assert.equal(sent[1][1], true, 'closed by the player: the click takes the mouse back');
+  });
+  // Alive (the Pause, the pre-round): a pick stays on the board, as before.
+  await withBoard({ inMatch: true, state: 'live', alive: true }, async ({ dom, q, sent }) => {
+    assert.equal(textOf(q('.sh-arsenal__note')), 'Applies at next spawn');
+    dom.tap(card(q, 'longbow'));
+    assert.deepEqual(sent.map(([k]) => k), [EV.UI_SET_LOADOUT]);
+  });
+  // Home: no match, nothing closes.
+  await withBoard({}, async ({ dom, q, sent }) => {
+    dom.tap(card(q, 'longbow'));
+    assert.equal(sent.filter(([k]) => k === 'close').length, 0);
+  });
+  const shell = readFileSync(new URL('../client/src/ui/shell/index.js', import.meta.url), 'utf8');
+  assert.match(shell, /closesOnSpawn\(/, 'the shell closes the board at a real respawn');
+  assert.match(shell, /closeScope\(/, 'and closes every panel when the board closes while dead');
+  assert.match(shell, /closesOnLive\(p\.prev, p\.state, stack\)\) closeAll\(\)/, 'and closes it when the pre-round goes live (no gesture: the next click only takes the mouse back)');
+});

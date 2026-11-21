@@ -220,17 +220,17 @@ test('B4: no access line by the name; Home carries no money (the optional suppor
 });
 
 // ------------------------------------------------------------------- B5 ---
-// B5 (an EQUIP by the weapon's name, one way out) is the v3 Loadout's now: a press on a listed weapon
-// equips it, the one in use says "Equipped", and DONE (with [Esc] Done at the foot) is the one way out.
-// tests/uishell-loadout-v3.test.js pins it.
-test('B5: the loadout has one way out, DONE, and the equipped weapon says so', opts, async () => {
+// B5 (an EQUIP by the weapon's name, one way out) is the Arsenal Board's now (CONTRACT 9.12): a press
+// on a card equips it, the kit in use is lit (a state, not the word "Equipped"), and ‹ HOME (Esc) is
+// the one way out. tests/uishell-loadout-v4.test.js pins it.
+test('B5: the loadout has one way out, ‹ HOME, and the kit in use is lit', opts, async () => {
   const { equipButtonState } = await import('../client/src/ui/shell/model.js');
   assert.deepEqual(equipButtonState(false), { label: 'Equip', disabled: false });
   assert.deepEqual(equipButtonState(true), { label: 'Equipped', disabled: true });
   const src = css('client/src/ui/shell/panelLoadout.js');
-  assert.ok(src.includes("line('Done', () => shell.closePanel(true)"), 'DONE closes the page');
-  assert.ok(src.includes("foot('Done', () => shell.closePanel(true))"), '[Esc] Done at the foot');
-  assert.ok(src.includes("on ? 'Equipped' : ''"), 'the weapon in use says Equipped');
+  assert.ok(src.includes("onclick: () => shell.closePanel(true)"), '‹ HOME closes the page');
+  assert.ok(!src.includes("line('Done'") && !src.includes("foot('Done'"), 'no DONE');
+  assert.ok(src.includes("setClass(c.el, 'is-on', on)"), 'the card in use is lit');
 });
 
 // B6, B7, B9 and B12 (the old Settings and Controls pages) are covered for v3 by
@@ -312,7 +312,7 @@ test('B11: an unlock row shows the full name, its kind and NEW; the guest line a
     const point = tiles.find((t) => t.dataset.id === 't_pointman');
     assert.equal(all(point, 'sh-utile__name')[0].textContent, UNLOCK_BY_ID.t_pointman.name, 'the full name');
     assert.equal(all(point, 'sh-utile__kind')[0].textContent, 'Title');
-    assert.equal(all(point, 'sh-utile__note')[0].textContent, 'Held');
+    assert.equal(all(point, 'sh-utile__note')[0].textContent, 'New', 'a guest unlock is usable at once, as an account unlock is');
     const text = dom.textOf(screen.el);
     assert.equal((text.match(/progress is kept on this browser/gi) || []).length, 1, 'once');
     const guest = all(screen.el, 'sh-rw__guest')[0];
@@ -335,7 +335,9 @@ test('B11: a tile in the post-match list says EQUIPPED for an equipped unlock', 
     assert.equal(all(tile.el, 'sh-utile__note')[0].textContent, 'Held');
     const plain = unlockTile();
     plain.update(UNLOCK_BY_ID.olive, 'held', { google: '' });
-    assert.equal(all(plain.el, 'sh-utile__note')[0].textContent, 'Progress is kept on this browser', 'other lists keep their notes');
+    assert.equal(all(plain.el, 'sh-utile__note')[0].textContent, 'Play a match to wear it', 'a guest with no row yet (I1): the Profile says what it takes');
+    plain.update(UNLOCK_BY_ID.t_recruit, 'held', { google: 'g' });
+    assert.equal(all(plain.el, 'sh-utile__note')[0].textContent, 'Play a match to wear it', 'with or without sign-in');
   });
 });
 
