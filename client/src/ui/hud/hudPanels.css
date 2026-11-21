@@ -7,6 +7,8 @@
 /* ------------------------------------------------------------------- chat --- */
 .hud-chat {
   position: absolute;
+  /* Over the death card's scrim (inside the fade layer), so dead you still read and type. */
+  z-index: 1;
   left: var(--hud-m);
   bottom: calc(var(--hud-m) + var(--hud-px) * 70);
   /* Narrow enough to stand clear of the death card in the middle of the screen. */

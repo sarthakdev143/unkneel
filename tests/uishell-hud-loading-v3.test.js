@@ -8,6 +8,18 @@ import { readFileSync } from 'node:fs';
 import * as nodeModule from 'node:module';
 import { createEventBus } from '../shared/events.js';
 import { installDom, textOf } from './support/v3dom.js';
+import { parseSheet, computed } from './support/cssCascade.js';
+
+/** The HUD's sheets in the order hud/index.js loads them: the cascade the browser sees. */
+const HUD_RULES = ['hud.css', 'hudVitals.css', 'hudCombat.css', 'hudStatus.css', 'hudPanels.css', 'hudBoard.css', 'hudTouch.css'].flatMap((f) =>
+  parseSheet(readFileSync(new URL(`../client/src/ui/hud/${f}`, import.meta.url), 'utf8')),
+);
+/** A chain of nodes, root first, from "div.a.b > button.c" style steps. */
+const chainOf = (...steps) =>
+  steps.map((s) => {
+    const [tag, ...classes] = s.split('.');
+    return { tag: tag || 'div', classes };
+  });
 
 const canStubCss = typeof nodeModule.registerHooks === 'function';
 if (canStubCss) {
@@ -54,7 +66,6 @@ test('loading v3: "Deploying", the map at title size, the mode and its rules in 
 test('scoreboard v3: one even scrim over the match, the rest of the HUD steps back, your row has the one brass tick', () => {
   const sheet = css('client/src/ui/hud/hudBoard.css');
   assert.match(rule(sheet, '.hud-board'), /background:\s*rgba\(7, 8, 9, 0\.74\)/);
-  assert.match(rule(sheet, '.hud-root.is-board .hud-fade'), /visibility:\s*hidden/);
   assert.doesNotMatch(rule(sheet, '.hud-board__panel'), /background|box-shadow/, 'no plate');
   assert.match(rule(sheet, '.hud-board__row.is-self::before'), /background:\s*var\(--hud-accent\)/);
   assert.match(rule(sheet, '.hud-board__teamscore'), /display:\s*none/, 'the totals are said once, in the score line');
@@ -63,6 +74,41 @@ test('scoreboard v3: one even scrim over the match, the rest of the HUD steps ba
   assert.ok(touch.includes("h('div', 'hud-touch is-hidden', hud.root)"), 'the touch layer is mounted on the HUD root, outside .hud-fade');
   assert.doesNotMatch(sheet, /backdrop-filter/);
   for (const m of sheet.matchAll(/border-radius:\s*([^;]+);/g)) assert.equal(m[1].trim(), '0', 'no rounded plates');
+});
+
+test('scoreboard v3: while it is held, everything the HUD shows steps back, even the parts that make themselves visible', () => {
+  // Each of these sets visibility: visible on itself when it shows; under a hidden parent that wins,
+  // so the board must hide them too (the cascade of the real sheets, as the browser computes it).
+  const SHOWN = [
+    ['the death card and its scrim', 'div.hud-death.is-on'],
+    ['the death card\'s Change loadout', 'div.hud-death.is-on', 'div.hud-death__panel', 'div.hud-death__foot', 'button.hud-death__loadout'],
+    ['the status line', 'div.hud-status.is-on'],
+    ['the pre-round splash', 'div.hud-pre', 'div.hud-pre__upper.is-on'],
+    ['the pre-round line', 'div.hud-pre', 'div.hud-pre__lower.is-on'],
+    ['a hint', 'div.hud-hints', 'div.hud-hint.is-active'],
+    ['the low-ammo hint', 'div.hud-weapon', 'div.hud-weapon__warn', 'div.hud-hint.is-active'],
+    ['a medal', 'div.hud-medal.is-on'],
+    ['the controls card', 'div.hud-intro.is-on'],
+    ['the challenge toast', 'div.hud-ptoast.is-active'],
+    ['the chat', 'div.hud-chat.is-open'],
+  ];
+  for (const [what, ...steps] of SHOWN) {
+    const held = chainOf('div.hud-root.is-board', 'div.hud-fade', ...steps);
+    assert.equal(computed(HUD_RULES, held, 'visibility'), 'hidden', `${what} is hidden under the held board`);
+    const free = chainOf('div.hud-root', 'div.hud-fade', ...steps);
+    assert.equal(computed(HUD_RULES, free, 'visibility'), 'visible', `${what} shows when the board is down (the cascade check sees it)`);
+  }
+  // The board itself, the touch layer and the resume prompt live on the HUD root: they stay.
+  assert.equal(computed(HUD_RULES, chainOf('div.hud-root.is-board', 'div.hud-board.is-on'), 'visibility'), 'visible');
+});
+
+test('death card v3: the chat stays above the death scrim (the log and the field are never dimmed)', () => {
+  const fade = chainOf('div.hud-root.is-dead', 'div.hud-fade');
+  assert.equal(computed(HUD_RULES, fade, 'isolation'), 'isolate', 'the fade layer keeps its own stacking (the chat never climbs over the board or the touch layer)');
+  const chatZ = computed(HUD_RULES, [...fade, ...chainOf('div.hud-chat.is-open')], 'z-index');
+  const deathZ = computed(HUD_RULES, [...fade, ...chainOf('div.hud-death.is-on')], 'z-index');
+  assert.notEqual(computed(HUD_RULES, [...fade, ...chainOf('div.hud-chat')], 'position'), 'static', 'the chat is positioned (its z-index counts)');
+  assert.ok(Number(chatZ) > (deathZ === 'auto' ? 0 : Number(deathZ)), `the chat (${chatZ}) paints over the death card (${deathZ})`);
 });
 
 test('death card v3: no plate, a low scrim rising from the foot, three columns over a hairline', () => {

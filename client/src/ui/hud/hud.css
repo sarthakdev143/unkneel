@@ -103,6 +103,9 @@
 .hud-fade {
   position: absolute;
   inset: 0;
+  /* Its own stacking: what is ordered inside it (the chat over the death scrim) never climbs over
+     the scoreboard, the resume prompt or the touch layer on the root. */
+  isolation: isolate;
 }
 
 /* ------------------------------------------------------- corner shading --- */

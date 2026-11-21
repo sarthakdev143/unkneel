@@ -6,9 +6,12 @@
 //   npx vite build && PORT=3163 node server/index.js        (never port 3000: the live game)
 //   npm run dev  (or any Vite dev server on the worktree)    for the post-match viewer fixture
 //   node tools/nav-check-screens-v3.mjs http://localhost:3163 http://127.0.0.1:5173 [--chrome <chrome.exe>]
-// The first URL is a running build (Loadout and Profile are opened from Home); the second a Vite dev
-// server (the post-match plays on the viewer's ui:postmatch:live fixture: a public room, live clock).
-// Exits 1 on any failure.
+// The first URL is a running build (Loadout and Profile are opened from Home; the death card's
+// "[L] Change loadout" in a real match against bots on the test range); the second a Vite dev server
+// (the post-match plays on the viewer's fixtures: a public room on a live clock, a private room's host
+// and member, a guest's sign-in door; Profile's SIGN OUT and SIGN IN). Narrow windows (844 x 390,
+// 390 x 844) check the focus stays in view. Exits 1 on any failure (a match in which nobody dies in
+// 150 s prints SKIP for the death card).
 import { chromium } from 'playwright-core';
 
 const base = process.argv[2] || 'http://localhost:3163';
@@ -113,6 +116,61 @@ function driver(page) {
   await page.close();
 }
 
+// ------------------------------------- private rooms, the guest door, profile sign in / out ---
+/** A settled viewer fixture with the focus on `focus`. */
+async function fixture(asset, focus) {
+  const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(`${viewer}/dev/viewer.html?asset=${asset}${focus ? `&focus=${focus}` : ''}`);
+  await page.waitForFunction(() => window.__viewer?.ready || window.__viewer?.error, null, { timeout: 120000 });
+  await sleep(1200);
+  return { page, d: driver(page), errors, sent: () => page.evaluate(() => (window.__shellSent || []).map(([n, p]) => `${n}:${JSON.stringify(p)}`)) };
+}
+{
+  // A private room's host: PLAY AGAIN starts the next match.
+  const host = await fixture('ui:postmatch', '.sh-post__again');
+  check('Private host: PLAY AGAIN has the focus and says what it does', (await host.d.active()) === 'Play again' && (await host.page.evaluate(() => document.querySelector('.sh-post__again .sh-vi__v')?.textContent)) === 'Start the next match', await host.d.active());
+  await host.d.padA();
+  check('PAD: A on the host\'s PLAY AGAIN starts the next match', (await host.sent()).some((s) => s.startsWith('ui:playagain')), (await host.sent()).join(' | '));
+  check('Private host: no page errors', host.errors.length === 0, host.errors.slice(0, 2).join(' | '));
+  await host.page.close();
+  // A private room's member: READY UP, a toggle.
+  const member = await fixture('ui:postmatch:private', '.sh-post__again');
+  check('Private member: READY UP in PLAY AGAIN\'s place', (await member.d.active()) === 'Ready up', await member.d.active());
+  await member.d.padA();
+  check('PAD: A readies up (READY, "Ready, waiting for the host")', (await member.sent()).some((s) => /setready:\{"ready":true\}/.test(s)) && (await member.d.active()) === 'Ready', `${await member.d.active()} / ${(await member.sent()).join(' | ')}`);
+  await member.d.press('Enter');
+  check('Private member: Enter un-readies it', (await member.sent()).some((s) => /setready:\{"ready":false\}/.test(s)) && (await member.d.active()) === 'Ready up', await member.d.active());
+  await member.page.close();
+  // A guest: the sign-in door in the corner, after LEAVE ROOM.
+  const guest = await fixture('ui:postmatch:guest', '.sh-post__again');
+  for (let i = 0; i < 3; i++) await guest.d.pad('ArrowDown');
+  check('Guest: the d-pad reaches "Sign in to keep this XP" after LEAVE ROOM', (await guest.d.active()) === 'Sign in to keep this XP', await guest.d.active());
+  await guest.d.padA();
+  await sleep(400);
+  check('PAD: A on it opens the sign-in page', await guest.page.evaluate(() => !!document.querySelector('.sh-modal--signin')), '');
+  await guest.d.pad('Escape');
+  await sleep(300);
+  check('PAD: B closes the sign-in page back to the post-match', await guest.page.evaluate(() => !document.querySelector('.sh-modal--signin') || document.querySelector('.sh-modal--signin').classList.contains('is-leaving')), '');
+  await guest.page.close();
+  // Profile: SIGN OUT for an account, SIGN IN for a guest.
+  const account = await fixture('ui:profile');
+  for (let i = 0; i < 3; i++) await account.d.pad('ArrowDown');
+  check('Profile (account): the d-pad reaches SIGN OUT', (await account.d.active()) === 'Sign out', await account.d.active());
+  await account.d.padA();
+  await sleep(300);
+  check('PAD: A on SIGN OUT signs out', await account.page.evaluate(() => [...document.querySelectorAll('.sh-toast')].some((t) => /sign out/i.test(t.textContent))), '');
+  await account.page.close();
+  const g = await fixture('ui:profile:guest');
+  for (let i = 0; i < 3; i++) await g.d.pad('ArrowDown');
+  check('Profile (guest): the d-pad reaches SIGN IN', (await g.d.active()) === 'Sign in', await g.d.active());
+  await g.d.padA();
+  await sleep(400);
+  check('PAD: A on SIGN IN opens the sign-in page', await g.page.evaluate(() => !!document.querySelector('.sh-modal--signin')), '');
+  await g.page.close();
+}
+
 // ------------------------------------------------------ loadout and profile ---
 // (a build URL of "-" checks the post-match alone)
 if (base === '-') {
@@ -144,8 +202,36 @@ for (let i = 0; i < 6; i++) {
 check('PAD: the d-pad walks the kit and stops on DONE', kitWalk.join(',') === 'kit:secondary,kit:tactical,kit:camo,kit:presets,Done,Done', kitWalk.join(','));
 for (let i = 0; i < 6; i++) await d.press('ArrowUp');
 check('Loadout: Up from PRIMARY reaches the slot row', await page.evaluate(() => document.activeElement?.classList.contains('sh-slot')), await d.active());
+await d.pad('ArrowRight');
+const slotRight = await page.evaluate(() => [document.activeElement?.dataset?.slot, document.activeElement?.getAttribute('aria-disabled'), document.querySelector('.sh-loadout__why')?.textContent]);
+check('PAD: d-pad Right walks the slot row onto a shut slot, which says why', slotRight[0] === '1' && slotRight[1] === 'true' && !!slotRight[2], slotRight.join(' / '));
+await d.press('ArrowRight');
+check('Loadout: Right again reaches slot 3', (await page.evaluate(() => document.activeElement?.dataset?.slot)) === '2', '');
+await d.press('ArrowLeft');
+await d.pad('ArrowLeft');
+check('Loadout: Left walks back to slot 1', (await page.evaluate(() => document.activeElement?.dataset?.slot)) === '0', '');
 await d.pad('ArrowDown');
 check('PAD: d-pad Down from the slot row comes back to PRIMARY', (await d.active()) === 'kit:primary', await d.active());
+// The sidearm and the tactical lists, as the primary's.
+const kitOf = (slot) => page.evaluate((s) => window.__bl.ctx.game.getLoadout?.()?.[s] || window.__bl.ctx.settings.get('loadout')?.[s], slot);
+for (const [slot, line] of [
+  ['secondary', 'kit:secondary'],
+  ['tactical', 'kit:tactical'],
+]) {
+  await d.pad('ArrowDown');
+  const was = await kitOf(slot);
+  await d.padA();
+  check(`Loadout: A on ${slot.toUpperCase()} lists its choices, the focus on the one equipped`, (await d.active()) === was && (await d.shown('.sh-loadout__list')), `${await d.active()} / ${was}`);
+  await d.pad('ArrowDown');
+  if ((await d.active()) === 'Back') await d.pad('ArrowUp');
+  if ((await d.active()) === was) await d.pad('ArrowUp');
+  const next = await d.active();
+  await d.padA();
+  await sleep(400);
+  check(`PAD: A equips the ${slot} and comes back to its line`, (await kitOf(slot)) === next && (await d.active()) === line, `${await kitOf(slot)} / ${await d.active()}`);
+}
+await d.pad('ArrowUp');
+await d.pad('ArrowUp');
 const before = await page.evaluate(() => window.__bl.ctx.game.getLoadout?.()?.primary || window.__bl.ctx.settings.get('loadout')?.primary);
 await d.press('Enter');
 check('Loadout: Enter on PRIMARY lists the primaries, the focus on the one equipped', (await d.active()) === before && (await d.shown('.sh-loadout__list')), `${await d.active()} / ${before}`);
@@ -197,6 +283,50 @@ check('Profile: Esc on the menu closes the page', (await panel()) === null, Stri
 
 check('Build: no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
 await page.close();
+
+// ------------------------------------------------- loadout from the death card ---
+// A real match against bots on the test range, the local player standing still: when the bots kill
+// it, the death card's "[L] Change loadout" opens the loadout over the match.
+{
+  const pm = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+  const merr = [];
+  pm.on('pageerror', (e) => merr.push(e.message));
+  const md = driver(pm);
+  await pm.goto(`${base}/?autoplay=1&map=testrange&bots=7&mute=1&quality=low`);
+  await pm.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'live', null, { timeout: 180000 }).catch(() => {});
+  const died = await pm.waitForFunction(() => document.querySelector('.hud-death.is-on'), null, { timeout: 150000 }).then(
+    () => true,
+    () => false,
+  );
+  if (!died) results.push('SKIP  Death card: no death came in 150 s (the [L] path was not checked)');
+  else {
+    await sleep(500);
+    // Holding the scoreboard while dead: the death card (which shows itself with visibility: visible)
+    // steps back with the rest of the HUD; the chat stands over its scrim.
+    const board = (down) => pm.evaluate((d) => window.__bl.ctx.events.emit('input:action', { action: 'scoreboard', down: d }), down);
+    await board(true);
+    await sleep(300);
+    const held = await pm.evaluate(() => ['.hud-board', '.hud-death', '.hud-death__loadout'].map((s) => getComputedStyle(document.querySelector(s)).visibility));
+    check('Board held while dead: the board shows, the death card and its button step back', held.join(',') === 'visible,hidden,hidden', held.join(','));
+    await board(false);
+    await sleep(300);
+    const stack = await pm.evaluate(() => [getComputedStyle(document.querySelector('.hud-death')).visibility, getComputedStyle(document.querySelector('.hud-fade')).isolation, getComputedStyle(document.querySelector('.hud-chat')).zIndex]);
+    check('Board let go: the death card is back; the chat stands over its scrim', stack.join(',') === 'visible,isolate,1', stack.join(','));
+    await pm.click('.hud-death__loadout');
+    await sleep(500);
+    const over = await pm.evaluate(() => [window.__bl.ctx.shell.getPanel(), document.querySelector('.sh-loadout')?.dataset.ground]);
+    check('Death card: [L] Change loadout opens the loadout over the match', over[0] === 'loadout' && over[1] === 'match', over.join(' / '));
+    check('Death card: the loadout opens on PRIMARY', (await md.active()) === 'kit:primary', await md.active());
+    await md.pad('ArrowDown');
+    await md.padA();
+    check('PAD: from the death card, A on SIDEARM lists its choices', await md.shown('.sh-loadout__list'), await md.active());
+    await md.pad('Escape');
+    await md.pad('Escape');
+    check('PAD: B, B: back to the kit, then the page closes (back to the match)', (await pm.evaluate(() => window.__bl.ctx.shell.getPanel())) === null, '');
+  }
+  check('Match: no page errors', merr.length === 0, merr.slice(0, 2).join(' | '));
+  await pm.close();
+}
 
 // --------------------------------------------------------- narrow windows ---
 // Below 1000 px wide each screen is one scrolling column: the focused control, and a door the keys

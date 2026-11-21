@@ -552,9 +552,10 @@ export function createPostmatchScreen(ctx, shell) {
 
   function onAgain() {
     if (role === 'member') {
-      // Ready is a toggle and costs no room request (only PLAY AGAIN does).
-      ctx.events.emit(EV.UI_SET_READY, { ready: !ready });
+      // Ready is a toggle and costs no room request (only PLAY AGAIN does). The new state is taken
+      // before it is sent: the room's answer (ROOM_STATE) may arrive before emit returns.
       ready = !ready;
+      ctx.events.emit(EV.UI_SET_READY, { ready });
       paintAgain();
       return;
     }

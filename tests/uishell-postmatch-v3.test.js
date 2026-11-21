@@ -59,6 +59,11 @@ async function withPost({ progress = {}, mode = 'tdm', isPublic = false, host = 
   let serverNow = 0;
   const result = { matchId: 7, mode, mapId: 'drydock', reason: 'score', durationMs: 512000, returnAt: 60000, teamScores: [50, 43], mvpId: 1, winnerTeam: TEAM.ALPHA, winnerId: 1, draw: false, rows: ROWS };
   const room = { settings: { isPublic }, players: [{ id: 1, ready: false, sittingOut: false }] };
+  // The room answers a ready at once (as the viewer does): the echo may come before the press returns.
+  events.on(EV.UI_SET_READY, (p) => {
+    room.players[0].ready = !!p.ready;
+    events.emit(EV.ROOM_STATE, { room, you: 1 });
+  });
   const ctx = {
     events,
     settings: { get: () => 'Vik' },
@@ -324,6 +329,10 @@ test('post-match v3: a private room\'s member gets READY UP; no progress settles
     dom.press('Enter');
     assert.deepEqual(sent, [[EV.UI_SET_READY, { ready: true }]]);
     assert.equal(textOf(q('.sh-post__again .sh-vi__label')), 'Ready');
+    dom.advance(500);
+    dom.press('Enter');
+    assert.deepEqual(sent.at(-1), [EV.UI_SET_READY, { ready: false }], 'a second press un-readies');
+    assert.equal(textOf(q('.sh-post__again .sh-vi__label')), 'Ready up');
   });
 });
 

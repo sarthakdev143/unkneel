@@ -244,7 +244,13 @@ export function createProfilePanel(ctx, shell) {
     const into = Number(profile?.into) || 0;
     xpBar.set(need > 0 ? into / need : 1);
     xpBar.el.hidden = !profile;
-    setText(xpText, need > 0 ? `${formatXp(into)} / ${formatXp(need)} XP` : 'Max level');
+    // The streak's bonus, in words on the XP line (a finger and a pad have no tooltip) and, as on
+    // Home, in the tooltip of who you are.
+    const days = Math.floor(Number(profile?.streak?.days) || 0);
+    const bonus = days >= 2 ? Number(profile?.streak?.bonusXp) || 0 : 0;
+    who.title = bonus > 0 ? `Day ${days} streak: +${formatXp(bonus)} XP on your first match today` : '';
+    const xpLine = need > 0 ? `${formatXp(into)} / ${formatXp(need)} XP` : 'Max level';
+    setText(xpText, bonus > 0 ? `${xpLine} · +${formatXp(bonus)} XP streak bonus today` : xpLine);
     xpText.hidden = !profile;
 
     // Career: six figures (a share in parentheses, smaller), this week's two challenges.

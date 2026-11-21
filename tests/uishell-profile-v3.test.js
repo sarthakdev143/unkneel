@@ -63,7 +63,9 @@ test('profile v3: the callsign is the title, who you are on one hairline, Career
     assert.equal(textOf(q('.sh-prof__card')), 'V');
     assert.ok(q('.sh-prof__card').classList.contains('sh-card--card_aurora'), 'the equipped card');
     assert.equal(textOf(q('.sh-prof__who')), 'Level 37 · Warden · Day 6 streak');
-    assert.match(textOf(q('.sh-prof__xp')), /^[\d,]+ \/ [\d,]+ XP$/);
+    // The streak's bonus, said in words (a finger and a pad have no tooltip), and in the tooltip as on Home.
+    assert.match(textOf(q('.sh-prof__xp')), /^[\d,]+ \/ [\d,]+ XP · \+500 XP streak bonus today$/);
+    assert.equal(q('.sh-prof__who').title, 'Day 6 streak: +500 XP on your first match today');
     assert.equal(focusName(dom), 'Career', 'the page opens on CAREER');
     assert.ok(shown(page(q, 'career')));
     assert.equal(shown(page(q, 'unlocks')), false, 'Unlocks waits behind its door');

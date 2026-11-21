@@ -22,9 +22,12 @@
   visibility: visible;
   transition: opacity var(--bl-dur-fast) var(--bl-ease);
 }
-/* While the board is up, the rest of the HUD steps back: the board is all there is over the match. */
-.hud-root.is-board .hud-fade {
-  visibility: hidden;
+/* While the board is up, the rest of the HUD steps back: the board is all there is over the match.
+   Every part, too: the death card, the status line, a medal or a hint set visibility: visible on
+   themselves when they show, which would beat a hidden parent. */
+.hud-root.is-board .hud-fade,
+.hud-root.is-board .hud-fade * {
+  visibility: hidden !important;
 }
 .hud-board__panel {
   width: min(calc(var(--hud-px) * 1040), 92%);
