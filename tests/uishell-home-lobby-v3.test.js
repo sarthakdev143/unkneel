@@ -786,7 +786,7 @@ test('lobby keys and pad: the room opens on START; Up reaches the invite link; R
     assert.ok(one(screen.el, 'sh-lobby__side').contains(first), 'Right goes over to the teams');
     assert.equal(first.classList.contains('sh-roster__kick'), false, 'never onto a remove (×): Right then A must not remove a player');
     dom.press('ArrowRight');
-    assert.equal(textOf(dom.doc.activeElement), 'Join Bravo', 'Right again: the other team, on its Join button');
+    assert.equal(textOf(dom.doc.activeElement), 'Join Risen', 'Right again: the other team, on its Join button');
     dom.press('ArrowLeft');
     focused(dom, first, 'Left: back to the first team');
     dom.press('ArrowLeft');
@@ -912,9 +912,9 @@ test('lobby teams: hairline lists, your team friendly and theirs hostile, JOIN <
     const groups = all(screen.el, 'sh-roster__group');
     assert.equal(groups.length, 2);
     assert.ok(groups[0].classList.contains('is-mine') && groups[1].classList.contains('is-theirs'));
-    assert.equal(textOf(one(groups[0], 'sh-roster__grouphead')), 'AlphaYour team2 / 6');
+    assert.equal(textOf(one(groups[0], 'sh-roster__grouphead')), 'CrownYour team2 / 6');
     const join = one(groups[1], 'sh-roster__join');
-    assert.equal(textOf(join), 'Join Bravo');
+    assert.equal(textOf(join), 'Join Risen');
     join.click();
     assert.deepEqual(sent.at(-1), [EV.UI_SET_TEAM, { team: TEAM.BRAVO }]);
     const kicks = all(screen.el, 'sh-roster__kick');

@@ -1,16 +1,16 @@
-// The one-time controls card (CONTRACT 9.13, UX journey A8): in a player's first pre-round, what
-// does what. Keyboard and mouse: a compact key list read from the player's own bindings
-// (ctx.input.keyFor). Touch: each button's icon with its name, and where to drag. It goes on the
-// first move or when the round goes live, and a local flag keeps it from ever coming back. A
-// gamepad gets nothing (there is no pad legend yet), and neither does an automated run.
+// The controls card (CONTRACT 9.13, UX journey A8; v4): in the pre-round of a player's first three
+// matches (the local match count, ui/matchCount.js), small at the bottom left, what does what.
+// Keyboard and mouse: a compact key list read from the player's own bindings (ctx.input.keyFor).
+// Touch: each button's icon with its name, and where to drag. It goes on the first move or when the
+// round goes live, for that match. A gamepad gets nothing (there is no pad legend yet), and neither
+// does an automated run.
 
 import { EV } from '../../../../shared/events.js';
 import { PHASE } from '../../../../shared/constants.js';
 import { h, flag, boundKey } from './util.js';
 import { touchGlyph } from '../../input/touchControls.js';
+import { matchCount, CONTROLS_MATCHES } from '../matchCount.js';
 
-/** localStorage key: '1' once the card has been shown and put away. */
-export const CONTROLS_SEEN_KEY = 'unkneel.controlsSeen';
 /** Horizontal speed (m/s) that counts as the first move. A fresh spawn stands still. */
 const MOVE_SPEED = 0.5;
 /** The pre-round holds the player still (the server zeroes the buttons until LIVE): a move key or the joystick held in play is the first move. */
@@ -26,8 +26,6 @@ const KEY_ROWS = [
   ['Crouch / slide', ['crouch'], ['C']],
   ['Jump', ['jump'], ['Space']],
   ['Lean', ['leanLeft', 'leanRight'], ['Q', 'E']],
-  ['Grenade', ['lethal'], ['G']],
-  ['Scoreboard', ['scoreboard'], ['Tab']],
   ['Menu', ['pause'], ['Esc']],
 ];
 /** [the touch actions whose icons it shows, label] */
@@ -46,30 +44,6 @@ const TOUCH_ROWS = [
   [['pause'], 'Menu & loadout'],
 ];
 const TOUCH_NOTE = 'Drag left to move, right to look';
-
-function storage() {
-  try {
-    return globalThis.localStorage || null;
-  } catch {
-    return null; // storage can be blocked outright
-  }
-}
-
-function readSeen() {
-  try {
-    return storage()?.getItem(CONTROLS_SEEN_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
-function writeSeen() {
-  try {
-    storage()?.setItem(CONTROLS_SEEN_KEY, '1');
-  } catch {
-    // Blocked: it shows again next time, which is better than never showing it.
-  }
-}
 
 export function createControlsCard(hud) {
   const el = h('div', 'hud-intro', hud.fade);
@@ -97,9 +71,9 @@ export function createControlsCard(hud) {
 
   const setOn = flag(el, 'is-on');
   const setTouch = flag(el, 'is-touch');
-  /** null until first asked (lazily: the storage is read once, when the card could first show). */
-  let seen = null;
-  /** Put away for good (seen, or dismissed this session). */
+  /** The match count, read when the card could first show in a match (null until then). */
+  let count = null;
+  /** Put away for this match (moved, or the round went live). */
   let done = false;
   /** Shown in this pre-round: the round going live or a move now counts as having seen it. */
   let shown = false;
@@ -127,7 +101,6 @@ export function createControlsCard(hud) {
   function finish() {
     done = true;
     setOn(false);
-    writeSeen();
   }
 
   function moved(S) {
@@ -150,8 +123,8 @@ export function createControlsCard(hud) {
       const device = S.device;
       let want = pre && !hud.ctx.params?.autoplay && (device === 'kbm' || device === 'touch');
       if (want) {
-        if (seen === null) seen = readSeen();
-        if (seen) {
+        if (count === null) count = matchCount();
+        if (count > CONTROLS_MATCHES) {
           done = true;
           want = false;
         }
@@ -168,6 +141,8 @@ export function createControlsCard(hud) {
     },
     reset() {
       shown = false;
+      done = false;
+      count = null;
       keysDirty = true;
     },
   };

@@ -1,92 +1,96 @@
-// Loading, v3 "gentle" (CONTRACT 9.12, owner-approved 2026-11-20): the map's key art does the talking.
-// The map's name, its mode and rules and the mode in a sentence sit low on the left; one tip, quiet, on
-// the right; one hairline along the foot for the world build (EV.LOAD_PROGRESS), its stage and its
-// percentage under it. Nothing to press: the screen takes no keys.
+// Loading, v4 "clean" (CONTRACT 9.12): the map's key art does the talking. Low on the left, three lines
+// a player reads in under two seconds: the map's name (big), one rules line ("TEAM DEATHMATCH · FIRST
+// TO 50"), and "YOU ARE CROWN" in the team's colour; when the match is already running, "MATCH IN
+// PROGRESS · CROWN 12 — 9 RISEN · 6:41 LEFT". Along the foot one thin line labelled "Deploying"
+// (eased, never backwards; no percentage, no stage words). One short tip (at most 80 characters) only
+// in a player's first ten matches, never in Training. Nothing to press.
 
 import './loading.css';
 import './v3.css';
 import { EV } from '../../../../shared/events.js';
+import { PHASE, TEAM, TEAM_NAMES, isTeamMode } from '../../../../shared/constants.js';
 import { getMapMeta } from '../../../../shared/maps/index.js';
-import { h, setText, pad2 } from './dom.js';
+import { h, setText, setClass } from './dom.js';
 import { createKeyArt } from './keyart.js';
-import { modeName, modeBrief, rulesLine, nextTipIndex, titleFit } from './model.js';
+import { modeName, formatClock, titleFit, nextTipIndex } from './model.js';
 import { TIPS } from './copy.js';
+import { countMatch, TIP_MATCHES } from '../matchCount.js';
 
-const TIP_SECONDS = 7;
-const TIP_FADE_MS = 180;
+/** The one rules line: the mode and what wins it. */
+export function loadingRules(match) {
+  if (!match) return '';
+  const goal = match.mode === 'gungame' ? 'First kill with the knife' : match.mode === 'killconfirmed' ? `First to ${match.scoreLimit} confirms` : `First to ${match.scoreLimit}`;
+  return `${modeName(match.mode)} · ${goal}`;
+}
+
+/** "MATCH IN PROGRESS · CROWN 12 — 9 RISEN · 6:41 LEFT", or '' for a match that has not started. */
+export function inProgressLine(match, phase, scores, msLeft) {
+  if (!match || phase !== PHASE.LIVE) return '';
+  const parts = ['Match in progress'];
+  if (isTeamMode(match.mode) && scores) parts.push(`${TEAM_NAMES[TEAM.ALPHA]} ${scores[0]} — ${scores[1]} ${TEAM_NAMES[TEAM.BRAVO]}`);
+  if (msLeft > 0) parts.push(`${formatClock(msLeft)} left`);
+  return parts.join(' · ');
+}
 
 export function createLoadingScreen(ctx) {
   const mapName = h('h1.sh-loading__map');
   const rules = h('div.sh-loading__rules');
-  const brief = h('p.sh-v3__sub.sh-loading__brief');
-  const tipIndex = h('span.sh-v3__kicker.sh-loading__tipindex');
-  const tipText = h('p.sh-loading__tiptext');
-  const stage = h('span.sh-loading__stage');
-  const percent = h('span.sh-loading__percent.sh-num');
+  const team = h('div.sh-loading__team');
+  const live = h('div.sh-loading__live');
+  const tip = h('p.sh-loading__tip');
   const fill = h('span.sh-loading__fill');
   // The map's still behind the briefing, drifting slowly while the world builds.
   const art = createKeyArt({ drift: true });
 
-  let shown = false;
   let target = 0;
   let drawn = 0;
-  let tip = -1;
-  let tipTimer = 0;
-  let swapTimer = null;
+  let shown = false;
+  let tipAt = -1;
+  let clockAcc = 0;
 
   function paintProgress(value) {
     drawn = value;
     fill.style.transform = `scaleX(${value.toFixed(4)})`;
-    setText(percent, `${pad2(Math.round(value * 100))}%`);
-  }
-
-  function showTip(immediate) {
-    tip = nextTipIndex(TIPS.length, tip);
-    tipTimer = 0;
-    const apply = () => {
-      setText(tipIndex, `Tip ${pad2(tip + 1)}`);
-      setText(tipText, TIPS[tip]);
-      tipText.classList.remove('is-leaving');
-    };
-    clearTimeout(swapTimer);
-    if (immediate) return apply();
-    tipText.classList.add('is-leaving');
-    swapTimer = setTimeout(apply, TIP_FADE_MS);
-    return undefined;
   }
 
   function describe() {
-    const match = ctx.game?.getMatch?.() || null;
+    const game = ctx.game;
+    const match = game?.getMatch?.() || null;
     const meta = match ? getMapMeta(match.mapId) : null;
-    const title = meta?.name || (match ? match.mapId : 'Deploying');
+    const title = meta?.name || (match ? match.mapId : '');
     setText(mapName, title);
     // B10: one size for every name; a long one breaks between its words on a narrow screen.
-    mapName.style.setProperty('--sh-n', String(titleFit(title)));
-    setText(rules, match ? `${modeName(match.mode)} · ${rulesLine(match.mode, match.scoreLimit, Math.round(match.timeLimitMs / 60000)).replace(/\s+\/\s+/g, ' / ')}` : '');
-    setText(brief, match ? modeBrief(match.mode) : '');
+    mapName.style.setProperty('--sh-n', String(titleFit(title || 'Deploying')));
+    setText(rules, loadingRules(match));
+    // Which side: only once the room has placed the player on one (team modes).
+    const side = match && isTeamMode(match.mode) ? game?.getTeamOf?.(game?.getLocalId?.()) || TEAM.NONE : TEAM.NONE;
+    setText(team, side !== TEAM.NONE ? `You are ${TEAM_NAMES[side]}` : '');
+    setClass(team, 'is-hidden', side === TEAM.NONE);
+    team.dataset.team = side === TEAM.ALPHA ? 'alpha' : side === TEAM.BRAVO ? 'bravo' : '';
+    const line = inProgressLine(match, game?.getPhase?.(), game?.getTeamScores?.(), game?.getPhaseTimeLeft?.() || 0);
+    setText(live, line);
+    setClass(live, 'is-hidden', !line);
     art.set(match?.mapId);
   }
 
   const el = h('div.sh-screen.sh-loading.sh-v3', null, [
     h('div.sh-loading__bg', null, [art.el, h('div.sh-loading__veil')]),
-    h('section.sh-loading__brief-block.sh-block', { style: '--sh-i: 1' }, [h('div.sh-v3__kicker', { text: 'Deploying' }), mapName, rules, brief]),
-    h('aside.sh-loading__tip.sh-block', { style: '--sh-i: 2', 'aria-live': 'polite' }, [tipIndex, tipText]),
-    h('div.sh-loading__build.sh-block', { style: '--sh-i: 3', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100 }, [
+    h('section.sh-loading__brief-block.sh-block', { style: '--sh-i: 1' }, [mapName, rules, team, live]),
+    tip,
+    h('div.sh-loading__build.sh-block', { style: '--sh-i: 2', role: 'progressbar', 'aria-label': 'Deploying', 'aria-valuemin': 0, 'aria-valuemax': 100 }, [
+      h('span.sh-loading__label', { text: 'Deploying' }),
       h('div.sh-loading__bar', null, [fill]),
-      h('div.sh-loading__foot', null, [stage, percent]),
     ]),
   ]);
 
   const offs = [
     ctx.events.on(EV.LOAD_PROGRESS, (p) => {
-      target = Math.min(1, Math.max(0, Number(p.progress) || 0));
-      if (p.label) setText(stage, p.label);
+      target = Math.max(target, Math.min(1, Math.max(0, Number(p.progress) || 0)));
     }),
     ctx.events.on(EV.MATCH_INCOMING, () => {
       if (!shown) return;
       target = 0;
       paintProgress(0);
-      setText(stage, 'Preparing the map');
       describe();
     }),
   ];
@@ -97,26 +101,38 @@ export function createLoadingScreen(ctx) {
       shown = true;
       target = 0;
       paintProgress(0);
-      setText(stage, 'Preparing the map');
       describe();
-      showTip(true);
+      // A new match: one more on this browser's count; the first ones get one short tip.
+      const training = !!ctx.params?.offline;
+      const n = training ? Infinity : countMatch();
+      const teach = n <= TIP_MATCHES;
+      if (teach) {
+        tipAt = nextTipIndex(TIPS.length, tipAt);
+        setText(tip, TIPS[tipAt]);
+      }
+      setClass(tip, 'is-hidden', !teach);
     },
     hide() {
       shown = false;
-      clearTimeout(swapTimer);
     },
     update(dt) {
-      // Ease toward the reported progress so the bar never jumps (and never runs backwards within a load).
-      if (drawn !== target) {
-        const next = target < drawn ? target : drawn + (target - drawn) * Math.min(1, dt * 9);
+      // Ease toward the reported progress so the line never jumps and never runs backwards.
+      if (drawn < target) {
+        const next = drawn + (target - drawn) * Math.min(1, dt * 9);
         paintProgress(Math.abs(target - next) < 0.002 ? target : next);
       }
-      tipTimer += dt;
-      if (tipTimer >= TIP_SECONDS) showTip(false);
+      // The clock of a match in progress moves; once a second is plenty.
+      if (shown) describeClock(dt);
     },
     dispose() {
       for (const off of offs) off();
-      clearTimeout(swapTimer);
     },
   };
+
+  function describeClock(dt) {
+    clockAcc += dt;
+    if (clockAcc < 1) return;
+    clockAcc = 0;
+    describe();
+  }
 }

@@ -217,10 +217,10 @@ export function rulesLine(mode, scoreLimit, minutes) {
 /** What the mode asks of the player, for the loading screen. @param {'tdm'|'ffa'|'gungame'} mode */
 export function modeBrief(mode) {
   if (mode === 'gungame') return 'Everyone starts on the same gun. A kill moves you up the ladder, a knife kill knocks the victim down, and the first kill with the knife wins.';
-  if (mode === 'killconfirmed') return 'Alpha against Bravo. A kill drops dog tags: an enemy confirms it for a point, a teammate denies it. First team to the confirm limit wins.';
+  if (mode === 'killconfirmed') return 'Crown against Risen. A kill drops dog tags: an enemy confirms it for a point, a teammate denies it. First team to the confirm limit wins.';
   return mode === 'ffa'
     ? 'Every operator for themselves. The first to reach the kill limit wins; if time runs out, the highest score takes it.'
-    : 'Alpha against Bravo. The first team to reach the kill limit wins; if time runs out, the team ahead takes it.';
+    : 'Crown against Risen. The first team to reach the kill limit wins; if time runs out, the team ahead takes it.';
 }
 
 export function modeName(mode) {

@@ -39,6 +39,11 @@ function isEditable(target) {
  * @param {any} opts.win window-like event target
  * @param {any} opts.doc document-like object
  */
+/** Chrome's wait after the player leaves a pointer lock before it grants a new one (ms, with a margin). */
+export const LOCK_COOLDOWN_MS = 1100;
+/** The soonest a refused lock is asked for again. */
+const LOCK_RETRY_MIN_MS = 150;
+
 export function createInput({ ctx, win, doc }) {
   const { events, params } = ctx;
   const canvas = ctx.dom.canvas;
@@ -91,6 +96,9 @@ export function createInput({ ctx, win, doc }) {
   let lastWheelAt = -1e9;
   /** @type {'kbm'|'gamepad'|'touch'} whichever device was used last. Pointer lock follows kbm. */
   let activeDevice = 'kbm';
+  /** When the pointer lock last ended, and the one pending retry of a refused lock (requestPointerLock). */
+  let unlockedAt = -Infinity;
+  let lockRetryTimer = 0;
   /**
    * A touch screen nobody has used yet is presumed to be driven by touch (getDevice): no lock
    * prompt and no key caps. It does not start play (getMode): the first real touch does that. A
@@ -777,6 +785,7 @@ export function createInput({ ctx, win, doc }) {
    */
   function onLockChange() {
     const now = doc.pointerLockElement === canvas;
+    if (locked && !now) unlockedAt = clockNow();
     // Browsers swallow the mouse-up of buttons held while the lock drops.
     if (!now) dropMouseButtons();
     const changed = now !== locked;
@@ -799,24 +808,51 @@ export function createInput({ ctx, win, doc }) {
     touchAutoSprint = false;
   }
 
-  function requestPointerLock() {
-    if (!canvas || typeof canvas.requestPointerLock !== 'function' || doc.pointerLockElement === canvas) return;
+  function clockNow() {
+    return typeof performance !== 'undefined' ? performance.now() : Date.now();
+  }
+  /** Still worth a lock: in a match, nothing over it, keyboard and mouse driving, not locked yet. */
+  function wantsLock() {
+    return !!canvas && !inputBlocked && inMatchState() && !panelBlocking && !chatOpen && activeDevice === 'kbm' && doc.pointerLockElement !== canvas;
+  }
+  /**
+   * A refused lock is asked for once more when the browser's cooldown is over (7.7): Chrome refuses a
+   * new lock for about a second after the player left one with Esc, so RESUME pressed at once would
+   * otherwise need a second click. The press that asked is still a fresh user activation then.
+   */
+  function retryLock() {
+    if (lockRetryTimer) return;
+    const wait = Math.max(LOCK_RETRY_MIN_MS, unlockedAt + LOCK_COOLDOWN_MS - clockNow());
+    lockRetryTimer = setTimeout(() => {
+      lockRetryTimer = 0;
+      if (wantsLock()) askForLock(true);
+    }, wait);
+  }
+  function askForLock(isRetry) {
+    const refused = () => {
+      if (!isRetry) retryLock();
+    };
     try {
       // Raw mouse counts (no OS acceleration) where supported; plain lock otherwise.
       const attempt = canvas.requestPointerLock({ unadjustedMovement: true });
       if (attempt && typeof attempt.catch === 'function') {
         attempt.catch(() => {
+          if (doc.pointerLockElement === canvas) return;
           try {
             const plain = canvas.requestPointerLock();
-            if (plain && typeof plain.catch === 'function') plain.catch(() => {});
+            if (plain && typeof plain.catch === 'function') plain.catch(refused);
           } catch {
-            // refused: the HUD keeps showing its click-to-resume prompt
+            refused();
           }
         });
       }
     } catch {
-      // refused outside a user gesture; nothing to do
+      // refused outside a user gesture; nothing to do (the HUD keeps its click-to-resume prompt)
     }
+  }
+  function requestPointerLock() {
+    if (!canvas || typeof canvas.requestPointerLock !== 'function' || doc.pointerLockElement === canvas) return;
+    askForLock(false);
   }
 
   function exitPointerLock() {
@@ -866,8 +902,13 @@ export function createInput({ ctx, win, doc }) {
       sprintLatched = false;
       tacLatched = false;
     }),
-    events.on(EV.APP_STATE, () => {
+    events.on(EV.APP_STATE, (p) => {
       refreshMode();
+      // Into a match (from the loading screen): the press of PLAY or PLAY AGAIN is still a fresh user
+      // activation when the load was quick, so the match takes the pointer by itself (one click from
+      // Home to control). A stale one leaves the HUD's click-to-play for the round going live.
+      const entering = (p?.state === 'preround' || p?.state === 'live') && p?.prev !== 'preround' && p?.prev !== 'live';
+      if (entering && getDevice() === 'kbm' && !panelBlocking && !inputBlocked && win.navigator?.userActivation?.isActive) requestPointerLock();
     }),
     events.on(EV.SETTINGS_CHANGED, (p) => {
       if (p && p.key === 'bindings') {
@@ -1056,6 +1097,8 @@ export function createInput({ ctx, win, doc }) {
       refreshMode();
     },
     dispose() {
+      if (lockRetryTimer) clearTimeout(lockRetryTimer);
+      lockRetryTimer = 0;
       win.removeEventListener('keydown', onKeyDown);
       win.removeEventListener('keyup', onKeyUp);
       win.removeEventListener('mousedown', onMouseDown);

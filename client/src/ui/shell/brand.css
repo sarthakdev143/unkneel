@@ -281,3 +281,69 @@
     animation: none;
   }
 }
+
+/* ---------------------------------------------------- leave confirm -- */
+/* LEAVE MATCH and LEAVE ROOM ask once, in the line (leaveConfirm.js): the question, LEAVE (the foe's
+   muted red) and STAY (the focus, the safe answer). */
+.sh-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: calc(10 * var(--u));
+  padding: calc(8 * var(--u)) 0 calc(4 * var(--u)) calc(18 * var(--u));
+  pointer-events: auto;
+}
+.sh-confirm[hidden],
+.sh-pause__item[hidden],
+.sh-lobby__item[hidden] {
+  display: none !important;
+}
+.sh-confirm__ask {
+  margin: 0;
+  color: var(--bl-color-text);
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-strong);
+  line-height: var(--bl-leading-text);
+  text-transform: none;
+}
+.sh-confirm__choices {
+  display: flex;
+  gap: calc(8 * var(--u));
+}
+.sh-confirm__go,
+.sh-confirm__stay {
+  height: calc(36 * var(--u));
+  margin: 0;
+  padding: 0 calc(18 * var(--u));
+  border: 0;
+  border-radius: 0;
+  color: var(--bl-color-text-2);
+  background: rgba(8, 10, 13, 0.6);
+  box-shadow: inset 0 0 0 1px rgba(236, 234, 230, 0.22);
+  clip-path: polygon(var(--sh-notch-s) 0, 100% 0, 100% 100%, 0 100%, 0 var(--sh-notch-s));
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: color 160ms var(--sh-ease);
+}
+.sh-confirm__go {
+  color: #cf8f84;
+}
+.sh-confirm__go:hover,
+.sh-confirm__go:focus {
+  outline: none;
+  color: #e3a69b;
+  box-shadow: inset 0 0 0 1px #cf8f84;
+}
+.sh-confirm__stay:hover,
+.sh-confirm__stay:focus {
+  outline: none;
+  color: var(--bl-color-text);
+  box-shadow: inset 0 0 0 1px var(--sh-accent);
+}

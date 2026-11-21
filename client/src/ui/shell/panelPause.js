@@ -3,14 +3,16 @@
 // light veil darkens the left third, where a short text menu stands under a
 // quiet header (Paused, the map and mode, the score, the clock). No card and no
 // blur (panelBackdrop in model.js); the HUD steps back while it is open.
+// v4: the header no longer contradicts itself (PAUSED over "the match keeps running"): only the
+// player's controls pause, and it says so; LEAVE MATCH asks once, in the line (leaveConfirm.js).
 
 import './pause.css';
 import { EV } from '../../../../shared/events.js';
 import { TEAM_NAMES, isTeamMode } from '../../../../shared/constants.js';
 import { getMapMeta } from '../../../../shared/maps/index.js';
 import { h, setText, setClass, focusEl } from './dom.js';
-import { hint } from './frame.js';
 import { modeName, formatClock } from './model.js';
+import { createLeaveConfirm, LEAVE_MATCH_ASK } from './leaveConfirm.js';
 
 /**
  * One line of the menu: a real button (Enter, a click and pad A all press it) that takes the focus
@@ -23,6 +25,9 @@ function item(label, onClick, opts = {}) {
   });
   return el;
 }
+
+/** Under PAUSED: only the player's controls pause; the match does not (an online match never stops). */
+export const PAUSE_LINE = 'Only your controls pause. The match goes on.';
 
 export function createPausePanel(ctx, shell) {
   const where = h('div.sh-pause__where');
@@ -37,6 +42,17 @@ export function createPausePanel(ctx, shell) {
     h('span.sh-pause__team.sh-pause__team--bravo', { text: TEAM_NAMES[2] }),
   ]);
   const resume = item('Resume', () => shell.closePanel(true), { sound: 'confirm' });
+  // LEAVE MATCH asks once, in the line: "Leave the match? You lose this match's XP." LEAVE / STAY.
+  const leaveItem = item('Leave match', () => confirm.ask(), { cls: 'sh-pause__item--leave', sound: 'click' });
+  const confirm = createLeaveConfirm({
+    trigger: leaveItem,
+    question: LEAVE_MATCH_ASK,
+    cls: 'sh-pause__confirm',
+    onLeave: () => {
+      shell.closeAll();
+      ctx.events.emit(EV.UI_LEAVE_ROOM, {});
+    },
+  });
   resume.dataset.navFirst = '';
   const menu = h('nav.sh-pause__menu', { 'aria-label': 'Pause menu', data: { nav: 'v' } }, [
     resume,
@@ -44,29 +60,20 @@ export function createPausePanel(ctx, shell) {
     item('Settings', () => shell.openPanel('settings')),
     item('Controls', () => shell.openPanel('controls')),
     h('hr.sh-pause__rule'),
-    item(
-      'Leave match',
-      () => {
-        shell.closeAll();
-        ctx.events.emit(EV.UI_LEAVE_ROOM, {});
-      },
-      { cls: 'sh-pause__item--leave', sound: 'back' },
-    ),
+    leaveItem,
+    confirm.el,
   ]);
   const column = h('section.sh-pause.sh-block', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Paused', tabindex: -1 }, [
     h('header.sh-pause__head', null, [
       h('div.sh-pause__kicker', { text: 'Match in progress' }),
       h('h2.sh-pause__title', { text: 'Paused' }),
-      h('p.sh-pause__sub', { text: 'The match keeps running while this menu is open.' }),
+      h('p.sh-pause__sub', { text: PAUSE_LINE }),
     ]),
     h('div.sh-pause__info', null, [where, h('div.sh-pause__state', null, [score, clock])]),
     menu,
   ]);
-  const el = h('div.sh-modal.sh-modal--pause', null, [
-    h('div.sh-pause__veil.sh-block', { 'aria-hidden': 'true' }),
-    column,
-    h('div.sh-pause__foot.sh-block', null, [hint('Esc', 'Resume')]),
-  ]);
+  // No "[Esc] Resume" foot: RESUME is the first line (and Esc still resumes).
+  const el = h('div.sh-modal.sh-modal--pause', null, [h('div.sh-pause__veil.sh-block', { 'aria-hidden': 'true' }), column]);
 
   function paint() {
     const match = ctx.game?.getMatch?.();
@@ -86,8 +93,19 @@ export function createPausePanel(ctx, shell) {
   return {
     el,
     focusTarget: () => resume,
-    show: paint,
-    hide() {},
+    show() {
+      confirm.close(false);
+      paint();
+    },
+    hide() {
+      confirm.close(false);
+    },
+    /** Esc (a pad's B) while LEAVE MATCH asks: STAY. Otherwise the shell's (resume). */
+    onEscape() {
+      if (!confirm.isOpen()) return false;
+      confirm.close(true);
+      return true;
+    },
     update: paint,
     dispose() {},
   };

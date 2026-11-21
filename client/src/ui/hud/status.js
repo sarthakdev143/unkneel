@@ -3,7 +3,7 @@
 // click-to-play prompt ("Click to resume" once the match has been paused).
 
 import { EV } from '../../../../shared/events.js';
-import { ANNOUNCE, PHASE, TEAM, TEAM_NAMES, MODE_NAMES } from '../../../../shared/constants.js';
+import { ANNOUNCE, PHASE, TEAM, TEAM_NAMES } from '../../../../shared/constants.js';
 import { h, textCell, intCell, flag, variant, pulse, boundKey } from './util.js';
 import { createGlyph } from './glyphs.js';
 
@@ -51,7 +51,6 @@ export function createStatus(hud) {
   // -------------------------------------------------------------- pre-round ---
   const pre = h('div', 'hud-pre', hud.fade);
   const upper = h('div', 'hud-pre__upper', pre);
-  const kicker = h('div', 'hud-pre__kicker', upper);
   const teamEl = h('div', 'hud-pre__team', upper);
   h('i', 'hud-pre__rule', upper);
   const termsEl = h('div', 'hud-pre__terms', upper);
@@ -65,7 +64,6 @@ export function createStatus(hud) {
   // No key bound to the loadout: no cap, and the line says where the loadout still is.
   const setLoadoutUnbound = flag(loadoutKey, 'is-unbound');
   const setLoadoutHidden = flag(loadout, 'is-hidden');
-  const setKicker = textCell(kicker);
   const setTeam = textCell(teamEl);
   const setTerms = textCell(termsEl);
   const setCount = intCell(countEl, -1);
@@ -89,7 +87,6 @@ export function createStatus(hud) {
     preTeam = S.team;
     preLimit = match.scoreLimit;
     preMap = map;
-    setKicker(`${MODE_NAMES[match.mode] || match.mode}${map ? `  ·  ${map.name}` : ''}`);
     setTeam(match.mode === 'ffa' || match.mode === 'gungame' || S.team === TEAM.NONE ? 'Every operator for themselves' : `Team ${TEAM_NAMES[S.team]}`);
     setTeamClass(TEAM_CLASS[S.team] || TEAM_CLASS[0]);
     setTerms(termsOf(match));
@@ -233,7 +230,9 @@ export function createStatus(hud) {
       // Unlocked, no panel, match running: one click plays (CONTRACT 7.7). Only for keyboard and
       // mouse: touch and a gamepad never take a lock (A1). Not while dead: the death card owns the
       // screen then, and its loadout button must take the click; the prompt is back at the respawn.
-      setResumeOn(S.mode === 'ui' && S.device === 'kbm' && S.alive && hud.ctx.shell?.getPanel?.() == null && !S.chatOpen);
+      // v4: never during the countdown (the player is held still; a click on the match still takes
+      // the pointer): the prompt waits for the round to go live, and only while the pointer is free.
+      setResumeOn(S.mode === 'ui' && S.device === 'kbm' && S.alive && S.phase === PHASE.LIVE && hud.ctx.shell?.getPanel?.() == null && !S.chatOpen);
       setResumeText(S.engaged ? 'Click to resume' : 'Click to play');
     },
     hidden() {

@@ -98,13 +98,13 @@ test('the lobby names Kill Confirmed and describes confirms', () => {
   assert.equal(modeName('killconfirmed'), 'Kill Confirmed');
   assert.equal(
     modeBrief('killconfirmed'),
-    'Alpha against Bravo. A kill drops dog tags: an enemy confirms it for a point, a teammate denies it. First team to the confirm limit wins.',
+    'Crown against Risen. A kill drops dog tags: an enemy confirms it for a point, a teammate denies it. First team to the confirm limit wins.',
   );
   assert.equal(rulesLine('killconfirmed', 50, 10), 'First to 50 confirms  /  10 minute limit');
   const groups = rosterGroups([{ team: TEAM.ALPHA }, { team: TEAM.BRAVO }], 'killconfirmed');
   assert.equal(groups.length, 2);
-  assert.equal(groups[0].name, 'ALPHA');
-  assert.equal(groups[1].name, 'BRAVO');
+  assert.equal(groups[0].name, 'CROWN');
+  assert.equal(groups[1].name, 'RISEN');
   assert.equal(rosterGroups([{ team: TEAM.NONE }], 'ffa').length, 1);
   assert.equal(rosterGroups([{ team: TEAM.NONE }], 'gungame').length, 1);
 });

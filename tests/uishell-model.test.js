@@ -235,7 +235,7 @@ test('mode copy names the real rules', () => {
   assert.equal(modeName('nope'), 'nope');
   assert.match(rulesLine('tdm', 50, 10), /50 kills/);
   assert.match(rulesLine('tdm', 50, 10), /10 minute/);
-  assert.match(modeBrief('tdm'), /Alpha against Bravo/);
+  assert.match(modeBrief('tdm'), /Crown against Risen/);
   assert.match(modeBrief('ffa'), /themselves/);
   assert.equal(modeName('gungame'), 'Gun Game');
   assert.match(modeBrief('gungame'), /knife/i);
@@ -398,7 +398,7 @@ test('copy: tips are real sentences that agree with the catalogue, every setting
   assert.ok(TIPS.length >= 12, 'enough tips to rotate through a long load');
   assert.equal(new Set(TIPS).size, TIPS.length, 'no duplicate tips');
   for (const tip of TIPS) {
-    assert.ok(tip.length >= 30 && tip.length <= 140, `tip length ${tip.length}: ${tip}`);
+    assert.ok(tip.length >= 30 && tip.length <= 80, `a tip is one short line (at most 80 characters): ${tip.length}: ${tip}`);
     assert.match(tip, /[.]$/, `tip must end a sentence: ${tip}`);
     assert.doesNotMatch(tip, /TODO|lorem|placeholder/i);
   }

@@ -30,6 +30,8 @@ before(async () => {
   dir = await mkdtemp(join(tmpdir(), 'breachline-seo-'));
   dist = join(dir, 'dist');
   await cp(join(ROOT, 'client', 'public'), dist, { recursive: true });
+  // The build writes favicon.svg from the logo-mark slot (tools/brandSlots.mjs); this dist does the same.
+  await writeFile(join(dist, 'favicon.svg'), await readFile(join(ROOT, 'client', 'public', 'brand', 'logo-mark.svg')));
   await writeFile(join(dist, 'index.html'), await readFile(join(ROOT, 'client', 'index.html')));
   await writeFile(join(dist, 'feed.xml'), '<?xml version="1.0"?><feed/>\n');
   ownDist = join(dir, 'own');

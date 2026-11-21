@@ -294,14 +294,14 @@
 }
 
 /* --------------------------------------------------------- controls card --- */
-/* The first pre-round only (controlsCard.js, A8): what does what, under the minimap, clear of the
-   splash, the countdown and the vitals. The accent kicker over a hairline, tracked capitals, the
+/* The pre-round of a player's first three matches (controlsCard.js, A8; v4): what does what, small, at
+   the bottom left over the vitals, clear of the splash and the countdown. The accent kicker over a hairline, tracked capitals, the
    keys as the HUD's own caps; a soft fade behind it from the left edge, never a box or glass. */
 .hud-intro {
   position: absolute;
   left: 0;
-  top: calc(var(--hud-px) * 182);
-  width: calc(var(--hud-m) + var(--hud-px) * 236);
+  bottom: calc(var(--hud-px) * 118);
+  width: calc(var(--hud-m) + var(--hud-px) * 196);
   padding: calc(var(--hud-px) * 10) calc(var(--hud-px) * 22) calc(var(--hud-px) * 12) var(--hud-m);
   background: linear-gradient(to right, rgba(6, 8, 10, 0.56), rgba(6, 8, 10, 0.34) 70%, rgba(6, 8, 10, 0));
   text-shadow: var(--hud-shadow);
@@ -337,7 +337,7 @@
   align-items: center;
   justify-content: space-between;
   gap: calc(var(--hud-px) * 10);
-  height: calc(var(--hud-px) * 19);
+  height: calc(var(--hud-px) * 17);
   color: var(--hud-text-2);
   font-family: var(--bl-font-display);
   font-stretch: var(--bl-width-item);
