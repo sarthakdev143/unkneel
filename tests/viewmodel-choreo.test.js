@@ -1058,8 +1058,8 @@ test('recoil in the hands: a sharp kick and a near-critically damped return, no 
       const limit = 0.3 / Math.min(1, tuningFor(id).kick.stiff) + 0.04;
       assert.ok(c.settled <= limit, `${id} ${k}: settled after ${c.settled.toFixed(2)} s (limit ${limit.toFixed(2)})`);
     }
-    // Aimed: the kick back along the bore stays (the sight grows and settles), the sight's bounce about half the hip's turn.
-    assert.ok(Math.abs(ads.back.peak) >= 0.75 * Math.abs(hip.back.peak), `${id}: aimed kick-back ${(ads.back.peak * 1000).toFixed(1)} mm vs ${(hip.back.peak * 1000).toFixed(1)} at the hip`);
+    // Aimed: half the kick back along the bore (the sight grows and settles), the sight's bounce about half the hip's turn.
+    assert.ok(Math.abs(ads.back.peak) >= 0.45 * Math.abs(hip.back.peak), `${id}: aimed kick-back ${(ads.back.peak * 1000).toFixed(1)} mm vs ${(hip.back.peak * 1000).toFixed(1)} at the hip`);
     const bounce = Math.abs(ads.pitch.peak) / Math.abs(hip.pitch.peak);
     assert.ok(bounce > 0.4 && bounce < 0.65, `${id}: aimed, the sight bounces ${(100 * bounce).toFixed(0)}% of the hip's muzzle rise`);
   }
@@ -1067,7 +1067,28 @@ test('recoil in the hands: a sharp kick and a near-critically damped return, no 
   const hip = kickOf('kr7', 0);
   const ads = kickOf('kr7', 1);
   assert.ok(hip.back.peak > 0.025 && hip.back.peak < 0.036, `kr7 hip kick-back ${(hip.back.peak * 1000).toFixed(1)} mm`);
-  assert.ok(ads.back.peak > 0.02, `kr7 aimed kick-back ${(ads.back.peak * 1000).toFixed(1)} mm`);
+  assert.ok(ads.back.peak > 0.012, `kr7 aimed kick-back ${(ads.back.peak * 1000).toFixed(1)} mm`);
+  // Held fire: the rounds must not pile the gun up against the eye (the optic swelling over the picture).
+  const r = createRecoil();
+  let t = 0;
+  let next = 0;
+  let n = 0;
+  let sum = 0;
+  let count = 0;
+  for (let i = 0; i < 90; i++) {
+    if (t >= next) {
+      r.fire(WEAPONS.kr7, tuningFor('kr7').kick, { seq: n, burstIndex: n }, 1);
+      n++;
+      next += WEAPONS.kr7.fireInterval;
+    }
+    r.update(1 / 60);
+    t += 1 / 60;
+    if (t > 0.3) {
+      sum += r.back;
+      count++;
+    }
+  }
+  assert.ok(sum / count < 0.018, `kr7 held fire, aimed, rides back ${((sum / count) * 1000).toFixed(1)} mm on average`);
   assert.ok(ads.pitch.peak / DEG > 0.35 && ads.pitch.peak / DEG < 1.1, `kr7 aimed sight bounce ${(ads.pitch.peak / DEG).toFixed(2)} deg`);
 });
 

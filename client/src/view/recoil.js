@@ -24,18 +24,19 @@ const IMPULSE = 1.7;
  */
 const BACK_GAIN = 2.3;
 const BACK_ADD = 0.03;
-// omega 20.5 rad/s, damping ratio 0.88
-const K_POS = 420;
-const C_POS = 36;
+// omega 30 rad/s, damping ratio 0.88: the kick back is sharp and quick home, so held fire rides back about as far as it did (a
+// slower spring piled the rounds up: 35 mm of ride-back aimed, the optic swelling over the picture)
+const K_POS = 900;
+const C_POS = 53;
 // omega 17.3 rad/s, damping ratio 0.87
 const K_ROT = 300;
 const C_ROT = 30;
 // omega 17.3 rad/s, damping ratio 0.84
 const K_ROLL = 300;
 const C_ROLL = 29;
-/** Aimed, the share of each channel that is left: the kick back mostly stays, the turns about the eye are about halved. */
-const ADS_BACK = 0.82;
-const ADS_HOP = 0.7;
+/** Aimed, the share of each channel that is left: the kick back and the turns about the eye are about halved. */
+const ADS_BACK = 0.5;
+const ADS_HOP = 0.5;
 const ADS_PITCH = 0.5;
 const ADS_YAW = 0.5;
 const ADS_ROLL = 0.7;

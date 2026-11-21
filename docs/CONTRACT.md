@@ -4729,7 +4729,7 @@ light, casings). All three return `false` / `null` while the viewmodel is hidden
   pump), `adsProgress` (blend to the `sight` anchor), `equipPhase` / `equipTimer` / `cookTimer`,
   `meleeTimer`, `sprinting`, `sliding`, `crouchT`, `onGround`. A reconciliation therefore can
   never leave the animation out of step.
-- **Event-driven layers** (springs): recoil per `LOCAL_FIRE` (kick back, muzzle rise, roll, on near-critically damped springs (damping ratio about 0.85–0.9: a sharp kick and a return without ringing, a rifle settled in about 0.27 s); aimed, the kick back keeps 82% and the sight bounces half the hip's rise (`recoil.js`), from
+- **Event-driven layers** (springs): recoil per `LOCAL_FIRE` (kick back, muzzle rise, roll, on near-critically damped springs (damping ratio about 0.85–0.9: a sharp kick and a return without ringing, a rifle settled in about 0.27 s); the kick back on the stiffest of them (ω 30 rad/s), so held fire does not pile the gun up against the eye; aimed, the kick back and the sight's bounce are half the hip's (`recoil.js`), from
   `def.recoil` and `def.weight`), bolt / slide reciprocation per shot, `LAND` dip, `JUMP` lift,
   `LOCAL_DRY_FIRE` click, look-lag sway from view angle deltas, walk bob from
   `LocalView.speed`, idle breathing. Peek & fire (`layers.js` `PEEK`, from `LocalView.lean`): on top of
