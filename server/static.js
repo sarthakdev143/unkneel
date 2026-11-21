@@ -64,6 +64,8 @@ const MIME = {
   // map flyovers (client/public/art/flyover)
   '.mp4': 'video/mp4',
 };
+/** The types above, also sent by the public link's edge for the files it serves (tools/public-link.mjs). */
+export const MIME_TYPES = Object.freeze({ ...MIME });
 
 /**
  * One byte range of a `Range: bytes=...` header, clamped to the file, or

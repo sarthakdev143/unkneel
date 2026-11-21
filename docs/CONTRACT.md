@@ -1728,6 +1728,36 @@ else falls back to the page's own host. Used by a portal that hosts the client f
 domain, and by the public link's Worker (`tools/public-link.mjs`), which serves the page at a
 fixed address and names the tunnel so play skips the Worker hop.
 
+**Static files from the edge.** The public link's Pages deployment (`unkneel.pages.dev`) also holds
+the build's static files, so a player's first load does not wait on the host's uplink
+(`tools/pages-assets.mjs`). Its `_worker.js` answers a GET or HEAD of a path that `edgeRoute(pathname)`
+names from the deployment (`env.ASSETS`):
+- `/assets/*` (hashed): `Cache-Control: public, max-age=31536000, immutable`;
+- `/models/`, `/art/`, `/audio/`, `/brand/`, `/keyart/`, `/licenses/`, `/music/` and pictures at the top
+  (favicon, icons, `keyart.webp`, `og-image.jpg`): `no-cache`, revalidated against the edge's ETag.
+
+Each goes out with the game server's content type (`MIME_TYPES`, `server/static.js`),
+`X-Content-Type-Options: nosniff` and `X-Unkneel-Edge: 1`, and without Pages' own CORS and referrer
+headers. Never from the edge: any `.html` (`index.html` always comes from the game server, so a new
+build is live the moment the server restarts), `site.webmanifest`, `robots.txt`, `sitemap.xml`, JSON
+or XML outside `/assets/` (`music/manifest.json`), `.br` / `.gz` siblings, `/healthz`, `/lan.json`,
+`/ws`, `/api/*`, `/r/*`, another method, an upgrade, an odd path (a dotfile, a dot-segment, a
+percent-encoded byte, an upper-case extension), or a `Range` other than `bytes=0-` (ASSETS ignores
+ranges and answers 200 with the whole file; the server answers the 206). Anything ASSETS does not
+answer with 200, 206 or 304 and a non-HTML type, or a failure of ASSETS, goes through the tunnel
+exactly like every other request. The workers.dev Worker, which has no ASSETS, forwards everything.
+
+Version safety: the deployment holds only the files `edgeRoute` names, keyed by content, from the
+`dist/` the live server serves. `public-link.mjs` looks at `dist/index.html` every 5 s
+(`distAction`). As soon as the file stops matching the deployed build (a ship is building), it deploys
+the plain forwarder (no files: everything through the tunnel). Once the new build has held still for
+a poll and `localhost:PORT/healthz` answers, it uploads the files the project lacks (Pages'
+check-missing; unchanged files are not sent again) and deploys them. A tunnel restart redeploys with
+the files. If an upload or a deployment with files fails, the plain forwarder goes out instead. All
+deployments go through one queue and name the newest tunnel. `node tools/public-link.mjs
+--deploy-pages --branch <name> --origin https://<x>.trycloudflare.com [--dist <dir>]` makes one
+deployment: a preview at `https://<name>.<project>.pages.dev`, or production with `--branch main`.
+
 ### 4.1 Framing and versioning
 
 - **Cold messages** are objects `{"t": "<type>", ...fields}` — encode with `encode(type, fields)`.
