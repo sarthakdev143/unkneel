@@ -4437,9 +4437,14 @@ setQuality(preset: 'auto'|'low'|'medium'|'high'|'ultra') ;  getQuality() -> { pr
      // every program the world draws with at once: about 30 s of one frame on an Intel HD 4000. setQuality returns at once;
      // the preset in force stays in force, and on screen, while the new one's programs compile behind it (getQuality().pending
      // names it): every object of scene and viewScene against stand-in scenes holding the light set the preset will show
-     // (lights.visibilityFor), the shadow pass's depth programs (a depth material dressed as WebGLShadowMap dresses its own),
+     // (lights.visibilityFor; one dedup set per scene: a material both draw is two programs), the shadow pass's depth programs
+     // (a depth material dressed as WebGLShadowMap dresses its own, against the world's lights with no fog or environment, as
+     // that pass draws),
      // the scope lens's depth-first pass and the post passes the preset adds (post.prepare), each compile run under the
-     // preset hooks (addPresetHook). A pass that still made programs is followed by another (at most 3, for objects that
+     // preset hooks (addPresetHook) and aside (programQueue.js compileAside): every material keeps the program, uniforms and
+     // light values the frame draws with, as three would otherwise make the new, still-linking program current and an unlit
+     // material is never re-checked (a 4.7 s frame in a match), and wire shared light uniforms to the stand-in (a shorter
+     // light array threw in upload). A pass that still made programs is followed by another (at most 3, for objects that
      // came into the scenes meanwhile). Then the preset goes in (applyQuality, QUALITY_CHANGED) on a frame that links nothing.
      // A later request supersedes one still preparing (the superseded preset never goes in); the auto step-down goes the
      // same way, never while a change is preparing. At once instead (as before): the preset already in force, before the
@@ -4447,8 +4452,10 @@ setQuality(preset: 'auto'|'low'|'medium'|'high'|'ultra') ;  getQuality() -> { pr
      // compiles again anyway), and without KHR_parallel_shader_compile (nothing can link behind the frame there).
      // Measured on the HD 4000 laptop (drydock, Home, low -> ultra): one 29.9 s frame before; after, Ultra is in force
      // 23-42 s after the pick and no frame of the change goes over 34 ms (one run of three had one 435 ms frame); in a bot
-     // match the frames while it prepares stay at the match's own 36-54 ms (90 once). The frames right after Ultra goes in
-     // can still take 290-860 ms once (GPU side, no script: its new targets and maps), then Ultra's own ~90 ms on that GPU.
+     // match the frames while it prepares stay at the match's own 36-54 ms (90 once). The frame a preset goes in links no
+     // program but still takes 250-660 ms there (offline drydock: low -> high 664, high -> ultra 251 with nothing compiled,
+     // ultra -> low 262), mostly outside script; the preset's new targets and texture uploads are the likely cost, not
+     // yet split further.
 addPresetHook(hook: { enter?(preset), exit?() }) -> () => void
      // enter(preset) runs before and exit() after each compile of a preset being prepared: a module whose materials the
      // preset changes shows them as that preset will (materials: the camo shader, 9.5). Returns the remover

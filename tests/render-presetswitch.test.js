@@ -4,7 +4,7 @@
 // the new one draws with is linked. Fake units, programs and clock: no WebGL needed.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createProgramQueue, COMPILE_BUDGET_MS, LINKS_IN_FLIGHT } from '../client/src/render/programQueue.js';
+import { createProgramQueue, compileAside, COMPILE_BUDGET_MS, LINKS_IN_FLIGHT } from '../client/src/render/programQueue.js';
 import { createPresetSwitch, PREP_PASSES, canStage } from '../client/src/render/presetSwitch.js';
 
 /** A program that links after `frames` readiness checks (three's isReady polls COMPLETION_STATUS_KHR). */
@@ -257,4 +257,71 @@ test('preset switch: where nothing can be staged (no frame yet, a lost context, 
   r.sw.request('ultra', false);
   assert.deepEqual(r.commits, [['ultra', false]]);
   assert.equal(r.sw.pending(), null);
+});
+
+/** three's per-material state, as renderer.compile leaves it: `fresh` makes a new program and uniforms, else it rewires the cached ones. */
+function fakeThree() {
+  const props = new Map();
+  const properties = { get: (m) => (props.has(m) ? props.get(m) : props.set(m, {}).get(m)) };
+  const compileFor = (m, preset, fresh, stand) => {
+    const p = properties.get(m);
+    if (fresh) p.uniforms = { spotLights: { value: stand }, extra: { value: preset } };
+    else p.uniforms.spotLights.value = stand;
+    p.currentProgram = { key: `${m.name}:${preset}` };
+    p.lightsStateVersion = 999;
+    p.uniformsList = 'built';
+  };
+  return { properties, compileFor };
+}
+
+test('compileAside: the frame keeps drawing the program in force; the stand-in lights do not stick to a lit material', () => {
+  const { properties, compileFor } = fakeThree();
+  const lit = { name: 'wall' };
+  const basic = { name: 'decal' };
+  const never = { name: 'new' };
+  const root = { traverse: (fn) => [{ material: lit }, { material: [basic] }, { material: never }, {}].forEach(fn) };
+  const real = [{ position: 1 }, { position: 2 }];
+  const standIn = Array.from({ length: 9 }, (_, i) => ({ position: i }));
+  compileFor(lit, 'low', true, real);
+  compileFor(basic, 'low', true, real);
+  const litUniforms = properties.get(lit).uniforms;
+
+  // First pass: new programs (new uniforms objects).
+  compileAside(properties, root, () => {
+    compileFor(lit, 'ultra', true, standIn);
+    compileFor(basic, 'ultra', true, standIn);
+    compileFor(never, 'ultra', true, standIn);
+  });
+  assert.equal(properties.get(lit).currentProgram.key, 'wall:low', 'a lit material draws its program in force');
+  assert.equal(properties.get(basic).currentProgram.key, 'decal:low', 'and so does an unlit one (never re-checked by three)');
+  assert.equal(properties.get(lit).uniforms, litUniforms, 'with its own uniforms');
+  assert.equal(properties.get(lit).uniformsList, null, 'its uniform list rebuilt');
+  assert.equal(properties.get(lit).lightsStateVersion, -1, 'and its lights wired again on the next frame');
+  assert.equal(properties.get(never).currentProgram.key, 'new:ultra', 'a material never drawn keeps what three made (its first draw picks its own)');
+
+  // A later pass finds the program cached and rewires the uniforms in place: the next frame must rewire them back.
+  compileAside(properties, root, () => compileFor(lit, 'ultra', false, standIn));
+  assert.equal(properties.get(lit).currentProgram.key, 'wall:low');
+  assert.equal(properties.get(lit).lightsStateVersion, -1, 'three sees a changed light set and wires the real lights');
+  assert.equal(properties.get(lit).uniforms.spotLights.value, real, 'and the values are the real lights already');
+});
+
+test('compileAside: light uniforms written in place into a shader material\'s shared object are put back for every material sharing it', () => {
+  const { properties } = fakeThree();
+  const real = [{ position: 1 }];
+  const shared = { spotLights: { value: real }, uTime: { value: 0 } };
+  const compiled = { name: 'smoke-a', uniforms: shared };
+  const sharer = { name: 'smoke-b', uniforms: shared };
+  properties.get(sharer).uniforms = shared;
+  properties.get(sharer).currentProgram = { key: 'smoke-b:ultra' };
+  const root = { traverse: (fn) => fn({ material: compiled }) };
+  const standIn = [{ position: 1 }, { position: 2 }];
+  compileAside(properties, root, () => {
+    // three's getProgram on a ShaderMaterial: its own uniforms object, wired to the stand-in lights.
+    const p = properties.get(compiled);
+    p.uniforms = compiled.uniforms;
+    p.uniforms.spotLights.value = standIn;
+    p.currentProgram = { key: 'smoke-a:low' };
+  });
+  assert.equal(shared.spotLights.value, real, 'the sharer draws its program with the real lights (a shorter array threw)');
 });

@@ -26,7 +26,7 @@ import { VIEW_DEPTH_RANGE } from './postShaders.js';
 import { registerEngineCommands } from './commands.js';
 import { createGpuTimer } from './gpuTimer.js';
 import { createWorldGate } from './worldGate.js';
-import { createProgramQueue, LINKS_IN_FLIGHT, COMPILE_BUDGET_MS, LOADING_BUDGET_MS } from './programQueue.js';
+import { createProgramQueue, compileAside, LINKS_IN_FLIGHT, COMPILE_BUDGET_MS, LOADING_BUDGET_MS } from './programQueue.js';
 import { createPresetSwitch, canStage } from './presetSwitch.js';
 
 export { QUALITY };
@@ -369,35 +369,8 @@ export function createEngine() {
     withSceneTarget(() => renderer.compile(root, cam, lightScene));
   }
 
-  /**
-   * Run `compile` without changing what the next frame draws. three makes every program it compiles
-   * the material's current one, and the frame re-checks a material only when the material changed or
-   * (for a lit one) the light set did: an unlit material (basic, shader, depth) compiled for a preset
-   * not yet in force would be drawn with a program still linking, a stall of seconds. So each
-   * material under `root` that had a program gets it back, with its light-state stamp and its
-   * uniforms; the uniforms keep any entry the new compile added, so the object serves both programs.
-   */
-  function keepPrograms(root, compile) {
-    const saved = [];
-    root.traverse((o) => {
-      const list = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
-      for (const m of list) {
-        const p = renderer.properties.get(m);
-        if (p.currentProgram) saved.push([p, p.currentProgram, p.lightsStateVersion, p.uniforms]);
-      }
-    });
-    try {
-      compile();
-    } finally {
-      for (const [p, program, version, uniforms] of saved) {
-        if (p.uniforms && p.uniforms !== uniforms) for (const key in p.uniforms) if (!(key in uniforms)) uniforms[key] = p.uniforms[key];
-        p.currentProgram = program;
-        p.lightsStateVersion = version;
-        p.uniforms = uniforms;
-        p.uniformsList = null;
-      }
-    }
-  }
+  /** compileAside (programQueue.js) on this renderer's material state. */
+  const keepPrograms = (root, compile) => compileAside(renderer.properties, root, compile);
 
   /** A unit of the program queue: `compile` under the hooks of `preset` (null: the one in force); the programs it made. */
   function unit(preset, compile) {
@@ -454,7 +427,7 @@ export function createEngine() {
    * preset's units skip an object that has left `root` by the time they run: compiling a disposed
    * material would make programs nothing ever releases.
    */
-  function addUnits(root, cam, lightScene, preset, list, seen) {
+  function addUnits(root, cam, lightScene, preset, list, seen, shadowScene = null) {
     root.traverse((o) => {
       if (!(o.isMesh || o.isPoints || o.isLine || o.isSprite) || !o.material) return;
       const materials = Array.isArray(o.material) ? o.material : [o.material];
@@ -468,12 +441,14 @@ export function createEngine() {
           }),
         );
       }
-      if (!o.castShadow || o.isSprite || !renderer.shadowMap.enabled) return;
+      // The shadow pass's programs, for a preset being prepared: only the world casts (the sun; the
+      // first-person layer has no shadow pass), and that pass draws without fog or environment.
+      if (!shadowScene || !o.castShadow || o.isSprite || !renderer.shadowMap.enabled) return;
       for (const m of materials) {
         const shadowKey = `d:${o.customDepthMaterial ? o.customDepthMaterial.id : ''}:${m.shadowSide ?? m.side}:${m.map && m.alphaTest > 0 ? 1 : 0}${m.alphaMap && m.alphaTest > 0 ? 1 : 0}${m.displacementMap ? 1 : 0}|${programHint(o, { id: 0 })}`;
         if (seen.has(shadowKey)) continue;
         seen.add(shadowKey);
-        list.push(shadowUnit(preset, o, m, cam, lightScene, root));
+        list.push(shadowUnit(preset, o, m, cam, shadowScene, root));
       }
     });
   }
@@ -491,9 +466,13 @@ export function createEngine() {
     const world = lightStandIn(scene, shown);
     const view = lightStandIn(viewScene, shown);
     const list = [];
-    const seen = new Set();
-    addUnits(scene, camera, world, name, list, seen);
-    addUnits(viewScene, viewCamera, view, name, list, seen);
+    // A material both scenes draw is two programs (each scene's own light set): one dedup set each.
+    // WebGLShadowMap draws its casters with an empty scene: no fog, no environment, the world's lights.
+    const shadowWorld = lightStandIn(scene, shown);
+    shadowWorld.fog = null;
+    shadowWorld.environment = null;
+    addUnits(scene, camera, world, name, list, new Set(), shadowWorld);
+    addUnits(viewScene, viewCamera, view, name, list, new Set());
     if (lensPass && lensDepthFirstCandidate(name, gpuName)) list.push(unit(name, () => keepPrograms(lensPass.depthKinds, () => lensPass.compileDepth(world))));
     for (const pass of post.prepare(params)) list.push(unit(name, () => post.compileNow(pass.materials, pass.target)));
     return list;

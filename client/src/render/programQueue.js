@@ -132,3 +132,55 @@ export function createProgramQueue(opts = {}) {
     },
   };
 }
+
+/**
+ * Run `compile` (three's renderer.compile on `root`, for a preset not yet in force) without changing
+ * what the next frame draws. three makes every program it compiles the material's current one, and
+ * the frame re-checks a material only when the material changed or (for a lit one) the light set
+ * did: an unlit material (basic, shader, depth) would be drawn with a program still linking, a stall
+ * of seconds (4.7 s once in a match). So each material under `root` that had a program gets it back
+ * with its uniforms, which keep any entry the new compile added so the object serves both programs.
+ * A compile that found its program cached also wired those uniforms to the stand-in scene's lights
+ * (a light array of the other preset's length: a program reading past it threw): the light-state
+ * stamp is cleared, so the next frame wires a lit material back to the real lights, one cached
+ * program lookup and no compile.
+ * @param {{get: (material: object) => any}} properties three's renderer.properties
+ * @param {{traverse: (fn: (o: any) => void) => void}} root
+ * @param {() => void} compile
+ */
+export function compileAside(properties, root, compile) {
+  const saved = [];
+  // three writes the light uniforms in place, into objects a shader material shares (its own
+  // \`uniforms\`, often shared by several materials): every value is put back as it was.
+  const objects = new Set();
+  const values = [];
+  const remember = (u) => {
+    if (!u || typeof u !== 'object' || objects.has(u)) return;
+    objects.add(u);
+    for (const key in u) {
+      const entry = u[key];
+      if (entry && typeof entry === 'object' && 'value' in entry) values.push([entry, entry.value]);
+    }
+  };
+  root.traverse((o) => {
+    const list = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+    for (const m of list) {
+      const p = properties.get(m);
+      remember(m.uniforms);
+      remember(p.uniforms);
+      if (p.currentProgram) saved.push([p, p.currentProgram, p.uniforms]);
+    }
+  });
+  try {
+    compile();
+  } finally {
+    for (const [entry, value] of values) if (entry.value !== value) entry.value = value;
+    for (const [p, program, uniforms] of saved) {
+      if (p.uniforms && p.uniforms !== uniforms) for (const key in p.uniforms) if (!(key in uniforms)) uniforms[key] = p.uniforms[key];
+      p.currentProgram = program;
+      p.lightsStateVersion = -1;
+      p.uniforms = uniforms;
+      p.uniformsList = null;
+    }
+  }
+}
