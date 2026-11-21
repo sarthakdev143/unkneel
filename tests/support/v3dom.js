@@ -288,6 +288,10 @@ export function installDom(opts = {}) {
         if (node.disabled) return;
         dispatch(node, 'click', { button: 0, detail: 0, isTrusted: false }, true);
       },
+      dispatchEvent(ev) {
+        dispatch(node, ev.type, { detail: ev.detail }, !!ev.bubbles);
+        return true;
+      },
       /** Test helper: this node's own listeners only. */
       fire(type, init = {}) {
         return dispatch(node, type, init, false);
@@ -375,6 +379,7 @@ export function installDom(opts = {}) {
     constructor(type, init) {
       this.type = type;
       this.detail = init?.detail;
+      this.bubbles = !!init?.bubbles;
     }
   });
   set('performance', { now: () => clock });

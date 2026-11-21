@@ -1,27 +1,26 @@
-// Loadout editor (CONTRACT 9.12): presets, the three slots, stat bars from
-// WeaponDef.ui and a turning 3D preview. Hover or focus inspects a weapon,
-// a click equips it. The loadout only ever changes through UI_SET_LOADOUT.
+// Loadout, v3 "gentle" (CONTRACT 9.12, owner-approved 2026-11-20): the kit is the menu and the weapon
+// is the picture. The column on the left holds the slot row, LOADOUT, and the kit you carry as a short
+// list (Primary, Sidearm, Tactical, Camo, Presets; Done); the selected item stands large on the right,
+// turning on the panel's own stage, with its name, its tags, a line about it and five hairline bars.
+// A slot's choices, the specs, the camos and the presets come only when asked for, in the same
+// places: Enter on PRIMARY lists the primaries in place of the kit (each previewed against the one
+// equipped, its specs under the bars; a press equips it), Enter on CAMO opens the camo row under the
+// bars, Enter on PRESETS lists the presets. The loadout only ever changes through UI_SET_LOADOUT.
 //
-// A full-screen page on the armoury plate: the weapons as a numbered list down
-// the left, the inspected weapon large on the right with its numbers on
-// hairlines under it, the camos as a row of small swatches. The plate is
-// opaque everywhere (over a match the HUD must not read through), so the
-// weapon is drawn on the panel's own transparent stage (previewStage.js) and
-// floats on the plate; a window onto the main canvas would only show the
-// plate's hole. stageHost.js keeps that stage: its caps, its lifetime, a lost
-// WebGL context.
+// The plate is opaque everywhere (over a match the HUD must not read through), so the weapon is drawn
+// on the panel's own transparent stage (previewStage.js) and floats on the plate; stageHost.js keeps
+// that stage: its caps, its lifetime, a lost WebGL context.
 
 import './loadout.css';
 import { EV } from '../../../../shared/events.js';
 import { WEAPONS, PRIMARY_IDS, SECONDARY_IDS, TACTICAL_IDS, EQUIPMENT, MELEE, LETHAL_ID } from '../../../../shared/weapons.js';
 import { LOADOUT_PRESETS, matchPreset, sanitizeLoadout } from '../../../../shared/loadouts.js';
 import { UNLOCKS, CAMO_TINTS } from '../../../../shared/progression.js';
-import { h, icon, setText, setClass } from './dom.js';
-import { button } from './controls.js';
-import { GAME_NAME } from '../../../../shared/constants.js';
-import { kicker, ground, bindScrollFade } from './frame.js';
-import { weaponGlyph } from './glyphs.js';
-import { equipButtonState, weaponSpecs, equipmentSpecs, equipmentNotes, OPTIC_NAMES, slotStates, unlockState, unlockNote, statDeltaText, statCompareLabel, slotSaver, createSlotModel, PANEL_PLATES } from './model.js';
+import { h, setText, setClass, focusEl } from './dom.js';
+import { requestSound } from './controls.js';
+import { ground } from './frame.js';
+import { line, foot, bar } from './v3.js';
+import { weaponSpecs, equipmentSpecs, equipmentNotes, OPTIC_NAMES, slotStates, unlockState, unlockNote, statDeltaText, statCompareLabel, slotSaver, createSlotModel, PANEL_PLATES } from './model.js';
 import { paintCamoSwatch } from './camoSwatch.js';
 import { createStageHost } from './stageHost.js';
 
@@ -34,6 +33,7 @@ const STATS = [
   ['mobility', 'Mobility'],
   ['control', 'Control'],
 ];
+/** The kit's slots: what each holds and the list a press opens. */
 const SLOTS = [
   ['primary', 'Primary', PRIMARY_IDS],
   ['secondary', 'Sidearm', SECONDARY_IDS],
@@ -41,60 +41,103 @@ const SLOTS = [
 ];
 const SLOT_OF = Object.fromEntries(SLOTS.flatMap(([slot, , ids]) => ids.map((id) => [id, slot])));
 const INSPECT_DELAY_MS = 90;
+const itemName = (id) => (WEAPONS[id] ? WEAPONS[id].name : EQUIPMENT[id]?.name || id);
 
 export function createLoadoutPanel(ctx, shell) {
   const current = () => sanitizeLoadout(ctx.game?.getLoadout?.() || ctx.settings.get('loadout'));
+  /** What the column shows: the kit, a slot's list, the presets, or the kit with the camo row open. */
+  let view = 'kit';
   let shown = '';
   let modelFor = '';
-  let lastSlot = 'primary';
   let pending = false;
   let inspectTimer = null;
   let mounted = false;
   const reduceMotion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
   const spinRate = () => (reduceMotion && reduceMotion.matches ? 0 : 0.5);
 
-  // --------------------------------------------------------------- lists ---
-  /** @type {Record<string, HTMLElement>} */
-  const rows = {};
-  function armRow(slot, id) {
-    const weapon = WEAPONS[id];
-    const name = weapon ? weapon.name : EQUIPMENT[id].name;
-    const sub = weapon ? `${weapon.classLabel}  /  ${weapon.fireModeLabel}` : `Tactical  /  x ${EQUIPMENT[id].count}`;
-    const row = h('button.bl-list__row.bl-list__row--action.sh-arm', { type: 'button', data: { sound: 'confirm', id }, 'aria-pressed': 'false', onclick: () => equip(slot, id) }, [
-      weaponGlyph(id),
-      h('span.sh-arm__text', null, [h('span.sh-arm__name', { text: name }), h('span.sh-arm__sub', { text: sub })]),
-      h('span.bl-tag.bl-tag--accent.sh-arm__tag', { text: 'Equipped' }),
-    ]);
-    row.addEventListener('pointerenter', () => inspect(id, true));
-    row.addEventListener('focus', () => inspect(id, false));
-    rows[id] = row;
-    return row;
+  // ------------------------------------------------------------- the kit ---
+  const kitLines = {};
+  function kitLine(key, label, onClick) {
+    const name = h('span.sh-vi__label');
+    const el = h('button.sh-vi.sh-kit', { type: 'button', data: { kit: key, sound: 'click' }, onclick: onClick }, [h('span.sh-kit__slot', { text: label }), name]);
+    el.addEventListener('pointermove', () => {
+      if (document.activeElement !== el) focusEl(el);
+    });
+    el.addEventListener('focus', () => onKitFocus(key));
+    kitLines[key] = { el, name };
+    return el;
   }
-  const lists = h('aside.sh-loadout__lists.sh-block', { style: '--sh-i: 1', data: { nav: 'v' }, 'aria-label': 'Weapons' },
-    SLOTS.map(([slot, title, ids]) => h('section.sh-loadout__slot', null, [h('header.sh-loadout__slothead', null, [kicker(title)]), h('div.bl-list', null, ids.map((id) => armRow(slot, id)))])),
-  );
-  // The inspected weapon stays on show when the pointer leaves the list: the EQUIP button by its
-  // name is on the way (B5), and it must still be that weapon's when the pointer gets there.
+  const done = line('Done', () => shell.closePanel(true), { quiet: true, sound: 'back', cls: 'sh-loadout__done' });
+  const kit = h('nav.sh-v3__menu.sh-loadout__kit', { 'aria-label': 'Your kit' }, [
+    ...SLOTS.map(([slot, label]) => kitLine(slot, label, () => openList(slot))),
+    kitLine('camo', 'Camo', () => openCamo()),
+    kitLine('presets', 'Presets', () => openPresets()),
+    h('hr.sh-v3__rule'),
+    done.el,
+  ]);
 
-  // -------------------------------------------------------------- presets ---
-  const presetNote = h('p.sh-loadout__presetnote');
-  const presetButtons = LOADOUT_PRESETS.map((preset) => {
-    const b = h('button.sh-preset', { type: 'button', text: preset.name, 'aria-pressed': 'false', data: { sound: 'confirm' }, onclick: () => ctx.events.emit(EV.UI_SET_LOADOUT, { loadout: { ...preset.loadout } }) });
-    b.addEventListener('pointerenter', () => setText(presetNote, preset.desc));
-    b.addEventListener('focus', () => setText(presetNote, preset.desc));
+  // ----------------------------------------------------- a slot's choices ---
+  /** @type {Record<string, {el: HTMLElement, value: HTMLElement}>} */
+  const rows = {};
+  const listHead = h('div.sh-v3__kicker.sh-loadout__listhead');
+  const back = line('Back', () => closeView(), { quiet: true, sound: 'back', cls: 'sh-loadout__back' });
+  const lists = SLOTS.map(([slot, , ids]) => {
+    const group = h('div.sh-loadout__group', { data: { slot } }, ids.map((id) => {
+      const l = line(itemName(id), () => equip(slot, id), { cls: 'sh-arm', sound: 'confirm', value: true, data: { id, slot } });
+      l.el.setAttribute('aria-pressed', 'false');
+      l.el.addEventListener('pointerenter', () => inspect(id, true));
+      l.el.addEventListener('focus', () => inspect(id, false));
+      rows[id] = { el: l.el, value: l.value };
+      return l.el;
+    }));
+    group.hidden = true;
+    return group;
+  });
+  const list = h('nav.sh-v3__menu.sh-loadout__list', { 'aria-label': 'Choices' }, [listHead, ...lists, h('hr.sh-v3__rule'), back.el]);
+  list.hidden = true;
+
+  // ------------------------------------------------------------ presets ---
+  const presetLines = LOADOUT_PRESETS.map((preset) => {
+    const l = line(preset.name, () => applyPreset(preset), { cls: 'sh-preset', sound: 'confirm', value: true, data: { id: preset.id } });
+    l.el.setAttribute('aria-pressed', 'false');
+    l.el.addEventListener('focus', () => {
+      setText(why, preset.desc);
+      present(preset.loadout.primary, { compare: false });
+    });
+    return { preset, ...l };
+  });
+  const presetBack = line('Back', () => closeView(), { quiet: true, sound: 'back', cls: 'sh-loadout__back' });
+  const presets = h('nav.sh-v3__menu.sh-loadout__presets', { 'aria-label': 'Presets' }, [h('div.sh-v3__kicker.sh-loadout__listhead', { text: 'Presets' }), ...presetLines.map((p) => p.el), h('hr.sh-v3__rule'), presetBack.el]);
+  presets.hidden = true;
+
+  /** One quiet line under the menu: a preset's desc, a slot's note, "Applies on your next spawn." */
+  const why = h('p.sh-v3__note.sh-loadout__why', { 'aria-live': 'polite' });
+
+  // ------------------------------------------------------- the slot row ---
+  // Loadout slots: 1 always, 2 at level 5, 3 at level 15. An account's slots live on the server
+  // (UI_SAVE_LOADOUT); a guest's one slot is the loadout kept on this browser. Which slot is being
+  // edited, and whether a change may be saved into it, is the shell's slot model (I2).
+  const slots = shell.loadoutSlots || createSlotModel();
+  // One save per burst of changes: the server allows 6 account writes per 3 s.
+  const saver = slotSaver((slot, loadout) => ctx.events.emit(EV.UI_SAVE_LOADOUT, { slot, loadout }));
+  let slotNotes = ['', '', ''];
+  const slotTabs = [0, 1, 2].map((i) => {
+    // A locked or held slot keeps the focus (aria-disabled): the keys reach it and the line under the
+    // menu says why it is shut.
+    const b = h('button.sh-slot', { type: 'button', role: 'tab', data: { sound: 'toggle', slot: String(i) }, onclick: () => pickSlot(i) }, [h('span', { text: `Slot ${i + 1}` })]);
+    b.addEventListener('focus', () => setText(why, slotNotes[i] || (i === slots.index ? 'The loadout you are editing.' : `Switch to loadout slot ${i + 1}.`)));
+    b.addEventListener('blur', () => paintWhy());
     return b;
   });
-  const presets = h('div.sh-loadout__presets', { data: { nav: 'h' }, role: 'group', 'aria-label': 'Presets' }, presetButtons);
-  presets.addEventListener('pointerleave', paintPresets);
+  const slotRow = h('div.sh-loadout__slots', null, [h('span.sh-v3__kicker', { text: 'Loadout slot' }), h('div.sh-loadout__slottabs', { role: 'tablist', 'aria-label': 'Loadout slots' }, slotTabs)]);
 
-  // ------------------------------------------------------------- preview ---
-  const itemClass = h('div.sh-kicker');
-  const itemName = h('h3.sh-loadout__name');
-  const itemTags = h('div.sh-loadout__tags');
-  const itemDesc = h('p.sh-loadout__desc');
-  // The EQUIP button by the weapon's name (B5): EQUIPPED and disabled when it is the one in use.
-  const equipBtn = h('button.bl-btn.bl-btn--primary.bl-btn--sm.sh-loadout__equip', { type: 'button', data: { sound: 'confirm' }, onclick: () => shown && SLOT_OF[shown] && equip(SLOT_OF[shown], shown) });
-  const unavailable = h('div.sh-loadout__unavailable', null, [h('span.bl-label', { text: 'Preview unavailable' }), h('p.sh-note', { text: 'The weapon models did not load. The statistics below are still accurate.' })]);
+  // ----------------------------------------------------------- the item ---
+  const itemClass = h('div.sh-v3__kicker');
+  const itemTitle = h('h3.sh-loadout__name');
+  const itemTags = h('div.sh-v3__kicker.sh-loadout__tags');
+  const itemDesc = h('p.sh-v3__note.sh-loadout__desc');
+  const item = h('section.sh-loadout__item.sh-block', { style: '--sh-i: 1', 'aria-live': 'polite' }, [itemClass, itemTitle, itemTags, itemDesc]);
+  const unavailable = h('div.sh-loadout__unavailable', null, [h('span.sh-v3__kicker', { text: 'Preview unavailable' }), h('p.sh-v3__note', { text: 'The weapon models did not load. The statistics below are still accurate.' })]);
   // The window stays clear of text: the stage fits the weapon to the whole rectangle.
   const viewport = h('div.sh-loadout__viewport.sh-block', { style: '--sh-i: 2' }, [unavailable]);
   const stage = createStageHost({
@@ -105,29 +148,54 @@ export function createLoadoutPanel(ctx, shell) {
     onEmpty: (on) => setClass(viewport, 'is-empty', on),
     report: (err) => ctx.debug?.reportError?.('shell:loadout-preview', err),
   });
-  const item = h('header.sh-loadout__item.sh-block', { style: '--sh-i: 2' }, [
-    h('div.sh-loadout__title', null, [itemClass, h('div.sh-loadout__namerow', null, [itemName, equipBtn])]),
-    h('div.sh-loadout__facts', null, [h('div.sh-loadout__tagrow', null, [itemTags]), itemDesc]),
-  ]);
 
   const bars = STATS.map(([key, label]) => {
-    const fill = h('span');
-    const mark = h('i.sh-statbar__mark');
-    const value = h('span.sh-statbar__value.sh-num');
-    const delta = h('span.sh-statbar__delta.sh-num');
-    const el = h('div.sh-statbar', null, [h('span.sh-statbar__label', { text: label }), h('div.sh-statbar__track', null, [h('div.bl-bar.bl-bar--neutral.bl-bar--segmented', null, [fill]), mark]), value, delta]);
-    return { key, el, fill, mark, value, delta };
+    const b = bar('sh-statbar__bar');
+    const mark = h('i.sh-statbar__mark', { 'aria-hidden': 'true' });
+    b.el.append(mark);
+    const value = h('b.sh-statbar__value.sh-num');
+    const delta = h('em.sh-statbar__delta.sh-num');
+    const el = h('div.sh-statbar', null, [h('div.sh-statbar__top', null, [h('span', { text: label }), value, delta]), b.el]);
+    return { key, el, bar: b, mark, value, delta };
   });
-  const vsEquipped = h('p.sh-loadout__vs');
-  const statBlock = h('div.sh-loadout__stats', null, [vsEquipped, ...bars.map((b) => b.el)]);
+  const vsEquipped = h('div.sh-v3__kicker.sh-loadout__vs');
+  const barRow = h('div.sh-loadout__bars', null, bars.map((b) => b.el));
   const specs = h('dl.sh-loadout__specs');
   const notes = h('ul.sh-loadout__notes');
-  const data = h('section.sh-loadout__data.sh-block', { style: '--sh-i: 3', 'aria-label': 'Statistics' }, [specs, statBlock, notes]);
 
-  function paintSpecs(pairs) {
-    specs.replaceChildren(...pairs.map(([label, value]) => h('div.sh-loadout__spec', null, [h('dt', { text: label }), h('dd.sh-num', { text: value })])));
-  }
+  // ------------------------------------------------------------- camos ---
+  const camoName = h('b');
+  const swatches = CAMOS.map((u) => {
+    const sw = h(`button.sh-camo${CAMO_TINTS[u.id] === null ? '.sh-camo--stock' : ''}`, { type: 'button', data: { sound: 'confirm', id: u.id }, onclick: () => pickCamo(u) });
+    // A small picture of the camo's own pattern (camoSwatch.js), not a flat colour.
+    paintCamoSwatch(sw, u.id);
+    sw.addEventListener('focus', () => paintCamoWhy(u));
+    sw.addEventListener('pointerenter', () => paintCamoWhy(u));
+    return { u, sw };
+  });
+  const camoRow = h('div.sh-loadout__camorow', { role: 'group', 'aria-label': 'Camo' }, swatches.map((x) => x.sw));
+  const camos = h('div.sh-loadout__camos', null, [h('div.sh-v3__kicker.sh-loadout__camohead', null, [h('span', { text: 'Camo' }), camoName]), camoRow]);
+  camos.hidden = true;
+  const statBlock = h('section.sh-loadout__stats.sh-block', { style: '--sh-i: 3', 'aria-label': 'Statistics' }, [vsEquipped, barRow, specs, notes, camos]);
 
+  // ---------------------------------------------------------------- page ---
+  const carried = h('p.sh-v3__kicker.sh-loadout__carried.sh-block', { style: '--sh-i: 4', text: `Always carried: ${EQUIPMENT[LETHAL_ID].name} x ${EQUIPMENT[LETHAL_ID].count}, ${MELEE.name}` });
+  const column = h('section.sh-loadout__col.sh-block', { style: '--sh-i: 0' }, [slotRow, h('h2.sh-v3__title.sh-loadout__heading', { text: 'Loadout' }), kit, list, presets, why]);
+  const el = h('div.sh-modal.sh-loadout.sh-v3', { data: { view: 'kit' } }, [
+    ground({ plate: PANEL_PLATES.loadout, always: true, cls: 'sh-loadout__ground' }),
+    h('div.sh-loadout__veil', { 'aria-hidden': 'true' }),
+    item,
+    viewport,
+    statBlock,
+    column,
+    foot('Done', () => shell.closePanel(true)),
+    carried,
+  ]);
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-modal', 'true');
+  el.setAttribute('aria-label', 'Loadout');
+
+  // ------------------------------------------------------------ preview ---
   /** One instance per item while the panel is open: inspecting back and forth builds nothing new. */
   const built = new Map();
   /** The equipped camo the preview shows (accounts; a guest's is stock). */
@@ -149,7 +217,6 @@ export function createLoadoutPanel(ctx, shell) {
     built.set(key, object);
     return object;
   }
-
   function showModel(id) {
     if (!mounted || modelFor === id) return;
     modelFor = id;
@@ -158,195 +225,272 @@ export function createLoadoutPanel(ctx, shell) {
     stage.set(object);
   }
 
-  /** Fills the preview and data panels for one weapon or piece of equipment. */
-  function present(id) {
+  function paintSpecs(pairs) {
+    specs.replaceChildren(...pairs.map(([label, value]) => h('div.sh-loadout__spec', null, [h('dt', { text: label }), h('dd.sh-num', { text: value })])));
+  }
+
+  /**
+   * Shows one weapon or piece of equipment large: its name and tags, its bars (against the equipped
+   * one while a list is open: `compare`), its specs (in a list, and always for equipment).
+   */
+  function present(id, { compare = view !== 'kit' && view !== 'camo' } = {}) {
     const loadout = current();
     const slot = SLOT_OF[id];
     if (!slot) return;
     shown = id;
-    lastSlot = slot;
     const equipped = loadout[slot] === id;
-    for (const key of Object.keys(rows)) rows[key].dataset.shown = String(key === id);
-    const state = equipButtonState(equipped);
-    setText(equipBtn, state.label);
-    equipBtn.disabled = state.disabled;
+    for (const key of Object.keys(rows)) rows[key].el.dataset.shown = String(key === id);
     const weapon = WEAPONS[id];
+    setClass(statBlock, 'is-equipment', !weapon);
     if (weapon) {
       const base = WEAPONS[loadout[slot]];
       setText(itemClass, weapon.classLabel);
-      setText(itemName, weapon.name);
+      setText(itemTitle, weapon.name);
       setText(itemDesc, weapon.desc);
-      itemTags.replaceChildren(...[weapon.caliber, weapon.fireModeLabel, OPTIC_NAMES[weapon.optic] || weapon.optic].map((t) => h('span.bl-tag', { text: t })));
+      setText(itemTags, [weapon.caliber, weapon.fireModeLabel, OPTIC_NAMES[weapon.optic] || weapon.optic].join(' · '));
       const diffs = [];
-      for (const bar of bars) {
-        const v = weapon.ui[bar.key];
-        const ref = base ? base.ui[bar.key] : v;
-        bar.fill.style.transform = `scaleX(${(v / 100).toFixed(3)})`;
-        setText(bar.value, String(v));
-        const diff = equipped ? 0 : v - ref;
+      for (const b of bars) {
+        const v = weapon.ui[b.key];
+        const ref = base ? base.ui[b.key] : v;
+        b.bar.set(v / 100);
+        setText(b.value, String(v));
+        const diff = compare && !equipped ? v - ref : 0;
         diffs.push(diff);
-        setText(bar.delta, statDeltaText(diff));
-        bar.delta.dataset.sign = diff > 0 ? 'up' : diff < 0 ? 'down' : '';
-        bar.mark.style.left = `${ref}%`;
-        setClass(bar.mark, 'is-active', diff !== 0);
+        setText(b.delta, statDeltaText(diff));
+        b.delta.dataset.sign = diff > 0 ? 'up' : diff < 0 ? 'down' : '';
+        b.mark.style.left = `${ref}%`;
+        setClass(b.mark, 'is-active', diff !== 0);
       }
       setText(vsEquipped, statCompareLabel(diffs));
-      setClass(data, 'is-equipment', false);
       paintSpecs(weaponSpecs(weapon));
+      notes.replaceChildren();
     } else {
-      const item = EQUIPMENT[id];
+      const eq = EQUIPMENT[id];
       setText(itemClass, 'Tactical grenade');
-      setText(itemName, item.name);
-      setText(itemDesc, item.desc);
-      itemTags.replaceChildren(h('span.bl-tag', { text: `x ${item.count}` }), h('span.bl-tag', { text: 'F to throw' }));
-      setClass(data, 'is-equipment', true);
+      setText(itemTitle, eq.name);
+      setText(itemDesc, eq.desc);
+      setText(itemTags, `x ${eq.count} · F to throw`);
       setText(vsEquipped, '');
-      for (const bar of bars) {
-        setText(bar.delta, '');
-        bar.delta.dataset.sign = '';
-        setClass(bar.mark, 'is-active', false);
-      }
-      paintSpecs(equipmentSpecs(item));
-      notes.replaceChildren(...equipmentNotes(item).map((line) => h('li', { text: line })));
+      paintSpecs(equipmentSpecs(eq));
+      notes.replaceChildren(...equipmentNotes(eq).map((t) => h('li', { text: t })));
     }
+    // The specs are on demand: in a list (with the comparison), and for a grenade, which has no bars.
+    setClass(statBlock, 'has-specs', compare || !weapon);
     showModel(id);
   }
 
   function inspect(id, delayed) {
     clearTimeout(inspectTimer);
-    if (!id || id === shown) return;
+    if (!id || (id === shown && view !== 'kit')) return;
     if (!delayed) return present(id);
     inspectTimer = setTimeout(() => present(id), INSPECT_DELAY_MS);
     return undefined;
+  }
+
+  /** A kit line took the focus: its item is the picture (the camo and the presets lines show the primary). */
+  function onKitFocus(key) {
+    if (view !== 'kit' && view !== 'camo') return;
+    if (view === 'camo' && key !== 'camo') closeView(false);
+    const loadout = current();
+    present(SLOT_OF[loadout[key]] ? loadout[key] : loadout.primary, { compare: false });
+  }
+
+  // ------------------------------------------------------------- views ---
+  /** Where the focus goes back to when a view closes. */
+  let openedFrom = 'primary';
+  function setView(next) {
+    view = next;
+    el.dataset.view = next;
+    const listSlot = SLOTS.some(([slot]) => slot === next) ? next : null;
+    kit.hidden = next !== 'kit' && next !== 'camo';
+    list.hidden = !listSlot;
+    presets.hidden = next !== 'presets';
+    camos.hidden = next !== 'camo';
+    for (const g of lists) g.hidden = g.dataset.slot !== listSlot;
+    for (const [key, k] of Object.entries(kitLines)) setClass(k.el, 'is-open', key === next);
+    if (listSlot) setText(listHead, SLOTS.find(([slot]) => slot === listSlot)[1]);
+    paintWhy();
+  }
+  function openList(slot) {
+    openedFrom = slot;
+    setView(slot);
+    const id = current()[slot];
+    present(id);
+    focusEl(rows[id]?.el);
+  }
+  function openCamo() {
+    openedFrom = 'camo';
+    setView('camo');
+    const on = swatches.find((x) => x.sw.dataset.state === 'equipped') || swatches[0];
+    focusEl(on.sw);
+  }
+  function openPresets() {
+    openedFrom = 'presets';
+    setView('presets');
+    const preset = matchPreset(current());
+    const line0 = presetLines.find((p) => preset && p.preset.id === preset.id) || presetLines[0];
+    focusEl(line0.el);
+  }
+  /** Back to the kit, the focus on the line the view came from. */
+  function closeView(focus = true) {
+    const from = openedFrom;
+    setView('kit');
+    present(SLOT_OF[current()[from]] ? current()[from] : current().primary, { compare: false });
+    if (focus) focusEl(kitLines[from]?.el);
   }
 
   function equip(slot, id) {
     clearTimeout(inspectTimer);
     const loadout = current();
     if (loadout[slot] !== id) ctx.events.emit(EV.UI_SET_LOADOUT, { loadout: { ...loadout, [slot]: id } });
-    shown = '';
-    present(id);
+    closeView();
   }
-
-  // ------------------------------------------------- slots and camo (accounts) ---
-  // Loadout slots: 1 always, 2 at level 5, 3 at level 15. An account's slots live on the server
-  // (UI_SAVE_LOADOUT); a guest's one slot is the loadout kept on this browser. Which slot is being
-  // edited, and whether a change may be saved into it, is the shell's slot model (I2).
-  const slots = shell.loadoutSlots || createSlotModel();
-  // One save per burst of changes: the server allows 6 account writes per 3 s.
-  const saver = slotSaver((slot, loadout) => ctx.events.emit(EV.UI_SAVE_LOADOUT, { slot, loadout }));
-  const slotTabs = [0, 1, 2].map((i) => {
-    const note = h('span.sh-slot__note');
-    const b = h('button.sh-slot', { type: 'button', role: 'tab', data: { sound: 'toggle' }, onclick: () => pickSlot(i) }, [h('span.sh-slot__label', { text: `Slot ${i + 1}` }), note]);
-    return { b, note };
-  });
-  const slotRow = h('div.sh-loadout__slots', { role: 'tablist', 'aria-label': 'Loadout slots', data: { nav: 'h' } }, slotTabs.map((t) => t.b));
-  const camoName = h('span.sh-loadout__camoname');
-  const swatches = CAMOS.map((u) => {
-    const sw = h(`button.sh-camo${CAMO_TINTS[u.id] === null ? '.sh-camo--stock' : ''}`, { type: 'button', data: { sound: 'confirm' }, onclick: () => pickCamo(u) });
-    // A small picture of the camo's own pattern (camoSwatch.js), not a flat colour.
-    paintCamoSwatch(sw, u.id);
-    sw.append(h('span.sh-camo__lock', { 'aria-hidden': 'true' }, [icon('lock')]));
-    return { u, sw };
-  });
-  const camoRow = h('div.sh-loadout__camos', { data: { nav: 'h' }, role: 'group', 'aria-label': 'Camo' }, swatches.map((x) => x.sw));
-  // The slots stand under the page title; the camos under the weapon's numbers.
-  const slotGroup = h('div.sh-loadout__slotgroup', null, [h('span.bl-label', { text: 'Loadout slot' }), slotRow]);
-  const camoGroup = h('div.sh-loadout__camogroup.sh-block', { style: '--sh-i: 3' }, [h('span.bl-label', null, ['Camo ', camoName]), camoRow]);
+  function applyPreset(preset) {
+    ctx.events.emit(EV.UI_SET_LOADOUT, { loadout: { ...preset.loadout } });
+    closeView();
+  }
 
   /** Put a slot's saved loadout in use (not a change to save: it is the saved copy). */
   function applySaved(loadout) {
     if (loadout) ctx.events.emit(EV.UI_SET_LOADOUT, { loadout: { ...loadout } });
   }
-
   function pickSlot(i) {
     const profile = ctx.game?.getProfile?.() || null;
+    if (slotTabs[i].getAttribute('aria-disabled') === 'true') {
+      requestSound(slotTabs[i], 'error');
+      return;
+    }
     saver.flush();
     const picked = slots.pick(i, profile);
     if (!picked) return;
     applySaved(picked.apply);
     paintAccount();
   }
-
   function pickCamo(u) {
     const profile = ctx.game?.getProfile?.() || null;
     if (unlockState(u.id, profile) === 'owned') ctx.events.emit(EV.UI_EQUIP, { kind: 'camo', id: u.id });
+  }
+  function paintCamoWhy(u) {
+    const profile = ctx.game?.getProfile?.() || null;
+    const config = ctx.game?.getAccountConfig?.() || null;
+    const st = unlockState(u.id, profile);
+    const note = st === 'owned' ? 'Press to equip.' : unlockNote(st, u.level, config);
+    setText(why, `${u.name}${note ? `: ${note}` : ''}`);
+  }
+
+  /** The line under the menu when nothing in particular is focused. */
+  function paintWhy() {
+    if (view === 'presets') {
+      const preset = matchPreset(current());
+      setText(why, preset ? preset.desc : 'Custom loadout. Pick a preset to start from a proven kit.');
+      return;
+    }
+    setText(why, pending ? 'Applies on your next spawn.' : '');
   }
 
   function paintAccount() {
     const profile = ctx.game?.getProfile?.() || null;
     const config = ctx.game?.getAccountConfig?.() || null;
     const states = slotStates(profile, config);
-    slotTabs.forEach((t, i) => {
+    slotNotes = states.map((st) => st.note);
+    slotTabs.forEach((b, i) => {
       const st = states[i];
-      setClass(t.b, 'is-active', i === slots.index);
-      t.b.setAttribute('aria-selected', String(i === slots.index));
-      t.b.disabled = st.state !== 'open';
-      setClass(t.b, 'is-held', st.state === 'held');
-      setText(t.note, st.note);
-      t.b.title = st.state === 'open' ? `Loadout slot ${i + 1}` : st.note;
+      setClass(b, 'is-active', i === slots.index);
+      b.setAttribute('aria-selected', String(i === slots.index));
+      b.setAttribute('aria-disabled', String(st.state !== 'open'));
+      setClass(b, 'is-locked', st.state !== 'open');
+      b.title = st.state === 'open' ? `Loadout slot ${i + 1}` : st.note;
     });
     let equipped = 'stock';
     for (const { u, sw } of swatches) {
       const st = unlockState(u.id, profile);
       if (st === 'equipped') equipped = u.id;
       sw.dataset.state = st;
-      sw.disabled = st === 'locked' || st === 'held';
+      // A locked or held camo keeps the focus too: the line under the menu says what it takes.
+      sw.setAttribute('aria-disabled', String(st === 'locked' || st === 'held'));
       sw.title = st === 'locked' || st === 'held' ? `${u.name}: ${unlockNote(st, u.level, config)}` : u.name;
       sw.setAttribute('aria-label', sw.title);
     }
-    setText(camoName, CAMOS.find((u) => u.id === equipped)?.name || 'Stock');
+    const name = CAMOS.find((u) => u.id === equipped)?.name || 'Stock';
+    setText(camoName, name);
+    setText(kitLines.camo.name, name);
   }
 
-  // -------------------------------------------------------------- footer ---
-  const carried = h('p.sh-loadout__carried', { text: `Always carried: ${EQUIPMENT[LETHAL_ID].name} x ${EQUIPMENT[LETHAL_ID].count}, ${MELEE.name}` });
-  const pendingNote = h('p.sh-loadout__pending', { text: 'Applies on your next spawn.' });
-  // One way out (B5): DONE, with the Esc hint folded into it.
-  const done = button('Done', { variant: 'primary', kbd: 'Esc', sound: 'back', onClick: () => shell.closePanel(true) });
-
-  function paintPresets() {
-    const preset = matchPreset(current());
-    presetButtons.forEach((b, i) => {
-      const on = !!preset && LOADOUT_PRESETS[i].id === preset.id;
-      setClass(b, 'is-active', on);
-      b.setAttribute('aria-pressed', String(on));
-    });
-    setText(presetNote, preset ? preset.desc : 'Custom loadout. Pick a preset to start from a proven kit.');
-  }
-
-  function paintEquipped() {
+  function paintKit() {
     const loadout = current();
     for (const [slot, , ids] of SLOTS) {
+      setText(kitLines[slot].name, itemName(loadout[slot]));
       for (const id of ids) {
         const on = loadout[slot] === id;
-        setClass(rows[id], 'is-active', on);
-        rows[id].setAttribute('aria-pressed', String(on));
+        setClass(rows[id].el, 'is-equipped', on);
+        rows[id].el.setAttribute('aria-pressed', String(on));
+        setText(rows[id].value, on ? 'Equipped' : '');
       }
     }
-    paintPresets();
-    setClass(pendingNote, 'is-active', pending);
+    const preset = matchPreset(loadout);
+    setText(kitLines.presets.name, preset ? preset.name : 'Custom');
+    for (const p of presetLines) {
+      const on = !!preset && p.preset.id === preset.id;
+      p.el.setAttribute('aria-pressed', String(on));
+      setText(p.value, on ? 'In use' : '');
+    }
+    paintWhy();
   }
 
-  const stageCol = h('div.sh-loadout__stage', null, [item, viewport, data, camoGroup]);
-  bindScrollFade(lists);
-  bindScrollFade(stageCol);
+  // --------------------------------------------------------------- keys ---
+  // The page takes its own arrows (no line sits in a keys.js data-nav group): Up / Down walk the
+  // shown menu and stop at its ends; Up from its first line reaches the slot row, Down from the slot
+  // row comes back; Left / Right walk the slot row and the camo row; Right on a kit line opens it,
+  // Left in a list goes back. A pad's d-pad arrives as the same keys (core/input dispatchMenuKey).
+  function menuLines() {
+    const menu = view === 'presets' ? presets : view === 'kit' || view === 'camo' ? kit : list;
+    return [...menu.querySelectorAll('button')].filter((b) => !b.hidden && !b.closest('[hidden]') && !b.disabled);
+  }
+  function move(target) {
+    if (!target) return;
+    focusEl(target);
+    requestSound(target, 'hover');
+  }
+  function onKey(e) {
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    const k = e.key;
+    if (k !== 'ArrowUp' && k !== 'ArrowDown' && k !== 'ArrowLeft' && k !== 'ArrowRight') return;
+    const at = document.activeElement;
+    const lines = menuLines();
+    const consume = () => {
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    const tab = slotTabs.indexOf(at);
+    if (tab >= 0) {
+      consume();
+      if (k === 'ArrowLeft' || k === 'ArrowRight') move(slotTabs[tab + (k === 'ArrowRight' ? 1 : -1)]);
+      else if (k === 'ArrowDown') move(lines[0]);
+      return;
+    }
+    const sw = swatches.findIndex((x) => x.sw === at);
+    if (sw >= 0) {
+      consume();
+      if (k === 'ArrowLeft' || k === 'ArrowRight') move(swatches[sw + (k === 'ArrowRight' ? 1 : -1)]?.sw);
+      else if (k === 'ArrowUp') closeView();
+      return;
+    }
+    const i = lines.indexOf(at);
+    if (i < 0) {
+      // Nothing of the page has the focus: the first arrow lands on the first line.
+      consume();
+      move(lines[0]);
+      return;
+    }
+    consume();
+    if (k === 'ArrowDown') move(lines[i + 1]);
+    else if (k === 'ArrowUp') move(i === 0 && (view === 'kit' || view === 'camo') ? slotTabs[slots.index] : lines[i - 1]);
+    else if (k === 'ArrowRight' && at.classList.contains('sh-kit')) at.click();
+    else if (k === 'ArrowLeft' && view !== 'kit' && view !== 'camo') closeView();
+  }
+  el.addEventListener('keydown', onKey);
 
-  const el = h('div.sh-modal.sh-loadout', null, [
-    ground({ plate: PANEL_PLATES.loadout, always: true, cls: 'sh-loadout__ground' }),
-    h('header.sh-loadout__head.sh-block', { style: '--sh-i: 0' }, [
-      h('div.sh-loadout__titles', null, [h('div.sh-dialog__brand', { text: GAME_NAME }), h('h2.sh-loadout__heading', { text: 'Loadout' }), slotGroup]),
-      h('div.sh-loadout__presetblock', null, [h('div.sh-loadout__presetrow', null, [h('span.bl-label', { text: 'Presets' }), presets]), presetNote]),
-    ]),
-    h('div.sh-loadout__body', null, [lists, stageCol]),
-    h('footer.sh-loadout__foot.sh-block', { style: '--sh-i: 4' }, [
-      h('div.sh-loadout__footnotes', null, [carried, pendingNote]),
-      h('div.sh-loadout__footright', null, [done]),
-    ]),
-  ]);
-  el.setAttribute('role', 'dialog');
-  el.setAttribute('aria-modal', 'true');
-  el.setAttribute('aria-label', 'Loadout');
-
+  // ------------------------------------------------------------- events ---
   const offProfile = ctx.events.on(EV.PROFILE, () => {
     if (!mounted) return;
     paintAccount();
@@ -362,28 +506,30 @@ export function createLoadoutPanel(ctx, shell) {
     if (slots.shouldSave(profile, p.loadout)) saver.change(slots.index, p.loadout);
     else saver.drop(slots.index);
     if (!mounted) return;
-    paintEquipped();
-    // A preset may have replaced the slot being looked at.
-    shown = '';
-    present(current()[lastSlot]);
+    paintKit();
+    // A preset may have replaced the item being looked at.
+    const focusKey = document.activeElement?.dataset?.kit;
+    const loadout = current();
+    present(focusKey && SLOT_OF[loadout[focusKey]] ? loadout[focusKey] : loadout.primary, { compare: false });
   });
 
   return {
     el,
-    focusTarget: () => rows[current().primary],
+    focusTarget: () => kitLines.primary.el,
     show() {
       mounted = true;
       pending = false;
       shown = '';
       modelFor = '';
-      lastSlot = 'primary';
+      openedFrom = 'primary';
       // A profile the shell has not synced yet (a test, the viewer): the slot is picked now.
       applySaved(slots.sync(ctx.game?.getProfile?.() || null, current()));
       setClass(el, 'sh-loadout--match', !!ctx.app?.isInMatch?.());
       stage.show();
-      paintEquipped();
+      setView('kit');
+      paintKit();
       paintAccount();
-      present(current().primary);
+      present(current().primary, { compare: false });
     },
     hide() {
       mounted = false;
@@ -393,6 +539,13 @@ export function createLoadoutPanel(ctx, shell) {
       built.clear();
       // The weapon fades out with the page; then the stage goes (over a match it is kept, empty).
       stage.hide();
+    },
+    /** Esc (a pad's B): a list, the presets or the camo row close back to the kit; at the kit the shell closes the page. */
+    onEscape() {
+      if (view === 'kit') return false;
+      requestSound(el, 'back');
+      closeView();
+      return true;
     },
     update(dt) {
       stage.render(dt, spinRate());

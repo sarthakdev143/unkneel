@@ -223,7 +223,12 @@ export const previews = {
           el.focus({ preventScroll: true });
         }
       }
-      if (item) root.querySelector(`.sh-arm[data-id="${item}"]`)?.focus();
+      // loadout:<id>: its slot's list opened, that item inspected against the one equipped.
+      if (item) {
+        const arm = root.querySelector(`.sh-arm[data-id="${item}"]`);
+        root.querySelector(`.sh-kit[data-kit="${arm?.dataset.slot}"]`)?.click();
+        arm?.focus();
+      }
       // Private room asks for a callsign (PLAY never does: it makes one up).
       if (view.script === 'invalid') {
         const field = root.querySelector('.sh-mid__callsign');

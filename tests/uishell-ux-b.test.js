@@ -220,42 +220,17 @@ test('B4: no access line by the name; Home carries no money (the optional suppor
 });
 
 // ------------------------------------------------------------------- B5 ---
-test('B5: loadout has an EQUIP button by the weapon name and one way out, DONE', opts, async () => {
+// B5 (an EQUIP by the weapon's name, one way out) is the v3 Loadout's now: a press on a listed weapon
+// equips it, the one in use says "Equipped", and DONE (with [Esc] Done at the foot) is the one way out.
+// tests/uishell-loadout-v3.test.js pins it.
+test('B5: the loadout has one way out, DONE, and the equipped weapon says so', opts, async () => {
   const { equipButtonState } = await import('../client/src/ui/shell/model.js');
   assert.deepEqual(equipButtonState(false), { label: 'Equip', disabled: false });
   assert.deepEqual(equipButtonState(true), { label: 'Equipped', disabled: true });
-  await withDom(async ({ dom }) => {
-    const { createLoadoutPanel } = await import('../client/src/ui/shell/panelLoadout.js');
-    const events = createEventBus();
-    const sets = [];
-    events.on(EV.UI_SET_LOADOUT, (p) => sets.push(p.loadout));
-    let loadout = null;
-    events.on(EV.UI_SET_LOADOUT, (p) => {
-      loadout = p.loadout;
-    });
-    const ctx = { events, settings: { get: () => undefined }, game: { getLoadout: () => loadout, getProfile: () => null, getAccountConfig: () => null }, app: { isInMatch: () => false } };
-    const panel = createLoadoutPanel(ctx, { closePanel() {} });
-    panel.show();
-    const text = dom.textOf(panel.el);
-    assert.equal(/click to equip/i.test(text), false);
-    const equip = all(panel.el, 'sh-loadout__equip')[0];
-    assert.ok(equip, 'the EQUIP button exists');
-    assert.equal(equip.tagName, 'BUTTON');
-    assert.equal(equip.textContent, 'Equipped', 'the shown weapon is the equipped one');
-    assert.equal(equip.disabled, true);
-    const other = all(panel.el, 'sh-arm').find((a) => a.dataset.shown !== 'true' && a.attributes['aria-pressed'] === 'false');
-    other.fire('focus');
-    assert.equal(equip.textContent, 'Equip');
-    assert.equal(equip.disabled, false);
-    equip.fire('click');
-    assert.equal(sets.length, 1, 'clicking EQUIP equips the weapon on show');
-    assert.equal(equip.textContent, 'Equipped');
-    assert.equal(equip.disabled, true);
-    assert.equal(all(panel.el, 'sh-hint').length, 0, 'no separate [ESC] CLOSE hint');
-    const done = all(panel.el, 'bl-btn--primary').find((b) => /Done/.test(b.textContent));
-    assert.ok(done && /Esc/.test(done.textContent), 'DONE carries the Esc hint');
-    panel.dispose();
-  });
+  const src = css('client/src/ui/shell/panelLoadout.js');
+  assert.ok(src.includes("line('Done', () => shell.closePanel(true)"), 'DONE closes the page');
+  assert.ok(src.includes("foot('Done', () => shell.closePanel(true))"), '[Esc] Done at the foot');
+  assert.ok(src.includes("on ? 'Equipped' : ''"), 'the weapon in use says Equipped');
 });
 
 // B6, B7, B9 and B12 (the old Settings and Controls pages) are covered for v3 by
