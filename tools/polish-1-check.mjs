@@ -14,6 +14,8 @@
 //   once): compact, high, clear of the crosshair, one at a time; screenshots of each.
 // - menus: Challenges (progress, no checkbox), Profile's callsign (a 16-letter name whole at 100 %,
 //   "Callsign saved" after Enter, the CAREER tab keeping its marker) and its "[ESC] BACK".
+// - looks: screenshots of the key hints in the HUD (the pre-round's controls card and [L] LOADOUT, the
+//   team labels under the click-to-play shade, the chat's keys, the death card's prompt).
 // Prints PASS / FAIL lines; exits 1 on a failure.
 import { chromium } from 'playwright-core';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
@@ -23,7 +25,8 @@ import { fileURLToPath } from 'node:url';
 import { startServer } from '../server/index.js';
 import { createAccountsFromEnv } from '../server/accounts/index.js';
 import { IDLE_KICK_MS } from '../server/matchFlow.js';
-import { PHASE, ANNOUNCE, TEAM } from '../shared/constants.js';
+import { PHASE, ANNOUNCE, TEAM, ZONE } from '../shared/constants.js';
+import { applyDamage } from '../server/combat.js';
 
 const arg = (name, fallback) => {
   const at = process.argv.indexOf(`--${name}`);
@@ -32,7 +35,7 @@ const arg = (name, fallback) => {
 const PORT = Number(arg('port', 3163));
 if (PORT === 3000) throw new Error('never port 3000: the live game runs there');
 const SHOTS = arg('shots', '');
-const ONLY = new Set(String(arg('only', 'debrief,idle,tabs,banners,menus')).split(','));
+const ONLY = new Set(String(arg('only', 'debrief,idle,tabs,banners,menus,looks')).split(','));
 const HEADED = !process.argv.includes('--headless');
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const executablePath = arg('chrome', process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : undefined);
@@ -100,6 +103,23 @@ function endMatch(code) {
   if (!room?.match || room.match.phase !== PHASE.LIVE) throw new Error(`room ${code}: no live match`);
   room.match.phaseEndsAt = room.match.time + 300;
 }
+/**
+ * Make the running match a full one for its humans, as the tester's was (it levelled the guest up): nine
+ * minutes of live play behind them and twenty kills, so the report counts it and the Debrief has XP, a
+ * level-up and its reward sequence to show.
+ */
+function fullMatch(code) {
+  const match = rooms.get(code)?.match;
+  if (!match) throw new Error(`room ${code}: no match`);
+  match.liveStartedAt = match.time - 9 * 60000;
+  for (const p of match.players.values()) {
+    if (p.room.isBot) continue;
+    p.joinedAt = match.liveStartedAt;
+    p.score.kills = 20;
+    p.score.score = 2400;
+    p.headshots = 6;
+  }
+}
 /** Wind every human's idle clock to `leftMs` before the idle limit. */
 function windIdle(code, leftMs) {
   const match = rooms.get(code)?.match;
@@ -144,14 +164,18 @@ try {
         check('match board: tab 1 is named for its Longbow, no duplicates', /^1\s*·?\s*Longbow \.338$/i.test(names[0]) && new Set(names).size === names.length, names.join(' | '));
         await shot(A, 'tabs-match-longbow');
       }
+      fullMatch(code);
       endMatch(code);
       await waitState(A, ['postmatch'], 30000);
       await sleep(1500);
       check('match end with the Loadout board up (from Pause): the Debrief shows', (await state(A)) === 'postmatch' && (await visible(A, '.sh-post')), await state(A));
       check('and no panel is left open', (await panelOf(A)) === null && !(await visible(A, '.sh-loadout')) && !(await visible(A, '.sh-modal--pause')));
       await shot(A, 'debrief-after-board');
-      await sleep(2500);
-      check('3 s later the Debrief is still there', (await state(A)) === 'postmatch' && (await visible(A, '.sh-post')));
+      // A full match: the XP, the level-up and the profile that follow (progress, profile) must not move it.
+      await sleep(6000);
+      const xp = await A.evaluate(() => document.querySelector('.sh-post')?.textContent.match(/\+[\d,]+ XP/)?.[0] || '');
+      check('8 s later, through its XP and level-up, the Debrief is still there', (await state(A)) === 'postmatch' && (await visible(A, '.sh-post')) && (await panelOf(A)) === null, xp);
+      await shot(A, 'debrief-full-match');
       // The same with Settings up.
       await press(A, '.sh-post__again');
       await waitState(A, ['live'], 120000);
@@ -167,6 +191,26 @@ try {
       await sleep(1500);
       check('match end with Settings up (from Pause): the Debrief shows, no panel left', (await visible(A, '.sh-post')) && (await panelOf(A)) === null);
       await shot(A, 'debrief-after-settings');
+      // The scoreboard held open (Tab) as the match ends: the Debrief, no HUD board over it.
+      await press(A, '.sh-post__again');
+      await waitState(A, ['live'], 120000);
+      const code3 = await roomOf(A);
+      for (let i = 0; i < 300 && rooms.get(code3)?.match?.phase !== PHASE.LIVE; i++) await sleep(100);
+      await A.mouse.click(VIEW.width / 2, VIEW.height / 2);
+      await sleep(500);
+      await A.keyboard.down('Tab');
+      await sleep(500);
+      const boardUp = await visible(A, '.hud-board');
+      endMatch(code3);
+      await waitState(A, ['postmatch'], 30000);
+      await sleep(1500);
+      const after = await A.evaluate(() => {
+        const hud = document.querySelector('.hud-root');
+        return { hudHidden: !hud || hud.classList.contains('is-hidden') || getComputedStyle(hud).visibility === 'hidden', panel: window.__bl.ctx.shell.getPanel() };
+      });
+      await A.keyboard.up('Tab');
+      check('match end with the scoreboard held (Tab): the Debrief shows, the HUD board is gone', boardUp && (await visible(A, '.sh-post')) && after.hudHidden && after.panel === null, JSON.stringify({ boardUp, ...after }));
+      await shot(A, 'debrief-after-scoreboard');
       await press(A, '.sh-post__leave');
       await waitState(A, ['menu'], 30000);
     }
@@ -199,16 +243,36 @@ try {
     await shot(B, 'idle-warning-over-board');
     await sleep(2100);
     const later = await B.evaluate(() => document.querySelector('.sh-idle.is-on')?.textContent.replace(/\s+/g, ' ').trim() || '');
-    check('the countdown runs', /in 1[0-3] s/i.test(later) && later !== warn?.text, later);
-    // Back to the match and a key: the warning goes, the server's clock with it.
+    const secs = (t) => Number((t || '').match(/in (\d+) s/)?.[1] || NaN);
+    check('the countdown runs', secs(later) < secs(warn?.text) && secs(later) >= 1, `${secs(warn?.text)} s, then ${secs(later)} s`);
+    // Back to the match and a key: the warning goes, the server's clock with it. The harness's own
+    // clicks and waits can outlast the 15 s left on a loaded machine: the server's clock is moved back
+    // (the warning stays said: it is lifted only by a move), so the kick never lands mid-step.
+    windIdle(code, 60000);
     await B.evaluate(() => window.__bl.ctx.shell.closeAll());
     await sleep(300);
-    // Unlocked, the keys drive nothing: the click that takes the pointer back, then a step.
-    await B.mouse.click(VIEW.width / 2, VIEW.height / 2);
-    await sleep(400);
-    await B.keyboard.down('KeyW');
-    await sleep(400);
-    await B.keyboard.up('KeyW');
+    // Unlocked, the keys drive nothing: the click that takes the pointer back, then a step. Chrome
+    // refuses a lock asked for too soon after one was released, so the click is tried again until it holds.
+    // A visible Chrome that does not have the focus (the laptop's owner at another window) gets no lock
+    // at all: then the step is driven through the input layer's dev override (the same cmds, the same
+    // wire), never by a hook on the server.
+    let locked = false;
+    for (let i = 0; i < 4 && !locked; i++) {
+      await B.mouse.click(VIEW.width / 2, VIEW.height / 2);
+      await sleep(250);
+      locked = await B.evaluate(() => !!document.pointerLockElement);
+      if (!locked) await sleep(450);
+    }
+    if (locked) {
+      await B.keyboard.down('KeyW');
+      await sleep(400);
+      await B.keyboard.up('KeyW');
+    } else {
+      await B.evaluate(() => window.__bl.ctx.input.setOverride(() => ({ buttons: 1, dx: 0, dy: 0, slot: 0 })));
+      await sleep(400);
+      await B.evaluate(() => window.__bl.ctx.input.setOverride(null));
+    }
+    console.log(`      (the step: ${locked ? 'W with the pointer locked' : 'the input override, no lock granted'})`);
     await B.waitForFunction(() => !document.querySelector('.sh-idle.is-on'), null, { timeout: 3000 }).catch(() => {});
     check('moving clears the warning', !(await visible(B, '.sh-idle.is-on')));
     const idleNow = (() => {
@@ -276,6 +340,47 @@ try {
     await sleep(2600);
     check('Profile: the note goes by itself', await D.evaluate(() => document.querySelector('.sh-prof__namenote').hidden));
     await D.context().close();
+  }
+
+  // -------------------------------------------------------------- looks ---
+  if (ONLY.has('looks')) {
+    const E = await openPage('looks');
+    await E.waitForFunction(() => !document.querySelector('[data-id="play"]').disabled, null, { timeout: 30000 });
+    await press(E, '[data-id="play"]');
+    await waitState(E, ['preround', 'live']);
+    if ((await state(E)) === 'preround') {
+      await sleep(1200);
+      const pre = await E.evaluate(() => document.querySelector('.hud-pre__hint')?.textContent || '');
+      check('pre-round: the hint is [L] LOADOUT', pre === 'LLoadout', pre);
+      await shot(E, 'looks-preround');
+    }
+    await waitState(E, ['live'], 60000);
+    await sleep(1500);
+    await shot(E, 'looks-click-to-play-labels');
+    await E.mouse.click(VIEW.width / 2, VIEW.height / 2);
+    await sleep(600);
+    await E.keyboard.press('Enter');
+    await sleep(500);
+    await shot(E, 'looks-chat');
+    await E.keyboard.press('Escape');
+    await sleep(400);
+    await E.mouse.click(VIEW.width / 2, VIEW.height / 2);
+    await sleep(500);
+    const code = await roomOf(E);
+    const match = rooms.get(code).match;
+    const me = [...match.players.values()].find((p) => !p.room.isBot);
+    const bot = [...match.players.values()].find((p) => p.room.isBot && p.hasEntity);
+    me.state.spawnProt = 0;
+    applyDamage(match, me, bot.id, 500, 'kr7', ZONE.TORSO, me.state.x, me.state.y + 1.2, me.state.z, bot.state.x, bot.state.y + 1.6, bot.state.z);
+    await sleep(1500);
+    const prompt = await E.evaluate(() => {
+      const b = document.querySelector('.hud-death__loadout');
+      const key = b?.querySelector('.hud-key');
+      return b ? { text: b.textContent, prompt: b.classList.contains('is-prompt'), before: key ? getComputedStyle(key, '::before').content : '', border: key ? getComputedStyle(key).borderTopWidth : '' } : null;
+    });
+    check('death card: the key prompt is [L] LOADOUT, no boxed cap', !!prompt && prompt.before === '"["' && prompt.border === '0px', JSON.stringify(prompt));
+    await shot(E, 'looks-death-prompt');
+    await E.context().close();
   }
 
   // ------------------------------------------------------------ banners ---
