@@ -56,7 +56,7 @@ async function withProfile({ profile = { level: 37, frac: 0.35, equipped: { camo
   try {
     panel.show();
     panel.focusTarget().focus();
-    await fn({ dom, panel, sent, q, opened, closed: () => closed, profile: prof });
+    await fn({ dom, panel, sent, q, opened, closed: () => closed, profile: prof, events });
   } finally {
     keys.dispose();
     panel.dispose();
@@ -259,7 +259,26 @@ test('profile v4: CHANGE CALLSIGN turns the title into a field; Enter saves a go
     dom.press('Enter');
     assert.deepEqual(sent, [[EV.UI_SET_SETTING, { key: 'callsign', value: 'Raven' }]], 'saved once, the bad one never');
     assert.equal(shown(field), false, 'the title is back');
+    // Polish 1: a quiet confirmation, then it goes by itself.
+    const note = q('.sh-prof__namenote');
+    assert.equal(shown(note), true, 'Enter says it is saved');
+    assert.equal(textOf(note), 'Callsign saved');
+    assert.ok(note.classList.contains('is-saved') && !field.classList.contains('is-invalid'), 'in the quiet ink, not the error red');
+    assert.equal(note.getAttribute('role'), 'status', 'and a screen reader hears it');
+    dom.flush();
+    assert.equal(shown(note), false, 'gone after a moment');
+    // The page's tab keeps its marker: CAREER is still the page on show.
+    assert.ok(q('.sh-prof__item[data-page="career"]').classList.contains('is-open'));
   });
+});
+
+test('profile polish 1: the action lines (Change callsign, Sign out, Sign in) never take the page tab\'s marker', () => {
+  const sheet = css('client/src/ui/shell/profile.css');
+  // Focused (a key, or the mouse over it: a line takes the focus on pointermove), an action line shows
+  // its wash and full ink but never the brass tick; the tab of the page on show keeps the tick.
+  assert.match(sheet, /\.sh-prof__menu \.sh-vi--quiet:focus::before\s*\{[^}]*opacity:\s*0/);
+  assert.match(sheet, /\.sh-prof__menu:has\(\.sh-vi--quiet:focus\) \.sh-vi\.is-open::before[^{]*\{[^}]*opacity:\s*1/);
+  assert.match(sheet, /\.sh-prof__namenote\.is-saved\s*\{[^}]*color:\s*var\(--sh-v-ink-2\)/);
 });
 
 test('profile v3 sheet: no plates, no teal, no glass; four sizes; one scrolling column below 1000 px', () => {
@@ -292,3 +311,33 @@ test('profile v4: Esc in the callsign field (the shell\'s own Esc) drops the edi
     assert.deepEqual(sent, [], 'and still saves nothing');
   });
 });
+
+test('profile polish 1: a long callsign is shown whole, scaled down to its column, never cut to "OPERATOR-21…"', opts, () => {
+  const { callsignFit } = mod.profile;
+  assert.equal(callsignFit(200, 290), 1, 'a name that fits keeps the title size');
+  assert.equal(callsignFit(290, 290), 1);
+  assert.ok(Math.abs(callsignFit(340, 290) - 288 / 340) < 1e-3, 'OPERATOR-2106 at a 110 % zoom: a little smaller, whole');
+  assert.ok(callsignFit(340, 290) * 340 <= 288, 'a pixel spare: no ellipsis at the last pixel');
+  assert.ok(Math.abs(callsignFit(600, 290) - 288 / 600) < 1e-3, 'sixteen Ws: about half');
+  assert.equal(callsignFit(2000, 290), 0.4, 'never under 0.4 of the title');
+  assert.equal(callsignFit(100, 0), 1, 'nothing laid out yet (a test, a hidden page): no change');
+  const sheet = css('client/src/ui/shell/profile.css');
+  assert.match(sheet, /\.sh-prof__callsign\s*\{[^}]*zoom:\s*var\(--sh-name-fit, 1\)/, 'the fit scales the title as a whole (no fifth type size)');
+});
+
+test('profile polish 1: the callsign is fitted again when the window changes size', opts, async () => {
+  await withProfile({}, async ({ q, events }) => {
+    const title = q('.sh-prof__callsign');
+    assert.equal(title.style.getPropertyValue('--sh-name-fit'), '', 'Vik fits: no scale');
+    // The window narrows: the same name no longer fits its column.
+    title.scrollWidth = 600;
+    title.clientWidth = 290;
+    events.emit(EV.RESIZE, { width: 900, height: 600 });
+    assert.equal(title.style.getPropertyValue('--sh-name-fit'), String(callsignFitOf(600, 290)));
+    // Wide again: back to the title size.
+    title.scrollWidth = 200;
+    events.emit(EV.RESIZE, { width: 1600, height: 900 });
+    assert.equal(title.style.getPropertyValue('--sh-name-fit'), '');
+  });
+});
+const callsignFitOf = (need, room) => mod.profile.callsignFit(need, room);

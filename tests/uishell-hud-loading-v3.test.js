@@ -169,5 +169,6 @@ test('death card v3: no plate, a low scrim rising from the foot, three columns o
   assert.match(panel, /grid-template-areas:\s*'who hp spawn' 'foot foot foot'/);
   assert.match(rule(sheet, '.hud-death__foot'), /border-top:\s*1px solid/);
   assert.match(rule(sheet, '.hud-death__name'), /color:\s*var\(--hud-foe\)/, 'the killer is the one colour');
-  assert.match(rule(sheet, '.hud-death__loadout .hud-key::before'), /content:\s*'\['/, '[L] Change loadout');
+  const hud = css('client/src/ui/hud/hud.css');
+  assert.match(rule(hud, '.hud-key::before'), /content:\s*'\['/, '[L] Change loadout: every HUD key in brackets');
 });

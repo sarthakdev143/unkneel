@@ -6,17 +6,26 @@
    brass only as a kicker or a rule, the team colours muted. */
 
 /* ------------------------------------------------------------ status line --- */
+/* One compact line right under the compass, as a shooter's HUD says the lead or a sweep (polish 1:
+   the old 760 px band at 18.5% of the height covered the top-centre sightline). Its own width (at
+   most 420), small type, title and a short second half on one line; a soft backing only as wide as
+   the words. The stack ends with the bearing at 117 (14 + the score 45 + 12 + 34 + 12), the text
+   starts 11 under it; the whole line ends far above the aim point. tests/hud-widgets checks every size. */
 .hud-status {
   position: absolute;
-  left: 50%;
-  /* 18.5% of the height, or under the top stack when it reaches that far (Large on a short screen,
-     a phone on its side): the stack ends with the bearing at 117 (14 + the score 45 + 12 + 34 + 12),
-     and the status text starts 11 under this edge. tests/hud-widgets checks every size. */
-  top: max(18.5%, calc(var(--hud-px) * 114));
-  width: calc(var(--hud-px) * 760);
-  margin-left: calc(var(--hud-px) * -380);
-  padding: calc(var(--hud-px) * 11) 0 calc(var(--hud-px) * 10);
-  background: var(--hud-band);
+  left: 0;
+  right: 0;
+  top: calc(var(--hud-px) * 124);
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: calc(var(--hud-px) * 8);
+  width: max-content;
+  max-width: calc(var(--hud-px) * 420);
+  margin: 0 auto;
+  padding: calc(var(--hud-px) * 4) calc(var(--hud-px) * 22);
+  background: linear-gradient(to right, rgba(6, 8, 10, 0), rgba(6, 8, 10, 0.42) 22%, rgba(6, 8, 10, 0.42) 78%, rgba(6, 8, 10, 0));
+  white-space: nowrap;
   text-align: center;
   opacity: 0;
   visibility: hidden;
@@ -28,26 +37,30 @@
   transition: opacity var(--bl-dur-base) var(--bl-ease);
 }
 .hud-status__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-family: var(--bl-font-display);
   font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-text);
+  font-size: var(--bl-size-label);
   font-weight: var(--bl-weight-item);
-  letter-spacing: var(--bl-track-item);
+  letter-spacing: var(--bl-track-label);
   line-height: var(--bl-leading-line);
   text-transform: uppercase;
-  margin-right: calc(var(--bl-track-item) * -1);
   text-shadow: var(--hud-shadow);
 }
+/* Between the title and its second half: a small square in the line's tone, not a rule under it. */
 .hud-status__rule {
   display: block;
-  width: calc(var(--hud-px) * 40);
-  height: var(--hud-hair);
-  margin: calc(var(--hud-px) * 8) auto calc(var(--hud-px) * 7);
+  flex: none;
+  align-self: center;
+  width: calc(var(--hud-px) * 3);
+  height: calc(var(--hud-px) * 3);
   background: var(--hud-text-2);
   box-shadow: 0 0 1px rgba(0, 0, 0, 0.7);
 }
 .hud-status__sub {
-  min-height: calc(var(--hud-px) * 14);
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-family: var(--bl-font-display);
   font-stretch: var(--bl-width-item);
   font-size: var(--bl-size-label);
@@ -59,12 +72,10 @@
   color: var(--hud-text-2);
   text-shadow: var(--hud-shadow);
 }
-/* A title on its own: the rule closes the block, no empty line under it. */
-.hud-status.is-plain .hud-status__sub {
-  display: none;
-}
+/* A title on its own: no separator, no empty second half. */
+.hud-status.is-plain .hud-status__sub,
 .hud-status.is-plain .hud-status__rule {
-  margin-bottom: calc(var(--hud-px) * 1);
+  display: none;
 }
 .hud-status.is-accent .hud-status__rule {
   background: var(--hud-accent);

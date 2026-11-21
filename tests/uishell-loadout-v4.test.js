@@ -112,7 +112,10 @@ test('arsenal: every choice is a picture card on one screen: six primaries, two 
     for (const t of tiles) {
       assert.notEqual(t.tagName, 'BUTTON', 'not a choice');
       assert.equal(t.querySelector('img.sh-always__img').getAttribute('src'), `./art/arsenal/${t.dataset.id}.webp`, 'an engine-baked render');
-      assert.ok(t.querySelector('.sh-always__lock'), 'and a lock');
+      // Carried by everyone, not locked: no padlock, nothing to press (a lock read as "locked").
+      assert.equal(t.querySelector('.sh-always__lock, .ph-lock-simple, svg'), null, 'no lock');
+      assert.equal(t.querySelector('button'), null, 'nothing to press');
+      assert.equal(t.tabIndex < 0, true, 'not a focus stop');
     }
     assert.deepEqual(qa('.sh-arsenal__label').map(textOf), ['Primary', 'Sidearm', 'Tactical', 'Always']);
   });
@@ -231,7 +234,9 @@ test('arsenal tabs: a fresh player sees one live tab and two locked ones (lock, 
     const tabs = qa('.sh-tab');
     assert.equal(tabs.length, 3);
     assert.deepEqual(tabs.map((t) => textOf(t.querySelector('.sh-tab__num'))), ['1', '2', '3']);
-    assert.deepEqual(tabs.map((t) => textOf(t.querySelector('.sh-tab__role'))), ['Assault', 'CQB', 'Recon'], 'the defaults differ: what each slot will be');
+    assert.deepEqual(tabs.map((t) => textOf(t.querySelector('.sh-tab__name'))), ['KR-7', 'Locked', 'Locked'], 'the number and its primary; a shut tab names no gun');
+    assert.equal(tabs[0].getAttribute('aria-label'), 'Loadout 1 · KR-7');
+    assert.equal(qa('.sh-tab__role').length, 0, 'no role names');
     assert.deepEqual(tabs.map((t) => t.querySelector('img.sh-tab__img').getAttribute('src')), ['./art/arsenal/kr7.webp', './art/arsenal/vesper.webp', './art/arsenal/longbow.webp']);
     assert.equal(tabs[0].getAttribute('aria-selected'), 'true', 'the selected tab is the kit you take into the match');
     assert.deepEqual(tabs.map((t) => t.getAttribute('aria-disabled')), ['false', 'true', 'true']);
@@ -253,7 +258,7 @@ test('arsenal tabs: an account switches slots; an empty slot puts its default in
     dom.tap(q('.sh-tab[data-slot="2"]'));
     assert.deepEqual(sent.filter(([ev]) => ev === EV.UI_SET_LOADOUT).map(([, l]) => l), [{ ...LOADOUT_SLOT_DEFAULTS[2] }]);
     assert.ok(card(q, 'longbow').classList.contains('is-on'));
-    assert.equal(textOf(q('.sh-tab[data-slot="2"] .sh-tab__role')), 'Recon');
+    assert.equal(textOf(q('.sh-tab[data-slot="2"] .sh-tab__name')), 'Longbow .338');
   });
 });
 
@@ -422,10 +427,11 @@ test('the death card door to the board reads as a button at first sight: a frame
   assert.match(before[1], /border:\s*1px solid var\(--edge\)/);
   assert.match(before[1], /clip-path:\s*polygon\(var\(--notch\) 0, 100% 0, 100% 100%, 0 100%, 0 var\(--notch\)\)/);
   assert.match(sheet, /\.hud-death__loadout\s*\{[^}]*--notch:\s*calc\(var\(--hud-px\) \* 10\)/);
-  // With the mouse captured (or a pad) it is a key prompt: no frame, no pointer, the key in a cap.
+  // With the mouse captured (or a pad) it is a key prompt: no frame, no pointer, the key as every key
+  // hint shows one, "[L] LOADOUT" (polish 1: one key style everywhere; no boxed cap).
   assert.match(sheet, /\.hud-death__loadout\.is-prompt\s*\{[^}]*pointer-events:\s*none/);
   assert.match(sheet, /\.hud-death__loadout\.is-prompt::before\s*\{[^}]*display:\s*none/);
-  assert.match(sheet, /\.hud-death__loadout\.is-prompt \.hud-key\s*\{[^}]*border:\s*1px solid/);
+  assert.doesNotMatch(sheet, /\.hud-death__loadout\.is-prompt \.hud-key\s*\{[^}]*border:\s*1px solid/);
 });
 
 test('arsenal while dead (the respawn held): a card goes out, then the board closes by the click (the spawn follows); a tab only switches; the line says so', opts, async () => {

@@ -127,6 +127,27 @@ test('intents: UI events become protocol messages; the loadout is saved and anno
   assert.notEqual(s.link.sent.at(-1).loadout.primary, 'nonsense');
 });
 
+test('idle warning: the server idleWarning becomes IDLE_WARNING {ms} for the match this client is in; ms 0 lifts it', { skip: needSim }, () => {
+  const c = connectClient({ createGame, world, mapDef });
+  const got = [];
+  c.h.events.on(EV.IDLE_WARNING, (p) => got.push(p.ms));
+  c.link.push({ t: S2C.IDLE_WARNING, ms: 15000 });
+  c.frame();
+  c.link.push({ t: S2C.IDLE_WARNING, ms: 0 });
+  c.frame();
+  // Anything but a positive number lifts it: a warning never counts down from garbage.
+  for (const ms of [-5, 'soon', null]) c.link.push({ t: S2C.IDLE_WARNING, ms });
+  c.frame();
+  assert.deepEqual(got, [15000, 0, 0, 0, 0]);
+  // Outside a match (in a lobby): nothing to warn about.
+  const s = lobby();
+  const none = [];
+  s.h.events.on(EV.IDLE_WARNING, (p) => none.push(p.ms));
+  s.link.push({ t: S2C.IDLE_WARNING, ms: 15000 });
+  s.frame();
+  assert.deepEqual(none, []);
+});
+
 test('leave: state is cleared first, then MATCH_CLOSED (if a match was active), then ROOM_LEFT', { skip: needSim }, () => {
   // From a running match.
   let c = connectClient({ createGame, world, mapDef });

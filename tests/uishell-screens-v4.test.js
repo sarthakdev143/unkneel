@@ -102,6 +102,12 @@ test('Challenges dialog: today\'s three and this week\'s, each a row with its pr
       assert.equal(rows[0].querySelector('.sh-chl__fill').style.transform, 'scaleX(0.680)');
       assert.ok(rows[1].classList.contains('is-done'));
       assert.equal(textOf(rows[1].querySelector('.sh-chl__count')), 'Done');
+      // Polish 1: progress, never a checkbox. An open challenge has no box to tick; a check mark only
+      // when it is done, beside "Done".
+      for (const r of rows) assert.equal(r.querySelector('.sh-chl__mark'), null, 'no checkbox');
+      assert.equal(rows[0].querySelector('svg'), null, 'an open challenge: its count and its bar, no mark');
+      assert.ok(rows[1].querySelector('.sh-chl__count svg'), 'done: a check mark beside "Done"');
+      assert.equal(rows[1].querySelector('.sh-chl__fill').style.transform, 'scaleX(1.000)', 'and a full bar');
       assert.equal(textOf(groups[1].querySelector('.sh-chl__head')), 'This weekEnds in 3d 4h');
       assert.ok(q('.sh-chl__empty').classList.contains('is-hidden'));
     });

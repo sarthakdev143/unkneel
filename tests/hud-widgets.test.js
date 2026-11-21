@@ -730,15 +730,33 @@ test('status line: waiting, announcements, sweeps; pre-round splash and countdow
   h.emit(EV.ANNOUNCE, { code: ANNOUNCE.LEAD_TAKEN, team: 1, id: 0, relation: 'friendly' });
   assert.equal(title(), 'Your team has taken the lead');
   assert.ok(h.has('hud-status', 'is-friendly') && h.has('hud-status', 'is-plain'));
+  // Newer news of the same kind replaces the line at once (the lead changed again).
   h.emit(EV.ANNOUNCE, { code: ANNOUNCE.LEAD_TAKEN, team: 2, id: 0, relation: 'hostile' });
   assert.equal(title(), 'Enemy team has taken the lead');
+  // One line at a time: the others wait their turn, in order.
   h.emit(EV.ANNOUNCE, { code: ANNOUNCE.ONE_MINUTE, team: 0, id: 0, relation: 'neutral' });
-  assert.equal(title(), 'One minute remaining');
   h.emit(EV.SWEEP, { playerId: 4, team: 2, until: 0, friendly: false });
-  assert.equal(title(), 'Enemy recon sweep');
-  assert.ok(h.has('hud-status', 'is-hostile') && !h.has('hud-status', 'is-plain'));
-  h.frames(300);
-  assert.equal(title(), '', 'a line times out');
+  assert.equal(title(), 'Enemy team has taken the lead', 'not replaced by another kind');
+  const seen = [];
+  let frames = 0;
+  let longest = 0;
+  for (let run = 0; frames < 600; frames++) {
+    const t = title();
+    if (t && seen.at(-1) !== t) {
+      seen.push(t);
+      run = 0;
+    }
+    if (t) longest = Math.max(longest, ++run);
+    if (!t && seen.length === 3) break;
+    h.frames(1);
+  }
+  assert.deepEqual(seen, ['Enemy team has taken the lead', 'One minute remaining', 'Enemy recon sweep']);
+  assert.ok(longest * 16 <= 2000 + 32, `each line lasts 2.0 s at most (${longest * 16} ms)`);
+  assert.equal(title(), '', 'and the line is clear afterwards');
+  h.emit(EV.ANNOUNCE, { code: ANNOUNCE.TIED, team: 0, id: 0, relation: 'neutral' });
+  assert.equal(title(), 'Scores tied', 'never "Scores level"');
+  // How many wait, how long one may wait and which lines jump the queue: the tests after this one.
+  h.frames(200);
 
   h.env.appState = 'preround';
   h.game.phase = PHASE.LOADING;
@@ -767,6 +785,91 @@ test('status line: waiting, announcements, sweeps; pre-round splash and countdow
   assert.ok(!h.has('hud-pre__upper', 'is-on'));
   assert.equal(title(), 'Match live');
   h.ok();
+});
+
+/** Every title the status line shows from now until it is clear, in order. */
+function lineRun(h, limit = 900) {
+  const seen = [];
+  for (let i = 0; i < limit; i++) {
+    const t = h.has('hud-status', 'is-on') ? h.text('hud-status__title') : '';
+    if (t && seen.at(-1) !== t) seen.push(t);
+    if (!t && seen.length > 0) break;
+    h.frames(1);
+  }
+  return seen;
+}
+const lead = (h, relation = 'friendly') => h.emit(EV.ANNOUNCE, { code: ANNOUNCE.LEAD_TAKEN, team: relation === 'friendly' ? 1 : 2, id: 0, relation });
+const sweep = (h) => h.emit(EV.SWEEP, { playerId: 4, team: 2, until: 0, friendly: false });
+const oneMinute = (h) => h.emit(EV.ANNOUNCE, { code: ANNOUNCE.ONE_MINUTE, team: 0, id: 0, relation: 'neutral' });
+const matchLive = (h) => h.emit(EV.ANNOUNCE, { code: ANNOUNCE.MATCH_LIVE, team: 0, id: 0, relation: 'neutral' });
+const nearVictory = (h) => h.emit(EV.ANNOUNCE, { code: ANNOUNCE.NEAR_VICTORY, team: 2, id: 0, relation: 'hostile' });
+const tenSeconds = (h) => h.emit(EV.COUNTDOWN, { seconds: 10, final: true });
+
+test('status line queue: two routine lines wait (QUEUE_MAX); a third pushes out the oldest', opts, () => {
+  const h = harness();
+  lead(h);
+  oneMinute(h);
+  sweep(h);
+  matchLive(h);
+  // Up: the lead. Waiting: one minute, the sweep; the match-live line pushes out the oldest (one minute).
+  assert.deepEqual(lineRun(h), ['Your team has taken the lead', 'Enemy recon sweep', 'Match live']);
+  h.ok();
+});
+
+test('status line queue: a line that waited over 5 s (STALE_MS) is dropped, never shown late', opts, () => {
+  const fresh = harness();
+  lead(fresh);
+  sweep(fresh);
+  fresh.frames(1, 4900);
+  assert.equal(fresh.text('hud-status__title'), 'Enemy recon sweep', 'after 4.9 s it is still news');
+  fresh.ok();
+  const stale = harness();
+  lead(stale);
+  sweep(stale);
+  stale.frames(1, 5100);
+  assert.equal(stale.has('hud-status', 'is-on'), false, 'after 5.1 s it is not: the line is clear');
+  stale.ok();
+});
+
+test('status line queue: time-critical lines (ten seconds, near victory) show at once over whatever is up and are never dropped', opts, () => {
+  // Over a routine line: at once; the line they displaced comes back after them.
+  const h = harness();
+  lead(h);
+  tenSeconds(h);
+  assert.equal(h.text('hud-status__title'), 'Ten seconds', 'at once, not in turn');
+  assert.deepEqual(lineRun(h), ['Ten seconds', 'Your team has taken the lead']);
+  sweep(h);
+  nearVictory(h);
+  assert.equal(h.text('hud-status__title'), 'Enemy team is close to victory');
+  h.frames(300);
+  h.ok();
+
+  // One over another, then a flood of routine lines: the displaced one waits at the front and no
+  // overflow and no age ever drops it.
+  const f = harness();
+  tenSeconds(f);
+  nearVictory(f);
+  assert.equal(f.text('hud-status__title'), 'Enemy team is close to victory', 'the newer time-critical line shows at once');
+  lead(f, 'hostile');
+  oneMinute(f);
+  sweep(f);
+  matchLive(f);
+  f.frames(1, 2100);
+  assert.equal(f.text('hud-status__title'), 'Ten seconds', 'next, ahead of every routine line');
+  const rest = lineRun(f);
+  assert.ok(!rest.includes('Enemy team has taken the lead'), 'routine lines are what overflow drops');
+  assert.ok(!rest.includes('One minute remaining'), 'the oldest routine line went first');
+  // Then the two newest routine lines while they are news: the sweep; the match-live line, waiting behind
+  // three lines (6 s), is past STALE_MS and goes.
+  assert.deepEqual(rest.slice(1), ['Enemy recon sweep']);
+  // Aged far past STALE_MS behind another, it still shows.
+  const g = harness();
+  tenSeconds(g);
+  nearVictory(g);
+  g.frames(1, 9000);
+  assert.equal(g.text('hud-status__title'), 'Ten seconds', 'never dropped as stale');
+  g.ok();
+  f.ok();
 });
 
 test('hints: one line at a time by priority', opts, () => {
@@ -885,7 +988,7 @@ test('loadout hints follow the binding: an unbound loadout shows no key cap, and
   // No bindings to ask (previews, mocks): the default L. The mouse is captured: the death card's
   // line is the key's prompt.
   phase(PHASE.PREROUND, 'preround');
-  assert.equal(preHint(), 'L Change loadout');
+  assert.equal(preHint(), 'L Loadout', 'the pre-round hint: [L] LOADOUT');
   phase(PHASE.LIVE, 'live');
   die();
   assert.equal(deathButton(), 'L Loadout');
@@ -894,7 +997,7 @@ test('loadout hints follow the binding: an unbound loadout shows no key cap, and
   const keys = { loadout: 'K' };
   h.ctx.input.keyFor = (action) => keys[action] ?? '';
   phase(PHASE.PREROUND, 'preround');
-  assert.equal(preHint(), 'K Change loadout');
+  assert.equal(preHint(), 'K Loadout');
   assert.ok(!preCap().classList.contains('is-unbound'));
   // × removed it: no cap, and the pre-round line says where the loadout still is. A change of the
   // bindings is picked up at once, not at the next phase.
@@ -1777,7 +1880,7 @@ test('A6: on touch the pre-round loadout line has no key cap and says where the 
   assert.equal(h.dom.textOf(h.el('hud-pre__hint')), 'Change loadout from the pause menu');
   device = 'kbm';
   h.frames(1);
-  assert.equal(h.dom.textOf(h.el('hud-pre__hint')), 'L Change loadout', 'the mouse is back: so is the key');
+  assert.equal(h.dom.textOf(h.el('hud-pre__hint')), 'L Loadout', 'the mouse is back: so is the key');
   // With the touch layer up the line would sit on the weapon cluster (bottom centre): it goes, and
   // the controls card names the pause button as the way to the loadout.
   assert.match(hudCss('hudTouch.css'), /\.hud-root\.is-touch \.hud-pre__hint\s*\{[^}]*display:\s*none/);
@@ -2092,19 +2195,28 @@ test('top centre: the status line never reaches the compass bearing, at any HUD 
   const sides = box('hud.css', '.hud-score__num') + n('hud.css', '.hud-score__side', 'row-gap') + 4; // the hairline, 2 px (4 px at 4K)
   const score = Math.max(clock, sides);
   const bearing = n('hud.css', '.hud-top', 'top') + score + n('hud.css', '.hud-top', 'gap') + n('hud.css', '.hud-compass__read', 'top') + box('hud.css', '.hud-compass__read');
+  // Polish 1: the announcements are one compact line right under the compass (the score bar's
+  // stack), not a 760 px band over the top-centre sightline: small type, its own width, at most 420.
   const status = hudRule('hudStatus.css', '.hud-status');
-  const top = status.match(/top:\s*max\(18\.5%, calc\(var\(--hud-px\) \* ([\d.]+)\)\)/);
-  assert.ok(top, 'the status line stands at 18.5%, or under the stack when the stack is taller');
+  const top = status.match(/top:\s*calc\(var\(--hud-px\) \* ([\d.]+)\)/);
+  assert.ok(top, 'the status line stands right under the top stack, in --hud-px');
+  assert.doesNotMatch(status, /18\.5%/, 'no longer at a share of the height (lower on a tall screen)');
   const pad = Number(status.match(/padding:\s*calc\(var\(--hud-px\) \* ([\d.]+)\)/)[1]);
+  const maxW = Number(status.match(/max-width:\s*calc\(var\(--hud-px\) \* ([\d.]+)\)/)[1]);
+  assert.ok(maxW <= 420, `compact: at most 420 px wide at Medium (${maxW})`);
+  assert.doesNotMatch(status, /(?:^|;|\s)width:\s*calc\(var\(--hud-px\) \* 760\)/, 'never the old full band');
+  const title = box('hudStatus.css', '.hud-status__title');
   for (const [w, h] of [[1366, 768], [1366, 650], [1280, 720], [1920, 1080], [3840, 2160], [1024, 600], [844, 390], [568, 320]]) {
     for (const [name, s] of Object.entries(HUD_SIZE_SCALE)) {
       const u = hudScaleFor(w, h) * s;
-      const text = Math.max(0.185 * h, Number(top[1]) * u) + pad * u;
+      const text = (Number(top[1]) + pad) * u;
       assert.ok(text >= bearing * u + 4, `${w} x ${h} ${name}: the status text starts at ${text.toFixed(1)}, the bearing ends at ${(bearing * u).toFixed(1)}`);
+      // Clear of the aim point: the whole line ends in the upper third, well above the crosshair.
+      const bottom = (Number(top[1]) + 2 * pad) * u + title;
+      if (h >= 600) assert.ok(bottom <= h / 3 - 16, `${w} x ${h} ${name}: the line ends at ${bottom.toFixed(1)}, above the upper third's edge (${(h / 3).toFixed(0)})`);
     }
   }
-  // On a laptop at Medium nothing moves: the status line keeps its 18.5%.
-  assert.ok(Number(top[1]) * hudScaleFor(1366, 768) <= 0.185 * 768, 'at 1366 x 768 Medium the status line is where it always was');
+  assert.match(hudRule('hudStatus.css', '.hud-status__title'), /font-size:\s*var\(--bl-size-label\)/, 'small type: the label size');
 });
 
 test('around the aim point nothing crosses the damage ring at any HUD size: the hints inside it, the score popup and the medal outside', async () => {
@@ -2238,5 +2350,36 @@ test('death card: with the mouse captured its loadout line is a key prompt (noth
   h.frames(1);
   assert.ok(line().classList.contains('is-prompt'));
   assert.equal(h.dom.textOf(line()), 'Change loadout from the pause menu');
+  h.ok();
+});
+
+test('hints: an unbound key shows no cap and no "[—]": the action alone', opts, () => {
+  const h = harness();
+  const keys = { reload: '', swap: '', weapon2: '' };
+  h.ctx.input.keyFor = (action) => keys[action] ?? '';
+  const s = h.game.state;
+  s.ammo[0] = 0;
+  h.frames(1);
+  const reload = h.root.querySelectorAll('.hud-hint--reload')[0];
+  const cap = reload.querySelectorAll('.hud-key')[0];
+  assert.ok(cap.classList.contains('is-unbound'), 'no key: no cap');
+  assert.equal(h.dom.textOf(cap), '', 'and no dash in brackets');
+  assert.equal(h.dom.textOf(reload).trim(), 'Reload', 'the action alone');
+  assert.match(hudCss('hudCombat.css'), /\.hud-hint \.hud-key\.is-unbound\s*\{[^}]*display:\s*none/, 'the cap leaves the line');
+  s.reserve[0] = 0;
+  h.frames(1);
+  const empty = h.root.querySelectorAll('.hud-hint--empty')[0];
+  const swap = empty.querySelectorAll('.hud-key')[0];
+  assert.ok(swap.classList.contains('is-unbound'));
+  assert.equal(h.dom.textOf(swap), '');
+  // Bound again: the key is back.
+  keys.reload = 'R';
+  s.reserve[0] = 90;
+  s.ammo[0] = 1;
+  h.frames(1);
+  s.ammo[0] = 0;
+  h.frames(1);
+  assert.equal(h.dom.textOf(cap), 'R');
+  assert.ok(!cap.classList.contains('is-unbound'));
   h.ok();
 });

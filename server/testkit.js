@@ -51,6 +51,8 @@ function createClient(manager, name) {
     conn, name, seq: 0, ack: 0, self: null, players: [], events: [], order: [], snapshots: 0, time: 0, tick: 0, phase: -1,
     scores: null, teamScores: [0, 0], smokes: [], projectiles: [], room: null, match: null, result: null, chat: [], kicked: null,
     progress: null, profile: null, ticks: [],
+    /** Every idleWarning's `ms`, in order (0: lifted). */
+    idle: [],
     buttons: 0, yaw: 0, pitch: 0, slot: 0, sending: true,
     get id() {
       return conn.playerId;
@@ -94,6 +96,9 @@ function createClient(manager, name) {
             break;
           case S2C.KICKED:
             c.kicked = msg.reason;
+            break;
+          case S2C.IDLE_WARNING:
+            c.idle.push(msg.ms);
             break;
           case S2C.PROGRESS:
             c.progress = msg.progress;

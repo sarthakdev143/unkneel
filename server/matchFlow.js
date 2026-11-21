@@ -4,10 +4,13 @@
 // stepped again (the room keeps its result for the summary, Room.onMatchFinished).
 
 import { PHASE, ANNOUNCE, PREROUND_MS, TEAM, TICK_RATE } from '../shared/constants.js';
+import { S2C } from '../shared/protocol.js';
 import { samplePresence } from './matchReport.js';
 
 /** A human whose input has not changed for this long while the round is live is removed. */
 export const IDLE_KICK_MS = 180000;
+/** That human is warned (`idleWarning`, once per idle spell) this long before the kick. */
+export const IDLE_WARN_MS = 15000;
 /** Lead announcements are at least this far apart. */
 export const LEAD_ANNOUNCE_GAP_MS = 5000;
 /** NEAR_VICTORY fires at this fraction of the score limit. */
@@ -138,17 +141,26 @@ function checkForfeit(match, flow) {
   return true;
 }
 
-/** The human who has been idle longest past the limit, or 0. */
+/**
+ * Warns each human idle past IDLE_KICK_MS - IDLE_WARN_MS (once per idle spell: matchPlayers lifts the
+ * warning on the next input change) and finds the one idle longest past the limit.
+ * @returns {number} that player's id, or 0
+ */
 function findIdle(match) {
   const time = match.time;
   let id = 0;
   let longest = IDLE_KICK_MS;
   for (const p of match.players.values()) {
-    if (!p.room.conn) continue;
+    const conn = p.room.conn;
+    if (!conn) continue;
     const idle = time - p.lastInputChangeAt;
     if (idle >= longest) {
       longest = idle;
       id = p.id;
+    }
+    if (!p.idleWarned && idle >= IDLE_KICK_MS - IDLE_WARN_MS) {
+      p.idleWarned = true;
+      conn.sendMsg(S2C.IDLE_WARNING, { ms: Math.max(0, Math.round(IDLE_KICK_MS - idle)) });
     }
   }
   return id;

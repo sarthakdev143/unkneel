@@ -316,7 +316,7 @@ export function reasonLabel(reason) {
  */
 export function winnerLine(result) {
   if (!result) return '';
-  if (result.draw) return 'Scores level at the whistle';
+  if (result.draw) return 'Scores tied at the whistle';
   if (result.mode === 'ffa' || result.mode === 'gungame') {
     const row = result.rows.find((r) => r.id === result.winnerId);
     return row ? `${row.name} takes the match` : 'Match complete';
