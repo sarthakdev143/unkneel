@@ -493,6 +493,10 @@ export function createProfilePanel(ctx, shell) {
     ctx.events.on(EV.SETTINGS_CHANGED, (p) => {
       if (p.key === 'callsign' && !editing) paint(true);
     }),
+    // The window changed size: the callsign is fitted to its column again (once per resize, not per frame).
+    ctx.events.on(EV.RESIZE, () => {
+      if (el.isConnected) fitName();
+    }),
   ];
   showPage('career');
   showKind('camo');

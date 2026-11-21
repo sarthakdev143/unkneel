@@ -614,6 +614,15 @@
 .sh-idle__text {
   font-variant-numeric: tabular-nums;
 }
+/* The one sentence a screen reader hears (the visible count is hidden from it): out of sight. */
+.sh-idle__said {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 
 /* Map key art (keyart.js): a still of the map behind a screen, faded in once it has loaded. */
 .sh-art {

@@ -755,17 +755,8 @@ test('status line: waiting, announcements, sweeps; pre-round splash and countdow
   assert.equal(title(), '', 'and the line is clear afterwards');
   h.emit(EV.ANNOUNCE, { code: ANNOUNCE.TIED, team: 0, id: 0, relation: 'neutral' });
   assert.equal(title(), 'Scores tied', 'never "Scores level"');
-  // A flood: at most two wait; stale ones (over 4 s) are dropped, never shown late.
-  for (const code of [ANNOUNCE.LEAD_TAKEN, ANNOUNCE.ONE_MINUTE, ANNOUNCE.NEAR_VICTORY]) h.emit(EV.ANNOUNCE, { code, team: 2, id: 0, relation: 'hostile' });
-  h.emit(EV.SWEEP, { playerId: 4, team: 2, until: 0, friendly: false });
-  const flood = [];
-  for (let i = 0; i < 600; i++) {
-    const t = title();
-    if (t && flood.at(-1) !== t) flood.push(t);
-    h.frames(1);
-  }
-  assert.ok(flood.length <= 3, `the line under way and at most two queued: ${flood.join(' > ')}`);
-  assert.equal(title(), '');
+  // How many wait, how long one may wait and which lines jump the queue: the tests after this one.
+  h.frames(200);
 
   h.env.appState = 'preround';
   h.game.phase = PHASE.LOADING;
@@ -794,6 +785,91 @@ test('status line: waiting, announcements, sweeps; pre-round splash and countdow
   assert.ok(!h.has('hud-pre__upper', 'is-on'));
   assert.equal(title(), 'Match live');
   h.ok();
+});
+
+/** Every title the status line shows from now until it is clear, in order. */
+function lineRun(h, limit = 900) {
+  const seen = [];
+  for (let i = 0; i < limit; i++) {
+    const t = h.has('hud-status', 'is-on') ? h.text('hud-status__title') : '';
+    if (t && seen.at(-1) !== t) seen.push(t);
+    if (!t && seen.length > 0) break;
+    h.frames(1);
+  }
+  return seen;
+}
+const lead = (h, relation = 'friendly') => h.emit(EV.ANNOUNCE, { code: ANNOUNCE.LEAD_TAKEN, team: relation === 'friendly' ? 1 : 2, id: 0, relation });
+const sweep = (h) => h.emit(EV.SWEEP, { playerId: 4, team: 2, until: 0, friendly: false });
+const oneMinute = (h) => h.emit(EV.ANNOUNCE, { code: ANNOUNCE.ONE_MINUTE, team: 0, id: 0, relation: 'neutral' });
+const matchLive = (h) => h.emit(EV.ANNOUNCE, { code: ANNOUNCE.MATCH_LIVE, team: 0, id: 0, relation: 'neutral' });
+const nearVictory = (h) => h.emit(EV.ANNOUNCE, { code: ANNOUNCE.NEAR_VICTORY, team: 2, id: 0, relation: 'hostile' });
+const tenSeconds = (h) => h.emit(EV.COUNTDOWN, { seconds: 10, final: true });
+
+test('status line queue: two routine lines wait (QUEUE_MAX); a third pushes out the oldest', opts, () => {
+  const h = harness();
+  lead(h);
+  oneMinute(h);
+  sweep(h);
+  matchLive(h);
+  // Up: the lead. Waiting: one minute, the sweep; the match-live line pushes out the oldest (one minute).
+  assert.deepEqual(lineRun(h), ['Your team has taken the lead', 'Enemy recon sweep', 'Match live']);
+  h.ok();
+});
+
+test('status line queue: a line that waited over 5 s (STALE_MS) is dropped, never shown late', opts, () => {
+  const fresh = harness();
+  lead(fresh);
+  sweep(fresh);
+  fresh.frames(1, 4900);
+  assert.equal(fresh.text('hud-status__title'), 'Enemy recon sweep', 'after 4.9 s it is still news');
+  fresh.ok();
+  const stale = harness();
+  lead(stale);
+  sweep(stale);
+  stale.frames(1, 5100);
+  assert.equal(stale.has('hud-status', 'is-on'), false, 'after 5.1 s it is not: the line is clear');
+  stale.ok();
+});
+
+test('status line queue: time-critical lines (ten seconds, near victory) show at once over whatever is up and are never dropped', opts, () => {
+  // Over a routine line: at once; the line they displaced comes back after them.
+  const h = harness();
+  lead(h);
+  tenSeconds(h);
+  assert.equal(h.text('hud-status__title'), 'Ten seconds', 'at once, not in turn');
+  assert.deepEqual(lineRun(h), ['Ten seconds', 'Your team has taken the lead']);
+  sweep(h);
+  nearVictory(h);
+  assert.equal(h.text('hud-status__title'), 'Enemy team is close to victory');
+  h.frames(300);
+  h.ok();
+
+  // One over another, then a flood of routine lines: the displaced one waits at the front and no
+  // overflow and no age ever drops it.
+  const f = harness();
+  tenSeconds(f);
+  nearVictory(f);
+  assert.equal(f.text('hud-status__title'), 'Enemy team is close to victory', 'the newer time-critical line shows at once');
+  lead(f, 'hostile');
+  oneMinute(f);
+  sweep(f);
+  matchLive(f);
+  f.frames(1, 2100);
+  assert.equal(f.text('hud-status__title'), 'Ten seconds', 'next, ahead of every routine line');
+  const rest = lineRun(f);
+  assert.ok(!rest.includes('Enemy team has taken the lead'), 'routine lines are what overflow drops');
+  assert.ok(!rest.includes('One minute remaining'), 'the oldest routine line went first');
+  // Then the two newest routine lines while they are news: the sweep; the match-live line, waiting behind
+  // three lines (6 s), is past STALE_MS and goes.
+  assert.deepEqual(rest.slice(1), ['Enemy recon sweep']);
+  // Aged far past STALE_MS behind another, it still shows.
+  const g = harness();
+  tenSeconds(g);
+  nearVictory(g);
+  g.frames(1, 9000);
+  assert.equal(g.text('hud-status__title'), 'Ten seconds', 'never dropped as stale');
+  g.ok();
+  f.ok();
 });
 
 test('hints: one line at a time by priority', opts, () => {
@@ -2274,5 +2350,36 @@ test('death card: with the mouse captured its loadout line is a key prompt (noth
   h.frames(1);
   assert.ok(line().classList.contains('is-prompt'));
   assert.equal(h.dom.textOf(line()), 'Change loadout from the pause menu');
+  h.ok();
+});
+
+test('hints: an unbound key shows no cap and no "[—]": the action alone', opts, () => {
+  const h = harness();
+  const keys = { reload: '', swap: '', weapon2: '' };
+  h.ctx.input.keyFor = (action) => keys[action] ?? '';
+  const s = h.game.state;
+  s.ammo[0] = 0;
+  h.frames(1);
+  const reload = h.root.querySelectorAll('.hud-hint--reload')[0];
+  const cap = reload.querySelectorAll('.hud-key')[0];
+  assert.ok(cap.classList.contains('is-unbound'), 'no key: no cap');
+  assert.equal(h.dom.textOf(cap), '', 'and no dash in brackets');
+  assert.equal(h.dom.textOf(reload).trim(), 'Reload', 'the action alone');
+  assert.match(hudCss('hudCombat.css'), /\.hud-hint \.hud-key\.is-unbound\s*\{[^}]*display:\s*none/, 'the cap leaves the line');
+  s.reserve[0] = 0;
+  h.frames(1);
+  const empty = h.root.querySelectorAll('.hud-hint--empty')[0];
+  const swap = empty.querySelectorAll('.hud-key')[0];
+  assert.ok(swap.classList.contains('is-unbound'));
+  assert.equal(h.dom.textOf(swap), '');
+  // Bound again: the key is back.
+  keys.reload = 'R';
+  s.reserve[0] = 90;
+  s.ammo[0] = 1;
+  h.frames(1);
+  s.ammo[0] = 0;
+  h.frames(1);
+  assert.equal(h.dom.textOf(cap), 'R');
+  assert.ok(!cap.classList.contains('is-unbound'));
   h.ok();
 });

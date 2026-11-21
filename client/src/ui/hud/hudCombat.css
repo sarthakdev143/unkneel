@@ -188,6 +188,10 @@
 .hud-hint .hud-key {
   color: var(--hud-text);
 }
+/* A key removed in Controls: no cap, no "[—]"; the line says the action alone. */
+.hud-hint .hud-key.is-unbound {
+  display: none;
+}
 .hud-hint--reload .hud-hint__text {
   color: var(--hud-text-2);
 }

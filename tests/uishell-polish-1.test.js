@@ -115,6 +115,27 @@ test('idle: the warning shows over the Loadout board with its countdown, and a m
   });
 });
 
+test('idle: a screen reader hears the warning once, not every second of the countdown', opts, () => {
+  withShell(({ dom, shell, events, overlay }) => {
+    events.emit(EV.IDLE_WARNING, { ms: 15000 });
+    const el = overlay.querySelector('.sh-idle');
+    assert.notEqual(el.getAttribute('role'), 'alert', 'not an alert: an alert is read again on every change');
+    assert.equal(el.getAttribute('role'), 'status');
+    assert.equal(el.querySelector('.sh-idle__text').getAttribute('aria-hidden'), 'true', 'the ticking text is not read');
+    const said = el.querySelector('.sh-idle__said');
+    assert.equal(textOf(said), "You'll be removed for inactivity in 15 seconds. Move to stay.", 'one sentence, said when the warning comes');
+    const node = said.children[0];
+    for (let i = 0; i < 5; i++) {
+      dom.advance(1000);
+      shell.update(1 / 60, {});
+    }
+    assert.equal(said.children[0], node, 'the spoken line is not rewritten as the count ticks');
+    assert.match(textOf(el.querySelector('.sh-idle__text')), /in 10 s\./, 'while the visible count runs');
+    events.emit(EV.IDLE_WARNING, { ms: 0 });
+    assert.equal(textOf(said), '', 'lifted: nothing left to read');
+  });
+});
+
 test('idle: the countdown also runs with no panel and no screen (plain play)', opts, () => {
   withShell(({ dom, shell, events, overlay }) => {
     events.emit(EV.IDLE_WARNING, { ms: 15000 });
@@ -210,4 +231,18 @@ test('loadout tabs: the longest primary name ("Longbow .338") has room on a desk
   assert.ok(room >= 108, `room for the name: ${room} px`);
   assert.match(tab, /flex:\s*0 1 auto/, 'the tabs shrink before the head overflows a narrow window');
   assert.match(tab, /min-width:\s*0/);
+});
+
+test('loadout tabs on a 390 px phone: a long name ellipsizes inside its tab, never spills or widens the row', () => {
+  const css = sheet('client/src/ui/shell/loadout.css');
+  const name = blocks(css, '.sh-tab__name')[0];
+  for (const rule of [/overflow:\s*hidden/, /text-overflow:\s*ellipsis/, /white-space:\s*nowrap/]) assert.match(name, rule, `.sh-tab__name ${rule}`);
+  assert.match(blocks(css, '.sh-tab__text')[0], /min-width:\s*0/, 'the text column can shrink below its words');
+  assert.match(blocks(css, '.sh-tab')[0], /min-width:\s*0/, 'and the tab below its content');
+  // Upright (under 760 px wide): three equal columns that may shrink to nothing, the tab's text column
+  // minmax(0, 1fr), no picture.
+  const upright = css.slice(css.indexOf('@media (max-width: 760px) and (min-height: 601px) {'));
+  assert.match(upright, /\.sh-arsenal__tabs\s*\{[^}]*grid-template-columns:\s*repeat\(3, minmax\(0, 1fr\)\)/);
+  assert.match(upright, /\.sh-tab\s*\{[^}]*grid-template-columns:\s*auto minmax\(0, 1fr\)/);
+  assert.match(upright, /\.sh-tab__pic\s*\{[^}]*display:\s*none/);
 });

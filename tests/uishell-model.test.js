@@ -271,7 +271,8 @@ test('reasonLabel and winnerLine', () => {
   assert.equal(winnerLine({ mode: 'ffa', draw: false, winnerTeam: 0, winnerId: 4, rows }), 'Rook takes the match');
   assert.equal(winnerLine({ mode: 'gungame', draw: false, winnerTeam: 0, winnerId: 4, rows }), 'Rook takes the match');
   assert.equal(winnerLine({ mode: 'ffa', draw: false, winnerTeam: 0, winnerId: 9, rows }), 'Match complete');
-  assert.match(winnerLine({ mode: 'tdm', draw: true, winnerTeam: 0, winnerId: 0, rows }), /level/);
+  // One word for a tie everywhere: the HUD says "Scores tied", so does the Debrief.
+  assert.equal(winnerLine({ mode: 'tdm', draw: true, winnerTeam: 0, winnerId: 0, rows }), 'Scores tied at the whistle');
   assert.equal(winnerLine(null), '');
 });
 

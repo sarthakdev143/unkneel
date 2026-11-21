@@ -35,7 +35,7 @@ const arg = (name, fallback) => {
 const PORT = Number(arg('port', 3163));
 if (PORT === 3000) throw new Error('never port 3000: the live game runs there');
 const SHOTS = arg('shots', '');
-const ONLY = new Set(String(arg('only', 'debrief,idle,tabs,banners,menus,looks')).split(','));
+const ONLY = new Set(String(arg('only', 'debrief,idle,tabs,banners,menus,looks,phone')).split(','));
 const HEADED = !process.argv.includes('--headless');
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const executablePath = arg('chrome', process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : undefined);
@@ -56,8 +56,8 @@ const rooms = server.rooms;
 const browser = await chromium.launch({ executablePath, headless: !HEADED, args: [...(HEADED ? [] : ['--headless=new']), '--use-angle=d3d11', '--enable-gpu', '--mute-audio'] });
 const errors = [];
 
-async function openPage(label) {
-  const context = await browser.newContext({ viewport: VIEW });
+async function openPage(label, viewport = VIEW) {
+  const context = await browser.newContext({ viewport });
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(`${label}: ${e.message}`));
   await page.goto(`http://127.0.0.1:${PORT}/?mute=1&quality=low`);
@@ -340,6 +340,34 @@ try {
     await sleep(2600);
     check('Profile: the note goes by itself', await D.evaluate(() => document.querySelector('.sh-prof__namenote').hidden));
     await D.context().close();
+  }
+
+  // -------------------------------------------------------------- phone ---
+  // A phone held upright (390 x 844): the loadout tabs' names ellipsize inside their tabs.
+  if (ONLY.has('phone')) {
+    const P = await openPage('phone', { width: 390, height: 844 });
+    await press(P, '[data-id="loadout"]');
+    await P.waitForFunction(() => window.__bl.ctx.shell.getPanel() === 'loadout');
+    await sleep(700);
+    // The primaries are a strip that scrolls sideways here: the click scrolls the Longbow into view first.
+    await P.locator('.sh-card[data-id="longbow"]').click();
+    await sleep(500);
+    await P.evaluate(() => document.querySelector('.sh-arsenal__board')?.scrollTo?.(0, 0));
+    await sleep(200);
+    const tabs = await P.evaluate(() => {
+      const list = [...document.querySelectorAll('.sh-arsenal__tabs .sh-tab')];
+      const name = list[0].querySelector('.sh-tab__name');
+      const cs = getComputedStyle(name);
+      const boxes = list.map((t) => t.getBoundingClientRect());
+      return {
+        text: name.textContent, clipped: name.scrollWidth > name.clientWidth, ellipsis: cs.textOverflow, overflow: cs.overflowX,
+        inside: name.getBoundingClientRect().right <= boxes[0].right + 0.5, apart: boxes.every((b, i) => i === 0 || b.left >= boxes[i - 1].right - 0.5),
+        onScreen: boxes.every((b) => b.left >= 0 && b.right <= innerWidth + 0.5), pageScroll: document.documentElement.scrollWidth <= innerWidth,
+      };
+    });
+    check('phone 390: tab 1\'s name ellipsizes inside its tab; the tabs stay apart and on the screen', /longbow/i.test(tabs.text) && tabs.ellipsis === 'ellipsis' && tabs.overflow === 'hidden' && tabs.inside && tabs.apart && tabs.onScreen && tabs.pageScroll, JSON.stringify(tabs));
+    await shot(P, 'tabs-phone-390');
+    await P.context().close();
   }
 
   // -------------------------------------------------------------- looks ---

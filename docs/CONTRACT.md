@@ -5338,7 +5338,7 @@ Keys and pause (the rules of 7.7, from the shell's side):
   baked-light detail, 9.4), and its RESET restores settings and keys but keeps the callsign and
   loadout (8.6), and says so.
 
-Toasts in `#layer-overlay` for `TOAST`, `NET_ERROR`, `HOST_CHANGED {isYou}`, `ROOM_LEFT {reason:'kicked'}` (each with its reason: `idle` says "Removed for inactivity.", true of a match and of a lobby nobody touched). The idle kick's countdown (`IDLE_WARNING`, `idleNotice.js`) is one line of its own at the top centre of `#layer-overlay`, over every panel (the Pause and the loadout board count as idle by the server's one rule): "You'll be removed for inactivity in 15 s. Move to stay.", in whole seconds (never under 1), its text changing once a second (never a toast a second); lifted by `ms: 0`, and gone when the app leaves `preround` / `live` or the room is left. Profile (polish 1): after Enter saves a callsign, one quiet line under the title says "Callsign saved" (the hint ink, gone after 2.4 s); its action lines (Change callsign, Sign out, Sign in) are not tabs, so focused (a key, or the mouse over one) they show their wash but never the brass tick, which stays on the tab of the page on show. A long callsign stands whole: its title is scaled down as a whole to its column (`callsignFit`, `zoom` from `--sh-name-fit`, measured once per name, a pixel spare, never under 0.4 of the title size), never cut to "OPERATOR-21…". A join refusal (`ROOM_NOT_FOUND`, `ROOM_FULL`, `NAME_INVALID`) also marks the code on the menu join row and the note on the join panel with the server's message (`joinFieldError`), beside that toast.
+Toasts in `#layer-overlay` for `TOAST`, `NET_ERROR`, `HOST_CHANGED {isYou}`, `ROOM_LEFT {reason:'kicked'}` (each with its reason: `idle` says "Removed for inactivity.", true of a match and of a lobby nobody touched). The idle kick's countdown (`IDLE_WARNING`, `idleNotice.js`) is one line of its own at the top centre of `#layer-overlay`, over every panel (the Pause and the loadout board count as idle by the server's one rule): "You'll be removed for inactivity in 15 s. Move to stay.", in whole seconds (never under 1), its text changing once a second (never a toast a second); a screen reader hears it once (a polite status whose one sentence, "…in 15 seconds. Move to stay.", is set when the warning comes; the ticking count is hidden from it); lifted by `ms: 0`, and gone when the app leaves `preround` / `live` or the room is left. Profile (polish 1): after Enter saves a callsign, one quiet line under the title says "Callsign saved" (the hint ink, gone after 2.4 s); its action lines (Change callsign, Sign out, Sign in) are not tabs, so focused (a key, or the mouse over one) they show their wash but never the brass tick, which stays on the tab of the page on show. A long callsign stands whole: its title is scaled down as a whole to its column (`callsignFit`, `zoom` from `--sh-name-fit`, measured once per name and again on every `RESIZE`, a pixel spare, never under 0.4 of the title size), never cut to "OPERATOR-21…". A join refusal (`ROOM_NOT_FOUND`, `ROOM_FULL`, `NAME_INVALID`) also marks the code on the menu join row and the note on the join panel with the server's message (`joinFieldError`), beside that toast.
 
 Reads: `ctx.game` getters (room, match, result, loadout; the local state for the Settings HUD preview), `ctx.settings.get`,
 `ctx.net.getStatus/getPing`, `ctx.input.getBindings`, `ctx.app.getState`, `ctx.params` (`room`,
@@ -5354,7 +5354,7 @@ setVisible(visible: boolean)       // false with ?nohud=1
 Mounted in `#layer-hud`, shown only in `preround` and `live`. DOM writes happen only when a value
 changes. The look is the clean HUD the owner approved on 2026-11-20 (`unkneel-mockups/clean-2026-11-20/hud.html`):
 small and edge-hugging, no plates and no key caps (a key is a hint, "[R] RELOAD": the key in brackets, capitals, as every
-key hint of the game outside Settings and Controls shows one, "[ESC] BACK"), text and 1 px lines in one off-white (`--hud-text`, #eceae6) at
+key hint of the game outside Settings and Controls shows one, "[ESC] BACK"; a key removed in Controls shows no cap at all, never "[—]": the line says the action alone), text and 1 px lines in one off-white (`--hud-text`, #eceae6) at
 a few strengths, one muted brass accent (`--hud-accent`, #c9a66b) for warnings only (low and no ammo, a winded
 stamina line, a high ping) and as the kicker of the occasional card (the controls card, the challenge toast), the team
 colours muted (`--hud-friend` #9fb6cc, `--hud-foe` #cf8f84; `--hud-foe-hit` #d8574a for a kill, incoming damage and
@@ -5370,8 +5370,10 @@ type, the title and a short second half on one line ("MATCH LIVE ▪ FIRST TO 50
 most 420 u) on a soft backing no wider than the words, and it ends in the upper third, far above the aim
 point (polish 1, 2026-11-22: the old 760 u band at 18.5 % of the height covered the top-centre sightline).
 A timed line stays `LINE_MS` (2 s) at most and one shows at a time: newer news of the same kind (the lead
-changed again) replaces it at once, another kind waits its turn (`QUEUE_MAX` 2 wait; one that waited
-`STALE_MS`, 5 s, is dropped, never shown late); "Waiting for players" is held through `LOADING` and
+changed again) replaces it at once, another kind waits its turn (`QUEUE_MAX` 2 routine lines wait, the
+oldest pushed out first; one that waited `STALE_MS`, 5 s, is dropped, never shown late). The time-critical
+lines (`PRIORITY_KINDS`: "Ten seconds", a side close to victory) show at once over whatever is up, which
+waits at the front, and are never dropped, by overflow or by age; "Waiting for players" is held through `LOADING` and
 never waits behind one. A tie reads "SCORES TIED". Faces come from the font tokens, the canvases' too (read once at bake
 with `cssVar`), so a font swap is one line. Top centre the score (each side's name in its muted colour beside its
 number, over a hairline that fills toward the clock; the clock and the goal between them) and under it the compass

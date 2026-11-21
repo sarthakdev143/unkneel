@@ -5,8 +5,10 @@
 // The status line is one compact line right under the compass (polish 1: a full-width band over the
 // top-centre sightline read as a template): small type, short words, at most LINE_MS on screen, one
 // at a time. Newer news of the same kind (the lead changed again) replaces the line at once; another
-// kind waits its turn (at most QUEUE_MAX wait, and one that waited STALE_MS is dropped, never shown
-// late). WAITING FOR PLAYERS is held for the LOADING phase and never waits behind a timed line.
+// kind waits its turn (at most QUEUE_MAX routine lines wait, the oldest goes first, and one that waited
+// STALE_MS is dropped, never shown late). The time-critical lines (PRIORITY_KINDS: ten seconds left,
+// a side close to victory) show at once over whatever is up, which waits at the front, and are never
+// dropped. WAITING FOR PLAYERS is held for the LOADING phase and never waits behind a timed line.
 
 import { EV } from '../../../../shared/events.js';
 import { ANNOUNCE, PHASE, TEAM, TEAM_NAMES } from '../../../../shared/constants.js';
@@ -20,6 +22,8 @@ export const LINE_MS = 2000;
 export const QUEUE_MAX = 2;
 /** A waiting line older than this is dropped: news shown late is wrong news. */
 export const STALE_MS = 5000;
+/** The kinds that never wait and are never dropped: the clock's last ten seconds, a side about to win. */
+export const PRIORITY_KINDS = Object.freeze(new Set(['final', 'near']));
 const TEAM_CLASS = ['is-solo', 'is-alpha', 'is-bravo'];
 
 /** Pre-round terms. Gun Game ends on a knife-rung kill, not the score-limit number. */
@@ -45,8 +49,10 @@ export function createStatus(hud) {
   const lineEnter = pulse(line, ENTER, { duration: 200 });
   let lineUntil = 0;
   let waiting = false;
-  /** The kind of the line on screen ('' for none), and the timed lines waiting their turn. */
+  /** The kind of the line on screen ('' for none), the timed line itself, and the lines waiting their turn. */
   let lineKind = '';
+  /** @type {{kind: string, title: string, sub: string, tone: string, ms: number, at: number, priority: boolean}|null} */
+  let current = null;
   /** @type {Array<{kind: string, title: string, sub: string, tone: string, ms: number, at: number}>} */
   const queue = [];
   let lastKeyPhase = -1;
@@ -62,28 +68,43 @@ export function createStatus(hud) {
     lineEnter.play();
     lineUntil = ms > 0 ? hud.now() + Math.min(ms, LINE_MS) : 0;
     lineKind = kind;
+    current = null;
     waiting = false;
+  }
+  function showItem(item) {
+    show(item.title, item.sub, item.tone, item.ms, item.kind);
+    current = item;
+  }
+  /** Over QUEUE_MAX routine lines waiting: the oldest routine line goes; a time-critical one never does (nor counts). */
+  function trim() {
+    while (queue.filter((q) => !q.priority).length > QUEUE_MAX) queue.splice(queue.findIndex((q) => !q.priority), 1);
   }
   /** A timed announcement of one kind: now if the line is free or shows that kind, else in turn. */
   function announce(kind, title, sub, tone, ms = LINE_MS) {
-    const item = { kind, title, sub: sub || '', tone: tone || '', ms: Math.min(ms, LINE_MS), at: hud.now() };
+    const item = { kind, title, sub: sub || '', tone: tone || '', ms: Math.min(ms, LINE_MS), at: hud.now(), priority: PRIORITY_KINDS.has(kind) };
     if (waiting) return;
+    const same = queue.findIndex((q) => q.kind === kind);
     if (lineUntil === 0 || lineKind === kind) {
-      show(item.title, item.sub, item.tone, item.ms, kind);
+      showItem(item);
       return;
     }
-    const same = queue.findIndex((q) => q.kind === kind);
-    if (same >= 0) queue[same] = item;
-    else {
-      queue.push(item);
-      if (queue.length > QUEUE_MAX) queue.shift();
+    if (item.priority) {
+      // At once, over whatever is up: that line waits at the front (unless newer news of its kind waits).
+      if (same >= 0) queue.splice(same, 1);
+      if (current && !queue.some((q) => q.kind === current.kind)) queue.unshift(current);
+      trim();
+      showItem(item);
+      return;
     }
+    if (same >= 0) queue[same] = item;
+    else queue.push(item);
+    trim();
   }
-  /** The next waiting line that is still news, or null. */
+  /** The next waiting line that is still news (a time-critical one always is), or null. */
   function nextLine(now) {
     while (queue.length > 0) {
       const item = queue.shift();
-      if (now - item.at <= STALE_MS) return item;
+      if (item.priority || now - item.at <= STALE_MS) return item;
     }
     return null;
   }
@@ -188,7 +209,7 @@ export function createStatus(hud) {
     if (p.pending && hud.isShown() && hud.S.alive) announce('loadout', 'Loadout saved', 'Next spawn', '');
   });
   hud.on(EV.COUNTDOWN, (p) => {
-    if (p.final && p.seconds === 10) announce('clock', 'Ten seconds', '', 'is-hostile', 1800);
+    if (p.final && p.seconds === 10) announce('final', 'Ten seconds', '', 'is-hostile', 1800);
   });
 
   let liveShownFor = -1;
@@ -247,12 +268,14 @@ export function createStatus(hud) {
         waiting = false;
         lineUntil = 0;
         lineKind = '';
+        current = null;
         setLineOn(false);
       } else if (lineUntil !== 0 && S.now >= lineUntil) {
         lineUntil = 0;
         lineKind = '';
+        current = null;
         const next = nextLine(S.now);
-        if (next) show(next.title, next.sub, next.tone, next.ms, next.kind);
+        if (next) showItem(next);
         else setLineOn(false);
       }
 
@@ -290,6 +313,7 @@ export function createStatus(hud) {
       setLineOn(false);
       lineUntil = 0;
       lineKind = '';
+      current = null;
       queue.length = 0;
       waiting = false;
       preMatch = -1;

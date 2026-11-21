@@ -56,7 +56,7 @@ async function withProfile({ profile = { level: 37, frac: 0.35, equipped: { camo
   try {
     panel.show();
     panel.focusTarget().focus();
-    await fn({ dom, panel, sent, q, opened, closed: () => closed, profile: prof });
+    await fn({ dom, panel, sent, q, opened, closed: () => closed, profile: prof, events });
   } finally {
     keys.dispose();
     panel.dispose();
@@ -324,3 +324,20 @@ test('profile polish 1: a long callsign is shown whole, scaled down to its colum
   const sheet = css('client/src/ui/shell/profile.css');
   assert.match(sheet, /\.sh-prof__callsign\s*\{[^}]*zoom:\s*var\(--sh-name-fit, 1\)/, 'the fit scales the title as a whole (no fifth type size)');
 });
+
+test('profile polish 1: the callsign is fitted again when the window changes size', opts, async () => {
+  await withProfile({}, async ({ q, events }) => {
+    const title = q('.sh-prof__callsign');
+    assert.equal(title.style.getPropertyValue('--sh-name-fit'), '', 'Vik fits: no scale');
+    // The window narrows: the same name no longer fits its column.
+    title.scrollWidth = 600;
+    title.clientWidth = 290;
+    events.emit(EV.RESIZE, { width: 900, height: 600 });
+    assert.equal(title.style.getPropertyValue('--sh-name-fit'), String(callsignFitOf(600, 290)));
+    // Wide again: back to the title size.
+    title.scrollWidth = 200;
+    events.emit(EV.RESIZE, { width: 1600, height: 900 });
+    assert.equal(title.style.getPropertyValue('--sh-name-fit'), '');
+  });
+});
+const callsignFitOf = (need, room) => mod.profile.callsignFit(need, room);
