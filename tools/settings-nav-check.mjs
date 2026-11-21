@@ -1,4 +1,5 @@
-// Settings and Controls v3: keyboard and gamepad parity in a real browser (CONTRACT 9.12).
+// Settings and Controls v3: keyboard and gamepad parity in a real browser (CONTRACT 9.12), after the
+// 2026-11-21 friction pass (no fold, the tip, typed values, the reset mark, Controls as one list).
 //   node tools/settings-nav-check.mjs http://localhost:3141 [--headed]
 // Needs a running build (PORT=31xx npm run play). Real keys go through Playwright; the pad is driven
 // the way core/input.js does it: the d-pad and B are synthetic keydowns dispatched on the focused
@@ -41,6 +42,8 @@ const active = () =>
     return a.dataset?.key || a.dataset?.row || a.dataset?.id || (a.dataset?.more ? 'more' : '') || a.getAttribute('aria-label') || a.className;
   });
 const setting = (k) => page.evaluate((key) => window.__bl.ctx.settings.get(key), k);
+/** The page's tip: the selected line's one explanation. */
+const tip = () => page.evaluate(() => [...document.querySelectorAll('.sh-panels .sh-gentle__tip')].map((n) => n.textContent).join(' '));
 const panel = () => page.evaluate(() => window.__bl.ctx.shell.getPanel());
 const head = () => page.evaluate(() => [...document.querySelectorAll('.sh-panels .sh-gentle__kicker, .sh-panels .sh-gentle__title')].map((n) => n.textContent).join(' / '));
 const open = async (name) => {
@@ -63,12 +66,16 @@ await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu',
 await sleep(1500);
 
 // ------------------------------------------------------------- Settings ---
+/** Every key hint on the open page ("[Esc]" and the like) is part of a button that works: no dead hints. */
+const deadHints = () => page.evaluate(() => [...document.querySelectorAll('.sh-panels *')].filter((n) => n.childElementCount === 0 && /^[[A-Za-z ]+]$/.test(n.textContent.trim()) && n.offsetParent && !n.closest('button')).map((n) => n.textContent.trim()));
 await open('settings');
-check('Settings opens on its six categories, Graphics first', (await active()) === 'graphics', await active());
+check('Settings: no key hint that is not a button', (await deadHints()).length === 0, (await deadHints()).join(','));
+check('Settings opens on its seven categories, Graphics first', (await active()) === 'graphics', await active());
 check('The head says the game, then Settings', /^unkneel \/ settings$/i.test(await head()), await head());
 await press('ArrowDown');
 await press('ArrowDown');
 check('Down walks the categories', (await active()) === 'mouse', await active());
+check('A selected category says what it holds, in the tip', /aim sensitivity/i.test(await tip()), await tip());
 await press('ArrowUp');
 check('Up walks back', (await active()) === 'sound', await active());
 await press('ArrowUp');
@@ -78,7 +85,7 @@ await press('Tab');
 check('Tab follows the screen', (await active()) === 'sound', await active());
 await press('Shift+Tab');
 await press('Enter');
-check('Enter opens Graphics on its essential, Quality', (await active()) === 'quality', await active());
+check('Enter opens Graphics on its first row, Quality', (await active()) === 'quality', await active());
 check('The head says Settings, then the category', /Settings \/ Graphics/i.test(await head()), await head());
 const q0 = await setting('quality');
 await press('ArrowRight');
@@ -86,25 +93,21 @@ const q1 = await setting('quality');
 check('Right steps the value (Quality)', q0 === 'auto' && q1 === 'low', `${q0} -> ${q1}`);
 await press('ArrowLeft');
 check('Left steps it back', (await setting('quality')) === 'auto');
-check('Only the selected row explains itself', await page.evaluate(() => [...document.querySelectorAll('.sh-gentle__row .sh-gentle__why')].filter((w) => getComputedStyle(w).display !== 'none').length === 1));
-const fovHidden = await page.evaluate(() => document.querySelector('[data-key="fov"]')?.hidden !== false);
-check('Field of view waits behind More options', fovHidden);
+check('The selected row explains itself in the tip; no row has a line of its own', /next map load/.test(await tip()) && (await page.evaluate(() => document.querySelectorAll('.sh-gentle__row .sh-gentle__why').length)) === 0, await tip());
+check('Field of view stands under Quality: nothing waits behind a fold', await page.evaluate(() => document.querySelector('[data-key="fov"]')?.hidden === false && !document.querySelector('[data-more]')));
 await press('ArrowDown');
-check('Down reaches More options', (await active()) === 'more', await active());
-await press('Enter');
-check('Enter opens More options in place; the focus stays on it', (await active()) === 'more' && /Fewer options/i.test(await page.evaluate(() => document.activeElement.textContent)));
-await press('ArrowDown');
-check('Down reaches the row it showed', (await active()) === 'fov', await active());
+check('Down reaches Field of view', (await active()) === 'fov', await active());
 const fov0 = await setting('fov');
 await press('ArrowRight');
 check('Right moves a slider one step', (await setting('fov')) === fov0 + 1, `${fov0} -> ${await setting('fov')}`);
+check('Away from its default, the row shows its reset mark', await page.evaluate(() => getComputedStyle(document.querySelector('[data-key="fov"] .sh-gentle__reset')).visibility === 'visible'));
+await press('Backspace');
+check('Backspace puts the row back to its default', (await setting('fov')) === fov0, String(await setting('fov')));
 await press('Escape');
 check('Esc steps back to the categories, on the one it came from', (await active()) === 'graphics' && (await panel()) === 'settings', await active());
 
 // The pad: d-pad, A, B.
-await pad('ArrowDown');
-await pad('ArrowDown');
-await pad('ArrowDown');
+for (let i = 0; i < 4; i += 1) await pad('ArrowDown');
 check('PAD: d-pad Down walks to Crosshair', (await active()) === 'crosshair', await active());
 await padA();
 check('PAD: A opens Crosshair on Style', (await active()) === 'crosshairStyle', await active());
@@ -114,6 +117,7 @@ check('Crosshair: the preview stands at the centre of the screen', await page.ev
   const r = xp.getBoundingClientRect();
   return Math.abs(r.left - innerWidth / 2) < 2 && Math.abs(r.top - innerHeight / 2) < 2;
 }));
+check('Crosshair: all ten styles on the line, no "+4"', await page.evaluate(() => document.querySelectorAll('[data-key="crosshairStyle"] .sh-gentle__tile').length === 10 && !document.querySelector('.sh-gentle__tile--door')));
 await pad('ArrowRight');
 check('PAD: d-pad Right steps the style', (await setting('crosshairStyle')) === 'dot', await setting('crosshairStyle'));
 await pad('ArrowLeft');
@@ -122,9 +126,6 @@ check('PAD: d-pad Down reaches Colour', (await active()) === 'crosshairColor', a
 await pad('ArrowRight');
 check('PAD: d-pad Right picks the next colour', (await setting('crosshairColor')) === 'green', await setting('crosshairColor'));
 await pad('ArrowLeft');
-await pad('ArrowDown');
-await padA();
-check('PAD: A opens More options', /Fewer options/i.test(await page.evaluate(() => document.activeElement.textContent)));
 // Walk to the last row: every line on the way stays in the window.
 let allInView = true;
 let last = '';
@@ -133,7 +134,7 @@ for (let i = 0; i < 16; i += 1) {
   allInView = allInView && (await inView());
   last = await active();
 }
-check('PAD: the last row of More options is reachable and in view', last === 'crosshairCode' && allInView, `${last}, in view ${allInView}`);
+check('PAD: the last row of Crosshair is reachable and in view', last === 'crosshairCode' && allInView, `${last}, in view ${allInView}`);
 await pad('ArrowRight');
 await padA();
 await sleep(300);
@@ -163,12 +164,29 @@ check('PAD: B steps back one level', (await active()) === 'crosshair' && (await 
 await pad('Escape');
 check('PAD: B on the categories closes Settings', (await panel()) === null, String(await panel()));
 
-// Device rows: a gamepad appears.
-await page.evaluate(() => window.dispatchEvent(new Event('gamepadconnected')));
+// A typed value: Enter on a slider row opens one field over its number.
 await open('settings');
 await press('ArrowDown');
 await press('ArrowDown');
 await press('Enter');
+check('Mouse & Aim opens on Mouse sensitivity, Aim sensitivity under it', (await active()) === 'sensitivity' && (await page.evaluate(() => document.querySelector('[data-key="adsSensitivity"]')?.hidden === false)), await active());
+await press('Enter');
+const typing = await page.evaluate(() => document.activeElement?.tagName === 'INPUT' && document.activeElement.getAttribute('aria-label'));
+check('Enter on a slider opens its typed field, focused', typing === 'Type Mouse sensitivity', String(typing));
+await page.keyboard.type('1.3');
+await press('Enter');
+check('Typed 1.3 + Enter sets 1.30 and returns to the row', (await setting('sensitivity')) === 1.3 && (await active()) === 'sensitivity', `${await setting('sensitivity')} ${await active()}`);
+await press('Enter');
+await page.keyboard.type('7');
+await press('Escape');
+check('Esc in the field cancels it (the page stays)', (await setting('sensitivity')) === 1.3 && (await panel()) === 'settings' && (await active()) === 'sensitivity');
+await press('Escape');
+await press('Escape');
+
+// Device rows: a gamepad appears.
+await page.evaluate(() => window.dispatchEvent(new Event('gamepadconnected')));
+await open('settings');
+await press('ArrowDown');
 await press('ArrowDown');
 await press('Enter');
 const rowsShown = await page.evaluate(() => [...document.querySelectorAll('.sh-gentle__win [data-key]')].filter((r) => !r.hidden).map((r) => r.dataset.key));
@@ -178,25 +196,14 @@ await press('Escape');
 
 // ------------------------------------------------------------- Controls ---
 await open('controls');
-check('Controls opens on its summary, Customise keys selected', (await active()) === 'custom', await active());
-check('A pad present: its buttons join the summary', await page.evaluate(() => document.querySelectorAll('.sh-modal--controls .sh-gentle__pad').length === 8));
-await press('ArrowDown');
-check('Down reaches Hold or toggle', (await active()) === 'hold', await active());
-await press('Enter');
-check('Hold or toggle opens on Aim', (await active()) === 'adsToggle', await active());
-await press('ArrowRight');
-check('Right picks Toggle', (await setting('adsToggle')) === true);
-await press('ArrowLeft');
-await press('Escape');
-check('Esc returns to Hold or toggle on the summary', (await active()) === 'hold', await active());
-await press('ArrowUp');
-await press('Enter');
-check('Customise keys opens on Move', (await active()) === 'move', await active());
-await press('ArrowUp');
-check('Up from the first row reaches the category line', (await active()) === 'Control categories', await active());
-await press('ArrowRight');
-check('Right on it shows Combat', await page.evaluate(() => document.querySelector('.sh-gentle__tab.is-pick')?.dataset.tab === 'combat'));
-await press('ArrowDown');
+check('Controls: no key hint that is not a button', (await deadHints()).length === 0, (await deadHints()).join(','));
+check('Controls opens on the list itself, on Fire', (await active()) === 'fire', await active());
+check('The groups: Combat first, then Movement, Weapons, Interface, Hold or toggle', (await page.evaluate(() => [...document.querySelectorAll('.sh-modal--controls .sh-gentle__group')].map((g) => g.textContent).join('|'))) === 'Combat|Movement|Weapons|Interface|Hold or toggle');
+check('Reload is on the first view, unscrolled', await page.evaluate(() => {
+  const r = document.querySelector('.sh-modal--controls [data-row="reload"]').getBoundingClientRect();
+  const w = document.querySelector('.sh-modal--controls .sh-gentle__win').getBoundingClientRect();
+  return r.top >= w.top && r.bottom <= w.bottom && r.bottom < innerHeight;
+}));
 await press('ArrowDown');
 await press('ArrowDown');
 check('Down walks to Reload', (await active()) === 'reload', await active());
@@ -209,8 +216,8 @@ await sleep(150);
 const reload = await page.evaluate(() => window.__bl.ctx.settings.get('bindings').reload);
 check('The key is bound to the second slot', JSON.stringify(reload) === '["KeyR","KeyX"]', JSON.stringify(reload));
 check('Focus stays on the row after a rebind', (await active()) === 'reload', await active());
-check('A key that does two things: one line under the row, the key in brass', await page.evaluate(() => /now also triggers Switch weapon/.test(document.activeElement.querySelector('.sh-gentle__why')?.textContent || '') && !!document.activeElement.querySelector('.sh-gentle__key--warn')));
-check('…and a dot on both categories', await page.evaluate(() => ['combat', 'weapons'].every((t) => !document.querySelector(`.sh-gentle__tab[data-tab="${t}"] > i`).hidden)));
+check('A key that does two things: the tip says so, the key in brass', /now also triggers Switch weapon/.test(await tip()) && (await page.evaluate(() => !!document.activeElement.querySelector('.sh-gentle__key--warn'))), await tip());
+check('…and a dot on both groups', await page.evaluate(() => ['Combat', 'Weapons'].every((t) => { const g = [...document.querySelectorAll('.sh-modal--controls .sh-gentle__group')].find((x) => x.textContent === t); return g && !g.querySelector('i').hidden; })));
 // Pad A on a key then B cancels; focus back on the row.
 await page.evaluate(() => document.activeElement.blur());
 await page.evaluate(() => document.querySelector('[data-row="reload"]').focus());
@@ -226,20 +233,22 @@ await press('ArrowUp');
 await press('ArrowRight');
 await press('Backspace');
 check('Backspace on a selected key clears it', JSON.stringify(await page.evaluate(() => window.__bl.ctx.settings.get('bindings').reload)) === '["KeyR"]');
+// Hold or toggle, in the same list.
+await page.evaluate(() => document.querySelector('.sh-modal--controls [data-key="adsToggle"]').focus());
+await press('ArrowRight');
+check('Hold or toggle: Right picks Toggle', (await setting('adsToggle')) === true);
+await press('ArrowLeft');
 // Reset asks in the page.
-for (let i = 0; i < 8; i += 1) await press('ArrowDown');
-check('Down reaches Reset to defaults', (await active()) === 'reset', await active());
+for (let i = 0; i < 6; i += 1) await press('ArrowDown');
+check('Down reaches Reset keys to defaults', (await active()) === 'reset', await active());
 await press('Enter');
 check('Reset asks first, in the page', /Reset all keys\?/.test(await page.evaluate(() => document.activeElement.textContent)));
 await pad('Escape');
 check('PAD: B closes the question', !/Reset all keys\?/.test(await page.evaluate(() => document.activeElement.textContent)) && (await panel()) === 'controls');
 await press('Escape');
-check('Esc returns to the summary on Customise keys', (await active()) === 'custom', await active());
-await press('Escape');
-check('Esc on the summary closes Controls', (await panel()) === null, String(await panel()));
+check('Esc closes Controls (one level)', (await panel()) === null, String(await panel()));
 
 // -------------------------------------------------------------- pointer ---
-// A press moves the selection only once it is over, so a row that grows never moves what was pressed.
 await page.mouse.move(1200, 700);
 await open('settings');
 await page.locator('.sh-gentle__item[data-id="graphics"]').click();
@@ -247,8 +256,8 @@ await sleep(250);
 check('MOUSE: a click opens Graphics', (await active()) === 'quality', await active());
 await page.locator('[data-key="quality"] .sh-gentle__opt', { hasText: 'Ultra' }).click();
 check('MOUSE: a click on an option word picks it', (await setting('quality')) === 'ultra', await setting('quality'));
-await page.locator('[data-key="quality"] .sh-gentle__opt', { hasText: 'Auto' }).click();
-await page.locator('[data-more="graphics"]').click();
+await page.locator('[data-key="quality"] .sh-gentle__reset').click();
+check('MOUSE: the reset mark puts it back', (await setting('quality')) === 'auto', await setting('quality'));
 const track = await page.locator('[data-key="fov"] .sh-gentle__sl').boundingBox();
 await page.mouse.move(track.x + 2, track.y + track.height / 2);
 await page.mouse.down();
@@ -261,9 +270,8 @@ await page.locator('.sh-gentle__item[data-id="crosshair"]').click();
 await sleep(250);
 await page.locator('[data-key="crosshairStyle"] .sh-gentle__tile[data-style="plus"]').click();
 check('MOUSE: a style tile picks its style', (await setting('crosshairStyle')) === 'plus');
-await page.locator('[data-key="crosshairStyle"] .sh-gentle__tile--door').click();
 await page.locator('[data-key="crosshairStyle"] .sh-gentle__tile[data-style="x"]').click();
-check('MOUSE: "+4" opens the other four in place; one is picked', (await setting('crosshairStyle')) === 'x');
+check('MOUSE: every style is one click (no "+4")', (await setting('crosshairStyle')) === 'x');
 await page.locator('[data-key="crosshairColor"] i[data-color="cyan"]').click();
 check('MOUSE: a swatch picks its colour (on a row that was not selected)', (await setting('crosshairColor')) === 'cyan', await setting('crosshairColor'));
 // The keyboard reaches the custom colour: Right from the last preset stands on it; the pad stops before it.
@@ -273,17 +281,28 @@ check('Right from the last preset stands on the custom colour (Enter opens the p
 await press('ArrowLeft');
 check('Left from it returns to the last preset', (await setting('crosshairColor')) === 'red');
 await press('Escape');
+await page.locator('.sh-gentle__item[data-id="mouse"]').click();
+await sleep(250);
+await page.locator('[data-key="sensitivity"] .sh-gentle__val').click();
+await sleep(150);
+await page.keyboard.type('0.85');
+await page.keyboard.press('Enter');
+await sleep(150);
+check('MOUSE: a click on the number, typed 0.85 + Enter, sets it', (await setting('sensitivity')) === 0.85, String(await setting('sensitivity')));
+await press('Escape');
+await page.locator('.sh-gentle__item[data-id="controls"]').click();
+await sleep(300);
+await page.locator('.sh-modal--settings [data-row="reload"] .sh-gentle__key').first().click();
+check('MOUSE: Settings > Controls, one click on Reload\'s key waits for a key', await page.evaluate(() => !!document.querySelector('.sh-modal--settings [data-row="reload"] .sh-gentle__key--listen')));
+await press('KeyT');
+check('MOUSE: …and the next key binds it', JSON.stringify(await page.evaluate(() => window.__bl.ctx.settings.get('bindings').reload)) === '["KeyT"]');
+await press('Escape');
 await press('Escape');
 await open('controls');
-await page.locator('.sh-gentle__item[data-id="custom"]').click();
-await sleep(250);
-await page.locator('.sh-gentle__tab[data-tab="weapons"]').click();
-check('MOUSE: a tab shows its category', await page.evaluate(() => document.querySelector('.sh-gentle__tab.is-pick')?.dataset.tab === 'weapons'));
-await page.locator('[data-row="swap"] .sh-gentle__key').first().click();
-check('MOUSE: one click on a key of a row that was not selected waits for a key', await page.evaluate(() => !!document.querySelector('[data-row="swap"] .sh-gentle__key--listen')));
+await page.locator('.sh-modal--controls [data-row="swap"] .sh-gentle__key').first().click();
+check('MOUSE: one click on a key of a row lower in the list waits for a key', await page.evaluate(() => !!document.querySelector('[data-row="swap"] .sh-gentle__key--listen')));
 await press('KeyB');
 check('MOUSE: …and the next key binds it', JSON.stringify(await page.evaluate(() => window.__bl.ctx.settings.get('bindings').swap)) === '["KeyB"]');
-await press('Escape');
 await press('Escape');
 
 // --------------------------------------------------------------- touch ---

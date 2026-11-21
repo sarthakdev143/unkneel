@@ -1,10 +1,11 @@
 // Settings and Controls v3 (panelSettings.js, panelControls.js) under a small stand-in DOM: the
-// levels, the keys a keyboard and a pad send, the device rows and the key capture. The same
-// behaviour is checked in a real browser by tools/settings-nav-check.mjs.
+// levels, the keys a keyboard and a pad send, the device rows, the typed value, the reset mark and
+// the key capture. The same behaviour is checked in a real browser by tools/settings-nav-check.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as nodeModule from 'node:module';
 import { createEventBus, EV } from '../shared/events.js';
+import { createSettings } from '../client/src/core/settings.js';
 
 const canStubCss = typeof nodeModule.registerHooks === 'function';
 if (canStubCss) {
@@ -183,7 +184,12 @@ class FakeElement extends FakeNode {
     const before = globalThis.document.activeElement;
     if (before === this) return;
     globalThis.document.activeElement = this;
-    if (before && before.dispatchEvent) before.dispatchEvent(evt('focusout', { relatedTarget: this }));
+    // As a browser: blur and focusout on the one losing it, then focus and focusin (blur and focus do not bubble).
+    if (before && before.dispatchEvent) {
+      before.dispatchEvent(evt('blur', { relatedTarget: this, bubbles: false }));
+      before.dispatchEvent(evt('focusout', { relatedTarget: this }));
+    }
+    this.dispatchEvent(evt('focus', { relatedTarget: before, bubbles: false }));
     this.dispatchEvent(evt('focusin', { relatedTarget: before }));
   }
   blur() {
@@ -239,6 +245,8 @@ const active = () => {
   return a?.dataset?.key || a?.dataset?.row || a?.dataset?.id || (a?.dataset?.more ? 'more' : '') || a?.getAttribute?.('aria-label') || '';
 };
 
+/** The defaults core/settings.js holds. */
+const DEFAULTS = createSettings({}).defaults;
 /** A settings store that answers UI_SET_SETTING as core/settings does. */
 function makeCtx(over = {}) {
   const events = createEventBus();
@@ -253,13 +261,16 @@ function makeCtx(over = {}) {
     values[p.key] = p.value;
     events.emit(EV.SETTINGS_CHANGED, { key: p.key, value: p.value });
   });
-  const ctx = { events, settings: { get: (k) => values[k] }, app: { getState: () => over.state || 'live' }, game: over.game, input: { isTouchEnabled: () => false, getDevice: () => 'kbm', ...over.input }, audio: { play() {} } };
+  const ctx = { events, settings: { get: (k) => values[k], defaults: DEFAULTS }, app: { getState: () => over.state || 'live' }, game: over.game, input: { isTouchEnabled: () => false, getDevice: () => 'kbm', ...over.input }, audio: { play() {} } };
   return { ctx, values, set };
 }
 const shell = { closePanel() {}, toast() {} };
 
+
 // ------------------------------------------------------------------- Settings ---
-test('settings: categories first; Enter opens one on its essential; Left / Right step it; Esc steps back, then lets the page close', opts, async () => {
+const tip = (panel) => panel.el.querySelector('.sh-gentle__tip').textContent;
+
+test('settings: categories first; a click opens one on all its rows (no fold); Left / Right step; Esc steps back, then lets the page close', opts, async () => {
   const { createSettingsPanel } = await import('../client/src/ui/shell/panelSettings.js');
   const { ctx, set } = makeCtx();
   const panel = createSettingsPanel(ctx, shell);
@@ -267,26 +278,26 @@ test('settings: categories first; Enter opens one on its essential; Left / Right
   panel.focusTarget().focus();
   assert.equal(active(), 'graphics');
   assert.match(panel.el.textContent, /Match in progress/);
+  assert.equal(panel.el.querySelectorAll('.sh-gentle__item').filter((i) => i.dataset.id !== 'reset').length, 7, 'seven categories');
   key('ArrowDown');
   key('ArrowDown');
   assert.equal(active(), 'mouse', 'Down walks the categories');
+  assert.match(tip(panel), /Mouse sensitivity, aim sensitivity/, 'a category says what it holds as it is selected');
   key('ArrowUp', { isTrusted: false });
   assert.equal(active(), 'sound', 'and the d-pad does the same');
   key('ArrowUp');
   globalThis.document.activeElement.click();
   assert.equal(active(), 'quality', 'A (a click) opens Graphics on Quality');
+  assert.match(tip(panel), /next map load/, 'the selected row explains itself in the tip');
   key('ArrowRight');
   assert.deepEqual(set.at(-1), ['quality', 'low'], 'Right steps the value');
   key('ArrowLeft', { isTrusted: false });
   assert.deepEqual(set.at(-1), ['quality', 'auto'], 'd-pad Left steps it back');
   const fov = panel.el.querySelector('[data-key="fov"]');
-  assert.equal(fov.hidden, true, 'Field of view waits behind More options');
+  assert.equal(fov.hidden, false, 'Field of view stands under Quality: nothing waits behind a fold');
+  assert.equal(panel.el.querySelector('[data-more]'), null, 'there is no More options line');
   key('ArrowDown');
-  assert.equal(active(), 'more');
-  globalThis.document.activeElement.click();
-  assert.equal(fov.hidden, false, 'More options opens it in place');
-  assert.equal(active(), 'more', 'the focus stays on the line that opened it');
-  key('ArrowDown');
+  assert.equal(active(), 'fov');
   key('ArrowRight');
   assert.deepEqual(set.at(-1), ['fov', 104]);
   assert.equal(panel.onEscape(), true, 'Esc steps back a level');
@@ -296,13 +307,15 @@ test('settings: categories first; Enter opens one on its essential; Left / Right
   panel.dispose();
 });
 
-test('settings: the gamepad row shows only while a pad is present; sub-rows only while their switch is on', opts, async () => {
+test('settings: no row grows when selected; Mouse & Aim opens on both sensitivities; device rows with their device; sub-rows with their switch', opts, async () => {
   const { createSettingsPanel } = await import('../client/src/ui/shell/panelSettings.js');
   const { ctx } = makeCtx();
   const panel = createSettingsPanel(ctx, shell);
   panel.show();
   panel.openCategory('mouse');
-  panel.el.querySelector('[data-more="mouse"]').click();
+  const shown = () => panel.el.querySelectorAll('.sh-gentle__row').filter((r) => !r.hidden).map((r) => r.dataset.key);
+  assert.deepEqual(shown().slice(0, 2), ['sensitivity', 'adsSensitivity'], 'aim sensitivity is on the first view');
+  assert.equal(panel.el.querySelectorAll('.sh-gentle__row .sh-gentle__why').length, 0, 'no explanation line inside a row');
   const pad = panel.el.querySelector('[data-key="gamepadSensitivity"]');
   assert.equal(pad.hidden, true);
   assert.equal(panel.el.querySelector('[data-key="touchSensitivity"]').hidden, true);
@@ -311,11 +324,138 @@ test('settings: the gamepad row shows only while a pad is present; sub-rows only
   win.fire('gamepaddisconnected', { gamepad: { index: 3 } });
   assert.equal(pad.hidden, true, 'and goes with it');
   panel.openCategory('crosshair');
-  panel.el.querySelector('[data-more="crosshair"]').click();
+  assert.equal(panel.el.querySelector('[data-key="crosshairStyle"]').querySelectorAll('.sh-gentle__tile').length, 10, 'all ten styles on the line');
+  assert.equal(panel.el.querySelector('.sh-gentle__tile--door'), null, 'no "+4"');
   const dotSize = panel.el.querySelector('[data-key="crosshairDotSize"]');
   assert.equal(dotSize.hidden, true, 'the dot is off');
   panel.el.querySelector('[data-key="crosshairDot"]').click();
   assert.equal(dotSize.hidden, false, 'Centre dot on: Dot size under it');
+  panel.hide();
+  panel.dispose();
+});
+
+test('settings: dragging the sensitivity line sets the value under the pointer, on its log curve and 0.05 steps', opts, async () => {
+  const { createSettingsPanel } = await import('../client/src/ui/shell/panelSettings.js');
+  const { SETTING_ROWS, sliderFraction } = await import('../client/src/ui/shell/settingsModel.js');
+  const { ctx, values } = makeCtx();
+  const panel = createSettingsPanel(ctx, shell);
+  panel.show();
+  panel.openCategory('mouse');
+  const track = panel.el.querySelector('[data-key="sensitivity"]').querySelector('.sh-gentle__sl');
+  track.getBoundingClientRect = () => ({ left: 100, top: 0, right: 300, bottom: 28, width: 200, height: 28 });
+  track.setPointerCapture = () => {};
+  const at = (x) => track.dispatchEvent(evt('pointerdown', { clientX: x, pointerId: 1 }));
+  at(200);
+  assert.equal(values.sensitivity, 1, 'the middle of the line is 1.00');
+  at(100 + Math.round(sliderFraction(SETTING_ROWS.sensitivity, 1.3) * 200));
+  assert.equal(values.sensitivity, 1.3, '1.30 has a whole pixel of its own');
+  at(226);
+  assert.ok(values.sensitivity < 2, `26 px past the middle is ${values.sensitivity}, not 2.75`);
+  track.dispatchEvent(evt('pointermove', { clientX: 90 }));
+  assert.equal(values.sensitivity, 0.1, 'past the start: the minimum');
+  track.dispatchEvent(evt('pointerup', {}));
+  track.dispatchEvent(evt('pointermove', { clientX: 250 }));
+  assert.equal(values.sensitivity, 0.1, 'the drag ends with the press');
+  panel.hide();
+  panel.dispose();
+});
+
+test('settings: a slider\'s number is typed: a click on it (or Enter) opens one field over it; Enter sets, Esc cancels; keys stay in the field; a pad never opens it', opts, async () => {
+  const { createSettingsPanel } = await import('../client/src/ui/shell/panelSettings.js');
+  let device = 'kbm';
+  const { ctx, values, set } = makeCtx({ input: { getDevice: () => device } });
+  const panel = createSettingsPanel(ctx, shell);
+  panel.show();
+  panel.openCategory('mouse');
+  const row = panel.el.querySelector('[data-key="sensitivity"]');
+  const field = panel.el.querySelector('.sh-gentle__valfield');
+  assert.equal(field.hidden, true);
+  assert.notEqual(field.parentElement, row, 'the field is a sibling of the rows, never inside a row button');
+  row.querySelector('.sh-gentle__val').dispatchEvent(evt('click', { detail: 1 }));
+  assert.equal(field.hidden, false, 'a click on the number opens the field');
+  assert.equal(globalThis.document.activeElement, field, 'focused, to type in');
+  assert.equal(field.value, '1.00');
+  assert.ok(row.querySelector('.sh-gentle__val').classList.contains('is-typing'), 'the number steps aside: nothing moves');
+  field.value = '1.3';
+  const digit = key('3');
+  const typed = evt('keydown', { key: '3', code: 'Digit3' });
+  field.dispatchEvent(typed);
+  assert.equal(typed.__stopped, true, 'a digit typed here never reaches the game (weapon 3)');
+  void digit;
+  key('Enter');
+  assert.equal(values.sensitivity, 1.3, 'Enter sets the typed value');
+  assert.equal(field.hidden, true);
+  assert.equal(active(), 'sensitivity', 'and returns to the row');
+  // Nonsense stays in the field, marked; Esc cancels it.
+  row.click();
+  assert.equal(field.hidden, false, 'Enter on the row (a click with no detail) opens it too');
+  field.value = 'fast';
+  key('Enter');
+  assert.equal(field.hidden, false, 'not a number: the field stays');
+  assert.ok(field.classList.contains('is-invalid'));
+  const n = set.length;
+  assert.equal(panel.onEscape(), true, 'Esc closes the field first');
+  assert.equal(field.hidden, true);
+  assert.equal(set.length, n, 'and sets nothing');
+  assert.equal(active(), 'sensitivity');
+  // A pad has no keys to type with: its A on the row opens nothing.
+  device = 'gamepad';
+  row.click();
+  assert.equal(field.hidden, true, 'pad A does not open the field');
+  // Blur commits (a click elsewhere).
+  device = 'kbm';
+  row.querySelector('.sh-gentle__val').dispatchEvent(evt('click', { detail: 1 }));
+  field.value = '0.8';
+  panel.el.querySelector('[data-key="adsSensitivity"]').focus();
+  assert.equal(values.sensitivity, 0.8, 'leaving the field keeps what was typed');
+  assert.equal(field.hidden, true);
+  panel.hide();
+  panel.dispose();
+});
+
+test('settings: a row away from its default shows its reset mark; the mark, Backspace or pad Y puts it back; a row at its default shows none', opts, async () => {
+  const { createSettingsPanel } = await import('../client/src/ui/shell/panelSettings.js');
+  const { ctx, values, set } = makeCtx({ values: { sensitivity: 1.3, quality: 'low' } });
+  const panel = createSettingsPanel(ctx, shell);
+  panel.show();
+  panel.openCategory('mouse');
+  const mark = (k) => panel.el.querySelector(`[data-key="${k}"]`).querySelector('.sh-gentle__reset');
+  assert.equal(mark('sensitivity').classList.contains('is-default'), false, '1.30 is not the default: the mark shows');
+  assert.equal(mark('adsSensitivity').classList.contains('is-default'), true, 'at its default: no mark');
+  assert.match(mark('sensitivity').title, /1\.00/, 'it names the default');
+  mark('sensitivity').dispatchEvent(evt('click', { detail: 1 }));
+  assert.equal(values.sensitivity, 1, 'a click on the mark puts it back');
+  assert.equal(mark('sensitivity').classList.contains('is-default'), true, 'and the mark goes');
+  const n = set.length;
+  panel.el.querySelector('[data-key="adsSensitivity"]').focus();
+  key('Backspace');
+  assert.equal(set.length, n, 'at its default, Backspace does nothing');
+  panel.openCategory('graphics');
+  key('Backspace');
+  assert.equal(values.quality, 'auto', 'Backspace on the selected row puts it back');
+  // Pad Y: polled while a pad is present.
+  values.fov = 90;
+  ctx.events.emit(EV.SETTINGS_CHANGED, { key: 'fov', value: 90 });
+  panel.el.querySelector('[data-key="fov"]').focus();
+  const nav = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  let pressed = false;
+  Object.defineProperty(globalThis, 'navigator', { value: { getGamepads: () => [{ connected: true, buttons: [0, 1, 2, 3].map((i) => ({ pressed: i === 3 && pressed })) }] }, configurable: true });
+  try {
+    pressed = true;
+    panel.update(1 / 60);
+    assert.equal(values.fov, 90, 'no pad known yet: the page does not read one every frame');
+    pressed = false;
+    win.fire('gamepadconnected', { gamepad: { index: 0 } });
+    panel.update(1 / 60);
+    assert.equal(values.fov, 90, 'nothing while Y is up');
+    pressed = true;
+    panel.update(1 / 60);
+    assert.equal(values.fov, DEFAULTS.fov, 'pad Y puts the selected row back');
+    win.fire('gamepaddisconnected', { gamepad: { index: 0 } });
+  } finally {
+    if (nav) Object.defineProperty(globalThis, 'navigator', nav);
+    else delete globalThis.navigator;
+  }
   panel.hide();
   panel.dispose();
 });
@@ -331,6 +471,7 @@ test('settings: the keyboard reaches the custom colour after the presets; a pad 
     key('ArrowRight');
     const onCustom = panel.el.querySelector('[data-key="crosshairColor"]').querySelector('.is-custom').classList.contains('is-cur');
     assert.equal(onCustom, device === 'kbm', `${device}: Right from the last preset`);
+    if (device === 'kbm') assert.match(tip(panel), /Any colour/, 'the tip says what Enter does there');
     assert.equal(values.crosshairColor, 'red', 'standing on it sets nothing');
     key('ArrowLeft');
     assert.equal(panel.el.querySelector('[data-key="crosshairColor"]').querySelector('.is-custom').classList.contains('is-cur'), false);
@@ -339,103 +480,6 @@ test('settings: the keyboard reaches the custom colour after the presets; a pad 
   }
 });
 
-// ------------------------------------------------------------------- Controls ---
-async function bindingRows(over = {}) {
-  const { ACTIONS, DEFAULT_BINDINGS } = await import('../client/src/core/bindings.js');
-  const rows = ACTIONS.map((a) => ({ action: a.action, label: a.label, note: a.note || '', group: a.group, rebindable: true, codes: (over[a.action] || DEFAULT_BINDINGS[a.action]).slice(), keys: (over[a.action] || DEFAULT_BINDINGS[a.action]).slice(), alsoOn: over.alsoOn?.[a.action] || [] }));
-  rows.splice(4, 0, { action: 'look', label: 'Look', note: '', group: 'move', rebindable: false, codes: [], keys: ['Mouse'], alsoOn: [] });
-  rows.push({ action: 'pause', label: 'Pause', note: '', group: 'ui', rebindable: false, codes: ['Escape'], keys: ['Esc'], alsoOn: [] });
-  return rows;
-}
-function controlsCtx(rows, more = {}) {
-  const bound = [];
-  const resets = { n: 0 };
-  const { ctx, set } = makeCtx({
-    ...more,
-    input: {
-      getBindings: () => rows,
-      setBinding: (action, index, code) => (bound.push([action, index, code]), []),
-      isBindableCode: () => true,
-      keyLabel: (c) => c,
-      clearBinding: (action, index) => bound.push([action, index, null]),
-      resetBindings: () => resets.n++,
-    },
-  });
-  return { ctx, set, bound, resets };
-}
-
-test('controls: the summary first; Customise keys waits for a key; the wheel binds its direction, a sideways scroll nothing', opts, async () => {
-  const { createControlsPanel } = await import('../client/src/ui/shell/panelControls.js');
-  const { ctx, bound } = controlsCtx(await bindingRows());
-  const panel = createControlsPanel(ctx, shell);
-  panel.show();
-  panel.focusTarget().focus();
-  assert.equal(active(), 'custom', 'Customise keys is selected first');
-  assert.match(panel.el.textContent, /Default keys/);
-  globalThis.document.activeElement.click();
-  assert.equal(active(), 'move', 'it opens on Move');
-  panel.el.querySelector('[data-row="jump"]').focus();
-  globalThis.document.activeElement.click();
-  assert.ok(panel.el.querySelector('.sh-gentle__key--listen'), 'waiting: "Press a key…"');
-  const sideways = win.fire('wheel', { deltaX: 40, deltaY: 0 });
-  assert.deepEqual(bound, [], 'a horizontal tilt is no direction the game reads');
-  assert.equal(sideways.defaultPrevented, true, 'and it does not scroll the page meanwhile');
-  win.fire('wheel', { deltaY: -120 });
-  assert.deepEqual(bound, [['jump', 0, 'WheelUp']]);
-  assert.equal(panel.el.querySelector('.sh-gentle__key--listen'), null, 'done waiting');
-  assert.equal(active(), 'jump', 'the focus stays on the row');
-  panel.hide();
-  panel.dispose();
-});
-
-test('controls: a pad never binds a key: B cancels, the d-pad cancels and moves on; Esc cancels before it steps back', opts, async () => {
-  const { createControlsPanel } = await import('../client/src/ui/shell/panelControls.js');
-  const { ctx, bound } = controlsCtx(await bindingRows());
-  const panel = createControlsPanel(ctx, shell);
-  panel.show();
-  panel.openCustom();
-  globalThis.document.activeElement.click();
-  assert.ok(panel.el.querySelector('.sh-gentle__key--listen'));
-  win.fire('keydown', { key: 'ArrowDown', code: 'ArrowDown', isTrusted: false, target: globalThis.document.activeElement });
-  assert.equal(panel.el.querySelector('.sh-gentle__key--listen'), null, 'the d-pad stopped the wait');
-  assert.deepEqual(bound, [], 'and bound nothing');
-  globalThis.document.activeElement.click();
-  win.fire('keydown', { key: 'KeyK', code: 'KeyK', target: globalThis.document.activeElement });
-  assert.deepEqual(bound, [['forward', 0, 'KeyK']], 'a real key binds');
-  globalThis.document.activeElement.click();
-  assert.equal(panel.onEscape(), true, 'Esc while waiting is the page\'s');
-  assert.equal(panel.el.querySelector('.sh-gentle__key--listen'), null, 'it cancels the wait');
-  assert.equal(panel.onEscape(), true, 'then steps back to the summary');
-  assert.equal(active(), 'custom');
-  assert.equal(panel.onEscape(), false, 'then the page closes');
-  panel.hide();
-  panel.dispose();
-});
-
-test('controls: a key that does two things turns brass on its rows and dots its categories; hold or toggle writes its settings', opts, async () => {
-  const { createControlsPanel } = await import('../client/src/ui/shell/panelControls.js');
-  const rows = await bindingRows({ reload: ['KeyR', 'KeyX'], alsoOn: { reload: ['Switch weapon'], swap: ['Reload'] } });
-  const { ctx, set } = controlsCtx(rows);
-  const panel = createControlsPanel(ctx, shell);
-  panel.show();
-  panel.openCustom();
-  const dots = panel.el.querySelectorAll('.sh-gentle__tab').filter((t) => !t.children.at(-1).hidden).map((t) => t.dataset.tab);
-  assert.deepEqual(dots.sort(), ['combat', 'weapons']);
-  panel.setTab('combat');
-  const reload = panel.el.querySelector('[data-row="reload"]');
-  assert.deepEqual(reload.querySelectorAll('.sh-gentle__key--warn').map((k) => k.textContent), ['KeyX']);
-  reload.focus();
-  assert.match(reload.querySelector('.sh-gentle__why').textContent, /KeyX also triggers Switch weapon\./);
-  panel.onEscape();
-  panel.openHold();
-  assert.equal(active(), 'adsToggle');
-  key('ArrowRight');
-  assert.deepEqual(set.at(-1), ['adsToggle', true]);
-  panel.hide();
-  panel.dispose();
-});
-
-// ------------------------------------------------------------ review fixes ---
 test('settings: Reset takes two presses, the first a click that arms it, the second the confirm that resets; it says it resets the keys too', opts, async () => {
   const { createSettingsPanel } = await import('../client/src/ui/shell/panelSettings.js');
   const { ctx } = makeCtx();
@@ -445,6 +489,8 @@ test('settings: Reset takes two presses, the first a click that arms it, the sec
   const panel = createSettingsPanel(ctx, { closePanel() {}, toast: (t) => toasts.push(t) });
   panel.show();
   const reset = panel.el.querySelector('[data-id="reset"]');
+  reset.focus();
+  assert.match(tip(panel), /keys/i, 'selected, it says the keys reset too');
   reset.click();
   assert.equal(resets, 0, 'the first press only arms it');
   assert.equal(reset.dataset.sound, 'click', 'and sounds a click, as before');
@@ -452,7 +498,6 @@ test('settings: Reset takes two presses, the first a click that arms it, the sec
   reset.click();
   assert.equal(resets, 1, 'the second press resets');
   assert.equal(reset.dataset.sound, 'confirm', 'with the confirm sound');
-  assert.match(panel.el.querySelector('.sh-gentle__why--item').textContent, /keys/i, 'the line says the keys reset too');
   assert.match(toasts.at(-1), /keys/i);
   await sleep(5);
   panel.hide();
@@ -479,21 +524,122 @@ test('settings: the custom swatch opens the colour picker, by a click or Enter o
   }
 });
 
-test('settings and controls: the page flies its own loop over the menu and lets it go when it closes', opts, async () => {
+test('settings: in a match the HUD preview shows the match: the score, the clock, the gun in the hands and its live ammo and kit', opts, async () => {
   const { createSettingsPanel } = await import('../client/src/ui/shell/panelSettings.js');
+  const state = { slot: 0, weapons: ['vesper', 'p9'], ammo: [17, 12], reserve: [64, 36], lethalCount: 0, tacticalCount: 1 };
+  const game = { getMatch: () => ({ mode: 'tdm', scoreLimit: 50 }), getTeamScores: () => [3, 5], getPhaseTimeLeft: () => 61000, getLocalState: () => state, getLocalView: () => ({ weaponId: 'vesper' }) };
+  const { ctx } = makeCtx({ game });
+  const panel = createSettingsPanel(ctx, shell);
+  panel.show();
+  panel.openCategory('hud');
+  const hud = () => panel.el.querySelector('.sh-gentle__hud').textContent;
+  for (const bit of ['3', '5', '1:01', 'First to 50', 'Vesper-9', '17', '/ 64']) assert.ok(hud().includes(bit), `${bit} in "${hud()}"`);
+  state.ammo = [9, 12];
+  for (let i = 0; i < 15; i += 1) panel.update(1 / 60);
+  assert.ok(hud().includes('9'), 'the magazine follows the match');
+  assert.ok(!hud().includes('17'));
+  panel.hide();
+  panel.dispose();
+});
+
+// ------------------------------------------------------------------- Controls ---
+async function bindingRows(over = {}) {
+  const { ACTIONS, DEFAULT_BINDINGS } = await import('../client/src/core/bindings.js');
+  const rows = ACTIONS.map((a) => ({ action: a.action, label: a.label, note: a.note || '', group: a.group, rebindable: true, codes: (over[a.action] || DEFAULT_BINDINGS[a.action]).slice(), keys: (over[a.action] || DEFAULT_BINDINGS[a.action]).slice(), alsoOn: over.alsoOn?.[a.action] || [] }));
+  rows.splice(4, 0, { action: 'look', label: 'Look', note: '', group: 'move', rebindable: false, codes: [], keys: ['Mouse'], alsoOn: [] });
+  rows.push({ action: 'pause', label: 'Pause', note: '', group: 'ui', rebindable: false, codes: ['Escape'], keys: ['Esc'], alsoOn: [] });
+  return rows;
+}
+function controlsCtx(rows, more = {}) {
+  const bound = [];
+  const resets = { n: 0 };
+  const { ctx, set } = makeCtx({
+    ...more,
+    input: {
+      getBindings: () => rows,
+      setBinding: (action, index, code) => (bound.push([action, index, code]), []),
+      isBindableCode: () => true,
+      keyLabel: (c) => c,
+      clearBinding: (action, index) => bound.push([action, index, null]),
+      resetBindings: () => resets.n++,
+    },
+  });
+  return { ctx, set, bound, resets };
+}
+/** A pointer click on an element (detail 1), the way a mouse delivers it: the row takes the press first. */
+function pointerClick(el) {
+  el.dispatchEvent(evt('pointerdown', { button: 0 }));
+  el.dispatchEvent(evt('click', { detail: 1 }));
+}
+
+test('controls: one list, grouped, Combat first and Reload its third line; one click on a key waits for the next; the wheel binds its direction, a sideways scroll nothing', opts, async () => {
   const { createControlsPanel } = await import('../client/src/ui/shell/panelControls.js');
-  const rows = await bindingRows();
-  for (const [name, make] of [['settings', () => createSettingsPanel(makeCtx({ state: 'menu' }).ctx, shell)], ['controls', () => createControlsPanel(controlsCtx(rows, { state: 'menu' }).ctx, shell)]]) {
-    const panel = make();
-    panel.show();
-    await sleep(400);
-    const fly = panel.el.querySelector('.sh-flyover');
-    assert.equal(fly.querySelectorAll('video').length, 1, `${name}: the flyover plays`);
-    panel.hide();
-    await sleep(1000);
-    assert.equal(fly.querySelectorAll('video').length, 0, `${name}: and goes with the page`);
-    panel.dispose();
-  }
+  const { ctx, bound } = controlsCtx(await bindingRows());
+  const panel = createControlsPanel(ctx, shell);
+  panel.show();
+  panel.focusTarget().focus();
+  assert.equal(active(), 'fire', 'it opens on the list itself, on Fire');
+  assert.doesNotMatch(panel.el.textContent, /Default keys|Customise keys/, 'no read-only summary, no second level');
+  assert.deepEqual(panel.el.querySelectorAll('.sh-gentle__group').map((g) => g.textContent), ['Combat', 'Movement', 'Weapons', 'Interface', 'Hold or toggle']);
+  const keyRows = panel.el.querySelectorAll('.sh-gentle__row--key').map((r) => r.dataset.row);
+  assert.deepEqual(keyRows.slice(0, 3), ['fire', 'ads', 'reload'], 'Reload is the third line');
+  const reload = panel.el.querySelector('[data-row="reload"]');
+  assert.deepEqual(reload.querySelectorAll('.sh-gentle__key').map((k) => k.textContent), ['KeyR', '+'], 'its key, and the open second slot in its place');
+  pointerClick(reload.querySelector('.sh-gentle__key'));
+  assert.ok(reload.querySelector('.sh-gentle__key--listen'), 'one click on the key: "Press a key…"');
+  assert.match(panel.el.querySelector('.sh-gentle__tip').textContent, /A key, a mouse button or the wheel/);
+  const sideways = win.fire('wheel', { deltaX: 40, deltaY: 0 });
+  assert.deepEqual(bound, [], 'a horizontal tilt is no direction the game reads');
+  assert.equal(sideways.defaultPrevented, true, 'and it does not scroll the page meanwhile');
+  win.fire('wheel', { deltaY: -120 });
+  assert.deepEqual(bound, [['reload', 0, 'WheelUp']]);
+  assert.equal(panel.el.querySelector('.sh-gentle__key--listen'), null, 'done waiting');
+  assert.equal(active(), 'reload', 'the focus stays on the row');
+  assert.match(panel.el.querySelector('.sh-gentle__tip').textContent, /Reload: WheelUp\./, 'the tip says what happened');
+  panel.hide();
+  panel.dispose();
+});
+
+test('controls: a pad never binds a key: B cancels, the d-pad cancels and moves on; Esc cancels before the page closes', opts, async () => {
+  const { createControlsPanel } = await import('../client/src/ui/shell/panelControls.js');
+  const { ctx, bound } = controlsCtx(await bindingRows());
+  const panel = createControlsPanel(ctx, shell);
+  panel.show();
+  panel.focusTarget().focus();
+  globalThis.document.activeElement.click();
+  assert.ok(panel.el.querySelector('.sh-gentle__key--listen'), 'pad A (a click with no detail) waits for the key the arrows stand on');
+  win.fire('keydown', { key: 'ArrowDown', code: 'ArrowDown', isTrusted: false, target: globalThis.document.activeElement });
+  assert.equal(panel.el.querySelector('.sh-gentle__key--listen'), null, 'the d-pad stopped the wait');
+  assert.deepEqual(bound, [], 'and bound nothing');
+  globalThis.document.activeElement.click();
+  win.fire('keydown', { key: 'KeyK', code: 'KeyK', target: globalThis.document.activeElement });
+  assert.deepEqual(bound, [['fire', 0, 'KeyK']], 'a real key binds');
+  globalThis.document.activeElement.click();
+  assert.equal(panel.onEscape(), true, 'Esc while waiting is the page\'s');
+  assert.equal(panel.el.querySelector('.sh-gentle__key--listen'), null, 'it cancels the wait');
+  assert.equal(panel.onEscape(), false, 'then the page closes (one level: nothing to step back to)');
+  panel.hide();
+  panel.dispose();
+});
+
+test('controls: a key that does two things turns brass on its rows and dots its groups; hold or toggle, in the list, writes its settings', opts, async () => {
+  const { createControlsPanel } = await import('../client/src/ui/shell/panelControls.js');
+  const rows = await bindingRows({ reload: ['KeyR', 'KeyX'], alsoOn: { reload: ['Switch weapon'], swap: ['Reload'] } });
+  const { ctx, set } = controlsCtx(rows);
+  const panel = createControlsPanel(ctx, shell);
+  panel.show();
+  const dots = panel.el.querySelectorAll('.sh-gentle__group').filter((g) => !g.children.at(-1).hidden).map((g) => g.textContent);
+  assert.deepEqual(dots.sort(), ['Combat', 'Weapons']);
+  const reload = panel.el.querySelector('[data-row="reload"]');
+  assert.deepEqual(reload.querySelectorAll('.sh-gentle__key--warn').map((k) => k.textContent), ['KeyX']);
+  reload.focus();
+  assert.match(panel.el.querySelector('.sh-gentle__tip').textContent, /KeyX also triggers Switch weapon\./);
+  panel.el.querySelector('[data-key="adsToggle"]').focus();
+  assert.equal(active(), 'adsToggle');
+  key('ArrowRight');
+  assert.deepEqual(set.at(-1), ['adsToggle', true]);
+  panel.hide();
+  panel.dispose();
 });
 
 test('controls: Reset to defaults asks first; Reset resets the keys, Cancel changes nothing', opts, async () => {
@@ -501,7 +647,6 @@ test('controls: Reset to defaults asks first; Reset resets the keys, Cancel chan
   const { ctx, resets } = controlsCtx(await bindingRows());
   const panel = createControlsPanel(ctx, shell);
   panel.show();
-  panel.openCustom();
   const line = panel.el.querySelector('[data-id="reset"]');
   line.focus();
   line.click();
@@ -523,7 +668,6 @@ test('controls: a mouse button binds, once the press that started the wait is pa
   const { ctx, bound } = controlsCtx(await bindingRows());
   const panel = createControlsPanel(ctx, shell);
   panel.show();
-  panel.openCustom();
   const row = panel.el.querySelector('[data-row="jump"]');
   row.focus();
   row.click();
@@ -537,20 +681,82 @@ test('controls: a mouse button binds, once the press that started the wait is pa
   panel.dispose();
 });
 
-test('settings: in a match the HUD preview shows the match: the score, the clock, the gun in the hands and its live ammo and kit', opts, async () => {
+test('settings: its Controls category is the same key list: Reload is two clicks and a key away; Esc stops the wait, then steps back', opts, async () => {
   const { createSettingsPanel } = await import('../client/src/ui/shell/panelSettings.js');
-  const state = { slot: 0, weapons: ['vesper', 'p9'], ammo: [17, 12], reserve: [64, 36], lethalCount: 0, tacticalCount: 1 };
-  const game = { getMatch: () => ({ mode: 'tdm', scoreLimit: 50 }), getTeamScores: () => [3, 5], getPhaseTimeLeft: () => 61000, getLocalState: () => state, getLocalView: () => ({ weaponId: 'vesper' }) };
-  const { ctx } = makeCtx({ game });
+  const { ctx, bound } = controlsCtx(await bindingRows());
   const panel = createSettingsPanel(ctx, shell);
   panel.show();
-  panel.openCategory('hud');
-  const hud = () => panel.el.querySelector('.sh-gentle__hud').textContent;
-  for (const bit of ['3', '5', '1:01', 'First to 50', 'Vesper-9', '17', '/ 64']) assert.ok(hud().includes(bit), `${bit} in "${hud()}"`);
-  state.ammo = [9, 12];
-  for (let i = 0; i < 15; i += 1) panel.update(1 / 60);
-  assert.ok(hud().includes('9'), 'the magazine follows the match');
-  assert.ok(!hud().includes('17'));
+  panel.focusTarget().focus();
+  pointerClick(panel.el.querySelector('[data-id="controls"]'));
+  assert.match(panel.el.textContent, /Settings/);
+  assert.equal(active(), 'fire', 'the list, on Fire');
+  pointerClick(panel.el.querySelector('[data-row="reload"]').querySelector('.sh-gentle__key'));
+  assert.ok(panel.el.querySelector('.sh-gentle__key--listen'), 'waiting for the key');
+  win.fire('keydown', { key: 'f', code: 'KeyF', target: globalThis.document.activeElement });
+  assert.deepEqual(bound, [['reload', 0, 'KeyF']], 'click Controls, click R, press F');
+  key('ArrowDown');
+  assert.equal(active(), 'melee', 'the list takes its own arrows');
+  pointerClick(panel.el.querySelector('[data-row="reload"]').querySelector('.sh-gentle__key'));
+  assert.equal(panel.onEscape(), true);
+  assert.equal(panel.el.querySelector('.sh-gentle__key--listen'), null, 'Esc stops the wait first');
+  assert.equal(panel.onEscape(), true, 'then steps back');
+  assert.equal(active(), 'controls', 'to the category it came from');
   panel.hide();
   panel.dispose();
+});
+
+test('settings and controls: the page flies its own loop over the menu and lets it go when it closes', opts, async () => {
+  const { createSettingsPanel } = await import('../client/src/ui/shell/panelSettings.js');
+  const { createControlsPanel } = await import('../client/src/ui/shell/panelControls.js');
+  const rows = await bindingRows();
+  for (const [name, make] of [['settings', () => createSettingsPanel(makeCtx({ state: 'menu' }).ctx, shell)], ['controls', () => createControlsPanel(controlsCtx(rows, { state: 'menu' }).ctx, shell)]]) {
+    const panel = make();
+    panel.show();
+    await sleep(400);
+    const fly = panel.el.querySelector('.sh-flyover');
+    assert.equal(fly.querySelectorAll('video').length, 1, `${name}: the flyover plays`);
+    panel.hide();
+    await sleep(1000);
+    assert.equal(fly.querySelectorAll('video').length, 0, `${name}: and goes with the page`);
+    panel.dispose();
+  }
+});
+
+test('settings and controls: opened over a playing flyover, the page holds that frame until its own flyover plays (no cut to black)', opts, async () => {
+  const { createSettingsPanel } = await import('../client/src/ui/shell/panelSettings.js');
+  const { createControlsPanel } = await import('../client/src/ui/shell/panelControls.js');
+  const rows = await bindingRows();
+  const doc = globalThis.document;
+  const make = doc.createElement;
+  const drawn = [];
+  const video = { videoWidth: 1920, videoHeight: 1080 };
+  doc.createElement = (tag) => {
+    const el = make(tag);
+    if (el.tagName === 'CANVAS') el.getContext = () => ({ drawImage: (...a) => drawn.push(a) });
+    return el;
+  };
+  let playing = true;
+  doc.querySelector = (sel) => (playing && /\.sh-flyover\.is-on > video\.is-on/.test(sel) ? video : null);
+  try {
+    for (const [name, make2] of [['settings', () => createSettingsPanel(makeCtx({ state: 'menu' }).ctx, shell)], ['controls', () => createControlsPanel(controlsCtx(rows, { state: 'menu' }).ctx, shell)]]) {
+      drawn.length = 0;
+      playing = true;
+      const panel = make2();
+      panel.show();
+      const hold = panel.el.querySelector('.sh-gentle__hold');
+      assert.equal(hold.hidden, false, `${name}: the screen's frame is held`);
+      assert.equal(drawn.length, 1, `${name}: drawn once, as the page opens`);
+      assert.equal(drawn[0][0], video);
+      assert.deepEqual([hold.width, hold.height], [960, 540], 'at most 960 wide, the video\'s shape');
+      panel.hide();
+      playing = false;
+      panel.show();
+      assert.equal(hold.hidden, true, `${name}: with no flyover playing under it, nothing is held`);
+      panel.hide();
+      panel.dispose();
+    }
+  } finally {
+    doc.createElement = make;
+    delete doc.querySelector;
+  }
 });

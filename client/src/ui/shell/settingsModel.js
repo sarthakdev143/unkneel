@@ -1,8 +1,8 @@
 // Settings and Controls v3, "a gentle flow" (CONTRACT 9.12): what each page shows and in what
-// order, with no DOM and no ctx (tests/uishell-settings-v3). Settings opens on six categories, like
-// the Pause; a category opens on one or two essentials, and the rest wait behind "More options".
-// Controls opens on the eight keys most people need, then one category of at most six rows at a
-// time, plus hold or toggle.
+// order, with no DOM and no ctx (tests/uishell-settings-v3). Settings opens on seven categories, like
+// the Pause; a category opens on all its rows at once, its essentials first (nothing waits behind a
+// fold). Controls is one list: every key, grouped, Combat first (Reload is the third line), then
+// hold or toggle. Settings' own Controls category shows the same list.
 
 import { HUD_SIZES } from '../../../../shared/hudSize.js';
 import { CROSSHAIR_STYLES, CROSSHAIR_COLORS } from '../../../../shared/crosshair.js';
@@ -31,10 +31,8 @@ const opts = (list) => Object.freeze(list.map((v) => ({ value: v, label: title(v
 
 /** The colour presets, in the order the swatches stand. */
 export const COLOR_PRESETS = Object.freeze(Object.keys(CROSSHAIR_COLORS));
-/** The crosshair styles in the order their tiles stand: Auto and five figures, then four behind "+4". */
+/** The crosshair styles in the order their tiles stand (all ten on one line, Auto first). */
 export const STYLE_ORDER = Object.freeze(['auto', 'dot', 'plus', 'plusdot', 'circledot', 'chevron', 't', 'x', 'circle', 'brackets']);
-/** How many style tiles show before the "+4" door (Auto included). */
-export const STYLES_SHOWN = 6;
 /** Style names for screen readers and titles. */
 export const STYLE_NAMES = Object.freeze({
   auto: 'Auto', dot: 'Dot', plus: 'Plus', plusdot: 'Plus and dot', t: 'T', x: 'X', circle: 'Circle', circledot: 'Circle and dot', chevron: 'Chevron', brackets: 'Brackets',
@@ -52,7 +50,16 @@ export const SOUND_CHECK = Object.freeze([
   { label: 'Defeat', id: 'sting:defeat' },
 ]);
 
-const slider = (label, min, max, step, format, extra = {}) => ({ label, kind: 'slider', min, max, step, format, ...extra });
+/** A slider's line, in u (1 px at 1366 x 768): wide enough that every 0.05 of sensitivity from 0.1 to 2 has its own pixel. */
+export const SLIDER_U = 200;
+
+/**
+ * A slider row. `curve: 'log'` spaces the line by ratio (sensitivity: 0.1, 1 and 10 at the start, the
+ * middle and the end), so the values most people use get most of it. `unit` says how a typed number
+ * reads ('%': 50 is 0.5); `fine` is what a typed value rounds to (the step by default).
+ */
+const slider = (label, min, max, step, format, extra = {}) => ({ label, kind: 'slider', min, max, step, format, curve: 'linear', unit: '', fine: step, ...extra });
+const pct = (label, min, max, step, extra = {}) => slider(label, min, max, step, percent, { unit: '%', fine: 0.01, ...extra });
 const choice = (label, options, extra = {}) => ({ label, kind: 'choice', options, ...extra });
 
 /**
@@ -63,18 +70,18 @@ const choice = (label, options, extra = {}) => ({ label, kind: 'choice', options
 export const SETTING_ROWS = Object.freeze({
   quality: choice('Quality', opts(['auto', 'low', 'medium', 'high', 'ultra'])),
   fov: slider('Field of view', 70, 110, 1, (n) => `${Math.round(n)}°`),
-  volMaster: slider('Master volume', 0, 1, 0.01, percent),
-  volEffects: slider('Effects', 0, 1, 0.01, percent),
-  volAmbience: slider('Ambience', 0, 1, 0.01, percent),
-  volMusic: slider('Music', 0, 1, 0.01, percent),
-  volUi: slider('Interface', 0, 1, 0.01, percent),
+  volMaster: pct('Master volume', 0, 1, 0.01),
+  volEffects: pct('Effects', 0, 1, 0.01),
+  volAmbience: pct('Ambience', 0, 1, 0.01),
+  volMusic: pct('Music', 0, 1, 0.01),
+  volUi: pct('Interface', 0, 1, 0.01),
   muted: choice('Mute all sound', OFF_ON),
   soundCheck: { label: 'Sound check', kind: 'action' },
-  sensitivity: slider('Mouse sensitivity', 0.1, 10, 0.05, (n) => n.toFixed(2)),
-  adsSensitivity: slider('Aim sensitivity', 0.2, 2, 0.05, (n) => `${n.toFixed(2)}x`),
+  sensitivity: slider('Mouse sensitivity', 0.1, 10, 0.05, (n) => n.toFixed(2), { curve: 'log', fine: 0.01 }),
+  adsSensitivity: slider('Aim sensitivity', 0.2, 2, 0.05, (n) => `${n.toFixed(2)}x`, { fine: 0.01 }),
   invertY: choice('Invert vertical look', OFF_ON),
   touchSensitivity: slider('Touch sensitivity', 0.2, 4, 0.1, (n) => `${n.toFixed(1)}x`, { device: 'touch' }),
-  touchButtonOpacity: slider('Touch button opacity', 0.2, 1, 0.05, percent, { device: 'touch' }),
+  touchButtonOpacity: pct('Touch button opacity', 0.2, 1, 0.05, { device: 'touch' }),
   touchButtonSize: slider('Touch button size', 48, 88, 2, px, { device: 'touch' }),
   gamepadSensitivity: slider('Gamepad sensitivity', 0.2, 4, 0.1, (n) => `${n.toFixed(1)}x`, { device: 'gamepad' }),
   crosshairStyle: { label: 'Style', kind: 'style' },
@@ -83,9 +90,9 @@ export const SETTING_ROWS = Object.freeze({
   crosshairThickness: slider('Thickness', 1, 6, 1, px),
   crosshairGap: slider('Gap', 0, 20, 1, px),
   crosshairDynamic: choice('Dynamic gap', OFF_ON),
-  crosshairOpacity: slider('Opacity', 0.1, 1, 0.05, percent),
+  crosshairOpacity: pct('Opacity', 0.1, 1, 0.05),
   crosshairOutline: choice('Outline', OFF_ON),
-  crosshairOutlineOpacity: slider('Outline opacity', 0, 1, 0.05, percent, { parent: 'crosshairOutline' }),
+  crosshairOutlineOpacity: pct('Outline opacity', 0, 1, 0.05, { parent: 'crosshairOutline' }),
   crosshairDot: choice('Centre dot', OFF_ON),
   crosshairDotSize: slider('Dot size', 1, 8, 1, px, { parent: 'crosshairDot' }),
   crosshairHitColor: { label: 'Hit marker colour', kind: 'color' },
@@ -93,27 +100,32 @@ export const SETTING_ROWS = Object.freeze({
   hudSize: choice('HUD size', opts(HUD_SIZES)),
   showFps: choice('Frame rate counter', OFF_ON),
   showPing: choice('Latency read-out', OFF_ON),
-  scopeSurround: slider('Scope surround', 0, 0.8, 0.05, percent),
+  scopeSurround: pct('Scope surround', 0, 0.8, 0.05),
   enemyHighlight: choice('Enemy highlight', opts(['off', 'subtle', 'strong'])),
   enemyColor: choice('Highlight colour', opts(['red', 'yellow', 'magenta'])),
 });
 
-/** The six categories: id, name, the essentials it opens on, and what waits behind More options. */
+/**
+ * The seven categories: id, name, every row in order and the essentials, which open the category
+ * (they are its first rows, so they stand on its first view). Controls holds the keys (`keys`): its
+ * rows are the Controls list.
+ */
 export const SETTINGS_CATEGORIES = Object.freeze([
-  { id: 'graphics', label: 'Graphics', essentials: ['quality'], more: ['fov'] },
-  { id: 'sound', label: 'Sound', essentials: ['volMaster'], more: ['volEffects', 'volAmbience', 'volMusic', 'volUi', 'muted', 'soundCheck'] },
-  { id: 'mouse', label: 'Mouse & Aim', essentials: ['sensitivity'], more: ['adsSensitivity', 'invertY', 'touchSensitivity', 'touchButtonOpacity', 'touchButtonSize', 'gamepadSensitivity'] },
+  { id: 'graphics', label: 'Graphics', essentials: ['quality'], rows: ['quality', 'fov'] },
+  { id: 'sound', label: 'Sound', essentials: ['volMaster'], rows: ['volMaster', 'volEffects', 'volAmbience', 'volMusic', 'volUi', 'muted', 'soundCheck'] },
+  { id: 'mouse', label: 'Mouse & Aim', essentials: ['sensitivity', 'adsSensitivity'], rows: ['sensitivity', 'adsSensitivity', 'invertY', 'touchSensitivity', 'touchButtonOpacity', 'touchButtonSize', 'gamepadSensitivity'] },
+  { id: 'controls', label: 'Controls', keys: true, essentials: [], rows: [] },
   {
     id: 'crosshair',
     label: 'Crosshair',
     essentials: ['crosshairStyle', 'crosshairColor'],
-    more: ['crosshairSize', 'crosshairThickness', 'crosshairGap', 'crosshairDynamic', 'crosshairOpacity', 'crosshairOutline', 'crosshairOutlineOpacity', 'crosshairDot', 'crosshairDotSize', 'crosshairHitColor', 'crosshairCode'],
+    rows: ['crosshairStyle', 'crosshairColor', 'crosshairSize', 'crosshairThickness', 'crosshairGap', 'crosshairDynamic', 'crosshairOpacity', 'crosshairOutline', 'crosshairOutlineOpacity', 'crosshairDot', 'crosshairDotSize', 'crosshairHitColor', 'crosshairCode'],
   },
-  { id: 'hud', label: 'HUD', essentials: ['hudSize'], more: ['showFps', 'showPing', 'scopeSurround'] },
-  { id: 'access', label: 'Accessibility', essentials: ['enemyHighlight', 'enemyColor'], more: [] },
+  { id: 'hud', label: 'HUD', essentials: ['hudSize'], rows: ['hudSize', 'showFps', 'showPing', 'scopeSurround'] },
+  { id: 'access', label: 'Accessibility', essentials: ['enemyHighlight', 'enemyColor'], rows: ['enemyHighlight', 'enemyColor'] },
 ].map((c) => Object.freeze(c)));
 
-/** Hold or toggle, on the Controls page (they change how keys behave, not where the view turns). */
+/** Hold or toggle, on the Controls list (they change how keys behave, not where the view turns). */
 export const HOLD_ROWS = Object.freeze([
   { key: 'adsToggle', label: 'Aim', options: [{ value: false, label: 'Hold' }, { value: true, label: 'Toggle' }] },
   { key: 'crouchToggle', label: 'Crouch', options: [{ value: false, label: 'Hold' }, { value: true, label: 'Toggle' }] },
@@ -126,18 +138,17 @@ const HOLD_BY_KEY = Object.freeze(Object.fromEntries(HOLD_ROWS.map((r) => [r.key
 export const rowDef = (key) => SETTING_ROWS[key] || HOLD_BY_KEY[key] || null;
 
 /**
- * The rows a category shows now, in order: its essentials, then (More options open) the rest,
- * minus the rows of a device that is not present and the sub-rows whose switch is off.
+ * The rows a category shows, in order: all of them, minus the rows of a device that is not present
+ * and the sub-rows whose switch is off.
  * @param {string} catId
- * @param {{more: boolean, devices: {touch: boolean, gamepad: boolean}, get: (key: string) => any}} state
+ * @param {{devices: {touch: boolean, gamepad: boolean}, get: (key: string) => any}} state
  * @returns {Array<{key: string, sub: boolean}>}
  */
 export function visibleRows(catId, state) {
   const cat = SETTINGS_CATEGORIES.find((c) => c.id === catId);
   if (!cat) return [];
-  const keys = state.more ? [...cat.essentials, ...cat.more] : cat.essentials;
   const out = [];
-  for (const key of keys) {
+  for (const key of cat.rows) {
     const row = SETTING_ROWS[key];
     if (row.device && !state.devices?.[row.device]) continue;
     if (row.parent && !state.get(row.parent)) continue;
@@ -146,18 +157,7 @@ export function visibleRows(catId, state) {
   return out;
 }
 
-/** The note on the More options line of a category, '' for none: Mouse & Aim says where the device rows are. */
-export function moreNote(catId, devices) {
-  if (catId !== 'mouse') return '';
-  const touch = !!devices?.touch;
-  const gamepad = !!devices?.gamepad;
-  if (!touch && !gamepad) return 'Touch and gamepad rows appear once you use one.';
-  if (!touch) return 'Touch rows appear on a touch screen.';
-  if (!gamepad) return 'Gamepad rows appear once a gamepad is connected.';
-  return '';
-}
-
-/** The one explanation line under a selected row. Colour names its colour; Sprint its mode. */
+/** The one explanation line of the selected row (under the rows). Colour names its colour; Sprint its mode. */
 export function rowNote(key, get) {
   if (key === 'crosshairColor' || key === 'crosshairHitColor') {
     const v = get(key);
@@ -170,6 +170,9 @@ export function rowNote(key, get) {
 const SPRINT_HOLD = 'Hold: sprint while the key is down. Double-tap for tactical.';
 
 const round6 = (n) => Math.round(n * 1e6) / 1e6;
+const clamp = (row, n) => Math.min(row.max, Math.max(row.min, n));
+/** `n` on the slider's step grid (counted from its minimum). */
+const onGrid = (row, n) => round6(Math.round((n - row.min) / row.step) * row.step + row.min);
 
 /** The list a choice-like row moves through. */
 function listOf(row) {
@@ -179,8 +182,9 @@ function listOf(row) {
 }
 
 /**
- * Left / Right: one step, stopping at the ends. A slider moves by its step; a choice, the style
- * tiles and the colour presets move to the next one. A custom colour steps back onto the presets.
+ * Left / Right: one step, stopping at the ends. A slider moves by its step (linear, whatever its
+ * curve); a choice, the style tiles and the colour presets move to the next one. A custom colour
+ * steps back onto the presets.
  * @param {object} row a SETTING_ROWS / HOLD_ROWS entry
  * @param {any} value the current value
  * @param {1|-1} dir
@@ -189,8 +193,7 @@ export function stepValue(row, value, dir) {
   if (row.kind === 'slider') {
     const n = Number(value);
     const base = Number.isFinite(n) ? n : row.min;
-    const next = round6(Math.round((base + dir * row.step - row.min) / row.step) * row.step + row.min);
-    return Math.min(row.max, Math.max(row.min, next));
+    return clamp(row, onGrid(row, base + dir * row.step));
   }
   const list = listOf(row);
   if (list.length === 0) return value;
@@ -207,11 +210,51 @@ export function cycleValue(row, value) {
   return list[(at + 1) % list.length].value;
 }
 
-/** Where a slider's handle stands, 0..1. */
+/** Where a slider's handle stands, 0..1 (on its curve). A value past an end stands at that end. */
 export function sliderFraction(row, value) {
   const n = Number(value);
   if (!Number.isFinite(n) || row.max === row.min) return 0;
-  return Math.min(1, Math.max(0, (n - row.min) / (row.max - row.min)));
+  const f = row.curve === 'log' ? Math.log(Math.max(n, row.min) / row.min) / Math.log(row.max / row.min) : (n - row.min) / (row.max - row.min);
+  return Math.min(1, Math.max(0, f));
+}
+
+/** The value at a point of the line (0..1), on the slider's step grid: what a drag sets. */
+export function sliderValueAt(row, fraction) {
+  const f = Math.min(1, Math.max(0, Number(fraction) || 0));
+  const raw = row.curve === 'log' ? row.min * (row.max / row.min) ** f : row.min + f * (row.max - row.min);
+  return clamp(row, onGrid(row, raw));
+}
+
+/**
+ * A typed value (the slider's number, clicked): "1.3", "1,3", "50%", "103°" or "0.8x". Returns the
+ * value in the setting's own terms (a percent row's 50 is 0.5), kept inside the row's range and
+ * rounded to its `fine` step; null when it is not a number.
+ * @param {object} row a slider row
+ * @param {string} text
+ * @returns {number|null}
+ */
+export function parseTyped(row, text) {
+  const s = String(text ?? '').trim().replace(',', '.').replace(/[^0-9.+-]/g, '');
+  if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s)) return null;
+  let n = Number(s);
+  if (!Number.isFinite(n)) return null;
+  if (row.unit === '%') n /= 100;
+  const fine = row.fine || row.step;
+  return round6(clamp(row, Math.round(n / fine) * fine));
+}
+
+/** The number a typed field starts with: the value as the row shows it, without its unit. */
+export function typedText(row, value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return '';
+  if (row.unit === '%') return String(Math.round(n * 100));
+  return row.format(n).replace(/[^0-9.-]/g, '');
+}
+
+/** True when `value` is the default (numbers within a millionth). */
+export function isDefault(value, def) {
+  if (typeof value === 'number' && typeof def === 'number') return Math.abs(value - def) < 1e-6;
+  return value === def;
 }
 
 /** A value as the row shows it. */
@@ -223,42 +266,51 @@ export function formatValue(row, value) {
 
 // ------------------------------------------------------------------ Controls ---
 
-export const CONTROL_TABS = Object.freeze([
-  { id: 'movement', label: 'Movement' },
+/** The groups of the Controls list, in order: Combat first, so Reload is on the first view. */
+export const CONTROL_GROUPS = Object.freeze([
   { id: 'combat', label: 'Combat' },
+  { id: 'movement', label: 'Movement' },
   { id: 'weapons', label: 'Weapons' },
   { id: 'interface', label: 'Interface' },
 ]);
+/** The last group of the list: hold or toggle (settings, not keys). */
+export const HOLD_GROUP = Object.freeze({ id: 'hold', label: 'Hold or toggle' });
 
 /**
- * The rows of each category. A row pairs two or four actions where they are one idea (Move, Lean,
- * the wheel pairs); each action keeps its own key slots. `fixed`: Look and Pause, which no key
- * changes. A row's label and note default to the action's own (bindings.js).
+ * The rows of each group: one action a row, each with its two key slots. `fixed`: Look and Pause,
+ * which no key changes, at the end of their groups. A row's label and note default to the action's
+ * own (bindings.js).
  */
 const CONTROL_LAYOUT = Object.freeze({
+  combat: [{ actions: ['fire'] }, { actions: ['ads'] }, { actions: ['reload'] }, { actions: ['melee'] }, { actions: ['lethal'] }, { actions: ['tactical'] }],
   movement: [
-    { id: 'move', label: 'Move', actions: ['forward', 'left', 'back', 'right'], note: 'Move forward, strafe left, move back, strafe right.' },
+    { actions: ['forward'] },
+    { actions: ['left'] },
+    { actions: ['back'] },
+    { actions: ['right'] },
+    { actions: ['sprint'] },
+    { actions: ['crouch'] },
+    { actions: ['jump'] },
+    { actions: ['leanLeft'] },
+    { actions: ['leanRight'] },
     { id: 'look', label: 'Look', fixed: 'look', note: 'The mouse turns the view. It cannot be rebound.' },
-    { id: 'sprint', actions: ['sprint'] },
-    { id: 'crouch', actions: ['crouch'] },
-    { id: 'jump', actions: ['jump'] },
-    { id: 'lean', label: 'Lean', actions: ['leanLeft', 'leanRight'], note: 'Left and right: peek round a corner.' },
   ],
-  combat: [{ id: 'fire', actions: ['fire'] }, { id: 'ads', actions: ['ads'] }, { id: 'reload', actions: ['reload'] }, { id: 'melee', actions: ['melee'] }, { id: 'lethal', actions: ['lethal'] }, { id: 'tactical', actions: ['tactical'] }],
   weapons: [
-    { id: 'weapon1', actions: ['weapon1'] },
-    { id: 'weapon2', actions: ['weapon2'] },
-    { id: 'weapon3', actions: ['weapon3'] },
-    { id: 'swap', actions: ['swap'] },
-    { id: 'cycle', label: 'Next / previous weapon', actions: ['nextWeapon', 'prevWeapon'] },
-    { id: 'zoom', label: 'Zoom in / out', actions: ['zoomIn', 'zoomOut'], note: 'Sniper scope only.' },
+    { actions: ['weapon1'] },
+    { actions: ['weapon2'] },
+    { actions: ['weapon3'] },
+    { actions: ['swap'] },
+    { actions: ['nextWeapon'] },
+    { actions: ['prevWeapon'] },
+    { actions: ['zoomIn'], note: 'Sniper scope only.' },
+    { actions: ['zoomOut'], note: 'Sniper scope only.' },
   ],
   interface: [
-    { id: 'scoreboard', actions: ['scoreboard'] },
-    { id: 'chat_all', actions: ['chat_all'] },
-    { id: 'chat_team', actions: ['chat_team'] },
-    { id: 'loadout', actions: ['loadout'] },
-    { id: 'mute', actions: ['mute'] },
+    { actions: ['scoreboard'] },
+    { actions: ['chat_all'] },
+    { actions: ['chat_team'] },
+    { actions: ['loadout'] },
+    { actions: ['mute'] },
     { id: 'pause', label: 'Pause', fixed: 'pause', note: 'Esc always pauses. It cannot be rebound.' },
   ],
 });
@@ -270,8 +322,8 @@ const sentence = (note) => {
 };
 
 /**
- * The Controls rows of each category, from ctx.input.getBindings(). An action this layout does not
- * name (a new one) gets a row of its own in Interface, so none is ever lost.
+ * The Controls rows of each group, from ctx.input.getBindings(). An action this layout does not name
+ * (a new one) gets a row of its own in Interface, so none is ever lost.
  * @template {{action: string, label: string, note?: string, rebindable?: boolean, codes: string[], keys: string[], alsoOn?: string[]}} B
  * @param {B[]} bindings
  * @returns {Record<string, Array<{id: string, label: string, note: string, fixed: string, actions: B[]}>>}
@@ -281,19 +333,19 @@ export function controlRows(bindings) {
   const used = new Set();
   /** @type {Record<string, any[]>} */
   const out = {};
-  for (const tab of CONTROL_TABS) {
-    out[tab.id] = [];
-    for (const def of CONTROL_LAYOUT[tab.id]) {
+  for (const group of CONTROL_GROUPS) {
+    out[group.id] = [];
+    for (const def of CONTROL_LAYOUT[group.id]) {
       if (def.fixed) {
         const b = by.get(def.fixed);
         used.add(def.fixed);
-        out[tab.id].push({ id: def.id, label: def.label || b?.label || def.id, note: def.note, fixed: b?.keys?.[0] || (def.fixed === 'pause' ? 'Esc' : 'Mouse'), actions: [] });
+        out[group.id].push({ id: def.id, label: def.label || b?.label || def.id, note: def.note, fixed: b?.keys?.[0] || (def.fixed === 'pause' ? 'Esc' : 'Mouse'), actions: [] });
         continue;
       }
       const actions = def.actions.map((a) => by.get(a)).filter(Boolean);
       for (const a of def.actions) used.add(a);
       if (actions.length === 0) continue;
-      out[tab.id].push({ id: def.id, label: def.label || actions[0].label, note: def.note || sentence(actions[0].note), fixed: '', actions, all: bindings });
+      out[group.id].push({ id: def.actions[0], label: def.label || actions[0].label, note: def.note || sentence(actions[0].note), fixed: '', actions, all: bindings });
     }
   }
   for (const b of bindings || []) {
@@ -306,33 +358,28 @@ export function controlRows(bindings) {
 }
 
 /** Whether `code` on `a` also triggers another action (a duplicate the input layer warns about). */
-function warns(row, a, code, all) {
+function warns(a, code, all) {
   if (!a.alsoOn || a.alsoOn.length === 0 || !code) return false;
   return all.some((b) => b !== a && a.alsoOn.includes(b.label) && (b.codes || []).includes(code));
 }
 
 /**
- * The key caps of a row. A one-action row keeps both slots on one line (R, then its second key or
- * "+"); a row of several actions puts each action's first key on the first line and its second key
- * under it. Open slots ("+", `code` '') show only on the selected row (`open`), except an action
- * with no key at all, which always offers its first slot.
+ * The key caps of a row: its two slots, always, so nothing moves when one is added (the second, open,
+ * reads "+"; it shows on the row under the pointer or the focus).
  * @param {{actions: Array<{action: string, label: string, codes: string[], keys: string[], alsoOn?: string[]}>}} row
- * @param {{open?: boolean, all?: Array<any>}} [opts] all: every binding row, for the duplicate marks
- * @returns {Array<{action: string, label: string, slot: number, line: number, col: number, code: string, key: string, warn: boolean}>}
+ * @param {{all?: Array<any>}} [opts] all: every binding row, for the duplicate marks
+ * @returns {Array<{action: string, label: string, slot: number, code: string, key: string, warn: boolean}>}
  */
 export function capsOf(row, opts = {}) {
   const all = opts.all || row.all || row.actions;
   const caps = [];
-  const pair = row.actions.length > 1;
-  row.actions.forEach((a, col) => {
+  for (const a of row.actions) {
     for (let slot = 0; slot < 2; slot += 1) {
       const code = a.codes[slot] || '';
-      const isOpen = !code && (opts.open || (slot === 0 && a.codes.length === 0)) && (slot === 0 || a.codes.length >= 1);
-      if (!code && !isOpen) continue;
-      caps.push({ action: a.action, label: a.label, slot, line: pair ? slot : 0, col: pair ? col : slot, code, key: code ? capLabel(code, a.keys[slot]) : '', warn: warns(row, a, code, all) });
+      caps.push({ action: a.action, label: a.label, slot, code, key: code ? capLabel(code, a.keys[slot]) : '', warn: warns(a, code, all) });
     }
-  });
-  return caps.sort((x, y) => x.line - y.line || x.col - y.col);
+  }
+  return caps;
 }
 
 /** A key's cap text: the input layer's label, the wheel caps short. */
@@ -342,43 +389,11 @@ export function capLabel(code, label) {
   return label || code;
 }
 
-/** The categories holding a key that triggers two actions: each carries a dot. */
-export function conflictTabs(tabs) {
+/** The groups holding a key that triggers two actions: each carries a dot. */
+export function conflictGroups(groups) {
   const out = new Set();
-  for (const tab of CONTROL_TABS) {
-    for (const row of tabs[tab.id] || []) if (row.actions.some((a) => a.alsoOn && a.alsoOn.length > 0)) out.add(tab.id);
+  for (const group of CONTROL_GROUPS) {
+    for (const row of groups[group.id] || []) if (row.actions.some((a) => a.alsoOn && a.alsoOn.length > 0)) out.add(group.id);
   }
   return out;
-}
-
-/** The eight keys most people need, with the fixed gamepad layout (input/math.js gamepadFrame) beside them. */
-export const SUMMARY = Object.freeze([
-  { label: 'Move', actions: ['forward', 'left', 'back', 'right'], pad: 'Left stick', defaults: ['KeyW', 'KeyA', 'KeyS', 'KeyD'] },
-  { label: 'Jump', actions: ['jump'], pad: 'A', defaults: ['Space'] },
-  { label: 'Crouch', actions: ['crouch'], pad: 'B', defaults: ['KeyC'] },
-  { label: 'Sprint', actions: ['sprint'], pad: 'L3', defaults: ['ShiftLeft'] },
-  { label: 'Aim', actions: ['ads'], pad: 'LT', defaults: ['Mouse2'] },
-  { label: 'Fire', actions: ['fire'], pad: 'RT', defaults: ['Mouse0'] },
-  { label: 'Reload', actions: ['reload'], pad: 'X', defaults: ['KeyR'] },
-  { label: 'Lean', actions: ['leanLeft', 'leanRight'], pad: 'LB  RB', defaults: ['KeyQ', 'KeyE'] },
-].map((s) => Object.freeze(s)));
-
-/**
- * The summary as it stands: each row's first keys (an unbound action shows a dash) and whether they
- * are all still the defaults (the heading then says so).
- * @param {Array<{action: string, codes: string[], keys: string[]}>} bindings
- */
-export function summaryRows(bindings) {
-  const by = new Map((bindings || []).map((b) => [b.action, b]));
-  let isDefault = true;
-  const rows = SUMMARY.map((s) => {
-    const keys = s.actions.map((a, i) => {
-      const b = by.get(a);
-      const code = b?.codes?.[0] || '';
-      if (code !== s.defaults[i]) isDefault = false;
-      return code ? capLabel(code, b.keys[0]) : '—';
-    });
-    return { label: s.label, keys, pad: s.pad };
-  });
-  return { rows, isDefault };
 }

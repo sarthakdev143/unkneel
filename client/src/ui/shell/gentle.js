@@ -1,7 +1,8 @@
 // The frame Settings and Controls v3 share (CONTRACT 9.12, gentle.css): the Pause's language. A
-// light veil over the scene, one short text column (kicker, title, a hairline, the level's lines),
-// "[Esc] Back" at the foot. One level shows at a time; each line is one focus stop, so the arrows,
-// the d-pad and Tab all walk the same lines (the pages handle their own arrows: no line sits in a
+// light veil over the scene, one short text column (kicker, title, a hairline, the level's lines, and
+// under them the tip: the selected line's one explanation, in a place of its own so no row ever grows
+// or moves when another is selected), "[Esc] Back" at the foot. One level shows at a time; each line
+// is one focus stop, so the arrows, the d-pad and Tab all walk the same lines (the pages handle their own arrows: no line sits in a
 // keys.js data-nav group). Pad A clicks the focused line (core/input), so every line is a button.
 
 import './gentle.css';
@@ -15,18 +16,41 @@ import { groundMap } from './settingsModel.js';
 /** How long the page shows the map's still before its flyover starts loading (the file is cached by then). */
 const GROUND_LOOP_DELAY_MS = 250;
 
+/** The widest frame the page holds of the screen's flyover (it is drawn once, as the page opens). */
+const HOLD_MAX_W = 960;
+
 /**
  * What the page stands on outside a match: the map the screen under it was showing, its still and
  * its flyover (the screen's own loop pauses under the page: livingPlate COVERING_PANELS), so the
  * scene stays clearly visible to the right of the column whatever the screen's own shade is. In a
  * match it shows nothing: the match is the ground (gentle.css hides it under data-ground="match").
+ * Until its own flyover plays, it holds the frame the screen's flyover was showing as the page
+ * opened, so opening the page never cuts to black (the flyover then fades in over that frame).
  */
 function createGround() {
   const art = createKeyArt();
+  const hold = h('canvas.sh-gentle__hold', { 'aria-hidden': 'true', hidden: true });
   const fly = h('div.sh-flyover');
   const living = createLivingPlate(fly, { delayMs: GROUND_LOOP_DELAY_MS });
-  const el = h('div.sh-gentle__ground.sh-block', { 'aria-hidden': 'true' }, [art.el, fly]);
+  const el = h('div.sh-gentle__ground.sh-block', { 'aria-hidden': 'true' }, [art.el, hold, fly]);
   let still = 0;
+  /** Draws the screen's playing flyover into the hold; false when there is none to draw. */
+  function holdFrame() {
+    hold.hidden = true;
+    const v = typeof document.querySelector === 'function' ? document.querySelector('.sh-screens .sh-flyover.is-on > video.is-on') : null;
+    if (!v || !(v.videoWidth > 0) || !(v.videoHeight > 0) || typeof hold.getContext !== 'function') return false;
+    try {
+      const w = Math.min(v.videoWidth, HOLD_MAX_W);
+      const hh = Math.round((w * v.videoHeight) / v.videoWidth);
+      if (hold.width !== w) hold.width = w;
+      if (hold.height !== hh) hold.height = hh;
+      hold.getContext('2d')?.drawImage(v, 0, 0, w, hh);
+      hold.hidden = false;
+      return true;
+    } catch {
+      return false;
+    }
+  }
   return {
     el,
     /** @param {any} ctx */
@@ -47,9 +71,13 @@ function createGround() {
       // still crossfading under the drone shot would show two pictures at once.
       clearTimeout(still);
       art.set(null);
-      if (!map) return;
+      if (!map) {
+        hold.hidden = true;
+        return;
+      }
+      const held = holdFrame();
       if (!loop || !loopAllowed(readLoopEnv())) art.set(map);
-      else
+      else if (!held)
         still = setTimeout(() => {
           if (!fly.classList.contains('is-on')) art.set(map);
         }, 2500);
@@ -80,7 +108,11 @@ export function createGentlePage(opts) {
   const title = h('h2.sh-gentle__title');
   const head = h('header.sh-gentle__head', null, [kicker, title]);
   const body = h('div.sh-gentle__body');
-  const column = h('section.sh-gentle.sh-block', { role: 'dialog', 'aria-modal': 'true', 'aria-label': opts.label, tabindex: -1 }, [head, body]);
+  // The tip keeps the focus where it is when pressed (a word in it, Cancel or a sound, is pressed, not focused).
+  const tip = h('p.sh-gentle__tip');
+  tip.addEventListener('pointerdown', (e) => e.preventDefault());
+  tip.addEventListener('mousedown', (e) => e.preventDefault());
+  const column = h('section.sh-gentle.sh-block', { role: 'dialog', 'aria-modal': 'true', 'aria-label': opts.label, tabindex: -1 }, [head, body, tip]);
   const foot = h('button.sh-gentle__foot.sh-block', { type: 'button', data: { sound: 'back' }, onclick: () => opts.onBack() }, [
     h('b', { text: '[Esc]' }),
     h('i.sh-gentle__chev', { 'aria-hidden': 'true' }),
@@ -97,6 +129,7 @@ export function createGentlePage(opts) {
     ground,
     column,
     body,
+    tip,
     xp,
     hud,
     foot,
@@ -115,17 +148,34 @@ export function createGentlePage(opts) {
         head.classList.add('is-new');
       }
     },
-    /** Shows one level's content, fading it in. */
+    /** Shows one level's content, fading it in. The tip starts empty. */
     setLevel(node) {
       node.classList.add('sh-gentle__level');
       body.replaceChildren(node);
+      tip.replaceChildren();
+      tip.__plain = '';
+      // The tip comes in with the level it belongs to (it moves with the level's height, never alone).
+      tip.classList.remove('is-new');
+      void tip.offsetWidth;
+      tip.classList.add('is-new');
+    },
+    /**
+     * Writes the tip: the selected line's one explanation (text, or parts: text and small pressable words).
+     * @param {Array<string|Node>|string} parts
+     */
+    say(parts) {
+      const list = (Array.isArray(parts) ? parts : [parts]).filter((p) => p !== '' && p !== null && p !== undefined);
+      // Plain text that is already there is not written again (the tip follows every focus move).
+      if (list.every((p) => typeof p === 'string') && tip.__plain === list.join('')) return;
+      tip.__plain = list.every((p) => typeof p === 'string') ? list.join('') : null;
+      tip.replaceChildren(...list.map((p) => (typeof p === 'string' ? document.createTextNode(p) : p)));
     },
     /** The kicker of a page's first level. @param {boolean} inMatch */
     homeKicker: (inMatch) => (inMatch ? 'Match in progress' : GAME_NAME),
   };
 }
 
-/** A line of the first level's menu (a category, Customise keys): a tracked capitals button. */
+/** A line of the first level's menu (a category): a tracked capitals button. */
 export function menuItem(label, onClick, cls = '') {
   return h(`button.sh-gentle__item${cls ? `.${cls}` : ''}`, { type: 'button', [LINE]: '', onclick: onClick }, [h('span', { text: label })]);
 }
