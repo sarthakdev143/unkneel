@@ -159,3 +159,14 @@ test('slow, failed, ready: one honest line after 8 s; Couldn\'t load and RETRY; 
 test('without JavaScript the notice still covers the splash', () => {
   assert.ok(html.includes('<noscript>'), 'the noscript notice is kept');
 });
+
+test('a failure shown too soon never strands a game that boots: the landing still clears the splash', () => {
+  const s = runController();
+  s.window.__bootFail();
+  assert.equal(s.els['boot-fail'].hidden, false);
+  const page = { offsetLeft: 0, offsetTop: 0, offsetParent: null };
+  const home = { offsetLeft: 72, offsetTop: 44, offsetWidth: 36, offsetHeight: 36, offsetParent: page, style: {} };
+  s.window.__bootLand(home);
+  s.tick(450);
+  assert.equal(s.removed(), true, 'the game is up: the splash goes');
+});

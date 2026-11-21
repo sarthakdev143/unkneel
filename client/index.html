@@ -183,7 +183,7 @@
           var mark = document.getElementById('boot-mark');
           var note = document.getElementById('boot-note');
           var plate = document.getElementById('boot-plate');
-          var target = 0, next = 0, stepAt = 0, drawn = 0, ended = false;
+          var target = 0, next = 0, stepAt = 0, drawn = 0, ended = false, landed = false;
           var now = function () { return window.performance ? performance.now() : Date.now(); };
           var reduced = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
           var still = new Image();
@@ -209,10 +209,13 @@
             next = Math.max(next, Math.min(1, after == null ? target : after));
           };
           var slow = setTimeout(function () { if (!ended) note.hidden = false; }, 8000);
-          var lastTarget = -1, lastMove = now();
+          var lastTarget = -1, lastMove = now(), lastLoaded = -1;
+          var loaded = function () { try { return performance.getEntriesByType('resource').length; } catch (e) { return 0; } };
           var watch = setInterval(function () {
             if (ended) return clearInterval(watch);
-            if (target !== lastTarget) { lastTarget = target; lastMove = now(); }
+            // A step, or a file still arriving (one big download on a slow link), is movement.
+            var n = loaded();
+            if (target !== lastTarget || n !== lastLoaded) { lastTarget = target; lastLoaded = n; lastMove = now(); }
             else if (now() - lastMove > 45000) window.__bootFail();
           }, 1000);
           function finish() {
@@ -231,7 +234,9 @@
             retry.focus();
           };
           window.__bootLand = function (home) {
-            if (ended) return;
+            // The game is up: the splash always goes, even over a failure it showed too soon.
+            if (landed) return;
+            landed = true;
             finish();
             fill.style.transform = 'scaleX(1)';
             var remove = function () { if (splash.parentNode) splash.parentNode.removeChild(splash); };

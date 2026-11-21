@@ -230,9 +230,9 @@ export function createStatus(hud) {
       // Unlocked, no panel, match running: one click plays (CONTRACT 7.7). Only for keyboard and
       // mouse: touch and a gamepad never take a lock (A1). Not while dead: the death card owns the
       // screen then, and its loadout button must take the click; the prompt is back at the respawn.
-      // v4: never during the countdown (the player is held still; a click on the match still takes
-      // the pointer): the prompt waits for the round to go live, and only while the pointer is free.
-      setResumeOn(S.mode === 'ui' && S.device === 'kbm' && S.alive && S.phase === PHASE.LIVE && hud.ctx.shell?.getPanel?.() == null && !S.chatOpen);
+      // v4: only when the pointer really needs locking (it is free); the press of PLAY takes it by
+      // itself after a quick load (core/input.js), so on a quick load the countdown stands alone.
+      setResumeOn(S.mode === 'ui' && S.device === 'kbm' && S.alive && hud.ctx.shell?.getPanel?.() == null && !S.chatOpen);
       setResumeText(S.engaged ? 'Click to resume' : 'Click to play');
     },
     hidden() {

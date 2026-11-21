@@ -41,8 +41,10 @@ function isEditable(target) {
  */
 /** Chrome's wait after the player leaves a pointer lock before it grants a new one (ms, with a margin). */
 export const LOCK_COOLDOWN_MS = 1100;
-/** The soonest a refused lock is asked for again. */
+/** The soonest a refused lock is asked for again, the gap between later tries, and how many there are. */
 const LOCK_RETRY_MIN_MS = 150;
+const LOCK_RETRY_MS = 250;
+const LOCK_RETRIES = 10;
 
 export function createInput({ ctx, win, doc }) {
   const { events, params } = ctx;
@@ -99,6 +101,7 @@ export function createInput({ ctx, win, doc }) {
   /** When the pointer lock last ended, and the one pending retry of a refused lock (requestPointerLock). */
   let unlockedAt = -Infinity;
   let lockRetryTimer = 0;
+  let lockRetries = 0;
   /**
    * A touch screen nobody has used yet is presumed to be driven by touch (getDevice): no lock
    * prompt and no key caps. It does not start play (getMode): the first real touch does that. A
@@ -820,18 +823,22 @@ export function createInput({ ctx, win, doc }) {
    * new lock for about a second after the player left one with Esc, so RESUME pressed at once would
    * otherwise need a second click. The press that asked is still a fresh user activation then.
    */
-  function retryLock() {
+  function retryLock(first) {
     if (lockRetryTimer) return;
-    const wait = Math.max(LOCK_RETRY_MIN_MS, unlockedAt + LOCK_COOLDOWN_MS - clockNow());
+    if (first) lockRetries = 0;
+    if (lockRetries >= LOCK_RETRIES) return;
+    // Later tries only while the press that asked is still a fresh user activation (where the browser says).
+    const activation = win.navigator?.userActivation;
+    if (!first && activation && !activation.isActive) return;
+    lockRetries++;
+    const wait = first ? Math.max(LOCK_RETRY_MIN_MS, unlockedAt + LOCK_COOLDOWN_MS - clockNow()) : LOCK_RETRY_MS;
     lockRetryTimer = setTimeout(() => {
       lockRetryTimer = 0;
       if (wantsLock()) askForLock(true);
     }, wait);
   }
   function askForLock(isRetry) {
-    const refused = () => {
-      if (!isRetry) retryLock();
-    };
+    const refused = () => retryLock(!isRetry);
     try {
       // Raw mouse counts (no OS acceleration) where supported; plain lock otherwise.
       const attempt = canvas.requestPointerLock({ unadjustedMovement: true });

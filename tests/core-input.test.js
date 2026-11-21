@@ -1443,3 +1443,66 @@ test('entering a match: the press that asked for it takes the pointer when it is
   pad.events.emit(EV.APP_STATE, { state: 'preround', prev: 'loading' });
   assert.equal(pad.canvas.requests, 0, 'touch: no lock');
 });
+
+test('RESUME keeps asking while the press is still fresh: a browser that waits longer than expected still locks on one press', async () => {
+  const h = harness();
+  let clock = 5000;
+  const timers = [];
+  const saved = { performance: globalThis.performance, setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout };
+  globalThis.performance = { now: () => clock };
+  globalThis.setTimeout = (fn, ms) => {
+    timers.push({ fn, at: clock + (ms || 0), done: false });
+    return timers.length;
+  };
+  globalThis.clearTimeout = (id) => {
+    if (timers[id - 1]) timers[id - 1].done = true;
+  };
+  const run = () => {
+    for (const t of timers) if (!t.done && t.at <= clock) {
+      t.done = true;
+      t.fn();
+    }
+  };
+  const flush = () => new Promise((r) => saved.setTimeout(r, 0));
+  try {
+    let unlockedAt = -Infinity;
+    // This browser waits 1.6 s after an Esc (longer than LOCK_COOLDOWN_MS).
+    h.canvas.requestPointerLock = () => {
+      h.canvas.requests++;
+      if (clock - unlockedAt < 1600) return Promise.reject(new Error('cooldown'));
+      h.lock();
+      return Promise.resolve();
+    };
+    h.win.navigator.userActivation = { isActive: true };
+    h.lock();
+    h.doc.pointerLockElement = null;
+    unlockedAt = clock;
+    h.doc.fire('pointerlockchange');
+    clock += 200;
+    h.events.emit(EV.UI_REQUEST_POINTER_LOCK);
+    await flush();
+    for (let i = 0; i < 12 && h.doc.pointerLockElement !== h.canvas; i++) {
+      clock += 250;
+      run();
+      await flush();
+    }
+    assert.equal(h.doc.pointerLockElement, h.canvas, 'locked by the same press');
+    // A stale activation stops the tries: no lock is forced long after the press.
+    h.doc.pointerLockElement = null;
+    unlockedAt = clock;
+    h.doc.fire('pointerlockchange');
+    h.win.navigator.userActivation = { isActive: false };
+    const asked = h.canvas.requests;
+    clock += 100;
+    h.events.emit(EV.UI_REQUEST_POINTER_LOCK);
+    await flush();
+    for (let i = 0; i < 12; i++) {
+      clock += 250;
+      run();
+      await flush();
+    }
+    assert.ok(h.canvas.requests - asked <= 4, `a stale press: the press and one try after the cooldown, two requests each (raw, then plain): ${h.canvas.requests - asked}`);
+  } finally {
+    Object.assign(globalThis, saved);
+  }
+});

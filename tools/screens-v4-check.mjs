@@ -72,7 +72,8 @@ async function startRecording(dir) {
   });
   await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 80, maxWidth: 1366, maxHeight: 768, everyNthFrame: 1 });
   return {
-    mark: (name) => marks.push({ name, t: Date.now() / 1000 }),
+    // A mark is the frame it falls on: cut in the film's own time base (the frames' timestamps).
+    mark: (name) => marks.push({ name, at: times.length }),
     async stop() {
       await cdp.send('Page.stopScreencast').catch(() => {});
       if (times.length < 2) return [];
@@ -83,9 +84,11 @@ async function startRecording(dir) {
       execFileSync(ff, ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', 'frames.txt', '-vf', 'pad=ceil(iw/2)*2:ceil(ih/2)*2', '-fps_mode', 'vfr', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-crf', '24', 'walk.mp4'], { cwd: dir });
       const out = [film];
       const t0 = times[0];
+      const timeOf = (at) => (times[Math.min(at, times.length - 1)] ?? t0) - t0;
       for (let i = 0; i < marks.length; i++) {
-        const a = Math.max(0, marks[i].t - t0);
-        const b = (marks[i + 1]?.t ?? times[times.length - 1]) - t0;
+        const a = timeOf(marks[i].at);
+        const b = i + 1 < marks.length ? timeOf(marks[i + 1].at) : timeOf(times.length - 1);
+        if (!(b > a)) continue;
         const clip = join(dir, `${String(i + 1).padStart(2, '0')}-${marks[i].name}.mp4`);
         execFileSync(ff, ['-y', '-loglevel', 'error', '-ss', a.toFixed(2), '-to', b.toFixed(2), '-i', film, '-c:v', 'libx264', '-crf', '24', '-pix_fmt', 'yuv420p', clip]);
         out.push(clip);
@@ -296,6 +299,7 @@ try {
   check('Debrief: nothing moves the player on (4 s later)', (await state()) === before && before === 'postmatch');
 
   // -------------------------------------------------------- PLAY AGAIN ---
+  mark('next-match');
   const again = await press('.sh-post__again');
   await waitState(['preround', 'live'], 120000);
   budgets.debriefToMatch = again;

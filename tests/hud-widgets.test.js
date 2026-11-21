@@ -1717,24 +1717,29 @@ test('A3: the prompt says PLAY on entry and RESUME only after a lost lock or a p
   h.ok();
 });
 
-test('A4 (v4): no "Click to play" during the countdown (the player is held still); it waits for the round to go live, while the pointer is free', opts, () => {
+test('A4: in the pre-round the prompt sits under the countdown block, in the same units', opts, () => {
   const h = harness();
   h.env.mode = 'ui';
   h.env.appState = 'preround';
   h.game.phase = PHASE.PREROUND;
   h.game.timeLeft = 4200;
   h.frames(1);
-  assert.ok(!h.has('hud-resume', 'is-on'), 'the countdown has the screen: no click-to-play over it');
-  h.game.phase = PHASE.LOADING;
-  h.frames(1);
-  assert.ok(!h.has('hud-resume', 'is-on'), 'nor while waiting for players');
+  assert.ok(h.has('hud-resume', 'is-on') && h.has('hud-resume', 'is-pre'));
   h.game.phase = PHASE.LIVE;
   h.env.appState = 'live';
   h.frames(1);
-  assert.ok(h.has('hud-resume', 'is-on'), 'live and the pointer free: one click to play');
-  h.env.mode = 'game';
-  h.frames(1);
-  assert.ok(!h.has('hud-resume', 'is-on'), 'the pointer taken: nothing');
+  assert.ok(!h.has('hud-resume', 'is-pre'), 'live: back to its usual place');
+  const css = hudCss('hudStatus.css');
+  const lower = css.match(/\.hud-pre__lower\s*\{[^}]*top:\s*calc\(50% \+ var\(--hud-px\) \* (\d+)\)/);
+  const count = css.match(/\.hud-pre__count\s*\{[^}]*height:\s*calc\(var\(--hud-px\) \* (\d+)\)/);
+  const hint = css.match(/\.hud-pre__hint\s*\{[^}]*height:\s*calc\(var\(--hud-px\) \* (\d+)\);[^}]*margin-top:\s*calc\(var\(--hud-px\) \* (\d+)\)/);
+  assert.ok(lower && count && hint, 'the countdown block is laid out in --hud-px');
+  const blockEnd = Number(lower[1]) + Number(count[1]) + Number(hint[1]) + Number(hint[2]);
+  const pre = css.match(/\.hud-resume\.is-pre \.hud-resume__box\s*\{[^}]*margin-top:\s*calc\(var\(--hud-px\) \* (\d+)\)/);
+  assert.ok(pre, 'the pre-round offset is in --hud-px, like the block it clears');
+  // The box is centred with its margin: its top sits at 50% + margin / 2 - (its height / 2).
+  const boxHalf = 26;
+  assert.ok(Number(pre[1]) / 2 - boxHalf >= blockEnd + 8, `the box top (${Number(pre[1]) / 2 - boxHalf}) clears the block's end (${blockEnd})`);
   h.ok();
 });
 
@@ -1888,8 +1893,8 @@ test('A8: touch gets the buttons\' icons with their names; a gamepad and autopla
   }
 });
 
-test('A8: past three matches means never, and storage that throws is survived', opts, () => {
-  globalThis.localStorage = fakeStorage({ 'unkneel.matchesLoaded': '7' });
+test('A8: past three matches means never (and so does the old one-time flag), and storage that throws is survived', opts, () => {
+  globalThis.localStorage = fakeStorage({ 'unkneel.matchesLoaded': '1', 'unkneel.controlsSeen': '1' });
   try {
     const h = harness();
     h.env.appState = 'preround';

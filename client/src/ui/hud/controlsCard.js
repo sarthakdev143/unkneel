@@ -45,6 +45,15 @@ const TOUCH_ROWS = [
 ];
 const TOUCH_NOTE = 'Drag left to move, right to look';
 
+/** The one-time card's old flag (before v4): a player who saw it is past the first matches. */
+function seenBefore() {
+  try {
+    return globalThis.localStorage?.getItem('unkneel.controlsSeen') === '1';
+  } catch {
+    return false;
+  }
+}
+
 export function createControlsCard(hud) {
   const el = h('div', 'hud-intro', hud.fade);
   h('div', 'hud-intro__kicker', el, 'Controls');
@@ -123,7 +132,7 @@ export function createControlsCard(hud) {
       const device = S.device;
       let want = pre && !hud.ctx.params?.autoplay && (device === 'kbm' || device === 'touch');
       if (want) {
-        if (count === null) count = matchCount();
+        if (count === null) count = seenBefore() ? Infinity : matchCount();
         if (count > CONTROLS_MATCHES) {
           done = true;
           want = false;
