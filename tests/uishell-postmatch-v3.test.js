@@ -42,8 +42,16 @@ const ROWS = [
  * The screen on a fixture match, keys.js listening as the shell does. `progress`: makeProgress
  * options, or null for none.
  */
+/** postmatch.css: during the slam the menu and the rest wait, hidden (and a hidden button takes no focus). */
+const SLAM_HIDDEN = ['sh-post__context', 'sh-post__stage', 'sh-post__quiet', 'sh-post__menu', 'sh-post__corner', 'sh-post__return', 'sh-post__hints'];
+function hiddenBy(n) {
+  if (!SLAM_HIDDEN.some((c) => n.classList.contains(c))) return false;
+  for (let p = n.parentElement; p; p = p.parentElement) if (p.classList.contains('sh-post')) return p.dataset.phase === 'slam';
+  return false;
+}
+
 async function withPost({ progress = {}, mode = 'tdm', isPublic = false, host = true, profile = null } = {}, fn) {
-  const dom = installDom();
+  const dom = installDom({ hiddenBy });
   const events = createEventBus();
   const sent = [];
   for (const ev of [EV.UI_PLAY_AGAIN, EV.UI_SET_READY, EV.UI_LEAVE_ROOM]) events.on(ev, (p) => sent.push([ev, p]));

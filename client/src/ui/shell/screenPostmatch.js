@@ -516,6 +516,8 @@ export function createPostmatchScreen(ctx, shell) {
     slamOver = true;
     if (!was) return;
     youUntil = (seek ? shownAt : performance.now()) + youMs;
+    // The menu comes in now (it is hidden during the slam, and a hidden button takes no focus).
+    layout();
     if (!focus) return;
     gate.arm(performance.now());
     // M10: the menu opens on PLAY AGAIN (it fires only on a fresh press, above).

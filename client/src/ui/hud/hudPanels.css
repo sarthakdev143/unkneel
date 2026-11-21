@@ -145,12 +145,14 @@
 }
 
 /* -------------------------------------------------------------- death card --- */
+/* v3 "gentle" (owner-approved 2026-11-20): no plate. The kill cam stays in view; a low scrim rises
+   from the foot; the card is three columns of type over a hairline: who did it and with what, their
+   health, the respawn countdown; then how to change the next life's kit. The killer's name is the
+   only colour (the foe tint), the respawn hairline the only motion. */
 .hud-death {
   position: absolute;
-  left: 50%;
-  bottom: calc(var(--hud-m) + var(--hud-px) * 36);
-  width: calc(var(--hud-px) * 600);
-  margin-left: calc(var(--hud-px) * -300);
+  inset: 0;
+  background: linear-gradient(0deg, rgba(7, 8, 9, 0.88) 0%, rgba(7, 8, 9, 0.62) 22%, rgba(7, 8, 9, 0) 46%);
   opacity: 0;
   visibility: hidden;
   transition: opacity var(--bl-dur-base) var(--bl-ease), visibility 0s linear var(--bl-dur-base);
@@ -162,36 +164,36 @@
   transition: opacity var(--bl-dur-slow) var(--bl-ease) 350ms;
 }
 .hud-death__panel {
-  position: relative;
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--hud-px) * 64);
+  width: calc(var(--hud-px) * 640);
+  max-width: calc(100% - var(--hud-m) * 2);
+  margin-left: calc(var(--hud-px) * -320);
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) calc(var(--hud-px) * 120) calc(var(--hud-px) * 120);
   grid-template-areas: 'who hp spawn' 'foot foot foot';
-  padding: calc(var(--hud-px) * 18) calc(var(--hud-px) * 64) 0;
+  column-gap: calc(var(--hud-px) * 36);
+  align-items: end;
+  padding: 0;
   border: 0;
   border-radius: 0;
   box-shadow: none;
-  /* A dark band, fading out at both ends: never a box. */
-  background: linear-gradient(to right, rgba(8, 9, 10, 0), rgba(8, 9, 10, 0.74) 16%, rgba(8, 9, 10, 0.74) 84%, rgba(8, 9, 10, 0));
+  background: none;
   text-shadow: none;
 }
-/* A hairline of the killer's colour over the band, from where the name starts. */
-.hud-death__panel::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: calc(var(--hud-px) * 64);
-  width: calc(var(--hud-px) * 40);
-  height: var(--hud-hair);
-  background: var(--hud-foe);
+@media (max-width: 760px) {
+  .hud-death__panel {
+    left: var(--hud-m);
+    right: var(--hud-m);
+    width: auto;
+    max-width: none;
+    margin-left: 0;
+  }
 }
-.hud-death__panel.is-world::before {
-  background: var(--hud-text-3);
-}
-/* No edge stripe: the killer's name carries the red. */
 .hud-death__who {
   grid-area: who;
   min-width: 0;
-  padding-right: calc(var(--hud-px) * 20);
 }
 .hud-death__kicker,
 .hud-death__hplabel,
@@ -206,9 +208,9 @@
   color: var(--hud-text-3);
   white-space: nowrap;
 }
-/* On the card's own dark field the large type can be light. */
+/* The killer: the one colour on the card. */
 .hud-death__name {
-  margin: calc(var(--hud-px) * 10) 0 0 calc(var(--hud-px) * -2);
+  margin: calc(var(--hud-px) * 10) 0 0 calc(var(--hud-px) * -1);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -227,9 +229,9 @@
 .hud-death__how {
   display: flex;
   align-items: center;
-  gap: calc(var(--hud-px) * 11);
-  height: calc(var(--hud-px) * 20);
-  margin-top: calc(var(--hud-px) * 12);
+  gap: calc(var(--hud-px) * 10);
+  height: calc(var(--hud-px) * 18);
+  margin-top: calc(var(--hud-px) * 10);
   font-family: var(--bl-font-display);
   font-stretch: var(--bl-width-item);
   font-size: var(--bl-size-label);
@@ -241,12 +243,13 @@
   white-space: nowrap;
 }
 .hud-death__glyph {
-  --hud-glyph-h: calc(var(--hud-px) * 15);
-  color: var(--hud-text-3);
+  --hud-glyph-h: calc(var(--hud-px) * 11);
+  color: var(--hud-text-2);
   filter: none;
 }
 .hud-death__head {
   display: none;
+  padding: 0;
   background: none;
   color: var(--hud-text);
 }
@@ -257,10 +260,8 @@
 .hud-death__spawn {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  width: calc(var(--hud-px) * 116);
-  padding-left: calc(var(--hud-px) * 20);
-  border-left: 1px solid var(--hud-rule);
+  align-items: stretch;
+  min-width: 0;
 }
 .hud-death__hp {
   grid-area: hp;
@@ -273,7 +274,7 @@
 }
 .hud-death__hpnum,
 .hud-death__spawnnum {
-  margin-top: calc(var(--hud-px) * 10);
+  margin: calc(var(--hud-px) * 10) 0;
   font-family: var(--bl-font-display);
   font-stretch: var(--bl-width-num);
   font-size: var(--bl-size-hud-m);
@@ -281,28 +282,32 @@
   letter-spacing: var(--bl-track-text);
   line-height: var(--bl-leading-title);
   text-transform: uppercase;
+  color: var(--hud-text);
 }
+/* Two hairlines with a 2 px fill: their health, and the respawn running out. */
 .hud-death__hpbar,
 .hud-death__spawnbar {
-  width: calc(var(--hud-px) * 90);
-  margin-top: calc(var(--hud-px) * 12);
+  width: 100%;
+  height: 1px;
+  overflow: visible;
+  background: rgba(236, 234, 230, 0.24);
   box-shadow: none;
 }
-.hud-death__hpbar > i {
-  background: var(--hud-foe);
-}
+.hud-death__hpbar > i,
 .hud-death__spawnbar > i {
-  background: var(--hud-text);
+  top: -0.5px;
+  bottom: auto;
+  height: 2px;
+  background: var(--hud-text-2);
 }
 .hud-death__foot {
   grid-area: foot;
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
   gap: calc(var(--hud-px) * 16);
-  /* Out to the panel's edges, under a hairline. */
-  margin-top: calc(var(--hud-px) * 18);
-  padding: calc(var(--hud-px) * 10) 0 calc(var(--hud-px) * 12);
+  margin-top: calc(var(--hud-px) * 16);
+  padding: calc(var(--hud-px) * 12) 0 0;
   border-top: 1px solid var(--hud-rule);
   border-radius: 0;
   background: none;
@@ -312,10 +317,10 @@
 }
 .hud-death__loadout {
   display: inline-flex;
-  align-items: center;
-  gap: calc(var(--hud-px) * 9);
+  align-items: baseline;
+  gap: calc(var(--hud-px) * 8);
   margin: 0;
-  padding: calc(var(--hud-px) * 3) calc(var(--hud-px) * 8) calc(var(--hud-px) * 3) 0;
+  padding: 0;
   border: 0;
   background: none;
   color: var(--hud-text-2);
@@ -330,8 +335,16 @@
   cursor: pointer;
   pointer-events: auto;
 }
+/* The key in brackets, quieter than the words: "[L] Change loadout". */
 .hud-death__loadout .hud-key {
-  color: var(--hud-text);
+  color: var(--hud-text-3);
+  text-transform: none;
+}
+.hud-death__loadout .hud-key::before {
+  content: '[';
+}
+.hud-death__loadout .hud-key::after {
+  content: ']';
 }
 .hud-death__loadout:hover,
 .hud-death__loadout:focus-visible {

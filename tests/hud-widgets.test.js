@@ -970,6 +970,9 @@ test('scoreboard: shown while Tab is held, teams by relationship, FFA as one tab
   assert.equal(h.dom.textOf(self), '1 Vasquez Host 10 1 1 1000 31');
   assert.equal(h.text('hud-board__map'), mapDef.name);
   assert.equal(h.text('hud-board__room'), 'Room BRAVO');
+  // v3: the score line over the tables, the player's team first (its name in the friendly colour).
+  assert.equal(h.dom.textOf(h.el('hud-board__state')), 'ALPHA 12 9 BRAVO');
+  assert.ok(!h.has('hud-board__state', 'is-hidden'));
   h.emit(EV.INPUT_ACTION, { action: 'scoreboard', down: false });
   h.frames(1);
   assert.ok(!h.has('hud-board', 'is-on'));
@@ -985,6 +988,7 @@ test('scoreboard: shown while Tab is held, teams by relationship, FFA as one tab
   h.emit(EV.INPUT_ACTION, { action: 'scoreboard', down: true });
   h.frames(1);
   assert.ok(h.has('hud-board', 'is-solo'));
+  assert.ok(h.has('hud-board__state', 'is-hidden'), 'no score line in FFA');
   assert.deepEqual(names(tables[0]), ['Marlow', 'Vasquez', 'Lindqvist', 'Okafor', 'Tanaka', 'Reyes']);
   assert.ok(tables[1].classList.contains('is-hidden'));
   h.ok();

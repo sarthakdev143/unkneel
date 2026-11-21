@@ -1,6 +1,9 @@
-// Scoreboard, shown while Tab is held. Team Deathmatch: the local player's
-// team on the left, the opposition on the right; Free-For-All: one table. The
-// rows are a fixed pool, refreshed ten times a second and only while visible.
+// Scoreboard, shown while Tab is held (v3 "gentle", owner-approved 2026-11-20): no plate. The match
+// stays in view under one even scrim, the rest of the HUD steps back, and the board is type on
+// hairlines: the map and mode, the score line ("ALPHA 34 — 29 BRAVO", yours friendly), the limit and
+// the clock; then the tables. Team Deathmatch: the local player's team on the left, the opposition on
+// the right; Free-For-All: one table. The rows are a fixed pool, refreshed ten times a second and
+// only while visible.
 
 import { EV } from '../../../../shared/events.js';
 import { TEAM, TEAM_NAMES, MODE_NAMES, MAX_PLAYERS } from '../../../../shared/constants.js';
@@ -60,8 +63,19 @@ export function createScoreboard(hud) {
   const panel = h('div', 'hud-board__panel', el);
   const top = h('div', 'hud-board__top', panel);
   const heading = h('div', 'hud-board__heading', top);
-  const setMap = textCell(h('span', 'hud-board__map', heading));
-  const setMode = textCell(h('span', 'hud-board__mode', heading));
+  const where = h('div', 'hud-board__where', heading);
+  const setMap = textCell(h('span', 'hud-board__map', where));
+  h('span', 'hud-board__slash', where, '/');
+  const setMode = textCell(h('span', 'hud-board__mode', where));
+  // The teams' score, the player's team first (team modes only).
+  const state = h('div', 'hud-board__state', heading);
+  const ownName = h('span', 'hud-board__statename is-friendly', state);
+  const setOwnName = textCell(ownName);
+  const setOwnScore = intCell(h('span', 'hud-board__statescore', state), -1);
+  h('i', 'hud-board__dash', state);
+  const setFoeScore = intCell(h('span', 'hud-board__statescore', state), -1);
+  const setFoeName = textCell(h('span', 'hud-board__statename is-hostile', state));
+  const setStateHidden = flag(state, 'is-hidden');
   const info = h('div', 'hud-board__info', top);
   const setLimit = textCell(h('span', 'hud-board__limit', info));
   const setClock = textCell(h('span', 'hud-board__clock', info));
@@ -160,6 +174,16 @@ export function createScoreboard(hud) {
       right.setCount(countStr(right.used));
     }
     right.setHidden(ffa);
+    setStateHidden(ffa);
+    if (!ffa) {
+      const totals = game.getTeamScores();
+      const ownTeam = S.team === TEAM.BRAVO ? TEAM.BRAVO : TEAM.ALPHA;
+      const foeTeam = ownTeam === TEAM.ALPHA ? TEAM.BRAVO : TEAM.ALPHA;
+      setOwnName(TEAM_NAMES[ownTeam]);
+      setFoeName(TEAM_NAMES[foeTeam]);
+      setOwnScore(totals[ownTeam - 1]);
+      setFoeScore(totals[foeTeam - 1]);
+    }
     finish(left);
     finish(right);
     const total = left.used + right.used;

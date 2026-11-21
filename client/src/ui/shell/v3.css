@@ -30,7 +30,9 @@
 }
 
 /* ------------------------------------------------------------ the type -- */
-.sh-v3__kicker {
+/* The roles are :where() rules (no weight of their own), so a screen's sheet places them, whatever
+   order the sheets load in. */
+:where(.sh-v3__kicker) {
   font-family: var(--bl-font-display);
   font-stretch: var(--bl-width-item);
   font-size: var(--bl-size-label);
@@ -41,7 +43,7 @@
   white-space: nowrap;
   color: var(--sh-v-ink-3);
 }
-.sh-v3__title {
+:where(.sh-v3__title) {
   margin: calc(8 * var(--u)) 0 0 calc(-2 * var(--u));
   font-family: var(--bl-font-display);
   font-stretch: var(--bl-width-title);
@@ -54,7 +56,7 @@
   color: var(--sh-v-ink);
 }
 /* A sentence: what something does, in the quiet ink. */
-.sh-v3__sub {
+:where(.sh-v3__sub) {
   margin: 0;
   font-family: var(--bl-font-body);
   font-stretch: var(--bl-width-text);
@@ -66,7 +68,7 @@
   color: var(--sh-v-ink-3);
 }
 /* A small sentence: a row's value, a note, a figure's caption. */
-.sh-v3__note {
+:where(.sh-v3__note) {
   margin: 0;
   font-family: var(--bl-font-body);
   font-stretch: var(--bl-width-text);
@@ -77,7 +79,7 @@
   text-transform: none;
   color: var(--sh-v-ink-3);
 }
-.sh-v3__rule {
+:where(.sh-v3__rule) {
   flex: none;
   width: 100%;
   margin: calc(8 * var(--u)) 0 calc(4 * var(--u));
