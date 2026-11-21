@@ -828,6 +828,25 @@
 .sh-gentle__row--key::before {
   top: calc(9 * var(--u));
 }
+/* While a pad is present, its fixed button stands in quiet words before a row's keys. */
+.sh-gentle__pad {
+  display: none;
+  min-width: calc(76 * var(--u));
+  margin-right: calc(4 * var(--u));
+  text-align: right;
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-line);
+  text-transform: none;
+  white-space: nowrap;
+  color: var(--g-ink-3);
+}
+.sh-gentle__keylist.has-pad .sh-gentle__pad {
+  display: inline;
+}
 /* Keys: notched hairline caps, no fill; each one is pressed to change it. */
 .sh-gentle__keys {
   display: flex;

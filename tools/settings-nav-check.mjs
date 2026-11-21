@@ -199,6 +199,7 @@ await open('controls');
 check('Controls: no key hint that is not a button', (await deadHints()).length === 0, (await deadHints()).join(','));
 check('Controls opens on the list itself, on Fire', (await active()) === 'fire', await active());
 check('The groups: Combat first, then Movement, Weapons, Interface, Hold or toggle', (await page.evaluate(() => [...document.querySelectorAll('.sh-modal--controls .sh-gentle__group')].map((g) => g.textContent).join('|'))) === 'Combat|Movement|Weapons|Interface|Hold or toggle');
+check('A pad present: its fixed buttons stand before the keys (Reload: X)', (await page.evaluate(() => document.querySelector('.sh-modal--controls [data-row="reload"] .sh-gentle__pad')?.textContent)) === 'X');
 check('Reload is on the first view, unscrolled', await page.evaluate(() => {
   const r = document.querySelector('.sh-modal--controls [data-row="reload"]').getBoundingClientRect();
   const w = document.querySelector('.sh-modal--controls .sh-gentle__win').getBoundingClientRect();

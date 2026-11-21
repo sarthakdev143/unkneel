@@ -760,3 +760,22 @@ test('settings and controls: opened over a playing flyover, the page holds that 
     delete doc.querySelector;
   }
 });
+
+test('controls: while a pad is present, each row shows its fixed pad button before its keys; without one, none', opts, async () => {
+  const { createControlsPanel } = await import('../client/src/ui/shell/panelControls.js');
+  const { ctx } = controlsCtx(await bindingRows());
+  const panel = createControlsPanel(ctx, shell);
+  panel.show();
+  const pad = (id) => panel.el.querySelector(`[data-row="${id}"]`).querySelector('.sh-gentle__pad').textContent;
+  const list = panel.el.querySelector('.sh-gentle__keylist');
+  assert.equal(list.classList.contains('has-pad'), false);
+  assert.equal(pad('reload'), '', 'no pad: no pad buttons');
+  win.fire('gamepadconnected', { gamepad: { index: 1 } });
+  assert.equal(list.classList.contains('has-pad'), true, 'a pad comes: its buttons show');
+  assert.deepEqual(['forward', 'jump', 'crouch', 'sprint', 'ads', 'fire', 'reload', 'leanLeft', 'leanRight', 'look', 'pause', 'weapon1'].map(pad), ['Left stick', 'A', 'B', 'L3', 'LT', 'RT', 'X', 'LB', 'RB', 'Right stick', 'Start', '']);
+  win.fire('gamepaddisconnected', { gamepad: { index: 1 } });
+  assert.equal(list.classList.contains('has-pad'), false, 'and go with it');
+  assert.equal(pad('reload'), '');
+  panel.hide();
+  panel.dispose();
+});

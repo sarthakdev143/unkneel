@@ -389,6 +389,19 @@ export function capLabel(code, label) {
   return label || code;
 }
 
+/**
+ * The pad's fixed button for each action (CONTRACT 7.8's gamepad table, input/math.js gamepadFrame):
+ * shown beside a row's keys while a pad is present. An action no button drives has none.
+ */
+export const PAD_BUTTONS = Object.freeze({
+  forward: 'Left stick', left: 'Left stick', back: 'Left stick', right: 'Left stick', look: 'Right stick',
+  fire: 'RT', ads: 'LT', jump: 'A', crouch: 'B', reload: 'X', swap: 'Y', sprint: 'L3', melee: 'R3',
+  leanLeft: 'LB', leanRight: 'RB', lethal: 'D-pad up', tactical: 'D-pad down', pause: 'Start', scoreboard: 'Back',
+});
+
+/** The pad button of a Controls row ('' for none). */
+export const padButton = (row) => PAD_BUTTONS[row.actions?.[0]?.action || row.id] || '';
+
 /** The groups holding a key that triggers two actions: each carries a dot. */
 export function conflictGroups(groups) {
   const out = new Set();

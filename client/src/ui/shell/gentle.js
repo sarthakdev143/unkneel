@@ -66,9 +66,11 @@ function createGround() {
       const loop = flyoverFor(map);
       living.set(loop);
       living.setActive(!!map);
-      // The flyover fades in from the dark ground. The map's key art stands in only where no loop
-      // will play (no file, less motion or data asked for, or it has not come after a moment): a
-      // still crossfading under the drone shot would show two pictures at once.
+      // The flyover fades in over the frame the screen's own flyover was showing as the page opened
+      // (the hold), so opening the page never cuts to black while its file starts; the hold goes once
+      // the flyover covers it. With nothing held, the flyover fades in from the dark ground, and the
+      // map's key art stands in only where no loop will play (no file, less motion or data asked for,
+      // or it has not come after a moment).
       clearTimeout(still);
       art.set(null);
       if (!map) {
