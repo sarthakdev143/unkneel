@@ -603,7 +603,8 @@ export function careerRows(stats) {
 export function unlockNote(state, level, config) {
   const unset = signInUnset(config);
   if (state === 'locked') return unset ? `Unlocks at level ${level}` : `Level ${level}`;
-  if (state === 'held') return unset ? 'Progress is kept on this browser' : 'Sign in to keep';
+  // Held: a guest with no row yet (it has earned nothing, I1) reached the level but owns only what it wears.
+  if (state === 'held') return 'Play a match to wear it';
   if (state === 'equipped') return 'Equipped';
   return '';
 }
@@ -734,6 +735,25 @@ export function slotSaver(save, { wait = 1200, timers = { setTimeout: (fn, ms) =
  * second device never overwrites the server's slot 1 with its local kit. A slot tab puts that slot's
  * saved loadout in use, or, while it is empty, its default (LOADOUT_SLOT_DEFAULTS: 2 CQB, 3 Recon).
  */
+/**
+ * Closing the top panel in a match (CONTRACT 9.12): the loadout board closed while the local player is
+ * dead closes every panel, back to the death card (the held respawn follows), never to the Pause it
+ * was opened from. @param {string|null} top @param {{inMatch: boolean, dead: boolean}} at
+ * @returns {'all'|'top'}
+ */
+export function closeScope(top, at) {
+  return top === 'loadout' && at.inMatch && at.dead ? 'all' : 'top';
+}
+
+/**
+ * A respawn after a death (not a pre-round re-equip) with the loadout board anywhere in the stack
+ * closes every panel: a player is never alive behind the board (the hold's cap, or a release that lost
+ * the race). @param {string[]} stack @param {{inMatch: boolean, afterDeath: boolean}} at
+ */
+export function closesOnSpawn(stack, at) {
+  return at.inMatch && at.afterDeath && stack.includes('loadout');
+}
+
 export function createSlotModel() {
   let index = 0;
   /** Has this page's profile had its slot picked, and as which kind? (A guest who signs in is synced again, as the account; a rename is not.) */

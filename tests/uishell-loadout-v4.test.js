@@ -65,7 +65,13 @@ async function withBoard({ profile = { kind: 'guest', level: 1 }, config = { goo
   let closed = 0;
   const slots = mod.model.createSlotModel();
   slots.sync(prof, loadout);
-  const panel = mod.loadout.createLoadoutPanel(ctx, { closePanel: () => closed++, loadoutSlots: slots });
+  const panel = mod.loadout.createLoadoutPanel(ctx, {
+    closePanel: (byUser) => {
+      closed++;
+      sent.push(['close', byUser]);
+    },
+    loadoutSlots: slots,
+  });
   dom.doc.body.append(panel.el);
   const keys = mod.keys.createKeys({ roots: [panel.el], scope: () => panel.el, onEscape: () => panel.onEscape?.() || false, onMove() {} });
   keys.setActive(true);
@@ -118,7 +124,8 @@ test('arsenal: every glyph is a Phosphor icon (one family, one weight); no hand-
     assert.ok(svgs.length > 0);
     for (const svg of svgs) assert.ok(svg.classList.contains('sh-ph'), svg.className);
   });
-  const licence = readFileSync(new URL('../client/src/ui/shell/phosphor/LICENSE', import.meta.url), 'utf8');
+  // One copy, where the build ships it (client/public is copied as is): licenses/phosphor.txt.
+  const licence = readFileSync(new URL('../client/public/licenses/phosphor.txt', import.meta.url), 'utf8');
   assert.match(licence, /MIT License/);
   assert.match(licence, /Phosphor Icons/);
 });
@@ -421,24 +428,28 @@ test('the death card door to the board reads as a button at first sight: a frame
   assert.match(sheet, /\.hud-death__loadout\.is-prompt \.hud-key\s*\{[^}]*border:\s*1px solid/);
 });
 
-test('arsenal from the death card: the respawn never closes the board under the player (the change applies at the next spawn); the board then says so and lights ‹ BACK', opts, async () => {
-  await withBoard({ inMatch: true, state: 'live', alive: false }, async ({ dom, panel, q, sent, events }) => {
-    assert.equal(textOf(q('.sh-arsenal__note')), 'Applies at next spawn');
-    events.emit(EV.LOCAL_SPAWNED, { x: 0, y: 0, z: 0, yaw: 0, loadout: KIT });
-    assert.equal(textOf(q('.sh-arsenal__note')), 'You are back in the match. ‹ Back to play.');
-    assert.ok(q('.sh-arsenal__back').classList.contains('is-cue'), '‹ BACK lit: the way back to play');
+test('arsenal while dead (the respawn held): a card goes out, then the board closes by the click (the spawn follows); a tab only switches; the line says so', opts, async () => {
+  await withBoard({ inMatch: true, state: 'live', alive: false, profile: { kind: 'guest', level: 6 } }, async ({ dom, q, sent }) => {
+    assert.equal(textOf(q('.sh-arsenal__note')), 'Pick a weapon to respawn with it');
+    dom.tap(q('.sh-tab[data-slot="1"]'));
+    assert.equal(sent.filter(([k]) => k === 'close').length, 0, 'a tab switches the kit; the board stays');
+    sent.length = 0;
     dom.tap(card(q, 'longbow'));
-    assert.deepEqual(sent, [[EV.UI_SET_LOADOUT, { primary: 'longbow', secondary: 'p9', tactical: 'flash' }]], 'a click after the respawn still lands on the board');
-    assert.equal(textOf(q('.sh-arsenal__note')), 'Applies at next spawn');
-    panel.hide();
-    panel.show();
-    assert.equal(q('.sh-arsenal__back').classList.contains('is-cue'), false, 'a new visit starts plain');
+    assert.deepEqual(sent.map(([k]) => k), [EV.UI_SET_LOADOUT, 'close'], 'the pick first, then the close');
+    assert.equal(sent[1][1], true, 'closed by the player: the click takes the mouse back');
   });
-  // Opened alive (the Pause, the pre-round): a pre-round re-equip (also LOCAL_SPAWNED) says nothing new.
-  await withBoard({ inMatch: true, state: 'live', alive: true }, async ({ q, events }) => {
-    events.emit(EV.LOCAL_SPAWNED, { x: 0, y: 0, z: 0, yaw: 0, loadout: KIT });
+  // Alive (the Pause, the pre-round): a pick stays on the board, as before.
+  await withBoard({ inMatch: true, state: 'live', alive: true }, async ({ dom, q, sent }) => {
     assert.equal(textOf(q('.sh-arsenal__note')), 'Applies at next spawn');
+    dom.tap(card(q, 'longbow'));
+    assert.deepEqual(sent.map(([k]) => k), [EV.UI_SET_LOADOUT]);
+  });
+  // Home: no match, nothing closes.
+  await withBoard({}, async ({ dom, q, sent }) => {
+    dom.tap(card(q, 'longbow'));
+    assert.equal(sent.filter(([k]) => k === 'close').length, 0);
   });
   const shell = readFileSync(new URL('../client/src/ui/shell/index.js', import.meta.url), 'utf8');
-  assert.doesNotMatch(shell, /on\(EV\.LOCAL_SPAWNED[\s\S]{0,160}closePanel/, 'the shell no longer closes the loadout on a respawn');
+  assert.match(shell, /closesOnSpawn\(/, 'the shell closes the board at a real respawn');
+  assert.match(shell, /closeScope\(/, 'and closes every panel when the board closes while dead');
 });

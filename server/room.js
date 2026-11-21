@@ -332,6 +332,18 @@ export class Room {
     return null;
   }
 
+  /**
+   * A dead player on the loadout board holds its respawn (CONTRACT 9.12): honoured only while that
+   * player is dead in a match with loadouts (not Gun Game), cleared at its spawn, and never past
+   * RESPAWN_HOLD_MAX after the death (stepRegenAndRespawn). Anything else is ignored, without an error.
+   * @param {number} id @param {boolean} on
+   */
+  holdRespawn(id, on) {
+    const mp = this.match?.players.get(id);
+    if (!mp || !mp.hasEntity || this.settings.mode === 'gungame') return;
+    mp.holdRespawn = on === true && !mp.state.alive;
+  }
+
   updateSettings(id, patch) {
     if (id !== this.hostId) return fail(ERR.NOT_HOST);
     if (this.phase !== 'lobby') return fail(ERR.NOT_ALLOWED, 'Settings are locked during a match.');

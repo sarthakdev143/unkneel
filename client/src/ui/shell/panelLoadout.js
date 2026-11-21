@@ -42,7 +42,8 @@ const DIRS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 
 /** The accent frame's draw-on (loadout.css sh-arsenal-draw), a little longer. */
 const DRAW_MS = 320;
 const MATCH_NOTE = 'Applies at next spawn';
-const BACK_IN_NOTE = 'You are back in the match. ‹ Back to play.';
+/** Dead (the respawn is held while the board is up, CONTRACT 9.12): a pick spawns the player with it. */
+const DEAD_NOTE = 'Pick a weapon to respawn with it';
 const sentence = (caps) => caps.charAt(0) + caps.slice(1).toLowerCase();
 
 /** Scrolls a sideways strip so the target stands inside it (the focus moves without scrolling). */
@@ -74,8 +75,6 @@ export function createLoadoutPanel(ctx, shell) {
   let tryFinish = null;
   let pendingFinish = null;
   let detailsOpen = false;
-  /** Opened while dead (the death card): the respawn leaves it open and lights the way back to play. */
-  let openedDead = false;
   let modelKey = '';
   const reduceMotion = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
   const spinRate = () => (reduceMotion && reduceMotion.matches ? 0 : 0.45);
@@ -331,7 +330,17 @@ export function createLoadoutPanel(ctx, shell) {
     // The item's own mechanism (audio: a charging handle, a bolt, a pin), and the accent frame drawn on.
     ctx.events.emit(EV.UI_SOUND, { id: 'equip', item: id });
     if (card) drawFrame(card);
-    if (inMatch) setText(note, MATCH_NOTE);
+    if (inMatch) setText(note, matchNote());
+    // Dead: the respawn waits for this board; the pick is made, so the board closes and the player
+    // spawns with it (the click takes the mouse back: closed by the player).
+    if (dead()) shell.closePanel(true);
+  }
+  /** In a match with the local player dead: the respawn is held while the board is up. */
+  function dead() {
+    return inMatch && ctx.game?.getLocalView?.()?.alive === false;
+  }
+  function matchNote() {
+    return dead() ? DEAD_NOTE : MATCH_NOTE;
   }
   function drawFrame(card) {
     card.frame.classList.remove('is-drawing');
@@ -395,14 +404,14 @@ export function createLoadoutPanel(ctx, shell) {
     }
     if (i === slots.index) {
       requestSound(t.el, 'tick');
-      setText(note, inMatch ? MATCH_NOTE : '');
+      setText(note, inMatch ? matchNote() : '');
       return;
     }
     saver.flush();
     const picked = slots.pick(i, profileOf());
     if (!picked) return;
     requestSound(t.el, 'toggle');
-    setText(note, inMatch ? MATCH_NOTE : '');
+    setText(note, inMatch ? matchNote() : '');
     applySaved(picked.apply);
     paintTabs();
   }
@@ -503,12 +512,6 @@ export function createLoadoutPanel(ctx, shell) {
     modelKey = '';
     refreshHero();
   });
-  const offSpawn = ctx.events.on(EV.LOCAL_SPAWNED, () => {
-    if (!mounted || !inMatch || !openedDead) return;
-    openedDead = false;
-    setText(note, BACK_IN_NOTE);
-    setClass(back, 'is-cue', true);
-  });
   const off = ctx.events.on(EV.LOADOUT_CHANGED, (p) => {
     // An account's change goes into the slot in use, once that slot is known (a guest's slot 1 is
     // never sent); back to the saved copy, nothing is saved.
@@ -540,11 +543,9 @@ export function createLoadoutPanel(ctx, shell) {
       const state = ctx.app?.getState?.();
       setText(backWord, inMatch ? 'Back' : state === 'lobby' ? 'Room' : 'Home');
       setClass(el, 'sh-arsenal--match', inMatch);
-      openedDead = inMatch && ctx.game?.getLocalView?.()?.alive === false;
-      setClass(back, 'is-cue', false);
       viewport.hidden = inMatch;
       finish.hidden = inMatch;
-      setText(note, inMatch ? MATCH_NOTE : '');
+      setText(note, inMatch ? matchNote() : '');
       setText(finishNote, '');
       setDetails(false);
       // A profile the shell has not synced yet (a test, the viewer): the slot is picked now.
@@ -581,7 +582,6 @@ export function createLoadoutPanel(ctx, shell) {
       saver.flush();
       off();
       offProfile();
-      offSpawn();
       stage.dispose();
     },
   };

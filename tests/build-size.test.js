@@ -286,3 +286,10 @@ test('soldier preload hrefs in the built index.html are the urls the loader requ
   assert.deepEqual([...preloads].sort(), [...requested].sort());
   assert.equal(soldierPreloadHrefs(html, '?classicsoldier=1').length, 0, '?classicsoldier=1 preloads nothing');
 });
+
+test('the build ships the Phosphor icons’ MIT licence at licenses/phosphor.txt (the icons on the loadout board)', async () => {
+  const text = await readFile(join(DIST, 'licenses', 'phosphor.txt'), 'utf8');
+  assert.match(text, /MIT License/);
+  assert.match(text, /Phosphor Icons/);
+  assert.match(text, /Copyright \(c\) 2023 Phosphor Icons/);
+});

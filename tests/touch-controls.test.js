@@ -75,9 +75,13 @@ test('mobile touch controls use icon buttons, two FIRE targets, and the weapon p
   try {
     assert.equal(h.buttons.filter((button) => button.getAttribute('data-touch-action') === 'fire').length, 2);
     assert.equal(h.buttons.filter((button) => button.getAttribute('data-touch-action') === 'swap').length, 1);
+    const label = (action) => h.buttons.find((b) => b.getAttribute('data-touch-action') === action)?.getAttribute('aria-label');
+    assert.deepEqual([label('lethal'), label('tactical')], ['Frag', 'Tactical']);
     for (const button of h.buttons) {
       assert.ok(button.getAttribute('aria-label'), 'controls keep accessible names');
       assert.equal(button.textContent, '', 'button labels are not drawn over the view');
+      // The loadout's words (CONTRACT 9.12 glossary): the Frag and the Tactical, never "grenade" kinds.
+      assert.doesNotMatch(button.getAttribute('aria-label'), /grenade/i);
       if (!button.classList.contains('hud-touch__button--swap-target')) {
         assert.ok(button.children.some((child) => child.tagName === 'SVG'), `${button.getAttribute('aria-label')} has an inline icon`);
       }

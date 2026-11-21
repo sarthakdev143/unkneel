@@ -180,10 +180,9 @@ test('callsign: an empty field becomes Operator-NNNN; a typed invalid name is th
 
 test('unlockNote: no sign-in copy when Google is not configured', async () => {
   const { unlockNote } = await import('../client/src/ui/shell/model.js');
-  assert.equal(unlockNote('held', 5), 'Sign in to keep');
-  assert.equal(unlockNote('held', 5, { google: 'g' }), 'Sign in to keep');
+  // Held is a guest with no row yet (I1): its first match keeps its picks, with or without sign-in.
+  for (const config of [undefined, { google: 'g' }, { google: '' }]) assert.equal(unlockNote('held', 5, config), 'Play a match to wear it');
   assert.equal(unlockNote('locked', 12, { google: 'g' }), 'Level 12');
-  assert.equal(unlockNote('held', 5, { google: '' }), 'Progress is kept on this browser');
   assert.equal(unlockNote('locked', 12, { google: '' }), 'Unlocks at level 12');
   assert.equal(unlockNote('equipped', 1, { google: '' }), 'Equipped');
 });

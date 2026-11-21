@@ -8,6 +8,7 @@ import { connectClient } from '../client/src/game/dev/harness.js';
 import { findNearMiss, NEAR_MISS_RADIUS } from '../client/src/game/serverEvents.js';
 import { clipShotOnPlayers, createClipResults } from '../client/src/game/tracerClip.js';
 import { EV } from '../shared/events.js';
+import { C2S } from '../shared/protocol.js';
 import { BUTTON, TICK_MS, TEAM, PFLAG, HIT_KIND, ZONE, RAY, SNAPSHOT_EVERY, DT, RESPAWN_DELAY } from '../shared/constants.js';
 import { createShotEvent } from '../shared/simEvents.js';
 import { loadMap } from '../shared/maps/index.js';
@@ -497,4 +498,40 @@ test('lag compensation contract: cmd.rt is exactly the moment the drawn remote p
     assert.ok(worst < 0.02, `${label}: drawn within 2 cm of where the server had the player at cmd.rt (worst ${worst.toFixed(4)} m at ${speed.toFixed(1)} m/s)`);
     assert.equal(c.stats().starves, 0);
   }
+});
+
+test('the respawn hold: the board up while dead sends holdRespawn on, its close off (after the pick); a new death sends it again', { skip: needSim }, () => {
+  const c = connectClient({ createGame, world, mapDef });
+  const holds = () => c.link.sent.filter((m) => m.t === C2S.HOLD_RESPAWN).map((m) => m.on);
+  const board = (up) => c.h.events.emit(EV.UI_PANEL_CHANGED, { panel: up ? 'loadout' : null, blocking: up });
+  board(true);
+  board(false);
+  assert.deepEqual(holds(), [], 'alive: the board holds nothing');
+  c.server.kill(1, 2);
+  c.run(8);
+  assert.equal(c.h.count(EV.LOCAL_DIED), 1);
+  board(true);
+  board(true);
+  assert.deepEqual(holds(), [true], 'dead with the board up: held, sent once');
+  c.h.events.emit(EV.UI_SET_LOADOUT, { loadout: { primary: 'longbow', secondary: 'p9', tactical: 'flash' } });
+  board(false);
+  assert.deepEqual(c.link.sent.slice(-2).map((m) => m.t), [C2S.SET_LOADOUT, C2S.HOLD_RESPAWN], 'the pick goes out before the release, so the spawn carries it');
+  assert.deepEqual(holds(), [true, false]);
+  // Back to play; the board opened alive, then a death under it: held at that death.
+  c.server.spawn(1);
+  c.run(12);
+  board(true);
+  assert.deepEqual(holds(), [true, false]);
+  c.server.kill(1, 2);
+  c.run(8);
+  assert.deepEqual(holds(), [true, false, true], 'a death with the board up holds');
+  // The spawn (at the cap) ends the hold on the server; the next death sends it again.
+  c.server.spawn(1);
+  c.run(12);
+  board(false);
+  assert.deepEqual(holds(), [true, false, true], 'nothing to release after the spawn');
+  c.server.kill(1, 2);
+  c.run(8);
+  board(true);
+  assert.deepEqual(holds(), [true, false, true, true]);
 });

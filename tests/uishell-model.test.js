@@ -686,3 +686,15 @@ test('nextUnlock (B6): the first unlock past the level the XP reaches, and the X
   assert.equal(nextUnlock(totalXpFor(LEVEL_MAX)), null, 'nothing left');
   assert.equal(nextUnlock(-50).level, 2, 'below zero reads as level 1');
 });
+
+test('held respawn (CONTRACT 9.12): the board closed while dead closes every panel (back to the death card, never the Pause); a real respawn closes them all too', async () => {
+  const { closeScope, closesOnSpawn } = await import('../client/src/ui/shell/model.js');
+  assert.equal(closeScope('loadout', { inMatch: true, dead: true }), 'all');
+  assert.equal(closeScope('loadout', { inMatch: true, dead: false }), 'top', 'alive (the Pause): back to the Pause');
+  assert.equal(closeScope('loadout', { inMatch: false, dead: true }), 'top', 'Home');
+  assert.equal(closeScope('settings', { inMatch: true, dead: true }), 'top');
+  assert.equal(closesOnSpawn(['pause', 'loadout'], { inMatch: true, afterDeath: true }), true, 'never alive behind the board');
+  assert.equal(closesOnSpawn(['loadout'], { inMatch: true, afterDeath: false }), false, 'a pre-round re-equip (no death) leaves it');
+  assert.equal(closesOnSpawn(['pause'], { inMatch: true, afterDeath: true }), false, 'the Pause alone is the player\u2019s own');
+  assert.equal(closesOnSpawn(['loadout'], { inMatch: false, afterDeath: true }), false);
+});

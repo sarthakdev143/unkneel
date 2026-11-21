@@ -185,6 +185,12 @@ test('profile v3: Down from the last line reaches the support link (a button); S
   });
   await withProfile({ profile: { kind: 'guest', level: 6, streakDays: 2 }, config: { google: 'g', support: '' } }, async ({ dom, q, opened }) => {
     assert.equal(textOf(q('.sh-prof__who')), 'Level 6 · Guest · Day 2 streak');
+  });
+  // A guest wears a title as an account does: the header shows it.
+  await withProfile({ profile: { kind: 'guest', level: 6, streakDays: 2, equipped: { camo: 'stock', card: 'card_basic', title: 't_rifleman' } }, config: { google: 'g', support: '' } }, async ({ q }) => {
+    assert.equal(textOf(q('.sh-prof__who')), 'Level 6 · Rifleman · Day 2 streak');
+  });
+  await withProfile({ profile: { kind: 'guest', level: 6, streakDays: 2 }, config: { google: 'g', support: '' } }, async ({ dom, q, opened }) => {
     assert.equal(shown(q('.sh-prof__signout')), false);
     assert.equal(shown(q('.sh-prof__support')), false, 'no support page: no link');
     for (let i = 0; i < 3; i++) dom.press('ArrowDown');

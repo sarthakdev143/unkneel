@@ -197,6 +197,20 @@ test('signInGoogle: a returning account on a new device merges that new guest in
   assert.equal(row.lastLoginDay, 9);
 });
 
+test('signInGoogle: an account that has its own finish, title and loadouts keeps them over the picks of the guest it absorbs', async () => {
+  const t = await testAccounts();
+  const first = await t.accounts.signInGoogle(credential(t));
+  const mine = { equipped: { camo: 'slate', title: 't_operator' }, loadouts: [{ primary: 'kr7', secondary: 'p9', tactical: 'flash' }] };
+  t.store.updateProfile(first.profileId, { xp: 5000, ...mine });
+  const device = fakeConn();
+  const { guestToken } = t.accounts.bindHello(device);
+  t.store.updateProfile(t.accounts.ensureProfile(device), { xp: 300, equipped: { camo: 'sand', title: 't_rifleman' }, loadouts: [{ primary: 'longbow', secondary: 'judge', tactical: 'smoke' }] });
+  await t.accounts.signInGoogle(credential(t), guestToken);
+  const row = t.store.getProfile(first.profileId);
+  assert.deepEqual(row.equipped, mine.equipped, 'the account’s own finish and title win');
+  assert.deepEqual(row.loadouts, mine.loadouts, 'and its own loadouts');
+});
+
 test('rebindGuest: two connections of one guest both become the account and both get a profile; another guest is untouched', async () => {
   const t = await testAccounts();
   const a = fakeConn();

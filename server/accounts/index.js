@@ -300,7 +300,9 @@ export function createAccounts({
     return {
       kind: row.kind, name: row.name, xp: row.xp, level: info.level, into: info.into, need: info.need, heldXp: row.heldXp,
       equipped: equippedOf(row, info.level),
-      owned: UNLOCKS.filter((u) => u.level <= info.level).map((u) => u.id),
+      // A guest with no row yet (it has earned nothing: I1) has nothing to keep a pick in, so it owns
+      // only what it wears; its first match that earns something makes the row.
+      owned: UNLOCKS.filter((u) => u.level <= info.level && (row.id > 0 || DEFAULT_EQUIPPED[u.kind] === u.id)).map((u) => u.id),
       loadouts: row.loadouts || [],
       loadoutSlots: loadoutSlotsFor(info.level),
       challenges: challengeViews(row, now),
@@ -634,8 +636,9 @@ export function createAccounts({
       const level = row ? levelInfo(row.xp).level : 1;
       const u = id && Object.hasOwn(UNLOCK_BY_ID, id) ? UNLOCK_BY_ID[id] : null;
       if (id && (!u || u.kind !== kind || u.level > level)) return notAllowed('Not unlocked yet.');
-      // A guest that has earned nothing yet wears the defaults, all level 1 allows: nothing to keep.
-      if (!row) return null;
+      // A guest that has earned nothing yet has no row to keep a pick in (I1): what it wears already is
+      // fine, anything else waits for its first match.
+      if (!row) return (DEFAULT_EQUIPPED[kind] || '') === id ? null : notAllowed('Play a match first to wear that.');
       // Already so: nothing to write, nothing to tell anyone (I2).
       if ((row.equipped[kind] || '') === id) return null;
       if (!takeWrite(row.id)) return TOO_MANY_WRITES;

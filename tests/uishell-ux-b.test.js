@@ -335,7 +335,9 @@ test('B11: a tile in the post-match list says EQUIPPED for an equipped unlock', 
     assert.equal(all(tile.el, 'sh-utile__note')[0].textContent, 'Held');
     const plain = unlockTile();
     plain.update(UNLOCK_BY_ID.olive, 'held', { google: '' });
-    assert.equal(all(plain.el, 'sh-utile__note')[0].textContent, 'Progress is kept on this browser', 'other lists keep their notes');
+    assert.equal(all(plain.el, 'sh-utile__note')[0].textContent, 'Play a match to wear it', 'a guest with no row yet (I1): the Profile says what it takes');
+    plain.update(UNLOCK_BY_ID.t_recruit, 'held', { google: 'g' });
+    assert.equal(all(plain.el, 'sh-utile__note')[0].textContent, 'Play a match to wear it', 'with or without sign-in');
   });
 });
 

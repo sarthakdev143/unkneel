@@ -90,8 +90,8 @@ export function detailRows(def) {
 /**
  * What a finish swatch shows and does for this player. The server lets a profile wear what its level
  * has unlocked (one finish for every weapon, `equipped.camo`), an account's or a guest's alike (it
- * keeps both rows and their XP). A view that lists nothing owned for a guest (`held`) is still
- * wearable: the server gates by level.
+ * keeps both rows and their XP). A guest with no row yet (`held`: it has earned nothing, I1) owns only
+ * what it wears, so the rest is not wearable until its first match.
  * @param {{id: string, name: string, level: number}} unlock a camo
  * @param {any} profile @param {{google?: string}|null} config
  * @returns {{id: string, name: string, state: 'equipped'|'owned'|'held'|'locked', wearable: boolean, mark: ''|'check'|'lock'|'account', tag: string, note: string}}
@@ -104,7 +104,8 @@ export function finishView(unlock, profile, config) {
   const base = { id: unlock.id, name: unlock.name, state };
   if (state === 'equipped') return { ...base, wearable: true, mark: 'check', tag: '', note: '' };
   if (state === 'owned') return { ...base, wearable: true, mark: '', tag: '', note: '' };
-  if (state === 'held') return { ...base, wearable: true, mark: '', tag: '', note: '' };
+  // A guest with no row yet (I1) owns only what it wears: the rest waits for its first match.
+  if (state === 'held') return { ...base, wearable: false, mark: 'lock', tag: '', note: 'Play a match to wear it' };
   return { ...base, wearable: false, mark: 'lock', tag: String(unlock.level), note: `Unlocks at level ${unlock.level}` };
 }
 

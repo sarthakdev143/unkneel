@@ -33,6 +33,20 @@ export function createSession(g) {
   const ROOM_REFUSALS = new Set([ERR.NAME_INVALID, ERR.ROOM_NOT_FOUND, ERR.ROOM_FULL, ERR.ALREADY_IN_ROOM, ERR.SERVER_FULL, ERR.RATE_LIMIT, ERR.NOT_ALLOWED, ERR.MAP_UNAVAILABLE, ERR.BAD_SETTINGS]);
 
   const send = (type, fields) => (g.offline ? false : ctx.net?.send(encode(type, fields)));
+  /**
+   * The respawn held while the local player is dead and the loadout board is up (CONTRACT 9.12): one
+   * place decides it, and only a change is sent. The server (or the offline authority) clears its
+   * side at the spawn, so the mirror is reset there and when the match ends.
+   */
+  let boardUp = false;
+  let holding = false;
+  function syncHold() {
+    const want = boardUp && g.localDead && !!g.match;
+    if (want === holding) return;
+    holding = want;
+    if (g.offline) g.authority?.holdRespawn?.(want);
+    else if (g.room) send(C2S.HOLD_RESPAWN, { on: want });
+  }
   const sortScores = (rows) => rows.slice().sort((a, b) => b.score - a.score || a.id - b.id);
   const findIn = (list, id) => {
     for (let i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
@@ -40,6 +54,7 @@ export function createSession(g) {
   };
 
   function resetMatchState() {
+    holding = false;
     g.match = null;
     g.result = null;
     g.phase = -1;
@@ -310,6 +325,15 @@ export function createSession(g) {
     on(EV.UI_START_MATCH, () => send(C2S.START_MATCH));
     on(EV.UI_KICK, (p) => send(C2S.KICK, { id: p.id }));
     on(EV.UI_CHAT_SEND, (p) => send(C2S.CHAT, { text: p.text, team: !!p.team }));
+    on(EV.UI_PANEL_CHANGED, (p) => {
+      boardUp = !!p && p.panel === 'loadout';
+      syncHold();
+    });
+    on(EV.LOCAL_DIED, syncHold);
+    on(EV.LOCAL_SPAWNED, () => {
+      holding = false;
+      syncHold();
+    });
     on(EV.UI_SET_LOADOUT, (p) => {
       const loadout = sanitizeLoadout(p.loadout);
       ctx.settings.set('loadout', loadout);

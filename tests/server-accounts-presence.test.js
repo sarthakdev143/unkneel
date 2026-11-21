@@ -99,6 +99,12 @@ test('equip: an account equips an owned camo and the roster shows it; a guest eq
   // (no row, level 1) it may wear Stock, which is what it wears: nothing to keep.
   g.send(C2S.EQUIP, { kind: 'camo', id: 'stock' });
   assert.deepEqual(g.conn.errors, []);
+  // Its row waits for its first match that earns something (I1), so a level-1 pick it does not wear
+  // (the Recruit title) could not be kept: its view does not offer it, and a send of it is refused.
+  assert.deepEqual(t.accounts.profileView(g.conn.identity).owned.sort(), ['card_basic', 'stock'], 'only what it wears');
+  g.send(C2S.EQUIP, { kind: 'title', id: 't_recruit' });
+  assert.deepEqual(g.conn.errors.at(-1), { code: ERR.NOT_ALLOWED, message: 'Play a match first to wear that.' });
+  g.conn.errors.length = 0;
   g.send(C2S.EQUIP, { kind: 'camo', id: 'sand' });
   assert.deepEqual(g.conn.errors.at(-1), { code: ERR.NOT_ALLOWED, message: 'Not unlocked yet.' }, 'Sand is level 3');
   const guestRow = t.store.createGuest(g.conn.identity.guestId, t.clock.now);

@@ -50,6 +50,7 @@ export const C2S = Object.freeze({
   SET_READY: 'setReady',
   PLAY_AGAIN: 'playAgain',
   BACK_TO_ROOM: 'backToRoom',
+  HOLD_RESPAWN: 'holdRespawn',
 });
 /** Server -> client message types. */
 export const S2C = Object.freeze({
@@ -621,6 +622,7 @@ const CLIENT_CHECKS = {
   [C2S.SET_READY]: (m) => (typeof m.ready === 'boolean' ? null : 'ready: boolean required'),
   [C2S.PLAY_AGAIN]: (m) => (typeof m.name !== 'string' ? 'name: string required' : m.loadout !== undefined && !isObj(m.loadout) ? 'loadout: object expected' : null),
   [C2S.BACK_TO_ROOM]: () => null,
+  [C2S.HOLD_RESPAWN]: (m) => (typeof m.on === 'boolean' ? null : 'on: boolean required'),
 };
 
 /**

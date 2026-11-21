@@ -148,6 +148,7 @@ export function killPlayer(match, victim, killerId, cause, headshot, sx, sy, sz)
   }
   killPlayerState(s);
   victim.respawnAt = time + RESPAWN_DELAY * 1000;
+  victim.holdRespawn = false;
   victim.lastDeathAt = time;
   victim.lastDeathX = s.x;
   victim.lastDeathY = s.y;

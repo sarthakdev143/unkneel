@@ -90,11 +90,12 @@ test('finishView: a guest wears what its level unlocked, as an account does (the
     assert.equal(sand.mark, '');
     assert.equal(finishView(UNLOCK_BY_ID.slate, g, config).tag, '9', 'one not reached keeps its level');
   }
-  // An older view that lists nothing owned for a guest (held): still wearable, since the server gates by level.
+  // A guest with no row yet (it has earned nothing, I1) owns only what it wears: a level it reached
+  // without a row to keep a pick in (held) is not wearable until its first match.
   const held = finishView(UNLOCK_BY_ID.sand, { ...g, owned: [] }, GOOGLE);
   assert.equal(held.state, 'held');
-  assert.equal(held.wearable, true);
-  assert.equal(held.note, '');
+  assert.equal(held.wearable, false);
+  assert.equal(held.note, 'Play a match to wear it');
   assert.equal(finishCaption(g, GOOGLE), 'Sign in to keep your progress on any device');
   assert.equal(finishCaption(g, NO_SIGN_IN), '', 'no sign-in to offer: nothing said');
   assert.equal(finishCaption(g, null), '');

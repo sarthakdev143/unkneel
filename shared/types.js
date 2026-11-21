@@ -1320,7 +1320,7 @@
  * @property {number} levelAfter
  * @property {string[]} unlocked  unlocksBetween(levelBefore, levelAfter)
  * @property {Array<{id: string, label: string, period: 'daily'|'weekly', before: number, after: number, target: number, done: boolean, xp: number}>} challenges
- * @property {boolean} held       the player is a guest (challenge XP and unlocks wait for sign-in)
+ * @property {boolean} held       the player is a guest (its challenge XP waits for sign-in; its unlocks are its own, by level)
  * @property {number} heldXp      the guest's held XP after this match
  */
 /**

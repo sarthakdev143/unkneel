@@ -1,6 +1,6 @@
 // The Arsenal Board's UI glyphs (CONTRACT 9.12) from an established open icon family: Phosphor Icons
 // (https://phosphoricons.com, @phosphor-icons/core 2.1.1), one weight throughout (bold), MIT licence
-// in ./phosphor/LICENSE. Only the five glyphs the board uses are bundled, as their path data, on
+// in client/public/licenses/phosphor.txt (shipped as /licenses/phosphor.txt). Only the five glyphs the board uses are bundled, as their path data, on
 // Phosphor's 256 grid; filled in the text colour. The pictures of the gear are engine-baked renders
 // (client/public/art/arsenal), never icons.
 
