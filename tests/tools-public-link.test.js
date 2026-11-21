@@ -501,6 +501,10 @@ test('the tunnel address is read from cloudflared log lines, and nothing else is
   assert.equal(parseTunnelUrl('INF Requesting new quick Tunnel on trycloudflare.com...'), null);
   assert.equal(parseTunnelUrl('see https://developers.cloudflare.com/cloudflare-one/'), null);
   assert.equal(parseTunnelUrl(''), null);
+  // A failed request for a tunnel names the API it asked (seen live, 2026-11-22): never a tunnel.
+  assert.equal(parseTunnelUrl('ERR failed to request quick Tunnel: Post "https://api.trycloudflare.com/tunnel": EOF'), null);
+  assert.equal(parseTunnelUrl('ERR Error unmarshaling QuickTunnel response from https://api.trycloudflare.com/tunnel'), null);
+  assert.equal(parseTunnelUrl('INF |  https://keep-baker-imposed-friends.trycloudflare.com  |'), 'https://keep-baker-imposed-friends.trycloudflare.com');
 });
 
 test('the Worker forwards to exactly the tunnel and names the address players used', () => {
@@ -520,7 +524,8 @@ test('the Worker forwards to exactly the tunnel and names the address players us
 });
 
 test('the Worker is never deployed pointing anywhere but a quick tunnel', () => {
-  for (const bad of ['http://brave-otter-nine.trycloudflare.com', 'https://evil.example.com', 'https://x.trycloudflare.com/path', 'https://a.trycloudflare.com";alert(1)//']) {
+  for (const bad of ['http://brave-otter-nine.trycloudflare.com', 'https://evil.example.com', 'https://x.trycloudflare.com/path', 'https://a.trycloudflare.com";alert(1)//',
+    'https://api.trycloudflare.com', 'https://brave-.trycloudflare.com', 'https://-otter.trycloudflare.com']) {
     assert.throws(() => workerSource(bad), /not a quick tunnel address/, bad);
   }
 });
