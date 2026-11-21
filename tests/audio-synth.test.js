@@ -556,3 +556,47 @@ test('the knife: a draw, a stab, three surfaces and a miss, short and never abov
   assert.ok(d['knife:miss'].at < d.swing.at * 0.5, `the miss is loudest at ${(d['knife:miss'].at * 1000).toFixed(0)} ms, the swing at ${(d.swing.at * 1000).toFixed(0)}`);
   assert.ok(mean(takes('knife:miss'), loudness) < swingLoud - 2, 'a tail sits under the swing');
 });
+
+test('the shooter\'s own round through the stock: a short low punch per sound class, heavier for the big guns, playable on small speakers', () => {
+  const classes = [...new Set(WEAPON_IDS.map((id) => WEAPONS[id].soundClass))];
+  const len = {};
+  const low = {};
+  for (const cls of classes) {
+    const e = byId.get(`punch:${cls}`);
+    assert.ok(e, `punch:${cls} is in the catalogue`);
+    assert.equal(e.cat, 'punch', 'felt in the body: the body bus, never muffled, no reverb');
+    assert.equal(e.heavy, false, 'light enough to render in a frame');
+    for (let v = 0; v < e.variants; v++) {
+      const x = e.render(v).channels[0];
+      const spec = averageSpectrum(x, SR, 4096);
+      assert.ok(bandShare(spec, 30, 260) >= 0.6, `punch:${cls} ${v}: ${(bandShare(spec, 30, 260) * 100).toFixed(0)}% of its energy is low`);
+      assert.ok(bandShare(spec, 100, 400) >= 0.15, `punch:${cls} ${v}: but enough above 100 Hz for laptop speakers (${(bandShare(spec, 100, 400) * 100).toFixed(0)}%)`);
+      assert.ok(x.length / SR <= 0.45, `punch:${cls} ${v}: short (${(x.length / SR).toFixed(2)} s)`);
+      const third = Math.floor(x.length / 3);
+      assert.ok(rms(x, 0, third) > 4 * rms(x, 2 * third, x.length), `punch:${cls} ${v}: a blow that dies, not a tone`);
+      len[cls] = x.length / SR;
+      low[cls] = averageSpectrum(x, SR, 4096);
+    }
+  }
+  // The long rifle and the shotgun hit the shoulder longer than a pistol does.
+  assert.ok(len.sniper > len.pistol * 1.6 && len.shotgun > len.pistol * 1.6, `sniper ${len.sniper.toFixed(2)} s, shotgun ${len.shotgun.toFixed(2)} s, pistol ${len.pistol.toFixed(2)} s`);
+  assert.ok(bandShare(low.sniper, 30, 90) > bandShare(low.pistol, 30, 90), 'and lower');
+});
+
+test('kill confirm: the hit with a heavier, darker blow under it, short and without a musical chime', () => {
+  const at = (x, t) => Math.floor(t * SR);
+  for (let v = 0; v < 2; v++) {
+    const kill = byId.get('hit:kill').render(v).channels[0];
+    const hit = byId.get('hit:marker').render(v).channels[0];
+    const ks = averageSpectrum(kill, SR, 4096);
+    const hs = averageSpectrum(hit, SR, 4096);
+    // Heavier: more of it low than the plain hit has.
+    assert.ok(bandShare(ks, 40, 300) > bandShare(hs, 40, 300) + 0.12, `kill ${v}: ${(bandShare(ks, 40, 300) * 100).toFixed(0)}% below 300 Hz vs the hit's ${(bandShare(hs, 40, 300) * 100).toFixed(0)}%`);
+    // No chime: nothing rings on in the bell's octave (0.7-1.6 kHz) once the blow is over.
+    const late = kill.subarray(at(kill, 0.12));
+    const ls = averageSpectrum(late, SR, 2048);
+    assert.ok(bandShare(ls, 700, 1600) < 0.2, `kill ${v}: ${(bandShare(ls, 700, 1600) * 100).toFixed(0)}% of what follows the blow rings at 0.7-1.6 kHz`);
+    assert.ok(rms(kill, at(kill, 0.25), kill.length) < 0.1 * rms(kill, 0, at(kill, 0.08)), `kill ${v}: and it is over in a quarter of a second`);
+    assert.ok(kill.length / SR <= 0.6, `kill ${v}: short (${(kill.length / SR).toFixed(2)} s)`);
+  }
+});

@@ -1,5 +1,7 @@
 // The player's own body under load (CONTRACT 5.2 rule 13 and 9.11): a breath (an inhale, then a
-// louder exhale), the gasp of running out of air, and the thump of the body taking a landing.
+// louder exhale), the gasp of running out of air, and the thump of the body taking a landing; and the
+// shooter's own round through the stock (`punch:<soundClass>`, the low "felt" layer a first-person
+// shot has in Call of Duty and Battlefield that a shot heard from outside does not).
 // Mono, normalised here; the level is set where they play (vitals.js, wiring.js).
 
 import {
@@ -76,14 +78,55 @@ function landThud(rnd) {
   return x;
 }
 
+/**
+ * The punch of each sound class (WeaponDef.soundClass): a pitch-falling thump (f0 -> f1 Hz, the fall's time
+ * constant `sweep`), its decay `tau` (seconds), the stock's slap on the shoulder (`slap`, a share) and how
+ * hard the second harmonic sounds (`h2`: what a laptop speaker can play of it).
+ */
+export const PUNCH = Object.freeze({
+  ar: { f0: 125, f1: 56, sweep: 0.028, tau: 0.055, slap: 0.4, h2: 0.32 },
+  br: { f0: 112, f1: 48, sweep: 0.034, tau: 0.075, slap: 0.45, h2: 0.3 },
+  smg: { f0: 150, f1: 70, sweep: 0.02, tau: 0.042, slap: 0.35, h2: 0.34 },
+  shotgun: { f0: 112, f1: 44, sweep: 0.04, tau: 0.1, slap: 0.55, h2: 0.45 },
+  sniper: { f0: 108, f1: 42, sweep: 0.045, tau: 0.11, slap: 0.55, h2: 0.45 },
+  lmg: { f0: 115, f1: 50, sweep: 0.03, tau: 0.068, slap: 0.42, h2: 0.3 },
+  pistol: { f0: 165, f1: 82, sweep: 0.018, tau: 0.036, slap: 0.3, h2: 0.36 },
+  revolver: { f0: 128, f1: 58, sweep: 0.03, tau: 0.075, slap: 0.42, h2: 0.3 },
+});
+
+/** The round felt through the stock: a damped, falling thump, its octave, and the slap of the stock. */
+function recoilPunch(rnd, p) {
+  const n = len(p.tau * 3.5 + 0.02);
+  const x = new Float32Array(n);
+  const f0 = p.f0 * jit(rnd, 0.04);
+  const f1 = p.f1 * jit(rnd, 0.04);
+  const body = sweepSine(n, f0, f1, p.sweep, SR);
+  fadeIn(body, 0.0015);
+  decay(body, p.tau);
+  mixInto(x, body, 1, 0);
+  const octave = sweepSine(n, f0 * 2, f1 * 2, p.sweep, SR, 0.4);
+  fadeIn(octave, 0.0015);
+  decay(octave, p.tau * 0.55);
+  mixInto(x, octave, p.h2, 0);
+  const slap = white(len(0.04), rnd);
+  lp1(slap, 380);
+  lp1(slap, 380);
+  hp1(slap, 55);
+  decay(slap, 0.009);
+  mixInto(x, normalize(slap, 1), p.slap, 0);
+  // Gone with the blow: the last of the ring is faded out rather than left to hum.
+  fadeOut(x, p.tau * 1.2);
+  return x;
+}
+
 /** @returns {Array<{id: string, cat: string, variants: number, render: (variant: number) => import('./dsp.js').Rendered}>} */
 export function bodySounds() {
   const list = [];
-  const add = (id, variants, make) => {
+  const add = (id, variants, make, cat = 'body') => {
     const index = list.length;
     list.push({
       id,
-      cat: 'body',
+      cat,
       variants,
       render(variant) {
         const rnd = makeRng(0xb0d7 ^ Math.imul(index + 1, 0x9e3779b1) ^ Math.imul(variant + 1, 0x85ebca6b));
@@ -98,5 +141,6 @@ export function bodySounds() {
   add('breath', 4, breath);
   add('gasp', 2, gasp);
   add('land_thud', 2, landThud);
+  for (const cls of Object.keys(PUNCH)) add(`punch:${cls}`, 3, (rnd) => recoilPunch(rnd, PUNCH[cls]), 'punch');
   return list;
 }

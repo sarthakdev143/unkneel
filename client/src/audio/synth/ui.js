@@ -5,7 +5,7 @@
 // own room baked in. Nothing here may honk: no saw stacks, no low brass, no
 // neighbouring semitones.
 
-import { SR, makeRng, jit, white, biquad, lp1, hp1, decay, modal, mixInto, normalize, dcBlock, trimTail, rendered, reverb, swell } from './dsp.js';
+import { SR, makeRng, jit, white, biquad, lp1, hp1, decay, modal, mixInto, normalize, dcBlock, trimTail, rendered, reverb, swell, sweepSine, fadeIn } from './dsp.js';
 import { click, thunk, thud, assemble } from './parts.js';
 import { midi, glass, fm, pad, sub, air } from './tonal.js';
 
@@ -109,15 +109,31 @@ function hitHead(rnd) {
   return assemble(0.4, [[hitMarker(rnd), 0, 0.7], [ding, 0.001, 0.72]]);
 }
 
-/** Kill confirmed: the hit, a heavier body drop and a two-note chime (a perfect fifth). */
+/**
+ * Kill confirmed (Call of Duty's heavier confirm, not a musical chime): the hit, then a deep, dry blow under
+ * it (a body dropping its weight: a falling 95 -> 55 Hz thump and a low knock) and a short, dark second tick,
+ * so it reads as final at a glance of the ear. A touch of room, gone in a quarter of a second.
+ */
 function hitKill(rnd) {
-  const x = assemble(0.7, [
-    [hitMarker(rnd), 0, 0.8],
-    [thud(rnd, 120, 0.07, 700), 0, 0.9],
-    [glass(len(0.5), midi(81), 0.14, SR, 0.6), 0.01, 0.38],
-    [glass(len(0.5), midi(88), 0.12, SR, 0.5), 0.03, 0.32],
+  const f0 = 95 * jit(rnd, 0.04);
+  const drop = sweepSine(len(0.24), f0, f0 * 0.58, 0.05, SR);
+  fadeIn(drop, 0.002);
+  decay(drop, 0.06);
+  const octave = sweepSine(len(0.16), f0 * 2, f0 * 1.16, 0.04, SR, 0.5);
+  fadeIn(octave, 0.002);
+  decay(octave, 0.035);
+  const tick = white(len(0.02), rnd);
+  hp1(tick, 1400);
+  biquad(tick, 'bp', 2200 * jit(rnd, 0.05), 1.2);
+  decay(tick, 0.004);
+  const x = assemble(0.5, [
+    [hitMarker(rnd), 0, 0.85],
+    [thud(rnd, 105, 0.06, 520), 0.004, 1],
+    [normalize(drop, 1), 0.004, 0.75],
+    [normalize(octave, 1), 0.004, 0.3],
+    [normalize(tick, 1), 0.055, 0.32],
   ]);
-  mixInto(x, reverb(x, { size: 0.6, decay: 0.55, damp: 0.5 }), 0.14);
+  mixInto(x, reverb(x, { size: 0.35, decay: 0.3, damp: 0.7 }), 0.08);
   return x;
 }
 

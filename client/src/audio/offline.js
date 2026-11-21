@@ -29,8 +29,8 @@ export const DEFAULT_VOLUMES = Object.freeze({ volMaster: 0.8, volEffects: 1, vo
 /**
  * @typedef {(delay: number) => void} TimedEvent  called when its time comes; `delay` = seconds left until the exact instant
  * @typedef {{requested: number, started: number, dropped: number, queued: number, stolen: number, stolenLoud: number,
- *   stolenByPrio: Record<number, number>, droppedByPrio: Record<number, number>, peakVoices: number}} VoiceStats
- *   `stolenLoud`: steals of a voice still estimated above -30 dBFS; `queued`: the most cues waiting at once
+ *   stolenByPrio: Record<number, number>, stolenLoudByPrio: Record<number, number>, droppedByPrio: Record<number, number>, peakVoices: number}} VoiceStats
+ *   `stolenLoud`: steals of a voice still estimated above -30 dBFS (by the priority of the voice taken in `stolenLoudByPrio`); `queued`: the most cues waiting at once
  */
 
 /**
@@ -68,7 +68,7 @@ export async function renderOffline(o) {
 
   // count what the voice allocator does with the scene
   /** @type {VoiceStats} */
-  const voices = { requested: 0, started: 0, dropped: 0, queued: 0, stolen: 0, stolenLoud: 0, stolenByPrio: {}, droppedByPrio: {}, peakVoices: 0 };
+  const voices = { requested: 0, started: 0, dropped: 0, queued: 0, stolen: 0, stolenLoud: 0, stolenByPrio: {}, stolenLoudByPrio: {}, droppedByPrio: {}, peakVoices: 0 };
   const realStart = graph.start;
   graph.start = function start(...args) {
     graph.refreshLevels(oac.currentTime);
@@ -84,7 +84,10 @@ export async function renderOffline(o) {
       if (before[idx] >= 0) {
         voices.stolen++;
         voices.stolenByPrio[prios[idx]] = (voices.stolenByPrio[prios[idx]] || 0) + 1;
-        if (before[idx] > LOUD) voices.stolenLoud++;
+        if (before[idx] > LOUD) {
+          voices.stolenLoud++;
+          voices.stolenLoudByPrio[prios[idx]] = (voices.stolenLoudByPrio[prios[idx]] || 0) + 1;
+        }
       }
     }
     voices.peakVoices = Math.max(voices.peakVoices, graph.voices.reduce((n, v) => n + (v.active ? 1 : 0), 0));

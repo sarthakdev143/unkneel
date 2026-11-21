@@ -14,7 +14,7 @@ import { createWiring } from '../client/src/audio/wiring.js';
 import { createVitals } from '../client/src/audio/vitals.js';
 import { createAudio } from '../client/src/audio/index.js';
 import {
-  CATEGORY, distanceGain, airAbsorptionHz, OCCLUSION_GAIN, OCCLUSION_HZ, WEAPON_LEVEL, WEAPON_TAIL, tailFeed, knifeImpact, KNIFE_IMPACT, KNIFE_STAB_THRUST, KNIFE_SWING_CUT, pumpDelay, reloadTimeline,
+  CATEGORY, distanceGain, airAbsorptionHz, OCCLUSION_GAIN, OCCLUSION_HZ, WEAPON_LEVEL, WEAPON_TAIL, PUNCH_LEVEL, tailFeed, knifeImpact, KNIFE_IMPACT, KNIFE_STAB_THRUST, KNIFE_SWING_CUT, pumpDelay, reloadTimeline,
 } from '../client/src/audio/mix.js';
 
 /** A graph that records what it is asked to start instead of making sound. */
@@ -154,16 +154,35 @@ test('player: late cues wait in the queue and can be cancelled as a group', () =
 test('player: a gunshot waits for the background render instead of costing a frame', () => {
   const { graph, bank, player } = rig({ force: false });
   player.shotLocal('kr7', 0);
-  assert.equal(graph.started.length, 0, 'the first shot is skipped, not rendered inside the fire handler');
+  assert.equal(graph.started.length, 0, 'the first shot is skipped, not rendered inside the fire handler (and its punch with it: never a punch without its shot)');
   assert.equal(bank.get('shot:kr7').asked, true, 'and moved to the front of the render queue');
   bank.dispose();
 });
 
-test('player: own shot is one voice; its tail is the reverb every round feeds', () => {
+test('player: own shot is the shot and the punch of the stock; its tail is the reverb every round feeds', () => {
   const { graph, player } = rig();
   player.shotLocal('kr7', 0.004);
-  assert.equal(graph.started.length, 1, 'no tail voice: the shot and nothing else');
-  const shot = graph.started[0];
+  assert.equal(graph.started.length, 2, 'no tail voice: the shot and the punch');
+  const [shot, punch] = graph.started;
+  // The punch: the round felt through the stock (Call of Duty's first-person low layer), in the body, at the same moment.
+  assert.equal(punch.spatial, false);
+  assert.equal(punch.bus, 'body', 'felt, not heard from the room: never muffled');
+  assert.equal(punch.send, 0, 'no reverb');
+  assert.ok(Math.abs(punch.when - shot.when) < 1e-9, 'with the shot');
+  assert.ok(Math.abs(punch.gain - CATEGORY.punch.gain * PUNCH_LEVEL.ar) < 1e-9, 'at the class level');
+  assert.ok(punch.prio < CATEGORY.impact.prio && punch.prio < shot.prio, 'and in a full mix it gives way: it never takes a strip from what is heard');
+  assert.equal(punch.group, GROUP.PUNCH_LOCAL);
+  // Held trigger: each round's punch takes over from the last (one strip at most), a few milliseconds after it starts.
+  const held = rig();
+  held.player.shotLocal('kr7', 0);
+  held.graph.released.length = 0;
+  held.graph.ac.currentTime += WEAPONS.kr7.fireInterval;
+  held.player.shotLocal('kr7', 0.004);
+  const handover = held.graph.released.find((r) => r.group === GROUP.PUNCH_LOCAL);
+  assert.ok(handover && handover.except === 3 && Math.abs(handover.at - held.graph.ac.currentTime - 0.004) < 1e-9 && handover.fade <= 0.02, `the last punch is let go: ${JSON.stringify(held.graph.released)}`);
+  graph.released.length = 0;
+  assert.ok(PUNCH_LEVEL.sniper > PUNCH_LEVEL.ar && PUNCH_LEVEL.ar > PUNCH_LEVEL.pistol, 'the long rifle hits hardest, a pistol least');
+  graph.started.splice(1, 1);
   assert.equal(shot.spatial, false);
   assert.equal(shot.bus, 'weapons');
   assert.ok(Math.abs(shot.when - 10.004) < 1e-9, 'ShotEvent.delay is applied');
@@ -178,23 +197,28 @@ test('player: own shot is one voice; its tail is the reverb every round feeds', 
     graph.ac.currentTime = 10 + i * gap;
     player.shotLocal('kr7', 0.004);
   }
-  const sends = graph.started.map((x) => x.send);
+  const sends = graph.started.filter((x) => x.bus === 'weapons').map((x) => x.send);
   assert.equal(sends.length, 25);
   for (let i = 1; i < sends.length; i++) assert.ok(sends[i] <= sends[i - 1] + 1e-9, `round ${i} feeds no more than the one before`);
   assert.ok(sends[24] > sends[0] * 0.55 && sends[24] < sends[0] * 0.85, `sustained fire feeds ${((sends[24] / sends[0]) * 100).toFixed(0)}% per round`);
   assert.ok(Math.abs(sends[24] - sends[23]) < sends[0] * 0.01, 'and has settled');
   assert.ok(Math.abs(sends[1] / sends[0] - tailFeed(Math.exp(-gap / 0.5))) < 1e-6, 'by the rule of the mix table');
   // three seconds of silence later a shot is a single shot again
+  const shots = () => graph.started.filter((x) => x.bus === 'weapons');
   graph.ac.currentTime += 3;
   player.shotLocal('kr7', 0);
-  assert.ok(graph.started.at(-1).send > sends[0] * 0.98);
+  assert.ok(shots().at(-1).send > sends[0] * 0.98);
   // a long rifle wakes more of the place than a pistol
   graph.ac.currentTime += 5;
   player.shotLocal('longbow', 0);
-  const rifle = graph.started.at(-1);
+  const rifle = shots().at(-1);
   graph.ac.currentTime += 5;
   player.shotLocal('p9', 0);
-  assert.ok(rifle.send > graph.started.at(-1).send * 1.5);
+  assert.ok(rifle.send > shots().at(-1).send * 1.5);
+  // Another player's shot has no punch: it is not your shoulder.
+  graph.started.length = 0;
+  player.shotRemote('kr7', 4, 0, 1.6, -10, 0);
+  assert.ok(graph.started.every((x) => x.bus !== 'body'));
 });
 
 test('player: another player\'s shot is positional up to 60 m and a late dull report beyond', () => {
@@ -278,9 +302,10 @@ test('wiring: LOCAL_FIRE plays the shot ShotEvent.delay ahead, impacts by class 
   ev.pellets[0].count = 1;
   w.events.emit(EV.LOCAL_FIRE, ev);
   const names = w.graph.started.map((s) => idOf(w.bank, s));
-  assert.deepEqual(names.slice(0, 2), ['shot:kr7', 'impact:metal']);
+  assert.deepEqual(names.slice(0, 3), ['shot:kr7', 'punch:ar', 'impact:metal']);
   assert.ok(Math.abs(w.graph.started[0].when - 10.01) < 1e-9);
-  assert.deepEqual([w.graph.started[1].x, w.graph.started[1].y, w.graph.started[1].z], [0, 1.2, -6]);
+  assert.ok(Math.abs(w.graph.started[1].when - 10.01) < 1e-9, 'the punch with the shot');
+  assert.deepEqual([w.graph.started[2].x, w.graph.started[2].y, w.graph.started[2].z], [0, 1.2, -6]);
   assert.equal(w.player.queued(), 1, 'the casing lands half a second later');
   w.graph.ac.currentTime = 10.75;
   w.clock.wall = 0.75;

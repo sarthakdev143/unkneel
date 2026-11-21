@@ -3,12 +3,15 @@
 //
 //   __audio.sound(id, { distance, indoor, dry })   one sound as the game plays it
 //   __audio.scene(name, { indoor })                a named scene of offline.js
+//   __audio.timeline(events, { seconds, bed })     a clip's own events (tools/fpclip.mjs events.json): the
+//                                                  local shots, their casings, hit markers and kill confirms
 // Both resolve to { sampleRate, channels, frames, peak, rms, voices, b64 } where
 // b64 is the interleaved 32-bit float PCM and voices what the voice allocator
 // did (requested, started, dropped, stolen, peak in use).
 
 import { createBank } from '../bank.js';
-import { renderSound, renderScene } from '../offline.js';
+import { renderSound, renderScene, renderOffline } from '../offline.js';
+import { WEAPONS } from '../../../../shared/weapons.js';
 
 const log = document.getElementById('log');
 const bank = createBank({ useWorker: false });
@@ -43,6 +46,31 @@ window.__audio = {
   },
   async scene(name, o = {}) {
     return pack(await renderScene(bank, name, o));
+  },
+  async timeline(events, o = {}) {
+    const rec = (id) => bank.get(id);
+    return pack(await renderOffline({ bank, seconds: o.seconds || 4, bed: o.bed, script: ({ player, at }) => {
+      let lastShell = -1;
+      for (const e of events) {
+        if (e.kind === 'shot') {
+          const def = WEAPONS[e.weapon];
+          at(e.t, (delay) => player.shotLocal(e.weapon, delay));
+          // The casing lands about half a second later, to the right, on hard ground (not every one of a fast burst is heard apart).
+          if (def && def.shell !== 'none' && e.t - lastShell >= 0.2) {
+            lastShell = e.t;
+            at(e.t, (delay) => player.at(rec(`shell:${def.shell}:hard`), 0.5, 0.07, 0.3, 0.8, 1, delay + 0.45));
+          }
+        } else if (e.kind === 'hit') {
+          // As audio/wiring.js plays HIT_DEALT.
+          at(e.t, (delay) => {
+            if (e.kill) {
+              if (e.headshot) player.flat(rec('hit:head'), 0.8, 1, delay);
+              player.flat(rec('hit:kill'), 1, 1, delay + (e.headshot ? 0.03 : 0));
+            } else player.flat(rec(e.headshot ? 'hit:head' : 'hit:marker'), 1, 1, delay);
+          });
+        }
+      }
+    } }));
   },
 };
 log.textContent = `ready: ${bank.ids().length} sound ids\nwindow.__audio.sound(id, { distance, indoor, dry }) / .scene(name)`;

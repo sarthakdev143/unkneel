@@ -11,7 +11,9 @@ import {
 } from './mix.js';
 
 /** Voice groups (0 = none). A group can be faded or cancelled as one. */
-export const GROUP = Object.freeze({ RELOAD_LOCAL: 2000, RELOAD_REMOTE: 2100, SLIDE: 2400, TINNITUS: 2700, MELEE_LOCAL: 2800 });
+export const GROUP = Object.freeze({ RELOAD_LOCAL: 2000, RELOAD_REMOTE: 2100, SLIDE: 2400, TINNITUS: 2700, MELEE_LOCAL: 2800, PUNCH_LOCAL: 2900 });
+/** Seconds over which a round's punch gives way to the next round's: never more than one strip for it. */
+const PUNCH_HANDOVER = 0.012;
 
 const QUEUE = 96;
 /** Cues due later than this go through the queue instead of holding a strip. */
@@ -76,6 +78,7 @@ export function createPlayer(deps) {
   for (const w of WEAPON_LIST) {
     weapons[w.id] = {
       shot: bank.get(`shot:${w.id}`),
+      punch: bank.get(`punch:${w.soundClass}`),
       distant: bank.get(`distant:${w.id}`),
       mix: weaponMix(w.id),
     };
@@ -177,16 +180,23 @@ export function createPlayer(deps) {
     },
 
     /**
-     * The local player's own shot: full level, not positional. Its tail is
-     * the reverb every round feeds (open ground or room, by where the
-     * listener stands): one voice per round, one sustained tail per burst.
+     * The local player's own shot: full level, not positional, with the punch
+     * of the stock under it (`punch:<class>` on the body bus). Its tail is the
+     * reverb every round feeds (open ground or room, by where the listener
+     * stands): two voices per round, one sustained tail per burst.
      * @param {string} weaponId @param {number} delay
      */
     shotLocal(weaponId, delay) {
       const w = weapons[weaponId];
       if (!w || !deps.isRunning()) return;
       const feed = w.mix.tail * feedTail(LOCAL_SLOT, ac.currentTime + delay);
-      emit(w.shot, false, 0, 0, 0, w.mix.level, 1, delay, 0, 1, 0, null, feed);
+      const shot = emit(w.shot, false, 0, 0, 0, w.mix.level, 1, delay, 0, 1, 0, null, feed);
+      // The round felt through the stock, on the body bus (never muffled, no reverb): the shooter's own,
+      // and only with its shot (a shot still waiting for its render is skipped whole).
+      // One strip at most: each round's punch takes over from the last one's (gone a few milliseconds later).
+      if (shot === -1) return;
+      const punch = emit(w.punch, false, 0, 0, 0, w.mix.punch, 1, delay, GROUP.PUNCH_LOCAL, 1, 0, null, 0);
+      if (punch >= 0) graph.releaseGroup(GROUP.PUNCH_LOCAL, ac.currentTime + (delay > 0 ? delay : 0), PUNCH_HANDOVER, punch);
     },
 
     /**

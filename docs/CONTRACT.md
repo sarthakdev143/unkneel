@@ -5069,7 +5069,7 @@ getSoundIds() -> string[]
 
 | On | Plays |
 |---|---|
-| `LOCAL_FIRE` / `REMOTE_FIRE` | the weapon's shot (local: non-positional, full; remote: 3D at the shot origin), **scheduled `ShotEvent.delay` seconds ahead** (`play(id, { delay })`) so bursts keep the exact `fireInterval` cadence instead of the tick / snapshot grid (7.5) + up to 3 impact sounds per shot at `pellets[].impacts` by impact class |
+| `LOCAL_FIRE` / `REMOTE_FIRE` | the weapon's shot (local: non-positional, full, with the round felt through the stock under it: `punch:<soundClass>` (synth/body.js `PUNCH`: a falling low thump, its octave for small speakers and the stock's slap), category `punch` (body bus: never muffled, no reverb; priority 2, so in a full mix it never takes a strip from an audible sound), at `PUNCH_LEVEL` (mix.js; the sniper and shotgun hardest, a pistol least), only when its shot plays, each round's punch letting the last go (12 ms: one strip at most); remote: 3D at the shot origin, no punch), **scheduled `ShotEvent.delay` seconds ahead** (`play(id, { delay })`) so bursts keep the exact `fireInterval` cadence instead of the tick / snapshot grid (7.5) + up to 3 impact sounds per shot at `pellets[].impacts` by impact class |
 | 0.45–0.7 s after `LOCAL_FIRE` (`ejectOn: 'fire'`), `LOCAL_CYCLE` (`ejectOn: 'cycle'`), or a `REMOTE_FIRE` within 15 m | for weapons with `def.shell !== 'none'`: a casing tink for the shell type on the footstep class of the ground under the shooter (`ctx.world.groundAt`; soft surfaces: a dull thud or nothing), positional at the shooter's feet, at most 4 per second |
 | `NEAR_MISS` | supersonic crack / whizz at the closest point |
 | `LOCAL_RELOAD`, `REMOTE_RELOAD` | reload foley per gun (by id, else `def.reloadStyle`), each sound started so its hit lands on the first-person reload beat it belongs to: local follows the `stage` events (`start`, each `insert`, `end`: what has not started by then, queued or already scheduled, never plays, a seat that sounds rings on); remote schedules the whole timeline from the weapon def at the given position |
@@ -5079,7 +5079,7 @@ getSoundIds() -> string[]
 | `PROJECTILE_BOUNCE`, `EXPLOSION` | grenade clink by surface; frag blast with debris tail (delayed by distance), flashbang crack, smoke hiss |
 | `FLASHED` | tinnitus tone + `setMuffle(intensity, duration)` |
 | `FOOTSTEP`, `JUMP`, `LAND`, `SLIDE` | per surface footstep class and kind; the local player's at 50% volume, non-positional. A local `LAND` faster than 4 m/s also plays `land_thud` (the body), flat, at `min(1, 0.4 + (speed − 4) / 8)`; a remote one never does |
-| `HIT_DEALT`, `LOCAL_DAMAGED`, `KILL`, `LOCAL_DIED`, `LOCAL_SPAWNED` | hitmarker tick (distinct headshot ding, kill confirm when `fatal`), hit-taken thud, death and respawn cues |
+| `HIT_DEALT`, `LOCAL_DAMAGED`, `KILL`, `LOCAL_DIED`, `LOCAL_SPAWNED` | hitmarker tick (distinct headshot ding, kill confirm when `fatal`: the tick with a deep, dry blow under it and a short dark second tick, no musical chime, over in a quarter of a second), hit-taken thud, death and respawn cues |
 | `MEDAL`, `SCORE_POPUP`, `SWEEP`, `ANNOUNCE`, `COUNTDOWN`, `PHASE_CHANGED`, `MATCH_END` | stings and beeps (victory / defeat by `outcome`) |
 | `UI_SOUND` | `playUi(id)` |
 | `APP_STATE` | low tense drone in `menu` / `lobby`, faded out in a match |

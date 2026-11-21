@@ -90,6 +90,9 @@ export const CATEGORY = Object.freeze({
   explosion_far: { bus: 'weapons', gain: 1.0, ref: 50, max: 450, rolloff: 1, send: 0.1, prio: 6, pitchVar: 0.05, gainVar: 0.1, air: 0.25 },
   smoke: { bus: 'impacts', gain: 0.4, ref: 3, max: 40, rolloff: 1, send: 0.1, prio: 4, pitchVar: 0.03, gainVar: 0.05, air: 1 },
   body: { bus: 'body', gain: 0.5, ref: 1, max: 1, rolloff: 1, send: 0, prio: 9, pitchVar: 0.02, gainVar: 0.05, air: 0 },
+  // the shooter's own round through the stock (body bus): it matters on its first frames only, so in a full mix
+  // it never takes a strip from an audible sound (it is dropped instead) and is the first to give its own up
+  punch: { bus: 'body', gain: 0.5, ref: 1, max: 1, rolloff: 1, send: 0, prio: 2, pitchVar: 0.02, gainVar: 0.05, air: 0 },
   ui: { bus: 'ui', gain: 1, ref: 1, max: 1, rolloff: 1, send: 0, prio: 8, pitchVar: 0.01, gainVar: 0.03, air: 0 },
   feedback: { bus: 'ui', gain: 1, ref: 1, max: 1, rolloff: 1, send: 0, prio: 10, pitchVar: 0.02, gainVar: 0.04, air: 0 },
   // gameplay information (countdown, announcements, recon sweep, medals): interface volume, not music
@@ -121,6 +124,15 @@ export const WEAPON_LEVEL = Object.freeze({
  */
 export const WEAPON_TAIL = Object.freeze({
   sniper: 1.3, shotgun: 1.15, br: 1.1, lmg: 1.05, revolver: 1.05, ar: 1, smg: 0.8, pistol: 0.75,
+});
+
+/**
+ * Level of the shooter's own round felt through the stock (`punch:<class>`, synth/body.js), on the body bus
+ * with every local shot: the first-person low layer a shot heard from outside does not have. The long rifle
+ * and the shotgun hit the shoulder hardest, a pistol least.
+ */
+export const PUNCH_LEVEL = Object.freeze({
+  sniper: 1.2, shotgun: 1.15, br: 1, lmg: 0.95, revolver: 0.95, ar: 0.85, smg: 0.5, pistol: 0.45,
 });
 
 /** Seconds over which a shooter's recent rounds are remembered by tailFeed. */
@@ -496,6 +508,7 @@ export function weaponMix(weaponId) {
   const cls = def ? def.soundClass : 'ar';
   return {
     level: WEAPON_LEVEL[cls] ?? 0.8,
+    punch: PUNCH_LEVEL[cls] ?? 0.85,
     reach: WEAPON_REACH[cls] ?? 1,
     tail: WEAPON_TAIL[cls] ?? 1,
     supersonic: cls !== 'pistol' && cls !== 'smg' && cls !== 'shotgun',
