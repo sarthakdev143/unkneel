@@ -13,7 +13,7 @@ import { UNLOCKS, UNLOCK_BY_ID, totalXpFor } from '../../../../shared/progressio
 import { h, setText, setClass, focusEl } from './dom.js';
 import { requestSound } from './controls.js';
 import { ground } from './frame.js';
-import { line, foot, bar } from './v3.js';
+import { line, foot, bar, keepInView } from './v3.js';
 import { careerRows, unlockState, inviteView, inviteTarget, shareLinks, levelTrack, formatXp, PANEL_PLATES } from './model.js';
 import { challengeCard, unlockTile } from './progressKit.js';
 import { SUPPORT_LINK, SUPPORT_NOTE, supportLine } from './copy.js';
@@ -160,6 +160,8 @@ export function createProfilePanel(ctx, shell) {
   el.setAttribute('role', 'dialog');
   el.setAttribute('aria-modal', 'true');
   el.setAttribute('aria-label', 'Profile');
+  // Below 1000 px wide the page is one scrolling column: the focused control stays in view.
+  keepInView(el);
 
   // ---------------------------------------------------------------- pages ---
   function showPage(id) {

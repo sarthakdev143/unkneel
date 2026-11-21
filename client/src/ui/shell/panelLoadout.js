@@ -19,7 +19,7 @@ import { UNLOCKS, CAMO_TINTS } from '../../../../shared/progression.js';
 import { h, setText, setClass, focusEl } from './dom.js';
 import { requestSound } from './controls.js';
 import { ground } from './frame.js';
-import { line, foot, bar } from './v3.js';
+import { line, foot, bar, keepInView } from './v3.js';
 import { weaponSpecs, equipmentSpecs, equipmentNotes, OPTIC_NAMES, slotStates, unlockState, unlockNote, statDeltaText, statCompareLabel, slotSaver, createSlotModel, PANEL_PLATES } from './model.js';
 import { paintCamoSwatch } from './camoSwatch.js';
 import { createStageHost } from './stageHost.js';
@@ -194,6 +194,8 @@ export function createLoadoutPanel(ctx, shell) {
   el.setAttribute('role', 'dialog');
   el.setAttribute('aria-modal', 'true');
   el.setAttribute('aria-label', 'Loadout');
+  // Below 1000 px wide the page is one scrolling column: the focused line stays in view.
+  keepInView(el);
 
   // ------------------------------------------------------------ preview ---
   /** One instance per item while the panel is open: inspecting back and forth builds nothing new. */

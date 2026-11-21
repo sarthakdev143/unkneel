@@ -196,6 +196,61 @@ await d.press('Escape');
 check('Profile: Esc on the menu closes the page', (await panel()) === null, String(await panel()));
 
 check('Build: no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+await page.close();
+
+// --------------------------------------------------------- narrow windows ---
+// Below 1000 px wide each screen is one scrolling column: the focused control, and a door the keys
+// open, must come into view.
+const inView = (p, selector) =>
+  p.evaluate((s) => {
+    const el = s ? document.querySelector(s) : document.activeElement;
+    if (!el || el === document.body) return false;
+    const r = el.getBoundingClientRect();
+    return r.height > 0 && r.top >= -1 && r.top < innerHeight - 8;
+  }, selector);
+for (const [w, h] of [
+  [844, 390],
+  [390, 844],
+]) {
+  const tag = `${w}x${h}`;
+  const pm = await browser.newPage({ viewport: { width: w, height: h } });
+  const pd = driver(pm);
+  await pm.goto(`${viewer}/dev/viewer.html?asset=ui:postmatch:live`);
+  await pm.waitForFunction(() => window.__viewer?.ready || window.__viewer?.error, null, { timeout: 120000 });
+  await sleep(2300);
+  await pd.press('KeyX');
+  await sleep(400);
+  for (let i = 0; i < 3; i++) await pd.pad('ArrowDown');
+  check(`${tag} post-match: the walk keeps the focused line in view`, (await pd.active()) === 'Leave room' && (await inView(pm)), await pd.active());
+  await pd.press('ArrowUp');
+  await pd.press('Enter');
+  check(`${tag} post-match: the scoreboard opened from the menu comes into view`, await inView(pm, '.sh-post__board'), '');
+  await pd.pad('Escape');
+  check(`${tag} post-match: B brings SCOREBOARD back into view`, (await pd.active()) === 'Scoreboard' && (await inView(pm)), await pd.active());
+  await pm.close();
+
+  const pb = await browser.newPage({ viewport: { width: w, height: h } });
+  const bd = driver(pb);
+  await pb.goto(`${base}/?mute=1`);
+  await pb.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu', null, { timeout: 120000 });
+  await sleep(800);
+  await pb.evaluate(() => window.__bl.exec('shell.panel', 'loadout'));
+  await sleep(500);
+  for (let i = 0; i < 5; i++) await bd.pad('ArrowDown');
+  check(`${tag} loadout: the walk to DONE keeps it in view`, (await bd.active()) === 'Done' && (await inView(pb)), await bd.active());
+  for (let i = 0; i < 2; i++) await bd.pad('ArrowUp');
+  await bd.padA();
+  check(`${tag} loadout: the camo row opened under the picture comes into view`, (await pb.evaluate(() => document.activeElement?.classList.contains('sh-camo'))) && (await inView(pb)), await bd.active());
+  await bd.pad('Escape');
+  await bd.pad('Escape');
+  await pb.evaluate(() => window.__bl.exec('shell.panel', 'profile'));
+  await sleep(500);
+  await bd.pad('ArrowDown');
+  await bd.padA();
+  await bd.pad('ArrowDown');
+  check(`${tag} profile: a tile under the menu comes into view`, (await pb.evaluate(() => document.activeElement?.classList.contains('sh-utile'))) && (await inView(pb)), await bd.active());
+  await pb.close();
+}
 console.log(results.join('\n'));
 await browser.close();
 process.exit(results.some((r) => r.startsWith('FAIL')) ? 1 : 0);

@@ -13,7 +13,7 @@ import { TEAM, TEAM_NAMES, POSTMATCH_MS, ERR, isTeamMode } from '../../../../sha
 import { getMapMeta } from '../../../../shared/maps/index.js';
 import { UNLOCK_BY_ID, levelInfo } from '../../../../shared/progression.js';
 import { h, icon, setText, setClass, focusEl } from './dom.js';
-import { line, keys } from './v3.js';
+import { line, keys, keepInView, reveal } from './v3.js';
 import { outcomeOf, reasonLabel, winnerLine, modeName, formatClock, formatXp, unlockState, nextUnlock, OUTCOME_PLATES } from './model.js';
 import { TIMING, buildTimeline, sampleTimeline, soundsBetween, rewardsState, createRequeue, createPlayAgainSender, againWords, factorNote, createSkipGate, sequenceFrame } from './rewardTimeline.js';
 import { xpBar, unlockTile, nextChip } from './progressKit.js';
@@ -88,7 +88,7 @@ function parseSeek(raw) {
  * breakdown) and the quiet corner on the right (the XP lines while they count, the unlocks, the
  * challenges, the guest prompt).
  */
-function rewardsPanel(ctx) {
+function rewardsPanel(ctx, shell) {
   // ---- the XP block (the column) ----
   const total = h('b.sh-post__total.sh-num');
   const levelUp = h('span.sh-post__up', { text: 'Level up' });
@@ -120,7 +120,8 @@ function rewardsPanel(ctx) {
   const chals = h('section.sh-rw.sh-rw--chals', { 'aria-label': 'Challenges' }, [h('div.sh-rw__head', { text: 'Challenges' }), chalList]);
   const googleSlot = h('div.sh-rw__google');
   const heldNote = h('p.sh-rw__heldnote');
-  const guestLead = h('div.sh-rw__head.sh-rw__guestlead', { text: 'Sign in to keep this XP' });
+  // The lead is a door to the sign-in page too: Google's own button is a frame no arrow or pad reaches.
+  const guestLead = h('button.sh-rw__head.sh-rw__guestlead', { type: 'button', text: 'Sign in to keep this XP', onclick: () => shell.openPanel?.('signin') });
   const guest = h('section.sh-rw.sh-rw__guest', null, [guestLead, heldNote, googleSlot]);
 
   let rows = [];
@@ -174,6 +175,8 @@ function rewardsPanel(ctx) {
     show(botsOnly, !!note);
     held = !!progress.held;
     setText(guestLead, config && config.google === '' ? 'Progress is kept on this browser' : 'Sign in to keep this XP');
+    // Where sign-in is not set up there is nothing to open: the lead is only words.
+    guestLead.disabled = !(config && config.google);
     setText(heldNote, progress.heldXp > 0 ? `+${formatXp(progress.heldXp)} challenge XP is waiting. Your level stays on this browser either way.` : 'Your level and XP stay on this browser either way.');
     const want = progress.held && config && config.google ? config.google : null;
     if (want !== googleFor) {
@@ -307,7 +310,7 @@ export function createPostmatchScreen(ctx, shell) {
   const context = h('div.sh-v3__kicker.sh-post__context');
   const banner = h('h1.sh-v3__title.sh-post__banner');
   const scoreLine = h('div.sh-post__line');
-  const rewards = rewardsPanel(ctx);
+  const rewards = rewardsPanel(ctx, shell);
   // The XP block: a door to its breakdown once settled; while the XP counts, a press skips to the end.
   rewards.xp.addEventListener('click', () => {
     if (phase() === 'xp') {
@@ -395,8 +398,11 @@ export function createPostmatchScreen(ctx, shell) {
   boardBox.hidden = true;
   const corner = h('aside.sh-post__corner', { 'aria-label': 'Rewards' }, rewards.corner);
 
-  const col = h('section.sh-post__col', { data: { nav: 'v' } }, [context, banner, scoreLine, h('div.sh-post__stage', null, [you, rewards.xp]), quiet, menu]);
-  const el = h('div.sh-screen.sh-post.sh-v3', { data: { phase: 'slam' } }, [plate, col, corner, boardBox, lobbyIn, hints]);
+  const col = h('section.sh-post__col', null, [context, banner, scoreLine, h('div.sh-post__stage', null, [you, rewards.xp]), quiet, menu]);
+  // One data-nav="v" walk over the screen: the XP block, the menu, then (a guest's) sign-in door in the corner.
+  const el = h('div.sh-screen.sh-post.sh-v3', { data: { phase: 'slam', nav: 'v' } }, [plate, col, corner, boardBox, lobbyIn, hints]);
+  // Below 1000 px wide the screen is one scrolling column: the focused line stays in view.
+  keepInView(el);
 
   // ------------------------------------------------------------- state ---
   let outcome = '';
@@ -605,11 +611,14 @@ export function createPostmatchScreen(ctx, shell) {
     boardOpen = !!open;
     if (boardOpen) breakdownOpen = false;
     paintDoors();
+    // In the one scrolling column the board opens under the menu: bring it up.
+    if (boardOpen) reveal(el, boardBox, 'start');
   }
   function toggleBreakdown(open = !breakdownOpen) {
     breakdownOpen = !!open && phase() === 'rest' && !!tl;
     if (breakdownOpen) boardOpen = false;
     paintDoors();
+    if (breakdownOpen) reveal(el, corner, 'start');
   }
   function paintDoors() {
     setClass(el, 'is-board', boardOpen);

@@ -50,7 +50,7 @@ function hiddenBy(n) {
   return false;
 }
 
-async function withPost({ progress = {}, mode = 'tdm', isPublic = false, host = true, profile = null } = {}, fn) {
+async function withPost({ progress = {}, mode = 'tdm', isPublic = false, host = true, profile = null, config = { google: '', support: '' } } = {}, fn) {
   const dom = installDom({ hiddenBy });
   const events = createEventBus();
   const sent = [];
@@ -74,12 +74,13 @@ async function withPost({ progress = {}, mode = 'tdm', isPublic = false, host = 
       getServerTime: () => serverNow,
       getProgress: () => prog,
       getProfile: () => profile,
-      getAccountConfig: () => ({ google: '', support: '' }),
+      getAccountConfig: () => config,
     },
     portal: null,
   };
   const sounds = [];
-  const screen = mod.post.createPostmatchScreen(ctx, { sound: (id) => sounds.push(id) });
+  const opened = [];
+  const screen = mod.post.createPostmatchScreen(ctx, { sound: (id) => sounds.push(id), openPanel: (p) => opened.push(p) });
   dom.doc.body.append(screen.el);
   const keys = mod.keys.createKeys({ roots: [screen.el], scope: () => screen.el, onEscape: () => screen.onEscape?.() || false, onMove() {} });
   keys.setActive(true);
@@ -94,7 +95,7 @@ async function withPost({ progress = {}, mode = 'tdm', isPublic = false, host = 
   try {
     screen.show();
     screen.update();
-    await fn({ dom, screen, sent, sounds, q, run, prog, result, setServer: (v) => (serverNow = v) });
+    await fn({ dom, screen, sent, sounds, q, run, prog, result, opened, setServer: (v) => (serverNow = v) });
   } finally {
     keys.dispose();
     screen.dispose();
@@ -349,4 +350,45 @@ test('post-match v3 sheet: the Pause\'s language (no plates, no teal, no glass),
   assert.doesNotMatch(sheet, /\.sh-post\.is-slam \.sh-post__col\b/, 'the column itself never moves');
   // Below 1000 px wide one scrolling column.
   assert.match(sheet, /@media \(max-width: 999px\)\s*\{\s*\.sh-post\s*\{[^}]*overflow-y:\s*auto/);
+});
+
+test('post-match v3: a guest\'s "Sign in to keep this XP" is a door the keys and a pad reach (Google\'s own button is a frame they cannot)', opts, async () => {
+  await withPost({ progress: { kind: 'guest', level: 2, frac: 0.4 }, config: { google: 'g', support: '' } }, async ({ dom, screen, q, run, prog, opened }) => {
+    endSlam(dom, screen);
+    run(mod.post.YOU_MS + mod.timeline.buildTimeline(prog, 9000).total + 400);
+    assert.ok(shown(q('.sh-rw__guest')), 'the guest box, once settled');
+    for (let i = 0; i < 3; i++) dom.pad('ArrowDown');
+    assert.ok(dom.doc.activeElement === q('.sh-rw__guestlead'), `Down from LEAVE ROOM reaches the sign-in door (${focusName(dom)})`);
+    dom.padA();
+    assert.deepEqual(opened, ['signin']);
+  });
+  // Sign-in not set up: the lead is words only (it says where progress lives), not a stop.
+  await withPost({ progress: { kind: 'guest', level: 2, frac: 0.4 } }, async ({ dom, screen, q, run, prog }) => {
+    endSlam(dom, screen);
+    run(mod.post.YOU_MS + mod.timeline.buildTimeline(prog, 9000).total + 400);
+    assert.equal(textOf(q('.sh-rw__guestlead')), 'Progress is kept on this browser');
+    assert.equal(q('.sh-rw__guestlead').disabled, true);
+  });
+});
+
+test('v3 column: below 1000 px wide the focused control is kept in view, and an opened door is brought up', async () => {
+  const { reveal } = await import('../client/src/ui/shell/v3.js');
+  const saved = globalThis.getComputedStyle;
+  globalThis.getComputedStyle = () => ({ overflowY: 'auto' });
+  try {
+    const scroller = { scrollTop: 0, scrollHeight: 1600, clientHeight: 800, getBoundingClientRect: () => ({ top: 0, bottom: 800, height: 800 }) };
+    const at = (top) => ({ getBoundingClientRect: () => ({ top: top - scroller.scrollTop, bottom: top + 40 - scroller.scrollTop }) });
+    reveal(scroller, at(1100));
+    assert.ok(scroller.scrollTop > 0 && 1100 + 40 - scroller.scrollTop <= 800, `a control below the fold comes up (${scroller.scrollTop})`);
+    reveal(scroller, at(100));
+    assert.ok(100 - scroller.scrollTop >= 0, 'and one above it comes down');
+    reveal(scroller, at(1200), 'start');
+    assert.ok(Math.abs(1200 - scroller.scrollTop - 48) < 1, 'a door opened in the column is brought to its top');
+    globalThis.getComputedStyle = () => ({ overflowY: 'hidden' });
+    const before = scroller.scrollTop;
+    reveal(scroller, at(100));
+    assert.equal(scroller.scrollTop, before, 'a screen that does not scroll (a laptop) is never moved');
+  } finally {
+    globalThis.getComputedStyle = saved;
+  }
 });

@@ -29,7 +29,36 @@ export function line(label, onClick, opts = {}) {
 
 /** "[Esc] Back" at the foot of a page: a button, so a click (or a finger: "‹ Back") does it too. */
 export function foot(word, onClick) {
-  return h('button.sh-v3__foot', { type: 'button', data: { sound: 'back' }, onclick: onClick }, [h('b', { text: '[Esc]' }), h('span', { text: word })]);
+  return h('button.sh-v3__foot', { type: 'button', data: { sound: 'back' }, onclick: onClick }, [h('b', { text: '[Esc]' }), h('i.sh-v3__chev', { 'aria-hidden': 'true' }), h('span', { text: word })]);
+}
+
+/** Does this element scroll on its own now (the one scrolling column below 1000 px wide)? */
+function scrolls(scroller) {
+  if (!(scroller.scrollHeight > scroller.clientHeight + 2)) return false;
+  const y = typeof getComputedStyle === 'function' ? getComputedStyle(scroller).overflowY : '';
+  return y === 'auto' || y === 'scroll';
+}
+
+/**
+ * Scrolls the screen's own column so `target` stands inside it, `pad` clear of its edges (the focus
+ * moves without scrolling, and scrollIntoView could move the page layers too). Nothing happens where
+ * the screen does not scroll (a laptop: everything is on the screen).
+ * @param {HTMLElement} scroller @param {Element} target @param {'nearest'|'start'} [how]
+ */
+export function reveal(scroller, target, how = 'nearest') {
+  if (!target || !scrolls(scroller)) return;
+  const box = scroller.getBoundingClientRect();
+  const r = target.getBoundingClientRect();
+  const pad = Math.min(48, box.height / 6);
+  if (how === 'start' || r.top < box.top + pad) scroller.scrollTop += r.top - (box.top + pad);
+  else if (r.bottom > box.bottom - pad) scroller.scrollTop += Math.min(r.bottom - (box.bottom - pad), r.top - (box.top + pad));
+}
+
+/** Keeps the focused control in view while the screen scrolls as one column (keys and a pad walk it). */
+export function keepInView(scroller) {
+  scroller.addEventListener('focusin', (e) => {
+    if (e.target instanceof Element) reveal(scroller, e.target);
+  });
 }
 
 /** A key hint, "[Enter] Select". */

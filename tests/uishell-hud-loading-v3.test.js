@@ -58,6 +58,9 @@ test('scoreboard v3: one even scrim over the match, the rest of the HUD steps ba
   assert.doesNotMatch(rule(sheet, '.hud-board__panel'), /background|box-shadow/, 'no plate');
   assert.match(rule(sheet, '.hud-board__row.is-self::before'), /background:\s*var\(--hud-accent\)/);
   assert.match(rule(sheet, '.hud-board__teamscore'), /display:\s*none/, 'the totals are said once, in the score line');
+  // The touch layer (its scoreboard button lets a finger put the board away) is not in the layer that steps back.
+  const touch = readFileSync(new URL('../client/src/input/touchControls.js', import.meta.url), 'utf8');
+  assert.ok(touch.includes("h('div', 'hud-touch is-hidden', hud.root)"), 'the touch layer is mounted on the HUD root, outside .hud-fade');
   assert.doesNotMatch(sheet, /backdrop-filter/);
   for (const m of sheet.matchAll(/border-radius:\s*([^;]+);/g)) assert.equal(m[1].trim(), '0', 'no rounded plates');
 });

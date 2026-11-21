@@ -614,7 +614,26 @@
 }
 /* The guest: sign in to keep this XP (Google draws its own button, its dark theme). */
 .sh-rw__guestlead {
+  display: block;
+  margin: 0;
+  padding: 0 0 calc(8 * var(--u));
+  border: 0;
+  border-radius: 0;
+  background: none;
+  text-align: left;
   color: var(--sh-v-ink);
+  cursor: pointer;
+  outline: 0;
+}
+.sh-rw__guestlead:disabled {
+  cursor: default;
+}
+/* The door to the sign-in page, selected: underlined in brass (it stands apart from the menu). */
+.sh-rw__guestlead:focus,
+.sh-rw__guestlead:hover:not(:disabled) {
+  text-decoration: underline;
+  text-decoration-color: var(--sh-v-accent);
+  text-underline-offset: calc(4 * var(--u));
 }
 .sh-rw__heldnote {
   margin: 0;

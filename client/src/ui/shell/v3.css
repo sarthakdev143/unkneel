@@ -263,10 +263,22 @@
 .sh-v3__keys + .sh-v3__keys {
   margin-left: calc(26 * var(--u));
 }
-/* A finger has no keys: the bracketed key goes, the word stays a button. */
+/* A finger has no keys: the bracketed key gives way to a chevron ("‹ Back"), the word stays a button. */
+.sh-v3__chev {
+  display: none;
+  flex: none;
+  width: calc(7 * var(--u));
+  height: calc(7 * var(--u));
+  border-left: 1.2px solid currentColor;
+  border-bottom: 1.2px solid currentColor;
+  transform: rotate(45deg);
+}
 :root[data-input='touch'] .sh-v3__foot > b,
 :root[data-input='touch'] .sh-v3__keys {
   display: none;
+}
+:root[data-input='touch'] .sh-v3__foot > .sh-v3__chev {
+  display: block;
 }
 
 /* A bar: a hairline with a 2 px fill, scaled on X (transform only). */
