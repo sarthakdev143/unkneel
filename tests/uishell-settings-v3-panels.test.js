@@ -213,12 +213,23 @@ globalThis.Element = FakeElement;
 globalThis.document = {
   activeElement: null,
   hidden: false,
-  createElement: (tag) => new FakeElement(tag),
+  createElement: (tag) => {
+    const el = new FakeElement(tag);
+    // A video that plays (the page's own flyover, livingPlate.js).
+    if (el.tagName === 'VIDEO') Object.assign(el, { play: () => Promise.resolve(), pause() {}, load() {} });
+    return el;
+  },
   createElementNS: (ns, tag) => new FakeElement(tag),
   createTextNode: (t) => new FakeText(t),
   addEventListener() {},
   removeEventListener() {},
 };
+globalThis.Image = class {
+  set src(v) {
+    this._src = v;
+  }
+};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 if (!('CustomEvent' in globalThis)) globalThis.CustomEvent = class { constructor(type, init) { this.type = type; this.detail = init?.detail; } };
 
 /** A key press on the focused element, as a real key or (isTrusted false) as core/input's d-pad sends it. */
@@ -242,7 +253,7 @@ function makeCtx(over = {}) {
     values[p.key] = p.value;
     events.emit(EV.SETTINGS_CHANGED, { key: p.key, value: p.value });
   });
-  const ctx = { events, settings: { get: (k) => values[k] }, app: { getState: () => 'live' }, input: { isTouchEnabled: () => false, getDevice: () => 'kbm', ...over.input }, audio: { play() {} } };
+  const ctx = { events, settings: { get: (k) => values[k] }, app: { getState: () => over.state || 'live' }, game: over.game, input: { isTouchEnabled: () => false, getDevice: () => 'kbm', ...over.input }, audio: { play() {} } };
   return { ctx, values, set };
 }
 const shell = { closePanel() {}, toast() {} };
@@ -336,19 +347,21 @@ async function bindingRows(over = {}) {
   rows.push({ action: 'pause', label: 'Pause', note: '', group: 'ui', rebindable: false, codes: ['Escape'], keys: ['Esc'], alsoOn: [] });
   return rows;
 }
-function controlsCtx(rows) {
+function controlsCtx(rows, more = {}) {
   const bound = [];
+  const resets = { n: 0 };
   const { ctx, set } = makeCtx({
+    ...more,
     input: {
       getBindings: () => rows,
       setBinding: (action, index, code) => (bound.push([action, index, code]), []),
       isBindableCode: () => true,
       keyLabel: (c) => c,
       clearBinding: (action, index) => bound.push([action, index, null]),
-      resetBindings() {},
+      resetBindings: () => resets.n++,
     },
   });
-  return { ctx, set, bound };
+  return { ctx, set, bound, resets };
 }
 
 test('controls: the summary first; Customise keys waits for a key; the wheel binds its direction, a sideways scroll nothing', opts, async () => {
@@ -418,6 +431,126 @@ test('controls: a key that does two things turns brass on its rows and dots its 
   assert.equal(active(), 'adsToggle');
   key('ArrowRight');
   assert.deepEqual(set.at(-1), ['adsToggle', true]);
+  panel.hide();
+  panel.dispose();
+});
+
+// ------------------------------------------------------------ review fixes ---
+test('settings: Reset takes two presses, the first a click that arms it, the second the confirm that resets; it says it resets the keys too', opts, async () => {
+  const { createSettingsPanel } = await import('../client/src/ui/shell/panelSettings.js');
+  const { ctx } = makeCtx();
+  let resets = 0;
+  ctx.events.on(EV.UI_RESET_SETTINGS, () => resets++);
+  const toasts = [];
+  const panel = createSettingsPanel(ctx, { closePanel() {}, toast: (t) => toasts.push(t) });
+  panel.show();
+  const reset = panel.el.querySelector('[data-id="reset"]');
+  reset.click();
+  assert.equal(resets, 0, 'the first press only arms it');
+  assert.equal(reset.dataset.sound, 'click', 'and sounds a click, as before');
+  assert.match(reset.textContent, /Press again to reset/);
+  reset.click();
+  assert.equal(resets, 1, 'the second press resets');
+  assert.equal(reset.dataset.sound, 'confirm', 'with the confirm sound');
+  assert.match(panel.el.querySelector('.sh-gentle__why--item').textContent, /keys/i, 'the line says the keys reset too');
+  assert.match(toasts.at(-1), /keys/i);
+  await sleep(5);
+  panel.hide();
+  panel.dispose();
+});
+
+test('settings: the custom swatch opens the colour picker, by a click or Enter on it; while a pad drives it never does', opts, async () => {
+  const { createSettingsPanel } = await import('../client/src/ui/shell/panelSettings.js');
+  for (const device of ['kbm', 'gamepad']) {
+    const { ctx } = makeCtx({ values: { crosshairColor: 'red' }, input: { getDevice: () => device } });
+    const panel = createSettingsPanel(ctx, shell);
+    panel.show();
+    panel.openCategory('crosshair');
+    let opened = 0;
+    panel.el.querySelector('.sh-gentle__picker').showPicker = () => opened++;
+    const row = panel.el.querySelector('[data-key="crosshairColor"]');
+    row.focus();
+    row.querySelector('.is-custom').dispatchEvent(evt('click', { detail: 1 }));
+    key('ArrowRight');
+    row.click();
+    assert.equal(opened, device === 'kbm' ? 2 : 0, device);
+    panel.hide();
+    panel.dispose();
+  }
+});
+
+test('settings and controls: the page flies its own loop over the menu and lets it go when it closes', opts, async () => {
+  const { createSettingsPanel } = await import('../client/src/ui/shell/panelSettings.js');
+  const { createControlsPanel } = await import('../client/src/ui/shell/panelControls.js');
+  const rows = await bindingRows();
+  for (const [name, make] of [['settings', () => createSettingsPanel(makeCtx({ state: 'menu' }).ctx, shell)], ['controls', () => createControlsPanel(controlsCtx(rows, { state: 'menu' }).ctx, shell)]]) {
+    const panel = make();
+    panel.show();
+    await sleep(400);
+    const fly = panel.el.querySelector('.sh-flyover');
+    assert.equal(fly.querySelectorAll('video').length, 1, `${name}: the flyover plays`);
+    panel.hide();
+    await sleep(1000);
+    assert.equal(fly.querySelectorAll('video').length, 0, `${name}: and goes with the page`);
+    panel.dispose();
+  }
+});
+
+test('controls: Reset to defaults asks first; Reset resets the keys, Cancel changes nothing', opts, async () => {
+  const { createControlsPanel } = await import('../client/src/ui/shell/panelControls.js');
+  const { ctx, resets } = controlsCtx(await bindingRows());
+  const panel = createControlsPanel(ctx, shell);
+  panel.show();
+  panel.openCustom();
+  const line = panel.el.querySelector('[data-id="reset"]');
+  line.focus();
+  line.click();
+  assert.match(line.textContent, /Reset all keys\?/);
+  assert.equal(resets.n, 0, 'asking resets nothing');
+  key('ArrowRight');
+  line.click();
+  assert.equal(resets.n, 0, 'Cancel changes nothing');
+  assert.doesNotMatch(line.textContent, /Reset all keys\?/);
+  line.click();
+  line.click();
+  assert.equal(resets.n, 1, 'Reset resets the keys');
+  panel.hide();
+  panel.dispose();
+});
+
+test('controls: a mouse button binds, once the press that started the wait is past (120 ms)', opts, async () => {
+  const { createControlsPanel } = await import('../client/src/ui/shell/panelControls.js');
+  const { ctx, bound } = controlsCtx(await bindingRows());
+  const panel = createControlsPanel(ctx, shell);
+  panel.show();
+  panel.openCustom();
+  const row = panel.el.querySelector('[data-row="jump"]');
+  row.focus();
+  row.click();
+  win.fire('mousedown', { button: 2, target: row });
+  assert.deepEqual(bound, [], 'the press that started the wait is not bound');
+  await sleep(140);
+  const e = win.fire('mousedown', { button: 2, target: row });
+  assert.deepEqual(bound, [['jump', 0, 'Mouse2']]);
+  assert.equal(e.defaultPrevented, true);
+  panel.hide();
+  panel.dispose();
+});
+
+test('settings: in a match the HUD preview shows the match: the score, the clock, the gun in the hands and its live ammo and kit', opts, async () => {
+  const { createSettingsPanel } = await import('../client/src/ui/shell/panelSettings.js');
+  const state = { slot: 0, weapons: ['vesper', 'p9'], ammo: [17, 12], reserve: [64, 36], lethalCount: 0, tacticalCount: 1 };
+  const game = { getMatch: () => ({ mode: 'tdm', scoreLimit: 50 }), getTeamScores: () => [3, 5], getPhaseTimeLeft: () => 61000, getLocalState: () => state, getLocalView: () => ({ weaponId: 'vesper' }) };
+  const { ctx } = makeCtx({ game });
+  const panel = createSettingsPanel(ctx, shell);
+  panel.show();
+  panel.openCategory('hud');
+  const hud = () => panel.el.querySelector('.sh-gentle__hud').textContent;
+  for (const bit of ['3', '5', '1:01', 'First to 50', 'Vesper-9', '17', '/ 64']) assert.ok(hud().includes(bit), `${bit} in "${hud()}"`);
+  state.ammo = [9, 12];
+  for (let i = 0; i < 15; i += 1) panel.update(1 / 60);
+  assert.ok(hud().includes('9'), 'the magazine follows the match');
+  assert.ok(!hud().includes('17'));
   panel.hide();
   panel.dispose();
 });

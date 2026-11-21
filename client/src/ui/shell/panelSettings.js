@@ -88,7 +88,7 @@ export function createSettingsPanel(ctx, shell) {
   resetItem.addEventListener('pointermove', () => {
     if (document.activeElement !== resetItem) focusEl(resetItem);
   });
-  const resetWhy = h('span.sh-gentle__why.sh-gentle__why--item', { text: 'Keeps your callsign and loadout.' });
+  const resetWhy = h('span.sh-gentle__why.sh-gentle__why--item', { text: 'Resets settings and keys. Keeps your callsign and loadout.' });
   const menu = h('nav.sh-gentle__menu', { 'aria-label': 'Settings categories' }, [...items, h('hr.sh-gentle__rule'), resetItem, resetWhy]);
   const menuLevel = h('div.sh-gentle__level--scroll', { data: { level: 'menu' } }, [menu]);
   keepInView(menuLevel);
@@ -102,20 +102,20 @@ export function createSettingsPanel(ctx, shell) {
   }
   function onReset() {
     if (!armedTimer) {
-      // Two presses: the first one only arms it.
+      // Two presses: the first one only arms it (and sounds a click).
       setText(resetLabel, 'Press again to reset');
       resetItem.classList.add('is-armed');
-      resetItem.dataset.sound = 'confirm';
       armedTimer = setTimeout(disarm, RESET_ARM_MS);
       return;
     }
     // The shell reads data-sound once this handler returns: this press is the confirmation.
     clearTimeout(armedTimer);
     armedTimer = null;
+    resetItem.dataset.sound = 'confirm';
     setTimeout(disarm, 0);
     ctx.events.emit(EV.UI_RESET_SETTINGS, {});
     syncAll();
-    shell.toast('Settings are back to their defaults. Callsign and loadout were kept.', 'info');
+    shell.toast('Settings and keys are back to their defaults. Callsign and loadout were kept.', 'info');
   }
 
   // ------------------------------------------------------------- rows ---
@@ -617,11 +617,15 @@ export function createSettingsPanel(ctx, shell) {
   const gunMode = h('span.sh-gentle__hudcap');
   const gunMag = h('span.sh-gentle__hud-l');
   const gunReserve = h('span.sh-gentle__hudsmall');
-  const kit = (n, k) => h('span.sh-gentle__hudline', null, [h('span.sh-gentle__hudsmall', { text: n }), h('span.sh-gentle__hudcap', { text: k })]);
+  const lethalN = h('span.sh-gentle__hudsmall', { text: '1' });
+  const tacticalN = h('span.sh-gentle__hudsmall', { text: '2' });
+  const lethalK = h('span.sh-gentle__hudcap', { text: 'G' });
+  const tacticalK = h('span.sh-gentle__hudcap', { text: 'F' });
+  const kit = (n, k) => h('span.sh-gentle__hudline', null, [n, k]);
   const hudGun = h('div.sh-gentle__hudgun', null, [
     h('div.sh-gentle__hudline', null, [gunGlyph, gunName, gunMode]),
     h('div.sh-gentle__hudline.sh-gentle__hudline--ammo', null, [gunMag, gunReserve]),
-    h('div.sh-gentle__hudline.sh-gentle__hudline--kit', null, [kit('1', 'G'), kit('2', 'F')]),
+    h('div.sh-gentle__hudline.sh-gentle__hudline--kit', null, [kit(lethalN, lethalK), kit(tacticalN, tacticalK)]),
   ]);
   page.hud.append(hudTop, hudGun);
   let hudWeapon = '';
@@ -644,17 +648,27 @@ export function createSettingsPanel(ctx, shell) {
       setText(hudClock, '4:12');
       setText(hudLimit, 'First to 50');
     }
-    const held = match ? ctx.game?.getLocalView?.()?.weaponId : null;
+    // The gun: in a match the one in the hands with its live ammo and kit (getLocalState), else the
+    // loadout's primary, full.
+    const st = match ? ctx.game?.getLocalState?.() : null;
+    // (The knife has no ammo: with it out, the primary's count shows, as the HUD keeps it.)
+    const gunSlot = st ? (st.slot === 1 ? 1 : 0) : -1;
+    const held = gunSlot >= 0 ? st.weapons?.[gunSlot] : match ? ctx.game?.getLocalView?.()?.weaponId : null;
     const id = held && WEAPONS[held] ? held : ctx.game?.getLoadout?.()?.primary || get('loadout')?.primary || 'kr7';
+    const w = WEAPONS[id] || WEAPONS.kr7;
     if (id !== hudWeapon) {
       hudWeapon = id;
-      const w = WEAPONS[id] || WEAPONS.kr7;
       gunGlyph.replaceChildren(weaponGlyph(w.id) || '');
       setText(gunName, w.name);
       setText(gunMode, w.fireMode === 'auto' ? 'Auto' : w.fireMode === 'semi' ? 'Semi' : w.fireMode || '');
-      setText(gunMag, String(w.magSize || 30));
-      setText(gunReserve, `/ ${w.reserve || 90}`);
     }
+    const live = gunSlot >= 0 && Array.isArray(st.ammo);
+    setText(gunMag, String(live ? st.ammo[gunSlot] : w.magSize || 30));
+    setText(gunReserve, `/ ${live ? st.reserve?.[gunSlot] ?? 0 : w.reserve || 90}`);
+    setText(lethalN, String(st && Number.isFinite(st.lethalCount) ? st.lethalCount : 1));
+    setText(tacticalN, String(st && Number.isFinite(st.tacticalCount) ? st.tacticalCount : 2));
+    setText(lethalK, ctx.input?.keyFor?.('lethal') || 'G');
+    setText(tacticalK, ctx.input?.keyFor?.('tactical') || 'F');
   }
 
   // ------------------------------------------------------------- levels ---

@@ -1019,9 +1019,13 @@
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
 }
 /* The HUD, drawn in place at the chosen size: the score at the top, the weapon at the bottom right.
-   It sets the HUD's own figures (hud-l, hud-m), scaled as the HUD scales them. */
+   It sets the HUD's own figures (hud-l, hud-m) with the shell's scale; the transform adds only the
+   HUD size, so nothing is scaled twice. */
 .sh-gentle__hud {
   --g-hud: 1;
+  /* The HUD's figure sizes, scaled with the shell as .sh-root scales its own four. */
+  --bl-size-hud-l: calc(46px * var(--sh-k));
+  --bl-size-hud-m: calc(28px * var(--sh-k));
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -1034,8 +1038,8 @@
   top: calc(18 * var(--u));
   display: flex;
   align-items: center;
-  gap: calc(18px);
-  transform: translateX(-50%) scale(calc(var(--sh-k) * var(--g-hud)));
+  gap: calc(18 * var(--u));
+  transform: translateX(-50%) scale(var(--g-hud));
   transform-origin: 50% 0;
   transition: transform var(--bl-dur-base) var(--bl-ease);
 }
@@ -1044,7 +1048,7 @@
   right: calc(28 * var(--u));
   bottom: calc(22 * var(--u));
   text-align: right;
-  transform: scale(calc(var(--sh-k) * var(--g-hud)));
+  transform: scale(var(--g-hud));
   transform-origin: 100% 100%;
   transition: transform var(--bl-dur-base) var(--bl-ease);
 }
@@ -1052,18 +1056,18 @@
   display: flex;
   justify-content: flex-end;
   align-items: center;
-  gap: 10px;
+  gap: calc(10 * var(--u));
 }
 .sh-gentle__hudline + .sh-gentle__hudline {
-  margin-top: 4px;
+  margin-top: calc(4 * var(--u));
 }
 .sh-gentle__hudline--ammo {
   align-items: baseline;
-  gap: 6px;
+  gap: calc(6 * var(--u));
 }
 .sh-gentle__hudline--kit {
-  gap: 16px;
-  margin-top: 8px;
+  gap: calc(16 * var(--u));
+  margin-top: calc(8 * var(--u));
 }
 .sh-gentle__hudname,
 .sh-gentle__hudcap {
@@ -1118,11 +1122,11 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: calc(4 * var(--u));
 }
 .sh-gentle__hudgun .sh-glyph {
   width: auto;
-  height: 14px;
+  height: calc(14 * var(--u));
   color: var(--g-ink-3);
 }
 

@@ -247,6 +247,14 @@ test('sheet: hairlines and one brass tick; motion by opacity and transform only;
   assert.match(sheet, /@media \(max-width: 999px\)/, 'below 1000 px wide');
   assert.match(sheet, /@media \(max-height: 500px\)/, 'a phone on its side');
   assert.match(sheet, /:root\[data-input='touch'\][^{]*\.sh-gentle__foot/, 'touch keeps a Back it can tap, without the key cap');
+  // The HUD preview scales once: its own figure sizes follow --sh-k as the shell's do (.sh-root), and
+  // the transform carries only the HUD size, so names and labels (already times --sh-k) are not scaled twice.
+  assert.match(sheet, /\.sh-gentle__hud\s*\{[^}]*--bl-size-hud-l:\s*calc\(46px \* var\(--sh-k\)\)[^}]*--bl-size-hud-m:\s*calc\(28px \* var\(--sh-k\)\)/);
+  for (const sel of ['.sh-gentle__hudtop', '.sh-gentle__hudgun']) {
+    const body = sheet.match(new RegExp(`\\${sel}\\s*\\{([^}]*)\\}`))[1];
+    assert.match(body, /transform:[^;]*var\(--g-hud\)/, sel);
+    assert.doesNotMatch(body, /--sh-k/, `${sel} scales by the HUD size alone`);
+  }
   // The old sheets' rules are gone with their markup.
   const panels = css('client/src/ui/shell/panels.css');
   assert.doesNotMatch(panels, /\.sh-settings__|\.sh-keys__|\.sh-keys\b/);
