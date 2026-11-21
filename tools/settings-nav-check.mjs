@@ -183,6 +183,15 @@ check('Esc in the field cancels it (the page stays)', (await setting('sensitivit
 await press('Escape');
 await press('Escape');
 
+// About · version · Licences: Licences is a line the keys and the d-pad reach, after the reset.
+await open('settings');
+for (let i = 0; i < 7; i += 1) await press('ArrowDown');
+check('Down from the last category reaches Reset to defaults', (await active()) === 'reset', await active());
+await pad('ArrowDown');
+check('PAD: the d-pad reaches Licences after it', (await active()) === 'licences', await active());
+check('…in the About line, with the version', /^About · v\d+\.\d+\.\d+ · Licences$/.test(await page.evaluate(() => document.querySelector('.sh-modal--settings .sh-gentle__about')?.textContent || '')));
+await press('Escape');
+
 // Device rows: a gamepad appears.
 await page.evaluate(() => window.dispatchEvent(new Event('gamepadconnected')));
 await open('settings');
