@@ -187,6 +187,7 @@ export function createGraph(ac, opts = {}) {
    * @property {PannerNode} panner
    * @property {GainNode} send
    * @property {Record<string, GainNode>} to   one gain per path (world, pre, direct)
+   * @property {string} id        the sound id last started on the strip (set by the player; debug only)
    */
   /** @type {Voice[]} */
   const voices = [];
@@ -218,7 +219,7 @@ export function createGraph(ac, opts = {}) {
       g.connect(pathIn[path]);
       to[path] = g;
     }
-    voices.push({ active: false, level: 0, gain0: 0, prio: 0, startTime: 0, endTime: 0, group: 0, hrtf: i < HRTF_VOICES, spatial: false, bus: 'foley', busGain: 1, src: null, vol, lp, flat, pan, panner, send, to });
+    voices.push({ active: false, level: 0, gain0: 0, prio: 0, startTime: 0, endTime: 0, group: 0, hrtf: i < HRTF_VOICES, spatial: false, bus: 'foley', busGain: 1, src: null, vol, lp, flat, pan, panner, send, to, id: '' });
   }
 
   /** Set a parameter at `t`, dropping anything scheduled for later. */

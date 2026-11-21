@@ -7,7 +7,7 @@ import {
   BUSES, BUS_VOLUME_KEY, CATEGORY, DISTANT_REPORT_M, HRTF_VOICES, LOOP_VOICES, MAX_VOICES, ONE_SHOT_VOICES, SPEED_OF_SOUND,
   STEP_KIND, WEAPON_LEVEL, WEAPON_REACH, airAbsorptionHz, busVolume, distanceGain, explosionLayers, footstepClass,
   groundKind, groundKindOfSurface, gunfireLayers, healthMuffle, heartbeat, breathing, BREATH_FROM, impactClassByIndex, masterVolume, muffleHz,
-  pickVoice, reloadTimeline, shellDelay, shellShock, sliderGain, weaponMix, BUS_PATH, WEAPON_TAIL, TAIL_MEMORY, tailFeed, pumpDelay,
+  pickVoice, reloadTimeline, shellDelay, shellShock, sliderGain, weaponMix, BUS_PATH, WEAPON_TAIL, TAIL_MEMORY, tailFeed, pumpDelay, equipFoley,
 } from '../client/src/audio/mix.js';
 import { buildCatalogue } from '../client/src/audio/synth/catalogue.js';
 import { accentOf } from '../client/src/audio/synth/mech.js';
@@ -198,6 +198,15 @@ test('voice stealing takes a free voice, else the quietest it is allowed to take
   assert.equal(pickVoice([v(true, 0.1, 1), v(true, 0.5, 1), v(false, 0, 0)], 1, 9, 0, 2), 0, 'respects the index range');
 });
 
+test('voice stealing gives up the lowest priority first: a footstep never waits on a casing', () => {
+  const v = (active, level, prio, endTime = 1) => ({ active, level, prio, endTime });
+  // quiet distant footsteps (4) and loud casings (1) and impacts (3) fill the strips
+  assert.equal(pickVoice([v(true, 0.02, 4), v(true, 0.6, 1), v(true, 0.03, 4), v(true, 0.5, 3)], 0.01, 4), 1, 'a quieter footstep takes the casing, not nothing');
+  assert.equal(pickVoice([v(true, 0.02, 4), v(true, 0.5, 3), v(true, 0.4, 3)], 0.01, 4), 2, 'among the lowest priority sounding, the quietest');
+  assert.equal(pickVoice([v(true, 0.02, 4), v(true, 0.6, 1)], 0.3, 5), 1, 'a reload takes the casing before a footstep');
+  assert.equal(pickVoice([v(true, 0.02, 4), v(true, 0.03, 4)], 0.01, 4), -1, 'only its own kind left: a quieter newcomer is still dropped');
+});
+
 test('surfaces resolve to footstep classes, impact classes and ground kinds', () => {
   for (const s of SURFACE_LIST) {
     assert.ok(FOOTSTEP_CLASSES.includes(footstepClass(s.id)));
@@ -316,4 +325,14 @@ test('weapon mix: every sound class has a level and a reach; small calibres are 
   assert.equal(weaponMix('p9').supersonic, false);
   assert.equal(weaponMix('nope').level, WEAPON_LEVEL.ar);
   assert.ok(shellDelay(0) >= 0.45 && shellDelay(1) <= 0.7 + 1e-9);
+});
+
+test('equipFoley: equipping on the Arsenal Board plays the item\'s own mechanism (CONTRACT 9.12), a sound the catalogue has', () => {
+  const ids = new Set(buildCatalogue().map((e) => e.id));
+  const want = { kr7: 'charge:rifle', warden: 'charge:rifle', vesper: 'charge:smg', hammer: 'cycle:pump', longbow: 'bolt:close', bulwark: 'belt:close', p9: 'release:pistol', judge: 'cyl:close', flash: 'pin_pull', smoke: 'pin_pull' };
+  for (const [id, foley] of Object.entries(want)) {
+    assert.equal(equipFoley(id), foley, id);
+    assert.ok(ids.has(foley), `${foley} is in the catalogue`);
+  }
+  for (const id of ['', 'nope', null, undefined, '__proto__']) assert.equal(equipFoley(id), null);
 });

@@ -55,6 +55,7 @@ import {
   nextUnlockLine,
 } from '../client/src/ui/shell/model.js';
 import { totalXpFor, LEVEL_MAX } from '../shared/progression.js';
+import { LOADOUT_SLOT_DEFAULTS } from '../shared/loadouts.js';
 import { sanitizeName } from '../shared/protocol.js';
 import { NAME_MAX, GAME_NAME } from '../shared/constants.js';
 import { TIPS, SETTING_NOTES, CALLSIGN_HELP, INVITE_NOTES, REFRESH_HINT } from '../client/src/ui/shell/copy.js';
@@ -523,34 +524,31 @@ test('readySummary: counts humans other than the host; bots never count; nobody 
   assert.equal(readySummary([], 1), '');
 });
 
-test('slotStates: account level 4 → open, locked Level 5, locked Level 15; account level 16 → three open; guest level 6 → open, held Sign in to keep, locked Level 15', () => {
+test('slotStates: account level 4 → open, locked Level 5, locked Level 15; account level 16 → three open; a guest opens its slots by its level as an account does (the server says loadoutSlots)', () => {
   assert.deepEqual(slotStates({ kind: 'account', level: 4, loadoutSlots: 1 }), [
     { state: 'open', note: '' },
     { state: 'locked', note: 'Level 5' },
     { state: 'locked', note: 'Level 15' },
   ]);
   assert.deepEqual(slotStates({ kind: 'account', level: 16, loadoutSlots: 3 }).map((s) => s.state), ['open', 'open', 'open']);
-  assert.deepEqual(slotStates({ kind: 'guest', level: 6, loadoutSlots: 1 }), [
+  assert.deepEqual(slotStates({ kind: 'guest', level: 6, loadoutSlots: 2 }), [
     { state: 'open', note: '' },
-    { state: 'held', note: 'Sign in to keep' },
+    { state: 'open', note: '' },
     { state: 'locked', note: 'Level 15' },
   ]);
+  assert.deepEqual(slotStates({ kind: 'guest', level: 16, loadoutSlots: 3 }).map((s) => s.state), ['open', 'open', 'open']);
   assert.deepEqual(slotStates(null).map((s) => s.state), ['open', 'locked', 'locked'], 'no profile yet');
 });
 
-test('slotStates: a guest on a server with no Google sign-in is not sent to sign in', () => {
-  const guest = { kind: 'guest', level: 6, loadoutSlots: 1 };
+test('slotStates: nothing sends a guest to sign in for a slot; with no Google sign-in a shut slot reads "Unlocks at level N"', () => {
+  const guest = { kind: 'guest', level: 6, loadoutSlots: 2 };
   assert.deepEqual(slotStates(guest, { google: '' }), [
     { state: 'open', note: '' },
-    { state: 'held', note: 'Progress is kept on this browser' },
+    { state: 'open', note: '' },
     { state: 'locked', note: 'Unlocks at level 15' },
   ]);
-  assert.deepEqual(slotStates(guest, { google: 'g' }), [
-    { state: 'open', note: '' },
-    { state: 'held', note: 'Sign in to keep' },
-    { state: 'locked', note: 'Level 15' },
-  ]);
-  assert.equal(JSON.stringify(slotStates({ kind: 'guest', level: 20, loadoutSlots: 1 }, { google: '' })).includes('Sign in'), false);
+  assert.deepEqual(slotStates(guest, { google: 'g' }).map((s) => s.state), ['open', 'open', 'locked']);
+  for (const config of [{ google: '' }, { google: 'g' }, null]) assert.equal(JSON.stringify(slotStates({ kind: 'guest', level: 3, loadoutSlots: 1 }, config)).includes('Sign in'), false);
 });
 
 test('slotSaver: changes in a burst save once (the last), a slot switch or a flush saves the pending one at once, nothing pending saves nothing', () => {
@@ -621,28 +619,32 @@ test('slot model (I2): a fresh browser puts the server slot 1 in use instead of 
   assert.equal(twins.index, 0, 'deterministic: the first matching slot');
 });
 
-test('slot model (I2): later PROFILE echoes never re-apply (an edit is waiting in the debounce); a guest never saves; a guest who signs in is synced then', () => {
+test('slot model (I2): later PROFILE echoes never re-apply (an edit is waiting in the debounce); a guest keeps its slots on the server as an account does; a guest who signs in is synced again, as the account', () => {
   const slots = createSlotModel();
   const profile = acct([KIT_A]);
   slots.sync(profile, KIT_A);
   assert.equal(slots.sync(acct([KIT_A]), KIT_C), null, 'the echo after an equip: KIT_C (unsaved) stays');
   assert.equal(slots.sync(acct([KIT_A], { name: 'Viktor' }), KIT_C), null, 'a rename is not a new account: no re-sync');
-  const guest = { kind: 'guest', name: 'Vik', level: 6, loadoutSlots: 1, loadouts: [] };
+  const guest = { kind: 'guest', name: 'Vik', level: 6, loadoutSlots: 2, loadouts: [] };
   const g = createSlotModel();
-  assert.equal(g.sync(guest, KIT_C), null);
-  assert.equal(g.shouldSave(guest, KIT_B), false, 'a guest slot is never sent');
-  assert.deepEqual(g.sync(acct([KIT_A]), KIT_C), KIT_A, 'signed in: the account is synced now');
+  assert.equal(g.sync(guest, KIT_C), null, 'nothing saved yet: the kit of this browser stays');
+  assert.equal(g.shouldSave(guest, KIT_B), true, 'a guest change is kept on its row');
+  assert.deepEqual(g.pick(1, guest), { apply: LOADOUT_SLOT_DEFAULTS[1] }, 'its second slot opens at level 5, with its default');
+  assert.equal(g.shouldSave({ ...guest, degraded: true }, KIT_B), false, 'nothing can be saved for a degraded profile');
+  assert.deepEqual(g.sync(acct([KIT_A]), KIT_C), KIT_A, 'signed in: the account is synced now, from its slot 1');
+  assert.equal(g.index, 0);
   assert.equal(g.shouldSave(acct([KIT_A]), KIT_B), true);
 });
 
-test('slot model (I2): a slot tab applies its saved kit (an empty one keeps the kit); a closed slot or the same one is refused; a change equal to the saved copy is not a save', () => {
+test('slot model (I2): a slot tab applies its saved kit (an empty one its default: 2 CQB, 3 Recon); a closed slot or the same one is refused; a change equal to the saved copy is not a save', () => {
   const slots = createSlotModel();
   const profile = acct([KIT_A, KIT_B]);
   slots.sync(profile, KIT_A);
   assert.deepEqual(slots.pick(1, profile), { apply: KIT_B });
   assert.equal(slots.index, 1);
   assert.equal(slots.pick(1, profile), null, 'already there');
-  assert.deepEqual(slots.pick(2, profile), { apply: null }, 'an empty slot: the kit in use becomes it');
+  assert.deepEqual(slots.pick(2, profile), { apply: LOADOUT_SLOT_DEFAULTS[2] }, 'an empty slot: its default (Recon) goes in use, and is then saved into it');
+  assert.equal(slots.shouldSave(profile, LOADOUT_SLOT_DEFAULTS[2]), true);
   assert.equal(slots.pick(2, acct([KIT_A, KIT_B], { loadoutSlots: 2 })), null, 'not open at this level');
   slots.pick(0, profile);
   assert.equal(slots.shouldSave(profile, KIT_A), false, 'the saved copy already');
@@ -673,7 +675,7 @@ test('nextUnlock (B6): the first unlock past the level the XP reaches, and the X
   assert.equal(nextUnlockLine(n), `Loadout slot 3 · ${formatXp(n.xp)} XP`);
   const c = nextUnlock(totalXpFor(17));
   assert.equal(c.unlock.id, 'crimson');
-  assert.equal(c.label, 'Crimson camo');
+  assert.equal(c.label, 'Crimson finish', 'the loadout’s word for it');
   assert.equal(c.levels, 1);
   // Level 100 holds a camo, a title and a badge: the camo is the picture worth chasing.
   assert.equal(nextUnlock(totalXpFor(99)).unlock.id, 'apex');
@@ -683,4 +685,26 @@ test('nextUnlock (B6): the first unlock past the level the XP reaches, and the X
   assert.equal(nextUnlock(totalXpFor(9)).label, 'Breacher title');
   assert.equal(nextUnlock(totalXpFor(LEVEL_MAX)), null, 'nothing left');
   assert.equal(nextUnlock(-50).level, 2, 'below zero reads as level 1');
+});
+
+test('held respawn (CONTRACT 9.12): the board closed while dead closes every panel (back to the death card, never the Pause); a real respawn closes them all too', async () => {
+  const { closeScope, closesOnSpawn } = await import('../client/src/ui/shell/model.js');
+  assert.equal(closeScope('loadout', { inMatch: true, dead: true }), 'all');
+  assert.equal(closeScope('loadout', { inMatch: true, dead: false }), 'top', 'alive (the Pause): back to the Pause');
+  assert.equal(closeScope('loadout', { inMatch: false, dead: true }), 'top', 'Home');
+  assert.equal(closeScope('settings', { inMatch: true, dead: true }), 'top');
+  assert.equal(closesOnSpawn(['pause', 'loadout'], { inMatch: true, afterDeath: true }), true, 'never alive behind the board');
+  assert.equal(closesOnSpawn(['loadout'], { inMatch: true, afterDeath: false }), false, 'a pre-round re-equip (no death) leaves it');
+  assert.equal(closesOnSpawn(['pause'], { inMatch: true, afterDeath: true }), false, 'the Pause alone is the player\u2019s own');
+  assert.equal(closesOnSpawn(['loadout'], { inMatch: false, afterDeath: true }), false);
+});
+
+test('the board opened in the pre-round (L) closes when the round goes live: a player is never alive, frozen and blind behind it', async () => {
+  const { closesOnLive } = await import('../client/src/ui/shell/model.js');
+  assert.equal(closesOnLive('preround', 'live', ['loadout']), true);
+  assert.equal(closesOnLive('preround', 'live', ['pause', 'loadout']), true, 'the Pause it came from closes with it');
+  assert.equal(closesOnLive('preround', 'live', ['pause']), false, 'the Pause alone is the player’s own');
+  assert.equal(closesOnLive('live', 'live', ['loadout']), false);
+  assert.equal(closesOnLive('lobby', 'preround', ['loadout']), false);
+  assert.equal(closesOnLive('preround', 'postmatch', ['loadout']), false, 'leaving the match closes every panel anyway');
 });

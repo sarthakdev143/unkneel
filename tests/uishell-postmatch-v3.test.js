@@ -322,3 +322,15 @@ test('debrief: a match that paid nothing (+0 XP) still settles on time', opts, a
     assert.equal(screen.phase(), 'rest');
   });
 });
+
+test('debrief (v4, after loadout-v4): a guest unlock is usable at once (the server lets a guest wear what its level unlocked): the one line names it, never "Held"', opts, async () => {
+  await withPost({ progress: { kind: 'guest', level: 2, frac: 0.4 }, config: { google: '', support: '' } }, async ({ q, run, prog }) => {
+    assert.ok(prog.unlocked.length > 0, 'the fixture levels up into an unlock');
+    run(mod.timeline.DEBRIEF.MAX_MS + 400);
+    const line = textOf(q('.sh-post__unlock'));
+    assert.match(line, /^Unlocked: /, 'the unlock line, as an account\'s');
+    assert.match(line, /^Unlocked: S.* finish|^Unlocked: /);
+    assert.doesNotMatch(line, /Held|camo/, 'a finish, never Held');
+    assert.equal(shown(q('.sh-post__guest')), false, 'no sign-in line where sign-in is not set up');
+  });
+});

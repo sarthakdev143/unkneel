@@ -22,6 +22,23 @@ export const LOADOUT_PRESETS = Object.freeze(
 export const DEFAULT_LOADOUT = LOADOUT_PRESETS[0].loadout;
 
 /**
+ * What each loadout slot holds before it is changed (the Arsenal Board, CONTRACT 9.12): slot 1
+ * Assault, slot 2 CQB, slot 3 Recon, so each slot shows something different the moment it opens.
+ * @type {ReadonlyArray<Readonly<Loadout>>}
+ */
+export const LOADOUT_SLOT_DEFAULTS = Object.freeze(['assault', 'cqb', 'recon'].map((id) => LOADOUT_PRESETS.find((p) => p.id === id).loadout));
+
+/**
+ * The role a primary is for: the name of the preset built on it ("Recon" for the Longbow). The
+ * Arsenal Board's card subtitle and the name of a loadout slot. '' for anything else.
+ * @param {any} id @returns {string}
+ */
+export function primaryRole(id) {
+  if (typeof id !== 'string' || !PRIMARY_IDS.includes(id)) return '';
+  return LOADOUT_PRESETS.find((p) => p.loadout.primary === id)?.name || '';
+}
+
+/**
  * @param {any} l
  * @returns {{ok: boolean, errors: string[]}} errors name the offending field
  */

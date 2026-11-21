@@ -1,0 +1,186 @@
+// The Arsenal Board's pure logic (CONTRACT 9.12; client/src/ui/shell/arsenalModel.js): the four bars
+// and their gain / loss against the equipped weapon, the class and range line, the Details numbers,
+// what a finish swatch and a loadout tab say to this player, and the arrow walk over rows of unequal
+// length.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { WEAPONS, PRIMARY_IDS, SECONDARY_IDS, TACTICAL_IDS, EQUIPMENT } from '../shared/weapons.js';
+import { UNLOCKS, UNLOCK_BY_ID } from '../shared/progression.js';
+import { LOADOUT_SLOT_DEFAULTS } from '../shared/loadouts.js';
+import {
+  ARSENAL_STATS, statBars, rangeBand, classLine, detailRows, finishView, finishCaption, tabView, spatialNext, logicalRect,
+  CARD_NOTES, SHORT_CLASS, arsenalArt, finishArt, ARSENAL_FINISHES,
+} from '../client/src/ui/shell/arsenalModel.js';
+
+const account = (level, o = {}) => ({ kind: 'account', name: 'Vik', level, loadoutSlots: level >= 15 ? 3 : level >= 5 ? 2 : 1, loadouts: [], owned: UNLOCKS.filter((u) => u.level <= level).map((u) => u.id), equipped: { camo: 'stock' }, ...o });
+const guest = (level, o = {}) => ({ kind: 'guest', name: 'Vik', level, loadoutSlots: level >= 15 ? 3 : level >= 5 ? 2 : 1, loadouts: [], owned: UNLOCKS.filter((u) => u.level <= level).map((u) => u.id), equipped: { camo: 'stock' }, ...o });
+const GOOGLE = { google: 'client-id', support: '' };
+const NO_SIGN_IN = { google: '', support: '' };
+
+test('four bars, no numbers on the surface: Damage, Range, Fire rate, Mobility', () => {
+  assert.deepEqual(ARSENAL_STATS.map(([, label]) => label), ['Damage', 'Range', 'Fire rate', 'Mobility']);
+  const bars = statBars(WEAPONS.kr7, WEAPONS.kr7);
+  assert.deepEqual(bars.map((b) => b.key), ['damage', 'range', 'fireRate', 'mobility']);
+  for (const b of bars) {
+    assert.equal(b.gain, 0);
+    assert.equal(b.loss, 0);
+    assert.equal(b.fill, WEAPONS.kr7.ui[b.key] / 100);
+  }
+  assert.deepEqual(statBars(WEAPONS.kr7, null), bars, 'nothing to compare with: the plain bars');
+});
+
+test('statBars: a previewed weapon shows its gain in green and its loss in red against the one equipped', () => {
+  // The Longbow against the KR-7: more damage and range, less fire rate and mobility.
+  const bars = Object.fromEntries(statBars(WEAPONS.longbow, WEAPONS.kr7).map((b) => [b.key, b]));
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} vs ${b}`);
+  near(bars.damage.fill, 0.55);
+  near(bars.damage.gain, 0.45);
+  assert.equal(bars.damage.loss, 0);
+  near(bars.fireRate.fill, 0.12);
+  near(bars.fireRate.loss, 0.6);
+  assert.equal(bars.fireRate.gain, 0);
+  for (const b of Object.values(bars)) near(b.fill + b.gain + b.loss, Math.max(WEAPONS.longbow.ui[b.key], WEAPONS.kr7.ui[b.key]) / 100);
+});
+
+test('rangeBand and classLine: the class and its range in plain words', () => {
+  const bands = Object.fromEntries([...PRIMARY_IDS, ...SECONDARY_IDS].map((id) => [id, rangeBand(WEAPONS[id])]));
+  assert.deepEqual(bands, { kr7: 'Mid range', warden: 'Long range', vesper: 'Close range', hammer: 'Close range', longbow: 'Long range', bulwark: 'Mid range', p9: 'Close range', judge: 'Close range' });
+  assert.equal(classLine(WEAPONS.longbow), 'Sniper rifle · Long range');
+  assert.equal(classLine(WEAPONS.kr7), 'Assault rifle · Mid range');
+  assert.equal(classLine(EQUIPMENT.flash), 'Tactical');
+});
+
+test('detailRows: the raw numbers behind DETAILS, Damage named per hit (not a second Damage)', () => {
+  const rows = detailRows(WEAPONS.kr7);
+  assert.deepEqual(rows.map(([label]) => label), ['Magazine', 'Rate of fire', 'Damage per hit', 'Effective range', 'Aim time', 'Reload', 'Recoil']);
+  assert.deepEqual(Object.fromEntries(rows), { Magazine: '30 / 120', 'Rate of fire': '720 rpm', 'Damage per hit': '30 - 22', 'Effective range': '25 - 60 m', 'Aim time': '240 ms', Reload: '2.1 s', Recoil: 'Low' });
+  assert.equal(Object.fromEntries(detailRows(WEAPONS.longbow)).Recoil, 'Heavy');
+  assert.equal(Object.fromEntries(detailRows(WEAPONS.hammer))['Damage per hit'], `${WEAPONS.hammer.dmgNear} x ${WEAPONS.hammer.pellets}`);
+  const flash = detailRows(EQUIPMENT.flash);
+  assert.ok(flash.length >= 3 && flash.every(([l, v]) => typeof l === 'string' && typeof v === 'string'));
+});
+
+test('finishView: an owned finish is wearable; a locked one carries a lock and its level under the swatch, and says so on a press', () => {
+  const p = account(10, { equipped: { camo: 'olive' } });
+  assert.deepEqual(finishView(UNLOCK_BY_ID.olive, p, GOOGLE), { id: 'olive', name: 'Olive Drab', state: 'equipped', wearable: true, mark: 'check', tag: '', note: '' });
+  assert.deepEqual(finishView(UNLOCK_BY_ID.sand, p, GOOGLE), { id: 'sand', name: 'Sand', state: 'owned', wearable: true, mark: '', tag: '', note: '' });
+  assert.deepEqual(finishView(UNLOCK_BY_ID.cobalt, p, GOOGLE), { id: 'cobalt', name: 'Cobalt', state: 'locked', wearable: false, mark: 'lock', tag: '24', note: 'Unlocks at level 24' });
+  assert.equal(finishView(UNLOCK_BY_ID.cobalt, p, NO_SIGN_IN).note, 'Unlocks at level 24', 'the same words with or without sign-in');
+});
+
+test('finishView: a level-1 player wears Stock; every other finish is honestly locked with its level, never shown as wearable', () => {
+  for (const p of [guest(1), account(1), null]) {
+    const views = ARSENAL_FINISHES.map((id) => finishView(UNLOCK_BY_ID[id], p, NO_SIGN_IN));
+    assert.equal(views[0].state, 'equipped', 'Stock is worn (no profile yet too)');
+    assert.equal(views[0].mark, 'check');
+    for (const v of views.slice(1)) {
+      assert.equal(v.wearable, false, v.id);
+      assert.equal(v.mark, 'lock', v.id);
+      assert.equal(v.tag, String(UNLOCK_BY_ID[v.id].level), v.id);
+    }
+  }
+});
+
+test('finishView: a guest wears what its level unlocked, as an account does (the server keeps its row and its level); only sign-in configured adds a quiet line', () => {
+  const g = guest(6);
+  for (const config of [GOOGLE, NO_SIGN_IN]) {
+    const sand = finishView(UNLOCK_BY_ID.sand, g, config);
+    assert.equal(sand.state, 'owned');
+    assert.equal(sand.wearable, true);
+    assert.equal(sand.mark, '');
+    assert.equal(finishView(UNLOCK_BY_ID.slate, g, config).tag, '9', 'one not reached keeps its level');
+  }
+  // A guest with no row yet (it has earned nothing, I1) owns only what it wears: a level it reached
+  // without a row to keep a pick in (held) is not wearable until its first match.
+  const held = finishView(UNLOCK_BY_ID.sand, { ...g, owned: [] }, GOOGLE);
+  assert.equal(held.state, 'held');
+  assert.equal(held.wearable, false);
+  assert.equal(held.note, 'Play a match to wear it');
+  assert.equal(finishCaption(g, GOOGLE), 'Sign in to keep your progress on any device');
+  assert.equal(finishCaption(g, NO_SIGN_IN), '', 'no sign-in to offer: nothing said');
+  assert.equal(finishCaption(g, null), '');
+  assert.equal(finishCaption(account(20), GOOGLE), '');
+  for (const config of [GOOGLE, NO_SIGN_IN]) for (const id of ARSENAL_FINISHES) assert.doesNotMatch(JSON.stringify(finishView(UNLOCK_BY_ID[id], g, config)), /need an account/);
+});
+
+test('arsenal pictures: one per weapon and finish, under the public folder', () => {
+  assert.deepEqual(ARSENAL_FINISHES, UNLOCKS.filter((u) => u.kind === 'camo').map((u) => u.id));
+  assert.equal(arsenalArt('longbow'), 'art/arsenal/longbow.webp');
+  assert.equal(finishArt('apex'), 'art/arsenal/finish-apex.webp');
+  for (const id of [...SECONDARY_IDS, ...TACTICAL_IDS]) assert.ok(CARD_NOTES[id], `${id} has a one-line subtitle`);
+  // A phone's narrow card names the class the way shooters do.
+  assert.deepEqual([...PRIMARY_IDS, ...SECONDARY_IDS].map((id) => SHORT_CLASS[id]), ['AR', 'BR', 'SMG', 'Shotgun', 'Sniper', 'LMG', 'Pistol', 'Revolver']);
+});
+
+test('tabView: each tab shows its number, role and primary; a locked one its default and "Level N"; a press on it says when it opens', () => {
+  const inUse = { primary: 'hammer', secondary: 'judge', tactical: 'flash' };
+  const fresh = [0, 1, 2].map((i) => tabView(i, { profile: guest(1), config: NO_SIGN_IN, inUse, selected: 0 }));
+  assert.deepEqual(fresh.map((t) => [t.state, t.primary, t.role, t.tag]), [
+    ['open', 'hammer', 'Breacher', ''],
+    ['locked', 'vesper', 'CQB', 'Level 5'],
+    ['locked', 'longbow', 'Recon', 'Level 15'],
+  ]);
+  assert.equal(fresh[1].note, 'Unlocks at level 5');
+  assert.equal(fresh[2].note, 'Unlocks at level 15');
+  // An account at level 16 with slot 2 saved and slot 3 empty: slot 3 shows its default.
+  const p = account(16, { loadouts: [LOADOUT_SLOT_DEFAULTS[0], { primary: 'warden', secondary: 'p9', tactical: 'smoke' }] });
+  const tabs = [0, 1, 2].map((i) => tabView(i, { profile: p, config: GOOGLE, inUse, selected: 0 }));
+  assert.deepEqual(tabs.map((t) => [t.state, t.primary, t.role]), [['open', 'hammer', 'Breacher'], ['open', 'warden', 'Marksman'], ['open', 'longbow', 'Recon']]);
+  // A guest at level 6 has its second slot open, as an account would: its default until it changes it.
+  for (const config of [GOOGLE, NO_SIGN_IN]) {
+    const two = tabView(1, { profile: guest(6), config, inUse, selected: 0 });
+    assert.deepEqual([two.state, two.primary, two.role, two.tag, two.note], ['open', 'vesper', 'CQB', '', '']);
+  }
+});
+
+test('spatialNext: Left / Right walk a row and stop at its ends; Up / Down go to the nearest card of the next row', () => {
+  // Desktop: three tabs, six primaries, then two sidearms + two tacticals (four cards under six).
+  const rects = [
+    ...[0, 1, 2].map((i) => ({ x: 800 + i * 180, y: 20, w: 170, h: 50 })),
+    ...[0, 1, 2, 3, 4, 5].map((i) => ({ x: 72 + i * 205, y: 500, w: 195, h: 120 })),
+    ...[0, 1, 2, 3].map((i) => ({ x: 72 + i * 160 + (i >= 2 ? 40 : 0), y: 660, w: 150, h: 80 })),
+  ];
+  const at = (i) => rects[i];
+  assert.equal(spatialNext(rects, 3, 'left'), -1, 'the first primary stops at the edge');
+  assert.equal(spatialNext(rects, 3, 'right'), 4);
+  assert.equal(spatialNext(rects, 8, 'right'), -1, 'the last primary stops at the edge');
+  assert.equal(spatialNext(rects, 8, 'down'), 12, 'from the Bulwark down to the nearest card under it');
+  assert.equal(spatialNext(rects, 4, 'down'), 10);
+  assert.equal(spatialNext(rects, 10, 'up'), 4);
+  assert.equal(spatialNext(rects, 3, 'up'), 0, 'up from the primaries reaches the tabs');
+  assert.equal(spatialNext(rects, 0, 'up'), -1);
+  assert.equal(spatialNext(rects, 12, 'down'), -1);
+  assert.ok(at(0));
+  // A phone held sideways: the primaries a 3 x 2 grid.
+  const grid = [0, 1, 2, 3, 4, 5].map((i) => ({ x: 430 + (i % 3) * 135, y: 60 + Math.floor(i / 3) * 110, w: 125, h: 100 }));
+  assert.equal(spatialNext(grid, 1, 'down'), 4, 'down the column');
+  assert.equal(spatialNext(grid, 2, 'right'), -1, 'the row ends');
+  assert.equal(spatialNext(grid, 4, 'up'), 1);
+});
+
+test('logicalRect: without a layout (no rects) the rows still line up by proportion', () => {
+  const rects = [
+    ...[0, 1, 2].map((c) => logicalRect(0, c, 3)),
+    ...[0, 1, 2, 3, 4, 5].map((c) => logicalRect(1, c, 6)),
+  ];
+  assert.equal(spatialNext(rects, 2, 'down'), 7, 'the third tab is over the fifth primary (proportionally)');
+  assert.equal(spatialNext(rects, 3, 'up'), 0);
+  assert.equal(spatialNext(rects, 8, 'up'), 2);
+});
+
+test('arsenal pictures: every weapon, the gear and every finish is baked (tools/bake-arsenal.mjs), WebP, nothing stray, within the byte budget', async () => {
+  const { readdirSync, readFileSync: read } = await import('node:fs');
+  const dir = new URL('../client/public/art/arsenal/', import.meta.url);
+  const want = [...[...PRIMARY_IDS, ...SECONDARY_IDS, ...TACTICAL_IDS, 'frag', 'knife'].map(arsenalArt), ...ARSENAL_FINISHES.map(finishArt)].map((p) => p.replace('art/arsenal/', '')).sort();
+  assert.deepEqual(readdirSync(dir).sort(), want, 'one picture each, and no other file');
+  let total = 0;
+  for (const file of want) {
+    const bytes = read(new URL(file, dir));
+    assert.equal(bytes.subarray(0, 4).toString('latin1'), 'RIFF', `${file} is a RIFF file`);
+    assert.equal(bytes.subarray(8, 12).toString('latin1'), 'WEBP', `${file} is WebP`);
+    const cap = file.startsWith('finish-') ? 6 * 1024 : 16 * 1024;
+    assert.ok(bytes.length <= cap, `${file}: ${bytes.length} bytes, the cap is ${cap}`);
+    total += bytes.length;
+  }
+  assert.ok(total <= 110 * 1024, `all ${want.length} pictures: ${total} bytes, the budget is ${110 * 1024}`);
+});

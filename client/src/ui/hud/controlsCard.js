@@ -16,7 +16,10 @@ const MOVE_SPEED = 0.5;
 /** The pre-round holds the player still (the server zeroes the buttons until LIVE): a move key or the joystick held in play is the first move. */
 const MOVE_ACTIONS = ['forward', 'back', 'left', 'right'];
 
-/** [label, the actions whose keys it lists, their default keys (shown where there are no bindings to ask)] */
+/**
+ * [label, the actions whose keys it lists, their default keys (shown where there are no bindings to ask)].
+ * The gear is named as the loadout names it (CONTRACT 9.12): Primary, Sidearm, Tactical, Frag, Knife.
+ */
 const KEY_ROWS = [
   ['Move', ['forward', 'left', 'back', 'right'], ['W', 'A', 'S', 'D']],
   ['Aim', ['ads'], ['RMB']],
@@ -37,7 +40,7 @@ const TOUCH_ROWS = [
   [['crouch'], 'Crouch / slide'],
   [['melee'], 'Knife'],
   [['tactical'], 'Tactical'],
-  [['lethal'], 'Grenade'],
+  [['lethal'], 'Frag'],
   [['leanLeft', 'leanRight'], 'Lean'],
   // The pre-round loadout line is not shown on touch (it would sit on the weapon cluster): the
   // card says where the loadout is instead.

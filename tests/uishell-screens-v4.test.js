@@ -210,7 +210,7 @@ test('Private room dialog keys: Up / Down walk CREATE ROOM, the field and JOIN, 
 });
 
 // ------------------------------------------------------- identity slots ---
-test('identity slots: one logo mark and one wordmark file; boot inlines the mark, Home shows both, the build copies the mark to favicon.svg', () => {
+test('identity slots: one logo mark and one wordmark file; boot inlines the mark, Home shows both, the build copies the mark to favicon.svg', async () => {
   assert.deepEqual(BRAND_SLOTS, ['logo-mark', 'wordmark']);
   for (const slot of BRAND_SLOTS) {
     assert.ok(existsSync(new URL(`../client/public/brand/${slot}.svg`, import.meta.url)), `${slot}.svg is in client/public/brand`);
@@ -233,7 +233,9 @@ test('identity slots: one logo mark and one wordmark file; boot inlines the mark
   assert.ok(menu.includes('brand/logo-mark.svg'));
   assert.ok(menu.includes('brand/wordmark.svg'));
   // One icon module, one motif variable.
-  const icons = read('client/src/ui/shell/iconSet.js');
-  for (const name of ['loadout', 'challenges', 'room', 'training', 'settings', 'profile']) assert.ok(icons.includes(`  ${name}: '`), `the ${name} icon`);
+  const { PHOSPHOR, UI_ICONS } = await import('../client/src/ui/shell/phosphor.js');
+  for (const name of ['loadout', 'challenges', 'room', 'training', 'settings', 'profile']) assert.ok(PHOSPHOR[UI_ICONS[name]], `the ${name} icon`);
+  for (const f of ['client/src/ui/shell/iconSet.js', 'client/src/ui/shell/LICENSE-phosphor.txt']) assert.equal(existsSync(new URL(`../${f}`, import.meta.url)), false, `one module, one licence: ${f} is gone`);
+  assert.match(read('client/src/ui/shell/phosphor.js'), /bold/, 'one weight, bold');
   assert.match(read('client/src/ui/shell/brand.css'), /--sh-motif:/);
 });

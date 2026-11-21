@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LOADOUT_PRESETS, DEFAULT_LOADOUT, validateLoadout, sanitizeLoadout, loadoutsEqual, matchPreset, getPreset, loadoutLabel, botLoadout } from '../shared/loadouts.js';
+import { LOADOUT_PRESETS, DEFAULT_LOADOUT, LOADOUT_SLOT_DEFAULTS, validateLoadout, sanitizeLoadout, loadoutsEqual, matchPreset, getPreset, loadoutLabel, botLoadout, primaryRole } from '../shared/loadouts.js';
 import { WEAPONS, PRIMARY_IDS, SECONDARY_IDS, TACTICAL_IDS } from '../shared/weapons.js';
 
 test('the six presets match the spec and are valid', () => {
@@ -65,4 +65,19 @@ test('labels and bot loadouts', () => {
     seen.add(l.primary);
   }
   assert.ok(seen.size >= 4, 'bots use a spread of primaries');
+});
+
+test('the three loadout slots start different: 1 Assault, 2 CQB, 3 Recon (the Arsenal Board, CONTRACT 9.12)', () => {
+  assert.equal(LOADOUT_SLOT_DEFAULTS.length, 3);
+  assert.deepEqual(LOADOUT_SLOT_DEFAULTS.map((l) => [l.primary, l.secondary, l.tactical]), [['kr7', 'p9', 'flash'], ['vesper', 'p9', 'flash'], ['longbow', 'judge', 'smoke']]);
+  for (const l of LOADOUT_SLOT_DEFAULTS) {
+    assert.ok(validateLoadout(l).ok);
+    assert.ok(Object.isFrozen(l));
+  }
+  assert.ok(loadoutsEqual(LOADOUT_SLOT_DEFAULTS[0], DEFAULT_LOADOUT), 'slot 1 is the default loadout');
+});
+
+test('primaryRole: each primary carries the role of its preset (the subtitle of its card); anything else has none', () => {
+  assert.deepEqual(PRIMARY_IDS.map(primaryRole), ['Assault', 'Marksman', 'CQB', 'Breacher', 'Recon', 'Support']);
+  for (const id of [...SECONDARY_IDS, 'flash', '', null, undefined, '__proto__']) assert.equal(primaryRole(id), '');
 });

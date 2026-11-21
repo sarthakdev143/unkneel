@@ -664,7 +664,7 @@
  * @property {number} ping      ms (0 for bots)
  * @property {boolean} loaded   in a running match and finished loading the map
  * @property {number} level     the player's level (0 for bots, 1 for a human without an account record)
- * @property {string} title     the equipped title's display name, '' = none (guests never have one)
+ * @property {string} title     the equipped title's display name, '' = none
  * @property {string} card      the equipped player-card id, 'card_basic' by default
  * @property {string} camo      the equipped camo id, 'stock' by default
  * @property {boolean} supporter supported the game (the Supporter badge)
@@ -1296,7 +1296,7 @@
  * @property {number} need
  * @property {number} heldXp
  * @property {{camo: string, card: string, title: string}} equipped
- * @property {string[]} owned   usable unlock ids: every unlock up to the level for accounts, none for guests
+ * @property {string[]} owned   usable unlock ids: every unlock up to the level (accounts and guests alike)
  * @property {Loadout[]} loadouts
  * @property {number} loadoutSlots
  * @property {ChallengeView[]} challenges
@@ -1320,7 +1320,7 @@
  * @property {number} levelAfter
  * @property {string[]} unlocked  unlocksBetween(levelBefore, levelAfter)
  * @property {Array<{id: string, label: string, period: 'daily'|'weekly', before: number, after: number, target: number, done: boolean, xp: number}>} challenges
- * @property {boolean} held       the player is a guest (challenge XP and unlocks wait for sign-in)
+ * @property {boolean} held       the player is a guest (its challenge XP waits for sign-in; its unlocks are its own, by level)
  * @property {number} heldXp      the guest's held XP after this match
  */
 /**

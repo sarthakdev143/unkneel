@@ -2,7 +2,9 @@
 // modulepreloads, and every chunk those files name). Gzip of that set must stay
 // within 10% of the size measured after the load-speed work. The only video the build ships is
 // the map flyovers (client/public/art/flyover), each within FLYOVER_MAX_BYTES, and they load lazily:
-// nothing in index.html or the initial JS and CSS carries or preloads one. The build runs here, into
+// nothing in index.html or the initial JS and CSS carries or preloads one. The recorded sounds
+// (audio/*.webm, Opus) are audio, not video: exactly the files sampleFiles.js lists, named by nothing
+// up front. The build runs here, into
 // a temp directory, the way server-static and server-seo serve a directory they made
 // themselves: a checkout with no dist/, or a stale one, must not decide the result.
 // Precompress is off for this build. It does not change the JS or CSS bytes, and brotli-11
@@ -17,6 +19,7 @@ import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadScanSoldier, clearScanSoldier } from '../client/src/models/character/scanSoldier.js';
 import { FLYOVERS, FLYOVER_MAX_BYTES } from '../client/src/ui/shell/livingPlate.js';
+import { SAMPLE_FILES } from '../client/src/audio/sampleFiles.js';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 /** @type {string} */
@@ -149,8 +152,22 @@ async function walk(dir, rel = '') {
   return out;
 }
 
+/**
+ * The recorded sounds (CONTRACT 9.11) are Opus in WebM under audio/: audio, not video. Exactly the
+ * files sampleFiles.js lists, so no video can hide among them.
+ */
+const SOUND_FILES = new Set(Object.values(SAMPLE_FILES).flatMap((e) => e.files.map((f) => `audio/${f}.webm`)));
+const isVideo = (p) => /\.(mp4|webm|mov|m4v)$/i.test(p) && !SOUND_FILES.has(p);
+
+test('the recorded sounds are the only WebM files under audio/, and nothing names them up front', async () => {
+  const webm = (await walk(DIST)).filter((p) => p.startsWith('audio/') && /\.webm$/i.test(p)).sort();
+  assert.deepEqual(webm, [...SOUND_FILES].sort());
+  const html = await readFile(join(DIST, 'index.html'), 'utf8');
+  assert.doesNotMatch(html, /audio\/[a-z0-9-]+\.(?:webm|mp3)/i, 'index.html neither preloads nor names a sound file');
+});
+
 test('the build ships only the map flyovers as video, each within its budget', async () => {
-  const videos = (await walk(DIST)).filter((p) => /\.(mp4|webm|mov|m4v)$/i.test(p)).sort();
+  const videos = (await walk(DIST)).filter(isVideo).sort();
   assert.deepEqual(videos, Object.values(FLYOVERS).sort(), 'no stray video in the build (old loops, unlisted renders)');
   for (const file of videos) {
     const { size } = await stat(join(DIST, file));
@@ -168,7 +185,7 @@ test('the flyovers load lazily: index.html names no video, the initial JS and CS
     assert.doesNotMatch(text, /assets\/[^"'\s]*\.(?:mp4|webm|mov|m4v)/, `${relative(DIST, file)} imports no video as a bundled asset`);
   }
   // Public files, fetched by URL only when a loop starts (shell/livingPlate.js).
-  for (const v of (await walk(DIST)).filter((p) => /\.(mp4|webm|mov|m4v)$/i.test(p))) {
+  for (const v of (await walk(DIST)).filter(isVideo)) {
     assert.ok(v.startsWith('art/flyover/'), `${v} is a public flyover, not a bundled asset`);
   }
 });
@@ -270,9 +287,9 @@ test('soldier preload hrefs in the built index.html are the urls the loader requ
   assert.equal(soldierPreloadHrefs(html, '?classicsoldier=1').length, 0, '?classicsoldier=1 preloads nothing');
 });
 
-test('the build ships the licences of what it bundles (Phosphor, Archivo, Barlow Condensed) under licenses/, with a page that links them', async () => {
+test('the build ships the licences of what it bundles, each once (Phosphor, MIT; Archivo and Barlow Condensed, OFL) under licenses/, with a page that links them', async () => {
   const { LICENSES } = await import('../client/src/ui/shell/licenses.js');
-  assert.deepEqual(LICENSES.map((l) => l.file).sort(), ['archivo-OFL.txt', 'barlow-condensed-OFL.txt', 'phosphor-icons-MIT.txt']);
+  assert.deepEqual(LICENSES.map((l) => l.file).sort(), ['archivo-OFL.txt', 'barlow-condensed-OFL.txt', 'phosphor.txt']);
   const index = await readFile(join(DIST, 'licenses', 'index.html'), 'utf8');
   for (const l of LICENSES) {
     const shipped = await readFile(join(DIST, 'licenses', l.file), 'utf8');
@@ -281,4 +298,8 @@ test('the build ships the licences of what it bundles (Phosphor, Archivo, Barlow
     assert.ok(index.includes(`href="${l.file}"`), `the page links ${l.file}`);
     assert.ok(index.includes(l.name), `and names ${l.name}`);
   }
+  const phosphor = await readFile(join(DIST, 'licenses', 'phosphor.txt'), 'utf8');
+  assert.match(phosphor, /MIT License/);
+  assert.match(phosphor, /Copyright \(c\) 2023 Phosphor Icons/);
+  assert.deepEqual((await readdir(join(DIST, 'licenses'))).filter((n) => !/\.(br|gz)$/.test(n)).sort(), ['archivo-OFL.txt', 'barlow-condensed-OFL.txt', 'index.html', 'phosphor.txt'], 'nothing twice');
 });

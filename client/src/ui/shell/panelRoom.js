@@ -12,7 +12,7 @@ import { normalizeRoomCode } from '../../../../shared/protocol.js';
 import { h, setClass, focusEl } from './dom.js';
 import { textField } from './controls.js';
 import { dialog } from './frame.js';
-import { uiIcon } from './iconSet.js';
+import { uiIcon } from './phosphor.js';
 import { cleanRoomCode } from './model.js';
 import { claimCallsign } from './callsign.js';
 import { armClick } from './menuNav.js';

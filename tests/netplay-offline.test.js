@@ -655,3 +655,27 @@ test('offline: scoped on the Longbow the world stays at the hip and the lens car
   assert.equal(wardenLenses, 0);
   assert.equal(h.errors.length + w.h.errors.length, 0);
 });
+
+test('offline: the respawn is held while the board is up after a death, released at its close or at RESPAWN_HOLD_MAX', { skip: needSim }, async () => {
+  const { RESPAWN_HOLD_MAX } = await import('../shared/constants.js');
+  const o = await offline();
+  const board = (up) => o.h.events.emit(EV.UI_PANEL_CHANGED, { panel: up ? 'loadout' : null, blocking: up });
+  const alive = () => o.game.getLocalView().alive;
+  o.exec('game.kill');
+  o.run(2);
+  assert.equal(alive(), false);
+  board(true);
+  o.run(Math.round((RESPAWN_DELAY + 1) * 60));
+  assert.equal(alive(), false, 'held past the normal respawn');
+  board(false);
+  o.run(3);
+  assert.equal(alive(), true, 'released: at once');
+  o.run(150);
+  o.exec('game.kill');
+  o.run(2);
+  board(true);
+  o.run(Math.round((RESPAWN_HOLD_MAX - 0.5) * 60));
+  assert.equal(alive(), false);
+  o.run(60);
+  assert.equal(alive(), true, 'the cap');
+});

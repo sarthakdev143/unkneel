@@ -19,7 +19,7 @@ import { getMapMeta } from '../../../../shared/maps/index.js';
 import { levelInfo } from '../../../../shared/progression.js';
 import { h, setText, setClass, focusEl } from './dom.js';
 import { keepInView, reveal } from './v3.js';
-import { uiIcon } from './iconSet.js';
+import { uiIcon } from './phosphor.js';
 import { outcomeOf, reasonLabel, modeName, formatClock, formatXp, nextUnlock, unlockLine, debriefScore, OUTCOME_PLATES } from './model.js';
 import { DEBRIEF, debriefSample, rewardsState, createAgainButton, createPlayAgainSender, againWords, factorNote, createSkipGate } from './rewardTimeline.js';
 import { mountGoogleButton } from './googleButton.js';

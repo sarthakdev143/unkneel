@@ -211,7 +211,7 @@ test('the level track: the next four levels that unlock something, what each bri
     fresh.stops.map((s) => [s.level, s.name, s.kind]),
     [
       [2, 'Rifleman', 'Title'],
-      [3, 'Sand', 'Camo'],
+      [3, 'Sand', 'Finish'],
       [4, 'Grid', 'Player card'],
       // Two at once: the one worth chasing leads (as nextUnlock picks), the other is named under it.
       [5, 'Loadout slot 2', 'and the Operator title'],

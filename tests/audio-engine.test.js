@@ -10,7 +10,7 @@ import { IMPACT_CLASSES, SURFACES, SURFACE_IDS } from '../shared/materials.js';
 import { createShotEvent } from '../shared/simEvents.js';
 import { createBank } from '../client/src/audio/bank.js';
 import { createPlayer, GROUP } from '../client/src/audio/player.js';
-import { createWiring } from '../client/src/audio/wiring.js';
+import { createWiring, KILL_STEPS, CONFIRM_DELAY, HEAD_KILL_DELAY, OUTCOME_STING_DELAY } from '../client/src/audio/wiring.js';
 import { createVitals } from '../client/src/audio/vitals.js';
 import { createAudio } from '../client/src/audio/index.js';
 import {
@@ -758,7 +758,7 @@ test('wiring: movement, hits, grenades and match flow', () => {
   w.events.emit(EV.HIT_DEALT, { victimId: 2, damage: 30, zone: 0, headshot: true, fatal: false });
   assert.equal(idOf(w.bank, last()), 'hit:head');
   w.events.emit(EV.HIT_DEALT, { victimId: 2, damage: 30, zone: 1, headshot: false, fatal: true });
-  assert.equal(idOf(w.bank, last()), 'hit:kill');
+  assert.deepEqual(w.graph.started.slice(-2).map((x) => idOf(w.bank, x)), ['hit:kill', 'hit:confirm']);
   const n = w.graph.started.length;
   w.events.emit(EV.KILL, { killerId: 1, victimId: 2, killerRelation: 'self', victimRelation: 'hostile' });
   assert.equal(w.graph.started.length, n, 'no second kill confirm for the same kill');
@@ -775,6 +775,12 @@ test('wiring: movement, hits, grenades and match flow', () => {
 
   w.events.emit(EV.UI_SOUND, { id: 'click' });
   assert.deepEqual(w.calls.ui, ['click']);
+  // An equip on the Arsenal Board: the weapon's own bolt, at the interface volume; an item without one is the confirm.
+  w.events.emit(EV.UI_SOUND, { id: 'equip', item: 'longbow' });
+  assert.equal(idOf(w.bank, last()), 'bolt:close');
+  assert.equal(last().bus, 'ui');
+  w.events.emit(EV.UI_SOUND, { id: 'equip', item: 'nope' });
+  assert.deepEqual(w.calls.ui, ['click', 'confirm']);
   w.events.emit(EV.COUNTDOWN, { seconds: 3, final: false });
   assert.equal(idOf(w.bank, last()), 'sting:countdown');
   assert.equal(last().bus, 'ui', 'the clock is information: interface volume, not music');
@@ -784,13 +790,91 @@ test('wiring: movement, hits, grenades and match flow', () => {
   assert.equal(idOf(w.bank, last()), 'sting:sweep_enemy');
   assert.equal(last().bus, 'ui', 'so is the enemy recon sweep');
   w.bank.buffer(w.bank.get('sting:match_start'), 0, w.graph.ac, true); // long stings are rendered in the background
-  w.events.emit(EV.PHASE_CHANGED, { phase: PHASE.LIVE, prev: PHASE.PREROUND, endsAt: 0 });
+  w.events.emit(EV.APP_STATE, { state: 'live', prev: 'preround' });
   assert.equal(idOf(w.bank, last()), 'sting:match_start');
   assert.equal(last().bus, 'music', 'mood stays with the music volume');
   w.wiring.dispose();
   const m = w.graph.started.length;
   w.events.emit(EV.COUNTDOWN, { seconds: 2, final: false });
   assert.equal(w.graph.started.length, m, 'disposed: unsubscribed');
+});
+
+test('wiring: the match-start stinger plays when the player enters play, once per match', () => {
+  const w = wire();
+  w.bank.buffer(w.bank.get('sting:match_start'), 0, w.graph.ac, true);
+  const starts = () => w.graph.started.filter((x) => idOf(w.bank, x) === 'sting:match_start').length;
+  // Quick Play into a match that is already live, or a load that outlasted the preround (the game
+  // is silent while loading, so no PHASE_CHANGED is ever seen): the player enters play at once
+  w.events.emit(EV.APP_STATE, { state: 'loading', prev: 'menu' });
+  w.events.emit(EV.APP_STATE, { state: 'live', prev: 'loading' });
+  assert.equal(starts(), 1, 'joined live: the match begins for this player now');
+  w.events.emit(EV.PHASE_CHANGED, { phase: PHASE.LIVE, prev: PHASE.PREROUND, endsAt: 0 });
+  assert.equal(starts(), 1, 'once per match');
+  // the results, then the next match with its preround running out in front of the player
+  w.events.emit(EV.APP_STATE, { state: 'postmatch', prev: 'live' });
+  w.events.emit(EV.APP_STATE, { state: 'loading', prev: 'postmatch' });
+  w.events.emit(EV.APP_STATE, { state: 'preround', prev: 'loading' });
+  assert.equal(starts(), 1, 'nothing while the preround counts down');
+  w.events.emit(EV.PHASE_CHANGED, { phase: PHASE.LIVE, prev: PHASE.PREROUND, endsAt: 0 });
+  w.events.emit(EV.APP_STATE, { state: 'live', prev: 'preround' });
+  assert.equal(starts(), 2, 'the preround ran out: the next match begins');
+  assert.equal(w.graph.started.at(-1).bus, 'music');
+});
+
+test('wiring: victory and defeat start on the audio clock at once, never through the cue queue', () => {
+  const w = wire();
+  for (const id of ['sting:victory', 'sting:defeat', 'sting:draw']) w.bank.buffer(w.bank.get(id), 0, w.graph.ac, true);
+  assert.ok(OUTCOME_STING_DELAY <= 0.1, 'short enough to be scheduled directly (player DIRECT_MAX)');
+  for (const outcome of ['victory', 'defeat', 'draw']) {
+    w.events.emit(EV.MATCH_END, { result: {}, outcome });
+    // the queue drops a cue the frame loop reaches late (the results screen building): nothing may wait there
+    assert.equal(w.player.queued(), 0, `${outcome}: not queued`);
+    const s = w.graph.started.at(-1);
+    assert.equal(idOf(w.bank, s), `sting:${outcome}`);
+    assert.ok(Math.abs(s.when - (w.graph.ac.currentTime + OUTCOME_STING_DELAY)) < 1e-9, 'scheduled on the audio clock');
+    assert.equal(s.bus, 'music');
+  }
+});
+
+test('wiring: the hit, the headshot and the kill are three different sounds; the kill rises with a multi-kill', () => {
+  const w = wire();
+  const t0 = w.graph.ac.currentTime;
+  let n = 0;
+  const since = () => {
+    const out = w.graph.started.slice(n).map((x) => [idOf(w.bank, x), +x.rate.toFixed(5), +(x.when - t0).toFixed(4)]);
+    n = w.graph.started.length;
+    return out;
+  };
+  const step = (k) => +Math.pow(2, KILL_STEPS[k] / 12).toFixed(5);
+  const dealt = (headshot, fatal) => w.events.emit(EV.HIT_DEALT, { victimId: 2, damage: 30, zone: headshot ? 0 : 1, headshot, fatal, x: 0, y: 0, z: 0 });
+  dealt(false, false);
+  assert.deepEqual(since(), [['hit:marker', 1, 0]]);
+  dealt(true, false);
+  assert.deepEqual(since(), [['hit:head', 1, 0]], 'the headshot alone, not on top of the body hit');
+  dealt(false, true);
+  assert.deepEqual(since(), [['hit:kill', 1, 0], ['hit:confirm', step(0), CONFIRM_DELAY]], 'a kill: the body and its tone, never the hit');
+  w.tick(1.5);
+  dealt(false, true);
+  assert.deepEqual(since().at(-1), ['hit:confirm', step(1), CONFIRM_DELAY], 'a second kill within the window: a step up');
+  w.tick(1.5);
+  dealt(true, true);
+  assert.deepEqual(since(), [['hit:head', 1, 0], ['hit:kill', 1, HEAD_KILL_DELAY], ['hit:confirm', step(2), +(HEAD_KILL_DELAY + CONFIRM_DELAY).toFixed(4)]], 'a headshot kill: the ring, then the kill');
+  for (const k of [3, 4, 4]) {
+    w.tick(1);
+    dealt(false, true);
+    assert.deepEqual(since().at(-1)[1], step(k), `kill ${k + 1}`);
+  }
+  w.tick(4.5);
+  dealt(false, true);
+  assert.equal(since().at(-1)[1], step(0), 'the window ran out: from the bottom again');
+  w.tick(1);
+  w.events.emit(EV.KILL, { killerId: 1, victimId: 3, killerRelation: 'self', victimRelation: 'hostile' });
+  assert.deepEqual(since().map((x) => x[0]), ['hit:kill', 'hit:confirm'], 'a kill with no hit event (a cooked frag) is confirmed the same way');
+  w.tick(1);
+  w.events.emit(EV.LOCAL_DIED, { killerId: 3, killerName: 'X', cause: 'kr7', headshot: false, killerHp: 100, respawnAt: 0 });
+  since();
+  dealt(false, true);
+  assert.equal(since().find((x) => x[0] === 'hit:confirm')[1], step(0), 'a death ends the multi-kill');
 });
 
 test('ctx.audio keeps its public surface without Web Audio and never throws', () => {

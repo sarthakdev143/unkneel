@@ -533,6 +533,7 @@ export function createSettingsPanel(ctx, shell) {
         }
         // Heard exactly as in a match, at the current levels (no click on top of it).
         ctx.audio?.play?.(SOUND_CHECK[cur].id);
+        for (const [id, delay] of SOUND_CHECK[cur].then || []) ctx.audio?.play?.(id, { delay });
       },
     };
   }

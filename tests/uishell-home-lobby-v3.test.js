@@ -1010,3 +1010,22 @@ test('lobby setup: Visibility is locked while anyone is still on the results (th
     assert.equal(vis.title || '', '');
   });
 });
+
+test('home v4: the chip wears the equipped player card, a guest\'s as an account\'s (guests equip cards); no card and no profile: the profile glyph', opts, async () => {
+  const avatar = (screen) => one(item(screen, 'profile'), 'sh-home__avatar');
+  await withScreen(homeV4({ profile: { ...GUEST, equipped: { card: 'card_dusk' } } }), ({ screen }) => {
+    assert.ok(avatar(screen).classList.contains('sh-card--card_dusk'), 'the guest\'s own card');
+    assert.equal(avatar(screen).classList.contains('is-guest'), false, 'not the glyph');
+    assert.equal(textOf(one(item(screen, 'profile'), 'sh-home__initial')), 'V', 'the initial on it');
+  });
+  await withScreen(homeV4({ profile: { ...GUEST, kind: 'account', equipped: {} } }), ({ screen }) => {
+    assert.ok(avatar(screen).classList.contains('sh-card--card_basic'), 'an account without one: the basic card');
+    assert.equal(avatar(screen).classList.contains('is-guest'), false);
+  });
+  await withScreen(homeV4({ profile: GUEST }), ({ screen }) => {
+    assert.ok(avatar(screen).classList.contains('is-guest'), 'a guest who wears no card: the glyph');
+  });
+  await withScreen(homeV4({ profile: null }), ({ screen }) => {
+    assert.ok(avatar(screen).classList.contains('is-guest'), 'no profile yet: the glyph');
+  });
+});

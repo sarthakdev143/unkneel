@@ -5,7 +5,7 @@ import { joystickVector } from './math.js';
 const TOUCH_BUTTONS = [
   ['fire', 'Fire (left hand)', 'fire-left'], ['fire', 'Fire', 'fire'],
   ['ads', 'Aim down sights', 'ads'], ['jump', 'Jump', 'jump'], ['crouch', 'Crouch', 'crouch'], ['reload', 'Reload', 'reload'],
-  ['swap', 'Swap weapon', 'swap-target'], ['melee', 'Knife', 'melee'], ['tactical', 'Tactical grenade', 'tactical'], ['lethal', 'Lethal grenade', 'lethal'],
+  ['swap', 'Swap weapon', 'swap-target'], ['melee', 'Knife', 'melee'], ['tactical', 'Tactical', 'tactical'], ['lethal', 'Frag', 'lethal'],
   ['leanLeft', 'Lean left', 'lean-left'], ['leanRight', 'Lean right', 'lean-right'], ['scoreboard', 'Scoreboard', 'scoreboard'], ['pause', 'Pause', 'pause'],
 ];
 

@@ -33,7 +33,7 @@ test('cold messages round trip and malformed frames decode to null', () => {
   for (const bad of ['', '{', 'null', '42', '"str"', '{"x":1}', '[99,1]', '[]', '[3]', `[${HOT.INPUT}]`, `[${HOT.PING},"a"]`]) {
     assert.equal(decode(bad), null, `should reject ${bad}`);
   }
-  assert.equal(PROTOCOL_VERSION, 11, '11: the match flow (no MatchResult.returnAt, LobbyPlayer.onSummary for sittingOut, kicked summary, backToRoom); 10: gameplay is free (no roomState.lean, no ProfileView.access, ReferralView { code, path }, AccountConfig { google, dev, support }); 9: Kill Confirmed dog tags (tag, tagtake, tagend); 8: Gun Game rung event; 7: lean in self and players, LEAN_LEFT / LEAN_RIGHT; 6 was accounts (hello.guest, welcome.accounts / guestToken, profile, progress, challenge); 5 stamina');
+  assert.equal(PROTOCOL_VERSION, 12, '12: holdRespawn (a dead player on the loadout board holds its respawn, up to RESPAWN_HOLD_MAX); 11: the match flow (no MatchResult.returnAt, LobbyPlayer.onSummary for sittingOut, kicked summary, backToRoom); 10: gameplay is free (no roomState.lean, no ProfileView.access, ReferralView { code, path }, AccountConfig { google, dev, support }); 9: Kill Confirmed dog tags (tag, tagtake, tagend); 8: Gun Game rung event; 7: lean in self and players, LEAN_LEFT / LEAN_RIGHT; 6 was accounts (hello.guest, welcome.accounts / guestToken, profile, progress, challenge); 5 stamina');
   for (const t of ['profile', 'progress', 'challenge']) assert.ok(Object.values(S2C).includes(t), `S2C has ${t}`);
   assert.equal(S2C.PROFILE, 'profile');
   assert.equal(S2C.PROGRESS, 'progress');
@@ -391,11 +391,13 @@ test('validateClientMessage accepts every well-formed client message and rejects
     { t: 'playAgain', name: 'Rook' },
     { t: 'playAgain', name: 'Rook', loadout: { primary: 'kr7' } },
     { t: 'backToRoom' },
+    { t: 'holdRespawn', on: true },
+    { t: 'holdRespawn', on: false },
     decode(encodePing(5)),
     decode(encodeInput([{ seq: 1, buttons: 0, yaw: 0, pitch: 0, slot: 0, rt: 0 }])),
   ];
   for (const m of good) assert.equal(validateClientMessage(m), null, JSON.stringify(m));
   assert.deepEqual(good.map((m) => m.t).filter((t, i, a) => a.indexOf(t) === i).sort(), Object.values(C2S).sort(), 'every C2S type is covered');
-  const bad = [null, {}, { t: 'welcome' }, { t: 'hello' }, { t: 'hello', v: PROTOCOL_VERSION, build: 7 }, { t: 'createRoom' }, { t: 'createRoom', name: 'a', settings: 5 }, { t: 'joinRoom', name: 'a' }, { t: 'setTeam', team: 3 }, { t: 'setLoadout' }, { t: 'updateSettings', settings: [] }, { t: 'kick', id: 'x' }, { t: 'chat' }, { t: 'chat', text: 'a', team: 1 }, { t: 'toString' }, { t: 'equip', kind: 'camo' }, { t: 'saveLoadout', slot: 'a', loadout: {} }, { t: 'saveLoadout', slot: 1 }, { t: 'setReady', ready: 1 }, { t: 'playAgain' }, { t: 'playAgain', name: 'a', loadout: 5 }];
+  const bad = [null, {}, { t: 'welcome' }, { t: 'hello' }, { t: 'hello', v: PROTOCOL_VERSION, build: 7 }, { t: 'createRoom' }, { t: 'createRoom', name: 'a', settings: 5 }, { t: 'joinRoom', name: 'a' }, { t: 'setTeam', team: 3 }, { t: 'setLoadout' }, { t: 'updateSettings', settings: [] }, { t: 'kick', id: 'x' }, { t: 'chat' }, { t: 'chat', text: 'a', team: 1 }, { t: 'toString' }, { t: 'equip', kind: 'camo' }, { t: 'saveLoadout', slot: 'a', loadout: {} }, { t: 'saveLoadout', slot: 1 }, { t: 'setReady', ready: 1 }, { t: 'playAgain' }, { t: 'playAgain', name: 'a', loadout: 5 }, { t: 'holdRespawn' }, { t: 'holdRespawn', on: 1 }];
   for (const m of bad) assert.notEqual(validateClientMessage(m), null, JSON.stringify(m));
 });

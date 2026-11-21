@@ -7,7 +7,7 @@ import './challenges.css';
 import { EV } from '../../../../shared/events.js';
 import { h, setClass } from './dom.js';
 import { dialog } from './frame.js';
-import { uiIcon } from './iconSet.js';
+import { uiIcon } from './phosphor.js';
 import { challengeGroups, formatXp } from './model.js';
 
 const EMPTY = 'Challenges show up once the server answers.';

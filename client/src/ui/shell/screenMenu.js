@@ -23,7 +23,7 @@ import { sanitizeName } from '../../../../shared/protocol.js';
 import { WEAPONS } from '../../../../shared/weapons.js';
 import { sanitizeLoadout } from '../../../../shared/loadouts.js';
 import { h, setText, setClass, focusEl } from './dom.js';
-import { uiIcon } from './iconSet.js';
+import { uiIcon } from './phosphor.js';
 import { netStatusView, refreshHintDue, practiceUrl, levelTrack, homeStatus, dailyLeft, formatClock } from './model.js';
 import { playerCallsign, claimCallsign } from './callsign.js';
 import { armClick } from './menuNav.js';
@@ -171,8 +171,9 @@ export function createMenuScreen(ctx, shell) {
   const main = h('section.sh-home__main.sh-block', { style: '--sh-i: 1', 'aria-label': 'Main menu' }, [status, playWrap, tiles]);
 
   // ------------------------------------------------------ the corner ---
-  // The avatar: an account's player card with the initial on it; a guest's is the profile glyph (a
-  // generated name's initial would mean nothing).
+  // The avatar: the equipped player card with the initial on it, a guest's as an account's (guests
+  // equip cards); an account without one wears the basic card; a guest who wears none, or no profile
+  // yet, is the profile glyph (a generated name's initial would mean nothing).
   const initial = h('span.sh-home__initial');
   const glyph = uiIcon('profile', 'sh-home__who');
   const avatar = h('span.sh-home__avatar.sh-card--card_basic', { 'aria-hidden': 'true' }, [initial, glyph]);
@@ -189,9 +190,11 @@ export function createMenuScreen(ctx, shell) {
 
   function paintChip(profile) {
     const name = currentName();
-    const card = profile?.kind === 'account' ? profile.equipped?.card || 'card_basic' : 'card_basic';
+    const worn = profile?.equipped?.card || '';
+    const carded = !!profile && (profile.kind === 'account' || !!worn);
+    const card = carded ? worn || 'card_basic' : 'card_basic';
     const level = !profile ? 0 : Number.isFinite(profile.level) ? profile.level : levelTrack(profile.xp).level;
-    const k = `${name}|${card}|${level}|${profile?.kind || ''}`;
+    const k = `${name}|${card}|${level}|${carded}`;
     if (k === chipKey) return;
     chipKey = k;
     if (card !== cardId) {
@@ -199,9 +202,8 @@ export function createMenuScreen(ctx, shell) {
       avatar.classList.add(`sh-card--${card}`);
       cardId = card;
     }
-    const account = profile?.kind === 'account';
-    setText(initial, account ? (name.trim()[0] || '?').toUpperCase() : '');
-    setClass(avatar, 'is-guest', !account);
+    setText(initial, carded ? (name.trim()[0] || '?').toUpperCase() : '');
+    setClass(avatar, 'is-guest', !carded);
     setText(chipName, name);
     setText(emblemN, level ? String(level) : '');
     setClass(emblem, 'is-hidden', !level);

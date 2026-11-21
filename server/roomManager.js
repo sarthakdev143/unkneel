@@ -336,8 +336,8 @@ export class RoomManager {
     }
     const room = conn.roomCode ? this.rooms.get(conn.roomCode) : null;
     if (!room) {
-      // Input that is still in flight after leaving is not an error worth a toast.
-      if (msg.t !== C2S.INPUT && msg.t !== C2S.LOADED) conn.error(ERR.NOT_IN_ROOM);
+      // Input (or a respawn hold) still in flight after leaving is not an error worth a toast.
+      if (msg.t !== C2S.INPUT && msg.t !== C2S.LOADED && msg.t !== C2S.HOLD_RESPAWN) conn.error(ERR.NOT_IN_ROOM);
       return true;
     }
     const id = conn.playerId;
@@ -351,6 +351,9 @@ export class RoomManager {
         break;
       case C2S.SET_LOADOUT:
         err = room.setLoadout(id, msg.loadout);
+        break;
+      case C2S.HOLD_RESPAWN:
+        room.holdRespawn(id, msg.on);
         break;
       case C2S.UPDATE_SETTINGS:
         err = room.updateSettings(id, msg.settings);

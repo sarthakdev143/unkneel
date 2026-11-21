@@ -1,6 +1,6 @@
-// Rate-limit building blocks: the allocation-free window behind the message
-// limits of CONTRACT 4.1, and the per-connection / per-address budgets for
-// the expensive requests (opening a room, joining one).
+// Rate-limit building blocks: the allocation-free window and token bucket
+// behind the message limits of CONTRACT 4.1, and the per-connection /
+// per-address budgets for the expensive requests (opening a room, joining one).
 
 /**
  * Allocation-free sliding window: remembers the last `max` accepted stamps in
@@ -19,6 +19,34 @@ export class SlidingWindow {
     if (now - this.times[this.head] < this.windowMs) return false;
     this.times[this.head] = now;
     this.head = (this.head + 1) % this.times.length;
+    return true;
+  }
+}
+
+/**
+ * Allocation-free token bucket: on average `rate` events per `windowMs`, of which up to `burst`
+ * may come at once. It starts full and refills continuously, never beyond `burst`, so a sender
+ * that keeps under the rate always has the whole burst in hand, and a flood is held to the rate
+ * once the burst is spent.
+ */
+export class TokenBucket {
+  /** @param {number} rate @param {number} windowMs @param {number} burst */
+  constructor(rate, windowMs, burst) {
+    this.rate = rate;
+    this.windowMs = windowMs;
+    this.burst = burst;
+    this.tokens = burst;
+    this.at = -Infinity;
+  }
+
+  /** @param {number} now ms @returns {boolean} */
+  allow(now) {
+    if (now > this.at) {
+      if (this.at !== -Infinity) this.tokens = Math.min(this.burst, this.tokens + ((now - this.at) * this.rate) / this.windowMs);
+      this.at = now;
+    }
+    if (this.tokens < 1) return false;
+    this.tokens -= 1;
     return true;
   }
 }

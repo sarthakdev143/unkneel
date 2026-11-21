@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import WebSocket from 'ws';
 import { startServer } from '../server/index.js';
-import { Connection } from '../server/connection.js';
+import { Connection, INPUT_LIMIT } from '../server/connection.js';
 import { PROTOCOL_VERSION, C2S, S2C, encode, decode, encodeInput } from '../shared/protocol.js';
 import { BUILD_ID } from '../shared/build.js';
 import { WS_CLOSE, ERR, MAX_CLIENT_FRAME_BYTES, CHAT_MAX, WS_PING_INTERVAL_MS, WS_PING_MISSES, MAX_PLAYERS } from '../shared/constants.js';
@@ -192,13 +192,39 @@ test('every field is checked for type, range and length before a room sees it', 
   c.ws.close();
 });
 
-test('input flooding: more than 120 messages a second is refused and then disconnected', async () => {
+/** A host in a running match on the test range whose body is in the world (a snapshot with `self` has arrived). */
+async function playing() {
   const c = await host();
   c.send(encode(C2S.START_MATCH));
   await c.next(S2C.MATCH_START);
   c.send(encode(C2S.LOADED));
-  for (let seq = 1; seq <= 140; seq++) c.send(encodeInput([{ seq, buttons: 1, yaw: 0, pitch: 0, slot: 0, rt: 0 }]));
-  assert.equal(await c.closed, WS_CLOSE.ABUSE);
+  let snap = (await c.next(S2C.SNAPSHOT)).snap;
+  while (!snap.self) snap = (await c.next(S2C.SNAPSHOT)).snap;
+  return c;
+}
+
+test('a stalled link delivers ten seconds of input at once: nothing is refused and the player plays on', async () => {
+  const c = await playing();
+  // 60 input messages a second, held up by a stalled tunnel (or a stalled server loop) for 10 s, arrive together...
+  let seq = 1;
+  for (; seq <= 600; seq++) c.send(encodeInput([{ seq, buttons: 1, yaw: 0, pitch: 0, slot: 0, rt: 0 }]));
+  // ...and the client goes on at 60 a second.
+  for (let i = 0; i < 40; i++, seq++) {
+    c.send(encodeInput([{ seq, buttons: 1, yaw: 0, pitch: 0, slot: 0, rt: 0 }]));
+    await sleep(1000 / 60);
+  }
+  await sleep(50);
+  assert.deepEqual(c.errors(), [], 'not one message refused');
+  assert.equal(c.ws.readyState, WebSocket.OPEN, 'and the player is still in the match');
+  const after = c.all.length;
+  await c.until(S2C.SNAPSHOT, (m) => !!m.snap.self && c.all.indexOf(m) >= after);
+  c.ws.close();
+});
+
+test('input flooding: past the stall burst at once, the flood is refused and then disconnected', async () => {
+  const c = await playing();
+  for (let seq = 1; seq <= INPUT_LIMIT.burst + 140; seq++) c.send(encodeInput([{ seq, buttons: 1, yaw: 0, pitch: 0, slot: 0, rt: 0 }]));
+  assert.equal(await Promise.race([c.closed, sleep(5000).then(() => 'still open after 5 s')]), WS_CLOSE.ABUSE);
   const errors = c.errors();
   assert.equal(errors.length, 5, 'five refusals, then the socket is closed: no error storm back at the flooder');
   assert.ok(errors.every((e) => e === ERR.RATE_LIMIT));
@@ -414,9 +440,13 @@ test('liveness: a peer that stops answering pings is terminated; answered pings 
   const ws2 = Object.assign(new EventEmitter(), { readyState: 1, bufferedAmount: 0, sent: [], terminated: 0, send(s) { ws2.sent.push(s); }, terminate() { ws2.terminated++; }, close() {}, ping() {} });
   const c2 = new Connection(/** @type {any} */ (ws2));
   let allowed = 0;
-  for (let i = 0; i < 200; i++) if (c2.allow('input', 1000 + i)) allowed++;
-  assert.equal(allowed, 120, '120 inputs per second');
-  assert.equal(c2.allow('input', 2000), true, 'the window slides');
+  for (let i = 0; i < INPUT_LIMIT.burst + 50; i++) if (c2.allow('input', 1000)) allowed++;
+  assert.equal(allowed, INPUT_LIMIT.burst, 'a stall burst of inputs passes at once, the rest is refused');
+  allowed = 0;
+  for (let i = 0; i < 200; i++) if (c2.allow('input', 2000)) allowed++;
+  assert.equal(allowed, 120, 'then 120 inputs per second');
+  assert.equal(c2.allow('input', 2009), true, 'refilled one at a time');
+  assert.equal(c2.allow('input', 2009), false);
   assert.deepEqual([1, 2, 3, 4, 5].map((i) => c2.allow('chat', 5000 + i)), [true, true, true, true, false]);
   assert.equal(c2.allow('chat', 8002), true);
   assert.deepEqual([0, 1, 2, 3, 4, 5, 6].map((i) => c2.violation(20000 + i * 2600)), [false, false, false, false, false, false, false], 'violations spread out (never five within ten seconds) are forgiven');

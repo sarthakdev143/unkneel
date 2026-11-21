@@ -614,7 +614,7 @@ test('3 draws the knife; next and previous cycle primary, sidearm, knife; X retu
   };
   assert.deepEqual(defaultBindings().weapon3, ['Digit3']);
   const row = h.input.getBindings().find((r) => r.action === 'weapon3');
-  assert.deepEqual([row.label, row.group, row.keys], ['Melee weapon', 'combat', ['3']]);
+  assert.deepEqual([row.label, row.group, row.keys], ['Knife', 'combat', ['3']]);
   press('Digit3');
   assert.equal(h.input.getDesiredSlot(), KNIFE_SLOT, '3 draws the knife');
   press('KeyX');
@@ -1505,4 +1505,18 @@ test('RESUME keeps asking while the press is still fresh: a browser that waits l
   } finally {
     Object.assign(globalThis, saved);
   }
+});
+
+test('the death-card board: opening it frees the mouse; after it closes, the click that takes the mouse back is not a shot', () => {
+  const h = harness();
+  h.lock();
+  h.events.emit(EV.UI_PANEL_CHANGED, { panel: 'loadout', blocking: true });
+  assert.equal(h.doc.pointerLockElement, null, 'the board gets a free cursor');
+  h.events.emit(EV.UI_PANEL_CHANGED, { panel: null, blocking: false });
+  const before = h.canvas.requests;
+  h.win.fire('mousedown', { button: 0, target: h.canvas });
+  assert.equal(h.canvas.requests, before + 1, 'the next click into the game asks for the lock');
+  h.lock(); // granted while the button is still down
+  assert.equal(h.input.getMode(), 'game');
+  assert.equal(h.input.getButtons() & BUTTON.FIRE, 0, 'and is not a shot');
 });

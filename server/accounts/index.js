@@ -131,8 +131,8 @@ export function createAccounts({
     }
   }
 
+  /** What a row wears, kept only while its level still allows it (a guest's as an account's). */
   function equippedOf(row, level) {
-    if (row.kind !== 'account') return { ...DEFAULT_EQUIPPED };
     const pick = (kind, fallback) => {
       const id = row.equipped && row.equipped[kind];
       const u = typeof id === 'string' ? UNLOCK_BY_ID[id] : null;
@@ -295,12 +295,16 @@ export function createAccounts({
     const now = wallNow();
     const info = levelInfo(row.xp);
     const account = row.kind === 'account';
+    // A guest owns, wears and keeps loadouts by its level as an account does: its row is the server's
+    // (keyed by its signed guest token) and so is its XP. Only the invite link is an account's.
     return {
       kind: row.kind, name: row.name, xp: row.xp, level: info.level, into: info.into, need: info.need, heldXp: row.heldXp,
       equipped: equippedOf(row, info.level),
-      owned: account ? UNLOCKS.filter((u) => u.level <= info.level).map((u) => u.id) : [],
-      loadouts: account ? row.loadouts : [],
-      loadoutSlots: account ? loadoutSlotsFor(info.level) : 1,
+      // A guest with no row yet (it has earned nothing: I1) has nothing to keep a pick in, so it owns
+      // only what it wears; its first match that earns something makes the row.
+      owned: UNLOCKS.filter((u) => u.level <= info.level && (row.id > 0 || DEFAULT_EQUIPPED[u.kind] === u.id)).map((u) => u.id),
+      loadouts: row.loadouts || [],
+      loadoutSlots: loadoutSlotsFor(info.level),
       challenges: challengeViews(row, now),
       streak: { days: row.streakDays, bonusXp: streakBonus(row.streakDays) },
       stats: statsOf(row),
@@ -308,6 +312,21 @@ export function createAccounts({
       supporter: row.supporter > 0,
       degraded: false,
     };
+  }
+
+  /**
+   * The row an equip or a loadout save writes to: an account's, or a guest's (adopted by its sockets
+   * when they did not know it yet). null: a guest that has earned nothing yet (no row: level 1), a
+   * merged guest, or a store that cannot answer.
+   * @param {Identity} identity @param {string} site
+   */
+  function writableRow(identity, site) {
+    if (identity.profileId > 0) return guard(site, () => store.getProfile(identity.profileId), null);
+    if (identity.kind !== 'guest' || !identity.guestId) return null;
+    const row = guard(site, () => store.getByGuest(identity.guestId), null);
+    if (!row || row.mergedInto) return null;
+    adoptGuestRow(identity.guestId, row.id);
+    return row;
   }
 
   /** One account write by a profile (equip, saveLoadout), unless it used up ACCOUNT_WRITES (I2). */
@@ -604,18 +623,22 @@ export function createAccounts({
     },
 
     /**
-     * Equip an owned camo, card or title (`id: ''` takes it off).
+     * Equip an owned finish (camo), card or title (`id: ''` takes it off). Accounts and guests alike:
+     * what the profile's level has unlocked, nothing above it.
      * @param {Identity|null|undefined} identity @param {string} kind @param {string} id
      * @returns {null|{code: string, message: string}}
      */
     equip(identity, kind, id) {
-      if (!identity || identity.kind !== 'account' || !(identity.profileId > 0)) return notAllowed('Sign in to keep your unlocks.');
+      if (!identity) return notAllowed('Your progress cannot be saved right now.');
       if (!EQUIP_KINDS.has(kind) || typeof id !== 'string') return notAllowed('Not unlocked yet.');
-      const row = guard('equip', () => store.getProfile(identity.profileId), null);
-      if (!row) return notAllowed('Your progress cannot be saved right now.');
-      const level = levelInfo(row.xp).level;
+      const row = writableRow(identity, 'equip');
+      if (!row && identity.kind === 'account') return notAllowed('Your progress cannot be saved right now.');
+      const level = row ? levelInfo(row.xp).level : 1;
       const u = id && Object.hasOwn(UNLOCK_BY_ID, id) ? UNLOCK_BY_ID[id] : null;
       if (id && (!u || u.kind !== kind || u.level > level)) return notAllowed('Not unlocked yet.');
+      // A guest that has earned nothing yet has no row to keep a pick in (I1): what it wears already is
+      // fine, anything else waits for its first match.
+      if (!row) return (DEFAULT_EQUIPPED[kind] || '') === id ? null : notAllowed('Play a match first to wear that.');
       // Already so: nothing to write, nothing to tell anyone (I2).
       if ((row.equipped[kind] || '') === id) return null;
       if (!takeWrite(row.id)) return TOO_MANY_WRITES;
@@ -628,17 +651,20 @@ export function createAccounts({
     },
 
     /**
-     * Keep a loadout in one of the account's slots (1, a 2nd at level 5, a 3rd at 15).
+     * Keep a loadout in one of the profile's slots (1, a 2nd at level 5, a 3rd at 15): an account's or
+     * a guest's, by its level.
      * @param {Identity|null|undefined} identity @param {number} slot @param {any} loadout (sanitised here)
      * @returns {null|{code: string, message: string}}
      */
     saveLoadout(identity, slot, loadout) {
-      if (!identity || identity.kind !== 'account' || !(identity.profileId > 0)) return notAllowed('Sign in to keep your loadouts.');
-      const row = guard('save loadout', () => store.getProfile(identity.profileId), null);
-      if (!row) return notAllowed('Your progress cannot be saved right now.');
-      if (!Number.isInteger(slot) || slot < 0 || slot >= loadoutSlotsFor(levelInfo(row.xp).level)) {
+      if (!identity) return notAllowed('Your progress cannot be saved right now.');
+      const row = writableRow(identity, 'save loadout');
+      if (!row && identity.kind === 'account') return notAllowed('Your progress cannot be saved right now.');
+      if (!Number.isInteger(slot) || slot < 0 || slot >= loadoutSlotsFor(row ? levelInfo(row.xp).level : 1)) {
         return notAllowed(Number.isInteger(slot) && slot > 0 && slot < LOADOUT_SLOT_LEVELS.length ? `That loadout slot unlocks at level ${LOADOUT_SLOT_LEVELS[slot]}.` : 'No such loadout slot.');
       }
+      // A guest that has earned nothing yet has one slot: the kit its browser keeps. Nothing to save.
+      if (!row) return null;
       const loadouts = row.loadouts.slice(0, LOADOUT_SLOT_LEVELS.length);
       while (loadouts.length < slot) loadouts.push(sanitizeLoadout(undefined));
       loadouts[slot] = sanitizeLoadout(loadout);
@@ -709,6 +735,9 @@ export function createAccounts({
           streakDays: Math.max(a.streakDays, g.streakDays),
           lastLoginDay: Math.max(a.lastLoginDay, g.lastLoginDay),
           lastMatchDay: Math.max(a.lastMatchDay, g.lastMatchDay),
+          // A new account keeps what its guest wore and the loadouts it kept; one that has its own keeps those.
+          ...(Object.keys(a.equipped || {}).length === 0 && Object.keys(g.equipped || {}).length > 0 ? { equipped: g.equipped } : {}),
+          ...((a.loadouts || []).length === 0 && (g.loadouts || []).length > 0 ? { loadouts: g.loadouts } : {}),
         });
         const kills = {};
         for (const r of store.weaponKills(g.id)) kills[r.weapon] = r.kills;

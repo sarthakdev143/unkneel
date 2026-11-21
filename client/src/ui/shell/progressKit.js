@@ -200,7 +200,7 @@ export function challengeCard() {
 
 // ----------------------------------------------------------- unlock tile ---
 
-const KIND_LABEL = { camo: 'Camo', card: 'Player card', title: 'Title', badge: 'Badge', slot: 'Loadout' };
+const KIND_LABEL = { camo: 'Finish', card: 'Player card', title: 'Title', badge: 'Badge', slot: 'Loadout' };
 /** The name a tile shows: a slot is `Slot 2` under its `Loadout` kind. */
 const tileName = (u) => (u.kind === 'slot' ? u.name.replace(/^Loadout slot/, 'Slot') : u.name);
 
@@ -267,7 +267,7 @@ export function unlockTile(opts = {}) {
 }
 
 /**
- * The next unlock and how far it is (B6): "NEXT [thumb] Crimson camo  3,400 XP", the real item's
+ * The next unlock and how far it is (B6): "NEXT [thumb] Crimson finish  3,400 XP", the real item's
  * picture. Fed `nextUnlock(xp)` from model.js (server XP, shared table); null hides it.
  * @param {string} [cls]
  */

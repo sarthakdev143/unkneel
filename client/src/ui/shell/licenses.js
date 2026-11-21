@@ -1,10 +1,11 @@
-// The licences of what the game bundles (CONTRACT 9.12, Settings, About): the build copies each text
-// from beside its source to licenses/<file> in the served game and writes licenses/index.html linking
-// them (vite.config.js, licencePages); Settings links that page. Paths are relative to the repo.
+// The licences of what the game bundles (CONTRACT 9.12, Settings, About), each once: a text already in
+// client/public/licenses/ ships as it is (Phosphor's); the build copies the others from beside their
+// source (the fonts' OFL) to licenses/<file> and writes licenses/index.html linking them all
+// (vite.config.js, licencePages); Settings links that page. Paths are relative to the repo.
 
 /** @type {ReadonlyArray<{name: string, licence: string, file: string, source: string}>} */
 export const LICENSES = Object.freeze([
-  { name: 'Phosphor Icons', licence: 'MIT', file: 'phosphor-icons-MIT.txt', source: 'client/src/ui/shell/LICENSE-phosphor.txt' },
+  { name: 'Phosphor Icons', licence: 'MIT', file: 'phosphor.txt', source: 'client/public/licenses/phosphor.txt' },
   { name: 'Archivo', licence: 'SIL Open Font License 1.1', file: 'archivo-OFL.txt', source: 'client/src/ui/fonts/OFL-archivo.txt' },
   { name: 'Barlow Condensed', licence: 'SIL Open Font License 1.1', file: 'barlow-condensed-OFL.txt', source: 'client/src/ui/fonts/OFL-barlow-condensed.txt' },
 ]);
