@@ -41,11 +41,15 @@ export const STYLE_NAMES = Object.freeze({
 });
 if (STYLE_ORDER.length !== CROSSHAIR_STYLES.length) throw new Error('settingsModel: a crosshair style has no tile');
 
-/** The sounds Sound check plays, heard exactly as in a match (flat, through their bus). */
+/**
+ * The sounds Sound check plays, heard exactly as in a match (flat, through their bus). `then`: what
+ * a match plays with it, [sound id, seconds later]: the kill's tone follows its body by audio's
+ * CONFIRM_DELAY (copied: the shell reaches audio only through ctx; tests/audio-samples checks it).
+ */
 export const SOUND_CHECK = Object.freeze([
   { label: 'Hit', id: 'hit:marker' },
   { label: 'Headshot', id: 'hit:head' },
-  { label: 'Kill', id: 'hit:kill' },
+  { label: 'Kill', id: 'hit:kill', then: Object.freeze([Object.freeze(['hit:confirm', 0.025])]) },
   { label: 'Medal', id: 'sting:medal_big' },
   { label: 'Match start', id: 'sting:match_start' },
   { label: 'Victory', id: 'sting:victory' },

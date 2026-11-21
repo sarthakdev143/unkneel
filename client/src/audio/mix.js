@@ -77,7 +77,8 @@ export function masterVolume(settings, hidden = false) {
 export const CATEGORY = Object.freeze({
   // a shot's reverb send is its tail: the engine's reverb is the one sustained voice every round feeds
   shot: { bus: 'weapons', gain: 0.8, ref: 8, max: 120, rolloff: 0.45, send: 0.62, prio: 9, pitchVar: 0.018, gainVar: 0.07, air: 1 },
-  distant: { bus: 'weapons', gain: 0.3, ref: 60, max: 420, rolloff: 0.8, send: 0.5, prio: 3, pitchVar: 0.04, gainVar: 0.12, air: 0.25 },
+  // a far enemy shot is information, like a footstep: above impacts and casings
+  distant: { bus: 'weapons', gain: 0.3, ref: 60, max: 420, rolloff: 0.8, send: 0.5, prio: 4, pitchVar: 0.04, gainVar: 0.12, air: 0.25 },
   mech: { bus: 'foley', gain: 0.28, ref: 1.5, max: 22, rolloff: 1.2, send: 0.1, prio: 5, pitchVar: 0.025, gainVar: 0.1, air: 1 },
   step: { bus: 'foley', gain: 0.3, ref: 3, max: 32, rolloff: 0.7, send: 0.12, prio: 4, pitchVar: 0.05, gainVar: 0.14, air: 1 },
   land: { bus: 'foley', gain: 0.35, ref: 3, max: 32, rolloff: 0.7, send: 0.12, prio: 5, pitchVar: 0.04, gainVar: 0.1, air: 1 },
@@ -290,8 +291,10 @@ export function heardSeconds(fall, gain, loudest, loudestLeft = Infinity) {
 /**
  * Voice stealing: the index of the voice to take for a new sound, or -1 when
  * the new sound itself is the least important thing and should be dropped.
- * A free voice always wins; otherwise the quietest voice whose priority is
- * not above the newcomer's (ties: the one that ends first).
+ * A free voice always wins; otherwise the lowest priority sounding that is not
+ * above the newcomer's, and of those the quietest (ties: the one that ends
+ * first). So a footstep, a shot, a hit, a reload or a grenade takes a casing's
+ * or an impact's strip before it would give up or take one of its own kind.
  * @param {ArrayLike<{active: boolean, level: number, prio: number, endTime: number}>} voices
  * @param {number} level  estimated loudness of the new sound
  * @param {number} prio   its priority
@@ -300,14 +303,16 @@ export function heardSeconds(fall, gain, loudest, loudestLeft = Infinity) {
  */
 export function pickVoice(voices, level, prio, from = 0, to = voices.length) {
   let best = -1;
+  let bestPrio = Infinity;
   let bestLevel = Infinity;
   let bestEnd = Infinity;
   for (let i = from; i < to; i++) {
     const v = voices[i];
     if (!v.active) return i;
     if (v.prio > prio) continue;
-    if (v.level < bestLevel || (v.level === bestLevel && v.endTime < bestEnd)) {
+    if (v.prio < bestPrio || (v.prio === bestPrio && (v.level < bestLevel || (v.level === bestLevel && v.endTime < bestEnd)))) {
       best = i;
+      bestPrio = v.prio;
       bestLevel = v.level;
       bestEnd = v.endTime;
     }

@@ -153,7 +153,10 @@ export function createPlayer(deps) {
     const variant = bank.pickVariant(rec, rnd());
     const buffer = bank.buffer(rec, variant, ac, !!deps.force);
     if (!buffer) return -1;
-    return graph.start(buffer, bus || cat.bus, ac.currentTime + (delay > 0 ? delay : 0), g, r, lpHz, cat.send * send, cat.prio, spatial, x, y, z, group, rec.fall[variant]);
+    const idx = graph.start(buffer, bus || cat.bus, ac.currentTime + (delay > 0 ? delay : 0), g, r, lpHz, cat.send * send, cat.prio, spatial, x, y, z, group, rec.fall[variant]);
+    const v = idx >= 0 && graph.voices ? graph.voices[idx] : null;
+    if (v) v.id = rec.id; // for the debug command audio.voices (a reference: nothing allocated)
+    return idx;
   }
 
   const api = {
