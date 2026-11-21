@@ -1772,11 +1772,26 @@ fixed address and names the tunnel so play skips the Worker hop.
   `decode` rejects is dropped the same way.
 - Frame size: the server creates its `WebSocketServer` with
   `maxPayload: MAX_CLIENT_FRAME_BYTES` (4096); `ws` closes a socket that sends more.
-- Rate limits (server): `input` ≤ 120 messages/s, `chat` ≤ 4 per 3 s, everything else ≤ 20/s.
-  Excess messages are dropped with `error {code:'RATE_LIMIT'}`; 5 violations within 10 s close the
-  socket (code 4008). A sequence gap in `input` (4.5) counts as one violation. A counted address
-  opens at most 60 new sockets a minute (`CONNECTS_PER_ADDRESS` in `server/gateway.js`, 6.7): the
-  upgrade is refused with HTTP 429 beyond that.
+- Rate limits (server): `input` ≤ 120 messages/s sustained with a burst of 720 at once, `chat` ≤ 4
+  per 3 s, everything else ≤ 20/s. `input` is a token bucket (`INPUT_LIMIT` in `server/connection.js`:
+  `rate` 120 per `windowMs` 1000, `burst` = `TICK_RATE` × 12 s), the others sliding windows. Why the
+  burst: a client sends one input message per frame that stepped, at most `TICK_RATE` (60) a second
+  at any refresh rate, and keeps sending through a stall of the link (the tunnel, the host's Wi-Fi)
+  or of the server's own loop; when the stall ends everything it sent meanwhile reaches the limit at
+  the same moment (3 s of stall: about 180 messages). It gives a silent socket up itself after at
+  most 10 s (9.2) and a hidden tab sends at most 10 a second through the server's 30 s ping grace,
+  so 12 s of input covers every burst a live socket can deliver, and an honest player is not
+  refused (only a link that holds the client's frames for over 12 s while the server's still reach
+  it, so the client does not give up, would outgrow it). The sustained rate is twice the client's, so the bucket is full in play and refills
+  after a burst while play goes on. A flood is still cut: past the burst at once, or after
+  `burst / (r − 120)` s at a sustained `r` above 120 a second (240/s: 6 s); a long silence buys no
+  bigger burst. A burst costs only the decoding of its frames: its simulation is bounded by the cmd
+  queue and the step credit (6.3) like any other input. Excess messages are dropped with
+  `error {code:'RATE_LIMIT'}` (a refused input message's cmds are lost, so the next one is a
+  sequence gap too); 5 violations within 10 s close the socket (code 4008). A sequence gap in
+  `input` (4.5) counts as one violation. A counted address opens at most 60 new sockets a minute
+  (`CONNECTS_PER_ADDRESS` in `server/gateway.js`, 6.7): the upgrade is refused with HTTP 429 beyond
+  that.
 - Close codes (`WS_CLOSE`): 4001 version, 4008 abuse, 4009 server shutting down, 1000 normal. The
   client never auto-reconnects after 4001 or 4008 (9.2).
 

@@ -3,8 +3,8 @@
 
 import { randomFillSync } from 'node:crypto';
 import { encode, S2C } from '../shared/protocol.js';
-import { ERR, WS_CLOSE, WS_PING_INTERVAL_MS, WS_PING_MISSES } from '../shared/constants.js';
-import { SlidingWindow } from './limits.js';
+import { ERR, WS_CLOSE, WS_PING_INTERVAL_MS, WS_PING_MISSES, TICK_RATE } from '../shared/constants.js';
+import { SlidingWindow, TokenBucket } from './limits.js';
 
 const DEFAULT_MESSAGES = {
   [ERR.VERSION]: 'Client and server builds differ. Reload the page.',
@@ -25,7 +25,26 @@ const DEFAULT_MESSAGES = {
 // [max messages, window ms] per message class (CONTRACT 4.1). `control` counts the
 // WebSocket ping frames a peer sends and the pong frames nobody asked it for:
 // a browser never sends either, so a stream of them is a flood like any other.
-const LIMITS = { input: [120, 1000], chat: [4, 3000], other: [20, 1000], control: [20, 1000] };
+const LIMITS = { chat: [4, 3000], other: [20, 1000], control: [20, 1000] };
+/**
+ * Seconds of input an honest client can have in flight when a stall ends. A client sends one input
+ * message per frame that stepped, so at most TICK_RATE a second whatever its refresh rate. When the
+ * link stalls (a tunnel, the host's Wi-Fi) or the server's own loop does, it keeps sending, and
+ * everything it sent meanwhile reaches the server at the same moment. It gives a silent socket up
+ * itself after at most 10 s (its 9 s silence timeout, counted from its first unanswered 1 s ping),
+ * and a hidden tab sends at most ten a second for the server's 30 s ping grace, so 12 s of input
+ * covers every burst a live socket can still deliver (short of a link that holds only the client's
+ * frames for over 12 s while the server's keep reaching it).
+ */
+const INPUT_BURST_SECONDS = 12;
+/**
+ * `input`: a token bucket (CONTRACT 4.1). The sustained rate is twice the client's, so the bucket is
+ * always full in play and refills after a burst while play goes on; the burst lets a stall's input
+ * through at once. A flood is still cut: past the burst at once, or after burst / (r − 120) s at a
+ * sustained r above 120 a second. What a burst costs is the decoding of its frames: its simulation
+ * is bounded by the cmd queue and the step credit (6.3) like any other input.
+ */
+export const INPUT_LIMIT = Object.freeze({ rate: 120, windowMs: 1000, burst: TICK_RATE * INPUT_BURST_SECONDS });
 const VIOLATION_WINDOW_MS = 10000;
 const VIOLATION_MAX = 5;
 /** A client that stops reading is cut off once this much is queued for it. */
@@ -77,7 +96,7 @@ export class Connection {
     this.cosmetics = null;
     this.createdAt = clock();
     this._limits = {
-      input: new SlidingWindow(LIMITS.input[0], LIMITS.input[1]),
+      input: new TokenBucket(INPUT_LIMIT.rate, INPUT_LIMIT.windowMs, INPUT_LIMIT.burst),
       chat: new SlidingWindow(LIMITS.chat[0], LIMITS.chat[1]),
       other: new SlidingWindow(LIMITS.other[0], LIMITS.other[1]),
       control: new SlidingWindow(LIMITS.control[0], LIMITS.control[1]),
