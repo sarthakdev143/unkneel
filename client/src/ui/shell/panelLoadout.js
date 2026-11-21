@@ -1,11 +1,12 @@
 // Loadout v4, the Arsenal Board (CONTRACT 9.12): every choice visible at once as a picture, one
-// click to equip. At the top ‹ HOME, a small LOADOUT and the three loadout tabs (the selected one is
-// the kit you take into the match; a shut one dims with a lock and the level that opens it). In the
+// click to equip. At the top ‹ HOME, a small LOADOUT and the three loadout tabs, each named by its
+// number and its primary (the selected one is the kit you take into the match; a shut one dims with a
+// lock and the level that opens it). In the
 // middle the gun in use (or the card under the mouse or the focus) turning on the panel's own stage,
 // its name, its class and range, four bars (gain and loss against the one in use) and DETAILS for
 // the raw numbers; beside it the FINISH strip, one finish for every weapon. Below, PRIMARY (six
 // engine-baked weapon cards), then SIDEARM, TACTICAL and ALWAYS (the frag and the knife, carried by
-// everyone). A press on a card equips it and saves at once (UI_SET_LOADOUT, the only way the loadout
+// everyone: plain tiles, no lock, nothing to press). A press on a card equips it and saves at once (UI_SET_LOADOUT, the only way the loadout
 // changes); nothing else changes with it. Over a match the board drops the gun and the finishes and
 // says "Applies at next spawn".
 //
@@ -91,16 +92,16 @@ export function createLoadoutPanel(ctx, shell) {
   let tabNotes = ['', '', ''];
   const tabs = [0, 1, 2].map((i) => {
     const img = picture(arsenalArt('kr7'), 'sh-tab__img');
-    const role = h('span.sh-tab__role');
+    const name = h('span.sh-tab__name');
     const tag = h('span.sh-tab__tag');
     const el = h('button.sh-tab', { type: 'button', role: 'tab', data: { slot: String(i), sound: 'none' }, onclick: () => pickSlot(i) }, [
       h('span.sh-tab__num', { text: String(i + 1) }),
-      h('span.sh-tab__text', null, [role, tag]),
+      h('span.sh-tab__text', null, [name, tag]),
       h('span.sh-tab__pic', null, [img]),
       phosphor('lock-simple', 'sh-tab__lock'),
       phosphor('check', 'sh-tab__check'),
     ]);
-    return { el, img, role, tag };
+    return { el, img, name, tag };
   });
   /** One quiet line under the tabs: a shut tab's note; over a match, when a change applies. */
   const note = h('p.sh-arsenal__note', { 'aria-live': 'polite' });
@@ -196,7 +197,8 @@ export function createLoadoutPanel(ctx, shell) {
     return el;
   }
   const group = (key, label, children) => h('section.sh-arsenal__group', { data: { group: key }, 'aria-label': label }, [h('div.sh-arsenal__label', { text: label }), h('div.sh-arsenal__cards', null, children)]);
-  const tile = (id, label, title) => h('div.sh-always', { data: { id }, title }, [h('span.sh-always__pic', null, [picture(arsenalArt(id), 'sh-always__img')]), h('span.sh-always__name', { text: label }), phosphor('lock-simple', 'sh-always__lock')]);
+  // Carried by everyone: a plain tile, not a choice and not locked (a padlock read as "locked").
+  const tile = (id, label, title) => h('div.sh-always', { data: { id }, title }, [h('span.sh-always__pic', null, [picture(arsenalArt(id), 'sh-always__img')]), h('span.sh-always__name', { text: label })]);
   const frag = EQUIPMENT[LETHAL_ID];
   const primaryRow = h('section.sh-arsenal__row', { data: { row: 'primary' }, 'aria-label': 'Primary' }, [
     h('div.sh-arsenal__label', { text: 'Primary' }),
@@ -426,10 +428,10 @@ export function createLoadoutPanel(ctx, shell) {
       t.el.dataset.state = v.state;
       t.el.setAttribute('aria-selected', String(on));
       t.el.setAttribute('aria-disabled', String(v.state !== 'open'));
-      t.el.setAttribute('aria-label', `Loadout ${i + 1}: ${v.role}${v.note ? `. ${v.note}` : ''}`);
+      t.el.setAttribute('aria-label', `Loadout ${v.label}${v.note ? `. ${v.note}` : ''}`);
       t.el.title = v.note || `Loadout ${i + 1}`;
       setClass(t.el, 'is-on', on);
-      setText(t.role, v.role);
+      setText(t.name, v.name);
       setText(t.tag, v.tag);
       const src = BASE + arsenalArt(v.primary);
       if (t.img.getAttribute('src') !== src) t.img.setAttribute('src', src);

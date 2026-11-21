@@ -3,7 +3,8 @@
 // walk over the board's rows. No DOM: tests/uishell-arsenal-model.test.js runs it under Node.
 
 import { UNLOCKS, LOADOUT_SLOT_LEVELS } from '../../../../shared/progression.js';
-import { LOADOUT_SLOT_DEFAULTS, primaryRole, sanitizeLoadout } from '../../../../shared/loadouts.js';
+import { LOADOUT_SLOT_DEFAULTS, sanitizeLoadout } from '../../../../shared/loadouts.js';
+import { WEAPONS } from '../../../../shared/weapons.js';
 import { weaponSpecs, equipmentSpecs, slotStates, unlockState } from './model.js';
 
 /** The four bars on the surface (Control and the raw numbers wait behind DETAILS). */
@@ -117,16 +118,20 @@ export function finishCaption(profile, config) {
 
 /**
  * A loadout tab: its state, the kit it holds (the one in use for the selected tab; a saved one, else
- * the slot's default; a shut tab shows its default, something to level toward), the role of its
- * primary, the word under it and what a press on a shut one says.
+ * the slot's default; a shut tab shows its default's picture, something to level toward), its name,
+ * the word under it and what a press on a shut one says. A tab is named by its number and its
+ * primary ("1 · Longbow .338"), never by a role: equipping the Longbow on tab 1 once renamed it RECON
+ * beside the shut RECON of tab 3. A shut tab names no gun ("Locked", "Level 15"), so it never repeats
+ * the name of an open one; two open tabs with one primary still differ by their numbers.
  * @param {number} i @param {{profile: any, config: any, inUse: any, selected: number}} s
- * @returns {{state: 'open'|'locked', loadout: import('../../../../shared/types.js').Loadout, primary: string, role: string, tag: string, note: string}}
+ * @returns {{state: 'open'|'locked', loadout: import('../../../../shared/types.js').Loadout, primary: string, name: string, label: string, tag: string, note: string}}
  */
 export function tabView(i, { profile, config, inUse, selected }) {
   const state = slotStates(profile, config)[i].state;
   const saved = profile && Array.isArray(profile.loadouts) && profile.loadouts[i] ? sanitizeLoadout(profile.loadouts[i]) : null;
   const loadout = state !== 'open' ? { ...LOADOUT_SLOT_DEFAULTS[i] } : i === selected ? sanitizeLoadout(inUse) : saved || { ...LOADOUT_SLOT_DEFAULTS[i] };
-  const out = { state, loadout, primary: loadout.primary, role: primaryRole(loadout.primary), tag: '', note: '' };
+  const name = state === 'open' ? WEAPONS[loadout.primary]?.name || '' : 'Locked';
+  const out = { state, loadout, primary: loadout.primary, name, label: `${i + 1} · ${name}`, tag: '', note: '' };
   if (state === 'locked') return { ...out, tag: `Level ${LOADOUT_SLOT_LEVELS[i]}`, note: `Unlocks at level ${LOADOUT_SLOT_LEVELS[i]}` };
   return out;
 }

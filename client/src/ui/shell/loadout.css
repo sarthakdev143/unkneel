@@ -128,7 +128,7 @@
   color: var(--sh-v-accent);
 }
 
-/* A loadout tab: its number, its role and the word under it, a small picture of its primary. */
+/* A loadout tab: its number, its primary's name and the word under it, a small picture of that primary. */
 .sh-tab {
   position: relative;
   display: grid;
@@ -167,7 +167,7 @@
   gap: calc(3 * var(--u));
   min-width: 0;
 }
-.sh-tab__role {
+.sh-tab__name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -248,7 +248,7 @@
   cursor: default;
 }
 .sh-tab[aria-disabled='true'] .sh-tab__num,
-.sh-tab[aria-disabled='true'] .sh-tab__role,
+.sh-tab[aria-disabled='true'] .sh-tab__name,
 .sh-tab[aria-disabled='true'] .sh-tab__pic {
   opacity: 0.4;
 }
@@ -909,13 +909,6 @@
   white-space: nowrap;
   color: var(--sh-v-ink-2);
 }
-.sh-always__lock {
-  position: absolute;
-  top: calc(8 * var(--u));
-  right: calc(8 * var(--u));
-  width: calc(12 * var(--u));
-  height: calc(12 * var(--u));
-}
 
 /* A part that scrolls (on a phone) has a quiet hairline scrollbar, not the system's grey one. */
 .sh-arsenal__board,
@@ -1216,7 +1209,7 @@
     column-gap: calc(6 * var(--u));
     padding: 0 calc(6 * var(--u)) 0 calc(8 * var(--u));
   }
-  .sh-tab__role {
+  .sh-tab__name {
     font-size: var(--bl-size-label);
     letter-spacing: var(--bl-track-label);
   }

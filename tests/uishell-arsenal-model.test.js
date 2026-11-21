@@ -112,24 +112,33 @@ test('arsenal pictures: one per weapon and finish, under the public folder', () 
   assert.deepEqual([...PRIMARY_IDS, ...SECONDARY_IDS].map((id) => SHORT_CLASS[id]), ['AR', 'BR', 'SMG', 'Shotgun', 'Sniper', 'LMG', 'Pistol', 'Revolver']);
 });
 
-test('tabView: each tab shows its number, role and primary; a locked one its default and "Level N"; a press on it says when it opens', () => {
+test('tabView: each tab is its number and its primary\'s name (never a role); a locked one says Locked and "Level N"; a press on it says when it opens', () => {
   const inUse = { primary: 'hammer', secondary: 'judge', tactical: 'flash' };
   const fresh = [0, 1, 2].map((i) => tabView(i, { profile: guest(1), config: NO_SIGN_IN, inUse, selected: 0 }));
-  assert.deepEqual(fresh.map((t) => [t.state, t.primary, t.role, t.tag]), [
-    ['open', 'hammer', 'Breacher', ''],
-    ['locked', 'vesper', 'CQB', 'Level 5'],
-    ['locked', 'longbow', 'Recon', 'Level 15'],
+  assert.deepEqual(fresh.map((t) => [t.state, t.primary, t.name, t.tag, t.label]), [
+    ['open', 'hammer', 'Hammer-12', '', '1 · Hammer-12'],
+    ['locked', 'vesper', 'Locked', 'Level 5', '2 · Locked'],
+    ['locked', 'longbow', 'Locked', 'Level 15', '3 · Locked'],
   ]);
+  for (const t of fresh) assert.equal('role' in t, false, 'no role names: a role read as a second "Recon" tab');
+  // The cold-eyes case: the Longbow on tab 1 of a fresh player. No two tabs read the same, and the
+  // shut third tab (whose default is the Longbow too) does not name it.
+  const recon = [0, 1, 2].map((i) => tabView(i, { profile: guest(1), config: NO_SIGN_IN, inUse: { ...inUse, primary: 'longbow' }, selected: 0 }).label);
+  assert.deepEqual(recon, ['1 · Longbow .338', '2 · Locked', '3 · Locked']);
+  assert.equal(new Set(recon).size, 3);
   assert.equal(fresh[1].note, 'Unlocks at level 5');
   assert.equal(fresh[2].note, 'Unlocks at level 15');
   // An account at level 16 with slot 2 saved and slot 3 empty: slot 3 shows its default.
   const p = account(16, { loadouts: [LOADOUT_SLOT_DEFAULTS[0], { primary: 'warden', secondary: 'p9', tactical: 'smoke' }] });
   const tabs = [0, 1, 2].map((i) => tabView(i, { profile: p, config: GOOGLE, inUse, selected: 0 }));
-  assert.deepEqual(tabs.map((t) => [t.state, t.primary, t.role]), [['open', 'hammer', 'Breacher'], ['open', 'warden', 'Marksman'], ['open', 'longbow', 'Recon']]);
+  assert.deepEqual(tabs.map((t) => [t.state, t.primary, t.label]), [['open', 'hammer', '1 · Hammer-12'], ['open', 'warden', '2 · Warden-H'], ['open', 'longbow', '3 · Longbow .338']]);
+  // Two tabs may hold the same primary: their numbers still tell them apart.
+  const twin = account(16, { loadouts: [LOADOUT_SLOT_DEFAULTS[0], { primary: 'hammer', secondary: 'p9', tactical: 'smoke' }] });
+  assert.deepEqual([0, 1].map((i) => tabView(i, { profile: twin, config: GOOGLE, inUse, selected: 0 }).label), ['1 · Hammer-12', '2 · Hammer-12']);
   // A guest at level 6 has its second slot open, as an account would: its default until it changes it.
   for (const config of [GOOGLE, NO_SIGN_IN]) {
     const two = tabView(1, { profile: guest(6), config, inUse, selected: 0 });
-    assert.deepEqual([two.state, two.primary, two.role, two.tag, two.note], ['open', 'vesper', 'CQB', '', '']);
+    assert.deepEqual([two.state, two.primary, two.name, two.tag, two.note], ['open', 'vesper', 'Vesper-9', '', '']);
   }
 });
 
