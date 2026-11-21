@@ -37,6 +37,8 @@ const COLS = 4;
 const INVITE_HOW = 'Send this link to a friend. To play in the same match, open a private room and copy its invite link in the lobby.';
 /** What a stop of the level road calls each kind. */
 const ROAD_KIND = { camo: 'Finish', card: 'Player card', title: 'Title', slot: 'Loadout', badge: 'Badge' };
+/** How long "Callsign saved" stays under the title. */
+const SAVED_MS = 2400;
 
 /** Opens a share or support link in a new tab (CONTRACT 10.4: the shell's one way out to another site). */
 function openLink(url) {
@@ -70,16 +72,32 @@ export function createProfilePanel(ctx, shell) {
   }
   // The callsign is edited here (v4: Home shows it in the chip and has no field). CHANGE CALLSIGN
   // turns the title into a field: Enter saves (UI_SET_SETTING callsign, the name every room request
-  // carries), Esc or leaving it unchanged keeps the old one; a name sanitizeName refuses says the rule.
+  // carries) and says so quietly under the title ("Callsign saved", gone after SAVED_MS), Esc or
+  // leaving it unchanged keeps the old one; a name sanitizeName refuses says the rule.
   const nameField = textField({ cls: 'sh-prof__namefield', maxLength: NAME_MAX, label: 'Callsign', onEnter: () => commitName(false), onInput: () => markName(false) });
   nameField.hidden = true;
   const nameNote = h('p.sh-v3__note.sh-prof__namenote', { role: 'status' });
   nameNote.hidden = true;
   let editing = false;
+  let savedTimer = 0;
   function markName(bad) {
+    clearTimeout(savedTimer);
     nameField.classList.toggle('is-invalid', bad);
+    nameNote.classList.remove('is-saved');
     nameNote.hidden = !bad;
     setText(nameNote, bad ? `A callsign is ${CALLSIGN_HELP}.` : '');
+  }
+  /** Enter saved the name: one quiet line under the title, gone after a moment. */
+  function markSaved() {
+    clearTimeout(savedTimer);
+    nameNote.classList.add('is-saved');
+    nameNote.hidden = false;
+    setText(nameNote, 'Callsign saved');
+    savedTimer = setTimeout(() => {
+      nameNote.hidden = true;
+      nameNote.classList.remove('is-saved');
+      setText(nameNote, '');
+    }, SAVED_MS);
   }
   function startEdit() {
     editing = true;
@@ -109,7 +127,9 @@ export function createProfilePanel(ctx, shell) {
     }
     const name = sanitizeName(value);
     if (name !== ctx.settings.get('callsign')) emit(EV.UI_SET_SETTING, { key: 'callsign', value: name });
-    return endEdit(!fromBlur);
+    endEdit(!fromBlur);
+    if (!fromBlur) markSaved();
+    return undefined;
   }
   nameField.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
@@ -488,6 +508,7 @@ export function createProfilePanel(ctx, shell) {
     dispose() {
       for (const off of offs) off();
       clearTimeout(copiedTimer);
+      clearTimeout(savedTimer);
     },
   };
 }

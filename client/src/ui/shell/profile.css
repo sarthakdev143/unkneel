@@ -82,6 +82,10 @@
 .sh-prof__namenote {
   color: var(--sh-v-foe);
 }
+/* Enter saved it: a quiet word in the hint ink, gone after a moment (panelProfile SAVED_MS). */
+.sh-prof__namenote.is-saved {
+  color: var(--sh-v-ink-2);
+}
 /* The equipped player card: the initial on its colours. */
 .sh-prof__card {
   flex: none;
@@ -115,6 +119,17 @@
   display: flex;
   flex-direction: column;
   margin-top: calc(26 * var(--u));
+}
+/* The action lines (Change callsign, Sign out, Sign in) are not tabs: focused (a key, or the mouse
+   over one: a line takes the focus on pointermove), one shows its wash and full ink but never the
+   brass tick, and the tab of the page on show keeps its tick (polish 1: the marker jumped to CHANGE
+   CALLSIGN). */
+.sh-prof__menu .sh-vi--quiet:focus::before {
+  opacity: 0;
+}
+.sh-prof__menu:has(.sh-vi--quiet:focus) .sh-vi.is-open::before,
+.sh-prof__menu:has(.sh-vi--quiet:focus) .sh-vi.is-open::after {
+  opacity: 1;
 }
 
 /* --------------------------------------------------------------- pages -- */

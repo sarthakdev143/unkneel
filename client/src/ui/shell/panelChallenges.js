@@ -1,7 +1,8 @@
 // Challenges (CONTRACT 9.12): Home's CHALLENGES tile opens this small dialog. Today's challenges
-// (at most three) and, when the server has them, this week's: each a row with its name, its
-// progress as a hairline and "N / M", and the XP it pays; a done one carries a check. Each group says
-// when it resets. Nothing to press but the ✕ (Esc, a pad's B).
+// (at most three) and, when the server has them, this week's: each a row with its name, "N / M", the
+// XP it pays and its progress as a bar under it; a done one says "Done" with a check mark. Never a
+// checkbox (an empty square read as something to tick). Each group says when it resets. Nothing to
+// press but the ✕ (Esc, a pad's B).
 
 import './challenges.css';
 import { EV } from '../../../../shared/events.js';
@@ -22,10 +23,10 @@ export function createChallengesPanel(ctx, shell) {
     const progress = Math.max(0, Math.min(c.progress, c.target));
     const fill = h('i.sh-chl__fill');
     fill.style.transform = `scaleX(${(c.target > 0 ? progress / c.target : 0).toFixed(3)})`;
+    const count = c.done ? [uiIcon('check', 'sh-chl__check'), h('span', { text: 'Done' })] : [h('span', { text: `${progress} / ${c.target}` })];
     return h(`div.sh-chl__row${c.done ? '.is-done' : ''}`, { role: 'listitem' }, [
-      h('span.sh-chl__mark', { 'aria-hidden': 'true' }, [c.done ? uiIcon('check') : null]),
       h('span.sh-chl__name', { text: c.label }),
-      h('span.sh-chl__count.sh-num', { text: c.done ? 'Done' : `${progress} / ${c.target}` }),
+      h('span.sh-chl__count.sh-num', null, count),
       h('span.sh-chl__xp.sh-num', { text: `+${formatXp(c.xp)} XP` }),
       h('span.sh-chl__bar', { 'aria-hidden': 'true' }, [fill]),
     ]);

@@ -259,7 +259,26 @@ test('profile v4: CHANGE CALLSIGN turns the title into a field; Enter saves a go
     dom.press('Enter');
     assert.deepEqual(sent, [[EV.UI_SET_SETTING, { key: 'callsign', value: 'Raven' }]], 'saved once, the bad one never');
     assert.equal(shown(field), false, 'the title is back');
+    // Polish 1: a quiet confirmation, then it goes by itself.
+    const note = q('.sh-prof__namenote');
+    assert.equal(shown(note), true, 'Enter says it is saved');
+    assert.equal(textOf(note), 'Callsign saved');
+    assert.ok(note.classList.contains('is-saved') && !field.classList.contains('is-invalid'), 'in the quiet ink, not the error red');
+    assert.equal(note.getAttribute('role'), 'status', 'and a screen reader hears it');
+    dom.flush();
+    assert.equal(shown(note), false, 'gone after a moment');
+    // The page's tab keeps its marker: CAREER is still the page on show.
+    assert.ok(q('.sh-prof__item[data-page="career"]').classList.contains('is-open'));
   });
+});
+
+test('profile polish 1: the action lines (Change callsign, Sign out, Sign in) never take the page tab\'s marker', () => {
+  const sheet = css('client/src/ui/shell/profile.css');
+  // Focused (a key, or the mouse over it: a line takes the focus on pointermove), an action line shows
+  // its wash and full ink but never the brass tick; the tab of the page on show keeps the tick.
+  assert.match(sheet, /\.sh-prof__menu \.sh-vi--quiet:focus::before\s*\{[^}]*opacity:\s*0/);
+  assert.match(sheet, /\.sh-prof__menu:has\(\.sh-vi--quiet:focus\) \.sh-vi\.is-open::before[^{]*\{[^}]*opacity:\s*1/);
+  assert.match(sheet, /\.sh-prof__namenote\.is-saved\s*\{[^}]*color:\s*var\(--sh-v-ink-2\)/);
 });
 
 test('profile v3 sheet: no plates, no teal, no glass; four sizes; one scrolling column below 1000 px', () => {
