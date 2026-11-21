@@ -180,6 +180,8 @@ export function createCharacters() {
       const on = (name, fn) => offs.push(ctx.events.on(name, fn));
       const soldierOf = (id) => players?.get(id)?.soldier || null;
       on(EV.PLAYER_LEFT, (p) => players?.remove(p.id));
+      // The name tags' size on screen follows the view (a canvas read before layout is 300 x 150: RESIZE follows at boot).
+      on(EV.RESIZE, (p) => players?.setView(p.width, p.height));
       on(EV.WORLD_UNLOADED, clearWorld);
       on(EV.MATCH_CLOSED, clearWorld);
       on(EV.DOG_TAG, onDogTag);

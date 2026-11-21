@@ -185,3 +185,12 @@ test('idleSeconds: whole seconds left, rounded up, at least 1', opts, () => {
   assert.equal(idleSeconds(16000, 99999), 1);
   assert.equal(idleCopy(15), "You'll be removed for inactivity in 15 s. Move to stay.");
 });
+
+test('team labels: CROWN and RISEN in the score bar stand on a soft backing of their own (they read on any sky)', () => {
+  const hud = sheet('client/src/ui/hud/hud.css');
+  const label = blocks(hud, '.hud-score__label')[0];
+  assert.match(label, /background:\s*radial-gradient\(closest-side, rgba\(6, 8, 10, 0\.[6-9]\d*\)/, 'a dark core under the word');
+  assert.match(label, /text-shadow:\s*var\(--hud-shadow\)/, 'and the edge it had');
+  // The backing is painted once: the label does not tick (no per-frame paint of a gradient).
+  assert.doesNotMatch(label, /transition|animation/);
+});

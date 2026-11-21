@@ -640,3 +640,43 @@ test('a tag taken while loading is not put back when the match starts', async ()
   assert.deepEqual(plateCounts(t.scene), [0, 0], 'a taken tag is not drawn');
   t.characters.dispose();
 });
+
+test('name tags: readable on screen at 1366 x 768 and scaled with the HUD size, not 0.03 rad (polish 1)', async () => {
+  const { nameTagAngle, NAME_TAG_PX, hudScaleFor, hudSizeScale } = await import('../shared/hudSize.js');
+  const { TAG_TEXT_SHARE } = await import('../client/src/entities/nameTags.js');
+  // The angle a tag spans is its height on screen through the camera: px = angle * focal.
+  const focal = (h, fov) => h / 2 / Math.tan((fov * Math.PI) / 360);
+  assert.ok(Math.abs(nameTagAngle(650, 70, 1) * focal(650, 70) - NAME_TAG_PX) < 1e-9);
+  // Its capitals are at least 9 px at Medium on a 1366 x 768 laptop (about 6 px before: unreadable).
+  assert.ok(NAME_TAG_PX * TAG_TEXT_SHARE * 0.7 >= 9, `capitals ${(NAME_TAG_PX * TAG_TEXT_SHARE * 0.7).toFixed(1)} px`);
+  assert.ok(nameTagAngle(650, 70, 1) > 0.03 * 1.8, 'about twice the old tag');
+  // The HUD size scales it as it scales the HUD; a 1080p screen as the HUD grows there.
+  assert.ok(Math.abs(nameTagAngle(650, 70, hudSizeScale('large')) / nameTagAngle(650, 70, 1) - 1.2) < 1e-9);
+  assert.ok(Math.abs(hudScaleFor(1920, 1080) - 1.2) < 1e-9);
+
+  // The manager hands each tag the frame's angle, from the view size, the camera's FOV and the setting.
+  const scene = new THREE.Scene();
+  const env = { ctx: null, materials: createKitMaterials(null), weapons: createWeaponRack(null) };
+  const pool = createSoldierPool(() => env);
+  const views = [remote(3, { x: 0, z: -20 })];
+  let size = 'large';
+  const camera = { position: new THREE.Vector3(0, 1.6, 6), fov: 70 };
+  const ctx = { events: createEventBus(), settings: { get: (k) => (k === 'hudSize' ? size : undefined) }, engine: { scene, camera }, game: { getRemotePlayers: () => views } };
+  env.ctx = ctx;
+  const players = createRemotePlayers({ ctx, pool, tags: createNameTags() });
+  players.setView(1366, 650);
+  players.update(1 / 60, { budget: 6 });
+  const want = nameTagAngle(650, 70, hudScaleFor(1366, 650) * hudSizeScale('large'));
+  assert.ok(Math.abs(players.get(3).tag.angle - want) < 1e-12, `large: ${players.get(3).tag.angle}`);
+  size = 'small';
+  camera.fov = 50;
+  // Node draws no canvas: give the tag a texture so it shows.
+  players.get(3).tag.sprite.material.map = new THREE.Texture();
+  players.update(1 / 60, { budget: 6 });
+  assert.ok(Math.abs(players.get(3).tag.angle - nameTagAngle(650, 50, hudSizeScale('small'))) < 1e-12, 'small, through a narrower FOV: the same pixels');
+  // And the sprite is that angle at its distance (held to 3.5..55 m), divided by a lens's zoom.
+  const tag = players.get(3).tag;
+  assert.ok(Math.abs(tag.sprite.scale.y - tag.angle * tag.dist) < 1e-9, `${tag.sprite.scale.y} vs ${tag.angle} x ${tag.dist} = ${tag.angle * tag.dist}, visible ${tag.sprite.visible}`);
+  players.clear();
+  pool.dispose();
+});

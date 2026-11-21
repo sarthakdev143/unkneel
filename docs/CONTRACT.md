@@ -2775,7 +2775,7 @@ spacing and sight lines before any 3D exists (recipe P in section 12).
 | `shared/props.js` | `PROP_LIST PROP_IDS PROPS PROP_CATEGORIES getProp isPropId rotateQuarter propWorldBoxes yawToQuarter` |
 | `shared/playerState.js` | see section 3 intro + `equipmentForKind(state, kind)` |
 | `shared/crosshair.js` | `CROSSHAIR_STYLES CROSSHAIR_COLORS CROSSHAIR_FIELDS CROSSHAIR_KEYS crosshairStepValue cleanCrosshairValue readCrosshair crosshairColorHex encodeCrosshair decodeCrosshair crosshairFigure crosshairVars crosshairGap crosshairRingRadius crosshairMarkPath` (9.1, 9.13) |
-| `shared/hudSize.js` | `HUD_SIZES` (`['small', 'medium', 'large']`), `HUD_SIZE_DEFAULT` (`'medium'`), `HUD_SIZE_SCALE` (0.85 / 1 / 1.2, the HUD's `--hud-size`), `hudSizeScale(size)` (anything unknown is 1): the `hudSize` setting (9.1) and the HUD's scale (9.13) |
+| `shared/hudSize.js` | `HUD_SIZES` (`['small', 'medium', 'large']`), `HUD_SIZE_DEFAULT` (`'medium'`), `HUD_SIZE_SCALE` (0.85 / 1 / 1.2, the HUD's `--hud-size`), `hudSizeScale(size)` (anything unknown is 1), `hudScaleFor(w, h)` (the canvas scale of 9.13, re-exported by `ui/hud`), `NAME_TAG_PX` (34) and `nameTagAngle(viewH, fovDeg, scale)` (the radians that make a name tag `NAME_TAG_PX × scale` CSS px tall through that FOV, 9.9): the `hudSize` setting (9.1), the HUD's scale (9.13) and the name tags' (9.9) |
 | `shared/scope.js` | `SCOPE_SURROUND`; `SCOPE_LENS` (0.455: lens radius / canvas height); `SCOPE_IN_FROM` (0.7: the lens is up over the last 30% of the aim, before the rifle's dark eyepiece swells to fill the screen); `scopeOverlayAmount(def, adsProgress)` (`smoothstep(0.7, 1, adsProgress)` on `scopeOverlay` guns, else 0); `scopeZoomActive(def, adsProgress)` (`def.zoomSteps` not empty and `adsProgress > 0.7`) (9.3, 9.13) |
 
 Engine-dependent by design (never on the simulation path): `damp`, `dampAngle`, `yawFromDir`,
@@ -5022,8 +5022,10 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   with distance); an enemy only while it is `ctx.game.getCrosshairTarget()` (+ 0.4 s),
   depth-tested. Because that getter already excludes targets behind walls and smoke, a tag can
   never reveal an enemy inside a cloud. Dead players have none. Text is rasterised once per
-  name; the fonts are guaranteed loaded before `init` (10.3). A tag spans 0.03 rad (its distance
-  held to 3.5–55 m), divided by `lensZoom` (`remotePlayers.js`): through a raised scope lens,
+  name; the fonts are guaranteed loaded before `init` (10.3). A tag is one readable size on screen, scaled with the HUD (polish 1: the old fixed 0.03 rad drew 6 px
+  letters at 1366 x 768): it spans `nameTagAngle(viewH, camera.fov, hudScaleFor(w, h) × hudSizeScale(hudSize))`
+  (shared/hudSize.js; the view's size from `RESIZE`), `NAME_TAG_PX` (34) CSS px at scale 1, its letters
+  about 10 px capitals at Medium on a laptop, held at that size from 3.5 to 55 m and shrinking beyond, divided by `lensZoom` (`remotePlayers.js`): through a raised scope lens,
   `1 + (tan(fov / 2) / tan(scopeFov / 2) − 1) × getScopeOverlay()` from `getLocalView()`, else 1,
   so in the lens a tag is its usual size, not the lens's magnification over the soldier it names.
 - **Grenades in flight**: one pooled `buildEquipmentModel` per entry of
