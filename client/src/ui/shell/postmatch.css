@@ -1,38 +1,21 @@
-/* Post-match, cinematic: the outcome's plate fills the screen under a scrim where the type sits.
-   Top left the result in huge thin type over the score, the final scoreboard and the XP progress
-   on a hairline; on the right the unlocks and challenges as quiet rows; bottom right LEAVE and
-   the one large PLAY AGAIN, outlined with the accent edge. The outcome first lands full screen
-   (the slam), rising out of the dark. No panels and no glass; motion is transform and opacity.
-   Laid out for a laptop browser (1366 x 657 at --sh-k 1) with nothing overlapping. */
+/* Post-match, v3 "gentle" (CONTRACT 9.12, owner-approved 2026-11-20): the outcome's plate under the
+   Pause's veil; the result in the column where it stays, one block under it that changes as the
+   sequence plays (your match, the XP counting, settled), the menu that never moves, the rewards a
+   quiet corner on the right, the final scoreboard on demand. The column's vocabulary (lines, the
+   tick, the foot) is v3.css; this sheet places it. Four sizes: VICTORY (title 48), the menu and the
+   figures (item 16), the board's rows (text 14), labels and small sentences (label 12). No panels,
+   no glass; motion is transform and opacity. */
 
 .sh-post {
-  --sh-outcome: var(--bl-color-text-dim);
-  display: grid;
-  grid-template-columns:
-    minmax(0, clamp(calc(520 * var(--u)), 44vw, calc(700 * var(--u))))
-    minmax(0, 1fr)
-    minmax(0, clamp(calc(320 * var(--u)), 27vw, calc(440 * var(--u))));
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  grid-template-areas:
-    'left . brand'
-    'left . right'
-    'left foot foot';
-  column-gap: var(--bl-space-7);
-  padding: clamp(calc(20 * var(--u)), 5.5vh, calc(52 * var(--u))) clamp(calc(32 * var(--u)), 5vw, calc(80 * var(--u))) 0;
   overflow: hidden;
 }
-.sh-post[data-outcome='victory'] {
-  --sh-outcome: var(--bl-color-accent);
-}
-.sh-post[data-outcome='defeat'] {
-  --sh-outcome: var(--bl-color-danger);
-}
-.sh-post > :not(.sh-post__plate):not(.sh-post__slam) {
-  position: relative;
-  min-width: 0;
-}
-.sh-post .is-hidden {
-  display: none !important;
+/* The shell layer lets the pointer through to the canvas; the parts people use take it back (a
+   press anywhere else on the screen skips the sequence). */
+.sh-post__col,
+.sh-post__corner,
+.sh-post__board,
+.sh-post__plate {
+  pointer-events: auto;
 }
 
 /* --------------------------------------------------------------- plate -- */
@@ -40,13 +23,12 @@
   position: absolute;
   inset: 0;
   overflow: hidden;
-  background: var(--bl-color-bg);
-  pointer-events: none;
+  background: #0b0c0d;
 }
 .sh-post__plateimg {
   position: absolute;
   inset: -3%;
-  background: 62% 40% / cover no-repeat;
+  background: 70% 40% / cover no-repeat;
   opacity: 0;
   transform: scale(1.03);
   transition: opacity 900ms var(--bl-ease);
@@ -56,12 +38,15 @@
 .sh-post__plateimg.is-ready {
   opacity: 1;
 }
+.sh-post[data-outcome='defeat'] .sh-post__plateimg {
+  background-position: 80% 30%;
+}
 @keyframes sh-post-drift {
   from {
     transform: scale(1.03) translate3d(0, 0, 0);
   }
   to {
-    transform: scale(1.08) translate3d(-1.2%, -0.4%, 0);
+    transform: scale(1.07) translate3d(-1%, -0.4%, 0);
   }
 }
 /* A draw: the victory plate, greyed and dimmed (held still: nothing animates under the filter). */
@@ -69,353 +54,140 @@
   filter: grayscale(0.8) brightness(0.6);
   animation: none;
 }
-/* Both plates are bright where the title sits: a scrim from the top left and a fall-off from the
-   left for the scoreboard, a band along the foot, and a deep one up the right so the unlock and
-   challenge rows read over the plate's brightest smoke. */
-.sh-post__scrim {
+/* The veil: dark behind the column, light over the picture, a little darker along the foot and in
+   the bottom right corner where the rewards are. The scoreboard's darker veil fades in over it
+   (opacity only), so the plate stays a presence behind the rows. */
+.sh-post__veil {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(70% 70% at 0% 0%, rgba(4, 6, 9, 0.82) 0%, rgba(4, 6, 9, 0.5) 55%, transparent 100%),
-    linear-gradient(90deg, rgba(4, 6, 9, 0.9) 0%, rgba(4, 6, 9, 0.72) 30%, rgba(4, 6, 9, 0.24) 50%, transparent 62%),
-    linear-gradient(270deg, rgba(4, 6, 9, 0.88) 0%, rgba(4, 6, 9, 0.62) 18vw, rgba(4, 6, 9, 0.34) 30vw, transparent 42vw),
-    linear-gradient(0deg, rgba(4, 6, 9, 0.84) 0%, rgba(4, 6, 9, 0.3) calc(170 * var(--u)), transparent calc(300 * var(--u))),
-    radial-gradient(120% 90% at 60% 45%, transparent 55%, rgba(0, 0, 0, 0.45) 100%);
+    radial-gradient(ellipse 60% 75% at 100% 100%, rgba(7, 8, 9, 0.78) 0%, rgba(7, 8, 9, 0) 100%),
+    linear-gradient(90deg, rgba(7, 8, 9, 0.92) 0%, rgba(7, 8, 9, 0.8) 28%, rgba(7, 8, 9, 0.32) 56%, rgba(7, 8, 9, 0.2) 100%),
+    linear-gradient(0deg, rgba(7, 8, 9, 0.55) 0%, rgba(7, 8, 9, 0) 36%);
+}
+.sh-post__veil::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(7, 8, 9, 0.92) 0%, rgba(7, 8, 9, 0.86) 40%, rgba(7, 8, 9, 0.8) 100%);
+  opacity: 0;
+  transition: opacity var(--bl-dur-slow) var(--bl-ease);
+}
+.sh-post.is-board .sh-post__veil::after {
+  opacity: 1;
 }
 
-/* -------------------------------------------------------------- header -- */
-/* The left column: the result, the scoreboard and the XP progress, one under another. */
-.sh-post__left {
-  grid-area: left;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-.sh-post__head {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-}
-.sh-post__context {
-  display: flex;
-  align-items: center;
-  gap: calc(12 * var(--u));
-  padding-left: calc(2 * var(--u));
-  color: var(--bl-color-text-faint);
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-label);
-  letter-spacing: var(--bl-track-label);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-  white-space: nowrap;
+/* -------------------------------------------------------------- column -- */
+.sh-post__col {
+  position: absolute;
+  left: var(--sh-v-edge);
+  top: calc(148 * var(--u));
+  width: calc(380 * var(--u));
 }
 .sh-post__banner {
-  margin: calc(8 * var(--u)) 0 0 calc(-6 * var(--u));
-  color: var(--bl-color-text);
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-title);
-  font-size: var(--bl-size-title);
-  font-weight: var(--bl-weight-title);
-  letter-spacing: var(--bl-track-title);
-  line-height: var(--bl-leading-title);
-  text-transform: uppercase;
-  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
+/* The score: the team names in their muted colours (yours friendly), the figures between them. */
 .sh-post__line {
   display: flex;
   align-items: baseline;
-  gap: calc(14 * var(--u));
-  margin-top: calc(10 * var(--u));
-  padding-left: calc(2 * var(--u));
-  color: rgba(236, 240, 244, 0.86);
+  gap: calc(10 * var(--u));
+  margin-top: calc(16 * var(--u));
   font-family: var(--bl-font-display);
   font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-item);
-  font-weight: var(--bl-weight-item);
-  letter-spacing: var(--bl-track-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
   line-height: var(--bl-leading-line);
   text-transform: uppercase;
   white-space: nowrap;
+  color: var(--sh-v-ink-2);
 }
-.sh-post__team {
-  color: rgba(236, 240, 244, 0.72);
+.sh-post__team.is-friend {
+  color: var(--sh-v-friend);
+}
+.sh-post__team.is-foe {
+  color: var(--sh-v-foe);
 }
 .sh-post__points {
-  color: var(--bl-color-text);
-  letter-spacing: var(--bl-track-item);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-num);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-num);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-title);
+  color: var(--sh-v-ink);
 }
 .sh-post__dash {
   align-self: center;
-  width: calc(26 * var(--u));
-  height: var(--bl-rule);
-  background: rgba(236, 240, 244, 0.6);
-}
-/* The outcome's one mark: a short stroke in its colour ahead of the context line. */
-.sh-post__context::before {
-  content: '';
-  flex: none;
-  width: calc(28 * var(--u));
-  height: calc(2 * var(--u));
-  background: var(--sh-outcome);
+  width: calc(10 * var(--u));
+  height: 1px;
+  background: var(--sh-v-mark);
 }
 
-/* The game's name and the screen's, top right. */
-.sh-post__brand {
-  grid-area: brand;
-  justify-self: end;
-  align-self: start;
-  display: flex;
-  align-items: center;
-  gap: calc(10 * var(--u));
-  padding-top: calc(4 * var(--u));
-  color: var(--bl-color-text-faint);
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-label);
-  letter-spacing: var(--bl-track-label);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-  white-space: nowrap;
+/* The stage: one block, changing with the sequence (between two hairlines). */
+.sh-post__stage {
+  margin-top: calc(24 * var(--u));
 }
-.sh-post__brand > span:first-child {
-  color: var(--bl-color-text-dim);
-}
-.sh-post__brand > i {
-  width: calc(14 * var(--u));
-  height: var(--bl-rule);
-  background: var(--bl-color-rule-strong);
-  transform: rotate(-60deg);
-}
-
-/* ----------------------------------------------------------- scoreboard -- */
-.sh-post__board {
-  display: flex;
-  flex-direction: column;
-  gap: calc(10 * var(--u));
-  margin-top: clamp(calc(12 * var(--u)), 2.8vh, calc(40 * var(--u)));
-}
-.sh-post__board .sh-kicker,
-.sh-rw .sh-kicker,
-.sh-rw__side .sh-kicker {
-  color: rgba(236, 240, 244, 0.72);
-  letter-spacing: var(--bl-track-label);
-}
-.sh-post__boards {
-  --sh-board-row: clamp(calc(20 * var(--u)), 3.7vh, calc(36 * var(--u)));
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: calc(26 * var(--u));
-}
-.sh-post__boards--teams {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.sh-post__boards--dense {
-  --sh-board-row: clamp(calc(16 * var(--u)), 3.1vh, calc(32 * var(--u)));
-}
-.sh-board {
-  --sh-team: var(--bl-color-text);
-  width: 100%;
-  table-layout: fixed;
-  border-collapse: collapse;
-}
-.sh-board--alpha {
-  --sh-team: var(--bl-color-alpha);
-}
-.sh-board--bravo {
-  --sh-team: var(--bl-color-bravo);
-}
-.sh-board th {
-  height: calc(24 * var(--u));
-  padding: 0;
-  border-bottom: var(--bl-rule) solid var(--bl-color-hairline);
-  color: var(--bl-color-text-faint);
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-label);
-  letter-spacing: var(--bl-track-label);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-  text-align: left;
-  white-space: nowrap;
-}
-.sh-board th.sh-board__name {
-  padding-left: calc(14 * var(--u));
-  color: var(--bl-color-text-dim);
-}
-.sh-board--alpha th.sh-board__name,
-.sh-board--bravo th.sh-board__name {
-  color: var(--bl-color-text);
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-label);
-  letter-spacing: var(--bl-track-label);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-}
-.sh-board__swatch {
-  display: inline-block;
-  width: calc(2 * var(--u));
-  height: calc(11 * var(--u));
-  margin-right: calc(10 * var(--u));
-  vertical-align: calc(-1 * var(--u));
-  background: var(--sh-team);
-}
-.sh-board td {
-  height: var(--sh-board-row);
-  padding: 0;
-  border-bottom: var(--bl-rule) solid var(--bl-color-rule);
-  white-space: nowrap;
-}
-td.sh-board__name {
+.sh-post__you,
+.sh-post__xp {
   position: relative;
-  padding-left: calc(14 * var(--u));
+  display: block;
+  width: 100%;
+  padding: calc(14 * var(--u)) 0;
+  border-top: 1px solid var(--sh-v-rule);
+  border-bottom: 1px solid var(--sh-v-rule);
+  animation: sh-post-in var(--bl-dur-slow) var(--bl-ease);
 }
-.sh-board__who {
+/* Both blocks stand the same height, so the menu under them never moves as one gives way. */
+.sh-post__you,
+.sh-post__xp {
+  min-height: calc(93 * var(--u));
+}
+@keyframes sh-post-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, calc(4 * var(--u)), 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.sh-post__youhead {
   display: flex;
   align-items: baseline;
-  min-width: 0;
+  gap: calc(12 * var(--u));
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--sh-v-ink-3);
 }
-.sh-board__nametext {
-  flex: 0 1 auto;
+.sh-post__youname {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: rgba(236, 240, 244, 0.88);
-  font-family: var(--bl-font-body);
-  font-stretch: var(--bl-width-text);
-  font-size: var(--bl-size-text);
-  font-weight: var(--bl-weight-text);
-  letter-spacing: var(--bl-track-text);
-  text-transform: none;
+  color: var(--sh-v-ink);
 }
-.sh-board__row--bot .sh-board__nametext {
-  color: var(--bl-color-text-dim);
+.sh-post__mvp {
+  margin-left: auto;
+  color: var(--sh-v-ink);
 }
-.sh-board__mark {
-  flex: none;
-  margin-left: calc(8 * var(--u));
-  color: var(--bl-color-text-faint);
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-label);
-  letter-spacing: var(--bl-track-label);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
+.sh-post__kda {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-top: calc(12 * var(--u));
 }
-.sh-board__mark--mvp {
-  color: var(--bl-color-accent);
-}
-.sh-board .sh-board__num {
-  width: calc(32 * var(--u));
-  padding-right: calc(4 * var(--u));
-  text-align: right;
-}
-.sh-board th.sh-board__num {
-  letter-spacing: var(--bl-track-label);
-}
-.sh-board .sh-board__num:last-child {
-  width: calc(62 * var(--u));
-  padding-right: calc(10 * var(--u));
-}
-td.sh-board__num {
-  color: var(--bl-color-text-dim);
-  font-family: var(--bl-font-body);
-  font-stretch: var(--bl-width-text);
-  font-size: var(--bl-size-text);
-  font-weight: var(--bl-weight-strong);
-  letter-spacing: var(--bl-track-text);
-  text-transform: none;
-}
-td.sh-board__score {
-  color: var(--bl-color-text);
-}
-/* Your row: lit a little, with the accent chevrons in its gutter. */
-.sh-board__row--self td {
-  background: rgba(255, 255, 255, 0.085);
-}
-.sh-board__row--self .sh-board__nametext {
-  color: var(--bl-color-text);
-}
-.sh-board__row--self td.sh-board__name::before {
-  content: '»';
-  position: absolute;
-  left: calc(2 * var(--u));
-  top: 50%;
-  color: var(--bl-color-accent);
-  font-family: var(--bl-font-body);
-  font-stretch: var(--bl-width-text);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-text);
-  letter-spacing: var(--bl-track-text);
-  line-height: var(--bl-leading-title);
-  text-transform: none;
-  transform: translateY(-55%);
-}
-.sh-board__empty {
-  padding-left: calc(14 * var(--u)) !important;
-  color: var(--bl-color-text-faint);
-  font-family: var(--bl-font-body);
-  font-stretch: var(--bl-width-text);
-  font-size: var(--bl-size-text);
-  font-weight: var(--bl-weight-text);
-  letter-spacing: var(--bl-track-text);
-  text-transform: none;
-}
-
-/* ---------------------------------------------------------- XP progress -- */
-.sh-rw {
-  margin-top: clamp(calc(12 * var(--u)), 2.8vh, calc(40 * var(--u)));
-}
-/* Pending, the rewards keep their room (nothing jumps when they arrive); with none they go. */
-.sh-post.is-pending .sh-rw,
-.sh-post.is-pending .sh-rw__side {
-  visibility: hidden;
-}
-.sh-post.is-quiet .sh-rw,
-.sh-post.is-quiet .sh-rw__side {
-  display: none;
-}
-.sh-rw__level {
+.sh-post__fig {
   display: flex;
   flex-direction: column;
-}
-.sh-rw__levelhead {
-  display: flex;
-  align-items: center;
-  gap: calc(14 * var(--u));
-  min-height: calc(20 * var(--u));
-}
-.sh-rw__levelup {
-  color: var(--bl-color-accent);
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-label);
-  letter-spacing: var(--bl-track-label);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-  white-space: nowrap;
-  opacity: 0;
-  transform: translate3d(calc(-6 * var(--u)), 0, 0);
-  transition:
-    opacity var(--bl-dur-base) var(--bl-ease),
-    transform var(--bl-dur-slow) var(--bl-ease);
-}
-.sh-rw__level.is-up .sh-rw__levelup {
-  opacity: 1;
-  transform: none;
-}
-.sh-rw__bots {
-  display: inline-flex;
-  align-items: center;
   gap: calc(6 * var(--u));
-  color: var(--bl-color-warn);
   font-family: var(--bl-font-display);
   font-stretch: var(--bl-width-item);
   font-size: var(--bl-size-label);
@@ -423,30 +195,66 @@ td.sh-board__score {
   letter-spacing: var(--bl-track-label);
   line-height: var(--bl-leading-line);
   text-transform: uppercase;
-  white-space: nowrap;
+  color: var(--sh-v-ink-3);
 }
-.sh-rw__bots .sh-icon {
-  width: calc(12 * var(--u));
-  height: calc(12 * var(--u));
-}
-.sh-rw__headright {
-  display: flex;
-  align-items: center;
-  gap: calc(18 * var(--u));
-  min-width: 0;
-  margin-left: auto;
-}
-.sh-rw__bartext {
-  color: var(--bl-color-text-dim);
-  font-family: var(--bl-font-body);
-  font-stretch: var(--bl-width-text);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-text);
+.sh-post__fig > b,
+.sh-post__total {
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-num);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-num);
   letter-spacing: var(--bl-track-text);
-  text-transform: none;
-  white-space: nowrap;
+  line-height: var(--bl-leading-title);
+  color: var(--sh-v-ink);
 }
-.sh-post .sh-rw__next {
+
+/* The XP block: the total, Level up and the level, the hairline bar, the XP into the level and the
+   next unlock. Once settled it is the door to the XP breakdown (a button: the tick at its left). */
+.sh-post__xp {
+  margin: 0;
+  border-left: 0;
+  border-right: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  outline: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+.sh-post__xp::before,
+.sh-post__xp::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--bl-dur-fast) var(--bl-ease);
+}
+.sh-post__xp::before {
+  left: calc(-18 * var(--u));
+  top: calc(12 * var(--u));
+  bottom: calc(12 * var(--u));
+  width: 1px;
+  background: var(--sh-v-accent);
+  box-shadow: 0 0 0 0.5px var(--sh-v-accent);
+}
+.sh-post__xp::after {
+  top: 0;
+  bottom: 0;
+  left: calc(-18 * var(--u));
+  right: 0;
+  background: var(--sh-v-wash);
+}
+.sh-post__xp:focus::before,
+.sh-post__xp:focus::after,
+.sh-post__xp.is-open::before {
+  opacity: 1;
+}
+.sh-post__xphead {
+  display: flex;
+  align-items: baseline;
+  gap: calc(14 * var(--u));
   font-family: var(--bl-font-display);
   font-stretch: var(--bl-width-item);
   font-size: var(--bl-size-label);
@@ -454,50 +262,160 @@ td.sh-board__score {
   letter-spacing: var(--bl-track-label);
   line-height: var(--bl-leading-line);
   text-transform: uppercase;
-  transition: opacity 400ms var(--bl-ease), transform 400ms var(--bl-ease);
+  white-space: nowrap;
+  color: var(--sh-v-ink-3);
 }
-.sh-rw__next.is-waiting {
+.sh-post__up {
+  margin-left: auto;
+  color: var(--sh-v-ink);
+  transition: opacity var(--bl-dur-base) var(--bl-ease);
+}
+.sh-post__up.is-waiting {
   opacity: 0;
-  transform: translateY(calc(4 * var(--u)));
 }
-.sh-rw__barbox {
+.sh-post__level {
+  display: inline-flex;
+  align-items: baseline;
+  gap: calc(8 * var(--u));
+}
+.sh-post__levelnum {
+  display: inline-block;
+  font-weight: var(--bl-weight-label);
+  color: var(--sh-v-ink);
+}
+.sh-post__barbox {
   position: relative;
-  margin-top: calc(10 * var(--u));
+  display: block;
+  margin-top: calc(14 * var(--u));
 }
-.sh-post .sh-rw__bar {
-  height: calc(2 * var(--u));
-  background: rgba(255, 255, 255, 0.16);
+/* The XP bar as a hairline with a 2 px fill (the shared xpBar, restyled here). */
+.sh-post .sh-post__bar {
+  height: 1px;
+  overflow: visible;
   border-radius: 0;
-  box-shadow: 0 0 0 var(--bl-rule) rgba(0, 0, 0, 0.25);
+  background: var(--sh-v-rule-2);
 }
-.sh-post .sh-rw__bar .sh-xpbar__fill {
-  background: linear-gradient(90deg, rgba(242, 243, 245, 0.45), var(--bl-color-text) 80%, #fff6df);
+.sh-post .sh-post__bar .sh-xpbar__fill {
+  top: -0.5px;
+  bottom: auto;
+  height: 2px;
   border-radius: 0;
+  background: var(--sh-v-ink-2);
 }
-/* The burst: a warm glow along the bar that flares and fades. */
+/* The burst: a soft line of light along the bar that flares and fades (transform and opacity). */
 .sh-burst {
   position: absolute;
   left: 0;
   right: 0;
-  top: 50%;
-  height: calc(10 * var(--u));
-  margin-top: calc(-5 * var(--u));
-  background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--bl-color-accent) 55%, transparent) 50%, transparent);
+  top: calc(-3 * var(--u));
+  height: calc(7 * var(--u));
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 50%, rgba(236, 234, 230, 0.4), rgba(236, 234, 230, 0) 70%);
   opacity: 0;
   pointer-events: none;
-  will-change: transform, opacity;
 }
-.sh-rw__levelfoot {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+.sh-post__ends {
+  display: flex;
   align-items: baseline;
-  margin-top: calc(8 * var(--u));
+  justify-content: space-between;
+  gap: calc(12 * var(--u));
+  margin-top: calc(9 * var(--u));
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-line);
+  text-transform: none;
+  white-space: nowrap;
+  color: var(--sh-v-ink-3);
 }
-.sh-rw__levelside {
+/* The next unlock, in words: "Next  Vanguard title  1,268 XP" (shown once the XP has settled). */
+.sh-post .sh-post__next {
   display: flex;
   align-items: baseline;
   gap: calc(8 * var(--u));
-  color: var(--bl-color-text-faint);
+  min-width: 0;
+  transition: opacity var(--bl-dur-base) var(--bl-ease);
+}
+.sh-post .sh-post__next.is-hidden {
+  display: none;
+}
+.sh-post .sh-post__next.is-waiting {
+  opacity: 0;
+}
+.sh-post .sh-post__next .sh-next__thumb {
+  display: none;
+}
+.sh-post .sh-post__next .sh-next__kicker,
+.sh-post .sh-post__next .sh-next__label,
+.sh-post .sh-post__next .sh-next__xp {
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-line);
+  text-transform: none;
+  color: var(--sh-v-ink-3);
+}
+.sh-post .sh-post__next .sh-next__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--sh-v-ink-2);
+}
+/* Bots only: XP x0.25, under the total. */
+.sh-post__bots {
+  display: block;
+  margin-top: calc(8 * var(--u));
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-line);
+  text-transform: none;
+  color: var(--sh-v-ink-3);
+}
+.sh-post__quiet {
+  margin-top: calc(12 * var(--u));
+}
+
+/* ---------------------------------------------------------------- menu -- */
+.sh-post__menu {
+  display: flex;
+  flex-direction: column;
+  margin-top: calc(24 * var(--u));
+}
+/* While a public room counts PLAY AGAIN down, a hairline under it runs out. */
+.sh-post__againfill {
+  position: absolute;
+  left: calc(18 * var(--u));
+  right: 0;
+  bottom: calc(4 * var(--u));
+  height: 1px;
+  background: var(--sh-v-ink-3);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  pointer-events: none;
+}
+.sh-vi.sh-post__again.is-ready .sh-vi__label {
+  color: var(--sh-v-ink);
+}
+
+/* -------------------------------------------------------- the corner -- */
+.sh-post__corner {
+  position: absolute;
+  right: var(--sh-v-edge);
+  bottom: calc(30 * var(--u));
+  width: calc(340 * var(--u));
+}
+.sh-rw + .sh-rw {
+  margin-top: calc(22 * var(--u));
+}
+.sh-rw__head {
+  padding-bottom: calc(8 * var(--u));
   font-family: var(--bl-font-display);
   font-stretch: var(--bl-width-item);
   font-size: var(--bl-size-label);
@@ -505,355 +423,201 @@ td.sh-board__score {
   letter-spacing: var(--bl-track-label);
   line-height: var(--bl-leading-line);
   text-transform: uppercase;
-  white-space: nowrap;
+  color: var(--sh-v-ink-3);
 }
-.sh-rw__levelside--next {
-  justify-content: flex-end;
-}
-.sh-rw__levelnum,
-.sh-rw__nextlevel {
-  display: inline-block;
-  color: var(--bl-color-text);
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-num);
-  font-size: var(--bl-size-item);
-  font-weight: var(--bl-weight-num);
-  letter-spacing: var(--bl-track-text);
-  line-height: var(--bl-leading-title);
-  text-transform: uppercase;
-  transform-origin: left 70%;
-  will-change: transform;
-}
-.sh-rw__totalbox {
-  display: inline-flex;
-  align-items: baseline;
-  gap: calc(16 * var(--u));
-}
-.sh-rw__totalvalue {
-  color: var(--bl-color-accent);
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-num);
-  font-size: var(--bl-size-item);
-  font-weight: var(--bl-weight-num);
-  letter-spacing: var(--bl-track-text);
-  line-height: var(--bl-leading-title);
-  text-transform: uppercase;
-  white-space: nowrap;
-  text-shadow: 0 0 calc(18 * var(--u)) color-mix(in srgb, var(--bl-color-accent) 35%, transparent);
-}
-/* The XP lines: main's vertical itemization in the cinematic skin — one hairline row per source,
-   the label and its multiplier, a dotted leader, the amount. Each rises in as it counts. */
+/* The XP lines: one row a source, the label and its multiplier, a hairline leader, the amount. */
 .sh-rw__lines {
   display: flex;
   flex-direction: column;
-  margin-top: calc(10 * var(--u));
 }
 .sh-rw__line {
   display: flex;
   align-items: baseline;
-  gap: calc(7 * var(--u));
-  flex: none;
-  height: clamp(calc(15 * var(--u)), 2.4vh, calc(24 * var(--u)));
-  border-bottom: var(--bl-rule) solid var(--bl-color-rule);
-  color: var(--bl-color-text-dim);
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
+  gap: calc(8 * var(--u));
+  height: calc(20 * var(--u));
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
   font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-label);
-  letter-spacing: var(--bl-track-label);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
   line-height: var(--bl-leading-line);
-  text-transform: uppercase;
+  text-transform: none;
   white-space: nowrap;
+  color: var(--sh-v-ink-2);
   opacity: 0;
-  will-change: transform, opacity;
 }
-.sh-rw__lineleader {
-  flex: 1 1 auto;
-  min-width: calc(12 * var(--u));
-  height: calc(2 * var(--u));
-  align-self: center;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.22) 0 calc(0.7 * var(--u)), transparent calc(0.9 * var(--u))) repeat-x left center / calc(6 * var(--u)) calc(2 * var(--u));
-}
-.sh-rw__linecount {
-  color: var(--bl-color-text-faint);
-  letter-spacing: var(--bl-track-item);
-}
-.sh-rw__linevalue {
-  margin-left: auto;
-  color: color-mix(in srgb, var(--bl-color-accent) 92%, transparent);
-  letter-spacing: var(--bl-track-item);
-}
-.sh-rw__line.is-held .sh-rw__linevalue {
-  color: var(--bl-color-text-dim);
+.sh-rw__linecount,
+.sh-rw__heldtag {
+  color: var(--sh-v-ink-3);
 }
 .sh-rw__heldtag {
   display: inline-flex;
   align-items: center;
-  gap: calc(3 * var(--u));
-  color: var(--bl-color-text-faint);
+  gap: calc(4 * var(--u));
 }
 .sh-rw__heldtag .sh-icon {
   width: calc(10 * var(--u));
   height: calc(10 * var(--u));
 }
-
-/* ------------------------------------------------------ the right column -- */
-.sh-post__right {
-  grid-area: right;
-  align-self: end;
-  /* Type over the plate (soldiers, sky): a tight shadow keeps the quiet rows legible. */
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
-  display: flex;
-  flex-direction: column;
-  gap: calc(14 * var(--u));
-  min-height: 0;
-  padding-bottom: clamp(calc(14 * var(--u)), 3vh, calc(36 * var(--u)));
+.sh-rw__lineleader {
+  flex: 1;
+  align-self: center;
+  height: 1px;
+  background: var(--sh-v-rule);
 }
-.sh-post__quiet {
-  margin: 0;
-  color: var(--bl-color-warn);
-  font-family: var(--bl-font-body);
-  font-stretch: var(--bl-width-text);
-  font-size: var(--bl-size-text);
-  font-weight: var(--bl-weight-text);
-  letter-spacing: var(--bl-track-text);
-  text-transform: none;
+.sh-rw__line.is-held .sh-rw__linevalue {
+  color: var(--sh-v-ink-3);
 }
-.sh-post__quiet:empty {
-  display: none;
-}
-.sh-rw__side {
-  display: flex;
-  flex-direction: column;
-  gap: clamp(calc(14 * var(--u)), 3vh, calc(30 * var(--u)));
-}
-.sh-rw__unlocks,
-.sh-rw__chalbox {
-  display: flex;
-  flex-direction: column;
-  gap: calc(8 * var(--u));
-  min-width: 0;
-}
-.sh-rw__unlocks.is-waiting {
-  visibility: hidden;
-}
-/* Unlocks as quiet rows: the picture small, the name, what it is. */
-.sh-rw__unlockrow {
-  display: flex;
-  flex-direction: column;
-  border-top: var(--bl-rule) solid var(--bl-color-hairline);
-}
-.sh-post .sh-rw__unlockrow .sh-utile {
-  grid-template-columns: calc(26 * var(--u)) minmax(0, 1fr);
-  gap: calc(12 * var(--u));
-  min-height: clamp(calc(28 * var(--u)), 4.4vh, calc(40 * var(--u)));
-  padding: calc(3 * var(--u)) calc(4 * var(--u)) calc(3 * var(--u)) 0;
-  background: none;
-  border-radius: 0;
-  box-shadow: none;
-  border-bottom: var(--bl-rule) solid var(--bl-color-rule);
-  opacity: 0;
-  transform-origin: center top;
-  will-change: transform, opacity;
-}
-.sh-post .sh-rw__unlockrow .sh-utile__thumb {
-  width: calc(26 * var(--u));
-  height: calc(22 * var(--u));
-}
-.sh-post .sh-rw__unlockrow .sh-swatch {
-  width: calc(18 * var(--u));
-  height: calc(18 * var(--u));
-  box-shadow: inset 0 0 0 var(--bl-rule) rgba(255, 255, 255, 0.25);
-}
-.sh-post .sh-rw__unlockrow .sh-utile__card {
-  width: calc(26 * var(--u));
-  height: calc(18 * var(--u));
-  border-radius: 0;
-}
-.sh-post .sh-rw__unlockrow .sh-utile__plate,
-.sh-post .sh-rw__unlockrow .sh-utile__slot {
-  width: calc(24 * var(--u));
-  height: calc(18 * var(--u));
-  border-radius: 0;
-}
-.sh-post .sh-rw__unlockrow .sh-utile__plate .sh-icon,
-.sh-post .sh-rw__unlockrow .sh-utile__slot .sh-icon {
-  width: calc(11 * var(--u));
-  height: calc(11 * var(--u));
-}
-.sh-post .sh-rw__unlockrow .sh-utile__thumb .sh-badge {
-  --sh-badge-size: calc(20 * var(--u));
-}
-.sh-post .sh-rw__unlockrow .sh-utile__text {
-  display: flex;
-  align-items: baseline;
-  gap: calc(12 * var(--u));
-}
-.sh-post .sh-rw__unlockrow .sh-utile__kind {
-  order: 2;
-  flex: none;
-  white-space: nowrap;
-  color: var(--bl-color-text-dim);
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-label);
-  letter-spacing: var(--bl-track-label);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-}
-/* B11: the name is whole (it may wrap, never cut); the kind and the status stay on one line each. */
-.sh-post .sh-rw__unlockrow .sh-utile__name {
-  order: 1;
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: visible;
-  text-overflow: clip;
-  white-space: normal;
-  color: var(--bl-color-text);
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-item);
-  font-weight: var(--bl-weight-item);
-  letter-spacing: var(--bl-track-item);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-}
-.sh-post .sh-rw__unlockrow .sh-utile__note {
-  order: 3;
-  flex: none;
-  margin-left: auto;
-  white-space: nowrap;
-  color: var(--bl-color-accent);
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-label);
-  letter-spacing: var(--bl-track-label);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-}
-.sh-post .sh-rw__unlockrow .sh-utile__flag {
-  display: none;
-}
-.sh-post .sh-rw__unlockrow .sh-utile[data-state='equipped'] {
-  background: none;
-  box-shadow: none;
-}
-.sh-rw__more {
-  color: var(--bl-color-accent);
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-label);
-  letter-spacing: var(--bl-track-label);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-}
-/* Challenges as quiet rows: a tick, the label, the count, the XP, a hairline that fills. */
-.sh-rw__chals {
-  display: flex;
-  flex-direction: column;
-  border-top: var(--bl-rule) solid var(--bl-color-hairline);
-}
-.sh-rw__chal {
+/* The unlocks: a row each (the swatch, the name, the kind, Equipped / New / Held), turning in. */
+.sh-post .sh-utile {
   display: grid;
-  grid-template-columns: calc(14 * var(--u)) minmax(0, 1fr) auto auto;
-  grid-template-areas:
-    'mark label value xp'
-    'bar bar bar bar';
+  grid-template-columns: calc(22 * var(--u)) minmax(0, 1fr) calc(96 * var(--u)) calc(70 * var(--u));
+  grid-template-areas: 'sw name kind note';
   align-items: center;
-  column-gap: calc(12 * var(--u));
-  row-gap: calc(7 * var(--u));
-  padding: clamp(calc(7 * var(--u)), 1.3vh, calc(12 * var(--u))) 0 0;
+  gap: 0;
+  height: calc(27 * var(--u));
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--sh-v-rule);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  transform-origin: 50% 100%;
 }
-.sh-rw__chalmark {
-  grid-area: mark;
-  display: grid;
-  place-items: center;
-  color: var(--bl-color-text-faint);
+.sh-post .sh-utile__text {
+  display: contents;
 }
-.sh-rw__chalmark .sh-icon {
+.sh-post .sh-utile__flag {
+  display: none;
+}
+.sh-post .sh-utile__thumb {
+  grid-area: sw;
+  display: block;
   width: calc(12 * var(--u));
   height: calc(12 * var(--u));
-  opacity: 0.35;
+  overflow: hidden;
+  outline: 1px solid var(--sh-v-rule-2);
+}
+.sh-post .sh-utile__thumb > * {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  box-shadow: none;
+}
+/* A title, a badge or a loadout slot has no swatch: its name stands alone. */
+.sh-post .sh-utile[data-kind='title'] .sh-utile__thumb,
+.sh-post .sh-utile[data-kind='badge'] .sh-utile__thumb,
+.sh-post .sh-utile[data-kind='slot'] .sh-utile__thumb {
+  visibility: hidden;
+}
+.sh-post .sh-rw__unlockrow .sh-utile__name {
+  grid-area: name;
+  overflow: visible;
+  text-overflow: clip;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--sh-v-ink);
+}
+.sh-post .sh-utile__kind,
+.sh-post .sh-utile__note {
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-line);
+  text-transform: none;
+  color: var(--sh-v-ink-3);
+}
+.sh-post .sh-utile__kind {
+  grid-area: kind;
+}
+/* Equipped, new or held: said in words on the right, never a tinted plate. */
+.sh-post .sh-utile[data-state='equipped'],
+.sh-post .sh-utile[data-state='held'],
+.sh-post .sh-utile[data-state='owned'] {
+  background: none;
+  box-shadow: none;
+}
+.sh-post .sh-utile[data-state='equipped'] .sh-utile__note,
+.sh-post .sh-utile[data-state='held'] .sh-utile__note {
+  color: var(--sh-v-ink-3);
+}
+.sh-post .sh-utile__note {
+  grid-area: note;
+  text-align: right;
+}
+.sh-rw__more {
+  display: block;
+  padding-top: calc(8 * var(--u));
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-line);
+  text-transform: none;
+  color: var(--sh-v-ink-3);
+}
+/* The challenges: the label, N / M, +XP; the row's own hairline is its progress. */
+.sh-rw__chal {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) calc(96 * var(--u)) calc(56 * var(--u));
+  align-items: center;
+  height: calc(27 * var(--u));
+  border-bottom: 1px solid var(--sh-v-rule);
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-line);
+  text-transform: none;
+  white-space: nowrap;
+  color: var(--sh-v-ink-3);
 }
 .sh-rw__challabel {
-  grid-area: label;
+  min-width: 0;
   overflow: hidden;
-  color: rgba(236, 240, 244, 0.88);
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-label);
-  letter-spacing: var(--bl-track-label);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
   text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.sh-rw__chalvalue {
-  grid-area: value;
-  color: var(--bl-color-text-dim);
-  font-family: var(--bl-font-body);
-  font-stretch: var(--bl-width-text);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-text);
-  letter-spacing: var(--bl-track-text);
-  text-transform: none;
+  color: var(--sh-v-ink-2);
 }
 .sh-rw__chalxp {
-  grid-area: xp;
-  color: var(--bl-color-text-faint);
-  font-family: var(--bl-font-body);
-  font-stretch: var(--bl-width-text);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-text);
-  letter-spacing: var(--bl-track-text);
-  text-transform: none;
+  text-align: right;
+}
+.sh-rw__chal.is-done .sh-rw__challabel {
+  color: var(--sh-v-ink);
 }
 .sh-post .sh-rw__chalbar {
-  grid-area: bar;
-  height: var(--bl-rule);
-  background: var(--bl-color-rule);
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 1px;
+  overflow: visible;
   border-radius: 0;
+  background: none;
 }
 .sh-post .sh-rw__chalbar .sh-xpbar__fill {
-  background: rgba(236, 240, 244, 0.6);
   border-radius: 0;
+  background: var(--sh-v-ink-3);
 }
-.sh-rw__chal.is-done .sh-rw__chalmark {
-  color: var(--bl-color-good);
+.sh-post .sh-rw__chal.is-done .sh-rw__chalbar .sh-xpbar__fill {
+  background: var(--sh-v-ink);
 }
-.sh-rw__chal.is-done .sh-rw__chalmark .sh-icon {
-  opacity: 1;
-}
-.sh-rw__chal.is-done .sh-rw__chalvalue,
-.sh-rw__chal.is-done .sh-rw__chalxp {
-  color: var(--bl-color-good);
-}
-.sh-post .sh-rw__chal.is-done .sh-xpbar__fill {
-  background: var(--bl-color-good);
-}
-/* The guest prompt: what signing in keeps, and Google's own button. */
-.sh-rw__guest {
-  display: grid;
-  gap: calc(6 * var(--u));
-  padding-left: calc(14 * var(--u));
-  border-left: var(--bl-rule) solid var(--bl-color-accent);
-}
-.sh-rw__guest strong {
-  color: var(--bl-color-text);
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-label);
-  letter-spacing: var(--bl-track-label);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
+/* The guest: sign in to keep this XP (Google draws its own button, its dark theme). */
+.sh-rw__guestlead {
+  color: var(--sh-v-ink);
 }
 .sh-rw__heldnote {
-  color: var(--bl-color-text-dim);
+  margin: 0;
   font-family: var(--bl-font-body);
   font-stretch: var(--bl-width-text);
   font-size: var(--bl-size-label);
@@ -861,37 +625,61 @@ td.sh-board__score {
   letter-spacing: var(--bl-track-text);
   line-height: var(--bl-leading-text);
   text-transform: none;
+  color: var(--sh-v-ink-3);
 }
 .sh-rw__google {
-  min-height: calc(40 * var(--u));
-  margin-top: calc(4 * var(--u));
+  margin-top: calc(12 * var(--u));
 }
 
-/* ---------------------------------------------------------------- foot -- */
-.sh-post__foot {
-  grid-area: foot;
-  justify-self: end;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: calc(14 * var(--u));
-  padding-bottom: clamp(calc(18 * var(--u)), 3.6vh, calc(44 * var(--u)));
-}
+/* ------------------------------------------------------- the corners -- */
 .sh-post__return {
-  display: flex;
-  align-items: center;
-  gap: calc(14 * var(--u));
-  transition: opacity var(--bl-dur-base) var(--bl-ease);
-}
-/* M7: while PLAY AGAIN counts the next match in, the lobby countdown steps back. */
-.sh-post__return.is-quiet {
-  opacity: 0.3;
-}
-.sh-post__returntext {
+  position: absolute;
+  right: var(--sh-v-edge);
+  top: calc(52 * var(--u));
   display: flex;
   align-items: baseline;
   gap: calc(10 * var(--u));
-  color: var(--bl-color-text-faint);
+  transition: opacity var(--bl-dur-base) var(--bl-ease);
+}
+.sh-post__return > b {
+  font-weight: var(--bl-weight-label);
+  color: var(--sh-v-ink);
+}
+.sh-post__return.is-quiet {
+  opacity: 0.5;
+}
+.sh-post__hints {
+  position: absolute;
+  left: var(--sh-v-edge);
+  bottom: calc(30 * var(--u));
+}
+
+/* ------------------------------------------------- the final scoreboard -- */
+.sh-post__board {
+  position: absolute;
+  left: calc(580 * var(--u));
+  right: var(--sh-v-edge);
+  top: calc(200 * var(--u));
+  animation: sh-post-in var(--bl-dur-slow) var(--bl-ease);
+}
+.sh-post__boards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: calc(18 * var(--u)) calc(36 * var(--u));
+  max-width: calc(560 * var(--u));
+}
+.sh-post__boards.is-teams {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  max-width: none;
+}
+.sh-pb__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding-bottom: calc(8 * var(--u));
+  border-bottom: 1px solid var(--sh-v-rule-2);
+}
+.sh-pb__name {
   font-family: var(--bl-font-display);
   font-stretch: var(--bl-width-item);
   font-size: var(--bl-size-label);
@@ -899,40 +687,39 @@ td.sh-board__score {
   letter-spacing: var(--bl-track-label);
   line-height: var(--bl-leading-line);
   text-transform: uppercase;
+  color: var(--sh-v-ink-3);
 }
-.sh-post__seconds {
-  min-width: 1.6em;
-  color: var(--bl-color-text);
+.sh-pb__name.is-friend {
+  color: var(--sh-v-friend);
+}
+.sh-pb__name.is-foe {
+  color: var(--sh-v-foe);
+}
+.sh-pb__total {
   font-family: var(--bl-font-display);
   font-stretch: var(--bl-width-num);
   font-size: var(--bl-size-item);
   font-weight: var(--bl-weight-num);
   letter-spacing: var(--bl-track-text);
   line-height: var(--bl-leading-title);
-  text-transform: uppercase;
+  color: var(--sh-v-ink);
+}
+.sh-pb__cols,
+.sh-pb__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) calc(30 * var(--u)) calc(30 * var(--u)) calc(30 * var(--u)) calc(52 * var(--u));
+  align-items: center;
+}
+.sh-pb--wide .sh-pb__cols,
+.sh-pb--wide .sh-pb__row {
+  grid-template-columns: minmax(0, 1fr) calc(34 * var(--u)) calc(34 * var(--u)) calc(34 * var(--u)) calc(34 * var(--u)) calc(56 * var(--u));
+}
+.sh-pb__cols > :not(:first-child),
+.sh-pb__row > :not(:first-child) {
   text-align: right;
 }
-.sh-post .sh-post__returnbar {
-  width: calc(150 * var(--u));
-  height: var(--bl-rule);
-}
-.sh-post .sh-post__returnbar > span {
-  background: rgba(236, 240, 244, 0.7);
-  transition: transform 1s linear;
-}
-.sh-post__actions {
-  display: flex;
-  align-items: center;
-  gap: calc(18 * var(--u));
-}
-/* LEAVE and CANCEL: small tracked capitals, no frame. */
-.sh-post__actions .bl-btn.sh-post__leave,
-.sh-post__actions .bl-btn.sh-post__cancel {
-  height: calc(32 * var(--u));
-  padding: 0 calc(6 * var(--u));
-  background: transparent;
-  box-shadow: none;
-  color: var(--bl-color-text-dim);
+.sh-pb__cols {
+  height: calc(30 * var(--u));
   font-family: var(--bl-font-display);
   font-stretch: var(--bl-width-item);
   font-size: var(--bl-size-label);
@@ -940,353 +727,197 @@ td.sh-board__score {
   letter-spacing: var(--bl-track-label);
   line-height: var(--bl-leading-line);
   text-transform: uppercase;
+  color: var(--sh-v-ink-3);
 }
-.sh-post__actions .bl-btn.sh-post__leave::before,
-.sh-post__actions .bl-btn.sh-post__cancel::before {
-  content: none;
+.sh-pb__row {
+  height: calc(34 * var(--u));
+  border-bottom: 1px solid var(--sh-v-rule);
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-line);
+  text-transform: none;
+  white-space: nowrap;
+  color: var(--sh-v-ink-2);
 }
-.sh-post__actions .bl-btn.sh-post__leave:hover,
-.sh-post__actions .bl-btn.sh-post__leave:focus-visible {
-  color: var(--bl-color-danger);
-  box-shadow: none;
+.sh-post__boards.is-dense .sh-pb__row {
+  height: calc(28 * var(--u));
 }
-.sh-post__actions .bl-btn.sh-post__cancel:hover,
-.sh-post__actions .bl-btn.sh-post__cancel:focus-visible {
-  color: var(--bl-color-text);
-  box-shadow: none;
+.sh-pb__row.is-you {
+  color: var(--sh-v-ink);
 }
-.sh-post__actions .bl-btn:focus-visible {
-  outline: none;
-  text-decoration: underline;
-  text-decoration-thickness: max(1px, var(--bl-rule));
-  text-underline-offset: calc(6 * var(--u));
+.sh-pb__row.is-bot .sh-pb__player {
+  color: var(--sh-v-ink-3);
 }
-.sh-post__actions .bl-btn > .bl-kbd {
-  order: -1;
-  min-width: 0;
-  height: auto;
-  padding: 0;
-  box-shadow: none;
-  color: var(--bl-color-text-faint);
-  font: inherit;
-  letter-spacing: var(--bl-track-label);
-}
-.sh-post__actions .bl-btn > .bl-kbd::before {
-  content: '[';
-}
-.sh-post__actions .bl-btn > .bl-kbd::after {
-  content: ']';
-}
-
-/* PLAY AGAIN: the largest control on the screen, outlined with the accent edge. A public room
-   counts down inside it, as a warm tint that drains. */
-.sh-post__again {
-  position: relative;
-  isolation: isolate;
+.sh-pb__who {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: calc(20 * var(--u));
-  width: calc(340 * var(--u));
-  height: calc(68 * var(--u));
-  padding: 0 calc(20 * var(--u)) 0 calc(26 * var(--u));
-  overflow: hidden;
-  color: #f7eedc;
-  background: rgba(8, 10, 13, 0.35);
-  border: 0;
-  border-radius: 0;
-  box-shadow: inset 0 0 0 var(--bl-rule) color-mix(in srgb, var(--bl-color-accent) 72%, transparent);
-  text-align: left;
-  cursor: pointer;
-  transition:
-    box-shadow var(--bl-dur-fast) var(--bl-ease),
-    transform var(--bl-dur-fast) var(--bl-ease);
-}
-.sh-post__again::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -2;
-  background: var(--bl-color-accent);
-  opacity: 0.06;
-  transition: opacity var(--bl-dur-fast) var(--bl-ease);
-}
-.sh-post__again:hover:not(:disabled),
-.sh-post__again:focus-visible {
-  box-shadow: inset 0 0 0 var(--bl-rule) var(--bl-color-accent);
-}
-.sh-post__again:hover:not(:disabled)::before,
-.sh-post__again:focus-visible::before {
-  opacity: 0.12;
-}
-.sh-post__again:active:not(:disabled) {
-  transform: translateY(1px);
-}
-.sh-post__again:focus-visible {
-  outline: max(1px, var(--bl-rule)) solid color-mix(in srgb, var(--bl-color-accent) 45%, transparent);
-  outline-offset: calc(4 * var(--u));
-}
-.sh-post__again:disabled {
-  cursor: default;
-  opacity: 0.6;
-}
-.sh-post__againfill {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--bl-color-accent) 10%, transparent), color-mix(in srgb, var(--bl-color-accent) 26%, transparent));
-  transform: scaleX(0);
-  transform-origin: left center;
-}
-.sh-post__againtext {
-  display: grid;
-  gap: calc(7 * var(--u));
+  align-items: baseline;
+  gap: calc(8 * var(--u));
   min-width: 0;
 }
-.sh-post__againlabel {
-  margin-right: calc(var(--bl-track-item) * -1);
+.sh-pb__player {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: var(--bl-weight-strong);
+}
+.sh-pb__mark {
+  flex: none;
   font-family: var(--bl-font-display);
   font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-item);
-  font-weight: var(--bl-weight-item);
-  letter-spacing: var(--bl-track-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
   line-height: var(--bl-leading-line);
   text-transform: uppercase;
-  white-space: nowrap;
+  color: var(--sh-v-ink-3);
 }
-.sh-post__againsub {
-  overflow: hidden;
-  color: rgba(236, 240, 244, 0.62);
+.sh-pb__empty {
+  margin: calc(10 * var(--u)) 0 0;
   font-family: var(--bl-font-body);
   font-stretch: var(--bl-width-text);
   font-size: var(--bl-size-label);
   font-weight: var(--bl-weight-text);
   letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-text);
   text-transform: none;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.sh-post__againicon {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: calc(30 * var(--u));
-  height: calc(30 * var(--u));
-  color: var(--bl-color-accent);
-  border-radius: 50%;
-  box-shadow: inset 0 0 0 var(--bl-rule) color-mix(in srgb, var(--bl-color-accent) 60%, transparent);
-  transition: transform var(--bl-dur-base) var(--bl-ease);
-}
-.sh-post__again:hover:not(:disabled) .sh-post__againicon,
-.sh-post__again:focus-visible .sh-post__againicon {
-  transform: translate3d(calc(3 * var(--u)), 0, 0);
-}
-.sh-post__againicon .sh-icon {
-  width: calc(11 * var(--u));
-  height: calc(11 * var(--u));
-  margin-left: calc(2 * var(--u));
-}
-.sh-post__againicon path {
-  fill: currentColor;
-  stroke-width: 1;
-  stroke-linejoin: round;
-}
-/* READY, said (a private room's member): the good colour on the edge, the icon and the word. */
-.sh-post__again.is-ready {
-  color: var(--bl-color-good);
-  box-shadow: inset 0 0 0 var(--bl-rule) var(--bl-color-good);
-}
-.sh-post__again.is-ready::before {
-  background: var(--bl-color-good);
-}
-.sh-post__again.is-ready .sh-post__againicon {
-  color: var(--bl-color-good);
-  box-shadow: inset 0 0 0 var(--bl-rule) var(--bl-color-good);
+  color: var(--sh-v-ink-3);
 }
 
-/* ---------------------------------------------------------------- slam -- */
-/* The outcome, full screen, the instant the match ends: the word rises out of the dark over its
-   plate, a hairline draws under it, the score follows; then the results take over. */
-.sh-post__slam {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: calc(22 * var(--u));
-  background: radial-gradient(ellipse at 50% 50%, rgba(4, 6, 9, 0.5) 0%, rgba(4, 6, 9, 0.82) 75%);
+/* --------------------------------------------------------- the sequence -- */
+/* The slam: the word and the score alone, where they will stay; the rest comes in after it. */
+.sh-post__context,
+.sh-post__stage,
+.sh-post__quiet,
+.sh-post__menu,
+.sh-post__corner,
+.sh-post__return,
+.sh-post__hints {
+  transition: opacity var(--bl-dur-slow) var(--bl-ease), visibility 0s linear 0s;
+}
+.sh-post[data-phase='slam'] .sh-post__context,
+.sh-post[data-phase='slam'] .sh-post__stage,
+.sh-post[data-phase='slam'] .sh-post__quiet,
+.sh-post[data-phase='slam'] .sh-post__menu,
+.sh-post[data-phase='slam'] .sh-post__corner,
+.sh-post[data-phase='slam'] .sh-post__return,
+.sh-post[data-phase='slam'] .sh-post__hints {
   opacity: 0;
-  pointer-events: none;
-  transition: opacity 520ms var(--bl-ease-in);
+  visibility: hidden;
 }
-.sh-post.is-slam .sh-post__slam {
-  opacity: 1;
-  transition: none;
+.sh-post.is-slam .sh-post__banner {
+  animation: sh-post-rise 900ms var(--bl-ease) both;
 }
-.sh-post.is-slam .sh-block {
-  opacity: 0;
-  transition: none;
+.sh-post.is-slam .sh-post__line {
+  animation: sh-post-rise 700ms var(--bl-ease) 350ms both;
 }
-.sh-post__slamword {
-  padding-left: 0.32em; /* optical centring of the tracked word */
-  color: var(--bl-color-text);
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-title);
-  font-size: var(--bl-size-title);
-  font-weight: var(--bl-weight-title);
-  letter-spacing: var(--bl-track-title);
-  line-height: var(--bl-leading-title);
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-.sh-post__slamrule {
-  width: calc(180 * var(--u));
-  height: max(1px, var(--bl-rule));
-  background: linear-gradient(90deg, transparent, var(--sh-outcome) 30%, var(--sh-outcome) 70%, transparent);
-}
-.sh-post__slamline {
-  display: flex;
-  align-items: baseline;
-  gap: calc(16 * var(--u));
-  color: rgba(236, 240, 244, 0.86);
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-item);
-  font-weight: var(--bl-weight-item);
-  letter-spacing: var(--bl-track-item);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-.sh-post.is-slam .sh-post__slamword {
-  animation: sh-slam-word 1100ms cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-.sh-post.is-slam .sh-post__slamrule {
-  animation: sh-slam-rule 900ms 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-.sh-post.is-slam .sh-post__slamline {
-  animation: sh-slam-line 700ms 480ms cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-.sh-post.is-slam .sh-post__plateimg.is-ready {
-  animation: sh-post-reveal 1900ms cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-@keyframes sh-slam-word {
+@keyframes sh-post-rise {
   from {
     opacity: 0;
-    transform: translate3d(0, calc(18 * var(--u)), 0) scale(1.05);
-  }
-  55% {
-    opacity: 1;
+    transform: translate3d(0, calc(14 * var(--u)), 0);
   }
   to {
     opacity: 1;
     transform: none;
   }
 }
-@keyframes sh-slam-rule {
-  from {
-    transform: scaleX(0);
-  }
-  to {
-    transform: scaleX(1);
-  }
-}
-@keyframes sh-slam-line {
-  from {
-    opacity: 0;
-    transform: translate3d(0, calc(10 * var(--u)), 0);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-/* The plate settles as the word lands: a slow pull back. */
-@keyframes sh-post-reveal {
-  from {
-    transform: scale(1.12);
-  }
-  to {
-    transform: scale(1.03);
-  }
+/* The final scoreboard takes the right of the screen: the corner steps aside. */
+.sh-post.is-board .sh-post__corner {
+  visibility: hidden;
 }
 
-/* A tall window (1080p and up): the itemized rows breathe. */
-@media (min-height: 900px) {
-  .sh-rw__line {
-    font-family: var(--bl-font-display);
-    font-stretch: var(--bl-width-item);
-    font-size: var(--bl-size-label);
-    font-weight: var(--bl-weight-label);
-    letter-spacing: var(--bl-track-label);
-    line-height: var(--bl-leading-line);
-    text-transform: uppercase;
-  }
-}
-
-/* A short window with a full room: the dense scoreboard and the itemized list compress together,
-   so twelve rows and every XP source still fit above the foot (nothing clips at 591 px). */
+/* ----------------------------------------------------------- short windows -- */
 @media (max-height: 700px) {
-  .sh-post__banner {
-    margin-top: calc(6 * var(--u));
-    font-family: var(--bl-font-display);
-    font-stretch: var(--bl-width-title);
-    font-size: var(--bl-size-title);
-    font-weight: var(--bl-weight-title);
-    letter-spacing: var(--bl-track-title);
-    line-height: var(--bl-leading-title);
-    text-transform: uppercase;
+  .sh-post__col {
+    top: calc(96 * var(--u));
   }
-  .sh-post__line {
-    margin-top: calc(6 * var(--u));
+  .sh-post__return {
+    top: calc(32 * var(--u));
   }
   .sh-post__board {
-    gap: calc(8 * var(--u));
-    margin-top: calc(10 * var(--u));
+    top: calc(140 * var(--u));
   }
-  .sh-post__boards--dense {
-    --sh-board-row: clamp(calc(14 * var(--u)), 3.1vh, calc(32 * var(--u)));
+  .sh-post__stage,
+  .sh-post__menu {
+    margin-top: calc(18 * var(--u));
   }
-  .sh-post__boards--dense .sh-board th {
-    height: calc(18 * var(--u));
+  .sh-post__corner,
+  .sh-post__hints {
+    bottom: calc(20 * var(--u));
   }
-  .sh-post__boards--dense .sh-board__nametext,
-  .sh-post__boards--dense td.sh-board__num {
-    font-family: var(--bl-font-body);
-    font-stretch: var(--bl-width-text);
-    font-size: var(--bl-size-label);
-    font-weight: var(--bl-weight-text);
-    letter-spacing: var(--bl-track-text);
-    text-transform: none;
+}
+
+/* ---------------------------------------------------------- narrow windows -- */
+/* Below 1000 px wide: one scrolling column. Lobby in, the result and its block, the menu, the
+   rewards, then the scoreboard when it is opened; the picture stays put behind it. */
+@media (max-width: 999px) {
+  .sh-post {
+    --sh-v-edge: calc(40 * var(--u));
+    display: flex;
+    flex-direction: column;
+    gap: calc(26 * var(--u));
+    padding: calc(28 * var(--u)) var(--sh-v-edge) calc(28 * var(--u));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    pointer-events: auto;
   }
-  .sh-rw {
-    margin-top: calc(10 * var(--u));
+  .sh-post__plate {
+    position: fixed;
   }
-  .sh-rw__barbox {
-    margin-top: calc(8 * var(--u));
+  .sh-post__veil {
+    background: linear-gradient(180deg, rgba(7, 8, 9, 0.78) 0%, rgba(7, 8, 9, 0.66) 45%, rgba(7, 8, 9, 0.86) 100%);
   }
-  .sh-rw__levelfoot {
-    margin-top: calc(6 * var(--u));
+  .sh-post__col,
+  .sh-post__corner,
+  .sh-post__board,
+  .sh-post__return,
+  .sh-post__hints {
+    position: relative;
+    z-index: 1;
+    inset: auto;
+    flex: none;
   }
-  .sh-rw__lines {
-    margin-top: calc(8 * var(--u));
+  .sh-post__col {
+    width: auto;
+    max-width: calc(440 * var(--u));
   }
-  .sh-rw__line {
-    height: calc(14 * var(--u));
+  .sh-post__corner {
+    width: auto;
+    max-width: calc(440 * var(--u));
+  }
+  .sh-post__return {
+    order: -1;
+    justify-content: flex-end;
+  }
+  .sh-post.is-board .sh-post__corner {
+    display: none;
+  }
+  .sh-post__hints {
+    display: none;
+  }
+  /* The kicker may take two lines on a phone. */
+  .sh-post__context {
+    white-space: normal;
+  }
+}
+@media (max-width: 700px) {
+  .sh-post {
+    --sh-v-edge: calc(20 * var(--u));
+  }
+  .sh-post__boards.is-teams {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .sh-post__plateimg,
-  .sh-post.is-slam .sh-post__plateimg.is-ready,
-  .sh-post.is-slam .sh-post__slamword,
-  .sh-post.is-slam .sh-post__slamrule,
-  .sh-post.is-slam .sh-post__slamline {
+  .sh-post__you,
+  .sh-post__xp,
+  .sh-post__board,
+  .sh-post.is-slam .sh-post__banner,
+  .sh-post.is-slam .sh-post__line {
     animation: none;
-  }
-  .sh-post .sh-post__returnbar > span,
-  .sh-rw__next {
-    transition: none;
   }
 }

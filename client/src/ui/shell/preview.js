@@ -14,6 +14,7 @@ import { UNLOCK_BY_ID } from '../../../../shared/progression.js';
 import { createShell } from './index.js';
 import { createFixture, makeProfile, makeProgress, DEMO_CONFIG } from './dev/fixtures.js';
 import { buildTimeline } from './rewardTimeline.js';
+import { YOU_MS } from './screenPostmatch.js';
 import { h } from './dom.js';
 import { kicker } from './frame.js';
 import { uiScale, unlockState } from './model.js';
@@ -43,9 +44,14 @@ const VIEWS = {
   loading: { state: 'loading', progress: 0.64 },
   'loading:ffa': { state: 'loading', mode: 'ffa', progress: 0.27 },
   'loading:testrange': { state: 'loading', map: 'testrange', progress: 0.64 },
-  // post-match: `progress` is makeProgress options (null = none came); `seek` the frozen instant (uiSeek)
+  // post-match: `progress` is makeProgress options (null = none came); `seek` the frozen instant (uiSeek:
+  // ms after the slam, so your match first, YOU_MS long, then the XP; `end` settled)
   postmatch: { state: 'postmatch', outcome: 'victory', progress: { challenges: [[0, 17, 25], [1, 3, 8], [2, 0, 1]] }, seek: 'end' },
-  'postmatch:mid': { state: 'postmatch', outcome: 'victory', progress: { challenges: [[0, 17, 25], [1, 3, 8], [2, 0, 1]] }, seek: '1500' },
+  'postmatch:you': { state: 'postmatch', outcome: 'victory', progress: { challenges: [[0, 17, 25], [1, 3, 8], [2, 0, 1]] }, seek: '700' },
+  'postmatch:mid': { state: 'postmatch', outcome: 'victory', progress: { challenges: [[0, 17, 25], [1, 3, 8], [2, 0, 1]] }, seek: String(YOU_MS + 1500) },
+  'postmatch:board': { state: 'postmatch', outcome: 'victory', progress: { challenges: [[0, 17, 25], [1, 3, 8], [2, 0, 1]] }, seek: 'end', script: 'board' },
+  'postmatch:breakdown': { state: 'postmatch', outcome: 'victory', progress: { challenges: [[0, 17, 25], [1, 3, 8], [2, 0, 1]] }, seek: 'end', script: 'breakdown' },
+  'postmatch:fullboard': { state: 'postmatch', mode: 'ffa', outcome: 'victory', bots: 8, progress: { won: true, kills: 27, challenges: [[0, 20, 25]] }, seek: 'end', script: 'board' },
   'postmatch:burst': { state: 'postmatch', outcome: 'victory', progress: { challenges: [[0, 17, 25], [1, 3, 8], [2, 0, 1]] }, seek: 'burst' },
   'postmatch:defeat': { state: 'postmatch', outcome: 'defeat', progress: { won: false, kills: 14, assists: 5, frac: 0.2, challenges: [[0, 9, 23]] }, seek: 'end' },
   'postmatch:draw': { state: 'postmatch', outcome: 'draw', progress: { won: false, kills: 19, assists: 4, frac: 0.3, firstOfDay: false, challenges: [[0, 4, 23]] }, seek: 'end' },
@@ -173,7 +179,7 @@ export const previews = {
       let seek = stage.params.get('uiSeek') ?? view.seek ?? null;
       if (seek === 'burst' && account.progress) {
         const b = buildTimeline(account.progress).steps.find((s) => s.kind === 'burst');
-        seek = b ? String(Math.round(b.at + b.dur * 0.45)) : 'end';
+        seek = b ? String(YOU_MS + Math.round(b.at + b.dur * 0.45)) : 'end';
       }
       const fixture = createFixture(stage, { mode: view.mode, bots: view.bots, host: view.host, ending: view.ending, outcome: view.outcome, dupKeys: view.dupKeys, net: view.net, room: view.room, isPublic: view.isPublic, sittingOut: view.sittingOut, uiSeek: seek, ...account });
       const ctx = fixture.ctx;
@@ -230,7 +236,18 @@ export const previews = {
       if (view.script === 'busy') fixture.setStatus('signing-in');
       if (view.script === 'slot2') root.querySelectorAll('.sh-slot')[1]?.click();
       // The countdown starts on the screen's first frames: Cancel once it counts.
-      if (view.script === 'cancel') setTimeout(() => root.querySelector('.sh-post__actions .bl-btn')?.click(), 400);
+      if (view.script === 'cancel') setTimeout(() => root.querySelector('.sh-post__cancel')?.click(), 400);
+      // The doors of the settled post-match: the final scoreboard, the XP breakdown (focus on their lines).
+      if (view.script === 'board') setTimeout(() => {
+        const b = root.querySelector('.sh-post__boardbtn');
+        b?.click();
+        b?.focus();
+      }, 200);
+      if (view.script === 'breakdown') setTimeout(() => {
+        const b = root.querySelector('.sh-post__xp');
+        b?.click();
+        b?.focus();
+      }, 200);
       if (view.script === 'toasts') {
         shell.toast('Invite link copied. Anyone who opens it joins this room.', 'info', 600000);
         shell.toast('Room codes are 5 characters.', 'warn', 600000);

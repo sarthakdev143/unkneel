@@ -1,0 +1,293 @@
+/* The v3 "gentle" column, shared by Post-match, Loadout and Profile (CONTRACT 9.12, owner-approved
+   2026-11-20): the Pause's language. A short text column on the left third (a kicker, the one word
+   at title size, a hairline, the lines), the picture clearly visible to the right, one muted brass
+   tick on the selected line, quiet type. No plates, no rounded tiles, no teal, no glass, no filled
+   buttons. Lengths are in the shell's --u (1 px at 1366 x 768); the type is the Archivo system's
+   four roles (title 48, item 16, text 14, label 12). Motion is transform and opacity only. */
+
+.sh-v3 {
+  /* The clean palette (as the Pause, Home and the Lobby): the three inks of the shared tokens; a
+     fainter mark for rules and dots, never text; one brass accent for the selection; the muted
+     friend and foe colours for team names and scores only. */
+  --sh-v-ink: var(--bl-color-text);
+  --sh-v-ink-2: var(--bl-color-text-2);
+  --sh-v-ink-3: var(--bl-color-text-3);
+  --sh-v-mark: rgba(236, 234, 230, 0.34);
+  --sh-v-rule: rgba(236, 234, 230, 0.12);
+  --sh-v-rule-2: rgba(236, 234, 230, 0.24);
+  --sh-v-wash: linear-gradient(90deg, rgba(236, 234, 230, 0.08), rgba(236, 234, 230, 0) 80%);
+  --sh-v-accent: #c9a66b;
+  --sh-v-friend: #9fb6cc;
+  --sh-v-foe: #cf8f84;
+  --sh-v-edge: calc(72 * var(--u));
+  --sh-v-row: calc(42 * var(--u));
+  color: var(--sh-v-ink);
+  font-family: var(--bl-font-body);
+}
+/* What a page hides stays hidden, whatever display its class sets. */
+.sh-v3 [hidden] {
+  display: none !important;
+}
+
+/* ------------------------------------------------------------ the type -- */
+.sh-v3__kicker {
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--sh-v-ink-3);
+}
+.sh-v3__title {
+  margin: calc(8 * var(--u)) 0 0 calc(-2 * var(--u));
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-title);
+  font-size: var(--bl-size-title);
+  font-weight: var(--bl-weight-title);
+  letter-spacing: var(--bl-track-title);
+  line-height: var(--bl-leading-title);
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--sh-v-ink);
+}
+/* A sentence: what something does, in the quiet ink. */
+.sh-v3__sub {
+  margin: 0;
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-text);
+  text-transform: none;
+  color: var(--sh-v-ink-3);
+}
+/* A small sentence: a row's value, a note, a figure's caption. */
+.sh-v3__note {
+  margin: 0;
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-text);
+  text-transform: none;
+  color: var(--sh-v-ink-3);
+}
+.sh-v3__rule {
+  flex: none;
+  width: 100%;
+  margin: calc(8 * var(--u)) 0 calc(4 * var(--u));
+  border: 0;
+  border-top: 1px solid var(--sh-v-rule);
+}
+
+/* ---------------------------------------------------------------- lines -- */
+/* A line of a menu: a real button (Enter, a click and pad A all press it), tracked capitals, no
+   plate. The pointer moves the focus, so the brass tick marks one line for the mouse and the keys
+   alike. */
+.sh-vi {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: calc(16 * var(--u));
+  width: 100%;
+  height: var(--sh-v-row);
+  margin: 0;
+  padding: 0 0 0 calc(18 * var(--u));
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-item);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  text-align: left;
+  white-space: nowrap;
+  color: var(--sh-v-ink-2);
+  cursor: pointer;
+  outline: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+.sh-vi::before,
+.sh-vi::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--bl-dur-fast) var(--bl-ease);
+}
+.sh-vi::after {
+  inset: 0;
+  background: var(--sh-v-wash);
+}
+.sh-vi::before {
+  left: 0;
+  top: calc(8 * var(--u));
+  bottom: calc(8 * var(--u));
+  width: 1px;
+  background: var(--sh-v-accent);
+  box-shadow: 0 0 0 0.5px var(--sh-v-accent);
+}
+/* The selected line: full ink over a faint wash, the brass tick at its left (on :focus, so a
+   scripted focus shows it too). */
+.sh-vi:focus {
+  color: var(--sh-v-ink);
+}
+.sh-vi:focus::before,
+.sh-vi:focus::after {
+  opacity: 1;
+}
+/* An open door (the scoreboard shown, the camo row open, a profile page): its line stays in full
+   ink, and keeps the tick while the focus is past the menu (in what it opened). */
+.sh-vi.is-open {
+  color: var(--sh-v-ink);
+}
+.sh-v3__menu:not(:focus-within) .sh-vi.is-open::before,
+.sh-v3__menu:not(:focus-within) .sh-vi.is-open::after {
+  opacity: 1;
+}
+.sh-vi:disabled {
+  color: var(--sh-v-ink-3);
+  cursor: default;
+}
+.sh-vi:disabled::before,
+.sh-vi:disabled::after {
+  opacity: 0;
+}
+.sh-vi__label {
+  flex: none;
+}
+/* What a line holds or does, on its right: a small sentence. */
+.sh-vi__v {
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-line);
+  text-transform: none;
+  color: var(--sh-v-ink-3);
+}
+.sh-vi:focus .sh-vi__v,
+.sh-vi.is-open .sh-vi__v {
+  color: var(--sh-v-ink-2);
+}
+/* Set apart, quieter: Done, Back, Leave room, Sign out. */
+.sh-vi--quiet {
+  height: calc(32 * var(--u));
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  color: var(--sh-v-ink-3);
+}
+.sh-vi--quiet::before {
+  top: calc(7 * var(--u));
+  bottom: calc(7 * var(--u));
+}
+/* Leave room warms to the foe colour when selected. */
+.sh-vi--leave:focus {
+  color: var(--sh-v-foe);
+}
+
+/* ------------------------------------------------------------------ foot -- */
+/* "[Esc] Back" at the foot: a button (a click closes too); on touch "‹ Back". */
+.sh-v3__foot {
+  position: absolute;
+  left: var(--sh-v-edge);
+  bottom: calc(22 * var(--u));
+  display: flex;
+  align-items: center;
+  gap: calc(8 * var(--u));
+  margin: 0;
+  padding: calc(8 * var(--u)) 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--sh-v-ink-3);
+  cursor: pointer;
+  outline: 0;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+}
+.sh-v3__foot > b,
+.sh-v3__keys > b {
+  font-weight: inherit;
+  letter-spacing: var(--bl-track-item);
+  text-transform: none;
+  color: var(--sh-v-ink-2);
+}
+.sh-v3__foot:hover,
+.sh-v3__foot:focus-visible {
+  color: var(--sh-v-ink);
+}
+/* Key hints: "[Enter] Select". */
+.sh-v3__keys {
+  display: inline-flex;
+  align-items: baseline;
+  gap: calc(6 * var(--u));
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--sh-v-ink-3);
+}
+.sh-v3__keys + .sh-v3__keys {
+  margin-left: calc(26 * var(--u));
+}
+/* A finger has no keys: the bracketed key goes, the word stays a button. */
+:root[data-input='touch'] .sh-v3__foot > b,
+:root[data-input='touch'] .sh-v3__keys {
+  display: none;
+}
+
+/* A bar: a hairline with a 2 px fill, scaled on X (transform only). */
+.sh-v3__bar {
+  position: relative;
+  display: block;
+  height: 1px;
+  background: var(--sh-v-rule-2);
+}
+.sh-v3__bar > i {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -0.5px;
+  height: 2px;
+  background: var(--sh-v-ink-2);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sh-vi::before,
+  .sh-vi::after {
+    transition: none;
+  }
+}
