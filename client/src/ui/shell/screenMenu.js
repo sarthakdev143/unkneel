@@ -51,8 +51,8 @@ export function wordmark(cls = '') {
   return h(`div.sh-wordmark${cls ? `.${cls}` : ''}`, { role: 'img', 'aria-label': GAME_NAME }, [h('span.sh-wordmark__type', { 'aria-hidden': 'true', text: GAME_NAME })]);
 }
 
-/** The equipped title's name ('' for guests and for none). */
-const titleOf = (p) => (p && p.kind === 'account' && p.equipped && p.equipped.title ? UNLOCK_BY_ID[p.equipped.title]?.name || '' : '');
+/** The equipped title's name ('' for none): a guest's as an account's. */
+const titleOf = (p) => (p && p.equipped && p.equipped.title ? UNLOCK_BY_ID[p.equipped.title]?.name || '' : '');
 
 /**
  * One of today's challenges in the corner: the label, "N of M", the XP, and a hairline along the
@@ -451,7 +451,7 @@ export function createMenuScreen(ctx, shell) {
 
   function paintMe(profile) {
     const name = callsign.value || 'Operator';
-    const card = profile?.kind === 'account' ? profile.equipped?.card || 'card_basic' : 'card_basic';
+    const card = profile?.equipped?.card || 'card_basic';
     const guest = !profile || profile.kind !== 'account';
     const t = titleOf(profile) || (guest ? 'Guest' : 'Operator');
     const days = Math.floor(Number(profile?.streak?.days) || 0);

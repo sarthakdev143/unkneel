@@ -211,7 +211,7 @@ test('the level track: the next four levels that unlock something, what each bri
     fresh.stops.map((s) => [s.level, s.name, s.kind]),
     [
       [2, 'Rifleman', 'Title'],
-      [3, 'Sand', 'Camo'],
+      [3, 'Sand', 'Finish'],
       [4, 'Grid', 'Player card'],
       // Two at once: the one worth chasing leads (as nextUnlock picks), the other is named under it.
       [5, 'Loadout slot 2', 'and the Operator title'],
@@ -577,7 +577,7 @@ test('menu: today\'s challenges as quiet rows, the next unlock by the name, both
     assert.equal(all(rows[0], 'sh-daily__fill')[0].style.transform, 'scaleX(0.680)', 'the row\'s hairline is its progress');
     assert.equal(all(screen.el, 'sh-me__level')[0].textContent, 'Level 2');
     assert.equal(all(screen.el, 'sh-me__into')[0].textContent, '100 / 920 XP');
-    assert.match(all(screen.el, 'sh-me__next')[0].textContent, /^NextSand camo[\d,]+ XP$/);
+    assert.match(all(screen.el, 'sh-me__next')[0].textContent, /^NextSand finish[\d,]+ XP$/);
     const none = await menuFixture({ profile: null });
     assert.ok(all(none.screen.el, 'sh-menu__me')[0].classList.contains('is-bare'));
     assert.ok(all(none.screen.el, 'sh-menu__daily')[0].classList.contains('is-hidden'));

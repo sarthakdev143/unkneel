@@ -77,7 +77,7 @@ test('presence: roomState carries level, title, card, camo, supporter, guest and
   assert.deepEqual(pick(rowOf(plain, p)), { level: 1, title: '', card: 'card_basic', camo: 'stock', supporter: false, guest: true, ready: false });
 });
 
-test('equip: an account equips an owned camo and the roster shows it; a guest gets NOT_ALLOWED with the sign-in message; an unowned id is refused', async () => {
+test('equip: an account equips an owned camo and the roster shows it; a guest equips what its level unlocked, with the same gates; an unowned id is refused', async () => {
   const t = await testAccounts();
   const h = createHarness({ humans: 2, accounts: t.accounts, start: false });
   const [g, a] = h.clients;
@@ -94,8 +94,24 @@ test('equip: an account equips an owned camo and the roster shows it; a guest ge
   assert.equal(a.profile.equipped.camo, 'olive');
   assert.equal(t.store.getProfile(id).equipped.camo, 'olive');
 
+  // A guest (CONTRACT 6.7): its row is the server's, keyed by its signed guest token, and its level
+  // comes from the server's own XP, so it gets the gates an account gets. With nothing earned yet
+  // (no row, level 1) it may wear Stock, which is what it wears: nothing to keep.
   g.send(C2S.EQUIP, { kind: 'camo', id: 'stock' });
-  assert.deepEqual(g.conn.errors.at(-1), { code: ERR.NOT_ALLOWED, message: 'Sign in to keep your unlocks.' });
+  assert.deepEqual(g.conn.errors, []);
+  g.send(C2S.EQUIP, { kind: 'camo', id: 'sand' });
+  assert.deepEqual(g.conn.errors.at(-1), { code: ERR.NOT_ALLOWED, message: 'Not unlocked yet.' }, 'Sand is level 3');
+  const guestRow = t.store.createGuest(g.conn.identity.guestId, t.clock.now);
+  t.store.updateProfile(guestRow.id, { xp: totalXpFor(6) });
+  g.send(C2S.EQUIP, { kind: 'camo', id: 'olive' });
+  await settle();
+  h.drain();
+  assert.equal(g.conn.errors.length, 1);
+  assert.equal(t.store.getProfile(guestRow.id).equipped.camo, 'olive');
+  assert.equal(rowOf(h, g).camo, 'olive', 'the roster shows the finish of a guest too');
+  assert.equal(g.profile.equipped.camo, 'olive');
+  g.send(C2S.EQUIP, { kind: 'camo', id: 'slate' });
+  assert.deepEqual(g.conn.errors.at(-1), { code: ERR.NOT_ALLOWED, message: 'Not unlocked yet.' }, 'Slate is level 9');
   a.send(C2S.EQUIP, { kind: 'camo', id: 'gilded' });
   assert.deepEqual(a.conn.errors.at(-1), { code: ERR.NOT_ALLOWED, message: 'Not unlocked yet.' });
   a.send(C2S.EQUIP, { kind: 'card', id: 'sand' });
@@ -181,7 +197,7 @@ test('equip: three changes in one loop turn send one profile per socket and one 
   assert.deepEqual([card.camo, card.card, card.title], ['sand', 'card_grid', 'Breacher']);
 });
 
-test('saveLoadout: level 4 has 1 slot (slot 1 refused), level 5 has 2; a guest is refused', async () => {
+test('saveLoadout: level 4 has 1 slot (slot 1 refused), level 5 has 2; a guest has the same slots by its level', async () => {
   const t = await testAccounts();
   const h = createHarness({ humans: 2, accounts: t.accounts, start: false });
   const [g, a] = h.clients;
@@ -203,8 +219,21 @@ test('saveLoadout: level 4 has 1 slot (slot 1 refused), level 5 has 2; a guest i
   await settle();
   h.drain();
   assert.equal(a.profile.loadouts.length, 2);
+  // A guest: with nothing earned yet its one slot is the kit its browser keeps (nothing to save);
+  // from level 5 its slots are on its row, as an account's.
   g.send(C2S.SAVE_LOADOUT, { slot: 0, loadout: DEFAULT_LOADOUT });
-  assert.deepEqual(g.conn.errors.at(-1), { code: ERR.NOT_ALLOWED, message: 'Sign in to keep your loadouts.' });
+  assert.deepEqual(g.conn.errors, []);
+  g.send(C2S.SAVE_LOADOUT, { slot: 1, loadout: second });
+  assert.deepEqual(g.conn.errors.at(-1), { code: ERR.NOT_ALLOWED, message: 'That loadout slot unlocks at level 5.' });
+  const guestRow = t.store.createGuest(g.conn.identity.guestId, t.clock.now);
+  t.store.updateProfile(guestRow.id, { xp: totalXpFor(5) });
+  g.send(C2S.SAVE_LOADOUT, { slot: 1, loadout: second });
+  assert.equal(g.conn.errors.length, 1);
+  assert.deepEqual(t.store.getProfile(guestRow.id).loadouts[1], { ...second });
+  await settle();
+  h.drain();
+  assert.equal(g.profile.loadouts.length, 2);
+  assert.equal(g.profile.loadoutSlots, 2);
 });
 
 test('ready: setReady shows in roomState in the lobby and is cleared when the next match starts; during a match or on a summary it changes nothing', async () => {

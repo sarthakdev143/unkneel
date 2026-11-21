@@ -344,7 +344,7 @@ export function createLobbyScreen(ctx, shell) {
   function paintKit() {
     const l = sanitizeLoadout(ctx.game?.getLoadout?.() || ctx.settings.get('loadout'));
     const profile = ctx.game?.getProfile?.();
-    const camo = profile && profile.kind === 'account' ? profile.equipped?.camo : 'stock';
+    const camo = (profile && profile.equipped && profile.equipped.camo) || 'stock';
     setText(kit.value, [WEAPONS[l.primary]?.name, WEAPONS[l.secondary]?.name, EQUIPMENT[l.tactical]?.name, UNLOCK_BY_ID[camo]?.name || 'Stock'].filter(Boolean).join(' · '));
   }
 

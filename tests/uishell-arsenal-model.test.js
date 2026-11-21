@@ -13,7 +13,7 @@ import {
 } from '../client/src/ui/shell/arsenalModel.js';
 
 const account = (level, o = {}) => ({ kind: 'account', name: 'Vik', level, loadoutSlots: level >= 15 ? 3 : level >= 5 ? 2 : 1, loadouts: [], owned: UNLOCKS.filter((u) => u.level <= level).map((u) => u.id), equipped: { camo: 'stock' }, ...o });
-const guest = (level, o = {}) => ({ kind: 'guest', name: 'Vik', level, loadoutSlots: 1, loadouts: [], owned: [], equipped: { camo: 'stock' }, ...o });
+const guest = (level, o = {}) => ({ kind: 'guest', name: 'Vik', level, loadoutSlots: level >= 15 ? 3 : level >= 5 ? 2 : 1, loadouts: [], owned: UNLOCKS.filter((u) => u.level <= level).map((u) => u.id), equipped: { camo: 'stock' }, ...o });
 const GOOGLE = { google: 'client-id', support: '' };
 const NO_SIGN_IN = { google: '', support: '' };
 
@@ -81,19 +81,25 @@ test('finishView: a level-1 player wears Stock; every other finish is honestly l
   }
 });
 
-test('finishView: a guest who reached a finish cannot wear it (the server equips accounts only): no level lock, the press says what it takes', () => {
+test('finishView: a guest wears what its level unlocked, as an account does (the server keeps its row and its level); only sign-in configured adds a quiet line', () => {
   const g = guest(6);
-  const sand = finishView(UNLOCK_BY_ID.sand, g, GOOGLE);
-  assert.equal(sand.state, 'held');
-  assert.equal(sand.wearable, false);
-  assert.equal(sand.tag, '', 'no "Level 3" on a level already reached');
-  assert.equal(sand.mark, 'account');
-  assert.equal(sand.note, 'Sign in to wear it');
-  assert.equal(finishView(UNLOCK_BY_ID.sand, g, NO_SIGN_IN).note, 'Finishes need an account', 'no sign-in to offer: no promise of one');
-  assert.equal(finishView(UNLOCK_BY_ID.slate, g, NO_SIGN_IN).tag, '9', 'one not reached keeps its level');
-  assert.equal(finishCaption(g, GOOGLE), 'Sign in to wear finishes');
-  assert.equal(finishCaption(g, NO_SIGN_IN), 'Finishes need an account');
+  for (const config of [GOOGLE, NO_SIGN_IN]) {
+    const sand = finishView(UNLOCK_BY_ID.sand, g, config);
+    assert.equal(sand.state, 'owned');
+    assert.equal(sand.wearable, true);
+    assert.equal(sand.mark, '');
+    assert.equal(finishView(UNLOCK_BY_ID.slate, g, config).tag, '9', 'one not reached keeps its level');
+  }
+  // An older view that lists nothing owned for a guest (held): still wearable, since the server gates by level.
+  const held = finishView(UNLOCK_BY_ID.sand, { ...g, owned: [] }, GOOGLE);
+  assert.equal(held.state, 'held');
+  assert.equal(held.wearable, true);
+  assert.equal(held.note, '');
+  assert.equal(finishCaption(g, GOOGLE), 'Sign in to keep your progress on any device');
+  assert.equal(finishCaption(g, NO_SIGN_IN), '', 'no sign-in to offer: nothing said');
+  assert.equal(finishCaption(g, null), '');
   assert.equal(finishCaption(account(20), GOOGLE), '');
+  for (const config of [GOOGLE, NO_SIGN_IN]) for (const id of ARSENAL_FINISHES) assert.doesNotMatch(JSON.stringify(finishView(UNLOCK_BY_ID[id], g, config)), /need an account/);
 });
 
 test('arsenal pictures: one per weapon and finish, under the public folder', () => {
@@ -119,14 +125,11 @@ test('tabView: each tab shows its number, role and primary; a locked one its def
   const p = account(16, { loadouts: [LOADOUT_SLOT_DEFAULTS[0], { primary: 'warden', secondary: 'p9', tactical: 'smoke' }] });
   const tabs = [0, 1, 2].map((i) => tabView(i, { profile: p, config: GOOGLE, inUse, selected: 0 }));
   assert.deepEqual(tabs.map((t) => [t.state, t.primary, t.role]), [['open', 'hammer', 'Breacher'], ['open', 'warden', 'Marksman'], ['open', 'longbow', 'Recon']]);
-  // A guest who reached level 6: slot 2 is held (accounts keep loadouts), its press says what it takes.
-  const held = tabView(1, { profile: guest(6), config: GOOGLE, inUse, selected: 0 });
-  assert.equal(held.state, 'held');
-  assert.equal(held.tag, 'Sign in');
-  assert.equal(held.note, 'Sign in to keep more loadouts');
-  const heldNoSignIn = tabView(1, { profile: guest(6), config: NO_SIGN_IN, inUse, selected: 0 });
-  assert.equal(heldNoSignIn.tag, '');
-  assert.equal(heldNoSignIn.note, 'More loadouts need an account');
+  // A guest at level 6 has its second slot open, as an account would: its default until it changes it.
+  for (const config of [GOOGLE, NO_SIGN_IN]) {
+    const two = tabView(1, { profile: guest(6), config, inUse, selected: 0 });
+    assert.deepEqual([two.state, two.primary, two.role, two.tag, two.note], ['open', 'vesper', 'CQB', '', '']);
+  }
 });
 
 test('spatialNext: Left / Right walk a row and stop at its ends; Up / Down go to the nearest card of the next row', () => {

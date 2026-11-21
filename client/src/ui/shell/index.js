@@ -76,7 +76,6 @@ export function createShell() {
   let resizeObserver = null;
   let chatOpen = false;
   let pauseOpenedAt = -Infinity;
-  let loadoutOpenedDead = false;
   let blurOn = false;
   let returnFocus = null;
   let dismissedJoin = null;
@@ -210,7 +209,6 @@ export function createShell() {
     const at = stack.indexOf(name);
     if (at >= 0) stack.length = at;
     stack.push(name);
-    if (name === 'loadout') loadoutOpenedDead = inMatch() && ctx.game?.getLocalView?.()?.alive === false;
     mount(view, panelHost);
     announce();
     focusEl(view.focusTarget?.() || view.el.querySelector('[data-autofocus]') || view.el.querySelector('.sh-dialog') || view.el);
@@ -357,9 +355,8 @@ export function createShell() {
       on(EV.UI_CHAT_OPEN, (p) => {
         chatOpen = !!p.open;
       });
-      on(EV.LOCAL_SPAWNED, () => {
-        if (top() === 'loadout' && loadoutOpenedDead && inMatch()) closePanel(false);
-      });
+      // A loadout opened from the death card stays open across the respawn: closing it there lost the
+      // click the player was making; the change applies at the next spawn and the board says so.
       on(EV.TOAST, (p) => notices.push(p.text, p.kind, p.ms));
       // The first PROFILE of an account: its saved slot goes in use when this browser's kit is none of them.
       on(EV.PROFILE, (p) => {

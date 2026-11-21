@@ -672,16 +672,16 @@ export function readySummary(players, hostId) {
 const SLOT_LEVELS = [1, 5, 15];
 
 /**
- * The three loadout slots: open, held (a guest reached the level: kept once signed in) or locked.
+ * The three loadout slots: open or locked. A guest's slots open by its level as an account's do (the
+ * server keeps both rows and says how many, `loadoutSlots`); a shut one says the level that opens it.
  * @param {import('../../../../shared/types.js').ProfileView|null} profile
- * @returns {Array<{state: 'open'|'locked'|'held', note: string}>}
+ * @returns {Array<{state: 'open'|'locked', note: string}>}
  */
 export function slotStates(profile, config) {
   const unset = signInUnset(config);
   return SLOT_LEVELS.map((level, i) => {
     if (i === 0) return { state: 'open', note: '' };
-    if (profile && profile.kind === 'account' && profile.loadoutSlots > i) return { state: 'open', note: '' };
-    if (profile && profile.kind !== 'account' && profile.level >= level) return { state: 'held', note: unset ? 'Progress is kept on this browser' : 'Sign in to keep' };
+    if (profile && profile.loadoutSlots > i) return { state: 'open', note: '' };
     return { state: 'locked', note: unset ? `Unlocks at level ${level}` : `Level ${level}` };
   });
 }
@@ -736,9 +736,11 @@ export function slotSaver(save, { wait = 1200, timers = { setTimeout: (fn, ms) =
  */
 export function createSlotModel() {
   let index = 0;
-  /** Has this page's account had its slot picked? (Signing out reloads the page; a rename must not re-sync.) */
+  /** Has this page's profile had its slot picked, and as which kind? (A guest who signs in is synced again, as the account; a rename is not.) */
   let synced = false;
-  const account = (profile) => !!profile && profile.kind === 'account';
+  let syncedKind = '';
+  /** A profile the server keeps slots for: an account's or a guest's (not a degraded view). */
+  const account = (profile) => !!profile && !profile.degraded && (profile.kind === 'account' || profile.kind === 'guest');
   const saved = (profile, i) => (Array.isArray(profile.loadouts) && profile.loadouts[i] ? sanitizeLoadout(profile.loadouts[i]) : null);
   const open = (profile, i) => slotStates(profile)[i]?.state === 'open';
   return {
@@ -753,11 +755,13 @@ export function createSlotModel() {
     sync(profile, inUse) {
       if (!account(profile)) {
         synced = false;
+        syncedKind = '';
         index = 0;
         return null;
       }
-      if (synced) return null;
+      if (synced && profile.kind === syncedKind) return null;
       synced = true;
+      syncedKind = profile.kind;
       const cur = sanitizeLoadout(inUse);
       for (let i = 0; i < SLOT_LEVELS.length; i++) {
         if (open(profile, i) && loadoutsEqual(saved(profile, i), cur)) {
@@ -788,7 +792,7 @@ export function createSlotModel() {
 
 /** Which unlock leads among those of one level: the picture worth chasing first. */
 const NEXT_ORDER = { camo: 0, card: 1, slot: 2, title: 3, badge: 4 };
-const NEXT_NOUN = { camo: 'camo', card: 'card', title: 'title', badge: 'badge' };
+const NEXT_NOUN = { camo: 'finish', card: 'card', title: 'title', badge: 'badge' };
 
 /**
  * The next unlock past the level this XP reaches, and the XP still to go (B6: the "one more
@@ -811,7 +815,7 @@ export function nextUnlock(xp) {
 }
 
 /** What a stop on the level track calls each kind of unlock. */
-const TRACK_KIND = { camo: 'Camo', card: 'Player card', title: 'Title', slot: 'Loadout', badge: 'Badge' };
+const TRACK_KIND = { camo: 'Finish', card: 'Player card', title: 'Title', slot: 'Loadout', badge: 'Badge' };
 /** How many levels ahead the home menu's track shows, and where on the road the stops sit (0..1). */
 export const TRACK_STOPS = 4;
 const TRACK_FIRST = 0.08;
@@ -855,7 +859,7 @@ export function levelTrack(xp) {
   return { level: info.level, into: info.into, need: info.need, max: stops.length === 0, fill, stops };
 }
 
-/** "Crimson camo · 3,400 XP" @param {ReturnType<typeof nextUnlock>} next */
+/** "Crimson finish · 3,400 XP" @param {ReturnType<typeof nextUnlock>} next */
 export function nextUnlockLine(next) {
   return next ? `${next.label} · ${formatXp(next.xp)} XP` : '';
 }

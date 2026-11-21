@@ -239,7 +239,7 @@ export function createFixture(stage, opts = {}) {
       pushRoom();
     }),
     events.on(EV.UI_EQUIP, (p) => {
-      if (!profile || profile.kind !== 'account') return;
+      if (!profile) return;
       profile = { ...profile, equipped: { ...profile.equipped, [p.kind]: p.id } };
       events.emit(EV.PROFILE, { profile });
     }),
@@ -369,13 +369,14 @@ export function makeProfile(o = {}) {
     need: info.need,
     heldXp: o.heldXp ?? 0,
     equipped: o.equipped || (account ? { camo: 'slate', card: 'card_dusk', title: 't_marksman' } : { camo: 'stock', card: 'card_basic', title: '' }),
-    owned: account ? UNLOCKS.filter((u) => u.level <= info.level).map((u) => u.id) : [],
+    // A guest owns, wears and keeps loadouts by its level as an account does (the server keeps its row).
+    owned: UNLOCKS.filter((u) => u.level <= info.level).map((u) => u.id),
     loadouts: account ? [
       { primary: 'kr7', secondary: 'p9', tactical: 'flash' },
       { primary: 'longbow', secondary: 'judge', tactical: 'smoke' },
       { primary: 'vesper', secondary: 'p9', tactical: 'flash' },
     ].slice(0, loadoutSlotsFor(info.level)) : [],
-    loadoutSlots: account ? loadoutSlotsFor(info.level) : 1,
+    loadoutSlots: loadoutSlotsFor(info.level),
     challenges: [...DAILY.map((c, i) => challenge(c, daily[i] ?? 0, 'daily')), ...WEEKLY.map((c, i) => challenge(c, weekly[i] ?? 0, 'weekly'))],
     streak: { days, bonusXp: days >= 2 ? Math.min(600, 100 * (days - 1)) : 0 },
     stats: o.stats || { matches: 64, wins: 31, kills: 1188, deaths: 941, assists: 302, headshots: 257, shots: 21940, hits: 6913, favWeapon: 'kr7' },

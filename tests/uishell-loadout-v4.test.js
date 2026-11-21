@@ -39,7 +39,7 @@ const KIT = { primary: 'kr7', secondary: 'p9', tactical: 'flash' };
  * The panel open, keys.js listening. Default: a fresh guest at level 1 on a server without sign-in
  * (the live game today), the default kit in use.
  */
-async function withBoard({ profile = { kind: 'guest', level: 1 }, config = { google: '', support: '' }, loadout: start = KIT, inMatch = false, state = 'menu', models = null } = {}, fn) {
+async function withBoard({ profile = { kind: 'guest', level: 1 }, config = { google: '', support: '' }, loadout: start = KIT, inMatch = false, state = 'menu', models = null, alive = true } = {}, fn) {
   const dom = installDom();
   const events = createEventBus();
   const sent = [];
@@ -56,7 +56,7 @@ async function withBoard({ profile = { kind: 'guest', level: 1 }, config = { goo
   const ctx = {
     events,
     settings: { get: () => undefined },
-    game: { getLoadout: () => loadout, getProfile: () => prof, getAccountConfig: () => config },
+    game: { getLoadout: () => loadout, getProfile: () => prof, getAccountConfig: () => config, getLocalView: () => ({ active: inMatch, alive }) },
     app: { isInMatch: () => inMatch, getState: () => state },
     engine: { getQuality: () => null },
     weaponModels: models,
@@ -266,7 +266,7 @@ test('arsenal finish: twelve swatches beside the gun, "Finish · All weapons"; a
       assert.equal(s.tagName, 'BUTTON', 'it still takes a press (and the focus)');
       assert.match(s.querySelector('img').getAttribute('src'), /^\.\/art\/arsenal\/finish-[a-z]+\.webp$/);
     }
-    assert.equal(textOf(q('.sh-arsenal__finishcap')), 'Finishes need an account', 'a guest is told plainly');
+    assert.equal(textOf(q('.sh-arsenal__finishcap')), '', 'no sign-in on this server: nothing to say');
   });
 });
 
@@ -300,14 +300,32 @@ test('arsenal finish: an account presses an owned swatch: it is equipped for eve
   });
 });
 
-test('arsenal finish: a guest who reached a finish sees no level on it; a press tries it and says what wearing it takes', opts, async () => {
-  await withBoard({ profile: { kind: 'guest', level: 6 }, config: { google: 'g', support: '' } }, async ({ dom, q, sent }) => {
+test('arsenal finish: a guest wears a finish its level unlocked with one click, as an account does; sign-in, where it is set up, is one quiet line', opts, async () => {
+  await withBoard({ profile: { kind: 'guest', level: 6 }, config: { google: '', support: '' } }, async ({ dom, q, sent }) => {
     const sand = q('.sh-sw[data-id="sand"]');
-    assert.equal(sand.dataset.state, 'held');
-    assert.equal(textOf(sand.querySelector('.sh-sw__tag')), '');
+    assert.equal(sand.dataset.state, 'owned');
+    assert.equal(sand.getAttribute('aria-disabled'), 'false');
     dom.tap(sand);
-    assert.deepEqual(sent, []);
-    assert.equal(textOf(q('.sh-arsenal__finishnote')), 'Sand: Sign in to wear it');
+    assert.deepEqual(sent, [[EV.UI_EQUIP, { kind: 'camo', id: 'sand' }]]);
+    assert.equal(q('.sh-arsenal__hero').dataset.finish, 'sand', 'the gun wears it at once');
+    assert.equal(textOf(q('.sh-arsenal__finishcap')), '');
+    assert.doesNotMatch(textOf(q('.sh-arsenal__finish')), /account/);
+  });
+  await withBoard({ profile: { kind: 'guest', level: 6, equipped: { camo: 'olive', card: 'card_basic', title: '' } }, config: { google: 'g', support: '' } }, async ({ q }) => {
+    assert.equal(textOf(q('.sh-arsenal__finishcap')), 'Sign in to keep your progress on any device');
+    assert.equal(q('.sh-sw[data-id="olive"]').dataset.state, 'equipped');
+    assert.equal(q('.sh-arsenal__hero').dataset.finish, 'olive', 'the gun of a guest wears its finish');
+  });
+});
+
+test('arsenal tabs: a guest at level 6 switches to its second loadout like an account (its default, CQB, then saved on its row)', opts, async () => {
+  await withBoard({ profile: { kind: 'guest', level: 6 }, config: { google: '', support: '' } }, async ({ dom, q, sent }) => {
+    const two = q('.sh-tab[data-slot="1"]');
+    assert.equal(two.getAttribute('aria-disabled'), 'false');
+    dom.tap(two);
+    assert.deepEqual(sent.filter(([ev]) => ev === EV.UI_SET_LOADOUT).map(([, l]) => l.primary), ['vesper']);
+    assert.equal(two.getAttribute('aria-selected'), 'true');
+    assert.equal(q('.sh-tab[data-slot="2"]').getAttribute('aria-disabled'), 'true', 'the third opens at level 15');
   });
 });
 
@@ -397,4 +415,26 @@ test('the death card door to the board reads as a button at first sight: a frame
   assert.match(before[1], /border:\s*1px solid var\(--edge\)/);
   assert.match(before[1], /clip-path:\s*polygon\(var\(--notch\) 0, 100% 0, 100% 100%, 0 100%, 0 var\(--notch\)\)/);
   assert.match(sheet, /\.hud-death__loadout\s*\{[^}]*--notch:\s*calc\(var\(--hud-px\) \* 10\)/);
+});
+
+test('arsenal from the death card: the respawn never closes the board under the player (the change applies at the next spawn); the board then says so and lights ‹ BACK', opts, async () => {
+  await withBoard({ inMatch: true, state: 'live', alive: false }, async ({ dom, panel, q, sent, events }) => {
+    assert.equal(textOf(q('.sh-arsenal__note')), 'Applies at next spawn');
+    events.emit(EV.LOCAL_SPAWNED, { x: 0, y: 0, z: 0, yaw: 0, loadout: KIT });
+    assert.equal(textOf(q('.sh-arsenal__note')), 'You are back in the match. ‹ Back to play.');
+    assert.ok(q('.sh-arsenal__back').classList.contains('is-cue'), '‹ BACK lit: the way back to play');
+    dom.tap(card(q, 'longbow'));
+    assert.deepEqual(sent, [[EV.UI_SET_LOADOUT, { primary: 'longbow', secondary: 'p9', tactical: 'flash' }]], 'a click after the respawn still lands on the board');
+    assert.equal(textOf(q('.sh-arsenal__note')), 'Applies at next spawn');
+    panel.hide();
+    panel.show();
+    assert.equal(q('.sh-arsenal__back').classList.contains('is-cue'), false, 'a new visit starts plain');
+  });
+  // Opened alive (the Pause, the pre-round): a pre-round re-equip (also LOCAL_SPAWNED) says nothing new.
+  await withBoard({ inMatch: true, state: 'live', alive: true }, async ({ q, events }) => {
+    events.emit(EV.LOCAL_SPAWNED, { x: 0, y: 0, z: 0, yaw: 0, loadout: KIT });
+    assert.equal(textOf(q('.sh-arsenal__note')), 'Applies at next spawn');
+  });
+  const shell = readFileSync(new URL('../client/src/ui/shell/index.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(shell, /on\(EV\.LOCAL_SPAWNED[\s\S]{0,160}closePanel/, 'the shell no longer closes the loadout on a respawn');
 });

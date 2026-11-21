@@ -312,7 +312,7 @@ test('B11: an unlock row shows the full name, its kind and NEW; the guest line a
     const point = tiles.find((t) => t.dataset.id === 't_pointman');
     assert.equal(all(point, 'sh-utile__name')[0].textContent, UNLOCK_BY_ID.t_pointman.name, 'the full name');
     assert.equal(all(point, 'sh-utile__kind')[0].textContent, 'Title');
-    assert.equal(all(point, 'sh-utile__note')[0].textContent, 'Held');
+    assert.equal(all(point, 'sh-utile__note')[0].textContent, 'New', 'a guest unlock is usable at once, as an account unlock is');
     const text = dom.textOf(screen.el);
     assert.equal((text.match(/progress is kept on this browser/gi) || []).length, 1, 'once');
     const guest = all(screen.el, 'sh-rw__guest')[0];

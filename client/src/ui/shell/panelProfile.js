@@ -19,7 +19,7 @@ import { challengeCard, unlockTile } from './progressKit.js';
 import { SUPPORT_LINK, SUPPORT_NOTE, supportLine } from './copy.js';
 
 const KINDS = [
-  ['camo', 'Camos'],
+  ['camo', 'Finishes'],
   ['card', 'Player cards'],
   ['title', 'Titles'],
   ['badge', 'Badges'],
@@ -33,7 +33,7 @@ const COLS = 4;
 /** Under the invite link: what it is for, and how to play in one match. */
 const INVITE_HOW = 'Send this link to a friend. To play in the same match, open a private room and copy its invite link in the lobby.';
 /** What a stop of the level road calls each kind. */
-const ROAD_KIND = { camo: 'Camo', card: 'Player card', title: 'Title', slot: 'Loadout', badge: 'Badge' };
+const ROAD_KIND = { camo: 'Finish', card: 'Player card', title: 'Title', slot: 'Loadout', badge: 'Badge' };
 
 /** Opens a share or support link in a new tab (CONTRACT 10.4: the shell's one way out to another site). */
 function openLink(url) {
@@ -224,7 +224,7 @@ export function createProfilePanel(ctx, shell) {
     const name = profile?.name || ctx.settings.get('callsign') || 'Operator';
     setText(callsign, name);
     setText(initial, (String(name).trim()[0] || '?').toUpperCase());
-    const cid = account && profile.equipped?.card ? profile.equipped.card : 'card_basic';
+    const cid = profile?.equipped?.card || 'card_basic';
     if (cid !== cardId) {
       card.classList.remove(`sh-card--${cardId}`);
       card.classList.add(`sh-card--${cid}`);
@@ -274,7 +274,7 @@ export function createProfilePanel(ctx, shell) {
 
     // Unlocks: every tile's state; the note on the right of the kinds; the level road.
     for (const { u, tile } of tiles) tile.update(u, unlockState(u.id, profile), config);
-    setText(unlockNote, !profile ? 'Your unlocks show once the server answers.' : account ? 'Press an unlocked camo, card or title to equip it.' : unset ? 'Progress is kept on this browser.' : 'Unlocks you reach as a guest are kept once you sign in.');
+    setText(unlockNote, !profile ? 'Your unlocks show once the server answers.' : account || unset ? 'Press an unlocked finish, card or title to equip it.' : 'Press an unlocked finish, card or title to equip it. Sign in to keep your progress on any device.');
     const track = profile ? levelTrack(profile.xp) : null;
     road.replaceChildren(
       ...(track && track.stops.length

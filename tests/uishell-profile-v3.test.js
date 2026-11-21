@@ -196,7 +196,7 @@ test('profile v3: Down from the last line reaches the support link (a button); S
   // Sign-in not set up: no SIGN IN, and the notes say where progress lives.
   await withProfile({ profile: { kind: 'guest', level: 6 }, config: { google: '', support: '' } }, async ({ q }) => {
     assert.equal(shown(q('.sh-prof__signin')), false);
-    assert.equal(textOf(q('.sh-prof__unlocknote')), 'Progress is kept on this browser.');
+    assert.equal(textOf(q('.sh-prof__unlocknote')), 'Press an unlocked finish, card or title to equip it.', 'a guest equips by its level too; no sign-in to offer');
   });
 });
 

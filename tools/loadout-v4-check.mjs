@@ -9,7 +9,8 @@
 //   button fails it), each counted from where the player stands to the Longbow equipped as the
 //   Primary, each at most 2 clicks: from Home (LOADOUT, the Longbow), from the private-room lobby
 //   (LOADOUT, the Longbow), from the Pause in a match (LOADOUT, the Longbow) and, with --death, from
-//   the death card in a real match against bots ("Change loadout", the Longbow). --video records each
+//   the death card in a real match against bots ("Change loadout", a new primary; ten tries, each must pass, the
+//   board staying open across each respawn). --video records each
 //   path as an MP4 (Chrome's screencast, encoded by the system ffmpeg; best with --headed: a visible
 //   Chrome).
 // - MOUSE ONLY on the board: the Sidearm changes; a locked Finish is tried and says its level; a shut
@@ -110,12 +111,19 @@ async function fresh(size = [1366, 768], touch = false, video = '') {
   const rec = async () => {
     if (videos && video && !stop) stop = await recorder(page, video);
   };
+  /** Stop the recording now (`from`: cut what came before, in epoch seconds). */
+  const stopRec = async (from = 0) => {
+    if (!stop) return;
+    const end = stop;
+    stop = () => Promise.resolve();
+    await end(from);
+  };
   const close = async (from = 0) => {
     if (stop) await stop(from);
     await context.close();
   };
   page.__rec = rec;
-  return { context, page, errors, close, rec };
+  return { context, page, errors, close, rec, stopRec };
 }
 /** A fresh guest on Home. */
 async function home(size = [1366, 768], touch = false, video = '') {
@@ -252,48 +260,53 @@ if (!flag('death-only')) {
   await close();
 }
 if (flag('death')) {
-  // A real match against bots, the local player driven into fights (botplay) so it dies soon. The
-  // respawn comes RESPAWN_DELAY (4 s) after a death and closes a board opened while dead, so the two
-  // clicks race it: each death is one attempt, up to --death-tries (3).
-  const tries = Number(opt('death-tries') || 3);
-  const { page, close } = await fresh([1366, 768], false, 'path-4-death-card');
+  // A real match against bots, the local player driven into fights (botplay) so it dies soon. Each
+  // death is one try: the death card's "Change loadout", then a primary other than the one in use, at
+  // most 2 clicks; the respawn then comes while the board is open, and the board must still be there
+  // (the change applies at the next spawn); ‹ BACK returns to play for the next death. Every try must
+  // pass (--death-tries, 10). The video is the first try.
+  const tries = Number(opt('death-tries') || 10);
+  const { page, close, stopRec } = await fresh([1366, 768], false, 'path-4-death-card');
   await page.goto(`${base}/?autoplay=1&botplay=1&map=testrange&bots=9&mute=1&quality=low`);
   await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'live', null, { timeout: 180000 }).catch(() => {});
-  // Recording from the start of play (a death cannot be foreseen); the waits are cut from the video.
   await page.__rec?.();
+  let passed = 0;
+  let kept = 0;
+  let maxClicks = 0;
   let attempts = 0;
-  let wonAt = 0;
-  let last = 0;
-  while (attempts < tries && !wonAt) {
-    const died = await page.waitForFunction(() => document.querySelector('.hud-death.is-on .hud-death__loadout'), null, { timeout: 240000, polling: 100 }).then(() => true, () => false);
+  for (; attempts < tries; attempts++) {
+    const died = await page.waitForFunction(() => document.querySelector('.hud-death.is-on .hud-death__loadout'), null, { timeout: 180000, polling: 100 }).then(() => true, () => false);
     if (!died) break;
-    attempts++;
-    last = Date.now() / 1000;
+    const diedAt = Date.now() / 1000;
+    const target = (await kit(page)).primary === 'longbow' ? 'hammer' : 'longbow';
     const m = mouse(page, true);
+    let ok = false;
     try {
       await m.click('.hud-death__loadout');
-      await page.waitForSelector('.sh-card[data-id="longbow"]', { state: 'visible', timeout: 3000 });
-      const note = await text(page, '.sh-arsenal__note');
-      await m.click('.sh-card[data-id="longbow"]');
-      if ((await kit(page)).primary === 'longbow') {
-        wonAt = last;
-        counts.push(`from the death card: ${m.clicks} clicks (.hud-death__loadout, then the Longbow card), inside the 4 s respawn window on attempt ${attempts} of ${tries}`);
-        check('Path from the death card: the Longbow is the Primary in at most 2 clicks', m.clicks <= 2, `${m.clicks} clicks, attempt ${attempts}`);
-        check('Death card: the board over the match says "Applies at next spawn"', note === 'Applies at next spawn', String(note));
-      }
+      await page.waitForSelector(`.sh-card[data-id="${target}"]`, { state: 'visible', timeout: 5000 });
+      await m.click(`.sh-card[data-id="${target}"]`);
+      ok = (await kit(page)).primary === target;
     } catch {
-      // The respawn closed the board before the second click: the next death is the next attempt.
+      ok = false;
     }
+    maxClicks = Math.max(maxClicks, m.clicks);
+    // The respawn comes (4 s after the death) with the board open: it must stay.
     await page.waitForFunction(() => window.__bl.ctx.game.getLocalView?.()?.alive === true, null, { timeout: 15000 }).catch(() => {});
-    await sleep(700);
+    await sleep(800);
+    const open = (await panel(page)) === 'loadout';
+    if (open) kept++;
+    if (ok && m.clicks <= 2) passed++;
+    if (attempts === 0) {
+      await sleep(1200);
+      await stopRec(diedAt - 1.5);
+    }
+    if (open) await clickAt(page, '.sh-arsenal__back').catch(() => {});
+    await sleep(600);
   }
-  if (!wonAt) results.push(`${attempts ? 'FAIL' : 'SKIP'}  Path from the death card: ${attempts} deaths, the respawn closed the board before the second click each time`);
-  else {
-    // As before: the respawn closes a board opened while dead; the player is back in play with the Longbow.
-    check('Death card: the respawn closes the board, the Longbow in hand', (await panel(page)) === null && (await page.evaluate(() => window.__bl.ctx.game.getLocalState?.()?.weapons?.[0])) === 'longbow', String(await page.evaluate(() => JSON.stringify(window.__bl.ctx.game.getLocalState?.()?.weapons))));
-  }
-  await sleep(1200);
-  await close((wonAt || last) - 1.5);
+  counts.push(`from the death card: at most ${maxClicks} clicks; ${passed} of ${attempts} tries equipped the new primary; the board stayed open across ${kept} of ${attempts} respawns`);
+  check(`Path from the death card: ${tries} of ${tries} tries equip a new primary in at most 2 clicks`, attempts === tries && passed === tries, `${passed}/${attempts}`);
+  check('Death card: the respawn never closed the board (the change applies at the next spawn)', attempts > 0 && kept === attempts, `${kept}/${attempts}`);
+  await close();
 }
 if (flag('paths-only') || flag('death-only')) {
   console.log(results.join('\n'));

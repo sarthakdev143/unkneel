@@ -42,6 +42,7 @@ const DIRS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 
 /** The accent frame's draw-on (loadout.css sh-arsenal-draw), a little longer. */
 const DRAW_MS = 320;
 const MATCH_NOTE = 'Applies at next spawn';
+const BACK_IN_NOTE = 'You are back in the match. ‹ Back to play.';
 const sentence = (caps) => caps.charAt(0) + caps.slice(1).toLowerCase();
 
 /** Scrolls a sideways strip so the target stands inside it (the focus moves without scrolling). */
@@ -73,6 +74,8 @@ export function createLoadoutPanel(ctx, shell) {
   let tryFinish = null;
   let pendingFinish = null;
   let detailsOpen = false;
+  /** Opened while dead (the death card): the respawn leaves it open and lights the way back to play. */
+  let openedDead = false;
   let modelKey = '';
   const reduceMotion = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
   const spinRate = () => (reduceMotion && reduceMotion.matches ? 0 : 0.45);
@@ -242,7 +245,7 @@ export function createLoadoutPanel(ctx, shell) {
   const built = new Map();
   function wornFinish() {
     const p = profileOf();
-    return p && p.kind === 'account' ? p.equipped?.camo || 'stock' : 'stock';
+    return (p && p.equipped && p.equipped.camo) || 'stock';
   }
   const finishOnGun = () => tryFinish || pendingFinish || wornFinish();
   function modelOf(id, camo) {
@@ -500,6 +503,12 @@ export function createLoadoutPanel(ctx, shell) {
     modelKey = '';
     refreshHero();
   });
+  const offSpawn = ctx.events.on(EV.LOCAL_SPAWNED, () => {
+    if (!mounted || !inMatch || !openedDead) return;
+    openedDead = false;
+    setText(note, BACK_IN_NOTE);
+    setClass(back, 'is-cue', true);
+  });
   const off = ctx.events.on(EV.LOADOUT_CHANGED, (p) => {
     // An account's change goes into the slot in use, once that slot is known (a guest's slot 1 is
     // never sent); back to the saved copy, nothing is saved.
@@ -531,6 +540,8 @@ export function createLoadoutPanel(ctx, shell) {
       const state = ctx.app?.getState?.();
       setText(backWord, inMatch ? 'Back' : state === 'lobby' ? 'Room' : 'Home');
       setClass(el, 'sh-arsenal--match', inMatch);
+      openedDead = inMatch && ctx.game?.getLocalView?.()?.alive === false;
+      setClass(back, 'is-cue', false);
       viewport.hidden = inMatch;
       finish.hidden = inMatch;
       setText(note, inMatch ? MATCH_NOTE : '');
@@ -570,6 +581,7 @@ export function createLoadoutPanel(ctx, shell) {
       saver.flush();
       off();
       offProfile();
+      offSpawn();
       stage.dispose();
     },
   };

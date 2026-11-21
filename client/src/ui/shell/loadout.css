@@ -93,6 +93,12 @@
 .sh-arsenal__back:focus-visible {
   --edge: var(--sh-v-ink);
 }
+/* Back in the match behind the board (opened from the death card): the way back to play, in brass. */
+.sh-arsenal__back.is-cue {
+  --edge: var(--sh-v-accent);
+  --face: rgba(201, 166, 107, 0.14);
+  color: var(--sh-v-ink);
+}
 .sh-arsenal__title {
   margin: 0;
   padding-left: calc(18 * var(--u));

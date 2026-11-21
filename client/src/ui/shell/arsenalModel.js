@@ -87,12 +87,11 @@ export function detailRows(def) {
   return rows;
 }
 
-const signInUnset = (config) => !!config && config.google === '';
-
 /**
- * What a finish swatch shows and does for this player. The server lets accounts wear what they own
- * (one finish for every weapon, `equipped.camo`); a guest who reached a finish holds it but cannot
- * wear it, so it is not drawn as wearable, and is not drawn as a level still to reach either.
+ * What a finish swatch shows and does for this player. The server lets a profile wear what its level
+ * has unlocked (one finish for every weapon, `equipped.camo`), an account's or a guest's alike (it
+ * keeps both rows and their XP). A view that lists nothing owned for a guest (`held`) is still
+ * wearable: the server gates by level.
  * @param {{id: string, name: string, level: number}} unlock a camo
  * @param {any} profile @param {{google?: string}|null} config
  * @returns {{id: string, name: string, state: 'equipped'|'owned'|'held'|'locked', wearable: boolean, mark: ''|'check'|'lock'|'account', tag: string, note: string}}
@@ -105,14 +104,14 @@ export function finishView(unlock, profile, config) {
   const base = { id: unlock.id, name: unlock.name, state };
   if (state === 'equipped') return { ...base, wearable: true, mark: 'check', tag: '', note: '' };
   if (state === 'owned') return { ...base, wearable: true, mark: '', tag: '', note: '' };
-  if (state === 'held') return { ...base, wearable: false, mark: 'account', tag: '', note: signInUnset(config) ? 'Finishes need an account' : 'Sign in to wear it' };
+  if (state === 'held') return { ...base, wearable: true, mark: '', tag: '', note: '' };
   return { ...base, wearable: false, mark: 'lock', tag: String(unlock.level), note: `Unlocks at level ${unlock.level}` };
 }
 
-/** The strip's one line for a guest (who cannot wear a finish); '' for an account. */
+/** The strip's one quiet line: for a guest, where Google sign-in is set up, what signing in adds; else ''. */
 export function finishCaption(profile, config) {
   if (profile && profile.kind === 'account') return '';
-  return signInUnset(config) ? 'Finishes need an account' : 'Sign in to wear finishes';
+  return config && typeof config.google === 'string' && config.google !== '' ? 'Sign in to keep your progress on any device' : '';
 }
 
 /**
@@ -120,7 +119,7 @@ export function finishCaption(profile, config) {
  * the slot's default; a shut tab shows its default, something to level toward), the role of its
  * primary, the word under it and what a press on a shut one says.
  * @param {number} i @param {{profile: any, config: any, inUse: any, selected: number}} s
- * @returns {{state: 'open'|'held'|'locked', loadout: import('../../../../shared/types.js').Loadout, primary: string, role: string, tag: string, note: string}}
+ * @returns {{state: 'open'|'locked', loadout: import('../../../../shared/types.js').Loadout, primary: string, role: string, tag: string, note: string}}
  */
 export function tabView(i, { profile, config, inUse, selected }) {
   const state = slotStates(profile, config)[i].state;
@@ -128,10 +127,6 @@ export function tabView(i, { profile, config, inUse, selected }) {
   const loadout = state !== 'open' ? { ...LOADOUT_SLOT_DEFAULTS[i] } : i === selected ? sanitizeLoadout(inUse) : saved || { ...LOADOUT_SLOT_DEFAULTS[i] };
   const out = { state, loadout, primary: loadout.primary, role: primaryRole(loadout.primary), tag: '', note: '' };
   if (state === 'locked') return { ...out, tag: `Level ${LOADOUT_SLOT_LEVELS[i]}`, note: `Unlocks at level ${LOADOUT_SLOT_LEVELS[i]}` };
-  if (state === 'held') {
-    const unset = signInUnset(config);
-    return { ...out, tag: unset ? '' : 'Sign in', note: unset ? 'More loadouts need an account' : 'Sign in to keep more loadouts' };
-  }
   return out;
 }
 
