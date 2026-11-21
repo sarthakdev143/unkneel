@@ -5107,7 +5107,7 @@ getSoundIds() -> string[]
   to -40 dB (`ms`), centroid (`hz`) and the loudness a 200 Hz high-pass takes from it (`hp200`, at
   most 6 dB: nothing that matters lives only where laptop speakers stop). `samples.js` fetches WebM where the browser plays it
   (`canPlayType`), else the MP3, decodes with `decodeAudioData` (off the main thread), cuts a
-  decoder's leading silence (over 3 ms: MP3 priming) and installs the files as that id's variants in
+  decoder's leading silence (over 10 ms: MP3 priming; the build's own 3 ms stays) and installs the files as that id's variants in
   the bank (`bank.install`). Front ids (everything but the guns) load at the first gesture; the guns
   when a match starts loading (`APP_STATE` `loading`, again at `onMatchStart`), the loadout's two
   first, one file at a time; nothing is fetched twice. While an id's files are on their way its recipe

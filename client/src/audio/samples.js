@@ -10,8 +10,11 @@ import { SAMPLE_FILES } from './sampleFiles.js';
 
 /** Opus in WebM where the browser plays it, else the MP3 copy. */
 export const SAMPLE_FORMATS = Object.freeze(['webm', 'mp3']);
-/** Files are designed with their attack within 2 ms; a decoder's priming silence beyond this is cut. */
-export const LEAD_TRIM_SECONDS = 0.003;
+/**
+ * Files are built with 3 ms of silence before their attack (the codecs' pre-echo goes there);
+ * a decoder's priming silence beyond this (MP3: 20 ms or more) is cut.
+ */
+export const LEAD_TRIM_SECONDS = 0.01;
 const SILENT = 0.003; // -50 dBFS
 
 /** Ids that every screen may need: the interface, the hit feedback and the stingers. */

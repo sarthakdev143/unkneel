@@ -63,6 +63,8 @@ export const GUNS = {
     // the supersonic crack on top and the boom under it, hollow between
     eq: [['hishelf', 5000, 0.7, 3], ['peak', 90, 0.8, 4], ['peak', 700, 1, -4]], mech: 0, thump: [46, 0.1, 0.38],
     layer: ['bmg50', 0.03, 0.32, 0.55],
+    // the .50 BMG layer is clipped in its recording: room for the MP3 copy's overshoot
+    ceiling: 0.84,
   },
   bulwark: {
     src: 'hk53', takes: [0.315, 0.665, 1.28], tail: 1.805, splice: 0.075, len: 0.32, hold: 0.05, tau: 0.08, hp: 50,
@@ -97,6 +99,7 @@ function gunRecipe(weaponId, g) {
     rate: RATE.mono,
     sources: [g.src, ...(g.layer ? [g.layer[0]] : [])],
     lift: 0,
+    ceiling: g.ceiling,
     build(v, h) {
       const x = h.mono(g.src);
       const multi = g.takes.length >= 3;

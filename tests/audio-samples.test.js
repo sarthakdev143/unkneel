@@ -245,6 +245,9 @@ test('samples: a decoder\'s leading silence (MP3 priming) is cut; a file that st
   assert.equal(cut.getChannelData(1)[48], 0.5);
   const onTime = mk(Math.floor(LEAD_TRIM_SECONDS * 48000) - 10);
   assert.equal(trimLead(ac, onTime), onTime);
+  // the build puts 3 ms of silence before every file (the codec's pre-echo goes there): it stays
+  const padded = mk(Math.round(0.003 * 48000) + 30);
+  assert.equal(trimLead(ac, padded), padded, 'the lead the build puts there is not priming');
   const silent = ac.createBuffer(1, 100, 48000);
   assert.equal(trimLead(ac, silent), silent);
 });

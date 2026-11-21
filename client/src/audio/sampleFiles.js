@@ -10,7 +10,7 @@ export const SAMPLE_FILES = Object.freeze({
   'shot:warden': Object.freeze({ files: Object.freeze(['shot-warden-1', 'shot-warden-2', 'shot-warden-3']), v: 'c1f834c797', bytes: 32465, ms: 450, hz: 579, hp200: 1.6, sources: Object.freeze(['saiga308']) }),
   'shot:vesper': Object.freeze({ files: Object.freeze(['shot-vesper-1', 'shot-vesper-2', 'shot-vesper-3']), v: '4bc3d15d63', bytes: 19463, ms: 166, hz: 1183, hp200: 0.1, sources: Object.freeze(['mp5']) }),
   'shot:hammer': Object.freeze({ files: Object.freeze(['shot-hammer-1', 'shot-hammer-2', 'shot-hammer-3']), v: '76501ef21c', bytes: 42838, ms: 575, hz: 539, hp200: 2.8, sources: Object.freeze(['mossberg']) }),
-  'shot:longbow': Object.freeze({ files: Object.freeze(['shot-longbow-1', 'shot-longbow-2', 'shot-longbow-3']), v: '5d81bb2766', bytes: 60173, ms: 806, hz: 1953, hp200: 1.2, sources: Object.freeze(['sako', 'bmg50']) }),
+  'shot:longbow': Object.freeze({ files: Object.freeze(['shot-longbow-1', 'shot-longbow-2', 'shot-longbow-3']), v: '9455c88b69', bytes: 60245, ms: 821, hz: 1929, hp200: 1.1, sources: Object.freeze(['sako', 'bmg50']) }),
   'shot:bulwark': Object.freeze({ files: Object.freeze(['shot-bulwark-1', 'shot-bulwark-2', 'shot-bulwark-3']), v: 'e9d70d4c4d', bytes: 25250, ms: 256, hz: 1018, hp200: 1.9, sources: Object.freeze(['hk53']) }),
   'shot:p9': Object.freeze({ files: Object.freeze(['shot-p9-1', 'shot-p9-2', 'shot-p9-3']), v: '5ffbce0b1b', bytes: 21868, ms: 223, hz: 1965, hp200: 0.1, sources: Object.freeze(['m9mm']) }),
   'shot:judge': Object.freeze({ files: Object.freeze(['shot-judge-1', 'shot-judge-2', 'shot-judge-3']), v: '6d2c2c928a', bytes: 35359, ms: 315, hz: 1508, hp200: 0.4, sources: Object.freeze(['mag357']) }),
