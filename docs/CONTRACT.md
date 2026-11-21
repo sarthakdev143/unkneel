@@ -5209,7 +5209,7 @@ the menu flies this visit), its flyover fading in from a dark ground (its key ar
 play); the screen's own loop pauses under them (`COVERING_PANELS`). Join, sign-in and unlock
 are small centred dialogs; the pause menu stands on the match itself (above). Every dialog and page is capped to the viewport (`min-height: 0` on the dialog so `max-height: 100%` can win). The scrolling region of a small dialog, its body, is `.sh-scroll` (Settings and Controls scroll their rows in their own window, above; Profile and Loadout fit the screen, and below 1000 px wide scroll as one column): the body scrolls, a 2px hairline scrollbar, and a bottom fade only while `.is-more` (more content sits below), so the last row is whole at the end. Neither uses `backdrop-filter`.
 Every open / close emits `UI_PANEL_CHANGED {panel, blocking}`. `LOCAL_SPAWNED`
-closes `loadout` if it was opened while dead and the player has not used it since (`keepOnSpawn`: a press or a key on it; a board in use is never closed under the player, who goes back to play with ‹ BACK or Esc). Closing the last panel during a match emits
+closes `loadout` if it was opened while dead. Closing the last panel during a match emits
 `UI_REQUEST_POINTER_LOCK` when the close came from a click or key press and, while a panel is
 open over a match, `ctx.engine.screenFx.setBlur(1)` is allowed, except under the pause menu, Settings and Controls (`model.panelBackdrop(panel)`: those three have neither the shell's scrim nor the blur, so the match stays clearly in view; every other panel has both) (the shell's one engine call; it also
 reads `ctx.engine.getQuality()` for the loadout stage's caps). Whenever its root screen changes the

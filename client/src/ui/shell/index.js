@@ -358,8 +358,7 @@ export function createShell() {
         chatOpen = !!p.open;
       });
       on(EV.LOCAL_SPAWNED, () => {
-        // Opened while dead and left alone: back to play. One the player is using stays (keepOnSpawn).
-        if (top() === 'loadout' && loadoutOpenedDead && inMatch() && !panels.loadout?.keepOnSpawn?.()) closePanel(false);
+        if (top() === 'loadout' && loadoutOpenedDead && inMatch()) closePanel(false);
       });
       on(EV.TOAST, (p) => notices.push(p.text, p.kind, p.ms));
       // The first PROFILE of an account: its saved slot goes in use when this browser's kit is none of them.

@@ -398,18 +398,3 @@ test('the death card door to the board reads as a button at first sight: a frame
   assert.match(before[1], /clip-path:\s*polygon\(var\(--notch\) 0, 100% 0, 100% 100%, 0 100%, 0 var\(--notch\)\)/);
   assert.match(sheet, /\.hud-death__loadout\s*\{[^}]*--notch:\s*calc\(var\(--hud-px\) \* 10\)/);
 });
-
-test('arsenal over a match: a board the player is using is not closed under them by the respawn (keepOnSpawn); an untouched one is', opts, async () => {
-  await withBoard({ inMatch: true, state: 'live' }, async ({ dom, panel, q }) => {
-    assert.equal(panel.keepOnSpawn(), false, 'opened from the death card and not touched: the respawn closes it, as before');
-    dom.tap(card(q, 'longbow'));
-    assert.equal(panel.keepOnSpawn(), true, 'a press on it: it stays');
-    panel.hide();
-    panel.show();
-    assert.equal(panel.keepOnSpawn(), false, 'a new visit starts untouched');
-    dom.press('ArrowRight');
-    assert.equal(panel.keepOnSpawn(), true, 'a key counts too');
-  });
-  const src = readFileSync(new URL('../client/src/ui/shell/index.js', import.meta.url), 'utf8');
-  assert.match(src, /LOCAL_SPAWNED[\s\S]{0,200}keepOnSpawn/, 'the shell asks the board before closing it on a respawn');
-});

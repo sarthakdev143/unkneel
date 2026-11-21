@@ -60,6 +60,21 @@ async function recorder(page, name) {
     frames.push({ file, t: f.metadata.timestamp });
     cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => {});
   });
+  // The screencast draws no cursor: while recording, a dot follows the mouse and shrinks on a press, so
+  // the video shows where each click lands (pointer-events: none, so it never takes a click itself).
+  await page.evaluate(() => {
+    if (document.getElementById('loadout-v4-cursor')) return;
+    const dot = document.createElement('div');
+    dot.id = 'loadout-v4-cursor';
+    dot.style.cssText = 'position:fixed;left:-40px;top:-40px;width:20px;height:20px;margin:-10px 0 0 -10px;border:2px solid #fff;border-radius:50%;background:rgba(201,166,107,0.5);box-shadow:0 0 0 1px rgba(0,0,0,0.7);pointer-events:none;z-index:2147483647;transition:transform 0.12s';
+    document.documentElement.append(dot);
+    addEventListener('mousemove', (e) => {
+      dot.style.left = `${e.clientX}px`;
+      dot.style.top = `${e.clientY}px`;
+    }, true);
+    addEventListener('mousedown', () => (dot.style.transform = 'scale(0.55)'), true);
+    addEventListener('mouseup', () => (dot.style.transform = ''), true);
+  });
   await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 85, everyNthFrame: 1 });
   /** @param {number} [from] seconds since the epoch: the frames before it are left out (a long wait). */
   return async (from = 0) => {
@@ -179,7 +194,7 @@ async function toLongbow(page, door, name, quick = false) {
   await m.click(door);
   const opened = await page.waitForSelector('.sh-card[data-id="longbow"]', { state: 'visible', timeout: 15000 }).then(() => true, () => false);
   if (!opened) {
-    const why = await page.evaluate(() => ({ state: window.__bl.ctx.app.getState(), panel: window.__bl.ctx.shell.getPanel(), alive: window.__bl.ctx.game.getLocalView?.()?.alive, events: (window.__lv4Events || []).slice(-8) }));
+    const why = await page.evaluate(() => ({ state: window.__bl.ctx.app.getState(), panel: window.__bl.ctx.shell.getPanel(), alive: window.__bl.ctx.game.getLocalView?.()?.alive }));
     check(`Path ${name}: the door opens the board`, false, JSON.stringify(why));
     return { note: null };
   }
@@ -237,34 +252,48 @@ if (!flag('death-only')) {
   await close();
 }
 if (flag('death')) {
+  // A real match against bots, the local player driven into fights (botplay) so it dies soon. The
+  // respawn comes RESPAWN_DELAY (4 s) after a death and closes a board opened while dead, so the two
+  // clicks race it: each death is one attempt, up to --death-tries (3).
+  const tries = Number(opt('death-tries') || 3);
   const { page, close } = await fresh([1366, 768], false, 'path-4-death-card');
   await page.goto(`${base}/?autoplay=1&botplay=1&map=testrange&bots=9&mute=1&quality=low`);
   await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'live', null, { timeout: 180000 }).catch(() => {});
-  // Recording from the start of play (a death cannot be foreseen); the wait is cut from the video.
+  // Recording from the start of play (a death cannot be foreseen); the waits are cut from the video.
   await page.__rec?.();
-  await page.evaluate(() => {
-    window.__lv4Events = [];
-    const ev = window.__bl.ctx.events;
-    for (const n of ['ui:openpanel', 'ui:panelchanged', 'local:spawned', 'local:died']) ev.on(n, (p) => window.__lv4Events.push([n, JSON.stringify(p).slice(0, 60), Math.round(performance.now())]));
-  });
-  const died = await page.waitForFunction(() => document.querySelector('.hud-death.is-on .hud-death__loadout'), null, { timeout: 240000, polling: 100 }).then(() => true, () => false);
-  const diedAt = Date.now() / 1000;
-  if (!died) results.push('SKIP  Path from the death card: nobody killed the player in 240 s');
-  else {
-    // The respawn is RESPAWN_DELAY (4 s) after the death, and it closes a board opened while dead: the
-    // player acts at once.
-    const { note } = await toLongbow(page, '.hud-death__loadout', 'from the death card', true);
-    check('Death card: the board over the match says "Applies at next spawn"', note === 'Applies at next spawn', String(note));
-    // The respawn comes; a board the player is using stays (keepOnSpawn), and ‹ BACK goes back to play.
+  let attempts = 0;
+  let wonAt = 0;
+  let last = 0;
+  while (attempts < tries && !wonAt) {
+    const died = await page.waitForFunction(() => document.querySelector('.hud-death.is-on .hud-death__loadout'), null, { timeout: 240000, polling: 100 }).then(() => true, () => false);
+    if (!died) break;
+    attempts++;
+    last = Date.now() / 1000;
+    const m = mouse(page, true);
+    try {
+      await m.click('.hud-death__loadout');
+      await page.waitForSelector('.sh-card[data-id="longbow"]', { state: 'visible', timeout: 3000 });
+      const note = await text(page, '.sh-arsenal__note');
+      await m.click('.sh-card[data-id="longbow"]');
+      if ((await kit(page)).primary === 'longbow') {
+        wonAt = last;
+        counts.push(`from the death card: ${m.clicks} clicks (.hud-death__loadout, then the Longbow card), inside the 4 s respawn window on attempt ${attempts} of ${tries}`);
+        check('Path from the death card: the Longbow is the Primary in at most 2 clicks', m.clicks <= 2, `${m.clicks} clicks, attempt ${attempts}`);
+        check('Death card: the board over the match says "Applies at next spawn"', note === 'Applies at next spawn', String(note));
+      }
+    } catch {
+      // The respawn closed the board before the second click: the next death is the next attempt.
+    }
     await page.waitForFunction(() => window.__bl.ctx.game.getLocalView?.()?.alive === true, null, { timeout: 15000 }).catch(() => {});
-    await sleep(600);
-    check('Death card: respawned, the board in use is still open', (await panel(page)) === 'loadout', String(await panel(page)));
-    if ((await panel(page)) === 'loadout') await clickAt(page, '.sh-arsenal__back');
-    await sleep(600);
-    check('Death card: ‹ BACK goes back to play, the Longbow in hand', (await panel(page)) === null && (await page.evaluate(() => window.__bl.ctx.game.getLocalState?.()?.weapons?.[0])) === 'longbow', String(await page.evaluate(() => JSON.stringify(window.__bl.ctx.game.getLocalState?.()?.weapons))));
+    await sleep(700);
   }
-  await sleep(1500);
-  await close(diedAt - 1.5);
+  if (!wonAt) results.push(`${attempts ? 'FAIL' : 'SKIP'}  Path from the death card: ${attempts} deaths, the respawn closed the board before the second click each time`);
+  else {
+    // As before: the respawn closes a board opened while dead; the player is back in play with the Longbow.
+    check('Death card: the respawn closes the board, the Longbow in hand', (await panel(page)) === null && (await page.evaluate(() => window.__bl.ctx.game.getLocalState?.()?.weapons?.[0])) === 'longbow', String(await page.evaluate(() => JSON.stringify(window.__bl.ctx.game.getLocalState?.()?.weapons))));
+  }
+  await sleep(1200);
+  await close((wonAt || last) - 1.5);
 }
 if (flag('paths-only') || flag('death-only')) {
   console.log(results.join('\n'));

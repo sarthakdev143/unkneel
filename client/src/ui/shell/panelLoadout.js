@@ -479,11 +479,6 @@ export function createLoadoutPanel(ctx, shell) {
     if (next >= 0) move(live[next].node);
   }
   el.addEventListener('keydown', onKey);
-  // A board the player is using (a press, a key since it opened) is not closed under them by a respawn
-  // (the shell asks keepOnSpawn); one opened from the death card and left alone still is.
-  let engaged = false;
-  el.addEventListener('pointerdown', () => (engaged = true));
-  el.addEventListener('keydown', () => (engaged = true));
   // Focus moves the hero: a card shows itself; anything else, the primary in use.
   el.addEventListener('focusin', () => refreshHero());
   // The focus leaves the page (a click on nothing): the hero goes back to the primary in use.
@@ -520,10 +515,8 @@ export function createLoadoutPanel(ctx, shell) {
   return {
     el,
     focusTarget,
-    keepOnSpawn: () => engaged,
     show() {
       mounted = true;
-      engaged = false;
       opening = true;
       requestAnimationFrame(() => (opening = false));
       for (const scroller of [...scrollers, strip, swatchRow]) {
