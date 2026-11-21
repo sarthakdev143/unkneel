@@ -5101,19 +5101,24 @@ getSoundIds() -> string[]
   `tools/sfx/build.mjs` makes them from CC0 recordings (`tools/sfx/sources.mjs`; each licence read on
   its source page, listed in `client/public/audio/LICENSES.md`), normalised to the momentary loudness
   of the synthesised sound each replaces (so `WEAPON_LEVEL` alone keeps the balance between guns),
-  peaks at -1 dBFS or lower, a fade on every cut and 3 ms of silence before it (the codecs smear a
+  built to peak at -1 dBFS or lower (the lossy copies overshoot a little: decoded, every Opus and MP3
+  file stays under -0.3 dBFS), a fade on every cut and 3 ms of silence before it (the codecs smear a
   transient a little ahead of itself), encoded as Opus in WebM with an MP3 copy; the table holds
   each id's files, a version stamp of their bytes (`?v=`), their size, and the first variant's length
   to -40 dB (`ms`), centroid (`hz`) and the loudness a 200 Hz high-pass takes from it (`hp200`, at
   most 6 dB: nothing that matters lives only where laptop speakers stop). `samples.js` fetches WebM where the browser plays it
   (`canPlayType`), else the MP3, decodes with `decodeAudioData` (off the main thread), cuts a
   decoder's leading silence (over 10 ms: MP3 priming; the build's own 3 ms stays) and installs the files as that id's variants in
-  the bank (`bank.install`). Front ids (everything but the guns) load at the first gesture; the guns
-  when a match starts loading (`APP_STATE` `loading`, again at `onMatchStart`), the loadout's two
-  first, one file at a time; nothing is fetched twice. While an id's files are on their way its recipe
-  is not rendered in the background (`deferred`); a light one still renders on demand, so the first
-  click is never silent. A file that neither format can give hands the id back to its recipe
-  (`bank.release`). Without a document (Node) everything stays synthesised. The debug command
+  the bank (`bank.install`). Everything starts loading at the first gesture, or after `MENU_IDLE_MS`
+  (3 s) on the menu without one (only fetched and decoded: nothing plays), in `sampleOrder`: the
+  loadout's two guns, then everything but the guns, then the other guns; `LOAD_CONCURRENCY` (3) ids at
+  a time, each id's files together, each request (fetch, body, decode) abandoned and aborted after
+  `REQUEST_TIMEOUT_MS` (8 s). A match load (`APP_STATE` `loading`, again at `onMatchStart`) moves the
+  guns, the loadout's first, ahead of whatever still waits (`load(ids, {urgent})`); nothing is fetched
+  twice. While an id's files are on their way (`deferred`) its recipe still renders its first variant
+  in the background (the siblings wait), so a gun is never silent: a light id renders on demand, and
+  `pickVariant` repeats the one ready variant rather than pick one that is not. A file that neither
+  format can give in time hands the id back to its recipe (`bank.release`: the siblings render too). Without a document (Node) everything stays synthesised. The debug command
   `audio.voices` names the sound on each sounding strip (`id`). The files are public
   assets: nothing in index.html names or preloads them (tests/audio-samples: at most 512 KB in one
   format, 1.2 MB in both).
@@ -5142,7 +5147,7 @@ getSoundIds() -> string[]
 | every frame | heartbeat + master muffling below 35 hp from `LocalView.health`; breathing below `BREATH_FROM` (35%) stamina from `getLocalState()` (`stamina`, `winded`; a full pool when nobody is alive), louder and quicker as the pool empties (`breathing()`, mix.js), and one `gasp` when `winded` turns true |
 | `SETTINGS_CHANGED` | volumes, mute |
 
-Budgets: ≤ 32 voices (`pickVoice`: a free strip, else the lowest priority sounding that is not above the newcomer's and of those the quietest, so footsteps, shots, hit feedback, reloads and grenades take a casing's or an impact's strip first and a newcomer of the same priority only takes a quieter one), `init` ≤ 200 ms, `update` ≤ 0.2 ms. Reads:
+Budgets: ≤ 32 voices (`pickVoice`: a free strip, else the lowest priority sounding that is not above the newcomer's and of those the quietest, so footsteps, shots near and far (the distant report outranks impacts and casings, `CATEGORY` priority 4 against 3 and 1), hit feedback, reloads and grenades take a casing's or an impact's strip first and a newcomer of the same priority only takes a quieter one), `init` ≤ 200 ms, `update` ≤ 0.2 ms. Reads:
 `ctx.engine.camera`, `ctx.game.getLocalView()`, `ctx.game.getLocalState()`, `ctx.game.getRemotePlayer(id)`,
 `ctx.world`, `ctx.mapDef`, `ctx.settings`.
 

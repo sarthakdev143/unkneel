@@ -133,6 +133,18 @@ test('graph: footsteps, enemy shots, hit markers, reloads and grenades are never
   }
 });
 
+test('graph: a far enemy shot (its distant report) is never dropped for the impacts around it', () => {
+  const { ac, graph, buffer } = rig();
+  const C = CATEGORY;
+  assert.ok(C.distant.prio > C.impact.prio && C.distant.prio > C.shell.prio, 'enemy fire outranks impacts and casings');
+  for (let i = 0; i < ONE_SHOT_VOICES; i++) assert.ok(graph.start(buffer(5), 'impacts', 0, 0.5, 1, 22000, 0, C.impact.prio, true, 0, 0, -5, 0) >= 0);
+  ac.currentTime = 0.01;
+  const before = graph.voices.map((v) => v.prio);
+  const idx = graph.start(buffer(0.5), C.distant.bus, ac.currentTime, 0.05, 1, 3000, 0, C.distant.prio, true, 80, 0, 0, 0);
+  assert.ok(idx >= 0, 'a quiet report still gets a strip');
+  assert.equal(before[idx], C.impact.prio, 'an impact gave it up');
+});
+
 test('graph: a strip is freed when its sound can no longer be heard', () => {
   // fall table: below 0, -6, ... -54 dB of full scale after these seconds
   const fall = Float32Array.from([0, 0.02, 0.04, 0.06, 0.08, 0.1, 0.15, 0.2, 0.31, 0.325]);

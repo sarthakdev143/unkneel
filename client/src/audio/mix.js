@@ -77,7 +77,8 @@ export function masterVolume(settings, hidden = false) {
 export const CATEGORY = Object.freeze({
   // a shot's reverb send is its tail: the engine's reverb is the one sustained voice every round feeds
   shot: { bus: 'weapons', gain: 0.8, ref: 8, max: 120, rolloff: 0.45, send: 0.62, prio: 9, pitchVar: 0.018, gainVar: 0.07, air: 1 },
-  distant: { bus: 'weapons', gain: 0.3, ref: 60, max: 420, rolloff: 0.8, send: 0.5, prio: 3, pitchVar: 0.04, gainVar: 0.12, air: 0.25 },
+  // a far enemy shot is information, like a footstep: above impacts and casings
+  distant: { bus: 'weapons', gain: 0.3, ref: 60, max: 420, rolloff: 0.8, send: 0.5, prio: 4, pitchVar: 0.04, gainVar: 0.12, air: 0.25 },
   mech: { bus: 'foley', gain: 0.28, ref: 1.5, max: 22, rolloff: 1.2, send: 0.1, prio: 5, pitchVar: 0.025, gainVar: 0.1, air: 1 },
   step: { bus: 'foley', gain: 0.3, ref: 3, max: 32, rolloff: 0.7, send: 0.12, prio: 4, pitchVar: 0.05, gainVar: 0.14, air: 1 },
   land: { bus: 'foley', gain: 0.35, ref: 3, max: 32, rolloff: 0.7, send: 0.12, prio: 5, pitchVar: 0.04, gainVar: 0.1, air: 1 },

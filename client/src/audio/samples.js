@@ -1,10 +1,12 @@
 // Recorded sounds (CONTRACT 9.11): the catalogue ids listed in sampleFiles.js are played from
 // recorded, processed files in client/public/audio/ instead of their synthesised recipes. Each
 // id's files are fetched and decoded (decodeAudioData decodes off the main thread) and installed
-// into the sound bank as that id's variants; the synthesised recipe stays as the fallback, used
-// only when a file can neither be fetched nor decoded. The interface, hit and stinger sounds load
-// at the first gesture; the guns load when a match starts loading, the player's loadout first,
-// so nothing is fetched or decoded during play.
+// into the sound bank as that id's variants. Until then the synthesised recipe plays (its first
+// variant at least: a gun is never silent), and for good when a file can neither be fetched nor
+// decoded in time. Everything starts loading at the first gesture, or when the menu has been idle
+// a few seconds: the player's loadout guns first, then the interface, hits and stingers, then the
+// other guns, a few ids at a time, each request with a timeout; a match load moves the guns to the
+// front of whatever is still waiting.
 
 import { SAMPLE_FILES } from './sampleFiles.js';
 
@@ -17,6 +19,11 @@ export const SAMPLE_FORMATS = Object.freeze(['webm', 'mp3']);
 export const LEAD_TRIM_SECONDS = 0.01;
 const SILENT = 0.003; // -50 dBFS
 
+/** Ids loaded at once (each id's files together). */
+export const LOAD_CONCURRENCY = 3;
+/** A request (fetch, body and decode) that takes longer than this is abandoned (and aborted). */
+export const REQUEST_TIMEOUT_MS = 8000;
+
 /** Ids that every screen may need: the interface, the hit feedback and the stingers. */
 export function frontSampleIds(table = SAMPLE_FILES) {
   return Object.keys(table).filter((id) => !id.startsWith('shot:'));
@@ -27,6 +34,13 @@ export function gunSampleIds(first = [], table = SAMPLE_FILES) {
   const all = Object.keys(table).filter((id) => id.startsWith('shot:'));
   const lead = first.map((w) => `shot:${w}`).filter((id) => all.includes(id));
   return [...lead, ...all.filter((id) => !lead.includes(id))];
+}
+
+/** Everything, in loading order: the loadout's guns, then the front ids, then the other guns. */
+export function sampleOrder(loadout = [], table = SAMPLE_FILES) {
+  const guns = gunSampleIds(loadout, table);
+  const own = loadout.map((w) => `shot:${w}`).filter((id) => guns.includes(id));
+  return [...own, ...frontSampleIds(table), ...guns.filter((id) => !own.includes(id))];
 }
 
 /**
@@ -88,6 +102,8 @@ export function trimLead(ac, buf) {
  *   fetchImpl?: (url: string) => Promise<any>,
  *   canPlayType?: ((type: string) => string)|null,
  *   onError?: (err: any) => void,
+ *   timeoutMs?: number,
+ *   concurrency?: number,
  * }} deps
  */
 export function createSamples(deps) {
@@ -98,17 +114,35 @@ export function createSamples(deps) {
   const onError = deps.onError || (() => {});
   const first = pickFormat(deps.canPlayType ?? null);
   const formats = first === 'webm' ? SAMPLE_FORMATS : ['mp3'];
-  /** @type {Map<string, Promise<boolean>>} */
+  const timeoutMs = deps.timeoutMs ?? REQUEST_TIMEOUT_MS;
+  const concurrency = deps.concurrency ?? LOAD_CONCURRENCY;
+  /** @type {Map<string, {promise: Promise<boolean>, resolve: (ok: boolean) => void}>} */
   const jobs = new Map();
   /** @type {Map<string, 'loading'|'ready'|'failed'>} */
   const state = new Map();
+  /** @type {string[]} ids waiting for a slot, the next first */
+  const waiting = [];
+  let running = 0;
   let disposed = false;
 
-  async function fetchDecode(file, ext, v) {
-    const res = await doFetch(`${base}${file}.${ext}?v=${v}`);
-    if (!res || !res.ok) throw new Error(`audio file ${file}.${ext}: HTTP ${res ? res.status : 'none'}`);
-    const data = await res.arrayBuffer();
-    return trimLead(ac, await decodeWith(ac, data));
+  /** Fetch, read and decode one file, abandoned (the request aborted) after timeoutMs. */
+  function fetchDecode(file, ext, v) {
+    const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    const work = (async () => {
+      const res = await doFetch(`${base}${file}.${ext}?v=${v}`, ctl ? { signal: ctl.signal } : undefined);
+      if (!res || !res.ok) throw new Error(`audio file ${file}.${ext}: HTTP ${res ? res.status : 'none'}`);
+      const data = await res.arrayBuffer();
+      return trimLead(ac, await decodeWith(ac, data));
+    })();
+    work.catch(() => {}); // settles after the timeout won: not an unhandled rejection
+    let timer = 0;
+    const late = new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        if (ctl) ctl.abort();
+        reject(new Error(`audio file ${file}.${ext}: no answer in ${timeoutMs} ms`));
+      }, timeoutMs);
+    });
+    return Promise.race([work, late]).finally(() => clearTimeout(timer));
   }
 
   async function loadOne(id) {
@@ -117,9 +151,8 @@ export function createSamples(deps) {
     state.set(id, 'loading');
     for (const ext of formats) {
       try {
-        const buffers = [];
-        // one file after another: a burst of parallel decodes would compete with the page
-        for (const f of entry.files) buffers.push(await fetchDecode(f, ext, entry.v));
+        // an id's files together (three or four small requests)
+        const buffers = await Promise.all(entry.files.map((f) => fetchDecode(f, ext, entry.v)));
         if (disposed) return false;
         bank.install(id, buffers);
         state.set(id, 'ready');
@@ -135,25 +168,48 @@ export function createSamples(deps) {
     return false;
   }
 
+  function pump() {
+    while (!disposed && running < concurrency && waiting.length > 0) {
+      const id = waiting.shift();
+      running++;
+      loadOne(id)
+        .catch(() => false)
+        .then((ok) => {
+          running--;
+          jobs.get(id).resolve(ok);
+          pump();
+        });
+    }
+  }
+
   return {
     format: first,
     /**
-     * Load these ids (in order, one at a time), once each. Resolves when all have settled.
-     * @param {string[]} ids
+     * Load these ids, once each, in this order, `concurrency` ids at a time. `urgent`: ahead of
+     * every id still waiting (those of them already waiting move up too). Resolves when all have
+     * settled (loaded, or handed back to their recipes).
+     * @param {string[]} ids @param {{urgent?: boolean}} [o]
      */
-    load(ids) {
+    load(ids, o = {}) {
       const list = ids.filter((id) => table[id]);
-      let chain = Promise.resolve(true);
-      const mine = [];
+      const add = [];
       for (const id of list) {
         if (!jobs.has(id)) {
-          const job = chain.then(() => (disposed ? false : loadOne(id)));
-          jobs.set(id, job);
-          chain = job.catch(() => false);
+          let resolve = () => {};
+          const promise = new Promise((r) => {
+            resolve = r;
+          });
+          jobs.set(id, { promise, resolve });
+          add.push(id);
+        } else if (o.urgent && waiting.includes(id)) {
+          waiting.splice(waiting.indexOf(id), 1);
+          add.push(id);
         }
-        mine.push(jobs.get(id));
       }
-      return Promise.all(mine).then(() => undefined);
+      if (o.urgent) waiting.unshift(...add);
+      else waiting.push(...add);
+      pump();
+      return Promise.all(list.map((id) => jobs.get(id).promise)).then(() => undefined);
     },
     /** 'loading' | 'ready' | 'failed' | undefined (never asked for). */
     state: (id) => state.get(id),
@@ -164,6 +220,7 @@ export function createSamples(deps) {
     },
     dispose() {
       disposed = true;
+      waiting.length = 0;
     },
   };
 }

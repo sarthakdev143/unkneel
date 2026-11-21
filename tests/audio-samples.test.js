@@ -10,7 +10,9 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WEAPON_LIST } from '../shared/weapons.js';
 import { SAMPLE_FILES } from '../client/src/audio/sampleFiles.js';
-import { createSamples, frontSampleIds, gunSampleIds, pickFormat, trimLead, LEAD_TRIM_SECONDS } from '../client/src/audio/samples.js';
+import {
+  createSamples, frontSampleIds, gunSampleIds, sampleOrder, pickFormat, trimLead, LEAD_TRIM_SECONDS, LOAD_CONCURRENCY, REQUEST_TIMEOUT_MS,
+} from '../client/src/audio/samples.js';
 import { createBank } from '../client/src/audio/bank.js';
 import { buildCatalogue } from '../client/src/audio/synth/catalogue.js';
 import { SOURCES } from '../tools/sfx/sources.mjs';
@@ -127,7 +129,7 @@ test('samples: nothing that matters lives only under 200 Hz (a laptop speaker wo
   }
 });
 
-test('samples: the front ids are everything but the guns; the guns load the loadout first', () => {
+test('samples: the loading order: the loadout\'s guns, then the interface, hits and stingers, then the other guns', () => {
   const front = frontSampleIds();
   assert.ok(front.includes('ui:click') && front.includes('hit:head') && front.includes('sting:victory'));
   assert.ok(!front.some((id) => id.startsWith('shot:')));
@@ -135,6 +137,13 @@ test('samples: the front ids are everything but the guns; the guns load the load
   assert.deepEqual(guns.slice(0, 2), ['shot:bulwark', 'shot:judge']);
   assert.equal(guns.length, 8);
   assert.equal(new Set(guns).size, 8);
+  const order = sampleOrder(['bulwark', 'judge']);
+  assert.deepEqual(order.slice(0, 2), ['shot:bulwark', 'shot:judge']);
+  assert.deepEqual(order.slice(2, 2 + front.length), front);
+  assert.deepEqual(order.slice(2 + front.length), guns.slice(2));
+  assert.equal(new Set(order).size, Object.keys(SAMPLE_FILES).length, 'every id, once');
+  assert.ok(REQUEST_TIMEOUT_MS >= 3000 && REQUEST_TIMEOUT_MS <= 15000, 'a stalled request gives up in seconds');
+  assert.ok(LOAD_CONCURRENCY >= 2 && LOAD_CONCURRENCY <= 4, 'a few at a time');
 });
 
 test('samples: Opus in WebM where the browser plays it, else MP3', () => {
@@ -231,6 +240,77 @@ test('samples: a file Opus cannot give falls back to the MP3; with neither, the 
   assert.deepEqual(g.urls, ['audio/ui-click-1.mp3?v=aaa', 'audio/ui-click-2.mp3?v=aaa']);
 });
 
+/** A fetch whose answers take `ms` (or never come for the files named in `stall`), counting what is in flight. */
+function slowFetch(ms, { stall = [] } = {}) {
+  const out = { urls: [], inFlight: 0, maxInFlight: 0 };
+  out.fn = (url, init) => {
+    out.urls.push(url);
+    out.inFlight++;
+    out.maxInFlight = Math.max(out.maxInFlight, out.inFlight);
+    return new Promise((resolve, reject) => {
+      if (stall.some((m) => url.includes(m))) {
+        // never answers: only an abort ends it
+        init?.signal?.addEventListener?.('abort', () => {
+          out.inFlight--;
+          reject(new Error('aborted'));
+        });
+        return;
+      }
+      setTimeout(() => {
+        out.inFlight--;
+        const ext = url.split('?')[0].split('.').pop().padEnd(4, ' ');
+        const bytes = new Uint8Array([...ext].map((c) => c.charCodeAt(0)).concat([0, 0]));
+        resolve({ ok: true, arrayBuffer: async () => bytes.buffer });
+      }, ms);
+    });
+  };
+  return out;
+}
+const BIG = Object.freeze({
+  'shot:kr7': { files: ['k1', 'k2', 'k3'], v: 'a' },
+  'shot:warden': { files: ['w1', 'w2', 'w3'], v: 'a' },
+  'shot:vesper': { files: ['v1', 'v2', 'v3'], v: 'a' },
+  'shot:hammer': { files: ['h1', 'h2', 'h3'], v: 'a' },
+  'shot:judge': { files: ['j1', 'j2', 'j3'], v: 'a' },
+});
+
+test('samples: on a slow network the files come in parallel (a few ids at a time), and an urgent id jumps the queue', async () => {
+  const { ac } = fakeAc();
+  const bank = createBank({ useWorker: false, deferred: Object.keys(BIG) });
+  const f = slowFetch(30);
+  const installed = [];
+  const install = bank.install.bind(bank);
+  bank.install = (id, b) => {
+    installed.push(id);
+    return install(id, b);
+  };
+  const s = createSamples({ ac, bank, table: BIG, fetchImpl: f.fn, canPlayType: () => 'probably' });
+  const all = s.load(['shot:kr7', 'shot:warden', 'shot:vesper', 'shot:hammer']);
+  const urgent = s.load(['shot:judge'], { urgent: true });
+  await all;
+  await urgent;
+  assert.ok(f.maxInFlight > 3, `requests overlap (${f.maxInFlight} at once)`);
+  assert.ok(f.maxInFlight <= LOAD_CONCURRENCY * 3, `but only ${LOAD_CONCURRENCY} ids at a time (${f.maxInFlight} at once)`);
+  assert.ok(installed.indexOf('shot:judge') < installed.indexOf('shot:hammer'), `the urgent id went ahead of the queued one (${installed.join(', ')})`);
+  assert.equal(s.stats().ready, 5);
+});
+
+test('samples: a request that never answers gives up after the timeout, the recipe takes over, and the others still load', { timeout: 20000 }, async () => {
+  const { ac } = fakeAc();
+  const bank = createBank({ useWorker: false, deferred: Object.keys(BIG) });
+  const f = slowFetch(5, { stall: ['k2.'] });
+  const errors = [];
+  const s = createSamples({ ac, bank, table: BIG, fetchImpl: f.fn, canPlayType: () => 'probably', timeoutMs: 60, onError: (e) => errors.push(e) });
+  const t0 = Date.now();
+  await s.load(['shot:kr7', 'shot:warden', 'shot:vesper', 'shot:hammer', 'shot:judge']);
+  assert.ok(Date.now() - t0 < 2000, 'settled in time, not hung');
+  assert.equal(s.state('shot:kr7'), 'failed', 'both copies of one of its files stalled');
+  assert.equal(bank.get('shot:kr7').deferred, false, 'released: its recipe renders all its variants again');
+  for (const id of ['shot:warden', 'shot:vesper', 'shot:hammer', 'shot:judge']) assert.equal(s.state(id), 'ready', `${id} was not held up`);
+  assert.equal(errors.length, 1);
+  assert.equal(f.inFlight, 0, 'the stalled requests were aborted');
+});
+
 test('samples: a decoder\'s leading silence (MP3 priming) is cut; a file that starts on time is left alone', () => {
   const { ac } = fakeAc();
   const mk = (lead) => {
@@ -252,33 +332,30 @@ test('samples: a decoder\'s leading silence (MP3 priming) is cut; a file that st
   assert.equal(trimLead(ac, silent), silent);
 });
 
-test('bank: a deferred id is left out of the background render until it is released', async () => {
+test('bank: a deferred id still renders its first variant (a gun is never silent); its siblings wait for the file', async () => {
   const bank = createBank({ useWorker: false, deferred: ['shot:kr7', 'ui:click'] });
   const ac = fakeAc().ac;
   const kr7 = bank.get('shot:kr7');
-  const p9 = bank.get('shot:p9');
+  const has = (v) => !!(kr7.buffers[v] || kr7.data[v]);
   assert.equal(kr7.deferred, true);
-  assert.equal(bank.buffer(p9, 0, ac), null, 'a heavy sound is never rendered inside a frame');
-  assert.equal(bank.buffer(kr7, 0, ac), null, 'a heavy deferred sound waits for its file');
-  // both asked for, kr7 last (the newest request goes first): the background render (here on the
-  // main thread, in slices) takes only the one not deferred
-  for (let i = 0; i < 40 && bank.readyVariant(p9) < 0; i++) await new Promise((r) => setTimeout(r, 25));
-  assert.ok(bank.readyVariant(p9) >= 0, 'shot:p9 was rendered');
-  assert.equal(bank.readyVariant(kr7), -1, 'shot:kr7 was not: its file is on the way');
-  // a light one still plays its recipe on demand until the file arrives (the first click is never silent)
+  assert.equal(bank.buffer(kr7, 0, ac), null, 'a heavy sound is never rendered inside a frame');
+  // asked for: the background render (here on the main thread, in slices) makes its first variant
+  for (let i = 0; i < 80 && !has(0); i++) await new Promise((r) => setTimeout(r, 25));
+  assert.ok(has(0), 'the recipe\'s first variant is there while the file is on its way');
+  for (const r of [0.9, 0.1, 0.5, 0.7]) assert.ok(bank.buffer(kr7, bank.pickVariant(kr7, r), ac), `so the gun plays, every round (${r})`);
+  await new Promise((r) => setTimeout(r, 150));
+  for (let v = 1; v < kr7.variants; v++) assert.equal(has(v), false, `variant ${v} waits for the file`);
+  // a light one plays its recipe on demand until the file arrives (the first click is never silent)
   assert.ok(bank.buffer(bank.get('ui:click'), 0, ac));
   bank.release('shot:kr7');
   assert.equal(kr7.deferred, false);
-  assert.ok(bank.buffer(kr7, 0, ac, true), 'released: the recipe renders');
+  for (let i = 0; i < 120 && !has(1); i++) await new Promise((r) => setTimeout(r, 25));
+  assert.ok(has(1), 'released: the siblings render too');
   bank.dispose();
 });
 
-test('engine: the front sounds load at the first gesture, the guns while a match loads (the loadout first)', async () => {
-  const urls = [];
-  const fetchImpl = async (u) => {
-    urls.push(u);
-    return { ok: true, arrayBuffer: async () => new ArrayBuffer(8) };
-  };
+/** An engine on the fake context whose recorded files come from `fetchImpl`. */
+function engineWithFiles(fetchImpl, extra = {}) {
   const had = Object.prototype.hasOwnProperty.call(globalThis, 'window');
   const before = globalThis.window;
   globalThis.window = { AudioContext: FakeAudioContext };
@@ -298,35 +375,83 @@ test('engine: the front sounds load at the first gesture, the guns while a match
     game: { getLoadout: () => ({ primary: 'longbow', secondary: 'judge' }), getLocalView: () => null, getLocalState: () => null },
     engine: null, world: null, mapDef: null,
   };
-  const settle = () => new Promise((r) => setTimeout(r, 30));
-  const audio = createAudio({ fetchImpl, canPlayType: () => 'probably' });
-  try {
-    audio.init(ctx);
-    await settle();
-    assert.equal(urls.length, 0, 'nothing is fetched before a gesture');
-    events.emit(EV.FIRST_GESTURE, {});
-    await settle();
-    const front = frontSampleIds().reduce((n, id) => n + SAMPLE_FILES[id].files.length, 0);
-    assert.equal(urls.length, front, 'the interface, hit and stinger files');
-    assert.ok(urls.every((u) => /^audio\/[a-z0-9-]+\.webm\?v=[0-9a-f]{10}$/.test(u) && !u.includes('shot-')), 'no gun before a match');
-    events.emit(EV.APP_STATE, { state: 'loading', prev: 'menu' });
-    await settle();
-    const guns = urls.slice(front);
-    assert.deepEqual(guns.slice(0, 6).map((u) => u.split('?')[0]), ['longbow-1', 'longbow-2', 'longbow-3', 'judge-1', 'judge-2', 'judge-3'].map((f) => `audio/shot-${f}.webm`), 'the loadout first');
-    assert.equal(guns.length, gunSampleIds().reduce((n, id) => n + SAMPLE_FILES[id].files.length, 0));
-    const stats = commands['audio.stats']().samples;
-    assert.equal(stats.ready, Object.keys(SAMPLE_FILES).length);
-    assert.equal(stats.failed, 0);
-    // a recorded sound plays its file
-    const ac = FakeAudioContext.last;
-    audio.play('shot:longbow');
-    assert.equal(ac.sources.at(-1).buffer.length, 4800, 'the decoded file, not the recipe');
-    assert.deepEqual(errors, []);
-  } finally {
+  const audio = createAudio({ fetchImpl, canPlayType: () => 'probably', idleMs: 60000, ...extra });
+  audio.init(ctx);
+  const restore = () => {
     audio.dispose();
     delete FakeAudioContext.prototype.decodeAudioData;
     if (had) globalThis.window = before;
     else delete globalThis.window;
+  };
+  return { audio, events, commands, errors, ac: FakeAudioContext.last, restore };
+}
+const settle = (ms = 30) => new Promise((r) => setTimeout(r, ms));
+const ALL_FILES = Object.values(SAMPLE_FILES).reduce((n, x) => n + x.files.length, 0);
+
+test('engine: everything loads from the first gesture: the loadout\'s guns first, then the interface, hits and stingers, then the other guns', async () => {
+  const urls = [];
+  const e = engineWithFiles(async (u) => {
+    urls.push(u);
+    return { ok: true, arrayBuffer: async () => new ArrayBuffer(8) };
+  });
+  try {
+    await settle();
+    assert.equal(urls.length, 0, 'nothing is fetched before a gesture (or the menu going idle)');
+    e.events.emit(EV.FIRST_GESTURE, {});
+    const first = ['longbow-1', 'longbow-2', 'longbow-3', 'judge-1', 'judge-2', 'judge-3'].map((f) => `audio/shot-${f}.webm`);
+    assert.deepEqual(urls.slice(0, 6).map((u) => u.split('?')[0]), first, 'the loadout first, at once');
+    for (let i = 0; i < 40 && e.commands['audio.stats']().samples.ready < Object.keys(SAMPLE_FILES).length; i++) await settle(10);
+    assert.ok(urls.every((u) => /^audio\/[a-z0-9-]+\.webm\?v=[0-9a-f]{10}$/.test(u)));
+    assert.equal(urls.length, ALL_FILES, 'every file, each once');
+    e.events.emit(EV.APP_STATE, { state: 'loading', prev: 'menu' });
+    await settle();
+    assert.equal(urls.length, ALL_FILES, 'a match load asks again: nothing is fetched twice');
+    const stats = e.commands['audio.stats']().samples;
+    assert.equal(stats.ready, Object.keys(SAMPLE_FILES).length);
+    assert.equal(stats.failed, 0);
+    e.audio.play('shot:longbow');
+    assert.equal(e.ac.sources.at(-1).buffer.length, 4800, 'the decoded file, not the recipe');
+    assert.deepEqual(e.errors, []);
+  } finally {
+    e.restore();
+  }
+});
+
+test('engine: a few seconds idle on the menu start the loading without a gesture', async () => {
+  const urls = [];
+  const e = engineWithFiles(async (u) => {
+    urls.push(u);
+    return { ok: true, arrayBuffer: async () => new ArrayBuffer(8) };
+  }, { idleMs: 40 });
+  try {
+    await settle(10);
+    assert.equal(urls.length, 0);
+    await settle(120);
+    assert.ok(urls.length > 0 && urls[0].startsWith('audio/shot-longbow-1.webm'), 'the menu went idle: the loadout first');
+    assert.equal(e.audio.isUnlocked(), false, 'nothing is unlocked or played by it');
+  } finally {
+    e.restore();
+  }
+});
+
+test('engine: with every request stalled, a gun still plays its recipe, and the files give up after the timeout', { timeout: 30000 }, async () => {
+  const stalled = (url, init) => new Promise((resolve, reject) => init?.signal?.addEventListener?.('abort', () => reject(new Error('aborted'))));
+  const e = engineWithFiles(stalled, { timeoutMs: 80 });
+  try {
+    e.events.emit(EV.FIRST_GESTURE, {});
+    const n = e.ac.sources.length;
+    e.audio.play('shot:kr7'); // heavy: never rendered inside a frame; asked for, it renders in the background
+    for (let i = 0; i < 160 && e.ac.sources.length === n; i++) {
+      await settle(25);
+      e.audio.play('shot:kr7');
+    }
+    assert.ok(e.ac.sources.length > n, 'the shot sounded while its file never came');
+    assert.notEqual(e.ac.sources.at(-1).buffer.length, 4800, 'from the recipe');
+    for (let i = 0; i < 120 && e.commands['audio.stats']().samples.loading > 0; i++) await settle(25);
+    const stats = e.commands['audio.stats']().samples;
+    assert.ok(stats.failed > 0 && stats.ready === 0, `given up: ${JSON.stringify(stats)}`);
+  } finally {
+    e.restore();
   }
 });
 

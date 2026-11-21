@@ -17,7 +17,7 @@ import { createBank } from './bank.js';
 import { createGraph } from './graph.js';
 import { createMusicFiles } from './musicFiles.js';
 import { SAMPLE_FILES } from './sampleFiles.js';
-import { createSamples, frontSampleIds, gunSampleIds } from './samples.js';
+import { createSamples, gunSampleIds, sampleOrder } from './samples.js';
 import { createPlayer } from './player.js';
 import { createScene } from './scene.js';
 import { createVitals } from './vitals.js';
@@ -26,11 +26,14 @@ import { createWiring } from './wiring.js';
 const UI_IDS = new Set(['hover', 'click', 'back', 'confirm', 'error', 'toggle', 'tick', 'xp', 'levelup', 'unlock', 'complete']);
 const VOLUME_KEYS = ['volMaster', 'volEffects', 'volAmbience', 'volMusic', 'volUi', 'muted'];
 const NO_OPTS = Object.freeze({});
+/** The recorded sounds start loading after this long on the menu without a gesture. */
+const MENU_IDLE_MS = 3000;
 
 /**
- * @param {{fetchImpl?: (url: string) => Promise<any>, canPlayType?: (type: string) => string}} [opts]
+ * @param {{fetchImpl?: (url: string, init?: any) => Promise<any>, canPlayType?: (type: string) => string, timeoutMs?: number, idleMs?: number}} [opts]
  *   for tests: how recorded files are fetched and which formats play (in a browser: fetch and an
- *   audio element; without a document, and without these, everything stays synthesised)
+ *   audio element; without a document, and without these, everything stays synthesised), the
+ *   per-request timeout and the menu idle time before loading starts
  */
 export function createAudio(opts = {}) {
   /** @type {any} */
@@ -64,6 +67,7 @@ export function createAudio(opts = {}) {
   let lastHoverAt = 0;
   let clock = 0; // seconds, for rate limits
   let resumeAskedAt = -1e9; // wall-clock ms of the last resume() request
+  let idleTimer = 0;
 
   const wallMs = () => (typeof performance !== 'undefined' ? performance.now() : 0);
   /**
@@ -124,15 +128,31 @@ export function createAudio(opts = {}) {
     unlocked = true;
     syncRunState();
     applyVolumes();
-    // the interface, the hit feedback and the stingers: small, and wanted on every screen
-    if (samples) samples.load(frontSampleIds());
+    loadAll();
   }
 
-  /** The guns, the player's own loadout first: fetched and decoded while a match loads. */
-  function loadGuns() {
-    if (!samples) return;
+  /** The weapons of the loadout in use (primary, secondary). */
+  function loadoutWeapons() {
     const l = ctx.game?.getLoadout?.();
-    samples.load(gunSampleIds(l ? [l.primary, l.secondary].filter(Boolean) : []));
+    return l ? [l.primary, l.secondary].filter(Boolean) : [];
+  }
+
+  /** Every recorded sound, from the first gesture or a few idle seconds on the menu: the loadout's guns first. */
+  function loadAll() {
+    clearTimeout(idleTimer);
+    if (samples) samples.load(sampleOrder(loadoutWeapons()));
+  }
+
+  /** A match is loading: its guns (the loadout's first) go ahead of whatever still waits. */
+  function loadGuns() {
+    if (samples) samples.load(gunSampleIds(loadoutWeapons()), { urgent: true });
+  }
+
+  /** Start loading after a few seconds idle on the menu (nothing plays: only fetch and decode). */
+  function armIdle() {
+    if (!samples) return;
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(loadAll, opts.idleMs ?? MENU_IDLE_MS);
   }
 
   /** Listener pose from the world camera (or the local view when there is no engine). */
@@ -178,7 +198,7 @@ export function createAudio(opts = {}) {
       }
       if (files) {
         const canPlayType = opts.canPlayType || (typeof Audio !== 'undefined' ? (t) => new Audio().canPlayType(t) : null);
-        samples = createSamples({ ac, bank, fetchImpl: opts.fetchImpl, canPlayType, onError: report });
+        samples = createSamples({ ac, bank, fetchImpl: opts.fetchImpl, canPlayType, timeoutMs: opts.timeoutMs, onError: report });
       }
       const deps = { graph, bank, isRunning, getWorld: () => ctx.world };
       player = createPlayer(deps);
@@ -201,6 +221,7 @@ export function createAudio(opts = {}) {
       });
       on(EV.APP_STATE, (e) => {
         if (e.state === 'loading') loadGuns();
+        else if (e.state === 'menu' && !unlocked) armIdle();
         scene.setMenu(e.state === 'menu' || e.state === 'lobby');
         const playing = e.state === 'preround' || e.state === 'live';
         scene.setInMatch(playing);
@@ -218,6 +239,7 @@ export function createAudio(opts = {}) {
       });
 
       const state = ctx.app?.getState?.();
+      if (state === 'menu') armIdle();
       scene.setMenu(state === 'menu' || state === 'lobby');
       if (ctx.mapDef && ctx.app?.getLoadedMapId?.()) scene.setWorld(ctx.mapDef);
       // A gesture may already have happened (a click on the boot splash).
@@ -342,6 +364,7 @@ export function createAudio(opts = {}) {
 
     dispose() {
       clearTimeout(suspendTimer);
+      clearTimeout(idleTimer);
       for (const off of offs) off();
       offs.length = 0;
       wiring?.dispose();

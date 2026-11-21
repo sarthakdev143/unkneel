@@ -25,7 +25,7 @@ import { CATEGORY, FALL_STEPS, FALL_STEP_DB } from './mix.js';
  * @property {Array<Float32Array|null>} fall   per variant: its fall table (mix.js heardSeconds), filled with the buffer
  * @property {number} last        variant played last (never repeated back to back)
  * @property {boolean} asked      a play already found it missing and moved it to the front of the queue
- * @property {boolean} deferred   a recorded sound is on its way (samples.js): its recipe is not rendered in the background
+ * @property {boolean} deferred   a recorded sound is on its way (samples.js): only the first variant of its recipe is rendered meanwhile
  * @property {boolean} sampled    its variants are recorded files, installed by samples.js
  */
 
@@ -67,8 +67,9 @@ function fallOfBuffer(buf) {
 
 /**
  * @param {{useWorker?: boolean, onError?: (err: any) => void, deferred?: Iterable<string>}} [opts]
- *   `deferred`: ids whose recorded files samples.js is loading; their recipes are left out of the
- *   background render until `release(id)` says the files failed.
+ *   `deferred`: ids whose recorded files samples.js is loading; only the first variant of their
+ *   recipes is rendered in the background (so they play meanwhile), the rest once `release(id)` says
+ *   the files failed.
  */
 export function createBank(opts = {}) {
   const onError = opts.onError || (() => {});
@@ -200,7 +201,8 @@ export function createBank(opts = {}) {
   }
 
   function enqueue(jobs, urgent) {
-    const fresh = jobs.filter(([i, v]) => !has(records[i], v) && !records[i].deferred && !records[i].sampled);
+    // a deferred id still gets its first variant (it plays until its file is decoded), not the siblings
+    const fresh = jobs.filter(([i, v]) => !has(records[i], v) && !records[i].sampled && !(records[i].deferred && v > 0));
     if (fresh.length === 0) return;
     if (worker) {
       worker.postMessage({ type: 'render', jobs: fresh });
@@ -349,7 +351,8 @@ export function createBank(opts = {}) {
       const rec = byId.get(id);
       if (!rec || !rec.deferred) return;
       rec.deferred = false;
-      if (!warmStarted) return;
+      // the siblings its first render left out: queued now if anything has asked for this id
+      if (!warmStarted && !rec.asked) return;
       const jobs = [];
       for (let v = 0; v < rec.variants; v++) jobs.push([rec.index, v]);
       enqueue(jobs, true);
@@ -362,8 +365,8 @@ export function createBank(opts = {}) {
     },
 
     /**
-     * Choose a variant for the next play: random, never the one played last,
-     * preferring variants that are already rendered.
+     * Choose a variant for the next play: random, never the one played last (unless it is the
+     * only one ready), preferring variants that are already rendered.
      * @param {SoundRecord} rec @param {number} r uniform random 0..1
      */
     pickVariant(rec, r) {
@@ -380,6 +383,9 @@ export function createBank(opts = {}) {
             break;
           }
         }
+        // only the variant played last is ready (a recipe's first variant while its file loads):
+        // a repeat is better than silence
+        if (!has(rec, v) && rec.last >= 0 && has(rec, rec.last)) v = rec.last;
       }
       rec.last = v;
       return v;
