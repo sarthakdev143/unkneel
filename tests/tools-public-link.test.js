@@ -334,7 +334,8 @@ function gate() {
 function door({ version = 'v1', healthy = true } = {}) {
   const posts = [];
   const prepares = [];
-  const world = { version, healthy, hold: null, failPost: false, failFilesPost: false, uploadFails: false, clock: 1_000_000 };
+  const workers = [];
+  const world = { version, healthy, hold: null, failPost: false, failFilesPost: false, failWorker: false, uploadFails: false, clock: 1_000_000 };
   const lines = [];
   const fd = createFrontDoor({
     prepare: async () => {
@@ -350,14 +351,18 @@ function door({ version = 'v1', healthy = true } = {}) {
       if (!ok) throw new Error('Cloudflare API down');
       return { url: 'https://unkneel.pages.dev', edge: Boolean(manifest), files: manifest ? 1 : 0 };
     },
-    deployWorker: async () => 'https://unkneel.x.workers.dev',
+    deployWorker: async (url) => {
+      workers.push({ url, ok: !world.failWorker });
+      if (world.failWorker) throw new Error('Workers API down');
+      return 'https://unkneel.x.workers.dev';
+    },
     version: async () => world.version,
     healthy: async () => world.healthy,
     now: () => world.clock,
     log: { log: (m) => lines.push(m), error: (m) => lines.push(m) },
   });
   const ok = () => posts.filter((p) => p.ok);
-  return { fd, posts, ok, prepares, world, lines };
+  return { fd, posts, ok, prepares, workers, world, lines };
 }
 const NEWER = 'https://quiet-river-moon.trycloudflare.com';
 
@@ -411,7 +416,8 @@ test('a tunnel restart during a slow upload goes out at once, and the files foll
   const uploading = fd.poll();
   await new Promise((r) => setImmediate(r));
   assert.equal(prepares.length, 1);
-  assert.equal(fd.poll(), null, 'no second upload or look while one is under way');
+  await fd.poll();
+  assert.equal(prepares.length, 1, 'no second upload while one is under way');
   await fd.tunnelUp(NEWER); // resolves while the upload is still held
   assert.deepEqual(posts.at(-1), { origin: NEWER, files: null, ok: true }, 'the new address went out without waiting for the upload');
   assert.equal(fd.state.live, NEWER);
@@ -683,4 +689,85 @@ test('the edge Worker refuses the same paths before it asks the edge or the tunn
     assert.equal(seen.origin.length, 0, path);
     assert.equal(res.status, 404, path);
   }
+});
+
+test('a tunnel restart whose Pages deployment failed is repaired by the polls, backing off', async () => {
+  const { fd, posts, workers, world } = door();
+  await fd.tunnelUp(ORIGIN);
+  await fd.poll();
+  world.failPost = true;
+  await fd.tunnelUp(NEWER); // Pages fails, the Worker moves
+  assert.equal(workers.at(-1).url, NEWER);
+  assert.equal(fd.state.live, NEWER);
+  assert.equal(posts.at(-1).ok, false);
+  await fd.poll(); // the repair fails too: wait 1 min
+  assert.deepEqual(posts.at(-1), { origin: NEWER, files: null, ok: false });
+  const n = posts.length;
+  await fd.poll();
+  assert.equal(posts.length, n, 'nothing during the wait');
+  world.clock += 60_000;
+  await fd.poll(); // fails again: the wait doubles
+  assert.equal(posts.length, n + 1);
+  world.clock += 60_000;
+  await fd.poll();
+  assert.equal(posts.length, n + 1, 'still waiting (2 min)');
+  world.failPost = false;
+  world.clock += 60_000;
+  await fd.poll();
+  assert.ok(posts.some((p) => p.origin === NEWER && p.files === null && p.ok), 'pages.dev moved to the new tunnel');
+  assert.deepEqual(posts.at(-1), { origin: NEWER, files: 'v1', ok: true }, 'and the files followed');
+  const m = posts.length;
+  for (let i = 0; i < 5; i++) await fd.poll();
+  assert.equal(posts.length, m, 'nothing more once both doors are on the newest tunnel');
+});
+
+test('a tunnel restart whose Worker deployment failed is repaired by the polls too', async () => {
+  const { fd, workers, world } = door();
+  await fd.tunnelUp(ORIGIN);
+  world.failWorker = true;
+  await fd.tunnelUp(NEWER);
+  await fd.poll();
+  assert.deepEqual(workers.at(-1), { url: NEWER, ok: false });
+  const n = workers.length;
+  await fd.poll();
+  assert.equal(workers.length, n, 'waiting');
+  world.failWorker = false;
+  world.clock += 60_000;
+  await fd.poll();
+  assert.deepEqual(workers.at(-1), { url: NEWER, ok: true });
+  await fd.poll();
+  assert.equal(workers.length, n + 1);
+});
+
+test('a new build drops the old build\'s wait: it is tried at once', async () => {
+  const { fd, prepares, world } = door();
+  await fd.tunnelUp(ORIGIN);
+  world.uploadFails = true;
+  await fd.poll(); // v1 fails: wait 1 min
+  world.clock += 60_000;
+  await fd.poll(); // fails again: wait 2 min
+  assert.equal(fd.state.retryAt - world.clock, 120_000);
+  world.version = 'v2';
+  world.uploadFails = false;
+  await fd.poll(); // first sight of v2
+  await fd.poll(); // v2 held still, no clock change
+  assert.equal(prepares.at(-1), 'v2');
+  assert.equal(fd.state.deployed, 'v2');
+});
+
+test('the repair never waits behind an upload', async () => {
+  const { fd, posts, prepares, world } = door();
+  await fd.tunnelUp(ORIGIN);
+  world.hold = gate();
+  const uploading = fd.poll(); // v1's files, held
+  await new Promise((r) => setImmediate(r));
+  world.failPost = true;
+  await fd.tunnelUp(NEWER); // Pages fails while the upload is held
+  world.failPost = false;
+  await fd.poll(); // the upload is still held
+  assert.deepEqual(posts.at(-1), { origin: NEWER, files: null, ok: true }, 'moved without waiting for the upload');
+  assert.equal(prepares.length, 1, 'and no second upload');
+  world.hold.open();
+  await uploading;
+  assert.deepEqual(posts.at(-1), { origin: NEWER, files: 'v1', ok: true });
 });

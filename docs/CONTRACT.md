@@ -1758,7 +1758,9 @@ check-missing; unchanged files are not sent again; each file is read again and r
 sent) outside the deployment queue (`prepareAssets`), then deploys them if `dist/` still holds that
 build. A tunnel restart deploys at once and never waits on an upload: the files of an unchanged build
 from their manifest (the plain forwarder if that deployment fails), otherwise the plain forwarder,
-the files following from the polls. An upload only runs while the plain forwarder is live, so a
+the files following from the polls. A door that restart could not move (its deployment failed) is
+moved by the next polls, never behind an upload: Pages as the plain forwarder (the files following),
+the Worker redeployed, backing off like any failure. An upload only runs while the plain forwarder is live, so a
 failed one deploys nothing; after any failure the next try waits 1 min, doubling, at most 30 min
 (`retryDelay`), and one build's upload is given up after 6 failures in a row, said in one log line,
 until the build changes or public-link restarts. A deployment identical to the live one (same

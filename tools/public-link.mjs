@@ -326,6 +326,11 @@ export function createFrontDoor({ prepare, post, deployWorker, version, healthy,
     retryAt: 0,
     gaveUp: /** @type {string|null} */ (null),
     uploading: false,
+    /** The tunnel each door was last deployed to; a door left behind by a failed deployment is moved by the polls, backing off. */
+    pagesAt: /** @type {string|null} */ (null),
+    workerAt: /** @type {string|null} */ (null),
+    repairFails: 0,
+    repairAt: 0,
   };
   let queue = Promise.resolve();
   let queued = 0;
@@ -343,6 +348,7 @@ export function createFrontDoor({ prepare, post, deployWorker, version, healthy,
     const key = `${state.origin} ${filesKey(manifest)}`;
     const out = key === state.posted ? null : await post(/** @type {string} */ (state.origin), manifest);
     state.posted = key;
+    state.pagesAt = state.origin;
     state.deployed = manifest ? build : null;
     state.manifest = manifest;
     return out;
@@ -367,6 +373,42 @@ export function createFrontDoor({ prepare, post, deployWorker, version, healthy,
   const succeeded = () => {
     state.fails = 0;
     state.retryAt = 0;
+  };
+  /**
+   * A door a tunnel restart could not move (its deployment failed) still names the old, dead
+   * tunnel: move it (Pages as the plain forwarder; the files follow from the polls), backing off
+   * like any failure. Runs inside the queue at each poll, never behind an upload.
+   */
+  const repair = async () => {
+    const url = state.origin;
+    if (!url || (state.pagesAt === url && state.workerAt === url) || now() < state.repairAt) return;
+    let failure = null;
+    if (state.pagesAt !== url) {
+      try {
+        const out = await deploy(null, null);
+        if (out) log.log(`[public-link] moved ${out.url} to the tunnel ${url} (${describe(out)})`);
+      } catch (err) {
+        failure = err;
+      }
+    }
+    if (state.workerAt !== url) {
+      try {
+        log.log(`[public-link] moved ${await deployWorker(url)} to the tunnel ${url}`);
+        state.workerAt = url;
+      } catch (err) {
+        failure = failure || err;
+      }
+    }
+    if (state.pagesAt === url || state.workerAt === url) state.live = url;
+    if (!failure) {
+      state.repairFails = 0;
+      state.repairAt = 0;
+      return;
+    }
+    state.repairFails++;
+    const wait = retryDelay(state.repairFails, retryBaseMs, retryCapMs);
+    state.repairAt = now() + wait;
+    log.error(`[public-link] a front door still names an old tunnel (${failure.message}): next try in ${Math.round(wait / 1000)} s`);
   };
   /** Uploads a served build outside the queue, then deploys it if it is still the build on disk. */
   const upload = async (build) => {
@@ -412,6 +454,7 @@ export function createFrontDoor({ prepare, post, deployWorker, version, healthy,
         const [pages, worker] = await Promise.allSettled([front(), deployWorker(url)]);
         if (pages.status === 'rejected') log.error(`[public-link] could not deploy the Pages project: ${pages.reason.message}`);
         if (worker.status === 'rejected') log.error(`[public-link] could not deploy the Worker: ${worker.reason.message}`);
+        else state.workerAt = url;
         const links = [];
         if (pages.status === 'fulfilled') links.push(`${pages.value?.url || 'Pages (unchanged)'} (${state.deployed ? `${Object.keys(state.manifest || {}).length} static files on the edge` : 'no static files yet: everything through the tunnel'})`);
         if (worker.status === 'fulfilled') links.push(worker.value);
@@ -422,8 +465,11 @@ export function createFrontDoor({ prepare, post, deployWorker, version, healthy,
       });
     },
     poll() {
-      if (!state.origin || queued || state.uploading) return null;
+      if (!state.origin || queued) return null;
       return serially(async () => {
+        await repair();
+        // One upload at a time; the repair above never waits for it.
+        if (state.uploading) return null;
         const current = await version();
         if (current !== state.failing) {
           // A new build: its own count, and a fresh try.
