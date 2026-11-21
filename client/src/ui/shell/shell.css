@@ -586,6 +586,34 @@
 .sh-toast__text {
   overflow-wrap: anywhere;
 }
+/* The idle kick's countdown (idleNotice.js): a toast's look, alone at the top centre of the overlay
+   layer, over every panel (the Pause, the Loadout board) and the match; one line whose text changes
+   once a second. Motion is opacity and transform only. */
+.sh-idle {
+  position: absolute;
+  top: calc(84 * var(--u));
+  left: 50%;
+  z-index: 3;
+  width: max-content;
+  max-width: min(calc(520 * var(--u)), calc(100% - 2 * var(--bl-space-4)));
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translate3d(-50%, calc(-8 * var(--u)), 0);
+  transition: opacity var(--bl-dur-base) var(--bl-ease), transform var(--bl-dur-base) var(--bl-ease), visibility 0s linear var(--bl-dur-base);
+}
+.sh-idle.is-on {
+  opacity: 1;
+  visibility: visible;
+  transform: translate3d(-50%, 0, 0);
+  transition: opacity var(--bl-dur-base) var(--bl-ease), transform var(--bl-dur-base) var(--bl-ease);
+}
+.sh-idle .sh-toast__kind {
+  color: var(--bl-color-warn);
+}
+.sh-idle__text {
+  font-variant-numeric: tabular-nums;
+}
 
 /* Map key art (keyart.js): a still of the map behind a screen, faded in once it has loaded. */
 .sh-art {

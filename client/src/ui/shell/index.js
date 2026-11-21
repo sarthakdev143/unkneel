@@ -13,6 +13,7 @@ import { createSounds } from './sounds.js';
 import { createKeys } from './keys.js';
 import { createToasts } from './toasts.js';
 import { createNoticeGate } from './notices.js';
+import { createIdleNotice } from './idleNotice.js';
 import { uiScale, ownTeamKey, createSlotModel, panelGround, panelBackdrop, closeScope, closesOnSpawn, closesOnLive } from './model.js';
 import { createMenuScreen } from './screenMenu.js';
 import { createLobbyScreen } from './screenLobby.js';
@@ -90,6 +91,8 @@ export function createShell() {
   let toasts = null;
   /** Every toast goes through here: a screen change clears the last screen's (notices.js). */
   let notices = null;
+  /** The idle kick's countdown (idleNotice.js), over every panel. */
+  let idle = null;
   let sounds = null;
   let keys = null;
   let resizeObserver = null;
@@ -341,6 +344,7 @@ export function createShell() {
       ctx.dom.overlay.append(overlayRoot);
       toasts = createToasts(overlayRoot);
       notices = createNoticeGate(toasts);
+      idle = createIdleNotice(overlayRoot);
       sounds = createSounds(ctx, [root, overlayRoot]);
       keys = createKeys({
         roots: [root, overlayRoot],
@@ -364,6 +368,8 @@ export function createShell() {
         // The board taken into the pre-round closes when the round goes live (CONTRACT 9.12).
         if (closesOnLive(p.prev, p.state, stack)) closeAll();
         if (!stays) deathSeen = false;
+        // The idle warning belongs to the running match.
+        if (p.state !== 'preround' && p.state !== 'live') idle.clear();
         // The room as it stands now, not only as the last ROOM_STATE said (a screen can come up
         // on a room this shell never heard announced).
         setOwnTeam(p.state === 'menu' ? null : ownTeamKey(ctx.game?.getRoom?.(), ctx.game?.getLocalId?.()));
@@ -395,6 +401,8 @@ export function createShell() {
         if (closesOnSpawn(stack, { inMatch: inMatch(), afterDeath })) closeAll();
       });
       on(EV.TOAST, (p) => notices.push(p.text, p.kind, p.ms));
+      // The server's idle warning: over any panel, counting down; a move lifts it (ms 0).
+      on(EV.IDLE_WARNING, (p) => idle.warn(p.ms));
       // The first PROFILE of an account: its saved slot goes in use when this browser's kit is none of them.
       on(EV.PROFILE, (p) => {
         const apply = loadoutSlots.sync(p.profile, ctx.settings?.get?.('loadout'));
@@ -412,10 +420,13 @@ export function createShell() {
       on(EV.ROOM_STATE, (p) => setOwnTeam(ownTeamKey(p.room, p.you)));
       on(EV.ROOM_LEFT, (p) => {
         setOwnTeam(null);
+        idle.clear();
         if (p.reason !== 'kicked') return;
         // The summary's safety cap is no punishment: a quiet word, not a warning.
         if (p.kick === 'summary') notices.push('Back at the menu after ten minutes on the results.', 'info');
         else if (p.kick === 'server') notices.push('The server stopped that match. Press Play for another.', 'warn');
+        // Idle: no input for IDLE_KICK_MS of live play (warned first), or a lobby nobody touched.
+        else if (p.kick === 'idle') notices.push('Removed for inactivity.', 'warn');
         else notices.push('You were removed from the room.', 'warn');
       });
       on(EV.APP_ERROR, (p) => {
@@ -434,6 +445,7 @@ export function createShell() {
     },
 
     update(dt, frame) {
+      idle?.update();
       if (!screen && stack.length === 0) return;
       screen?.update?.(dt, frame);
       const name = top();
@@ -488,6 +500,7 @@ export function createShell() {
       keys?.dispose();
       sounds?.dispose();
       toasts?.dispose();
+      idle?.dispose();
       root?.remove();
       overlayRoot?.remove();
       ctx = null;

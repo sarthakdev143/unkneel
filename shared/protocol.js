@@ -66,6 +66,7 @@ export const S2C = Object.freeze({
   PROFILE: 'profile',
   PROGRESS: 'progress',
   CHALLENGE: 'challenge',
+  IDLE_WARNING: 'idleWarning',
 });
 /** First element of the array-encoded hot messages. */
 export const HOT = Object.freeze({ INPUT: 1, PING: 2, SNAPSHOT: 3, PONG: 4 });

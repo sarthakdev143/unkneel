@@ -1742,7 +1742,8 @@ fixed address and names the tunnel so play skips the Worker hop.
   (finite numbers, wrapped / clamped angles, `slot` 0, 1 or `KNIFE_SLOT` (2) with anything else
   read as 0, `seq` an integer 1..`MAX_SEQ`) and no input message carries more than
   `MAX_CMDS_PER_MESSAGE` cmds.
-- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **12**: `holdRespawn` is new, a dead
+- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **13**: `idleWarning` is new, the idle
+  kick announced `IDLE_WARN_MS` ahead and lifted by a move (4.3); 12 was `holdRespawn`, a dead
   player on the loadout board holding its respawn (9.12); 11 was the match flow, so
   `MatchResult` lost `returnAt` and `LobbyPlayer` swapped `sittingOut` for `onSummary` (nothing returns a
   room to its lobby or restarts it on a timer), `kicked` gained the reason `summary`, `backToRoom` is new and
@@ -1838,7 +1839,8 @@ fixed address and names the tunnel so play skips the Worker hop.
 | `chat` | `from: number` (0 = system), `name: string`, `team: boolean`, `text: string`, `time: number` | Player chat and system lines (`"Rook joined"`, `"Rook left"`, `"Vik is now the host"`). |
 | `pong` (hot) | `[4, clientTime, serverTime]` | Immediately on `ping` (in the socket handler, not on the next tick). `serverTime` = `serverNow()` (2.3). |
 | `error` | `code: string` (one of `ERR`), `message: string` (plain English, shown in a toast) | Any rejected request. Never fatal by itself. |
-| `kicked` | `reason: 'host'\|'idle'\|'server'\|'summary'` | The recipient was removed from its room (the socket stays open). Idle = no input change for 180 s during `LIVE`, or an abandoned lobby; server = a public match that kept failing (its players go Home: there is no lobby to fall back to); summary = **the summary's safety cap**: a player on a public summary (`onSummary`) for `SUMMARY_IDLE_MS` (10 min) since the match ended or their last request, whichever is later, is sent Home with a quiet notice (never to a lobby). The client handles it exactly like its own `leaveRoom` (8.6). |
+| `idleWarning` (`S2C.IDLE_WARNING`) | `ms: number` | During `LIVE`, once per idle spell: the recipient's input (the buttons, yaw and pitch of its cmds; the Pause and the loadout board included) has not changed for `IDLE_KICK_MS − IDLE_WARN_MS` (180 − 15 s, `server/matchFlow.js`, checked once a second), and `ms` is the time left before the idle `kicked` (about 15 000). `ms: 0` lifts it: sent on the tick its input changes again (`matchPlayers.js`); a later idle spell is warned again. Never sent outside a match; a match that ends or a room left ends it unsaid. |
+| `kicked` | `reason: 'host'\|'idle'\|'server'\|'summary'` | The recipient was removed from its room (the socket stays open). Idle = no input change for 180 s during `LIVE` (warned 15 s ahead: `idleWarning`), or an abandoned lobby; server = a public match that kept failing (its players go Home: there is no lobby to fall back to); summary = **the summary's safety cap**: a player on a public summary (`onSummary`) for `SUMMARY_IDLE_MS` (10 min) since the match ended or their last request, whichever is later, is sent Home with a quiet notice (never to a lobby). The client handles it exactly like its own `leaveRoom` (8.6). |
 
 **After a match (the summary; nothing moves anybody on a timer).** On the tick a match enters
 `PHASE.POST` the server forces that tick's snapshot, sends `matchEnd` to the humans in the match
@@ -3977,6 +3979,7 @@ modules read the current state from the getters in their `onMatchStart`.
 | `GUN_RUNG` | `match:rung` | `{ playerId, rung, up: boolean, weaponId }` a Gun Game promotion (`up: true`) or demotion. `weaponId` is the ladder weapon for `rung` | game | hud (the local player's rung line), viewmodel (prebuilds the next rung's rig) | FLOW |
 | `DOG_TAG` | `world:dogtag` | `{ action: 'spawn'\|'take'\|'end', id, x?, y?, z?, team?, by?, confirm? }` a Kill Confirmed dog tag appeared, was taken, or expired. `team` is the victim's team on spawn | game | characters (the plates) | SRV |
 | `SWEEP` | `match:sweep` | `{ playerId, team, until, friendly: boolean }` a Recon Sweep started | game | hud (minimap + banner), audio | FLOW |
+| `IDLE_WARNING` | `match:idle` | `{ ms: number }` the server's `idleWarning` (4.3): the idle kick is `ms` away; `ms: 0` lifts it (the player moved). Only for the match this client is in | game | shell (the countdown over every panel) | FLOW |
 
 ### 8.4 Local player — predicted
 
@@ -5328,7 +5331,7 @@ Keys and pause (the rules of 7.7, from the shell's side):
   baked-light detail, 9.4), and its RESET restores settings and keys but keeps the callsign and
   loadout (8.6), and says so.
 
-Toasts in `#layer-overlay` for `TOAST`, `NET_ERROR`, `HOST_CHANGED {isYou}`, `ROOM_LEFT {reason:'kicked'}`. A join refusal (`ROOM_NOT_FOUND`, `ROOM_FULL`, `NAME_INVALID`) also marks the code on the menu join row and the note on the join panel with the server's message (`joinFieldError`), beside that toast.
+Toasts in `#layer-overlay` for `TOAST`, `NET_ERROR`, `HOST_CHANGED {isYou}`, `ROOM_LEFT {reason:'kicked'}` (each with its reason: `idle` says "Removed for inactivity.", true of a match and of a lobby nobody touched). The idle kick's countdown (`IDLE_WARNING`, `idleNotice.js`) is one line of its own at the top centre of `#layer-overlay`, over every panel (the Pause and the loadout board count as idle by the server's one rule): "You'll be removed for inactivity in 15 s. Move to stay.", in whole seconds (never under 1), its text changing once a second (never a toast a second); lifted by `ms: 0`, and gone when the app leaves `preround` / `live` or the room is left. A join refusal (`ROOM_NOT_FOUND`, `ROOM_FULL`, `NAME_INVALID`) also marks the code on the menu join row and the note on the join panel with the server's message (`joinFieldError`), beside that toast.
 
 Reads: `ctx.game` getters (room, match, result, loadout; the local state for the Settings HUD preview), `ctx.settings.get`,
 `ctx.net.getStatus/getPing`, `ctx.input.getBindings`, `ctx.app.getState`, `ctx.params` (`room`,
@@ -6100,7 +6103,7 @@ Generated from `shared/`. If a number here ever differs from the code, the code 
 
 ```js
 GAME_VERSION = '1.0.0'          // BUILD_ID (shared/build.js) = GAME_VERSION + '+' + RULES_HASH
-PROTOCOL_VERSION = 12
+PROTOCOL_VERSION = 13
 SIM_REVISION = 4                // bump when simulation behaviour changes without a table change (4.1)
 TICK_RATE = 60
 SNAPSHOT_RATE = 30
