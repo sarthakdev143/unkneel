@@ -23,6 +23,7 @@ import { createLoadoutPanel } from './panelLoadout.js';
 import { createSettingsPanel } from './panelSettings.js';
 import { createControlsPanel } from './panelControls.js';
 import { createPausePanel } from './panelPause.js';
+import { warmLayout } from './warm.js';
 import { createJoinPanel } from './panelJoin.js';
 import { createProfilePanel } from './panelProfile.js';
 import { createSigninPanel } from './panelSignin.js';
@@ -278,6 +279,22 @@ export function createShell() {
     returnFocus = null;
   }
 
+  /**
+   * The Pause is built, styled and laid out once, hidden, behind the first match's loading screen
+   * (CONTRACT 9.12, warm.js): built on the first Esc of a session it cost that press a 70-85 ms
+   * frame on an Intel HD 4000. Kept like every panel, it then only has to be shown.
+   */
+  let pauseWarm = false;
+  function prewarmPause() {
+    if (pauseWarm || !panelHost) return;
+    pauseWarm = true;
+    try {
+      warmLayout(getPanelView('pause').el, panelHost);
+    } catch (err) {
+      report('panel:pause', err);
+    }
+  }
+
   function openPause(fromPointerLock) {
     if (!inMatch() || stack.length > 0 || chatOpen || ctx.params.nohud) return;
     if (fromPointerLock) {
@@ -369,6 +386,7 @@ export function createShell() {
         setOwnTeam(p.state === 'menu' ? null : ownTeamKey(ctx.game?.getRoom?.(), ctx.game?.getLocalId?.()));
         showScreen(p.state);
         syncBlur();
+        if (p.state === 'loading' || p.state === 'preround') prewarmPause();
       });
       on(EV.POINTER_LOCK, (p) => {
         // core emits this only for a real change, so locked:false is a lost lock (CONTRACT 7.7).

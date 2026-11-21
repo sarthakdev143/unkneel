@@ -4431,10 +4431,37 @@ screenFx: {
   setBlur(level)                 // 0..1 soft blur + dim (pause / end screen backdrop)
   reset()
 }
-setQuality(preset: 'auto'|'low'|'medium'|'high'|'ultra') ;  getQuality() -> { preset, auto, pixelRatio, params: QualityParams }
+setQuality(preset: 'auto'|'low'|'medium'|'high'|'ultra') ;  getQuality() -> { preset, auto, pixelRatio, params: QualityParams, pending: string | null }
+     // A preset change never freezes the frame (presetSwitch.js, programQueue.js). A preset sets the light counts every lit
+     // program is keyed on (and the camo shader on low, and SMAA's passes), so the first frame drawn under it used to link
+     // every program the world draws with at once: about 30 s of one frame on an Intel HD 4000. setQuality returns at once;
+     // the preset in force stays in force, and on screen, while the new one's programs compile behind it (getQuality().pending
+     // names it): every object of scene and viewScene against stand-in scenes holding the light set the preset will show
+     // (lights.visibilityFor), the shadow pass's depth programs (a depth material dressed as WebGLShadowMap dresses its own),
+     // the scope lens's depth-first pass and the post passes the preset adds (post.prepare), each compile run under the
+     // preset hooks (addPresetHook). A pass that still made programs is followed by another (at most 3, for objects that
+     // came into the scenes meanwhile). Then the preset goes in (applyQuality, QUALITY_CHANGED) on a frame that links nothing.
+     // A later request supersedes one still preparing (the superseded preset never goes in); the auto step-down goes the
+     // same way, never while a change is preparing. At once instead (as before): the preset already in force, before the
+     // first frame drawn with the world, on a lost context (a restore puts a pending preset in at once: everything
+     // compiles again anyway), and without KHR_parallel_shader_compile (nothing can link behind the frame there).
+     // Measured on the HD 4000 laptop (drydock, Home, low -> ultra): one 29.9 s frame before; after, Ultra is in force
+     // 23-42 s after the pick and no frame of the change goes over 34 ms (one run of three had one 435 ms frame); in a bot
+     // match the frames while it prepares stay at the match's own 36-54 ms (90 once). The frames right after Ultra goes in
+     // can still take 290-860 ms once (GPU side, no script: its new targets and maps), then Ultra's own ~90 ms on that GPU.
+addPresetHook(hook: { enter?(preset), exit?() }) -> () => void
+     // enter(preset) runs before and exit() after each compile of a preset being prepared: a module whose materials the
+     // preset changes shows them as that preset will (materials: the camo shader, 9.5). Returns the remover
 resize(width, height)                               // engine subscribes to EV.RESIZE and calls this itself; public for the viewer
 update(dt, frame) ;  render(dt, frame)
 precompile(object3d) -> Promise<void>               // compile shaders off the critical path
+     // Through the engine's program queue (programQueue.js), driven by update(): a few milliseconds of compile calls a frame
+     // (COMPILE_BUDGET_MS 4; one call may run over) and one program linking at a time (LINKS_IN_FLIGHT 1; three's isReady
+     // over KHR_parallel_shader_compile) while the game is on screen: thirty links at once starve a two-core laptop's frames
+     // (100-500 ms each while they finish). Behind the loading screen, or with no frame for 1 s (a timer then steps it),
+     // any number link at once within 50 ms of calls a step. Before the first world is built (boot, until WORLD_LOADED) it
+     // submits everything at once (three's compileAsync), as the warm-ups always did: the menu's world reuses what they make.
+     // Resolves once every program is linked
 getStats() -> { drawCalls, triangles, shadowCalls, shadowTriangles, textures, geometries, programs, pixelRatio, lensCalls, lensTriangles }
      // drawCalls / triangles = the main colour pass of scene + viewScene only; the sun shadow pass is reported separately, and so is
      // the scope lens's world passes (lensCalls / lensTriangles: its depth-first pass and its picture, 0 without a lens; its masks and
@@ -4595,7 +4622,15 @@ listSurfaces() -> string[] ;  listFinishes() -> string[]
   which regenerates the listed textures and swaps them **in place** on the existing material
   objects (`map`, `normalMap`, `roughnessMap`, …, `needsUpdate`), so meshes never hold a stale
   material; nothing is regenerated on the `QUALITY_CHANGED` event itself (9.4). `anisotropy`
-  applies live.
+  applies live: three sends a texture's anisotropy only with its pixels, so on `QUALITY_CHANGED` the
+  textures whose anisotropy differs are uploaded again one per scheduler step (time-sliced, each
+  through `renderer.initTexture` on the spot), never all in the frame after the change (120-350 ms of
+  `texSubImage2D` on an Intel HD 4000). The list and the value are read when the job runs.
+- **Preset hook.** `init` registers `ctx.engine.addPresetHook` (9.4): while the engine compiles a
+  preset's programs ahead of the change, every cached camo material takes the camo shader that preset
+  gives it (`low`: the bake, attached then; any other: the procedural pattern) for the length of each
+  compile, then goes back. Only the program key moves (three reads the features when it builds a
+  program): nothing is marked for update, so the frames in between draw exactly what they drew.
 - **Lens occluders.** Every `LibraryMaterial` carries `userData.lensOccluder`: `true`
   unless it sways or was given a shader hook of the caller's (`onBeforeCompile` in its params:
   glass). A material without the flag (the library's `glass` special finish, a plain
@@ -5310,6 +5345,12 @@ Keys and pause (the rules of 7.7, from the shell's side):
   `UI_OPEN_PANEL`).
 - Text fields call `stopPropagation()` on `keydown` / `keyup` after handling Enter / Esc
   themselves (10.4).
+- The pause menu is built, styled and laid out once a session before its first open: on the first
+  `APP_STATE` `loading` (or `preround`) the shell attaches the view to its panel layer hidden
+  (`visibility: hidden`) and inert, reads its layout once and takes it out again as it was
+  (`ui/shell/warm.js` warmLayout). Built on the press, the first Esc of a session was a 70-85 ms
+  frame on an Intel HD 4000 (30 ms of it forced layout, with the view's first style and fonts);
+  warmed behind the loading screen it is the match's own frame (measured 50 ms against 84).
 - The pause menu fits a phone held sideways (`pause.css`, tests/ux-pause). Under 500 px of height
   its spacing tightens (the rows 32 u instead of 42, the sub line goes), and when the screen is also at least
   560 px wide it becomes two columns: the titles and the match state on the left, the whole menu

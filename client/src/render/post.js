@@ -250,6 +250,31 @@ export function createPost(renderer) {
     },
 
     /**
+     * The passes `params` will draw that may have no program yet: SMAA's three, made on the first
+     * preset that asks for them. Material lists and the target each is drawn to, for the engine to
+     * compile ahead of a preset change (CONTRACT 9.4); every other pass is precompiled at init.
+     * @param {import('../../../shared/types.js').QualityParams} params
+     * @returns {Array<{materials: THREE.Material[], target: THREE.WebGLRenderTarget|null}>}
+     */
+    prepare(params) {
+      if (params.aa !== 'smaa') return [];
+      if (!smaa) {
+        smaa = new SMAAPass();
+        smaa.renderToScreen = true;
+        smaa.setSize(size.x, size.y);
+      }
+      return [
+        { materials: [smaa._materialEdges, smaa._materialWeights], target: smaa._edgesRT },
+        { materials: [smaa._materialBlend], target: null },
+      ];
+    },
+
+    /** Compile `materials` for `target` now, not waited for (a unit of the engine's program queue). */
+    compileNow(materials, target) {
+      fullscreen.compileNow(materials, target);
+    },
+
+    /**
      * Compile every pass of the standard presets ahead of use, so switching
      * quality (or the first blur / shock / flash) never compiles in a frame.
      * @returns {Promise<void>}

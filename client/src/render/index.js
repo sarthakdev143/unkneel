@@ -26,6 +26,8 @@ import { VIEW_DEPTH_RANGE } from './postShaders.js';
 import { registerEngineCommands } from './commands.js';
 import { createGpuTimer } from './gpuTimer.js';
 import { createWorldGate } from './worldGate.js';
+import { createProgramQueue, LINKS_IN_FLIGHT, COMPILE_BUDGET_MS, LOADING_BUDGET_MS } from './programQueue.js';
+import { createPresetSwitch, canStage } from './presetSwitch.js';
 
 export { QUALITY };
 
@@ -37,12 +39,51 @@ const DPR_POLL_SECONDS = 1;
 /** Auto quality: a preset whose frames stay above this at the lowest pixel ratio for PRESET_STEP_SECONDS steps down. */
 const PRESET_STEP_MS = 24;
 const PRESET_STEP_SECONDS = 4;
+/** Without a frame for this long, a timer steps the program queue (pump). */
+const PUMP_AFTER_MS = 1000;
 /**
  * Fraction of direct sun that reaches shadowed surfaces: a stand-in for the
  * first bounce off sunlit ground and walls. It warms the sky-blue fill toward
  * neutral and keeps open shade from sinking into the tone curve's toe.
  */
 const SUN_BOUNCE = 0.07;
+
+/** WebGLShadowMap's depth-pass side per material side (three r187, PCF): what its programs are keyed on. */
+const SHADOW_SIDE = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE.FrontSide, [THREE.DoubleSide]: THREE.DoubleSide };
+
+/**
+ * A scene that holds only stand-ins for `source`'s lights as a preset will show them (`shown`: the
+ * light pool's slots; every other light as it is), with its fog and environment: what three keys a
+ * lit program on, so the programs compiled against it are the ones the preset will draw with.
+ * @param {THREE.Scene} source
+ * @param {Map<THREE.Object3D, boolean>} shown
+ */
+function lightStandIn(source, shown) {
+  const proxy = new THREE.Scene();
+  proxy.fog = source.fog;
+  proxy.environment = source.environment;
+  proxy.environmentIntensity = source.environmentIntensity;
+  proxy.environmentRotation.copy(source.environmentRotation);
+  const visible = (o) => {
+    for (let p = o; p; p = p.parent) if (!p.visible) return false;
+    return true;
+  };
+  source.traverse((o) => {
+    if (!o.isLight) return;
+    if (!(shown.has(o) ? shown.get(o) : visible(o))) return;
+    const copy = o.clone(false);
+    copy.visible = true;
+    proxy.add(copy);
+  });
+  return proxy;
+}
+
+/** What three keys an object's programs on, besides its material: one compile unit per distinct value. */
+function programHint(o, material) {
+  const g = o.geometry;
+  const a = g?.attributes || {};
+  return `${material.id}|${o.isInstancedMesh ? 1 : 0}${o.instanceColor ? 1 : 0}${o.isSkinnedMesh ? 1 : 0}${o.isBatchedMesh ? 1 : 0}${o.receiveShadow ? 1 : 0}${o.isPoints ? 1 : 0}${o.isLine ? 1 : 0}${o.isSprite ? 1 : 0}|${a.tangent ? 1 : 0}${a.color?.itemSize || 0}${a.uv1 ? 1 : 0}${a.uv2 ? 1 : 0}${a.uv3 ? 1 : 0}${Object.keys(g?.morphAttributes || {}).length}`;
+}
 
 /**
  * Opaque order of DETAIL.frontToBack: render order first (the pass probe, the backdrop and the sky
@@ -92,6 +133,48 @@ export function createEngine() {
   let pinnedRatio = 0;
   /** Dev overrides of the preset's DETAIL (`engine.tune key value`): A/B one switch at a time. */
   const tune = {};
+  /** Frames drawn with the world: before the first, a preset goes in at once (nothing is compiled yet). */
+  let framesDrawn = 0;
+  /** A world has been built (WORLD_LOADED): until then engine.precompile submits at once (boot). */
+  let worldSeen = false;
+  /** KHR_parallel_shader_compile: without it a program cannot be compiled behind the frame. */
+  let parallelCompile = false;
+  /** The shadow pass's depth material, stood in for while a preset prepares (shadowUnit). */
+  let depthTwin = null;
+  /** Hooks around the compiles of a preset being prepared (addPresetHook). */
+  const presetHooks = new Set();
+  /**
+   * Every compile behind the frame: engine.precompile and the preset being prepared. One program
+   * links at a time while the game is on screen, any number behind the loading screen (update).
+   */
+  const programs = createProgramQueue({
+    alive: (p) => !!renderer && renderer.info.programs.includes(p),
+    report: (err) => ctx?.debug?.reportError?.('engine.precompile', err),
+  });
+  /** When a frame last stepped the queue (update). */
+  let lastStep = -Infinity;
+  let pumping = false;
+  /**
+   * Frames step the queue (update); without them for a second (boot awaits precompiles before the loop
+   * starts, a hidden tab) a timer does, with no link limit: there is no frame to keep smooth. Not
+   * sooner: a slow frame (Ultra on an Intel HD 4000 draws at 90-140 ms) is still a frame to protect.
+   */
+  function pump() {
+    if (pumping) return;
+    pumping = true;
+    const tick = () => {
+      if (disposed || !programs.busy()) {
+        pumping = false;
+        return;
+      }
+      if (performance.now() - lastStep > PUMP_AFTER_MS && !contextLost) {
+        programs.setLimit(Infinity, LOADING_BUDGET_MS);
+        programs.step();
+      }
+      setTimeout(tick, 16);
+    };
+    setTimeout(tick, 16);
+  }
   /** The preset's engine detail with any dev overrides (set by applyQuality). */
   let detail = DETAIL[presetName];
   const detailNow = () => Object.freeze({ ...DETAIL[presetName], ...tune });
@@ -247,10 +330,173 @@ export function createEngine() {
     if (emit) ctx?.events.emit(EV.QUALITY_CHANGED, { preset: presetName, auto, params });
   }
 
+  /**
+   * A preset change (CONTRACT 9.4): the old preset stays in force, and on screen, while the new one's
+   * programs compile behind it (presetSwitch.js); it goes in, with QUALITY_CHANGED, on the frame
+   * after the last one links. At once where nothing can be prepared, or when it is the one in force.
+   */
+  const presets = createPresetSwitch({
+    queue: programs,
+    plan: planPreset,
+    staged: (name) => canStage({ preset: name, inForce: presetName, renderer: !!renderer, contextLost, parallel: parallelCompile, framesDrawn }),
+    commit: (name, isAuto) => {
+      presetName = name;
+      auto = isAuto;
+      applyQuality(true);
+    },
+    report: (err) => ctx?.debug?.reportError?.('engine.setQuality', err),
+  });
+
   function setQuality(next) {
-    auto = !QUALITY_PRESETS.includes(next);
-    presetName = auto ? classifyGpu(gpuName) : next;
-    applyQuality(true);
+    const wantAuto = !QUALITY_PRESETS.includes(next);
+    presets.request(wantAuto ? classifyGpu(gpuName) : next, wantAuto);
+    if (presets.pending() !== null) pump();
+  }
+
+  /** Run `fn` with the scene target bound: both layers draw into it, and three keys programs on the output. */
+  function withSceneTarget(fn) {
+    const previous = renderer.getRenderTarget();
+    renderer.setRenderTarget(post.sceneTarget);
+    try {
+      return fn();
+    } finally {
+      renderer.setRenderTarget(previous);
+    }
+  }
+
+  /** Compile `root` against `lightScene`'s lights into the scene target; not waited for. */
+  function compileInto(root, cam, lightScene) {
+    withSceneTarget(() => renderer.compile(root, cam, lightScene));
+  }
+
+  /**
+   * Run `compile` without changing what the next frame draws. three makes every program it compiles
+   * the material's current one, and the frame re-checks a material only when the material changed or
+   * (for a lit one) the light set did: an unlit material (basic, shader, depth) compiled for a preset
+   * not yet in force would be drawn with a program still linking, a stall of seconds. So each
+   * material under `root` that had a program gets it back, with its light-state stamp and its
+   * uniforms; the uniforms keep any entry the new compile added, so the object serves both programs.
+   */
+  function keepPrograms(root, compile) {
+    const saved = [];
+    root.traverse((o) => {
+      const list = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+      for (const m of list) {
+        const p = renderer.properties.get(m);
+        if (p.currentProgram) saved.push([p, p.currentProgram, p.lightsStateVersion, p.uniforms]);
+      }
+    });
+    try {
+      compile();
+    } finally {
+      for (const [p, program, version, uniforms] of saved) {
+        if (p.uniforms && p.uniforms !== uniforms) for (const key in p.uniforms) if (!(key in uniforms)) uniforms[key] = p.uniforms[key];
+        p.currentProgram = program;
+        p.lightsStateVersion = version;
+        p.uniforms = uniforms;
+        p.uniformsList = null;
+      }
+    }
+  }
+
+  /** A unit of the program queue: `compile` under the hooks of `preset` (null: the one in force); the programs it made. */
+  function unit(preset, compile) {
+    return () => {
+      if (!renderer || contextLost) return [];
+      const list = renderer.info.programs;
+      const before = list.length;
+      const hooks = preset ? [...presetHooks] : [];
+      for (const h of hooks) h.enter?.(preset);
+      try {
+        compile();
+      } finally {
+        for (const h of hooks) h.exit?.();
+      }
+      return list.slice(before);
+    };
+  }
+
+  /**
+   * The shadow pass draws each caster with a depth material of its own (WebGLShadowMap's
+   * getDepthMaterial): a stand-in dressed the same way, compiled on the caster, makes the program the
+   * pass will find (three shares programs by key). Kept for the engine's life: what it holds is what
+   * the pass will use.
+   */
+  function shadowUnit(preset, o, material, cam, lightScene, root) {
+    return unit(preset, () => {
+      // Gone from the scene since the pass was planned (a corpse, an effect): its material may be disposed.
+      if (preset && !inScene(o, root)) return;
+      if (!depthTwin) depthTwin = new THREE.MeshDepthMaterial();
+      const twin = o.customDepthMaterial || depthTwin;
+      twin.side = material.shadowSide ?? SHADOW_SIDE[material.side] ?? THREE.BackSide;
+      twin.alphaMap = material.alphaMap;
+      twin.alphaTest = material.alphaToCoverage === true ? 0.5 : material.alphaTest;
+      twin.map = material.map;
+      twin.displacementMap = material.displacementMap;
+      twin.displacementScale = material.displacementScale;
+      twin.displacementBias = material.displacementBias;
+      twin.clipShadows = material.clipShadows;
+      twin.clippingPlanes = material.clippingPlanes;
+      twin.clipIntersection = material.clipIntersection;
+      twin.wireframe = material.wireframe;
+      const own = o.material;
+      o.material = twin;
+      try {
+        keepPrograms(o, () => compileInto(o, cam, lightScene));
+      } finally {
+        o.material = own;
+      }
+    });
+  }
+
+  /**
+   * One unit per distinct program an object under `root` will be drawn with (and cast its shadow with). A
+   * preset's units skip an object that has left `root` by the time they run: compiling a disposed
+   * material would make programs nothing ever releases.
+   */
+  function addUnits(root, cam, lightScene, preset, list, seen) {
+    root.traverse((o) => {
+      if (!(o.isMesh || o.isPoints || o.isLine || o.isSprite) || !o.material) return;
+      const materials = Array.isArray(o.material) ? o.material : [o.material];
+      const key = materials.map((m) => programHint(o, m)).join('+');
+      if (!seen.has(key)) {
+        seen.add(key);
+        list.push(
+          unit(preset, () => {
+            if (!preset) compileInto(o, cam, lightScene);
+            else if (inScene(o, root)) keepPrograms(o, () => compileInto(o, cam, lightScene));
+          }),
+        );
+      }
+      if (!o.castShadow || o.isSprite || !renderer.shadowMap.enabled) return;
+      for (const m of materials) {
+        const shadowKey = `d:${o.customDepthMaterial ? o.customDepthMaterial.id : ''}:${m.shadowSide ?? m.side}:${m.map && m.alphaTest > 0 ? 1 : 0}${m.alphaMap && m.alphaTest > 0 ? 1 : 0}${m.displacementMap ? 1 : 0}|${programHint(o, { id: 0 })}`;
+        if (seen.has(shadowKey)) continue;
+        seen.add(shadowKey);
+        list.push(shadowUnit(preset, o, m, cam, lightScene, root));
+      }
+    });
+  }
+
+  /**
+   * The compile units of `name`: every object of both scenes against the light set the preset will
+   * show, the shadow pass's depth programs, the scope lens's depth-first pass and the post passes it
+   * adds. Built from the scenes as they stand (one call a pass: presetSwitch.js).
+   */
+  function planPreset(name) {
+    if (!renderer || contextLost) return [];
+    const params = QUALITY[name];
+    const d = { ...DETAIL[name], ...tune };
+    const shown = lights.visibilityFor(d.staticLights ?? params.staticLights, d.dynamicLights ?? params.dynamicLights, !!d.viewLite);
+    const world = lightStandIn(scene, shown);
+    const view = lightStandIn(viewScene, shown);
+    const list = [];
+    const seen = new Set();
+    addUnits(scene, camera, world, name, list, seen);
+    addUnits(viewScene, viewCamera, view, name, list, seen);
+    if (lensPass && lensDepthFirstCandidate(name, gpuName)) list.push(unit(name, () => keepPrograms(lensPass.depthKinds, () => lensPass.compileDepth(world))));
+    for (const pass of post.prepare(params)) list.push(unit(name, () => post.compileNow(pass.materials, pass.target)));
+    return list;
   }
 
   /** @param {import('../../../shared/types.js').LightingPreset} preset */
@@ -308,6 +554,9 @@ export function createEngine() {
   /** Everything that lived only on the GPU is rebuilt; three re-uploads the rest by itself. */
   function restoreContext() {
     restorePending = false;
+    // Every program is compiled again after a loss: a preset still preparing goes in now.
+    programs.reset();
+    presets.flush();
     sky?.forget();
     preview?.onContextRestored();
     setLighting(lighting);
@@ -340,6 +589,7 @@ export function createEngine() {
       renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
       gl = renderer.getContext();
       gpuName = readGpuName();
+      parallelCompile = !!renderer.extensions.has('KHR_parallel_shader_compile');
       gpuTimer = createGpuTimer(gl);
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       // The post chain tone-maps; these only govern what is ever drawn straight to the canvas.
@@ -380,7 +630,12 @@ export function createEngine() {
       offs.push(ctx.events.on(EV.RESIZE, (p) => resize(p.width, p.height)));
       // A world built behind an opaque screen uploads its textures and buffers there (the menu backdrop; a match load
       // leaves the loading state in the same task, so its first frames pay for them: CONTRACT 9.4 setWorldVisible).
-      offs.push(ctx.events.on(EV.WORLD_LOADED, () => worldGate.warm()));
+      offs.push(
+        ctx.events.on(EV.WORLD_LOADED, () => {
+          worldSeen = true;
+          worldGate.warm();
+        }),
+      );
       offs.push(
         ctx.events.on(EV.SETTINGS_CHANGED, (p) => {
           if (p.key === 'quality') setQuality(p.value);
@@ -427,7 +682,18 @@ export function createEngine() {
     },
     screenFx: fx.api,
     setQuality,
-    getQuality: () => ({ preset: presetName, auto, pixelRatio, params: QUALITY[presetName] }),
+    getQuality: () => ({ preset: presetName, auto, pixelRatio, params: QUALITY[presetName], pending: presets.pending() }),
+    /**
+     * Run `hook.enter(preset)` before and `hook.exit()` after each compile of a preset being prepared
+     * (CONTRACT 9.4): a module whose materials the preset changes (the camo shader on low) shows them
+     * as that preset will. Returns the function that removes it.
+     * @param {{enter?: (preset: string) => void, exit?: () => void}} hook
+     */
+    addPresetHook(hook) {
+      if (!hook) return noop;
+      presetHooks.add(hook);
+      return () => presetHooks.delete(hook);
+    },
     resize,
 
     update(dt, frame) {
@@ -435,6 +701,12 @@ export function createEngine() {
       const time = frame ? frame.time : 0;
       uniforms.time.value = time;
       if (restorePending && !contextLost) restoreContext();
+      // Behind the loading screen every program may link at once; on screen, one at a time.
+      programs.setLimit(frame?.state === 'loading' ? Infinity : LINKS_IN_FLIGHT, frame?.state === 'loading' ? LOADING_BUDGET_MS : COMPILE_BUDGET_MS);
+      if (!contextLost) {
+        lastStep = performance.now();
+        programs.step();
+      }
 
       dprPoll -= dt;
       if (dprPoll <= 0) {
@@ -456,10 +728,9 @@ export function createEngine() {
           // The pixel ratio is at its floor and frames are still slow: only a
           // cheaper preset helps. Step down one level (auto only, never up).
           overBudget = governor.atFloor && governor.frameMs > PRESET_STEP_MS ? overBudget + dt : 0;
-          if (overBudget >= PRESET_STEP_SECONDS && presetName !== QUALITY_PRESETS[0]) {
+          if (overBudget >= PRESET_STEP_SECONDS && presetName !== QUALITY_PRESETS[0] && presets.pending() === null) {
             overBudget = 0;
-            presetName = QUALITY_PRESETS[Math.max(0, QUALITY_PRESETS.indexOf(presetName) - 1)];
-            applyQuality(true);
+            presets.request(QUALITY_PRESETS[Math.max(0, QUALITY_PRESETS.indexOf(presetName) - 1)], true);
           }
         }
       }
@@ -504,6 +775,7 @@ export function createEngine() {
       }
       const info = renderer.info;
       info.reset();
+      framesDrawn += 1;
       probed = false;
       gpuTimer?.beginFrame();
       gpuTimer?.mark('world');
@@ -597,19 +869,30 @@ export function createEngine() {
     precompile(object3d) {
       if (!renderer || !object3d || contextLost) return Promise.resolve();
       const first = inScene(object3d, viewScene);
-      const previous = renderer.getRenderTarget();
-      let pending;
-      try {
-        // The program depends on the output: compile for the HDR target, not the canvas.
-        renderer.setRenderTarget(post.sceneTarget);
-        pending = renderer.compileAsync(object3d, first ? viewCamera : camera, first ? viewScene : scene);
-      } catch (err) {
-        pending = Promise.reject(err);
+      const cam = first ? viewCamera : camera;
+      const lightScene = first ? viewScene : scene;
+      if (!worldSeen) {
+        // Boot, before the first world is built: every program at once (three's compileAsync), as the
+        // warm-ups always were. The menu's world reuses what they make when it is first drawn, and
+        // its first frame would wait for anything still trickling through the queue.
+        let pending;
+        try {
+          pending = withSceneTarget(() => renderer.compileAsync(object3d, cam, lightScene));
+        } catch (err) {
+          pending = Promise.reject(err);
+        }
+        return pending.then(noop, (err) => {
+          ctx?.debug?.reportError?.('engine.precompile', err);
+        });
       }
-      renderer.setRenderTarget(previous);
-      return pending.then(noop, (err) => {
-        ctx?.debug?.reportError?.('engine.precompile', err);
-      });
+      // Then through the program queue: a few units a frame, one program linking at a time while the
+      // game is on screen (a burst of links starves a weak laptop's frames), all at once behind the
+      // loading screen. The program depends on the output: compiled for the HDR target, not the canvas.
+      const list = [];
+      addUnits(object3d, cam, lightScene, null, list, new Set());
+      const done = programs.run(list).then(noop);
+      pump();
+      return done;
     },
 
     getStats: () => stats,
@@ -644,6 +927,10 @@ export function createEngine() {
     dispose() {
       if (disposed) return;
       disposed = true;
+      presets.cancel();
+      programs.reset();
+      depthTwin?.dispose();
+      depthTwin = null;
       for (const off of offs) off();
       offs.length = 0;
       preview?.dispose();
