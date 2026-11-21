@@ -1080,6 +1080,7 @@
  * @property {WeaponId|'knife'} weaponId what is in the hands: heldWeaponId of the predicted state ('knife' while the knife is out)
  * @property {number} health
  * @property {number} lean         render-interpolated sim lean (−1 left .. 1 right)
+ * @property {number} leanRoll     the camera's lean roll as drawn, radians (written by the camera rig in first person: leanRoll(lean) followed as a head follows the body, 7.6); the scope reticle and the viewmodel read it
  */
 /**
  * One pellet as traced on the client (prediction for local shots, re-traced

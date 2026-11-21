@@ -17,6 +17,16 @@ import { spring, springStep, springReset, smooth, ramp, clamp, angleDelta } from
  * and dips by `dip` (metres, × |leanAmount|, the same for either side).
  */
 export const PEEK = Object.freeze({ cantHip: 0.4, cantAds: 0.15, tuck: 0.012, dip: 0.009 });
+/**
+ * The weight of the gun in a lean: it trails the head's roll (LEAN_LAG of each change of the roll drawn,
+ * less aimed, at most LEAN_LAG_MAX radians) and comes after it on a spring that carries it a little past
+ * (omega 12.6 rad/s, damping ratio 0.6), and the arms dip it by LEAN_DIP metres per radian it trails.
+ */
+const LEAN_LAG = 0.35;
+const LEAN_LAG_MAX = 0.05;
+const LEAN_K = 160;
+const LEAN_C = 15;
+const LEAN_DIP = 0.12;
 
 const TAU = Math.PI * 2;
 /** The look lag is cut to this share of what it was (the gun follows the head more tightly). */
@@ -37,6 +47,9 @@ export function createLayers() {
   const swayYaw = spring();
   const swayPitch = spring();
   const lift = spring();
+  const leanLag = spring();
+  let lastRoll = 0;
+  let leanPrimed = false;
   let lastYaw = 0;
   let lastPitch = 0;
   let primed = false;
@@ -69,6 +82,8 @@ export function createLayers() {
       springReset(swayYaw);
       springReset(swayPitch);
       springReset(lift);
+      springReset(leanLag);
+      leanPrimed = false;
       primed = false;
       move = 0;
       sprintAmt = 0;
@@ -200,6 +215,18 @@ export function createLayers() {
         pos.x += -mag * PEEK.tuck * (1 - ads);
         pos.y += -mag * PEEK.dip * (1 - ads);
       }
+      // The gun's weight: it trails the head into (and out of) a lean and comes after it, a little past.
+      const roll = S.leanRoll || 0;
+      if (!leanPrimed) {
+        lastRoll = roll;
+        leanPrimed = true;
+      }
+      const dRoll = clamp(roll - lastRoll, -0.1, 0.1);
+      lastRoll = roll;
+      leanLag.x = clamp(leanLag.x - dRoll * LEAN_LAG * (1 - 0.6 * ads), -LEAN_LAG_MAX, LEAN_LAG_MAX);
+      springStep(leanLag, 0, LEAN_K, LEAN_C, dt);
+      rot.z += leanLag.x;
+      pos.y -= Math.abs(leanLag.x) * LEAN_DIP * (1 - ads);
 
       // ---- jump, fall and landing ------------------------------------------
       const air = S.onGround ? 0 : clamp(-S.vy * 0.0026, -0.022, 0.03);

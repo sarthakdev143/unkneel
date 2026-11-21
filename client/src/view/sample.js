@@ -6,6 +6,7 @@
 import { DT, MOVE, RELOAD, EQUIP_PHASE, EQUIP_KIND, MELEE_KIND } from '../../../shared/constants.js';
 import { WEAPONS, MELEE, LETHAL_ID, meleeParams } from '../../../shared/weapons.js';
 import { heldWeaponId } from '../../../shared/playerState.js';
+import { leanRoll } from '../../../shared/pose.js';
 
 export const ACT = Object.freeze({ IDLE: 0, HOLSTER: 1, DRAW: 2, RELOAD: 3, CYCLE: 4, MELEE: 5, EQUIP: 6 });
 
@@ -29,6 +30,8 @@ export function createSample() {
     sprinting: false,
     /** LocalView.lean: the interpolated lean blend, −1 left .. 1 right (peek & fire). */
     lean: 0,
+    /** LocalView.leanRoll: the camera's lean roll as drawn, radians (leanRoll(lean) where the view has none). */
+    leanRoll: 0,
     /** Tactical sprint: the weapon is carried high. */
     tacSprint: false,
     sliding: false,
@@ -103,6 +106,7 @@ export function sampleState(S, st, view, alpha) {
   S.sprinting = view.sprinting;
   S.sliding = view.sliding;
   S.lean = view.lean || 0;
+  S.leanRoll = Number.isFinite(view.leanRoll) ? view.leanRoll : leanRoll(S.lean);
   if (!st || !st.alive || heldWeaponId(st) !== id) {
     // No predicted state for this weapon (spectating a view, or a frame of disagreement): a plain idle hold.
     S.team = st ? st.team : 0;

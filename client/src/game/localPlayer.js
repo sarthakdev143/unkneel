@@ -48,7 +48,7 @@ export function createLocalPlayer(g) {
   /** @type {import('../../../shared/types.js').LocalView} */
   const view = {
     active: false, alive: false, firstPerson: false, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, fov: 60, scopeFov: 60, speed: 0,
-    adsProgress: 0, crouchT: 0, onGround: true, sprinting: false, sliding: false, weaponId: 'kr7', health: 0, lean: 0,
+    adsProgress: 0, crouchT: 0, onGround: true, sprinting: false, sliding: false, weaponId: 'kr7', health: 0, lean: 0, leanRoll: 0,
   };
   /**
    * Render-time values only the camera rig needs: `worldFov` is the FOV the world is drawn with

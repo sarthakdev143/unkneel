@@ -3,7 +3,7 @@
 // (CONTRACT 7.6). All pure / DOM-free.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createSpring, smoothNoise, createShake, explosionTrauma, landingDip, createCameraFeel, cinematicSway, cinematicSwayLoop, loopNoise } from '../client/src/game/cameraFeel.js';
+import { createSpring, smoothNoise, createShake, explosionTrauma, landingDip, createCameraFeel, cinematicSway, cinematicSwayLoop, loopNoise, createLeanRoll } from '../client/src/game/cameraFeel.js';
 import { createCinematicPath, centripetalPoint } from '../client/src/game/cinematicPath.js';
 import { isVisibleSolid, CLEARANCE, LIFT_MAX } from '../client/src/game/cinematicClearance.js';
 import { createCameraRig } from '../client/src/game/cameraRig.js';
@@ -171,6 +171,34 @@ test('feel: each round jolts the field of view (about 1% for a rifle at the hip,
   assert.ok(Math.abs(aimed.top - rifle.top * 0.5) < rifle.top * 0.05, 'half aimed');
   const sniper = kick(WEAPONS.longbow.recoil.punch, 0, WEAPONS.longbow.fireInterval);
   assert.ok(sniper.top > rifle.top * 3 && sniper.top < 0.08, `the Longbow jolts harder: ${(sniper.top * 100).toFixed(2)}%`);
+});
+
+test('lean roll: the head tilts from the first tick, carries a little past the lean and settles, the same both ways', () => {
+  const full = leanRoll(1);
+  for (const side of [1, -1]) {
+    const roll = createLeanRoll();
+    // The sim's blend: 0 -> 1 over LEAN_IN_TIME at 60 Hz, drawn at 120 fps.
+    let lean = 0;
+    let first = 0;
+    let over = 0;
+    let at90 = -1;
+    let r = 0;
+    for (let i = 1; i <= 120; i++) {
+      if (i % 2 === 1) lean = Math.min(1, lean + 1 / 60 / MOVE.LEAN_IN_TIME);
+      r = roll.update(1 / 120, leanRoll(side * lean));
+      if (i === 2) first = r / (side * full);
+      over = Math.max(over, r / (side * full) - 1);
+      if (at90 < 0 && r / (side * full) >= 0.9) at90 = i / 120;
+    }
+    assert.ok(first >= 0.03, `a tilt on the first tick: ${(first * 100).toFixed(1)}%`);
+    assert.ok(at90 > MOVE.LEAN_IN_TIME * 0.9 && at90 < 0.26, `90% by ${at90.toFixed(3)} s: a touch after the body, never sluggish`);
+    assert.ok(over > 0.02 && over < 0.08, `carries ${(over * 100).toFixed(1)}% past the lean`);
+    assert.ok(Math.abs(r / (side * full) - 1) < 0.005, `settled by a second: ${r}`);
+  }
+  // A new life (or the camera coming back to the eyes) takes the roll as it is, without a swing.
+  const roll = createLeanRoll();
+  roll.reset(full);
+  assert.equal(roll.update(1 / 60, full), full);
 });
 
 test('feel: a knife hit kicks the view by its pitch and yaw and settles before the knife can strike again', () => {
@@ -850,7 +878,7 @@ test('rig: cinematic in the menu, first person in a match, free camera on reques
   assert.equal(h.rig.getMode(), 'first');
 });
 
-test('rig: first person rolls with the lean, toward the leaning side', () => {
+test('rig: first person rolls with the lean, toward the leaning side, as a head follows the body; LocalView.leanRoll is the roll drawn', () => {
   const h = rigHarness();
   h.state.app = 'live';
   h.view.yaw = 0.7;
@@ -858,15 +886,28 @@ test('rig: first person rolls with the lean, toward the leaning side', () => {
   h.step();
   assert.equal(h.rig.getMode(), 'first');
   assert.equal(h.camera.rotation.z, 0, 'no lean: no roll');
+  assert.equal(h.view.leanRoll, 0);
+  // A held lean: the roll drawn follows leanRoll(lean) through createLeanRoll, and the view reports it.
+  const follow = createLeanRoll();
   h.view.lean = 1;
-  h.step();
-  assert.equal(h.camera.rotation.z, leanRoll(1));
+  for (let i = 0; i < 6; i++) {
+    h.step();
+    const want = follow.update(1 / 60, leanRoll(1));
+    assert.ok(Math.abs(h.camera.rotation.z - want) < 1e-12, `frame ${i}: ${h.camera.rotation.z} vs ${want}`);
+    assert.equal(h.view.leanRoll, h.camera.rotation.z, 'LocalView.leanRoll is the roll drawn');
+  }
   assert.ok(h.camera.rotation.z < 0, 'a right lean rolls negative (the right side down)');
+  for (let i = 0; i < 120; i++) h.step();
+  assert.ok(Math.abs(h.camera.rotation.z - leanRoll(1)) < 1e-4, 'and settles on leanRoll');
   h.view.lean = -1;
-  h.step();
+  for (let i = 0; i < 120; i++) h.step();
   assert.ok(h.camera.rotation.z > 0);
-  assert.equal(h.camera.rotation.z, leanRoll(-1));
+  assert.ok(Math.abs(h.camera.rotation.z - leanRoll(-1)) < 1e-4);
+  // Back in the eyes after another camera: the roll is taken as it is, no swing.
+  h.rig.setFree({ x: 0, y: 2, z: 0, yaw: 0, pitch: 0 });
+  h.step();
   h.view.lean = 0.5;
+  h.rig.setFree(null);
   h.step();
   assert.equal(h.camera.rotation.z, leanRoll(0.5));
   // Position, pitch and yaw are the view's, untouched by the roll.

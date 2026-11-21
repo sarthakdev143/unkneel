@@ -415,6 +415,54 @@ export function createCameraFeel() {
   };
 }
 
+// ----------------------------------------------------------- lean roll ---
+/** The head's follow of the lean's roll: rad/s and damping ratio (under-damped: it carries a little past and settles). */
+const LEAN_OMEGA = 24;
+const LEAN_ZETA = 0.5;
+/** Share of the follower's lag and swing that reaches the picture; the rest is the lean's own roll (it answers from the first tick). */
+const LEAN_INERTIA = 0.5;
+
+/**
+ * The camera's roll of a lean as drawn (peek & fire, CONTRACT 7.6): the head is a mass on the body. The
+ * lean's own roll (leanRoll of the sim's blend) is followed by an under-damped spring, and the picture
+ * takes LEAN_INERTIA of the spring and the rest of the target: it tilts from the first tick, comes in a
+ * touch after the body and carries about 5% past the lean before it settles. Visual only, like
+ * leanRoll; the HUD's scope reticle reads the same value (LocalView.leanRoll).
+ */
+export function createLeanRoll() {
+  let x = 0;
+  let v = 0;
+  let out = 0;
+  return {
+    /** Take `roll` as it is, at rest (a new life, the camera back in the eyes). */
+    reset(roll = 0) {
+      x = roll;
+      v = 0;
+      out = roll;
+    },
+    /** @param {number} dt seconds @param {number} target leanRoll of the lean blend @returns {number} the roll drawn, radians */
+    update(dt, target) {
+      if (dt > 0) {
+        const n = Math.min(16, Math.max(1, Math.ceil(dt * 480)));
+        const h = dt / n;
+        for (let i = 0; i < n; i++) {
+          v += (-LEAN_OMEGA * LEAN_OMEGA * (x - target) - 2 * LEAN_ZETA * LEAN_OMEGA * v) * h;
+          x += v * h;
+        }
+        if (!Number.isFinite(x) || !Number.isFinite(v)) {
+          x = target;
+          v = 0;
+        }
+      }
+      out = target + LEAN_INERTIA * (x - target);
+      return out;
+    },
+    get value() {
+      return out;
+    },
+  };
+}
+
 /**
  * Gentle hand-held drift for the menu cinematic.
  * @param {number} time seconds @param {{x:number, y:number, z:number, pitch:number, yaw:number, roll:number}} out metres / radians

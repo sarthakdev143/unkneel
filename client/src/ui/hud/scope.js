@@ -21,7 +21,8 @@ const READOUT_HOLD = 1.2;
 const READOUT_FADE = 0.25;
 const zoomText = strCache((zoom) => `${zoom}×`);
 /**
- * Peek & fire: the camera rolls leanRoll(view.lean) into a lean, and the lens picture with it. The
+ * Peek & fire: the camera rolls into a lean (LocalView.leanRoll: leanRoll(view.lean) as a head follows the
+ * body; leanRoll(view.lean) itself where a view has no such field), and the lens picture with it. The
  * reticle turns by the same angle (in tenths of a degree, so a steady lean writes nothing) to stay
  * on the picture; the veil, ring and vignette are circles about the lens centre and need no turn.
  */
@@ -117,7 +118,8 @@ export function createScope(hud) {
         setReadout(0);
       }
       if (amount <= 0) return;
-      const roll = Math.round(leanRoll(S.view.lean || 0) * DEG_TENTHS);
+      const drawn = S.view.leanRoll;
+      const roll = Math.round((Number.isFinite(drawn) ? drawn : leanRoll(S.view.lean || 0)) * DEG_TENTHS);
       if (roll !== rollTenths) {
         rollTenths = roll;
         reticle.style.transform = reticleTransform(roll);

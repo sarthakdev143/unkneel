@@ -1084,6 +1084,12 @@ test('scope: leaning rolls the reticle with the lens picture; a steady lean writ
   h.game.view.lean = 0;
   h.frames(2);
   assert.ok(!/rotate/.test(reticle.style.transform), `upright again: ${reticle.style.transform}`);
+  // The camera draws the lean's roll as a head following the body (LocalView.leanRoll, 7.6): the reticle
+  // turns by that, the roll drawn, so it stays on the picture through the settle too.
+  h.game.view.lean = 1;
+  h.game.view.leanRoll = leanRoll(1) * 1.04;
+  h.frames(1);
+  assert.ok(Math.abs(deg(reticle.style.transform) - (leanRoll(1) * 1.04 * 180) / Math.PI) < 0.06, `the roll drawn: ${reticle.style.transform}`);
   h.ok();
 });
 

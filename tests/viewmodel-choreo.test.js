@@ -1070,3 +1070,36 @@ test('recoil in the hands: a sharp kick and a near-critically damped return, no 
   assert.ok(ads.back.peak > 0.02, `kr7 aimed kick-back ${(ads.back.peak * 1000).toFixed(1)} mm`);
   assert.ok(ads.pitch.peak / DEG > 0.35 && ads.pitch.peak / DEG < 1.1, `kr7 aimed sight bounce ${(ads.pitch.peak / DEG).toFixed(2)} deg`);
 });
+
+test('peek & fire: the gun trails the head into a lean and catches up, a little past (the arms carry its weight)', () => {
+  const DEG = Math.PI / 180;
+  const st = createPlayerState(1);
+  resetForSpawn(st, 0, 0, 0, 0, { primary: 'kr7', secondary: 'p9', tactical: 'flash' });
+  st.switchTimer = 0;
+  for (const ads of [0, 1]) {
+    const S = createSample();
+    sampleState(S, st, { ...view(st), lean: 0, adsProgress: ads }, 1);
+    const rest = createLayers();
+    for (let i = 0; i < 5; i++) rest.update(1 / 60, S, 0, 3.4);
+    const base = rest.rot.z;
+    const cant = ads ? PEEK.cantAds : PEEK.cantHip;
+    const layers = createLayers();
+    let peak = 0;
+    let past = 0;
+    let trail = 0;
+    for (let i = 0; i < 60; i++) {
+      const lean = Math.min(1, i / 10);
+      S.lean = lean;
+      S.leanRoll = leanRoll(lean);
+      layers.update(1 / 60, S, 0, 3.4);
+      // What the gun does beyond its steady cant: a right lean rolls negative, so trailing is positive.
+      trail = layers.rot.z - base - leanRoll(lean) * cant;
+      peak = Math.max(peak, trail);
+      past = Math.max(past, -trail);
+    }
+    const at = ads ? 'aimed' : 'at the hip';
+    assert.ok(peak > (ads ? 0.2 : 0.5) * DEG && peak < 3 * DEG, `${at}: the gun trails the head by ${(peak / DEG).toFixed(2)} deg`);
+    assert.ok(past < 0.4 * peak, `${at}: and catches up ${(past / DEG).toFixed(2)} deg past`);
+    assert.ok(Math.abs(trail) < 0.05 * DEG, `${at}: settled within a second (${(trail / DEG).toFixed(3)} deg)`);
+  }
+});

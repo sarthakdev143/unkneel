@@ -10,7 +10,7 @@ import { scopeOverlayAmount, scopeLensAlpha, scopeAperture, scopeHousing } from 
 import { WEAPONS } from '../../../shared/weapons.js';
 import { createRayHit } from '../../../shared/sim/world.js';
 import { leanRoll } from '../../../shared/pose.js';
-import { createCameraFeel, cinematicSway, cinematicSwayLoop } from './cameraFeel.js';
+import { createCameraFeel, createLeanRoll, cinematicSway, cinematicSwayLoop } from './cameraFeel.js';
 import { createCinematicPath } from './cinematicPath.js';
 
 const CINEMATIC_FOV = 50;
@@ -42,6 +42,8 @@ const CAMERA_PITCH_LIMIT = PITCH_LIMIT + 0.012;
 export function createCameraRig(g) {
   const ctx = g.ctx;
   const feel = createCameraFeel();
+  /** The lean's roll as drawn: the head following the body (cameraFeel.js createLeanRoll). */
+  const leanHead = createLeanRoll();
   const feelIn = { speed: 0, strafe: 0, onGround: true, sprinting: false, sliding: false, crouchT: 0, ads: 0 };
   const hit = createRayHit();
   const fwd = { x: 0, y: 0, z: -1 };
@@ -85,6 +87,7 @@ export function createCameraRig(g) {
       death.backYaw = g.local.getYaw();
     } else if (next === 'first') {
       feel.reset();
+      leanHead.reset(leanRoll(g.local.view.lean || 0));
     }
     mode = next;
     return mode;
@@ -108,8 +111,10 @@ export function createCameraRig(g) {
     pose.z = v.z - sin * f.right;
     pose.yaw = v.yaw + f.yaw;
     pose.pitch = clamp(v.pitch + f.pitch, -CAMERA_PITCH_LIMIT, CAMERA_PITCH_LIMIT);
-    // Leaning rolls the head into the lean (CONTRACT 7.6); `|| 0`: a view without a lean reads 0.
-    pose.roll = f.roll + leanRoll(v.lean || 0);
+    // Leaning rolls the head into the lean (CONTRACT 7.6), a mass following the body; `|| 0`: a view
+    // without a lean reads 0. The HUD's scope reticle and the viewmodel read the roll drawn.
+    v.leanRoll = leanHead.update(dt, leanRoll(v.lean || 0));
+    pose.roll = f.roll + v.leanRoll;
     // The world is drawn with the world FOV (CONTRACT 7.6: adsFov of the setting at the chosen
     // zoom; the hip FOV on a scope gun) times the cosmetic kick of sprint, slide and shot.
     // LocalView.fov reports what is drawn and LocalView.scopeFov what a scope lens shows, both
