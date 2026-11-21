@@ -96,6 +96,7 @@ export const SETTING_ROWS = Object.freeze({
   scopeSurround: slider('Scope surround', 0, 0.8, 0.05, percent),
   enemyHighlight: choice('Enemy highlight', opts(['off', 'subtle', 'strong'])),
   enemyColor: choice('Highlight colour', opts(['red', 'yellow', 'magenta'])),
+  cameraShake: slider('Camera shake', 0, 1, 0.05, (n) => (n <= 0 ? 'Off' : percent(n))),
 });
 
 /** The six categories: id, name, the essentials it opens on, and what waits behind More options. */
@@ -110,7 +111,7 @@ export const SETTINGS_CATEGORIES = Object.freeze([
     more: ['crosshairSize', 'crosshairThickness', 'crosshairGap', 'crosshairDynamic', 'crosshairOpacity', 'crosshairOutline', 'crosshairOutlineOpacity', 'crosshairDot', 'crosshairDotSize', 'crosshairHitColor', 'crosshairCode'],
   },
   { id: 'hud', label: 'HUD', essentials: ['hudSize'], more: ['showFps', 'showPing', 'scopeSurround'] },
-  { id: 'access', label: 'Accessibility', essentials: ['enemyHighlight', 'enemyColor'], more: [] },
+  { id: 'access', label: 'Accessibility', essentials: ['enemyHighlight', 'enemyColor'], more: ['cameraShake'] },
 ].map((c) => Object.freeze(c)));
 
 /** Hold or toggle, on the Controls page (they change how keys behave, not where the view turns). */

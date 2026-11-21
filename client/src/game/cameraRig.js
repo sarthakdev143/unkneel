@@ -44,7 +44,7 @@ export function createCameraRig(g) {
   const feel = createCameraFeel();
   /** The lean's roll as drawn: the head following the body (cameraFeel.js createLeanRoll). */
   const leanHead = createLeanRoll();
-  const feelIn = { speed: 0, strafe: 0, onGround: true, sprinting: false, sliding: false, crouchT: 0, ads: 0 };
+  const feelIn = { speed: 0, strafe: 0, onGround: true, sprinting: false, sliding: false, crouchT: 0, ads: 0, shake: 1 };
   const hit = createRayHit();
   const fwd = { x: 0, y: 0, z: -1 };
   const arm = { x: 0, y: 0, z: 0 };
@@ -103,6 +103,9 @@ export function createCameraRig(g) {
     feelIn.sliding = v.sliding;
     feelIn.crouchT = v.crouchT;
     feelIn.ads = v.adsProgress;
+    // The camera shake setting (0..1, Settings > Accessibility): the jolt and vibration of each round and the lean's settle.
+    const shake = Number(ctx.settings?.get?.('cameraShake'));
+    feelIn.shake = Number.isFinite(shake) ? clamp(shake, 0, 1) : 1;
     const f = feel.update(dt, frame.time, feelIn);
     const cos = Math.cos(v.yaw);
     const sin = Math.sin(v.yaw);
@@ -113,7 +116,7 @@ export function createCameraRig(g) {
     pose.pitch = clamp(v.pitch + f.pitch, -CAMERA_PITCH_LIMIT, CAMERA_PITCH_LIMIT);
     // Leaning rolls the head into the lean (CONTRACT 7.6), a mass following the body; `|| 0`: a view
     // without a lean reads 0. The HUD's scope reticle and the viewmodel read the roll drawn.
-    v.leanRoll = leanHead.update(dt, leanRoll(v.lean || 0));
+    v.leanRoll = leanHead.update(dt, leanRoll(v.lean || 0), feelIn.shake);
     pose.roll = f.roll + v.leanRoll;
     // The world is drawn with the world FOV (CONTRACT 7.6: adsFov of the setting at the chosen
     // zoom; the hip FOV on a scope gun) times the cosmetic kick of sprint, slide and shot.

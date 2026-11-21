@@ -166,11 +166,49 @@ test('feel: each round jolts the field of view (about 1% for a rifle at the hip,
   };
   const rifle = kick(WEAPONS.kr7.recoil.punch, 0, WEAPONS.kr7.fireInterval);
   assert.ok(rifle.top > 0.008 && rifle.top < 0.02, `a rifle round: ${(rifle.top * 100).toFixed(2)}%`);
-  assert.ok(rifle.at < WEAPONS.kr7.fireInterval * 0.75, `peaks within the round's interval (${(rifle.at * 1000).toFixed(0)} ms)`);
+  // At the punch's own rate (PUNCH_SETTLE / fireInterval, 30..60 rad/s): it peaks 1 / omega after the round,
+  // 23 ms for the KR-7 (a fixed 22 rad/s spring peaked at 45 ms and was still 80% up when the next round left).
+  const omega = (w) => Math.min(60, Math.max(30, 3.6 / w.fireInterval));
+  assert.ok(Math.abs(rifle.at - 1 / omega(WEAPONS.kr7)) <= 1 / 240 + 1e-9, `the KR-7's jolt peaks at ${(rifle.at * 1000).toFixed(1)} ms`);
   const aimed = kick(WEAPONS.kr7.recoil.punch, 1, WEAPONS.kr7.fireInterval);
   assert.ok(Math.abs(aimed.top - rifle.top * 0.5) < rifle.top * 0.05, 'half aimed');
   const sniper = kick(WEAPONS.longbow.recoil.punch, 0, WEAPONS.longbow.fireInterval);
   assert.ok(sniper.top > rifle.top * 3 && sniper.top < 0.08, `the Longbow jolts harder: ${(sniper.top * 100).toFixed(2)}%`);
+  assert.ok(Math.abs(sniper.at - 1 / omega(WEAPONS.longbow)) <= 1 / 240 + 1e-9, `and settles at its own rate: ${(sniper.at * 1000).toFixed(1)} ms`);
+});
+
+test('feel: the camera shake setting scales the FOV jolt and the firing vibration; off is none (the recoil punch stays)', () => {
+  const run = (shake) => {
+    const f = createCameraFeel();
+    const out = { roll: [], fov: [], x: [], pitch: [] };
+    for (let i = 0; i < 60; i++) {
+      if (i % 10 === 0) f.onShot(WEAPONS.kr7.recoil.punch, 0, i, WEAPONS.kr7.fireInterval);
+      f.update(1 / 120, i / 120, { ...still, shake });
+      out.roll.push(f.out.roll);
+      out.fov.push(f.out.fovMul);
+      out.x.push(f.out.right);
+      out.pitch.push(f.out.pitch);
+    }
+    return out;
+  };
+  const full = run(1);
+  const half = run(0.5);
+  const off = run(0);
+  let moved = 0;
+  for (let i = 0; i < 60; i++) {
+    assert.equal(off.fov[i], 1, `off: no FOV jolt (frame ${i})`);
+    assert.equal(off.x[i], 0, 'off: no vibration of the position');
+    assert.ok(Math.abs(half.fov[i] - 1 - (full.fov[i] - 1) / 2) < 1e-12, 'half: half the jolt');
+    assert.ok(Math.abs(half.roll[i] - off.roll[i] - (full.roll[i] - off.roll[i]) / 2) < 1e-12, 'half: half the roll of the vibration');
+    assert.equal(off.pitch[i], full.pitch[i], 'the recoil punch is not part of this setting');
+    moved = Math.max(moved, Math.abs(full.roll[i] - off.roll[i]));
+  }
+  assert.ok(moved > 1e-4, 'and at full the vibration is there');
+  // A view without the setting (an older caller) is at full.
+  const plain = createCameraFeel();
+  plain.onShot(WEAPONS.kr7.recoil.punch, 0, 0, WEAPONS.kr7.fireInterval);
+  plain.update(1 / 120, 0, still);
+  assert.ok(plain.out.fovMul > 1);
 });
 
 test('lean roll: the head tilts from the first tick, carries a little past the lean and settles, the same both ways', () => {
@@ -195,6 +233,21 @@ test('lean roll: the head tilts from the first tick, carries a little past the l
     assert.ok(over > 0.02 && over < 0.08, `carries ${(over * 100).toFixed(1)}% past the lean`);
     assert.ok(Math.abs(r / (side * full) - 1) < 0.005, `settled by a second: ${r}`);
   }
+  // The camera shake setting scales the head's swing (its inertia): off, the roll is leanRoll itself.
+  const swing = (inertia) => {
+    const r = createLeanRoll();
+    let lean = 0;
+    let over = 0;
+    for (let i = 1; i <= 120; i++) {
+      if (i % 2 === 1) lean = Math.min(1, lean + 1 / 60 / MOVE.LEAN_IN_TIME);
+      const v = r.update(1 / 120, leanRoll(lean), inertia);
+      if (inertia === 0) assert.equal(v, leanRoll(lean), 'off: exactly the roll of the lean');
+      over = Math.max(over, v / full - 1);
+    }
+    return over;
+  };
+  assert.equal(swing(0), 0);
+  assert.ok(Math.abs(swing(0.5) - swing(1) / 2) < swing(1) * 0.05, `half the setting, half the swing: ${swing(0.5)} vs ${swing(1)}`);
   // A new life (or the camera coming back to the eyes) takes the roll as it is, without a swing.
   const roll = createLeanRoll();
   roll.reset(full);
@@ -1137,4 +1190,28 @@ test('rig: a flyover pins the menu flight to a phase of its lap; the clock no lo
   h.state.app = 'live';
   h.step();
   assert.equal(h.rig.getMode(), 'first');
+});
+
+test('rig: the camera shake setting reaches the feel and the lean; off, the lean rolls exactly leanRoll and a round jolts nothing', () => {
+  const h = rigHarness();
+  const values = { fov: 90, cameraShake: 0 };
+  h.g.ctx.settings = { get: (k) => values[k] };
+  h.state.app = 'live';
+  h.step();
+  h.view.lean = 1;
+  for (let i = 0; i < 6; i++) {
+    h.step();
+    assert.equal(h.camera.rotation.z, leanRoll(1), `frame ${i}: no swing`);
+  }
+  const fov = h.camera.fov;
+  h.rig.feel.onShot(WEAPONS.longbow.recoil.punch, 0, 3, WEAPONS.longbow.fireInterval);
+  for (let i = 0; i < 6; i++) {
+    h.step();
+    assert.equal(h.camera.fov, fov, 'no FOV jolt');
+  }
+  values.cameraShake = 1;
+  h.rig.feel.onShot(WEAPONS.longbow.recoil.punch, 0, 4, WEAPONS.longbow.fireInterval);
+  h.step();
+  h.step();
+  assert.ok(h.camera.fov > fov, 'full: the jolt is back');
 });

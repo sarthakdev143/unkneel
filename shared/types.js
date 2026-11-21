@@ -1020,6 +1020,7 @@
  * @property {boolean} crosshairDynamic  the gap grows with movement and fire, default true
  * @property {'white'|'green'|'yellow'|'cyan'|'pink'|'red' or '#rrggbb'} crosshairHitColor  colour on a hit, default 'white'
  * @property {number} scopeSurround  0..0.8 darkness of the veil around a scope lens, default 0.8
+ * @property {number} cameraShake    0..1 how much the view jolts and settles (the FOV jolt and vibration of each round, the lean's settle; 7.6), default 1, or 0 where the device asks for reduced motion until the player chooses
  * @property {Record<string, string[]>} bindings  action -> up to two KeyboardEvent.code / 'Mouse0'..'Mouse4' / 'WheelUp' / 'WheelDown' (client/src/core/bindings.js)
  */
 /** @typedef {'boot'|'menu'|'lobby'|'loading'|'preround'|'live'|'postmatch'|'disconnected'} AppState */

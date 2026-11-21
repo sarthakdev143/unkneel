@@ -47,7 +47,12 @@ test('settings: six categories first, like the Pause, each opening on one or two
   const cat = (id) => SETTINGS_CATEGORIES.find((c) => c.id === id);
   assert.deepEqual(cat('graphics').essentials, ['quality']);
   assert.deepEqual(cat('crosshair').essentials, ['crosshairStyle', 'crosshairColor']);
-  assert.deepEqual(cat('access').more, [], 'Accessibility has nothing behind More options');
+  assert.deepEqual(cat('access').more, ['cameraShake'], 'Accessibility keeps Camera shake behind More options');
+  // Camera shake: a 0-100% slider (off is none; the device's reduced-motion preference sets where it starts).
+  assert.equal(SETTING_ROWS.cameraShake.label, 'Camera shake');
+  assert.deepEqual([SETTING_ROWS.cameraShake.kind, SETTING_ROWS.cameraShake.min, SETTING_ROWS.cameraShake.max], ['slider', 0, 1]);
+  assert.equal(SETTING_ROWS.cameraShake.format(0), 'Off');
+  assert.equal(SETTING_ROWS.cameraShake.format(0.5), '50%');
 });
 
 test('settings: every preference has exactly one home; hold or toggle lives in Controls, the read-outs and Scope surround in HUD', () => {

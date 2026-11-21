@@ -75,6 +75,7 @@ export const SETTING_NOTES = Object.freeze({
   crosshairHitColor: 'The marker when your shot lands. Kills stay red.',
   crosshairCode: "Copy yours as a short code, or paste a friend's.",
   scopeSurround: "How dark the world around a sniper scope's lens is.",
+  cameraShake: 'How much the view jolts with each shot and settles in a lean.',
 });
 
 /**

@@ -244,6 +244,7 @@ const DEG = Math.PI / 180;
  * @property {boolean} sliding
  * @property {number} crouchT 0..1
  * @property {number} ads 0..1
+ * @property {number} [shake] 0..1 the camera shake setting: scales the FOV jolt and the vibration of each round (default 1)
  */
 
 export function createCameraFeel() {
@@ -372,6 +373,7 @@ export function createCameraFeel() {
      */
     update(dt, time, s) {
       const ads = clamp01(s.ads);
+      const shakeK = s.shake === undefined ? 1 : clamp01(s.shake);
       for (let i = 0; i < springs.length; i++) springs[i].update(dt);
       shake.update(dt);
       shake.sample(time, shakeOut);
@@ -379,9 +381,9 @@ export function createCameraFeel() {
       // Sampled before it decays, so a round is felt on the frame it leaves.
       const fire = fireTrauma;
       const ft = time * FIRE_SHAKE_FREQ;
-      const fireRoll = fire > 0 ? FIRE_SHAKE_ROLL * fire * smoothNoise(606, ft) : 0;
-      const fireX = fire > 0 ? FIRE_SHAKE_POS * fire * smoothNoise(707, ft) : 0;
-      const fireY = fire > 0 ? FIRE_SHAKE_POS * fire * smoothNoise(808, ft) : 0;
+      const fireRoll = fire > 0 && shakeK > 0 ? FIRE_SHAKE_ROLL * fire * shakeK * smoothNoise(606, ft) : 0;
+      const fireX = fire > 0 && shakeK > 0 ? FIRE_SHAKE_POS * fire * shakeK * smoothNoise(707, ft) : 0;
+      const fireY = fire > 0 && shakeK > 0 ? FIRE_SHAKE_POS * fire * shakeK * smoothNoise(808, ft) : 0;
       fireTrauma = Math.max(0, fireTrauma - FIRE_TRAUMA_DECAY * dt);
 
       // Head bob: one cycle per step, lowest at the footfall, swaying toward the stepping foot.
@@ -409,7 +411,7 @@ export function createCameraFeel() {
       out.pitch = punchPitch.x + clamp(flinchPitch.x, -AIM_FLINCH_PITCH, AIM_FLINCH_PITCH) + dipPitch.x + kickPitch.x + shakeOut.pitch * shakeScale;
       out.yaw = clamp(flinchYaw.x, -AIM_FLINCH_YAW, AIM_FLINCH_YAW) + kickYaw.x + shakeOut.yaw * shakeScale;
       out.roll = punchRoll.x + flinchRoll.x + nudgeRoll.x + strafeRoll + slideRoll - sway * BOB_ROLL * bob + shakeOut.roll * shakeScale + fireRoll;
-      out.fovMul = 1 + fovKick + punchFov.x;
+      out.fovMul = 1 + fovKick + punchFov.x * shakeK;
       return out;
     },
   };
@@ -440,8 +442,12 @@ export function createLeanRoll() {
       v = 0;
       out = roll;
     },
-    /** @param {number} dt seconds @param {number} target leanRoll of the lean blend @returns {number} the roll drawn, radians */
-    update(dt, target) {
+    /**
+     * @param {number} dt seconds @param {number} target leanRoll of the lean blend
+     * @param {number} [inertia] 0..1 the camera shake setting: how much of the head's swing reaches the picture (0: the roll is the target)
+     * @returns {number} the roll drawn, radians
+     */
+    update(dt, target, inertia = 1) {
       if (dt > 0) {
         const n = Math.min(16, Math.max(1, Math.ceil(dt * 480)));
         const h = dt / n;
@@ -454,7 +460,8 @@ export function createLeanRoll() {
           v = 0;
         }
       }
-      out = target + LEAN_INERTIA * (x - target);
+      const k = inertia >= 1 ? 1 : inertia > 0 ? inertia : 0;
+      out = k > 0 ? target + LEAN_INERTIA * k * (x - target) : target;
       return out;
     },
     get value() {

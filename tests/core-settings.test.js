@@ -17,7 +17,7 @@ function make(opts = {}) {
   const changes = [];
   events.on(EV.SETTINGS_CHANGED, (p) => changes.push({ ...p }));
   const storage = opts.storage || memoryStorage(opts.stored);
-  const settings = createSettings({ storage, events, params: opts.params || null });
+  const settings = createSettings({ storage, events, params: opts.params || null, prefersReducedMotion: !!opts.reducedMotion });
   return { settings, events, changes, storage };
 }
 
@@ -28,7 +28,7 @@ test('defaults cover every key of the Settings typedef', () => {
     'muted', 'quality', 'adsToggle', 'crouchToggle', 'leanToggle', 'showFps', 'showPing', 'hudSize', 'sprintToggle', 'enemyHighlight', 'enemyColor',
     'crosshairStyle', 'crosshairColor', 'crosshairSize', 'crosshairThickness', 'crosshairGap', 'crosshairOutline',
     'crosshairOutlineOpacity', 'crosshairDot', 'crosshairDotSize', 'crosshairOpacity', 'crosshairDynamic', 'crosshairHitColor',
-    'scopeSurround', 'bindings',
+    'scopeSurround', 'cameraShake', 'bindings',
   ]);
   const all = settings.getAll();
   assert.equal(all.leanToggle, false, 'hold to lean by default');
@@ -250,4 +250,31 @@ test('rename: the settings saved under the former name are read once and moved t
   // The new key wins from then on, even when the old one is still there.
   map.set(SETTINGS_KEY, JSON.stringify({ ...JSON.parse(map.get(SETTINGS_KEY)), callsign: 'Rook' }));
   assert.equal(createSettings({ storage }).get('callsign'), 'Rook');
+});
+
+test('camera shake: 0..1, full by default, off by default on a device that asks for reduced motion until the player chooses', () => {
+  const full = make();
+  assert.equal(full.settings.get('cameraShake'), 1, 'full shake by default');
+  full.settings.set('cameraShake', 1.7);
+  assert.equal(full.settings.get('cameraShake'), 1);
+  full.settings.set('cameraShake', -0.2);
+  assert.equal(full.settings.get('cameraShake'), 0);
+  full.settings.set('cameraShake', '0.35');
+  assert.equal(full.settings.get('cameraShake'), 0.35, 'a range input hands over a string');
+  full.settings.set('cameraShake', 'lots');
+  assert.equal(full.settings.get('cameraShake'), 1, 'garbage is the default');
+  // prefers-reduced-motion: the starting value when the player has not chosen, and what a reset goes back to.
+  const calm = make({ reducedMotion: true });
+  assert.equal(calm.settings.get('cameraShake'), 0, 'off where the device asks for reduced motion');
+  assert.equal(calm.settings.defaults.cameraShake, 0);
+  calm.settings.set('cameraShake', 0.5);
+  calm.settings.reset();
+  assert.equal(calm.settings.get('cameraShake'), 0, 'a reset goes back to the device default');
+  const chosen = make({ reducedMotion: true, stored: { cameraShake: 0.6, _v: SETTINGS_VERSION } });
+  assert.equal(chosen.settings.get('cameraShake'), 0.6, 'a choice the player made stands');
+  const persisted = make();
+  persisted.settings.set('cameraShake', 0.25);
+  persisted.settings.flush?.();
+  const again = make({ storage: persisted.storage });
+  assert.equal(again.settings.get('cameraShake'), 0.25, 'kept in the settings record');
 });

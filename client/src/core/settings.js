@@ -77,6 +77,9 @@ const SCHEMA = {
   enemyColor: oneOf(['red', 'yellow', 'magenta'], 'red'),
   ...CROSSHAIR_SCHEMA,
   scopeSurround: num(SCOPE_SURROUND.min, SCOPE_SURROUND.max, SCOPE_SURROUND.def),
+  // How much the view itself jolts and settles (the FOV jolt and vibration of each round, the lean's
+  // settle): 0 off .. 1 full. Off by default where the device asks for reduced motion (createSettings).
+  cameraShake: num(0, 1, 1),
   bindings: { def: defaultBindings(), clean: (v) => cleanBindings(v) },
 };
 
@@ -96,11 +99,14 @@ const copy = (v) => (v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) 
  * @param {import('../../../shared/events.js').EventBus} [opts.events]
  * @param {{quality?: string|null, mute?: boolean}} [opts.params] URL overrides (never persisted)
  * @param {(source: string, err: any) => void} [opts.reportError]
+ * @param {boolean} [opts.prefersReducedMotion] the device asks for reduced motion (prefers-reduced-motion):
+ *   camera shake starts off (and a reset goes back to off) until the player chooses
  */
-export function createSettings({ storage = null, events = null, params = null, reportError = () => {} } = {}) {
+export function createSettings({ storage = null, events = null, params = null, reportError = () => {}, prefersReducedMotion = false } = {}) {
   /** @type {Record<string, any>} */
   const defaults = {};
   for (const key of SETTING_KEYS) defaults[key] = copy(SCHEMA[key].def);
+  if (prefersReducedMotion) defaults.cameraShake = 0;
   Object.freeze(defaults);
 
   /** @type {Record<string, any>} what is persisted */
@@ -119,7 +125,7 @@ export function createSettings({ storage = null, events = null, params = null, r
   }
   for (const key of SETTING_KEYS) {
     const has = stored && typeof stored === 'object' && Object.prototype.hasOwnProperty.call(stored, key);
-    values[key] = has ? SCHEMA[key].clean(stored[key]) : copy(SCHEMA[key].def);
+    values[key] = has ? SCHEMA[key].clean(stored[key]) : copy(defaults[key]);
   }
   // migrations of records written by older builds
   const storedVersion = stored && typeof stored === 'object' && Number.isInteger(stored._v) ? stored._v : 1;
@@ -186,7 +192,7 @@ export function createSettings({ storage = null, events = null, params = null, r
   function reset() {
     for (const key of SETTING_KEYS) {
       if (KEEP_ON_RESET.has(key)) continue;
-      write(key, copy(SCHEMA[key].def), false);
+      write(key, copy(defaults[key]), false);
     }
   }
 

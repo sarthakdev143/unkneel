@@ -128,6 +128,15 @@ function browserEnv() {
  * @param {{initMaps: Function, loadMap: Function, isMapAvailable: Function, selectableMaps: Function}} [options.maps]
  * @param {(mapDef: any) => any} [options.createWorld]
  */
+/** The device asks for reduced motion (camera shake then starts off, core/settings.js). Never throws. */
+function reducedMotion(win) {
+  try {
+    return !!win?.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+  } catch {
+    return false;
+  }
+}
+
 export function createApp(options = {}) {
   const env = options.env || browserEnv();
   const subsystems = options.subsystems || SUBSYSTEMS;
@@ -166,7 +175,7 @@ export function createApp(options = {}) {
   const ctx = {
     app: null,
     events,
-    settings: createSettings({ storage: env.storage, events, params, reportError: (s, e) => debug.reportError(s, e) }),
+    settings: createSettings({ storage: env.storage, events, params, reportError: (s, e) => debug.reportError(s, e), prefersReducedMotion: reducedMotion(env.window) }),
     input: null,
     debug,
     params,
