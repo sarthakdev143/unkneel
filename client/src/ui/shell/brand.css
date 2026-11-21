@@ -1,0 +1,349 @@
+/* The identity primitives (CONTRACT 9.12, 10.2; the motif approved 2026-11-21): one 45 degree notch
+   on the top-left corner of every button, card, tab and badge, square everywhere else; three sizes
+   (S 6 for tabs, chips and small badges; M 10 for buttons and tiles; L 14 for cards); a selected item
+   fills its notch with a brass tick. The one filled button of a screen is brass; everything else a
+   translucent dark tile on a 1 px hairline. No radius, no blur, no drop shadow, no teal. Lengths are
+   in the shell's --u. Motion: one ease-out curve, 160-220 ms, transform and opacity only. */
+
+.sh-root {
+  --sh-notch-s: calc(6 * var(--u));
+  --sh-notch-m: calc(10 * var(--u));
+  --sh-notch-l: calc(14 * var(--u));
+  /* The one accent (the brass of the shipped tokens), for "the next action / selected / yours". */
+  --sh-accent: #c9a66b;
+  --sh-accent-ink: #14110b;
+  --sh-tile-bg: rgba(8, 10, 13, 0.66);
+  --sh-tile-bg-on: rgba(20, 23, 28, 0.82);
+  --sh-tile-line: rgba(236, 234, 230, 0.16);
+  --sh-tile-line-on: rgba(236, 234, 230, 0.5);
+  --sh-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+/* THE MOTIF: the one shape every notched element is cut to, declared once (each element reads it
+   with its own --sh-notch). Swapping this line swaps the motif. */
+:where(.sh-fill, .sh-tile, .sh-tile::before, .sh-emblem, .sh-count) {
+  --sh-motif: polygon(var(--sh-notch) 0, 100% 0, 100% 100%, 0 100%, 0 var(--sh-notch));
+}
+
+/* ------------------------------------------------------------- logo -- */
+/* The lockup: the mark and the wordmark (direction A, RISE), the word at 0.7 of the mark's height. */
+.sh-logo {
+  display: flex;
+  align-items: center;
+  gap: calc(12 * var(--u));
+}
+.sh-logo__mark {
+  display: block;
+  width: calc(36 * var(--u));
+  height: calc(36 * var(--u));
+}
+.sh-logo__word {
+  display: block;
+  height: calc(25 * var(--u));
+  width: auto;
+}
+
+/* ------------------------------------------------- the filled button -- */
+/* The next action, and the only solid fill on a screen. */
+.sh-fill {
+  --sh-notch: var(--sh-notch-m);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: calc(6 * var(--u));
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 calc(28 * var(--u));
+  border: 0;
+  border-radius: 0;
+  color: var(--sh-accent-ink);
+  background: var(--sh-accent);
+  clip-path: var(--sh-motif);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  text-align: left;
+  text-transform: uppercase;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: transform 160ms var(--sh-ease), opacity 160ms var(--sh-ease);
+}
+.sh-fill__label {
+  font-stretch: var(--bl-width-title);
+  font-size: var(--bl-size-title);
+  font-weight: var(--bl-weight-title);
+  letter-spacing: var(--bl-track-title);
+  line-height: var(--bl-leading-title);
+}
+.sh-fill__sub {
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  opacity: 0.78;
+}
+/* The focus: an inner frame in the button's ink (an outline would be cut by the motif). */
+.sh-fill::after {
+  content: '';
+  position: absolute;
+  inset: calc(4 * var(--u));
+  box-shadow: inset 0 0 0 calc(1.5 * var(--u)) var(--sh-accent-ink);
+  clip-path: var(--sh-motif);
+  opacity: 0;
+  transition: opacity 160ms var(--sh-ease);
+  pointer-events: none;
+}
+.sh-fill:hover:not(:disabled),
+.sh-fill:focus-visible {
+  filter: brightness(1.08);
+}
+.sh-fill:focus-visible::after {
+  opacity: 0.4;
+}
+.sh-fill:active:not(:disabled) {
+  transform: translateY(calc(1 * var(--u)));
+}
+.sh-fill:focus {
+  outline: none;
+}
+.sh-fill:disabled {
+  cursor: default;
+}
+/* Waiting (the server): the same block, quieter. A request on its way (is-busy) keeps its colour. */
+.sh-fill.is-waiting,
+.sh-fill:disabled:not(.is-busy) {
+  filter: saturate(0.35) brightness(0.72);
+}
+
+/* --------------------------------------------------------------- tile -- */
+/* Everything else a player presses: the tile itself is not cut (so its notch can hold the tick);
+   its ground is, on ::before: the dark fill, the 1 px hairline and the notch's diagonal. A selected
+   tile (the focus, the pointer) fills the notch with the brass tick (::after) and lifts its line. */
+.sh-tile {
+  --sh-notch: var(--sh-notch-m);
+  --sh-line: var(--sh-tile-line);
+  --sh-ground: var(--sh-tile-bg);
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  color: var(--bl-color-text);
+  background: transparent;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  text-align: left;
+  text-transform: uppercase;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: color 160ms var(--sh-ease);
+}
+.sh-tile::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(to bottom right, transparent calc(50% - 0.75px), var(--sh-line) calc(50% - 0.75px), var(--sh-line) calc(50% + 0.75px), transparent calc(50% + 0.75px)) 0 0 / var(--sh-notch) var(--sh-notch) no-repeat,
+    var(--sh-ground);
+  box-shadow: inset 0 0 0 1px var(--sh-line);
+  clip-path: var(--sh-motif);
+  pointer-events: none;
+}
+.sh-tile::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--sh-notch);
+  height: var(--sh-notch);
+  background: var(--sh-accent);
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+  transform: scale(0);
+  transform-origin: 0 0;
+  transition: transform 180ms var(--sh-ease);
+  pointer-events: none;
+}
+.sh-tile:focus {
+  outline: none;
+}
+.sh-tile:hover:not(:disabled),
+.sh-tile:focus,
+.sh-tile.is-sel:not(:disabled),
+.sh-tile.is-open {
+  --sh-line: var(--sh-tile-line-on);
+  --sh-ground: var(--sh-tile-bg-on);
+}
+.sh-tile:focus::after,
+.sh-tile.is-sel:not(:disabled)::after,
+.sh-tile.is-open::after {
+  transform: scale(1);
+}
+.sh-tile:disabled {
+  color: var(--bl-color-text-3);
+  cursor: default;
+}
+.sh-tile--s {
+  --sh-notch: var(--sh-notch-s);
+}
+.sh-tile--l {
+  --sh-notch: var(--sh-notch-l);
+}
+.sh-tile__label {
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-item);
+  line-height: var(--bl-leading-line);
+}
+.sh-ui-icon {
+  display: block;
+  flex: none;
+  width: calc(24 * var(--u));
+  height: calc(24 * var(--u));
+}
+
+/* A small count (the CHALLENGES tile): the accent's figure on an accent hairline, an S notch (the
+   screen's one fill stays its next action). */
+.sh-count {
+  --sh-notch: var(--sh-notch-s);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: calc(22 * var(--u));
+  height: calc(22 * var(--u));
+  padding: 0 calc(6 * var(--u));
+  box-sizing: border-box;
+  color: var(--sh-accent);
+  background: rgba(201, 166, 107, 0.14);
+  box-shadow: inset 0 0 0 1px var(--sh-accent);
+  clip-path: var(--sh-motif);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-num);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-num);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--bl-leading-title);
+}
+
+/* ----------------------------------------------------- level emblem -- */
+/* The level badge: a notched square on a brass hairline with its number (one shape for the chip,
+   the Debrief and Profile). */
+.sh-emblem {
+  --sh-notch: var(--sh-notch-s);
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: calc(28 * var(--u));
+  height: calc(28 * var(--u));
+  color: var(--bl-color-text);
+  background: linear-gradient(to bottom right, transparent calc(50% - 0.75px), var(--sh-accent) calc(50% - 0.75px), var(--sh-accent) calc(50% + 0.75px), transparent calc(50% + 0.75px)) 0 0 / var(--sh-notch) var(--sh-notch) no-repeat;
+  box-shadow: inset 0 0 0 1px var(--sh-accent);
+  clip-path: var(--sh-motif);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-num);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-num);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--bl-leading-title);
+}
+.sh-emblem__n {
+  display: block;
+}
+.sh-emblem.is-turning .sh-emblem__n {
+  animation: sh-emblem-turn 420ms var(--sh-ease);
+}
+@keyframes sh-emblem-turn {
+  0% {
+    transform: perspective(60px) rotateX(0);
+  }
+  50% {
+    transform: perspective(60px) rotateX(90deg);
+  }
+  100% {
+    transform: perspective(60px) rotateX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sh-fill,
+  .sh-tile,
+  .sh-tile::after {
+    transition-duration: 1ms;
+  }
+  .sh-emblem.is-turning .sh-emblem__n {
+    animation: none;
+  }
+}
+
+/* ---------------------------------------------------- leave confirm -- */
+/* LEAVE MATCH and LEAVE ROOM ask once, in the line (leaveConfirm.js): the question, LEAVE (the foe's
+   muted red) and STAY (the focus, the safe answer). */
+.sh-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: calc(10 * var(--u));
+  padding: calc(8 * var(--u)) 0 calc(4 * var(--u)) calc(18 * var(--u));
+  pointer-events: auto;
+}
+.sh-confirm[hidden],
+.sh-pause__item[hidden],
+.sh-lobby__item[hidden] {
+  display: none !important;
+}
+.sh-confirm__ask {
+  margin: 0;
+  color: var(--bl-color-text);
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-strong);
+  line-height: var(--bl-leading-text);
+  text-transform: none;
+}
+.sh-confirm__choices {
+  display: flex;
+  gap: calc(8 * var(--u));
+}
+.sh-confirm__go,
+.sh-confirm__stay {
+  height: calc(36 * var(--u));
+  margin: 0;
+  padding: 0 calc(18 * var(--u));
+  border: 0;
+  border-radius: 0;
+  color: var(--bl-color-text-2);
+  background: rgba(8, 10, 13, 0.6);
+  box-shadow: inset 0 0 0 1px rgba(236, 234, 230, 0.22);
+  clip-path: polygon(var(--sh-notch-s) 0, 100% 0, 100% 100%, 0 100%, 0 var(--sh-notch-s));
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: color 160ms var(--sh-ease);
+}
+.sh-confirm__go {
+  color: #cf8f84;
+}
+.sh-confirm__go:hover,
+.sh-confirm__go:focus {
+  outline: none;
+  color: #e3a69b;
+  box-shadow: inset 0 0 0 1px #cf8f84;
+}
+.sh-confirm__stay:hover,
+.sh-confirm__stay:focus {
+  outline: none;
+  color: var(--bl-color-text);
+  box-shadow: inset 0 0 0 1px var(--sh-accent);
+}

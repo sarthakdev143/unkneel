@@ -79,21 +79,6 @@ const FRAME_STEPS = [
   ['shell', 'update'],
   ['engine', 'render'],
 ];
-/** The boot splash's stage line, per subsystem: what the step about to run is doing (7.1). */
-const BOOT_LABELS = {
-  net: 'Preparing the network',
-  engine: 'Building the renderer',
-  materials: 'Mixing materials',
-  weaponModels: 'Building the weapons',
-  environment: 'Building the world',
-  characters: 'Dressing the operators',
-  viewmodel: 'Fitting the viewmodel',
-  fx: 'Loading effects',
-  audio: 'Tuning the audio',
-  game: 'Starting the simulation',
-  hud: 'Drawing the HUD',
-  shell: 'Opening the menus',
-};
 /** While the page is hidden only the simulation side runs. */
 const HIDDEN_STEPS = 1;
 const HIDDEN_INTERVAL_MS = 100;
@@ -225,16 +210,20 @@ export function createApp(options = {}) {
   };
   const worldLoader = createWorldLoader(ctx, { createWorld: options.createWorld || createWorld });
 
-  // The static boot splash (index.html, 7.1): a stage line and an honest percentage hairline.
-  // Steps: fonts/styles (main.js reports it), the map modules, then one per subsystem.
-  const bootSplash = { stage: doc.getElementById('boot-stage'), pct: doc.getElementById('boot-pct'), fill: doc.getElementById('boot-fill') };
+  // The static boot splash (index.html, 7.1): one line, no words and no percentage. Steps: the fonts
+  // and styles (main.js reports them), the map modules, then one per subsystem. The share done only
+  // ever grows; the splash's own controller eases the line between steps (window.__bootProgress,
+  // told where the next step ends), and without it (tests) the fill is set directly.
+  const bootFill = doc.getElementById('boot-fill');
   const bootTotal = 2 + subsystems.length;
-  /** @param {string} label the step about to run @param {number} done steps already finished */
-  function bootStep(label, done) {
-    const frac = Math.max(0, Math.min(1, done / bootTotal));
-    if (bootSplash.stage) bootSplash.stage.textContent = label;
-    if (bootSplash.pct) bootSplash.pct.textContent = `${Math.round(frac * 100)}%`;
-    if (bootSplash.fill && bootSplash.fill.style) bootSplash.fill.style.transform = `scaleX(${frac.toFixed(3)})`;
+  let bootDone = 0;
+  /** @param {number} done steps already finished */
+  function bootStep(done) {
+    const frac = Math.max(bootDone, Math.min(1, Math.max(0, done / bootTotal)));
+    bootDone = frac;
+    const controller = env.window?.__bootProgress;
+    if (typeof controller === 'function') controller(frac, Math.min(1, (done + 1) / bootTotal));
+    else if (bootFill && bootFill.style) bootFill.style.transform = `scaleX(${frac.toFixed(3)})`;
   }
 
   // Start every download now, before boot(), so the chunks overlap the font
@@ -614,14 +603,14 @@ export function createApp(options = {}) {
       simProbe(await maps.loadMap(mapId || params.map || maps.selectableMaps()[0]?.id), ticks ? { ticks: Number(ticks) } : undefined),
     );
     wireStateMachine();
-    bootStep('Reading maps', 1);
+    bootStep(1);
     try {
       await maps.initMaps();
     } catch (err) {
       debug.reportError('initMaps', err);
     }
     for (const [i, entry] of subsystems.entries()) {
-      bootStep(BOOT_LABELS[entry.key] || `Starting ${entry.key}`, 2 + i);
+      bootStep(2 + i);
       try {
         const loaded = await pendingLoads.get(entry);
         if (loaded.err) throw loaded.err;
@@ -635,7 +624,7 @@ export function createApp(options = {}) {
       }
       if (disposed) return app;
     }
-    bootStep('Ready', bootTotal);
+    bootStep(bootTotal);
     if (params.botplay) ctx.input.setOverride(createBotplay(ctx));
     env.window.addEventListener('resize', emitResize);
     env.window.addEventListener('pagehide', flushSettings);
@@ -645,10 +634,15 @@ export function createApp(options = {}) {
     if (!params.offline) guard('net.connect', () => ctx.net?.connect());
     if (portal.name) void portal.loadingStop();
     setState('menu');
+    // The splash hands over: its mark glides onto Home's (index.html's controller), or it fades.
     const splash = doc.getElementById('boot-splash');
     if (splash) {
-      splash.classList?.add('is-leaving');
-      setTimeout(() => splash.remove?.(), 260);
+      const land = env.window?.__bootLand;
+      if (typeof land === 'function') land(doc.querySelector?.('.sh-home__logo .sh-logo__mark') || null);
+      else {
+        splash.classList?.add('is-leaving');
+        setTimeout(() => splash.remove?.(), 260);
+      }
     }
     startBackdrop();
     frameId = env.requestFrame(onAnimationFrame);

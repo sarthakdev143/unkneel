@@ -14,8 +14,10 @@ Dockerfile
 docs
 tests
 tools
-# ...except the music manifest plugin vite.config.js loads (tests/server-docker.test.js).
+# ...except the plugins vite.config.js loads (tests/server-docker.test.js): the music manifest,
 !tools/music.mjs
+# ...and the identity slots plugin (the boot mark and the favicon from client/public/brand/).
+!tools/brandSlots.mjs
 README.md
 *.log
 *.md

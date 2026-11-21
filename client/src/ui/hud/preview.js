@@ -184,7 +184,7 @@ export const previews = {
       const elapsed = () => (performance.now() - started) / 1000;
       if (scene === 'intro') {
         try {
-          localStorage.removeItem('unkneel.controlsSeen');
+          localStorage.removeItem('unkneel.matchesLoaded');
         } catch {
           // No storage: the card shows anyway.
         }

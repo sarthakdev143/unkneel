@@ -1,5 +1,6 @@
 Phosphor Icons (https://phosphoricons.com), @phosphor-icons/core 2.1.1, bold weight.
-Used in client/src/ui/shell/phosphor.js: caret-left, caret-down, lock-simple, check, user.
+Used in client/src/ui/shell/phosphor.js (the game's one icon module): caret-left, caret-right, caret-down, check,
+crosshair-simple, gear-six, lock-simple, target, trophy, user, users-three, x.
 
 MIT License
 

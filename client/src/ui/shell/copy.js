@@ -4,30 +4,20 @@
 
 import { GAME_NAME } from '../../../../shared/constants.js';
 
-/** Rotating tips of the loading screen. */
+/** One short tip on the loading screen, in a player's first matches (at most 80 characters each). */
 export const TIPS = Object.freeze([
-  'Sprinting lowers your weapon. Allow a beat after you stop before the first shot breaks.',
-  'Crouch while sprinting to slide. A slide clears a doorway faster than a sprint and drops your profile.',
-  'Hold G to cook a frag grenade. The 3.2 second fuse starts the moment the pin is out, not when you let go.',
-  'Three kills without dying calls a Recon Sweep: every enemy shows on your minimap for fifteen seconds.',
-  'Gunfire marks you on the enemy minimap for two seconds. Relocate after a long burst.',
-  'Health starts to return five seconds after the last hit you took. Break contact and wait it out.',
-  'Thin planks, crates and corrugated sheet do not stop rifle rounds. Concrete, brick and sandbags always do.',
-  'Turn away from a flashbang to blunt it. Looking straight at one costs you more than four seconds.',
-  'Smoke blocks sight lines, not bullets. Use it to cross open ground, not to hide in.',
-  'Aiming down sights tightens your spread and slows your stride. Hip fire belongs inside ten metres.',
-  'Spawn protection lasts a second and a half and ends the instant you fire.',
-  'Drawing your sidearm is faster than any reload. Finish the fight first, then reload behind cover.',
-  'The combat knife is silent and kills in one strike. Its reach is two metres.',
-  'A killing shot to the head is worth 25 extra points and often saves a magazine.',
-  'Assists count. Thirty damage on a target a teammate finishes is worth 50 points.',
-  'Press L while you are down or before the round starts to change loadout. It applies on your next spawn.',
-  'Ctrl and W together close a browser tab. Use C to crouch whenever you are moving forward.',
-  'Fire in short bursts. Recoil climbs with every round and settles when you let the weapon rest.',
-  'A drop of more than five metres costs health. Fourteen metres is fatal.',
-  'The Longbow has no usable hip fire. Scope in, hold still, and take one shot.',
-  'Pump and bolt actions cycle between shots. Stay behind cover while the action is open.',
-  'Jumping and moving widen your spread. Plant your feet when the shot has to land.',
+  'Crouch while sprinting to slide through a doorway and under fire.',
+  'Hold Q or E to lean out from cover without stepping into the open.',
+  'Press L before the round starts to change your loadout.',
+  'Hold G to cook a frag. The 3.2 second fuse starts when the pin is out.',
+  'A kill to the head is worth 25 extra points.',
+  'Assists count: damage on a kill a teammate finishes is worth 50 points.',
+  'Aim down sights for distance. Hip fire belongs inside ten metres.',
+  'Health comes back five seconds after the last hit. Break contact and wait.',
+  'Fire in short bursts. Recoil climbs with every round you hold.',
+  'Out of ammo mid-fight? Switching to your sidearm beats a reload.',
+  'Hold Tab to see the scoreboard.',
+  'Smoke blocks sight lines, not bullets. Use it to cross open ground.',
 ]);
 
 /**

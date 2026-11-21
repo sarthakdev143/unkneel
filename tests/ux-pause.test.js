@@ -171,11 +171,24 @@ test('the menu: real buttons in one Up / Down group, in the drawn order, Resume 
   });
 });
 
-test('each item does what it says; Resume closes by the player\'s hand (the lock comes back)', domOpts, async () => {
-  await withPause(({ view, calls }) => {
+test('each item does what it says; Resume closes by the player\'s hand (the lock comes back); LEAVE MATCH asks once, in the line', domOpts, async () => {
+  await withPause(({ dom, view, calls }) => {
     const items = all(view.el, 'sh-pause__item');
     for (const b of items) b.fire('click');
-    assert.deepEqual(calls, ['close:true', 'open:loadout', 'open:settings', 'open:controls', 'closeAll', 'leave']);
+    assert.deepEqual(calls, ['close:true', 'open:loadout', 'open:settings', 'open:controls'], 'LEAVE MATCH never leaves on its own');
+    const ask = all(view.el, 'sh-confirm')[0];
+    assert.equal(ask.hidden, false, 'it asks');
+    assert.equal(dom.textOf(all(ask, 'sh-confirm__ask')[0]), "Leave the match? You lose this match's XP.");
+    assert.equal(dom.document.activeElement, all(ask, 'sh-confirm__stay')[0], 'STAY has the focus: the safe answer');
+    assert.equal(view.onEscape(), true, 'Esc (pad B) is STAY');
+    assert.equal(ask.hidden, true);
+    assert.equal(dom.document.activeElement, items.at(-1), 'the focus back on LEAVE MATCH');
+    items.at(-1).fire('click');
+    all(ask, 'sh-confirm__stay')[0].fire('click');
+    assert.equal(calls.length, 4, 'STAY stays');
+    items.at(-1).fire('click');
+    all(ask, 'sh-confirm__go')[0].fire('click');
+    assert.deepEqual(calls.slice(4), ['closeAll', 'leave'], 'LEAVE leaves');
   });
 });
 
@@ -195,7 +208,10 @@ test('the header: map and mode, the team scores and the clock', domOpts, async (
     assert.deepEqual(all(view.el, 'sh-pause__points').map((n) => dom.textOf(n)), ['34', '29']);
     assert.equal(dom.textOf(all(view.el, 'sh-pause__clock')[0]), '4:12');
     assert.equal(dom.textOf(all(view.el, 'sh-pause__title')[0]), 'Paused');
-    assert.match(dom.textOf(all(view.el, 'sh-pause__foot')[0]), /Esc\s+Resume/);
+    // v4: no contradiction under the title: only the player's controls pause; the match goes on.
+    assert.equal(dom.textOf(all(view.el, 'sh-pause__sub')[0]), 'Only your controls pause. The match goes on.');
+    assert.doesNotMatch(dom.textOf(view.el), /keeps running while this menu is open/);
+    assert.equal(all(view.el, 'sh-pause__foot').length, 0, 'no "[Esc] Resume" foot: RESUME is the first line');
     assert.equal(all(view.el, 'sh-pause__veil').length, 1, 'the veil is the panel\'s own');
   });
 });

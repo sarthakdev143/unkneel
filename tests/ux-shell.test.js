@@ -80,9 +80,12 @@ test('A3: a held Esc does not close the pause menu its first press opened', () =
   const keys = source('client/src/ui/shell/keys.js');
   assert.match(keys, /opts\.onEscape\(e\)/, 'the key handler passes the event');
   const src = source('client/src/ui/shell/index.js');
-  const onEscape = block(src, 'function onEscape(e) {');
-  const repeat = onEscape.indexOf('if (e && e.repeat) return true;');
+  // The rule over an open panel lives in escapePanel (v4: the Profile test drives it too).
+  const escape = block(src, 'export function escapePanel(panel, e, close) {');
+  const repeat = escape.indexOf('if (e && e.repeat) return true;');
   assert.ok(repeat > 0, 'auto-repeat is consumed');
-  assert.ok(repeat < onEscape.indexOf('closePanel(true);'), 'before anything closes');
-  assert.ok(repeat > onEscape.indexOf('panels[top()]?.onEscape?.()'), 'after a panel that takes Esc itself (a key being bound)');
+  assert.ok(repeat < escape.indexOf('close();'), 'before anything closes');
+  assert.ok(repeat > escape.indexOf('panel?.onEscape?.()'), 'after a panel that takes Esc itself (a key being bound)');
+  const onEscape = block(src, 'function onEscape(e) {');
+  assert.match(onEscape, /return escapePanel\(panels\[top\(\)\], e, \(\) => \{[\s\S]*closePanel\(true\);/, 'the shell\'s Esc goes through it and closes the panel');
 });

@@ -196,7 +196,7 @@ export function createLoadoutPanel(ctx, shell) {
     return el;
   }
   const group = (key, label, children) => h('section.sh-arsenal__group', { data: { group: key }, 'aria-label': label }, [h('div.sh-arsenal__label', { text: label }), h('div.sh-arsenal__cards', null, children)]);
-  const tile = (id, label, title) => h('div.sh-tile', { data: { id }, title }, [h('span.sh-tile__pic', null, [picture(arsenalArt(id), 'sh-tile__img')]), h('span.sh-tile__name', { text: label }), phosphor('lock-simple', 'sh-tile__lock')]);
+  const tile = (id, label, title) => h('div.sh-always', { data: { id }, title }, [h('span.sh-always__pic', null, [picture(arsenalArt(id), 'sh-always__img')]), h('span.sh-always__name', { text: label }), phosphor('lock-simple', 'sh-always__lock')]);
   const frag = EQUIPMENT[LETHAL_ID];
   const primaryRow = h('section.sh-arsenal__row', { data: { row: 'primary' }, 'aria-label': 'Primary' }, [
     h('div.sh-arsenal__label', { text: 'Primary' }),

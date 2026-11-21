@@ -107,6 +107,8 @@ const SIZE_EXCEPTIONS = new Map([
   // Settings > HUD draws the HUD in place at the chosen size: the HUD's own figures at the HUD's own sizes.
   ['client/src/ui/shell/gentle.css .sh-gentle__hud-l', 'var(--bl-size-hud-l)'],
   ['client/src/ui/shell/gentle.css .sh-gentle__hud-m', 'var(--bl-size-hud-m)'],
+  // The Debrief's three big numbers (KILLS, DEATHS, SCORE) at the HUD's numeral size: the match's own figures.
+  ['client/src/ui/shell/postmatch.css .sh-post__n', 'var(--bl-size-hud-m)'],
 ]);
 const FAMILIES = new Set(['var(--bl-font-display)', 'var(--bl-font-body)', 'inherit']);
 /** Google's own button keeps Google's face (its branding rules). */
@@ -245,10 +247,11 @@ test('canvas text bakes in Archivo at a condensed width named by keyword', () =>
   assert.match(read('client/src/world/decalAtlas.js'), /const FONT = '"Barlow Condensed"/);
 });
 
-test('the boot splash sets the wordmark in Archivo, before any style sheet', () => {
+test('the boot splash needs no font for its mark (inline SVG from the logo slot); its few words are Archivo', () => {
   const html = read('client/index.html');
   const style = html.match(/<style>([\s\S]*?)<\/style>/)[1];
   assert.doesNotMatch(style, /Barlow|Saira/);
   assert.match(style, /#boot-splash \{[^}]*font-family: 'Archivo', 'Arial Narrow', sans-serif;/);
-  assert.match(style, /#boot-splash \.boot-mark \{[^}]*font-stretch: 62%;[^}]*font-weight: 600;/);
+  assert.match(html, /<div class="boot-mark" id="boot-mark" aria-hidden="true"><!--brand:logo-mark--><\/div>/);
+  assert.match(style, /#boot-splash \.boot-fail p \{[^}]*font-stretch: 75%;[^}]*font-weight: 600;/, 'the failure line is an item: condensed 600 capitals');
 });

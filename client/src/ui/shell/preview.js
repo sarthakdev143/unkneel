@@ -14,7 +14,6 @@ import { UNLOCK_BY_ID } from '../../../../shared/progression.js';
 import { createShell } from './index.js';
 import { createFixture, makeProfile, makeProgress, DEMO_CONFIG } from './dev/fixtures.js';
 import { buildTimeline } from './rewardTimeline.js';
-import { YOU_MS } from './screenPostmatch.js';
 import { h } from './dom.js';
 import { kicker } from './frame.js';
 import { uiScale, unlockState } from './model.js';
@@ -30,7 +29,10 @@ const VIEWS = {
   'menu:nosignin': { state: 'menu', profile: { kind: 'guest', level: 3, frac: 0.5, streakDays: 1, daily: [6, 1, 0] }, config: { google: '' } },
   'menu:new': { state: 'menu', callsign: '' },
   'menu:connecting': { state: 'menu', net: 'connecting', profile: null, config: null },
-  'menu:invalid': { state: 'menu', callsign: '', script: 'invalid' },
+  'menu:closed': { state: 'menu', net: 'closed', profile: null, config: null },
+  'menu:finding': { state: 'menu', profile: { level: 14, daily: [17, 5, 0] }, script: 'finding' },
+  'menu:challenges': { state: 'menu', panel: 'challenges', profile: { level: 14, daily: [17, 5, 0], streakDays: 4 } },
+  'menu:room': { state: 'menu', panel: 'room' },
   lobby: { state: 'lobby', chat: true, ready: [2, 3, 4] },
   'lobby:guest': { state: 'lobby', host: false, chat: true, ready: [1], profile: { kind: 'guest', level: 6 } },
   'lobby:ffa': { state: 'lobby', mode: 'ffa' },
@@ -46,10 +48,10 @@ const VIEWS = {
   'loading:ffa': { state: 'loading', mode: 'ffa', progress: 0.27 },
   'loading:testrange': { state: 'loading', map: 'testrange', progress: 0.64 },
   // post-match: `progress` is makeProgress options (null = none came); `seek` the frozen instant (uiSeek:
-  // ms after the slam, so your match first, YOU_MS long, then the XP; `end` settled)
+  // ms into the XP fill; `end` settled)
   postmatch: { state: 'postmatch', outcome: 'victory', progress: { challenges: [[0, 17, 25], [1, 3, 8], [2, 0, 1]] }, seek: 'end' },
-  'postmatch:you': { state: 'postmatch', outcome: 'victory', progress: { challenges: [[0, 17, 25], [1, 3, 8], [2, 0, 1]] }, seek: '700' },
-  'postmatch:mid': { state: 'postmatch', outcome: 'victory', progress: { challenges: [[0, 17, 25], [1, 3, 8], [2, 0, 1]] }, seek: String(YOU_MS + 1500) },
+  'postmatch:you': { state: 'postmatch', outcome: 'victory', progress: { challenges: [[0, 17, 25], [1, 3, 8], [2, 0, 1]] }, seek: '300' },
+  'postmatch:mid': { state: 'postmatch', outcome: 'victory', progress: { challenges: [[0, 17, 25], [1, 3, 8], [2, 0, 1]] }, seek: '1200' },
   'postmatch:board': { state: 'postmatch', outcome: 'victory', progress: { challenges: [[0, 17, 25], [1, 3, 8], [2, 0, 1]] }, seek: 'end', script: 'board' },
   'postmatch:breakdown': { state: 'postmatch', outcome: 'victory', progress: { challenges: [[0, 17, 25], [1, 3, 8], [2, 0, 1]] }, seek: 'end', script: 'breakdown' },
   'postmatch:fullboard': { state: 'postmatch', mode: 'ffa', outcome: 'victory', bots: 8, progress: { won: true, kills: 27, challenges: [[0, 20, 25]] }, seek: 'end', script: 'board' },
@@ -180,7 +182,7 @@ export const previews = {
       let seek = stage.params.get('uiSeek') ?? view.seek ?? null;
       if (seek === 'burst' && account.progress) {
         const b = buildTimeline(account.progress).steps.find((s) => s.kind === 'burst');
-        seek = b ? String(YOU_MS + Math.round(b.at + b.dur * 0.45)) : 'end';
+        seek = b ? '2000' : 'end';
       }
       const fixture = createFixture(stage, { mode: view.mode, bots: view.bots, host: view.host, ending: view.ending, outcome: view.outcome, dupKeys: view.dupKeys, net: view.net, room: view.room, isPublic: view.isPublic, onSummary: view.onSummary, uiSeek: seek, ...account });
       const ctx = fixture.ctx;
@@ -228,14 +230,8 @@ export const previews = {
       }
       // loadout:<id>: that card has the focus, previewed against the one equipped.
       if (item) root.querySelector(`.sh-card[data-id="${item}"]`)?.focus();
-      // Private room asks for a callsign (PLAY never does: it makes one up).
-      if (view.script === 'invalid') {
-        const field = root.querySelector('.sh-mid__callsign');
-        if (field) field.value = '##';
-        const room = root.querySelector('.sh-mi[data-id="private"]');
-        room?.removeAttribute('disabled');
-        room?.click();
-      }
+      // Home v4: PLAY pressed, FINDING MATCH with its ✕.
+      if (view.script === 'finding') root.querySelector('[data-id="play"]')?.click();
       if (view.script === 'map') root.querySelector('.sh-lobby__setupbtn')?.click();
       if (view.script === 'busy') fixture.setStatus('signing-in');
       if (view.script === 'slot2') root.querySelector('.sh-tab[data-slot="1"]')?.click();

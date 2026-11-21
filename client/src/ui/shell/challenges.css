@@ -1,0 +1,210 @@
+/* Home's two small dialogs (CONTRACT 9.12): Challenges and Private room. The shell's dialog frame
+   (a solid dark field, a hairline edge) with the identity's primitives inside (brand.css). Four
+   sizes: the title (48), the names and buttons (item 16), sentences (text 14), small capitals (12). */
+
+.sh-modal.sh-modal--challenges .sh-dialog:not(.sh-dialog--page)::before,
+.sh-modal.sh-modal--room .sh-dialog:not(.sh-dialog--page)::before {
+  background: var(--sh-accent);
+}
+.sh-modal--challenges .sh-kicker,
+.sh-modal--room .sh-kicker {
+  display: none;
+}
+.sh-modal--challenges .sh-dialog__body,
+.sh-modal--room .sh-dialog__body {
+  display: flex;
+  flex-direction: column;
+  gap: calc(20 * var(--u));
+  padding: 0 calc(32 * var(--u)) calc(32 * var(--u));
+}
+
+/* ----------------------------------------------------------- challenges -- */
+.sh-chl__groups {
+  display: flex;
+  flex-direction: column;
+  gap: calc(24 * var(--u));
+}
+.sh-chl__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: calc(16 * var(--u));
+  padding-bottom: calc(8 * var(--u));
+  border-bottom: 1px solid rgba(236, 234, 230, 0.14);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+}
+.sh-chl__title {
+  color: var(--bl-color-text);
+}
+.sh-chl__resets {
+  color: var(--bl-color-text-3);
+  font-variant-numeric: tabular-nums;
+}
+.sh-chl__rows {
+  display: flex;
+  flex-direction: column;
+}
+.sh-chl__row {
+  position: relative;
+  display: grid;
+  grid-template-columns: calc(20 * var(--u)) minmax(0, 1fr) auto auto;
+  align-items: center;
+  column-gap: calc(12 * var(--u));
+  padding: calc(14 * var(--u)) 0 calc(16 * var(--u));
+}
+.sh-chl__mark {
+  display: flex;
+  width: calc(16 * var(--u));
+  height: calc(16 * var(--u));
+  box-shadow: inset 0 0 0 1px rgba(236, 234, 230, 0.3);
+  color: var(--sh-accent);
+}
+.sh-chl__row.is-done .sh-chl__mark {
+  box-shadow: inset 0 0 0 1px var(--sh-accent);
+}
+.sh-chl__mark .sh-ui-icon {
+  width: 100%;
+  height: 100%;
+}
+.sh-chl__name {
+  min-width: 0;
+  color: var(--bl-color-text);
+  font-family: var(--bl-font-body);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-strong);
+  line-height: var(--bl-leading-line);
+}
+.sh-chl__row.is-done .sh-chl__name {
+  color: var(--bl-color-text-2);
+}
+.sh-chl__count,
+.sh-chl__xp {
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  font-variant-numeric: tabular-nums;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.sh-chl__count {
+  color: var(--bl-color-text-2);
+}
+.sh-chl__xp {
+  color: var(--sh-accent);
+}
+.sh-chl__bar {
+  position: absolute;
+  left: calc(32 * var(--u));
+  right: 0;
+  bottom: calc(6 * var(--u));
+  height: calc(2 * var(--u));
+  background: rgba(236, 234, 230, 0.12);
+  overflow: hidden;
+}
+.sh-chl__fill {
+  position: absolute;
+  inset: 0;
+  background: var(--sh-accent);
+  transform-origin: 0 50%;
+}
+.sh-chl__empty {
+  margin: 0;
+  color: var(--bl-color-text-2);
+  font-family: var(--bl-font-body);
+  font-size: var(--bl-size-text);
+  line-height: var(--bl-leading-text);
+}
+.sh-chl__empty.is-hidden {
+  display: none;
+}
+
+/* --------------------------------------------------------- private room -- */
+.sh-room__create {
+  width: 100%;
+  height: calc(72 * var(--u));
+}
+.sh-room__create .sh-fill__label {
+  font-size: var(--bl-size-item);
+  font-stretch: var(--bl-width-item);
+  letter-spacing: var(--bl-track-item);
+}
+.sh-room__or {
+  display: flex;
+  align-items: center;
+  gap: calc(12 * var(--u));
+  color: var(--bl-color-text-3);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  text-transform: uppercase;
+}
+.sh-room__or::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: rgba(236, 234, 230, 0.14);
+}
+.sh-room__joinrow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: calc(8 * var(--u));
+}
+.sh-modal--room .sh-room__code.bl-input {
+  box-sizing: border-box;
+  height: calc(52 * var(--u));
+  padding: 0 calc(16 * var(--u));
+  border: 0;
+  border-radius: 0;
+  color: var(--bl-color-text);
+  background: rgba(236, 234, 230, 0.05);
+  box-shadow: inset 0 0 0 1px rgba(236, 234, 230, 0.2);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-label);
+  font-variant-numeric: tabular-nums;
+  text-transform: uppercase;
+  outline: none;
+}
+.sh-modal--room .sh-room__code.bl-input::placeholder {
+  color: var(--bl-color-text-3);
+  letter-spacing: var(--bl-track-item);
+}
+.sh-modal--room .sh-room__code.bl-input:focus {
+  box-shadow: inset 0 0 0 1px var(--sh-accent);
+}
+.sh-modal--room .sh-room__code.is-invalid {
+  box-shadow: inset 0 0 0 1px #cf8f84;
+}
+.sh-room__join {
+  align-items: center;
+  gap: calc(8 * var(--u));
+  height: calc(52 * var(--u));
+  padding: 0 calc(16 * var(--u)) 0 calc(20 * var(--u));
+}
+.sh-room__join .sh-ui-icon {
+  width: calc(18 * var(--u));
+  height: calc(18 * var(--u));
+}
+.sh-room__note {
+  min-height: calc(20 * var(--u));
+  margin: calc(-8 * var(--u)) 0 0;
+  color: var(--bl-color-text-2);
+  font-family: var(--bl-font-body);
+  font-size: var(--bl-size-text);
+  line-height: var(--bl-leading-text);
+}
+.sh-room__note.is-invalid {
+  color: #cf8f84;
+}

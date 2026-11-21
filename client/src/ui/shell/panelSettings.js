@@ -13,7 +13,8 @@
 // Y) puts the selected row back to its default, Esc (pad B) steps back one level.
 
 import { EV } from '../../../../shared/events.js';
-import { TEAM_NAMES, isTeamMode } from '../../../../shared/constants.js';
+import { TEAM_NAMES, isTeamMode, GAME_VERSION } from '../../../../shared/constants.js';
+import { LICENSES_PAGE } from './licenses.js';
 import { CROSSHAIR_KEYS, CROSSHAIR_COLORS, readCrosshair, encodeCrosshair, crosshairColorHex } from '../../../../shared/crosshair.js';
 import { hudSizeScale } from '../../../../shared/hudSize.js';
 import { WEAPONS } from '../../../../shared/weapons.js';
@@ -129,7 +130,29 @@ export function createSettingsPanel(ctx, shell) {
   });
   const RESET_WHY = 'Resets settings and keys. Keeps your callsign and loadout.';
   resetItem.addEventListener('focus', () => page.say(RESET_WHY));
-  const menu = h('nav.sh-gentle__menu', { 'aria-label': 'Settings categories' }, [...items, h('hr.sh-gentle__rule'), resetItem]);
+  // About and the version (moved off Home, v4), one quiet line at the foot of the list. LICENCES is a
+  // line of the menu like the rest: the arrows and the d-pad reach it, Enter, a click or pad A open
+  // the licences of what the game bundles (a page the build writes, licenses.js) in a new tab. A tab
+  // asked for by a pad alone may be refused (a pad press is no user activation): the tip gives the address.
+  const LICENCES_WHY = 'The licences of the fonts and icons the game ships. Opens in a new tab.';
+  const licences = h('button.sh-gentle__licences', { type: 'button', [LINE]: '', data: { id: 'licences', sound: 'click', href: LICENSES_PAGE }, text: 'Licences' });
+  licences.addEventListener('click', () => {
+    let tab = null;
+    try {
+      // (With 'noopener' open() returns null even when the tab opens: the opener is cut by hand.)
+      tab = globalThis.window?.open?.(LICENSES_PAGE, '_blank') ?? null;
+      if (tab) tab.opener = null;
+    } catch {
+      tab = null;
+    }
+    if (!tab) page.say(`The licences: ${new URL(LICENSES_PAGE, globalThis.location?.href || 'http://localhost/').href}`);
+  });
+  licences.addEventListener('pointermove', () => {
+    if (document.activeElement !== licences) focusEl(licences);
+  });
+  licences.addEventListener('focus', () => page.say(LICENCES_WHY));
+  const about = h('p.sh-gentle__about.sh-num', null, [`About · v${GAME_VERSION} · `, licences]);
+  const menu = h('nav.sh-gentle__menu', { 'aria-label': 'Settings categories' }, [...items, h('hr.sh-gentle__rule'), resetItem, about]);
   const menuLevel = h('div.sh-gentle__level--scroll', { data: { level: 'menu' } }, [menu]);
   keepInView(menuLevel);
 

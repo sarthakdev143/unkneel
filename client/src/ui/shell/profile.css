@@ -45,6 +45,43 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.sh-prof__callsign[hidden],
+.sh-prof__namefield[hidden],
+.sh-prof__namenote[hidden] {
+  display: none;
+}
+/* CHANGE CALLSIGN: the title becomes its own field, in the title's type, on an accent hairline. */
+.sh-prof__namefield.bl-input {
+  flex: 1;
+  min-width: 0;
+  height: auto;
+  margin: 0;
+  padding: 0 0 calc(4 * var(--u));
+  border: 0;
+  border-bottom: 1px solid var(--sh-accent, #e8a33d);
+  border-radius: 0;
+  color: var(--bl-color-text);
+  background: transparent;
+  box-shadow: none;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-title);
+  font-size: var(--bl-size-title);
+  font-weight: var(--bl-weight-title);
+  letter-spacing: var(--bl-track-title);
+  line-height: var(--bl-leading-title);
+  text-transform: uppercase;
+  outline: none;
+}
+.sh-prof__namefield::selection {
+  color: var(--bl-color-text);
+  background: rgba(201, 166, 107, 0.45);
+}
+.sh-prof__namefield.is-invalid {
+  border-bottom-color: var(--sh-v-foe);
+}
+.sh-prof__namenote {
+  color: var(--sh-v-foe);
+}
 /* The equipped player card: the initial on its colours. */
 .sh-prof__card {
   flex: none;

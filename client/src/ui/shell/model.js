@@ -217,10 +217,10 @@ export function rulesLine(mode, scoreLimit, minutes) {
 /** What the mode asks of the player, for the loading screen. @param {'tdm'|'ffa'|'gungame'} mode */
 export function modeBrief(mode) {
   if (mode === 'gungame') return 'Everyone starts on the same gun. A kill moves you up the ladder, a knife kill knocks the victim down, and the first kill with the knife wins.';
-  if (mode === 'killconfirmed') return 'Alpha against Bravo. A kill drops dog tags: an enemy confirms it for a point, a teammate denies it. First team to the confirm limit wins.';
+  if (mode === 'killconfirmed') return 'Crown against Risen. A kill drops dog tags: an enemy confirms it for a point, a teammate denies it. First team to the confirm limit wins.';
   return mode === 'ffa'
     ? 'Every operator for themselves. The first to reach the kill limit wins; if time runs out, the highest score takes it.'
-    : 'Alpha against Bravo. The first team to reach the kill limit wins; if time runs out, the team ahead takes it.';
+    : 'Crown against Risen. The first team to reach the kill limit wins; if time runs out, the team ahead takes it.';
 }
 
 export function modeName(mode) {
@@ -893,4 +893,76 @@ export function levelTrack(xp) {
 /** "Crimson finish · 3,400 XP" @param {ReturnType<typeof nextUnlock>} next */
 export function nextUnlockLine(next) {
   return next ? `${next.label} · ${formatXp(next.xp)} XP` : '';
+}
+
+// ------------------------------------------------------------ v4 "clean" ---
+
+/** How long Home stays quiet about a connection that is still being made, at first. */
+export const HOME_STATUS_GRACE_MS = 1500;
+
+/**
+ * Home's status line (9.12): words only when something is wrong; '' when all is well.
+ * @param {{view: {online: boolean, tone: string, text: string}, offline: boolean, sinceShow: number}} s
+ * @returns {string}
+ */
+export function homeStatus({ view, offline, sinceShow }) {
+  if (offline) return 'Offline. Rooms need a server.';
+  if (view.online) return '';
+  if (view.tone === 'danger' && view.text === 'Network unavailable') return 'Network unavailable. Reload the page to try again.';
+  if (view.text === 'No connection') return 'Server unreachable. Trying again…';
+  if (view.text === 'Reconnecting') return 'Reconnecting…';
+  // The first moment of a connection is not a problem: say nothing yet.
+  if (!(sinceShow >= HOME_STATUS_GRACE_MS)) return '';
+  return 'Connecting to the server…';
+}
+
+/** Today's challenges not done yet (the CHALLENGES badge); 0 without a profile. */
+export function dailyLeft(profile) {
+  if (!profile || !Array.isArray(profile.challenges)) return 0;
+  return profile.challenges.filter((c) => c.period === 'daily' && !c.done).length;
+}
+
+/**
+ * The Challenges panel: today's (at most 3) and this week's, each with when it resets.
+ * @param {any} profile @param {number} now ms epoch
+ * @returns {Array<{period: 'daily'|'weekly', title: string, resets: string, rows: any[]}>}
+ */
+export function challengeGroups(profile, now) {
+  const all = profile && Array.isArray(profile.challenges) ? profile.challenges : [];
+  const out = [];
+  for (const [period, title, verb, max] of [['daily', 'Today', 'Resets in', 3], ['weekly', 'This week', 'Ends in', 3]]) {
+    const rows = all.filter((c) => c.period === period).slice(0, max);
+    if (!rows.length) continue;
+    out.push({ period, title, resets: `${verb} ${timeLeftLabel(rows[0].endsAt - now)}`, rows });
+  }
+  return out;
+}
+
+/** What the Debrief calls each kind of unlock. */
+const UNLOCK_NOUN = { camo: 'finish', card: 'player card', title: 'title', badge: 'badge', slot: '' };
+
+/**
+ * The Debrief's one unlock line (9.12): the first unlock of the match by name and kind, "+N more"
+ * for the rest; '' for none.
+ * @param {string[]} ids
+ */
+export function unlockLine(ids) {
+  const list = (ids || []).map((id) => UNLOCK_BY_ID[id]).filter(Boolean);
+  if (!list.length) return '';
+  const u = list[0];
+  const noun = UNLOCK_NOUN[u.kind];
+  return `Unlocked: ${u.name}${noun ? ` ${noun}` : ''}${list.length > 1 ? ` +${list.length - 1} more` : ''}`;
+}
+
+/**
+ * The Debrief's score line: the teams' score in team modes, else your place ("1st of 8").
+ * @param {any} result @param {number} you
+ * @returns {{teams: boolean, text: string}}
+ */
+export function debriefScore(result, you) {
+  if (!result) return { teams: false, text: '' };
+  if (isTeamMode(result.mode)) return { teams: true, text: `${TEAM_NAMES[TEAM.ALPHA]} ${result.teamScores[0]} — ${result.teamScores[1]} ${TEAM_NAMES[TEAM.BRAVO]}` };
+  const rows = (result.rows || []).slice().sort((a, b) => b.score - a.score || b.kills - a.kills);
+  const at = rows.findIndex((r) => r.id === you);
+  return { teams: false, text: at >= 0 ? `${ordinal(at + 1)} of ${rows.length}` : winnerLine(result) };
 }

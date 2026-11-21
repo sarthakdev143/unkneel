@@ -1,0 +1,250 @@
+// Screens v4 "clean" (CONTRACT 7.1, 9.12, 9.13): the pieces Home's tiles open (the Challenges and
+// Private room dialogs), the identity slots (one logo mark, one wordmark, one icon set, one motif
+// variable) and the pure helpers behind them. Home itself is pinned in uishell-home-lobby-v3, the
+// Debrief in uishell-postmatch-v3, boot in boot-splash and core-app.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, existsSync } from 'node:fs';
+import * as nodeModule from 'node:module';
+import { EV, createEventBus } from '../shared/events.js';
+import { installDom, textOf } from './support/v3dom.js';
+import { homeStatus, dailyLeft, challengeGroups, HOME_STATUS_GRACE_MS } from '../client/src/ui/shell/model.js';
+import { brandMarkup, inlineBrand, BRAND_SLOTS } from '../tools/brandSlots.mjs';
+
+const canStubCss = typeof nodeModule.registerHooks === 'function';
+if (canStubCss) {
+  nodeModule.registerHooks({
+    load(url, context, nextLoad) {
+      if (url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true };
+      return nextLoad(url, context);
+    },
+  });
+}
+const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
+const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
+
+const DAY = 24 * 3600e3;
+const NOW = Date.UTC(2026, 10, 21, 12, 0);
+const PROFILE = {
+  kind: 'guest',
+  name: 'Vik',
+  level: 3,
+  xp: 900,
+  challenges: [
+    { id: 'd1', period: 'daily', label: 'Get 25 kills', progress: 17, target: 25, xp: 600, done: false, endsAt: NOW + DAY / 2 },
+    { id: 'd2', period: 'daily', label: 'Win 2 matches', progress: 2, target: 2, xp: 800, done: true, endsAt: NOW + DAY / 2 },
+    { id: 'd3', period: 'daily', label: 'Get 8 headshots', progress: 0, target: 8, xp: 700, done: false, endsAt: NOW + DAY / 2 },
+    { id: 'w1', period: 'weekly', label: 'Get 150 kills', progress: 3, target: 150, xp: 3000, done: false, endsAt: NOW + 3 * DAY + 4 * 3600e3 },
+  ],
+};
+
+// ------------------------------------------------------------- helpers ---
+test('homeStatus: words only when something is wrong; a connection gets a grace before it is a problem', () => {
+  const v = (online, text, tone = 'warn') => ({ online, text, tone });
+  assert.equal(homeStatus({ view: v(true, 'Online', 'good'), offline: false, sinceShow: 1e9 }), '');
+  assert.equal(homeStatus({ view: v(false, 'Connecting'), offline: false, sinceShow: HOME_STATUS_GRACE_MS - 1 }), '', 'the first moment says nothing');
+  assert.equal(homeStatus({ view: v(false, 'Connecting'), offline: false, sinceShow: HOME_STATUS_GRACE_MS }), 'Connecting to the server…');
+  assert.equal(homeStatus({ view: v(false, 'Reconnecting'), offline: false, sinceShow: 0 }), 'Reconnecting…');
+  assert.equal(homeStatus({ view: v(false, 'No connection', 'danger'), offline: false, sinceShow: 0 }), 'Server unreachable. Trying again…');
+  assert.equal(homeStatus({ view: v(false, 'Network unavailable', 'danger'), offline: false, sinceShow: 0 }), 'Network unavailable. Reload the page to try again.');
+  assert.equal(homeStatus({ view: v(false, 'Offline mode', 'idle'), offline: true, sinceShow: 0 }), 'Offline. Rooms need a server.');
+});
+
+test('dailyLeft and challengeGroups: today\'s unfinished count; today\'s three and this week\'s, each with when it resets', () => {
+  assert.equal(dailyLeft(PROFILE), 2);
+  assert.equal(dailyLeft(null), 0);
+  const groups = challengeGroups(PROFILE, NOW);
+  assert.deepEqual(groups.map((g) => [g.period, g.title, g.resets, g.rows.length]), [
+    ['daily', 'Today', 'Resets in 12h 0m', 3],
+    ['weekly', 'This week', 'Ends in 3d 4h', 1],
+  ]);
+  assert.deepEqual(challengeGroups(null, NOW), []);
+  assert.deepEqual(challengeGroups({ ...PROFILE, challenges: PROFILE.challenges.slice(0, 1) }, NOW).map((g) => g.period), ['daily'], 'no weeklies: one group');
+});
+
+// ----------------------------------------------------------- the dialogs ---
+async function withPanel(factory, { profile = PROFILE, status = 'open', offline = false } = {}, fn) {
+  const dom = installDom();
+  const events = createEventBus();
+  const sent = [];
+  const toasts = [];
+  const store = { callsign: 'Vik' };
+  for (const ev of [EV.UI_CREATE_ROOM, EV.UI_JOIN_ROOM, EV.UI_SET_SETTING]) events.on(ev, (p) => sent.push([ev, p]));
+  const net = { status };
+  const ctx = { events, settings: { get: (k) => store[k] }, params: { offline }, net: { getStatus: () => net.status }, game: { getProfile: () => profile } };
+  let closed = 0;
+  const panel = factory(ctx, { closePanel: () => closed++, toast: (t, k) => toasts.push([t, k]), sound() {} });
+  dom.doc.body.append(panel.el);
+  const q = (sel) => panel.el.querySelector(sel);
+  try {
+    panel.show();
+    panel.focusTarget().focus();
+    await fn({ dom, panel, q, sent, toasts, net, store, events, closed: () => closed });
+  } finally {
+    panel.dispose();
+    dom.restore();
+  }
+}
+
+test('Challenges dialog: today\'s three and this week\'s, each a row with its progress and XP; a done one is checked; empty without a profile', opts, async () => {
+  const { createChallengesPanel } = await import('../client/src/ui/shell/panelChallenges.js');
+  const realNow = Date.now;
+  Date.now = () => NOW;
+  try {
+    await withPanel(createChallengesPanel, {}, ({ q, panel }) => {
+      const groups = panel.el.querySelectorAll('.sh-chl__group');
+      assert.equal(groups.length, 2);
+      assert.equal(textOf(groups[0].querySelector('.sh-chl__head')), 'TodayResets in 12h 0m');
+      const rows = groups[0].querySelectorAll('.sh-chl__row');
+      assert.deepEqual(rows.map((r) => textOf(r.querySelector('.sh-chl__name'))), ['Get 25 kills', 'Win 2 matches', 'Get 8 headshots']);
+      assert.equal(textOf(rows[0].querySelector('.sh-chl__count')), '17 / 25');
+      assert.equal(textOf(rows[0].querySelector('.sh-chl__xp')), '+600 XP');
+      assert.equal(rows[0].querySelector('.sh-chl__fill').style.transform, 'scaleX(0.680)');
+      assert.ok(rows[1].classList.contains('is-done'));
+      assert.equal(textOf(rows[1].querySelector('.sh-chl__count')), 'Done');
+      assert.equal(textOf(groups[1].querySelector('.sh-chl__head')), 'This weekEnds in 3d 4h');
+      assert.ok(q('.sh-chl__empty').classList.contains('is-hidden'));
+    });
+    await withPanel(createChallengesPanel, { profile: null }, ({ q }) => {
+      assert.equal(q('.sh-chl__empty').classList.contains('is-hidden'), false, 'no profile yet: one line says why');
+    });
+  } finally {
+    Date.now = realNow;
+  }
+});
+
+test('Private room dialog: CREATE ROOM (its one filled button) and a code with JOIN; both wait for the server; a bad code and a refusal say why', opts, async () => {
+  const { createRoomPanel } = await import('../client/src/ui/shell/panelRoom.js');
+  await withPanel(createRoomPanel, {}, ({ q, panel, sent, toasts, dom }) => {
+    assert.equal(panel.el.querySelectorAll('.sh-fill').length, 1, 'one filled button');
+    assert.ok(dom.doc.activeElement === q('.sh-room__create'), 'the dialog opens on CREATE ROOM');
+    const join = q('.sh-room__join');
+    const code = q('.sh-room__code');
+    assert.equal(join.disabled, true, 'JOIN waits for a whole code');
+    code.value = 'k7m2p';
+    code.fire('input');
+    panel.update();
+    assert.equal(code.value, 'K7M2P', 'the code is cleaned as it is typed');
+    assert.equal(join.disabled, false);
+    join.click();
+    assert.deepEqual(sent.at(-1), [EV.UI_JOIN_ROOM, { code: 'K7M2P', name: 'Vik' }]);
+  });
+  await withPanel(createRoomPanel, {}, ({ q, sent }) => {
+    q('.sh-room__create').click();
+    assert.deepEqual(sent.at(-1), [EV.UI_CREATE_ROOM, { name: 'Vik' }]);
+    assert.equal(q('.sh-room__create').disabled, true, 'one request at a time');
+  });
+  await withPanel(createRoomPanel, { status: 'connecting' }, ({ q, net, panel }) => {
+    assert.equal(q('.sh-room__create').disabled, true, 'no server: nothing to create');
+    assert.equal(textOf(q('.sh-room__note')), 'Waiting for the server.');
+    net.status = 'open';
+    panel.update();
+    assert.equal(q('.sh-room__create').disabled, false);
+    assert.equal(textOf(q('.sh-room__note')), '');
+  });
+});
+
+test('Private room dialog: a short code says the rule; a refusal is marked and toasted; a nameless player gets a callsign that is saved', opts, async () => {
+  const { createRoomPanel } = await import('../client/src/ui/shell/panelRoom.js');
+  const { visitCallsign } = await import('../client/src/ui/shell/callsign.js');
+  await withPanel(createRoomPanel, {}, ({ q, panel, toasts, dom, events, sent }) => {
+    const code = q('.sh-room__code');
+    code.value = 'k7m';
+    code.fire('input');
+    code.focus();
+    dom.press('Enter');
+    assert.equal(textOf(q('.sh-room__note')), 'Room codes are 5 characters.');
+    assert.ok(code.classList.contains('is-invalid'));
+    assert.equal(sent.length, 0, 'nothing sent');
+    code.value = 'K7M2P';
+    code.fire('input');
+    panel.update();
+    q('.sh-room__join').click();
+    events.emit(EV.NET_ERROR, { code: 'ROOM_NOT_FOUND', message: 'No room with that code.' });
+    assert.equal(textOf(q('.sh-room__note')), 'No room with that code.');
+    assert.ok(code.classList.contains('is-invalid'));
+    assert.deepEqual(toasts, [['No room with that code.', 'error']]);
+    panel.update();
+    assert.equal(q('.sh-room__join').disabled, false, 'JOIN can be pressed again');
+  });
+  await withPanel(createRoomPanel, { profile: null }, ({ q, sent, store }) => {
+    store.callsign = '';
+    q('.sh-room__create').click();
+    const [set, create] = sent;
+    assert.equal(set[0], EV.UI_SET_SETTING);
+    assert.match(set[1].value, /^Operator-\d{4}$/);
+    assert.deepEqual(create, [EV.UI_CREATE_ROOM, { name: set[1].value }]);
+    assert.equal(set[1].value, visitCallsign(), 'the name Home\'s chip shows, never a second one');
+  });
+});
+
+test('a nameless player has one generated callsign a visit: Home\'s chip, the Private room and Profile all use it', opts, async () => {
+  const { visitCallsign } = await import('../client/src/ui/shell/callsign.js');
+  const { createProfilePanel } = await import('../client/src/ui/shell/panelProfile.js');
+  const name = visitCallsign();
+  assert.match(name, /^Operator-\d{4}$/);
+  assert.equal(visitCallsign(), name, 'the same name every time it is asked for');
+  // Home's chip shows it (uishell-home-lobby-v3) and the Private room saves it (the test above).
+  await withPanel(createProfilePanel, { profile: null }, ({ panel, store }) => {
+    store.callsign = '';
+    panel.show();
+    assert.equal(textOf(panel.el.querySelector('.sh-prof__callsign')), name, 'Profile names the player the same');
+  });
+});
+
+test('Private room dialog keys: Up / Down walk CREATE ROOM, the field and JOIN, out of the field too', opts, async () => {
+  const { createRoomPanel } = await import('../client/src/ui/shell/panelRoom.js');
+  await withPanel(createRoomPanel, {}, ({ q, dom, panel }) => {
+    const code = q('.sh-room__code');
+    code.value = 'K7M2P';
+    code.fire('input');
+    panel.update();
+    dom.press('ArrowDown');
+    assert.ok(dom.doc.activeElement === code, 'into the field');
+    dom.press('ArrowDown');
+    assert.ok(dom.doc.activeElement === q('.sh-room__join'), 'out of it to JOIN');
+    dom.press('ArrowUp');
+    dom.press('ArrowUp');
+    assert.ok(dom.doc.activeElement === q('.sh-room__create'));
+  });
+});
+
+// ------------------------------------------------------- identity slots ---
+test('identity slots: one logo mark and one wordmark file; boot inlines the mark, Home shows both, the build copies the mark to favicon.svg', async () => {
+  assert.deepEqual(BRAND_SLOTS, ['logo-mark', 'wordmark']);
+  for (const slot of BRAND_SLOTS) {
+    assert.ok(existsSync(new URL(`../client/public/brand/${slot}.svg`, import.meta.url)), `${slot}.svg is in client/public/brand`);
+    const svg = brandMarkup(slot);
+    assert.match(svg, /^<svg [^>]*viewBox=/);
+    assert.doesNotMatch(svg, /<text|font-family/, 'outlines, never type: no font is needed');
+    assert.doesNotMatch(svg, /<!--/, 'no comments inlined');
+  }
+  const html = read('client/index.html');
+  assert.match(html, /<!--brand:logo-mark-->/, 'the boot splash names the mark');
+  const out = inlineBrand(html);
+  assert.ok(out.includes(brandMarkup('logo-mark')), 'and the plugin inlines it');
+  assert.doesNotMatch(out, /<!--brand:/);
+  assert.equal(existsSync(new URL('../client/public/favicon.svg', import.meta.url)), false, 'the favicon is built from the mark, never a second file');
+  const vite = read('vite.config.js');
+  assert.ok(vite.includes('brandSlots()'), 'the plugin runs in dev and build');
+  const plugin = read('tools/brandSlots.mjs');
+  assert.ok(plugin.includes("fileName: 'favicon.svg'"));
+  const menu = read('client/src/ui/shell/screenMenu.js');
+  assert.ok(menu.includes('brand/logo-mark.svg'));
+  assert.ok(menu.includes('brand/wordmark.svg'));
+  // One icon module, one motif variable.
+  const { PHOSPHOR, UI_ICONS } = await import('../client/src/ui/shell/phosphor.js');
+  for (const name of ['loadout', 'challenges', 'room', 'training', 'settings', 'profile']) assert.ok(PHOSPHOR[UI_ICONS[name]], `the ${name} icon`);
+  for (const f of ['client/src/ui/shell/iconSet.js', 'client/src/ui/shell/LICENSE-phosphor.txt']) assert.equal(existsSync(new URL(`../${f}`, import.meta.url)), false, `one module, one licence: ${f} is gone`);
+  assert.match(read('client/src/ui/shell/phosphor.js'), /bold/, 'one weight, bold');
+  assert.match(read('client/src/ui/shell/brand.css'), /--sh-motif:/);
+});
+
+test('one tile: only brand.css styles the .sh-tile primitive (Home, the dialogs, the Debrief); no other sheet reuses the name', async () => {
+  const { readdirSync } = await import('node:fs');
+  const dir = new URL('../client/src/ui/shell/', import.meta.url);
+  for (const file of readdirSync(dir).filter((f) => f.endsWith('.css') && f !== 'brand.css')) {
+    const sheet = readFileSync(new URL(file, dir), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    assert.doesNotMatch(sheet, /\.sh-tile(?![\w-])|\.sh-tile__/, `${file} styles .sh-tile (the brand primitive)`);
+  }
+});

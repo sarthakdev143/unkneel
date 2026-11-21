@@ -47,14 +47,11 @@ test('the lobby veil keeps the map a presence: dark behind the column and the te
   assert.match(block(roster, '.sh-roster__row'), /border-bottom:\s*1px solid/, 'a hairline a row');
 });
 
-test('post-match XP lines are a vertical list, and the veil darkens the corner where the rewards are', () => {
-  const lines = block(post, '.sh-rw__lines');
-  assert.match(lines, /flex-direction:\s*column/);
-  assert.doesNotMatch(lines, /flex-wrap:\s*wrap/, 'the old inline chips wrapped');
-  // v3: one veil, dark behind the column and in the bottom right corner where the unlock and
-  // challenge rows read over the plate's brightest smoke.
+test('post-match XP breakdown lines are a vertical list, and the veil darkens the left where the Debrief stands', () => {
+  const lines = block(post, '.sh-post__src');
+  assert.match(lines, /justify-content:\s*space-between/);
+  assert.match(lines, /border-bottom:\s*1px solid/);
   const veil = block(post, '.sh-post__veil');
-  assert.match(veil, /radial-gradient\(ellipse 60% 75% at 100% 100%,\s*rgba\(7,\s*8,\s*9,\s*0\.78\)/);
   assert.match(veil, /linear-gradient\(90deg,\s*rgba\(7,\s*8,\s*9,\s*0\.92\)/);
   assert.doesNotMatch(post, /backdrop-filter/);
 });

@@ -251,6 +251,40 @@
   text-transform: uppercase;
   color: var(--g-ink-3);
 }
+/* About and the version (moved off Home, v4): one quiet line at the foot of the Settings list. */
+.sh-gentle__about {
+  margin: calc(20 * var(--u)) 0 0;
+  padding-left: calc(18 * var(--u));
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  color: var(--g-ink-3);
+}
+/* The licences: a line of the menu in the same quiet line (a button: the arrows, the d-pad and pad A
+   reach it), underlined; brass when it is pointed at or selected. */
+.sh-gentle__licences {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  outline: 0;
+}
+.sh-gentle__licences:hover,
+.sh-gentle__licences:focus {
+  color: var(--g-accent);
+}
 /* Armed (one more press resets): it says so in brass. */
 .sh-gentle__item--quiet.is-armed,
 .sh-gentle__item--quiet.is-armed:focus {

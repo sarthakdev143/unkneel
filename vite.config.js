@@ -1,9 +1,13 @@
 import { defineConfig } from 'vite';
 import { resolve } from 'node:path';
 import { readFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { musicManifest } from './tools/music.mjs';
 import { fillTokens } from './shared/siteTokens.js';
 import { writePrecompressed } from './server/precompress.js';
+import { brandSlots } from './tools/brandSlots.mjs';
+import { GAME_NAME } from './shared/constants.js';
+import { LICENSES, licencePage } from './client/src/ui/shell/licenses.js';
 
 const SERVER_PORT = Number(process.env.PORT || 3000);
 
@@ -83,6 +87,37 @@ function bootPreloads() {
   };
 }
 
+/**
+ * The licences of what the game bundles (client/src/ui/shell/licenses.js): each text copied from
+ * beside its source to licenses/<file>, and licenses/index.html linking them (Settings, About). The
+ * dev server serves the same files.
+ */
+function licencePages() {
+  const pages = () => {
+    /** @type {Map<string, {type: string, body: () => string}>} */
+    const out = new Map([['index.html', { type: 'text/html; charset=utf-8', body: () => licencePage(GAME_NAME) }]]);
+    // A text already in client/public/licenses/ is served and copied by Vite itself.
+    for (const l of LICENSES) if (!l.source.startsWith('client/public/')) out.set(l.file, { type: 'text/plain; charset=utf-8', body: () => readFileSync(resolve(import.meta.dirname, l.source), 'utf8') });
+    return out;
+  };
+  return {
+    name: 'licence-pages',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const m = /^\/licenses\/([\w.-]+)$/.exec((req.url || '').split('?')[0]);
+        const page = m && pages().get(m[1]);
+        if (!page) return next();
+        res.setHeader('Content-Type', page.type);
+        res.end(page.body());
+        return undefined;
+      });
+    },
+    generateBundle() {
+      for (const [file, page] of pages()) this.emitFile({ type: 'asset', fileName: `licenses/${file}`, source: page.body() });
+    },
+  };
+}
+
 function precompressDist() {
   // The directory Vite actually wrote. `vite build --outDir` (the size test's temp build) must
   // compress that directory; a hard-coded dist/ would compress a different tree, or a stale one.
@@ -111,7 +146,7 @@ export default defineConfig({
   root: 'client',
   publicDir: 'public',
   // drop-in music: client/public/music/<slot>.<ext> -> music/manifest.json
-  plugins: [musicManifest(), siteTokensInDev, bootPreloads(), precompressDist()],
+  plugins: [musicManifest(), brandSlots(), licencePages(), siteTokensInDev, bootPreloads(), precompressDist()],
   // One dependency cache per dev-server port: several dev servers run side by
   // side on this machine, and a shared cache is rewritten under a running
   // server whenever another one discovers a new three/addons import.

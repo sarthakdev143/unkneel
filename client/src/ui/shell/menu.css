@@ -1,41 +1,21 @@
-/* Home, v3 "gentle" (approved 2026-11-20), in the Pause's language: the drone flyover fills the
-   screen under a veil that darkens the left third, where a short text column stands (PLAY alone at
-   title size, then the doors as quiet tracked words, the selected one in full ink over a faint wash
-   with one muted brass tick). Who you are sits top right, today's challenges in a quiet corner
-   bottom right, the key hint and the connection bottom left. No plates, no rounded tiles, no glass.
-   Lengths are in the shell's --u (1 px at 1366 x 768); the type is the Archivo system's four roles:
-   PLAY (title 48), the items and the callsign (item 16), sentences (text 14) and labels (12).
-   Motion is transform and opacity only. */
+/* Home, v4 "clean" (CONTRACT 9.12): eight things over the drone flyover. The logo top left; the
+   profile chip and the gear top right; PLAY, the one filled button, lower left with the 2 x 2 grid
+   of tiles under it; a status line only when something is wrong. Square shapes with the motif's
+   notch (brand.css), hairlines, one warm accent. Lengths are in the shell's --u (1 px at 1366 x
+   768); four type sizes: PLAY (title 48), the tiles and the name (item 16), the status line (text
+   14) and the small capitals (label 12). Motion is transform and opacity only; the blocks enter
+   from the left. */
 
 .sh-menu {
-  /* The clean palette (as the Pause): the three inks of the shared tokens; a fainter mark for rules
-     and dots, never text; one brass accent for the selection and a warning; the muted foe red for
-     an error. */
   --sh-m-ink: var(--bl-color-text);
   --sh-m-ink-2: var(--bl-color-text-2);
   --sh-m-ink-3: var(--bl-color-text-3);
-  --sh-m-mark: rgba(236, 234, 230, 0.34);
-  --sh-m-rule: rgba(236, 234, 230, 0.12);
-  --sh-m-rule-2: rgba(236, 234, 230, 0.24);
-  --sh-m-wash: linear-gradient(90deg, rgba(236, 234, 230, 0.08), rgba(236, 234, 230, 0) 80%);
-  --sh-m-accent: #c9a66b;
-  --sh-m-foe: #cf8f84;
   --sh-m-edge: calc(72 * var(--u));
-  --sh-m-col: calc(380 * var(--u));
-  --sh-m-row: calc(42 * var(--u));
+  --sh-m-col: calc(400 * var(--u));
+  --sh-m-gap: calc(8 * var(--u));
   overflow: hidden;
   color: var(--sh-m-ink);
-  font-family: var(--bl-font-body);
-}
-.sh-menu .is-hidden {
-  display: none !important;
-}
-/* The shell layer lets the pointer through to the canvas; the parts people use take it back. */
-.sh-menu__list,
-.sh-menu__me,
-.sh-menu__daily,
-.sh-menu__foot {
-  pointer-events: auto;
+  font-family: var(--bl-font-display);
 }
 
 /* ------------------------------------------------------------ backdrop -- */
@@ -76,861 +56,332 @@
   animation-play-state: paused;
   transition: opacity 1.2s ease-out, visibility 0s linear 900ms;
 }
-/* The veil: dark behind the column, light over the picture, a little darker along the top (who you
-   are) and the foot (the challenges, the hint). */
+/* The veil: the picture stays the picture; a little shade along the top (the logo, the chip) and
+   more in the lower left, where PLAY and the tiles stand. */
 .sh-menu__shade {
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(180deg, rgba(7, 8, 9, 0.55) 0, rgba(7, 8, 9, 0) 22%),
-    linear-gradient(0deg, rgba(7, 8, 9, 0.6) 0, rgba(7, 8, 9, 0) 30%),
-    linear-gradient(90deg, rgba(7, 8, 9, 0.9) 0, rgba(7, 8, 9, 0.76) 25%, rgba(7, 8, 9, 0.3) 52%, rgba(7, 8, 9, 0.12) 100%);
+    linear-gradient(180deg, rgba(7, 8, 9, 0.55) 0, rgba(7, 8, 9, 0) 20%),
+    linear-gradient(0deg, rgba(7, 8, 9, 0.72) 0, rgba(7, 8, 9, 0) 48%),
+    linear-gradient(90deg, rgba(7, 8, 9, 0.78) 0, rgba(7, 8, 9, 0.5) 30%, rgba(7, 8, 9, 0.12) 56%, rgba(7, 8, 9, 0.04) 100%);
 }
 
-/* ------------------------------------------------------------ wordmark -- */
-.sh-menu__mark {
+.sh-menu .is-hidden {
+  display: none !important;
+}
+
+/* ---------------------------------------------------------------- logo -- */
+.sh-home__logo {
   position: absolute;
   left: var(--sh-m-edge);
-  top: calc(50 * var(--u));
+  top: calc(44 * var(--u));
 }
-.sh-wordmark__type {
+
+/* ----------------------------------------------------------- the corner -- */
+.sh-home__corner {
+  position: absolute;
+  top: calc(40 * var(--u));
+  right: var(--sh-m-edge);
+  display: flex;
+  gap: var(--sh-m-gap);
+  pointer-events: auto;
+}
+.sh-home__chip {
+  align-items: center;
+  gap: calc(12 * var(--u));
+  height: calc(48 * var(--u));
+  max-width: calc(320 * var(--u));
+  padding: 0 calc(16 * var(--u)) 0 calc(6 * var(--u));
+}
+.sh-home__avatar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: calc(36 * var(--u));
+  height: calc(36 * var(--u));
+  box-shadow: inset 0 0 0 1px rgba(236, 234, 230, 0.2);
+}
+.sh-home__who {
+  display: none;
+  width: calc(22 * var(--u));
+  height: calc(22 * var(--u));
+  color: var(--sh-m-ink-2);
+}
+.sh-home__avatar.is-guest .sh-home__who {
   display: block;
-  font-family: var(--bl-font-display);
+}
+.sh-home__avatar.is-guest {
+  background: rgba(236, 234, 230, 0.06);
+}
+.sh-home__initial {
   font-stretch: var(--bl-width-item);
   font-size: var(--bl-size-item);
   font-weight: var(--bl-weight-item);
-  letter-spacing: var(--bl-track-label);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
+  line-height: var(--bl-leading-title);
+}
+.sh-home__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--sh-m-ink);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-item);
+  line-height: var(--bl-leading-line);
+}
+.sh-home__gear {
+  align-items: center;
+  justify-content: center;
+  width: calc(48 * var(--u));
+  height: calc(48 * var(--u));
 }
 
-/* -------------------------------------------------------------- column -- */
-.sh-menu__col {
+/* ------------------------------------------------------- the main column -- */
+.sh-home__main {
   position: absolute;
   left: var(--sh-m-edge);
-  top: 0;
-  bottom: 0;
+  bottom: calc(64 * var(--u));
   width: var(--sh-m-col);
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  padding-top: calc(10 * var(--u));
+  gap: var(--sh-m-gap);
+  pointer-events: auto;
 }
-.sh-menu__kicker {
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-label);
-  letter-spacing: var(--bl-track-label);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-  color: var(--sh-m-ink-3);
-}
-.sh-menu__list {
-  display: flex;
-  flex-direction: column;
-  margin-top: calc(10 * var(--u));
-}
-/* A line of the list: a real button, tracked capitals, no plate. */
-.sh-mi {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: calc(16 * var(--u));
-  width: 100%;
-  height: var(--sh-m-row);
-  margin: 0;
-  padding: 0 0 0 calc(18 * var(--u));
-  border: 0;
-  border-radius: 0;
-  background: none;
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-item);
-  font-weight: var(--bl-weight-item);
-  letter-spacing: var(--bl-track-item);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-  text-align: left;
-  white-space: nowrap;
-  color: var(--sh-m-ink-2);
-  cursor: pointer;
-  outline: 0;
-}
-.sh-mi__label {
-  flex: none;
-}
-/* The selected line (one at a time: the pointer and the keys move it, menuNav.createSelection):
-   full ink over a faint wash, the brass tick at its left. */
-.sh-mi::before,
-.sh-mi::after {
-  content: '';
-  position: absolute;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity var(--bl-dur-fast) var(--bl-ease);
-}
-.sh-mi::after {
-  inset: 0;
-  background: var(--sh-m-wash);
-}
-.sh-mi::before {
-  left: 0;
-  top: calc(8 * var(--u));
-  bottom: calc(8 * var(--u));
-  width: 1px;
-  background: var(--sh-m-accent);
-  box-shadow: 0 0 0 0.5px var(--sh-m-accent);
-}
-.sh-mi.is-sel {
-  color: var(--sh-m-ink);
-}
-.sh-mi.is-sel::before,
-.sh-mi.is-sel::after {
-  opacity: 1;
-}
-.sh-mi:disabled {
-  color: var(--sh-m-ink-3);
-  cursor: default;
-}
-.sh-mi:disabled::before,
-.sh-mi:disabled::after {
-  opacity: 0;
-}
-/* PLAY: the one large word of the screen. */
-.sh-menu__play {
-  height: calc(76 * var(--u));
-  margin-top: calc(6 * var(--u));
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-title);
-  font-size: var(--bl-size-title);
-  font-weight: var(--bl-weight-title);
-  letter-spacing: var(--bl-track-title);
-  line-height: var(--bl-leading-title);
-  text-transform: uppercase;
-}
-.sh-menu__play::before {
-  top: calc(14 * var(--u));
-  bottom: calc(14 * var(--u));
-}
-.sh-menu__playsub {
-  margin: calc(10 * var(--u)) 0 0 calc(18 * var(--u));
+.sh-home__status {
+  margin: 0 0 calc(8 * var(--u));
+  color: var(--bl-color-warn);
   font-family: var(--bl-font-body);
-  font-stretch: var(--bl-width-text);
   font-size: var(--bl-size-text);
   font-weight: var(--bl-weight-text);
-  letter-spacing: var(--bl-track-text);
   line-height: var(--bl-leading-text);
-  text-transform: none;
-  color: var(--sh-m-ink-3);
 }
-.sh-menu__rule {
-  flex: none;
-  margin: calc(14 * var(--u)) 0 calc(6 * var(--u));
-  border: 0;
-  border-top: 1px solid var(--sh-m-rule);
-}
-.sh-menu__playsub + .sh-menu__rule {
-  margin-top: calc(22 * var(--u));
-  margin-bottom: calc(8 * var(--u));
-}
-/* Settings and Controls: set apart, labels in the quietest ink. */
-.sh-mi--quiet {
-  height: calc(32 * var(--u));
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-label);
-  letter-spacing: var(--bl-track-label);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-  color: var(--sh-m-ink-3);
-}
-.sh-mi--quiet::before {
-  top: calc(7 * var(--u));
-  bottom: calc(7 * var(--u));
-}
-/* Loadout's kit in use, on the right of its line. */
-.sh-menu__kit {
-  min-width: 0;
-  margin-left: auto;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-family: var(--bl-font-body);
-  font-stretch: var(--bl-width-text);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-text);
-  letter-spacing: var(--bl-track-text);
-  line-height: var(--bl-leading-line);
-  text-transform: none;
-  color: var(--sh-m-ink-3);
-}
-.sh-mi.is-sel .sh-menu__kit {
-  color: var(--sh-m-ink-2);
-}
-
-/* Join with code: once pressed the row opens into five underlined boxes on the right (one real
-   field lies over them, unseen), and the arrow that joins shows once the code is whole. */
-.sh-menu__join {
+.sh-home__playwrap {
   position: relative;
 }
-.sh-menu__joinrow {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  display: none;
-  align-items: center;
-  gap: calc(12 * var(--u));
+.sh-home__play {
+  width: 100%;
+  height: calc(116 * var(--u));
 }
-.sh-menu__join.is-open .sh-menu__joinrow {
+.sh-home__playline {
   display: flex;
+  align-items: baseline;
+  gap: calc(16 * var(--u));
 }
-.sh-menu__boxes {
-  position: relative;
-  display: flex;
-  gap: calc(8 * var(--u));
-  cursor: text;
-}
-.sh-menu__box {
-  display: grid;
-  place-items: end center;
-  width: calc(22 * var(--u));
-  height: calc(26 * var(--u));
-  padding-bottom: calc(4 * var(--u));
-  border-bottom: 1px solid var(--sh-m-rule-2);
-  font-family: var(--bl-font-display);
+/* The search's clock, after FINDING MATCH (tabular, so it never jumps). */
+.sh-home__clock {
   font-stretch: var(--bl-width-item);
   font-size: var(--bl-size-item);
-  font-weight: var(--bl-weight-item);
-  letter-spacing: 0;
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-  color: var(--sh-m-ink);
+  font-weight: var(--bl-weight-num);
+  letter-spacing: var(--bl-track-item);
+  font-variant-numeric: tabular-nums;
 }
-.sh-menu__join.is-typing .sh-menu__box.is-cur {
-  border-bottom-color: var(--sh-m-accent);
+/* Finding a match: the block breathes (opacity only), never a spinner. */
+.sh-menu[data-finding] .sh-home__play {
+  animation: sh-home-finding 1.6s ease-in-out infinite;
 }
-.sh-menu__boxes:has(.is-invalid) .sh-menu__box {
-  border-bottom-color: var(--sh-m-foe);
+@keyframes sh-home-finding {
+  50% {
+    opacity: 0.84;
+  }
 }
-/* The real field lies over the boxes, unseen: it takes the typing, the paste and the focus. */
-.sh-menu .sh-menu__code {
+/* The ✕ in PLAY's corner while a match is found: ink on the accent, a button of its own. */
+.sh-home__cancel {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  padding: 0;
-  border: 0;
-  background: none;
-  opacity: 0;
-  cursor: text;
-}
-.sh-menu__joinbtn {
-  display: grid;
-  place-items: center;
-  width: calc(26 * var(--u));
-  height: calc(26 * var(--u));
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: none;
-  color: var(--sh-m-ink-2);
-  cursor: pointer;
-  outline: 0;
-}
-.sh-menu__joinbtn:disabled {
-  display: none;
-}
-.sh-menu__joinbtn:hover,
-.sh-menu__joinbtn:focus {
-  color: var(--sh-m-accent);
-}
-.sh-menu__joinbtn .sh-icon {
-  width: calc(16 * var(--u));
-  height: calc(16 * var(--u));
-}
-.sh-menu__joinnote {
-  margin: 0 0 calc(4 * var(--u)) calc(18 * var(--u));
-  font-family: var(--bl-font-body);
-  font-stretch: var(--bl-width-text);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-text);
-  letter-spacing: var(--bl-track-text);
-  line-height: var(--bl-leading-line);
-  text-transform: none;
-  color: var(--sh-m-ink-3);
-}
-.sh-menu__joinnote:empty {
-  display: none;
-}
-.sh-menu__joinnote.is-invalid {
-  color: var(--sh-m-foe);
-}
-
-/* ------------------------------------------------------------- who you are -- */
-.sh-menu__me {
-  position: absolute;
-  right: var(--sh-m-edge);
-  top: calc(44 * var(--u));
-  display: grid;
-  grid-template-columns: calc(300 * var(--u)) auto;
-  grid-template-rows: auto auto;
-  column-gap: calc(16 * var(--u));
-  align-items: start;
-  text-align: right;
-  cursor: pointer;
-}
-.sh-me__name {
-  grid-column: 1;
-  grid-row: 1;
+  right: calc(14 * var(--u));
+  bottom: calc(14 * var(--u));
   display: flex;
-  justify-content: flex-end;
-  padding-top: calc(2 * var(--u));
-}
-.sh-me__txt {
-  grid-column: 1;
-  grid-row: 2;
-  min-width: 0;
-}
-.sh-mi.sh-me__card {
-  grid-column: 2;
-  grid-row: 1 / 3;
-}
-/* The callsign, edited in place: a press on the name. */
-.sh-menu .sh-mid__callsign {
-  width: 100%;
-  height: calc(22 * var(--u));
+  align-items: center;
+  justify-content: center;
+  width: calc(40 * var(--u));
+  height: calc(40 * var(--u));
   margin: 0;
   padding: 0;
   border: 0;
   border-radius: 0;
-  background: none;
-  box-shadow: none;
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-item);
-  font-weight: var(--bl-weight-item);
-  letter-spacing: var(--bl-track-item);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-  text-align: right;
-  color: var(--sh-m-ink);
-  cursor: text;
-  outline: 0;
+  color: var(--sh-accent-ink);
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px rgba(22, 17, 10, 0.5);
+  cursor: pointer;
+  pointer-events: auto;
 }
-.sh-menu .sh-mid__callsign::placeholder {
-  font-family: var(--bl-font-body);
-  font-stretch: var(--bl-width-text);
-  font-weight: var(--bl-weight-text);
-  letter-spacing: var(--bl-track-text);
-  text-transform: none;
-  color: var(--sh-m-ink-3);
-  opacity: 1;
+.sh-home__cancel .sh-ui-icon {
+  width: calc(20 * var(--u));
+  height: calc(20 * var(--u));
 }
-/* Being edited, the name is underlined in brass; a name that cannot be used, in the foe red. */
-.sh-menu .sh-mid__callsign:focus {
-  box-shadow: 0 1px 0 var(--sh-m-accent);
-}
-.sh-menu .sh-mid__callsign.is-invalid {
-  box-shadow: 0 1px 0 var(--sh-m-foe);
-}
-.sh-me__line {
-  margin-top: calc(5 * var(--u));
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-label);
-  letter-spacing: var(--bl-track-label);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-  white-space: nowrap;
-  color: var(--sh-m-ink-3);
-}
-.sh-me__title::before,
-.sh-me__streak::before {
-  content: '·';
-  margin: 0 calc(7 * var(--u));
-  color: var(--sh-m-mark);
-}
-.sh-me__supporter {
-  display: inline-block;
-  margin-left: calc(8 * var(--u));
-  color: var(--sh-m-ink-2);
-  vertical-align: calc(-2 * var(--u));
-}
-.sh-me__supporter .sh-icon {
-  display: block;
-  width: calc(13 * var(--u));
-  height: calc(13 * var(--u));
-}
-/* One hairline of XP: the level's progress. */
-.sh-me__bar {
-  position: relative;
-  height: 1px;
-  margin-top: calc(12 * var(--u));
-  background: var(--sh-m-rule-2);
-}
-.sh-me__fill {
-  position: absolute;
-  left: 0;
-  top: -0.5px;
-  width: 100%;
-  height: 2px;
-  background: var(--sh-m-ink-2);
-  transform: scaleX(0);
-  transform-origin: 0 50%;
-  transition: transform var(--bl-dur-slow) var(--bl-ease);
-}
-.sh-me__xp {
-  display: flex;
-  justify-content: space-between;
-  gap: calc(12 * var(--u));
-  margin-top: calc(9 * var(--u));
-  font-family: var(--bl-font-body);
-  font-stretch: var(--bl-width-text);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-text);
-  letter-spacing: var(--bl-track-text);
-  line-height: var(--bl-leading-line);
-  text-transform: none;
-  white-space: nowrap;
-  color: var(--sh-m-ink-3);
-}
-.sh-me__nextname {
-  margin: 0 calc(8 * var(--u));
-  font-weight: var(--bl-weight-text);
-  color: var(--sh-m-ink-2);
-}
-.sh-me__nextxp {
-  font-style: normal;
-}
-.sh-me__next.is-max > span:first-child {
-  display: none;
-}
-.sh-menu__me.is-bare .sh-me__line,
-.sh-menu__me.is-bare .sh-me__bar,
-.sh-menu__me.is-bare .sh-me__xp {
-  display: none;
-}
-/* What the name is for, while it is edited (the rule, when it cannot be used). */
-.sh-me__hint {
-  display: none;
-  margin: calc(10 * var(--u)) 0 0;
-  font-family: var(--bl-font-body);
-  font-stretch: var(--bl-width-text);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-text);
-  letter-spacing: var(--bl-track-text);
-  line-height: var(--bl-leading-line);
-  text-transform: none;
-  color: var(--sh-m-ink-3);
-}
-.sh-menu__me.is-editing .sh-me__hint,
-.sh-me__hint.is-invalid {
-  display: block;
-}
-.sh-me__hint.is-invalid {
-  color: var(--sh-m-foe);
-}
-.sh-side__guestline {
-  margin: calc(12 * var(--u)) 0 0;
-  font-family: var(--bl-font-body);
-  font-stretch: var(--bl-width-text);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-text);
-  letter-spacing: var(--bl-track-text);
-  line-height: var(--bl-leading-line);
-  text-transform: none;
-  color: var(--sh-m-ink-3);
-}
-/* A guest where sign-in is set up: one quiet door to the sign-in page. */
-.sh-mi.sh-me__signin {
-  display: block;
-  height: auto;
-  margin-top: calc(12 * var(--u));
-  padding: 0;
-  text-align: right;
-  white-space: normal;
-}
-.sh-mi.sh-me__signin::before,
-.sh-mi.sh-me__signin::after {
-  content: none;
-}
-.sh-me__signinlead {
-  display: inline-block;
-  padding-bottom: calc(2 * var(--u));
-  border-bottom: 1px solid var(--sh-m-rule-2);
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-label);
-  letter-spacing: var(--bl-track-label);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-  color: var(--sh-m-ink-2);
-}
-.sh-me__signinrest {
-  display: block;
-  margin-top: calc(6 * var(--u));
-  font-family: var(--bl-font-body);
-  font-stretch: var(--bl-width-text);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-text);
-  letter-spacing: var(--bl-track-text);
-  line-height: var(--bl-leading-line);
-  text-transform: none;
-  color: var(--sh-m-ink-3);
-}
-.sh-mi.sh-me__signin.is-sel .sh-me__signinlead {
-  color: var(--sh-m-ink);
-  border-bottom-color: var(--sh-m-accent);
-}
-/* The card: the equipped player card behind the initial. Selected, its edge turns brass. */
-.sh-mi.sh-me__card {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: calc(34 * var(--u));
-  height: calc(34 * var(--u));
-  padding: 0;
-  outline: 1px solid var(--sh-m-rule-2);
-  outline-offset: calc(2 * var(--u));
-  transition: outline-color var(--bl-dur-fast) var(--bl-ease);
-}
-.sh-mi.sh-me__card::before,
-.sh-mi.sh-me__card::after {
-  content: none;
-}
-.sh-mi.sh-me__card.is-sel {
-  outline-color: var(--sh-m-accent);
-}
-.sh-me__initial {
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-item);
-  font-weight: var(--bl-weight-item);
-  letter-spacing: 0;
-  line-height: var(--bl-leading-title);
-  text-transform: uppercase;
-  color: var(--sh-m-ink);
-}
-.sh-menu__me:hover .sh-mi.sh-me__card {
-  outline-color: var(--sh-m-ink-3);
-}
-.sh-menu__me:hover .sh-mi.sh-me__card.is-sel {
-  outline-color: var(--sh-m-accent);
+.sh-home__cancel:hover,
+.sh-home__cancel:focus {
+  outline: none;
+  background: rgba(22, 17, 10, 0.14);
+  box-shadow: inset 0 0 0 2px var(--sh-accent-ink);
 }
 
-/* ---------------------------------------------------- daily challenges -- */
-.sh-menu__daily {
-  position: absolute;
-  right: var(--sh-m-edge);
-  bottom: calc(30 * var(--u));
-  width: calc(330 * var(--u));
-}
-.sh-daily__head {
-  display: flex;
-  justify-content: space-between;
-  padding-bottom: calc(8 * var(--u));
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-label);
-  letter-spacing: var(--bl-track-label);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-  white-space: nowrap;
-  color: var(--sh-m-ink-3);
-}
-.sh-daily__row {
-  position: relative;
+/* ------------------------------------------------------------- the grid -- */
+.sh-home__tiles {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) calc(64 * var(--u)) calc(64 * var(--u));
-  align-items: baseline;
-  height: calc(27 * var(--u));
-  padding-top: calc(8 * var(--u));
-  border-bottom: 1px solid var(--sh-m-rule);
-  font-family: var(--bl-font-body);
-  font-stretch: var(--bl-width-text);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-text);
-  letter-spacing: var(--bl-track-text);
-  line-height: var(--bl-leading-line);
-  text-transform: none;
-  white-space: nowrap;
-  color: var(--sh-m-ink-3);
+  grid-template-columns: 1fr 1fr;
+  gap: var(--sh-m-gap);
 }
-.sh-daily__name {
-  min-width: 0;
+.sh-home__tile {
+  flex-direction: column;
+  justify-content: space-between;
+  height: calc(92 * var(--u));
+  padding: calc(14 * var(--u)) calc(16 * var(--u));
   overflow: hidden;
-  text-overflow: ellipsis;
+}
+.sh-home__icon {
   color: var(--sh-m-ink-2);
+  transition: color 160ms var(--sh-ease);
 }
-.sh-daily__xp {
-  text-align: right;
+.sh-home__tile:hover .sh-home__icon,
+.sh-home__tile:focus .sh-home__icon {
+  color: var(--sh-accent);
 }
-/* The row's own hairline is its progress. */
-.sh-daily__fill {
+/* Loadout: the primary as the engine renders it (art/arsenal), its name under it. */
+.sh-home__art {
   position: absolute;
-  left: 0;
-  bottom: -1px;
+  top: calc(10 * var(--u));
+  right: calc(12 * var(--u));
+  width: calc(110 * var(--u));
+  height: calc(42 * var(--u));
+}
+.sh-home__render {
+  display: block;
   width: 100%;
-  height: 1px;
-  background: var(--sh-m-ink-3);
-  transform: scaleX(0);
-  transform-origin: 0 50%;
+  height: 100%;
+  object-fit: contain;
+  object-position: 100% 50%;
+  opacity: 0.9;
 }
-.sh-daily__row.is-done .sh-daily__name {
-  color: var(--sh-m-ink-3);
-}
-.sh-daily__row.is-done .sh-daily__n {
-  color: var(--sh-m-ink-2);
-}
-
-/* -------------------------------------------------------------- footer -- */
-.sh-menu__foot {
+.sh-home__gun {
   position: absolute;
-  left: var(--sh-m-edge);
-  bottom: calc(30 * var(--u));
-  display: flex;
-  align-items: baseline;
-  gap: calc(34 * var(--u));
-  white-space: nowrap;
-}
-.sh-menu__hints .sh-hint {
+  right: calc(16 * var(--u));
+  bottom: calc(16 * var(--u));
   color: var(--sh-m-ink-3);
-}
-.sh-menu__hints .sh-hint .bl-kbd {
-  margin-right: calc(2 * var(--u));
-  letter-spacing: var(--bl-track-item);
-  text-transform: none;
-  color: var(--sh-m-ink-2);
-}
-.sh-status {
-  display: flex;
-  align-items: baseline;
-  gap: calc(8 * var(--u));
-  font-family: var(--bl-font-display);
   font-stretch: var(--bl-width-item);
   font-size: var(--bl-size-label);
   font-weight: var(--bl-weight-label);
   letter-spacing: var(--bl-track-label);
   line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-  color: var(--sh-m-ink-3);
 }
-.sh-status__dot {
-  align-self: center;
-  width: calc(5 * var(--u));
-  height: calc(5 * var(--u));
-  border-radius: 50%;
-  background: var(--sh-m-ink-3);
-}
-.sh-status[data-tone='warn'] .sh-status__dot {
-  background: var(--sh-m-accent);
-}
-.sh-status[data-tone='danger'] .sh-status__dot {
-  background: var(--sh-m-foe);
-}
-.sh-status__detail,
-.sh-menu__version {
-  font-family: var(--bl-font-body);
-  font-stretch: var(--bl-width-text);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-text);
-  letter-spacing: var(--bl-track-text);
-  line-height: var(--bl-leading-line);
-  text-transform: none;
-  color: var(--sh-m-ink-3);
-}
-/* A finger has no keys: while touch drives, the key hint goes. */
-:root[data-input='touch'] .sh-menu__hints {
-  display: none;
+/* Challenges: today's count, top right. */
+.sh-home__badge {
+  position: absolute;
+  top: calc(14 * var(--u));
+  right: calc(18 * var(--u));
 }
 
-/* ----------------------------------------------------------- short windows -- */
-/* Under 700 px of height: less air everywhere. */
-@media (max-height: 700px) {
-  .sh-menu {
-    --sh-m-row: calc(36 * var(--u));
+/* The blocks enter from the left (12 u), one after another. */
+.sh-screen.sh-home.is-entering .sh-block {
+  transform: translateX(calc(-12 * var(--u)));
+}
+
+/* -------------------------------------- on its side (a phone, a tablet): PLAY by the right thumb -- */
+@media (orientation: landscape) and (max-height: 560px), (orientation: landscape) and (pointer: coarse) {
+  .sh-home__main {
+    right: var(--sh-m-edge);
+    bottom: calc(28 * var(--u));
+    width: auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: end;
+    column-gap: calc(24 * var(--u));
   }
-  .sh-menu__mark {
-    top: calc(30 * var(--u));
+  .sh-home__status {
+    grid-column: 1 / -1;
+    grid-row: 1;
   }
-  .sh-menu__me {
-    top: calc(26 * var(--u));
+  .sh-home__playwrap {
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: end;
+    width: min(100%, calc(300 * var(--u)));
   }
-  .sh-menu__play {
-    height: calc(62 * var(--u));
+  .sh-home__play {
+    height: calc(100 * var(--u));
   }
-  .sh-menu__playsub {
-    margin-top: calc(4 * var(--u));
+  .sh-home__tiles {
+    grid-column: 1;
+    grid-row: 2;
+    max-width: calc(380 * var(--u));
   }
-  .sh-menu__playsub + .sh-menu__rule {
-    margin-top: calc(14 * var(--u));
+  .sh-home__tile {
+    height: calc(64 * var(--u));
+    padding: calc(10 * var(--u)) calc(12 * var(--u));
   }
-  .sh-menu__rule {
-    margin: calc(8 * var(--u)) 0 calc(4 * var(--u));
-  }
-  .sh-mi--quiet {
+  .sh-home__art {
+    top: calc(10 * var(--u));
+    right: calc(12 * var(--u));
+    width: calc(72 * var(--u));
     height: calc(28 * var(--u));
   }
-  .sh-menu__daily,
-  .sh-menu__foot {
-    bottom: calc(18 * var(--u));
+  .sh-home__gun {
+    right: calc(12 * var(--u));
+    bottom: calc(10 * var(--u));
   }
-  .sh-daily__row {
-    height: calc(24 * var(--u));
-    padding-top: calc(6 * var(--u));
+  .sh-home__badge {
+    top: calc(10 * var(--u));
+    right: calc(14 * var(--u));
+  }
+  .sh-home__logo,
+  .sh-home__corner {
+    top: calc(24 * var(--u));
   }
 }
-/* A phone on its side (under 520 px of height): the column alone on the left, the corner on the
-   right; the challenges go (the profile has them), and so do the lines that only explain. */
-@media (max-height: 520px) {
+@media (orientation: landscape) and (max-height: 560px) {
   .sh-menu {
     --sh-m-edge: calc(32 * var(--u));
-    --sh-m-row: calc(32 * var(--u));
-  }
-  .sh-menu__mark {
-    top: calc(16 * var(--u));
-  }
-  .sh-menu__me {
-    top: calc(14 * var(--u));
-  }
-  .sh-menu__col {
-    top: calc(36 * var(--u));
-    bottom: calc(30 * var(--u));
-    padding-top: 0;
-  }
-  .sh-menu__kicker,
-  .sh-menu__playsub,
-  .sh-menu__daily {
-    display: none;
-  }
-  /* Except when it says why PLAY waits: one quiet line (a finger has no tooltip). */
-  .sh-menu__playsub.is-waiting {
-    display: block;
-    margin: calc(2 * var(--u)) 0 calc(2 * var(--u)) calc(18 * var(--u));
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: var(--bl-size-label);
-    line-height: var(--bl-leading-line);
-  }
-  .sh-menu__list {
-    margin-top: 0;
-  }
-  .sh-menu__play {
-    height: calc(54 * var(--u));
-  }
-  .sh-menu__play::before {
-    top: calc(10 * var(--u));
-    bottom: calc(10 * var(--u));
-  }
-  .sh-menu__playsub + .sh-menu__rule,
-  .sh-menu__rule {
-    margin: calc(4 * var(--u)) 0;
-  }
-  .sh-mi--quiet {
-    height: calc(26 * var(--u));
-  }
-  .sh-menu__foot {
-    bottom: calc(10 * var(--u));
   }
 }
 
-/* --------------------------------------------------------- narrow windows -- */
-@media (max-width: 1000px) {
+/* ------------------------------------------------- a phone held upright -- */
+@media (max-width: 700px) and (orientation: portrait) {
   .sh-menu {
-    --sh-m-edge: calc(40 * var(--u));
-    --sh-m-col: calc(340 * var(--u));
+    --sh-m-edge: 16px;
   }
-  .sh-menu__me {
-    grid-template-columns: calc(250 * var(--u)) auto;
+  .sh-home__logo {
+    top: 26px;
   }
-  .sh-menu__daily {
-    width: calc(290 * var(--u));
+  .sh-home__logo .sh-logo__mark {
+    width: 32px;
+    height: 32px;
   }
-}
-/* Phones held upright (under 700 px wide): one scrolling column. The wordmark and who you are,
-   then PLAY and the list, the challenges and the connection; no key hint (no keyboard). */
-@media (max-width: 700px) {
-  .sh-menu {
-    --sh-m-edge: calc(20 * var(--u));
-    --sh-m-col: auto;
-    display: flex;
-    flex-direction: column;
-    gap: calc(22 * var(--u));
-    padding: calc(22 * var(--u)) var(--sh-m-edge) calc(22 * var(--u));
-    overflow-y: auto;
-    pointer-events: auto;
-  }
-  .sh-menu__mark,
-  .sh-menu__me,
-  .sh-menu__col,
-  .sh-menu__daily,
-  .sh-menu__foot {
-    position: relative;
-    z-index: 1;
-    inset: auto;
-    flex: none;
-  }
-  /* The picture stays put while the column scrolls, under it (the blocks above carry z-index 1:
-     reordered flex items would otherwise paint under the video layer). */
-  .sh-menu__backdrop {
-    position: fixed;
-  }
-  /* The column spans the width here, so the veil darkens all of it a little more. */
-  .sh-menu__shade {
-    background:
-      linear-gradient(180deg, rgba(7, 8, 9, 0.7) 0, rgba(7, 8, 9, 0.55) 40%, rgba(7, 8, 9, 0.8) 100%);
-  }
-  /* Who you are under the wordmark, before the list (the document keeps the list first for Tab). */
-  .sh-menu__me {
-    order: -1;
-  }
-  .sh-menu__mark {
-    order: -2;
-  }
-  .sh-menu__me {
-    grid-template-columns: auto minmax(0, 1fr);
-    text-align: left;
-  }
-  .sh-mi.sh-me__card {
-    grid-column: 1;
-  }
-  .sh-me__name,
-  .sh-me__txt {
-    grid-column: 2;
-  }
-  .sh-me__name {
-    justify-content: flex-start;
-  }
-  .sh-menu .sh-mid__callsign {
-    text-align: left;
-  }
-  .sh-mi.sh-me__signin {
-    text-align: left;
-  }
-  .sh-menu__col {
-    width: auto;
-    padding-top: 0;
-  }
-  .sh-menu__daily {
-    width: auto;
-  }
-  .sh-menu__foot {
-    flex-wrap: wrap;
-    row-gap: calc(8 * var(--u));
-  }
-  .sh-menu__hints {
+  .sh-home__logo .sh-logo__word {
     display: none;
   }
-  .sh-menu__daily {
-    display: block;
+  .sh-home__corner {
+    top: 20px;
+  }
+  .sh-home__chip {
+    max-width: calc(100vw - 32px - 44px - 8px - 48px);
+    height: 44px;
+    padding-right: 12px;
+  }
+  .sh-home__gear {
+    width: 44px;
+    height: 44px;
+  }
+  .sh-home__main {
+    right: var(--sh-m-edge);
+    bottom: 32px;
+    width: auto;
+  }
+  .sh-home__play {
+    height: 104px;
+  }
+  .sh-home__tile {
+    height: 84px;
+  }
+  .sh-home__art {
+    width: 84px;
+    height: 32px;
+  }
+  .sh-menu__shade {
+    background:
+      linear-gradient(180deg, rgba(7, 8, 9, 0.6) 0, rgba(7, 8, 9, 0) 22%),
+      linear-gradient(0deg, rgba(7, 8, 9, 0.88) 0, rgba(7, 8, 9, 0.45) 55%, rgba(7, 8, 9, 0.15) 100%);
   }
 }
 
@@ -938,9 +389,10 @@
   .sh-menu__art {
     animation: none;
   }
-  .sh-mi::before,
-  .sh-mi::after,
-  .sh-me__fill {
-    transition: none;
+  .sh-menu[data-finding] .sh-home__play {
+    animation: none;
+  }
+  .sh-screen.sh-home.is-entering .sh-block {
+    transform: none;
   }
 }

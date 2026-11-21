@@ -287,9 +287,19 @@ test('soldier preload hrefs in the built index.html are the urls the loader requ
   assert.equal(soldierPreloadHrefs(html, '?classicsoldier=1').length, 0, '?classicsoldier=1 preloads nothing');
 });
 
-test('the build ships the Phosphor icons’ MIT licence at licenses/phosphor.txt (the icons on the loadout board)', async () => {
-  const text = await readFile(join(DIST, 'licenses', 'phosphor.txt'), 'utf8');
-  assert.match(text, /MIT License/);
-  assert.match(text, /Phosphor Icons/);
-  assert.match(text, /Copyright \(c\) 2023 Phosphor Icons/);
+test('the build ships the licences of what it bundles, each once (Phosphor, MIT; Archivo and Barlow Condensed, OFL) under licenses/, with a page that links them', async () => {
+  const { LICENSES } = await import('../client/src/ui/shell/licenses.js');
+  assert.deepEqual(LICENSES.map((l) => l.file).sort(), ['archivo-OFL.txt', 'barlow-condensed-OFL.txt', 'phosphor.txt']);
+  const index = await readFile(join(DIST, 'licenses', 'index.html'), 'utf8');
+  for (const l of LICENSES) {
+    const shipped = await readFile(join(DIST, 'licenses', l.file), 'utf8');
+    const source = await readFile(fileURLToPath(new URL(`../${l.source}`, import.meta.url)), 'utf8');
+    assert.equal(shipped, source, `${l.file} is the licence beside the source`);
+    assert.ok(index.includes(`href="${l.file}"`), `the page links ${l.file}`);
+    assert.ok(index.includes(l.name), `and names ${l.name}`);
+  }
+  const phosphor = await readFile(join(DIST, 'licenses', 'phosphor.txt'), 'utf8');
+  assert.match(phosphor, /MIT License/);
+  assert.match(phosphor, /Copyright \(c\) 2023 Phosphor Icons/);
+  assert.deepEqual((await readdir(join(DIST, 'licenses'))).filter((n) => !/\.(br|gz)$/.test(n)).sort(), ['archivo-OFL.txt', 'barlow-condensed-OFL.txt', 'index.html', 'phosphor.txt'], 'nothing twice');
 });

@@ -161,46 +161,33 @@ test('B1: toasts sit at the bottom centre, are short, and can be cleared', opts,
 });
 
 // ------------------------------------------------------------------- B2 ---
-test('B2: the pointer moves the one selection and the focus like the keyboard; each line says what it does in its tooltip', opts, async () => {
+test('B2: the pointer moves the focus like the keyboard (one selection); every control says what it is', opts, async () => {
   await withDom(async ({ dom }) => {
     const { screen } = await menuFixture({ config: { google: 'g', support: '', dev: false } });
-    const items = all(screen.el, 'sh-mi');
-    assert.ok(items.length >= 6);
-    const selected = () => items.filter((i) => i.classList.contains('is-sel'));
-    assert.deepEqual(selected(), [items[0]], 'PLAY starts selected, alone');
-    const priv = items[1];
-    priv.fire('pointerenter');
-    assert.deepEqual(selected(), [priv], 'one selection after the pointer moved');
-    assert.equal(dom.document.activeElement, priv, 'Enter now activates what the pointer is on');
-    items[0].fire('focus');
-    assert.deepEqual(selected(), [items[0]], 'the keyboard moves it back');
-    // v3: the caption line went into the tooltips (the mockup's "caption line in the tooltips").
-    for (const i of items) assert.equal(i.title, i.dataset.caption, `${i.dataset.id} carries its caption as its tooltip`);
-    const menu = css('client/src/ui/shell/menu.css');
-    // The brass tick is the selection's alone: no hover or focus ring of its own.
-    assert.equal(/\.sh-mi\b[^{,]*:hover[^{]*\{[^}]*box-shadow:\s*(?!none)/.test(menu), false, 'no hover ring of its own');
-    assert.equal(/\.sh-mi\b[^{,]*:focus-visible[^{]*\{[^}]*box-shadow:\s*(?!none)/.test(menu), false, 'no focus ring of its own');
-    assert.match(menu, /\.sh-mi\.is-sel::before,\s*\.sh-mi\.is-sel::after\s*\{[^}]*opacity:\s*1/, 'the selected line shows its tick and wash');
+    const buttons = screen.el.querySelectorAll('button').filter((b) => !b.classList.contains('is-hidden'));
+    assert.ok(buttons.length >= 7);
+    const tile = buttons.find((b) => b.dataset.id === 'private');
+    tile.fire('pointerenter');
+    assert.equal(dom.document.activeElement, tile, 'Enter now activates what the pointer is on');
+    // Every control has a name a screen reader can say: its words, or an aria-label (the gear, the ✕).
+    for (const b of buttons) assert.ok(dom.textOf(b).trim() || b.getAttribute('aria-label'), `${b.dataset.id} is named`);
+    const brand = css('client/src/ui/shell/brand.css');
+    // The selection is drawn by the tile itself (the accent frame), not a browser ring.
+    assert.match(brand, /\.sh-tile:focus::after,[^{]*\{[^}]*transform:\s*scale\(1\)/, 'the selection fills the notch with the brass tick');
   });
 });
 
 // ------------------------------------------------------------------- B3 ---
-test('B3: with sign-in not configured the menu never mentions the server', opts, async () => {
-  const { homeView } = await import('../client/src/ui/shell/model.js');
-  const unset = { google: '', support: '' };
-  const view = homeView({ profile: GUEST, config: unset, status: 'guest', callsign: 'Vik' });
-  assert.equal(view.banner, null);
-  assert.equal(view.guestLine, true);
-  assert.equal(homeView({ profile: GUEST, config: { google: 'g', support: '' }, status: 'guest', callsign: 'Vik' }).guestLine, false);
-  assert.equal(homeView({ profile: { ...GUEST, kind: 'account' }, config: unset, status: 'account', callsign: 'Vik' }).guestLine, false);
-  await withDom(async ({ dom }) => {
-    const { screen } = await menuFixture({ config: unset });
-    const text = dom.textOf(screen.el);
-    assert.equal(/not set up|on this server|sign-in is not/i.test(text), false, text);
-    const line = all(screen.el, 'sh-side__guestline')[0];
-    assert.ok(line && !line.classList.contains('is-hidden'));
-    assert.equal(line.textContent, 'Playing as a guest. Progress is saved on this device.');
-  });
+test('B3: Home never mentions the server or sign-in while all is well, configured or not', opts, async () => {
+  for (const config of [{ google: '', support: '' }, { google: 'g', support: '' }]) {
+    await withDom(async ({ dom }) => {
+      const { screen } = await menuFixture({ config });
+      const text = dom.textOf(screen.el);
+      assert.equal(/server|sign[ -]?in|guest|device|browser/i.test(text), false, text);
+    });
+  }
+  const { homeStatus } = await import('../client/src/ui/shell/model.js');
+  assert.equal(homeStatus({ view: { online: true, tone: 'good', text: 'Online' }, offline: false, sinceShow: 9e9 }), '');
 });
 
 // ------------------------------------------------------------------- B4 ---
@@ -213,8 +200,7 @@ test('B4: no access line by the name; Home carries no money (the optional suppor
   await withDom(async ({ dom }) => {
     const { screen } = await menuFixture({ config: { google: 'g', support: 'https://buymeacoffee.com/x', dev: false } });
     assert.equal(all(screen.el, 'sh-mid__access').length, 0);
-    assert.equal(/peek|days|unlock|locked/i.test(dom.textOf(all(screen.el, 'sh-menu__me')[0])), false, 'nothing about access by the name');
-    assert.equal(all(screen.el, 'sh-side__support').length, 0, 'no support link on Home');
+    assert.equal(/peek|days|unlock|locked/i.test(dom.textOf(all(screen.el, 'sh-home__chip')[0])), false, 'nothing about access by the name');
     assert.equal(/support|coffee|donat/i.test(dom.textOf(screen.el)), false, 'nothing about money on Home');
   });
 });
@@ -237,12 +223,11 @@ test('B5: the loadout has one way out, ‹ HOME, and the kit in use is lit', opt
 // tests/uishell-settings-v3.test.js and tools/settings-nav-check.mjs.
 
 // ------------------------------------------------------------------- B8 ---
-test('B8: the home screen has no Esc hint', opts, async () => {
+test('B8: the home screen has no key hints at all (v4: not even [Enter] Select)', opts, async () => {
   await withDom(async ({ dom }) => {
     const { screen } = await menuFixture({ config: { google: 'g', support: '', dev: false } });
-    const hints = all(screen.el, 'sh-hint').map((n) => dom.textOf(n));
-    assert.equal(hints.some((t) => /esc/i.test(t)), false, hints.join(' | '));
-    assert.ok(hints.some((t) => /Enter/.test(t) && /Select/i.test(t)), 'the Enter hint stays (v3 shows only that one)');
+    assert.equal(all(screen.el, 'sh-hint').length, 0);
+    assert.equal(/\[(Enter|Esc)\]/i.test(dom.textOf(screen.el)), false);
   });
 });
 
@@ -304,22 +289,18 @@ async function postmatch(config) {
   return screen;
 }
 
-test('B11: an unlock row shows the full name, its kind and NEW; the guest line appears once, in its own box', opts, async () => {
+test('B11 (v4): the Debrief names the first unlock in full with its kind on one line, "+N more" for the rest; no "Held", no contradicting lines', opts, async () => {
+  const { unlockLine } = await import('../client/src/ui/shell/model.js');
+  assert.equal(unlockLine(['t_pointman']), `Unlocked: ${UNLOCK_BY_ID.t_pointman.name} title`);
+  assert.equal(unlockLine(['card_dusk', 'olive']), `Unlocked: ${UNLOCK_BY_ID.card_dusk.name} player card +1 more`);
+  assert.equal(unlockLine(['slot_2']), 'Unlocked: Loadout slot 2');
+  assert.equal(unlockLine(['olive']), `Unlocked: ${UNLOCK_BY_ID.olive.name} finish`, 'a camo is a finish, in the loadout\'s words (9.12 glossary)');
+  assert.equal(unlockLine([]), '');
   await withDom(async ({ dom }) => {
     const screen = await postmatch({ google: '', support: '' });
-    const tiles = all(screen.el, 'sh-utile');
-    assert.equal(tiles.length, 2);
-    const point = tiles.find((t) => t.dataset.id === 't_pointman');
-    assert.equal(all(point, 'sh-utile__name')[0].textContent, UNLOCK_BY_ID.t_pointman.name, 'the full name');
-    assert.equal(all(point, 'sh-utile__kind')[0].textContent, 'Title');
-    assert.equal(all(point, 'sh-utile__note')[0].textContent, 'New', 'a guest unlock is usable at once, as an account unlock is');
     const text = dom.textOf(screen.el);
-    assert.equal((text.match(/progress is kept on this browser/gi) || []).length, 1, 'once');
-    const guest = all(screen.el, 'sh-rw__guest')[0];
-    assert.match(dom.textOf(guest), /progress is kept on this browser/i);
+    assert.doesNotMatch(text, /Held|either way|kept on this browser/i, 'no sign-in copy where sign-in is not set up');
     screen.dispose();
-    const sheet = css('client/src/ui/shell/postmatch.css');
-    assert.equal(/text-overflow:\s*ellipsis/.test(rule(sheet, '.sh-post .sh-rw__unlockrow .sh-utile__name')), false, 'the name is never cut');
   });
 });
 
@@ -342,19 +323,15 @@ test('B11: a tile in the post-match list says EQUIPPED for an equipped unlock', 
 });
 
 // ------------------------------------------------------- review fixes ---
-test('fix: a hover over a menu item never takes the focus out of a text field', opts, async () => {
+test('fix: Home has no text field, so a hover always moves the focus (the room code is typed in its dialog)', opts, async () => {
   await withDom(async ({ dom }) => {
     const { screen } = await menuFixture({ config: { google: 'g', support: '', dev: false } });
-    const items = all(screen.el, 'sh-mi');
-    const field = all(screen.el, 'sh-mid__callsign')[0];
-    field.focus();
-    assert.equal(dom.document.activeElement, field);
-    items[1].fire('pointerenter');
-    assert.equal(dom.document.activeElement, field, 'the typing goes on in the field');
-    assert.equal(items[1].classList.contains('is-sel'), true, 'but the tick follows the pointer');
-    items[0].focus();
-    items[2].fire('pointerenter');
-    assert.equal(dom.document.activeElement, items[2], 'from a button the focus still follows');
+    assert.equal(screen.el.querySelectorAll('input').length, 0);
+    const [a, b] = all(screen.el, 'sh-home__tile');
+    a.fire('pointerenter');
+    assert.equal(dom.document.activeElement, a);
+    b.fire('pointerenter');
+    assert.equal(dom.document.activeElement, b, 'the focus follows the pointer');
   });
 });
 
@@ -367,9 +344,8 @@ test('fix: a held unlock reads HELD, not NEW', opts, async () => {
   });
 });
 
-test('fix: at phone width the menu\'s name lines sit left with the card', () => {
-  // (Settings v3 has no .sh-settings__reset footer: its phone layout is pinned in uishell-settings-v3.)
+test('fix: at phone width the chip keeps the name (the wordmark gives way, the name is cut with an ellipsis)', () => {
   const menu = css('client/src/ui/shell/menu.css');
-  assert.match(menu, /@media \(max-width: 700px\)[\s\S]*\.sh-menu__me\s*\{[^}]*text-align:\s*left/);
-  assert.match(menu, /@media \(max-width: 700px\)[\s\S]*\.sh-mi\.sh-me__card\s*\{[^}]*grid-column:\s*1/);
+  assert.match(menu, /@media \(max-width: 700px\) and \(orientation: portrait\)[\s\S]*\.sh-home__logo \.sh-logo__word\s*\{[^}]*display:\s*none/);
+  assert.match(menu, /\.sh-home__name\s*\{[^}]*text-overflow:\s*ellipsis/);
 });

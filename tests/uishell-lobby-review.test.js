@@ -328,7 +328,14 @@ test('lobby column: the room\'s kind, who hosts, the room code and its invite li
     const items = byClass(col.querySelector('.sh-lobby__menu'), 'sh-lobby__item');
     assert.ok(items.at(-1).classList.contains('sh-lobby__leave'), 'Leave room closes the menu, far from START');
     items.at(-1).fire('click');
-    assert.deepEqual(left, [1], 'Leave room leaves');
+    assert.deepEqual(left, [], 'Leave room asks first (v4): "Leave the room?" LEAVE / STAY');
+    const ask = col.querySelector('.sh-confirm');
+    assert.equal(ask.hidden, false);
+    assert.equal(screen.onEscape(), true, 'Esc (pad B) is STAY');
+    assert.deepEqual(left, []);
+    items.at(-1).fire('click');
+    ask.querySelector('.sh-confirm__go').fire('click');
+    assert.deepEqual(left, [1], 'LEAVE leaves');
     screen.dispose();
     const guest = mountLobby({ host: false });
     assert.equal(textOf(guest.screen.el.querySelector('.sh-lobby__hostchip')), 'Host: Rook');
@@ -394,7 +401,7 @@ test('lobby roster: hairline rows (the card initial, name, what the player is, p
     assert.ok(invites.length > 0);
     for (const inv of invites) assert.equal(textOf(inv), '+ Invite a friend');
     const heads = roster.el.querySelectorAll('.sh-roster__grouphead');
-    assert.match(textOf(heads[0]), /AlphaYour team/);
+    assert.match(textOf(heads[0]), /CrownYour team/);
     assert.match(textOf(heads[0]), /2 \/ 6$/);
   });
 });

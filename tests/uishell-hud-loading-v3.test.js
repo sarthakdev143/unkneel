@@ -38,29 +38,78 @@ function rule(sheet, selector) {
   assert.fail(`no rule ${selector}`);
 }
 
-test('loading v3: "Deploying", the map at title size, the mode and its rules in one line, the mode in a sentence, one tip, one hairline', opts, async () => {
+test('loading v4: the map big, one rules line, "YOU ARE CROWN" in its colour, a match in progress said so, "Deploying" on one line; no stage, no percentage, no paragraph, no "Tip 02"', opts, async () => {
   const dom = installDom();
+  const store = {};
+  globalThis.localStorage = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => (store[k] = String(v)) };
   try {
     const { createLoadingScreen } = await import('../client/src/ui/shell/screenLoading.js');
-    const ctx = { events: createEventBus(), game: { getMatch: () => ({ mapId: 'drydock', mode: 'tdm', scoreLimit: 50, timeLimitMs: 600000 }) } };
+    const { TEAM_NAMES, TEAM, PHASE } = await import('../shared/constants.js');
+    let phase = PHASE.LOADING;
+    let mode = 'tdm';
+    const game = {
+      getMatch: () => ({ mapId: 'drydock', mode, scoreLimit: 50, timeLimitMs: 600000 }),
+      getLocalId: () => 1,
+      getTeamOf: () => TEAM.ALPHA,
+      getPhase: () => phase,
+      getTeamScores: () => [12, 9],
+      getPhaseTimeLeft: () => 401000,
+    };
+    const ctx = { events: createEventBus(), params: {}, game };
     const screen = createLoadingScreen(ctx);
-    screen.show();
     const q = (sel) => screen.el.querySelector(sel);
-    assert.equal(textOf(q('.sh-loading__brief-block .sh-v3__kicker')), 'Deploying');
+    const on = (sel) => !q(sel).classList.contains('is-hidden');
+    screen.show();
     assert.equal(textOf(q('.sh-loading__map')), 'Drydock');
-    assert.equal(textOf(q('.sh-loading__rules')), 'Team Deathmatch · First to 50 kills / 10 minute limit');
-    assert.match(textOf(q('.sh-loading__brief')), /^Alpha against Bravo\./);
-    assert.match(textOf(q('.sh-loading__tipindex')), /^Tip \d\d$/);
-    assert.equal(textOf(q('.sh-loading__stage')), 'Preparing the map');
-    assert.equal(textOf(q('.sh-loading__percent')), '00%');
+    assert.equal(textOf(q('.sh-loading__rules')), 'Team Deathmatch · First to 50');
+    assert.equal(textOf(q('.sh-loading__team')), `You are ${TEAM_NAMES[TEAM.ALPHA]}`);
+    assert.equal(q('.sh-loading__team').dataset.team, 'alpha', 'in its team\'s colour');
+    assert.equal(on('.sh-loading__live'), false, 'a match that has not started says nothing of it');
+    assert.equal(textOf(q('.sh-loading__label')), 'Deploying');
+    for (const gone of ['.sh-loading__stage', '.sh-loading__percent', '.sh-loading__brief', '.sh-loading__tipindex']) assert.equal(q(gone), null, gone);
+    assert.doesNotMatch(textOf(screen.el), /%|Tip \d|Building|Baking|against/);
     assert.equal(screen.el.querySelectorAll('button').length, 0, 'nothing to press');
+    // The first match: one short tip, counted.
+    assert.equal(on('.sh-loading__tip'), true);
+    assert.ok(textOf(q('.sh-loading__tip')).length <= 80);
+    assert.equal(store['unkneel.matchesLoaded'], '1');
+    screen.hide();
+    // Joining a match already running.
+    phase = PHASE.LIVE;
+    screen.show();
+    assert.equal(textOf(q('.sh-loading__live')), `Match in progress · ${TEAM_NAMES[TEAM.ALPHA]} 12 — 9 ${TEAM_NAMES[TEAM.BRAVO]} · 6:41 left`);
+    screen.hide();
+    // Free-for-all: no side to name.
+    mode = 'ffa';
+    screen.show();
+    assert.equal(on('.sh-loading__team'), false);
+    assert.equal(textOf(q('.sh-loading__live')), 'Match in progress · 6:41 left');
+    screen.hide();
+    // From the eleventh match, no tip; Training never has one and is never counted.
+    store['unkneel.matchesLoaded'] = '10';
+    screen.show();
+    assert.equal(on('.sh-loading__tip'), false, 'the first ten matches only');
+    screen.hide();
+    ctx.params.offline = true;
+    store['unkneel.matchesLoaded'] = '0';
+    screen.show();
+    assert.equal(on('.sh-loading__tip'), false, 'no tip in Training');
+    assert.equal(store['unkneel.matchesLoaded'], '0', 'Training is not a match');
+    // The line: eased, never backwards within a load.
+    ctx.events.emit('load:progress', { progress: 0.5 });
+    screen.update(0.5);
+    const a = q('.sh-loading__fill').style.transform;
+    ctx.events.emit('load:progress', { progress: 0.2 });
+    screen.update(0.5);
+    assert.equal(q('.sh-loading__fill').style.transform, a, 'a lower report never moves it back');
     screen.dispose();
   } finally {
+    delete globalThis.localStorage;
     dom.restore();
   }
   const sheet = css('client/src/ui/shell/loading.css');
   assert.doesNotMatch(sheet, /backdrop-filter|--bl-color-(accent|tile|cta)\b/);
-  assert.match(rule(sheet, '.sh-loading__fill'), /transform:\s*scaleX\(0\)/, 'the build fills by transform');
+  assert.match(rule(sheet, '.sh-loading__fill'), /transform:\s*scaleX\(0\)/, 'the line fills by transform');
 });
 
 test('scoreboard v3: one even scrim over the match, the rest of the HUD steps back, your row has the one brass tick', () => {

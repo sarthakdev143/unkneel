@@ -1350,6 +1350,163 @@ test('gamepad polling with no pad does not walk the list as an array', () => {
   assert.equal(h.input.getMode(), 'ui');
 });
 
+// The owner (2026-11-21): "resume match is difficult". Reproduced headed: Esc (the browser's own
+// unlock), then RESUME at once: Chrome refuses a new lock for about a second after the player left
+// one, so the click asked once, was refused, and a second click was needed.
+test('RESUME right after Esc is one press: a lock the browser refuses in its cooldown is asked for again once the cooldown is over', async () => {
+  const h = harness();
+  let clock = 5000;
+  const timers = [];
+  const saved = { performance: globalThis.performance, setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout };
+  globalThis.performance = { now: () => clock };
+  globalThis.setTimeout = (fn, ms) => {
+    timers.push({ fn, at: clock + (ms || 0), done: false });
+    return timers.length;
+  };
+  globalThis.clearTimeout = (id) => {
+    if (timers[id - 1]) timers[id - 1].done = true;
+  };
+  const run = () => {
+    for (const t of timers) if (!t.done && t.at <= clock) {
+      t.done = true;
+      t.fn();
+    }
+  };
+  const flush = () => new Promise((r) => saved.setTimeout(r, 0));
+  try {
+    let unlockedAt = -Infinity;
+    // Chrome: a lock asked for within about a second of the player leaving one is refused.
+    h.canvas.requestPointerLock = () => {
+      h.canvas.requests++;
+      if (clock - unlockedAt < 1000) return Promise.reject(Object.assign(new Error('cooldown'), { name: 'SecurityError' }));
+      h.lock();
+      return Promise.resolve();
+    };
+    h.lock();
+    // Esc: the browser drops the lock (the page sees no key).
+    h.doc.pointerLockElement = null;
+    unlockedAt = clock;
+    h.doc.fire('pointerlockchange');
+    h.events.emit(EV.UI_PANEL_CHANGED, { panel: 'pause', blocking: true });
+    clock += 250;
+    // RESUME: the pause closes and asks for the lock, inside the click.
+    h.events.emit(EV.UI_PANEL_CHANGED, { panel: null, blocking: false });
+    h.events.emit(EV.UI_REQUEST_POINTER_LOCK);
+    await flush();
+    assert.equal(h.doc.pointerLockElement, null, 'refused inside the cooldown');
+    clock += 1000;
+    run();
+    await flush();
+    assert.equal(h.doc.pointerLockElement, h.canvas, 'locked by the same press, no second click');
+    assert.equal(h.input.getMode(), 'game');
+    // A refusal that is not the cooldown (a panel opened meanwhile) is not chased.
+    h.doc.pointerLockElement = null;
+    unlockedAt = clock;
+    h.doc.fire('pointerlockchange');
+    clock += 100;
+    h.events.emit(EV.UI_REQUEST_POINTER_LOCK);
+    await flush();
+    h.events.emit(EV.UI_PANEL_CHANGED, { panel: 'pause', blocking: true });
+    const asked = h.canvas.requests;
+    clock += 2000;
+    run();
+    await flush();
+    assert.equal(h.canvas.requests, asked, 'the pause is open again: no lock is forced');
+  } finally {
+    Object.assign(globalThis, saved);
+  }
+});
+
+// Home -> in control in one click: the press of PLAY (or PLAY AGAIN) is still a fresh user activation
+// when a quick load ends, so the match takes the pointer by itself; a slow load leaves the one
+// "Click to play" for the round going live.
+test('entering a match: the press that asked for it takes the pointer when it is still a fresh activation', () => {
+  const h = harness({ state: 'loading' });
+  h.win.navigator.userActivation = { isActive: true };
+  h.ctx.app.state = 'preround';
+  h.events.emit(EV.APP_STATE, { state: 'preround', prev: 'loading' });
+  assert.equal(h.canvas.requests, 1, 'the PLAY press still counts: the lock is asked for');
+  // Within the match (preround -> live) it is never asked again by the state alone.
+  h.ctx.app.state = 'live';
+  h.events.emit(EV.APP_STATE, { state: 'live', prev: 'preround' });
+  assert.equal(h.canvas.requests, 1);
+  // A stale activation (a slow load): nothing, the HUD's click-to-play does it.
+  const slow = harness({ state: 'loading' });
+  slow.win.navigator.userActivation = { isActive: false };
+  slow.ctx.app.state = 'preround';
+  slow.events.emit(EV.APP_STATE, { state: 'preround', prev: 'loading' });
+  assert.equal(slow.canvas.requests, 0);
+  // Touch and a pad never take a lock.
+  const pad = harness({ state: 'loading', coarsePointer: true, touch: true });
+  pad.win.navigator.userActivation = { isActive: true };
+  pad.ctx.app.state = 'preround';
+  pad.events.emit(EV.APP_STATE, { state: 'preround', prev: 'loading' });
+  assert.equal(pad.canvas.requests, 0, 'touch: no lock');
+});
+
+test('RESUME keeps asking while the press is still fresh: a browser that waits longer than expected still locks on one press', async () => {
+  const h = harness();
+  let clock = 5000;
+  const timers = [];
+  const saved = { performance: globalThis.performance, setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout };
+  globalThis.performance = { now: () => clock };
+  globalThis.setTimeout = (fn, ms) => {
+    timers.push({ fn, at: clock + (ms || 0), done: false });
+    return timers.length;
+  };
+  globalThis.clearTimeout = (id) => {
+    if (timers[id - 1]) timers[id - 1].done = true;
+  };
+  const run = () => {
+    for (const t of timers) if (!t.done && t.at <= clock) {
+      t.done = true;
+      t.fn();
+    }
+  };
+  const flush = () => new Promise((r) => saved.setTimeout(r, 0));
+  try {
+    let unlockedAt = -Infinity;
+    // This browser waits 1.6 s after an Esc (longer than LOCK_COOLDOWN_MS).
+    h.canvas.requestPointerLock = () => {
+      h.canvas.requests++;
+      if (clock - unlockedAt < 1600) return Promise.reject(new Error('cooldown'));
+      h.lock();
+      return Promise.resolve();
+    };
+    h.win.navigator.userActivation = { isActive: true };
+    h.lock();
+    h.doc.pointerLockElement = null;
+    unlockedAt = clock;
+    h.doc.fire('pointerlockchange');
+    clock += 200;
+    h.events.emit(EV.UI_REQUEST_POINTER_LOCK);
+    await flush();
+    for (let i = 0; i < 12 && h.doc.pointerLockElement !== h.canvas; i++) {
+      clock += 250;
+      run();
+      await flush();
+    }
+    assert.equal(h.doc.pointerLockElement, h.canvas, 'locked by the same press');
+    // A stale activation stops the tries: no lock is forced long after the press.
+    h.doc.pointerLockElement = null;
+    unlockedAt = clock;
+    h.doc.fire('pointerlockchange');
+    h.win.navigator.userActivation = { isActive: false };
+    const asked = h.canvas.requests;
+    clock += 100;
+    h.events.emit(EV.UI_REQUEST_POINTER_LOCK);
+    await flush();
+    for (let i = 0; i < 12; i++) {
+      clock += 250;
+      run();
+      await flush();
+    }
+    assert.ok(h.canvas.requests - asked <= 4, `a stale press: the press and one try after the cooldown, two requests each (raw, then plain): ${h.canvas.requests - asked}`);
+  } finally {
+    Object.assign(globalThis, saved);
+  }
+});
+
 test('the death-card board: opening it frees the mouse; after it closes, the click that takes the mouse back is not a shot', () => {
   const h = harness();
   h.lock();

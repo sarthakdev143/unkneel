@@ -404,7 +404,7 @@ test('health: numeral, low state, and hidden while dead', opts, () => {
   const h = harness();
   assert.equal(h.text('hud-vitals__num'), '100');
   assert.equal(h.text('hud-vitals__name'), 'Vasquez');
-  assert.equal(h.text('hud-vitals__team'), 'ALPHA');
+  assert.equal(h.text('hud-vitals__team'), 'CROWN');
   h.game.view.health = 23.2;
   h.emit(EV.LOCAL_DAMAGED, { attackerId: 4, damage: 77, health: 23, cause: 'kr7', zone: 1, sx: 10, sy: 1.5, sz: 0 });
   h.frames(1);
@@ -420,14 +420,14 @@ test('score header: own team on the left by relationship, clock, and the FFA var
   const h = harness();
   const nums = () => h.el('hud-score').querySelectorAll('.hud-score__num').map((n) => h.dom.textOf(n));
   const labels = () => h.el('hud-score').querySelectorAll('.hud-score__label').map((n) => h.dom.textOf(n));
-  assert.deepEqual(labels(), ['ALPHA', 'BRAVO']);
+  assert.deepEqual(labels(), ['CROWN', 'RISEN']);
   assert.deepEqual(nums(), ['12', '9']);
   assert.equal(h.text('hud-score__time'), '7:12');
   assert.equal(h.text('hud-score__limit'), 'First to 50');
-  // The local player on BRAVO: their team still reads on the left.
+  // The local player on RISEN (Bravo): their team still reads on the left.
   h.game.room.players[0].team = TEAM.BRAVO;
   h.frames(1);
-  assert.deepEqual(labels(), ['BRAVO', 'ALPHA']);
+  assert.deepEqual(labels(), ['RISEN', 'CROWN']);
   assert.deepEqual(nums(), ['9', '12']);
   // Free-for-all: own kills against the best other player.
   h.game.ffa = true;
@@ -752,8 +752,8 @@ test('status line: waiting, announcements, sweeps; pre-round splash and countdow
   h.frames(1);
   assert.equal(title(), '');
   assert.ok(h.has('hud-pre__upper', 'is-on') && h.has('hud-pre__lower', 'is-on'));
-  assert.equal(h.text('hud-pre__team'), 'Team ALPHA');
-  assert.match(h.text('hud-pre__kicker'), /Team Deathmatch/);
+  assert.equal(h.text('hud-pre__team'), 'Team CROWN');
+  assert.equal(h.el('hud-pre__kicker'), null, 'v4: no kicker over the team (the rules are one line)');
   assert.match(h.text('hud-pre__terms'), /First to 50 kills/);
   assert.equal(h.text('hud-pre__num'), '5');
   h.game.timeLeft = 900;
@@ -995,7 +995,7 @@ test('scoreboard: shown while Tab is held, teams by relationship, FFA as one tab
   assert.equal(h.text('hud-board__map'), mapDef.name);
   assert.equal(h.text('hud-board__room'), 'Room BRAVO');
   // v3: the score line over the tables, the player's team first (its name in the friendly colour).
-  assert.equal(h.dom.textOf(h.el('hud-board__state')), 'ALPHA 12 9 BRAVO');
+  assert.equal(h.dom.textOf(h.el('hud-board__state')), 'CROWN 12 9 RISEN');
   assert.ok(!h.has('hud-board__state', 'is-hidden'));
   h.emit(EV.INPUT_ACTION, { action: 'scoreboard', down: false });
   h.frames(1);
@@ -1816,12 +1816,12 @@ test('A5: with touch the kill feed keeps three rows, under the top-right buttons
   plain.ok();
 });
 
-test('A8: the controls card shows once, in the first pre-round, with the player\'s own keys', opts, () => {
-  const storage = fakeStorage();
+test('A8 (v4): the controls card shows in the pre-round of a player\'s first three matches, with the player\'s own keys; a move puts it away for that match', opts, () => {
+  const storage = fakeStorage({ 'unkneel.matchesLoaded': '1' });
   globalThis.localStorage = storage;
   try {
     const h = harness();
-    const keys = { forward: 'W', left: 'A', back: 'S', right: 'D', ads: 'RMB', fire: 'LMB', reload: 'R', sprint: 'Shift', crouch: 'C', jump: 'Space', leanLeft: 'Q', leanRight: 'E', lethal: 'G', scoreboard: 'Tab', pause: 'Esc' };
+    const keys = { forward: 'W', left: 'A', back: 'S', right: 'D', ads: 'RMB', fire: 'LMB', reload: 'R', sprint: 'Shift', crouch: 'C', jump: 'Space', leanLeft: 'Q', leanRight: 'E', pause: 'Esc' };
     h.ctx.input.keyFor = (action) => keys[action] ?? '';
     keys.reload = 'T';
     assert.ok(!h.has('hud-intro', 'is-on'), 'not in a live round');
@@ -1832,17 +1832,15 @@ test('A8: the controls card shows once, in the first pre-round, with the player\
     assert.ok(h.has('hud-intro', 'is-on'));
     assert.ok(!h.has('hud-intro', 'is-touch'));
     const text = h.text('hud-intro__keys');
-    for (const word of ['Move', 'Aim', 'Fire', 'Reload', 'Sprint', 'Crouch / slide', 'Jump', 'Lean', 'Frag', 'Scoreboard', 'Menu']) assert.match(text, new RegExp(word), word);
+    for (const word of ['Move', 'Aim', 'Fire', 'Reload', 'Sprint', 'Crouch / slide', 'Jump', 'Lean', 'Menu']) assert.match(text, new RegExp(word), word);
+    for (const gone of ['Frag', 'Scoreboard']) assert.doesNotMatch(text, new RegExp(gone), `small: ${gone} is left to the Controls page`);
     assert.doesNotMatch(text, /Grenade|Lethal/, 'the word the loadout uses (CONTRACT 9.12 glossary)');
     assert.match(text, /Reload T/, 'the player\'s own reload key, not the default');
     assert.match(text, /Move W A S D/);
-    assert.match(text, /Lean Q E/);
     h.frames(120); // the crosshair settles its gap
     const steady = { ...h.dom.writes };
     h.frames(60);
     assert.deepEqual(h.dom.writes, steady, 'nothing written while it stands');
-    // The first step forward puts it away, for good. The pre-round holds the player still (the
-    // server zeroes the buttons until LIVE), so it is the move key held in play that counts.
     let held = '';
     h.ctx.input.isDown = (action) => action === held;
     held = 'jump';
@@ -1850,25 +1848,28 @@ test('A8: the controls card shows once, in the first pre-round, with the player\
     assert.ok(h.has('hud-intro', 'is-on'), 'not a move');
     held = 'forward';
     h.frames(1);
-    assert.ok(!h.has('hud-intro', 'is-on'));
-    assert.equal(storage.data['unkneel.controlsSeen'], '1');
+    assert.ok(!h.has('hud-intro', 'is-on'), 'the first step puts it away');
     held = '';
+    // The third match: once more. The fourth: never.
+    storage.data['unkneel.matchesLoaded'] = '3';
     h.hud.onMatchStart(h.game.match, mapDef);
     h.frames(1);
-    assert.ok(!h.has('hud-intro', 'is-on'), 'the next pre-round: never again');
+    assert.ok(h.has('hud-intro', 'is-on'), 'the third match shows it again');
+    storage.data['unkneel.matchesLoaded'] = '4';
+    h.hud.onMatchStart(h.game.match, mapDef);
+    h.frames(1);
+    assert.ok(!h.has('hud-intro', 'is-on'), 'from the fourth match on, never');
+    const css = hudCss('hudStatus.css');
+    assert.match(css, /\.hud-intro\s*\{[^}]*left:\s*0;[^}]*bottom:\s*calc\(var\(--hud-px\) \* \d+\)/, 'small, at the bottom left');
     h.ok();
   } finally {
     delete globalThis.localStorage;
   }
 });
 
-test('A8: the round going live puts the card away; a match joined live does not count as seen', opts, () => {
-  const storage = fakeStorage();
-  globalThis.localStorage = storage;
+test('A8: the round going live puts the card away; waiting for players is pre-round too', opts, () => {
+  globalThis.localStorage = fakeStorage();
   try {
-    const live = harness();
-    live.frames(5);
-    assert.equal(storage.data['unkneel.controlsSeen'], undefined, 'never shown: not seen');
     const h = harness();
     h.env.appState = 'preround';
     h.game.phase = PHASE.LOADING;
@@ -1881,8 +1882,6 @@ test('A8: the round going live puts the card away; a match joined live does not 
     h.env.appState = 'live';
     h.frames(1);
     assert.ok(!h.has('hud-intro', 'is-on'));
-    assert.equal(storage.data['unkneel.controlsSeen'], '1');
-    live.ok();
     h.ok();
   } finally {
     delete globalThis.localStorage;
@@ -1913,7 +1912,6 @@ test('A8: touch gets the buttons\' icons with their names; a gamepad and autopla
     auto.game.phase = PHASE.PREROUND;
     auto.frames(1);
     assert.ok(!auto.has('hud-intro', 'is-on'), 'automated runs never see it');
-    assert.equal(storage.data['unkneel.controlsSeen'], undefined);
     h.ok();
     auto.ok();
   } finally {
@@ -1921,8 +1919,8 @@ test('A8: touch gets the buttons\' icons with their names; a gamepad and autopla
   }
 });
 
-test('A8: a stored flag means never, and storage that throws is survived', opts, () => {
-  globalThis.localStorage = fakeStorage({ 'unkneel.controlsSeen': '1' });
+test('A8: past three matches means never (and so does the old one-time flag), and storage that throws is survived', opts, () => {
+  globalThis.localStorage = fakeStorage({ 'unkneel.matchesLoaded': '1', 'unkneel.controlsSeen': '1' });
   try {
     const h = harness();
     h.env.appState = 'preround';

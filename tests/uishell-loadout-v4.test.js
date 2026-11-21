@@ -107,12 +107,12 @@ test('arsenal: every choice is a picture card on one screen: six primaries, two 
     assert.deepEqual(qa('.sh-arsenal__group[data-group="secondary"] .sh-card').map((c) => c.dataset.id), [...SECONDARY_IDS]);
     assert.deepEqual(qa('.sh-arsenal__group[data-group="tactical"] .sh-card').map((c) => c.dataset.id), [...TACTICAL_IDS]);
     for (const id of [...SECONDARY_IDS, ...TACTICAL_IDS]) assert.equal(card(q, id).querySelector('img.sh-card__img').getAttribute('src'), `./art/arsenal/${id}.webp`, `${id}: an engine-baked render, not an icon`);
-    const tiles = qa('.sh-arsenal__group[data-group="always"] .sh-tile');
-    assert.deepEqual(tiles.map((t) => textOf(t.querySelector('.sh-tile__name'))), ['Frag ×1', 'Knife']);
+    const tiles = qa('.sh-arsenal__group[data-group="always"] .sh-always');
+    assert.deepEqual(tiles.map((t) => textOf(t.querySelector('.sh-always__name'))), ['Frag ×1', 'Knife']);
     for (const t of tiles) {
       assert.notEqual(t.tagName, 'BUTTON', 'not a choice');
-      assert.equal(t.querySelector('img.sh-tile__img').getAttribute('src'), `./art/arsenal/${t.dataset.id}.webp`, 'an engine-baked render');
-      assert.ok(t.querySelector('.sh-tile__lock'), 'and a lock');
+      assert.equal(t.querySelector('img.sh-always__img').getAttribute('src'), `./art/arsenal/${t.dataset.id}.webp`, 'an engine-baked render');
+      assert.ok(t.querySelector('.sh-always__lock'), 'and a lock');
     }
     assert.deepEqual(qa('.sh-arsenal__label').map(textOf), ['Primary', 'Sidearm', 'Tactical', 'Always']);
   });
@@ -405,7 +405,7 @@ test('arsenal sheet: the identity notch, one 45° cut on the top-left of every c
   const decls = new Map();
   for (const m of top.matchAll(/([^{}]+)\{([^{}]*)\}/g)) for (const sel of m[1].split(',')) decls.set(sel.trim(), `${decls.get(sel.trim()) || ''}${m[2]}`);
   const rule = (selector) => decls.get(selector) || '';
-  for (const [selector, size] of [['.sh-card', 14], ['.sh-tile', 10], ['.sh-arsenal__back', 10], ['.sh-tab', 6], ['.sh-arsenal__detailsbtn', 6], ['.sh-sw__chip', 6]]) {
+  for (const [selector, size] of [['.sh-card', 14], ['.sh-always', 10], ['.sh-arsenal__back', 10], ['.sh-tab', 6], ['.sh-arsenal__detailsbtn', 6], ['.sh-sw__chip', 6]]) {
     assert.ok(rule(selector).includes(`--notch: calc(${size} * var(--u))`), `${selector}: notch ${size}`);
     assert.match(rule(`${selector}::before`), /clip-path:\s*polygon\(var\(--notch\) 0, 100% 0, 100% 100%, 0 100%, 0 var\(--notch\)\)/, `${selector}: cut on its top-left corner`);
   }

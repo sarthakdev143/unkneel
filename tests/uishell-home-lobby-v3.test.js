@@ -29,6 +29,7 @@ const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not availab
 const mod = canStubCss
   ? {
       menu: await import('../client/src/ui/shell/screenMenu.js'),
+      callsign: await import('../client/src/ui/shell/callsign.js'),
       lobby: await import('../client/src/ui/shell/screenLobby.js'),
       roster: await import('../client/src/ui/shell/lobbyRoster.js'),
       keys: await import('../client/src/ui/shell/keys.js'),
@@ -414,188 +415,257 @@ function homeFixture({ profile = GUEST, status = 'open', config = { google: '', 
 }
 const item = (screen, id) => screen.el.querySelector(`[data-id="${id}"]`);
 
-test('home v3: PLAY alone at title size, the other doors one quiet list, nothing the mockup moved away', opts, async () => {
-  await withScreen(homeFixture(), ({ screen }) => {
-    const list = one(screen.el, 'sh-menu__list');
-    assert.equal(list.dataset.nav, 'v', 'one Up / Down list');
-    const ids = all(list, 'sh-mi').filter((b) => !b.classList.contains('is-hidden')).map((b) => b.dataset.id);
-    assert.deepEqual(ids, ['play', 'private', 'join', 'practice', 'loadout', 'settings', 'controls']);
-    assert.ok(item(screen, 'cancel').classList.contains('is-hidden'), 'CANCEL only while a match is being found');
-    assert.ok(item(screen, 'play').classList.contains('sh-menu__play'), 'PLAY has its own (title) style');
-    for (const id of ['settings', 'controls']) assert.ok(item(screen, id).classList.contains('sh-mi--quiet'), `${id} is a quiet line`);
-    assert.equal(textOf(one(screen.el, 'sh-menu__kicker')), 'Quick match · up to 12 players');
-    assert.equal(textOf(one(screen.el, 'sh-menu__playsub')), 'Join a public match, or start one against bots.');
-    assert.equal(textOf(item(screen, 'loadout')), 'LoadoutAssault · KR-7 · P9 · Flashbang', 'the kit in use on its line');
-    // Moved by the mockup: the level road to Profile > Unlocks, the support link to the Profile foot,
-    // the caption line into the tooltips. No art cards, no rings.
-    for (const gone of ['sh-menu__track', 'sh-side__support', 'sh-menu__caption', 'bl-card', 'sh-task']) assert.equal(all(screen.el, gone).length, 0, gone);
-    for (const id of ids) assert.ok(item(screen, id).title, `${id} says what it does in its tooltip`);
-    assert.equal(screen.el.querySelectorAll('[data-nav="h"]').length, 0, 'no Left / Right rows of its own');
+/** Home v4 "clean" (CONTRACT 9.12): a Home whose server status can change under it. */
+function homeV4({ profile = GUEST, config = { google: '', support: 'https://buymeacoffee.com/x' }, callsign = 'Vik', status = 'open' } = {}) {
+  const net = { status };
+  const store = { callsign };
+  return () => {
+    // The fixture's ctx, with a live status and a callsign that a setting really changes.
+    const events = createEventBus();
+    const opened = [];
+    const sent = [];
+    for (const ev of [EV.UI_QUICK_PLAY, EV.UI_CREATE_ROOM, EV.UI_JOIN_ROOM, EV.UI_SET_SETTING]) events.on(ev, (p) => sent.push([ev, p]));
+    events.on(EV.UI_SET_SETTING, (p) => {
+      store[p.key] = p.value;
+    });
+    const ctx = {
+      events,
+      settings: { get: (k) => store[k] },
+      params: {},
+      net: { getStatus: () => net.status, getPing: () => 24 },
+      input: { getBindings: () => [] },
+      game: { getProfile: () => profile, getAccountConfig: () => config, getAccountStatus: () => ({ status: 'guest' }), getLoadout: () => store.loadout || null },
+    };
+    const shell = { sound() {}, toast() {}, openPanel: (p) => opened.push(p), isJoinDismissed: () => false, getPanel: () => null };
+    const screen = mod.menu.createMenuScreen(ctx, shell);
+    return { screen, events, opened, sent, net, store };
+  };
+}
+/** What a player can read on the screen: every text that is not hidden. */
+function visibleText(node) {
+  if (node.nodeType === 3) return node.data;
+  if (node.classList?.contains('is-hidden') || node.hidden) return '';
+  return node.children.map(visibleText).join(' ');
+}
+
+test('home v4: eight things: the logo, the chip and the gear, PLAY (the one filled button, its line inside), four tiles; nothing else', opts, async () => {
+  await withScreen(homeV4(), ({ screen }) => {
+    const logo = one(screen.el, 'sh-logo');
+    assert.equal(logo.getAttribute('aria-label'), 'UNKNEEL');
+    assert.deepEqual(all(logo, 'sh-logo__mark').concat(all(logo, 'sh-logo__word')).map((i) => i.getAttribute('src')), ['./brand/logo-mark.svg', './brand/wordmark.svg'], 'the two identity slots');
+    const buttons = screen.el.querySelectorAll('button').filter((b) => !b.classList.contains('is-hidden'));
+    assert.deepEqual(buttons.map((b) => b.dataset.id), ['play', 'loadout', 'challenges', 'private', 'training', 'profile', 'settings'], 'PLAY, the grid, then the corner (Tab order too)');
+    assert.equal(all(screen.el, 'sh-fill').length, 1, 'one filled button');
+    assert.ok(item(screen, 'play').classList.contains('sh-fill'), 'and it is PLAY');
+    for (const id of ['loadout', 'challenges', 'private', 'training', 'profile', 'settings']) assert.ok(item(screen, id).classList.contains('sh-tile'), `${id} is a tile`);
+    assert.equal(textOf(one(item(screen, 'play'), 'sh-fill__label')), 'Play');
+    assert.equal(textOf(one(item(screen, 'play'), 'sh-fill__sub')), 'Team Deathmatch · Quick match', 'one line inside PLAY');
+    assert.ok(item(screen, 'cancel').classList.contains('is-hidden'), 'the ✕ only while a match is found');
+    assert.equal(textOf(one(item(screen, 'profile'), 'sh-home__name')), 'Vik');
+    assert.equal(textOf(one(item(screen, 'profile'), 'sh-emblem__n')), '14', 'the level emblem');
+    assert.ok(one(screen.el, 'sh-home__status').classList.contains('is-hidden'), 'nothing is wrong: no status line');
+    const words = visibleText(screen.el);
+    for (const gone of [/up to 12/i, /Join a public/, /\bv\d+\.\d/, /\d+ ms/, /\[Enter\]/, /\bXP\b/, /Next/, /Daily/, /Guest/, /streak/i, /Enter a callsign/])
+      assert.doesNotMatch(words, gone, `cut from Home: ${gone}`);
+    assert.equal(screen.el.querySelectorAll('input').length, 0, 'no callsign field on Home');
+    for (const gone of ['sh-menu__kicker', 'sh-menu__playsub', 'sh-menu__daily', 'sh-menu__foot', 'sh-me__xp', 'sh-mid__callsign']) assert.equal(all(screen.el, gone).length, 0, gone);
   });
 });
 
-test('home v3: the code boxes open only once Join with code is pressed; Esc (pad B) folds them back', opts, async () => {
-  await withScreen(homeFixture(), ({ screen, dom }) => {
-    const wrap = one(screen.el, 'sh-menu__join');
-    const code = one(screen.el, 'sh-menu__code');
-    assert.equal(wrap.classList.contains('is-open'), false, 'hidden until asked for');
-    assert.equal(code.offsetParent, null);
-    item(screen, 'join').focus();
-    dom.press('Enter');
-    assert.equal(wrap.classList.contains('is-open'), true);
-    focused(dom, code, 'the press puts the focus in the field');
-    assert.ok(item(screen, 'join').classList.contains('is-sel'), 'the row keeps the tick while typing');
-    code.value = 'k7m';
-    code.fire('input');
-    assert.deepEqual(all(screen.el, 'sh-menu__box').map(textOf), ['K', '7', 'M', '', '']);
-    dom.press('Escape');
-    assert.equal(wrap.classList.contains('is-open'), false, 'Esc folds the boxes');
-    focused(dom, item(screen, 'join'), 'Esc gives the focus back to the row');
-    // Left empty, the boxes fold away on their own when the focus moves on.
-    dom.press('Enter');
-    code.value = '';
-    item(screen, 'practice').focus();
-    dom.flush();
-    assert.equal(wrap.classList.contains('is-open'), false);
+test('home v4: LOADOUT shows the primary (its silhouette and name); CHALLENGES carries today\'s count; both follow what changes', opts, async () => {
+  await withScreen(homeV4(), ({ screen, events, store }) => {
+    const loadout = item(screen, 'loadout');
+    assert.equal(textOf(one(loadout, 'sh-home__gun')), 'KR-7', 'the default primary before there is a kit');
+    assert.match(one(loadout, 'sh-home__render').getAttribute('src'), /art\/arsenal\/kr7\.webp$/, 'the engine render of the gun, never an icon');
+    store.loadout = { ...DEFAULT_LOADOUT, primary: 'longbow' };
+    events.emit(EV.LOADOUT_CHANGED, {});
+    assert.equal(textOf(one(loadout, 'sh-home__gun')), 'Longbow .338');
+    const badge = one(item(screen, 'challenges'), 'sh-count');
+    assert.equal(textOf(badge), '2', 'two of today\'s challenges left (the weekly one is not counted)');
+    assert.equal(badge.classList.contains('is-hidden'), false);
+  });
+  const allDone = { ...GUEST, challenges: GUEST.challenges.map((c) => ({ ...c, done: true })) };
+  await withScreen(homeV4({ profile: allDone }), ({ screen }) => {
+    assert.ok(one(item(screen, 'challenges'), 'sh-count').classList.contains('is-hidden'), 'nothing left: no badge');
+  });
+  await withScreen(homeV4({ profile: null }), ({ screen }) => {
+    assert.ok(one(item(screen, 'challenges'), 'sh-count').classList.contains('is-hidden'), 'no profile: no badge');
+    assert.ok(one(item(screen, 'profile'), 'sh-emblem').classList.contains('is-hidden'), 'no profile: no level');
   });
 });
 
-test('home keys and pad: Up / Down walk the list, and the open code field is a stop that the d-pad leaves', opts, async () => {
-  await withScreen(homeFixture(), ({ screen, dom }) => {
-    assert.equal(name(dom), 'play', 'the screen opens on PLAY');
-    const walk = [];
-    for (let i = 0; i < 6; i++) {
-      dom.press('ArrowDown');
-      walk.push(name(dom));
-    }
-    assert.deepEqual(walk, ['private', 'join', 'practice', 'loadout', 'settings', 'controls']);
-    // With the boxes open, Down from the row enters the field; Down and Up leave it like any row.
-    item(screen, 'join').focus();
-    dom.press('Enter');
-    const code = one(screen.el, 'sh-menu__code');
-    focused(dom, code);
-    const up = dom.press('ArrowUp');
-    assert.equal(up.defaultPrevented, true);
-    assert.equal(name(dom), 'join', 'Up leaves the field');
-    dom.press('ArrowDown');
-    focused(dom, code, 'Down from the row enters the open field');
-    dom.press('ArrowDown');
-    assert.equal(name(dom), 'practice', 'and Down leaves it (no trap)');
-    // Left / Right in the field are its caret: nothing takes them.
-    dom.press('ArrowDown');
-    item(screen, 'join').focus();
-    dom.press('Enter');
-    assert.equal(dom.press('ArrowLeft').defaultPrevented, false, 'the caret keeps Left');
-    focused(dom, code);
-    // A whole code shows the arrow that joins, a stop after the field.
-    code.value = 'K7M2Q';
-    code.fire('input');
-    dom.press('ArrowDown');
-    assert.equal(name(dom), 'Join room');
-  });
-});
-
-test('home keys and pad: Right reaches the card (Profile), Left and Esc come back to the line the list had', opts, async () => {
-  await withScreen(homeFixture(), ({ screen, dom, opened }) => {
-    item(screen, 'practice').focus();
-    dom.press('ArrowRight');
-    assert.equal(name(dom), 'profile', 'Right goes to the player corner');
-    assert.ok(one(screen.el, 'sh-menu__me').classList.contains('is-sel'), 'the corner wears the selection');
-    assert.equal(all(screen.el, 'is-sel').filter((n) => n.classList.contains('sh-mi')).length, 1, 'one tick on the screen');
-    dom.press('ArrowLeft');
-    assert.equal(name(dom), 'practice', 'Left comes back to Practice');
-    dom.press('ArrowRight');
-    dom.press('Escape');
-    assert.equal(name(dom), 'practice', 'Esc (pad B) too');
-    // Up from the card reaches the callsign; its caret keeps Left / Right; Down leaves it.
-    dom.press('ArrowRight');
-    dom.press('ArrowUp');
-    const callsign = one(screen.el, 'sh-mid__callsign');
-    focused(dom, callsign);
-    assert.equal(dom.press('ArrowLeft').defaultPrevented, false, 'the caret keeps Left');
-    dom.press('ArrowDown');
-    assert.equal(name(dom), 'profile', 'Down leaves the callsign');
-    callsign.focus();
-    const upOut = dom.press('ArrowUp');
-    assert.equal(upOut.defaultPrevented, true);
-    assert.equal(name(dom), 'practice', 'Up leaves the callsign too: back to the line the list had');
-    callsign.focus();
-    dom.press('Escape');
-    assert.equal(name(dom), 'practice', 'Esc leaves the callsign for the list');
-    // A press on the card opens the profile.
-    item(screen, 'profile').focus();
-    dom.press('Enter');
-    assert.deepEqual(opened, ['profile']);
-  });
-});
-
-test('home: who you are top right (level, title, streak, the XP hairline, the next unlock); bare without a profile', opts, async () => {
-  const { totalXpFor } = await import('../shared/progression.js');
-  const profile = { ...GUEST, xp: totalXpFor(14) + 500, supporter: true };
-  await withScreen(homeFixture({ profile }), ({ screen }) => {
-    const me = one(screen.el, 'sh-menu__me');
-    assert.deepEqual(me.children.map((c) => c.className.split(' ')[0]), ['sh-me__name', 'sh-mi', 'sh-me__txt'], 'the name, the card beside it, then the lines (reading and Tab order)');
-    assert.equal(textOf(one(me, 'sh-me__level')), 'Level 14');
-    assert.equal(textOf(one(me, 'sh-me__title')), 'Guest');
-    assert.equal(textOf(one(me, 'sh-me__streak')), 'Day 4 streak');
-    assert.match(one(me, 'sh-me__streak').title, /\+300 XP/);
-    assert.equal(one(me, 'sh-me__supporter').classList.contains('is-hidden'), false, 'the Supporter mark');
-    assert.match(textOf(one(me, 'sh-me__into')), /^500 \/ [\d,]+ XP$/);
-    assert.match(textOf(one(me, 'sh-me__next')), /^Next.+\d XP$/);
-    assert.match(one(me, 'sh-me__fill').style.transform, /^scaleX\(0\.\d+\)$/, 'the hairline fills by transform');
-    assert.equal(textOf(one(me, 'sh-me__initial')), 'V');
-    assert.equal(item(screen, 'profile').getAttribute('aria-label'), 'Profile');
-    // Today's challenges: the daily ones, quietly.
-    const rows = all(screen.el, 'sh-daily__row').filter((r) => !r.classList.contains('is-hidden'));
-    assert.deepEqual(rows.map((r) => textOf(r)), ['Get 25 kills17 of 25+600 XP', 'Win 2 matches0 of 2+800 XP']);
-    assert.match(textOf(one(screen.el, 'sh-daily__resets')), /^Resets in /);
-  });
-  await withScreen(homeFixture({ profile: null, status: 'connecting', config: null }), ({ screen, dom }) => {
-    assert.ok(one(screen.el, 'sh-menu__me').classList.contains('is-bare'), 'the callsign and the card alone');
-    assert.ok(one(screen.el, 'sh-menu__daily').classList.contains('is-hidden'));
-    assert.equal(item(screen, 'play').disabled, true);
-    assert.equal(textOf(one(screen.el, 'sh-menu__playsub')), 'Rooms open as soon as the server answers.');
-    focused(dom, one(screen.el, 'sh-mid__callsign'), 'offline, the focus waits in the callsign');
-    assert.equal(item(screen, 'practice').disabled, false, 'practice needs no server');
-  });
-});
-
-test('home: a guest gets the guest line, or one quiet door to the sign-in page where Google is set up', opts, async () => {
-  await withScreen(homeFixture({ config: { google: '', support: '' } }), ({ screen }) => {
-    assert.equal(one(screen.el, 'sh-side__guestline').classList.contains('is-hidden'), false);
-    assert.ok(item(screen, 'signin').classList.contains('is-hidden'));
-  });
-  await withScreen(homeFixture({ config: { google: 'client-id', support: '' } }), ({ screen, dom, opened }) => {
-    const door = item(screen, 'signin');
-    assert.equal(door.classList.contains('is-hidden'), false);
-    assert.equal(textOf(door), 'Sign in with GoogleKeep your progress on any device.');
-    assert.equal(all(screen.el, 'sh-side__google').length, 0, "Google's own button is on the sign-in page, not here");
-    item(screen, 'play').focus();
-    dom.press('ArrowRight');
-    dom.press('ArrowDown');
-    assert.equal(name(dom), 'signin', 'the door is in the corner\'s walk');
-    dom.press('Enter');
-    assert.deepEqual(opened, ['signin']);
-  });
-});
-
-test('home: every action of today (PLAY with a made-up name, Private room, a join refusal on the boxes, Practice, Loadout, Settings, Controls)', opts, async () => {
-  await withScreen(homeFixture({ callsign: '' }), ({ screen, dom, sent, opened, events }) => {
-    item(screen, 'play').focus();
-    dom.press('Enter');
-    assert.equal(sent[0][0], EV.UI_SET_SETTING, 'a first-timer gets a callsign');
-    assert.equal(sent[1][0], EV.UI_QUICK_PLAY);
-    assert.match(sent[1][1].name, /^Operator-\d{4}$/);
-    for (const id of ['loadout', 'settings', 'controls']) {
+test('home v4: every door is one press: PLAY, Loadout, Challenges, Private room, Training, Profile, Settings', opts, async () => {
+  await withScreen(homeV4(), ({ screen, dom, sent, opened }) => {
+    for (const id of ['loadout', 'challenges', 'private', 'profile', 'settings']) {
       item(screen, id).focus();
       dom.press('Enter');
     }
-    assert.deepEqual(opened, ['loadout', 'settings', 'controls']);
-    // A refusal: the boxes are open over the refused code, the note says why.
-    events.emit(EV.NET_ERROR, { code: 'ROOM_NOT_FOUND', message: 'No room with that code.' });
-    assert.ok(one(screen.el, 'sh-menu__join').classList.contains('is-open'));
-    assert.equal(textOf(one(screen.el, 'sh-menu__joinnote')), 'No room with that code.');
+    assert.deepEqual(opened, ['loadout', 'challenges', 'room', 'profile', 'settings']);
+    let went = '';
+    globalThis.location.assign = (url) => {
+      went = url;
+    };
+    item(screen, 'training').focus();
+    dom.press('Enter');
+    assert.match(went, /offline=1/, 'Training is the range');
+    item(screen, 'play').focus();
+    dom.press('Enter');
+    assert.deepEqual(sent.at(-1), [EV.UI_QUICK_PLAY, { name: 'Vik' }]);
   });
+});
+
+test('home v4: a nameless player sees a generated callsign in the chip; it is saved only when it is used, never over a profile\'s name', opts, async () => {
+  await withScreen(homeV4({ callsign: '', profile: null }), ({ screen, dom, sent }) => {
+    const shown = textOf(one(item(screen, 'profile'), 'sh-home__name'));
+    assert.match(shown, /^Operator-\d{4}$/, 'the chip shows a callsign');
+    assert.equal(shown, mod.callsign.visitCallsign(), 'the visit\'s one generated name (callsign.js)');
+    assert.equal(sent.length, 0, 'nothing is saved at show');
+    item(screen, 'play').focus();
+    dom.press('Enter');
+    assert.deepEqual(sent[0], [EV.UI_SET_SETTING, { key: 'callsign', value: shown }], 'PLAY saves the name the chip showed');
+    assert.deepEqual(sent[1], [EV.UI_QUICK_PLAY, { name: shown }]);
+  });
+  await withScreen(homeV4({ callsign: '', profile: { ...GUEST, name: 'Raven' } }), ({ screen, sent, events }) => {
+    assert.equal(textOf(one(item(screen, 'profile'), 'sh-home__name')), 'Raven', 'a returning player on a new browser keeps their name');
+    events.emit(EV.PROFILE, { profile: { ...GUEST, name: 'Raven' } });
+    assert.deepEqual(sent, [[EV.UI_SET_SETTING, { key: 'callsign', value: 'Raven' }]], 'the profile\'s name, never a made-up one');
+  });
+});
+
+test('home v4 keys and pad: the screen opens on PLAY; the arrows walk it as drawn; no trap', opts, async () => {
+  await withScreen(homeV4(), ({ screen, dom }) => {
+    assert.equal(name(dom), 'play', 'first focus on PLAY');
+    const walk = [];
+    for (const k of ['ArrowDown', 'ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowRight', 'ArrowDown', 'ArrowDown', 'ArrowRight']) {
+      dom.press(k);
+      walk.push(name(dom));
+    }
+    assert.deepEqual(walk, ['loadout', 'challenges', 'training', 'private', 'loadout', 'play', 'profile', 'settings', 'play', 'loadout', 'challenges']);
+    // The edges hold (and say nothing moved): Down from the last row, Right from the last column.
+    dom.press('ArrowDown');
+    dom.press('ArrowDown');
+    assert.equal(name(dom), 'training');
+    dom.press('ArrowRight');
+    assert.equal(name(dom), 'training');
+    // Esc (pad B) on Home with nothing to cancel is not the screen's.
+    assert.equal(screen.onEscape(), false);
+  });
+});
+
+test('home v4: the status line shows only when something is wrong; PLAY waits for the server with the focus on a tile, and gets it back', opts, async () => {
+  await withScreen(homeV4({ status: 'closed' }), ({ screen, dom, net }) => {
+    const status = one(screen.el, 'sh-home__status');
+    assert.equal(status.classList.contains('is-hidden'), false);
+    assert.equal(textOf(status), 'Server unreachable. Trying again…');
+    assert.equal(item(screen, 'play').disabled, true, 'PLAY waits for the server');
+    assert.equal(name(dom), 'loadout', 'the focus waits on the first tile (a disabled PLAY cannot hold it)');
+    net.status = 'open';
+    screen.update();
+    assert.ok(status.classList.contains('is-hidden'), 'the server answered: the line goes');
+    assert.equal(item(screen, 'play').disabled, false);
+    assert.equal(name(dom), 'play', 'and PLAY has the focus back');
+  });
+  await withScreen(homeV4({ status: 'connecting' }), ({ screen }) => {
+    assert.ok(one(screen.el, 'sh-home__status').classList.contains('is-hidden'), 'the first moment of a connection is not a problem');
+    assert.equal(item(screen, 'play').disabled, true);
+  });
+});
+
+test('home v4: PLAY reads FINDING MATCH with the time and a ✕ in its corner (never a lobby); the ✕, Esc and a refusal bring PLAY back', opts, async () => {
+  await withScreen(homeV4(), ({ screen, dom, sent, events }) => {
+    const cancels = [];
+    events.on(EV.UI_CANCEL_QUICK_PLAY, () => cancels.push(1));
+    const label = () => textOf(one(item(screen, 'play'), 'sh-fill__label'));
+    item(screen, 'play').focus();
+    dom.press('Enter');
+    assert.deepEqual(sent.at(-1), [EV.UI_QUICK_PLAY, { name: 'Vik' }]);
+    assert.equal('finding' in screen.el.dataset, true);
+    assert.equal(label(), 'Finding match');
+    assert.equal(textOf(one(screen.el, 'sh-home__clock')), '0:00', 'with the time it has taken');
+    assert.equal(item(screen, 'play').disabled, true, 'one search at a time');
+    assert.equal(item(screen, 'private').disabled, true, 'and no room request beside it');
+    assert.equal(item(screen, 'cancel').classList.contains('is-hidden'), false);
+    assert.notEqual(item(screen, 'cancel').parentElement, item(screen, 'play'), 'the ✕ is a button of its own, never inside PLAY');
+    assert.equal(name(dom), 'cancel', 'the ✕ has the focus');
+    dom.press('Enter');
+    assert.equal(cancels.length, 1);
+    assert.equal(label(), 'Play');
+    assert.equal(item(screen, 'play').disabled, false);
+    assert.equal(item(screen, 'private').disabled, false);
+    item(screen, 'play').focus();
+    dom.press('Enter');
+    dom.press('Escape');
+    assert.equal(cancels.length, 2, 'Esc (pad B) is the cancel');
+    item(screen, 'play').focus();
+    dom.press('Enter');
+    events.emit(EV.NET_ERROR, { code: 'SERVER_FULL', message: 'full' });
+    assert.equal(label(), 'Play', 'a refusal brings PLAY back');
+    assert.equal(cancels.length, 2, 'a refusal needs no cancel');
+  });
+});
+
+test('home v4: an Enter (or Space) held on PLAY never flips PLAY and the ✕: one QUICK_PLAY, no cancel', opts, async () => {
+  await withScreen(homeV4(), ({ screen, dom, sent, events }) => {
+    const cancels = [];
+    events.on(EV.UI_CANCEL_QUICK_PLAY, () => cancels.push(1));
+    item(screen, 'play').focus();
+    dom.press('Enter');
+    for (let i = 0; i < 12; i++) assert.equal(dom.press('Enter', { repeat: true }).defaultPrevented, true, 'a repeat is swallowed');
+    assert.equal(sent.filter(([ev]) => ev === EV.UI_QUICK_PLAY).length, 1, 'one request');
+    assert.equal(cancels.length, 0, 'the held key never cancels');
+    dom.press(' ', { repeat: true });
+    assert.equal(cancels.length, 0);
+    dom.press('Enter');
+    assert.equal(cancels.length, 1, 'a fresh press does');
+  });
+  await withScreen(homeV4(), ({ screen, dom, sent }) => {
+    item(screen, 'play').focus();
+    dom.press('Enter', { repeat: true });
+    assert.equal(sent.filter(([ev]) => ev === EV.UI_QUICK_PLAY).length, 0, 'an Enter held from elsewhere never presses PLAY');
+  });
+});
+
+test('the clean language: square shapes with one notch, hairlines, no glass, no teal; one filled button a screen; motion by transform and opacity', () => {
+  const brand = css('client/src/ui/shell/brand.css');
+  // The approved motif: one 45 degree notch, top left; S 6, M 10, L 14; declared once.
+  assert.equal((brand.match(/--sh-motif:/g) || []).length, 1, 'the corner motif is one variable, declared once');
+  assert.match(brand, /--sh-motif:\s*polygon\(var\(--sh-notch\) 0, 100% 0, 100% 100%, 0 100%, 0 var\(--sh-notch\)\)/, 'the notch is the top-left corner');
+  assert.match(brand, /--sh-notch-s:\s*calc\(6 \* var\(--u\)\);\s*--sh-notch-m:\s*calc\(10 \* var\(--u\)\);\s*--sh-notch-l:\s*calc\(14 \* var\(--u\)\)/);
+  assert.match(brand, /\.sh-fill\s*\{[^}]*clip-path:\s*var\(--sh-motif\)/);
+  assert.match(brand, /\.sh-tile::before\s*\{[^}]*clip-path:\s*var\(--sh-motif\)/, 'a tile\'s ground is cut; the tile is not, so its notch can hold the tick');
+  // Selection fills the notch with a brass tick.
+  assert.match(brand, /\.sh-tile::after\s*\{[^}]*width:\s*var\(--sh-notch\);[^}]*background:\s*var\(--sh-accent\);[^}]*clip-path:\s*polygon\(0 0, 100% 0, 0 100%\)/);
+  assert.match(brand, /\.sh-tile:focus::after,[^{]*\{[^}]*transform:\s*scale\(1\)/);
+  assert.match(brand, /--sh-accent:\s*#c9a66b/, 'the brass of the shipped tokens');
+  for (const rel of ['client/src/ui/shell/brand.css', 'client/src/ui/shell/menu.css', 'client/src/ui/shell/challenges.css', 'client/src/ui/shell/lobby.css', 'client/src/ui/shell/lobbyRoster.css']) {
+    const sheet = css(rel);
+    assert.doesNotMatch(sheet, /backdrop-filter/, `${rel}: no glass`);
+    assert.doesNotMatch(sheet, /--bl-color-(tile|accent|cta|panel)/, `${rel}: no old tiles, no teal, no white slab`);
+    for (const m of sheet.matchAll(/border-radius:\s*([^;]+);/g)) assert.ok(['0', '50%'].includes(m[1].trim()), `${rel}: no rounded corners (${m[1]})`);
+    assert.doesNotMatch(sheet, /#4fe0bf|79,\s*224,\s*191/i, `${rel}: no teal`);
+    for (const m of sheet.matchAll(/transition:\s*([^;]+);/g)) {
+      for (const prop of m[1].split(',').map((p) => p.trim().split(/\s+/)[0])) assert.ok(['none', 'opacity', 'transform', 'visibility', 'color', 'border-color', 'outline-color'].includes(prop), `${rel}: transition of ${prop}`);
+    }
+    assert.doesNotMatch(sheet, /box-shadow:[^;]*\d+px\s+\d+px\s+\d+px/, `${rel}: no drop shadows`);
+  }
+  // Home: PLAY is the title role; nothing else on it is.
+  const menu = css('client/src/ui/shell/menu.css');
+  assert.equal((menu.match(/var\(--bl-size-title\)/g) || []).length, 0, 'Home sets no title itself (the filled button does)');
+  assert.match(brand, /\.sh-fill__label\s*\{[^}]*font-size:\s*var\(--bl-size-title\)/);
+  // Touch on its side: PLAY by the right thumb, the grid on the left.
+  assert.match(menu, /@media \(orientation: landscape\) and \(max-height: 560px\), \(orientation: landscape\) and \(pointer: coarse\)\s*\{[\s\S]*?\.sh-home__playwrap\s*\{[^}]*grid-column:\s*2[^}]*justify-self:\s*end/);
+  const lobby = css('client/src/ui/shell/lobby.css');
+  assert.match(lobby, /--sh-l-accent:\s*#c9a66b/);
+  assert.match(lobby, /\.sh-lobby__map\s*\{[^}]*font-size:\s*var\(--bl-size-title\)/);
+  assert.equal((lobby.match(/var\(--bl-size-title\)/g) || []).length, 1, 'one title in the Lobby');
+  assert.match(lobby, /\.sh-lobby__setup\s*\{[^}]*display:\s*none/);
+  assert.match(lobby, /\.sh-set:focus \.sh-set__step\s*\{[^}]*display:\s*inline/);
+  assert.match(lobby, /:root\[data-input='touch'\] \.sh-set__step\s*\{[^}]*display:\s*inline/);
+  assert.match(lobby, /\.sh-lobby__side\s*\{[^}]*left:\s*max\(calc\(var\(--sh-l-edge\) \+ var\(--sh-l-col\) \+ 48 \* var\(--u\)\)/);
+  const roster = css('client/src/ui/shell/lobbyRoster.css');
+  assert.match(roster, /\.sh-roster__kick\s*\{[^}]*opacity:\s*0/);
+  assert.match(roster, /\.sh-roster__kick:focus\s*\{[^}]*opacity:\s*1/);
+  assert.match(roster, /:root\[data-input='touch'\] \.sh-roster__kick\s*\{[^}]*opacity:\s*1/);
 });
 
 // ----------------------------------------------------------------- lobby ---
@@ -718,7 +788,7 @@ test('lobby keys and pad: the room opens on START; Up reaches the invite link; R
     assert.ok(one(screen.el, 'sh-lobby__side').contains(first), 'Right goes over to the teams');
     assert.equal(first.classList.contains('sh-roster__kick'), false, 'never onto a remove (×): Right then A must not remove a player');
     dom.press('ArrowRight');
-    assert.equal(textOf(dom.doc.activeElement), 'Join Bravo', 'Right again: the other team, on its Join button');
+    assert.equal(textOf(dom.doc.activeElement), 'Join Risen', 'Right again: the other team, on its Join button');
     dom.press('ArrowLeft');
     focused(dom, first, 'Left: back to the first team');
     dom.press('ArrowLeft');
@@ -844,9 +914,9 @@ test('lobby teams: hairline lists, your team friendly and theirs hostile, JOIN <
     const groups = all(screen.el, 'sh-roster__group');
     assert.equal(groups.length, 2);
     assert.ok(groups[0].classList.contains('is-mine') && groups[1].classList.contains('is-theirs'));
-    assert.equal(textOf(one(groups[0], 'sh-roster__grouphead')), 'AlphaYour team2 / 6');
+    assert.equal(textOf(one(groups[0], 'sh-roster__grouphead')), 'CrownYour team2 / 6');
     const join = one(groups[1], 'sh-roster__join');
-    assert.equal(textOf(join), 'Join Bravo');
+    assert.equal(textOf(join), 'Join Risen');
     join.click();
     assert.deepEqual(sent.at(-1), [EV.UI_SET_TEAM, { team: TEAM.BRAVO }]);
     const kicks = all(screen.el, 'sh-roster__kick');
@@ -890,32 +960,6 @@ test('lobby: a held Enter (auto-repeat from Home\'s Private room) never presses 
   });
 });
 
-test('home: PLAY, Private room and Join with code wait for the server, and say so under PLAY at every height', opts, async () => {
-  await withScreen(homeFixture({ status: 'connecting' }), ({ screen }) => {
-    for (const id of ['play', 'private', 'join']) assert.equal(item(screen, id).disabled, true, `${id} waits`);
-    assert.equal(one(screen.el, 'sh-menu__code').disabled, true, 'the code field too');
-    assert.equal(item(screen, 'practice').disabled, false);
-    const sub = one(screen.el, 'sh-menu__playsub');
-    assert.ok(sub.classList.contains('is-waiting'), 'the line says why PLAY waits');
-  });
-  await withScreen(homeFixture(), ({ screen, dom, sent }) => {
-    for (const id of ['play', 'private', 'join']) assert.equal(item(screen, id).disabled, false, `${id} is open`);
-    assert.equal(one(screen.el, 'sh-menu__playsub').classList.contains('is-waiting'), false);
-    item(screen, 'private').focus();
-    dom.press('Enter');
-    assert.equal(sent.at(-1)[0], EV.UI_CREATE_ROOM);
-    screen.update();
-    // While the request is out, the rooms wait for its answer and the line says so.
-    assert.equal(item(screen, 'private').disabled, true);
-    assert.equal(item(screen, 'play').disabled, true);
-    assert.equal(textOf(one(screen.el, 'sh-menu__playsub')), 'Contacting the server.');
-  });
-  // A finger has no tooltip: on a phone held sideways the waiting line stays, one line.
-  const menu = css('client/src/ui/shell/menu.css');
-  const short = menu.slice(menu.indexOf('@media (max-height: 520px)'));
-  assert.match(short, /\.sh-menu__playsub\.is-waiting\s*\{[^}]*display:\s*block/);
-});
-
 test('lobby chat: Enter in the field sends to the room and clears it; an empty one sends nothing; the send key sends too', opts, async () => {
   await withScreen(lobbyFixture(), ({ screen, dom, events }) => {
     const chats = [];
@@ -940,77 +984,7 @@ test('lobby chat: Enter in the field sends to the room and clears it; an empty o
   });
 });
 
-test('the gentle language: no plates, no rounded tiles, no teal, no white slab, no glass; one brass tick; motion by transform and opacity', () => {
-  for (const rel of ['client/src/ui/shell/menu.css', 'client/src/ui/shell/lobby.css', 'client/src/ui/shell/lobbyRoster.css']) {
-    const sheet = css(rel);
-    assert.doesNotMatch(sheet, /backdrop-filter/, `${rel}: no glass`);
-    assert.doesNotMatch(sheet, /--bl-color-(tile|accent|cta|panel)/, `${rel}: no tiles, no teal, no white slab`);
-    for (const m of sheet.matchAll(/border-radius:\s*([^;]+);/g)) assert.ok(['0', '50%'].includes(m[1].trim()), `${rel}: no rounded tiles (${m[1]})`);
-    assert.doesNotMatch(sheet, /#4fe0bf|79,\s*224,\s*191/i, `${rel}: no teal`);
-    for (const m of sheet.matchAll(/transition:\s*([^;]+);/g)) {
-      for (const prop of m[1].split(',').map((p) => p.trim().split(/\s+/)[0])) assert.ok(['none', 'opacity', 'transform', 'visibility', 'color', 'border-color', 'outline-color'].includes(prop), `${rel}: transition of ${prop}`);
-    }
-    assert.doesNotMatch(sheet, /transition:[^;]*\b(width|height|left|top|margin|padding)\b/, `${rel}: no layout transitions`);
-  }
-  const menu = css('client/src/ui/shell/menu.css');
-  const lobby = css('client/src/ui/shell/lobby.css');
-  assert.match(menu, /--sh-m-accent:\s*#c9a66b/, 'the Pause\'s brass');
-  assert.match(lobby, /--sh-l-accent:\s*#c9a66b/);
-  // PLAY and the map are the title role; nothing else on either screen is.
-  assert.match(menu, /\.sh-menu__play\s*\{[^}]*font-size:\s*var\(--bl-size-title\)/);
-  assert.match(lobby, /\.sh-lobby__map\s*\{[^}]*font-size:\s*var\(--bl-size-title\)/);
-  assert.equal((menu.match(/var\(--bl-size-title\)/g) || []).length, 1, 'one title on Home');
-  assert.equal((lobby.match(/var\(--bl-size-title\)/g) || []).length, 1, 'one title in the Lobby');
-  // The code boxes are open only while asked for; the setup only while open.
-  assert.match(menu, /\.sh-menu__joinrow\s*\{[^}]*display:\s*none/);
-  assert.match(menu, /\.sh-menu__join\.is-open \.sh-menu__joinrow\s*\{[^}]*display:\s*flex/);
-  assert.match(lobby, /\.sh-lobby__setup\s*\{[^}]*display:\s*none/);
-  // A setting's ‹ › show on the focused row, and always for a finger (a first tap on ‹ steps down).
-  assert.match(lobby, /\.sh-set:focus \.sh-set__step\s*\{[^}]*display:\s*inline/);
-  assert.match(lobby, /:root\[data-input='touch'\] \.sh-set__step\s*\{[^}]*display:\s*inline/);
-  // The teams never come closer than 48 to the column, whatever the width.
-  assert.match(lobby, /\.sh-lobby__side\s*\{[^}]*left:\s*max\(calc\(var\(--sh-l-edge\) \+ var\(--sh-l-col\) \+ 48 \* var\(--u\)\)/);
-  // The host's × hides by opacity (so the keys still reach it) and shows on focus and on touch.
-  const roster = css('client/src/ui/shell/lobbyRoster.css');
-  assert.match(roster, /\.sh-roster__kick\s*\{[^}]*opacity:\s*0/);
-  assert.match(roster, /\.sh-roster__kick:focus\s*\{[^}]*opacity:\s*1/);
-  assert.match(roster, /:root\[data-input='touch'\] \.sh-roster__kick\s*\{[^}]*opacity:\s*1/);
-});
-
 // ------------------------------------------------------------ match flow ---
-test('home: PLAY says "Finding match" with a CANCEL under it (never a lobby on the way); Cancel and a refusal bring PLAY back', opts, async () => {
-  await withScreen(homeFixture(), ({ screen, dom, sent, events }) => {
-    const cancels = [];
-    events.on(EV.UI_CANCEL_QUICK_PLAY, () => cancels.push(1));
-    assert.ok(item(screen, 'cancel').classList.contains('is-hidden'));
-    item(screen, 'play').focus();
-    dom.press('Enter');
-    assert.deepEqual(sent.at(-1), [EV.UI_QUICK_PLAY, { name: 'Vik' }]);
-    assert.equal('finding' in screen.el.dataset, true, 'a hook for the Home redesign');
-    assert.equal(textOf(one(item(screen, 'play'), 'sh-mi__label')), 'Finding match');
-    assert.equal(item(screen, 'play').disabled, true, 'one search at a time');
-    assert.equal(item(screen, 'cancel').classList.contains('is-hidden'), false, 'CANCEL shows');
-    assert.equal(name(dom), 'cancel', 'and has the focus');
-    assert.equal(textOf(one(screen.el, 'sh-menu__playsub')), 'Looking for a public match with a free seat.');
-    dom.press('Enter');
-    assert.equal(cancels.length, 1, 'CANCEL sends the cancel');
-    assert.equal(textOf(one(item(screen, 'play'), 'sh-mi__label')), 'Play');
-    assert.equal(item(screen, 'play').disabled, false);
-    assert.ok(item(screen, 'cancel').classList.contains('is-hidden'));
-    assert.equal('finding' in screen.el.dataset, false);
-    // Esc (pad B) cancels too; a refusal (a full server) ends the search by itself.
-    item(screen, 'play').focus();
-    dom.press('Enter');
-    dom.press('Escape');
-    assert.equal(cancels.length, 2, 'Esc is the Cancel');
-    item(screen, 'play').focus();
-    dom.press('Enter');
-    events.emit(EV.NET_ERROR, { code: 'SERVER_FULL', message: 'full' });
-    assert.equal(textOf(one(item(screen, 'play'), 'sh-mi__label')), 'Play');
-    assert.equal(cancels.length, 2, 'a refusal needs no cancel');
-  });
-});
-
 test('lobby: the room shows who is back from the results ("On results"); the host\'s line counts them, they are not asked for READY', opts, async () => {
   await withScreen(lobbyFixture({ onSummary: [2] }), ({ screen }) => {
     const rook = all(screen.el, 'sh-roster__row').find((r) => textOf(one(r, 'sh-roster__nametext')) === 'Rook');
@@ -1020,32 +994,6 @@ test('lobby: the room shows who is back from the results ("On results"); the hos
   });
   await withScreen(lobbyFixture(), ({ screen }) => {
     assert.doesNotMatch(textOf(one(screen.el, 'sh-lobby__status')), /on results/, 'nobody away: nothing said');
-  });
-});
-
-test('home: an Enter (or Space) held on PLAY never flips PLAY and CANCEL: one QUICK_PLAY, no cancel; the other rooms wait while a match is found', opts, async () => {
-  await withScreen(homeFixture(), ({ screen, dom, sent, events }) => {
-    const cancels = [];
-    events.on(EV.UI_CANCEL_QUICK_PLAY, () => cancels.push(1));
-    item(screen, 'play').focus();
-    dom.press('Enter');
-    for (let i = 0; i < 12; i++) assert.equal(dom.press('Enter', { repeat: true }).defaultPrevented, true, 'a repeat is swallowed');
-    assert.equal(sent.filter(([ev]) => ev === EV.UI_QUICK_PLAY).length, 1, 'one request');
-    assert.equal(cancels.length, 0, 'the held key never cancels');
-    assert.equal(textOf(one(item(screen, 'play'), 'sh-mi__label')), 'Finding match');
-    for (const id of ['private', 'join']) assert.equal(item(screen, id).disabled, true, `${id} waits while a match is found`);
-    // Space held: its repeats are swallowed too (Space presses on keyup).
-    dom.press(' ', { repeat: true });
-    assert.equal(cancels.length, 0);
-    // A fresh press does cancel.
-    dom.press('Enter');
-    assert.equal(cancels.length, 1);
-    for (const id of ['private', 'join']) assert.equal(item(screen, id).disabled, false, `${id} open again`);
-  });
-  await withScreen(homeFixture(), ({ screen, dom, sent }) => {
-    item(screen, 'play').focus();
-    dom.press('Enter', { repeat: true });
-    assert.equal(sent.filter(([ev]) => ev === EV.UI_QUICK_PLAY).length, 0, 'an Enter held from elsewhere never presses PLAY');
   });
 });
 
@@ -1060,5 +1008,24 @@ test('lobby setup: Visibility is locked while anyone is still on the results (th
     const vis = screen.el.querySelector('.sh-set[data-key="isPublic"]');
     assert.equal(vis.disabled, false);
     assert.equal(vis.title || '', '');
+  });
+});
+
+test('home v4: the chip wears the equipped player card, a guest\'s as an account\'s (guests equip cards); no card and no profile: the profile glyph', opts, async () => {
+  const avatar = (screen) => one(item(screen, 'profile'), 'sh-home__avatar');
+  await withScreen(homeV4({ profile: { ...GUEST, equipped: { card: 'card_dusk' } } }), ({ screen }) => {
+    assert.ok(avatar(screen).classList.contains('sh-card--card_dusk'), 'the guest\'s own card');
+    assert.equal(avatar(screen).classList.contains('is-guest'), false, 'not the glyph');
+    assert.equal(textOf(one(item(screen, 'profile'), 'sh-home__initial')), 'V', 'the initial on it');
+  });
+  await withScreen(homeV4({ profile: { ...GUEST, kind: 'account', equipped: {} } }), ({ screen }) => {
+    assert.ok(avatar(screen).classList.contains('sh-card--card_basic'), 'an account without one: the basic card');
+    assert.equal(avatar(screen).classList.contains('is-guest'), false);
+  });
+  await withScreen(homeV4({ profile: GUEST }), ({ screen }) => {
+    assert.ok(avatar(screen).classList.contains('is-guest'), 'a guest who wears no card: the glyph');
+  });
+  await withScreen(homeV4({ profile: null }), ({ screen }) => {
+    assert.ok(avatar(screen).classList.contains('is-guest'), 'no profile yet: the glyph');
   });
 });

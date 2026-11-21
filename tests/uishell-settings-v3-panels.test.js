@@ -893,3 +893,52 @@ test('settings: a level and its head fade in again without a forced layout (two 
   panel.hide();
   panel.dispose();
 });
+
+test('settings (v4): CONTROLS is a category of Settings (Home has one door, the gear), never a second line; About · version · Licences at the foot, Licences a line the arrows and the pad reach', opts, async () => {
+  const { createSettingsPanel } = await import('../client/src/ui/shell/panelSettings.js');
+  const { LICENSES_PAGE } = await import('../client/src/ui/shell/licenses.js');
+  const { ctx } = controlsCtx(await bindingRows(), { state: 'menu' });
+  const opened = [];
+  const panel = createSettingsPanel(ctx, { ...shell, openPanel: (p) => opened.push(p) });
+  panel.show();
+  panel.focusTarget().focus();
+  assert.equal(panel.el.querySelectorAll('[data-id="controls"]').length, 1, 'one Controls line');
+  for (let i = 0; i < 3; i++) key('ArrowDown');
+  assert.equal(active(), 'controls', 'after Graphics, Sound and Mouse & Aim');
+  globalThis.document.activeElement.click();
+  assert.deepEqual(opened, [], 'it opens in Settings, not as another page');
+  assert.equal(active(), 'fire', 'on the key list');
+  panel.onEscape();
+  assert.equal(active(), 'controls');
+  for (let i = 0; i < 3; i++) key('ArrowDown');
+  assert.equal(active(), 'access');
+  key('ArrowDown');
+  assert.equal(active(), 'reset', 'then the reset');
+  key('ArrowDown', { isTrusted: false });
+  assert.equal(active(), 'licences', 'then Licences: the d-pad reaches it');
+  key('ArrowDown');
+  assert.equal(active(), 'licences', 'the last line');
+  key('ArrowUp');
+  assert.equal(active(), 'reset');
+  key('ArrowDown');
+  const about = panel.el.querySelector('.sh-gentle__about');
+  assert.match(about.textContent, /^About · v\d+\.\d+\.\d+ · Licences$/);
+  assert.match(panel.el.querySelector('.sh-gentle__tip').textContent, /licences/i, 'selected, it says what it opens');
+  // Enter, a click or pad A (a click on the focused button) opens the page beside the game in a new tab.
+  const tabs = [];
+  const open = globalThis.window.open;
+  globalThis.window.open = (url, target) => (tabs.push([url, target]), { opener: {} });
+  try {
+    globalThis.document.activeElement.click();
+    assert.deepEqual(tabs, [[LICENSES_PAGE, '_blank']]);
+    assert.equal(LICENSES_PAGE, 'licenses/index.html', 'page-relative (a portal serves the game under a path)');
+    // A tab refused (a pad alone is no user activation): the tip gives the address.
+    globalThis.window.open = () => null;
+    globalThis.document.activeElement.click();
+    assert.match(panel.el.querySelector('.sh-gentle__tip').textContent, /licenses\/index\.html/);
+  } finally {
+    globalThis.window.open = open;
+  }
+  panel.hide();
+  panel.dispose();
+});

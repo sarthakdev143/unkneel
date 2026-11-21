@@ -20,6 +20,7 @@ import { WEAPONS, EQUIPMENT } from '../../../../shared/weapons.js';
 import { UNLOCK_BY_ID } from '../../../../shared/progression.js';
 import { sanitizeLoadout } from '../../../../shared/loadouts.js';
 import { getMapMeta } from '../../../../shared/maps/index.js';
+import { createLeaveConfirm, LEAVE_ROOM_ASK } from './leaveConfirm.js';
 import { h, setText, setClass, focusEl, focusables } from './dom.js';
 import { textField, requestSound } from './controls.js';
 import { hint } from './frame.js';
@@ -260,8 +261,10 @@ export function createLobbyScreen(ctx, shell) {
   const setupBtn = item('Match setup', () => openSetup(), { cls: 'sh-lobby__setupbtn' }).el;
   const kit = item('Loadout', () => shell.openPanel('loadout'), { cls: 'sh-lobby__kit', value: true, title: 'Change your loadout' });
   const quiet = (label, onClick, sound = 'click') => item(label, onClick, { cls: 'sh-lobby__item--quiet', sound }).el;
-  const leave = quiet('Leave room', () => emit(EV.UI_LEAVE_ROOM, {}), 'back');
+  // LEAVE ROOM asks once, in the line (v4): "Leave the room?" LEAVE / STAY.
+  const leave = quiet('Leave room', () => leaveAsk.ask(), 'click');
   leave.classList.add('sh-lobby__leave');
+  const leaveAsk = createLeaveConfirm({ trigger: leave, question: LEAVE_ROOM_ASK, cls: 'sh-lobby__confirm', onLeave: () => emit(EV.UI_LEAVE_ROOM, {}) });
   const menu = h('nav.sh-lobby__menu', { 'aria-label': 'Room' }, [
     start,
     readyBtn,
@@ -273,6 +276,7 @@ export function createLobbyScreen(ctx, shell) {
     quiet('Settings', () => shell.openPanel('settings')),
     quiet('Controls', () => shell.openPanel('controls')),
     leave,
+    leaveAsk.el,
   ]);
 
   // -------------------------------------------------------- match setup ---
@@ -551,6 +555,11 @@ export function createLobbyScreen(ctx, shell) {
      */
     onEscape() {
       const at = document.activeElement;
+      // LEAVE ROOM asking: Esc (pad B) is STAY.
+      if (leaveAsk.isOpen()) {
+        leaveAsk.close(true);
+        return true;
+      }
       if (setupOpen) {
         closeSetup(true);
         return true;

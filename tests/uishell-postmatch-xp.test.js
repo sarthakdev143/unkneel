@@ -97,29 +97,20 @@ function withScreen(run) {
   }
 }
 
-test('post-match: the XP itemization is a vertical list, one row per source with multiplier and amount', screenOpts, () => {
+test('post-match: the XP breakdown (one click away) is a vertical list, one row per source with its multiplier and amount', screenOpts, () => {
   withScreen(({ screen, progress }) => {
-    const list = screen.el.querySelector('.sh-rw__lines');
+    const list = screen.el.querySelector('.sh-post__lines');
     assert.ok(list, 'the XP lines have a container');
-    const rows = list.querySelectorAll('.sh-rw__line');
+    const rows = list.querySelectorAll('.sh-post__src');
     assert.equal(rows.length, progress.lines.length, 'one row per XP source');
     assert.ok(rows.every((row) => row.parentElement === list), 'the rows are the list\'s own children (a vertical run, not wrapped chips)');
     for (const [i, line] of progress.lines.entries()) {
       const row = rows[i];
-      const label = row.querySelector('.sh-rw__linelabel');
-      const leader = row.querySelector('.sh-rw__lineleader');
-      const value = row.querySelector('.sh-rw__linevalue');
-      assert.ok(label && leader && value, `${line.label} has a label, a dotted leader and an amount`);
-      assert.equal(label.textContent, line.label);
-      assert.equal(value.textContent, `+${formatXp(line.xp)}`);
-      const kids = row.children;
-      assert.ok(kids.indexOf(label) < kids.indexOf(leader) && kids.indexOf(leader) < kids.indexOf(value), 'label, then leader, then amount');
-      if (line.count > 1) {
-        const count = row.querySelector('.sh-rw__linecount');
-        assert.ok(count, `${line.label} shows its multiplier`);
-        assert.equal(count.textContent, `×${line.count}`);
-        assert.ok(kids.indexOf(count) < kids.indexOf(leader), 'the multiplier sits with the label, before the leader');
-      }
+      const label = row.querySelector('.sh-post__srclabel');
+      const value = row.querySelector('.sh-post__srcxp');
+      assert.ok(label && value, `${line.label} has a label and an amount`);
+      assert.equal(label.textContent, line.count > 1 ? `${line.label} ×${line.count}` : line.label, 'the multiplier sits with the label');
+      assert.equal(value.textContent, line.held ? 'Sign in to keep' : `+${formatXp(line.xp)}`);
     }
   });
 });

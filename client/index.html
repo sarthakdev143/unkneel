@@ -36,8 +36,8 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
-    <!-- The UI's one face (Archivo, CONTRACT 10.3), latin subset: the splash's wordmark is set in it, and
-         main.js waits for it before the first screen, so it starts with the page. Vite hashes the path;
+    <!-- The UI's one face (Archivo, CONTRACT 10.3), latin subset: main.js waits for it before the first
+         screen, so it starts with the page (the splash itself needs no font: its mark is inline SVG). Vite hashes the path;
          fonts.css names the same file, so it is one download. -->
     <link rel="preload" href="./src/ui/fonts/archivo-latin-wdth-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
     <meta property="og:type" content="website" />
@@ -72,53 +72,71 @@
     </script>
     <style>
       /* Only the boot splash (and the no-JavaScript notice) is styled here (literal token values):
-         it must look right before any style sheet or script has loaded. The splash is the first
-         frame a portal iframe shows: the wordmark over the menu plate, a stage line and a
-         percentage hairline the boot's real steps drive (CONTRACT 7.1). Inline CSS only; the type
-         is the UI's (Archivo, preloaded above: font-display block, so it never flashes a fallback),
-         the plate its single image, started by the small script under the splash. */
+         it must look right before any style sheet or script has loaded (CONTRACT 7.1). Frame 0 is the
+         menu's own picture (a 2 KB placeholder of art/menu.webp, sharpened by the still once it has
+         loaded) with the logo mark centred, drawn inline from the logo-mark slot (no request, no
+         font), and one thin line under it: monotonic, eased, no percentage and no words. When the
+         game is ready the mark glides to its place on Home (transform only, 420 ms) while the
+         picture hands over to Home's. After 8 s one honest line; on a failure, Couldn't load and
+         RETRY. Inline CSS only. */
       html, body { margin: 0; height: 100%; background: #07080a; }
       #boot-splash {
-        position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column;
-        align-items: center; justify-content: center; gap: 28px; overflow: hidden;
-        background: #07080a; color: #eceae6;
-        font-family: 'Archivo', 'Arial Narrow', sans-serif; text-transform: uppercase;
-        transition: opacity 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
+        position: fixed; inset: 0; z-index: 50; overflow: hidden; color: #eceae6;
+        font-family: 'Archivo', 'Arial Narrow', sans-serif;
       }
-      #boot-splash.is-leaving { opacity: 0; pointer-events: none; }
+      #boot-splash .boot-bg {
+        position: absolute; inset: 0; background: #07080a url("data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/4gHYSUNDX1BST0ZJTEUAAQEAAAHIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEAAAAAAABhY3NwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAA9tYAAQAAAADTLQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlkZXNjAAAA8AAAACRyWFlaAAABFAAAABRnWFlaAAABKAAAABRiWFlaAAABPAAAABR3dHB0AAABUAAAABRyVFJDAAABZAAAAChnVFJDAAABZAAAAChiVFJDAAABZAAAAChjcHJ0AAABjAAAADxtbHVjAAAAAAAAAAEAAAAMZW5VUwAAAAgAAAAcAHMAUgBHAEJYWVogAAAAAAAAb6IAADj1AAADkFhZWiAAAAAAAABimQAAt4UAABjaWFlaIAAAAAAAACSgAAAPhAAAts9YWVogAAAAAAAA9tYAAQAAAADTLXBhcmEAAAAAAAQAAAACZmYAAPKnAAANWQAAE9AAAApbAAAAAAAAAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAACAAAAAcAEcAbwBvAGcAbABlACAASQBuAGMALgAgADIAMAAxADb/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCAAbADADASIAAhEBAxEB/8QAGQABAQEBAQEAAAAAAAAAAAAABAUGAgMH/8QAKBAAAQMDAwMDBQAAAAAAAAAAAQIDEQAEIQUSQRMxURUigWFxkaHB/8QAFgEBAQEAAAAAAAAAAAAAAAAAAQIA/8QAFhEBAQEAAAAAAAAAAAAAAAAAAAER/9oADAMBAAIRAxEAPwD5qgDOc0hmNwoowKSypsZUSTxVRNLbYSpYUkKknIA7VrdCsbNQQq8ebZb3RKlATWfsnGiUhQlRxjzTdRtro6WVsrhAytJV3AzMfFOpxr7jQbVN3vt4UkYyKjXumtKU4hCBKTUX1bVHdKavOsVN2zohZMqBIAg+RVLR9XdVfbXhIcV3PE/ejbIZJrBCu21bTkV5iu+KFEpc4jHB8VSbceuLNy3E7SBzEgZ/lSmhDpHFULTCCYE7wJjisDrVxteis27shtL/ALgfxP7B+KRb3VratlTigSAk+3uSDmorlw8GAjqHaSTH1mgySlc+azP/2Q==") 70% 35% / cover no-repeat;
+        transition: opacity 400ms cubic-bezier(0.2, 0.7, 0.2, 1);
+      }
       #boot-splash .boot-plate {
-        position: absolute; inset: 0; background: center / cover no-repeat;
+        position: absolute; inset: 0; background: 70% 35% / cover no-repeat;
         opacity: 0; transition: opacity 700ms cubic-bezier(0.2, 0.7, 0.2, 1);
       }
       #boot-splash .boot-plate.is-ready { opacity: 1; }
       #boot-splash .boot-veil {
         position: absolute; inset: 0;
         background:
-          linear-gradient(180deg, rgba(4, 6, 9, 0.5) 0%, rgba(4, 6, 9, 0.66) 55%, rgba(4, 6, 9, 0.82) 100%),
-          radial-gradient(120% 90% at 50% 45%, rgba(4, 6, 9, 0.18) 40%, rgba(4, 6, 9, 0.66) 100%);
+          linear-gradient(180deg, rgba(4, 6, 9, 0.5) 0%, rgba(4, 6, 9, 0.62) 55%, rgba(4, 6, 9, 0.8) 100%),
+          radial-gradient(120% 90% at 50% 45%, rgba(4, 6, 9, 0.2) 40%, rgba(4, 6, 9, 0.66) 100%);
       }
-      /* The title role (CONTRACT 10.2): 600 at the narrowest width, lightly tracked. */
       #boot-splash .boot-mark {
-        position: relative; font-size: 48px; font-stretch: 62%; font-weight: 600;
-        letter-spacing: 0.03em; margin-right: -0.03em; line-height: 1;
+        position: absolute; left: 50%; top: 50%; width: 72px; height: 72px; margin: -52px 0 0 -36px;
+        transform-origin: 0 0; will-change: transform;
       }
-      /* One colour, like the home wordmark. */
-      #boot-splash .boot-mark span { color: inherit; }
-      #boot-splash .boot-progress { position: relative; display: flex; flex-direction: column; gap: 10px; width: min(320px, 72vw); }
-      #boot-splash .boot-rule { position: relative; height: 1px; background: rgba(230, 232, 234, 0.14); overflow: hidden; }
+      #boot-splash .boot-mark svg { display: block; width: 100%; height: 100%; }
+      #boot-splash .boot-rule {
+        position: absolute; left: 50%; top: 50%; width: 160px; height: 2px; margin: 44px 0 0 -80px;
+        background: rgba(236, 234, 230, 0.12); overflow: hidden;
+        transition: opacity 240ms cubic-bezier(0.2, 0.7, 0.2, 1);
+      }
       #boot-splash .boot-fill {
-        position: absolute; inset: 0; background: #f2b84b;
+        position: absolute; inset: 0; background: #c9a66b;
         transform: scaleX(0); transform-origin: left center;
-        transition: transform 240ms cubic-bezier(0.2, 0.7, 0.2, 1);
       }
-      #boot-splash .boot-meta {
-        display: flex; justify-content: space-between; gap: 16px;
-        font-size: 12px; font-stretch: 75%; font-weight: 600; letter-spacing: 0.12em; line-height: 1.2;
-        color: rgba(236, 234, 230, 0.5);
+      #boot-splash .boot-note, #boot-splash .boot-fail {
+        position: absolute; left: 16px; right: 16px; top: 50%; margin: 76px 0 0; text-align: center;
       }
-      #boot-splash .boot-pct { color: #eceae6; font-variant-numeric: tabular-nums; }
+      #boot-splash .boot-note {
+        font-size: 14px; font-weight: 400; line-height: 1.45; color: rgba(236, 234, 230, 0.72);
+      }
+      #boot-splash .boot-fail { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+      #boot-splash .boot-fail p {
+        margin: 0; font-size: 16px; font-stretch: 75%; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
+      }
+      #boot-splash .boot-retry {
+        min-width: 160px; height: 48px; padding: 0 24px; border: 0; border-radius: 0; cursor: pointer;
+        color: #14110b; background: #c9a66b; font: inherit; font-size: 16px; font-stretch: 75%; font-weight: 700;
+        letter-spacing: 0.08em; text-transform: uppercase;
+        clip-path: polygon(10px 0, 100% 0, 100% 100%, 0 100%, 0 10px);
+      }
+      #boot-splash [hidden] { display: none; }
+      #boot-splash.is-failed .boot-rule { opacity: 0; }
+      #boot-splash.is-landing .boot-bg, #boot-splash.is-landing .boot-rule, #boot-splash.is-landing .boot-note { opacity: 0; }
+      #boot-splash.is-landing .boot-mark { transition: transform 420ms cubic-bezier(0.2, 0.7, 0.2, 1); }
+      #boot-splash.is-leaving { opacity: 0; pointer-events: none; transition: opacity 220ms cubic-bezier(0.2, 0.7, 0.2, 1); }
+      #boot-splash.is-landing { pointer-events: none; }
       @media (prefers-reduced-motion: reduce) {
-        #boot-splash .boot-plate, #boot-splash .boot-fill { transition: none; }
+        #boot-splash .boot-plate, #boot-splash .boot-bg, #boot-splash .boot-rule { transition: none; }
       }
       /* Without JavaScript the splash would wait forever: the notice covers it. */
       .noscript {
@@ -137,29 +155,120 @@
       <div id="layer-shell" class="bl-layer"></div>
       <div id="layer-overlay" class="bl-layer"></div>
       <div id="layer-dev" class="bl-layer"></div>
-      <div id="boot-splash" role="status" aria-live="polite">
-        <div class="boot-plate" id="boot-plate" aria-hidden="true"></div>
-        <div class="boot-veil" aria-hidden="true"></div>
-        <div class="boot-mark">__GAME_NAME_HEAD__<span>__GAME_NAME_TAIL__</span></div>
-        <div class="boot-progress">
-          <div class="boot-rule"><i class="boot-fill" id="boot-fill"></i></div>
-          <div class="boot-meta"><span id="boot-stage">Preparing</span><span class="boot-pct" id="boot-pct">0%</span></div>
+      <div id="boot-splash" role="status" aria-live="polite" aria-label="Loading __GAME_NAME__">
+        <div class="boot-bg" id="boot-bg" aria-hidden="true">
+          <div class="boot-plate" id="boot-plate"></div>
+          <div class="boot-veil"></div>
+        </div>
+        <div class="boot-mark" id="boot-mark" aria-hidden="true"><!--brand:logo-mark--></div>
+        <div class="boot-rule" aria-hidden="true"><i class="boot-fill" id="boot-fill"></i></div>
+        <p class="boot-note" id="boot-note" hidden>First visit downloads the game. After this it starts from the cache.</p>
+        <div class="boot-fail" id="boot-fail" hidden>
+          <p>Couldn't load __GAME_NAME__</p>
+          <button type="button" class="boot-retry" id="boot-retry">Retry</button>
         </div>
       </div>
       <script>
-        /* The splash's single request: the menu plate, page-relative like the soldier preloads
-           (a leading slash would miss when the build is served from a subfolder). It fades in
-           once it has loaded; a plate that never arrives leaves the flat dark background. */
+        /* The splash's controller (CONTRACT 7.1). Its one request is the menu still, page-relative (a
+           leading slash would miss when the build is served from a subfolder), low priority, faded in
+           over the inline placeholder once loaded; the two brand files Home shows are warmed the same
+           way. The line: window.__bootProgress(done, next) from app.js raises a target that never goes
+           down; each frame the line eases toward it, and while a step runs it creeps a little toward
+           the next one, so it never stalls and never runs backwards. window.__bootLand(mark) glides the
+           mark onto Home's (transform only) and hands the picture over; window.__bootFail() (main.js,
+           a script that cannot load, a stalled boot) shows Couldn't load and RETRY. */
         (function () {
+          var splash = document.getElementById('boot-splash');
+          var fill = document.getElementById('boot-fill');
+          var mark = document.getElementById('boot-mark');
+          var note = document.getElementById('boot-note');
           var plate = document.getElementById('boot-plate');
-          var img = new Image();
-          // Low priority: on a slow link the game's own scripts come first.
-          img.fetchPriority = 'low';
-          img.onload = function () {
-            plate.style.backgroundImage = 'url("' + img.src + '")';
+          var target = 0, next = 0, stepAt = 0, drawn = 0, ended = false, landed = false;
+          var now = function () { return window.performance ? performance.now() : Date.now(); };
+          var reduced = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+          var still = new Image();
+          still.fetchPriority = 'low';
+          still.onload = function () {
+            plate.style.backgroundImage = 'url("' + still.src + '")';
             plate.classList.add('is-ready');
           };
-          img.src = 'art/menu.webp';
+          still.src = 'art/menu.webp';
+          ['brand/logo-mark.svg', 'brand/wordmark.svg'].forEach(function (src) { var i = new Image(); i.fetchPriority = 'low'; i.src = src; });
+          function paint() {
+            if (ended) return;
+            var t = now();
+            var creep = next > target ? (next - target) * 0.85 * (1 - Math.exp(-(t - stepAt) / 2500)) : 0;
+            var goal = Math.min(1, target + creep);
+            drawn = reduced ? goal : Math.max(drawn, drawn + (goal - drawn) * 0.12);
+            fill.style.transform = 'scaleX(' + drawn.toFixed(4) + ')';
+            requestAnimationFrame(paint);
+          }
+          requestAnimationFrame(paint);
+          window.__bootProgress = function (done, after) {
+            if (done > target) { target = Math.min(1, done); stepAt = now(); }
+            next = Math.max(next, Math.min(1, after == null ? target : after));
+          };
+          var slow = setTimeout(function () { if (!ended) note.hidden = false; }, 8000);
+          var lastTarget = -1, lastMove = now(), lastLoaded = -1;
+          var loaded = function () { try { return performance.getEntriesByType('resource').length; } catch (e) { return 0; } };
+          var watch = setInterval(function () {
+            if (ended) return clearInterval(watch);
+            // A step, or a file still arriving (one big download on a slow link), is movement.
+            var n = loaded();
+            if (target !== lastTarget || n !== lastLoaded) { lastTarget = target; lastLoaded = n; lastMove = now(); }
+            else if (now() - lastMove > 45000) window.__bootFail();
+          }, 1000);
+          function finish() {
+            ended = true;
+            clearTimeout(slow);
+            clearInterval(watch);
+          }
+          window.__bootFail = function () {
+            if (ended) return;
+            finish();
+            note.hidden = true;
+            splash.classList.add('is-failed');
+            document.getElementById('boot-fail').hidden = false;
+            var retry = document.getElementById('boot-retry');
+            retry.onclick = function () { location.reload(); };
+            retry.focus();
+          };
+          window.__bootLand = function (home) {
+            // The game is up: the splash always goes, even over a failure it showed too soon.
+            if (landed) return;
+            landed = true;
+            finish();
+            fill.style.transform = 'scaleX(1)';
+            var remove = function () { if (splash.parentNode) splash.parentNode.removeChild(splash); };
+            var box = home && home.offsetParent ? home : null;
+            if (reduced || !box) {
+              splash.classList.add('is-leaving');
+              setTimeout(remove, 260);
+              return;
+            }
+            // Home's mark, where its layout puts it (its own entrance transform aside).
+            var x = 0, y = 0;
+            for (var n = box; n; n = n.offsetParent) { x += n.offsetLeft; y += n.offsetTop; }
+            var from = mark.getBoundingClientRect();
+            var s = box.offsetWidth / from.width;
+            box.style.visibility = 'hidden';
+            splash.classList.add('is-landing');
+            mark.style.transform = 'translate(' + (x - from.left) + 'px,' + (y - from.top) + 'px) scale(' + s + ')';
+            setTimeout(function () {
+              box.style.visibility = '';
+              remove();
+            }, 440);
+          };
+          // A script or a style sheet of the game's own that cannot load: nothing would ever start.
+          // Another origin's (a portal SDK, Google sign-in, a font sheet) an ad blocker may stop: the
+          // game boots without it, so it is never a failure.
+          var own = function (url) { return typeof url === 'string' && url.indexOf(location.origin + '/') === 0; };
+          window.addEventListener('error', function (e) {
+            var t = e.target;
+            if (!t) return;
+            if ((t.tagName === 'SCRIPT' && own(t.src)) || (t.tagName === 'LINK' && /stylesheet|modulepreload/.test(t.rel) && own(t.href))) window.__bootFail();
+          }, true);
+          window.addEventListener('vite:preloadError', function () { window.__bootFail(); });
         })();
       </script>
     </div>

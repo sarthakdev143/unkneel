@@ -51,13 +51,18 @@ test('phone: roster rows drop the loadout column so names keep their width', () 
   assert.equal(tracks, 4, 'four tracks: avatar, name, weapon, kick');
 });
 
-test('phone: the menu stacks brand, player and list in one scrolling column, and drops the key hint', () => {
-  const m = media(css('menu.css'), 700);
-  assert.match(m, /\.sh-menu\s*\{[^}]*flex-direction:\s*column[^}]*overflow-y:\s*auto/);
-  assert.match(m, /\.sh-menu__mark,\s*\.sh-menu__me,\s*\.sh-menu__col,\s*\.sh-menu__daily,\s*\.sh-menu__foot\s*\{[^}]*position:\s*relative/);
-  assert.match(m, /\.sh-menu__hints\s*\{[^}]*display:\s*none/);
+test('phone (v4): upright, the mark and the chip on top, PLAY and the grid at the foot; on its side, PLAY by the right thumb', () => {
+  const text = css('menu.css');
+  const at = text.indexOf('@media (max-width: 700px) and (orientation: portrait)');
+  assert.ok(at >= 0, 'an upright-phone block');
+  const upright = text.slice(at, text.indexOf('@media', at + 10));
+  assert.match(upright, /\.sh-home__main\s*\{[^}]*right:\s*var\(--sh-m-edge\)[^}]*width:\s*auto/, 'PLAY and the grid take the width');
+  assert.match(upright, /\.sh-home__logo \.sh-logo__word\s*\{[^}]*display:\s*none/, 'the mark alone, so the chip keeps its name');
+  const side = text.slice(text.indexOf('@media (orientation: landscape) and (max-height: 560px), (orientation: landscape) and (pointer: coarse)'));
+  assert.match(side, /\.sh-home__playwrap\s*\{[^}]*grid-column:\s*2[^}]*justify-self:\s*end/, 'PLAY bottom right');
+  assert.match(side, /\.sh-home__tiles\s*\{[^}]*grid-column:\s*1/, 'the grid bottom left');
   const js = readFileSync(new URL('../client/src/ui/shell/screenMenu.js', import.meta.url), 'utf8');
-  assert.match(js, /\[backdrop, wordmark\([^)]*\), column, me, daily, foot\]/, 'the list first in the document (Tab starts at PLAY); the phone column puts who you are above it');
+  assert.match(js, /\[backdrop, mark, main, corner\]/, 'PLAY first in the document (Tab starts at PLAY), the corner after');
 });
 
 test('phone: Settings and Controls (v3) are one column, a row folds its control under its label; no Esc key cap on buttons', () => {
