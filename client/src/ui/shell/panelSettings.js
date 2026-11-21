@@ -1,12 +1,16 @@
-// Settings v3, "a gentle flow" (CONTRACT 9.12; gentle.js, gentle.css, settingsModel.js). Six
-// categories first, like the Pause; a category opens on one or two essentials and keeps the rest
-// behind "More options", opened in place. Only the selected row has its explanation line. The
-// crosshair preview stands at the centre of the screen; the HUD size is drawn on the HUD's corners.
-// Every persisted setting except the callsign, the loadout, the keys and hold or toggle (Controls)
-// is here. Values are written only by emitting UI_SET_SETTING; the rows follow SETTINGS_CHANGED.
+// Settings v3, "a gentle flow" (CONTRACT 9.12; gentle.js, gentle.css, settingsModel.js), after the
+// 2026-11-21 friction pass. Seven categories first, like the Pause (each says what it holds as it is
+// selected); a category opens on all its rows at once, its essentials first: no fold, two levels at
+// most. Controls is one of them and shows the key list (panelControls.createKeyList). The selected
+// row's one explanation stands in the page's tip under the rows, so no row grows. A slider's number
+// can be clicked and typed; a row that is not at its default shows a reset mark. The crosshair preview
+// stands at the centre of the screen; the HUD size is drawn on the HUD's corners. Every persisted
+// setting except the callsign, the loadout, the keys and hold or toggle (Controls) is here. Values
+// are written only by emitting UI_SET_SETTING; the rows follow SETTINGS_CHANGED.
 //
 // Keys: Up / Down (d-pad) walk the lines, Left / Right step the selected row's value, Enter (pad A)
-// opens a category or cycles a choice, Esc (pad B) steps back one level.
+// opens a category, cycles a choice or (a keyboard) types a slider's value, Backspace or Delete (pad
+// Y) puts the selected row back to its default, Esc (pad B) steps back one level.
 
 import { EV } from '../../../../shared/events.js';
 import { TEAM_NAMES, isTeamMode, GAME_VERSION } from '../../../../shared/constants.js';
@@ -16,10 +20,11 @@ import { hudSizeScale } from '../../../../shared/hudSize.js';
 import { WEAPONS } from '../../../../shared/weapons.js';
 import { h, setText, setClass, focusEl } from './dom.js';
 import { requestSound } from './controls.js';
-import { createGentlePage, menuItem, stepLine, linesOf, createWindow, createSelection, LINE, padPresent, watchPads, keepInView } from './gentle.js';
+import { createGentlePage, menuItem, stepLine, linesOf, createWindow, createSelection, LINE, padPresent, watchPads, keepInView, nextFrame, dropFrame, inIdle } from './gentle.js';
+import { createKeyList } from './panelControls.js';
 import {
-  SETTINGS_CATEGORIES, SETTING_ROWS, visibleRows, stepValue, cycleValue, rowNote, moreNote,
-  STYLE_ORDER, STYLES_SHOWN, STYLE_NAMES, COLOR_PRESETS, SOUND_CHECK, sliderFraction, formatValue,
+  SETTINGS_CATEGORIES, SETTING_ROWS, visibleRows, stepValue, cycleValue, rowNote, STYLE_ORDER, STYLE_NAMES, COLOR_PRESETS, SOUND_CHECK,
+  sliderFraction, sliderValueAt, parseTyped, typedText, isDefault, formatValue,
 } from './settingsModel.js';
 import { createCrosshairPreview } from './crosshairPreview.js';
 import { applyCrosshairCode, copyCrosshairCode } from './crosshairCode.js';
@@ -28,44 +33,71 @@ import { formatClock } from './model.js';
 
 const RESET_ARM_MS = 5000;
 const SVG_NS = 'http://www.w3.org/2000/svg';
+/** Pad Y (the standard mapping's button 3): puts the selected row back to its default. */
+const PAD_RESET_BUTTON = 3;
 
-/** A small drawing of a crosshair style for its tile (after the figures of shared/crosshair.js). */
-function styleIcon(style) {
-  const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('viewBox', '-12 -12 24 24');
-  svg.setAttribute('aria-hidden', 'true');
-  const add = (tag, attrs) => {
-    const n = document.createElementNS(SVG_NS, tag);
-    for (const k of Object.keys(attrs)) n.setAttribute(k, String(attrs[k]));
-    svg.append(n);
-  };
+/**
+ * A small drawing of a crosshair style for its tile (after the figures of shared/crosshair.js), as an
+ * image: ten inline SVGs of five shapes each cost the first open of Crosshair their style, layout and
+ * path work on the click; one background image each is decoded off the main thread.
+ */
+const ICON_INK = '#eceae6'; // --bl-color-text (CONTRACT 10.2): an image cannot read currentColor
+const iconCache = new Map();
+export function styleIconSvg(style) {
   const t = 1.5;
   const g = 2;
   const s = 5.5;
+  const out = [];
+  const rect = (x, y, w, hh, extra = '') => out.push(`<rect x="${x}" y="${y}" width="${w}" height="${hh}" fill="${ICON_INK}"${extra}/>`);
   const arm = (dir) => {
-    if (dir === 'u') add('rect', { x: -t / 2, y: -g - s, width: t, height: s, fill: 'currentColor' });
-    if (dir === 'd') add('rect', { x: -t / 2, y: g, width: t, height: s, fill: 'currentColor' });
-    if (dir === 'l') add('rect', { x: -g - s, y: -t / 2, width: s, height: t, fill: 'currentColor' });
-    if (dir === 'r') add('rect', { x: g, y: -t / 2, width: s, height: t, fill: 'currentColor' });
+    if (dir === 'u') rect(-t / 2, -g - s, t, s);
+    if (dir === 'd') rect(-t / 2, g, t, s);
+    if (dir === 'l') rect(-g - s, -t / 2, s, t);
+    if (dir === 'r') rect(g, -t / 2, s, t);
   };
-  const dot = () => add('circle', { r: 1.3, fill: 'currentColor' });
+  const line = (d) => out.push(`<path d="${d}" fill="none" stroke="${ICON_INK}" stroke-width="${t}"/>`);
   if (style === 'plus' || style === 'plusdot') ['u', 'd', 'l', 'r'].forEach(arm);
   if (style === 't') ['d', 'l', 'r'].forEach(arm);
-  if (style === 'x') for (const a of [45, 135, 225, 315]) add('rect', { x: g, y: -t / 2, width: s, height: t, fill: 'currentColor', transform: `rotate(${a})` });
-  if (style === 'circle' || style === 'circledot') add('circle', { r: 5.5, fill: 'none', stroke: 'currentColor', 'stroke-width': t });
-  if (style === 'chevron') add('path', { d: 'M-5 4 0 -1 5 4', fill: 'none', stroke: 'currentColor', 'stroke-width': t });
-  if (style === 'brackets') add('path', { d: 'M-3 -6H-6V6H-3M3 -6H6V6H3', fill: 'none', stroke: 'currentColor', 'stroke-width': t });
-  if (style === 'dot' || style === 'plusdot' || style === 'circledot' || style === 'brackets') dot();
+  if (style === 'x') for (const a of [45, 135, 225, 315]) rect(g, -t / 2, s, t, ` transform="rotate(${a})"`);
+  if (style === 'circle' || style === 'circledot') out.push(`<circle r="5.5" fill="none" stroke="${ICON_INK}" stroke-width="${t}"/>`);
+  if (style === 'chevron') line('M-5 4 0 -1 5 4');
+  if (style === 'brackets') line('M-3 -6H-6V6H-3M3 -6H6V6H3');
+  if (style === 'dot' || style === 'plusdot' || style === 'circledot' || style === 'brackets') out.push(`<circle r="1.3" fill="${ICON_INK}"/>`);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-12 -12 24 24">${out.join('')}</svg>`;
+}
+function styleIcon(style) {
+  if (!iconCache.has(style)) iconCache.set(style, `url("data:image/svg+xml,${encodeURIComponent(styleIconSvg(style))}")`);
+  const el = h('i.sh-gentle__ico', { 'aria-hidden': 'true' });
+  el.style.backgroundImage = iconCache.get(style);
+  return el;
+}
+
+/** The reset mark: a hairline turn-back arrow. */
+function resetIcon() {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 16 16');
+  svg.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS(SVG_NS, 'path');
+  p.setAttribute('d', 'M3.5 8a4.5 4.5 0 1 0 1.4-3.3M3.5 2.5v2.6h2.6');
+  p.setAttribute('fill', 'none');
+  p.setAttribute('stroke', 'currentColor');
+  p.setAttribute('stroke-width', '1.3');
+  svg.append(p);
   return svg;
 }
+
+const copyValue = (v) => (v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : v);
 
 export function createSettingsPanel(ctx, shell) {
   const set = (key, value) => ctx.events.emit(EV.UI_SET_SETTING, { key, value });
   const get = (key) => ctx.settings?.get?.(key);
+  const defaults = () => ctx.settings?.defaults || {};
   const inMatch = () => {
     const s = ctx.app?.getState?.();
     return s === 'preround' || s === 'live';
   };
+  // A pad cannot type, nor drive the browser's colour dialog.
+  const padDrives = () => ctx.input?.getDevice?.() === 'gamepad';
 
   /** 'menu', or the open category's id. */
   let level = 'menu';
@@ -76,12 +108,19 @@ export function createSettingsPanel(ctx, shell) {
   const page = createGentlePage({ name: 'settings', label: 'Settings', onBack: back });
 
   // ------------------------------------------------------------ level 1 ---
+  /** What a category holds, said in the tip as it is selected (so nothing looks empty beside it). */
+  const holds = (c) => {
+    if (c.keys) return 'Every key in one list: combat, movement, weapons, interface; hold or toggle.';
+    const names = c.rows.filter((k) => !SETTING_ROWS[k].device && !SETTING_ROWS[k].parent).map((k, i) => (i ? SETTING_ROWS[k].label.toLowerCase() : SETTING_ROWS[k].label));
+    return `${names.join(', ')}.`;
+  };
   const items = SETTINGS_CATEGORIES.map((c) => {
     const item = menuItem(c.label, () => openCategory(c.id));
     item.dataset.id = c.id;
     item.addEventListener('pointermove', () => {
       if (document.activeElement !== item) focusEl(item);
     });
+    item.addEventListener('focus', () => page.say(holds(c)));
     return item;
   });
   const resetLabel = h('span', { text: 'Reset to defaults' });
@@ -89,18 +128,31 @@ export function createSettingsPanel(ctx, shell) {
   resetItem.addEventListener('pointermove', () => {
     if (document.activeElement !== resetItem) focusEl(resetItem);
   });
-  const resetWhy = h('span.sh-gentle__why.sh-gentle__why--item', { text: 'Resets settings and keys. Keeps your callsign and loadout.' });
-  // Controls (the keys, hold or toggle) is a line of Settings: Home has one door, the gear (v4).
-  const controlsItem = menuItem('Controls', () => shell.openPanel('controls'));
-  controlsItem.dataset.id = 'controls';
-  controlsItem.addEventListener('pointermove', () => {
-    if (document.activeElement !== controlsItem) focusEl(controlsItem);
+  const RESET_WHY = 'Resets settings and keys. Keeps your callsign and loadout.';
+  resetItem.addEventListener('focus', () => page.say(RESET_WHY));
+  // About and the version (moved off Home, v4), one quiet line at the foot of the list. LICENCES is a
+  // line of the menu like the rest: the arrows and the d-pad reach it, Enter, a click or pad A open
+  // the licences of what the game bundles (a page the build writes, licenses.js) in a new tab. A tab
+  // asked for by a pad alone may be refused (a pad press is no user activation): the tip gives the address.
+  const LICENCES_WHY = 'The licences of the fonts and icons the game ships. Opens in a new tab.';
+  const licences = h('button.sh-gentle__licences', { type: 'button', [LINE]: '', data: { id: 'licences', sound: 'click', href: LICENSES_PAGE }, text: 'Licences' });
+  licences.addEventListener('click', () => {
+    let tab = null;
+    try {
+      // (With 'noopener' open() returns null even when the tab opens: the opener is cut by hand.)
+      tab = globalThis.window?.open?.(LICENSES_PAGE, '_blank') ?? null;
+      if (tab) tab.opener = null;
+    } catch {
+      tab = null;
+    }
+    if (!tab) page.say(`The licences: ${new URL(LICENSES_PAGE, globalThis.location?.href || 'http://localhost/').href}`);
   });
-  // The version lives here, not on Home: one quiet line at the foot of the list.
-  // The licences of what the game bundles (the icons, the fonts): a page the build writes (licenses.js).
-  const licences = h('a.sh-gentle__licences', { href: LICENSES_PAGE, target: '_blank', rel: 'noopener noreferrer', text: 'Licences' });
+  licences.addEventListener('pointermove', () => {
+    if (document.activeElement !== licences) focusEl(licences);
+  });
+  licences.addEventListener('focus', () => page.say(LICENCES_WHY));
   const about = h('p.sh-gentle__about.sh-num', null, [`About · v${GAME_VERSION} · `, licences]);
-  const menu = h('nav.sh-gentle__menu', { 'aria-label': 'Settings categories' }, [...items, controlsItem, h('hr.sh-gentle__rule'), resetItem, resetWhy, about]);
+  const menu = h('nav.sh-gentle__menu', { 'aria-label': 'Settings categories' }, [...items, h('hr.sh-gentle__rule'), resetItem, about]);
   const menuLevel = h('div.sh-gentle__level--scroll', { data: { level: 'menu' } }, [menu]);
   keepInView(menuLevel);
 
@@ -130,7 +182,7 @@ export function createSettingsPanel(ctx, shell) {
   }
 
   // ------------------------------------------------------------- rows ---
-  /** key -> row view: { el, key, sync(), step?(dir), enter?() } */
+  /** key -> row view: { el, key, reset, sync(), step?(dir), click?(e), note?() } */
   const rows = {};
   /** The open category's views, built once per category. */
   const cats = {};
@@ -140,40 +192,134 @@ export function createSettingsPanel(ctx, shell) {
   let pickerKey = '';
   picker.addEventListener('input', () => pickerKey && set(pickerKey, picker.value));
 
-  function shell2(row, key, ctl, opts = {}) {
-    const label = h('span.sh-gentle__label', { text: row.label });
-    const why = h('span.sh-gentle__why');
-    const el = h(`button.sh-gentle__row${opts.sub ? '.is-sub' : ''}`, { type: 'button', [LINE]: '', data: { key, sound: opts.sound || 'none' }, 'aria-label': row.label }, [
-      h('span.sh-gentle__line', null, [label, h('span.sh-gentle__ctl', null, ctl)]),
+  /** Every slider's "end the drag": a drag never outlives the press, the level, the page or a hidden tab. */
+  const dragEnds = new Set();
+  const endDrags = () => {
+    for (const end of dragEnds) end();
+  };
+  const onHidden = () => {
+    if (document.hidden) endDrags();
+  };
+  document.addEventListener?.('visibilitychange', onHidden);
+
+  /** A row: its label, its control and (for a value with a default) the reset mark, always in place. */
+  function rowShell(def, key, ctl, opts = {}) {
+    const label = h('span.sh-gentle__label', { text: def.label });
+    const reset = opts.reset === false ? h('span.sh-gentle__reset.is-none', { 'aria-hidden': 'true' }) : h('span.sh-gentle__reset.is-default', { data: { reset: '1', sound: 'click' }, 'aria-hidden': 'true' }, [resetIcon()]);
+    const el = h(`button.sh-gentle__row${opts.sub ? '.is-sub' : ''}`, { type: 'button', [LINE]: '', data: { key, sound: opts.sound || 'none' }, 'aria-label': def.label }, [
+      h('span.sh-gentle__line', null, [label, h('span.sh-gentle__ctl', null, ctl), reset]),
       opts.extra || null,
-      why,
     ]);
     el.addEventListener('pointerdown', () => {
       if (document.activeElement !== el) focusEl(el);
     });
-    return { el, why };
+    return { el, reset };
   }
 
-  /** Writes the explanation line of a row (only the selected one shows it). */
-  function paintWhy(view) {
-    if (view.paintWhy) return view.paintWhy();
-    setText(view.why, rowNote(view.key, get));
+  /** The selected row's line, in the tip. */
+  function sayRow(view) {
+    if (view.note) page.say(view.note());
+    else page.say(rowNote(view.key, get));
   }
+
+  /** The reset mark shows on a row away from its default. */
+  function paintReset(view) {
+    if (!view.reset || view.reset.classList.contains('is-none')) return;
+    const def = defaults()[view.key];
+    const at = def === undefined || isDefault(get(view.key), def);
+    setClass(view.reset, 'is-default', at);
+    const row = SETTING_ROWS[view.key];
+    const shown = row.kind === 'slider' ? formatValue(row, def) : row.kind === 'choice' ? formatValue(row, def) : row.kind === 'style' ? STYLE_NAMES[def] : typeof def === 'string' ? def.charAt(0).toUpperCase() + def.slice(1) : '';
+    const tip = shown ? `Back to the default: ${shown}` : 'Back to the default';
+    if (view.reset.title !== tip) view.reset.title = tip;
+  }
+
+  /** Puts a row back to its default (the reset mark, Backspace or Delete, pad Y). */
+  function resetRow(view) {
+    if (!view || !view.reset || view.reset.classList.contains('is-none')) return false;
+    const def = defaults()[view.key];
+    if (def === undefined || isDefault(get(view.key), def)) return false;
+    set(view.key, copyValue(def));
+    requestSound(view.el, 'click');
+    return true;
+  }
+
+  // The typed value of a slider: one field, over the number it replaces (no row moves). It is a
+  // sibling of the rows (an input inside a row button would be invalid), and keys typed in it never
+  // reach the game.
+  const field = h('input.sh-gentle__valfield', { type: 'text', autocomplete: 'off', spellcheck: false, maxLength: 8, hidden: true });
+  field.setAttribute('inputmode', 'decimal');
+  field.setAttribute('autocorrect', 'off');
+  let fieldView = null;
+  function openField(view, def) {
+    if (padDrives()) return;
+    const lr = win.list.getBoundingClientRect();
+    const vr = view.val.getBoundingClientRect();
+    field.style.left = `${(vr.left - lr.left).toFixed(1)}px`;
+    field.style.top = `${(vr.top - lr.top).toFixed(1)}px`;
+    field.style.width = `${Math.max(vr.width, 40).toFixed(1)}px`;
+    field.style.height = `${Math.max(vr.height, 20).toFixed(1)}px`;
+    field.value = typedText(def, get(view.key));
+    field.classList.remove('is-invalid');
+    field.setAttribute('aria-label', `Type ${def.label}`);
+    fieldView = { view, def };
+    field.hidden = false;
+    view.val.classList.add('is-typing');
+    focusEl(field);
+    field.select?.();
+    page.say(`Type a value from ${def.format(def.min)} to ${def.format(def.max)}, then Enter. Esc cancels.`);
+  }
+  /** @param {boolean} commit @param {boolean} refocus */
+  function closeField(commit, refocus) {
+    if (!fieldView) return;
+    const { view, def } = fieldView;
+    fieldView = null;
+    if (commit) {
+      const n = parseTyped(def, field.value);
+      if (n !== null && n !== Number(get(view.key))) {
+        set(view.key, n);
+        requestSound(view.el, 'tick');
+      }
+    }
+    field.hidden = true;
+    field.classList.remove('is-invalid');
+    view.val.classList.remove('is-typing');
+    if (refocus) focusEl(view.el);
+    sayRow(view);
+  }
+  field.addEventListener('keydown', (e) => {
+    const at = fieldView;
+    if (e.key === 'Enter' && !e.isComposing && at) {
+      e.preventDefault();
+      if (parseTyped(at.def, field.value) === null) field.classList.add('is-invalid');
+      else closeField(true, true);
+    } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && at) {
+      e.preventDefault();
+      closeField(true, true);
+      stepLine(win.list, at.view.el, e.key === 'ArrowDown' ? 1 : -1);
+    }
+    // Keys typed here never reach the game (CONTRACT 10.4); Esc and Tab reach the shell first.
+    if (e.key !== 'Escape' && e.key !== 'Tab') e.stopPropagation();
+  });
+  field.addEventListener('keyup', (e) => e.stopPropagation());
+  field.addEventListener('input', () => field.classList.remove('is-invalid'));
+  field.addEventListener('blur', () => closeField(true, false));
 
   function sliderRow(key, def, sub) {
     const fill = h('i');
     const knob = h('b');
     const track = h('span.sh-gentle__sl', { 'aria-hidden': 'true' }, [fill, knob]);
-    const val = h('span.sh-gentle__val');
-    const { el, why } = shell2(def, key, [track, val], { sub });
+    const val = h('span.sh-gentle__val', { data: { type: '1' }, title: 'Click to type a value' });
+    const { el, reset } = rowShell(def, key, [track, val], { sub });
     el.setAttribute('role', 'slider');
     el.setAttribute('aria-valuemin', String(def.min));
     el.setAttribute('aria-valuemax', String(def.max));
     let shown = NaN;
     const view = {
       el,
-      why,
+      reset,
       key,
+      val,
       sync() {
         const v = Number(get(key));
         if (v === shown) return;
@@ -192,22 +338,37 @@ export function createSettingsPanel(ctx, shell) {
           requestSound(el, 'tick');
         }
       },
+      click(e) {
+        // The number (or Enter on the row): type a value. Pad A (also a click with no detail) opens
+        // nothing: openField refuses while a pad drives.
+        const onNumber = e.target instanceof Element && !!e.target.closest('[data-type]');
+        if (onNumber || e.detail === 0) openField(view, def);
+      },
     };
-    // Drag or tap on the line: the value under the finger.
+    // Drag or tap on the line: the value under the pointer, on the row's curve and step. The line is
+    // measured once per press (no layout read while the value redraws it), and a drag applies at most
+    // one value a frame, the latest (a mouse moves 125-1000 times a second; each value is applied live
+    // and saved by core/settings).
     let dragging = false;
+    let rect = null;
+    let pendingX = NaN;
+    let frame = 0;
     const fromX = (x) => {
-      const r = track.getBoundingClientRect();
-      if (!(r.width > 0)) return;
-      const f = Math.min(1, Math.max(0, (x - r.left) / r.width));
-      const raw = def.min + f * (def.max - def.min);
-      const n = Math.round((Math.round((raw - def.min) / def.step) * def.step + def.min) * 1e6) / 1e6;
+      if (!rect || !(rect.width > 0)) return;
+      const n = sliderValueAt(def, (x - rect.left) / rect.width);
       if (n !== Number(get(key))) {
         set(key, n);
         requestSound(el, 'tick');
       }
     };
+    const flush = () => {
+      frame = 0;
+      if (Number.isFinite(pendingX)) fromX(pendingX);
+      pendingX = NaN;
+    };
     track.addEventListener('pointerdown', (e) => {
       dragging = true;
+      rect = track.getBoundingClientRect();
       try {
         track.setPointerCapture(e.pointerId);
       } catch {
@@ -215,23 +376,48 @@ export function createSettingsPanel(ctx, shell) {
       }
       fromX(e.clientX);
     });
-    track.addEventListener('pointermove', (e) => dragging && fromX(e.clientX));
+    track.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      // No button held: the press ended where this line never heard it. The drag ends, setting nothing.
+      if (e.buttons === 0) {
+        end();
+        return;
+      }
+      pendingX = e.clientX;
+      if (!frame) frame = nextFrame(flush);
+    });
     const stop = () => {
+      // The last position counts, then the press is over.
+      if (frame) {
+        dropFrame(frame);
+        flush();
+      }
       dragging = false;
+      rect = null;
+    };
+    /** Ends a drag without applying a pending move (Esc, the page closing or hidden, the capture lost). */
+    const end = () => {
+      if (frame) dropFrame(frame);
+      frame = 0;
+      pendingX = NaN;
+      dragging = false;
+      rect = null;
     };
     track.addEventListener('pointerup', stop);
-    track.addEventListener('pointercancel', stop);
+    track.addEventListener('pointercancel', end);
+    track.addEventListener('lostpointercapture', end);
+    dragEnds.add(end);
     return view;
   }
 
   function choiceRow(key, def, sub) {
     const opts = def.options.map((o, i) => h('span.sh-gentle__opt', { text: o.label, data: { pick: i, sound: 'toggle' } }));
-    const { el, why } = shell2(def, key, [h('span.sh-gentle__opts', null, opts)], { sub, sound: 'toggle' });
+    const { el, reset } = rowShell(def, key, [h('span.sh-gentle__opts', null, opts)], { sub, sound: 'toggle' });
     el.setAttribute('role', 'radiogroup');
     let shown;
     return {
       el,
-      why,
+      reset,
       key,
       sync() {
         const v = get(key);
@@ -256,34 +442,20 @@ export function createSettingsPanel(ctx, shell) {
   }
 
   function styleRow(key, def) {
-    const tile = (style) => {
-      const t = h(`span.sh-gentle__tile${style === 'auto' ? '.sh-gentle__tile--auto' : ''}`, { data: { style, sound: 'toggle' }, title: STYLE_NAMES[style] }, style === 'auto' ? [h('span', { text: 'Auto' })] : [styleIcon(style)]);
-      return t;
-    };
-    const shownTiles = STYLE_ORDER.slice(0, STYLES_SHOWN).map(tile);
-    const restTiles = STYLE_ORDER.slice(STYLES_SHOWN).map(tile);
-    const door = h('span.sh-gentle__tile.sh-gentle__tile--door', { text: `+${restTiles.length}`, data: { door: '1', sound: 'click' }, title: 'More styles' });
-    const more = h('span.sh-gentle__tiles.sh-gentle__tiles--more', { hidden: true }, restTiles);
-    const { el, why } = shell2(def, key, [h('span.sh-gentle__tiles', null, [...shownTiles, door])], { sound: 'toggle', extra: more });
+    const tiles = STYLE_ORDER.map((style) =>
+      h(`span.sh-gentle__tile${style === 'auto' ? '.sh-gentle__tile--auto' : ''}`, { data: { style, sound: 'toggle' }, title: STYLE_NAMES[style] }, style === 'auto' ? [h('span', { text: 'Auto' })] : [styleIcon(style)]),
+    );
+    const { el, reset } = rowShell(def, key, [h('span.sh-gentle__tiles', null, tiles)], { sound: 'toggle' });
+    el.classList.add('sh-gentle__row--tiles');
     el.setAttribute('role', 'radiogroup');
-    let open = false;
-    const all = [...shownTiles, ...restTiles];
-    const view = {
+    return {
       el,
-      why,
+      reset,
       key,
       sync() {
         const v = get(key);
-        for (const t of all) setClass(t, 'is-pick', t.dataset.style === v);
-        if (STYLE_ORDER.indexOf(v) >= STYLES_SHOWN) open = true;
-        more.hidden = !open;
-        door.hidden = open;
+        for (const t of tiles) setClass(t, 'is-pick', t.dataset.style === v);
         el.setAttribute('aria-valuetext', STYLE_NAMES[v] || '');
-      },
-      /** Back to the five figures (a new visit to the category). */
-      fold() {
-        open = false;
-        view.sync();
       },
       step(dir) {
         const next = stepValue(def, get(key), dir);
@@ -293,17 +465,11 @@ export function createSettingsPanel(ctx, shell) {
         }
       },
       click(e) {
-        const t = e.target instanceof Element ? e.target.closest('[data-style], [data-door]') : null;
-        if (t && t.dataset.door) {
-          open = true;
-          view.sync();
-          return;
-        }
+        const t = e.target instanceof Element ? e.target.closest('[data-style]') : null;
         if (t) set(key, t.dataset.style);
         else set(key, cycleValue(def, get(key)));
       },
     };
-    return view;
   }
 
   function colorRow(key, def, sub) {
@@ -313,15 +479,14 @@ export function createSettingsPanel(ctx, shell) {
       return i;
     });
     const custom = h('i.is-custom', { data: { custom: '1', sound: 'click' }, title: 'Any colour' });
-    const { el, why } = shell2(def, key, [h('span.sh-gentle__sw', null, [...sw, custom])], { sub, sound: 'toggle' });
+    const { el, reset } = rowShell(def, key, [h('span.sh-gentle__sw', null, [...sw, custom])], { sub, sound: 'toggle' });
     el.setAttribute('role', 'radiogroup');
     let shown;
     /** Left / Right stand on the custom swatch (after the six presets): Enter then opens the dialog. */
     let onCustom = false;
     const isHex = (v) => typeof v === 'string' && v.startsWith('#');
-    // A pad cannot drive the browser's colour dialog, nor close it: the presets are its colours.
-    const padDrives = () => ctx.input?.getDevice?.() === 'gamepad';
     const paintCur = () => setClass(custom, 'is-cur', onCustom && !isHex(get(key)));
+    const ANY = 'Any colour: Enter opens the colour picker.';
     el.addEventListener('focusin', () => {
       onCustom = isHex(get(key));
       paintCur();
@@ -337,21 +502,20 @@ export function createSettingsPanel(ctx, shell) {
         picker.click();
       }
     };
-    return {
+    const view = {
       el,
-      why,
+      reset,
       key,
+      note: () => (onCustom && !isHex(get(key)) ? ANY : rowNote(key, get)),
       sync() {
         const v = get(key);
         if (v === shown) return;
         shown = v;
         for (const i of sw) setClass(i, 'is-pick', i.dataset.color === v);
-        setClass(custom, 'is-pick', typeof v === 'string' && v.startsWith('#'));
-        if (typeof v === 'string' && v.startsWith('#')) custom.style.background = v;
-        else custom.style.background = '';
+        setClass(custom, 'is-pick', isHex(v));
+        custom.style.background = isHex(v) ? v : '';
         if (!isHex(v) && COLOR_PRESETS.includes(v)) onCustom = false;
         paintCur();
-        setText(why, onCustom && !isHex(v) ? 'Any colour: Enter opens the colour picker.' : rowNote(key, get));
       },
       step(dir) {
         const v = get(key);
@@ -360,7 +524,7 @@ export function createSettingsPanel(ctx, shell) {
         if (dir > 0 && (v === last || isHex(v)) && !onCustom && !padDrives()) {
           onCustom = true;
           paintCur();
-          setText(why, isHex(v) ? rowNote(key, get) : 'Any colour: Enter opens the colour picker.');
+          if (document.activeElement === el) sayRow(view);
           requestSound(el, 'hover');
           return;
         }
@@ -386,6 +550,7 @@ export function createSettingsPanel(ctx, shell) {
         else set(key, cycleValue(def, get(key)));
       },
     };
+    return view;
   }
 
   /** The crosshair code: copy yours, or paste a friend's (from the clipboard, else typed in a field). */
@@ -394,32 +559,32 @@ export function createSettingsPanel(ctx, shell) {
     const code = h('span.sh-gentle__code');
     const copy = h('span.sh-gentle__act', { text: 'Copy', data: { act: '0', sound: 'click' } });
     const paste = h('span.sh-gentle__act', { text: 'Paste', data: { act: '1', sound: 'click' } });
-    const { el, why } = shell2(def, key, [code, copy, paste], { sound: 'click' });
-    const field = h('input', { type: 'text', autocomplete: 'off', spellcheck: false, maxLength: 64, 'aria-label': 'Paste a crosshair code' });
-    field.setAttribute('autocorrect', 'off');
-    field.setAttribute('autocapitalize', 'off');
-    const fieldBox = h('div.sh-gentle__paste', { hidden: true }, [field]);
+    const { el, reset } = rowShell(def, key, [code, copy, paste], { sound: 'click', reset: false });
+    const input = h('input', { type: 'text', autocomplete: 'off', spellcheck: false, maxLength: 64, 'aria-label': 'Paste a crosshair code' });
+    input.setAttribute('autocorrect', 'off');
+    input.setAttribute('autocapitalize', 'off');
+    const fieldBox = h('div.sh-gentle__paste', { hidden: true }, [input]);
     let cur = 0;
     let mode = '';
     const acts = [copy, paste];
     const paintCur = () => acts.forEach((a, i) => setClass(a, 'is-cur', i === cur));
-    function closeField(refocus) {
+    function closeCode(refocus) {
       if (fieldBox.hidden) return;
       fieldBox.hidden = true;
-      field.classList.remove('is-invalid');
+      input.classList.remove('is-invalid');
       mode = '';
       if (refocus) focusEl(el);
       win.sync();
     }
-    function openField(m) {
+    function openCode(m) {
       mode = m;
       fieldBox.hidden = false;
-      field.readOnly = m === 'copy';
-      field.placeholder = m === 'copy' ? '' : 'BL1-…  then Enter';
-      field.value = m === 'copy' ? encodeCrosshair(readCrosshair(get)) : '';
-      field.classList.remove('is-invalid');
-      focusEl(field);
-      if (m === 'copy') field.select();
+      input.readOnly = m === 'copy';
+      input.placeholder = m === 'copy' ? '' : 'BL1-…  then Enter';
+      input.value = m === 'copy' ? encodeCrosshair(readCrosshair(get)) : '';
+      input.classList.remove('is-invalid');
+      focusEl(input);
+      if (m === 'copy') input.select();
       win.sync();
     }
     const applyText = (text) => {
@@ -433,7 +598,7 @@ export function createSettingsPanel(ctx, shell) {
     async function doCopy() {
       if (await copyCrosshairCode(encodeCrosshair(readCrosshair(get)), globalThis.navigator?.clipboard)) shell.toast('Crosshair code copied.', 'info');
       else {
-        openField('copy');
+        openCode('copy');
         shell.toast('Select the code and press Ctrl+C to copy it.', 'info');
       }
     }
@@ -445,38 +610,38 @@ export function createSettingsPanel(ctx, shell) {
         text = null;
       }
       if (typeof text === 'string' && text.trim()) applyText(text.trim());
-      else openField('paste');
+      else openCode('paste');
     }
-    field.addEventListener('keydown', (e) => {
+    input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.isComposing) {
         e.preventDefault();
         if (mode === 'paste') {
-          if (applyText(field.value)) closeField(true);
-          else field.classList.add('is-invalid');
-        } else closeField(true);
+          if (applyText(input.value)) closeCode(true);
+          else input.classList.add('is-invalid');
+        } else closeCode(true);
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
-        closeField(true);
+        closeCode(true);
       } else if (e.key === 'ArrowDown') {
         e.preventDefault();
         const lines = linesOf(win.list);
         const next = lines[lines.indexOf(el) + 1];
-        closeField(false);
+        closeCode(false);
         focusEl(next || el);
       }
       // Keys typed here never reach the game (CONTRACT 10.4); Esc and Tab reach the shell first.
       if (e.key !== 'Escape' && e.key !== 'Tab') e.stopPropagation();
     });
-    field.addEventListener('keyup', (e) => e.stopPropagation());
-    field.addEventListener('input', () => field.classList.remove('is-invalid'));
+    input.addEventListener('keyup', (e) => e.stopPropagation());
+    input.addEventListener('input', () => input.classList.remove('is-invalid'));
     paintCur();
     codeView = {
       el,
-      why,
+      reset,
       key,
       fieldBox,
-      field,
-      closeField,
+      field: input,
+      closeField: closeCode,
       sync() {
         setText(code, encodeCrosshair(readCrosshair(get)));
       },
@@ -501,41 +666,43 @@ export function createSettingsPanel(ctx, shell) {
     return codeView;
   }
 
-  /** Sound check: plays, sets nothing. The selected row lists the sounds; Left / Right pick one. */
+  /** Sound check: plays, sets nothing. The tip lists the sounds; Left / Right pick one; a click plays it. */
   function soundRow(key, def) {
-    const acts = SOUND_CHECK.map((s, i) => h('span.sh-gentle__opt.sh-gentle__opt--sound', { text: s.label, data: { play: i, sound: 'none' } }));
-    const { el, why } = shell2(def, key, [h('span.sh-gentle__note', { text: `${SOUND_CHECK.length} sounds` }), h('i.sh-gentle__chev.sh-gentle__chev--r', { 'aria-hidden': 'true' })], { sound: 'none' });
-    why.classList.add('is-act');
-    // Hit · Headshot · Kill …: the sounds as words, the one Left / Right stand on underlined.
-    why.replaceChildren(...acts.flatMap((a, i) => (i ? [h('span.sh-gentle__dot', { text: '·', 'aria-hidden': 'true' }), a] : [a])));
+    const name = h('span.sh-gentle__opt.sh-gentle__opt--sound.is-pick', { text: SOUND_CHECK[0].label });
+    const { el, reset } = rowShell(def, key, [name, h('i.sh-gentle__chev.sh-gentle__chev--r', { 'aria-hidden': 'true' })], { sound: 'none', reset: false });
     let cur = 0;
-    const paintCur = () => acts.forEach((a, i) => setClass(a, 'is-pick', i === cur));
-    paintCur();
-    return {
+    // Heard as in a match: the Kill's tone follows its body (SOUND_CHECK `then`).
+    const play = () => {
+      ctx.audio?.play?.(SOUND_CHECK[cur].id);
+      for (const [id, delay] of SOUND_CHECK[cur].then || []) ctx.audio?.play?.(id, { delay });
+    };
+    const words = SOUND_CHECK.map((s, i) =>
+      h('span.sh-gentle__act.sh-gentle__act--word', { text: s.label, data: { play: i, sound: 'none' }, onclick: () => { cur = i; paint(); play(); } }),
+    );
+    const paint = () => {
+      setText(name, SOUND_CHECK[cur].label);
+      words.forEach((w, i) => setClass(w, 'is-cur', i === cur));
+    };
+    paint();
+    const view = {
       el,
-      why,
+      reset,
       key,
-      paintWhy() {},
+      // Hit · Headshot · Kill …: the sounds as words in the tip, the one Left / Right stand on underlined.
+      note: () => words.flatMap((w, i) => (i ? [h('span.sh-gentle__dot', { text: '·', 'aria-hidden': 'true' }), w] : [w])),
       sync() {},
       step(dir) {
-        const next = Math.min(acts.length - 1, Math.max(0, cur + dir));
+        const next = Math.min(words.length - 1, Math.max(0, cur + dir));
         if (next !== cur) {
           cur = next;
-          paintCur();
+          paint();
           requestSound(el, 'hover');
         }
       },
-      click(e) {
-        const t = e.target instanceof Element ? e.target.closest('[data-play]') : null;
-        if (t) {
-          cur = Number(t.dataset.play);
-          paintCur();
-        }
-        // Heard exactly as in a match, at the current levels (no click on top of it).
-        ctx.audio?.play?.(SOUND_CHECK[cur].id);
-        for (const [id, delay] of SOUND_CHECK[cur].then || []) ctx.audio?.play?.(id, { delay });
-      },
+      // Heard exactly as in a match, at the current levels (no click on top of it).
+      click: () => play(),
     };
+    return view;
   }
 
   function buildRow(key, sub) {
@@ -547,7 +714,13 @@ export function createSettingsPanel(ctx, shell) {
     else if (def.kind === 'color') view = colorRow(key, def, sub);
     else if (def.kind === 'code') view = codeRow(key, def);
     else view = soundRow(key, def);
-    view.el.addEventListener('click', (e) => view.click?.(e));
+    view.el.addEventListener('click', (e) => {
+      if (e.target instanceof Element && e.target.closest('[data-reset]')) {
+        resetRow(view);
+        return;
+      }
+      view.click?.(e);
+    });
     view.el.__view = view;
     rows[key] = view;
     return view;
@@ -555,53 +728,26 @@ export function createSettingsPanel(ctx, shell) {
 
   function buildCategory(id) {
     const cat = SETTINGS_CATEGORIES.find((c) => c.id === id);
-    const essentials = cat.essentials.map((k) => buildRow(k, false));
-    const moreViews = cat.more.map((k) => buildRow(k, !!SETTING_ROWS[k].parent));
-    const moreLabel = h('span', { text: 'More options' });
-    const moreChev = h('i.sh-gentle__chev', { 'aria-hidden': 'true' });
-    const moreWhy = h('span.sh-gentle__why');
-    const more = cat.more.length
-      ? h('button.sh-gentle__more', { type: 'button', [LINE]: '', 'aria-expanded': 'false', data: { sound: 'toggle', more: id } }, [moreLabel, moreChev, moreWhy])
-      : null;
-    const nodes = [...essentials.map((v) => v.el)];
-    if (more) nodes.push(more);
-    for (const v of moreViews) {
+    const views = cat.rows.map((k) => buildRow(k, !!SETTING_ROWS[k].parent));
+    const nodes = [];
+    for (const v of views) {
       nodes.push(v.el);
       if (v.fieldBox) nodes.push(v.fieldBox);
     }
-    const state = { id, open: false, more, moreLabel, moreChev, moreWhy, views: [...essentials, ...moreViews], nodes };
-    if (more) more.addEventListener('click', () => setMore(state, !state.open));
+    const state = { id, views, nodes };
     cats[id] = state;
     return state;
   }
 
-  /** Shows the rows the category has now (More options, devices, the switches of sub-rows). */
+  /** Shows the rows the category has now (devices, the switches of sub-rows). */
   function paintVisible(state) {
-    const shown = new Set(visibleRows(state.id, { more: state.open, devices, get }).map((r) => r.key));
+    const shown = new Set(visibleRows(state.id, { devices, get }).map((r) => r.key));
     for (const v of state.views) {
       const hide = !shown.has(v.key);
       if (v.el.hidden !== hide) v.el.hidden = hide;
       if (hide && v.closeField) v.closeField(false);
     }
-    if (state.more) {
-      setText(state.moreLabel, state.open ? 'Fewer options' : 'More options');
-      state.moreChev.classList.toggle('sh-gentle__chev--up', state.open);
-      state.more.setAttribute('aria-expanded', String(state.open));
-      const note = moreNote(state.id, devices);
-      setText(state.moreWhy, note);
-      setClass(state.more, 'has-why', !!note);
-    }
     win.sync();
-  }
-
-  function setMore(state, open) {
-    if (state.open === open) return;
-    state.open = open;
-    paintVisible(state);
-    // Closing with the focus on a row that just went: the focus goes to the line that closed it.
-    const a = document.activeElement;
-    if (a && win.list.contains(a) && a.closest('[hidden]')) focusEl(state.more);
-    if (open) win.reveal(state.more);
   }
 
   // ------------------------------------------------------------ previews ---
@@ -685,8 +831,28 @@ export function createSettingsPanel(ctx, shell) {
 
   // ------------------------------------------------------------- levels ---
   const level2 = h('div', { data: { level: 'category' } }, [win.el, picker]);
+  let previewFrame = 0;
+  /** The key list of the Controls category, built on its first visit (or in idle time before it). */
+  let keyList = null;
+  // After the page opens, every category's rows are built in idle time, one category a step, so a
+  // click on one only shows it (building Crosshair's thirteen rows on the click made a long frame).
+  let cancelPrebuild = () => {};
+  function prebuild() {
+    cancelPrebuild();
+    const steps = SETTINGS_CATEGORIES.filter((c) => !(c.keys ? keyList : cats[c.id])).map((c) => () => {
+      if (c.keys) {
+        keyList = keyList || createKeyList(ctx, shell, page);
+        keyList.prepare();
+      }
+      else if (!cats[c.id]) buildCategory(c.id);
+    });
+    cancelPrebuild = inIdle(steps);
+  }
 
   function showMenu(focus) {
+    endDrags();
+    closeField(false, false);
+    keyList?.hide();
     level = 'menu';
     page.setHead(page.homeKicker(inMatch()), 'Settings');
     page.setLevel(menuLevel);
@@ -699,25 +865,42 @@ export function createSettingsPanel(ctx, shell) {
   }
 
   function openCategory(id) {
-    const state = cats[id] || buildCategory(id);
+    const cat = SETTINGS_CATEGORIES.find((c) => c.id === id);
+    if (!cat) return;
+    endDrags();
     level = id;
     lastCat = id;
     disarm();
-    // Each visit opens on the essentials: what waits behind More options stays there until asked for.
-    state.open = false;
-    for (const v of state.views) {
-      v.fold?.();
-      v.sync();
-      paintWhy(v);
-    }
-    win.list.replaceChildren(...state.nodes);
-    paintVisible(state);
-    const cat = SETTINGS_CATEGORIES.find((c) => c.id === id);
     page.setHead('Settings', cat.label);
+    // A preview comes in one frame after its rows (it fades in over 220 ms anyway), so the first open
+    // of Crosshair or HUD never lays out and draws both in one frame.
+    page.xp.hidden = true;
+    page.hud.hidden = true;
+    if (id === 'crosshair' || id === 'hud') {
+      dropFrame(previewFrame);
+      previewFrame = nextFrame(() => {
+        previewFrame = 0;
+        if (level !== id) return;
+        page.xp.hidden = id !== 'crosshair';
+        page.hud.hidden = id !== 'hud';
+      });
+    }
+    if (cat.keys) {
+      keyList = keyList || createKeyList(ctx, shell, page);
+      page.setLevel(keyList.el);
+      keyList.show();
+      focusEl(keyList.first());
+      return;
+    }
+    const state = cats[id] || buildCategory(id);
+    for (const v of state.views) {
+      v.sync();
+      paintReset(v);
+    }
+    win.list.replaceChildren(...state.nodes, field);
+    paintVisible(state);
     page.setLevel(level2);
     win.reset();
-    page.xp.hidden = id !== 'crosshair';
-    page.hud.hidden = id !== 'hud';
     if (id === 'crosshair') refreshCrosshair();
     if (id === 'hud') paintHud();
     const first = linesOf(win.list)[0];
@@ -726,10 +909,15 @@ export function createSettingsPanel(ctx, shell) {
 
   /** Esc, pad B and the foot: one level up; false at the top (the shell then closes the page). */
   function stepBack() {
+    if (fieldView) {
+      closeField(false, true);
+      return true;
+    }
     if (codeView && !codeView.fieldBox.hidden && codeView.fieldBox.contains(document.activeElement)) {
       codeView.closeField(true);
       return true;
     }
+    if (level === 'controls' && keyList?.onEscape()) return true;
     if (level === 'menu') return false;
     showMenu(true);
     return true;
@@ -739,8 +927,14 @@ export function createSettingsPanel(ctx, shell) {
   }
 
   // --------------------------------------------------------------- keys ---
+  const focusedView = () => {
+    const a = document.activeElement;
+    return a && win.list.contains(a) ? a.closest?.(`[${LINE}]`)?.__view || null : null;
+  };
   function onKey(e) {
     if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    // The key list handles its own keys.
+    if (level === 'controls') return;
     const t = e.target instanceof Element ? e.target : null;
     if (t && t.tagName === 'INPUT') return;
     const root = level === 'menu' ? menu : win.list;
@@ -755,14 +949,18 @@ export function createSettingsPanel(ctx, shell) {
       e.preventDefault();
       e.stopPropagation();
       view.step(e.key === 'ArrowRight' ? 1 : -1);
+    } else if ((e.key === 'Backspace' || e.key === 'Delete') && line?.__view) {
+      e.preventDefault();
+      e.stopPropagation();
+      resetRow(line.__view);
     }
   }
   page.el.addEventListener('keydown', onKey);
 
-  // The selected row says what it does: its line is written when it takes the focus.
+  // The selected row says what it does, in the tip, as it takes the focus.
   win.list.addEventListener('focusin', (e) => {
     const view = e.target instanceof Element ? e.target.closest(`[${LINE}]`)?.__view : null;
-    if (view) paintWhy(view);
+    if (view) sayRow(view);
   });
 
   // --------------------------------------------------------- the devices ---
@@ -778,12 +976,14 @@ export function createSettingsPanel(ctx, shell) {
   function syncAll() {
     for (const v of Object.values(rows)) {
       v.sync();
-      paintWhy(v);
+      paintReset(v);
     }
     const state = cats[level];
     if (state) paintVisible(state);
     refreshCrosshair();
     if (level === 'hud') paintHud();
+    const fv = focusedView();
+    if (fv) sayRow(fv);
   }
 
   const off = ctx.events.on(EV.SETTINGS_CHANGED, (p) => {
@@ -791,7 +991,8 @@ export function createSettingsPanel(ctx, shell) {
     const view = rows[p.key];
     if (view) {
       view.sync();
-      paintWhy(view);
+      paintReset(view);
+      if (focusedView() === view) sayRow(view);
     }
     if (CROSSHAIR_KEYS.includes(p.key)) refreshCrosshair();
     if (p.key === 'hudSize' && level === 'hud') paintHud();
@@ -800,29 +1001,50 @@ export function createSettingsPanel(ctx, shell) {
     if (state && (p.key === 'crosshairOutline' || p.key === 'crosshairDot')) paintVisible(state);
   });
 
+  // Pad Y puts the selected row back to its default (polled: core/input sends only the d-pad, A and B to menus).
+  let padResetDown = true;
+  function pollPadReset() {
+    let down = false;
+    try {
+      for (const p of globalThis.navigator?.getGamepads?.() || []) if (p?.buttons?.[PAD_RESET_BUTTON]?.pressed) down = true;
+    } catch {
+      down = false;
+    }
+    if (down && !padResetDown && level !== 'menu' && level !== 'controls') resetRow(focusedView());
+    padResetDown = down;
+  }
+
   return {
     el: page.el,
-    focusTarget: () => (level === 'menu' ? items.find((i) => i.dataset.id === lastCat) || items[0] : linesOf(win.list)[0] || page.column),
+    focusTarget: () => (level === 'menu' ? items.find((i) => i.dataset.id === lastCat) || items[0] : level === 'controls' && keyList ? keyList.first() : linesOf(win.list)[0] || page.column),
     show() {
       page.ground.show(ctx);
       disarm();
       paintDevices();
       lastCat = SETTINGS_CATEGORIES[0].id;
+      padResetDown = true;
       showMenu(false);
       syncAll();
+      prebuild();
     },
     hide() {
+      endDrags();
+      cancelPrebuild();
       page.ground.hide();
       disarm();
+      closeField(false, false);
       codeView?.closeField(false);
+      keyList?.hide();
     },
     update() {
+      // Pad Y is read only while a pad is known to be there (no getGamepads() call every frame otherwise).
+      if (devices.gamepad || ctx.input?.getDevice?.() === 'gamepad') pollPadReset();
       // In a match the HUD preview's clock follows the match, a few times a second.
       if (level !== 'hud' || !inMatch()) return;
       hudTick += 1;
       if (hudTick % 15 === 0) paintHud();
     },
-    /** Esc (pad B): back one level, or close the field the code is pasted in. */
+    /** Esc (pad B): back one level, or close the field a value or the code is typed in. */
     onEscape() {
       if (!stepBack()) return false;
       requestSound(page.column, 'back');
@@ -831,9 +1053,13 @@ export function createSettingsPanel(ctx, shell) {
     /** Dev and previews: open a category. */
     openCategory,
     dispose() {
+      endDrags();
+      document.removeEventListener?.('visibilitychange', onHidden);
+      cancelPrebuild();
       off();
       win.dispose();
       selection.dispose();
+      keyList?.dispose();
       page.ground.dispose();
       offPads();
     },

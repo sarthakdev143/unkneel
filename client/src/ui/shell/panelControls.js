@@ -1,38 +1,36 @@
-// Controls v3, "a gentle flow" (CONTRACT 9.12; gentle.js, gentle.css, settingsModel.js). It opens on
-// the eight keys most people need, at a glance (the gamepad's buttons beside them while a pad is
-// present), then two quiet lines: Customise keys and Hold or toggle. Customise keys shows one
-// category at a time, at most six rows; waiting for a key and a key that does two things are each one
-// line under the row.
+// Controls v3, "a gentle flow" (CONTRACT 9.12; gentle.js, gentle.css, settingsModel.js), after the
+// 2026-11-21 friction pass: one level, one list. Every key, grouped (Combat first, so Reload is the
+// third line; then Movement, Weapons, Interface), then Hold or toggle, then Reset to defaults. Each row
+// is one action with its two key slots; a click on a key waits for the next one. Settings' own Controls
+// category shows the same list (createKeyList).
 //
-// Rebinding: select a key (Left / Right walk the selected row's keys, + is an open second slot), press
-// Enter (pad A) or click it, then press a key, a mouse button or turn the wheel. Esc cancels,
-// Backspace or Delete clears it (also on a selected key without waiting). A key that already serves
-// another action is allowed: it turns brass on every row that has it, the selected row says what else
-// it does, and its categories carry a dot. Bindings live in the `bindings` setting and are applied by
-// ctx.input at once. Hold or toggle (moved here from Settings) writes its settings with UI_SET_SETTING.
+// Rebinding: a click on a key (or Enter / pad A on the selected row: Left / Right pick its key, + is an
+// open second slot), then a key, a mouse button or the wheel. Esc cancels, Backspace or Delete clears it
+// (also on a selected key without waiting). A key that already serves another action is allowed: it
+// turns brass on every row that has it, the tip says what else it does, and its groups carry a dot.
+// Bindings live in the `bindings` setting and are applied by ctx.input at once. Hold or toggle writes
+// its settings with UI_SET_SETTING. What a row does, and what just happened, is said in the page's
+// tip (under the list), so no row ever grows.
 
 import { EV } from '../../../../shared/events.js';
 import { h, setText, setClass, focusEl } from './dom.js';
 import { requestSound } from './controls.js';
-import { createGentlePage, menuItem, stepLine, linesOf, createWindow, createSelection, LINE, synthetic, padPresent, watchPads, keepInView } from './gentle.js';
-import { CONTROL_TABS, controlRows, capsOf, conflictTabs, summaryRows, HOLD_ROWS, stepValue, cycleValue, rowNote, formatValue } from './settingsModel.js';
+import { createGentlePage, stepLine, linesOf, createWindow, createSelection, LINE, synthetic, padPresent, watchPads } from './gentle.js';
+import { CONTROL_GROUPS, HOLD_GROUP, controlRows, capsOf, conflictGroups, HOLD_ROWS, stepValue, cycleValue, rowNote, formatValue, padButton } from './settingsModel.js';
 
-const HINT_REBIND = 'Select a key to change it, or + to add a second key.';
+const HINT_REBIND = 'Click a key to change it, or + to add a second one.';
 const HINT_LISTEN = 'A key, a mouse button or the wheel. Esc cancels, Backspace clears.';
 
-export function createControlsPanel(ctx, shell) {
+/**
+ * The key list: the groups, hold or toggle and the reset line, in a window that scrolls. It writes its
+ * lines into `page.say` (the page's tip) and handles its own keys (on its element).
+ * @param {any} ctx
+ * @param {any} shell
+ * @param {{say: (parts: any) => void}} page
+ */
+export function createKeyList(ctx, shell, page) {
   const get = (key) => ctx.settings?.get?.(key);
-  const inMatch = () => {
-    const s = ctx.app?.getState?.();
-    return s === 'preround' || s === 'live';
-  };
-  /** 'summary', 'custom' or 'hold'. */
-  let level = 'summary';
-  let tab = CONTROL_TABS[0].id;
-
-  const page = createGentlePage({ name: 'controls', label: 'Controls', onBack: back });
   const status = h('p.sh-gentle__sr', { 'aria-live': 'polite' });
-  page.column.append(status);
   let statusTimer = 0;
   function announce(text) {
     status.textContent = text;
@@ -42,76 +40,22 @@ export function createControlsPanel(ctx, shell) {
     }, 4000);
   }
 
-  // ------------------------------------------------------------ summary ---
-  const sumHead = h('span.sh-gentle__cap', { text: 'Default keys' });
-  const sumKeyCap = h('span.sh-gentle__cap.sh-gentle__cap--col', { text: 'Keyboard' });
-  const sumPadCap = h('span.sh-gentle__cap.sh-gentle__cap--col.sh-gentle__cap--pad', { text: 'Gamepad' });
-  const sumRows = h('div');
-  const sum = h('div.sh-gentle__sum', null, [h('div.sh-gentle__krow.sh-gentle__krow--head', null, [sumHead, sumKeyCap, sumPadCap]), sumRows]);
-  const customItem = menuItem('Customise keys', () => openCustom());
-  const holdItem = menuItem('Hold or toggle', () => openHold());
-  customItem.dataset.id = 'custom';
-  holdItem.dataset.id = 'hold';
-  for (const item of [customItem, holdItem]) {
-    item.addEventListener('pointermove', () => {
-      if (document.activeElement !== item) focusEl(item);
-    });
-  }
-  const sumMenu = h('nav.sh-gentle__menu.sh-gentle__menu--after', { 'aria-label': 'Controls' }, [customItem, holdItem]);
-  const summaryLevel = h('div.sh-gentle__level--scroll', { data: { level: 'summary' } }, [sum, h('hr.sh-gentle__rule.sh-gentle__sumrule'), sumMenu]);
-  // On a short screen the summary scrolls: the line with the focus stays in view.
-  keepInView(summaryLevel);
-
-  function paintSummary() {
-    const bindings = ctx.input?.getBindings?.() || [];
-    const pad = padPresent(ctx);
-    sumKeyCap.hidden = !pad;
-    sumPadCap.hidden = !pad;
-    if (bindings.length === 0) {
-      setText(sumHead, 'Key bindings are not available right now.');
-      sumRows.replaceChildren();
-      return;
-    }
-    const s = summaryRows(bindings);
-    setText(sumHead, s.isDefault ? 'Default keys' : 'Your keys');
-    sumRows.replaceChildren(
-      ...s.rows.map((r) =>
-        h('div.sh-gentle__krow', null, [
-          h('span.sh-gentle__label', { text: r.label }),
-          h('span.sh-gentle__kcol', null, [h('span.sh-gentle__keys', null, r.keys.map((k) => h('span.sh-gentle__key', { text: k })))]),
-          pad ? h('span.sh-gentle__pad', { text: r.pad }) : null,
-        ]),
-      ),
-    );
-  }
-
-  // ------------------------------------------------------- customise keys ---
-  const tabEls = CONTROL_TABS.map((t) => h('span.sh-gentle__tab', { data: { tab: t.id, sound: 'toggle' } }, [h('span', { text: t.label })]));
-  const tabDots = CONTROL_TABS.map(() => h('i', { hidden: true }));
-  tabEls.forEach((el, i) => el.append(tabDots[i]));
-  const tabsLine = h('button.sh-gentle__tabs', { type: 'button', [LINE]: '', role: 'tablist', 'aria-label': 'Control categories', data: { sound: 'toggle' } }, tabEls);
-  tabsLine.addEventListener('click', (e) => {
-    const t = e.target instanceof Element ? e.target.closest('[data-tab]') : null;
-    if (t) setTab(t.dataset.tab);
-    else setTab(CONTROL_TABS[(CONTROL_TABS.findIndex((c) => c.id === tab) + 1) % CONTROL_TABS.length].id);
-  });
-  tabsLine.__step = (dir) => {
-    const at = CONTROL_TABS.findIndex((c) => c.id === tab);
-    const next = CONTROL_TABS[Math.min(CONTROL_TABS.length - 1, Math.max(0, at + dir))].id;
-    if (next !== tab) {
-      setTab(next);
-      requestSound(tabsLine, 'toggle');
-    }
-  };
   const win = createWindow();
   const emptyNote = h('p.sh-gentle__empty', { text: 'Key bindings are not available right now.', hidden: true });
 
+  // ------------------------------------------------------------- groups ---
+  const groupHead = (label) => {
+    const dot = h('i', { hidden: true });
+    return { el: h('div.sh-gentle__group', { 'aria-hidden': 'true' }, [h('span', { text: label }), dot]), dot };
+  };
+  const heads = Object.fromEntries(CONTROL_GROUPS.map((g) => [g.id, groupHead(g.label)]));
+  const holdHead = groupHead(HOLD_GROUP.label);
+
   // Reset asks in the page, never in a browser dialog: the quiet line becomes "Reset all keys? Reset / Cancel".
-  const resetText = h('span', { text: 'Reset to defaults' });
+  const resetText = h('span', { text: 'Reset keys to defaults' });
   const resetYes = h('span.sh-gentle__act', { text: 'Reset', data: { answer: 'yes', sound: 'confirm' }, hidden: true });
   const resetNo = h('span.sh-gentle__act', { text: 'Cancel', data: { answer: 'no', sound: 'back' }, hidden: true });
-  const resetLine = h('button.sh-gentle__item.sh-gentle__item--quiet', { type: 'button', [LINE]: '', data: { id: 'reset', sound: 'click' } }, [resetText, h('span', { text: ' ' }), resetYes, resetNo]);
-  resetLine.style.gap = 'calc(16 * var(--u))';
+  const resetLine = h('button.sh-gentle__item.sh-gentle__item--quiet.sh-gentle__item--ask', { type: 'button', [LINE]: '', data: { id: 'reset', sound: 'click' } }, [resetText, resetYes, resetNo]);
   let asking = false;
   let answer = 0;
   const paintAnswer = () => {
@@ -121,11 +65,11 @@ export function createControlsPanel(ctx, shell) {
   function ask(on) {
     asking = on;
     answer = 0;
-    setText(resetText, on ? 'Reset all keys?' : 'Reset to defaults');
+    setText(resetText, on ? 'Reset all keys?' : 'Reset keys to defaults');
     resetYes.hidden = !on;
     resetNo.hidden = !on;
     resetLine.setAttribute('role', on ? 'alertdialog' : 'button');
-    resetLine.setAttribute('aria-label', on ? 'Reset all keys? Reset or Cancel' : 'Reset to defaults');
+    resetLine.setAttribute('aria-label', on ? 'Reset all keys? Reset or Cancel' : 'Reset keys to defaults');
     paintAnswer();
   }
   resetLine.addEventListener('click', (e) => {
@@ -133,6 +77,7 @@ export function createControlsPanel(ctx, shell) {
     if (!asking) {
       stopCapture();
       ask(true);
+      page.say('Your keys go back to the defaults. Hold or toggle is kept.');
       return;
     }
     const yes = t ? t.dataset.answer === 'yes' : answer === 0;
@@ -143,6 +88,7 @@ export function createControlsPanel(ctx, shell) {
       shell.toast('Keys are back to their defaults.', 'info');
       render();
     }
+    page.say('');
   });
   resetLine.__step = (dir) => {
     if (!asking) return;
@@ -153,31 +99,35 @@ export function createControlsPanel(ctx, shell) {
       requestSound(resetLine, 'hover');
     }
   };
+  resetLine.addEventListener('focusin', () => {
+    if (!asking) page.say('Every key back to the game’s defaults.');
+  });
   ask(false);
-  const customLevel = h('div', { data: { level: 'custom' } }, [tabsLine, h('div.sh-gentle__gap'), win.el, emptyNote, h('hr.sh-gentle__rule'), resetLine]);
+  const el = h('div.sh-gentle__keylist', { data: { level: 'keys' } }, [win.el, emptyNote, h('hr.sh-gentle__rule'), resetLine, status]);
 
-  /** Row views of the shown category, by row id. */
+  // --------------------------------------------------------------- rows ---
+  /** Row views by row id (the key rows; rebuilt when the actions change). */
   let views = {};
-  /** The row with the focus (its open slots show). */
+  /** The key row with the focus. */
   let selected = null;
   /** @type {null | {row: string, action: string, slot: number}} */
   let capture = null;
   let captureFrom = 0;
-  /** A line under a row after something happened to it: {row, html parts}. */
+  /** The tip after something happened to a row: {row, parts}. */
   let message = null;
-  let data = { tabs: {}, all: [] };
+  let data = { groups: {}, all: [] };
 
   function rowView(row) {
     const label = h('span.sh-gentle__label', { text: row.label });
     const keys = h('span.sh-gentle__keys');
-    const why = h('span.sh-gentle__why');
-    const el = h('button.sh-gentle__row', { type: 'button', [LINE]: '', data: { row: row.id, sound: 'click' }, 'aria-label': row.label }, [
-      h('span.sh-gentle__line', null, [label, h('span.sh-gentle__ctl', null, [keys])]),
-      why,
+    // The pad's fixed button, in quiet words before the keys, while a pad is present.
+    const pad = h('span.sh-gentle__pad');
+    const el = h('button.sh-gentle__row.sh-gentle__row--key', { type: 'button', [LINE]: '', data: { row: row.id, sound: 'click' }, 'aria-label': row.label }, [
+      h('span.sh-gentle__line', null, [label, h('span.sh-gentle__ctl', null, [pad, keys])]),
     ]);
-    const view = { el, keys, why, row, cur: 0, caps: [], pointerCap: -1 };
+    const view = { el, keys, pad, row, cur: 0, caps: [], pointerCap: -1 };
     el.__view = view;
-    // The key under the pointer is remembered before the row takes the focus (which redraws its keys).
+    // The key under the pointer is remembered before the row takes the focus.
     el.addEventListener('pointerdown', (e) => {
       const capEl = e.target instanceof Element ? e.target.closest('[data-cap]') : null;
       view.pointerCap = capEl ? Number(capEl.dataset.cap) : -1;
@@ -191,71 +141,81 @@ export function createControlsPanel(ctx, shell) {
   function paintRow(view) {
     const { row } = view;
     const isSel = selected === view;
+    setText(view.pad, padShown ? padButton(row) : '');
     if (row.fixed) {
       view.keys.replaceChildren(h('span.sh-gentle__key.sh-gentle__key--fixed', { text: row.fixed }));
       view.caps = [];
-      setText(view.why, row.note);
       return;
     }
-    // While it waits for a key, the row shows that slot and the keys it has, not its other open slots.
-    const waiting = capture && capture.row === row.id;
-    const caps = capsOf(row, { open: isSel }).filter((c) => !waiting || c.code || (c.action === capture.action && c.slot === capture.slot));
+    const caps = capsOf(row, { all: data.all });
     view.caps = caps;
     view.cur = Math.min(view.cur, Math.max(0, caps.length - 1));
-    const pair = row.actions.length > 1;
-    view.keys.className = `sh-gentle__keys${pair ? ' sh-gentle__keys--grid' : ''}`;
-    setClass(view.el, 'is-pair', pair && caps.some((c) => c.line > 0));
-    if (pair) view.keys.style.gridTemplateColumns = `repeat(${row.actions.length}, auto)`;
-    else view.keys.style.gridTemplateColumns = '';
     view.keys.replaceChildren(
       ...caps.map((c, i) => {
         const listening = capture && capture.row === row.id && capture.action === c.action && capture.slot === c.slot;
-        const cls = listening ? '.sh-gentle__key--listen' : !c.code ? '.sh-gentle__key--empty' : c.warn ? '.sh-gentle__key--warn' : '';
-        const text = listening ? 'Press a key…' : c.code ? c.key : c.slot === 0 && row.actions.find((a) => a.action === c.action).codes.length === 0 ? '—' : '+';
-        const cap = h(`span.sh-gentle__key${cls}${isSel && i === view.cur ? '.is-cur' : ''}`, { text, data: { cap: i }, title: capTitle(row, c) });
-        if (pair) cap.style.gridArea = `${c.line + 1} / ${c.col + 1}`;
-        return cap;
+        const cls = listening ? '.sh-gentle__key--listen' : !c.code ? (c.slot === 1 ? '.sh-gentle__key--open' : '.sh-gentle__key--empty') : c.warn ? '.sh-gentle__key--warn' : '';
+        const text = listening ? 'Press a key…' : c.code ? c.key : c.slot === 1 ? '+' : '—';
+        return h(`span.sh-gentle__key${cls}${isSel && i === view.cur ? '.is-cur' : ''}`, { text, data: { cap: i }, title: capTitle(c) });
       }),
     );
-    // The one line under it.
-    if (capture && capture.row === row.id) {
-      view.why.replaceChildren(h('span', { text: `${HINT_LISTEN} ` }), h('span.sh-gentle__act.sh-gentle__capact', { text: 'Cancel', data: { capact: 'cancel', sound: 'back' } }), h('span.sh-gentle__act.sh-gentle__capact', { text: 'Clear', data: { capact: 'clear', sound: 'click' } }));
-    } else if (message && message.row === row.id) {
-      view.why.replaceChildren(...message.parts.map((p) => (typeof p === 'string' ? document.createTextNode(p) : h('span.is-warn', { text: p.warn }))));
-    } else {
-      const warnCap = caps.find((c) => c.warn);
-      if (warnCap) {
-        const a = row.actions.find((x) => x.action === warnCap.action);
-        view.why.replaceChildren(h('span.is-warn', { text: warnCap.key }), document.createTextNode(` also triggers ${(a.alsoOn || []).join(', ')}.`));
-      } else setText(view.why, row.note || HINT_REBIND);
-    }
-    view.el.setAttribute('aria-description', caps.map((c) => `${c.label}: ${c.code ? c.key : 'none'}`).join(', '));
+    view.el.setAttribute('aria-description', caps.filter((c) => c.code).map((c) => `${c.label}: ${c.key}`).join(', ') || `${row.label}: no key`);
   }
 
-  function capTitle(row, c) {
+  function capTitle(c) {
     if (c.code) return `Change ${c.label} (${c.key})`;
     return c.slot === 1 ? `Add a second key for ${c.label}` : `Add a key for ${c.label}`;
   }
 
+  /** The tip for the selected key row: waiting, what just happened, a duplicate, or what the row does. */
+  function sayRow(view) {
+    if (!view) return;
+    const { row } = view;
+    if (capture && capture.row === row.id) {
+      page.say([
+        `${HINT_LISTEN} `,
+        h('span.sh-gentle__act.sh-gentle__capact', { text: 'Cancel', data: { capact: 'cancel', sound: 'back' }, onclick: () => { stopCapture(); render(); } }),
+        h('span.sh-gentle__act.sh-gentle__capact', { text: 'Clear', data: { capact: 'clear', sound: 'click' }, onclick: () => clearCapture() }),
+      ]);
+      return;
+    }
+    if (message && message.row === row.id) {
+      page.say(message.parts.map((p) => (typeof p === 'string' ? p : h('span.is-warn', { text: p.warn }))));
+      return;
+    }
+    const warnCap = view.caps.find((c) => c.warn);
+    if (warnCap) {
+      const a = row.actions.find((x) => x.action === warnCap.action);
+      page.say([h('span.is-warn', { text: warnCap.key }), ` also triggers ${(a.alsoOn || []).join(', ')}.`]);
+      return;
+    }
+    page.say(row.note || (row.fixed ? '' : HINT_REBIND));
+  }
+
+  /** Whether the pad's buttons show beside the keys (a pad connected, or driving). */
+  let padShown = false;
   function render() {
+    padShown = padPresent(ctx);
+    el.classList.toggle('has-pad', padShown);
     const bindings = ctx.input?.getBindings?.() || [];
-    data = { tabs: controlRows(bindings), all: bindings };
+    data = { groups: controlRows(bindings), all: bindings };
     const none = bindings.length === 0;
     emptyNote.hidden = !none;
     win.el.hidden = none;
-    const dots = conflictTabs(data.tabs);
-    CONTROL_TABS.forEach((t, i) => {
-      setClass(tabEls[i], 'is-pick', t.id === tab);
-      tabEls[i].setAttribute('aria-selected', String(t.id === tab));
-      tabDots[i].hidden = !dots.has(t.id);
-    });
-    const rows = data.tabs[tab] || [];
+    const dots = conflictGroups(data.groups);
+    for (const g of CONTROL_GROUPS) heads[g.id].dot.hidden = !dots.has(g.id);
+    const rows = CONTROL_GROUPS.flatMap((g) => data.groups[g.id] || []);
     const ids = rows.map((r) => r.id).join('|');
     if (ids !== Object.keys(views).join('|')) {
       const keep = selected ? selected.row.id : null;
       views = {};
       for (const r of rows) views[r.id] = rowView(r);
-      win.list.replaceChildren(...rows.map((r) => views[r.id].el));
+      const nodes = [];
+      for (const g of CONTROL_GROUPS) {
+        nodes.push(heads[g.id].el);
+        for (const r of data.groups[g.id] || []) nodes.push(views[r.id].el);
+      }
+      nodes.push(holdHead.el, ...holdViews.map((v) => v.el));
+      win.list.replaceChildren(...nodes);
       selected = keep && views[keep] ? views[keep] : null;
     }
     for (const r of rows) {
@@ -263,58 +223,24 @@ export function createControlsPanel(ctx, shell) {
       v.row = r;
       paintRow(v);
     }
+    for (const v of holdViews) v.sync();
     win.sync();
-    paintSummary();
-  }
-
-  function setTab(id) {
-    if (id === tab) return;
-    stopCapture();
-    message = null;
-    tab = id;
-    views = {};
-    selected = null;
-    render();
-    win.reset();
+    if (selected) sayRow(selected);
   }
 
   function moveCursor(view, dir) {
     if (!view.caps.length) return;
-    const c = view.caps[view.cur];
-    // Left / Right stay on the cap's line.
-    const same = view.caps.map((x, i) => [x, i]).filter(([x]) => x.line === c.line);
-    const at = same.findIndex(([, i]) => i === view.cur);
-    const next = same[Math.min(same.length - 1, Math.max(0, at + dir))];
-    if (next && next[1] !== view.cur) {
-      view.cur = next[1];
+    const next = Math.min(view.caps.length - 1, Math.max(0, view.cur + dir));
+    if (next !== view.cur) {
+      view.cur = next;
       paintRow(view);
       requestSound(view.el, 'hover');
     }
   }
-  /** Up / Down inside a row of two lines of keys; false when the row has no line that way. */
-  function moveLine(view, dir) {
-    if (!view.caps.length) return false;
-    const c = view.caps[view.cur];
-    const target = view.caps.findIndex((x) => x.line === c.line + dir && x.col === c.col);
-    if (target < 0) return false;
-    view.cur = target;
-    paintRow(view);
-    requestSound(view.el, 'hover');
-    return true;
-  }
 
   function onRowClick(view, e) {
-    const capEl = e.target instanceof Element ? e.target.closest('[data-cap]') : null;
-    const act = e.target instanceof Element ? e.target.closest('[data-capact]') : null;
-    if (act && capture) {
-      if (act.dataset.capact === 'clear') clearCapture();
-      else {
-        stopCapture();
-        render();
-      }
-      return;
-    }
     if (view.row.fixed) return;
+    const capEl = e.target instanceof Element ? e.target.closest('[data-cap]') : null;
     // A pointer picks the key it is on (a press beside the keys only selects the row); Enter and
     // pad A (a click with no detail) take the key the arrows stand on.
     if (e.detail > 0) {
@@ -342,7 +268,7 @@ export function createControlsPanel(ctx, shell) {
   function labelOf(action) {
     return data.all.find((b) => b.action === action)?.label || action;
   }
-  function say(row, parts, aria) {
+  function said(row, parts, aria) {
     message = { row, parts };
     announce(aria || parts.map((p) => (typeof p === 'string' ? p : p.warn)).join(''));
   }
@@ -352,15 +278,15 @@ export function createControlsPanel(ctx, shell) {
     const { row, action, slot } = capture;
     stopCapture();
     if (!ctx.input?.isBindableCode?.(code)) {
-      say(row, ['That key is reserved.']);
+      said(row, ['That key is reserved.']);
       render();
       return;
     }
     const also = ctx.input.setBinding(action, slot, code) || [];
     const key = ctx.input.keyLabel(code);
-    if (code === 'ControlLeft' || code === 'ControlRight') say(row, [`${key} bound. Careful: Ctrl + W closes the browser tab.`]);
-    else if (also.length > 0) say(row, [{ warn: key }, ` now also triggers ${also.map(labelOf).join(', ')}.`]);
-    else say(row, [`${labelOf(action)}: ${key}.`]);
+    if (code === 'ControlLeft' || code === 'ControlRight') said(row, [`${key} bound. Careful: Ctrl + W closes the browser tab.`]);
+    else if (also.length > 0) said(row, [{ warn: key }, ` now also triggers ${also.map(labelOf).join(', ')}.`]);
+    else said(row, [`${labelOf(action)}: ${key}.`]);
     render();
   }
 
@@ -369,11 +295,11 @@ export function createControlsPanel(ctx, shell) {
     const { row, action, slot } = capture;
     stopCapture();
     ctx.input?.clearBinding?.(action, slot);
-    say(row, [`${labelOf(action)} cleared.`]);
+    said(row, [`${labelOf(action)} cleared.`]);
     render();
   }
 
-  function onKey(e) {
+  function onCaptureKey(e) {
     if (!capture) return;
     // A pad's d-pad or B (core/input sends them as keys): never bound, it navigates instead.
     if (synthetic(e)) {
@@ -399,7 +325,7 @@ export function createControlsPanel(ctx, shell) {
   }
   function onMouse(e) {
     if (!capture || performance.now() - captureFrom < 120) return;
-    // Cancel and Clear under the row are pressed, not bound.
+    // Cancel and Clear in the tip are pressed, not bound.
     if (e.target instanceof Element && e.target.closest('[data-capact]')) return;
     e.preventDefault();
     e.stopPropagation();
@@ -420,31 +346,38 @@ export function createControlsPanel(ctx, shell) {
     message = null;
     capture = { row: view.row.id, action: c.action, slot: c.slot };
     captureFrom = performance.now();
-    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('keydown', onCaptureKey, true);
     window.addEventListener('mousedown', onMouse, true);
     window.addEventListener('wheel', onWheel, { capture: true, passive: false });
     window.addEventListener('contextmenu', onContext, true);
     paintRow(view);
+    sayRow(view);
     announce(`${c.label}: press a key.`);
   }
   function stopCapture() {
     if (!capture) return;
     capture = null;
-    window.removeEventListener('keydown', onKey, true);
+    window.removeEventListener('keydown', onCaptureKey, true);
     window.removeEventListener('mousedown', onMouse, true);
     window.removeEventListener('wheel', onWheel, { capture: true });
     window.removeEventListener('contextmenu', onContext, true);
   }
 
-  // The selected row (the focus) is known at once; it shows its open slots and its line when
-  // createSelection says so: at once for keys and the pad, after the press for a pointer (adding a
-  // + slot would move the key under it before its click).
+  // The selected row (the focus) says what it does in the tip at once. Its key cursor is painted when
+  // createSelection says so: at once for keys and the pad, after the press for a pointer (redrawing
+  // the keys under a press would move the key pressed, and the browser would drop its click).
   win.list.addEventListener('focusin', (e) => {
-    const view = e.target instanceof Element ? e.target.closest(`[${LINE}]`)?.__view : null;
-    if (!view || view === selected) return;
+    const line = e.target instanceof Element ? e.target.closest(`[${LINE}]`) : null;
+    const view = line?.__view;
+    if (!view) {
+      if (line?.__say) line.__say();
+      return;
+    }
+    if (view === selected) return;
     selected = view;
     view.cur = view.pointerCap >= 0 ? view.pointerCap : 0;
     if (message && message.row !== view.row.id) message = null;
+    sayRow(view);
   });
   win.list.addEventListener('focusout', (e) => {
     const to = e.relatedTarget instanceof Element ? e.relatedTarget : null;
@@ -464,10 +397,8 @@ export function createControlsPanel(ctx, shell) {
   // ------------------------------------------------------- hold or toggle ---
   const holdViews = HOLD_ROWS.map((def) => {
     const opts = def.options.map((o, i) => h('span.sh-gentle__opt', { text: o.label, data: { pick: i, sound: 'toggle' } }));
-    const why = h('span.sh-gentle__why');
     const row = h('button.sh-gentle__row', { type: 'button', [LINE]: '', role: 'radiogroup', 'aria-label': def.label, data: { key: def.key, sound: 'toggle' } }, [
       h('span.sh-gentle__line', null, [h('span.sh-gentle__label', { text: def.label }), h('span.sh-gentle__ctl', null, [h('span.sh-gentle__opts', null, opts)])]),
-      why,
     ]);
     const view = {
       key: def.key,
@@ -476,9 +407,10 @@ export function createControlsPanel(ctx, shell) {
         const v = get(def.key);
         def.options.forEach((o, i) => setClass(opts[i], 'is-pick', o.value === v));
         row.setAttribute('aria-valuetext', formatValue(def, v));
-        setText(why, rowNote(def.key, get));
+        if (document.activeElement === row) page.say(rowNote(def.key, get));
       },
     };
+    row.__say = () => page.say(rowNote(def.key, get));
     row.__step = (dir) => {
       const next = stepValue(def, get(def.key), dir);
       if (next !== get(def.key)) {
@@ -496,78 +428,20 @@ export function createControlsPanel(ctx, shell) {
     });
     return view;
   });
-  const holdList = h('div', null, holdViews.map((v) => v.el));
-  const holdSelection = createSelection(holdList);
-  const holdLevel = h('div.sh-gentle__level--scroll', { data: { level: 'hold' } }, [holdList]);
-  keepInView(holdLevel);
-
-  // --------------------------------------------------------------- levels ---
-  function showSummary(focusOn) {
-    stopCapture();
-    ask(false);
-    message = null;
-    level = 'summary';
-    page.setHead(page.homeKicker(inMatch()), 'Controls');
-    paintSummary();
-    page.setLevel(summaryLevel);
-    for (const i of [customItem, holdItem]) delete i.dataset.navFirst;
-    const item = focusOn === 'hold' ? holdItem : customItem;
-    item.dataset.navFirst = '';
-    if (focusOn) focusEl(item);
-  }
-  function openCustom() {
-    level = 'custom';
-    page.setHead('Controls', 'Customise keys');
-    page.setLevel(customLevel);
-    render();
-    win.reset();
-    const first = linesOf(win.list)[0] || tabsLine;
-    focusEl(first);
-  }
-  function openHold() {
-    level = 'hold';
-    page.setHead('Controls', 'Hold or toggle');
-    for (const v of holdViews) v.sync();
-    page.setLevel(holdLevel);
-    focusEl(holdViews[0].el);
-  }
-
-  /** Esc, pad B and the foot: stop waiting, close the question, or one level up; false at the top. */
-  function stepBack() {
-    if (asking) {
-      ask(false);
-      focusEl(resetLine);
-      return true;
-    }
-    if (capture) {
-      stopCapture();
-      render();
-      return true;
-    }
-    if (level === 'summary') return false;
-    showSummary(level === 'hold' ? 'hold' : 'custom');
-    return true;
-  }
-  function back() {
-    if (!stepBack()) shell.closePanel(true);
-  }
 
   // ----------------------------------------------------------------- keys ---
-  function rootOf() {
-    return level === 'summary' ? sumMenu : level === 'hold' ? holdList : customLevel;
-  }
-  page.el.addEventListener('keydown', (e) => {
+  el.addEventListener('keydown', (e) => {
     if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
     const t = e.target instanceof Element ? e.target : null;
-    const root = rootOf();
-    const line = t && root.contains(t) ? t.closest(`[${LINE}]`) : null;
+    const line = t && el.contains(t) ? t.closest(`[${LINE}]`) : null;
     if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
       e.preventDefault();
       e.stopPropagation();
-      const dir = e.key === 'ArrowDown' ? 1 : -1;
-      if (line?.__view && line.__view.caps && moveLine(line.__view, dir)) return;
-      if (asking && line === resetLine) ask(false);
-      stepLine(root, line, dir);
+      if (asking && line === resetLine) {
+        ask(false);
+        page.say('');
+      }
+      stepLine(el, line, e.key === 'ArrowDown' ? 1 : -1);
     } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       if (!line?.__step) return;
       e.preventDefault();
@@ -579,58 +453,111 @@ export function createControlsPanel(ctx, shell) {
       const c = view.caps[view.cur];
       if (!c || !c.code) return;
       e.preventDefault();
+      e.stopPropagation();
       ctx.input?.clearBinding?.(c.action, c.slot);
-      say(view.row.id, [`${c.key} removed from ${c.label}.`]);
+      said(view.row.id, [`${c.key} removed from ${c.label}.`]);
       render();
     }
   });
 
-  // ------------------------------------------------------------- devices ---
-  // The gamepad column comes and goes with the pad.
-  const offPads = watchPads(() => level === 'summary' && paintSummary());
+  // The pad's buttons come and go with the pad.
+  const offPads = watchPads(() => el.isConnected && !capture && render());
 
   const off = ctx.events.on(EV.SETTINGS_CHANGED, (p) => {
-    if (!p || !page.el.isConnected) return;
+    if (!p || !el.isConnected) return;
     if (p.key === 'bindings' && !capture) render();
     const hv = holdViews.find((v) => v.key === p.key);
     if (hv) hv.sync();
   });
 
   return {
-    el: page.el,
-    focusTarget: () => (level === 'summary' ? customItem : linesOf(rootOf())[0] || page.column),
+    el,
+    /** The first line: Fire, at the top of Combat. */
+    first: () => linesOf(win.list)[0] || resetLine,
+    /** Builds the rows ahead of a visit (in idle time), so showing the list only repaints them. */
+    prepare() {
+      if (Object.keys(views).length === 0) render();
+    },
+    /** A visit: the rows as the keys are now (built if they are not yet), the list at its top. */
     show() {
-      page.ground.show(ctx);
+      stopCapture();
+      ask(false);
+      message = null;
       status.textContent = '';
-      tab = CONTROL_TABS[0].id;
-      views = {};
       selected = null;
-      showSummary(null);
+      render();
+      win.reset();
     },
     hide() {
-      page.ground.hide();
       stopCapture();
       ask(false);
     },
-    /** Esc (pad B): stop waiting for a key, close the reset question, or back one level. */
+    /** Esc (pad B): stop waiting for a key or close the reset question; false when there is neither. */
+    onEscape() {
+      if (asking) {
+        ask(false);
+        page.say('');
+        focusEl(resetLine);
+        return true;
+      }
+      if (capture) {
+        stopCapture();
+        render();
+        return true;
+      }
+      return false;
+    },
+    /** Dev and tests: the row of an action. */
+    row: (id) => views[id]?.el || null,
+    dispose() {
+      stopCapture();
+      clearTimeout(statusTimer);
+      off();
+      offPads();
+      win.dispose();
+      selection.dispose();
+    },
+  };
+}
+
+export function createControlsPanel(ctx, shell) {
+  const inMatch = () => {
+    const s = ctx.app?.getState?.();
+    return s === 'preround' || s === 'live';
+  };
+  const page = createGentlePage({ name: 'controls', label: 'Controls', onBack: back });
+  const list = createKeyList(ctx, shell, page);
+
+  /** Esc, pad B and the foot: stop waiting or close the question first; false at the top. */
+  function stepBack() {
+    return list.onEscape();
+  }
+  function back() {
+    if (!stepBack()) shell.closePanel(true);
+  }
+
+  return {
+    el: page.el,
+    focusTarget: () => list.first(),
+    show() {
+      page.ground.show(ctx);
+      page.setHead(page.homeKicker(inMatch()), 'Controls');
+      page.setLevel(list.el);
+      list.show();
+    },
+    hide() {
+      page.ground.hide();
+      list.hide();
+    },
+    /** Esc (pad B): stop waiting for a key or close the reset question; else the shell closes the page. */
     onEscape() {
       if (!stepBack()) return false;
       requestSound(page.column, 'back');
       return true;
     },
-    /** Dev and previews: open a level. */
-    openCustom,
-    openHold,
-    setTab,
     dispose() {
-      stopCapture();
-      clearTimeout(statusTimer);
-      off();
-      win.dispose();
-      selection.dispose();
-      holdSelection.dispose();
+      list.dispose();
       page.ground.dispose();
-      offPads();
     },
   };
 }

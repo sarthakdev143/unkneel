@@ -76,3 +76,53 @@ test('the tunnel process gets the server priority; a refusal is said once, not a
   assert.equal(lines.length, 1);
   assert.match(lines[0], /EPERM/);
 });
+
+/** Runs one request through the generated Worker; every fetch it makes is recorded, not sent. */
+async function forward(path, { method = 'GET', headers = {} } = {}) {
+  const origin = 'https://brave-otter-nine.trycloudflare.com';
+  const worker = (await import(`data:text/javascript;base64,${Buffer.from(workerSource(origin)).toString('base64')}`)).default;
+  const sent = [];
+  const realFetch = globalThis.fetch;
+  const realRewriter = globalThis.HTMLRewriter;
+  globalThis.fetch = async (target, init) => {
+    sent.push({ url: new URL(String(target)), init });
+    return new Response('from the tunnel', { headers: { 'Content-Type': 'text/plain' } });
+  };
+  globalThis.HTMLRewriter = class {
+    on() {
+      return this;
+    }
+    transform(res) {
+      return res;
+    }
+  };
+  try {
+    const res = await worker.fetch(new Request(`https://unkneel.pages.dev${path}`, { method, headers: { Cookie: 'bl_session=secret', ...headers } }));
+    return { res, sent, origin };
+  } finally {
+    globalThis.fetch = realFetch;
+    globalThis.HTMLRewriter = realRewriter;
+  }
+}
+
+test('no path sends a request (or the player\'s cookie) anywhere but the tunnel', async () => {
+  // "//host/x" is a protocol-relative reference: resolved against the tunnel it named another host
+  // (2026-11-22: https://unkneel.pages.dev//example.com/ served example.com). A backslash is a
+  // slash to the URL parser, so "/\host" is the same request.
+  for (const path of ['//evil.example/x', '//evil.example', '//evil.example/?q=1', '/\\evil.example', '/\\\\evil.example/x', '\\\\evil.example', '//127.0.0.1:3000/x']) {
+    const { res, sent } = await forward(path);
+    assert.equal(sent.length, 0, `${path} was forwarded to ${sent[0]?.url}`);
+    assert.equal(res.status, 404, path);
+    assert.equal(res.headers.get('Cache-Control'), 'no-store', path);
+  }
+  // Encoded slashes and a URL inside the path stay paths on the tunnel (the game server 404s them).
+  for (const [path, expected] of [['/%2F%2Fevil.example', '/%2F%2Fevil.example'], ['/https://evil.example/x', '/https://evil.example/x'],
+    ['/assets/main-AAAA1111.js?v=1', '/assets/main-AAAA1111.js'], ['/', '/'], ['/r/ABCD2345', '/r/ABCD2345']]) {
+    const { sent, origin } = await forward(path);
+    assert.equal(sent.length, 1, path);
+    assert.equal(sent[0].url.origin, origin, path);
+    assert.equal(sent[0].url.pathname, expected, path);
+  }
+  const query = await forward('/?room=ABCD&x=//evil.example');
+  assert.equal(query.sent[0].url.href, 'https://brave-otter-nine.trycloudflare.com/?room=ABCD&x=//evil.example');
+});
