@@ -337,16 +337,9 @@
   cursor: pointer;
   pointer-events: auto;
 }
-/* The key in brackets, quieter than the words: "[L] Change loadout". */
+/* The key in brackets (hud.css), quieter than the words: "[L] CHANGE LOADOUT". */
 .hud-death__loadout .hud-key {
   color: var(--hud-text-3);
-  text-transform: none;
-}
-.hud-death__loadout .hud-key::before {
-  content: '[';
-}
-.hud-death__loadout .hud-key::after {
-  content: ']';
 }
 .hud-death__loadout:hover,
 .hud-death__loadout:focus-visible {
@@ -382,7 +375,7 @@
   --edge: #c9a66b;
 }
 /* The mouse captured, or a pad: no cursor reaches a button, so the line is the key's prompt and
-   nothing that looks clickable: no frame, no pointer; the key in a hairline cap, then LOADOUT. */
+   nothing that looks clickable: no frame, no pointer; the key as every key hint shows it, "[L] LOADOUT". */
 .hud-death__loadout.is-prompt {
   padding-left: 0;
   pointer-events: none;
@@ -392,13 +385,7 @@
   display: none;
 }
 .hud-death__loadout.is-prompt .hud-key {
-  padding: 0 calc(var(--hud-px) * 6);
-  border: 1px solid var(--hud-text-3);
   color: var(--hud-text);
-}
-.hud-death__loadout.is-prompt .hud-key::before,
-.hud-death__loadout.is-prompt .hud-key::after {
-  content: none;
 }
 .hud-death__next {
   overflow: hidden;

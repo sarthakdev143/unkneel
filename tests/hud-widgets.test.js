@@ -730,15 +730,42 @@ test('status line: waiting, announcements, sweeps; pre-round splash and countdow
   h.emit(EV.ANNOUNCE, { code: ANNOUNCE.LEAD_TAKEN, team: 1, id: 0, relation: 'friendly' });
   assert.equal(title(), 'Your team has taken the lead');
   assert.ok(h.has('hud-status', 'is-friendly') && h.has('hud-status', 'is-plain'));
+  // Newer news of the same kind replaces the line at once (the lead changed again).
   h.emit(EV.ANNOUNCE, { code: ANNOUNCE.LEAD_TAKEN, team: 2, id: 0, relation: 'hostile' });
   assert.equal(title(), 'Enemy team has taken the lead');
+  // One line at a time: the others wait their turn, in order.
   h.emit(EV.ANNOUNCE, { code: ANNOUNCE.ONE_MINUTE, team: 0, id: 0, relation: 'neutral' });
-  assert.equal(title(), 'One minute remaining');
   h.emit(EV.SWEEP, { playerId: 4, team: 2, until: 0, friendly: false });
-  assert.equal(title(), 'Enemy recon sweep');
-  assert.ok(h.has('hud-status', 'is-hostile') && !h.has('hud-status', 'is-plain'));
-  h.frames(300);
-  assert.equal(title(), '', 'a line times out');
+  assert.equal(title(), 'Enemy team has taken the lead', 'not replaced by another kind');
+  const seen = [];
+  let frames = 0;
+  let longest = 0;
+  for (let run = 0; frames < 600; frames++) {
+    const t = title();
+    if (t && seen.at(-1) !== t) {
+      seen.push(t);
+      run = 0;
+    }
+    if (t) longest = Math.max(longest, ++run);
+    if (!t && seen.length === 3) break;
+    h.frames(1);
+  }
+  assert.deepEqual(seen, ['Enemy team has taken the lead', 'One minute remaining', 'Enemy recon sweep']);
+  assert.ok(longest * 16 <= 2000 + 32, `each line lasts 2.0 s at most (${longest * 16} ms)`);
+  assert.equal(title(), '', 'and the line is clear afterwards');
+  h.emit(EV.ANNOUNCE, { code: ANNOUNCE.TIED, team: 0, id: 0, relation: 'neutral' });
+  assert.equal(title(), 'Scores tied', 'never "Scores level"');
+  // A flood: at most two wait; stale ones (over 4 s) are dropped, never shown late.
+  for (const code of [ANNOUNCE.LEAD_TAKEN, ANNOUNCE.ONE_MINUTE, ANNOUNCE.NEAR_VICTORY]) h.emit(EV.ANNOUNCE, { code, team: 2, id: 0, relation: 'hostile' });
+  h.emit(EV.SWEEP, { playerId: 4, team: 2, until: 0, friendly: false });
+  const flood = [];
+  for (let i = 0; i < 600; i++) {
+    const t = title();
+    if (t && flood.at(-1) !== t) flood.push(t);
+    h.frames(1);
+  }
+  assert.ok(flood.length <= 3, `the line under way and at most two queued: ${flood.join(' > ')}`);
+  assert.equal(title(), '');
 
   h.env.appState = 'preround';
   h.game.phase = PHASE.LOADING;
@@ -885,7 +912,7 @@ test('loadout hints follow the binding: an unbound loadout shows no key cap, and
   // No bindings to ask (previews, mocks): the default L. The mouse is captured: the death card's
   // line is the key's prompt.
   phase(PHASE.PREROUND, 'preround');
-  assert.equal(preHint(), 'L Change loadout');
+  assert.equal(preHint(), 'L Loadout', 'the pre-round hint: [L] LOADOUT');
   phase(PHASE.LIVE, 'live');
   die();
   assert.equal(deathButton(), 'L Loadout');
@@ -894,7 +921,7 @@ test('loadout hints follow the binding: an unbound loadout shows no key cap, and
   const keys = { loadout: 'K' };
   h.ctx.input.keyFor = (action) => keys[action] ?? '';
   phase(PHASE.PREROUND, 'preround');
-  assert.equal(preHint(), 'K Change loadout');
+  assert.equal(preHint(), 'K Loadout');
   assert.ok(!preCap().classList.contains('is-unbound'));
   // × removed it: no cap, and the pre-round line says where the loadout still is. A change of the
   // bindings is picked up at once, not at the next phase.
@@ -1777,7 +1804,7 @@ test('A6: on touch the pre-round loadout line has no key cap and says where the 
   assert.equal(h.dom.textOf(h.el('hud-pre__hint')), 'Change loadout from the pause menu');
   device = 'kbm';
   h.frames(1);
-  assert.equal(h.dom.textOf(h.el('hud-pre__hint')), 'L Change loadout', 'the mouse is back: so is the key');
+  assert.equal(h.dom.textOf(h.el('hud-pre__hint')), 'L Loadout', 'the mouse is back: so is the key');
   // With the touch layer up the line would sit on the weapon cluster (bottom centre): it goes, and
   // the controls card names the pause button as the way to the loadout.
   assert.match(hudCss('hudTouch.css'), /\.hud-root\.is-touch \.hud-pre__hint\s*\{[^}]*display:\s*none/);
@@ -2092,19 +2119,28 @@ test('top centre: the status line never reaches the compass bearing, at any HUD 
   const sides = box('hud.css', '.hud-score__num') + n('hud.css', '.hud-score__side', 'row-gap') + 4; // the hairline, 2 px (4 px at 4K)
   const score = Math.max(clock, sides);
   const bearing = n('hud.css', '.hud-top', 'top') + score + n('hud.css', '.hud-top', 'gap') + n('hud.css', '.hud-compass__read', 'top') + box('hud.css', '.hud-compass__read');
+  // Polish 1: the announcements are one compact line right under the compass (the score bar's
+  // stack), not a 760 px band over the top-centre sightline: small type, its own width, at most 420.
   const status = hudRule('hudStatus.css', '.hud-status');
-  const top = status.match(/top:\s*max\(18\.5%, calc\(var\(--hud-px\) \* ([\d.]+)\)\)/);
-  assert.ok(top, 'the status line stands at 18.5%, or under the stack when the stack is taller');
+  const top = status.match(/top:\s*calc\(var\(--hud-px\) \* ([\d.]+)\)/);
+  assert.ok(top, 'the status line stands right under the top stack, in --hud-px');
+  assert.doesNotMatch(status, /18\.5%/, 'no longer at a share of the height (lower on a tall screen)');
   const pad = Number(status.match(/padding:\s*calc\(var\(--hud-px\) \* ([\d.]+)\)/)[1]);
+  const maxW = Number(status.match(/max-width:\s*calc\(var\(--hud-px\) \* ([\d.]+)\)/)[1]);
+  assert.ok(maxW <= 420, `compact: at most 420 px wide at Medium (${maxW})`);
+  assert.doesNotMatch(status, /(?:^|;|\s)width:\s*calc\(var\(--hud-px\) \* 760\)/, 'never the old full band');
+  const title = box('hudStatus.css', '.hud-status__title');
   for (const [w, h] of [[1366, 768], [1366, 650], [1280, 720], [1920, 1080], [3840, 2160], [1024, 600], [844, 390], [568, 320]]) {
     for (const [name, s] of Object.entries(HUD_SIZE_SCALE)) {
       const u = hudScaleFor(w, h) * s;
-      const text = Math.max(0.185 * h, Number(top[1]) * u) + pad * u;
+      const text = (Number(top[1]) + pad) * u;
       assert.ok(text >= bearing * u + 4, `${w} x ${h} ${name}: the status text starts at ${text.toFixed(1)}, the bearing ends at ${(bearing * u).toFixed(1)}`);
+      // Clear of the aim point: the whole line ends in the upper third, well above the crosshair.
+      const bottom = (Number(top[1]) + 2 * pad) * u + title;
+      if (h >= 600) assert.ok(bottom <= h / 3 - 16, `${w} x ${h} ${name}: the line ends at ${bottom.toFixed(1)}, above the upper third's edge (${(h / 3).toFixed(0)})`);
     }
   }
-  // On a laptop at Medium nothing moves: the status line keeps its 18.5%.
-  assert.ok(Number(top[1]) * hudScaleFor(1366, 768) <= 0.185 * 768, 'at 1366 x 768 Medium the status line is where it always was');
+  assert.match(hudRule('hudStatus.css', '.hud-status__title'), /font-size:\s*var\(--bl-size-label\)/, 'small type: the label size');
 });
 
 test('around the aim point nothing crosses the damage ring at any HUD size: the hints inside it, the score popup and the medal outside', async () => {

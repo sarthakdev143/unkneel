@@ -44,7 +44,7 @@ export const ACTIONS = Object.freeze(
     { action: 'scoreboard', label: 'Scoreboard', group: 'ui' },
     { action: 'chat_all', label: 'Chat (all)', group: 'ui' },
     { action: 'chat_team', label: 'Chat (team)', group: 'ui' },
-    { action: 'loadout', label: 'Loadout', group: 'ui', note: 'while dead or before the round' },
+    { action: 'loadout', label: 'Loadout', group: 'ui', note: 'while dead or before the match starts' },
     { action: 'mute', label: 'Mute sound', group: 'ui' },
   ].map((a) => Object.freeze(a)),
 );

@@ -5,6 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as nodeModule from 'node:module';
+import { readFileSync } from 'node:fs';
 import { EV, createEventBus } from '../shared/events.js';
 import { installDom, textOf } from './support/v3dom.js';
 
@@ -137,6 +138,43 @@ test('idle: the removal says why; the warning goes with the match', opts, () => 
     go('postmatch');
     assert.equal(overlay.querySelector('.sh-idle').classList.contains('is-on'), false, 'the match ended: no warning over the Debrief');
   });
+});
+
+// ---------------------------------------------------------------- key hints ---
+const sheet = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+/** Every declaration block whose selector list names `selector`. */
+function blocks(css, selector) {
+  const out = [];
+  for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) if (m[1].split(',').map((s) => s.trim().replace(/\s+/g, ' ')).includes(selector)) out.push(m[2]);
+  return out;
+}
+
+test('key hints: one style everywhere outside Settings and Controls, "[ESC] BACK" (the key in brackets, capitals)', () => {
+  // The shell's feet and hint rows: no rule keeps a key in mixed case ("[Esc]").
+  for (const [rel, sel] of [
+    ['client/src/ui/shell/v3.css', '.sh-v3__foot > b'],
+    ['client/src/ui/shell/v3.css', '.sh-v3__keys > b'],
+    ['client/src/ui/shell/lobby.css', '.sh-lobby__hints .sh-hint .bl-kbd'],
+    ['client/src/ui/shell/pause.css', '.sh-pause__foot .sh-hint .bl-kbd'],
+  ]) {
+    const found = blocks(sheet(rel), sel);
+    assert.ok(found.length > 0, `${rel}: ${sel}`);
+    for (const b of found) assert.doesNotMatch(b, /text-transform:\s*none/, `${sel}: the key in capitals like Settings' [ESC]`);
+  }
+  assert.match(blocks(sheet('client/src/ui/shell/v3.css'), '.sh-v3__foot')[0], /text-transform:\s*uppercase/);
+  // The HUD: every key in brackets, capitals; the death card's prompt is no boxed cap.
+  const hud = sheet('client/src/ui/hud/hud.css');
+  assert.match(blocks(hud, '.hud-key::before').join(''), /content:\s*'\['/);
+  assert.match(blocks(hud, '.hud-key::after').join(''), /content:\s*'\]'/);
+  assert.match(blocks(hud, '.hud-key')[0], /text-transform:\s*uppercase/);
+  const panels = sheet('client/src/ui/hud/hudPanels.css');
+  for (const sel of ['.hud-death__loadout .hud-key', '.hud-death__loadout.is-prompt .hud-key']) for (const b of blocks(panels, sel)) {
+    assert.doesNotMatch(b, /text-transform:\s*none|border:/, `${sel}: the same key as everywhere`);
+  }
+  for (const sel of ['.hud-death__loadout.is-prompt .hud-key::before', '.hud-death__loadout.is-prompt .hud-key::after']) assert.equal(blocks(panels, sel).length, 0, `${sel}: the brackets stay`);
+  // The words: the Profile's foot is the v3 foot, "[Esc]" in its source, capitals on screen.
+  const v3 = readFileSync(new URL('../client/src/ui/shell/v3.js', import.meta.url), 'utf8');
+  assert.match(v3, /h\('b', \{ text: '\[Esc\]' \}\)/);
 });
 
 test('idleSeconds: whole seconds left, rounded up, at least 1', opts, () => {

@@ -3,7 +3,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ROOM_CODE_LENGTH, TEAM, TEAM_NAMES, SCORE } from '../shared/constants.js';
+import { ROOM_CODE_LENGTH, TEAM, TEAM_NAMES, SCORE, ASSIST_MIN_DAMAGE } from '../shared/constants.js';
 import { normalizeRoomCode } from '../shared/protocol.js';
 import { WEAPONS, WEAPON_IDS, EQUIPMENT, TACTICAL_IDS, LETHAL_ID } from '../shared/weapons.js';
 import {
@@ -406,10 +406,23 @@ test('copy: tips are real sentences that agree with the catalogue, every setting
   // Numbers the tips quote come from shared/, so a balance change shows up here.
   const fuse = TIPS.find((t) => /fuse/.test(t));
   assert.ok(fuse && fuse.includes(String(EQUIPMENT.frag.fuse)), `the frag fuse tip must quote ${EQUIPMENT.frag.fuse} s`);
-  const headshot = TIPS.find((t) => /head is worth/.test(t));
-  assert.ok(headshot && headshot.includes(String(SCORE.HEADSHOT)), `the headshot tip must quote ${SCORE.HEADSHOT} points`);
+  // Polish 1: "a kill to the head is worth 25 extra points" beside "first to 50 kills" read as a
+  // contradiction. The bonus is to the scoreboard's score; the match counts kills (or confirms), and a
+  // headshot kill is still one kill. No tip says "points", and none speaks of rounds (there are none).
+  const headshot = TIPS.find((t) => /headshot kill adds/i.test(t));
+  assert.ok(headshot && headshot.includes(String(SCORE.HEADSHOT)), `the headshot tip must quote ${SCORE.HEADSHOT}`);
+  assert.match(headshot, /score/i, 'the bonus is score');
+  assert.match(headshot, /not to the kill count/, 'and says the kill count is untouched');
   const assist = TIPS.find((t) => /^Assists count/.test(t));
-  assert.ok(assist && assist.includes(String(SCORE.ASSIST)), `the assist tip must quote ${SCORE.ASSIST} points`);
+  assert.ok(assist && assist.includes(String(SCORE.ASSIST)), `the assist tip must quote ${SCORE.ASSIST}`);
+  assert.ok(assist.includes(String(ASSIST_MIN_DAMAGE)), `and the ${ASSIST_MIN_DAMAGE} damage it takes`);
+  assert.doesNotMatch(assist, /teammate/, 'a free-for-all has assists too: whoever finishes the kill');
+  for (const tip of TIPS) {
+    assert.doesNotMatch(tip, /\bpoints?\b/i, `score, not points (the match counts kills): ${tip}`);
+    assert.doesNotMatch(tip, /before the round|round (starts|begins)/i, `team deathmatch has no rounds: ${tip}`);
+  }
+  const loadout = TIPS.find((t) => /loadout/i.test(t));
+  assert.match(loadout, /while dead or before the match starts/, 'when L opens the loadout (the HUD\'s rule)');
   for (const key of ['sensitivity', 'adsSensitivity', 'invertY', 'adsToggle', 'crouchToggle', 'fov', 'quality', 'showFps', 'showPing', 'hudSize', 'volMaster', 'volEffects', 'volAmbience', 'volMusic', 'volUi', 'muted', 'soundCheck',
     'crosshairPreview', 'crosshairStyle', 'crosshairColor', 'crosshairSize', 'crosshairThickness', 'crosshairGap', 'crosshairDynamic', 'crosshairOutline',
     'crosshairOutlineOpacity', 'crosshairDot', 'crosshairDotSize', 'crosshairOpacity', 'crosshairHitColor', 'crosshairCode', 'scopeSurround']) {

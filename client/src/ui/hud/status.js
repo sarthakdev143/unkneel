@@ -1,13 +1,25 @@
 // The status line (announcements, Recon Sweep, WAITING FOR PLAYERS), the
 // pre-round block (team splash, match terms, countdown) and the
 // click-to-play prompt ("Click to resume" once the match has been paused).
+//
+// The status line is one compact line right under the compass (polish 1: a full-width band over the
+// top-centre sightline read as a template): small type, short words, at most LINE_MS on screen, one
+// at a time. Newer news of the same kind (the lead changed again) replaces the line at once; another
+// kind waits its turn (at most QUEUE_MAX wait, and one that waited STALE_MS is dropped, never shown
+// late). WAITING FOR PLAYERS is held for the LOADING phase and never waits behind a timed line.
 
 import { EV } from '../../../../shared/events.js';
 import { ANNOUNCE, PHASE, TEAM, TEAM_NAMES } from '../../../../shared/constants.js';
 import { h, textCell, intCell, flag, variant, pulse, boundKey } from './util.js';
 import { createGlyph } from './glyphs.js';
 
-const ENTER = [{ opacity: 0, transform: 'translate3d(0,8px,0)' }, { opacity: 1, transform: 'translate3d(0,0,0)' }];
+const ENTER = [{ opacity: 0, transform: 'translate3d(0,6px,0)' }, { opacity: 1, transform: 'translate3d(0,0,0)' }];
+/** A timed line's longest stay (the brief: 2.0 s or less). */
+export const LINE_MS = 2000;
+/** Lines of other kinds that may wait behind the one on screen. */
+export const QUEUE_MAX = 2;
+/** A waiting line older than this is dropped: news shown late is wrong news. */
+export const STALE_MS = 5000;
 const TEAM_CLASS = ['is-solo', 'is-alpha', 'is-bravo'];
 
 /** Pre-round terms. Gun Game ends on a knife-rung kill, not the score-limit number. */
@@ -33,19 +45,47 @@ export function createStatus(hud) {
   const lineEnter = pulse(line, ENTER, { duration: 200 });
   let lineUntil = 0;
   let waiting = false;
+  /** The kind of the line on screen ('' for none), and the timed lines waiting their turn. */
+  let lineKind = '';
+  /** @type {Array<{kind: string, title: string, sub: string, tone: string, ms: number, at: number}>} */
+  const queue = [];
   let lastKeyPhase = -1;
   let lastKeyDevice = '';
 
-  function show(title, sub, tone, ms) {
+  function show(title, sub, tone, ms, kind = '') {
     setTitle(title);
     setSub(sub || '');
-    // A title on its own closes up: no rule over an empty line.
+    // A title on its own: no separator, no empty second half.
     setPlain(!sub);
     setTone(tone || '');
     setLineOn(true);
     lineEnter.play();
-    lineUntil = hud.now() + ms;
+    lineUntil = ms > 0 ? hud.now() + Math.min(ms, LINE_MS) : 0;
+    lineKind = kind;
     waiting = false;
+  }
+  /** A timed announcement of one kind: now if the line is free or shows that kind, else in turn. */
+  function announce(kind, title, sub, tone, ms = LINE_MS) {
+    const item = { kind, title, sub: sub || '', tone: tone || '', ms: Math.min(ms, LINE_MS), at: hud.now() };
+    if (waiting) return;
+    if (lineUntil === 0 || lineKind === kind) {
+      show(item.title, item.sub, item.tone, item.ms, kind);
+      return;
+    }
+    const same = queue.findIndex((q) => q.kind === kind);
+    if (same >= 0) queue[same] = item;
+    else {
+      queue.push(item);
+      if (queue.length > QUEUE_MAX) queue.shift();
+    }
+  }
+  /** The next waiting line that is still news, or null. */
+  function nextLine(now) {
+    while (queue.length > 0) {
+      const item = queue.shift();
+      if (now - item.at <= STALE_MS) return item;
+    }
+    return null;
   }
 
   // -------------------------------------------------------------- pre-round ---
@@ -60,7 +100,7 @@ export function createStatus(hud) {
   const countEl = h('span', 'hud-pre__num', countWrap);
   const loadout = h('div', 'hud-pre__hint', lower);
   const loadoutKey = h('span', 'hud-key', loadout, 'L');
-  const loadoutLabel = h('span', null, loadout, 'Change loadout');
+  const loadoutLabel = h('span', null, loadout, 'Loadout');
   // No key bound to the loadout: no cap, and the line says where the loadout still is.
   const setLoadoutUnbound = flag(loadoutKey, 'is-unbound');
   const setLoadoutHidden = flag(loadout, 'is-hidden');
@@ -120,35 +160,35 @@ export function createStatus(hud) {
         announceLive();
         break;
       case ANNOUNCE.ONE_MINUTE:
-        show('One minute remaining', '', 'is-accent', 3200);
+        announce('clock', 'One minute remaining', '', 'is-accent');
         break;
       case ANNOUNCE.LEAD_TAKEN:
-        show(`${who} ${have} taken the lead`, '', friendly ? 'is-friendly' : 'is-hostile', 3200);
+        announce('lead', `${who} ${have} taken the lead`, '', friendly ? 'is-friendly' : 'is-hostile');
         break;
       case ANNOUNCE.LEAD_LOST:
         // The subject is the side that held the lead and lost it.
-        if (hostile) show(p.id ? 'You have taken the lead' : 'Your team has taken the lead', '', 'is-friendly', 3200);
-        else show(p.id ? 'You lost the lead' : 'Your team lost the lead', '', 'is-hostile', 3200);
+        if (hostile) announce('lead', p.id ? 'You have taken the lead' : 'Your team has taken the lead', '', 'is-friendly');
+        else announce('lead', p.id ? 'You lost the lead' : 'Your team lost the lead', '', 'is-hostile');
         break;
       case ANNOUNCE.NEAR_VICTORY:
-        if (friendly) show('Victory within reach', 'Hold the line', 'is-friendly', 3600);
-        else show(`${who} is close to victory`, 'Stop them', 'is-hostile', 3600);
+        if (friendly) announce('near', 'Victory within reach', '', 'is-friendly');
+        else announce('near', `${who} is close to victory`, '', 'is-hostile');
         break;
       case ANNOUNCE.TIED:
-        show('Scores level', '', '', 2800);
+        announce('lead', 'Scores tied', '', '');
         break;
       default:
     }
   });
   hud.on(EV.SWEEP, (p) => {
-    if (p.friendly) show('Recon sweep online', 'Enemy positions on the minimap', 'is-friendly', 3600);
-    else show('Enemy recon sweep', 'Your position is exposed', 'is-hostile', 3600);
+    if (p.friendly) announce('sweep', 'Recon sweep online', 'Enemies on your map', 'is-friendly');
+    else announce('sweep', 'Enemy recon sweep', 'You are on their map', 'is-hostile');
   });
   hud.on(EV.LOADOUT_CHANGED, (p) => {
-    if (p.pending && hud.isShown() && hud.S.alive) show('Loadout saved', 'Applies at your next spawn', '', 2600);
+    if (p.pending && hud.isShown() && hud.S.alive) announce('loadout', 'Loadout saved', 'Next spawn', '');
   });
   hud.on(EV.COUNTDOWN, (p) => {
-    if (p.final && p.seconds === 10) show('Ten seconds', '', 'is-hostile', 1800);
+    if (p.final && p.seconds === 10) announce('clock', 'Ten seconds', '', 'is-hostile', 1800);
   });
 
   let liveShownFor = -1;
@@ -158,7 +198,7 @@ export function createStatus(hud) {
     if (id === liveShownFor) return;
     liveShownFor = id;
     const sub = !match ? '' : match.mode === 'gungame' ? 'First kill with the knife wins' : match.mode === 'killconfirmed' ? `First to ${match.scoreLimit} confirms` : `First to ${match.scoreLimit} kills`;
-    show('Match live', sub, 'is-accent', 2600);
+    announce('live', 'Match live', sub, 'is-accent');
   }
   // A key rebound or removed in Controls (the pause menu works during the pre-round): read it again.
   hud.on(EV.SETTINGS_CHANGED, (p) => {
@@ -174,12 +214,12 @@ export function createStatus(hud) {
     const match = game.getMatch();
     liveShownFor = match ? match.matchId : 0;
     if (hud.ctx.params?.offline) {
-      show('Practice range', 'Shoot the targets; your tally is under the map', '', 3600);
+      announce('join', 'Practice range', 'Your tally is under the map', '');
       return;
     }
     const team = game.getTeamOf(game.getLocalId());
     const label = match && match.mode === 'gungame' ? 'Gun Game' : team === TEAM.NONE ? 'Free-for-all' : `Team ${TEAM_NAMES[team]}`;
-    show(label, 'Match in progress', team === TEAM.NONE ? '' : 'is-friendly', 3200);
+    announce('join', label, 'Match in progress', team === TEAM.NONE ? '' : 'is-friendly');
   });
 
   return {
@@ -194,18 +234,26 @@ export function createStatus(hud) {
         const key = S.device === 'touch' ? '' : boundKey(hud.ctx, 'loadout', 'L');
         loadoutKey.textContent = key;
         setLoadoutUnbound(key === '');
-        loadoutLabel.textContent = key === '' ? 'Change loadout from the pause menu' : 'Change loadout';
+        loadoutLabel.textContent = key === '' ? 'Change loadout from the pause menu' : 'Loadout';
       }
       // Status line: WAITING FOR PLAYERS holds while the phase is LOADING; anything else times out.
       if (S.phase === PHASE.LOADING) {
         if (!waiting) {
-          show('Waiting for players', 'The match starts when everyone has loaded', '', 0);
+          queue.length = 0;
+          show('Waiting for players', 'Starts when everyone has loaded', '', 0, 'wait');
           waiting = true;
         }
-      } else if (waiting || (lineUntil !== 0 && S.now >= lineUntil)) {
+      } else if (waiting) {
         waiting = false;
         lineUntil = 0;
+        lineKind = '';
         setLineOn(false);
+      } else if (lineUntil !== 0 && S.now >= lineUntil) {
+        lineUntil = 0;
+        lineKind = '';
+        const next = nextLine(S.now);
+        if (next) show(next.title, next.sub, next.tone, next.ms, next.kind);
+        else setLineOn(false);
       }
 
       // Pre-round: the team splash and match terms above the crosshair, the countdown and the
@@ -241,6 +289,8 @@ export function createStatus(hud) {
     reset() {
       setLineOn(false);
       lineUntil = 0;
+      lineKind = '';
+      queue.length = 0;
       waiting = false;
       preMatch = -1;
       setCount(-1);

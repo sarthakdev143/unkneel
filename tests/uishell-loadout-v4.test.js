@@ -427,10 +427,11 @@ test('the death card door to the board reads as a button at first sight: a frame
   assert.match(before[1], /border:\s*1px solid var\(--edge\)/);
   assert.match(before[1], /clip-path:\s*polygon\(var\(--notch\) 0, 100% 0, 100% 100%, 0 100%, 0 var\(--notch\)\)/);
   assert.match(sheet, /\.hud-death__loadout\s*\{[^}]*--notch:\s*calc\(var\(--hud-px\) \* 10\)/);
-  // With the mouse captured (or a pad) it is a key prompt: no frame, no pointer, the key in a cap.
+  // With the mouse captured (or a pad) it is a key prompt: no frame, no pointer, the key as every key
+  // hint shows one, "[L] LOADOUT" (polish 1: one key style everywhere; no boxed cap).
   assert.match(sheet, /\.hud-death__loadout\.is-prompt\s*\{[^}]*pointer-events:\s*none/);
   assert.match(sheet, /\.hud-death__loadout\.is-prompt::before\s*\{[^}]*display:\s*none/);
-  assert.match(sheet, /\.hud-death__loadout\.is-prompt \.hud-key\s*\{[^}]*border:\s*1px solid/);
+  assert.doesNotMatch(sheet, /\.hud-death__loadout\.is-prompt \.hud-key\s*\{[^}]*border:\s*1px solid/);
 });
 
 test('arsenal while dead (the respawn held): a card goes out, then the board closes by the click (the spawn follows); a tab only switches; the line says so', opts, async () => {

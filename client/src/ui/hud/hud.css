@@ -198,6 +198,13 @@
   color: var(--hud-text-3);
   text-shadow: var(--hud-shadow);
 }
+/* The key hint's one style, as in the shell and Settings: the key in brackets, "[R] RELOAD". */
+.hud-key::before {
+  content: '[';
+}
+.hud-key::after {
+  content: ']';
+}
 /* An action with no key (removed in Controls): no key, its place kept so rows stay aligned. */
 .hud-key.is-unbound {
   visibility: hidden;
