@@ -43,6 +43,8 @@ const SIGNIN_REST = 'Keep your progress on any device.';
 const GUEST_LINE = 'Playing as a guest. Progress is saved on this device.';
 const PROFILE_CAPTION = 'Your level, unlocks, challenges and card.';
 
+const ARROW_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+
 /** The wordmark: the name in bold, widely tracked capitals. */
 export function wordmark(cls = '') {
   return h(`div.sh-wordmark${cls ? `.${cls}` : ''}`, { role: 'img', 'aria-label': GAME_NAME }, [h('span.sh-wordmark__type', { 'aria-hidden': 'true', text: GAME_NAME })]);
@@ -151,7 +153,9 @@ export function createMenuScreen(ctx, shell) {
   const profileBtn = h('button.sh-mi.sh-me__card.sh-card--card_basic', { type: 'button', 'aria-label': 'Profile', title: PROFILE_CAPTION, data: { id: 'profile', sound: 'click', caption: PROFILE_CAPTION } }, [initial]);
   armClick(profileBtn, () => shell.openPanel('profile'));
   // In reading order (and Tab order): the name, the card beside it, then what is under the name.
-  const me = h('section.sh-menu__me.sh-block', { style: '--sh-i: 1', 'aria-label': 'Your profile', data: { nav: 'v' } }, [
+  // The screen walks it with the arrows itself (below): the callsign is its first stop, and Up from
+  // it must leave too, which a keys.js group cannot do for its first control.
+  const me = h('section.sh-menu__me.sh-block', { style: '--sh-i: 1', 'aria-label': 'Your profile' }, [
     h('div.sh-me__name', null, [callsign]),
     profileBtn,
     h('div.sh-me__txt', null, [line, bar, xpRow, nameHint, guestLine, signin]),
@@ -393,6 +397,8 @@ export function createMenuScreen(ctx, shell) {
     quick.dataset.caption = note || PLAY_SUB;
     quick.title = note || PLAY_SUB;
     setText(playSub, note || PLAY_SUB);
+    // Why PLAY waits stays on screen at every height (a finger has no tooltip).
+    setClass(playSub, 'is-waiting', !!note);
   }
 
   function paintMe(profile) {
@@ -457,20 +463,36 @@ export function createMenuScreen(ctx, shell) {
   // Right from the list goes to the player's corner (its card, Profile), Left from the corner's
   // buttons back to the line the list had. keys.js leaves Left / Right alone here (no row of
   // its own); a gamepad's d-pad arrives as the same keys. The callsign keeps Left / Right for
-  // its caret.
+  // its caret. Up / Down walk the corner (the callsign, the card, the sign-in door), and both
+  // leave the callsign: Down to the card, Up back to the list (nothing is above it).
   el.addEventListener('keydown', (e) => {
-    if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (!ARROW_KEYS.has(e.key) || e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
     const target = e.target;
-    if (!target || target.tagName === 'INPUT') return;
+    if (!target) return;
     let next = null;
-    if (e.key === 'ArrowRight' && list.contains(target)) next = profileBtn;
-    else if (e.key === 'ArrowLeft' && me.contains(target)) next = backToList();
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      if (!me.contains(target)) return;
+      const stops = [callsign, profileBtn, signin].filter((b) => !b.disabled && !b.classList.contains('is-hidden'));
+      const at = stops.indexOf(target);
+      if (at < 0) return;
+      next = e.key === 'ArrowDown' ? stops[at + 1] || null : at > 0 ? stops[at - 1] : backToList();
+      if (!next) {
+        e.preventDefault();
+        return;
+      }
+    } else {
+      if (target.tagName === 'INPUT') return;
+      if (e.key === 'ArrowRight' && list.contains(target)) next = profileBtn;
+      else if (e.key === 'ArrowLeft' && me.contains(target)) next = backToList();
+    }
     if (!next) return;
     e.preventDefault();
     e.stopPropagation();
     focusEl(next);
     shell.sound('hover');
-  });
+    // Capture phase: the callsign keeps its keys from bubbling (CONTRACT 10.4), and Up / Down must
+    // still leave it.
+  }, true);
 
   const offs = [
     // Settings, Controls, Profile or Loadout over the menu: its flyover pauses under them.

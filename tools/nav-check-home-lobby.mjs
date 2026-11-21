@@ -106,6 +106,12 @@ check('PAD: d-pad Down leaves the callsign', (await active()) === 'profile', awa
 await focus('.sh-mid__callsign');
 await pad('Escape');
 check('PAD: B in the callsign goes back to the list', (await active()) === 'practice', await active());
+await focus('.sh-mid__callsign');
+await press('ArrowUp');
+check('Home: Up leaves the callsign too (back to the list)', (await active()) === 'practice', await active());
+await focus('.sh-mid__callsign');
+await pad('ArrowUp');
+check('PAD: d-pad Up leaves the callsign', (await active()) === 'practice', await active());
 await focus('.sh-mi[data-id="play"]');
 const tabs = [];
 for (let i = 0; i < 8; i++) {
@@ -116,11 +122,19 @@ check('Home: Tab follows the screen (the list, then the name and the card)', tab
 check('Home: still on Home (nothing was pressed by the walk)', (await state()) === 'menu');
 
 // ----------------------------------------------------------------- lobby ---
+// Enter held on Private room through the round trip: its auto-repeat must not press START.
 await focus('.sh-mi[data-id="private"]');
-await padA();
+await page.keyboard.down('Enter');
 await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'lobby', null, { timeout: 30000 });
 await sleep(900);
 check('Lobby: the room opens on START MATCH', (await active()) === 'Start match', await active());
+for (let i = 0; i < 4; i++) {
+  await page.keyboard.down('Enter'); // already down: Playwright sends it with repeat set
+  await sleep(120);
+}
+await page.keyboard.up('Enter');
+await sleep(600);
+check('Lobby: an Enter held from Home (auto-repeat) never starts the match', (await state()) === 'lobby' && (await active()) === 'Start match', `${await state()} / ${await active()}`);
 await press('ArrowUp');
 check('Lobby: Up from START reaches Copy invite link', (await active()) === 'Copy invite link', await active());
 await press('ArrowDown');
@@ -167,6 +181,9 @@ check('Lobby: Down through the teams reaches the chat field', (await active()) =
 await page.keyboard.type('gg');
 await press('ArrowLeft');
 check('Lobby: Left in the chat field is its caret', (await active()) === 'Chat message', await active());
+await pad('ArrowDown');
+check('PAD: d-pad Down leaves the chat field for its send key', (await active()) === 'Send message', await active());
+await pad('ArrowUp');
 await pad('ArrowUp');
 check('PAD: d-pad Up leaves the chat field', (await active()) !== 'Chat message', await active());
 await focus('.sh-chat__field');

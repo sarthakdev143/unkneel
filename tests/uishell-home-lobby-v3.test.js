@@ -515,6 +515,10 @@ test('home keys and pad: Right reaches the card (Profile), Left and Esc come bac
     dom.press('ArrowDown');
     assert.equal(name(dom), 'profile', 'Down leaves the callsign');
     callsign.focus();
+    const upOut = dom.press('ArrowUp');
+    assert.equal(upOut.defaultPrevented, true);
+    assert.equal(name(dom), 'practice', 'Up leaves the callsign too: back to the line the list had');
+    callsign.focus();
     dom.press('Escape');
     assert.equal(name(dom), 'practice', 'Esc leaves the callsign for the list');
     // A press on the card opens the profile.
@@ -529,7 +533,6 @@ test('home: who you are top right (level, title, streak, the XP hairline, the ne
   const profile = { ...GUEST, xp: totalXpFor(14) + 500, supporter: true };
   await withScreen(homeFixture({ profile }), ({ screen }) => {
     const me = one(screen.el, 'sh-menu__me');
-    assert.equal(me.dataset.nav, 'v');
     assert.deepEqual(me.children.map((c) => c.className.split(' ')[0]), ['sh-me__name', 'sh-mi', 'sh-me__txt'], 'the name, the card beside it, then the lines (reading and Tab order)');
     assert.equal(textOf(one(me, 'sh-me__level')), 'Level 14');
     assert.equal(textOf(one(me, 'sh-me__title')), 'Guest');
@@ -725,6 +728,10 @@ test('lobby keys and pad: the room opens on START; Up reaches the invite link; R
     for (let i = 0; i < 20 && dom.doc.activeElement !== field; i++) dom.press('ArrowDown');
     focused(dom, field, 'the chat field is at the end of the right side\'s walk');
     assert.equal(dom.press('ArrowLeft').defaultPrevented, false, 'its caret keeps Left');
+    dom.press('ArrowDown');
+    assert.equal(name(dom), 'Send message', 'Down leaves it for its send key');
+    dom.press('ArrowUp');
+    focused(dom, field, 'Up from the send key: the field again');
     dom.press('ArrowUp');
     assert.ok(dom.doc.activeElement !== field, 'Up leaves it');
     field.focus();
@@ -867,6 +874,79 @@ test('lobby teams: hairline lists, your team friendly and theirs hostile, JOIN <
 });
 
 // ------------------------------------------------------------------- CSS ---
+test('lobby: a held Enter (auto-repeat from Home\'s Private room) never presses the room\'s action; a fresh press does', opts, async () => {
+  await withScreen(lobbyFixture(), ({ dom, sent }) => {
+    assert.equal(name(dom), 'Start match');
+    const starts = () => sent.filter(([ev]) => ev === EV.UI_START_MATCH).length;
+    for (let i = 0; i < 5; i++) assert.equal(dom.press('Enter', { repeat: true }).defaultPrevented, true, 'a repeat is swallowed');
+    dom.press(' ', { repeat: true });
+    assert.equal(starts(), 0, 'Enter held through the round trip starts nothing');
+    dom.press('Enter');
+    assert.equal(starts(), 1, 'a fresh press after the room shows starts the match');
+  });
+  await withScreen(lobbyFixture({ host: false }), ({ dom, sent }) => {
+    assert.equal(name(dom), 'Ready up');
+    dom.press('Enter', { repeat: true });
+    assert.equal(sent.filter(([ev]) => ev === EV.UI_SET_READY).length, 0, 'READY too');
+    dom.press('Enter');
+    assert.deepEqual(sent.at(-1), [EV.UI_SET_READY, { ready: true }]);
+  });
+  await withScreen(lobbyFixture({ host: false, ending: true, sittingOut: true }), ({ dom, sent }) => {
+    dom.press('Enter', { repeat: true });
+    assert.equal(sent.filter(([ev]) => ev === EV.UI_PLAY_AGAIN).length, 0, 'and JOIN MATCH');
+  });
+});
+
+test('home: PLAY, Private room and Join with code wait for the server, and say so under PLAY at every height', opts, async () => {
+  await withScreen(homeFixture({ status: 'connecting' }), ({ screen }) => {
+    for (const id of ['play', 'private', 'join']) assert.equal(item(screen, id).disabled, true, `${id} waits`);
+    assert.equal(one(screen.el, 'sh-menu__code').disabled, true, 'the code field too');
+    assert.equal(item(screen, 'practice').disabled, false);
+    const sub = one(screen.el, 'sh-menu__playsub');
+    assert.ok(sub.classList.contains('is-waiting'), 'the line says why PLAY waits');
+  });
+  await withScreen(homeFixture(), ({ screen, dom, sent }) => {
+    for (const id of ['play', 'private', 'join']) assert.equal(item(screen, id).disabled, false, `${id} is open`);
+    assert.equal(one(screen.el, 'sh-menu__playsub').classList.contains('is-waiting'), false);
+    item(screen, 'private').focus();
+    dom.press('Enter');
+    assert.equal(sent.at(-1)[0], EV.UI_CREATE_ROOM);
+    screen.update();
+    // While the request is out, the rooms wait for its answer and the line says so.
+    assert.equal(item(screen, 'private').disabled, true);
+    assert.equal(item(screen, 'play').disabled, true);
+    assert.equal(textOf(one(screen.el, 'sh-menu__playsub')), 'Contacting the server.');
+  });
+  // A finger has no tooltip: on a phone held sideways the waiting line stays, one line.
+  const menu = css('client/src/ui/shell/menu.css');
+  const short = menu.slice(menu.indexOf('@media (max-height: 520px)'));
+  assert.match(short, /\.sh-menu__playsub\.is-waiting\s*\{[^}]*display:\s*block/);
+});
+
+test('lobby chat: Enter in the field sends to the room and clears it; an empty one sends nothing; the send key sends too', opts, async () => {
+  await withScreen(lobbyFixture(), ({ screen, dom, events }) => {
+    const chats = [];
+    events.on(EV.UI_CHAT_SEND, (p) => chats.push(p));
+    const field = one(screen.el, 'sh-chat__field');
+    field.focus();
+    field.value = '   ';
+    dom.press('Enter');
+    assert.deepEqual(chats, [], 'nothing to send');
+    field.value = 'first to 50, sort your loadouts';
+    dom.press('Enter');
+    assert.deepEqual(chats, [{ text: 'first to 50, sort your loadouts', team: false }]);
+    assert.equal(field.value, '', 'the field is cleared');
+    field.value = 'gg';
+    one(screen.el, 'sh-chat__send').click();
+    assert.deepEqual(chats.at(-1), { text: 'gg', team: false });
+    // A line from the room shows in the log, the empty note goes.
+    events.emit(EV.CHAT, { from: 2, name: 'Rook', text: 'ready', teamOnly: false, relation: 'hostile' });
+    const lines = all(screen.el, 'sh-chat__line');
+    assert.equal(textOf(lines.at(-1)), 'Rookready');
+    assert.equal(all(screen.el, 'sh-chat__empty').length, 0);
+  });
+});
+
 test('the gentle language: no plates, no rounded tiles, no teal, no white slab, no glass; one brass tick; motion by transform and opacity', () => {
   for (const rel of ['client/src/ui/shell/menu.css', 'client/src/ui/shell/lobby.css', 'client/src/ui/shell/lobbyRoster.css']) {
     const sheet = css(rel);

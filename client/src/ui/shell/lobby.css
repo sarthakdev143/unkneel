@@ -603,6 +603,11 @@
   text-transform: none;
   color: var(--sh-l-ink-3);
   cursor: pointer;
+  outline: 0;
+}
+.sh-chat__send:focus,
+.sh-chat__send:hover {
+  color: var(--sh-l-accent);
 }
 
 /* ---------------------------------------------------------------- foot -- */

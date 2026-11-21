@@ -234,6 +234,23 @@ export function createLobbyScreen(ctx, shell) {
   let meReady = false;
   // Sitting the room's match out (the public requeue was cancelled, I5): join it whenever.
   const join = item('Join match', () => emit(EV.UI_PLAY_AGAIN, { name: ctx.settings.get('callsign') || ctx.game.getPlayerName(ctx.game.getLocalId()) || '' }), { cls: 'sh-lobby__join', sound: 'confirm' }).el;
+  // The room opens with the focus on its action, so an Enter held on Home's Private room through
+  // the round trip would auto-repeat into START and begin an empty match: on these three a key
+  // counts only as a fresh press (a repeat is swallowed, Space too, on its keyup). A pad's A clicks
+  // on its press edge only (core/input.js), so it never repeats.
+  let swallowSpace = false;
+  for (const b of [start, readyBtn, join]) {
+    b.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      if (e.key === ' ') swallowSpace = !!e.repeat;
+      if (e.repeat) e.preventDefault();
+    });
+    b.addEventListener('keyup', (e) => {
+      if (e.key !== ' ' || !swallowSpace) return;
+      swallowSpace = false;
+      e.preventDefault();
+    });
+  }
   // The room's readiness, under its action: the line, a tick a seat, the count.
   const statusLine = h('div.sh-lobby__status');
   const seats = h('span.sh-lobby__seats', { 'aria-hidden': 'true' });
@@ -341,8 +358,9 @@ export function createLobbyScreen(ctx, shell) {
     chatField.value = '';
   };
   const chatField = textField({ cls: 'sh-chat__field', maxLength: CHAT_MAX, placeholder: 'Message the room', label: 'Chat message', onEnter: send });
-  // The key cap sends for a finger; the keys send with Enter in the field, so it is no stop of its own.
-  const sendBtn = h('button.sh-chat__send', { type: 'button', title: 'Send message', 'aria-label': 'Send message', tabindex: -1, onclick: send, text: '[Enter]' });
+  // The key cap sends (a finger taps it, the keys press Enter in the field); it is the stop Down
+  // leaves the field for, so the d-pad leaves the field both ways.
+  const sendBtn = h('button.sh-chat__send', { type: 'button', title: 'Send message', 'aria-label': 'Send message', onclick: send, text: '[Enter]' });
   const chat = h('section.sh-lobby__chat', { 'aria-label': 'Room chat' }, [chatLog, h('div.sh-chat__entry', null, [chatField, sendBtn])]);
   function addChat(p) {
     chatEmpty.remove();

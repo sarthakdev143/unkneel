@@ -810,6 +810,16 @@
   .sh-menu__daily {
     display: none;
   }
+  /* Except when it says why PLAY waits: one quiet line (a finger has no tooltip). */
+  .sh-menu__playsub.is-waiting {
+    display: block;
+    margin: calc(2 * var(--u)) 0 calc(2 * var(--u)) calc(18 * var(--u));
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--bl-size-label);
+    line-height: var(--bl-leading-line);
+  }
   .sh-menu__list {
     margin-top: 0;
   }

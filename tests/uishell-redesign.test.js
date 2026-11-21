@@ -612,7 +612,8 @@ test('menu keys: the open code field is a stop of the list, Esc (B) leaves it, a
   const src = read('client/src/ui/shell/screenMenu.js');
   assert.doesNotMatch(src, /code\.tabIndex = -1/, 'never out of the walk: a field the arrows cannot leave traps a pad');
   assert.match(src, /h\('nav\.sh-menu__list', \{[^}]*data: \{ nav: 'v' \}/, 'the list is one Up / Down walk');
-  assert.match(src, /h\('section\.sh-menu__me\.sh-block', \{[^}]*data: \{ nav: 'v' \}/, 'and so is the corner');
+  assert.match(src, /stops\[at \+ 1\] \|\| null : at > 0 \? stops\[at - 1\] : backToList\(\)/, 'the screen walks the corner: Up from the callsign leaves for the list');
+  assert.match(src, /shell\.sound\('hover'\);[\s\S]{0,200}\}, true\);/, 'in the capture phase, so the callsign cannot keep Up / Down');
   assert.match(src, /onEscape\(\) \{[\s\S]{0,120}if \(at === code\)/, 'Esc (B) leaves the code field');
   assert.match(src, /e\.key === 'ArrowRight' && list\.contains\(target\)\) next = profileBtn/, 'Right reaches Profile');
 });
