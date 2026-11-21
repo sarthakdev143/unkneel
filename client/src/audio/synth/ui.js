@@ -101,23 +101,38 @@ function hitMarker(rnd) {
   ]);
 }
 
-/** Headshot: the hit with the bright, metallic "dink" of a round glancing off a helmet. */
+/**
+ * Headshot: the bright, metallic "dink" of a round glancing off a helmet, on a hard edge of its
+ * own. It shares no layer with the body hit (recorded take: samples.js).
+ */
 function hitHead(rnd) {
   const f = 2650 * jit(rnd, 0.02);
-  const ding = modal(len(0.35), [[f, 0.09, 1], [f * 1.505, 0.07, 0.55], [f * 2.27, 0.045, 0.35], [f * 0.5, 0.05, 0.25]], SR, rnd);
-  hp1(ding, 900);
-  return assemble(0.4, [[hitMarker(rnd), 0, 0.7], [ding, 0.001, 0.72]]);
+  const ding = modal(len(0.35), [[f, 0.09, 1], [f * 1.505, 0.07, 0.55], [f * 2.27, 0.045, 0.35], [f * 1.31, 0.05, 0.25]], SR, rnd);
+  hp1(ding, 1500);
+  const edge = white(len(0.012), rnd);
+  hp1(edge, 4000);
+  decay(edge, 0.002);
+  return assemble(0.4, [[normalize(edge, 1), 0, 0.5], [ding, 0.001, 1]]);
 }
 
-/** Kill confirmed: the hit, a heavier body drop and a two-note chime (a perfect fifth). */
+/**
+ * Kill confirmed: the body going down, low and with a short room; nothing bright (the tone over
+ * it is `hit:confirm`). It shares no layer with the body hit.
+ */
 function hitKill(rnd) {
   const x = assemble(0.7, [
-    [hitMarker(rnd), 0, 0.8],
-    [thud(rnd, 120, 0.07, 700), 0, 0.9],
-    [glass(len(0.5), midi(81), 0.14, SR, 0.6), 0.01, 0.38],
-    [glass(len(0.5), midi(88), 0.12, SR, 0.5), 0.03, 0.32],
+    [thud(rnd, 120, 0.07, 700), 0, 1],
+    [thud(rnd, 70, 0.11, 400), 0.008, 0.8],
+    [thunk(rnd, 260, 0.03), 0, 0.4],
   ]);
-  mixInto(x, reverb(x, { size: 0.6, decay: 0.55, damp: 0.5 }), 0.14);
+  mixInto(x, reverb(x, { size: 0.6, decay: 0.55, damp: 0.6 }), 0.16);
+  return x;
+}
+
+/** The kill's tone: one bell, raised a step for each kill of a multi-kill (wiring.js KILL_STEPS). */
+function hitConfirm() {
+  const x = assemble(0.6, [[glass(len(0.5), midi(89), 0.16, SR, 0.6), 0, 1]]);
+  hp1(x, 500);
   return x;
 }
 
@@ -307,5 +322,7 @@ export function uiSounds() {
   // too slow to render inside a frame: these wait for the background render
   const slow = ['match_start', 'victory', 'defeat', 'draw', 'death', 'sweep', 'sweep_enemy', 'medal_big', 'announce_bad'];
   for (const [name, make] of Object.entries(STING)) add(`sting:${name}`, mood.includes(name) ? 'sting' : 'alert', 1, peaks[name], make, slow.includes(name));
+  // last: a render's seed is its place in this list, so an id added anywhere else would change every sound after it
+  add('hit:confirm', 'feedback', 1, 0.6, hitConfirm);
   return list;
 }

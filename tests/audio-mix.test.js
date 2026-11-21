@@ -198,6 +198,15 @@ test('voice stealing takes a free voice, else the quietest it is allowed to take
   assert.equal(pickVoice([v(true, 0.1, 1), v(true, 0.5, 1), v(false, 0, 0)], 1, 9, 0, 2), 0, 'respects the index range');
 });
 
+test('voice stealing gives up the lowest priority first: a footstep never waits on a casing', () => {
+  const v = (active, level, prio, endTime = 1) => ({ active, level, prio, endTime });
+  // quiet distant footsteps (4) and loud casings (1) and impacts (3) fill the strips
+  assert.equal(pickVoice([v(true, 0.02, 4), v(true, 0.6, 1), v(true, 0.03, 4), v(true, 0.5, 3)], 0.01, 4), 1, 'a quieter footstep takes the casing, not nothing');
+  assert.equal(pickVoice([v(true, 0.02, 4), v(true, 0.5, 3), v(true, 0.4, 3)], 0.01, 4), 2, 'among the lowest priority sounding, the quietest');
+  assert.equal(pickVoice([v(true, 0.02, 4), v(true, 0.6, 1)], 0.3, 5), 1, 'a reload takes the casing before a footstep');
+  assert.equal(pickVoice([v(true, 0.02, 4), v(true, 0.03, 4)], 0.01, 4), -1, 'only its own kind left: a quieter newcomer is still dropped');
+});
+
 test('surfaces resolve to footstep classes, impact classes and ground kinds', () => {
   for (const s of SURFACE_LIST) {
     assert.ok(FOOTSTEP_CLASSES.includes(footstepClass(s.id)));
