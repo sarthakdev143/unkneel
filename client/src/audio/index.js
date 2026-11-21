@@ -8,7 +8,7 @@
 // bank keeps rendering in its worker so that it is ready when it does.
 
 import { EV } from '../../../shared/events.js';
-import { BUSES, busVolume, masterVolume } from './mix.js';
+import { BUSES, busVolume, masterVolume, loadoutSounds } from './mix.js';
 import { soundIds } from './synth/catalogue.js';
 import { createBank } from './bank.js';
 import { createGraph } from './graph.js';
@@ -226,11 +226,8 @@ export function createAudio() {
       vitals.reset();
       vitals.setMuffle(0, 0.2);
       const l = ctx.game?.getLoadout?.();
-      if (l && bank) {
-        const ids = [];
-        for (const w of [l.primary, l.secondary]) if (w) ids.push(`shot:${w}`);
-        bank.prioritise(ids);
-      }
+      // The loadout's shots and their punches ahead of everything (never rendered mid-match).
+      if (l && bank) bank.prioritise(loadoutSounds(l));
     },
 
     onMatchEnd() {

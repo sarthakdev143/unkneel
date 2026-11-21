@@ -53,8 +53,17 @@ function fallTimes(d) {
   return out;
 }
 
-/** Sounds the first screens need, most urgent first; the rest follow in catalogue order. */
-const FIRST = ['ui:', 'music:menu', 'amb:', 'hit:', 'sting:countdown', 'sting:match_start', 'step:', 'shot:', 'impact:', 'crack', 'whizz', 'distant:'];
+/**
+ * Sounds the first screens need, most urgent first; the rest follow in catalogue order. A punch
+ * (the own shot's low layer) is light enough to render in a frame, but it plays with every own shot:
+ * it renders in the background right after the shots, never on the main thread mid-match.
+ */
+const FIRST = ['ui:', 'music:menu', 'amb:', 'hit:', 'sting:countdown', 'sting:match_start', 'step:', 'shot:', 'punch:', 'impact:', 'crack', 'whizz', 'distant:'];
+/** Where a sound id stands in the background render queue (lower is sooner). */
+export function warmRank(id) {
+  const i = FIRST.findIndex((p) => id.startsWith(p));
+  return i < 0 ? FIRST.length : i;
+}
 
 /**
  * @param {{useWorker?: boolean, onError?: (err: any) => void}} [opts]
@@ -218,11 +227,7 @@ export function createBank(opts = {}) {
         return;
       }
       warmStarted = true;
-      const rank = (id) => {
-        const i = FIRST.findIndex((p) => id.startsWith(p));
-        return i < 0 ? FIRST.length : i;
-      };
-      const order = records.slice().sort((a, b) => rank(a.id) - rank(b.id) || a.index - b.index);
+      const order = records.slice().sort((a, b) => warmRank(a.id) - warmRank(b.id) || a.index - b.index);
       const jobs = [];
       // variant 0 of everything first, then the siblings
       for (const r of order) jobs.push([r.index, 0]);

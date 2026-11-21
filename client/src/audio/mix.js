@@ -91,7 +91,7 @@ export const CATEGORY = Object.freeze({
   smoke: { bus: 'impacts', gain: 0.4, ref: 3, max: 40, rolloff: 1, send: 0.1, prio: 4, pitchVar: 0.03, gainVar: 0.05, air: 1 },
   body: { bus: 'body', gain: 0.5, ref: 1, max: 1, rolloff: 1, send: 0, prio: 9, pitchVar: 0.02, gainVar: 0.05, air: 0 },
   // the shooter's own round through the stock (body bus): it matters on its first frames only, so in a full mix
-  // it never takes a strip from an audible sound (it is dropped instead) and is the first to give its own up
+  // it takes only a free strip or a casing's, and any higher priority that would otherwise be dropped preempts it
   punch: { bus: 'body', gain: 0.5, ref: 1, max: 1, rolloff: 1, send: 0, prio: 2, pitchVar: 0.02, gainVar: 0.05, air: 0 },
   ui: { bus: 'ui', gain: 1, ref: 1, max: 1, rolloff: 1, send: 0, prio: 8, pitchVar: 0.01, gainVar: 0.03, air: 0 },
   feedback: { bus: 'ui', gain: 1, ref: 1, max: 1, rolloff: 1, send: 0, prio: 10, pitchVar: 0.02, gainVar: 0.04, air: 0 },
@@ -134,6 +134,21 @@ export const WEAPON_TAIL = Object.freeze({
 export const PUNCH_LEVEL = Object.freeze({
   sniper: 1.2, shotgun: 1.15, br: 1, lmg: 0.95, revolver: 0.95, ar: 0.85, smg: 0.5, pistol: 0.45,
 });
+
+/**
+ * The ids a match start asks the bank for ahead of everything: each loadout gun's shot and its punch.
+ * @param {{primary?: string, secondary?: string}|null|undefined} loadout
+ * @returns {string[]}
+ */
+export function loadoutSounds(loadout) {
+  const out = [];
+  if (!loadout) return out;
+  for (const id of [loadout.primary, loadout.secondary]) {
+    const def = id ? WEAPONS[id] : null;
+    if (def) out.push(`shot:${id}`, `punch:${def.soundClass}`);
+  }
+  return out;
+}
 
 /** Seconds over which a shooter's recent rounds are remembered by tailFeed. */
 export const TAIL_MEMORY = 0.5;
@@ -303,7 +318,11 @@ export function heardSeconds(fall, gain, loudest, loudestLeft = Infinity) {
  * Voice stealing: the index of the voice to take for a new sound, or -1 when
  * the new sound itself is the least important thing and should be dropped.
  * A free voice always wins; otherwise the quietest voice whose priority is
- * not above the newcomer's (ties: the one that ends first).
+ * not above the newcomer's (ties: the one that ends first). Where that voice
+ * is of the newcomer's own priority and louder than it (which would drop the
+ * newcomer), the quietest voice of a lower priority is taken instead, however
+ * loud: a faint footstep or a reload click is never lost while a punch, a
+ * casing or an impact holds a strip.
  * @param {ArrayLike<{active: boolean, level: number, prio: number, endTime: number}>} voices
  * @param {number} level  estimated loudness of the new sound
  * @param {number} prio   its priority
@@ -325,8 +344,22 @@ export function pickVoice(voices, level, prio, from = 0, to = voices.length) {
     }
   }
   if (best < 0) return -1;
-  // Equal priority: only steal something quieter than the newcomer.
-  if (voices[best].prio === prio && bestLevel > level) return -1;
+  // Equal priority: only steal something quieter than the newcomer; else preempt a lower priority.
+  if (voices[best].prio === prio && bestLevel > level) {
+    let lower = -1;
+    let lowerLevel = Infinity;
+    let lowerEnd = Infinity;
+    for (let i = from; i < to; i++) {
+      const v = voices[i];
+      if (v.prio >= prio) continue;
+      if (v.level < lowerLevel || (v.level === lowerLevel && v.endTime < lowerEnd)) {
+        lower = i;
+        lowerLevel = v.level;
+        lowerEnd = v.endTime;
+      }
+    }
+    return lower;
+  }
   return best;
 }
 

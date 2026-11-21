@@ -8,13 +8,13 @@ import { HIT_KIND, KNIFE_SLOT, MELEE_KIND, PHASE } from '../shared/constants.js'
 import { MELEE, WEAPONS, meleeParams } from '../shared/weapons.js';
 import { IMPACT_CLASSES, SURFACES, SURFACE_IDS } from '../shared/materials.js';
 import { createShotEvent } from '../shared/simEvents.js';
-import { createBank } from '../client/src/audio/bank.js';
+import { createBank, warmRank } from '../client/src/audio/bank.js';
 import { createPlayer, GROUP } from '../client/src/audio/player.js';
 import { createWiring } from '../client/src/audio/wiring.js';
 import { createVitals } from '../client/src/audio/vitals.js';
 import { createAudio } from '../client/src/audio/index.js';
 import {
-  CATEGORY, distanceGain, airAbsorptionHz, OCCLUSION_GAIN, OCCLUSION_HZ, WEAPON_LEVEL, WEAPON_TAIL, PUNCH_LEVEL, tailFeed, knifeImpact, KNIFE_IMPACT, KNIFE_STAB_THRUST, KNIFE_SWING_CUT, pumpDelay, reloadTimeline,
+  loadoutSounds, CATEGORY, distanceGain, airAbsorptionHz, OCCLUSION_GAIN, OCCLUSION_HZ, WEAPON_LEVEL, WEAPON_TAIL, PUNCH_LEVEL, tailFeed, knifeImpact, KNIFE_IMPACT, KNIFE_STAB_THRUST, KNIFE_SWING_CUT, pumpDelay, reloadTimeline,
 } from '../client/src/audio/mix.js';
 
 /** A graph that records what it is asked to start instead of making sound. */
@@ -839,4 +839,17 @@ test('ctx.audio keeps its public surface without Web Audio and never throws', ()
   events.emit(EV.FIRST_GESTURE, {});
   assert.equal(audio.isUnlocked(), false);
   audio.dispose();
+});
+
+test('bank: every own-shot punch is rendered in the background with the shots, never in a frame mid-match', () => {
+  // The background queue's order: the punches right after the shots, ahead of impacts and the rest.
+  assert.equal(warmRank('punch:ar'), warmRank('shot:kr7') + 1);
+  assert.ok(warmRank('punch:sniper') < warmRank('impact:stone') && warmRank('punch:pistol') < warmRank('distant:kr7'));
+  // A match start asks for the loadout's shots and their punches ahead of everything.
+  assert.deepEqual(loadoutSounds({ primary: 'longbow', secondary: 'p9' }), ['shot:longbow', 'punch:sniper', 'shot:p9', 'punch:pistol']);
+  assert.deepEqual(loadoutSounds({ primary: 'kr7', secondary: 'nope' }), ['shot:kr7', 'punch:ar']);
+  assert.deepEqual(loadoutSounds(null), []);
+  const bank = createBank({ useWorker: false });
+  for (const id of loadoutSounds({ primary: 'hammer', secondary: 'judge' })) assert.ok(bank.get(id), `${id} is in the catalogue`);
+  bank.dispose();
 });

@@ -317,3 +317,28 @@ test('weapon mix: every sound class has a level and a reach; small calibres are 
   assert.equal(weaponMix('nope').level, WEAPON_LEVEL.ar);
   assert.ok(shellDelay(0) >= 0.45 && shellDelay(1) <= 0.7 + 1e-9);
 });
+
+test('voices: a newcomer that would be dropped takes a lower-priority strip first (a punch, a casing, an impact), never giving up while one plays', () => {
+  const v = (active, level, prio, endTime = 1) => ({ active, level, prio, endTime });
+  // 23 strips of the newcomer's own priority, all louder than it, and one lower-priority voice that is loud.
+  const full = (newPrio, lowPrio, lowLevel) => {
+    const list = [];
+    for (let i = 0; i < 23; i++) list.push(v(true, 0.4 + i * 0.01, newPrio));
+    list.splice(11, 0, v(true, lowLevel, lowPrio));
+    return list;
+  };
+  assert.equal(pickVoice(full(4, 2, 0.9), 0.05, 4), 11, 'a faint footstep takes the loud punch rather than being dropped');
+  // Whatever the game must never lose, against every voice it may preempt.
+  const must = { step: CATEGORY.step.prio, shot: CATEGORY.shot.prio, distant: CATEGORY.distant.prio, feedback: CATEGORY.feedback.prio, mech: CATEGORY.mech.prio, foley: CATEGORY.foley.prio, explosion: CATEGORY.explosion.prio, bounce: CATEGORY.bounce.prio };
+  for (const [name, prio] of Object.entries(must)) {
+    for (const low of [CATEGORY.punch.prio, CATEGORY.shell.prio]) {
+      if (low >= prio) continue;
+      assert.equal(pickVoice(full(prio, low, 0.95), 0.02, prio), 11, `${name} (${prio}) is never dropped while a voice of priority ${low} plays`);
+    }
+  }
+  // The rule is unchanged otherwise: the quietest eligible voice still goes first, and a lower priority that is
+  // quieter than everything is taken as before; equal priority alone still drops a quieter newcomer.
+  assert.equal(pickVoice([v(true, 0.9, 4), v(true, 0.05, 4), v(true, 0.8, 2)], 0.5, 4), 1, 'the quietest eligible first');
+  assert.equal(pickVoice([v(true, 0.9, 4), v(true, 0.7, 4)], 0.3, 4), -1, 'nothing lower to take: dropped');
+  assert.equal(pickVoice([v(true, 0.9, 4), v(true, 0.7, 4), v(true, 0.8, 1), v(true, 0.6, 2)], 0.3, 4), 3, 'of the lower ones, the quietest');
+});
