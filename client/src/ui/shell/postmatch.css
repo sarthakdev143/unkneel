@@ -1,19 +1,28 @@
-/* Post-match, v3 "gentle" (CONTRACT 9.12, owner-approved 2026-11-20): the outcome's plate under the
-   Pause's veil; the result in the column where it stays, one block under it that changes as the
-   sequence plays (your match, the XP counting, settled), the menu that never moves, the rewards a
-   quiet corner on the right, the final scoreboard on demand. The column's vocabulary (lines, the
-   tick, the foot) is v3.css; this sheet places it. Four sizes: VICTORY (title 48), the menu and the
-   figures (item 16), the board's rows (text 14), labels and small sentences (label 12). No panels,
-   no glass; motion is transform and opacity. */
+/* Post-match: the Clean Debrief (CONTRACT 9.12, v4 2026-11-21). The outcome's plate under a veil,
+   one column on the left: the outcome, the score, three big numbers, one XP bar, at most one unlock
+   line, a guest's sign-in line, then the buttons (the one filled button first, two tiles under it).
+   The scoreboard and the XP breakdown open on the right. Four sizes: the outcome (title 48), the
+   three numbers (the HUD's numeral size, 28), the buttons, the score and the XP (item 16), the
+   labels (label 12). Motion is transform and opacity; the whole sequence lasts at most 3 s. */
 
 .sh-post {
+  --sh-v-edge: calc(72 * var(--u));
+  --sh-v-ink: var(--bl-color-text);
+  --sh-v-ink-2: var(--bl-color-text-2);
+  --sh-v-ink-3: var(--bl-color-text-3);
+  --sh-v-rule: rgba(236, 234, 230, 0.12);
+  --sh-v-rule-2: rgba(236, 234, 230, 0.24);
+  --sh-v-friend: #9fb6cc;
+  --sh-v-foe: #cf8f84;
   overflow: hidden;
+  color: var(--sh-v-ink);
+  font-family: var(--bl-font-display);
 }
 /* The shell layer lets the pointer through to the canvas; the parts people use take it back (a
    press anywhere else on the screen skips the sequence). */
 .sh-post__col,
-.sh-post__corner,
 .sh-post__board,
+.sh-post__breakdown,
 .sh-post__plate {
   pointer-events: auto;
 }
@@ -77,31 +86,40 @@
   opacity: 1;
 }
 
+
 /* -------------------------------------------------------------- column -- */
 .sh-post__col {
   position: absolute;
   left: var(--sh-v-edge);
-  top: calc(148 * var(--u));
+  top: calc(112 * var(--u));
   width: calc(380 * var(--u));
+  display: flex;
+  flex-direction: column;
 }
 .sh-post__banner {
-  overflow: hidden;
-  text-overflow: ellipsis;
+  margin: 0 0 0 calc(-2 * var(--u));
+  font-stretch: var(--bl-width-title);
+  font-size: var(--bl-size-title);
+  font-weight: var(--bl-weight-title);
+  letter-spacing: var(--bl-track-title);
+  line-height: var(--bl-leading-title);
+  text-transform: uppercase;
+  animation: sh-post-rise 300ms var(--sh-ease) both;
 }
-/* The score: the team names in their muted colours (yours friendly), the figures between them. */
+.sh-post[data-outcome='victory'] .sh-post__banner {
+  color: var(--sh-accent);
+}
 .sh-post__line {
   display: flex;
   align-items: baseline;
   gap: calc(10 * var(--u));
-  margin-top: calc(16 * var(--u));
-  font-family: var(--bl-font-display);
+  margin-top: calc(12 * var(--u));
   font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-label);
-  letter-spacing: var(--bl-track-label);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-item);
   line-height: var(--bl-leading-line);
   text-transform: uppercase;
-  white-space: nowrap;
   color: var(--sh-v-ink-2);
 }
 .sh-post__team.is-friend {
@@ -111,297 +129,245 @@
   color: var(--sh-v-foe);
 }
 .sh-post__points {
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-num);
-  font-size: var(--bl-size-item);
-  font-weight: var(--bl-weight-num);
-  letter-spacing: var(--bl-track-text);
-  line-height: var(--bl-leading-title);
   color: var(--sh-v-ink);
+  font-variant-numeric: tabular-nums;
 }
 .sh-post__dash {
   align-self: center;
-  width: calc(10 * var(--u));
+  width: calc(14 * var(--u));
   height: 1px;
-  background: var(--sh-v-mark);
+  background: var(--sh-v-ink-3);
 }
 
-/* The stage: one block, changing with the sequence (between two hairlines). */
-.sh-post__stage {
-  margin-top: calc(24 * var(--u));
-}
-.sh-post__you,
-.sh-post__xp {
-  position: relative;
-  display: block;
-  width: 100%;
-  padding: calc(14 * var(--u)) 0;
-  border-top: 1px solid var(--sh-v-rule);
+/* Your match: three big numbers and MVP. */
+.sh-post__figs {
+  display: flex;
+  align-items: flex-end;
+  gap: calc(36 * var(--u));
+  margin-top: calc(28 * var(--u));
+  padding-bottom: calc(22 * var(--u));
   border-bottom: 1px solid var(--sh-v-rule);
-  animation: sh-post-in var(--bl-dur-slow) var(--bl-ease);
+  animation: sh-post-rise 300ms 60ms var(--sh-ease) both;
 }
-/* Both blocks stand the same height, so the menu under them never moves as one gives way. */
-.sh-post__you,
+.sh-post__fig {
+  display: flex;
+  flex-direction: column;
+  gap: calc(6 * var(--u));
+}
+.sh-post__n {
+  font-stretch: var(--bl-width-num);
+  font-size: var(--bl-size-hud-m);
+  font-weight: var(--bl-weight-num);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-title);
+  font-variant-numeric: tabular-nums;
+}
+.sh-post__label,
+.sh-post__mvp {
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  color: var(--sh-v-ink-3);
+}
+.sh-post__mvp {
+  align-self: flex-start;
+  margin-left: auto;
+  padding: calc(4 * var(--u)) calc(8 * var(--u));
+  color: var(--sh-accent);
+  box-shadow: inset 0 0 0 1px var(--sh-accent);
+  clip-path: polygon(calc(6 * var(--u)) 0, 100% 0, 100% 100%, 0 100%, 0 calc(6 * var(--u)));
+}
+
+/* One XP bar: the total and the level emblem over a hairline, "Details ›" at its end. A button: the
+   breakdown opens on the right. */
 .sh-post__xp {
-  min-height: calc(93 * var(--u));
+  display: flex;
+  flex-direction: column;
+  gap: calc(10 * var(--u));
+  margin: calc(20 * var(--u)) 0 0;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: none;
+  text-align: left;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  text-transform: uppercase;
+  cursor: pointer;
+  pointer-events: auto;
+  animation: sh-post-rise 300ms 120ms var(--sh-ease) both;
 }
-@keyframes sh-post-in {
+.sh-post__xp:focus {
+  outline: none;
+}
+.sh-post__xptop {
+  display: flex;
+  align-items: center;
+  gap: calc(12 * var(--u));
+}
+.sh-post__total {
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-item);
+  line-height: var(--bl-leading-line);
+  font-variant-numeric: tabular-nums;
+}
+.sh-post__up {
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  color: var(--sh-accent);
+  opacity: 0;
+  transform: translateY(calc(4 * var(--u)));
+  transition: opacity 180ms var(--sh-ease), transform 180ms var(--sh-ease);
+}
+.sh-post.is-levelup .sh-post__up {
+  opacity: 1;
+  transform: none;
+}
+.sh-post__emblem {
+  margin-left: auto;
+}
+.sh-post__xprow {
+  display: flex;
+  align-items: center;
+  gap: calc(14 * var(--u));
+}
+.sh-post__bar {
+  position: relative;
+  flex: 1;
+  height: calc(2 * var(--u));
+  background: var(--sh-v-rule-2);
+  overflow: hidden;
+}
+.sh-post__fill {
+  position: absolute;
+  inset: 0;
+  background: var(--sh-accent);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+}
+.sh-post__details {
+  display: flex;
+  align-items: center;
+  gap: calc(4 * var(--u));
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  color: var(--sh-v-ink-3);
+  transition: color 160ms var(--sh-ease);
+}
+.sh-post__details .sh-ui-icon {
+  width: calc(12 * var(--u));
+  height: calc(12 * var(--u));
+}
+.sh-post__xp:hover .sh-post__details,
+.sh-post__xp:focus .sh-post__details,
+.sh-post__xp.is-open .sh-post__details {
+  color: var(--sh-accent);
+}
+
+/* At most one unlock line; a guest's sign-in line; a degraded store's quiet line. */
+.sh-post__unlock,
+.sh-post__quiet {
+  margin: calc(14 * var(--u)) 0 0;
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  color: var(--sh-accent);
+}
+.sh-post__quiet {
+  color: var(--sh-v-ink-3);
+}
+.sh-post__guest {
+  display: flex;
+  align-items: center;
+  gap: calc(14 * var(--u));
+  margin-top: calc(14 * var(--u));
+}
+.sh-post__signin {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--sh-v-ink-2);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.sh-post__signin:focus,
+.sh-post__signin:hover {
+  outline: none;
+  color: var(--sh-v-ink);
+}
+
+/* The buttons: the one filled button, then two tiles. */
+.sh-post__menu {
+  display: flex;
+  flex-direction: column;
+  gap: calc(8 * var(--u));
+  margin-top: calc(28 * var(--u));
+  animation: sh-post-rise 300ms 120ms var(--sh-ease) both;
+}
+.sh-post__again {
+  height: calc(64 * var(--u));
+}
+.sh-post__again .sh-fill__label {
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-item);
+  letter-spacing: var(--bl-track-item);
+}
+.sh-post__boardbtn,
+.sh-post__leave {
+  align-items: center;
+  height: calc(48 * var(--u));
+  padding: 0 calc(20 * var(--u));
+}
+.sh-post [hidden] {
+  display: none !important;
+}
+
+@keyframes sh-post-rise {
   from {
     opacity: 0;
-    transform: translate3d(0, calc(4 * var(--u)), 0);
+    transform: translateX(calc(-12 * var(--u)));
   }
   to {
     opacity: 1;
     transform: none;
   }
 }
-.sh-post__youhead {
-  display: flex;
-  align-items: baseline;
-  gap: calc(12 * var(--u));
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-label);
-  letter-spacing: var(--bl-track-label);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-  white-space: nowrap;
-  color: var(--sh-v-ink-3);
-}
-.sh-post__youname {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--sh-v-ink);
-}
-.sh-post__mvp {
-  margin-left: auto;
-  color: var(--sh-v-ink);
-}
-.sh-post__kda {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  margin-top: calc(12 * var(--u));
-}
-.sh-post__fig {
-  display: flex;
-  flex-direction: column;
-  gap: calc(6 * var(--u));
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-label);
-  letter-spacing: var(--bl-track-label);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-  color: var(--sh-v-ink-3);
-}
-.sh-post__fig > b,
-.sh-post__total {
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-num);
-  font-size: var(--bl-size-item);
-  font-weight: var(--bl-weight-num);
-  letter-spacing: var(--bl-track-text);
-  line-height: var(--bl-leading-title);
-  color: var(--sh-v-ink);
-}
 
-/* The XP block: the total, Level up and the level, the hairline bar, the XP into the level and the
-   next unlock. Once settled it is the door to the XP breakdown (a button: the tick at its left). */
-.sh-post__xp {
-  margin: 0;
-  border-left: 0;
-  border-right: 0;
-  border-radius: 0;
-  background: none;
-  color: inherit;
-  text-align: left;
-  font: inherit;
-  cursor: pointer;
-  outline: 0;
-  -webkit-tap-highlight-color: transparent;
-}
-.sh-post__xp::before,
-.sh-post__xp::after {
-  content: '';
+/* ------------------------------------------------------ the XP breakdown -- */
+.sh-post__breakdown {
+  animation: sh-post-rise var(--bl-dur-slow) var(--bl-ease);
   position: absolute;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity var(--bl-dur-fast) var(--bl-ease);
-}
-.sh-post__xp::before {
-  left: calc(-18 * var(--u));
-  top: calc(12 * var(--u));
-  bottom: calc(12 * var(--u));
-  width: 1px;
-  background: var(--sh-v-accent);
-  box-shadow: 0 0 0 0.5px var(--sh-v-accent);
-}
-.sh-post__xp::after {
-  top: 0;
-  bottom: 0;
-  left: calc(-18 * var(--u));
-  right: 0;
-  background: var(--sh-v-wash);
-}
-.sh-post__xp:focus::before,
-.sh-post__xp:focus::after,
-.sh-post__xp.is-open::before {
-  opacity: 1;
-}
-.sh-post__xphead {
-  display: flex;
-  align-items: baseline;
-  gap: calc(14 * var(--u));
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-label);
-  letter-spacing: var(--bl-track-label);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-  white-space: nowrap;
-  color: var(--sh-v-ink-3);
-}
-.sh-post__up {
-  margin-left: auto;
-  color: var(--sh-v-ink);
-  transition: opacity var(--bl-dur-base) var(--bl-ease);
-}
-.sh-post__up.is-waiting {
-  opacity: 0;
-}
-.sh-post__level {
-  display: inline-flex;
-  align-items: baseline;
-  gap: calc(8 * var(--u));
-}
-.sh-post__levelnum {
-  display: inline-block;
-  font-weight: var(--bl-weight-label);
-  color: var(--sh-v-ink);
-}
-.sh-post__barbox {
-  position: relative;
-  display: block;
-  margin-top: calc(14 * var(--u));
-}
-/* The XP bar as a hairline with a 2 px fill (the shared xpBar, restyled here). */
-.sh-post .sh-post__bar {
-  height: 1px;
-  overflow: visible;
-  border-radius: 0;
-  background: var(--sh-v-rule-2);
-}
-.sh-post .sh-post__bar .sh-xpbar__fill {
-  top: -0.5px;
-  bottom: auto;
-  height: 2px;
-  border-radius: 0;
-  background: var(--sh-v-ink-2);
-}
-/* The burst: a soft line of light along the bar that flares and fades (transform and opacity). */
-.sh-burst {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: calc(-3 * var(--u));
-  height: calc(7 * var(--u));
-  border-radius: 50%;
-  background: radial-gradient(ellipse at 50% 50%, rgba(236, 234, 230, 0.4), rgba(236, 234, 230, 0) 70%);
-  opacity: 0;
-  pointer-events: none;
-}
-.sh-post__ends {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: calc(12 * var(--u));
-  margin-top: calc(9 * var(--u));
-  font-family: var(--bl-font-body);
-  font-stretch: var(--bl-width-text);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-text);
-  letter-spacing: var(--bl-track-text);
-  line-height: var(--bl-leading-line);
-  text-transform: none;
-  white-space: nowrap;
-  color: var(--sh-v-ink-3);
-}
-/* The next unlock, in words: "Next  Vanguard title  1,268 XP" (shown once the XP has settled). */
-.sh-post .sh-post__next {
-  display: flex;
-  align-items: baseline;
-  gap: calc(8 * var(--u));
-  min-width: 0;
-  transition: opacity var(--bl-dur-base) var(--bl-ease);
-}
-.sh-post .sh-post__next.is-hidden {
-  display: none;
-}
-.sh-post .sh-post__next.is-waiting {
-  opacity: 0;
-}
-.sh-post .sh-post__next .sh-next__thumb {
-  display: none;
-}
-.sh-post .sh-post__next .sh-next__kicker,
-.sh-post .sh-post__next .sh-next__label,
-.sh-post .sh-post__next .sh-next__xp {
-  font-family: var(--bl-font-body);
-  font-stretch: var(--bl-width-text);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-text);
-  letter-spacing: var(--bl-track-text);
-  line-height: var(--bl-leading-line);
-  text-transform: none;
-  color: var(--sh-v-ink-3);
-}
-.sh-post .sh-post__next .sh-next__label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--sh-v-ink-2);
-}
-/* Bots only: XP x0.25, under the total. */
-.sh-post__bots {
-  display: block;
-  margin-top: calc(8 * var(--u));
-  font-family: var(--bl-font-body);
-  font-stretch: var(--bl-width-text);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-text);
-  letter-spacing: var(--bl-track-text);
-  line-height: var(--bl-leading-line);
-  text-transform: none;
-  color: var(--sh-v-ink-3);
-}
-.sh-post__quiet {
-  margin-top: calc(12 * var(--u));
-}
-
-/* ---------------------------------------------------------------- menu -- */
-.sh-post__menu {
-  display: flex;
-  flex-direction: column;
-  margin-top: calc(24 * var(--u));
-}
-
-/* -------------------------------------------------------- the corner -- */
-.sh-post__corner {
-  position: absolute;
+  left: calc(580 * var(--u));
   right: var(--sh-v-edge);
-  bottom: calc(30 * var(--u));
-  width: calc(340 * var(--u));
+  top: calc(112 * var(--u));
+  max-width: calc(420 * var(--u));
 }
-.sh-rw + .sh-rw {
-  margin-top: calc(22 * var(--u));
-}
-.sh-rw__head {
-  padding-bottom: calc(8 * var(--u));
-  font-family: var(--bl-font-display);
+.sh-post__boardhead {
+  margin-bottom: calc(12 * var(--u));
   font-stretch: var(--bl-width-item);
   font-size: var(--bl-size-label);
   font-weight: var(--bl-weight-label);
@@ -410,236 +376,39 @@
   text-transform: uppercase;
   color: var(--sh-v-ink-3);
 }
-/* The XP lines: one row a source, the label and its multiplier, a hairline leader, the amount. */
-.sh-rw__lines {
+.sh-post__src {
   display: flex;
-  flex-direction: column;
-}
-.sh-rw__line {
-  display: flex;
-  align-items: baseline;
-  gap: calc(8 * var(--u));
-  height: calc(20 * var(--u));
-  font-family: var(--bl-font-body);
-  font-stretch: var(--bl-width-text);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-text);
-  letter-spacing: var(--bl-track-text);
-  line-height: var(--bl-leading-line);
-  text-transform: none;
-  white-space: nowrap;
-  color: var(--sh-v-ink-2);
-  opacity: 0;
-}
-.sh-rw__linecount,
-.sh-rw__heldtag {
-  color: var(--sh-v-ink-3);
-}
-.sh-rw__heldtag {
-  display: inline-flex;
-  align-items: center;
-  gap: calc(4 * var(--u));
-}
-.sh-rw__heldtag .sh-icon {
-  width: calc(10 * var(--u));
-  height: calc(10 * var(--u));
-}
-.sh-rw__lineleader {
-  flex: 1;
-  align-self: center;
-  height: 1px;
-  background: var(--sh-v-rule);
-}
-.sh-rw__line.is-held .sh-rw__linevalue {
-  color: var(--sh-v-ink-3);
-}
-/* The unlocks: a row each (the swatch, the name, the kind, Equipped / New / Held), turning in. */
-.sh-post .sh-utile {
-  display: grid;
-  grid-template-columns: calc(22 * var(--u)) minmax(0, 1fr) calc(96 * var(--u)) calc(70 * var(--u));
-  grid-template-areas: 'sw name kind note';
-  align-items: center;
-  gap: 0;
-  height: calc(27 * var(--u));
-  padding: 0;
-  border: 0;
+  justify-content: space-between;
+  gap: calc(16 * var(--u));
+  padding: calc(9 * var(--u)) 0;
   border-bottom: 1px solid var(--sh-v-rule);
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
-  transform-origin: 50% 100%;
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-item);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
 }
-.sh-post .sh-utile__text {
-  display: contents;
+.sh-post__srcxp {
+  font-variant-numeric: tabular-nums;
 }
-.sh-post .sh-utile__flag {
-  display: none;
+.sh-post__src.is-held .sh-post__srcxp {
+  color: var(--sh-v-ink-3);
 }
-.sh-post .sh-utile__thumb {
-  grid-area: sw;
-  display: block;
-  width: calc(12 * var(--u));
-  height: calc(12 * var(--u));
-  overflow: hidden;
-  outline: 1px solid var(--sh-v-rule-2);
-}
-.sh-post .sh-utile__thumb > * {
-  width: 100%;
-  height: 100%;
-  border-radius: 0;
-  box-shadow: none;
-}
-/* A title, a badge or a loadout slot has no swatch: its name stands alone. */
-.sh-post .sh-utile[data-kind='title'] .sh-utile__thumb,
-.sh-post .sh-utile[data-kind='badge'] .sh-utile__thumb,
-.sh-post .sh-utile[data-kind='slot'] .sh-utile__thumb {
-  visibility: hidden;
-}
-.sh-post .sh-rw__unlockrow .sh-utile__name {
-  grid-area: name;
-  overflow: visible;
-  text-overflow: clip;
-  font-family: var(--bl-font-display);
+.sh-post__into,
+.sh-post__next,
+.sh-post__factor {
+  margin: calc(12 * var(--u)) 0 0;
   font-stretch: var(--bl-width-item);
   font-size: var(--bl-size-label);
   font-weight: var(--bl-weight-label);
   letter-spacing: var(--bl-track-label);
   line-height: var(--bl-leading-line);
   text-transform: uppercase;
-  white-space: nowrap;
-  color: var(--sh-v-ink);
-}
-.sh-post .sh-utile__kind,
-.sh-post .sh-utile__note {
-  font-family: var(--bl-font-body);
-  font-stretch: var(--bl-width-text);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-text);
-  letter-spacing: var(--bl-track-text);
-  line-height: var(--bl-leading-line);
-  text-transform: none;
-  color: var(--sh-v-ink-3);
-}
-.sh-post .sh-utile__kind {
-  grid-area: kind;
-}
-/* Equipped, new or held: said in words on the right, never a tinted plate. */
-.sh-post .sh-utile[data-state='equipped'],
-.sh-post .sh-utile[data-state='held'],
-.sh-post .sh-utile[data-state='owned'] {
-  background: none;
-  box-shadow: none;
-}
-.sh-post .sh-utile[data-state='equipped'] .sh-utile__note,
-.sh-post .sh-utile[data-state='held'] .sh-utile__note {
-  color: var(--sh-v-ink-3);
-}
-.sh-post .sh-utile__note {
-  grid-area: note;
-  text-align: right;
-}
-.sh-rw__more {
-  display: block;
-  padding-top: calc(8 * var(--u));
-  font-family: var(--bl-font-body);
-  font-stretch: var(--bl-width-text);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-text);
-  letter-spacing: var(--bl-track-text);
-  line-height: var(--bl-leading-line);
-  text-transform: none;
-  color: var(--sh-v-ink-3);
-}
-/* The challenges: the label, N / M, +XP; the row's own hairline is its progress. */
-.sh-rw__chal {
-  position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) calc(96 * var(--u)) calc(56 * var(--u));
-  align-items: center;
-  height: calc(27 * var(--u));
-  border-bottom: 1px solid var(--sh-v-rule);
-  font-family: var(--bl-font-body);
-  font-stretch: var(--bl-width-text);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-text);
-  letter-spacing: var(--bl-track-text);
-  line-height: var(--bl-leading-line);
-  text-transform: none;
-  white-space: nowrap;
-  color: var(--sh-v-ink-3);
-}
-.sh-rw__challabel {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
   color: var(--sh-v-ink-2);
 }
-.sh-rw__chalxp {
-  text-align: right;
-}
-.sh-rw__chal.is-done .sh-rw__challabel {
-  color: var(--sh-v-ink);
-}
-.sh-post .sh-rw__chalbar {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -1px;
-  height: 1px;
-  overflow: visible;
-  border-radius: 0;
-  background: none;
-}
-.sh-post .sh-rw__chalbar .sh-xpbar__fill {
-  border-radius: 0;
-  background: var(--sh-v-ink-3);
-}
-.sh-post .sh-rw__chal.is-done .sh-rw__chalbar .sh-xpbar__fill {
-  background: var(--sh-v-ink);
-}
-/* The guest: sign in to keep this XP (Google draws its own button, its dark theme). */
-.sh-rw__guestlead {
-  display: block;
-  margin: 0;
-  padding: 0 0 calc(8 * var(--u));
-  border: 0;
-  border-radius: 0;
-  background: none;
-  text-align: left;
-  color: var(--sh-v-ink);
-  cursor: pointer;
-  outline: 0;
-}
-.sh-rw__guestlead:disabled {
-  cursor: default;
-}
-/* The door to the sign-in page, selected: underlined in brass (it stands apart from the menu). */
-.sh-rw__guestlead:focus,
-.sh-rw__guestlead:hover:not(:disabled) {
-  text-decoration: underline;
-  text-decoration-color: var(--sh-v-accent);
-  text-underline-offset: calc(4 * var(--u));
-}
-.sh-rw__heldnote {
-  margin: 0;
-  font-family: var(--bl-font-body);
-  font-stretch: var(--bl-width-text);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-text);
-  letter-spacing: var(--bl-track-text);
-  line-height: var(--bl-leading-text);
-  text-transform: none;
+.sh-post__factor {
   color: var(--sh-v-ink-3);
-}
-.sh-rw__google {
-  margin-top: calc(12 * var(--u));
-}
-
-/* ------------------------------------------------------- the corners -- */
-.sh-post__hints {
-  position: absolute;
-  left: var(--sh-v-edge);
-  bottom: calc(30 * var(--u));
 }
 
 /* ------------------------------------------------- the final scoreboard -- */
@@ -647,8 +416,8 @@
   position: absolute;
   left: calc(580 * var(--u));
   right: var(--sh-v-edge);
-  top: calc(200 * var(--u));
-  animation: sh-post-in var(--bl-dur-slow) var(--bl-ease);
+  top: calc(112 * var(--u));
+  animation: sh-post-rise var(--bl-dur-slow) var(--bl-ease);
 }
 .sh-post__boards {
   display: grid;
@@ -722,7 +491,7 @@
   border-bottom: 1px solid var(--sh-v-rule);
   font-family: var(--bl-font-body);
   font-stretch: var(--bl-width-text);
-  font-size: var(--bl-size-text);
+  font-size: var(--bl-size-item);
   font-weight: var(--bl-weight-text);
   letter-spacing: var(--bl-track-text);
   line-height: var(--bl-leading-line);
@@ -774,128 +543,91 @@
   color: var(--sh-v-ink-3);
 }
 
-/* --------------------------------------------------------- the sequence -- */
-/* The slam: the word and the score alone, where they will stay; the rest comes in after it. */
-.sh-post__context,
-.sh-post__stage,
-.sh-post__quiet,
-.sh-post__menu,
-.sh-post__corner,
-.sh-post__hints {
-  transition: opacity var(--bl-dur-slow) var(--bl-ease), visibility 0s linear 0s;
-}
-.sh-post[data-phase='slam'] .sh-post__context,
-.sh-post[data-phase='slam'] .sh-post__stage,
-.sh-post[data-phase='slam'] .sh-post__quiet,
-.sh-post[data-phase='slam'] .sh-post__menu,
-.sh-post[data-phase='slam'] .sh-post__corner,
-.sh-post[data-phase='slam'] .sh-post__hints {
-  opacity: 0;
-  visibility: hidden;
-}
-.sh-post.is-slam .sh-post__banner {
-  animation: sh-post-rise 900ms var(--bl-ease) both;
-}
-.sh-post.is-slam .sh-post__line {
-  animation: sh-post-rise 700ms var(--bl-ease) 350ms both;
-}
-@keyframes sh-post-rise {
-  from {
-    opacity: 0;
-    transform: translate3d(0, calc(14 * var(--u)), 0);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-/* The final scoreboard takes the right of the screen: the corner steps aside. */
-.sh-post.is-board .sh-post__corner {
-  visibility: hidden;
+
+.sh-post__boardhead + .sh-post__boards {
+  margin-top: calc(4 * var(--u));
 }
 
-/* ----------------------------------------------------------- short windows -- */
+/* --------------------------------------------------- short and narrow -- */
 @media (max-height: 700px) {
-  .sh-post__col {
-    top: calc(96 * var(--u));
+  .sh-post__col,
+  .sh-post__board,
+  .sh-post__breakdown {
+    top: calc(64 * var(--u));
   }
-  .sh-post__board {
-    top: calc(140 * var(--u));
+  .sh-post__figs {
+    margin-top: calc(18 * var(--u));
+    padding-bottom: calc(14 * var(--u));
   }
-  .sh-post__stage,
   .sh-post__menu {
     margin-top: calc(18 * var(--u));
   }
-  .sh-post__corner,
-  .sh-post__hints {
-    bottom: calc(20 * var(--u));
-  }
 }
-
-/* ---------------------------------------------------------- narrow windows -- */
-/* Below 1000 px wide: one scrolling column. The result and its block, the menu, the rewards, then
-   the scoreboard when it is opened; the picture stays put behind it. */
+/* Below 1000 px wide: one scrolling column (the result, the buttons, then a door when it is open)
+   over the fixed plate. */
 @media (max-width: 999px) {
   .sh-post {
-    --sh-v-edge: calc(40 * var(--u));
-    display: flex;
-    flex-direction: column;
-    gap: calc(26 * var(--u));
-    padding: calc(28 * var(--u)) var(--sh-v-edge) calc(28 * var(--u));
     overflow-y: auto;
-    overscroll-behavior: contain;
     pointer-events: auto;
   }
   .sh-post__plate {
     position: fixed;
   }
-  .sh-post__veil {
-    background: linear-gradient(180deg, rgba(7, 8, 9, 0.78) 0%, rgba(7, 8, 9, 0.66) 45%, rgba(7, 8, 9, 0.86) 100%);
-  }
   .sh-post__col,
-  .sh-post__corner,
   .sh-post__board,
-  .sh-post__hints {
+  .sh-post__breakdown {
     position: relative;
-    z-index: 1;
-    inset: auto;
-    flex: none;
+    left: auto;
+    right: auto;
+    top: auto;
+    width: auto;
+    max-width: none;
+    margin: 0 16px;
   }
   .sh-post__col {
-    width: auto;
-    max-width: calc(440 * var(--u));
+    padding-top: 32px;
   }
-  .sh-post__corner {
-    width: auto;
-    max-width: calc(440 * var(--u));
-  }
-  .sh-post.is-board .sh-post__corner {
-    display: none;
-  }
-  .sh-post__hints {
-    display: none;
-  }
-  /* The kicker may take two lines on a phone. */
-  .sh-post__context {
-    white-space: normal;
-  }
-}
-@media (max-width: 700px) {
-  .sh-post {
-    --sh-v-edge: calc(20 * var(--u));
+  .sh-post__board,
+  .sh-post__breakdown {
+    margin-top: 32px;
+    padding-bottom: 32px;
   }
   .sh-post__boards.is-teams {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+/* On its side, short: the buttons beside the result, so PLAY AGAIN is on the first screen. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .sh-post__col {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 24px;
+    width: auto;
+    right: var(--sh-v-edge);
+    top: 20px;
+  }
+  .sh-post__menu {
+    grid-column: 2;
+    grid-row: 1 / span 8;
+    margin-top: 0;
+  }
+  .sh-post__col > :not(.sh-post__menu) {
+    grid-column: 1;
+  }
+  .sh-post__figs {
+    margin-top: 12px;
+    padding-bottom: 10px;
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
-  .sh-post__plateimg,
-  .sh-post__you,
+  .sh-post__plateimg {
+    animation: none;
+  }
+  .sh-post__banner,
+  .sh-post__figs,
   .sh-post__xp,
-  .sh-post__board,
-  .sh-post.is-slam .sh-post__banner,
-  .sh-post.is-slam .sh-post__line {
+  .sh-post__menu {
     animation: none;
   }
 }

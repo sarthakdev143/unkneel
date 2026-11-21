@@ -195,6 +195,40 @@ export function sequenceFrame(tl, seqStart, now, reduced) {
   return { t };
 }
 
+/**
+ * The Debrief (v4, 9.12): its whole sequence lasts at most MAX_MS. The screen is up at once (its
+ * entrance ENTER_MS); the XP bar and the total then fill together over XP_MS; any input skips to the
+ * end. The buttons work from the first frame; a key (or a pad's A) counts only GUARD_MS after the
+ * screen shows, so a fire or jump key held from the match never presses one.
+ */
+export const DEBRIEF = Object.freeze({ ENTER_MS: 300, XP_MS: 2500, MAX_MS: 3000, GUARD_MS: 300 });
+
+/**
+ * The Debrief's XP at time t (ms since the fill started): the bar and the total filling together.
+ * levelUp: the bar has crossed into a level above the one the match began at (said once, however
+ * many levels).
+ * @param {import('../../../../shared/types.js').MatchProgress|null} progress @param {number} t @param {number} [ms]
+ */
+export function debriefSample(progress, t, ms = DEBRIEF.XP_MS) {
+  if (!progress) return null;
+  const before = Math.max(0, progress.xpBefore || 0);
+  const after = Math.max(before, progress.xpAfter || 0);
+  const p = ms > 0 ? clamp01(t / ms) : 1;
+  const e = easeOutCubic(p);
+  let paid = 0;
+  for (const line of progress.lines || []) if (!line.held) paid += line.xp;
+  const xp = p >= 1 ? after : before + (after - before) * e;
+  const info = levelInfo(Math.floor(xp));
+  return {
+    xp,
+    total: p >= 1 ? paid : Math.round(paid * e),
+    level: info.level,
+    fraction: info.need > 0 ? info.into / info.need : 1,
+    levelUp: info.level > levelInfo(before).level,
+    finished: p >= 1,
+  };
+}
+
 const MODIFIERS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'AltGraph', 'CapsLock', 'OS']);
 
 /**

@@ -1,33 +1,30 @@
-// Post-match, v3 "gentle" (CONTRACT 9.12, owner-approved 2026-11-20): the outcome's plate under the
-// Pause's veil, and one sequence in one fixed place. The result lands in the column where it stays
-// (the slam: only the word and the score), then one block under it changes as the sequence plays
-// (your match: kills, deaths, assists, score, MVP; then the XP counting up, its lines in the quiet
-// corner on the right; then settled: the XP total, the level and the next unlock, with the unlocks
-// and the challenges in the corner). The menu never moves: the main button (with what a press does on
-// its right), SCOREBOARD, and the way out. A public match: PLAY AGAIN (straight into the next match,
-// this player alone) and MAIN MENU. A private room: BACK TO ROOM (its lobby, or into the match it
-// plays) and LEAVE ROOM, for the host and members alike. Nothing on this screen counts down and
-// nothing moves the player off it: it stays until they choose. The final scoreboard and the XP
-// breakdown sit behind doors (SCOREBOARD; the XP block itself). Every motion of the rewards is
-// sampled from rewardTimeline.js.
+// Post-match: the Clean Debrief (CONTRACT 9.12, v4 2026-11-21). Over the outcome's plate, one column:
+//   - the outcome (VICTORY, DEFEAT, DRAW), the score in one line ("ALPHA 50 — 43 BRAVO"; "1st of 8"
+//     in a free-for-all);
+//   - your match: three big numbers, KILLS · DEATHS · SCORE, and MVP when you are;
+//   - one XP bar: "+5,740 XP", the level emblem, "Details ›" (a press opens the breakdown); LEVEL UP
+//     once when the bar crosses a level;
+//   - at most one "Unlocked: …" line; for a guest where sign-in is set up, one line to sign in;
+//   - the buttons: PLAY AGAIN (the one filled button), SCOREBOARD, MAIN MENU; in a private room
+//     BACK TO ROOM, SCOREBOARD, LEAVE ROOM.
+// The scoreboard and the XP breakdown open on the right (one at a time; Esc closes). The whole
+// sequence lasts at most 3 s (the entrance, then the XP filling) and any input skips it; the buttons
+// work from the first frame, a key only after a 300 ms guard (a held fire or jump key never presses
+// one). Nothing counts down and nothing moves the player off the screen.
 
 import './postmatch.css';
 import { EV } from '../../../../shared/events.js';
 import { TEAM, TEAM_NAMES, ERR, isTeamMode } from '../../../../shared/constants.js';
 import { getMapMeta } from '../../../../shared/maps/index.js';
-import { UNLOCK_BY_ID, levelInfo } from '../../../../shared/progression.js';
-import { h, icon, setText, setClass, focusEl } from './dom.js';
-import { line, keys, keepInView, reveal } from './v3.js';
-import { outcomeOf, reasonLabel, winnerLine, modeName, formatClock, formatXp, unlockState, nextUnlock, OUTCOME_PLATES } from './model.js';
-import { TIMING, buildTimeline, sampleTimeline, soundsBetween, rewardsState, createAgainButton, createPlayAgainSender, againWords, factorNote, createSkipGate, sequenceFrame } from './rewardTimeline.js';
-import { xpBar, unlockTile, nextChip } from './progressKit.js';
+import { levelInfo } from '../../../../shared/progression.js';
+import { h, setText, setClass, focusEl } from './dom.js';
+import { keepInView, reveal } from './v3.js';
+import { uiIcon } from './iconSet.js';
+import { outcomeOf, reasonLabel, modeName, formatClock, formatXp, nextUnlock, unlockLine, debriefScore, OUTCOME_PLATES } from './model.js';
+import { DEBRIEF, debriefSample, rewardsState, createAgainButton, createPlayAgainSender, againWords, factorNote, createSkipGate } from './rewardTimeline.js';
 import { mountGoogleButton } from './googleButton.js';
 
 const BANNER = { victory: 'Victory', defeat: 'Defeat', draw: 'Draw' };
-/** How long the result holds alone (the slam) before the rest of the screen comes in. */
-export const SLAM_MS = 1900;
-/** How long "your match" holds after the slam before the XP counts (none with reduced motion). */
-export const YOU_MS = 1500;
 /** The refusals of the main button (M1): it comes back with "Couldn't join" / "Couldn't go back". */
 const AGAIN_REFUSED = new Set([ERR.RATE_LIMIT, ERR.MAP_UNAVAILABLE, ERR.NOT_ALLOWED, ERR.NOT_HOST, ERR.NOT_IN_ROOM, ERR.SERVER_FULL]);
 /** A refusal comes within a round trip; later errors are about something else. */
@@ -57,10 +54,9 @@ function board(rows, opts) {
     h(`span.sh-pb__name${opts.tone ? `.is-${opts.tone}` : ''}`, { text: opts.title }),
     opts.total === undefined ? null : h('b.sh-pb__total.sh-num', { text: String(opts.total) }),
   ]);
-  const colRow = h('div.sh-pb__cols', null, [h('span', { text: 'Operator' }), ...cols.map(([short, long]) => h('span', { text: short, title: long }))]);
+  const colRow = h('div.sh-pb__cols', null, [h('span', { text: 'Player' }), ...cols.map(([short, long]) => h('span', { text: short, title: long }))]);
   const body = rows.map((row) =>
     h(`div.sh-pb__row${row.id === opts.you ? '.is-you' : ''}${row.isBot ? '.is-bot' : ''}`, null, [
-      // The name gives way (an ellipsis) before the marks do: MVP is the only mark of the MVP.
       h('span.sh-pb__who', null, [
         h('span.sh-pb__player', { text: row.name }),
         row.id === opts.you ? h('small.sh-pb__mark', { text: 'You' }) : null,
@@ -69,11 +65,11 @@ function board(rows, opts) {
       ...cols.map(([, , key]) => h('span.sh-num', { text: String(row[key]) })),
     ]),
   );
-  if (rows.length === 0) body.push(h('p.sh-pb__empty', { text: 'No operators finished on this side.' }));
+  if (rows.length === 0) body.push(h('p.sh-pb__empty', { text: 'Nobody finished on this side.' }));
   return h(`section.sh-pb${opts.wide ? '.sh-pb--wide' : ''}`, { 'aria-label': opts.title }, [head, colRow, ...body]);
 }
 
-/** `uiSeek` (viewer fixtures only): ms after the slam, `end`, or `end+<ms>` (past the sequence). */
+/** `uiSeek` (viewer fixtures only): ms into the XP fill, `end`, or `end+<ms>`. */
 function parseSeek(raw) {
   if (raw === null || raw === undefined || raw === '') return null;
   const m = /^end(?:\+(\d+))?$/.exec(String(raw));
@@ -82,214 +78,8 @@ function parseSeek(raw) {
   return Number.isFinite(n) ? { end: false, extra: n } : null;
 }
 
-// ------------------------------------------------------------- rewards ---
-
-/**
- * The rewards, in two places: the XP block in the column (the total, Level up and the level, the
- * hairline bar with a burst per level, the XP into the level and the next unlock; a door to the XP
- * breakdown) and the quiet corner on the right (the XP lines while they count, the unlocks, the
- * challenges, the guest prompt).
- */
-function rewardsPanel(ctx, shell) {
-  // ---- the XP block (the column) ----
-  const total = h('b.sh-post__total.sh-num');
-  const levelUp = h('span.sh-post__up', { text: 'Level up' });
-  const levelNum = h('b.sh-post__levelnum.sh-num');
-  const bar = xpBar('sh-xpbar--live.sh-post__bar');
-  // The burst: a glow along the bar that flares and fades (transform and opacity only).
-  const ring = h('span.sh-burst', { 'aria-hidden': 'true' });
-  const barText = h('span.sh-post__into.sh-num');
-  // B6: on the final frame, what the next match is for.
-  const next = nextChip('sh-post__next');
-  const botsText = h('span', { text: 'Bots only: XP ×0.25' });
-  const botsOnly = h('span.sh-post__bots', { title: 'No other players for most of the match: bots-only matches pay a part of the XP' }, [botsText]);
-  botsOnly.hidden = true;
-  const xp = h('button.sh-post__xp', { type: 'button', 'aria-expanded': 'false', title: 'XP breakdown', data: { sound: 'toggle' } }, [
-    h('span.sh-post__xphead', null, [total, levelUp, h('span.sh-post__level', null, [h('span', { text: 'Level' }), levelNum])]),
-    h('span.sh-post__barbox', null, [bar.el, ring]),
-    h('span.sh-post__ends', null, [barText, next.el]),
-    botsOnly,
-  ]);
-
-  // ---- the corner ----
-  const lineList = h('div.sh-rw__lines');
-  const linesBox = h('section.sh-rw.sh-rw--lines', { 'aria-label': 'XP progress' }, [h('div.sh-rw__head', { text: 'XP progress' }), lineList]);
-  const unlockRow = h('div.sh-rw__unlockrow');
-  const more = h('span.sh-rw__more.sh-num');
-  more.hidden = true;
-  const unlocks = h('section.sh-rw.sh-rw--unlocks', { 'aria-label': 'Unlocked' }, [h('div.sh-rw__head', { text: 'Unlocked' }), unlockRow, more]);
-  const chalList = h('div.sh-rw__chals');
-  const chals = h('section.sh-rw.sh-rw--chals', { 'aria-label': 'Challenges' }, [h('div.sh-rw__head', { text: 'Challenges' }), chalList]);
-  const googleSlot = h('div.sh-rw__google');
-  const heldNote = h('p.sh-rw__heldnote');
-  // The lead is a door to the sign-in page too: Google's own button is a frame no arrow or pad reaches.
-  const guestLead = h('button.sh-rw__head.sh-rw__guestlead', { type: 'button', text: 'Sign in to keep this XP', onclick: () => shell.openPanel?.('signin') });
-  const guest = h('section.sh-rw.sh-rw__guest', null, [guestLead, heldNote, googleSlot]);
-
-  let rows = [];
-  let tiles = [];
-  let chalRows = [];
-  let built = null;
-  let unmountGoogle = null;
-  let googleFor = null;
-  /** What the corner may show (the screen decides when). */
-  let hasUnlocks = false;
-  let hasChals = false;
-  let held = false;
-
-  function build(progress) {
-    built = progress;
-    rows = progress.lines.map((ln) => {
-      const value = h('span.sh-rw__linevalue.sh-num');
-      // One itemized row per source: the label and its multiplier, a hairline leader, the amount.
-      const row = h(`span.sh-rw__line${ln.held ? '.is-held' : ''}`, null, [
-        h('span.sh-rw__linelabel', { text: ln.label }),
-        ln.count > 1 ? h('span.sh-rw__linecount.sh-num', { text: `×${ln.count}` }) : null,
-        ln.held ? h('span.sh-rw__heldtag', null, [icon('lock'), h('span', { text: 'Held' })]) : null,
-        h('span.sh-rw__lineleader', { 'aria-hidden': 'true' }),
-        value,
-      ]);
-      return { row, value, t: -1 };
-    });
-    lineList.replaceChildren(...rows.map((r) => r.row));
-    const profile = ctx.game?.getProfile?.() || null;
-    const config = ctx.game?.getAccountConfig?.() || null;
-    const shown = progress.unlocked.slice(0, TIMING.MAX_UNLOCK_CARDS);
-    tiles = shown.map((id) => {
-      const tile = unlockTile({ status: true });
-      // A guest reaches the level but keeps the unlock only by signing in (or locally, when sign-in is unset).
-      tile.update(UNLOCK_BY_ID[id], progress.held ? 'held' : unlockState(id, profile) === 'equipped' ? 'equipped' : 'owned', config);
-      return { tile, t: -1 };
-    });
-    unlockRow.replaceChildren(...tiles.map((x) => x.tile.el));
-    hasUnlocks = shown.length > 0;
-    chalRows = progress.challenges.map((c) => {
-      const value = h('span.sh-rw__chalvalue.sh-num');
-      const fill = xpBar('sh-xpbar--live.sh-rw__chalbar');
-      const row = h('div.sh-rw__chal', null, [h('span.sh-rw__challabel', { text: c.label }), value, h('span.sh-rw__chalxp.sh-num', { text: `+${formatXp(c.xp)}` }), fill.el]);
-      return { row, value, fill, key: '' };
-    });
-    chalList.replaceChildren(...chalRows.map((r) => r.row));
-    hasChals = chalRows.length > 0;
-    next.update(nextUnlock(progress.xpAfter));
-    const note = factorNote(progress);
-    setText(botsText, note);
-    show(botsOnly, !!note);
-    held = !!progress.held;
-    setText(guestLead, config && config.google === '' ? 'Progress is kept on this browser' : 'Sign in to keep this XP');
-    // Where sign-in is not set up there is nothing to open: the lead is only words.
-    guestLead.disabled = !(config && config.google);
-    setText(heldNote, progress.heldXp > 0 ? `+${formatXp(progress.heldXp)} challenge XP is waiting. Your level stays on this browser either way.` : 'Your level and XP stay on this browser either way.');
-    const want = progress.held && config && config.google ? config.google : null;
-    if (want !== googleFor) {
-      googleFor = want;
-      unmountGoogle?.();
-      unmountGoogle = want === null ? null : mountGoogleButton(googleSlot, { clientId: want, width: 220, onCredential: (credential) => ctx.events.emit(EV.UI_SIGN_IN, { credential }) });
-    }
-  }
-
-  /** Writes one sample; only what changed reaches the DOM. */
-  function paint(progress, view) {
-    if (progress !== built) build(progress);
-    for (let i = 0; i < rows.length; i++) {
-      const r = rows[i];
-      const ln = view.lines[i];
-      const t = ln && ln.shown ? Math.round(ln.t * 100) / 100 : 0;
-      if (t !== r.t) {
-        r.t = t;
-        // Each line rises in as it starts counting (transform and opacity only).
-        r.row.style.opacity = String(ln && ln.shown ? Math.min(1, 0.25 + t * 1.5) : 0);
-        r.row.style.transform = `translateY(${((1 - Math.min(1, t * 2)) * 6).toFixed(1)}px)`;
-      }
-      setText(r.value, `+${formatXp(ln ? ln.value : 0)}`);
-    }
-    setText(total, `+${formatXp(view.total)} XP`);
-    setText(levelNum, String(view.level));
-    bar.setFraction(view.fraction);
-    const info = levelInfo(Math.round(view.xp));
-    setText(barText, info.need > 0 ? `${formatXp(info.into)} / ${formatXp(info.need)} XP` : 'Max level');
-    // "Level up" waits for the first level gained, in its place (nothing moves when it comes).
-    setClass(levelUp, 'is-waiting', view.bursts === 0);
-    setClass(next.el, 'is-waiting', !view.finished);
-    // The burst: the glow flares and fades; the level number pops to the new level.
-    if (view.burstT >= 0) {
-      const p = view.burstT;
-      ring.style.opacity = (1 - p).toFixed(3);
-      ring.style.transform = `scaleY(${(1 + 3 * p).toFixed(3)})`;
-      levelNum.style.transform = `scale(${(1 + 0.28 * Math.sin(Math.min(1, p * 2.2) * Math.PI)).toFixed(3)})`;
-    } else if (ring.style.opacity !== '0') {
-      ring.style.opacity = '0';
-      levelNum.style.transform = '';
-    }
-    for (let i = 0; i < tiles.length; i++) {
-      const x = tiles[i];
-      const t = Math.round((view.unlockT[i] ?? 0) * 100) / 100;
-      if (t === x.t) continue;
-      x.t = t;
-      const e = 1 - (1 - t) ** 3;
-      // A row turns in on X (transform and opacity only).
-      x.tile.el.style.opacity = String(t > 0 ? Math.min(1, t * 3) : 0);
-      x.tile.el.style.transform = `perspective(600px) rotateX(${((1 - e) * 80).toFixed(1)}deg)`;
-    }
-    setText(more, view.more > 0 ? `+${view.more} more` : '');
-    show(more, view.more > 0);
-    for (let i = 0; i < chalRows.length; i++) {
-      const r = chalRows[i];
-      const c = progress.challenges[i];
-      const v = view.challenges[i] || { value: c.before, done: false };
-      const key = `${v.value}|${v.done}`;
-      if (key === r.key) continue;
-      r.key = key;
-      setText(r.value, `${v.value} / ${c.target}`);
-      r.fill.update(v.value, c.target);
-      setClass(r.row, 'is-done', v.done);
-    }
-  }
-
-  return {
-    xp,
-    corner: [linesBox, unlocks, chals, guest],
-    paint,
-    /**
-     * Which parts of the corner show.
-     * @param {'none'|'count'|'turn'|'rest'|'breakdown'} mode count: the XP lines counting, the
-     *   challenges ticking; turn: the unlocks turning in, the challenges; rest: the unlocks, the
-     *   challenges and the guest prompt; breakdown: the XP lines alone (the door opened)
-     * @param {number} unlocked the unlock rows turned in so far
-     */
-    layout(mode, unlocked) {
-      show(linesBox, mode === 'count' || mode === 'breakdown');
-      show(unlocks, (mode === 'turn' || mode === 'rest') && hasUnlocks && unlocked > 0);
-      show(chals, (mode === 'count' || mode === 'turn' || mode === 'rest') && hasChals);
-      show(guest, mode === 'rest' && held);
-    },
-    /** The account changed (a guest signed in): the prompt goes, and nothing is "held" any more (M14). */
-    refresh() {
-      const profile = ctx.game?.getProfile?.();
-      if (!profile || profile.kind !== 'account') return;
-      held = false;
-      show(guest, false);
-      for (const r of rows) {
-        r.row.classList.remove('is-held');
-        r.row.querySelector('.sh-rw__heldtag')?.remove();
-      }
-      if (built) tiles.forEach((x, i) => x.tile.update(UNLOCK_BY_ID[built.unlocked[i]], unlockState(built.unlocked[i], profile) === 'equipped' ? 'equipped' : 'owned'));
-    },
-    reset() {
-      built = null;
-      held = false;
-      show(botsOnly, false);
-    },
-    dispose() {
-      unmountGoogle?.();
-    },
-  };
-}
-
-// --------------------------------------------------------------- screen ---
-
 export function createPostmatchScreen(ctx, shell) {
-  // The plate: the outcome's key art, faded in once it has loaded (never in Node, where no Image is).
+  // ---------------------------------------------------------------- plate ---
   const plateImg = h('div.sh-post__plateimg');
   const plate = h('div.sh-post__plate', { 'aria-hidden': 'true' }, [plateImg, h('div.sh-post__veil')]);
   let plateFor = '';
@@ -309,132 +99,109 @@ export function createPostmatchScreen(ctx, shell) {
     still.src = BASE + src;
   }
 
-  const context = h('div.sh-v3__kicker.sh-post__context');
-  const banner = h('h1.sh-v3__title.sh-post__banner');
+  // ------------------------------------------------------------- outcome ---
+  const banner = h('h1.sh-post__banner');
   const scoreLine = h('div.sh-post__line');
-  const rewards = rewardsPanel(ctx, shell);
-  // The XP block: a door to its breakdown once settled; while the XP counts, a press skips to the end.
-  rewards.xp.addEventListener('click', () => {
-    if (phase() === 'xp') {
-      if (gate.allow({}, performance.now())) skip();
-      return;
-    }
-    toggleBreakdown();
-  });
 
-  // ---- your match ----
-  const youName = h('span.sh-post__youname');
-  const youMvp = h('span.sh-post__mvp', { text: 'MVP' });
-  youMvp.hidden = true;
+  // ----------------------------------------------------------- your match ---
   const fig = (label) => {
-    const value = h('b.sh-num');
-    return { value, el: h('span.sh-post__fig', null, [value, h('span', { text: label })]) };
+    const value = h('b.sh-post__n.sh-num');
+    return { value, el: h('span.sh-post__fig', null, [value, h('span.sh-post__label', { text: label })]) };
   };
   const kills = fig('Kills');
   const deaths = fig('Deaths');
-  const assists = fig('Assists');
   const score = fig('Score');
-  const you = h('section.sh-post__you', { 'aria-label': 'Your match' }, [
-    h('div.sh-post__youhead', null, [youName, h('span', { text: 'You' }), youMvp]),
-    h('div.sh-post__kda', null, [kills.el, deaths.el, assists.el, score.el]),
+  const mvp = h('span.sh-post__mvp', { text: 'MVP' });
+  mvp.hidden = true;
+  const figs = h('div.sh-post__figs', { 'aria-label': 'Your match' }, [kills.el, deaths.el, score.el, mvp]);
+
+  // ------------------------------------------------------------------ XP ---
+  const total = h('b.sh-post__total.sh-num');
+  const levelUp = h('span.sh-post__up', { text: 'Level up' });
+  const emblemN = h('b.sh-emblem__n');
+  const emblem = h('span.sh-emblem.sh-post__emblem', { 'aria-hidden': 'true' }, [emblemN]);
+  const fill = h('i.sh-post__fill');
+  const xpBar = h('span.sh-post__bar', { 'aria-hidden': 'true' }, [fill]);
+  const details = h('span.sh-post__details', null, [h('span', { text: 'Details' }), uiIcon('chevron')]);
+  const xp = h('button.sh-post__xp', { type: 'button', 'aria-expanded': 'false', title: 'XP breakdown', data: { id: 'xp', sound: 'toggle' } }, [
+    h('span.sh-post__xptop', null, [total, levelUp, emblem]),
+    h('span.sh-post__xprow', null, [xpBar, details]),
   ]);
-  /** Progress is not being saved (a degraded store): said under the stage, never a spinner. */
-  const quiet = h('p.sh-v3__note.sh-post__quiet');
+  xp.addEventListener('click', () => toggleBreakdown());
+  const unlock = h('p.sh-post__unlock');
+  unlock.hidden = true;
+  // A guest where sign-in is set up: one line (a button the keys and a pad reach) and Google's own.
+  const googleSlot = h('div.sh-post__google');
+  const signin = h('button.sh-post__signin', { type: 'button', text: 'Sign in to keep your progress', onclick: () => shell.openPanel?.('signin') });
+  const guest = h('div.sh-post__guest', null, [signin, googleSlot]);
+  guest.hidden = true;
+  /** Progress is not being saved (a degraded store): said quietly, never a spinner. */
+  const quiet = h('p.sh-post__quiet', { text: 'Progress is not being saved right now.' });
   quiet.hidden = true;
+  let unmountGoogle = null;
+  let googleFor = null;
 
-  // ------------------------------- PLAY AGAIN / BACK TO ROOM, the way out ---
-  const again = line('Play again', (e) => onAgainClick(e), { cls: 'sh-post__again', sound: 'confirm', value: true });
-  again.el.dataset.navFirst = '';
-  const boardBtn = line('Scoreboard', () => toggleBoard(), { cls: 'sh-post__boardbtn', sound: 'toggle' });
-  boardBtn.el.setAttribute('aria-expanded', 'false');
-  const leave = line('Main menu', () => ctx.events.emit(EV.UI_LEAVE_ROOM, {}), { cls: 'sh-post__leave.sh-vi--leave', sound: 'back', quiet: true });
-  const menu = h('nav.sh-v3__menu.sh-post__menu', { 'aria-label': 'After the match' }, [again.el, boardBtn.el, h('hr.sh-v3__rule'), leave.el]);
-
-  let keyArmed = false;
-  /** A press during the slam, the sequence or a pending reward is a skip, never the main button. */
-  const busy = () => !slamOver || (tl && lastT < tl.total) || el.classList.contains('is-pending') || now() < youUntil;
-  function onAgainClick(e) {
-    // A pad's A clicks the focused button (core/input: an untrusted click, detail 0, no keydown); a
-    // key's click (detail 0) counts only after a fresh keydown on the button; a pointer's counts.
-    const pad = e.detail === 0 && e.isTrusted === false;
-    if (e.detail === 0 && !pad && !keyArmed) return;
-    keyArmed = false;
-    if (pad) {
-      if (busy()) {
-        if (gate.allow({}, performance.now())) skip();
-        return;
-      }
-      if (gate.settling(performance.now())) return;
-    }
-    onAgain();
+  // -------------------------------------------------------------- buttons ---
+  const againLabel = h('span.sh-fill__label', { text: 'Play again' });
+  const againSub = h('span.sh-fill__sub');
+  const again = h('button.sh-fill.sh-post__again', { type: 'button', data: { sound: 'confirm', navFirst: '' } }, [againLabel, againSub]);
+  again.addEventListener('click', (e) => onAgainClick(e));
+  const boardBtn = h('button.sh-tile.sh-post__boardbtn', { type: 'button', 'aria-expanded': 'false', data: { sound: 'toggle' } }, [h('span.sh-tile__label', { text: 'Scoreboard' })]);
+  boardBtn.addEventListener('click', () => toggleBoard());
+  const leaveLabel = h('span.sh-tile__label', { text: 'Main menu' });
+  const leave = h('button.sh-tile.sh-post__leave', { type: 'button', data: { sound: 'back' } }, [leaveLabel]);
+  leave.addEventListener('click', () => ctx.events.emit(EV.UI_LEAVE_ROOM, {}));
+  const menu = h('nav.sh-post__menu', { 'aria-label': 'After the match' }, [again, boardBtn, leave]);
+  for (const b of [xp, again, boardBtn, leave, signin]) {
+    // The pointer moves the focus with it: one selection for the mouse, the keys and a pad.
+    b.addEventListener('pointermove', () => {
+      if (!b.disabled && document.activeElement !== b) focusEl(b);
+    });
   }
-  again.el.addEventListener('keydown', (e) => {
-    if (e.key !== 'Enter' && e.key !== ' ') return;
-    // Never the main button by accident: not while the slam, the sequence or a pending reward plays (the
-    // press is a skip then), not inside the grace after the slam's end or a skip, and never on a
-    // movement key (Space is jump: players mash it).
-    if (busy() || moveCodes.has(e.code) || gate.settling(performance.now())) {
-      e.preventDefault();
-      return;
-    }
-    if (!e.repeat) keyArmed = true;
-  });
-  again.el.addEventListener('blur', () => {
-    keyArmed = false;
-  });
 
-  const escHint = h('span.sh-v3__keys', null, [h('b', { text: '[Esc]' }), h('span', { text: 'Back' })]);
-  escHint.hidden = true;
-  const hints = h('div.sh-post__hints', null, [keys('Enter', 'Select'), escHint]);
+  const col = h('section.sh-post__col', null, [banner, scoreLine, figs, xp, unlock, guest, quiet, menu]);
 
-  // The final scoreboard, on demand (SCOREBOARD): it takes the right of the screen, the column stays.
+  // ------------------------------------------------- the doors on the right ---
+  const boardHead = h('div.sh-post__boardhead');
   const boards = h('div.sh-post__boards');
-  const boardBox = h('section.sh-post__board', { 'aria-label': 'Final scoreboard' }, [boards]);
+  const boardBox = h('section.sh-post__board', { 'aria-label': 'Final scoreboard' }, [boardHead, boards]);
   boardBox.hidden = true;
-  const corner = h('aside.sh-post__corner', { 'aria-label': 'Rewards' }, rewards.corner);
+  const lineList = h('div.sh-post__lines');
+  const into = h('p.sh-post__into.sh-num');
+  const nextLine = h('p.sh-post__next');
+  const factor = h('p.sh-post__factor');
+  const breakdown = h('section.sh-post__breakdown', { 'aria-label': 'XP breakdown' }, [h('div.sh-post__boardhead', { text: 'XP' }), lineList, into, nextLine, factor]);
+  breakdown.hidden = true;
 
-  const col = h('section.sh-post__col', null, [context, banner, scoreLine, h('div.sh-post__stage', null, [you, rewards.xp]), quiet, menu]);
-  // One data-nav="v" walk over the screen: the XP block, the menu, then (a guest's) sign-in door in the corner.
-  const el = h('div.sh-screen.sh-post.sh-v3', { data: { phase: 'slam', nav: 'v' } }, [plate, col, corner, boardBox, hints]);
+  // One data-nav="v" walk: the XP bar, the buttons, then a guest's sign-in line. PLAY AGAIN first.
+  const el = h('div.sh-screen.sh-post', { data: { phase: 'enter', nav: 'v' } }, [plate, col, boardBox, breakdown]);
   // Below 1000 px wide the screen is one scrolling column: the focused line stays in view.
   keepInView(el);
 
-  // ------------------------------------------------------------- state ---
+  // ---------------------------------------------------------------- state ---
   let outcome = '';
   let rendered = 0;
-  let slamTimer = 0;
-  let slamOver = false;
-  /** I1: a held key, a modifier, a movement key or a stray click inside the grace never skips. */
+  let shownAt = 0;
+  let seek = null;
+  let reduced = false;
+  /** Any input skips the sequence (never a held key, a modifier, a movement key, nor inside the grace). */
   const gate = createSkipGate();
-  /** The player's movement keys (read at show: they are held when a match ends). */
   let moveCodes = new Set();
   let button = createAgainButton();
   /** 'public': PLAY AGAIN and MAIN MENU; 'private': BACK TO ROOM and LEAVE ROOM, host and members alike. */
   let role = 'public';
-  /** A private room, as the summary says it: plays a match now; how many players are back in it. */
   const roomView = { playing: false, back: 0 };
   const words = { label: '', sub: '' };
-  let shownAt = 0;
-  let seek = null;
-  /** "Your match" holds until then; the sequence starts no sooner. */
-  let youMs = YOU_MS;
-  let youUntil = 0;
-  /** The sequence: its timeline, the progress it plays, its start on the screen clock, the last sampled time. */
-  let tl = null;
-  let tlProgress = null;
-  let seqStart = 0;
-  let lastT = -1;
-  /** The corner shows the XP lines until the first unlock turns in. */
-  let linesUntil = 0;
-  let unlocked = 0;
-  /** Sounds of steps up to here are never played (a skip, reduced motion). */
-  let muteTo = -1;
-  let reduced = false;
   let paintKey = '';
+  /** The XP fill: the progress it shows, when it started on the screen clock, whether it was skipped. */
+  let fillFor = null;
+  let fillStart = 0;
+  let skipped = false;
+  let levelled = false;
+  let xpKey = '';
   let rewardsMode = 'pending';
   let boardOpen = false;
   let breakdownOpen = false;
-  /** When PLAY AGAIN went out, and whether the server refused it (M1). */
   let sentAt = -Infinity;
   let refused = false;
   let generation = 0;
@@ -447,8 +214,8 @@ export function createPostmatchScreen(ctx, shell) {
     submit: (name) => ctx.events.emit(EV.UI_PLAY_AGAIN, { name }),
   });
 
-  /** The screen clock; a viewer seek freezes it (`end`: past your match and the whole sequence). */
-  const now = () => (seek ? shownAt + (seek.end ? youMs + (tl ? tl.total : 0) : 0) + seek.extra : performance.now());
+  /** The screen clock (a viewer seek freezes it). */
+  const now = () => (seek ? shownAt + DEBRIEF.ENTER_MS + (seek.end ? DEBRIEF.XP_MS : 0) + seek.extra : performance.now());
 
   function render() {
     const r = ctx.game?.getResult?.();
@@ -460,10 +227,6 @@ export function createPostmatchScreen(ctx, shell) {
     el.dataset.outcome = result;
     setPlate(result);
     setText(banner, BANNER[result] || BANNER.draw);
-    setText(context, `${reasonLabel(r.reason)} · ${getMapMeta(r.mapId)?.name || r.mapId} · ${modeName(r.mode)} · ${formatClock(r.durationMs)}`);
-
-    // Team modes: the teams' score (your team in the muted friendly colour, theirs in the hostile
-    // one), and their two tables; the rest: a winner and one table.
     const teams = isTeamMode(r.mode);
     const ownTeam = mine ? mine.team : TEAM.NONE;
     const tone = (team) => (ownTeam === TEAM.NONE ? (team === TEAM.ALPHA ? 'friend' : 'foe') : team === ownTeam ? 'friend' : 'foe');
@@ -477,48 +240,27 @@ export function createPostmatchScreen(ctx, shell) {
         h('b.sh-post__points.sh-num', { text: String(r.teamScores[1]) }),
         h(`span.sh-post__team.is-${tone(TEAM.BRAVO)}`, { text: TEAM_NAMES[TEAM.BRAVO] }),
       );
+      scoreLine.setAttribute('aria-label', debriefScore(r, me).text);
       boards.replaceChildren(
         board(r.rows.filter((row) => row.team === TEAM.ALPHA), { title: TEAM_NAMES[TEAM.ALPHA], tone: tone(TEAM.ALPHA), total: r.teamScores[0], you: me, mvp: r.mvpId }),
         board(r.rows.filter((row) => row.team === TEAM.BRAVO), { title: TEAM_NAMES[TEAM.BRAVO], tone: tone(TEAM.BRAVO), total: r.teamScores[1], you: me, mvp: r.mvpId }),
       );
     } else {
-      setText(scoreLine, winnerLine(r));
-      boards.replaceChildren(board(r.rows, { title: 'Operators', tone: '', you: me, mvp: r.mvpId, wide: true }));
+      setText(scoreLine, debriefScore(r, me).text);
+      boards.replaceChildren(board(r.rows, { title: 'Players', tone: '', you: me, mvp: r.mvpId, wide: true }));
     }
+    // The kicker of old moved here: why it ended, where, what, how long.
+    setText(boardHead, `${reasonLabel(r.reason)} · ${getMapMeta(r.mapId)?.name || r.mapId} · ${modeName(r.mode)} · ${formatClock(r.durationMs)}`);
     setClass(boards, 'is-teams', teams);
     setClass(boards, 'is-dense', r.rows.length > (teams ? 10 : 8));
-
-    // Your match.
     if (mine) {
-      setText(youName, mine.name);
       setText(kills.value, String(mine.kills));
       setText(deaths.value, String(mine.deaths));
-      setText(assists.value, String(mine.assists));
       setText(score.value, String(mine.score));
-      show(youMvp, r.mvpId === me);
+      show(mvp, r.mvpId === me);
     }
-    setClass(el, 'has-you', !!mine);
+    show(figs, !!mine);
   }
-
-  // ----------------------------------------------------------- the slam ---
-  // The result lands where it will stay (the word rises out of the dark, the score follows: transform
-  // and opacity only); the rest of the screen comes in when the slam ends. A click or any key skips
-  // it; another skips the sequence to its end.
-  const endSlam = (focus = true) => {
-    const was = !slamOver;
-    clearTimeout(slamTimer);
-    slamTimer = 0;
-    el.classList.remove('is-slam');
-    slamOver = true;
-    if (!was) return;
-    youUntil = (seek ? shownAt : performance.now()) + youMs;
-    // The menu comes in now (it is hidden during the slam, and a hidden button takes no focus).
-    layout();
-    if (!focus) return;
-    gate.arm(performance.now());
-    // M10: the menu opens on PLAY AGAIN (it fires only on a fresh press, above).
-    if (el.isConnected && !again.el.disabled) focusEl(again.el);
-  };
 
   function syncRole() {
     const room = ctx.game?.getRoom?.();
@@ -527,6 +269,33 @@ export function createPostmatchScreen(ctx, shell) {
     roomView.playing = room?.phase === 'match';
     roomView.back = (room?.players || []).filter((p) => !p.isBot && !p.onSummary && p.id !== me).length;
   }
+
+  // ----------------------------------------------------------- the press ---
+  let keyArmed = false;
+  /** Inside the guard after the screen shows: a key or a pad's A is a held one from the match. */
+  const guarded = () => performance.now() - shownAt < DEBRIEF.GUARD_MS;
+  function onAgainClick(e) {
+    // A pad's A clicks the focused button (core/input: an untrusted click, detail 0, no keydown); a
+    // key's click (detail 0) counts only after a fresh keydown on the button; a pointer's counts.
+    const pad = e.detail === 0 && e.isTrusted === false;
+    if (e.detail === 0 && !pad && !keyArmed) return;
+    keyArmed = false;
+    if (pad && guarded()) return;
+    if (button.press()) send();
+    paintAgain();
+  }
+  again.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    // Never by accident: not a repeat, not a movement key (Space is jump), not inside the guard.
+    if (e.repeat || moveCodes.has(e.code) || guarded()) {
+      e.preventDefault();
+      return;
+    }
+    keyArmed = true;
+  });
+  again.addEventListener('blur', () => {
+    keyArmed = false;
+  });
 
   /** PLAY AGAIN (public): after the portal's break, if any. BACK TO ROOM (private): at once. */
   function send() {
@@ -541,26 +310,19 @@ export function createPostmatchScreen(ctx, shell) {
     submitAgain(name, () => generation === pressGeneration);
   }
 
-  function onAgain() {
-    if (button.press()) send();
-    paintAgain();
-  }
-
   function paintAgain() {
     const { label, sub } = againWords(words, role, button.state, refused, roomView);
-    const key = `${role}|${label}|${sub}|${button.state}`;
+    // Inside the button, one line under the label only when it says something the label does not:
+    // the room as it is, a refusal, the request on its way.
+    const line = role === 'private' || refused || button.state === 'sent' ? sub : '';
+    const key = `${role}|${label}|${line}|${button.state}`;
     if (key === paintKey) return;
     paintKey = key;
-    setText(again.label, label);
-    setText(again.value, sub);
-    again.el.disabled = button.state === 'sent';
-    setText(leave.label, role === 'private' ? 'Leave room' : 'Main menu');
-    paintHints();
-  }
-
-  /** "[Esc] Back" while a door is open. */
-  function paintHints() {
-    show(escHint, boardOpen || breakdownOpen);
+    setText(againLabel, label);
+    setText(againSub, line);
+    show(againSub, !!line);
+    again.disabled = button.state === 'sent';
+    setText(leaveLabel, role === 'private' ? 'Leave room' : 'Main menu');
   }
 
   // ----------------------------------------------------------- the doors ---
@@ -568,133 +330,122 @@ export function createPostmatchScreen(ctx, shell) {
     boardOpen = !!open;
     if (boardOpen) breakdownOpen = false;
     paintDoors();
-    // In the one scrolling column the board opens under the menu: bring it up.
     if (boardOpen) reveal(el, boardBox, 'start');
   }
   function toggleBreakdown(open = !breakdownOpen) {
-    breakdownOpen = !!open && phase() === 'rest' && !!tl;
+    breakdownOpen = !!open && !!fillFor;
     if (breakdownOpen) boardOpen = false;
     paintDoors();
-    if (breakdownOpen) reveal(el, corner, 'start');
+    if (breakdownOpen) reveal(el, breakdown, 'start');
   }
   function paintDoors() {
-    setClass(el, 'is-board', boardOpen);
+    setClass(el, 'is-board', boardOpen || breakdownOpen);
     show(boardBox, boardOpen);
-    setClass(boardBtn.el, 'is-open', boardOpen);
-    boardBtn.el.setAttribute('aria-expanded', String(boardOpen));
-    setClass(rewards.xp, 'is-open', breakdownOpen);
-    rewards.xp.setAttribute('aria-expanded', String(breakdownOpen));
-    paintHints();
-    layout();
+    show(breakdown, breakdownOpen);
+    setClass(boardBtn, 'is-open', boardOpen);
+    boardBtn.setAttribute('aria-expanded', String(boardOpen));
+    setClass(xp, 'is-open', breakdownOpen);
+    xp.setAttribute('aria-expanded', String(breakdownOpen));
   }
-  /** Esc (pad B): a door open closes, the focus back on its line; nothing else (the summary stays). */
+  /** Esc (pad B): an open door closes, the focus back on its control; nothing else (the Debrief stays). */
   function onEscape() {
     if (boardOpen) {
       toggleBoard(false);
-      focusEl(boardBtn.el);
+      focusEl(boardBtn);
       shell.sound('back');
       return true;
     }
     if (breakdownOpen) {
       toggleBreakdown(false);
-      focusEl(rewards.xp);
+      focusEl(xp);
       shell.sound('back');
       return true;
     }
     return false;
   }
 
-  // ------------------------------------------------------- the sequence ---
-  /** Where the sequence is: the slam, your match, the XP counting, settled. */
-  function phase() {
-    if (!slamOver) return 'slam';
-    if (tl && lastT >= tl.total) return 'rest';
-    if (tl && lastT >= 0) return 'xp';
-    if ((rewardsMode === 'none' || rewardsMode === 'degraded') && now() >= youUntil) return 'rest';
-    return 'you';
-  }
-  /** The stage and the corner for this moment. */
-  function layout() {
-    const p = phase();
-    if (el.dataset.phase !== p) el.dataset.phase = p;
-    // Your match while it holds, and as the settled block when no rewards came; else the XP.
-    const xpStage = p === 'xp' || (p === 'rest' && !!tl);
-    show(you, !xpStage && el.classList.contains('has-you'));
-    show(rewards.xp, xpStage);
-    // The breakdown is a door of the settled XP only.
-    if (breakdownOpen && p !== 'rest') breakdownOpen = false;
-    let mode = 'none';
-    if (boardOpen || p === 'slam' || p === 'you' || !tl) mode = 'none';
-    else if (p === 'xp') mode = lastT < linesUntil ? 'count' : 'turn';
-    else mode = breakdownOpen ? 'breakdown' : 'rest';
-    rewards.layout(mode, unlocked);
+  // ------------------------------------------------------------------ XP ---
+  /** The breakdown: the lines, where the bar stands, the next unlock, the bots-only factor. */
+  function buildBreakdown(progress) {
+    lineList.replaceChildren(
+      ...progress.lines.map((ln) =>
+        h(`div.sh-post__src${ln.held ? '.is-held' : ''}`, null, [
+          h('span.sh-post__srclabel', { text: ln.count > 1 ? `${ln.label} ×${ln.count}` : ln.label }),
+          h('span.sh-post__srcxp.sh-num', { text: ln.held ? 'Sign in to keep' : `+${formatXp(ln.xp)}` }),
+        ]),
+      ),
+    );
+    const after = Math.max(progress.xpBefore, progress.xpAfter);
+    const info = levelInfo(after);
+    setText(into, info.need > 0 ? `Level ${info.level} · ${formatXp(info.into)} / ${formatXp(info.need)} XP` : `Level ${info.level} · Max level`);
+    const next = nextUnlock(after);
+    setText(nextLine, next ? `Next: ${next.label} in ${formatXp(next.xp)} XP` : 'Every unlock is yours');
+    const note = factorNote(progress);
+    setText(factor, note);
+    show(factor, !!note);
   }
 
-  /** The time there is for the XP: SEQUENCE_MAX less your match (the summary itself has no clock). */
-  function sequenceWindow() {
-    return TIMING.SEQUENCE_MAX - youMs;
+  function startFill(progress) {
+    fillFor = progress;
+    fillStart = seek ? shownAt + DEBRIEF.ENTER_MS : Math.max(now(), shownAt + DEBRIEF.ENTER_MS);
+    skipped = reduced;
+    levelled = false;
+    xpKey = '';
+    buildBreakdown(progress);
+    setText(unlock, unlockLine(progress.unlocked));
+    show(unlock, (progress.unlocked || []).length > 0);
+    if (!reduced && !seek) shell.sound('xp');
   }
 
-  function startSequence(progress) {
-    tl = buildTimeline(progress, sequenceWindow());
-    tlProgress = progress;
-    seqStart = seek ? shownAt + youMs : Math.max(now(), youUntil);
-    lastT = -1;
-    unlocked = 0;
-    const first = tl.steps.find((s) => s.kind === 'unlock');
-    linesUntil = first ? first.at : tl.total;
-    rewards.reset();
-    // Reduced motion: the final state at once, silently.
-    muteTo = reduced ? tl.total : -1;
-  }
-  function skipSequence() {
-    if (!tl || lastT >= tl.total) return;
-    // The clock jumps to the end; what it jumps over is never played.
-    seqStart = now() - tl.total;
-    muteTo = tl.total;
+  function paintXp() {
+    const t = skipped ? Infinity : now() - fillStart;
+    const s = debriefSample(fillFor, t);
+    if (!s) return;
+    const key = `${s.total}|${s.level}|${s.fraction.toFixed(4)}|${s.levelUp}`;
+    if (key === xpKey) return;
+    xpKey = key;
+    setText(total, `+${formatXp(s.total)} XP`);
+    setText(emblemN, String(s.level));
+    fill.style.transform = `scaleX(${s.fraction.toFixed(4)})`;
+    if (s.levelUp && !levelled) {
+      // Once, however many levels: the word, the emblem turning over, one sting.
+      levelled = true;
+      setClass(el, 'is-levelup', true);
+      setClass(emblem, 'is-turning', !reduced && !seek && !skipped);
+      if (!reduced && !seek && !skipped) shell.sound('levelup');
+    }
+    el.dataset.phase = s.finished ? 'rest' : 'xp';
   }
 
   function updateRewards() {
-    const t0 = now();
     const progress = ctx.game?.getProgress?.() || null;
     const profile = ctx.game?.getProfile?.() || null;
-    const since = seek ? (seek.end ? Infinity : youMs + seek.extra) : t0 - shownAt;
+    const since = seek ? Infinity : now() - shownAt;
     const st = rewardsState(progress, profile, since);
     rewardsMode = st;
-    // Pending: the stage holds your match, the corner stays empty (never a spinner); none or
-    // degraded: the stage settles on your match, and says so for a degraded store.
-    setClass(el, 'is-pending', st === 'pending');
-    setText(quiet, st === 'degraded' ? 'Progress is not being saved right now.' : '');
     show(quiet, st === 'degraded');
     if (st === 'play') {
       // A late progress plays from the start, as long as nothing was sent yet.
-      if (progress !== tlProgress && button.state !== 'sent') startSequence(progress);
-      // M3: after the final paint there is nothing left to sample.
-      const t1 = now();
-      if (!tl || lastT >= tl.total || t1 < seqStart) return;
-      const frame = sequenceFrame(tl, seqStart, t1, reduced);
-      const t = frame.t;
-      if (t !== lastT) {
-        if (!seek) for (const id of soundsBetween(tl, Math.max(lastT, muteTo), t)) shell.sound(id);
-        const view = sampleTimeline(tl, tlProgress, t);
-        rewards.paint(tlProgress, view);
-        unlocked = view.unlocks;
-        lastT = t;
-      }
+      if (progress !== fillFor && button.state !== 'sent') startFill(progress);
+    }
+    show(xp, !!fillFor);
+    if (fillFor) paintXp();
+    else if (st !== 'pending') el.dataset.phase = 'rest';
+    // A guest where sign-in is set up: one line to keep the progress.
+    const config = ctx.game?.getAccountConfig?.() || null;
+    const want = profile && profile.kind !== 'account' && config && config.google ? config.google : null;
+    show(guest, !!want);
+    if (want !== googleFor) {
+      googleFor = want;
+      unmountGoogle?.();
+      unmountGoogle = want === null ? null : mountGoogleButton(googleSlot, { clientId: want, width: 220, onCredential: (credential) => ctx.events.emit(EV.UI_SIGN_IN, { credential }) });
     }
   }
 
   function skip() {
-    if (slamTimer) {
-      endSlam();
-      return;
-    }
-    if (!slamOver) return;
-    const t = now();
-    // Your match and the sequence after it end at once.
-    if (t < youUntil) youUntil = t;
-    if (tl && seqStart > t) seqStart = t;
-    skipSequence();
+    if (!fillFor || skipped) return;
+    skipped = true;
+    xpKey = '';
   }
   el.addEventListener('pointerdown', (e) => {
     if (e.target instanceof Element && e.target.closest('button, a')) return;
@@ -714,7 +465,10 @@ export function createPostmatchScreen(ctx, shell) {
       syncRole();
       paintAgain();
     }),
-    ctx.events.on(EV.PROFILE, () => rewards.refresh()),
+    ctx.events.on(EV.PROFILE, () => {
+      // A guest who signed in: the line goes, nothing is held any more.
+      if (fillFor) buildBreakdown(fillFor);
+    }),
     ctx.events.on(EV.NET_ERROR, (p) => {
       // M1: a refused press (the join budget, a full server, the map) comes back, saying so.
       if (!el.isConnected || button.state !== 'sent' || !AGAIN_REFUSED.has(p.code) || performance.now() - sentAt > REFUSAL_WINDOW_MS) return;
@@ -740,41 +494,35 @@ export function createPostmatchScreen(ctx, shell) {
       reduced = reducedMotion();
       shownAt = performance.now();
       gate.reset();
-      gate.arm(shownAt);
+      gate.arm(shownAt - 1e6);
       moveCodes = new Set((ctx.input?.getBindings?.() || []).filter((b) => b.group === 'move').flatMap((b) => b.codes));
       sentAt = -Infinity;
       refused = false;
       keyArmed = false;
-      tl = null;
-      tlProgress = null;
-      lastT = -1;
-      unlocked = 0;
+      fillFor = null;
+      skipped = false;
+      levelled = false;
       rewardsMode = 'pending';
       boardOpen = false;
       breakdownOpen = false;
-      rewards.reset();
       paintKey = '';
+      el.dataset.phase = 'enter';
+      setClass(el, 'is-levelup', false);
+      setClass(emblem, 'is-turning', false);
+      show(unlock, false);
+      show(xp, false);
       button = createAgainButton();
       syncRole();
       render();
-      // Your match holds only when there is one to show, and never with reduced motion.
-      youMs = reduced || !el.classList.contains('has-you') ? 0 : YOU_MS;
-      youUntil = Infinity;
-      slamOver = false;
-      if (seek) {
-        endSlam(false);
-      } else {
-        el.classList.add('is-slam');
-        clearTimeout(slamTimer);
-        slamTimer = setTimeout(endSlam, SLAM_MS);
-      }
       paintDoors();
       paintAgain();
+      updateRewards();
+      // The buttons work from the first frame: PLAY AGAIN (BACK TO ROOM) has the focus at once.
+      if (el.isConnected) focusEl(again);
     },
     hide() {
       generation++;
       outcome = '';
-      endSlam(false);
     },
     onEscape,
     update() {
@@ -782,14 +530,14 @@ export function createPostmatchScreen(ctx, shell) {
       if (!r) return;
       // A client that finished loading after the match ended gets its result a moment later.
       if (!rendered) render();
-      if (slamOver) updateRewards();
-      layout();
+      updateRewards();
       paintAgain();
     },
+    /** For tests and the viewer: where the sequence is. */
+    phase: () => el.dataset.phase,
     dispose() {
       generation++;
-      clearTimeout(slamTimer);
-      rewards.dispose();
+      unmountGoogle?.();
       for (const off of offs) off();
     },
   };

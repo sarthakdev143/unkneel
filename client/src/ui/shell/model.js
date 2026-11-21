@@ -901,3 +901,32 @@ export function challengeGroups(profile, now) {
   }
   return out;
 }
+
+/** What the Debrief calls each kind of unlock. */
+const UNLOCK_NOUN = { camo: 'camo', card: 'player card', title: 'title', badge: 'badge', slot: '' };
+
+/**
+ * The Debrief's one unlock line (9.12): the first unlock of the match by name and kind, "+N more"
+ * for the rest; '' for none.
+ * @param {string[]} ids
+ */
+export function unlockLine(ids) {
+  const list = (ids || []).map((id) => UNLOCK_BY_ID[id]).filter(Boolean);
+  if (!list.length) return '';
+  const u = list[0];
+  const noun = UNLOCK_NOUN[u.kind];
+  return `Unlocked: ${u.name}${noun ? ` ${noun}` : ''}${list.length > 1 ? ` +${list.length - 1} more` : ''}`;
+}
+
+/**
+ * The Debrief's score line: the teams' score in team modes, else your place ("1st of 8").
+ * @param {any} result @param {number} you
+ * @returns {{teams: boolean, text: string}}
+ */
+export function debriefScore(result, you) {
+  if (!result) return { teams: false, text: '' };
+  if (isTeamMode(result.mode)) return { teams: true, text: `${TEAM_NAMES[TEAM.ALPHA]} ${result.teamScores[0]} — ${result.teamScores[1]} ${TEAM_NAMES[TEAM.BRAVO]}` };
+  const rows = (result.rows || []).slice().sort((a, b) => b.score - a.score || b.kills - a.kills);
+  const at = rows.findIndex((r) => r.id === you);
+  return { teams: false, text: at >= 0 ? `${ordinal(at + 1)} of ${rows.length}` : winnerLine(result) };
+}

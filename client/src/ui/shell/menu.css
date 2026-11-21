@@ -239,19 +239,21 @@
 .sh-home__tile:focus .sh-home__icon {
   color: var(--sh-accent);
 }
-/* Loadout: the primary's silhouette on the right, its name under it. */
+/* Loadout: the primary as the engine renders it (art/arsenal), its name under it. */
 .sh-home__art {
   position: absolute;
-  top: calc(16 * var(--u));
-  right: calc(16 * var(--u));
-  width: calc(96 * var(--u));
-  height: calc(30 * var(--u));
-  color: rgba(236, 234, 230, 0.8);
+  top: calc(10 * var(--u));
+  right: calc(12 * var(--u));
+  width: calc(110 * var(--u));
+  height: calc(42 * var(--u));
 }
-.sh-home__glyph {
+.sh-home__render {
   display: block;
   width: 100%;
   height: 100%;
+  object-fit: contain;
+  object-position: 100% 50%;
+  opacity: 0.9;
 }
 .sh-home__gun {
   position: absolute;
@@ -269,18 +271,6 @@
   position: absolute;
   top: calc(14 * var(--u));
   right: calc(18 * var(--u));
-}
-/* The focus is the tile's own state (brand.css): no browser ring on top of it. */
-.sh-home__chip:focus,
-.sh-home__gear:focus,
-.sh-home__tile:focus {
-  --sh-line: var(--sh-tile-line-on);
-  background: var(--sh-tile-bg-on);
-}
-.sh-home__chip:focus::after,
-.sh-home__gear:focus::after,
-.sh-home__tile:focus::after {
-  transform: scaleY(1);
 }
 
 /* The blocks enter from the left (12 u), one after another. */
@@ -324,8 +314,8 @@
   .sh-home__art {
     top: calc(10 * var(--u));
     right: calc(12 * var(--u));
-    width: calc(60 * var(--u));
-    height: calc(19 * var(--u));
+    width: calc(72 * var(--u));
+    height: calc(28 * var(--u));
   }
   .sh-home__gun {
     right: calc(12 * var(--u));
@@ -385,8 +375,8 @@
     height: 84px;
   }
   .sh-home__art {
-    width: 72px;
-    height: 22px;
+    width: 84px;
+    height: 32px;
   }
   .sh-menu__shade {
     background:

@@ -1,6 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="UNKNEEL">
-  <!-- The logo-mark slot (placeholder): a notched square, the motif's 45 degree corner top right, and a
-       rising chevron. Boot inlines this file, Home shows it, and the build copies it to favicon.svg. Swap this file. -->
-  <path d="M6 6h40l12 12v40H6z" fill="#0d0f12" stroke="#eceae6" stroke-width="4" stroke-linejoin="miter"/>
-  <path d="M15 46 32 22l17 24h-9.5L32 34.4 24.5 46z" fill="#e8a33d"/>
-</svg>
+<svg role="img" aria-label="UNKNEEL" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><title>UNKNEEL</title>
+  <!-- The logo-mark slot: direction A, RISE (approved 2026-11-21). Our own hand-drawn SVG (the identity
+       job, unkneel-tools/identity), no font and no third-party art. Boot inlines this file, Home shows it, and the
+       build copies it to favicon.svg. Swap the file to swap it. --><path fill="#c9a66b" d="M32 4L52 24L52 36L32 16L12 36L12 24ZM12 48L28 32L28 44L12 60ZM36 32L52 48L52 60L36 44Z"/></svg>
+

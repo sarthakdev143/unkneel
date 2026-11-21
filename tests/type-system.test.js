@@ -107,6 +107,8 @@ const SIZE_EXCEPTIONS = new Map([
   // Settings > HUD draws the HUD in place at the chosen size: the HUD's own figures at the HUD's own sizes.
   ['client/src/ui/shell/gentle.css .sh-gentle__hud-l', 'var(--bl-size-hud-l)'],
   ['client/src/ui/shell/gentle.css .sh-gentle__hud-m', 'var(--bl-size-hud-m)'],
+  // The Debrief's three big numbers (KILLS, DEATHS, SCORE) at the HUD's numeral size: the match's own figures.
+  ['client/src/ui/shell/postmatch.css .sh-post__n', 'var(--bl-size-hud-m)'],
 ]);
 const FAMILIES = new Set(['var(--bl-font-display)', 'var(--bl-font-body)', 'inherit']);
 /** Google's own button keeps Google's face (its branding rules). */

@@ -173,7 +173,7 @@ test('B2: the pointer moves the focus like the keyboard (one selection); every c
     for (const b of buttons) assert.ok(dom.textOf(b).trim() || b.getAttribute('aria-label'), `${b.dataset.id} is named`);
     const brand = css('client/src/ui/shell/brand.css');
     // The selection is drawn by the tile itself (the accent frame), not a browser ring.
-    assert.match(brand, /\.sh-tile:focus-visible::after,[^{]*\{[^}]*transform:\s*scaleY\(1\)/, 'the accent frame draws on');
+    assert.match(brand, /\.sh-tile:focus::after,[^{]*\{[^}]*transform:\s*scale\(1\)/, 'the selection fills the notch with the brass tick');
   });
 });
 
@@ -289,22 +289,17 @@ async function postmatch(config) {
   return screen;
 }
 
-test('B11: an unlock row shows the full name, its kind and NEW; the guest line appears once, in its own box', opts, async () => {
+test('B11 (v4): the Debrief names the first unlock in full with its kind on one line, "+N more" for the rest; no "Held", no contradicting lines', opts, async () => {
+  const { unlockLine } = await import('../client/src/ui/shell/model.js');
+  assert.equal(unlockLine(['t_pointman']), `Unlocked: ${UNLOCK_BY_ID.t_pointman.name} title`);
+  assert.equal(unlockLine(['card_dusk', 'olive']), `Unlocked: ${UNLOCK_BY_ID.card_dusk.name} player card +1 more`);
+  assert.equal(unlockLine(['slot_2']), 'Unlocked: Loadout slot 2');
+  assert.equal(unlockLine([]), '');
   await withDom(async ({ dom }) => {
     const screen = await postmatch({ google: '', support: '' });
-    const tiles = all(screen.el, 'sh-utile');
-    assert.equal(tiles.length, 2);
-    const point = tiles.find((t) => t.dataset.id === 't_pointman');
-    assert.equal(all(point, 'sh-utile__name')[0].textContent, UNLOCK_BY_ID.t_pointman.name, 'the full name');
-    assert.equal(all(point, 'sh-utile__kind')[0].textContent, 'Title');
-    assert.equal(all(point, 'sh-utile__note')[0].textContent, 'Held');
     const text = dom.textOf(screen.el);
-    assert.equal((text.match(/progress is kept on this browser/gi) || []).length, 1, 'once');
-    const guest = all(screen.el, 'sh-rw__guest')[0];
-    assert.match(dom.textOf(guest), /progress is kept on this browser/i);
+    assert.doesNotMatch(text, /Held|either way|kept on this browser/i, 'no sign-in copy where sign-in is not set up');
     screen.dispose();
-    const sheet = css('client/src/ui/shell/postmatch.css');
-    assert.equal(/text-overflow:\s*ellipsis/.test(rule(sheet, '.sh-post .sh-rw__unlockrow .sh-utile__name')), false, 'the name is never cut');
   });
 });
 

@@ -5,7 +5,7 @@
 //   - lower left, PLAY: the one filled button, "Team Deathmatch · Quick match" inside it. A press
 //     goes straight into a match: PLAY itself reads FINDING MATCH with the time, and a small ✕ in
 //     its corner cancels;
-//   - under PLAY a 2 x 2 grid of tiles: LOADOUT (the primary's silhouette and name), CHALLENGES (a
+//   - under PLAY a 2 x 2 grid of tiles: LOADOUT (the primary's engine render and name), CHALLENGES (a
 //     count of today's unfinished ones), PRIVATE ROOM (create, or join with a code, in one panel)
 //     and TRAINING (the firing range);
 //   - a status line, only when something is wrong (no server, reconnecting, offline).
@@ -24,7 +24,6 @@ import { WEAPONS } from '../../../../shared/weapons.js';
 import { sanitizeLoadout } from '../../../../shared/loadouts.js';
 import { h, setText, setClass, focusEl } from './dom.js';
 import { uiIcon } from './iconSet.js';
-import { weaponGlyph } from './glyphs.js';
 import { netStatusView, refreshHintDue, practiceUrl, defaultCallsign, levelTrack, homeStatus, dailyLeft, formatClock } from './model.js';
 import { armClick } from './menuNav.js';
 import { createLivingPlate, menuFlyover, coversFlyover } from './livingPlate.js';
@@ -167,7 +166,8 @@ export function createMenuScreen(ctx, shell) {
     setText(gunName, WEAPONS[l.primary]?.name || '');
     if (l.primary !== gunId) {
       gunId = l.primary;
-      gunArt.replaceChildren(...[weaponGlyph(gunId, 'sh-glyph sh-home__glyph')].filter(Boolean));
+      // The engine's render of the gun (the loadout's art/arsenal set), never an icon.
+      gunArt.replaceChildren(h('img.sh-home__render', { src: `${BASE}art/arsenal/${gunId}.webp`, alt: '', draggable: false, decoding: 'async' }));
     }
     loadout.setAttribute('aria-label', `Loadout: ${WEAPONS[l.primary]?.name || ''}`);
   }
@@ -186,9 +186,9 @@ export function createMenuScreen(ctx, shell) {
   const chipName = h('span.sh-home__name');
   const emblemN = h('b.sh-emblem__n');
   const emblem = h('span.sh-emblem.sh-home__emblem.is-hidden', { title: '' }, [emblemN]);
-  const profileBtn = h('button.sh-tile.sh-home__chip', { type: 'button', data: { id: 'profile', sound: 'click' } }, [avatar, chipName, emblem]);
+  const profileBtn = h('button.sh-tile.sh-tile--s.sh-home__chip', { type: 'button', data: { id: 'profile', sound: 'click' } }, [avatar, chipName, emblem]);
   armClick(profileBtn, () => shell.openPanel('profile'));
-  const gear = h('button.sh-tile.sh-home__gear', { type: 'button', 'aria-label': 'Settings', title: 'Settings', data: { id: 'settings', sound: 'click' } }, [uiIcon('settings')]);
+  const gear = h('button.sh-tile.sh-tile--s.sh-home__gear', { type: 'button', 'aria-label': 'Settings', title: 'Settings', data: { id: 'settings', sound: 'click' } }, [uiIcon('settings')]);
   armClick(gear, () => shell.openPanel('settings'));
   const corner = h('div.sh-home__corner.sh-block', { style: '--sh-i: 0' }, [profileBtn, gear]);
   let cardId = 'card_basic';

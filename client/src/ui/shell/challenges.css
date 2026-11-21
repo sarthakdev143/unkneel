@@ -197,13 +197,6 @@
   width: calc(18 * var(--u));
   height: calc(18 * var(--u));
 }
-.sh-room__join:focus {
-  --sh-line: var(--sh-tile-line-on);
-  background: var(--sh-tile-bg-on);
-}
-.sh-room__join:focus::after {
-  transform: scaleY(1);
-}
 .sh-room__note {
   min-height: calc(20 * var(--u));
   margin: calc(-8 * var(--u)) 0 0;

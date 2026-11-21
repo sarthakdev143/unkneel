@@ -475,7 +475,7 @@ test('home v4: LOADOUT shows the primary (its silhouette and name); CHALLENGES c
   await withScreen(homeV4(), ({ screen, events, store }) => {
     const loadout = item(screen, 'loadout');
     assert.equal(textOf(one(loadout, 'sh-home__gun')), 'KR-7', 'the default primary before there is a kit');
-    assert.equal(all(loadout, 'sh-home__glyph').length, 1, 'its silhouette');
+    assert.match(one(loadout, 'sh-home__render').getAttribute('src'), /art\/arsenal\/kr7\.webp$/, 'the engine render of the gun, never an icon');
     store.loadout = { ...DEFAULT_LOADOUT, primary: 'longbow' };
     events.emit(EV.LOADOUT_CHANGED, {});
     assert.equal(textOf(one(loadout, 'sh-home__gun')), 'Longbow .338');
@@ -625,9 +625,16 @@ test('home v4: an Enter (or Space) held on PLAY never flips PLAY and the ✕: on
 
 test('the clean language: square shapes with one notch, hairlines, no glass, no teal; one filled button a screen; motion by transform and opacity', () => {
   const brand = css('client/src/ui/shell/brand.css');
-  assert.match(brand, /--sh-motif:\s*polygon\(/, 'the corner motif is one variable');
+  // The approved motif: one 45 degree notch, top left; S 6, M 10, L 14; declared once.
+  assert.equal((brand.match(/--sh-motif:/g) || []).length, 1, 'the corner motif is one variable, declared once');
+  assert.match(brand, /--sh-motif:\s*polygon\(var\(--sh-notch\) 0, 100% 0, 100% 100%, 0 100%, 0 var\(--sh-notch\)\)/, 'the notch is the top-left corner');
+  assert.match(brand, /--sh-notch-s:\s*calc\(6 \* var\(--u\)\);\s*--sh-notch-m:\s*calc\(10 \* var\(--u\)\);\s*--sh-notch-l:\s*calc\(14 \* var\(--u\)\)/);
   assert.match(brand, /\.sh-fill\s*\{[^}]*clip-path:\s*var\(--sh-motif\)/);
-  assert.match(brand, /\.sh-tile\s*\{[^}]*clip-path:\s*var\(--sh-motif\)/);
+  assert.match(brand, /\.sh-tile::before\s*\{[^}]*clip-path:\s*var\(--sh-motif\)/, 'a tile\'s ground is cut; the tile is not, so its notch can hold the tick');
+  // Selection fills the notch with a brass tick.
+  assert.match(brand, /\.sh-tile::after\s*\{[^}]*width:\s*var\(--sh-notch\);[^}]*background:\s*var\(--sh-accent\);[^}]*clip-path:\s*polygon\(0 0, 100% 0, 0 100%\)/);
+  assert.match(brand, /\.sh-tile:focus::after,[^{]*\{[^}]*transform:\s*scale\(1\)/);
+  assert.match(brand, /--sh-accent:\s*#c9a66b/, 'the brass of the shipped tokens');
   for (const rel of ['client/src/ui/shell/brand.css', 'client/src/ui/shell/menu.css', 'client/src/ui/shell/challenges.css', 'client/src/ui/shell/lobby.css', 'client/src/ui/shell/lobbyRoster.css']) {
     const sheet = css(rel);
     assert.doesNotMatch(sheet, /backdrop-filter/, `${rel}: no glass`);

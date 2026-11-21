@@ -537,7 +537,7 @@ test('menu: the Loadout tile shows the primary in use (its name and silhouette),
     assert.equal(gun((await menuFixture({ loadout: { primary: 'warden', secondary: 'p9', tactical: 'smoke' } })).screen), 'Warden-H');
     const odd = await menuFixture({ loadout: { primary: 'longbow', secondary: 'p9', tactical: 'flash' } });
     assert.equal(gun(odd.screen), 'Longbow .338');
-    assert.equal(all(odd.screen.el, 'sh-home__glyph').length, 1, 'the silhouette of the gun');
+    assert.equal(all(odd.screen.el, 'sh-home__render').length, 1, 'the engine render of the gun');
   });
 });
 

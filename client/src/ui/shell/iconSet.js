@@ -1,30 +1,36 @@
-// The icon set (CONTRACT 9.12): one module, one grid, one stroke. Every icon on Home's tiles, the
-// gear, the profile chip and the panels they open is drawn from here, on a 24 x 24 grid with a
-// 1.75 stroke, square caps and mitred joins. The set is a slot: a designer's icons replace the path
-// data below (same names), and nothing else changes.
+// The icon set (CONTRACT 9.12): one module, one source, one weight. Every UI glyph of Home's tiles,
+// the gear, the profile chip and the panels they open is a Phosphor icon (phosphoricons.com,
+// @phosphor-icons/core 2.1.1, MIT: LICENSE-phosphor.txt beside this file), the regular weight
+// throughout, on its 256 grid, filled in the current colour. Weapons are never icons: they are the
+// engine's renders (client/public/art/arsenal/). The set is a slot: other path data under the same
+// names swaps it, and nothing else changes.
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-/** name -> path data on the 24 x 24 grid (stroked, never filled). */
+/** name -> Phosphor regular path data (viewBox 0 0 256 256, filled). */
 export const ICON_SET = Object.freeze({
-  /** Loadout: a reticle. */
-  loadout: 'M12 4.5a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15zM12 1.5v5M12 17.5v5M1.5 12h5M17.5 12h5M12 11.2v1.6',
-  /** Challenges: a pennant on its pole. */
-  challenges: 'M5.5 22V2.5M5.5 3.5h13l-3 4.5 3 4.5h-13',
-  /** Private room: a door ajar. */
-  room: 'M5.5 21.5V2.5h11v19M2.5 21.5h17M16.5 4.5l3.5 1.5v15.5M13 12h.5',
-  /** Training: a target. */
-  training: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 11.5v1',
-  /** Settings: a gear. */
-  settings: 'M10 4.9L10.3 2.1L13.7 2.1L14 4.9L15.6 5.6L17.8 3.8L20.2 6.2L18.4 8.4L19.1 10L21.9 10.3L21.9 13.7L19.1 14L18.4 15.6L20.2 17.8L17.8 20.2L15.6 18.4L14 19.1L13.7 21.9L10.3 21.9L10 19.1L8.4 18.4L6.2 20.2L3.8 17.8L5.6 15.6L4.9 14L2.1 13.7L2.1 10.3L4.9 10L5.6 8.4L3.8 6.2L6.2 3.8L8.4 5.6zM12 8.8a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4z',
-  /** Profile: head and shoulders. */
-  profile: 'M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM3.5 21.5c.9-4 4.2-6.5 8.5-6.5s7.6 2.5 8.5 6.5',
-  lock: 'M7 10.5V7.5a5 5 0 0 1 10 0v3M5 10.5h14v10.5H5zM12 14.5v3',
-  close: 'M5 5l14 14M19 5 5 19',
-  check: 'M4.5 12.5 9.5 17.5 19.5 6.5',
-  chevron: 'M9 4.5 16.5 12 9 19.5',
-  link: 'M10 14l4-4M10.5 6.5l1.8-1.8a4 4 0 0 1 5.7 5.7l-1.8 1.8M13.5 17.5l-1.8 1.8a4 4 0 0 1-5.7-5.7l1.8-1.8',
-  plus: 'M12 4v16M4 12h16',
+  /** Loadout: Phosphor "crosshair-simple". */
+  loadout: 'M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm8,191.63V184a8,8,0,0,0-16,0v31.63A88.13,88.13,0,0,1,40.37,136H72a8,8,0,0,0,0-16H40.37A88.13,88.13,0,0,1,120,40.37V72a8,8,0,0,0,16,0V40.37A88.13,88.13,0,0,1,215.63,120H184a8,8,0,0,0,0,16h31.63A88.13,88.13,0,0,1,136,215.63Z',
+  /** Challenges: Phosphor "trophy". */
+  challenges: 'M232,64H208V48a8,8,0,0,0-8-8H56a8,8,0,0,0-8,8V64H24A16,16,0,0,0,8,80V96a40,40,0,0,0,40,40h3.65A80.13,80.13,0,0,0,120,191.61V216H96a8,8,0,0,0,0,16h64a8,8,0,0,0,0-16H136V191.58c31.94-3.23,58.44-25.64,68.08-55.58H208a40,40,0,0,0,40-40V80A16,16,0,0,0,232,64ZM48,120A24,24,0,0,1,24,96V80H48v32q0,4,.39,8Zm144-8.9c0,35.52-29,64.64-64,64.9a64,64,0,0,1-64-64V56H192ZM232,96a24,24,0,0,1-24,24h-.5a81.81,81.81,0,0,0,.5-8.9V80h24Z',
+  /** Private room: Phosphor "users-three". */
+  room: 'M244.8,150.4a8,8,0,0,1-11.2-1.6A51.6,51.6,0,0,0,192,128a8,8,0,0,1-7.37-4.89,8,8,0,0,1,0-6.22A8,8,0,0,1,192,112a24,24,0,1,0-23.24-30,8,8,0,1,1-15.5-4A40,40,0,1,1,219,117.51a67.94,67.94,0,0,1,27.43,21.68A8,8,0,0,1,244.8,150.4ZM190.92,212a8,8,0,1,1-13.84,8,57,57,0,0,0-98.16,0,8,8,0,1,1-13.84-8,72.06,72.06,0,0,1,33.74-29.92,48,48,0,1,1,58.36,0A72.06,72.06,0,0,1,190.92,212ZM128,176a32,32,0,1,0-32-32A32,32,0,0,0,128,176ZM72,120a8,8,0,0,0-8-8A24,24,0,1,1,87.24,82a8,8,0,1,0,15.5-4A40,40,0,1,0,37,117.51,67.94,67.94,0,0,0,9.6,139.19a8,8,0,1,0,12.8,9.61A51.6,51.6,0,0,1,64,128,8,8,0,0,0,72,120Z',
+  /** Training: Phosphor "target". */
+  training: 'M221.87,83.16A104.1,104.1,0,1,1,195.67,49l22.67-22.68a8,8,0,0,1,11.32,11.32l-96,96a8,8,0,0,1-11.32-11.32l27.72-27.72a40,40,0,1,0,17.87,31.09,8,8,0,1,1,16-.9,56,56,0,1,1-22.38-41.65L184.3,60.39a87.88,87.88,0,1,0,23.13,29.67,8,8,0,0,1,14.44-6.9Z',
+  /** Settings: Phosphor "gear-six". */
+  settings: 'M128,80a48,48,0,1,0,48,48A48.05,48.05,0,0,0,128,80Zm0,80a32,32,0,1,1,32-32A32,32,0,0,1,128,160Zm109.94-52.79a8,8,0,0,0-3.89-5.4l-29.83-17-.12-33.62a8,8,0,0,0-2.83-6.08,111.91,111.91,0,0,0-36.72-20.67,8,8,0,0,0-6.46.59L128,41.85,97.88,25a8,8,0,0,0-6.47-.6A112.1,112.1,0,0,0,54.73,45.15a8,8,0,0,0-2.83,6.07l-.15,33.65-29.83,17a8,8,0,0,0-3.89,5.4,106.47,106.47,0,0,0,0,41.56,8,8,0,0,0,3.89,5.4l29.83,17,.12,33.62a8,8,0,0,0,2.83,6.08,111.91,111.91,0,0,0,36.72,20.67,8,8,0,0,0,6.46-.59L128,214.15,158.12,231a7.91,7.91,0,0,0,3.9,1,8.09,8.09,0,0,0,2.57-.42,112.1,112.1,0,0,0,36.68-20.73,8,8,0,0,0,2.83-6.07l.15-33.65,29.83-17a8,8,0,0,0,3.89-5.4A106.47,106.47,0,0,0,237.94,107.21Zm-15,34.91-28.57,16.25a8,8,0,0,0-3,3c-.58,1-1.19,2.06-1.81,3.06a7.94,7.94,0,0,0-1.22,4.21l-.15,32.25a95.89,95.89,0,0,1-25.37,14.3L134,199.13a8,8,0,0,0-3.91-1h-.19c-1.21,0-2.43,0-3.64,0a8.08,8.08,0,0,0-4.1,1l-28.84,16.1A96,96,0,0,1,67.88,201l-.11-32.2a8,8,0,0,0-1.22-4.22c-.62-1-1.23-2-1.8-3.06a8.09,8.09,0,0,0-3-3.06l-28.6-16.29a90.49,90.49,0,0,1,0-28.26L61.67,97.63a8,8,0,0,0,3-3c.58-1,1.19-2.06,1.81-3.06a7.94,7.94,0,0,0,1.22-4.21l.15-32.25a95.89,95.89,0,0,1,25.37-14.3L122,56.87a8,8,0,0,0,4.1,1c1.21,0,2.43,0,3.64,0a8.08,8.08,0,0,0,4.1-1l28.84-16.1A96,96,0,0,1,188.12,55l.11,32.2a8,8,0,0,0,1.22,4.22c.62,1,1.23,2,1.8,3.06a8.09,8.09,0,0,0,3,3.06l28.6,16.29A90.49,90.49,0,0,1,222.9,142.12Z',
+  /** Profile: Phosphor "user". */
+  profile: 'M230.92,212c-15.23-26.33-38.7-45.21-66.09-54.16a72,72,0,1,0-73.66,0C63.78,166.78,40.31,185.66,25.08,212a8,8,0,1,0,13.85,8c18.84-32.56,52.14-52,89.07-52s70.23,19.44,89.07,52a8,8,0,1,0,13.85-8ZM72,96a56,56,0,1,1,56,56A56.06,56.06,0,0,1,72,96Z',
+  /** Back: Phosphor "caret-left". */
+  back: 'M165.66,202.34a8,8,0,0,1-11.32,11.32l-80-80a8,8,0,0,1,0-11.32l80-80a8,8,0,0,1,11.32,11.32L91.31,128Z',
+  /** Onward (Details, Join): Phosphor "caret-right". */
+  chevron: 'M181.66,133.66l-80,80a8,8,0,0,1-11.32-11.32L164.69,128,90.34,53.66a8,8,0,0,1,11.32-11.32l80,80A8,8,0,0,1,181.66,133.66Z',
+  /** Locked: Phosphor "lock-simple". */
+  lock: 'M208,80H176V56a48,48,0,0,0-96,0V80H48A16,16,0,0,0,32,96V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V96A16,16,0,0,0,208,80ZM96,56a32,32,0,0,1,64,0V80H96ZM208,208H48V96H208V208Z',
+  /** Done: Phosphor "check". */
+  check: 'M229.66,77.66l-128,128a8,8,0,0,1-11.32,0l-56-56a8,8,0,0,1,11.32-11.32L96,188.69,218.34,66.34a8,8,0,0,1,11.32,11.32Z',
+  /** Close, cancel: Phosphor "x". */
+  close: 'M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z',
 });
 
 /**
@@ -34,17 +40,13 @@ export const ICON_SET = Object.freeze({
  */
 export function uiIcon(name, cls = '') {
   const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('viewBox', '0 0 256 256');
   svg.setAttribute('aria-hidden', 'true');
   svg.setAttribute('focusable', 'false');
   svg.setAttribute('class', `sh-ui-icon${cls ? ` ${cls}` : ''}`);
-  const path = document.createElementNS(SVG_NS, 'path');
-  path.setAttribute('d', ICON_SET[name] || '');
-  path.setAttribute('fill', 'none');
-  path.setAttribute('stroke', 'currentColor');
-  path.setAttribute('stroke-width', '1.75');
-  path.setAttribute('stroke-linecap', 'square');
-  path.setAttribute('stroke-linejoin', 'miter');
-  svg.append(path);
+  const p = document.createElementNS(SVG_NS, 'path');
+  p.setAttribute('d', ICON_SET[name] || '');
+  p.setAttribute('fill', 'currentColor');
+  svg.append(p);
   return svg;
 }
