@@ -1753,8 +1753,10 @@ Version safety: the deployment holds only the files `edgeRoute` names, keyed by 
 the plain forwarder (no files: everything through the tunnel). Once the new build has held still for
 a poll and `localhost:PORT/healthz` answers, it uploads the files the project lacks (Pages'
 check-missing; unchanged files are not sent again) and deploys them. A tunnel restart redeploys with
-the files. If an upload or a deployment with files fails, the plain forwarder goes out instead. All
-deployments go through one queue and name the newest tunnel. `node tools/public-link.mjs
+the files (from the last manifest when the build has not changed: one request, no reading or
+upload). If an upload or a deployment with files fails, the plain forwarder goes out instead. All
+deployments go through one queue (`createFrontDoor`) and name the newest tunnel when they are made;
+`PAGES_BRANCH` (default `main`) sends the whole loop to a preview branch. `node tools/public-link.mjs
 --deploy-pages --branch <name> --origin https://<x>.trycloudflare.com [--dist <dir>]` makes one
 deployment: a preview at `https://<name>.<project>.pages.dev`, or production with `--branch main`.
 

@@ -8,7 +8,7 @@ import { constants } from 'node:os';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { parseTunnelUrl, workerSource, parseEnv, createWatchdog, pagesDeployForm, deployPages, distAction, raiseTunnelPriority, parseArgs } from '../tools/public-link.mjs';
+import { parseTunnelUrl, workerSource, parseEnv, createWatchdog, pagesDeployForm, deployPages, distAction, createFrontDoor, raiseTunnelPriority, parseArgs } from '../tools/public-link.mjs';
 import { collectAssets } from '../tools/pages-assets.mjs';
 import { MIME_TYPES } from '../server/static.js';
 
@@ -300,6 +300,176 @@ test('the dist watcher turns the edge off as soon as the build changes, and back
   assert.equal(distAction(at(null, 'v2', now + 1), { version: 'v2', healthy: true, now }), null);
   assert.equal(distAction(at(null, 'v2', now - 1), { version: 'v2', healthy: true, now }), 'assets');
   assert.equal(distAction(at(null, null), { version: null, healthy: true, now }), null);
+});
+
+test('an unchanged build is redeployed from its manifest: no reading, no upload, one deployment', async () => {
+  const cf = fakeCloudflare();
+  const manifest = { '/assets/main-AAAA1111.js': '0123456789abcdef0123456789abcdef' };
+  const out = await deployPages({ token: 'SECRET', account: 'acc1' }, 'unkneel', ORIGIN, { distDir: 'Z:/nowhere', reuse: { version: 'v1', manifest }, fetchImpl: cf.fetchImpl, log: { log() {}, error() {} } });
+  assert.equal(out.edge, true);
+  assert.equal(out.version, 'v1');
+  assert.deepEqual(out.manifest, manifest);
+  assert.ok(!cf.calls.some((c) => c.path.startsWith('/pages/assets') || c.path.endsWith('/upload-token')));
+  assert.deepEqual(JSON.parse(cf.deployments[0].get('manifest')), manifest);
+  assert.equal(await cf.deployments[0].get('_worker.js').text(), workerSource(ORIGIN, { edge: true }));
+});
+
+test('a project lookup that fails on a flaky network does not stop the deployment', async () => {
+  const cf = fakeCloudflare();
+  const flaky = async (url, init = {}) => {
+    const path = String(url).replace('https://api.cloudflare.com/client/v4', '');
+    if (path === '/accounts/acc1/pages/projects/unkneel') throw new TypeError('fetch failed');
+    if (path === '/accounts/acc1/pages/projects' && init.method === 'POST') return new Response(JSON.stringify({ success: false, errors: [{ code: 8000002, message: 'A project with this name already exists.' }] }), { status: 409 });
+    return cf.fetchImpl(url, init);
+  };
+  const out = await deployPages({ token: 'SECRET', account: 'acc1' }, 'unkneel', ORIGIN, { fetchImpl: flaky, log: { log() {}, error() {} } });
+  assert.equal(out.url, 'https://unkneel.pages.dev');
+  assert.equal(cf.deployments.length, 1);
+});
+
+/** A promise and its resolve, to hold a deployment open. */
+function gate() {
+  let open;
+  const promise = new Promise((r) => (open = r));
+  return { promise, open };
+}
+
+/** createFrontDoor with recorded, controllable deployments. */
+function door({ version = 'v1', healthy = true } = {}) {
+  const calls = [];
+  const world = { version, healthy, hold: null, failFront: false, uploadFails: false, clock: 1_000_000 };
+  const lines = [];
+  const fd = createFrontDoor({
+    deployFront: async (origin, { withFiles, reuse }) => {
+      const call = { origin, withFiles, reuse, namedAtStart: origin() };
+      calls.push(call);
+      if (world.hold) await world.hold.promise;
+      call.named = origin();
+      if (world.failFront) throw new Error('Cloudflare API down');
+      const edge = withFiles && !world.uploadFails;
+      return { url: 'https://unkneel.pages.dev', edge, version: edge ? world.version : null, manifest: edge ? { '/x.js': world.version } : null, files: edge ? 1 : 0, uploaded: 0, uploadedBytes: 0 };
+    },
+    deployWorker: async () => 'https://unkneel.x.workers.dev',
+    version: async () => world.version,
+    healthy: async () => world.healthy,
+    now: () => world.clock,
+    log: { log: (m) => lines.push(m), error: (m) => lines.push(m) },
+  });
+  return { fd, calls, world, lines };
+}
+
+test('a tunnel that comes up with the server running gets the build\'s files at once', async () => {
+  const { fd, calls } = door();
+  const out = await fd.tunnelUp(ORIGIN);
+  assert.equal(out.live, true);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].withFiles, true);
+  assert.equal(calls[0].named, ORIGIN);
+  assert.equal(fd.state.deployed, 'v1');
+  assert.equal(fd.state.live, ORIGIN);
+});
+
+test('a tunnel that comes up before the server gets the plain forwarder, then the files once the server answers', async () => {
+  const { fd, calls, world } = door({ healthy: false });
+  await fd.tunnelUp(ORIGIN);
+  assert.equal(calls[0].withFiles, false);
+  assert.equal(fd.state.deployed, null);
+  await fd.poll();
+  assert.equal(calls.length, 1, 'nothing while the server is down');
+  world.healthy = true;
+  await fd.poll();
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].withFiles, true);
+  assert.equal(fd.state.deployed, 'v1');
+});
+
+test('a ship: the edge copy is withdrawn as soon as dist/ changes, and the new build goes up once served', async () => {
+  const { fd, calls, world } = door();
+  await fd.tunnelUp(ORIGIN);
+  world.version = null; // the build empties dist/
+  world.healthy = false; // and the server is down
+  await fd.poll();
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].withFiles, false, 'the plain forwarder, at once');
+  assert.equal(fd.state.deployed, null);
+  world.version = 'v2';
+  await fd.poll(); // first sight of v2: not yet
+  world.healthy = true;
+  await fd.poll(); // v2 held still, server up
+  assert.equal(calls.length, 3);
+  assert.equal(calls[2].withFiles, true);
+  assert.equal(calls[2].reuse, null, 'a new build is read and uploaded, not reused');
+  assert.equal(fd.state.deployed, 'v2');
+  await fd.poll();
+  assert.equal(calls.length, 3, 'nothing more while nothing changes');
+});
+
+test('a tunnel restart during a slow upload: the last deployment names the newest tunnel', async () => {
+  const NEWER = 'https://quiet-river-moon.trycloudflare.com';
+  const { fd, calls, world } = door({ healthy: false });
+  await fd.tunnelUp(ORIGIN);
+  world.healthy = true;
+  world.hold = gate();
+  const upload = fd.poll(); // the files go up, slowly
+  await new Promise((r) => setImmediate(r));
+  assert.equal(calls.length, 2);
+  assert.equal(fd.poll(), null, 'no second job is queued behind a deployment under way');
+  const restart = fd.tunnelUp(NEWER);
+  world.hold.open();
+  world.hold = null;
+  await Promise.all([upload, restart]);
+  assert.equal(calls[1].named, NEWER, 'the slow deployment, made after the restart, already names the new tunnel');
+  assert.equal(calls.at(-1).named, NEWER);
+  assert.equal(fd.state.live, NEWER);
+  assert.ok(calls.at(-1).reuse, 'the unchanged build is redeployed from its manifest');
+});
+
+test('a tunnel restart with an unchanged build redeploys from the manifest it has', async () => {
+  const { fd, calls } = door();
+  await fd.tunnelUp(ORIGIN);
+  await fd.tunnelUp('https://quiet-river-moon.trycloudflare.com');
+  assert.deepEqual(calls[1].reuse, { version: 'v1', manifest: { '/x.js': 'v1' } });
+});
+
+test('a tunnel restart right after a ship (before the next poll) uploads the new build, never the old manifest', async () => {
+  const { fd, calls, world } = door();
+  await fd.tunnelUp(ORIGIN);
+  world.version = 'v2';
+  await fd.tunnelUp('https://quiet-river-moon.trycloudflare.com');
+  assert.equal(calls[1].withFiles, true);
+  assert.equal(calls[1].reuse, null);
+  assert.equal(fd.state.deployed, 'v2');
+});
+
+test('a rejected deployment changes nothing, and the next poll tries again', async () => {
+  const { fd, calls, world, lines } = door();
+  await fd.tunnelUp(ORIGIN);
+  world.version = 'v2';
+  world.failFront = true;
+  await fd.poll();
+  assert.equal(fd.state.deployed, 'v1', 'still the old deployment as far as anyone knows');
+  assert.ok(lines.some((l) => /could not redeploy/.test(l)));
+  world.failFront = false;
+  await fd.poll();
+  assert.equal(calls.at(-1).withFiles, false, 'the forwarder again');
+  assert.equal(fd.state.deployed, null);
+});
+
+test('after a failed upload the files are not tried again until the wait is over', async () => {
+  const { fd, calls, world } = door({ healthy: false });
+  await fd.tunnelUp(ORIGIN);
+  world.healthy = true;
+  world.uploadFails = true;
+  await fd.poll();
+  assert.equal(calls.length, 2);
+  assert.equal(fd.state.deployed, null);
+  await fd.poll();
+  assert.equal(calls.length, 2, 'waiting');
+  world.uploadFails = false;
+  world.clock += 61_000;
+  await fd.poll();
+  assert.equal(calls.length, 3);
+  assert.equal(fd.state.deployed, 'v1');
 });
 
 test('the one-shot deploy takes an explicit branch and tunnel, never a default', () => {

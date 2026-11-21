@@ -19,7 +19,8 @@
 // through one queue, always to the newest tunnel. If an upload fails, the plain forwarder is
 // deployed: everything then comes through the tunnel, as before.
 //
-//   node tools/public-link.mjs            (PORT, WORKER_NAME, PAGES_PROJECT, CLOUDFLARED from the environment)
+//   node tools/public-link.mjs            (PORT, WORKER_NAME, PAGES_PROJECT, PAGES_BRANCH, CLOUDFLARED from the environment;
+//                                         PAGES_BRANCH other than main: a preview, to try this whole loop on another tunnel)
 //   node tools/public-link.mjs --deploy-pages --branch <name> --origin https://<x>.trycloudflare.com [--dist <dir>]
 //       one deployment of the Pages project and exit: a preview at https://<name>.<project>.pages.dev,
 //       or (--branch main, deliberately) production
@@ -205,21 +206,29 @@ export function pagesDeployForm(origin, { manifest = null, branch = 'main' } = {
  * files are uploaded and served from the edge; if that fails, or there is no build, the plain
  * forwarder goes out instead, so the edge never serves a file the game server does not have.
  * `origin` may be a function, read when the deployment is made: a slow upload still names the
- * newest tunnel. Returns the addresses and what the deployment holds.
+ * newest tunnel. `reuse` ({version, manifest} of a deployment of the same, unchanged build) skips
+ * reading and uploading: one request, as fast as the plain forwarder. Returns the addresses and
+ * what the deployment holds (its manifest included, for a later `reuse`).
  * @param {{token: string, account: string}} creds @param {string} project
  * @param {string|(() => string)} origin
- * @param {{distDir?: string|null, branch?: string, log?: {log: (m: string) => void, error: (m: string) => void}, fetchImpl?: typeof fetch, upload?: {backoffMs?: number}}} [opts]
+ * @param {{distDir?: string|null, reuse?: {version: string, manifest: Record<string, string>}|null, branch?: string, log?: {log: (m: string) => void, error: (m: string) => void}, fetchImpl?: typeof fetch, upload?: {backoffMs?: number}}} [opts]
  */
-export async function deployPages(creds, project, origin, { distDir = null, branch = 'main', log = console, fetchImpl = fetch, upload = {} } = {}) {
+export async function deployPages(creds, project, origin, { distDir = null, reuse = null, branch = 'main', log = console, fetchImpl = fetch, upload = {} } = {}) {
   const at = typeof origin === 'function' ? origin : () => origin;
   const base = `/accounts/${creds.account}/pages/projects`;
   let info = await api(creds, `${base}/${project}`, {}, fetchImpl).catch(() => null);
   if (!info) {
-    info = await api(creds, base, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: project, production_branch: 'main' }) }, fetchImpl);
+    // Created on first use. A lookup lost to a flaky network finds it already there: go on, and
+    // let the deployment itself say if the project is really missing.
+    info = await api(creds, base, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: project, production_branch: 'main' }) }, fetchImpl).catch(() => null);
   }
+  /** @type {Record<string, string>|null} */
   let manifest = null;
-  let held = { edge: false, version: null, files: 0, uploaded: 0, uploadedBytes: 0 };
-  if (distDir) {
+  let held = { edge: false, version: /** @type {string|null} */ (null), files: 0, uploaded: 0, uploadedBytes: 0 };
+  if (reuse) {
+    manifest = reuse.manifest;
+    held = { edge: true, version: reuse.version, files: Object.keys(manifest).length, uploaded: 0, uploadedBytes: 0 };
+  } else if (distDir) {
     try {
       const set = await collectAssets(distDir);
       if (set) {
@@ -239,9 +248,10 @@ export async function deployPages(creds, project, origin, { distDir = null, bran
     if (!manifest) throw err;
     log.error(`[public-link] the deployment with static files failed (${err.message}): every request goes through the tunnel`);
     held = { ...held, edge: false, version: null, files: 0 };
+    manifest = null;
     result = await deploy(null);
   }
-  return { url: `https://${info.subdomain || `${project}.pages.dev`}`, deployment: result?.url || null, aliases: result?.aliases || [], ...held };
+  return { url: `https://${info?.subdomain || `${project}.pages.dev`}`, deployment: result?.url || null, aliases: result?.aliases || [], ...held, manifest };
 }
 
 /**
@@ -258,6 +268,91 @@ export function distAction(state, { version, healthy, now }) {
   if (state.deployed !== null && version !== state.deployed) return 'forwarder';
   if (version !== null && version === state.seen && version !== state.deployed && healthy && now >= state.retryAt) return 'assets';
   return null;
+}
+
+/**
+ * The two front doors and what they hold, kept by main() while the tunnel runs. Every deployment
+ * goes through one queue, in order, and names the newest tunnel when it is made, so a tunnel
+ * restart and a new build never race. `tunnelUp(url)`: a new tunnel; both doors point at it (Pages
+ * with the build's files when the server answers, from the last manifest when the build has not
+ * changed). `poll()`: one look at dist/ (distAction); nothing is queued while a deployment is under
+ * way. A rejected deployment changes nothing: the next poll looks again.
+ * @param {{
+ *   deployFront: (origin: () => string, opts: {withFiles: boolean, reuse: {version: string, manifest: Record<string, string>}|null}) => Promise<{url: string, edge: boolean, version: string|null, manifest: Record<string, string>|null, files: number, uploaded: number, uploadedBytes: number}>,
+ *   deployWorker: (url: string) => Promise<string>,
+ *   version: () => Promise<string|null>,
+ *   healthy: () => Promise<boolean>,
+ *   now?: () => number,
+ *   log?: {log: (m: string) => void, error: (m: string) => void},
+ *   retryMs?: number,
+ * }} deps
+ */
+export function createFrontDoor({ deployFront, deployWorker, version, healthy, now = Date.now, log = console, retryMs = UPLOAD_RETRY_MS }) {
+  const state = {
+    /** The newest tunnel: every deployment names it. */
+    origin: /** @type {string|null} */ (null),
+    /** The tunnel the doors point at once a deployment to it worked (the watchdog checks it). */
+    live: /** @type {string|null} */ (null),
+    deployed: /** @type {string|null} */ (null),
+    manifest: /** @type {Record<string, string>|null} */ (null),
+    seen: /** @type {string|null} */ (null),
+    retryAt: 0,
+  };
+  let queue = Promise.resolve();
+  let queued = 0;
+  const serially = (job) => {
+    queued++;
+    const run = queue.then(job).finally(() => {
+      queued--;
+    });
+    queue = run.catch(() => {});
+    return run;
+  };
+  /** Deploys Pages: the build's files (or, unchanged, its last manifest) or the plain forwarder. */
+  const deployPagesNow = async (withFiles, current) => {
+    const reuse = withFiles && current !== null && current === state.deployed && state.manifest ? { version: current, manifest: state.manifest } : null;
+    const out = await deployFront(() => /** @type {string} */ (state.origin), { withFiles, reuse });
+    state.deployed = out.edge ? out.version : null;
+    state.manifest = out.edge ? out.manifest : null;
+    if (withFiles && !out.edge) state.retryAt = now() + retryMs;
+    return out;
+  };
+  return {
+    state,
+    /** @param {string} url */
+    tunnelUp(url) {
+      state.origin = url;
+      return serially(async () => {
+        if (state.origin !== url) return { live: false }; // a newer tunnel came up; its own job follows
+        const current = await version();
+        state.seen = current;
+        const withFiles = current !== null && (await healthy());
+        const [front, worker] = await Promise.allSettled([deployPagesNow(withFiles, current), deployWorker(url)]);
+        if (front.status === 'rejected') log.error(`[public-link] could not deploy the Pages project: ${front.reason.message}`);
+        if (worker.status === 'rejected') log.error(`[public-link] could not deploy the Worker: ${worker.reason.message}`);
+        const links = [];
+        if (front.status === 'fulfilled') links.push(`${front.value.url} (${describe(front.value)})`);
+        if (worker.status === 'fulfilled') links.push(worker.value);
+        if (!links.length) return { live: false };
+        state.live = url;
+        log.log(`[public-link] live: ${links.join('  and  ')}  (tunnel ${url})`);
+        return { live: true };
+      });
+    },
+    poll() {
+      if (!state.origin || queued) return null;
+      return serially(async () => {
+        const current = await version();
+        const at = now();
+        let action = distAction(state, { version: current, healthy: true, now: at });
+        if (action === 'assets') action = distAction(state, { version: current, healthy: await healthy(), now: at });
+        state.seen = current;
+        if (!action) return;
+        const out = await deployPagesNow(action === 'assets', current);
+        log.log(`[public-link] the build ${action === 'assets' ? 'is served' : 'changed'}: redeployed ${out.url} (${describe(out)})`);
+      }).catch((err) => log.error(`[public-link] could not redeploy the Pages project: ${err.message}`));
+    },
+  };
 }
 
 /**
@@ -354,38 +449,22 @@ async function main() {
     console.log(`[public-link] deployed branch ${args.branch} (${describe(out)}): ${[...out.aliases, out.deployment].filter(Boolean).join('  ')}`);
     return;
   }
+  const branch = process.env.PAGES_BRANCH || 'main';
+  pagesDeployForm('https://check.trycloudflare.com', { branch }); // a bad PAGES_BRANCH stops here, not at the first deployment
   const bin = cloudflaredPath();
   let stopping = false;
-  /** The live tunnel's address once the Worker points at it, else null. */
-  let tunnelUrl = null;
-  /** The newest tunnel's address: every deployment names it. */
-  let origin = null;
   let child = null;
   const dog = createWatchdog(HEALTH_FAILS);
-  /** What the Pages deployment holds (distAction). */
-  const pages = { deployed: /** @type {string|null} */ (null), seen: /** @type {string|null} */ (null), retryAt: 0 };
-  // One deployment at a time, in order: a tunnel restart and a new build never race each other.
-  let queue = Promise.resolve();
-  let queued = 0;
-  const serially = (job) => {
-    queued++;
-    const run = queue.then(job).finally(() => {
-      queued--;
-    });
-    queue = run.catch(() => {});
-    return run;
-  };
-  /** Deploys the Pages project to the newest tunnel, with the build's files or as the plain forwarder. */
-  const deployFront = async (withFiles) => {
-    const out = await deployPages(creds, project, () => /** @type {string} */ (origin), { distDir: withFiles ? distDir : null });
-    pages.deployed = out.edge ? out.version : null;
-    if (withFiles && !out.edge) pages.retryAt = Date.now() + UPLOAD_RETRY_MS;
-    return out;
-  };
+  const door = createFrontDoor({
+    deployFront: (origin, { withFiles, reuse }) => deployPages(creds, project, origin, { distDir: withFiles ? distDir : null, reuse, branch }),
+    deployWorker: (url) => deployWorker(creds, name, url),
+    version: () => distVersion(distDir),
+    healthy: () => localHealthy(port),
+  });
 
   const start = () => {
     console.log(`[public-link] starting a tunnel to http://localhost:${port}`);
-    tunnelUrl = null;
+    door.state.live = null;
     dog.reset();
     child = spawn(bin, ['tunnel', '--no-autoupdate', '--url', `http://localhost:${port}`], { stdio: ['ignore', 'pipe', 'pipe'] });
     if (child.pid) raiseTunnelPriority(child.pid);
@@ -395,26 +474,10 @@ async function main() {
       const url = parseTunnelUrl(chunk.toString());
       if (!url) return;
       deployed = true;
-      origin = url;
       // Both front doors point at the new tunnel: the Pages address (the one to share, with the
       // build's static files when the server is up) and the older workers.dev address (links
       // already out there keep working).
-      serially(async () => {
-        if (origin !== url) return; // a newer tunnel came up meanwhile; its own deployment follows
-        const version = await distVersion(distDir);
-        pages.seen = version;
-        const withFiles = version !== null && (await localHealthy(port));
-        const [front, worker] = await Promise.allSettled([deployFront(withFiles), deployWorker(creds, name, url)]);
-        if (front.status === 'rejected') console.error(`[public-link] could not deploy the Pages project: ${front.reason.message}`);
-        if (worker.status === 'rejected') console.error(`[public-link] could not deploy the Worker: ${worker.reason.message}`);
-        const links = [];
-        if (front.status === 'fulfilled') links.push(`${front.value.url} (${describe(front.value)})`);
-        if (worker.status === 'fulfilled') links.push(worker.value);
-        if (links.length) {
-          tunnelUrl = url;
-          console.log(`[public-link] live: ${links.join('  and  ')}  (tunnel ${url})`);
-        }
-      });
+      void door.tunnelUp(url);
     };
     child.stdout.on('data', onData);
     child.stderr.on('data', onData);
@@ -435,6 +498,7 @@ async function main() {
   // edge reset). Check it through its own address; after a few failures in a row, restart it:
   // the exit handler starts a new tunnel and redeploys the Worker to its new address.
   setInterval(async () => {
+    const tunnelUrl = door.state.live;
     if (!tunnelUrl || stopping) return;
     let ok = false;
     try {
@@ -444,25 +508,14 @@ async function main() {
     }
     if (dog.record(ok)) {
       console.error(`[public-link] the tunnel stopped answering (${HEALTH_FAILS} checks); restarting it`);
-      tunnelUrl = null;
+      door.state.live = null;
       child?.kill();
     }
   }, HEALTH_EVERY_MS).unref?.();
   // A ship rewrites dist/ and restarts the server: the edge copy of the old build is withdrawn at
-  // once, and the new build's files go up once it is served (distAction). Nothing is queued while
-  // a deployment is under way; the next poll looks again.
+  // once, and the new build's files go up once it is served (createFrontDoor, distAction).
   setInterval(() => {
-    if (!origin || stopping || queued) return;
-    serially(async () => {
-      const version = await distVersion(distDir);
-      const now = Date.now();
-      let action = distAction(pages, { version, healthy: true, now });
-      if (action === 'assets') action = distAction(pages, { version, healthy: await localHealthy(port), now });
-      pages.seen = version;
-      if (!action) return;
-      const out = await deployFront(action === 'assets');
-      console.log(`[public-link] the build ${action === 'assets' ? 'is served' : 'changed'}: redeployed ${out.url} (${describe(out)})`);
-    }).catch((err) => console.error(`[public-link] could not redeploy the Pages project: ${err.message}`));
+    if (!stopping) void door.poll();
   }, DIST_POLL_MS).unref?.();
   const stop = () => {
     stopping = true;
