@@ -72,22 +72,24 @@ async function startRecording(dir) {
   });
   await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 80, maxWidth: 1366, maxHeight: 768, everyNthFrame: 1 });
   return {
-    // A mark is the frame it falls on: cut in the film's own time base (the frames' timestamps).
-    mark: (name) => marks.push({ name, at: times.length }),
+    // A mark is a moment on the frames' own clock: a screencast frame's timestamp is when it was drawn,
+    // in seconds since 1970 (the clock of Date.now()), while the frames reach this process late.
+    mark: (name) => marks.push({ name, t: Date.now() / 1000 }),
     async stop() {
       await cdp.send('Page.stopScreencast').catch(() => {});
       if (times.length < 2) return [];
       const ff = process.env.FFMPEG || 'ffmpeg';
       const list = times.map((t, i) => `file 'frames/f${String(i).padStart(5, '0')}.jpg'\nduration ${Math.max(0.01, (times[i + 1] ?? t + 0.1) - t).toFixed(3)}`).join('\n');
-      writeFileSync(join(dir, 'frames.txt'), `${list}\n`);
+      // The last frame named twice: the concat reader drops the last duration otherwise.
+      writeFileSync(join(dir, 'frames.txt'), `${list}\nfile 'frames/f${String(times.length - 1).padStart(5, '0')}.jpg'\n`);
       const film = join(dir, 'walk.mp4');
       execFileSync(ff, ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', 'frames.txt', '-vf', 'pad=ceil(iw/2)*2:ceil(ih/2)*2', '-fps_mode', 'vfr', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-crf', '24', 'walk.mp4'], { cwd: dir });
       const out = [film];
       const t0 = times[0];
-      const timeOf = (at) => (times[Math.min(at, times.length - 1)] ?? t0) - t0;
+      const end = times[times.length - 1] - t0;
       for (let i = 0; i < marks.length; i++) {
-        const a = timeOf(marks[i].at);
-        const b = i + 1 < marks.length ? timeOf(marks[i + 1].at) : timeOf(times.length - 1);
+        const a = Math.max(0, marks[i].t - t0);
+        const b = Math.min(end, i + 1 < marks.length ? marks[i + 1].t - t0 : end);
         if (!(b > a)) continue;
         const clip = join(dir, `${String(i + 1).padStart(2, '0')}-${marks[i].name}.mp4`);
         execFileSync(ff, ['-y', '-loglevel', 'error', '-ss', a.toFixed(2), '-to', b.toFixed(2), '-i', film, '-c:v', 'libx264', '-crf', '24', '-pix_fmt', 'yuv420p', clip]);
@@ -251,6 +253,8 @@ try {
     await page.evaluate(() => document.exitPointerLock());
     await page.waitForFunction(() => window.__bl.ctx.shell.getPanel?.() === 'pause', null, { timeout: 5000 });
     await shot('pause');
+    // On film the pause is held long enough to be seen (the press itself is the same one).
+    if (VIDEO) await sleep(1500);
     const box = await page.evaluate(() => {
       const r = document.querySelector('.sh-pause__item')?.getBoundingClientRect();
       return r ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null;
@@ -266,6 +270,7 @@ try {
     }
     budgets.resume = at >= 0 ? 1 : 2;
     check('Pause -> RESUME: one input, the pointer taken back', at >= 0, at >= 0 ? `locked after ${at} ms` : 'not locked in 2.5 s');
+    if (VIDEO) await sleep(1500);
   }
   await endMatch();
   await waitState(['postmatch'], 60000);
