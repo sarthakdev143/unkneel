@@ -191,6 +191,20 @@ try {
   await sleep(300);
 
   // --------------------------------------------------------------- PLAY ---
+  // --shots: hold the Quick Play request a moment so FINDING MATCH can be pictured (the screenshot only).
+  if (SHOTS) {
+    await page.evaluate(() => {
+      const send = WebSocket.prototype.send;
+      WebSocket.prototype.send = function hold(data) {
+        if (typeof data === 'string' && data.includes('"quickPlay"') && !window.__heldOnce) {
+          window.__heldOnce = true;
+          setTimeout(() => send.call(this, data), 1500);
+          return undefined;
+        }
+        return send.call(this, data);
+      };
+    });
+  }
   let inputs = 0;
   if (INPUT === 'mouse') inputs += await press('[data-id="play"]');
   else {
@@ -199,8 +213,21 @@ try {
     else await page.evaluate(() => document.activeElement.click());
     inputs += 1;
   }
+  if (SHOTS) {
+    await sleep(500);
+    await shot('home-finding');
+    await waitState(['loading', 'preround', 'live']);
+    if ((await state()) === 'loading') {
+      await sleep(400);
+      await shot('loading');
+    }
+  }
   await waitState(['preround', 'live']);
   budgets.homeToMatch = inputs;
+  if (SHOTS) {
+    await sleep(600);
+    await shot('preround');
+  }
   check('Home -> in a match: one press', inputs === 1, `${inputs}`);
   if (HEADED && INPUT !== 'pad') {
     await sleep(400);

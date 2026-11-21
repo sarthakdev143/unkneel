@@ -620,6 +620,15 @@
   }
 }
 
+/* A phone on its side is also under 1000 px wide: the column is in the flow there, so no offset. */
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 999px) {
+  .sh-post__col {
+    right: auto;
+    top: auto;
+    padding-top: 16px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sh-post__plateimg {
     animation: none;
