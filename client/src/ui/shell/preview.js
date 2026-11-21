@@ -222,11 +222,11 @@ export const previews = {
       if (view.script === 'invalid') {
         const field = root.querySelector('.sh-mid__callsign');
         if (field) field.value = '##';
-        const room = root.querySelector('.sh-mcard--private');
+        const room = root.querySelector('.sh-mi[data-id="private"]');
         room?.removeAttribute('disabled');
         room?.click();
       }
-      if (view.script === 'map') root.querySelector('.bl-select__trigger')?.click();
+      if (view.script === 'map') root.querySelector('.sh-lobby__setupbtn')?.click();
       if (view.script === 'busy') fixture.setStatus('signing-in');
       if (view.script === 'slot2') root.querySelectorAll('.sh-slot')[1]?.click();
       // The countdown starts on the screen's first frames: Cancel once it counts.

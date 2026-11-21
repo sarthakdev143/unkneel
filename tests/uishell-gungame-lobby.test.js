@@ -31,7 +31,7 @@ function installDocument() {
       parentElement: null,
       dataset: {},
       attributes: {},
-      style: {},
+      style: { setProperty(k, v) { this[k] = v; } },
       value: '',
       disabled: false,
       tabIndex: 0,
@@ -84,6 +84,12 @@ function installDocument() {
       },
       removeEventListener(type, fn) {
         listeners[type] = (listeners[type] || []).filter((f) => f !== fn);
+      },
+      /** Test helper: runs this node's listeners for a synthetic event. */
+      fire(type, event = {}) {
+        const e = { type, target: node, button: 0, defaultPrevented: false, preventDefault() { e.defaultPrevented = true; }, stopPropagation() {}, ...event };
+        for (const fn of listeners[type] || []) fn(e);
+        return e;
       },
       append(...kids) {
         for (const kid of kids) {
@@ -214,14 +220,19 @@ test('the lobby stands on its art: no glass panel anywhere in it', opts, () => {
   });
 });
 
-test('the mode picker lists every mode the game has (data-driven: a new mode needs no lobby change)', opts, () => {
+test('the Mode row steps through every mode the game has (data-driven: a new mode needs no lobby change)', opts, () => {
   withGlobals(() => {
     const { screen } = mount('tdm');
-    const row = [...screen.el.querySelectorAll('.sh-field')].find((el) => el.textContent.startsWith('Mode'));
-    assert.ok(row, 'the mode row is in the setup');
-    const labels = row.querySelectorAll('.bl-select__option').map((o) => o.textContent);
-    assert.equal(labels.length, MODE_IDS.length);
+    const row = [...screen.el.querySelectorAll('.sh-set')].find((el) => el.dataset.key === 'mode');
+    assert.ok(row, "the mode row is in the host's match setup");
+    const labels = [];
+    for (let i = 0; i < MODE_IDS.length; i++) {
+      labels.push(row.querySelector('.sh-set__value').textContent);
+      row.fire('click');
+    }
+    assert.equal(new Set(labels).size, MODE_IDS.length);
     for (const id of MODE_IDS) assert.ok(labels.some((l) => l.startsWith(MODE_NAMES[id] || id)), `${id} is offered`);
+    assert.equal(row.querySelector('.sh-set__value').textContent, labels[0], 'a press on the last goes round to the first');
     screen.dispose();
   });
 });
@@ -238,7 +249,7 @@ test('open places show as at most two invite rows a team', opts, () => {
 });
 
 function scoreField(screen) {
-  return [...screen.el.querySelectorAll('.sh-field')].find((el) => el.textContent.includes('Score limit'));
+  return [...screen.el.querySelectorAll('.sh-set')].find((el) => el.dataset.key === 'scoreLimit');
 }
 
 test('the Gun Game lobby hides the score limit and Team Deathmatch keeps it', opts, () => {

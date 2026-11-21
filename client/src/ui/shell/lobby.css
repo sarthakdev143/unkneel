@@ -1,36 +1,42 @@
-/* Lobby, console premium (direction 3): the chosen map's key art behind everything under a deep
-   shade; along the top the way out, the room's kind, who hosts and the room code on a plate; on
-   the left the map card, the settings tiles and the chat plate; on the right the teams in two
-   columns, then the ready summary and the white START MATCH. Solid rounded plates, no glass.
-   Laid out for 1366 x 768 at --sh-k 1 (calc(n * var(--u)) is n px there), tighter on short
-   windows, one scrolling column below 1000 px. Motion is transform and opacity only. */
+/* Lobby, v3 "gentle" (approved 2026-11-20), in the Pause's language: the room's map flies behind
+   (its flyover over its still) between two scrims, dark behind the column on the left and behind
+   the teams on the right. The column: the room's kind and who hosts, the map in large type, the
+   rules, the mode in a sentence, the room code between two hairlines, then a short text menu with
+   the room's action on top (the selected line in full ink over a faint wash with one muted brass
+   tick). The host's match setup opens in place of the menu. The teams are hairline lists, the chat
+   a few quiet lines under them. No plates, no rounded tiles, no glass. Lengths are in the shell's
+   --u (1 px at 1366 x 768); the type is the Archivo system's four roles: the map (title 48), the
+   items, names and the room code (item 16), sentences (text 14) and labels (12). Motion is
+   transform and opacity only. */
 
 .sh-lobby {
-  display: grid;
-  grid-template-columns: minmax(0, 612fr) minmax(0, 638fr);
-  grid-template-rows: calc(60 * var(--u)) minmax(0, 1fr) calc(164 * var(--u));
-  grid-template-areas:
-    'head head'
-    'setup roster'
-    'chat go';
-  column-gap: calc(20 * var(--u));
-  row-gap: calc(14 * var(--u));
-  padding: calc(28 * var(--u)) calc(48 * var(--u)) calc(52 * var(--u));
+  /* The clean palette (as the Pause): the three inks of the shared tokens; a fainter mark for rules
+     and dots, never text; one brass accent for the selection and a warning; the muted friend and
+     foe colours for the teams. */
+  --sh-l-ink: var(--bl-color-text);
+  --sh-l-ink-2: var(--bl-color-text-2);
+  --sh-l-ink-3: var(--bl-color-text-3);
+  --sh-l-mark: rgba(236, 234, 230, 0.34);
+  --sh-l-rule: rgba(236, 234, 230, 0.12);
+  --sh-l-rule-2: rgba(236, 234, 230, 0.24);
+  --sh-l-wash: linear-gradient(90deg, rgba(236, 234, 230, 0.08), rgba(236, 234, 230, 0) 80%);
+  --sh-l-accent: #c9a66b;
+  --sh-l-friend: #9fb6cc;
+  --sh-l-foe: #cf8f84;
+  --sh-l-edge: calc(72 * var(--u));
+  --sh-l-col: calc(380 * var(--u));
+  --sh-l-side: calc(540 * var(--u));
+  --sh-l-row: calc(42 * var(--u));
   overflow: hidden;
-  font-family: var(--bl-font-display);
-}
-.sh-lobby > :not(.sh-lobby__backdrop) {
-  position: relative;
-  min-width: 0;
+  color: var(--sh-l-ink);
+  font-family: var(--bl-font-body);
 }
 .sh-lobby .is-hidden {
   display: none !important;
 }
-.sh-lobby__head,
-.sh-lobby__setup,
-.sh-lobby .sh-roster,
-.sh-lobby__chat,
-.sh-lobby__go,
+/* The shell layer lets the pointer through to the canvas; the parts people use take it back. */
+.sh-lobby__col,
+.sh-lobby__side,
 .sh-lobby__foot {
   pointer-events: auto;
 }
@@ -45,7 +51,7 @@
 }
 /* Under the map's flyover once it covers the still (livingPlate.js: is-on on the layer), the still
    stops drifting and, after the flyover's 900 ms fade, is not drawn; it is back at once when the
-   flyover goes (a map change), under its fade-out. The map card keeps the still as its thumbnail. */
+   flyover goes (a map change), under its fade-out. */
 .sh-lobby__backdrop:has(> .sh-flyover.is-on) > .sh-art {
   visibility: hidden;
   transition: visibility 0s linear 900ms;
@@ -53,315 +59,27 @@
 .sh-lobby__backdrop:has(> .sh-flyover.is-on) > .sh-art .sh-art__img {
   animation-play-state: paused;
 }
-/* The map stays a presence, never a distraction: deep from the top down, solid at the foot. */
+/* The map stays a presence: dark behind the column, light in the middle, dark again behind the
+   teams so their rows read over the brightest frame. */
 .sh-lobby__shade {
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgba(14, 16, 19, 0.78) 0, rgba(14, 16, 19, 0.9) 50%, var(--bl-color-bg) 100%);
+  background: linear-gradient(90deg, rgba(7, 8, 9, 0.9) 0, rgba(7, 8, 9, 0.78) 27%, rgba(7, 8, 9, 0.3) 47%, rgba(7, 8, 9, 0.34) 54%, rgba(7, 8, 9, 0.78) 66%, rgba(7, 8, 9, 0.86) 100%);
 }
 
-/* -------------------------------------------------------------- header -- */
-.sh-lobby__head {
-  grid-area: head;
-  z-index: 4;
-  display: flex;
-  align-items: center;
-  gap: calc(12 * var(--u));
-  min-width: 0;
-}
-.sh-lobby__leave {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: calc(10 * var(--u));
-  height: calc(52 * var(--u));
-  padding: 0 calc(18 * var(--u)) 0 calc(14 * var(--u));
-  border-radius: calc(10 * var(--u));
-  background: var(--bl-color-tile);
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-item);
-  font-weight: var(--bl-weight-item);
-  letter-spacing: var(--bl-track-item);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-  white-space: nowrap;
-  transition: background-color var(--bl-dur-fast) var(--bl-ease), box-shadow var(--bl-dur-fast) var(--bl-ease);
-}
-.sh-lobby__leave .sh-icon {
-  width: calc(16 * var(--u));
-  height: calc(16 * var(--u));
-}
-.sh-lobby__leave:hover,
-.sh-lobby__door:hover,
-.sh-lobby__copy:hover {
-  background: var(--bl-color-tile-2);
-}
-.sh-lobby__leave:focus-visible,
-.sh-lobby__door:focus-visible,
-.sh-lobby__copy:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 calc(2 * var(--u)) var(--bl-color-focus);
-}
-.sh-lobby__title {
-  margin-left: calc(8 * var(--u));
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-item);
-  font-weight: var(--bl-weight-item);
-  letter-spacing: var(--bl-track-item);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-}
-.sh-lobby__hostchip {
-  flex: none;
-  margin-left: calc(4 * var(--u));
-}
-.sh-lobby__grow {
-  flex: 1;
-}
-.sh-lobby__doors {
-  display: flex;
-  flex: none;
-  gap: calc(8 * var(--u));
-}
-.sh-lobby__door {
-  display: grid;
-  place-items: center;
-  width: calc(52 * var(--u));
-  height: calc(52 * var(--u));
-  border-radius: calc(10 * var(--u));
-  background: var(--bl-color-tile);
-  color: var(--bl-color-text-2);
-  transition: background-color var(--bl-dur-fast) var(--bl-ease), color var(--bl-dur-fast) var(--bl-ease);
-}
-.sh-lobby__door:hover {
-  color: var(--bl-color-text);
-}
-.sh-lobby__door .sh-icon {
-  width: calc(20 * var(--u));
-  height: calc(20 * var(--u));
-}
-.sh-lobby__room {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: calc(16 * var(--u));
-  height: calc(60 * var(--u));
-  padding: 0 calc(8 * var(--u)) 0 calc(18 * var(--u));
-  border-radius: var(--bl-radius-4);
-  background: var(--bl-color-tile);
-}
-.sh-lobby__codewrap {
-  display: flex;
-  flex-direction: column;
-}
-.sh-lobby__codelabel {
-  line-height: var(--bl-leading-line);
-}
-.sh-lobby__code {
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-item);
-  font-weight: var(--bl-weight-item);
-  letter-spacing: var(--bl-track-item);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-  white-space: nowrap;
-  user-select: text;
-  -webkit-user-select: text;
-}
-.sh-lobby__copy {
-  display: flex;
-  align-items: center;
-  gap: calc(8 * var(--u));
-  height: calc(44 * var(--u));
-  padding: 0 calc(14 * var(--u));
-  border-radius: var(--bl-radius-3);
-  background: var(--bl-color-tile-3);
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-item);
-  font-weight: var(--bl-weight-item);
-  letter-spacing: var(--bl-track-item);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-.sh-lobby__copy:hover {
-  background: #353b44;
-}
-.sh-lobby__copy .sh-icon {
-  width: calc(16 * var(--u));
-  height: calc(16 * var(--u));
-}
-
-/* ------------------------------------------------------------ map card -- */
-.sh-lobby__setup {
-  grid-area: setup;
-  display: flex;
-  flex-direction: column;
-  gap: calc(14 * var(--u));
-  min-height: 0;
-}
-/* The card keeps its art clipped to its corners but lets the pickers' lists fall out of it. */
-.sh-lobby__hero.bl-card {
-  z-index: 5;
-  /* It takes what the window has to spare (a tall one shows more of the map), never less than 150. */
-  flex: 1 1 calc(236 * var(--u));
-  min-height: calc(150 * var(--u));
-  max-height: calc(400 * var(--u));
-  overflow: visible;
-}
-.sh-lobby__hero .bl-card__art {
-  border-radius: inherit;
-  overflow: hidden;
-  background-position: 60% 45%;
-}
-.sh-lobby__hero .bl-card__art::after {
-  background: linear-gradient(0deg, rgba(10, 12, 14, 0.95) 0, rgba(10, 12, 14, 0.6) 40%, rgba(10, 12, 14, 0) 70%);
-}
-.sh-lobby__chips {
+/* -------------------------------------------------------------- column -- */
+.sh-lobby__col {
   position: absolute;
-  left: calc(16 * var(--u));
-  top: calc(16 * var(--u));
-  display: flex;
-  gap: calc(8 * var(--u));
-}
-.sh-lobby__chips .bl-chip:empty {
-  display: none;
-}
-.sh-lobby__herobody {
-  position: absolute;
-  left: calc(20 * var(--u));
-  right: calc(20 * var(--u));
-  bottom: calc(16 * var(--u));
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: calc(16 * var(--u));
-}
-.sh-lobby__herotext {
-  min-width: 0;
-}
-.sh-lobby__map {
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-title);
-  font-size: var(--bl-size-title);
-  font-weight: var(--bl-weight-title);
-  letter-spacing: var(--bl-track-title);
-  line-height: var(--bl-leading-title);
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-/* The mode in a sentence: for everyone, at every height (UI review §2). */
-.sh-lobby__brief {
-  max-width: calc(380 * var(--u));
-  margin-top: calc(6 * var(--u));
-  font-family: var(--bl-font-body);
-  font-stretch: var(--bl-width-text);
-  font-size: var(--bl-size-text);
-  font-weight: var(--bl-weight-text);
-  letter-spacing: var(--bl-track-text);
-  line-height: var(--bl-leading-text);
-  text-transform: none;
-  color: var(--bl-color-text-2);
-}
-.sh-lobby__picks {
-  display: flex;
-  flex: none;
-  gap: calc(8 * var(--u));
-}
-.sh-lobby__pick .bl-select__trigger {
-  gap: calc(8 * var(--u));
-  width: auto;
-  height: calc(40 * var(--u));
-  padding: 0 calc(14 * var(--u));
-  border-radius: var(--bl-radius-3);
-  background: rgba(42, 47, 55, 0.95);
-  box-shadow: none;
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-item);
-  font-weight: var(--bl-weight-item);
-  letter-spacing: var(--bl-track-item);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-}
-.sh-lobby__pick .bl-select__trigger:hover:not(:disabled),
-.sh-lobby__pick .bl-select.is-open .bl-select__trigger {
-  background: #353b44;
-  box-shadow: none;
-}
-.sh-lobby__pick .bl-select__trigger:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 calc(2 * var(--u)) var(--bl-color-focus);
-}
-/* The card shows the choice in full; the button only names what it picks. */
-.sh-lobby__pick .bl-select__trigger > .bl-select__thumb {
-  display: none !important;
-}
-.sh-lobby__pick .bl-select__caret {
-  display: none;
-}
-/* A guest cannot pick: the buttons go and the card reads on. */
-.sh-lobby__setup.is-readonly .sh-lobby__picks {
-  display: none;
-}
-.sh-lobby__pick .bl-select__menu {
-  left: auto;
-  right: 0;
-  top: calc(100% + 8 * var(--u));
-  width: calc(300 * var(--u));
-  max-height: calc(330 * var(--u));
-  padding: calc(6 * var(--u));
-  border-radius: var(--bl-radius-4);
-  background: var(--bl-color-tile);
-  box-shadow: 0 0 0 1px var(--bl-color-line), 0 calc(18 * var(--u)) calc(48 * var(--u)) rgba(0, 0, 0, 0.55);
-}
-.sh-lobby__pick .bl-select__option {
-  padding: calc(8 * var(--u)) calc(10 * var(--u)) calc(8 * var(--u)) calc(26 * var(--u));
-  border-radius: var(--bl-radius-3);
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-item);
-  font-weight: var(--bl-weight-item);
-  letter-spacing: var(--bl-track-item);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-}
-.sh-lobby__pick .bl-select__option.is-active {
-  background: var(--bl-color-tile-2);
-}
-.sh-lobby__pick .bl-select__option--thumb .bl-select__thumb {
-  width: calc(64 * var(--u));
-  height: calc(36 * var(--u));
-  border-radius: var(--bl-radius-2);
-  box-shadow: none;
-}
-
-/* --------------------------------------------------------------- tiles -- */
-.sh-lobby__fields {
-  display: grid;
-  flex: none;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: calc(12 * var(--u));
-}
-.sh-tile {
+  left: var(--sh-l-edge);
+  top: 0;
+  bottom: 0;
+  width: var(--sh-l-col);
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  min-width: 0;
-  height: calc(84 * var(--u));
-  padding: calc(13 * var(--u)) calc(16 * var(--u)) calc(14 * var(--u));
-  border-radius: var(--bl-radius-4);
-  background: var(--bl-color-tile);
-  text-align: left;
+  justify-content: center;
+  padding: calc(24 * var(--u)) 0;
 }
-.sh-tile__label {
+.sh-lobby__kicker {
   font-family: var(--bl-font-display);
   font-stretch: var(--bl-width-item);
   font-size: var(--bl-size-label);
@@ -370,35 +88,146 @@
   line-height: var(--bl-leading-line);
   text-transform: uppercase;
   white-space: nowrap;
-  color: var(--bl-color-text-2);
+  color: var(--sh-l-ink-3);
 }
-.sh-lobby__kit {
-  cursor: pointer;
-  transition: box-shadow var(--bl-dur-fast) var(--bl-ease), background-color var(--bl-dur-fast) var(--bl-ease);
+.sh-lobby__dot {
+  margin: 0 calc(8 * var(--u));
+  font-style: normal;
+  color: var(--sh-l-mark);
 }
-.sh-lobby__kit:hover {
-  background: var(--bl-color-tile-2);
+.sh-lobby__hostchip {
+  color: var(--sh-l-ink-2);
 }
-.sh-lobby__kit:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 calc(2 * var(--u)) var(--bl-color-focus);
+.sh-lobby__map {
+  margin: calc(8 * var(--u)) 0 0 calc(-2 * var(--u));
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-title);
+  font-size: var(--bl-size-title);
+  font-weight: var(--bl-weight-title);
+  letter-spacing: var(--bl-track-title);
+  line-height: var(--bl-leading-title);
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--sh-l-ink);
 }
-.sh-lobby__kitrow {
+/* The rules in a line, and what the room adds to them (bots, skill, who can join) under it. */
+.sh-lobby__rules {
+  margin: calc(14 * var(--u)) 0 0;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-text);
+  text-transform: uppercase;
+  color: var(--sh-l-ink-2);
+}
+.sh-lobby__terms,
+.sh-lobby__extra {
+  display: block;
+}
+.sh-lobby__extra {
+  color: var(--sh-l-ink-3);
+}
+.sh-lobby__brief {
+  max-width: calc(370 * var(--u));
+  margin: calc(8 * var(--u)) 0 0;
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-text);
+  text-transform: none;
+  color: var(--sh-l-ink-3);
+}
+/* The room code between two hairlines, its invite link on the right. */
+.sh-lobby__room {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: calc(10 * var(--u));
-  min-width: 0;
+  align-items: baseline;
+  gap: calc(14 * var(--u));
+  margin-top: calc(20 * var(--u));
+  padding: calc(14 * var(--u)) 0;
+  border-top: 1px solid var(--sh-l-rule);
+  border-bottom: 1px solid var(--sh-l-rule);
 }
-.sh-lobby__kittext {
+.sh-lobby__codelabel {
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  color: var(--sh-l-ink-3);
+}
+.sh-lobby__code {
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-num);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-num);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  color: var(--sh-l-ink);
+  user-select: text;
+  -webkit-user-select: text;
+}
+.sh-lobby__copy {
+  margin-left: auto;
+  padding: 0 0 calc(2 * var(--u));
+  border: 0;
+  border-bottom: 1px solid var(--sh-l-rule-2);
+  border-radius: 0;
+  background: none;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--sh-l-ink-2);
+  cursor: pointer;
+  outline: 0;
+  transition: color var(--bl-dur-fast) var(--bl-ease), border-color var(--bl-dur-fast) var(--bl-ease);
+}
+.sh-lobby__copy:focus,
+.sh-lobby__copy:hover {
+  color: var(--sh-l-ink);
+  border-bottom-color: var(--sh-l-accent);
+}
+
+/* ------------------------------------------------------------ the menu -- */
+.sh-lobby__menu,
+.sh-lobby__setup {
   display: flex;
   flex-direction: column;
-  min-width: 0;
+  margin-top: calc(18 * var(--u));
 }
-.sh-lobby__kitvalue {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.sh-lobby__setup {
+  display: none;
+}
+.sh-lobby__col.is-setup .sh-lobby__menu {
+  display: none;
+}
+.sh-lobby__col.is-setup .sh-lobby__setup {
+  display: flex;
+}
+/* A line of the menu: a real button, tracked capitals, no plate. */
+.sh-lobby__item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: calc(14 * var(--u));
+  width: 100%;
+  height: var(--sh-l-row);
+  margin: 0;
+  padding: 0 0 0 calc(18 * var(--u));
+  border: 0;
+  border-radius: 0;
+  background: none;
   font-family: var(--bl-font-display);
   font-stretch: var(--bl-width-item);
   font-size: var(--bl-size-item);
@@ -406,37 +235,161 @@
   letter-spacing: var(--bl-track-item);
   line-height: var(--bl-leading-line);
   text-transform: uppercase;
+  text-align: left;
+  white-space: nowrap;
+  color: var(--sh-l-ink-2);
+  cursor: pointer;
+  outline: 0;
 }
-.sh-lobby__kitcamo {
+.sh-lobby__label {
+  flex: none;
+}
+/* The selected line: full ink over a faint wash, the brass tick at its left (on :focus, so the
+   focus the room opens on shows it too; the pointer moves the focus, so one line is lit). */
+.sh-lobby__item::before,
+.sh-lobby__item::after,
+.sh-set::before,
+.sh-set::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--bl-dur-fast) var(--bl-ease);
+}
+.sh-lobby__item::after,
+.sh-set::after {
+  inset: 0;
+  background: var(--sh-l-wash);
+}
+.sh-lobby__item::before,
+.sh-set::before {
+  left: 0;
+  top: calc(8 * var(--u));
+  bottom: calc(8 * var(--u));
+  width: 1px;
+  background: var(--sh-l-accent);
+  box-shadow: 0 0 0 0.5px var(--sh-l-accent);
+}
+.sh-lobby__item:focus,
+.sh-lobby__item:hover {
+  color: var(--sh-l-ink);
+}
+.sh-lobby__item:focus::before,
+.sh-lobby__item:focus::after,
+.sh-set:focus::before,
+.sh-set:focus::after {
+  opacity: 1;
+}
+/* The value a line carries (READY's state, the kit in use), on its right. */
+.sh-lobby__value {
+  min-width: 0;
+  margin-left: auto;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
   font-family: var(--bl-font-body);
   font-stretch: var(--bl-width-text);
   font-size: var(--bl-size-label);
   font-weight: var(--bl-weight-text);
   letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-line);
   text-transform: none;
-  color: var(--bl-color-text-3);
+  color: var(--sh-l-ink-3);
 }
-.sh-lobby__kitgo {
+.sh-lobby__item:focus .sh-lobby__value {
+  color: var(--sh-l-ink-2);
+}
+/* READY sits right after the label, as the mockup draws it; once ready the word is in full ink. */
+.sh-lobby__readybtn .sh-lobby__value {
+  margin-left: 0;
+}
+.sh-lobby__readybtn.is-ready {
+  color: var(--sh-l-ink);
+}
+/* Settings, Controls and Leave room: set apart, labels in the quietest ink; Leave room warms to
+   the foe colour when selected, as Leave match does on the Pause. */
+.sh-lobby__item--quiet {
+  height: calc(30 * var(--u));
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  color: var(--sh-l-ink-3);
+}
+.sh-lobby__item--quiet::before {
+  top: calc(7 * var(--u));
+  bottom: calc(7 * var(--u));
+}
+.sh-lobby__leave:focus,
+.sh-lobby__leave:hover {
+  color: var(--sh-l-foe);
+}
+.sh-lobby__leave:focus::before {
+  background: var(--sh-l-foe);
+  box-shadow: 0 0 0 0.5px var(--sh-l-foe);
+}
+.sh-lobby__rule {
   flex: none;
+  margin: calc(8 * var(--u)) 0 calc(4 * var(--u));
+  border: 0;
+  border-top: 1px solid var(--sh-l-rule);
 }
-/* While the room plays a match this client is not in, the setup says so instead. */
-.sh-lobby__ending {
-  display: none;
-  flex-direction: column;
-  gap: calc(10 * var(--u));
-  padding: calc(18 * var(--u)) calc(20 * var(--u));
+/* The room's readiness, under its action: the line, a tick a seat, the count. */
+.sh-lobby__ready {
+  padding: calc(2 * var(--u)) 0 calc(12 * var(--u)) calc(18 * var(--u));
 }
-.sh-lobby__setup.is-ending .sh-lobby__fields {
-  display: none;
+.sh-lobby__status {
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-line);
+  text-transform: none;
+  color: var(--sh-l-ink-2);
 }
-.sh-lobby__setup.is-ending .sh-lobby__picks {
-  display: none;
-}
-.sh-lobby__setup.is-ending .sh-lobby__ending {
+.sh-lobby__readyrow {
   display: flex;
+  align-items: center;
+  gap: calc(12 * var(--u));
+  margin-top: calc(6 * var(--u));
+}
+.sh-lobby__seats {
+  display: flex;
+  flex: none;
+  gap: calc(3 * var(--u));
+}
+.sh-lobby__seat {
+  width: calc(8 * var(--u));
+  height: 2px;
+  background: var(--sh-l-rule);
+}
+.sh-lobby__seat.is-ready {
+  background: var(--sh-l-ink);
+}
+.sh-lobby__seat.is-waiting {
+  background: var(--sh-l-ink-3);
+  opacity: 0.5;
+}
+.sh-lobby__seat.is-bot {
+  background: var(--sh-l-mark);
+}
+.sh-lobby__readysub {
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-line);
+  text-transform: none;
+  white-space: nowrap;
+  color: var(--sh-l-ink-3);
+}
+/* While the room plays a match this player is not in: in place of the room's action. */
+.sh-lobby__ending {
+  padding: calc(4 * var(--u)) 0 calc(12 * var(--u)) calc(18 * var(--u));
 }
 .sh-lobby__endingtitle {
   font-family: var(--bl-font-display);
@@ -446,493 +399,343 @@
   letter-spacing: var(--bl-track-item);
   line-height: var(--bl-leading-line);
   text-transform: uppercase;
+  color: var(--sh-l-ink);
 }
 .sh-lobby__endingnote {
-  max-width: calc(460 * var(--u));
+  max-width: calc(340 * var(--u));
+  margin: calc(6 * var(--u)) 0 0;
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-text);
+  text-transform: none;
+  color: var(--sh-l-ink-3);
+}
+
+/* -------------------------------------------------------- match setup -- */
+/* A setting a row: the label, then its value on the right; the selected row steps (‹ ›). */
+.sh-set {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: calc(36 * var(--u));
+  margin: 0;
+  padding: 0 0 0 calc(18 * var(--u));
+  border: 0;
+  border-bottom: 1px solid var(--sh-l-rule);
+  border-radius: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  outline: 0;
+}
+.sh-set__label {
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--sh-l-ink-3);
+}
+.sh-set__ctl {
+  display: flex;
+  align-items: baseline;
+  margin-left: auto;
+}
+.sh-set__value {
   font-family: var(--bl-font-body);
   font-stretch: var(--bl-width-text);
   font-size: var(--bl-size-text);
   font-weight: var(--bl-weight-text);
   letter-spacing: var(--bl-track-text);
-  line-height: var(--bl-leading-text);
+  line-height: var(--bl-leading-line);
   text-transform: none;
-  color: var(--bl-color-text-2);
+  white-space: nowrap;
+  color: var(--sh-l-ink-2);
 }
-.sh-lobby__endingbar {
-  position: relative;
-  width: calc(240 * var(--u));
-  height: calc(6 * var(--u));
-  margin-top: calc(4 * var(--u));
-  overflow: hidden;
-  border-radius: calc(3 * var(--u));
-  background: var(--bl-color-tile-3);
+.sh-set__step {
+  display: none;
+  padding: 0 calc(12 * var(--u));
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-line);
+  text-transform: none;
+  color: var(--sh-l-ink-3);
 }
-.sh-lobby__endingbar > span {
+.sh-set__step--next {
+  padding-right: 0;
+}
+.sh-set:focus .sh-set__step {
+  display: inline;
+}
+/* A finger has no Left / Right: the marks are always there to tap. */
+:root[data-input='touch'] .sh-set__step {
+  display: inline;
+}
+.sh-set__step.is-end {
+  opacity: 0.3;
+}
+.sh-set:focus .sh-set__label,
+.sh-set:focus .sh-set__value {
+  color: var(--sh-l-ink);
+}
+.sh-lobby__setup .sh-lobby__rule {
+  margin-top: 0;
+}
+
+/* --------------------------------------------------------- the right side -- */
+/* The teams at the top, the chat at the foot: 540 wide against the right edge, narrower where the
+   window is (it never comes closer than 48 to the column). */
+.sh-lobby__side {
   position: absolute;
-  inset: 0 auto 0 0;
-  width: 30%;
-  border-radius: inherit;
-  background: var(--bl-color-accent);
-  animation: sh-sweep 1.6s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  left: max(calc(var(--sh-l-edge) + var(--sh-l-col) + 48 * var(--u)), calc(100% - var(--sh-l-edge) - var(--sh-l-side)));
+  right: var(--sh-l-edge);
+  top: calc(112 * var(--u));
+  bottom: calc(30 * var(--u));
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: calc(24 * var(--u));
 }
-@keyframes sh-sweep {
-  from {
-    transform: translateX(-100%);
-  }
-  to {
-    transform: translateX(334%);
-  }
+.sh-lobby__roster {
+  min-height: 0;
 }
 
 /* ---------------------------------------------------------------- chat -- */
 .sh-lobby__chat {
-  grid-area: chat;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  min-height: 0;
-  padding: calc(12 * var(--u)) calc(16 * var(--u));
+  flex: none;
 }
+/* The last four lines; older ones scroll up out of sight (the wheel brings them back). */
 .sh-chat__log {
-  min-height: 0;
+  max-height: calc(19 * 4 * var(--u));
   overflow-y: auto;
-  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 calc(22 * var(--u)));
-  mask-image: linear-gradient(to bottom, transparent, #000 calc(22 * var(--u)));
-  scrollbar-width: thin;
-  scrollbar-color: var(--bl-color-tile-3) transparent;
+  scrollbar-width: none;
 }
-.sh-chat__log:focus-visible {
-  outline: none;
+.sh-chat__log::-webkit-scrollbar {
+  display: none;
 }
-.sh-chat__empty,
 .sh-chat__line {
-  font-family: var(--bl-font-body);
-  font-stretch: var(--bl-width-text);
-  font-size: var(--bl-size-text);
-  font-weight: var(--bl-weight-text);
-  letter-spacing: var(--bl-track-text);
-  line-height: var(--bl-leading-text);
-  text-transform: none;
-  color: var(--bl-color-text-2);
-  overflow-wrap: anywhere;
-}
-.sh-chat__empty,
-.sh-chat__line--system {
-  color: var(--bl-color-text-3);
-}
-.sh-chat__name {
-  margin-right: calc(8 * var(--u));
-  font-weight: var(--bl-weight-item);
-  color: var(--bl-color-friendly);
-}
-.sh-chat__line--self .sh-chat__name {
-  color: var(--bl-color-friendly);
-}
-.sh-chat__line--hostile .sh-chat__name {
-  color: var(--bl-color-hostile);
-}
-.sh-chat__entry {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: calc(8 * var(--u));
-  height: calc(38 * var(--u));
-  margin-top: calc(8 * var(--u));
-  padding: 0 calc(6 * var(--u)) 0 calc(12 * var(--u));
-  border-radius: calc(8 * var(--u));
-  background: var(--bl-color-tile-2);
-}
-.sh-lobby .sh-chat__entry .bl-input {
-  height: 100%;
-  padding: 0;
-  box-shadow: none;
-  font-family: var(--bl-font-body);
-  font-stretch: var(--bl-width-text);
-  font-size: var(--bl-size-text);
-  font-weight: var(--bl-weight-text);
-  letter-spacing: var(--bl-track-text);
-  text-transform: none;
-}
-.sh-lobby .sh-chat__entry .bl-input::placeholder {
-  color: var(--bl-color-text-3);
-}
-.sh-lobby .sh-chat__entry:focus-within {
-  box-shadow: inset 0 0 0 calc(2 * var(--u)) rgba(255, 255, 255, 0.5);
-}
-.sh-chat__send {
-  flex: none;
-  cursor: pointer;
-}
-.sh-chat__send:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 calc(2 * var(--u)) var(--bl-color-focus);
-}
-
-/* ------------------------------------------------------------- the way in -- */
-.sh-lobby__go {
-  grid-area: go;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
-  gap: calc(14 * var(--u));
-  height: calc(140 * var(--u));
-  align-self: end;
-}
-.sh-lobby__ready {
-  min-width: 0;
-  padding: calc(18 * var(--u)) calc(20 * var(--u));
-}
-/* Up to two lines: "Waiting for the last match to finish" is read whole. */
-.sh-lobby__status {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-item);
-  font-weight: var(--bl-weight-item);
-  letter-spacing: var(--bl-track-item);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-}
-.sh-lobby__readysub {
-  margin-top: calc(4 * var(--u));
+  height: calc(19 * var(--u));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--bl-font-body);
   font-stretch: var(--bl-width-text);
-  font-size: var(--bl-size-text);
+  font-size: var(--bl-size-label);
   font-weight: var(--bl-weight-text);
   letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-text);
   text-transform: none;
-  color: var(--bl-color-text-2);
+  color: var(--sh-l-ink-2);
 }
-.sh-lobby__dots {
+.sh-chat__line--system {
+  color: var(--sh-l-ink-3);
+}
+.sh-chat__name {
+  margin-right: calc(10 * var(--u));
+  font-weight: var(--bl-weight-strong);
+}
+.sh-chat__line--self .sh-chat__name {
+  color: var(--sh-l-ink);
+}
+.sh-chat__line--friendly .sh-chat__name {
+  color: var(--sh-l-friend);
+}
+.sh-chat__line--hostile .sh-chat__name {
+  color: var(--sh-l-foe);
+}
+.sh-chat__entry {
   display: flex;
-  gap: calc(6 * var(--u));
-  margin-top: calc(14 * var(--u));
+  align-items: center;
+  gap: calc(12 * var(--u));
+  margin-top: calc(10 * var(--u));
+  border-bottom: 1px solid var(--sh-l-rule-2);
+  transition: border-color var(--bl-dur-fast) var(--bl-ease);
 }
-/* A dot a seat: twelve still fit on one line, each giving way a little. */
-.sh-lobby__dot {
-  flex: 0 1 calc(22 * var(--u));
-  min-width: calc(8 * var(--u));
-  height: calc(8 * var(--u));
-  border-radius: calc(4 * var(--u));
-  box-shadow: inset 0 0 0 calc(1.5 * var(--u)) var(--bl-color-tile-3);
+.sh-chat__entry:focus-within {
+  border-bottom-color: var(--sh-l-accent);
 }
-.sh-lobby__dot.is-ready {
-  background: var(--bl-color-accent);
-  box-shadow: none;
-}
-.sh-lobby__dot.is-bot {
-  background: var(--bl-color-tile-3);
-  box-shadow: none;
-}
-.sh-lobby__cta {
+.sh-lobby .sh-chat__field {
+  flex: 1 1 auto;
   min-width: 0;
-  cursor: pointer;
+  height: calc(32 * var(--u));
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-line);
+  text-transform: none;
+  color: var(--sh-l-ink);
+  outline: 0;
 }
-.sh-lobby__cta .bl-cta__title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-/* The key cap tells the truth: it shows while the action has the focus, when Enter presses it. */
-.sh-lobby__cta .bl-kbd {
-  opacity: 0;
-  transition: opacity var(--bl-dur-fast) var(--bl-ease);
-}
-.sh-lobby__cta:focus-visible .bl-kbd {
+.sh-lobby .sh-chat__field::placeholder {
+  color: var(--sh-l-ink-3);
   opacity: 1;
 }
-.sh-lobby__readybtn.is-ready {
-  background: var(--bl-color-accent);
-  color: var(--bl-color-accent-ink);
+.sh-chat__send {
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-line);
+  text-transform: none;
+  color: var(--sh-l-ink-3);
+  cursor: pointer;
+  outline: 0;
 }
-.sh-lobby__readybtn.is-ready .bl-cta__kicker {
-  color: rgba(4, 20, 15, 0.7);
+.sh-chat__send:focus,
+.sh-chat__send:hover {
+  color: var(--sh-l-accent);
 }
 
 /* ---------------------------------------------------------------- foot -- */
-.sh-lobby > .sh-lobby__foot {
+.sh-lobby__foot {
   position: absolute;
-  right: calc(48 * var(--u));
-  bottom: calc(14 * var(--u));
+  left: var(--sh-l-edge);
+  bottom: calc(30 * var(--u));
+}
+.sh-lobby__hints {
+  gap: calc(26 * var(--u));
+}
+.sh-lobby__hints .sh-hint {
+  color: var(--sh-l-ink-3);
+}
+.sh-lobby__hints .sh-hint .bl-kbd {
+  margin-right: calc(2 * var(--u));
+  letter-spacing: var(--bl-track-item);
+  text-transform: none;
+  color: var(--sh-l-ink-2);
+}
+/* A finger has no keys: while touch drives, the key hints go. */
+:root[data-input='touch'] .sh-lobby__foot {
+  display: none;
 }
 
-/* ------------------------------------------------------- short windows -- */
-/* A laptop browser with its toolbars (1366 x 600-ish): the same layout, every band tighter. */
+/* ---------------------------------------------------------- middle widths -- */
+/* Between 1000 and 1180 px wide (a tablet on its side, a small laptop): narrower edges. */
+@media (max-width: 1180px) {
+  .sh-lobby {
+    --sh-l-edge: calc(44 * var(--u));
+  }
+}
+
+/* ----------------------------------------------------------- short windows -- */
 @media (max-height: 700px) {
   .sh-lobby {
-    grid-template-rows: calc(52 * var(--u)) minmax(0, 1fr) calc(126 * var(--u));
-    row-gap: calc(12 * var(--u));
-    padding-top: calc(18 * var(--u));
-    padding-bottom: calc(18 * var(--u));
+    --sh-l-row: calc(36 * var(--u));
   }
-  .sh-lobby__leave,
-  .sh-lobby__door {
-    height: calc(46 * var(--u));
+  .sh-lobby__col {
+    padding: calc(14 * var(--u)) 0 calc(40 * var(--u));
   }
-  .sh-lobby__door {
-    width: calc(46 * var(--u));
-  }
-  .sh-lobby__room {
-    height: calc(52 * var(--u));
-  }
-  .sh-lobby__copy {
-    height: calc(38 * var(--u));
-  }
-  .sh-lobby__code {
-    font-family: var(--bl-font-display);
-    font-stretch: var(--bl-width-item);
-    font-size: var(--bl-size-item);
-    font-weight: var(--bl-weight-item);
-    letter-spacing: var(--bl-track-item);
+  .sh-lobby__rules {
+    margin-top: calc(8 * var(--u));
     line-height: var(--bl-leading-line);
-    text-transform: uppercase;
-  }
-  .sh-lobby__title {
-    font-family: var(--bl-font-display);
-    font-stretch: var(--bl-width-item);
-    font-size: var(--bl-size-item);
-    font-weight: var(--bl-weight-item);
-    letter-spacing: var(--bl-track-item);
-    line-height: var(--bl-leading-line);
-    text-transform: uppercase;
-  }
-  .sh-lobby__setup {
-    gap: calc(10 * var(--u));
-  }
-  .sh-lobby__map {
-    font-family: var(--bl-font-display);
-    font-stretch: var(--bl-width-title);
-    font-size: var(--bl-size-title);
-    font-weight: var(--bl-weight-title);
-    letter-spacing: var(--bl-track-title);
-    line-height: var(--bl-leading-title);
-    text-transform: uppercase;
   }
   .sh-lobby__brief {
-    font-family: var(--bl-font-body);
-    font-stretch: var(--bl-width-text);
-    font-size: var(--bl-size-text);
-    font-weight: var(--bl-weight-text);
-    letter-spacing: var(--bl-track-text);
-    text-transform: none;
-  }
-  .sh-lobby__fields {
-    gap: calc(10 * var(--u));
-  }
-  .sh-tile {
-    height: calc(68 * var(--u));
-    padding: calc(9 * var(--u)) calc(14 * var(--u)) calc(10 * var(--u));
-  }
-  .sh-tile__label {
-    font-family: var(--bl-font-display);
-    font-stretch: var(--bl-width-item);
-    font-size: var(--bl-size-label);
-    font-weight: var(--bl-weight-label);
-    letter-spacing: var(--bl-track-label);
+    margin-top: calc(6 * var(--u));
     line-height: var(--bl-leading-line);
-    text-transform: uppercase;
-  }
-  .sh-lobby .bl-cycler__value {
-    font-family: var(--bl-font-display);
-    font-stretch: var(--bl-width-num);
-    font-size: var(--bl-size-item);
-    font-weight: var(--bl-weight-num);
-    letter-spacing: var(--bl-track-text);
-    line-height: var(--bl-leading-title);
-    text-transform: uppercase;
-  }
-  .sh-lobby__kitvalue {
-    font-family: var(--bl-font-display);
-    font-stretch: var(--bl-width-item);
-    font-size: var(--bl-size-item);
-    font-weight: var(--bl-weight-item);
-    letter-spacing: var(--bl-track-item);
-    line-height: var(--bl-leading-line);
-    text-transform: uppercase;
-  }
-  .sh-lobby__kitcamo {
-    display: none;
-  }
-  .sh-lobby__go {
-    height: calc(126 * var(--u));
-  }
-  .sh-lobby__ready {
-    padding: calc(14 * var(--u)) calc(16 * var(--u));
-  }
-  .sh-lobby__status {
-    font-family: var(--bl-font-display);
-    font-stretch: var(--bl-width-item);
-    font-size: var(--bl-size-item);
-    font-weight: var(--bl-weight-item);
-    letter-spacing: var(--bl-track-item);
-    line-height: var(--bl-leading-line);
-    text-transform: uppercase;
-  }
-  .sh-lobby__dots {
-    margin-top: calc(10 * var(--u));
-  }
-  .sh-lobby .bl-cta__title {
-    font-family: var(--bl-font-display);
-    font-stretch: var(--bl-width-title);
-    font-size: var(--bl-size-title);
-    font-weight: var(--bl-weight-title);
-    letter-spacing: var(--bl-track-title);
-    line-height: var(--bl-leading-title);
-    text-transform: uppercase;
-  }
-  .sh-lobby__foot {
-    display: none;
-  }
-}
-
-/* -------------------------------------------------- phones and narrow -- */
-/* Below 1000 px: one scrolling column (room, setup, START, teams, chat), START kept in reach at
-   the foot. No key hints: a phone has no keyboard. */
-@media (max-width: 1000px) {
-  .sh-lobby {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: none;
-    grid-auto-rows: max-content;
-    grid-template-areas: none;
-    row-gap: calc(14 * var(--u));
-    padding: calc(16 * var(--u)) calc(16 * var(--u)) 0;
-    overflow-y: auto;
-  }
-  /* One column: no part names an area that is gone (that would add implicit columns). */
-  .sh-lobby > :not(.sh-lobby__backdrop) {
-    grid-column: 1;
-  }
-  .sh-lobby__head {
-    grid-row: 1;
-    flex-wrap: wrap;
-  }
-  .sh-lobby__title {
-    font-family: var(--bl-font-display);
-    font-stretch: var(--bl-width-item);
-    font-size: var(--bl-size-item);
-    font-weight: var(--bl-weight-item);
-    letter-spacing: var(--bl-track-item);
-    line-height: var(--bl-leading-line);
-    text-transform: uppercase;
-  }
-  .sh-lobby__grow {
-    display: none;
   }
   .sh-lobby__room {
-    width: 100%;
-    justify-content: space-between;
+    margin-top: calc(12 * var(--u));
+    padding: calc(9 * var(--u)) 0;
   }
+  .sh-lobby__menu,
   .sh-lobby__setup {
-    grid-row: 2;
-  }
-  .sh-lobby__hero.bl-card {
-    flex: none;
-    max-height: none;
-  }
-  .sh-lobby__herobody {
-    position: relative;
-    left: auto;
-    right: auto;
-    bottom: auto;
-    flex-wrap: wrap;
-    padding: calc(56 * var(--u)) calc(16 * var(--u)) calc(16 * var(--u));
-  }
-  .sh-lobby__map {
-    font-family: var(--bl-font-display);
-    font-stretch: var(--bl-width-title);
-    font-size: var(--bl-size-title);
-    font-weight: var(--bl-weight-title);
-    letter-spacing: var(--bl-track-title);
-    line-height: var(--bl-leading-title);
-    text-transform: uppercase;
-  }
-  .sh-lobby__fields {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .sh-tile {
-    height: auto;
-    min-height: calc(70 * var(--u));
-    gap: calc(6 * var(--u));
-  }
-  /* (Over the sheet's position: relative for every part of the screen.) */
-  .sh-lobby > .sh-lobby__go {
-    position: sticky;
-    bottom: 0;
-    z-index: 5;
-    grid-row: 3;
-    grid-template-columns: minmax(0, 1fr);
-    gap: calc(8 * var(--u));
-    height: auto;
-    padding: calc(10 * var(--u)) 0 calc(12 * var(--u));
-    background: var(--bl-color-bg);
+    margin-top: calc(10 * var(--u));
   }
   .sh-lobby__ready {
-    padding: calc(10 * var(--u)) calc(14 * var(--u));
+    padding-bottom: calc(6 * var(--u));
   }
-  .sh-lobby__status {
-    font-family: var(--bl-font-display);
-    font-stretch: var(--bl-width-item);
-    font-size: var(--bl-size-item);
-    font-weight: var(--bl-weight-item);
-    letter-spacing: var(--bl-track-item);
-    line-height: var(--bl-leading-line);
-    text-transform: uppercase;
+  .sh-lobby__item--quiet {
+    height: calc(26 * var(--u));
   }
-  .sh-lobby__dots {
-    display: none;
+  .sh-set {
+    height: calc(31 * var(--u));
   }
-  .sh-lobby__cta.bl-cta {
-    flex-direction: row;
-    align-items: center;
-    padding: calc(14 * var(--u)) calc(18 * var(--u));
+  .sh-lobby__side {
+    top: calc(56 * var(--u));
+    bottom: calc(18 * var(--u));
   }
-  .sh-lobby .bl-cta__title {
-    margin-left: auto;
-    font-family: var(--bl-font-display);
-    font-stretch: var(--bl-width-title);
-    font-size: var(--bl-size-title);
-    font-weight: var(--bl-weight-title);
-    letter-spacing: var(--bl-track-title);
-    line-height: var(--bl-leading-title);
-    text-transform: uppercase;
-  }
-  .sh-lobby__cta .bl-kbd {
-    display: none;
-  }
-  /* (The roster's sheet names its grid area; here the column places it by row.) */
-  .sh-lobby > .sh-lobby__roster {
-    grid-area: auto;
-    grid-row: 4;
-  }
-  .sh-lobby__chat {
-    grid-row: 5;
-    height: calc(180 * var(--u));
-    margin-bottom: calc(16 * var(--u));
-  }
-  .sh-lobby__foot,
-  .sh-hints {
-    display: none;
+  .sh-lobby__foot {
+    bottom: calc(18 * var(--u));
   }
 }
 
-/* A phone held upright: one setting a line, so each value keeps its words. */
-@media (max-width: 520px) {
-  .sh-lobby__fields {
+/* ---------------------------------------------------------- narrow windows -- */
+/* Below 1000 px wide (phones, either way up): one scrolling column. The room (the map, the rules,
+   the code, the menu with the room's action on top), then the teams, then the chat; no key hints. */
+@media (max-width: 1000px) {
+  .sh-lobby {
+    --sh-l-edge: calc(24 * var(--u));
+    --sh-l-col: auto;
+    --sh-l-side: auto;
+    display: grid;
     grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    row-gap: calc(28 * var(--u));
+    padding: calc(22 * var(--u)) var(--sh-l-edge) calc(28 * var(--u));
+    overflow-y: auto;
+    pointer-events: auto;
   }
-  .sh-tile {
-    min-height: calc(62 * var(--u));
+  .sh-lobby__col,
+  .sh-lobby__side {
+    position: relative;
+    z-index: 1;
+    inset: auto;
+    left: auto;
+    width: auto;
+    padding: 0;
+  }
+  .sh-lobby__col {
+    display: block;
+  }
+  .sh-lobby__col.is-setup .sh-lobby__setup {
+    display: flex;
+  }
+  .sh-lobby__side {
+    display: flex;
+    gap: calc(24 * var(--u));
+  }
+  /* The picture stays put while the column scrolls. */
+  .sh-lobby__backdrop {
+    position: fixed;
+  }
+  .sh-lobby__shade {
+    background: linear-gradient(180deg, rgba(7, 8, 9, 0.84) 0, rgba(7, 8, 9, 0.9) 100%);
+  }
+  .sh-lobby__foot,
+  .sh-lobby .sh-hints {
+    display: none;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sh-lobby__endingbar > span {
-    animation: none;
-    width: 100%;
-    opacity: 0.5;
+  .sh-lobby__item::before,
+  .sh-lobby__item::after,
+  .sh-set::before,
+  .sh-set::after {
+    transition: none;
   }
 }

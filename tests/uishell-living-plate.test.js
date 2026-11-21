@@ -630,7 +630,6 @@ test('flyover: once a flyover covers it, the still under it stops drifting and i
   const on = '.sh-flyover.is-on';
   for (const [what, parts] of [
     ['menu plate', ['.sh-menu__backdrop', on, '.sh-menu__art']],
-    ['menu embers', ['.sh-menu__backdrop', on, '.sh-embers']],
     ['lobby still', ['.sh-lobby__backdrop', on, '.sh-art']],
   ]) {
     const body = rulesFor(css, parts);
@@ -641,7 +640,6 @@ test('flyover: once a flyover covers it, the still under it stops drifting and i
   }
   for (const [what, parts] of [
     ['menu plate', ['.sh-menu__backdrop', on, '.sh-menu__art']],
-    ['menu embers', ['.sh-menu__backdrop', on, '.sh-embers i']],
     ['lobby still', ['.sh-lobby__backdrop', on, '.sh-art__img']],
   ]) {
     assert.match(rulesFor(css, parts), /animation-play-state\s*:\s*paused/, `${what}: its animation rests`);

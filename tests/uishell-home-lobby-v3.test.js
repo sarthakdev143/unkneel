@@ -1,0 +1,985 @@
+// Home and Lobby v3 "gentle" (approved by the owner on 2026-11-20; CONTRACT 9.12): the Pause's
+// language (a short text column, hairlines, one muted brass tick) over the drone flyover. These
+// tests pin what the screens do and how a keyboard and a gamepad move through them. The arrows run
+// the real path a browser takes: keys.js on window in the capture phase, then the screen's own
+// capture handler, then the focused control; a pad's d-pad and B arrive as the same keydowns on the
+// focused element (core/input.js dispatchMenuKey), and pad A clicks a focused button. A small DOM
+// stands in for the browser, with the few CSS rules that hide things (is-hidden, the closed code
+// boxes, the closed match setup) so the walk skips what a player cannot see. The real browser run
+// is tools/nav-check-home-lobby.mjs.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import * as nodeModule from 'node:module';
+import { EV, createEventBus } from '../shared/events.js';
+import { DEFAULT_LOADOUT, botLoadout } from '../shared/loadouts.js';
+import { TEAM, MODE_IDS } from '../shared/constants.js';
+import { modeBrief } from '../client/src/ui/shell/model.js';
+
+const canStubCss = typeof nodeModule.registerHooks === 'function';
+if (canStubCss) {
+  nodeModule.registerHooks({
+    load(url, context, nextLoad) {
+      if (url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true };
+      return nextLoad(url, context);
+    },
+  });
+}
+const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
+const mod = canStubCss
+  ? {
+      menu: await import('../client/src/ui/shell/screenMenu.js'),
+      lobby: await import('../client/src/ui/shell/screenLobby.js'),
+      roster: await import('../client/src/ui/shell/lobbyRoster.js'),
+      keys: await import('../client/src/ui/shell/keys.js'),
+    }
+  : null;
+const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
+const css = (rel) => read(rel).replace(/\/\*[\s\S]*?\*\//g, '');
+
+// ------------------------------------------------------------ a small DOM ---
+class FakeElement {}
+
+/** One compound selector (tag, .class, [attr], [attr="v"], [attr~="v"], :disabled, :not(...)). */
+function matchCompound(node, sel) {
+  const nots = [];
+  let rest = sel.trim().replace(/:not\(([^)]*)\)/g, (_, inner) => {
+    nots.push(inner);
+    return '';
+  });
+  let wantDisabled = false;
+  rest = rest.replace(/:disabled/g, () => {
+    wantDisabled = true;
+    return '';
+  });
+  const tag = rest.match(/^[a-zA-Z][\w-]*/);
+  if (tag && node.tagName !== tag[0].toUpperCase()) return false;
+  for (const c of rest.replace(/\[[^\]]*\]/g, '').matchAll(/\.([\w-]+)/g)) if (!node.classList.contains(c[1])) return false;
+  for (const a of rest.matchAll(/\[([\w-]+)(?:(~?=)"([^"]*)")?\]/g)) {
+    const v = node.getAttribute(a[1]);
+    if (v === null) return false;
+    if (a[2] === '=' && v !== a[3]) return false;
+    if (a[2] === '~=' && !v.split(/\s+/).includes(a[3])) return false;
+  }
+  if (wantDisabled && !node.disabled) return false;
+  for (const n of nots) if (matchCompound(node, n)) return false;
+  return true;
+}
+function matchList(node, selector) {
+  for (const part of selector.split(',')) {
+    assert.ok(!/\S\s+\S/.test(part.trim().replace(/\[[^\]]*\]|\([^)]*\)/g, '')), `no descendant selectors in this DOM: ${selector}`);
+    if (matchCompound(node, part)) return true;
+  }
+  return false;
+}
+const dataKey = (name) => name.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+
+function installDom() {
+  const timers = [];
+  const doc = { activeElement: null, hidden: false, addEventListener() {}, removeEventListener() {} };
+  const windowListeners = [];
+  /** The CSS that hides things on these screens, for offsetParent (what focusables() reads). */
+  function hiddenByCss(n) {
+    const parent = n.parentElement;
+    if (n.classList.contains('is-hidden')) return true;
+    if (n.classList.contains('sh-menu__joinrow') && parent && !parent.classList.contains('is-open')) return true;
+    if (n.classList.contains('sh-lobby__setup') && parent && !parent.classList.contains('is-setup')) return true;
+    if (n.classList.contains('sh-lobby__menu') && parent && parent.classList.contains('is-setup')) return true;
+    if (n.classList.contains('sh-menu__joinbtn') && n.disabled) return true;
+    return false;
+  }
+  function element(tag) {
+    const listeners = [];
+    const classes = new Set();
+    const attrs = {};
+    let tabIndex = null;
+    const node = {
+      nodeType: 1,
+      tagName: String(tag).toUpperCase(),
+      children: [],
+      parentElement: null,
+      dataset: {},
+      style: { setProperty(k, v) { this[k] = v; } },
+      value: '',
+      disabled: false,
+      type: '',
+      title: '',
+      scrollTop: 0,
+      scrollHeight: 0,
+      clientHeight: 0,
+      get className() {
+        return [...classes].join(' ');
+      },
+      set className(v) {
+        classes.clear();
+        for (const c of String(v).split(/\s+/)) if (c) classes.add(c);
+      },
+      classList: {
+        add: (...n) => n.forEach((c) => classes.add(c)),
+        remove: (...n) => n.forEach((c) => classes.delete(c)),
+        contains: (c) => classes.has(c),
+        toggle(c, on = !classes.has(c)) {
+          if (on) classes.add(c);
+          else classes.delete(c);
+          return on;
+        },
+      },
+      get tabIndex() {
+        return tabIndex ?? (node.tagName === 'BUTTON' || node.tagName === 'INPUT' ? 0 : -1);
+      },
+      set tabIndex(v) {
+        tabIndex = Number(v);
+        attrs.tabindex = String(v);
+      },
+      get textContent() {
+        return node.children.map((c) => (c.nodeType === 3 ? c.data : c.textContent)).join('');
+      },
+      set textContent(v) {
+        node.children.length = 0;
+        if (v !== '') node.children.push({ nodeType: 3, data: String(v), parentElement: node });
+      },
+      get childElementCount() {
+        return node.children.filter((c) => c.nodeType === 1).length;
+      },
+      get firstElementChild() {
+        return node.children.find((c) => c.nodeType === 1) || null;
+      },
+      get firstChild() {
+        return node.children[0] || null;
+      },
+      setAttribute(name, value) {
+        if (name === 'class') node.className = value;
+        else if (name === 'tabindex') node.tabIndex = value;
+        else attrs[name] = String(value);
+      },
+      getAttribute(name) {
+        if (name.startsWith('data-')) {
+          const v = node.dataset[dataKey(name)];
+          return v === undefined ? null : String(v);
+        }
+        if (name === 'disabled') return node.disabled ? '' : null;
+        return name in attrs ? attrs[name] : null;
+      },
+      removeAttribute(name) {
+        if (name === 'disabled') node.disabled = false;
+        delete attrs[name];
+      },
+      addEventListener(type, fn, capture) {
+        listeners.push({ type, fn, capture: capture === true || capture?.capture === true });
+      },
+      removeEventListener(type, fn) {
+        const i = listeners.findIndex((l) => l.type === type && l.fn === fn);
+        if (i >= 0) listeners.splice(i, 1);
+      },
+      _run(e, phase) {
+        for (const l of listeners.slice()) {
+          if (l.type !== e.type) continue;
+          if (phase === 'capture' && !l.capture) continue;
+          if (phase === 'bubble' && l.capture) continue;
+          e.currentTarget = node;
+          l.fn(e);
+        }
+      },
+      append(...kids) {
+        for (const kid of kids) {
+          if (kid == null || kid === false) continue;
+          const k = typeof kid === 'string' ? { nodeType: 3, data: kid, parentElement: null } : kid;
+          k.parentElement?._drop?.(k);
+          k.parentElement = node;
+          node.children.push(k);
+        }
+      },
+      _drop(kid) {
+        const i = node.children.indexOf(kid);
+        if (i >= 0) node.children.splice(i, 1);
+      },
+      replaceChildren(...kids) {
+        for (const k of node.children) if (k.nodeType === 1) k.parentElement = null;
+        node.children.length = 0;
+        node.append(...kids);
+      },
+      remove() {
+        node.parentElement?._drop(node);
+        node.parentElement = null;
+      },
+      contains(other) {
+        for (let n = other; n; n = n.parentElement) if (n === node) return true;
+        return false;
+      },
+      compareDocumentPosition(other) {
+        const order = [];
+        let root = node;
+        while (root.parentElement) root = root.parentElement;
+        const walk = (n) => {
+          order.push(n);
+          for (const c of n.children) if (c.nodeType === 1) walk(c);
+        };
+        walk(root);
+        return order.indexOf(other) > order.indexOf(node) ? 4 : 2;
+      },
+      matches: (selector) => matchList(node, selector),
+      closest(selector) {
+        for (let n = node; n; n = n.parentElement) if (matchList(n, selector)) return n;
+        return null;
+      },
+      querySelectorAll(selector) {
+        const out = [];
+        const walk = (n) => {
+          for (const c of n.children) {
+            if (c.nodeType !== 1) continue;
+            if (matchList(c, selector)) out.push(c);
+            walk(c);
+          }
+        };
+        walk(node);
+        return out;
+      },
+      querySelector: (selector) => node.querySelectorAll(selector)[0] || null,
+      get offsetParent() {
+        for (let n = node; n; n = n.parentElement) if (hiddenByCss(n)) return null;
+        return {};
+      },
+      getClientRects: () => [],
+      focus() {
+        if (doc.activeElement === node || node.offsetParent === null || node.disabled) return;
+        const old = doc.activeElement;
+        doc.activeElement = node;
+        if (old) {
+          dispatch(old, 'blur', {}, false);
+          dispatch(old, 'focusout', {}, true);
+        }
+        dispatch(node, 'focus', {}, false);
+        dispatch(node, 'focusin', {}, true);
+      },
+      blur() {
+        if (doc.activeElement !== node) return;
+        doc.activeElement = null;
+        dispatch(node, 'blur', {}, false);
+      },
+      click() {
+        if (node.disabled) return;
+        dispatch(node, 'click', { button: 0 }, true);
+      },
+      /** Test helper: this node's own listeners only. */
+      fire(type, init = {}) {
+        return dispatch(node, type, init, false);
+      },
+    };
+    Object.setPrototypeOf(node, FakeElement.prototype);
+    return node;
+  }
+  /** A browser's dispatch: window capture, the ancestors' capture, the target, the ancestors' bubble. */
+  function dispatch(target, type, init, bubbles) {
+    const e = {
+      type,
+      target,
+      key: '',
+      button: 0,
+      repeat: false,
+      shiftKey: false,
+      altKey: false,
+      ctrlKey: false,
+      metaKey: false,
+      isComposing: false,
+      defaultPrevented: false,
+      stopped: false,
+      preventDefault() {
+        e.defaultPrevented = true;
+      },
+      stopPropagation() {
+        e.stopped = true;
+      },
+      ...init,
+    };
+    const path = [];
+    for (let n = target.parentElement; n; n = n.parentElement) path.unshift(n);
+    if (bubbles) for (const l of windowListeners.filter((x) => x.type === type && x.capture)) if (!e.stopped) l.fn(e);
+    if (bubbles) for (const n of path) if (!e.stopped) n._run(e, 'capture');
+    if (!e.stopped) target._run(e, 'all');
+    if (bubbles) for (const n of path.slice().reverse()) if (!e.stopped) n._run(e, 'bubble');
+    return e;
+  }
+  doc.createElement = element;
+  doc.createElementNS = (_ns, tag) => element(tag);
+  doc.createTextNode = (t) => ({ nodeType: 3, data: t });
+  const saved = {};
+  for (const k of ['document', 'window', 'Element', 'Image', 'location', 'requestAnimationFrame', 'setTimeout', 'clearTimeout', 'CustomEvent']) saved[k] = globalThis[k];
+  globalThis.document = doc;
+  globalThis.Element = FakeElement;
+  globalThis.window = {
+    addEventListener: (type, fn, capture) => windowListeners.push({ type, fn, capture: capture === true }),
+    removeEventListener: (type, fn) => {
+      const i = windowListeners.findIndex((l) => l.type === type && l.fn === fn);
+      if (i >= 0) windowListeners.splice(i, 1);
+    },
+  };
+  globalThis.Image = class {
+    set src(v) {
+      this._src = v;
+    }
+  };
+  globalThis.location = { hostname: 'play.example', origin: 'https://play.example', pathname: '/' };
+  globalThis.requestAnimationFrame = () => 0;
+  globalThis.setTimeout = (fn) => {
+    timers.push(fn);
+    return timers.length;
+  };
+  globalThis.clearTimeout = () => {};
+  globalThis.CustomEvent = class {
+    constructor(type, init) {
+      this.type = type;
+      this.detail = init?.detail;
+    }
+  };
+  /** A key on the focused element, as a keyboard or core/input.js dispatchMenuKey sends it; Enter
+   * or Space on a focused button presses it, as a browser does (pad A clicks it directly). */
+  function press(key, init = {}) {
+    const target = doc.activeElement;
+    assert.ok(target, `something has the focus before ${key}`);
+    const e = dispatch(target, 'keydown', { key, code: key, ...init }, true);
+    if (!e.defaultPrevented && (key === 'Enter' || key === ' ') && target.tagName === 'BUTTON') target.click();
+    return e;
+  }
+  return {
+    doc,
+    press,
+    flush() {
+      while (timers.length) timers.shift()();
+    },
+    restore() {
+      for (const [k, v] of Object.entries(saved)) {
+        if (v === undefined) delete globalThis[k];
+        else globalThis[k] = v;
+      }
+    },
+  };
+}
+
+const textOf = (n) => (n.nodeType === 3 ? n.data : n.children.map(textOf).join(''));
+const all = (root, cls) => root.querySelectorAll(`.${cls}`);
+const one = (root, cls) => root.querySelector(`.${cls}`);
+/** The control that has the focus, named the way a player would say it. */
+const name = (dom) => {
+  const a = dom.doc.activeElement;
+  if (!a) return 'none';
+  return a.dataset.id || a.getAttribute('aria-label') || textOf(a.querySelector('.sh-lobby__label') || a) || a.className;
+};
+/** Identity, never deep equality, on DOM nodes: a failing deepEqual would print the whole tree. */
+const focused = (dom, el, msg = 'the focus') => assert.ok(dom.doc.activeElement === el, `${msg} (the focus is on ${name(dom)})`);
+
+/** Runs `fn` with the DOM, keys.js listening on window for `screen`, and the timers in hand. */
+async function withScreen(make, fn) {
+  const dom = installDom();
+  try {
+    const built = make();
+    const keys = mod.keys.createKeys({ roots: [built.screen.el], scope: () => built.screen.el, onEscape: () => built.screen.onEscape?.() || false, onMove() {} });
+    keys.setActive(true);
+    built.screen.show();
+    await fn({ ...built, dom });
+    keys.dispose();
+    built.screen.dispose();
+  } finally {
+    dom.restore();
+  }
+}
+
+// ------------------------------------------------------------------ home ---
+const DAY = 24 * 3600e3;
+const GUEST = {
+  kind: 'guest', name: 'Vik', level: 14, xp: 0, owned: [], equipped: {}, streak: { days: 4, bonusXp: 300 }, supporter: false, loadoutSlots: 1,
+  challenges: [
+    { id: 'd1', period: 'daily', label: 'Get 25 kills', progress: 17, target: 25, xp: 600, done: false, endsAt: Date.now() + DAY / 2 },
+    { id: 'd2', period: 'daily', label: 'Win 2 matches', progress: 0, target: 2, xp: 800, done: false, endsAt: Date.now() + DAY / 2 },
+    { id: 'w1', period: 'weekly', label: 'Get 150 kills', progress: 3, target: 150, xp: 3000, done: false, endsAt: Date.now() + DAY },
+  ],
+};
+function homeFixture({ profile = GUEST, status = 'open', config = { google: '', support: 'https://buymeacoffee.com/x' }, callsign = 'Vik' } = {}) {
+  return () => {
+    const events = createEventBus();
+    const opened = [];
+    const sent = [];
+    for (const ev of [EV.UI_QUICK_PLAY, EV.UI_CREATE_ROOM, EV.UI_JOIN_ROOM, EV.UI_SET_SETTING]) events.on(ev, (p) => sent.push([ev, p]));
+    const ctx = {
+      events,
+      settings: { get: (k) => (k === 'callsign' ? callsign : undefined) },
+      params: {},
+      net: { getStatus: () => status, getPing: () => 24 },
+      input: { getBindings: () => [] },
+      game: { getProfile: () => profile, getAccountConfig: () => config, getAccountStatus: () => ({ status: 'guest' }) },
+    };
+    const shell = { sound() {}, toast() {}, openPanel: (p) => opened.push(p), isJoinDismissed: () => false, getPanel: () => null };
+    const screen = mod.menu.createMenuScreen(ctx, shell);
+    return { screen, events, opened, sent };
+  };
+}
+const item = (screen, id) => screen.el.querySelector(`[data-id="${id}"]`);
+
+test('home v3: PLAY alone at title size, the other doors one quiet list, nothing the mockup moved away', opts, async () => {
+  await withScreen(homeFixture(), ({ screen }) => {
+    const list = one(screen.el, 'sh-menu__list');
+    assert.equal(list.dataset.nav, 'v', 'one Up / Down list');
+    const ids = all(list, 'sh-mi').map((b) => b.dataset.id);
+    assert.deepEqual(ids, ['play', 'private', 'join', 'practice', 'loadout', 'settings', 'controls']);
+    assert.ok(item(screen, 'play').classList.contains('sh-menu__play'), 'PLAY has its own (title) style');
+    for (const id of ['settings', 'controls']) assert.ok(item(screen, id).classList.contains('sh-mi--quiet'), `${id} is a quiet line`);
+    assert.equal(textOf(one(screen.el, 'sh-menu__kicker')), 'Quick match · up to 12 players');
+    assert.equal(textOf(one(screen.el, 'sh-menu__playsub')), 'Join a public match, or start one against bots.');
+    assert.equal(textOf(item(screen, 'loadout')), 'LoadoutAssault · KR-7 · P9 · Flashbang', 'the kit in use on its line');
+    // Moved by the mockup: the level road to Profile > Unlocks, the support link to the Profile foot,
+    // the caption line into the tooltips. No art cards, no rings.
+    for (const gone of ['sh-menu__track', 'sh-side__support', 'sh-menu__caption', 'bl-card', 'sh-task']) assert.equal(all(screen.el, gone).length, 0, gone);
+    for (const id of ids) assert.ok(item(screen, id).title, `${id} says what it does in its tooltip`);
+    assert.equal(screen.el.querySelectorAll('[data-nav="h"]').length, 0, 'no Left / Right rows of its own');
+  });
+});
+
+test('home v3: the code boxes open only once Join with code is pressed; Esc (pad B) folds them back', opts, async () => {
+  await withScreen(homeFixture(), ({ screen, dom }) => {
+    const wrap = one(screen.el, 'sh-menu__join');
+    const code = one(screen.el, 'sh-menu__code');
+    assert.equal(wrap.classList.contains('is-open'), false, 'hidden until asked for');
+    assert.equal(code.offsetParent, null);
+    item(screen, 'join').focus();
+    dom.press('Enter');
+    assert.equal(wrap.classList.contains('is-open'), true);
+    focused(dom, code, 'the press puts the focus in the field');
+    assert.ok(item(screen, 'join').classList.contains('is-sel'), 'the row keeps the tick while typing');
+    code.value = 'k7m';
+    code.fire('input');
+    assert.deepEqual(all(screen.el, 'sh-menu__box').map(textOf), ['K', '7', 'M', '', '']);
+    dom.press('Escape');
+    assert.equal(wrap.classList.contains('is-open'), false, 'Esc folds the boxes');
+    focused(dom, item(screen, 'join'), 'Esc gives the focus back to the row');
+    // Left empty, the boxes fold away on their own when the focus moves on.
+    dom.press('Enter');
+    code.value = '';
+    item(screen, 'practice').focus();
+    dom.flush();
+    assert.equal(wrap.classList.contains('is-open'), false);
+  });
+});
+
+test('home keys and pad: Up / Down walk the list, and the open code field is a stop that the d-pad leaves', opts, async () => {
+  await withScreen(homeFixture(), ({ screen, dom }) => {
+    assert.equal(name(dom), 'play', 'the screen opens on PLAY');
+    const walk = [];
+    for (let i = 0; i < 6; i++) {
+      dom.press('ArrowDown');
+      walk.push(name(dom));
+    }
+    assert.deepEqual(walk, ['private', 'join', 'practice', 'loadout', 'settings', 'controls']);
+    // With the boxes open, Down from the row enters the field; Down and Up leave it like any row.
+    item(screen, 'join').focus();
+    dom.press('Enter');
+    const code = one(screen.el, 'sh-menu__code');
+    focused(dom, code);
+    const up = dom.press('ArrowUp');
+    assert.equal(up.defaultPrevented, true);
+    assert.equal(name(dom), 'join', 'Up leaves the field');
+    dom.press('ArrowDown');
+    focused(dom, code, 'Down from the row enters the open field');
+    dom.press('ArrowDown');
+    assert.equal(name(dom), 'practice', 'and Down leaves it (no trap)');
+    // Left / Right in the field are its caret: nothing takes them.
+    dom.press('ArrowDown');
+    item(screen, 'join').focus();
+    dom.press('Enter');
+    assert.equal(dom.press('ArrowLeft').defaultPrevented, false, 'the caret keeps Left');
+    focused(dom, code);
+    // A whole code shows the arrow that joins, a stop after the field.
+    code.value = 'K7M2Q';
+    code.fire('input');
+    dom.press('ArrowDown');
+    assert.equal(name(dom), 'Join room');
+  });
+});
+
+test('home keys and pad: Right reaches the card (Profile), Left and Esc come back to the line the list had', opts, async () => {
+  await withScreen(homeFixture(), ({ screen, dom, opened }) => {
+    item(screen, 'practice').focus();
+    dom.press('ArrowRight');
+    assert.equal(name(dom), 'profile', 'Right goes to the player corner');
+    assert.ok(one(screen.el, 'sh-menu__me').classList.contains('is-sel'), 'the corner wears the selection');
+    assert.equal(all(screen.el, 'is-sel').filter((n) => n.classList.contains('sh-mi')).length, 1, 'one tick on the screen');
+    dom.press('ArrowLeft');
+    assert.equal(name(dom), 'practice', 'Left comes back to Practice');
+    dom.press('ArrowRight');
+    dom.press('Escape');
+    assert.equal(name(dom), 'practice', 'Esc (pad B) too');
+    // Up from the card reaches the callsign; its caret keeps Left / Right; Down leaves it.
+    dom.press('ArrowRight');
+    dom.press('ArrowUp');
+    const callsign = one(screen.el, 'sh-mid__callsign');
+    focused(dom, callsign);
+    assert.equal(dom.press('ArrowLeft').defaultPrevented, false, 'the caret keeps Left');
+    dom.press('ArrowDown');
+    assert.equal(name(dom), 'profile', 'Down leaves the callsign');
+    callsign.focus();
+    const upOut = dom.press('ArrowUp');
+    assert.equal(upOut.defaultPrevented, true);
+    assert.equal(name(dom), 'practice', 'Up leaves the callsign too: back to the line the list had');
+    callsign.focus();
+    dom.press('Escape');
+    assert.equal(name(dom), 'practice', 'Esc leaves the callsign for the list');
+    // A press on the card opens the profile.
+    item(screen, 'profile').focus();
+    dom.press('Enter');
+    assert.deepEqual(opened, ['profile']);
+  });
+});
+
+test('home: who you are top right (level, title, streak, the XP hairline, the next unlock); bare without a profile', opts, async () => {
+  const { totalXpFor } = await import('../shared/progression.js');
+  const profile = { ...GUEST, xp: totalXpFor(14) + 500, supporter: true };
+  await withScreen(homeFixture({ profile }), ({ screen }) => {
+    const me = one(screen.el, 'sh-menu__me');
+    assert.deepEqual(me.children.map((c) => c.className.split(' ')[0]), ['sh-me__name', 'sh-mi', 'sh-me__txt'], 'the name, the card beside it, then the lines (reading and Tab order)');
+    assert.equal(textOf(one(me, 'sh-me__level')), 'Level 14');
+    assert.equal(textOf(one(me, 'sh-me__title')), 'Guest');
+    assert.equal(textOf(one(me, 'sh-me__streak')), 'Day 4 streak');
+    assert.match(one(me, 'sh-me__streak').title, /\+300 XP/);
+    assert.equal(one(me, 'sh-me__supporter').classList.contains('is-hidden'), false, 'the Supporter mark');
+    assert.match(textOf(one(me, 'sh-me__into')), /^500 \/ [\d,]+ XP$/);
+    assert.match(textOf(one(me, 'sh-me__next')), /^Next.+\d XP$/);
+    assert.match(one(me, 'sh-me__fill').style.transform, /^scaleX\(0\.\d+\)$/, 'the hairline fills by transform');
+    assert.equal(textOf(one(me, 'sh-me__initial')), 'V');
+    assert.equal(item(screen, 'profile').getAttribute('aria-label'), 'Profile');
+    // Today's challenges: the daily ones, quietly.
+    const rows = all(screen.el, 'sh-daily__row').filter((r) => !r.classList.contains('is-hidden'));
+    assert.deepEqual(rows.map((r) => textOf(r)), ['Get 25 kills17 of 25+600 XP', 'Win 2 matches0 of 2+800 XP']);
+    assert.match(textOf(one(screen.el, 'sh-daily__resets')), /^Resets in /);
+  });
+  await withScreen(homeFixture({ profile: null, status: 'connecting', config: null }), ({ screen, dom }) => {
+    assert.ok(one(screen.el, 'sh-menu__me').classList.contains('is-bare'), 'the callsign and the card alone');
+    assert.ok(one(screen.el, 'sh-menu__daily').classList.contains('is-hidden'));
+    assert.equal(item(screen, 'play').disabled, true);
+    assert.equal(textOf(one(screen.el, 'sh-menu__playsub')), 'Rooms open as soon as the server answers.');
+    focused(dom, one(screen.el, 'sh-mid__callsign'), 'offline, the focus waits in the callsign');
+    assert.equal(item(screen, 'practice').disabled, false, 'practice needs no server');
+  });
+});
+
+test('home: a guest gets the guest line, or one quiet door to the sign-in page where Google is set up', opts, async () => {
+  await withScreen(homeFixture({ config: { google: '', support: '' } }), ({ screen }) => {
+    assert.equal(one(screen.el, 'sh-side__guestline').classList.contains('is-hidden'), false);
+    assert.ok(item(screen, 'signin').classList.contains('is-hidden'));
+  });
+  await withScreen(homeFixture({ config: { google: 'client-id', support: '' } }), ({ screen, dom, opened }) => {
+    const door = item(screen, 'signin');
+    assert.equal(door.classList.contains('is-hidden'), false);
+    assert.equal(textOf(door), 'Sign in with GoogleKeep your progress on any device.');
+    assert.equal(all(screen.el, 'sh-side__google').length, 0, "Google's own button is on the sign-in page, not here");
+    item(screen, 'play').focus();
+    dom.press('ArrowRight');
+    dom.press('ArrowDown');
+    assert.equal(name(dom), 'signin', 'the door is in the corner\'s walk');
+    dom.press('Enter');
+    assert.deepEqual(opened, ['signin']);
+  });
+});
+
+test('home: every action of today (PLAY with a made-up name, Private room, a join refusal on the boxes, Practice, Loadout, Settings, Controls)', opts, async () => {
+  await withScreen(homeFixture({ callsign: '' }), ({ screen, dom, sent, opened, events }) => {
+    item(screen, 'play').focus();
+    dom.press('Enter');
+    assert.equal(sent[0][0], EV.UI_SET_SETTING, 'a first-timer gets a callsign');
+    assert.equal(sent[1][0], EV.UI_QUICK_PLAY);
+    assert.match(sent[1][1].name, /^Operator-\d{4}$/);
+    for (const id of ['loadout', 'settings', 'controls']) {
+      item(screen, id).focus();
+      dom.press('Enter');
+    }
+    assert.deepEqual(opened, ['loadout', 'settings', 'controls']);
+    // A refusal: the boxes are open over the refused code, the note says why.
+    events.emit(EV.NET_ERROR, { code: 'ROOM_NOT_FOUND', message: 'No room with that code.' });
+    assert.ok(one(screen.el, 'sh-menu__join').classList.contains('is-open'));
+    assert.equal(textOf(one(screen.el, 'sh-menu__joinnote')), 'No room with that code.');
+  });
+});
+
+// ----------------------------------------------------------------- lobby ---
+const MAPS = [
+  { id: 'drydock', name: 'Drydock' },
+  { id: 'sandhaven', name: 'Sandhaven' },
+  { id: 'railyard', name: 'Railyard' },
+];
+function room(mode = 'tdm') {
+  return {
+    code: 'K7M2Q',
+    hostId: 1,
+    phase: 'lobby',
+    maxPlayers: 12,
+    settings: { mapId: 'drydock', mode, scoreLimit: mode === 'ffa' ? 25 : 50, timeLimit: 10, botCount: 1, botDifficulty: 'regular', isPublic: false },
+    players: [
+      { id: 1, name: 'Vik', team: TEAM.ALPHA, isBot: false, isHost: true, ping: 24, loaded: true, ready: false, level: 14, title: 'Marksman', card: 'card_dusk', supporter: false, loadout: DEFAULT_LOADOUT },
+      { id: 2, name: 'Rook', team: TEAM.BRAVO, isBot: false, isHost: false, ping: 112, loaded: true, ready: true, level: 37, title: 'Warden', card: 'card_aurora', supporter: true, loadout: DEFAULT_LOADOUT },
+      { id: 3, name: 'Marlow', team: TEAM.ALPHA, isBot: true, isHost: false, ping: 0, loaded: true, ready: false, level: 0, title: '', card: 'card_basic', supporter: false, loadout: botLoadout(3) },
+    ].map((p) => (mode === 'tdm' || mode === 'killconfirmed' ? p : { ...p, team: TEAM.NONE })),
+  };
+}
+function lobbyFixture({ host = true, mode = 'tdm', ending = false, sittingOut = false } = {}) {
+  return () => {
+    const events = createEventBus();
+    const r = room(mode);
+    if (!host) {
+      r.hostId = 2;
+      r.players[0].isHost = false;
+      r.players[1].isHost = true;
+    }
+    if (ending) r.phase = 'match';
+    if (sittingOut) r.players[0].sittingOut = true;
+    const game = {
+      room: r,
+      getRoom: () => game.room,
+      getLocalId: () => 1,
+      getPlayerName: (id) => game.room.players.find((p) => p.id === id)?.name || '',
+      isHost: () => game.room.hostId === 1,
+      getMatch: () => null,
+      getLoadout: () => DEFAULT_LOADOUT,
+      getProfile: () => null,
+      getSelectableMaps: () => MAPS,
+    };
+    const sent = [];
+    for (const ev of [EV.UI_START_MATCH, EV.UI_SET_READY, EV.UI_PLAY_AGAIN, EV.UI_UPDATE_ROOM_SETTINGS, EV.UI_LEAVE_ROOM, EV.UI_KICK, EV.UI_SET_TEAM]) events.on(ev, (p) => sent.push([ev, p]));
+    const opened = [];
+    const ctx = { events, game, settings: { get: (k) => (k === 'callsign' ? 'Vik' : undefined) }, portal: null };
+    const shell = { toast() {}, sound() {}, openPanel: (p) => opened.push(p), getPanel: () => null };
+    const screen = mod.lobby.createLobbyScreen(ctx, shell);
+    return { screen, events, game, sent, opened };
+  };
+}
+const lobbyItem = (screen, label) => all(screen.el, 'sh-lobby__item').find((b) => textOf(one(b, 'sh-lobby__label')) === label);
+const shown = (n) => n.offsetParent !== null;
+
+test('lobby v3: one column (the room, the map, the rules, the code), then the menu with the room\'s action on top', opts, async () => {
+  await withScreen(lobbyFixture(), ({ screen }) => {
+    const col = one(screen.el, 'sh-lobby__col');
+    assert.equal(col.dataset.nav, 'v');
+    assert.equal(textOf(one(col, 'sh-lobby__title')), 'Private room');
+    assert.equal(textOf(one(col, 'sh-lobby__hostchip')), 'You are the host');
+    assert.equal(textOf(one(col, 'sh-lobby__map')), 'Drydock');
+    assert.equal(textOf(one(col, 'sh-lobby__terms')), 'Team Deathmatch · First to 50 · 10 min');
+    assert.equal(textOf(one(col, 'sh-lobby__extra')), '1 bot · Regular · Private');
+    assert.equal(textOf(one(col, 'sh-lobby__brief')), modeBrief('tdm'));
+    assert.equal(textOf(one(col, 'sh-lobby__code')), 'K7M2Q');
+    const menu = one(col, 'sh-lobby__menu');
+    const lines = all(menu, 'sh-lobby__item').filter(shown).map((b) => textOf(one(b, 'sh-lobby__label')));
+    assert.deepEqual(lines, ['Start match', 'Match setup', 'Loadout', 'Settings', 'Controls', 'Leave room']);
+    assert.equal(textOf(one(menu, 'sh-lobby__status')), 'Everyone is ready', 'Rook, the one other player, is ready');
+    assert.equal(all(menu, 'sh-lobby__seat').length, 12, 'a tick a seat');
+    assert.deepEqual(['ready', 'waiting', 'bot', 'open'].map((k) => all(menu, 'sh-lobby__seat').filter((s) => s.classList.contains(`is-${k}`)).length), [2, 0, 1, 9], 'the host and Rook ready, the bot, nine open seats');
+    assert.equal(textOf(one(lobbyItem(screen, 'Loadout'), 'sh-lobby__value')), 'KR-7 · P9 · Flashbang · Stock');
+    assert.ok(!shown(one(col, 'sh-lobby__setup')), 'the setup stays closed until asked for');
+    assert.equal(screen.el.querySelectorAll('.bl-plate').length + screen.el.querySelectorAll('.bl-cta').length + screen.el.querySelectorAll('.bl-card').length, 0, 'no plates, no white slab, no cards');
+  });
+  await withScreen(lobbyFixture({ host: false }), ({ screen, dom, sent }) => {
+    assert.equal(textOf(one(screen.el, 'sh-lobby__hostchip')), 'Host: Rook');
+    const lines = all(one(screen.el, 'sh-lobby__menu'), 'sh-lobby__item').filter(shown).map((b) => textOf(one(b, 'sh-lobby__label')));
+    assert.deepEqual(lines, ['Ready up', 'Loadout', 'Settings', 'Controls', 'Leave room'], 'READY in START\'s place; no setup for a guest');
+    assert.equal(name(dom), 'Ready up', 'the room opens on READY');
+    dom.press('Enter');
+    assert.deepEqual(sent.at(-1), [EV.UI_SET_READY, { ready: true }]);
+  });
+});
+
+test('lobby: a panel still open over the room (Profile from the end screen) keeps the focus; START never takes it behind the panel', opts, async () => {
+  const dom = installDom();
+  try {
+    const events = createEventBus();
+    const game = { room: room(), getRoom: () => game.room, getLocalId: () => 1, getPlayerName: () => 'Vik', isHost: () => true, getMatch: () => null, getLoadout: () => DEFAULT_LOADOUT, getProfile: () => null, getSelectableMaps: () => MAPS };
+    const panelButton = dom.doc.createElement('button');
+    const screen = mod.lobby.createLobbyScreen({ events, game, settings: { get: () => 'Vik' }, portal: null }, { toast() {}, sound() {}, openPanel() {}, getPanel: () => 'profile' });
+    panelButton.focus();
+    screen.show();
+    assert.ok(dom.doc.activeElement === panelButton, `the panel keeps the focus (not ${name(dom)})`);
+    screen.dispose();
+  } finally {
+    dom.restore();
+  }
+});
+
+test('lobby keys and pad: the room opens on START; Up reaches the invite link; Right the teams; Down from the teams the chat field, which Up and Esc leave', opts, async () => {
+  await withScreen(lobbyFixture(), ({ screen, dom, sent }) => {
+    assert.equal(name(dom), 'Start match', 'the main action has the focus (and the tick)');
+    assert.ok(lobbyItem(screen, 'Start match').dataset.navFirst !== undefined, 'and is the view\'s first control');
+    dom.press('ArrowUp');
+    assert.ok(dom.doc.activeElement.classList.contains('sh-lobby__copy'), 'Up from START: Copy invite link');
+    dom.press('ArrowDown');
+    const walk = [];
+    for (let i = 0; i < 5; i++) {
+      dom.press('ArrowDown');
+      walk.push(name(dom));
+    }
+    assert.deepEqual(walk, ['Match setup', 'Loadout', 'Settings', 'Controls', 'Leave room']);
+    // Over to the teams and back.
+    dom.press('ArrowRight');
+    const first = dom.doc.activeElement;
+    assert.ok(one(screen.el, 'sh-lobby__side').contains(first), 'Right goes over to the teams');
+    assert.equal(first.classList.contains('sh-roster__kick'), false, 'never onto a remove (×): Right then A must not remove a player');
+    dom.press('ArrowRight');
+    assert.equal(textOf(dom.doc.activeElement), 'Join Bravo', 'Right again: the other team, on its Join button');
+    dom.press('ArrowLeft');
+    focused(dom, first, 'Left: back to the first team');
+    dom.press('ArrowLeft');
+    assert.equal(name(dom), 'Leave room', 'Left comes back to the line the column had');
+    // Down through the teams reaches the chat field; Up leaves it; Esc goes back to the column.
+    dom.press('ArrowRight');
+    const field = one(screen.el, 'sh-chat__field');
+    for (let i = 0; i < 20 && dom.doc.activeElement !== field; i++) dom.press('ArrowDown');
+    focused(dom, field, 'the chat field is at the end of the right side\'s walk');
+    assert.equal(dom.press('ArrowLeft').defaultPrevented, false, 'its caret keeps Left');
+    dom.press('ArrowDown');
+    assert.equal(name(dom), 'Send message', 'Down leaves it for its send key');
+    dom.press('ArrowUp');
+    focused(dom, field, 'Up from the send key: the field again');
+    dom.press('ArrowUp');
+    assert.ok(dom.doc.activeElement !== field, 'Up leaves it');
+    field.focus();
+    dom.press('Escape');
+    assert.ok(one(screen.el, 'sh-lobby__col').contains(dom.doc.activeElement), 'Esc (pad B) goes back to the column');
+    // Esc on the column does nothing at all: it never leaves the room.
+    lobbyItem(screen, 'Start match').focus();
+    dom.press('Escape');
+    assert.equal(sent.filter(([ev]) => ev === EV.UI_LEAVE_ROOM).length, 0);
+    assert.equal(name(dom), 'Start match');
+  });
+});
+
+test('lobby: the host\'s match setup opens in place; a row steps with Left / Right and Enter; Esc (pad B) or Done closes it', opts, async () => {
+  await withScreen(lobbyFixture(), ({ screen, dom, sent, game, events }) => {
+    lobbyItem(screen, 'Match setup').focus();
+    dom.press('Enter');
+    const col = one(screen.el, 'sh-lobby__col');
+    assert.ok(col.classList.contains('is-setup'));
+    assert.ok(!shown(one(col, 'sh-lobby__menu')), 'in place of the menu');
+    const rows = all(col, 'sh-set');
+    assert.deepEqual(rows.map((r) => textOf(one(r, 'sh-set__label'))), ['Map', 'Mode', 'Score limit', 'Time limit', 'Bots', 'Bot skill', 'Visibility']);
+    focused(dom, rows[0], 'the first row has the focus');
+    assert.equal(rows[0].getAttribute('aria-label'), 'Map: Drydock');
+    const updates = () => sent.filter(([ev]) => ev === EV.UI_UPDATE_ROOM_SETTINGS).map(([, p]) => p.settings);
+    dom.press('ArrowRight');
+    assert.deepEqual(updates(), [{ mapId: 'sandhaven' }], 'Right steps the value: one update a step');
+    dom.press('ArrowLeft');
+    dom.press('ArrowLeft');
+    assert.deepEqual(updates().length, 2, 'it stops at the first value (no wrap on the arrows)');
+    for (let i = 0; i < 4; i++) dom.press('ArrowDown');
+    assert.equal(textOf(one(dom.doc.activeElement, 'sh-set__label')), 'Bots');
+    dom.press('Enter');
+    assert.deepEqual(updates().at(-1), { botCount: 2 }, 'Enter (pad A) steps it on');
+    // Two quick steps are two, though the server's echo of the first is still on its way.
+    dom.press('ArrowRight');
+    events.emit(EV.ROOM_STATE, {});
+    assert.equal(textOf(one(dom.doc.activeElement, 'sh-set__value')), '3', 'the held edit shows until the server catches up');
+    dom.press('ArrowDown');
+    dom.press('ArrowDown');
+    dom.press('ArrowDown');
+    assert.equal(textOf(dom.doc.activeElement), 'Done');
+    dom.press('Escape');
+    assert.equal(col.classList.contains('is-setup'), false, 'Esc closes it');
+    assert.equal(name(dom), 'Match setup', 'and gives the focus back to its line');
+    dom.press('Enter');
+    all(col, 'sh-set').at(-1).focus();
+    dom.press('ArrowDown');
+    dom.press('Enter');
+    assert.equal(col.classList.contains('is-setup'), false, 'Done closes it too');
+    // Enter on the last value goes round to the first.
+    dom.press('Enter');
+    const vis = all(col, 'sh-set').at(-1);
+    vis.focus();
+    dom.press('Enter');
+    dom.press('Enter');
+    assert.deepEqual(updates().slice(-2), [{ isPublic: true }, { isPublic: false }]);
+    // The host hands over: the setup closes and the focus goes to the room's action.
+    game.room.hostId = 2;
+    events.emit(EV.ROOM_STATE, {});
+    assert.equal(col.classList.contains('is-setup'), false);
+    assert.equal(name(dom), 'Ready up');
+  });
+});
+
+test('lobby setup: every mode the game has; Gun Game has no score limit row', opts, async () => {
+  await withScreen(lobbyFixture(), ({ screen, dom, game, events }) => {
+    lobbyItem(screen, 'Match setup').focus();
+    dom.press('Enter');
+    dom.press('ArrowDown');
+    const modes = [textOf(one(dom.doc.activeElement, 'sh-set__value'))];
+    for (let i = 0; i < MODE_IDS.length + 2; i++) {
+      dom.press('ArrowRight');
+      modes.push(textOf(one(dom.doc.activeElement, 'sh-set__value')));
+    }
+    assert.equal(new Set(modes).size, MODE_IDS.length, 'one value for each mode, data-driven');
+  });
+  await withScreen(lobbyFixture(), ({ screen, game, events }) => {
+    game.room.settings.mode = 'gungame';
+    events.emit(EV.ROOM_STATE, {});
+    const score = all(screen.el, 'sh-set').find((r) => r.dataset.key === 'scoreLimit');
+    assert.ok(score.classList.contains('is-hidden'));
+    assert.equal(textOf(one(screen.el, 'sh-lobby__terms')), 'Gun Game · First kill with the knife · 10 min');
+  });
+});
+
+test('lobby: match ending and sitting out stand in place of START; JOIN MATCH on top for a player sitting out', opts, async () => {
+  await withScreen(lobbyFixture({ host: false, ending: true }), ({ screen, dom }) => {
+    const lines = all(one(screen.el, 'sh-lobby__menu'), 'sh-lobby__item').filter(shown).map((b) => textOf(one(b, 'sh-lobby__label')));
+    assert.deepEqual(lines, ['Loadout', 'Settings', 'Controls', 'Leave room']);
+    assert.equal(textOf(one(screen.el, 'sh-lobby__endingtitle')), 'Match ending');
+    assert.equal(name(dom), 'Loadout', 'with nothing to start, the room opens on Loadout, never Leave room');
+  });
+  await withScreen(lobbyFixture({ host: false, ending: true, sittingOut: true }), ({ screen, dom, sent }) => {
+    assert.equal(name(dom), 'Join match');
+    assert.equal(textOf(one(screen.el, 'sh-lobby__endingtitle')), 'Match in progress');
+    dom.press('Enter');
+    assert.equal(sent.at(-1)[0], EV.UI_PLAY_AGAIN);
+  });
+  await withScreen(lobbyFixture(), ({ screen, dom, game, events }) => {
+    lobbyItem(screen, 'Match setup').focus();
+    dom.press('Enter');
+    game.room.phase = 'match';
+    events.emit(EV.ROOM_STATE, {});
+    assert.equal(one(screen.el, 'sh-lobby__col').classList.contains('is-setup'), false, 'the setup closes when the room plays');
+    assert.ok(!shown(lobbyItem(screen, 'Match setup')));
+    assert.equal(name(dom), 'Loadout');
+  });
+});
+
+test('lobby teams: hairline lists, your team friendly and theirs hostile, JOIN <TEAM>, the host\'s × on every other row (bots too), invite rows', opts, async () => {
+  await withScreen(lobbyFixture(), ({ screen, sent }) => {
+    const groups = all(screen.el, 'sh-roster__group');
+    assert.equal(groups.length, 2);
+    assert.ok(groups[0].classList.contains('is-mine') && groups[1].classList.contains('is-theirs'));
+    assert.equal(textOf(one(groups[0], 'sh-roster__grouphead')), 'AlphaYour team2 / 6');
+    const join = one(groups[1], 'sh-roster__join');
+    assert.equal(textOf(join), 'Join Bravo');
+    join.click();
+    assert.deepEqual(sent.at(-1), [EV.UI_SET_TEAM, { team: TEAM.BRAVO }]);
+    const kicks = all(screen.el, 'sh-roster__kick');
+    assert.deepEqual(kicks.map((k) => k.getAttribute('aria-label')), ['Remove Marlow', 'Remove Rook'], 'every row but your own, bots included');
+    kicks[0].click();
+    assert.deepEqual(sent.at(-1), [EV.UI_KICK, { id: 3 }]);
+    const rook = all(screen.el, 'sh-roster__row').find((r) => textOf(one(r, 'sh-roster__nametext')) === 'Rook');
+    assert.equal(all(rook, 'sh-roster__supporter').length, 1, 'the Supporter mark');
+    assert.equal(textOf(one(rook, 'sh-roster__sub')), 'ReadyLvl 37112 ms');
+    assert.equal(one(rook, 'sh-ping').dataset.level, '2', 'a slow ping is marked');
+    assert.ok(all(screen.el, 'sh-roster__invite').length > 0);
+    for (const n of all(screen.el, 'sh-roster__row')) assert.equal(n.classList.contains('bl-plate'), false);
+  });
+  await withScreen(lobbyFixture({ mode: 'ffa', host: false }), ({ screen }) => {
+    const body = one(screen.el, 'sh-roster');
+    assert.ok(body.classList.contains('is-one'), 'one list over both columns');
+    assert.equal(textOf(one(body, 'sh-roster__team')), 'Operators');
+    assert.equal(one(body, 'sh-roster__rows').style['--sh-roster-rows'], '3', 'as many rows down each column as it takes');
+    assert.equal(all(screen.el, 'sh-roster__kick').length, 0, 'only the host removes');
+    assert.equal(all(screen.el, 'sh-roster__join').length, 0);
+  });
+});
+
+// ------------------------------------------------------------------- CSS ---
+test('lobby: a held Enter (auto-repeat from Home\'s Private room) never presses the room\'s action; a fresh press does', opts, async () => {
+  await withScreen(lobbyFixture(), ({ dom, sent }) => {
+    assert.equal(name(dom), 'Start match');
+    const starts = () => sent.filter(([ev]) => ev === EV.UI_START_MATCH).length;
+    for (let i = 0; i < 5; i++) assert.equal(dom.press('Enter', { repeat: true }).defaultPrevented, true, 'a repeat is swallowed');
+    dom.press(' ', { repeat: true });
+    assert.equal(starts(), 0, 'Enter held through the round trip starts nothing');
+    dom.press('Enter');
+    assert.equal(starts(), 1, 'a fresh press after the room shows starts the match');
+  });
+  await withScreen(lobbyFixture({ host: false }), ({ dom, sent }) => {
+    assert.equal(name(dom), 'Ready up');
+    dom.press('Enter', { repeat: true });
+    assert.equal(sent.filter(([ev]) => ev === EV.UI_SET_READY).length, 0, 'READY too');
+    dom.press('Enter');
+    assert.deepEqual(sent.at(-1), [EV.UI_SET_READY, { ready: true }]);
+  });
+  await withScreen(lobbyFixture({ host: false, ending: true, sittingOut: true }), ({ dom, sent }) => {
+    dom.press('Enter', { repeat: true });
+    assert.equal(sent.filter(([ev]) => ev === EV.UI_PLAY_AGAIN).length, 0, 'and JOIN MATCH');
+  });
+});
+
+test('home: PLAY, Private room and Join with code wait for the server, and say so under PLAY at every height', opts, async () => {
+  await withScreen(homeFixture({ status: 'connecting' }), ({ screen }) => {
+    for (const id of ['play', 'private', 'join']) assert.equal(item(screen, id).disabled, true, `${id} waits`);
+    assert.equal(one(screen.el, 'sh-menu__code').disabled, true, 'the code field too');
+    assert.equal(item(screen, 'practice').disabled, false);
+    const sub = one(screen.el, 'sh-menu__playsub');
+    assert.ok(sub.classList.contains('is-waiting'), 'the line says why PLAY waits');
+  });
+  await withScreen(homeFixture(), ({ screen, dom, sent }) => {
+    for (const id of ['play', 'private', 'join']) assert.equal(item(screen, id).disabled, false, `${id} is open`);
+    assert.equal(one(screen.el, 'sh-menu__playsub').classList.contains('is-waiting'), false);
+    item(screen, 'private').focus();
+    dom.press('Enter');
+    assert.equal(sent.at(-1)[0], EV.UI_CREATE_ROOM);
+    screen.update();
+    // While the request is out, the rooms wait for its answer and the line says so.
+    assert.equal(item(screen, 'private').disabled, true);
+    assert.equal(item(screen, 'play').disabled, true);
+    assert.equal(textOf(one(screen.el, 'sh-menu__playsub')), 'Contacting the server.');
+  });
+  // A finger has no tooltip: on a phone held sideways the waiting line stays, one line.
+  const menu = css('client/src/ui/shell/menu.css');
+  const short = menu.slice(menu.indexOf('@media (max-height: 520px)'));
+  assert.match(short, /\.sh-menu__playsub\.is-waiting\s*\{[^}]*display:\s*block/);
+});
+
+test('lobby chat: Enter in the field sends to the room and clears it; an empty one sends nothing; the send key sends too', opts, async () => {
+  await withScreen(lobbyFixture(), ({ screen, dom, events }) => {
+    const chats = [];
+    events.on(EV.UI_CHAT_SEND, (p) => chats.push(p));
+    const field = one(screen.el, 'sh-chat__field');
+    field.focus();
+    field.value = '   ';
+    dom.press('Enter');
+    assert.deepEqual(chats, [], 'nothing to send');
+    field.value = 'first to 50, sort your loadouts';
+    dom.press('Enter');
+    assert.deepEqual(chats, [{ text: 'first to 50, sort your loadouts', team: false }]);
+    assert.equal(field.value, '', 'the field is cleared');
+    field.value = 'gg';
+    one(screen.el, 'sh-chat__send').click();
+    assert.deepEqual(chats.at(-1), { text: 'gg', team: false });
+    // A line from the room shows in the log, the empty note goes.
+    events.emit(EV.CHAT, { from: 2, name: 'Rook', text: 'ready', teamOnly: false, relation: 'hostile' });
+    const lines = all(screen.el, 'sh-chat__line');
+    assert.equal(textOf(lines.at(-1)), 'Rookready');
+    assert.equal(all(screen.el, 'sh-chat__empty').length, 0);
+  });
+});
+
+test('the gentle language: no plates, no rounded tiles, no teal, no white slab, no glass; one brass tick; motion by transform and opacity', () => {
+  for (const rel of ['client/src/ui/shell/menu.css', 'client/src/ui/shell/lobby.css', 'client/src/ui/shell/lobbyRoster.css']) {
+    const sheet = css(rel);
+    assert.doesNotMatch(sheet, /backdrop-filter/, `${rel}: no glass`);
+    assert.doesNotMatch(sheet, /--bl-color-(tile|accent|cta|panel)/, `${rel}: no tiles, no teal, no white slab`);
+    for (const m of sheet.matchAll(/border-radius:\s*([^;]+);/g)) assert.ok(['0', '50%'].includes(m[1].trim()), `${rel}: no rounded tiles (${m[1]})`);
+    assert.doesNotMatch(sheet, /#4fe0bf|79,\s*224,\s*191/i, `${rel}: no teal`);
+    for (const m of sheet.matchAll(/transition:\s*([^;]+);/g)) {
+      for (const prop of m[1].split(',').map((p) => p.trim().split(/\s+/)[0])) assert.ok(['none', 'opacity', 'transform', 'visibility', 'color', 'border-color', 'outline-color'].includes(prop), `${rel}: transition of ${prop}`);
+    }
+    assert.doesNotMatch(sheet, /transition:[^;]*\b(width|height|left|top|margin|padding)\b/, `${rel}: no layout transitions`);
+  }
+  const menu = css('client/src/ui/shell/menu.css');
+  const lobby = css('client/src/ui/shell/lobby.css');
+  assert.match(menu, /--sh-m-accent:\s*#c9a66b/, 'the Pause\'s brass');
+  assert.match(lobby, /--sh-l-accent:\s*#c9a66b/);
+  // PLAY and the map are the title role; nothing else on either screen is.
+  assert.match(menu, /\.sh-menu__play\s*\{[^}]*font-size:\s*var\(--bl-size-title\)/);
+  assert.match(lobby, /\.sh-lobby__map\s*\{[^}]*font-size:\s*var\(--bl-size-title\)/);
+  assert.equal((menu.match(/var\(--bl-size-title\)/g) || []).length, 1, 'one title on Home');
+  assert.equal((lobby.match(/var\(--bl-size-title\)/g) || []).length, 1, 'one title in the Lobby');
+  // The code boxes are open only while asked for; the setup only while open.
+  assert.match(menu, /\.sh-menu__joinrow\s*\{[^}]*display:\s*none/);
+  assert.match(menu, /\.sh-menu__join\.is-open \.sh-menu__joinrow\s*\{[^}]*display:\s*flex/);
+  assert.match(lobby, /\.sh-lobby__setup\s*\{[^}]*display:\s*none/);
+  // A setting's ‹ › show on the focused row, and always for a finger (a first tap on ‹ steps down).
+  assert.match(lobby, /\.sh-set:focus \.sh-set__step\s*\{[^}]*display:\s*inline/);
+  assert.match(lobby, /:root\[data-input='touch'\] \.sh-set__step\s*\{[^}]*display:\s*inline/);
+  // The teams never come closer than 48 to the column, whatever the width.
+  assert.match(lobby, /\.sh-lobby__side\s*\{[^}]*left:\s*max\(calc\(var\(--sh-l-edge\) \+ var\(--sh-l-col\) \+ 48 \* var\(--u\)\)/);
+  // The host's × hides by opacity (so the keys still reach it) and shows on focus and on touch.
+  const roster = css('client/src/ui/shell/lobbyRoster.css');
+  assert.match(roster, /\.sh-roster__kick\s*\{[^}]*opacity:\s*0/);
+  assert.match(roster, /\.sh-roster__kick:focus\s*\{[^}]*opacity:\s*1/);
+  assert.match(roster, /:root\[data-input='touch'\] \.sh-roster__kick\s*\{[^}]*opacity:\s*1/);
+});

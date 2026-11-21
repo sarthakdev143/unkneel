@@ -37,12 +37,14 @@ test('your row and the host\'s size the name to the text and let the kit shrink'
   assert.match(block(roster, '.sh-roster__nametext'), /text-overflow:\s*ellipsis/, 'other players still truncate');
 });
 
-test('the lobby shade keeps the map a presence: deep from the top, the solid ground at the foot', () => {
-  // (The roster rows are solid plates now: no plate's text depends on the art behind it.)
+test('the lobby veil keeps the map a presence: dark behind the column and the teams, light between them', () => {
+  // v3: the rows are hairlines on the veil, so the veil carries their legibility: dark on the left
+  // (the column) and on the right (the teams), light over the middle where the map shows.
   const shade = block(lobby, '.sh-lobby__shade');
-  assert.match(shade, /linear-gradient\(180deg,\s*rgba\(14,\s*16,\s*19,\s*0\.78\)\s*0,[^)]*\)[^;]*var\(--bl-color-bg\)\s*100%/);
+  assert.match(shade, /linear-gradient\(90deg,\s*rgba\(7,\s*8,\s*9,\s*0\.9\)\s*0,[^;]*0\.3\)\s*47%[^;]*rgba\(7,\s*8,\s*9,\s*0\.86\)\s*100%\)/);
   assert.doesNotMatch(lobby, /backdrop-filter/);
-  assert.match(block(roster, '.sh-roster__row'), /background:\s*var\(--bl-color-tile\)/, 'each row stands on its own plate');
+  assert.doesNotMatch(block(roster, '.sh-roster__row'), /background:/, 'no plates under the rows');
+  assert.match(block(roster, '.sh-roster__row'), /border-bottom:\s*1px solid/, 'a hairline a row');
 });
 
 test('post-match XP lines are a vertical list, and the right scrim covers the unlock column', () => {
