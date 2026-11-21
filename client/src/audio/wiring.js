@@ -10,7 +10,7 @@ import { FOOTSTEP_CLASSES, IMPACT_CLASSES, SURFACE_LIST } from '../../../shared/
 import { createRayHit } from '../../../shared/sim/world.js';
 import {
   KNIFE_STAB_THRUST, KNIFE_SWING_CUT, SHELL_MAX_PER_SECOND, SHELL_REMOTE_RANGE, SPEED_OF_SOUND, STEP_KIND, explosionLayers, footstepClass, groundKind,
-  groundKindOfSurface, handlingFamily, knifeImpact, pumpDelay, reloadTimeline, shellDelay, shellShock,
+  equipFoley, groundKindOfSurface, handlingFamily, knifeImpact, pumpDelay, reloadTimeline, shellDelay, shellShock,
 } from './mix.js';
 import { GROUP } from './player.js';
 
@@ -482,7 +482,17 @@ export function createWiring(deps) {
     if (deps.music && deps.music.has(name)) return;
     player.flat(sting(name), 1, 1, 0.25);
   });
-  on(EV.UI_SOUND, (ev) => deps.playUi(ev.id));
+  on(EV.UI_SOUND, (ev) => {
+    // An equip on the Arsenal Board: the item's own mechanism, at the interface volume; the confirm
+    // when it has none (or its sound is not ready yet).
+    if (ev.id === 'equip') {
+      const foley = equipFoley(ev.item);
+      const started = foley ? player.flat(rec(foley), 0.9, 1, 0, 0, 'ui') : -1;
+      if (started === -1) deps.playUi('confirm');
+      return;
+    }
+    deps.playUi(ev.id);
+  });
 
   return {
     /** Per-frame polling for the one thing no event announces: the pump that ends an empty shell reload. */

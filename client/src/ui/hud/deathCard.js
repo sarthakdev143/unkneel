@@ -9,6 +9,8 @@ import { h, textCell, intCell, flag, scaleCell, pulse, boundKey } from './util.j
 import { createGlyph, setGlyph, GLYPHS } from './glyphs.js';
 
 const RESPAWN_MS = RESPAWN_DELAY * 1000;
+/** Kill causes that are gear, in the loadout's words (the Always tiles). */
+const GEAR_WORDS = Object.freeze({ frag: 'Frag', knife: 'Knife' });
 
 export function createDeathCard(hud) {
   const el = h('div', 'hud-death', hud.fade);
@@ -76,16 +78,18 @@ export function createDeathCard(hud) {
 
   function describe(S, info) {
     const self = info.killerId === S.localId;
+    // The gear is named as the loadout names it (CONTRACT 9.12): the frag is the Frag, the knife the Knife.
+    const causeName = GEAR_WORDS[info.cause] || info.causeName;
     const world = !info.killerId || self;
     setWorld(world);
     if (world) {
       setKicker(self ? 'Killed by your own' : 'Killed by');
-      setName(info.causeName || 'The world');
+      setName(causeName || 'The world');
     } else {
       setKicker('Killed by');
       setName(info.killerName || 'Unknown');
     }
-    setCause(world ? '' : info.causeName || '');
+    setCause(world ? '' : causeName || '');
     setGlyph(glyph, GLYPHS[info.cause] ? info.cause : 'world');
     setHead(!world && !!info.headshot);
     const health = Math.max(0, Math.min(HEALTH_MAX, Math.ceil(info.killerHp || 0)));

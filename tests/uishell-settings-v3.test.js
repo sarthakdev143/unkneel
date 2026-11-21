@@ -159,8 +159,8 @@ test('controls: four categories of at most six rows; every action in exactly one
   for (const def of ACTIONS) assert.equal((seen.get(def.action) || []).length, 1, `${def.action}: ${JSON.stringify(seen.get(def.action))}`);
   const labels = (id) => tabs[id].map((r) => r.label);
   assert.deepEqual(labels('movement'), ['Move', 'Look', 'Sprint', 'Crouch / Slide', 'Jump', 'Lean']);
-  assert.deepEqual(labels('combat'), ['Fire', 'Aim down sights', 'Reload', 'Melee', 'Lethal', 'Tactical']);
-  assert.deepEqual(labels('weapons'), ['Primary weapon', 'Secondary weapon', 'Melee weapon', 'Switch weapon', 'Next / previous weapon', 'Zoom in / out']);
+  assert.deepEqual(labels('combat'), ['Fire', 'Aim down sights', 'Reload', 'Quick knife', 'Frag', 'Tactical']);
+  assert.deepEqual(labels('weapons'), ['Primary', 'Sidearm', 'Knife', 'Switch weapon', 'Next / previous weapon', 'Zoom in / out']);
   assert.deepEqual(labels('interface'), ['Scoreboard', 'Chat (all)', 'Chat (team)', 'Loadout', 'Mute sound', 'Pause']);
   const move = tabs.movement[0];
   assert.deepEqual(move.actions.map((a) => a.action), ['forward', 'left', 'back', 'right'], 'W A S D in that order');

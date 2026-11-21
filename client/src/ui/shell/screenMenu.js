@@ -16,7 +16,7 @@ import { GAME_VERSION, GAME_NAME, NAME_MAX, ROOM_CODE_LENGTH } from '../../../..
 import { sanitizeName, normalizeRoomCode } from '../../../../shared/protocol.js';
 import { UNLOCK_BY_ID } from '../../../../shared/progression.js';
 import { WEAPONS, EQUIPMENT } from '../../../../shared/weapons.js';
-import { sanitizeLoadout, matchPreset } from '../../../../shared/loadouts.js';
+import { sanitizeLoadout, primaryRole } from '../../../../shared/loadouts.js';
 import { h, icon, setText, setClass, focusEl } from './dom.js';
 import { textField } from './controls.js';
 import { hint } from './frame.js';
@@ -281,10 +281,11 @@ export function createMenuScreen(ctx, shell) {
 
   const practice = item('practice', 'Practice', { caption: 'Weapons and movement against targets. No server needed.', onClick: () => location.assign(practiceUrl(location.pathname)) });
   const kit = h('span.sh-menu__kit');
-  const loadout = item('loadout', 'Loadout', { sound: 'click', caption: 'Your guns, camos and attachments.', onClick: () => shell.openPanel('loadout') }, [kit]);
+  const loadout = item('loadout', 'Loadout', { sound: 'click', caption: 'Your weapons and finish.', onClick: () => shell.openPanel('loadout') }, [kit]);
   function paintKit() {
     const l = sanitizeLoadout(ctx.game?.getLoadout?.() || ctx.settings.get('loadout'));
-    setText(kit, [matchPreset(l)?.name || 'Custom', WEAPONS[l.primary]?.name, WEAPONS[l.secondary]?.name, EQUIPMENT[l.tactical]?.name].filter(Boolean).join(' · '));
+    // The role of the primary, as the loadout's cards name it ("Recon" for the Longbow), then the kit.
+    setText(kit, [primaryRole(l.primary), WEAPONS[l.primary]?.name, WEAPONS[l.secondary]?.name, EQUIPMENT[l.tactical]?.name].filter(Boolean).join(' · '));
   }
   const settingsBtn = item('settings', 'Settings', { cls: 'sh-mi--quiet', sound: 'click', caption: 'Video, audio, crosshair and account.', onClick: () => shell.openPanel('settings') });
   const controlsBtn = item('controls', 'Controls', { cls: 'sh-mi--quiet', sound: 'click', caption: 'Key bindings: move, aim, shoot and more.', onClick: () => shell.openPanel('controls') });

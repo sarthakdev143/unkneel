@@ -830,6 +830,16 @@ test('death card: killer, weapon, their health, respawn countdown; the loadout k
   h.frames(1);
   assert.equal(h.text('hud-death__name'), causeName('fall'));
   assert.ok(h.has('hud-death__panel', 'is-world'));
+  // The gear words of the loadout (CONTRACT 9.12 glossary): a frag is the Frag, the knife the Knife.
+  h.game.death = { killerId: 4, killerName: 'Marlow', cause: 'frag', causeName: causeName('frag'), headshot: false, killerHp: 80, respawnAt: h.game.serverTime + 2000 };
+  h.frames(1);
+  assert.equal(h.text('hud-death__cause'), 'Frag');
+  h.game.death = { killerId: 4, killerName: 'Marlow', cause: 'knife', causeName: causeName('knife'), headshot: false, killerHp: 80, respawnAt: h.game.serverTime + 2500 };
+  h.frames(1);
+  assert.equal(h.text('hud-death__cause'), 'Knife');
+  h.game.death = { killerId: 1, killerName: '', cause: 'frag', causeName: causeName('frag'), headshot: false, killerHp: 0, respawnAt: h.game.serverTime + 2600 };
+  h.frames(1);
+  assert.equal(h.text('hud-death__name'), 'Frag', 'your own frag');
   // Respawn.
   h.game.view.alive = true;
   h.game.death = null;
@@ -1808,7 +1818,8 @@ test('A8: the controls card shows once, in the first pre-round, with the player\
     assert.ok(h.has('hud-intro', 'is-on'));
     assert.ok(!h.has('hud-intro', 'is-touch'));
     const text = h.text('hud-intro__keys');
-    for (const word of ['Move', 'Aim', 'Fire', 'Reload', 'Sprint', 'Crouch / slide', 'Jump', 'Lean', 'Grenade', 'Scoreboard', 'Menu']) assert.match(text, new RegExp(word), word);
+    for (const word of ['Move', 'Aim', 'Fire', 'Reload', 'Sprint', 'Crouch / slide', 'Jump', 'Lean', 'Frag', 'Scoreboard', 'Menu']) assert.match(text, new RegExp(word), word);
+    assert.doesNotMatch(text, /Grenade|Lethal/, 'the word the loadout uses (CONTRACT 9.12 glossary)');
     assert.match(text, /Reload T/, 'the player\'s own reload key, not the default');
     assert.match(text, /Move W A S D/);
     assert.match(text, /Lean Q E/);
@@ -1878,7 +1889,8 @@ test('A8: touch gets the buttons\' icons with their names; a gamepad and autopla
     const icons = h.el('hud-intro__touch').querySelectorAll('svg');
     assert.ok(icons.length >= 9, `an icon per button (${icons.length})`);
     const touchText = h.text('hud-intro__touch');
-    for (const word of ['Fire', 'Aim', 'Reload', 'Jump', 'Crouch', 'Knife', 'Tactical', 'Grenade', 'Lean', 'Menu & loadout', 'move', 'look']) assert.match(touchText, new RegExp(word), word);
+    for (const word of ['Fire', 'Aim', 'Reload', 'Jump', 'Crouch', 'Knife', 'Tactical', 'Frag', 'Lean', 'Menu & loadout', 'move', 'look']) assert.match(touchText, new RegExp(word), word);
+    assert.doesNotMatch(touchText, /Grenade|Lethal/);
     device = 'gamepad';
     h.frames(1);
     assert.ok(!h.has('hud-intro', 'is-on'), 'no keyboard list for a pad');

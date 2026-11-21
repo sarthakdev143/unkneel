@@ -532,7 +532,7 @@ test('menu: the list in reading order (PLAY first), then the corner\'s card (Pro
   });
 });
 
-test('menu: the Loadout line shows the kit in use, the default before there is one', domOpts, async () => {
+test('menu: the Loadout line shows the kit in use (the role of its primary, as the Arsenal Board names it), the default before there is one', domOpts, async () => {
   await withScreenDom(async (dom) => {
     const line = (screen) => all(screen.el, 'sh-mi').find((i) => i.dataset.id === 'loadout');
     const plain = await menuFixture();
@@ -540,7 +540,7 @@ test('menu: the Loadout line shows the kit in use, the default before there is o
     const custom = await menuFixture({ loadout: { primary: 'warden', secondary: 'p9', tactical: 'smoke' } });
     assert.equal(dom.textOf(line(custom.screen)), 'Loadout Marksman · Warden-H · P9 · Smoke Grenade');
     const odd = await menuFixture({ loadout: { primary: 'longbow', secondary: 'p9', tactical: 'flash' } });
-    assert.match(dom.textOf(line(odd.screen)), /^Loadout Custom · Longbow/);
+    assert.equal(dom.textOf(line(odd.screen)), 'Loadout Recon · Longbow .338 · P9 · Flashbang', 'no presets any more: never Custom');
   });
 });
 

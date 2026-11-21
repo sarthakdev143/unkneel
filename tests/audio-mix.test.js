@@ -7,7 +7,7 @@ import {
   BUSES, BUS_VOLUME_KEY, CATEGORY, DISTANT_REPORT_M, HRTF_VOICES, LOOP_VOICES, MAX_VOICES, ONE_SHOT_VOICES, SPEED_OF_SOUND,
   STEP_KIND, WEAPON_LEVEL, WEAPON_REACH, airAbsorptionHz, busVolume, distanceGain, explosionLayers, footstepClass,
   groundKind, groundKindOfSurface, gunfireLayers, healthMuffle, heartbeat, breathing, BREATH_FROM, impactClassByIndex, masterVolume, muffleHz,
-  pickVoice, reloadTimeline, shellDelay, shellShock, sliderGain, weaponMix, BUS_PATH, WEAPON_TAIL, TAIL_MEMORY, tailFeed, pumpDelay,
+  pickVoice, reloadTimeline, shellDelay, shellShock, sliderGain, weaponMix, BUS_PATH, WEAPON_TAIL, TAIL_MEMORY, tailFeed, pumpDelay, equipFoley,
 } from '../client/src/audio/mix.js';
 import { buildCatalogue } from '../client/src/audio/synth/catalogue.js';
 import { accentOf } from '../client/src/audio/synth/mech.js';
@@ -316,4 +316,14 @@ test('weapon mix: every sound class has a level and a reach; small calibres are 
   assert.equal(weaponMix('p9').supersonic, false);
   assert.equal(weaponMix('nope').level, WEAPON_LEVEL.ar);
   assert.ok(shellDelay(0) >= 0.45 && shellDelay(1) <= 0.7 + 1e-9);
+});
+
+test('equipFoley: equipping on the Arsenal Board plays the item\'s own mechanism (CONTRACT 9.12), a sound the catalogue has', () => {
+  const ids = new Set(buildCatalogue().map((e) => e.id));
+  const want = { kr7: 'charge:rifle', warden: 'charge:rifle', vesper: 'charge:smg', hammer: 'cycle:pump', longbow: 'bolt:close', bulwark: 'belt:close', p9: 'release:pistol', judge: 'cyl:close', flash: 'pin_pull', smoke: 'pin_pull' };
+  for (const [id, foley] of Object.entries(want)) {
+    assert.equal(equipFoley(id), foley, id);
+    assert.ok(ids.has(foley), `${foley} is in the catalogue`);
+  }
+  for (const id of ['', 'nope', null, undefined, '__proto__']) assert.equal(equipFoley(id), null);
 });

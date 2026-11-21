@@ -1,315 +1,122 @@
-/* Loadout, v3 "gentle" (CONTRACT 9.12, owner-approved 2026-11-20): the armoury plate under the
-   Pause's veil. The kit is the menu (a slot's label, then what is in it); the selected item is the
-   picture, with five hairline bars; the lists, the specs, the camos and the presets open only when
-   asked for, in the same places. The column's vocabulary (lines, the tick, the foot) is v3.css. Four
-   sizes: LOADOUT (title 48), the kit and the item's name (item 16), the item's line (text 14),
-   labels and small sentences (label 12). No plates, no teal, no glass; motion is opacity and
-   transform. */
+/* Loadout v4, the Arsenal Board (CONTRACT 9.12): every choice visible as a picture, one click to
+   equip. The armoury plate under a dark veil; on it the head (‹ HOME, a small LOADOUT, the three
+   loadout tabs), the hero (the gun's name, class and range, four bars and DETAILS; the gun turning
+   on the panel's own stage; the FINISH strip) and the picks (PRIMARY, then SIDEARM, TACTICAL and
+   ALWAYS). Cards are square tiles: a faint dark fill and a hairline, image first, a short label; the
+   kit in use is lit (a brass frame, a brass corner with a check, the picture at full strength).
+   No glass, no rounded plates, no teal. Four type sizes (title 48, item 16, text 14, label 12);
+   motion is transform and opacity only. Lengths are in the shell's --u (1 px at 1366 x 768). */
 
-.sh-modal.sh-loadout {
+.sh-modal.sh-loadout.sh-arsenal {
+  --sh-a-edge: calc(56 * var(--u));
+  --sh-a-gap: calc(10 * var(--u));
+  --sh-a-line: rgba(236, 234, 230, 0.14);
+  --sh-a-line-2: rgba(236, 234, 230, 0.34);
+  --sh-a-fill: rgba(12, 13, 14, 0.62);
+  --sh-a-lift: rgba(30, 31, 32, 0.74);
+  --sh-a-gain: #8fbf8c;
+  --sh-a-loss: #cf8f84;
+  --sh-a-card-h: calc(148 * var(--u));
+  --sh-a-second-h: calc(88 * var(--u));
   display: block;
   padding: 0;
   overflow: hidden;
 }
-/* The armoury, a little darker, under the veil (the ground's own shade gives way to it). */
-.sh-loadout .sh-loadout__ground .sh-ground__plate {
-  background-position: 80% 40%;
-  filter: brightness(0.8);
+/* The armoury, dark: the cards and the gun are the picture now. */
+.sh-arsenal .sh-loadout__ground .sh-ground__plate {
+  background-position: 50% 35%;
+  filter: brightness(0.62) saturate(0.8);
 }
-.sh-loadout .sh-loadout__ground .sh-ground__shade {
+.sh-arsenal .sh-loadout__ground .sh-ground__shade {
   display: none;
 }
-.sh-loadout__veil {
+.sh-arsenal .sh-loadout__veil {
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, rgba(7, 8, 9, 0.92) 0%, rgba(7, 8, 9, 0.8) 30%, rgba(7, 8, 9, 0.5) 60%, rgba(7, 8, 9, 0.42) 100%);
+  background:
+    radial-gradient(ellipse 60% 48% at 52% 36%, rgba(7, 8, 9, 0.38) 0%, rgba(7, 8, 9, 0.78) 100%),
+    linear-gradient(180deg, rgba(7, 8, 9, 0.5) 0%, rgba(7, 8, 9, 0.2) 30%, rgba(7, 8, 9, 0.86) 58%, rgba(7, 8, 9, 0.95) 100%);
   pointer-events: none;
 }
 
-/* -------------------------------------------------------------- column -- */
-.sh-loadout__col {
+/* --------------------------------------------------------------- board -- */
+.sh-arsenal__board {
   position: absolute;
-  left: var(--sh-v-edge);
-  top: 0;
-  bottom: calc(60 * var(--u));
-  width: calc(360 * var(--u));
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  padding-top: calc(60 * var(--u));
+  inset: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  row-gap: calc(12 * var(--u));
+  padding: calc(20 * var(--u)) var(--sh-a-edge) calc(24 * var(--u));
 }
-/* The slot row over the title: the slot being edited underlined in brass. */
-.sh-loadout__slots {
-  display: flex;
-  align-items: baseline;
-  gap: calc(16 * var(--u));
+
+/* ---------------------------------------------------------------- head -- */
+.sh-arsenal__head {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  align-items: center;
+  column-gap: calc(18 * var(--u));
 }
-.sh-loadout__slottabs {
-  display: flex;
-  gap: calc(16 * var(--u));
-}
-.sh-slot {
+.sh-arsenal__back {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(6 * var(--u));
+  height: calc(36 * var(--u));
   margin: 0;
-  padding: 0 0 calc(3 * var(--u));
+  padding: 0 calc(14 * var(--u)) 0 calc(12 * var(--u));
   border: 0;
-  border-bottom: 1px solid transparent;
   border-radius: 0;
   background: none;
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-label);
-  letter-spacing: var(--bl-track-label);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-  white-space: nowrap;
-  color: var(--sh-v-ink-3);
-  cursor: pointer;
-  outline: 0;
-  -webkit-tap-highlight-color: transparent;
-}
-.sh-slot.is-active {
-  color: var(--sh-v-ink);
-  border-bottom-color: var(--sh-v-accent);
-}
-.sh-slot:focus,
-.sh-slot:hover {
-  color: var(--sh-v-ink);
-}
-.sh-slot:focus:not(.is-active) {
-  border-bottom-color: var(--sh-v-rule-2);
-}
-.sh-slot.is-locked {
-  cursor: default;
-}
-.sh-slot.is-locked:not(:focus) {
-  color: var(--sh-v-ink-3);
-}
-.sh-loadout__heading {
-  margin-top: calc(10 * var(--u));
-}
-.sh-loadout__kit,
-.sh-loadout__list,
-.sh-loadout__presets {
-  display: flex;
-  flex-direction: column;
-  margin-top: calc(26 * var(--u));
-  animation: sh-loadout-in var(--bl-dur-slow) var(--bl-ease);
-}
-@keyframes sh-loadout-in {
-  from {
-    opacity: 0;
-    transform: translate3d(0, calc(4 * var(--u)), 0);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-/* A kit line: what the slot is, small, then what is in it. */
-.sh-kit__slot {
-  flex: none;
-  width: calc(96 * var(--u));
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-label);
-  letter-spacing: var(--bl-track-label);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-  color: var(--sh-v-ink-3);
-}
-.sh-kit {
-  gap: 0;
-}
-.sh-kit .sh-vi__label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.sh-loadout__listhead {
-  margin: 0 0 calc(6 * var(--u)) calc(18 * var(--u));
-}
-.sh-loadout__group {
-  display: flex;
-  flex-direction: column;
-}
-/* One quiet line under the menu: a preset's line, a slot's or a camo's note, the next spawn. */
-.sh-loadout__why {
-  min-height: calc(36 * var(--u));
-  margin-top: calc(12 * var(--u));
-  padding-left: calc(18 * var(--u));
-}
-
-/* ------------------------------------------------------------ the item -- */
-.sh-loadout__item {
-  position: absolute;
-  left: calc(560 * var(--u));
-  top: calc(118 * var(--u));
-  width: calc(600 * var(--u));
-  pointer-events: none;
-}
-.sh-loadout__name {
-  margin: calc(10 * var(--u)) 0 0;
+  color: var(--sh-v-ink-2);
   font-family: var(--bl-font-display);
   font-stretch: var(--bl-width-item);
   font-size: var(--bl-size-item);
   font-weight: var(--bl-weight-item);
-  letter-spacing: var(--bl-track-label);
+  letter-spacing: var(--bl-track-item);
   line-height: var(--bl-leading-line);
   text-transform: uppercase;
-  white-space: nowrap;
+  cursor: pointer;
+  outline: 0;
+  transition: color var(--bl-dur-fast) var(--bl-ease);
+  -webkit-tap-highlight-color: transparent;
+}
+.sh-arsenal__chev {
+  width: calc(16 * var(--u));
+  height: calc(16 * var(--u));
+}
+.sh-arsenal__back:hover,
+.sh-arsenal__back:focus-visible {
+  --edge: var(--sh-a-line-2);
   color: var(--sh-v-ink);
 }
-.sh-loadout__tags {
-  margin-top: calc(10 * var(--u));
+.sh-arsenal__back:focus-visible {
+  --edge: var(--sh-v-ink);
 }
-.sh-loadout__desc {
-  margin-top: calc(8 * var(--u));
-  max-width: calc(440 * var(--u));
+.sh-arsenal__title {
+  margin: 0;
+  padding-left: calc(18 * var(--u));
+  border-left: 1px solid var(--sh-a-line);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-item);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--sh-v-ink-3);
 }
-/* The picture: the weapon on the panel's own stage, fitted to this rectangle. */
-.sh-loadout__viewport {
-  position: absolute;
-  left: calc(520 * var(--u));
-  right: var(--sh-v-edge);
-  top: calc(226 * var(--u));
-  height: calc(270 * var(--u));
-  pointer-events: none;
-}
-.sh-loadout__viewport canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-.sh-loadout__unavailable {
-  display: none;
-  position: absolute;
-  left: calc(40 * var(--u));
-  top: 40%;
-  max-width: calc(360 * var(--u));
-}
-.sh-loadout__viewport.is-empty .sh-loadout__unavailable {
-  display: block;
-}
-
-/* ------------------------------------------------------------ the bars -- */
-.sh-loadout__stats {
-  position: absolute;
-  left: calc(560 * var(--u));
-  right: var(--sh-v-edge);
-  top: calc(520 * var(--u));
-}
-.sh-loadout[data-view='primary'] .sh-loadout__stats,
-.sh-loadout[data-view='secondary'] .sh-loadout__stats,
-.sh-loadout[data-view='tactical'] .sh-loadout__stats {
-  top: calc(490 * var(--u));
-}
-.sh-loadout[data-view='camo'] .sh-loadout__stats {
-  top: calc(470 * var(--u));
-}
-/* A grenade's specs and notes stand clear of its picture, whatever the view. */
-.sh-loadout .sh-loadout__stats.is-equipment {
-  top: calc(520 * var(--u));
-}
-.sh-loadout__vs {
-  min-height: calc(14 * var(--u));
-  margin-bottom: calc(10 * var(--u));
-  visibility: hidden;
-}
-.sh-loadout__stats.has-specs .sh-loadout__vs {
-  visibility: visible;
-}
-.sh-loadout__bars {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 0 calc(26 * var(--u));
-}
-.sh-loadout__stats.is-equipment .sh-loadout__bars,
-.sh-loadout__stats.is-equipment .sh-loadout__vs {
-  display: none;
-}
-.sh-statbar__top {
+.sh-arsenal__tabs {
+  grid-column: 4;
   display: flex;
-  align-items: baseline;
   gap: calc(8 * var(--u));
-  margin-bottom: calc(9 * var(--u));
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-label);
-  letter-spacing: var(--bl-track-label);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-  white-space: nowrap;
-  color: var(--sh-v-ink-3);
 }
-.sh-statbar__value {
-  margin-left: auto;
-  font-family: var(--bl-font-body);
-  font-stretch: var(--bl-width-text);
-  font-weight: var(--bl-weight-text);
-  letter-spacing: var(--bl-track-text);
-  text-transform: none;
-  color: var(--sh-v-ink-2);
-}
-.sh-statbar__delta {
-  font-style: normal;
-  font-family: var(--bl-font-body);
-  font-stretch: var(--bl-width-text);
-  font-weight: var(--bl-weight-text);
-  letter-spacing: var(--bl-track-text);
-  text-transform: none;
-  color: var(--sh-v-ink-2);
-}
-.sh-statbar__delta[data-sign='down'] {
-  color: var(--sh-v-ink-3);
-}
-.sh-statbar__delta:empty {
-  display: none;
-}
-/* Where the equipped item stands on a bar: a short upright hairline. */
-.sh-statbar__mark {
-  position: absolute;
-  top: calc(-3 * var(--u));
-  width: 1px;
-  height: calc(7 * var(--u));
-  background: var(--sh-v-mark);
-  opacity: 0;
-}
-.sh-statbar__mark.is-active {
-  opacity: 1;
-}
-/* The specs, on demand: six figures on hairlines. */
-.sh-loadout__specs {
-  display: none;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 0 calc(18 * var(--u));
-  margin: calc(26 * var(--u)) 0 0;
-}
-.sh-loadout__stats.has-specs .sh-loadout__specs {
-  display: grid;
-}
-.sh-loadout__stats.is-equipment .sh-loadout__specs {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  margin-top: 0;
-}
-.sh-loadout__spec {
-  padding-top: calc(9 * var(--u));
-  border-top: 1px solid var(--sh-v-rule);
-}
-.sh-loadout__spec dt {
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-label);
-  letter-spacing: var(--bl-track-label);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-  white-space: nowrap;
-  color: var(--sh-v-ink-3);
-}
-.sh-loadout__spec dd {
+.sh-arsenal__note {
+  grid-column: 3 / 5;
+  grid-row: 2;
+  justify-self: end;
+  min-height: calc(16 * var(--u));
   margin: calc(6 * var(--u)) 0 0;
   font-family: var(--bl-font-body);
   font-stretch: var(--bl-width-text);
@@ -318,20 +125,473 @@
   letter-spacing: var(--bl-track-text);
   line-height: var(--bl-leading-line);
   text-transform: none;
+  color: var(--sh-v-accent);
+}
+
+/* A loadout tab: its number, its role and the word under it, a small picture of its primary. */
+.sh-tab {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: calc(10 * var(--u));
+  width: calc(206 * var(--u));
+  height: calc(52 * var(--u));
+  margin: 0;
+  padding: 0 calc(10 * var(--u)) 0 calc(12 * var(--u));
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--sh-v-ink-2);
+  text-align: left;
+  cursor: pointer;
+  outline: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+.sh-tab__num {
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-title);
+  font-size: var(--bl-size-title);
+  font-weight: var(--bl-weight-title);
+  letter-spacing: var(--bl-track-title);
+  line-height: var(--bl-leading-title);
+  font-variant-numeric: tabular-nums;
+  text-transform: uppercase;
+  color: var(--sh-v-ink-3);
+  transform: scale(0.6);
+  transform-origin: 50% 55%;
+}
+.sh-tab__text {
+  display: flex;
+  flex-direction: column;
+  gap: calc(3 * var(--u));
+  min-width: 0;
+}
+.sh-tab__role {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-item);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  color: var(--sh-v-ink);
+}
+.sh-tab__tag {
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--sh-v-ink-3);
+}
+.sh-tab__tag:empty {
+  display: none;
+}
+.sh-tab__pic {
+  display: block;
+  width: calc(64 * var(--u));
+  height: calc(26 * var(--u));
+}
+.sh-tab__img,
+.sh-card__img,
+.sh-tile__img,
+.sh-sw__img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
+  pointer-events: none;
+}
+.sh-tab__lock,
+.sh-tab__check {
+  position: absolute;
+  top: calc(5 * var(--u));
+  right: calc(6 * var(--u));
+  width: calc(12 * var(--u));
+  height: calc(12 * var(--u));
+  display: none;
+}
+.sh-tab:hover,
+.sh-tab:focus-visible {
+  --edge: var(--sh-a-line-2);
+  --face: var(--sh-a-lift);
+}
+.sh-tab.is-on {
+  --edge: var(--sh-v-accent);
+  --face: rgba(201, 166, 107, 0.08);
+}
+.sh-tab:focus-visible {
+  --edge: var(--sh-v-ink);
+}
+.sh-tab.is-on:focus-visible {
+  --edge: var(--sh-v-accent);
+  --face: rgba(201, 166, 107, 0.17);
+}
+.sh-tab.is-on .sh-tab__num {
+  color: var(--sh-v-accent);
+}
+.sh-tab.is-on .sh-tab__check {
+  display: block;
+  color: var(--sh-v-accent);
+}
+/* A shut tab: dimmed, a lock, the level that opens it. */
+.sh-tab[aria-disabled='true'] {
+  cursor: default;
+}
+.sh-tab[aria-disabled='true'] .sh-tab__num,
+.sh-tab[aria-disabled='true'] .sh-tab__role,
+.sh-tab[aria-disabled='true'] .sh-tab__pic {
+  opacity: 0.4;
+}
+.sh-tab[aria-disabled='true'] .sh-tab__lock {
+  display: block;
   color: var(--sh-v-ink-2);
 }
-/* How a grenade behaves, in sentences (a grenade has no bars). */
-.sh-loadout__notes {
-  display: none;
-  margin: calc(18 * var(--u)) 0 0;
-  padding: 0;
-  list-style: none;
+.sh-tab[aria-disabled='true'] .sh-tab__tag {
+  color: var(--sh-v-ink-2);
 }
-.sh-loadout__stats.is-equipment .sh-loadout__notes {
+
+/* ---------------------------------------------------------------- hero -- */
+.sh-arsenal__hero {
+  display: grid;
+  grid-template-columns: minmax(calc(250 * var(--u)), calc(300 * var(--u))) minmax(0, 1fr) minmax(calc(236 * var(--u)), calc(280 * var(--u)));
+  column-gap: calc(24 * var(--u));
+  min-height: 0;
+}
+.sh-arsenal__info {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+}
+.sh-arsenal__name {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-title);
+  font-size: var(--bl-size-title);
+  font-weight: var(--bl-weight-title);
+  letter-spacing: var(--bl-track-title);
+  line-height: var(--bl-leading-title);
+  text-transform: uppercase;
+  color: var(--sh-v-ink);
+}
+.sh-arsenal__class {
+  margin-top: calc(8 * var(--u));
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--sh-v-accent);
+}
+.sh-arsenal__bars {
+  display: grid;
+  row-gap: calc(10 * var(--u));
+  margin-top: calc(20 * var(--u));
+}
+.sh-arsenal__info.is-gear .sh-arsenal__bars {
+  display: none;
+}
+.sh-bar {
+  display: grid;
+  grid-template-columns: calc(78 * var(--u)) minmax(0, 1fr);
+  align-items: center;
+}
+.sh-bar__label {
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--sh-v-ink-3);
+}
+/* A bar: the shared part in ink, what the previewed weapon adds in green, what it gives up in red. */
+.sh-bar__track {
+  position: relative;
+  display: block;
+  height: calc(5 * var(--u));
+  overflow: hidden;
+  background: rgba(236, 234, 230, 0.1);
+}
+.sh-bar__track > i {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 50%;
+  transform: scaleX(0);
+  transition: transform var(--bl-dur-base) var(--bl-ease);
+}
+.sh-bar__fill {
+  background: rgba(236, 234, 230, 0.82);
+}
+.sh-bar__gain {
+  background: var(--sh-a-gain);
+}
+.sh-bar__loss {
+  background: var(--sh-a-loss);
+  opacity: 0.8;
+}
+.sh-arsenal__gearnote {
+  max-width: calc(280 * var(--u));
+  margin: calc(18 * var(--u)) 0 0;
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-text);
+  text-transform: none;
+  color: var(--sh-v-ink-2);
+}
+.sh-arsenal__gearnote:empty {
+  display: none;
+}
+/* The raw numbers, on demand, in place of the bars. */
+.sh-arsenal__details {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: start;
+  column-gap: calc(22 * var(--u));
+  margin: calc(16 * var(--u)) 0 0;
+}
+.sh-arsenal__detail {
+  display: contents;
+}
+.sh-arsenal__detail dt,
+.sh-arsenal__detail dd {
+  padding: calc(5 * var(--u)) 0;
+  border-bottom: 1px solid var(--sh-v-rule);
+  white-space: nowrap;
+}
+.sh-arsenal__detail dt {
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  color: var(--sh-v-ink-3);
+}
+.sh-arsenal__detail dd {
+  margin: 0;
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-line);
+  font-variant-numeric: tabular-nums;
+  text-transform: none;
+  color: var(--sh-v-ink);
+}
+.sh-arsenal__detailsbtn {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: calc(6 * var(--u));
+  height: calc(26 * var(--u));
+  margin: calc(16 * var(--u)) 0 0;
+  padding: 0 calc(8 * var(--u)) 0 calc(10 * var(--u));
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--sh-v-ink-3);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  cursor: pointer;
+  outline: 0;
+  transition: color var(--bl-dur-fast) var(--bl-ease);
+}
+.sh-arsenal__detailschev {
+  width: calc(11 * var(--u));
+  height: calc(11 * var(--u));
+  transition: transform var(--bl-dur-fast) var(--bl-ease);
+}
+.sh-arsenal__detailsbtn.is-open .sh-arsenal__detailschev {
+  transform: rotate(180deg);
+}
+.sh-arsenal__detailsbtn:hover,
+.sh-arsenal__detailsbtn:focus-visible,
+.sh-arsenal__detailsbtn.is-open {
+  --edge: var(--sh-a-line-2);
+  color: var(--sh-v-ink);
+}
+.sh-arsenal__detailsbtn:focus-visible {
+  --edge: var(--sh-v-ink);
+}
+
+/* The gun, on the panel's own stage, fitted to this box. */
+.sh-arsenal__stage {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  pointer-events: none;
+}
+.sh-arsenal__stage canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.sh-arsenal__unavailable {
+  display: none;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+}
+.sh-arsenal__stage.is-empty .sh-arsenal__unavailable {
   display: block;
 }
-.sh-loadout__notes li {
-  max-width: calc(560 * var(--u));
+
+/* -------------------------------------------------------------- finish -- */
+.sh-arsenal__finish {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+}
+.sh-arsenal__finishhead {
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--sh-v-ink-3);
+}
+.sh-arsenal__finishname {
+  margin-top: calc(6 * var(--u));
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-item);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  color: var(--sh-v-ink);
+}
+.sh-arsenal__swatches {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: calc(8 * var(--u)) calc(6 * var(--u));
+  margin-top: calc(12 * var(--u));
+}
+/* A swatch: the finish baked on a plate by the weapon shader; under it nothing, or the level it opens at. */
+.sh-sw {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(4 * var(--u));
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  cursor: pointer;
+  outline: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+.sh-sw__chip {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: calc(3 * var(--u));
+}
+.sh-sw__img {
+  clip-path: polygon(calc(4 * var(--u)) 0, 100% 0, 100% 100%, 0 100%, 0 calc(4 * var(--u)));
+  transition: opacity var(--bl-dur-fast) var(--bl-ease);
+}
+.sh-sw__marks {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.sh-sw__mark {
+  width: calc(14 * var(--u));
+  height: calc(14 * var(--u));
+  color: var(--sh-v-ink);
+}
+.sh-sw__mark--check {
+  position: absolute;
+  right: calc(3 * var(--u));
+  bottom: calc(3 * var(--u));
+  width: calc(12 * var(--u));
+  height: calc(12 * var(--u));
+  color: var(--sh-v-accent);
+  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.8));
+}
+.sh-sw__tag {
+  min-height: calc(14 * var(--u));
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  font-variant-numeric: tabular-nums;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--sh-v-ink-3);
+}
+.sh-sw[data-state='equipped'] .sh-sw__chip {
+  --edge: var(--sh-v-accent);
+}
+.sh-sw[data-state='locked'] .sh-sw__img,
+.sh-sw[data-state='held'] .sh-sw__img {
+  opacity: 0.3;
+}
+.sh-sw:hover .sh-sw__chip {
+  --edge: var(--sh-a-line-2);
+}
+.sh-sw:focus-visible .sh-sw__chip {
+  --edge: var(--sh-v-ink);
+}
+/* On the gun to try, or pressed and on its way: shown at full strength under an ink frame. */
+.sh-sw.is-trying .sh-sw__img {
+  opacity: 1;
+}
+.sh-sw.is-trying .sh-sw__chip {
+  --edge: var(--sh-v-ink);
+}
+.sh-sw.is-trying .sh-sw__mark--lock,
+.sh-sw.is-trying .sh-sw__mark--account {
+  opacity: 0;
+}
+.sh-arsenal__finishcap,
+.sh-arsenal__finishnote {
+  margin: calc(10 * var(--u)) 0 0;
   font-family: var(--bl-font-body);
   font-stretch: var(--bl-width-text);
   font-size: var(--bl-size-label);
@@ -341,179 +601,697 @@
   text-transform: none;
   color: var(--sh-v-ink-3);
 }
+.sh-arsenal__finishnote {
+  min-height: calc(17 * var(--u));
+  margin-top: calc(4 * var(--u));
+  color: var(--sh-v-accent);
+}
+.sh-arsenal__finishcap:empty {
+  display: none;
+}
 
-/* ------------------------------------------------------------ the camos -- */
-.sh-loadout__camos {
-  margin-top: calc(30 * var(--u));
-  animation: sh-loadout-in var(--bl-dur-slow) var(--bl-ease);
-}
-.sh-loadout__camohead {
+/* --------------------------------------------------------------- picks -- */
+.sh-arsenal__picks {
   display: flex;
-  gap: calc(12 * var(--u));
+  flex-direction: column;
+  gap: calc(14 * var(--u));
+  min-width: 0;
 }
-.sh-loadout__camohead > b {
+.sh-arsenal__label {
+  margin-bottom: calc(7 * var(--u));
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
   font-weight: var(--bl-weight-label);
-  color: var(--sh-v-ink);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--sh-v-ink-3);
 }
-.sh-loadout__camorow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: calc(12 * var(--u));
-  margin-top: calc(12 * var(--u));
+.sh-arsenal__row[data-row='primary'] .sh-arsenal__cards {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--sh-a-gap);
 }
-/* A swatch: a small square of the camo's own pattern (camoSwatch.js) on a hairline. */
-.sh-camo {
-  --sh-swatch: #888;
+.sh-arsenal__row--second {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  column-gap: var(--sh-a-gap);
+}
+.sh-arsenal__group {
+  grid-column: span 2;
+  min-width: 0;
+}
+.sh-arsenal__group .sh-arsenal__cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sh-a-gap);
+}
+
+/* A card: the class small on top, the picture, the name, its role. */
+.sh-card {
   position: relative;
-  display: block;
-  width: calc(32 * var(--u));
-  height: calc(32 * var(--u));
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  height: var(--sh-a-card-h);
+  min-width: 0;
   margin: 0;
-  padding: 0;
+  padding: calc(9 * var(--u)) calc(12 * var(--u)) calc(10 * var(--u)) calc(16 * var(--u));
   border: 0;
   border-radius: 0;
-  background: var(--sh-swatch-pattern), var(--sh-swatch);
-  outline: 1px solid var(--sh-v-rule-2);
-  outline-offset: calc(2 * var(--u));
+  background: none;
+  color: var(--sh-v-ink-2);
+  text-align: left;
   cursor: pointer;
+  outline: 0;
   -webkit-tap-highlight-color: transparent;
 }
-.sh-camo--stock {
-  background: var(--sh-swatch-stock);
+.sh-card__class,
+.sh-card__short {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding-right: calc(18 * var(--u));
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  color: var(--sh-v-ink-3);
 }
-.sh-camo[data-state='equipped'] {
-  outline-color: var(--sh-v-accent);
+.sh-card__short {
+  display: none;
 }
-.sh-camo:focus,
-.sh-camo:hover {
-  outline-color: var(--sh-v-ink);
+.sh-card__pic {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  padding: calc(4 * var(--u)) 0;
+  opacity: 0.58;
+  transform: translate3d(0, 0, 0);
+  transition: opacity var(--bl-dur-fast) var(--bl-ease), transform var(--bl-dur-base) var(--bl-ease);
 }
-.sh-camo[data-state='locked'],
-.sh-camo[data-state='held'] {
-  cursor: default;
-  opacity: 0.35;
+.sh-card__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-item);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  color: var(--sh-v-ink);
 }
-/* A locked camo: a short dash across its middle. */
-.sh-camo[data-state='locked']::after,
-.sh-camo[data-state='held']::after {
+.sh-card__sub {
+  margin-top: calc(2 * var(--u));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-line);
+  text-transform: none;
+  color: var(--sh-v-ink-3);
+}
+/* The brass check: only on the kit in use (with the brass tick in its notch). */
+.sh-card__check {
+  position: absolute;
+  top: calc(8 * var(--u));
+  right: calc(9 * var(--u));
+  width: calc(14 * var(--u));
+  height: calc(14 * var(--u));
+  color: var(--sh-v-accent);
+  opacity: 0;
+  transform: scale(0.6);
+  transform-origin: 100% 0;
+  transition: opacity var(--bl-dur-fast) var(--bl-ease), transform var(--bl-dur-base) var(--bl-ease);
+}
+.sh-card:hover,
+.sh-card:focus-visible {
+  --edge: var(--sh-a-line-2);
+  --face: var(--sh-a-lift);
+}
+.sh-card:hover .sh-card__pic,
+.sh-card:focus-visible .sh-card__pic {
+  opacity: 0.92;
+  transform: translate3d(calc(3 * var(--u)), 0, 0);
+}
+/* The kit in use: lit. */
+.sh-card.is-on {
+  --edge: var(--sh-v-accent);
+  --face: rgba(201, 166, 107, 0.08);
+}
+.sh-card:focus-visible {
+  --edge: var(--sh-v-ink);
+}
+/* The kit in use stays brass under the focus (it is what the page opens on): the focus brightens its face. */
+.sh-card.is-on:focus-visible {
+  --edge: var(--sh-v-accent);
+  --face: rgba(201, 166, 107, 0.17);
+}
+.sh-card.is-on .sh-card__pic {
+  opacity: 1;
+}
+.sh-card.is-on .sh-card__class,
+.sh-card.is-on .sh-card__short,
+.sh-card.is-on .sh-card__sub {
+  color: var(--sh-v-accent);
+}
+.sh-card.is-on .sh-card__check {
+  opacity: 1;
+  transform: none;
+}
+/* The accent frame drawn on when a card is equipped: its edges sweep in, then give way to the border. */
+.sh-card__frame {
+  position: absolute;
+  inset: 0;
+  clip-path: polygon(var(--notch) 0, 100% 0, 100% 100%, 0 100%, 0 var(--notch));
+  pointer-events: none;
+}
+.sh-card__frame::before,
+.sh-card__frame::after {
   content: '';
   position: absolute;
-  left: 50%;
-  top: 50%;
-  width: calc(6 * var(--u));
-  height: 1px;
-  margin-left: calc(-3 * var(--u));
-  background: var(--sh-v-ink);
+  inset: 0;
+  opacity: 0;
 }
-.sh-camo[data-state='locked']:focus,
-.sh-camo[data-state='held']:focus {
-  opacity: 0.7;
+.sh-card__frame::before {
+  border-top: 2px solid var(--sh-v-accent);
+  border-bottom: 2px solid var(--sh-v-accent);
+  transform-origin: 0 50%;
+}
+.sh-card__frame::after {
+  border-left: 2px solid var(--sh-v-accent);
+  border-right: 2px solid var(--sh-v-accent);
+  transform-origin: 50% 0;
+}
+.sh-card__frame.is-drawing::before {
+  animation: sh-arsenal-draw-x 300ms var(--bl-ease) both;
+}
+.sh-card__frame.is-drawing::after {
+  animation: sh-arsenal-draw-y 300ms var(--bl-ease) 40ms both;
+}
+@keyframes sh-arsenal-draw-x {
+  0% {
+    opacity: 1;
+    transform: scaleX(0);
+  }
+  60% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(1);
+  }
+}
+@keyframes sh-arsenal-draw-y {
+  0% {
+    opacity: 1;
+    transform: scaleY(0);
+  }
+  60% {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleY(1);
+  }
 }
 
-/* -------------------------------------------------------------- corners -- */
-.sh-loadout__carried {
+/* The second row: a picture on the left, the words on the right. */
+.sh-card--secondary,
+.sh-card--tactical {
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
+  column-gap: calc(10 * var(--u));
+  height: var(--sh-a-second-h);
+}
+/* A grenade stands upright: a narrower picture, more room for its name. */
+.sh-card--tactical {
+  grid-template-columns: calc(40 * var(--u)) minmax(0, 1fr);
+  column-gap: calc(8 * var(--u));
+  padding-right: calc(8 * var(--u));
+  padding-left: calc(14 * var(--u));
+}
+.sh-card--secondary .sh-card__pic,
+.sh-card--tactical .sh-card__pic {
+  grid-column: 1;
+  grid-row: 1 / 4;
+  padding: 0;
+}
+.sh-card--secondary .sh-card__class,
+.sh-card--tactical .sh-card__class,
+.sh-card--secondary .sh-card__short,
+.sh-card--tactical .sh-card__short,
+.sh-card--secondary .sh-card__name,
+.sh-card--tactical .sh-card__name,
+.sh-card--secondary .sh-card__sub,
+.sh-card--tactical .sh-card__sub {
+  grid-column: 2;
+}
+.sh-card--secondary .sh-card__class,
+.sh-card--tactical .sh-card__class,
+.sh-card--secondary .sh-card__short,
+.sh-card--tactical .sh-card__short {
+  align-self: end;
+  margin-top: calc(4 * var(--u));
+}
+.sh-card--secondary .sh-card__name,
+.sh-card--tactical .sh-card__name {
+  margin-top: calc(4 * var(--u));
+}
+.sh-card--secondary .sh-card__sub,
+.sh-card--tactical .sh-card__sub {
+  align-self: start;
+}
+
+/* Always: the frag and the knife, carried by everyone, not choices. Quiet, no hover. */
+.sh-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: calc(6 * var(--u));
+  height: var(--sh-a-second-h);
+  padding: calc(8 * var(--u)) calc(12 * var(--u)) calc(10 * var(--u)) calc(14 * var(--u));
+  color: var(--sh-v-ink-3);
+}
+.sh-tile__pic {
+  display: block;
+  flex: 1 1 auto;
+  width: 62%;
+  min-height: 0;
+  opacity: 0.72;
+}
+.sh-tile__img {
+  object-position: 0 50%;
+}
+.sh-tile__name {
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--sh-v-ink-2);
+}
+.sh-tile__lock {
   position: absolute;
-  right: var(--sh-v-edge);
-  bottom: calc(30 * var(--u));
-  margin: 0;
+  top: calc(8 * var(--u));
+  right: calc(8 * var(--u));
+  width: calc(12 * var(--u));
+  height: calc(12 * var(--u));
 }
 
-/* ----------------------------------------------------------- short windows -- */
-@media (max-height: 700px) {
-  .sh-loadout__item {
-    top: calc(70 * var(--u));
-  }
-  .sh-loadout__viewport {
-    top: calc(160 * var(--u));
-    height: calc(220 * var(--u));
-  }
-  .sh-loadout__stats,
-  .sh-loadout[data-view='primary'] .sh-loadout__stats,
-  .sh-loadout[data-view='secondary'] .sh-loadout__stats,
-  .sh-loadout[data-view='tactical'] .sh-loadout__stats,
-  .sh-loadout[data-view='camo'] .sh-loadout__stats {
-    top: auto;
-    bottom: calc(64 * var(--u));
-  }
-  .sh-loadout .sh-vi {
-    height: calc(36 * var(--u));
+/* A part that scrolls (on a phone) has a quiet hairline scrollbar, not the system's grey one. */
+.sh-arsenal__board,
+.sh-arsenal__hero,
+.sh-arsenal__picks {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(236, 234, 230, 0.22) transparent;
+}
+
+/* ---------------------------------------------------------- the notch -- */
+/* The identity motif: every card, tab, button and badge is square with one 45° notch on its top-left
+   corner, S 6 (tabs, chips), M 10 (buttons, tiles), L 14 (cards). Its frame (a hairline along the cut
+   too) and its face are a layer under it, cut the same way; a selected item's notch holds a brass
+   tick. --edge and --face are the frame's and the face's colours. */
+.sh-card,
+.sh-tab,
+.sh-tile,
+.sh-arsenal__back,
+.sh-arsenal__detailsbtn,
+.sh-sw__chip {
+  --edge: var(--sh-a-line);
+  --face: var(--sh-a-fill);
+  position: relative;
+  isolation: isolate;
+}
+.sh-card {
+  --notch: calc(14 * var(--u));
+}
+.sh-tile,
+.sh-arsenal__back {
+  --notch: calc(10 * var(--u));
+}
+.sh-tab,
+.sh-arsenal__detailsbtn,
+.sh-sw__chip {
+  --notch: calc(6 * var(--u));
+}
+.sh-arsenal__detailsbtn,
+.sh-sw__chip {
+  --face: transparent;
+}
+/* Always: quieter than a choice. */
+.sh-tile {
+  --edge: rgba(236, 234, 230, 0.1);
+  --face: rgba(12, 13, 14, 0.34);
+}
+.sh-card::before,
+.sh-tab::before,
+.sh-tile::before,
+.sh-arsenal__back::before,
+.sh-arsenal__detailsbtn::before,
+.sh-sw__chip::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border: 1px solid var(--edge);
+  background:
+    linear-gradient(to bottom right, transparent 50%, var(--edge) 50%, var(--edge) calc(50% + 1px), transparent calc(50% + 1px)) 0 0 / var(--notch) var(--notch) no-repeat border-box,
+    var(--face);
+  clip-path: polygon(var(--notch) 0, 100% 0, 100% 100%, 0 100%, 0 var(--notch));
+  pointer-events: none;
+}
+.sh-card.is-on::after,
+.sh-tab.is-on::after,
+.sh-sw[data-state='equipped'] .sh-sw__chip::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc(var(--notch) * 0.6);
+  height: calc(var(--notch) * 0.6);
+  background: var(--sh-v-accent);
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+  pointer-events: none;
+}
+
+/* ------------------------------------------------------------ in a match -- */
+/* Over a match: no gun and no finishes; the board stands at the top, "Applies at next spawn". */
+.sh-arsenal--match .sh-arsenal__board {
+  grid-template-rows: auto auto auto;
+  align-content: start;
+  row-gap: calc(22 * var(--u));
+}
+.sh-arsenal--match .sh-arsenal__hero {
+  grid-template-columns: minmax(0, calc(520 * var(--u)));
+}
+
+/* ------------------------------------------------------------- tall windows -- */
+/* A big screen: the primary cards grow with their width, so the guns on them do too. */
+@media (min-height: 860px) and (min-width: 1200px) {
+  .sh-card--primary {
+    height: auto;
+    min-height: var(--sh-a-card-h);
+    aspect-ratio: 1.42;
   }
 }
 
-/* ---------------------------------------------------------- narrow windows -- */
-/* Below 1000 px wide: one scrolling column. The slot row, LOADOUT and the kit first, then the item,
-   its picture and its bars; the plate stays put behind. */
-@media (max-width: 999px) {
-  .sh-modal.sh-loadout {
-    --sh-v-edge: calc(40 * var(--u));
+/* ------------------------------------------------------------ short windows -- */
+@media (max-height: 700px) and (min-height: 601px) {
+  .sh-modal.sh-loadout.sh-arsenal {
+    --sh-a-card-h: calc(112 * var(--u));
+    --sh-a-second-h: calc(72 * var(--u));
+  }
+  .sh-arsenal__board {
+    row-gap: calc(8 * var(--u));
+    padding-top: calc(14 * var(--u));
+    padding-bottom: calc(16 * var(--u));
+  }
+  .sh-arsenal__bars {
+    margin-top: calc(12 * var(--u));
+    row-gap: calc(7 * var(--u));
+  }
+  .sh-arsenal__picks {
+    gap: calc(8 * var(--u));
+  }
+}
+
+/* ------------------------------------------------ a phone held sideways -- */
+/* The gun and its finishes on the left half, the cards on the right (the primaries 3 x 2), each half
+   scrolling on its own under one head. */
+@media (max-height: 600px) {
+  .sh-modal.sh-loadout.sh-arsenal {
+    --sh-a-edge: calc(16 * var(--u));
+    --sh-a-gap: calc(8 * var(--u));
+    --sh-a-card-h: calc(114 * var(--u));
+    --sh-a-second-h: calc(70 * var(--u));
+  }
+  .sh-arsenal__board {
+    grid-template-columns: minmax(0, 0.86fr) minmax(0, 1.14fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    column-gap: calc(18 * var(--u));
+    row-gap: calc(8 * var(--u));
+    padding: calc(10 * var(--u)) var(--sh-a-edge) 0;
+  }
+  .sh-arsenal__head {
+    grid-column: 1 / -1;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .sh-arsenal__title {
+    display: none;
+  }
+  .sh-arsenal__tabs {
+    grid-column: 3;
+    gap: calc(6 * var(--u));
+  }
+  .sh-arsenal__note {
+    grid-column: 1 / -1;
+  }
+  .sh-tab {
+    width: calc(132 * var(--u));
+    height: calc(40 * var(--u));
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: 0 calc(8 * var(--u));
+  }
+  .sh-tab__pic {
+    display: none;
+  }
+  .sh-arsenal__back {
+    height: calc(40 * var(--u));
+  }
+  .sh-arsenal__hero,
+  .sh-arsenal__picks {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-bottom: calc(14 * var(--u));
+  }
+  .sh-arsenal__hero {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-auto-rows: max-content;
+    align-content: start;
+    column-gap: calc(12 * var(--u));
+    row-gap: calc(8 * var(--u));
+  }
+  .sh-arsenal__info {
+    display: contents;
+  }
+  .sh-arsenal__name,
+  .sh-arsenal__class {
+    grid-column: 1 / -1;
+  }
+  .sh-arsenal__name {
+    font-stretch: var(--bl-width-item);
+    font-size: var(--bl-size-item);
+    font-weight: var(--bl-weight-item);
+    letter-spacing: var(--bl-track-item);
+    line-height: var(--bl-leading-line);
+  }
+  .sh-arsenal__class {
+    margin-top: 0;
+  }
+  .sh-arsenal__bars,
+  .sh-arsenal__details,
+  .sh-arsenal__gearnote {
+    grid-column: 1;
+    margin-top: 0;
+  }
+  .sh-arsenal__bars {
+    row-gap: calc(7 * var(--u));
+  }
+  .sh-bar {
+    grid-template-columns: calc(64 * var(--u)) minmax(0, 1fr);
+  }
+  .sh-arsenal__detailsbtn {
+    grid-column: 1;
+    justify-self: start;
+    margin-top: 0;
+  }
+  .sh-arsenal__stage {
+    grid-column: 2;
+    grid-row: 3 / span 2;
+    height: calc(120 * var(--u));
+  }
+  .sh-arsenal__finish {
+    grid-column: 1 / -1;
+  }
+  .sh-arsenal__swatches {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: calc(6 * var(--u)) calc(4 * var(--u));
+    margin-top: calc(8 * var(--u));
+  }
+  .sh-arsenal__row[data-row='primary'] .sh-arsenal__cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .sh-card {
+    padding: calc(8 * var(--u)) calc(8 * var(--u)) calc(8 * var(--u));
+  }
+  .sh-card__class {
+    display: none;
+  }
+  .sh-card__short {
+    display: block;
+  }
+  .sh-arsenal__row--second {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: calc(10 * var(--u));
+  }
+  .sh-arsenal__group {
+    grid-column: auto;
+  }
+  .sh-arsenal--match .sh-arsenal__board {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+}
+
+/* ------------------------------------------------- a phone held upright -- */
+/* One scrolling column: the head, the gun on top, its finishes, the primaries as a strip that
+   snaps (the next card peeks in from the edge), then the rest two to a row. */
+@media (max-width: 760px) and (min-height: 601px) {
+  .sh-modal.sh-loadout.sh-arsenal {
+    --sh-a-edge: calc(16 * var(--u));
+    --sh-a-gap: calc(8 * var(--u));
+    --sh-a-card-h: calc(120 * var(--u));
+    --sh-a-second-h: calc(72 * var(--u));
+  }
+  .sh-arsenal__board {
     display: flex;
     flex-direction: column;
-    align-items: stretch;
-    justify-content: flex-start;
-    gap: calc(18 * var(--u));
-    padding: calc(28 * var(--u)) var(--sh-v-edge) calc(28 * var(--u));
+    gap: calc(16 * var(--u));
+    padding: calc(14 * var(--u)) var(--sh-a-edge) calc(28 * var(--u));
     overflow-y: auto;
     overscroll-behavior: contain;
   }
-  .sh-loadout .sh-loadout__ground,
-  .sh-loadout__veil {
-    position: fixed;
-  }
-  .sh-loadout__veil {
-    background: linear-gradient(180deg, rgba(7, 8, 9, 0.86) 0%, rgba(7, 8, 9, 0.72) 50%, rgba(7, 8, 9, 0.88) 100%);
-  }
-  .sh-loadout__col,
-  .sh-loadout__item,
-  .sh-loadout__viewport,
-  .sh-loadout__stats,
-  .sh-loadout__carried {
-    position: relative;
-    z-index: 1;
-    inset: auto;
+  .sh-arsenal__board > *,
+  .sh-arsenal__hero > *,
+  .sh-arsenal__info > * {
     flex: none;
   }
-  .sh-loadout__col {
+  /* The head stays at the top while the page scrolls: ‹ HOME and the tabs are always a tap away. */
+  .sh-arsenal__head {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: calc(10 * var(--u));
+    margin: calc(-14 * var(--u)) calc(-16 * var(--u)) 0;
+    padding: calc(14 * var(--u)) calc(16 * var(--u)) calc(10 * var(--u));
+    background: linear-gradient(180deg, rgba(7, 8, 9, 0.97) 0%, rgba(7, 8, 9, 0.97) 88%, rgba(7, 8, 9, 0) 100%);
+  }
+  .sh-arsenal__tabs {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: calc(6 * var(--u));
+  }
+  .sh-arsenal__note {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    justify-self: start;
+  }
+  .sh-tab {
+    width: auto;
+    height: calc(46 * var(--u));
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: calc(6 * var(--u));
+    padding: 0 calc(6 * var(--u)) 0 calc(8 * var(--u));
+  }
+  .sh-tab__role {
+    font-size: var(--bl-size-label);
+    letter-spacing: var(--bl-track-label);
+  }
+  .sh-tab__pic {
+    display: none;
+  }
+  .sh-arsenal__hero {
+    display: flex;
+    flex-direction: column;
+    gap: calc(14 * var(--u));
+  }
+  .sh-arsenal__stage {
     order: -1;
-    width: auto;
-    max-width: calc(420 * var(--u));
-    padding-top: 0;
+    height: calc(140 * var(--u));
+    margin: 0 calc(-16 * var(--u));
   }
-  .sh-loadout__item {
-    width: auto;
-  }
-  .sh-loadout__viewport {
-    height: calc(200 * var(--u));
-  }
-  .sh-loadout__bars {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: calc(16 * var(--u)) calc(20 * var(--u));
-  }
-  .sh-loadout__stats.has-specs .sh-loadout__specs {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: calc(12 * var(--u)) calc(16 * var(--u));
-  }
-  .sh-loadout__carried {
+  .sh-arsenal__name {
     white-space: normal;
   }
-  .sh-loadout .sh-v3__foot {
-    position: relative;
-    z-index: 1;
-    order: 99;
-    inset: auto;
-    flex: none;
+  .sh-arsenal__bars {
+    margin-top: calc(14 * var(--u));
   }
-}
-@media (max-width: 700px) {
-  .sh-modal.sh-loadout {
-    --sh-v-edge: calc(20 * var(--u));
+  .sh-arsenal__row[data-row='primary'] .sh-arsenal__cards {
+    display: flex;
+    gap: var(--sh-a-gap);
+    margin: 0 calc(-16 * var(--u));
+    padding: 0 calc(16 * var(--u)) calc(4 * var(--u));
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scroll-padding: 0 calc(16 * var(--u));
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  .sh-arsenal__row[data-row='primary'] .sh-card {
+    flex: 0 0 44%;
+    scroll-snap-align: start;
+  }
+  .sh-card {
+    padding: calc(8 * var(--u)) calc(10 * var(--u)) calc(9 * var(--u));
+  }
+  .sh-card__class {
+    display: none;
+  }
+  .sh-card__short {
+    display: block;
+  }
+  /* The finishes in one row that scrolls sideways. */
+  .sh-arsenal__swatches {
+    display: flex;
+    gap: calc(8 * var(--u));
+    margin: calc(6 * var(--u)) calc(-16 * var(--u)) 0;
+    padding: calc(7 * var(--u)) calc(16 * var(--u)) calc(3 * var(--u));
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .sh-sw {
+    flex: 0 0 calc(42 * var(--u));
+  }
+  .sh-arsenal__row--second {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: calc(14 * var(--u));
+  }
+  .sh-arsenal__group {
+    grid-column: auto;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sh-loadout__kit,
-  .sh-loadout__list,
-  .sh-loadout__presets,
-  .sh-loadout__camos {
+  .sh-card__frame.is-drawing::before,
+  .sh-card__frame.is-drawing::after {
     animation: none;
+  }
+  .sh-bar__track > i,
+  .sh-card__pic,
+  .sh-card__check {
+    transition: none;
   }
 }

@@ -55,6 +55,7 @@ import {
   nextUnlockLine,
 } from '../client/src/ui/shell/model.js';
 import { totalXpFor, LEVEL_MAX } from '../shared/progression.js';
+import { LOADOUT_SLOT_DEFAULTS } from '../shared/loadouts.js';
 import { sanitizeName } from '../shared/protocol.js';
 import { NAME_MAX, GAME_NAME } from '../shared/constants.js';
 import { TIPS, SETTING_NOTES, CALLSIGN_HELP, INVITE_NOTES, REFRESH_HINT } from '../client/src/ui/shell/copy.js';
@@ -635,14 +636,15 @@ test('slot model (I2): later PROFILE echoes never re-apply (an edit is waiting i
   assert.equal(g.shouldSave(acct([KIT_A]), KIT_B), true);
 });
 
-test('slot model (I2): a slot tab applies its saved kit (an empty one keeps the kit); a closed slot or the same one is refused; a change equal to the saved copy is not a save', () => {
+test('slot model (I2): a slot tab applies its saved kit (an empty one its default: 2 CQB, 3 Recon); a closed slot or the same one is refused; a change equal to the saved copy is not a save', () => {
   const slots = createSlotModel();
   const profile = acct([KIT_A, KIT_B]);
   slots.sync(profile, KIT_A);
   assert.deepEqual(slots.pick(1, profile), { apply: KIT_B });
   assert.equal(slots.index, 1);
   assert.equal(slots.pick(1, profile), null, 'already there');
-  assert.deepEqual(slots.pick(2, profile), { apply: null }, 'an empty slot: the kit in use becomes it');
+  assert.deepEqual(slots.pick(2, profile), { apply: LOADOUT_SLOT_DEFAULTS[2] }, 'an empty slot: its default (Recon) goes in use, and is then saved into it');
+  assert.equal(slots.shouldSave(profile, LOADOUT_SLOT_DEFAULTS[2]), true);
   assert.equal(slots.pick(2, acct([KIT_A, KIT_B], { loadoutSlots: 2 })), null, 'not open at this level');
   slots.pick(0, profile);
   assert.equal(slots.shouldSave(profile, KIT_A), false, 'the saved copy already');

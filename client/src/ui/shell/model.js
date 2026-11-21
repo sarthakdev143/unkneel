@@ -5,7 +5,7 @@ import { ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH, TEAM, TEAM_NAMES, MODE_NAMES, GAM
 import { UNLOCK_BY_ID, UNLOCKS, levelInfo, totalXpFor } from '../../../../shared/progression.js';
 import { causeName } from '../../../../shared/weapons.js';
 import { sanitizeName } from '../../../../shared/protocol.js';
-import { sanitizeLoadout, loadoutsEqual } from '../../../../shared/loadouts.js';
+import { sanitizeLoadout, loadoutsEqual, LOADOUT_SLOT_DEFAULTS } from '../../../../shared/loadouts.js';
 
 /**
  * What a full-screen panel stands on: a running match (preround, live) stays behind a dark
@@ -730,8 +730,9 @@ export function slotSaver(save, { wait = 1200, timers = { setTimeout: (fn, ms) =
  * Which loadout slot an account is editing, and when a change may be saved into it (I2). One per
  * page (the shell's): the first PROFILE of an account picks the slot whose saved loadout is the
  * one in use; if none is, slot 1's saved loadout is put in use (the server wins over this
- * browser); an empty slot takes the kit in use. Nothing is saved into a slot before that, so a
- * second device never overwrites the server's slot 1 with its local kit.
+ * browser); an empty slot 1 takes the kit in use. Nothing is saved into a slot before that, so a
+ * second device never overwrites the server's slot 1 with its local kit. A slot tab puts that slot's
+ * saved loadout in use, or, while it is empty, its default (LOADOUT_SLOT_DEFAULTS: 2 CQB, 3 Recon).
  */
 export function createSlotModel() {
   let index = 0;
@@ -768,14 +769,14 @@ export function createSlotModel() {
       return saved(profile, 0);
     },
     /**
-     * A slot tab.
-     * @returns {{apply: import('../../../../shared/types.js').Loadout|null}|null} null = refused
+     * A slot tab: its saved loadout, or its default while it is empty.
+     * @returns {{apply: import('../../../../shared/types.js').Loadout}|null} null = refused
      */
     pick(i, profile) {
       if (!account(profile) || !open(profile, i) || i === index) return null;
       index = i;
       synced = true;
-      return { apply: saved(profile, i) };
+      return { apply: saved(profile, i) || { ...LOADOUT_SLOT_DEFAULTS[i] } };
     },
     /** May this loadout be saved into the slot (an account's known, open slot, and a real change)? */
     shouldSave(profile, loadout) {

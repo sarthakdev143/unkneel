@@ -614,7 +614,7 @@ test('3 draws the knife; next and previous cycle primary, sidearm, knife; X retu
   };
   assert.deepEqual(defaultBindings().weapon3, ['Digit3']);
   const row = h.input.getBindings().find((r) => r.action === 'weapon3');
-  assert.deepEqual([row.label, row.group, row.keys], ['Melee weapon', 'combat', ['3']]);
+  assert.deepEqual([row.label, row.group, row.keys], ['Knife', 'combat', ['3']]);
   press('Digit3');
   assert.equal(h.input.getDesiredSlot(), KNIFE_SLOT, '3 draws the knife');
   press('KeyX');

@@ -220,17 +220,17 @@ test('B4: no access line by the name; Home carries no money (the optional suppor
 });
 
 // ------------------------------------------------------------------- B5 ---
-// B5 (an EQUIP by the weapon's name, one way out) is the v3 Loadout's now: a press on a listed weapon
-// equips it, the one in use says "Equipped", and DONE (with [Esc] Done at the foot) is the one way out.
-// tests/uishell-loadout-v3.test.js pins it.
-test('B5: the loadout has one way out, DONE, and the equipped weapon says so', opts, async () => {
+// B5 (an EQUIP by the weapon's name, one way out) is the Arsenal Board's now (CONTRACT 9.12): a press
+// on a card equips it, the kit in use is lit (a state, not the word "Equipped"), and ‹ HOME (Esc) is
+// the one way out. tests/uishell-loadout-v4.test.js pins it.
+test('B5: the loadout has one way out, ‹ HOME, and the kit in use is lit', opts, async () => {
   const { equipButtonState } = await import('../client/src/ui/shell/model.js');
   assert.deepEqual(equipButtonState(false), { label: 'Equip', disabled: false });
   assert.deepEqual(equipButtonState(true), { label: 'Equipped', disabled: true });
   const src = css('client/src/ui/shell/panelLoadout.js');
-  assert.ok(src.includes("line('Done', () => shell.closePanel(true)"), 'DONE closes the page');
-  assert.ok(src.includes("foot('Done', () => shell.closePanel(true))"), '[Esc] Done at the foot');
-  assert.ok(src.includes("on ? 'Equipped' : ''"), 'the weapon in use says Equipped');
+  assert.ok(src.includes("onclick: () => shell.closePanel(true)"), '‹ HOME closes the page');
+  assert.ok(!src.includes("line('Done'") && !src.includes("foot('Done'"), 'no DONE');
+  assert.ok(src.includes("setClass(c.el, 'is-on', on)"), 'the card in use is lit');
 });
 
 // B6, B7, B9 and B12 (the old Settings and Controls pages) are covered for v3 by
