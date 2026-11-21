@@ -3,7 +3,7 @@
 // (never the repo's data/), so challenges, the XP bar and the level emblem are real. Matches are ended
 // from here, through the server object this script owns (as tools/match-flow-check.mjs does).
 //   npx vite build && node tools/screens-v4-check.mjs [--port 3191] [--input mouse|keys|pad] [--headed]
-//     [--video <dir>] [--shots <dir>] [--chrome <chrome.exe>]
+//     [--video <dir>] [--shots <dir>] [--chrome <chrome.exe>]   (--video needs ffmpeg: FFMPEG= or the PATH)
 // The walk: first visit -> Home; open Challenges; open Profile; PLAY -> a match (and, headed, the pointer
 // taken; the pause menu's RESUME takes it back in one input); the match ends -> read the Debrief;
 // PLAY AGAIN -> the next match; it ends -> MAIN MENU -> Home. Every press is counted (the click
@@ -11,7 +11,8 @@
 // presses: the mouse (real clicks), the keys (Enter / arrows / Esc) or a pad (core/input.js's way: the
 // d-pad and B as keydowns on the focused control, A as a click of it). Exits 1 on any failure.
 import { chromium } from 'playwright-core';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -50,8 +51,53 @@ const browser = await chromium.launch({
   headless: !HEADED,
   args: HEADED ? ['--mute-audio', '--window-size=1366,860'] : ['--headless=new', '--use-angle=d3d11', '--enable-gpu', '--mute-audio'],
 });
-const context = await browser.newContext({ viewport: { width: 1366, height: 768 }, ...(VIDEO ? { recordVideo: { dir: VIDEO, size: { width: 1366, height: 768 } } } : {}) });
+const context = await browser.newContext({ viewport: { width: 1366, height: 768 } });
 const page = await context.newPage();
+
+/**
+ * --video: the page's own frames (CDP screencast) to disk, encoded at the end by the system's ffmpeg
+ * (FFMPEG, else ffmpeg on the PATH) into one film of the walk and one clip a part (boot, Home,
+ * pause-resume, debrief), cut at the marks the walk sets.
+ */
+async function startRecording(dir) {
+  const frames = join(dir, 'frames');
+  mkdirSync(frames, { recursive: true });
+  const cdp = await context.newCDPSession(page);
+  const times = [];
+  const marks = [];
+  cdp.on('Page.screencastFrame', (fr) => {
+    writeFileSync(join(frames, `f${String(times.length).padStart(5, '0')}.jpg`), Buffer.from(fr.data, 'base64'));
+    times.push(fr.metadata.timestamp);
+    cdp.send('Page.screencastFrameAck', { sessionId: fr.sessionId }).catch(() => {});
+  });
+  await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 80, maxWidth: 1366, maxHeight: 768, everyNthFrame: 1 });
+  return {
+    mark: (name) => marks.push({ name, t: Date.now() / 1000 }),
+    async stop() {
+      await cdp.send('Page.stopScreencast').catch(() => {});
+      if (times.length < 2) return [];
+      const ff = process.env.FFMPEG || 'ffmpeg';
+      const list = times.map((t, i) => `file 'frames/f${String(i).padStart(5, '0')}.jpg'\nduration ${Math.max(0.01, (times[i + 1] ?? t + 0.1) - t).toFixed(3)}`).join('\n');
+      writeFileSync(join(dir, 'frames.txt'), `${list}\n`);
+      const film = join(dir, 'walk.mp4');
+      execFileSync(ff, ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', 'frames.txt', '-vf', 'pad=ceil(iw/2)*2:ceil(ih/2)*2', '-fps_mode', 'vfr', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-crf', '24', 'walk.mp4'], { cwd: dir });
+      const out = [film];
+      const t0 = times[0];
+      for (let i = 0; i < marks.length; i++) {
+        const a = Math.max(0, marks[i].t - t0);
+        const b = (marks[i + 1]?.t ?? times[times.length - 1]) - t0;
+        const clip = join(dir, `${String(i + 1).padStart(2, '0')}-${marks[i].name}.mp4`);
+        execFileSync(ff, ['-y', '-loglevel', 'error', '-ss', a.toFixed(2), '-to', b.toFixed(2), '-i', film, '-c:v', 'libx264', '-crf', '24', '-pix_fmt', 'yuv420p', clip]);
+        out.push(clip);
+      }
+      rmSync(frames, { recursive: true, force: true });
+      rmSync(join(dir, 'frames.txt'), { force: true });
+      return out;
+    },
+  };
+}
+const rec = VIDEO ? await startRecording(VIDEO) : null;
+const mark = (name) => rec?.mark(name);
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 // The 40 Hz screen check would toast over the run (headless frame pacing): it has been seen.
@@ -107,11 +153,13 @@ async function endMatch() {
 try {
   // ----------------------------------------------------------------- boot ---
   const t0 = Date.now();
+  mark('boot');
   await page.goto(`http://127.0.0.1:${PORT}/?quality=low&mute=1`);
   await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu', null, { timeout: 180000 });
   check('first visit: the boot lands on Home', true, `${Date.now() - t0} ms to Home`);
   await page.waitForFunction(() => !document.getElementById('boot-splash'), null, { timeout: 5000 });
   check('the splash is gone once it lands (no black flash, no stage words)', true);
+  mark('home');
   await page.waitForFunction(() => window.__bl.ctx.net?.getStatus?.() === 'open' && !document.querySelector('[data-id="play"]').disabled, null, { timeout: 60000 });
   await page.waitForFunction(() => window.__bl.ctx.game?.getProfile?.(), null, { timeout: 20000 }).catch(() => {});
   await sleep(800);
@@ -169,6 +217,7 @@ try {
     budgets.homeToControl = inputs + extra;
     check('Home -> in control (the pointer taken)', inControl, `${inputs + extra} input(s)`);
     // Pause, and RESUME in one input.
+    mark('pause-resume');
     await page.evaluate(() => document.exitPointerLock());
     await page.waitForFunction(() => window.__bl.ctx.shell.getPanel?.() === 'pause', null, { timeout: 5000 });
     await shot('pause');
@@ -190,6 +239,7 @@ try {
   }
   await endMatch();
   await waitState(['postmatch'], 60000);
+  mark('debrief');
 
   // ----------------------------------------------------------- Debrief ---
   await sleep(200);
@@ -232,9 +282,14 @@ try {
 } catch (err) {
   check('the walk ran to the end', false, err.message);
 } finally {
-  const video = page.video?.();
+  if (rec) {
+    try {
+      for (const file of await rec.stop()) console.log('video:', file);
+    } catch (err) {
+      console.log('video: not encoded', err.message);
+    }
+  }
   await context.close();
-  if (video) console.log('video:', await video.path().catch(() => ''));
   await browser.close();
   await server.close();
   accounts.close?.();

@@ -69,12 +69,13 @@ function driver(page) {
   await page.goto(`${viewer}/dev/viewer.html?asset=ui:postmatch:live`);
   await page.waitForFunction(() => window.__viewer?.ready || window.__viewer?.error, null, { timeout: 120000 });
   const phase = () => page.evaluate(() => document.querySelector('.sh-post')?.dataset.phase);
-  check('Post-match: the slam first (the word and the score alone)', (await phase()) === 'slam' && !(await d.shown('.sh-post__menu .sh-post__again')), await phase());
-  await sleep(2300);
-  check('Post-match: the slam gives way to your match, PLAY AGAIN has the focus', (await phase()) === 'you' && (await d.active()) === 'Play again', `${await phase()} / ${await d.active()}`);
+  // v4, the Clean Debrief: everything at once, PLAY AGAIN focused from the first frame, the XP filling.
+  check('Debrief: the buttons are up at once, PLAY AGAIN has the focus', (await d.shown('.sh-post__menu .sh-post__again')) && (await d.active()) === 'Play again', `${await phase()} / ${await d.active()}`);
+  await sleep(600);
+  check('Debrief: the XP fills', (await phase()) === 'xp', await phase());
   await d.press('KeyX');
   await sleep(300);
-  check('Post-match: a fresh key skips your match and the XP to the end', (await phase()) === 'rest', await phase());
+  check('Debrief: a fresh key skips the XP to the end', (await phase()) === 'rest', await phase());
   await sleep(500);
   const walk = [];
   for (let i = 0; i < 3; i++) {
@@ -93,11 +94,11 @@ function driver(page) {
   await d.press('ArrowUp');
   await d.press('ArrowUp');
   await d.press('ArrowUp');
-  check('Post-match: Up from PLAY AGAIN reaches the XP block', (await d.active()) === 'XP', await d.active());
+  check('Post-match: Up from PLAY AGAIN reaches the XP bar', (await d.active()) === 'XP', await d.active());
   await d.padA();
-  check('PAD: A on the XP block opens the breakdown in the corner', await d.shown('.sh-rw--lines'), '');
+  check('PAD: A on the XP bar opens the breakdown on the right', await d.shown('.sh-post__breakdown'), '');
   await d.press('Escape');
-  check('Post-match: Esc closes the breakdown onto the block', !(await d.shown('.sh-rw--lines')) && (await d.active()) === 'XP', await d.active());
+  check('Post-match: Esc closes the breakdown onto the bar', !(await d.shown('.sh-post__breakdown')) && (await d.active()) === 'XP', await d.active());
   const tabs = [];
   for (let i = 0; i < 4; i++) {
     await d.press('Tab');

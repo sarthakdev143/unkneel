@@ -57,7 +57,7 @@ const flow = (page) => page.evaluate(() => ({ ...window.__flow, states: [...wind
 const waitState = (page, list, timeout = 120000) => page.waitForFunction((l) => l.includes(window.__bl.ctx.app.getState()), list, { timeout, polling: 100 });
 const roomOf = (page) => page.evaluate(() => window.__bl.ctx.game.getRoom()?.code || null);
 const shot = async (page, name) => SHOTS && page.screenshot({ path: resolve(SHOTS, `${name}.png`) });
-const menuWords = (page) => page.evaluate(() => [...document.querySelectorAll('.sh-post__menu .sh-vi')].filter((b) => b.offsetParent !== null).map((b) => b.querySelector('.sh-vi__label').textContent));
+const menuWords = (page) => page.evaluate(() => [...document.querySelectorAll('.sh-post__menu button')].filter((b) => b.offsetParent !== null).map((b) => b.querySelector('.sh-fill__label, .sh-tile__label').textContent));
 
 /** End the room's running match from the server side (by its clock), once it is live. */
 async function endMatch(code) {

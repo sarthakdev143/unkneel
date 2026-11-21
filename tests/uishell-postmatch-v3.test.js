@@ -292,3 +292,33 @@ test('debrief sheet: the Clean Debrief\'s language and four sizes; the sequence 
   assert.equal(mod.timeline.DEBRIEF.MAX_MS, 3000);
   assert.equal(mod.timeline.DEBRIEF.GUARD_MS, 300);
 });
+
+test('debrief: a progress that comes late fills in what is left of the 3 s (never under 0.6 s), so the screen still settles on time', opts, async () => {
+  await withPost({ progress: null }, ({ screen, run, setProgress }) => {
+    run(1500);
+    setProgress(mod.fixtures.makeProgress({}));
+    run(50);
+    assert.equal(screen.phase(), 'xp', 'it fills');
+    run(1500);
+    assert.equal(screen.phase(), 'rest', 'by 3 s after the screen showed (1.5 s late, a 1.5 s fill)');
+  });
+  await withPost({ progress: null }, ({ screen, run, setProgress }) => {
+    run(2900);
+    setProgress(mod.fixtures.makeProgress({}));
+    run(50);
+    assert.equal(screen.phase(), 'xp');
+    run(400);
+    assert.equal(screen.phase(), 'xp', 'never a flash: at least 0.6 s');
+    run(300);
+    assert.equal(screen.phase(), 'rest');
+  });
+});
+
+test('debrief: a match that paid nothing (+0 XP) still settles on time', opts, async () => {
+  await withPost({ progress: null }, ({ screen, run, setProgress }) => {
+    const p = mod.fixtures.makeProgress({});
+    setProgress({ ...p, lines: [], xpAfter: p.xpBefore, unlocked: [] });
+    run(3000);
+    assert.equal(screen.phase(), 'rest');
+  });
+});

@@ -196,6 +196,8 @@ export function createPostmatchScreen(ctx, shell) {
   /** The XP fill: the progress it shows, when it started on the screen clock, whether it was skipped. */
   let fillFor = null;
   let fillStart = 0;
+  /** How long this fill takes: XP_MS, shorter for a progress that came late, so the whole sequence still ends by MAX_MS. */
+  let fillMs = DEBRIEF.XP_MS;
   let skipped = false;
   let levelled = false;
   let xpKey = '';
@@ -388,6 +390,7 @@ export function createPostmatchScreen(ctx, shell) {
   function startFill(progress) {
     fillFor = progress;
     fillStart = seek ? shownAt + DEBRIEF.ENTER_MS : Math.max(now(), shownAt + DEBRIEF.ENTER_MS);
+    fillMs = Math.max(DEBRIEF.MIN_FILL_MS, Math.min(DEBRIEF.XP_MS, shownAt + DEBRIEF.MAX_MS - fillStart));
     skipped = reduced;
     levelled = false;
     xpKey = '';
@@ -399,8 +402,11 @@ export function createPostmatchScreen(ctx, shell) {
 
   function paintXp() {
     const t = skipped ? Infinity : now() - fillStart;
-    const s = debriefSample(fillFor, t);
+    const s = debriefSample(fillFor, t, fillMs);
     if (!s) return;
+    // Where the sequence is, every frame (a match that paid nothing never changes its figures).
+    const phase = s.finished ? 'rest' : 'xp';
+    if (el.dataset.phase !== phase) el.dataset.phase = phase;
     const key = `${s.total}|${s.level}|${s.fraction.toFixed(4)}|${s.levelUp}`;
     if (key === xpKey) return;
     xpKey = key;
@@ -414,7 +420,6 @@ export function createPostmatchScreen(ctx, shell) {
       setClass(emblem, 'is-turning', !reduced && !seek && !skipped);
       if (!reduced && !seek && !skipped) shell.sound('levelup');
     }
-    el.dataset.phase = s.finished ? 'rest' : 'xp';
   }
 
   function updateRewards() {

@@ -197,11 +197,12 @@ export function sequenceFrame(tl, seqStart, now, reduced) {
 
 /**
  * The Debrief (v4, 9.12): its whole sequence lasts at most MAX_MS. The screen is up at once (its
- * entrance ENTER_MS); the XP bar and the total then fill together over XP_MS; any input skips to the
- * end. The buttons work from the first frame; a key (or a pad's A) counts only GUARD_MS after the
- * screen shows, so a fire or jump key held from the match never presses one.
+ * entrance ENTER_MS); the XP bar and the total then fill together over XP_MS (a progress that comes
+ * late fills in what is left of MAX_MS, never under MIN_FILL_MS); any input skips to the end. The
+ * buttons work from the first frame; a key (or a pad's A) counts only GUARD_MS after the screen
+ * shows, so a fire or jump key held from the match never presses one.
  */
-export const DEBRIEF = Object.freeze({ ENTER_MS: 300, XP_MS: 2500, MAX_MS: 3000, GUARD_MS: 300 });
+export const DEBRIEF = Object.freeze({ ENTER_MS: 300, XP_MS: 2500, MAX_MS: 3000, GUARD_MS: 300, MIN_FILL_MS: 600 });
 
 /**
  * The Debrief's XP at time t (ms since the fill started): the bar and the total filling together.
