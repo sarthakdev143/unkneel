@@ -147,6 +147,32 @@ test('feel: recoil punch kicks up per shot, is halved while aiming, and returns 
   assert.ok(peak(light, 'pitch', 0.3) < up * 0.4, 'a rifle round punches less than a .44');
 });
 
+test('feel: each round jolts the field of view (about 1% for a rifle at the hip, half aimed): seen, centred, and gone by the next round', () => {
+  const kick = (punch, ads, interval) => {
+    const f = createCameraFeel();
+    f.onShot(punch, ads, 3, interval);
+    let top = 0;
+    let at = 0;
+    for (let i = 1; i <= 60; i++) {
+      f.update(1 / 240, i / 240, still);
+      if (f.out.fovMul - 1 > top) {
+        top = f.out.fovMul - 1;
+        at = i / 240;
+      }
+    }
+    for (let i = 0; i < 240; i++) f.update(1 / 240, 1, still);
+    assert.ok(Math.abs(f.out.fovMul - 1) < 1e-6, 'back to the drawn FOV');
+    return { top, at };
+  };
+  const rifle = kick(WEAPONS.kr7.recoil.punch, 0, WEAPONS.kr7.fireInterval);
+  assert.ok(rifle.top > 0.008 && rifle.top < 0.02, `a rifle round: ${(rifle.top * 100).toFixed(2)}%`);
+  assert.ok(rifle.at < WEAPONS.kr7.fireInterval * 0.75, `peaks within the round's interval (${(rifle.at * 1000).toFixed(0)} ms)`);
+  const aimed = kick(WEAPONS.kr7.recoil.punch, 1, WEAPONS.kr7.fireInterval);
+  assert.ok(Math.abs(aimed.top - rifle.top * 0.5) < rifle.top * 0.05, 'half aimed');
+  const sniper = kick(WEAPONS.longbow.recoil.punch, 0, WEAPONS.longbow.fireInterval);
+  assert.ok(sniper.top > rifle.top * 3 && sniper.top < 0.08, `the Longbow jolts harder: ${(sniper.top * 100).toFixed(2)}%`);
+});
+
 test('feel: a knife hit kicks the view by its pitch and yaw and settles before the knife can strike again', () => {
   const DEG = Math.PI / 180;
   const feel = createCameraFeel();

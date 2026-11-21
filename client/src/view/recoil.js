@@ -3,18 +3,42 @@
 // each weapon comes from its `kick` record in tuning.js (how far, how stiff)
 // and from its sim recoil pattern (which way each round of a burst pushes).
 // This is cosmetic: the aim itself is kicked by the game, never by the rig.
+//
+// The feel (COD / Battlefield): each round is a sharp impulse, the gun comes back on a near-critically
+// damped spring (no ringing; settled within about a quarter of a second, so sustained fire rides back
+// on the shoulder and recovers fast), and aimed the gun still visibly moves: the kick back along the
+// bore keeps most of its size (the sight grows and settles) and the sight bounces about half as much as
+// the muzzle rises at the hip.
 
 import { hash2, hashToUnit } from '../../../shared/math.js';
 import { spring, springStep, springReset, DEG, lerp } from './mathx.js';
 
-/** Impulse that makes an under-damped spring peak near the wanted displacement. */
-const IMPULSE = 1.55;
-const K_POS = 300;
-const C_POS = 26;
-const K_ROT = 210;
-const C_ROT = 19;
-const K_ROLL = 250;
-const C_ROLL = 15;
+/**
+ * Impulse per unit of the wanted displacement: these springs (damping ratio about 0.9) peak at about 0.6 of
+ * velocity / omega, so a kick record's numbers come out at about their own size times KICK_GAIN.
+ */
+const IMPULSE = 1.7;
+/**
+ * How much harder the kick back along the bore is than the tuning records say (they were set for springs that
+ * rang), but never more than BACK_ADD metres more: the heavy kickers (shotgun, sniper) were big already.
+ */
+const BACK_GAIN = 2.3;
+const BACK_ADD = 0.03;
+// omega 20.5 rad/s, damping ratio 0.88
+const K_POS = 420;
+const C_POS = 36;
+// omega 17.3 rad/s, damping ratio 0.87
+const K_ROT = 300;
+const C_ROT = 30;
+// omega 17.3 rad/s, damping ratio 0.84
+const K_ROLL = 300;
+const C_ROLL = 29;
+/** Aimed, the share of each channel that is left: the kick back mostly stays, the turns about the eye are about halved. */
+const ADS_BACK = 0.82;
+const ADS_HOP = 0.7;
+const ADS_PITCH = 0.5;
+const ADS_YAW = 0.5;
+const ADS_ROLL = 0.7;
 
 export function createRecoil() {
   const back = spring();
@@ -61,11 +85,12 @@ export function createRecoil() {
       // The first rounds of a burst climb hardest, exactly like the aim does.
       const climb = def.recoil.climb;
       const rise = climb.length ? climb[Math.min(shot.burstIndex, climb.length - 1)] : 1;
-      back.v += kick.back * wPos * IMPULSE * lerp(1, 0.72, ads);
-      hop.v += kick.back * 0.3 * wPos * IMPULSE * lerp(1, 0.4, ads);
-      pitch.v += kick.rise * DEG * wRot * IMPULSE * rise * (0.85 + 0.3 * r1) * lerp(1, 0.36, ads);
-      yaw.v += kick.side * DEG * wRot * IMPULSE * (side * 1.4 + r2 * 0.5) * lerp(1, 0.36, ads);
-      roll.v += kick.roll * DEG * wRoll * IMPULSE * (side * 1.2 + r2 * 0.9) * lerp(1, 0.55, ads);
+      const kb = Math.min(kick.back * BACK_GAIN, kick.back + BACK_ADD);
+      back.v += kb * wPos * IMPULSE * lerp(1, ADS_BACK, ads);
+      hop.v += kb * 0.3 * wPos * IMPULSE * lerp(1, ADS_HOP, ads);
+      pitch.v += kick.rise * DEG * wRot * IMPULSE * rise * (0.85 + 0.3 * r1) * lerp(1, ADS_PITCH, ads);
+      yaw.v += kick.side * DEG * wRot * IMPULSE * (side * 1.4 + r2 * 0.5) * lerp(1, ADS_YAW, ads);
+      roll.v += kick.roll * DEG * wRoll * IMPULSE * (side * 1.2 + r2 * 0.9) * lerp(1, ADS_ROLL, ads);
       out.shotAge = 0;
     },
 

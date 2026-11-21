@@ -26,6 +26,7 @@ import { createActions, knifeFrame, knifePose, knifeElbow, quickKnifeFrame, KNIF
 import { createActionPose } from '../client/src/view/choreo.js';
 import { createHitStop, HIT_STOP_MS } from '../client/src/view/hitStop.js';
 import { createKnifeTrail, TRAIL_POINTS, TRAIL_FADE } from '../client/src/view/knifeTrail.js';
+import { createRecoil } from '../client/src/view/recoil.js';
 
 const MAG_WEAPONS = WEAPON_LIST.filter((w) => w.reloadType === 'mag' && w.reloadStyle !== 'cylinder');
 
@@ -1009,4 +1010,63 @@ test('springs settle and never blow up on a slow frame', () => {
   s.v = 5;
   for (let i = 0; i < 40; i++) springStep(s, 0, 300, 26, 0.1);
   assert.ok(Math.abs(s.x) < 1e-3 && Math.abs(s.v) < 1e-2);
+});
+
+/** One shot of `id` through the rig's recoil at ADS `ads`: each channel's peak, its worst swing past rest the other way, and when it settled. */
+function kickOf(id, ads, burstIndex = 3) {
+  const def = WEAPONS[id];
+  const r = createRecoil();
+  r.fire(def, tuningFor(id).kick, { seq: 7, burstIndex }, ads);
+  const ch = {};
+  for (const k of ['back', 'pitch', 'yaw', 'roll']) ch[k] = { peak: 0, sign: 0, under: 0, settled: 0 };
+  for (let i = 1; i <= 60; i++) {
+    r.update(1 / 60);
+    for (const k in ch) {
+      const c = ch[k];
+      const x = r[k];
+      if (Math.abs(x) > Math.abs(c.peak)) {
+        c.peak = x;
+        c.sign = Math.sign(x);
+      }
+    }
+  }
+  // Again, now that the direction of each peak is known: the swing past rest, and the settle time.
+  const s = createRecoil();
+  s.fire(def, tuningFor(id).kick, { seq: 7, burstIndex }, ads);
+  for (let i = 1; i <= 60; i++) {
+    s.update(1 / 60);
+    for (const k in ch) {
+      const c = ch[k];
+      const x = s[k] * c.sign;
+      if (x < 0) c.under = Math.max(c.under, -x);
+      if (Math.abs(s[k]) > 0.05 * Math.abs(c.peak)) c.settled = i / 60;
+    }
+  }
+  return ch;
+}
+
+test('recoil in the hands: a sharp kick and a near-critically damped return, no wobble; aimed it still moves the sight', () => {
+  const DEG = Math.PI / 180;
+  for (const id of ['kr7', 'vesper', 'warden', 'bulwark', 'p9', 'hammer', 'longbow']) {
+    const hip = kickOf(id, 0);
+    const ads = kickOf(id, 1);
+    for (const k of ['back', 'pitch', 'roll']) {
+      const c = hip[k];
+      // A return, not a ring: what swings past rest is a small share of the kick.
+      assert.ok(c.under <= 0.12 * Math.abs(c.peak) + 1e-9, `${id} ${k}: swings ${(100 * c.under / Math.abs(c.peak)).toFixed(0)}% past rest`);
+      // A rifle settles in about a quarter of a second; a heavier, softer gun (kick.stiff < 1) takes longer.
+      const limit = 0.3 / Math.min(1, tuningFor(id).kick.stiff) + 0.04;
+      assert.ok(c.settled <= limit, `${id} ${k}: settled after ${c.settled.toFixed(2)} s (limit ${limit.toFixed(2)})`);
+    }
+    // Aimed: the kick back along the bore stays (the sight grows and settles), the sight's bounce about half the hip's turn.
+    assert.ok(Math.abs(ads.back.peak) >= 0.75 * Math.abs(hip.back.peak), `${id}: aimed kick-back ${(ads.back.peak * 1000).toFixed(1)} mm vs ${(hip.back.peak * 1000).toFixed(1)} at the hip`);
+    const bounce = Math.abs(ads.pitch.peak) / Math.abs(hip.pitch.peak);
+    assert.ok(bounce > 0.4 && bounce < 0.65, `${id}: aimed, the sight bounces ${(100 * bounce).toFixed(0)}% of the hip's muzzle rise`);
+  }
+  // The rifle: about 3 cm back at the hip, 2.5 aimed; a sight bounce of a few tenths of a degree to a degree.
+  const hip = kickOf('kr7', 0);
+  const ads = kickOf('kr7', 1);
+  assert.ok(hip.back.peak > 0.025 && hip.back.peak < 0.036, `kr7 hip kick-back ${(hip.back.peak * 1000).toFixed(1)} mm`);
+  assert.ok(ads.back.peak > 0.02, `kr7 aimed kick-back ${(ads.back.peak * 1000).toFixed(1)} mm`);
+  assert.ok(ads.pitch.peak / DEG > 0.35 && ads.pitch.peak / DEG < 1.1, `kr7 aimed sight bounce ${(ads.pitch.peak / DEG).toFixed(2)} deg`);
 });

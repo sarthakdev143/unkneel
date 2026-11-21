@@ -183,6 +183,12 @@ const SPRINT_FOV_FROM = 5.1;
 const SPRINT_FOV_FULL = 6.3;
 const ADS_PUNCH = 0.5;
 /**
+ * The field of view jolts open per round by this many times the round's punch (a rifle at the hip about
+ * 1%, the Longbow about 7%): the blow of the stock read on screen without moving its centre (the aim rule).
+ * It settles at the punch's own rate, so it is all but gone when the next round of the weapon leaves.
+ */
+const FOV_PUNCH = 1.75;
+/**
  * Firing vibration: trauma per round per radian of the weapon's view punch, its ceilings and
  * decay. A rifle round (0.35 deg of punch) adds about 0.35 and the next one, 83 ms later, finds
  * 0.25 gone: automatic fire builds toward the cap within half a second and fades as fast.
@@ -299,7 +305,8 @@ export function createCameraFeel() {
       punchPitch.omega = fireInterval > 0 ? clamp(PUNCH_SETTLE / fireInterval, PUNCH_OMEGA_MIN, PUNCH_OMEGA_MAX) : PUNCH_OMEGA_MIN;
       punchPitch.punch(k);
       punchRoll.punch((hashToUnit(hash2(seed, 0x71)) < 0.5 ? -1 : 1) * k * 0.45);
-      punchFov.punch(k * 0.5);
+      punchFov.omega = punchPitch.omega;
+      punchFov.punch(k * FOV_PUNCH);
       // The gun's vibration through the body: a little trauma per round in its own layer, which
       // moves only roll and position (the aim rule), building under automatic fire to a cap,
       // softer on the sights.
