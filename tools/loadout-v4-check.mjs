@@ -18,7 +18,8 @@
 // - KEYS: arrows from Home to LOADOUT, arrows across the board, Enter equips, 1 / 2 / 3, Esc.
 // - PAD: the d-pad and B as core/input.js sends them (a keydown on the focused element), A as a
 //   click() on the focused button.
-// - An account (the viewer's level-16 fixture): the tabs switch kits, an owned Finish is worn.
+// - An account (the viewer's level-16 fixture): the tabs switch kits, an owned Finish is worn; a guest
+//   at level 6 (the viewer) wears Sand and opens its second loadout, as the live game's guests now can.
 // --shots writes the screenshots (1366 x 768, 1920 x 1080, 844 x 390, 390 x 844 and the states).
 // Prints PASS / FAIL lines and the clicks of each path; exits 1 on a failure.
 import fs from 'node:fs';
@@ -261,41 +262,148 @@ if (!flag('death-only')) {
 }
 if (flag('death')) {
   // A real match against bots, the local player driven into fights (botplay) so it dies soon. Each
-  // death is one try: the death card's "Change loadout", then a primary other than the one in use, at
-  // most 2 clicks; the respawn then comes while the board is open, and the board must still be there
-  // (the change applies at the next spawn); ‹ BACK returns to play for the next death. Every try must
-  // pass (--death-tries, 10). The video is the first try.
+  // death is one try: the death card's door to the board, then a primary other than the one in use;
+  // the respawn then comes while the board is open, and the board must still be there (the change
+  // applies at the next spawn); ‹ BACK returns to play (and takes the mouse back, as for a player) for
+  // the next death. Every try must pass (--death-tries, 10). The door is the one a player has in that
+  // state: with a free cursor the card's "Change loadout" button (2 clicks in all); with the mouse
+  // captured the click goes to the game, not the button, so the [L] the button shows (1 key, 1 click).
+  // The video is the first try.
   const tries = Number(opt('death-tries') || 10);
   const { page, close, stopRec } = await fresh([1366, 768], false, 'path-4-death-card');
-  await page.goto(`${base}/?autoplay=1&botplay=1&map=testrange&bots=9&mute=1&quality=low`);
+  const matchUrl = `${base}/?autoplay=1&botplay=1&map=testrange&bots=9&mute=1&quality=low`;
+  await page.goto(matchUrl);
   await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'live', null, { timeout: 180000 }).catch(() => {});
   await page.__rec?.();
+  // What happened in each try, for the log: the panels, the app states, the deaths and spawns.
+  const watch = () => page.evaluate(() => {
+    const ev = window.__bl.ctx.events;
+    const t0 = performance.now();
+    window.__lv4 = [];
+    const say = (n, s) => window.__lv4.push(`${((performance.now() - t0) / 1000).toFixed(1)}s ${n}${s ? ` ${s}` : ''}`);
+    ev.on('ui:panelchanged', (p) => say('panel', String(p.panel)));
+    ev.on('app:state', (p) => say('state', `${p.prev}>${p.state}`));
+    ev.on('local:died', () => say('died'));
+    // Every spawn must carry the primary chosen last before it (a pick that lands after a respawn is
+    // the one after that: "Applies at next spawn").
+    window.__lv4want = '';
+    window.__lv4spawns = [];
+    ev.on('ui:setloadout', (p) => {
+      window.__lv4want = p.loadout?.primary || '';
+      say('picked', window.__lv4want);
+    });
+    ev.on('local:spawned', (p) => {
+      say('spawned', p.loadout?.primary);
+      if (window.__lv4want) window.__lv4spawns.push({ got: p.loadout?.primary, want: window.__lv4want });
+    });
+    ev.on('match:end', () => say('match end'));
+  });
+  await watch();
+  const drain = () => page.evaluate(() => window.__lv4.splice(0).join(', '));
+  // The spawns checked so far, kept across a new match (a match ends after a few minutes: the tries go on in the next).
+  const spawnsSeen = [];
+  const takeSpawns = async () => spawnsSeen.push(...(await page.evaluate(() => window.__lv4spawns.splice(0))));
+  let matches = 1;
   let passed = 0;
   let kept = 0;
   let maxClicks = 0;
   let attempts = 0;
+  let byClick = 0;
+  let byKey = 0;
   for (; attempts < tries; attempts++) {
-    const died = await page.waitForFunction(() => document.querySelector('.hud-death.is-on .hud-death__loadout'), null, { timeout: 180000, polling: 100 }).then(() => true, () => false);
-    if (!died) break;
-    const diedAt = Date.now() / 1000;
-    const target = (await kit(page)).primary === 'longbow' ? 'hammer' : 'longbow';
-    const m = mouse(page, true);
-    let ok = false;
-    try {
-      await m.click('.hud-death__loadout');
-      await page.waitForSelector(`.sh-card[data-id="${target}"]`, { state: 'visible', timeout: 5000 });
-      await m.click(`.sh-card[data-id="${target}"]`);
-      ok = (await kit(page)).primary === target;
-    } catch {
-      ok = false;
+    // One round trip finds the death card (or the end of the match) and all the click needs: the
+    // machine is loaded (the game, the recorder, other builds), and the death lasts only 4 s.
+    const next = await page
+      .waitForFunction(
+        () => {
+          if (window.__bl.ctx.app.getState() === 'postmatch') return { k: 'over' };
+          const b = document.querySelector('.hud-death.is-on .hud-death__loadout');
+          if (!b) return null;
+          const r = b.getBoundingClientRect();
+          const x = r.left + r.width / 2;
+          const y = r.top + r.height / 2;
+          const at = document.elementFromPoint(x, y);
+          const l = window.__bl.ctx.game.getLoadout?.() || window.__bl.ctx.settings.get('loadout');
+          return { k: 'dead', x, y, top: !!at && (at === b || b.contains(at)), captured: !!document.pointerLockElement, primary: l.primary };
+        },
+        null,
+        { timeout: 180000, polling: 100 },
+      )
+      .then((h) => h.jsonValue(), () => null);
+    if (next && next.k === 'over' && matches < 4) {
+      // The match ended: a new one (not a try).
+      await takeSpawns();
+      console.log(`match ${matches} ended (${await drain()}); a new match`);
+      matches++;
+      await page.goto(matchUrl);
+      await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'live', null, { timeout: 180000 }).catch(() => {});
+      await watch();
+      attempts--;
+      continue;
     }
-    maxClicks = Math.max(maxClicks, m.clicks);
+    if (!next || next.k !== 'dead') {
+      console.log(`try ${attempts + 1}: no death within 180 s (${await drain()})`);
+      break;
+    }
+    const diedAt = Date.now() / 1000;
+    const target = next.primary === 'longbow' ? 'hammer' : 'longbow';
+    const captured = next.captured;
+    const card = `.sh-card[data-id="${target}"]`;
+    // The card's centre once it is up and the topmost thing there (a real pointer click lands on it).
+    const cardAt = (ms) =>
+      page
+        .waitForFunction(
+          (sel) => {
+            const c = document.querySelector(sel);
+            const r = c && c.getBoundingClientRect();
+            if (!r || !(r.width > 0)) return null;
+            const x = r.left + r.width / 2;
+            const y = r.top + r.height / 2;
+            const at = document.elementFromPoint(x, y);
+            return at && (at === c || c.contains(at)) ? { x, y } : null;
+          },
+          card,
+          { timeout: ms, polling: 50 },
+        )
+        .then((h) => h.jsonValue(), () => null);
+    let clicks = 0;
+    let ok = false;
+    let opened = false;
+    let door = '';
+    let why = '';
+    try {
+      if (!captured) {
+        door = 'the button';
+        if (!next.top) throw new Error('the button: something else is on top of it');
+        clicks++;
+        await page.mouse.click(next.x, next.y);
+      } else {
+        // Captured: a click on the button would go to the game. The card says [L].
+        door = '[L]';
+        await page.keyboard.press('KeyL');
+      }
+      const at = await cardAt(captured ? 3000 : 5000);
+      opened = !!at;
+      if (at) {
+        clicks++;
+        await page.mouse.click(at.x, at.y);
+        ok = (await kit(page)).primary === target;
+      }
+    } catch (e) {
+      why = String(e.message || e).split('\n')[0].slice(0, 140);
+    }
+    if (door === '[L]') byKey++;
+    else {
+      byClick++;
+      maxClicks = Math.max(maxClicks, clicks);
+    }
     // The respawn comes (4 s after the death) with the board open: it must stay.
     await page.waitForFunction(() => window.__bl.ctx.game.getLocalView?.()?.alive === true, null, { timeout: 15000 }).catch(() => {});
     await sleep(800);
     const open = (await panel(page)) === 'loadout';
     if (open) kept++;
-    if (ok && m.clicks <= 2) passed++;
+    if (opened && ok && open && (door === '[L]' ? clicks === 1 : clicks <= 2)) passed++;
+    console.log(`try ${attempts + 1}: mouse ${captured ? 'captured' : 'free'}, by ${door}: board ${opened ? 'opened' : 'NOT opened'}, ${target} ${ok ? 'equipped' : 'NOT equipped'} (${clicks} clicks), board ${open ? 'open' : 'CLOSED'} after the respawn${why ? `; ${why}` : ''} [${await drain()}]`);
     if (attempts === 0) {
       await sleep(1200);
       await stopRec(diedAt - 1.5);
@@ -303,9 +411,14 @@ if (flag('death')) {
     if (open) await clickAt(page, '.sh-arsenal__back').catch(() => {});
     await sleep(600);
   }
-  counts.push(`from the death card: at most ${maxClicks} clicks; ${passed} of ${attempts} tries equipped the new primary; the board stayed open across ${kept} of ${attempts} respawns`);
-  check(`Path from the death card: ${tries} of ${tries} tries equip a new primary in at most 2 clicks`, attempts === tries && passed === tries, `${passed}/${attempts}`);
+  counts.push(`from the death card: ${passed} of ${attempts} tries opened the board, equipped a new primary and kept the board open across the respawn; ${byClick} by the button (at most ${maxClicks} clicks), ${byKey} by [L] with the mouse captured (1 key, 1 click)`);
+  check(`Path from the death card: ${tries} of ${tries} tries open the board, equip a new primary and keep the board open across the respawn`, attempts === tries && passed === tries, `${passed}/${attempts}`);
   check('Death card: the respawn never closed the board (the change applies at the next spawn)', attempts > 0 && kept === attempts, `${kept}/${attempts}`);
+  await takeSpawns();
+  const spawns = spawnsSeen;
+  const wrong = spawns.filter((x) => x.got !== x.want);
+  check('Death card: every spawn after a pick carries the primary picked last before it', spawns.length > 0 && wrong.length === 0, `${spawns.length - wrong.length}/${spawns.length}${wrong.length ? ` (${wrong.map((x) => `${x.got} for ${x.want}`).join(', ')})` : ''}`);
+  check('Death card with a free cursor: the button, then the card (at most 2 clicks)', byClick > 0 && maxClicks <= 2, `${byClick} tries, at most ${maxClicks}`);
   await close();
 }
 if (flag('paths-only') || flag('death-only')) {
@@ -461,6 +574,28 @@ if (flag('paths-only') || flag('death-only')) {
   check('Account: one click on an owned Finish wears it (framed, a check)', (await page.evaluate(() => document.querySelector('.sh-sw[data-id="sand"]').dataset.state)) === 'equipped', '');
   await shot(page, 'loadout-account-1366x768');
   check('Account: no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+  await page.close();
+}
+
+// ------------------------------------------- a guest at level 6 (the viewer) ---
+// The live game has no Google sign-in: every player is a guest. A guest wears the finishes and uses
+// the loadout tabs its level unlocked, as an account does (the server side: tests/server-accounts-*).
+{
+  const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(`${viewer}/dev/viewer.html?asset=ui:loadout:guest`);
+  await page.waitForFunction(() => window.__viewer?.ready || window.__viewer?.error, null, { timeout: 120000 });
+  await sleep(1500);
+  check('Guest: no "need an account" anywhere on the board', !/need an account/i.test(await text(page, '.sh-arsenal')), '');
+  await clickAt(page, '.sh-sw[data-id="sand"]');
+  await sleep(500);
+  check('Guest (level 6): one click wears Sand (level 3)', (await page.evaluate(() => document.querySelector('.sh-sw[data-id="sand"]').dataset.state)) === 'equipped', '');
+  await clickAt(page, '.sh-tab[data-slot="1"]');
+  await sleep(500);
+  check('Guest (level 6): one click opens its second loadout (CQB, the Vesper-9 lit)', (await page.evaluate(() => document.querySelector('.sh-tab[data-slot="1"]').getAttribute('aria-selected'))) === 'true' && (await page.evaluate(() => document.querySelector('.sh-card[data-id="vesper"]').classList.contains('is-on'))), '');
+  await shot(page, 'loadout-guest-level6-1366x768');
+  check('Guest: no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   await page.close();
 }
 
