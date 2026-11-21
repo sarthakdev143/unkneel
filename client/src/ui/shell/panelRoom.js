@@ -8,12 +8,13 @@
 import './challenges.css';
 import { EV } from '../../../../shared/events.js';
 import { ROOM_CODE_LENGTH } from '../../../../shared/constants.js';
-import { sanitizeName, normalizeRoomCode } from '../../../../shared/protocol.js';
+import { normalizeRoomCode } from '../../../../shared/protocol.js';
 import { h, setClass, focusEl } from './dom.js';
 import { textField } from './controls.js';
 import { dialog } from './frame.js';
 import { uiIcon } from './iconSet.js';
-import { cleanRoomCode, defaultCallsign } from './model.js';
+import { cleanRoomCode } from './model.js';
+import { claimCallsign } from './callsign.js';
 import { armClick } from './menuNav.js';
 import { createMenuJoinFeedback } from './menuJoin.js';
 
@@ -23,13 +24,8 @@ export function createRoomPanel(ctx, shell) {
   let pendingUntil = 0;
   let stateKey = '';
 
-  /** The name a room request goes out with: the saved callsign, the profile's, else a new one (saved). */
-  function name() {
-    const known = sanitizeName(ctx.settings.get('callsign') || '') || sanitizeName(ctx.game?.getProfile?.()?.name || '');
-    const use = known || defaultCallsign();
-    if (use !== ctx.settings.get('callsign')) ctx.events.emit(EV.UI_SET_SETTING, { key: 'callsign', value: use });
-    return use;
-  }
+  /** The name a room request goes out with (callsign.js): the one Home's chip shows, saved. */
+  const name = () => claimCallsign(ctx);
 
   const create = h('button.sh-fill.sh-room__create', { type: 'button', data: { id: 'create', sound: 'confirm' } }, [h('span.sh-fill__label', { text: 'Create room' })]);
   armClick(create, () => {

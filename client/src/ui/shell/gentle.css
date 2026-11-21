@@ -236,6 +236,16 @@
   text-transform: uppercase;
   color: var(--g-ink-3);
 }
+/* The licences: a quiet link in the same line, brass when it is pointed at or focused. */
+.sh-gentle__licences {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.sh-gentle__licences:hover,
+.sh-gentle__licences:focus-visible {
+  color: var(--g-accent);
+}
 /* Armed (one more press resets): it says so in brass. */
 .sh-gentle__item--quiet.is-armed,
 .sh-gentle__item--quiet.is-armed:focus {

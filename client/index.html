@@ -259,10 +259,14 @@
               remove();
             }, 440);
           };
-          // A script or a style sheet of the game that cannot load: nothing would ever start.
+          // A script or a style sheet of the game's own that cannot load: nothing would ever start.
+          // Another origin's (a portal SDK, Google sign-in, a font sheet) an ad blocker may stop: the
+          // game boots without it, so it is never a failure.
+          var own = function (url) { return typeof url === 'string' && url.indexOf(location.origin + '/') === 0; };
           window.addEventListener('error', function (e) {
             var t = e.target;
-            if (t && (t.tagName === 'SCRIPT' || (t.tagName === 'LINK' && /stylesheet|modulepreload/.test(t.rel)))) window.__bootFail();
+            if (!t) return;
+            if ((t.tagName === 'SCRIPT' && own(t.src)) || (t.tagName === 'LINK' && /stylesheet|modulepreload/.test(t.rel) && own(t.href))) window.__bootFail();
           }, true);
           window.addEventListener('vite:preloadError', function () { window.__bootFail(); });
         })();

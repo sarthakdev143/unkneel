@@ -24,7 +24,8 @@ import { WEAPONS } from '../../../../shared/weapons.js';
 import { sanitizeLoadout } from '../../../../shared/loadouts.js';
 import { h, setText, setClass, focusEl } from './dom.js';
 import { uiIcon } from './iconSet.js';
-import { netStatusView, refreshHintDue, practiceUrl, defaultCallsign, levelTrack, homeStatus, dailyLeft, formatClock } from './model.js';
+import { netStatusView, refreshHintDue, practiceUrl, levelTrack, homeStatus, dailyLeft, formatClock } from './model.js';
+import { playerCallsign, claimCallsign } from './callsign.js';
 import { armClick } from './menuNav.js';
 import { createLivingPlate, menuFlyover, coversFlyover } from './livingPlate.js';
 import { REFRESH_HINT } from './copy.js';
@@ -61,21 +62,13 @@ export function createMenuScreen(ctx, shell) {
   let statusKey = '';
   let clockAt = 0;
   let shownAt = 0;
-  /** A name for this visit while the player has none: shown in the chip, saved only when it is used. */
-  const sessionName = defaultCallsign();
   /** True while show() parked the focus on a tile because PLAY waited for the server. */
   let focusFallback = false;
 
-  /** The callsign the game uses: the saved one, the profile's, else this visit's generated one. */
-  function currentName() {
-    return sanitizeName(ctx.settings.get('callsign') || '') || sanitizeName(ctx.game?.getProfile?.()?.name || '') || sessionName;
-  }
+  /** The callsign the game uses (callsign.js): the saved one, the profile's, else this visit's one. */
+  const currentName = () => playerCallsign(ctx);
   /** A room request needs a saved name: a nameless player keeps the one the chip showed. */
-  function nameToUse() {
-    const name = currentName();
-    if (name !== ctx.settings.get('callsign')) emit(EV.UI_SET_SETTING, { key: 'callsign', value: name });
-    return name;
-  }
+  const nameToUse = () => claimCallsign(ctx);
 
   // -------------------------------------------------------------- PLAY ---
   const playLabel = h('span.sh-fill__label', { text: 'Play' });

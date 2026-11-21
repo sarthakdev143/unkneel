@@ -76,7 +76,7 @@ function runController({ reduced = false } = {}) {
     document,
     performance: { now: () => clock },
     matchMedia: window.matchMedia,
-    location: { reload() {} },
+    location: { origin: 'https://unkneel.test', search: '', reload() {} },
     Image: class {
       set src(v) {
         this._src = v;
@@ -135,7 +135,7 @@ test('slow, failed, ready: one honest line after 8 s; Couldn\'t load and RETRY; 
   assert.equal(typeof s.els['boot-retry'].onclick, 'function', 'RETRY reloads');
   // A script that cannot load is a failure too.
   const t = runController();
-  t.listeners.error({ target: { tagName: 'SCRIPT' } });
+  t.listeners.error({ target: { tagName: 'SCRIPT', src: 'https://unkneel.test/assets/index-3f2a.js' } });
   assert.equal(t.els['boot-fail'].hidden, false);
   // Ready: the mark glides to Home's (transform only), the picture hands over, the splash goes.
   const r = runController();
@@ -169,4 +169,23 @@ test('a failure shown too soon never strands a game that boots: the landing stil
   s.window.__bootLand(home);
   s.tick(450);
   assert.equal(s.removed(), true, 'the game is up: the splash goes');
+});
+
+test('only the game\'s own files fail the boot: a portal SDK or a font sheet blocked by an ad blocker never does', () => {
+  const failed = (r) => r.els['boot-fail']?.hidden === false && r.els['boot-splash'].classList.contains('is-failed');
+  const s = runController();
+  // Another origin's script (CrazyGames, Poki, Google sign-in) and style sheet: the game boots without them.
+  s.listeners.error({ target: { tagName: 'SCRIPT', src: 'https://sdk.crazygames.com/crazygames-sdk-v3.js' } });
+  s.listeners.error({ target: { tagName: 'SCRIPT', src: 'https://game-cdn.poki.com/scripts/v2/poki-sdk.js' } });
+  s.listeners.error({ target: { tagName: 'LINK', rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Archivo' } });
+  // An image or a sound of the game is not a boot step either.
+  s.listeners.error({ target: { tagName: 'IMG', src: 'https://unkneel.test/art/menu.webp' } });
+  assert.equal(failed(s), false, 'still booting');
+  // The game's own module preload or style sheet is.
+  const t = runController();
+  t.listeners.error({ target: { tagName: 'LINK', rel: 'modulepreload', href: 'https://unkneel.test/assets/three-91ab.js' } });
+  assert.equal(failed(t), true);
+  const u = runController();
+  u.listeners.error({ target: { tagName: 'LINK', rel: 'stylesheet', href: 'https://unkneel.test/assets/index-77c1.css' } });
+  assert.equal(failed(u), true);
 });

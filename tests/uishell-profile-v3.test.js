@@ -24,6 +24,7 @@ const mod = canStubCss
   ? {
       profile: await import('../client/src/ui/shell/panelProfile.js'),
       keys: await import('../client/src/ui/shell/keys.js'),
+      shell: await import('../client/src/ui/shell/index.js'),
       fixtures: await import('../client/src/ui/shell/dev/fixtures.js'),
     }
   : null;
@@ -41,7 +42,15 @@ async function withProfile({ profile = { level: 37, frac: 0.35, equipped: { camo
   let closed = 0;
   const panel = mod.profile.createProfilePanel(ctx, { closePanel: () => closed++, openPanel: (p) => opened.push(p), toast() {} });
   dom.doc.body.append(panel.el);
-  const keys = mod.keys.createKeys({ roots: [panel.el], scope: () => panel.el, onEscape: () => panel.onEscape?.() || false, onMove() {} });
+  // Esc goes the shell's own way (index.js escapePanel): the panel first, else the shell closes it,
+  // which hides it and takes the focus out of it (inert, then gone), as a browser blurs the field.
+  const closeByShell = () => {
+    closed++;
+    panel.hide();
+    const at = dom.doc.activeElement;
+    if (at && panel.el.contains(at)) at.blur();
+  };
+  const keys = mod.keys.createKeys({ roots: [panel.el], scope: () => panel.el, onEscape: (e) => mod.shell.escapePanel(panel, e, closeByShell), onMove() {} });
   keys.setActive(true);
   const q = (sel) => panel.el.querySelector(sel);
   try {
@@ -256,4 +265,24 @@ test('profile v3 sheet: no plates, no teal, no glass; four sizes; one scrolling 
   const sizes = new Set([...(sheet + css('client/src/ui/shell/v3.css')).matchAll(/font-size:\s*([^;]+);/g)].map((m) => m[1].trim()));
   assert.ok(sizes.size <= 4, [...sizes].join(', '));
   assert.match(sheet, /@media \(max-width: 999px\)\s*\{\s*\.sh-modal\.sh-prof\s*\{[^}]*overflow-y:\s*auto/);
+});
+
+test('profile v4: Esc in the callsign field (the shell\'s own Esc) drops the edit and keeps the old name; only the next Esc closes Profile', opts, async () => {
+  await withProfile({}, async ({ dom, q, sent, closed }) => {
+    const field = q('.sh-prof__namefield');
+    q('.sh-prof__rename').focus();
+    dom.press('Enter');
+    assert.ok(dom.doc.activeElement === field);
+    field.value = 'Raven';
+    field.fire('input');
+    dom.press('Escape');
+    assert.deepEqual(sent, [], 'nothing saved');
+    assert.equal(closed(), 0, 'Profile stays open');
+    assert.equal(shown(field), false, 'the field is gone');
+    assert.equal(textOf(q('.sh-prof__callsign')), 'Vik', 'the old name');
+    assert.ok(dom.doc.activeElement === q('.sh-prof__rename'), 'the focus back on the line');
+    dom.press('Escape');
+    assert.equal(closed(), 1, 'the next Esc closes Profile');
+    assert.deepEqual(sent, [], 'and still saves nothing');
+  });
 });

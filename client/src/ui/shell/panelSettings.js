@@ -10,6 +10,7 @@
 
 import { EV } from '../../../../shared/events.js';
 import { TEAM_NAMES, isTeamMode, GAME_VERSION } from '../../../../shared/constants.js';
+import { LICENSES_PAGE } from './licenses.js';
 import { CROSSHAIR_KEYS, CROSSHAIR_COLORS, readCrosshair, encodeCrosshair, crosshairColorHex } from '../../../../shared/crosshair.js';
 import { hudSizeScale } from '../../../../shared/hudSize.js';
 import { WEAPONS } from '../../../../shared/weapons.js';
@@ -96,7 +97,9 @@ export function createSettingsPanel(ctx, shell) {
     if (document.activeElement !== controlsItem) focusEl(controlsItem);
   });
   // The version lives here, not on Home: one quiet line at the foot of the list.
-  const about = h('p.sh-gentle__about.sh-num', { text: `About · v${GAME_VERSION}` });
+  // The licences of what the game bundles (the icons, the fonts): a page the build writes (licenses.js).
+  const licences = h('a.sh-gentle__licences', { href: LICENSES_PAGE, target: '_blank', rel: 'noopener noreferrer', text: 'Licences' });
+  const about = h('p.sh-gentle__about.sh-num', null, [`About · v${GAME_VERSION} · `, licences]);
   const menu = h('nav.sh-gentle__menu', { 'aria-label': 'Settings categories' }, [...items, controlsItem, h('hr.sh-gentle__rule'), resetItem, resetWhy, about]);
   const menuLevel = h('div.sh-gentle__level--scroll', { data: { level: 'menu' } }, [menu]);
   keepInView(menuLevel);

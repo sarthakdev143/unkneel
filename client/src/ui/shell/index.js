@@ -63,6 +63,18 @@ const PAUSE_ESC_GUARD_MS = 150;
 /** --bl-dur-base: a hidden view leaves the DOM this long after `hide` (CONTRACT 10.4). */
 const LEAVE_MS = 180;
 
+/**
+ * Esc over an open panel (CONTRACT 9.12): the panel takes it first when it is in the middle of
+ * something (a page, a field being edited, Controls waiting for a key); a held Esc's auto-repeat is
+ * swallowed; else the panel closes. @returns {boolean} consumed
+ */
+export function escapePanel(panel, e, close) {
+  if (panel?.onEscape?.()) return true;
+  if (e && e.repeat) return true;
+  close();
+  return true;
+}
+
 export function createShell() {
   let ctx = null;
   const screens = {};
@@ -278,13 +290,11 @@ export function createShell() {
     if (stack.length > 0) {
       // Some browsers also deliver the Esc that released the pointer lock (CONTRACT 9.12).
       if (top() === 'pause' && performance.now() - pauseOpenedAt < PAUSE_ESC_GUARD_MS) return true;
-      // A panel in the middle of something (the Controls panel waiting for a key) takes the Esc itself.
-      if (panels[top()]?.onEscape?.()) return true;
       // A held Esc: its first press opened (or closed) a panel; the auto-repeat must not close the next one.
-      if (e && e.repeat) return true;
-      sounds.play('back');
-      closePanel(true);
-      return true;
+      return escapePanel(panels[top()], e, () => {
+        sounds.play('back');
+        closePanel(true);
+      });
     }
     return !!screen?.onEscape?.();
   }

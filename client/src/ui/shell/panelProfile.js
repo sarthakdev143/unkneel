@@ -17,6 +17,7 @@ import { requestSound, textField } from './controls.js';
 import { ground } from './frame.js';
 import { line, foot, bar, keepInView } from './v3.js';
 import { careerRows, unlockState, inviteView, inviteTarget, shareLinks, levelTrack, formatXp, callsignEditInvalid, PANEL_PLATES } from './model.js';
+import { playerCallsign } from './callsign.js';
 import { challengeCard, unlockTile } from './progressKit.js';
 import { SUPPORT_LINK, SUPPORT_NOTE, supportLine, CALLSIGN_HELP } from './copy.js';
 
@@ -365,9 +366,9 @@ export function createProfilePanel(ctx, shell) {
   // Right or Enter on Unlocks or Invite goes into the page; in Unlocks Left / Right walk the kinds
   // and Down goes into the tiles, four to a row; in Invite the arrows move between Copy and the share
   // buttons; Left at a page's left edge, Up from the kinds and Esc (a pad's B) come back to the line.
-  /** The name the game plays under: the saved callsign, else the profile's. */
+  /** The name the game plays under (callsign.js): the saved callsign, the profile's, else the visit's. */
   function shownName() {
-    return sanitizeName(ctx.settings.get('callsign') || '') || ctx.game?.getProfile?.()?.name || 'Operator';
+    return playerCallsign(ctx);
   }
   function menuLines() {
     return [...menu.querySelectorAll('button')].filter((b) => !b.hidden && !b.disabled);
@@ -457,12 +458,21 @@ export function createProfilePanel(ctx, shell) {
       showPage('career');
       paint(true);
     },
-    hide() {},
+    hide() {
+      // A Profile closed under an edit drops it: only Enter (or leaving the field) saves a name.
+      if (editing) endEdit(false);
+    },
     update() {
       paint(false);
     },
-    /** Esc (a pad's B) inside a page comes back to its line; on the menu the shell closes the page. */
+    /** Esc (a pad's B) in the callsign field drops the edit (the old name stays); inside a page it comes
+     * back to its line; on the menu the shell closes the page. */
     onEscape() {
+      if (editing) {
+        requestSound(el, 'back');
+        endEdit();
+        return true;
+      }
       const at = document.activeElement;
       if (!at || !pageBox.contains(at)) return false;
       requestSound(el, 'back');

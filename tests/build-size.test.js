@@ -269,3 +269,16 @@ test('soldier preload hrefs in the built index.html are the urls the loader requ
   assert.deepEqual([...preloads].sort(), [...requested].sort());
   assert.equal(soldierPreloadHrefs(html, '?classicsoldier=1').length, 0, '?classicsoldier=1 preloads nothing');
 });
+
+test('the build ships the licences of what it bundles (Phosphor, Archivo, Barlow Condensed) under licenses/, with a page that links them', async () => {
+  const { LICENSES } = await import('../client/src/ui/shell/licenses.js');
+  assert.deepEqual(LICENSES.map((l) => l.file).sort(), ['archivo-OFL.txt', 'barlow-condensed-OFL.txt', 'phosphor-icons-MIT.txt']);
+  const index = await readFile(join(DIST, 'licenses', 'index.html'), 'utf8');
+  for (const l of LICENSES) {
+    const shipped = await readFile(join(DIST, 'licenses', l.file), 'utf8');
+    const source = await readFile(fileURLToPath(new URL(`../${l.source}`, import.meta.url)), 'utf8');
+    assert.equal(shipped, source, `${l.file} is the licence beside the source`);
+    assert.ok(index.includes(`href="${l.file}"`), `the page links ${l.file}`);
+    assert.ok(index.includes(l.name), `and names ${l.name}`);
+  }
+});

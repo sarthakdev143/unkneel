@@ -29,6 +29,7 @@ const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not availab
 const mod = canStubCss
   ? {
       menu: await import('../client/src/ui/shell/screenMenu.js'),
+      callsign: await import('../client/src/ui/shell/callsign.js'),
       lobby: await import('../client/src/ui/shell/screenLobby.js'),
       roster: await import('../client/src/ui/shell/lobbyRoster.js'),
       keys: await import('../client/src/ui/shell/keys.js'),
@@ -517,6 +518,7 @@ test('home v4: a nameless player sees a generated callsign in the chip; it is sa
   await withScreen(homeV4({ callsign: '', profile: null }), ({ screen, dom, sent }) => {
     const shown = textOf(one(item(screen, 'profile'), 'sh-home__name'));
     assert.match(shown, /^Operator-\d{4}$/, 'the chip shows a callsign');
+    assert.equal(shown, mod.callsign.visitCallsign(), 'the visit\'s one generated name (callsign.js)');
     assert.equal(sent.length, 0, 'nothing is saved at show');
     item(screen, 'play').focus();
     dom.press('Enter');

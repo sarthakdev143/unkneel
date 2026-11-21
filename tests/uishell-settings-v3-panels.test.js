@@ -570,7 +570,14 @@ test('settings (v4): CONTROLS is a line of Settings after the categories (Home h
   assert.equal(active(), 'reset', 'then the reset');
   const about = panel.el.querySelector('.sh-gentle__about');
   assert.ok(about, 'an About line');
-  assert.match(about.textContent, /^About · v\d+\.\d+\.\d+$/);
+  assert.match(about.textContent, /^About · v\d+\.\d+\.\d+ · Licences$/);
+  // The licences of what the game bundles (the icons, the fonts), served beside the game.
+  const link = about.querySelector('a');
+  assert.ok(link, 'a link to the licences');
+  assert.equal(link.textContent, 'Licences');
+  assert.equal(link.getAttribute('href'), 'licenses/index.html', 'page-relative (a portal serves the game under a path)');
+  assert.equal(link.getAttribute('target'), '_blank');
+  assert.match(link.getAttribute('rel') || '', /noopener/);
   panel.hide();
   panel.dispose();
 });

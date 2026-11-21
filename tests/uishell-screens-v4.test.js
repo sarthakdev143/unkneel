@@ -146,6 +146,7 @@ test('Private room dialog: CREATE ROOM (its one filled button) and a code with J
 
 test('Private room dialog: a short code says the rule; a refusal is marked and toasted; a nameless player gets a callsign that is saved', opts, async () => {
   const { createRoomPanel } = await import('../client/src/ui/shell/panelRoom.js');
+  const { visitCallsign } = await import('../client/src/ui/shell/callsign.js');
   await withPanel(createRoomPanel, {}, ({ q, panel, toasts, dom, events, sent }) => {
     const code = q('.sh-room__code');
     code.value = 'k7m';
@@ -173,6 +174,21 @@ test('Private room dialog: a short code says the rule; a refusal is marked and t
     assert.equal(set[0], EV.UI_SET_SETTING);
     assert.match(set[1].value, /^Operator-\d{4}$/);
     assert.deepEqual(create, [EV.UI_CREATE_ROOM, { name: set[1].value }]);
+    assert.equal(set[1].value, visitCallsign(), 'the name Home\'s chip shows, never a second one');
+  });
+});
+
+test('a nameless player has one generated callsign a visit: Home\'s chip, the Private room and Profile all use it', opts, async () => {
+  const { visitCallsign } = await import('../client/src/ui/shell/callsign.js');
+  const { createProfilePanel } = await import('../client/src/ui/shell/panelProfile.js');
+  const name = visitCallsign();
+  assert.match(name, /^Operator-\d{4}$/);
+  assert.equal(visitCallsign(), name, 'the same name every time it is asked for');
+  // Home's chip shows it (uishell-home-lobby-v3) and the Private room saves it (the test above).
+  await withPanel(createProfilePanel, { profile: null }, ({ panel, store }) => {
+    store.callsign = '';
+    panel.show();
+    assert.equal(textOf(panel.el.querySelector('.sh-prof__callsign')), name, 'Profile names the player the same');
   });
 });
 
