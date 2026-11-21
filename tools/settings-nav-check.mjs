@@ -255,8 +255,9 @@ await open('settings');
 await page.locator('.sh-gentle__item[data-id="graphics"]').click();
 await sleep(250);
 check('MOUSE: a click opens Graphics', (await active()) === 'quality', await active());
-await page.locator('[data-key="quality"] .sh-gentle__opt', { hasText: 'Ultra' }).click();
-check('MOUSE: a click on an option word picks it', (await setting('quality')) === 'ultra', await setting('quality'));
+// Low, not Ultra: Ultra rebuilds the menu's materials at once (about 8 s on the HD 4000, materials/library.js ensure).
+await page.locator('[data-key="quality"] .sh-gentle__opt', { hasText: 'Low' }).click();
+check('MOUSE: a click on an option word picks it', (await setting('quality')) === 'low', await setting('quality'));
 await page.locator('[data-key="quality"] .sh-gentle__reset').click();
 check('MOUSE: the reset mark puts it back', (await setting('quality')) === 'auto', await setting('quality'));
 const track = await page.locator('[data-key="fov"] .sh-gentle__sl').boundingBox();

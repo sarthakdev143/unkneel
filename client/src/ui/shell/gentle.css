@@ -139,7 +139,22 @@
 .sh-gentle__tip.is-new {
   animation: sh-gentle-in var(--bl-dur-slow) var(--bl-ease);
 }
+/* The same fade under a second name: swapping names replays it without a forced layout (gentle.js). */
+.sh-gentle__head.is-new2,
+.sh-gentle__tip.is-new2 {
+  animation: sh-gentle-in2 var(--bl-dur-slow) var(--bl-ease);
+}
 @keyframes sh-gentle-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, calc(4 * var(--u)), 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes sh-gentle-in2 {
   from {
     opacity: 0;
     transform: translate3d(0, calc(4 * var(--u)), 0);
@@ -345,6 +360,10 @@
   display: block;
   width: 100%;
   padding: 0 0 0 calc(18 * var(--u));
+  /* A row out of the window's view is neither laid out nor drawn until it scrolls in (the first open
+     of a long category, Crosshair or the key list, does only what shows). */
+  content-visibility: auto;
+  contain-intrinsic-size: auto calc(46 * var(--u));
 }
 .sh-gentle__row.is-sub {
   padding-left: calc(34 * var(--u));
@@ -514,12 +533,23 @@
   line-height: var(--bl-leading-line);
   font-variant-numeric: tabular-nums;
   text-transform: none;
+  position: relative;
   color: var(--g-ink);
   cursor: text;
-  box-shadow: inset 0 -1px 0 var(--g-rule-2);
 }
-.sh-gentle__val:hover {
-  box-shadow: inset 0 -1px 0 var(--g-ink-2);
+/* Its underline is a plain 1 px line (an inset box-shadow costs the HD 4000 a 60-70 ms GPU program
+   compile the first time one is drawn: tests/uishell-settings-v3 "GPU-cheap drawing"). */
+.sh-gentle__val::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: var(--g-rule-2);
+}
+.sh-gentle__val:hover::after {
+  background: var(--g-ink-2);
 }
 .sh-gentle__val.is-typing {
   visibility: hidden;
@@ -531,10 +561,9 @@
   box-sizing: border-box;
   margin: 0;
   padding: 0 calc(4 * var(--u));
-  border: 0;
+  border: 1px solid var(--g-accent);
   border-radius: 0;
   background: rgba(7, 8, 9, 0.92);
-  box-shadow: inset 0 0 0 1px var(--g-accent);
   color: var(--g-ink);
   text-align: right;
   font-family: var(--bl-font-body);
@@ -557,7 +586,7 @@
   color: var(--g-ink);
 }
 .sh-gentle__valfield.is-invalid {
-  box-shadow: inset 0 0 0 1px var(--g-foe);
+  border-color: var(--g-foe);
 }
 /* The reset mark: in place on every row (so nothing moves), shown only while the row is away from
    its default; a click puts it back. */
@@ -660,15 +689,20 @@
   position: relative;
   isolation: isolate;
 }
+/* The hairline and the notch's diagonal are five plain background lines (no clip, no inset shadow:
+   both cost the HD 4000 a new GPU program the first time; plain lines and gradients are already warm). */
 .sh-gentle__tile::before,
 .sh-gentle__key::before {
   content: '';
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: linear-gradient(to bottom right, transparent calc(50% - 0.75px), var(--g-line) calc(50% - 0.75px), var(--g-line) calc(50% + 0.75px), transparent calc(50% + 0.75px)) 0 0 / var(--g-notch) var(--g-notch) no-repeat;
-  box-shadow: inset 0 0 0 1px var(--g-line);
-  clip-path: polygon(var(--g-notch) 0, 100% 0, 100% 100%, 0 100%, 0 var(--g-notch));
+  background:
+    linear-gradient(to bottom right, transparent calc(50% - 0.75px), var(--g-line) calc(50% - 0.75px), var(--g-line) calc(50% + 0.75px), transparent calc(50% + 0.75px)) 0 0 / var(--g-notch) var(--g-notch) no-repeat,
+    linear-gradient(var(--g-line), var(--g-line)) var(--g-notch) 0 / calc(100% - var(--g-notch)) 1px no-repeat,
+    linear-gradient(var(--g-line), var(--g-line)) 0 var(--g-notch) / 1px calc(100% - var(--g-notch)) no-repeat,
+    linear-gradient(var(--g-line), var(--g-line)) 100% 0 / 1px 100% no-repeat,
+    linear-gradient(var(--g-line), var(--g-line)) 0 100% / 100% 1px no-repeat;
   pointer-events: none;
 }
 .sh-gentle__tile::after {
@@ -678,8 +712,7 @@
   left: 0;
   width: var(--g-notch);
   height: var(--g-notch);
-  background: var(--g-accent);
-  clip-path: polygon(0 0, 100% 0, 0 100%);
+  background: linear-gradient(to bottom right, var(--g-accent) 50%, transparent 50%);
   transform: scale(0);
   transform-origin: 0 0;
   transition: transform var(--bl-dur-base) var(--bl-ease);
@@ -713,10 +746,11 @@
 .sh-gentle__tile.is-pick::after {
   transform: scale(1);
 }
-.sh-gentle__tile > svg {
+.sh-gentle__tile > .sh-gentle__ico {
+  display: block;
   width: calc(20 * var(--u));
   height: calc(20 * var(--u));
-  overflow: visible;
+  background: center / contain no-repeat;
 }
 .sh-gentle__sw {
   display: flex;
@@ -734,7 +768,8 @@
   box-shadow: 0 0 0 1px #0b0c0d, 0 0 0 2px var(--g-ink);
 }
 .sh-gentle__sw > i.is-custom {
-  background: conic-gradient(#ff4d4d, #ffe44d, #4dff6a, #4de8ff, #4d6aff, #ff6ad5, #ff4d4d);
+  /* Four stops, not a conic: a conic gradient is a new GPU program (about 50 ms cold on the HD 4000). */
+  background: linear-gradient(135deg, #ff4d4d 0%, #ffe44d 34%, #4de8ff 67%, #ff6ad5 100%);
   opacity: 0.8;
 }
 .sh-gentle__sw > i.is-custom.is-pick {
@@ -769,10 +804,10 @@
   min-width: 0;
   height: calc(30 * var(--u));
   padding: 0 calc(8 * var(--u));
-  border: 0;
+  box-sizing: border-box;
+  border: 1px solid var(--g-rule-2);
   border-radius: 0;
   background: none;
-  box-shadow: inset 0 0 0 1px var(--g-rule-2);
   color: var(--g-ink);
   font-family: var(--bl-font-body);
   font-stretch: var(--bl-width-text);
@@ -786,10 +821,10 @@
   -webkit-user-select: text;
 }
 .sh-gentle__paste > input:focus {
-  box-shadow: inset 0 0 0 1px var(--g-accent);
+  border-color: var(--g-accent);
 }
 .sh-gentle__paste > input.is-invalid {
-  box-shadow: inset 0 0 0 1px var(--g-foe);
+  border-color: var(--g-foe);
 }
 
 /* ------------------------------------------------------------ the keys -- */
@@ -1264,7 +1299,9 @@
 @media (prefers-reduced-motion: reduce) {
   .sh-gentle__level,
   .sh-gentle__head.is-new,
+  .sh-gentle__head.is-new2,
   .sh-gentle__tip.is-new,
+  .sh-gentle__tip.is-new2,
   .sh-gentle__key--listen,
   .sh-gentle__xp,
   .sh-gentle__hud {

@@ -19,7 +19,7 @@ import { hudSizeScale } from '../../../../shared/hudSize.js';
 import { WEAPONS } from '../../../../shared/weapons.js';
 import { h, setText, setClass, focusEl } from './dom.js';
 import { requestSound } from './controls.js';
-import { createGentlePage, menuItem, stepLine, linesOf, createWindow, createSelection, LINE, padPresent, watchPads, keepInView } from './gentle.js';
+import { createGentlePage, menuItem, stepLine, linesOf, createWindow, createSelection, LINE, padPresent, watchPads, keepInView, nextFrame, dropFrame, inIdle } from './gentle.js';
 import { createKeyList } from './panelControls.js';
 import {
   SETTINGS_CATEGORIES, SETTING_ROWS, visibleRows, stepValue, cycleValue, rowNote, STYLE_ORDER, STYLE_NAMES, COLOR_PRESETS, SOUND_CHECK,
@@ -35,34 +35,40 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 /** Pad Y (the standard mapping's button 3): puts the selected row back to its default. */
 const PAD_RESET_BUTTON = 3;
 
-/** A small drawing of a crosshair style for its tile (after the figures of shared/crosshair.js). */
-function styleIcon(style) {
-  const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('viewBox', '-12 -12 24 24');
-  svg.setAttribute('aria-hidden', 'true');
-  const add = (tag, attrs) => {
-    const n = document.createElementNS(SVG_NS, tag);
-    for (const k of Object.keys(attrs)) n.setAttribute(k, String(attrs[k]));
-    svg.append(n);
-  };
+/**
+ * A small drawing of a crosshair style for its tile (after the figures of shared/crosshair.js), as an
+ * image: ten inline SVGs of five shapes each cost the first open of Crosshair their style, layout and
+ * path work on the click; one background image each is decoded off the main thread.
+ */
+const ICON_INK = '#eceae6'; // --bl-color-text (CONTRACT 10.2): an image cannot read currentColor
+const iconCache = new Map();
+export function styleIconSvg(style) {
   const t = 1.5;
   const g = 2;
   const s = 5.5;
+  const out = [];
+  const rect = (x, y, w, hh, extra = '') => out.push(`<rect x="${x}" y="${y}" width="${w}" height="${hh}" fill="${ICON_INK}"${extra}/>`);
   const arm = (dir) => {
-    if (dir === 'u') add('rect', { x: -t / 2, y: -g - s, width: t, height: s, fill: 'currentColor' });
-    if (dir === 'd') add('rect', { x: -t / 2, y: g, width: t, height: s, fill: 'currentColor' });
-    if (dir === 'l') add('rect', { x: -g - s, y: -t / 2, width: s, height: t, fill: 'currentColor' });
-    if (dir === 'r') add('rect', { x: g, y: -t / 2, width: s, height: t, fill: 'currentColor' });
+    if (dir === 'u') rect(-t / 2, -g - s, t, s);
+    if (dir === 'd') rect(-t / 2, g, t, s);
+    if (dir === 'l') rect(-g - s, -t / 2, s, t);
+    if (dir === 'r') rect(g, -t / 2, s, t);
   };
-  const dot = () => add('circle', { r: 1.3, fill: 'currentColor' });
+  const line = (d) => out.push(`<path d="${d}" fill="none" stroke="${ICON_INK}" stroke-width="${t}"/>`);
   if (style === 'plus' || style === 'plusdot') ['u', 'd', 'l', 'r'].forEach(arm);
   if (style === 't') ['d', 'l', 'r'].forEach(arm);
-  if (style === 'x') for (const a of [45, 135, 225, 315]) add('rect', { x: g, y: -t / 2, width: s, height: t, fill: 'currentColor', transform: `rotate(${a})` });
-  if (style === 'circle' || style === 'circledot') add('circle', { r: 5.5, fill: 'none', stroke: 'currentColor', 'stroke-width': t });
-  if (style === 'chevron') add('path', { d: 'M-5 4 0 -1 5 4', fill: 'none', stroke: 'currentColor', 'stroke-width': t });
-  if (style === 'brackets') add('path', { d: 'M-3 -6H-6V6H-3M3 -6H6V6H3', fill: 'none', stroke: 'currentColor', 'stroke-width': t });
-  if (style === 'dot' || style === 'plusdot' || style === 'circledot' || style === 'brackets') dot();
-  return svg;
+  if (style === 'x') for (const a of [45, 135, 225, 315]) rect(g, -t / 2, s, t, ` transform="rotate(${a})"`);
+  if (style === 'circle' || style === 'circledot') out.push(`<circle r="5.5" fill="none" stroke="${ICON_INK}" stroke-width="${t}"/>`);
+  if (style === 'chevron') line('M-5 4 0 -1 5 4');
+  if (style === 'brackets') line('M-3 -6H-6V6H-3M3 -6H6V6H3');
+  if (style === 'dot' || style === 'plusdot' || style === 'circledot' || style === 'brackets') out.push(`<circle r="1.3" fill="${ICON_INK}"/>`);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-12 -12 24 24">${out.join('')}</svg>`;
+}
+function styleIcon(style) {
+  if (!iconCache.has(style)) iconCache.set(style, `url("data:image/svg+xml,${encodeURIComponent(styleIconSvg(style))}")`);
+  const el = h('i.sh-gentle__ico', { 'aria-hidden': 'true' });
+  el.style.backgroundImage = iconCache.get(style);
+  return el;
 }
 
 /** The reset mark: a hairline turn-back arrow. */
@@ -306,19 +312,30 @@ export function createSettingsPanel(ctx, shell) {
         if (onNumber || e.detail === 0) openField(view, def);
       },
     };
-    // Drag or tap on the line: the value under the pointer, on the row's curve and step.
+    // Drag or tap on the line: the value under the pointer, on the row's curve and step. The line is
+    // measured once per press (no layout read while the value redraws it), and a drag applies at most
+    // one value a frame, the latest (a mouse moves 125-1000 times a second; each value is applied live
+    // and saved by core/settings).
     let dragging = false;
+    let rect = null;
+    let pendingX = NaN;
+    let frame = 0;
     const fromX = (x) => {
-      const r = track.getBoundingClientRect();
-      if (!(r.width > 0)) return;
-      const n = sliderValueAt(def, (x - r.left) / r.width);
+      if (!rect || !(rect.width > 0)) return;
+      const n = sliderValueAt(def, (x - rect.left) / rect.width);
       if (n !== Number(get(key))) {
         set(key, n);
         requestSound(el, 'tick');
       }
     };
+    const flush = () => {
+      frame = 0;
+      if (Number.isFinite(pendingX)) fromX(pendingX);
+      pendingX = NaN;
+    };
     track.addEventListener('pointerdown', (e) => {
       dragging = true;
+      rect = track.getBoundingClientRect();
       try {
         track.setPointerCapture(e.pointerId);
       } catch {
@@ -326,9 +343,19 @@ export function createSettingsPanel(ctx, shell) {
       }
       fromX(e.clientX);
     });
-    track.addEventListener('pointermove', (e) => dragging && fromX(e.clientX));
+    track.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      pendingX = e.clientX;
+      if (!frame) frame = nextFrame(flush);
+    });
     const stop = () => {
+      // The last position counts, then the press is over.
+      if (frame) {
+        dropFrame(frame);
+        flush();
+      }
       dragging = false;
+      rect = null;
     };
     track.addEventListener('pointerup', stop);
     track.addEventListener('pointercancel', stop);
@@ -756,8 +783,23 @@ export function createSettingsPanel(ctx, shell) {
 
   // ------------------------------------------------------------- levels ---
   const level2 = h('div', { data: { level: 'category' } }, [win.el, picker]);
-  /** The key list of the Controls category, built on its first visit. */
+  let previewFrame = 0;
+  /** The key list of the Controls category, built on its first visit (or in idle time before it). */
   let keyList = null;
+  // After the page opens, every category's rows are built in idle time, one category a step, so a
+  // click on one only shows it (building Crosshair's thirteen rows on the click made a long frame).
+  let cancelPrebuild = () => {};
+  function prebuild() {
+    cancelPrebuild();
+    const steps = SETTINGS_CATEGORIES.filter((c) => !(c.keys ? keyList : cats[c.id])).map((c) => () => {
+      if (c.keys) {
+        keyList = keyList || createKeyList(ctx, shell, page);
+        keyList.prepare();
+      }
+      else if (!cats[c.id]) buildCategory(c.id);
+    });
+    cancelPrebuild = inIdle(steps);
+  }
 
   function showMenu(focus) {
     closeField(false, false);
@@ -780,8 +822,19 @@ export function createSettingsPanel(ctx, shell) {
     lastCat = id;
     disarm();
     page.setHead('Settings', cat.label);
-    page.xp.hidden = id !== 'crosshair';
-    page.hud.hidden = id !== 'hud';
+    // A preview comes in one frame after its rows (it fades in over 220 ms anyway), so the first open
+    // of Crosshair or HUD never lays out and draws both in one frame.
+    page.xp.hidden = true;
+    page.hud.hidden = true;
+    if (id === 'crosshair' || id === 'hud') {
+      dropFrame(previewFrame);
+      previewFrame = nextFrame(() => {
+        previewFrame = 0;
+        if (level !== id) return;
+        page.xp.hidden = id !== 'crosshair';
+        page.hud.hidden = id !== 'hud';
+      });
+    }
     if (cat.keys) {
       keyList = keyList || createKeyList(ctx, shell, page);
       page.setLevel(keyList.el);
@@ -922,8 +975,10 @@ export function createSettingsPanel(ctx, shell) {
       padResetDown = true;
       showMenu(false);
       syncAll();
+      prebuild();
     },
     hide() {
+      cancelPrebuild();
       page.ground.hide();
       disarm();
       closeField(false, false);
@@ -947,6 +1002,7 @@ export function createSettingsPanel(ctx, shell) {
     /** Dev and previews: open a category. */
     openCategory,
     dispose() {
+      cancelPrebuild();
       off();
       win.dispose();
       selection.dispose();

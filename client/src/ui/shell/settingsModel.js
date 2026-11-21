@@ -63,7 +63,9 @@ export const SLIDER_U = 200;
  * reads ('%': 50 is 0.5); `fine` is what a typed value rounds to (the step by default).
  */
 const slider = (label, min, max, step, format, extra = {}) => ({ label, kind: 'slider', min, max, step, format, curve: 'linear', unit: '', fine: step, ...extra });
-const pct = (label, min, max, step, extra = {}) => slider(label, min, max, step, percent, { unit: '%', fine: 0.01, ...extra });
+// A typed percentage rounds to the row's own step, the value that is kept (the crosshair's opacities
+// are stored in 5 % steps: "33" shows and keeps 35 %).
+const pct = (label, min, max, step, extra = {}) => slider(label, min, max, step, percent, { unit: '%', ...extra });
 const choice = (label, options, extra = {}) => ({ label, kind: 'choice', options, ...extra });
 
 /**

@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { SETTING_KEYS, createSettings } from '../client/src/core/settings.js';
 import { ACTIONS, DEFAULT_BINDINGS, keyLabel } from '../client/src/core/bindings.js';
 import { HUD_SIZES } from '../shared/hudSize.js';
-import { CROSSHAIR_STYLES, CROSSHAIR_COLORS } from '../shared/crosshair.js';
+import { CROSSHAIR_STYLES, CROSSHAIR_COLORS, cleanCrosshairValue } from '../shared/crosshair.js';
 import { SETTING_NOTES } from '../client/src/ui/shell/copy.js';
 import { panelBackdrop } from '../client/src/ui/shell/model.js';
 import { COVERING_PANELS, coversFlyover, MENU_FLYOVER_MAPS } from '../client/src/ui/shell/livingPlate.js';
@@ -202,6 +202,14 @@ test('settings: a slider takes a typed value: units, commas and the range, round
   assert.equal(parseTyped(SETTING_ROWS.fov, '95.4'), 95);
   assert.equal(parseTyped(SETTING_ROWS.adsSensitivity, '0.8x'), 0.8);
   assert.equal(parseTyped(SETTING_ROWS.crosshairSize, '9 px'), 9);
+  // A typed percentage is what is kept: the crosshair's opacities are stored in 5 % steps.
+  assert.equal(parseTyped(SETTING_ROWS.crosshairOpacity, '33'), 0.35);
+  for (const key of ['crosshairOpacity', 'crosshairOutlineOpacity', 'crosshairSize', 'crosshairThickness', 'crosshairGap', 'crosshairDotSize']) {
+    for (let n = 0; n <= 100; n += 1) {
+      const typed = parseTyped(SETTING_ROWS[key], String(n));
+      assert.equal(cleanCrosshairValue(key, typed), typed, `${key}: typed ${n} shows what is stored`);
+    }
+  }
   // What the field starts with: the number as the row shows it.
   assert.equal(typedText(s, 1.3), '1.30');
   assert.equal(typedText(SETTING_ROWS.volMaster, 0.8), '80');
@@ -340,4 +348,22 @@ test('motion: every transition and animation on the page is 160-220 ms on the on
   }
   // The shell fades a leaving panel with --bl-ease-in; this page leaves on the same ease-out.
   assert.match(sheet, /\.sh-modal--gentle\.is-leaving \.sh-block\s*\{[^}]*transition-timing-function:\s*var\(--bl-ease\)/);
+});
+
+test('GPU-cheap drawing: no inset box-shadow, conic gradient or polygon clip in the page (each is a 50-70 ms shader compile the first time on the HD 4000)', () => {
+  const sheet = css('client/src/ui/shell/gentle.css');
+  assert.doesNotMatch(sheet, /box-shadow:[^;]*\binset\b/, 'an inset box-shadow (lines are borders or 1 px backgrounds)');
+  assert.doesNotMatch(sheet, /conic-gradient/, 'a conic gradient');
+  assert.doesNotMatch(sheet, /clip-path:\s*polygon/, 'a polygon clip (the notch is drawn with background lines)');
+  // The notch is still there: its diagonal and the four hairlines as backgrounds of the tiles and keys.
+  const notch = sheet.match(/\.sh-gentle__tile::before,\s*\.sh-gentle__key::before\s*\{([^}]*)\}/)[1];
+  assert.match(notch, /to bottom right/);
+  assert.equal((notch.match(/linear-gradient\(var\(--g-line\), var\(--g-line\)\)/g) || []).length, 4);
+});
+
+test('a row out of the window\'s view is neither laid out nor drawn until it scrolls in', () => {
+  const sheet = css('client/src/ui/shell/gentle.css');
+  const row = sheet.match(/\n\.sh-gentle__row\s*\{([^}]*)\}/)[1];
+  assert.match(row, /content-visibility:\s*auto/);
+  assert.match(row, /contain-intrinsic-size:\s*auto calc\(46 \* var\(--u\)\)/);
 });

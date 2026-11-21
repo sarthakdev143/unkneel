@@ -326,6 +326,8 @@ test('settings: no row grows when selected; Mouse & Aim opens on both sensitivit
   panel.openCategory('crosshair');
   assert.equal(panel.el.querySelector('[data-key="crosshairStyle"]').querySelectorAll('.sh-gentle__tile').length, 10, 'all ten styles on the line');
   assert.equal(panel.el.querySelector('.sh-gentle__tile--door'), null, 'no "+4"');
+  assert.equal(panel.el.querySelector('[data-key="crosshairStyle"]').querySelector('.sh-gentle__tiles').querySelectorAll('svg').length, 0, 'the figures are images, not ten inline SVGs to lay out on the click');
+  assert.equal(panel.el.querySelector('[data-key="crosshairStyle"]').querySelectorAll('.sh-gentle__ico').length, 9, 'nine figures beside Auto');
   const dotSize = panel.el.querySelector('[data-key="crosshairDotSize"]');
   assert.equal(dotSize.hidden, true, 'the dot is off');
   panel.el.querySelector('[data-key="crosshairDot"]').click();
@@ -352,10 +354,64 @@ test('settings: dragging the sensitivity line sets the value under the pointer, 
   at(226);
   assert.ok(values.sensitivity < 2, `26 px past the middle is ${values.sensitivity}, not 2.75`);
   track.dispatchEvent(evt('pointermove', { clientX: 90 }));
+  await sleep(30);
   assert.equal(values.sensitivity, 0.1, 'past the start: the minimum');
   track.dispatchEvent(evt('pointerup', {}));
   track.dispatchEvent(evt('pointermove', { clientX: 250 }));
+  await sleep(30);
   assert.equal(values.sensitivity, 0.1, 'the drag ends with the press');
+  panel.hide();
+  panel.dispose();
+});
+
+test('settings: a drag applies at most one value a frame (the latest), measures the line once per press, and its last move counts at release', opts, async () => {
+  const { createSettingsPanel } = await import('../client/src/ui/shell/panelSettings.js');
+  const { ctx, values, set } = makeCtx();
+  const panel = createSettingsPanel(ctx, shell);
+  panel.show();
+  panel.openCategory('mouse');
+  const track = panel.el.querySelector('[data-key="sensitivity"]').querySelector('.sh-gentle__sl');
+  let measured = 0;
+  track.getBoundingClientRect = () => (measured++, { left: 100, top: 0, right: 300, bottom: 28, width: 200, height: 28 });
+  track.setPointerCapture = () => {};
+  track.dispatchEvent(evt('pointerdown', { clientX: 200, pointerId: 1 }));
+  const n0 = set.length;
+  for (let x = 201; x <= 240; x += 1) track.dispatchEvent(evt('pointermove', { clientX: x }));
+  assert.equal(set.length, n0, 'forty moves in one frame set nothing yet');
+  await sleep(30);
+  assert.equal(set.length, n0 + 1, 'then one value, once the frame comes');
+  const after240 = values.sensitivity;
+  assert.ok(after240 > 1, 'the latest position counts');
+  for (let x = 239; x >= 150; x -= 1) track.dispatchEvent(evt('pointermove', { clientX: x }));
+  track.dispatchEvent(evt('pointerup', {}));
+  assert.ok(values.sensitivity < 1, 'the release applies the last move at once');
+  const n1 = set.length;
+  await sleep(30);
+  assert.equal(set.length, n1, 'and nothing is left to apply after it');
+  assert.equal(measured, 1, 'the line is measured once per press, never while its value redraws it');
+  panel.hide();
+  panel.dispose();
+});
+
+test('settings: after the page opens, the categories are built in idle time, so opening one builds nothing on the click', opts, async () => {
+  const { createSettingsPanel } = await import('../client/src/ui/shell/panelSettings.js');
+  const { ctx } = controlsCtx(await bindingRows());
+  const panel = createSettingsPanel(ctx, shell);
+  panel.show();
+  await sleep(400);
+  const doc = globalThis.document;
+  const make = doc.createElement;
+  let made = 0;
+  doc.createElement = (tag) => (made++, make(tag));
+  try {
+    panel.openCategory('crosshair');
+    assert.equal(made, 0, 'the thirteen Crosshair rows were already built');
+    panel.openCategory('controls');
+    assert.ok(made < 150, `the key list was built too (${made} new elements: its keys repainted, not its rows)`);
+  } finally {
+    doc.createElement = make;
+  }
+  assert.ok(panel.el.querySelector('[data-row="reload"]'), 'and it shows');
   panel.hide();
   panel.dispose();
 });
@@ -393,10 +449,13 @@ test('settings: a slider\'s number is typed: a click on it (or Enter) opens one 
   key('Enter');
   assert.equal(field.hidden, false, 'not a number: the field stays');
   assert.ok(field.classList.contains('is-invalid'));
+  // A valid number then Esc: cancelled, not set (a commit on Esc would set 2.5).
+  field.value = '2.5';
   const n = set.length;
   assert.equal(panel.onEscape(), true, 'Esc closes the field first');
   assert.equal(field.hidden, true);
-  assert.equal(set.length, n, 'and sets nothing');
+  assert.equal(set.length, n, 'and sets nothing, even a valid number');
+  assert.equal(values.sensitivity, 1.3);
   assert.equal(active(), 'sensitivity');
   // A pad has no keys to type with: its A on the row opens nothing.
   device = 'gamepad';
@@ -409,6 +468,21 @@ test('settings: a slider\'s number is typed: a click on it (or Enter) opens one 
   panel.el.querySelector('[data-key="adsSensitivity"]').focus();
   assert.equal(values.sensitivity, 0.8, 'leaving the field keeps what was typed');
   assert.equal(field.hidden, true);
+  panel.hide();
+  panel.dispose();
+});
+
+test('settings: a stored value off its slider grid (2.73) is drawn where it is and never written back', opts, async () => {
+  const { createSettingsPanel } = await import('../client/src/ui/shell/panelSettings.js');
+  const { ctx, set } = makeCtx({ values: { sensitivity: 2.73, adsSensitivity: 0.83, fov: 97.5 } });
+  const panel = createSettingsPanel(ctx, shell);
+  panel.show();
+  panel.openCategory('mouse');
+  panel.openCategory('graphics');
+  panel.openCategory('mouse');
+  await sleep(400);
+  assert.deepEqual(set, [], 'opening, drawing and the idle build write nothing');
+  assert.equal(panel.el.querySelector('[data-key="sensitivity"]').querySelector('.sh-gentle__val').textContent, '2.73', 'shown as stored');
   panel.hide();
   panel.dispose();
 });
@@ -776,6 +850,46 @@ test('controls: while a pad is present, each row shows its fixed pad button befo
   win.fire('gamepaddisconnected', { gamepad: { index: 1 } });
   assert.equal(list.classList.contains('has-pad'), false, 'and go with it');
   assert.equal(pad('reload'), '');
+  panel.hide();
+  panel.dispose();
+});
+
+test('settings: a preview comes in one frame after its rows, so a first open never lays out and draws both at once', opts, async () => {
+  const { createSettingsPanel } = await import('../client/src/ui/shell/panelSettings.js');
+  const { ctx } = makeCtx();
+  const panel = createSettingsPanel(ctx, shell);
+  panel.show();
+  panel.openCategory('crosshair');
+  const xp = panel.el.querySelector('.sh-gentle__xp');
+  assert.equal(xp.hidden, true, 'the rows first');
+  await sleep(30);
+  assert.equal(xp.hidden, false, 'the preview the next frame');
+  panel.openCategory('mouse');
+  assert.equal(xp.hidden, true, 'and it goes with its category');
+  panel.openCategory('crosshair');
+  panel.openCategory('graphics');
+  await sleep(30);
+  assert.equal(xp.hidden, true, 'a frame that comes after the category changed shows nothing');
+  panel.hide();
+  panel.dispose();
+});
+
+test('settings: a level and its head fade in again without a forced layout (two names of one fade, swapped)', opts, async () => {
+  const { createSettingsPanel } = await import('../client/src/ui/shell/panelSettings.js');
+  const { ctx } = makeCtx();
+  const panel = createSettingsPanel(ctx, shell);
+  panel.show();
+  const tipEl = panel.el.querySelector('.sh-gentle__tip');
+  const head = panel.el.querySelector('.sh-gentle__head');
+  let reads = 0;
+  for (const el of [tipEl, head]) Object.defineProperty(el, 'offsetWidth', { get: () => (reads++, 0), configurable: true });
+  panel.openCategory('graphics');
+  const first = tipEl.classList.contains('is-new') ? 'is-new' : 'is-new2';
+  panel.onEscape();
+  const second = tipEl.classList.contains('is-new') ? 'is-new' : 'is-new2';
+  assert.notEqual(first, second, 'each level swaps the fade\'s name, which replays it');
+  assert.ok(head.classList.contains('is-new') || head.classList.contains('is-new2'));
+  assert.equal(reads, 0, 'no layout is read to replay it');
   panel.hide();
   panel.dispose();
 });

@@ -95,9 +95,54 @@ function createGround() {
   };
 }
 
-// One paint per frame for the window's track (outside a browser: a timer).
-const nextFrame = (fn) => (typeof requestAnimationFrame === 'function' ? requestAnimationFrame(fn) : setTimeout(fn, 16));
-const dropFrame = (id) => (typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame(id) : clearTimeout(id));
+// One paint per frame for the window's track, one value per frame for a dragged slider (outside a
+// browser: a timer).
+export const nextFrame = (fn) => (typeof requestAnimationFrame === 'function' ? requestAnimationFrame(fn) : setTimeout(fn, 16));
+export const dropFrame = (id) => (typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame(id) : clearTimeout(id));
+
+/**
+ * Runs `steps` one at a time in idle time (requestIdleCallback; elsewhere a short timer), so work
+ * that would otherwise land on a click (building a category's rows) never makes a long frame.
+ * Returns the cancel.
+ * @param {Array<() => void>} steps
+ */
+export function inIdle(steps) {
+  const queue = steps.slice();
+  let id = 0;
+  let timer = true;
+  const idle = typeof requestIdleCallback === 'function';
+  const run = () => {
+    id = 0;
+    const step = queue.shift();
+    if (!step) return;
+    try {
+      step();
+    } finally {
+      if (queue.length) id = idle ? requestIdleCallback(run, { timeout: 1000 }) : setTimeout(run, 30);
+    }
+  };
+  id = idle ? requestIdleCallback(run, { timeout: 1000 }) : setTimeout(run, 30);
+  return () => {
+    if (!timer) return;
+    timer = false;
+    queue.length = 0;
+    if (id) {
+      if (idle) cancelIdleCallback(id);
+      else clearTimeout(id);
+    }
+  };
+}
+
+/**
+ * Plays the level's fade-in on `el` again without a forced layout: it swaps between two classes whose
+ * animations are the same keyframes under two names (a new name restarts the animation; reading
+ * offsetWidth to restart it made the browser lay the new level out inside the click).
+ */
+function replayIn(el) {
+  const next = el.classList.contains('is-new') ? 'is-new2' : 'is-new';
+  el.classList.remove('is-new', 'is-new2');
+  el.classList.add(next);
+}
 
 /** A line the arrows walk: the page marks each one. */
 export const LINE = 'data-line';
@@ -144,11 +189,7 @@ export function createGentlePage(opts) {
       setText(kicker, kick);
       setText(title, text);
       column.setAttribute('aria-label', text);
-      if (!first) {
-        head.classList.remove('is-new');
-        void head.offsetWidth;
-        head.classList.add('is-new');
-      }
+      if (!first) replayIn(head);
     },
     /** Shows one level's content, fading it in. The tip starts empty. */
     setLevel(node) {
@@ -157,9 +198,7 @@ export function createGentlePage(opts) {
       tip.replaceChildren();
       tip.__plain = '';
       // The tip comes in with the level it belongs to (it moves with the level's height, never alone).
-      tip.classList.remove('is-new');
-      void tip.offsetWidth;
-      tip.classList.add('is-new');
+      replayIn(tip);
     },
     /**
      * Writes the tip: the selected line's one explanation (text, or parts: text and small pressable words).

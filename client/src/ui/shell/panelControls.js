@@ -474,13 +474,16 @@ export function createKeyList(ctx, shell, page) {
     el,
     /** The first line: Fire, at the top of Combat. */
     first: () => linesOf(win.list)[0] || resetLine,
-    /** Builds the rows for a visit (the list opens at its top). */
+    /** Builds the rows ahead of a visit (in idle time), so showing the list only repaints them. */
+    prepare() {
+      if (Object.keys(views).length === 0) render();
+    },
+    /** A visit: the rows as the keys are now (built if they are not yet), the list at its top. */
     show() {
       stopCapture();
       ask(false);
       message = null;
       status.textContent = '';
-      views = {};
       selected = null;
       render();
       win.reset();
