@@ -190,3 +190,16 @@ test('a failed bucket is retried, and an upload that keeps failing throws', asyn
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a file that changed after it was read is never sent under the old key', async () => {
+  const { dir, put } = makeDist();
+  try {
+    const set = await collectAssets(dir);
+    put('art/menu.webp', 'a newer picture');
+    const api = fakeApi();
+    await assert.rejects(uploadAssets({ token: 't', account: 'a' }, 'unkneel', set.files, { fetchImpl: api.fetchImpl, backoffMs: 1 }), /\/art\/menu\.webp changed after it was read/);
+    assert.equal(api.calls.filter((c) => c.path === '/pages/assets/upload').length, 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

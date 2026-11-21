@@ -1754,11 +1754,16 @@ Version safety: the deployment holds only the files `edgeRoute` names, keyed by 
 (`distAction`). As soon as the file stops matching the deployed build (a ship is building), it deploys
 the plain forwarder (no files: everything through the tunnel). Once the new build has held still for
 a poll and `localhost:PORT/healthz` answers, it uploads the files the project lacks (Pages'
-check-missing; unchanged files are not sent again) and deploys them. A tunnel restart redeploys with
-the files (from the last manifest when the build has not changed: one request, no reading or
-upload). If an upload or a deployment with files fails, the plain forwarder goes out instead. All
-deployments go through one queue (`createFrontDoor`) and name the newest tunnel when they are made;
-`PAGES_BRANCH` (default `main`) sends the whole loop to a preview branch. `node tools/public-link.mjs
+check-missing; unchanged files are not sent again; each file is read again and re-keyed as it is
+sent) outside the deployment queue (`prepareAssets`), then deploys them if `dist/` still holds that
+build. A tunnel restart deploys at once and never waits on an upload: the files of an unchanged build
+from their manifest (the plain forwarder if that deployment fails), otherwise the plain forwarder,
+the files following from the polls. An upload only runs while the plain forwarder is live, so a
+failed one deploys nothing; after any failure the next try waits 1 min, doubling, at most 30 min
+(`retryDelay`), and one build's upload is given up after 6 failures in a row, said in one log line,
+until the build changes or public-link restarts. A deployment identical to the live one (same
+tunnel, same files) is skipped. Deployments go through one queue (`createFrontDoor`) and name the
+newest tunnel; `PAGES_BRANCH` (default `main`) sends the whole loop to a preview branch. `node tools/public-link.mjs
 --deploy-pages --branch <name> --origin https://<x>.trycloudflare.com --dist <dir>` makes one
 deployment (all three required: `--dist` is the build the server at `--origin` serves): a preview at
 `https://<name>.<project>.pages.dev`, or production with `--branch main`. API errors name the

@@ -190,7 +190,12 @@ export async function uploadAssets(creds, project, files, { fetchImpl = fetch, l
   let uploadedBytes = 0;
   for (const bucket of planBuckets(todo)) {
     jwt = await token();
-    const payload = await Promise.all(bucket.map(async (f) => ({ key: f.hash, value: (await readFile(f.file)).toString('base64'), metadata: { contentType: f.contentType }, base64: true })));
+    const payload = await Promise.all(bucket.map(async (f) => {
+      // Read again now: a file is only sent under its key if it still is the file that was keyed.
+      const bytes = await readFile(f.file);
+      if (assetKey(bytes, extname(f.path).slice(1)) !== f.hash) throw new Error(`${f.path} changed after it was read: the build changed`);
+      return { key: f.hash, value: bytes.toString('base64'), metadata: { contentType: f.contentType }, base64: true };
+    }));
     const auth = jwt;
     await retry(() => call(fetchImpl, auth, '/pages/assets/upload', { method: 'POST', json: payload, timeoutMs: UPLOAD_TIMEOUT_MS }), backoffMs);
     uploadedBytes += bucket.reduce((n, f) => n + f.size, 0);
