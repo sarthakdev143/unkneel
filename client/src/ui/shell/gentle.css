@@ -1174,9 +1174,16 @@
   .sh-gentle__sl {
     width: calc(150 * var(--u));
   }
+  /* The ten style tiles take the whole line under their label and wrap there. */
+  .sh-gentle__row--tiles .sh-gentle__ctl {
+    flex: 1 1 100%;
+    min-width: 0;
+    white-space: normal;
+  }
   .sh-gentle__tiles {
     flex-wrap: wrap;
     justify-content: flex-end;
+    row-gap: calc(5 * var(--u));
   }
 }
 /* A phone on its side (844 x 390 down to 568 x 320): less air everywhere; the rows fill the height. */
