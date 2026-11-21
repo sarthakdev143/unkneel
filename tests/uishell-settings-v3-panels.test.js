@@ -554,3 +554,23 @@ test('settings: in a match the HUD preview shows the match: the score, the clock
   panel.hide();
   panel.dispose();
 });
+
+test('settings (v4): CONTROLS is a line of Settings after the categories (Home has one door, the gear); About and the version at the foot', opts, async () => {
+  const { createSettingsPanel } = await import('../client/src/ui/shell/panelSettings.js');
+  const { ctx } = makeCtx({ state: 'menu' });
+  const opened = [];
+  const panel = createSettingsPanel(ctx, { ...shell, openPanel: (p) => opened.push(p) });
+  panel.show();
+  panel.focusTarget().focus();
+  for (let i = 0; i < 6; i++) key('ArrowDown');
+  assert.equal(active(), 'controls', 'after the six categories');
+  globalThis.document.activeElement.click();
+  assert.deepEqual(opened, ['controls']);
+  key('ArrowDown');
+  assert.equal(active(), 'reset', 'then the reset');
+  const about = panel.el.querySelector('.sh-gentle__about');
+  assert.ok(about, 'an About line');
+  assert.match(about.textContent, /^About · v\d+\.\d+\.\d+$/);
+  panel.hide();
+  panel.dispose();
+});

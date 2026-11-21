@@ -519,105 +519,78 @@ test('menu: the flyover plays while the home screen shows, rests under a full-sc
 // Home v3 (2026-11-20, the Pause's language): PLAY alone at title size, then the other doors as a
 // text list; who you are top right; today's challenges a quiet corner. The rest of the walk (keys.js
 // and the d-pad) is pinned in tests/uishell-home-lobby-v3.
-test('menu: the list in reading order (PLAY first), then the corner\'s card (Profile); PLAY starts selected', domOpts, async () => {
+test('menu: PLAY first, then the grid, then the corner\'s chip (Profile) and gear (Settings); each opens its door', domOpts, async () => {
   await withScreenDom(async () => {
     const { screen, opened } = await menuFixture();
-    const items = all(screen.el, 'sh-mi').filter((i) => i.dataset.id !== 'cancel');
-    assert.deepEqual(items.map((i) => i.dataset.id), ['play', 'private', 'join', 'practice', 'loadout', 'settings', 'controls', 'profile', 'signin']);
-    assert.ok(items[0].classList.contains('is-sel'), 'PLAY has the tick');
-    assert.equal(items.filter((i) => i.classList.contains('is-sel')).length, 1);
+    const ids = screen.el.querySelectorAll('button').map((b) => b.dataset.id).filter((id) => id !== 'cancel');
+    assert.deepEqual(ids, ['play', 'loadout', 'challenges', 'private', 'training', 'profile', 'settings']);
     assert.equal(all(screen.el, 'bl-card').length, 0, 'no art cards: the flyover is the picture');
-    for (const [id, panel] of [['loadout', 'loadout'], ['settings', 'settings'], ['controls', 'controls'], ['profile', 'profile']]) items.find((i) => i.dataset.id === id).fire('click');
-    assert.deepEqual(opened, ['loadout', 'settings', 'controls', 'profile']);
+    for (const id of ['loadout', 'challenges', 'private', 'profile', 'settings']) screen.el.querySelectorAll('button').find((b) => b.dataset.id === id).fire('click');
+    assert.deepEqual(opened, ['loadout', 'challenges', 'room', 'profile', 'settings']);
   });
 });
 
-test('menu: the Loadout line shows the kit in use, the default before there is one', domOpts, async () => {
+test('menu: the Loadout tile shows the primary in use (its name and silhouette), the default before there is one', domOpts, async () => {
   await withScreenDom(async (dom) => {
-    const line = (screen) => all(screen.el, 'sh-mi').find((i) => i.dataset.id === 'loadout');
-    const plain = await menuFixture();
-    assert.equal(dom.textOf(line(plain.screen)), 'Loadout Assault · KR-7 · P9 · Flashbang');
-    const custom = await menuFixture({ loadout: { primary: 'warden', secondary: 'p9', tactical: 'smoke' } });
-    assert.equal(dom.textOf(line(custom.screen)), 'Loadout Marksman · Warden-H · P9 · Smoke Grenade');
+    const gun = (screen) => dom.textOf(all(screen.el, 'sh-home__gun')[0]);
+    assert.equal(gun((await menuFixture()).screen), 'KR-7');
+    assert.equal(gun((await menuFixture({ loadout: { primary: 'warden', secondary: 'p9', tactical: 'smoke' } })).screen), 'Warden-H');
     const odd = await menuFixture({ loadout: { primary: 'longbow', secondary: 'p9', tactical: 'flash' } });
-    assert.match(dom.textOf(line(odd.screen)), /^Loadout Custom · Longbow/);
+    assert.equal(gun(odd.screen), 'Longbow .338');
+    assert.equal(all(odd.screen.el, 'sh-home__glyph').length, 1, 'the silhouette of the gun');
   });
 });
 
-test('menu: PLAY says under it why it waits; the join row opens into five boxes on one field, a stop of the list', domOpts, async () => {
+test('menu: PLAY waits for the server and the status line says why only once it is a problem', domOpts, async () => {
   await withScreenDom(async (dom) => {
-    const { screen } = await menuFixture({ status: 'connecting' });
-    const play = all(screen.el, 'sh-menu__play')[0];
-    assert.equal(play.disabled, true);
-    assert.equal(all(screen.el, 'sh-menu__playsub')[0].textContent, 'Rooms open as soon as the server answers.');
+    const { screen } = await menuFixture({ status: 'closed' });
+    assert.equal(all(screen.el, 'sh-menu__play')[0].disabled, true);
+    assert.equal(dom.textOf(all(screen.el, 'sh-home__status')[0]), 'Server unreachable. Trying again…');
     const online = await menuFixture();
-    assert.equal(all(online.screen.el, 'sh-menu__playsub')[0].textContent, 'Join a public match, or start one against bots.');
-    const code = all(online.screen.el, 'sh-menu__code')[0];
-    assert.notEqual(code.tabIndex, -1, 'while open, the field is a stop the d-pad can leave');
-    assert.equal(all(online.screen.el, 'sh-menu__box').length, 5);
-    const wrap = all(online.screen.el, 'sh-menu__join')[0];
-    assert.equal(wrap.classList.contains('is-open'), false, 'closed until pressed');
-    const join = all(online.screen.el, 'sh-mi').find((i) => i.dataset.id === 'join');
-    join.fire('click');
-    assert.equal(wrap.classList.contains('is-open'), true);
-    assert.equal(dom.document.activeElement, code, 'a press on the row puts the focus in the field');
-    code.value = 'k7m';
-    code.fire('input');
-    assert.deepEqual(all(online.screen.el, 'sh-menu__box').map((b) => b.textContent), ['K', '7', 'M', '', '']);
-    assert.ok(join.classList.contains('is-sel'), 'the row keeps the tick while the field has the focus');
+    assert.ok(all(online.screen.el, 'sh-home__status')[0].classList.contains('is-hidden'));
+    assert.equal(all(online.screen.el, 'sh-menu__play')[0].disabled, false);
   });
 });
 
-test('menu: today\'s challenges as quiet rows, the next unlock by the name, both gone without a profile', domOpts, async () => {
+test('menu: today\'s unfinished challenges are a count on the CHALLENGES tile; the level is the chip\'s emblem; both gone without a profile', domOpts, async () => {
   await withScreenDom(async (dom) => {
     const { screen } = await menuFixture();
-    const rows = all(screen.el, 'sh-daily__row').filter((r) => !r.classList.contains('is-hidden'));
-    assert.equal(rows.length, 2, 'the daily ones only');
-    assert.equal(dom.textOf(rows[0]), 'Get 25 kills 17 of 25 +600 XP');
-    assert.equal(all(rows[0], 'sh-daily__fill')[0].style.transform, 'scaleX(0.680)', 'the row\'s hairline is its progress');
-    assert.equal(all(screen.el, 'sh-me__level')[0].textContent, 'Level 2');
-    assert.equal(all(screen.el, 'sh-me__into')[0].textContent, '100 / 920 XP');
-    assert.match(all(screen.el, 'sh-me__next')[0].textContent, /^NextSand camo[\d,]+ XP$/);
+    assert.equal(dom.textOf(all(screen.el, 'sh-count')[0]), '2', 'the daily ones only');
+    assert.equal(dom.textOf(all(screen.el, 'sh-emblem__n')[0]), String(GUEST.level ?? 2));
     const none = await menuFixture({ profile: null });
-    assert.ok(all(none.screen.el, 'sh-menu__me')[0].classList.contains('is-bare'));
-    assert.ok(all(none.screen.el, 'sh-menu__daily')[0].classList.contains('is-hidden'));
+    assert.ok(all(none.screen.el, 'sh-count')[0].classList.contains('is-hidden'));
+    assert.ok(all(none.screen.el, 'sh-emblem')[0].classList.contains('is-hidden'));
   });
 });
 
-test('menu: Right from the list reaches the corner, Left from the corner comes back to the selected line', domOpts, async () => {
+test('menu: the arrows cross from the grid to the corner and back, in the capture phase, and say so with a tick', domOpts, async () => {
   await withScreenDom(async (dom) => {
     const { screen } = await menuFixture();
-    const items = all(screen.el, 'sh-mi');
-    const byId = (id) => items.find((i) => i.dataset.id === id);
-    const right = screen.el.fire('keydown', { key: 'ArrowRight', target: byId('practice') });
-    assert.equal(dom.document.activeElement, byId('profile'));
-    assert.equal(right.defaultPrevented, true);
-    byId('practice').fire('pointerenter');
-    byId('profile').fire('focus');
-    screen.el.fire('keydown', { key: 'ArrowLeft', target: byId('profile') });
-    assert.equal(dom.document.activeElement, byId('practice'), 'back to the line the list had');
-    const callsign = all(screen.el, 'sh-mid__callsign')[0];
-    const caret = screen.el.fire('keydown', { key: 'ArrowLeft', target: callsign });
-    assert.equal(caret.defaultPrevented, false, 'the callsign keeps Left / Right for its caret');
-    const down = screen.el.fire('keydown', { key: 'ArrowDown', target: byId('practice') });
-    assert.equal(down.defaultPrevented, false, 'Up / Down are keys.js\'s, along the list');
+    const byId = (id) => screen.el.querySelectorAll('button').find((b) => b.dataset.id === id);
+    const up = screen.el.fire('keydown', { key: 'ArrowUp', target: byId('play') });
+    assert.equal(dom.document.activeElement, byId('profile'), 'Up from PLAY reaches the chip');
+    assert.equal(up.defaultPrevented, true);
+    screen.el.fire('keydown', { key: 'ArrowRight', target: byId('profile') });
+    assert.equal(dom.document.activeElement, byId('settings'));
+    screen.el.fire('keydown', { key: 'ArrowDown', target: byId('settings') });
+    assert.equal(dom.document.activeElement, byId('play'), 'Down from the corner comes back to PLAY');
   });
+});
+
+// The pad and the keys walk Home through these mechanisms; the real browser run is
+// tools/nav-check-home-lobby.mjs and the keys.js walk is tests/uishell-home-lobby-v3.
+test('menu keys: one capture-phase walk of the screen as drawn; no text field on Home to trap a pad', () => {
+  const src = read('client/src/ui/shell/screenMenu.js');
+  assert.doesNotMatch(src, /textField\(/, 'Home has no field (the callsign is edited in Profile)');
+  assert.match(src, /shell\.sound\('hover'\);\n\s*\}, true\);/, 'in the capture phase');
+  assert.match(src, /while \(next && next\.disabled\) next = neighbour\(next, e\.key\);/, 'a disabled control is stepped over, never a dead end');
+  assert.match(src, /onEscape\(\) \{\s*if \(finding\) \{\s*cancelFinding\(\);/, 'Esc (B) cancels a search');
 });
 
 // Review of phase 1 (2026-11-19): a gamepad was trapped in the code field, Profile was off the
 // arrow walk and the lobby opened on Leave room. The behaviour is checked in a real browser by
 // tools/nav-check-home-lobby.mjs (keys and the pad's synthetic keydowns) and through keys.js in
 // tests/uishell-home-lobby-v3; these pin the mechanisms they rely on.
-test('menu keys: the open code field is a stop of the list, Esc (B) leaves it, and Right / Left cross to the corner', () => {
-  const src = read('client/src/ui/shell/screenMenu.js');
-  assert.doesNotMatch(src, /code\.tabIndex = -1/, 'never out of the walk: a field the arrows cannot leave traps a pad');
-  assert.match(src, /h\('nav\.sh-menu__list', \{[^}]*data: \{ nav: 'v' \}/, 'the list is one Up / Down walk');
-  assert.match(src, /stops\[at \+ 1\] \|\| null : at > 0 \? stops\[at - 1\] : backToList\(\)/, 'the screen walks the corner: Up from the callsign leaves for the list');
-  assert.match(src, /shell\.sound\('hover'\);[\s\S]{0,200}\}, true\);/, 'in the capture phase, so the callsign cannot keep Up / Down');
-  assert.match(src, /onEscape\(\) \{[\s\S]{0,120}if \(at === code\)/, 'Esc (B) leaves the code field');
-  assert.match(src, /e\.key === 'ArrowRight' && list\.contains\(target\)\) next = profileBtn/, 'Right reaches Profile');
-});
-
 test('keys: Tab steps on from a field outside the Tab order, Left / Right step past text fields, views name their first control', () => {
   const src = read('client/src/ui/shell/keys.js');
   assert.match(src, /area\.contains\(active\)\) next = stepFrom\(list, active, e\.shiftKey\)/, 'Tab from a tabindex -1 field goes on in document order');

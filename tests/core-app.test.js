@@ -117,17 +117,16 @@ test('the app with no portal query inserts no SDK script', async () => {
   h.app.dispose();
 });
 
-test('boot reports real stages and an honest percentage to the splash (UI review §3)', async () => {
+test('boot reports the share of steps done to the splash\'s line: no words, no percentage; it only grows; the controller is told the next step', async () => {
   const env = fakeEnv();
   const seen = [];
-  // Each subsystem reads the splash as its init starts: the stage line must name the step
-  // about to run, and the percentage must be the share of steps already done.
-  const record = (key) => ({
+  // Each subsystem reads the line as its init starts: the share of steps already done.
+  const record = () => ({
     init() {
-      seen.push([env.elements['boot-stage'].textContent, env.elements['boot-pct'].textContent]);
+      seen.push(env.elements['boot-fill'].style.transform);
     },
   });
-  const fakes = { net: record('net'), engine: record('engine'), shell: record('shell') };
+  const fakes = { net: record(), engine: record(), shell: record() };
   const subsystems = Object.keys(fakes).map((key) => ({ key, factory: 'make', load: async () => ({ make: () => fakes[key] }) }));
   const app = createApp({
     env,
@@ -136,24 +135,31 @@ test('boot reports real stages and an honest percentage to the splash (UI review
     maps: { initMaps: async () => [], loadMap: async (id) => ({ ...MAP, id }), isMapAvailable: () => true, selectableMaps: () => [] },
   });
   // main.js reports the fonts/styles step before boot; 2 + 3 subsystems = 5 steps in total.
-  app.bootStep('Loading interface', 0);
-  assert.equal(env.elements['boot-stage'].textContent, 'Loading interface');
-  assert.equal(env.elements['boot-pct'].textContent, '0%');
+  app.bootStep(0);
   assert.equal(env.elements['boot-fill'].style.transform, 'scaleX(0.000)');
   await app.boot();
-  assert.deepEqual(seen, [
-    ['Preparing the network', '40%'],
-    ['Building the renderer', '60%'],
-    ['Opening the menus', '80%'],
-  ]);
-  assert.equal(env.elements['boot-stage'].textContent, 'Ready');
-  assert.equal(env.elements['boot-pct'].textContent, '100%');
+  assert.deepEqual(seen, ['scaleX(0.400)', 'scaleX(0.600)', 'scaleX(0.800)']);
+  assert.equal(env.elements['boot-fill'].style.transform, 'scaleX(1.000)');
+  for (const gone of ['boot-stage', 'boot-pct']) assert.equal(env.elements[gone], undefined, `nothing writes ${gone}`);
+  // A late, smaller report never moves the line back.
+  app.bootStep(1);
   assert.equal(env.elements['boot-fill'].style.transform, 'scaleX(1.000)');
   app.dispose();
+  // With index.html's controller, the share and where the next step ends go to it instead.
+  const env2 = fakeEnv();
+  const calls = [];
+  env2.window.__bootProgress = (done, next) => calls.push([done, next]);
+  const app2 = createApp({ env: env2, subsystems: [], createWorld: () => ({}), maps: { initMaps: async () => [], loadMap: async (id) => ({ ...MAP, id }), isMapAvailable: () => true, selectableMaps: () => [] } });
+  app2.bootStep(0);
+  await app2.boot();
+  assert.deepEqual(calls, [[0, 0.5], [0.5, 1], [1, 1]]);
+  app2.dispose();
 });
 
-test('a broken subsystem still advances the boot percentage to the end', async () => {
+test('a broken subsystem still advances the boot line to the end, and the splash hands over to Home', async () => {
   const env = fakeEnv();
+  const landed = [];
+  env.window.__bootLand = (mark) => landed.push(mark);
   const subsystems = [
     { key: 'engine', factory: 'make', load: async () => ({ make: () => ({ init() { throw new Error('broken'); } }) }) },
     { key: 'game', factory: 'make', load: async () => ({ make: () => ({ init() {} }) }) },
@@ -165,8 +171,9 @@ test('a broken subsystem still advances the boot percentage to the end', async (
     maps: { initMaps: async () => [], loadMap: async (id) => ({ ...MAP, id }), isMapAvailable: () => true, selectableMaps: () => [] },
   });
   await app.boot();
-  assert.equal(env.elements['boot-pct'].textContent, '100%');
+  assert.equal(env.elements['boot-fill'].style.transform, 'scaleX(1.000)');
   assert.equal(app.getState(), 'menu');
+  assert.equal(landed.length, 1, 'the splash is told once: glide onto Home\'s mark (or fade without one)');
   app.dispose();
 });
 

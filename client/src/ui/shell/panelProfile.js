@@ -9,14 +9,16 @@
 
 import './profile.css';
 import { EV } from '../../../../shared/events.js';
+import { NAME_MAX } from '../../../../shared/constants.js';
+import { sanitizeName } from '../../../../shared/protocol.js';
 import { UNLOCKS, UNLOCK_BY_ID, totalXpFor } from '../../../../shared/progression.js';
 import { h, setText, setClass, focusEl } from './dom.js';
-import { requestSound } from './controls.js';
+import { requestSound, textField } from './controls.js';
 import { ground } from './frame.js';
 import { line, foot, bar, keepInView } from './v3.js';
-import { careerRows, unlockState, inviteView, inviteTarget, shareLinks, levelTrack, formatXp, PANEL_PLATES } from './model.js';
+import { careerRows, unlockState, inviteView, inviteTarget, shareLinks, levelTrack, formatXp, callsignEditInvalid, PANEL_PLATES } from './model.js';
 import { challengeCard, unlockTile } from './progressKit.js';
-import { SUPPORT_LINK, SUPPORT_NOTE, supportLine } from './copy.js';
+import { SUPPORT_LINK, SUPPORT_NOTE, supportLine, CALLSIGN_HELP } from './copy.js';
 
 const KINDS = [
   ['camo', 'Camos'],
@@ -65,12 +67,63 @@ export function createProfilePanel(ctx, shell) {
     l.el.addEventListener('focus', () => showPage(id));
     pageLines[id] = l.el;
   }
+  // The callsign is edited here (v4: Home shows it in the chip and has no field). CHANGE CALLSIGN
+  // turns the title into a field: Enter saves (UI_SET_SETTING callsign, the name every room request
+  // carries), Esc or leaving it unchanged keeps the old one; a name sanitizeName refuses says the rule.
+  const nameField = textField({ cls: 'sh-prof__namefield', maxLength: NAME_MAX, label: 'Callsign', onEnter: () => commitName(false), onInput: () => markName(false) });
+  nameField.hidden = true;
+  const nameNote = h('p.sh-v3__note.sh-prof__namenote', { role: 'status' });
+  nameNote.hidden = true;
+  let editing = false;
+  function markName(bad) {
+    nameField.classList.toggle('is-invalid', bad);
+    nameNote.hidden = !bad;
+    setText(nameNote, bad ? `A callsign is ${CALLSIGN_HELP}.` : '');
+  }
+  function startEdit() {
+    editing = true;
+    nameField.value = shownName();
+    callsign.hidden = true;
+    nameField.hidden = false;
+    markName(false);
+    focusEl(nameField);
+    nameField.select?.();
+  }
+  function endEdit(focusLine = true) {
+    editing = false;
+    nameField.hidden = true;
+    callsign.hidden = false;
+    markName(false);
+    paint(true);
+    if (focusLine) focusEl(rename.el);
+  }
+  function commitName(fromBlur) {
+    if (!editing) return;
+    const value = nameField.value;
+    if (callsignEditInvalid(value) || !sanitizeName(value)) {
+      if (fromBlur) return endEdit(false);
+      markName(true);
+      requestSound(el, 'error');
+      return undefined;
+    }
+    const name = sanitizeName(value);
+    if (name !== ctx.settings.get('callsign')) emit(EV.UI_SET_SETTING, { key: 'callsign', value: name });
+    return endEdit(!fromBlur);
+  }
+  nameField.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    e.preventDefault();
+    endEdit();
+  });
+  nameField.addEventListener('blur', () => commitName(true));
+  const rename = line('Change callsign', () => startEdit(), { quiet: true, cls: 'sh-prof__rename' });
   const signOut = line('Sign out', () => emit(EV.UI_SIGN_OUT, {}), { quiet: true, sound: 'back', cls: 'sh-prof__signout' });
   const signIn = line('Sign in', () => shell.openPanel('signin'), { quiet: true, cls: 'sh-prof__signin' });
-  const menu = h('nav.sh-v3__menu.sh-prof__menu', { 'aria-label': 'Profile' }, [pageLines.career, pageLines.unlocks, pageLines.invite, h('hr.sh-v3__rule'), signOut.el, signIn.el]);
+  const menu = h('nav.sh-v3__menu.sh-prof__menu', { 'aria-label': 'Profile' }, [pageLines.career, pageLines.unlocks, pageLines.invite, h('hr.sh-v3__rule'), rename.el, signOut.el, signIn.el]);
   const column = h('section.sh-prof__col.sh-block', { style: '--sh-i: 0' }, [
     h('div.sh-v3__kicker', { text: 'Profile' }),
-    h('div.sh-prof__name', null, [callsign, card]),
+    h('div.sh-prof__name', null, [callsign, nameField, card]),
+    nameNote,
     who,
     xpBar.el,
     xpText,
@@ -221,7 +274,7 @@ export function createProfilePanel(ctx, shell) {
     paintedMinute = minute;
     const account = profile?.kind === 'account';
     const unset = !!(config && config.google === '');
-    const name = profile?.name || ctx.settings.get('callsign') || 'Operator';
+    const name = shownName();
     setText(callsign, name);
     setText(initial, (String(name).trim()[0] || '?').toUpperCase());
     const cid = account && profile.equipped?.card ? profile.equipped.card : 'card_basic';
@@ -312,6 +365,10 @@ export function createProfilePanel(ctx, shell) {
   // Right or Enter on Unlocks or Invite goes into the page; in Unlocks Left / Right walk the kinds
   // and Down goes into the tiles, four to a row; in Invite the arrows move between Copy and the share
   // buttons; Left at a page's left edge, Up from the kinds and Esc (a pad's B) come back to the line.
+  /** The name the game plays under: the saved callsign, else the profile's. */
+  function shownName() {
+    return sanitizeName(ctx.settings.get('callsign') || '') || ctx.game?.getProfile?.()?.name || 'Operator';
+  }
   function menuLines() {
     return [...menu.querySelectorAll('button')].filter((b) => !b.hidden && !b.disabled);
   }
@@ -383,7 +440,12 @@ export function createProfilePanel(ctx, shell) {
   }
   el.addEventListener('keydown', onKey);
 
-  const offs = [ctx.events.on(EV.PROFILE, () => paint(true))];
+  const offs = [
+    ctx.events.on(EV.PROFILE, () => paint(true)),
+    ctx.events.on(EV.SETTINGS_CHANGED, (p) => {
+      if (p.key === 'callsign' && !editing) paint(true);
+    }),
+  ];
   showPage('career');
   showKind('camo');
 
@@ -391,6 +453,7 @@ export function createProfilePanel(ctx, shell) {
     el,
     focusTarget: () => pageLines[page] || pageLines.career,
     show() {
+      if (editing) endEdit(false);
       showPage('career');
       paint(true);
     },

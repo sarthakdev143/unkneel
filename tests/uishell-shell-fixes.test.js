@@ -35,15 +35,15 @@ test('dialogs: one scroll rule, a fade only while more is below, no permanent ma
   assert.match(ruleBody(shell, '.sh-modal .sh-dialog'), /min-height:\s*0/);
 });
 
-test('home menu: the next unlock under the XP hairline, the challenges a quiet corner whose long names are cut', () => {
+test('home menu (v4): the challenges are a dialog of their own; a long name gives way, the count and the XP never wrap', () => {
+  const chal = sheet('client/src/ui/shell/challenges.css');
+  // The name column gives way (min-width 0); the figures beside it stay on their one line.
+  assert.match(ruleBody(chal, '.sh-chl__name'), /min-width:\s*0/);
+  assert.match(chal, /\.sh-chl__count,\s*\.sh-chl__xp\s*\{[^}]*white-space:\s*nowrap/);
+  assert.equal(/backdrop-filter/.test(chal), false, 'no glass');
+  // Home itself shows only a count (the badge), never the list, and no next unlock.
   const menu = sheet('client/src/ui/shell/menu.css');
-  // v3: the next unlock (B6) is named under the level's hairline, in the stronger ink.
-  assert.match(ruleBody(menu, '.sh-me__nextname'), /--sh-m-ink-2/);
-  const corner = ruleBody(menu, '.sh-menu__daily');
-  assert.equal(/background:|backdrop-filter/.test(corner), false, 'no plate, no glass');
-  // A long challenge name is cut on its one line: it never moves the layout.
-  assert.match(ruleBody(menu, '.sh-daily__name'), /text-overflow:\s*ellipsis/);
-  assert.match(ruleBody(menu, '.sh-daily__row'), /white-space:\s*nowrap/);
+  assert.equal(/sh-daily|sh-me__next/.test(menu), false);
 });
 
 // (UX journey B6: the clear x now shows on the hovered or focused row and always on touch;
@@ -225,7 +225,8 @@ test('menu join row: NET_ERROR marks the code, writes the note and toasts', asyn
     assert.equal(note.textContent, 'No room with that code.');
     assert.deepEqual(toasts, [['No room with that code.', 'error']]);
     off();
-    const menu = sheet('client/src/ui/shell/screenMenu.js');
+    // v4: the code field lives in the Private room dialog (Home's PRIVATE ROOM tile).
+    const menu = sheet('client/src/ui/shell/panelRoom.js');
     const panel = sheet('client/src/ui/shell/panelJoin.js');
     assert.match(menu, /createMenuJoinFeedback/);
     assert.match(panel, /joinFieldError/);

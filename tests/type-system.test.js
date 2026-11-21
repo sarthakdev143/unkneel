@@ -245,10 +245,11 @@ test('canvas text bakes in Archivo at a condensed width named by keyword', () =>
   assert.match(read('client/src/world/decalAtlas.js'), /const FONT = '"Barlow Condensed"/);
 });
 
-test('the boot splash sets the wordmark in Archivo, before any style sheet', () => {
+test('the boot splash needs no font for its mark (inline SVG from the logo slot); its few words are Archivo', () => {
   const html = read('client/index.html');
   const style = html.match(/<style>([\s\S]*?)<\/style>/)[1];
   assert.doesNotMatch(style, /Barlow|Saira/);
   assert.match(style, /#boot-splash \{[^}]*font-family: 'Archivo', 'Arial Narrow', sans-serif;/);
-  assert.match(style, /#boot-splash \.boot-mark \{[^}]*font-stretch: 62%;[^}]*font-weight: 600;/);
+  assert.match(html, /<div class="boot-mark" id="boot-mark" aria-hidden="true"><!--brand:logo-mark--><\/div>/);
+  assert.match(style, /#boot-splash \.boot-fail p \{[^}]*font-stretch: 75%;[^}]*font-weight: 600;/, 'the failure line is an item: condensed 600 capitals');
 });

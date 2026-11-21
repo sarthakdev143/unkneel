@@ -30,7 +30,10 @@ const VIEWS = {
   'menu:nosignin': { state: 'menu', profile: { kind: 'guest', level: 3, frac: 0.5, streakDays: 1, daily: [6, 1, 0] }, config: { google: '' } },
   'menu:new': { state: 'menu', callsign: '' },
   'menu:connecting': { state: 'menu', net: 'connecting', profile: null, config: null },
-  'menu:invalid': { state: 'menu', callsign: '', script: 'invalid' },
+  'menu:closed': { state: 'menu', net: 'closed', profile: null, config: null },
+  'menu:finding': { state: 'menu', profile: { level: 14, daily: [17, 5, 0] }, script: 'finding' },
+  'menu:challenges': { state: 'menu', panel: 'challenges', profile: { level: 14, daily: [17, 5, 0], streakDays: 4 } },
+  'menu:room': { state: 'menu', panel: 'room' },
   lobby: { state: 'lobby', chat: true, ready: [2, 3, 4] },
   'lobby:guest': { state: 'lobby', host: false, chat: true, ready: [1], profile: { kind: 'guest', level: 6 } },
   'lobby:ffa': { state: 'lobby', mode: 'ffa' },
@@ -232,14 +235,8 @@ export const previews = {
         root.querySelector(`.sh-kit[data-kit="${arm?.dataset.slot}"]`)?.click();
         arm?.focus();
       }
-      // Private room asks for a callsign (PLAY never does: it makes one up).
-      if (view.script === 'invalid') {
-        const field = root.querySelector('.sh-mid__callsign');
-        if (field) field.value = '##';
-        const room = root.querySelector('.sh-mi[data-id="private"]');
-        room?.removeAttribute('disabled');
-        room?.click();
-      }
+      // Home v4: PLAY pressed, FINDING MATCH with its ✕.
+      if (view.script === 'finding') root.querySelector('[data-id="play"]')?.click();
       if (view.script === 'map') root.querySelector('.sh-lobby__setupbtn')?.click();
       if (view.script === 'busy') fixture.setStatus('signing-in');
       if (view.script === 'slot2') root.querySelectorAll('.sh-slot')[1]?.click();

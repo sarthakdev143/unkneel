@@ -5,6 +5,7 @@
 
 import './shell.css';
 import './panels.css';
+import './brand.css';
 import { EV } from '../../../../shared/events.js';
 import { worldVisibleUnder } from '../../../../shared/screens.js';
 import { h, focusEl } from './dom.js';
@@ -25,6 +26,8 @@ import { createPausePanel } from './panelPause.js';
 import { createJoinPanel } from './panelJoin.js';
 import { createProfilePanel } from './panelProfile.js';
 import { createSigninPanel } from './panelSignin.js';
+import { createChallengesPanel } from './panelChallenges.js';
+import { createRoomPanel } from './panelRoom.js';
 
 const SCREEN_FACTORIES = {
   menu: createMenuScreen,
@@ -41,6 +44,8 @@ const PANEL_FACTORIES = {
   join: createJoinPanel,
   profile: createProfilePanel,
   signin: createSigninPanel,
+  challenges: createChallengesPanel,
+  room: createRoomPanel,
 };
 /** App states in which each panel may open. */
 const PANEL_STATES = {
@@ -51,6 +56,8 @@ const PANEL_STATES = {
   join: ['menu'],
   profile: ['menu', 'lobby', 'postmatch'],
   signin: ['menu', 'lobby', 'postmatch'],
+  challenges: ['menu'],
+  room: ['menu'],
 };
 const PAUSE_ESC_GUARD_MS = 150;
 /** --bl-dur-base: a hidden view leaves the DOM this long after `hide` (CONTRACT 10.4). */

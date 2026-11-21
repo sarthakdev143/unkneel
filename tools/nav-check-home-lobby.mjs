@@ -1,4 +1,4 @@
-// Real-browser check of the v3 Home and Lobby (CONTRACT 9.12): the keyboard and a gamepad reach
+// Real-browser check of the v4 Home (and its dialogs) and the v3 Lobby (CONTRACT 9.12): the keyboard and a gamepad reach
 // every control, no text field traps the d-pad, Enter / A selects, Esc / B goes back, the first
 // focus is sensible and Tab follows the screen. Keys are pressed for real, and a pad is played the
 // way client/src/core/input.js dispatchMenuKey plays it: a synthetic keydown dispatched on the
@@ -42,88 +42,69 @@ const padA = async () => {
 };
 const focus = (selector) => page.evaluate((s) => document.querySelector(s)?.focus(), selector);
 const state = () => page.evaluate(() => window.__bl?.ctx?.app?.getState?.());
-const isOpen = () => page.evaluate(() => document.querySelector('.sh-menu__join')?.classList.contains('is-open'));
+const dialog = (name) => page.evaluate((n) => !!document.querySelector(`.sh-modal--${n}`), name);
 
 await page.goto(`${base}/?mute=1`);
 await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu', null, { timeout: 120000 });
 await page.waitForFunction(() => window.__bl?.ctx?.net?.getStatus?.() === 'open', null, { timeout: 60000 });
-await page.waitForFunction(() => !document.querySelector('.sh-menu__play')?.disabled, null, { timeout: 10000 });
+await page.waitForFunction(() => !document.querySelector('[data-id="play"]')?.disabled, null, { timeout: 10000 });
 await sleep(600);
-await focus('.sh-mi[data-id="play"]');
+await focus('[data-id="play"]');
 
 // ------------------------------------------------------------------ home ---
+// v4: PLAY, a 2 x 2 grid under it, the chip and the gear above; the arrows walk it as drawn.
+const ROUTE = ['ArrowDown', 'ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowRight', 'ArrowDown'];
+const EXPECT = 'loadout,challenges,training,private,loadout,play,profile,settings,play';
 check('Home: PLAY has the focus', (await active()) === 'play', await active());
 const walk = [];
-for (let i = 0; i < 6; i++) {
-  await press('ArrowDown');
+for (const k of ROUTE) {
+  await press(k);
   walk.push(await active());
 }
-check('Home: Down walks the list', walk.join(',') === 'private,join,practice,loadout,settings,controls', walk.join(','));
-check('Home: the code boxes are hidden until asked for', !(await isOpen()));
-await focus('.sh-mi[data-id="join"]');
+check('Home: the arrows walk the screen as drawn', walk.join(',') === EXPECT, walk.join(','));
+const padWalk = [];
+for (const k of ROUTE) {
+  await pad(k);
+  padWalk.push(await active());
+}
+check('PAD: the d-pad walks it the same way', padWalk.join(',') === EXPECT, padWalk.join(','));
+await focus('[data-id="challenges"]');
 await press('Enter');
-check('Home: Enter on Join with code opens the boxes, the focus in the field', (await isOpen()) && (await active()) === 'Room code', await active());
-await press('ArrowUp');
-check('Home: Up leaves the code field for its row', (await active()) === 'join', await active());
-await press('ArrowDown');
-check('Home: Down from the open row enters the field', (await active()) === 'Room code', await active());
-await press('ArrowDown');
-check('Home: Down leaves the field (no trap)', (await active()) === 'practice', await active());
-await focus('.sh-mi[data-id="join"]');
-await press('Enter');
-await pad('ArrowDown');
-check('PAD: d-pad Down leaves the code field', (await active()) === 'practice', await active());
-await focus('.sh-mi[data-id="join"]');
+check('Home: Enter on CHALLENGES opens its dialog', await dialog('challenges'));
+await press('Escape');
+await sleep(250);
+check('Home: Esc closes it, the focus back on its tile', !(await dialog('challenges')) && (await active()) === 'challenges', await active());
+await focus('[data-id="private"]');
 await padA();
-check('PAD: A on Join with code opens the boxes', (await isOpen()) && (await active()) === 'Room code', await active());
-await pad('Escape');
-check('PAD: B in the code field folds the boxes and selects the row', !(await isOpen()) && (await active()) === 'join', await active());
-await press('Enter');
+await sleep(250);
+check('PAD: A on PRIVATE ROOM opens its dialog on CREATE ROOM', (await dialog('room')) && (await active()) === 'create', await active());
+await pad('ArrowDown');
+check('PAD: d-pad Down reaches the code field', (await active()) === 'Room code', await active());
 await page.keyboard.type('K7M2Q');
 await sleep(150);
-await press('Tab');
-check('Home: Tab from a whole code goes to the join arrow', (await active()) === 'Join room', await active());
-await press('Shift+Tab');
-check('Home: Shift+Tab goes back to the field', (await active()) === 'Room code', await active());
-await press('Escape');
-await focus('.sh-mi[data-id="practice"]');
-await press('ArrowRight');
-check('Home: Right from the list reaches the card (Profile)', (await active()) === 'profile', await active());
-await press('ArrowLeft');
-check('Home: Left comes back to the line the list had', (await active()) === 'practice', await active());
-await pad('ArrowRight');
-check('PAD: d-pad Right reaches Profile', (await active()) === 'profile', await active());
-await pad('Escape');
-check('PAD: B in the corner goes back to the list', (await active()) === 'practice', await active());
-await focus('.sh-mid__callsign');
-await press('ArrowLeft');
-check('Home: Left in the callsign is its caret', (await active()) === 'Callsign', await active());
-await press('ArrowDown');
-check('Home: Down leaves the callsign', (await active()) === 'profile', await active());
-await focus('.sh-mid__callsign');
 await pad('ArrowDown');
-check('PAD: d-pad Down leaves the callsign', (await active()) === 'profile', await active());
-await focus('.sh-mid__callsign');
-await pad('Escape');
-check('PAD: B in the callsign goes back to the list', (await active()) === 'practice', await active());
-await focus('.sh-mid__callsign');
-await press('ArrowUp');
-check('Home: Up leaves the callsign too (back to the list)', (await active()) === 'practice', await active());
-await focus('.sh-mid__callsign');
+check('PAD: d-pad Down leaves the field (no trap) for JOIN', (await active()) === 'join', await active());
 await pad('ArrowUp');
-check('PAD: d-pad Up leaves the callsign', (await active()) === 'practice', await active());
-await focus('.sh-mi[data-id="play"]');
+await pad('ArrowUp');
+check('PAD: Up comes back to CREATE ROOM', (await active()) === 'create', await active());
+await pad('Escape');
+await sleep(250);
+check('PAD: B closes the dialog, the focus back on its tile', !(await dialog('room')) && (await active()) === 'private', await active());
+await focus('[data-id="play"]');
 const tabs = [];
-for (let i = 0; i < 8; i++) {
+for (let i = 0; i < 6; i++) {
   await press('Tab');
   tabs.push(await active());
 }
-check('Home: Tab follows the screen (the list, then the name and the card)', tabs.join(',') === 'private,join,practice,loadout,settings,controls,Callsign,profile', tabs.join(','));
+check('Home: Tab follows the screen (the grid, then the chip and the gear)', tabs.join(',') === 'loadout,challenges,private,training,profile,settings', tabs.join(','));
 check('Home: still on Home (nothing was pressed by the walk)', (await state()) === 'menu');
 
 // ----------------------------------------------------------------- lobby ---
-// Enter held on Private room through the round trip: its auto-repeat must not press START.
-await focus('.sh-mi[data-id="private"]');
+// Enter held on CREATE ROOM through the round trip: its auto-repeat must not press START.
+await focus('[data-id="private"]');
+await press('Enter');
+await sleep(300);
+await focus('.sh-room__create');
 await page.keyboard.down('Enter');
 await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'lobby', null, { timeout: 30000 });
 await sleep(900);

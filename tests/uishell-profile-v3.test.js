@@ -34,7 +34,7 @@ async function withProfile({ profile = { level: 37, frac: 0.35, equipped: { camo
   const dom = installDom();
   const events = createEventBus();
   const sent = [];
-  for (const ev of [EV.UI_EQUIP, EV.UI_SIGN_OUT]) events.on(ev, (p) => sent.push([ev, p]));
+  for (const ev of [EV.UI_EQUIP, EV.UI_SIGN_OUT, EV.UI_SET_SETTING]) events.on(ev, (p) => sent.push([ev, p]));
   const prof = profile === null ? null : mod.fixtures.makeProfile(profile);
   const ctx = { events, settings: { get: () => 'Vik' }, game: { getProfile: () => prof, getAccountConfig: () => config } };
   const opened = [];
@@ -174,6 +174,8 @@ test('profile v3 invite: the link, COPY, WhatsApp and X are buttons the pad reac
 test('profile v3: Down from the last line reaches the support link (a button); SIGN OUT for an account, SIGN IN for a guest', opts, async () => {
   await withProfile({}, async ({ dom, q, sent }) => {
     for (let i = 0; i < 3; i++) dom.press('ArrowDown');
+    assert.equal(focusName(dom), 'Change callsign', 'the name is edited here (v4)');
+    dom.press('ArrowDown');
     assert.equal(focusName(dom), 'Sign out');
     dom.press('ArrowDown');
     assert.ok(dom.doc.activeElement === q('.sh-prof__support'), 'the support link');
@@ -187,7 +189,7 @@ test('profile v3: Down from the last line reaches the support link (a button); S
     assert.equal(textOf(q('.sh-prof__who')), 'Level 6 · Guest · Day 2 streak');
     assert.equal(shown(q('.sh-prof__signout')), false);
     assert.equal(shown(q('.sh-prof__support')), false, 'no support page: no link');
-    for (let i = 0; i < 3; i++) dom.press('ArrowDown');
+    for (let i = 0; i < 4; i++) dom.press('ArrowDown');
     assert.equal(focusName(dom), 'Sign in');
     dom.padA();
     assert.deepEqual(opened, ['signin']);
@@ -203,15 +205,45 @@ test('profile v3: Down from the last line reaches the support link (a button); S
 test('profile v3 keys: Tab follows the screen; at the menu Esc is the shell\'s (Back)', opts, async () => {
   await withProfile({}, async ({ dom, panel }) => {
     const tabs = [];
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 5; i++) {
       dom.press('Tab');
       tabs.push(focusName(dom));
     }
     // Each line selects its page as it takes the focus, so Tab then goes on into the page on show.
-    assert.deepEqual(tabs, ['Unlocks', 'Invite', 'Sign out', 'Copy']);
+    assert.deepEqual(tabs, ['Unlocks', 'Invite', 'Change callsign', 'Sign out', 'Copy']);
     dom.press('Escape');
     assert.equal(focusName(dom), 'Invite', 'Esc in a page comes back to its line');
     assert.equal(panel.onEscape(), false, 'Esc on the menu closes the page (the shell)');
+  });
+});
+
+test('profile v4: CHANGE CALLSIGN turns the title into a field; Enter saves a good name, a bad one says the rule, Esc keeps the old one', opts, async () => {
+  await withProfile({}, async ({ dom, q, sent }) => {
+    const field = q('.sh-prof__namefield');
+    assert.equal(shown(field), false, 'no field until asked for');
+    q('.sh-prof__rename').focus();
+    dom.press('Enter');
+    assert.ok(dom.doc.activeElement === field, 'the field takes the focus');
+    assert.equal(field.value, 'Vik', 'with the name in use');
+    assert.equal(shown(q('.sh-prof__callsign')), false, 'in the title\'s place');
+    // A name the rules refuse: the rule, in words, and nothing saved.
+    field.value = '!';
+    field.fire('input');
+    dom.press('Enter');
+    assert.equal(shown(q('.sh-prof__namenote')), true);
+    assert.match(textOf(q('.sh-prof__namenote')), /^A callsign is 2 to 16 letters/);
+    // Esc keeps the old one and gives the focus back to the line.
+    dom.press('Escape');
+    assert.equal(shown(field), false);
+    assert.equal(textOf(q('.sh-prof__callsign')), 'Vik');
+    assert.ok(dom.doc.activeElement === q('.sh-prof__rename'));
+    // A good one is saved (the callsign every room request carries).
+    dom.press('Enter');
+    field.value = 'Raven';
+    field.fire('input');
+    dom.press('Enter');
+    assert.deepEqual(sent, [[EV.UI_SET_SETTING, { key: 'callsign', value: 'Raven' }]], 'saved once, the bad one never');
+    assert.equal(shown(field), false, 'the title is back');
   });
 });
 

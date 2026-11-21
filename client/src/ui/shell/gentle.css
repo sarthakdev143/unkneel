@@ -223,6 +223,19 @@
   text-transform: uppercase;
   color: var(--g-ink-3);
 }
+/* About and the version (moved off Home, v4): one quiet line at the foot of the Settings list. */
+.sh-gentle__about {
+  margin: calc(20 * var(--u)) 0 0;
+  padding-left: calc(18 * var(--u));
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  color: var(--g-ink-3);
+}
 /* Armed (one more press resets): it says so in brass. */
 .sh-gentle__item--quiet.is-armed,
 .sh-gentle__item--quiet.is-armed:focus {

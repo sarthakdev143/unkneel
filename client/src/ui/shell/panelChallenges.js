@@ -1,0 +1,73 @@
+// Challenges (CONTRACT 9.12): Home's CHALLENGES tile opens this small dialog. Today's challenges
+// (at most three) and, when the server has them, this week's: each a row with its name, its
+// progress as a hairline and "N / M", and the XP it pays; a done one carries a check. Each group says
+// when it resets. Nothing to press but the ✕ (Esc, a pad's B).
+
+import './challenges.css';
+import { EV } from '../../../../shared/events.js';
+import { h, setClass } from './dom.js';
+import { dialog } from './frame.js';
+import { uiIcon } from './iconSet.js';
+import { challengeGroups, formatXp } from './model.js';
+
+const EMPTY = 'Challenges show up once the server answers.';
+
+export function createChallengesPanel(ctx, shell) {
+  const list = h('div.sh-chl__groups');
+  const empty = h('p.sh-chl__empty', { text: EMPTY });
+  const view = dialog({ name: 'challenges', kicker: 'Challenges', title: 'Challenges', width: 520, body: [list, empty], onClose: () => shell.closePanel(true) });
+  let key = '';
+
+  function row(c) {
+    const progress = Math.max(0, Math.min(c.progress, c.target));
+    const fill = h('i.sh-chl__fill');
+    fill.style.transform = `scaleX(${(c.target > 0 ? progress / c.target : 0).toFixed(3)})`;
+    return h(`div.sh-chl__row${c.done ? '.is-done' : ''}`, { role: 'listitem' }, [
+      h('span.sh-chl__mark', { 'aria-hidden': 'true' }, [c.done ? uiIcon('check') : null]),
+      h('span.sh-chl__name', { text: c.label }),
+      h('span.sh-chl__count.sh-num', { text: c.done ? 'Done' : `${progress} / ${c.target}` }),
+      h('span.sh-chl__xp.sh-num', { text: `+${formatXp(c.xp)} XP` }),
+      h('span.sh-chl__bar', { 'aria-hidden': 'true' }, [fill]),
+    ]);
+  }
+
+  function paint() {
+    const profile = ctx.game?.getProfile?.() || null;
+    const groups = challengeGroups(profile, Date.now());
+    const next = JSON.stringify(groups.map((g) => [g.title, g.resets, g.rows.map((c) => [c.id, c.label, c.progress, c.target, c.xp, c.done])]));
+    if (next === key) return;
+    key = next;
+    list.replaceChildren(
+      ...groups.map((g) =>
+        h(`section.sh-chl__group.sh-chl__group--${g.period}`, { 'aria-label': g.title }, [
+          h('div.sh-chl__head', null, [h('span.sh-chl__title', { text: g.title }), h('span.sh-chl__resets', { text: g.resets })]),
+          h('div.sh-chl__rows', { role: 'list' }, g.rows.map(row)),
+        ]),
+      ),
+    );
+    setClass(empty, 'is-hidden', groups.length > 0);
+  }
+
+  const off = ctx.events.on(EV.PROFILE, () => {
+    if (view.el.isConnected) paint();
+  });
+  let clockAt = 0;
+
+  return {
+    el: view.el,
+    focusTarget: () => view.box,
+    show() {
+      key = '';
+      paint();
+    },
+    hide() {},
+    update() {
+      // The reset clocks move once a minute; a second is plenty.
+      const now = performance.now();
+      if (now - clockAt < 1000) return;
+      clockAt = now;
+      paint();
+    },
+    dispose: off,
+  };
+}

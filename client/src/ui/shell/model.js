@@ -858,3 +858,46 @@ export function levelTrack(xp) {
 export function nextUnlockLine(next) {
   return next ? `${next.label} · ${formatXp(next.xp)} XP` : '';
 }
+
+// ------------------------------------------------------------ v4 "clean" ---
+
+/** How long Home stays quiet about a connection that is still being made, at first. */
+export const HOME_STATUS_GRACE_MS = 1500;
+
+/**
+ * Home's status line (9.12): words only when something is wrong; '' when all is well.
+ * @param {{view: {online: boolean, tone: string, text: string}, offline: boolean, sinceShow: number}} s
+ * @returns {string}
+ */
+export function homeStatus({ view, offline, sinceShow }) {
+  if (offline) return 'Offline. Rooms need a server.';
+  if (view.online) return '';
+  if (view.tone === 'danger' && view.text === 'Network unavailable') return 'Network unavailable. Reload the page to try again.';
+  if (view.text === 'No connection') return 'Server unreachable. Trying again…';
+  if (view.text === 'Reconnecting') return 'Reconnecting…';
+  // The first moment of a connection is not a problem: say nothing yet.
+  if (!(sinceShow >= HOME_STATUS_GRACE_MS)) return '';
+  return 'Connecting to the server…';
+}
+
+/** Today's challenges not done yet (the CHALLENGES badge); 0 without a profile. */
+export function dailyLeft(profile) {
+  if (!profile || !Array.isArray(profile.challenges)) return 0;
+  return profile.challenges.filter((c) => c.period === 'daily' && !c.done).length;
+}
+
+/**
+ * The Challenges panel: today's (at most 3) and this week's, each with when it resets.
+ * @param {any} profile @param {number} now ms epoch
+ * @returns {Array<{period: 'daily'|'weekly', title: string, resets: string, rows: any[]}>}
+ */
+export function challengeGroups(profile, now) {
+  const all = profile && Array.isArray(profile.challenges) ? profile.challenges : [];
+  const out = [];
+  for (const [period, title, verb, max] of [['daily', 'Today', 'Resets in', 3], ['weekly', 'This week', 'Ends in', 3]]) {
+    const rows = all.filter((c) => c.period === period).slice(0, max);
+    if (!rows.length) continue;
+    out.push({ period, title, resets: `${verb} ${timeLeftLabel(rows[0].endsAt - now)}`, rows });
+  }
+  return out;
+}

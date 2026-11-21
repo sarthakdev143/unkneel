@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { musicManifest } from './tools/music.mjs';
 import { fillTokens } from './shared/siteTokens.js';
 import { writePrecompressed } from './server/precompress.js';
+import { brandSlots } from './tools/brandSlots.mjs';
 
 const SERVER_PORT = Number(process.env.PORT || 3000);
 
@@ -111,7 +112,7 @@ export default defineConfig({
   root: 'client',
   publicDir: 'public',
   // drop-in music: client/public/music/<slot>.<ext> -> music/manifest.json
-  plugins: [musicManifest(), siteTokensInDev, bootPreloads(), precompressDist()],
+  plugins: [musicManifest(), brandSlots(), siteTokensInDev, bootPreloads(), precompressDist()],
   // One dependency cache per dev-server port: several dev servers run side by
   // side on this machine, and a shared cache is rewritten under a running
   // server whenever another one discovers a new three/addons import.

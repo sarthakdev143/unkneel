@@ -9,7 +9,7 @@
 // opens a category or cycles a choice, Esc (pad B) steps back one level.
 
 import { EV } from '../../../../shared/events.js';
-import { TEAM_NAMES, isTeamMode } from '../../../../shared/constants.js';
+import { TEAM_NAMES, isTeamMode, GAME_VERSION } from '../../../../shared/constants.js';
 import { CROSSHAIR_KEYS, CROSSHAIR_COLORS, readCrosshair, encodeCrosshair, crosshairColorHex } from '../../../../shared/crosshair.js';
 import { hudSizeScale } from '../../../../shared/hudSize.js';
 import { WEAPONS } from '../../../../shared/weapons.js';
@@ -89,7 +89,15 @@ export function createSettingsPanel(ctx, shell) {
     if (document.activeElement !== resetItem) focusEl(resetItem);
   });
   const resetWhy = h('span.sh-gentle__why.sh-gentle__why--item', { text: 'Resets settings and keys. Keeps your callsign and loadout.' });
-  const menu = h('nav.sh-gentle__menu', { 'aria-label': 'Settings categories' }, [...items, h('hr.sh-gentle__rule'), resetItem, resetWhy]);
+  // Controls (the keys, hold or toggle) is a line of Settings: Home has one door, the gear (v4).
+  const controlsItem = menuItem('Controls', () => shell.openPanel('controls'));
+  controlsItem.dataset.id = 'controls';
+  controlsItem.addEventListener('pointermove', () => {
+    if (document.activeElement !== controlsItem) focusEl(controlsItem);
+  });
+  // The version lives here, not on Home: one quiet line at the foot of the list.
+  const about = h('p.sh-gentle__about.sh-num', { text: `About · v${GAME_VERSION}` });
+  const menu = h('nav.sh-gentle__menu', { 'aria-label': 'Settings categories' }, [...items, controlsItem, h('hr.sh-gentle__rule'), resetItem, resetWhy, about]);
   const menuLevel = h('div.sh-gentle__level--scroll', { data: { level: 'menu' } }, [menu]);
   keepInView(menuLevel);
 
