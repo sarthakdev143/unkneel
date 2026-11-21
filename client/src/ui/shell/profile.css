@@ -40,10 +40,13 @@
   justify-content: space-between;
   gap: calc(16 * var(--u));
 }
+/* The callsign stands whole: a long one is scaled down as a whole to its column (panelProfile
+   fitName sets --sh-name-fit once per name), never cut to "OPERATOR-21…". */
 .sh-prof__callsign {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  zoom: var(--sh-name-fit, 1);
 }
 .sh-prof__callsign[hidden],
 .sh-prof__namefield[hidden],

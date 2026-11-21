@@ -40,6 +40,18 @@ const ROAD_KIND = { camo: 'Finish', card: 'Player card', title: 'Title', slot: '
 /** How long "Callsign saved" stays under the title. */
 const SAVED_MS = 2400;
 
+/**
+ * How much a callsign's title is scaled to stand whole in its column (polish 1: a long one was cut to
+ * "OPERATOR-21…"): 1 when it fits or nothing is laid out yet, else the share of its width that fits
+ * (a pixel spare, rounded down: an ellipsis shows at the first pixel over), never under 0.4 of the title
+ * size (sixteen Ws, the widest name there is, need about half).
+ * @param {number} need the title's full width @param {number} room the width it has (px)
+ */
+export function callsignFit(need, room) {
+  if (!(room > 0) || !(need > room + 1)) return 1;
+  return Math.max(0.4, Math.floor(((room - 2) / need) * 1000) / 1000);
+}
+
 /** Opens a share or support link in a new tab (CONTRACT 10.4: the shell's one way out to another site). */
 function openLink(url) {
   if (!url) return;
@@ -296,7 +308,10 @@ export function createProfilePanel(ctx, shell) {
     const account = profile?.kind === 'account';
     const unset = !!(config && config.google === '');
     const name = shownName();
-    setText(callsign, name);
+    if (callsign.__text !== String(name)) {
+      setText(callsign, name);
+      fitName();
+    }
     setText(initial, (String(name).trim()[0] || '?').toUpperCase());
     const cid = profile?.equipped?.card || 'card_basic';
     if (cid !== cardId) {
@@ -379,6 +394,17 @@ export function createProfilePanel(ctx, shell) {
     setText(footText, account ? 'Signed in with Google' : profile ? 'Playing as a guest: progress is kept on this browser' : '');
     supportUrl = config && config.support ? config.support : '';
     support.hidden = !supportUrl;
+  }
+
+  /**
+   * The callsign whole in its column: measured once per name (and when the page shows), at the title
+   * size, then scaled as a whole (`zoom` from --sh-name-fit, no other type size).
+   */
+  function fitName() {
+    if (!callsign.isConnected || callsign.hidden) return;
+    callsign.style.removeProperty('--sh-name-fit');
+    const k = callsignFit(callsign.scrollWidth, callsign.clientWidth);
+    if (k < 1) callsign.style.setProperty('--sh-name-fit', String(k));
   }
 
   // ----------------------------------------------------------------- keys ---
@@ -478,6 +504,8 @@ export function createProfilePanel(ctx, shell) {
       if (editing) endEdit(false);
       showPage('career');
       paint(true);
+      // Laid out now (mounted): the title's width can be measured.
+      fitName();
     },
     hide() {
       // A Profile closed under an edit drops it: only Enter (or leaving the field) saves a name.

@@ -311,3 +311,16 @@ test('profile v4: Esc in the callsign field (the shell\'s own Esc) drops the edi
     assert.deepEqual(sent, [], 'and still saves nothing');
   });
 });
+
+test('profile polish 1: a long callsign is shown whole, scaled down to its column, never cut to "OPERATOR-21…"', opts, () => {
+  const { callsignFit } = mod.profile;
+  assert.equal(callsignFit(200, 290), 1, 'a name that fits keeps the title size');
+  assert.equal(callsignFit(290, 290), 1);
+  assert.ok(Math.abs(callsignFit(340, 290) - 288 / 340) < 1e-3, 'OPERATOR-2106 at a 110 % zoom: a little smaller, whole');
+  assert.ok(callsignFit(340, 290) * 340 <= 288, 'a pixel spare: no ellipsis at the last pixel');
+  assert.ok(Math.abs(callsignFit(600, 290) - 288 / 600) < 1e-3, 'sixteen Ws: about half');
+  assert.equal(callsignFit(2000, 290), 0.4, 'never under 0.4 of the title');
+  assert.equal(callsignFit(100, 0), 1, 'nothing laid out yet (a test, a hidden page): no change');
+  const sheet = css('client/src/ui/shell/profile.css');
+  assert.match(sheet, /\.sh-prof__callsign\s*\{[^}]*zoom:\s*var\(--sh-name-fit, 1\)/, 'the fit scales the title as a whole (no fifth type size)');
+});

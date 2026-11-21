@@ -194,3 +194,18 @@ test('team labels: CROWN and RISEN in the score bar stand on a soft backing of t
   // The backing is painted once: the label does not tick (no per-frame paint of a gradient).
   assert.doesNotMatch(label, /transition|animation/);
 });
+
+test('loadout tabs: the longest primary name ("Longbow .338") has room on a desktop tab; a narrow head lets the tabs give way', () => {
+  const css = sheet('client/src/ui/shell/loadout.css');
+  const tab = blocks(css, '.sh-tab')[0];
+  const px = (body, prop) => Number(body.match(new RegExp(String.raw`(?:^|;|\s)${prop}:\s*calc\((\d+) \* var\(--u\)\)`))?.[1]);
+  const width = px(tab, 'width');
+  const pic = px(blocks(css, '.sh-tab__pic')[0], 'width');
+  const gap = px(tab, 'column-gap');
+  // The tab's text column: its width less the padding, the number (title type at 0.6, about 26 px of
+  // layout box), the picture and the two gaps. "LONGBOW .338" in the item type is about 104 px.
+  const room = width - 12 - 10 - 26 - pic - 2 * gap;
+  assert.ok(room >= 108, `room for the name: ${room} px`);
+  assert.match(tab, /flex:\s*0 1 auto/, 'the tabs shrink before the head overflows a narrow window');
+  assert.match(tab, /min-width:\s*0/);
+});
