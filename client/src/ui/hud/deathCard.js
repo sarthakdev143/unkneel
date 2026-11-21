@@ -44,7 +44,14 @@ export function createDeathCard(hud) {
   const loadoutKey = h('span', 'hud-key', button, 'L');
   // No key bound to the loadout: no cap; the button still reads (and works as) Change loadout.
   const setLoadoutUnbound = flag(loadoutKey, 'is-unbound');
-  h('span', null, button, 'Change loadout');
+  const setLoadoutLabel = textCell(h('span', 'hud-death__loadoutlabel', button), 'Change loadout');
+  // The mouse captured (the death keeps the lock, so the respawn costs no click) or a pad: no cursor
+  // can reach a button, so the line is the key's prompt (the key, LOADOUT) and nothing clickable.
+  // A free cursor (Esc while dead, touch, autoplay): the button.
+  const setPrompt = flag(button, 'is-prompt');
+  let prompt = false;
+  let loadoutKeyName = 'L';
+  let shownLine = '';
   const nextEl = h('span', 'hud-death__next', foot);
   // Unlocked while dead: the full-screen prompt stays off (it would cover the card), so the card
   // says it instead, where the next-life line was: play on entry, resume once paused (A3).
@@ -71,6 +78,7 @@ export function createDeathCard(hud) {
   let nextTactical = '';
 
   button.addEventListener('click', () => {
+    if (prompt) return;
     hud.emit(EV.UI_SOUND, { id: 'click' });
     hud.emit(EV.UI_OPEN_PANEL, { panel: 'loadout' });
   });
@@ -97,6 +105,21 @@ export function createDeathCard(hud) {
     setHpFill(health / HEALTH_MAX);
   }
 
+  /** The loadout line as this player can use it now: a button for a free cursor, else the key's prompt. */
+  function showLoadoutLine(S) {
+    const pad = S.device === 'gamepad';
+    prompt = pad || (S.device === 'kbm' && hud.ctx.input?.isPointerLocked?.() === true);
+    const key = pad ? '' : loadoutKeyName;
+    const line = `${prompt ? 1 : 0}|${key}`;
+    if (line === shownLine) return;
+    shownLine = line;
+    loadoutKey.textContent = key;
+    setLoadoutUnbound(key === '');
+    setLoadoutLabel(!prompt ? 'Change loadout' : key ? 'Loadout' : 'Change loadout from the pause menu');
+    setPrompt(prompt);
+    button.disabled = prompt;
+  }
+
   function describeLoadout(game) {
     const l = game.getLoadout();
     if (!l) return;
@@ -120,14 +143,14 @@ export function createDeathCard(hud) {
       setResumeText(S.engaged ? 'Click to resume' : 'Click to play');
       if (setOn(on) && on) {
         enter.play();
-        const key = boundKey(hud.ctx, 'loadout', 'L');
-        loadoutKey.textContent = key;
-        setLoadoutUnbound(key === '');
+        loadoutKeyName = boundKey(hud.ctx, 'loadout', 'L');
+        shownLine = '';
       }
       if (!on) {
         lastRespawnAt = -1;
         return;
       }
+      showLoadoutLine(S);
       if (info.respawnAt !== lastRespawnAt) {
         lastRespawnAt = info.respawnAt;
         describe(S, info);

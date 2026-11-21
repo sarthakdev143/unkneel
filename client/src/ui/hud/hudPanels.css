@@ -381,6 +381,25 @@
 .hud-death__loadout:focus-visible {
   --edge: #c9a66b;
 }
+/* The mouse captured, or a pad: no cursor reaches a button, so the line is the key's prompt and
+   nothing that looks clickable: no frame, no pointer; the key in a hairline cap, then LOADOUT. */
+.hud-death__loadout.is-prompt {
+  padding-left: 0;
+  pointer-events: none;
+  cursor: default;
+}
+.hud-death__loadout.is-prompt::before {
+  display: none;
+}
+.hud-death__loadout.is-prompt .hud-key {
+  padding: 0 calc(var(--hud-px) * 6);
+  border: 1px solid var(--hud-text-3);
+  color: var(--hud-text);
+}
+.hud-death__loadout.is-prompt .hud-key::before,
+.hud-death__loadout.is-prompt .hud-key::after {
+  content: none;
+}
 .hud-death__next {
   overflow: hidden;
   text-overflow: ellipsis;

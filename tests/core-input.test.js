@@ -1349,3 +1349,17 @@ test('gamepad polling with no pad does not walk the list as an array', () => {
   assert.equal(iterated, false);
   assert.equal(h.input.getMode(), 'ui');
 });
+
+test('the death-card board: opening it frees the mouse; after it closes, the click that takes the mouse back is not a shot', () => {
+  const h = harness();
+  h.lock();
+  h.events.emit(EV.UI_PANEL_CHANGED, { panel: 'loadout', blocking: true });
+  assert.equal(h.doc.pointerLockElement, null, 'the board gets a free cursor');
+  h.events.emit(EV.UI_PANEL_CHANGED, { panel: null, blocking: false });
+  const before = h.canvas.requests;
+  h.win.fire('mousedown', { button: 0, target: h.canvas });
+  assert.equal(h.canvas.requests, before + 1, 'the next click into the game asks for the lock');
+  h.lock(); // granted while the button is still down
+  assert.equal(h.input.getMode(), 'game');
+  assert.equal(h.input.getButtons() & BUTTON.FIRE, 0, 'and is not a shot');
+});

@@ -822,8 +822,14 @@ test('death card: killer, weapon, their health, respawn countdown; the loadout k
   assert.match(h.text('hud-death__next'), new RegExp(WEAPONS[DEFAULT_LOADOUT.primary].name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   h.emit(EV.INPUT_ACTION, { action: 'loadout', down: true });
   assert.equal(panels(), 1, 'dead: L opens the loadout panel');
+  // A free cursor (Esc was pressed): the line is a button, and a click opens it too.
+  h.ctx.input.isPointerLocked = () => false;
+  h.env.mode = 'ui';
+  h.frames(1);
   h.el('hud-death__loadout').fire('click');
   assert.equal(panels(), 2, 'and so does the button');
+  h.ctx.input.isPointerLocked = () => true;
+  h.env.mode = 'game';
   assert.deepEqual(h.emitted.filter(([name]) => name === EV.UI_OPEN_PANEL).at(-1)[1], { panel: 'loadout' });
   // A death with no killer names the cause and hides the health column.
   h.game.death = { killerId: 0, killerName: '', cause: 'fall', causeName: causeName('fall'), headshot: false, killerHp: 0, respawnAt: h.game.serverTime + RESPAWN_DELAY * 1000 };
@@ -876,12 +882,13 @@ test('loadout hints follow the binding: an unbound loadout shows no key cap, and
     h.game.death = null;
     h.frames(1);
   };
-  // No bindings to ask (previews, mocks): the default L.
+  // No bindings to ask (previews, mocks): the default L. The mouse is captured: the death card's
+  // line is the key's prompt.
   phase(PHASE.PREROUND, 'preround');
   assert.equal(preHint(), 'L Change loadout');
   phase(PHASE.LIVE, 'live');
   die();
-  assert.equal(deathButton(), 'L Change loadout');
+  assert.equal(deathButton(), 'L Loadout');
   respawn();
   // The player's own key.
   const keys = { loadout: 'K' };
@@ -896,19 +903,26 @@ test('loadout hints follow the binding: an unbound loadout shows no key cap, and
   h.frames(1);
   assert.equal(preHint(), 'Change loadout from the pause menu');
   assert.ok(preCap().classList.contains('is-unbound'), 'no key cap');
-  // The death card's line is a button: it reads "Change loadout" and still opens the panel.
+  // Captured with no key: the prompt says where the loadout is (Esc, the pause menu).
   phase(PHASE.LIVE, 'live');
   die();
-  assert.equal(deathButton(), 'Change loadout');
+  assert.equal(deathButton(), 'Change loadout from the pause menu');
   assert.ok(deathCap().classList.contains('is-unbound'), 'no key cap');
+  // A free cursor: the line is a button; it reads "Change loadout" and still opens the panel.
+  h.ctx.input.isPointerLocked = () => false;
+  h.env.mode = 'ui';
+  h.frames(1);
+  assert.equal(deathButton(), 'Change loadout');
   const opened = h.emitted.filter(([name]) => name === EV.UI_OPEN_PANEL).length;
   h.el('hud-death__loadout').fire('click');
   assert.equal(h.emitted.filter(([name]) => name === EV.UI_OPEN_PANEL).length, opened + 1);
+  h.ctx.input.isPointerLocked = () => true;
+  h.env.mode = 'game';
   // Bound again: the cap is back on the next death.
   respawn();
   keys.loadout = 'K';
   die();
-  assert.equal(deathButton(), 'K Change loadout');
+  assert.equal(deathButton(), 'K Loadout');
   assert.ok(!deathCap().classList.contains('is-unbound'));
   h.ok();
 });
@@ -2181,4 +2195,50 @@ test('Medium measures the Archivo HUD: the magazine 46, the other numerals 28, n
   assert.match(root, /--hud-px:\s*calc\(1px \* var\(--hud-k\) \* var\(--hud-size\)\)/, 'the HUD size multiplies every HUD length');
   assert.match(root, /--hud-px0:\s*calc\(1px \* var\(--hud-k\)\)/);
   assert.match(hudRule('hudCombat.css', '.hud-cross'), /--xh-px:\s*var\(--hud-px0\)/, 'the crosshair keeps its own size');
+});
+
+test('death card: with the mouse captured its loadout line is a key prompt (nothing to click); a free cursor (Esc, touch) gets the button; a pad, the pause menu', opts, () => {
+  const h = harness();
+  const line = () => h.el('hud-death__loadout');
+  const opens = () => h.emitted.filter(([name]) => name === EV.UI_OPEN_PANEL).length;
+  let locked = true;
+  let device = 'kbm';
+  h.ctx.input.isPointerLocked = () => locked;
+  h.ctx.input.getDevice = () => device;
+  h.game.view.alive = false;
+  h.game.death = { killerId: 4, killerName: 'Marlow', cause: 'kr7', causeName: causeName('kr7'), headshot: false, killerHp: 80, respawnAt: h.game.serverTime + 3000 };
+  h.frames(1);
+  // Captured (the death keeps the lock: no click to play again at the respawn): the key and LOADOUT.
+  assert.ok(line().classList.contains('is-prompt'), 'a prompt, not a button');
+  assert.equal(line().disabled, true, 'nothing that cannot be clicked looks or acts clickable');
+  assert.equal(h.dom.textOf(line()), 'L Loadout');
+  const before = opens();
+  line().fire('click');
+  assert.equal(opens(), before, 'a prompt opens nothing by a click');
+  h.emit(EV.INPUT_ACTION, { action: 'loadout', down: true });
+  assert.equal(opens(), before + 1, 'the key opens the board');
+  // Esc while dead frees the cursor: the same line becomes the button, at once.
+  locked = false;
+  h.env.mode = 'ui';
+  h.frames(1);
+  assert.ok(!line().classList.contains('is-prompt'));
+  assert.equal(line().disabled, false);
+  assert.equal(h.dom.textOf(line()), 'L Change loadout');
+  line().fire('click');
+  assert.equal(opens(), before + 2, 'a click on the button opens the board');
+  // Touch never takes the lock: a button to tap.
+  device = 'touch';
+  h.frames(1);
+  assert.ok(!line().classList.contains('is-prompt'));
+  // Autoplay: the game without a lock, the cursor free: the button.
+  device = 'kbm';
+  h.env.mode = 'game';
+  h.frames(1);
+  assert.ok(!line().classList.contains('is-prompt'), 'unlocked in play (autoplay): still a button');
+  // A pad has no loadout button (no pad legend yet): the prompt says where it is.
+  device = 'gamepad';
+  h.frames(1);
+  assert.ok(line().classList.contains('is-prompt'));
+  assert.equal(h.dom.textOf(line()), 'Change loadout from the pause menu');
+  h.ok();
 });

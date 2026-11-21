@@ -283,18 +283,31 @@ if (flag('death')) {
     const say = (n, s) => window.__lv4.push(`${((performance.now() - t0) / 1000).toFixed(1)}s ${n}${s ? ` ${s}` : ''}`);
     ev.on('ui:panelchanged', (p) => say('panel', String(p.panel)));
     ev.on('app:state', (p) => say('state', `${p.prev}>${p.state}`));
-    ev.on('local:died', () => say('died'));
-    // Every spawn must carry the primary chosen last before it (a pick that lands after a respawn is
-    // the one after that: "Applies at next spawn").
-    window.__lv4want = '';
+    // Every respawn must carry the primary picked last before the server spawned it (its `respawnAt`,
+    // server time): a pick after that is for the spawn after ("Applies at next spawn"). A pick within
+    // 150 ms of it is a race either way, so it is set aside, not judged.
+    const g = window.__bl.ctx.game;
+    window.__lv4picks = [];
+    window.__lv4due = 0;
     window.__lv4spawns = [];
+    ev.on('local:died', () => {
+      say('died');
+      setTimeout(() => (window.__lv4due = g.getDeathInfo()?.respawnAt || 0), 0);
+    });
     ev.on('ui:setloadout', (p) => {
-      window.__lv4want = p.loadout?.primary || '';
-      say('picked', window.__lv4want);
+      const primary = p.loadout?.primary || '';
+      window.__lv4picks.push({ primary, at: g.getServerTime() });
+      say('picked', primary);
     });
     ev.on('local:spawned', (p) => {
       say('spawned', p.loadout?.primary);
-      if (window.__lv4want) window.__lv4spawns.push({ got: p.loadout?.primary, want: window.__lv4want });
+      const due = window.__lv4due;
+      window.__lv4due = 0;
+      if (!due) return;
+      const picks = window.__lv4picks;
+      if (picks.some((x) => Math.abs(x.at - due) <= 150)) return void window.__lv4spawns.push({ race: true });
+      const before = picks.filter((x) => x.at < due);
+      if (before.length > 0) window.__lv4spawns.push({ got: p.loadout?.primary, want: before[before.length - 1].primary });
     });
     ev.on('match:end', () => say('match end'));
   });
@@ -310,6 +323,7 @@ if (flag('death')) {
   let attempts = 0;
   let byClick = 0;
   let byKey = 0;
+  let formWrong = 0;
   for (; attempts < tries; attempts++) {
     // One round trip finds the death card (or the end of the match) and all the click needs: the
     // machine is loaded (the game, the recorder, other builds), and the death lasts only 4 s.
@@ -324,7 +338,7 @@ if (flag('death')) {
           const y = r.top + r.height / 2;
           const at = document.elementFromPoint(x, y);
           const l = window.__bl.ctx.game.getLoadout?.() || window.__bl.ctx.settings.get('loadout');
-          return { k: 'dead', x, y, top: !!at && (at === b || b.contains(at)), captured: !!document.pointerLockElement, primary: l.primary };
+          return { k: 'dead', x, y, top: !!at && (at === b || b.contains(at)), captured: !!document.pointerLockElement, prompt: b.classList.contains('is-prompt'), primary: l.primary };
         },
         null,
         { timeout: 180000, polling: 100 },
@@ -346,6 +360,8 @@ if (flag('death')) {
       break;
     }
     const diedAt = Date.now() / 1000;
+    // Captured: the line is the key's prompt (nothing to click); a free cursor: the button.
+    if (next.prompt !== next.captured) formWrong++;
     const target = next.primary === 'longbow' ? 'hammer' : 'longbow';
     const captured = next.captured;
     const card = `.sh-card[data-id="${target}"]`;
@@ -403,11 +419,13 @@ if (flag('death')) {
     const open = (await panel(page)) === 'loadout';
     if (open) kept++;
     if (opened && ok && open && (door === '[L]' ? clicks === 1 : clicks <= 2)) passed++;
-    console.log(`try ${attempts + 1}: mouse ${captured ? 'captured' : 'free'}, by ${door}: board ${opened ? 'opened' : 'NOT opened'}, ${target} ${ok ? 'equipped' : 'NOT equipped'} (${clicks} clicks), board ${open ? 'open' : 'CLOSED'} after the respawn${why ? `; ${why}` : ''} [${await drain()}]`);
+    console.log(`try ${attempts + 1}: mouse ${captured ? 'captured' : 'free'}, the line ${next.prompt ? 'a prompt' : 'a button'}, by ${door}: board ${opened ? 'opened' : 'NOT opened'}, ${target} ${ok ? 'equipped' : 'NOT equipped'} (${clicks} clicks), board ${open ? 'open' : 'CLOSED'} after the respawn${why ? `; ${why}` : ''} [${await drain()}]`);
     if (attempts === 0) {
       await sleep(1200);
       await stopRec(diedAt - 1.5);
     }
+    // ‹ BACK takes the mouse back, as for a player (the page must be in front for a lock).
+    await page.bringToFront();
     if (open) await clickAt(page, '.sh-arsenal__back').catch(() => {});
     await sleep(600);
   }
@@ -415,10 +433,55 @@ if (flag('death')) {
   check(`Path from the death card: ${tries} of ${tries} tries open the board, equip a new primary and keep the board open across the respawn`, attempts === tries && passed === tries, `${passed}/${attempts}`);
   check('Death card: the respawn never closed the board (the change applies at the next spawn)', attempts > 0 && kept === attempts, `${kept}/${attempts}`);
   await takeSpawns();
-  const spawns = spawnsSeen;
+  const races = spawnsSeen.filter((x) => x.race).length;
+  const spawns = spawnsSeen.filter((x) => !x.race);
   const wrong = spawns.filter((x) => x.got !== x.want);
-  check('Death card: every spawn after a pick carries the primary picked last before it', spawns.length > 0 && wrong.length === 0, `${spawns.length - wrong.length}/${spawns.length}${wrong.length ? ` (${wrong.map((x) => `${x.got} for ${x.want}`).join(', ')})` : ''}`);
+  check('Death card: every respawn carries the primary picked last before the server spawned it', spawns.length > 0 && wrong.length === 0, `${spawns.length - wrong.length}/${spawns.length}${races ? `, ${races} set aside (a pick within 150 ms of the respawn)` : ''}${wrong.length ? ` (${wrong.map((x) => `${x.got} for ${x.want}`).join(', ')})` : ''}`);
   check('Death card with a free cursor: the button, then the card (at most 2 clicks)', byClick > 0 && maxClicks <= 2, `${byClick} tries, at most ${maxClicks}`);
+  check('Death card: the line is a key prompt whenever the mouse is captured, a button whenever it is free', attempts > 0 && formWrong === 0, `${attempts - formWrong}/${attempts}`);
+  // A death left alone with the mouse captured: back in play at the respawn with no input at all (no
+  // click to take the mouse back). The capture is set up as a player's click to play would.
+  let idle = '';
+  for (let k = 0; k < 6 && !idle; k++) {
+    await page.bringToFront();
+    await page.evaluate(() => {
+      if (!document.pointerLockElement) window.__bl.ctx.events.emit('ui:pointerlock', {});
+    });
+    const d = await page
+      .waitForFunction(
+        () => {
+          if (window.__bl.ctx.app.getState() === 'postmatch') return { k: 'over' };
+          const b = document.querySelector('.hud-death.is-on .hud-death__loadout');
+          return b ? { k: 'dead', captured: !!document.pointerLockElement, prompt: b.classList.contains('is-prompt') } : null;
+        },
+        null,
+        { timeout: 180000, polling: 100 },
+      )
+      .then((h) => h.jsonValue(), () => null);
+    if (d && d.k === 'over') {
+      console.log(`death left alone: match ${matches} ended; a new match`);
+      matches++;
+      await page.goto(matchUrl);
+      await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'live', null, { timeout: 180000 }).catch(() => {});
+      await watch();
+      continue;
+    }
+    if (!d || d.k !== 'dead') {
+      console.log('death left alone: no death within 180 s');
+      break;
+    }
+    if (d.captured) await shot(page, 'death-card-prompt-1366x768');
+    await page.waitForFunction(() => window.__bl.ctx.game.getLocalView?.()?.alive === true, null, { timeout: 15000 }).catch(() => {});
+    if (!d.captured) {
+      console.log('death left alone: the mouse was free at this death (not this check); next');
+      continue;
+    }
+    await sleep(500);
+    const after = await page.evaluate(() => ({ locked: !!document.pointerLockElement, panel: window.__bl.ctx.shell.getPanel(), mode: window.__bl.ctx.input.getMode() }));
+    idle = d.prompt && after.locked && after.panel == null && after.mode === 'game' ? 'ok' : JSON.stringify({ prompt: d.prompt, ...after });
+    console.log(`death left alone: the line ${d.prompt ? 'a prompt' : 'a button'}; after the respawn ${JSON.stringify(after)}`);
+  }
+  check('Death card: a death left alone with the mouse captured costs no input (still captured and in play at the respawn)', idle === 'ok', idle || 'no captured death to try');
   await close();
 }
 if (flag('paths-only') || flag('death-only')) {
