@@ -604,10 +604,15 @@ async function promptCheck() {
   // and redeployed would read. Navigations (the refresh itself) are left alone.
   let shipped = '';
   await page.route((url) => url.pathname === '/', async (route) => {
-    if (!shipped || route.request().resourceType() !== 'fetch') return route.continue();
-    const res = await route.fetch();
-    const html = (await res.text()).replace(/\/assets\/main-[\w-]+\.js/, `/assets/${shipped}`);
-    return route.fulfill({ response: res, body: html });
+    if (!shipped || route.request().resourceType() !== 'fetch') return route.continue().catch(() => {});
+    try {
+      const res = await route.fetch();
+      const html = (await res.text()).replace(/\/assets\/main-[\w-]+\.js/, `/assets/${shipped}`);
+      return await route.fulfill({ response: res, body: html });
+    } catch {
+      // The server is down between restarts: the page's fetch fails, as it would.
+      return route.abort().catch(() => {});
+    }
   });
   const line = () => page.evaluate(() => {
     const el = document.querySelector('.sh-update');
