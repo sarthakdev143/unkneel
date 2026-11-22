@@ -523,3 +523,84 @@
     transition: none;
   }
 }
+
+/* ---------------------------------------------------------------- guide --- */
+/* The guided first match's prompts (guide.js, CONTRACT 9.13 "Guide"): one line, low in the middle,
+   under the score popups and over the bottom clusters, never near the crosshair and never taking a
+   click. The key as the HUD's own cap, the word in tracked capitals, on the status line's soft band.
+   It rises in when it comes, turns to the accent for a beat when the player does it, then fades.
+   Motion is opacity and transform only. Dead, it moves up over the death card's panel. */
+.hud-guide {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--hud-px) * 176);
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.hud-guide__line {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--hud-px) * 22);
+  padding: calc(var(--hud-px) * 6) calc(var(--hud-px) * 34);
+  background: var(--hud-band-strong);
+  color: var(--hud-text);
+  text-shadow: var(--hud-shadow);
+  white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+  transform: translate3d(-50%, calc(var(--hud-px) * 8), 0);
+  transition: opacity var(--bl-dur-slow) var(--bl-ease), transform var(--bl-dur-slow) var(--bl-ease), visibility 0s linear var(--bl-dur-slow);
+}
+.hud-guide.is-on .hud-guide__line {
+  opacity: 1;
+  visibility: visible;
+  transform: translate3d(-50%, 0, 0);
+  transition: opacity var(--bl-dur-base) var(--bl-ease), transform var(--bl-dur-base) var(--bl-ease);
+}
+.hud-guide.is-on.is-done .hud-guide__line {
+  opacity: 0;
+  transform: translate3d(-50%, calc(var(--hud-px) * -6), 0);
+  transition: opacity var(--bl-dur-slow) var(--bl-ease) 250ms, transform var(--bl-dur-slow) var(--bl-ease) 250ms;
+}
+.hud-root.is-dead .hud-guide {
+  bottom: calc(var(--hud-px) * 300);
+}
+.hud-guide__part {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--hud-px) * 6);
+}
+.hud-guide .hud-key {
+  color: var(--hud-accent);
+  font-size: var(--bl-size-text);
+}
+.hud-guide__text {
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+}
+.hud-guide.is-done .hud-guide__text {
+  color: var(--hud-accent);
+}
+.hud-guide__glyph {
+  display: inline-flex;
+  width: calc(var(--hud-px) * 18);
+  height: calc(var(--hud-px) * 18);
+  color: var(--hud-accent);
+}
+.hud-guide__glyph svg {
+  width: 100%;
+  height: 100%;
+}
+/* A phone held sideways: fixed sizes like the touch buttons (the HUD scale shrinks a phone's type too far). */
+.hud-guide.is-touch {
+  bottom: 132px;
+}

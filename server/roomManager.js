@@ -11,6 +11,7 @@ import { serverNow } from './clock.js';
 import { SILENT_LOG } from './log.js';
 import { RequestBudget } from './limits.js';
 import { Room } from './room.js';
+import { pickMatch } from './accounts/rating.js';
 
 export const MAX_ROOMS = 64;
 /** Rooms one remote address may have open at once (addresses the server cannot tell apart are not counted). */
@@ -171,20 +172,27 @@ export class RoomManager {
   }
 
   /**
-   * The public match Quick Play seats a player in: the one with the most humans playing it (players
-   * still on a summary in that room do not count) among those that are loading, in their pre-round
-   * or live and have a seat for this connection. Never a room in its lobby (it waits for a host) or
-   * on its summary (its match is over).
+   * The public match Quick Play seats a player in, among those that are loading, in their pre-round
+   * or live and have a seat for this connection: the one whose humans' average hidden rating is
+   * closest to this player's (in RATING.BAND steps), then the one with the most humans playing it
+   * (players still on a summary in that room do not count), then the oldest (rating.js pickMatch).
+   * With no rating known it is the most humans, as before. Never a room in its lobby (it waits for a
+   * host), on its summary (its match is over), or playing a newcomer's guided match. Nobody waits for
+   * a closer match: any seat is better than none.
    * @param {any} conn @param {Room|null} [skip] a room not to consider (the one being left)
    * @returns {Room|null}
    */
   _openPublicMatch(conn, skip = null) {
-    let best = null;
+    const rooms = [];
+    const candidates = [];
     for (const room of this.rooms.values()) {
-      if (room === skip || !room.settings.isPublic || !room.openMatch() || !room.hasHumanSlot() || room.joinError(conn)) continue;
-      if (!best || room.playingCount() > best.playingCount()) best = room;
+      const match = room.openMatch();
+      if (room === skip || !room.settings.isPublic || !match || match.guided || !room.hasHumanSlot() || room.joinError(conn)) continue;
+      rooms.push(room);
+      candidates.push({ avg: room.humanRating(), humans: room.playingCount() });
     }
-    return best;
+    const at = pickMatch(candidates, conn.skill ? conn.skill.rating : null);
+    return at >= 0 ? rooms[at] : null;
   }
 
   /**
@@ -205,6 +213,8 @@ export class RoomManager {
    * Quick Play: straight into a public match that is loading, in its pre-round or live and has a
    * seat; when there is none, a fresh public room with bots whose match starts at once. Either way
    * the first `roomState` the player gets already says `match`, then `matchStart` (no lobby).
+   * A profile the server knows is new (`conn.skill.matches` 0: no counted match yet) gets the guided
+   * first match instead: a fresh room of its own, recruit bots only (6.1).
    * @returns {Room|undefined}
    */
   quickPlay(conn, msg) {
@@ -212,6 +222,7 @@ export class RoomManager {
     const name = sanitizeName(msg.name);
     if (!name) return conn.error(ERR.NAME_INVALID);
     if (!this._mayJoin(conn)) return undefined;
+    if (conn.skill && conn.skill.matches === 0) return this._openQuickRoom(conn, name, msg.loadout, '', true);
     const best = this._openPublicMatch(conn);
     if (best && best.addHuman(conn, name, msg.loadout)) return best;
     return this._openQuickRoom(conn, name, msg.loadout);
@@ -221,12 +232,15 @@ export class RoomManager {
    * A new public room with QUICK_PLAY_BOTS bots, its match started at once. A match that cannot
    * start leaves nobody seated: the room closes again and the player gets the error.
    * @param {string} [avoid] the map the player just played
+   * @param {boolean} [guided] a new profile's guided first match: on the default map (the rotation is not used)
    * @returns {Room|undefined}
    */
-  _openQuickRoom(conn, name, loadout, avoid = '') {
+  _openQuickRoom(conn, name, loadout, avoid = '', guided = false) {
     if (!this._mayCreate(conn)) return undefined;
-    const room = this._newRoom({ ...defaultRoomSettings(defaultMapId()), mapId: this._quickPlayMap(avoid), botCount: QUICK_PLAY_BOTS, isPublic: true });
+    const mapId = guided ? defaultMapId() : this._quickPlayMap(avoid);
+    const room = this._newRoom({ ...defaultRoomSettings(defaultMapId()), mapId, botCount: QUICK_PLAY_BOTS, isPublic: true });
     room.quickPlay = true;
+    room.guided = guided;
     room.ownerIp = conn.ip || '';
     this.log.info(`room ${room.code} opened by "${name}" through Quick Play (${this.rooms.size} open)`);
     const record = room.addHuman(conn, name, loadout, { starting: true });

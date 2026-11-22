@@ -19,6 +19,7 @@ import { tdm } from './modes/tdm.js';
 import { ffa } from './modes/ffa.js';
 import { gungame } from './modes/gungame.js';
 import { killconfirmed } from './modes/killconfirmed.js';
+import { botDifficulty } from './accounts/rating.js';
 
 /** @typedef {import('../shared/types.js').GameEvent} GameEvent */
 /** @typedef {import('../shared/types.js').MatchInfo} MatchInfo */
@@ -44,10 +45,12 @@ const byId = (a, b) => a.id - b.id;
 export class Match {
   /**
    * @param {import('./room.js').Room|null} room
-   * @param {{mapDef: import('../shared/types.js').MapDef, settings: import('../shared/types.js').RoomSettings, seed: number, startTime: number, bots: any}} opts
-   *   bots = the bots module loaded at boot, or null (bots then stand still)
+   * @param {{mapDef: import('../shared/types.js').MapDef, settings: import('../shared/types.js').RoomSettings, seed: number, startTime: number, bots: any, matchmade?: boolean, guided?: boolean}} opts
+   *   bots = the bots module loaded at boot, or null (bots then stand still); matchmade = a Quick Play match: the server
+   *   chooses its bots from the humans' hidden rating and that rating moves after it (6.5, 6.7); guided = a new
+   *   profile's first match: recruit bots only, and Quick Play seats nobody else in it (6.1)
    */
-  constructor(room, { mapDef, settings, seed, startTime, bots }) {
+  constructor(room, { mapDef, settings, seed, startTime, bots, matchmade = false, guided = false }) {
     this.room = room;
     this.matchId = nextMatchId++;
     this.mapDef = mapDef;
@@ -55,6 +58,10 @@ export class Match {
     this.settings = { ...settings };
     this.mode = MODES[settings.mode] || tdm;
     this.bots = bots || null;
+    /** The server chooses the bots (from the humans' rating) and the match is rated: one predicate for both (6.5, 6.7). */
+    this.matchmade = !!matchmade;
+    /** A new profile's first Quick Play: recruit bots, nobody else seated by Quick Play (6.1). */
+    this.guided = !!guided && this.matchmade;
     this.startTime = startTime;
     this.time = startTime;
     this.tick = 0;
@@ -157,10 +164,11 @@ export class Match {
       p.live = accounts.liveChallenges(roomPlayer.conn.identity);
     }
     if (roomPlayer.isBot) {
+      p.botDifficulty = this.botDifficultyFor(p.id);
       p.brain = IDLE_BRAIN;
       if (this.bots) {
         try {
-          p.brain = this.bots.createBotBrain(this.api, p.id, this.settings.botDifficulty) || IDLE_BRAIN;
+          p.brain = this.bots.createBotBrain(this.api, p.id, p.botDifficulty) || IDLE_BRAIN;
         } catch (err) {
           this.brainFailed(p, err);
         }
@@ -169,6 +177,20 @@ export class Match {
     this._reindex();
     if (p.loaded && this.phase !== PHASE.LOADING && this.phase !== PHASE.POST) createEntity(this, p);
     return p;
+  }
+
+  /**
+   * The tier of a bot seated now (6.5): the room's own setting, unless the server chose this match's bots
+   * (matchmade): then recruit in a guided match, else from the average hidden rating of the humans in the
+   * room right now (each bot its own tier from the mix: rating.js botDifficulty). With no rating known
+   * (no accounts, a failing store) the room's setting, as before ratings existed.
+   * @param {number} id the bot's player id @returns {string}
+   */
+  botDifficultyFor(id) {
+    if (!this.matchmade) return this.settings.botDifficulty;
+    if (this.guided) return 'recruit';
+    const avg = this.room ? this.room.humanRating() : null;
+    return avg === null ? this.settings.botDifficulty : botDifficulty(id, avg);
   }
 
   /** @param {number} id */

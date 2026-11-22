@@ -276,6 +276,8 @@
 }
 
 /* At most one unlock line; a guest's sign-in line; a degraded store's quiet line. */
+/* The first Debrief of a guided first match says it in the unlock line's voice (onboarding.js). */
+.sh-post__ready,
 .sh-post__unlock,
 .sh-post__quiet {
   margin: calc(14 * var(--u)) 0 0;

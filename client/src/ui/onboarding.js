@@ -1,0 +1,147 @@
+// The first session (CONTRACT 9.12, 9.13): what a new player is shown once, kept in this browser.
+//   - the guided first match: the match a player starts while the server says their profile has no
+//     counted match yet (`profile.stats.matches` 0; the server gave it recruit bots only, 6.1). Its
+//     prompts (hud/guide.js) are taught once each: the actions done are kept here, and Pause's SKIP
+//     TIPS ends them for good;
+//   - the first Debrief of a counted guided match: one line, READY_LINE;
+//   - after a rough first match (fewer than ROUGH_KILLS kills): Home suggests Training once, one quiet
+//     line (TRAINING_LINE), never a modal;
+//   - PLAY pulses once, the first time Home shows to a browser that has never loaded a match.
+// The server decides nothing here and is told nothing: the rating and the bots are its own (6.7).
+// Storage that is blocked keeps the state for this page only.
+
+export const TIPS_KEY = 'unkneel.tips';
+export const READY_KEY = 'unkneel.readyShown';
+export const TRAINING_KEY = 'unkneel.trainingHint';
+export const PULSE_KEY = 'unkneel.playPulsed';
+/** A first match with fewer kills than this was rough: Home suggests Training once. */
+export const ROUGH_KILLS = 3;
+export const READY_LINE = "You're ready. Matches now include other players.";
+export const TRAINING_LINE = 'Rough start? Training lets you try every gun, no pressure.';
+/** What TIPS_KEY holds once Pause's SKIP TIPS was pressed. */
+const SKIPPED = 'skip';
+
+/** Values written while storage refused them, so this page still remembers. */
+const memory = new Map();
+
+function storage() {
+  try {
+    return globalThis.localStorage || null;
+  } catch {
+    return null;
+  }
+}
+function read(key) {
+  if (memory.has(key)) return memory.get(key);
+  try {
+    return storage()?.getItem(key) ?? null;
+  } catch {
+    return null;
+  }
+}
+function write(key, value) {
+  memory.set(key, value);
+  try {
+    storage()?.setItem(key, value);
+  } catch {
+    // Blocked: this page remembers (memory).
+  }
+}
+
+/** True for a profile the server says has no counted match yet (a degraded profile says nothing). */
+export function isNewProfile(profile) {
+  return !!profile && !profile.degraded && !!profile.stats && profile.stats.matches === 0;
+}
+
+let firstMatch = false;
+let tipsOn = false;
+/** SKIP TIPS was pressed on this page (read every frame by the guide: no storage read). */
+let skipFlag = false;
+
+/**
+ * A match is starting (MATCH_INCOMING): latch whether it is this player's guided first match.
+ * Training (offline) never is. @returns {boolean}
+ */
+export function noteMatchStart(profile, { offline = false } = {}) {
+  firstMatch = !offline && isNewProfile(profile);
+  tipsOn = false;
+  return firstMatch;
+}
+/** The match started last was the player's guided first match. */
+export function inFirstMatch() {
+  return firstMatch;
+}
+
+// ---------------------------------------------------------------- tips ---
+/** The actions already taught (hud/guideSteps ACTIONS ids). */
+export function tipsDone() {
+  const raw = read(TIPS_KEY);
+  if (!raw || raw === SKIPPED) return [];
+  try {
+    const list = JSON.parse(raw);
+    return Array.isArray(list) ? list.filter((x) => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+export function tipsSkipped() {
+  return read(TIPS_KEY) === SKIPPED;
+}
+/** Keep the actions done so far. @param {string[]} list */
+export function saveTipsDone(list) {
+  if (tipsSkipped()) return;
+  write(TIPS_KEY, JSON.stringify([...new Set(list)].sort()));
+}
+/** Pause's SKIP TIPS: every prompt off, for good. */
+export function skipTips() {
+  write(TIPS_KEY, SKIPPED);
+  skipFlag = true;
+  tipsOn = false;
+}
+/** SKIP TIPS was pressed on this page: memory only, cheap enough for every frame. */
+export function skipRequested() {
+  return skipFlag;
+}
+/** The guide says whether it still has something to teach in this match (Pause shows SKIP TIPS then). */
+export function setTipsActive(on) {
+  tipsOn = !!on && firstMatch && !tipsSkipped();
+}
+export function tipsActive() {
+  return tipsOn && firstMatch && !tipsSkipped();
+}
+
+// ------------------------------------------------------------- debrief ---
+/**
+ * The Debrief of the match that just ended, once its progress is in: true (once ever) when it was
+ * the guided first match and it counted. A rough one (fewer than ROUGH_KILLS kills) also sets the
+ * Training line due for Home.
+ * @param {{counted?: boolean}|null} progress @param {number} kills
+ */
+export function firstDebrief(progress, kills) {
+  if (!firstMatch || !progress || !progress.counted || read(READY_KEY) === '1') return false;
+  write(READY_KEY, '1');
+  if (kills < ROUGH_KILLS && read(TRAINING_KEY) === null) write(TRAINING_KEY, 'due');
+  return true;
+}
+
+// ----------------------------------------------------------------- home ---
+/** Home is showing: true once, when the Training line is due (it is then spent). */
+export function takeTrainingHint() {
+  if (read(TRAINING_KEY) !== 'due') return false;
+  write(TRAINING_KEY, 'shown');
+  return true;
+}
+/** PLAY pulses once: the first Home of a browser that has never loaded a match. Spent when it says so. */
+export function takePlayPulse(matchesLoaded) {
+  if (matchesLoaded > 0 || read(PULSE_KEY) === '1') return false;
+  write(PULSE_KEY, '1');
+  return true;
+}
+
+/** Tests and the viewer: forget the page's memory and the latches (storage is the caller's). */
+export function resetOnboardingForTests() {
+  memory.clear();
+  firstMatch = false;
+  tipsOn = false;
+  skipFlag = false;
+}

@@ -23,6 +23,7 @@ import { createGoogleVerifier } from './google.js';
 import { isReferralCode, newReferralCode } from './referrals.js';
 import { BMC, verifyBmcSignature, parseBmcEvent, describeDelivery } from './support.js';
 import { drawChallenges, periods, touchStreak, streakBonus, utcDay, scoreMatch } from './rules.js';
+import { RATING, BOT_RATING, playerPerformance, rateMatch, inflateRd, mergeRatings } from './rating.js';
 
 /** @typedef {import('./store.js').Store} Store */
 /** @typedef {import('./store.js').ProfileRow} ProfileRow */
@@ -32,6 +33,13 @@ import { drawChallenges, periods, touchStreak, streakBonus, utcDay, scoreMatch }
  * Who is on a socket (`conn.identity`). profileId 0 = nothing is saved (degraded).
  * A missing identity reads as a degraded guest everywhere.
  * @typedef {{kind: 'guest'|'account', profileId: number, guestId: string}} Identity
+ */
+/**
+ * What the rooms know of a socket's skill (`conn.skill`, refreshed with its lobby card): its hidden
+ * rating and its counted matches (0: a new profile, whose first Quick Play is the guided match).
+ * null when the server cannot know (no store, a failing one, no identity): then the rooms behave as
+ * if ratings did not exist. Never sent to a client.
+ * @typedef {{rating: number, rd: number, matches: number}} Skill
  */
 
 const DAY_MS = 86400000;
@@ -186,9 +194,10 @@ export function createAccounts({
    * kills and challenge progress, all from the server's own tally.
    * @param {number} profileId @param {import('../../shared/types.js').MatchTally} tally
    * @param {import('../matchReport.js').MatchReport} report
+   * @param {{rating: number, rd: number}|null} [rated] the new rating, worked out from everyone's before the match
    * @returns {import('../../shared/types.js').MatchProgress|null}
    */
-  function recordOne(person, tally, report) {
+  function recordOne(person, tally, report, rated = null) {
     return store.transaction(() => {
       let row = person.profileId > 0 ? store.getProfile(person.profileId) : store.getByGuest(person.guestId);
       // A guest merged by a sign-in that landed between the POST tick and now: its account takes the match.
@@ -233,6 +242,8 @@ export function createAccounts({
         shots: row.shots + tally.shots,
         hits: row.hits + tally.hits,
         lastMatchDay: score.lastMatchDay,
+        // The hidden rating (6.7 "Skill rating"): rateMatchPeople rated only a counted, matchmade match.
+        ...(rated ? { rating: rated.rating, ratingRd: rated.rd, ratedMatches: row.ratedMatches + 1 } : {}),
       });
       if (!dry) store.addWeaponKills(row.id, tally.killsBy);
       for (const u of score.challengeUpdates) {
@@ -287,6 +298,7 @@ export function createAccounts({
       id: 0, kind: 'guest', guestId, googleSub: null, email: null, name: '', mergedInto: null, createdAt: wallNow(), xp: 0, heldXp: 0, matches: 0,
       humanMatches: 0, wins: 0, kills: 0, deaths: 0, assists: 0, headshots: 0, shots: 0, hits: 0, lastMatchDay: -1, streakDays: 0, lastLoginDay: -1,
       sessionEpoch: 0, referralCode: null, referredBy: null, leanUntil: 0, supporter: 0, equipped: {}, loadouts: [], adsWatched: 0, friendsSpent: 0,
+      rating: RATING.START, ratingRd: RATING.START_RD, ratedMatches: 0,
     };
   }
 
@@ -312,6 +324,65 @@ export function createAccounts({
       supporter: row.supporter > 0,
       degraded: false,
     };
+  }
+
+  /**
+   * The new ratings of a match's people (6.7 "Skill rating"), all worked out from everyone's rating
+   * before it: the people of a counted, matchmade match (`report.rated`), each against every other
+   * participant who had a body at the end (bots at their tier's mark, people at their rating). Runs
+   * inside the match-end transaction, before anyone's record is written.
+   * @param {import('../matchReport.js').MatchReport} report
+   * @param {Map<string, {profileId: number, guestId: string, sockets: any[]}>} people
+   * @returns {Map<string, {rating: number, rd: number}>} person key -> new rating
+   */
+  function rateMatchPeople(report, people) {
+    const out = new Map();
+    if (!report.rated || !report.lobby || report.lobby.length < 2) return out;
+    const today = utcDay(report.wallMs);
+    /** person key -> {rating, rd} before the match */
+    const before = new Map();
+    /** player id -> person key */
+    const personOf = new Map();
+    for (const [key, person] of people) {
+      for (const pl of person.sockets) personOf.set(pl.id, key);
+      let row = person.profileId > 0 ? store.getProfile(person.profileId) : store.getByGuest(person.guestId);
+      if (row && row.mergedInto) row = store.getProfile(row.mergedInto);
+      const idle = row && row.lastMatchDay >= 0 ? today - row.lastMatchDay : 0;
+      before.set(key, row ? { rating: row.rating, rd: inflateRd(row.ratingRd, idle) } : { rating: RATING.START, rd: RATING.START_RD });
+    }
+    for (const [key, person] of people) {
+      let best = person.sockets[0];
+      for (const pl of person.sockets) if (pl.tally.kills > best.tally.kills) best = pl;
+      if (!best.tally.counted) continue;
+      const lobby = [];
+      for (const o of report.lobby) {
+        if (personOf.get(o.id) === key) continue;
+        const theirs = o.bot ? { rating: BOT_RATING[o.bot] ?? BOT_RATING.regular } : before.get(personOf.get(o.id) || '') || { rating: RATING.START };
+        lobby.push({ rating: theirs.rating, perf: playerPerformance(o) });
+      }
+      if (lobby.length === 0) continue;
+      const mine = /** @type {{rating: number, rd: number}} */ (before.get(key));
+      const next = rateMatch({ rating: mine.rating, rd: mine.rd, perf: playerPerformance(best.tally) }, lobby);
+      out.set(key, { rating: next.rating, rd: next.rd });
+    }
+    return out;
+  }
+
+  /** The lobby card of a row (or of a human the store knows nothing about). */
+  function cardOf(row, identity) {
+    if (!row) return { ...PLAIN_CARD, guest: !identity || identity.kind !== 'account' };
+    const level = levelInfo(row.xp).level;
+    const eq = equippedOf(row, level);
+    return { level, title: eq.title ? UNLOCK_BY_ID[eq.title].name : '', card: eq.card, camo: eq.camo, supporter: row.supporter > 0, guest: row.kind !== 'account' };
+  }
+
+  /** The Skill of a socket from its row (or a row-less guest's start); null when nothing can be known. */
+  function skillOf(row, identity) {
+    if (row) return { rating: row.rating, rd: row.ratingRd, matches: row.matches };
+    if (store && !failing && identity && identity.kind === 'guest' && identity.guestId && !(identity.profileId > 0)) {
+      return { rating: RATING.START, rd: RATING.START_RD, matches: 0 };
+    }
+    return null;
   }
 
   /**
@@ -610,16 +681,25 @@ export function createAccounts({
      */
     cosmetics(identity) {
       const id = identity && identity.profileId > 0 ? identity.profileId : 0;
-      const row = id ? guard('cosmetics', () => store.getProfile(id), null) : null;
-      if (!row) return { ...PLAIN_CARD, guest: !identity || identity.kind !== 'account' };
-      const level = levelInfo(row.xp).level;
-      const eq = equippedOf(row, level);
-      return { level, title: eq.title ? UNLOCK_BY_ID[eq.title].name : '', card: eq.card, camo: eq.camo, supporter: row.supporter > 0, guest: row.kind !== 'account' };
+      return cardOf(id ? guard('cosmetics', () => store.getProfile(id), null) : null, identity);
     },
 
-    /** Re-read a socket's lobby card (`conn.cosmetics`, what roomState shows). */
+    /**
+     * What the rooms know of an identity's skill (the Skill typedef); null when nothing can be known.
+     * @param {Identity|null|undefined} identity @returns {Skill|null}
+     */
+    skill(identity) {
+      const id = identity && identity.profileId > 0 ? identity.profileId : 0;
+      return skillOf(id ? guard('skill', () => store.getProfile(id), null) : null, identity);
+    },
+
+    /** Re-read a socket's lobby card (`conn.cosmetics`, what roomState shows) and its skill (`conn.skill`): one read. */
     refresh(conn) {
-      conn.cosmetics = accounts.cosmetics(conn.identity);
+      const identity = conn.identity;
+      const id = identity && identity.profileId > 0 ? identity.profileId : 0;
+      const row = id ? guard('cosmetics', () => store.getProfile(id), null) : null;
+      conn.cosmetics = cardOf(row, identity);
+      conn.skill = skillOf(row, identity);
     },
 
     /**
@@ -721,7 +801,12 @@ export function createAccounts({
         const a = store.getProfile(accountId);
         if (!a) return 0;
         const moved = g.xp + g.heldXp;
+        // The hidden rating comes along (6.7): an unrated side gives way, two histories blend.
+        const r = mergeRatings({ rating: a.rating, rd: a.ratingRd, rated: a.ratedMatches }, { rating: g.rating, rd: g.ratingRd, rated: g.ratedMatches });
         store.updateProfile(accountId, {
+          rating: r.rating,
+          ratingRd: r.rd,
+          ratedMatches: r.rated,
           xp: a.xp + moved,
           matches: a.matches + g.matches,
           humanMatches: a.humanMatches + g.humanMatches,
@@ -820,11 +905,13 @@ export function createAccounts({
       const recorded = [];
       const committed = guard('record match', () => {
         store.transaction(() => {
-          for (const person of people.values()) {
+          // Everyone's new rating from everyone's old one, before any record is written.
+          const ratings = guard('rate match', () => rateMatchPeople(report, people), new Map());
+          for (const [key, person] of people) {
             const sockets = person.sockets;
             let best = sockets[0];
             for (const pl of sockets) if (pl.tally.kills > best.tally.kills) best = pl;
-            const result = guard('record match', () => store.savepoint(() => recordOne(person, best.tally, report)), null);
+            const result = guard('record match', () => store.savepoint(() => recordOne(person, best.tally, report, ratings.get(key) || null)), null);
             if (!result) continue;
             const { profileId, ...progress } = result;
             recorded.push([profileId, sockets, progress, person.profileId > 0 ? '' : person.guestId]);

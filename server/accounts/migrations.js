@@ -87,4 +87,16 @@ CREATE TABLE pending_support (
 CREATE INDEX pending_support_email ON pending_support(email);
 `,
   }),
+  // The hidden skill rating (CONTRACT 6.7 "Skill rating", server/accounts/rating.js): RATING.START /
+  // START_RD for every row; a profile that has played (3+ counted matches) before ratings existed
+  // starts at RATING.SEED_PLAYED, the regular bots it was facing (tests pin the numbers to rating.js).
+  Object.freeze({
+    version: 2,
+    sql: `
+ALTER TABLE profiles ADD COLUMN rating REAL NOT NULL DEFAULT 700;
+ALTER TABLE profiles ADD COLUMN rating_rd REAL NOT NULL DEFAULT 300;
+ALTER TABLE profiles ADD COLUMN rated_matches INTEGER NOT NULL DEFAULT 0;
+UPDATE profiles SET rating = 1100 WHERE matches >= 3;
+`,
+  }),
 ]);
