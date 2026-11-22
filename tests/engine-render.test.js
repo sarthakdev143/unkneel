@@ -917,3 +917,42 @@ test('switch staging: the shadow map of the next size is allocated ahead and swa
   assert.equal(high.targets.length, 1, 'the SMAA input');
   post.dispose();
 });
+
+test('staged resources are freed when their preparation is dropped: the shadow map made ahead, and the post targets the preset in force does not draw into', () => {
+  const live = new Set();
+  const count = (t) => {
+    live.add(t);
+    t.addEventListener('dispose', () => live.delete(t));
+  };
+  const renderer = { initRenderTarget: (t) => count(t), state: { buffers: { depth: { getReversed: () => false } } } };
+  const rig = createShadowRig();
+  rig.setQuality(2048, 1.3);
+  rig.prepare(4096, renderer);
+  assert.equal(live.size, 1, 'a 4096 map allocated ahead');
+  rig.setQuality(2048, 1.3);
+  assert.equal(live.size, 1, 'the preset in force picked back: the size is unchanged, the map would stay');
+  rig.discardPrepared();
+  assert.equal(live.size, 0, 'dropped with its preparation');
+  rig.dispose();
+
+  // SMAAPass loads two lookup images: a stand-in for Node.
+  const hadImage = globalThis.Image;
+  globalThis.Image = class {
+    constructor() {
+      this.complete = false;
+    }
+    set src(v) {}
+    addEventListener() {}
+  };
+  const post = createPost({ extensions: { has: () => false } });
+  post.configure(QUALITY.low, DETAIL.low);
+  post.prepare(QUALITY.high);
+  const staged = post.prepareTargets(QUALITY.high, DETAIL.high).targets;
+  assert.ok(staged.length >= 1, 'high stages the SMAA input');
+  for (const t of staged) count(t);
+  post.trim();
+  assert.equal(live.size, 0, 'low draws into none of them: freed');
+  assert.equal(post.prepareTargets(QUALITY.high, DETAIL.high).targets.length, 1, 'and the SMAA pass made ahead is gone (only its input is listed again)');
+  post.dispose();
+  globalThis.Image = hadImage;
+});

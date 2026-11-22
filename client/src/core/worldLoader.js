@@ -25,7 +25,7 @@ export function createWorldLoader(ctx, { createWorld }) {
     }
   }
 
-  async function run(record, mapDef, onProgress) {
+  async function run(record, mapDef, onProgress, share = 1) {
     if (loadedMapId !== null) {
       loadedMapId = null;
       ctx.events.emit(EV.WORLD_UNLOADED, {});
@@ -37,7 +37,7 @@ export function createWorldLoader(ctx, { createWorld }) {
     guarded('engine.setStaticLights', () => ctx.engine?.setStaticLights(mapDef.lights));
     const report = (fraction, label) => {
       if (record.cancelled) return;
-      progressPayload.progress = Math.min(1, Math.max(0, Number(fraction) || 0));
+      progressPayload.progress = Math.min(1, Math.max(0, Number(fraction) || 0)) * share;
       progressPayload.label = typeof label === 'string' ? label : '';
       ctx.events.emit(EV.LOAD_PROGRESS, progressPayload);
       if (onProgress) guarded('loadWorld.onProgress', () => onProgress(progressPayload.progress, progressPayload.label));
@@ -64,9 +64,11 @@ export function createWorldLoader(ctx, { createWorld }) {
   /**
    * @param {any} mapDef
    * @param {(fraction: number, label: string) => void} [onProgress]
+   * @param {{share?: number}} [opts] share: the part of the loading line the build fills (a match load
+   *   keeps the rest for its warm-up behind the loading screen, 7.1); 1 by default
    * @returns {Promise<boolean>} true only when THIS map is the loaded world
    */
-  function loadWorld(mapDef, onProgress) {
+  function loadWorld(mapDef, onProgress, opts = {}) {
     if (inFlight && !inFlight.cancelled && inFlight.mapId === mapDef.id) return inFlight.promise;
     if (!inFlight && loadedMapId === mapDef.id) return Promise.resolve(true);
     const token = ++latest;
@@ -81,7 +83,7 @@ export function createWorldLoader(ctx, { createWorld }) {
       // The build that just finished may already be the wanted world.
       if (loadedMapId === mapDef.id) return true;
       try {
-        return await run(record, mapDef, onProgress);
+        return await run(record, mapDef, onProgress, opts.share > 0 && opts.share <= 1 ? opts.share : 1);
       } catch (err) {
         ctx.debug.reportError('loadWorld', err);
         return false;

@@ -12,8 +12,11 @@
 export const COMPILE_BUDGET_MS = 4;
 /** Programs linking at once while the game is on screen. */
 export const LINKS_IN_FLIGHT = 1;
-/** Compile calls per frame behind the loading screen (or with no frame at all): nothing to keep smooth. */
-export const LOADING_BUDGET_MS = 50;
+/**
+ * Compile calls and warm draws per frame behind the loading screen (or with no frame at all): enough to
+ * load fast, little enough that the Deploying line keeps moving.
+ */
+export const LOADING_BUDGET_MS = 12;
 
 const clock = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
@@ -132,7 +135,12 @@ export function createProgramQueue(opts = {}) {
         return;
       }
       const t0 = now();
-      for (let n = 0; n < AFTERS_PER_STEP && afters.length > 0; n++) {
+      // On screen one a step (each may make the GPU process build a variant); behind the loading
+      // screen as many as the frame budget holds, so a match load is not one frame per unit.
+      const afterCap = limit === Infinity ? Infinity : AFTERS_PER_STEP;
+      // Never while a program is linking: a unit that made no program of its own (its program was
+      // made by an earlier unit) would draw one still linking, and wait for it in the frame.
+      for (let n = 0; n < afterCap && afters.length > 0 && flight.length === 0 && (n === 0 || now() - t0 < budgetMs); n++) {
         const [batch, after] = afters.shift();
         try {
           after();
@@ -198,10 +206,9 @@ export function createProgramQueue(opts = {}) {
  * did: an unlit material (basic, shader, depth) would be drawn with a program still linking, a stall
  * of seconds (4.7 s once in a match). So each material under `root` that had a program gets it back
  * with its uniforms, which keep any entry the new compile added so the object serves both programs.
- * A compile that found its program cached also wired those uniforms to the stand-in scene's lights
- * (a light array of the other preset's length: a program reading past it threw): the light-state
- * stamp is cleared, so the next frame wires a lit material back to the real lights, one cached
- * program lookup and no compile.
+ * A compile wires the light uniforms to the stand-in scene's lights, in place (a light array of the
+ * other preset's length: a program reading past it threw): every uniform value is put back, and the
+ * light-state stamp with it, so the next frame neither rewires nor looks a program up.
  * @param {{get: (material: object) => any}} properties three's renderer.properties
  * @param {{traverse: (fn: (o: any) => void) => void}} root
  * @param {() => void} compile
@@ -226,17 +233,19 @@ export function compileAside(properties, root, compile) {
       const p = properties.get(m);
       remember(m.uniforms);
       remember(p.uniforms);
-      if (p.currentProgram) saved.push([p, p.currentProgram, p.uniforms]);
+      if (p.currentProgram) saved.push([p, p.currentProgram, p.uniforms, p.lightsStateVersion]);
     }
   });
   try {
     compile();
   } finally {
     for (const [entry, value] of values) if (entry.value !== value) entry.value = value;
-    for (const [p, program, uniforms] of saved) {
+    for (const [p, program, uniforms, version] of saved) {
       if (p.uniforms && p.uniforms !== uniforms) for (const key in p.uniforms) if (!(key in uniforms)) uniforms[key] = p.uniforms[key];
       p.currentProgram = program;
-      p.lightsStateVersion = -1;
+      // The light values are back in place (above): the stamp the frame checks is the one it had, so
+      // nothing looks its program up again on the next frame.
+      p.lightsStateVersion = version;
       p.uniforms = uniforms;
       p.uniformsList = null;
     }
