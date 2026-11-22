@@ -728,6 +728,8 @@
  * @property {number} score
  * @property {number} headshots
  * @property {number} bestStreak
+ * @property {number} shots     trigger pulls of the match (the server's count: a shotgun blast is one, the knife none)
+ * @property {number} hits      of those, the shots that damaged anyone (accuracy = hits / shots; the Debrief recap)
  */
 /**
  * @typedef {Object} MatchResult

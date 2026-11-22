@@ -24,8 +24,10 @@ export const GAME_VERSION = '1.0.0';
  * 11: the match flow: no `returnAt` on MatchResult; LobbyPlayer `onSummary` replaces `sittingOut` (nothing
  *     returns a room to its lobby or restarts it on a timer); `kicked` gained the reason `summary`; the new
  *     `backToRoom`; `playAgain` on a public summary moves only its sender.
+ * 12: `holdRespawn`. 13: `idleWarning`.
+ * 14: every MatchResult row (ResultRow) carries `shots` and `hits`, the server's count (the Debrief recap's accuracy).
  */
-export const PROTOCOL_VERSION = 13;
+export const PROTOCOL_VERSION = 14;
 /**
  * Bumped whenever the BEHAVIOUR of the shared simulation changes without a
  * table changing (shared/sim, the det* trigonometry, ballistics, pose). It is

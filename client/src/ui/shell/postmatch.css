@@ -23,6 +23,7 @@
 .sh-post__col,
 .sh-post__board,
 .sh-post__breakdown,
+.sh-post__recap,
 .sh-post__plate {
   pointer-events: auto;
 }
@@ -413,6 +414,127 @@
   color: var(--sh-v-ink-3);
 }
 
+/* ------------------------------------------------------------- the recap -- */
+/* Where the scoreboard opens, before it (recapModel.js): a dark plate over the key art (no blur), your
+   stats one by one, then at most two honours; it steps aside and the scoreboard comes in its place.
+   Motion is opacity and transform only; the honours' frame and notch are drawn as background lines
+   (no clip-path or inset shadow: nothing new for a weak GPU to compile mid-animation). */
+.sh-post__recap {
+  position: absolute;
+  left: calc(580 * var(--u));
+  top: calc(112 * var(--u));
+  width: calc(400 * var(--u));
+  box-sizing: border-box;
+  padding: calc(18 * var(--u)) calc(24 * var(--u)) calc(24 * var(--u));
+  border-top: 1px solid var(--sh-v-rule-2);
+  background: linear-gradient(180deg, rgba(7, 8, 9, 0.74) 0%, rgba(7, 8, 9, 0.6) 100%);
+  pointer-events: auto;
+  contain: layout paint;
+  animation: sh-post-rplate 420ms var(--sh-ease) backwards;
+  transition: opacity 400ms var(--sh-ease), transform 400ms var(--sh-ease);
+}
+.sh-post__recap.is-out {
+  opacity: 0;
+  transform: translateX(calc(12 * var(--u)));
+}
+@keyframes sh-post-rplate {
+  from {
+    opacity: 0;
+    transform: translateX(calc(16 * var(--u)));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.sh-post__rstat {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: calc(16 * var(--u));
+  padding: calc(9 * var(--u)) 0;
+  border-bottom: 1px solid var(--sh-v-rule);
+  opacity: 0;
+  transform: translateX(calc(-14 * var(--u)));
+  transition: opacity 320ms var(--sh-ease), transform 320ms var(--sh-ease);
+}
+.sh-post__rstat.is-in {
+  opacity: 1;
+  transform: none;
+}
+.sh-post__rlabel {
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  color: var(--sh-v-ink-2);
+}
+.sh-post__rn {
+  font-stretch: var(--bl-width-num);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-num);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-line);
+  font-variant-numeric: tabular-nums;
+  color: var(--sh-v-ink);
+}
+/* Your kills lead, at the HUD's numeral size, counting up. */
+.sh-post__rstat.is-lead {
+  padding-top: calc(4 * var(--u));
+}
+.sh-post__rstat.is-lead .sh-post__rn {
+  font-stretch: var(--bl-width-num);
+  font-size: var(--bl-size-hud-m);
+  line-height: var(--bl-leading-title);
+}
+/* The honours: brass words on a brass hairline, the identity's notch on the top-left (S), its tick in it. */
+.sh-post__medals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(10 * var(--u));
+  margin-top: calc(18 * var(--u));
+}
+.sh-post__medal {
+  --sh-m-notch: calc(7 * var(--u));
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: calc(30 * var(--u));
+  box-sizing: border-box;
+  padding: 0 calc(12 * var(--u)) 0 calc(14 * var(--u));
+  background:
+    linear-gradient(to bottom right, transparent calc(50% - 0.5px), var(--sh-accent) calc(50% - 0.5px), var(--sh-accent) calc(50% + 0.5px), transparent calc(50% + 0.5px)) 0 0 / var(--sh-m-notch) var(--sh-m-notch) no-repeat,
+    linear-gradient(var(--sh-accent), var(--sh-accent)) var(--sh-m-notch) 0 / calc(100% - var(--sh-m-notch)) 1px no-repeat,
+    linear-gradient(var(--sh-accent), var(--sh-accent)) 0 var(--sh-m-notch) / 1px calc(100% - var(--sh-m-notch)) no-repeat,
+    linear-gradient(var(--sh-accent), var(--sh-accent)) 100% 0 / 1px 100% no-repeat,
+    linear-gradient(var(--sh-accent), var(--sh-accent)) 0 100% / 100% 1px no-repeat;
+  color: var(--sh-accent);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  white-space: nowrap;
+  opacity: 0;
+  transform: scale(0.92);
+  transition: opacity 260ms var(--sh-ease), transform 260ms var(--sh-ease);
+}
+.sh-post__medal.is-in {
+  opacity: 1;
+  transform: none;
+}
+.sh-post__mtick {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc(4 * var(--u));
+  height: calc(4 * var(--u));
+  background: linear-gradient(to bottom right, var(--sh-accent) 50%, transparent 50%);
+}
+
 /* ------------------------------------------------- the final scoreboard -- */
 .sh-post__board {
   position: absolute;
@@ -554,7 +676,8 @@
 @media (max-height: 700px) {
   .sh-post__col,
   .sh-post__board,
-  .sh-post__breakdown {
+  .sh-post__breakdown,
+  .sh-post__recap {
     top: calc(64 * var(--u));
   }
   .sh-post__figs {
@@ -596,6 +719,10 @@
   }
   .sh-post__boards.is-teams {
     grid-template-columns: minmax(0, 1fr);
+  }
+  /* No right side to play it on (the screen does not start it here either). */
+  .sh-post__recap {
+    display: none;
   }
 }
 /* On its side, short: the buttons beside the result, so PLAY AGAIN is on the first screen. */
@@ -640,5 +767,12 @@
   .sh-post__xp,
   .sh-post__menu {
     animation: none;
+  }
+  /* The screen shows the scoreboard at once instead; nothing of the recap moves if it ever shows. */
+  .sh-post__recap,
+  .sh-post__rstat,
+  .sh-post__medal {
+    animation: none;
+    transition-duration: 0s;
   }
 }

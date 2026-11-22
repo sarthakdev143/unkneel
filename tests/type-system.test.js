@@ -109,6 +109,8 @@ const SIZE_EXCEPTIONS = new Map([
   ['client/src/ui/shell/gentle.css .sh-gentle__hud-m', 'var(--bl-size-hud-m)'],
   // The Debrief's three big numbers (KILLS, DEATHS, SCORE) at the HUD's numeral size: the match's own figures.
   ['client/src/ui/shell/postmatch.css .sh-post__n', 'var(--bl-size-hud-m)'],
+  // The Debrief recap's kills, counting up at that same numeral size (the recap, 9.12).
+  ['client/src/ui/shell/postmatch.css .sh-post__rstat.is-lead .sh-post__rn', 'var(--bl-size-hud-m)'],
 ]);
 const FAMILIES = new Set(['var(--bl-font-display)', 'var(--bl-font-body)', 'inherit']);
 /** Google's own button keeps Google's face (its branding rules). */

@@ -123,6 +123,9 @@ test('TDM ends on the score limit: the deciding kill is in the snapshot before m
   const [a, b] = h.clients;
   h.run(LIVE_AFTER);
   h.match.teamScores[0] = 24;
+  // The server's own count of the shots and of those that hurt someone (accuracy, the recap's).
+  h.match.players.get(a.id).shots = 12;
+  h.match.players.get(a.id).shotsHit = 5;
   // Make the deciding tick an odd one, where no snapshot would normally be sent.
   if (h.match.tick % SNAPSHOT_EVERY === 0) h.tick();
   for (const c of h.clients) {
@@ -150,6 +153,8 @@ test('TDM ends on the score limit: the deciding kill is in the snapshot before m
   assert.deepEqual(r.rows.map((x) => x.id), [a.id, b.id], 'rows are sorted by score');
   assert.deepEqual({ kills: r.rows[0].kills, headshots: r.rows[0].headshots, bestStreak: r.rows[0].bestStreak, name: r.rows[0].name }, { kills: 1, headshots: 1, bestStreak: 1, name: 'Alpha One' });
   assert.equal(r.rows[1].deaths, 1);
+  assert.deepEqual([r.rows[0].shots, r.rows[0].hits], [12, 5], 'every row carries the shots fired and the shots that hit (PROTOCOL 14)');
+  assert.deepEqual([r.rows[1].shots, r.rows[1].hits], [0, 0]);
   assert.ok(!('returnAt' in r), 'nothing counts down on the summary');
   assert.ok(r.durationMs > 0 && r.durationMs < 1000);
   // The finished match is not stepped: nothing moves or respawns, and no snapshot follows the last one.

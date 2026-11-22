@@ -45,6 +45,8 @@ function buildResult(match, reason, draw, winnerTeam, winnerId) {
     rows.push({
       id: p.id, name: p.room.name, team: p.room.team, isBot: !!p.room.isBot, kills: p.score.kills, deaths: p.score.deaths,
       assists: p.score.assists, score: p.score.score, headshots: p.headshots, bestStreak: p.bestStreak,
+      // The server's own count (6.7 accuracy): what the Debrief recap says of the player's aim.
+      shots: p.shots, hits: p.shotsHit,
     });
   }
   rows.sort((a, b) => b.score - a.score || b.kills - a.kills || a.deaths - b.deaths || a.id - b.id);

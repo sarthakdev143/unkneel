@@ -10,10 +10,15 @@
 //     players. Warm up in Training." after none;
 //   - the buttons: PLAY AGAIN (the one filled button), SCOREBOARD, MAIN MENU; in a private room
 //     BACK TO ROOM, SCOREBOARD, LEAVE ROOM.
-// The scoreboard and the XP breakdown open on the right (one at a time; Esc closes). The whole
+// The scoreboard and the XP breakdown open on the right (one at a time; Esc closes). The column's
 // sequence lasts at most 3 s (the entrance, then the XP filling) and any input skips it; the buttons
 // work from the first frame, a key only after a 300 ms guard (a held fire or jump key never presses
 // one). Nothing counts down and nothing moves the player off the screen.
+// The right side first plays the recap (recapModel.js, 2026-11-22): your kills counting up, your
+// assists, headshots, longest streak and accuracy one by one, at most two honours, on a dark plate
+// over the key art; at about 9 s it turns into the scoreboard in the same place. Any input skips it
+// there (not in its first 0.6 s); SCOREBOARD or the XP bar end it into their door, Esc closes it.
+// Reduced motion: the scoreboard at once. A phone (one scrolling column): no recap.
 
 import './postmatch.css';
 import { EV } from '../../../../shared/events.js';
@@ -27,6 +32,7 @@ import { outcomeOf, reasonLabel, modeName, formatClock, formatXp, nextUnlock, un
 import { DEBRIEF, debriefSample, rewardsState, createAgainButton, createPlayAgainSender, againWords, factorNote, createSkipGate } from './rewardTimeline.js';
 import { mountGoogleButton } from './googleButton.js';
 import { firstDebrief, readyLine, READY_LINE } from '../onboarding.js';
+import { RECAP, recapStats, recapMedals, recapPlan, recapSample, recapSounds } from './recapModel.js';
 
 const BANNER = { victory: 'Victory', defeat: 'Defeat', draw: 'Draw' };
 /** The refusals of the main button (M1): it comes back with "Couldn't join" / "Couldn't go back". */
@@ -42,6 +48,8 @@ const COLUMNS = [
   ['Score', 'Score', 'score', true],
 ];
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** The one scrolling column of a phone (postmatch.css): no right side to play the recap on. */
+const narrowScreen = () => typeof matchMedia === 'function' && matchMedia('(max-width: 999px), (orientation: landscape) and (max-height: 500px)').matches;
 // The public folder sits at the app's base, wherever the page itself is (the dev viewer lives
 // under /dev/). Outside Vite (Node tests) there is no base and the path stays relative.
 const BASE = (import.meta.env && import.meta.env.BASE_URL) || './';
@@ -179,9 +187,15 @@ export function createPostmatchScreen(ctx, shell) {
   const factor = h('p.sh-post__factor');
   const breakdown = h('section.sh-post__breakdown', { 'aria-label': 'XP breakdown' }, [h('div.sh-post__boardhead', { text: 'XP' }), lineList, into, nextLine, factor]);
   breakdown.hidden = true;
+  // The recap: where the scoreboard opens, before it (recapModel.js). Its rows and honours are in the
+  // tree from its first frame, unseen, and come in by opacity and transform only.
+  const recapRows = h('div.sh-post__rstats');
+  const recapHonours = h('div.sh-post__medals');
+  const recapBox = h('section.sh-post__recap', { 'aria-label': 'Your match' }, [h('div.sh-post__boardhead', { text: 'Your match' }), recapRows, recapHonours]);
+  recapBox.hidden = true;
 
   // One data-nav="v" walk: the XP bar, the buttons, then a guest's sign-in line. PLAY AGAIN first.
-  const el = h('div.sh-screen.sh-post', { data: { phase: 'enter', nav: 'v' } }, [plate, col, boardBox, breakdown]);
+  const el = h('div.sh-screen.sh-post', { data: { phase: 'enter', nav: 'v' } }, [plate, col, recapBox, boardBox, breakdown]);
   // Below 1000 px wide the screen is one scrolling column: the focused line stays in view.
   keepInView(el);
 
@@ -218,6 +232,21 @@ export function createPostmatchScreen(ctx, shell) {
   let sentAt = -Infinity;
   let refused = false;
   let generation = 0;
+  /** The recap: 'off' (none yet, or a phone), 'play', 'done' (it stepped aside: the scoreboard, a door or nothing). */
+  let recap = 'off';
+  /** The match it is for (a second render of the same result never restarts it), and its clock. */
+  let recapFor = 0;
+  let recapAt = 0;
+  /** @type {ReturnType<typeof recapPlan>|null} */
+  let plan = null;
+  /** The recap clock at the last frame: each sound plays once, as the clock passes it. */
+  let recapLast = -1;
+  /** @type {HTMLElement[]} the stats, then the honours, in the order they come */
+  let beats = [];
+  /** @type {HTMLElement|null} */
+  let killsEl = null;
+  let killsTo = 0;
+  let killsText = '';
   const submitAgain = createPlayAgainSender({
     commercialBreak: () => (ctx.portal?.name ? ctx.portal.commercialBreak() : null),
     onSent: () => {
@@ -274,6 +303,103 @@ export function createPostmatchScreen(ctx, shell) {
       show(mvp, r.mvpId === me);
     }
     show(figs, !!mine);
+    startRecap(r, me);
+  }
+
+  // ---------------------------------------------------------- the recap ---
+  /** Once a match, when its result is first on the screen (a late result starts it then). */
+  function startRecap(r, me) {
+    const id = r.matchId || 1;
+    if (recapFor === id) return;
+    recapFor = id;
+    // A phone: one scrolling column, the doors under the buttons, as before.
+    if (narrowScreen()) {
+      recap = 'off';
+      return;
+    }
+    const stats = recapStats(r, me);
+    // Reduced motion (or nothing of yours to play): where it ends, at once: the scoreboard.
+    if (!stats || reduced) {
+      recap = 'done';
+      boardOpen = true;
+      breakdownOpen = false;
+      paintDoors();
+      return;
+    }
+    const honours = recapMedals(r, me);
+    buildRecap(stats, honours);
+    plan = recapPlan(stats.length, honours.length);
+    // A viewer seek reads the screen's own frozen clock.
+    recapAt = seek ? shownAt : now();
+    recapLast = -1;
+    recap = 'play';
+    paintDoors();
+    paintRecap();
+  }
+
+  function buildRecap(stats, honours) {
+    beats = [];
+    killsEl = null;
+    killsTo = 0;
+    killsText = '';
+    const rows = stats.map((s) => {
+      const lead = s.key === 'kills';
+      const n = h('b.sh-post__rn.sh-num', { text: lead ? '0' : s.text });
+      if (lead) {
+        killsEl = n;
+        killsTo = s.value;
+        killsText = '0';
+      }
+      const row = h(`div.sh-post__rstat${lead ? '.is-lead' : ''}`, { data: { key: s.key } }, [h('span.sh-post__rlabel', { text: s.label }), n]);
+      beats.push(row);
+      return row;
+    });
+    const chips = honours.map((m) => {
+      const chip = h('span.sh-post__medal', { data: { key: m.key } }, [h('i.sh-post__mtick', { 'aria-hidden': 'true' }), h('span.sh-post__mlabel', { text: m.label })]);
+      beats.push(chip);
+      return chip;
+    });
+    recapRows.replaceChildren(...rows);
+    recapHonours.replaceChildren(...chips);
+    show(recapHonours, chips.length > 0);
+    setClass(recapBox, 'is-out', false);
+  }
+
+  /** Every frame while it plays: the beats that are up, the kills counting, the sounds the clock passed. */
+  function paintRecap() {
+    if (recap !== 'play' || !plan) return;
+    const t = now() - recapAt;
+    const s = recapSample(plan, t);
+    for (let i = 0; i < beats.length; i++) {
+      const on = i < s.shown;
+      if (beats[i].classList.contains('is-in') !== on) setClass(beats[i], 'is-in', on);
+    }
+    if (killsEl) {
+      const k = String(Math.round(killsTo * s.count));
+      if (k !== killsText) {
+        killsText = k;
+        setText(killsEl, k);
+      }
+    }
+    if (!seek && t > recapLast) {
+      for (const id of recapSounds(plan, recapLast, t)) shell.sound(id);
+      recapLast = t;
+    }
+    const out = s.phase !== 'play';
+    if (recapBox.classList.contains('is-out') !== out) setClass(recapBox, 'is-out', out);
+    if (s.phase === 'done') endRecap(true);
+  }
+
+  /** It steps aside: onto the scoreboard (its end, a skip), or for a door or Esc (`toBoard` false). */
+  function endRecap(toBoard) {
+    if (recap !== 'play') return;
+    recap = 'done';
+    if (toBoard) {
+      boardOpen = true;
+      breakdownOpen = false;
+    }
+    // Never the focus, never a scroll: the buttons stay as they are.
+    paintDoors();
   }
 
   function syncRole() {
@@ -341,18 +467,21 @@ export function createPostmatchScreen(ctx, shell) {
 
   // ----------------------------------------------------------- the doors ---
   function toggleBoard(open = !boardOpen) {
+    endRecap(false);
     boardOpen = !!open;
     if (boardOpen) breakdownOpen = false;
     paintDoors();
     if (boardOpen) reveal(el, boardBox, 'start');
   }
   function toggleBreakdown(open = !breakdownOpen) {
+    endRecap(false);
     breakdownOpen = !!open && !!fillFor;
     if (breakdownOpen) boardOpen = false;
     paintDoors();
     if (breakdownOpen) reveal(el, breakdown, 'start');
   }
   function paintDoors() {
+    show(recapBox, recap === 'play');
     setClass(el, 'is-board', boardOpen || breakdownOpen);
     show(boardBox, boardOpen);
     show(breakdown, breakdownOpen);
@@ -361,8 +490,13 @@ export function createPostmatchScreen(ctx, shell) {
     setClass(xp, 'is-open', breakdownOpen);
     xp.setAttribute('aria-expanded', String(breakdownOpen));
   }
-  /** Esc (pad B): an open door closes, the focus back on its control; nothing else (the Debrief stays). */
+  /** Esc (pad B): the recap closes, or an open door, the focus back on its control; nothing else (the Debrief stays). */
   function onEscape() {
+    if (recap === 'play') {
+      endRecap(false);
+      shell.sound('back');
+      return true;
+    }
     if (boardOpen) {
       toggleBoard(false);
       focusEl(boardBtn);
@@ -470,9 +604,14 @@ export function createPostmatchScreen(ctx, shell) {
     skipped = true;
     xpKey = '';
   }
+  /** A fresh input: the XP to its end, and the recap onto the scoreboard (not in its first moments: a trigger finger). */
+  function skipAll() {
+    skip();
+    if (recap === 'play' && now() - recapAt >= RECAP.GUARD_MS) endRecap(true);
+  }
   el.addEventListener('pointerdown', (e) => {
     if (e.target instanceof Element && e.target.closest('button, a')) return;
-    if (gate.allow({}, performance.now())) skip();
+    if (gate.allow({}, performance.now())) skipAll();
   });
 
   const offs = [
@@ -503,7 +642,7 @@ export function createPostmatchScreen(ctx, shell) {
   const onKey = (e) => {
     // Keys typed into a field (the chat, a panel) are not skips.
     if (!el.isConnected || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-    if (gate.allow(e, performance.now(), moveCodes)) skip();
+    if (gate.allow(e, performance.now(), moveCodes)) skipAll();
   };
   window.addEventListener('keydown', onKey);
   offs.push(() => window.removeEventListener('keydown', onKey));
@@ -528,6 +667,9 @@ export function createPostmatchScreen(ctx, shell) {
       rewardsMode = 'pending';
       boardOpen = false;
       breakdownOpen = false;
+      recap = 'off';
+      recapFor = 0;
+      plan = null;
       paintKey = '';
       el.dataset.phase = 'enter';
       setClass(el, 'is-levelup', false);
@@ -557,9 +699,12 @@ export function createPostmatchScreen(ctx, shell) {
       if (!rendered) render();
       updateRewards();
       paintAgain();
+      paintRecap();
     },
     /** For tests and the viewer: where the sequence is. */
     phase: () => el.dataset.phase,
+    /** For tests and the viewer: the recap's state ('off', 'play', 'done'). */
+    recap: () => recap,
     dispose() {
       generation++;
       unmountGoogle?.();
