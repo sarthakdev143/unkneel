@@ -331,6 +331,8 @@ export function createGame() {
     dispose() {
       session?.dispose();
       account?.dispose();
+      // Training's knife lab stops listening for K and puts the knife back (offline.js).
+      g.authority?.dispose?.();
       for (const off of offs) off();
       offs.length = 0;
     },

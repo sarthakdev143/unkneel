@@ -8,6 +8,8 @@
 //   - after a new player's guided first match (once it counted), one line by its result (ui/onboarding.js
 //     readyLine): "You're ready. Matches now include other players." after a kill, "Next match has other
 //     players. Warm up in Training." after none;
+//   - "Update available · Refresh" when the server serves a newer client than this tab runs
+//     (updateLine.js; a press reloads);
 //   - the buttons: PLAY AGAIN (the one filled button), SCOREBOARD, MAIN MENU; in a private room
 //     BACK TO ROOM, SCOREBOARD, LEAVE ROOM.
 // The scoreboard and the XP breakdown open on the right (one at a time; Esc closes). The column's
@@ -33,6 +35,7 @@ import { DEBRIEF, debriefSample, rewardsState, createAgainButton, createPlayAgai
 import { mountGoogleButton } from './googleButton.js';
 import { firstDebrief, readyLine, READY_LINE } from '../onboarding.js';
 import { RECAP, recapStats, recapMedals, recapPlan, recapSample, recapSounds } from './recapModel.js';
+import { createUpdateLine } from './updateLine.js';
 
 const BANNER = { victory: 'Victory', defeat: 'Defeat', draw: 'Draw' };
 /** The refusals of the main button (M1): it comes back with "Couldn't join" / "Couldn't go back". */
@@ -153,6 +156,8 @@ export function createPostmatchScreen(ctx, shell) {
   /** Progress is not being saved (a degraded store): said quietly, never a spinner. */
   const quiet = h('p.sh-post__quiet', { text: 'Progress is not being saved right now.' });
   quiet.hidden = true;
+  /** A newer client on the server than this tab runs: one line, a press reloads. */
+  const updateLine = createUpdateLine(ctx, 'sh-post__update');
   let unmountGoogle = null;
   let googleFor = null;
 
@@ -174,7 +179,7 @@ export function createPostmatchScreen(ctx, shell) {
     });
   }
 
-  const col = h('section.sh-post__col', null, [banner, scoreLine, figs, xp, ready, unlock, guest, quiet, menu]);
+  const col = h('section.sh-post__col', null, [banner, scoreLine, figs, xp, ready, unlock, guest, quiet, updateLine.el, menu]);
 
   // ------------------------------------------------- the doors on the right ---
   const boardHead = h('div.sh-post__boardhead');
@@ -687,6 +692,7 @@ export function createPostmatchScreen(ctx, shell) {
       show(xp, false);
       show(ready, false);
       readyAsked = false;
+      updateLine.sync();
       button = createAgainButton();
       syncRole();
       render();
@@ -702,6 +708,7 @@ export function createPostmatchScreen(ctx, shell) {
     },
     onEscape,
     update() {
+      updateLine.sync();
       const r = ctx.game?.getResult?.();
       if (!r) return;
       // A client that finished loading after the match ended gets its result a moment later.

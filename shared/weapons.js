@@ -762,13 +762,42 @@ const MELEE_QUICK = Object.freeze({
 const MELEE_BY_KIND = Object.freeze([MELEE_QUICK, MELEE.slash, MELEE.stab]);
 
 /**
+ * Training's knife variants (CONTRACT 9.3 "Knife variants"): null, always, except in an offline
+ * session, where the client is its own authority and the K key may put another variant's attacks
+ * here (client/src/game/knifeVariants.js). Indexed by MELEE_KIND; a kind left null reads as its
+ * own. Nothing on the server ever sets it, and it is not part of BUILD_ID: no online match can
+ * see it.
+ * @type {ReadonlyArray<import('./types.js').MeleeAttackDef|null>|null}
+ */
+let meleeOverride = null;
+
+/**
+ * Training only: another variant's attacks, by MELEE_KIND, or null for the knife as it is.
+ * @param {ReadonlyArray<import('./types.js').MeleeAttackDef|null>|null} byKind
+ */
+export function setMeleeOverride(byKind) {
+  meleeOverride = byKind || null;
+}
+
+/**
  * Parameters of one melee attack kind (PlayerState.meleeKind, MELEE_KIND.*).
  * Returns the frozen definitions themselves (no allocation); anything that is
- * not a known kind reads as the quick melee.
+ * not a known kind reads as the quick melee. In Training a knife variant may
+ * stand in for a kind (setMeleeOverride).
  * @param {number} kind
  * @returns {import('./types.js').MeleeAttackDef}
  */
 export function meleeParams(kind) {
+  return (meleeOverride !== null && meleeOverride[kind]) || MELEE_BY_KIND[kind] || MELEE_QUICK;
+}
+
+/**
+ * The knife's own parameters of a kind, whatever variant Training has on: what the first-person
+ * attack tracks are keyed in (client/src/view/actions.js).
+ * @param {number} kind
+ * @returns {import('./types.js').MeleeAttackDef}
+ */
+export function meleeBaseParams(kind) {
   return MELEE_BY_KIND[kind] || MELEE_QUICK;
 }
 

@@ -11,7 +11,8 @@
 //   tagLayout.js         the tags on screen: clear of the crosshair, no overlaps (polish 2)
 
 import * as THREE from 'three';
-import { WEAPONS } from '../../../shared/weapons.js';
+import { WEAPONS, MELEE } from '../../../shared/weapons.js';
+import { knifeFeel } from '../../../shared/knifeVariants.js';
 import { EV } from '../../../shared/events.js';
 import { PFLAG } from '../../../shared/constants.js';
 import { createSoldier } from '../models/character/soldier.js';
@@ -246,15 +247,23 @@ export function createCharacters() {
       on(EV.QUALITY_CHANGED, onQualityChanged);
       on(EV.REMOTE_FIRE, (p) => soldierOf(p.playerId)?.animator.fire());
       on(EV.REMOTE_RELOAD, (p) => soldierOf(p.playerId)?.animator.reload(!!p.empty));
+      /** The kind of the local player's last knife answer (its HIT follows it): a Training variant's flinch. */
+      let knifeKind = -1;
       on(EV.MELEE, (p) => {
         // The strike of a swing (its `kind`: quick, slash or stab); the view's flags show its start.
         if (!p.local) soldierOf(p.playerId)?.animator.melee(p.kind);
+        else knifeKind = p.kind;
       });
       on(EV.THROW, (p) => {
         if (!p.local) soldierOf(p.playerId)?.animator.throwEquip(p.kind);
       });
       on(EV.HIT, (p) => {
-        if (!p.victimLocal && !p.fatal) soldierOf(p.victimId)?.animator.flinch(p.x - p.sx, p.z - p.sz);
+        if (!p.victimLocal && !p.fatal) {
+          const animator = soldierOf(p.victimId)?.animator;
+          // A Training knife variant's blow lands harder: `feel.flinch` hits' worth (shared/knifeVariants.js).
+          const feel = p.attackerLocal && p.cause === MELEE.id ? knifeFeel(knifeKind) : null;
+          for (let i = feel ? feel.flinch : 1; animator && i > 0; i--) animator.flinch(p.x - p.sx, p.z - p.sz);
+        }
         if (p.attackerLocal && !p.victimLocal && !p.fatal) players?.flash(p.victimId);
       });
       on(EV.PLAYER_DIED, onDied);

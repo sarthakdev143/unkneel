@@ -70,6 +70,7 @@ export function parseParams(search) {
     dummies: integer(q, 'dummies', 0, MAX_PLAYERS - 1) ?? 0,
     moving: flag(q, 'moving'),
     hostile: flag(q, 'hostile'),
+    knife: flag(q, 'knife'),
     classicSoldier: flag(q, 'classicsoldier'),
     debug: flag(q, 'debug'),
     touch: q.has('touch') ? flag(q, 'touch') : null,

@@ -8,7 +8,7 @@
 
 import * as THREE from 'three';
 import { RELOAD, EQUIP_PHASE, THROW_WINDUP, THROW_RECOVER, MELEE_KIND } from '../../../shared/constants.js';
-import { meleeParams } from '../../../shared/weapons.js';
+import { meleeBaseParams } from '../../../shared/weapons.js';
 import { ACT } from './sample.js';
 import { createKit, createSlot, setHand, gripOn, heldLocal, holdProp } from './choreo.js';
 import { POSES, P, blendPose } from './fingerPoses.js';
@@ -119,7 +119,7 @@ const QUICK_CROSS = (() => {
   }
   return 0.19;
 })();
-const QUICK = meleeParams(MELEE_KIND.QUICK);
+const QUICK = meleeBaseParams(MELEE_KIND.QUICK);
 /** Swing time of the quick melee -> its track's time: the crossing on the strike, the end on swingTime. */
 function quickTrackTime(t) {
   if (t <= QUICK.strikeDelay) return t * (QUICK_CROSS / QUICK.strikeDelay);
@@ -164,7 +164,8 @@ GRENADE_LOCAL.q.setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2);
 // slerp, both on the ease of the key arrived at. The attack
 // tracks are keyed in the sim's own seconds: each reaches its contact pose at
 // meleeParams(kind).strikeDelay, the moment the sim strikes (the timer reads
-// cooldown - strikeDelay there), and is back in the hold at swingTime.
+// cooldown - strikeDelay there), and is back in the hold at swingTime. They are the knife's own
+// (meleeBaseParams): a Training variant's swing is mapped onto them (knifeTrackTime, sample.js).
 
 /** `path` of a key: the grip comes into it on a straight line instead of the curve. */
 const STRAIGHT = 1;
@@ -181,8 +182,8 @@ export const KNIFE_PIVOT = Object.freeze(HOLD.slice(0, 3));
 /** A pose relative to the hold: offsets of the grip, then the blade and spine directions. */
 const near = (dx, dy, dz, b, s) => [HOLD[0] + dx, HOLD[1] + dy, HOLD[2] + dz, ...(b || HOLD.slice(3, 6)), ...(s || HOLD.slice(6, 9))];
 
-const SL = meleeParams(MELEE_KIND.SLASH);
-const ST = meleeParams(MELEE_KIND.STAB);
+const SL = meleeBaseParams(MELEE_KIND.SLASH);
+const ST = meleeBaseParams(MELEE_KIND.STAB);
 const QK = QUICK;
 
 /**

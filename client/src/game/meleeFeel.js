@@ -12,6 +12,9 @@
 // Every swing, hit or miss, also nudges the view a little the way the blade goes at its strike
 // (knifeSwingNudge: mostly roll, which leaves the crosshair where it is), and the side it goes is
 // the chain's (knifeChain.js): consecutive slashes alternate forehand and backhand. Camera only.
+//
+// A Training knife variant (shared/knifeVariants.js) scales the kick of a hit (`feel.kick`) and may
+// kick a miss too (`feel.missKick` degrees up: always less than its hit's).
 
 import { HIT_KIND, MELEE_KIND, PFLAG, RAY, MAX_PLAYERS, KNIFE_SLOT, PHASE } from '../../../shared/constants.js';
 import { meleeParams } from '../../../shared/weapons.js';
@@ -21,6 +24,7 @@ import { createRayHit } from '../../../shared/sim/world.js';
 import { getSurfaceByIndex } from '../../../shared/materials.js';
 import { getEyePos } from '../../../shared/pose.js';
 import { dirFromAngles } from '../../../shared/math.js';
+import { knifeFeel } from '../../../shared/knifeVariants.js';
 import { createKnifeChain, KNIFE_BACKHAND } from './knifeChain.js';
 
 /** The camera kick of a local knife strike that lands (degrees): up, and sideways with the blade. */
@@ -93,7 +97,8 @@ export function createMeleeFeel(g) {
 
   function kick(state, kind) {
     kicked = true;
-    if (firstPerson()) g.rig.feel.kick(KICK_PITCH, knifeKickYaw(kind, state.slot === KNIFE_SLOT, chain.side));
+    const k = knifeFeel(kind)?.kick ?? 1;
+    if (firstPerson()) g.rig.feel.kick(KICK_PITCH * k, knifeKickYaw(kind, state.slot === KNIFE_SLOT, chain.side) * k);
   }
 
   /**
@@ -162,6 +167,11 @@ export function createMeleeFeel(g) {
         g.rig.feel.swing(roll, yaw, pitch);
       }
       if (hit !== HIT_KIND.NONE && !kicked) kick(state, state.meleeKind);
+      else if (hit === HIT_KIND.NONE && firstPerson()) {
+        // A Training variant's miss: a small kick of its own, under its hit's.
+        const miss = knifeFeel(state.meleeKind)?.missKick || 0;
+        if (miss > 0) g.rig.feel.kick(miss, 0);
+      }
       return hit;
     },
     /**

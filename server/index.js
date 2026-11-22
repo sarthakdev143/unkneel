@@ -23,6 +23,7 @@ import { initMaps, availableMapIds } from '../shared/maps/index.js';
 import { createLogger } from './log.js';
 import { createStaticHandler } from './static.js';
 import { createGateway } from './gateway.js';
+import { readClientBuild } from './clientBuild.js';
 import { parseProxyTrust } from './address.js';
 import { RoomManager } from './roomManager.js';
 import { createAccountsFromEnv } from './accounts/index.js';
@@ -127,6 +128,7 @@ export async function startServer({
     maxConnections: Math.max(1, Number(process.env.MAX_CONNECTIONS) || 512),
     proxyTrust,
     accounts,
+    clientBuild: readClientBuild(distDir),
   });
   http.on('upgrade', (req, socket, head) => {
     socket.on('error', () => {});
