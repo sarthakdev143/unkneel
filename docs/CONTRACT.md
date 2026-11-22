@@ -3905,6 +3905,21 @@ second are the same swing reported again. View and camera only: never sent, neve
 for the same inputs the bytes sent, the aim, the prediction, the server's state and every
 melee / hit / kill are those of main before this, 2120635, and the drawn camera is not).
 
+**Reload nudge.** On the beats of the P9's and the Judge's first-person reloads (9.8), the drawn
+camera gets a small nudge, `cameraFeel.reload(rollDeg, down)`: a roll on the kick's roll spring and a
+dip of the head of a few millimetres on the landing's, **never pitch or yaw** (a reload ends when the
+trigger is pulled after the insert, 5.3, so a nudge may still be live when a shot leaves). P9: the
+magazine dropping 0.22°, seating -0.45° and 5 mm, the slide going home (empty) 0.4°; Judge: the
+cylinder out -0.22°, the ejector rod 0.3°, the loader's rounds in 0.25°, the cylinder shut -0.5°;
+`RELOAD_NUDGE_MAX` = 0.6° of roll however they stack. `game/reloadFeel.js` reads the predicted
+state after each fixed step (`onStep(prev, cur, weaponId)`) and nudges for every beat the reload's
+timer crossed in it, so the seat lands on the sim's insert tick and a cut reload nudges no further;
+first person only; the beats are a copy of the view's as shares of A and D (the game may not import
+the view), held together with them by `tests/netplay-reload-feel`. Camera only: never written to
+the state, never sent (`tests/netplay-reload-identity`: for the same inputs, the bytes sent, the
+aim, the prediction with every ammo count and reload timer, the server's state and every event are
+those of main before this, 7919bd8, and the drawn camera differs only from the first reload on).
+
 **Aim feel** (`shared/aimFeel.js`, setting `aimFeel`, Settings > Mouse & Aim > Aim feel: Classic / Steady).
 How a shot and the sniper scope are **drawn**, one choice per player,
 read at use time, so a change applies at once, mid-match, with no reload. **Steady is the default**
@@ -5150,6 +5165,29 @@ light, casings). All three return `false` / `null` while the viewmodel is hidden
   pump), `adsProgress` (blend to the `sight` anchor), `equipPhase` / `equipTimer` / `cookTimer`,
   `meleeTimer`, `sprinting`, `sliding`, `crouchT`, `onGround`. A reconciliation therefore can
   never leave the animation out of step.
+- **The sidearms' reloads** (`reloadPlans.js` `pistol`, `reloadsHand.js` revolver; the timings and
+  the insert tick are the sim's, unchanged). **P9**: a small dip before the gun comes up (`antic`);
+  the firing thumb presses the release at 0.1 A and the magazine **falls free** out of the well for
+  `MAG_FALL` (0.27 s): the gun's own `mag` part, posed in closed form from the seconds since the
+  drop (its seated frame latched at the drop, gravity by the view pitch, a tumble), with its rounds on
+  a tactical reload and none on an empty one, then hidden; the fresh one is shown in the hand at the
+  belt only after it (one magazine drawn at a time: no second model, nothing to pool); it comes up
+  tipped forward under the well, is indexed, and the heel of the palm drives it home fastest at the
+  seat on A (a hard thump, `seatKick` 1.7). Tactical: the hand goes back round the grip and the gun
+  settles into the hold with a little overshoot. Empty: the slide stands locked back; the gun turns
+  into its `rack` pose (down and in, its top to the support hand), the support hand pinches the
+  slide's rear (`rack`), pulls it the last of its travel off the stop and lets go: it slams home on
+  the `release` beat (A + 0.35 D) and the hand is flung back off it, low at the left (`rackOff`),
+  before it returns to the grip. **Judge** (the same on empty: its timings are the same): a dip,
+  the gun comes over to the support hand and the cylinder swings out, the muzzle goes up, the support
+  hand runs up the cylinder and its thumb drives the ejector rod home (`cyl_eject`): the six empties
+  fly (`spentCases.js`, gone after `CASES_GONE`, 0.42 s) and the cylinder spins on four chambers, so
+  they line up with the loader again; the gun turns its open chambers to the hand coming up from the
+  belt with a speed loader (shown only after the cases are gone: 12 calls at most), which goes in
+  nose first and home on the insert tick, is twisted, and is **let go**: the same prop falls free
+  for `LOADER_FALL` (0.34 s, closed form from the release, latched) and is hidden; the hand pushes the
+  cylinder over and the wrist flicks it shut (`cyl_close`), then the gun settles with a little
+  overshoot.
 - **Event-driven layers** (springs): recoil per `LOCAL_FIRE` (kick back, muzzle rise, roll, from
   `def.recoil` and `def.weight`; what is left of each aimed is the aim feel's `gunAds`, 7.6), bolt / slide reciprocation per shot, `LAND` dip, `JUMP` lift,
   `LOCAL_DRY_FIRE` click, look-lag sway from view angle deltas, walk bob from

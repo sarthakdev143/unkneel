@@ -22,10 +22,48 @@ const DEG = Math.PI / 180;
 
 const _q = new THREE.Quaternion();
 const _axis = new THREE.Vector3();
+const _q2 = new THREE.Quaternion();
+const _axis2 = new THREE.Vector3();
 const vals = new Float32Array(4);
 const magLocal = frame();
 const magOut = frame();
 const magAway = frame();
+const _down = new THREE.Vector3();
+const _dir = new THREE.Vector3();
+
+/** Gravity (m/s²) and how a dropped magazine leaves the well: speed along it (m/s), sideways drift (m/s), tumble (rad/s). */
+const G = 9.81;
+const FALL_V0 = 0.75;
+const FALL_SIDE = 0.12;
+const FALL_TUMBLE = 5.5;
+const FALL_ROLL = 2.2;
+
+/**
+ * The magazine let go out of the well: in closed form from the seconds since the drop `u`, from
+ * its seated frame as it was at the drop (latched on the rig, like the revolver's empties:
+ * spentCases.js), so it falls clear of the gun's own motion. It leaves along the well, gravity
+ * takes it (view pitch says which way is down in camera space), and it tumbles base first.
+ */
+function magFall(w, gun, u, pitch, out) {
+  let f = w.magFall;
+  if (!f) f = w.magFall = { latched: false, from: frame(), dir: new THREE.Vector3() };
+  if (!f.latched) {
+    const rest = w.rest.mag;
+    magLocal.p.copy(rest.p);
+    magLocal.q.copy(rest.q);
+    frameMul(f.from, gun, magLocal);
+    const drop = w.parts.mag.userData.drop || [0, -1, 0];
+    f.dir.set(drop[0], drop[1], drop[2]).applyQuaternion(gun.q);
+    f.latched = true;
+  }
+  _down.set(0, -Math.cos(pitch), Math.sin(pitch));
+  out.p.copy(f.from.p).addScaledVector(f.dir, FALL_V0 * u).addScaledVector(_down, 0.5 * G * u * u);
+  // A little out to the left, away from the firing hand.
+  _dir.set(-1, 0, 0);
+  out.p.addScaledVector(_dir, FALL_SIDE * u);
+  out.q.copy(f.from.q).multiply(_q.setFromAxisAngle(_axis.set(1, 0, 0), -FALL_TUMBLE * u)).multiply(_q2.setFromAxisAngle(_axis2.set(0, 0, 1), FALL_ROLL * u));
+  return out;
+}
 
 function planFor(w, empty) {
   if (!w.reloadPlans) w.reloadPlans = [null, null];
@@ -50,6 +88,22 @@ export function reloadPre(S, w, ap) {
   for (let i = 0; i < 3; i++) {
     g[i] = pose.p[i] * gw;
     g[i + 3] = pose.r[i] * gw;
+  }
+  if (plan.rackW) {
+    // The pistol's rack pose (empty): instead of the reload pose, never on top of it.
+    const rw = evalScalar(plan.rackW, t);
+    const rp = w.tune.rack;
+    for (let i = 0; i < 3; i++) {
+      g[i] += rp.p[i] * rw;
+      g[i + 3] += rp.r[i] * rw;
+    }
+  }
+  if (plan.antic) {
+    // Anticipation: the gun dips and turns in a touch before it comes up into the pose.
+    const a = bump(ramp(t, plan.antic[0], plan.antic[1]), 0.45);
+    g[1] -= 0.008 * a;
+    g[3] -= 3 * a;
+    g[5] += 3 * a;
   }
   if (plan.boltW) {
     // Cant over onto the bolt side for the firing hand (the pose of the manual cycle).
@@ -117,7 +171,13 @@ export function reloadPost(S, w, gun, ap, kit) {
   const plan = planFor(w, S.reloadEmpty);
   const t = S.reloadT;
   const mag = w.parts.mag;
-  if (mag && w.rest.mag) {
+  if (mag && w.rest.mag && plan.fall >= 0 && t >= plan.fall && t < plan.fallEnd) {
+    // Let go: it falls free (the hands are elsewhere).
+    magFall(w, gun, t - plan.fall, S.pitch, magOut);
+    if (S.reloadEmpty) ap.mag.rounds = false;
+    w.placePart('mag', gun, magOut);
+  } else if (mag && w.rest.mag) {
+    if (w.magFall) w.magFall.latched = false;
     evalTrack(plan.mag, t, vals, 3);
     const rest = w.rest.mag;
     const drop = mag.userData.drop || [0, -1, 0];

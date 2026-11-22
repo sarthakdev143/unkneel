@@ -210,6 +210,8 @@ export function createLocalPlayer(g) {
     }
     if (out.landed) g.rig.feel.onLand(out.landSpeed);
     emitter.emitStep(out, prev, cur, ctx.world);
+    // The beats of a reload nudge the drawn camera (reloadFeel.js): read only.
+    g.reloadFeel?.onStep(prev, cur, heldWeaponId(cur));
     if (g.authority) {
       g.authority.afterStep(out, clip, frameNow);
     } else {

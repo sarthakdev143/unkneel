@@ -11,6 +11,12 @@
 import { EASE } from './mathx.js';
 import { LOCK_BACK } from './tuning.js';
 
+/**
+ * Seconds a dropped magazine falls before it is hidden (the P9's: it is out of the frame by then).
+ * The fresh one is shown only after it, so one magazine is drawn at a time (CONTRACT 9.8 budget).
+ */
+export const MAG_FALL = 0.27;
+
 /** Which builder reloads a gun: by id, else by its reload style. */
 const KIND_BY_ID = Object.freeze({ kr7: 'rifle', warden: 'marksman', vesper: 'smg', longbow: 'bolt', bulwark: 'box', p9: 'pistol' });
 const KIND_BY_STYLE = Object.freeze({ mag_rifle: 'rifle', mag_smg: 'smg', mag_bolt: 'bolt', belt_box: 'box', mag_pistol: 'pistol' });
@@ -38,6 +44,11 @@ function basePlan(def, empty, kind) {
     empty,
     /** Where the magazine goes to be swapped, just under the frame (camera space). */
     away: null,
+    /** [from, to] seconds: a small dip before the gun comes up into the reload pose (null: none). */
+    antic: null,
+    /** Seconds: the magazine is let go and falls free out of the well until `fallEnd` (-1: it is pulled out by hand). */
+    fall: -1,
+    fallEnd: -1,
     /** Metres out along `drop`, tilt in degrees, 0..1 toward `away`. */
     mag: null,
     magHidden: null,
@@ -50,8 +61,9 @@ function basePlan(def, empty, kind) {
     bolt: null,
     lift: null,
     cover: null,
-    /** 0..1 into the reload pose; the bolt-gun cant. */
+    /** 0..1 into the reload pose; the bolt-gun cant; 0..1 into the pistol's rack pose (tuning `rack`). */
     gunW: null,
+    rackW: null,
     boltW: null,
     /** The LMG's feed-cover slap (seconds, -1: none). */
     slap: -1,
@@ -425,57 +437,99 @@ export const BUILDERS = Object.freeze({
     if (empty) beat(p, 'charge', p.boltDone);
   },
   /**
-   * p9: the firing thumb presses the magazine release and the empty one drops free; the
-   * support hand fetches a fresh one, lines it up, and the palm drives it home under the base.
-   * Empty: the firing thumb drops the slide stop and the slide runs home.
+   * p9: a short anticipation, then the gun comes up and over; the firing thumb presses the
+   * release and the empty magazine falls free out of the well (MAG_FALL, reloads.js poses the
+   * fall) while the support hand is already on its way to the belt. It comes back up with a
+   * fresh one, lines it up under the well tipped forward, indexes its top in, and the heel of the
+   * palm drives it home: fastest at the seat on A (the thump). Tactical: the hand goes back round
+   * the grip and the gun settles into the hold with a little overshoot. Empty: the slide stands
+   * locked back; the support hand goes up and over the top, pulls it the last few millimetres
+   * off the stop and lets go: the slide slams home and the hand flies back off it (slingshot).
    */
   pistol(p) {
     const { A, D, empty } = p;
     const pullLen = 0.1;
-    p.away = [-0.1, -0.42, -0.26];
+    p.away = [-0.16, -0.48, -0.22];
+    p.antic = [0, 0.1 * A];
+    // The thumb lets the magazine go; it falls free (reloads.js) until fallEnd.
+    const drop = 0.1 * A;
+    p.fall = drop;
+    p.fallEnd = drop + MAG_FALL;
+    const fresh = 0.42 * A;
     p.mag = [
       [0, 0, 0, 0, EASE.LIN],
-      [0.09 * A, 0, 0, 0, EASE.LIN],
-      [0.3 * A, 0.5, 14, 0, EASE.IN],
-      [0.32 * A, pullLen, 0, 1, EASE.LIN],
-      [0.5 * A, pullLen, -6, 1, EASE.LIN],
-      [0.82 * A, pullLen, -4, 0, EASE.IO],
-      [0.86 * A, pullLen * 0.9, 0, 0, EASE.LIN],
-      [A, 0, 0, 0, EASE.SNAP],
+      [drop, 0, 0, 0, EASE.LIN],
+      // (falling, then hidden: the track waits at the belt for the fresh one)
+      [drop + 0.001, pullLen, -10, 1, EASE.LIN],
+      [fresh, pullLen, -10, 1, EASE.LIN],
+      // Up from the belt, lined up under the well, tipped forward.
+      [0.7 * A, pullLen, -7, 0, EASE.IO],
+      // The back of its top indexed into the well.
+      [0.8 * A, pullLen * 0.72, -2, 0, EASE.IO],
+      [0.91 * A, pullLen * 0.32, 0, 0, EASE.IO],
+      // Driven home: fastest at the seat.
+      [A, 0, 0, 0, EASE.IN],
     ];
-    p.magHidden = [0.24 * A, 0.5 * A];
-    p.hand = [
-      [0.06 * A, 0.3 * A, 'lowL', EASE.IO, -0.04, -0.02, 0.02],
-      [0.4 * A, 0.46 * A, 'mag', EASE.IO, 0, 0, 0],
-      // From the magazine's side to under its base: the palm drives it home on A.
-      [0.8 * A, 0.9 * A, 'magBase', EASE.IO, -0.01, -0.02, 0.01],
-      [A + 0.08 * D, A + 0.6 * D, 'gripL', EASE.IO, -0.03, -0.02, 0.02],
+    p.magHidden = [p.fallEnd, fresh];
+    const hand = [
+      // Off the grip as the magazine drops, down to the belt (out of sight).
+      [0.06 * A, 0.3 * A, 'lowL', EASE.IO, -0.05, -0.01, 0.03],
+      // Onto the fresh magazine at the belt, then with it (the grip follows the magazine).
+      [0.34 * A, 0.41 * A, 'mag', EASE.IO, 0, 0, 0],
+      // The heel of the palm under the base pad for the last push.
+      [0.88 * A, 0.95 * A, 'magBase', EASE.IO, -0.004, -0.012, 0.004],
     ];
-    p.seatKick = 1.6;
-    const thumb = [
+    p.seatKick = 1.7;
+    p.thumb = [
       [0, 0, EASE.LIN],
-      [0.03 * A, 0, EASE.LIN],
-      [0.06 * A, 1, EASE.IO],
-      [0.1 * A, 1, EASE.LIN],
-      [0.14 * A, 0, EASE.IO],
+      [0.05 * A, 0, EASE.LIN],
+      [0.09 * A, 1, EASE.IO],
+      [0.13 * A, 1, EASE.LIN],
+      [0.18 * A, 0, EASE.IO],
     ];
     if (empty) {
-      // The thumb on the slide stop.
-      thumb.push([A + 0.28 * D, 0, EASE.LIN], [A + 0.32 * D, 1, EASE.IO], [A + 0.36 * D, 1, EASE.LIN], [A + 0.42 * D, 0, EASE.IO]);
+      // Up and over the slide; the pull; let go and away; back round the grip.
+      const on = A + 0.24 * D;
+      const back = A + 0.31 * D;
+      const home = A + 0.35 * D;
+      hand.push([A + 0.04 * D, on, 'rack', EASE.IO, -0.02, 0.05, 0.03]);
+      hand.push([back, home + 0.08 * D, 'rackOff', EASE.OUT]);
+      hand.push([A + 0.5 * D, A + 0.8 * D, 'gripL', EASE.IO, -0.03, -0.02, 0.02]);
       p.bolt = [
         [0, LOCK_BACK, EASE.LIN],
-        [A + 0.36 * D, LOCK_BACK, EASE.LIN],
-        [A + 0.41 * D, 0, EASE.SNAP],
+        [on, LOCK_BACK, EASE.LIN],
+        [back, 1, EASE.OUT],
+        [back + 0.012, 1, EASE.LIN],
+        [home, 0, EASE.SNAP],
       ];
       p.boltDone = settles(p.bolt);
+      p.homeKick = 2.2;
+      // Out of the reload pose into the rack's (tuning.js `rack`): the gun comes down and in, its top
+      // turned to the support hand, so the arm comes in from the left under the line of sight and
+      // the slide is seen going home; then back to the hold with a little overshoot.
+      p.gunW = [
+        [0, 0, EASE.LIN],
+        [0.16 * A, 1, EASE.IO],
+        [A + 0.04 * D, 1, EASE.LIN],
+        [A + 0.24 * D, 0, EASE.IO],
+      ];
+      p.rackW = [
+        [0, 0, EASE.LIN],
+        [A + 0.04 * D, 0, EASE.LIN],
+        [A + 0.24 * D, 1, EASE.IO],
+        [home + 0.1 * D, 1, EASE.LIN],
+        [A + 0.97 * D, 0, EASE.BACK],
+      ];
+    } else {
+      hand.push([A + 0.06 * D, A + 0.55 * D, 'gripL', EASE.IO, -0.03, -0.02, 0.02]);
+      p.gunW = [
+        [0, 0, EASE.LIN],
+        [0.16 * A, 1, EASE.IO],
+        [A + 0.12 * D, 1, EASE.LIN],
+        [A + 0.96 * D, 0, EASE.BACK],
+      ];
     }
-    p.thumb = thumb;
-    p.gunW = [
-      [0, 0, EASE.LIN],
-      [0.14 * A, 1, EASE.IO],
-      [A + (empty ? 0.5 : 0.18) * D, 1, EASE.LIN],
-      [A + 0.97 * D, 0, EASE.IO],
-    ];
+    p.hand = hand;
     stripAt(p);
     beat(p, 'mag_out', magLeaves(p.mag));
     beat(p, 'mag_in', A);

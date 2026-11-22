@@ -30,6 +30,7 @@ import { createInterpolation } from './interp.js';
 import { createGrenades } from './grenades.js';
 import { createCameraRig } from './cameraRig.js';
 import { createMeleeFeel } from './meleeFeel.js';
+import { createReloadFeel } from './reloadFeel.js';
 import { createServerEvents } from './serverEvents.js';
 import { createOfflineAuthority } from './offline.js';
 import { createAccount } from './account.js';
@@ -303,6 +304,7 @@ export function createGame() {
       g.grenades = createGrenades(g);
       g.rig = createCameraRig(g);
       g.melee = createMeleeFeel(g);
+      g.reloadFeel = createReloadFeel(g, (id) => WEAPONS[id] || null);
       g.local = createLocalPlayer(g);
       serverEvents = createServerEvents(g);
       session = createSession(g);

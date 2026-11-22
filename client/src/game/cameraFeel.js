@@ -362,6 +362,17 @@ export function createCameraFeel() {
       kickYaw.punch(yawDeg * DEG);
       kickPitch.punch(pitchDeg * DEG);
     },
+    /**
+     * A beat of the local player's reload (reloadFeel.js): a small roll of the head (`rollDeg`,
+     * left positive) on the kick's roll spring and a dip of `down` metres on the landing's. Never
+     * pitch or yaw: a reload can end in a shot (the trigger after the insert), and roll and
+     * position leave the crosshair where it is.
+     * @param {number} rollDeg @param {number} down
+     */
+    reload(rollDeg, down) {
+      kickRoll.punch(rollDeg * DEG);
+      dip.punch(-down);
+    },
     /** @param {string} kind equipment id @param {number} distance metres from the camera */
     onExplosion(kind, distance) {
       shake.add(explosionTrauma(kind, distance));

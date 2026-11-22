@@ -12,8 +12,12 @@ import { hash2, hashToUnit } from '../../../shared/math.js';
 import { frame, frameCopy } from './mathx.js';
 
 const COUNT = 6;
-/** Seconds after which every case is far below the frame. */
-const GONE = 0.45;
+/**
+ * Seconds after which every case is far below the frame and the mesh is hidden. The speed loader
+ * comes into the hand only after this (reloadsHand.js): the two are never drawn together.
+ */
+export const CASES_GONE = 0.42;
+const GONE = CASES_GONE;
 const GRAVITY = 9.81;
 
 const _m = new THREE.Matrix4();

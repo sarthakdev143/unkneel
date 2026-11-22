@@ -26,6 +26,8 @@ export const FREE = Object.freeze({
   lowL: { p: [-0.25, -0.47, -0.2], fingers: [0.3, -0.3, -0.9], palm: [0.85, 0.3, 0.3], pose: 'relaxed' },
   /** The same place, holding a fresh magazine. */
   pouchL: { p: [-0.25, -0.47, -0.2], fingers: [0.3, -0.3, -0.9], palm: [0.85, 0.3, 0.3], pose: 'mag' },
+  /** Support hand flung back off a pistol's slide as it lets go (the slingshot), low at the left, opened. */
+  rackOff: { p: [-0.17, -0.2, -0.2], fingers: [0.55, 0.35, -0.76], palm: [0.6, -0.75, 0.25], pose: 'open' },
   /** Firing hand lifted clear to the right of a hip-held long gun's optic, on its way back from a reach over the receiver. */
   overR: { p: [0.215, -0.07, -0.4], fingers: [-0.2, -0.95, -0.25], palm: [-0.55, 0.05, 0.83], pose: 'relaxed' },
 });
@@ -169,9 +171,14 @@ const WEAPON = {
     },
   },
   p9: {
+    /** The gun while its slide is racked (an empty reload): down and in, its top turned to the support hand. */
+    rack: { p: [-0.03, 0.03, -0.05], r: [16, 24, 34] },
     grips: {
       // Palm flat under the magazine's base pad (p9.js), facing up the magazine, driving it home.
-      magBase: { side: L, node: 'mag', grab: false, contact: 'palm', at: [0, -0.1095, 0.034], fingers: [0.6, -0.237, -0.764], palm: [0, 0.955, -0.296], pose: 'flat' },
+      magBase: { side: L, node: 'mag', grab: false, contact: 'palm', at: [0, -0.1095, 0.034], fingers: [0.6, -0.237, -0.764], palm: [0, 0.955, -0.296], pose: 'support' },
+      // Overhand on the slide (p9.js), for an empty reload's rack: the palm over the rear
+      // serrations from the left, the fingers wrapped down its right side. It rides the slide.
+      rack: { side: L, node: 'slide', grab: true, contact: 'pinch', at: [0, 0.004, 0.016], fingers: [0.75, 0.15, -0.64], palm: [-0.62, 0.3, -0.72], pose: 'pinch' },
     },
   },
   judge: {

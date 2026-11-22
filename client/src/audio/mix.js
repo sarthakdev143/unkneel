@@ -427,11 +427,11 @@ const RELOAD_KINDS = {
     ],
     empty: [['charge:lmg', 'charge', 1, 0.66, 'post']],
   },
-  pistol: { tactical: [['mag_out:pistol', 'mag_out', 0.09, 0, 'pre'], ['mag_in:pistol', 'mag_in', 1, 0, 'insert']], empty: [['release:pistol', 'release', 1, 0.41, 'post']] },
+  pistol: { tactical: [['mag_out:pistol', 'mag_out', 0.1, 0, 'pre'], ['mag_in:pistol', 'mag_in', 1, 0, 'insert']], empty: [['release:pistol', 'release', 1, 0.35, 'post']] },
   cylinder: {
     tactical: [
-      ['cyl:open', 'cyl_open', 0.38 / 1.9, 0, 'pre'], ['cyl:eject', 'cyl_eject', 0.65 / 1.9, 0, 'pre'], ['cyl:load', 'cyl_load', 1, 0, 'insert'],
-      ['cyl:close', 'cyl_close', 1, 0.4 / 0.7, 'post'],
+      ['cyl:open', 'cyl_open', 0.27 / 1.9, 0, 'pre'], ['cyl:eject', 'cyl_eject', 0.56 / 1.9, 0, 'pre'], ['cyl:load', 'cyl_load', 1, 0, 'insert'],
+      ['cyl:close', 'cyl_close', 1, 0.31 / 0.7, 'post'],
     ],
     empty: [],
   },

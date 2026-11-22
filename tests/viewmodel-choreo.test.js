@@ -13,9 +13,10 @@ import { stepPlayer } from '../shared/sim/playerSim.js';
 import { createPlayerState, resetForSpawn, createInputCmd, createSimOut, resetSimOut, heldWeaponId } from '../shared/playerState.js';
 import { MapBuilder } from '../shared/maps/builder.js';
 import { reloadPlan } from '../client/src/view/reloads.js';
-import { reloadKind } from '../client/src/view/reloadPlans.js';
-import { handPre, cylinderBeats, shellEndBeats } from '../client/src/view/reloadsHand.js';
-import { evalTrack, evalScalar, spring, springStep, frame } from '../client/src/view/mathx.js';
+import { reloadKind, MAG_FALL } from '../client/src/view/reloadPlans.js';
+import { handPre, cylinderBeats, cylinderTimes, shellEndBeats, LOADER_FALL } from '../client/src/view/reloadsHand.js';
+import { CASES_GONE } from '../client/src/view/spentCases.js';
+import { evalTrack, evalScalar, spring, springStep, frame, EASE } from '../client/src/view/mathx.js';
 import { createSample, sampleState, ACT } from '../client/src/view/sample.js';
 import { createLayers, lookLag, PEEK } from '../client/src/view/layers.js';
 import { leanRoll } from '../shared/pose.js';
@@ -290,31 +291,59 @@ test('bulwark: cover up before the box comes off, slammed after the new one is o
   assert.equal(createActionPose().parts.cover, 0, 'the action pose has a shut cover');
 });
 
-test('p9: the thumb drops the magazine, the palm seats the new one, the thumb drops the slide on empty', () => {
+test('p9: the thumb lets the magazine go and it falls free; a fresh one comes up from the belt, is indexed and driven home on A; on empty the support hand racks the slide over the top', () => {
   const def = WEAPONS.p9;
   for (const empty of [false, true]) {
     const plan = reloadPlan(def, empty);
     const { A, D } = plan;
     const name = `p9 ${empty ? 'empty' : 'tactical'}`;
-    assert.equal(evalScalar(plan.thumb, 0.08 * A), 1, `${name}: the thumb is on the release as the magazine drops`);
-    const base = plan.hand.find((r) => r[2] === 'magBase');
-    assert.ok(base && base[1] <= A + 1e-9, `${name}: the palm is under the magazine before it seats`);
-    assert.ok(plan.seatKick > 1, `${name}: the palm drives it home hard`);
-    near(beatOf(plan, 'mag_out').t, 0.09 * A, `${name}: mag_out`);
+    // The drop: the firing thumb presses the release and the magazine falls out of the well by itself.
+    assert.ok(plan.fall > 0 && plan.fall < 0.2 * A, `${name}: the magazine drops early (${plan.fall})`);
+    assert.equal(evalScalar(plan.thumb, plan.fall), 1, `${name}: the thumb is on the release as it drops`);
+    near(beatOf(plan, 'mag_out').t, plan.fall, `${name}: mag_out on the drop`);
     assertStrip(plan, name);
+    near(plan.fallEnd, plan.fall + MAG_FALL, `${name}: it falls for MAG_FALL`);
+    // One magazine on screen at a time (the draw budget): the fresh one shows once the old has fallen away.
+    near(plan.magHidden[0], plan.fallEnd, `${name}: hidden when it has fallen`);
+    assert.ok(plan.magHidden[1] > plan.magHidden[0] && plan.magHidden[1] < 0.6 * A, `${name}: the fresh one in the hand at the belt`);
+    // The support hand: off the gun at once, to the belt, onto the fresh magazine before it shows, under its base for the seat.
+    const rows = plan.hand;
+    assert.ok(rows[0][0] < plan.fall + 0.02, `${name}: the support hand leaves as the magazine drops`);
+    const take = rows.find((r) => r[2] === 'mag');
+    assert.ok(take && take[1] <= plan.magHidden[1] + 1e-9, `${name}: the hand holds the fresh magazine before it shows`);
+    const base = rows.find((r) => r[2] === 'magBase');
+    assert.ok(base && base[1] <= A - 0.02, `${name}: the palm is under the base before the seat`);
+    // Lined up under the well, tipped forward, indexed, then driven home fastest at the seat.
+    const out = new Float32Array(4);
+    assert.ok(evalTrack(plan.mag, 0.75 * A, out, 3)[0] > 0.04, `${name}: below the well before the insert`);
+    assert.ok(evalTrack(plan.mag, A - 0.02, out, 3)[0] < 0.02, `${name}: nearly in just before A`);
+    assert.equal(plan.mag[plan.mag.length - 1][4], EASE.IN, `${name}: accelerating into the seat`);
+    assert.ok(plan.seatKick >= 1.5, `${name}: the seat is a hard thump`);
+    assert.ok(plan.antic && plan.antic[1] <= 0.15 * A, `${name}: a small anticipation before the gun comes up`);
     if (!empty) {
       assert.equal(plan.bolt, null, `${name}: the slide is left alone`);
+      assert.ok(!rows.some((r) => r[2] === 'rack'), `${name}: no rack`);
       continue;
     }
-    assert.equal(evalScalar(plan.thumb, A + 0.34 * D), 1, `${name}: the thumb is on the slide stop`);
-    assert.equal(evalScalar(plan.bolt, A + 0.35 * D), LOCK_BACK, `${name}: the slide is locked back until then`);
-    assert.equal(evalScalar(plan.bolt, A + 0.42 * D), 0, `${name}: and home after`);
-    near(beatOf(plan, 'release').t, A + 0.41 * D, `${name}: the release beat`);
+    // Empty: over the top, a short pull off the stop, let go: the slide slams home.
+    const rack = rows.find((r) => r[2] === 'rack');
+    assert.ok(rack && rack[0] > A && rack[1] < plan.boltDone, `${name}: the hand is on the slide before it goes home`);
+    const pulled = plan.bolt.find((k) => k[1] === 1);
+    assert.ok(pulled && pulled[0] >= rack[1], `${name}: pulled fully back once the hand holds it`);
+    assert.equal(evalScalar(plan.bolt, rack[1] - 0.01), LOCK_BACK, `${name}: locked back until then`);
+    assert.equal(evalScalar(plan.bolt, plan.boltDone), 0, `${name}: home`);
+    assert.equal(plan.bolt[plan.bolt.length - 1][2], EASE.SNAP, `${name}: it slams home`);
+    const off = rows.find((r) => r[2] === 'rackOff');
+    assert.ok(off && off[0] >= pulled[0] && off[0] <= plan.boltDone, `${name}: the hand lets go and flies back off the slide`);
+    near(beatOf(plan, 'release').t, plan.boltDone, `${name}: the release beat`);
+    assert.ok(plan.boltDone > A + 0.25 * D && plan.boltDone < A + 0.6 * D, `${name}: the slide goes home in the middle of D`);
+    assert.equal(evalScalar(plan.thumb, A + 0.4 * D), 0, `${name}: the thumb stays off the slide stop`);
   }
+  assert.equal(tuningFor('p9').grips.rack.node, 'slide', 'rack is on the slide');
   assert.equal(tuningFor('p9').grips.magBase.node, 'mag', 'magBase is on the magazine');
 });
 
-test('judge: cylinder out, ejector slap, loader in on A, a twist, a flick shut; the same on empty', () => {
+test('judge: the cylinder out, the thumb on the rod with the muzzle up, the chambers turned to the loader, in on A, a twist, the loader let go, a flick shut; the same on empty', () => {
   const def = WEAPONS.judge;
   const beats = cylinderBeats(def);
   const ids = beats.map((b) => b.id);
@@ -324,17 +353,41 @@ test('judge: cylinder out, ejector slap, loader in on A, a twist, a flick shut; 
   assert.ok(at('cyl_close') < def.reloadTime, 'closed before the end');
   assert.equal(at('cyl_load'), def.reloadAmmoAt, 'the loader seats on the insert tick');
   assert.equal(def.reloadEmptyAmmoAt, def.reloadAmmoAt, 'the empty reload has the same timing, so the same beats');
+  assert.deepEqual(cylinderBeats(def, true), beats, 'and the same moments');
+  const times = cylinderTimes(def);
+  near(times.eject, at('cyl_eject'), 'the empties leave on the eject beat');
+  // One draw call of cases, four of loader: never both (CONTRACT 9.8, 12 calls).
+  assert.ok(times.eject + CASES_GONE < times.loaderShown, `the empties are gone (${(times.eject + CASES_GONE).toFixed(2)} s) before the loader shows (${times.loaderShown.toFixed(2)} s)`);
+  assert.ok(times.loaderDrop > def.reloadAmmoAt && times.loaderDrop < at('cyl_close'), 'the loader is let go after the insert, before the close');
+  assert.ok(times.loaderDrop + LOADER_FALL < def.reloadTime, 'and has fallen away before the end');
   const pose = (t, empty) => {
     const ap = createActionPose();
-    handPre({ def, reloadPhase: RELOAD.MAG, reloadT: t, reloadEmpty: empty }, { tune: tuningFor('judge') }, ap);
+    handPre({ def, reloadPhase: RELOAD.MAG, reloadT: t, reloadEmpty: empty, pitch: 0 }, { tune: tuningFor('judge') }, ap);
     return ap;
   };
   for (const empty of [false, true]) {
     const A = def.reloadAmmoAt;
+    // Anticipation: the muzzle dips before it comes over.
+    assert.ok(pose(0.08, empty).gun[3] < -1, 'a small dip first');
+    assert.equal(pose(at('cyl_open'), empty).parts.swing, 1, 'the cylinder is out on its beat');
+    assert.ok(pose(at('cyl_eject'), empty).gun[3] > 40, 'muzzle up for the ejector: the empties fall clear');
+    assert.equal(pose(at('cyl_eject') - 0.01, empty).chambered, true, 'loaded until the stroke');
+    assert.equal(pose(at('cyl_eject') + 0.01, empty).chambered, false, 'empty after it');
+    const spin = pose(A, empty).parts.spin / (Math.PI / 3);
+    assert.ok(Math.abs(spin - Math.round(spin)) < 1e-9 && Math.round(spin) > 0, `the stroke spins it a whole number of chambers (${spin}), so they line up with the loader`);
+    assert.equal(pose(A, empty).chambered, true, 'loaded on the insert tick');
     assert.equal(pose(A, empty).parts.swing, 1, 'the cylinder is out at the insert');
     assert.equal(pose(at('cyl_close') + 0.02, empty).parts.swing, 0, 'and shut after the close');
-    const flick = Math.abs(pose(at('cyl_close'), empty).gun[5] - pose(at('cyl_close') + 0.12, empty).gun[5]);
-    assert.ok(flick >= 10, `a flick of the wrist shuts it (${flick.toFixed(1)} deg)`);
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (let t = at('cyl_close') - 0.1; t <= at('cyl_close') + 0.12; t += 0.005) {
+      const roll = pose(t, empty).gun[5];
+      lo = Math.min(lo, roll);
+      hi = Math.max(hi, roll);
+    }
+    assert.ok(hi - lo >= 25, `a flick of the wrist shuts it (${(hi - lo).toFixed(1)} deg)`);
+    const end = pose(def.reloadTime, empty).gun;
+    assert.ok(Math.max(...Array.from(end, Math.abs)) < 1e-6, 'back in the hold at the end');
   }
 });
 
