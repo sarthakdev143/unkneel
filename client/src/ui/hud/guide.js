@@ -89,9 +89,10 @@ export function createGuidePrompt(hud) {
     onboarding.saveTipsDone(guide.done());
   }
 
-  hud.on(EV.MATCH_INCOMING, () => {
-    // Latched here, as the match starts: the profile says whether this is the first one.
-    onboarding.noteMatchStart(hud.ctx.game?.getProfile?.() || null, { offline: !!hud.ctx.params?.offline });
+  hud.on(EV.MATCH_INCOMING, (p) => {
+    // Latched here, as the match starts: the profile says whether this is the first one, the server
+    // whether it made it guided.
+    onboarding.noteMatchStart(hud.ctx.game?.getProfile?.() || null, { offline: !!hud.ctx.params?.offline, guided: !!p?.match?.guided });
   });
   hud.on(EV.LOCAL_FIRE, () => observe('fire'));
   hud.on(EV.LOCAL_ADS, (p) => {

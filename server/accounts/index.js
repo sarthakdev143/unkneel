@@ -243,7 +243,7 @@ export function createAccounts({
         hits: row.hits + tally.hits,
         lastMatchDay: score.lastMatchDay,
         // The hidden rating (6.7 "Skill rating"): rateMatchPeople rated only a counted, matchmade match.
-        ...(rated ? { rating: rated.rating, ratingRd: rated.rd, ratedMatches: row.ratedMatches + 1 } : {}),
+        ...(rated ? { rating: rated.rating, ratingRd: rated.rd, ratedMatches: row.ratedMatches + 1, ratedDay: utcDay(report.wallMs) } : {}),
       });
       if (!dry) store.addWeaponKills(row.id, tally.killsBy);
       for (const u of score.challengeUpdates) {
@@ -298,7 +298,7 @@ export function createAccounts({
       id: 0, kind: 'guest', guestId, googleSub: null, email: null, name: '', mergedInto: null, createdAt: wallNow(), xp: 0, heldXp: 0, matches: 0,
       humanMatches: 0, wins: 0, kills: 0, deaths: 0, assists: 0, headshots: 0, shots: 0, hits: 0, lastMatchDay: -1, streakDays: 0, lastLoginDay: -1,
       sessionEpoch: 0, referralCode: null, referredBy: null, leanUntil: 0, supporter: 0, equipped: {}, loadouts: [], adsWatched: 0, friendsSpent: 0,
-      rating: RATING.START, ratingRd: RATING.START_RD, ratedMatches: 0,
+      rating: RATING.START, ratingRd: RATING.START_RD, ratedMatches: 0, ratedDay: -1,
     };
   }
 
@@ -347,7 +347,8 @@ export function createAccounts({
       for (const pl of person.sockets) personOf.set(pl.id, key);
       let row = person.profileId > 0 ? store.getProfile(person.profileId) : store.getByGuest(person.guestId);
       if (row && row.mergedInto) row = store.getProfile(row.mergedInto);
-      const idle = row && row.lastMatchDay >= 0 ? today - row.lastMatchDay : 0;
+      // Days since the last RATED match (a bots-only match never moves lastMatchDay, ruling A1).
+      const idle = row && row.ratedDay >= 0 ? today - row.ratedDay : 0;
       before.set(key, row ? { rating: row.rating, rd: inflateRd(row.ratingRd, idle) } : { rating: RATING.START, rd: RATING.START_RD });
     }
     for (const [key, person] of people) {
@@ -801,12 +802,13 @@ export function createAccounts({
         const a = store.getProfile(accountId);
         if (!a) return 0;
         const moved = g.xp + g.heldXp;
-        // The hidden rating comes along (6.7): an unrated side gives way, two histories blend.
+        // The hidden rating comes along (6.7): the surer of the two is kept (rating.js mergeRatings).
         const r = mergeRatings({ rating: a.rating, rd: a.ratingRd, rated: a.ratedMatches }, { rating: g.rating, rd: g.ratingRd, rated: g.ratedMatches });
         store.updateProfile(accountId, {
           rating: r.rating,
           ratingRd: r.rd,
           ratedMatches: r.rated,
+          ratedDay: Math.max(a.ratedDay, g.ratedDay),
           xp: a.xp + moved,
           matches: a.matches + g.matches,
           humanMatches: a.humanMatches + g.humanMatches,

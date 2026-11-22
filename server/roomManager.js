@@ -18,6 +18,11 @@ export const MAX_ROOMS = 64;
 export const MAX_ROOMS_PER_ADDRESS = 4;
 /** On a full server a lobby nobody has touched for this long makes way for a new room. */
 export const RECLAIM_QUIET_MS = 120000;
+/**
+ * Newcomers' guided matches running at once on the server (6.1): more newcomers play ordinary Quick
+ * Play meanwhile. A guided room's slot is free the moment its match ends.
+ */
+export const MAX_GUIDED_ROOMS = 2;
 const QUICK_PLAY_BOTS = 7;
 const PING_REFRESH_MS = 2000;
 const SLOW_TICK_MS = 500;
@@ -91,16 +96,18 @@ export class RoomManager {
    * May this connection open one more room? Checks the rooms its address
    * already has open, the creation rate and the room cap (on a full server an
    * abandoned lobby makes way); sends the error itself.
-   * @param {boolean} [quiet] a newcomer's guided room, which has a fallback (any running match): a refusal sends
+   * Guided rooms are counted apart (MAX_GUIDED_ROOMS for the whole server): they never use up an address's
+   * MAX_ROOMS_PER_ADDRESS, and opening one is not limited by it.
+   * @param {boolean} [quiet] a newcomer's guided room, which has a fallback (ordinary Quick Play): a refusal sends
    *   nothing and counts no violation, and a full server is a refusal (no lobby is reclaimed for it)
    * @returns {boolean} false after an `error` was sent (quiet: false, nothing sent)
    */
   _mayCreate(conn, quiet = false) {
-    if (conn.ip) {
+    if (conn.ip && !quiet) {
       let open = 0;
-      for (const room of this.rooms.values()) if (room.ownerIp === conn.ip) open++;
+      for (const room of this.rooms.values()) if (room.ownerIp === conn.ip && !room.hostsGuided && !room.guidedNext) open++;
       if (open >= MAX_ROOMS_PER_ADDRESS) {
-        if (!quiet) conn.error(ERR.NOT_ALLOWED, `Your network already has ${MAX_ROOMS_PER_ADDRESS} rooms open on this server. Join one of them, or close one first.`);
+        conn.error(ERR.NOT_ALLOWED, `Your network already has ${MAX_ROOMS_PER_ADDRESS} rooms open on this server. Join one of them, or close one first.`);
         return false;
       }
     }
@@ -134,6 +141,13 @@ export class RoomManager {
     if (!pick) return false;
     pick.evictAll('idle', 'the server is full and this lobby was the quietest');
     return true;
+  }
+
+  /** Guided matches running now (their rooms' match not over): at most MAX_GUIDED_ROOMS. */
+  _guidedRunning() {
+    let n = 0;
+    for (const room of this.rooms.values()) if (room.openMatch()?.guided) n++;
+    return n;
   }
 
   /** Join-attempt rate limit; sends the error itself. @returns {boolean} true when the attempt may go on */
@@ -226,9 +240,9 @@ export class RoomManager {
     const name = sanitizeName(msg.name);
     if (!name) return conn.error(ERR.NAME_INVALID);
     if (!this._mayJoin(conn)) return undefined;
-    if (conn.skill && conn.skill.matches === 0) {
-      // Its own room when one can be opened; else (its address has rooms open, the creation budget, a
-      // full server) an ordinary Quick Play: a running match beats a refusal. Never stranded.
+    if (conn.skill && conn.skill.matches === 0 && this._guidedRunning() < MAX_GUIDED_ROOMS) {
+      // Its own room when one can be opened; else (MAX_GUIDED_ROOMS running, the creation budget, a full
+      // server) an ordinary Quick Play: a running match, or a new ordinary room. Never stranded.
       const guided = this._openQuickRoom(conn, name, msg.loadout, '', true);
       if (guided !== null) return guided;
     }
@@ -249,7 +263,7 @@ export class RoomManager {
     const mapId = guided ? defaultMapId() : this._quickPlayMap(avoid);
     const room = this._newRoom({ ...defaultRoomSettings(defaultMapId()), mapId, botCount: QUICK_PLAY_BOTS, isPublic: true });
     room.quickPlay = true;
-    room.guided = guided;
+    room.guidedNext = guided;
     room.ownerIp = conn.ip || '';
     this.log.info(`room ${room.code} opened by "${name}" through Quick Play (${this.rooms.size} open)`);
     const record = room.addHuman(conn, name, loadout, { starting: true });

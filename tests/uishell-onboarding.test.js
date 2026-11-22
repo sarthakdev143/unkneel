@@ -88,7 +88,7 @@ const readyShown = (screen) => {
 test('debrief: after a counted guided first match, one line: "You\'re ready. Matches now include other players." Once.', opts, () => {
   const d = dom();
   try {
-    onb.noteMatchStart(NEW);
+    onb.noteMatchStart(NEW, { guided: true });
     const { screen } = postScreen();
     d.doc.body.append(screen.el);
     screen.show();
@@ -107,7 +107,7 @@ test('debrief: after a counted guided first match, one line: "You\'re ready. Mat
 test('debrief: the line waits for the progress and needs the match to have counted; a played profile never sees it', opts, () => {
   const d = dom();
   try {
-    onb.noteMatchStart(NEW);
+    onb.noteMatchStart(NEW, { guided: true });
     const { screen, state } = postScreen({ progress: null });
     d.doc.body.append(screen.el);
     screen.show();
@@ -118,7 +118,7 @@ test('debrief: the line waits for the progress and needs the match to have count
     assert.equal(readyShown(screen), "You're ready. Matches now include other players.", 'it comes with the progress');
     onb.resetOnboardingForTests();
     globalThis.localStorage = fakeStorage();
-    onb.noteMatchStart(NEW);
+    onb.noteMatchStart(NEW, { guided: true });
     const uncounted = postScreen({ progress: { counted: false } });
     uncounted.screen.show();
     uncounted.screen.update();
@@ -150,7 +150,7 @@ function home() {
 test('home: after a rough first match (under 3 kills) one quiet line suggests Training, on the next Home only', opts, () => {
   const d = dom();
   try {
-    onb.noteMatchStart(NEW);
+    onb.noteMatchStart(NEW, { guided: true });
     const post = postScreen({ kills: 1 });
     post.screen.show();
     post.screen.update();
@@ -211,7 +211,7 @@ test('pause: SKIP TIPS is in the menu only while the guided match\'s prompts hav
     const words = () => view.el.querySelectorAll('.sh-pause__item').map((b) => textOf(b));
     view.show();
     assert.deepEqual(words(), ['Resume', 'Loadout', 'Settings', 'Controls', 'Leave match'], 'not a first match: the usual five');
-    onb.noteMatchStart(NEW);
+    onb.noteMatchStart(NEW, { guided: true });
     onb.setTipsActive(true);
     view.show();
     assert.deepEqual(words(), ['Resume', 'Loadout', 'Settings', 'Controls', 'Skip tips', 'Leave match']);

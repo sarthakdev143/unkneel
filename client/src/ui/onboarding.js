@@ -3,7 +3,9 @@
 //     counted match yet (`profile.stats.matches` 0; the server gave it recruit bots only, 6.1). Its
 //     prompts (hud/guide.js) are taught once each: the actions done are kept here, and Pause's SKIP
 //     TIPS ends them for good;
-//   - the first Debrief of a counted guided match: one line, READY_LINE;
+//   - the first Debrief of a counted guided match (the server says so: MatchInfo.guided): one line,
+//     READY_LINE. A first match the server could not make guided (MAX_GUIDED_ROOMS) still teaches, and
+//     its Debrief says nothing;
 //   - after a rough first match (fewer than ROUGH_KILLS kills): Home suggests Training once, one quiet
 //     line (TRAINING_LINE), never a modal;
 //   - PLAY pulses once, the first time Home shows to a browser that has never loaded a match.
@@ -54,16 +56,21 @@ export function isNewProfile(profile) {
 }
 
 let firstMatch = false;
+/** The server made the match started last a guided one (MatchInfo.guided). */
+let guidedMatch = false;
 let tipsOn = false;
 /** SKIP TIPS was pressed on this page (read every frame by the guide: no storage read). */
 let skipFlag = false;
 
 /**
- * A match is starting (MATCH_INCOMING): latch whether it is this player's guided first match.
- * Training (offline) never is. @returns {boolean}
+ * A match is starting (MATCH_INCOMING): latch whether it is this player's first match (the prompts run)
+ * and whether the server made it guided (the Debrief's line). Training (offline) never is.
+ * @param {any} profile @param {{offline?: boolean, guided?: boolean}} [opts] guided: MatchInfo.guided
+ * @returns {boolean} a first match
  */
-export function noteMatchStart(profile, { offline = false } = {}) {
+export function noteMatchStart(profile, { offline = false, guided = false } = {}) {
   firstMatch = !offline && isNewProfile(profile);
+  guidedMatch = firstMatch && !!guided;
   tipsOn = false;
   return firstMatch;
 }
@@ -113,12 +120,12 @@ export function tipsActive() {
 // ------------------------------------------------------------- debrief ---
 /**
  * The Debrief of the match that just ended, once its progress is in: true (once ever) when it was
- * the guided first match and it counted. A rough one (fewer than ROUGH_KILLS kills) also sets the
+ * the guided first match (as the server said) and it counted. A rough one (fewer than ROUGH_KILLS kills) also sets the
  * Training line due for Home.
  * @param {{counted?: boolean}|null} progress @param {number} kills
  */
 export function firstDebrief(progress, kills) {
-  if (!firstMatch || !progress || !progress.counted || read(READY_KEY) === '1') return false;
+  if (!guidedMatch || !progress || !progress.counted || read(READY_KEY) === '1') return false;
   write(READY_KEY, '1');
   if (kills < ROUGH_KILLS && read(TRAINING_KEY) === null) write(TRAINING_KEY, 'due');
   return true;
@@ -142,6 +149,7 @@ export function takePlayPulse(matchesLoaded) {
 export function resetOnboardingForTests() {
   memory.clear();
   firstMatch = false;
+  guidedMatch = false;
   tipsOn = false;
   skipFlag = false;
 }

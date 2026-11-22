@@ -5,7 +5,7 @@
 // never on the wire.
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { RoomManager } from '../server/roomManager.js';
+import { RoomManager, MAX_GUIDED_ROOMS } from '../server/roomManager.js';
 import { fakeConn } from '../server/testkit.js';
 import { testAccounts } from '../server/accounts/testkit.js';
 import { Store, loadSqlite } from '../server/accounts/store.js';
@@ -131,33 +131,108 @@ test('a guided match has recruit bots whatever the rating says (a profile with n
   assert.deepEqual(tiers(room), new Set(['recruit']));
 });
 
-test('a newcomer is never stranded: when no room of its own can be opened (its address has 4 open), it joins a running match instead, with no error', async () => {
+test('friends on one Wi-Fi: five newcomers from one address in a row all get a match, two guided and three ordinary, and nobody is refused', async () => {
   const w = await world();
-  const host = w.rated(1100);
-  const open = w.play(host, 'Host');
-  const newcomers = [];
+  const people = [];
   for (let i = 0; i < 5; i++) {
     const conn = fakeConn('10.0.0.9');
     w.t.accounts.bindHello(conn);
-    newcomers.push(conn);
+    people.push(conn);
     w.manager.handle(conn, { t: C2S.QUICK_PLAY, name: `New ${i}` });
   }
-  const roomsOf = newcomers.map((c) => w.manager.get(c.roomCode));
-  for (let i = 0; i < 4; i++) assert.equal(roomsOf[i].match.guided, true, `newcomer ${i}: a guided room of its own`);
-  assert.equal(roomsOf[4]?.code, open.code, 'the fifth: the running match there is');
-  assert.deepEqual(newcomers[4].errors, [], 'and it was told nothing went wrong');
-  // With nothing to join, the refusal is the one it always was.
-  const w2 = await world();
-  const lone = [];
+  const rooms = people.map((c) => w.manager.get(c.roomCode));
   for (let i = 0; i < 5; i++) {
-    const conn = fakeConn('10.0.0.7');
-    w2.t.accounts.bindHello(conn);
-    lone.push(conn);
-    w2.manager.handle(conn, { t: C2S.QUICK_PLAY, name: `Lone ${i}` });
+    assert.ok(rooms[i] && rooms[i].openMatch(), `newcomer ${i} is in a match`);
+    assert.deepEqual(people[i].errors, [], `newcomer ${i} was told nothing went wrong`);
   }
-  // The first four's guided matches take nobody; the fifth has no room to open and nothing to join.
-  assert.equal(lone[4].roomCode, null);
-  assert.match(lone[4].errors.map((e) => e.message).join(' '), /already has 4 rooms open/);
+  assert.deepEqual(rooms.map((r) => r.match.guided), [true, true, false, false, false], 'MAX_GUIDED_ROOMS guided, the rest ordinary');
+  assert.equal(MAX_GUIDED_ROOMS, 2);
+  assert.equal(rooms[3].code, rooms[2].code, 'the fourth joins the third\'s ordinary match');
+  assert.equal(rooms[4].code, rooms[2].code);
+  // The overflow newcomers' ordinary match still gets recruit bots: they are new, their rating is low.
+  assert.deepEqual(tiers(rooms[2]), new Set(['recruit']));
+  // A regular player on that Wi-Fi is never refused because of guided rooms either.
+  const regular = fakeConn('10.0.0.9');
+  w.t.accounts.bindHello(regular);
+  const id = w.t.accounts.ensureProfile(regular);
+  w.t.store.updateProfile(id, { rating: 1100, matches: 20 });
+  w.t.accounts.refresh(regular);
+  w.manager.handle(regular, { t: C2S.QUICK_PLAY, name: 'Regular' });
+  assert.ok(w.manager.get(regular.roomCode)?.openMatch(), 'in a match');
+  assert.deepEqual(regular.errors, []);
+});
+
+test('guided rooms do not count toward an address\'s room limit: with four ordinary rooms open there, a newcomer still gets its guided match', async () => {
+  const w = await world();
+  // Four ordinary rooms of one address (each player alone: the next Quick Play would join, so open them directly).
+  for (let i = 0; i < 4; i++) {
+    const conn = fakeConn('10.0.0.5');
+    w.t.accounts.bindHello(conn);
+    const id = w.t.accounts.ensureProfile(conn);
+    w.t.store.updateProfile(id, { matches: 5 });
+    w.t.accounts.refresh(conn);
+    w.manager._openQuickRoom(conn, `Old ${i}`, undefined);
+    assert.ok(conn.roomCode, `ordinary room ${i}`);
+  }
+  const newbie = fakeConn('10.0.0.5');
+  w.t.accounts.bindHello(newbie);
+  w.manager.handle(newbie, { t: C2S.QUICK_PLAY, name: 'Newbie' });
+  assert.equal(w.manager.get(newbie.roomCode)?.match.guided, true, 'its own guided room, over the four');
+  // A second guided room there, then three ordinary rooms of that address: the guided ones use up none of its four.
+  const w2 = await world();
+  for (let i = 0; i < 2; i++) {
+    const conn = fakeConn('10.0.0.6');
+    w2.t.accounts.bindHello(conn);
+    w2.manager.handle(conn, { t: C2S.QUICK_PLAY, name: `Newbie ${i}` });
+    assert.equal(w2.manager.get(conn.roomCode)?.match.guided, true);
+  }
+  for (let i = 0; i < 4; i++) {
+    const conn = fakeConn('10.0.0.6');
+    w2.t.accounts.bindHello(conn);
+    w2.manager._openQuickRoom(conn, `Mate ${i}`, undefined);
+    assert.ok(conn.roomCode, `ordinary room ${i} opens beside two guided ones`);
+    assert.deepEqual(conn.errors, []);
+  }
+  // And the guided rooms do not use up the address's four: a fifth ordinary room is still refused, as on main.
+  const fifth = fakeConn('10.0.0.5');
+  w.t.accounts.bindHello(fifth);
+  w.manager._openQuickRoom(fifth, 'Fifth', undefined);
+  assert.match(fifth.errors.map((e) => e.message).join(' '), /already has 4 rooms open/);
+});
+
+test('MAX_GUIDED_ROOMS at once on the server: a guided room frees its slot the moment its match ends', async () => {
+  const w = await world();
+  const a = w.guest();
+  const ra = w.play(a, 'Alpha');
+  const b = w.guest();
+  w.play(b, 'Bravo');
+  const c = w.guest();
+  const rc = w.play(c, 'Charlie');
+  assert.equal(rc.match.guided, false, 'two guided already: the third newcomer plays an ordinary match');
+  w.live(ra);
+  await w.finish(ra);
+  assert.equal(ra.match.phase, PHASE.POST, 'A is on its end screen');
+  const d = w.guest();
+  const rd = w.play(d, 'Delta');
+  assert.equal(rd.match.guided, true, 'A\'s slot is free as soon as its match ended');
+});
+
+test('a guided room is never joined by its code, and its matchStart says it is guided (the client hides the code)', async () => {
+  const w = await world();
+  const a = w.guest();
+  const room = w.play(a, 'Newbie');
+  const starts = a.frames.map((f) => decode(f)).filter((m) => m && m.t === S2C.MATCH_START);
+  assert.equal(starts.at(-1).match.guided, true);
+  const friend = w.rated(1000);
+  w.manager.handle(friend, { t: C2S.JOIN_ROOM, code: room.code, name: 'Friend' });
+  assert.equal(friend.roomCode, null, 'refused');
+  assert.equal(friend.errors.at(-1).code, 'NOT_ALLOWED');
+  assert.match(friend.errors.at(-1).message, /first match/);
+  // An ordinary matchmade match says guided: false.
+  const b = w.rated(1000);
+  w.play(b, 'Old');
+  const bStarts = b.frames.map((f) => decode(f)).filter((m) => m && m.t === S2C.MATCH_START);
+  assert.equal(bStarts.at(-1).match.guided, false);
 });
 
 test('the guided flag lasts one match: the room\'s next match is an ordinary matchmade one that others can join', async () => {
@@ -343,6 +418,51 @@ test('a guest signing in carries its rating into a new account', async () => {
   assert.equal(a.skill.rating, guestRow.rating, 'the rebound socket keeps it');
 });
 
+test('rd widens from the last RATED day: a solo player whose bots-only matches do not move lastMatchDay keeps a settled rating', async () => {
+  const w = await world();
+  const DAY = 86400000;
+  const a = w.rated(1100, 30);
+  const id = a.identity.profileId;
+  const { utcDay } = await import('../server/accounts/rules.js');
+  const today = utcDay(w.t.clock.now);
+  // Settled, last rated yesterday; its last first-of-day-style match day long ago (bots-only matches never move it).
+  w.t.store.updateProfile(id, { ratingRd: RATING.MIN_RD, ratedDay: today - 1, lastMatchDay: today - 90 });
+  w.t.accounts.refresh(a);
+  for (let day = 0; day < 3; day++) {
+    const room = w.play(a, 'Solo');
+    w.live(room);
+    score(room, a, 5, 5);
+    await w.finish(room);
+    const row = w.row(a);
+    assert.ok(row.ratingRd < RATING.MIN_RD + 10, `day ${day}: rd ${row.ratingRd.toFixed(1)} stays settled`);
+    assert.equal(row.ratedDay, utcDay(w.t.clock.now), 'the rated day is recorded');
+    w.manager.handle(a, { t: C2S.LEAVE_ROOM });
+    w.t.clock.now += DAY;
+    w.clock.t += 60000;
+    w.manager.pump(w.clock.t);
+  }
+  // A real month away does widen it.
+  w.t.clock.now += 30 * DAY;
+  const room = w.play(a, 'Back');
+  w.live(room);
+  score(room, a, 5, 5);
+  await w.finish(room);
+  const back = w.row(a).ratingRd;
+  assert.ok(back > RATING.MIN_RD + 20 && back < RATING.START_RD, `after 30 days away: rd ${back.toFixed(1)}`);
+});
+
+test('guest merge prefers the surer rating: a migrated account (seeded, unrated) keeps its seed against a one-match guest; a fresh account takes the guest\'s; a well-rated guest wins', async () => {
+  const { mergeRatings } = await import('../server/accounts/rating.js');
+  const seeded = { rating: RATING.SEED_PLAYED, rd: RATING.SEED_RD, rated: 0 };
+  const oneMatch = { rating: 820, rd: RATING.START_RD * RATING.RD_DECAY, rated: 1 };
+  assert.deepEqual(mergeRatings(seeded, oneMatch), seeded);
+  const fresh = { rating: RATING.START, rd: RATING.START_RD, rated: 0 };
+  assert.deepEqual(mergeRatings(fresh, oneMatch), oneMatch);
+  const veteranGuest = { rating: 1320, rd: 120, rated: 12 };
+  assert.deepEqual(mergeRatings(seeded, veteranGuest), veteranGuest);
+  assert.deepEqual(mergeRatings(veteranGuest, oneMatch), veteranGuest, 'an account with more rated matches keeps its own');
+});
+
 test('migration 2 adds the rating to old rows: a profile that played (3+ counted matches) starts at the regular mark, a new one low', async () => {
   const sqlite = await loadSqlite();
   const db = new sqlite.DatabaseSync(':memory:');
@@ -358,7 +478,11 @@ test('migration 2 adds the rating to old rows: a profile that played (3+ counted
   const fresh = store.getByGuest('new');
   assert.equal(old.rating, RATING.SEED_PLAYED);
   assert.equal(fresh.rating, RATING.START);
-  assert.equal(old.ratingRd, RATING.START_RD);
+  assert.equal(old.ratingRd, RATING.SEED_RD, 'a seeded rating is surer than a brand-new one');
+  assert.equal(fresh.ratingRd, RATING.START_RD);
+  assert.equal(old.ratedDay, -1);
+  assert.equal(fresh.ratedDay, -1);
+  assert.equal(store.getProfile(old.id).kind, 'guest', 'old columns untouched');
   assert.equal(fresh.ratedMatches, 0);
   const made = store.createGuest('newer', 1);
   assert.equal(made.rating, RATING.START, 'a row made now starts low');

@@ -69,7 +69,7 @@ export class Room {
     /** Opened by Quick Play: its next match moves on to the next map, and its matches are matchmade (6.1, 6.5). */
     this.quickPlay = false;
     /** Set by the RoomManager for a new profile's first Quick Play: the next match is guided (taken by _begin). */
-    this.guided = false;
+    this.guidedNext = false;
     this.matchesPlayed = 0;
     /** Consecutive failed match steps (RoomManager.pump stops a match that keeps throwing). */
     this.stepFailures = 0;
@@ -139,6 +139,14 @@ export class Room {
     return `${humans} human${humans === 1 ? '' : 's'}, ${bots} bot${bots === 1 ? '' : 's'}`;
   }
 
+  /**
+   * The room is playing, or is on the end screen of, a newcomer's guided match. Such a room is counted
+   * apart from its address's rooms (RoomManager), and nobody joins it by its code.
+   */
+  get hostsGuided() {
+    return !!this.match && this.match.guided;
+  }
+
   /** True when another human can be seated (a free slot, or a bot that can make room) and an id is left. */
   hasHumanSlot() {
     return !this.destroyed && !this.finished && this.ids.available > 0 && this.humanCount() < MAX_PLAYERS;
@@ -161,6 +169,7 @@ export class Room {
   joinError(conn) {
     if (this.bars.isBarred(conn, this.now())) return fail(ERR.NOT_ALLOWED, 'The host removed you from this room. Try again in a few minutes.');
     if (this.finished) return fail(ERR.NOT_ALLOWED, 'That match has ended. Press Play to find another.');
+    if (this.openMatch()?.guided) return fail(ERR.NOT_ALLOWED, "That's a new player's first match. Press Play to find another.");
     if (this.humanCount() >= MAX_PLAYERS) return fail(ERR.ROOM_FULL);
     // Only a match with hundreds of arrivals gets here; the ids come back when it ends.
     if (this.ids.available === 0) return fail(ERR.NOT_ALLOWED, 'This room takes no new players until its match ends.');
@@ -477,8 +486,8 @@ export class Room {
     if (!isMapAvailable(this.settings.mapId)) return fail(ERR.MAP_UNAVAILABLE);
     let match;
     // A guided match is one match: the room's next one is an ordinary matchmade match.
-    const guided = this.guided;
-    this.guided = false;
+    const guided = this.guidedNext;
+    this.guidedNext = false;
     try {
       match = new Match(this, {
         mapDef: getMap(this.settings.mapId),

@@ -41,6 +41,8 @@ export const RATING = Object.freeze({
   BAND: 100,
   /** The migration's mark for a profile that played (3+ counted matches) before ratings existed: the regular bots it was facing. */
   SEED_PLAYED: 1100,
+  /** …and how unsure that seed is: surer than one rated match (START_RD × RD_DECAY), far from settled. */
+  SEED_RD: 200,
 });
 
 /** The mark of each bot tier: what a player who plays even with those bots is rated. */
@@ -93,20 +95,18 @@ export function inflateRd(rd, days) {
 }
 
 /**
- * A guest folding into an account (6.7 merge): an unrated side gives way to a rated one; two
- * histories blend, the surer one weighing more (inverse variance), keeping the better certainty.
+ * A guest folding into an account (6.7 merge): one of the two ratings is kept, never a blend. An
+ * unrated guest leaves the account as it was; an account with nothing behind its rating (never rated,
+ * never seeded: the start's rd) takes the guest's; otherwise the surer one (lower rd), then the one
+ * with more rated matches, then the account's. A migrated account's seed (SEED_RD) beats a guest's
+ * single match.
  * @param {{rating: number, rd: number, rated: number}} account @param {{rating: number, rd: number, rated: number}} guest
  */
 export function mergeRatings(account, guest) {
   if (!(guest.rated > 0)) return { ...account };
-  if (!(account.rated > 0)) return { ...guest };
-  const wa = 1 / (account.rd * account.rd);
-  const wg = 1 / (guest.rd * guest.rd);
-  return {
-    rating: (account.rating * wa + guest.rating * wg) / (wa + wg),
-    rd: Math.max(RATING.MIN_RD, Math.min(account.rd, guest.rd)),
-    rated: account.rated + guest.rated,
-  };
+  if (!(account.rated > 0) && account.rd >= RATING.START_RD) return { ...guest };
+  if (guest.rd !== account.rd) return guest.rd < account.rd ? { ...guest } : { ...account };
+  return guest.rated > account.rated ? { ...guest } : { ...account };
 }
 
 /**

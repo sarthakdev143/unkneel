@@ -1,0 +1,96 @@
+// Real-browser check of friends on one Wi-Fi (CONTRACT 4.2 quickPlay, 6.1): five brand-new players
+// from the same address press PLAY one after another and every one of them lands in a match: the
+// first MAX_GUIDED_ROOMS (2) in guided matches of their own, the rest in an ordinary one; nobody is
+// refused. Its own server in this process with a fresh DATA_DIR and TRUST_PROXY=1, each browser
+// context sending one X-Forwarded-For (the address the server counts), never port 3000 or 3100.
+//   npx vite build && node tools/onboarding-crowd-check.mjs [--port 3161] [--headless] [--shots <dir>]
+// Exits 1 on any failure.
+import { chromium } from 'playwright-core';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { resolve, dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { startServer } from '../server/index.js';
+import { createAccountsFromEnv } from '../server/accounts/index.js';
+import { MAX_GUIDED_ROOMS } from '../server/roomManager.js';
+
+const arg = (name, fallback) => {
+  const at = process.argv.indexOf(`--${name}`);
+  return at > 0 ? process.argv[at + 1] : fallback;
+};
+const PORT = Number(arg('port', 3161));
+if (PORT === 3000 || PORT === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');
+const HEADLESS = process.argv.includes('--headless');
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const SHOTS = arg('shots', 'C:\\Users\\umesh\\.claude\\unkneel-tools\\onboarding');
+const executablePath = arg('chrome', process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : undefined);
+const WIFI = '203.0.113.7';
+const PLAYERS = 5;
+const VIEW = { width: 960, height: 540 };
+
+const results = [];
+const check = (name, ok, detail = '') => {
+  results.push(ok);
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
+};
+mkdirSync(SHOTS, { recursive: true });
+const dataDir = mkdtempSync(join(tmpdir(), 'unkneel-crowd-'));
+const accounts = await createAccountsFromEnv({ env: { DATA_DIR: dataDir }, dataDir });
+const server = await startServer({ port: PORT, distDir: resolve(ROOT, 'dist'), quiet: true, accounts, host: '127.0.0.1', trustProxy: '1' });
+const rooms = server.rooms;
+const browser = await chromium.launch({ executablePath, headless: HEADLESS, args: [...(HEADLESS ? ['--headless=new'] : []), '--use-angle=d3d11', '--enable-gpu', '--mute-audio'] });
+const errors = [];
+const seen = [];
+
+try {
+  for (let i = 0; i < PLAYERS; i++) {
+    // A fresh context: its own storage, so a brand-new guest; the same address as the others.
+    const context = await browser.newContext({ viewport: VIEW, extraHTTPHeaders: { 'X-Forwarded-For': WIFI } });
+    const page = await context.newPage();
+    page.on('pageerror', (e) => errors.push(`player ${i + 1}: ${e.message}`));
+    await page.goto(`http://127.0.0.1:${PORT}/?quality=low&mute=1`);
+    await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu' && window.__bl.ctx.net?.getStatus?.() === 'open' && !!window.__bl.ctx.game.getProfile(), null, { timeout: 180000 });
+    const fresh = await page.evaluate(() => window.__bl.ctx.game.getProfile().stats.matches === 0);
+    const toasts = [];
+    await page.exposeFunction('__crowdToast', (t) => toasts.push(t));
+    await page.evaluate(() => window.__bl.ctx.events.on('net:error', (p) => window.__crowdToast(`${p.code}: ${p.message || ''}`)));
+    await page.click('[data-id="play"]');
+    const inMatch = await page.waitForFunction(() => ['preround', 'live'].includes(window.__bl.ctx.app.getState()), null, { timeout: 60000 }).then(() => true, () => false);
+    const code = await page.evaluate(() => window.__bl.ctx.game.getRoom()?.code || null);
+    const room = code ? rooms.get(code) : null;
+    const me = room ? [...room.players.values()].find((p) => !p.isBot && p.conn && p.conn.ip === WIFI && !seen.some((s) => s.conn === p.conn)) : null;
+    const guided = !!room?.match?.guided;
+    seen.push({ page, context, code, guided, conn: me?.conn });
+    await page.waitForTimeout(1500);
+    // The scoreboard's foot: a guided match shows no room code.
+    await page.evaluate(() => window.__bl.ctx.events.emit('input:action', { action: 'scoreboard', down: true }));
+    await page.waitForTimeout(400);
+    const board = await page.evaluate(() => document.querySelector('.hud-board__room')?.textContent || '');
+    await page.screenshot({ path: resolve(SHOTS, `crowd-${i + 1}-${guided ? 'guided' : 'ordinary'}.png`) });
+    await page.evaluate(() => window.__bl.ctx.events.emit('input:action', { action: 'scoreboard', down: false }));
+    check(`player ${i + 1}: brand new, from ${WIFI}, in a match`, fresh && inMatch && !!me, `room ${code}, counted address ${me?.conn?.ip || '?'}`);
+    check(`player ${i + 1}: ${i < MAX_GUIDED_ROOMS ? 'a guided match of its own' : 'an ordinary match'}`, guided === i < MAX_GUIDED_ROOMS, guided ? 'guided' : `ordinary, ${room?.humanCount()} human(s)`);
+    check(`player ${i + 1}: never refused`, toasts.length === 0, toasts.join(' | '));
+    check(`player ${i + 1}: the scoreboard ${guided ? 'hides' : 'shows'} the room code`, guided ? board === '' : board === `Room ${code}`, board || '(none)');
+    // Only the newest window draws; the others keep their places in their matches.
+  }
+  const codes = seen.map((s) => s.code);
+  check('two guided rooms, then one ordinary room for the other three', new Set(codes).size === 3 && codes[2] === codes[3] && codes[3] === codes[4], codes.join(', '));
+  check('the address holds only one counted room (the guided ones are counted apart)', [...rooms.rooms.values()].filter((r) => r.ownerIp === WIFI && !r.hostsGuided).length === 1);
+} catch (err) {
+  console.error(err);
+  results.push(false);
+} finally {
+  check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+  for (const s of seen) await s.context.close().catch(() => {});
+  await browser.close().catch(() => {});
+  await server.close();
+  try {
+    rmSync(dataDir, { recursive: true, force: true });
+  } catch {
+    // a file still held open: the OS cleans the temp folder
+  }
+}
+const failed = results.filter((r) => !r).length;
+console.log(`\n${results.length - failed}/${results.length} passed; screenshots in ${SHOTS}`);
+process.exit(failed ? 1 : 0);

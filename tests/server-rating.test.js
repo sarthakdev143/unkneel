@@ -64,15 +64,14 @@ test('inflateRd: time away makes a rating less sure (Glicko c), never past MAX_R
   assert.equal(inflateRd(RATING.MIN_RD, -5), RATING.MIN_RD, 'a clock that went back changes nothing');
 });
 
-test('mergeRatings: a guest folding into an account carries its rating; two histories blend by certainty', () => {
+test('mergeRatings: a guest folding into an account carries its rating; between two, the surer one is kept (no blend)', () => {
   const account = { rating: RATING.START, rd: RATING.START_RD, rated: 0 };
   const guest = { rating: 1240, rd: 110, rated: 9 };
   assert.deepEqual(mergeRatings(account, guest), guest, 'a new account takes the guest rating');
   assert.deepEqual(mergeRatings(guest, { rating: RATING.START, rd: RATING.START_RD, rated: 0 }), guest, 'an unrated guest leaves the account as it was');
-  const both = mergeRatings({ rating: 1000, rd: 100, rated: 20 }, { rating: 1400, rd: 200, rated: 4 });
-  assert.ok(both.rating > 1000 && both.rating < 1200, `the surer rating weighs more: ${both.rating}`);
-  assert.equal(both.rd, 100);
-  assert.equal(both.rated, 24);
+  assert.deepEqual(mergeRatings({ rating: 1000, rd: 100, rated: 20 }, { rating: 1400, rd: 200, rated: 4 }), { rating: 1000, rd: 100, rated: 20 }, 'the lower rd wins');
+  assert.deepEqual(mergeRatings({ rating: 1000, rd: 150, rated: 3 }, { rating: 1400, rd: 150, rated: 6 }), { rating: 1400, rd: 150, rated: 6 }, 'equal rd: more rated matches');
+  assert.ok(RATING.SEED_RD < RATING.START_RD * RATING.RD_DECAY, 'a migrated seed is surer than one rated match');
 });
 
 test('botMix / botDifficulty: new players get recruit bots only; the mix moves to regular then veteran as the humans rise', () => {

@@ -143,7 +143,8 @@ export function createScoreboard(hud) {
     setLimit(match.mode === 'gungame' ? 'Climb to the knife' : match.mode === 'killconfirmed' ? `First to ${match.scoreLimit} confirms` : limitStr(match.scoreLimit));
     const leftMs = game.getPhaseTimeLeft();
     setClock(leftMs > 0 ? clockStr(leftMs) : '');
-    setRoom(room ? roomStr(room.code) : '');
+    // A newcomer's guided match takes nobody by its code (6.1): it shows none.
+    setRoom(room && !match.guided ? roomStr(room.code) : '');
     setSolo(ffa);
 
     const scores = game.getScores();

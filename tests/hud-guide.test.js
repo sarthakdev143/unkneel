@@ -176,7 +176,7 @@ test('onboarding: tips done are kept; SKIP TIPS ends them for good; the Pause it
 });
 
 test('onboarding: the first Debrief says READY_LINE once, only for a counted first match; a rough one sets the Training line for Home, once', () => {
-  onb.noteMatchStart(newProfile);
+  onb.noteMatchStart(newProfile, { guided: true });
   assert.equal(onb.firstDebrief(null, 0), false, 'no progress yet');
   assert.equal(onb.firstDebrief({ counted: false }, 0), false, 'not counted: the next PLAY is a first match again');
   assert.equal(onb.firstDebrief({ counted: true }, 1), true);
@@ -186,13 +186,21 @@ test('onboarding: the first Debrief says READY_LINE once, only for a counted fir
 });
 
 test('onboarding: a good first match sets no Training line; a played profile\'s Debrief says nothing', () => {
-  onb.noteMatchStart(newProfile);
+  onb.noteMatchStart(newProfile, { guided: true });
   assert.equal(onb.firstDebrief({ counted: true }, onb.ROUGH_KILLS), true);
   assert.equal(onb.takeTrainingHint(), false);
   onb.resetOnboardingForTests();
   globalThis.localStorage = fakeStorage();
   onb.noteMatchStart(played);
   assert.equal(onb.firstDebrief({ counted: true }, 0), false);
+});
+
+test('onboarding: the ready line only when the server says the match was guided; a first match on the fallback (an ordinary match) still teaches, but says nothing', () => {
+  assert.equal(onb.noteMatchStart(newProfile, { guided: false }), true, 'a first match: the prompts run');
+  assert.equal(onb.firstDebrief({ counted: true }, 0), false, 'not guided: other players may have been there all along');
+  assert.equal(onb.takeTrainingHint(), false);
+  onb.noteMatchStart(newProfile, { guided: true });
+  assert.equal(onb.firstDebrief({ counted: true }, 0), true);
 });
 
 test('onboarding: PLAY pulses once, for a browser that has never loaded a match', () => {
@@ -203,7 +211,7 @@ test('onboarding: PLAY pulses once, for a browser that has never loaded a match'
 
 test('onboarding: blocked storage still remembers for the page', () => {
   globalThis.localStorage = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } };
-  onb.noteMatchStart(newProfile);
+  onb.noteMatchStart(newProfile, { guided: true });
   assert.equal(onb.firstDebrief({ counted: true }, 0), true);
   assert.equal(onb.firstDebrief({ counted: true }, 0), false);
   assert.equal(onb.takePlayPulse(0), true);
@@ -225,7 +233,7 @@ const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not availab
 const { createHud } = canStubCss ? await import('../client/src/ui/hud/index.js') : { createHud: null };
 const mapDef = await loadMap('testrange');
 
-function hudHarness({ profile = { degraded: false, stats: { matches: 0 } }, params = {}, device = 'kbm' } = {}) {
+function hudHarness({ profile = { degraded: false, stats: { matches: 0 } }, params = {}, device = 'kbm', guided = true } = {}) {
   const dom = createFakeDom();
   globalThis.document = dom.document;
   globalThis.window = { innerWidth: 1280, innerHeight: 720, devicePixelRatio: 1 };
@@ -233,7 +241,7 @@ function hudHarness({ profile = { degraded: false, stats: { matches: 0 } }, para
   const state = resetForSpawn(createPlayerState(1), 0, 0, 0, 0, DEFAULT_LOADOUT);
   state.spawnProt = 0;
   state.team = TEAM.ALPHA;
-  const match = { matchId: 1, mapId: 'testrange', mode: 'tdm', scoreLimit: 50, timeLimitMs: 600000, phase: PHASE.LIVE, phaseEndsAt: 0, teamScores: [0, 0], scores: [], sweeps: [] };
+  const match = { matchId: 1, mapId: 'testrange', mode: 'tdm', scoreLimit: 50, timeLimitMs: 600000, phase: PHASE.LIVE, phaseEndsAt: 0, teamScores: [0, 0], scores: [], sweeps: [], guided };
   const game = {
     state, phase: PHASE.PREROUND, profile,
     view: { active: true, alive: true, firstPerson: true, x: 0, y: 1.62, z: 0, yaw: 0, pitch: 0, fov: 74, scopeFov: 74, speed: 0, adsProgress: 0, crouchT: 0, onGround: true, sprinting: false, sliding: false, weaponId: state.weapons[0], health: 100 },
@@ -385,6 +393,32 @@ test('widget: dead, the loadout line comes over the death card; opening the load
   g.events.emit(EV.UI_PANEL_CHANGED, { panel: 'loadout', blocking: true });
   g.frames(2);
   assert.equal(g.done(), true);
+});
+
+test('widget: a guided match\'s scoreboard shows no room code (nobody can join it by code); an ordinary one does', opts, () => {
+  for (const guided of [true, false]) {
+    onb.resetOnboardingForTests();
+    globalThis.localStorage = fakeStorage();
+    const h = hudHarness({ guided });
+    h.game.phase = PHASE.LIVE;
+    h.events.emit(EV.INPUT_ACTION, { action: 'scoreboard', down: true });
+    h.frames(3);
+    const code = h.dom.textOf(h.dom.byClass(h.root, 'hud-board__room'));
+    assert.equal(code, guided ? '' : 'Room X', guided ? 'guided: hidden' : 'ordinary: shown');
+  }
+});
+
+test('widget: the guide latches the server\'s guided flag at MATCH_INCOMING, for the Debrief: a first match on the fallback teaches but says no ready line', opts, () => {
+  for (const guided of [false, true]) {
+    onb.resetOnboardingForTests();
+    globalThis.localStorage = fakeStorage();
+    const h = hudHarness({ guided });
+    assert.equal(onb.inFirstMatch(), true, 'a first match either way');
+    h.game.phase = PHASE.LIVE;
+    h.seconds(3);
+    assert.equal(h.on(), true, 'the prompts run either way');
+    assert.equal(onb.firstDebrief({ counted: true }, 5), guided);
+  }
 });
 
 test('widget CSS: the line sits low in the middle (never on the crosshair), takes no pointer, and moves by opacity and transform', () => {

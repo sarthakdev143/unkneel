@@ -263,6 +263,7 @@ export class Match {
       scores: scoreRows(this),
       sweeps: this.sweeps.map((s) => ({ team: s.team, id: s.id, until: Math.round(s.until) })),
       tags: this.tags ? this.tags.map((t) => ({ id: t.id, x: t.x, y: t.y, z: t.z, team: t.team })) : [],
+      guided: this.guided,
     };
   }
 
