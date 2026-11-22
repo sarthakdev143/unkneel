@@ -216,6 +216,7 @@ const INSPECT = async (aim) => {
       };
     }
     out.push({
+      aliveAfter: aimAt != null && who?.id === aimAt ? !!(ctx.game.getRemotePlayers?.() || []).find((x) => x.id === aimAt)?.alive : undefined,
       shot,
       px,
       diag,
@@ -257,20 +258,26 @@ async function runMatch(page, label) {
     // A player who died, or whose whole soldier (body and gun) was not drawn in those frames, is looked at
     // once more; still nothing is a skip (dead or respawning), not a miss: the bug is a gun drawn without its body.
     let one = await page.evaluate(INSPECT, { id, range });
-    const absent = (o) => !o.shown[0] || (!o.shown[0].bodyDrawn && !o.shown[0].gunDrawn) || (o.shown[0].px && o.shown[0].px.body < 30 && o.shown[0].px.gun < 5);
+    // Never a skip: a look whose body was drawn with a vertex array missing its position (main or shadow).
+    const absent = (o) => {
+      const x = o.shown[0];
+      if (!x) return true;
+      if (x.vaoMain === false || x.vaoShadow === false) return false;
+      return (!x.bodyDrawn && !x.gunDrawn) || x.aliveAfter === false;
+    };
     if (absent(one)) {
       await sleep(700);
       one = await page.evaluate(INSPECT, { id, range });
     }
     const s = one.shown[0];
+    brokenVaos += one.broken.length;
     if (absent(one)) {
-      console.log(`   skip player ${id} at ${range} m: no soldier drawn for it (dead or respawning)`);
+      console.log(`   skip player ${id} at ${range} m: ${s && s.aliveAfter === false ? 'died during the look' : 'no soldier drawn for it (dead or respawning)'}`);
       skipped++;
       continue;
     }
     s.range = range;
     const bad = !s.bodyDrawn || (s.px && s.px.body < 30) || s.vaoMain === false || s.vaoShadow === false;
-    brokenVaos += one.broken.length;
     if (bad) {
       missing++;
       await page.screenshot({ path: resolve(SHOTS, `${label}-miss-${id}-${range}m.png`) });
