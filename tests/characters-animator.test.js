@@ -1691,6 +1691,31 @@ test('third-person P9: the empty magazine drops free to the ground on the first-
   }
 });
 
+test('third-person P9: a reload cut while the magazine falls lets it go: it never rides back up from the floor', () => {
+  const def = WEAPONS.p9;
+  const A = def.reloadAmmoAt;
+  for (const cutAt of [PISTOL_DROP * A + 0.05, PISTOL_DROP * A + 0.15, PISTOL_DROP * A + 0.3]) {
+    const g = new Gestures();
+    const f = frameOf(fakeWeapon(def));
+    g.reload(false, def);
+    let t = 0;
+    for (; t < cutAt; t += DT) {
+      g.advance(DT, { reloading: true, equip: false, melee: false });
+      g.hands(f);
+    }
+    assert.ok(g.magW === 1 && g.dropLatched, `falling when cut at ${cutAt.toFixed(2)} s`);
+    // A switch: the RELOADING flag drops, the reload is cut, the support hand eases back.
+    let released = 0;
+    for (let k = 0; k < 40; k++) {
+      g.advance(DT, { reloading: false, equip: false, melee: false });
+      g.hands(f);
+      if (g.releaseT >= 0) released++;
+      assert.equal(g.magW, 0, `cut at ${cutAt.toFixed(2)} s, ${k} frames on: the magazine is not carried back (${g.magW})`);
+    }
+    assert.ok(released > 5, 'the release ran');
+  }
+});
+
 test("third-person empty reload: the hand reaches the bolt or slide on the audio's beat", () => {
   for (const id of ['kr7', 'warden', 'vesper', 'p9']) {
     const def = WEAPONS[id];

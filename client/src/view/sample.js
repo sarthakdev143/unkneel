@@ -64,6 +64,11 @@ export function createSample() {
     side: 0,
     /** View only (actions.js createKnifeRest): seconds since a forehand ended while the knife waits in its finish or goes home, -1 when not. */
     restT: -1,
+    /**
+     * View only (index.js): a count of the rig's frames. A dropped magazine or speed loader latches
+     * where it was let go on one frame and keeps it only while the next frame follows straight on.
+     */
+    frame: 0,
     /** View only (index.js): the quiver of a hit-stop, -1..1 (0: none). */
     bite: 0,
     equipPhase: EQUIP_PHASE.NONE,

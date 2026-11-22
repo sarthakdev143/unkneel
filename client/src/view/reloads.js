@@ -44,10 +44,11 @@ const FALL_ROLL = 2.2;
  * spentCases.js), so it falls clear of the gun's own motion. It leaves along the well, gravity
  * takes it (view pitch says which way is down in camera space), and it tumbles base first.
  */
-function magFall(w, gun, u, pitch, out) {
+function magFall(w, gun, u, pitch, frameNo, out) {
   let f = w.magFall;
-  if (!f) f = w.magFall = { latched: false, from: frame(), dir: new THREE.Vector3() };
-  if (!f.latched) {
+  if (!f) f = w.magFall = { latched: false, stamp: -1, from: frame(), dir: new THREE.Vector3() };
+  // Latched on the frame before, or this is a new drop (another reload, a frame that came late).
+  if (!f.latched || f.stamp !== frameNo - 1) {
     const rest = w.rest.mag;
     magLocal.p.copy(rest.p);
     magLocal.q.copy(rest.q);
@@ -56,6 +57,7 @@ function magFall(w, gun, u, pitch, out) {
     f.dir.set(drop[0], drop[1], drop[2]).applyQuaternion(gun.q);
     f.latched = true;
   }
+  f.stamp = frameNo;
   _down.set(0, -Math.cos(pitch), Math.sin(pitch));
   out.p.copy(f.from.p).addScaledVector(f.dir, FALL_V0 * u).addScaledVector(_down, 0.5 * G * u * u);
   // A little out to the left, away from the firing hand.
@@ -173,7 +175,7 @@ export function reloadPost(S, w, gun, ap, kit) {
   const mag = w.parts.mag;
   if (mag && w.rest.mag && plan.fall >= 0 && t >= plan.fall && t < plan.fallEnd) {
     // Let go: it falls free (the hands are elsewhere).
-    magFall(w, gun, t - plan.fall, S.pitch, magOut);
+    magFall(w, gun, t - plan.fall, S.pitch, S.frame, magOut);
     if (S.reloadEmpty) ap.mag.rounds = false;
     w.placePart('mag', gun, magOut);
   } else if (mag && w.rest.mag) {

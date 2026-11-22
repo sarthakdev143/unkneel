@@ -17,7 +17,8 @@ import { createViewmodel } from '../client/src/view/index.js';
 import { createDriver, SCRIPTS } from '../client/src/view/dev/driver.js';
 import { createWeaponRig } from '../client/src/view/weaponRig.js';
 import { BULWARK_HINGE, BULWARK_OPEN } from '../client/src/view/tuning.js';
-import { reloadPlan } from '../client/src/view/reloads.js';
+import { reloadPlan, reloadPost } from '../client/src/view/reloads.js';
+import { createActionPose, createKit } from '../client/src/view/choreo.js';
 import { cylinderTimes, LOADER_FALL } from '../client/src/view/reloadsHand.js';
 import { frame, frameMul } from '../client/src/view/mathx.js';
 import { CAMO_WARMUP } from '../shared/progression.js';
@@ -821,6 +822,34 @@ test('the P9 drops its magazine: the gun\'s own mag part falls clear and is hidd
   assert.equal(count(), after, 'nothing piles up');
   vm.dispose();
   assert.equal(rig.parent, null, 'dispose takes the rig away');
+});
+
+test("the P9's dropped magazine keeps where it was let go only from one frame to the next: a new drop (a late first frame) starts afresh", { skip }, () => {
+  const w = createWeaponRig(null, 'p9');
+  const kit = createKit();
+  const ap = createActionPose();
+  const gun = frame();
+  const plan = reloadPlan(WEAPONS.p9, false);
+  const S = { def: WEAPONS.p9, reloadEmpty: false, reloadT: 0, pitch: 0, frame: 0, ammo: 12 };
+  const mag = w.parts.mag;
+  /** The magazine's place in camera space after one frame at (t, frame number), the gun at x. */
+  const at = (t, n, x) => {
+    S.reloadT = t;
+    S.frame = n;
+    gun.p.set(x, -0.1, -0.3);
+    gun.q.identity();
+    kit.begin(w, gun);
+    reloadPost(S, w, gun, ap, kit);
+    return mag.position.clone().add(gun.p);
+  };
+  // One drop, frame after frame: the gun moves away, the falling magazine does not go with it.
+  const a = at(plan.fall + 0.01, 1, 0);
+  const b = at(plan.fall + 0.02, 2, 0.5);
+  assert.ok(Math.abs(b.x - a.x) < 0.01, `the falling magazine stays where it was let go (${(b.x - a.x).toFixed(3)} m)`);
+  // A new reload whose first frame comes late, deep in its drop: it starts from this gun, not the old one.
+  const c = at(plan.fall + 0.12, 9, 2);
+  assert.ok(Math.abs(c.x - 2) < 0.1, `a new drop starts at the gun (${c.x.toFixed(3)} m, the gun at 2 m)`);
+  w.dispose();
 });
 
 test('the Judge lets its empty speed loader go: the same prop falls free from the hand and is hidden, before the end', { skip }, () => {

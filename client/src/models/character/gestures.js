@@ -635,7 +635,9 @@ export class Gestures {
       _rq.copy(f.chestQ).conjugate();
       this.handPos.copy(this.leftPos).sub(f.chest).applyQuaternion(_rq);
       this.handQ.copy(_rq).multiply(this.leftQuat);
-      this.handMagW = this.magW;
+      // A handgun's magazine that is falling (pistolHands) is not in the hand: a cut leaves it to
+      // vanish with the reload split, never to ride back up from the floor with the release.
+      this.handMagW = this.dropLatched ? 0 : this.magW;
       this.handMagPos.copy(this.magPos);
     } else if (this.releaseT >= 0 && w) {
       // Let go part way: from where the hand was, back onto the gun; a magazine in it rides home

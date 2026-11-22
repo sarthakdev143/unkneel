@@ -20,6 +20,7 @@ import { MOVE } from '../../../shared/constants.js';
 import { isHardLanding } from '../../../shared/ballistics.js';
 import { clamp, clamp01, lerp, damp, smoothstep, hash2, hashToUnit } from '../../../shared/math.js';
 import { aimFeel } from '../../../shared/aimFeel.js';
+import { RELOAD_NUDGE_MAX } from './reloadFeel.js';
 
 const TAU = Math.PI * 2;
 
@@ -257,8 +258,10 @@ export function createCameraFeel() {
   const kickPitch = createSpring(KICK_OMEGA);
   const kickYaw = createSpring(KICK_OMEGA);
   const kickRoll = createSpring(KICK_OMEGA);
+  /** The reload's roll, on a spring of its own so its bound (RELOAD_NUDGE_MAX) holds at run time. */
+  const reloadRoll = createSpring(KICK_OMEGA);
   const footfall = createSpring(FOOTFALL_OMEGA);
-  const springs = [punchPitch, punchRoll, punchFov, flinchPitch, flinchYaw, flinchRoll, flinchSide, flinchDown, nudgeRoll, dip, dipPitch, kickPitch, kickYaw, kickRoll, footfall];
+  const springs = [punchPitch, punchRoll, punchFov, flinchPitch, flinchYaw, flinchRoll, flinchSide, flinchDown, nudgeRoll, dip, dipPitch, kickPitch, kickYaw, kickRoll, reloadRoll, footfall];
   const shake = createShake();
   const shakeOut = { pitch: 0, yaw: 0, roll: 0, x: 0, y: 0 };
   let bobPhase = 0;
@@ -364,13 +367,14 @@ export function createCameraFeel() {
     },
     /**
      * A beat of the local player's reload (reloadFeel.js): a small roll of the head (`rollDeg`,
-     * left positive) on the kick's roll spring and a dip of `down` metres on the landing's. Never
+     * left positive) on a roll spring of its own, held to RELOAD_NUDGE_MAX however beats stack,
+     * and a dip of `down` metres on the landing's. Never
      * pitch or yaw: a reload can end in a shot (the trigger after the insert), and roll and
      * position leave the crosshair where it is.
      * @param {number} rollDeg @param {number} down
      */
     reload(rollDeg, down) {
-      kickRoll.punch(rollDeg * DEG);
+      reloadRoll.punch(rollDeg * DEG);
       dip.punch(-down);
     },
     /** @param {string} kind equipment id @param {number} distance metres from the camera */
@@ -435,7 +439,7 @@ export function createCameraFeel() {
       out.up = bobUp + footfall.x * (1 - BOB_ADS_FADE * ads) + dip.x + Math.max(flinchDown.x, -FLINCH_JOLT_MAX) + shakeOut.y * shakeScale + fireY;
       out.pitch = punchPitch.x + clamp(flinchPitch.x, -AIM_FLINCH_PITCH, AIM_FLINCH_PITCH) + dipPitch.x + kickPitch.x + shakeOut.pitch * shakeScale;
       out.yaw = clamp(flinchYaw.x, -AIM_FLINCH_YAW, AIM_FLINCH_YAW) + kickYaw.x + shakeOut.yaw * shakeScale;
-      out.roll = punchRoll.x + flinchRoll.x + nudgeRoll.x + kickRoll.x + strafeRoll + slideRoll - sway * BOB_ROLL * bob + shakeOut.roll * shakeScale + fireRoll;
+      out.roll = punchRoll.x + flinchRoll.x + nudgeRoll.x + kickRoll.x + clamp(reloadRoll.x, -RELOAD_NUDGE_MAX * DEG, RELOAD_NUDGE_MAX * DEG) + strafeRoll + slideRoll - sway * BOB_ROLL * bob + shakeOut.roll * shakeScale + fireRoll;
       out.fovMul = 1 + fovKick + punchFov.x;
       return out;
     },

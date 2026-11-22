@@ -77,6 +77,13 @@ test('reload feel: however the beats stack, the camera rolls at most 0.6 deg and
   let most = 0;
   for (let t = 0; t < 0.5; t += 1 / 144) most = Math.max(most, Math.abs(feel.update(1 / 144, t, { speed: 0, strafe: 0, onGround: true, crouchT: 0, ads: 0 }).roll) * DEG);
   assert.ok(most <= RELOAD_NUDGE_MAX + 1e-9, `stacked: ${most.toFixed(3)} deg`);
+  // And at run time, not only by the table: a beat far too big is still held to the bound.
+  const big = createCameraFeel();
+  big.reload(3, 0);
+  big.reload(3, 0);
+  let peak = 0;
+  for (let t = 0; t < 0.5; t += 1 / 144) peak = Math.max(peak, Math.abs(big.update(1 / 144, t, { speed: 0, strafe: 0, onGround: true, crouchT: 0, ads: 0 }).roll) * DEG);
+  assert.ok(peak > 0.5 && peak <= RELOAD_NUDGE_MAX + 1e-9, `clamped: ${peak.toFixed(3)} deg`);
 });
 
 /** A real reload of `id` on the real sim, every fixed step through onStep; the nudges and the insert tick. */

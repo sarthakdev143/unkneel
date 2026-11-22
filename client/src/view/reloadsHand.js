@@ -269,6 +269,8 @@ const _down = new THREE.Vector3();
 const _axis = new THREE.Vector3();
 const _spinQ = new THREE.Quaternion();
 let dropLatched = false;
+/** The rig frame the loader's drop was last posed on (S.frame): a gap means a new drop. */
+let dropStamp = -1;
 
 function cylinderPost(S, w, gun, ap, kit) {
   const A = cylA(S.def, S.reloadEmpty);
@@ -368,10 +370,11 @@ function dropLoader(S, A, D, ap, hand) {
     dropLatched = false;
     return;
   }
-  if (!dropLatched) {
+  if (!dropLatched || dropStamp !== S.frame - 1) {
     frameMul(dropFrom, hand, LOADER_LOCAL);
     dropLatched = true;
   }
+  dropStamp = S.frame;
   const prop = ap.prop;
   prop.id = 'speedloader_44';
   prop.hand = -1;

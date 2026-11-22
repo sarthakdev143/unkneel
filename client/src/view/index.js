@@ -481,6 +481,7 @@ export function createViewmodel() {
       return;
     }
     sampleState(S, game.getLocalState?.() || null, view, frameInfo ? frameInfo.alpha : 1);
+    S.frame = (S.frame + 1) | 0;
     if (!S.valid) {
       hide();
       return;

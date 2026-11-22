@@ -3906,7 +3906,8 @@ for the same inputs the bytes sent, the aim, the prediction, the server's state 
 melee / hit / kill are those of main before this, 2120635, and the drawn camera is not).
 
 **Reload nudge.** On the beats of the P9's and the Judge's first-person reloads (9.8), the drawn
-camera gets a small nudge, `cameraFeel.reload(rollDeg, down)`: a roll on the kick's roll spring and a
+camera gets a small nudge, `cameraFeel.reload(rollDeg, down)`: a roll on a spring of its own (clamped at
+run time to `RELOAD_NUDGE_MAX`) and a
 dip of the head of a few millimetres on the landing's, **never pitch or yaw** (a reload ends when the
 trigger is pulled after the insert, 5.3, so a nudge may still be live when a shot leaves). P9: the
 magazine dropping 0.22°, seating -0.45° and 5 mm, the slide going home (empty) 0.4°; Judge: the
