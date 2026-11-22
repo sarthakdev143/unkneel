@@ -206,9 +206,11 @@ test('acks: a fresh one names the baseline; none, a future, an evicted, a fracti
   snapshotTick();
   assert.equal(lastHead().seq - lastHead().back, good);
   // Its history belongs to the socket: another socket for the same player (never happens: a closed socket leaves) starts over.
-  const other = { ...a.conn, frames: [], snapSeq: good + 40, send(d) { other.frames.push(d); } };
+  // Its numbers overlap the old socket's, and the ack names a frame the OLD socket was sent that is still kept.
+  const other = { ...a.conn, frames: [], snapSeq: good - 5, send(d) { other.frames.push(d); } };
   p.room.conn = other;
-  p.snapAck = good + 41; // a number that socket could have sent
+  p.snapAck = good - 10;
+  assert.equal(p.snapHist[(good - 10) % SNAPSHOT_HISTORY]?.seq, good - 10, 'that frame is still in the ring');
   snapshotTick();
   assert.equal(lastHead(other).back, 0, 'another socket\'s frame number is not a baseline');
   assert.ok(decode(other.frames.filter(isSnapshotFrame).at(-1)), 'and the whole frame decodes on its own');
