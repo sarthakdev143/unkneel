@@ -170,6 +170,10 @@ export function createDetailStore(env) {
       if (size <= 0) return;
       for (const [cls, rec] of classes) if (used.has(cls) || rec.texture || rec.pending) ensureClass(cls, size);
     },
+    /** The uniforms of a surface without a class: the neutral texel at zero strength (same program as a detailed one). */
+    plainUniforms() {
+      return { blDetailMap: { value: neutral }, blSurfDetail: { value: new THREE.Vector4(1, 0, 0, 0) } };
+    },
     /** The loaded textures (for the library's anisotropy job). */
     textures() {
       const out = [];

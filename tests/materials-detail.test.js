@@ -101,14 +101,19 @@ test('detail: the licence file names every source (page, asset, CC0) and is list
   assert.ok(!text.includes('\r'), 'LF');
 });
 
-test('detail: a surface with a class compiles the detail layer (never on the lite path); one without, and every finish, do not', async () => {
+test('detail: every surface carries the layer (never on the lite path), so a detailed and a plain surface share one program; a plain one samples the neutral texel at zero strength; finishes have none', async () => {
+  // three draws opaque objects sorted by material, not program: two program variants of the same
+  // surface shape interleave, and each switch re-uploads the camera and every light (CPU, medium: +1.7 ms).
   const { m } = await make('medium');
   const concrete = m.getMaterial('concrete', { world: true, vertexColors: true });
   const wood = m.getMaterial('wood_planks', { world: true, vertexColors: true });
   assert.equal(concrete.blFeatures.detail, true);
-  assert.ok(!wood.blFeatures.detail);
-  assert.notEqual(concrete.customProgramCacheKey(), wood.customProgramCacheKey(), 'a program of its own');
-  assert.equal(m.getMaterial('concrete_dark', { world: true, vertexColors: true }).customProgramCacheKey(), concrete.customProgramCacheKey(), 'one program for every detailed surface');
+  assert.equal(wood.blFeatures.detail, true);
+  assert.equal(concrete.customProgramCacheKey(), wood.customProgramCacheKey(), 'one program for detailed and plain surfaces');
+  assert.equal(m.getMaterial('concrete_dark', { world: true, vertexColors: true }).customProgramCacheKey(), concrete.customProgramCacheKey());
+  const woodDetail = wood.blUniforms.blSurfDetail.value;
+  assert.deepEqual([woodDetail.y, woodDetail.z, woodDetail.w], [0, 0, 0], 'a plain surface: no relief, tone or roughness from it');
+  assert.equal(wood.blUniforms.blDetailMap.value.image.width, 1, 'and the neutral texel');
   const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
   concrete.onBeforeCompile(shader);
   const fs = shader.fragmentShader;
@@ -119,9 +124,6 @@ test('detail: a surface with a class compiles the detail layer (never on the lit
   assert.ok(shader.uniforms.blDetailMap && shader.uniforms.blSurfDetail, 'its uniforms');
   // One repeat of the detail covers DETAIL_TILE metres on a 4 m concrete repeat.
   assert.equal(shader.uniforms.blSurfDetail.value.x, m.getTileSize('concrete') / DETAIL_TILE);
-  const plain = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
-  wood.onBeforeCompile(plain);
-  assert.ok(!plain.fragmentShader.includes('BL_DETAIL'), 'no detail code without a class');
   const finish = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
   m.getFinish('gunmetal').onBeforeCompile(finish);
   assert.ok(!finish.fragmentShader.includes('BL_DETAIL'));

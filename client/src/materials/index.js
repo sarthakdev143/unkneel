@@ -154,8 +154,10 @@ export function createMaterials(options = {}) {
       uniforms.blMacro = macroUniform;
     }
     if (opts.sway) Object.assign(uniforms, swayUniforms);
+    // Every surface carries the detail layer (a plain one at zero strength): three sorts opaque draws by
+    // material, so a second program per surface shape would interleave and switch programs all frame.
     const detailClass = SURFACE_DETAIL[id];
-    if (detailClass) Object.assign(uniforms, detail.uniforms(detailClass, meta.tile));
+    Object.assign(uniforms, detailClass ? detail.uniforms(detailClass, meta.tile) : detail.plainUniforms());
     mat = new LibraryMaterial(
       {
         color: opts.vertexColors ? 0xffffff : new THREE.Color().setHex(resolveTint(id, opts.tint)),
@@ -165,7 +167,7 @@ export function createMaterials(options = {}) {
         metalness: meta.metal ? 1 : 0,
         ...(meta.material || {}),
       },
-      { kind: 'surface', world: !!opts.world, sway: !!opts.sway, coatMetal: (meta.coatMetal || 0) > 0, ...(detailClass ? { detail: true } : {}) },
+      { kind: 'surface', world: !!opts.world, sway: !!opts.sway, coatMetal: (meta.coatMetal || 0) > 0, detail: true },
       uniforms,
     );
     mat.name = `surface:${id}`;

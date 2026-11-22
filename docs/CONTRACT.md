@@ -4779,8 +4779,11 @@ listSurfaces() -> string[] ;  listFinishes() -> string[]
   `licenses/textures-CC0.txt`, 9.12), repeating every `DETAIL_TILE` (0.5 m), at full strength
   within 3 m of the eye and gone by 10 m. It adds the relief to the surface's own normal map, and
   scales its albedo and roughness by the tone: one texture fetch. Its code (`BL_DETAIL`, program
-  key `d`) is only in the programs of those surfaces, and never on the lite path (low), so every
-  other program and every low program compiles exactly as before. **The files are lazy and per
+  key `d`) is in every surface program, a surface without a class binding the neutral texel at
+  zero strength, so a detailed and a plain surface share one program: three sorts opaque draws by
+  material, not program, and a second program per surface shape interleaved with the first, each
+  switch re-uploading the camera and every light (+1.7 ms of CPU a frame on medium, measured). It
+  is never on the lite path (low). **The files are lazy and per
   preset** (`DETAIL_SIZES`): none on low, 256 px on medium and high, 512 px on ultra; a class is
   fetched only when a `warmup()` lists a surface that uses it and the preset wants it, inside that
   awaited warm-up (behind the loading screen; the fetch counts as one more piece of the warm-up's
