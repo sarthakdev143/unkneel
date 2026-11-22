@@ -118,11 +118,13 @@ function harness({ params = {}, settings = {} } = {}) {
   const errors = [];
   const commands = {};
   const emitted = [];
-  for (const name of [EV.UI_CHAT_OPEN, EV.UI_CHAT_SEND, EV.UI_OPEN_PANEL, EV.UI_REQUEST_POINTER_LOCK, EV.UI_SOUND]) events.on(name, (p) => emitted.push([name, { ...p }]));
+  for (const name of [EV.UI_CHAT_OPEN, EV.UI_CHAT_SEND, EV.UI_OPEN_PANEL, EV.UI_REQUEST_POINTER_LOCK, EV.UI_SOUND, EV.UI_SET_SETTING]) events.on(name, (p) => emitted.push([name, { ...p }]));
   const game = mockGame();
   const layer = dom.document.createElement('div');
   const values = { showPing: true, showFps: false, fov: 90, ...settings };
   const env = { appState: 'live', mode: 'game', panel: null, sway: null };
+  // core's part: a UI_SET_SETTING is set and announced (CONTRACT 9.1).
+  events.on(EV.UI_SET_SETTING, (p) => ctx.settings.set(p.key, p.value));
   const ctx = {
     events,
     game,
@@ -1290,6 +1292,7 @@ test('aim feel: F8 in a match flips it, and the status line says which feel is o
   const line = () => (h.has('hud-status', 'is-on') ? h.text('hud-status__title') : '');
   assert.equal(h.keyListeners.size, 1, 'one window listener');
   const e = h.key('F8');
+  assert.deepEqual(h.emitted.at(-1), [EV.UI_SET_SETTING, { key: 'aimFeel', value: 'steady' }], 'asked of core, as UI does (10.4)');
   assert.equal(h.values.aimFeel, 'steady', 'Classic (unset) flips to Steady');
   assert.equal(e.defaultPrevented, true, 'the key is taken');
   h.frames(1);

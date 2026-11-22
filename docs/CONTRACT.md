@@ -3876,9 +3876,10 @@ by the ADS progress, so at the hip the two are the same.
 | Firing vibration ceiling at full ADS; drawn at full ADS | 0.5; all | **0; none** |
 | Gun model recoil at full ADS (`view/recoil.js` shares: back, hop, rise, yaw, roll) | 0.72, 0.4, 0.36, 0.36, 0.55 | **0.72, 0.4, 0.2, 0.2, 0.3** (about 40% less bounce) |
 
-One aimed Longbow round moves the view about 43% of the lens height in Classic (8×) and about
-16% in Steady (3.3×), measured as the camera's peak rise over the lens FOV at the default 103°
-(tests/netplay-aimfeel). The zoom step chosen is kept per gun **and per feel** (`scopeZoom.js`), so
+One aimed Longbow round moves the view about 43% of the screen height in Classic (8×) and about
+16% in Steady (3.3×): the camera's peak rise over the lens FOV at the default 103° (tests/netplay-aimfeel;
+in a headed build at about 43 fps, `tools/aimfeel-capture.mjs --measure`, 39% and 16%, and the
+blink's frames at half black or more 11 over four Classic scope cycles, 0 in Steady). The zoom step chosen is kept per gun **and per feel** (`scopeZoom.js`), so
 flipping and flipping back finds each where it was.
 
 ### 7.7 Input modes and pointer lock (`core/input.js`)
@@ -6090,7 +6091,7 @@ noise costs a video its bitrate; the lens fringe stays).
 
 **F8: the aim feel A/B** (a dev aid for the owner's comparison, on no key list; `ui/hud/aimFeelKey.js`).
 In a match, while the input mode is `'game'` (no panel, not in chat), F8 flips the setting `aimFeel`
-between Classic and Steady (7.6) with `ctx.settings.set`, so it is kept and applies at once; a held
+between Classic and Steady (7.6) by `UI_SET_SETTING`, so it is kept and applies at once; a held
 key does not repeat it. The HUD status line then says `Aim feel: Steady` (or Classic) for 1.5 s, as
 it does for any change of the setting during a match. Its own `window` keydown listener;
 `core/input` never sees F8 as an action.
@@ -6224,6 +6225,13 @@ second frame; and not before every contact sheet the preview opened is complete)
   --height --timeout]`. Prints console output, page errors and failed requests; exit code 1 on
   an uncaught page error. Software WebGL: 1–5 fps, never judge performance. It also renders
   `file://` URLs, which is how an SVG plan (recipe P) becomes a PNG you can look at.
+- `tools/aimfeel-capture.mjs` (owner `netplay`) — `node tools/aimfeel-capture.mjs [--port=3137] [--out=dir]
+  [--measure=N]`: headed Chrome on its own in-process server (never 3000), a bot match on the test range
+  driven through `input.setOverride`: the Longbow scoped in, one round, out, and a KR-7 10-round burst
+  on the sights and from the hip, in Classic then (F8) Steady (7.6 Aim feel). Logs the drawn camera
+  and the scope HUD every frame, records a DevTools screencast and writes an MP4 a clip, A|B side
+  by side, contact sheets and `measure.json` (needs ffmpeg). `--measure=N`: no pictures, quality low,
+  N scope cycles a feel: the jump of each scoped round and the blink frames at the game's frame rate.
 - `tools/dev.mjs` (owner `core`) — starts `server/index.js` and `vite` together (`PORT`,
   `VITE_PORT` env).
 - `tools/simparity.mjs` (owner `core`) — `node tools/simparity.mjs --url=http://localhost:<port>/
