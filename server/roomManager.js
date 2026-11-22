@@ -412,7 +412,11 @@ export class RoomManager {
         break;
       case C2S.LOADED:
         // A stray LOADED (from a player who is not in the match, L5) changes nothing and sends nothing.
-        if (room.match && room.players.get(id)?.loaded === false && room.match.onLoaded(id)) room.broadcastState();
+        if (room.match && room.players.get(id)?.loaded === false && room.match.onLoaded(id)) {
+          room.broadcastState();
+          // In the match now: the funnel's first or second start (6.7 "Funnel counters").
+          if (this.accounts) this.accounts.noteMatchStart(conn);
+        }
         break;
       default:
         conn.error(ERR.BAD_MESSAGE);
@@ -454,10 +458,15 @@ export class RoomManager {
     }
   }
 
-  /** Twice a second: room housekeeping, and every two seconds the lobby ping refresh. */
+  /** Twice a second: room housekeeping, the day's peak of players, and every two seconds the lobby ping refresh. */
   _slowTick(now) {
     const refreshPings = now - this._lastPingRefresh >= PING_REFRESH_MS;
     if (refreshPings) this._lastPingRefresh = now;
+    if (this.accounts) {
+      let humans = 0;
+      for (const room of this.rooms.values()) humans += room.humanCount();
+      this.accounts.notePlayers(humans);
+    }
     for (const room of this.rooms.values()) {
       try {
         room.tickSlow(now);

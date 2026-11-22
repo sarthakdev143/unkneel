@@ -24,6 +24,7 @@ import { isReferralCode, newReferralCode } from './referrals.js';
 import { BMC, verifyBmcSignature, parseBmcEvent, describeDelivery } from './support.js';
 import { drawChallenges, periods, touchStreak, streakBonus, utcDay, scoreMatch } from './rules.js';
 import { RATING, BOT_RATING, playerPerformance, rateMatch, inflateRd, mergeRatings } from './rating.js';
+import { createFunnel, FUNNEL } from './funnel.js';
 
 /** @typedef {import('./store.js').Store} Store */
 /** @typedef {import('./store.js').ProfileRow} ProfileRow */
@@ -115,6 +116,8 @@ export function createAccounts({
   let pushScheduled = false;
   /** @type {ReturnType<typeof setInterval>|null} */
   let maintenanceTimer = null;
+  /** The anonymous daily counters (funnel.js): never a cause of a failed bind or record. */
+  const funnel = createFunnel({ store, wallNow, log });
 
   /**
    * Run one store call. On a throw: log the site (once a minute), remember
@@ -269,6 +272,8 @@ export function createAccounts({
         held: row.kind === 'guest',
         heldXp: heldAfter,
         profileId: row.id,
+        // For the funnel counters only (recordMatch takes it off before `progress` goes out).
+        firstCounted: counted && row.matches === 0,
       };
     });
   }
@@ -570,19 +575,34 @@ export function createAccounts({
       }
       const gid = guestId;
       const sessionId = conn.sessionProfileId > 0 ? conn.sessionProfileId : 0;
+      const today = utcDay(now);
+      /** A profile seen on an earlier day is back (the funnel's `returned`). */
+      let returning = false;
       /** @type {Identity} */
       const identity = guard('bind', () => {
         // A hello never writes a new row: a guest has none until it earns something (I1).
         const row = sessionId ? store.getProfile(sessionId) : guestRow || store.getByGuest(gid);
         if (!row || row.mergedInto || (sessionId && row.kind !== 'account')) return { kind: 'guest', profileId: 0, guestId: gid };
-        const streak = touchStreak(row, utcDay(now));
+        const streak = touchStreak(row, today);
         if (streak) store.updateProfile(row.id, streak);
+        returning = !!streak && row.lastLoginDay >= 0 && row.lastLoginDay < today;
         return { kind: row.kind, profileId: row.id, guestId: gid };
       }, { kind: 'guest', profileId: 0, guestId: gid });
       conn.identity = identity;
+      if (returning) funnel.bump(FUNNEL.RETURNED, today);
       accounts.attach(conn);
       accounts.refresh(conn);
       return reply;
+    },
+
+    /** A human loaded into a match (the RoomManager): the funnel's first or second start. @param {any} conn */
+    noteMatchStart(conn) {
+      funnel.started(conn);
+    },
+
+    /** The humans seated in rooms right now (the RoomManager, twice a second): the day's peak. @param {number} n */
+    notePlayers(n) {
+      funnel.players(n);
     },
 
     attach(conn) {
@@ -905,19 +925,25 @@ export function createAccounts({
       }
       /** @type {Array<[number, any[], any, string]>} profile id, sockets, progress, the guest id of a row made now */
       const recorded = [];
+      const day = utcDay(report.wallMs);
       const committed = guard('record match', () => {
         store.transaction(() => {
           // Everyone's new rating from everyone's old one, before any record is written.
           const ratings = guard('rate match', () => rateMatchPeople(report, people), new Map());
+          let firsts = 0;
           for (const [key, person] of people) {
             const sockets = person.sockets;
             let best = sockets[0];
             for (const pl of sockets) if (pl.tally.kills > best.tally.kills) best = pl;
             const result = guard('record match', () => store.savepoint(() => recordOne(person, best.tally, report, ratings.get(key) || null)), null);
             if (!result) continue;
-            const { profileId, ...progress } = result;
+            const { profileId, firstCounted, ...progress } = result;
+            if (firstCounted) firsts++;
             recorded.push([profileId, sockets, progress, person.profileId > 0 ? '' : person.guestId]);
           }
+          // The funnel (funnel.js), each in its own savepoint: a failing counter never undoes the record.
+          if (report.players.length > 0) funnel.bump(FUNNEL.MATCHES_FINISHED, day);
+          funnel.bump(FUNNEL.FIRST_FINISHED, day, firsts);
         });
         return true;
       }, false);

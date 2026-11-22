@@ -95,7 +95,7 @@ state outside its arguments (module-level scratch objects are fine).
 **server** — HTTP static hosting of `dist/`, the `/ws` endpoint, rooms, lobby rules, bots'
 lifecycle (not their brains), the authoritative match loop, lag compensation, combat resolution,
 projectiles (through `shared/sim/projectiles.js`), spawning, scoring, modes, snapshot building,
-connection liveness. Also: `tools/botclient.mjs`, the bot-match integration test, and the hosting
+connection liveness. Also: `tools/botclient.mjs`, `tools/load-test.mjs` (the capacity test), `tools/stats.mjs` (the funnel counters), the bot-match integration test, and the hosting
 deliverables of SPEC 13 (`README.md` covering LAN play, a VPS and tunnelling; `Dockerfile`;
 `.dockerignore`). MUST NOT: implement movement, weapon or grenade rules itself (always through
 `stepPlayer` / `stepProjectile`; the single exception is the movement-only idle step of 6.3),
@@ -3264,7 +3264,7 @@ its own files. No npm package: `node:sqlite`, `node:crypto` and the global `fetc
 
 | File | Exports |
 |---|---|
-| `server/accounts/store.js` | `openStore({ file, log }) -> Promise<Store \| null>` (`file` a path, its folder created, or `':memory:'`; `null` after one `warn` when `node:sqlite` cannot load or the file cannot open or migrate, never a throw), `class Store` (synchronous, cached statements: profiles, weapon kills, challenges, referrals, webhook events, pending support; `transaction(fn)` = `BEGIN IMMEDIATE` / `COMMIT` / `ROLLBACK`, nested calls inline), `loadSqlite()`. Files use WAL with `synchronous = NORMAL` (a commit is no fsync on the shared loop; durable across a process crash, the last commits can be lost on a power cut) and `busy_timeout = 100`; `savepoint(fn)` undoes only its own writes inside a running transaction; `durable(fn)` is a transaction committed with `synchronous = FULL` (then back to NORMAL), used for the Buy Me a Coffee dedupe + badge and the sign-out epoch, so a donation acknowledged to BMC survives a power cut. The one `ExperimentalWarning` Node prints when `node:sqlite` loads is filtered by its name and text (it has no code); every other warning prints. |
+| `server/accounts/store.js` | `openStore({ file, log }) -> Promise<Store \| null>` (`file` a path, its folder created, or `':memory:'`; `null` after one `warn` when `node:sqlite` cannot load or the file cannot open or migrate, never a throw), `class Store` (synchronous, cached statements: profiles, weapon kills, challenges, referrals, webhook events, pending support, daily counts (`bumpDaily(day, metric, n)`, `raiseDaily(day, metric, value)`, `dailyCounts(from, to)`: the funnel counters); `transaction(fn)` = `BEGIN IMMEDIATE` / `COMMIT` / `ROLLBACK`, nested calls inline), `loadSqlite()`. Files use WAL with `synchronous = NORMAL` (a commit is no fsync on the shared loop; durable across a process crash, the last commits can be lost on a power cut) and `busy_timeout = 100`; `savepoint(fn)` undoes only its own writes inside a running transaction; `durable(fn)` is a transaction committed with `synchronous = FULL` (then back to NORMAL), used for the Buy Me a Coffee dedupe + badge and the sign-out epoch, so a donation acknowledged to BMC survives a power cut. The one `ExperimentalWarning` Node prints when `node:sqlite` loads is filtered by its name and text (it has no code); every other warning prints. |
 | `server/accounts/migrations.js` | `MIGRATIONS: {version, sql}[]`, each applied once in its own transaction and recorded in `migrations`. Append, never edit. |
 | `server/accounts/tokens.js` | `loadSecret`, `newGuestId`, `signGuest` / `verifyGuest` (`g.<32 hex>.<HMAC-SHA256 base64url>`), `signSession` / `verifySession` (`s.<profileId>.<epoch>.<iatSec>.<sig>`, 180 days, at most a day ahead), `parseCookies`, `sessionCookie`, `clearSessionCookie`, `refCookie` |
 | `server/accounts/google.js` | `createGoogleVerifier({ clientId, fetch, now }) -> { verify(idToken) }`, `AuthError` (`reason`: `malformed alg kid signature aud iss exp email jwks`), `JWKS_URL` |
@@ -3272,6 +3272,7 @@ its own files. No npm package: `node:sqlite`, `node:crypto` and the global `fetc
 | `server/accounts/rules.js` | `XP`, `COUNTED_MATCH_MIN_MS`, `BOTS_ONLY_XP_FACTOR`, `utcDay`, `periods`, `touchStreak`, `streakBonus`, `CHALLENGES`, `drawChallenges`, `metricValue`, `scoreMatch` |
 | `server/accounts/index.js` | `createAccounts(opts)`, `createAccountsFromEnv({ env, dataDir, log })`, the `Identity` typedef |
 | `server/accounts/live.js` | `tickChallenges(match, matchPlayer)`, `hasHumanCompany(match, matchPlayer)` |
+| `server/accounts/funnel.js` | `FUNNEL` (the metric names), `FUNNEL_METRICS`, `createFunnel({ store, wallNow, log }) -> { bump(metric, day, n), started(conn), players(n) }` ("Funnel counters" below) |
 | `server/accounts/support.js` | `BMC` (`HEADERS`, `GRANT_TYPES`), `verifyBmcSignature(rawBody, headers, secret)`, `parseBmcEvent(json)`, `describeDelivery(headers, json)` |
 | `server/accounts/referrals.js` | `REFERRAL_CODE_LENGTH` (6), `isReferralCode(s)`, `newReferralCode(random, taken)` |
 | `server/accounts/http.js` | `createAccountRoutes(accounts, { proxyTrust, production, log }) -> (req, res) => Promise<boolean>` |
@@ -3461,6 +3462,30 @@ up to its level, and so does a guest (its row is the server's, keyed by its sign
 saved, sign-in answers 503, and the game plays on. Every
 store call goes through one guard that logs a failing call site at most once a minute
 (`accounts: <site> failed (<error>)`).
+
+**Funnel counters** (2026-11-22; `server/accounts/funnel.js`, migration 3). Anonymous daily numbers that tell the
+owner whether new players stick, with no third-party analytics. One row per UTC day (of `wallNow()`) and metric in
+`daily_counts (day, metric, value)`: a day, a name and a number. **Counted, never listed**: no profile id, guest
+id, name or address is stored anywhere for them, nothing goes on the wire, and no route serves them; the owner
+reads them on the host with `node tools/stats.mjs [--days=14] [--data=<folder> | --db=<file>] [--json]`, which opens
+the database **read-only** (never migrated, never written, safe while the server runs) and says so when a database
+has no table yet.
+
+| Metric | +1 when |
+|---|---|
+| `first_started` | a human's `loaded` is accepted in a match (`RoomManager.handle` → `accounts.noteMatchStart(conn)`) while its profile has no counted match (`conn.skill.matches` 0), once per person per UTC day |
+| `second_started` | the same with exactly one counted match |
+| `first_finished` | a person's first counted match is recorded (its `matches` goes 0 → 1), inside the match-end transaction |
+| `matches_finished` | a match reaches POST with at least one human in its report, inside the match-end transaction, on the day it ends |
+| `returned` | a profile with a row binds on a later UTC day than its last bind (the first bind of the day, when `touchStreak` writes and the previous `lastLoginDay` ≥ 0): once per profile per day. A guest with no row (it earned nothing yet, I1) cannot be recognised and never counts |
+| `peak_players` | the RoomManager's slow tick (twice a second) passes `accounts.notePlayers(n)`, the humans seated in rooms (lobby, match or summary); the day's row is raised (SQL `MAX`) only when `n` beats the highest this process has seen that day |
+
+- The started counts remember who was already counted today in the process only (a set of person keys, emptied at
+  UTC midnight): a restart can count a person twice that day, so they are an upper bound. With no skill known (no
+  store, a failing one) nothing is counted.
+- **A counter never costs a match.** Each write is its own savepoint (inside the match-end transaction too); a failure
+  is caught, logged at most once a minute, never goes through the store guard and never makes `accounts.degraded`
+  true (guided matches, which need `conn.skill`, stay on). Migration 3 only creates the table.
 
 **Wall clock.** Accounts use `wallNow()` (2.3), never `serverNow()`.
 

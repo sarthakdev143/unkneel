@@ -329,6 +329,22 @@ export class Store {
     return Number(this._q('DELETE FROM challenges WHERE substr(period_key, 2) < ?').run(isoDate).changes);
   }
 
+  // ------------------------------------------------------- daily counts ---
+  /** Add `n` to a day's counter (made at 0 when new). @param {number} day UTC day @param {string} metric @param {number} [n] */
+  bumpDaily(day, metric, n = 1) {
+    this._q('INSERT INTO daily_counts (day, metric, value) VALUES (?, ?, ?) ON CONFLICT (day, metric) DO UPDATE SET value = value + excluded.value').run(day, metric, n);
+  }
+
+  /** Raise a day's counter to `value` when that is higher (a peak never goes down). */
+  raiseDaily(day, metric, value) {
+    this._q('INSERT INTO daily_counts (day, metric, value) VALUES (?, ?, ?) ON CONFLICT (day, metric) DO UPDATE SET value = MAX(value, excluded.value)').run(day, metric, value);
+  }
+
+  /** @returns {Array<{day: number, metric: string, value: number}>} the counters of days `from`..`to`, by day then metric */
+  dailyCounts(from, to) {
+    return this._q('SELECT day, metric, value FROM daily_counts WHERE day BETWEEN ? AND ? ORDER BY day, metric').all(from, to).map((r) => ({ day: r.day, metric: r.metric, value: r.value }));
+  }
+
   // ---------------------------------------------------------- referrals ---
   /** Who invited a new account (attribution only: an invite earns nothing). */
   addReferral(inviteeId, inviterId) {
