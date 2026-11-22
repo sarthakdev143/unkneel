@@ -9,7 +9,7 @@
 //   interp.js        snapshot buffer, adaptive delay, remote views
 //   grenades.js      grenades in flight, including the predicted own one
 //   cameraRig.js     the world camera (cameraFeel.js, cinematicPath.js)
-//   offline.js       ?offline=1, the client as its own authority
+//   offline.js       ?offline=1, the client as its own authority (Training: a chunk of its own, imported only then)
 //   account.js       profile / progress / challenge, sign-in and the account intents
 
 import { EV } from '../../../shared/events.js';
@@ -32,7 +32,6 @@ import { createCameraRig } from './cameraRig.js';
 import { createMeleeFeel } from './meleeFeel.js';
 import { createReloadFeel } from './reloadFeel.js';
 import { createServerEvents } from './serverEvents.js';
-import { createOfflineAuthority } from './offline.js';
 import { createAccount } from './account.js';
 
 const CROSSHAIR_RANGE = 150;
@@ -95,6 +94,7 @@ export function createGame() {
   let serverEvents = null;
   let account = null;
   let offlinePending = false;
+  let disposed = false;
   let wasLoading = false;
   let crosshairFrame = -1;
   let crosshair = null;
@@ -174,10 +174,7 @@ export function createGame() {
     frame.serverTime = serverTime;
     frame.renderTime = serverTime > 0 ? serverTime - g.remotes.updateDelay(dt) : 0;
     if (ctx.net && !g.offline) drain(ctx.net);
-    if (offlinePending) {
-      offlinePending = false;
-      g.authority.start().catch((err) => ctx.debug.reportError('game.offline', err));
-    }
+    if (offlinePending && g.authority) startOffline();
     if (g.spawnPending && g.match && ctx.world && !silent()) {
       g.spawnPending = false;
       g.authority.spawnLocal(false);
@@ -294,6 +291,12 @@ export function createGame() {
     reg('game.respawn', () => g.authority?.respawn());
   }
 
+  /** The offline match begins (once): the authority fabricates its room and match. */
+  function startOffline() {
+    offlinePending = false;
+    g.authority.start().catch((err) => ctx.debug.reportError('game.offline', err));
+  }
+
   return {
     init(context) {
       ctx = context;
@@ -312,7 +315,15 @@ export function createGame() {
       account = createAccount(g);
       account.wire();
       if (g.offline) {
-        g.authority = createOfflineAuthority(g);
+        // Training's authority is a chunk of its own: no online player downloads it. Fetched now, it
+        // is in long before the menu; if the menu comes first the match begins when it lands.
+        import('./offline.js')
+          .then(({ createOfflineAuthority }) => {
+            if (disposed) return;
+            g.authority = createOfflineAuthority(g);
+            if (offlinePending) startOffline();
+          })
+          .catch((err) => ctx.debug.reportError('game.offline', err));
         // The first time the app reaches the menu, the local match begins.
         let started = false;
         offs.push(
@@ -320,6 +331,7 @@ export function createGame() {
             if (p.state === 'menu' && !started) {
               started = true;
               offlinePending = true;
+              if (g.authority) startOffline();
             }
           }),
         );
@@ -329,6 +341,7 @@ export function createGame() {
     },
     update,
     dispose() {
+      disposed = true;
       session?.dispose();
       account?.dispose();
       // Training's knife lab stops listening for K and puts the knife back (offline.js).

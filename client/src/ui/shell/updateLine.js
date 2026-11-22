@@ -1,11 +1,17 @@
 // "Update available · Refresh" (CONTRACT 9.12): one calm line, a button, on Home and the Debrief,
-// when the server serves a newer client than the one this page runs (`welcome.client`,
-// shared/clientBuild.js): a tab left open across a ship. Never in a match: only these two screens
-// carry it. A press reloads the page. This page's own bundle is the built entry script it loaded,
-// read from its document once ('' in vite dev, where the entry is /src/main.js: never a prompt).
+// when a refresh would load a newer client than the one this page runs: a tab left open across a
+// ship. Never in a match: only these two screens carry it. A press reloads the page. This page's own
+// bundle is the built entry script it loaded, read from its document once ('' in vite dev, where
+// the entry is /src/main.js: never a prompt).
+//
+// The server's `welcome.client` (shared/clientBuild.js) is only the trigger: when it names another
+// bundle, the page fetches its own index.html again (cache: 'no-store', from where it was loaded) and
+// shows the line only if that page names another entry than the running one. So a copy hosted
+// elsewhere (a portal), or a dist rebuilt under a running server, never shows a prompt that a
+// refresh would not clear. One fetch per bundle the server names; a failed one shows nothing.
 
 import { h, setClass } from './dom.js';
-import { entryAssetName, updateAvailable } from '../../../../shared/clientBuild.js';
+import { entryAssetName, entryOfHtml, updateAvailable } from '../../../../shared/clientBuild.js';
 
 export const UPDATE_LINE = 'Update available · Refresh';
 
@@ -19,19 +25,50 @@ export function ownClientBuild(doc = typeof document !== 'undefined' ? document 
   return '';
 }
 
+/** This page's own index.html as a refresh would load it now: never from a cache. */
+function fetchOwnPage() {
+  const url = typeof location !== 'undefined' ? location.pathname || '/' : '/';
+  return fetch(url, { cache: 'no-store', credentials: 'same-origin' }).then((r) => (r.ok ? r.text() : ''));
+}
+
 /** This page's own bundle, read once; null: not read yet. */
 let own = null;
-/** Tests and the dev viewer: pretend this page runs `name` (null: read the document again). */
-export function setOwnClientBuild(name) {
+/** The bundle the server named that the last fetch was for, and the entry that page named ('' until it answers). */
+let asked = '';
+let served = '';
+let fetchPage = fetchOwnPage;
+/**
+ * Tests and the dev viewer: pretend this page runs `name` (null: read the document again), and fetch
+ * its own page with `fetcher` (null: the real fetch). Forgets any fetch made.
+ * @param {string|null} name @param {(() => Promise<string>)|null} [fetcher]
+ */
+export function setOwnClientBuild(name, fetcher = null) {
   own = name;
+  fetchPage = fetcher || fetchOwnPage;
+  asked = '';
+  served = '';
 }
 /**
- * A newer client is served than the one this page runs: the server's welcome names another bundle.
+ * A refresh would load a newer client: the server's welcome names another bundle (the trigger), and
+ * this page's own index.html, fetched afresh, names another entry than the running one.
  * @param {any} net ctx.net (getWelcome), or null offline
  */
 export function clientUpdateDue(net) {
   if (own === null) own = ownClientBuild();
-  return updateAvailable(net?.getWelcome?.()?.client, own);
+  const named = net?.getWelcome?.()?.client;
+  if (!updateAvailable(named, own)) return false;
+  if (named !== asked) {
+    asked = named;
+    served = '';
+    const mine = named;
+    Promise.resolve()
+      .then(() => fetchPage())
+      .then((html) => {
+        if (asked === mine) served = entryOfHtml(html);
+      })
+      .catch(() => {});
+  }
+  return updateAvailable(served, own);
 }
 
 /**

@@ -45,9 +45,9 @@ const NO_GUESS = -1;
 /** The local player's knife kill: the blade drawn back out, a steel shing (knife:kill) this soon after the answer. */
 export const KNIFE_KILL_DELAY = 0.06;
 /**
- * The local player's knife meeting a body (`knife:flesh`) and its kill (`knife:kill`) are feedback,
- * like the hit marker and the kill confirm that come with them: they play on the interface's path
- * (after the dynamics, never ducked by gunfire), at these gains over their mech category's (0.28).
+ * The local player's knife meeting a body (`knife:flesh`) and its kill (`knife:kill`) play at these
+ * gains over their mech category's (0.28), on its own bus (foley: the Effects volume governs them),
+ * as loud as the hit marker and the kill confirm that come with them.
  * Measured (2026-11-22: each file's momentary loudness plus the gain it is played at, before the
  * bus dynamics): as mech sounds on the world bus they sat at -32 and -34 LUFS, 10 dB under the hit
  * marker (-22) and 16 under the kill (-19) of the same blow, and under every gun's shot; now -24
@@ -297,13 +297,13 @@ export function createWiring(deps) {
   // strike's own guess (`hit`, `surface`: meleeFeel.js), with the hit-stop and the kick; the
   // server's answer (EV.MELEE below) only corrects it, and brings the kill and a miss's tail.
   /**
-   * The local blade in a body: `knife:flesh` as feedback (KNIFE_FLESH_GAIN, the interface's path);
+   * The local blade in a body: `knife:flesh` at KNIFE_FLESH_GAIN (its own bus: the Effects volume);
    * a Training variant's heavier blow plays it lower and lays a low thump under it (`hit:kill`,
    * slowed down).
    */
   function localFlesh(kind) {
     const feel = knifeFeel(kind);
-    player.flat(sounds.knifeFlesh, KNIFE_FLESH_GAIN, feel ? feel.fleshRate : 1, 0, 0, 'ui');
+    player.flat(sounds.knifeFlesh, KNIFE_FLESH_GAIN, feel ? feel.fleshRate : 1);
     if (feel && feel.thumpGain > 0) player.flat(sounds.kill, feel.thumpGain, feel.thumpRate);
   }
   on(EV.LOCAL_MELEE, (ev) => {
@@ -364,7 +364,7 @@ export function createWiring(deps) {
       }
       // An answer whose swing is over (answered already, or a later swing has begun) adds nothing
       // but its kill, which always comes from the answer.
-      if (ev.kill && ev.hit === HIT_KIND.PLAYER) player.flat(sounds.knifeKill, KNIFE_KILL_GAIN, 1, KNIFE_KILL_DELAY, 0, 'ui');
+      if (ev.kill && ev.hit === HIT_KIND.PLAYER) player.flat(sounds.knifeKill, KNIFE_KILL_GAIN, 1, KNIFE_KILL_DELAY);
     } else {
       // Another player's strike: its swing where it stands (its own thrust for a stab), sounding from
       // the strike, then what it met (on the thrust for a stab), or the tail of a miss from the cut.

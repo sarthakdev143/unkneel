@@ -50,7 +50,11 @@ function inFolder(part, skip) {
   };
 }
 
-/** modulepreload the large chunks boot imports, and the large chunks those import (three, with render). */
+/**
+ * modulepreload the large chunks boot imports (the entry's own import()s: app.js), and the large chunks
+ * those import (three, with render). A chunk only a subsystem imports later (Training's offline
+ * authority, game/offline.js) is left to load when it is wanted.
+ */
 function bootPreloads() {
   const MIN = 8000;
   return {
@@ -64,7 +68,7 @@ function bootPreloads() {
         const chunks = Object.values(bundle).filter((item) => item.type === 'chunk');
         const byName = new Map(chunks.map((chunk) => [chunk.fileName, chunk]));
         const dynamic = new Set();
-        for (const chunk of chunks) for (const name of chunk.dynamicImports || []) dynamic.add(name);
+        for (const chunk of chunks) if (chunk.isEntry) for (const name of chunk.dynamicImports || []) dynamic.add(name);
         const want = (chunk) => chunk && !chunk.isEntry && (chunk.code?.length || 0) >= MIN;
         /** @type {import('vite').HtmlTagDescriptor[]} */
         const tags = [];

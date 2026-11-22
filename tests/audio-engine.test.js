@@ -902,7 +902,7 @@ test('ctx.audio keeps its public surface without Web Audio and never throws', ()
 test("wiring: the local knife's body hit and kill are feedback, as loud as the confirms that come with them; a Training variant lays its thump under", () => {
   // Measured as played (2026-11-22, LUFS momentary): knife:flesh -32 and knife:kill -34 as mech sounds on
   // the world bus, under the hit marker (-22) and the kill (-19) of the same blow and under every gun.
-  // Now on the interface's path at these gains: -24 and -22.
+  // Now at these gains, on their own bus (foley: the Effects volume): -24 and -22.
   const mech = CATEGORY.mech.gain;
   assert.ok(Math.abs(20 * Math.log10(KNIFE_FLESH_GAIN * mech) - 20 * Math.log10(0.28) - 8) < 0.1, 'the flesh 8 dB up');
   assert.ok(KNIFE_KILL_GAIN * mech > 1 && KNIFE_KILL_GAIN * mech < 1.2, 'the shing about 11 dB up');
@@ -921,10 +921,10 @@ test("wiring: the local knife's body hit and kill are feedback, as loud as the c
   };
   const a = strike();
   assert.deepEqual(a.map((x) => idOf(w.bank, x)), ['knife:flesh', 'knife:kill']);
-  assert.deepEqual(a.map((x) => x.bus), ['ui', 'ui'], 'after the dynamics, never ducked by gunfire');
+  assert.deepEqual(a.map((x) => x.bus), ['foley', 'foley'], 'their own bus: the Effects volume governs them');
   assert.ok(Math.abs(a[0].gain - KNIFE_FLESH_GAIN * mech) < 1e-9 && Math.abs(a[1].gain - KNIFE_KILL_GAIN * mech) < 1e-9);
   assert.equal(a[0].rate, 1, "A: the knife's own sound");
-  // Another player's blade in a body stays where it is, in the world.
+  // Another player's blade in a body: positional, at the category's own gain.
   const k = w.graph.started.length;
   w.events.emit(EV.MELEE, { playerId: 4, local: false, hit: HIT_KIND.PLAYER, x: 3, y: 1.5, z: -4, surface: '', victimId: 1, kill: false, kind: MELEE_KIND.SLASH });
   w.tick(0.2);
@@ -933,6 +933,7 @@ test("wiring: the local knife's body hit and kill are feedback, as loud as the c
   w.player.update();
   const remote = since(k).find((x) => idOf(w.bank, x) === 'knife:flesh');
   assert.equal(remote.bus, 'foley');
+  assert.ok(remote.spatial, 'where it struck');
   try {
     setKnifeVariant(KNIFE_VARIANTS[1]);
     const b = strike();

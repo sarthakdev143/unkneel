@@ -29,7 +29,8 @@
 //   node tools/knife-check.mjs --prompt --port=3163 [--out=<dir>]
 //        The stale-tab prompt in a real page (headless): Home loads from this server, which then
 //        restarts on the same port naming another client bundle (a ship rehearsed: startServer's
-//        clientBuild); the tab reconnects by itself and Home shows "Update available · Refresh"
+//        clientBuild, and the page's own no-store fetch of index.html answered with that entry);
+//        the tab reconnects by itself and Home shows "Update available · Refresh"
 //        (prompt-home.png); a press reloads the page (prompt-reloaded); a restart on the real bundle
 //        takes the line away again (prompt-after.png). prompt.json says what happened.
 // Never port 3000 (the live game) or 3100 (the owner's preview). One visible window, about a minute.
@@ -598,6 +599,16 @@ async function promptCheck() {
   });
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const page = await context.newPage();
+  // The rehearsed ship: while it is on, the page's own no-store fetch of index.html (its proof that a
+  // refresh would load another client) gets the served page with its entry renamed, as a dist rebuilt
+  // and redeployed would read. Navigations (the refresh itself) are left alone.
+  let shipped = '';
+  await page.route((url) => url.pathname === '/', async (route) => {
+    if (!shipped || route.request().resourceType() !== 'fetch') return route.continue();
+    const res = await route.fetch();
+    const html = (await res.text()).replace(/\/assets\/main-[\w-]+\.js/, `/assets/${shipped}`);
+    return route.fulfill({ response: res, body: html });
+  });
   const line = () => page.evaluate(() => {
     const el = document.querySelector('.sh-update');
     return el ? { shown: !el.hidden && !el.classList.contains('is-hidden'), text: el.textContent.trim() } : null;
@@ -618,7 +629,8 @@ async function promptCheck() {
     await server.close();
     note('server down');
     await sleep(1500);
-    server = await startServer({ port, distDir, quiet: true, accounts: null, host: '127.0.0.1', clientBuild: 'main-NEWBUILD.js' });
+    shipped = 'main-NEWBUILD.js';
+    server = await startServer({ port, distDir, quiet: true, accounts: null, host: '127.0.0.1', clientBuild: shipped });
     note('server back, naming main-NEWBUILD.js');
     const shown = await page.waitForFunction(() => {
       const el = document.querySelector('.sh-update');
@@ -642,6 +654,7 @@ async function promptCheck() {
     await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu' && window.__bl.ctx.net?.getStatus?.() === 'open', null, { timeout: 120000, polling: 250 });
     await server.close();
     await sleep(1500);
+    shipped = '';
     server = await startServer({ port, distDir, quiet: true, accounts: null, host: '127.0.0.1' });
     const gone = await page.waitForFunction(() => {
       const el = document.querySelector('.sh-update');

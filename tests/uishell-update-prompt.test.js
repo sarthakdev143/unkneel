@@ -76,17 +76,57 @@ test('an update is due only when both sides name a bundle and they differ', () =
   assert.equal(updateAvailable(42, 'main-OLD.js'), false);
 });
 
-test('the page reads its own entry from its document; clientUpdateDue compares it with the welcome', () => {
+/** A built index.html naming `entry`: what the page's own no-store fetch of itself gets. */
+const pageNaming = (entry) => async () => `<!doctype html><script type="module" crossorigin src="/assets/${entry}"></script>`;
+/** Let the page's fetch of itself answer (a few microtask turns). */
+const settle = async () => {
+  for (let i = 0; i < 10; i++) await null;
+};
+
+test('the page reads its own entry from its document; the welcome is the trigger, its own page fetched afresh the proof', async () => {
   const script = (src, type = 'module') => ({ getAttribute: (n) => (n === 'src' ? src : n === 'type' ? type : null) });
   assert.equal(ownClientBuild({ querySelectorAll: () => [script('/@vite/client'), script('/assets/main-OLD1.js')] }), 'main-OLD1.js');
   assert.equal(ownClientBuild({ querySelectorAll: () => [script('/src/main.js')] }), '');
   assert.equal(ownClientBuild(null), '');
+  const NEW = { getWelcome: () => ({ client: 'main-NEW.js' }) };
   try {
-    setOwnClientBuild('main-OLD.js');
-    assert.equal(clientUpdateDue({ getWelcome: () => ({ client: 'main-NEW.js' }) }), true);
-    assert.equal(clientUpdateDue({ getWelcome: () => ({ client: 'main-OLD.js' }) }), false);
+    let fetches = 0;
+    const counted = (entry) => {
+      const page = pageNaming(entry);
+      return () => {
+        fetches++;
+        return page();
+      };
+    };
+    setOwnClientBuild('main-OLD.js', counted('main-NEW.js'));
+    assert.equal(clientUpdateDue(NEW), false, 'not until its own page has answered');
+    await settle();
+    assert.equal(clientUpdateDue(NEW), true, 'a refresh would load main-NEW.js');
+    assert.equal(fetches, 1, 'one fetch for the bundle the server names');
+    assert.equal(clientUpdateDue({ getWelcome: () => ({ client: 'main-OLD.js' }) }), false, 'the same bundle: no fetch, nothing');
     assert.equal(clientUpdateDue({ getWelcome: () => null }), false, 'no welcome yet');
     assert.equal(clientUpdateDue(null), false, 'offline (Training): no server');
+    // A copy hosted elsewhere (a portal), or a dist rebuilt under a running server: the server names
+    // another bundle, but the page a refresh would load still runs this one. Nothing to clear it with.
+    setOwnClientBuild('main-OLD.js', pageNaming('main-OLD.js'));
+    clientUpdateDue(NEW);
+    await settle();
+    assert.equal(clientUpdateDue(NEW), false, 'its own page names the running entry: no prompt');
+    // The fetch fails: nothing.
+    setOwnClientBuild('main-OLD.js', async () => {
+      throw new Error('offline');
+    });
+    clientUpdateDue(NEW);
+    await settle();
+    assert.equal(clientUpdateDue(NEW), false);
+    // A later ship (another bundle named) asks again.
+    fetches = 0;
+    setOwnClientBuild('main-OLD.js', counted('main-NEWER.js'));
+    clientUpdateDue(NEW);
+    clientUpdateDue({ getWelcome: () => ({ client: 'main-NEWER.js' }) });
+    assert.equal(fetches, 0, 'not before a turn');
+    await settle();
+    assert.equal(fetches, 2, 'one per bundle named');
   } finally {
     setOwnClientBuild(null);
   }
@@ -184,10 +224,10 @@ function debrief(net) {
   return mod.post.createPostmatchScreen(ctx, { sound() {}, openPanel() {} });
 }
 
-test('Home: "Update available · Refresh" appears when the server serves a newer client, also when a reconnect brings it', opts, () => {
+test('Home: "Update available · Refresh" appears when the server serves a newer client, also when a reconnect brings it', opts, async () => {
   const d = installDom();
   globalThis.localStorage = fakeStorage();
-  setOwnClientBuild('main-OLD.js');
+  setOwnClientBuild('main-OLD.js', pageNaming('main-NEW.js'));
   try {
     let client = 'main-OLD.js';
     const screen = home({ getStatus: () => 'open', getPing: () => 20, getWelcome: () => ({ client }) });
@@ -202,7 +242,10 @@ test('Home: "Update available · Refresh" appears when the server serves a newer
     assert.equal(line.hidden, true, 'read about once a second, not every frame');
     d.advance(1100);
     screen.update();
-    assert.equal(line.hidden, false, 'Home picks the new welcome up while it shows');
+    await settle();
+    d.advance(1100);
+    screen.update();
+    assert.equal(line.hidden, false, 'Home picks the new welcome up while it shows (its own page confirms it)');
     assert.equal(textOf(line), mod.line.UPDATE_LINE);
     assert.equal(line.tagName, 'BUTTON', 'a press is a refresh');
     screen.dispose();
@@ -212,14 +255,15 @@ test('Home: "Update available · Refresh" appears when the server serves a newer
   }
 });
 
-test('the Debrief shows it too; a press reloads the page', opts, () => {
+test('the Debrief shows it too; a press reloads the page', opts, async () => {
   const d = installDom();
   globalThis.localStorage = fakeStorage();
-  setOwnClientBuild('main-OLD.js');
+  setOwnClientBuild('main-OLD.js', pageNaming('main-NEW.js'));
   try {
     const screen = debrief({ getStatus: () => 'open', getWelcome: () => ({ client: 'main-NEW.js' }) });
     d.doc.body.append(screen.el);
     screen.show();
+    await settle();
     screen.update();
     const line = find(screen.el, 'sh-update');
     assert.equal(line.hidden, false);
@@ -230,7 +274,10 @@ test('the Debrief shows it too; a press reloads the page', opts, () => {
     same.update();
     assert.equal(find(same.el, 'sh-update').hidden, true, 'the same bundle: nothing');
     // The server restarts on a new build while the Debrief shows; the tab reconnects.
+    setOwnClientBuild('main-OLD.js', pageNaming('main-NEW.js'));
     client = 'main-NEW.js';
+    same.update();
+    await settle();
     same.update();
     assert.equal(find(same.el, 'sh-update').hidden, false, 'the Debrief picks the new welcome up');
     // The button reloads.

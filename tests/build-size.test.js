@@ -1,7 +1,7 @@
-// Two gzip budgets for the built JS and CSS (2026-11-22): the first load (the entry, its
-// modulepreloads and stylesheets, and what they import statically) within 10% of the size measured
-// after the load-speed work, and the total (every chunk the page can reach, lazy ones included)
-// within 10% of main's total when the two were split. The only video the build ships is
+// Two gzip budgets for the built JS and CSS (2026-11-22): the first load (what boot loads: the entry,
+// its modulepreloads and stylesheets, everything the entry names, and their static imports) within
+// 10% of the size measured after the load-speed work, and the total (every chunk the page can
+// reach, lazy ones included) within 10% of main's total when the two were split. The only video the build ships is
 // the map flyovers (client/public/art/flyover), each within FLYOVER_MAX_BYTES, and they load lazily:
 // nothing in index.html or the initial JS and CSS carries or preloads one. The recorded sounds
 // (audio/*.webm, Opus) are audio, not video: exactly the files sampleFiles.js lists, named by nothing
@@ -67,14 +67,15 @@ after(async () => {
 
 /**
  * Two budgets, gzip (level 9) of built JS and CSS:
- *   - FIRST LOAD: what the first screen loads before any dynamic import runs: the entry script,
- *     its modulepreloads and stylesheets (index.html), and every chunk those import STATICALLY.
- *     Measured after the load-speed pass (2026-11-18); the test fails above it plus 10%.
- *   - TOTAL: every JS and CSS file the page can reach, dynamic imports (and Vite's preload maps)
- *     included: the bytes a player who visits every screen downloads. Baselined at main's total on
- *     2026-11-22 (d3b2d23: 861,194 bytes, then the only budget, 114 bytes under its cap), plus 10%,
- *     when the first-load budget stopped counting lazy chunks (a chunk loaded only by Training's
- *     knife lab, say, never slows a first screen down).
+ *   - FIRST LOAD: what boot loads. The entry script, its modulepreloads and stylesheets
+ *     (index.html), EVERYTHING the entry itself names (its static imports, and its import()s and
+ *     preload map too: boot loads every subsystem through import(), app.js), and what any of those
+ *     import statically. Measured after the load-speed pass (2026-11-18); the test fails above it
+ *     plus 10%.
+ *   - TOTAL: every JS and CSS file the page can reach: the first load plus the lazy chunks, those a
+ *     non-entry chunk reaches only through import() (Training's knife lab, the lobby preview). The
+ *     bytes a player who visits every screen downloads. Baselined at main's total on 2026-11-22
+ *     (d3b2d23: 861,194 bytes, measured as the one budget then was), plus 10%, when the budgets split.
  */
 const FIRST_LOAD_GZIP = 783007;
 const TOTAL_GZIP = 861194;
@@ -103,26 +104,28 @@ function candidateRefs(dist, fromFile, ref) {
   return out;
 }
 
-/** The scripts, modulepreloads and stylesheets a built index.html loads by itself. */
-function firstLoadRoots(html) {
-  const out = [];
+/** What a built index.html loads by itself: its module scripts (the entries), modulepreloads and stylesheets. */
+function htmlLoads(html) {
+  const entries = [];
+  const others = [];
   for (const m of html.matchAll(/<script\b([^>]*)>/gi)) {
     if (!/\btype\s*=\s*["']module["']/i.test(m[1])) continue;
     const src = /\bsrc\s*=\s*["']([^"']+)["']/i.exec(m[1]);
-    if (src) out.push(src[1]);
+    if (src) entries.push(src[1]);
   }
   for (const m of html.matchAll(/<link\b([^>]*)>/gi)) {
     if (!/\brel\s*=\s*["'](?:modulepreload|stylesheet)["']/i.test(m[1])) continue;
     const href = /\bhref\s*=\s*["']([^"']+)["']/i.exec(m[1]);
-    if (href) out.push(href[1]);
+    if (href) others.push(href[1]);
   }
-  return out;
+  return { entries, others };
 }
 
 /**
- * JS and CSS files a built index.html reaches: with `firstLoad`, its own scripts, modulepreloads and
- * stylesheets and what they import statically; otherwise every quoted .js / .css reference followed
- * through every reached file (dynamic imports and preload maps too).
+ * JS and CSS files a built index.html reaches. With `firstLoad`: what index.html loads, everything
+ * an entry names (static or dynamic), and the static imports of all of those; a chunk reached only
+ * through a non-entry chunk's import() is lazy and left out. Otherwise (the total): every quoted
+ * .js / .css reference followed through every reached file.
  * @param {string} dist @param {{firstLoad?: boolean}} [opts]
  */
 async function reachable(dist, { firstLoad = false } = {}) {
@@ -133,15 +136,23 @@ async function reachable(dist, { firstLoad = false } = {}) {
     assert.fail('the temp vite build wrote no index.html');
   }
   const seen = new Set();
+  const entries = new Set();
   /** @type {string[]} */
   const files = [];
   const queue = [];
   // Every path the reference might mean: one that is no file is dropped when it is taken.
-  const push = (from, ref) => {
-    for (const abs of candidateRefs(dist, from, ref)) if (!seen.has(abs) && /\.(?:js|css|html)$/.test(abs)) queue.push(abs);
+  const push = (from, ref, entry = false) => {
+    for (const abs of candidateRefs(dist, from, ref)) {
+      if (!/\.(?:js|css|html)$/.test(abs)) continue;
+      if (entry) entries.add(abs);
+      if (!seen.has(abs)) queue.push(abs);
+    }
   };
-  if (firstLoad) for (const ref of firstLoadRoots(await readFile(index, 'utf8'))) push(index, ref);
-  else queue.push(index);
+  if (firstLoad) {
+    const { entries: e, others } = htmlLoads(await readFile(index, 'utf8'));
+    for (const ref of e) push(index, ref, true);
+    for (const ref of others) push(index, ref);
+  } else queue.push(index);
   while (queue.length) {
     const file = queue.pop();
     if (seen.has(file)) continue;
@@ -155,7 +166,8 @@ async function reachable(dist, { firstLoad = false } = {}) {
     }
     if (file.endsWith('.js') || file.endsWith('.css')) files.push(file);
     if (firstLoad && !file.endsWith('.js')) continue;
-    for (const match of text.matchAll(firstLoad ? STATIC_IMPORT : ASSET)) push(file, match[1]);
+    // The first load follows everything an entry names, and only static imports from any other chunk.
+    for (const match of text.matchAll(!firstLoad || entries.has(file) ? ASSET : STATIC_IMPORT)) push(file, match[1]);
   }
   return files;
 }
@@ -168,7 +180,7 @@ async function gzipTotal(files) {
   return n;
 }
 
-test('first load: the entry, its preloads and stylesheets and what they import statically stay within 10% of the measured gzip size', async () => {
+test('first load: what boot loads (the entry, its preloads and stylesheets, all it names, their static imports) stays within 10% of the measured gzip size', async () => {
   const files = await reachable(DIST, { firstLoad: true });
   assert.ok(files.length > 0, 'index.html linked no JS or CSS');
   const actual = await gzipTotal(files);
@@ -185,7 +197,7 @@ test('total: every JS and CSS file the page can reach, lazy chunks included, sta
   assert.ok(first.every((f) => files.includes(f)), 'the first load is part of the total');
 });
 
-test('the split: a static import counts toward the first load, a dynamic one (and a preload map) only toward the total', async () => {
+test('the split: everything the entry names is first load (static, import(), its preload map); a non-entry chunk\'s import() is lazy', async () => {
   const dist = await mkdtemp(join(tmpdir(), 'breachline-split-'));
   try {
     const { mkdir, writeFile } = await import('node:fs/promises');
@@ -194,31 +206,44 @@ test('the split: a static import counts toward the first load, a dynamic one (an
     await put('index.html', '<!doctype html><script type="module" crossorigin src="/assets/main-A.js"></script>'
       + '<link rel="modulepreload" crossorigin href="/assets/pre-B.js"><link rel="stylesheet" href="/assets/main-C.css">'
       + '<link rel="icon" href="/favicon.svg">');
-    await put('assets/main-A.js', 'const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/mapped-H.js"])))=>i.map(i=>d[i]);'
-      + 'import{t as a}from"./stat-D.js";import"./side-E.js";const l=()=>import("./lazy-F.js");export{a as b};');
-    await put('assets/pre-B.js', 'export{x}from"./reexp-I.js";');
+    // The entry: a static import, a side-effect import, an import() (boot's subsystems) and a preload map.
+    await put('assets/main-A.js', 'const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/mapped-H.js","assets/sub-L.css"])))=>i.map(i=>d[i]);'
+      + 'import{t as a}from"./stat-D.js";import"./side-E.js";const l=()=>import("./sub-F.js");export{a as b};');
+    await put('assets/pre-B.js', 'export{x}from"./reexp-I.js";const p=()=>import("./prelazy-K.js");');
     await put('assets/main-C.css', 'body{color:red}');
     await put('assets/stat-D.js', 'export const t=1;');
     await put('assets/side-E.js', 'window.x=1;');
     await put('assets/reexp-I.js', 'export const x=2;');
-    await put('assets/lazy-F.js', 'import{t}from"./lazydep-G.js";export const z=t;');
-    await put('assets/lazydep-G.js', 'export const t=3;');
+    // A subsystem boot import()s: its static import is first load, its own import() is lazy (as Training's knife lab).
+    await put('assets/sub-F.js', 'const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/lazymap-M.js"])))=>i.map(i=>d[i]);'
+      + 'import{t}from"./subdep-G.js";const k=()=>import("./lazy-J.js");export const z=t;');
+    await put('assets/subdep-G.js', 'export const t=3;');
     await put('assets/mapped-H.js', 'export const h=4;');
+    await put('assets/sub-L.css', 'p{color:blue}');
+    await put('assets/lazy-J.js', 'import{q}from"./lazydep-N.js";export const j=q;');
+    await put('assets/lazydep-N.js', 'export const q=5;');
+    await put('assets/prelazy-K.js', 'export const k=6;');
+    await put('assets/lazymap-M.js', 'export const m=7;');
     const names = async (opts) => (await reachable(dist, opts)).map((f) => relative(join(dist, 'assets'), f)).sort();
-    assert.deepEqual(await names({ firstLoad: true }), ['main-A.js', 'main-C.css', 'pre-B.js', 'reexp-I.js', 'side-E.js', 'stat-D.js']);
-    assert.deepEqual(await names(), ['lazy-F.js', 'lazydep-G.js', 'main-A.js', 'main-C.css', 'mapped-H.js', 'pre-B.js', 'reexp-I.js', 'side-E.js', 'stat-D.js']);
+    const first = ['main-A.js', 'main-C.css', 'mapped-H.js', 'pre-B.js', 'reexp-I.js', 'side-E.js', 'stat-D.js', 'sub-F.js', 'sub-L.css', 'subdep-G.js'];
+    assert.deepEqual(await names({ firstLoad: true }), first);
+    assert.deepEqual(await names(), [...first, 'lazy-J.js', 'lazydep-N.js', 'lazymap-M.js', 'prelazy-K.js'].sort());
   } finally {
     await rm(dist, { recursive: true, force: true });
   }
 });
 
-test('Training\'s knife lab is a lazy chunk: in the total, not in the first load', async () => {
-  const has = async (files) => {
-    for (const f of files) if (f.endsWith('.js') && (await readFile(f, 'utf8')).includes('Snappy')) return true;
-    return false;
-  };
-  assert.equal(await has(await reachable(DIST, { firstLoad: true })), false, 'no first-load chunk carries the variants');
-  assert.equal(await has(await initialAssets()), true, 'the lazy chunk is in the build');
+test('Training\'s code is lazy: the offline authority and its knife lab are in the total, not in the first load', async () => {
+  // Vite names a chunk after the module it starts from: game/offline.js and game/knifeLab.js.
+  const chunk = (files, name) => files.some((f) => new RegExp(`[\\\\/]${name}-[\\w-]+\\.js$`).test(f));
+  const first = await reachable(DIST, { firstLoad: true });
+  const all = await initialAssets();
+  for (const name of ['offline', 'knifeLab']) {
+    assert.equal(chunk(first, name), false, `${name}: not in the first load (nor modulepreloaded by index.html)`);
+    assert.equal(chunk(all, name), true, `${name}: a chunk of its own, in the total`);
+  }
+  const html = await readFile(join(DIST, 'index.html'), 'utf8');
+  assert.doesNotMatch(html, /href="[^"]*\/(?:offline|knifeLab)-[\w-]+\.js"/, 'index.html preloads neither');
 });
 
 /** Every file under `dir` (relative paths, forward slashes). */

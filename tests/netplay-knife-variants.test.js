@@ -284,7 +284,10 @@ test('only Training can change the knife: nothing on the server, in the sim or i
     if (/createKnifeLab\(/.test(s)) assert.ok(['client/src/game/knifeLab.js', 'client/src/game/offline.js'].includes(f), `${f} makes a knife lab`);
     assert.doesNotMatch(s, /setMeleeOverride/, `${f} goes through setKnifeVariant`);
   }
-  assert.match(src('client/src/game/index.js'), /if \(g\.offline\) \{\s*g\.authority = createOfflineAuthority\(g\);/, 'the authority exists offline only');
+  // The offline authority (and so the lab it imports) exists offline only: imported, lazily, only there.
+  const gameIndex = src('client/src/game/index.js');
+  assert.match(gameIndex, /if \(g\.offline\) \{[\s\S]{0,400}?import\('\.\/offline\.js'\)/, 'the authority is imported offline only');
+  assert.doesNotMatch(gameIndex, /from\s*'\.\/offline\.js'/, 'never statically');
   // The lab is a chunk of its own: only Training's authority imports it, and only dynamically.
   for (const f of jsIn('client/src')) {
     const s = src(f);
