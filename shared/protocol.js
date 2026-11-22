@@ -704,7 +704,7 @@ let _events = null;
  * uv age and its fields exactly as packEvent quantised them (b as a byte, a / E as uv length + num
  * each, everything else num).
  * @param {GameEvent[]} events @param {number} snapTick
- * @returns {Uint8Array}
+ * @returns {Uint8Array} a view that the next call writes over: hand it to writeSnapshot before then
  */
 export function encodeEvents(events, snapTick) {
   const w = (_events ||= new ByteWriter(512));
@@ -728,7 +728,7 @@ export function encodeEvents(events, snapTick) {
       }
     }
   }
-  return w.toBytes();
+  return w.buf.subarray(0, w.len);
 }
 
 /** @returns {any[][]} the events in their packEvent form */

@@ -2088,7 +2088,12 @@ column following as sv. Rows are in the order of the Snapshot's lists.
 - **Shared work.** The public rows, projectiles, smokes (kept while `smokesDirty` is false), the
   score table (rebuilt when fresh) and the encoded events are made once per snapshot; per recipient
   only its own `packPlayerState` and the comparison against its baseline. Each recipient is sent a
-  copy of its own (a socket may still hold the bytes it was given when the writer is reused).
+  copy of its own (a socket may still hold the bytes it was given when the writer is reused), from
+  Node's pooled slabs (`Buffer.allocUnsafe`). Nothing the history keeps is made per frame (a frame
+  kept for a second would outlive the young generation and pile up as old garbage): each history slot
+  is a reused record with its own `Float64Array` self, filled after the frame is written (the slot
+  may hold its own baseline), and the shared player tables come from a per-match ring of
+  `SNAPSHOT_HISTORY + 1` (`match.snapTables`), never written over while a history names one.
 - Positions are integers in **centimetres**, angles integers in **milliradians** (except inside
   `self`, which is exact). `health` in `players` is `ceil(health)`.
 - `lean` in `players` = `round(lean × 100)` (−100 .. 100; a dead player's row carries 0, since
@@ -2198,7 +2203,7 @@ export function unpackEvent(arr, snapTick = 0, snapTime = 0) -> GameEvent   // f
 export const EVENT_TYPES, EVENT_CODES, EVENT_WIRE, EVENT_HEADER_LENGTH
 export function encodeSnapshot(snap: Snapshot, seq = 1) -> Uint8Array  // a whole binary frame
 export function writeSnapshot(w: ByteWriter, cur: SnapshotFrame, base: SnapshotFrame | null, events: Uint8Array)
-export function encodeEvents(events: GameEvent[], snapTick) -> Uint8Array   // once per snapshot, for every recipient
+export function encodeEvents(events: GameEvent[], snapTick) -> Uint8Array   // once per snapshot, for every recipient; a view the next call writes over
 export function createSnapshotReader() -> { read(bytes) -> Snapshot | null, ack() -> number, reset(), last }
 export const SNAPSHOT_HISTORY /* 32 */, SNAPSHOT_KEEP /* 64 */, PUBLIC_ROW, PROJECTILE_ROW, SMOKE_ROW, SCORE_ROW
 export function decodeSnapshot(arr) -> Snapshot                       // the array form -> fresh objects
