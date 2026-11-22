@@ -10,7 +10,7 @@ import { aimFeel, lensStepsFor } from '../../../shared/aimFeel.js';
 
 /** @typedef {import('../../../shared/types.js').WeaponDef} WeaponDef */
 
-/** @param {() => any} [getFeel] the aim feel setting now ('classic' when absent) */
+/** @param {() => any} [getFeel] the aim feel setting now (the default, 'steady', when absent) */
 export function createScopeZoom(getFeel = () => undefined) {
   /** @type {Map<string, number>} chosen step by feel and weapon id; a gun not in it is at its default step */
   const chosen = new Map();

@@ -100,7 +100,7 @@ export function createCameraRig(g) {
     feelIn.sliding = v.sliding;
     feelIn.crouchT = v.crouchT;
     feelIn.ads = v.adsProgress;
-    // The player's aim feel, every frame: a change in Settings or by F8 applies to the next shot.
+    // The player's aim feel, every frame: a change in Settings applies to the next shot.
     const look = aimFeel(ctx.settings?.get?.('aimFeel'));
     feel.setAimFeel(look);
     const f = feel.update(dt, frame.time, feelIn);

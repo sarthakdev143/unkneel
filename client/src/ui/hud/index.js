@@ -37,7 +37,6 @@ import { createScoreboard } from './scoreboard.js';
 import { createProgressToast } from './progressToast.js';
 import { createControlsCard } from './controlsCard.js';
 import { createGuidePrompt } from './guide.js';
-import { createAimFeelKey } from './aimFeelKey.js';
 import { registerHudCommands } from './commands.js';
 import { createTouchControls } from '../../input/touchControls.js';
 
@@ -284,7 +283,6 @@ export function createHud() {
       add('progressToast', createProgressToast);
       add('controlsCard', createControlsCard);
       add('guide', createGuidePrompt);
-      add('aimFeelKey', createAimFeelKey);
       add('touchControls', createTouchControls);
 
       hud.on(EV.RESIZE, () => {

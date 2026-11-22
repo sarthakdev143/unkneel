@@ -1,7 +1,7 @@
 // Aim feel (CONTRACT 7.6): how a shot and a sniper scope are DRAWN, one choice per player
-// (setting `aimFeel`, Settings > Mouse & Aim; F8 flips it in a match, a dev aid, 11.2).
-//   classic  the default: everything exactly as it was.
-//   steady   calmer while aiming: the Longbow lens at 3.3x / 7x (default 3.3x), no black blink
+// (setting `aimFeel`, Settings > Mouse & Aim).
+//   classic  the game as it first shipped.
+//   steady   the default (2026-11-22, after the owner's A/B): calmer while aiming: the Longbow lens at 3.3x / 7x (default 3.3x), no black blink
 //            on scope-in or scope-out (the lens comes up earlier and quicker instead), no zoom
 //            jolt and no firing vibration per round, half the camera punch, about 40% less
 //            bounce of the gun model.
@@ -16,8 +16,8 @@ import { smoothstep } from './math.js';
 
 /** The feels, in the order the Settings row shows them. */
 export const AIM_FEELS = Object.freeze(['classic', 'steady']);
-export const AIM_FEEL_DEFAULT = 'classic';
-/** What the Settings row and the F8 toast call each feel. */
+export const AIM_FEEL_DEFAULT = 'steady';
+/** What the Settings row and the status line call each feel. */
 export const AIM_FEEL_LABELS = Object.freeze({ classic: 'Classic', steady: 'Steady' });
 
 /**
@@ -73,14 +73,9 @@ const STEADY = Object.freeze({
 
 const FEELS = Object.freeze({ classic: CLASSIC, steady: STEADY });
 
-/** The feel for a setting value: anything but 'steady' (undefined included) is classic. @returns {Readonly<AimFeel>} */
+/** The feel for a setting value: anything but 'classic' (undefined included) is the default, Steady. @returns {Readonly<AimFeel>} */
 export function aimFeel(id) {
-  return id === 'steady' ? STEADY : CLASSIC;
-}
-
-/** The other feel (F8). @param {any} id @returns {'classic'|'steady'} */
-export function otherAimFeel(id) {
-  return aimFeel(id).id === 'steady' ? 'classic' : 'steady';
+  return id === 'classic' ? CLASSIC : STEADY;
 }
 
 /** @param {any} id */

@@ -531,8 +531,9 @@ test('offline: the loadout applies at once to a living player; leaving returns t
   assert.deepEqual([game.getRoom(), game.getMatch(), game.getRemotePlayers().length, game.getLocalView().active], [null, null, 0, false]);
 });
 
+// The three Longbow tests below are the Classic aim feel's lens (Steady's: tests/netplay-aimfeel).
 test('offline: the Longbow steps 4/6/8/10× while scoped, keeps the step per weapon and through death; the knife and the sidearm take none', { skip: needSim }, async () => {
-  const o = await offline({ dummies: 0 }, { loadout: { primary: 'longbow', secondary: 'p9', tactical: 'flash' } });
+  const o = await offline({ dummies: 0 }, { loadout: { primary: 'longbow', secondary: 'p9', tactical: 'flash' }, aimFeel: 'classic' });
   const { game, h, run } = o;
   const longbow = WEAPONS.longbow;
   run(30);
@@ -594,7 +595,7 @@ test('offline: the Longbow steps 4/6/8/10× while scoped, keeps the step per wea
 test('offline: the Longbow turns at hip speed while the world is still at the hip FOV, in and out; the Warden keeps its blend', { skip: needSim }, async () => {
   /** Frames of 100-count turns while ADS rises (or falls): [adsProgress, yaw made] pairs. */
   const sweep = async (primary, down) => {
-    const o = await offline({ dummies: 0 }, { loadout: { primary, secondary: 'p9', tactical: 'flash' } });
+    const o = await offline({ dummies: 0 }, { loadout: { primary, secondary: 'p9', tactical: 'flash' }, aimFeel: 'classic' });
     const { game, h, run } = o;
     run(30);
     if (!down) {
@@ -624,7 +625,7 @@ test('offline: the Longbow turns at hip speed while the world is still at the hi
 });
 
 test('offline: scoped on the Longbow the world stays at the hip and the lens carries the zoom', { skip: needSim }, async () => {
-  const o = await offline({ dummies: 0 }, { loadout: { primary: 'longbow', secondary: 'p9', tactical: 'flash' } });
+  const o = await offline({ dummies: 0 }, { loadout: { primary: 'longbow', secondary: 'p9', tactical: 'flash' }, aimFeel: 'classic' });
   const { game, h, run } = o;
   const lenses = [];
   h.ctx.engine.setScopeLens = (amount, fov) => lenses.push([amount, fov]);

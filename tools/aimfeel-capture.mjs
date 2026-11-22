@@ -1,5 +1,5 @@
-// Aim feel A/B in a real headed Chrome on its own in-process server (CONTRACT 7.6): Classic, then F8,
-// then Steady, for the same moves:
+// Aim feel A/B in a real headed Chrome on its own in-process server (CONTRACT 7.6): Classic, then the
+// setting changed to Steady in the match (as Settings does; F8 is gone), for the same moves:
 //   longbow  scope in, one round, scope out
 //   kr7      a 10-round burst on the sights, then a 10-round burst from the hip
 // Every frame the page logs the camera it drew (pitch, FOV, lens FOV) and the scope HUD (body, blink);
@@ -74,7 +74,7 @@ async function session(name, script) {
   const page = await context.newPage();
   await page.addInitScript((loadout) => {
     try {
-      localStorage.setItem('unkneel.settings.v1', JSON.stringify({ loadout, aimFeel: 'classic', fov: 103, _v: 3 }));
+      localStorage.setItem('unkneel.settings.v1', JSON.stringify({ loadout, aimFeel: 'classic', fov: 103, _v: 4 }));
       localStorage.setItem('unkneel.tips', 'skip');
     } catch {}
   }, LOADOUTS[name]);
@@ -138,10 +138,10 @@ async function session(name, script) {
   for (const feel of ['classic', 'steady']) {
     feelNow = feel;
     if (feel === 'steady') {
-      // The owner's toggle: F8 in the match (the status line says "Aim feel: Steady").
-      await page.keyboard.press('F8');
+      // The setting changed in the match, as Settings > Mouse & Aim does (the status line says "Aim feel: Steady").
+      await page.evaluate(() => window.__bl.ctx.events.emit('ui:setsetting', { key: 'aimFeel', value: 'steady' }));
       await sleep(400);
-      if (video) await page.screenshot({ path: join(out, `${name}-f8-toast.png`) });
+      if (video) await page.screenshot({ path: join(out, `${name}-feel-toast.png`) });
       await sleep(900);
     }
     const now = await page.evaluate(() => window.__bl.ctx.settings.get('aimFeel'));

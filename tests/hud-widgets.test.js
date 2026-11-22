@@ -107,7 +107,7 @@ function mockGame() {
 function harness({ params = {}, settings = {} } = {}) {
   const dom = createFakeDom();
   globalThis.document = dom.document;
-  /** Window key listeners (the F8 aim feel key); `api.key(code)` dispatches to them. */
+  /** Window key listeners; `api.key(code)` dispatches to them (F8, the aim feel's old dev key, must find none). */
   const keyListeners = new Set();
   globalThis.window = {
     innerWidth: 1280, innerHeight: 720, devicePixelRatio: 1,
@@ -1172,7 +1172,7 @@ test('click to resume: derived from input mode and panel, asks for the pointer i
 });
 
 test('scope: the body fades with getScopeOverlay(); only the vignette follows the sway', opts, () => {
-  const h = harness();
+  const h = harness({ settings: { aimFeel: 'classic' } });
   const scope = h.el('hud-scope');
   const body = h.el('hud-scope__body');
   const drift = scope.querySelectorAll('.hud-scope__drift');
@@ -1252,8 +1252,8 @@ test('scope: the surround veil follows its setting', opts, () => {
   h.ok();
 });
 
-test('scope: a blink hides the swap from rifle to lens', opts, () => {
-  const h = harness();
+test('scope: a blink hides the swap from rifle to lens (Classic)', opts, () => {
+  const h = harness({ settings: { aimFeel: 'classic' } });
   const blink = h.el('hud-scope__blink');
   const at = (amount) => {
     h.game.scope = amount;
@@ -1268,7 +1268,7 @@ test('scope: a blink hides the swap from rifle to lens', opts, () => {
 });
 
 test('scope: the Steady aim feel has no blink; its body and the top step aside at twice the overlay', opts, () => {
-  const h = harness();
+  const h = harness({ settings: { aimFeel: 'classic' } });
   const blink = h.el('hud-scope__blink');
   const body = h.el('hud-scope__body');
   const top = h.el('hud-top');
@@ -1287,35 +1287,20 @@ test('scope: the Steady aim feel has no blink; its body and the top step aside a
   h.ok();
 });
 
-test('aim feel: F8 in a match flips it, and the status line says which feel is on', opts, () => {
+test('aim feel: F8 does nothing (the A/B dev key is gone); a change in Settings during a match says which feel is on', opts, () => {
   const h = harness();
   const line = () => (h.has('hud-status', 'is-on') ? h.text('hud-status__title') : '');
-  assert.equal(h.keyListeners.size, 1, 'one window listener');
+  assert.equal(h.keyListeners.size, 0, 'the HUD listens for no key of its own');
   const e = h.key('F8');
-  assert.deepEqual(h.emitted.at(-1), [EV.UI_SET_SETTING, { key: 'aimFeel', value: 'steady' }], 'asked of core, as UI does (10.4)');
-  assert.equal(h.values.aimFeel, 'steady', 'Classic (unset) flips to Steady');
-  assert.equal(e.defaultPrevented, true, 'the key is taken');
+  assert.equal(e.defaultPrevented, false, 'F8 is not taken');
+  assert.equal(h.emitted.some(([ev]) => ev === EV.UI_SET_SETTING), false, 'and asks for nothing');
+  assert.equal(h.values.aimFeel, undefined, 'the setting untouched');
+  h.ctx.settings.set('aimFeel', 'classic');
   h.frames(1);
-  assert.equal(line(), 'Aim feel: Steady');
-  h.key('F8');
+  assert.equal(line(), 'Aim feel: Classic');
+  h.ctx.settings.set('aimFeel', 'steady');
   h.frames(1);
-  assert.equal(h.values.aimFeel, 'classic');
-  assert.equal(line(), 'Aim feel: Classic', 'newer news of the same kind replaces the line');
-  // Held down, typed into a field, behind a panel or out of a match: nothing.
-  h.key('F8', { repeat: true });
-  assert.equal(h.values.aimFeel, 'classic', 'a held key does not flip again');
-  h.key('F7');
-  assert.equal(h.values.aimFeel, 'classic');
-  h.env.mode = 'ui';
-  assert.equal(h.key('F8').defaultPrevented, false);
-  assert.equal(h.values.aimFeel, 'classic', 'not while a panel or chat has the keys');
-  h.env.mode = 'game';
-  h.env.appState = 'menu';
-  h.frames(1);
-  h.key('F8');
-  assert.equal(h.values.aimFeel, 'classic', 'not outside a match');
-  h.hud.dispose();
-  assert.equal(h.keyListeners.size, 0, 'dispose lets go of the key');
+  assert.equal(line(), 'Aim feel: Steady', 'newer news of the same kind replaces the line');
   h.ok();
 });
 

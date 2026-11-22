@@ -1392,7 +1392,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {boolean} crosshairDynamic  the gap grows with movement and fire, default true
  * @property {'white'|'green'|'yellow'|'cyan'|'pink'|'red' or '#rrggbb'} crosshairHitColor  colour on a hit, default 'white'
  * @property {number} scopeSurround  0..0.8 darkness of the veil around a scope lens, default 0.8
- * @property {'classic'|'steady'} aimFeel  how shots and the sniper scope are drawn (shared/aimFeel.js; display only), default 'classic'
+ * @property {'classic'|'steady'} aimFeel  how shots and the sniper scope are drawn (shared/aimFeel.js; display only), default 'steady'
  * @property {Record<string, string[]>} bindings  action -> up to two KeyboardEvent.code / 'Mouse0'..'Mouse4' / 'WheelUp' / 'WheelDown' (client/src/core/bindings.js)
  */
 /** @typedef {'boot'|'menu'|'lobby'|'loading'|'preround'|'live'|'postmatch'|'disconnected'} AppState */
@@ -2825,7 +2825,7 @@ spacing and sight lines before any 3D exists (recipe P in section 12).
 | `shared/crosshair.js` | `CROSSHAIR_STYLES CROSSHAIR_COLORS CROSSHAIR_FIELDS CROSSHAIR_KEYS crosshairStepValue cleanCrosshairValue readCrosshair crosshairColorHex encodeCrosshair decodeCrosshair crosshairFigure crosshairVars crosshairGap crosshairRingRadius crosshairMarkPath` (9.1, 9.13) |
 | `shared/hudSize.js` | `HUD_SIZES` (`['small', 'medium', 'large']`), `HUD_SIZE_DEFAULT` (`'medium'`), `HUD_SIZE_SCALE` (0.85 / 1 / 1.2, the HUD's `--hud-size`), `hudSizeScale(size)` (anything unknown is 1), `hudScaleFor(w, h)` (the canvas scale of 9.13, re-exported by `ui/hud`), `NAME_TAG_PX` (34) and `nameTagAngle(viewH, fovDeg, scale)` (the radians that make a name tag `NAME_TAG_PX × scale` CSS px tall through that FOV, 9.9): the `hudSize` setting (9.1), the HUD's scale (9.13) and the name tags' (9.9) |
 | `shared/scope.js` | `SCOPE_SURROUND`; `SCOPE_LENS` (0.455: lens radius / canvas height); `SCOPE_IN_FROM` (0.7: the lens is up over the last 30% of the aim, before the rifle's dark eyepiece swells to fill the screen); `scopeOverlayAmount(def, adsProgress)` (`smoothstep(0.7, 1, adsProgress)` on `scopeOverlay` guns, else 0); `scopeZoomActive(def, adsProgress)` (`def.zoomSteps` not empty and `adsProgress > 0.7`) (9.3, 9.13) |
-| `shared/aimFeel.js` | `AIM_FEELS` (`['classic', 'steady']`), `AIM_FEEL_DEFAULT` (`'classic'`), `AIM_FEEL_LABELS`, `aimFeel(id)` (anything but `'steady'` is Classic), `otherAimFeel(id)`, `aimFeelLabel(id)`, `scopeOverlayFor(def, adsProgress, feel)`, `scopeAlpha(overlay, feel)`, `scopeBlink(overlay, feel)`, `scopeZoomActiveFor(def, adsProgress, feel)`, `lensStepsFor(def, feel)`, `AIM_FEEL_PROFILES` (7.6 Aim feel). Client view only: no server, sim or wire file imports it (tests/netplay-aimfeel) |
+| `shared/aimFeel.js` | `AIM_FEELS` (`['classic', 'steady']`), `AIM_FEEL_DEFAULT` (`'steady'`), `AIM_FEEL_LABELS`, `aimFeel(id)` (anything but `'classic'` is Steady, the default), `aimFeelLabel(id)`, `scopeOverlayFor(def, adsProgress, feel)`, `scopeAlpha(overlay, feel)`, `scopeBlink(overlay, feel)`, `scopeZoomActiveFor(def, adsProgress, feel)`, `lensStepsFor(def, feel)`, `AIM_FEEL_PROFILES` (7.6 Aim feel). Client view only: no server, sim or wire file imports it (tests/netplay-aimfeel) |
 
 Engine-dependent by design (never on the simulation path): `damp`, `dampAngle`, `yawFromDir`,
 `pitchFromDir` in `math.js`; `verticalFov`, `zoomedFov`, `zoomSensitivityScale` in
@@ -3855,10 +3855,12 @@ began) and while it is still on; a later answer kicks nothing. A wrong guess cos
 besides a close blast that goes past the aim rule's pitch / yaw bounds: no shot can leave during
 a swing, and it has settled before the knife can strike again. A miss kicks nothing.
 
-**Aim feel** (`shared/aimFeel.js`, setting `aimFeel`, Settings > Mouse & Aim > Aim feel: Classic / Steady;
-F8 in a match flips it, 11.2). How a shot and the sniper scope are **drawn**, one choice per player,
-read at use time, so a change applies at once, mid-match, with no reload. Classic (the default) is
-the game as it was. Steady is calmer while aiming. **Display only**: the aim kick (`recoilKick`,
+**Aim feel** (`shared/aimFeel.js`, setting `aimFeel`, Settings > Mouse & Aim > Aim feel: Classic / Steady).
+How a shot and the sniper scope are **drawn**, one choice per player,
+read at use time, so a change applies at once, mid-match, with no reload. **Steady is the default**
+(2026-11-22, after the owner's A/B: "heads and body shots are actually hitting"; settings version 4
+sets it once for every older record, 9.1 `ctx.settings`). Classic is the game as it first shipped.
+Steady is calmer while aiming. The F8 A/B key of the comparison is gone. **Display only**: the aim kick (`recoilKick`,
 `aim.js`) and with it the view angles a cmd carries, the spread, ADS, the sim, the server, the wire,
 `PROTOCOL` and `BUILD_ID` are the same in both, so the same inputs send the same bytes and the
 bullets are identical (tests/netplay-aimfeel: input messages, view angles, prediction, server state
@@ -4402,9 +4404,13 @@ Touch and gamepad sensitivity, touch-button opacity and size are validated and p
 other settings. So is the HUD size (`hudSize`: `'small' | 'medium' | 'large'`, default `'medium'`;
 `shared/hudSize.js` `HUD_SIZES`, and `HUD_SIZE_SCALE` 0.85 / 1 / 1.2 for the HUD's `--hud-size`, 9.13);
 anything else is Medium.
-The record carries its version (`_v`, `SETTINGS_VERSION` 3). A record older than 2 whose `fov` is
+The record carries its version (`_v`, `SETTINGS_VERSION` 4). A record older than 2 whose `fov` is
 still the old default 90 moves to 103; one older than 3 whose `scopeSurround` is still the old
 default 0.55 moves to `SCOPE_SURROUND.def` (0.8). A newer record keeps those values as chosen.
+A record older than 4 gets `aimFeel: 'steady'` whatever it held (the F8 A/B key saved whichever feel
+was flipped last, so a stored Classic proves no choice); a Classic picked after that is kept. A
+record of an older version (or one found under the former name) is written back at once, migrated,
+with its new `_v`, so each migration runs once; a fresh guest has nothing stored and gets the defaults.
 Defaults are the ones in the `Settings` typedef (among them `showFps: false`, `showPing: true`,
 `quality: 'auto'`, hold-to-aim and hold-to-crouch). Every value is validated on the way in,
 whatever its source (UI, a peer, an old or hand-edited storage entry): numbers are clamped to
@@ -5764,7 +5770,7 @@ steps back: `.hud-root.is-behind`, an opacity fade like `is-hidden`, cleared whe
 | Score header + timer | `getTeamScores()`, `getMatch()`, `getPhaseTimeLeft()`; FFA and Gun Game: own kills vs. the leader. Gun Game's limit line is the rung, `N / 9 · NEXT: NAME` (the knife rung says `NEXT: WIN`), from the held weapon while alive and from the local player's `GUN_RUNG` while dead (another player's rung is ignored). The string is kept and rewritten only when that rung changes. Kill Confirmed's limit line is `First to N confirms`. Offline (Practice): "Targets down" (own kills) next to "Practice range", no opposing side |
 | Killfeed with weapon glyphs (inline SVG silhouettes keyed by `CAUSE_IDS`). Six rows; three when `ctx.input.isTouchEnabled()`, and while the touch layer is up (`.hud-root.is-touch`) it sits under the scoreboard and pause buttons and left of the right-edge column (`top` and `right` from `--touch-scale`), so no line runs over a button | `KILL`, `PLAYER_JOINED`, `PLAYER_LEFT` |
 | Score popups and medals (under the crosshair, quiet: the flurry's points in full ink over the lines that earned them in small tracked capitals; a line is its words, the total carries the points; 126 px under the centre, clear of the damage ring) | `SCORE_POPUP`, `MEDAL`. A `KILL` / `HEADSHOT` popup right after the local player's own `KILL` names the player it took: "Eliminated NAME" / "Headshot · NAME" (`game` emits the `KILL` first). Kill Confirmed uses the same rows: "Kill confirmed" with +`SCORE.CONFIRM`, "Kill denied" with +`SCORE.DENY` |
-| Status line / announcements, countdown, team splash (v4 pre-round: the team ("Team CROWN"), one rules line, the countdown, and `[L] LOADOUT` as one small hint (no "round": a team deathmatch has none); no mode-and-map kicker, no click-to-play) | `ANNOUNCE`, `COUNTDOWN`, `PHASE_CHANGED`, `SWEEP`; "WAITING FOR PLAYERS" while phase is `LOADING`; `SETTINGS_CHANGED` of `aimFeel` while the HUD shows (F8, 11.2, or Settings): "Aim feel: Steady" / "Aim feel: Classic" for 1.5 s, newer news of its kind replacing it. Gun Game's splash says "Climb the ladder to the knife" and the match-live line says "First kill with the knife wins" (not a kill limit). Kill Confirmed's splash and match-live line say "First to N confirms" |
+| Status line / announcements, countdown, team splash (v4 pre-round: the team ("Team CROWN"), one rules line, the countdown, and `[L] LOADOUT` as one small hint (no "round": a team deathmatch has none); no mode-and-map kicker, no click-to-play) | `ANNOUNCE`, `COUNTDOWN`, `PHASE_CHANGED`, `SWEEP`; "WAITING FOR PLAYERS" while phase is `LOADING`; `SETTINGS_CHANGED` of `aimFeel` while the HUD shows (Settings, from the Pause): "Aim feel: Steady" / "Aim feel: Classic" for 1.5 s, newer news of its kind replacing it. Gun Game's splash says "Climb the ladder to the knife" and the match-live line says "First kill with the knife wins" (not a kill limit). Kill Confirmed's splash and match-live line say "First to N confirms" |
 | Hints under the crosshair: `RELOAD`, spawn protection, grenade cook meter. Low ammo and no ammo are the caps on the ammo block (the row above), same priority, same sources | `getLocalState()` (`ammo`, `spawnProt`, `equipPhase`, `cookTimer`) |
 | Challenge toast (`progressToast.js`, under the minimap): "Challenge" + label + `progress/target` + a thin bar for `TOAST_MS` (2400); a tick of the shown challenge updates it in place, others queue one at a time; `done` reads "Challenge complete" with `UI_SOUND complete`; hidden while the scoreboard is held | `CHALLENGE_TICK`, `INPUT_ACTION scoreboard` |
 | `CLICK TO PLAY` / `CLICK TO RESUME` prompt | derived from state every frame, not from events: shown only when the pointer really needs locking: the app state is `preround` / `live` (v4: the press of PLAY or PLAY AGAIN takes the pointer by itself after a quick load, 7.7, so then the countdown stands alone; while the prompt is up in the pre-round it sits under the countdown block) && `ctx.input.getMode() === 'ui'` && `ctx.input.getDevice() === 'kbm'` (touch and a gamepad never take a lock, so they never see it) && `ctx.shell?.getPanel() == null` (with `?autoplay` the mode is `'game'` without a lock, so it never shows in automated screenshots). It says `Click to play` on entry and `Click to resume` once this match has had a lost lock (`POINTER_LOCK {locked:false}`) or the pause menu (`UI_PANEL_CHANGED {panel:'pause'}`); `onMatchStart` sets it back |
@@ -6146,13 +6152,6 @@ map) and **`game.netstats`** (7.5: reconcile and correction counters). The flyov
 lap, `{duration, length, cuts}`) and **`engine.tune grainAmount 0`** (no film grain: per-frame
 noise costs a video its bitrate; the lens fringe stays).
 
-**F8: the aim feel A/B** (a dev aid for the owner's comparison, on no key list; `ui/hud/aimFeelKey.js`).
-In a match, while the input mode is `'game'` (no panel, not in chat), F8 flips the setting `aimFeel`
-between Classic and Steady (7.6) by `UI_SET_SETTING`, so it is kept and applies at once; a held
-key does not repeat it. The HUD status line then says `Aim feel: Steady` (or Classic) for 1.5 s, as
-it does for any change of the setting during a match. Its own `window` keydown listener;
-`core/input` never sees F8 as an action.
-
 ### 11.3 Asset viewer — `client/dev/viewer.html` + `client/dev/viewer.js` (owner `core`)
 
 `http://localhost:<port>/dev/viewer.html?asset=<kind>:<id>` renders one asset on a neutral stage.
@@ -6285,7 +6284,7 @@ second frame; and not before every contact sheet the preview opened is complete)
 - `tools/aimfeel-capture.mjs` (owner `netplay`) — `node tools/aimfeel-capture.mjs [--port=3137] [--out=dir]
   [--measure=N]`: headed Chrome on its own in-process server (never 3000), a bot match on the test range
   driven through `input.setOverride`: the Longbow scoped in, one round, out, and a KR-7 10-round burst
-  on the sights and from the hip, in Classic then (F8) Steady (7.6 Aim feel). Logs the drawn camera
+  on the sights and from the hip, in Classic then Steady (the setting changed in the match, as Settings does; 7.6 Aim feel). Logs the drawn camera
   and the scope HUD every frame, records a DevTools screencast and writes an MP4 a clip, A|B side
   by side, contact sheets and `measure.json` (needs ffmpeg). `--measure=N`: no pictures, quality low,
   N scope cycles a feel: the jump of each scoped round and the blink frames at the game's frame rate.
