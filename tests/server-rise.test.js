@@ -276,8 +276,9 @@ test('an elimination from the knees (a headshot) rises too', () => {
   assert.equal(a.rises, 1);
 });
 
-test('a downed dropper credited with a bleed-out rises', () => {
-  // a drops b; then d (b's teammate) drops a; b bleeds out first, so a is credited from its knees.
+test('only a drop or elimination made on the knees rises: a bleed-out credited to a downed dropper does not', () => {
+  // a drops b; then d (b's teammate) drops a; b bleeds out first, so a is credited from its knees,
+  // but that drop was made standing: a stays down.
   const h2 = start({ humans: 4 });
   const p = sides(h2);
   hurt(h2.match, p.a, p.b, 150); // a dropped b
@@ -286,13 +287,15 @@ test('a downed dropper credited with a bleed-out rises', () => {
   assert.equal(p.a.state.downed, true);
   assert.equal(p.b.state.downed, true);
   for (const cl of h2.clients) cl.events.length = 0;
-  // b bleeds out first (it went down first): a is credited and rises before its own timer runs out.
   wait(h2, RISE.BLEED_OUT - 0.5 + 0.1);
-  assert.equal(p.b.state.alive, false);
-  assert.equal(p.a.score.kills, 1);
+  assert.equal(p.b.state.alive, false, 'b bled out');
+  assert.equal(p.a.score.kills, 1, 'a is credited');
   assert.equal(p.a.state.alive, true);
-  assert.equal(p.a.state.downed, false, 'credited from the knees: risen');
-  assert.ok(h2.clients[0].events.some((e) => e.type === 'rise' && e.id === p.a.id), h2.clients[0].events.map((e) => `${e.type}:${e.id ?? e.victim}`).join(' '));
+  assert.equal(p.a.state.downed, true, 'but stays on its knees');
+  assert.ok(!h2.clients[0].events.some((e) => e.type === 'rise' && e.id === p.a.id), 'no rise');
+  // A finish made on the knees still rises.
+  hurt(h2.match, p.a, p.d, 150);
+  assert.equal(p.a.state.downed, false, 'a drop from the knees: risen');
 });
 
 test('on the knees nothing heals and the idle clock stands still', () => {
@@ -525,4 +528,80 @@ test('Quick Play pools: PLAY AGAIN on a Rise summary finds another Rise match, n
   const gr = manager.get(fresh2.roomCode);
   assert.equal(gr.settings.mode, 'tdm');
   assert.equal(!!gr.match.guided, true, 'PLAY: the guided first match');
+});
+
+test('a downed player who leaves bleeds out on the spot: the dropper keeps the elimination (a leave, a dropped socket)', () => {
+  for (const how of ['leave', 'disconnect']) {
+    const h = start({ humans: 3 });
+    const { a, b } = sides(h);
+    hurt(h.match, a, b, 150);
+    assert.equal(b.state.downed, true);
+    const client = h.clients.find((c) => c.id === b.id);
+    if (how === 'leave') client.send(C2S.LEAVE_ROOM);
+    else h.manager.leave(client.conn); // what a closed socket does
+    assert.ok(!h.match.players.has(b.id), `${how}: gone`);
+    assert.equal(a.score.kills, 1, `${how}: the dropper keeps the elimination`);
+    assert.equal(teamScore(h.match, a.state.team), 1, `${how}: and the team its point`);
+  }
+});
+
+test('a downed bot that makes room for a joining human bleeds out on the spot', () => {
+  const h = start({ humans: 1, settings: { botCount: 11 } });
+  const human = h.player(h.clients[0]);
+  const bots = [...h.match.players.values()].filter((p) => p.room.isBot);
+  assert.equal(h.match.players.size, 12, 'a full room');
+  // Every enemy bot of the human down: whichever bot the room sends away for the newcomer is downed
+  // or a teammate; drop the teammates too, by an enemy bot.
+  const enemy = bots.find((p) => p.state.team !== human.state.team);
+  for (const p of bots) {
+    const by = p.state.team !== human.state.team ? human : enemy;
+    if (p === enemy) continue;
+    hurt(h.match, by, p, 150);
+  }
+  hurt(h.match, human, enemy, 150);
+  assert.ok(bots.every((p) => p.state.downed), 'every bot on its knees');
+  const before = h.match.teamScores[0] + h.match.teamScores[1];
+  const ids = new Set(h.match.players.keys());
+  h.join('Newcomer');
+  const gone = [...ids].filter((id) => !h.match.players.has(id));
+  assert.equal(gone.length, 1, 'one bot made room');
+  assert.equal(h.match.teamScores[0] + h.match.teamScores[1], before + 1, 'its drop scored on its way out');
+});
+
+test('a bleed-out never lands on the tick the match ends: the live score stays the result\'s', () => {
+  const h = start({ settings: { scoreLimit: 25 } });
+  const { a, b } = sides(h);
+  hurt(h.match, a, b, 150);
+  // The other side reaches the limit on the next tick, the same tick b's timer runs out.
+  b.bleedAt = h.match.time + TICK_MS;
+  h.match.teamScores[b.state.team - 1] = 25;
+  const kills = a.score.kills;
+  h.tick();
+  h.tick();
+  assert.equal(h.match.phase, PHASE.POST);
+  assert.equal(a.score.kills, kills, 'no elimination after the result');
+  assert.deepEqual(h.match.teamScores, h.match.result.teamScores, 'the live score is the result\'s');
+});
+
+test('the grace ends the moment the downed player fires (as the rise protection does)', () => {
+  const h = start();
+  const { a, b } = sides(h);
+  hurt(h.match, a, b, 150);
+  const droppedAt = h.match.time;
+  const client = h.clients.find((c) => c.id === b.id);
+  // Still drawing the sidearm: nothing fired, still immune.
+  h.tick();
+  assert.deepEqual(hurt(h.match, a, b, 5), [], 'in the grace');
+  // It fires as soon as the sidearm is up.
+  let fired = false;
+  for (let i = 0; i < 30 && !fired; i++) {
+    client.buttons = i % 2 === 0 ? BUTTON.FIRE : 0; // a semi-automatic: taps
+    h.tick();
+    fired = b.shots > 0;
+  }
+  client.buttons = 0;
+  assert.ok(fired, 'the downed player fired');
+  assert.ok(h.match.time - droppedAt < RISE.GRACE * 1000, 'well inside what was its grace');
+  assert.deepEqual(types(hurt(h.match, a, b, 5)), ['hit'], 'firing gave the grace up');
+  assert.equal(b.state.health, RISE.DOWN_HEALTH - 5);
 });

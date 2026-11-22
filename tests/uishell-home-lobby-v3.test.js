@@ -1046,3 +1046,20 @@ test('home v4: the chip wears the equipped player card, a guest\'s as an account
     assert.ok(avatar(screen).classList.contains('is-guest'), 'no profile yet: the glyph');
   });
 });
+
+test('home v4: on a phone, upright or on its side, RISE · NEW MODE is a thumb\'s target (44 px, whatever the shell\'s scale)', () => {
+  const sheet = css('client/src/ui/shell/menu.css');
+  const blocks = [
+    '@media (orientation: landscape) and (max-height: 560px), (orientation: landscape) and (pointer: coarse) {',
+    '@media (max-width: 700px) and (orientation: portrait) {',
+  ];
+  for (const head of blocks) {
+    const at = sheet.indexOf(head);
+    assert.ok(at >= 0, head);
+    const body = sheet.slice(at, sheet.indexOf('\n}\n', at));
+    const rule = body.match(/\.sh-home__rise \{([^}]*)\}/);
+    assert.ok(rule, `${head} sizes the RISE button`);
+    assert.match(rule[1], /height: 44px;/);
+    assert.match(rule[1], /min-width: 44px;/);
+  }
+});

@@ -348,6 +348,17 @@
 
 /* -------------------------------------- on its side (a phone, a tablet): PLAY by the right thumb -- */
 @media (orientation: landscape) and (max-height: 560px), (orientation: landscape) and (pointer: coarse) {
+  /* RISE · NEW MODE: a thumb's target on a phone (44 px), whatever the shell's scale. */
+  .sh-home__rise {
+    top: 8px;
+    right: 8px;
+    height: 44px;
+    min-width: 44px;
+    padding: 0 12px;
+  }
+  .sh-home__risemark {
+    width: 16px;
+  }
   .sh-home__main {
     right: var(--sh-m-edge);
     bottom: calc(28 * var(--u));
@@ -406,6 +417,17 @@
 
 /* ------------------------------------------------- a phone held upright -- */
 @media (max-width: 700px) and (orientation: portrait) {
+  /* RISE · NEW MODE: a thumb's target on a phone (44 px), whatever the shell's scale. */
+  .sh-home__rise {
+    top: 8px;
+    right: 8px;
+    height: 44px;
+    min-width: 44px;
+    padding: 0 12px;
+  }
+  .sh-home__risemark {
+    width: 16px;
+  }
   .sh-menu {
     --sh-m-edge: 16px;
   }

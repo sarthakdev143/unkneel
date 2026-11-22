@@ -9,12 +9,14 @@
 // - On the knees the health is RISE.DOWN_HEALTH: damage past it, or any headshot, finishes.
 // - After RISE.BLEED_OUT on the knees the player bleeds out: the elimination is credited to
 //   whoever dropped them (a self-inflicted drop bleeds out as a suicide).
-// - A downed player who drops or eliminates an enemy rises: RISE.RISE_HEALTH, the primary in the
-//   hands, RISE.RISE_PROTECTION of protection that a shot ends. The rise denies the kill.
+// - A downed player who drops or eliminates an enemy, by its own hand on its knees, rises:
+//   RISE.RISE_HEALTH, the primary in the hands, RISE.RISE_PROTECTION of protection that a shot ends.
+//   The rise denies the kill. A bleed-out credited to a downed dropper does not rise it.
+// - A downed player who leaves the match bleeds out on the spot (Match.removePlayer).
 // A drop is not a death: nothing here calls killPlayer for it, so score, streaks, the rating,
 // challenges, the respawn hold and the death card stay elimination-only by construction.
 
-import { RISE, ZONE, SPAWN_PROTECTION, TICK_MS } from '../shared/constants.js';
+import { RISE, ZONE, SPAWN_PROTECTION, TICK_MS, PHASE } from '../shared/constants.js';
 import { causeIndex } from '../shared/weapons.js';
 import { downPlayerState, risePlayerState } from '../shared/playerState.js';
 import { killPlayer, clearDamageLog } from './scoring.js';
@@ -91,8 +93,8 @@ export function dropPlayer(match, victim, byId, cause, sx, sy, sz) {
 /**
  * A downed player is eliminated: finished by `attackerId` (an enemy's shot, blast or knife), or,
  * with no enemy's hand in it (the bleed-out, a fall, the kill plane, its own grenade), credited to
- * whoever dropped it. `finish` first, then the `kill` (killPlayer); a credited player on its own
- * knees rises.
+ * whoever dropped it. `finish` first, then the `kill` (killPlayer). A finisher on its own knees
+ * rises; a dropper credited with a bleed-out does not (only what is done on the knees rises).
  * @param {import('./match.js').Match} match @param {any} victim MatchPlayer
  * @param {number} attackerId 0 = the world (or the bleed-out) @param {string} cause
  * @param {boolean} headshot @param {number} sx @param {number} sy @param {number} sz
@@ -105,7 +107,8 @@ export function finishDowned(match, victim, attackerId, cause, headshot, sx, sy,
   if (credit && enemyHand) credit.finishes += 1;
   match.emit({ type: 'finish', id: victim.id, by: credit ? credit.id : creditId === victim.id ? victim.id : 0, bleed: !!bleed });
   killPlayer(match, victim, creditId, enemyHand ? cause : victim.downCause, enemyHand && headshot, sx, sy, sz);
-  riseIfDowned(match, credit, victim.id);
+  // Only what is done on the knees rises: a finish by hand does, a credit for an earlier drop does not.
+  if (enemyHand) riseIfDowned(match, credit, victim.id);
 }
 
 /**
@@ -114,6 +117,8 @@ export function finishDowned(match, victim, attackerId, cause, headshot, sx, sy,
  * @param {import('./match.js').Match} match
  */
 export function stepDowns(match) {
+  // Once the result is decided nothing bleeds out (the scores stay what the result says).
+  if (match.phase !== PHASE.LIVE) return;
   const time = match.time;
   const order = match.order;
   for (let i = 0; i < order.length; i++) {

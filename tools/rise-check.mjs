@@ -134,13 +134,38 @@ async function homeEntry() {
     await homeCtx.close().catch(() => {});
   }
 }
+/** Home on a phone, upright and on its side: a screenshot each and the RISE button's size (a tap target is 44 px). */
+async function phoneHome() {
+  const out2 = [];
+  for (const [w, hgt] of [[390, 844], [844, 390]]) {
+    const ctxPhone = await browser.newContext({ viewport: { width: w, height: hgt }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+    try {
+      const p = await ctxPhone.newPage();
+      p.on('pageerror', (e) => pageErrors.push(e.message));
+      await p.goto(`http://127.0.0.1:${port}/?mute=1&quality=low`);
+      await p.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu' && !!document.querySelector('[data-id="rise"]'), null, { timeout: 180000, polling: 250 });
+      await sleep(2500);
+      await p.screenshot({ path: join(out, `home-phone-${w}x${hgt}.png`) });
+      const r = await p.evaluate(() => {
+        const b = document.querySelector('[data-id="rise"]').getBoundingClientRect();
+        const play = document.querySelector('[data-id="play"]').getBoundingClientRect();
+        return { w: Math.round(b.width), h: Math.round(b.height), inside: b.left >= play.left && b.right <= play.right && b.top >= play.top && b.bottom <= play.bottom };
+      });
+      out2.push({ viewport: `${w}x${hgt}`, ...r, ok: r.w >= 44 && r.h >= 44 && r.inside });
+    } finally {
+      await ctxPhone.close().catch(() => {});
+    }
+  }
+  return out2;
+}
 const context = await browser.newContext({ viewport: VIEW });
 const page = await context.newPage();
 page.on('pageerror', (e) => pageErrors.push(e.message));
 try {
   if (!args.includes('--skip-home')) {
     summary.home = await homeEntry();
-    summary.home.ok = summary.home.mode === 'rise' && summary.home.matchMode === 'rise' && summary.home.isPublic === true && summary.home.riseHud;
+    summary.home.phones = await phoneHome();
+    summary.home.ok = summary.home.mode === 'rise' && summary.home.matchMode === 'rise' && summary.home.isPublic === true && summary.home.riseHud && summary.home.phones.every((x) => x.ok);
     console.log(JSON.stringify({ home: summary.home }));
     if (args.includes('--home-only')) {
       writeFileSync(join(out, 'home.json'), JSON.stringify(summary.home, null, 2));

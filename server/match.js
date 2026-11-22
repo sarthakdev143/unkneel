@@ -20,7 +20,7 @@ import { ffa } from './modes/ffa.js';
 import { gungame } from './modes/gungame.js';
 import { killconfirmed } from './modes/killconfirmed.js';
 import { rise } from './modes/rise.js';
-import { stepDowns } from './downs.js';
+import { stepDowns, finishDowned } from './downs.js';
 import { botDifficulty } from './accounts/rating.js';
 
 /** @typedef {import('../shared/types.js').GameEvent} GameEvent */
@@ -199,6 +199,11 @@ export class Match {
   removePlayer(id) {
     const p = this.players.get(id);
     if (!p) return;
+    // RISE (6.4): a downed player who leaves the match (a leave, a closed socket, a bot making room
+    // for a human) bleeds out on the spot: its drop already earned the dropper the elimination.
+    if (this.phase === PHASE.LIVE && p.hasEntity && p.state.alive && p.state.downed) {
+      finishDowned(this, p, 0, p.downCause, false, p.downSx, p.downSy, p.downSz, true);
+    }
     try {
       p.brain?.dispose();
     } catch {

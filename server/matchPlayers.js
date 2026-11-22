@@ -188,6 +188,8 @@ function runCmd(match, p, cmd) {
   if (out.fired) {
     p.shots += 1;
     p.firingUntil = time + FIRING_FLAG_MS;
+    // RISE (6.4): a downed player who fires gives its grace up at once, as a shot ends a protection.
+    if (s.downed && p.downGraceUntil > time) p.downGraceUntil = time;
     match.hear('gunfire', s.x, s.y, s.z, p.id, team, WEAPONS[out.shot.weapon].loudness);
     resolveShot(match, p, out.shot, rewind);
   }

@@ -250,7 +250,7 @@ const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not availab
 const { createHud } = canStubCss ? await import('../client/src/ui/hud/index.js') : { createHud: null };
 const mapDef = await loadMap('testrange');
 
-function hudHarness({ profile = { degraded: false, stats: { matches: 0 } }, params = {}, device = 'kbm', guided = true } = {}) {
+function hudHarness({ profile = { degraded: false, stats: { matches: 0 } }, params = {}, device = 'kbm', guided = true, mode = 'tdm' } = {}) {
   const dom = createFakeDom();
   globalThis.document = dom.document;
   globalThis.window = { innerWidth: 1280, innerHeight: 720, devicePixelRatio: 1 };
@@ -258,7 +258,7 @@ function hudHarness({ profile = { degraded: false, stats: { matches: 0 } }, para
   const state = resetForSpawn(createPlayerState(1), 0, 0, 0, 0, DEFAULT_LOADOUT);
   state.spawnProt = 0;
   state.team = TEAM.ALPHA;
-  const match = { matchId: 1, mapId: 'testrange', mode: 'tdm', scoreLimit: 50, timeLimitMs: 600000, phase: PHASE.LIVE, phaseEndsAt: 0, teamScores: [0, 0], scores: [], sweeps: [], guided };
+  const match = { matchId: 1, mapId: 'testrange', mode, scoreLimit: 50, timeLimitMs: 600000, phase: PHASE.LIVE, phaseEndsAt: 0, teamScores: [0, 0], scores: [], sweeps: [], guided };
   const game = {
     state, phase: PHASE.PREROUND, profile,
     view: { active: true, alive: true, firstPerson: true, x: 0, y: 1.62, z: 0, yaw: 0, pitch: 0, fov: 74, scopeFov: 74, speed: 0, adsProgress: 0, crouchT: 0, onGround: true, sprinting: false, sliding: false, weaponId: state.weapons[0], health: 100 },
@@ -314,6 +314,15 @@ test('widget: in a new player\'s first match, nothing in the pre-round, then MOV
   assert.equal(h.on(), false, 'not at once: the player gets a chance first');
   h.seconds(1.5);
   assert.equal(h.on(), true);
+  assert.equal(h.words(), 'W A S D Move');
+  assert.deepEqual(h.errors, []);
+});
+
+test('widget: a brand-new player who pressed RISE first plays Rise (no guided room) and still gets the first-match prompts', opts, () => {
+  const h = hudHarness({ mode: 'rise', guided: false });
+  h.game.phase = PHASE.LIVE;
+  h.seconds(2.5);
+  assert.equal(h.on(), true, 'the first prompt, as in a guided match');
   assert.equal(h.words(), 'W A S D Move');
   assert.deepEqual(h.errors, []);
 });
