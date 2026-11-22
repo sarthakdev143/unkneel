@@ -201,6 +201,12 @@ export function createShadowRig() {
       return { extent: SHADOW_EXTENT, mapSize, texel: SHADOW_EXTENT / mapSize, radius: sun.shadow.radius, normalBias: sun.shadow.normalBias, bias: sun.shadow.bias, depth, back };
     },
 
+    /** Free a map made ahead for a size not in force (a preparation dropped, or another preset went in). */
+    discardPrepared() {
+      drop(prepared);
+      prepared = null;
+    },
+
     dispose() {
       drop(prepared);
       prepared = null;

@@ -10,6 +10,7 @@
 //   nameTags.js          sprites, rasterised once per name
 
 import * as THREE from 'three';
+import { WEAPONS } from '../../../shared/weapons.js';
 import { EV } from '../../../shared/events.js';
 import { PFLAG } from '../../../shared/constants.js';
 import { createSoldier } from '../models/character/soldier.js';
@@ -69,6 +70,31 @@ export function createCharacters() {
     } catch (err) {
       ctx.debug?.reportError?.('characters', err);
     }
+  }
+
+  /**
+   * A soldier holding the player's own primary, hidden in the world while a match loads (onMatchStart
+   * to MATCH_READY), for the app's warm-up behind the loading screen (engine.prepareScenes, CONTRACT
+   * 7.1): its programs, its held gun's and its shadow's are made and drawn once before the first
+   * enemy shows, not in the match's first frames (players spawn after MATCH_READY).
+   */
+  let matchWarm = null;
+  function warmSoldier(weaponId) {
+    if (matchWarm || !ctx?.engine?.scene) return;
+    try {
+      matchWarm = createSoldier(env, { team: 0, lod: 0, weaponId });
+      matchWarm.object.visible = false;
+      ctx.engine.scene.add(matchWarm.object);
+    } catch (err) {
+      matchWarm = null;
+      ctx.debug?.reportError?.('characters', err);
+    }
+  }
+  function dropWarmSoldier() {
+    if (!matchWarm) return;
+    matchWarm.object.removeFromParent();
+    pool.release(matchWarm);
+    matchWarm = null;
   }
 
   function applyQuality() {
@@ -184,6 +210,8 @@ export function createCharacters() {
       on(EV.RESIZE, (p) => players?.setView(p.width, p.height));
       on(EV.WORLD_UNLOADED, clearWorld);
       on(EV.MATCH_CLOSED, clearWorld);
+      on(EV.MATCH_READY, dropWarmSoldier);
+      on(EV.MATCH_CLOSED, dropWarmSoldier);
       on(EV.DOG_TAG, onDogTag);
       on(EV.WORLD_LOADED, () => env.materials.sync());
       on(EV.QUALITY_CHANGED, onQualityChanged);
@@ -233,6 +261,8 @@ export function createCharacters() {
       players?.clear();
       corpses?.clear();
       grenades?.clear();
+      const loadout = ctx.settings?.get?.('loadout');
+      warmSoldier(loadout && WEAPONS[loadout.primary] ? loadout.primary : 'kr7');
       const tags = match && match.tags;
       if (dogtags && Array.isArray(tags)) {
         for (let i = 0; i < tags.length; i++) dogtags.spawn(tags[i]);
