@@ -1,0 +1,257 @@
+// The reload feel of the P9 and the Judge .44 is display and sound only (CONTRACT 9.8, 7.6, 9.11).
+// The headline: for the same inputs the bytes the client sends, the aim they are built from, the
+// prediction (the ammo, the reserve and every reload timer in it), the server's own state of the
+// player, every server event and the client's own reload / fire events are identical to `main` as
+// it was before the reload feel pass (7919bd8), while the drawn camera is not (the nudge of a seat).
+//
+// The run: the real game module (createGame) against the harness's mini server, once with each gun
+// as the sidearm. The player draws it, then: a tactical reload played to the end, R on a full
+// magazine (nothing), the gun fired dry with taps into the reload that starts by itself, the last
+// round fired with the trigger held on through the empty reload, a reload cut short by the trigger
+// just after the insert, a reload cut by a switch to the primary before the insert, a reload cut by
+// the quick melee (V), and a reload while turning; frames of uneven length throughout, so the
+// render frame and the fixed step drift apart.
+//
+// tests/support/reload-identity.golden.json holds what main produced for this run: a SHA-256 of each
+// stream (and of every 60-frame chunk, to say where a difference starts), the reload numbers of both
+// guns, and the ammo of every frame in full. It was written on main's code by this same file:
+//   RELOAD_GOLDEN=write node --test tests/netplay-reload-identity.test.js
+// Rewrite it only when the shared sim, the protocol or the server legitimately change: then the
+// reload's identity has to be shown again against the new main.
+import { test, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { createGame } from '../client/src/game/index.js';
+import { connectClient } from '../client/src/game/dev/harness.js';
+import { EV } from '../shared/events.js';
+import { BUTTON, TICK_MS, TEAM, RELOAD, PROTOCOL_VERSION } from '../shared/constants.js';
+import { WEAPONS } from '../shared/weapons.js';
+import { BUILD_ID } from '../shared/build.js';
+import { loadMap } from '../shared/maps/index.js';
+import { createWorld } from '../shared/sim/world.js';
+import { simStatus } from '../shared/simStatus.js';
+
+const sim = simStatus();
+const needSim = sim.all ? false : `shared/sim placeholder: ${sim.placeholders.join(', ')}`;
+const GOLDEN = fileURLToPath(new URL('./support/reload-identity.golden.json', import.meta.url));
+/** The commit the golden was written on: main before the reload feel pass. */
+const MAIN = '7919bd8';
+const GUNS = ['p9', 'judge'];
+/** The reload numbers of a gun: what the sim decides with (they must not move). */
+const RELOAD_FIELDS = ['magSize', 'reserve', 'rpm', 'reloadType', 'reloadTime', 'reloadAmmoAt', 'reloadEmptyTime', 'reloadEmptyAmmoAt', 'reloadStyle', 'drawTime', 'holsterTime'];
+
+let mapDef = null;
+let world = null;
+before(async () => {
+  mapDef = await loadMap('testrange');
+  world = createWorld(mapDef);
+});
+
+const { FIRE, RELOAD: R, MELEE: V } = BUTTON;
+/** Frame lengths that do not divide the tick: the render frame and the fixed step drift apart. */
+const MS = [TICK_MS, 11, 23, 16, 7, 19];
+const frames = (s) => Math.ceil(s * 60);
+
+/** The run for one gun as the sidearm (slot 1). */
+function script(def) {
+  const gap = frames(def.fireInterval) + 4;
+  const tap = (button, rest, more = {}) => [{ n: 3, buttons: button, ...more }, { n: rest, ...more }];
+  const shots = (k) => Array.from({ length: k }, () => tap(FIRE, gap)).flat();
+  const T = frames(def.reloadTime) + 12;
+  const TE = frames(def.reloadEmptyTime) + 12;
+  return [
+    { n: 12, slot: 0 },
+    { n: 40, slot: 1 },
+    // a tactical reload to the end, then R on the full magazine
+    ...shots(3),
+    ...tap(R, T),
+    ...tap(R, 30),
+    // fired dry with taps: the empty reload starts by itself
+    ...shots(def.magSize),
+    { n: TE },
+    // the last round with the trigger held on through the empty reload
+    ...shots(def.magSize - 1),
+    { n: 6 + TE, buttons: FIRE },
+    { n: 20 },
+    // cut short by the trigger just after the insert
+    ...shots(2),
+    ...tap(R, frames(def.reloadAmmoAt) + 3),
+    ...tap(FIRE, 40),
+    // cut by a switch to the primary before the insert, and back
+    ...shots(1),
+    ...tap(R, frames(def.reloadAmmoAt * 0.5)),
+    { n: 35, slot: 0 },
+    { n: 45, slot: 1 },
+    // cut by the quick melee
+    ...tap(R, 20),
+    ...tap(V, 70),
+    // a reload while turning, to the end
+    ...tap(R, 5),
+    { n: T, dx: 2 },
+    { n: 30 },
+  ];
+}
+
+/** The script's frames, each with its own uneven length. */
+function framesOf(steps) {
+  const out = [];
+  let slot = 0;
+  for (const s of steps) {
+    if (s.slot !== undefined) slot = s.slot;
+    for (let k = 0; k < s.n; k++) out.push({ buttons: s.buttons || 0, dx: s.dx || 0, dy: s.dy || 0, slot, ms: MS[out.length % MS.length] });
+  }
+  return out;
+}
+
+/** Numbers exactly (negative zero apart from zero, no rounding): what a hash should see. */
+const exact = (key, v) => (typeof v === 'number' ? (Object.is(v, -0) ? '-0' : Number.isFinite(v) ? v : String(v)) : v);
+const sha = (v) => createHash('sha256').update(JSON.stringify(v, exact)).digest('hex');
+const CHUNK = 60;
+const chunks = (list) => {
+  const out = [];
+  for (let i = 0; i < list.length; i += CHUNK) out.push(sha(list.slice(i, i + CHUNK)).slice(0, 16));
+  return out;
+};
+
+function play(gun) {
+  const def = WEAPONS[gun];
+  const FRAMES = framesOf(script(def));
+  const loadout = { primary: 'kr7', secondary: gun, tactical: 'flash' };
+  const c = connectClient({ createGame, world, mapDef, loadout, others: [{ id: 2, team: TEAM.BRAVO, name: 'Rook' }], settings: { fov: 103 } });
+  const human = c.server.players.get(1);
+  // The puppet stands far down the range, out of the way.
+  const rook = c.server.players.get(2).state;
+  rook.x = human.state.x + 40;
+  rook.z = human.state.z + 40;
+  const rec = { sent: [], aim: [], pred: [], server: [], serverEvents: [], local: [], cam: [], ammo: [] };
+  const send = c.link.net.send;
+  c.link.net.send = (str) => {
+    rec.sent.push(str);
+    return send(str);
+  };
+  const emit = c.server.emit;
+  c.server.emit = (ev) => {
+    emit(ev);
+    rec.serverEvents.push(structuredClone(ev));
+  };
+  const want = new Set([EV.LOCAL_RELOAD, EV.LOCAL_FIRE, EV.LOCAL_DRY_FIRE, EV.LOCAL_SWITCH, EV.LOCAL_MELEE]);
+  const logFrom = c.h.log.length;
+  const cam = c.h.ctx.engine.camera;
+  for (let i = 0; i < FRAMES.length; i++) {
+    const f = FRAMES[i];
+    c.h.input.buttons = f.buttons;
+    c.h.input.dx = f.dx;
+    c.h.input.dy = f.dy;
+    c.h.input.slot = f.slot;
+    c.frame(f.ms);
+    const view = c.game.getLocalView();
+    const st = c.game.getLocalState();
+    rec.aim.push([view.yaw, view.pitch]);
+    rec.pred.push(structuredClone(st));
+    rec.server.push(structuredClone(human.state));
+    rec.cam.push([cam.position.x, cam.position.y, cam.position.z, cam.rotation.x, cam.rotation.y, cam.rotation.z, cam.fov]);
+    rec.ammo.push([st.slot, st.ammo[0], st.ammo[1], st.reserve[0], st.reserve[1], st.reloadPhase, st.reloadEmpty, st.reloadInserted, st.reloadTimer]);
+  }
+  rec.local = c.h.log.slice(logFrom).filter((e) => want.has(e.name));
+  rec.corrections = c.stats().corrections - c.joined.corrections;
+  rec.frames = FRAMES.length;
+  return rec;
+}
+
+/** The hashes the golden keeps. */
+function digest(r) {
+  return {
+    sent: sha(r.sent),
+    aim: sha(r.aim),
+    pred: sha(r.pred),
+    server: sha(r.server),
+    serverEvents: sha(r.serverEvents),
+    local: sha(r.local),
+    ammo: sha(r.ammo),
+    cam: sha(r.cam),
+  };
+}
+
+const runs = new Map();
+const once = (gun) => {
+  if (!runs.has(gun)) runs.set(gun, play(gun));
+  return runs.get(gun);
+};
+const reloadsOf = (r) => r.local.filter((e) => e.name === EV.LOCAL_RELOAD).map((e) => e.payload?.stage ?? e.stage);
+
+for (const gun of GUNS) {
+  test(`reload identity, ${gun}: the run reloads tactical and empty, and cuts reloads short with the trigger, a switch and V`, { skip: needSim }, () => {
+    const r = once(gun);
+    const def = WEAPONS[gun];
+    const stages = reloadsOf(r);
+    const starts = stages.filter((s) => s === 'start').length;
+    const inserts = stages.filter((s) => s === 'insert').length;
+    assert.ok(starts >= 7, `${starts} reloads started`);
+    assert.ok(inserts >= 5, `${inserts} inserts`);
+    // a tactical and an empty reload both ran to their refill
+    const phases = r.ammo.map((a) => a[5]);
+    assert.ok(phases.includes(RELOAD.MAG), 'a reload ran');
+    assert.ok(r.ammo.some((a) => a[5] === RELOAD.MAG && a[6] === true), 'an empty reload ran');
+    assert.ok(r.ammo.some((a) => a[5] === RELOAD.MAG && a[6] === false), 'a tactical reload ran');
+    assert.ok(r.ammo.some((a) => a[2] === 0), 'the gun was fired dry');
+    assert.ok(r.ammo.some((a) => a[2] === def.magSize), 'and refilled');
+    assert.ok(r.sent.length > 300, `${r.sent.length} input messages`);
+  });
+
+  test(`reload identity, ${gun}: the bytes sent, the aim, the prediction, the ammo, the server's state and every event are main's`, { skip: needSim }, () => {
+    const r = once(gun);
+    const def = WEAPONS[gun];
+    const got = {
+      frames: r.frames,
+      def: Object.fromEntries(RELOAD_FIELDS.map((k) => [k, def[k]])),
+      digest: digest(r),
+      chunks: { sent: chunks(r.sent), aim: chunks(r.aim), pred: chunks(r.pred), server: chunks(r.server), ammo: chunks(r.ammo), cam: chunks(r.cam) },
+      corrections: r.corrections,
+      reloads: reloadsOf(r),
+    };
+    if (process.env.RELOAD_GOLDEN === 'write') {
+      const g = existsSync(GOLDEN) ? JSON.parse(readFileSync(GOLDEN, 'utf8')) : {};
+      g.main = MAIN;
+      g.buildId = BUILD_ID;
+      g.protocol = PROTOCOL_VERSION;
+      g[gun] = got;
+      writeFileSync(GOLDEN, `${JSON.stringify(g, null, 1)}\n`);
+      return;
+    }
+    assert.ok(existsSync(GOLDEN), 'the golden of main exists (RELOAD_GOLDEN=write on main to make it)');
+    const all = JSON.parse(readFileSync(GOLDEN, 'utf8'));
+    const g = all[gun];
+    assert.equal(all.main, MAIN);
+    assert.equal(BUILD_ID, all.buildId, 'the same rules (BUILD_ID hashes the constants and weapons)');
+    assert.equal(PROTOCOL_VERSION, all.protocol, 'the same wire');
+    assert.deepEqual(got.def, g.def, `${gun}: the reload numbers`);
+    assert.equal(got.frames, g.frames, 'the same script');
+    for (const k of ['sent', 'aim', 'pred', 'server', 'ammo']) {
+      const at = got.chunks[k].findIndex((h, i) => h !== g.chunks[k][i]);
+      assert.equal(at, -1, `${k}: differs from main from frame ${at * CHUNK} on`);
+    }
+    assert.equal(got.digest.sent, g.digest.sent, 'the input messages, byte for byte');
+    assert.equal(got.digest.aim, g.digest.aim, 'the view angles the cmds are built from');
+    assert.equal(got.digest.pred, g.digest.pred, 'the predicted state');
+    assert.equal(got.digest.ammo, g.digest.ammo, 'the ammo, the reserve and the reload timers of every frame');
+    assert.equal(got.digest.server, g.digest.server, "the server's state of the player");
+    assert.equal(got.digest.serverEvents, g.digest.serverEvents, 'every server event');
+    assert.equal(got.digest.local, g.digest.local, "the client's own reload, fire, switch and melee events");
+    assert.deepEqual(got.reloads, g.reloads, 'every reload start, insert, end and cancel');
+    assert.equal(got.corrections, g.corrections, 'the server agreed as often');
+    // ...and what is drawn is not main's: a seat nudges the camera, from the first reload on and
+    // never before it.
+    assert.notEqual(got.digest.cam, g.digest.cam, "the drawn camera differs from main's");
+    const firstCam = got.chunks.cam.findIndex((h, i) => h !== g.chunks.cam[i]);
+    const firstReload = r.ammo.findIndex((a) => a[5] !== RELOAD.NONE);
+    assert.ok(firstCam >= Math.floor(firstReload / CHUNK), `the camera is main's until the first reload (chunk ${firstCam}, reload at frame ${firstReload})`);
+  });
+}
+
+test('reload identity: the same run twice in one process is the same (the hashes see only the inputs)', { skip: needSim }, () => {
+  const a = once('p9');
+  const b = play('p9');
+  assert.deepEqual(digest(b), digest(a));
+});
