@@ -32,7 +32,7 @@ export const GUIDE_LINES = Object.freeze({
     { keys: ['sprint'], defaults: ['Shift'], text: 'Sprint', touch: 'Push the stick out to sprint' },
     { keys: ['crouch'], defaults: ['C'], glyph: 'crouch', text: 'Crouch' },
   ],
-  sidearm: [{ keys: ['weapon2'], defaults: ['2'], glyph: 'swap', text: 'Switch to sidearm', touch: 'Swap to sidearm' }],
+  sidearm: [{ keys: ['weapon2'], defaults: ['2'], text: 'Switch to sidearm', touch: 'Tap the weapon to swap to the sidearm' }],
   frag: [{ keys: ['lethal'], defaults: ['G'], glyph: 'lethal', text: 'Throw a frag' }],
   loadout: [{ keys: ['loadout'], defaults: ['L'], text: 'Change loadout' }],
   scoreboard: [{ keys: ['scoreboard'], defaults: ['Tab'], glyph: 'scoreboard', text: 'Scoreboard' }],
@@ -218,6 +218,10 @@ export function createGuidePrompt(hud) {
     hidden() {
       shownId = '';
       hide();
+    },
+    /** For `hud.guide` (a dev command): the line up, the actions done, whether more is left. */
+    describe() {
+      return { first: onboarding.inFirstMatch(), shown: shownId, done: guide ? guide.done() : onboarding.tipsDone(), pending: !!guide && guide.pending(), liveFor: Math.round(liveFor), looked: Math.round(looked * 100) / 100 };
     },
     reset() {
       guide = null;
