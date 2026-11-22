@@ -2761,6 +2761,9 @@ Authoring rules for map owners:
   (e.g. -0.5) and `bounds.max.y` above the highest reachable point + 3 m.
 - Never leave two **visible** faces coplanar and overlapping (z-fighting): raise overlays by 0.02 m.
 - A spawn's `y` is the height of the surface it stands on.
+- A spawn faces somewhere to go, never a wall at arm's length: from its eye (1.62 m up) the mean
+  free distance over the central ±15° of its yaw is at least 5 m (`tests/map-spawn-facing`: Drydock
+  and Sandhaven, polish 2). The yaw is the server's to send (`spawn`, 4.5); a position never moves for it.
 - Every interior needs at least one `light()`; stay within 16 lights.
 - Target ≤ 1800 solids (including prop solids) and ≤ 450 prop instances per map.
 - Every doorway, alley and gap a player is meant to pass is at least **1.0 m** wide (the hull is

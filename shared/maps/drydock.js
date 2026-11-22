@@ -810,17 +810,19 @@ function gate(b, m) {
 function spawns(b) {
   const E = -90;
   const team = [
-    // behind the baffles a spawn stands well back and faces the way out (a run's end or the middle gap)
-    [-40, -30.4, E, true], [-37.4, -25.6, E], [-39.2, -20.6, -60],
+    // behind the baffles a spawn stands well back and faces the way out (a run's end or the middle gap);
+    // one between a baffle and the screen looks down its walkway to the exit, never into the hoarding
+    // at arm's length (tests/map-spawn-facing)
+    [-40, -30.4, E, true], [-37.4, -25.6, -170], [-39.2, -20.6, -60],
     [-40.2, -10.8, -150], [-42.2, -27.6, -60], [-40.6, -3.4, -110],
-    [-38, 2.9, E], [-39.4, 5.4, -60], [-40.6, 9.4, -50],
-    [-40, 17, -130], [-37.4, 25.4, -70], [-37.6, 31.6, E, true],
+    [-38, 2.9, -15], [-39.4, 5.4, -60], [-40.6, 9.4, -50],
+    [-40, 17, -130], [-37.4, 25.4, 5], [-37.6, 31.6, -10, true],
   ];
   for (const [x, z, yaw, ffa] of team) b.spawn('alpha', x, 0, z, yaw, { ffa: !!ffa });
   const ffa = [
     [-30.4, 0, -21.4, 0], [-24.4, 0, -11.6, E], [-10.4, 0, -12.6, 180], [-9.2, 0, -4.4, E],
     [-26.4, 0, -2.6, E], [-22.6, 0, 12.2, E], [-24.8, 0, 28.2, E], [-17.4, 0, 33.2, E],
-    [-17.6, F1, 16.9, E], [-4.2, 0.08, -13.4, 90], [-4.6, F1, -10.6, 0],
+    [-17.6, F1, 16.9, E], [-4.2, 0.08, -13.4, 180], [-4.6, F1, -10.6, 0],
   ];
   for (const [x, y, z, yaw] of ffa) b.spawn('ffa', x, y, z, yaw);
 }
