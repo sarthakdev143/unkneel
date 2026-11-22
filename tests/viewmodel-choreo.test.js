@@ -22,10 +22,10 @@ import { leanRoll } from '../shared/pose.js';
 import { buildArm, fingerBindFrames, BONES_PER_ARM } from '../client/src/view/handGeo.js';
 import { POSES, POSE_SIZE, blendPose } from '../client/src/view/fingerPoses.js';
 import { tuningFor, KNIFE_TUNE, HIP_FOV, FREE, LOCK_BACK } from '../client/src/view/tuning.js';
-import { createActions, createKnifeRest, knifeFrame, knifePose, knifeElbow, quickKnifeFrame, KNIFE_TIP, KNIFE_TRAIL_INNER, KNIFE_CONTACT, KNIFE_FINISH_TIME, KNIFE_REST_HOLD, KNIFE_REST_END } from '../client/src/view/actions.js';
+import { createActions, createKnifeRest, knifeTrailWindow, knifeFrame, knifePose, knifeElbow, quickKnifeFrame, KNIFE_TIP, KNIFE_TRAIL_INNER, KNIFE_CONTACT, KNIFE_FINISH_TIME, KNIFE_REST_HOLD, KNIFE_REST_END } from '../client/src/view/actions.js';
 import { createActionPose } from '../client/src/view/choreo.js';
 import { createHitStop, HIT_STOP_MS, hitStopFor } from '../client/src/view/hitStop.js';
-import { createKnifeTrail, TRAIL_POINTS, TRAIL_FADE, SMEAR_INNER } from '../client/src/view/knifeTrail.js';
+import { createKnifeTrail, TRAIL_POINTS, TRAIL_FADE, TRAIL_PEAK, TRAIL_SOFT } from '../client/src/view/knifeTrail.js';
 import { createKnifeChain } from '../client/src/game/knifeChain.js';
 
 const MAG_WEAPONS = WEAPON_LIST.filter((w) => w.reloadType === 'mag' && w.reloadStyle !== 'cylinder');
@@ -952,25 +952,45 @@ test('hit-stop holds the drawn swing at its contact once per hit, 30-60 ms by th
   assert.ok(Math.abs(st.lag(S.strikeDelay + 0.06, S.swingTime) - 0.06) < 1e-12);
 });
 
-test('the smear sweeps most of the blade, lit toward the guard too, and fades in a tenth of a second', () => {
+test('the trail is a thin, faint, tapered crescent on the edge\'s path, soft on every side, gone in 60 ms', () => {
+  // Thin: the outer few centimetres of the blade, not the blade.
   const blade = -KNIFE_TIP[2] - 0.06; // the guard is at -0.06
   const swept = KNIFE_TRAIL_INNER[2] - KNIFE_TIP[2];
-  assert.ok(swept / blade >= 0.7, `it sweeps ${((swept / blade) * 100).toFixed(0)}% of the blade`);
-  assert.ok(SMEAR_INNER > 0 && SMEAR_INNER < 1, 'lit toward the guard, brightest along the point');
-  assert.ok(TRAIL_FADE <= 0.12 && TRAIL_FADE >= 0.08, `gone after ${TRAIL_FADE} s`);
+  assert.ok(swept / blade >= 0.3 && swept / blade <= 0.5, `it sweeps ${((swept / blade) * 100).toFixed(0)}% of the blade`);
+  // Short: the fastest frames round the contact, then gone over about 60 ms.
+  assert.ok(TRAIL_FADE >= 0.05 && TRAIL_FADE <= 0.07, `gone after ${TRAIL_FADE} s`);
+  for (const kind of [MELEE_KIND.SLASH, MELEE_KIND.STAB, MELEE_KIND.QUICK]) {
+    const [from, to] = [knifeTrailWindow(kind, 0), knifeTrailWindow(kind, 1)];
+    const strike = meleeParams(kind).strikeDelay;
+    assert.ok(from < strike && to > strike && to - from <= 0.06 + 1e-9, `kind ${kind}: ${from.toFixed(3)}..${to.toFixed(3)} s round the strike at ${strike}`);
+  }
+  // Faint and neutral.
+  assert.ok(TRAIL_PEAK >= 0.25 && TRAIL_PEAK <= 0.35, `it adds at most ${TRAIL_PEAK}`);
+  assert.ok(TRAIL_SOFT > 0 && TRAIL_SOFT < 0.5, 'a soft outer edge, narrower than the inner fade');
   const parent = new THREE.Group();
   const trail = createKnifeTrail(parent);
   const tip = new THREE.Vector3();
   const inner = new THREE.Vector3();
   for (let i = 0; i < 6; i++) {
     tip.set(0.2 - i * 0.08, 0, -0.5);
-    inner.set(0.2 - i * 0.08, -0.1, -0.4);
+    inner.set(0.2 - i * 0.08, -0.07, -0.45);
     trail.push(tip, i * 0.01, inner);
   }
   trail.update(0.05);
   const col = trail.mesh.geometry.attributes.color.array;
-  assert.ok(col[0] > 0.2, `the head is bright (${col[0].toFixed(3)})`);
-  assert.ok(col[3] > 0 && col[3] < col[0], 'the inner edge a share of that');
+  const pos = trail.mesh.geometry.attributes.position.array;
+  const n = trail.mesh.geometry.drawRange.count / 12 + 1;
+  // Brightest on the edge's path at the head, neutral (no blue cast), at most TRAIL_PEAK.
+  assert.ok(col[0] > 0.2 && col[0] <= TRAIL_PEAK + 1e-6, `the head is lit ${col[0].toFixed(3)}`);
+  assert.ok(Math.max(col[0], col[1], col[2]) / Math.min(col[0], col[1], col[2]) < 1.06, `neutral: ${[col[0], col[1], col[2]].map((c) => c.toFixed(3))}`);
+  // Soft on every side: the outer and inner edges are dark all along, and it fades backward.
+  for (let r = 0; r < n; r++) {
+    for (let c = 3; c < 9; c++) assert.equal(col[r * 9 + c], 0, `ring ${r}: its edges are dark`);
+    if (r > 0) assert.ok(col[r * 9] <= col[(r - 1) * 9] + 1e-6, `ring ${r}: dimmer than the one before`);
+  }
+  // Tapered: it narrows to nothing at its tail.
+  const widthAt = (r) => Math.hypot(pos[r * 9 + 6] - pos[r * 9], pos[r * 9 + 7] - pos[r * 9 + 1], pos[r * 9 + 8] - pos[r * 9 + 2]);
+  assert.ok(widthAt(n - 1) < 0.25 * widthAt(0), `the tail ${widthAt(n - 1).toFixed(3)} m wide, the head ${widthAt(0).toFixed(3)} m`);
   // The same basic vertex-colour additive material as before: no new shader program.
   const m = trail.mesh.material;
   assert.ok(m.isMeshBasicMaterial && m.vertexColors && m.blending === THREE.AdditiveBlending && !m.map, 'basic, vertex colours, additive, no texture');
@@ -1007,8 +1027,8 @@ test('the trail keeps at most 12 points and allocates nothing after creation', (
     assert.ok(geo.drawRange.count <= geo.index.count);
   }
   assert.equal(mesh.visible, true, 'drawn while the blade moves');
-  assert.ok(trail.count >= 8, `the trail is long enough to read (${trail.count} points)`);
-  assert.ok(trail.span <= TRAIL_FADE + 1e-9 && trail.span > TRAIL_FADE - 0.01, `it covers ${trail.span.toFixed(3)} s`);
+  assert.ok(trail.count >= 5, `the trail is long enough to read (${trail.count} points)`);
+  assert.ok(trail.span <= TRAIL_FADE + 1e-9 && trail.span > TRAIL_FADE * 0.75, `it covers ${trail.span.toFixed(3)} s`);
   // The head of the ribbon is the live point of the blade, the tail fades to nothing.
   assert.ok(Math.hypot(pos.array[0] - tip.x, pos.array[1] - tip.y, pos.array[2] - tip.z) < 1e-6, 'the head is on the blade');
   // Nothing was reallocated: the same buffers, attributes and arrays.

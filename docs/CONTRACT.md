@@ -5161,14 +5161,18 @@ light, casings). All three return `false` / `null` while the viewmodel is hidden
   crosshair, then snaps back; the quick melee (V) with the knife out is the slash on the quick
   melee's clock. The quick melee from a gun (left hand) is also played on its own clock, its blade
   crossing the middle of the view at its strike. A grenade thrown with the knife out takes the
-  knife down out of the frame and brings it back. A **smear** (`knifeTrail.js`: a ribbon between
-  the blade's point and a point near the guard, most of the blade, over the last 12 samples at
-  least 10 ms apart, fading over 100 ms; brightest along the point's path, `SMEAR_INNER` of that
-  toward the guard; additive, the same basic vertex-colour material as ever, so no new shader and no
-  screen pass; one draw call in a single pass (`forceSinglePass`; three draws a transparent
-  double-sided material twice otherwise), no allocation per frame) follows a slash or a stab
-  through the cut only, never while a kill's finisher takes the knife over: the cut is one or two
-  drawn frames, the smear is what carries its arc. FIRE held (5.3 rule 3)
+  knife down out of the frame and brings it back. A **trail** (`knifeTrail.js`) carries the arc
+  of a cut that is only one or two drawn frames: a thin, tapered crescent hugging the path of the
+  blade's edge, three vertices across (the peak on the point's path, a soft edge `TRAIL_SOFT` of
+  its width outside it, the inner edge 7 cm down the blade, both dark), so it is brightest right
+  on the cutting edge and fades to nothing outward, inward and backward along the trail, narrowing
+  to nothing at its tail; neutral steel, at most `TRAIL_PEAK` (0.3) added to the picture; over the
+  last 12 samples at least 10 ms apart, fading over `TRAIL_FADE` (60 ms); drawn only through the
+  attack's fastest frames round its contact (`knifeTrailWindow`: 40 ms of the slash, the stab's
+  last 25 ms before its strike and 15 after; V on its own clock), never while a kill's finisher
+  takes the knife over. Additive, the same basic vertex-colour material as ever, so no new shader
+  and no screen pass, on every quality preset; one draw call in a single pass (`forceSinglePass`;
+  three draws a transparent double-sided material twice otherwise), no allocation per frame. FIRE held (5.3 rule 3)
   plays the slash again from the hold every cooldown: each `LOCAL_MELEE` `'start'` is a new swing,
   with its own hit-stop, trail and sounds, and the hold shows between two (`swingTime` <
   `cooldown`).

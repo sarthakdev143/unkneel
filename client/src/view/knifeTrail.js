@@ -1,14 +1,16 @@
-// The knife's smear (CONTRACT 9.8): the sweep of the blade through the air,
-// drawn only while a slash or a stab is cutting. The cut is one or two drawn
-// frames, so this is what makes its arc readable: a ribbon between two points
-// of the blade (the point and a point near the guard, most of the blade) at the
-// last TRAIL_POINTS samples, stored at least SAMPLE_GAP apart (the newest one
-// follows the blade), so it covers the same TRAIL_FADE seconds at any refresh
-// rate. Between samples the ribbon follows a Catmull-Rom curve (SUB pieces per
-// gap), so a fast cut leaves an arc, not a polygon. Brightest along the edge
-// the point travels, a share of that toward the guard, it fades to nothing
-// along its length and with age. Additive: it lightens what is behind it,
-// never paints over it, and needs no screen pass and no new shader (the same
+// The knife's trail (CONTRACT 9.8): a thin, tapered crescent of light that
+// hugs the path of the blade's edge through the fastest frames of a cut (the
+// cut is one or two drawn frames; this is what makes its arc readable). A
+// ribbon three vertices across at the last TRAIL_POINTS samples of the blade:
+// the peak on the point's path, a soft edge a little outside it and the inner
+// edge a few centimetres down the blade, both at zero, so it is brightest right
+// on the cutting edge and fades to nothing outward, inward and backward along
+// the trail (no hard border anywhere); it also narrows to nothing at its tail.
+// Samples are stored at least SAMPLE_GAP apart (the newest one follows the
+// blade), so it covers the same TRAIL_FADE seconds at any refresh rate, and
+// between samples it follows a Catmull-Rom curve (SUB pieces per gap), so a fast
+// cut leaves an arc, not a polygon. Neutral steel, faint (TRAIL_PEAK at most is
+// added to the picture), additive: no screen pass and no new shader (the same
 // basic vertex-colour material it always had). One mesh, one draw call; every
 // buffer is made here once and only written afterwards.
 
@@ -16,15 +18,19 @@ import * as THREE from 'three';
 
 export const TRAIL_POINTS = 12;
 /** Seconds a sample of the trail lives. */
-export const TRAIL_FADE = 0.1;
+export const TRAIL_FADE = 0.06;
 /** Seconds between two stored samples. */
 const SAMPLE_GAP = 0.01;
 /** Pieces of ribbon drawn between two samples. */
 const SUB = 4;
-/** Linear colour at full strength along the point's path: a cool steel sheen (it is added to the picture). */
-const GLINT = [0.32, 0.35, 0.4];
-/** The smear toward the guard: this share of the point's light. */
-export const SMEAR_INNER = 0.3;
+/** The most light the trail adds to the picture, on the edge's path of the newest sample. */
+export const TRAIL_PEAK = 0.3;
+/** Linear colour at full strength: neutral steel, a hair warm of white. */
+const GLINT = [TRAIL_PEAK, TRAIL_PEAK, TRAIL_PEAK * 0.97];
+/** The soft outer edge, outside the point's path: this share of the trail's width. */
+export const TRAIL_SOFT = 0.18;
+/** Vertices across the ribbon: the peak on the point's path, the soft outer edge, the inner edge. */
+const ACROSS = 3;
 const MAX_RINGS = (TRAIL_POINTS - 1) * SUB + 1;
 
 /** Uniform Catmull-Rom weight of p0..p3 at u, written into w. */
@@ -56,13 +62,15 @@ export function createKnifeTrail(parent) {
   const life = new Float32Array(TRAIL_POINTS);
   const w = new Float32Array(4);
 
-  const positions = new Float32Array(MAX_RINGS * 2 * 3);
-  const colors = new Float32Array(MAX_RINGS * 2 * 3);
-  // Quads between consecutive rings: vertex 2i is on the point's path, 2i+1 on the inner edge.
-  const index = new Uint16Array((MAX_RINGS - 1) * 6);
+  const positions = new Float32Array(MAX_RINGS * ACROSS * 3);
+  const colors = new Float32Array(MAX_RINGS * ACROSS * 3);
+  // Two strips between consecutive rings: vertex 3i is the peak on the point's path, 3i + 1 the
+  // soft outer edge, 3i + 2 the inner edge (both dark).
+  const index = new Uint16Array((MAX_RINGS - 1) * 12);
   for (let i = 0; i < MAX_RINGS - 1; i++) {
-    const a = 2 * i;
-    index.set([a, a + 1, a + 2, a + 1, a + 3, a + 2], i * 6);
+    const a = ACROSS * i;
+    const b = a + ACROSS;
+    index.set([a, a + 1, b, a + 1, b + 1, b, a, b, a + 2, a + 2, b, b + 2], i * 12);
   }
   const geometry = new THREE.BufferGeometry();
   const posAttr = new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage);
@@ -179,25 +187,27 @@ export function createKnifeTrail(parent) {
         for (let j = 0; j < SUB + (last ? 1 : 0); j++) {
           const u = j / SUB;
           crWeights(w, u);
-          // Bright at the blade, gone at the tail; the ribbon also narrows toward the tail.
+          // Brightest at the blade, gone at the tail, which also narrows to nothing: a crescent.
           const lf = life[s] + (life[s + 1] - life[s]) * u;
           const glow = last && j === SUB ? 0 : lf * lf;
-          const width = 0.35 + 0.65 * lf;
-          const v = ring * 6;
+          const width = lf;
+          const v = ring * ACROSS * 3;
           for (let c = 0; c < 3; c++) {
             const tp = w[0] * tips[p0 + c] + w[1] * tips[p1 + c] + w[2] * tips[p2 + c] + w[3] * tips[p3 + c];
             const ip = w[0] * inners[p0 + c] + w[1] * inners[p1 + c] + w[2] * inners[p2 + c] + w[3] * inners[p3 + c];
             positions[v + c] = tp;
-            positions[v + 3 + c] = tp + (ip - tp) * width;
+            positions[v + 3 + c] = tp - (ip - tp) * width * TRAIL_SOFT;
+            positions[v + 6 + c] = tp + (ip - tp) * width;
             colors[v + c] = GLINT[c] * glow;
-            colors[v + 3 + c] = GLINT[c] * glow * SMEAR_INNER;
+            colors[v + 3 + c] = 0;
+            colors[v + 6 + c] = 0;
           }
           ring++;
         }
       }
       posAttr.needsUpdate = true;
       colAttr.needsUpdate = true;
-      geometry.setDrawRange(0, (ring - 1) * 6);
+      geometry.setDrawRange(0, (ring - 1) * 12);
       mesh.visible = true;
     },
     /** Forget every sample (a new life, the knife put away). */

@@ -170,9 +170,9 @@ GRENADE_LOCAL.q.setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2);
 const STRAIGHT = 1;
 const GRIP_R = { at: [0, 0, 0], fingers: [0, -0.94, -0.34], palm: [-1, 0, 0], contact: [0.004, -0.032, -0.074] };
 const KNIFE_LOCAL_R = heldLocal(frame(), 0, GRIP_R);
-/** Points of the knife model (origin at the grip, blade toward -Z, edge down): the point of the blade, and where the smear's inner edge is (most of the blade: the guard is at -0.06). */
+/** Points of the knife model (origin at the grip, blade toward -Z, edge down): the point of the blade, and where the trail's inner edge is (7 cm in: a thin crescent along the edge's path). */
 export const KNIFE_TIP = Object.freeze([0, 0.003, -0.236]);
-export const KNIFE_TRAIL_INNER = Object.freeze([0, -0.003, -0.1]);
+export const KNIFE_TRAIL_INNER = Object.freeze([0, -0.003, -0.165]);
 
 /** The ready hold: low at the right, the blade standing up and forward toward the middle, the edge out. */
 const HOLD = [0.15, -0.186, -0.38, -0.4, 0.74, -0.54, 0.45, 0.52, 0.73];
@@ -306,10 +306,10 @@ export const KNIFE_CONTACT = Object.freeze({
   [MELEE_KIND.SLASH]: SL.strikeDelay,
   [MELEE_KIND.STAB]: ST.strikeDelay,
 });
-/** Seconds of each attack (sim clock) during which the blade leaves a trail: from the cut to the end of the follow-through. */
+/** Seconds of each attack (sim clock) during which the blade leaves a trail: its fastest frames, round the contact. */
 const TRAIL_WINDOW = {
-  [MELEE_KIND.SLASH]: [SL.strikeDelay * 0.8, SL.strikeDelay + 0.1],
-  [MELEE_KIND.STAB]: [ST.strikeDelay * 0.88, ST.strikeDelay + 0.07],
+  [MELEE_KIND.SLASH]: [SL.strikeDelay - 0.02, SL.strikeDelay + 0.02],
+  [MELEE_KIND.STAB]: [ST.strikeDelay - 0.025, ST.strikeDelay + 0.015],
 };
 
 const _kx = new THREE.Vector3();
