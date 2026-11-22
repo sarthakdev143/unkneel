@@ -26,7 +26,7 @@ const SHOTS = arg('shots', 'C:\\Users\\umesh\\.claude\\unkneel-tools\\onboarding
 const executablePath = arg('chrome', process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : undefined);
 const WIFI = '203.0.113.7';
 const PLAYERS = 5;
-const VIEW = { width: 960, height: 540 };
+const VIEW = { width: 800, height: 450 };
 
 const results = [];
 const check = (name, ok, detail = '') => {
@@ -41,6 +41,16 @@ const rooms = server.rooms;
 const browser = await chromium.launch({ executablePath, headless: HEADLESS, args: [...(HEADLESS ? ['--headless=new'] : []), '--use-angle=d3d11', '--enable-gpu', '--mute-audio'] });
 const errors = [];
 const seen = [];
+// A player already checked is frozen (its page stops drawing: five matches drawn at once swamp a 4-thread
+// laptop), and so that it is not removed for idling meanwhile, its seat is kept active from here, through
+// the server object this script owns (nothing a client can reach).
+const keepAlive = setInterval(() => {
+  for (const s of seen) {
+    const room = s.code ? rooms.get(s.code) : null;
+    const mp = room?.match?.players.get(s.conn?.playerId);
+    if (mp) mp.lastInputChangeAt = room.match.time;
+  }
+}, 2000);
 
 try {
   for (let i = 0; i < PLAYERS; i++) {
@@ -49,7 +59,7 @@ try {
     const page = await context.newPage();
     page.on('pageerror', (e) => errors.push(`player ${i + 1}: ${e.message}`));
     await page.goto(`http://127.0.0.1:${PORT}/?quality=low&mute=1`);
-    await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu' && window.__bl.ctx.net?.getStatus?.() === 'open' && !!window.__bl.ctx.game.getProfile(), null, { timeout: 180000 });
+    await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu' && window.__bl.ctx.net?.getStatus?.() === 'open' && !!window.__bl.ctx.game.getProfile(), null, { timeout: 300000 });
     const fresh = await page.evaluate(() => window.__bl.ctx.game.getProfile().stats.matches === 0);
     const toasts = [];
     await page.exposeFunction('__crowdToast', (t) => toasts.push(t));
@@ -73,7 +83,10 @@ try {
     check(`player ${i + 1}: never refused`, toasts.length === 0, toasts.join(' | '));
     check(`player ${i + 1}: the scoreboard ${guided ? 'hides' : 'shows'} the room code`, guided ? board === '' : board === `Room ${code}`, board || '(none)');
     // Only the newest window draws; the others keep their places in their matches.
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Page.setWebLifecycleState', { state: 'frozen' });
   }
+  check('every player still in its match at the end', seen.every((s) => rooms.get(s.code)?.openMatch()?.players.has(s.conn?.playerId)));
   const codes = seen.map((s) => s.code);
   check('two guided rooms, then one ordinary room for the other three', new Set(codes).size === 3 && codes[2] === codes[3] && codes[3] === codes[4], codes.join(', '));
   check('the address holds only one counted room (the guided ones are counted apart)', [...rooms.rooms.values()].filter((r) => r.ownerIp === WIFI && !r.hostsGuided).length === 1);
@@ -81,6 +94,7 @@ try {
   console.error(err);
   results.push(false);
 } finally {
+  clearInterval(keepAlive);
   check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   for (const s of seen) await s.context.close().catch(() => {});
   await browser.close().catch(() => {});
