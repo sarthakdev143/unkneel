@@ -41,6 +41,12 @@ export function createShadowRig() {
   const centre = new THREE.Vector3();
   let mapSize = 2048;
   let softness = 1.3;
+  /** A shadow map of another size, allocated ahead of a preset change (prepare), swapped in by setQuality. */
+  let prepared = null;
+  const drop = (target) => {
+    target?.depthTexture?.dispose();
+    target?.dispose();
+  };
   let yMin = DEFAULT_Y_MIN;
   let yMax = DEFAULT_Y_MAX;
   let back = 100;
@@ -127,11 +133,39 @@ export function createShadowRig() {
         mapSize = size;
         sun.shadow.mapSize.set(size, size);
         if (sun.shadow.map) {
-          sun.shadow.map.dispose();
+          drop(sun.shadow.map);
           sun.shadow.map = null;
+        }
+        // A map made for this size ahead of the change goes straight in: nothing to allocate now.
+        if (prepared && prepared.width === size) {
+          sun.shadow.map = prepared;
+          prepared = null;
         }
       }
       updateFrustum();
+    },
+
+    /**
+     * Make and allocate the shadow map for `size` ahead of a preset change (render/index.js), so
+     * the frame that switches swaps it in instead of allocating (a 4096 map is 64 MB of depth and
+     * colour on an Intel HD 4000). The target is the one three's WebGLShadowMap makes for a
+     * directional light under PCF: a colour target and a depth texture compared on lookup.
+     * @param {number} size @param {THREE.WebGLRenderer} renderer
+     */
+    prepare(size, renderer) {
+      if (size === mapSize || !renderer) return null;
+      if (prepared?.width === size) return prepared;
+      drop(prepared);
+      const target = new THREE.WebGLRenderTarget(size, size);
+      target.depthTexture = new THREE.DepthTexture(size, size, THREE.UnsignedIntType);
+      target.depthTexture.name = `${sun.name}.shadowMap`;
+      target.depthTexture.format = THREE.DepthFormat;
+      target.depthTexture.compareFunction = renderer.state?.buffers?.depth?.getReversed?.() ? THREE.GreaterEqualCompare : THREE.LessEqualCompare;
+      target.depthTexture.minFilter = THREE.LinearFilter;
+      target.depthTexture.magFilter = THREE.LinearFilter;
+      renderer.initRenderTarget(target);
+      prepared = target;
+      return target;
     },
 
     /**
@@ -168,6 +202,8 @@ export function createShadowRig() {
     },
 
     dispose() {
+      drop(prepared);
+      prepared = null;
       sun.shadow.map?.dispose();
       sun.shadow.map = null;
       sun.dispose();

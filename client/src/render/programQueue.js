@@ -19,11 +19,13 @@ const clock = () => (typeof performance !== 'undefined' ? performance.now() : Da
 
 /**
  * @typedef {{isReady: () => boolean}} ProgramLike a three WebGLProgram, or a stand-in
- * @typedef {() => ProgramLike[]} CompileUnit compiles now; returns the programs it created
+ * @typedef {() => ProgramLike[] & {after?: () => void}} CompileUnit compiles now; returns the programs it
+ *   created. `after` on the array: work to run once those programs have linked (a warm draw), one
+ *   such a step; the run resolves only once it has run.
  */
 
 /**
- * @param {{now?: () => number, budgetMs?: number, limit?: number, alive?: (program: ProgramLike) => boolean, report?: (err: unknown) => void}} [opts]
+ * @param {{now?: () => number, budgetMs?: number, limit?: number, alive?: (program: ProgramLike) => boolean, report?: (err: unknown) => void, warm?: (program: ProgramLike) => void}} [opts]
  *   `alive`: false for a program the renderer has dropped (its material disposed): it never becomes
  *   ready and must not hold the queue.
  */
@@ -32,14 +34,36 @@ export function createProgramQueue(opts = {}) {
   let budgetMs = opts.budgetMs ?? COMPILE_BUDGET_MS;
   const alive = opts.alive || (() => true);
   const report = opts.report || (() => {});
+  const warm = opts.warm || null;
+  /** Steps left before units run again (hold: the frames right after a preset goes in). */
+  let held = 0;
   let limit = opts.limit ?? LINKS_IN_FLIGHT;
   /** @type {Array<{units: CompileUnit[], next: number, open: number, done: (ok: boolean) => void}>} */
   const batches = [];
-  /** @type {Array<{program: ProgramLike, batch: any}>} */
+  /** @type {Array<{program: ProgramLike, batch: any, rec: {left: number, after: (() => void) | null}}>} */
   const flight = [];
+  /** `after` work whose programs have linked, waiting for its step: [batch, fn]. */
+  const afters = [];
+  /** Afters run per step at most (each may make the GPU process build a shader variant). */
+  const AFTERS_PER_STEP = 1;
   let compiled = 0;
+  const due = (batch, rec) => {
+    if (rec.after) afters.push([batch, rec.after]);
+    else batch.later -= 1;
+  };
 
-  function settle() {
+  /** Programs seen linked at the end of a step: their first use waits for the next step's start. */
+  const firstUse = [];
+  function useNow(program) {
+    if (!warm || !alive(program)) return;
+    try {
+      warm(program);
+    } catch (err) {
+      report(err);
+    }
+  }
+  function settle(atStart) {
+    if (atStart) for (const p of firstUse.splice(0)) useNow(p);
     for (let i = flight.length - 1; i >= 0; i--) {
       const f = flight[i];
       let ready = true;
@@ -51,10 +75,17 @@ export function createProgramQueue(opts = {}) {
       if (!ready) continue;
       flight.splice(i, 1);
       f.batch.open -= 1;
+      f.rec.left -= 1;
+      if (f.rec.left === 0) due(f.batch, f.rec);
+      // Its first use, while nothing else is linking: three's first draw of a program reads its
+      // logs, status and uniform table (synchronous calls that wait for the GPU process). At the
+      // start of a step, before the next compile is submitted, they wait for nothing.
+      if (atStart) useNow(f.program);
+      else firstUse.push(f.program);
     }
     for (let i = 0; i < batches.length; ) {
       const b = batches[i];
-      if (b.next >= b.units.length && b.open <= 0) {
+      if (b.next >= b.units.length && b.open <= 0 && b.later <= 0) {
         batches.splice(i, 1);
         b.done(true);
       } else {
@@ -68,21 +99,26 @@ export function createProgramQueue(opts = {}) {
      * Queue units; nothing compiles until the next step(). Resolves true once every unit has run and
      * every program they made is linked, false if cancelled first.
      * @param {CompileUnit[]} units
+     * @param {{first?: boolean}} [opts] first: ahead of every queued run (a preset the player picked goes
+     *   before background warm-ups; the links already in flight finish first)
      * @returns {Promise<boolean> & {cancel: () => void}}
      */
-    run(units) {
+    run(units, opts = {}) {
       let done = () => {};
       const p = new Promise((resolve) => {
         done = resolve;
       });
-      const batch = { units: Array.isArray(units) ? units.slice() : [], next: 0, open: 0, done };
-      batches.push(batch);
+      // later: units whose after work has not run yet.
+      const batch = { units: Array.isArray(units) ? units.slice() : [], next: 0, open: 0, later: 0, done };
+      if (opts.first) batches.unshift(batch);
+      else batches.push(batch);
       return Object.assign(p, {
         cancel() {
           const at = batches.indexOf(batch);
           if (at < 0) return;
           batches.splice(at, 1);
           for (let i = flight.length - 1; i >= 0; i--) if (flight[i].batch === batch) flight.splice(i, 1);
+          for (let i = afters.length - 1; i >= 0; i--) if (afters[i][0] === batch) afters.splice(i, 1);
           batch.done(false);
         },
       });
@@ -90,8 +126,21 @@ export function createProgramQueue(opts = {}) {
 
     /** Once a frame: retire linked programs, then compile the next units within the budget and the link limit. */
     step() {
-      settle();
+      settle(true);
+      if (held > 0) {
+        held -= 1;
+        return;
+      }
       const t0 = now();
+      for (let n = 0; n < AFTERS_PER_STEP && afters.length > 0; n++) {
+        const [batch, after] = afters.shift();
+        try {
+          after();
+        } catch (err) {
+          report(err);
+        }
+        batch.later -= 1;
+      }
       while (batches.length > 0 && flight.length < limit) {
         const batch = batches.find((b) => b.next < b.units.length);
         if (!batch) break;
@@ -103,10 +152,13 @@ export function createProgramQueue(opts = {}) {
           report(err);
         }
         compiled += 1;
+        const rec = { left: made.length, after: typeof made.after === 'function' ? made.after : null };
+        batch.later += 1;
         for (const program of made) {
-          flight.push({ program, batch });
+          flight.push({ program, batch, rec });
           batch.open += 1;
         }
+        if (rec.left === 0) due(batch, rec);
         if (now() - t0 >= budgetMs) break;
       }
       settle();
@@ -120,14 +172,20 @@ export function createProgramQueue(opts = {}) {
     get limit() {
       return limit;
     },
+    /** Run no unit for the next `steps` steps (links in flight still settle): the frames a preset goes in. */
+    hold(steps) {
+      held = Math.max(held, steps | 0);
+    },
     /** Units waiting or programs linking. */
-    busy: () => batches.length > 0 || flight.length > 0,
+    busy: () => batches.length > 0 || flight.length > 0 || afters.length > 0,
     inFlight: () => flight.length,
     /** Units run so far (stats and tests). */
     compiled: () => compiled,
     /** Drop everything (context loss, dispose): every open run resolves false. */
     reset() {
       flight.length = 0;
+      afters.length = 0;
+      firstUse.length = 0;
       for (const b of batches.splice(0)) b.done(false);
     },
   };

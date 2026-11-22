@@ -2383,3 +2383,24 @@ test('hints: an unbound key shows no cap and no "[—]": the action alone', opts
   assert.ok(!cap.classList.contains('is-unbound'));
   h.ok();
 });
+
+test('the scoreboard is laid out once at match start, hidden, and left closed: the first hold only shows it', opts, () => {
+  const h = harness();
+  const board = h.dom.byClass(h.root, 'hud-board');
+  let reads = 0;
+  let seen = null;
+  Object.defineProperty(board, 'offsetWidth', {
+    configurable: true,
+    get() {
+      reads += 1;
+      seen = { on: board.classList.contains('is-on'), visibility: board.style.visibility };
+      return 900;
+    },
+  });
+  h.hud.onMatchStart(h.game.match, h.ctx.mapDef);
+  assert.equal(reads, 1, 'one layout read');
+  assert.deepEqual(seen, { on: true, visibility: 'hidden' }, 'laid out as shown, never seen');
+  assert.equal(board.classList.contains('is-on'), false, 'closed again');
+  assert.equal(board.style.visibility, '');
+  assert.equal(h.root.classList.contains('is-board'), false, 'the rest of the HUD never stepped aside');
+});

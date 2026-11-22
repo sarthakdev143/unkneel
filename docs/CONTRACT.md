@@ -3504,7 +3504,10 @@ differs):
    `EV.NET_ERROR {code:'VERSION', message}` and stop; `loaded` is never sent.
 2. `await ctx.app.loadWorld(mapDef, onProgress)` (7.4); stop if it resolved `false` (superseded).
 3. `onMatchStart(ctx.game.getMatch(), mapDef)` on every subsystem in init order.
-4. Emit `EV.MATCH_READY {match: ctx.game.getMatch(), mapDef}`.
+4. `await ctx.engine.prepareScenes()` (9.4), at most `MATCH_WARM_MAX_MS` (8000): every program the
+   match draws with is compiled, linked and drawn once behind the loading screen, so its first frame
+   builds no shader (0.8-1.2 s of it on an Intel HD 4000 before).
+5. Emit `EV.MATCH_READY {match: ctx.game.getMatch(), mapDef}`.
 
 The `MatchInfo` handed out in steps 3 and 4 is the **live** object `ctx.game` keeps current from
 the snapshots that arrived during loading (7.3), never the stale copy of `MATCH_INCOMING`; that is
@@ -4477,21 +4480,29 @@ screenFx: {
   setBlur(level)                 // 0..1 soft blur + dim (pause / end screen backdrop)
   reset()
 }
-setQuality(preset: 'auto'|'low'|'medium'|'high'|'ultra') ;  getQuality() -> { preset, auto, pixelRatio, params: QualityParams, pending: string | null }
+setQuality(preset: 'auto'|'low'|'medium'|'high'|'ultra') ;  getQuality() -> { preset, auto, pixelRatio, params: QualityParams, pending: string | null, progress: number | null }
+     // progress: how far the pending preset is, 0..0.99 (the share of the first pass's compile units run, a later pass from
+     // 0.9; never goes back); null with nothing pending. Settings shows it on the Quality row (9.12).
      // A preset change never freezes the frame (presetSwitch.js, programQueue.js). A preset sets the light counts every lit
      // program is keyed on (and the camo shader on low, and SMAA's passes), so the first frame drawn under it used to link
      // every program the world draws with at once: about 30 s of one frame on an Intel HD 4000. setQuality returns at once;
      // the preset in force stays in force, and on screen, while the new one's programs compile behind it (getQuality().pending
      // names it): every object of scene and viewScene against stand-in scenes holding the light set the preset will show
-     // (lights.visibilityFor; one dedup set per scene: a material both draw is two programs), the shadow pass's depth programs
+     // (lights.visibilityFor; one dedup set per scene: a material both draw is two programs), each also drawn once, after it
+     // links, into a 4 x 4 target of the frame's format under those lights (warmDraw: the GPU process builds more on a
+     // program's first draw with a vertex layout and an output format, ANGLE's D3D11 variants; 0.6-1.7 s on the switch frame
+     // with the main thread idle), the shadow pass's depth programs
      // (a depth material dressed as WebGLShadowMap dresses its own, against the world's lights with no fog or environment, as
      // that pass draws),
-     // the scope lens's depth-first pass and the post passes the preset adds (post.prepare), each compile run under the
+     // the scope lens's depth-first pass and the post passes the preset adds (post.prepare), what it draws into allocated and
+     // cleared (shadowRig.prepare: a shadow map of the next size, swapped in by setQuality; post.prepareTargets: GTAO, bloom,
+     // SMAA targets and textures), each program's first use (its logs and uniform table) taken as soon as it links, each compile run under the
      // preset hooks (addPresetHook) and aside (programQueue.js compileAside): every material keeps the program, uniforms and
      // light values the frame draws with, as three would otherwise make the new, still-linking program current and an unlit
      // material is never re-checked (a 4.7 s frame in a match), and wire shared light uniforms to the stand-in (a shorter
      // light array threw in upload). A pass that still made programs is followed by another (at most 3, for objects that
-     // came into the scenes meanwhile). Then the preset goes in (applyQuality, QUALITY_CHANGED) on a frame that links nothing.
+     // came into the scenes meanwhile). Then the preset goes in (applyQuality, QUALITY_CHANGED) on a frame that links nothing,
+     // and the queue runs no unit for 30 steps (the warm-ups QUALITY_CHANGED queues wait out the switch's first frames).
      // A later request supersedes one still preparing (the superseded preset never goes in); the auto step-down goes the
      // same way, never while a change is preparing. At once instead (as before): the preset already in force, before the
      // first frame drawn with the world, on a lost context (a restore puts a pending preset in at once: everything
@@ -4502,6 +4513,9 @@ setQuality(preset: 'auto'|'low'|'medium'|'high'|'ultra') ;  getQuality() -> { pr
      // program but still takes 250-660 ms there (offline drydock: low -> high 664, high -> ultra 251 with nothing compiled,
      // ultra -> low 262), mostly outside script; the preset's new targets and texture uploads are the likely cost, not
      // yet split further.
+prepareScenes() -> Promise<boolean>
+     // Every program both scenes draw with under the preset in force, through the program queue with the same units as a
+     // preset change (and its warm draws): the app awaits it behind the loading screen (7.1). false if the queue was reset.
 addPresetHook(hook: { enter?(preset), exit?() }) -> () => void
      // enter(preset) runs before and exit() after each compile of a preset being prepared: a module whose materials the
      // preset changes shows them as that preset will (materials: the camo shader, 9.5). Returns the remover
@@ -4532,9 +4546,8 @@ setWorldVisible(visible: boolean)
      // world, first-person layer, scope lens or post chain (the canvas keeps its last picture, under the screen), except
      // WORLD_WARM_FRAMES (2) frames after hiding, and after a WORLD_LOADED, a preset change or a context restore that
      // happens while hidden, so their textures and buffers upload behind the screen: the menu's backdrop world, a preset
-     // chosen in Settings from the menu. (A match load is not covered: WORLD_LOADED and MATCH_READY run in the same task
-     // (7.1), the state leaves `loading` before the next frame, and the match's first frames pay for the uploads, as
-     // they did before the gate.) update() keeps running; the auto governor does not count
+     // chosen in Settings from the menu, and a match load (between WORLD_LOADED and MATCH_READY the app awaits
+     // prepareScenes behind the loading screen, 7.1). update() keeps running; the auto governor does not count
      // hidden frames and waits its grace period after the world shows again. Anything but `false` shows it (default).
      // getStats() reads 0 draws on a hidden frame
 ```
@@ -5400,8 +5413,16 @@ Keys and pause (the rules of 7.7, from the shell's side):
   `UI_OPEN_PANEL`).
 - Text fields call `stopPropagation()` on `keydown` / `keyup` after handling Enter / Esc
   themselves (10.4).
-- The pause menu is built, styled and laid out once a session before its first open: on the first
-  `APP_STATE` `loading` (or `preround`) the shell attaches the view to its panel layer hidden
+- The Quality row of Settings says how far a picked preset is (`ui/shell/presetState.js`): "Preparing… 40%"
+  from `engine.getQuality().pending` / `.progress` (9.4), in its control before the options (they keep their
+  place; nothing else on the page changes), refreshed every frame the page is open; "Ready" for 2 s once
+  the picked preset is in force; nothing otherwise, and nothing when a later pick replaces it or the
+  preset in force is picked back. Leaving Settings while a preset is prepared leaves a toast that it
+  switches on by itself; the preparation goes on and blocks nothing.
+- The HUD lays the scoreboard out once, hidden, in `onMatchStart` (behind the loading screen): its
+  first hold only shows it (its first style and layout took up to 64 ms there).
+- The pause menu and the Loadout board are built, styled and laid out once a session before its first open: on the first
+  `APP_STATE` `loading` (or `preround`) the shell attaches each view to its panel layer hidden
   (`visibility: hidden`) and inert, reads its layout once and takes it out again as it was
   (`ui/shell/warm.js` warmLayout). Built on the press, the first Esc of a session was a 70-85 ms
   frame on an Intel HD 4000 (30 ms of it forced layout, with the view's first style and fonts);

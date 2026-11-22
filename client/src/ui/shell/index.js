@@ -283,18 +283,21 @@ export function createShell() {
   }
 
   /**
-   * The Pause is built, styled and laid out once, hidden, behind the first match's loading screen
-   * (CONTRACT 9.12, warm.js): built on the first Esc of a session it cost that press a 70-85 ms
-   * frame on an Intel HD 4000. Kept like every panel, it then only has to be shown.
+   * The Pause and the Loadout board are built, styled and laid out once, hidden, behind the first
+   * match's loading screen (CONTRACT 9.12, warm.js): built on the press, the first Esc of a session
+   * cost a 70-85 ms frame on an Intel HD 4000, the first board in a match 84 ms. Kept like every
+   * panel, they then only have to be shown (the board still fills itself on show).
    */
   let pauseWarm = false;
   function prewarmPause() {
     if (pauseWarm || !panelHost) return;
     pauseWarm = true;
-    try {
-      warmLayout(getPanelView('pause').el, panelHost);
-    } catch (err) {
-      report('panel:pause', err);
+    for (const name of ['pause', 'loadout']) {
+      try {
+        warmLayout(getPanelView(name).el, panelHost);
+      } catch (err) {
+        report(`panel:${name}`, err);
+      }
     }
   }
 

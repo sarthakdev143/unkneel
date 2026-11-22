@@ -37,7 +37,7 @@ export const PREP_PASSES = 3;
  */
 export function createPresetSwitch(deps) {
   const report = deps.report || (() => {});
-  /** @type {{preset: string, auto: boolean, passes: number, run: any} | null} */
+  /** @type {{preset: string, auto: boolean, passes: number, run: any, ran: number, total: number, progress: number} | null} */
   let job = null;
 
   function finish(j) {
@@ -59,12 +59,17 @@ export function createPresetSwitch(deps) {
     } catch (err) {
       report(err);
     }
+    j.ran = 0;
+    j.total = units.length;
     j.run = deps.queue.run(
       units.map((unit) => () => {
+        j.ran += 1;
         const programs = unit() || [];
         made += programs.length;
         return programs;
       }),
+      // The player is waiting on this one: ahead of background warm-ups.
+      { first: true },
     );
     j.run.then((ok) => {
       if (!ok || job !== j) return;
@@ -91,6 +96,19 @@ export function createPresetSwitch(deps) {
     },
     /** The preset being prepared, or null. */
     pending: () => (job ? job.preset : null),
+    /**
+     * How far the preparation is, 0..1 (null with nothing preparing): the share of the first pass's
+     * units run (a unit runs only once the program before it has linked) up to 0.9, a later pass
+     * the rest. Never goes back.
+     */
+    progress() {
+      const j = job;
+      if (!j) return null;
+      const share = j.total > 0 ? j.ran / j.total : 1;
+      const now = j.passes <= 1 ? 0.9 * share : 0.9 + 0.1 * share;
+      j.progress = Math.max(j.progress || 0, Math.min(0.99, now));
+      return j.progress;
+    },
     /** Put the preset being prepared in force now (a lost context: everything compiles again anyway). */
     flush() {
       const j = job;

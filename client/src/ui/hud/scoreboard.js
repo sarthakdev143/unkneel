@@ -202,6 +202,18 @@ export function createScoreboard(hud) {
       next = S.now + REFRESH_MS;
       refresh(S);
     },
+    /**
+     * Lay the board out once, hidden (the HUD calls it at match start, behind the loading screen):
+     * the first hold of the key only shows it (its first style and layout cost up to 64 ms there).
+     */
+    warm() {
+      if (held) return;
+      el.style.visibility = 'hidden';
+      setOn(true);
+      void el.offsetWidth;
+      setOn(false);
+      el.style.visibility = '';
+    },
     hidden() {
       held = false;
       setOn(false);

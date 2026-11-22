@@ -325,3 +325,93 @@ test('compileAside: light uniforms written in place into a shader material\'s sh
   });
   assert.equal(shared.spotLights.value, real, 'the sharer draws its program with the real lights (a shorter array threw)');
 });
+
+test('preset switch: progress is real (the share of units run), only goes up, stays under 1 until the preset is in force, and is null with nothing preparing', async () => {
+  const r = rig({ count: 8, frames: 2 });
+  assert.equal(r.sw.progress(), null);
+  r.sw.request('ultra', false);
+  assert.equal(r.sw.progress(), 0, 'nothing run in the asking task');
+  const seen = [];
+  while (r.commits.length === 0 && seen.length < 300) {
+    await r.frame();
+    const p = r.sw.progress();
+    if (p !== null) seen.push(p);
+  }
+  assert.ok(seen.length > 4, 'many steps');
+  for (let i = 1; i < seen.length; i++) assert.ok(seen[i] >= seen[i - 1], `never back (${seen[i - 1]} -> ${seen[i]})`);
+  assert.ok(seen.every((p) => p >= 0 && p < 1));
+  assert.ok(seen.some((p) => p > 0.3 && p < 0.9), 'it moves through the first pass');
+  assert.ok(seen.at(-1) >= 0.9, 'the last pass reads 90 % and up');
+  assert.equal(r.sw.progress(), null, 'in force: nothing preparing');
+});
+
+test('program queue: each linked program gets its first use once, at the start of a step (before the next compile); hold runs no unit for a few steps', async () => {
+  const clock = fakeClock();
+  const warmed = [];
+  const q = createProgramQueue({ now: clock.now, warm: (p) => warmed.push(p) });
+  const { list, programs } = units(3, { clock, frames: 2, step: { n: 0 } });
+  let done = null;
+  q.run(list).then((ok) => (done = ok));
+  for (let i = 0; i < 30 && done === null; i++) {
+    q.step();
+    for (const p of warmed) assert.ok(p.linked, 'never before it has linked');
+    await flush();
+  }
+  assert.deepEqual(warmed, programs, 'every program, once, in link order');
+
+  let ran = 0;
+  q.run([() => (ran++, [])]);
+  q.hold(2);
+  q.step();
+  q.step();
+  assert.equal(ran, 0, 'held');
+  q.step();
+  assert.equal(ran, 1, 'then it runs');
+});
+
+test('program queue: a unit\'s after work (the warm draw) runs once its programs have linked, one a step, and the run waits for it', async () => {
+  const clock = fakeClock();
+  const q = createProgramQueue({ now: clock.now, budgetMs: 100 });
+  const log = [];
+  const unit = (name, frames) => () => {
+    const made = frames === null ? [] : [fakeProgram(frames)];
+    made.after = () => log.push(`${name}${made.every((p) => p.linked) ? '' : ':early'}`);
+    return made;
+  };
+  let done = null;
+  q.run([unit('a', 3), unit('cached', null), unit('b', 1)]).then((ok) => (done = ok));
+  let steps = 0;
+  while (done === null && steps < 50) {
+    const before = log.length;
+    q.step();
+    assert.ok(log.length - before <= 1, 'one after a step');
+    steps += 1;
+    await flush();
+  }
+  assert.equal(done, true);
+  assert.deepEqual(log.slice().sort(), ['a', 'b', 'cached'], 'each once, never before its link');
+  const r = q.run([unit('c', 1000)]);
+  q.step();
+  r.cancel();
+  q.step();
+  assert.equal(q.busy(), false, 'a cancelled run leaves no after behind');
+});
+
+test('program queue: a run asked for first goes ahead of runs already waiting', async () => {
+  const clock = fakeClock();
+  const q = createProgramQueue({ now: clock.now, budgetMs: 100 });
+  const order = [];
+  q.run([() => (order.push('warm-up 1'), []), () => (order.push('warm-up 2'), [])]);
+  q.run([() => (order.push('preset'), [])], { first: true });
+  q.step();
+  assert.equal(order[0], 'preset');
+});
+
+test('preset switch: the picked preset is prepared ahead of background warm-ups already queued', async () => {
+  const r = rig({ count: 2, frames: 1 });
+  const order = [];
+  r.queue.run(Array.from({ length: 5 }, (_, i) => () => (order.push(`warm-up ${i}`), [])));
+  r.sw.request('ultra', false);
+  r.queue.step();
+  assert.ok(!order.includes('warm-up 0'), `the preset's units run first (${order})`);
+});

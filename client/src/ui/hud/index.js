@@ -342,6 +342,8 @@ export function createHud() {
       setBehind(false);
       resetAll();
       sizeDirty = true;
+      // Behind the loading screen: the first hold of the scoreboard key only shows it.
+      named.scoreboard?.warm?.();
     },
     update,
     onMatchEnd() {

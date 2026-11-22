@@ -39,6 +39,8 @@ const DPR_POLL_SECONDS = 1;
 /** Auto quality: a preset whose frames stay above this at the lowest pixel ratio for PRESET_STEP_SECONDS steps down. */
 const PRESET_STEP_MS = 24;
 const PRESET_STEP_SECONDS = 4;
+/** Steps of the program queue that run no unit after a preset goes in (its first frames). */
+const SWITCH_HOLD_STEPS = 30;
 /** Without a frame for this long, a timer steps the program queue (pump). */
 const PUMP_AFTER_MS = 1000;
 /**
@@ -150,6 +152,12 @@ export function createEngine() {
   const programs = createProgramQueue({
     alive: (p) => !!renderer && renderer.info.programs.includes(p),
     report: (err) => ctx?.debug?.reportError?.('engine.precompile', err),
+    // A program's first use (three reads its logs and uniform table) as soon as it has linked, so
+    // the frame that switches presets makes no synchronous call into a busy GPU process.
+    warm: (p) => {
+      p.getUniforms?.();
+      p.getAttributes?.();
+    },
   });
   /** When a frame last stepped the queue (update). */
   let lastStep = -Infinity;
@@ -343,6 +351,9 @@ export function createEngine() {
       presetName = name;
       auto = isAuto;
       applyQuality(true);
+      // The warm-ups QUALITY_CHANGED queues (camo, the soldier) wait out the switch's first frames:
+      // a link starting now would stall the GPU process those frames need.
+      programs.hold(SWITCH_HOLD_STEPS);
     },
     report: (err) => ctx?.debug?.reportError?.('engine.setQuality', err),
   });
@@ -373,20 +384,87 @@ export function createEngine() {
   const keepPrograms = (root, compile) => compileAside(renderer.properties, root, compile);
 
   /** A unit of the program queue: `compile` under the hooks of `preset` (null: the one in force); the programs it made. */
-  function unit(preset, compile) {
+  function unit(preset, compile, after = null) {
+    const withHooks = (fn) => {
+      const hooks = preset ? [...presetHooks] : [];
+      for (const h of hooks) h.enter?.(preset);
+      try {
+        fn();
+      } finally {
+        for (const h of hooks) h.exit?.();
+      }
+    };
     return () => {
       if (!renderer || contextLost) return [];
       const list = renderer.info.programs;
       const before = list.length;
-      const hooks = preset ? [...presetHooks] : [];
-      for (const h of hooks) h.enter?.(preset);
-      try {
-        compile();
-      } finally {
-        for (const h of hooks) h.exit?.();
-      }
-      return list.slice(before);
+      withHooks(compile);
+      const made = list.slice(before);
+      // Once linked: the warm draw, under the same hooks (the program key must be the same).
+      if (after) made.after = () => renderer && !contextLost && withHooks(after);
+      return made;
     };
+  }
+
+  /** Tiny targets in the formats the frame draws into: the scene target's, and the shadow map's. */
+  let warmTargets = null;
+  function warmTarget(kind) {
+    if (!warmTargets) {
+      const sceneT = post.sceneTarget;
+      const scenes = new THREE.WebGLRenderTarget(4, 4, { type: sceneT.texture.type, colorSpace: sceneT.texture.colorSpace, depthBuffer: true, stencilBuffer: false, generateMipmaps: false });
+      scenes.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
+      const shadows = new THREE.WebGLRenderTarget(4, 4);
+      shadows.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
+      shadows.depthTexture.format = THREE.DepthFormat;
+      shadows.depthTexture.compareFunction = THREE.LessEqualCompare;
+      warmTargets = { scene: scenes, shadow: shadows };
+    }
+    return warmTargets[kind];
+  }
+
+  /**
+   * Draw `o` once with `material` into a tiny target of the frame's format, under `lightScene`'s
+   * lights. A linked program is not yet everything a draw needs: the GPU process builds more on the
+   * first draw of a program with a vertex layout and an output format (ANGLE's D3D11 shader variants
+   * on an Intel HD 4000), and the frame that switched presets spent 0.6-1.7 s there with the main
+   * thread idle. Drawn here, ahead, one a frame, the switch draws nothing for the first time.
+   */
+  function warmDraw(o, material, lightScene, cam, kind) {
+    if (!renderer || contextLost || !o.geometry || !material) return;
+    const previous = renderer.getRenderTarget();
+    const shadowDue = renderer.shadowMap.needsUpdate;
+    renderer.shadowMap.needsUpdate = false;
+    lightScene.onAfterRender = (r, s, c) => {
+      o.modelViewMatrix.multiplyMatrices(c.matrixWorldInverse, o.matrixWorld);
+      o.normalMatrix.getNormalMatrix(o.modelViewMatrix);
+      r.renderBufferDirect(c, s, o.geometry, material, o, null);
+    };
+    try {
+      renderer.setRenderTarget(warmTarget(kind));
+      renderer.render(lightScene, cam);
+    } finally {
+      lightScene.onAfterRender = noop;
+      renderer.setRenderTarget(previous);
+      renderer.shadowMap.needsUpdate = shadowDue;
+    }
+  }
+
+  /** Dress the shadow pass's depth material for `material` (WebGLShadowMap's getDepthMaterial). */
+  function dressTwin(o, material) {
+    if (!depthTwin) depthTwin = new THREE.MeshDepthMaterial();
+    const twin = o.customDepthMaterial || depthTwin;
+    twin.side = material.shadowSide ?? SHADOW_SIDE[material.side] ?? THREE.BackSide;
+    twin.alphaMap = material.alphaMap;
+    twin.alphaTest = material.alphaToCoverage === true ? 0.5 : material.alphaTest;
+    twin.map = material.map;
+    twin.displacementMap = material.displacementMap;
+    twin.displacementScale = material.displacementScale;
+    twin.displacementBias = material.displacementBias;
+    twin.clipShadows = material.clipShadows;
+    twin.clippingPlanes = material.clippingPlanes;
+    twin.clipIntersection = material.clipIntersection;
+    twin.wireframe = material.wireframe;
+    return twin;
   }
 
   /**
@@ -396,30 +474,27 @@ export function createEngine() {
    * the pass will use.
    */
   function shadowUnit(preset, o, material, cam, lightScene, root) {
-    return unit(preset, () => {
-      // Gone from the scene since the pass was planned (a corpse, an effect): its material may be disposed.
-      if (preset && !inScene(o, root)) return;
-      if (!depthTwin) depthTwin = new THREE.MeshDepthMaterial();
-      const twin = o.customDepthMaterial || depthTwin;
-      twin.side = material.shadowSide ?? SHADOW_SIDE[material.side] ?? THREE.BackSide;
-      twin.alphaMap = material.alphaMap;
-      twin.alphaTest = material.alphaToCoverage === true ? 0.5 : material.alphaTest;
-      twin.map = material.map;
-      twin.displacementMap = material.displacementMap;
-      twin.displacementScale = material.displacementScale;
-      twin.displacementBias = material.displacementBias;
-      twin.clipShadows = material.clipShadows;
-      twin.clippingPlanes = material.clippingPlanes;
-      twin.clipIntersection = material.clipIntersection;
-      twin.wireframe = material.wireframe;
+    const withTwin = (fn) => {
+      const twin = dressTwin(o, material);
       const own = o.material;
       o.material = twin;
       try {
-        keepPrograms(o, () => compileInto(o, cam, lightScene));
+        keepPrograms(o, () => fn(twin));
       } finally {
         o.material = own;
       }
-    });
+    };
+    return unit(
+      preset,
+      () => {
+        // Gone from the scene since the pass was planned (a corpse, an effect): its material may be disposed.
+        if (preset && !inScene(o, root)) return;
+        withTwin(() => compileInto(o, cam, lightScene));
+      },
+      () => {
+        if (inScene(o, root)) withTwin((twin) => warmDraw(o, twin, lightScene, cam, 'shadow'));
+      },
+    );
   }
 
   /**
@@ -435,10 +510,19 @@ export function createEngine() {
       if (!seen.has(key)) {
         seen.add(key);
         list.push(
-          unit(preset, () => {
-            if (!preset) compileInto(o, cam, lightScene);
-            else if (inScene(o, root)) keepPrograms(o, () => compileInto(o, cam, lightScene));
-          }),
+          unit(
+            preset,
+            () => {
+              if (!preset) compileInto(o, cam, lightScene);
+              else if (inScene(o, root)) keepPrograms(o, () => compileInto(o, cam, lightScene));
+            },
+            // A preset's (or a match's) program is also drawn once ahead (warmDraw).
+            preset
+              ? () => {
+                  if (inScene(o, root)) keepPrograms(o, () => materials.forEach((m) => warmDraw(o, m, lightScene, cam, 'scene')));
+                }
+              : null,
+          ),
         );
       }
       // The shadow pass's programs, for a preset being prepared: only the world casts (the sun; the
@@ -475,6 +559,34 @@ export function createEngine() {
     addUnits(viewScene, viewCamera, view, name, list, new Set());
     if (lensPass && lensDepthFirstCandidate(name, gpuName)) list.push(unit(name, () => keepPrograms(lensPass.depthKinds, () => lensPass.compileDepth(world))));
     for (const pass of post.prepare(params)) list.push(unit(name, () => post.compileNow(pass.materials, pass.target)));
+    // The post passes the preset draws, drawn once (their first-draw variants), after the SMAA compile above has linked.
+    list.push(
+      unit(name, noop, () => {
+        const previous = renderer.getRenderTarget();
+        try {
+          post.warmPasses(params, d, warmTarget('scene'));
+        } finally {
+          renderer.setRenderTarget(previous);
+        }
+      }),
+    );
+    // What the preset draws into, allocated now, one target a unit: the switch frame allocates nothing.
+    // Allocated and cleared once (the driver commits memory on first use, not on allocation).
+    const touch = (target) => {
+      if (!target || !renderer || contextLost) return;
+      const previous = renderer.getRenderTarget();
+      renderer.initRenderTarget(target);
+      renderer.setRenderTarget(target);
+      renderer.clear(true, true, false);
+      renderer.setRenderTarget(previous);
+    };
+    list.push(() => {
+      if (renderer && !contextLost) touch(shadowRig.prepare(params.shadowMapSize, renderer));
+      return [];
+    });
+    const { targets, textures } = post.prepareTargets(params, d);
+    for (const target of targets) list.push(() => (touch(target), []));
+    for (const tex of textures) list.push(() => (renderer && !contextLost && renderer.initTexture(tex), []));
     return list;
   }
 
@@ -661,13 +773,26 @@ export function createEngine() {
     },
     screenFx: fx.api,
     setQuality,
-    getQuality: () => ({ preset: presetName, auto, pixelRatio, params: QUALITY[presetName], pending: presets.pending() }),
+    getQuality: () => ({ preset: presetName, auto, pixelRatio, params: QUALITY[presetName], pending: presets.pending(), progress: presets.progress() }),
     /**
      * Run `hook.enter(preset)` before and `hook.exit()` after each compile of a preset being prepared
      * (CONTRACT 9.4): a module whose materials the preset changes (the camo shader on low) shows them
      * as that preset will. Returns the function that removes it.
      * @param {{enter?: (preset: string) => void, exit?: () => void}} hook
      */
+    /**
+     * Compile, link and draw once every program both scenes draw with under the preset in force,
+     * through the program queue (any number linking behind the loading screen). The app awaits it
+     * behind the loading screen before MATCH_READY (CONTRACT 7.1), so the match's first frame links
+     * and builds nothing. Resolves when done (false if the queue was reset: a lost context).
+     * @returns {Promise<boolean>}
+     */
+    prepareScenes() {
+      if (!renderer || contextLost) return Promise.resolve(false);
+      const done = programs.run(planPreset(presetName));
+      pump();
+      return done;
+    },
     addPresetHook(hook) {
       if (!hook) return noop;
       presetHooks.add(hook);
@@ -910,6 +1035,8 @@ export function createEngine() {
       programs.reset();
       depthTwin?.dispose();
       depthTwin = null;
+      if (warmTargets) for (const t of Object.values(warmTargets)) t.dispose();
+      warmTargets = null;
       for (const off of offs) off();
       offs.length = 0;
       preview?.dispose();

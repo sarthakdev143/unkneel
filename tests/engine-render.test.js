@@ -412,10 +412,10 @@ test('createEngine exposes every member of CONTRACT 9.4 before init', () => {
   for (const name of ['pulseDamage', 'setDamage', 'setDesaturation', 'flash', 'shock', 'setBlur', 'reset']) assert.equal(typeof engine.screenFx[name], 'function', `screenFx.${name}`);
   assert.deepEqual(Object.keys(engine.getStats()), ['drawCalls', 'triangles', 'shadowCalls', 'shadowTriangles', 'textures', 'geometries', 'programs', 'pixelRatio', 'lensCalls', 'lensTriangles']);
   const quality = engine.getQuality();
-  assert.deepEqual(Object.keys(quality), ['preset', 'auto', 'pixelRatio', 'params', 'pending']);
+  assert.deepEqual(Object.keys(quality), ['preset', 'auto', 'pixelRatio', 'params', 'pending', 'progress']);
   // Before init (no renderer, no frame drawn) a preset goes in at once: nothing is being prepared.
   engine.setQuality('ultra');
-  assert.deepEqual([engine.getQuality().preset, engine.getQuality().auto, engine.getQuality().pending], ['ultra', false, null]);
+  assert.deepEqual([engine.getQuality().preset, engine.getQuality().auto, engine.getQuality().pending, engine.getQuality().progress], ['ultra', false, null, null]);
   engine.setQuality('auto');
   assert.deepEqual([engine.getQuality().auto, engine.getQuality().pending], [true, null]);
   const off = engine.addPresetHook({ enter() {}, exit() {} });
@@ -885,4 +885,35 @@ test('fill-bound evidence: auto, the governor holding the ratio below its cap, n
 
 test('scope lens: depth first on the full-resolution presets only', () => {
   assert.deepEqual(Object.fromEntries(Object.entries(DETAIL).map(([k, v]) => [k, v.lensDepthFirst])), { low: false, medium: false, high: true, ultra: true });
+});
+
+test('switch staging: the shadow map of the next size is allocated ahead and swapped in; the post targets a preset draws into are listed for allocation', () => {
+  const inits = [];
+  const renderer = { initRenderTarget: (t) => inits.push(t), state: { buffers: { depth: { getReversed: () => false } } } };
+  const rig = createShadowRig();
+  rig.setQuality(1024, 1);
+  const old = { width: 1024, disposed: 0, dispose() { this.disposed++; }, depthTexture: { dispose() {} } };
+  rig.sun.shadow.map = old;
+  rig.prepare(1024, renderer);
+  assert.equal(inits.length, 0, 'the size in force: nothing to make');
+  rig.prepare(4096, renderer);
+  assert.equal(inits.length, 1, 'allocated ahead');
+  const made = inits[0];
+  assert.deepEqual([made.width, made.height, made.depthTexture.isDepthTexture, made.depthTexture.compareFunction], [4096, 4096, true, THREE.LessEqualCompare], 'three\'s own PCF shadow target');
+  rig.prepare(4096, renderer);
+  assert.equal(inits.length, 1, 'once');
+  rig.setQuality(4096, 1);
+  assert.equal(rig.sun.shadow.map, made, 'the switch swaps it in: nothing allocated on its frame');
+  assert.equal(old.disposed, 1, 'the old map goes');
+  rig.setQuality(2048, 1.3);
+  assert.equal(rig.sun.shadow.map, null, 'a size never prepared is made by three on first use, as before');
+  rig.dispose();
+
+  // Without float buffers (Node): no AO or bloom, so the SMAA input alone for high.
+  const post = createPost({ extensions: { has: () => false } });
+  post.configure(QUALITY.low, DETAIL.low);
+  assert.deepEqual(post.prepareTargets(QUALITY.low, DETAIL.low).targets.length, 0, 'low draws into nothing new');
+  const high = post.prepareTargets(QUALITY.high, DETAIL.high);
+  assert.equal(high.targets.length, 1, 'the SMAA input');
+  post.dispose();
 });

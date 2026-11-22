@@ -148,6 +148,20 @@ export function createPost(renderer) {
     return m;
   }
 
+  /** The chain a preset and its detail draw. */
+  function cfgOf(params, detail) {
+    return {
+      ao: hdr && !!params.ao && detail.aoSlices > 0,
+      bloom: hdr && !!params.bloom && detail.bloomMips > 0,
+      smaa: params.aa === 'smaa',
+      fxaa: params.aa === 'fxaa' && detail.fxaa !== false,
+      grain: !!params.grain,
+      bloomMips: Math.min(MAX_BLOOM_MIPS, Math.max(2, detail.bloomMips | 0)),
+      aoSlices: Math.max(1, detail.aoSlices | 0),
+      aoSteps: Math.max(2, detail.aoSteps | 0),
+    };
+  }
+
   function getFinalMaterial(c) {
     // FXAA unless SMAA runs after this pass or the preset turns it off (DETAIL.fxaa false).
     const fxaa = !c.smaa && c.fxaa !== false;
@@ -222,16 +236,7 @@ export function createPost(renderer) {
      */
     configure(params, detail) {
       u.uNoise.value.z = Number.isFinite(detail.grainAmount) ? Math.max(0, detail.grainAmount) : GRAIN_AMOUNT;
-      const next = {
-        ao: hdr && !!params.ao && detail.aoSlices > 0,
-        bloom: hdr && !!params.bloom && detail.bloomMips > 0,
-        smaa: params.aa === 'smaa',
-        fxaa: params.aa === 'fxaa' && detail.fxaa !== false,
-        grain: !!params.grain,
-        bloomMips: Math.min(MAX_BLOOM_MIPS, Math.max(2, detail.bloomMips | 0)),
-        aoSlices: Math.max(1, detail.aoSlices | 0),
-        aoSteps: Math.max(2, detail.aoSteps | 0),
-      };
+      const next = cfgOf(params, detail);
       // Free what the new preset no longer draws into (targets re-allocate on first use).
       if (cfg.ao && !next.ao) {
         ao.dispose();
@@ -267,6 +272,55 @@ export function createPost(renderer) {
         { materials: [smaa._materialEdges, smaa._materialWeights], target: smaa._edgesRT },
         { materials: [smaa._materialBlend], target: null },
       ];
+    },
+
+    /**
+     * The render targets and textures `params` will draw into that may not be allocated yet (three
+     * allocates on first use, in the frame that switches): GTAO's two, the bloom levels, the SMAA
+     * input and SMAA's own targets and lookup textures. For the engine to allocate ahead of a preset
+     * change (CONTRACT 9.4); call after prepare() (it makes the SMAA pass).
+     * @param {import('../../../shared/types.js').QualityParams} params
+     * @param {{bloomMips: number, aoSlices: number}} detail
+     * @returns {{targets: THREE.WebGLRenderTarget[], textures: THREE.Texture[]}}
+     */
+    prepareTargets(params, detail) {
+      const targets = [];
+      const textures = [];
+      if (hdr && params.ao && detail.aoSlices > 0) targets.push(ao, aoBlur);
+      if (hdr && params.bloom && detail.bloomMips > 0) targets.push(...bloomMips.slice(0, Math.min(MAX_BLOOM_MIPS, Math.max(2, detail.bloomMips | 0))));
+      if (params.aa === 'smaa') {
+        targets.push(ldr);
+        if (smaa) {
+          targets.push(smaa._edgesRT, smaa._weightsRT);
+          for (const tex of [smaa._areaTexture, smaa._searchTexture]) if (tex?.image?.complete) textures.push(tex);
+        }
+      }
+      return { targets, textures };
+    },
+
+    /**
+     * Draw each pass `params` will draw once into `target` (a tiny target of a float format), ahead
+     * of a preset change: the GPU process builds a program's first-draw variants there, not in the
+     * frame that switches (the passes are compiled at init but a preset's own are first drawn then).
+     * @returns {number} passes drawn
+     */
+    warmPasses(params, detail, target) {
+      const c = cfgOf(params, detail);
+      const list = [getFinalMaterial(c)];
+      if (c.ao) list.push(getAoMaterial(c.aoSlices, c.aoSteps), aoBlurMaterial);
+      if (c.bloom) list.push(downMaterial, upMaterial);
+      for (const m of list) fullscreen.draw(m, target);
+      if (c.smaa && smaa) {
+        const quad = smaa._fsQuad;
+        const own = quad.material;
+        renderer.setRenderTarget(target);
+        for (const m of [smaa._materialEdges, smaa._materialWeights, smaa._materialBlend]) {
+          quad.material = m;
+          quad.render(renderer);
+        }
+        quad.material = own;
+      }
+      return list.length;
     },
 
     /** Compile `materials` for `target` now, not waited for (a unit of the engine's program queue). */

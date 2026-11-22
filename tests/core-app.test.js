@@ -446,3 +446,23 @@ test('match flow: a room that is playing (Quick Play, a code joined in progress)
   assert.equal(c.app.getState(), 'menu');
   assert.equal(c.env.urls.at(-1), '/');
 });
+
+test('a match load waits for the engine to prepare the scenes behind the loading screen before MATCH_READY', async () => {
+  const h = await harness();
+  let finish = null;
+  const order = [];
+  h.fakes.engine.prepareScenes = () => {
+    order.push(`prepare after ${h.calls.filter((c) => c.includes('.start')).length} starts`);
+    return new Promise((r) => (finish = r));
+  };
+  h.ctx.events.on(EV.MATCH_READY, () => order.push('ready'));
+  h.state.room = { code: 'ABCDE' };
+  h.emit(EV.ROOM_JOINED, { room: h.state.room, you: 1 });
+  await h.incoming(5);
+  assert.deepEqual(order, ['prepare after 5 starts'], 'after every onMatchStart, and MATCH_READY waits');
+  assert.equal(h.app.getState(), 'loading', 'the loading screen stays up');
+  finish(true);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(order, ['prepare after 5 starts', 'ready']);
+  assert.equal(h.app.getState(), 'preround');
+});

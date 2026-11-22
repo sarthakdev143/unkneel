@@ -82,6 +82,8 @@ const FRAME_STEPS = [
 /** While the page is hidden only the simulation side runs. */
 const HIDDEN_STEPS = 1;
 const HIDDEN_INTERVAL_MS = 100;
+/** The match warm-up behind the loading screen (engine.prepareScenes) is given this long at most. */
+export const MATCH_WARM_MAX_MS = 8000;
 const ERROR_REPORT_INTERVAL_MS = 1000;
 /** A frame hook that has thrown this many frames in a row is switched off. */
 const DISABLE_AFTER_FAILURES = 240;
@@ -339,6 +341,11 @@ export function createApp(options = {}) {
     matchStarted = true;
     const live = ctx.game.getMatch();
     forEachSubsystem('onMatchStart', [live, mapDef]);
+    if (stale()) return;
+    // Every program the match draws with, compiled, linked and drawn once behind the loading screen:
+    // its first frame builds no shader (0.8-1.2 s on an Intel HD 4000 before). Never longer than
+    // MATCH_WARM_MAX_MS: a stuck GPU must not strand the loading screen.
+    await Promise.race([Promise.resolve(ctx.engine?.prepareScenes?.()).catch(() => false), new Promise((r) => setTimeout(r, MATCH_WARM_MAX_MS))]);
     if (stale()) return;
     events.emit(EV.MATCH_READY, { match: live, mapDef });
   }

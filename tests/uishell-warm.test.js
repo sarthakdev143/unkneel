@@ -58,6 +58,7 @@ test('the shell warms the Pause behind the loading screen of the first match, on
   const src = readFileSync(new URL('../client/src/ui/shell/index.js', import.meta.url), 'utf8');
   assert.match(src, /import \{ warmLayout \} from '\.\/warm\.js';/);
   assert.match(src, /if \(p\.state === 'loading' \|\| p\.state === 'preround'\) prewarmPause\(\);/, 'on the way into a match');
-  assert.match(src, /warmLayout\(getPanelView\('pause'\)\.el, panelHost\)/, 'the Pause itself, in the panel host');
+  assert.match(src, /for \(const name of \['pause', 'loadout'\]\)/, 'the Pause and the Loadout board');
+  assert.match(src, /warmLayout\(getPanelView\(name\)\.el, panelHost\)/, 'each in the panel host');
   assert.match(src, /if \(pauseWarm \|\| !panelHost\) return;\s*pauseWarm = true;/, 'once a session');
 });
