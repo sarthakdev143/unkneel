@@ -71,11 +71,17 @@ function driver(page) {
   const phase = () => page.evaluate(() => document.querySelector('.sh-post')?.dataset.phase);
   // v4, the Clean Debrief: everything at once, PLAY AGAIN focused from the first frame, the XP filling.
   check('Debrief: the buttons are up at once, PLAY AGAIN has the focus', (await d.shown('.sh-post__menu .sh-post__again')) && (await d.active()) === 'Play again', `${await phase()} / ${await d.active()}`);
-  await sleep(600);
+  await sleep(900);
   check('Debrief: the XP fills', (await phase()) === 'xp', await phase());
   await d.press('KeyX');
   await sleep(300);
   check('Debrief: a fresh key skips the XP to the end', (await phase()) === 'rest', await phase());
+  // ux-3: past the recap's 0.6 s guard the same key ends the recap onto the scoreboard; B closes it onto
+  // SCOREBOARD, and Up goes back to PLAY AGAIN for the walk below.
+  check('Debrief: the same key ends the recap onto the scoreboard', await d.shown('.sh-post__board'), '');
+  await d.pad('Escape');
+  check('PAD: B closes it onto SCOREBOARD', !(await d.shown('.sh-post__board')) && (await d.active()) === 'Scoreboard', await d.active());
+  await d.pad('ArrowUp');
   await sleep(500);
   const walk = [];
   for (let i = 0; i < 3; i++) {

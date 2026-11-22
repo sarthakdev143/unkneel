@@ -316,8 +316,9 @@
    green or red), the track under them. */
 .sh-bar {
   display: grid;
-  grid-template-columns: calc(78 * var(--u)) minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr);
   grid-template-areas: 'label num' 'track track';
+  column-gap: calc(12 * var(--u));
   align-items: baseline;
   row-gap: calc(5 * var(--u));
 }
@@ -1153,7 +1154,7 @@
     row-gap: calc(7 * var(--u));
   }
   .sh-bar {
-    grid-template-columns: calc(64 * var(--u)) minmax(0, 1fr);
+    column-gap: calc(8 * var(--u));
   }
   .sh-arsenal__detailsbtn {
     grid-column: 1;

@@ -227,6 +227,26 @@ test('recap: the buttons work from the first frame; SCOREBOARD or the XP bar mid
     dom.press('Enter');
     assert.deepEqual(sent, [[EV.UI_PLAY_AGAIN, { name: 'Vik' }]], 'Enter after the guard, mid-recap');
   });
+  // The keys: Enter on SCOREBOARD or the XP bar mid-recap is that button's press (never a skip that
+  // opens the board and then a press that shuts it again).
+  await withPost({}, ({ q, screen, run, dom }) => {
+    q('.sh-post__boardbtn').focus();
+    run(1500);
+    dom.press('Enter');
+    assert.equal(screen.recap(), 'done');
+    assert.equal(shown(q('.sh-post__board')), true, 'Enter on SCOREBOARD opens the scoreboard');
+    assert.equal(q('.sh-post__boardbtn').getAttribute('aria-expanded'), 'true');
+    dom.press('Enter');
+    assert.equal(shown(q('.sh-post__board')), false, 'and a second Enter shuts it, as ever');
+  });
+  await withPost({}, ({ q, screen, run, dom }) => {
+    q('.sh-post__xp').focus();
+    run(1500);
+    dom.press('Enter');
+    assert.equal(screen.recap(), 'done');
+    assert.equal(shown(q('.sh-post__breakdown')), true, 'Enter on the XP bar opens the breakdown');
+    assert.equal(shown(q('.sh-post__board')), false);
+  });
 });
 
 test('recap: any fresh input skips it onto the scoreboard, but not in its first moments, never a held or a movement key', opts, async () => {
@@ -285,6 +305,16 @@ test('recap: reduced motion is the scoreboard at once, silently; a phone has no 
   await withPost({ rows: ROWS.filter((r) => r.id !== 1) }, ({ q, screen }) => {
     assert.equal(screen.recap(), 'done');
     assert.equal(shown(q('.sh-post__board')), true);
+  });
+});
+
+test('recap: a frame that jumps several beats (a hidden tab, a hitch) plays no burst of sounds; the next beats are heard again', opts, async () => {
+  await withPost({}, ({ run, sounds, q }) => {
+    run(4000, 4000);
+    assert.equal(ticks(sounds), 0, 'five stats passed in one frame: silence, not five ticks at once');
+    assert.equal([...q('.sh-post__recap').querySelectorAll('.sh-post__rstat.is-in')].length, 5, 'and every stat is up');
+    run(3000);
+    assert.equal(sounds.filter((x) => x === 'complete').length, 2, 'the honours after it, one chime each');
   });
 });
 

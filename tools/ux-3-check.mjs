@@ -233,6 +233,30 @@ try {
     const details = await page.evaluate(() => [...document.querySelectorAll('.sh-arsenal__detail')].map((r) => `${r.querySelector('dt').textContent}: ${r.querySelector('dd').textContent}`));
     check('loadout: DETAILS holds the rest (magazine, falloff, aim time, reload, recoil)', details.length === 5 && /Falloff: 30 → 22 by 60 m/.test(details.join('|')), details.join(' | '));
     await shot(page, 'loadout-details');
+    await press(page, '.sh-arsenal__detailsbtn');
+    // Shorter windows: a 1366 x 768 laptop's Chrome has about 650 px inside; a phone on its side and upright.
+    for (const [w, hgt] of [[1366, 650], [844, 390], [390, 844]]) {
+      await page.setViewportSize({ width: w, height: hgt });
+      await sleep(700);
+      const fit = await page.evaluate(() => {
+        const box = (s) => document.querySelector(s)?.getBoundingClientRect();
+        const bars = [...document.querySelectorAll('.sh-bar')].map((b) => {
+          const v = b.querySelector('.sh-bar__value').getBoundingClientRect();
+          const l = b.querySelector('.sh-bar__label').getBoundingClientRect();
+          return { text: b.querySelector('.sh-bar__value').textContent, w: v.width, clash: v.left < l.right - 1 && v.top < l.bottom && v.bottom > l.top, inside: v.right <= innerWidth + 0.5 };
+        });
+        const info = box('.sh-arsenal__detailsbtn');
+        const picks = box('.sh-arsenal__picks');
+        const head = box('.sh-arsenal__head');
+        const name = box('.sh-arsenal__name');
+        // Side by side (the phone held sideways) the picks are another column: no overlap to look for.
+        const below = picks && info && picks.left < info.right && picks.right > info.left;
+        return { bars, overlapPicks: !!below && info.bottom > picks.top + 1, overlapHead: !!(head && name) && name.top < head.bottom - 1 };
+      });
+      const ok = fit.bars.every((b) => b.w > 0 && !b.clash && b.inside) && !fit.overlapPicks && !fit.overlapHead;
+      check(`loadout ${w} x ${hgt}: the numbers fit beside their labels, nothing overlaps the head or the picks`, ok, JSON.stringify({ bars: fit.bars.filter((b) => !(b.w > 0 && !b.clash && b.inside)).map((b) => b.text), overlapPicks: fit.overlapPicks, overlapHead: fit.overlapHead }));
+      await shot(page, `loadout-${w}x${hgt}`);
+    }
     await page.context().close();
   }
 

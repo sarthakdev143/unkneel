@@ -382,7 +382,10 @@ export function createPostmatchScreen(ctx, shell) {
       }
     }
     if (!seek && t > recapLast) {
-      for (const id of recapSounds(plan, recapLast, t)) shell.sound(id);
+      // One beat a frame is heard; a frame that jumped several (a hidden tab, a long hitch) or landed on
+      // the end plays nothing, never a burst.
+      const ids = recapSounds(plan, recapLast, t);
+      if (ids.length === 1 && s.phase !== 'done') shell.sound(ids[0]);
       recapLast = t;
     }
     const out = s.phase !== 'play';
@@ -642,7 +645,13 @@ export function createPostmatchScreen(ctx, shell) {
   const onKey = (e) => {
     // Keys typed into a field (the chat, a panel) are not skips.
     if (!el.isConnected || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-    if (gate.allow(e, performance.now(), moveCodes)) skipAll();
+    if (!gate.allow(e, performance.now(), moveCodes)) return;
+    // Enter or Space on one of this screen's buttons is that button's press (as a pointer's is, which
+    // never skips): it ends the recap its own way (SCOREBOARD opens the board, never a skip that opens
+    // it and then a press that shuts it). The XP still runs to its end.
+    const onButton = (e.key === 'Enter' || e.key === ' ') && e.target instanceof Element && !!e.target.closest('button') && el.contains(e.target);
+    if (onButton) skip();
+    else skipAll();
   };
   window.addEventListener('keydown', onKey);
   offs.push(() => window.removeEventListener('keydown', onKey));

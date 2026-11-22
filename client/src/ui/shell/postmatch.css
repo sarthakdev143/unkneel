@@ -1,9 +1,10 @@
 /* Post-match: the Clean Debrief (CONTRACT 9.12, v4 2026-11-21). The outcome's plate under a veil,
    one column on the left: the outcome, the score, three big numbers, one XP bar, at most one unlock
    line, a guest's sign-in line, then the buttons (the one filled button first, two tiles under it).
-   The scoreboard and the XP breakdown open on the right. Four sizes: the outcome (title 48), the
-   three numbers (the HUD's numeral size, 28), the buttons, the score and the XP (item 16), the
-   labels (label 12). Motion is transform and opacity; the whole sequence lasts at most 3 s. */
+   The scoreboard and the XP breakdown open on the right; before them the recap plays there for about
+   9 s, then turns into the scoreboard. Four sizes: the outcome (title 48), the three numbers and the
+   recap's kills (the HUD's numeral size, 28), the buttons, the score and the XP (item 16), the labels
+   (label 12). Motion is transform and opacity; the column's sequence lasts at most 3 s. */
 
 .sh-post {
   --sh-v-edge: calc(72 * var(--u));
