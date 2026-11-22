@@ -185,6 +185,23 @@ test('onboarding: the first Debrief says READY_LINE once, only for a counted fir
   assert.equal(onb.takeTrainingHint(), false, 'once');
 });
 
+test('onboarding: the Debrief line by result: a kill earns READY_LINE; none says the next match has other players and names Training', () => {
+  assert.equal(onb.readyLine(1), onb.READY_LINE);
+  assert.equal(onb.readyLine(onb.ROUGH_KILLS + 4), onb.READY_LINE);
+  assert.equal(onb.readyLine(0), onb.WARMUP_LINE);
+  assert.match(onb.WARMUP_LINE, /^Next match has other players\./);
+  assert.match(onb.WARMUP_LINE, /Training/);
+  assert.doesNotMatch(onb.WARMUP_LINE, /ready/i, 'no "you\'re ready" after a match without a kill');
+  assert.ok(onb.WARMUP_LINE.length <= onb.READY_LINE.length + 6, 'about as long as the line it stands in for (one line in the column)');
+});
+
+test('onboarding: a first match with no kill suggests Training on the Debrief, so Home does not suggest it again', () => {
+  onb.noteMatchStart(newProfile, { guided: true });
+  assert.equal(onb.firstDebrief({ counted: true }, 0), true);
+  assert.equal(onb.takeTrainingHint(), false, 'the Debrief already named Training');
+  assert.equal(onb.takeTrainingHint(), false);
+});
+
 test('onboarding: a good first match sets no Training line; a played profile\'s Debrief says nothing', () => {
   onb.noteMatchStart(newProfile, { guided: true });
   assert.equal(onb.firstDebrief({ counted: true }, onb.ROUGH_KILLS), true);

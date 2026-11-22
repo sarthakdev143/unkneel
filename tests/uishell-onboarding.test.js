@@ -133,6 +133,27 @@ test('debrief: the line waits for the progress and needs the match to have count
   }
 });
 
+test('debrief: a guided first match with no kill: one honest line naming Training, never "You\'re ready"; Home adds nothing', opts, () => {
+  const d = dom();
+  try {
+    onb.noteMatchStart(NEW, { guided: true });
+    const { screen } = postScreen({ kills: 0 });
+    d.doc.body.append(screen.el);
+    screen.show();
+    screen.update();
+    assert.equal(readyShown(screen), onb.WARMUP_LINE);
+    const el = find(screen.el, 'sh-post__ready');
+    assert.equal(el.tagName, 'P', 'a line, never a modal');
+    const menu = home();
+    d.doc.body.append(menu.el);
+    menu.show();
+    assert.equal(find(menu.el, 'sh-home__hint').classList.contains('is-hidden'), true, 'Training was suggested once already');
+    menu.dispose();
+  } finally {
+    d.restore();
+  }
+});
+
 function home() {
   const events = createEventBus();
   const ctx = {

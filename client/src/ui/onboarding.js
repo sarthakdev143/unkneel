@@ -3,11 +3,13 @@
 //     counted match yet (`profile.stats.matches` 0; the server gave it recruit bots only, 6.1). Its
 //     prompts (hud/guide.js) are taught once each: the actions done are kept here, and Pause's SKIP
 //     TIPS ends them for good;
-//   - the first Debrief of a counted guided match (the server says so: MatchInfo.guided): one line,
-//     READY_LINE. A first match the server could not make guided (MAX_GUIDED_ROOMS) still teaches, and
-//     its Debrief says nothing;
-//   - after a rough first match (fewer than ROUGH_KILLS kills): Home suggests Training once, one quiet
-//     line (TRAINING_LINE), never a modal;
+//   - the first Debrief of a counted guided match (the server says so: MatchInfo.guided): one line by
+//     its result (readyLine): READY_LINE after a kill, WARMUP_LINE (the next match has other players,
+//     Training warms up) after none. A first match the server could not make guided (MAX_GUIDED_ROOMS)
+//     still teaches, and its Debrief says nothing;
+//   - after a rough first match (fewer than ROUGH_KILLS kills, but one at least): Home suggests Training
+//     once, one quiet line (TRAINING_LINE), never a modal. After none the Debrief named Training already,
+//     and Home says nothing;
 //   - PLAY pulses once, the first time Home shows to a browser that has never loaded a match.
 // The server decides nothing here and is told nothing: the rating and the bots are its own (6.7).
 // Storage that is blocked keeps the state for this page only.
@@ -19,6 +21,8 @@ export const PULSE_KEY = 'unkneel.playPulsed';
 /** A first match with fewer kills than this was rough: Home suggests Training once. */
 export const ROUGH_KILLS = 3;
 export const READY_LINE = "You're ready. Matches now include other players.";
+/** The first Debrief's line after a guided match without a kill: honest, and a way to warm up. */
+export const WARMUP_LINE = 'Next match has other players. Warm up in Training.';
 export const TRAINING_LINE = 'Rough start? Training lets you try every gun, no pressure.';
 /** What TIPS_KEY holds once Pause's SKIP TIPS was pressed. */
 const SKIPPED = 'skip';
@@ -121,14 +125,18 @@ export function tipsActive() {
 /**
  * The Debrief of the match that just ended, once its progress is in: true (once ever) when it was
  * the guided first match (as the server said) and it counted. A rough one (fewer than ROUGH_KILLS kills) also sets the
- * Training line due for Home.
+ * Training line due for Home; one without a kill does not, its Debrief line (WARMUP_LINE) named Training already.
  * @param {{counted?: boolean}|null} progress @param {number} kills
  */
 export function firstDebrief(progress, kills) {
   if (!guidedMatch || !progress || !progress.counted || read(READY_KEY) === '1') return false;
   write(READY_KEY, '1');
-  if (kills < ROUGH_KILLS && read(TRAINING_KEY) === null) write(TRAINING_KEY, 'due');
+  if (kills < ROUGH_KILLS && read(TRAINING_KEY) === null) write(TRAINING_KEY, kills > 0 ? 'due' : 'shown');
   return true;
+}
+/** The first Debrief's one line for this many kills: READY_LINE once the player scored, WARMUP_LINE before. */
+export function readyLine(kills) {
+  return kills > 0 ? READY_LINE : WARMUP_LINE;
 }
 
 // ----------------------------------------------------------------- home ---

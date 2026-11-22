@@ -5,8 +5,9 @@
 //   - one XP bar: "+5,740 XP", the level emblem, "Details ›" (a press opens the breakdown); LEVEL UP
 //     once when the bar crosses a level;
 //   - at most one "Unlocked: …" line; for a guest where sign-in is set up, one line to sign in;
-//   - after a new player's guided first match (once it counted), one line: "You're ready. Matches now
-//     include other players." (ui/onboarding.js);
+//   - after a new player's guided first match (once it counted), one line by its result (ui/onboarding.js
+//     readyLine): "You're ready. Matches now include other players." after a kill, "Next match has other
+//     players. Warm up in Training." after none;
 //   - the buttons: PLAY AGAIN (the one filled button), SCOREBOARD, MAIN MENU; in a private room
 //     BACK TO ROOM, SCOREBOARD, LEAVE ROOM.
 // The scoreboard and the XP breakdown open on the right (one at a time; Esc closes). The whole
@@ -25,7 +26,7 @@ import { uiIcon } from './phosphor.js';
 import { outcomeOf, reasonLabel, modeName, formatClock, formatXp, nextUnlock, unlockLine, debriefScore, OUTCOME_PLATES } from './model.js';
 import { DEBRIEF, debriefSample, rewardsState, createAgainButton, createPlayAgainSender, againWords, factorNote, createSkipGate } from './rewardTimeline.js';
 import { mountGoogleButton } from './googleButton.js';
-import { firstDebrief, READY_LINE } from '../onboarding.js';
+import { firstDebrief, readyLine, READY_LINE } from '../onboarding.js';
 
 const BANNER = { victory: 'Victory', defeat: 'Defeat', draw: 'Draw' };
 /** The refusals of the main button (M1): it comes back with "Couldn't join" / "Couldn't go back". */
@@ -133,7 +134,7 @@ export function createPostmatchScreen(ctx, shell) {
   xp.addEventListener('click', () => toggleBreakdown());
   const unlock = h('p.sh-post__unlock');
   unlock.hidden = true;
-  /** The first Debrief of a counted guided match: one line, once ever. */
+  /** The first Debrief of a counted guided match: one line by its result, once ever. */
   const ready = h('p.sh-post__ready', { text: READY_LINE });
   ready.hidden = true;
   // A guest where sign-in is set up: one line (a button the keys and a pad reach) and Google's own.
@@ -445,7 +446,9 @@ export function createPostmatchScreen(ctx, shell) {
       if (progress !== fillFor && button.state !== 'sent') startFill(progress);
       if (!readyAsked) {
         readyAsked = true;
-        show(ready, firstDebrief(progress, myKills));
+        const first = firstDebrief(progress, myKills);
+        if (first) setText(ready, readyLine(myKills));
+        show(ready, first);
       }
     }
     show(xp, !!fillFor);

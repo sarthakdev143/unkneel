@@ -7,7 +7,7 @@
 // layer's dev override only when Chrome grants no pointer lock: a window without the focus) -> Pause
 // with SKIP TIPS -> a death for the Loadout prompt (dealt by this script through the server object
 // it owns, nothing a client can reach) -> the Scoreboard prompt -> the match ended (also from here)
-// -> the Debrief's ready line -> Home's Training line -> a second PLAY that is not guided.
+// -> the Debrief's line (by the kills) -> Home's Training line -> a second PLAY that is not guided.
 // Exits 1 on any failure.
 import { chromium } from 'playwright-core';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
@@ -18,6 +18,7 @@ import { startServer } from '../server/index.js';
 import { createAccountsFromEnv } from '../server/accounts/index.js';
 import { killPlayer } from '../server/scoring.js';
 import { PHASE, BUTTON } from '../shared/constants.js';
+import { readyLine } from '../client/src/ui/onboarding.js';
 
 const arg = (name, fallback) => {
   const at = process.argv.indexOf(`--${name}`);
@@ -279,8 +280,9 @@ try {
     return el && !el.hidden ? el.textContent : '';
   });
   await shot('debrief-ready-line');
-  check('Debrief: "You\'re ready. Matches now include other players."', ready === "You're ready. Matches now include other players.", ready);
   const kills = await page.evaluate(() => window.__bl.ctx.game.getResult().rows.find((r) => r.id === window.__bl.ctx.game.getLocalId())?.kills ?? -1);
+  // The line by the result (polish 2): "You're ready" after a kill, the honest warm-up line after none.
+  check(`Debrief: the line for ${kills} kill(s)`, ready === readyLine(kills), ready);
   const row = accounts.store.getByGuest(accounts.store.db.prepare('SELECT guest_id FROM profiles ORDER BY id DESC LIMIT 1').get().guest_id);
   check('the guided match counted and moved the hidden rating', row.matches === 1 && row.ratedMatches === 1 && row.rating !== 700, `rating ${row.rating.toFixed(0)}, rd ${row.ratingRd.toFixed(0)}`);
 
@@ -293,7 +295,8 @@ try {
     return el && !el.classList.contains('is-hidden') ? el.textContent : '';
   });
   await shot('home-training-line');
-  if (kills < 3) check('a rough first match: Home suggests Training in one quiet line', /Training/.test(hint), `${kills} kills: ${hint}`);
+  if (kills === 0) check('no kill: the Debrief named Training, Home says nothing more', hint === '', hint);
+  else if (kills < 3) check('a rough first match: Home suggests Training in one quiet line', /Training/.test(hint), `${kills} kills: ${hint}`);
   else check('a good first match: no Training line', hint === '', `${kills} kills`);
   check('no second pulse', !(await page.evaluate(() => document.querySelector('.sh-home__pulse')?.classList.contains('is-on'))));
 
