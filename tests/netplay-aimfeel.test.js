@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AIM_FEELS, AIM_FEEL_DEFAULT, aimFeel, otherAimFeel, aimFeelLabel, scopeOverlayFor, scopeAlpha, scopeBlink, scopeZoomActiveFor, lensStepsFor } from '../shared/aimFeel.js';
+import { AIM_FEELS, AIM_FEEL_DEFAULT, aimFeel, aimFeelLabel, scopeOverlayFor, scopeAlpha, scopeBlink, scopeZoomActiveFor, lensStepsFor } from '../shared/aimFeel.js';
 import { scopeOverlayAmount, scopeZoomActive, SCOPE_IN_FROM } from '../shared/scope.js';
 import { createCameraFeel } from '../client/src/game/cameraFeel.js';
 import { createRecoil } from '../client/src/view/recoil.js';
@@ -39,16 +39,15 @@ before(async () => {
 
 // ------------------------------------------------------------------ the feels ---
 
-test('aim feel: Classic is the default and anything unknown is Classic; F8 flips between the two', () => {
+test('aim feel: Steady is the default and anything unknown is Steady; Classic only by name', () => {
   assert.deepEqual(AIM_FEELS, ['classic', 'steady']);
-  assert.equal(AIM_FEEL_DEFAULT, 'classic');
-  for (const v of [undefined, null, '', 'b', 'STEADY', 1]) assert.equal(aimFeel(v), CLASSIC, String(v));
+  assert.equal(AIM_FEEL_DEFAULT, 'steady');
+  for (const v of [undefined, null, '', 'b', 'CLASSIC', 1]) assert.equal(aimFeel(v), STEADY, String(v));
   assert.equal(aimFeel('steady').id, 'steady');
-  assert.equal(otherAimFeel('classic'), 'steady');
-  assert.equal(otherAimFeel('steady'), 'classic');
-  assert.equal(otherAimFeel(undefined), 'steady');
+  assert.equal(aimFeel('classic').id, 'classic');
   assert.equal(aimFeelLabel('steady'), 'Steady');
-  assert.equal(aimFeelLabel(undefined), 'Classic');
+  assert.equal(aimFeelLabel('classic'), 'Classic');
+  assert.equal(aimFeelLabel(undefined), 'Steady');
 });
 
 test('aim feel: Classic holds the values the game always had; Steady the calmer ones', () => {
@@ -114,7 +113,7 @@ test('scope: Classic is the shared overlay itself; Steady starts at half the aim
   assert.ok(Math.abs(lensZoom(game) - (1 + (mag - 1) * 0.25)) < 1e-9, 'Classic as before');
 });
 
-test('scope zoom: Steady gives the Longbow 3.3x and 7x from 3.3x; each feel keeps its own step across flips', () => {
+test('scope zoom: Steady gives the Longbow 3.3x and 7x from 3.3x; each feel keeps its own step across changes', () => {
   let feel = 'classic';
   const zoom = createScopeZoom(() => feel);
   const lb = WEAPONS.longbow;
@@ -132,7 +131,7 @@ test('scope zoom: Steady gives the Longbow 3.3x and 7x from 3.3x; each feel keep
   feel = 'steady';
   assert.equal(zoom.zoomFor(lb), 7, 'and Steady where it was');
   assert.equal(zoom.zoomFor(WEAPONS.warden), WEAPONS.warden.adsZoom, 'other guns are untouched');
-  assert.equal(createScopeZoom().zoomFor(lb), 8, 'no feel given: Classic');
+  assert.equal(createScopeZoom().zoomFor(lb), 3.3, 'no feel given: Steady, the default');
 });
 
 // ------------------------------------------------------------- camera feel ---

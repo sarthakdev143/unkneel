@@ -7,8 +7,10 @@ import assert from 'node:assert/strict';
 import { WEAPONS, PRIMARY_IDS, SECONDARY_IDS, TACTICAL_IDS, EQUIPMENT } from '../shared/weapons.js';
 import { UNLOCKS, UNLOCK_BY_ID } from '../shared/progression.js';
 import { LOADOUT_SLOT_DEFAULTS } from '../shared/loadouts.js';
+import { computeDamage } from '../shared/ballistics.js';
+import { ZONE } from '../shared/constants.js';
 import {
-  ARSENAL_STATS, statBars, rangeBand, classLine, detailRows, finishView, finishCaption, tabView, spatialNext, logicalRect,
+  ARSENAL_STATS, statBars, statNumbers, rangeBand, classLine, detailRows, finishView, finishCaption, tabView, spatialNext, logicalRect,
   CARD_NOTES, SHORT_CLASS, arsenalArt, finishArt, ARSENAL_FINISHES,
 } from '../client/src/ui/shell/arsenalModel.js';
 
@@ -17,7 +19,7 @@ const guest = (level, o = {}) => ({ kind: 'guest', name: 'Vik', level, loadoutSl
 const GOOGLE = { google: 'client-id', support: '' };
 const NO_SIGN_IN = { google: '', support: '' };
 
-test('four bars, no numbers on the surface: Damage, Range, Fire rate, Mobility', () => {
+test('four bars: Damage, Range, Fire rate, Mobility', () => {
   assert.deepEqual(ARSENAL_STATS.map(([, label]) => label), ['Damage', 'Range', 'Fire rate', 'Mobility']);
   const bars = statBars(WEAPONS.kr7, WEAPONS.kr7);
   assert.deepEqual(bars.map((b) => b.key), ['damage', 'range', 'fireRate', 'mobility']);
@@ -50,12 +52,85 @@ test('rangeBand and classLine: the class and its range in plain words', () => {
   assert.equal(classLine(EQUIPMENT.flash), 'Tactical');
 });
 
-test('detailRows: the raw numbers behind DETAILS, Damage named per hit (not a second Damage)', () => {
+// The real numbers beside the bars (owner, 2026-11-22: "also show some number, so it hints how much
+// damage it's actually hitting"). Each is worked out here from the shared weapon data and the damage
+// model the server applies (shared/ballistics.js), never through the model's own helpers.
+const MINUS = '−';
+const signed = (n, unit) => (n > 0 ? `+${n}${unit}` : n < 0 ? `${MINUS}${-n}${unit}` : '');
+function expected(def) {
+  const body = Math.round(computeDamage(def, 0, ZONE.TORSO, 1));
+  const head = Math.round(computeDamage(def, 0, ZONE.HEAD, 1));
+  return {
+    damage: def.pellets > 1 ? `${body} × ${def.pellets} pellets` : `Body ${body} · Head ${head}`,
+    range: `${def.rangeNear} m`,
+    fireRate: `${def.rpm} RPM`,
+    mobility: `${Math.round(def.mobility * 100)}%`,
+  };
+}
+
+test('statNumbers: every number beside a bar is the shared weapon data, for every gun', () => {
+  for (const id of [...PRIMARY_IDS, ...SECONDARY_IDS]) {
+    const def = WEAPONS[id];
+    const got = Object.fromEntries(statNumbers(def, null).map((n) => [n.key, n.text]));
+    assert.deepEqual(got, expected(def), id);
+    assert.deepEqual(statNumbers(def, null).map((n) => n.key), ARSENAL_STATS.map(([key]) => key), 'one number a bar, in the order of the bars');
+    for (const n of statNumbers(def, def)) assert.equal(n.delta, '', `${id}: no difference against itself`);
+  }
+  // Anchors: what a player reads.
+  const kr7 = Object.fromEntries(statNumbers(WEAPONS.kr7, null).map((n) => [n.key, n.text]));
+  assert.deepEqual(kr7, { damage: 'Body 30 · Head 45', range: '25 m', fireRate: '720 RPM', mobility: '100%' });
+  assert.equal(statNumbers(WEAPONS.longbow, null)[0].text, 'Body 110 · Head 220', 'the Longbow head multiplier is 2');
+  assert.equal(statNumbers(WEAPONS.hammer, null)[0].text, '17 × 8 pellets', 'the shotgun: per pellet × pellets');
+});
+
+test('statNumbers: a previewed gun shows the real difference against the one in its slot, never against its bar', () => {
+  const by = (def, base) => Object.fromEntries(statNumbers(def, base).map((n) => [n.key, n]));
+  const lb = by(WEAPONS.longbow, WEAPONS.kr7);
+  assert.deepEqual(Object.fromEntries(Object.entries(lb).map(([k, n]) => [k, [n.delta, n.sign]])), {
+    damage: ['+80', 'gain'], range: ['+35 m', 'gain'], fireRate: [`${MINUS}675 RPM`, 'loss'], mobility: [`${MINUS}8%`, 'loss'],
+  });
+  for (const ids of [PRIMARY_IDS, SECONDARY_IDS]) {
+    for (const a of ids) {
+      for (const b of ids) {
+        const A = WEAPONS[a];
+        const B = WEAPONS[b];
+        const nums = by(A, B);
+        const bars = Object.fromEntries(statBars(A, B).map((x) => [x.key, x]));
+        const real = {
+          damage: A.pellets === B.pellets ? Math.round(computeDamage(A, 0, ZONE.TORSO, 1)) - Math.round(computeDamage(B, 0, ZONE.TORSO, 1)) : null,
+          range: A.rangeNear - B.rangeNear,
+          fireRate: A.rpm - B.rpm,
+          mobility: Math.round(A.mobility * 100) - Math.round(B.mobility * 100),
+        };
+        const units = { damage: '', range: ' m', fireRate: ' RPM', mobility: '%' };
+        for (const key of Object.keys(real)) {
+          const n = nums[key];
+          if (real[key] === null) {
+            // Per pellet against per bullet is no comparison: the bar's colour says it, no number.
+            assert.deepEqual([n.delta, n.sign], ['', ''], `${a} vs ${b} ${key}`);
+            continue;
+          }
+          assert.equal(n.delta, signed(real[key], units[key]), `${a} vs ${b} ${key}`);
+          assert.equal(n.sign, real[key] > 0 ? 'gain' : real[key] < 0 ? 'loss' : '', `${a} vs ${b} ${key}`);
+          // Green beside a green bar, red beside a red one.
+          if (n.sign === 'gain') assert.ok(bars[key].gain > 0, `${a} vs ${b} ${key}: a gain on a bar that does not gain`);
+          if (n.sign === 'loss') assert.ok(bars[key].loss > 0, `${a} vs ${b} ${key}: a loss on a bar that does not lose`);
+        }
+      }
+    }
+  }
+  assert.deepEqual([by(WEAPONS.hammer, WEAPONS.kr7).damage.delta, by(WEAPONS.kr7, WEAPONS.hammer).damage.delta], ['', ''], 'the shotgun against a rifle: no damage number');
+});
+
+test('detailRows: DETAILS holds what the bars do not say (no second rate of fire or damage per hit)', () => {
   const rows = detailRows(WEAPONS.kr7);
-  assert.deepEqual(rows.map(([label]) => label), ['Magazine', 'Rate of fire', 'Damage per hit', 'Effective range', 'Aim time', 'Reload', 'Recoil']);
-  assert.deepEqual(Object.fromEntries(rows), { Magazine: '30 / 120', 'Rate of fire': '720 rpm', 'Damage per hit': '30 - 22', 'Effective range': '25 - 60 m', 'Aim time': '240 ms', Reload: '2.1 s', Recoil: 'Low' });
+  assert.deepEqual(rows.map(([label]) => label), ['Magazine', 'Falloff', 'Aim time', 'Reload', 'Recoil']);
+  assert.deepEqual(Object.fromEntries(rows), { Magazine: '30 / 120', Falloff: '30 → 22 by 60 m', 'Aim time': '240 ms', Reload: '2.1 s', Recoil: 'Low' });
   assert.equal(Object.fromEntries(detailRows(WEAPONS.longbow)).Recoil, 'Heavy');
-  assert.equal(Object.fromEntries(detailRows(WEAPONS.hammer))['Damage per hit'], `${WEAPONS.hammer.dmgNear} x ${WEAPONS.hammer.pellets}`);
+  for (const id of [...PRIMARY_IDS, ...SECONDARY_IDS]) {
+    const def = WEAPONS[id];
+    assert.equal(Object.fromEntries(detailRows(def)).Falloff, `${def.dmgNear} → ${def.dmgFar} by ${def.rangeFar} m`, `${id}: where the damage ends up, and by how far`);
+  }
   const flash = detailRows(EQUIPMENT.flash);
   assert.ok(flash.length >= 3 && flash.every(([l, v]) => typeof l === 'string' && typeof v === 'string'));
 });

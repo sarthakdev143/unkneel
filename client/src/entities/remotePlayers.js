@@ -13,6 +13,7 @@ import { createRayHit } from '../../../shared/sim/world.js';
 import { hudScaleFor, hudSizeScale, nameTagAngle } from '../../../shared/hudSize.js';
 import { aimFeel } from '../../../shared/aimFeel.js';
 import { layoutTags, projectTag } from './tagLayout.js';
+import { SCOPE_LENS } from '../../../shared/scope.js';
 
 const EVENT_RANGE = 40;
 /** Beyond this the animation runs every other frame. */
@@ -102,7 +103,7 @@ export function createRemotePlayers(env) {
   /** The same tags, as the layout takes them. */
   const tagLayoutItems = [];
   /** The camera as the layout reads it (projectTag). */
-  const tagCam = { px: 0, py: 0, pz: 0, qx: 0, qy: 0, qz: 0, qw: 1, tanHalfFov: 1, aspect: 16 / 9, w: 1280, h: 720, zoom: 1 };
+  const tagCam = { px: 0, py: 0, pz: 0, qx: 0, qy: 0, qz: 0, qw: 1, tanHalfFov: 1, aspect: 16 / 9, w: 1280, h: 720, zoom: 1, lensR: 0 };
   // Pooled payloads (CONTRACT 2.5: consumers copy what they need).
   const stepEv = { playerId: 0, local: false, x: 0, y: 0, z: 0, surface: 'concrete', kind: 'walk' };
   const jumpEv = { playerId: 0, local: false, x: 0, y: 0, z: 0 };
@@ -368,6 +369,8 @@ export function createRemotePlayers(env) {
       tagCam.w = viewW;
       tagCam.h = viewH;
       tagCam.zoom = zoom;
+      // The lens's circle on screen (scopeLens.js: round(h x SCOPE_LENS) about the centre).
+      tagCam.lensR = viewH * SCOPE_LENS;
     }
     const rate = dt * SIGHT_RATE;
     for (let i = 0; i < tagCount; i++) {
@@ -386,7 +389,8 @@ export function createRemotePlayers(env) {
       if (!q || !(tag.visibility(e.targeted) > 0.05)) continue;
       tag.measure();
       projectTag(tag, tag.x, tag.wy, tag.z, tagCam);
-      if (tag.onScreen) tag.hpx = (tag.wh * tagCam.zoom * viewH) / (2 * tag.depth * tagCam.tanHalfFov);
+      // Its size divides by the zoom (measure()): in the lens that is its usual size, in the plain view around it smaller.
+      if (tag.onScreen) tag.hpx = (tag.wh * (tag.lensed ? tagCam.zoom : 1) * viewH) / (2 * tag.depth * tagCam.tanHalfFov);
     }
     for (let i = 0; i < tagCount; i++) tagLayoutItems[i] = tagList[i].tag;
     layoutTags(tagLayoutItems, tagCount, viewW, viewH, tagOrder);

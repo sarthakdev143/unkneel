@@ -3,6 +3,7 @@
 // (CONTRACT 7.6). All pure / DOM-free.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { aimFeel } from '../shared/aimFeel.js';
 import { createSpring, smoothNoise, createShake, explosionTrauma, landingDip, createCameraFeel, cinematicSway, cinematicSwayLoop, loopNoise } from '../client/src/game/cameraFeel.js';
 import { createCinematicPath, centripetalPoint } from '../client/src/game/cinematicPath.js';
 import { isVisibleSolid, CLEARANCE, LIFT_MAX } from '../client/src/game/cinematicClearance.js';
@@ -140,7 +141,11 @@ test('feel: recoil punch kicks up per shot, is halved while aiming, and returns 
   assert.deepEqual([hip.out.pitch, hip.out.roll, hip.out.fovMul], [0, 0, 1], 'the punch never moves the camera for good');
   const ads = createCameraFeel();
   ads.onShot(WEAPONS.judge.recoil.punch, 1, 12345);
-  assert.ok(Math.abs(peak(ads, 'pitch', 0.3) - up * 0.5) < up * 0.01, 'aimed shots punch half as hard');
+  assert.ok(Math.abs(peak(ads, 'pitch', 0.3) - up * 0.25) < up * 0.01, 'aimed shots punch a quarter as hard in Steady, the default feel');
+  const classic = createCameraFeel();
+  classic.setAimFeel(aimFeel('classic'));
+  classic.onShot(WEAPONS.judge.recoil.punch, 1, 12345);
+  assert.ok(Math.abs(peak(classic, 'pitch', 0.3) - up * 0.5) < up * 0.01, 'and half as hard in Classic');
   const light = createCameraFeel();
   light.onShot(WEAPONS.kr7.recoil.punch, 0, 1);
   assert.ok(peak(light, 'pitch', 0.3) < up * 0.4, 'a rifle round punches less than a .44');

@@ -55,19 +55,49 @@ test('defaults cover every key of the Settings typedef', () => {
   assert.deepEqual(settings.defaults.loadout, { ...DEFAULT_LOADOUT });
 });
 
-test('aim feel: Classic unless Steady is picked; anything else is Classic; a reset brings Classic back', () => {
+test('aim feel: Steady unless Classic is picked; anything else is Steady; a reset brings Steady back', () => {
   const { settings, changes } = make();
+  assert.equal(settings.get('aimFeel'), 'steady', 'a fresh guest gets Steady');
+  assert.equal(settings.defaults.aimFeel, 'steady');
+  settings.set('aimFeel', 'classic');
   assert.equal(settings.get('aimFeel'), 'classic');
-  settings.set('aimFeel', 'steady');
-  assert.equal(settings.get('aimFeel'), 'steady');
-  assert.deepEqual(changes.at(-1), { key: 'aimFeel', value: 'steady', prev: 'classic' }, 'announced: the game and HUD apply it at once');
+  assert.deepEqual(changes.at(-1), { key: 'aimFeel', value: 'classic', prev: 'steady' }, 'announced: the game and HUD apply it at once');
   settings.set('aimFeel', 'b');
-  assert.equal(settings.get('aimFeel'), 'classic');
-  settings.set('aimFeel', 'steady');
+  assert.equal(settings.get('aimFeel'), 'steady');
+  settings.set('aimFeel', 'classic');
   settings.reset();
-  assert.equal(settings.get('aimFeel'), 'classic');
-  assert.equal(make({ stored: { aimFeel: 'steady' } }).settings.get('aimFeel'), 'steady', 'kept across visits');
-  assert.equal(make({ stored: { aimFeel: 'loud' } }).settings.get('aimFeel'), 'classic');
+  assert.equal(settings.get('aimFeel'), 'steady');
+  assert.equal(make({ stored: { aimFeel: 'classic', _v: SETTINGS_VERSION } }).settings.get('aimFeel'), 'classic', 'kept across visits');
+  assert.equal(make({ stored: { aimFeel: 'loud', _v: SETTINGS_VERSION } }).settings.get('aimFeel'), 'steady');
+});
+
+test('migration (version 4): Steady once for every record written before it, whatever it held; a Classic picked after it stays', () => {
+  assert.equal(SETTINGS_VERSION, 4);
+  // F8 saved whichever feel was flipped last: a stored Classic is no proof of a choice.
+  for (const stored of [{ aimFeel: 'classic', _v: 3 }, { aimFeel: 'classic', _v: 2 }, { aimFeel: 'classic' }, { aimFeel: 'steady', _v: 3 }]) {
+    assert.equal(make({ stored }).settings.get('aimFeel'), 'steady', JSON.stringify(stored));
+  }
+  // The migrated record is written back at once, so the move happens once.
+  const storage = memoryStorage({ aimFeel: 'classic', sensitivity: 2.5, _v: 3 });
+  const first = make({ storage });
+  assert.equal(first.settings.get('aimFeel'), 'steady');
+  assert.deepEqual([storage.read().aimFeel, storage.read()._v, storage.read().sensitivity], ['steady', SETTINGS_VERSION, 2.5], 'written with its new version, the rest kept');
+  assert.equal(first.changes.length, 0, 'a load announces nothing');
+  // From then on the player's choice holds: Classic picked, saved, and read back on the next visit.
+  first.settings.set('aimFeel', 'classic');
+  first.settings.flush();
+  assert.deepEqual([storage.read().aimFeel, storage.read()._v], ['classic', SETTINGS_VERSION]);
+  assert.equal(make({ storage }).settings.get('aimFeel'), 'classic', 'a Classic chosen after the migration persists');
+  assert.equal(make({ storage }).settings.get('aimFeel'), 'classic', 'and keeps persisting');
+  // Settings saved under the former name are migrated the same way.
+  const map = new Map([[LEGACY_SETTINGS_KEY, JSON.stringify({ aimFeel: 'classic', _v: 3 })]]);
+  const legacy = createSettings({ storage: { getItem: (k) => (map.has(k) ? map.get(k) : null), setItem: (k, v) => map.set(k, v) } });
+  assert.equal(legacy.get('aimFeel'), 'steady');
+  assert.equal(JSON.parse(map.get(SETTINGS_KEY)).aimFeel, 'steady');
+  // A fresh guest has nothing stored: Steady, and nothing written until something is set.
+  const fresh = memoryStorage();
+  assert.equal(make({ storage: fresh }).settings.get('aimFeel'), 'steady');
+  assert.equal(fresh.read(), null);
 });
 
 test('crosshair and scope settings: defaults and cleaning', () => {
@@ -122,7 +152,7 @@ test('migration: a scope surround still on the old default of 0.55 moves to the 
   assert.equal(make({ stored: { scopeSurround: 0.55 } }).settings.get('scopeSurround'), SCOPE_SURROUND.def, 'a version 1 record on the old default');
   assert.equal(make({ stored: { scopeSurround: 0.3, _v: 2 } }).settings.get('scopeSurround'), 0.3, 'a value the player picked');
   assert.equal(make({ stored: { scopeSurround: 0.55, _v: SETTINGS_VERSION } }).settings.get('scopeSurround'), 0.55, 'a new record where 0.55 was chosen on purpose');
-  assert.equal(SETTINGS_VERSION, 3);
+  assert.ok(SETTINGS_VERSION >= 3);
 });
 
 test('migration: a stored FOV still on the old default of 90 moves to the new default, a chosen one stays', () => {

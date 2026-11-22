@@ -1,13 +1,16 @@
-// The Arsenal Board's pure logic (CONTRACT 9.12; the loadout page, panelLoadout.js): what the bars,
-// the finish swatches and the loadout tabs say to this player, the Details numbers, and the arrow
-// walk over the board's rows. No DOM: tests/uishell-arsenal-model.test.js runs it under Node.
+// The Arsenal Board's pure logic (CONTRACT 9.12; the loadout page, panelLoadout.js): what the bars
+// and the real numbers beside them, the finish swatches and the loadout tabs say to this player, the
+// Details numbers, and the arrow walk over the board's rows. No DOM:
+// tests/uishell-arsenal-model.test.js runs it under Node.
 
 import { UNLOCKS, LOADOUT_SLOT_LEVELS } from '../../../../shared/progression.js';
 import { LOADOUT_SLOT_DEFAULTS, sanitizeLoadout } from '../../../../shared/loadouts.js';
 import { WEAPONS } from '../../../../shared/weapons.js';
+import { computeDamage } from '../../../../shared/ballistics.js';
+import { ZONE } from '../../../../shared/constants.js';
 import { weaponSpecs, equipmentSpecs, slotStates, unlockState } from './model.js';
 
-/** The four bars on the surface (Control and the raw numbers wait behind DETAILS). */
+/** The four bars on the surface, each with its real number (Control and the rest wait behind DETAILS). */
 export const ARSENAL_STATS = Object.freeze([
   ['damage', 'Damage'],
   ['range', 'Range'],
@@ -61,6 +64,60 @@ export function statBars(def, base) {
   });
 }
 
+const MINUS = '−';
+/** "+25 m", "−675 RPM", '' for no difference. */
+const signed = (n, unit) => (n > 0 ? `+${n}${unit}` : n < 0 ? `${MINUS}${-n}${unit}` : '');
+
+/**
+ * What one hit (one pellet) deals at close range, to the body and to the head, rounded as the server
+ * rounds a shot (shared/ballistics.js computeDamage; it falls off past rangeNear, DETAILS' Falloff).
+ * @param {import('../../../../shared/types.js').WeaponDef} def
+ */
+export function hitDamage(def) {
+  return { body: Math.round(computeDamage(def, 0, ZONE.TORSO, 1)), head: Math.round(computeDamage(def, 0, ZONE.HEAD, 1)) };
+}
+const pct = (def) => Math.round(def.mobility * 100);
+
+/**
+ * The real number beside each bar, from the shared weapon data, and its difference against the gun in
+ * the slot (in its own unit). Damage per pellet is no comparison with damage per bullet: a shotgun
+ * against a rifle carries no damage difference (the bar's colours still say it).
+ * @type {Record<string, {text: (def: any) => string, value: (def: any) => number, unit: string, comparable?: (a: any, b: any) => boolean}>}
+ */
+const NUMBERS = {
+  // "Body 30 · Head 45"; the shotgun "17 × 8 pellets" (per pellet × pellets).
+  damage: {
+    text: (def) => {
+      const { body, head } = hitDamage(def);
+      return def.pellets > 1 ? `${body} × ${def.pellets} pellets` : `Body ${body} · Head ${head}`;
+    },
+    value: (def) => hitDamage(def).body,
+    unit: '',
+    comparable: (a, b) => a.pellets === b.pellets,
+  },
+  // How far before the damage falls off.
+  range: { text: (def) => `${def.rangeNear} m`, value: (def) => def.rangeNear, unit: ' m' },
+  fireRate: { text: (def) => `${def.rpm} RPM`, value: (def) => def.rpm, unit: ' RPM' },
+  // Move speed, a share of the base speed (MOVE.WALK_SPEED x mobility).
+  mobility: { text: (def) => `${pct(def)}%`, value: pct, unit: '%' },
+};
+
+/**
+ * The four numbers, in the bars' order: `text` the value, `delta` the difference against `base`
+ * (the gun in that slot) when it is another, `sign` 'gain' | 'loss' | ''.
+ * @param {any} def a WeaponDef @param {any} [base]
+ * @returns {Array<{key: string, text: string, delta: string, sign: ''|'gain'|'loss'}>}
+ */
+export function statNumbers(def, base) {
+  return ARSENAL_STATS.map(([key]) => {
+    const n = NUMBERS[key];
+    const text = n.text(def);
+    if (!base || base === def || (n.comparable && !n.comparable(def, base))) return { key, text, delta: '', sign: /** @type {''} */ ('') };
+    const diff = n.value(def) - n.value(base);
+    return { key, text, delta: signed(diff, n.unit), sign: diff > 0 ? 'gain' : diff < 0 ? 'loss' : '' };
+  });
+}
+
 /** Where a weapon fights, from its range bar. @param {{ui: {range: number}}} def */
 export function rangeBand(def) {
   const r = def.ui.range;
@@ -76,16 +133,22 @@ export function classLine(def) {
 }
 
 /**
- * The raw numbers DETAILS shows in place of the bars. A weapon's damage is "Damage per hit" (the
- * bar is already called Damage); its recoil a word, not a 0..100.
+ * What DETAILS shows in place of the bars: what the bars' numbers do not say (the rate of fire, the
+ * damage per hit, where it falls off and the move speed are beside the bars). Falloff: the damage of a
+ * hit far away and the distance it has fallen to it by; the recoil a word, not a 0..100.
  * @param {any} def a WeaponDef or EquipmentDef @returns {Array<[string, string]>}
  */
 export function detailRows(def) {
   if (!def.ui) return equipmentSpecs(def);
-  const rows = weaponSpecs(def).map(([label, value]) => [label === 'Damage' ? 'Damage per hit' : label, value]);
+  const specs = Object.fromEntries(weaponSpecs(def));
   const c = def.ui.control;
-  rows.push(['Recoil', c >= 70 ? 'Low' : c >= 50 ? 'Moderate' : 'Heavy']);
-  return rows;
+  return [
+    ['Magazine', specs.Magazine],
+    ['Falloff', `${def.dmgNear} → ${def.dmgFar} by ${def.rangeFar} m`],
+    ['Aim time', specs['Aim time']],
+    ['Reload', specs.Reload],
+    ['Recoil', c >= 70 ? 'Low' : c >= 50 ? 'Moderate' : 'Heavy'],
+  ];
 }
 
 /**

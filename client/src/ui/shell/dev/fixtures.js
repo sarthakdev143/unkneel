@@ -80,31 +80,32 @@ function buildPlayers(mode, botCount, hostId) {
   return players;
 }
 
+/** kills, deaths, assists, score, headshots, bestStreak, shots, hits */
 const RESULT_STATS = [
-  [27, 11, 6, 2950, 9, 8],
-  [21, 14, 9, 2675, 5, 5],
-  [19, 15, 4, 2175, 6, 4],
-  [17, 16, 7, 2125, 3, 4],
-  [16, 13, 5, 1925, 4, 3],
-  [14, 18, 8, 1850, 2, 3],
-  [12, 17, 3, 1375, 2, 2],
-  [11, 19, 6, 1425, 1, 3],
-  [9, 20, 4, 1125, 1, 2],
-  [7, 21, 2, 800, 0, 1],
-  [4, 16, 3, 550, 0, 1],
+  [27, 11, 6, 2950, 9, 8, 412, 141],
+  [21, 14, 9, 2675, 5, 5, 388, 117],
+  [19, 15, 4, 2175, 6, 4, 351, 102],
+  [17, 16, 7, 2125, 3, 4, 330, 92],
+  [16, 13, 5, 1925, 4, 3, 297, 86],
+  [14, 18, 8, 1850, 2, 3, 310, 78],
+  [12, 17, 3, 1375, 2, 2, 266, 64],
+  [11, 19, 6, 1425, 1, 3, 254, 58],
+  [9, 20, 4, 1125, 1, 2, 240, 50],
+  [7, 21, 2, 800, 0, 1, 198, 37],
+  [4, 16, 3, 550, 0, 1, 150, 24],
 ];
 
 function buildResult(room, opts) {
   const mode = room.settings.mode;
   const rows = room.players.map((p, i) => {
     const s = RESULT_STATS[i % RESULT_STATS.length];
-    return { id: p.id, name: p.name, team: p.team, isBot: p.isBot, kills: s[0], deaths: s[1], assists: s[2], score: s[3], headshots: s[4], bestStreak: s[5] };
+    return { id: p.id, name: p.name, team: p.team, isBot: p.isBot, kills: s[0], deaths: s[1], assists: s[2], score: s[3], headshots: s[4], bestStreak: s[5], shots: s[6], hits: s[7] };
   });
   // The local player (id 1) is the MVP of a win and mid-table otherwise.
   if (opts.outcome !== 'victory') {
     const me = rows[0];
     const other = rows[3];
-    for (const key of ['kills', 'deaths', 'assists', 'score', 'headshots', 'bestStreak']) [me[key], other[key]] = [other[key], me[key]];
+    for (const key of ['kills', 'deaths', 'assists', 'score', 'headshots', 'bestStreak', 'shots', 'hits']) [me[key], other[key]] = [other[key], me[key]];
   }
   rows.sort((a, b) => b.score - a.score || a.id - b.id);
   const sum = (team) => rows.filter((r) => r.team === team).reduce((n, r) => n + r.kills, 0);

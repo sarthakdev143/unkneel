@@ -21,8 +21,10 @@ const SAVE_DELAY_MS = 250;
  * Version of the stored record (`_v`). Version 2 moved the default FOV from 90 to 103: a stored
  * fov that is still exactly the old default was never chosen by the player, so it follows.
  * Version 3 moved the default scope surround from 0.55 to SCOPE_SURROUND.def (0.8) the same way.
+ * Version 4 made Steady the default aim feel and sets it once on every older record: F8 (a dev aid,
+ * gone with it) saved whichever feel was flipped last, so a stored Classic proves no choice.
  */
-export const SETTINGS_VERSION = 3;
+export const SETTINGS_VERSION = 4;
 export const DEFAULT_FOV = 103;
 const OLD_DEFAULT_FOV = 90;
 const OLD_DEFAULT_SCOPE_SURROUND = 0.55;
@@ -78,7 +80,7 @@ const SCHEMA = {
   enemyColor: oneOf(['red', 'yellow', 'magenta'], 'red'),
   ...CROSSHAIR_SCHEMA,
   scopeSurround: num(SCOPE_SURROUND.min, SCOPE_SURROUND.max, SCOPE_SURROUND.def),
-  // How shots and the sniper scope are drawn (shared/aimFeel.js): Classic, or the calmer Steady.
+  // How shots and the sniper scope are drawn (shared/aimFeel.js): the calmer Steady (the default), or Classic.
   aimFeel: oneOf(AIM_FEELS, AIM_FEEL_DEFAULT),
   bindings: { def: defaultBindings(), clean: (v) => cleanBindings(v) },
 };
@@ -128,6 +130,9 @@ export function createSettings({ storage = null, events = null, params = null, r
   const storedVersion = stored && typeof stored === 'object' && Number.isInteger(stored._v) ? stored._v : 1;
   if (storedVersion < 2 && values.fov === OLD_DEFAULT_FOV) values.fov = DEFAULT_FOV;
   if (storedVersion < 3 && values.scopeSurround === OLD_DEFAULT_SCOPE_SURROUND) values.scopeSurround = SCOPE_SURROUND.def;
+  if (storedVersion < 4) values.aimFeel = AIM_FEEL_DEFAULT;
+  // An older record is written back at once with its version, so each migration runs once.
+  const upgraded = !!stored && typeof stored === 'object' && storedVersion < SETTINGS_VERSION;
 
   /** Session-only values from the URL; an explicit set() of the same key ends the override. */
   const overrides = {};
@@ -146,8 +151,9 @@ export function createSettings({ storage = null, events = null, params = null, r
       reportError('settings', err);
     }
   }
-  // Settings found under the former name move to the new key at once (the old entry is left as it is).
-  if (migrated) flush();
+  // Settings found under the former name move to the new key at once (the old entry is left as it is);
+  // a record of an older version is rewritten at once, migrated.
+  if (migrated || upgraded) flush();
   function scheduleSave() {
     if (saveTimer !== null) return;
     saveTimer = setTimeout(flush, SAVE_DELAY_MS);

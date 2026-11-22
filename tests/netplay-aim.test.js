@@ -103,8 +103,11 @@ test('through the lens the picture moves like the hip, times the ADS multiplier,
   }
 });
 
+// The gun's own steps are the Classic aim feel's (Steady gives the Longbow 3.3x / 7x: tests/netplay-aimfeel).
+const classicFeel = () => 'classic';
+
 test('zoom memory: every gun starts at its adsZoom; a step is kept per weapon and stops at the ends', () => {
-  const zoom = createScopeZoom();
+  const zoom = createScopeZoom(classicFeel);
   for (const def of WEAPON_LIST) assert.equal(zoom.zoomFor(def), def.adsZoom, `${def.id} starts at today's zoom`);
   const longbow = WEAPONS.longbow;
   assert.equal(zoom.step(longbow, -1), true);
@@ -116,7 +119,7 @@ test('zoom memory: every gun starts at its adsZoom; a step is kept per weapon an
   assert.equal(zoom.zoomFor(longbow), 10);
   assert.equal(zoom.step(WEAPONS.kr7, 1), false, 'a gun without steps takes none');
   assert.equal(zoom.zoomFor(WEAPONS.kr7), WEAPONS.kr7.adsZoom);
-  assert.equal(createScopeZoom().zoomFor(longbow), longbow.adsZoom, 'each memory is its own');
+  assert.equal(createScopeZoom(classicFeel).zoomFor(longbow), longbow.adsZoom, 'each memory is its own');
 });
 
 test('recoil: every shot kicks; a third lands at once and all of it within a few frames', () => {
@@ -268,7 +271,7 @@ test('a zoom step with no direction (0, NaN, Infinity, undefined) keeps the curr
   const longbow = WEAPONS.longbow;
   for (const dir of [0, -0, NaN, Infinity, -Infinity, undefined]) {
     assert.equal(nextZoomStep(longbow, 6, dir), 6, `nextZoomStep dir ${dir}`);
-    const zoom = createScopeZoom();
+    const zoom = createScopeZoom(classicFeel);
     zoom.step(longbow, -1);
     assert.equal(zoom.step(longbow, dir), false, `step dir ${dir} reports no change`);
     assert.equal(zoom.zoomFor(longbow), 6, `step dir ${dir} keeps the chosen step, never resets to adsZoom`);
@@ -276,7 +279,7 @@ test('a zoom step with no direction (0, NaN, Infinity, undefined) keeps the curr
 });
 
 test('at the default step every weapon aims exactly as before the zoom steps (world FOV, aim FOV, look scale)', () => {
-  const zoom = createScopeZoom();
+  const zoom = createScopeZoom(classicFeel);
   for (const def of WEAPON_LIST) {
     for (const ads of [0, 0.5, 1]) {
       const old = adsFov(HIP, def, ads);

@@ -30,7 +30,7 @@ export const SETTING_NOTES = Object.freeze({
   sensitivity: 'How far the view turns for a given mouse movement.',
   adsSensitivity: 'A multiplier while aiming down sights. Scopes slow it further.',
   invertY: 'Invert vertical look for mouse, touch and gamepad.',
-  aimFeel: 'Steady: a calmer scope and recoil on screen. Hits are the same.',
+  aimFeel: 'Steady (default): a calmer scope and recoil. Hits are the same.',
   touchSensitivity: 'How far the view turns for a given touch drag.',
   touchButtonOpacity: 'How visible the in-match touch buttons are.',
   touchButtonSize: 'Scales the mobile touch-control layout.',

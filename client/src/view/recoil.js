@@ -17,7 +17,8 @@ const K_ROLL = 250;
 const C_ROLL = 15;
 /**
  * What is left of each impulse at full ADS (the aim feel's `gunAds`, shared/aimFeel.js): Classic's,
- * the default. Steady keeps the kick back and cuts the rise, yaw and roll by about 40%.
+ * when no shares are passed. Steady (the default feel) keeps the kick back and cuts the rise, yaw and
+ * roll by about 40%.
  */
 const ADS_SHARES = Object.freeze({ back: 0.72, hop: 0.4, rise: 0.36, side: 0.36, roll: 0.55 });
 
