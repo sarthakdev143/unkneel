@@ -1,0 +1,479 @@
+/* The Match report (CONTRACT 9.12, 2026-11-23; matchReport.js): its own chunk, loaded with the report.
+   Three tabs over one hairline (the kinds tabs' look: tracked capitals, the selected one in ink on a brass
+   rule, the identity's S notch and its brass tick on its top-left), then the tab: SUMMARY, WEAPONS or
+   SCOREBOARD. Four sizes on the screen, the column's: the K / D / A at the HUD's numeral size (28), the
+   values and names at item (16), the labels and tabs at label (12) (the outcome's title is the fourth).
+   No blur, no clip-path, no inset shadow; motion is transform and opacity. Where it sits (beside the
+   column, or under the buttons on a narrow window) is postmatch.css's .sh-post__report. */
+
+.sh-rp {
+  --sh-rp-notch: calc(6 * var(--u));
+  display: flex;
+  flex-direction: column;
+  gap: calc(18 * var(--u));
+  box-sizing: border-box;
+  padding: calc(16 * var(--u)) calc(24 * var(--u)) calc(24 * var(--u));
+  border-top: 1px solid var(--sh-v-rule-2);
+  background: linear-gradient(180deg, rgba(7, 8, 9, 0.78) 0%, rgba(7, 8, 9, 0.62) 100%);
+  color: var(--sh-v-ink);
+  font-family: var(--bl-font-display);
+}
+.sh-rp.is-entering {
+  animation: sh-rp-in 420ms var(--sh-ease) backwards;
+}
+@keyframes sh-rp-in {
+  from {
+    opacity: 0;
+    transform: translateX(calc(16 * var(--u)));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ---------------------------------------------------------------- head -- */
+.sh-rp__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: calc(8 * var(--u)) calc(20 * var(--u));
+  border-bottom: 1px solid var(--sh-v-rule);
+}
+.sh-rp__tabs {
+  display: flex;
+  gap: calc(4 * var(--u));
+}
+.sh-rp__tab {
+  position: relative;
+  margin: 0 0 -1px;
+  padding: calc(10 * var(--u)) calc(12 * var(--u)) calc(9 * var(--u));
+  border: 0;
+  border-bottom: calc(2 * var(--u)) solid transparent;
+  border-radius: 0;
+  background: none;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--sh-v-ink-3);
+  cursor: pointer;
+  outline: 0;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 160ms var(--sh-ease);
+}
+.sh-rp__tab:first-child {
+  padding-left: calc(14 * var(--u));
+}
+/* The identity's S notch on the selected tab: its diagonal hairline, filled by the brass tick. */
+.sh-rp__tab::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--sh-rp-notch);
+  height: var(--sh-rp-notch);
+  background: linear-gradient(to bottom right, var(--sh-accent) 50%, transparent 50%);
+  opacity: 0;
+  transform: scale(0);
+  transform-origin: 0 0;
+  transition: opacity 180ms var(--sh-ease), transform 180ms var(--sh-ease);
+}
+.sh-rp__tab:hover,
+.sh-rp__tab:focus {
+  color: var(--sh-v-ink);
+}
+.sh-rp__tab.is-active {
+  color: var(--sh-v-ink);
+  border-bottom-color: var(--sh-accent);
+}
+.sh-rp__tab.is-active::before {
+  opacity: 1;
+  transform: none;
+}
+.sh-rp__meta {
+  padding-bottom: calc(10 * var(--u));
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  color: var(--sh-v-ink-3);
+}
+.sh-rp__panel {
+  animation: sh-rp-panel 200ms var(--sh-ease);
+}
+@keyframes sh-rp-panel {
+  from {
+    opacity: 0;
+    transform: translateY(calc(6 * var(--u)));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.sh-rp [hidden] {
+  display: none !important;
+}
+
+/* ------------------------------------------------------------- shared -- */
+.sh-rp__label {
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  color: var(--sh-v-ink-3);
+}
+.sh-rp__val {
+  font-stretch: var(--bl-width-num);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-num);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-line);
+  font-variant-numeric: tabular-nums;
+  color: var(--sh-v-ink);
+}
+/* The entrance (motion allowed, once): a beat not yet come is hidden; at rest everything stands. */
+.sh-rp__beat {
+  transition: opacity 320ms var(--sh-ease), transform 320ms var(--sh-ease);
+}
+.sh-rp.is-playing .sh-rp__beat:not(.is-in) {
+  opacity: 0;
+  transform: translateX(calc(-12 * var(--u)));
+}
+
+/* ------------------------------------------------------------ summary -- */
+.sh-rp__summary {
+  display: flex;
+  flex-direction: column;
+  gap: calc(18 * var(--u));
+}
+.sh-rp__kda {
+  display: flex;
+  gap: calc(40 * var(--u));
+}
+.sh-rp__fig {
+  display: flex;
+  flex-direction: column;
+  gap: calc(6 * var(--u));
+}
+.sh-rp__big {
+  font-stretch: var(--bl-width-num);
+  font-size: var(--bl-size-hud-m);
+  font-weight: var(--bl-weight-num);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-title);
+  font-variant-numeric: tabular-nums;
+}
+.sh-rp__grid {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--sh-v-rule);
+}
+.sh-rp__gridrow {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: calc(16 * var(--u));
+  padding: calc(12 * var(--u)) 0;
+  border-bottom: 1px solid var(--sh-v-rule);
+}
+.sh-rp__cell {
+  display: flex;
+  flex-direction: column;
+  gap: calc(6 * var(--u));
+  min-width: 0;
+}
+.sh-rp__cell .sh-rp__label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The honours: brass words on a brass hairline, the identity's notch on the top-left (S), its tick in it. */
+.sh-rp__honours {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(10 * var(--u));
+}
+.sh-rp__honour {
+  --sh-m-notch: calc(7 * var(--u));
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: calc(30 * var(--u));
+  box-sizing: border-box;
+  padding: 0 calc(12 * var(--u)) 0 calc(14 * var(--u));
+  background:
+    linear-gradient(to bottom right, transparent calc(50% - 0.5px), var(--sh-accent) calc(50% - 0.5px), var(--sh-accent) calc(50% + 0.5px), transparent calc(50% + 0.5px)) 0 0 / var(--sh-m-notch) var(--sh-m-notch) no-repeat,
+    linear-gradient(var(--sh-accent), var(--sh-accent)) var(--sh-m-notch) 0 / calc(100% - var(--sh-m-notch)) 1px no-repeat,
+    linear-gradient(var(--sh-accent), var(--sh-accent)) 0 var(--sh-m-notch) / 1px calc(100% - var(--sh-m-notch)) no-repeat,
+    linear-gradient(var(--sh-accent), var(--sh-accent)) 100% 0 / 1px 100% no-repeat,
+    linear-gradient(var(--sh-accent), var(--sh-accent)) 0 100% / 100% 1px no-repeat;
+  color: var(--sh-accent);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.sh-rp.is-playing .sh-rp__honour:not(.is-in) {
+  transform: scale(0.92);
+}
+.sh-rp__htick {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc(4 * var(--u));
+  height: calc(4 * var(--u));
+  background: linear-gradient(to bottom right, var(--sh-accent) 50%, transparent 50%);
+}
+
+/* ------------------------------------------------------------ weapons -- */
+.sh-rp__wlist {
+  display: flex;
+  flex-direction: column;
+}
+.sh-rp__wrow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(4, calc(76 * var(--u)));
+  align-items: center;
+  column-gap: calc(12 * var(--u));
+  min-height: calc(56 * var(--u));
+  border-bottom: 1px solid var(--sh-v-rule);
+}
+.sh-rp__wrow > :not(:first-child) {
+  text-align: right;
+}
+.sh-rp__wcols {
+  min-height: calc(30 * var(--u));
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  color: var(--sh-v-ink-3);
+  border-bottom-color: var(--sh-v-rule-2);
+}
+.sh-rp__wwho {
+  display: flex;
+  align-items: center;
+  gap: calc(14 * var(--u));
+  min-width: 0;
+}
+.sh-rp__wart {
+  flex: none;
+  display: block;
+  width: calc(92 * var(--u));
+  height: calc(40 * var(--u));
+}
+.sh-rp__wimg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
+  pointer-events: none;
+}
+.sh-rp__wname {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-item);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+}
+
+/* --------------------------------------------------------- scoreboard -- */
+.sh-rp__boards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: calc(18 * var(--u)) calc(32 * var(--u));
+}
+.sh-rp__boards.is-teams {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.sh-pb__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding-bottom: calc(8 * var(--u));
+  border-bottom: 1px solid var(--sh-v-rule-2);
+}
+.sh-pb__name {
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  color: var(--sh-v-ink-3);
+}
+.sh-pb__name.is-friend {
+  color: var(--sh-v-friend);
+}
+.sh-pb__name.is-foe {
+  color: var(--sh-v-foe);
+}
+.sh-pb__total {
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-num);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-num);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-title);
+  color: var(--sh-v-ink);
+}
+.sh-pb__cols,
+.sh-pb__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) calc(26 * var(--u)) calc(26 * var(--u)) calc(26 * var(--u)) calc(42 * var(--u)) calc(50 * var(--u));
+  column-gap: calc(4 * var(--u));
+  align-items: center;
+}
+.sh-pb--wide .sh-pb__cols,
+.sh-pb--wide .sh-pb__row {
+  grid-template-columns: minmax(0, 1fr) calc(34 * var(--u)) calc(34 * var(--u)) calc(34 * var(--u)) calc(34 * var(--u)) calc(52 * var(--u)) calc(56 * var(--u));
+}
+.sh-pb__cols > :not(:first-child),
+.sh-pb__row > :not(:first-child) {
+  text-align: right;
+}
+.sh-pb__cols {
+  height: calc(30 * var(--u));
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  color: var(--sh-v-ink-3);
+}
+.sh-pb__row {
+  height: calc(34 * var(--u));
+  border-bottom: 1px solid var(--sh-v-rule);
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-line);
+  text-transform: none;
+  white-space: nowrap;
+  color: var(--sh-v-ink-2);
+}
+.sh-rp__boards.is-dense .sh-pb__row {
+  height: calc(28 * var(--u));
+}
+.sh-pb__row.is-you {
+  color: var(--sh-v-ink);
+}
+.sh-pb__row.is-bot .sh-pb__player {
+  color: var(--sh-v-ink-3);
+}
+.sh-pb__who {
+  display: flex;
+  align-items: baseline;
+  gap: calc(8 * var(--u));
+  min-width: 0;
+}
+.sh-pb__player {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: var(--bl-weight-strong);
+}
+.sh-pb__mark {
+  flex: none;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  color: var(--sh-v-ink-3);
+}
+.sh-pb__empty {
+  margin: 0;
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-text);
+  text-transform: none;
+  color: var(--sh-v-ink-3);
+}
+
+/* ------------------------------------------------------ narrow window -- */
+/* Under the buttons, one column: the grid two cells a row, the weapons' render smaller, the teams one
+   above the other. The tabs and everything in them stay. */
+@media (max-width: 999px), (orientation: landscape) and (max-height: 500px) {
+  .sh-rp {
+    padding: 14px 16px 18px;
+  }
+  .sh-rp__kda {
+    gap: 28px;
+  }
+  .sh-rp__gridrow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 12px;
+  }
+  /* A weapon on two lines: its render and name, then its four numbers under their heads. */
+  .sh-rp__wrow {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    column-gap: 8px;
+    row-gap: 6px;
+    padding: 8px 0;
+  }
+  .sh-rp__wwho {
+    grid-column: 1 / -1;
+    gap: 10px;
+  }
+  .sh-rp__wcols > :first-child {
+    display: none;
+  }
+  .sh-rp__wart {
+    width: 64px;
+    height: 28px;
+  }
+  .sh-rp__boards.is-teams {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Never an entrance: the report stands, complete, from its first frame. */
+  .sh-rp.is-entering,
+  .sh-rp__panel {
+    animation: none;
+  }
+  .sh-rp__beat,
+  .sh-rp__tab,
+  .sh-rp__tab::before {
+    transition: none;
+  }
+  .sh-rp.is-playing .sh-rp__beat:not(.is-in) {
+    opacity: 1;
+    transform: none;
+  }
+}

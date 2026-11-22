@@ -730,9 +730,25 @@
  * @property {number} headshots
  * @property {number} bestStreak
  * @property {number} shots     trigger pulls of the match (the server's count: a shotgun blast is one, the knife none)
- * @property {number} hits      of those, the shots that damaged anyone (accuracy = hits / shots; the Debrief recap)
+ * @property {number} hits      of those, the shots that damaged anyone (accuracy = hits / shots; the Match report)
  * @property {number} rises     RISE: times the player rose from the knees (0 in every other mode)
  * @property {number} finishes  RISE: downed enemies the player finished by hand (a bleed-out credit is not one)
+ * @property {number} damage       health the player removed from other players (a hit counts what the victim had at most)
+ * @property {number} damageTaken  health the player lost, to anyone or anything (a fall, its own grenade)
+ * @property {number} aliveMs      ms the player was alive in the live phase (never the pre-round)
+ * @property {number} downs        RISE: times the player went down (0 in every other mode)
+ * @property {number} drops        RISE: enemies the player dropped to their knees
+ * @property {number} bleedOuts    RISE: times the player bled out on its knees
+ * @property {WeaponStat[]} weapons  one per weapon used (a gun, `knife`, `frag`), most kills first, then the most damage
+ */
+/**
+ * @typedef {Object} WeaponStat  one weapon of a ResultRow (the server's own count, PROTOCOL 16)
+ * @property {string} id         a CAUSE_IDS id: a weapon id, `knife` or `frag`
+ * @property {number} kills
+ * @property {number} shots      trigger pulls (a shotgun shell is one; the knife and the frag none)
+ * @property {number} hits       of those, the shots that damaged anyone (one however many pellets landed)
+ * @property {number} headshots  kills by a headshot
+ * @property {number} damage     health it removed from other players
  */
 /**
  * @typedef {Object} MatchResult

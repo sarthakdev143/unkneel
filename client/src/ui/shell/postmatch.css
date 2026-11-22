@@ -1,10 +1,11 @@
 /* Post-match: the Clean Debrief (CONTRACT 9.12, v4 2026-11-21). The outcome's plate under a veil,
    one column on the left: the outcome, the score, three big numbers, one XP bar, at most one unlock
    line, a guest's sign-in line, then the buttons (the one filled button first, two tiles under it).
-   The scoreboard and the XP breakdown open on the right; before them the recap plays there for about
-   9 s, then turns into the scoreboard. Four sizes: the outcome (title 48), the three numbers and the
-   recap's kills (the HUD's numeral size, 28), the buttons, the score and the XP (item 16), the labels
-   (label 12). Motion is transform and opacity; the column's sequence lasts at most 3 s. */
+   On the right the Match report (2026-11-23: its own sheet, report.css, comes with its chunk), which
+   never goes; the XP breakdown opens over it. On a narrow window both are under the buttons. Four
+   sizes: the outcome (title 48), the big numbers (the HUD's numeral size, 28), the buttons, the score,
+   the XP and the report's values (item 16), the labels (label 12). Motion is transform and opacity;
+   the column's sequence lasts at most 3 s. */
 
 .sh-post {
   --sh-v-edge: calc(72 * var(--u));
@@ -22,9 +23,8 @@
 /* The shell layer lets the pointer through to the canvas; the parts people use take it back (a
    press anywhere else on the screen skips the sequence). */
 .sh-post__col,
-.sh-post__board,
+.sh-post__report,
 .sh-post__breakdown,
-.sh-post__recap,
 .sh-post__plate {
   pointer-events: auto;
 }
@@ -66,8 +66,8 @@
   animation: none;
 }
 /* The veil: dark behind the column, light over the picture, a little darker along the foot and in
-   the bottom right corner where the rewards are. The scoreboard's darker veil fades in over it
-   (opacity only), so the plate stays a presence behind the rows. */
+   the bottom right corner where the rewards are. The breakdown's darker veil fades in over it
+   (opacity only), so the plate stays a presence behind the lines. */
 .sh-post__veil {
   position: absolute;
   inset: 0;
@@ -415,270 +415,25 @@
   color: var(--sh-v-ink-3);
 }
 
-/* ------------------------------------------------------------- the recap -- */
-/* Where the scoreboard opens, before it (recapModel.js): a dark plate over the key art (no blur), your
-   stats one by one, then at most two honours; it steps aside and the scoreboard comes in its place.
-   Motion is opacity and transform only; the honours' frame and notch are drawn as background lines
-   (no clip-path or inset shadow: nothing new for a weak GPU to compile mid-animation). */
-.sh-post__recap {
-  position: absolute;
-  left: calc(580 * var(--u));
-  top: calc(112 * var(--u));
-  width: calc(400 * var(--u));
-  box-sizing: border-box;
-  padding: calc(18 * var(--u)) calc(24 * var(--u)) calc(24 * var(--u));
-  border-top: 1px solid var(--sh-v-rule-2);
-  background: linear-gradient(180deg, rgba(7, 8, 9, 0.74) 0%, rgba(7, 8, 9, 0.6) 100%);
-  pointer-events: auto;
-  contain: layout paint;
-  animation: sh-post-rplate 420ms var(--sh-ease) backwards;
-  transition: opacity 400ms var(--sh-ease), transform 400ms var(--sh-ease);
-}
-.sh-post__recap.is-out {
-  opacity: 0;
-  transform: translateX(calc(12 * var(--u)));
-}
-@keyframes sh-post-rplate {
-  from {
-    opacity: 0;
-    transform: translateX(calc(16 * var(--u)));
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-.sh-post__rstat {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: calc(16 * var(--u));
-  padding: calc(9 * var(--u)) 0;
-  border-bottom: 1px solid var(--sh-v-rule);
-  opacity: 0;
-  transform: translateX(calc(-14 * var(--u)));
-  transition: opacity 320ms var(--sh-ease), transform 320ms var(--sh-ease);
-}
-.sh-post__rstat.is-in {
-  opacity: 1;
-  transform: none;
-}
-.sh-post__rlabel {
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-label);
-  letter-spacing: var(--bl-track-label);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-  color: var(--sh-v-ink-2);
-}
-.sh-post__rn {
-  font-stretch: var(--bl-width-num);
-  font-size: var(--bl-size-item);
-  font-weight: var(--bl-weight-num);
-  letter-spacing: var(--bl-track-text);
-  line-height: var(--bl-leading-line);
-  font-variant-numeric: tabular-nums;
-  color: var(--sh-v-ink);
-}
-/* Your kills lead, at the HUD's numeral size, counting up. */
-.sh-post__rstat.is-lead {
-  padding-top: calc(4 * var(--u));
-}
-.sh-post__rstat.is-lead .sh-post__rn {
-  font-stretch: var(--bl-width-num);
-  font-size: var(--bl-size-hud-m);
-  line-height: var(--bl-leading-title);
-}
-/* The honours: brass words on a brass hairline, the identity's notch on the top-left (S), its tick in it. */
-.sh-post__medals {
-  display: flex;
-  flex-wrap: wrap;
-  gap: calc(10 * var(--u));
-  margin-top: calc(18 * var(--u));
-}
-.sh-post__medal {
-  --sh-m-notch: calc(7 * var(--u));
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  height: calc(30 * var(--u));
-  box-sizing: border-box;
-  padding: 0 calc(12 * var(--u)) 0 calc(14 * var(--u));
-  background:
-    linear-gradient(to bottom right, transparent calc(50% - 0.5px), var(--sh-accent) calc(50% - 0.5px), var(--sh-accent) calc(50% + 0.5px), transparent calc(50% + 0.5px)) 0 0 / var(--sh-m-notch) var(--sh-m-notch) no-repeat,
-    linear-gradient(var(--sh-accent), var(--sh-accent)) var(--sh-m-notch) 0 / calc(100% - var(--sh-m-notch)) 1px no-repeat,
-    linear-gradient(var(--sh-accent), var(--sh-accent)) 0 var(--sh-m-notch) / 1px calc(100% - var(--sh-m-notch)) no-repeat,
-    linear-gradient(var(--sh-accent), var(--sh-accent)) 100% 0 / 1px 100% no-repeat,
-    linear-gradient(var(--sh-accent), var(--sh-accent)) 0 100% / 100% 1px no-repeat;
-  color: var(--sh-accent);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-label);
-  letter-spacing: var(--bl-track-label);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-  white-space: nowrap;
-  opacity: 0;
-  transform: scale(0.92);
-  transition: opacity 260ms var(--sh-ease), transform 260ms var(--sh-ease);
-}
-.sh-post__medal.is-in {
-  opacity: 1;
-  transform: none;
-}
-.sh-post__mtick {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: calc(4 * var(--u));
-  height: calc(4 * var(--u));
-  background: linear-gradient(to bottom right, var(--sh-accent) 50%, transparent 50%);
-}
-
-/* ------------------------------------------------- the final scoreboard -- */
-.sh-post__board {
+/* ---------------------------------------------------- the Match report -- */
+/* Its place beside the column (the report itself: report.css). It never goes: the XP breakdown,
+   opened, stands in its place, and the report is back when it closes. */
+.sh-post__report {
   position: absolute;
   left: calc(580 * var(--u));
   right: var(--sh-v-edge);
   top: calc(112 * var(--u));
-  animation: sh-post-rise var(--bl-dur-slow) var(--bl-ease);
+  max-width: calc(720 * var(--u));
 }
-.sh-post__boards {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: calc(18 * var(--u)) calc(36 * var(--u));
-  max-width: calc(560 * var(--u));
-}
-.sh-post__boards.is-teams {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  max-width: none;
-}
-.sh-pb__head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  padding-bottom: calc(8 * var(--u));
-  border-bottom: 1px solid var(--sh-v-rule-2);
-}
-.sh-pb__name {
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-label);
-  letter-spacing: var(--bl-track-label);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-  color: var(--sh-v-ink-3);
-}
-.sh-pb__name.is-friend {
-  color: var(--sh-v-friend);
-}
-.sh-pb__name.is-foe {
-  color: var(--sh-v-foe);
-}
-.sh-pb__total {
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-num);
-  font-size: var(--bl-size-item);
-  font-weight: var(--bl-weight-num);
-  letter-spacing: var(--bl-track-text);
-  line-height: var(--bl-leading-title);
-  color: var(--sh-v-ink);
-}
-.sh-pb__cols,
-.sh-pb__row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) calc(30 * var(--u)) calc(30 * var(--u)) calc(30 * var(--u)) calc(52 * var(--u));
-  align-items: center;
-}
-.sh-pb--wide .sh-pb__cols,
-.sh-pb--wide .sh-pb__row {
-  grid-template-columns: minmax(0, 1fr) calc(34 * var(--u)) calc(34 * var(--u)) calc(34 * var(--u)) calc(34 * var(--u)) calc(56 * var(--u));
-}
-.sh-pb__cols > :not(:first-child),
-.sh-pb__row > :not(:first-child) {
-  text-align: right;
-}
-.sh-pb__cols {
-  height: calc(30 * var(--u));
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-label);
-  letter-spacing: var(--bl-track-label);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-  color: var(--sh-v-ink-3);
-}
-.sh-pb__row {
-  height: calc(34 * var(--u));
-  border-bottom: 1px solid var(--sh-v-rule);
-  font-family: var(--bl-font-body);
-  font-stretch: var(--bl-width-text);
-  font-size: var(--bl-size-item);
-  font-weight: var(--bl-weight-text);
-  letter-spacing: var(--bl-track-text);
-  line-height: var(--bl-leading-line);
-  text-transform: none;
-  white-space: nowrap;
-  color: var(--sh-v-ink-2);
-}
-.sh-post__boards.is-dense .sh-pb__row {
-  height: calc(28 * var(--u));
-}
-.sh-pb__row.is-you {
-  color: var(--sh-v-ink);
-}
-.sh-pb__row.is-bot .sh-pb__player {
-  color: var(--sh-v-ink-3);
-}
-.sh-pb__who {
-  display: flex;
-  align-items: baseline;
-  gap: calc(8 * var(--u));
-  min-width: 0;
-}
-.sh-pb__player {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-weight: var(--bl-weight-strong);
-}
-.sh-pb__mark {
-  flex: none;
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-label);
-  letter-spacing: var(--bl-track-label);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-  color: var(--sh-v-ink-3);
-}
-.sh-pb__empty {
-  margin: calc(10 * var(--u)) 0 0;
-  font-family: var(--bl-font-body);
-  font-stretch: var(--bl-width-text);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-text);
-  letter-spacing: var(--bl-track-text);
-  line-height: var(--bl-leading-text);
-  text-transform: none;
-  color: var(--sh-v-ink-3);
-}
-
-
-.sh-post__boardhead + .sh-post__boards {
-  margin-top: calc(4 * var(--u));
+.sh-post.is-xp .sh-post__report {
+  visibility: hidden;
 }
 
 /* --------------------------------------------------- short and narrow -- */
 @media (max-height: 700px) {
   .sh-post__col,
-  .sh-post__board,
-  .sh-post__breakdown,
-  .sh-post__recap {
+  .sh-post__report,
+  .sh-post__breakdown {
     top: calc(64 * var(--u));
   }
   .sh-post__figs {
@@ -689,8 +444,8 @@
     margin-top: calc(18 * var(--u));
   }
 }
-/* Below 1000 px wide: one scrolling column (the result, the buttons, then a door when it is open)
-   over the fixed plate. */
+/* Below 1000 px wide: one scrolling column (the result, the buttons, then the Match report with its
+   tabs, then the breakdown when it is open) over the fixed plate. The report is never hidden here. */
 @media (max-width: 999px) {
   .sh-post {
     overflow-y: auto;
@@ -700,7 +455,7 @@
     position: fixed;
   }
   .sh-post__col,
-  .sh-post__board,
+  .sh-post__report,
   .sh-post__breakdown {
     position: relative;
     left: auto;
@@ -713,17 +468,16 @@
   .sh-post__col {
     padding-top: 32px;
   }
-  .sh-post__board,
+  .sh-post__report,
   .sh-post__breakdown {
     margin-top: 32px;
+  }
+  .sh-post__report,
+  .sh-post__breakdown {
     padding-bottom: 32px;
   }
-  .sh-post__boards.is-teams {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  /* No right side to play it on (the screen does not start it here either). */
-  .sh-post__recap {
-    display: none;
+  .sh-post.is-xp .sh-post__report {
+    visibility: visible;
   }
 }
 /* On its side, short: the buttons beside the result, so PLAY AGAIN is on the first screen. */
@@ -750,6 +504,36 @@
   }
 }
 
+/* Short and wide (a tablet on its side): one scrolling column as well, so the report is under the
+   buttons, never over the result. */
+@media (orientation: landscape) and (max-height: 500px) and (min-width: 1000px) {
+  .sh-post {
+    overflow-y: auto;
+    pointer-events: auto;
+  }
+  .sh-post__plate {
+    position: fixed;
+  }
+  .sh-post__col,
+  .sh-post__report,
+  .sh-post__breakdown {
+    position: relative;
+    left: auto;
+    right: auto;
+    top: auto;
+    max-width: none;
+    margin: 0 var(--sh-v-edge);
+  }
+  .sh-post__report,
+  .sh-post__breakdown {
+    margin-top: 24px;
+    padding-bottom: 24px;
+  }
+  .sh-post.is-xp .sh-post__report {
+    visibility: visible;
+  }
+}
+
 /* A phone on its side is also under 1000 px wide: the column is in the flow there, so no offset. */
 @media (orientation: landscape) and (max-height: 500px) and (max-width: 999px) {
   .sh-post__col {
@@ -766,14 +550,8 @@
   .sh-post__banner,
   .sh-post__figs,
   .sh-post__xp,
-  .sh-post__menu {
+  .sh-post__menu,
+  .sh-post__breakdown {
     animation: none;
-  }
-  /* The screen shows the scoreboard at once instead; nothing of the recap moves if it ever shows. */
-  .sh-post__recap,
-  .sh-post__rstat,
-  .sh-post__medal {
-    animation: none;
-    transition-duration: 0s;
   }
 }

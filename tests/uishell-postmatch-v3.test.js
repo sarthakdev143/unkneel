@@ -86,6 +86,8 @@ async function withPost({ progress = {}, mode = 'tdm', isPublic = true, roomPhas
   try {
     screen.show();
     screen.update();
+    // The Match report's chunk (an import()): in before anything is looked at.
+    await screen.ready();
     await fn({ dom, screen, sent, sounds, q, run, prog, result, opened, events, setProgress: (p) => (prog = p) });
   } finally {
     keys.dispose();
@@ -113,7 +115,8 @@ test('debrief: the outcome, one score line, three big numbers and MVP, one XP ba
     for (const gone of ['.sh-post__context', '.sh-rw', '.sh-post__corner', '.sh-v3__keys', '.sh-post__hints']) assert.equal(q(gone), null, gone);
     const words = textOf(q('.sh-post__col'));
     for (const gone of [/Next/, /\d+ \/ \d+ XP/, /Lobby in/, /Straight into/, /\[Enter\]/, /Challenges/, /Assists/]) assert.doesNotMatch(words, gone);
-    assert.ok(!shown(q('.sh-post__board')) && !shown(q('.sh-post__breakdown')), 'the doors are shut');
+    assert.ok(!shown(q('.sh-post__breakdown')), 'the breakdown is shut');
+    assert.ok(shown(q('.sh-post__report')), 'the Match report stands on the right (tests/uishell-postmatch-report)');
   });
 });
 
@@ -192,15 +195,16 @@ test('debrief: PLAY AGAIN works from the first frame by a click; a key or a pad\
   });
 });
 
-test('debrief: the scoreboard and the XP breakdown open on the right, one at a time; Esc (pad B) closes onto its control', opts, async () => {
-  await withPost({}, ({ q, dom, run }) => {
+test('debrief: SCOREBOARD shows the report\'s scoreboard; the XP breakdown opens over the report; Esc (pad B) closes onto its control', opts, async () => {
+  await withPost({}, ({ q, dom, run, screen }) => {
     run(3000);
     dom.tap(q('.sh-post__boardbtn'));
-    assert.equal(shown(q('.sh-post__board')), true);
-    assert.match(textOf(q('.sh-post__board .sh-post__boardhead')), /Drydock · Team Deathmatch · 8:32$/, 'the old kicker lives in the scoreboard\'s head');
-    assert.equal(q('.sh-post__board').querySelectorAll('.sh-pb').length, 2, 'the two teams');
+    assert.equal(screen.tab(), 'board');
+    assert.equal(shown(q('.sh-rp__board')), true);
+    assert.match(textOf(q('.sh-rp__meta')), /Drydock · Team Deathmatch · 8:32$/, 'the old kicker heads the report');
+    assert.equal(q('.sh-rp__board').querySelectorAll('.sh-pb').length, 2, 'the two teams');
     dom.tap(q('.sh-post__xp'));
-    assert.equal(shown(q('.sh-post__board')), false, 'one door at a time');
+    assert.equal(screen.el.classList.contains('is-xp'), true, 'the breakdown stands in the report\'s place');
     assert.equal(shown(q('.sh-post__breakdown')), true);
     const text = textOf(q('.sh-post__breakdown'));
     assert.match(text, /Kills/);

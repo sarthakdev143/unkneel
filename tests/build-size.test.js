@@ -246,6 +246,19 @@ test('Training\'s code is lazy: the offline authority and its knife lab are in t
   assert.doesNotMatch(html, /href="[^"]*\/(?:offline|knifeLab)-[\w-]+\.js"/, 'index.html preloads neither');
 });
 
+test('the Match report is lazy: its code and its sheet are a chunk of their own, in the total, not in the first load', async () => {
+  // The post-match screen import()s matchReport.js (CONTRACT 9.12): the report's model, view and report.css.
+  const chunk = (files, ext) => files.some((f) => new RegExp(`[\\\\/]matchReport-[\\w-]+\\.${ext}$`).test(f));
+  const first = await reachable(DIST, { firstLoad: true });
+  const all = await initialAssets();
+  for (const ext of ['js', 'css']) {
+    assert.equal(chunk(first, ext), false, `matchReport .${ext}: not in the first load`);
+    assert.equal(chunk(all, ext), true, `matchReport .${ext}: in the total`);
+  }
+  const html = await readFile(join(DIST, 'index.html'), 'utf8');
+  assert.doesNotMatch(html, /href="[^"]*\/matchReport-[\w-]+\.(?:js|css)"/, 'index.html preloads neither');
+});
+
 /** Every file under `dir` (relative paths, forward slashes). */
 async function walk(dir, rel = '') {
   const out = [];

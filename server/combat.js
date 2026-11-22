@@ -14,6 +14,7 @@ import { dirFromAngles } from '../shared/math.js';
 import { killPlayer, logDamage } from './scoring.js';
 import { BLAST_AVOID_MS } from './spawns.js';
 import { dropsOnLethal, dropPlayer, finishDowned, riseIfDowned, inGrace } from './downs.js';
+import { weaponTally } from './matchStats.js';
 
 const _dir = { x: 0, y: 0, z: -1 };
 const _trace = createBulletTrace();
@@ -158,8 +159,11 @@ export function resolveShot(match, shooter, shot, rewindTime) {
       applyDamage(match, _targets[k], shooter.id, amount, def.id, _zone[k], _hx[k], _hy[k], _hz[k], ox, oy, oz);
     }
   }
-  // One shot that damaged anyone, however many pellets or targets (accuracy, 6.7).
-  if (hit) shooter.shotsHit += 1;
+  // One shot that damaged anyone, however many pellets or targets (accuracy, 6.7; the weapon's too).
+  if (hit) {
+    shooter.shotsHit += 1;
+    weaponTally(shooter, def.id).hits += 1;
+  }
   releaseTargets();
 }
 
@@ -343,9 +347,22 @@ export function applyDamage(match, victim, attackerId, amount, cause, zone, px, 
   const downed = s.downed;
   if (downed && !environmental && inGrace(match, victim)) return;
   const time = match.time;
+  const before = s.health;
   s.health -= amount;
   // RISE: any headshot finishes a downed player, whatever its damage.
   if (downed && zone === ZONE.HEAD && !environmental && attackerId !== victim.id && s.health > 0) s.health = 0;
+  // The match report's damage: the health this hit removed, never more than the victim had (an
+  // overkill, the kill plane's 1000, a drop's reset to the down health count nothing extra). Dealt
+  // only to another player's hand; taken from anything.
+  const removed = Math.round(before - Math.max(s.health, 0));
+  victim.damageTaken += removed;
+  if (attackerId && attackerId !== victim.id && !environmental) {
+    const by = match.players.get(attackerId);
+    if (by) {
+      by.damage += removed;
+      weaponTally(by, cause).damage += removed;
+    }
+  }
   victim.lastDamageAt = time;
   if (attackerId && attackerId !== victim.id && !environmental) logDamage(victim, attackerId, amount, time);
   const lethal = s.health <= 0;

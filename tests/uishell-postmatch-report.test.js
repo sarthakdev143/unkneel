@@ -1,0 +1,398 @@
+// The Match report (CONTRACT 9.12, 2026-11-23; the owner: "the post match screen didn't show the
+// analytics of the match ... detailed, but in a clean way"). The right side of the post-match screen
+// (under the buttons on a narrow window) is a report with three tabs, SUMMARY · WEAPONS · SCOREBOARD,
+// SUMMARY first; it never goes, it stands complete under reduced motion, and the left column's buttons
+// stay live from the first frame. Only what the server records (ResultRow, PROTOCOL 16). Runs the screen
+// on the small DOM of tests/support/v3dom.js, as tests/uishell-postmatch-v3 does.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import * as nodeModule from 'node:module';
+import { EV, createEventBus } from '../shared/events.js';
+import { TEAM } from '../shared/constants.js';
+import { installDom, textOf, focusName } from './support/v3dom.js';
+
+const canStubCss = typeof nodeModule.registerHooks === 'function';
+if (canStubCss) {
+  nodeModule.registerHooks({
+    load(url, context, nextLoad) {
+      if (url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true };
+      return nextLoad(url, context);
+    },
+  });
+}
+const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
+const mod = canStubCss
+  ? {
+      post: await import('../client/src/ui/shell/screenPostmatch.js'),
+      keys: await import('../client/src/ui/shell/keys.js'),
+      model: await import('../client/src/ui/shell/reportModel.js'),
+      fixtures: await import('../client/src/ui/shell/dev/fixtures.js'),
+    }
+  : null;
+const css = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const source = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
+
+const W = (id, kills, shots, hits, headshots, damage) => ({ id, kills, shots, hits, headshots, damage });
+const ROWS = [
+  {
+    id: 1, name: 'Vik', team: TEAM.ALPHA, kills: 27, deaths: 11, assists: 6, headshots: 9, score: 2950, bestStreak: 8, shots: 400, hits: 137,
+    damage: 3520, damageTaken: 1980, aliveMs: 432000, rises: 0, finishes: 0, downs: 0, drops: 0, bleedOuts: 0,
+    weapons: [W('kr7', 20, 330, 120, 7, 2900), W('p9', 5, 70, 17, 2, 420), W('knife', 2, 0, 0, 0, 200), W('frag', 0, 0, 0, 0, 0)],
+  },
+  { id: 2, name: 'Halden', team: TEAM.ALPHA, kills: 19, deaths: 15, assists: 4, headshots: 3, score: 2175, bestStreak: 4, shots: 300, hits: 90, damage: 2400, damageTaken: 2100, aliveMs: 400000, weapons: [W('vesper', 19, 300, 90, 3, 2400)] },
+  { id: 3, name: 'Rook', team: TEAM.BRAVO, kills: 21, deaths: 14, assists: 9, headshots: 5, score: 2675, bestStreak: 5, shots: 350, hits: 120, isBot: true, damage: 2800, damageTaken: 2000, aliveMs: 410000, weapons: [W('longbow', 21, 350, 120, 5, 2800)] },
+];
+const resultOf = (rows = ROWS, o = {}) => ({ matchId: 7, mode: 'tdm', mapId: 'drydock', reason: 'score', durationMs: 512000, teamScores: [50, 43], mvpId: 1, winnerTeam: TEAM.ALPHA, winnerId: 1, draw: false, rows, ...o });
+
+// ------------------------------------------------------------- the model ---
+
+test('report model: three tabs, SUMMARY first; Left / Right (and the bumpers) step round the ends', opts, () => {
+  const { REPORT_TABS, stepTab } = mod.model;
+  assert.deepEqual(REPORT_TABS.map((t) => [t.id, t.label]), [['summary', 'Summary'], ['weapons', 'Weapons'], ['board', 'Scoreboard']]);
+  assert.equal(stepTab('summary', 1), 'weapons');
+  assert.equal(stepTab('weapons', 1), 'board');
+  assert.equal(stepTab('board', 1), 'summary');
+  assert.equal(stepTab('summary', -1), 'board');
+});
+
+test('report model, SUMMARY: your K / D / A, then one grid (score, accuracy, headshot %, longest streak; damage dealt, damage taken, time alive), the honours', opts, () => {
+  const { reportSummary } = mod.model;
+  const s = reportSummary(resultOf(), 1);
+  assert.deepEqual(s.kda.map((f) => [f.label, f.value]), [['Kills', 27], ['Deaths', 11], ['Assists', 6]]);
+  assert.deepEqual(s.grid.map((row) => row.map((c) => [c.label, c.text])), [
+    [['Score', '2,950'], ['Accuracy', '34%'], ['Headshot %', '33%'], ['Longest streak', '8']],
+    [['Damage dealt', '3,520'], ['Damage taken', '1,980'], ['Time alive', '7:12']],
+  ]);
+  assert.deepEqual(s.honours.map((m) => m.label), ['MVP', 'Longest streak 8']);
+  // Clean: the K / D / A and the grid are all the numbers there are (about 8, in two tiers), never a wall.
+  assert.ok(s.kda.length + s.grid.flat().length <= 10);
+  // Nothing to divide: "—", never a made-up 0%.
+  const dry = ROWS.map((r) => (r.id === 1 ? { ...r, shots: 0, hits: 0, kills: 0, headshots: 0 } : r));
+  const d = reportSummary(resultOf(dry), 1).grid[0];
+  assert.deepEqual([d[1].text, d[2].text], ['—', '—']);
+  assert.equal(reportSummary(resultOf(), 99), null, 'no row of yours: no summary');
+  assert.equal(reportSummary(null, 1), null);
+});
+
+test('report model, SUMMARY in Rise: a third row, the times you went down, your finishes and your rises; never in another mode', opts, () => {
+  const { reportSummary } = mod.model;
+  const rows = ROWS.map((r) => (r.id === 1 ? { ...r, downs: 5, drops: 9, finishes: 7, rises: 4, bleedOuts: 1 } : r));
+  const s = reportSummary(resultOf(rows, { mode: 'rise' }), 1);
+  assert.equal(s.grid.length, 3);
+  assert.deepEqual(s.grid[2].map((c) => [c.label, c.text]), [['Times downed', '5'], ['Finishes', '7'], ['Rises', '4']]);
+  assert.equal(reportSummary(resultOf(rows), 1).grid.length, 2, 'Team Deathmatch: two rows');
+});
+
+test('report model, WEAPONS: one row per weapon used (unused ones never), the engine render, kills, accuracy, headshots, damage', opts, () => {
+  const { reportWeapons } = mod.model;
+  const list = reportWeapons(resultOf(), 1);
+  assert.deepEqual(list.map((w) => w.id), ['kr7', 'p9', 'knife'], 'the frag that did nothing is not a row');
+  assert.deepEqual(list.map((w) => [w.name, w.kills, w.accuracy, w.headshots, w.damage]), [
+    ['KR-7', '20', '36%', '7', '2,900'],
+    ['P9', '5', '24%', '2', '420'],
+    ['Knife', '2', '—', '0', '200'],
+  ]);
+  assert.equal(list[0].art, 'art/arsenal/kr7.webp', 'the loadout\'s engine render');
+  assert.equal(list[2].art, 'art/arsenal/knife.webp');
+  assert.deepEqual(reportWeapons(resultOf(), 99), []);
+  assert.deepEqual(reportWeapons(resultOf(ROWS.map(({ weapons, ...r }) => r)), 1), [], 'a row without weapons: none');
+});
+
+test('report model, SCOREBOARD: today\'s table plus damage; one table (FFA) keeps headshots', opts, () => {
+  const { boardColumns } = mod.model;
+  assert.deepEqual(boardColumns(false).map((c) => c[0]), ['K', 'D', 'A', 'DMG', 'Score']);
+  assert.deepEqual(boardColumns(true).map((c) => c[0]), ['K', 'D', 'A', 'HS', 'DMG', 'Score']);
+  assert.equal(boardColumns(false).find((c) => c[0] === 'DMG')[2], 'damage');
+});
+
+test('report model, the entrance: the K / D / A first (counting), the grid cell by cell, then the honours; one tick for the numbers, one for the grid, a chime an honour', opts, () => {
+  const { summaryPlan, summarySample, summarySounds, REPORT_MOTION } = mod.model;
+  const plan = summaryPlan(7, 2);
+  assert.deepEqual(plan.beats.map((b) => b.kind), ['kda', 'cell', 'cell', 'cell', 'cell', 'cell', 'cell', 'cell', 'honour', 'honour']);
+  const at = plan.beats.map((b) => b.at);
+  assert.deepEqual(at, [...at].sort((a, b) => a - b));
+  assert.ok(plan.endAt <= 3500, `over within 3.5 s (${plan.endAt})`);
+  assert.equal(summarySample(plan, 0).shown, 0);
+  const mid = summarySample(plan, REPORT_MOTION.FIRST_MS + REPORT_MOTION.COUNT_MS / 3);
+  assert.ok(mid.count > 0 && mid.count < 1);
+  const end = summarySample(plan, plan.endAt);
+  assert.deepEqual([end.shown, end.count, end.done], [10, 1, true]);
+  assert.deepEqual(summarySounds(plan, -1, plan.endAt), ['tick', 'tick', 'complete', 'complete']);
+  assert.deepEqual(summarySounds(plan, at[1], at[3]), [], 'no tick a cell: never a burst');
+});
+
+// ------------------------------------------------------------ the screen ---
+
+async function withPost({ rows = ROWS, result = null, reduced = false, narrow = false, late = false, bindings = null } = {}, fn) {
+  const dom = installDom();
+  if (reduced || narrow) globalThis.matchMedia = (q) => ({ matches: (reduced && /reduced-motion/.test(q)) || (narrow && /max-width|max-height/.test(q)) });
+  const events = createEventBus();
+  const sent = [];
+  for (const ev of [EV.UI_PLAY_AGAIN, EV.UI_LEAVE_ROOM, EV.UI_BACK_TO_ROOM]) events.on(ev, (p) => sent.push([ev, p]));
+  const prog = mod.fixtures.makeProgress({});
+  const res = result || resultOf(rows);
+  let given = !late;
+  const room = { settings: { isPublic: true }, phase: 'match', players: [{ id: 1, ready: false, onSummary: true }] };
+  const ctx = {
+    events,
+    settings: { get: () => 'Vik' },
+    params: { uiSeek: null },
+    input: { getBindings: () => bindings || [{ action: 'forward', group: 'move', codes: ['KeyW'] }, { action: 'jump', group: 'move', codes: ['Space'] }] },
+    game: {
+      getResult: () => (given ? res : null),
+      getLocalId: () => 1,
+      getPlayer: () => null,
+      getPlayerName: () => 'Vik',
+      getRoom: () => room,
+      getProgress: () => (given ? prog : null),
+      getProfile: () => null,
+      getAccountConfig: () => ({ google: '', support: '' }),
+    },
+    portal: null,
+  };
+  const sounds = [];
+  const screen = mod.post.createPostmatchScreen(ctx, { sound: (id) => sounds.push(id), openPanel() {}, isBlocking: () => false });
+  dom.doc.body.append(screen.el);
+  const keys = mod.keys.createKeys({ roots: [screen.el], scope: () => screen.el, onEscape: () => screen.onEscape?.() || false, onMove() {} });
+  keys.setActive(true);
+  const q = (sel) => screen.el.querySelector(sel);
+  const run = (ms, step = 50) => {
+    for (let t = 0; t < ms; t += step) {
+      dom.advance(step);
+      screen.update();
+    }
+  };
+  try {
+    screen.show();
+    screen.update();
+    await screen.ready();
+    await fn({ dom, screen, sent, sounds, q, run, events, give: () => (given = true) });
+  } finally {
+    keys.dispose();
+    screen.dispose();
+    dom.restore();
+  }
+}
+const shown = (el) => !!el && el.offsetParent !== null;
+const isIn = (el) => el.classList.contains('is-in');
+const count = (sounds, id) => sounds.filter((s) => s === id).length;
+const tabWords = (q) => [...q('.sh-rp__tabs').children].map((b) => textOf(b));
+const selected = (q) => [...q('.sh-rp__tabs').children].filter((b) => b.getAttribute('aria-selected') === 'true').map((b) => b.dataset.tab);
+const panelShown = (q) => ['summary', 'weapons', 'board'].filter((id) => shown(q(`.sh-rp__${id}`)));
+const nums = (box) => [...box.querySelectorAll('.sh-rp__big')].map(textOf);
+
+test('report on screen: on the right from the first frame, three tabs, SUMMARY open; it never goes and the buttons are live from frame 0', opts, async () => {
+  await withPost({}, async ({ q, screen, run, dom, sent }) => {
+    const report = q('.sh-post__report');
+    assert.ok(report, 'the report\'s place');
+    assert.equal(shown(report), true);
+    assert.ok(q('.sh-rp'), 'the report itself, its chunk in');
+    assert.deepEqual(tabWords(q), ['Summary', 'Weapons', 'Scoreboard']);
+    assert.deepEqual(selected(q), ['summary']);
+    assert.deepEqual(panelShown(q), ['summary'], 'one tab at a time');
+    assert.equal(q('.sh-rp__tabs').getAttribute('role'), 'tablist');
+    assert.ok([...q('.sh-rp__tabs').children].every((b) => b.getAttribute('role') === 'tab' && b.getAttribute('tabindex') === '-1'), 'tabs, not stops of the Up / Down walk');
+    assert.match(textOf(q('.sh-rp__meta')), /^Score limit reached · Drydock · Team Deathmatch · 8:32$/);
+    assert.equal(focusName(dom), 'Play again', 'the focus on the main button');
+    // A minute later: still there, nothing moved on to anything.
+    run(60000, 1000);
+    assert.equal(shown(q('.sh-post__report')), true);
+    assert.deepEqual(panelShown(q), ['summary']);
+    assert.deepEqual(nums(q('.sh-rp__kda')), ['27', '11', '6']);
+    assert.equal(screen.tab(), 'summary');
+    assert.equal(sent.length, 0);
+  });
+  await withPost({}, async ({ q, dom, sent }) => {
+    dom.tap(q('.sh-post__again'));
+    assert.equal(sent.filter(([ev]) => ev === EV.UI_PLAY_AGAIN).length, 1, 'PLAY AGAIN on the first frame, the summary coming in');
+  });
+});
+
+test('SUMMARY comes in: the K / D / A count up, the grid cell by cell, the honours; then it simply stands, every number final', opts, async () => {
+  await withPost({}, async ({ q, run, sounds, dom }) => {
+    const box = q('.sh-rp');
+    assert.equal(box.classList.contains('is-playing'), true);
+    const cells = [...box.querySelectorAll('.sh-rp__cell')];
+    assert.deepEqual(cells.map((c) => c.dataset.key), ['score', 'accuracy', 'headshots', 'bestStreak', 'damage', 'damageTaken', 'aliveMs']);
+    assert.deepEqual(cells.map((c) => textOf(c.querySelector('.sh-rp__val'))), ['2,950', '34%', '33%', '8', '3,520', '1,980', '7:12'], 'the final numbers are in the tree from the first frame');
+    assert.equal(cells.filter(isIn).length, 0, 'unseen until they come');
+    run(600);
+    const k = Number(nums(box)[0]);
+    assert.ok(k > 0 && k < 27, `the kills counting up: ${k}`);
+    run(900);
+    assert.equal(cells.filter(isIn).length, 7, 'the grid by 1.5 s');
+    run(1600);
+    assert.equal(box.classList.contains('is-playing'), false, 'over: everything stands');
+    assert.deepEqual(nums(box), ['27', '11', '6']);
+    assert.deepEqual([...box.querySelectorAll('.sh-rp__honour')].map(textOf), ['MVP', 'Longest streak 8']);
+    assert.ok([...box.querySelectorAll('.sh-rp__beat')].every(isIn));
+    assert.deepEqual([count(sounds, 'tick'), count(sounds, 'complete')], [2, 2], 'a tick for the numbers, one for the grid, a chime an honour');
+    assert.equal(focusName(dom), 'Play again', 'the focus never moved');
+  });
+});
+
+test('reduced motion: SUMMARY is complete and still from the first frame, silently, and stays', opts, async () => {
+  await withPost({ reduced: true }, async ({ q, sounds, run }) => {
+    const box = q('.sh-rp');
+    assert.equal(box.classList.contains('is-playing'), false, 'no entrance');
+    assert.equal(box.classList.contains('is-entering'), false);
+    assert.deepEqual(nums(box), ['27', '11', '6'], 'final numbers, not 0');
+    assert.ok([...box.querySelectorAll('.sh-rp__beat')].every(isIn), 'every cell and honour in');
+    assert.deepEqual(panelShown(q), ['summary'], 'SUMMARY, never the scoreboard instead');
+    run(10000);
+    assert.equal(count(sounds, 'tick') + count(sounds, 'complete'), 0);
+    assert.deepEqual(panelShown(q), ['summary']);
+  });
+  // The sheet agrees: under reduced motion nothing of the report is hidden or animated.
+  const sheet = css('client/src/ui/shell/report.css');
+  const reduce = sheet.slice(sheet.indexOf('prefers-reduced-motion'));
+  assert.match(reduce, /\.sh-rp\.is-playing \.sh-rp__beat:not\(\.is-in\)\s*\{[^}]*opacity:\s*1/);
+  assert.match(reduce, /\.sh-rp\.is-entering[\s\S]*animation:\s*none/);
+});
+
+test('the tabs: a click, Left / Right (the d-pad), PageUp / PageDown (the bumpers); never a held key, a movement key or one inside the guard', opts, async () => {
+  await withPost({ bindings: [{ action: 'forward', group: 'move', codes: ['KeyW'] }, { action: 'left', group: 'move', codes: ['ArrowLeft'] }] }, async ({ q, screen, run, dom }) => {
+    dom.key('ArrowRight', { code: 'ArrowRight' });
+    assert.equal(screen.tab(), 'summary', 'a key in the first moments is one still down from the match');
+    run(400);
+    dom.pad('ArrowRight');
+    assert.equal(screen.tab(), 'weapons', 'the d-pad');
+    assert.deepEqual(panelShown(q), ['weapons']);
+    dom.pad('PageDown');
+    assert.equal(screen.tab(), 'board', 'RB');
+    dom.pad('PageDown');
+    assert.equal(screen.tab(), 'summary', 'round the end');
+    dom.pad('PageUp');
+    assert.equal(screen.tab(), 'board', 'LB');
+    dom.key('ArrowRight', { code: 'ArrowRight', repeat: true });
+    assert.equal(screen.tab(), 'board', 'never an auto-repeat');
+    dom.key('ArrowLeft', { code: 'ArrowLeft' });
+    assert.equal(screen.tab(), 'board', 'never a key the player moves with');
+    dom.key('ArrowRight', { code: 'ArrowRight', ctrlKey: true });
+    assert.equal(screen.tab(), 'board', 'never with a modifier');
+    dom.tap(q('.sh-rp__tab[data-tab="weapons"]'));
+    assert.equal(screen.tab(), 'weapons', 'a click');
+    assert.deepEqual(selected(q), ['weapons']);
+    assert.equal(focusName(dom), 'Play again', 'the focus stays on the buttons');
+    // Up / Down still walk the buttons.
+    dom.pad('ArrowDown');
+    assert.equal(focusName(dom), 'Scoreboard');
+  });
+});
+
+test('WEAPONS: one row per weapon used, with its engine render; the knife has no accuracy', opts, async () => {
+  await withPost({}, async ({ q, run, dom }) => {
+    run(400);
+    dom.pad('ArrowRight');
+    const rows = [...q('.sh-rp__weapons').querySelectorAll('.sh-rp__wrow:not(.sh-rp__wcols)')];
+    assert.deepEqual(rows.map((r) => r.dataset.weapon), ['kr7', 'p9', 'knife']);
+    const src = (r) => r.querySelector('img').src || r.querySelector('img').getAttribute('src');
+    assert.ok(src(rows[0]).endsWith('art/arsenal/kr7.webp'), src(rows[0]));
+    assert.deepEqual([...rows[0].querySelectorAll('.sh-rp__val')].map(textOf), ['20', '36%', '7', '2,900']);
+    assert.deepEqual([...rows[2].querySelectorAll('.sh-rp__val')].map(textOf), ['2', '—', '0', '200']);
+    assert.deepEqual([...q('.sh-rp__wcols').children].map(textOf), ['Weapon', 'Kills', 'Accuracy', 'Headshots', 'Damage']);
+  });
+});
+
+test('SCOREBOARD: the two teams with a damage column; the SCOREBOARD button shows that tab; the XP breakdown stands over the report and Esc brings the report back', opts, async () => {
+  await withPost({}, async ({ q, screen, run, dom }) => {
+    run(3000);
+    dom.tap(q('.sh-post__boardbtn'));
+    assert.equal(screen.tab(), 'board');
+    const board = q('.sh-rp__board');
+    assert.equal(board.querySelectorAll('.sh-pb').length, 2, 'both teams');
+    assert.deepEqual([...board.querySelector('.sh-pb__cols').children].map(textOf), ['Player', 'K', 'D', 'A', 'DMG', 'Score']);
+    const vik = board.querySelector('.sh-pb__row.is-you');
+    assert.deepEqual([...vik.querySelectorAll('.sh-num')].map(textOf), ['27', '11', '6', '3520', '2950']);
+    dom.tap(q('.sh-post__xp'));
+    assert.equal(shown(q('.sh-post__breakdown')), true);
+    assert.equal(screen.el.classList.contains('is-xp'), true, 'the breakdown stands in the report\'s place');
+    assert.equal(q('.sh-post__report').hidden, false, 'the report is only covered, never removed');
+    q('.sh-post__xp').focus();
+    dom.pad('Escape');
+    assert.equal(shown(q('.sh-post__breakdown')), false);
+    assert.equal(screen.el.classList.contains('is-xp'), false, 'the report is back');
+    assert.equal(screen.tab(), 'board', 'on the tab it had');
+    // Esc with nothing open closes nothing: the report has no way to go.
+    dom.pad('Escape');
+    assert.equal(shown(q('.sh-post__report')), true);
+    assert.equal(screen.tab(), 'board');
+  });
+});
+
+test('narrow window or phone: the report is the section under the buttons with the same tabs; never hidden', opts, async () => {
+  await withPost({ narrow: true }, async ({ q, screen, run, dom }) => {
+    const kids = [...screen.el.children].map((c) => c.className.split(' ')[0]);
+    assert.ok(kids.indexOf('sh-post__report') === kids.indexOf('sh-post__col') + 1, `under the column and its buttons: ${kids.join(', ')}`);
+    assert.equal(shown(q('.sh-post__report')), true);
+    assert.deepEqual(tabWords(q), ['Summary', 'Weapons', 'Scoreboard']);
+    run(10000);
+    assert.equal(shown(q('.sh-post__report')), true, 'it stays');
+    dom.tap(q('.sh-rp__tab[data-tab="board"]'));
+    assert.equal(screen.tab(), 'board');
+    dom.tap(q('.sh-post__xp'));
+    assert.equal(q('.sh-post__report').hidden, false);
+  });
+  // The sheet: below 1000 px wide (and on a phone on its side) the report is in the column's flow,
+  // and nothing hides it there; the breakdown does not cover it.
+  const sheet = css('client/src/ui/shell/postmatch.css');
+  const narrow = sheet.slice(sheet.indexOf('@media (max-width: 999px)'));
+  const block = narrow.slice(0, narrow.indexOf('@media', 10));
+  assert.match(block, /\.sh-post__report[^{]*\{[^}]*position:\s*relative/, 'in the flow under the buttons');
+  assert.match(block, /\.sh-post\.is-xp \.sh-post__report\s*\{[^}]*visibility:\s*visible/, 'never covered there');
+  assert.doesNotMatch(sheet, /sh-post__report[^{]*\{[^}]*display:\s*none/, 'never display: none');
+  assert.doesNotMatch(source('client/src/ui/shell/screenPostmatch.js'), /max-width: 999px/, 'no narrow gate in the script: the layout is the sheet\'s alone');
+  const landscape = sheet.slice(sheet.indexOf('@media (orientation: landscape) and (max-height: 500px) and (min-width: 1000px)'));
+  assert.match(landscape, /\.sh-post__report[^{]*\{[^}]*position:\s*relative/, 'a short wide window: under the buttons too');
+});
+
+test('a fresh input skips the entrance to its end (not in its first moments); a result that comes late starts it then', opts, async () => {
+  await withPost({}, async ({ q, run, dom }) => {
+    run(200);
+    dom.key('x', { code: 'KeyX' });
+    assert.equal(q('.sh-rp').classList.contains('is-playing'), true, 'a key in the first moments is a trigger finger');
+    run(500);
+    dom.key('x', { code: 'KeyX' });
+    assert.equal(q('.sh-rp').classList.contains('is-playing'), false, 'skipped: everything stands');
+    assert.deepEqual(nums(q('.sh-rp')), ['27', '11', '6']);
+    assert.ok([...q('.sh-rp').querySelectorAll('.sh-rp__beat')].every(isIn));
+  });
+  await withPost({ late: true }, async ({ q, run, give, events, screen }) => {
+    run(500);
+    assert.equal(q('.sh-rp').classList.contains('is-playing'), false, 'nothing to show yet');
+    give();
+    run(50);
+    assert.equal(q('.sh-rp').classList.contains('is-playing'), true, 'it comes in now');
+    assert.equal(screen.tab(), 'summary');
+    run(1500);
+    events.emit(EV.MATCH_END, { result: null, outcome: 'victory' });
+    run(50);
+    assert.equal(q('.sh-rp').classList.contains('is-playing'), true, 'a second render does not restart it');
+    assert.equal([...q('.sh-rp').querySelectorAll('.sh-rp__cell.is-in')].length, 7, 'its clock runs on');
+  });
+});
+
+test('a Rise match: the third row on SUMMARY', opts, async () => {
+  const rows = ROWS.map((r) => ({ ...r, downs: r.id === 1 ? 5 : 1, finishes: r.id === 1 ? 7 : 0, rises: r.id === 1 ? 4 : 0 }));
+  await withPost({ result: resultOf(rows, { mode: 'rise' }), reduced: true }, async ({ q }) => {
+    const keys = [...q('.sh-rp').querySelectorAll('.sh-rp__cell')].map((c) => c.dataset.key);
+    assert.deepEqual(keys.slice(-3), ['downs', 'finishes', 'rises']);
+  });
+});
+
+test('report sheet: no blur, clip-path or inset shadow; motion by transform and opacity; four type sizes', () => {
+  const sheet = css('client/src/ui/shell/report.css');
+  for (const m of sheet.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const [, sel, body] = m;
+    assert.doesNotMatch(body, /backdrop-filter|clip-path|box-shadow|filter:/, sel.trim());
+    for (const t of body.matchAll(/transition:\s*([^;]+);/g)) for (const p of t[1].split(',')) assert.match(p.trim(), /^(opacity|transform|color|none)\b/, `${sel.trim()}: ${p}`);
+  }
+  for (const k of sheet.matchAll(/@keyframes ([\w-]+)\s*\{([\s\S]*?\}\s*)\}/g)) assert.doesNotMatch(k[2], /\b(width|height|left|top|right|bottom|margin|padding)\s*:/, k[1]);
+  const sizes = new Set([...sheet.matchAll(/font-size:\s*([^;]+);/g)].map((m) => m[1].trim()));
+  assert.deepEqual([...sizes].sort(), ['var(--bl-size-hud-m)', 'var(--bl-size-item)', 'var(--bl-size-label)'], 'the K / D / A, the values, the labels (the title is the column\'s)');
+  // The report's code is its own chunk: the screen reaches it only through import().
+  const screen = source('client/src/ui/shell/screenPostmatch.js');
+  assert.match(screen, /import\('\.\/matchReport\.js'\)/);
+  assert.doesNotMatch(screen, /^import[^;]*(matchReport|reportModel|report\.css)/m, 'never statically');
+});

@@ -636,6 +636,9 @@ export function createInput({ ctx, win, doc }) {
       applyGamepad(mapped, false);
       if ((pressed & BUTTON.JUMP) !== 0 && doc.activeElement?.matches?.('button')) doc.activeElement.click();
       if ((pressed & BUTTON.CROUCH) !== 0) dispatchMenuKey('Escape');
+      // The bumpers page (the post-match report's tabs): LB PageUp, RB PageDown, once a press.
+      if ((pressed & BUTTON.LEAN_LEFT) !== 0) dispatchMenuKey('PageUp');
+      if ((pressed & BUTTON.LEAN_RIGHT) !== 0) dispatchMenuKey('PageDown');
       for (let i = 0; i < DPAD_MENU.length; i++) {
         const down = padButtonDown(buttons, DPAD_MENU[i].index);
         if (down && !dpadWasDown[i]) dispatchMenuKey(DPAD_MENU[i].key);

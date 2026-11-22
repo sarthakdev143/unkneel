@@ -95,25 +95,66 @@ const RESULT_STATS = [
   [4, 16, 3, 550, 0, 1, 150, 24],
 ];
 
+/**
+ * The match report's half of a row (PROTOCOL 16), made up from its kills and deaths: damage, time
+ * alive, Rise's tallies, and the weapons used (its primary with most of the kills and headshots, its
+ * sidearm, the knife once, a frag once in a while).
+ */
+function reportStats(p, s, mode, i, durationMs) {
+  const [kills, deaths, assists, , headshots, , shots, hits] = s;
+  const primary = p.loadout?.primary || 'kr7';
+  const secondary = p.loadout?.secondary || 'p9';
+  const sideKills = Math.floor(kills / 5);
+  const knife = kills > 8 ? 1 : 0;
+  const frag = kills > 14 ? 1 : 0;
+  const mainKills = kills - sideKills - knife - frag;
+  const sideShots = Math.round(shots * 0.18);
+  const sideHits = Math.round(hits * 0.15);
+  const weapons = [
+    { id: primary, kills: mainKills, shots: shots - sideShots, hits: hits - sideHits, headshots: Math.max(0, headshots - (sideKills > 1 ? 1 : 0)), damage: (hits - sideHits) * 31 },
+    { id: secondary, kills: sideKills, shots: sideShots, hits: sideHits, headshots: sideKills > 1 ? 1 : 0, damage: sideHits * 24 },
+  ];
+  if (knife) weapons.push({ id: 'knife', kills: 1, shots: 0, hits: 0, headshots: 0, damage: 100 });
+  if (frag) weapons.push({ id: 'frag', kills: 1, shots: 0, hits: 0, headshots: 0, damage: 140 });
+  const used = weapons.filter((w) => w.kills + w.shots + w.damage > 0).sort((a, b) => b.kills - a.kills || b.damage - a.damage);
+  const rise = mode === 'rise';
+  return {
+    damage: used.reduce((n, w) => n + w.damage, 0) + assists * 12,
+    damageTaken: deaths * 100 + 37 + (i % 3) * 41,
+    aliveMs: Math.max(30000, durationMs - deaths * 4600 - (i % 4) * 2300),
+    downs: rise ? deaths + 2 : 0,
+    drops: rise ? kills + 3 : 0,
+    finishes: rise ? Math.floor(kills * 0.6) : 0,
+    rises: rise ? Math.floor(kills / 4) : 0,
+    bleedOuts: rise ? Math.floor(deaths / 5) : 0,
+    weapons: used,
+  };
+}
+
 function buildResult(room, opts) {
   const mode = room.settings.mode;
+  const teams = isTeamMode(mode);
+  const draw = opts.outcome === 'draw';
+  const durationMs = draw ? room.settings.timeLimit * 60000 : 512000;
   const rows = room.players.map((p, i) => {
     const s = RESULT_STATS[i % RESULT_STATS.length];
-    return { id: p.id, name: p.name, team: p.team, isBot: p.isBot, kills: s[0], deaths: s[1], assists: s[2], score: s[3], headshots: s[4], bestStreak: s[5], shots: s[6], hits: s[7] };
+    return {
+      id: p.id, name: p.name, team: p.team, isBot: p.isBot, kills: s[0], deaths: s[1], assists: s[2], score: s[3], headshots: s[4], bestStreak: s[5], shots: s[6], hits: s[7],
+      rises: 0, finishes: 0, ...reportStats(p, s, mode, i, durationMs),
+    };
   });
   // The local player (id 1) is the MVP of a win and mid-table otherwise.
   if (opts.outcome !== 'victory') {
     const me = rows[0];
     const other = rows[3];
-    for (const key of ['kills', 'deaths', 'assists', 'score', 'headshots', 'bestStreak', 'shots', 'hits']) [me[key], other[key]] = [other[key], me[key]];
+    for (const key of ['kills', 'deaths', 'assists', 'score', 'headshots', 'bestStreak', 'shots', 'hits', 'damage', 'damageTaken', 'aliveMs', 'downs', 'drops', 'finishes', 'rises', 'bleedOuts', 'weapons']) [me[key], other[key]] = [other[key], me[key]];
   }
   rows.sort((a, b) => b.score - a.score || a.id - b.id);
   const sum = (team) => rows.filter((r) => r.team === team).reduce((n, r) => n + r.kills, 0);
-  let teamScores = mode === 'tdm' ? [sum(TEAM.ALPHA), sum(TEAM.BRAVO)] : [rows[0].kills, 0];
+  let teamScores = teams ? [sum(TEAM.ALPHA), sum(TEAM.BRAVO)] : [rows[0].kills, 0];
   let winnerTeam = 0;
   let winnerId = 0;
-  const draw = opts.outcome === 'draw';
-  if (mode === 'tdm') {
+  if (teams) {
     const hi = room.settings.scoreLimit;
     if (draw) teamScores = [41, 41];
     else if (opts.outcome === 'victory') teamScores = [hi, 43];
@@ -133,13 +174,13 @@ function buildResult(room, opts) {
     teamScores,
     rows,
     mvpId: rows[0].id,
-    durationMs: draw ? room.settings.timeLimit * 60000 : 512000,
+    durationMs,
   };
 }
 
 /**
  * @param {any} stage the viewer stage handed to `build`
- * @param {{mode?: 'tdm'|'ffa', bots?: number, host?: boolean, ending?: boolean, outcome?: string, net?: string, room?: string|null, version?: boolean,
+ * @param {{mode?: 'tdm'|'ffa'|'rise', bots?: number, host?: boolean, ending?: boolean, outcome?: string, net?: string, room?: string|null, version?: boolean,
  *   profile?: object|null, progress?: object|null, config?: object|null, isPublic?: boolean, onSummary?: number[], uiSeek?: string|null}} [opts] profile / progress / config:
  *   what the account getters answer (makeProfile / makeProgress / DEMO_CONFIG; null = none)
  */

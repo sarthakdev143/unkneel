@@ -105,6 +105,7 @@ export function finishDowned(match, victim, attackerId, cause, headshot, sx, sy,
   const creditId = enemyHand ? attackerId : victim.downBy;
   const credit = creditId && creditId !== victim.id ? match.players.get(creditId) || null : null;
   if (credit && enemyHand) credit.finishes += 1;
+  if (bleed) victim.bleedOuts += 1;
   match.emit({ type: 'finish', id: victim.id, by: credit ? credit.id : creditId === victim.id ? victim.id : 0, bleed: !!bleed });
   killPlayer(match, victim, creditId, enemyHand ? cause : victim.downCause, enemyHand && headshot, sx, sy, sz);
   // Only what is done on the knees rises: a finish by hand does, a credit for an earlier drop does not.

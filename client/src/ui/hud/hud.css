@@ -611,6 +611,28 @@
 .hud-practice.is-hidden {
   display: none;
 }
+/* Training's knife lab: one quiet line at the bottom left, under the vitals, in the hints' type (tracked
+   label capitals, the second ink), for as long as Training lasts. Never on a touch screen: it has no K. */
+.hud-khint {
+  position: absolute;
+  left: var(--hud-m);
+  bottom: calc(var(--hud-px) * 6);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--hud-text-2);
+  text-shadow: var(--hud-shadow);
+  pointer-events: none;
+}
+.hud-khint.is-hidden,
+:root[data-input='touch'] .hud-khint {
+  display: none;
+}
 .hud-practice__stat {
   display: flex;
   flex-direction: column;

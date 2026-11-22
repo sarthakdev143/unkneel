@@ -53,6 +53,8 @@ const VIEWS = {
   'postmatch:you': { state: 'postmatch', outcome: 'victory', progress: { challenges: [[0, 17, 25], [1, 3, 8], [2, 0, 1]] }, seek: '300' },
   'postmatch:mid': { state: 'postmatch', outcome: 'victory', progress: { challenges: [[0, 17, 25], [1, 3, 8], [2, 0, 1]] }, seek: '1200' },
   'postmatch:board': { state: 'postmatch', outcome: 'victory', progress: { challenges: [[0, 17, 25], [1, 3, 8], [2, 0, 1]] }, seek: 'end', script: 'board' },
+  'postmatch:weapons': { state: 'postmatch', outcome: 'victory', progress: { challenges: [[0, 17, 25], [1, 3, 8], [2, 0, 1]] }, seek: 'end', script: 'weapons' },
+  'postmatch:rise': { state: 'postmatch', mode: 'rise', outcome: 'victory', progress: { challenges: [[0, 17, 25], [1, 3, 8], [2, 0, 1]] }, seek: 'end' },
   'postmatch:breakdown': { state: 'postmatch', outcome: 'victory', progress: { challenges: [[0, 17, 25], [1, 3, 8], [2, 0, 1]] }, seek: 'end', script: 'breakdown' },
   'postmatch:fullboard': { state: 'postmatch', mode: 'ffa', outcome: 'victory', bots: 8, progress: { won: true, kills: 27, challenges: [[0, 20, 25]] }, seek: 'end', script: 'board' },
   'postmatch:burst': { state: 'postmatch', outcome: 'victory', progress: { challenges: [[0, 17, 25], [1, 3, 8], [2, 0, 1]] }, seek: 'burst' },
@@ -236,12 +238,13 @@ export const previews = {
       if (view.script === 'busy') fixture.setStatus('signing-in');
       if (view.script === 'slot2') root.querySelector('.sh-tab[data-slot="1"]')?.click();
       // The countdown starts on the screen's first frames: Cancel once it counts.
-      // The doors of the settled post-match: the final scoreboard, the XP breakdown (focus on their lines).
+      // The settled post-match: the report's scoreboard (SCOREBOARD) or weapons tab, the XP breakdown.
       if (view.script === 'board') setTimeout(() => {
         const b = root.querySelector('.sh-post__boardbtn');
         b?.click();
         b?.focus();
       }, 200);
+      if (view.script === 'weapons') setTimeout(() => root.querySelector('.sh-rp__tab[data-tab="weapons"]')?.click(), 400);
       if (view.script === 'breakdown') setTimeout(() => {
         const b = root.querySelector('.sh-post__xp');
         b?.click();

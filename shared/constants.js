@@ -28,8 +28,10 @@ export const GAME_VERSION = '1.0.0';
  * 14: every MatchResult row (ResultRow) carries `shots` and `hits`, the server's count (the Debrief recap's accuracy).
  * 15: RISE: `downed` at the end of `self`, PFLAG.DOWNED, the `down`, `finish` and `rise` events, `rises` and
  *     `finishes` on every ResultRow, and `mode` on `quickPlay`.
+ * 16: the match report: every ResultRow carries `damage`, `damageTaken`, `aliveMs`, RISE's `downs`, `drops` and
+ *     `bleedOuts`, and `weapons` (per weapon used: kills, shots, hits, headshots, damage).
  */
-export const PROTOCOL_VERSION = 15;
+export const PROTOCOL_VERSION = 16;
 /**
  * Bumped whenever the BEHAVIOUR of the shared simulation changes without a
  * table changing (shared/sim, the det* trigonometry, ballistics, pose). It is

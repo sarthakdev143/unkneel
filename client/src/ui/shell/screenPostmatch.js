@@ -12,29 +12,27 @@
 //     (updateLine.js; a press reloads);
 //   - the buttons: PLAY AGAIN (the one filled button), SCOREBOARD, MAIN MENU; in a private room
 //     BACK TO ROOM, SCOREBOARD, LEAVE ROOM.
-// The scoreboard and the XP breakdown open on the right (one at a time; Esc closes). The column's
-// sequence lasts at most 3 s (the entrance, then the XP filling) and any input skips it; the buttons
-// work from the first frame, a key only after a 300 ms guard (a held fire or jump key never presses
-// one). Nothing counts down and nothing moves the player off the screen.
-// The right side first plays the recap (recapModel.js, 2026-11-22): your kills counting up, your
-// assists, headshots, longest streak and accuracy one by one, at most two honours, on a dark plate
-// over the key art; at about 9 s it turns into the scoreboard in the same place. Any input skips it
-// there (not in its first 0.6 s); SCOREBOARD or the XP bar end it into their door, Esc closes it.
-// Reduced motion: the scoreboard at once. A phone (one scrolling column): no recap.
+// The column's sequence lasts at most 3 s (the entrance, then the XP filling) and any input skips it;
+// the buttons work from the first frame, a key only after a 300 ms guard (a held fire or jump key never
+// presses one). Nothing counts down and nothing moves the player off the screen.
+// The right side is the Match report (2026-11-23; matchReport.js, its own chunk, import()ed when a
+// match starts loading): SUMMARY · WEAPONS · SCOREBOARD, SUMMARY first. It never goes: SUMMARY comes in
+// once when motion is allowed and simply stands under reduced motion; on a narrow window it is the
+// section under the buttons, with the same tabs. Left / Right (a pad's d-pad), PageUp / PageDown (a
+// pad's bumpers) or a click switch the tabs; SCOREBOARD shows that tab; the XP bar opens the breakdown
+// over it (on a narrow window under it) and Esc closes that, back to the report.
 
 import './postmatch.css';
 import { EV } from '../../../../shared/events.js';
 import { TEAM, TEAM_NAMES, ERR, isTeamMode } from '../../../../shared/constants.js';
-import { getMapMeta } from '../../../../shared/maps/index.js';
 import { levelInfo } from '../../../../shared/progression.js';
 import { h, setText, setClass, focusEl } from './dom.js';
 import { keepInView, reveal } from './v3.js';
 import { uiIcon } from './phosphor.js';
-import { outcomeOf, reasonLabel, modeName, formatClock, formatXp, nextUnlock, unlockLine, debriefScore, OUTCOME_PLATES } from './model.js';
+import { outcomeOf, formatXp, nextUnlock, unlockLine, debriefScore, OUTCOME_PLATES } from './model.js';
 import { DEBRIEF, debriefSample, rewardsState, createAgainButton, createPlayAgainSender, againWords, factorNote, createSkipGate } from './rewardTimeline.js';
 import { mountGoogleButton } from './googleButton.js';
 import { firstDebrief, readyLine, READY_LINE } from '../onboarding.js';
-import { RECAP, recapStats, recapMedals, recapPlan, recapSample, recapSounds } from './recapModel.js';
 import { createUpdateLine } from './updateLine.js';
 
 const BANNER = { victory: 'Victory', defeat: 'Defeat', draw: 'Draw' };
@@ -42,17 +40,11 @@ const BANNER = { victory: 'Victory', defeat: 'Defeat', draw: 'Draw' };
 const AGAIN_REFUSED = new Set([ERR.RATE_LIMIT, ERR.MAP_UNAVAILABLE, ERR.NOT_ALLOWED, ERR.NOT_HOST, ERR.NOT_IN_ROOM, ERR.SERVER_FULL]);
 /** A refusal comes within a round trip; later errors are about something else. */
 const REFUSAL_WINDOW_MS = 5000;
-/** The scoreboard's columns: one table in FFA has room for headshots; two side by side do not. */
-const COLUMNS = [
-  ['K', 'Kills', 'kills', true],
-  ['D', 'Deaths', 'deaths', true],
-  ['A', 'Assists', 'assists', true],
-  ['HS', 'Headshots', 'headshots', false],
-  ['Score', 'Score', 'score', true],
-];
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-/** The one scrolling column of a phone (postmatch.css): no right side to play the recap on. */
-const narrowScreen = () => typeof matchMedia === 'function' && matchMedia('(max-width: 999px), (orientation: landscape) and (max-height: 500px)').matches;
+/** A fresh input this soon after the report starts does not skip its entrance: a trigger finger from the match. */
+const REPORT_GUARD_MS = 600;
+/** The keys that switch the report's tabs: Left / Right (a pad's d-pad), PageUp / PageDown (a pad's bumpers, core/input). */
+const TAB_KEYS = { ArrowLeft: -1, ArrowRight: 1, PageUp: -1, PageDown: 1 };
 // The public folder sits at the app's base, wherever the page itself is (the dev viewer lives
 // under /dev/). Outside Vite (Node tests) there is no base and the path stays relative.
 const BASE = (import.meta.env && import.meta.env.BASE_URL) || './';
@@ -60,28 +52,6 @@ const BASE = (import.meta.env && import.meta.env.BASE_URL) || './';
 /** Writes `hidden` only when it changes (the screen lays itself out every frame). */
 function show(el, on) {
   if (el.hidden !== !on) el.hidden = !on;
-}
-
-/** One team's (or everyone's) final table: a head, then a hairline row a player. */
-function board(rows, opts) {
-  const cols = COLUMNS.filter((c) => opts.wide || c[3]);
-  const head = h('div.sh-pb__head', null, [
-    h(`span.sh-pb__name${opts.tone ? `.is-${opts.tone}` : ''}`, { text: opts.title }),
-    opts.total === undefined ? null : h('b.sh-pb__total.sh-num', { text: String(opts.total) }),
-  ]);
-  const colRow = h('div.sh-pb__cols', null, [h('span', { text: 'Player' }), ...cols.map(([short, long]) => h('span', { text: short, title: long }))]);
-  const body = rows.map((row) =>
-    h(`div.sh-pb__row${row.id === opts.you ? '.is-you' : ''}${row.isBot ? '.is-bot' : ''}`, null, [
-      h('span.sh-pb__who', null, [
-        h('span.sh-pb__player', { text: row.name }),
-        row.id === opts.you ? h('small.sh-pb__mark', { text: 'You' }) : null,
-        row.id === opts.mvp ? h('small.sh-pb__mark', { text: 'MVP' }) : null,
-      ]),
-      ...cols.map(([, , key]) => h('span.sh-num', { text: String(row[key]) })),
-    ]),
-  );
-  if (rows.length === 0) body.push(h('p.sh-pb__empty', { text: 'Nobody finished on this side.' }));
-  return h(`section.sh-pb${opts.wide ? '.sh-pb--wide' : ''}`, { 'aria-label': opts.title }, [head, colRow, ...body]);
 }
 
 /** `uiSeek` (viewer fixtures only): ms into the XP fill, `end`, or `end+<ms>`. */
@@ -166,8 +136,9 @@ export function createPostmatchScreen(ctx, shell) {
   const againSub = h('span.sh-fill__sub');
   const again = h('button.sh-fill.sh-post__again', { type: 'button', data: { sound: 'confirm', navFirst: '' } }, [againLabel, againSub]);
   again.addEventListener('click', (e) => onAgainClick(e));
-  const boardBtn = h('button.sh-tile.sh-post__boardbtn', { type: 'button', 'aria-expanded': 'false', data: { sound: 'toggle' } }, [h('span.sh-tile__label', { text: 'Scoreboard' })]);
-  boardBtn.addEventListener('click', () => toggleBoard());
+  // SCOREBOARD shows the report's scoreboard tab (on a narrow window, brought into view).
+  const boardBtn = h('button.sh-tile.sh-post__boardbtn', { type: 'button', 'aria-controls': 'sh-rp-board', data: { sound: 'toggle' } }, [h('span.sh-tile__label', { text: 'Scoreboard' })]);
+  boardBtn.addEventListener('click', () => showBoard());
   const leaveLabel = h('span.sh-tile__label', { text: 'Main menu' });
   const leave = h('button.sh-tile.sh-post__leave', { type: 'button', data: { sound: 'back' } }, [leaveLabel]);
   leave.addEventListener('click', () => ctx.events.emit(EV.UI_LEAVE_ROOM, {}));
@@ -181,26 +152,18 @@ export function createPostmatchScreen(ctx, shell) {
 
   const col = h('section.sh-post__col', null, [banner, scoreLine, figs, xp, ready, unlock, guest, quiet, updateLine.el, menu]);
 
-  // ------------------------------------------------- the doors on the right ---
-  const boardHead = h('div.sh-post__boardhead');
-  const boards = h('div.sh-post__boards');
-  const boardBox = h('section.sh-post__board', { 'aria-label': 'Final scoreboard' }, [boardHead, boards]);
-  boardBox.hidden = true;
+  // ------------------------------------------------------ the right side ---
+  // The Match report's place (the report itself comes with its chunk): never hidden by this screen.
+  const reportSlot = h('section.sh-post__report', { 'aria-label': 'Match report' });
   const lineList = h('div.sh-post__lines');
   const into = h('p.sh-post__into.sh-num');
   const nextLine = h('p.sh-post__next');
   const factor = h('p.sh-post__factor');
   const breakdown = h('section.sh-post__breakdown', { 'aria-label': 'XP breakdown' }, [h('div.sh-post__boardhead', { text: 'XP' }), lineList, into, nextLine, factor]);
   breakdown.hidden = true;
-  // The recap: where the scoreboard opens, before it (recapModel.js). Its rows and honours are in the
-  // tree from its first frame, unseen, and come in by opacity and transform only.
-  const recapRows = h('div.sh-post__rstats');
-  const recapHonours = h('div.sh-post__medals');
-  const recapBox = h('section.sh-post__recap', { 'aria-label': 'Your match' }, [h('div.sh-post__boardhead', { text: 'Your match' }), recapRows, recapHonours]);
-  recapBox.hidden = true;
 
   // One data-nav="v" walk: the XP bar, the buttons, then a guest's sign-in line. PLAY AGAIN first.
-  const el = h('div.sh-screen.sh-post', { data: { phase: 'enter', nav: 'v' } }, [plate, col, recapBox, boardBox, breakdown]);
+  const el = h('div.sh-screen.sh-post', { data: { phase: 'enter', nav: 'v' } }, [plate, col, reportSlot, breakdown]);
   // Below 1000 px wide the screen is one scrolling column: the focused line stays in view.
   keepInView(el);
 
@@ -232,26 +195,21 @@ export function createPostmatchScreen(ctx, shell) {
   let levelled = false;
   let xpKey = '';
   let rewardsMode = 'pending';
-  let boardOpen = false;
   let breakdownOpen = false;
   let sentAt = -Infinity;
   let refused = false;
   let generation = 0;
-  /** The recap: 'off' (none yet, or a phone), 'play', 'done' (it stepped aside: the scoreboard, a door or nothing). */
-  let recap = 'off';
-  /** The match it is for (a second render of the same result never restarts it), and its clock. */
-  let recapFor = 0;
-  let recapAt = 0;
-  /** @type {ReturnType<typeof recapPlan>|null} */
-  let plan = null;
-  /** The recap clock at the last frame: each sound plays once, as the clock passes it. */
-  let recapLast = -1;
-  /** @type {HTMLElement[]} the stats, then the honours, in the order they come */
-  let beats = [];
-  /** @type {HTMLElement|null} */
-  let killsEl = null;
-  let killsTo = 0;
-  let killsText = '';
+  /** The Match report (matchReport.js) once its chunk is in; the import on its way. */
+  /** @type {any} */
+  let report = null;
+  /** @type {Promise<any>|null} */
+  let reportLoad = null;
+  /** The match the report shows since this screen showed (a second render of it never restarts it), and its clock. */
+  let reportFor = 0;
+  let reportAt = 0;
+  /** A tab asked for before the report was in (SCOREBOARD on the first frame). */
+  let wantTab = '';
+  let disposed = false;
   const submitAgain = createPlayAgainSender({
     commercialBreak: () => (ctx.portal?.name ? ctx.portal.commercialBreak() : null),
     onSent: () => {
@@ -288,18 +246,9 @@ export function createPostmatchScreen(ctx, shell) {
         h(`span.sh-post__team.is-${tone(TEAM.BRAVO)}`, { text: TEAM_NAMES[TEAM.BRAVO] }),
       );
       scoreLine.setAttribute('aria-label', debriefScore(r, me).text);
-      boards.replaceChildren(
-        board(r.rows.filter((row) => row.team === TEAM.ALPHA), { title: TEAM_NAMES[TEAM.ALPHA], tone: tone(TEAM.ALPHA), total: r.teamScores[0], you: me, mvp: r.mvpId }),
-        board(r.rows.filter((row) => row.team === TEAM.BRAVO), { title: TEAM_NAMES[TEAM.BRAVO], tone: tone(TEAM.BRAVO), total: r.teamScores[1], you: me, mvp: r.mvpId }),
-      );
     } else {
       setText(scoreLine, debriefScore(r, me).text);
-      boards.replaceChildren(board(r.rows, { title: 'Players', tone: '', you: me, mvp: r.mvpId, wide: true }));
     }
-    // The kicker of old moved here: why it ended, where, what, how long.
-    setText(boardHead, `${reasonLabel(r.reason)} · ${getMapMeta(r.mapId)?.name || r.mapId} · ${modeName(r.mode)} · ${formatClock(r.durationMs)}`);
-    setClass(boards, 'is-teams', teams);
-    setClass(boards, 'is-dense', r.rows.length > (teams ? 10 : 8));
     myKills = mine ? mine.kills : 0;
     if (mine) {
       setText(kills.value, String(mine.kills));
@@ -308,106 +257,55 @@ export function createPostmatchScreen(ctx, shell) {
       show(mvp, r.mvpId === me);
     }
     show(figs, !!mine);
-    startRecap(r, me);
+    renderReport();
   }
 
-  // ---------------------------------------------------------- the recap ---
-  /** Once a match, when its result is first on the screen (a late result starts it then). */
-  function startRecap(r, me) {
-    const id = r.matchId || 1;
-    if (recapFor === id) return;
-    recapFor = id;
-    // A phone: one scrolling column, the doors under the buttons, as before.
-    if (narrowScreen()) {
-      recap = 'off';
-      return;
+  // ---------------------------------------------------------- the report ---
+  /** The report's chunk: fetched when a match starts loading, again on show() should that have failed. */
+  function loadReport() {
+    if (report) return Promise.resolve(report);
+    if (!reportLoad) {
+      reportLoad = import('./matchReport.js')
+        .then((m) => {
+          if (disposed) return null;
+          report = m.createMatchReport({ sound: (id) => shell.sound(id), base: BASE });
+          reportSlot.append(report.el);
+          if (el.isConnected) renderReport();
+          return report;
+        })
+        .catch(() => {
+          // Offline, or a chunk the server no longer has: the column still works; the next show tries again.
+          reportLoad = null;
+          return null;
+        });
     }
-    const stats = recapStats(r, me);
-    // Reduced motion (or nothing of yours to play): where it ends, at once: the scoreboard.
-    if (!stats || reduced) {
-      recap = 'done';
-      boardOpen = true;
+    return reportLoad;
+  }
+
+  /** The result into the report: the first time this screen shows a match, SUMMARY opens and comes in. */
+  function renderReport() {
+    const r = ctx.game?.getResult?.();
+    if (!report || !r) return;
+    const id = r.matchId || 1;
+    const fresh = reportFor !== id;
+    if (fresh) {
+      reportFor = id;
+      reportAt = now();
+    }
+    report.render(r, ctx.game.getLocalId?.() || 0, { motion: !reduced && !seek, now: now(), fresh });
+    if (wantTab) report.setTab(wantTab);
+    wantTab = '';
+  }
+
+  /** SCOREBOARD: the report's scoreboard tab, the breakdown closed; on a narrow window brought into view. */
+  function showBoard() {
+    if (breakdownOpen) {
       breakdownOpen = false;
       paintDoors();
-      return;
     }
-    const honours = recapMedals(r, me);
-    buildRecap(stats, honours);
-    plan = recapPlan(stats.length, honours.length);
-    // A viewer seek reads the screen's own frozen clock.
-    recapAt = seek ? shownAt : now();
-    recapLast = -1;
-    recap = 'play';
-    paintDoors();
-    paintRecap();
-  }
-
-  function buildRecap(stats, honours) {
-    beats = [];
-    killsEl = null;
-    killsTo = 0;
-    killsText = '';
-    const rows = stats.map((s) => {
-      const lead = s.key === 'kills';
-      const n = h('b.sh-post__rn.sh-num', { text: lead ? '0' : s.text });
-      if (lead) {
-        killsEl = n;
-        killsTo = s.value;
-        killsText = '0';
-      }
-      const row = h(`div.sh-post__rstat${lead ? '.is-lead' : ''}`, { data: { key: s.key } }, [h('span.sh-post__rlabel', { text: s.label }), n]);
-      beats.push(row);
-      return row;
-    });
-    const chips = honours.map((m) => {
-      const chip = h('span.sh-post__medal', { data: { key: m.key } }, [h('i.sh-post__mtick', { 'aria-hidden': 'true' }), h('span.sh-post__mlabel', { text: m.label })]);
-      beats.push(chip);
-      return chip;
-    });
-    recapRows.replaceChildren(...rows);
-    recapHonours.replaceChildren(...chips);
-    show(recapHonours, chips.length > 0);
-    setClass(recapBox, 'is-out', false);
-  }
-
-  /** Every frame while it plays: the beats that are up, the kills counting, the sounds the clock passed. */
-  function paintRecap() {
-    if (recap !== 'play' || !plan) return;
-    const t = now() - recapAt;
-    const s = recapSample(plan, t);
-    for (let i = 0; i < beats.length; i++) {
-      const on = i < s.shown;
-      if (beats[i].classList.contains('is-in') !== on) setClass(beats[i], 'is-in', on);
-    }
-    if (killsEl) {
-      const k = String(Math.round(killsTo * s.count));
-      if (k !== killsText) {
-        killsText = k;
-        setText(killsEl, k);
-      }
-    }
-    if (!seek && t > recapLast) {
-      // One beat a frame is heard; a frame that jumped several (a hidden tab, a long hitch) or landed on
-      // the end plays nothing, never a burst.
-      const ids = recapSounds(plan, recapLast, t);
-      if (ids.length === 1 && s.phase !== 'done') shell.sound(ids[0]);
-      recapLast = t;
-    }
-    const out = s.phase !== 'play';
-    if (recapBox.classList.contains('is-out') !== out) setClass(recapBox, 'is-out', out);
-    if (s.phase === 'done') endRecap(true);
-  }
-
-  /** It steps aside: onto the scoreboard (its end, a skip), or for a door or Esc (`toBoard` false). */
-  function endRecap(toBoard) {
-    if (recap !== 'play') return;
-    recap = 'done';
-    if (toBoard) {
-      boardOpen = true;
-      breakdownOpen = false;
-    }
-    // Never the focus, never a scroll: the buttons stay as they are.
-    paintDoors();
+    if (report && reportFor) report.setTab('board');
+    else wantTab = 'board';
+    reveal(el, reportSlot, 'start');
   }
 
   function syncRole() {
@@ -473,44 +371,22 @@ export function createPostmatchScreen(ctx, shell) {
     setText(leaveLabel, role === 'private' ? 'Leave room' : 'Main menu');
   }
 
-  // ----------------------------------------------------------- the doors ---
-  function toggleBoard(open = !boardOpen) {
-    endRecap(false);
-    boardOpen = !!open;
-    if (boardOpen) breakdownOpen = false;
-    paintDoors();
-    if (boardOpen) reveal(el, boardBox, 'start');
-  }
+  // ------------------------------------------------------- the breakdown ---
+  /** The XP breakdown: over the report (on a narrow window under it); the report comes back when it closes. */
   function toggleBreakdown(open = !breakdownOpen) {
-    endRecap(false);
     breakdownOpen = !!open && !!fillFor;
-    if (breakdownOpen) boardOpen = false;
     paintDoors();
     if (breakdownOpen) reveal(el, breakdown, 'start');
   }
   function paintDoors() {
-    show(recapBox, recap === 'play');
-    setClass(el, 'is-board', boardOpen || breakdownOpen);
-    show(boardBox, boardOpen);
+    setClass(el, 'is-board', breakdownOpen);
+    setClass(el, 'is-xp', breakdownOpen);
     show(breakdown, breakdownOpen);
-    setClass(boardBtn, 'is-open', boardOpen);
-    boardBtn.setAttribute('aria-expanded', String(boardOpen));
     setClass(xp, 'is-open', breakdownOpen);
     xp.setAttribute('aria-expanded', String(breakdownOpen));
   }
-  /** Esc (pad B): the recap closes, or an open door, the focus back on its control; nothing else (the Debrief stays). */
+  /** Esc (pad B): an open breakdown closes, the focus back on the XP bar. The report itself never closes. */
   function onEscape() {
-    if (recap === 'play') {
-      endRecap(false);
-      shell.sound('back');
-      return true;
-    }
-    if (boardOpen) {
-      toggleBoard(false);
-      focusEl(boardBtn);
-      shell.sound('back');
-      return true;
-    }
     if (breakdownOpen) {
       toggleBreakdown(false);
       focusEl(xp);
@@ -612,10 +488,10 @@ export function createPostmatchScreen(ctx, shell) {
     skipped = true;
     xpKey = '';
   }
-  /** A fresh input: the XP to its end, and the recap onto the scoreboard (not in its first moments: a trigger finger). */
+  /** A fresh input: the XP to its end, and the report's entrance (not in its first moments: a trigger finger). */
   function skipAll() {
     skip();
-    if (recap === 'play' && now() - recapAt >= RECAP.GUARD_MS) endRecap(true);
+    if (report && report.playing() && now() - reportAt >= REPORT_GUARD_MS) report.skip();
   }
   el.addEventListener('pointerdown', (e) => {
     if (e.target instanceof Element && e.target.closest('button, a')) return;
@@ -623,6 +499,10 @@ export function createPostmatchScreen(ctx, shell) {
   });
 
   const offs = [
+    // The report's chunk, while the match loads: on the screen from its first frame.
+    ctx.events.on(EV.MATCH_INCOMING, () => {
+      loadReport();
+    }),
     ctx.events.on(EV.MATCH_END, (p) => {
       outcome = p.outcome || '';
       if (el.isConnected) render();
@@ -650,10 +530,19 @@ export function createPostmatchScreen(ctx, shell) {
   const onKey = (e) => {
     // Keys typed into a field (the chat, a panel) are not skips.
     if (!el.isConnected || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+    // The report's tabs: Left / Right, PageUp / PageDown (a pad's bumpers). Never a held key, a movement
+    // key, nor one inside the guard (a key still down from the match), never with a modifier, and never
+    // under a panel (its own keys).
+    const dir = TAB_KEYS[e.key];
+    if (dir && !e.altKey && !e.ctrlKey && !e.metaKey && !shell.isBlocking?.()) {
+      e.preventDefault();
+      if (e.repeat || moveCodes.has(e.code) || guarded() || !report || !reportFor) return;
+      report.step(dir);
+      return;
+    }
     if (!gate.allow(e, performance.now(), moveCodes)) return;
     // Enter or Space on one of this screen's buttons is that button's press (as a pointer's is, which
-    // never skips): it ends the recap its own way (SCOREBOARD opens the board, never a skip that opens
-    // it and then a press that shuts it). The XP still runs to its end.
+    // never skips): only the XP runs to its end; the report's entrance goes on (SCOREBOARD shows its tab).
     const onButton = (e.key === 'Enter' || e.key === ' ') && e.target instanceof Element && !!e.target.closest('button') && el.contains(e.target);
     if (onButton) skip();
     else skipAll();
@@ -679,11 +568,9 @@ export function createPostmatchScreen(ctx, shell) {
       skipped = false;
       levelled = false;
       rewardsMode = 'pending';
-      boardOpen = false;
       breakdownOpen = false;
-      recap = 'off';
-      recapFor = 0;
-      plan = null;
+      reportFor = 0;
+      wantTab = '';
       paintKey = '';
       el.dataset.phase = 'enter';
       setClass(el, 'is-levelup', false);
@@ -695,6 +582,7 @@ export function createPostmatchScreen(ctx, shell) {
       updateLine.sync();
       button = createAgainButton();
       syncRole();
+      loadReport();
       render();
       paintDoors();
       paintAgain();
@@ -715,13 +603,16 @@ export function createPostmatchScreen(ctx, shell) {
       if (!rendered) render();
       updateRewards();
       paintAgain();
-      paintRecap();
+      report?.update(now(), !!seek);
     },
     /** For tests and the viewer: where the sequence is. */
     phase: () => el.dataset.phase,
-    /** For tests and the viewer: the recap's state ('off', 'play', 'done'). */
-    recap: () => recap,
+    /** For tests and the viewer: the report once its chunk is in (it resolves to null if that failed). */
+    ready: () => loadReport(),
+    /** For tests and the viewer: the report's tab ('summary', 'weapons', 'board'), '' before it is in. */
+    tab: () => (report ? report.tab() : ''),
     dispose() {
+      disposed = true;
       generation++;
       unmountGoogle?.();
       for (const off of offs) off();

@@ -9,6 +9,7 @@ import {
 import { WEAPONS, causeIndex } from '../shared/weapons.js';
 import { killPlayerState } from '../shared/playerState.js';
 import { tickChallenges } from './accounts/live.js';
+import { weaponTally, endLife } from './matchStats.js';
 
 /** Entries kept per victim: more distinct hits than anyone survives inside the assist window. */
 const DAMAGE_LOG_SIZE = 16;
@@ -146,6 +147,8 @@ export function killPlayer(match, victim, killerId, cause, headshot, sx, sy, sz)
     dx = 0;
     dz = 0;
   }
+  // The life's live-phase time is banked before the state is killed (the match report's time alive).
+  endLife(match, victim);
   killPlayerState(s);
   victim.respawnAt = time + RESPAWN_DELAY * 1000;
   victim.holdRespawn = false;
@@ -180,6 +183,11 @@ export function killPlayer(match, victim, killerId, cause, headshot, sx, sy, sz)
       if (killer.score.streak > killer.bestStreak) killer.bestStreak = killer.score.streak;
     }
     if (headshot) killer.headshots += 1;
+    if (cause !== 'fall' && cause !== 'world') {
+      const w = weaponTally(killer, cause);
+      w.kills += 1;
+      if (headshot) w.headshots += 1;
+    }
     assists = awardAssists(match, victim, killer);
     medals = awardMedals(match, killer, victim, cause, headshot, dist, inLife);
     match.mode.onKill(match, killer, victim, cause);

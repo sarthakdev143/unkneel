@@ -6,6 +6,7 @@
 import { PHASE, ANNOUNCE, PREROUND_MS, TEAM, TICK_RATE } from '../shared/constants.js';
 import { S2C } from '../shared/protocol.js';
 import { samplePresence } from './matchReport.js';
+import { aliveMsOf, weaponRows } from './matchStats.js';
 
 /** A human whose input has not changed for this long while the round is live is removed. */
 export const IDLE_KICK_MS = 180000;
@@ -49,6 +50,9 @@ function buildResult(match, reason, draw, winnerTeam, winnerId) {
       shots: p.shots, hits: p.shotsHit,
       // RISE: the rises earned and the downed enemies finished by hand (0 in every other mode).
       rises: p.rises, finishes: p.finishes,
+      // The match report (PROTOCOL 16): damage, time alive, RISE's downs, drops and bleed-outs, the weapons used.
+      damage: p.damage, damageTaken: p.damageTaken, aliveMs: Math.round(aliveMsOf(match, p)),
+      downs: p.downs, drops: p.drops, bleedOuts: p.bleedOuts, weapons: weaponRows(p),
     });
   }
   rows.sort((a, b) => b.score - a.score || b.kills - a.kills || a.deaths - b.deaths || a.id - b.id);

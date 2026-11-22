@@ -19,6 +19,7 @@ import { sanitizeLoadout } from '../shared/loadouts.js';
 import { pickSpawn } from './spawns.js';
 import { resolveShot, resolveMelee, spawnProjectile, applyDamage } from './combat.js';
 import { clearDamageLog } from './scoring.js';
+import { weaponTally, startLife } from './matchStats.js';
 import { IDLE_INPUT } from './botApi.js';
 
 // How far each sound carries to a bot's ears (CONTRACT 6.6).
@@ -123,6 +124,18 @@ export function createMatchPlayer(match, roomPlayer) {
     drops: 0,
     finishes: 0,
     rises: 0,
+    /** RISE: times this player bled out on its knees. */
+    bleedOuts: 0,
+    // The match report (ResultRow, matchStats.js): counted on events, never per tick.
+    /** Health this player removed from others (never more than a victim had). */
+    damage: 0,
+    /** Health this player lost, to anyone or anything. */
+    damageTaken: 0,
+    /** Live-phase ms alive in the lives that ended; the current one runs from lifeFrom. */
+    aliveMs: 0,
+    lifeFrom: 0,
+    /** @type {Record<string, import('./matchStats.js').WeaponTally>} per weapon (cause id) used */
+    weapons: {},
   };
 }
 
@@ -134,6 +147,7 @@ export function spawnPlayer(match, p) {
   resetForSpawn(s, sp.x, sp.y, sp.z, sp.yaw, sanitizeLoadout(p.room.loadout));
   if (match.mode.armSpawn) match.mode.armSpawn(p);
   p.spawnedAt = match.time;
+  startLife(match, p);
   p.holdRespawn = false;
   flushCmdQueue(p.cmdQueue);
   clearDamageLog(p);
@@ -187,6 +201,7 @@ function runCmd(match, p, cmd) {
   const rewind = p.brain || cmd.rt <= 0 ? time : clamp(cmd.rt, time - LAG_COMP_MAX_MS, time);
   if (out.fired) {
     p.shots += 1;
+    weaponTally(p, out.shot.weapon).shots += 1;
     p.firingUntil = time + FIRING_FLAG_MS;
     // RISE (6.4): a downed player who fires gives its grace up at once, as a shot ends a protection.
     if (s.downed && p.downGraceUntil > time) p.downGraceUntil = time;

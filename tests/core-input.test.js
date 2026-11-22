@@ -1174,6 +1174,28 @@ test('a pad used in the menu does not jump or crouch until that button is releas
   assert.equal(h.input.getButtons() & BUTTON.CROUCH, BUTTON.CROUCH);
 });
 
+test('in a shell screen the bumpers page: LB sends PageUp, RB PageDown, once a press (the Match report\'s tabs), never a lean there', () => {
+  const h = harness();
+  h.ctx.app.state = 'postmatch';
+  const keys = [];
+  h.doc.activeElement = { matches: () => false, dispatchEvent(e) { keys.push(e.key); } };
+  h.win.KeyboardEvent = function KeyboardEvent(type, init) { Object.assign(this, init || {}); };
+  const pad = standardPad({ down: [5] });
+  h.win.navigator.getGamepads = () => [pad];
+  h.input.update({ dt: 1 / 60 });
+  assert.equal(h.input.getMode(), 'ui');
+  assert.deepEqual(keys, ['PageDown'], 'RB');
+  h.input.update({ dt: 1 / 60 });
+  assert.deepEqual(keys, ['PageDown'], 'held: once');
+  pad.buttons[5] = { pressed: false, value: 0 };
+  pad.buttons[4] = { pressed: true, value: 1 };
+  h.input.update({ dt: 1 / 60 });
+  assert.deepEqual(keys, ['PageDown', 'PageUp'], 'LB');
+  h.input.update({ dt: 1 / 60 });
+  assert.deepEqual(keys, ['PageDown', 'PageUp'], 'LB held: once');
+  assert.equal(h.input.getButtons() & (BUTTON.LEAN_LEFT | BUTTON.LEAN_RIGHT), 0, 'no lean in a menu');
+});
+
 test('a mouse click hands a locked pad back when the browser ate Esc', () => withClock(({ advance }) => {
   const h = harness();
   const pad = standardPad({ down: [7] });

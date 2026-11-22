@@ -4,7 +4,8 @@
 // gunfire only: a knife hit is neither a shot nor the last shot landing.
 // Then the knife lab (CONTRACT 9.3 "Knife variants"): the knife variant on ("B Snappy"; K cycles it,
 // game/knifeLab.js), the knife's hits and kills; a change of variant shows a toast in the middle of
-// the screen, "Knife: B Snappy", for KNIFE_TOAST_MS.
+// the screen, "Knife: B Snappy", for KNIFE_TOAST_MS. And one quiet line at the bottom left for as long as
+// Training lasts, KNIFE_HINT, in the hints' type (never on a touch screen: it has no K).
 
 import { EV } from '../../../../shared/events.js';
 import { HIT_KIND } from '../../../../shared/constants.js';
@@ -13,6 +14,8 @@ import { h, intCell, textCell, flag } from './util.js';
 
 /** How long the toast of a new knife variant stays. */
 export const KNIFE_TOAST_MS = 1600;
+/** Training's standing reminder of the knife lab's key. */
+export const KNIFE_HINT = 'K · Switch knife (A/B/C)';
 
 function stat(parent, label, cls) {
   const el = h('span', 'hud-practice__stat', parent);
@@ -32,6 +35,8 @@ export function createPractice(hud) {
   const setKnifeKills = intCell(stat(el, 'knife kills', 'hud-practice__kkills'), 0);
   const setHidden = flag(el, 'is-hidden', true);
   setHidden(!hud.ctx.params?.offline);
+  const hint = h('div', 'hud-khint', hud.fade, KNIFE_HINT);
+  flag(hint, 'is-hidden', true)(!hud.ctx.params?.offline);
   const toast = h('div', 'hud-ktoast', hud.fade);
   const setToast = textCell(toast, '');
   const setToastOn = flag(toast, 'is-on', false);
