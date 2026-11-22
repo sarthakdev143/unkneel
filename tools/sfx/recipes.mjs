@@ -10,7 +10,7 @@ import { WEAPONS } from '../../shared/weapons.js';
 import { ACTIONS } from '../../client/src/audio/synth/weaponAction.js';
 import { makeRng, biquad, hp1, lp1, reverb } from '../../client/src/audio/synth/dsp.js';
 import { sub, pad, midi } from '../../client/src/audio/synth/tonal.js';
-import { click } from '../../client/src/audio/synth/parts.js';
+import { click, thunk } from '../../client/src/audio/synth/parts.js';
 
 /**
  * The momentary loudness (LUFS, BS.1770 400 ms) of variant 0 of each synthesised sound on main
@@ -26,6 +26,9 @@ export const REFERENCE_LUFS = Object.freeze({
   'ui:error': -24.6, 'ui:toggle': -33.4, 'ui:tick': -39.9,
   // the knife (main 2120635, 2026-11-22)
   'knife:flesh': -20.2, 'knife:swing': -19.1, 'knife:miss': -22.5,
+  // the sidearms' reloads (main 7919bd8, 2026-11-22)
+  'mag_out:pistol': -27.1, 'mag_in:pistol': -26.4, 'release:pistol': -27.0,
+  'cyl:open': -24.5, 'cyl:eject': -22.3, 'cyl:load': -21.6, 'cyl:close': -23.3,
 });
 
 /** Seconds into the knife's swing sound at which the whoosh peaks (mix.js KNIFE_SWING_CUT: the cut). */
@@ -53,6 +56,39 @@ function whoosh(h, [src, from, to], at, len, tau) {
   biquad(y, 'hishelf', 7000, 0.7, 2);
   return h.norm(y);
 }
+/**
+ * One recorded take of a mechanism, its loudest sample (searched in `[from, to]` seconds) put
+ * `at` seconds into the cut: where the reload cue's accent is (mix.js accentOf), so it lands on
+ * its first-person beat. A short fade over the lead, full level through `hold` after the hit,
+ * then an exponential fall (`tau`); the rumble taken off (`hp`), dressed with `eq` biquads.
+ * `body`: [Hz, tau s, level] of a synthesised thump of the parts' mass put under the hit (the
+ * close-miked takes are all click and little weight).
+ */
+function foley(h, key, [from, to], at, len, { hp = 90, tau = 0.08, hold = 0.04, eq = [], body = null } = {}) {
+  const x = h.mono(key);
+  let pk = h.sec(from);
+  let pv = 0;
+  for (let i = h.sec(from); i < Math.min(x.length, h.sec(to)); i++) {
+    if (Math.abs(x[i]) > pv) {
+      pv = Math.abs(x[i]);
+      pk = i;
+    }
+  }
+  const start = Math.max(0, pk - h.sec(at));
+  const y = new Float32Array(h.sec(len));
+  for (let i = 0; i < y.length; i++) y[i] = x[start + i] || 0;
+  h.fadeIn(y, Math.max(0.0005, Math.min(at * 0.7, 0.03)));
+  const k = Math.exp(-1 / (tau * 48000));
+  let g = 1;
+  for (let i = h.sec(at + hold); i < y.length; i++) y[i] *= g *= k;
+  biquad(y, 'hp', hp, 0.7);
+  biquad(y, 'hp', hp, 0.7);
+  for (const [type, hz, q, db] of eq) biquad(y, type, hz, q, db);
+  if (!body) return h.norm(y);
+  const t = thunk(makeRng(Math.round(body[0] * 7 + at * 1000)), body[0], body[1]);
+  return h.norm(h.mix(h.norm(y), t, body[2], Math.max(0, at - 0.002)).slice(0, y.length));
+}
+
 /** The three whooshes a knife swing and its miss are made of. */
 const WHOOSHES = [['cableSwoosh', 0.15, 0.45], ['whipWoosh', 0.02, 0.2], ['bambooSwosh', 0.12, 0.3]];
 
@@ -357,6 +393,79 @@ export const RECIPES = [
       biquad(y, 'peak', 4800, 1, 3);
       biquad(y, 'lp', 12000, 0.7);
       return [h.endOnZero(h.trimQuiet(h.norm(y), -50))];
+    },
+  },
+
+  // ---- the sidearms' reloads: recorded foley, each hit where its first-person beat is ----
+  // A reload cue starts so that its hit (mix.js accentOf) lands on the beat: the magazine's
+  // release and its seat and the loader's rounds at 0, the slide's slam 30 ms in, the crane's
+  // stop 90 ms, the ejector rod 50 ms and the cylinder's latch 45 ms (synth/mech.js). Each take is
+  // cut so that its loudest sample sits there.
+  {
+    // The P9's magazine let go: the catch, and the empty magazine sliding out of the well.
+    id: 'mag_out:pistol', file: 'p9-mag-out', variants: 2, channels: 1, rate: RATE.mono, sources: ['g17handling', 'g17mag'], lift: 0,
+    build(v, h) {
+      const y = v ? foley(h, 'g17mag', [16.1, 16.2], 0.004, 0.32, { tau: 0.07, hold: 0.05 }) : foley(h, 'g17handling', [1.7, 1.8], 0.004, 0.32, { tau: 0.07, hold: 0.05 });
+      return [h.endOnZero(h.trimQuiet(y, -48))];
+    },
+  },
+  {
+    // The fresh magazine driven home: the latch's crisp click with the body's thump under it.
+    id: 'mag_in:pistol', file: 'p9-mag-in', variants: 2, channels: 1, rate: RATE.mono, sources: ['g17mag'], lift: 1,
+    build(v, h) {
+      const y = foley(h, 'g17mag', v ? [37.66, 37.76] : [8.7, 8.8], 0.003, 0.26, { tau: 0.05, hold: 0.02, eq: [['peak', 3200, 1, 2]], body: [240, 0.035, 0.5] });
+      return [h.endOnZero(h.trimQuiet(y, -48))];
+    },
+  },
+  {
+    // The slide let go: its short run and the slam home (the P9's empty reload, and its equip sound).
+    id: 'release:pistol', file: 'p9-slide', variants: 2, channels: 1, rate: RATE.mono, sources: ['g17slide'], lift: 0,
+    build(v, h) {
+      const y = foley(h, 'g17slide', v ? [14.55, 14.63] : [21.35, 21.43], 0.03, 0.3, { tau: 0.06, hold: 0.03, body: [300, 0.03, 0.45] });
+      return [h.endOnZero(h.trimQuiet(y, -48))];
+    },
+  },
+  {
+    // The Judge's cylinder swung out: the latch, and the crane against its stop.
+    id: 'cyl:open', file: 'judge-open', variants: 2, channels: 1, rate: RATE.mono, sources: ['revReload', 'revHandling'], lift: 0,
+    build(v, h) {
+      const y = v ? foley(h, 'revHandling', [7.88, 7.96], 0.09, 0.3, { tau: 0.06, hold: 0.03 }) : foley(h, 'revReload', [0.17, 0.25], 0.09, 0.3, { tau: 0.06, hold: 0.03 });
+      return [h.endOnZero(h.trimQuiet(y, -48))];
+    },
+  },
+  {
+    // The ejector rod driven home, then six empties falling out and ringing off the floor.
+    id: 'cyl:eject', file: 'judge-eject', variants: 2, channels: 1, rate: RATE.mono, sources: ['revHandling', 'casingsTile', 'casingsConcrete'], lift: 0,
+    build(v, h) {
+      let y = foley(h, 'revHandling', [20.3, 20.4], 0.05, 0.16, { tau: 0.04, hold: 0.02 });
+      const brass = h.mono(v ? 'casingsConcrete' : 'casingsTile');
+      // A few separate drops of the casings' takes, spread over a third of a second.
+      const takes = v ? [[2.2, 2.45], [4.0, 4.2], [9.85, 10.0]] : [[3.0, 3.6], [8.0, 8.6], [14.0, 14.6]];
+      takes.forEach(([a, b], i) => {
+        const on = h.onset(brass, a, b, 0.3);
+        const c = h.envelope(h.take(brass, on, 1, 0.22), { pre: 0.001, hold: 0.02, tau: 0.06 });
+        biquad(c, 'hp', 900, 0.7);
+        y = h.mix(y, h.scaleTo(c, 0.42 - 0.08 * i), 1, 0.1 + 0.08 * i);
+      });
+      // The rod's click and the brass, with the hiss of the takes rolled off the top.
+      biquad(y, 'lp', 9000, 0.7);
+      return [h.endOnZero(h.trimQuiet(h.norm(y), -50))];
+    },
+  },
+  {
+    // The speed loader's rounds dropping into the chambers on the insert tick.
+    id: 'cyl:load', file: 'judge-load', variants: 2, channels: 1, rate: RATE.mono, sources: ['revReload', 'propRevolver'], lift: 0,
+    build(v, h) {
+      const y = v ? foley(h, 'propRevolver', [2.0, 2.1], 0.004, 0.3, { tau: 0.07, hold: 0.04 }) : foley(h, 'revReload', [1.54, 1.62], 0.004, 0.3, { tau: 0.07, hold: 0.04 });
+      return [h.endOnZero(h.trimQuiet(y, -48))];
+    },
+  },
+  {
+    // The cylinder snapped shut: the crane home and the latch.
+    id: 'cyl:close', file: 'judge-close', variants: 2, channels: 1, rate: RATE.mono, sources: ['revReload', 'revHandling'], lift: 1,
+    build(v, h) {
+      const y = v ? foley(h, 'revHandling', [6.17, 6.25], 0.045, 0.28, { tau: 0.05, hold: 0.03, body: [330, 0.03, 0.4] }) : foley(h, 'revReload', [2.3, 2.37], 0.045, 0.28, { tau: 0.05, hold: 0.03, body: [330, 0.03, 0.4] });
+      return [h.endOnZero(h.trimQuiet(y, -48))];
     },
   },
 

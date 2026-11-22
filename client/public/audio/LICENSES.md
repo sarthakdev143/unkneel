@@ -37,6 +37,14 @@ The freesound files used are the site's high-quality previews of the CC0 origina
 | melonStab | Knife Stab.wav | neilsher | https://freesound.org/people/neilsher/sounds/411743/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | knife flesh hit: the body of the blow (a knife into a melon) |
 | schwing | Schwing 1 | magnuswaker | https://freesound.org/people/magnuswaker/sounds/524215/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | knife kill: two large knives scraped together |
 | unsheath | UnsheathingSmallKnife.wav | Harrisando | https://freesound.org/people/Harrisando/sounds/466216/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | knife kill: a butter knife drawn along a fork |
+| g17handling | Pistol - Glock 17 Handling | Benthran | https://freesound.org/people/Benthran/sounds/880542/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | P9 magazine out (a Glock 17 ejected, reloaded, dry fired, cocked) |
+| g17mag | Glock17_Magazine | Stoniac | https://freesound.org/people/Stoniac/sounds/842729/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | P9 magazine out and in (a Glock 17's magazine in and out of its well) |
+| g17slide | Glock17_Slide | Stoniac | https://freesound.org/people/Stoniac/sounds/842731/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | P9 slide released home (a Glock 17's slide racked and released) |
+| revReload | Revolver Reload Break 2 | tkane0512 | https://freesound.org/people/tkane0512/sounds/722902/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | Judge .44 cylinder open, rounds in, cylinder shut (a revolver reload: break, speed loader, close) |
+| revHandling | Revolver reloading_1(gun, pistol, weapon, metal).wav | o_ciz | https://freesound.org/people/o_ciz/sounds/475421/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | Judge .44 ejector rod, second takes of the cylinder open and shut |
+| casingsTile | Bouncing Shell Casings (Various Sizes) | GryffDavid | https://freesound.org/people/GryffDavid/sounds/318964/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | Judge .44 empties falling (range casings bouncing on a tiled floor) |
+| casingsConcrete | Brass bullet shell casing drop onto concrete, multiple takes | GrayJoy | https://freesound.org/people/GrayJoy/sounds/210102/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | Judge .44 empties falling (brass dropped on concrete) |
+| propRevolver | Clean Revolver Reload | Dredile | https://freesound.org/people/Dredile/sounds/177863/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | Judge .44 rounds in (a prop revolver and loose casings) |
 | riser | impact riser 01 | soramoosic | https://freesound.org/people/soramoosic/sounds/244249/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | match start: the rise |
 | hardHit | Hard Cinematic Hit | Vendarro | https://freesound.org/people/Vendarro/sounds/328448/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | match start and victory: the hit |
 | braam | Braam | unfa | https://freesound.org/people/unfa/sounds/647712/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | match start and defeat: the low brass |
@@ -75,6 +83,13 @@ The freesound files used are the site's high-quality previews of the CC0 origina
 | `knife:miss` | knife-miss-1, knife-miss-2, knife-miss-3 | cableSwoosh, whipWoosh, bambooSwosh |
 | `knife:flesh` | knife-flesh-1, knife-flesh-2, knife-flesh-3 | fleshStabs, melonStab |
 | `knife:kill` | knife-kill-1, knife-kill-2 | schwing, unsheath |
+| `mag_out:pistol` | p9-mag-out-1, p9-mag-out-2 | g17handling, g17mag |
+| `mag_in:pistol` | p9-mag-in-1, p9-mag-in-2 | g17mag |
+| `release:pistol` | p9-slide-1, p9-slide-2 | g17slide |
+| `cyl:open` | judge-open-1, judge-open-2 | revReload, revHandling |
+| `cyl:eject` | judge-eject-1, judge-eject-2 | revHandling, casingsTile, casingsConcrete |
+| `cyl:load` | judge-load-1, judge-load-2 | revReload, propRevolver |
+| `cyl:close` | judge-close-1, judge-close-2 | revReload, revHandling |
 | `sting:match_start` | sting-start-1 | riser, hardHit, braam |
 | `sting:victory` | sting-victory-1 | dramaticHit, glock |
 | `sting:defeat` | sting-defeat-1 | lowImpact, braam, glock |

@@ -5590,7 +5590,13 @@ getSoundIds() -> string[]
   `hit:confirm`), the knife (`knife:swing`: a recorded whoosh peaking at `KNIFE_SWING_CUT`;
   `knife:miss`: the same air carried on past the cut, darker and quieter; `knife:flesh`: a blade
   into a watermelon, crisp and wet, sharing no recording with the gun hits; `knife:kill`: steel on
-  steel, the kill's shing), the stingers (`sting:match_start`, `sting:victory`, `sting:defeat`, `ui:levelup`)
+  steel, the kill's shing), the sidearms' reloads, one recorded take per step (2 each; real Glock 17
+  and revolver handling, casings dropped on a floor), each cut so that its loudest point sits at its
+  `accentOf` and so lands on its first-person beat: the P9's `mag_out:pistol` (the catch, the
+  magazine sliding out), `mag_in:pistol` (the latch, a synthesised thump of the magazine's mass
+  under it), `release:pistol` (the slide's run and slam, a thump under it; also the P9's equip
+  sound), the Judge's `cyl:open`, `cyl:eject` (the ejector rod, then the brass falling),
+  `cyl:load` and `cyl:close` (a thump under the latch), the stingers (`sting:match_start`, `sting:victory`, `sting:defeat`, `ui:levelup`)
   and the interface clicks (`ui:hover`, `click`, `back`, `confirm`, `error`, `toggle`, `tick`).
   `tools/sfx/build.mjs` makes them from CC0 recordings (`tools/sfx/sources.mjs`; each licence read on
   its source page, listed in `client/public/audio/LICENSES.md`), normalised to the momentary loudness

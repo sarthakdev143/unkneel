@@ -138,6 +138,19 @@ test('samples: the knife is recorded: a whoosh, a miss, a crisp flesh hit distin
   assert.ok(kill.hz > flesh.hz * 1.5 && kill.ms >= 200, `kill ${kill.hz} Hz, ${kill.ms} ms`);
 });
 
+test("samples: the sidearms' reloads are recorded, one sound per step, short and crisp", () => {
+  const steps = ['mag_out:pistol', 'mag_in:pistol', 'release:pistol', 'cyl:open', 'cyl:eject', 'cyl:load', 'cyl:close'];
+  for (const id of steps) {
+    const e = SAMPLE_FILES[id];
+    assert.ok(e, `${id} is recorded`);
+    assert.ok(e.files.length >= 2, `${id}: two takes`);
+    // The brass falling out takes its time; every other step is a click and a short tail.
+    assert.ok(e.ms <= (id === 'cyl:eject' ? 400 : 220), `${id}: ${e.ms} ms`);
+  }
+  assert.equal(new Set(steps.map((id) => SAMPLE_FILES[id].files[0])).size, steps.length, 'each step its own file');
+  assert.ok(SAMPLE_FILES['mag_in:pistol'].hz < SAMPLE_FILES['mag_out:pistol'].hz, 'the seat has more weight than the release');
+});
+
 test('samples: nothing that matters lives only under 200 Hz (a laptop speaker would lose it)', () => {
   for (const [id, e] of Object.entries(SAMPLE_FILES)) {
     assert.equal(typeof e.hp200, 'number', id);

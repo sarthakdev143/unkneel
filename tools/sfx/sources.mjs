@@ -66,6 +66,15 @@ export const SOURCES = {
   bambooSwosh: fs(60024, 'qubodup', 'swosh swinging sword 37.flac', 'knife swing and miss (a bamboo stick swung)'),
   schwing: fs(524215, 'magnuswaker', 'Schwing 1', 'knife kill: two large knives scraped together'),
   unsheath: fs(466216, 'Harrisando', 'UnsheathingSmallKnife.wav', 'knife kill: a butter knife drawn along a fork'),
+  // ---- the sidearms' reloads (each page read 2026-11-22: CC0 1.0 and nothing else) ----
+  g17mag: fs(842729, 'Stoniac', 'Glock17_Magazine', "P9 magazine out and in (a Glock 17's magazine in and out of its well)"),
+  g17slide: fs(842731, 'Stoniac', 'Glock17_Slide', "P9 slide released home (a Glock 17's slide racked and released)"),
+  g17handling: fs(880542, 'Benthran', 'Pistol - Glock 17 Handling', 'P9 magazine out (a Glock 17 ejected, reloaded, dry fired, cocked)'),
+  revReload: fs(722902, 'tkane0512', 'Revolver Reload Break 2', 'Judge .44 cylinder open, rounds in, cylinder shut (a revolver reload: break, speed loader, close)'),
+  revHandling: fs(475421, 'o_ciz', 'Revolver reloading_1(gun, pistol, weapon, metal).wav', 'Judge .44 ejector rod, second takes of the cylinder open and shut'),
+  propRevolver: fs(177863, 'Dredile', 'Clean Revolver Reload', 'Judge .44 rounds in (a prop revolver and loose casings)'),
+  casingsTile: fs(318964, 'GryffDavid', 'Bouncing Shell Casings (Various Sizes)', 'Judge .44 empties falling (range casings bouncing on a tiled floor)'),
+  casingsConcrete: fs(210102, 'GrayJoy', 'Brass bullet shell casing drop onto concrete, multiple takes', 'Judge .44 empties falling (brass dropped on concrete)'),
   // ---- interface ----
   uiTick1: kenney('interface-sounds', 'Interface Sounds', 'tick_001.ogg'),
   uiTick2: kenney('interface-sounds', 'Interface Sounds', 'tick_002.ogg'),
