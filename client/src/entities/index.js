@@ -26,6 +26,8 @@ import { createNameTags } from './nameTags.js';
 import { createDogTags } from './dogtags.js';
 
 /** Full-detail range in metres per quality preset, and how many soldiers may use it at once. */
+/** The teams a match's soldiers are drawn for (0 in the free-for-all modes). */
+const WARM_TEAMS = Object.freeze([0, 1, 2]);
 const LOD_NEAR = Object.freeze({ low: 9, medium: 16, high: 24, ultra: 34 });
 const LOD_MAX = Object.freeze({ low: 2, medium: 4, high: 6, ultra: 11 });
 const _m = new THREE.Vector3();
@@ -78,23 +80,49 @@ export function createCharacters() {
    * 7.1): its programs, its held gun's and its shadow's are made and drawn once before the first
    * enemy shows, not in the match's first frames (players spawn after MATCH_READY).
    */
-  let matchWarm = null;
+  /** @type {any[]} */
+  let matchWarm = [];
+  /** @type {THREE.Sprite | null} */
+  let warmTag = null;
+  /**
+   * The first frames of a match drew every spawned player for the first time: a soldier built per
+   * player (skeleton, material), its bone texture, the buffers of its level of detail, its name tag's
+   * program (481-803 ms on an Intel HD 4000). So while it loads, one soldier per team and level of
+   * detail stands hidden in the world for the warm-up (each drawn once, offscreen, under the real
+   * lights), and a name tag beside them; at MATCH_READY the soldiers go into the pool, so the
+   * players who spawn take them as they are, and the tag goes.
+   */
   function warmSoldier(weaponId) {
-    if (matchWarm || !ctx?.engine?.scene) return;
+    if (matchWarm.length > 0 || !ctx?.engine?.scene) return;
     try {
-      matchWarm = createSoldier(env, { team: 0, lod: 0, weaponId });
-      matchWarm.object.visible = false;
-      ctx.engine.scene.add(matchWarm.object);
+      for (const team of WARM_TEAMS) {
+        for (const lod of [0, 1]) {
+          const soldier = createSoldier(env, { team, lod, weaponId });
+          soldier.object.visible = false;
+          ctx.engine.scene.add(soldier.object);
+          matchWarm.push(soldier);
+        }
+      }
+      const tag = new THREE.CanvasTexture(typeof document !== 'undefined' ? document.createElement('canvas') : { width: 1, height: 1 });
+      tag.colorSpace = THREE.SRGBColorSpace;
+      tag.generateMipmaps = true;
+      tag.minFilter = THREE.LinearMipmapLinearFilter;
+      warmTag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tag, transparent: true, depthWrite: false, depthTest: false, fog: false, toneMapped: false, opacity: 0 }));
+      warmTag.name = 'warm-name-tag';
+      warmTag.visible = false;
+      ctx.engine.scene.add(warmTag);
     } catch (err) {
-      matchWarm = null;
       ctx.debug?.reportError?.('characters', err);
     }
   }
   function dropWarmSoldier() {
-    if (!matchWarm) return;
-    matchWarm.object.removeFromParent();
-    pool.release(matchWarm);
-    matchWarm = null;
+    for (const soldier of matchWarm.splice(0)) pool.release(soldier);
+    if (warmTag) {
+      warmTag.removeFromParent();
+      warmTag.material.map?.dispose();
+      warmTag.material.dispose();
+      warmTag = null;
+    }
   }
 
   function applyQuality() {

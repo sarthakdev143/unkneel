@@ -681,19 +681,22 @@ test('name tags: readable on screen at 1366 x 768 and scaled with the HUD size, 
   pool.dispose();
 });
 
-test('a match load hides one soldier with the player\'s own primary in the world for the warm-up, and takes it out at MATCH_READY', async () => {
+test('a match load hides a soldier per team and level of detail, and a name tag, for the warm-up; at MATCH_READY the soldiers go into the pool for the players who spawn', async () => {
   const t = await setup([], { settings: { get: (key) => (key === 'loadout' ? { primary: 'vesper', secondary: 'p9' } : undefined) } });
   const before = soldiersIn(t.scene).length;
   t.characters.onMatchStart({});
-  const warm = soldiersIn(t.scene);
-  assert.equal(warm.length, before + 1, 'one soldier in the world while loading');
-  assert.equal(warm.at(-1).visible, false, 'never seen');
+  const warm = soldiersIn(t.scene).slice(before);
+  assert.equal(warm.length, 6, 'teams 0, 1 and 2, each at both levels of detail');
+  assert.ok(warm.every((o) => !o.visible), 'never seen');
   let casts = false;
-  warm.at(-1).traverse((o) => {
+  warm[0].traverse((o) => {
     if (o.castShadow) casts = true;
   });
-  assert.ok(casts, 'and it casts a shadow, so the warm-up makes its shadow programs too');
+  assert.ok(casts, 'they cast shadows, so the warm-up makes their shadow programs too');
+  const tag = t.scene.children.find((o) => o.name === 'warm-name-tag');
+  assert.ok(tag && tag.isSprite && tag.material.map, 'a name tag with its map: the tag program');
   t.events.emit(EV.MATCH_READY, {});
-  assert.equal(soldiersIn(t.scene).length, before, 'gone when the match is ready');
+  assert.equal(soldiersIn(t.scene).length, before, 'out of the world when the match is ready');
+  assert.equal(t.scene.children.some((o) => o.name === 'warm-name-tag'), false);
   assert.deepEqual(t.errors, []);
 });

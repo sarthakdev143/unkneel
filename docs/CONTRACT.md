@@ -3566,7 +3566,9 @@ differs):
 3. `onMatchStart(ctx.game.getMatch(), mapDef)` on every subsystem in init order. Players spawn only after
    MATCH_READY, so two of them put what the first frames draw into the scenes for step 4: the
    viewmodel builds the guns of the player's loadout hidden in its rig (the spawn reuses them), and
-   characters hides one soldier holding the player's primary in the world until MATCH_READY.
+   characters hides a soldier per team (0, 1, 2) and level of detail (0, 1), holding the player's
+   primary, and a name tag in the world until MATCH_READY; the soldiers then go into the pool, so the
+   players who spawn take them already built and drawn once.
 4. `await ctx.engine.prepareScenes(onProgress)` (9.4), at most `MATCH_WARM_MAX_MS` (8000): every
    program the match draws with is compiled, linked and drawn once behind the loading screen, so its
    first frame builds no shader (0.8-1.2 s of it on an Intel HD 4000 before). The world build of step 2
