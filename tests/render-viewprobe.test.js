@@ -3,6 +3,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { viewProbeLevels, lockToCamera, VIEW_PROBE, VIEW_KEY_DIR } from '../client/src/render/viewProbe.js';
 
 const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
@@ -57,4 +59,40 @@ test('view probe: locked to the camera, a camera-space direction samples the sam
     const sampled = world.applyMatrix3(rot);
     assert.ok(sampled.distanceTo(key) < 1e-6, `yaw ${yaw} pitch ${pitch}: the key stays where the studio put it`);
   }
+});
+
+// The wiring has no WebGL-free entry point (the engine and the sky need a renderer), so these pin the
+// calls in the source: each fails if its line goes back to what main had.
+const source = (path) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
+const body = (text, start, end) => {
+  const i = text.indexOf(start);
+  assert.ok(i >= 0, `found ${start}`);
+  const j = text.indexOf(end, i + start.length);
+  return text.slice(i, j < 0 ? undefined : j);
+};
+
+test('view probe wiring: setLighting gives the first-person scene the studio texture, and the sun colour to tint it', () => {
+  const engine = source('../client/src/render/index.js');
+  const setLighting = body(engine, 'function setLighting(', '\n  }\n');
+  assert.match(setLighting, /const env = sky\.apply\(p, fogColor, sun\.color\);/);
+  assert.match(setLighting, /viewScene\.environment = env\.viewTexture \|\| env\.texture;/, 'the view scene takes the studio, not the world sky');
+  assert.doesNotMatch(setLighting, /viewScene\.environment = env\.texture;/);
+});
+
+test('view probe wiring: every engine update turns the studio with the camera, after the view camera took its pose', () => {
+  const engine = source('../client/src/render/index.js');
+  const update = body(engine, '    update(dt, frame) {', '\n    render(dt, frame) {');
+  const copy = update.indexOf('viewCamera.quaternion.copy(camera.quaternion);');
+  const lock = update.indexOf('lockToCamera(camera.quaternion, viewScene.environmentRotation);');
+  assert.ok(copy >= 0 && lock > copy, 'lockToCamera runs in update, after the view camera copies the pose');
+});
+
+test('view probe wiring: the sky builds, hands out, forgets and disposes the studio with its own environment', () => {
+  const sky = source('../client/src/render/sky.js');
+  assert.match(sky, /const viewProbe = createViewProbe\(renderer\);/);
+  const apply = body(sky, '    apply(preset, fogColor, sunColor) {', '\n    },\n');
+  assert.match(apply, /const viewTexture = viewProbe\.apply\(viewProbeLevels\(irradiance, last\.measured \? measuredRgb : \[0\.6, 0\.74, 1\], sun\)\);/);
+  assert.match(apply, /return \{ texture: next\.texture, viewTexture, intensity, irradiance, measured: last\.measured \};/);
+  assert.match(body(sky, '    forget() {', '\n    },\n'), /viewProbe\.forget\(\);/, 'a lost context drops it without deleting');
+  assert.match(body(sky, '    dispose() {', '\n    },\n'), /viewProbe\.dispose\(\);/);
 });

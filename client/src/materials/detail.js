@@ -160,17 +160,25 @@ export function createDetailStore(env) {
       if (size <= 0) return Promise.resolve();
       return Promise.all([...wanted].map((cls) => ensureClass(cls, size))).then(() => undefined);
     },
-    /** A preset change: the classes in use move to its size in the background (low keeps what it has). */
+    /**
+     * A preset change: the classes in use move to its size in the background (low keeps what it has).
+     * Their anisotropy is not touched here: the library's sliced anisotropy job re-filters them with
+     * every other texture, one per scheduler step (textures()).
+     */
     onPreset(preset) {
       const size = detailSize(preset);
-      const value = env.anisotropy();
-      for (const [cls, rec] of classes) {
-        if (rec.texture && rec.texture.anisotropy !== value) {
-          rec.texture.anisotropy = value;
-          rec.texture.needsUpdate = true;
-        }
-        if (size > 0 && (used.has(cls) || rec.texture || rec.pending)) ensureClass(cls, size);
-      }
+      if (size <= 0) return;
+      for (const [cls, rec] of classes) if (used.has(cls) || rec.texture || rec.pending) ensureClass(cls, size);
+    },
+    /** The loaded textures (for the library's anisotropy job). */
+    textures() {
+      const out = [];
+      for (const rec of classes.values()) if (rec.texture) out.push(rec.texture);
+      return out;
+    },
+    /** True while a fetch is in flight. */
+    pending() {
+      return inflight.size > 0;
     },
     /** Resolves when no load is in flight (tests, tools). */
     async idle() {

@@ -185,6 +185,65 @@ test('detail: filtering follows the preset, capped by the hardware; a preset cha
   m.dispose();
 });
 
+const macrotask = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+test('detail: a preset change re-filters a loaded detail texture through the sliced anisotropy job, never in the announcing task, and not at all on the way to low', async () => {
+  const { m, inits, setPreset } = await make('medium', { maxAniso: 16 });
+  const mat = m.getMaterial('concrete', { world: true, vertexColors: true });
+  await m.warmup(['concrete']);
+  const tex = mat.blUniforms.blDetailMap.value;
+  assert.equal(tex.anisotropy, 4);
+  tex.needsUpdate = false;
+  const version = tex.version;
+  const uploads = () => inits.filter((t) => t === tex).length;
+  const before = uploads();
+  setPreset('high');
+  assert.equal(tex.version, version, 'nothing marked for the next draw in the task that announced the preset');
+  assert.equal(tex.anisotropy, 4, 'and nothing changed yet');
+  assert.equal(uploads(), before, 'no upload in that task');
+  for (let i = 0; i < 50 && tex.anisotropy !== 8; i++) await macrotask();
+  assert.equal(tex.anisotropy, 8, 'the scheduler re-filters it');
+  assert.equal(uploads(), before + 1, 'uploaded once, on its own step');
+  const atHigh = tex.version;
+  setPreset('low');
+  for (let i = 0; i < 20; i++) await macrotask();
+  assert.equal(tex.anisotropy, 8, 'low never reads it: left alone');
+  assert.equal(tex.version, atHigh);
+  assert.equal(uploads(), before + 1, 'not uploaded again');
+  m.dispose();
+});
+
+test('detail: the warm-up counts the detail fetch in its progress, and a fetch that hangs does not hold the load (no detail rather than a stuck load)', async () => {
+  const errors = [];
+  const events = createEventBus();
+  const quality = { preset: 'medium', params: { textureSize: 64, anisotropy: 4 } };
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const load = async (url) => {
+    await gate;
+    const tex = new THREE.DataTexture(new Uint8Array(16).fill(128), 2, 2, THREE.RGBAFormat);
+    tex.userData.url = url;
+    return tex;
+  };
+  const m = createMaterials({ textureSize: 64, loadImage: load, detailTimeoutMs: 400 });
+  await m.init({ engine: { getQuality: () => quality, getMaxAnisotropy: () => 16 }, events, debug: debug(errors) });
+  const mat = m.getMaterial('concrete', { world: true, vertexColors: true });
+  const seen = [];
+  const warm = m.warmup(['concrete'], (f) => seen.push(f));
+  // The surface itself generates; the detail fetch is still out.
+  for (let i = 0; i < 40 && !(seen.length && seen[seen.length - 1] > 0.3); i++) await macrotask();
+  assert.ok(Math.max(...seen) < 1, `progress stays under 1 while the detail is out (${Math.max(...seen)})`);
+  const t0 = Date.now();
+  await warm;
+  assert.ok(Date.now() - t0 < 2000, 'the warm-up gave up waiting');
+  assert.equal(seen[seen.length - 1], 1);
+  assert.equal(errors.filter((e) => /detail/.test(e) && /time/.test(e)).length, 1, `one report of the timeout (${errors.join(' | ')})`);
+  release();
+  await m.dev.detailIdle();
+  assert.equal(mat.blUniforms.blDetailMap.value.userData.url, detailUrl('stone', 256), 'it still lands when it arrives');
+  m.dispose();
+});
+
 test('detail: a failed fetch is reported once and leaves the neutral texel (the surface draws as before)', async () => {
   const errors = [];
   const events = createEventBus();

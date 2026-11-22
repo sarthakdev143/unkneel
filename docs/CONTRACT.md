@@ -4783,14 +4783,18 @@ listSurfaces() -> string[] ;  listFinishes() -> string[]
   other program and every low program compiles exactly as before. **The files are lazy and per
   preset** (`DETAIL_SIZES`): none on low, 256 px on medium and high, 512 px on ultra; a class is
   fetched only when a `warmup()` lists a surface that uses it and the preset wants it, inside that
-  awaited warm-up (behind the loading screen), and uploaded there (`renderer.initTexture`), never
-  in a frame; only where something can draw it (a renderer, or a test's `loadImage`). Until a
-  file is in, a class samples one neutral texel. A preset change moves the classes in use (those
-  a warm-up listed, on low too) to its size in the background, each uploaded when it arrives (one
-  texture of 256 or 512 px, not time-sliced), so a match that starts on low and moves up gets its
-  detail without a map load (low keeps what is bound: its programs do not read it), and re-applies
-  anisotropy. Each is trilinear, `RepeatWrapping`, data (no colour space), at the preset's
-  anisotropy capped by the GPU's. A file that fails is reported once and not retried.
+  awaited warm-up (behind the loading screen; the fetch counts as one more piece of the warm-up's
+  progress), and uploaded there (`renderer.initTexture`), never in a frame; only where something
+  can draw it (a renderer, or a test's `loadImage`). A warm-up waits at most 8 s for it
+  (`DETAIL_TIMEOUT_MS`): then it reports the timeout once and the map loads without detail, and
+  a file that arrives later still goes in (one upload). Until a file is in, a class samples one
+  neutral texel. A preset change moves the classes in use (those a warm-up listed, on low too) to
+  its size in the background, each uploaded when it arrives (one texture of 256 or 512 px), so a
+  match that starts on low and moves up gets its detail without a map load; low keeps what is
+  bound (its programs do not read it). Each is trilinear, `RepeatWrapping`, data (no colour
+  space), at the preset's anisotropy capped by the GPU's; a loaded one is re-filtered by the sliced
+  anisotropy job below with every other texture, never on the way to low. A file that fails is
+  reported once and not retried.
 - **Identity and timing.** `getMaterial` / `getFinish` are synchronous and always return **the
   same cached object** for the same key for the life of the app. If its textures were not warmed
   up they are generated synchronously on that first call (a hitch of up to 120 ms per surface:
@@ -4845,7 +4849,13 @@ listSurfaces() -> string[] ;  listFinishes() -> string[]
   using `ctx.engine.uniforms` (wind).
 - **Finishes** (`finishId`): `gunmetal`, `steel_worn`, `steel_bright`, `anodized`, `polymer`,
   `rubber`, `brass`, `wood_stock`, `glass_lens`, `emissive`, `fabric`, `webbing`, `leather`,
-  `skin`, `paint`, `plastic`, `foliage`. Tintable ones honour `opts.tint`.
+  `skin`, `paint`, `plastic`, `foliage`. Tintable ones honour `opts.tint`. The finishes are
+  shared, so the viewmodel pass (2026-11-22) restyled more than the gun in the hands: the satin
+  `gunmetal`, `steel_worn`, `anodized`, `polymer` and the deeper `paint` relief also dress
+  third-person guns and the props that use them (sedan, pickup, light fixtures, the town meshes,
+  ammo crates), and the `fabric` weave is a ripstop grid (a heavier thread every 4 threads) on
+  the classic soldier's kit, tarps, flags and hesco cloth too; checked before and after on those
+  (the viewmodel proof set, `pairs2`).
 - Peers MUST fall back to a plain `MeshStandardMaterial` of a sensible colour when
   `ctx.materials` is null.
 - Budgets: ≤ 120 ms CPU per 1024² surface, never more than 12 ms without yielding; ≤ 120 MB of

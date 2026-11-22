@@ -26,6 +26,9 @@ import { camoSpec, CAMO_PATTERN_KINDS } from '../../../shared/progression.js';
 import { camoBake, retainCamoBakes, releaseCamoBakes } from './camo.js';
 import { createDetailStore, SURFACE_DETAIL } from './detail.js';
 
+/** How long a warm-up waits for the detail textures before it lets the load go on without them. */
+const DETAIL_TIMEOUT_MS = 8000;
+
 const MACRO_SIZE = 256;
 /** A generation job usually takes about this many scheduler steps; only used to shape progress. */
 const EXPECTED_STEPS = 70;
@@ -49,9 +52,10 @@ function mixHex(a, b, t) {
 }
 
 /**
- * @param {{loaders?: Record<string, () => Promise<any>>, textureSize?: number, anisotropy?: number, loadImage?: (url: string) => Promise<THREE.Texture>}} [options]
+ * @param {{loaders?: Record<string, () => Promise<any>>, textureSize?: number, anisotropy?: number, loadImage?: (url: string) => Promise<THREE.Texture>, detailTimeoutMs?: number}} [options]
  *   dev / test overrides: surface module loaders instead of the Vite glob, the
- *   quality values used when no engine is present, and the detail textures' loader
+ *   quality values used when no engine is present, the detail textures' loader and how long a
+ *   warm-up waits for them (DETAIL_TIMEOUT_MS)
  */
 export function createMaterials(options = {}) {
   retainCamoBakes();
@@ -232,7 +236,12 @@ export function createMaterials(options = {}) {
         work.set(surfaces.record(raw), surfaces);
       }
     }
-    const total = work.size;
+    // The detail textures of these surfaces at the preset's size (none on low), fetched while they
+    // generate, and counted as one more piece of the work.
+    const surfaceIds = (Array.isArray(ids) ? ids : []).filter((id) => typeof id === 'string' && !id.startsWith('finish:'));
+    const detailLoad = detail.ensure(surfaceIds, readPreset());
+    const detailPending = detail.pending();
+    const total = work.size + (detailPending ? 1 : 0);
     let done = 0;
     const tell = (fraction) => {
       try {
@@ -242,8 +251,6 @@ export function createMaterials(options = {}) {
       }
     };
     tell(0);
-    // The detail textures of these surfaces at the preset's size (none on low), fetched while they generate.
-    const detailLoad = detail.ensure((Array.isArray(ids) ? ids : []).filter((id) => typeof id === 'string' && !id.startsWith('finish:')), readPreset());
     for (const [rec, store] of work) {
       try {
         await generate(store, rec, (f) => tell((done + f) / total));
@@ -253,7 +260,18 @@ export function createMaterials(options = {}) {
       done++;
       tell(done / total);
     }
-    await detailLoad;
+    if (detailPending) {
+      // A fetch that hangs must not hold the load: after the timeout the match goes on without detail,
+      // and a file that arrives later still goes in (one small upload).
+      let timer = 0;
+      const timeout = new Promise((resolve) => {
+        timer = setTimeout(() => resolve('timeout'), options.detailTimeoutMs ?? DETAIL_TIMEOUT_MS);
+      });
+      const result = await Promise.race([detailLoad.then(() => 'loaded'), timeout]);
+      clearTimeout(timer);
+      if (result === 'timeout') report('materials: detail textures', new Error('timed out; the map loads without them'));
+      done++;
+    }
     tell(1);
     // The scratch fields are only worth keeping while more generation is queued.
     if (scheduler.idle()) pool.clear();
@@ -354,6 +372,8 @@ export function createMaterials(options = {}) {
       };
       for (const rec of surfaces.records.values()) if (rec.textures) Object.values(rec.textures).forEach(touch);
       for (const rec of finishes.packs.values()) if (rec.textures) Object.values(rec.textures).forEach(touch);
+      // The close-range detail too, except on low, whose programs never read it.
+      if (readPreset() !== 'low') detail.textures().forEach(touch);
       return out;
     };
     function* run() {
