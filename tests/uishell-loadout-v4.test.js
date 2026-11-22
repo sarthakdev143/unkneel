@@ -141,7 +141,7 @@ test('arsenal: what was cut stays cut (presets, the camo row, "Loadout slot", Do
   });
 });
 
-test('arsenal: the kit in use is lit (accent frame and check), the page opens on it, the hero shows it with four bars and no numbers', opts, async () => {
+test('arsenal: the kit in use is lit (accent frame and check), the page opens on it, the hero shows it with four bars and their real numbers', opts, async () => {
   await withBoard({}, async ({ dom, q, qa }) => {
     const on = qa('.sh-card.is-on').map((c) => c.dataset.id);
     assert.deepEqual(on, ['kr7', 'p9', 'flash']);
@@ -151,7 +151,11 @@ test('arsenal: the kit in use is lit (accent frame and check), the page opens on
     assert.equal(textOf(q('.sh-arsenal__name')), 'KR-7');
     assert.equal(textOf(q('.sh-arsenal__class')), 'Assault rifle · Mid range');
     assert.deepEqual(qa('.sh-bar').map((b) => textOf(b.querySelector('.sh-bar__label'))), ['Damage', 'Range', 'Fire rate', 'Mobility']);
-    assert.equal(/\d/.test(textOf(q('.sh-arsenal__bars'))), false, 'no 0-100 numbers on the surface');
+    // Beside each bar its real number (the shared weapon data), never the bar's 0-100.
+    const num = (b, sel) => textOf(b.querySelector(sel));
+    assert.deepEqual(qa('.sh-bar').map((b) => num(b, '.sh-bar__value')), ['Body 30 · Head 45', '25 m', '720 RPM', '100%']);
+    assert.deepEqual(qa('.sh-bar').map((b) => num(b, '.sh-bar__delta')), ['', '', '', ''], 'the gun in use: no difference');
+    for (const [key, v] of Object.entries(WEAPONS.kr7.ui)) assert.equal(new RegExp(`\\b${v}\\b`).test(textOf(q('.sh-arsenal__bars'))), false, `no ${key} 0-100 (${v}) on the surface`);
     assert.equal(shown(q('.sh-arsenal__details')), false, 'the raw numbers wait behind DETAILS');
   });
 });
@@ -185,9 +189,16 @@ test('arsenal: hover (a mouse) and focus preview without equipping: the hero and
     const rate = qa('.sh-bar').find((b) => b.dataset.stat === 'fireRate');
     assert.equal(damage.dataset.gain, '0.45');
     assert.equal(rate.dataset.loss, '0.60');
+    // The numbers too: the Longbow's own, and the difference in green / red.
+    const delta = (b) => b.querySelector('.sh-bar__delta');
+    assert.equal(textOf(damage.querySelector('.sh-bar__value')), 'Body 110 · Head 220');
+    assert.deepEqual([textOf(delta(damage)), delta(damage).dataset.sign], ['+80', 'gain']);
+    assert.deepEqual([textOf(delta(rate)), delta(rate).dataset.sign], ['\u2212675 RPM', 'loss']);
     card(q, 'longbow').fire('pointerleave', { pointerType: 'mouse' });
     assert.equal(textOf(q('.sh-arsenal__name')), 'KR-7', 'leaving puts the one in use back');
     assert.equal(damage.dataset.gain, '0.00');
+    assert.deepEqual([textOf(delta(damage)), delta(damage).dataset.sign], ['', '']);
+    assert.equal(textOf(damage.querySelector('.sh-bar__value')), 'Body 30 · Head 45');
     // A finger has no hover: a touch pointer previews nothing (a tap equips).
     card(q, 'hammer').fire('pointerenter', { pointerType: 'touch' });
     assert.equal(textOf(q('.sh-arsenal__name')), 'KR-7');
@@ -341,7 +352,7 @@ test('arsenal tabs: a guest at level 6 switches to its second loadout like an ac
   });
 });
 
-test('arsenal: DETAILS shows the raw numbers in place of the bars, closed by default and on every visit', opts, async () => {
+test('arsenal: DETAILS shows the rest of the numbers in place of the bars, closed by default and on every visit', opts, async () => {
   await withBoard({}, async ({ dom, panel, q }) => {
     const btn = q('.sh-arsenal__detailsbtn');
     assert.equal(btn.getAttribute('aria-expanded'), 'false');
@@ -350,8 +361,8 @@ test('arsenal: DETAILS shows the raw numbers in place of the bars, closed by def
     assert.ok(shown(q('.sh-arsenal__details')));
     assert.equal(shown(q('.sh-arsenal__bars')), false, 'in place of the bars');
     const rows = Object.fromEntries([...q('.sh-arsenal__details').querySelectorAll('.sh-arsenal__detail')].map((r) => [textOf(r.querySelector('dt')), textOf(r.querySelector('dd'))]));
-    assert.equal(rows['Damage per hit'], '30 - 22');
-    assert.equal(rows['Rate of fire'], '720 rpm');
+    assert.deepEqual(Object.keys(rows), ['Magazine', 'Falloff', 'Aim time', 'Reload', 'Recoil'], 'what the bars do not say');
+    assert.equal(rows.Falloff, '30 → 22 by 60 m');
     panel.hide();
     panel.show();
     assert.equal(q('.sh-arsenal__detailsbtn').getAttribute('aria-expanded'), 'false', 'not remembered');

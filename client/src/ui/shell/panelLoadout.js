@@ -3,8 +3,9 @@
 // number and its primary (the selected one is the kit you take into the match; a shut one dims with a
 // lock and the level that opens it). In the
 // middle the gun in use (or the card under the mouse or the focus) turning on the panel's own stage,
-// its name, its class and range, four bars (gain and loss against the one in use) and DETAILS for
-// the raw numbers; beside it the FINISH strip, one finish for every weapon. Below, PRIMARY (six
+// its name, its class and range, four bars with their real numbers (gain and loss against the one in
+// use, in green and red, the bars and the numbers alike) and DETAILS for the rest of the numbers; beside
+// it the FINISH strip, one finish for every weapon. Below, PRIMARY (six
 // engine-baked weapon cards), then SIDEARM, TACTICAL and ALWAYS (the frag and the knife, carried by
 // everyone: plain tiles, no lock, nothing to press). A press on a card equips it and saves at once (UI_SET_LOADOUT, the only way the loadout
 // changes); nothing else changes with it. Over a match the board drops the gun and the finishes and
@@ -25,7 +26,7 @@ import { ground } from './frame.js';
 import { reveal } from './v3.js';
 import { slotSaver, createSlotModel, PANEL_PLATES } from './model.js';
 import {
-  ARSENAL_STATS, ARSENAL_FINISHES, CARD_NOTES, SHORT_CLASS, statBars, classLine, detailRows, finishView, finishCaption, tabView, spatialNext, logicalRect,
+  ARSENAL_STATS, ARSENAL_FINISHES, CARD_NOTES, SHORT_CLASS, statBars, statNumbers, classLine, detailRows, finishView, finishCaption, tabView, spatialNext, logicalRect,
   arsenalArt, finishArt,
 } from './arsenalModel.js';
 import { phosphor } from './phosphor.js';
@@ -119,8 +120,16 @@ export function createLoadoutPanel(ctx, shell) {
     const fill = h('i.sh-bar__fill');
     const gain = h('i.sh-bar__gain');
     const loss = h('i.sh-bar__loss');
-    const el = h('div.sh-bar', { data: { stat: key } }, [h('span.sh-bar__label', { text: label }), h('span.sh-bar__track', { 'aria-hidden': 'true' }, [fill, loss, gain])]);
-    return { key, el, fill, gain, loss };
+    // Its real number ("Body 30 · Head 45", "720 RPM") and, for a gun previewed against the one in its
+    // slot, the difference in green or red (arsenalModel.js statNumbers).
+    const value = h('span.sh-bar__value.sh-num');
+    const delta = h('span.sh-bar__delta.sh-num', { data: { sign: '' } });
+    const el = h('div.sh-bar', { data: { stat: key } }, [
+      h('span.sh-bar__label', { text: label }),
+      h('span.sh-bar__num', null, [value, delta]),
+      h('span.sh-bar__track', { 'aria-hidden': 'true' }, [fill, loss, gain]),
+    ]);
+    return { key, el, fill, gain, loss, value, delta };
   });
   const barsEl = h('div.sh-arsenal__bars', null, bars.map((b) => b.el));
   const gearNote = h('p.sh-arsenal__gearnote');
@@ -282,6 +291,11 @@ export function createLoadoutPanel(ctx, shell) {
     b.gain.style.transform = `translateX(${(v.fill * 100).toFixed(2)}%) scaleX(${v.gain.toFixed(4)})`;
     b.loss.style.transform = `translateX(${(v.fill * 100).toFixed(2)}%) scaleX(${v.loss.toFixed(4)})`;
   }
+  function paintNumber(b, n) {
+    setText(b.value, n.text);
+    setText(b.delta, n.delta);
+    if (b.delta.dataset.sign !== n.sign) b.delta.dataset.sign = n.sign;
+  }
   function paintDetails(def) {
     details.replaceChildren(...detailRows(def).map(([label, value]) => h('div.sh-arsenal__detail', null, [h('dt', { text: label }), h('dd.sh-num', { text: value })])));
   }
@@ -296,7 +310,11 @@ export function createLoadoutPanel(ctx, shell) {
     setText(nameEl, def.name);
     setText(classEl, classLine(def));
     setClass(info, 'is-gear', !weapon);
-    if (weapon) statBars(weapon, WEAPONS[loadout[slot]]).forEach((v, i) => paintBar(bars[i], v));
+    if (weapon) {
+      const base = WEAPONS[loadout[slot]];
+      statBars(weapon, base).forEach((v, i) => paintBar(bars[i], v));
+      statNumbers(weapon, base).forEach((n, i) => paintNumber(bars[i], n));
+    }
     setText(gearNote, weapon ? '' : def.desc);
     paintDetails(def);
     setClass(info, 'is-compare', loadout[slot] !== id);

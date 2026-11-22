@@ -312,12 +312,43 @@
 .sh-arsenal__info.is-gear .sh-arsenal__bars {
   display: none;
 }
+/* A bar: its label and its real number on one line (the difference against the gun in use after it,
+   green or red), the track under them. */
 .sh-bar {
   display: grid;
   grid-template-columns: calc(78 * var(--u)) minmax(0, 1fr);
-  align-items: center;
+  grid-template-areas: 'label num' 'track track';
+  align-items: baseline;
+  row-gap: calc(5 * var(--u));
+}
+.sh-bar__num {
+  grid-area: num;
+  justify-self: end;
+  display: flex;
+  align-items: baseline;
+  gap: calc(8 * var(--u));
+  min-width: 0;
+  white-space: nowrap;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  font-variant-numeric: tabular-nums;
+  color: var(--sh-v-ink);
+}
+.sh-bar__delta:empty {
+  display: none;
+}
+.sh-bar__delta[data-sign='gain'] {
+  color: var(--sh-a-gain);
+}
+.sh-bar__delta[data-sign='loss'] {
+  color: var(--sh-a-loss);
 }
 .sh-bar__label {
+  grid-area: label;
   font-family: var(--bl-font-display);
   font-stretch: var(--bl-width-item);
   font-size: var(--bl-size-label);
@@ -330,6 +361,7 @@
 }
 /* A bar: the shared part in ink, what the previewed weapon adds in green, what it gives up in red. */
 .sh-bar__track {
+  grid-area: track;
   position: relative;
   display: block;
   height: calc(5 * var(--u));
