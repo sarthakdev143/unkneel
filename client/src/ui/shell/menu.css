@@ -229,8 +229,8 @@
   display: none;
 }
 /* The ✕ in PLAY's corner while a match is found: ink on the accent, a button of its own. RISE · NEW
-   MODE (6.4) is its twin in that corner the rest of the time: the Rise mark (the logo mark, inked) and
-   two words; one press is a Rise Quick Play. */
+   MODE (6.4) is its twin, in the card's top corner while no match is being found: the Rise mark (the logo
+   mark, inked) and two words; one press is a Rise Quick Play. */
 .sh-home__rise,
 .sh-home__cancel {
   position: absolute;
@@ -252,6 +252,10 @@
   pointer-events: auto;
 }
 .sh-home__rise {
+  /* Top right of the card: clear of PLAY's line along the bottom. */
+  top: calc(14 * var(--u));
+  bottom: auto;
+  height: calc(34 * var(--u));
   width: auto;
   gap: calc(8 * var(--u));
   padding: 0 calc(12 * var(--u)) 0 calc(10 * var(--u));

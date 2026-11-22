@@ -11,7 +11,7 @@ import { createShotEvent } from '../shared/simEvents.js';
 import { createBank } from '../client/src/audio/bank.js';
 import { createPlayer, GROUP } from '../client/src/audio/player.js';
 import { createWiring, KILL_STEPS, CONFIRM_DELAY, HEAD_KILL_DELAY, OUTCOME_STING_DELAY } from '../client/src/audio/wiring.js';
-import { createVitals } from '../client/src/audio/vitals.js';
+import { createVitals, DOWNED_BEAT } from '../client/src/audio/vitals.js';
 import { createAudio } from '../client/src/audio/index.js';
 import {
   CATEGORY, distanceGain, airAbsorptionHz, OCCLUSION_GAIN, OCCLUSION_HZ, WEAPON_LEVEL, WEAPON_TAIL, tailFeed, knifeImpact, KNIFE_IMPACT, KNIFE_STAB_THRUST, KNIFE_SWING_CUT, pumpDelay, reloadTimeline,
@@ -895,4 +895,44 @@ test('ctx.audio keeps its public surface without Web Audio and never throws', ()
   events.emit(EV.FIRST_GESTURE, {});
   assert.equal(audio.isUnlocked(), false);
   audio.dispose();
+});
+
+test('RISE: a Rise match loads its sounds; a drop thuds, the local rise plays the rise stinger and opens the world', async () => {
+  const w = wire();
+  w.bank.buffer(w.bank.get('sting:rise'), 0, w.graph.ac, true);
+  const before = w.graph.started.length;
+  w.events.emit(EV.PLAYER_ROSE, { playerId: 1, local: true, byId: 4, hp: 50, name: 'Vik', relation: 'self' });
+  assert.equal(w.graph.started.length, before, 'not a Rise match: its sounds are not even loaded');
+  w.events.emit(EV.MATCH_INCOMING, { match: { mode: 'rise' } });
+  for (let i = 0; i < 50 && w.graph.started.length === before; i++) {
+    await new Promise((r) => setTimeout(r, 10));
+    w.events.emit(EV.PLAYER_DOWNED, { playerId: 1, local: true, byId: 4, cause: 'kr7', until: 0, ms: 6000, name: 'Vik', byName: 'Rook', relation: 'self', byRelation: 'hostile', x: 0, y: 0, z: 0 });
+  }
+  assert.ok(w.graph.started.length > before, 'loaded: the drop is heard');
+  assert.equal(idOf(w.bank, w.graph.started.at(-1)), 'body_fall', 'a knee meets the ground');
+  assert.ok(w.calls.muffle.some(([a]) => a > 0.4), 'the world closes in');
+  w.events.emit(EV.PLAYER_ROSE, { playerId: 1, local: true, byId: 4, hp: 50, name: 'Vik', relation: 'self' });
+  assert.equal(idOf(w.bank, w.graph.started.at(-1)), 'sting:rise', 'the rise stinger');
+  assert.deepEqual(w.calls.muffle.at(-1), [0, 0.15], 'and it opens up again');
+  const n = w.graph.started.length;
+  w.events.emit(EV.PLAYER_ROSE, { playerId: 4, local: false, byId: 1, hp: 50, name: 'Rook', relation: 'hostile' });
+  assert.equal(w.graph.started.length, n, 'another player\'s rise has no stinger');
+});
+
+test('RISE vitals: on the knees a soft, steady heartbeat and a muffle, whatever the down health', () => {
+  const calls = [];
+  const muffles = [];
+  const vitals = createVitals({
+    graph: { ac: { currentTime: 0 }, setMuffleHz: (hz) => muffles.push(hz), release() {} },
+    bank: { get: (id) => ({ id }) },
+    player: { emit: (rec, a, b, c, d, gain) => (calls.push([rec.id, gain]), 0), cancelGroup() {} },
+    isRunning: () => true,
+  });
+  for (let i = 0; i < 60; i++) vitals.update(0.1, 45, 1, false, false);
+  assert.equal(calls.filter(([id]) => id === 'heartbeat').length, 0, '45 health standing: no heartbeat');
+  for (let i = 0; i < 60; i++) vitals.update(0.1, 45, 1, false, true);
+  const beats = calls.filter(([id]) => id === 'heartbeat');
+  assert.ok(beats.length >= 6 && beats.length <= 9, `downed: about one beat every ${DOWNED_BEAT.interval} s (${beats.length} in 6 s)`);
+  assert.ok(beats.every(([, gain]) => gain === DOWNED_BEAT.gain), 'soft and steady');
+  assert.ok(muffles.length > 0, 'and the world is muffled');
 });

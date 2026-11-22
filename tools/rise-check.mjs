@@ -1,6 +1,9 @@
 // RISE in a real headed Chrome on its own in-process server (CONTRACT 6.4): an aim-driver plays the
 // local player through the page's input override, and the bots are puppets placed and steered
-// through the server's own objects (as tools/knife-check.mjs does). The phases, one clip each:
+// through the server's own objects (as tools/knife-check.mjs does). First (unless --skip-home) Home
+// itself: a screenshot of the PLAY card with RISE · NEW MODE, a click on it, and the room it lands
+// in must be a public Rise match whose HUD has loaded (--home-only stops there). Then the phases,
+// one clip each:
 //   dropped  an enemy in front fires at the player (its health set low, so the burst drops it):
 //            the camera drops to the knees, the world greys, the sidearm comes up, the timer arc runs,
 //            the one-time line "Down, not out. Get a kill to rise."
@@ -104,11 +107,47 @@ function instrument() {
   });
 }
 
+const pageErrors = [];
+/** Home: the RISE button, one press into a Rise Quick Play, through the real socket path. */
+async function homeEntry() {
+  const homeCtx = await browser.newContext({ viewport: VIEW });
+  try {
+    const home = await homeCtx.newPage();
+    home.on('pageerror', (e) => pageErrors.push(e.message));
+    await home.goto(`http://127.0.0.1:${port}/?mute=1&quality=${quality}`);
+    await home.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu', null, { timeout: 180000, polling: 250 });
+    await home.waitForFunction(() => window.__bl.ctx.net?.getStatus?.() === 'open' && !document.querySelector('[data-id="rise"]')?.disabled, null, { timeout: 60000, polling: 250 });
+    await sleep(2500);
+    await home.screenshot({ path: join(out, 'home-rise-button.png') });
+    await home.click('[data-id="rise"]');
+    await home.waitForFunction(() => ['preround', 'live'].includes(window.__bl.ctx.app.getState()), null, { timeout: 120000, polling: 100 });
+    const code = await home.evaluate(() => window.__bl.ctx.game.getRoom()?.code || null);
+    const room = server.rooms.get(code);
+    const r = { mode: room?.settings.mode, matchMode: room?.match?.mode.id, isPublic: room?.settings.isPublic, guided: !!room?.match?.guided };
+    // The Rise HUD is a chunk loaded with the match.
+    await home.waitForFunction(() => !!document.querySelector('.hud-rise'), null, { timeout: 20000, polling: 200 }).catch(() => {});
+    r.riseHud = await home.evaluate(() => !!document.querySelector('.hud-rise'));
+    await sleep(1500);
+    await home.screenshot({ path: join(out, 'home-rise-match.png') });
+    return r;
+  } finally {
+    await homeCtx.close().catch(() => {});
+  }
+}
 const context = await browser.newContext({ viewport: VIEW });
 const page = await context.newPage();
-const pageErrors = [];
 page.on('pageerror', (e) => pageErrors.push(e.message));
 try {
+  if (!args.includes('--skip-home')) {
+    summary.home = await homeEntry();
+    summary.home.ok = summary.home.mode === 'rise' && summary.home.matchMode === 'rise' && summary.home.isPublic === true && summary.home.riseHud;
+    console.log(JSON.stringify({ home: summary.home }));
+    if (args.includes('--home-only')) {
+      writeFileSync(join(out, 'home.json'), JSON.stringify(summary.home, null, 2));
+      if (!summary.home.ok) process.exitCode = 1;
+      throw Object.assign(new Error('home only'), { homeOnly: true });
+    }
+  }
   await page.addInitScript(() => {
     try {
       localStorage.setItem('unkneel.settings.v1', JSON.stringify({ loadout: { primary: 'kr7', secondary: 'p9', tactical: 'flash' }, fov: 90, _v: 4 }));
@@ -354,6 +393,7 @@ try {
   const srv = summary.server;
   const has = (pred) => srv.some(pred);
   summary.verdict = {
+    home: args.includes('--skip-home') || !!summary.home?.ok,
     dropped: has((e) => e.type === 'down' && e.id === human.id && e.phase === 'dropped'),
     rose: has((e) => e.type === 'rise' && e.id === human.id && e.phase === 'rise'),
     killFromKnees: has((e) => e.type === 'down' && e.by === human.id && e.phase === 'rise'),
@@ -394,6 +434,8 @@ try {
   writeFileSync(join(out, 'summary.json'), JSON.stringify({ ...summary, page: undefined }, null, 2));
   console.log(JSON.stringify({ verdict: summary.verdict, checks: summary.checks, phases: summary.phases, pageErrors }, null, 2));
   if (Object.values(summary.verdict).some((v) => !v)) process.exitCode = 1;
+} catch (err) {
+  if (!err.homeOnly) throw err;
 } finally {
   await context.close().catch(() => {});
   await browser.close().catch(() => {});

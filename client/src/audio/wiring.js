@@ -463,7 +463,7 @@ export function createWiring(deps) {
   // RISE (6.4): its sounds are rise.js's, a chunk loaded with the first Rise match.
   let rise = null;
   on(EV.MATCH_INCOMING, (p) => {
-    if (p?.match?.mode === 'rise') rise ||= import('./rise.js').then((m) => m.wireRise({ on, player, vitals, bodyFall: sounds.bodyFall, sting: sting('rise') }));
+    if (p?.match?.mode === 'rise') rise ||= import('./rise.js').then((m) => m.wireRise({ on, player, vitals, bodyFall: sounds.bodyFall, sting: sting('rise') }), (err) => ctx.debug?.reportError('audio.rise', err));
   });
   on(EV.LOCAL_DIED, () => {
     chain = 0;

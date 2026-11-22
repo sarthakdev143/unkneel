@@ -120,6 +120,8 @@ export function createRise(hud, feed) {
   svg('path', { d: RISE_MARK }, mark);
   h('span', 'hud-rise__word', lockup, RISE_STAMP);
   const setStampOn = flag(stamp, 'is-on');
+  // While it stamps, the protection line under the aim point steps aside (hudRise.css).
+  const setRising = flag(hud.fade, 'is-rising');
   const stampIn = pulse(stamp, [
     { opacity: 0, transform: 'translate3d(0, 6%, 0) scale(1.32)' },
     { opacity: 1, transform: 'translate3d(0, 0, 0) scale(0.97)', offset: 0.14 },
@@ -143,6 +145,7 @@ export function createRise(hud, feed) {
     hintUntil = 0;
     setHintOn(false);
     setStampOn(true);
+    setRising(true);
     stampIn.play();
     stampUntil = hud.now() + STAMP_MS;
   });
@@ -154,6 +157,7 @@ export function createRise(hud, feed) {
     setHintOn(false);
     stampUntil = 0;
     setStampOn(false);
+    setRising(false);
     stampIn.stop();
   };
   hud.on(EV.LOCAL_DIED, () => {
@@ -186,6 +190,7 @@ export function createRise(hud, feed) {
       if (stampUntil !== 0 && S.now >= stampUntil) {
         stampUntil = 0;
         setStampOn(false);
+        setRising(false);
       }
     },
     reset: clear,

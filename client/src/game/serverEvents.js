@@ -65,7 +65,7 @@ export function createServerEvents(g) {
   const relation = (id) => (id === g.you ? 'self' : g.isEnemy(id) ? 'hostile' : 'friendly');
   // RISE (6.4): its events are game/rise.js's, a chunk loaded with the first Rise match (g.rise).
   g.events.on(EV.MATCH_INCOMING, (p) => {
-    if (p?.match?.mode === 'rise' && !g.riseLoad) g.riseLoad = import('./rise.js').then((m) => (g.rise = m.createRiseGame(g)));
+    if (p?.match?.mode === 'rise' && !g.riseLoad) g.riseLoad = import('./rise.js').then((m) => (g.rise = m.createRiseGame(g)), (err) => ctx.debug?.reportError('game.rise', err));
   });
   /** The live tag list on the match. Tag events keep it current, including while loading. */
   const tagList = () => {
