@@ -10,7 +10,9 @@ import { createPlayerState, resetForSpawn } from '../shared/playerState.js';
 import { HIT_KIND, MELEE_KIND, KNIFE_SLOT, PFLAG, PHASE } from '../shared/constants.js';
 import { meleeParams } from '../shared/weapons.js';
 import { eyeHeight } from '../shared/pose.js';
-import { createMeleeFeel, knifeKickYaw } from '../client/src/game/meleeFeel.js';
+import { createMeleeFeel, knifeKickYaw, knifeSwingNudge, SWING_NUDGE_MAX } from '../client/src/game/meleeFeel.js';
+import { createKnifeChain, KNIFE_FOREHAND, KNIFE_BACKHAND, CHAIN_WINDOW } from '../client/src/game/knifeChain.js';
+import { DT } from '../shared/constants.js';
 
 /** A pad with a wall 1 m to the east (+X) of the origin. */
 function pad() {
@@ -31,14 +33,15 @@ function game(views, yaw = 0, kind = MELEE_KIND.SLASH) {
   const p = meleeParams(kind);
   cur.meleeTimer = p.cooldown - p.strikeDelay;
   const kicks = [];
+  const nudges = [];
   const g = {
     phase: PHASE.LIVE,
     ctx: { world: pad() },
     remotes: { views },
-    rig: { feel: { kick: (pitch, yawDeg) => kicks.push([pitch, yawDeg]) }, getMode: () => 'first' },
+    rig: { feel: { kick: (pitch, yawDeg) => kicks.push([pitch, yawDeg]), swing: (rollDeg, yawDeg, pitchDeg) => nudges.push([rollDeg, yawDeg, pitchDeg]) }, getMode: () => 'first' },
     local: { cur, hasEntity: () => true },
   };
-  return { g, cur, kicks, feel: createMeleeFeel(g) };
+  return { g, cur, kicks, nudges, feel: createMeleeFeel(g) };
 }
 const body = (x, z, more = {}) => ({ id: 2, alive: true, enemy: true, x, y: 0, z, flags: PFLAG.ALIVE, ...more });
 
@@ -48,7 +51,7 @@ test('melee feel: a body in reach is a predicted hit that kicks once; the confir
   feel.onStart();
   assert.equal(feel.onStrike(cur), HIT_KIND.PLAYER);
   assert.equal(feel.strikeSurface(), '', 'a body is no surface');
-  assert.deepEqual(kicks, [[1.2, knifeKickYaw(MELEE_KIND.SLASH, true)]]);
+  assert.deepEqual(kicks, [[1.2, knifeKickYaw(MELEE_KIND.SLASH, true, KNIFE_FOREHAND)]]);
   feel.onConfirmed({ local: true, hit: HIT_KIND.PLAYER, kind: MELEE_KIND.SLASH });
   assert.equal(kicks.length, 1, 'the server agreeing does not kick again');
 });
@@ -152,8 +155,94 @@ test('melee feel: in a held chain of slashes the answer for one never kicks the 
 });
 
 test('melee feel: the kick follows the blade', () => {
-  assert.ok(knifeKickYaw(MELEE_KIND.SLASH, true) > 0, 'the slash runs right to left');
-  assert.ok(knifeKickYaw(MELEE_KIND.QUICK, true) > 0, 'so does V with the knife out');
-  assert.ok(knifeKickYaw(MELEE_KIND.QUICK, false) < 0, 'V from a gun swings left to right');
-  assert.equal(knifeKickYaw(MELEE_KIND.STAB, true), 0, 'a stab goes straight in');
+  assert.ok(knifeKickYaw(MELEE_KIND.SLASH, true, KNIFE_FOREHAND) > 0, 'the forehand runs right to left');
+  assert.ok(knifeKickYaw(MELEE_KIND.SLASH, true, KNIFE_BACKHAND) < 0, 'the backhand left to right');
+  assert.ok(knifeKickYaw(MELEE_KIND.QUICK, true, KNIFE_FOREHAND) > 0, 'so does V with the knife out, by its side');
+  assert.ok(knifeKickYaw(MELEE_KIND.QUICK, true, KNIFE_BACKHAND) < 0);
+  assert.ok(knifeKickYaw(MELEE_KIND.QUICK, false, KNIFE_FOREHAND) < 0, 'V from a gun swings left to right');
+  assert.equal(knifeKickYaw(MELEE_KIND.STAB, true, KNIFE_FOREHAND), 0, 'a stab goes straight in');
+});
+
+test('knife chain: consecutive slashes alternate forehand and backhand; a stab, V from a gun or a pause starts over', () => {
+  const T = (s) => Math.round(s / DT);
+  const c = createKnifeChain();
+  const { SLASH, STAB, QUICK } = MELEE_KIND;
+  // FIRE held: one slash a cooldown (0.5 s): forehand, backhand, forehand, backhand.
+  const held = [0, 30, 60, 90].map((seq) => c.start(SLASH, true, 100 + seq));
+  assert.deepEqual(held, [KNIFE_FOREHAND, KNIFE_BACKHAND, KNIFE_FOREHAND, KNIFE_BACKHAND]);
+  // A pause longer than the window: the next is a forehand again.
+  assert.equal(c.start(SLASH, true, 190 + T(CHAIN_WINDOW) + 1), KNIFE_FOREHAND);
+  assert.equal(c.start(SLASH, true, 190 + T(CHAIN_WINDOW) + 31), KNIFE_BACKHAND, 'and the one after answers it');
+  // The quick melee with the knife out is the slash on V's clock: it answers a forehand too.
+  const q = createKnifeChain();
+  q.start(SLASH, true, 0);
+  assert.equal(q.start(QUICK, true, 35), KNIFE_BACKHAND);
+  // A stab breaks the chain; so does V from a gun (the left hand's own swing).
+  const s = createKnifeChain();
+  s.start(SLASH, true, 0);
+  assert.equal(s.start(STAB, true, 30), KNIFE_FOREHAND, 'a stab is no cut');
+  assert.equal(s.start(SLASH, true, 87), KNIFE_FOREHAND, 'the slash after a stab starts over');
+  const g = createKnifeChain();
+  g.start(SLASH, true, 0);
+  assert.equal(g.start(QUICK, false, 40), KNIFE_FOREHAND);
+  assert.equal(g.start(SLASH, true, 95), KNIFE_FOREHAND);
+  // The same start reported twice (a replay) does not flip the side; a new life starts over.
+  const r = createKnifeChain();
+  r.start(SLASH, true, 0);
+  assert.equal(r.start(SLASH, true, 30), KNIFE_BACKHAND);
+  assert.equal(r.start(SLASH, true, 30), KNIFE_BACKHAND, 'the same tick again');
+  assert.equal(r.start(SLASH, true, 31), KNIFE_BACKHAND, 'a tick later is still that swing');
+  r.reset();
+  assert.equal(r.start(SLASH, true, 60), KNIFE_FOREHAND);
+});
+
+test('melee feel: every swing nudges the view a little the way the blade goes, hit or miss, once a swing; a hit kicks on top', () => {
+  // A miss: a nudge (roll-led, a hair of yaw, no pitch for a cut), no kick.
+  const miss = game([]);
+  miss.feel.onStart(miss.cur);
+  assert.equal(miss.feel.onStrike(miss.cur), HIT_KIND.NONE);
+  assert.equal(miss.kicks.length, 0, 'a miss kicks nothing');
+  assert.equal(miss.nudges.length, 1, 'but the swing nudges');
+  const [roll, yaw, pitch] = miss.nudges[0];
+  assert.ok(roll > 0 && yaw > 0 && pitch === 0, `forehand: toward the left, no pitch (${miss.nudges[0]})`);
+  assert.ok(Math.abs(yaw) < Math.abs(roll), 'mostly roll: the crosshair barely moves');
+  // Calm: never more than SWING_NUDGE_MAX degrees on any axis, and well under the hit's kick.
+  for (const kind of [MELEE_KIND.SLASH, MELEE_KIND.STAB, MELEE_KIND.QUICK]) {
+    for (const side of [KNIFE_FOREHAND, KNIFE_BACKHAND]) {
+      for (const inHands of [true, false]) {
+        const n = knifeSwingNudge(kind, inHands, side);
+        for (const v of n) assert.ok(Math.abs(v) <= SWING_NUDGE_MAX, `${kind}/${side}/${inHands}: ${n}`);
+      }
+    }
+  }
+  assert.ok(SWING_NUDGE_MAX <= 1 && SWING_NUDGE_MAX < 1.2, 'calmer than the 1.2 degree kick of a hit');
+  assert.ok(knifeSwingNudge(MELEE_KIND.SLASH, true, KNIFE_BACKHAND)[0] < 0, 'the backhand rolls the other way');
+  assert.deepEqual(knifeSwingNudge(MELEE_KIND.STAB, true, KNIFE_FOREHAND).slice(0, 2), [0, 0], 'a stab goes straight in: no roll, no yaw');
+  assert.ok(knifeSwingNudge(MELEE_KIND.STAB, true, KNIFE_FOREHAND)[2] < 0, 'it dips with the thrust');
+  // A hit: the nudge and the kick.
+  const hit = game([body(0, -1.2)]);
+  hit.feel.onStart(hit.cur);
+  hit.feel.onStrike(hit.cur);
+  assert.equal(hit.nudges.length, 1);
+  assert.equal(hit.kicks.length, 1);
+  // Not in first person (a free camera, a death camera): nothing.
+  const free = game([]);
+  free.g.rig.getMode = () => 'free';
+  free.feel.onStart(free.cur);
+  free.feel.onStrike(free.cur);
+  assert.equal(free.nudges.length, 0);
+});
+
+test('melee feel: the side of the swing is the chain\'s, latched at its start; the backhand kicks back the other way', () => {
+  const { cur, kicks, nudges, feel } = game([body(0, -1.2)]);
+  cur.lastSeq = 500;
+  feel.onStart(cur);
+  assert.equal(feel.side(), KNIFE_FOREHAND);
+  feel.onStrike(cur);
+  cur.lastSeq = 530;
+  feel.onStart(cur);
+  assert.equal(feel.side(), KNIFE_BACKHAND);
+  feel.onStrike(cur);
+  assert.ok(kicks[0][1] > 0 && kicks[1][1] < 0, `the kicks follow the blade (${kicks.map((k) => k[1])})`);
+  assert.ok(nudges[0][0] > 0 && nudges[1][0] < 0, 'and so do the nudges');
 });

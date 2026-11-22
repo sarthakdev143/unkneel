@@ -24,7 +24,37 @@ export const REFERENCE_LUFS = Object.freeze({
   'sting:match_start': -12.6, 'sting:victory': -11.7, 'sting:defeat': -10.6,
   'ui:levelup': -16.2, 'ui:hover': -41.9, 'ui:click': -35.4, 'ui:back': -31.4, 'ui:confirm': -21.6,
   'ui:error': -24.6, 'ui:toggle': -33.4, 'ui:tick': -39.9,
+  // the knife (main 2120635, 2026-11-22)
+  'knife:flesh': -20.2, 'knife:swing': -19.1, 'knife:miss': -22.5,
 });
+
+/** Seconds into the knife's swing sound at which the whoosh peaks (mix.js KNIFE_SWING_CUT: the cut). */
+const SWING_CUT = 0.14;
+
+/**
+ * One recorded whoosh, its loudest point put at `at` seconds (silence before it when it comes
+ * sooner), cut to `len` seconds, its rumble taken off and its hiss brought forward: the air the
+ * blade cuts. `pick`: [source, from, to] where its loudest point is searched.
+ */
+function whoosh(h, [src, from, to], at, len, tau) {
+  const x = h.mono(src);
+  const peak = h.loudestAt(x, from, to) + h.ms(10);
+  const start = peak - h.sec(at);
+  const y = new Float32Array(h.sec(len));
+  for (let i = 0; i < y.length; i++) y[i] = x[start + i] || 0;
+  h.fadeIn(y, Math.min(at * 0.8, 0.06));
+  // the fall after the peak, its own and a little more
+  const k = Math.exp(-1 / (tau * 48000));
+  let g = 1;
+  for (let i = h.sec(at + 0.02); i < y.length; i++) y[i] *= g *= k;
+  biquad(y, 'hp', 320, 0.7);
+  biquad(y, 'hp', 320, 0.7);
+  biquad(y, 'peak', 3200, 0.8, 5);
+  biquad(y, 'hishelf', 7000, 0.7, 2);
+  return h.norm(y);
+}
+/** The three whooshes a knife swing and its miss are made of. */
+const WHOOSHES = [['cableSwoosh', 0.15, 0.45], ['whipWoosh', 0.02, 0.2], ['bambooSwosh', 0.12, 0.3]];
 
 /**
  * One gun: the take(s) of its firearm and how it is cut and dressed.
@@ -267,6 +297,65 @@ export const RECIPES = [
       const y = bell(h, 0.5, 0.55, 0.16);
       hp1(y, 500);
       return [h.endOnZero(y)];
+    },
+  },
+
+  // ---- the knife: the swing, the miss, the flesh hit and the kill, all recorded ----
+  {
+    // The swing: a recorded whoosh building to the cut (SWING_CUT, where mix.js KNIFE_SWING_CUT
+    // puts it) and away. Every swing plays it at its start, hit or miss.
+    id: 'knife:swing', file: 'knife-swing', variants: 3, channels: 1, rate: RATE.mono, sources: ['cableSwoosh', 'whipWoosh', 'bambooSwosh'], lift: 0,
+    build(v, h) {
+      return [h.endOnZero(whoosh(h, WHOOSHES[v], SWING_CUT, 0.34, 0.05))];
+    },
+  },
+  {
+    // A miss: the same air carried on past the cut, darker, longer, quieter, the blade slowing:
+    // what a hit's flesh would have stopped. The wiring starts it at the cut.
+    id: 'knife:miss', file: 'knife-miss', variants: 3, channels: 1, rate: RATE.mono, sources: ['cableSwoosh', 'whipWoosh', 'bambooSwosh'], lift: -1,
+    build(v, h) {
+      let y = whoosh(h, WHOOSHES[v], 0.012, 0.3, 0.09);
+      y = h.resample(y, 0.86);
+      biquad(y, 'lp', 3400, 0.7);
+      return [h.endOnZero(h.trimQuiet(y, -50))];
+    },
+  },
+  {
+    // The flesh hit: a recorded blade into a watermelon, cut to its wet, crisp front (the snap of
+    // the rind, the squelch), with the dull body of a knife into a melon under it. Bright and
+    // short: nothing like the gun's dry body thwack (hit:marker) or the headshot's ring.
+    id: 'knife:flesh', file: 'knife-flesh', variants: 3, channels: 1, rate: RATE.mono, sources: ['fleshStabs', 'melonStab'], lift: 1,
+    build(v, h) {
+      const x = h.mono('fleshStabs');
+      const at = [0.08, 3.74, 9.73][v];
+      const on = h.onset(x, at - 0.06, at + 0.06, 0.2);
+      let y = h.envelope(h.take(x, on, 1, 0.2), { pre: 0.001, hold: 0.03, tau: 0.045 });
+      biquad(y, 'hp', 140, 0.7);
+      biquad(y, 'peak', 2600, 0.9, 4);
+      y = h.norm(y);
+      const m = h.mono('melonStab');
+      const mat = [0.49, 0.71, 1.27][v];
+      const mon = h.onset(m, mat - 0.06, mat + 0.04, 0.2);
+      const body = h.envelope(h.take(m, mon, 1, 0.12), { pre: 0.001, hold: 0.015, tau: 0.03 });
+      biquad(body, 'lp', 1800, 0.7);
+      biquad(body, 'hp', 90, 0.7);
+      y = h.mix(y, h.scaleTo(body, 0.55), 1, 0.002);
+      return [h.endOnZero(h.trimQuiet(y, -48))];
+    },
+  },
+  {
+    // The knife kill: a bright steel "shing", the blade drawn back out, over the flesh and the
+    // kill's own body and tone. Recorded steel on steel, high-passed into a short ring.
+    id: 'knife:kill', file: 'knife-kill', variants: 2, channels: 1, rate: RATE.mono, sources: ['schwing', 'unsheath'], ref: 'knife:flesh', lift: -3,
+    build(v, h) {
+      const x = h.mono(v ? 'unsheath' : 'schwing');
+      const on = h.onset(x, 0, 0.3, 0.2);
+      let y = h.envelope(h.take(x, on, 2, 0.42), { pre: 0.002, hold: 0.06, tau: 0.09 });
+      biquad(y, 'hp', 1400, 0.7);
+      biquad(y, 'hp', 1400, 0.7);
+      biquad(y, 'peak', 4800, 1, 3);
+      biquad(y, 'lp', 12000, 0.7);
+      return [h.endOnZero(h.trimQuiet(h.norm(y), -50))];
     },
   },
 

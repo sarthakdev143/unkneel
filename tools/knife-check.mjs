@@ -6,11 +6,14 @@
 //   air     three slashes at nothing (the bot is moved away), then one stab (the heavy attack)
 //   hits    three slashes on the bot (its health held high, so none kills)
 //   kill    one slash on the bot at 40 health
-//   third   the local player watches a bot that holds the knife slash the air: side on, then face on
+//   third   the local player (on a gun, so its own blade covers nothing) watches a bot that holds the
+//           knife slash the air, side on (its knife hand toward the camera), then face on; then the
+//           bot, on a gun, uses the quick melee (V), the knife bots really use
 // The page logs every frame's time (rAF), every knife event (LOCAL_MELEE start / strike and its
-// guess, the server's MELEE answer, kills); a DevTools screencast keeps the pictures (off with
-// --measure, which only counts frames). Out: one MP4 per phase and the whole run, frames.json and
-// summary.json (hits landed, the kill, frame times per phase).
+// guess, the server's MELEE answer, kills) and the shader programs the renderer links during each
+// phase (none should be: the warm-up compiles them); a DevTools screencast keeps the pictures (off
+// with --measure, which only counts frames). Out: one MP4 per phase and the whole run, frames.json
+// and summary.json (hits landed, the kill, frame times and new programs per phase).
 //   node tools/knife-check.mjs --port=3161 [--dist=dist] [--out=<dir>] [--label=after]
 //        [--quality=medium|low] [--measure] [--rounds=1]
 //   node tools/knife-check.mjs --sbs <before dir> <after dir> --out=<dir>   (side-by-side MP4s only)
@@ -77,7 +80,7 @@ const summary = { label, dist: distDir, quality, measure, phases: {}, events: {}
 
 /** A bot brain that stands where it is put and does what `want` says (yaw, pitch, slot, buttons). */
 function puppet() {
-  const want = { yaw: 0, pitch: 0, slot: 0, buttons: 0, tap: 0 };
+  const want = { yaw: 0, pitch: 0, slot: 0, buttons: 0, tap: 0, tapButton: 0 };
   let tick = 0;
   return {
     want,
@@ -85,7 +88,7 @@ function puppet() {
       think() {
         tick++;
         // A knife held: FIRE for one tick every `tap` ticks (a slash each time, never a held chain).
-        const fire = want.tap > 0 && tick % want.tap === 0 ? BUTTON.FIRE : 0;
+        const fire = want.tap > 0 && tick % want.tap === 0 ? want.tapButton || BUTTON.FIRE : 0;
         return { buttons: want.buttons | fire, yaw: want.yaw, pitch: want.pitch, slot: want.slot };
       },
       onEvent() {},
@@ -96,7 +99,16 @@ function puppet() {
 
 /** In the page: frame times, knife events and the input the script holds. */
 function instrument() {
-  const L = (window.__kc = { frames: [], events: [], buttons: 0, slot: 0, phase: 'setup' });
+  const L = (window.__kc = { frames: [], events: [], buttons: 0, slot: 0, phase: 'setup', programs: {} });
+  const R = window.__bl.ctx.engine.renderer;
+  let known = new Set(R.info.programs || []);
+  /** The programs linked since the last call, put down to `phase`. */
+  L.programsFor = (phase) => {
+    const now = R.info.programs || [];
+    const made = now.filter((x) => !known.has(x)).map((x) => `${x.name || '?'}:${String(x.cacheKey || '').split(',').slice(0, 2).join('/')}`);
+    if (made.length) (L.programs[phase] ||= []).push(...made);
+    known = new Set(now);
+  };
   let last = 0;
   const tick = (t) => {
     if (last) L.frames.push([t, t - last, L.phase]);
@@ -183,10 +195,12 @@ try {
   }
   const marks = [];
   const phase = async (name, fn) => {
+    await page.evaluate(() => window.__kc.programsFor('setup'));
     await page.evaluate((n) => (window.__kc.phase = n), name);
     const from = Date.now();
     await fn();
     marks.push({ name, from, to: Date.now() });
+    await page.evaluate((n) => window.__kc.programsFor(n), name);
   };
   const hold = async (buttons, ms) => {
     await page.evaluate((b) => (window.__kc.buttons = b), buttons);
@@ -236,24 +250,38 @@ try {
     });
     await phase('third', async () => {
       park(target);
+      // The local player on its gun: its own knife would cover the shot.
+      await setSlot(0);
       await waitAlive(watcher);
-      // Side on, three metres ahead (out of reach), the knife in its hand, a slash every 0.6 s.
-      place(watcher, 3.2, 0.2, here().yaw - Math.PI / 2);
+      // Side on, its right hand (the knife's) toward the camera, 2.7 m ahead and a little left of
+      // the crosshair (out of reach); the knife in its hand, FIRE once a cooldown: a held chain.
+      place(watcher, 2.7, -0.35, here().yaw + Math.PI / 2);
       watcher.want.slot = KNIFE_SLOT;
-      await sleep(700);
-      watcher.want.tap = 36;
-      await sleep(2300);
+      await sleep(900);
+      watcher.want.tap = 30;
+      await sleep(2600);
       // Face on.
-      place(watcher, 3.4, 0, 'player');
-      await sleep(2300);
+      watcher.want.tap = 0;
+      place(watcher, 2.9, -0.2, 'player');
+      await sleep(400);
+      watcher.want.tap = 30;
+      await sleep(2200);
+      // On its gun, the quick melee (V): what a bot really does.
       watcher.want.tap = 0;
       watcher.want.slot = 0;
+      place(watcher, 2.7, -0.35, here().yaw + Math.PI / 2);
+      await sleep(900);
+      watcher.want.tapButton = BUTTON.MELEE;
+      watcher.want.tap = 60;
+      await sleep(2300);
+      watcher.want.tap = 0;
+      watcher.want.tapButton = 0;
       park(watcher);
       await sleep(300);
     });
   }
   if (!measure) await cdp.send('Page.stopScreencast').catch(() => {});
-  const log = await page.evaluate(() => ({ frames: window.__kc.frames, events: window.__kc.events }));
+  const log = await page.evaluate(() => ({ frames: window.__kc.frames, events: window.__kc.events, programs: window.__kc.programs }));
   await page.evaluate(() => window.__bl.ctx.input.setOverride(null));
 
   // ---- the numbers ----
@@ -265,6 +293,9 @@ try {
   };
   for (const p of PHASES) summary.phases[p] = stats(log.frames.filter((f) => f[2] === p).map((f) => f[1]));
   summary.phases.knife = stats(log.frames.filter((f) => PHASES.includes(f[2])).map((f) => f[1]));
+  // The local knife's own phases (the third is another player's): what the knife feel costs.
+  summary.phases.localKnife = stats(log.frames.filter((f) => ['air', 'heavy', 'hits', 'kill'].includes(f[2])).map((f) => f[1]));
+  summary.programs = log.programs;
   const evs = log.events;
   const melee = evs.filter((e) => e.name === 'combat:melee' && e.local);
   summary.events = {

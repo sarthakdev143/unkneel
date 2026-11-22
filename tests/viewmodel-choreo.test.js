@@ -22,10 +22,11 @@ import { leanRoll } from '../shared/pose.js';
 import { buildArm, fingerBindFrames, BONES_PER_ARM } from '../client/src/view/handGeo.js';
 import { POSES, POSE_SIZE, blendPose } from '../client/src/view/fingerPoses.js';
 import { tuningFor, KNIFE_TUNE, HIP_FOV, FREE, LOCK_BACK } from '../client/src/view/tuning.js';
-import { createActions, knifeFrame, knifePose, knifeElbow, quickKnifeFrame, KNIFE_TIP, KNIFE_CONTACT, KNIFE_FINISH_TIME } from '../client/src/view/actions.js';
+import { createActions, createKnifeRest, knifeFrame, knifePose, knifeElbow, quickKnifeFrame, KNIFE_TIP, KNIFE_TRAIL_INNER, KNIFE_CONTACT, KNIFE_FINISH_TIME, KNIFE_REST_HOLD, KNIFE_REST_END } from '../client/src/view/actions.js';
 import { createActionPose } from '../client/src/view/choreo.js';
-import { createHitStop, HIT_STOP_MS } from '../client/src/view/hitStop.js';
-import { createKnifeTrail, TRAIL_POINTS, TRAIL_FADE } from '../client/src/view/knifeTrail.js';
+import { createHitStop, HIT_STOP_MS, hitStopFor } from '../client/src/view/hitStop.js';
+import { createKnifeTrail, TRAIL_POINTS, TRAIL_FADE, SMEAR_INNER } from '../client/src/view/knifeTrail.js';
+import { createKnifeChain } from '../client/src/game/knifeChain.js';
 
 const MAG_WEAPONS = WEAPON_LIST.filter((w) => w.reloadType === 'mag' && w.reloadStyle !== 'cylinder');
 
@@ -525,21 +526,40 @@ test('FIRE held on the knife: every repeated slash is a swing of its own on the 
   const p = meleeParams(MELEE_KIND.SLASH);
   const hold = Math.round(2 / DT);
   const gap = Math.ceil(p.cooldown / DT - 1e-6);
-  /** Run `hold + gap` ticks with the knife out, FIRE as `fireAt(i)` says, sampled twice a tick as frames are drawn. */
+  /**
+   * Run `hold + gap` ticks with the knife out, FIRE as `fireAt(i)` says, sampled twice a tick as
+   * frames are drawn, the view's own state kept as index.js keeps it: each swing's side from the
+   * chain (game.getKnifeSide), the forehand's finish from createKnifeRest. `worst` is the largest
+   * move of the grip between two frames inside a swing or a rest, `seam` across a hand-over.
+   */
   const run = (fireAt) => {
     const { st, out, step, knifeOut } = knifeRun();
     const S = createSample();
+    const chain = createKnifeChain();
+    const rest = createKnifeRest();
     knifeOut();
-    const r = { starts: 0, swings: 0, worst: 0 };
+    const r = { starts: 0, swings: 0, worst: 0, seam: 0, sides: [] };
     let wasSwinging = false;
     let last = null;
+    let lastKey = '';
     for (let i = 0; i < hold + gap; i++) {
       step(fireAt(i) ? BUTTON.FIRE : 0, KNIFE_SLOT);
+      if (out.meleeStart) {
+        S.side = chain.start(st.meleeKind, true, st.lastSeq);
+        r.sides.push(S.side);
+      }
       for (const alpha of [0.25, 1]) {
         sampleState(S, st, view(st), alpha);
+        rest.update(S, (i + alpha) * DT);
         const f = knifeFrame(S, frame());
-        if (last) r.worst = Math.max(r.worst, f.p.distanceTo(last));
+        const key = `${S.act}/${S.side}/${S.restT >= 0}`;
+        if (last) {
+          const d = f.p.distanceTo(last);
+          if (key === lastKey) r.worst = Math.max(r.worst, d);
+          else r.seam = Math.max(r.seam, d);
+        }
         last = f.p.clone();
+        lastKey = key;
       }
       if (out.meleeStart) {
         r.starts++;
@@ -554,17 +574,20 @@ test('FIRE held on the knife: every repeated slash is a swing of its own on the 
   const held = run((i) => i < hold);
   const n = 1 + Math.floor((hold - 1) / gap);
   assert.equal(held.starts, n, `${n} slashes in 2 s of holding`);
-  assert.equal(held.swings, n, 'each one a swing of its own: the view is back in the hold between two');
-  // No new jump where one slash hands over to the next: the grip moves no more between two frames
-  // than within one pressed slash.
+  assert.equal(held.swings, n, 'each one a swing of its own: the view is idle between two');
+  assert.deepEqual(held.sides, Array.from({ length: n }, (_, k) => k % 2), 'forehand, backhand, forehand, ...');
+  // No jump where one slash hands over to the next (into the finish, out of it into the backhand,
+  // home): the grip moves no more across a hand-over than inside a swing.
+  assert.ok(held.seam <= held.worst + 1e-9, `largest move across a hand-over ${held.seam.toFixed(4)} m, inside a swing ${held.worst.toFixed(4)} m`);
   const one = run((i) => i === 0);
   assert.equal(one.starts, 1);
-  assert.ok(held.worst <= one.worst + 1e-9, `largest move between two frames ${held.worst.toFixed(4)} m, one slash ${one.worst.toFixed(4)} m`);
+  assert.deepEqual(one.sides, [0], 'a lone slash is a forehand');
+  assert.ok(one.seam <= one.worst + 1e-9, 'and it goes home by itself without a jump');
 });
 
-/** The tip of the blade (camera space) of the base choreography: the attack `kind`, `t` seconds into the swing. */
-function tipAt(kind, t, out = new THREE.Vector3()) {
-  const S = { ...createSample(), valid: true, knife: true, act: ACT.MELEE, meleeKind: kind, meleeT: t, finT: -1 };
+/** The tip of the blade (camera space) of the base choreography: the attack `kind` on `side`, `t` seconds into the swing. */
+function tipAt(kind, t, out = new THREE.Vector3(), side = 0) {
+  const S = { ...createSample(), valid: true, knife: true, act: ACT.MELEE, meleeKind: kind, meleeT: t, finT: -1, side };
   const f = knifeFrame(S, frame());
   return out.fromArray(KNIFE_TIP).applyQuaternion(f.q).add(f.p);
 }
@@ -573,9 +596,9 @@ test('slash and stab tracks reach their contact pose at the sim strike time', { 
   const tip = new THREE.Vector3();
   const a = new THREE.Vector3();
   const b = new THREE.Vector3();
-  for (const [button, kind] of [[BUTTON.FIRE, MELEE_KIND.SLASH], [BUTTON.ADS, MELEE_KIND.STAB], [BUTTON.MELEE, MELEE_KIND.QUICK]]) {
+  for (const [button, kind, side] of [[BUTTON.FIRE, MELEE_KIND.SLASH, 0], [BUTTON.FIRE, MELEE_KIND.SLASH, 1], [BUTTON.ADS, MELEE_KIND.STAB, 0], [BUTTON.MELEE, MELEE_KIND.QUICK, 0], [BUTTON.MELEE, MELEE_KIND.QUICK, 1]]) {
     const p = meleeParams(kind);
-    const name = ['quick', 'slash', 'stab'][kind];
+    const name = `${['quick', 'slash', 'stab'][kind]}${side ? ' backhand' : ''}`;
     // Run the real sim to its strike tick (the timer crosses cooldown - strikeDelay) and sample
     // it the way the rig does: that swing time is what the track has to make contact at.
     const { st, out, step, knifeOut } = knifeRun();
@@ -593,14 +616,14 @@ test('slash and stab tracks reach their contact pose at the sim strike time', { 
     let fastestAt = -1;
     const h = 0.001;
     for (let t = h; t < p.swingTime - h; t += h) {
-      const speed = tipAt(kind, t + h, a).distanceTo(tipAt(kind, t - h, b)) / (2 * h);
+      const speed = tipAt(kind, t + h, a, side).distanceTo(tipAt(kind, t - h, b, side)) / (2 * h);
       if (speed > fastest) {
         fastest = speed;
         fastestAt = t;
       }
     }
     assert.ok(Math.abs(fastestAt - strikeT) <= DT, `${name}: the blade is fastest at ${fastestAt.toFixed(3)} s, the sim strikes at ${strikeT.toFixed(3)} s`);
-    tipAt(kind, strikeT, tip);
+    tipAt(kind, strikeT, tip, side);
     if (kind === MELEE_KIND.STAB) {
       // ...and the thrust has the point on the aim line, all but at its full reach.
       let reach = 0;
@@ -608,21 +631,98 @@ test('slash and stab tracks reach their contact pose at the sim strike time', { 
       assert.ok(Math.hypot(tip.x, tip.y) < 0.12 * -tip.z, `stab: the point is on the aim line (${tip.x.toFixed(3)}, ${tip.y.toFixed(3)}, ${tip.z.toFixed(3)})`);
       assert.ok(-tip.z > reach - 0.03, `stab: at the strike the point is within 3 cm of its full reach (${(-tip.z).toFixed(3)} of ${reach.toFixed(3)})`);
     } else {
-      // ...and the diagonal's point crosses the middle of the view there, right to left and down.
+      // ...and the diagonal's point crosses the middle of the view there: the forehand right to
+      // left and down, the backhand left to right and up.
+      const dir = side ? -1 : 1;
       let crossAt = -1;
       for (let t = h; t < p.swingTime; t += h) {
-        if (tipAt(kind, t - h, b).x > 0 && tipAt(kind, t, a).x <= 0) {
+        if (dir * tipAt(kind, t - h, b, side).x > 0 && dir * tipAt(kind, t, a, side).x <= 0) {
           crossAt = t;
           break;
         }
       }
       assert.ok(Math.abs(crossAt - strikeT) <= DT, `${name}: the point crosses the middle at ${crossAt.toFixed(3)} s, the sim strikes at ${strikeT.toFixed(3)} s`);
-      tipAt(kind, crossAt + 0.008, a);
-      tipAt(kind, crossAt - 0.008, b);
-      assert.ok(a.x < b.x - 0.01, `${name}: right to left`);
-      assert.ok(a.y < b.y, `${name}: and down`);
+      tipAt(kind, crossAt + 0.008, a, side);
+      tipAt(kind, crossAt - 0.008, b, side);
+      assert.ok(dir * (b.x - a.x) > 0.01, `${name}: ${side ? 'left to right' : 'right to left'}`);
+      assert.ok(side ? a.y > b.y : a.y < b.y, `${name}: and ${side ? 'up' : 'down'}`);
     }
   }
+});
+
+/** A knife sample at rest after a forehand: `restT` seconds since it ended. */
+const restAt = (restT) => knifeFrame({ ...createSample(), valid: true, knife: true, act: ACT.IDLE, finT: -1, restT }, frame());
+
+test('every knife attack stays in the frame from its start to its end, and the forehand\'s finish too', () => {
+  const tip = new THREE.Vector3();
+  const on = (v) => {
+    const q = screenOf(v);
+    return Math.abs(q.x) <= 1 && Math.abs(q.y) <= 1;
+  };
+  const check = (f, what) => {
+    assert.ok(on(f.p), `${what}: the grip is on screen (${JSON.stringify(screenOf(f.p))})`);
+    tip.fromArray(KNIFE_TIP).applyQuaternion(f.q).add(f.p);
+    assert.ok(on(tip), `${what}: the point is on screen (${JSON.stringify(screenOf(tip))})`);
+  };
+  for (const [kind, side] of [[MELEE_KIND.SLASH, 0], [MELEE_KIND.SLASH, 1], [MELEE_KIND.QUICK, 0], [MELEE_KIND.QUICK, 1]]) {
+    const p = meleeParams(kind);
+    for (let t = 0; t <= p.swingTime + 1e-9; t += 0.005) {
+      check(knifeFrame({ ...createSample(), valid: true, knife: true, act: ACT.MELEE, meleeKind: kind, meleeT: t, finT: -1, side }, frame()), `kind ${kind} side ${side} at ${t.toFixed(3)} s`);
+    }
+  }
+  for (let r = 0; r <= KNIFE_REST_END; r += 0.005) check(restAt(r), `the finish at ${r.toFixed(3)} s`);
+});
+
+test('a chain hands over without a seam: the forehand ends where the backhand starts, and the finish goes home by itself', () => {
+  const SL = meleeParams(MELEE_KIND.SLASH);
+  const QK = meleeParams(MELEE_KIND.QUICK);
+  const same = (a, b, what) => {
+    assert.ok(a.p.distanceTo(b.p) < 1e-6, `${what}: ${(a.p.distanceTo(b.p) * 1000).toFixed(3)} mm apart`);
+    assert.ok(a.q.angleTo(b.q) < 1e-4, `${what}: turned alike (${a.q.angleTo(b.q)} rad)`);
+  };
+  const hold = knifeFrame({ ...createSample(), valid: true, knife: true, act: ACT.IDLE, finT: -1 }, frame());
+  const at = (kind, t, side) => knifeFrame({ ...createSample(), valid: true, knife: true, act: ACT.MELEE, meleeKind: kind, meleeT: t, finT: -1, side }, frame());
+  same(at(MELEE_KIND.SLASH, SL.swingTime, 0), restAt(0), 'the forehand ends in its finish');
+  same(at(MELEE_KIND.QUICK, QK.swingTime, 0), restAt(0), 'so does V with the knife on that side');
+  same(at(MELEE_KIND.SLASH, 0, 1), restAt(0), 'the backhand starts from it');
+  same(restAt(KNIFE_REST_HOLD * 0.99), restAt(0), 'it waits there');
+  same(at(MELEE_KIND.SLASH, SL.swingTime, 1), hold, 'the backhand ends in the hold');
+  same(at(MELEE_KIND.SLASH, 0, 0), hold, 'the forehand starts from it');
+  same(restAt(KNIFE_REST_END), hold, 'the finish is home by KNIFE_REST_END');
+  // The chain's gap (the slash's cooldown less its swing) is inside the wait: a chained backhand
+  // always starts from the finish as it was left.
+  assert.ok(SL.cooldown - SL.swingTime <= KNIFE_REST_HOLD + 1e-9, 'a held chain never waits past the finish');
+  assert.ok(KNIFE_REST_END - KNIFE_REST_HOLD >= 0.2, 'and the way home is no snap');
+  // The rest clock: only after a forehand, only while idle, gone after KNIFE_REST_END.
+  const rest = createKnifeRest();
+  const S = { ...createSample(), valid: true, knife: true, act: ACT.MELEE, meleeKind: MELEE_KIND.SLASH, side: 0 };
+  rest.update(S, 1);
+  assert.equal(S.restT, -1, 'not during the swing');
+  S.act = ACT.IDLE;
+  rest.update(S, 1.2);
+  assert.equal(S.restT, 0, 'from the frame it is over');
+  rest.update(S, 1.3);
+  assert.ok(Math.abs(S.restT - 0.1) < 1e-9);
+  rest.update(S, 1.2 + KNIFE_REST_END + 0.01);
+  assert.equal(S.restT, -1, 'home');
+  for (const [kind, side, why] of [[MELEE_KIND.SLASH, 1, 'a backhand ends in the hold'], [MELEE_KIND.STAB, 0, 'so does a stab']]) {
+    const r = createKnifeRest();
+    const T = { ...createSample(), valid: true, knife: true, act: ACT.MELEE, meleeKind: kind, side };
+    r.update(T, 1);
+    T.act = ACT.IDLE;
+    r.update(T, 1.1);
+    assert.equal(T.restT, -1, why);
+  }
+  const d = createKnifeRest();
+  const D = { ...createSample(), valid: true, knife: true, act: ACT.MELEE, meleeKind: MELEE_KIND.SLASH, side: 0 };
+  d.update(D, 1);
+  D.act = ACT.IDLE;
+  d.update(D, 1.05);
+  D.act = ACT.HOLSTER;
+  d.update(D, 1.1);
+  D.act = ACT.IDLE;
+  d.update(D, 1.15);
+  assert.equal(D.restT, -1, 'anything else the hands do ends it');
 });
 
 /** Screen position of a camera-space point at the hip FOV (x, y in -1..1 across the view). */
@@ -762,12 +862,17 @@ test('the knife never comes near the eye and the wrist never bends past what the
   }
   poses.push({ ...base, act: ACT.IDLE });
   for (let f = 0; f <= KNIFE_FINISH_TIME; f += 0.02) poses.push({ ...base, act: ACT.IDLE, finT: f });
+  for (let r = 0; r <= KNIFE_REST_END; r += 0.01) poses.push({ ...base, act: ACT.IDLE, restT: r });
   for (const kind of [MELEE_KIND.QUICK, MELEE_KIND.SLASH, MELEE_KIND.STAB]) {
     const p = meleeParams(kind);
-    for (let t = 0; t <= p.swingTime; t += 0.004) {
-      poses.push({ ...base, act: ACT.MELEE, meleeKind: kind, meleeT: t });
-      if (t < KNIFE_CONTACT[kind]) continue;
-      for (let f = 0; f <= KNIFE_FINISH_TIME; f += 0.02) poses.push({ ...base, act: ACT.MELEE, meleeKind: kind, meleeT: t, finT: f });
+    for (const side of kind === MELEE_KIND.STAB ? [0] : [0, 1]) {
+      for (let t = 0; t <= p.swingTime; t += 0.004) {
+        poses.push({ ...base, act: ACT.MELEE, meleeKind: kind, meleeT: t, side });
+        if (t < KNIFE_CONTACT[kind]) continue;
+        // a hit-stop's quiver at its extremes, at the contact and after
+        if (t < KNIFE_CONTACT[kind] + 0.07) for (const bite of [-1, 1]) poses.push({ ...base, act: ACT.MELEE, meleeKind: kind, meleeT: t, side, bite });
+        for (let f = 0; f <= KNIFE_FINISH_TIME; f += 0.02) poses.push({ ...base, act: ACT.MELEE, meleeKind: kind, meleeT: t, finT: f, side });
+      }
     }
   }
   let nearest = Infinity;
@@ -794,18 +899,31 @@ test('the knife never comes near the eye and the wrist never bends past what the
   assert.ok(worstBend < 0.75, `the wrist bends at most ${((worstBend * 180) / Math.PI).toFixed(1)} deg`);
 });
 
-test('hit-stop holds the view clock 55 ms once per hit', () => {
-  assert.equal(HIT_STOP_MS, 55);
+test('hit-stop holds the drawn swing at its contact once per hit, 30-60 ms by the weight of the blow', () => {
+  // The slash the shortest, the stab the longest, every one within 30-60 ms.
+  const ms = [MELEE_KIND.SLASH, MELEE_KIND.QUICK, MELEE_KIND.STAB].map((k) => HIT_STOP_MS[k]);
+  for (const m of ms) assert.ok(m >= 30 && m <= 60, `${m} ms`);
+  assert.ok(ms[0] < ms[1] && ms[1] < ms[2], `slash ${ms[0]} < quick ${ms[1]} < stab ${ms[2]} ms`);
+  assert.equal(hitStopFor(MELEE_KIND.STAB), HIT_STOP_MS[MELEE_KIND.STAB] / 1000);
   const end = MELEE.slash.swingTime;
+  const HOLD = HIT_STOP_MS[MELEE_KIND.SLASH];
   const hs = createHitStop();
   const shown = (t) => t - hs.lag(t, end);
   assert.equal(hs.lag(0.05, end), 0, 'no hit, no hold');
-  assert.equal(hs.trigger(0.1, end), true);
-  // Held: the swing shows its contact for 55 ms of the sim's clock (1 ms steps).
+  // The guess arrives on a frame drawn a little before the strike (0.093 s): the blade carries on
+  // to its contact (0.1 s) and is held there, never short of it.
+  assert.equal(hs.trigger(0.093, end, hitStopFor(MELEE_KIND.SLASH), 0.1), true);
+  assert.ok(Math.abs(shown(0.097) - 0.097) < 1e-12, 'not held before the contact');
   let held = 0;
-  for (let ms = 100; ms <= 300; ms++) if (Math.abs(shown(ms / 1000) - 0.1) < 1e-12) held++;
-  assert.ok(held >= 55 && held <= 56, `held for ${held} ms`);
-  assert.ok(shown(0.157) > 0.1, 'and moving again after');
+  for (let m = 100; m <= 300; m++) if (Math.abs(shown(m / 1000) - 0.1) < 1e-12) held++;
+  assert.ok(held >= HOLD && held <= HOLD + 1, `held at the contact for ${held} ms`);
+  assert.ok(shown((100 + HOLD + 2) / 1000) > 0.1, 'and moving again after');
+  // The blade quivers in the target through the hold and is still after it.
+  let quiver = 0;
+  for (let m = 100; m <= 100 + HOLD; m++) quiver = Math.max(quiver, Math.abs(hs.bite(m / 1000)));
+  assert.ok(quiver > 0.5, `it quivers (${quiver.toFixed(2)})`);
+  assert.equal(hs.bite((100 + HOLD + 1) / 1000), 0, 'still after the hold');
+  assert.equal(hs.bite(0.099), 0, 'and before it');
   // Once per hit: a second confirmation of the same strike adds nothing.
   const before = shown(0.2);
   assert.equal(hs.trigger(0.12, end), false);
@@ -822,10 +940,41 @@ test('hit-stop holds the view clock 55 ms once per hit', () => {
   const late = createHitStop();
   assert.equal(late.trigger(end - 0.05, end), false);
   assert.equal(late.lag(end - 0.02, end), 0);
-  // The next swing can hold again.
+  // The next swing can hold again; a confirmation after the contact holds where the swing is.
   hs.reset();
   assert.equal(hs.lag(0.2, end), 0);
-  assert.equal(hs.trigger(0.11, end), true);
+  assert.equal(hs.trigger(0.11, end, hitStopFor(MELEE_KIND.SLASH), 0.1), true);
+  assert.ok(Math.abs(hs.lag(0.12, end) - 0.01) < 1e-12, 'held from 0.11 s');
+  // Only the drawn swing is held: the stab's 60 ms hold at its own contact.
+  const st = createHitStop();
+  const S = meleeParams(MELEE_KIND.STAB);
+  assert.equal(st.trigger(S.strikeDelay, S.swingTime, hitStopFor(MELEE_KIND.STAB), S.strikeDelay), true);
+  assert.ok(Math.abs(st.lag(S.strikeDelay + 0.06, S.swingTime) - 0.06) < 1e-12);
+});
+
+test('the smear sweeps most of the blade, lit toward the guard too, and fades in a tenth of a second', () => {
+  const blade = -KNIFE_TIP[2] - 0.06; // the guard is at -0.06
+  const swept = KNIFE_TRAIL_INNER[2] - KNIFE_TIP[2];
+  assert.ok(swept / blade >= 0.7, `it sweeps ${((swept / blade) * 100).toFixed(0)}% of the blade`);
+  assert.ok(SMEAR_INNER > 0 && SMEAR_INNER < 1, 'lit toward the guard, brightest along the point');
+  assert.ok(TRAIL_FADE <= 0.12 && TRAIL_FADE >= 0.08, `gone after ${TRAIL_FADE} s`);
+  const parent = new THREE.Group();
+  const trail = createKnifeTrail(parent);
+  const tip = new THREE.Vector3();
+  const inner = new THREE.Vector3();
+  for (let i = 0; i < 6; i++) {
+    tip.set(0.2 - i * 0.08, 0, -0.5);
+    inner.set(0.2 - i * 0.08, -0.1, -0.4);
+    trail.push(tip, i * 0.01, inner);
+  }
+  trail.update(0.05);
+  const col = trail.mesh.geometry.attributes.color.array;
+  assert.ok(col[0] > 0.2, `the head is bright (${col[0].toFixed(3)})`);
+  assert.ok(col[3] > 0 && col[3] < col[0], 'the inner edge a share of that');
+  // The same basic vertex-colour additive material as before: no new shader program.
+  const m = trail.mesh.material;
+  assert.ok(m.isMeshBasicMaterial && m.vertexColors && m.blending === THREE.AdditiveBlending && !m.map, 'basic, vertex colours, additive, no texture');
+  trail.dispose();
 });
 
 test('the trail keeps at most 12 points and allocates nothing after creation', () => {
@@ -859,7 +1008,7 @@ test('the trail keeps at most 12 points and allocates nothing after creation', (
   }
   assert.equal(mesh.visible, true, 'drawn while the blade moves');
   assert.ok(trail.count >= 8, `the trail is long enough to read (${trail.count} points)`);
-  assert.ok(trail.span <= TRAIL_FADE + 1e-9 && trail.span > 0.09, `it covers ${trail.span.toFixed(3)} s`);
+  assert.ok(trail.span <= TRAIL_FADE + 1e-9 && trail.span > TRAIL_FADE - 0.01, `it covers ${trail.span.toFixed(3)} s`);
   // The head of the ribbon is the live point of the blade, the tail fades to nothing.
   assert.ok(Math.hypot(pos.array[0] - tip.x, pos.array[1] - tip.y, pos.array[2] - tip.z) < 1e-6, 'the head is on the blade');
   // Nothing was reallocated: the same buffers, attributes and arrays.

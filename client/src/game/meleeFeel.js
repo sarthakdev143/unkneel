@@ -8,6 +8,10 @@
 // stays the truth for damage, kills (the finisher) and the hit marker; it
 // kicks the camera only when the guess did not, for that same swing, while
 // it is still on. A wrong guess costs one cosmetic kick and hold, nothing else.
+//
+// Every swing, hit or miss, also nudges the view a little the way the blade goes at its strike
+// (knifeSwingNudge: mostly roll, which leaves the crosshair where it is), and the side it goes is
+// the chain's (knifeChain.js): consecutive slashes alternate forehand and backhand. Camera only.
 
 import { HIT_KIND, MELEE_KIND, PFLAG, RAY, MAX_PLAYERS, KNIFE_SLOT, PHASE } from '../../../shared/constants.js';
 import { meleeParams } from '../../../shared/weapons.js';
@@ -17,20 +21,51 @@ import { createRayHit } from '../../../shared/sim/world.js';
 import { getSurfaceByIndex } from '../../../shared/materials.js';
 import { getEyePos } from '../../../shared/pose.js';
 import { dirFromAngles } from '../../../shared/math.js';
+import { createKnifeChain, KNIFE_BACKHAND } from './knifeChain.js';
 
 /** The camera kick of a local knife strike that lands (degrees): up, and sideways with the blade. */
 const KICK_PITCH = 1.2;
 const KICK_YAW = 0.6;
 
 /**
- * Degrees of yaw (left positive) of the kick: the way the blade was travelling. The slash runs
- * right to left, and so does the quick melee with the knife in the hands; the quick melee from a
- * gun swings the other way; a stab goes straight in.
- * @param {number} kind MELEE_KIND.* @param {boolean} knifeInHands
+ * Which way the blade travels across the view: 1 right to left, -1 left to right, 0 straight in.
+ * The forehand slash (and the quick melee with the knife in the hands on that side) runs right to
+ * left, the backhand left to right; the quick melee from a gun swings left to right; a stab goes
+ * straight in.
+ * @param {number} kind MELEE_KIND.* @param {boolean} knifeInHands @param {number} side KNIFE_FOREHAND | KNIFE_BACKHAND
  */
-export function knifeKickYaw(kind, knifeInHands) {
+function bladeTravel(kind, knifeInHands, side) {
   if (kind === MELEE_KIND.STAB) return 0;
-  return kind === MELEE_KIND.SLASH || knifeInHands ? KICK_YAW : -KICK_YAW;
+  if (kind === MELEE_KIND.QUICK && !knifeInHands) return -1;
+  return side === KNIFE_BACKHAND ? -1 : 1;
+}
+
+/**
+ * Degrees of yaw (left positive) of the kick: the way the blade was travelling.
+ * @param {number} kind MELEE_KIND.* @param {boolean} knifeInHands @param {number} side KNIFE_FOREHAND | KNIFE_BACKHAND
+ */
+export function knifeKickYaw(kind, knifeInHands, side) {
+  return KICK_YAW * bladeTravel(kind, knifeInHands, side);
+}
+
+/** The nudge of every swing at its strike (degrees): roll toward the blade, a hair of yaw; a stab dips. */
+const SWING_ROLL = 0.7;
+const SWING_YAW = 0.18;
+const STAB_DIP = 0.3;
+/** No axis of a swing's nudge goes past this (degrees): calmer than a hit's kick. */
+export const SWING_NUDGE_MAX = 0.8;
+
+/**
+ * The nudge of one swing: [roll, yaw, pitch] in degrees (left and up positive). Mostly roll, which
+ * leaves the crosshair where it is (the camera's aim rule, cameraFeel.js); it has settled long
+ * before the knife can strike again.
+ * @param {number} kind MELEE_KIND.* @param {boolean} knifeInHands @param {number} side KNIFE_FOREHAND | KNIFE_BACKHAND
+ * @returns {[number, number, number]}
+ */
+export function knifeSwingNudge(kind, knifeInHands, side) {
+  const travel = bladeTravel(kind, knifeInHands, side);
+  if (travel === 0) return [0, 0, -STAB_DIP];
+  return [SWING_ROLL * travel, SWING_YAW * travel, 0];
 }
 
 /**
@@ -51,12 +86,14 @@ export function createMeleeFeel(g) {
   let struck = false;
   /** The SurfaceId of the last guess's world hit ('' unless it was the world), as the answer names it. */
   let surface = '';
+  /** Forehand or backhand: latched at each swing's start. */
+  const chain = createKnifeChain();
 
   const firstPerson = () => g.local.hasEntity() && g.local.cur.alive && g.rig.getMode() === 'first';
 
   function kick(state, kind) {
     kicked = true;
-    if (firstPerson()) g.rig.feel.kick(KICK_PITCH, knifeKickYaw(kind, state.slot === KNIFE_SLOT));
+    if (firstPerson()) g.rig.feel.kick(KICK_PITCH, knifeKickYaw(kind, state.slot === KNIFE_SLOT, chain.side));
   }
 
   /**
@@ -103,10 +140,19 @@ export function createMeleeFeel(g) {
     strikeSurface() {
       return surface;
     },
-    /** A swing of the local player began (LOCAL_MELEE 'start'). */
-    onStart() {
+    /** A swing of the local player began (LOCAL_MELEE 'start'): `state` as of that tick. */
+    onStart(state = g.local.cur) {
       kicked = false;
       struck = false;
+      chain.start(state.meleeKind, state.slot === KNIFE_SLOT, state.lastSeq);
+    },
+    /** The side of the running (or last) swing: KNIFE_FOREHAND or KNIFE_BACKHAND (knifeChain.js). */
+    side() {
+      return chain.side;
+    },
+    /** A new life: the next swing is a forehand. */
+    reset() {
+      chain.reset();
     },
     /**
      * The predicted strike (LOCAL_MELEE 'strike'): guess, and kick at once on a hit.
@@ -115,6 +161,10 @@ export function createMeleeFeel(g) {
     onStrike(state) {
       struck = true;
       const hit = predict(state);
+      if (firstPerson()) {
+        const [roll, yaw, pitch] = knifeSwingNudge(state.meleeKind, state.slot === KNIFE_SLOT, chain.side);
+        g.rig.feel.swing(roll, yaw, pitch);
+      }
       if (hit !== HIT_KIND.NONE && !kicked) kick(state, state.meleeKind);
       return hit;
     },

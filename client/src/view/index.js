@@ -13,11 +13,14 @@
 // choreography poses the right hand, the motion layers and stance move the
 // knife as one transform, and the blade leaves a trail through a cut. A local
 // strike confirmed to have landed (EV.MELEE) holds the view's animation clock
-// for HIT_STOP_MS (hitStop.js); a kill with the knife adds the finisher.
+// for HIT_STOP_MS (hitStop.js), the blade quivering in the target; a kill with the knife adds the
+// finisher. Consecutive slashes alternate forehand and backhand (the side is the game's,
+// game.getKnifeSide, latched at each swing's start); after a forehand the knife waits in its
+// finish, ready to cut back, then goes home (createKnifeRest).
 
 import * as THREE from 'three';
 import { EV } from '../../../shared/events.js';
-import { HIT_KIND } from '../../../shared/constants.js';
+import { HIT_KIND, MELEE_KIND } from '../../../shared/constants.js';
 import { WEAPONS, meleeParams } from '../../../shared/weapons.js';
 import { gunGameWeapon, rungOfWeapon } from '../../../shared/gungame.js';
 import { aimFeel } from '../../../shared/aimFeel.js';
@@ -26,10 +29,10 @@ import { createWeaponRig } from './weaponRig.js';
 import { createSample, sampleState, ACT } from './sample.js';
 import { createLayers } from './layers.js';
 import { createRecoil } from './recoil.js';
-import { createActions, knifeElbow, knifeBlade, knifeTrailWindow, KNIFE_FINISH_TIME, KNIFE_PIVOT } from './actions.js';
+import { createActions, createKnifeRest, knifeElbow, knifeBlade, knifeTrailWindow, KNIFE_CONTACT, KNIFE_FINISH_TIME, KNIFE_PIVOT, KNIFE_REST_HOLD } from './actions.js';
 import { createActionPose, resetActionPose, createCrossFade } from './choreo.js';
 import { createSpentCases } from './spentCases.js';
-import { createHitStop } from './hitStop.js';
+import { createHitStop, hitStopFor } from './hitStop.js';
 import { createKnifeTrail, TRAIL_POINTS } from './knifeTrail.js';
 import { frame, frameBlend, frameMul, quatFromYXZ, smooth, clamp01, lerp, DEG } from './mathx.js';
 import { HIP_FOV, KNIFE_TUNE } from './tuning.js';
@@ -92,6 +95,8 @@ export function createViewmodel() {
    */
   const stop = createHitStop();
   let stopPending = false;
+  /** The forehand's finish: how long the knife has waited in it (S.restT). */
+  const rest = createKnifeRest();
   /**
    * The server's answer (EV.MELEE) waiting for the next frame, where it is checked against the
    * swing then showing: the same kind, and at or past its strike (a stale answer is dropped).
@@ -214,6 +219,10 @@ export function createViewmodel() {
     newSwing();
     finStart = -1;
     finCut = -1;
+    rest.reset();
+    S.side = 0;
+    S.restT = -1;
+    S.bite = 0;
   }
 
   /** A new swing: its own hit-stop and trail; a finisher still playing fades out rather than jump. */
@@ -250,10 +259,15 @@ export function createViewmodel() {
         // Else it stays parked: offline the answer comes on the strike tick itself, which a frame
         // drawn early in the next step still shows (back-dated by 1 - alpha ticks) just short of it.
       }
-      if (stopPending) stop.trigger(S.meleeT, attack.swingTime);
+      if (stopPending) stop.trigger(S.meleeT, attack.swingTime, hitStopFor(S.meleeKind), KNIFE_CONTACT[S.meleeKind] ?? 0);
       lag = stop.lag(S.meleeT, attack.swingTime);
+      // The knife in the hands quivers in the target while it is held (the quick melee from a gun is the left hand's).
+      S.bite = S.knife ? stop.bite(S.meleeT) : 0;
       S.meleeT -= lag;
-    } else answer.pending = false; // No swing on: the answer is about one that is over.
+    } else {
+      answer.pending = false; // No swing on: the answer is about one that is over.
+      S.bite = 0;
+    }
     stopPending = false;
     viewClock = clock - lag;
     return Math.max(0, dt - (lag - before));
@@ -366,7 +380,8 @@ export function createViewmodel() {
    * from the knife's pure pose, so a 6-frame cut is still a curve), then the blade as drawn.
    */
   function updateTrail() {
-    if (S.act === ACT.MELEE && S.meleeT >= 0) {
+    // Not while a kill's finisher takes the knife over: the blade going to the wound is no cut.
+    if (S.act === ACT.MELEE && S.meleeT >= 0 && S.finT < 0) {
       const from = knifeTrailWindow(S.meleeKind, 0);
       const to = knifeTrailWindow(S.meleeKind, 1);
       if (trailT > S.meleeT + 1e-9) trailT = -1;
@@ -431,10 +446,14 @@ export function createViewmodel() {
       finCut = -1;
       S.finT = -1;
     }
+    const finishBefore = S.restT;
+    rest.update(S, viewClock);
     composeKnifeXf(dt);
     resetActionPose(ap);
     actions.knife(S, ap, knifeXf);
     fade.mark(actions.key(S), actions.atRest(S));
+    // A backhand that starts while the knife still waits in the forehand's finish starts from it.
+    if (S.act === ACT.MELEE && S.side === 1 && finishBefore >= 0 && finishBefore <= KNIFE_REST_HOLD) fade.settle();
     fade.fadeHands(ap, fade.weight(dt), identity);
     for (let side = RIGHT; side <= LEFT; side++) {
       const h = ap.hands[side];
@@ -659,8 +678,10 @@ export function createViewmodel() {
       on(EV.LOCAL_MELEE, (p) => {
         if (p.stage === 'start') {
           prop('knife');
-          // A new swing: its own hit-stop and trail; a finisher still playing fades out.
+          // A new swing: its own hit-stop and trail; a finisher still playing fades out. Its side
+          // (forehand or backhand) is the game's, which has latched it for this swing already.
           newSwing();
+          S.side = p.kind === MELEE_KIND.STAB ? 0 : ctx.game?.getKnifeSide?.() || 0;
         } else {
           // From now on an answer can be about this swing.
           struck = true;

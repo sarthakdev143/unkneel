@@ -395,7 +395,7 @@ test('offline: FIRE held with the knife slashes again each time the cooldown end
   assert.equal(h.errors.length, 0);
 });
 
-test('offline: a knife hit kicks the camera toward the slash; a miss does not', { skip: needSim }, async () => {
+test('offline: a knife hit kicks the camera toward the slash; a miss only nudges it', { skip: needSim }, async () => {
   const o = await offline();
   const { game, h } = o;
   const enemy = game.getRemotePlayers().find((d) => d.enemy);
@@ -424,13 +424,15 @@ test('offline: a knife hit kicks the camera toward the slash; a miss does not', 
   const slash = kickOf(BUTTON.FIRE);
   assert.equal(slash.hit, HIT_KIND.PLAYER);
   assert.ok(slash.pitch > 1 && slash.pitch < 1.3, `a slash that lands kicks the view up ${slash.pitch.toFixed(2)} deg`);
-  assert.ok(slash.yaw > 0.45 && slash.yaw < 0.7, `and to the left with the blade, ${slash.yaw.toFixed(2)} deg`);
+  // the kick (0.6) and the swing's own nudge (0.18), together
+  assert.ok(slash.yaw > 0.6 && slash.yaw < 0.9, `and to the left with the blade, ${slash.yaw.toFixed(2)} deg`);
   // At the sky: nothing in reach.
   game.teleport(OPEN.x, OPEN.y, OPEN.z, 0, 1.0);
   o.run(60);
   const miss = kickOf(BUTTON.FIRE);
   assert.equal(miss.hit, HIT_KIND.NONE, 'nothing in reach');
-  assert.ok(Math.abs(miss.pitch) < 0.05 && Math.abs(miss.yaw) < 0.05, `a miss leaves the view alone (${miss.pitch.toFixed(3)}, ${miss.yaw.toFixed(3)})`);
+  // A miss: only the swing's nudge, mostly roll (a hair of yaw with the blade, no pitch).
+  assert.ok(Math.abs(miss.pitch) < 0.05 && miss.yaw > 0.1 && miss.yaw < 0.25, `a miss only nudges the view (${miss.pitch.toFixed(3)}, ${miss.yaw.toFixed(3)})`);
   assert.equal(h.errors.length, 0);
 });
 

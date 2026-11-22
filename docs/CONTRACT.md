@@ -3848,8 +3848,9 @@ writes `viewCamera`'s transform. Modes of the world camera:
 
 **Knife kick.** When the local player's knife strike lands (a body or the world, while in first
 person), `game` kicks the camera (`cameraFeel.kick(pitchDeg, yawDeg)`): 1.2° up and 0.6° sideways
-the way the blade travelled (left for the slash and for the quick melee with the knife in the
-hands, right for the quick melee from a gun, none for the stab), a critically damped spring that
+the way the blade travelled (`knifeKickYaw(kind, knifeInHands, side)`: left for the forehand slash
+and for the quick melee with the knife in the hands on that side, right for the backhand and for
+the quick melee from a gun, none for the stab), a critically damped spring that
 peaks about 38 ms after the hit and is gone within the slash's swing. It comes from **the strike's
 own guess** (`game/meleeFeel.js`): at the predicted strike `game` runs the server's rule
 (`meleeTarget` against the interpolated enemies that are alive and not spawn-protected, else a
@@ -3862,6 +3863,22 @@ once per swing, about that swing (same `kind`, and only once that swing has stru
 began) and while it is still on; a later answer kicks nothing. A wrong guess costs one cosmetic kick, nothing else. It is the one cosmetic layer
 besides a close blast that goes past the aim rule's pitch / yaw bounds: no shot can leave during
 a swing, and it has settled before the knife can strike again. A miss kicks nothing.
+
+**Knife swing nudge and side.** Every strike of the local player's knife, hit or miss, also nudges
+the camera the way the blade goes (`cameraFeel.swing(rollDeg, yawDeg, pitchDeg)` on the kick's
+springs, from `meleeFeel.js` `knifeSwingNudge`): 0.7° of roll and 0.18° of yaw toward the blade's
+travel for a cut, a 0.3° dip of pitch for a stab; never more than `SWING_NUDGE_MAX` = 0.8° on any
+axis. Mostly roll, which leaves the crosshair where it is (the calm of Steady); a hit adds the kick
+above. Which way a cut goes is the **chain**'s (`game/knifeChain.js`, latched by `meleeFeel` at
+each `LOCAL_MELEE` `'start'` from that tick's cmd `seq`; `game.getKnifeSide()`): a slash, or the
+quick melee with the knife in the hands, that starts within `CHAIN_WINDOW` (the slash's cooldown
++ 0.15 s, 0.65 s) of a forehand's start is a **backhand** (`KNIFE_BACKHAND` = 1, low left to high
+right); anything else, a stab or the quick melee from a gun in between, or a longer pause, is a
+**forehand** (`KNIFE_FOREHAND` = 0, high right to low left). Two starts closer than a quarter
+second are the same swing reported again. View and camera only: never sent, never in
+`PlayerState`, never read by the sim, the server or the bots (`tests/netplay-knife-identity`:
+for the same inputs the bytes sent, the aim, the prediction, the server's state and every
+melee / hit / kill are those of main before this, 2120635, and the drawn camera is not).
 
 **Aim feel** (`shared/aimFeel.js`, setting `aimFeel`, Settings > Mouse & Aim > Aim feel: Classic / Steady).
 How a shot and the sniper scope are **drawn**, one choice per player,
@@ -4518,6 +4535,7 @@ getSpread() -> number                     // radians; currentSpread(local state)
 getScopeOverlay() -> number               // 0..1: scopeOverlayFor(def, adsProgress, aim feel) (5.7, 7.6 Aim feel): scopeOverlay weapons only, and 0 outside the first-person camera (the free and death cameras arm no lens), smoothstep(SCOPE_IN_FROM = 0.7, 1, adsProgress) in Classic, from 0.5 in Steady
 getScopeZoom() -> number [0]              // the zoom of the gun in the hands: the step chosen for it (kept per weapon and aim feel for the page session,
                                           // through deaths and switches), else the feel's default (lensStepsFor: its adsZoom; the Longbow 3.3 in Steady); 0 without an entity, while dead, or with the knife
+getKnifeSide() -> 0 | 1                   // the local player's running (or last) knife swing: 0 the forehand, 1 the backhand (7.6 Knife swing nudge and side; view and camera only)
 stepScopeZoom(dir) -> boolean             // dir 1 | -1: one lens step in / out. true = the press was taken: alive, a gun in the hands and
                                           // scopeZoomActiveFor(def, adsProgress, aim feel) (5.7); still true at an end stop. false = nothing changed.
                                           // Client view only: never on the wire, never in PlayerState, never read by the sim or the bots
@@ -5126,22 +5144,40 @@ light, casings). All three return `false` / `null` while the viewmodel is hidden
   away. The attacks run on `meleeParams(PlayerState.meleeKind)` (`meleeTimer` counts down from its
   `cooldown`, the swing is its first `swingTime`) and reach their **contact pose exactly at the
   strike** (`strikeDelay` into the swing, where the timer reads `cooldown - strikeDelay`), the
-  blade fastest there: the slash is a diagonal from high right to low left, the edge leading,
-  crossing the middle of the view at the strike; the stab winds up low at the right, coils, and
+  blade fastest there, and **stay in the frame from start to end** (grip and point): the slash is
+  a short cock up to the right (anticipation, decelerating into it), then a cut accelerating all
+  the way to the strike, a diagonal from high right to low left crossing the middle of the view at
+  the strike, then a follow-through that decelerates on screen at the lower left and settles in
+  the **finish** (low in the middle of the view, the blade up, ready to cut back). Consecutive
+  slashes **alternate** (the side is `game.getKnifeSide()`, latched at each `LOCAL_MELEE` `'start'`,
+  7.6): the **backhand** starts from that finish, cocks down and further left, cuts left to right
+  and up through the middle at its strike, follows through high at the right and ends in the hold.
+  After a forehand the knife waits in its finish `KNIFE_REST_HOLD` (0.14 s: a held chain's next
+  slash, one cooldown after, always starts from it, with no cross-fade) and is home in the hold by
+  `KNIFE_REST_END` (0.4 s; `actions.js` `createKnifeRest`, view only: the sim's knife is idle);
+  anything else the hands do ends that wait; the stab winds up low at the right, coils, and
   drives the arm out to the middle of the view, the blade pointing into it with its point on the
   crosshair, then snaps back; the quick melee (V) with the knife out is the slash on the quick
   melee's clock. The quick melee from a gun (left hand) is also played on its own clock, its blade
   crossing the middle of the view at its strike. A grenade thrown with the knife out takes the
-  knife down out of the frame and brings it back. A **trail** (a ribbon of the last 12 samples of
-  the blade's point, at least 10 ms apart, fading over 120 ms, additive, one draw call in a single
-  pass (`forceSinglePass`; three draws a transparent double-sided material twice otherwise), no
-  allocation per frame) follows a slash or a stab through the cut only. FIRE held (5.3 rule 3)
+  knife down out of the frame and brings it back. A **smear** (`knifeTrail.js`: a ribbon between
+  the blade's point and a point near the guard, most of the blade, over the last 12 samples at
+  least 10 ms apart, fading over 100 ms; brightest along the point's path, `SMEAR_INNER` of that
+  toward the guard; additive, the same basic vertex-colour material as ever, so no new shader and no
+  screen pass; one draw call in a single pass (`forceSinglePass`; three draws a transparent
+  double-sided material twice otherwise), no allocation per frame) follows a slash or a stab
+  through the cut only, never while a kill's finisher takes the knife over: the cut is one or two
+  drawn frames, the smear is what carries its arc. FIRE held (5.3 rule 3)
   plays the slash again from the hold every cooldown: each `LOCAL_MELEE` `'start'` is a new swing,
   with its own hit-stop, trail and sounds, and the hold shows between two (`swingTime` <
   `cooldown`).
-- **A strike that lands**: the view's animation clock and the drawn swing are held for
-  `HIT_STOP_MS = 55` (once per swing; too late in the swing to hold and catch up, nothing is held),
-  then catch up so the drawn swing is back on the sim's clock by `swingTime`. The sim, its timers
+- **A strike that lands**: the view's animation clock and the drawn swing are held **at the
+  contact pose** (a frame drawn a little before the strike carries on to it first) for
+  `HIT_STOP_MS`, the weight of the blow: 40 ms for the slash, 50 for the quick melee, 60 for the
+  stab, every one 30-60 ms (once per swing; too late in the swing to hold and catch up, nothing is
+  held), the blade shivering in the target about the grip (`S.bite`: 2.5° at 34 Hz, dying away
+  with the hold), then catch up so the drawn swing is back on the sim's clock by `swingTime`.
+  Only the first-person rig is held: the world, the camera and the HUD carry on. The sim, its timers
   and the hit are never delayed. The hold comes from **the strike's own guess**: `LOCAL_MELEE`
   `'strike'` carries `hit` (`HIT_KIND.*`), which `game` works out at the predicted strike with the
   server's rule (`meleeTarget` against the interpolated enemies, else the world along the aim), so
@@ -5155,8 +5191,9 @@ light, casings). All three return `false` / `null` while the viewmodel is hidden
   is dropped for another kind of swing or once the swing is over. With `kill: true` and the knife in the
   hands, and only if that answer comes within 0.2 s of the strike, the **finisher** plays on the
   view's clock after the hold (0.42 s): the knife takes over from the swing, goes to the wound at
-  the bottom middle of the view (the point into it, under the crosshair), the blade turns hard
-  (~85°) and holds, then is pulled back out toward the body and handed back to the swing. The next
+  the bottom middle of the view (the point into it, under the crosshair), the wrist turns hard
+  (~85°, the other way for a backhand) with the blade turning in the wound about its own length
+  too, and holds, then is pulled back out toward the body and handed back to the swing. The next
   swing's `LOCAL_MELEE` start fades a finisher still playing out over 0.08 s. A miss holds nothing
   and simply follows through. The camera kick of a hit is `game`'s (7.6).
 - Lighting: calls `ctx.engine.setViewLight(sun, sky)` each frame using
@@ -5246,7 +5283,10 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   at the hip. Its point is the `getMuzzleWorld` anchor.
 - **Melee swings of remote players** play on the attack's own timing (`meleeParams(kind)`):
   the quick melee (V, `MELEE_KIND.QUICK`) from a gun keeps its gesture (the knife comes out in
-  the left hand, the gun stays in the right); with the knife held, the slash (and a V) is a
+  the left hand, the gun stays in the right); with the knife held, slashes (and a V) alternate as
+  the first-person view does (`gestures.js`: a slash that starts within 0.65 s of a forehand's
+  start is a backhand, cocked low across the body at the left and cut up through to high right;
+  a stab, V from a gun or a pause starts over), the forehand a
   diagonal cut of the knife hand, cocked up by the right shoulder, across the middle at the
   strike, through to low left, and the stab is a thrust: the hand draws back to the hip, then
   drives straight out to full reach at the strike. A swing starts from whichever comes first of
@@ -5471,7 +5511,10 @@ getSoundIds() -> string[]
   from `client/public/audio/`: every gun's shot (`shot:<weapon>`: one firearm per weapon, 2–3 takes
   or variants each, the gun's synthesised mechanism and a low thump layered in, a short tail: the
   engine's reverb is the room), the hit feedback (`hit:marker`, `hit:head`, `hit:kill`,
-  `hit:confirm`), the stingers (`sting:match_start`, `sting:victory`, `sting:defeat`, `ui:levelup`)
+  `hit:confirm`), the knife (`knife:swing`: a recorded whoosh peaking at `KNIFE_SWING_CUT`;
+  `knife:miss`: the same air carried on past the cut, darker and quieter; `knife:flesh`: a blade
+  into a watermelon, crisp and wet, sharing no recording with the gun hits; `knife:kill`: steel on
+  steel, the kill's shing), the stingers (`sting:match_start`, `sting:victory`, `sting:defeat`, `ui:levelup`)
   and the interface clicks (`ui:hover`, `click`, `back`, `confirm`, `error`, `toggle`, `tick`).
   `tools/sfx/build.mjs` makes them from CC0 recordings (`tools/sfx/sources.mjs`; each licence read on
   its source page, listed in `client/public/audio/LICENSES.md`), normalised to the momentary loudness
@@ -5507,7 +5550,7 @@ getSoundIds() -> string[]
 | `NEAR_MISS` | supersonic crack / whizz at the closest point |
 | `LOCAL_RELOAD`, `REMOTE_RELOAD` | reload foley per gun (by id, else `def.reloadStyle`), each sound started so its hit lands on the first-person reload beat it belongs to: local follows the `stage` events (`start`, each `insert`, `end`: what has not started by then, queued or already scheduled, never plays, a seat that sounds rings on); remote schedules the whole timeline from the weapon def at the given position |
 | `LOCAL_SWITCH`, `LOCAL_ADS`, `LOCAL_CYCLE`, `LOCAL_DRY_FIRE`, `LOCAL_MELEE`, `LOCAL_EQUIP` | holster / draw (`knife:draw` when `toId` is `'knife'`), ADS rattle, bolt or pump, dry click, knife swing, pin pull and throw whoosh. The knife swing is on `LOCAL_MELEE` `'start'`: `knife:swing` for the slash and the quick melee at once; for the stab its own heavier `knife:stab`, held through the wind-up (`strikeDelay − KNIFE_STAB_THRUST`, mix.js) so that its thrust peaks on the strike, and cancelled by `LOCAL_DIED` and by a `LOCAL_SWITCH` `'holster'`. The predicted `'strike'` plays what its guess met at once, with the hit-stop and the kick: `knife:flesh` for `PLAYER`, the sound of its `surface` for `WORLD` (as `MELEE` below), nothing yet for `NONE` (the miss's tail waits for the answer). The guess is remembered (scalars) until its answer, and forgotten at the next `'start'` |
-| `MELEE` | what the blade met, by `hit`: `knife:flesh` for a body, `knife:miss` (an airy tail) for nothing, and for the world the sound of its `surface` (`knifeImpact`, mix.js, by the surface's impact class): `knife:metal` for metal (glass: smaller and higher), `knife:concrete` for stone and plaster, `knife:wood` for wood (dirt, sand, rubber and soft: deader and quieter), `knife:world` for a surface id the client does not know. **The local player's** (`local`), non-positional, is the answer to the strike's guess (same `kind`, not answered yet, no later swing begun): one that agrees (same `hit`, and for `WORLD` the same `surface`) adds no hit; one that differs plays what the blade really met, as a correction; a miss plays the tail (after a guessed hit too: that hit cannot be taken back), from the swing's cut (`KNIFE_SWING_CUT`, mix.js, or the stab's strike) measured from the swing's `'start'`: on time when the answer comes at once, at once when it is later. An answer whose swing is over (answered already, or a later swing has begun, so that its own `'strike'` has not come yet: slash N of a held chain answered after slash N + 1 began) plays no hit and no tail. A `kill` always adds a second `knife:flesh`, lower, quieter and 35 ms later. Offline and on a LAN, where the answer comes on the strike's own tick, every outcome is heard once. **Another player's**: its swing by `kind` (`knife:stab` or `knife:swing`) at the position, sounding from the strike, then the hit 0.06 s later, or the miss `KNIFE_SWING_CUT` later (for a stab, either `KNIFE_STAB_THRUST` later, on its thrust) |
+| `MELEE` | what the blade met, by `hit`: `knife:flesh` for a body, `knife:miss` (an airy tail) for nothing, and for the world the sound of its `surface` (`knifeImpact`, mix.js, by the surface's impact class): `knife:metal` for metal (glass: smaller and higher), `knife:concrete` for stone and plaster, `knife:wood` for wood (dirt, sand, rubber and soft: deader and quieter), `knife:world` for a surface id the client does not know. **The local player's** (`local`), non-positional, is the answer to the strike's guess (same `kind`, not answered yet, no later swing begun): one that agrees (same `hit`, and for `WORLD` the same `surface`) adds no hit; one that differs plays what the blade really met, as a correction; a miss plays the tail (after a guessed hit too: that hit cannot be taken back), from the swing's cut (`KNIFE_SWING_CUT`, mix.js, or the stab's strike) measured from the swing's `'start'`: on time when the answer comes at once, at once when it is later. An answer whose swing is over (answered already, or a later swing has begun, so that its own `'strike'` has not come yet: slash N of a held chain answered after slash N + 1 began) plays no hit and no tail. A `kill` always adds `knife:kill` (the blade drawn back out: a steel shing), `KNIFE_KILL_DELAY` (60 ms) later. Offline and on a LAN, where the answer comes on the strike's own tick, every outcome is heard once. **Another player's**: its swing by `kind` (`knife:stab` or `knife:swing`) at the position, sounding from the strike, then the hit 0.06 s later, or the miss `KNIFE_SWING_CUT` later (for a stab, either `KNIFE_STAB_THRUST` later, on its thrust) |
 | `THROW` (remote) | throw whoosh at the position |
 | `PROJECTILE_BOUNCE`, `EXPLOSION` | grenade clink by surface; frag blast with debris tail (delayed by distance), flashbang crack, smoke hiss |
 | `FLASHED` | tinnitus tone + `setMuffle(intensity, duration)` |
@@ -6470,7 +6513,7 @@ Then **look at the PNG** (Read tool) and judge it against the SPEC's product bar
 | environment | `client/src/world` | `client/src/world/index.js` | `tests/environment-*.test.js` (every `PROP_IDS` entry has a builder — pure registry check; a cancelled `buildMap` resolves `null` if the builder imports under Node) | V `prop:<id>` for every prop, `map:testrange` from 3 camera poses (`cam=`) |
 | weaponmodels | `client/src/models/weapons` | `client/src/models/weapons/index.js` | `tests/weaponmodels-*.test.js` (if the builders import under Node: every `WeaponDef.anchors` and `WeaponDef.parts` name present for all ids and both LODs, every part has a finite `userData.grab`) | V `weapon:<id>` for 8 weapons × 2 LODs + `frag`, `flash`, `smoke`, `knife`, `shell_12g`, `speedloader_44` |
 | viewmodel | `client/src/view` | `client/src/view/index.js` | — | V `viewmodel:<id>` and `viewmodel:<id>:<anim>` (`fire`, `reload`, `ads`, `sprint`, `switch`) with `--shots=4 --interval=400` |
-| characters | `client/src/models/character client/src/entities` | `client/src/entities/index.js` | — | V `character:alpha`, `character:bravo`, `:run`, `:crouch`, `:aim`, `:dead` with `ruler=1`; the knife: `:knife`, `:slash`, `:stab` (`scan=1` for the scan soldier) |
+| characters | `client/src/models/character client/src/entities` | `client/src/entities/index.js` | — | V `character:alpha`, `character:bravo`, `:run`, `:crouch`, `:aim`, `:dead` with `ruler=1`; the knife: `:knife`, `:slash`, `:slashchain` (FIRE held: forehand and backhand in turn), `:stab` (`scan=1` for the scan soldier) |
 | fx | `client/src/fx` | `client/src/fx/index.js` | — | V `fx:<id>` with `--shots=4 --interval=250` for each effect |
 | audio | `client/src/audio` | `client/src/audio/index.js` | `tests/audio-*.test.js` (pure recipe / mix-table logic) | V `audio:<id>` (waveform + spectrogram image) for each weapon class, explosion, footstep classes; the earshot tools may be used on an `OfflineAudioContext` render if you can export one |
 | uishell | `client/src/ui/shell client/src/ui/styles` | `client/src/ui/shell/index.js` | — | V `ui:<screen>` for every screen and panel at 1280×720 and `--width=1920 --height=1080` |

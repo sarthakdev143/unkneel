@@ -255,8 +255,9 @@ export function createCameraFeel() {
   const dipPitch = createSpring(11);
   const kickPitch = createSpring(KICK_OMEGA);
   const kickYaw = createSpring(KICK_OMEGA);
+  const kickRoll = createSpring(KICK_OMEGA);
   const footfall = createSpring(FOOTFALL_OMEGA);
-  const springs = [punchPitch, punchRoll, punchFov, flinchPitch, flinchYaw, flinchRoll, flinchSide, flinchDown, nudgeRoll, dip, dipPitch, kickPitch, kickYaw, footfall];
+  const springs = [punchPitch, punchRoll, punchFov, flinchPitch, flinchYaw, flinchRoll, flinchSide, flinchDown, nudgeRoll, dip, dipPitch, kickPitch, kickYaw, kickRoll, footfall];
   const shake = createShake();
   const shakeOut = { pitch: 0, yaw: 0, roll: 0, x: 0, y: 0 };
   let bobPhase = 0;
@@ -347,6 +348,18 @@ export function createCameraFeel() {
       kickPitch.punch(pitchDeg * DEG);
       kickYaw.punch(yawDeg * DEG);
     },
+    /**
+     * Every knife swing of the local player at its strike, hit or miss: a small nudge the way the
+     * blade goes, on the kick's springs. Mostly `rollDeg` (left positive), which leaves the
+     * crosshair where it is; `yawDeg` (left) and `pitchDeg` (up) stay well under a degree and have
+     * settled long before the knife can strike again (meleeFeel.js knifeSwingNudge).
+     * @param {number} rollDeg @param {number} yawDeg @param {number} pitchDeg
+     */
+    swing(rollDeg, yawDeg, pitchDeg) {
+      kickRoll.punch(rollDeg * DEG);
+      kickYaw.punch(yawDeg * DEG);
+      kickPitch.punch(pitchDeg * DEG);
+    },
     /** @param {string} kind equipment id @param {number} distance metres from the camera */
     onExplosion(kind, distance) {
       shake.add(explosionTrauma(kind, distance));
@@ -409,7 +422,7 @@ export function createCameraFeel() {
       out.up = bobUp + footfall.x * (1 - BOB_ADS_FADE * ads) + dip.x + Math.max(flinchDown.x, -FLINCH_JOLT_MAX) + shakeOut.y * shakeScale + fireY;
       out.pitch = punchPitch.x + clamp(flinchPitch.x, -AIM_FLINCH_PITCH, AIM_FLINCH_PITCH) + dipPitch.x + kickPitch.x + shakeOut.pitch * shakeScale;
       out.yaw = clamp(flinchYaw.x, -AIM_FLINCH_YAW, AIM_FLINCH_YAW) + kickYaw.x + shakeOut.yaw * shakeScale;
-      out.roll = punchRoll.x + flinchRoll.x + nudgeRoll.x + strafeRoll + slideRoll - sway * BOB_ROLL * bob + shakeOut.roll * shakeScale + fireRoll;
+      out.roll = punchRoll.x + flinchRoll.x + nudgeRoll.x + kickRoll.x + strafeRoll + slideRoll - sway * BOB_ROLL * bob + shakeOut.roll * shakeScale + fireRoll;
       out.fovMul = 1 + fovKick + punchFov.x;
       return out;
     },

@@ -4,6 +4,7 @@
 // in the frame, and the revolver's reload throws its empties.
 
 import test from 'node:test';
+import { HIT_STOP_MS } from '../client/src/view/hitStop.js';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { simStatus } from '../shared/simStatus.js';
@@ -258,11 +259,16 @@ function knifeRun(script, seconds, during, alpha = 1) {
 }
 /** Frames from the strike on, and how many of them stand still after the first. */
 const afterStrike = (frames) => frames.filter((f) => f.t >= 0);
+/** A held blade's grip stands still (it only shivers about the grip: hitStop.js bite). */
+const STILL = 1e-7;
 function stillFrom(frames) {
   let n = 0;
-  for (let i = 1; i < frames.length && frames[i].p.distanceTo(frames[i - 1].p) < 1e-7; i++) n++;
+  for (let i = 1; i < frames.length && frames[i].p.distanceTo(frames[i - 1].p) < STILL; i++) n++;
   return n;
 }
+/** Frames (at 60 Hz) of a hold of `ms`: it starts at the contact, wherever that falls in a tick. */
+const holdFrames = (ms) => [Math.floor(ms / (1000 * DT)), Math.ceil(ms / (1000 * DT))];
+const within = (n, [lo, hi]) => n >= lo && n <= hi;
 
 test('a predicted hit holds the blade on the strike frame, before any confirmation; the confirmation adds nothing', { skip }, () => {
   // knife_predicted: the strike's own prediction says hit; the driver sends no confirmation. Here
@@ -270,16 +276,17 @@ test('a predicted hit holds the blade on the strike frame, before any confirmati
   const confirm = { playerId: 1, local: true, hit: 2, x: 0, y: 1.5, z: -1, surface: '', victimId: 2, kill: false, kind: 2 };
   let confirmedAt = -1;
   const frames = afterStrike(knifeRun('knife_predicted', 1.2, (driver, strikeAt) => {
-    if (strikeAt >= 0 && confirmedAt < 0 && driver.time - strikeAt >= 0.1) {
+    if (strikeAt >= 0 && confirmedAt < 0 && driver.time - strikeAt >= 0.12) {
       confirmedAt = driver.time;
       driver.ctx.events.emit('combat:melee', confirm);
     }
   }));
   assert.ok(confirmedAt > 0, 'the confirmation was sent');
-  assert.equal(stillFrom(frames), 3, `the predicted hit holds the strike frame for 55 ms (${stillFrom(frames)} frames)`);
+  const stab = holdFrames(HIT_STOP_MS[MELEE_KIND.STAB]);
+  assert.ok(within(stillFrom(frames), stab), `the predicted hit holds the strike frame for ${HIT_STOP_MS[MELEE_KIND.STAB]} ms (${stillFrom(frames)} frames)`);
   // After the hold the blade never stands still again: the late confirmation did not hold it twice.
   let later = 0;
-  for (let i = 5; i < frames.length; i++) if (frames[i].t < 0.6 && frames[i].p.distanceTo(frames[i - 1].p) < 1e-7) later++;
+  for (let i = 6; i < frames.length; i++) if (frames[i].t < 0.3 && frames[i].p.distanceTo(frames[i - 1].p) < 1e-7) later++;
   assert.equal(later, 0, 'no second hold');
   // The same swing with no prediction and no confirmation follows straight through.
   const miss = afterStrike(knifeRun('knife_miss', 1.2));
@@ -309,16 +316,17 @@ test('FIRE held on the knife: each repeated slash is a new swing, with its own h
   assert.equal(starts.length, 4, `four slashes (${starts.map((t) => t.toFixed(2))})`);
   for (let k = 1; k < starts.length; k++) assert.ok(Math.abs(starts[k] - starts[k - 1] - SL.cooldown) < 1e-6, 'one cooldown apart');
   assert.equal(strikes.length, 4);
-  // Each strike holds its own frame for 55 ms (3 frames standing still), once: four holds in all.
+  // Each strike holds its own frame for the slash's hold (40 ms: 2 or 3 frames, the blade only
+  // quivering), once: four holds in all.
   const holds = [];
   for (let i = 1; i < frames.length; i++) {
-    if (frames[i].p.distanceTo(frames[i - 1].p) >= 1e-7) continue;
+    if (frames[i].p.distanceTo(frames[i - 1].p) >= STILL) continue;
     if (holds.length && holds.at(-1).end === i - 1) holds.at(-1).end = i;
     else holds.push({ from: frames[i - 1].time, end: i });
   }
   const swingHolds = holds.filter((h) => strikes.some((s) => Math.abs(h.from - s) < 1.5 * DT));
-  assert.equal(swingHolds.length, 4, `one hold per strike (holds at ${holds.map((h) => h.from.toFixed(3))})`);
-  for (const h of swingHolds) assert.equal(h.end - frames.findIndex((f) => f.time === h.from), 3, 'of 55 ms');
+  assert.equal(swingHolds.length, 4, `one hold per strike (holds at ${holds.map((h) => h.from.toFixed(3))}, strikes at ${strikes.map((t) => t.toFixed(3))})`);
+  for (const h of swingHolds) assert.ok(within(h.end - frames.findIndex((f) => f.time === h.from), holdFrames(HIT_STOP_MS[MELEE_KIND.SLASH])), `of ${HIT_STOP_MS[MELEE_KIND.SLASH]} ms`);
   assert.equal(trails, 4, 'a trail per slash');
 });
 
@@ -415,7 +423,7 @@ test('the knife eases out of the sprint pose instead of snapping, also into a sl
   assert.ok(fromSprint < slash + 0.012, `a slash out of a sprint moves at most ${(fromSprint * 100).toFixed(2)} cm a frame (a slash from the hold: ${(slash * 100).toFixed(2)})`);
 });
 
-test('a confirmed knife hit holds the blade for 55 ms, a kill twists it out, a miss just follows through', { skip }, () => {
+test('a confirmed knife hit holds the blade 60 ms on a stab (quivering in the target), a kill twists it out, a miss just follows through', { skip }, () => {
   /** The knife's frame (camera space) on every tick of a script, from the strike on. */
   const run = (script) => {
     const { driver, vm, rig } = stage('kr7', script);
@@ -432,16 +440,16 @@ test('a confirmed knife hit holds the blade for 55 ms, a kill twists it out, a m
     vm.dispose();
     return frames;
   };
-  const still = (frames) => {
-    let n = 0;
-    for (let i = 1; i < frames.length && frames[i].p.distanceTo(frames[i - 1].p) < 1e-7; i++) n++;
-    return n;
-  };
+  const still = stillFrom;
   const hit = run('knife_stab');
   const miss = run('knife_miss');
   const kill = run('knife_kill');
-  // At 60 Hz, 55 ms is three frames of a blade that does not move; a miss never stops.
-  assert.equal(still(hit), 3, `a hit holds the blade for ${still(hit)} frames`);
+  // At 60 Hz, the stab's 60 ms is three or four frames of a blade that only quivers; a miss never stops.
+  assert.ok(within(still(hit), holdFrames(HIT_STOP_MS[MELEE_KIND.STAB])), `a hit holds the blade for ${still(hit)} frames`);
+  // It quivers: the held frames are not one frozen picture.
+  let quiver = 0;
+  for (let i = 1; i <= still(hit); i++) quiver = Math.max(quiver, hit[i].q.angleTo(hit[i - 1].q));
+  assert.ok(quiver > 0.005, `the blade quivers in the target (${((quiver * 180) / Math.PI).toFixed(2)} deg)`);
   assert.equal(still(miss), 0, 'a miss follows through');
   // The kill: the same stab, then the blade turns in the hand and comes back out.
   let twist = 0;

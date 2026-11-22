@@ -1,26 +1,30 @@
-// The knife's swing trail (CONTRACT 9.8): a thin streak of light left by the
-// last centimetres of the blade, drawn only while a slash or a stab is cutting
-// the air. A ribbon between two points of the blade (the point and a point a
-// little way in) at the last TRAIL_POINTS samples, stored at least SAMPLE_GAP
-// apart (the newest one follows the blade), so it covers the same TRAIL_FADE
-// seconds at any refresh rate. Between samples the ribbon follows a
-// Catmull-Rom curve (SUB pieces per gap), so a fast cut leaves an arc, not a
-// polygon. Brightest at the point and at the blade, it fades to nothing along
-// its length, across its width and with age. Additive and dim: it lightens
-// what is behind it, never paints a solid smear. One mesh, one draw call;
-// every buffer is made here once and only written afterwards.
+// The knife's smear (CONTRACT 9.8): the sweep of the blade through the air,
+// drawn only while a slash or a stab is cutting. The cut is one or two drawn
+// frames, so this is what makes its arc readable: a ribbon between two points
+// of the blade (the point and a point near the guard, most of the blade) at the
+// last TRAIL_POINTS samples, stored at least SAMPLE_GAP apart (the newest one
+// follows the blade), so it covers the same TRAIL_FADE seconds at any refresh
+// rate. Between samples the ribbon follows a Catmull-Rom curve (SUB pieces per
+// gap), so a fast cut leaves an arc, not a polygon. Brightest along the edge
+// the point travels, a share of that toward the guard, it fades to nothing
+// along its length and with age. Additive: it lightens what is behind it,
+// never paints over it, and needs no screen pass and no new shader (the same
+// basic vertex-colour material it always had). One mesh, one draw call; every
+// buffer is made here once and only written afterwards.
 
 import * as THREE from 'three';
 
 export const TRAIL_POINTS = 12;
 /** Seconds a sample of the trail lives. */
-export const TRAIL_FADE = 0.12;
+export const TRAIL_FADE = 0.1;
 /** Seconds between two stored samples. */
 const SAMPLE_GAP = 0.01;
 /** Pieces of ribbon drawn between two samples. */
 const SUB = 4;
-/** Linear colour at full strength: a cool steel glint, kept low (it is added to the picture). */
-const GLINT = [0.15, 0.175, 0.21];
+/** Linear colour at full strength along the point's path: a cool steel sheen (it is added to the picture). */
+const GLINT = [0.32, 0.35, 0.4];
+/** The smear toward the guard: this share of the point's light. */
+export const SMEAR_INNER = 0.3;
 const MAX_RINGS = (TRAIL_POINTS - 1) * SUB + 1;
 
 /** Uniform Catmull-Rom weight of p0..p3 at u, written into w. */
@@ -186,7 +190,7 @@ export function createKnifeTrail(parent) {
             positions[v + c] = tp;
             positions[v + 3 + c] = tp + (ip - tp) * width;
             colors[v + c] = GLINT[c] * glow;
-            colors[v + 3 + c] = 0;
+            colors[v + 3 + c] = GLINT[c] * glow * SMEAR_INNER;
           }
           ring++;
         }

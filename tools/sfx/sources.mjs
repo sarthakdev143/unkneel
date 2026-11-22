@@ -58,6 +58,14 @@ export const SOURCES = {
   braam: fs(647712, 'unfa', 'Braam', 'match start and defeat: the low brass'),
   dramaticHit: fs(222517, 'qubodup', 'Dramatic Hit', 'victory: cymbal and bass hit (itself made from CC0 sounds by LloydEvans09 and snakebarney)'),
   lowImpact: fs(408141, 'Jofae', 'Cinematic Low Pitch Impact', 'defeat: the low impact'),
+  // ---- the knife (each page read 2026-11-22: CC0 1.0 and nothing else) ----
+  fleshStabs: fs(635049, 'sillygrizzlies', 'Flesh Stabs and Slashes 2', 'knife flesh hit: a watermelon stabbed with a butter knife'),
+  melonStab: fs(411743, 'neilsher', 'Knife Stab.wav', 'knife flesh hit: the body of the blow (a knife into a melon)'),
+  cableSwoosh: fs(507466, 'Danjocross', 'Clean fast Swoosh.aiff', 'knife swing and miss (a cable swung past the microphone)'),
+  whipWoosh: fs(389590, 'Jofae', 'Swing Woosh', 'knife swing and miss (a bullwhip swung through the air)'),
+  bambooSwosh: fs(60024, 'qubodup', 'swosh swinging sword 37.flac', 'knife swing and miss (a bamboo stick swung)'),
+  schwing: fs(524215, 'magnuswaker', 'Schwing 1', 'knife kill: two large knives scraped together'),
+  unsheath: fs(466216, 'Harrisando', 'UnsheathingSmallKnife.wav', 'knife kill: a butter knife drawn along a fork'),
   // ---- interface ----
   uiTick1: kenney('interface-sounds', 'Interface Sounds', 'tick_001.ogg'),
   uiTick2: kenney('interface-sounds', 'Interface Sounds', 'tick_002.ogg'),

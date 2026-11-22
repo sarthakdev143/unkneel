@@ -548,12 +548,12 @@ test('wiring: the knife\'s answer only corrects the strike\'s guess: every outco
   assert.deepEqual(ids(guess(HIT_KIND.WORLD, 'concrete')), ['knife:concrete']);
   w.tick(0.12);
   assert.deepEqual(ids(answer(HIT_KIND.WORLD, 'concrete')), [], 'a matching answer plays nothing');
-  // a kill the guess saw coming: the answer adds only the accent, lower, quieter and a beat later
+  // a kill the guess saw coming: the answer adds only the kill's shing (the blade drawn back out), a beat later
   start();
-  const blow = guess(HIT_KIND.PLAYER);
+  guess(HIT_KIND.PLAYER);
   const kill = answer(HIT_KIND.PLAYER, '', { kill: true });
-  assert.deepEqual(ids(kill), ['knife:flesh']);
-  assert.ok(kill[0].rate < 0.8 && kill[0].gain < blow[0].gain * 0.7 && kill[0].when > w.graph.ac.currentTime, 'the accent, not the hit again');
+  assert.deepEqual(ids(kill), ['knife:kill']);
+  assert.ok(kill[0].when > w.graph.ac.currentTime, 'the shing, a beat after, not the hit again');
 
   // the guess was wrong: the answer is the correction
   start();
@@ -568,7 +568,7 @@ test('wiring: the knife\'s answer only corrects the strike\'s guess: every outco
   start();
   guess(HIT_KIND.WORLD, 'concrete');
   const killFix = answer(HIT_KIND.PLAYER, '', { kill: true });
-  assert.deepEqual(ids(killFix), ['knife:flesh', 'knife:flesh'], 'the body it met, and its kill');
+  assert.deepEqual(ids(killFix), ['knife:flesh', 'knife:kill'], 'the body it met, and its kill');
   // a confirmed miss after a guessed hit adds only the tail
   start();
   guess(HIT_KIND.WORLD, 'concrete');
@@ -602,8 +602,7 @@ test('wiring: the knife\'s answer only corrects the strike\'s guess: every outco
   guess(HIT_KIND.PLAYER); // its answer is still on the way when the next swing starts
   start();
   const stale = answer(HIT_KIND.PLAYER, '', { kill: true });
-  assert.deepEqual(ids(stale), ['knife:flesh'], 'the old swing\'s kill still has its accent');
-  assert.ok(stale[0].rate < 0.8, 'and nothing else');
+  assert.deepEqual(ids(stale), ['knife:kill'], 'the old swing\'s kill still has its shing, and nothing else');
   assert.deepEqual(ids(guess(HIT_KIND.WORLD, 'concrete')), ['knife:concrete'], 'the new swing guesses for itself');
   assert.deepEqual(ids(answer(HIT_KIND.WORLD, 'concrete')), [], 'and its own answer still matches');
   // an answer about another kind of swing is not this one's (its guess waits for its own answer)
@@ -646,12 +645,10 @@ test('wiring: FIRE held on the knife, slashes back to back are each a swing of t
   w.events.emit(EV.LOCAL_MELEE, { stage: 'start', kind: MELEE_KIND.SLASH, hit: HIT_KIND.NONE, surface: '' });
   assert.deepEqual(ids(since(k)), ['knife:swing']);
   // The last slash's answer, a kill (a correction for its guessed miss), arrives now, before this
-  // swing has struck: no flesh on this swing, only the kill's accent, which always comes from the answer.
+  // swing has struck: no flesh on this swing, only the kill's shing, which always comes from the answer.
   const k2 = w.graph.started.length;
   w.events.emit(EV.MELEE, { playerId: 1, local: true, hit: HIT_KIND.PLAYER, x: 0, y: 1.5, z: -1.5, surface: '', victimId: 2, kill: true, kind: MELEE_KIND.SLASH });
-  const accent = since(k2);
-  assert.deepEqual(ids(accent), ['knife:flesh'], 'the accent only');
-  assert.ok(accent[0].rate < 0.8, 'the lower, quieter accent, not a hit');
+  assert.deepEqual(ids(since(k2)), ['knife:kill'], 'the shing only, not a hit');
   // A second late answer, a miss: no tail now or queued for later.
   const k4 = w.graph.started.length;
   answer(HIT_KIND.NONE);

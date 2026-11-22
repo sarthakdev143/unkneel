@@ -105,11 +105,26 @@ const AT_HOLD = [...K.grip, ...K.forearm, ...K.thumb, 0, 0];
  */
 const SLASH_KEYS = [
   [0, ...AT_HOLD, EASE_IO],
-  [0.4, 0.29, 0.03, -0.2, -0.15, 0.95, -0.25, 0.3, 0, 1, -0.28, 0.04, EASE_OUT],
-  [1, 0.04, -0.05, -0.5, -0.45, -0.15, -0.88, 0, 1, 0, 0.1, -0.06, EASE_IO],
-  [1.32, -0.17, -0.27, -0.33, -0.8, -0.35, -0.5, -0.3, 1, 0, 0.38, -0.08, EASE_OUT],
+  [0.4, 0.31, 0.07, -0.2, -0.15, 0.95, -0.25, 0.3, 0, 1, -0.36, 0.05, EASE_OUT],
+  [1, 0.04, -0.05, -0.52, -0.45, -0.15, -0.88, 0, 1, 0, 0.12, -0.06, EASE_IO],
+  [1.32, -0.2, -0.27, -0.33, -0.8, -0.35, -0.5, -0.3, 1, 0, 0.46, -0.09, EASE_OUT],
   [2, ...AT_HOLD, EASE_IO],
 ];
+/**
+ * The backhand, the answer to a forehand in a chain (the first-person view alternates the same
+ * way: client/src/game/knifeChain.js): cocked low across the body at the left (the chest turned
+ * left), the cut rising across the middle at the strike, the edge leading, through to high right
+ * (the chest turned right), back to the hold.
+ */
+const BACKHAND_KEYS = [
+  [0, ...AT_HOLD, EASE_IO],
+  [0.4, -0.02, -0.22, -0.34, -0.8, -0.2, -0.55, 0, 1, 0.2, 0.36, -0.04, EASE_OUT],
+  [1, 0.13, -0.03, -0.52, 0.4, 0.3, -0.87, 0, 1, 0, -0.08, -0.05, EASE_IO],
+  [1.32, 0.3, 0.1, -0.3, 0.7, 0.6, -0.4, 0.2, 1, 0.3, -0.4, 0.03, EASE_OUT],
+  [2, ...AT_HOLD, EASE_IO],
+];
+/** Seconds from one slash's start to the next's for the next to answer it with a backhand (as knifeChain.js). */
+const CHAIN_WINDOW = meleeParams(MELEE_KIND.SLASH).cooldown + 0.15;
 /**
  * The stab, a thrust: the knife turns to point at the target, the hand draws back low to the hip
  * (the right shoulder back: the wind-up an enemy can read), a short coil, then the arm drives
@@ -141,6 +156,7 @@ function compileKeys(rows) {
   }));
 }
 const SLASH = compileKeys(SLASH_KEYS);
+const BACKHAND = compileKeys(BACKHAND_KEYS);
 const STAB = compileKeys(STAB_KEYS);
 
 export class Gestures {
@@ -187,6 +203,12 @@ export class Gestures {
     this.meleeWind = 0;
     this.meleeWait = WAIT_NONE;
     this.swingT = 0;
+    // The chain of slashes of the knife in the hand: this swing's side (0 forehand, 1 backhand),
+    // the last slash's side (-1: the last swing was none) and when it started (this.clock).
+    this.clock = 0;
+    this.slashSide = 0;
+    this.lastSlashSide = -1;
+    this.lastSlashAt = -1e9;
     // Grenade: -1 idle, otherwise seconds into the throw; `cook` 0..1 raised-arm weight.
     this.throwT = -1;
     this.cook = 0;
@@ -228,6 +250,8 @@ export class Gestures {
     this.kick = this.kickVel = 0;
     this.flinchP = this.flinchPV = this.flinchR = this.flinchRV = 0;
     this.reloadT = this.cycleT = this.meleeT = this.throwT = -1;
+    this.slashSide = 0;
+    this.lastSlashSide = -1;
     this.meleeKind = MELEE_KIND.QUICK;
     this.meleeHeld = false;
     this.meleeWind = 0;
@@ -286,6 +310,12 @@ export class Gestures {
    * @param {number} wind
    */
   melee(kind, held, wind) {
+    // A slash of the knife in the hand answers a forehand that started within CHAIN_WINDOW with a
+    // backhand; a stab, the quick melee from a gun or a pause starts over at the forehand.
+    const slashLike = held && kind !== MELEE_KIND.STAB;
+    this.slashSide = slashLike && this.lastSlashSide === 0 && this.clock - this.lastSlashAt <= CHAIN_WINDOW ? 1 : 0;
+    this.lastSlashSide = slashLike ? this.slashSide : -1;
+    this.lastSlashAt = this.clock;
     this.meleeT = 0;
     this.swingT = 0;
     this.meleeWind = wind;
@@ -434,6 +464,7 @@ export class Gestures {
     // Each kind on its own clock (meleeParams): the quick melee, the knife's slash and its stab.
     // swingT is the time on that clock: the wind-up stretched from meleeWind to strikeDelay, then
     // the rest of the swing as it comes.
+    this.clock += dt;
     const attack = meleeParams(this.meleeKind);
     if (this.meleeT >= 0) {
       this.meleeT += dt;
@@ -487,7 +518,7 @@ export class Gestures {
   /** The knife in the right hand: this frame's pose of its swing (SLASH / STAB keys) and the torso's turn. */
   heldSwing() {
     const attack = meleeParams(this.meleeKind);
-    const keys = this.meleeKind === MELEE_KIND.STAB ? STAB : SLASH;
+    const keys = this.meleeKind === MELEE_KIND.STAB ? STAB : this.slashSide === 1 ? BACKHAND : SLASH;
     const t = this.swingT;
     const strike = attack.strikeDelay;
     const phase = t < strike ? t / strike : 1 + (t - strike) / (attack.swingTime - strike);

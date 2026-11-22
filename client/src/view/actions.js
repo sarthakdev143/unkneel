@@ -170,9 +170,9 @@ GRENADE_LOCAL.q.setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2);
 const STRAIGHT = 1;
 const GRIP_R = { at: [0, 0, 0], fingers: [0, -0.94, -0.34], palm: [-1, 0, 0], contact: [0.004, -0.032, -0.074] };
 const KNIFE_LOCAL_R = heldLocal(frame(), 0, GRIP_R);
-/** Points of the knife model (origin at the grip, blade toward -Z, edge down): the point of the blade, and where the trail's inner edge is. */
+/** Points of the knife model (origin at the grip, blade toward -Z, edge down): the point of the blade, and where the smear's inner edge is (most of the blade: the guard is at -0.06). */
 export const KNIFE_TIP = Object.freeze([0, 0.003, -0.236]);
-export const KNIFE_TRAIL_INNER = Object.freeze([0, -0.003, -0.21]);
+export const KNIFE_TRAIL_INNER = Object.freeze([0, -0.003, -0.1]);
 
 /** The ready hold: low at the right, the blade standing up and forward toward the middle, the edge out. */
 const HOLD = [0.15, -0.186, -0.38, -0.4, 0.74, -0.54, 0.45, 0.52, 0.73];
@@ -206,19 +206,47 @@ const KNIFE_HOLSTER_KEYS = [
   [1, ...near(0.08, -0.32, 0.14, [-0.15, 0.9, -0.4], [0.5, 0.35, 0.8]), EASE.IN],
 ];
 /**
- * The slash: a fast diagonal, high right to low left, the edge leading. A short cock up to the
- * right (anticipation, decelerating into it), the cut accelerating through the middle of the
- * view at the strike, the follow-through wrapping round to the left, a small overshoot and back.
+ * Where the forehand finishes, and the backhand starts: low in the middle-left of the view, the
+ * blade up and toward the left, the edge turned to the right for the cut back. The knife waits
+ * here KNIFE_REST_HOLD after a forehand (the next slash of a chain starts from it), then goes
+ * home to the hold by KNIFE_REST_END (createKnifeRest keeps that clock: S.restT).
+ */
+const REST_L = [-0.05, -0.175, -0.38, -0.4, 0.8, -0.45, 0.71, 0.58, 0.4];
+/** Seconds after a forehand ends that the knife waits in its finish, and by which it is home. */
+export const KNIFE_REST_HOLD = 0.14;
+export const KNIFE_REST_END = 0.4;
+/**
+ * The forehand slash: a fast diagonal, high right to low left, the edge leading. A short cock up
+ * to the right (anticipation, decelerating into it), the cut accelerating through the middle of
+ * the view at the strike, then a follow-through that decelerates on screen (the knife never
+ * leaves the frame) and settles in its finish at the lower left, ready to cut back.
  */
 const KNIFE_SLASH_KEYS = [
   [0, ...HOLD, EASE.LIN],
-  [SL.strikeDelay * 0.5, 0.17, -0.07, -0.33, -0.1, 0.9, -0.3, 0.85, 0.05, 0.5, EASE.OUT],
-  [SL.strikeDelay * 0.8, 0.14, -0.06, -0.37, -0.3, 0.75, -0.55, 0.85, 0.48, 0.15, EASE.IN],
-  [SL.strikeDelay, 0.085, -0.075, -0.36, -0.42, 0.28, -0.86, 0.72, 0.62, -0.1, EASE.IN],
-  [SL.strikeDelay + 0.035, -0.07, -0.15, -0.36, -0.85, -0.15, -0.5, 0.42, 0.72, -0.55, EASE.OUT],
-  [SL.strikeDelay + 0.08, -0.2, -0.24, -0.32, -0.85, -0.45, 0.1, 0.3, -0.3, 0.9, EASE.OUT],
-  [SL.strikeDelay + 0.17, ...near(-0.05, -0.12, 0.04), EASE.IO],
-  [SL.swingTime, ...HOLD, EASE.BACK],
+  // the cock: up and back to the right, decelerating into it
+  [SL.strikeDelay * 0.5, 0.18, -0.07, -0.34, -0.05, 0.92, -0.38, 0.85, 0.1, 0.5, EASE.OUT],
+  // the cut: accelerating all the way to the strike, through the middle of the view
+  [SL.strikeDelay, 0.06, -0.075, -0.38, -0.5, 0.25, -0.83, 0.7, 0.65, -0.1, EASE.SNAP],
+  // the follow-through: carried on to the lower left and slowing down, on screen
+  [SL.strikeDelay + 0.07, -0.14, -0.15, -0.37, -0.88, 0.05, -0.47, 0.39, -0.5, -0.78, EASE.OUT],
+  // the finish: the blade comes back up, ready to cut back
+  [SL.swingTime, ...REST_L, EASE.IO],
+];
+/**
+ * The backhand slash, the answer to a forehand in a chain: from the forehand's finish a short
+ * cock down and further left, the wrist turned over, the cut rising through the middle of the
+ * view at the strike, left to right, the edge leading; a follow-through up at the right that
+ * decelerates on screen, then down into the hold.
+ */
+const KNIFE_BACKHAND_KEYS = [
+  [0, ...REST_L, EASE.LIN],
+  // the cock: down and further left, the blade laid over to the left
+  [SL.strikeDelay * 0.5, -0.11, -0.175, -0.37, -0.8, 0.2, -0.56, 0.41, -0.49, -0.77, EASE.OUT],
+  // the cut: rising through the middle of the view to the right
+  [SL.strikeDelay, 0.03, -0.09, -0.39, 0.25, 0.6, -0.76, 0.95, 0, 0.31, EASE.SNAP],
+  // the follow-through: up at the right, slowing down, on screen
+  [SL.strikeDelay + 0.07, 0.17, -0.06, -0.36, 0.45, 0.75, -0.48, 0.73, 0, 0.68, EASE.OUT],
+  [SL.swingTime, ...HOLD, EASE.IO],
 ];
 /**
  * The stab, a thrust to the crosshair: the knife turns to point at the target and draws back low
@@ -263,6 +291,8 @@ const FINISH_TWIST = [
   [0.32, 25, EASE.IO],
   [0.42, 0, EASE.IO],
 ];
+/** The share of the wrist's twist (FINISH_TWIST) the blade also turns about its own length. */
+const FINISH_BLADE_TURN = 0.45;
 const FINISH_IN = 0.06;
 const FINISH_OUT = 0.26;
 export const KNIFE_FINISH_TIME = KNIFE_FINISH_KEYS[KNIFE_FINISH_KEYS.length - 1][0];
@@ -303,7 +333,14 @@ const KNIFE_HOLD = compileKnife([[0, ...HOLD]])[0];
 const KNIFE_DRAW = compileKnife(KNIFE_DRAW_KEYS);
 const KNIFE_HOLSTER = compileKnife(KNIFE_HOLSTER_KEYS);
 const KNIFE_SLASH = compileKnife(KNIFE_SLASH_KEYS);
+const KNIFE_BACKHAND = compileKnife(KNIFE_BACKHAND_KEYS);
 const KNIFE_STAB = compileKnife(KNIFE_STAB_KEYS);
+/** After a forehand: its finish, held, then home (S.restT seconds since the forehand ended). */
+const KNIFE_REST = compileKnife([
+  [0, ...REST_L],
+  [KNIFE_REST_HOLD, ...REST_L, EASE.LIN],
+  [KNIFE_REST_END, ...HOLD, EASE.IO],
+]);
 
 const _fb = new THREE.Vector3();
 const _fd = new THREE.Vector3();
@@ -321,6 +358,7 @@ function compileFinish(contact) {
 }
 const contactKey = (track, t) => track.find((k) => Math.abs(k.t - t) < 1e-9);
 const KNIFE_FINISH_SLASH = compileFinish(contactKey(KNIFE_SLASH, SL.strikeDelay));
+const KNIFE_FINISH_BACK = compileFinish(contactKey(KNIFE_BACKHAND, SL.strikeDelay));
 const KNIFE_FINISH_STAB = compileFinish(contactKey(KNIFE_STAB, ST.strikeDelay));
 
 /** One axis of a centripetal Catmull-Rom segment p1 -> p2 (Barry-Goldman), at knot `t` of t0..t3. */
@@ -401,6 +439,7 @@ const _fq = new THREE.Quaternion();
 const _finish = frame();
 const _twist = frame();
 const AXIS_Z = new THREE.Vector3(0, 0, 1);
+const AXIS_X = new THREE.Vector3(1, 0, 0);
 /** The hand in the knife's frame (inverse of KNIFE_LOCAL_R): the wrist, its +Z the forearm. */
 const HAND_IN_KNIFE = frameToLocal(frame(), KNIFE_LOCAL_R, frame());
 /**
@@ -408,24 +447,36 @@ const HAND_IN_KNIFE = frameToLocal(frame(), KNIFE_LOCAL_R, frame());
  * handed back to the swing from FINISH_OUT, all of it scaled by `amp` (a finisher cut short by
  * the next swing fades out instead of jumping).
  */
-function addFinisher(out, finT, amp, kind) {
+function addFinisher(out, finT, amp, kind, side) {
   const w = amp * smooth(finT / FINISH_IN) * (1 - smooth(ramp(finT, FINISH_OUT, KNIFE_FINISH_TIME)));
   if (w <= 0) return out;
-  evalKnife(kind === MELEE_KIND.STAB ? KNIFE_FINISH_STAB : KNIFE_FINISH_SLASH, finT, _finish);
+  evalKnife(kind === MELEE_KIND.STAB ? KNIFE_FINISH_STAB : side === 1 ? KNIFE_FINISH_BACK : KNIFE_FINISH_SLASH, finT, _finish);
   // The twist is the wrist's: the knife turns about the forearm (the hand's own Z through the
   // wrist), so the fist and the blade turn while the arm stays where it is.
   frameMul(_twist, _finish, HAND_IN_KNIFE);
-  _twist.q.multiply(_fq.setFromAxisAngle(AXIS_Z, evalScalar(FINISH_TWIST, finT) * DEG));
+  // A backhand's wrist turns the other way.
+  const turn = (side === 1 && kind !== MELEE_KIND.STAB ? -1 : 1) * evalScalar(FINISH_TWIST, finT) * DEG;
+  _twist.q.multiply(_fq.setFromAxisAngle(AXIS_Z, turn));
   frameMul(_finish, _twist, KNIFE_LOCAL_R);
+  // ...and the blade turns in the wound about its own length too, a share of the wrist's turn.
+  _finish.q.multiply(_fq.setFromAxisAngle(AXIS_Z, FINISH_BLADE_TURN * turn));
   out.p.lerp(_finish.p, w);
   out.q.slerp(_finish.q, w);
   return out;
 }
 
+/** The track of an attack: the stab, or the slash on the side of the chain it is (`side` 1: the backhand). */
+const attackTrack = (kind, side) => (kind === MELEE_KIND.STAB ? KNIFE_STAB : side === 1 ? KNIFE_BACKHAND : KNIFE_SLASH);
+
+const _biteQ = new THREE.Quaternion();
+/** How much the blade quivers in the target (rad, about the grip) at the peak of a hit-stop's bite: the point shivers a centimetre. */
+const BITE_TURN = 2.5 * DEG;
+
 /**
- * The frame of the knife as the hand holds it (camera space, before the motion layers): the hold,
- * the draw and holster, an attack at `S.meleeT`, plus the finisher while it plays. The draw's
- * turn in the fingers is not in it (knifeFrame).
+ * The frame of the knife as the hand holds it (camera space, before the motion layers): the hold
+ * (or the forehand's finish going home, S.restT), the draw and holster, an attack at `S.meleeT`
+ * on its side (S.side), the quiver of a hit-stop (S.bite), plus the finisher while it plays. The
+ * draw's turn in the fingers is not in it (knifeFrame).
  */
 function knifeHeld(S, out) {
   switch (S.act) {
@@ -436,12 +487,15 @@ function knifeHeld(S, out) {
       evalKnife(KNIFE_HOLSTER, S.switchU, out);
       break;
     case ACT.MELEE:
-      evalKnife(S.meleeKind === MELEE_KIND.STAB ? KNIFE_STAB : KNIFE_SLASH, knifeTrackTime(S.meleeKind, S.meleeT), out);
+      evalKnife(attackTrack(S.meleeKind, S.side), knifeTrackTime(S.meleeKind, S.meleeT), out);
       break;
     default:
-      frameCopy(out, KNIFE_HOLD);
+      if (S.act === ACT.IDLE && S.restT >= 0) evalKnife(KNIFE_REST, S.restT, out);
+      else frameCopy(out, KNIFE_HOLD);
   }
-  if (S.finT >= 0 && S.finT < KNIFE_FINISH_TIME) addFinisher(out, S.finT, S.finAmp ?? 1, S.meleeKind);
+  // The blade is held in the target and shivers there: a turn about the grip (the fist holds still).
+  if (S.bite) out.q.multiply(_biteQ.setFromAxisAngle(AXIS_X, BITE_TURN * S.bite));
+  if (S.finT >= 0 && S.finT < KNIFE_FINISH_TIME) addFinisher(out, S.finT, S.finAmp ?? 1, S.meleeKind, S.side);
   return out;
 }
 
@@ -505,6 +559,42 @@ function vecFrame(out, v, o) {
   out.p.set(v[o], v[o + 1], v[o + 2]);
   quatFromFingersPalm(out.q, v[o + 3], v[o + 4], v[o + 5], v[o + 6], v[o + 7], v[o + 8]);
   return out;
+}
+
+/**
+ * The clock of the forehand's finish (S.restT): from the frame a forehand slash (or V with the
+ * knife on that side) is over, while the knife stays idle, until it is home (KNIFE_REST_END).
+ * Anything else the hands do ends it. View only: the sim's knife is simply idle.
+ */
+export function createKnifeRest() {
+  let end = -1;
+  let swung = false;
+  let forehand = false;
+  return {
+    /** Before the knife is posed: `clock` is the view's animation clock (seconds). */
+    update(S, clock) {
+      if (!S.knife || S.act !== ACT.IDLE) {
+        if (S.knife && S.act === ACT.MELEE) {
+          swung = true;
+          forehand = S.meleeKind !== MELEE_KIND.STAB && S.side !== 1;
+        } else swung = false;
+        end = -1;
+        S.restT = -1;
+        return S;
+      }
+      if (swung) {
+        swung = false;
+        end = forehand ? clock : -1;
+      }
+      if (end >= 0 && clock - end >= KNIFE_REST_END) end = -1;
+      S.restT = end >= 0 ? Math.max(0, clock - end) : -1;
+      return S;
+    },
+    reset() {
+      end = -1;
+      swung = false;
+    },
+  };
 }
 
 export function createActions() {
@@ -834,14 +924,14 @@ export function createActions() {
   function key(S) {
     // The knife: each act and each attack. The finisher is no action of its own: it blends itself
     // in and out (and fades out when the next swing cuts it short), so its rise is never blunted.
-    if (S.knife) return KNIFE_KEY + S.act * 10 + (S.act === ACT.MELEE ? S.meleeKind : 0);
+    if (S.knife) return KNIFE_KEY + S.act * 10 + (S.act === ACT.MELEE ? S.meleeKind + 3 * S.side : 0);
     const act = S.act === ACT.CYCLE ? ACT.IDLE : S.act;
     return S.def.index * 100 + (act === ACT.RELOAD ? reloadKey(S) : act);
   }
 
   /** The idle hold, the pose every action starts from and returns to (a manual cycle is in it until the hand or the action moves). */
   function atRest(S) {
-    if (S.knife) return S.act === ACT.IDLE && S.finT < 0;
+    if (S.knife) return S.act === ACT.IDLE && S.finT < 0 && S.restT < 0;
     return S.act === ACT.IDLE || (S.act === ACT.CYCLE && S.cycleT < 0.02);
   }
 

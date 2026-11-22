@@ -283,6 +283,11 @@ test('knife identity: the bytes sent, the aim, the prediction, the server\'s sta
   assert.equal(got.digest.serverEvents, g.digest.serverEvents, 'every server event');
   assert.equal(got.digest.local, g.digest.local, 'the client\'s own knife events: every swing, the strike\'s guess, the answers');
   assert.equal(got.corrections, g.corrections, 'the server agreed as often');
+  // ...and what is drawn is not main's: every swing nudges the camera (meleeFeel.js), from the
+  // first swing at the air on.
+  assert.notEqual(got.digest.cam, g.digest.cam, 'the drawn camera differs from main\'s');
+  const firstCam = got.chunks.cam.findIndex((h, i) => h !== g.chunks.cam[i]);
+  assert.ok(firstCam >= 0 && firstCam * CHUNK < 120, `the camera differs from the first swings on (chunk ${firstCam})`);
 });
 
 test('knife identity: the same run twice in one process is the same (the hashes see only the inputs)', { skip: needSim }, () => {

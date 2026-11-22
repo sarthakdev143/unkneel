@@ -621,9 +621,14 @@ test('the knife: FIRE held, back-to-back slashes keep the flags up; each strike 
     flagsAt: (t) => (t < n * SL.cooldown ? PFLAG.MELEE : 0),
     events: strikes.map((at) => ({ at: at - 0.1, kind: MELEE_KIND.SLASH })),
   });
-  const across = track.filter((e, k) => k > 0 && track[k - 1].p.x >= hold.x - 0.05 && e.p.x < hold.x - 0.05).map((e) => e.t);
-  assert.equal(across.length, n, `one cut per slash (${across.map((t) => t.toFixed(2))})`);
-  for (let k = 0; k < n; k++) assert.ok(Math.abs(across[k] - strikes[k]) < 0.06, `cut ${k} crosses the middle at ${across[k].toFixed(3)} s, its strike is at ${strikes[k].toFixed(3)} s`);
+  // The chain alternates as the first-person view does: a forehand crosses the middle right to
+  // left, the backhand that answers it left to right.
+  const mid = hold.x - 0.05;
+  for (let k = 0; k < n; k++) {
+    const leftward = k % 2 === 0;
+    const near = track.filter((e, i) => i > 0 && Math.abs(e.t - strikes[k]) < 0.06 && (leftward ? track[i - 1].p.x >= mid && e.p.x < mid : track[i - 1].p.x < mid && e.p.x >= mid));
+    assert.equal(near.length, 1, `cut ${k} (${leftward ? 'forehand' : 'backhand'}) crosses the middle ${leftward ? 'right to left' : 'left to right'} at its strike (${strikes[k].toFixed(3)} s)`);
+  }
   // Between two the hand is back in the hold (swingTime < cooldown), and it never jumps.
   for (let k = 1; k < n; k++) {
     const before = track.find((e) => e.t >= strikes[k] - 0.1 - DT);

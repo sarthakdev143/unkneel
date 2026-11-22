@@ -81,7 +81,7 @@ export function createLocalPlayer(g) {
       // server's answer.
       payload.kind = cur.meleeKind;
       if (payload.stage === 'start') {
-        g.melee.onStart();
+        g.melee.onStart(cur);
         payload.hit = HIT_KIND.NONE;
         payload.surface = '';
       } else {

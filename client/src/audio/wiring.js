@@ -39,8 +39,8 @@ const STAB_LEAD = STAB_STRIKE - KNIFE_STAB_THRUST;
 const REMOTE_HIT_DELAY = 0.06;
 /** No strike guess waiting for its answer. */
 const NO_GUESS = -1;
-/** The local player's knife kill: a lower, quieter second push of the blade under the flesh hit. */
-const KILL_ACCENT = { gain: 0.5, rate: 0.62, delay: 0.035 };
+/** The local player's knife kill: the blade drawn back out, a steel shing (knife:kill) this soon after the answer. */
+export const KNIFE_KILL_DELAY = 0.06;
 
 /**
  * @param {{
@@ -111,7 +111,7 @@ export function createWiring(deps) {
   const knifeUnknown = knifeHit('');
   const sounds = {
     holster: rec('holster'), adsIn: rec('ads:in'), adsOut: rec('ads:out'), swing: rec('knife:swing'), knifeFlesh: rec('knife:flesh'),
-    knifeDraw: rec('knife:draw'), stab: rec('knife:stab'), knifeMiss: rec('knife:miss'),
+    knifeDraw: rec('knife:draw'), stab: rec('knife:stab'), knifeMiss: rec('knife:miss'), knifeKill: rec('knife:kill'),
     pin: rec('pin_pull'), throw: rec('throw'), jump: rec('jump'), vault: rec('vault'), slide: rec('slide'),
     marker: rec('hit:marker'), head: rec('hit:head'), kill: rec('hit:kill'), confirm: rec('hit:confirm'), taken: rec('hit:taken'), bodyFall: rec('body_fall'),
     respawn: rec('respawn'), frag: rec('explosion:frag'), fragFar: rec('explosion:frag_far'), flash: rec('explosion:flash'),
@@ -338,7 +338,7 @@ export function createWiring(deps) {
       }
       // An answer whose swing is over (answered already, or a later swing has begun) adds nothing
       // but its kill, which always comes from the answer.
-      if (ev.kill && ev.hit === HIT_KIND.PLAYER) player.flat(sounds.knifeFlesh, KILL_ACCENT.gain, KILL_ACCENT.rate, KILL_ACCENT.delay);
+      if (ev.kill && ev.hit === HIT_KIND.PLAYER) player.flat(sounds.knifeKill, 1, 1, KNIFE_KILL_DELAY);
     } else {
       // Another player's strike: its swing where it stands (its own thrust for a stab), sounding from
       // the strike, then what it met (on the thrust for a stab), or the tail of a miss from the cut.

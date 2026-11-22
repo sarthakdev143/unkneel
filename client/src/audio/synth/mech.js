@@ -429,6 +429,19 @@ function knifeMiss(rnd) {
   return x;
 }
 
+/**
+ * A knife kill: the blade drawn back out, steel on steel, a bright "shing" that rings a moment
+ * (the fallback of the recorded knife:kill).
+ */
+function knifeKill(rnd) {
+  const ring = modal(Math.ceil(0.36 * SR), [[3900 * jit(rnd, 0.04), 0.09, 1], [5800 * jit(rnd, 0.03), 0.06, 0.6], [8300, 0.04, 0.35]], SR, rnd);
+  return assemble(0.4, [
+    [scrape(rnd, 0.12, 3200, 7600, 2.2, 0.35), 0, 1],
+    [ring, 0.05, 0.45],
+    [click(rnd, 4200, 0.003, 0.5), 0.05, 0.3],
+  ]);
+}
+
 /** @type {Record<string, {variants: number, peak: number, make: (rnd: () => number) => Float32Array}>} */
 const TABLE = {
   'dry:rifle': { variants: 2, peak: 0.5, make: (r) => dryFire(r, FAMILY.rifle) },
@@ -479,6 +492,8 @@ const TABLE = {
   'release:pistol': { variants: 2, peak: 0.65, make: (r) => release(r, FAMILY.pistol) },
   'bolt:open': { variants: 2, peak: 0.7, make: boltOpen },
   'bolt:close': { variants: 2, peak: 0.75, make: boltClose },
+  // Appended (a sound's seed is its index in this table): the knife kill's shing.
+  'knife:kill': { variants: 2, peak: 0.6, make: knifeKill },
 };
 
 /** @returns {Array<{id: string, cat: string, variants: number, render: (variant: number) => import('./dsp.js').Rendered}>} */

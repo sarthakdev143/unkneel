@@ -15,6 +15,7 @@ import { WEAPONS, EQUIPMENT, MELEE } from '../../../../shared/weapons.js';
 import { DEFAULT_LOADOUT, sanitizeLoadout } from '../../../../shared/loadouts.js';
 import { eyeHeight } from '../../../../shared/pose.js';
 import { scopeOverlayAmount } from '../../../../shared/scope.js';
+import { createKnifeChain } from '../../game/knifeChain.js';
 
 export const SCRIPTS = Object.freeze([
   'idle', 'walk', 'strafe', 'sprint', 'sprintfire', 'jump', 'crouch', 'slide', 'look', 'fire', 'tap', 'ads', 'adsfire', 'reload', 'reload_empty',
@@ -198,11 +199,14 @@ export function createDriver(stageCtx, opts) {
   const events = createEventBus({ onError: (err, name) => console.log(`VIEWER ERROR handler for ${name}: ${err && err.message}`) });
   const cur = createPlayerState(1);
   const prev = createPlayerState(1);
+  const chain = createKnifeChain();
   const cmd = createInputCmd();
   const out = createSimOut();
   const emitter = createSimEventEmitter((name, payload) => {
     // The strike's own prediction, as the game adds it (here: what the script says it meets).
     if (name === EV.LOCAL_MELEE) {
+      // The side of the swing, as the game latches it (meleeFeel.js): forehand, backhand.
+      if (payload.stage === 'start') chain.start(cur.meleeKind, cur.slot === KNIFE_SLOT, cur.lastSeq);
       const outcome = payload.stage === 'strike' && knife ? (OUTCOMES[script] || [])[strikes] || 'miss' : 'miss';
       payload.kind = cur.meleeKind;
       payload.hit = hitOf(outcome);
@@ -240,6 +244,7 @@ export function createDriver(stageCtx, opts) {
   const frame = { now: 0, dt: DT, time: 0, frame: 0, alpha: 1, serverTime: 0, renderTime: 0, state: 'live' };
 
   function spawn() {
+    chain.reset();
     cur.team = Number(opts.team) || 1;
     resetForSpawn(cur, 0, 0, 0, 0, loadout);
     cur.spawnProt = 0;
@@ -295,6 +300,7 @@ export function createDriver(stageCtx, opts) {
     getLocalState: () => cur,
     getLocalView: () => view,
     getScopeOverlay: () => scopeOverlayAmount(WEAPONS[view.weaponId], view.adsProgress),
+    getKnifeSide: () => chain.side,
   };
   /** The stage ctx with this driver as the game and its own event bus. */
   const ctx = Object.create(stageCtx);

@@ -122,6 +122,22 @@ test('samples: the hit, the headshot and the kill meet their targets (docs: soun
   }
 });
 
+test('samples: the knife is recorded: a whoosh, a miss, a crisp flesh hit distinct from the guns\' hits, a kill\'s shing', () => {
+  const [swing, miss, flesh, kill] = ['knife:swing', 'knife:miss', 'knife:flesh', 'knife:kill'].map((id) => SAMPLE_FILES[id]);
+  for (const [id, e] of Object.entries({ swing, miss, flesh, kill })) assert.ok(e && e.files.length >= 2, `knife ${id}: recorded, with siblings`);
+  // The flesh hit shares no recording with the gun hits, and sounds unlike them: short and wet,
+  // brighter than the body thwack, nowhere near the headshot's ring.
+  const gunHits = new Set(['hit:marker', 'hit:head', 'hit:kill', 'hit:confirm'].flatMap((id) => SAMPLE_FILES[id].sources));
+  for (const src of [...flesh.sources, ...kill.sources]) assert.ok(!gunHits.has(src), `${src} is the knife's own`);
+  assert.ok(flesh.ms <= 200, `flesh hit ${flesh.ms} ms: crisp`);
+  assert.ok(flesh.hz > SAMPLE_FILES['hit:marker'].hz * 1.3 && flesh.hz < SAMPLE_FILES['hit:head'].hz, `flesh centroid ${flesh.hz} Hz: brighter than the body hit, under the headshot`);
+  // A miss is air, not a hit: darker than the swing it follows and with nothing of the flesh in it.
+  assert.ok(miss.hz < swing.hz, `miss ${miss.hz} Hz under the swing's ${swing.hz} Hz`);
+  for (const src of miss.sources) assert.ok(!flesh.sources.includes(src));
+  // The kill: steel, the brightest knife sound, and it rings a moment.
+  assert.ok(kill.hz > flesh.hz * 1.5 && kill.ms >= 200, `kill ${kill.hz} Hz, ${kill.ms} ms`);
+});
+
 test('samples: nothing that matters lives only under 200 Hz (a laptop speaker would lose it)', () => {
   for (const [id, e] of Object.entries(SAMPLE_FILES)) {
     assert.equal(typeof e.hp200, 'number', id);

@@ -267,6 +267,13 @@ export function createCrossFade() {
       }
       rest = atRest;
     },
+    /**
+     * The action that just began starts exactly where the last one left the hands (the knife's
+     * backhand from the forehand's finish): nothing to cover, so no fade that would blunt it.
+     */
+    settle() {
+      t = FADE;
+    },
     /** 0..1: how much of the previous action's pose is still mixed in. */
     weight(dt) {
       t = Math.min(FADE, t + dt);

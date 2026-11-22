@@ -30,6 +30,13 @@ The freesound files used are the site's high-quality previews of the CC0 origina
 | softHeavy0 | Impact Sounds: impactSoft_heavy_000.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | - |
 | softHeavy1 | Impact Sounds: impactSoft_heavy_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | - |
 | glock | Glockenspiel_46_f4_04 | cabled_mess | https://freesound.org/people/cabled_mess/sounds/348924/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | kill confirm tone, level-up and stinger bells |
+| cableSwoosh | Clean fast Swoosh.aiff | Danjocross | https://freesound.org/people/Danjocross/sounds/507466/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | knife swing and miss (a cable swung past the microphone) |
+| whipWoosh | Swing Woosh | Jofae | https://freesound.org/people/Jofae/sounds/389590/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | knife swing and miss (a bullwhip swung through the air) |
+| bambooSwosh | swosh swinging sword 37.flac | qubodup | https://freesound.org/people/qubodup/sounds/60024/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | knife swing and miss (a bamboo stick swung) |
+| fleshStabs | Flesh Stabs and Slashes 2 | sillygrizzlies | https://freesound.org/people/sillygrizzlies/sounds/635049/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | knife flesh hit: a watermelon stabbed with a butter knife |
+| melonStab | Knife Stab.wav | neilsher | https://freesound.org/people/neilsher/sounds/411743/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | knife flesh hit: the body of the blow (a knife into a melon) |
+| schwing | Schwing 1 | magnuswaker | https://freesound.org/people/magnuswaker/sounds/524215/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | knife kill: two large knives scraped together |
+| unsheath | UnsheathingSmallKnife.wav | Harrisando | https://freesound.org/people/Harrisando/sounds/466216/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | knife kill: a butter knife drawn along a fork |
 | riser | impact riser 01 | soramoosic | https://freesound.org/people/soramoosic/sounds/244249/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | match start: the rise |
 | hardHit | Hard Cinematic Hit | Vendarro | https://freesound.org/people/Vendarro/sounds/328448/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | match start and victory: the hit |
 | braam | Braam | unfa | https://freesound.org/people/unfa/sounds/647712/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | match start and defeat: the low brass |
@@ -64,6 +71,10 @@ The freesound files used are the site's high-quality previews of the CC0 origina
 | `hit:head` | hit-head-1, hit-head-2, hit-head-3 | anvil2, anvil1, bulletPing, metalLight0, metalLight1 |
 | `hit:kill` | hit-kill-1, hit-kill-2 | punchHeavy0, punchHeavy1, softHeavy0, softHeavy1 |
 | `hit:confirm` | hit-confirm-1 | glock |
+| `knife:swing` | knife-swing-1, knife-swing-2, knife-swing-3 | cableSwoosh, whipWoosh, bambooSwosh |
+| `knife:miss` | knife-miss-1, knife-miss-2, knife-miss-3 | cableSwoosh, whipWoosh, bambooSwosh |
+| `knife:flesh` | knife-flesh-1, knife-flesh-2, knife-flesh-3 | fleshStabs, melonStab |
+| `knife:kill` | knife-kill-1, knife-kill-2 | schwing, unsheath |
 | `sting:match_start` | sting-start-1 | riser, hardHit, braam |
 | `sting:victory` | sting-victory-1 | dramaticHit, glock |
 | `sting:defeat` | sting-defeat-1 | lowImpact, braam, glock |

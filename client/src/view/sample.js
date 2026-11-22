@@ -60,6 +60,12 @@ export function createSample() {
     finT: -1,
     /** View only (index.js): 0..1 strength of that finisher (it fades out when the next swing cuts it short). */
     finAmp: 1,
+    /** View only (index.js): the side of the running (or last) slash, 0 the forehand, 1 the backhand (game.getKnifeSide). */
+    side: 0,
+    /** View only (actions.js createKnifeRest): seconds since a forehand ended while the knife waits in its finish or goes home, -1 when not. */
+    restT: -1,
+    /** View only (index.js): the quiver of a hit-stop, -1..1 (0: none). */
+    bite: 0,
     equipPhase: EQUIP_PHASE.NONE,
     /** Seconds into the current equipment phase. */
     equipT: 0,

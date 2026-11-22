@@ -381,6 +381,8 @@ export function createGame() {
       const def = heldGun();
       return def ? g.scopeZoom.zoomFor(def) : 0;
     },
+    // Forehand or backhand of the local player's running (or last) knife swing: view and camera only (knifeChain.js).
+    getKnifeSide: () => (g.melee ? g.melee.side() : 0),
     stepScopeZoom(dir) {
       const def = heldGun();
       if (!scopeZoomActiveFor(def, g.local.view.adsProgress, g.feel())) return false;

@@ -4,7 +4,8 @@
 //   character:<team>:<anim>                      idle, walk, run, sprint, strafe, strafel, back, diag, crouch,
 //                                                crouchwalk, aim, aimup, aimdown, fire, reload, reload_empty, reloadswitch,
 //                                                melee, throw, jump, slide, switch, turn, stance, dead, tpose,
-//                                                knife (the knife hold), slash, stab (the knife's swings),
+//                                                knife (the knife hold), slash, stab (the knife's swings), slashchain
+//                                                (FIRE held: a slash every cooldown, forehand and backhand in turn),
 //                                                leanleft, leanright, leanaim (peek & fire at the sim's rates, 2.8 s loop)
 //   character:squad[:<mock script>]              the real RemotePlayers manager over mock dummies (name tags, LOD,
 //                                                grenades with :throw); n=<count>, target=<id> (enemy tag)
@@ -37,9 +38,9 @@ import { createCharacters } from './index.js';
 
 const BASE = PFLAG.ALIVE | PFLAG.ON_GROUND;
 const STEP = 1 / 60;
-const ANIMS = ['idle', 'walk', 'run', 'sprint', 'strafe', 'strafel', 'back', 'diag', 'crouch', 'crouchwalk', 'stance', 'aim', 'aimup', 'aimdown', 'fire', 'reload', 'melee', 'throw', 'jump', 'slide', 'switch', 'turn', 'dead', 'tpose', 'knife', 'slash', 'stab', 'reload_empty', 'reloadswitch', 'leanleft', 'leanright', 'leanaim'];
+const ANIMS = ['idle', 'walk', 'run', 'sprint', 'strafe', 'strafel', 'back', 'diag', 'crouch', 'crouchwalk', 'stance', 'aim', 'aimup', 'aimdown', 'fire', 'reload', 'melee', 'throw', 'jump', 'slide', 'switch', 'turn', 'dead', 'tpose', 'knife', 'slash', 'slashchain', 'stab', 'reload_empty', 'reloadswitch', 'leanleft', 'leanright', 'leanaim'];
 /** Scenes that hold the knife unless weapon= says otherwise. */
-const KNIFE_ANIMS = new Set(['knife', 'slash', 'stab']);
+const KNIFE_ANIMS = new Set(['knife', 'slash', 'slashchain', 'stab']);
 /** When a scripted knife swing starts in its loop (seconds). */
 const SWING_AT = 0.4;
 
@@ -200,6 +201,7 @@ const SCRIPTS = {
   turn: (v, t) => void (v.yaw = t * 1.4),
   knife() {},
   slash: (v, t, p) => knifeSwing(v, t, p, MELEE_KIND.SLASH, 1.4),
+  slashchain: (v, t, p) => knifeSwing(v, t, p, MELEE_KIND.SLASH, meleeParams(MELEE_KIND.SLASH).cooldown),
   stab: (v, t, p) => knifeSwing(v, t, p, MELEE_KIND.STAB, 2),
   leanleft: (v, t) => void (v.lean = -leanCurve(t)),
   leanright: (v, t) => void (v.lean = leanCurve(t)),
