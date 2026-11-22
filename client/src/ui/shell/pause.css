@@ -212,6 +212,16 @@
 .sh-pause__item:hover:not(:focus) {
   color: var(--sh-pause-ink);
 }
+/* RESUME while the pointer lock is asked for (CONTRACT 9.12): "Resuming…" in the quieter ink, the
+   tick still marking it; nothing moves or grows, and the wait cursor says the click was heard. */
+.sh-pause__item.is-pending {
+  color: var(--sh-pause-ink-2);
+  cursor: progress;
+}
+.sh-pause__item.is-pending:focus,
+.sh-pause__item.is-pending:hover {
+  color: var(--sh-pause-ink-2);
+}
 .sh-pause__rule {
   margin: calc(14 * var(--u)) 0 0;
   border: 0;

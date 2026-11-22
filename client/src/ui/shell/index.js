@@ -240,8 +240,50 @@ export function createShell() {
     return undefined;
   }
 
+  /** The RESUME press whose pointer lock core is asking for (resumeWithLock), or null. */
+  let resuming = null;
+
+  /**
+   * RESUME (a click, Enter, or Esc) on the pause, the last panel, with keyboard and mouse driving and
+   * the pointer free (CONTRACT 7.7, 9.12). The pause stays up, RESUME reading "Resuming…", while core
+   * asks for the lock (inside Chrome's exit cooldown after the player's Esc it sends nothing until the
+   * cooldown ends, then asks once); it closes when the lock is held, so "CLICK TO RESUME" never shows
+   * over it. Refused (or dropped: a page opened meanwhile), it stays with RESUME ready: never an
+   * unlocked match with no menu. Touch, a pad, autoplay or a lock already held close it at once.
+   * @returns {boolean} the close was taken over
+   */
+  function resumeWithLock() {
+    if (top() !== 'pause' || stack.length !== 1 || !inMatch() || ctx.params.autoplay) return false;
+    const input = ctx.input;
+    if (!input || typeof input.isLockPending !== 'function' || input.getDevice?.() !== 'kbm' || input.isPointerLocked?.()) return false;
+    // One press, one request: a second press while core still waits asks nothing more.
+    if (resuming && input.isLockPending()) return true;
+    const press = {};
+    resuming = press;
+    panels.pause?.setResuming?.(true);
+    let answer;
+    try {
+      answer = input.requestPointerLock();
+    } catch (err) {
+      report('resume', err);
+      answer = false;
+    }
+    Promise.resolve(answer).then((ok) => {
+      if (resuming !== press) return;
+      resuming = null;
+      const up = top() === 'pause' && stack.length === 1;
+      // Held: the pause goes (fading out still reading "Resuming…"), and its closing asks for nothing more.
+      if (ok === true && up) return closePanel(false);
+      // Refused or dropped: RESUME ready, focused.
+      panels.pause?.setResuming?.(false);
+      if (up) focusEl(panels.pause.focusTarget?.() || panels.pause.el);
+    });
+    return true;
+  }
+
   /** @param {boolean} byUser the close came from a click or key press */
   function closePanel(byUser) {
+    if (byUser && resumeWithLock()) return;
     // The board closed while dead: straight back to the death card (and the held respawn), never the Pause.
     if (closeScope(top(), { inMatch: inMatch(), dead: ctx?.game?.getLocalView?.()?.alive === false }) === 'all') return closeEvery(byUser);
     const name = stack.pop();
