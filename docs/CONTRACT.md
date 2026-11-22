@@ -4579,9 +4579,9 @@ order 1000 (after every other opaque object, before the sky dome) on every prese
   zenith; a bright band just above the horizon (the line of light along every rounded edge, and the
   Fresnel rim of a silhouette); a ground falling from the horizon's level to a dark floor; and one
   soft key above the left shoulder, the band and the key leaning to the sun's colour
-  (`viewProbeLevels`). Its levels are in the lighting sky's units, set so its upper hemisphere gives
-  the sky's irradiance, and it uses the sky's `environmentIntensity`: the arms are not lit brighter
-  than the wall beside them, only with more shape. It is captured into a PMREM of the sky's size
+  (`viewProbeLevels`). Its levels are in the lighting sky's units, its sky levelled to the lighting sky's mean
+  radiance (the band and the small key add more to reflections than to light), and it uses the sky's
+  `environmentIntensity`: the arms are lit about as bright as the wall beside them, only with more shape. It is captured into a PMREM of the sky's size
   (so the same programs) by every `setLighting` (and again after a context restore), and authored
   in **camera space**: `engine.update` sets `viewScene.environmentRotation` to the camera's
   rotation every frame (`lockToCamera`), so the weapon wears the same light whichever way the

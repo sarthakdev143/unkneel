@@ -14,8 +14,9 @@
 // The studio is authored in CAMERA space (-Z ahead, +Y up) and turned with the camera every frame
 // (lockToCamera: scene.environmentRotation), so the weapon wears the same light whichever way the
 // player faces; the sun itself still lights it from the world's direction (the view sun).
-// Its level is set so its upper hemisphere gives the same irradiance as the lighting sky: the arms
-// are not lit brighter than the wall beside them, only with more shape.
+// Its sky is levelled to the lighting sky's mean radiance (an even sky of it gives the measured
+// irradiance); the band near the horizon and the small key add more to reflections than to light, so the
+// arms are lit about as bright as the wall beside them, only with more shape.
 
 import * as THREE from 'three';
 
