@@ -102,4 +102,18 @@ ALTER TABLE profiles ADD COLUMN rated_day INTEGER NOT NULL DEFAULT -1;
 UPDATE profiles SET rating = 1100, rating_rd = 200 WHERE matches >= 3;
 `,
   }),
+  // The funnel counters (CONTRACT 6.7 "Funnel counters", server/accounts/funnel.js): one number per UTC
+  // day and metric, for the owner's `node tools/stats.mjs`. Anonymous by construction: no profile id,
+  // guest id or address. A new table only: no existing row is read or written.
+  Object.freeze({
+    version: 3,
+    sql: `
+CREATE TABLE daily_counts (
+  day INTEGER NOT NULL,
+  metric TEXT NOT NULL,
+  value INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, metric)
+) WITHOUT ROWID;
+`,
+  }),
 ]);
