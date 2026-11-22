@@ -91,18 +91,22 @@ export class RoomManager {
    * May this connection open one more room? Checks the rooms its address
    * already has open, the creation rate and the room cap (on a full server an
    * abandoned lobby makes way); sends the error itself.
-   * @returns {boolean} false after an `error` was sent
+   * @param {boolean} [quiet] a newcomer's guided room, which has a fallback (any running match): a refusal sends
+   *   nothing and counts no violation, and a full server is a refusal (no lobby is reclaimed for it)
+   * @returns {boolean} false after an `error` was sent (quiet: false, nothing sent)
    */
-  _mayCreate(conn) {
+  _mayCreate(conn, quiet = false) {
     if (conn.ip) {
       let open = 0;
       for (const room of this.rooms.values()) if (room.ownerIp === conn.ip) open++;
       if (open >= MAX_ROOMS_PER_ADDRESS) {
-        conn.error(ERR.NOT_ALLOWED, `Your network already has ${MAX_ROOMS_PER_ADDRESS} rooms open on this server. Join one of them, or close one first.`);
+        if (!quiet) conn.error(ERR.NOT_ALLOWED, `Your network already has ${MAX_ROOMS_PER_ADDRESS} rooms open on this server. Join one of them, or close one first.`);
         return false;
       }
     }
+    if (quiet && this.rooms.size >= MAX_ROOMS) return false;
     if (!this._creations.take(conn, this.now())) {
+      if (quiet) return false;
       conn.error(ERR.RATE_LIMIT, 'Too many rooms created. Wait a moment.');
       this._overBudget = true;
       return false;
@@ -222,7 +226,12 @@ export class RoomManager {
     const name = sanitizeName(msg.name);
     if (!name) return conn.error(ERR.NAME_INVALID);
     if (!this._mayJoin(conn)) return undefined;
-    if (conn.skill && conn.skill.matches === 0) return this._openQuickRoom(conn, name, msg.loadout, '', true);
+    if (conn.skill && conn.skill.matches === 0) {
+      // Its own room when one can be opened; else (its address has rooms open, the creation budget, a
+      // full server) an ordinary Quick Play: a running match beats a refusal. Never stranded.
+      const guided = this._openQuickRoom(conn, name, msg.loadout, '', true);
+      if (guided !== null) return guided;
+    }
     const best = this._openPublicMatch(conn);
     if (best && best.addHuman(conn, name, msg.loadout)) return best;
     return this._openQuickRoom(conn, name, msg.loadout);
@@ -233,10 +242,10 @@ export class RoomManager {
    * start leaves nobody seated: the room closes again and the player gets the error.
    * @param {string} [avoid] the map the player just played
    * @param {boolean} [guided] a new profile's guided first match: on the default map (the rotation is not used)
-   * @returns {Room|undefined}
+   * @returns {Room|undefined|null} null: a guided room that could not be opened, nothing sent (the caller falls back)
    */
   _openQuickRoom(conn, name, loadout, avoid = '', guided = false) {
-    if (!this._mayCreate(conn)) return undefined;
+    if (!this._mayCreate(conn, guided)) return guided ? null : undefined;
     const mapId = guided ? defaultMapId() : this._quickPlayMap(avoid);
     const room = this._newRoom({ ...defaultRoomSettings(defaultMapId()), mapId, botCount: QUICK_PLAY_BOTS, isPublic: true });
     room.quickPlay = true;

@@ -46,7 +46,12 @@ const rooms = server.rooms;
 const browser = await chromium.launch({
   executablePath,
   headless: HEADLESS,
-  args: [...(HEADLESS ? ['--headless=new'] : []), '--use-angle=d3d11', '--enable-gpu', '--mute-audio', `--window-size=${VIEW.width + 16},${VIEW.height + 120}`],
+  // A visible window behind another (the laptop's owner at work) must still draw every frame: the Guide's
+  // timings run on frames.
+  args: [
+    ...(HEADLESS ? ['--headless=new'] : []), '--use-angle=d3d11', '--enable-gpu', '--mute-audio', `--window-size=${VIEW.width + 16},${VIEW.height + 120}`,
+    '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
+  ],
 });
 const errors = [];
 let shotN = 0;

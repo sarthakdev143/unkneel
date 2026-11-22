@@ -131,6 +131,35 @@ test('a guided match has recruit bots whatever the rating says (a profile with n
   assert.deepEqual(tiers(room), new Set(['recruit']));
 });
 
+test('a newcomer is never stranded: when no room of its own can be opened (its address has 4 open), it joins a running match instead, with no error', async () => {
+  const w = await world();
+  const host = w.rated(1100);
+  const open = w.play(host, 'Host');
+  const newcomers = [];
+  for (let i = 0; i < 5; i++) {
+    const conn = fakeConn('10.0.0.9');
+    w.t.accounts.bindHello(conn);
+    newcomers.push(conn);
+    w.manager.handle(conn, { t: C2S.QUICK_PLAY, name: `New ${i}` });
+  }
+  const roomsOf = newcomers.map((c) => w.manager.get(c.roomCode));
+  for (let i = 0; i < 4; i++) assert.equal(roomsOf[i].match.guided, true, `newcomer ${i}: a guided room of its own`);
+  assert.equal(roomsOf[4]?.code, open.code, 'the fifth: the running match there is');
+  assert.deepEqual(newcomers[4].errors, [], 'and it was told nothing went wrong');
+  // With nothing to join, the refusal is the one it always was.
+  const w2 = await world();
+  const lone = [];
+  for (let i = 0; i < 5; i++) {
+    const conn = fakeConn('10.0.0.7');
+    w2.t.accounts.bindHello(conn);
+    lone.push(conn);
+    w2.manager.handle(conn, { t: C2S.QUICK_PLAY, name: `Lone ${i}` });
+  }
+  // The first four's guided matches take nobody; the fifth has no room to open and nothing to join.
+  assert.equal(lone[4].roomCode, null);
+  assert.match(lone[4].errors.map((e) => e.message).join(' '), /already has 4 rooms open/);
+});
+
 test('the guided flag lasts one match: the room\'s next match is an ordinary matchmade one that others can join', async () => {
   const w = await world();
   const a = w.guest();
