@@ -2,7 +2,7 @@
 // Capacity test: how many players this machine can host, and what runs out first.
 //
 //   node tools/load-test.mjs [--steps=0,2,4,8,12,16,24,32,g1,g2] [--seconds=40] [--port=3170]
-//                            [--guard-port=3000] [--no-guard] [--json=<file>]
+//                            [--guard-port=3000] [--no-guard] [--json=<file>] [--tunnel [--tunnel-protocol=http2|quic]]
 //
 // Each step is its own run of at most 60 s, measured only, nothing in the game changes:
 //   - a fresh server process: server/index.js startServer() with the accounts service on a new
@@ -25,13 +25,20 @@
 // with bots as the game does); gK = K brand-new players (each gets the guided first match, 1 human +
 // 7 recruit bots; the server runs at most 2); gK+N = both at once.
 //
+// --tunnel: the players connect through a Cloudflare quick tunnel of this tool's own (cloudflared, as
+// `npm run public` runs it) instead of loopback, so the tunnel's CPU on this machine is measured too
+// (its process time over the window). The traffic then crosses this machine's link twice (out to the
+// edge and back in to the players): use small steps.
 // The guard (on unless --no-guard): the public server shares this laptop. Before and during every step
 // `netstat -ano` must show no player on --guard-port. The tunnel's health check holds one connection
 // for a few seconds about once a minute; a connection held for GUARD_HOLD_MS, or two at once, is a
 // player: the step stops at once and the run ends (exit 2). Only processes this tool started are stopped.
 import { spawn, execFile } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { cpus, tmpdir } from 'node:os';
+import { cpus, tmpdir, homedir } from 'node:os';
+import { Resolver } from 'node:dns';
+import { get as httpsGet } from 'node:https';
+import { existsSync } from 'node:fs';
 import { join, resolve, relative, isAbsolute } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { monitorEventLoopDelay, performance } from 'node:perf_hooks';
@@ -370,7 +377,7 @@ export function createPlayer(kit, index, url, token, window) {
   const hit = createRayHit();
   const rng = mulberry32(0x51ac0de + index * 7919);
   const name = `Load${index + 1}`;
-  const ws = new WebSocket(url, { perMessageDeflate: false });
+  const ws = new WebSocket(url, { perMessageDeflate: false, ...(kit.lookup ? { lookup: kit.lookup } : {}) });
   const c = {
     name, ws, id: 0, team: new Map(), errors: [], kicked: '', opened: false, closed: false, guided: false,
     inMatch: false, hasBody: false, alive: false, x: 0, y: 0, z: 0, players: [], renderTime: 0,
@@ -587,6 +594,98 @@ export function createPlayer(kit, index, url, token, window) {
   return c;
 }
 
+// ---------------------------------------------------------------- tunnel ---
+function cloudflaredPath() {
+  if (process.env.CLOUDFLARED) return process.env.CLOUDFLARED;
+  for (const p of [join(homedir(), 'cloudflared.exe'), join(homedir(), 'cloudflared', 'cloudflared.exe')]) if (existsSync(p)) return p;
+  return 'cloudflared';
+}
+
+/** CPU seconds a process of ours has used so far (Windows: its TotalProcessorTime), or NaN. */
+function processCpuSeconds(pid) {
+  if (process.platform !== 'win32') return Promise.resolve(NaN);
+  return new Promise((done) => {
+    execFile('powershell', ['-NoProfile', '-Command', `(Get-Process -Id ${pid}).TotalProcessorTime.TotalSeconds`], { windowsHide: true }, (err, out) => {
+      done(err ? NaN : Number(String(out).trim().replace(',', '.')));
+    });
+  });
+}
+
+/**
+ * Name lookups for the tunnel's new address straight from Cloudflare's resolver: the system's would
+ * cache the "no such name" of a first try made before the name exists, for minutes.
+ */
+const resolver = new Resolver();
+resolver.setServers(['1.1.1.1', '1.0.0.1']);
+export function tunnelLookup(hostname, options, callback) {
+  const cb = typeof options === 'function' ? options : callback;
+  resolver.resolve4(hostname, (err, addresses) => {
+    if (err) return cb(err);
+    if (options && options.all) return cb(null, addresses.map((address) => ({ address, family: 4 })));
+    return cb(null, addresses[0], 4);
+  });
+}
+
+function healthy(url) {
+  return new Promise((done) => {
+    const req = httpsGet(`${url}/healthz`, { lookup: tunnelLookup, timeout: 4000 }, (res) => {
+      res.resume();
+      done(res.statusCode === 200);
+    });
+    req.on('timeout', () => req.destroy());
+    req.on('error', () => done(false));
+  });
+}
+
+/** A quick tunnel to 127.0.0.1:port; resolves with its child and https address once it answers. */
+async function startTunnel(port, protocol = '') {
+  const args = ['tunnel', '--no-autoupdate', ...(protocol ? ['--protocol', protocol] : []), '--url', `http://127.0.0.1:${port}`];
+  const child = spawn(cloudflaredPath(), args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+  try {
+    return { child, url: await tunnelAddress(child) };
+  } catch (err) {
+    // Ours, and never left running when it did not come up. One creation per step and no retry loop:
+    // quick tunnels are rate-limited per address, and the public tunnel's watchdog needs them.
+    if (child.exitCode === null) child.kill();
+    throw err;
+  }
+}
+
+async function tunnelAddress(child) {
+  const url = await new Promise((done, fail) => {
+    const timer = setTimeout(() => fail(new Error('the quick tunnel gave no address within 30 s')), 30000);
+    const on = (chunk) => {
+      const m = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/.exec(chunk.toString());
+      if (!m) return;
+      clearTimeout(timer);
+      done(m[0]);
+    };
+    child.stdout.on('data', on);
+    child.stderr.on('data', on);
+    child.once('exit', (code) => fail(new Error(`cloudflared exited (${code})`)));
+  });
+  // A new name takes a few seconds to resolve everywhere.
+  const until = performance.now() + 25000;
+  for (;;) {
+    if (await healthy(url)) break;
+    if (performance.now() > until) throw new Error(`${url} never answered`);
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  return url;
+}
+
+/** Bytes this machine's network adapters have sent and received so far (Windows), else NaN. */
+function adapterBytes() {
+  if (process.platform !== 'win32') return Promise.resolve({ sent: NaN, received: NaN });
+  const script = '$s = Get-NetAdapterStatistics; "$(($s | Measure-Object SentBytes -Sum).Sum) $(($s | Measure-Object ReceivedBytes -Sum).Sum)"';
+  return new Promise((done) => {
+    execFile('powershell', ['-NoProfile', '-Command', script], { windowsHide: true }, (err, out) => {
+      const [sent, received] = String(out).trim().split(/\s+/).map(Number);
+      done(err ? { sent: NaN, received: NaN } : { sent, received });
+    });
+  });
+}
+
 // ---------------------------------------------------------- orchestrator ---
 class GuardTripped extends Error {}
 
@@ -607,7 +706,8 @@ function waitMessage(child, type, timeoutMs) {
 }
 
 async function runStep(kit, step, opts, guardTick) {
-  const t0 = performance.now();
+  /** When the load starts (a tunnel's start-up is not part of a step's 60 s). */
+  let t0 = performance.now();
   const dataDir = mkdtempSync(join(tmpdir(), 'unkneel-load-'));
   const env = { ...process.env };
   for (const k of ['PORT', 'DATA_DIR', 'TRUST_PROXY', 'PROXY_HOPS', 'HOST', 'GOOGLE_CLIENT_ID', 'SESSION_SECRET', 'BMC_WEBHOOK_SECRET', 'BMC_PAGE_URL', 'DEV_LOGIN']) delete env[k];
@@ -615,12 +715,20 @@ async function runStep(kit, step, opts, guardTick) {
     stdio: ['ignore', 'inherit', 'inherit', 'ipc'], env, windowsHide: true,
   });
   const exited = new Promise((done) => child.once('exit', done));
+  /** @type {{child: import('node:child_process').ChildProcess, url: string}|null} */
+  let tunnel = null;
   const players = [];
   const loop = monitorEventLoopDelay({ resolution: 10 });
   const win = { on: false, gaps: [], killEvents: 0 };
   try {
     const ready = await waitMessage(child, 'ready', 30000);
-    const url = `ws://127.0.0.1:${ready.port}/ws`;
+    let url = `ws://127.0.0.1:${ready.port}/ws`;
+    if (opts.tunnel) {
+      tunnel = await startTunnel(ready.port, opts.tunnelProtocol);
+      url = `${tunnel.url.replace(/^https/, 'wss')}/ws`;
+      kit.lookup = tunnelLookup;
+      t0 = performance.now();
+    }
     const total = step.returning + step.fresh;
     // Newcomers first (they take the guided rooms), then the returning players, 40 ms apart.
     for (let i = 0; i < total; i++) {
@@ -631,18 +739,29 @@ async function runStep(kit, step, opts, guardTick) {
     }
     // Wait for every room to be LIVE with every player in it.
     let census = null;
-    const readyBy = performance.now() + 30000;
+    const waitFrom = performance.now();
+    const readyBy = waitFrom + 30000;
     while (total > 0) {
       await guardTick();
       child.send({ type: 'status' });
       census = (await waitMessage(child, 'status', 5000)).census;
-      if (census.rooms > 0 && census.live === census.rooms && census.humansWithBody === total) break;
-      if (performance.now() > readyBy) throw new Error(`rooms not live in time: ${JSON.stringify(census)}`);
+      const allLive = census.rooms > 0 && census.live === census.rooms;
+      if (allLive && census.humansWithBody === total) break;
+      // Over a real network a socket can fail (it is reported with the errors): 80% after 12 s will do.
+      if (allLive && performance.now() - waitFrom > 12000 && census.humansWithBody >= Math.ceil(total * 0.8)) break;
+      if (performance.now() > readyBy) throw new Error(`rooms not live in time: ${JSON.stringify(census)}; ${[...new Set(players.flatMap((p) => p.errors))].slice(0, 3).join(' | ')}`);
       await new Promise((r) => setTimeout(r, 500));
     }
     // One extra second so the first live snapshots and spawns settle.
     await new Promise((r) => setTimeout(r, 1000));
-    const window = Math.max(5000, Math.min(opts.seconds * 1000, STEP_MAX_MS - (performance.now() - t0) - 4000));
+    const window = Math.min(opts.seconds * 1000, STEP_MAX_MS - (performance.now() - t0) - 4000);
+    if (window < 15000) throw new Error(`only ${Math.round(window / 1000)} s left for the measurement: not a valid step`);
+    // The tunnel's samples come from PowerShell (about a second each): taken first, each timed at its
+    // midpoint, so the other counters start exactly with the window.
+    let tun0At = performance.now();
+    const tunnelCpu0 = tunnel ? await processCpuSeconds(tunnel.child.pid) : NaN;
+    const net0 = tunnel ? await adapterBytes() : null;
+    tun0At = (tun0At + performance.now()) / 2;
     const sent0 = players.map((p) => p.sentCmds);
     const acked0 = players.map((p) => p.acked);
     const snaps0 = players.map((p) => p.snapshots);
@@ -665,7 +784,13 @@ async function runStep(kit, step, opts, guardTick) {
     const m1 = machineTimes();
     const cpuSelf = process.cpuUsage(cpuSelf0);
     loop.disable();
-    const n = Math.max(1, total);
+    let tun1At = performance.now();
+    const tunnelCpu = tunnel ? (await processCpuSeconds(tunnel.child.pid)) - tunnelCpu0 : NaN;
+    const net1 = tunnel ? await adapterBytes() : null;
+    tun1At = (tun1At + performance.now()) / 2;
+    const tunS = (tun1At - tun0At) / 1000;
+    // Per player: the players that were in (over a real network one may fail to connect).
+    const n = Math.max(1, stats.census.humans || total);
     const result = {
       step: step.label,
       returning: step.returning,
@@ -685,7 +810,12 @@ async function runStep(kit, step, opts, guardTick) {
         serverMachinePct: round((stats.cpuCore * 100) / cpus().length, 1),
         machinePct: round((1 - (m1.idle - m0.idle) / Math.max(1, m1.total - m0.total)) * 100, 1),
         clientsCorePct: round(((cpuSelf.user + cpuSelf.system) / 1e6 / wallS) * 100, 1),
+        tunnelCorePct: Number.isFinite(tunnelCpu) ? round((tunnelCpu / tunS) * 100, 1) : null,
       },
+      via: tunnel ? `tunnel${opts.tunnelProtocol ? ` (${opts.tunnelProtocol})` : ''}` : 'loopback',
+      // Through the tunnel, what the network adapters carried over the window: the server's snapshots
+      // going up to the edge, plus the synthetic players' own input going up and snapshots coming down.
+      adapter: net0 && net1 ? { sentMbps: round(((net1.sent - net0.sent) * 8) / 1e6 / tunS, 3), receivedMbps: round(((net1.received - net0.received) * 8) / 1e6 / tunS, 3) } : null,
       memMB: { rss: round(stats.rss / 1048576, 1), rssMax: round(stats.rssMax / 1048576, 1), heap: round(stats.heapUsed / 1048576, 1) },
       net: {
         outKBps: round(stats.bytesOut / 1024 / wallS, 1),
@@ -718,6 +848,7 @@ async function runStep(kit, step, opts, guardTick) {
     return result;
   } finally {
     for (const p of players) p.stop();
+    if (tunnel && tunnel.child.exitCode === null) tunnel.child.kill();
     if (child.exitCode === null) child.kill();
     await Promise.race([exited, new Promise((r) => setTimeout(r, 3000))]);
     rmSync(dataDir, { recursive: true, force: true });
@@ -733,7 +864,7 @@ function row(r) {
     `${r.ticksPerSecond} t/s`.padEnd(10),
     `snap gap p99 ${r.players.snapshotGapMs.p99} ms`.padEnd(20),
     `loop p99 ${r.loop.p99} ms ELU ${r.elu}%`.padEnd(26),
-    `cpu ${r.cpu.serverCorePct}%core mach ${r.cpu.machinePct}% cli ${r.cpu.clientsCorePct}%`.padEnd(36),
+    `cpu ${r.cpu.serverCorePct}%core mach ${r.cpu.machinePct}% cli ${r.cpu.clientsCorePct}%${r.cpu.tunnelCorePct !== null ? ` tunnel ${r.cpu.tunnelCorePct}%` : ''}`.padEnd(36),
     `rss ${r.memMB.rss} MB`.padEnd(13),
     `kills ${r.combat.humanKills}h/${r.combat.botKills}b hit ${r.combat.humanShots ? Math.round((100 * r.combat.humanHits) / r.combat.humanShots) : 0}%`.padEnd(22),
     `out ${r.net.outPerPlayerKBps} KB/s/pl ${r.net.outMbps} Mbps (wire ~${r.net.outWireMbps})`,
@@ -750,7 +881,7 @@ async function main() {
     return;
   }
   const steps = parseSteps(flags.steps || '0,2,4,8,12,16,24,32,g1,g2');
-  const opts = { port: Number(flags.port || 3170), seconds: Math.max(5, Number(flags.seconds || 40)) };
+  const opts = { port: Number(flags.port || 3170), seconds: Math.max(5, Number(flags.seconds || 40)), tunnel: !!flags.tunnel, tunnelProtocol: typeof flags['tunnel-protocol'] === 'string' ? flags['tunnel-protocol'] : '' };
   if (opts.port === 3000) throw new Error('never port 3000: the public server uses it');
   const guardPort = Number(flags['guard-port'] || 3000);
   const guarded = !flags['no-guard'];
