@@ -244,6 +244,21 @@
   display: flex;
   flex-direction: column;
 }
+/* Beside the column the long tabs never run off the screen: they scroll inside the height left. */
+.sh-rp__weapons,
+.sh-rp__board {
+  max-height: calc(100vh - 300 * var(--u));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* A long list (a Gun Game ladder): rows of 40 u, the render smaller. */
+.sh-rp__wlist.is-dense .sh-rp__wrow {
+  min-height: calc(40 * var(--u));
+}
+.sh-rp__wlist.is-dense .sh-rp__wart {
+  width: calc(64 * var(--u));
+  height: calc(28 * var(--u));
+}
 .sh-rp__wrow {
   display: grid;
   grid-template-columns: minmax(0, 1fr) repeat(4, calc(76 * var(--u)));
@@ -430,6 +445,12 @@
 @media (max-width: 999px), (orientation: landscape) and (max-height: 500px) {
   .sh-rp {
     padding: 14px 16px 18px;
+  }
+  /* In the screen's own scrolling column: no inner scroll. */
+  .sh-rp__weapons,
+  .sh-rp__board {
+    max-height: none;
+    overflow-y: visible;
   }
   .sh-rp__kda {
     gap: 28px;

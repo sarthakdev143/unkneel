@@ -145,6 +145,8 @@ export function createMatchReport(opts) {
 
   function renderWeapons(result, me) {
     const list = reportWeapons(result, me);
+    // A long list (a Gun Game ladder: nine weapons) gets dense rows, so it stays on the screen.
+    setClass(weaponList, 'is-dense', list.length > 5);
     if (list.length === 0) {
       weaponList.replaceChildren(h('p.sh-pb__empty', { text: 'No weapon used this match.' }));
       return;

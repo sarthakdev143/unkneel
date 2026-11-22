@@ -15,8 +15,8 @@
 // The column's sequence lasts at most 3 s (the entrance, then the XP filling) and any input skips it;
 // the buttons work from the first frame, a key only after a 300 ms guard (a held fire or jump key never
 // presses one). Nothing counts down and nothing moves the player off the screen.
-// The right side is the Match report (2026-11-23; matchReport.js, its own chunk, import()ed when a
-// match starts loading): SUMMARY · WEAPONS · SCOREBOARD, SUMMARY first. It never goes: SUMMARY comes in
+// The right side is the Match report (2026-11-23; matchReport.js, its own chunk: the shell warms it
+// while a match loads, this screen import()s it on show and retries a failed import every few seconds): SUMMARY · WEAPONS · SCOREBOARD, SUMMARY first. It never goes: SUMMARY comes in
 // once when motion is allowed and simply stands under reduced motion; on a narrow window it is the
 // section under the buttons, with the same tabs. Left / Right (a pad's d-pad), PageUp / PageDown (a
 // pad's bumpers) or a click switch the tabs; SCOREBOARD shows that tab; the XP bar opens the breakdown
@@ -43,6 +43,8 @@ const REFUSAL_WINDOW_MS = 5000;
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** A fresh input this soon after the report starts does not skip its entrance: a trigger finger from the match. */
 const REPORT_GUARD_MS = 600;
+/** A report chunk that failed to load (offline, a hitch) is asked for again this often while the screen shows. */
+const REPORT_RETRY_MS = 3000;
 /** The keys that switch the report's tabs: Left / Right (a pad's d-pad), PageUp / PageDown (a pad's bumpers, core/input). */
 const TAB_KEYS = { ArrowLeft: -1, ArrowRight: 1, PageUp: -1, PageDown: 1 };
 // The public folder sits at the app's base, wherever the page itself is (the dev viewer lives
@@ -261,10 +263,12 @@ export function createPostmatchScreen(ctx, shell) {
   }
 
   // ---------------------------------------------------------- the report ---
-  /** The report's chunk: fetched when a match starts loading, again on show() should that have failed. */
+  /** The report's chunk (warmed by the shell while the match loaded): on show, and again every few seconds should that fail. */
+  let reportTriedAt = -Infinity;
   function loadReport() {
     if (report) return Promise.resolve(report);
     if (!reportLoad) {
+      reportTriedAt = performance.now();
       reportLoad = import('./matchReport.js')
         .then((m) => {
           if (disposed) return null;
@@ -499,10 +503,6 @@ export function createPostmatchScreen(ctx, shell) {
   });
 
   const offs = [
-    // The report's chunk, while the match loads: on the screen from its first frame.
-    ctx.events.on(EV.MATCH_INCOMING, () => {
-      loadReport();
-    }),
     ctx.events.on(EV.MATCH_END, (p) => {
       outcome = p.outcome || '';
       if (el.isConnected) render();
@@ -597,6 +597,8 @@ export function createPostmatchScreen(ctx, shell) {
     onEscape,
     update() {
       updateLine.sync();
+      // A report chunk that failed to come: asked for again, every few seconds, never every frame.
+      if (!report && !reportLoad && performance.now() - reportTriedAt >= REPORT_RETRY_MS) loadReport();
       const r = ctx.game?.getResult?.();
       if (!r) return;
       // A client that finished loading after the match ended gets its result a moment later.

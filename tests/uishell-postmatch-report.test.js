@@ -373,6 +373,23 @@ test('a fresh input skips the entrance to its end (not in its first moments); a 
   });
 });
 
+test('a long WEAPONS list (a Gun Game ladder) gets dense rows; beside the column the long tabs scroll inside the screen, never past it', opts, async () => {
+  const ladder = ['p9', 'judge', 'vesper', 'kr7', 'warden', 'hammer', 'bulwark', 'longbow', 'knife'];
+  const rows = ROWS.map((r) => (r.id === 1 ? { ...r, weapons: ladder.map((id, i) => W(id, 3, id === 'knife' ? 0 : 20, id === 'knife' ? 0 : 8, 1, 300 - i)) } : r));
+  await withPost({ result: resultOf(rows, { mode: 'gungame', teamScores: [27, 0] }), reduced: true }, async ({ q, dom, run }) => {
+    run(400);
+    dom.pad('ArrowRight');
+    assert.equal(q('.sh-rp__weapons').querySelectorAll('.sh-rp__wrow[data-weapon]').length, 9);
+    assert.equal(q('.sh-rp__wlist').classList.contains('is-dense'), true);
+  });
+  await withPost({}, async ({ q }) => assert.equal(q('.sh-rp__wlist').classList.contains('is-dense'), false, 'three weapons: full rows'));
+  const sheet = css('client/src/ui/shell/report.css');
+  assert.match(sheet, /\.sh-rp__weapons,\s*\.sh-rp__board\s*\{[^}]*max-height:\s*calc\(100vh[^}]*overflow-y:\s*auto/);
+  assert.match(sheet, /\.sh-rp__wlist\.is-dense \.sh-rp__wrow\s*\{[^}]*min-height:\s*calc\(40 \* var\(--u\)\)/);
+  // The shell fetches the chunk while a match loads (screens are built on first use, so the screen cannot).
+  assert.match(source('client/src/ui/shell/index.js'), /import\('\.\/matchReport\.js'\)/);
+});
+
 test('a Rise match: the third row on SUMMARY', opts, async () => {
   const rows = ROWS.map((r) => ({ ...r, downs: r.id === 1 ? 5 : 1, finishes: r.id === 1 ? 7 : 0, rises: r.id === 1 ? 4 : 0 }));
   await withPost({ result: resultOf(rows, { mode: 'rise' }), reduced: true }, async ({ q }) => {
