@@ -50,8 +50,13 @@ function isEditable(target) {
 export const LOCK_COOLDOWN_MS = 1300;
 /** A mouse press this soon after a grant that answered a press is still that press (or its double), never a shot. */
 export const LOCK_SETTLE_MS = 250;
-/** A browser whose requestPointerLock returns no promise answers with an event; no answer this long is a refusal. */
-const LOCK_ANSWER_MS = 1500;
+/** The browser's answer to a lock request (its promise or, without one, an event); no answer this long is a refusal. */
+export const LOCK_ANSWER_MS = 1500;
+/**
+ * A window blur this soon after the lock went means focus moved elsewhere (alt-tab, another window),
+ * not the player's Esc: measured headed (2026-11-22), Chrome grants a new lock at once after such a loss.
+ */
+const BLUR_UNLOCK_MS = 100;
 
 export function createInput({ ctx, win, doc }) {
   const { events, params } = ctx;
@@ -821,7 +826,9 @@ export function createInput({ ctx, win, doc }) {
     const now = doc.pointerLockElement === canvas;
     if (locked && !now) {
       // The browser's cooldown follows a lock the player left (Esc), not one the game released.
-      if (!releasing) unlockedAt = clockNow();
+      // Nor one lost with the focus: the page unfocused or hidden as it goes (a blur just after: onBlur).
+      const focusGone = doc.hasFocus?.() === false || doc.visibilityState === 'hidden';
+      if (!releasing && !focusGone) unlockedAt = clockNow();
     }
     if (!now) releasing = false;
     // Browsers swallow the mouse-up of buttons held while the lock drops.
@@ -837,7 +844,9 @@ export function createInput({ ctx, win, doc }) {
       if (!unwanted) lockedAt = clockNow();
       endLockAsk(lockAsk, !unwanted);
     }
-    else if (!now && e && e.type === 'pointerlockerror' && lockAsk && lockAsk.sent) endLockAsk(lockAsk, false);
+    // The error event answers only a request made without a promise: with one, the promise answers (and a
+    // stale event from the raw form's refusal must not end the plain request that followed it).
+    else if (!now && e && e.type === 'pointerlockerror' && lockAsk && lockAsk.sent && lockAsk.byEvent) endLockAsk(lockAsk, false);
     if (changed) {
       lockPayload.locked = locked;
       events.emit(EV.POINTER_LOCK, lockPayload);
@@ -846,6 +855,8 @@ export function createInput({ ctx, win, doc }) {
   }
 
   function onBlur() {
+    // The lock went with the focus (it went just before this blur): no Esc, so no browser cooldown.
+    if (clockNow() - unlockedAt < BLUR_UNLOCK_MS) unlockedAt = -Infinity;
     heldCodes.clear();
     pressLatch = 0;
     sprintLatched = false;
@@ -896,6 +907,10 @@ export function createInput({ ctx, win, doc }) {
       return;
     }
     lockPromises = !!(answer && typeof answer.then === 'function');
+    // No answer at all is a refusal: the press is over (RESUME ready again) and the next asks anew.
+    if (ask.timer) clearTimeout(ask.timer);
+    ask.timer = setTimeout(() => endLockAsk(ask, false), LOCK_ANSWER_MS);
+    ask.timer?.unref?.();
     if (lockPromises) {
       answer.then(
         // pointerlockchange may come after the promise: take the state now, once (onLockChange ends the press).
@@ -912,9 +927,8 @@ export function createInput({ ctx, win, doc }) {
       return;
     }
     // No promise (an older browser): the next pointerlockchange or pointerlockerror answers (onLockChange),
-    // or the silence does.
-    ask.timer = setTimeout(() => endLockAsk(ask, false), LOCK_ANSWER_MS);
-    ask.timer?.unref?.();
+    // or the silence does (the timer above).
+    ask.byEvent = true;
   }
 
   /**
@@ -931,9 +945,9 @@ export function createInput({ ctx, win, doc }) {
     if (lockAsk) return lockAsk.promise;
     let settle = (_ok) => {};
     const promise = new Promise((resolve) => (settle = resolve));
-    const ask = { timer: 0, sent: false, done: false, panel: panelName, promise, settle };
+    const ask = { timer: 0, sent: false, byEvent: false, done: false, panel: panelName, promise, settle };
     lockAsk = ask;
-    const wait = lockPromises ? unlockedAt + LOCK_COOLDOWN_MS - clockNow() : 0;
+    const wait = lockPromises && isChromium() ? unlockedAt + LOCK_COOLDOWN_MS - clockNow() : 0;
     if (wait > 0) {
       ask.timer = setTimeout(() => {
         ask.timer = 0;
@@ -945,6 +959,18 @@ export function createInput({ ctx, win, doc }) {
       sendLock(ask);
     }
     return promise;
+  }
+
+  /**
+   * Chromium (Chrome, Edge, Opera, Brave): the one browser measured with the exit cooldown, and one that
+   * honours a request from a timer within the press's activation. Its brands where the browser gives
+   * them (secure pages), else its UA token; Safari (no "Chrome/") and iOS Chrome ("CriOS", WebKit) are not.
+   */
+  function isChromium() {
+    const nav = win.navigator;
+    const brands = nav?.userAgentData?.brands;
+    if (Array.isArray(brands) && brands.some((b) => b && /Chromium/.test(b.brand))) return true;
+    return /\bChrom(?:e|ium)\/\d/.test(String(nav?.userAgent || ''));
   }
 
   function exitPointerLock() {

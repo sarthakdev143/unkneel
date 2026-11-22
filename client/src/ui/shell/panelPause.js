@@ -105,7 +105,8 @@ export function createPausePanel(ctx, shell) {
     h('div.sh-pause__info', null, [where, h('div.sh-pause__state', null, [score, clock])]),
     menu,
   ]);
-  // No "[Esc] Resume" foot: RESUME is the first line (and Esc still resumes).
+  // No "[Esc] Resume" foot: RESUME is the first line. (Esc on the pause resumes only off the mouse; with
+  // keyboard and mouse it asks for no lock and RESUME says "Click to resume": CONTRACT 9.12.)
   const el = h('div.sh-modal.sh-modal--pause', null, [h('div.sh-pause__veil.sh-block', { 'aria-hidden': 'true' }), column]);
 
   function paint() {

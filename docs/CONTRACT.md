@@ -3932,14 +3932,19 @@ the first click), as the Esc rule below says.
   acquired immediately after the user has exited the lock.", a `SecurityError`; measured 1250 ms
   from the Esc, 9.12). A press inside `LOCK_COOLDOWN_MS` (1300) of the page seeing such a lock go
   sends **nothing** until that time is over, then exactly one request, which still carries the
-  press's user activation (Chrome keeps it 5 s, and a refusal does not use it up). Only in a
-  browser that answers `requestPointerLock` with a promise (Chromium, learned on the first request,
-  the click that first took the mouse): the one measured with the cooldown, and one that honours a
-  request from a timer within the activation. Elsewhere (Firefox, Safari: a lock only from inside
-  the input handler) a press always asks at once. A second press
+  press's user activation (Chrome keeps it 5 s, and a refusal does not use it up). Only in
+  Chromium (`navigator.userAgentData` brands naming Chromium, else a `Chrome/` or `Chromium/` UA
+  token; Safari and iOS Chrome are not) answering `requestPointerLock` with a promise (learned on
+  the first request, the click that first took the mouse): the one browser measured with the
+  cooldown, and one that honours a request from a timer within the activation. Elsewhere (Firefox,
+  Safari, even one answering with a promise: a lock only from inside the input handler) a press
+  always asks at once. A second press
   while one waits or is unanswered sends nothing and shares its answer. A refused press is over:
-  never retried. Only a lock the player left starts the wait: one the game released itself
-  (`exitPointerLock`: a blocking panel opening) is asked for again at once. A waiting press is
+  never retried. Only a lock the player left with Esc starts the wait: one the game released itself
+  (`exitPointerLock`: a blocking panel opening) is asked for again at once, and so is one lost with
+  the focus (the page unfocused or hidden as the lock goes, or a window `blur` within 100 ms after
+  it: alt-tab, another window; measured headed 2026-11-22, Chrome granted a new lock 0.6-0.7 s
+  after such a loss, 3 of 3). A waiting press is
   dropped (answered false, nothing sent) when the top panel changes from the one it was made over,
   chat opens, the app leaves `preround` / `live`, `setBlocked(true)` or a pad or touch takes
   over; a lock granted anyway over a blocking panel it was not asked over is let go at once.
@@ -3947,7 +3952,9 @@ the first click), as the Esc rule below says.
   without it refuses that form as `NotSupportedError`, which says nothing about the lock, so the
   plain form is then that press's one real request and the only form from then on. A browser whose
   `requestPointerLock` returns no promise answers through `pointerlockchange` /
-  `pointerlockerror` (no answer in 1.5 s is a refusal).
+  `pointerlockerror`; with a promise only the promise answers (the `pointerlockerror` Chrome also
+  queues for the refused raw form must not end the plain request after it). No answer in
+  `LOCK_ANSWER_MS` (1.5 s), promise or not, is a refusal: the press is over and RESUME ready again.
 - Re-locking can still fail (a panel may close without a user gesture, e.g. the loadout board at
   the held respawn's cap, 9.12). No event is emitted for the refusal (above), so the pause menu
   the player just left does not reopen. RESUME on the pause never leaves the match unlocked and
