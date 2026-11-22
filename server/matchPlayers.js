@@ -56,6 +56,8 @@ export function createMatchPlayer(match, roomPlayer) {
     /** The buttons of the last applied cmd as the client sent them (runCmd masks lastCmd: no buttons outside the live phase). */
     lastSentButtons: 0,
     brain: null,
+    /** A bot's tier ('recruit' | 'regular' | 'veteran', Match.botDifficultyFor); '' for a human. */
+    botDifficulty: '',
     respawnAt: 0,
     /** Dead and on the loadout board: the respawn waits (room.holdRespawn), up to RESPAWN_HOLD_MAX after the death. */
     holdRespawn: false,

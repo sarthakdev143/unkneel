@@ -187,6 +187,47 @@
     opacity: 0.84;
   }
 }
+/* The first session: PLAY glows once (onboarding.js). A copy of the block's shape behind it grows and
+   fades, so a soft halo leaves its edges; opacity and transform only, one run, never a loop. */
+.sh-home__pulse {
+  --sh-notch: var(--sh-notch-m);
+  position: absolute;
+  inset: 0;
+  background: var(--sh-accent);
+  clip-path: var(--sh-motif);
+  opacity: 0;
+  pointer-events: none;
+}
+.sh-home__pulse.is-on {
+  animation: sh-home-pulse 1.4s cubic-bezier(0.2, 0.7, 0.3, 1) 0.9s 1 both;
+}
+@keyframes sh-home-pulse {
+  0% {
+    opacity: 0.6;
+    transform: scale(1, 1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.06, 1.32);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sh-home__pulse.is-on {
+    animation: none;
+  }
+}
+/* After a rough first match: one quiet line under the grid suggesting Training (once). */
+.sh-home__hint {
+  margin: calc(4 * var(--u)) 0 0;
+  color: var(--sh-m-ink-2);
+  font-family: var(--bl-font-body);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-text);
+  line-height: var(--bl-leading-text);
+}
+.sh-home__hint.is-hidden {
+  display: none;
+}
 /* The ✕ in PLAY's corner while a match is found: ink on the accent, a button of its own. */
 .sh-home__cancel {
   position: absolute;

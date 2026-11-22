@@ -16,6 +16,8 @@ export function registerHudCommands(hud, named) {
   const view = () => ctx.game?.getLocalView() || { x: 0, y: 1.6, z: 0, yaw: 0 };
   let n = 0;
 
+  // The guided first match's prompts (guide.js): what shows, what is done, what is left.
+  debug.registerCommand('hud.guide', () => named.guide?.describe?.() || null);
   debug.registerCommand('hud.status', (title = 'Hold the line', sub = '') => named.status?.show(String(title), String(sub), 'is-accent', 3000));
   debug.registerCommand('hud.killfeed', (cause) => {
     const id = CAUSE_IDS.includes(cause) ? cause : CAUSE_IDS[n % CAUSE_IDS.length];

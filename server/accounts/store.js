@@ -45,12 +45,17 @@ import { MIGRATIONS } from './migrations.js';
  * @property {any[]} loadouts
  * @property {number} adsWatched   unused, as leanUntil
  * @property {number} friendsSpent unused, as leanUntil
+ * @property {number} rating       the hidden skill rating (rating.js); never sent to a client
+ * @property {number} ratingRd     how unsure that rating is
+ * @property {number} ratedMatches matches that moved it
+ * @property {number} ratedDay     UTC day of the last match that moved it (-1: none): rd widens from it
  */
 
 const PROFILE_FIELDS = [
   'id', 'kind', 'guestId', 'googleSub', 'email', 'name', 'mergedInto', 'createdAt', 'xp', 'heldXp', 'matches', 'humanMatches', 'wins',
   'kills', 'deaths', 'assists', 'headshots', 'shots', 'hits', 'lastMatchDay', 'streakDays', 'lastLoginDay', 'sessionEpoch',
   'referralCode', 'referredBy', 'leanUntil', 'supporter', 'equipped', 'loadouts', 'adsWatched', 'friendsSpent',
+  'rating', 'ratingRd', 'ratedMatches', 'ratedDay',
 ];
 const snake = (name) => name.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
 /** camelCase field -> column */

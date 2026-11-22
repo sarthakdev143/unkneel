@@ -87,4 +87,19 @@ CREATE TABLE pending_support (
 CREATE INDEX pending_support_email ON pending_support(email);
 `,
   }),
+  // The hidden skill rating (CONTRACT 6.7 "Skill rating", server/accounts/rating.js): RATING.START /
+  // START_RD for every row; a profile that has played (3+ counted matches) before ratings existed
+  // starts at RATING.SEED_PLAYED with RATING.SEED_RD, the regular bots it was facing (tests pin the
+  // numbers to rating.js). rated_day is the UTC day of the last rated match (-1: none), which the
+  // rd widens from. Adds columns only: nothing is dropped or rewritten.
+  Object.freeze({
+    version: 2,
+    sql: `
+ALTER TABLE profiles ADD COLUMN rating REAL NOT NULL DEFAULT 700;
+ALTER TABLE profiles ADD COLUMN rating_rd REAL NOT NULL DEFAULT 300;
+ALTER TABLE profiles ADD COLUMN rated_matches INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE profiles ADD COLUMN rated_day INTEGER NOT NULL DEFAULT -1;
+UPDATE profiles SET rating = 1100, rating_rd = 200 WHERE matches >= 3;
+`,
+  }),
 ]);
