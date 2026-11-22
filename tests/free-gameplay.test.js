@@ -195,7 +195,7 @@ test('free: a server without the accounts service sends the same three config fi
       const timer = setTimeout(() => reject(new Error('no welcome')), 5000);
       ws.on('open', () => ws.send(encode(C2S.HELLO, { v: PROTOCOL_VERSION, build: BUILD_ID })));
       ws.on('message', (data) => {
-        const msg = decode(data.toString());
+        const msg = decode(data);
         if (msg && msg.t === S2C.WELCOME) {
           clearTimeout(timer);
           resolve(msg);

@@ -1,19 +1,23 @@
-// Snapshot building (CONTRACT 4.5): the server's frame builder must stay
-// byte-identical to encodeSnapshotPacked of shared/protocol.js, and what a
-// client decodes must be the match state: self exact, others quantised,
-// events exactly once with their age, scores when they change.
+// Snapshot building (CONTRACT 4.5): every recipient gets one binary frame, a delta against the
+// newest frame it acknowledged, and what it rebuilds must be exactly the full frame of protocol 14
+// (the oracle below, built from the match as it is at the moment of sending): self exact, others
+// quantised, events exactly once with their age, scores when they change. Loss, reordering, late
+// and stale acks may only cost bytes.
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHarness } from '../server/testkit.js';
 import { sendSnapshots } from '../server/snapshot.js';
 import { applyDamage, spawnProjectile } from '../server/combat.js';
 import { initMaps } from '../shared/maps/index.js';
+import * as bots from '../server/bots/index.js';
 import {
-  decode, encodeSnapshotPacked, packPlayerState, packPublicFromState, packProjectile, packSmoke, packScoreRow, packEvent, S2C, C2S,
+  decode, decodeSnapshot, createSnapshotReader, packPlayerState, packPublicFromState, packProjectile, packSmoke, packScoreRow, packEvent,
+  HOT, S2C, C2S, SNAPSHOT_HISTORY,
 } from '../shared/protocol.js';
 import { playerFlags, playerStatesEqual } from '../shared/playerState.js';
 import { PHASE, PFLAG, ZONE, BUTTON, PREROUND_MS, SPAWN_PROTECTION, SNAPSHOT_EVERY, TICK_MS, FIRING_FLAG_MS } from '../shared/constants.js';
 import { EQUIPMENT, WEAPON_IDS } from '../shared/weapons.js';
+import { mulberry32 } from '../shared/math.js';
 
 before(async () => {
   await initMaps({ build: true });
@@ -21,24 +25,64 @@ before(async () => {
 
 const LIVE_AFTER = PREROUND_MS / 1000 + SPAWN_PROTECTION + 0.3;
 
-/** What shared/protocol.js would send to `recipient` for the match as it is right now. */
-function expectedFrame(match, recipient, withScores) {
+/**
+ * What a protocol 14 client decoded for `recipient` from the match as it is right now: the full JSON
+ * frame, through JSON, through decodeSnapshot. Scores travel when this snapshot refreshed them.
+ */
+function expectedSnap(match, recipient) {
   const time = match.time;
   const players = [];
-  for (const p of match.players.values()) {
+  for (const p of match.order) {
     if (p.hasEntity && p !== recipient) players.push(packPublicFromState(p.state, playerFlags(p.state, time < p.firingUntil)));
   }
   const projectiles = match.projectiles.map((p) => packProjectile({ id: p.id, kind: p.kindIndex, x: p.x, y: p.y, z: p.z, owner: p.owner }));
-  const smokes = match.smokes.map(packSmoke);
-  const events = match.events.map((ev) => packEvent(ev, match.tick));
-  const scores = withScores ? [...match.players.values()].map((p) => packScoreRow(p.score)) : null;
-  return encodeSnapshotPacked(
-    match.tick, time, recipient.hasEntity ? recipient.state.lastSeq : 0, match.phase, match.phaseEndsAt > 0 ? Math.max(0, match.phaseEndsAt - time) : 0,
-    match.teamScores[0], match.teamScores[1], recipient.hasEntity ? packPlayerState(recipient.state) : null, players, projectiles, smokes, events, scores,
-  );
+  const fresh = match.lastScoresTick === match.tick && match.order.length > 0;
+  const arr = [HOT.SNAPSHOT, match.tick, Math.round(time), recipient.hasEntity ? recipient.state.lastSeq : 0, match.phase,
+    match.phaseEndsAt > 0 ? Math.max(0, Math.round(match.phaseEndsAt - time)) : 0, match.teamScores[0], match.teamScores[1],
+    recipient.hasEntity ? packPlayerState(recipient.state) : 0, players, projectiles, match.smokes.map(packSmoke),
+    match.events.map((ev) => packEvent(ev, match.tick)), fresh ? match.order.map((p) => packScoreRow(p.score)) : 0];
+  return decodeSnapshot(JSON.parse(JSON.stringify(arr)));
 }
 
-test('the server frame is byte-identical to encodeSnapshotPacked, with and without scores', () => {
+/** Record the oracle of every snapshot frame sent to `conn`, by its frame number. */
+function watch(match, recipient) {
+  const conn = recipient.room.conn;
+  const oracles = new Map();
+  const send = conn.send;
+  conn.send = (data) => {
+    if (typeof data !== 'string') oracles.set(conn.snapSeq, expectedSnap(match, recipient));
+    send.call(conn, data);
+  };
+  return oracles;
+}
+
+/** Every message of a conn from its first frame, through a reader of its own (deltas need the frames before them). */
+function replay(conn) {
+  const reader = createSnapshotReader();
+  return conn.frames.map((f) => decode(f, reader));
+}
+
+const isSnapshotFrame = (f) => typeof f !== 'string' && f[0] === HOT.SNAPSHOT;
+/** Frame number and baseline distance of a binary frame (its first two varints after the code). */
+function frameHead(f) {
+  let pos = 1;
+  const uv = () => {
+    let out = 0;
+    let scale = 1;
+    for (;;) {
+      const b = f[pos++];
+      out += (b & 0x7f) * scale;
+      if (b < 0x80) return out;
+      scale *= 128;
+    }
+  };
+  const seq = uv();
+  return { seq, back: uv() };
+}
+
+const idleCmd = (c) => ({ seq: ++c.seq, buttons: 0, yaw: 0, pitch: 0, slot: 0, rt: 0 });
+
+test('every recipient rebuilds exactly the protocol 14 frame, with and without scores, and gets a copy of its own', () => {
   const h = createHarness({ humans: 3 });
   const [a, b, c] = h.clients;
   h.run(LIVE_AFTER);
@@ -57,27 +101,191 @@ test('the server frame is byte-identical to encodeSnapshotPacked, with and witho
   applyDamage(match, pb, pa.id, 34.4, 'kr7', ZONE.LIMB, pb.state.x + 0.123, pb.state.y + 0.777, pb.state.z, pa.state.x, pa.state.y + 1.62, pa.state.z);
   applyDamage(match, h.player(c), pa.id, 500, 'kr7', ZONE.HEAD, 1.005, 1.615, -2.335, pa.state.x, pa.state.y + 1.62, pa.state.z);
   assert.ok(match.events.length >= 4 && match.smokes.length === 1 && match.projectiles.length === 1);
+  h.drain();
 
   for (const withScores of [true, false]) {
     match.scoresDirty = withScores;
-    match.lastScoresTick = match.tick;
+    match.lastScoresTick = match.tick - 1; // refreshed just now: only a change sends them
     const recipients = [...match.players.values()].filter((p) => p.room.conn);
-    const expected = recipients.map((p) => expectedFrame(match, p, withScores));
     const kept = match.events.slice();
-    for (const p of recipients) p.room.conn.frames.length = p.room.conn.cursor = 0;
+    const expected = new Map();
+    const sends = recipients.map((p) => p.room.conn.send);
+    for (const p of recipients) {
+      const conn = p.room.conn;
+      const send = conn.send;
+      conn.send = (data) => {
+        expected.set(p.id, expectedSnap(match, p));
+        send.call(conn, data);
+      };
+    }
+    const before = recipients.map((p) => p.room.conn.frames.length);
     sendSnapshots(match);
-    recipients.forEach((p, i) => {
-      assert.equal(p.room.conn.frames.length, 1, 'one frame per human');
-      assert.equal(p.room.conn.frames[0], expected[i], `the frame for player ${p.id} (scores: ${withScores}) matches shared/protocol.js byte for byte`);
+    const sent = recipients.map((p, i) => {
+      const conn = p.room.conn;
+      conn.send = sends[i];
+      assert.equal(conn.frames.length, before[i] + 1, 'one frame per human');
+      return conn.frames.at(-1);
     });
+    // Rebuilt only now, after every frame of this snapshot went out: none was written over by the next.
+    h.drain();
+    recipients.forEach((p, i) => {
+      assert.ok(sent[i] instanceof Uint8Array && isSnapshotFrame(sent[i]), 'a binary frame');
+      const msg = replay(p.room.conn).at(-1);
+      assert.equal(msg.t, S2C.SNAPSHOT);
+      assert.deepEqual(msg.snap, expected.get(p.id), `player ${p.id} (scores: ${withScores}) rebuilds the full frame`);
+      assert.equal(msg.snap.scores !== null, withScores);
+    });
+    assert.ok(new Set(sent.map((f) => f.buffer)).size === sent.length, 'no two recipients share a buffer');
     assert.equal(match.events.length, 0, 'the event list is cleared once sent');
     for (const ev of kept) match.events.push(ev); // same content for the second pass
   }
-  const frame = decode(late.conn.frames[0]);
+  const frame = replay(late.conn).at(-1);
   assert.equal(frame.t, S2C.SNAPSHOT);
   assert.equal(frame.snap.self, null, 'a client that is still loading gets no self');
   assert.equal(frame.snap.ack, 0);
   assert.equal(frame.snap.players.length, 3, 'and everybody else as "others"');
+  assert.ok(late.conn.frames.filter(isSnapshotFrame).every((f) => frameHead(f).back === 0), 'it acknowledges nothing (no input yet): full frames');
+});
+
+test('a whole bot match, tick by tick: each frame rebuilds the full frame of its tick, nearly all of them as deltas', () => {
+  const h = createHarness({ humans: 2, bots, settings: { mapId: 'drydock', botCount: 6, mode: 'ffa' }, seed: 4242 });
+  const [a, b] = h.clients;
+  const oracles = [watch(h.match, h.player(a)), watch(h.match, h.player(b))];
+  const rng = mulberry32(9);
+  let lateJoiner = null;
+  for (let t = 0; t < 60 * 40; t++) {
+    // Two humans that run, turn, crouch and shoot; one more joins halfway and leaves again.
+    for (const c of [a, b]) {
+      if (t % 20 === 0) {
+        c.buttons = (rng() < 0.7 ? BUTTON.FORWARD : 0) | (rng() < 0.4 ? BUTTON.FIRE : 0) | (rng() < 0.2 ? BUTTON.CROUCH : 0) | (rng() < 0.3 ? BUTTON.SPRINT : 0) | (rng() < 0.05 ? BUTTON.LETHAL : 0);
+        c.yaw = (rng() - 0.5) * 6;
+        c.pitch = Math.round((rng() - 0.5) * 50) / 100;
+      }
+    }
+    if (t === 60 * 15) lateJoiner = h.join('Late One');
+    if (t === 60 * 28) h.manager.leave(lateJoiner.conn);
+    h.tick();
+  }
+  for (const [i, c] of [a, b].entries()) {
+    const frames = c.conn.frames.filter(isSnapshotFrame);
+    const msgs = replay(c.conn).filter((m) => m && m.t === S2C.SNAPSHOT);
+    assert.equal(msgs.length, frames.length, 'every frame rebuilds');
+    let deltas = 0;
+    frames.forEach((f, k) => {
+      const { seq, back } = frameHead(f);
+      if (back > 0) deltas++;
+      assert.deepEqual(msgs[k].snap, oracles[i].get(seq), `client ${c.name}, frame ${seq} (tick ${msgs[k].snap.tick})`);
+    });
+    assert.ok(deltas >= frames.length - 3, `${deltas} of ${frames.length} frames are deltas (the first ones, before an ack, are whole)`);
+    assert.ok(msgs.some((m) => m.snap.events.some((e) => e.type === 'kill')), 'the match had kills');
+  }
+});
+
+test('acks: a fresh one names the baseline; none, a future, an evicted, a fractional or another socket\'s get a whole frame', () => {
+  const h = createHarness({ humans: 2 });
+  const [a] = h.clients;
+  h.run(LIVE_AFTER);
+  const p = h.player(a);
+  const lastHead = (conn = a.conn) => frameHead(conn.frames.filter(isSnapshotFrame).at(-1));
+  const snapshotTick = () => {
+    h.tick();
+    if (h.match.tick % SNAPSHOT_EVERY !== 0) h.tick();
+  };
+  snapshotTick();
+  const { seq } = lastHead();
+  assert.ok(lastHead().back > 0, 'in play: a delta');
+  a.sending = false;
+  for (const [ack, why] of [[0, 'no ack'], [seq + 50, 'a frame never sent'], [seq - SNAPSHOT_HISTORY - 1, 'evicted'], [seq - 0.5, 'not an integer']]) {
+    h.manager.handle(a.conn, { t: C2S.INPUT, cmds: [idleCmd(a)], ack });
+    snapshotTick();
+    assert.equal(lastHead().back, 0, `${why}: a whole frame`);
+  }
+  // A good ack again: the very next frame is a delta against it.
+  const good = lastHead().seq;
+  h.manager.handle(a.conn, { t: C2S.INPUT, cmds: [idleCmd(a)], ack: good });
+  snapshotTick();
+  assert.equal(lastHead().seq - lastHead().back, good);
+  // Its history belongs to the socket: another socket for the same player (never happens: a closed socket leaves) starts over.
+  const other = { ...a.conn, frames: [], snapSeq: good + 40, send(d) { other.frames.push(d); } };
+  p.room.conn = other;
+  p.snapAck = good + 41; // a number that socket could have sent
+  snapshotTick();
+  assert.equal(lastHead(other).back, 0, 'another socket\'s frame number is not a baseline');
+  assert.ok(decode(other.frames.filter(isSnapshotFrame).at(-1)), 'and the whole frame decodes on its own');
+});
+
+test('one socket from match to match: an ack still in flight from the old match never names a frame of the new one', () => {
+  const h1 = createHarness({ humans: 2, seed: 1 });
+  h1.run(LIVE_AFTER);
+  const h2 = createHarness({ humans: 2, seed: 2 });
+  h2.run(LIVE_AFTER + 3);
+  const wanderer = h1.clients[0];
+  const oldAck = wanderer.conn.reader.ack();
+  assert.ok(oldAck > 0);
+  h1.manager.leave(wanderer.conn);
+  // Into the other server's running match on the same socket (its frame numbers carry on).
+  wanderer.conn.roomCode = null;
+  h2.manager.handle(wanderer.conn, { t: C2S.JOIN_ROOM, code: h2.room.code, name: wanderer.name });
+  h2.manager.handle(wanderer.conn, { t: C2S.LOADED });
+  assert.ok(h2.match.players.get(wanderer.conn.playerId), 'seated in the running match');
+  // Stale input from the old match arrives now, acknowledging old frame numbers.
+  for (let i = 0; i < 8; i++) {
+    h2.manager.handle(wanderer.conn, { t: C2S.INPUT, cmds: [{ seq: 10000 + i, buttons: 0, yaw: 0, pitch: 0, slot: 0, rt: 0 }], ack: oldAck - i });
+    h2.tick();
+  }
+  const fresh = wanderer.conn.frames.filter(isSnapshotFrame).filter((f) => frameHead(f).seq > oldAck);
+  assert.ok(fresh.length >= 3, 'frames of the new match arrived');
+  for (const f of fresh) assert.equal(frameHead(f).back, 0, 'none is a delta against the old match');
+  const reader = createSnapshotReader();
+  assert.ok(fresh.every((f) => decode(f, reader)?.snap.players.length >= 2), 'and each one rebuilds the new match on its own');
+});
+
+test('through a lossy, reordering link with late acks, every frame that arrives rebuilds its tick exactly', () => {
+  const h = createHarness({ humans: 2, bots, settings: { mapId: 'drydock', botCount: 5 }, seed: 77 });
+  const [a] = h.clients;
+  const oracles = watch(h.match, h.player(a));
+  const rng = mulberry32(31);
+  // The recipient's own end of the link: frames drop (8%) and arrive up to 4 ticks late, out of order; its
+  // acks take 12 ticks (a 200 ms round trip) and a third of them are lost.
+  const reader = createSnapshotReader();
+  const down = [];
+  const up = [];
+  let serverAck = 0;
+  a.ackFrom = () => serverAck;
+  let cursor = 0;
+  let rebuilt = 0;
+  let lost = 0;
+  let deltas = 0;
+  for (let t = 0; t < 60 * 30; t++) {
+    if (t % 30 === 0) {
+      a.buttons = BUTTON.FORWARD | (rng() < 0.5 ? BUTTON.FIRE : 0) | (rng() < 0.3 ? BUTTON.SPRINT : 0);
+      a.yaw = (rng() - 0.5) * 6;
+    }
+    while (up.length && up[0].at <= t) serverAck = up.shift().ack;
+    h.tick();
+    const frames = a.conn.frames;
+    for (; cursor < frames.length; cursor++) {
+      if (!isSnapshotFrame(frames[cursor])) continue;
+      if (rng() < 0.08) {
+        lost++;
+        continue;
+      }
+      down.push({ at: t + Math.floor(rng() * 5), f: frames[cursor] });
+    }
+    down.sort((x, y) => x.at - y.at);
+    while (down.length && down[0].at <= t) {
+      const { f } = down.shift();
+      const { seq, back } = frameHead(f);
+      const msg = decode(f, reader);
+      assert.ok(msg, `frame ${seq} rebuilds: its baseline ${seq - back} was acknowledged, so it is here`);
+      assert.deepEqual(msg.snap, oracles.get(seq), `frame ${seq}`);
+      rebuilt++;
+      if (back > 0) deltas++;
+    }
+    if (rng() > 0.33) up.push({ at: t + 12, ack: reader.ack() });
+  }
+  assert.ok(lost > 20 && rebuilt > 700, `${rebuilt} rebuilt, ${lost} lost`);
+  assert.ok(deltas > rebuilt * 0.9, `${deltas} deltas of ${rebuilt}`);
 });
 
 test('what a client decodes is the match: self exact, others in centimetres, dead bodies stay', () => {
@@ -158,7 +366,7 @@ test('scores travel when a row changes and at least once a second; timeLeft foll
   a.send(C2S.START_MATCH);
   a.send(C2S.LOADED);
   h.run(0.2);
-  const first = decode(a.conn.frames.find((f) => f.startsWith('[3,')));
+  const first = replay(a.conn).find((m) => m && m.t === S2C.SNAPSHOT);
   assert.equal(first.snap.phase, PHASE.LOADING);
   assert.equal(first.snap.timeLeft, 0, 'loading is open-ended');
   assert.ok(first.snap.scores, 'the first snapshot carries the scoreboard');
@@ -175,8 +383,9 @@ test('scores travel when a row changes and at least once a second; timeLeft foll
   const frames = a.conn.frames;
   let from = frames.length;
   h.run(3);
+  const all = replay(a.conn);
   for (let i = from; i < frames.length; i++) {
-    const msg = decode(frames[i]);
+    const msg = all[i];
     if (msg.t !== S2C.SNAPSHOT) continue;
     total++;
     if (msg.snap.scores) withScores++;
@@ -195,7 +404,7 @@ test('scores travel when a row changes and at least once a second; timeLeft foll
   applyDamage(h.match, pb, a.id, 500, 'kr7', ZONE.TORSO, 0, 1, 0, 1, 1.6, 1);
   h.tick();
   h.tick();
-  const next = frames.slice(from).map((f) => decode(f)).find((m) => m.t === S2C.SNAPSHOT);
+  const next = replay(a.conn).slice(from).find((m) => m.t === S2C.SNAPSHOT);
   assert.ok(next.snap.scores, 'a changed row is sent at once');
   assert.deepEqual(next.snap.scores.find((r) => r.id === a.id), { id: a.id, kills: 1, deaths: 0, assists: 0, score: 100, ping: 12, streak: 1 });
   assert.deepEqual(next.snap.teamScores, [1, 0]);

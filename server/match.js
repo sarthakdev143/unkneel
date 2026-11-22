@@ -81,7 +81,10 @@ export class Match {
     this.nextProjectileId = 1;
     this.smokes = [];
     this.smokesDirty = true;
-    this.smokesJson = '[]';
+    /** The smoke table of the last snapshot (snapshot.js), rebuilt when smokesDirty. @type {number[]} */
+    this.smokeRows = [];
+    /** The score table of the last fresh snapshot (snapshot.js). @type {number[]} */
+    this.scoreTable = [];
     /** Recent explosions, kept so nobody spawns into one: a ring of reused records. */
     this.blasts = [];
     for (let i = 0; i < BLAST_SLOTS; i++) this.blasts.push({ x: 0, y: 0, z: 0, radius: 0, until: -Infinity });
@@ -213,11 +216,14 @@ export class Match {
    * @param {number} id @param {import('../shared/types.js').InputCmd[]} cmds
    * @returns {boolean} false on a sequence gap (the caller counts a rate-limit violation)
    */
-  onInput(id, cmds) {
+  onInput(id, cmds, ack = 0) {
     // Input still in flight when the match ended is dropped: nothing steps a finished match.
     if (this.ended) return true;
     const p = this.players.get(id);
-    if (!p || !p.hasEntity || p.brain) return true;
+    if (!p || p.brain) return true;
+    // The newest snapshot frame this client rebuilt: the baseline of its next one (snapshot.js).
+    p.snapAck = Number.isSafeInteger(ack) && ack > 0 ? ack : 0;
+    if (!p.hasEntity) return true;
     return pushCmds(p.cmdQueue, cmds) >= 0;
   }
 

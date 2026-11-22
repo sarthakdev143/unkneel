@@ -84,6 +84,8 @@ export class Connection {
     this.pingGrace = null;
     /** Smoothed server-measured round trip in ms. */
     this.rtt = 0;
+    /** Snapshot frames sent on this socket: the number of the last one (CONTRACT 4.5). */
+    this.snapSeq = 0;
     this.greeted = false;
     /**
      * Who is on this socket (server/accounts, CONTRACT 6.7), bound at `hello`; null = a degraded guest.

@@ -104,7 +104,7 @@ async function polite(port, headers) {
   const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, { headers });
   open.add(ws);
   const c = { ws, msgs: [], code: 0, ofType: (t) => c.msgs.filter((m) => m.t === t), send: (s) => ws.send(s) };
-  ws.on('message', (data) => c.msgs.push(decode(data.toString())));
+  ws.on('message', (data) => c.msgs.push(decode(data)));
   ws.on('close', (code) => {
     c.code = code;
   });

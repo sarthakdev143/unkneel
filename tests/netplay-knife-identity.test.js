@@ -169,10 +169,14 @@ function play() {
       cmd.yaw = puppets.get(id).yaw;
     };
   }
-  const rec = { sent: [], aim: [], pred: [], server: [], serverEvents: [], local: [], cam: [] };
+  const rec = { sent: [], acks: [], aim: [], pred: [], server: [], serverEvents: [], local: [], cam: [] };
   const send = c.link.net.send;
   c.link.net.send = (str) => {
-    rec.sent.push(str);
+    // Protocol 15 puts the snapshot ack second in every input message ([1, ack, cmd, ...]): it is kept
+    // apart, so what is hashed are the cmd bytes main sent. The ack changes no cmd and no state.
+    const m = /^\[1,(\d+),/.exec(str);
+    if (m) rec.acks.push(Number(m[1]));
+    rec.sent.push(m ? `[1,${str.slice(m[0].length)}` : str);
     return send(str);
   };
   const emit = c.server.emit;
@@ -213,6 +217,7 @@ function play() {
   }
   rec.local = c.h.log.slice(logFrom).filter((e) => want.has(e.name));
   rec.corrections = c.stats().corrections - c.joined.corrections;
+  rec.deltas = c.server.deltas;
   return rec;
 }
 
@@ -247,6 +252,10 @@ test('knife identity: the run swings, hits, kills and back-stabs (the script doe
   const back = ev.find((e) => e.type === 'hit' && e.victim === 4);
   assert.equal(back.dmg, MELEE.damage);
   assert.ok(r.sent.length > 300, `${r.sent.length} input messages`);
+  // The snapshots came as deltas against what the client acknowledged (the mini server speaks protocol 15).
+  assert.equal(r.acks.length, r.sent.filter((s) => s.startsWith('[1,')).length, 'every input carries an ack');
+  assert.ok(r.acks.filter((a) => a > 0).length > r.acks.length * 0.9, 'and nearly every one names a frame');
+  assert.ok(r.deltas > 100, `${r.deltas} snapshots went as deltas`);
 });
 
 test('knife identity: the bytes sent, the aim, the prediction, the server\'s state and every strike are main\'s', { skip: needSim }, () => {

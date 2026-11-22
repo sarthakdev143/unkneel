@@ -3,7 +3,7 @@
 // imports this file.
 
 import { RoomManager } from './roomManager.js';
-import { encode, decode, C2S, S2C } from '../shared/protocol.js';
+import { encode, decode, createSnapshotReader, C2S, S2C } from '../shared/protocol.js';
 import { TICK_MS } from '../shared/constants.js';
 import { mulberry32 } from '../shared/math.js';
 
@@ -12,11 +12,13 @@ let nextFakeId = 1;
 /**
  * A Connection stand-in with the public surface rooms use (each with its own
  * id, like a real one). Everything sent to it is kept; `take()` returns the
- * decoded messages since the last call.
+ * decoded messages since the last call, the snapshots rebuilt by the socket's
+ * own reader (`reader.ack()` is what its input acknowledges).
  */
 export function fakeConn(ip = '') {
   const conn = {
     id: nextFakeId++, ip, name: '', roomCode: null, playerId: 0, rtt: 12, frames: [], errors: [], cursor: 0, closed: 0, identity: null, sessionProfileId: 0,
+    snapSeq: 0, reader: createSnapshotReader(),
     send(str) {
       conn.frames.push(str);
     },
@@ -31,7 +33,7 @@ export function fakeConn(ip = '') {
     },
     take() {
       const out = [];
-      for (let i = conn.cursor; i < conn.frames.length; i++) out.push(decode(conn.frames[i]));
+      for (let i = conn.cursor; i < conn.frames.length; i++) out.push(decode(conn.frames[i], conn.reader));
       conn.cursor = conn.frames.length;
       return out;
     },
@@ -54,6 +56,8 @@ function createClient(manager, name) {
     /** Every idleWarning's `ms`, in order (0: lifted). */
     idle: [],
     buttons: 0, yaw: 0, pitch: 0, slot: 0, sending: true,
+    /** What its input acknowledges instead of its own reader's newest frame (a test's link of its own); null = the reader. */
+    ackFrom: null,
     get id() {
       return conn.playerId;
     },
@@ -170,7 +174,7 @@ export function createHarness({ humans = 2, settings = {}, bots = null, start = 
         const c = clients[i];
         if (!c.sending || !c.conn.roomCode || !c.self) continue;
         c.seq += 1;
-        manager.handle(c.conn, { t: C2S.INPUT, cmds: [{ seq: c.seq, buttons: c.buttons, yaw: c.yaw, pitch: c.pitch, slot: c.slot, rt: Math.round(c.time) }] });
+        manager.handle(c.conn, { t: C2S.INPUT, cmds: [{ seq: c.seq, buttons: c.buttons, yaw: c.yaw, pitch: c.pitch, slot: c.slot, rt: Math.round(c.time) }], ack: c.ackFrom ? c.ackFrom() : c.conn.reader.ack() });
       }
       manager.pump(clock.t);
       h.drain();

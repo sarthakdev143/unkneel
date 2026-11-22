@@ -7,7 +7,7 @@ import { EventEmitter } from 'node:events';
 import WebSocket from 'ws';
 import { startServer } from '../server/index.js';
 import { Connection, INPUT_LIMIT } from '../server/connection.js';
-import { PROTOCOL_VERSION, C2S, S2C, encode, decode, encodeInput } from '../shared/protocol.js';
+import { PROTOCOL_VERSION, C2S, S2C, encode, decode, createSnapshotReader, encodeInput } from '../shared/protocol.js';
 import { BUILD_ID } from '../shared/build.js';
 import { WS_CLOSE, ERR, MAX_CLIENT_FRAME_BYTES, CHAT_MAX, WS_PING_INTERVAL_MS, WS_PING_MISSES, MAX_PLAYERS } from '../shared/constants.js';
 
@@ -57,8 +57,9 @@ function connect() {
     errors: () => client.all.filter((m) => m.t === S2C.ERROR).map((m) => m.code),
   };
   ws.on('error', () => {});
+  const reader = createSnapshotReader();
   ws.on('message', (data) => {
-    const msg = decode(data.toString());
+    const msg = decode(data, reader);
     assert.ok(msg, 'the server only sends decodable frames');
     client.all.push(msg);
     const i = waiters.findIndex((w) => w.type === msg.t);

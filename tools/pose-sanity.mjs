@@ -22,7 +22,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { PFLAG, MOVE, TEAM, MELEE_KIND } from '../shared/constants.js';
 import { WEAPON_IDS, WEAPONS, EQUIPMENT_IDS } from '../shared/weapons.js';
-import { decode, S2C } from '../shared/protocol.js';
+import { decode, S2C, createSnapshotReader } from '../shared/protocol.js';
 import { mulberry32 } from '../shared/math.js';
 import { createSoldier } from '../client/src/models/character/soldier.js';
 import { createKitMaterials } from '../client/src/models/character/kitMaterial.js';
@@ -287,8 +287,10 @@ async function replay(file) {
   const team = (id) => (id % 2 === 1 ? TEAM.ALPHA : TEAM.BRAVO);
   const interp = createInterpolation({ isEnemy: (id) => team(id) !== team(you), getPlayerInfo: (id) => ({ name: `p${id}`, team: team(id), isBot: true }) });
   const snaps = [];
+  const reader = createSnapshotReader();
   for (const raw of cap.frames) {
-    const msg = decode(raw);
+    // A text frame, or a binary snapshot kept as base64 (tools/bot-motion.mjs --capture).
+    const msg = decode(typeof raw === 'string' ? raw : Buffer.from(raw.b64, 'base64'), reader);
     if (msg && msg.t === S2C.SNAPSHOT) snaps.push(msg.snap);
   }
   if (snaps.length === 0) throw new Error(`${file}: no snapshots`);

@@ -1,11 +1,14 @@
 // Wire protocol: message types, encode / decode, compact packing of the hot
 // messages (input, snapshot, ping, pong) and validation helpers.
 //
-// Transport: JSON text frames over one WebSocket (reliable, ordered).
+// Transport: one WebSocket (reliable, ordered). JSON text frames, except the snapshot.
 // - Cold messages are objects: {"t": "<type>", ...fields}.
 // - Hot messages are arrays whose first element is a numeric HOT code.
-// `decode()` normalises both to an object with a string `t`. The hot types
-// (input, ping, pong, snapshot) exist ONLY in array form: an object frame that
+// - The snapshot is a binary frame (first byte HOT.SNAPSHOT): a delta against the newest
+//   frame the recipient acknowledged (the `ack` of its input), rebuilt by a per-socket
+//   reader (createSnapshotReader) into exactly the Snapshot a full frame gives.
+// `decode()` normalises all of them to an object with a string `t`. The hot types
+// (input, ping, pong, snapshot) exist ONLY in their hot form: an object frame that
 // names one of them is malformed, so every cmd always passes readCmd().
 
 import {
@@ -16,6 +19,7 @@ import {
 import { wrapAngle, clamp } from './math.js';
 import { PLAYER_STATE_FIELDS, createPlayerState, heldWeaponId } from './playerState.js';
 import { WEAPON_IDS, EQUIPMENT_IDS, weaponIndex, equipmentIndex, heldWeaponWireIndex } from './weapons.js';
+import { ByteWriter, ByteReader } from './wire.js';
 
 /** @typedef {import('./types.js').PlayerState} PlayerState */
 /** @typedef {import('./types.js').PublicPlayerState} PublicPlayerState */
@@ -90,12 +94,31 @@ export function encode(type, fields) {
   return JSON.stringify(fields ? { t: type, ...fields } : { t: type });
 }
 
+/** @type {TextDecoder|null} */
+let _text = null;
+
 /**
  * Decode any incoming frame. Never throws.
- * @param {string|ArrayBufferLike|Uint8Array} raw
+ * @param {string|ArrayBuffer|Uint8Array} raw a text frame, or a binary one (a Node Buffer holds either)
+ * @param {ReturnType<typeof createSnapshotReader>} [reader] the socket's snapshot reader; without one
+ *   only a full snapshot frame decodes (a delta needs the frames before it)
  * @returns {({t:string} & Record<string, any>)|null} null when the frame is malformed
  */
-export function decode(raw) {
+export function decode(raw, reader) {
+  if (typeof raw !== 'string') {
+    let bytes = null;
+    if (raw instanceof ArrayBuffer) bytes = new Uint8Array(raw);
+    else if (ArrayBuffer.isView(raw)) bytes = new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength);
+    if (bytes) {
+      // JSON never starts with byte 3: a binary snapshot.
+      if (bytes.length > 0 && bytes[0] === HOT.SNAPSHOT) {
+        // (`frames.map(decode)` passes an index here: only a reader counts.)
+        const snap = (reader && typeof reader.read === 'function' ? reader : createSnapshotReader()).read(bytes);
+        return snap ? { t: S2C.SNAPSHOT, snap } : null;
+      }
+      raw = (_text ||= new TextDecoder()).decode(bytes);
+    }
+  }
   let data;
   try {
     data = JSON.parse(typeof raw === 'string' ? raw : String(raw));
@@ -110,13 +133,8 @@ export function decode(raw) {
         return Number.isFinite(data[1]) ? { t: C2S.PING, clientTime: data[1] } : null;
       case HOT.PONG:
         return Number.isFinite(data[1]) && Number.isFinite(data[2]) ? { t: S2C.PONG, clientTime: data[1], serverTime: data[2] } : null;
-      case HOT.SNAPSHOT:
-        try {
-          return { t: S2C.SNAPSHOT, snap: decodeSnapshot(data) };
-        } catch {
-          return null;
-        }
       default:
+        // HOT.SNAPSHOT travels as a binary frame only.
         return null;
     }
   }
@@ -138,10 +156,12 @@ export function encodePong(clientTime, serverTime) {
 /**
  * @param {InputCmd[]} cmds oldest first
  * @param {number} [count] number of entries of `cmds` to send (default all)
- * @returns {string}
+ * @param {number} [ack] the newest snapshot frame this socket rebuilt (reader.ack()); 0 = none: the
+ *   next snapshot comes whole
+ * @returns {string} [HOT.INPUT, ack, cmd, ...]
  */
-export function encodeInput(cmds, count = cmds.length) {
-  let s = `[${HOT.INPUT}`;
+export function encodeInput(cmds, count = cmds.length, ack = 0) {
+  let s = `[${HOT.INPUT},${ack}`;
   for (let i = 0; i < count; i++) {
     const c = cmds[i];
     s += `,[${c.seq},${c.buttons},${c.yaw},${c.pitch},${c.slot},${c.rt}]`;
@@ -179,15 +199,16 @@ export function readCmd(arr, out) {
 }
 
 function decodeInput(data) {
-  const n = data.length - 1;
-  if (n < 1 || n > MAX_CMDS_PER_MESSAGE) return null;
+  const n = data.length - 2;
+  const ack = data[1];
+  if (n < 1 || n > MAX_CMDS_PER_MESSAGE || !Number.isSafeInteger(ack) || ack < 0) return null;
   const cmds = [];
-  for (let i = 1; i <= n; i++) {
+  for (let i = 2; i < data.length; i++) {
     const cmd = { seq: 0, buttons: 0, yaw: 0, pitch: 0, slot: 0, rt: 0 };
     if (!readCmd(data[i], cmd)) return null;
     cmds.push(cmd);
   }
-  return { t: C2S.INPUT, cmds };
+  return { t: C2S.INPUT, cmds, ack };
 }
 
 // --------------------------------------------------------- player state ---
@@ -453,36 +474,429 @@ export function unpackEvent(arr, snapTick = 0, snapTime = 0) {
 }
 
 // ------------------------------------------------------------- snapshot ---
+// The Snapshot a frame stands for, in array form (protocol 14 sent this as JSON; decodeSnapshot
+// still builds every Snapshot from it, so the binary frame decodes to exactly the same objects):
 // [HOT.SNAPSHOT, tick, time, ack, phase, timeLeft, scoreA, scoreB,
 //  self|0, players[], projectiles[], smokes[], events[], scores|0]
-// Events are packed with packEvent(ev, tick) so each carries its age.
+//
+// On the wire (CONTRACT 4.5) a snapshot is ONE BINARY FRAME per recipient:
+//   u8 HOT.SNAPSHOT, uv seq, uv back (seq - baseline seq; 0 = a full frame),
+//   u8 flags (1 self, 2 scores fresh, 4 header as differences from the baseline's),
+//   num tick, time, ack, phase, timeLeft, scoreA, scoreB,
+//   [self], table players, table projectiles, table smokes, table scores, events.
+// `seq` counts the frames sent on the socket (from 1). The baseline is the newest frame the
+// recipient acknowledged (`ack` of its input) that the server still holds; the self and the
+// tables are sent as what changed since it, the events whole (they are never repeated).
+
+/** Frames the server keeps per recipient as possible baselines (about a second at 30 Hz). */
+export const SNAPSHOT_HISTORY = 32;
+/** Frames a reader keeps: more than the server ever names, so an acknowledged baseline is still here. */
+export const SNAPSHOT_KEEP = 64;
+/** Numbers per row of each table (packPublicPlayer, packProjectile, packSmoke, packScoreRow). */
+export const PUBLIC_ROW = 10;
+export const PROJECTILE_ROW = 6;
+export const SMOKE_ROW = 6;
+export const SCORE_ROW = 7;
+const SNAP_SELF = 1;
+const SNAP_FRESH = 2;
+/** The header numbers are differences from the baseline's (all of them integers on both sides). */
+const SNAP_HEAD_DELTA = 4;
+/** The header numbers of a frame, in wire order. */
+const HEAD = ['tick', 'time', 'ack', 'phase', 'timeLeft', 'scoreA', 'scoreB'];
+/** Rows a table may announce (garbage must not allocate without bound). */
+const MAX_TABLE_ROWS = 4096;
+const MAX_EVENTS = 4096;
+const WIRE_INT = 2 ** 48;
+/** @type {number[]} */
+const NO_ROWS = Object.freeze([]);
 
 /**
- * Encode a snapshot from parts that are ALREADY packed (lets the server pack
- * shared lists once and reuse them for every recipient).
- * @param {number} tick @param {number} time @param {number} ack @param {number} phase
- * @param {number} timeLeft @param {number} scoreA @param {number} scoreB
- * @param {any[]|null} self packPlayerState output or null
- * @param {any[][]} players packPublicPlayer outputs (recipient excluded)
- * @param {any[][]} projectiles @param {any[][]} smokes @param {any[][]} events
- * @param {any[][]|null} scores
- * @returns {string}
+ * One frame as both ends keep it, the baseline of later ones. Tables are flat arrays of rows
+ * (`*_ROW` numbers each, the id first); the server leaves the recipient out of `players` with
+ * `skip` (its own id; -1 = none) so every recipient can share one table.
+ * @typedef {object} SnapshotFrame
+ * @property {number} seq
+ * @property {number} tick @property {number} time @property {number} ack @property {number} phase
+ * @property {number} timeLeft @property {number} scoreA @property {number} scoreB
+ * @property {boolean} fresh the scores travel this frame (CONTRACT 4.5: changed, or once a second)
+ * @property {number[]|null} self packPlayerState output
+ * @property {number[]} players @property {number} skip
+ * @property {number[]} projectiles @property {number[]} smokes @property {number[]} scores
  */
-export function encodeSnapshotPacked(tick, time, ack, phase, timeLeft, scoreA, scoreB, self, players, projectiles, smokes, events, scores) {
-  return JSON.stringify([HOT.SNAPSHOT, tick, Math.round(time), ack, phase, Math.round(timeLeft), scoreA, scoreB, self || 0, players, projectiles, smokes, events, scores || 0]);
+
+// Scratch for writeTable (the server is single-threaded). Made on first use, like every writer
+// here: the client only reads snapshots, and its bundle leaves the writing side out.
+/** @type {Int32Array} */
+let _curAt;
+/** @type {Int32Array} */
+let _baseAt;
+/** @type {Int32Array} */
+let _matchAt;
+/** @type {Int32Array} */
+let _masks;
+function scratch(n) {
+  if (_curAt && n <= _curAt.length) return;
+  const size = Math.max(n, 64, _curAt ? _curAt.length * 2 : 0);
+  _curAt = new Int32Array(size);
+  _baseAt = new Int32Array(size);
+  _matchAt = new Int32Array(size);
+  _masks = new Int32Array(size);
+}
+const wireInt = (v) => Number.isInteger(v) && v <= WIRE_INT && v >= -WIRE_INT;
+/** A frame that cannot be what writeSnapshot wrote (the reader turns it into null). */
+function malformed() {
+  throw new RangeError('malformed snapshot frame');
 }
 
-/** @param {Snapshot} s @returns {string} */
-export function encodeSnapshot(s) {
-  return encodeSnapshotPacked(
-    s.tick, s.time, s.ack, s.phase, s.timeLeft, s.teamScores[0], s.teamScores[1],
-    s.self ? packPlayerState(s.self) : null,
-    s.players.map(packPublicPlayer),
-    s.projectiles.map(packProjectile),
-    s.smokes.map(packSmoke),
-    s.events.map((e) => packEvent(e, s.tick)),
-    s.scores ? s.scores.map(packScoreRow) : null,
-  );
+/**
+ * A table against its baseline. Header `h`: 0 = the baseline's rows unchanged; 1 = raw (a value
+ * that is not an integer: the row count, then every value as num); otherwise h - 2 = rows × 2 + same,
+ * where same = 1 when the ids are the baseline's in the baseline's order (else the ids follow, sv).
+ * Then per row a mask: bit k - 1 = column k changed (its difference follows as sv), or the top bit
+ * alone = a row the baseline lacks (every column follows as sv).
+ */
+function writeTable(w, width, cur, curSkip, base, baseSkip) {
+  const curRows = cur.length / width;
+  const baseRows = base.length / width;
+  scratch(Math.max(curRows, baseRows));
+  let n = 0;
+  for (let i = 0; i < curRows; i++) if (cur[i * width] !== curSkip) _curAt[n++] = i * width;
+  let m = 0;
+  for (let i = 0; i < baseRows; i++) if (base[i * width] !== baseSkip) _baseAt[m++] = i * width;
+  let ints = true;
+  for (let i = 0; i < n && ints; i++) for (let k = 0; k < width; k++) if (!wireInt(cur[_curAt[i] + k])) ints = false;
+  for (let i = 0; i < m && ints; i++) for (let k = 0; k < width; k++) if (!wireInt(base[_baseAt[i] + k])) ints = false;
+  if (!ints) {
+    w.uv(1);
+    w.uv(n);
+    for (let i = 0; i < n; i++) for (let k = 0; k < width; k++) w.num(cur[_curAt[i] + k]);
+    return;
+  }
+  let same = n === m;
+  for (let i = 0; i < n && same; i++) if (cur[_curAt[i]] !== base[_baseAt[i]]) same = false;
+  let changed = !same;
+  const added = 1 << (width - 1);
+  for (let i = 0; i < n; i++) {
+    const o = _curAt[i];
+    let b = -1;
+    if (same) {
+      b = _baseAt[i];
+    } else {
+      const id = cur[o];
+      for (let j = 0; j < m; j++) {
+        if (base[_baseAt[j]] === id) {
+          b = _baseAt[j];
+          break;
+        }
+      }
+    }
+    let mask = 0;
+    if (b < 0) mask = added;
+    else for (let k = 1; k < width; k++) if (cur[o + k] !== base[b + k]) mask |= 1 << (k - 1);
+    _matchAt[i] = b;
+    _masks[i] = mask;
+    if (mask !== 0) changed = true;
+  }
+  if (!changed) {
+    w.uv(0);
+    return;
+  }
+  w.uv(2 + n * 2 + (same ? 1 : 0));
+  if (!same) for (let i = 0; i < n; i++) w.sv(cur[_curAt[i]]);
+  for (let i = 0; i < n; i++) {
+    const o = _curAt[i];
+    const mask = _masks[i];
+    w.uv(mask);
+    if (mask === added) {
+      for (let k = 1; k < width; k++) w.sv(cur[o + k]);
+    } else if (mask !== 0) {
+      const b = _matchAt[i];
+      for (let k = 1; k < width; k++) if (mask & (1 << (k - 1))) w.sv(cur[o + k] - base[b + k]);
+    }
+  }
+}
+
+/** @returns {number[]} the rows writeTable described (`base` itself when unchanged) */
+function readTable(r, width, base) {
+  const h = r.uv();
+  if (h === 0) return base;
+  if (h === 1) {
+    const n = r.uv();
+    if (n > MAX_TABLE_ROWS) malformed(); // table too long
+    const out = new Array(n * width);
+    for (let i = 0; i < out.length; i++) out[i] = r.num();
+    return out;
+  }
+  const same = (h - 2) % 2;
+  const n = (h - 2 - same) / 2;
+  if (n > MAX_TABLE_ROWS) malformed(); // table too long
+  const baseRows = base.length / width;
+  if (same && n !== baseRows) malformed(); // table rows differ from the baseline
+  const out = new Array(n * width);
+  for (let i = 0; i < n; i++) out[i * width] = same ? base[i * width] : r.sv();
+  const added = 1 << (width - 1);
+  for (let i = 0; i < n; i++) {
+    const o = i * width;
+    const mask = r.uv();
+    if (mask === added) {
+      for (let k = 1; k < width; k++) out[o + k] = r.sv();
+      continue;
+    }
+    let b = -1;
+    if (same) {
+      b = o;
+    } else {
+      for (let j = 0; j < baseRows; j++) {
+        if (base[j * width] === out[o]) {
+          b = j * width;
+          break;
+        }
+      }
+      if (b < 0) malformed(); // a changed row the baseline lacks
+    }
+    for (let k = 1; k < width; k++) out[o + k] = mask & (1 << (k - 1)) ? base[b + k] + r.sv() : base[b + k];
+  }
+  return out;
+}
+
+/** Self against the baseline's: the changed fields (count, then index gap + num each), or all of them. */
+function writeSelf(w, cur, base) {
+  if (!base) {
+    for (let i = 0; i < cur.length; i++) w.num(cur[i]);
+    return;
+  }
+  let count = 0;
+  for (let i = 0; i < cur.length; i++) if (cur[i] !== base[i]) count++;
+  w.uv(count);
+  let prev = -1;
+  for (let i = 0; i < cur.length; i++) {
+    if (cur[i] === base[i]) continue;
+    w.uv(i - prev - 1);
+    prev = i;
+    w.num(cur[i]);
+  }
+}
+
+function readSelf(r, base) {
+  if (!base) {
+    const out = new Array(PLAYER_STATE_WIRE_LENGTH);
+    for (let i = 0; i < out.length; i++) out[i] = r.num();
+    return out;
+  }
+  const out = base.slice();
+  const count = r.uv();
+  let at = -1;
+  for (let c = 0; c < count; c++) {
+    at += r.uv() + 1;
+    if (at >= out.length) malformed(); // self field out of range
+    out[at] = r.num();
+  }
+  return out;
+}
+
+/** @type {ByteWriter|null} */
+let _events = null;
+/**
+ * The events of one snapshot, encoded once for every recipient: uv count, then per event uv code,
+ * uv age and its fields exactly as packEvent quantised them (b as a byte, a / E as uv length + num
+ * each, everything else num).
+ * @param {GameEvent[]} events @param {number} snapTick
+ * @returns {Uint8Array}
+ */
+export function encodeEvents(events, snapTick) {
+  const w = (_events ||= new ByteWriter(512));
+  w.reset();
+  w.uv(events.length);
+  for (let e = 0; e < events.length; e++) {
+    const arr = packEvent(events[e], snapTick);
+    const fields = EVENT_BY_CODE.get(arr[0])[2];
+    w.uv(arr[0]);
+    w.uv(arr[1]);
+    for (let i = 0; i < fields.length; i++) {
+      const v = arr[i + EVENT_HEADER_LENGTH];
+      const kind = fields[i][1];
+      if (kind === 'b') {
+        w.u8(v);
+      } else if (kind === 'a' || kind === 'E') {
+        w.uv(v.length);
+        for (let k = 0; k < v.length; k++) w.num(v[k]);
+      } else {
+        w.num(v);
+      }
+    }
+  }
+  return w.toBytes();
+}
+
+/** @returns {any[][]} the events in their packEvent form */
+function readEvents(r) {
+  const n = r.uv();
+  if (n > MAX_EVENTS) malformed(); // too many events
+  const out = [];
+  for (let e = 0; e < n; e++) {
+    const code = r.uv();
+    const def = EVENT_BY_CODE.get(code);
+    if (!def) malformed(); // unknown event code
+    const fields = def[2];
+    const arr = [code, r.uv()];
+    for (let i = 0; i < fields.length; i++) {
+      const kind = fields[i][1];
+      if (kind === 'b') {
+        arr.push(r.u8());
+      } else if (kind === 'a' || kind === 'E') {
+        const len = r.uv();
+        if (len > MAX_TABLE_ROWS) malformed(); // list too long
+        const list = new Array(len);
+        for (let k = 0; k < len; k++) list[k] = r.num();
+        arr.push(list);
+      } else {
+        arr.push(r.num());
+      }
+    }
+    out.push(arr);
+  }
+  return out;
+}
+
+/**
+ * Write one snapshot frame: `cur` as a delta against `base` (null = a full frame).
+ * @param {ByteWriter} w @param {SnapshotFrame} cur @param {SnapshotFrame|null} base
+ * @param {Uint8Array} events encodeEvents output for this snapshot
+ */
+export function writeSnapshot(w, cur, base, events) {
+  w.u8(HOT.SNAPSHOT);
+  w.uv(cur.seq);
+  w.uv(base ? cur.seq - base.seq : 0);
+  let headDelta = !!base;
+  for (let i = 0; i < HEAD.length && headDelta; i++) headDelta = wireInt(cur[HEAD[i]]) && wireInt(base[HEAD[i]]);
+  w.u8((cur.self ? SNAP_SELF : 0) | (cur.fresh ? SNAP_FRESH : 0) | (headDelta ? SNAP_HEAD_DELTA : 0));
+  for (let i = 0; i < HEAD.length; i++) w.num(headDelta ? cur[HEAD[i]] - base[HEAD[i]] : cur[HEAD[i]]);
+  if (cur.self) writeSelf(w, cur.self, base ? base.self : null);
+  writeTable(w, PUBLIC_ROW, cur.players, cur.skip, base ? base.players : NO_ROWS, base ? base.skip : -1);
+  writeTable(w, PROJECTILE_ROW, cur.projectiles, -1, base ? base.projectiles : NO_ROWS, -1);
+  writeTable(w, SMOKE_ROW, cur.smokes, -1, base ? base.smokes : NO_ROWS, -1);
+  writeTable(w, SCORE_ROW, cur.scores, -1, base ? base.scores : NO_ROWS, -1);
+  w.bytes(events);
+}
+
+function rowsOf(flat, width) {
+  const out = new Array(flat.length / width);
+  for (let i = 0; i < out.length; i++) out[i] = flat.slice(i * width, i * width + width);
+  return out;
+}
+
+/**
+ * The receiving end of one socket's snapshots: keeps the last SNAPSHOT_KEEP frames it rebuilt and
+ * turns each new one into a Snapshot. Make one per socket; reset() it when the socket is replaced.
+ */
+export function createSnapshotReader() {
+  /** @type {(SnapshotFrame|null)[]} */
+  const ring = new Array(SNAPSHOT_KEEP).fill(null);
+  let newest = 0;
+  /** Bytes per section of the last frame read (the load test reports them). */
+  const last = { bytes: 0, full: false, header: 0, self: 0, players: 0, projectiles: 0, smokes: 0, scores: 0, events: 0 };
+
+  function readFrame(bytes) {
+    const r = new ByteReader(bytes);
+    if (r.u8() !== HOT.SNAPSHOT) return null;
+    const seq = r.uv();
+    const back = r.uv();
+    if (seq < 1) return null;
+    /** @type {any} */
+    let base = null;
+    if (back > 0) {
+      const at = seq - back;
+      base = at > 0 ? ring[at % SNAPSHOT_KEEP] : null;
+      if (!base || base.seq !== at) {
+        // Never rebuilt here, or long gone: ask for a whole frame.
+        newest = 0;
+        return null;
+      }
+    }
+    const flags = r.u8();
+    if (flags & SNAP_HEAD_DELTA && !base) malformed(); // header differences without a baseline
+    const head = flags & SNAP_HEAD_DELTA ? (k) => base[k] + r.num() : () => r.num();
+    const tick = head('tick');
+    const time = head('time');
+    const ack = head('ack');
+    const phase = head('phase');
+    const timeLeft = head('timeLeft');
+    const scoreA = head('scoreA');
+    const scoreB = head('scoreB');
+    let at = r.pos;
+    const header = at;
+    const self = flags & SNAP_SELF ? readSelf(r, base ? base.self : null) : null;
+    const selfBytes = r.pos - at;
+    at = r.pos;
+    const players = readTable(r, PUBLIC_ROW, base ? base.players : NO_ROWS);
+    const playerBytes = r.pos - at;
+    at = r.pos;
+    const projectiles = readTable(r, PROJECTILE_ROW, base ? base.projectiles : NO_ROWS);
+    const projectileBytes = r.pos - at;
+    at = r.pos;
+    const smokes = readTable(r, SMOKE_ROW, base ? base.smokes : NO_ROWS);
+    const smokeBytes = r.pos - at;
+    at = r.pos;
+    const scores = readTable(r, SCORE_ROW, base ? base.scores : NO_ROWS);
+    const scoreBytes = r.pos - at;
+    at = r.pos;
+    const events = readEvents(r);
+    if (!r.done) malformed(); // bytes after the snapshot
+    const snap = decodeSnapshot([HOT.SNAPSHOT, tick, time, ack, phase, timeLeft, scoreA, scoreB, self || 0, rowsOf(players, PUBLIC_ROW),
+      rowsOf(projectiles, PROJECTILE_ROW), rowsOf(smokes, SMOKE_ROW), events, flags & SNAP_FRESH ? rowsOf(scores, SCORE_ROW) : 0]);
+    ring[seq % SNAPSHOT_KEEP] = { seq, tick, time, ack, phase, timeLeft, scoreA, scoreB, fresh: (flags & SNAP_FRESH) !== 0, self, players, skip: -1, projectiles, smokes, scores };
+    if (seq > newest) newest = seq;
+    last.bytes = bytes.length;
+    last.full = !base;
+    last.header = header;
+    last.self = selfBytes;
+    last.players = playerBytes;
+    last.projectiles = projectileBytes;
+    last.smokes = smokeBytes;
+    last.scores = scoreBytes;
+    last.events = r.pos - at;
+    return snap;
+  }
+
+  return {
+    /**
+     * @param {Uint8Array} bytes one binary frame
+     * @returns {Snapshot|null} null when malformed, or when its baseline is not here (ack() is then 0)
+     */
+    read(bytes) {
+      try {
+        return readFrame(bytes);
+      } catch {
+        return null;
+      }
+    },
+    /** What the next input acknowledges: the newest frame rebuilt, 0 for none (the next comes whole). */
+    ack: () => newest,
+    reset() {
+      ring.fill(null);
+      newest = 0;
+    },
+    last,
+  };
+}
+
+/** @type {ByteWriter|null} */
+let _full = null;
+/**
+ * A full binary frame of a Snapshot (tests, the dev harness's mini server).
+ * @param {Snapshot} s @param {number} [seq] the frame's number on its socket
+ * @returns {Uint8Array}
+ */
+export function encodeSnapshot(s, seq = 1) {
+  const cur = {
+    seq, tick: s.tick, time: Math.round(s.time), ack: s.ack, phase: s.phase, timeLeft: Math.round(s.timeLeft), scoreA: s.teamScores[0], scoreB: s.teamScores[1],
+    fresh: !!s.scores, self: s.self ? packPlayerState(s.self) : null, players: s.players.flatMap(packPublicPlayer), skip: -1,
+    projectiles: s.projectiles.flatMap(packProjectile), smokes: s.smokes.flatMap(packSmoke), scores: s.scores ? s.scores.flatMap(packScoreRow) : NO_ROWS,
+  };
+  const w = (_full ||= new ByteWriter(1024));
+  w.reset();
+  writeSnapshot(w, cur, null, encodeEvents(s.events, s.tick));
+  return w.toBytes();
 }
 
 /**

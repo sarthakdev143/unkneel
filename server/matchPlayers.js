@@ -14,7 +14,7 @@ import { stepMovement } from '../shared/sim/movement.js';
 import { createPlayerState, resetForSpawn, createInputCmd, copyInputCmd, createSimOut, resetSimOut } from '../shared/playerState.js';
 import { createCmdQueue, planTick, shiftCmd, flushCmdQueue, TICK_IDLE, CMD_CREDIT_START } from '../shared/cmdQueue.js';
 import { WEAPONS, weaponIndex, equipmentIndex } from '../shared/weapons.js';
-import { cmdSlot, S2C } from '../shared/protocol.js';
+import { cmdSlot, S2C, SNAPSHOT_HISTORY } from '../shared/protocol.js';
 import { sanitizeLoadout } from '../shared/loadouts.js';
 import { pickSpawn } from './spawns.js';
 import { resolveShot, resolveMelee, spawnProjectile, applyDamage } from './combat.js';
@@ -109,6 +109,11 @@ export function createMatchPlayer(match, roomPlayer) {
     rung: 1,
     /** Set when this player got a kill on the knife rung. The next tick ends the match. */
     gunWin: false,
+    // The snapshot stream of a human (snapshot.js, CONTRACT 4.5): the frames last sent on its socket
+    // (by frame number modulo SNAPSHOT_HISTORY), the newest one it acknowledged, and that socket.
+    snapHist: isBot ? null : new Array(SNAPSHOT_HISTORY).fill(null),
+    snapAck: 0,
+    snapConn: null,
   };
 }
 

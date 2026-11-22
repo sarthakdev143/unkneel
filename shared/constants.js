@@ -26,8 +26,10 @@ export const GAME_VERSION = '1.0.0';
  *     `backToRoom`; `playAgain` on a public summary moves only its sender.
  * 12: `holdRespawn`. 13: `idleWarning`.
  * 14: every MatchResult row (ResultRow) carries `shots` and `hits`, the server's count (the Debrief recap's accuracy).
+ * 15: the snapshot is a binary frame, a delta against the newest frame the recipient acknowledged; input
+ *     carries that acknowledgement: [1, ack, cmd, ...] (CONTRACT 4.5).
  */
-export const PROTOCOL_VERSION = 14;
+export const PROTOCOL_VERSION = 15;
 /**
  * Bumped whenever the BEHAVIOUR of the shared simulation changes without a
  * table changing (shared/sim, the det* trigonometry, ballistics, pose). It is

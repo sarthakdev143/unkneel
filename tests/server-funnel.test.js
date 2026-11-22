@@ -311,7 +311,8 @@ test('privacy: no frame any player received carries a counter, and the table hol
   w.manager.handle(a, { t: C2S.LOADED });
   w.pump(1.2);
   for (const conn of w.conns) {
-    for (const f of conn.frames) assert.doesNotMatch(f, /first_started|first_finished|second_started|matches_finished|peak_players|daily_counts|firstCounted/);
+    // A binary snapshot frame is numbers only; its bytes are looked through as text all the same.
+    for (const f of conn.frames) assert.doesNotMatch(typeof f === 'string' ? f : Buffer.from(f).toString('latin1'), /first_started|first_finished|second_started|matches_finished|peak_players|daily_counts|firstCounted/);
   }
   const names = w.t.store.db.prepare('SELECT DISTINCT metric FROM daily_counts').all().map((r) => r.metric);
   assert.ok(names.length >= 4);

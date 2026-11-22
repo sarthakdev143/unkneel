@@ -382,7 +382,7 @@ export class RoomManager {
     if (msg.t !== C2S.INPUT) room.touch(id);
     switch (msg.t) {
       case C2S.INPUT:
-        return !room.match || room.match.onInput(id, msg.cmds);
+        return !room.match || room.match.onInput(id, msg.cmds, msg.ack);
       case C2S.SET_TEAM:
         err = room.setTeam(id, msg.team);
         break;
