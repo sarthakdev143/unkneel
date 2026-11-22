@@ -49,14 +49,23 @@ export function createPausePanel(ctx, shell) {
   // pointer lock is held (CONTRACT 7.7, 9.12), and the line says so meanwhile (setResuming).
   const resumeLabel = h('span', { text: 'Resume' });
   const resume = item(resumeLabel, () => shell.closePanel(true), { sound: 'confirm' });
-  let resumingShown = false;
+  /** @type {'ready'|'pending'|'click'} what RESUME says */
+  let resumeState = 'ready';
+  const RESUME_WORDS = { ready: 'Resume', pending: 'Resuming…', click: 'Click to resume' };
+  function setResumeState(next) {
+    if (next === resumeState) return;
+    resumeState = next;
+    setText(resumeLabel, RESUME_WORDS[next]);
+    setClass(resume, 'is-pending', next === 'pending');
+    resume.setAttribute('aria-busy', next === 'pending' ? 'true' : 'false');
+  }
   /** "Resuming…" while core asks for the lock (Chrome's exit cooldown can make that 1.3 s): quiet, busy, still focusable. */
   function setResuming(on) {
-    if (on === resumingShown) return;
-    resumingShown = on;
-    setText(resumeLabel, on ? 'Resuming…' : 'Resume');
-    setClass(resume, 'is-pending', on);
-    resume.setAttribute('aria-busy', on ? 'true' : 'false');
+    setResumeState(on ? 'pending' : 'ready');
+  }
+  /** Esc on the pause (no user activation, so no lock is asked): RESUME says what to do. Never over a waiting press. */
+  function askForClick() {
+    if (resumeState !== 'pending') setResumeState('click');
   }
   // LEAVE MATCH asks once, in the line: "Leave the match? You lose this match's XP." LEAVE / STAY.
   const leaveItem = item('Leave match', () => confirm.ask(), { cls: 'sh-pause__item--leave', sound: 'click' });
@@ -128,6 +137,7 @@ export function createPausePanel(ctx, shell) {
       confirm.close(false);
     },
     setResuming,
+    askForClick,
     /** Esc (a pad's B) while LEAVE MATCH asks: STAY. Otherwise the shell's (resume). */
     onEscape() {
       if (!confirm.isOpen()) return false;

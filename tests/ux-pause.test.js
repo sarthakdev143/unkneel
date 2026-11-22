@@ -238,6 +238,23 @@ test('RESUME while the lock is being asked for: "Resuming…", calm and busy; ba
   });
 });
 
+test('Esc on the pause: RESUME says what to do ("Click to resume"); a press makes it "Resuming…"; shown again, it is "Resume"', domOpts, async () => {
+  await withPause(({ dom, view }) => {
+    const resume = all(view.el, 'sh-pause__item')[0];
+    view.askForClick();
+    assert.equal(dom.textOf(resume), 'Click to resume');
+    view.setResuming(true);
+    assert.equal(dom.textOf(resume), 'Resuming…');
+    view.askForClick();
+    assert.equal(dom.textOf(resume), 'Resuming…', 'never over a press already waiting');
+    view.setResuming(false);
+    view.askForClick();
+    view.hide();
+    view.show();
+    assert.equal(dom.textOf(resume), 'Resume');
+  });
+});
+
 test('"Resuming…" is quiet: a dimmer ink, no plate, nothing that moves or grows', () => {
   const pending = rule(desktop, '.sh-pause__item.is-pending');
   assert.match(pending, /color:\s*var\(--sh-pause-ink-2\)/, pending);

@@ -253,9 +253,8 @@ export function createShell() {
    * @returns {boolean} the close was taken over
    */
   function resumeWithLock() {
-    if (top() !== 'pause' || stack.length !== 1 || !inMatch() || ctx.params.autoplay) return false;
+    if (!resumeNeedsLock()) return false;
     const input = ctx.input;
-    if (!input || typeof input.isLockPending !== 'function' || input.getDevice?.() !== 'kbm' || input.isPointerLocked?.()) return false;
     // One press, one request: a second press while core still waits asks nothing more.
     if (resuming && input.isLockPending()) return true;
     const press = {};
@@ -278,6 +277,27 @@ export function createShell() {
       panels.pause?.setResuming?.(false);
       if (up) focusEl(panels.pause.focusTarget?.() || panels.pause.el);
     });
+    return true;
+  }
+
+  /** The pause is the last panel of a running match, keyboard and mouse drive and the pointer is free: closing it needs the lock. */
+  function resumeNeedsLock() {
+    if (top() !== 'pause' || stack.length !== 1 || !inMatch() || ctx.params.autoplay) return false;
+    const input = ctx.input;
+    return !!input && typeof input.isLockPending === 'function' && input.getDevice?.() === 'kbm' && !input.isPointerLocked?.();
+  }
+
+  /**
+   * Esc on such a pause (CONTRACT 9.12): Esc is no user activation, so a lock asked for from it could
+   * be refused and leave RESUME stuck on "Resuming…". It asks nothing: the pause stays, RESUME takes
+   * the focus and says "Click to resume" (Enter or Space on it are activations, and resume).
+   */
+  function escapeToClick() {
+    if (!resumeNeedsLock()) return false;
+    if (!resuming) {
+      panels.pause?.askForClick?.();
+      focusEl(panels.pause?.focusTarget?.() || panels.pause?.el);
+    }
     return true;
   }
 
@@ -364,6 +384,7 @@ export function createShell() {
       if (top() === 'pause' && performance.now() - pauseOpenedAt < PAUSE_ESC_GUARD_MS) return true;
       // A held Esc: its first press opened (or closed) a panel; the auto-repeat must not close the next one.
       return escapePanel(panels[top()], e, () => {
+        if (escapeToClick()) return;
         sounds.play('back');
         closePanel(true);
       });

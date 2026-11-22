@@ -122,20 +122,55 @@ test('refused: the pause stays with RESUME ready and focused; never an unlocked 
     assert.equal(shell.getPanel(), null);
   }));
 
-test('Esc on the pause takes the same path as RESUME', opts, () =>
+// Esc is no user activation (Chrome 158, measured: `navigator.userActivation.isActive` false in an
+// Esc keydown after 5 s idle; true for Enter and Space), so a lock asked for from it can be refused
+// and the pause would sit on "Resuming…". Esc never asks: the pause stays, RESUME focused and saying
+// what to do. Enter or Space on RESUME are activations: they take the click's path.
+test('Esc on the pause never asks for the lock: the pause stays, RESUME focused, reading "Click to resume"; a click then resumes', opts, () =>
   withPause(async ({ dom, shell, input, resume }) => {
     dom.key('Escape');
-    assert.equal(shell.getPanel(), 'pause');
+    assert.equal(shell.getPanel(), 'pause', 'never closed into an unlocked match');
+    assert.equal(input.asks.length, 0, 'nothing asked: a refusal would leave "Resuming…" stuck');
+    assert.equal(textOf(resume()), 'Click to resume');
+    assert.equal(dom.doc.activeElement, resume(), 'RESUME has the focus, ready');
+    dom.key('Escape');
+    assert.equal(input.asks.length, 0, 'Esc again: still nothing');
+    dom.tap(resume());
     assert.equal(textOf(resume()), 'Resuming…');
     assert.equal(input.asks.length, 1);
     dom.key('Escape');
-    assert.equal(input.asks.length, 1, 'Esc again while it waits: nothing more');
-    // Esc is no user activation, so a browser may refuse it: the menu then simply stays.
-    input.asks[0].answer(false);
+    assert.equal(textOf(resume()), 'Resuming…', 'Esc while it waits changes nothing');
+    assert.equal(input.asks.length, 1);
+    input.asks[0].answer(true);
     await settle();
-    assert.equal(shell.getPanel(), 'pause');
-    assert.equal(textOf(resume()), 'Resume');
+    assert.equal(shell.getPanel(), null);
   }));
+
+test("Enter or Space on a focused RESUME is an activation: it takes the click's path (the cooldown wait, then the lock)", opts, async () => {
+  for (const key of ['Enter', ' ']) {
+    await withPause(async ({ dom, shell, input, resume }) => {
+      resume().focus();
+      dom.press(key);
+      assert.equal(shell.getPanel(), 'pause');
+      assert.equal(textOf(resume()), 'Resuming…', JSON.stringify(key));
+      assert.equal(input.asks.length, 1);
+      input.asks[0].answer(true);
+      await settle();
+      assert.equal(shell.getPanel(), null);
+    });
+  }
+});
+
+test("a pad's B (Esc) or touch still closes the pause at once", opts, async () => {
+  for (const device of ['gamepad', 'touch']) {
+    const input = fakeInput(device);
+    await withPause(async ({ dom, shell }) => {
+      dom.key('Escape');
+      assert.equal(shell.getPanel(), null, device);
+      assert.equal(input.asks.length, 0);
+    }, { input });
+  }
+});
 
 test('a page opened from the pause while it resumes: the press is dropped (core answers false), and the pause is back with RESUME ready', opts, () =>
   withPause(async ({ dom, shell, input, items, resume }) => {
