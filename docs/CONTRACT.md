@@ -5144,7 +5144,8 @@ light, casings). All three return `false` / `null` while the viewmodel is hidden
   away. The attacks run on `meleeParams(PlayerState.meleeKind)` (`meleeTimer` counts down from its
   `cooldown`, the swing is its first `swingTime`) and reach their **contact pose exactly at the
   strike** (`strikeDelay` into the swing, where the timer reads `cooldown - strikeDelay`), the
-  blade fastest there, and **stay in the frame from start to end** (grip and point): the slash is
+  blade fastest there, and **stay in the frame from start to end** (grip and point; the stab's own
+  track is unchanged): the slash is
   a short cock up to the right (anticipation, decelerating into it), then a cut accelerating all
   the way to the strike, a diagonal from high right to low left crossing the middle of the view at
   the strike, then a follow-through that decelerates on screen at the lower left and settles in
@@ -5200,7 +5201,7 @@ light, casings). All three return `false` / `null` while the viewmodel is hidden
   `ctx.environment?.getSkyVisibility(eye)` so the weapon darkens indoors.
 - Own FOV: 55° vertical at the hip, blending per weapon while aiming so the sight picture matches
   `adsFov`.
-- Reads: `ctx.game.getLocalState()`, `getLocalView()`, `getScopeOverlay()`, `ctx.weaponModels`,
+- Reads: `ctx.game.getLocalState()`, `getLocalView()`, `getScopeOverlay()`, `getKnifeSide()`, `ctx.weaponModels`,
   `ctx.materials`, `ctx.engine`, `ctx.settings` (`fov`). Consumes: `LOCAL_FIRE`, `LOCAL_DRY_FIRE`,
   `LOCAL_RELOAD`, `LOCAL_SWITCH`, `LOCAL_CYCLE`, `LOCAL_MELEE`, `LOCAL_EQUIP`, `LOCAL_ADS`, `JUMP`,
   `LAND`, `SLIDE` (local only), `MELEE` (local only: hit-stop and finisher), `LOCAL_SPAWNED`,

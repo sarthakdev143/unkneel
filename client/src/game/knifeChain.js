@@ -39,9 +39,12 @@ export function createKnifeChain() {
      * @returns {number} KNIFE_FOREHAND | KNIFE_BACKHAND
      */
     start(kind, knifeInHands, seq) {
-      if (Math.abs(seq - lastSeq) < SAME_SWING_TICKS) return side;
+      const ahead = seq - lastSeq;
+      if (ahead >= 0 && ahead < SAME_SWING_TICKS) return side;
       const slashLike = knifeInHands && kind !== MELEE_KIND.STAB;
-      side = slashLike && lastSide === KNIFE_FOREHAND && seq - lastSeq <= WINDOW_TICKS ? KNIFE_BACKHAND : KNIFE_FOREHAND;
+      // Only a swing after the forehand answers it: a cmd sequence that starts over (a new match)
+      // is a new chain.
+      side = slashLike && lastSide === KNIFE_FOREHAND && ahead > 0 && ahead <= WINDOW_TICKS ? KNIFE_BACKHAND : KNIFE_FOREHAND;
       lastSide = slashLike ? side : -1;
       lastSeq = seq;
       return side;

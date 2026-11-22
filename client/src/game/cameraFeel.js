@@ -11,9 +11,10 @@
 // position and in the field of view, which leave the screen centre where it
 // is; what they add in pitch and yaw is bounded (AIM_* below) to less than a
 // player can tell from the crosshair. Only a blast at close quarters moves the
-// view further, for a moment, and so does the kick of a knife that lands: no
-// shot can leave during a swing, and the kick has settled before the knife can
-// strike again.
+// view further, for a moment, and so does the kick of a knife that lands, and
+// (well under a degree, mostly roll) the nudge of every knife swing: no shot
+// can leave during a swing, and either has settled before the knife can strike
+// again.
 
 import { MOVE } from '../../../shared/constants.js';
 import { isHardLanding } from '../../../shared/ballistics.js';
@@ -341,7 +342,8 @@ export function createCameraFeel() {
     /**
      * A knife strike of the local player landed: a short, sharp kick of the view that swings out
      * to `pitchDeg` (up) and `yawDeg` (left; the way the blade travelled) and settles by itself.
-     * Beyond the aim rule's bounds, which is why only a knife that lands may do it (see the top).
+     * Beyond the aim rule's bounds, which is why only a knife that lands may do it (see the top);
+     * every swing's own small nudge is `swing`.
      * @param {number} pitchDeg @param {number} yawDeg
      */
     kick(pitchDeg, yawDeg) {

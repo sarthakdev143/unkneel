@@ -913,3 +913,30 @@ test('a match load builds the loadout\'s guns hidden in the rig for the warm-up,
   for (const c of built) assert.ok(guns().includes(c), 'the spawn reuses them');
   vm.dispose();
 });
+
+test('the smear never draws the knife going to the wound: a kill\'s finisher adds no sweep', { skip }, () => {
+  /** Per frame: the knife's turn, whether the smear is drawn, and its newest point. */
+  const run = (script) => {
+    const { driver, vm, rig } = stage('kr7', script);
+    const frames = [];
+    driver.stepTo(0.9, (dt, fr) => {
+      vm.update(dt, fr);
+      const knife = rig.children.find((c) => c.name === 'prop:knife');
+      const trail = rig.getObjectByName('viewmodel-knife-trail');
+      const pos = trail.geometry.attributes.position.array;
+      frames.push({ q: knife.quaternion.clone(), on: trail.visible, head: new THREE.Vector3(pos[0], pos[1], pos[2]) });
+    });
+    vm.dispose();
+    return frames;
+  };
+  const hit = run('knife_slash');
+  const kill = run('knife_slashkill');
+  // The finisher takes the knife over where the two runs part.
+  const from = kill.findIndex((f, i) => f.q.angleTo(hit[i].q) > 1e-3);
+  assert.ok(from > 0, 'the kill plays its finisher');
+  assert.ok(kill.slice(0, from).some((f) => f.on), 'the cut was smeared before it');
+  // From there on the smear only fades: its newest point stays where the cut left it.
+  let moved = 0;
+  for (let i = from + 1; i < kill.length; i++) if (kill[i].on && kill[i - 1].on && kill[i].head.distanceTo(kill[i - 1].head) > 1e-6) moved++;
+  assert.equal(moved, 0, `the smear followed the finisher for ${moved} frames`);
+});

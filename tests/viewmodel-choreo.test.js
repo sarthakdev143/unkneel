@@ -664,7 +664,7 @@ test('every knife attack stays in the frame from its start to its end, and the f
     tip.fromArray(KNIFE_TIP).applyQuaternion(f.q).add(f.p);
     assert.ok(on(tip), `${what}: the point is on screen (${JSON.stringify(screenOf(tip))})`);
   };
-  for (const [kind, side] of [[MELEE_KIND.SLASH, 0], [MELEE_KIND.SLASH, 1], [MELEE_KIND.QUICK, 0], [MELEE_KIND.QUICK, 1]]) {
+  for (const [kind, side] of [[MELEE_KIND.SLASH, 0], [MELEE_KIND.SLASH, 1], [MELEE_KIND.QUICK, 0], [MELEE_KIND.QUICK, 1], [MELEE_KIND.STAB, 0]]) {
     const p = meleeParams(kind);
     for (let t = 0; t <= p.swingTime + 1e-9; t += 0.005) {
       check(knifeFrame({ ...createSample(), valid: true, knife: true, act: ACT.MELEE, meleeKind: kind, meleeT: t, finT: -1, side }, frame()), `kind ${kind} side ${side} at ${t.toFixed(3)} s`);

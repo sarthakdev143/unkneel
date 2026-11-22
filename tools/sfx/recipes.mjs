@@ -304,7 +304,8 @@ export const RECIPES = [
   {
     // The swing: a recorded whoosh building to the cut (SWING_CUT, where mix.js KNIFE_SWING_CUT
     // puts it) and away. Every swing plays it at its start, hit or miss.
-    id: 'knife:swing', file: 'knife-swing', variants: 3, channels: 1, rate: RATE.mono, sources: ['cableSwoosh', 'whipWoosh', 'bambooSwosh'], lift: 0,
+    // 2 dB under the synthesised swing: the blow (the flesh) has to read over the air it rides on.
+    id: 'knife:swing', file: 'knife-swing', variants: 3, channels: 1, rate: RATE.mono, sources: ['cableSwoosh', 'whipWoosh', 'bambooSwosh'], lift: -2,
     build(v, h) {
       return [h.endOnZero(whoosh(h, WHOOSHES[v], SWING_CUT, 0.34, 0.05))];
     },

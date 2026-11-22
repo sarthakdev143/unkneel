@@ -13,6 +13,11 @@ import { eyeHeight } from '../shared/pose.js';
 import { createMeleeFeel, knifeKickYaw, knifeSwingNudge, SWING_NUDGE_MAX } from '../client/src/game/meleeFeel.js';
 import { createKnifeChain, KNIFE_FOREHAND, KNIFE_BACKHAND, CHAIN_WINDOW } from '../client/src/game/knifeChain.js';
 import { DT } from '../shared/constants.js';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
 /** A pad with a wall 1 m to the east (+X) of the origin. */
 function pad() {
@@ -194,6 +199,26 @@ test('knife chain: consecutive slashes alternate forehand and backhand; a stab, 
   assert.equal(r.start(SLASH, true, 31), KNIFE_BACKHAND, 'a tick later is still that swing');
   r.reset();
   assert.equal(r.start(SLASH, true, 60), KNIFE_FOREHAND);
+  // A cmd sequence that starts over (a new match) is a new chain, never the answer to an old forehand.
+  const n = createKnifeChain();
+  n.start(SLASH, true, 5000);
+  assert.equal(n.start(SLASH, true, 1), KNIFE_FOREHAND, 'seq back at the start');
+  assert.equal(n.start(SLASH, true, 31), KNIFE_BACKHAND, 'and its own chain goes on from there');
+});
+
+test('knife chain: display only: no server, sim or wire file imports it, and it reads nothing but its arguments', () => {
+  const files = [];
+  const walk = (dir) => {
+    for (const name of readdirSync(dir)) {
+      const path = join(dir, name);
+      if (statSync(path).isDirectory()) walk(path);
+      else if (name.endsWith('.js')) files.push(path);
+    }
+  };
+  walk(join(ROOT, 'server'));
+  walk(join(ROOT, 'shared'));
+  const users = files.filter((f) => /knifeChain\.js|meleeFeel\.js/.test(readFileSync(f, 'utf8')));
+  assert.deepEqual(users, [], 'only client files know the side of a cut');
 });
 
 test('melee feel: every swing nudges the view a little the way the blade goes, hit or miss, once a swing; a hit kicks on top', () => {

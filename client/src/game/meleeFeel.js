@@ -150,10 +150,6 @@ export function createMeleeFeel(g) {
     side() {
       return chain.side;
     },
-    /** A new life: the next swing is a forehand. */
-    reset() {
-      chain.reset();
-    },
     /**
      * The predicted strike (LOCAL_MELEE 'strike'): guess, and kick at once on a hit.
      * @returns {number} the guess, HIT_KIND.*
