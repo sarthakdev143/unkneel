@@ -19,43 +19,26 @@ export function canStage(s) {
 }
 
 /** Passes of compile units at most before the preset goes in regardless. */
-export const PREP_PASSES = 6;
+export const PREP_PASSES = 3;
 
 /**
  * @typedef {import('./programQueue.js').CompileUnit} CompileUnit
  * @param {{
  *   queue: ReturnType<typeof import('./programQueue.js').createProgramQueue>,
- *   plan: (preset: string, memo: object) => CompileUnit[],
+ *   plan: (preset: string) => CompileUnit[],
  *   commit: (preset: string, auto: boolean) => void,
  *   staged: (preset: string) => boolean,
- *   discard?: (preset: string) => void,
  *   report?: (err: unknown) => void,
  * }} deps
  *   plan: the units that compile the preset's programs from the scenes as they stand (once a pass);
- *   `memo` is the job's own, kept across its passes, so a later pass plans only what is new;
- *   discard: a preparation was dropped (replaced, or the preset in force picked back): free what it
- *   made ahead (a 4096 shadow map, the post targets);
  *   commit: put the preset in force (the engine's applyQuality and QUALITY_CHANGED);
  *   staged: false where the change goes in at once (the preset already in force, no frame drawn yet,
  *   a lost context, no parallel shader compile: nothing can be prepared behind the frame there).
  */
 export function createPresetSwitch(deps) {
   const report = deps.report || (() => {});
-  /** @type {{preset: string, auto: boolean, passes: number, run: any, ran: number, total: number, progress: number, memo: object} | null} */
+  /** @type {{preset: string, auto: boolean, passes: number, run: any, ran: number, total: number, progress: number} | null} */
   let job = null;
-
-  /** Drop the job being prepared and what it made ahead. */
-  function drop() {
-    const j = job;
-    if (!j) return;
-    job = null;
-    j.run?.cancel();
-    try {
-      deps.discard?.(j.preset);
-    } catch (err) {
-      report(err);
-    }
-  }
 
   function finish(j) {
     if (job !== j) return;
@@ -72,7 +55,7 @@ export function createPresetSwitch(deps) {
     let made = 0;
     let units = [];
     try {
-      units = deps.plan(j.preset, j.memo) || [];
+      units = deps.plan(j.preset) || [];
     } catch (err) {
       report(err);
     }
@@ -98,7 +81,8 @@ export function createPresetSwitch(deps) {
   return {
     /** Ask for `preset` (`auto`: chosen by the engine, not the player). Returns at once. */
     request(preset, auto) {
-      drop();
+      if (job) job.run?.cancel();
+      job = null;
       if (!deps.staged(preset)) {
         try {
           deps.commit(preset, auto);
@@ -107,36 +91,9 @@ export function createPresetSwitch(deps) {
         }
         return;
       }
-      job = { preset, auto: !!auto, passes: 0, run: null, ran: 0, total: 0, progress: 0, memo: {} };
+      job = { preset, auto: !!auto, passes: 0, run: null };
       pass(job);
     },
-    /**
-     * The scenes changed under a preparation (a world built, a match set up): what it planned may be
-     * gone and what is new is not in it, so its run so far is dropped and planning starts again from
-     * the scenes as they are now (what the job already made is kept, in its memo). Without this a
-     * preparation planned on Home's backdrop would go in on a match it never compiled for.
-     */
-    rescan() {
-      const j = job;
-      if (!j) return;
-      j.run?.cancel();
-      j.paused = false;
-      j.passes = 0;
-      pass(j);
-    },
-    /**
-     * Stop the preparation's work without dropping it (a match loading: its links would hold up the
-     * match's own warm-up and its first frames); rescan() takes it up again from the scenes as they are.
-     */
-    pause() {
-      const j = job;
-      if (!j || j.paused) return;
-      j.run?.cancel();
-      j.run = null;
-      j.paused = true;
-    },
-    /** A preparation is waiting for rescan(). */
-    paused: () => !!job?.paused,
     /** The preset being prepared, or null. */
     pending: () => (job ? job.preset : null),
     /**
@@ -159,9 +116,10 @@ export function createPresetSwitch(deps) {
       j.run?.cancel();
       finish(j);
     },
-    /** Forget the preset being prepared and free what it made ahead (dispose). */
+    /** Forget the preset being prepared (dispose). */
     cancel() {
-      drop();
+      if (job) job.run?.cancel();
+      job = null;
     },
   };
 }

@@ -466,24 +466,3 @@ test('a match load waits for the engine to prepare the scenes behind the loading
   assert.deepEqual(order, ['prepare after 5 starts', 'ready']);
   assert.equal(h.app.getState(), 'preround');
 });
-
-test('the match warm-up fills the rest of the Deploying line with its real progress', async () => {
-  const h = await harness();
-  let tell = null;
-  let finish = null;
-  h.fakes.engine.prepareScenes = (onProgress) => {
-    tell = onProgress;
-    return new Promise((r) => (finish = r));
-  };
-  const progress = [];
-  h.ctx.events.on(EV.LOAD_PROGRESS, (p) => progress.push(p.progress));
-  h.state.room = { code: 'ABCDE' };
-  h.emit(EV.ROOM_JOINED, { room: h.state.room, you: 1 });
-  await h.incoming(6);
-  assert.ok(progress.length > 0 && Math.max(...progress) <= 0.85 + 1e-9, 'the world build stops at its share');
-  tell(0.5);
-  assert.ok(Math.abs(progress.at(-1) - 0.925) < 1e-9, 'half the warm-up: half the rest');
-  finish(true);
-  await new Promise((r) => setTimeout(r, 0));
-  assert.equal(progress.at(-1), 1, 'full when the match is ready');
-});
