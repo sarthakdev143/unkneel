@@ -861,7 +861,7 @@ function spawns(b) {
     [-22, 0, -4, 0],
     [-26, 0, 8, -75],
     [-24, 0, 30, 0],
-    [-33.6, 0, 24, -60],
+    [-33.6, 0, 24, -100],
     [-20, F1, 15.8, 180],
     [-15.5, FLAT, -30.4, 0],
   ];
@@ -904,7 +904,7 @@ function centreDress(b) {
   // Centre-line spawns, authored once so the mirror does not double them.
   b.spawn('ffa', 0, F1, 3.2, 180);
   b.spawn('ffa', 0, 0, 28, 0);
-  b.spawn('ffa', 0, 0, -16.6, 90);
+  b.spawn('ffa', 0, 0, -16.6, 105);
 
   put(b, [
     ['jersey_barrier', 0, -22.4, 90],

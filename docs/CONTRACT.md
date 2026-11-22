@@ -2766,6 +2766,10 @@ Authoring rules for map owners:
   free distance over the central ±15° of its yaw is at least 5 m (`tests/map-spawn-facing`, polish 2: every
   map of the catalogue, so the public rotation, a private room's picker and the Training range, and a new
   map the day it lands). The yaw is the server's to send (`spawn`, 4.5); a position never moves for it.
+- Nor does a spawn face a spawn a possible enemy may take: none within 10° of its yaw, 30 m and a clear
+  eye-to-eye sight line (`tests/map-spawn-facing`, every map players meet on, so all but the dev map).
+  Possible enemies: the other team's spawns and every FFA spawn (a team falls back to those, 6.1); for
+  an FFA spawn, every other spawn. Copies of one spot are one spawn.
 - Every interior needs at least one `light()`; stay within 16 lights.
 - Target ≤ 1800 solids (including prop solids) and ≤ 450 prop instances per map.
 - Every doorway, alley and gap a player is meant to pass is at least **1.0 m** wide (the hull is
@@ -5341,7 +5345,8 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   - **No overlap**: projected to the screen (`projectTag`: the camera's position and rotation, its
     FOV, a raised lens's zoom about the centre inside the lens's circle, `SCOPE_LENS` × view height; a
     tag whose magnified place falls outside the circle is placed and sized in the plain view around
-    it, `lensed` false), each tag's box of letters is placed in order (an
+    it, `lensed` false, unless its plain place lies under the lens's picture, where it is seen nowhere
+    and takes no place), each tag's box of letters is placed in order (an
     enemy under the crosshair first, then teammates nearest first); a tag whose box comes within
     `DECLUTTER_PAD` (3 px) of one already placed is `hidden` (fades out), and a hidden one shows again
     only once clear by `DECLUTTER_HYSTERESIS` (6 px) more; of two teammates the one shown keeps its

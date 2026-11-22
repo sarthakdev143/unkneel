@@ -6,7 +6,7 @@
 // facing is the server's to send (the `spawn` event's yaw), so this is the whole of the rule.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MAP_IDS } from '../shared/maps/index.js';
+import { MAP_IDS, getMapMeta } from '../shared/maps/index.js';
 import { createWorld, createRayHit } from '../shared/sim/world.js';
 import { simStatus } from '../shared/simStatus.js';
 import { RAY } from '../shared/constants.js';
@@ -47,5 +47,50 @@ for (const name of MAP_IDS) {
       });
     }
     assert.deepEqual(walled, []);
+  });
+}
+
+// ...and never at another spawn: a spawn whose facing points (within SPAWN_AIM_DEG) at a spawn a
+// possible enemy may take, inside SPAWN_AIM_RANGE metres with a clear sight line eye to eye, is a
+// spawn-on-spawn duel the moment both are used. Enemies: the other team's spawns and every FFA spawn
+// (a team falls back to those, 6.1); in a free-for-all every other FFA spawn. Copies of one spot
+// (a team spawn also listed for FFA) are one spawn. Every map players meet each other on: the
+// rotation and a private room's picker (the catalogue less its dev maps). The Proving Ground is a
+// dev map that players see only in Training, offline, where the FFA spawns hold practice targets
+// and facing them is the point.
+const SPAWN_AIM_DEG = 10;
+const SPAWN_AIM_RANGE = 30;
+const RIVALS = { alpha: ['bravo', 'ffa'], bravo: ['alpha', 'ffa'], ffa: ['alpha', 'bravo', 'ffa'] };
+const PLAYED = MAP_IDS.filter((id) => !getMapMeta(id).devOnly);
+
+test('spawn-on-spawn: every map players meet on is checked (all but the dev map)', () => {
+  assert.deepEqual([...PLAYED].sort(), ['drydock', 'railyard', 'sandhaven']);
+});
+
+for (const name of PLAYED) {
+  test(`${name}: no spawn faces a spawn an enemy may take (within ${SPAWN_AIM_DEG} degrees and ${SPAWN_AIM_RANGE} m, in sight)`, { skip }, async () => {
+    const { build } = await import(`../shared/maps/${name}.js`);
+    const def = build();
+    const world = createWorld(def);
+    const facing = [];
+    for (const team of ['alpha', 'bravo', 'ffa']) {
+      def.spawns[team].forEach((sp, i) => {
+        const fx = -Math.sin(sp.yaw);
+        const fz = -Math.cos(sp.yaw);
+        for (const other of RIVALS[team]) {
+          def.spawns[other].forEach((op, j) => {
+            const dx = op.x - sp.x;
+            const dz = op.z - sp.z;
+            const d = Math.hypot(dx, dz);
+            if (d < 1 || d > SPAWN_AIM_RANGE) return;
+            const off = Math.acos(Math.max(-1, Math.min(1, (dx * fx + dz * fz) / d))) / DEG;
+            if (off > SPAWN_AIM_DEG) return;
+            if (!world.sightLine(sp.x, sp.y + EYE, sp.z, op.x, op.y + EYE, op.z)) return;
+            facing.push(`${team}[${i}] (${sp.x}, ${sp.z}) yaw ${Math.round(sp.yaw / DEG)} looks at ${other}[${j}] (${op.x}, ${op.y}, ${op.z}): ${d.toFixed(1)} m, ${off.toFixed(1)} deg off`);
+          });
+        }
+      });
+    }
+    assert.deepEqual(facing, []);
   });
 }
