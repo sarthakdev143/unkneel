@@ -34,7 +34,7 @@
 // for a few seconds about once a minute; a connection held for GUARD_HOLD_MS, or two at once, is a
 // player: the step stops at once and the run ends (exit 2). Only processes this tool started are stopped.
 import { spawn, execFile } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { cpus, tmpdir, homedir } from 'node:os';
 import { Resolver } from 'node:dns';
 import { get as httpsGet } from 'node:https';
@@ -203,7 +203,10 @@ async function serverRole(flags) {
     }
   };
 
-  const emptyDist = mkdtempSync(join(tmpdir(), 'unkneel-load-dist-'));
+  // No client build to serve: an empty folder inside the step's data folder (removed with it, even
+  // when this process is stopped).
+  const emptyDist = join(dataDir, 'dist');
+  mkdirSync(emptyDist, { recursive: true });
   const server = await startServer({ port, host: '127.0.0.1', quiet: true, accounts, distDir: emptyDist, trustProxy: '', proxyHops: '' });
   const rooms = server.rooms;
   let tickSamples = [];
@@ -338,7 +341,6 @@ async function serverRole(flags) {
     } else if (msg.type === 'exit') {
       await server.close();
       accounts.close();
-      rmSync(emptyDist, { recursive: true, force: true });
       process.exit(0);
     }
   });
