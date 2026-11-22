@@ -21,6 +21,9 @@
 import { MELEE_KIND, DT } from './constants.js';
 import { MELEE, setMeleeOverride, meleeParams, meleeBaseParams } from './weapons.js';
 import { meleeDamage } from './ballistics.js';
+import { detSinCos } from './math.js';
+
+const _sc = [0, 0];
 
 function deepFreeze(o) {
   for (const v of Object.values(o)) if (v && typeof v === 'object') deepFreeze(v);
@@ -138,8 +141,9 @@ export function knifeVariantDamage(kind, ax, az, vx, vz, victimYaw) {
     const wx = ax - vx;
     const wz = az - vz;
     const d = Math.sqrt(wx * wx + wz * wz);
-    // The victim's own facing: forward is (-sin yaw, -cos yaw).
-    if (d > 1e-6 && (wx * -Math.sin(victimYaw) + wz * -Math.cos(victimYaw)) / d >= FRONT_COS) return front;
+    // The victim's own facing: forward is (-sin yaw, -cos yaw) (detSinCos, as isBackstab).
+    detSinCos(victimYaw, _sc);
+    if (d > 1e-6 && (wx * -_sc[0] + wz * -_sc[1]) / d >= FRONT_COS) return front;
   }
   return meleeDamage(kind, ax, az, vx, vz, victimYaw);
 }

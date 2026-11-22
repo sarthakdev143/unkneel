@@ -26,6 +26,12 @@
 //        40 health, B's from 2.4 m; C a heavy stab from the side). One MP4 per variant (A.mp4, B.mp4, C.mp4)
 //        and per phase (B-air.mp4 ...), summary.json with each swing's strike time, hit, damage and
 //        how far the player lunged.
+//   node tools/knife-check.mjs --prompt --port=3163 [--out=<dir>]
+//        The stale-tab prompt in a real page (headless): Home loads from this server, which then
+//        restarts on the same port naming another client bundle (a ship rehearsed: startServer's
+//        clientBuild); the tab reconnects by itself and Home shows "Update available · Refresh"
+//        (prompt-home.png); a press reloads the page (prompt-reloaded); a restart on the real bundle
+//        takes the line away again (prompt-after.png). prompt.json says what happened.
 // Never port 3000 (the live game) or 3100 (the owner's preview). One visible window, about a minute.
 import { createRequire } from 'node:module';
 import { resolve, dirname, join } from 'node:path';
@@ -69,6 +75,10 @@ if (args.includes('--sbs')) {
 const port = Number(arg('port', 3161));
 if (args.includes('--training')) {
   await training();
+  process.exit(0);
+}
+if (args.includes('--prompt')) {
+  await promptCheck();
   process.exit(0);
 }
 if (port === 3000 || port === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');
@@ -564,5 +574,88 @@ async function training() {
     await context.close().catch(() => {});
     await browser.close().catch(() => {});
     await server.close();
+  }
+}
+
+// --------------------------------------------------------------- prompt ----
+/** The stale-tab prompt in a real page: see the head of this file (--prompt). */
+async function promptCheck() {
+  if (port === 3000 || port === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');
+  const distDir = resolve(arg('dist', join(root, 'dist')));
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const { startServer } = await import('../server/index.js');
+  const { chromium } = require('playwright-core');
+  const report = { steps: [] };
+  const note = (step, extra = {}) => {
+    report.steps.push({ step, at: Date.now(), ...extra });
+    console.log(step, JSON.stringify(extra));
+  };
+  let server = await startServer({ port, distDir, quiet: true, accounts: null, host: '127.0.0.1' });
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+    headless: true,
+    args: ['--use-angle=d3d11', '--enable-gpu', '--window-size=1280,720', '--mute-audio'],
+  });
+  const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  const page = await context.newPage();
+  const line = () => page.evaluate(() => {
+    const el = document.querySelector('.sh-update');
+    return el ? { shown: !el.hidden && !el.classList.contains('is-hidden'), text: el.textContent.trim() } : null;
+  });
+  try {
+    await page.addInitScript(() => {
+      try {
+        localStorage.setItem('unkneel.tips', 'skip');
+      } catch {}
+    });
+    await page.goto(`http://127.0.0.1:${port}/?mute=1&quality=low`);
+    await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu' && window.__bl.ctx.net?.getStatus?.() === 'open', null, { timeout: 120000, polling: 250 });
+    await sleep(2500);
+    const own = await page.evaluate(() => document.querySelector('script[type="module"][src*="/assets/"]')?.getAttribute('src'));
+    note('home on the bundle it was served', { own, served: await page.evaluate(() => window.__bl.ctx.net.getWelcome()?.client), line: await line() });
+    await page.screenshot({ path: join(out, 'prompt-before.png') });
+    // A ship: the server goes down and comes back on another client bundle.
+    await server.close();
+    note('server down');
+    await sleep(1500);
+    server = await startServer({ port, distDir, quiet: true, accounts: null, host: '127.0.0.1', clientBuild: 'main-NEWBUILD.js' });
+    note('server back, naming main-NEWBUILD.js');
+    const shown = await page.waitForFunction(() => {
+      const el = document.querySelector('.sh-update');
+      return !!el && !el.hidden && !el.classList.contains('is-hidden');
+    }, null, { timeout: 60000, polling: 250 }).then(() => true, () => false);
+    note('the tab reconnected; Home shows the line', { shown, line: await line(), status: await page.evaluate(() => window.__bl.ctx.net.getStatus()) });
+    await sleep(600);
+    await page.screenshot({ path: join(out, 'prompt-home.png') });
+    const box = await page.evaluate(() => {
+      const r = document.querySelector('.sh-update').getBoundingClientRect();
+      return { x: r.x, y: r.y, w: r.width, h: r.height };
+    });
+    await page.screenshot({ path: join(out, 'prompt-home-detail.png'), clip: { x: Math.max(0, box.x - 40), y: Math.max(0, box.y - 160), width: Math.min(700, 1280 - Math.max(0, box.x - 40)), height: 360 } });
+    // A press reloads the page.
+    await page.evaluate(() => (window.__staleMarker = 1));
+    await Promise.all([page.waitForEvent('load', { timeout: 60000 }), page.click('.sh-update')]);
+    const reloaded = await page.evaluate(() => window.__staleMarker === undefined);
+    note('pressed: the page reloaded', { reloaded });
+    // The server still names the new bundle this rehearsal never built, so the line comes back;
+    // with the server on the real bundle again it goes away.
+    await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu' && window.__bl.ctx.net?.getStatus?.() === 'open', null, { timeout: 120000, polling: 250 });
+    await server.close();
+    await sleep(1500);
+    server = await startServer({ port, distDir, quiet: true, accounts: null, host: '127.0.0.1' });
+    const gone = await page.waitForFunction(() => {
+      const el = document.querySelector('.sh-update');
+      return window.__bl.ctx.net?.getStatus?.() === 'open' && !!el && (el.hidden || el.classList.contains('is-hidden'));
+    }, null, { timeout: 60000, polling: 250 }).then(() => true, () => false);
+    await sleep(1600);
+    note('back on the real bundle: no line', { gone, line: await line() });
+    await page.screenshot({ path: join(out, 'prompt-after.png') });
+    report.ok = shown && reloaded && gone;
+    writeFileSync(join(out, 'prompt.json'), JSON.stringify(report, null, 2));
+    console.log(report.ok ? 'PROMPT OK' : 'PROMPT FAILED');
+  } finally {
+    await context.close().catch(() => {});
+    await browser.close().catch(() => {});
+    await server.close().catch(() => {});
   }
 }

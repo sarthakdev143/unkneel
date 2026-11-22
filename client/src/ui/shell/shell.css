@@ -701,6 +701,8 @@
    newer client than this tab runs. A quiet text button, the accent's ink, underlined. */
 .sh-update {
   display: block;
+  align-self: flex-start;
+  text-align: left;
   margin: calc(10 * var(--u)) 0 0;
   padding: 0;
   border: 0;

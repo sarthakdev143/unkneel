@@ -48,9 +48,10 @@ export const KNIFE_KILL_DELAY = 0.06;
  * The local player's knife meeting a body (`knife:flesh`) and its kill (`knife:kill`) are feedback,
  * like the hit marker and the kill confirm that come with them: they play on the interface's path
  * (after the dynamics, never ducked by gunfire), at these gains over their mech category's (0.28).
- * Measured (2026-11-22, momentary loudness as played): as mech sounds on the world bus they sat at
- * -32 and -34 LUFS, 10 dB under the hit marker (-22) and 16 under the kill (-19) of the same blow,
- * and under every gun's shot; now -24 and -22.
+ * Measured (2026-11-22: each file's momentary loudness plus the gain it is played at, before the
+ * bus dynamics): as mech sounds on the world bus they sat at -32 and -34 LUFS, 10 dB under the hit
+ * marker (-22) and 16 under the kill (-19) of the same blow, and under every gun's shot; now -24
+ * and -22.
  */
 export const KNIFE_FLESH_GAIN = 2.5;
 export const KNIFE_KILL_GAIN = 4;
