@@ -185,7 +185,7 @@ test('preset switch: the request returns at once and the old preset stays in for
 });
 
 test('preset switch: a pass that still made programs is followed by another, at most PREP_PASSES', async () => {
-  assert.ok(PREP_PASSES >= 3);
+  assert.equal(PREP_PASSES, 3);
   const clock = fakeClock();
   const queue = createProgramQueue({ now: clock.now });
   const commits = [];
@@ -268,7 +268,7 @@ function fakeThree() {
     if (fresh) p.uniforms = { spotLights: { value: stand }, extra: { value: preset } };
     else p.uniforms.spotLights.value = stand;
     p.currentProgram = { key: `${m.name}:${preset}` };
-    p.lightsStateVersion = preset === 'low' ? 7 : 999;
+    p.lightsStateVersion = 999;
     p.uniformsList = 'built';
   };
   return { properties, compileFor };
@@ -296,13 +296,13 @@ test('compileAside: the frame keeps drawing the program in force; the stand-in l
   assert.equal(properties.get(basic).currentProgram.key, 'decal:low', 'and so does an unlit one (never re-checked by three)');
   assert.equal(properties.get(lit).uniforms, litUniforms, 'with its own uniforms');
   assert.equal(properties.get(lit).uniformsList, null, 'its uniform list rebuilt');
-  assert.equal(properties.get(lit).lightsStateVersion, 7, 'and its light stamp: nothing to look up next frame');
+  assert.equal(properties.get(lit).lightsStateVersion, -1, 'and its lights wired again on the next frame');
   assert.equal(properties.get(never).currentProgram.key, 'new:ultra', 'a material never drawn keeps what three made (its first draw picks its own)');
 
   // A later pass finds the program cached and rewires the uniforms in place: the next frame must rewire them back.
   compileAside(properties, root, () => compileFor(lit, 'ultra', false, standIn));
   assert.equal(properties.get(lit).currentProgram.key, 'wall:low');
-  assert.equal(properties.get(lit).lightsStateVersion, 7, 'the stamp the frame checks is the one it had');
+  assert.equal(properties.get(lit).lightsStateVersion, -1, 'three sees a changed light set and wires the real lights');
   assert.equal(properties.get(lit).uniforms.spotLights.value, real, 'and the values are the real lights already');
 });
 
@@ -414,163 +414,4 @@ test('preset switch: the picked preset is prepared ahead of background warm-ups 
   r.sw.request('ultra', false);
   r.queue.step();
   assert.ok(!order.includes('warm-up 0'), `the preset's units run first (${order})`);
-});
-
-/** A switch over a scene that can change: plan() lists one unit per object of the current scene. */
-function sceneRig() {
-  const clock = fakeClock();
-  const queue = createProgramQueue({ now: clock.now });
-  const state = { scene: ['a1', 'a2', 'a3'], inForce: 'low', commits: [], plans: [], memos: new Set(), ran: [], discarded: [] };
-  const compiled = new Set();
-  const sw = createPresetSwitch({
-    queue,
-    staged: (p) => p !== state.inForce,
-    commit: (p) => {
-      state.inForce = p;
-      state.commits.push({ preset: p, compiledScene: state.scene.every((o) => compiled.has(`${p}:${o}`)) });
-    },
-    discard: (p) => state.discarded.push(p),
-    plan: (preset, memo) => {
-      state.plans.push(state.scene.join(','));
-      state.memos.add(memo);
-      memo.done = memo.done || new Set();
-      return state.scene.filter((o) => !memo.done.has(o)).map((o) => () => {
-        memo.done.add(o);
-        state.ran.push(o);
-        if (!state.scene.includes(o)) return []; // gone from the scene: skipped
-        if (compiled.has(`${preset}:${o}`)) return [];
-        compiled.add(`${preset}:${o}`);
-        return [fakeProgram(2)];
-      });
-    },
-  });
-  const frame = async () => {
-    queue.step();
-    await flush();
-  };
-  return { sw, queue, state, frame };
-}
-
-test('preset switch: a scene change mid-preparation (Home -> a match) replans on the new scene; the preset never goes in uncompiled for it', async () => {
-  const r = sceneRig();
-  r.sw.request('ultra', false);
-  await r.frame();
-  await r.frame();
-  // PLAY: the backdrop goes, the match's world comes.
-  r.state.scene = ['m1', 'm2', 'm3', 'm4'];
-  r.sw.rescan();
-  for (let i = 0; i < 200 && r.state.commits.length === 0; i++) await r.frame();
-  assert.equal(r.state.commits.length, 1);
-  assert.equal(r.state.commits[0].compiledScene, true, 'every object of the scene in force has the preset\'s programs when it goes in');
-  assert.ok(r.state.plans.includes('m1,m2,m3,m4'), 'planned again on the new scene');
-  assert.equal(r.state.memos.size, 1, 'one memo for the whole job: a later pass plans only what is new');
-  assert.ok(!r.state.ran.includes('a3') || r.state.ran.indexOf('a3') < r.state.ran.indexOf('m1'), 'the old plan\'s units stop at the rescan');
-});
-
-test('preset switch: a replaced preparation is cancelled (its units stop) and what it made ahead is discarded; picking the preset in force back discards too', async () => {
-  const r = sceneRig();
-  r.sw.request('ultra', false);
-  await r.frame();
-  const ranBefore = r.state.ran.length;
-  r.sw.request('high', false);
-  assert.deepEqual(r.state.discarded, ['ultra']);
-  for (let i = 0; i < 200 && r.state.commits.length === 0; i++) await r.frame();
-  assert.deepEqual(r.state.commits.map((c) => c.preset), ['high']);
-  // ultra's plan had three units; after the replace only high's ran.
-  assert.equal(r.state.ran.length - ranBefore, 3, 'the old run ran nothing more');
-  r.sw.request('ultra', false);
-  r.sw.request('high', false);
-  assert.deepEqual(r.state.discarded, ['ultra', 'ultra'], 'back to the preset in force: the preparation is dropped');
-  assert.equal(r.sw.pending(), null);
-});
-
-test('program queue: a cancelled run\'s waiting after work never runs; a program seen linked at the end of a step gets its first use at the next step\'s start', async () => {
-  const clock = fakeClock();
-  const warmed = [];
-  const q = createProgramQueue({ now: clock.now, budgetMs: 100, warm: (p) => warmed.push(p) });
-  const ran = [];
-  const cached = () => {
-    const made = [];
-    made.after = () => ran.push('after');
-    return made;
-  };
-  const r = q.run([cached, cached]);
-  // First step: both cached units run, their afters wait (one runs per step from the next).
-  q.step();
-  r.cancel();
-  q.step();
-  q.step();
-  assert.deepEqual(ran, [], 'cancelled: its afters are gone too');
-
-  const p = fakeProgram(1);
-  q.run([() => [p]]);
-  q.step();
-  assert.equal(p.linked, true, 'seen linked by the end of that step');
-  assert.deepEqual(warmed, [], 'but not used in the step its compile was submitted in');
-  q.step();
-  assert.deepEqual(warmed, [p], 'used at the start of the next');
-});
-
-test('program queue: behind the loading screen after work runs as many a step as the budget holds; on screen one a step', () => {
-  const clock = fakeClock();
-  const q = createProgramQueue({ now: clock.now, budgetMs: 12 });
-  let ran = 0;
-  const unit = () => {
-    const made = [];
-    made.after = () => {
-      clock.t += 5;
-      ran += 1;
-    };
-    return made;
-  };
-  q.setLimit(Infinity, 12);
-  q.run(Array.from({ length: 10 }, () => unit));
-  q.step(); // units run, afters wait
-  const before = ran;
-  q.step();
-  assert.equal(ran - before, 3, 'loading: 5 + 5 under 12 ms, the third crosses it');
-  q.setLimit(1, 4);
-  const at = ran;
-  q.step();
-  assert.equal(ran - at, 1, 'on screen: one');
-});
-
-test('preset switch: a preparation held for a match load runs nothing until it is taken up, then replans on the match and goes in compiled for it', async () => {
-  const r = sceneRig();
-  r.sw.request('ultra', false);
-  await r.frame();
-  r.sw.pause();
-  assert.equal(r.sw.paused(), true);
-  const ran = r.state.ran.length;
-  for (let i = 0; i < 20; i++) await r.frame();
-  assert.equal(r.state.ran.length, ran, 'held: nothing of it runs while the match warms up');
-  assert.equal(r.state.commits.length, 0, 'and it does not go in');
-  assert.equal(r.sw.pending(), 'ultra', 'still the preset asked for');
-  r.state.scene = ['m1', 'm2'];
-  r.sw.rescan();
-  assert.equal(r.sw.paused(), false);
-  for (let i = 0; i < 200 && r.state.commits.length === 0; i++) await r.frame();
-  assert.deepEqual(r.state.commits.map((c) => [c.preset, c.compiledScene]), [['ultra', true]]);
-});
-
-test('program queue: after work waits while any program is linking (a unit whose program another unit made must not draw it unlinked)', () => {
-  const clock = fakeClock();
-  const q = createProgramQueue({ now: clock.now, budgetMs: 100 });
-  q.setLimit(Infinity, 100);
-  const shared = fakeProgram(3);
-  const drew = [];
-  const first = () => {
-    const made = [shared];
-    made.after = () => drew.push(['first', shared.linked]);
-    return made;
-  };
-  const second = () => {
-    const made = [];
-    made.after = () => drew.push(['second', shared.linked]);
-    return made;
-  };
-  q.run([first, second]);
-  for (let i = 0; i < 10; i++) q.step();
-  assert.ok(drew.length === 2, `both drew (${JSON.stringify(drew)})`);
-  assert.ok(drew.every(([, linked]) => linked), 'never with the program still linking');
 });

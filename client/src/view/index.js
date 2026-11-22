@@ -577,21 +577,6 @@ export function createViewmodel() {
   const anchor = (name) => (visible && cur ? cur.anchors[name] || null : null);
 
   return {
-    /**
-     * Behind the loading screen (CONTRACT 7.1): the guns of the loadout this player brings, built
-     * hidden in the rig, so the app's warm-up (engine.prepareScenes) compiles and draws them before
-     * the match's first frame; the spawn then finds them built.
-     */
-    onMatchStart() {
-      const loadout = ctx?.settings?.get?.('loadout');
-      if (!loadout) return;
-      try {
-        weaponRig(loadout.primary);
-        weaponRig(loadout.secondary);
-      } catch (err) {
-        ctx.debug?.reportError?.('viewmodel', err);
-      }
-    },
     init(context) {
       ctx = context;
       const engine = ctx.engine;

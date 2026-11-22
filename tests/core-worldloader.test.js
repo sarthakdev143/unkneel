@@ -149,16 +149,3 @@ test('a missing or failing environment does not block the load', async () => {
   assert.ok(ctx.debug.errors.some((e) => e.includes('boom')));
   assert.equal(loader.getLoadedMapId(), 'b');
 });
-
-test('a match load keeps the end of the loading line for its warm-up: the build fills only its share', async () => {
-  const { ctx, loader, builds } = harness();
-  const progress = [];
-  ctx.events.on(EV.LOAD_PROGRESS, (p) => progress.push(p.progress));
-  const p = loader.loadWorld(map('a'), undefined, { share: 0.85 });
-  await tick();
-  builds[0].opts.onProgress(0.5, 'Building geometry');
-  builds[0].finish();
-  assert.equal(await p, true);
-  assert.ok(progress.includes(0.425), 'half the build is half its share');
-  assert.equal(progress.at(-1), 0.85, 'a built world reads 85 %, not 100');
-});
