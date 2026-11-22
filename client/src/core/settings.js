@@ -7,6 +7,7 @@ import { sanitizeName } from '../../../shared/protocol.js';
 import { sanitizeLoadout, loadoutsEqual, DEFAULT_LOADOUT } from '../../../shared/loadouts.js';
 import { CROSSHAIR_FIELDS, cleanCrosshairValue } from '../../../shared/crosshair.js';
 import { SCOPE_SURROUND } from '../../../shared/scope.js';
+import { AIM_FEELS, AIM_FEEL_DEFAULT } from '../../../shared/aimFeel.js';
 import { HUD_SIZES, HUD_SIZE_DEFAULT } from '../../../shared/hudSize.js';
 import { cleanBindings, defaultBindings } from './bindings.js';
 
@@ -77,6 +78,8 @@ const SCHEMA = {
   enemyColor: oneOf(['red', 'yellow', 'magenta'], 'red'),
   ...CROSSHAIR_SCHEMA,
   scopeSurround: num(SCOPE_SURROUND.min, SCOPE_SURROUND.max, SCOPE_SURROUND.def),
+  // How shots and the sniper scope are drawn (shared/aimFeel.js): Classic, or the calmer Steady.
+  aimFeel: oneOf(AIM_FEELS, AIM_FEEL_DEFAULT),
   bindings: { def: defaultBindings(), clean: (v) => cleanBindings(v) },
 };
 

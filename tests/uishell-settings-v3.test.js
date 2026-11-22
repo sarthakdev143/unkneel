@@ -97,9 +97,9 @@ test('settings: a category shows all its rows; device rows only with the device;
   const keys = (rows) => rows.map((r) => r.key);
   const none = { touch: false, gamepad: false };
   assert.deepEqual(keys(visibleRows('graphics', { devices: none, get })), ['quality', 'fov'], 'Field of view stands under Quality, no fold');
-  assert.deepEqual(keys(visibleRows('mouse', { devices: none, get })), ['sensitivity', 'adsSensitivity', 'invertY']);
-  assert.deepEqual(keys(visibleRows('mouse', { devices: { touch: true, gamepad: false }, get })), ['sensitivity', 'adsSensitivity', 'invertY', 'touchSensitivity', 'touchButtonOpacity', 'touchButtonSize']);
-  assert.deepEqual(keys(visibleRows('mouse', { devices: { touch: false, gamepad: true }, get })), ['sensitivity', 'adsSensitivity', 'invertY', 'gamepadSensitivity']);
+  assert.deepEqual(keys(visibleRows('mouse', { devices: none, get })), ['sensitivity', 'adsSensitivity', 'invertY', 'aimFeel']);
+  assert.deepEqual(keys(visibleRows('mouse', { devices: { touch: true, gamepad: false }, get })), ['sensitivity', 'adsSensitivity', 'invertY', 'aimFeel', 'touchSensitivity', 'touchButtonOpacity', 'touchButtonSize']);
+  assert.deepEqual(keys(visibleRows('mouse', { devices: { touch: false, gamepad: true }, get })), ['sensitivity', 'adsSensitivity', 'invertY', 'aimFeel', 'gamepadSensitivity']);
   const xh = visibleRows('crosshair', { devices: none, get });
   assert.deepEqual(keys(xh).slice(0, 2), ['crosshairStyle', 'crosshairColor']);
   assert.ok(keys(xh).includes('crosshairOutlineOpacity'), 'Outline is on: its opacity shows');
@@ -128,6 +128,15 @@ test('settings: Left / Right step a value and stop at the ends; Enter (pad A) cy
   assert.equal(stepValue(SETTING_ROWS.invertY, true, -1), false);
   assert.equal(cycleValue(SETTING_ROWS.quality, 'ultra'), 'auto');
   assert.equal(cycleValue(SETTING_ROWS.invertY, true), false);
+  // Aim feel (Mouse & Aim): one choice row, Classic / Steady, walked by Left / Right and Enter like its neighbours.
+  assert.deepEqual(SETTING_ROWS.aimFeel.options.map((o) => [o.value, o.label]), [['classic', 'Classic'], ['steady', 'Steady']]);
+  assert.equal(SETTING_ROWS.aimFeel.kind, 'choice');
+  assert.equal(stepValue(SETTING_ROWS.aimFeel, 'classic', 1), 'steady');
+  assert.equal(stepValue(SETTING_ROWS.aimFeel, 'steady', 1), 'steady', 'an end stop');
+  assert.equal(stepValue(SETTING_ROWS.aimFeel, 'steady', -1), 'classic');
+  assert.equal(cycleValue(SETTING_ROWS.aimFeel, 'classic'), 'steady');
+  assert.equal(cycleValue(SETTING_ROWS.aimFeel, 'steady'), 'classic');
+  assert.equal(formatValue(SETTING_ROWS.aimFeel, 'steady'), 'Steady');
   assert.equal(cycleValue(SETTING_ROWS.hudSize, 'medium'), 'large');
   // Styles: every style once, all ten in one line.
   assert.deepEqual([...STYLE_ORDER].sort(), [...CROSSHAIR_STYLES].sort());

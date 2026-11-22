@@ -18,6 +18,7 @@
 import { MOVE } from '../../../shared/constants.js';
 import { isHardLanding } from '../../../shared/ballistics.js';
 import { clamp, clamp01, lerp, damp, smoothstep, hash2, hashToUnit } from '../../../shared/math.js';
+import { aimFeel } from '../../../shared/aimFeel.js';
 
 const TAU = Math.PI * 2;
 
@@ -181,15 +182,15 @@ const SPRINT_FOV = 0.03;
 const SLIDE_FOV = 0.075;
 const SPRINT_FOV_FROM = 5.1;
 const SPRINT_FOV_FULL = 6.3;
-const ADS_PUNCH = 0.5;
 /**
- * Firing vibration: trauma per round per radian of the weapon's view punch, its ceilings and
- * decay. A rifle round (0.35 deg of punch) adds about 0.35 and the next one, 83 ms later, finds
+ * The share of the punch left at full ADS, the FOV jolt per round and the firing vibration's
+ * ceiling while aiming are the aim feel's (shared/aimFeel.js: Classic 0.5, 0.5 and 0.5; Steady 0.25,
+ * none and none). Firing vibration: trauma per round per radian of the weapon's view punch, its
+ * ceilings and decay. A rifle round (0.35 deg of punch) adds about 0.35 and the next one, 83 ms later, finds
  * 0.25 gone: automatic fire builds toward the cap within half a second and fades as fast.
  */
 const FIRE_TRAUMA_PER_RAD = 57;
 const FIRE_TRAUMA_CAP = 1;
-const FIRE_TRAUMA_CAP_ADS = 0.5;
 const FIRE_TRAUMA_DECAY = 3;
 /** One round adds at most this much, so a heavy weapon builds toward the cap rather than starting at it. */
 const FIRE_TRAUMA_ROUND_MAX = 0.5;
@@ -265,6 +266,8 @@ export function createCameraFeel() {
   let fovKick = 0;
   /** Firing vibration (onShot), separate from the blast shake so it never touches pitch or yaw. */
   let fireTrauma = 0;
+  /** How a shot is drawn while aiming (setAimFeel; the rig sets the player's every frame). */
+  let feel = aimFeel();
   /**
    * The offsets of this frame. `right` / `up` are metres along the view's
    * right and the world's up; `pitch` (up), `yaw` (left), `roll` (right side
@@ -288,6 +291,10 @@ export function createCameraFeel() {
     out,
     shake,
     reset,
+    /** The aim feel shots are drawn with from now on (shared/aimFeel.js). @param {any} next */
+    setAimFeel(next) {
+      feel = next || aimFeel();
+    },
     /**
      * A predicted shot: the visual punch of the weapon (never moves the aim).
      * @param {number} punch radians (WeaponDef.recoil.punch) @param {number} ads 0..1 @param {number} seed ShotAction.seed
@@ -295,15 +302,15 @@ export function createCameraFeel() {
      */
     onShot(punch, ads, seed, fireInterval = 0) {
       const a = clamp01(ads);
-      const k = punch * lerp(1, ADS_PUNCH, a);
+      const k = punch * lerp(1, feel.punchAds, a);
       punchPitch.omega = fireInterval > 0 ? clamp(PUNCH_SETTLE / fireInterval, PUNCH_OMEGA_MIN, PUNCH_OMEGA_MAX) : PUNCH_OMEGA_MIN;
       punchPitch.punch(k);
       punchRoll.punch((hashToUnit(hash2(seed, 0x71)) < 0.5 ? -1 : 1) * k * 0.45);
-      punchFov.punch(k * 0.5);
+      punchFov.punch(k * lerp(feel.joltHip, feel.joltAds, a));
       // The gun's vibration through the body: a little trauma per round in its own layer, which
       // moves only roll and position (the aim rule), building under automatic fire to a cap,
-      // softer on the sights.
-      const cap = lerp(FIRE_TRAUMA_CAP, FIRE_TRAUMA_CAP_ADS, a);
+      // softer on the sights (none at all in Steady).
+      const cap = lerp(FIRE_TRAUMA_CAP, feel.fireCapAds, a);
       if (fireTrauma < cap) fireTrauma = Math.min(cap, fireTrauma + clamp(punch * FIRE_TRAUMA_PER_RAD, 0, FIRE_TRAUMA_ROUND_MAX));
     },
     /** @param {number} speed downward speed at touchdown, m/s */
@@ -369,8 +376,9 @@ export function createCameraFeel() {
       shake.update(dt);
       shake.sample(time, shakeOut);
       const shakeScale = lerp(1, ADS_SHAKE, ads);
-      // Sampled before it decays, so a round is felt on the frame it leaves.
-      const fire = fireTrauma;
+      // Sampled before it decays, so a round is felt on the frame it leaves; Steady draws none of
+      // it on the sights (what hip fire left behind fades as the aim comes up).
+      const fire = feel.fireAds === 1 ? fireTrauma : fireTrauma * lerp(1, feel.fireAds, ads);
       const ft = time * FIRE_SHAKE_FREQ;
       const fireRoll = fire > 0 ? FIRE_SHAKE_ROLL * fire * smoothNoise(606, ft) : 0;
       const fireX = fire > 0 ? FIRE_SHAKE_POS * fire * smoothNoise(707, ft) : 0;

@@ -15,6 +15,7 @@ import { PHASE, TEAM, KNIFE_SLOT } from '../../../../shared/constants.js';
 import { WEAPONS, MELEE } from '../../../../shared/weapons.js';
 import { heldGunDef } from '../../../../shared/playerState.js';
 import { hudSizeScale, hudScaleFor } from '../../../../shared/hudSize.js';
+import { aimFeel, scopeAlpha } from '../../../../shared/aimFeel.js';
 import { h, flag, opacityCell } from './util.js';
 import { createScope } from './scope.js';
 import { createDamage } from './damage.js';
@@ -36,6 +37,7 @@ import { createScoreboard } from './scoreboard.js';
 import { createProgressToast } from './progressToast.js';
 import { createControlsCard } from './controlsCard.js';
 import { createGuidePrompt } from './guide.js';
+import { createAimFeelKey } from './aimFeelKey.js';
 import { registerHudCommands } from './commands.js';
 import { createTouchControls } from '../../input/touchControls.js';
 
@@ -90,6 +92,8 @@ export function createHud() {
     /** Paused or unlocked since this match began: "Click to resume", else "Click to play". */
     engaged: false,
     sinYaw: 0, cosYaw: 1, tanHalfFov: 0.57, focal: 600, scope: 0, chatOpen: false,
+    /** The player's aim feel (shared/aimFeel.js), and how strongly the scope is drawn under it (the scope body, the top's fade). */
+    feel: aimFeel(), lens: 0,
   };
 
   const hud = {
@@ -182,6 +186,7 @@ export function createHud() {
     S.tanHalfFov = Math.tan((view.fov || 60) * 0.5 * DEG2RAD);
     S.focal = S.h / 2 / S.tanHalfFov;
     S.scope = S.alive ? game.getScopeOverlay() : 0;
+    S.lens = scopeAlpha(S.scope, S.feel);
     S.chatOpen = !!named.chat && named.chat.isOpen();
   }
 
@@ -223,7 +228,7 @@ export function createHud() {
     }
 
     // Through the scope the top of the lens is clear glass: the header and compass step aside.
-    setTopFade(1 - S.scope);
+    setTopFade(1 - S.lens);
     // Dead: the score popups move up into the space the crosshair left (the death card has theirs).
     setDead(isDead(S));
 
@@ -279,6 +284,7 @@ export function createHud() {
       add('progressToast', createProgressToast);
       add('controlsCard', createControlsCard);
       add('guide', createGuidePrompt);
+      add('aimFeelKey', createAimFeelKey);
       add('touchControls', createTouchControls);
 
       hud.on(EV.RESIZE, () => {
@@ -327,8 +333,10 @@ export function createHud() {
         // menu sits on the match itself.
         setBehind(!!(p && p.panel));
       });
+      S.feel = aimFeel(ctx.settings?.get?.('aimFeel'));
       hud.on(EV.SETTINGS_CHANGED, (p) => {
         if (p && p.key === 'hudSize') applySize(p.value);
+        if (p && p.key === 'aimFeel') S.feel = aimFeel(ctx.settings?.get?.('aimFeel'));
       });
 
       try {

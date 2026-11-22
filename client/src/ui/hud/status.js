@@ -12,6 +12,7 @@
 
 import { EV } from '../../../../shared/events.js';
 import { ANNOUNCE, PHASE, TEAM, TEAM_NAMES } from '../../../../shared/constants.js';
+import { aimFeelLabel } from '../../../../shared/aimFeel.js';
 import { h, textCell, intCell, flag, variant, pulse, boundKey } from './util.js';
 import { createGlyph } from './glyphs.js';
 
@@ -224,6 +225,8 @@ export function createStatus(hud) {
   // A key rebound or removed in Controls (the pause menu works during the pre-round): read it again.
   hud.on(EV.SETTINGS_CHANGED, (p) => {
     if (p && p.key === 'bindings') lastKeyPhase = -1;
+    // The aim feel changed in a match (F8, aimFeelKey.js, or Settings): say which one is on now.
+    if (p && p.key === 'aimFeel' && p.value !== p.prev && hud.isShown()) announce('feel', `Aim feel: ${aimFeelLabel(p.value)}`, '', '', 1500);
   });
   hud.on(EV.PHASE_CHANGED, (p) => {
     if (p.phase === PHASE.LIVE && p.prev === PHASE.PREROUND) announceLive();

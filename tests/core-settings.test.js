@@ -28,7 +28,7 @@ test('defaults cover every key of the Settings typedef', () => {
     'muted', 'quality', 'adsToggle', 'crouchToggle', 'leanToggle', 'showFps', 'showPing', 'hudSize', 'sprintToggle', 'enemyHighlight', 'enemyColor',
     'crosshairStyle', 'crosshairColor', 'crosshairSize', 'crosshairThickness', 'crosshairGap', 'crosshairOutline',
     'crosshairOutlineOpacity', 'crosshairDot', 'crosshairDotSize', 'crosshairOpacity', 'crosshairDynamic', 'crosshairHitColor',
-    'scopeSurround', 'bindings',
+    'scopeSurround', 'aimFeel', 'bindings',
   ]);
   const all = settings.getAll();
   assert.equal(all.leanToggle, false, 'hold to lean by default');
@@ -53,6 +53,21 @@ test('defaults cover every key of the Settings typedef', () => {
   assert.equal(all.quality, 'auto');
   assert.equal(all.muted, false);
   assert.deepEqual(settings.defaults.loadout, { ...DEFAULT_LOADOUT });
+});
+
+test('aim feel: Classic unless Steady is picked; anything else is Classic; a reset brings Classic back', () => {
+  const { settings, changes } = make();
+  assert.equal(settings.get('aimFeel'), 'classic');
+  settings.set('aimFeel', 'steady');
+  assert.equal(settings.get('aimFeel'), 'steady');
+  assert.deepEqual(changes.at(-1), { key: 'aimFeel', value: 'steady', prev: 'classic' }, 'announced: the game and HUD apply it at once');
+  settings.set('aimFeel', 'b');
+  assert.equal(settings.get('aimFeel'), 'classic');
+  settings.set('aimFeel', 'steady');
+  settings.reset();
+  assert.equal(settings.get('aimFeel'), 'classic');
+  assert.equal(make({ stored: { aimFeel: 'steady' } }).settings.get('aimFeel'), 'steady', 'kept across visits');
+  assert.equal(make({ stored: { aimFeel: 'loud' } }).settings.get('aimFeel'), 'classic');
 });
 
 test('crosshair and scope settings: defaults and cleaning', () => {
