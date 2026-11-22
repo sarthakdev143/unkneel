@@ -9,7 +9,7 @@ import { extrudeX, extrudeY, extrudeZ, latheAxis } from './solids.js';
 import { roundPoly } from './profile.js';
 
 /** Default chamfer of every box and extrusion at LOD 0, metres. */
-export const EDGE = 0.0007;
+export const EDGE = 0.0015;
 /** Triangle and draw-call budgets per LOD (CONTRACT 9.6; LOD 0 calls leave room for the arms, 9.8). */
 export const BUDGET = Object.freeze([
   { triangles: 14000, drawCalls: 10 },
@@ -31,7 +31,7 @@ export const BUDGET = Object.freeze([
  *   sight_dot  the white dots of iron sights.
  */
 export const FINISH = Object.freeze({
-  alloy: Object.freeze({ id: 'paint', opts: Object.freeze({ tint: 0x2f3236, wear: 0.22, roughness: 0.58 }), lod: 'metal' }),
+  alloy: Object.freeze({ id: 'paint', opts: Object.freeze({ tint: 0x34373c, wear: 0.3, roughness: 0.42 }), lod: 'metal' }),
   steel: Object.freeze({ id: 'gunmetal', opts: Object.freeze({ wear: 0.12 }), lod: 'metal' }),
   sight_dot: Object.freeze({ id: 'paint', opts: Object.freeze({ tint: 0xe6e8e0, wear: 0.1 }), lod: 'metal' }),
 });

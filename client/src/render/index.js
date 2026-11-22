@@ -26,6 +26,7 @@ import { VIEW_DEPTH_RANGE } from './postShaders.js';
 import { registerEngineCommands } from './commands.js';
 import { createGpuTimer } from './gpuTimer.js';
 import { createWorldGate } from './worldGate.js';
+import { lockToCamera } from './viewProbe.js';
 
 export { QUALITY };
 
@@ -274,10 +275,11 @@ export function createEngine() {
 
     if (renderer && sky && !contextLost) {
       renderer.toneMappingExposure = look.values.exposure;
-      const env = sky.apply(p, fogColor);
+      const env = sky.apply(p, fogColor, sun.color);
       scene.environment = env.texture;
       scene.environmentIntensity = env.intensity;
-      viewScene.environment = env.texture;
+      // The first-person layer's own studio, levelled from the same sky (viewProbe.js).
+      viewScene.environment = env.viewTexture || env.texture;
       envBase = env.intensity;
       renderer.shadowMap.needsUpdate = true;
     }
@@ -489,6 +491,8 @@ export function createEngine() {
       viewCamera.position.copy(camera.position);
       viewCamera.quaternion.copy(camera.quaternion);
       viewCamera.updateMatrixWorld();
+      // Its studio light turns with the eye (viewProbe.js).
+      lockToCamera(camera.quaternion, viewScene.environmentRotation);
     },
 
     render(dt, frame) {

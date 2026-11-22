@@ -26,12 +26,12 @@ const ROUGH_MEAN = 0.8;
  */
 export const FINISHES = Object.freeze({
   // Phosphated / blued steel: dark, satin, wearing to bright steel on edges.
-  gunmetal: { color: 0x3d4045, rough: 0.46, metal: 0.6, pack: 'metal', tile: 0.2, normal: 0.7, tone: 0.3, cavity: 0.35, wear: { color: 0xa9abad, rough: 0.3, metal: 1 } },
-  steel_worn: { color: 0x70747a, rough: 0.42, metal: 1, pack: 'metal', tile: 0.2, normal: 0.9, tone: 0.4, cavity: 0.4, wear: { color: 0xbdc0c3, rough: 0.24, metal: 1 } },
+  gunmetal: { color: 0x484c52, rough: 0.4, metal: 0.75, pack: 'metal', tile: 0.2, normal: 0.7, tone: 0.3, cavity: 0.35, wear: { color: 0xa9abad, rough: 0.3, metal: 1 } },
+  steel_worn: { color: 0x70747a, rough: 0.36, metal: 1, pack: 'metal', tile: 0.2, normal: 0.9, tone: 0.4, cavity: 0.4, wear: { color: 0xbdc0c3, rough: 0.24, metal: 1 } },
   steel_bright: { color: 0xc2c6ca, rough: 0.2, metal: 1, pack: 'metal', tile: 0.2, normal: 0.4, tone: 0.16, cavity: 0.25, wear: { color: 0xe0e3e5, rough: 0.12, metal: 1 } },
   // Hard-anodised aluminium: dyed oxide over metal, scratches show silver.
-  anodized: { color: 0x2b2d32, rough: 0.5, metal: 0.55, pack: 'metal', tile: 0.26, normal: 0.3, tone: 0.14, cavity: 0.3, wear: { color: 0xb6b9bc, rough: 0.34, metal: 1 } },
-  polymer: { color: 0x202123, rough: 0.66, metal: 0, pack: 'polymer', tile: 0.1, normal: 0.9, tone: 0.3, cavity: 0.3, wear: { lift: 1.9, rough: 0.42, metal: 0 } },
+  anodized: { color: 0x33363b, rough: 0.42, metal: 0.55, pack: 'metal', tile: 0.26, normal: 0.3, tone: 0.14, cavity: 0.3, wear: { color: 0xb6b9bc, rough: 0.34, metal: 1 } },
+  polymer: { color: 0x262729, rough: 0.56, metal: 0, pack: 'polymer', tile: 0.1, normal: 0.9, tone: 0.3, cavity: 0.3, wear: { lift: 1.9, rough: 0.42, metal: 0 } },
   rubber: { color: 0x161616, rough: 0.9, metal: 0, pack: 'polymer', tile: 0.17, normal: 0.55, tone: 0.3, cavity: 0.3, wear: { lift: 2.2, rough: 0.82, metal: 0 } },
   brass: { color: 0xb5924c, rough: 0.3, metal: 1, pack: 'metal', tile: 0.2, normal: 0.5, tone: 0.45, cavity: 0.5, wear: { color: 0xdcbb68, rough: 0.18, metal: 1 } },
   wood_stock: { color: 0x6a4428, rough: 0.48, metal: 0, pack: 'wood', tile: 0.3, normal: 0.7, tone: 1.0, cavity: 0.4, wear: { lift: 1.45, rough: 0.72, metal: 0 } },
@@ -41,7 +41,7 @@ export const FINISHES = Object.freeze({
   leather: { color: 0x3a2c20, rough: 0.6, metal: 0, pack: 'leather', tile: 0.12, normal: 1.0, tone: 0.6, cavity: 0.4, wear: { lift: 1.6, rough: 0.85, metal: 0 } },
   skin: { color: 0xb98a6c, rough: 0.56, metal: 0, pack: 'leather', tile: 0.045, normal: 0.3, tone: 0.2, cavity: 0.2, wear: { lift: 1.0, rough: 0.56, metal: 0 }, wearScale: 0 },
   // Painted metal: chips to bare steel.
-  paint: { color: 0x7a7f84, rough: 0.48, metal: 0, pack: 'metal', tile: 0.3, normal: 0.35, tone: 0.18, cavity: 0.3, wear: { color: 0x8f9296, rough: 0.38, metal: 1 } },
+  paint: { color: 0x7a7f84, rough: 0.48, metal: 0, pack: 'metal', tile: 0.3, normal: 0.5, tone: 0.24, cavity: 0.3, wear: { color: 0x8f9296, rough: 0.38, metal: 1 } },
   plastic: { color: 0x3a3d40, rough: 0.5, metal: 0, pack: 'polymer', tile: 0.22, normal: 0.22, tone: 0.14, cavity: 0.25, wear: { lift: 1.5, rough: 0.6, metal: 0 } },
   glass_lens: { color: 0x0c1a20, special: 'glass' },
   emissive: { color: 0xff4a2a, special: 'emissive' },

@@ -8,6 +8,8 @@
 // physical strength of the normal map.
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+/** Threads between two heavy ripstop threads (the weave has size / 8 threads a tile: 32 at 256 px). */
+const RIPSTOP = 4;
 
 /** Fine blasted / machined metal with hairline scratches, dings and handling smudges. */
 function* metal(tk) {
@@ -90,7 +92,10 @@ function* polymer(tk) {
   return { height, rough, tone, wear };
 }
 
-/** Plain-weave cloth: every thread goes over one and under one, with slubs and fuzz. */
+/**
+ * Ripstop cloth: a plain weave (every thread over one and under one, with slubs and fuzz) with a
+ * heavier doubled thread every RIPSTOP threads each way, the grid a combat uniform is woven with.
+ */
 function* weave(tk) {
   const S = tk.size;
   const threads = S / 8;
@@ -124,9 +129,11 @@ function* weave(tk) {
         const yarn = tk.hash(warpOver ? i : 7919, warpOver ? 7919 : j, 5) - 0.5;
         const twist = Math.sin((fx + (warpOver ? fy : -fy)) * Math.PI * 4) * 0.06;
         const f = fuzz[p] - 0.5;
-        height[p] = clamp01(0.1 + body * 0.78 + twist + f * 0.2 + slub[p] * 0.08);
-        rough[p] = clamp01(0.86 + f * 0.1 - body * 0.06);
-        tone[p] = clamp01(0.5 + body * 0.36 + yarn * 0.1 + f * 0.08 + slub[p] * 0.05);
+        // The ripstop grid: the thread on top here is one of the heavy ones (tileable: threads % RIPSTOP = 0).
+        const rip = (warpOver ? i : j) % RIPSTOP === 0 ? body : 0;
+        height[p] = clamp01(0.1 + body * 0.78 + twist + f * 0.2 + slub[p] * 0.08 + rip * 0.2);
+        rough[p] = clamp01(0.86 + f * 0.1 - body * 0.06 - rip * 0.05);
+        tone[p] = clamp01(0.5 + body * 0.36 + yarn * 0.1 + f * 0.08 + slub[p] * 0.05 + rip * 0.1);
         wear[p] = clamp01(0.46 + wearNoise[p] * 0.62 + body * 0.1);
       }
     }

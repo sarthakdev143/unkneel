@@ -24,6 +24,7 @@ import { createFinishStore, FINISH_IDS } from './finishes.js';
 import { LibraryMaterial } from './shader.js';
 import { camoSpec, CAMO_PATTERN_KINDS } from '../../../shared/progression.js';
 import { camoBake, retainCamoBakes, releaseCamoBakes } from './camo.js';
+import { createDetailStore, SURFACE_DETAIL } from './detail.js';
 
 const MACRO_SIZE = 256;
 /** A generation job usually takes about this many scheduler steps; only used to shape progress. */
@@ -48,9 +49,9 @@ function mixHex(a, b, t) {
 }
 
 /**
- * @param {{loaders?: Record<string, () => Promise<any>>, textureSize?: number, anisotropy?: number}} [options]
- *   dev / test overrides: surface module loaders instead of the Vite glob, and
- *   the quality values used when no engine is present
+ * @param {{loaders?: Record<string, () => Promise<any>>, textureSize?: number, anisotropy?: number, loadImage?: (url: string) => Promise<THREE.Texture>}} [options]
+ *   dev / test overrides: surface module loaders instead of the Vite glob, the
+ *   quality values used when no engine is present, and the detail textures' loader
  */
 export function createMaterials(options = {}) {
   retainCamoBakes();
@@ -98,6 +99,9 @@ export function createMaterials(options = {}) {
   /** True while the active preset is `low`: camo finishes sample a bake instead of the procedural shader. */
   let camoLow = false;
   const finishes = createFinishStore({ textureSize, anisotropy, pool, report, swayUniforms, camoLite: () => camoLow });
+  /** Close-range detail of walls, floors and containers (detail.js): lazy, per preset. */
+  // Fetched only where something can draw them: a renderer (the game, the viewer) or a test's own loader.
+  const detail = createDetailStore({ anisotropy, report, renderer: () => ctx?.engine?.renderer ?? null, load: options.loadImage, canLoad: () => !!(options.loadImage || ctx?.engine?.renderer) });
 
   /** Four independent low-frequency noises (RGBA), sampled in world space by `world` materials. */
   function macro() {
@@ -146,6 +150,8 @@ export function createMaterials(options = {}) {
       uniforms.blMacro = macroUniform;
     }
     if (opts.sway) Object.assign(uniforms, swayUniforms);
+    const detailClass = SURFACE_DETAIL[id];
+    if (detailClass) Object.assign(uniforms, detail.uniforms(detailClass, meta.tile));
     mat = new LibraryMaterial(
       {
         color: opts.vertexColors ? 0xffffff : new THREE.Color().setHex(resolveTint(id, opts.tint)),
@@ -155,7 +161,7 @@ export function createMaterials(options = {}) {
         metalness: meta.metal ? 1 : 0,
         ...(meta.material || {}),
       },
-      { kind: 'surface', world: !!opts.world, sway: !!opts.sway, coatMetal: (meta.coatMetal || 0) > 0 },
+      { kind: 'surface', world: !!opts.world, sway: !!opts.sway, coatMetal: (meta.coatMetal || 0) > 0, ...(detailClass ? { detail: true } : {}) },
       uniforms,
     );
     mat.name = `surface:${id}`;
@@ -236,6 +242,8 @@ export function createMaterials(options = {}) {
       }
     };
     tell(0);
+    // The detail textures of these surfaces at the preset's size (none on low), fetched while they generate.
+    const detailLoad = detail.ensure((Array.isArray(ids) ? ids : []).filter((id) => typeof id === 'string' && !id.startsWith('finish:')), readPreset());
     for (const [rec, store] of work) {
       try {
         await generate(store, rec, (f) => tell((done + f) / total));
@@ -245,6 +253,7 @@ export function createMaterials(options = {}) {
       done++;
       tell(done / total);
     }
+    await detailLoad;
     tell(1);
     // The scratch fields are only worth keeping while more generation is queued.
     if (scheduler.idle()) pool.clear();
@@ -297,6 +306,7 @@ export function createMaterials(options = {}) {
 
   function onQuality(payload) {
     applyAnisotropy();
+    detail.onPreset(typeof payload?.preset === 'string' ? payload.preset : readPreset());
     applyCamoPreset(typeof payload?.preset === 'string' ? payload.preset : readPreset());
   }
 
@@ -326,7 +336,7 @@ export function createMaterials(options = {}) {
       bytes += rec.bytes;
       packs.push({ id: rec.name, size: rec.size, ms: Math.round(rec.genMs), mb: Math.round(rec.bytes / 104857.6) / 10 });
     }
-    return { textureSize: textureSize(), anisotropy: anisotropy(), materials: cache.size, textureMB: Math.round(bytes / 104857.6) / 10, surfaces: rows, packs };
+    return { textureSize: textureSize(), anisotropy: anisotropy(), materials: cache.size, textureMB: Math.round(bytes / 104857.6) / 10, surfaces: rows, packs, detail: detail.stats() };
   }
 
   return {
@@ -365,6 +375,7 @@ export function createMaterials(options = {}) {
       source: (id) => surfaces.source(id),
       meta: (id) => surfaces.meta(id),
       macro,
+      detailIdle: () => detail.idle(),
     },
     dispose() {
       for (const off of subscriptions.splice(0)) off?.();
@@ -376,6 +387,7 @@ export function createMaterials(options = {}) {
       if (macroTexture) macroTexture.dispose();
       macroTexture = null;
       releaseCamoBakes();
+      detail.dispose();
       camoLow = false;
       macroUniform.value = null;
       pool.clear();

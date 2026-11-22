@@ -46,8 +46,10 @@ function fold(th, z) {
   const inner = 0.5 + 0.5 * Math.sin(th - 1.2);
   const rings = Math.sin(z * 150 + 2.4 * Math.sin(th + z * 9) + 1.3 * Math.sin(2 * th + 0.7)) * gauss(z - FORE_LEN, 0.05) * (0.35 + 0.65 * inner) * 0.9;
   const crumple = Math.sin(5 * th - z * 88 + 2.5 * Math.sin(th * 2 + z * 30)) * 0.16;
+  // Narrow creases where the forearm's cloth buckles: deep, sharp valleys between broad ridges.
+  const crease = -(Math.abs(Math.sin(3 * th + z * 46 + 1.1 * Math.sin(2 * th - z * 21))) ** 6) * gauss(z - 0.16, 0.085) * 0.95;
   // Sharpen: cloth creases are tighter than they are round.
-  return Math.tanh(1.8 * (pleats + (drape + hang) * (1 - 0.5 * gauss(z - 0.078, 0.03)) + rings + crumple)) / 0.947;
+  return Math.tanh(1.8 * (pleats + (drape + hang) * (1 - 0.5 * gauss(z - 0.078, 0.03)) + rings + crumple + crease)) / 0.947;
 }
 
 /** @param {import('./loft.js').LoftBuilder} lb */
@@ -75,14 +77,14 @@ export function sleeve(lb) {
     const [rx, ry] = sleeveRadius(z);
     return ring([0, 0, z], axes, rx, ry, 2.2, elbowWeights(z), 1);
   });
-  const amp = (z) => (z < 0.062 ? (z - 0.0525) / 0.0095 : 1) * (0.105 + 0.03 * gauss(z - 0.2, 0.09));
+  const amp = (z) => (z < 0.062 ? (z - 0.0525) / 0.0095 : 1) * (0.15 + 0.04 * gauss(z - 0.2, 0.09));
   lb.loft(rings, {
     segs: 24,
     mat: 0,
     slot: SLOT.SLEEVE,
     mod: (i, th, r) => 1 + amp(r.c[2]) * fold(th, r.c[2]),
     // Valleys sit in shadow; the underside of the arm is darker still.
-    shade: (i, th, r) => (0.72 + 0.4 * fold(th, r.c[2])) * (0.9 + 0.1 * Math.sin(th)),
+    shade: (i, th, r) => (0.66 + 0.5 * fold(th, r.c[2])) * (0.9 + 0.1 * Math.sin(th)),
     slotAt: (i, th, r) => (r.c[2] > 0.4 && r.c[2] < 0.47 ? SLOT.ARMBAND : SLOT.SLEEVE),
   });
   // Cuff adjustment strap on the thumb-side back of the wrist.

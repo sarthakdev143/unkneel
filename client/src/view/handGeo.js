@@ -1,5 +1,6 @@
 // Geometry of one first-person arm (the canonical RIGHT arm; the left one is
-// its mirror image): a gloved hand with a shaped palm, moulded knuckle guard,
+// its mirror image; material 0 = woven cloth, 1 = the glove's synthetic leather
+// and its moulded parts): a gloved hand with a shaped palm, moulded knuckle guard,
 // four three-jointed fingers and a thumb, a glove cuff with its closure tab,
 // and a combat-shirt sleeve with a hemmed cuff and fabric folds.
 //
@@ -122,7 +123,7 @@ function palm(lb) {
   });
   lb.loft(rings, {
     segs: 26,
-    mat: 0,
+    mat: 1,
     slot: SLOT.GLOVE,
     cap1: 'dome',
     capLen1: 0.006,
@@ -194,7 +195,7 @@ function finger(lb, f) {
   const rings = rows.map(([s, r, b, shade]) => ring(along(f.m, d, s), axes, r, r * 0.9, 2.25, b, shade));
   lb.loft(rings, {
     segs: 12,
-    mat: 0,
+    mat: 1,
     slot: SLOT.GLOVE,
     cap1: 'dome',
     capLen1: r3 * 0.95,
@@ -239,7 +240,7 @@ function thumb(lb) {
   const rings = rows.map(([s, rx, ry, b, shade]) => ring(along(THUMB.at, d, s), axes, rx, ry, 2.3, b, shade));
   lb.loft(rings, {
     segs: 16,
-    mat: 0,
+    mat: 1,
     slot: SLOT.GLOVE,
     cap1: 'dome',
     capLen1: 0.0098,
@@ -281,7 +282,7 @@ function web(lb) {
   });
   lb.loft(rings, {
     segs: 12,
-    mat: 0,
+    mat: 1,
     slot: SLOT.GLOVE,
     cap0: 'dome',
     cap1: 'dome',

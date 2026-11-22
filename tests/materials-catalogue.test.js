@@ -457,6 +457,8 @@ test('texture memory at 1024 stays inside the 120 MB budget with everything load
   }
   // Five detail packs (RG normal + RGBA mask at 512), the leaf card and the macro noise.
   bytes += (5 * 512 * 512 * 6 + 512 * 512 * 4 + 256 * 256 * 4) * mip;
+  // The close-range detail textures at their high-preset size (materials/detail.js): three RGBA 256s.
+  bytes += 3 * 256 * 256 * 4 * mip;
   assert.ok(bytes < 120 * 1048576, `all 20 surfaces and every finish: ${(bytes / 1048576).toFixed(1)} MB (CONTRACT 9.5 allows 120)`);
   // The estimate above is what a generated record really reports.
   const rec = m.dev.surface('sand');
