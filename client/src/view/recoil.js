@@ -15,6 +15,11 @@ const K_ROT = 210;
 const C_ROT = 19;
 const K_ROLL = 250;
 const C_ROLL = 15;
+/**
+ * What is left of each impulse at full ADS (the aim feel's `gunAds`, shared/aimFeel.js): Classic's,
+ * the default. Steady keeps the kick back and cuts the rise, yaw and roll by about 40%.
+ */
+const ADS_SHARES = Object.freeze({ back: 0.72, hop: 0.4, rise: 0.36, side: 0.36, roll: 0.55 });
 
 export function createRecoil() {
   const back = spring();
@@ -48,8 +53,9 @@ export function createRecoil() {
      * @param {{back: number, rise: number, side: number, roll: number, stiff: number}} kick
      * @param {{seq: number, burstIndex: number}} shot
      * @param {number} ads 0..1
+     * @param {{back: number, hop: number, rise: number, side: number, roll: number}} [shares] at full ADS (AimFeel.gunAds)
      */
-    fire(def, kick, shot, ads) {
+    fire(def, kick, shot, ads, shares = ADS_SHARES) {
       stiff = kick.stiff;
       const wPos = Math.sqrt(K_POS) * stiff;
       const wRot = Math.sqrt(K_ROT) * stiff;
@@ -61,11 +67,12 @@ export function createRecoil() {
       // The first rounds of a burst climb hardest, exactly like the aim does.
       const climb = def.recoil.climb;
       const rise = climb.length ? climb[Math.min(shot.burstIndex, climb.length - 1)] : 1;
-      back.v += kick.back * wPos * IMPULSE * lerp(1, 0.72, ads);
-      hop.v += kick.back * 0.3 * wPos * IMPULSE * lerp(1, 0.4, ads);
-      pitch.v += kick.rise * DEG * wRot * IMPULSE * rise * (0.85 + 0.3 * r1) * lerp(1, 0.36, ads);
-      yaw.v += kick.side * DEG * wRot * IMPULSE * (side * 1.4 + r2 * 0.5) * lerp(1, 0.36, ads);
-      roll.v += kick.roll * DEG * wRoll * IMPULSE * (side * 1.2 + r2 * 0.9) * lerp(1, 0.55, ads);
+      const s = shares || ADS_SHARES;
+      back.v += kick.back * wPos * IMPULSE * lerp(1, s.back, ads);
+      hop.v += kick.back * 0.3 * wPos * IMPULSE * lerp(1, s.hop, ads);
+      pitch.v += kick.rise * DEG * wRot * IMPULSE * rise * (0.85 + 0.3 * r1) * lerp(1, s.rise, ads);
+      yaw.v += kick.side * DEG * wRot * IMPULSE * (side * 1.4 + r2 * 0.5) * lerp(1, s.side, ads);
+      roll.v += kick.roll * DEG * wRoll * IMPULSE * (side * 1.2 + r2 * 0.9) * lerp(1, s.roll, ads);
       out.shotAge = 0;
     },
 

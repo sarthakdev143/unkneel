@@ -107,7 +107,13 @@ function mockGame() {
 function harness({ params = {}, settings = {} } = {}) {
   const dom = createFakeDom();
   globalThis.document = dom.document;
-  globalThis.window = { innerWidth: 1280, innerHeight: 720, devicePixelRatio: 1 };
+  /** Window key listeners (the F8 aim feel key); `api.key(code)` dispatches to them. */
+  const keyListeners = new Set();
+  globalThis.window = {
+    innerWidth: 1280, innerHeight: 720, devicePixelRatio: 1,
+    addEventListener: (type, fn) => type === 'keydown' && keyListeners.add(fn),
+    removeEventListener: (type, fn) => type === 'keydown' && keyListeners.delete(fn),
+  };
   const events = createEventBus();
   const errors = [];
   const commands = {};
@@ -126,7 +132,14 @@ function harness({ params = {}, settings = {} } = {}) {
     dom: { hud: layer, canvas: { clientWidth: 1280, clientHeight: 720 } },
     app: { getState: () => env.appState },
     input: { getMode: () => env.mode, isPointerLocked: () => true },
-    settings: { get: (key) => values[key] },
+    settings: {
+      get: (key) => values[key],
+      set(key, value) {
+        const prev = values[key];
+        values[key] = value;
+        events.emit(EV.SETTINGS_CHANGED, { key, value, prev });
+      },
+    },
     net: { getPing: () => 31 },
     shell: { getPanel: () => env.panel },
     viewmodel: { getSway: (out) => (env.sway ? Object.assign(out, env.sway) : out) },
@@ -139,6 +152,13 @@ function harness({ params = {}, settings = {} } = {}) {
   const api = {
     dom, ctx, events, game, hud, env, values, errors, emitted, commands, root, layer,
     emit: (name, payload) => events.emit(name, payload),
+    /** A keydown on the window: returns the event (defaultPrevented says whether it was taken). */
+    key(code, extra = {}) {
+      const e = { code, repeat: false, defaultPrevented: false, preventDefault() { e.defaultPrevented = true; }, ...extra };
+      for (const fn of keyListeners) fn(e);
+      return e;
+    },
+    keyListeners,
     /** Run `n` frames of `ms` each. */
     frames(n = 1, ms = 16) {
       for (let i = 0; i < n; i++) {
@@ -1242,6 +1262,57 @@ test('scope: a blink hides the swap from rifle to lens', opts, () => {
   assert.equal(at(0.25), '0.45');
   assert.equal(at(0.5), '0.9');
   assert.equal(at(1), '0');
+  h.ok();
+});
+
+test('scope: the Steady aim feel has no blink; its body and the top step aside at twice the overlay', opts, () => {
+  const h = harness();
+  const blink = h.el('hud-scope__blink');
+  const body = h.el('hud-scope__body');
+  const top = h.el('hud-top');
+  const at = (amount) => {
+    h.game.scope = amount;
+    h.frames(1);
+    return [body.style.opacity, blink.style.opacity, top.style.opacity];
+  };
+  assert.deepEqual(at(0.25), ['0.25', '0.45', '0.75'], 'Classic: the overlay itself, and the blink');
+  h.ctx.settings.set('aimFeel', 'steady');
+  assert.deepEqual(at(0.25), ['0.5', '0', '0.5'], 'Steady, applied at once');
+  assert.deepEqual(at(0.5), ['1', '0', '0'], 'opaque by overlay 0.5, where the rifle hides');
+  assert.deepEqual(at(0.9), ['1', '0', '0']);
+  h.ctx.settings.set('aimFeel', 'classic');
+  assert.deepEqual(at(0.5), ['0.5', '0.9', '0.5'], 'and back');
+  h.ok();
+});
+
+test('aim feel: F8 in a match flips it, and the status line says which feel is on', opts, () => {
+  const h = harness();
+  const line = () => (h.has('hud-status', 'is-on') ? h.text('hud-status__title') : '');
+  assert.equal(h.keyListeners.size, 1, 'one window listener');
+  const e = h.key('F8');
+  assert.equal(h.values.aimFeel, 'steady', 'Classic (unset) flips to Steady');
+  assert.equal(e.defaultPrevented, true, 'the key is taken');
+  h.frames(1);
+  assert.equal(line(), 'Aim feel: Steady');
+  h.key('F8');
+  h.frames(1);
+  assert.equal(h.values.aimFeel, 'classic');
+  assert.equal(line(), 'Aim feel: Classic', 'newer news of the same kind replaces the line');
+  // Held down, typed into a field, behind a panel or out of a match: nothing.
+  h.key('F8', { repeat: true });
+  assert.equal(h.values.aimFeel, 'classic', 'a held key does not flip again');
+  h.key('F7');
+  assert.equal(h.values.aimFeel, 'classic');
+  h.env.mode = 'ui';
+  assert.equal(h.key('F8').defaultPrevented, false);
+  assert.equal(h.values.aimFeel, 'classic', 'not while a panel or chat has the keys');
+  h.env.mode = 'game';
+  h.env.appState = 'menu';
+  h.frames(1);
+  h.key('F8');
+  assert.equal(h.values.aimFeel, 'classic', 'not outside a match');
+  h.hud.dispose();
+  assert.equal(h.keyListeners.size, 0, 'dispose lets go of the key');
   h.ok();
 });
 

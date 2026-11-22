@@ -11,6 +11,7 @@ import { isHardLanding } from '../../../shared/ballistics.js';
 import { SURFACE_IDS } from '../../../shared/materials.js';
 import { createRayHit } from '../../../shared/sim/world.js';
 import { hudScaleFor, hudSizeScale, nameTagAngle } from '../../../shared/hudSize.js';
+import { aimFeel } from '../../../shared/aimFeel.js';
 
 const EVENT_RANGE = 40;
 /** Beyond this the animation runs every other frame. */
@@ -47,11 +48,12 @@ const HALF_DEG = Math.PI / 360;
 /**
  * The magnification of a raised scope lens over the world it sits in, by how far it is up
  * (getScopeOverlay: 0 at the hip, 1 fully up): tan(fov / 2) / tan(scopeFov / 2) blended from 1.
- * Name tags divide their size by it (nameTags.js `zoom`). 1 without a lens.
- * @param {any} game
+ * Name tags divide their size by it (nameTags.js `zoom`). 1 without a lens. `gain`: the aim feel's
+ * scopeGain (shared/aimFeel.js), so the blend follows the lens as it is drawn (Steady: twice the overlay).
+ * @param {any} game @param {number} [gain]
  */
-export function lensZoom(game) {
-  const up = game.getScopeOverlay?.() || 0;
+export function lensZoom(game, gain = 1) {
+  const up = (game.getScopeOverlay?.() || 0) * gain;
   if (!(up > 0)) return 1;
   const view = game.getLocalView?.();
   const fov = view?.fov;
@@ -227,7 +229,7 @@ export function createRemotePlayers(env) {
     const cam = ctx.engine.camera?.position;
     const target = game.getCrosshairTarget?.() || null;
     const targetId = target ? target.id : 0;
-    const tagZoom = lensZoom(game);
+    const tagZoom = lensZoom(game, aimFeel(ctx.settings?.get?.('aimFeel')).scopeGain);
     // One readable size on screen, scaled with the HUD (polish 1): the angle for this frame's FOV.
     const tagAngle = nameTagAngle(viewH, ctx.engine.camera?.fov || 70, hudScaleFor(viewW, viewH) * hudSizeScale(ctx.settings?.get?.('hudSize')));
     for (let i = 0; i < views.length; i++) {

@@ -14,7 +14,7 @@ import { encodeInput } from '../../../shared/protocol.js';
 import { WEAPONS } from '../../../shared/weapons.js';
 import { recoilKick, verticalFov, adsFov } from '../../../shared/ballistics.js';
 import { eyeHeight, leanOffset } from '../../../shared/pose.js';
-import { scopeOverlayAmount } from '../../../shared/scope.js';
+import { scopeOverlayFor, scopeAlpha } from '../../../shared/aimFeel.js';
 import { createPrediction, RECONCILE } from './prediction.js';
 import { createAim, lookScale, recoveryDelay } from './aim.js';
 import { clipShotOnPlayers, createClipResults } from './tracerClip.js';
@@ -183,8 +183,10 @@ export function createLocalPlayer(g) {
     // Taken afresh: a zoom step chosen since the last frame applies to this look.
     aimFov = aimFovAt(ads);
     const def = aimDef();
-    // A scope gun's world stays at the hip FOV until the lens fades in, so the mouse follows the lens, not the ADS progress.
-    const blend = def.scopeOverlay ? scopeOverlayAmount(def, ads) : ads;
+    // A scope gun's world stays at the hip FOV until the lens fades in, so the mouse follows the lens
+    // as it is drawn (the aim feel's), not the ADS progress.
+    const feel = g.feel();
+    const blend = def.scopeOverlay ? scopeAlpha(scopeOverlayFor(def, ads, feel), feel) : ads;
     const scale = lookScale(settings.get('sensitivity'), settings.get('adsSensitivity'), hipFov(), aimFov, blend);
     aim.look(look.dx, look.dy, scale, !!settings.get('invertY'));
     aim.update(dt, def.recoil.recovery, recoveryDelay(def.fireInterval));
@@ -202,6 +204,8 @@ export function createLocalPlayer(g) {
       const def = WEAPONS[out.shot.weapon];
       recoilKick(kick, def, out.shot.burstIndex, out.shot.seed, cur.adsProgress, cur.crouched);
       aim.kick(kick.pitch, kick.yaw);
+      // Drawn only: the aim feel shapes the camera's punch, never the kick above.
+      g.rig.feel.setAimFeel(g.feel());
       g.rig.feel.onShot(def.recoil.punch, cur.adsProgress, out.shot.seed, def.fireInterval);
     }
     if (out.landed) g.rig.feel.onLand(out.landSpeed);

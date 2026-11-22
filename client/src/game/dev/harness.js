@@ -402,13 +402,15 @@ export function createLink({ server, playerId, up = 0, down = 0, jitter = null }
  * @param {(i: number) => number} [opts.jitter]
  * @param {Array<{id:number, team:number, name?:string, spawn?:any}>} [opts.others] puppets, spawned with the client
  * @param {number} [opts.settleFrames] frames run after the spawn before returning
+ * @param {any} [opts.loadout] the human's loadout (default DEFAULT_LOADOUT)
+ * @param {object} [opts.settings] overrides for the fake ctx's settings values
  */
-export function connectClient({ createGame, world, mapDef, up = 0, down = 0, jitter = null, others = [{ id: 2, team: TEAM.BRAVO, name: 'Rook' }], settleFrames = 90 }) {
+export function connectClient({ createGame, world, mapDef, up = 0, down = 0, jitter = null, others = [{ id: 2, team: TEAM.BRAVO, name: 'Rook' }], settleFrames = 90, loadout = DEFAULT_LOADOUT, settings = undefined }) {
   const server = createMiniServer({ world, mapDef });
-  server.addPlayer(1, { human: true, name: 'Tester', team: TEAM.ALPHA });
+  server.addPlayer(1, { human: true, name: 'Tester', team: TEAM.ALPHA, loadout });
   for (const o of others) server.addPlayer(o.id, { team: o.team, name: o.name || `P${o.id}`, spawn: o.spawn || null });
   const link = createLink({ server, playerId: 1, up, down, jitter });
-  const h = createFakeCtx({ net: link.net });
+  const h = createFakeCtx({ net: link.net, settings });
   const game = createGame();
   h.ctx.game = game;
   game.init(h.ctx);

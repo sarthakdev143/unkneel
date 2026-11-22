@@ -3,9 +3,12 @@
 // translucent veil outside the lens, a housing ring on its edge, the reticle, an inner vignette
 // and the zoom readout. The reticle, veil and ring never move (rounds leave along the view axis);
 // only the vignette follows the weapon's cosmetic sway, so the eye-box shadow drifts like a real
-// one. Body opacity = getScopeOverlay(); a blink at mid scope-in hides the rifle -> lens swap.
+// one. Body opacity = getScopeOverlay(); a blink at mid scope-in hides the rifle -> lens swap. The
+// Steady aim feel (shared/aimFeel.js) has no blink: its body is up at twice the overlay, opaque
+// before the rifle hides.
 
 import { SCOPE_LENS, SCOPE_SURROUND } from '../../../../shared/scope.js';
+import { scopeBlink } from '../../../../shared/aimFeel.js';
 import { EV } from '../../../../shared/events.js';
 import { leanRoll } from '../../../../shared/pose.js';
 import { h, svg, flag, opacityCell, textCell, strCache, translateX, translateY } from './util.js';
@@ -104,9 +107,10 @@ export function createScope(hud) {
     update(S) {
       const amount = S.scope;
       setOn(amount > 0);
-      setBody(amount);
-      // Peaks at 0.9 at overlay 0.5, where the viewmodel hides its rig.
-      setBlink(amount > 0 && amount < 1 ? 0.9 * (1 - Math.abs(2 * amount - 1)) : 0);
+      // The body as strongly as the lens is drawn (S.lens: the overlay itself in Classic).
+      setBody(S.lens === undefined ? amount : S.lens);
+      // Classic: peaks at 0.9 at overlay 0.5, where the viewmodel hides its rig. Steady: none.
+      setBlink(scopeBlink(amount, S.feel));
       const zoom = amount > 0 ? S.game.getScopeZoom?.() || 0 : 0;
       if (amount > 0 && (prevScope <= 0 || zoom !== prevZoom)) readoutAge = 0;
       prevScope = amount;

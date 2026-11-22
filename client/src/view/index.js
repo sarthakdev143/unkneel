@@ -20,6 +20,7 @@ import { EV } from '../../../shared/events.js';
 import { HIT_KIND } from '../../../shared/constants.js';
 import { WEAPONS, meleeParams } from '../../../shared/weapons.js';
 import { gunGameWeapon, rungOfWeapon } from '../../../shared/gungame.js';
+import { aimFeel } from '../../../shared/aimFeel.js';
 import { createArms, RIGHT, LEFT } from './arms.js';
 import { createWeaponRig } from './weaponRig.js';
 import { createSample, sampleState, ACT } from './sample.js';
@@ -641,7 +642,8 @@ export function createViewmodel() {
       });
       on(EV.LOCAL_FIRE, (shot) => {
         const w = rigs.get(shot.weaponId);
-        if (w) recoil.fire(w.def, w.tune.kick, shot, S.ads);
+        // The aim feel decides how much the gun bounces on the sights (Steady: about 40% less).
+        if (w) recoil.fire(w.def, w.tune.kick, shot, S.ads, aimFeel(ctx.settings?.get?.('aimFeel')).gunAds);
       });
       on(EV.LOCAL_DRY_FIRE, () => recoil.dry());
       on(EV.JUMP, (p) => {

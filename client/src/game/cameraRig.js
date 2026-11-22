@@ -6,7 +6,7 @@
 import { RAY, SOLID, PITCH_LIMIT } from '../../../shared/constants.js';
 import { lerp, clamp, smoothstep, dampAngle, damp, wrapAngle, yawFromDir, pitchFromDir, forwardFromYaw } from '../../../shared/math.js';
 import { verticalFov } from '../../../shared/ballistics.js';
-import { scopeOverlayAmount } from '../../../shared/scope.js';
+import { aimFeel, scopeOverlayFor, scopeAlpha } from '../../../shared/aimFeel.js';
 import { WEAPONS } from '../../../shared/weapons.js';
 import { createRayHit } from '../../../shared/sim/world.js';
 import { leanRoll } from '../../../shared/pose.js';
@@ -100,6 +100,9 @@ export function createCameraRig(g) {
     feelIn.sliding = v.sliding;
     feelIn.crouchT = v.crouchT;
     feelIn.ads = v.adsProgress;
+    // The player's aim feel, every frame: a change in Settings or by F8 applies to the next shot.
+    const look = aimFeel(ctx.settings?.get?.('aimFeel'));
+    feel.setAimFeel(look);
     const f = feel.update(dt, frame.time, feelIn);
     const cos = Math.cos(v.yaw);
     const sin = Math.sin(v.yaw);
@@ -120,7 +123,8 @@ export function createCameraRig(g) {
     v.scopeFov = r.aimFov * f.fovMul;
     // The scope picture is the engine's lens pass, armed for this frame only: no other camera
     // mode arms it, so leaving the scope any way at all (death, a switch, the free camera) ends it.
-    const amount = v.alive ? scopeOverlayAmount(WEAPONS[v.weaponId], v.adsProgress) : 0;
+    // Its strength is the aim feel's: the overlay itself in Classic, twice it (opaque from 0.5) in Steady.
+    const amount = v.alive ? scopeAlpha(scopeOverlayFor(WEAPONS[v.weaponId], v.adsProgress, look), look) : 0;
     if (amount > 0) ctx.engine?.setScopeLens?.(amount, v.scopeFov);
   }
 
