@@ -35,6 +35,8 @@ export const VIEW_PROBE = Object.freeze({
   /** Share of the sun's own colour in the band, the key and the ground (the rest is the sky's hue): a
    *  touch, so a dusk map warms the gun without turning a black receiver brown. */
   warmth: 0.15,
+  /** Saturation kept of the sky's and the sun's hues: a black gun stays black under a blue noon or an orange dusk. */
+  saturation: 0.55,
 });
 
 /** Camera-space direction of the key (above, ahead and to the left of the eye). */
@@ -59,9 +61,11 @@ export function viewProbeLevels(irradiance, irradianceRgb, sunRgb) {
     const l = luminance(c);
     return l > 1e-6 ? c.map((v) => v / l) : [1, 1, 1];
   };
-  const sky = hue(irradianceRgb);
-  const sun = hue(sunRgb);
   const P = VIEW_PROBE;
+  // Toward grey at the same luminance (a hue has luminance 1, so grey is 1, 1, 1).
+  const muted = (c) => c.map((v) => 1 + (v - 1) * P.saturation);
+  const sky = muted(hue(irradianceRgb));
+  const sun = muted(hue(sunRgb));
   const warm = sky.map((v, i) => v * (1 - P.warmth) + sun[i] * P.warmth);
   const scale = (c, k) => c.map((v) => v * mean * k);
   // The ground is the sky's light thrown back by a sunlit floor: a little warmer than the sky.

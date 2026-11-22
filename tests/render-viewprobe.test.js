@@ -24,6 +24,12 @@ test('view probe: levels are the lighting sky\'s mean radiance shaped by the stu
 test('view probe: the sky keeps its hue, the ground and the key lean to the sun\'s', () => {
   const L = viewProbeLevels(5, [0.6, 0.74, 1], [1, 0.6, 0.3]);
   assert.ok(L.zenith[2] > L.zenith[0], 'a blue sky stays blue');
+  // but muted: a black gun is not painted blue at noon or orange at dusk.
+  const sat = (c) => (Math.max(...c) - Math.min(...c)) / Math.max(...c);
+  const skyHue = [0.6, 0.74, 1];
+  assert.ok(sat(L.zenith) < 0.75 * sat(skyHue), `the studio sky is less saturated than the lighting sky (${sat(L.zenith).toFixed(2)})`);
+  const dusk = viewProbeLevels(5, [1, 0.7, 0.5], [1, 0.45, 0.15]);
+  assert.ok(sat(dusk.key) < 0.75 * sat([1, 0.45, 0.15]), 'and the key less than a dusk sun');
   assert.ok(L.key[0] / L.key[2] > L.zenith[0] / L.zenith[2], 'the key is warmer than the sky');
   assert.ok(L.groundNear[0] / L.groundNear[2] > L.zenith[0] / L.zenith[2], 'the ground under a low orange sun is warmer than the sky');
   assert.ok(L.groundNear[0] / L.groundNear[2] > L.key[0] / L.key[2], 'and warmer than the key (it is lit by the sun)');
