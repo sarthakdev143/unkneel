@@ -191,6 +191,33 @@ export function createLightPool(scene, viewScene) {
     mirrorStatic(viewStatics[1], b);
   }
 
+  /**
+   * Which pool lights a preset's counts leave in the scenes (setLimits' rule), without touching
+   * them: the light set a preset's programs are compiled for, ahead of the change (CONTRACT 9.4).
+   * @returns {Map<THREE.Light, boolean>}
+   */
+  function visibilityFor(staticLights, dynamicLights, viewLite = false) {
+    const s = Math.max(0, Math.min(MAP_ACTIVE_LIGHTS, staticLights | 0));
+    const d = Math.max(1, Math.min(DYNAMIC_LIGHTS, dynamicLights | 0));
+    const shown = new Map();
+    // Slots above the limit leave the scene altogether (visible = false):
+    // three then compiles the light loop for the lights that are really in
+    // use instead of evaluating dark ones for every pixel. This recompiles
+    // once per quality change, never during play. With 3 or fewer spot
+    // lights (low: 2 static + 1 dynamic) the shaders also take their lite
+    // path (shaderPatches.js: NUM_SPOT_LIGHTS < 4).
+    statics.forEach((slot, i) => shown.set(slot.light, i < s));
+    dynamics.forEach((dyn, i) => shown.set(dyn.light, i < d));
+    // The first-person scene keeps all of its mirrors (unused ones sit at
+    // intensity 0): it stays above the lite threshold, so the weapon in hand
+    // gets its full finish. It covers a large part of the screen, but only
+    // one object's worth of draw calls. With `viewLite` it keeps the preset's
+    // counts instead (low: 1 static + 1 dynamic mirror, the lite path).
+    dynamics.forEach((dyn, i) => shown.set(dyn.mirror, !viewLite || i < d));
+    viewStatics.forEach((light, i) => shown.set(light, !viewLite || i < s));
+    return shown;
+  }
+
   return {
     statics,
     dynamics,
@@ -244,6 +271,8 @@ export function createLightPool(scene, viewScene) {
       placeFlash(pick.mirror, x, y, z, colorHex, range, pick.peak);
     },
 
+    visibilityFor,
+
     /**
      * Live counts from QualityParams (the pool sizes themselves never change). `viewLite`
      * (DETAIL.viewLite): the first-person scene drops the dynamic mirrors above the limit too.
@@ -256,25 +285,8 @@ export function createLightPool(scene, viewScene) {
         dynamics[i].light.intensity = 0;
         dynamics[i].mirror.intensity = 0;
       }
-      // Slots above the limit leave the scene altogether (visible = false):
-      // three then compiles the light loop for the lights that are really in
-      // use instead of evaluating dark ones for every pixel. This recompiles
-      // once per quality change, never during play. With 3 or fewer spot
-      // lights (low: 2 static + 1 dynamic) the shaders also take their lite
-      // path (shaderPatches.js: NUM_SPOT_LIGHTS < 4).
-      for (let i = 0; i < statics.length; i++) {
-        const on = i < staticLimit;
-        if (!on) release(statics[i]);
-        statics[i].light.visible = on;
-      }
-      for (let i = 0; i < dynamics.length; i++) dynamics[i].light.visible = i < dynamicLimit;
-      // The first-person scene keeps all of its mirrors (unused ones sit at
-      // intensity 0): it stays above the lite threshold, so the weapon in hand
-      // gets its full finish. It covers a large part of the screen, but only
-      // one object's worth of draw calls. With `viewLite` it keeps the preset's
-      // counts instead (low: 1 static + 1 dynamic mirror, the lite path).
-      for (let i = 0; i < dynamics.length; i++) dynamics[i].mirror.visible = !viewLite || i < dynamicLimit;
-      for (let i = 0; i < viewStatics.length; i++) viewStatics[i].visible = !viewLite || i < staticLimit;
+      for (let i = staticLimit; i < statics.length; i++) release(statics[i]);
+      for (const [light, on] of visibilityFor(staticLimit, dynamicLimit, viewLite)) light.visible = on;
       rankIn = 0;
     },
 

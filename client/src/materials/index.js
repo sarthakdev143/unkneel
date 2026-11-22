@@ -296,6 +296,35 @@ export function createMaterials(options = {}) {
     }
   }
 
+  /**
+   * The engine compiles a preset's programs before it goes in (CONTRACT 9.4: addPresetHook): around
+   * each of those compiles the camo materials take the shader that preset gives them (the bake on
+   * low, the procedural pattern above it), then go back. Only the program key changes: three reads
+   * the features when it builds a program, so nothing is marked for update and the frame in between
+   * draws exactly what it drew before.
+   */
+  /** @type {any[] | null} */
+  let staged = null;
+  const presetHook = {
+    enter(preset) {
+      const low = preset === 'low';
+      if (low === camoLow) return;
+      staged = [];
+      for (const mat of cache.values()) {
+        const features = mat.blFeatures;
+        if (!features?.camo || !features.triplanar) continue;
+        if (low) attachCamoBake(mat);
+        features.camoLite = low;
+        staged.push(mat);
+      }
+    },
+    exit() {
+      if (!staged) return;
+      for (const mat of staged) mat.blFeatures.camoLite = camoLow;
+      staged = null;
+    },
+  };
+
   function readPreset() {
     try {
       return ctx?.engine?.getQuality?.()?.preset || 'high';
@@ -310,16 +339,39 @@ export function createMaterials(options = {}) {
     applyCamoPreset(typeof payload?.preset === 'string' ? payload.preset : readPreset());
   }
 
+  /**
+   * A texture's anisotropy reaches the GPU only with its pixels: three uploads the texture again. All
+   * of them in the next frame cost 120-350 ms on an Intel HD 4000, so they go one per scheduler step
+   * (time-sliced, CONTRACT 9.5), each uploaded on the spot so no frame draws a stale one half-done.
+   * The textures and the value are read when the job runs: a later change queued behind it wins.
+   */
   function applyAnisotropy() {
-    const value = anisotropy();
-    const touch = (tex) => {
-      if (tex && tex.image && tex.image.width > 1 && tex.anisotropy !== value) {
+    const renderer = ctx?.engine?.renderer;
+    const stale = (value) => {
+      const out = [];
+      const touch = (tex) => {
+        if (tex && tex.image && tex.image.width > 1 && tex.anisotropy !== value) out.push(tex);
+      };
+      for (const rec of surfaces.records.values()) if (rec.textures) Object.values(rec.textures).forEach(touch);
+      for (const rec of finishes.packs.values()) if (rec.textures) Object.values(rec.textures).forEach(touch);
+      return out;
+    };
+    function* run() {
+      const value = anisotropy();
+      for (const tex of stale(value)) {
         tex.anisotropy = value;
         tex.needsUpdate = true;
+        if (renderer && typeof renderer.initTexture === 'function') {
+          try {
+            renderer.initTexture(tex);
+          } catch {
+            // the first draw uploads it instead
+          }
+          yield;
+        }
       }
-    };
-    for (const rec of surfaces.records.values()) if (rec.textures) Object.values(rec.textures).forEach(touch);
-    for (const rec of finishes.packs.values()) if (rec.textures) Object.values(rec.textures).forEach(touch);
+    }
+    scheduler.run(createJob('anisotropy', run())).catch((err) => report('materials: anisotropy', err));
   }
 
   function stats() {
@@ -352,6 +404,8 @@ export function createMaterials(options = {}) {
       await surfaces.loadDefs();
       camoLow = readPreset() === 'low';
       if (ctx?.events?.on) subscriptions.push(ctx.events.on(EV.QUALITY_CHANGED, onQuality));
+      const offHook = ctx?.engine?.addPresetHook?.(presetHook);
+      if (offHook) subscriptions.push(offHook);
       ctx?.debug?.registerCommand?.('materials.stats', stats);
     },
     getMaterial,

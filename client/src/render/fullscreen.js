@@ -42,6 +42,28 @@ export function createFullscreen(renderer) {
   mesh.frustumCulled = false;
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
+  /** One full-screen mesh per material, in a group that is never drawn: what three compiles. */
+  function holder(materials) {
+    const group = new THREE.Group();
+    for (const material of materials) {
+      const m = new THREE.Mesh(geometry, material);
+      m.frustumCulled = false;
+      group.add(m);
+    }
+    return group;
+  }
+
+  /** The program differs between the canvas and a render target: compile for the one drawn to. */
+  function withTarget(target, fn) {
+    const previous = renderer.getRenderTarget();
+    renderer.setRenderTarget(target);
+    try {
+      return fn();
+    } finally {
+      renderer.setRenderTarget(previous);
+    }
+  }
+
   return {
     geometry,
     camera,
@@ -62,22 +84,22 @@ export function createFullscreen(renderer) {
      * @returns {Promise<void>}
      */
     compile(materials, target) {
-      const group = new THREE.Group();
-      for (const material of materials) {
-        const m = new THREE.Mesh(geometry, material);
-        m.frustumCulled = false;
-        group.add(m);
-      }
-      const previous = renderer.getRenderTarget();
-      renderer.setRenderTarget(target);
       let pending;
       try {
-        pending = renderer.compileAsync(group, camera);
+        pending = withTarget(target, () => renderer.compileAsync(holder(materials), camera));
       } catch (err) {
         pending = Promise.reject(err);
       }
-      renderer.setRenderTarget(previous);
       return pending.then(() => {}, () => {});
+    },
+    /**
+     * As compile, but only the synchronous part: the programs are made now and not waited for (a
+     * unit of the engine's program queue, programQueue.js).
+     * @param {THREE.Material[]} materials
+     * @param {THREE.WebGLRenderTarget|null} target
+     */
+    compileNow(materials, target) {
+      withTarget(target, () => renderer.compile(holder(materials), camera));
     },
     dispose() {
       geometry.dispose();

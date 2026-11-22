@@ -649,6 +649,20 @@
   display: flex;
   gap: calc(18 * var(--u));
 }
+/* The Quality row's state while a picked preset is prepared ("Preparing… 40%", then "Ready"):
+   before the options, quiet, nothing when there is nothing to say. */
+.sh-gentle__state {
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  font-variant-numeric: tabular-nums;
+  color: var(--g-ink-3);
+}
+.sh-gentle__state:empty {
+  display: none;
+}
 .sh-gentle__opt,
 .sh-gentle__act,
 .sh-gentle__code {

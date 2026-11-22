@@ -362,6 +362,24 @@ export function createScopeLens(renderer, sceneTarget) {
       return Promise.all([passes, depth.then(() => {}, () => {})]).then(() => {});
     },
 
+    /** One occluder mesh of each kind, with the depth material: what compileDepth compiles (never drawn). */
+    depthKinds,
+
+    /**
+     * The depth-first pass's programs for the light set of `lightScene` (a stand-in for the world
+     * under a preset not yet in force: render/index.js), compiled now and not waited for.
+     * @param {THREE.Scene} lightScene
+     */
+    compileDepth(lightScene) {
+      const previous = renderer.getRenderTarget();
+      try {
+        renderer.setRenderTarget(sceneTarget);
+        renderer.compile(depthKinds, camera, lightScene);
+      } finally {
+        renderer.setRenderTarget(previous);
+      }
+    },
+
     dispose() {
       target.dispose();
       for (const material of [composite, hole, edge, depthMaterial]) material.dispose();

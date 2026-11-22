@@ -11,6 +11,9 @@ import { COUNTED_MATCH_MIN_MS } from './accounts/rules.js';
  * @property {number} endedAt  server ms (Match.time) of the POST tick
  * @property {number} wallMs   the accounts wall clock at that tick: it picks the day and the challenge periods
  * @property {Array<{id: number, conn: any, identity: any, team: number, tally: import('../shared/types.js').MatchTally}>} players
+ * @property {boolean} rated  a matchmade match (Quick Play: the server chose its bots), whose counted players' hidden ratings move (6.7)
+ * @property {Array<{id: number, bot: string, kills: number, deaths: number, assists: number}>} lobby  everyone with a body at the
+ *   end, bots included (`bot`: its tier, '' for a person): what the ratings are worked out against
  */
 
 /** One key per person: a profile, else a guest id, else the socket. */
@@ -80,5 +83,10 @@ export function buildMatchReport(match, wallMs) {
     const p = match.players.get(pl.id);
     pl.tally.botsOnly = p && p.liveMs > 0 ? p.companyMs * 2 < p.liveMs : nobodyNow;
   }
-  return { matchId: match.matchId, endedAt: match.time, wallMs, players };
+  const lobby = [];
+  for (const p of match.players.values()) {
+    if (!p.hasEntity) continue;
+    lobby.push({ id: p.id, bot: p.room.isBot ? p.botDifficulty || 'regular' : '', kills: p.score.kills, deaths: p.score.deaths, assists: p.score.assists });
+  }
+  return { matchId: match.matchId, endedAt: match.time, wallMs, players, rated: !!match.matchmade, lobby };
 }

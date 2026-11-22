@@ -35,6 +35,7 @@ import { createDeathCard } from './deathCard.js';
 import { createScoreboard } from './scoreboard.js';
 import { createProgressToast } from './progressToast.js';
 import { createControlsCard } from './controlsCard.js';
+import { createGuidePrompt } from './guide.js';
 import { registerHudCommands } from './commands.js';
 import { createTouchControls } from '../../input/touchControls.js';
 
@@ -277,6 +278,7 @@ export function createHud() {
       add('scoreboard', createScoreboard);
       add('progressToast', createProgressToast);
       add('controlsCard', createControlsCard);
+      add('guide', createGuidePrompt);
       add('touchControls', createTouchControls);
 
       hud.on(EV.RESIZE, () => {
@@ -342,6 +344,8 @@ export function createHud() {
       setBehind(false);
       resetAll();
       sizeDirty = true;
+      // Behind the loading screen: the first hold of the scoreboard key only shows it.
+      named.scoreboard?.warm?.();
     },
     update,
     onMatchEnd() {

@@ -30,6 +30,7 @@ import { createCrosshairPreview } from './crosshairPreview.js';
 import { applyCrosshairCode, copyCrosshairCode } from './crosshairCode.js';
 import { weaponGlyph } from './glyphs.js';
 import { formatClock } from './model.js';
+import { createPresetState } from './presetState.js';
 
 const RESET_ARM_MS = 5000;
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -410,9 +411,31 @@ export function createSettingsPanel(ctx, shell) {
     return view;
   }
 
+  // The Quality row's state while a picked preset is prepared (presetState.js): before the options,
+  // in the control, so the options keep their place.
+  const prepState = h('span.sh-gentle__state', { 'aria-hidden': 'true' });
+  const prep = createPresetState();
+  const quality = () => {
+    try {
+      return ctx.engine?.getQuality?.() || null;
+    } catch {
+      return null;
+    }
+  };
+  /** Refresh the Quality row's state from the engine (every frame the page is open). */
+  function prepText() {
+    const text = prep.text(quality(), performance.now());
+    if (prepState.textContent !== text) prepState.textContent = text;
+  }
+  /** Leaving Settings while a preset is prepared: a word that it goes on, and that nothing waits for it. */
+  function presetNote() {
+    const q = quality();
+    if (q?.pending) shell.toast?.('The new graphics preset is still being prepared. It switches on by itself when ready.', 'info');
+  }
+
   function choiceRow(key, def, sub) {
     const opts = def.options.map((o, i) => h('span.sh-gentle__opt', { text: o.label, data: { pick: i, sound: 'toggle' } }));
-    const { el, reset } = rowShell(def, key, [h('span.sh-gentle__opts', null, opts)], { sub, sound: 'toggle' });
+    const { el, reset } = rowShell(def, key, [...(key === 'quality' ? [prepState] : []), h('span.sh-gentle__opts', null, opts)], { sub, sound: 'toggle' });
     el.setAttribute('role', 'radiogroup');
     let shown;
     return {
@@ -1028,6 +1051,7 @@ export function createSettingsPanel(ctx, shell) {
       prebuild();
     },
     hide() {
+      presetNote();
       endDrags();
       cancelPrebuild();
       page.ground.hide();
@@ -1037,6 +1061,7 @@ export function createSettingsPanel(ctx, shell) {
       keyList?.hide();
     },
     update() {
+      if (rows.quality) prepText();
       // Pad Y is read only while a pad is known to be there (no getGamepads() call every frame otherwise).
       if (devices.gamepad || ctx.input?.getDevice?.() === 'gamepad') pollPadReset();
       // In a match the HUD preview's clock follows the match, a few times a second.

@@ -11,12 +11,18 @@ import { serverNow } from './clock.js';
 import { SILENT_LOG } from './log.js';
 import { RequestBudget } from './limits.js';
 import { Room } from './room.js';
+import { pickMatch } from './accounts/rating.js';
 
 export const MAX_ROOMS = 64;
 /** Rooms one remote address may have open at once (addresses the server cannot tell apart are not counted). */
 export const MAX_ROOMS_PER_ADDRESS = 4;
 /** On a full server a lobby nobody has touched for this long makes way for a new room. */
 export const RECLAIM_QUIET_MS = 120000;
+/**
+ * Newcomers' guided matches running at once on the server (6.1): more newcomers play ordinary Quick
+ * Play meanwhile. A guided room's slot is free the moment its match ends.
+ */
+export const MAX_GUIDED_ROOMS = 2;
 const QUICK_PLAY_BOTS = 7;
 const PING_REFRESH_MS = 2000;
 const SLOW_TICK_MS = 500;
@@ -90,18 +96,24 @@ export class RoomManager {
    * May this connection open one more room? Checks the rooms its address
    * already has open, the creation rate and the room cap (on a full server an
    * abandoned lobby makes way); sends the error itself.
-   * @returns {boolean} false after an `error` was sent
+   * Guided rooms are counted apart (MAX_GUIDED_ROOMS for the whole server): they never use up an address's
+   * MAX_ROOMS_PER_ADDRESS, and opening one is not limited by it.
+   * @param {boolean} [quiet] a newcomer's guided room, which has a fallback (ordinary Quick Play): a refusal sends
+   *   nothing and counts no violation, and a full server is a refusal (no lobby is reclaimed for it)
+   * @returns {boolean} false after an `error` was sent (quiet: false, nothing sent)
    */
-  _mayCreate(conn) {
-    if (conn.ip) {
+  _mayCreate(conn, quiet = false) {
+    if (conn.ip && !quiet) {
       let open = 0;
-      for (const room of this.rooms.values()) if (room.ownerIp === conn.ip) open++;
+      for (const room of this.rooms.values()) if (room.ownerIp === conn.ip && !room.hostsGuided && !room.guidedNext) open++;
       if (open >= MAX_ROOMS_PER_ADDRESS) {
         conn.error(ERR.NOT_ALLOWED, `Your network already has ${MAX_ROOMS_PER_ADDRESS} rooms open on this server. Join one of them, or close one first.`);
         return false;
       }
     }
+    if (quiet && this.rooms.size >= MAX_ROOMS) return false;
     if (!this._creations.take(conn, this.now())) {
+      if (quiet) return false;
       conn.error(ERR.RATE_LIMIT, 'Too many rooms created. Wait a moment.');
       this._overBudget = true;
       return false;
@@ -129,6 +141,13 @@ export class RoomManager {
     if (!pick) return false;
     pick.evictAll('idle', 'the server is full and this lobby was the quietest');
     return true;
+  }
+
+  /** Guided matches running now (their rooms' match not over): at most MAX_GUIDED_ROOMS. */
+  _guidedRunning() {
+    let n = 0;
+    for (const room of this.rooms.values()) if (room.openMatch()?.guided) n++;
+    return n;
   }
 
   /** Join-attempt rate limit; sends the error itself. @returns {boolean} true when the attempt may go on */
@@ -171,20 +190,27 @@ export class RoomManager {
   }
 
   /**
-   * The public match Quick Play seats a player in: the one with the most humans playing it (players
-   * still on a summary in that room do not count) among those that are loading, in their pre-round
-   * or live and have a seat for this connection. Never a room in its lobby (it waits for a host) or
-   * on its summary (its match is over).
+   * The public match Quick Play seats a player in, among those that are loading, in their pre-round
+   * or live and have a seat for this connection: the one whose humans' average hidden rating is
+   * closest to this player's (in RATING.BAND steps), then the one with the most humans playing it
+   * (players still on a summary in that room do not count), then the oldest (rating.js pickMatch).
+   * With no rating known it is the most humans, as before. Never a room in its lobby (it waits for a
+   * host), on its summary (its match is over), or playing a newcomer's guided match. Nobody waits for
+   * a closer match: any seat is better than none.
    * @param {any} conn @param {Room|null} [skip] a room not to consider (the one being left)
    * @returns {Room|null}
    */
   _openPublicMatch(conn, skip = null) {
-    let best = null;
+    const rooms = [];
+    const candidates = [];
     for (const room of this.rooms.values()) {
-      if (room === skip || !room.settings.isPublic || !room.openMatch() || !room.hasHumanSlot() || room.joinError(conn)) continue;
-      if (!best || room.playingCount() > best.playingCount()) best = room;
+      const match = room.openMatch();
+      if (room === skip || !room.settings.isPublic || !match || match.guided || !room.hasHumanSlot() || room.joinError(conn)) continue;
+      rooms.push(room);
+      candidates.push({ avg: room.humanRating(), humans: room.playingCount() });
     }
-    return best;
+    const at = pickMatch(candidates, conn.skill ? conn.skill.rating : null);
+    return at >= 0 ? rooms[at] : null;
   }
 
   /**
@@ -205,6 +231,8 @@ export class RoomManager {
    * Quick Play: straight into a public match that is loading, in its pre-round or live and has a
    * seat; when there is none, a fresh public room with bots whose match starts at once. Either way
    * the first `roomState` the player gets already says `match`, then `matchStart` (no lobby).
+   * A profile the server knows is new (`conn.skill.matches` 0: no counted match yet) gets the guided
+   * first match instead: a fresh room of its own, recruit bots only (6.1).
    * @returns {Room|undefined}
    */
   quickPlay(conn, msg) {
@@ -212,6 +240,12 @@ export class RoomManager {
     const name = sanitizeName(msg.name);
     if (!name) return conn.error(ERR.NAME_INVALID);
     if (!this._mayJoin(conn)) return undefined;
+    if (conn.skill && conn.skill.matches === 0 && this._guidedRunning() < MAX_GUIDED_ROOMS) {
+      // Its own room when one can be opened; else (MAX_GUIDED_ROOMS running, the creation budget, a full
+      // server) an ordinary Quick Play: a running match, or a new ordinary room. Never stranded.
+      const guided = this._openQuickRoom(conn, name, msg.loadout, '', true);
+      if (guided !== null) return guided;
+    }
     const best = this._openPublicMatch(conn);
     if (best && best.addHuman(conn, name, msg.loadout)) return best;
     return this._openQuickRoom(conn, name, msg.loadout);
@@ -221,12 +255,15 @@ export class RoomManager {
    * A new public room with QUICK_PLAY_BOTS bots, its match started at once. A match that cannot
    * start leaves nobody seated: the room closes again and the player gets the error.
    * @param {string} [avoid] the map the player just played
-   * @returns {Room|undefined}
+   * @param {boolean} [guided] a new profile's guided first match: on the default map (the rotation is not used)
+   * @returns {Room|undefined|null} null: a guided room that could not be opened, nothing sent (the caller falls back)
    */
-  _openQuickRoom(conn, name, loadout, avoid = '') {
-    if (!this._mayCreate(conn)) return undefined;
-    const room = this._newRoom({ ...defaultRoomSettings(defaultMapId()), mapId: this._quickPlayMap(avoid), botCount: QUICK_PLAY_BOTS, isPublic: true });
+  _openQuickRoom(conn, name, loadout, avoid = '', guided = false) {
+    if (!this._mayCreate(conn, guided)) return guided ? null : undefined;
+    const mapId = guided ? defaultMapId() : this._quickPlayMap(avoid);
+    const room = this._newRoom({ ...defaultRoomSettings(defaultMapId()), mapId, botCount: QUICK_PLAY_BOTS, isPublic: true });
     room.quickPlay = true;
+    room.guidedNext = guided;
     room.ownerIp = conn.ip || '';
     this.log.info(`room ${room.code} opened by "${name}" through Quick Play (${this.rooms.size} open)`);
     const record = room.addHuman(conn, name, loadout, { starting: true });

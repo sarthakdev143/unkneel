@@ -356,6 +356,31 @@ test('light pools: constant light counts, nearest lights live, the oldest flash 
   for (const s of pool.statics) assert.equal(s.light.intensity, 0);
 });
 
+test('light pools: visibilityFor is the light set a preset shows, without touching the lights; setLimits applies the same rule', () => {
+  const scene = new THREE.Scene();
+  const viewScene = new THREE.Scene();
+  const pool = createLightPool(scene, viewScene);
+  const lightsOf = (root) => {
+    const out = [];
+    root.traverse((o) => o.isLight && out.push(o));
+    return out;
+  };
+  const shownCount = (map, root) => lightsOf(root).filter((l) => map.get(l)).length;
+  const before = [...lightsOf(scene), ...lightsOf(viewScene)].map((l) => l.visible);
+  const ultra = pool.visibilityFor(6, 3, false);
+  assert.equal(shownCount(ultra, scene), 9, 'ultra: 6 static + 3 dynamic');
+  assert.equal(shownCount(ultra, viewScene), 5, 'and every first-person mirror');
+  const low = pool.visibilityFor(1, 1, true);
+  assert.equal(shownCount(low, scene), 2, 'low: 1 + 1');
+  assert.equal(shownCount(low, viewScene), 2, 'the lite first-person layer keeps the preset\'s counts');
+  assert.equal(shownCount(pool.visibilityFor(4, 2, false), viewScene), 5, 'medium keeps all five mirrors');
+  assert.deepEqual([...lightsOf(scene), ...lightsOf(viewScene)].map((l) => l.visible), before, 'asking changes nothing');
+  for (const [counts, map] of [[[1, 1, true], low], [[6, 3, false], ultra]]) {
+    pool.setLimits(...counts);
+    for (const l of [...lightsOf(scene), ...lightsOf(viewScene)]) assert.equal(l.visible, map.get(l), `${l.name} under ${counts}`);
+  }
+});
+
 test('the three.js shader text the engine patches is still there', () => {
   const lights = THREE.ShaderChunk.lights_fragment_begin;
   const shadows = THREE.ShaderChunk.shadowmap_pars_fragment;
@@ -381,13 +406,21 @@ test('createEngine exposes every member of CONTRACT 9.4 before init', () => {
   assert.equal(engine.viewCamera.parent, engine.viewScene, 'viewCamera is a child of viewScene');
   assert.ok(engine.sun.isDirectionalLight && engine.sun.castShadow);
   assert.ok(engine.uniforms.windDir.value.isVector2 && 'value' in engine.uniforms.time && 'value' in engine.uniforms.windStrength);
-  for (const name of ['init', 'setLighting', 'setStaticLights', 'flashLight', 'setViewLight', 'setScopeLens', 'setQuality', 'getQuality', 'resize', 'update', 'render', 'precompile', 'getStats', 'getMaxAnisotropy', 'project', 'setPreview', 'setWorldVisible', 'dispose']) {
+  for (const name of ['init', 'setLighting', 'setStaticLights', 'flashLight', 'setViewLight', 'setScopeLens', 'setQuality', 'getQuality', 'resize', 'update', 'render', 'precompile', 'getStats', 'getMaxAnisotropy', 'project', 'setPreview', 'setWorldVisible', 'addPresetHook', 'dispose']) {
     assert.equal(typeof engine[name], 'function', name);
   }
   for (const name of ['pulseDamage', 'setDamage', 'setDesaturation', 'flash', 'shock', 'setBlur', 'reset']) assert.equal(typeof engine.screenFx[name], 'function', `screenFx.${name}`);
   assert.deepEqual(Object.keys(engine.getStats()), ['drawCalls', 'triangles', 'shadowCalls', 'shadowTriangles', 'textures', 'geometries', 'programs', 'pixelRatio', 'lensCalls', 'lensTriangles']);
   const quality = engine.getQuality();
-  assert.deepEqual(Object.keys(quality), ['preset', 'auto', 'pixelRatio', 'params']);
+  assert.deepEqual(Object.keys(quality), ['preset', 'auto', 'pixelRatio', 'params', 'pending', 'progress']);
+  // Before init (no renderer, no frame drawn) a preset goes in at once: nothing is being prepared.
+  engine.setQuality('ultra');
+  assert.deepEqual([engine.getQuality().preset, engine.getQuality().auto, engine.getQuality().pending, engine.getQuality().progress], ['ultra', false, null, null]);
+  engine.setQuality('auto');
+  assert.deepEqual([engine.getQuality().auto, engine.getQuality().pending], [true, null]);
+  const off = engine.addPresetHook({ enter() {}, exit() {} });
+  assert.equal(typeof off, 'function');
+  off();
   // The light counts of both scenes are fixed from construction on: nothing recompiles when a light is used.
   const kinds = (root) => {
     const n = { dir: 0, spot: 0, other: 0 };
@@ -852,4 +885,74 @@ test('fill-bound evidence: auto, the governor holding the ratio below its cap, n
 
 test('scope lens: depth first on the full-resolution presets only', () => {
   assert.deepEqual(Object.fromEntries(Object.entries(DETAIL).map(([k, v]) => [k, v.lensDepthFirst])), { low: false, medium: false, high: true, ultra: true });
+});
+
+test('switch staging: the shadow map of the next size is allocated ahead and swapped in; the post targets a preset draws into are listed for allocation', () => {
+  const inits = [];
+  const renderer = { initRenderTarget: (t) => inits.push(t), state: { buffers: { depth: { getReversed: () => false } } } };
+  const rig = createShadowRig();
+  rig.setQuality(1024, 1);
+  const old = { width: 1024, disposed: 0, dispose() { this.disposed++; }, depthTexture: { dispose() {} } };
+  rig.sun.shadow.map = old;
+  rig.prepare(1024, renderer);
+  assert.equal(inits.length, 0, 'the size in force: nothing to make');
+  rig.prepare(4096, renderer);
+  assert.equal(inits.length, 1, 'allocated ahead');
+  const made = inits[0];
+  assert.deepEqual([made.width, made.height, made.depthTexture.isDepthTexture, made.depthTexture.compareFunction], [4096, 4096, true, THREE.LessEqualCompare], 'three\'s own PCF shadow target');
+  rig.prepare(4096, renderer);
+  assert.equal(inits.length, 1, 'once');
+  rig.setQuality(4096, 1);
+  assert.equal(rig.sun.shadow.map, made, 'the switch swaps it in: nothing allocated on its frame');
+  assert.equal(old.disposed, 1, 'the old map goes');
+  rig.setQuality(2048, 1.3);
+  assert.equal(rig.sun.shadow.map, null, 'a size never prepared is made by three on first use, as before');
+  rig.dispose();
+
+  // Without float buffers (Node): no AO or bloom, so the SMAA input alone for high.
+  const post = createPost({ extensions: { has: () => false } });
+  post.configure(QUALITY.low, DETAIL.low);
+  assert.deepEqual(post.prepareTargets(QUALITY.low, DETAIL.low).targets.length, 0, 'low draws into nothing new');
+  const high = post.prepareTargets(QUALITY.high, DETAIL.high);
+  assert.equal(high.targets.length, 1, 'the SMAA input');
+  post.dispose();
+});
+
+test('staged resources are freed when their preparation is dropped: the shadow map made ahead, and the post targets the preset in force does not draw into', () => {
+  const live = new Set();
+  const count = (t) => {
+    live.add(t);
+    t.addEventListener('dispose', () => live.delete(t));
+  };
+  const renderer = { initRenderTarget: (t) => count(t), state: { buffers: { depth: { getReversed: () => false } } } };
+  const rig = createShadowRig();
+  rig.setQuality(2048, 1.3);
+  rig.prepare(4096, renderer);
+  assert.equal(live.size, 1, 'a 4096 map allocated ahead');
+  rig.setQuality(2048, 1.3);
+  assert.equal(live.size, 1, 'the preset in force picked back: the size is unchanged, the map would stay');
+  rig.discardPrepared();
+  assert.equal(live.size, 0, 'dropped with its preparation');
+  rig.dispose();
+
+  // SMAAPass loads two lookup images: a stand-in for Node.
+  const hadImage = globalThis.Image;
+  globalThis.Image = class {
+    constructor() {
+      this.complete = false;
+    }
+    set src(v) {}
+    addEventListener() {}
+  };
+  const post = createPost({ extensions: { has: () => false } });
+  post.configure(QUALITY.low, DETAIL.low);
+  post.prepare(QUALITY.high);
+  const staged = post.prepareTargets(QUALITY.high, DETAIL.high).targets;
+  assert.ok(staged.length >= 1, 'high stages the SMAA input');
+  for (const t of staged) count(t);
+  post.trim();
+  assert.equal(live.size, 0, 'low draws into none of them: freed');
+  assert.equal(post.prepareTargets(QUALITY.high, DETAIL.high).targets.length, 1, 'and the SMAA pass made ahead is gone (only its input is listed again)');
+  post.dispose();
+  globalThis.Image = hadImage;
 });

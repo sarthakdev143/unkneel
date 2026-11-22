@@ -21,6 +21,7 @@ import { tdm } from './modes/tdm.js';
 import { ffa } from './modes/ffa.js';
 import { gungame } from './modes/gungame.js';
 import { killconfirmed } from './modes/killconfirmed.js';
+import { meanRating } from './accounts/rating.js';
 
 /** Unanswered pings (2 s apart) tolerated from a player in a room, and while it loads a match map. */
 const ROOM_PING_MISSES = 15;
@@ -65,8 +66,10 @@ export class Room {
     /** Server ms of the last request from anyone in the room (joins and lobby actions, not match input). */
     this.lastActivityAt = manager.now();
     this.botNameCursor = Math.floor(manager.random() * 1000);
-    /** Opened by Quick Play: its next match moves on to the next map. */
+    /** Opened by Quick Play: its next match moves on to the next map, and its matches are matchmade (6.1, 6.5). */
     this.quickPlay = false;
+    /** Set by the RoomManager for a new profile's first Quick Play: the next match is guided (taken by _begin). */
+    this.guidedNext = false;
     this.matchesPlayed = 0;
     /** Consecutive failed match steps (RoomManager.pump stops a match that keeps throwing). */
     this.stepFailures = 0;
@@ -111,6 +114,17 @@ export class Room {
     return this.humanCount() - this.awayCount();
   }
 
+  /**
+   * The average hidden rating of the humans back in the room (not on a summary) whose rating the server
+   * knows (`conn.skill`, 6.7); null when it knows none.
+   * @returns {number|null}
+   */
+  humanRating() {
+    const list = [];
+    for (const p of this.players.values()) if (!p.isBot && !p.onSummary && p.conn && p.conn.skill) list.push(p.conn.skill.rating);
+    return meanRating(list);
+  }
+
   /** The humans still on a summary. */
   awayCount() {
     let n = 0;
@@ -123,6 +137,14 @@ export class Room {
     const humans = this.humanCount();
     const bots = this.players.size - humans;
     return `${humans} human${humans === 1 ? '' : 's'}, ${bots} bot${bots === 1 ? '' : 's'}`;
+  }
+
+  /**
+   * The room is playing, or is on the end screen of, a newcomer's guided match. Such a room is counted
+   * apart from its address's rooms (RoomManager), and nobody joins it by its code.
+   */
+  get hostsGuided() {
+    return !!this.match && this.match.guided;
   }
 
   /** True when another human can be seated (a free slot, or a bot that can make room) and an id is left. */
@@ -147,6 +169,7 @@ export class Room {
   joinError(conn) {
     if (this.bars.isBarred(conn, this.now())) return fail(ERR.NOT_ALLOWED, 'The host removed you from this room. Try again in a few minutes.');
     if (this.finished) return fail(ERR.NOT_ALLOWED, 'That match has ended. Press Play to find another.');
+    if (this.openMatch()?.guided) return fail(ERR.NOT_ALLOWED, "That's a new player's first match. Press Play to find another.");
     if (this.humanCount() >= MAX_PLAYERS) return fail(ERR.ROOM_FULL);
     // Only a match with hundreds of arrivals gets here; the ids come back when it ends.
     if (this.ids.available === 0) return fail(ERR.NOT_ALLOWED, 'This room takes no new players until its match ends.');
@@ -462,6 +485,9 @@ export class Room {
   _begin() {
     if (!isMapAvailable(this.settings.mapId)) return fail(ERR.MAP_UNAVAILABLE);
     let match;
+    // A guided match is one match: the room's next one is an ordinary matchmade match.
+    const guided = this.guidedNext;
+    this.guidedNext = false;
     try {
       match = new Match(this, {
         mapDef: getMap(this.settings.mapId),
@@ -469,6 +495,8 @@ export class Room {
         seed: (this.manager.random() * 0xffffffff) >>> 0,
         startTime: this.manager.loopTime,
         bots: this.manager.bots,
+        matchmade: this.quickPlay && this.settings.isPublic,
+        guided,
       });
     } catch (err) {
       this.logError(`could not start a match on ${this.settings.mapId}`, err);

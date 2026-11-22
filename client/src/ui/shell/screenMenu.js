@@ -8,7 +8,10 @@
 //   - under PLAY a 2 x 2 grid of tiles: LOADOUT (the primary's engine render and name), CHALLENGES (a
 //     count of today's unfinished ones), PRIVATE ROOM (create, or join with a code, in one panel)
 //     and TRAINING (the firing range);
-//   - a status line, only when something is wrong (no server, reconnecting, offline).
+//   - a status line, only when something is wrong (no server, reconnecting, offline);
+//   - the first session (ui/onboarding.js): PLAY pulses once, the first time Home shows to a browser
+//     that has never loaded a match; after a rough first match, one quiet line under the grid
+//     suggests Training, once (never a modal).
 // Nothing else: no kicker, no sentences, no XP, no key hints, no ping, no version.
 //
 // Keys and a pad (the d-pad arrives as the arrows, B as Esc, A clicks): the arrows walk the
@@ -29,6 +32,8 @@ import { playerCallsign, claimCallsign } from './callsign.js';
 import { armClick } from './menuNav.js';
 import { createLivingPlate, menuFlyover, coversFlyover } from './livingPlate.js';
 import { REFRESH_HINT } from './copy.js';
+import { matchCount } from '../matchCount.js';
+import { takePlayPulse, takeTrainingHint, TRAINING_LINE } from '../onboarding.js';
 
 const PENDING_MS = 2500;
 // At the app's base (as keyart.js does), so the dev viewer under /dev/ finds it too.
@@ -95,7 +100,10 @@ export function createMenuScreen(ctx, shell) {
       e.preventDefault();
     });
   }
-  const playWrap = h('div.sh-home__playwrap', null, [quick, cancelFind]);
+  // The first session's one soft glow behind PLAY (a class for one animation, never a loop).
+  const pulse = h('span.sh-home__pulse', { 'aria-hidden': 'true' });
+  pulse.addEventListener('animationend', () => setClass(pulse, 'is-on', false));
+  const playWrap = h('div.sh-home__playwrap', null, [pulse, quick, cancelFind]);
 
   /** PLAY never stops for a name: a nameless player plays under the one the chip shows. */
   function play() {
@@ -167,8 +175,10 @@ export function createMenuScreen(ctx, shell) {
 
   // ---------------------------------------------------- status (only when wrong) ---
   const status = h('p.sh-home__status.is-hidden', { role: 'status' });
+  // After a rough first match: one quiet line under the grid, once (onboarding.js).
+  const trainingHint = h('p.sh-home__hint.is-hidden', { text: TRAINING_LINE });
 
-  const main = h('section.sh-home__main.sh-block', { style: '--sh-i: 1', 'aria-label': 'Main menu' }, [status, playWrap, tiles]);
+  const main = h('section.sh-home__main.sh-block', { style: '--sh-i: 1', 'aria-label': 'Main menu' }, [status, playWrap, tiles, trainingHint]);
 
   // ------------------------------------------------------ the corner ---
   // The avatar: the equipped player card with the initial on it, a guest's as an account's (guests
@@ -413,6 +423,9 @@ export function createMenuScreen(ctx, shell) {
       syncEnabled(true);
       paintAccount();
       paintKit();
+      // The first session: PLAY's one glow, and the Training line after a rough first match (each once).
+      if (takePlayPulse(matchCount())) setClass(pulse, 'is-on', true);
+      setClass(trainingHint, 'is-hidden', !takeTrainingHint());
       // A share link opens its join prompt; otherwise PLAY has the focus (a tile while PLAY waits).
       if (ctx.params.room && !shell.isJoinDismissed(ctx.params.room)) shell.openPanel('join');
       else {

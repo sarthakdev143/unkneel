@@ -5,6 +5,8 @@
 // blur (panelBackdrop in model.js); the HUD steps back while it is open.
 // v4: the header no longer contradicts itself (PAUSED over "the match keeps running"): only the
 // player's controls pause, and it says so; LEAVE MATCH asks once, in the line (leaveConfirm.js).
+// In a new player's guided first match, while its prompts still have something to teach, one more
+// line, SKIP TIPS (CONTRACT 9.13 "Guide"): every prompt off, for good (ui/onboarding.js).
 
 import './pause.css';
 import { EV } from '../../../../shared/events.js';
@@ -13,6 +15,7 @@ import { getMapMeta } from '../../../../shared/maps/index.js';
 import { h, setText, setClass, focusEl } from './dom.js';
 import { modeName, formatClock } from './model.js';
 import { createLeaveConfirm, LEAVE_MATCH_ASK } from './leaveConfirm.js';
+import { tipsActive, skipTips } from '../onboarding.js';
 
 /**
  * One line of the menu: a real button (Enter, a click and pad A all press it) that takes the focus
@@ -54,15 +57,23 @@ export function createPausePanel(ctx, shell) {
     },
   });
   resume.dataset.navFirst = '';
-  const menu = h('nav.sh-pause__menu', { 'aria-label': 'Pause menu', data: { nav: 'v' } }, [
-    resume,
-    item('Loadout', () => shell.openPanel('loadout')),
-    item('Settings', () => shell.openPanel('settings')),
-    item('Controls', () => shell.openPanel('controls')),
-    h('hr.sh-pause__rule'),
-    leaveItem,
-    confirm.el,
-  ]);
+  // SKIP TIPS is in the menu only while the guide has something left to teach (show() decides).
+  const skipItem = item('Skip tips', () => {
+    skipTips();
+    syncItems();
+    focusEl(resume);
+  }, { cls: 'sh-pause__item--tips', sound: 'click' });
+  const before = [resume, item('Loadout', () => shell.openPanel('loadout')), item('Settings', () => shell.openPanel('settings')), item('Controls', () => shell.openPanel('controls'))];
+  const after = [h('hr.sh-pause__rule'), leaveItem, confirm.el];
+  const menu = h('nav.sh-pause__menu', { 'aria-label': 'Pause menu', data: { nav: 'v' } }, [...before, ...after]);
+  let skipShown = false;
+  function syncItems() {
+    const want = tipsActive();
+    if (want === skipShown) return;
+    skipShown = want;
+    menu.textContent = '';
+    menu.append(...before, ...(want ? [skipItem] : []), ...after);
+  }
   const column = h('section.sh-pause.sh-block', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Paused', tabindex: -1 }, [
     h('header.sh-pause__head', null, [
       h('div.sh-pause__kicker', { text: 'Match in progress' }),
@@ -95,6 +106,7 @@ export function createPausePanel(ctx, shell) {
     focusTarget: () => resume,
     show() {
       confirm.close(false);
+      syncItems();
       paint();
     },
     hide() {

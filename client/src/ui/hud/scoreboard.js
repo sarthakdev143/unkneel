@@ -143,7 +143,8 @@ export function createScoreboard(hud) {
     setLimit(match.mode === 'gungame' ? 'Climb to the knife' : match.mode === 'killconfirmed' ? `First to ${match.scoreLimit} confirms` : limitStr(match.scoreLimit));
     const leftMs = game.getPhaseTimeLeft();
     setClock(leftMs > 0 ? clockStr(leftMs) : '');
-    setRoom(room ? roomStr(room.code) : '');
+    // A newcomer's guided match takes nobody by its code (6.1): it shows none.
+    setRoom(room && !match.guided ? roomStr(room.code) : '');
     setSolo(ffa);
 
     const scores = game.getScores();
@@ -201,6 +202,18 @@ export function createScoreboard(hud) {
       if (!on || S.now < next) return;
       next = S.now + REFRESH_MS;
       refresh(S);
+    },
+    /**
+     * Lay the board out once, hidden (the HUD calls it at match start, behind the loading screen):
+     * the first hold of the key only shows it (its first style and layout cost up to 64 ms there).
+     */
+    warm() {
+      if (held) return;
+      el.style.visibility = 'hidden';
+      setOn(true);
+      void el.offsetWidth;
+      setOn(false);
+      el.style.visibility = '';
     },
     hidden() {
       held = false;

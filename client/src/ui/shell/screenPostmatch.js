@@ -5,6 +5,8 @@
 //   - one XP bar: "+5,740 XP", the level emblem, "Details ›" (a press opens the breakdown); LEVEL UP
 //     once when the bar crosses a level;
 //   - at most one "Unlocked: …" line; for a guest where sign-in is set up, one line to sign in;
+//   - after a new player's guided first match (once it counted), one line: "You're ready. Matches now
+//     include other players." (ui/onboarding.js);
 //   - the buttons: PLAY AGAIN (the one filled button), SCOREBOARD, MAIN MENU; in a private room
 //     BACK TO ROOM, SCOREBOARD, LEAVE ROOM.
 // The scoreboard and the XP breakdown open on the right (one at a time; Esc closes). The whole
@@ -23,6 +25,7 @@ import { uiIcon } from './phosphor.js';
 import { outcomeOf, reasonLabel, modeName, formatClock, formatXp, nextUnlock, unlockLine, debriefScore, OUTCOME_PLATES } from './model.js';
 import { DEBRIEF, debriefSample, rewardsState, createAgainButton, createPlayAgainSender, againWords, factorNote, createSkipGate } from './rewardTimeline.js';
 import { mountGoogleButton } from './googleButton.js';
+import { firstDebrief, READY_LINE } from '../onboarding.js';
 
 const BANNER = { victory: 'Victory', defeat: 'Defeat', draw: 'Draw' };
 /** The refusals of the main button (M1): it comes back with "Couldn't join" / "Couldn't go back". */
@@ -130,6 +133,9 @@ export function createPostmatchScreen(ctx, shell) {
   xp.addEventListener('click', () => toggleBreakdown());
   const unlock = h('p.sh-post__unlock');
   unlock.hidden = true;
+  /** The first Debrief of a counted guided match: one line, once ever. */
+  const ready = h('p.sh-post__ready', { text: READY_LINE });
+  ready.hidden = true;
   // A guest where sign-in is set up: one line (a button the keys and a pad reach) and Google's own.
   const googleSlot = h('div.sh-post__google');
   const signin = h('button.sh-post__signin', { type: 'button', text: 'Sign in to keep your progress', onclick: () => shell.openPanel?.('signin') });
@@ -159,7 +165,7 @@ export function createPostmatchScreen(ctx, shell) {
     });
   }
 
-  const col = h('section.sh-post__col', null, [banner, scoreLine, figs, xp, unlock, guest, quiet, menu]);
+  const col = h('section.sh-post__col', null, [banner, scoreLine, figs, xp, ready, unlock, guest, quiet, menu]);
 
   // ------------------------------------------------- the doors on the right ---
   const boardHead = h('div.sh-post__boardhead');
@@ -181,6 +187,10 @@ export function createPostmatchScreen(ctx, shell) {
   // ---------------------------------------------------------------- state ---
   let outcome = '';
   let rendered = 0;
+  /** This player's kills in the result shown (the first Debrief's Training suggestion reads it). */
+  let myKills = 0;
+  /** Whether this Debrief asked onboarding about the ready line yet (once its progress is in). */
+  let readyAsked = false;
   let shownAt = 0;
   let seek = null;
   let reduced = false;
@@ -255,6 +265,7 @@ export function createPostmatchScreen(ctx, shell) {
     setText(boardHead, `${reasonLabel(r.reason)} · ${getMapMeta(r.mapId)?.name || r.mapId} · ${modeName(r.mode)} · ${formatClock(r.durationMs)}`);
     setClass(boards, 'is-teams', teams);
     setClass(boards, 'is-dense', r.rows.length > (teams ? 10 : 8));
+    myKills = mine ? mine.kills : 0;
     if (mine) {
       setText(kills.value, String(mine.kills));
       setText(deaths.value, String(mine.deaths));
@@ -432,6 +443,10 @@ export function createPostmatchScreen(ctx, shell) {
     if (st === 'play') {
       // A late progress plays from the start, as long as nothing was sent yet.
       if (progress !== fillFor && button.state !== 'sent') startFill(progress);
+      if (!readyAsked) {
+        readyAsked = true;
+        show(ready, firstDebrief(progress, myKills));
+      }
     }
     show(xp, !!fillFor);
     if (fillFor) paintXp();
@@ -516,6 +531,8 @@ export function createPostmatchScreen(ctx, shell) {
       setClass(emblem, 'is-turning', false);
       show(unlock, false);
       show(xp, false);
+      show(ready, false);
+      readyAsked = false;
       button = createAgainButton();
       syncRole();
       render();
