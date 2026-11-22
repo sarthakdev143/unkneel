@@ -8,7 +8,7 @@
 
 import { EV } from '../../../../shared/events.js';
 import { HIT_KIND } from '../../../../shared/constants.js';
-import { knifeVariantIndex, knifeVariantLabel } from '../../../../shared/knifeVariants.js';
+import { knifeVariant, knifeVariantLabel } from '../../../../shared/knifeVariants.js';
 import { h, intCell, textCell, flag } from './util.js';
 
 /** How long the toast of a new knife variant stays. */
@@ -35,7 +35,7 @@ export function createPractice(hud) {
   const toast = h('div', 'hud-ktoast', hud.fade);
   const setToast = textCell(toast, '');
   const setToastOn = flag(toast, 'is-on', false);
-  let variant = knifeVariantIndex();
+  let variant = knifeVariant();
   let toastUntil = 0;
   let knifeHits = 0;
   let knifeKills = 0;
@@ -83,8 +83,8 @@ export function createPractice(hud) {
       setKnifeKills(knifeKills);
       // A new knife variant (Training's K): its name, and the toast.
       const now = performance.now();
-      if (knifeVariantIndex() !== variant) {
-        variant = knifeVariantIndex();
+      if (knifeVariant() !== variant) {
+        variant = knifeVariant();
         setKnife(knifeVariantLabel());
         setToast(`Knife: ${knifeVariantLabel()}`);
         toastUntil = now + KNIFE_TOAST_MS;

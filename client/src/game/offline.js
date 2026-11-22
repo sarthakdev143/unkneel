@@ -5,24 +5,22 @@
 // as the authoritative events a server would send and goes through
 // serverEvents.js, so every other module sees exactly what it sees online.
 //
-// Training (Home's tile, practiceUrl) is also the knife lab (CONTRACT 9.3 "Knife variants"): K
-// cycles the knife variant (knifeLab.js, shared/knifeVariants.js), this authority lunges the local
-// player for a variant that lunges and takes a variant's front damage, and with `&knife` a few
-// targets stand close in front of the spawn: one 2.4 m ahead facing it (out of the knife's own reach,
-// inside a lunge's), one with its back turned, one side on, one walking slowly to and fro.
+// Training (Home's tile, practiceUrl) is also the knife lab (CONTRACT 9.3 "Knife variants"): when the
+// match starts this authority imports knifeLab.js (a chunk of its own, never downloaded online),
+// which cycles the knife variant on K, lunges the local player for a variant that lunges and gives a
+// variant's front damage; with `&knife` its targets stand close in front of the spawn (one walking
+// slowly to and fro), put down here like any dummy.
 
 import {
   DT, PHASE, TEAM, PFLAG, ZONE, HIT_KIND, RAY, MEDAL, SCORE, MAX_PLAYERS, HEALTH_MAX, REGEN_DELAY, REGEN_RATE, RESPAWN_DELAY, RESPAWN_HOLD_MAX,
-  SPAWN_PROTECTION, KILL_PLANE_MARGIN, HITBOX, PROJECTILE_RADIUS, MULTIKILL_WINDOW, LONGSHOT_DISTANCE, SWEEP_EVERY_KILLS, SWEEP_DURATION, MOVE,
+  SPAWN_PROTECTION, KILL_PLANE_MARGIN, PROJECTILE_RADIUS, MULTIKILL_WINDOW, LONGSHOT_DISTANCE, SWEEP_EVERY_KILLS, SWEEP_DURATION, MOVE,
 } from '../../../shared/constants.js';
 import { defaultRoomSettings } from '../../../shared/protocol.js';
-import { WEAPONS, EQUIPMENT, MELEE, weaponIndex, equipmentIndex, causeIndex, meleeParams } from '../../../shared/weapons.js';
-import { computeDamage, explosionDamage, meleeTarget } from '../../../shared/ballistics.js';
+import { WEAPONS, EQUIPMENT, weaponIndex, equipmentIndex, causeIndex, meleeParams } from '../../../shared/weapons.js';
+import { computeDamage, explosionDamage, meleeDamage, meleeTarget } from '../../../shared/ballistics.js';
 import { resetForSpawn, killPlayerState, createPlayerState } from '../../../shared/playerState.js';
-import { chestHeight, getEyePos, hullHeight, zoneCenter } from '../../../shared/pose.js';
+import { chestHeight, getEyePos, zoneCenter } from '../../../shared/pose.js';
 import { dirFromAngles } from '../../../shared/math.js';
-import { knifeLunge, knifeVariantDamage, lungeSchedule } from '../../../shared/knifeVariants.js';
-import { createKnifeLab } from './knifeLab.js';
 import { createRayHit, createMoveResult } from '../../../shared/sim/world.js';
 import { loadMap, defaultMapId } from '../../../shared/maps/index.js';
 
@@ -34,21 +32,9 @@ const STRAFE_AMP = 1.6;
 const STRAFE_PERIOD = 3.4;
 const STRAFE_SPEED = 3.6;
 const _strafe = createMoveResult();
-/**
- * &knife: the knife lab's targets, about the local player's spawn (metres ahead along its facing,
- * metres to its right), each facing the player ('face'), turned away ('back') or side on ('side');
- * `walk`: to and fro across the way it faces, this far either side, over WALK_PERIOD (slow).
- */
-export const KNIFE_PIT = Object.freeze([
-  Object.freeze({ ahead: 2.4, side: 0, face: 'face', walk: 0 }),
-  Object.freeze({ ahead: 3.4, side: -2.2, face: 'back', walk: 0 }),
-  Object.freeze({ ahead: 3.4, side: 2.2, face: 'side', walk: 0 }),
-  Object.freeze({ ahead: 5.6, side: 0, face: 'face', walk: 1.4 }),
-]);
+/** The knife lab's walking target goes to and fro over this many seconds (knifeLab.js KNIFE_PIT walk). */
 const WALK_PERIOD = 7;
-/** A lunge stops short of the body it goes for: centre to centre (two hulls are 0.7 m across). */
-const LUNGE_STOP = 1.0;
-const _lunge = createMoveResult();
+const _placed = createMoveResult();
 
 /** @param {any} g shared game state */
 export function createOfflineAuthority(g) {
@@ -85,10 +71,9 @@ export function createOfflineAuthority(g) {
   let chain = 0;
   /** The knife lab's targets still to be put down in the world (it exists from the first tick). */
   let pitPending = false;
-  /** K: Training's knife variants (knifeLab.js). Keys come from the page; none in a test. */
-  const knifeLab = createKnifeLab(typeof window !== 'undefined' ? window : null);
-  /** The running lunge of the local player: its schedule, ticks since the attack began, aim and length (null: none). */
-  let lunge = null;
+  /** Training's knife lab (knifeLab.js, imported when the match starts); null until then. Keys come from the page, none in a test. */
+  let knifeLab = null;
+  let disposed = false;
 
   const now = () => g.now();
   const local = () => g.local.cur;
@@ -116,6 +101,9 @@ export function createOfflineAuthority(g) {
     started = true;
     const mapId = ctx.params.map || defaultMapId();
     const mapDef = await loadMap(mapId);
+    // Training's knife lab: its own chunk, fetched now (K, the variants, the lunge, the targets).
+    const lab = await import('./knifeLab.js');
+    if (!disposed) knifeLab = lab.createKnifeLab(typeof window !== 'undefined' ? window : null);
     const own = mapDef.spawns.alpha[0] || mapDef.spawns.ffa[0];
     const spots = mapDef.spawns.ffa.filter((sp) => Math.hypot(sp.x - own.x, sp.z - own.z) > DUMMY_CLEARANCE);
     const count = Math.min(ctx.params.dummies || 0, MAX_PLAYERS - 1, spots.length);
@@ -137,23 +125,17 @@ export function createOfflineAuthority(g) {
         home: sp, respawnAt: 0, prot: 0, hurtAt: -1e9,
       });
     }
-    if (ctx.params.knife) {
+    if (ctx.params.knife && knifeLab) {
       // The knife lab's targets: close in front of the spawn, placed in the world on the first tick (placePit).
-      const fx = -Math.sin(own.yaw);
-      const fz = -Math.cos(own.yaw);
-      for (let i = 0; i < KNIFE_PIT.length && players.length < MAX_PLAYERS; i++) {
-        const p = KNIFE_PIT[i];
+      for (const t of knifeLab.pit(own)) {
+        if (players.length >= MAX_PLAYERS) break;
         const id = players.length + 1;
-        const x = own.x + fx * p.ahead - fz * p.side;
-        const z = own.z + fz * p.ahead + fx * p.side;
-        const yaw = p.face === 'face' ? own.yaw + Math.PI : p.face === 'back' ? own.yaw : own.yaw + Math.PI / 2;
-        const name = `Knife ${i + 1}`;
-        players.push({ id, name, team: TEAM.BRAVO, isBot: true, isHost: false, loadout: kit, ping: 0, loaded: true });
+        players.push({ id, name: t.name, team: TEAM.BRAVO, isBot: true, isHost: false, loadout: kit, ping: 0, loaded: true });
         rows.set(id, { id, kills: 0, deaths: 0, assists: 0, score: 0, ping: 0, streak: 0 });
         dummies.push({
-          id, name, team: TEAM.BRAVO, isBot: true, enemy: true, alive: true, x, y: own.y, z, vx: 0, vy: 0, vz: 0,
-          yaw, pitch: 0, flags: PFLAG.ALIVE | PFLAG.ON_GROUND, weaponId: kit.primary, health: HEALTH_MAX, lean: 0,
-          home: { x, y: own.y, z, yaw }, respawnAt: 0, prot: 0, hurtAt: -1e9, pit: true, walk: p.walk, from: own,
+          id, name: t.name, team: TEAM.BRAVO, isBot: true, enemy: true, alive: true, x: t.x, y: own.y, z: t.z, vx: 0, vy: 0, vz: 0,
+          yaw: t.yaw, pitch: 0, flags: PFLAG.ALIVE | PFLAG.ON_GROUND, weaponId: kit.primary, health: HEALTH_MAX, lean: 0,
+          home: { x: t.x, y: own.y, z: t.z, yaw: t.yaw }, respawnAt: 0, prot: 0, hurtAt: -1e9, pit: true, walk: t.walk, from: own,
         });
       }
       pitPending = true;
@@ -338,8 +320,8 @@ export function createOfflineAuthority(g) {
     const best = k >= 0 ? knifeTargets[k] : null;
     knifeTargets.fill(null, 0, n);
     if (best) {
-      // The knife's own rule (meleeDamage), or a Training variant's front damage (knifeVariants.js).
-      const amount = knifeVariantDamage(kind, s.x, s.z, best.x, best.z, best.yaw);
+      // The knife's own rule (meleeDamage), or a Training variant's front damage (knifeLab.js).
+      const amount = knifeLab ? knifeLab.damage(kind, s.x, s.z, best.x, best.z, best.yaw) : meleeDamage(kind, s.x, s.z, best.x, best.z, best.yaw);
       emit({ type: 'melee', id: LOCAL_ID, hit: HIT_KIND.PLAYER, x: knife.x, y: knife.y, z: knife.z, surface: -1, victim: best.id, kill: best.health - amount <= 0, kind });
       damageDummy(best, amount, 'knife', ZONE.TORSO, knife.x, knife.y, knife.z, ex, ey, ez);
     } else if (ctx.world.raycast(ex, ey, ez, ax, ay, az, reach, RAY.BULLET, ray)) {
@@ -406,74 +388,12 @@ export function createOfflineAuthority(g) {
     for (const d of dummies) {
       if (!d.pit) continue;
       const o = d.from;
-      world.moveBox(o.x, o.y, o.z, MOVE.HULL_HALF, MOVE.HULL_STAND, d.home.x - o.x, 0, d.home.z - o.z, MOVE.STEP_UP, _lunge);
-      d.home = { x: _lunge.x, y: _lunge.y, z: _lunge.z, yaw: d.home.yaw };
-      d.x = _lunge.x;
-      d.y = _lunge.y;
-      d.z = _lunge.z;
+      world.moveBox(o.x, o.y, o.z, MOVE.HULL_HALF, MOVE.HULL_STAND, d.home.x - o.x, 0, d.home.z - o.z, MOVE.STEP_UP, _placed);
+      d.home = { x: _placed.x, y: _placed.y, z: _placed.z, yaw: d.home.yaw };
+      d.x = _placed.x;
+      d.y = _placed.y;
+      d.z = _placed.z;
     }
-  }
-
-  /** A swing began: a Training variant that lunges with this attack gets its schedule (knifeVariants.js). */
-  function startLunge(s) {
-    const l = knifeLunge(s.meleeKind);
-    lunge = l ? { l, plan: lungeSchedule(l, meleeParams(s.meleeKind)), tick: 0, dx: 0, dz: 0, dist: -1, kind: s.meleeKind } : null;
-  }
-
-  /**
-   * The body a lunge goes for: the nearest enemy that can be hurt within its range (centre to
-   * centre, horizontal) and inside the attack's cone (widened toward the body by the torso, as
-   * meleeTarget's), with a clear line from the eye to its chest. Writes the way to it into `lunge`;
-   * returns its distance, -1 for none.
-   */
-  function lungeTarget(s, world) {
-    const attack = meleeParams(lunge.kind);
-    const fx = -Math.sin(s.yaw);
-    const fz = -Math.cos(s.yaw);
-    getEyePos(eye, s);
-    let best = -1;
-    for (const d of dummies) {
-      if (!d.alive || !d.enemy || d.prot > 0) continue;
-      const dx = d.x - s.x;
-      const dz = d.z - s.z;
-      const dist = Math.hypot(dx, dz);
-      if (dist > lunge.l.range || dist < 1e-3 || (best >= 0 && dist >= best)) continue;
-      const cone = Math.min(attack.halfAngle + Math.atan(HITBOX.TORSO_RADIUS / dist), MELEE.coneMax);
-      if ((dx * fx + dz * fz) / dist < Math.cos(cone)) continue;
-      if (!world.lineOfSight(eye.x, eye.y, eye.z, d.x, d.y + chestHeight(0), d.z)) continue;
-      best = dist;
-      lunge.dx = dx / dist;
-      lunge.dz = dz / dist;
-    }
-    return best;
-  }
-
-  /** One tick of the running lunge: the local player moved through the world like a step of its own. */
-  function stepLunge(s, world) {
-    const i = lunge.tick - lunge.plan.first;
-    lunge.tick += 1;
-    if (i < 0) return;
-    if (i === 0) {
-      // Aimed when it sets off: at the body in range, else (a committed blow) straight ahead.
-      const at = lungeTarget(s, world);
-      if (at >= 0) lunge.dist = Math.max(0, Math.min(lunge.l.dist, at - LUNGE_STOP));
-      else if (lunge.l.always) {
-        lunge.dx = -Math.sin(s.yaw);
-        lunge.dz = -Math.cos(s.yaw);
-        lunge.dist = lunge.l.dist;
-      } else lunge.dist = 0;
-    }
-    const step = lunge.plan.steps[i];
-    if (step === undefined || lunge.dist <= 0) {
-      lunge = null;
-      return;
-    }
-    const m = lunge.dist * step;
-    world.moveBox(s.x, s.y, s.z, MOVE.HULL_HALF, hullHeight(s.crouched), lunge.dx * m, 0, lunge.dz * m, MOVE.STEP_UP, _lunge);
-    s.x = _lunge.x;
-    s.y = _lunge.y;
-    s.z = _lunge.z;
-    if (i === lunge.plan.steps.length - 1) lunge = null;
   }
 
   // ------------------------------------------------------------------ tick ---
@@ -518,9 +438,8 @@ export function createOfflineAuthority(g) {
     if (pitPending) placePit(world);
     if (s.alive) {
       if (out.fired) resolveShot(out.shot, clip);
-      if (out.meleeStart) startLunge(s);
-      // The lunge moves before the strike's own tick, so the strike (and its guess) meets the body from where it ends.
-      if (lunge) stepLunge(s, world);
+      // A Training variant's lunge moves before the strike's own tick, so the strike (and its guess) meets the body from where it ends.
+      if (knifeLab) knifeLab.beforeStrike(out, s, world, dummies);
       if (out.meleeStrike) resolveMelee();
       if (out.thrown) {
         const a = out.throwAction;
@@ -534,8 +453,7 @@ export function createOfflineAuthority(g) {
         damageLocal(1000, 0, 'world', s.x, s.y, s.z, s.x, s.y, s.z);
       }
     }
-    if (!s.alive) lunge = null;
-    knifeLab.step(s);
+    if (knifeLab) knifeLab.step(s);
     g.grenades.step(world, frameNow, projectileHandlers);
     // Smokes run out, wounds heal, the dead come back.
     let expired = false;
@@ -602,10 +520,14 @@ export function createOfflineAuthority(g) {
       g.local.setAngles(s.yaw, 0);
     },
     getDummy: (id) => dummies.find((d) => d.id === id) || null,
-    /** Training's knife variants (K): for tests and the dev tools. */
-    knifeLab,
+    /** Training's knife variants (K), once loaded: for tests and the dev tools. */
+    get knifeLab() {
+      return knifeLab;
+    },
     dispose() {
-      knifeLab.dispose();
+      disposed = true;
+      knifeLab?.dispose();
+      knifeLab = null;
     },
   };
 }

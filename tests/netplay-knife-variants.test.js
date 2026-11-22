@@ -8,17 +8,15 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { createGame } from '../client/src/game/index.js';
 import { createFakeCtx } from '../client/src/game/dev/harness.js';
-import { createKnifeLab } from '../client/src/game/knifeLab.js';
-import { KNIFE_PIT } from '../client/src/game/offline.js';
+import {
+  createKnifeLab, KNIFE_PIT, KNIFE_VARIANTS, knifeVariantIndex, knifeLunge, knifeVariantDamage, lungeSchedule, strikeTicks,
+} from '../client/src/game/knifeLab.js';
 import { EV } from '../shared/events.js';
 import { BUTTON, DT, HIT_KIND, KNIFE_SLOT, MELEE_KIND, HEALTH_MAX } from '../shared/constants.js';
 import { MELEE, meleeParams, meleeBaseParams } from '../shared/weapons.js';
 import { meleeDamage } from '../shared/ballistics.js';
 import { RULES_HASH } from '../shared/build.js';
-import {
-  KNIFE_VARIANTS, setKnifeVariant, knifeVariant, knifeVariantIndex, knifeVariantLabel, knifeFeel, knifeLunge, knifeTrackTime,
-  knifeVariantDamage, lungeSchedule, strikeTicks,
-} from '../shared/knifeVariants.js';
+import { setKnifeVariant, knifeVariant, knifeVariantLabel, knifeFeel, knifeTrackTime } from '../shared/knifeVariants.js';
 import { loadMap } from '../shared/maps/index.js';
 import { createWorld } from '../shared/sim/world.js';
 import { simStatus } from '../shared/simStatus.js';
@@ -29,6 +27,8 @@ const sim = simStatus();
 const needSim = sim.all ? false : `shared/sim placeholder: ${sim.placeholders.join(', ')}`;
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 const [A, B, C] = KNIFE_VARIANTS;
+/** Put variant `i` of KNIFE_VARIANTS on (what K does; anything out of range is A). */
+const useVariant = (i) => setKnifeVariant(KNIFE_VARIANTS[i]);
 const { SLASH, STAB, QUICK } = MELEE_KIND;
 
 let mapDef = null;
@@ -38,7 +38,7 @@ before(async () => {
   world = createWorld(mapDef);
 });
 afterEach(() => {
-  setKnifeVariant(0);
+  useVariant(0);
   delete globalThis.window;
 });
 
@@ -83,30 +83,30 @@ test('a variant goes into meleeParams and only there; A is the knife itself, obj
   for (const k of [QUICK, SLASH, STAB]) assert.equal(meleeParams(k), meleeBaseParams(k));
   assert.equal(meleeParams(SLASH), MELEE.slash);
   assert.equal(meleeParams(STAB), MELEE.stab);
-  setKnifeVariant(1);
+  useVariant(1);
   assert.equal(knifeVariant().id, 'B');
   assert.equal(meleeParams(SLASH), B.attacks.slash);
   assert.equal(meleeParams(STAB), MELEE.stab);
   assert.equal(meleeParams(QUICK).strikeDelay, MELEE.strikeDelay, 'V is never a variant\'s');
   assert.equal(meleeBaseParams(SLASH), MELEE.slash, 'the tracks stay keyed to the knife');
   assert.equal(knifeFeel(QUICK), null);
-  setKnifeVariant(2);
+  useVariant(2);
   assert.equal(meleeParams(SLASH), MELEE.slash);
   assert.equal(meleeParams(STAB), C.attacks.stab);
   assert.equal(knifeFeel(SLASH), null);
   assert.equal(knifeLunge(STAB), C.lunge.stab);
-  setKnifeVariant(0);
+  useVariant(0);
   assert.equal(meleeParams(SLASH), MELEE.slash);
   assert.equal(knifeFeel(SLASH), null);
   assert.equal(knifeLunge(SLASH), null);
-  setKnifeVariant(7);
+  useVariant(7);
   assert.equal(knifeVariantIndex(), 0, 'out of range is A');
 });
 
 test('the drawn swing runs a variant\'s wind-up onto the knife\'s own contact pose; A maps to itself', () => {
   for (const t of [0, 0.03, 0.1, 0.2, 0.37]) assert.equal(knifeTrackTime(SLASH, t), t);
   assert.equal(knifeTrackTime(SLASH, -1), -1);
-  setKnifeVariant(1);
+  useVariant(1);
   const b = B.attacks.slash;
   assert.ok(Math.abs(knifeTrackTime(SLASH, b.strikeDelay) - MELEE.slash.strikeDelay) < 1e-12, 'B\'s strike is the contact pose');
   assert.ok(Math.abs(knifeTrackTime(SLASH, b.swingTime) - MELEE.slash.swingTime) < 1e-12, 'and its end the hold');
@@ -117,7 +117,7 @@ test('the drawn swing runs a variant\'s wind-up onto the knife\'s own contact po
     assert.ok(m > last, 'monotonic');
     last = m;
   }
-  setKnifeVariant(2);
+  useVariant(2);
   assert.ok(Math.abs(knifeTrackTime(STAB, C.attacks.stab.strikeDelay) - MELEE.stab.strikeDelay) < 1e-12, 'C\'s slower wind-up meets the thrust');
   assert.equal(knifeTrackTime(SLASH, 0.07), 0.07, 'C\'s slash is the knife\'s');
 });
@@ -139,10 +139,10 @@ test('the first-person view draws a variant\'s swing on the knife\'s own tracks:
     return S.meleeT;
   };
   assert.ok(Math.abs(at(SLASH, 0.1) - 0.1) < 1e-9, 'A: as it is');
-  setKnifeVariant(1);
+  useVariant(1);
   assert.ok(Math.abs(at(SLASH, 0.06) - MELEE.slash.strikeDelay) < 1e-9, 'B: its 0.06 s strike is the knife\'s contact pose (0.10)');
   assert.ok(Math.abs(at(SLASH, 0.2) - (0.2 + MELEE.slash.strikeDelay - 0.06)) < 1e-9, 'its follow-through 1:1');
-  setKnifeVariant(2);
+  useVariant(2);
   assert.ok(Math.abs(at(STAB, 0.36) - MELEE.stab.strikeDelay) < 1e-9, 'C: the thrust lands on its 0.36 s strike');
 });
 
@@ -154,7 +154,7 @@ test('C\'s stab: 75 from the front, 150 from the side or behind; everything else
   for (const k of [QUICK, SLASH, STAB]) {
     for (const [ax, az] of [front, side, back]) assert.equal(knifeVariantDamage(k, ax, az, v.x, v.z, v.yaw), meleeDamage(k, ax, az, v.x, v.z, v.yaw), 'A');
   }
-  setKnifeVariant(2);
+  useVariant(2);
   assert.equal(knifeVariantDamage(STAB, ...front, v.x, v.z, v.yaw), 75);
   assert.equal(knifeVariantDamage(STAB, ...side, v.x, v.z, v.yaw), 150);
   assert.equal(knifeVariantDamage(STAB, ...back, v.x, v.z, v.yaw), 150);
@@ -163,7 +163,7 @@ test('C\'s stab: 75 from the front, 150 from the side or behind; everything else
   const at = (deg) => [Math.sin((deg * Math.PI) / 180) * -1.5, Math.cos((deg * Math.PI) / 180) * -1.5];
   assert.equal(knifeVariantDamage(STAB, ...at(59), v.x, v.z, v.yaw), 75);
   assert.equal(knifeVariantDamage(STAB, ...at(61), v.x, v.z, v.yaw), 150);
-  setKnifeVariant(1);
+  useVariant(1);
   assert.equal(knifeVariantDamage(STAB, ...front, v.x, v.z, v.yaw), 150, 'B\'s stab is the knife\'s');
 });
 
@@ -237,7 +237,8 @@ async function boot({ offline = true, params = {} } = {}) {
   h.setState('menu');
   h.frame();
   if (offline) {
-    for (let i = 0; i < 8 && h.getState() !== 'loading'; i++) await tick();
+    // The knife lab is a chunk of its own, imported as the match starts: a few more turns.
+    for (let i = 0; i < 200 && h.getState() !== 'loading'; i++) await tick();
     h.finishLoading(world, mapDef);
   }
   const run = (frames, buttons = 0) => {
@@ -284,9 +285,15 @@ test('only Training can change the knife: nothing on the server, in the sim or i
     assert.doesNotMatch(s, /setMeleeOverride/, `${f} goes through setKnifeVariant`);
   }
   assert.match(src('client/src/game/index.js'), /if \(g\.offline\) \{\s*g\.authority = createOfflineAuthority\(g\);/, 'the authority exists offline only');
+  // The lab is a chunk of its own: only Training's authority imports it, and only dynamically.
+  for (const f of jsIn('client/src')) {
+    const s = src(f);
+    assert.doesNotMatch(s, /from\s*['"][^'"]*knifeLab\.js['"]/, `${f} never imports the knife lab statically`);
+    if (/import\(\s*['"][^'"]*knifeLab\.js['"]\s*\)/.test(s)) assert.equal(f, 'client/src/game/offline.js', `${f} loads the knife lab`);
+  }
   // The rules hash does not move when Training puts a variant on.
   const before = RULES_HASH;
-  setKnifeVariant(2);
+  useVariant(2);
   return import(`../shared/build.js?again=${Date.now()}`).then((m) => {
     assert.equal(m.RULES_HASH, before, 'BUILD_ID hashes MELEE, never the override');
     assert.deepEqual(

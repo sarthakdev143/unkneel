@@ -11,7 +11,8 @@ import { createShotEvent } from '../shared/simEvents.js';
 import { createBank } from '../client/src/audio/bank.js';
 import { createPlayer, GROUP } from '../client/src/audio/player.js';
 import { createWiring, KILL_STEPS, CONFIRM_DELAY, HEAD_KILL_DELAY, OUTCOME_STING_DELAY, KNIFE_FLESH_GAIN, KNIFE_KILL_GAIN } from '../client/src/audio/wiring.js';
-import { setKnifeVariant, KNIFE_VARIANTS } from '../shared/knifeVariants.js';
+import { setKnifeVariant } from '../shared/knifeVariants.js';
+import { KNIFE_VARIANTS } from '../client/src/game/knifeLab.js';
 import { createVitals } from '../client/src/audio/vitals.js';
 import { createAudio } from '../client/src/audio/index.js';
 import {
@@ -933,12 +934,12 @@ test("wiring: the local knife's body hit and kill are feedback, as loud as the c
   const remote = since(k).find((x) => idOf(w.bank, x) === 'knife:flesh');
   assert.equal(remote.bus, 'foley');
   try {
-    setKnifeVariant(1);
+    setKnifeVariant(KNIFE_VARIANTS[1]);
     const b = strike();
     assert.deepEqual(b.map((x) => idOf(w.bank, x)), ['knife:flesh', 'hit:kill', 'knife:kill'], 'B: a low thump under the hit');
     const feel = KNIFE_VARIANTS[1].feel.slash;
     assert.ok(Math.abs(b[0].rate - feel.fleshRate) < 1e-9 && Math.abs(b[1].rate - feel.thumpRate) < 1e-9);
-    setKnifeVariant(2);
+    setKnifeVariant(KNIFE_VARIANTS[2]);
     const c = strike(MELEE_KIND.STAB);
     assert.equal(idOf(w.bank, c[1]), 'hit:kill', "C's stab: the deep one");
     assert.ok(c[1].rate < b[1].rate && c[0].rate < b[0].rate, 'deeper than B');
@@ -955,6 +956,6 @@ test("wiring: the local knife's body hit and kill are feedback, as loud as the c
     assert.ok(thrust, 'the stab sounds');
     assert.ok(Math.abs(thrust.when - (t0 + lead)) < 1e-9, "held to C's strike (0.36 s), not the knife's (0.24)");
   } finally {
-    setKnifeVariant(0);
+    setKnifeVariant(null);
   }
 });

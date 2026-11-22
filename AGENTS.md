@@ -85,7 +85,7 @@ Useful URLs on a running build:
   - **Load speed:**
     - precompressed brotli and gzip siblings at build (`server/precompress.js`);
     - immutable caching for hashed assets;
-    - a build-size budget test.
+    - a build-size budget test with two budgets (`tests/build-size.test.js`, 2026-11-22): the first load (the entry, its modulepreloads and stylesheets, and what they import statically) and the total (every chunk the page can reach, lazy ones included). Code only some players need (Training's knife lab) goes in a lazy chunk: `import()` it, never statically.
   - **Portals:** the CrazyGames and Poki adapter (`client/src/platform/portal.js`, off unless `?portal=`; checklist in `docs/PORTALS.md`).
   - **Hosting:** `npm run public` (a Cloudflare Worker at a fixed address, plus a quick tunnel to the PC).
     - Pages come through the Worker. The game's WebSocket goes straight to the tunnel through `<meta name="unkneel-server">` (`client/src/net/endpoint.js`).

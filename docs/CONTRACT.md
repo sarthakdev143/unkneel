@@ -2821,7 +2821,7 @@ spacing and sight lines before any 3D exists (recipe P in section 12).
 | `shared/cmdQueue.js` | `createCmdQueue()`, `pushCmds(q, cmds) -> accepted \| -1`, `planTick(q) -> n \| TICK_WAIT \| TICK_IDLE`, `shiftCmd(q)`, `flushCmdQueue(q)`, `TICK_WAIT`, `TICK_IDLE`, `CMD_CREDIT_START` — THE server input-queue policy of 4.5 and 6.3 step 3 (sequence rule, catch-up, step credit, starve grace), unit-tested; `server/match.js` MUST use it for every human player |
 | `shared/build.js` | `BUILD_ID`, `RULES_HASH` (4.1) |
 | `shared/clientBuild.js` | `entryAssetName(src)`, `entryOfHtml(html)`, `updateAvailable(serverBuild, ownBuild)` (4.5 `welcome.client`) |
-| `shared/knifeVariants.js` | `KNIFE_VARIANTS FRONT_ANGLE knifeVariant knifeVariantIndex knifeVariantLabel setKnifeVariant knifeFeel knifeLunge knifeVariantDamage knifeTrackTime strikeTicks lungeSchedule` (9.3 "Knife variants": Training only; never imported by the server or the sim) |
+| `shared/knifeVariants.js` | `KNIFE_A knifeVariant knifeVariantLabel setKnifeVariant knifeKindKey knifeFeel knifeTrackTime` (9.3 "Knife variants": the registry of the variant Training has on, A everywhere else; never imported by the server or the sim. The variants themselves, `KNIFE_VARIANTS FRONT_ANGLE KNIFE_PIT knifePit knifeVariantIndex knifeLunge knifeVariantDamage strikeTicks lungeSchedule createKnifeLab`, are `client/src/game/knifeLab.js`, a lazy chunk) |
 | `shared/progression.js` | `LEVEL_MAX` (100), `xpToNext(level)` (= 10·round((800 + 120(L−1) + 3(L−1)²) / 10), 0 at 100), `totalXpFor(level)`, `levelInfo(xp) -> { level, into, need }`, `LOADOUT_SLOT_LEVELS` ([1, 5, 15], the level each slot opens at; the validator and the service derive from it), `loadoutSlotsFor(level)` (1, +1 at 5, +1 at 15), `unlocksBetween(fromLevel, toLevel)` (ids with from < level <= to, by level, ties in table order), `UNLOCKS` (`{ id, kind: camo|card|title|badge|slot, level, name, tint?, pattern?, palette? }`: a camo names a `pattern` of `CAMO_PATTERN_KINDS` (`woodland`, `digital`, `tiger`, `splinter`, `metal`, the premium solid of the level 50+ camos) and a `palette` of 2–4 sRGB colours, `tint` = `camoMean(pattern, palette)`; stock's three are null), `UNLOCK_BY_ID`, `CAMO_PATTERNS` (kind -> `{ cover }`: the share of a gun each of 4 palette slots covers, a short palette's last colour taking the rest), `camoMean(pattern, palette)` (the cover-weighted mean in linear light, as sRGB 0xRRGGBB: what a camo averages to at range), `camoSpec(id)` (the camo Unlock when it draws a pattern; null for stock, unknown ids and other kinds), `CAMO_WARMUP` (one camo id per pattern kind: the camos `weaponModels.buildCamoWarmup` compiles, one program per pattern kind × mesh kind), `CAMO_COVER_SHADER` (the hash of the pattern source the cover was measured on), `CAMO_TINTS` (camo id -> its mean 0xRRGGBB, or null for stock), `CAMO_MAX_VALUE` (0.75: no painted palette colour is brighter) and `CAMO_METAL_MAX` (0.95, for `metal` palettes, which are reflectance) — the progression tables (6.7); `UNLOCKS` is part of `RULES_HASH` |
 | `shared/maps/reach.js`, `shared/maps/plan.js` | `spawnReachability`, `buildReachGrid`, `mapPlanSvg` (5.6) |
 | `shared/ui/tokens.css`, `shared/ui/layers.css` | design tokens and the page skeleton (10.2, 10.3) |
@@ -4643,8 +4643,12 @@ menu's **Practice** tab is this mode for players:
 `?offline=1&map=testrange&dummies=5&moving=1&hostile=1&knife=1` (`practiceUrl`); in an offline session
 `UI_LEAVE_ROOM` loads the page again without its query (the app, `location.assign`).
 
-**Knife variants** (Training only, 2026-11-22; `shared/knifeVariants.js`, `game/knifeLab.js`,
-tests/netplay-knife-variants): three knives the owner flips between live to choose one by feel. In an
+**Knife variants** (Training only, 2026-11-22; `game/knifeLab.js`, the registry
+`shared/knifeVariants.js`, tests/netplay-knife-variants): three knives the owner flips between live to
+choose one by feel. `knifeLab.js` is a chunk of its own: the offline authority imports it (`import()`,
+never statically: tests/build-size checks it stays out of the first load) when the match starts, so
+no online player downloads it; the view, camera, audio, fx, soldiers and HUD read only the small
+registry (`knifeVariant()`, `knifeFeel(kind)`, `knifeTrackTime`), A unless Training puts another on. In an
 offline session **K** cycles `KNIFE_VARIANTS` A Current → B Snappy → C Heavy → A (a raw `keydown`
 listener the offline authority alone makes, not a binding: never in Controls, never online; not
 while typing, not on auto-repeat; a press during a swing waits for its cooldown to end), and the
@@ -4669,7 +4673,7 @@ end on the tick before the strike (so the strike and its guess meet the body fro
 easing out over `time` (at most the wind-up). The first-person tracks stay keyed to the knife's
 own numbers (`meleeBaseParams`); a variant's swing is mapped onto them (`knifeTrackTime`: its
 wind-up stretched or squeezed onto the contact pose, the follow-through 1:1, so a hold lasts what
-it says). With `&knife=1` the knife lab's targets (`KNIFE_PIT`, `offline.js`) stand in front of
+it says). With `&knife=1` the knife lab's targets (`KNIFE_PIT`, `knifePit`; put down by `offline.js`) stand in front of
 ALPHA spawn 0, put down through `world.moveBox` on the first tick: one 2.4 m ahead facing the
 spawn (out of the knife's 2 m, inside B's and C's lunge), one turned away, one side on, and one
 5.6 m ahead walking 1.4 m to and fro over 7 s (about 1.3 m/s at most); they never strafe with

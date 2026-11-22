@@ -1,6 +1,7 @@
-// The JS and CSS the first screen can reach from the built index.html (the entry, its
-// modulepreloads, and every chunk those files name). Gzip of that set must stay
-// within 10% of the size measured after the load-speed work. The only video the build ships is
+// Two gzip budgets for the built JS and CSS (2026-11-22): the first load (the entry, its
+// modulepreloads and stylesheets, and what they import statically) within 10% of the size measured
+// after the load-speed work, and the total (every chunk the page can reach, lazy ones included)
+// within 10% of main's total when the two were split. The only video the build ships is
 // the map flyovers (client/public/art/flyover), each within FLYOVER_MAX_BYTES, and they load lazily:
 // nothing in index.html or the initial JS and CSS carries or preloads one. The recorded sounds
 // (audio/*.webm, Opus) are audio, not video: exactly the files sampleFiles.js lists, named by nothing
@@ -65,80 +66,159 @@ after(async () => {
 });
 
 /**
- * Gzip size (level 9) of the JS and CSS reachable from the built index.html,
- * measured after the load-speed pass (2026-11-18). The test fails above this plus 10%.
+ * Two budgets, gzip (level 9) of built JS and CSS:
+ *   - FIRST LOAD: what the first screen loads before any dynamic import runs: the entry script,
+ *     its modulepreloads and stylesheets (index.html), and every chunk those import STATICALLY.
+ *     Measured after the load-speed pass (2026-11-18); the test fails above it plus 10%.
+ *   - TOTAL: every JS and CSS file the page can reach, dynamic imports (and Vite's preload maps)
+ *     included: the bytes a player who visits every screen downloads. Baselined at main's total on
+ *     2026-11-22 (d3b2d23: 861,194 bytes, then the only budget, 114 bytes under its cap), plus 10%,
+ *     when the first-load budget stopped counting lazy chunks (a chunk loaded only by Training's
+ *     knife lab, say, never slows a first screen down).
  */
-const INITIAL_JS_CSS_GZIP = 783007;
+const FIRST_LOAD_GZIP = 783007;
+const TOTAL_GZIP = 861194;
 
 const ASSET = /["']([^"']+\.(?:js|css))(?:\?[^"']*)?["']/g;
+/** A static import or re-export in a built chunk: `import{a}from"./x.js"`, `import"./x.js"`, `export{a}from"./x.js"`; never `import("./x.js")`. */
+const STATIC_IMPORT = /\b(?:import|export)\s*(?:[^"'();]*?\bfrom\s*)?["']([^"']+\.(?:js|css))["']/g;
 
 /**
  * Dist paths a quoted reference might mean. Vite's dep map stores `assets/x.js`
  * from the dist root, while static imports are relative to the chunk (`./x.js`).
  * @returns {string[]}
  */
-function candidateRefs(fromFile, ref) {
+function candidateRefs(dist, fromFile, ref) {
   const clean = ref.split('?')[0].split('#')[0];
   if (!clean || /^(?:[a-z]+:|\/\/)/i.test(clean)) return [];
   const raw = clean.startsWith('/')
-    ? [join(DIST, clean.slice(1))]
-    : [resolve(dirname(fromFile), clean), join(DIST, clean)];
+    ? [join(dist, clean.slice(1))]
+    : [resolve(dirname(fromFile), clean), join(dist, clean)];
   const out = [];
   for (const abs of raw) {
-    const rel = relative(DIST, abs);
+    const rel = relative(dist, abs);
     if (rel === '' || rel.startsWith('..') || isAbsolute(rel)) continue;
     out.push(abs);
   }
   return out;
 }
 
-/** JS and CSS files linked, directly or through another reached file, from index.html. */
-async function initialAssets() {
-  const index = join(DIST, 'index.html');
+/** The scripts, modulepreloads and stylesheets a built index.html loads by itself. */
+function firstLoadRoots(html) {
+  const out = [];
+  for (const m of html.matchAll(/<script\b([^>]*)>/gi)) {
+    if (!/\btype\s*=\s*["']module["']/i.test(m[1])) continue;
+    const src = /\bsrc\s*=\s*["']([^"']+)["']/i.exec(m[1]);
+    if (src) out.push(src[1]);
+  }
+  for (const m of html.matchAll(/<link\b([^>]*)>/gi)) {
+    if (!/\brel\s*=\s*["'](?:modulepreload|stylesheet)["']/i.test(m[1])) continue;
+    const href = /\bhref\s*=\s*["']([^"']+)["']/i.exec(m[1]);
+    if (href) out.push(href[1]);
+  }
+  return out;
+}
+
+/**
+ * JS and CSS files a built index.html reaches: with `firstLoad`, its own scripts, modulepreloads and
+ * stylesheets and what they import statically; otherwise every quoted .js / .css reference followed
+ * through every reached file (dynamic imports and preload maps too).
+ * @param {string} dist @param {{firstLoad?: boolean}} [opts]
+ */
+async function reachable(dist, { firstLoad = false } = {}) {
+  const index = join(dist, 'index.html');
   try {
     await stat(index);
   } catch {
     assert.fail('the temp vite build wrote no index.html');
   }
   const seen = new Set();
-  const queue = [index];
   /** @type {string[]} */
   const files = [];
+  const queue = [];
+  // Every path the reference might mean: one that is no file is dropped when it is taken.
+  const push = (from, ref) => {
+    for (const abs of candidateRefs(dist, from, ref)) if (!seen.has(abs) && /\.(?:js|css|html)$/.test(abs)) queue.push(abs);
+  };
+  if (firstLoad) for (const ref of firstLoadRoots(await readFile(index, 'utf8'))) push(index, ref);
+  else queue.push(index);
   while (queue.length) {
     const file = queue.pop();
     if (seen.has(file)) continue;
     seen.add(file);
     let text;
     try {
+      if (!(await stat(file)).isFile()) continue;
       text = await readFile(file, 'utf8');
     } catch {
       continue;
     }
     if (file.endsWith('.js') || file.endsWith('.css')) files.push(file);
-    for (const match of text.matchAll(ASSET)) {
-      for (const abs of candidateRefs(file, match[1])) {
-        if (seen.has(abs)) continue;
-        if (!abs.endsWith('.js') && !abs.endsWith('.css') && !abs.endsWith('.html')) continue;
-        try {
-          if (!(await stat(abs)).isFile()) continue;
-        } catch {
-          continue;
-        }
-        queue.push(abs);
-        break;
-      }
-    }
+    if (firstLoad && !file.endsWith('.js')) continue;
+    for (const match of text.matchAll(firstLoad ? STATIC_IMPORT : ASSET)) push(file, match[1]);
   }
   return files;
 }
+/** Every JS and CSS file the built page can reach (the total). */
+const initialAssets = () => reachable(DIST);
 
-test('initial JS and CSS stay within 10% of the measured gzip size', async () => {
-  const files = await initialAssets();
+async function gzipTotal(files) {
+  let n = 0;
+  for (const file of files) n += gzipSync(await readFile(file), { level: 9 }).length;
+  return n;
+}
+
+test('first load: the entry, its preloads and stylesheets and what they import statically stay within 10% of the measured gzip size', async () => {
+  const files = await reachable(DIST, { firstLoad: true });
   assert.ok(files.length > 0, 'index.html linked no JS or CSS');
-  let actual = 0;
-  for (const file of files) actual += gzipSync(await readFile(file), { level: 9 }).length;
-  const limit = Math.ceil(INITIAL_JS_CSS_GZIP * 1.1);
-  assert.ok(actual <= limit, `initial JS+CSS gzip is ${actual} bytes; budget is ${limit} (${INITIAL_JS_CSS_GZIP} + 10%)`);
+  const actual = await gzipTotal(files);
+  const limit = Math.ceil(FIRST_LOAD_GZIP * 1.1);
+  assert.ok(actual <= limit, `first-load JS+CSS gzip is ${actual} bytes; budget is ${limit} (${FIRST_LOAD_GZIP} + 10%)`);
+});
+
+test('total: every JS and CSS file the page can reach, lazy chunks included, stays within 10% of main\'s total of 2026-11-22', async () => {
+  const files = await initialAssets();
+  const actual = await gzipTotal(files);
+  const limit = Math.ceil(TOTAL_GZIP * 1.1);
+  assert.ok(actual <= limit, `total JS+CSS gzip is ${actual} bytes; budget is ${limit} (${TOTAL_GZIP} + 10%)`);
+  const first = await reachable(DIST, { firstLoad: true });
+  assert.ok(first.every((f) => files.includes(f)), 'the first load is part of the total');
+});
+
+test('the split: a static import counts toward the first load, a dynamic one (and a preload map) only toward the total', async () => {
+  const dist = await mkdtemp(join(tmpdir(), 'breachline-split-'));
+  try {
+    const { mkdir, writeFile } = await import('node:fs/promises');
+    await mkdir(join(dist, 'assets'));
+    const put = (name, text) => writeFile(join(dist, name), text);
+    await put('index.html', '<!doctype html><script type="module" crossorigin src="/assets/main-A.js"></script>'
+      + '<link rel="modulepreload" crossorigin href="/assets/pre-B.js"><link rel="stylesheet" href="/assets/main-C.css">'
+      + '<link rel="icon" href="/favicon.svg">');
+    await put('assets/main-A.js', 'const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/mapped-H.js"])))=>i.map(i=>d[i]);'
+      + 'import{t as a}from"./stat-D.js";import"./side-E.js";const l=()=>import("./lazy-F.js");export{a as b};');
+    await put('assets/pre-B.js', 'export{x}from"./reexp-I.js";');
+    await put('assets/main-C.css', 'body{color:red}');
+    await put('assets/stat-D.js', 'export const t=1;');
+    await put('assets/side-E.js', 'window.x=1;');
+    await put('assets/reexp-I.js', 'export const x=2;');
+    await put('assets/lazy-F.js', 'import{t}from"./lazydep-G.js";export const z=t;');
+    await put('assets/lazydep-G.js', 'export const t=3;');
+    await put('assets/mapped-H.js', 'export const h=4;');
+    const names = async (opts) => (await reachable(dist, opts)).map((f) => relative(join(dist, 'assets'), f)).sort();
+    assert.deepEqual(await names({ firstLoad: true }), ['main-A.js', 'main-C.css', 'pre-B.js', 'reexp-I.js', 'side-E.js', 'stat-D.js']);
+    assert.deepEqual(await names(), ['lazy-F.js', 'lazydep-G.js', 'main-A.js', 'main-C.css', 'mapped-H.js', 'pre-B.js', 'reexp-I.js', 'side-E.js', 'stat-D.js']);
+  } finally {
+    await rm(dist, { recursive: true, force: true });
+  }
+});
+
+test('Training\'s knife lab is a lazy chunk: in the total, not in the first load', async () => {
+  const has = async (files) => {
+    for (const f of files) if (f.endsWith('.js') && (await readFile(f, 'utf8')).includes('Snappy')) return true;
+    return false;
+  };
+  assert.equal(await has(await reachable(DIST, { firstLoad: true })), false, 'no first-load chunk carries the variants');
+  assert.equal(await has(await initialAssets()), true, 'the lazy chunk is in the build');
 });
 
 /** Every file under `dir` (relative paths, forward slashes). */
