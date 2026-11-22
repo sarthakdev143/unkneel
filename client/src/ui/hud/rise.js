@@ -10,6 +10,7 @@
 
 import './hudRise.css';
 import { EV } from '../../../../shared/events.js';
+import { GAME_NAME } from '../../../../shared/constants.js';
 import { h, svg, flag, pulse } from './util.js';
 import { GLYPHS } from './glyphs.js';
 
@@ -22,7 +23,7 @@ export const RISE_HINT = 'Down, not out. Get a kill to rise.';
 const HINT_MS = 4200;
 const HINT_KEY = 'unkneel.riseHintSeen';
 /** The stamp's word and its timing. */
-export const RISE_STAMP = 'UNKNEELED';
+export const RISE_STAMP = `${GAME_NAME}ED`;
 const STAMP_MS = 1500;
 /** The Rise mark (client/public/brand/logo-mark.svg, direction A), drawn inline in the gold. */
 const RISE_MARK = 'M32 4L52 24L52 36L32 16L12 36L12 24ZM12 48L28 32L28 44L12 60ZM36 32L52 48L52 60L36 44Z';
@@ -44,7 +45,7 @@ function markHintSeen() {
 
 const TONE = { self: 'is-self', friendly: 'is-friendly', hostile: 'is-hostile' };
 /** RISE's killfeed words: "A dropped B" (quiet), "A finished B", "B bled out", "B UNKNEELED" (gold). */
-export const FEED_VERBS = Object.freeze({ drop: 'dropped', finish: 'finished', bleed: 'bled out', rise: 'UNKNEELED' });
+export const FEED_VERBS = Object.freeze({ drop: 'dropped', finish: 'finished', bleed: 'bled out', rise: RISE_STAMP });
 
 /**
  * RISE's lines in the killfeed (feed.js): a drop and a rise are rows of their own; a finish and a
