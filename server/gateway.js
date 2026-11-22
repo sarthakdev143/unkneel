@@ -48,8 +48,9 @@ function refuse(socket, status, reason) {
  * @param {number} [opts.maxPerAddress] sockets per remote address (connections from this machine itself are not counted)
  * @param {import('./address.js').ProxyTrust} [opts.proxyTrust] whose X-Forwarded-For is believed (address.js); default: nobody's
  * @param {any} [opts.accounts] the accounts service (server/accounts, 6.7), or null: players then play without identities
+ * @param {string} [opts.clientBuild] the client bundle dist/ serves (server/clientBuild.js), sent as welcome.client; '' for none
  */
-export function createGateway({ rooms, log = SILENT_LOG, maxConnections = 512, maxPerAddress = 32, proxyTrust = parseProxyTrust(''), accounts = null }) {
+export function createGateway({ rooms, log = SILENT_LOG, maxConnections = 512, maxPerAddress = 32, proxyTrust = parseProxyTrust(''), accounts = null, clientBuild = '' }) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_CLIENT_FRAME_BYTES, perMessageDeflate: false });
   /** @type {Set<Connection>} */
   const connections = new Set();
@@ -103,6 +104,8 @@ export function createGateway({ rooms, log = SILENT_LOG, maxConnections = 512, m
       defaultMapId: defaultMapId(),
       accounts: accounts ? accounts.config() : NO_ACCOUNTS,
       ...(extra.guestToken ? { guestToken: extra.guestToken } : {}),
+      // The client bundle served here: a page running another one offers a refresh (shared/clientBuild.js).
+      ...(clientBuild ? { client: clientBuild } : {}),
     });
   }
 

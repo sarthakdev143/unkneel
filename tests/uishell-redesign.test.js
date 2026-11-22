@@ -522,7 +522,8 @@ test('menu: the flyover plays while the home screen shows, rests under a full-sc
 test('menu: PLAY first, then the grid, then the corner\'s chip (Profile) and gear (Settings); each opens its door', domOpts, async () => {
   await withScreenDom(async () => {
     const { screen, opened } = await menuFixture();
-    const ids = screen.el.querySelectorAll('button').map((b) => b.dataset.id).filter((id) => id !== 'cancel');
+    // The ✕ shows only while a match is found, "Update available" only for a newer client (both hidden here).
+    const ids = screen.el.querySelectorAll('button').map((b) => b.dataset.id).filter((id) => id !== 'cancel' && id !== 'update');
     // RISE · NEW MODE lives inside the PLAY card, right after PLAY (CONTRACT 9.12).
     assert.deepEqual(ids, ['play', 'rise', 'loadout', 'challenges', 'private', 'training', 'profile', 'settings']);
     assert.equal(all(screen.el, 'bl-card').length, 0, 'no art cards: the flyover is the picture');

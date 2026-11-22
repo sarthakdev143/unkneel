@@ -9,6 +9,8 @@
 //     count of today's unfinished ones), PRIVATE ROOM (create, or join with a code, in one panel)
 //     and TRAINING (the firing range);
 //   - a status line, only when something is wrong (no server, reconnecting, offline);
+//   - "Update available · Refresh" under it, only when the server serves a newer client than this
+//     tab runs (updateLine.js);
 //   - the first session (ui/onboarding.js): PLAY pulses once, the first time Home shows to a browser
 //     that has never loaded a match; after a rough first match, one quiet line under the grid
 //     suggests Training, once (never a modal).
@@ -34,6 +36,7 @@ import { createLivingPlate, menuFlyover, coversFlyover } from './livingPlate.js'
 import { REFRESH_HINT } from './copy.js';
 import { matchCount } from '../matchCount.js';
 import { takePlayPulse, takeTrainingHint, TRAINING_LINE } from '../onboarding.js';
+import { createUpdateLine } from './updateLine.js';
 
 const PENDING_MS = 2500;
 // At the app's base (as keyart.js does), so the dev viewer under /dev/ finds it too.
@@ -191,10 +194,12 @@ export function createMenuScreen(ctx, shell) {
 
   // ---------------------------------------------------- status (only when wrong) ---
   const status = h('p.sh-home__status.is-hidden', { role: 'status' });
+  // A newer client on the server (a tab left open across a ship): a press reloads.
+  const updateLine = createUpdateLine(ctx, 'sh-home__update');
   // After a rough first match: one quiet line under the grid, once (onboarding.js).
   const trainingHint = h('p.sh-home__hint.is-hidden', { text: TRAINING_LINE });
 
-  const main = h('section.sh-home__main.sh-block', { style: '--sh-i: 1', 'aria-label': 'Main menu' }, [status, playWrap, tiles, trainingHint]);
+  const main = h('section.sh-home__main.sh-block', { style: '--sh-i: 1', 'aria-label': 'Main menu' }, [status, updateLine.el, playWrap, tiles, trainingHint]);
 
   // ------------------------------------------------------ the corner ---
   // The avatar: the equipped player card with the initial on it, a guest's as an account's (guests
@@ -441,6 +446,7 @@ export function createMenuScreen(ctx, shell) {
       syncEnabled(true);
       paintAccount();
       paintKit();
+      updateLine.sync();
       // The first session: PLAY's one glow, and the Training line after a rough first match (each once).
       if (takePlayPulse(matchCount())) setClass(pulse, 'is-on', true);
       setClass(trainingHint, 'is-hidden', !takeTrainingHint());
@@ -471,6 +477,8 @@ export function createMenuScreen(ctx, shell) {
       if (now - clockAt > 1000) {
         clockAt = now;
         paintAccount();
+        // A reconnect's welcome may name a newer client while Home shows.
+        updateLine.sync();
       }
     },
     dispose() {

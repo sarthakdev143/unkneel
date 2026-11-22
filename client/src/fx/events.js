@@ -9,6 +9,7 @@ import { getSurface, getSurfaceByIndex } from '../../../shared/materials.js';
 import { createRayHit } from '../../../shared/sim/world.js';
 import { eyeHeight, hitboxLayout } from '../../../shared/pose.js';
 import { smoothstep } from '../../../shared/math.js';
+import { knifeFeel } from '../../../shared/knifeVariants.js';
 
 const DUSTY = { dirt: 1, sand: 1.15, gravel: 0.75 };
 const STEP_STRENGTH = { walk: 0.32, sprint: 0.55, crouch: 0.18 };
@@ -194,6 +195,11 @@ export function wireEvents(ctx, fx, parts) {
     knifeWound(wound, ev.x, ev.y, ev.z, ev.sx, ev.sz, feetY, crouchT);
     return true;
   }
+  /** The kind of the local player's last knife answer (its HIT follows it): a Training variant's puffs. */
+  let knifeKind = -1;
+  on(EV.MELEE, (ev) => {
+    if (ev.local) knifeKind = ev.kind;
+  });
   on(EV.HIT, (ev) => {
     if (ev.cause === 'fall' || ev.cause === 'world') return;
     // The local player's own blood would be inside the camera.
@@ -208,6 +214,9 @@ export function wireEvents(ctx, fx, parts) {
     }
     fx.spawnBlood(x, y, z, x - ev.sx, y - ev.sy, z - ev.sz);
     if (ev.fatal) fx.spawnBlood(x, y, z, x - ev.sx, y - ev.sy + 0.4, z - ev.sz);
+    // A Training knife variant's heavier blow: more puffs at the wound, fanned a little upward.
+    const feel = ev.cause === MELEE.id && ev.attackerLocal ? knifeFeel(knifeKind) : null;
+    for (let i = 1; feel && i < feel.puffs; i++) fx.spawnBlood(x, y + 0.04 * i, z, x - ev.sx, y - ev.sy + 0.25 * i, z - ev.sz);
   });
 
   on(EV.EXPLOSION, (ev) => {

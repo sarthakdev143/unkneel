@@ -1164,6 +1164,7 @@
  * @property {number} dummies        0 when absent
  * @property {boolean} moving       offline: the enemy dummies strafe about their spot (practice)
  * @property {boolean} hostile      offline: every dummy is an enemy (the Practice range), not alternating teams
+ * @property {boolean} knife        offline: the knife lab's targets close in front of the spawn (Training; CONTRACT 9.3 "Knife variants")
  * @property {boolean} classicSoldier the procedural soldier instead of the scan (?classicsoldier=1)
  * @property {boolean} debug
  * @property {boolean|null} touch      ?touch=1 enables touch controls; ?touch=0 disables; absent uses coarse-pointer detection

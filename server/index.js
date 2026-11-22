@@ -23,6 +23,7 @@ import { initMaps, availableMapIds } from '../shared/maps/index.js';
 import { createLogger } from './log.js';
 import { createStaticHandler } from './static.js';
 import { createGateway } from './gateway.js';
+import { readClientBuild } from './clientBuild.js';
 import { parseProxyTrust } from './address.js';
 import { RoomManager } from './roomManager.js';
 import { createAccountsFromEnv } from './accounts/index.js';
@@ -75,7 +76,7 @@ export function answerClientError(err, socket) {
 }
 
 /**
- * @param {{port?: number, distDir?: string, quiet?: boolean, host?: string, trustProxy?: string, proxyHops?: string, accounts?: any}} [opts]
+ * @param {{port?: number, distDir?: string, quiet?: boolean, host?: string, trustProxy?: string, proxyHops?: string, accounts?: any, clientBuild?: string}} [opts]
  *   port 0 picks a free port; trustProxy / proxyHops default to the TRUST_PROXY / PROXY_HOPS environment (address.js);
  *   accounts = the accounts service (server/accounts; main() builds it from the environment), null = none:
  *   no identities, no /api routes (tests and tools stay off the real data folder)
@@ -84,6 +85,8 @@ export function answerClientError(err, socket) {
 export async function startServer({
   port = Number(process.env.PORT || 3000), distDir = DEFAULT_DIST, quiet = false, host = process.env.HOST || undefined,
   trustProxy = process.env.TRUST_PROXY, proxyHops = process.env.PROXY_HOPS, accounts = null,
+  // The client bundle welcome.client names: dist/'s own, unless a tool rehearses a ship (tools/knife-check.mjs --prompt).
+  clientBuild = readClientBuild(distDir),
 } = {}) {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error(`PORT must be an integer 0..65535 (got "${process.env.PORT}")`);
   const log = createLogger({ quiet });
@@ -127,6 +130,7 @@ export async function startServer({
     maxConnections: Math.max(1, Number(process.env.MAX_CONNECTIONS) || 512),
     proxyTrust,
     accounts,
+    clientBuild,
   });
   http.on('upgrade', (req, socket, head) => {
     socket.on('error', () => {});

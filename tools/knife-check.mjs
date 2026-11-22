@@ -17,6 +17,22 @@
 //   node tools/knife-check.mjs --port=3161 [--dist=dist] [--out=<dir>] [--label=after]
 //        [--quality=medium|low] [--measure] [--rounds=1]
 //   node tools/knife-check.mjs --sbs <before dir> <after dir> --out=<dir>   (side-by-side MP4s only)
+//   node tools/knife-check.mjs --training --port=3162 [--out=<dir>] [--quality=medium]
+//        Training's knife variants (CONTRACT 9.3 "Knife variants"): the offline range with the knife
+//        lab's targets (?offline=1&knife=1), K pressed for real to reach A Current, B Snappy and C Heavy,
+//        and for each: three slashes and a stab at the air (in the open yard, nothing within 6 m),
+//        hits on the target ahead (its health held high: slashes from 1.4 m, B's from 2.4 m where only
+//        its lunge reaches; C's heavy stab from 2.8 m, the front: 75), and a kill (A and B a slash at
+//        40 health, B's from 2.4 m; C a heavy stab from the side). One MP4 per variant (A.mp4, B.mp4, C.mp4)
+//        and per phase (B-air.mp4 ...), summary.json with each swing's strike time, hit, damage and
+//        how far the player lunged.
+//   node tools/knife-check.mjs --prompt --port=3163 [--out=<dir>]
+//        The stale-tab prompt in a real page (headless): Home loads from this server, which then
+//        restarts on the same port naming another client bundle (a ship rehearsed: startServer's
+//        clientBuild, and the page's own no-store fetch of index.html answered with that entry);
+//        the tab reconnects by itself and Home shows "Update available · Refresh"
+//        (prompt-home.png); a press reloads the page (prompt-reloaded); a restart on the real bundle
+//        takes the line away again (prompt-after.png). prompt.json says what happened.
 // Never port 3000 (the live game) or 3100 (the owner's preview). One visible window, about a minute.
 import { createRequire } from 'node:module';
 import { resolve, dirname, join } from 'node:path';
@@ -58,6 +74,14 @@ if (args.includes('--sbs')) {
 
 // ------------------------------------------------------------------- run ----
 const port = Number(arg('port', 3161));
+if (args.includes('--training')) {
+  await training();
+  process.exit(0);
+}
+if (args.includes('--prompt')) {
+  await promptCheck();
+  process.exit(0);
+}
 if (port === 3000 || port === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');
 const distDir = resolve(arg('dist', join(root, 'dist')));
 const quality = arg('quality', 'medium');
@@ -343,4 +367,313 @@ try {
   await context.close().catch(() => {});
   await browser.close().catch(() => {});
   await server.close();
+}
+
+// ------------------------------------------------------------- training ----
+/** Training's knife variants, one clip each: see the head of this file (--training). */
+async function training() {
+  if (port === 3000 || port === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');
+  const distDir = resolve(arg('dist', join(root, 'dist')));
+  const quality = arg('quality', 'medium');
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const { startServer } = await import('../server/index.js');
+  const { BUTTON, HIT_KIND } = await import('../shared/constants.js');
+  const { chromium } = require('playwright-core');
+  const server = await startServer({ port, distDir, quiet: true, accounts: null, host: '127.0.0.1' });
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+    headless: false,
+    args: ['--use-angle=d3d11', '--enable-gpu', '--window-size=1300,790', '--autoplay-policy=no-user-gesture-required'],
+  });
+  const VIEW = { width: 1280, height: 720 };
+  const summary = { mode: 'training', dist: distDir, quality, variants: {} };
+  const context = await browser.newContext({ viewport: VIEW });
+  const page = await context.newPage();
+  try {
+    await page.addInitScript(() => {
+      try {
+        localStorage.setItem('unkneel.settings.v1', JSON.stringify({ loadout: { primary: 'kr7', secondary: 'p9', tactical: 'flash' }, fov: 103, _v: 4 }));
+        localStorage.setItem('unkneel.tips', 'skip');
+      } catch {}
+    });
+    await page.goto(`http://127.0.0.1:${port}/?offline=1&map=testrange&dummies=0&hostile=1&knife=1&mute=1&quality=${quality}`);
+    await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'live', null, { timeout: 180000, polling: 250 });
+    await page.waitForFunction(() => window.__bl.ctx.game.getLocalView().alive, null, { timeout: 30000, polling: 100 });
+    await sleep(1500);
+    await page.evaluate(() => {
+      const L = (window.__kc = { events: [], buttons: 0, slot: 0, phase: 'setup' });
+      const bl = window.__bl;
+      const ev = (name, fn) => bl.ctx.events.on(name, (p) => L.events.push({ t: performance.now(), phase: L.phase, name, ...fn(p) }));
+      ev('local:melee', (p) => ({ stage: p.stage, kind: p.kind, hit: p.hit }));
+      ev('combat:melee', (p) => ({ local: p.local, hit: p.hit, kind: p.kind, kill: p.kill }));
+      ev('combat:hitdealt', (p) => ({ damage: p.damage }));
+      bl.ctx.input.setOverride(() => ({ buttons: L.buttons, dx: 0, dy: 0, slot: L.slot }));
+      L.slot = 2;
+    });
+    await page.mouse.move(VIEW.width / 2, VIEW.height / 2);
+    const cdp = await context.newCDPSession(page);
+    const pics = [];
+    cdp.on('Page.screencastFrame', (fr) => {
+      pics.push({ wall: fr.metadata.timestamp * 1000, data: fr.data });
+      cdp.send('Page.screencastFrameAck', { sessionId: fr.sessionId }).catch(() => {});
+    });
+    await sleep(1200);
+    const variantNow = () => page.evaluate(() => (document.querySelector('.hud-practice__knife')?.textContent || '').trim());
+    /** Press K (a real key) until the practice tally names `want` ('A Current' ...). */
+    async function toVariant(want) {
+      for (let i = 0; i < 4 && (await variantNow()) !== want; i++) {
+        await page.keyboard.press('KeyK');
+        await sleep(400);
+      }
+      const got = await variantNow();
+      if (got !== want) throw new Error(`variant: want ${want}, have ${got}`);
+    }
+    /** The target `i` of the knife lab; stand `dist` metres from it along the spawn's facing, it turned `turn` off facing the player. */
+    const stand = (i, dist, turn = 0, away = false) => page.evaluate(([i, dist, turn, away]) => {
+      const g = window.__bl.ctx.game;
+      const sp = window.__bl.ctx.mapDef.spawns.alpha[0];
+      const d = g.getRemotePlayers().filter((v) => v.enemy)[i];
+      const fx = -Math.sin(sp.yaw);
+      const fz = -Math.cos(sp.yaw);
+      d.yaw = sp.yaw + Math.PI + turn;
+      const y = g.getLocalState().y;
+      g.teleport(d.x - fx * dist, y, d.z - fz * dist, away ? sp.yaw + Math.PI : sp.yaw, 0);
+      return { id: d.id, alive: d.alive };
+    }, [i, dist, turn, away]);
+    const setHealth = (i, hp) => page.evaluate(([i, hp]) => {
+      const d = window.__bl.ctx.game.getRemotePlayers().filter((v) => v.enemy)[i];
+      d.health = hp;
+    }, [i, hp]);
+    const waitAlive = (i) => page.waitForFunction((i) => window.__bl.ctx.game.getRemotePlayers().filter((v) => v.enemy)[i].alive && !(window.__bl.ctx.game.getRemotePlayers().filter((v) => v.enemy)[i].prot > 0), i, { timeout: 15000, polling: 100 });
+    const where = () => page.evaluate(() => {
+      const s = window.__bl.ctx.game.getLocalState();
+      return { x: s.x, z: s.z };
+    });
+    const hold = async (b, ms) => {
+      await page.evaluate((v) => (window.__kc.buttons = v), b);
+      await sleep(ms);
+    };
+    const lunges = [];
+    /** One press (held 150 ms: a slow frame never drops it; still one swing), then the rest of `gap` ms; how far the player moved meanwhile. */
+    const tap = async (button, gap) => {
+      const a = await where();
+      await hold(button, 150);
+      await hold(0, gap - 150);
+      const b = await where();
+      lunges.push(+Math.hypot(b.x - a.x, b.z - a.z).toFixed(3));
+    };
+    const marks = [];
+    const phase = async (name, fn) => {
+      await page.evaluate((n) => (window.__kc.phase = n), name);
+      const from = Date.now();
+      await fn();
+      marks.push({ name, from, to: Date.now() });
+    };
+    await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 85, everyNthFrame: 1, maxWidth: VIEW.width, maxHeight: VIEW.height });
+    const PLAN = [
+      { id: 'A', name: 'A Current', hitDist: 1.4, killDist: 1.4 },
+      { id: 'B', name: 'B Snappy', hitDist: 2.4, killDist: 2.4 },
+      { id: 'C', name: 'C Heavy', hitDist: 1.4, killDist: 2.6 },
+    ];
+    for (const v of PLAN) {
+      await toVariant(v.name);
+      await sleep(1700); // the toast, on the clip
+      const lungeFrom = lunges.length;
+      await phase(`${v.id}-air`, async () => {
+        // The open yard (an FFA spawn of the range), looking east: nothing within 6 m, low or high.
+        await page.evaluate(() => window.__bl.ctx.game.teleport(-11, 0, 6, -Math.PI / 2, 0));
+        await hold(0, 500);
+        for (let i = 0; i < 3; i++) await tap(BUTTON.FIRE, 650);
+        await tap(BUTTON.ADS, v.id === 'C' ? 1500 : 1150);
+      });
+      await phase(`${v.id}-hits`, async () => {
+        await waitAlive(0);
+        await setHealth(0, 1000);
+        for (let i = 0; i < 3; i++) {
+          await stand(0, v.hitDist);
+          await setHealth(0, 1000);
+          await hold(0, 250);
+          await tap(BUTTON.FIRE, 700);
+        }
+        if (v.id === 'C') {
+          await stand(0, 2.8);
+          await setHealth(0, 1000);
+          await hold(0, 250);
+          await tap(BUTTON.ADS, 1500);
+        }
+      });
+      await phase(`${v.id}-kill`, async () => {
+        if (v.id === 'C') {
+          // The heavy stab from the side: one blow.
+          await waitAlive(2);
+          await stand(2, v.killDist, Math.PI / 2);
+          await setHealth(2, 100);
+          await hold(0, 300);
+          await tap(BUTTON.ADS, 1900);
+        } else {
+          await waitAlive(0);
+          await stand(0, v.killDist);
+          await setHealth(0, 40);
+          await hold(0, 300);
+          await tap(BUTTON.FIRE, 1700);
+        }
+      });
+      summary.variants[v.id] = { lunges: lunges.slice(lungeFrom) };
+    }
+    await cdp.send('Page.stopScreencast').catch(() => {});
+    const log = await page.evaluate(() => window.__kc.events);
+    await page.evaluate(() => window.__bl.ctx.input.setOverride(null));
+    for (const v of PLAN) {
+      const evs = log.filter((e) => e.phase.startsWith(`${v.id}-`));
+      const strikes = [];
+      let at = -1;
+      for (const e of evs) {
+        if (e.name === 'local:melee' && e.stage === 'start') at = e.t;
+        else if (e.name === 'local:melee' && e.stage === 'strike' && at >= 0) strikes.push(Math.round(e.t - at));
+      }
+      const answers = evs.filter((e) => e.name === 'combat:melee' && e.local);
+      Object.assign(summary.variants[v.id], {
+        swings: evs.filter((e) => e.name === 'local:melee' && e.stage === 'start').length,
+        strikeMs: strikes,
+        hits: answers.filter((e) => e.hit === HIT_KIND.PLAYER).length,
+        kills: answers.filter((e) => e.kill).length,
+        damage: evs.filter((e) => e.name === 'combat:hitdealt').map((e) => e.damage),
+        byPhase: Object.fromEntries(['air', 'hits', 'kill'].map((p) => [p, answers.filter((e) => e.phase === `${v.id}-${p}`).map((e) => (e.kill ? 'kill' : e.hit === HIT_KIND.PLAYER ? 'hit' : e.hit === HIT_KIND.WORLD ? 'world' : 'miss'))])),
+      });
+    }
+    // ---- the pictures ----
+    const encode = (frames, file) => {
+      if (!frames.length) return null;
+      const dir = join(out, '_frames', file);
+      rmSync(dir, { recursive: true, force: true });
+      mkdirSync(dir, { recursive: true });
+      let list = '';
+      frames.forEach((fr, i) => {
+        const p = join(dir, `${String(i).padStart(4, '0')}.jpg`);
+        writeFileSync(p, Buffer.from(fr.data, 'base64'));
+        const next = frames[i + 1];
+        const dur = next ? Math.max(0.001, (next.wall - fr.wall) / 1000) : 0.033;
+        list += `file '${p.replace(/\\/g, '/')}'\nduration ${dur.toFixed(4)}\n`;
+      });
+      list += `file '${join(dir, `${String(frames.length - 1).padStart(4, '0')}.jpg`).replace(/\\/g, '/')}'\n`;
+      writeFileSync(join(dir, 'list.txt'), list);
+      const mp4 = join(out, `${file}.mp4`);
+      execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', join(dir, 'list.txt'), '-vf', 'fps=30,format=yuv420p', '-c:v', 'libx264', '-crf', '20', mp4]);
+      return mp4;
+    };
+    for (const m of marks) encode(pics.filter((p) => p.wall >= m.from && p.wall <= m.to), m.name);
+    for (const v of PLAN) {
+      const ms = marks.filter((m) => m.name.startsWith(`${v.id}-`));
+      // The variant's whole stretch: from the toast before its first phase to the end of its kill.
+      encode(pics.filter((p) => p.wall >= ms[0].from - 1900 && p.wall <= ms[ms.length - 1].to), v.id);
+    }
+    rmSync(join(out, '_frames'), { recursive: true, force: true });
+    summary.pictures = pics.length;
+    writeFileSync(join(out, 'summary.json'), JSON.stringify(summary, null, 2));
+    console.log(JSON.stringify(summary, null, 2));
+  } finally {
+    await context.close().catch(() => {});
+    await browser.close().catch(() => {});
+    await server.close();
+  }
+}
+
+// --------------------------------------------------------------- prompt ----
+/** The stale-tab prompt in a real page: see the head of this file (--prompt). */
+async function promptCheck() {
+  if (port === 3000 || port === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');
+  const distDir = resolve(arg('dist', join(root, 'dist')));
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const { startServer } = await import('../server/index.js');
+  const { chromium } = require('playwright-core');
+  const report = { steps: [] };
+  const note = (step, extra = {}) => {
+    report.steps.push({ step, at: Date.now(), ...extra });
+    console.log(step, JSON.stringify(extra));
+  };
+  let server = await startServer({ port, distDir, quiet: true, accounts: null, host: '127.0.0.1' });
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+    headless: true,
+    args: ['--use-angle=d3d11', '--enable-gpu', '--window-size=1280,720', '--mute-audio'],
+  });
+  const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  const page = await context.newPage();
+  // The rehearsed ship: while it is on, the page's own no-store fetch of index.html (its proof that a
+  // refresh would load another client) gets the served page with its entry renamed, as a dist rebuilt
+  // and redeployed would read. Navigations (the refresh itself) are left alone.
+  let shipped = '';
+  await page.route((url) => url.pathname === '/', async (route) => {
+    if (!shipped || route.request().resourceType() !== 'fetch') return route.continue().catch(() => {});
+    try {
+      const res = await route.fetch();
+      const html = (await res.text()).replace(/\/assets\/main-[\w-]+\.js/, `/assets/${shipped}`);
+      return await route.fulfill({ response: res, body: html });
+    } catch {
+      // The server is down between restarts: the page's fetch fails, as it would.
+      return route.abort().catch(() => {});
+    }
+  });
+  const line = () => page.evaluate(() => {
+    const el = document.querySelector('.sh-update');
+    return el ? { shown: !el.hidden && !el.classList.contains('is-hidden'), text: el.textContent.trim() } : null;
+  });
+  try {
+    await page.addInitScript(() => {
+      try {
+        localStorage.setItem('unkneel.tips', 'skip');
+      } catch {}
+    });
+    await page.goto(`http://127.0.0.1:${port}/?mute=1&quality=low`);
+    await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu' && window.__bl.ctx.net?.getStatus?.() === 'open', null, { timeout: 120000, polling: 250 });
+    await sleep(2500);
+    const own = await page.evaluate(() => document.querySelector('script[type="module"][src*="/assets/"]')?.getAttribute('src'));
+    note('home on the bundle it was served', { own, served: await page.evaluate(() => window.__bl.ctx.net.getWelcome()?.client), line: await line() });
+    await page.screenshot({ path: join(out, 'prompt-before.png') });
+    // A ship: the server goes down and comes back on another client bundle.
+    await server.close();
+    note('server down');
+    await sleep(1500);
+    shipped = 'main-NEWBUILD.js';
+    server = await startServer({ port, distDir, quiet: true, accounts: null, host: '127.0.0.1', clientBuild: shipped });
+    note('server back, naming main-NEWBUILD.js');
+    const shown = await page.waitForFunction(() => {
+      const el = document.querySelector('.sh-update');
+      return !!el && !el.hidden && !el.classList.contains('is-hidden');
+    }, null, { timeout: 60000, polling: 250 }).then(() => true, () => false);
+    note('the tab reconnected; Home shows the line', { shown, line: await line(), status: await page.evaluate(() => window.__bl.ctx.net.getStatus()) });
+    await sleep(600);
+    await page.screenshot({ path: join(out, 'prompt-home.png') });
+    const box = await page.evaluate(() => {
+      const r = document.querySelector('.sh-update').getBoundingClientRect();
+      return { x: r.x, y: r.y, w: r.width, h: r.height };
+    });
+    await page.screenshot({ path: join(out, 'prompt-home-detail.png'), clip: { x: Math.max(0, box.x - 40), y: Math.max(0, box.y - 160), width: Math.min(700, 1280 - Math.max(0, box.x - 40)), height: 360 } });
+    // A press reloads the page.
+    await page.evaluate(() => (window.__staleMarker = 1));
+    await Promise.all([page.waitForEvent('load', { timeout: 60000 }), page.click('.sh-update')]);
+    const reloaded = await page.evaluate(() => window.__staleMarker === undefined);
+    note('pressed: the page reloaded', { reloaded });
+    // The server still names the new bundle this rehearsal never built, so the line comes back;
+    // with the server on the real bundle again it goes away.
+    await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu' && window.__bl.ctx.net?.getStatus?.() === 'open', null, { timeout: 120000, polling: 250 });
+    await server.close();
+    await sleep(1500);
+    shipped = '';
+    server = await startServer({ port, distDir, quiet: true, accounts: null, host: '127.0.0.1' });
+    const gone = await page.waitForFunction(() => {
+      const el = document.querySelector('.sh-update');
+      return window.__bl.ctx.net?.getStatus?.() === 'open' && !!el && (el.hidden || el.classList.contains('is-hidden'));
+    }, null, { timeout: 60000, polling: 250 }).then(() => true, () => false);
+    await sleep(1600);
+    note('back on the real bundle: no line', { gone, line: await line() });
+    await page.screenshot({ path: join(out, 'prompt-after.png') });
+    report.ok = shown && reloaded && gone;
+    writeFileSync(join(out, 'prompt.json'), JSON.stringify(report, null, 2));
+    console.log(report.ok ? 'PROMPT OK' : 'PROMPT FAILED');
+  } finally {
+    await context.close().catch(() => {});
+    await browser.close().catch(() => {});
+    await server.close().catch(() => {});
+  }
 }

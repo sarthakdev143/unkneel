@@ -6,6 +6,7 @@
 import { DT, MOVE, RELOAD, EQUIP_PHASE, EQUIP_KIND, MELEE_KIND } from '../../../shared/constants.js';
 import { WEAPONS, MELEE, LETHAL_ID, meleeParams } from '../../../shared/weapons.js';
 import { heldWeaponId } from '../../../shared/playerState.js';
+import { knifeTrackTime } from '../../../shared/knifeVariants.js';
 
 export const ACT = Object.freeze({ IDLE: 0, HOLSTER: 1, DRAW: 2, RELOAD: 3, CYCLE: 4, MELEE: 5, EQUIP: 6 });
 
@@ -159,11 +160,13 @@ export function sampleState(S, st, view, alpha) {
   const cycle = down(st.cycleTimer, back);
   S.cycleT = def && cycle > 0 && def.cycleTime > 0 ? def.cycleDelay + def.cycleTime - cycle : -1;
   // Each attack on its own clock: the timer starts at its cooldown and the swing is its first swingTime.
+  // The drawn swing is in the knife's own seconds: a Training variant's runs its wind-up on its own
+  // strike (knifeTrackTime; the knife's own attacks map to themselves).
   const attack = meleeParams(st.meleeKind);
   const melee = down(st.meleeTimer, back);
   const meleeT = attack.cooldown - melee;
   S.meleeKind = st.meleeKind;
-  S.meleeT = melee > 0 && meleeT < attack.swingTime ? Math.max(0, meleeT) : -1;
+  S.meleeT = melee > 0 && meleeT < attack.swingTime ? knifeTrackTime(st.meleeKind, Math.max(0, meleeT)) : -1;
   S.equipPhase = st.equipPhase;
   S.equipT = up(st.equipTimer, back);
   S.cookT = up(st.cookTimer, back);

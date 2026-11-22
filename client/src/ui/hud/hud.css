@@ -634,6 +634,30 @@
   text-transform: uppercase;
   text-shadow: var(--hud-shadow);
 }
+/* Training's knife variant: K cycles it; a change shows this line in the middle, above the crosshair
+   (opacity only). */
+.hud-ktoast {
+  position: absolute;
+  left: 50%;
+  top: 30%;
+  transform: translateX(-50%);
+  padding: calc(var(--hud-px) * 6) calc(var(--hud-px) * 18);
+  background: rgba(6, 8, 10, 0.5);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--hud-text);
+  opacity: 0;
+  transition: opacity 0.18s ease-out;
+  pointer-events: none;
+}
+.hud-ktoast.is-on {
+  opacity: 1;
+}
 
 /* The kill feed: bare lines, right-aligned under the ping. Names in the muted team colours, the
    weapon's silhouette between them, your own name in full ink. No plates. */

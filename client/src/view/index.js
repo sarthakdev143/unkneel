@@ -21,7 +21,8 @@
 import * as THREE from 'three';
 import { EV } from '../../../shared/events.js';
 import { HIT_KIND, MELEE_KIND } from '../../../shared/constants.js';
-import { WEAPONS, meleeParams } from '../../../shared/weapons.js';
+import { WEAPONS, meleeBaseParams } from '../../../shared/weapons.js';
+import { knifeFeel } from '../../../shared/knifeVariants.js';
 import { gunGameWeapon, rungOfWeapon } from '../../../shared/gungame.js';
 import { aimFeel } from '../../../shared/aimFeel.js';
 import { createArms, RIGHT, LEFT } from './arms.js';
@@ -247,7 +248,8 @@ export function createViewmodel() {
     const before = lag;
     lag = 0;
     if (S.act === ACT.MELEE && S.meleeT >= 0) {
-      const attack = meleeParams(S.meleeKind);
+      // S.meleeT is in the knife's own seconds (sample.js): so are the strike and the end it is held against.
+      const attack = meleeBaseParams(S.meleeKind);
       if (answer.pending) {
         if (answer.kind !== S.meleeKind) answer.pending = false;
         else if (S.meleeT >= attack.strikeDelay - 1e-6) {
@@ -259,7 +261,11 @@ export function createViewmodel() {
         // Else it stays parked: offline the answer comes on the strike tick itself, which a frame
         // drawn early in the next step still shows (back-dated by 1 - alpha ticks) just short of it.
       }
-      if (stopPending) stop.trigger(S.meleeT, attack.swingTime, hitStopFor(S.meleeKind), KNIFE_CONTACT[S.meleeKind] ?? 0);
+      if (stopPending) {
+        // A Training knife variant holds for its own beat (knifeVariants.js).
+        const feel = knifeFeel(S.meleeKind);
+        stop.trigger(S.meleeT, attack.swingTime, feel ? feel.hitStopMs / 1000 : hitStopFor(S.meleeKind), KNIFE_CONTACT[S.meleeKind] ?? 0);
+      }
       lag = stop.lag(S.meleeT, attack.swingTime);
       // The knife in the hands quivers in the target while it is held (the quick melee from a gun is the left hand's).
       S.bite = S.knife ? stop.bite(S.meleeT) : 0;

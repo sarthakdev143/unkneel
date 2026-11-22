@@ -123,11 +123,12 @@ export function cleanRoomCode(raw) {
 
 /**
  * The practice range: this page as an offline session (no server, the client is its own
- * authority) on the test range, with practice targets that strafe.
+ * authority) on the test range, with practice targets that strafe, and the knife lab's targets close in
+ * front of the spawn (CONTRACT 9.3 "Knife variants": K cycles the knife there).
  * @param {string} pathname location.pathname
  */
 export function practiceUrl(pathname) {
-  return `${pathname || '/'}?offline=1&map=testrange&dummies=5&moving=1&hostile=1`;
+  return `${pathname || '/'}?offline=1&map=testrange&dummies=5&moving=1&hostile=1&knife=1`;
 }
 
 /** Frames sampled before refreshCap makes any claim. */
