@@ -128,6 +128,15 @@ test('settings: Left / Right step a value and stop at the ends; Enter (pad A) cy
   assert.equal(stepValue(SETTING_ROWS.invertY, true, -1), false);
   assert.equal(cycleValue(SETTING_ROWS.quality, 'ultra'), 'auto');
   assert.equal(cycleValue(SETTING_ROWS.invertY, true), false);
+  // Aim feel (Mouse & Aim): one choice row, Classic / Steady, walked by Left / Right and Enter like its neighbours.
+  assert.deepEqual(SETTING_ROWS.aimFeel.options.map((o) => [o.value, o.label]), [['classic', 'Classic'], ['steady', 'Steady']]);
+  assert.equal(SETTING_ROWS.aimFeel.kind, 'choice');
+  assert.equal(stepValue(SETTING_ROWS.aimFeel, 'classic', 1), 'steady');
+  assert.equal(stepValue(SETTING_ROWS.aimFeel, 'steady', 1), 'steady', 'an end stop');
+  assert.equal(stepValue(SETTING_ROWS.aimFeel, 'steady', -1), 'classic');
+  assert.equal(cycleValue(SETTING_ROWS.aimFeel, 'classic'), 'steady');
+  assert.equal(cycleValue(SETTING_ROWS.aimFeel, 'steady'), 'classic');
+  assert.equal(formatValue(SETTING_ROWS.aimFeel, 'steady'), 'Steady');
   assert.equal(cycleValue(SETTING_ROWS.hudSize, 'medium'), 'large');
   // Styles: every style once, all ten in one line.
   assert.deepEqual([...STYLE_ORDER].sort(), [...CROSSHAIR_STYLES].sort());
