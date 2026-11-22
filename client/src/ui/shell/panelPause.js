@@ -22,7 +22,8 @@ import { tipsActive, skipTips } from '../onboarding.js';
  * when the pointer moves over it, so the brass tick marks one line for the mouse and the keys alike.
  */
 function item(label, onClick, opts = {}) {
-  const el = h(`button.sh-pause__item${opts.cls ? `.${opts.cls}` : ''}`, { type: 'button', onclick: onClick, data: opts.sound ? { sound: opts.sound } : null }, [h('span', { text: label })]);
+  const text = typeof label === 'string' ? h('span', { text: label }) : label;
+  const el = h(`button.sh-pause__item${opts.cls ? `.${opts.cls}` : ''}`, { type: 'button', onclick: onClick, data: opts.sound ? { sound: opts.sound } : null }, [text]);
   el.addEventListener('pointermove', () => {
     if (document.activeElement !== el) focusEl(el);
   });
@@ -44,7 +45,28 @@ export function createPausePanel(ctx, shell) {
     bravo,
     h('span.sh-pause__team.sh-pause__team--bravo', { text: TEAM_NAMES[2] }),
   ]);
-  const resume = item('Resume', () => shell.closePanel(true), { sound: 'confirm' });
+  // RESUME closes by the player's hand; with keyboard and mouse the shell keeps the menu up until the
+  // pointer lock is held (CONTRACT 7.7, 9.12), and the line says so meanwhile (setResuming).
+  const resumeLabel = h('span', { text: 'Resume' });
+  const resume = item(resumeLabel, () => shell.closePanel(true), { sound: 'confirm' });
+  /** @type {'ready'|'pending'|'click'} what RESUME says */
+  let resumeState = 'ready';
+  const RESUME_WORDS = { ready: 'Resume', pending: 'Resuming…', click: 'Click to resume' };
+  function setResumeState(next) {
+    if (next === resumeState) return;
+    resumeState = next;
+    setText(resumeLabel, RESUME_WORDS[next]);
+    setClass(resume, 'is-pending', next === 'pending');
+    resume.setAttribute('aria-busy', next === 'pending' ? 'true' : 'false');
+  }
+  /** "Resuming…" while core asks for the lock (Chrome's exit cooldown can make that 1.3 s): quiet, busy, still focusable. */
+  function setResuming(on) {
+    setResumeState(on ? 'pending' : 'ready');
+  }
+  /** Esc on the pause (no user activation, so no lock is asked): RESUME says what to do. Never over a waiting press. */
+  function askForClick() {
+    if (resumeState !== 'pending') setResumeState('click');
+  }
   // LEAVE MATCH asks once, in the line: "Leave the match? You lose this match's XP." LEAVE / STAY.
   const leaveItem = item('Leave match', () => confirm.ask(), { cls: 'sh-pause__item--leave', sound: 'click' });
   const confirm = createLeaveConfirm({
@@ -83,7 +105,8 @@ export function createPausePanel(ctx, shell) {
     h('div.sh-pause__info', null, [where, h('div.sh-pause__state', null, [score, clock])]),
     menu,
   ]);
-  // No "[Esc] Resume" foot: RESUME is the first line (and Esc still resumes).
+  // No "[Esc] Resume" foot: RESUME is the first line. (Esc on the pause resumes only off the mouse; with
+  // keyboard and mouse it asks for no lock and RESUME says "Click to resume": CONTRACT 9.12.)
   const el = h('div.sh-modal.sh-modal--pause', null, [h('div.sh-pause__veil.sh-block', { 'aria-hidden': 'true' }), column]);
 
   function paint() {
@@ -106,12 +129,16 @@ export function createPausePanel(ctx, shell) {
     focusTarget: () => resume,
     show() {
       confirm.close(false);
+      // Shown again: RESUME ready (a menu that closed on the lock fades out still reading "Resuming…").
+      setResuming(false);
       syncItems();
       paint();
     },
     hide() {
       confirm.close(false);
     },
+    setResuming,
+    askForClick,
     /** Esc (a pad's B) while LEAVE MATCH asks: STAY. Otherwise the shell's (resume). */
     onEscape() {
       if (!confirm.isOpen()) return false;

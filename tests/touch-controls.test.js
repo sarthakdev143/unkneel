@@ -374,9 +374,13 @@ test('a tablet with a mouse locks through the touch zones and then looks with th
     doc.fire('pointerlockchange');
     doc.fire('mousemove', { movementX: 14, movementY: -6 });
     assert.deepEqual(input.consumeLook({ dx: 0, dy: 0 }), { dx: 14, dy: -6 });
-    // A touch had the device. The mouse click still locks, and it is not a shot.
-    doc.pointerLockElement = null;
-    doc.fire('pointerlockchange');
+    // A touch had the device. The mouse click still locks, and it is not a shot. (The game let go of
+    // the lock here, so no browser exit cooldown delays the next request: core-input pins that wait.)
+    doc.exitPointerLock = () => {
+      doc.pointerLockElement = null;
+      doc.fire('pointerlockchange');
+    };
+    input.exitPointerLock();
     input.setTouchButton('fire', true, 2);
     input.setTouchButton('fire', false, 2);
     input.getButtons();

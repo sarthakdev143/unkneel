@@ -215,3 +215,48 @@ test('the header: map and mode, the team scores and the clock', domOpts, async (
     assert.equal(all(view.el, 'sh-pause__veil').length, 1, 'the veil is the panel\'s own');
   });
 });
+
+// Resume after Esc (CONTRACT 7.7, 9.12; the owner: "resume match is difficult"): while core asks for the
+// pointer lock (inside Chrome's exit cooldown it waits for its end) the menu stays up and RESUME says so,
+// calmly. The shell drives it (setResuming); tests/ux-resume pins when.
+test('RESUME while the lock is being asked for: "Resuming…", calm and busy; back to Resume; a menu shown again starts ready', domOpts, async () => {
+  await withPause(({ dom, view }) => {
+    const resume = all(view.el, 'sh-pause__item')[0];
+    view.setResuming(true);
+    assert.equal(dom.textOf(resume), 'Resuming…');
+    assert.ok(resume.classList.contains('is-pending'));
+    assert.equal(resume.getAttribute('aria-busy'), 'true');
+    view.setResuming(false);
+    assert.equal(dom.textOf(resume), 'Resume');
+    assert.equal(resume.classList.contains('is-pending'), false);
+    assert.notEqual(resume.getAttribute('aria-busy'), 'true');
+    view.setResuming(true);
+    view.hide();
+    assert.equal(dom.textOf(resume), 'Resuming…', 'closing on the lock, it fades out as it was');
+    view.show();
+    assert.equal(dom.textOf(resume), 'Resume', 'the menu shown again starts with RESUME ready');
+  });
+});
+
+test('Esc on the pause: RESUME says what to do ("Click to resume"); a press makes it "Resuming…"; shown again, it is "Resume"', domOpts, async () => {
+  await withPause(({ dom, view }) => {
+    const resume = all(view.el, 'sh-pause__item')[0];
+    view.askForClick();
+    assert.equal(dom.textOf(resume), 'Click to resume');
+    view.setResuming(true);
+    assert.equal(dom.textOf(resume), 'Resuming…');
+    view.askForClick();
+    assert.equal(dom.textOf(resume), 'Resuming…', 'never over a press already waiting');
+    view.setResuming(false);
+    view.askForClick();
+    view.hide();
+    view.show();
+    assert.equal(dom.textOf(resume), 'Resume');
+  });
+});
+
+test('"Resuming…" is quiet: a dimmer ink, no plate, nothing that moves or grows', () => {
+  const pending = rule(desktop, '.sh-pause__item.is-pending');
+  assert.match(pending, /color:\s*var\(--sh-pause-ink-2\)/, pending);
+  assert.doesNotMatch(pending, /background|border|transform|width|height|margin|padding|animation/, 'nothing moves or grows');
+});
