@@ -1,12 +1,12 @@
-// Spawn facings on Drydock and Sandhaven (CONTRACT 12, authoring rules; polish 2): a player never
-// spawns staring into a wall. From the eye (1.62 m over the spawn) along the spawn's yaw, the mean
+// Spawn facings on every map the game can run (CONTRACT 12, authoring rules; polish 2): the public
+// rotation, a private room's picker and the Training range (every id of the catalogue, so a new
+// map is held to it the day it lands). A player never spawns staring into a wall. From the eye (1.62 m over the spawn) along the spawn's yaw, the mean
 // free distance over the central +-15 degrees (seven rays, bullet-solid geometry) is at least
 // SPAWN_VIEW_MIN metres: the way out or the fight is in front, not a hoarding at arm's length. A
 // facing is the server's to send (the `spawn` event's yaw), so this is the whole of the rule.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { build as buildDrydock } from '../shared/maps/drydock.js';
-import { build as buildSandhaven } from '../shared/maps/sandhaven.js';
+import { MAP_IDS } from '../shared/maps/index.js';
 import { createWorld, createRayHit } from '../shared/sim/world.js';
 import { simStatus } from '../shared/simStatus.js';
 import { RAY } from '../shared/constants.js';
@@ -29,8 +29,13 @@ function view(world, hit, x, y, z, yaw) {
   return sum / 7;
 }
 
-for (const [name, build] of [['drydock', buildDrydock], ['sandhaven', buildSandhaven]]) {
-  test(`${name}: no spawn faces a wall (at least ${SPAWN_VIEW_MIN} m of view over its central 30 degrees)`, { skip }, () => {
+test('the rule covers every map of the catalogue', () => {
+  assert.deepEqual([...MAP_IDS].sort(), ['drydock', 'railyard', 'sandhaven', 'testrange'], 'a new map: it is checked below like the others');
+});
+
+for (const name of MAP_IDS) {
+  test(`${name}: no spawn faces a wall (at least ${SPAWN_VIEW_MIN} m of view over its central 30 degrees)`, { skip }, async () => {
+    const { build } = await import(`../shared/maps/${name}.js`);
     const def = build();
     const world = createWorld(def);
     const hit = createRayHit();
