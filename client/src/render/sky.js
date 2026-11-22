@@ -3,12 +3,15 @@
 //     follows the camera, scaled to the same radiance the lighting uses and
 //     dissolved into the fog colour at the horizon;
 //   - the LIGHTING sky: a second instance without sun disc, desaturated to 30%,
-//     captured into a PMREM and used as scene.environment.
+//     captured into a PMREM and used as scene.environment;
+//   - the first-person layer's studio (viewProbe.js), levelled from the lighting
+//     sky's measured irradiance and hue, its own PMREM: viewScene.environment.
 // desaturateSky() and measureSkyIrradiance() are ports of client/dev/stage.js,
 // so engine.setLighting(DEFAULT_LIGHTING) lights an asset exactly like the viewer.
 
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
+import { createViewProbe, viewProbeLevels } from './viewProbe.js';
 
 /** Clear-sky fill relative to direct sun on a horizontal surface (about 1 : 5 outdoors). */
 export const SKY_TO_SUN = 0.19;
@@ -216,6 +219,7 @@ export function createSky(renderer) {
 
   const sunDir = new THREE.Vector3(0, 1, 0);
   let envTarget = null;
+  const viewProbe = createViewProbe(renderer);
   const notes = [];
   if (!hazed || !desaturated) notes.push('the Sky addon shader changed: sky scaling / desaturation is off');
 
@@ -233,9 +237,10 @@ export function createSky(renderer) {
      * Rebuild both skies for a lighting preset.
      * @param {import('../../../shared/types.js').LightingPreset} preset
      * @param {THREE.Color} fogColor linear fog colour (the horizon the dome dissolves into)
-     * @returns {{texture: THREE.Texture, intensity: number, irradiance: number, measured: boolean}}
+     * @param {THREE.Color} [sunColor] the sun's linear colour (tints the first-person studio's key and ground)
+     * @returns {{texture: THREE.Texture, viewTexture: THREE.Texture, intensity: number, irradiance: number, measured: boolean}}
      */
-    apply(preset, fogColor) {
+    apply(preset, fogColor, sunColor) {
       sunDir.set(preset.sunDir[0], preset.sunDir[1], preset.sunDir[2]).normalize();
       configure(lightSky, preset, sunDir, false);
       configure(dome, preset, sunDir, true);
@@ -275,12 +280,15 @@ export function createSky(renderer) {
       last.cap = capUniform.value;
       last.measured = measured > 1e-3;
       last.skyScale = u.skyScale.value;
-      return { texture: next.texture, intensity, irradiance, measured: last.measured };
+      const sun = sunColor ? [sunColor.r, sunColor.g, sunColor.b] : [1, 1, 1];
+      const viewTexture = viewProbe.apply(viewProbeLevels(irradiance, last.measured ? measuredRgb : [0.6, 0.74, 1], sun));
+      return { texture: next.texture, viewTexture, intensity, irradiance, measured: last.measured };
     },
 
     /** After a context loss the captured environment no longer exists on the GPU: drop it without deleting. */
     forget() {
       envTarget = null;
+      viewProbe.forget();
     },
 
     /** Keep the dome centred on the eye (its shader pins depth to the far plane). */
@@ -293,6 +301,7 @@ export function createSky(renderer) {
     dispose() {
       envTarget?.dispose();
       envTarget = null;
+      viewProbe.dispose();
       dome.geometry.dispose();
       dome.material.dispose();
       lightSky.geometry.dispose();

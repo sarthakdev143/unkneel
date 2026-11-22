@@ -13,6 +13,7 @@ import { EV } from '../../../shared/events.js';
 import { DEFAULT_LIGHTING } from '../../../shared/maps/builder.js';
 import { QUALITY, DETAIL, QUALITY_PRESETS, SHADOW, classifyGpu, createGovernor, createShadowClock, lensDepthFirst, lensDepthFirstCandidate, pixelRatioCap, provesFillBound, sharpenFor } from './quality.js';
 import { createSky } from './sky.js';
+import { lockToCamera } from './viewProbe.js';
 import { createShadowRig } from './shadowRig.js';
 import { createLightPool } from './lightPool.js';
 import { createPost } from './post.js';
@@ -28,6 +29,7 @@ import { createGpuTimer } from './gpuTimer.js';
 import { createWorldGate } from './worldGate.js';
 import { createProgramQueue, compileAside, LINKS_IN_FLIGHT, COMPILE_BUDGET_MS, LOADING_BUDGET_MS } from './programQueue.js';
 import { createPresetSwitch, canStage } from './presetSwitch.js';
+import { drawAhead } from './warmDraw.js';
 
 export { QUALITY };
 
@@ -137,6 +139,8 @@ export function createEngine() {
   const tune = {};
   /** Frames drawn with the world: before the first, a preset goes in at once (nothing is compiled yet). */
   let framesDrawn = 0;
+  /** The app state of the last frame (update): a match load holds a preparation (WORLD_LOADED). */
+  let frameState = null;
   /** A world has been built (WORLD_LOADED): until then engine.precompile submits at once (boot). */
   let worldSeen = false;
   /** KHR_parallel_shader_compile: without it a program cannot be compiled behind the frame. */
@@ -351,12 +355,23 @@ export function createEngine() {
       presetName = name;
       auto = isAuto;
       applyQuality(true);
+      // Whatever was made ahead for another preset (one picked and replaced on the way) goes.
+      dropStaged();
       // The warm-ups QUALITY_CHANGED queues (camo, the soldier) wait out the switch's first frames:
       // a link starting now would stall the GPU process those frames need.
       programs.hold(SWITCH_HOLD_STEPS);
     },
+    // A preparation dropped: the shadow map and post targets it allocated ahead are freed (a 4096
+    // map alone is 64 MB on an Intel HD 4000).
+    discard: () => dropStaged(),
     report: (err) => ctx?.debug?.reportError?.('engine.setQuality', err),
   });
+
+  /** Free the resources staged for a preset that is not in force (shadowRig.discardPrepared, post.trim). */
+  function dropStaged() {
+    shadowRig.discardPrepared();
+    post?.trim();
+  }
 
   function setQuality(next) {
     const wantAuto = !QUALITY_PRESETS.includes(next);
@@ -384,7 +399,7 @@ export function createEngine() {
   const keepPrograms = (root, compile) => compileAside(renderer.properties, root, compile);
 
   /** A unit of the program queue: `compile` under the hooks of `preset` (null: the one in force); the programs it made. */
-  function unit(preset, compile, after = null) {
+  function unit(preset, compile, after = null, root = null) {
     const withHooks = (fn) => {
       const hooks = preset ? [...presetHooks] : [];
       for (const h of hooks) h.enter?.(preset);
@@ -398,12 +413,22 @@ export function createEngine() {
       if (!renderer || contextLost) return [];
       const list = renderer.info.programs;
       const before = list.length;
+      // For the preset in force (the match warm-up) an object whose materials were all drawn or compiled
+      // before and that makes no program is drawn ahead already: no warm draw, so a match on the world
+      // Home already showed loads in a few frames.
+      const known = preset === presetName && root ? allKnown(root) : false;
       withHooks(compile);
       const made = list.slice(before);
       // Once linked: the warm draw, under the same hooks (the program key must be the same).
-      if (after) made.after = () => renderer && !contextLost && withHooks(after);
+      if (after && !(known && made.length === 0)) made.after = () => renderer && !contextLost && withHooks(after);
       return made;
     };
+  }
+
+  /** Every material of `o` already has a program (it was drawn or compiled before). */
+  function allKnown(o) {
+    const list = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+    return list.length > 0 && list.every((m) => !!renderer.properties.get(m).currentProgram);
   }
 
   /** Tiny targets in the formats the frame draws into: the scene target's, and the shadow map's. */
@@ -428,22 +453,18 @@ export function createEngine() {
    * first draw of a program with a vertex layout and an output format (ANGLE's D3D11 shader variants
    * on an Intel HD 4000), and the frame that switched presets spent 0.6-1.7 s there with the main
    * thread idle. Drawn here, ahead, one a frame, the switch draws nothing for the first time.
+   * Through drawAhead (warmDraw.js): its buffers go up first, or the object, and every object sharing
+   * its geometry, would draw nothing from then on.
    */
   function warmDraw(o, material, lightScene, cam, kind) {
     if (!renderer || contextLost || !o.geometry || !material) return;
     const previous = renderer.getRenderTarget();
     const shadowDue = renderer.shadowMap.needsUpdate;
     renderer.shadowMap.needsUpdate = false;
-    lightScene.onAfterRender = (r, s, c) => {
-      o.modelViewMatrix.multiplyMatrices(c.matrixWorldInverse, o.matrixWorld);
-      o.normalMatrix.getNormalMatrix(o.modelViewMatrix);
-      r.renderBufferDirect(c, s, o.geometry, material, o, null);
-    };
     try {
       renderer.setRenderTarget(warmTarget(kind));
-      renderer.render(lightScene, cam);
+      drawAhead(renderer, o, material, lightScene, cam);
     } finally {
-      lightScene.onAfterRender = noop;
       renderer.setRenderTarget(previous);
       renderer.shadowMap.needsUpdate = shadowDue;
     }
@@ -502,17 +523,20 @@ export function createEngine() {
    * preset's units skip an object that has left `root` by the time they run: compiling a disposed
    * material would make programs nothing ever releases.
    */
-  function addUnits(root, cam, lightScene, preset, list, seen, shadowScene = null) {
+  function addUnits(root, cam, lightScene, preset, list, seen, shadowScene = null, done = null) {
     root.traverse((o) => {
       if (!(o.isMesh || o.isPoints || o.isLine || o.isSprite) || !o.material) return;
       const materials = Array.isArray(o.material) ? o.material : [o.material];
       const key = materials.map((m) => programHint(o, m)).join('+');
-      if (!seen.has(key)) {
+      // done: what an earlier pass of the same preparation already compiled and drew (marked when
+      // its unit ran, so a pass dropped by a rescan leaves nothing marked that never ran).
+      if (!seen.has(key) && !done?.has(key)) {
         seen.add(key);
         list.push(
           unit(
             preset,
             () => {
+              done?.add(key);
               if (!preset) compileInto(o, cam, lightScene);
               else if (inScene(o, root)) keepPrograms(o, () => compileInto(o, cam, lightScene));
             },
@@ -522,6 +546,7 @@ export function createEngine() {
                   if (inScene(o, root)) keepPrograms(o, () => materials.forEach((m) => warmDraw(o, m, lightScene, cam, 'scene')));
                 }
               : null,
+            o,
           ),
         );
       }
@@ -530,9 +555,13 @@ export function createEngine() {
       if (!shadowScene || !o.castShadow || o.isSprite || !renderer.shadowMap.enabled) return;
       for (const m of materials) {
         const shadowKey = `d:${o.customDepthMaterial ? o.customDepthMaterial.id : ''}:${m.shadowSide ?? m.side}:${m.map && m.alphaTest > 0 ? 1 : 0}${m.alphaMap && m.alphaTest > 0 ? 1 : 0}${m.displacementMap ? 1 : 0}|${programHint(o, { id: 0 })}`;
-        if (seen.has(shadowKey)) continue;
+        if (seen.has(shadowKey) || done?.has(shadowKey)) continue;
         seen.add(shadowKey);
-        list.push(shadowUnit(preset, o, m, cam, shadowScene, root));
+        const shadow = shadowUnit(preset, o, m, cam, shadowScene, root);
+        list.push(() => {
+          done?.add(shadowKey);
+          return shadow();
+        });
       }
     });
   }
@@ -542,8 +571,10 @@ export function createEngine() {
    * show, the shadow pass's depth programs, the scope lens's depth-first pass and the post passes it
    * adds. Built from the scenes as they stand (one call a pass: presetSwitch.js).
    */
-  function planPreset(name) {
+  function planPreset(name, memo = {}) {
     if (!renderer || contextLost) return [];
+    memo.world = memo.world || new Set();
+    memo.view = memo.view || new Set();
     const params = QUALITY[name];
     const d = { ...DETAIL[name], ...tune };
     const shown = lights.visibilityFor(d.staticLights ?? params.staticLights, d.dynamicLights ?? params.dynamicLights, !!d.viewLite);
@@ -555,13 +586,16 @@ export function createEngine() {
     const shadowWorld = lightStandIn(scene, shown);
     shadowWorld.fog = null;
     shadowWorld.environment = null;
-    addUnits(scene, camera, world, name, list, new Set(), shadowWorld);
-    addUnits(viewScene, viewCamera, view, name, list, new Set());
+    addUnits(scene, camera, world, name, list, new Set(), shadowWorld, memo.world);
+    addUnits(viewScene, viewCamera, view, name, list, new Set(), null, memo.view);
+    // What does not depend on the scenes (the lens, the post chain, the targets): once a preparation.
+    if (memo.extras) return list;
     if (lensPass && lensDepthFirstCandidate(name, gpuName)) list.push(unit(name, () => keepPrograms(lensPass.depthKinds, () => lensPass.compileDepth(world))));
     for (const pass of post.prepare(params)) list.push(unit(name, () => post.compileNow(pass.materials, pass.target)));
     // The post passes the preset draws, drawn once (their first-draw variants), after the SMAA compile above has linked.
     list.push(
       unit(name, noop, () => {
+        memo.extras = true;
         const previous = renderer.getRenderTarget();
         try {
           post.warmPasses(params, d, warmTarget('scene'));
@@ -611,10 +645,11 @@ export function createEngine() {
 
     if (renderer && sky && !contextLost) {
       renderer.toneMappingExposure = look.values.exposure;
-      const env = sky.apply(p, fogColor);
+      const env = sky.apply(p, fogColor, sun.color);
       scene.environment = env.texture;
       scene.environmentIntensity = env.intensity;
-      viewScene.environment = env.texture;
+      // The first-person layer's own studio, levelled from the same sky (viewProbe.js).
+      viewScene.environment = env.viewTexture || env.texture;
       envBase = env.intensity;
       renderer.shadowMap.needsUpdate = true;
     }
@@ -725,6 +760,10 @@ export function createEngine() {
         ctx.events.on(EV.WORLD_LOADED, () => {
           worldSeen = true;
           worldGate.warm();
+          // A preparation planned on the last world would go in on this one uncompiled: replan it, or,
+          // when a match is loading, hold it until the match's own warm-up is done (prepareScenes).
+          if (frameState === 'loading') presets.pause();
+          else presets.rescan();
         }),
       );
       offs.push(
@@ -787,11 +826,34 @@ export function createEngine() {
      * and builds nothing. Resolves when done (false if the queue was reset: a lost context).
      * @returns {Promise<boolean>}
      */
-    prepareScenes() {
+    prepareScenes(onProgress) {
       if (!renderer || contextLost) return Promise.resolve(false);
-      const done = programs.run(planPreset(presetName));
+      // A preparation still running for another preset waits: its links would hold up this warm-up and
+      // the match's first frames. It takes up again, replanned on the finished scene, when this is done.
+      presets.pause();
+      const units = planPreset(presetName);
+      let ran = 0;
+      const tell = () => {
+        try {
+          onProgress?.(units.length > 0 ? ran / units.length : 1);
+        } catch {
+          // a progress callback that throws changes nothing
+        }
+      };
+      const done = programs.run(
+        units.map((u) => () => {
+          ran += 1;
+          tell();
+          return u();
+        }),
+        // Ahead of everything queued: the match waits on it.
+        { first: true },
+      );
       pump();
-      return done;
+      return done.then((ok) => {
+        presets.rescan();
+        return ok;
+      });
     },
     addPresetHook(hook) {
       if (!hook) return noop;
@@ -805,6 +867,9 @@ export function createEngine() {
       const time = frame ? frame.time : 0;
       uniforms.time.value = time;
       if (restorePending && !contextLost) restoreContext();
+      frameState = frame?.state ?? null;
+      // A preparation held for a match load that did not end in prepareScenes (cancelled): take it up.
+      if (frameState !== 'loading' && presets.paused()) presets.rescan();
       // Behind the loading screen every program may link at once; on screen, one at a time.
       programs.setLimit(frame?.state === 'loading' ? Infinity : LINKS_IN_FLIGHT, frame?.state === 'loading' ? LOADING_BUDGET_MS : COMPILE_BUDGET_MS);
       if (!contextLost) {
@@ -864,6 +929,8 @@ export function createEngine() {
       viewCamera.position.copy(camera.position);
       viewCamera.quaternion.copy(camera.quaternion);
       viewCamera.updateMatrixWorld();
+      // Its studio light turns with the eye (viewProbe.js).
+      lockToCamera(camera.quaternion, viewScene.environmentRotation);
     },
 
     render(dt, frame) {

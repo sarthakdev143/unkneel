@@ -8,6 +8,8 @@ export const LICENSES = Object.freeze([
   { name: 'Phosphor Icons', licence: 'MIT', file: 'phosphor.txt', source: 'client/public/licenses/phosphor.txt' },
   { name: 'Archivo', licence: 'SIL Open Font License 1.1', file: 'archivo-OFL.txt', source: 'client/src/ui/fonts/OFL-archivo.txt' },
   { name: 'Barlow Condensed', licence: 'SIL Open Font License 1.1', file: 'barlow-condensed-OFL.txt', source: 'client/src/ui/fonts/OFL-barlow-condensed.txt' },
+  // The close-range detail textures of walls, floors and containers (client/src/materials/detail.js).
+  { name: 'ambientCG textures (Concrete040, Asphalt031, PaintedMetal004)', licence: 'CC0 1.0 Universal', file: 'textures-CC0.txt', source: 'client/src/materials/detail/LICENSE-CC0.txt' },
 ]);
 
 /** Settings' link: page-relative, since a portal serves the game under a path. */

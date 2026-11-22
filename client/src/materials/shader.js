@@ -8,6 +8,10 @@
 //             (mortar, rust, bare steel, nail heads) keep their own colour.
 //   world     + world-space macro variation, grime near floors, crease dirt
 //             and the baked sky visibility of the static world (CONTRACT 9.5).
+//   detail    surface: a photographed micro surface (relief, tone, roughness)
+//             tiled finer than the surface and faded out with distance
+//             (detail.js). Never on the lite path; its code is only added to
+//             a surface that has one.
 //   finish    object-space triplanar detail (no UVs needed, real-world texel
 //             density on any mesh), curvature-driven edge wear and cavity dirt.
 //   sway      wind displacement by the `sway` vertex attribute.
@@ -28,6 +32,7 @@ import { CAMO_FRAG_PARS, CAMO_FRAG_PARS_LOW, CAMO_FRAG_APPLY, CAMO_FRAG_APPLY_LO
  * @property {boolean} [world]
  * @property {boolean} [sway]
  * @property {boolean} [coatMetal] surface: grey tints read as bare metal (uniform blCoatMetal)
+ * @property {boolean} [detail] surface: the close-range detail layer (detail.js; uniforms blDetailMap, blSurfDetail)
  * @property {boolean} [triplanar] finish: detail maps are projected in object space
  * @property {number} [camo] finish: the camo pattern kind drawn (1..5, camo.js; uniforms blCamo*); needs triplanar
  * @property {boolean} [camoLite] finish: low preset, sample the baked pattern (one shared program) instead of the procedural one
@@ -296,6 +301,53 @@ const FRAG_FINISH_NORMAL = /* glsl */ `
 #endif
 `;
 
+/**
+ * The close-range detail layer of a surface (feature `detail`, detail.js): only added to a surface
+ * that has a detail class, so every other program compiles exactly as before. Left out on the lite
+ * path (low). R, G relief and B tone are centred on 0.5; full strength within 1.5 m, gone by 4 m.
+ */
+const DETAIL_PARS = /* glsl */ `
+#if defined( BL_DETAIL ) && !defined( BL_LITE )
+	#define BL_DETAIL_ON
+	uniform sampler2D blDetailMap;
+	uniform vec4 blSurfDetail; // x detail repeats per surface repeat, y relief, z tone, w roughness
+#endif
+`;
+const DETAIL_DECLARE = /* glsl */ `
+#ifdef BL_DETAIL_ON
+	vec3 blDet = vec3( 0.0 );
+#endif
+`;
+const SURFACE_TEXEL = '	vec4 blTexel = texture2D( map, blUv );\n';
+const DETAIL_FETCH = /* glsl */ `	#ifdef BL_DETAIL_ON
+		blDet = ( texture2D( blDetailMap, blUv * blSurfDetail.x ).xyz - 0.5 ) * ( 1.0 - smoothstep( 1.5, 4.0, length( vViewPosition ) ) );
+	#endif
+`;
+const DETAIL_TONE = /* glsl */ `#ifdef BL_DETAIL_ON
+	diffuseColor.rgb *= 1.0 + blDet.z * 2.0 * blSurfDetail.z;
+#endif
+`;
+const DETAIL_ROUGH = /* glsl */ `#ifdef BL_DETAIL_ON
+	// Pits and grit are rougher than the surface around them.
+	roughnessFactor = clamp( roughnessFactor * ( 1.0 - blDet.z * 2.0 * blSurfDetail.w ), 0.04, 1.0 );
+#endif
+`;
+
+/** The surface colour chunk, with the detail layer's fetch and tone when `detail`. */
+function surfaceColorChunk(detail) {
+  if (!detail) return FRAG_SURFACE_COLOR;
+  if (!FRAG_SURFACE_COLOR.includes(SURFACE_TEXEL)) throw new Error('materials: the surface colour chunk no longer samples blTexel');
+  return `${DETAIL_DECLARE}${FRAG_SURFACE_COLOR.replace(SURFACE_TEXEL, SURFACE_TEXEL + DETAIL_FETCH)}${DETAIL_TONE}`;
+}
+
+/** three's normal_fragment_maps with the detail relief added to the surface's own (tangent space, same UV frame). */
+function detailNormalChunk() {
+  const chunk = THREE.ShaderChunk.normal_fragment_maps;
+  const needle = 'mapN.xy *= normalScale;';
+  if (!chunk.includes(needle)) throw new Error('materials: three shader chunk normal_fragment_maps no longer scales mapN.xy');
+  return chunk.replace(needle, `${needle}\n\t#ifdef BL_DETAIL_ON\n\t\tmapN.xy += blDet.xy * 2.0 * blSurfDetail.y;\n\t#endif`);
+}
+
 function replaceOnce(source, needle, replacement, where) {
   if (!source.includes(needle)) throw new Error(`materials: three shader chunk "${needle}" not found in the ${where} shader`);
   return source.replace(needle, replacement);
@@ -314,6 +366,8 @@ export function applyShaderFeatures(shader, features, uniforms) {
   if (features.world) defines.push('#define BL_WORLD');
   if (features.sway) defines.push('#define BL_SWAY');
   if (features.coatMetal) defines.push('#define BL_COAT_METAL');
+  const detail = !!features.detail && features.kind === 'surface';
+  if (detail) defines.push('#define BL_DETAIL');
   if (features.triplanar) defines.push('#define BL_TRIPLANAR');
   const camo = features.camo && features.triplanar ? features.camo : 0;
   // Low samples a bake (BL_CAMO_BAKE) and does not define BL_CAMO_KIND: one program for every kind.
@@ -328,12 +382,13 @@ export function applyShaderFeatures(shader, features, uniforms) {
   shader.vertexShader = vs;
 
   let fs = shader.fragmentShader;
-  fs = replaceOnce(fs, '#include <common>', `${head}#include <common>\n${FRAG_PARS}${camo ? (camoLow ? CAMO_FRAG_PARS_LOW : CAMO_FRAG_PARS) : ''}`, 'fragment');
+  fs = replaceOnce(fs, '#include <common>', `${head}#include <common>\n${FRAG_PARS}${detail ? DETAIL_PARS : ''}${camo ? (camoLow ? CAMO_FRAG_PARS_LOW : CAMO_FRAG_PARS) : ''}`, 'fragment');
   if (features.kind === 'surface') {
-    fs = replaceOnce(fs, '#include <map_fragment>', FRAG_SURFACE_COLOR, 'fragment');
+    fs = replaceOnce(fs, '#include <map_fragment>', surfaceColorChunk(detail), 'fragment');
     fs = replaceOnce(fs, '#include <color_fragment>', '', 'fragment');
-    fs = replaceOnce(fs, '#include <metalnessmap_fragment>', FRAG_SURFACE_METAL, 'fragment');
+    fs = replaceOnce(fs, '#include <metalnessmap_fragment>', detail ? DETAIL_ROUGH + FRAG_SURFACE_METAL : FRAG_SURFACE_METAL, 'fragment');
     fs = replaceOnce(fs, '#include <aomap_fragment>', `#include <aomap_fragment>\n${FRAG_WORLD_AO}`, 'fragment');
+    if (detail) fs = replaceOnce(fs, '#include <normal_fragment_maps>', detailNormalChunk(), 'fragment');
   }
   if (features.triplanar) {
     // The camo pattern comes first (both paths: the loadout preview stage is always lite), so the
@@ -349,7 +404,7 @@ export function applyShaderFeatures(shader, features, uniforms) {
 function featureKey(f) {
   // kL is the shared low program. A kind number is the procedural program (medium and above).
   const camo = f.camo && f.triplanar ? (f.camoLite ? 'kL' : `k${f.camo}`) : '';
-  return `bl:${f.kind}:${f.world ? 'w' : ''}${f.sway ? 's' : ''}${f.coatMetal ? 'c' : ''}${f.triplanar ? 't' : ''}${camo}`;
+  return `bl:${f.kind}:${f.world ? 'w' : ''}${f.sway ? 's' : ''}${f.coatMetal ? 'c' : ''}${f.detail ? 'd' : ''}${f.triplanar ? 't' : ''}${camo}`;
 }
 
 /**

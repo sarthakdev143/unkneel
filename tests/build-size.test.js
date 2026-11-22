@@ -287,9 +287,9 @@ test('soldier preload hrefs in the built index.html are the urls the loader requ
   assert.equal(soldierPreloadHrefs(html, '?classicsoldier=1').length, 0, '?classicsoldier=1 preloads nothing');
 });
 
-test('the build ships the licences of what it bundles, each once (Phosphor, MIT; Archivo and Barlow Condensed, OFL) under licenses/, with a page that links them', async () => {
+test('the build ships the licences of what it bundles, each once (Phosphor, MIT; Archivo and Barlow Condensed, OFL; the ambientCG detail textures, CC0) under licenses/, with a page that links them', async () => {
   const { LICENSES } = await import('../client/src/ui/shell/licenses.js');
-  assert.deepEqual(LICENSES.map((l) => l.file).sort(), ['archivo-OFL.txt', 'barlow-condensed-OFL.txt', 'phosphor.txt']);
+  assert.deepEqual(LICENSES.map((l) => l.file).sort(), ['archivo-OFL.txt', 'barlow-condensed-OFL.txt', 'phosphor.txt', 'textures-CC0.txt']);
   const index = await readFile(join(DIST, 'licenses', 'index.html'), 'utf8');
   for (const l of LICENSES) {
     const shipped = await readFile(join(DIST, 'licenses', l.file), 'utf8');
@@ -301,5 +301,25 @@ test('the build ships the licences of what it bundles, each once (Phosphor, MIT;
   const phosphor = await readFile(join(DIST, 'licenses', 'phosphor.txt'), 'utf8');
   assert.match(phosphor, /MIT License/);
   assert.match(phosphor, /Copyright \(c\) 2023 Phosphor Icons/);
-  assert.deepEqual((await readdir(join(DIST, 'licenses'))).filter((n) => !/\.(br|gz)$/.test(n)).sort(), ['archivo-OFL.txt', 'barlow-condensed-OFL.txt', 'index.html', 'phosphor.txt'], 'nothing twice');
+  const textures = await readFile(join(DIST, 'licenses', 'textures-CC0.txt'), 'utf8');
+  assert.match(textures, /CC0 1\.0 Universal/);
+  for (const asset of ['Concrete040', 'Asphalt031', 'PaintedMetal004']) assert.ok(textures.includes(`https://ambientcg.com/a/${asset}`), `names ${asset} with its page`);
+  assert.deepEqual((await readdir(join(DIST, 'licenses'))).filter((n) => !/\.(br|gz)$/.test(n)).sort(), ['archivo-OFL.txt', 'barlow-condensed-OFL.txt', 'index.html', 'phosphor.txt', 'textures-CC0.txt'], 'nothing twice');
+});
+
+test('the close-range detail textures ship as hashed JPEG assets, one per class and size, within their budget, and nothing names them up front', async () => {
+  const { DETAIL_CLASSES, DETAIL_SIZES, DETAIL_MAX_BYTES } = await import('../client/src/materials/detail.js');
+  const files = (await walk(DIST)).filter((p) => /^assets\/(stone|granular|metal)-(256|512)-[\w-]+\.jpg$/.test(p)).sort();
+  const sizes = [...new Set(Object.values(DETAIL_SIZES).filter((n) => n > 0))];
+  assert.equal(files.length, Object.keys(DETAIL_CLASSES).length * sizes.length, `one file per class and size (${files.join(', ')})`);
+  let bytes = 0;
+  for (const file of files) {
+    const { size } = await stat(join(DIST, file));
+    const px = Number(/-(256|512)-/.exec(file)[1]);
+    assert.ok(size <= DETAIL_MAX_BYTES[px], `${file} is ${size} bytes; the budget at ${px} px is ${DETAIL_MAX_BYTES[px]}`);
+    bytes += size;
+  }
+  assert.ok(bytes <= DETAIL_MAX_BYTES.total, `all detail textures: ${bytes} bytes (budget ${DETAIL_MAX_BYTES.total})`);
+  const html = await readFile(join(DIST, 'index.html'), 'utf8');
+  assert.doesNotMatch(html, /(stone|granular|metal)-(256|512)-[\w-]+\.jpg/, 'index.html neither preloads nor names one');
 });

@@ -10,6 +10,7 @@
 //   nameTags.js          sprites, rasterised once per name
 
 import * as THREE from 'three';
+import { WEAPONS } from '../../../shared/weapons.js';
 import { EV } from '../../../shared/events.js';
 import { PFLAG } from '../../../shared/constants.js';
 import { createSoldier } from '../models/character/soldier.js';
@@ -25,6 +26,8 @@ import { createNameTags } from './nameTags.js';
 import { createDogTags } from './dogtags.js';
 
 /** Full-detail range in metres per quality preset, and how many soldiers may use it at once. */
+/** The teams a match's soldiers are drawn for (0 in the free-for-all modes). */
+const WARM_TEAMS = Object.freeze([0, 1, 2]);
 const LOD_NEAR = Object.freeze({ low: 9, medium: 16, high: 24, ultra: 34 });
 const LOD_MAX = Object.freeze({ low: 2, medium: 4, high: 6, ultra: 11 });
 const _m = new THREE.Vector3();
@@ -68,6 +71,57 @@ export function createCharacters() {
       if (camos) await ctx.engine?.precompile?.(camos);
     } catch (err) {
       ctx.debug?.reportError?.('characters', err);
+    }
+  }
+
+  /**
+   * A soldier holding the player's own primary, hidden in the world while a match loads (onMatchStart
+   * to MATCH_READY), for the app's warm-up behind the loading screen (engine.prepareScenes, CONTRACT
+   * 7.1): its programs, its held gun's and its shadow's are made and drawn once before the first
+   * enemy shows, not in the match's first frames (players spawn after MATCH_READY).
+   */
+  /** @type {any[]} */
+  let matchWarm = [];
+  /** @type {THREE.Sprite | null} */
+  let warmTag = null;
+  /**
+   * The first frames of a match drew every spawned player for the first time: a soldier built per
+   * player (skeleton, material), its bone texture, the buffers of its level of detail, its name tag's
+   * program (481-803 ms on an Intel HD 4000). So while it loads, one soldier per team and level of
+   * detail stands hidden in the world for the warm-up (each drawn once, offscreen, under the real
+   * lights), and a name tag beside them; at MATCH_READY the soldiers go into the pool, so the
+   * players who spawn take them as they are, and the tag goes.
+   */
+  function warmSoldier(weaponId) {
+    if (matchWarm.length > 0 || !ctx?.engine?.scene) return;
+    try {
+      for (const team of WARM_TEAMS) {
+        for (const lod of [0, 1]) {
+          const soldier = createSoldier(env, { team, lod, weaponId });
+          soldier.object.visible = false;
+          ctx.engine.scene.add(soldier.object);
+          matchWarm.push(soldier);
+        }
+      }
+      const tag = new THREE.CanvasTexture(typeof document !== 'undefined' ? document.createElement('canvas') : { width: 1, height: 1 });
+      tag.colorSpace = THREE.SRGBColorSpace;
+      tag.generateMipmaps = true;
+      tag.minFilter = THREE.LinearMipmapLinearFilter;
+      warmTag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tag, transparent: true, depthWrite: false, depthTest: false, fog: false, toneMapped: false, opacity: 0 }));
+      warmTag.name = 'warm-name-tag';
+      warmTag.visible = false;
+      ctx.engine.scene.add(warmTag);
+    } catch (err) {
+      ctx.debug?.reportError?.('characters', err);
+    }
+  }
+  function dropWarmSoldier() {
+    for (const soldier of matchWarm.splice(0)) pool.release(soldier);
+    if (warmTag) {
+      warmTag.removeFromParent();
+      warmTag.material.map?.dispose();
+      warmTag.material.dispose();
+      warmTag = null;
     }
   }
 
@@ -184,6 +238,8 @@ export function createCharacters() {
       on(EV.RESIZE, (p) => players?.setView(p.width, p.height));
       on(EV.WORLD_UNLOADED, clearWorld);
       on(EV.MATCH_CLOSED, clearWorld);
+      on(EV.MATCH_READY, dropWarmSoldier);
+      on(EV.MATCH_CLOSED, dropWarmSoldier);
       on(EV.DOG_TAG, onDogTag);
       on(EV.WORLD_LOADED, () => env.materials.sync());
       on(EV.QUALITY_CHANGED, onQualityChanged);
@@ -233,6 +289,8 @@ export function createCharacters() {
       players?.clear();
       corpses?.clear();
       grenades?.clear();
+      const loadout = ctx.settings?.get?.('loadout');
+      warmSoldier(loadout && WEAPONS[loadout.primary] ? loadout.primary : 'kr7');
       const tags = match && match.tags;
       if (dogtags && Array.isArray(tags)) {
         for (let i = 0; i < tags.length; i++) dogtags.spawn(tags[i]);

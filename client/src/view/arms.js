@@ -1,5 +1,6 @@
 // The first-person arms: ONE skinned mesh holding both arms (two materials:
-// woven fabric and moulded rubber), posed every frame from two hand frames and two
+// the woven fabric of the sleeve and the knit glove cuff, and the synthetic
+// leather of the glove with its moulded guards), posed every frame from two hand frames and two
 // finger poses. A hand frame is the pose of the `hand` bone in rig (camera)
 // space; the forearm swings from the wrist toward an elbow target and the
 // upper sleeve continues to the shoulder, so the arms always leave the screen
@@ -15,7 +16,7 @@ export const LEFT = 1;
 
 const MAX_WRIST_BEND = 1.15;
 /** How much finer than the shared finishes' own texel density the arms' cloth is woven. */
-const WEAVE = 2.5;
+const WEAVE = 1.4;
 
 const _v = new THREE.Vector3();
 const _dir = new THREE.Vector3();
@@ -39,9 +40,11 @@ function slotColours(team) {
   out[SLOT.SLEEVE] = lin(kit.fabric, 0.78);
   out[SLOT.HEM] = lin(kit.fabric, 0.6);
   out[SLOT.ARMBAND] = lin(kit.armband);
-  out[SLOT.GLOVE] = lin(kit.glove, 1.15);
-  out[SLOT.RUBBER] = lin(0x3a3b3c);
-  out[SLOT.CUFF] = lin(kit.glove, 0.85);
+  // The glove's leather a step lighter than the kit colour, its moulded guards near black: the
+  // knuckles and pads read as parts of their own, not as one dark mitten.
+  out[SLOT.GLOVE] = lin(kit.glove, 1.85);
+  out[SLOT.RUBBER] = lin(0x1f2021);
+  out[SLOT.CUFF] = lin(kit.glove, 1.1);
   out[SLOT.STRAP] = lin(kit.gear, 0.3);
   return out;
 }
@@ -65,10 +68,11 @@ function makeMaterials(ctx) {
     mat.name = `viewmodel:${id}:plain`;
     return mat;
   };
-  // Sleeve and glove share the woven finish; the knuckle guard, pads and tabs are moulded rubber.
+  // The sleeve and the glove's knit cuff share the woven finish; the glove itself, its knuckle
+  // guard, pads and tabs are synthetic leather (grain, a satin sheen on the moulded parts).
   // Little edge wear: the finishes find edges from the curvature across each pixel, which on
   // an organic mesh is constant per triangle and would mottle the cloth triangle by triangle.
-  return [finish('fabric', { tint: 0xffffff, wear: 0.1 }, 0.94), finish('rubber', { tint: 0xffffff, wear: 0.3 }, 0.85)];
+  return [finish('fabric', { tint: 0xffffff, wear: 0.1 }, 0.94), finish('leather', { tint: 0xffffff, wear: 0.15, roughness: 0.62 }, 0.7)];
 }
 
 /**

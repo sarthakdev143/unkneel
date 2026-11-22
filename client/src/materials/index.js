@@ -24,6 +24,10 @@ import { createFinishStore, FINISH_IDS } from './finishes.js';
 import { LibraryMaterial } from './shader.js';
 import { camoSpec, CAMO_PATTERN_KINDS } from '../../../shared/progression.js';
 import { camoBake, retainCamoBakes, releaseCamoBakes } from './camo.js';
+import { createDetailStore, SURFACE_DETAIL } from './detail.js';
+
+/** How long a warm-up waits for the detail textures before it lets the load go on without them. */
+const DETAIL_TIMEOUT_MS = 8000;
 
 const MACRO_SIZE = 256;
 /** A generation job usually takes about this many scheduler steps; only used to shape progress. */
@@ -48,9 +52,10 @@ function mixHex(a, b, t) {
 }
 
 /**
- * @param {{loaders?: Record<string, () => Promise<any>>, textureSize?: number, anisotropy?: number}} [options]
- *   dev / test overrides: surface module loaders instead of the Vite glob, and
- *   the quality values used when no engine is present
+ * @param {{loaders?: Record<string, () => Promise<any>>, textureSize?: number, anisotropy?: number, loadImage?: (url: string) => Promise<THREE.Texture>, detailTimeoutMs?: number}} [options]
+ *   dev / test overrides: surface module loaders instead of the Vite glob, the
+ *   quality values used when no engine is present, the detail textures' loader and how long a
+ *   warm-up waits for them (DETAIL_TIMEOUT_MS)
  */
 export function createMaterials(options = {}) {
   retainCamoBakes();
@@ -98,6 +103,9 @@ export function createMaterials(options = {}) {
   /** True while the active preset is `low`: camo finishes sample a bake instead of the procedural shader. */
   let camoLow = false;
   const finishes = createFinishStore({ textureSize, anisotropy, pool, report, swayUniforms, camoLite: () => camoLow });
+  /** Close-range detail of walls, floors and containers (detail.js): lazy, per preset. */
+  // Fetched only where something can draw them: a renderer (the game, the viewer) or a test's own loader.
+  const detail = createDetailStore({ anisotropy, report, renderer: () => ctx?.engine?.renderer ?? null, load: options.loadImage, canLoad: () => !!(options.loadImage || ctx?.engine?.renderer) });
 
   /** Four independent low-frequency noises (RGBA), sampled in world space by `world` materials. */
   function macro() {
@@ -146,6 +154,10 @@ export function createMaterials(options = {}) {
       uniforms.blMacro = macroUniform;
     }
     if (opts.sway) Object.assign(uniforms, swayUniforms);
+    // Every surface carries the detail layer (a plain one at zero strength): three sorts opaque draws by
+    // material, so a second program per surface shape would interleave and switch programs all frame.
+    const detailClass = SURFACE_DETAIL[id];
+    Object.assign(uniforms, detailClass ? detail.uniforms(detailClass, meta.tile) : detail.plainUniforms());
     mat = new LibraryMaterial(
       {
         color: opts.vertexColors ? 0xffffff : new THREE.Color().setHex(resolveTint(id, opts.tint)),
@@ -155,7 +167,7 @@ export function createMaterials(options = {}) {
         metalness: meta.metal ? 1 : 0,
         ...(meta.material || {}),
       },
-      { kind: 'surface', world: !!opts.world, sway: !!opts.sway, coatMetal: (meta.coatMetal || 0) > 0 },
+      { kind: 'surface', world: !!opts.world, sway: !!opts.sway, coatMetal: (meta.coatMetal || 0) > 0, detail: true },
       uniforms,
     );
     mat.name = `surface:${id}`;
@@ -226,7 +238,12 @@ export function createMaterials(options = {}) {
         work.set(surfaces.record(raw), surfaces);
       }
     }
-    const total = work.size;
+    // The detail textures of these surfaces at the preset's size (none on low), fetched while they
+    // generate, and counted as one more piece of the work.
+    const surfaceIds = (Array.isArray(ids) ? ids : []).filter((id) => typeof id === 'string' && !id.startsWith('finish:'));
+    const detailLoad = detail.ensure(surfaceIds, readPreset());
+    const detailPending = detail.pending();
+    const total = work.size + (detailPending ? 1 : 0);
     let done = 0;
     const tell = (fraction) => {
       try {
@@ -244,6 +261,18 @@ export function createMaterials(options = {}) {
       }
       done++;
       tell(done / total);
+    }
+    if (detailPending) {
+      // A fetch that hangs must not hold the load: after the timeout the match goes on without detail,
+      // and a file that arrives later still goes in (one small upload).
+      let timer = 0;
+      const timeout = new Promise((resolve) => {
+        timer = setTimeout(() => resolve('timeout'), options.detailTimeoutMs ?? DETAIL_TIMEOUT_MS);
+      });
+      const result = await Promise.race([detailLoad.then(() => 'loaded'), timeout]);
+      clearTimeout(timer);
+      if (result === 'timeout') report('materials: detail textures', new Error('timed out; the map loads without them'));
+      done++;
     }
     tell(1);
     // The scratch fields are only worth keeping while more generation is queued.
@@ -326,6 +355,7 @@ export function createMaterials(options = {}) {
 
   function onQuality(payload) {
     applyAnisotropy();
+    detail.onPreset(typeof payload?.preset === 'string' ? payload.preset : readPreset());
     applyCamoPreset(typeof payload?.preset === 'string' ? payload.preset : readPreset());
   }
 
@@ -344,6 +374,8 @@ export function createMaterials(options = {}) {
       };
       for (const rec of surfaces.records.values()) if (rec.textures) Object.values(rec.textures).forEach(touch);
       for (const rec of finishes.packs.values()) if (rec.textures) Object.values(rec.textures).forEach(touch);
+      // The close-range detail too, except on low, whose programs never read it.
+      if (readPreset() !== 'low') detail.textures().forEach(touch);
       return out;
     };
     function* run() {
@@ -378,7 +410,7 @@ export function createMaterials(options = {}) {
       bytes += rec.bytes;
       packs.push({ id: rec.name, size: rec.size, ms: Math.round(rec.genMs), mb: Math.round(rec.bytes / 104857.6) / 10 });
     }
-    return { textureSize: textureSize(), anisotropy: anisotropy(), materials: cache.size, textureMB: Math.round(bytes / 104857.6) / 10, surfaces: rows, packs };
+    return { textureSize: textureSize(), anisotropy: anisotropy(), materials: cache.size, textureMB: Math.round(bytes / 104857.6) / 10, surfaces: rows, packs, detail: detail.stats() };
   }
 
   return {
@@ -419,6 +451,7 @@ export function createMaterials(options = {}) {
       source: (id) => surfaces.source(id),
       meta: (id) => surfaces.meta(id),
       macro,
+      detailIdle: () => detail.idle(),
     },
     dispose() {
       for (const off of subscriptions.splice(0)) off?.();
@@ -430,6 +463,7 @@ export function createMaterials(options = {}) {
       if (macroTexture) macroTexture.dispose();
       macroTexture = null;
       releaseCamoBakes();
+      detail.dispose();
       camoLow = false;
       macroUniform.value = null;
       pool.clear();
