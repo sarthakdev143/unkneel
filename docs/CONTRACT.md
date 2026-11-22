@@ -4779,9 +4779,11 @@ listSurfaces() -> string[] ;  listFinishes() -> string[]
   metal_corrugated, metal_plate, painted_metal → `metal`) add a photographed micro surface: one
   RGB JPEG per class (R, G = tangent-space relief, OpenGL convention; B = albedo tone; 0.5 = none),
   made from a CC0 ambientCG set (Concrete040, Asphalt031, PaintedMetal004; the licence ships as
-  `licenses/textures-CC0.txt`, 9.12), repeating every `DETAIL_TILE` (0.5 m), at full strength
-  within 3 m of the eye and gone by 10 m. It adds the relief to the surface's own normal map, and
-  scales its albedo and roughness by the tone: one texture fetch. Its code (`BL_DETAIL`, program
+  `licenses/textures-CC0.txt`, 9.12), repeating every `DETAIL_TILE` (1 m: pores and pitting, not
+  per-pixel grain), at full strength within 1.5 m of the eye and gone by 4 m. It adds a gentle
+  relief to the surface's own normal map and scales its albedo and roughness a little by the tone
+  (strengths about 0.5 relief, 0.2 tone, 0.1 to 0.2 roughness): the surface's own cracks, panel
+  seams and stains stay on top (owner review, 2026-11-22). One texture fetch. Its code (`BL_DETAIL`, program
   key `d`) is in every surface program, a surface without a class binding the neutral texel at
   zero strength, so a detailed and a plain surface share one program: fewer programs to compile and
   stage, and none interleaved (three sorts opaque draws by material, not program, so a second

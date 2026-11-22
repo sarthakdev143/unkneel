@@ -260,3 +260,22 @@ test('detail: a failed fetch is reported once and leaves the neutral texel (the 
   await m.warmup(['brick']);
   assert.equal(errors.filter((e) => e.includes('detail')).length, 1, 'not retried on every warm-up');
 });
+
+test('detail: it stays under the surface: pore-scale features, gentle strengths, and only at arm\'s length (the wall\'s own cracks and seams stay on top)', async () => {
+  // Owner review 2026-11-22: at 0.5 m repeats and full strength to 3 m the layer read as sandpaper and
+  // buried the cracks and panel seams. One repeat now spans a metre, the strengths are about 40% of
+  // that, and it is gone by 4 m.
+  assert.ok(DETAIL_TILE >= 0.9, `a repeat spans about a metre (${DETAIL_TILE})`);
+  for (const [cls, d] of Object.entries(DETAIL_CLASSES)) {
+    assert.ok(d.normal <= 0.7, `${cls}: relief ${d.normal}`);
+    assert.ok(d.tone <= 0.25, `${cls}: tone ${d.tone}`);
+    assert.ok(d.rough <= 0.25, `${cls}: roughness ${d.rough}`);
+  }
+  const { m } = await make('medium');
+  const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+  m.getMaterial('concrete', { world: true, vertexColors: true }).onBeforeCompile(shader);
+  const fade = /smoothstep\( ([\d.]+), ([\d.]+), length\( vViewPosition \) \)/.exec(shader.fragmentShader);
+  assert.ok(fade, 'the layer fades with distance');
+  assert.ok(Number(fade[1]) <= 2 && Number(fade[2]) <= 4, `full within ${fade[1]} m, gone by ${fade[2]} m`);
+  m.dispose();
+});

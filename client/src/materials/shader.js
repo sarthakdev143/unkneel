@@ -304,7 +304,7 @@ const FRAG_FINISH_NORMAL = /* glsl */ `
 /**
  * The close-range detail layer of a surface (feature `detail`, detail.js): only added to a surface
  * that has a detail class, so every other program compiles exactly as before. Left out on the lite
- * path (low). R, G relief and B tone are centred on 0.5; full strength within 3 m, gone by 10 m.
+ * path (low). R, G relief and B tone are centred on 0.5; full strength within 1.5 m, gone by 4 m.
  */
 const DETAIL_PARS = /* glsl */ `
 #if defined( BL_DETAIL ) && !defined( BL_LITE )
@@ -320,7 +320,7 @@ const DETAIL_DECLARE = /* glsl */ `
 `;
 const SURFACE_TEXEL = '	vec4 blTexel = texture2D( map, blUv );\n';
 const DETAIL_FETCH = /* glsl */ `	#ifdef BL_DETAIL_ON
-		blDet = ( texture2D( blDetailMap, blUv * blSurfDetail.x ).xyz - 0.5 ) * ( 1.0 - smoothstep( 3.0, 10.0, length( vViewPosition ) ) );
+		blDet = ( texture2D( blDetailMap, blUv * blSurfDetail.x ).xyz - 0.5 ) * ( 1.0 - smoothstep( 1.5, 4.0, length( vViewPosition ) ) );
 	#endif
 `;
 const DETAIL_TONE = /* glsl */ `#ifdef BL_DETAIL_ON

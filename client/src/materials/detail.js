@@ -12,21 +12,22 @@
 
 import * as THREE from 'three';
 
-/** Metres one repeat of a detail texture covers. */
-export const DETAIL_TILE = 0.5;
+/** Metres one repeat of a detail texture covers: pores and pitting of a few millimetres to a centimetre or two. */
+export const DETAIL_TILE = 1;
 /** Pixel size each preset loads (0 = none). */
 export const DETAIL_SIZES = Object.freeze({ low: 0, medium: 256, high: 256, ultra: 512 });
 /** Byte budgets of the shipped files: one file at each size, and all six together. */
 export const DETAIL_MAX_BYTES = Object.freeze({ 256: 40 * 1024, 512: 120 * 1024, total: 380 * 1024 });
 
 /**
- * The classes: the CC0 set each is made from, and how strongly the layer acts.
+ * The classes: the CC0 set each is made from, and how strongly the layer acts: gently, under the
+ * surface's own cracks, seams and stains (owner review: stronger read as sandpaper and buried them).
  * normal  multiplies the relief, tone the albedo variation, rough the roughness variation (by tone).
  */
 export const DETAIL_CLASSES = Object.freeze({
-  stone: Object.freeze({ asset: 'Concrete040', page: 'https://ambientcg.com/a/Concrete040', licence: 'CC0 1.0 Universal', normal: 1.3, tone: 0.5, rough: 0.35 }),
-  granular: Object.freeze({ asset: 'Asphalt031', page: 'https://ambientcg.com/a/Asphalt031', licence: 'CC0 1.0 Universal', normal: 1.4, tone: 0.5, rough: 0.3 }),
-  metal: Object.freeze({ asset: 'PaintedMetal004', page: 'https://ambientcg.com/a/PaintedMetal004', licence: 'CC0 1.0 Universal', normal: 1.8, tone: 0.6, rough: 0.6 }),
+  stone: Object.freeze({ asset: 'Concrete040', page: 'https://ambientcg.com/a/Concrete040', licence: 'CC0 1.0 Universal', normal: 0.5, tone: 0.19, rough: 0.13 }),
+  granular: Object.freeze({ asset: 'Asphalt031', page: 'https://ambientcg.com/a/Asphalt031', licence: 'CC0 1.0 Universal', normal: 0.52, tone: 0.19, rough: 0.11 }),
+  metal: Object.freeze({ asset: 'PaintedMetal004', page: 'https://ambientcg.com/a/PaintedMetal004', licence: 'CC0 1.0 Universal', normal: 0.65, tone: 0.22, rough: 0.22 }),
 });
 
 /** Surface id -> detail class: the surfaces a player stands next to (walls, floors, containers). */
