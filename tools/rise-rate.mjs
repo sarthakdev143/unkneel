@@ -157,4 +157,13 @@ console.log(
 downs that fired back ${total.downsThatFired} of ${total.downs}, ${total.downedShots} shots, ${total.downedHits} hits from the knees.`
     + `  brain errors ${summary.errors}  wall ${summary.wallSeconds.toFixed(0)} s`,
 );
+// By bot tier: the mixed figure hides a wide spread (recruits rarely get a kill from the knees).
+const tiers = {};
+for (const r of rows) {
+  const t = (tiers[r.tier] ||= { rises: 0, resolved: 0 });
+  t.rises += r.rises;
+  t.resolved += r.rises + r.finishes + r.bleeds;
+}
+summary.byTier = Object.fromEntries(Object.entries(tiers).map(([k, t]) => [k, t.resolved ? t.rises / t.resolved : 0]));
+console.log(`by tier: ${Object.entries(summary.byTier).map(([k, v]) => `${k} ${(100 * v).toFixed(1)}%`).join('  ')}`);
 if (JSON_OUT) writeFileSync(JSON_OUT, JSON.stringify({ summary, rows }, null, 2));
