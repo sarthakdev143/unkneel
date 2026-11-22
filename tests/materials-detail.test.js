@@ -102,8 +102,8 @@ test('detail: the licence file names every source (page, asset, CC0) and is list
 });
 
 test('detail: every surface carries the layer (never on the lite path), so a detailed and a plain surface share one program; a plain one samples the neutral texel at zero strength; finishes have none', async () => {
-  // three draws opaque objects sorted by material, not program: two program variants of the same
-  // surface shape interleave, and each switch re-uploads the camera and every light (CPU, medium: +1.7 ms).
+  // Fewer programs to compile and stage; and three draws opaque objects sorted by material, not program,
+  // so two program variants of the same surface shape would interleave, each switch re-uploading the lights.
   const { m } = await make('medium');
   const concrete = m.getMaterial('concrete', { world: true, vertexColors: true });
   const wood = m.getMaterial('wood_planks', { world: true, vertexColors: true });
