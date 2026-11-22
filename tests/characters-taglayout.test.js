@@ -147,10 +147,34 @@ test('tag projection: straight ahead is the centre, behind is off screen, a lens
   const ndc = p.clone().project(camera);
   assert.ok(Math.abs(it.sx - ((ndc.x + 1) / 2) * W) < 1e-6 && Math.abs(it.sy - ((1 - ndc.y) / 2) * H) < 1e-6, `${it.sx},${it.sy} vs three`);
   // An 8x lens: an offset from the centre is eight times larger.
-  projectTag(it, 0.1, 1.6, -10, { ...cam, zoom: 8 });
+  projectTag(it, 0.1, 1.6, -10, { ...cam, zoom: 8, lensR: 0.455 * H });
   const scoped = it.sx - W / 2;
   projectTag(it, 0.1, 1.6, -10, cam);
   assert.ok(Math.abs(scoped - 8 * (it.sx - W / 2)) < 1e-9);
+});
+
+test('tag projection through a raised lens: inside the lens circle a tag is placed magnified; outside it, where the plain view shows, unmagnified', () => {
+  const cam = { px: 0, py: 1.6, pz: 0, qx: 0, qy: 0, qz: 0, qw: 1, tanHalfFov: Math.tan((35 * Math.PI) / 180), aspect: W / H, w: W, h: H, zoom: 8, lensR: 0.455 * H };
+  const it = {};
+  const plain = {};
+  // 0.1 m off at 10 m: about 8 px plain, 66 px in the lens: inside its circle.
+  projectTag(it, 0.1, 1.6, -10, cam);
+  projectTag(plain, 0.1, 1.6, -10, { ...cam, zoom: 1 });
+  assert.equal(it.lensed, true);
+  assert.ok(Math.abs(it.sx - W / 2 - 8 * (plain.sx - W / 2)) < 1e-9);
+  // 8 m off at 10 m: about 440 px plain, beyond the lens's 349 px: seen in the plain view around it.
+  projectTag(it, 8, 1.6, -10, cam);
+  projectTag(plain, 8, 1.6, -10, { ...cam, zoom: 1 });
+  assert.equal(it.lensed, false);
+  assert.ok(Math.abs(it.sx - plain.sx) < 1e-9 && Math.abs(it.sy - plain.sy) < 1e-9 && it.onScreen);
+  // 3 m off at 10 m: magnified it falls outside the circle, plain it lies under the lens's picture:
+  // nowhere to be seen, so it takes no place in the layout.
+  projectTag(it, 3, 1.6, -10, cam);
+  assert.equal(it.lensed, false);
+  assert.equal(it.onScreen, false);
+  // No lens: never lensed.
+  projectTag(it, 0.1, 1.6, -10, { ...cam, zoom: 1 });
+  assert.equal(it.lensed, false);
 });
 
 // ------------------------------------------------------------- the tags themselves ---
@@ -218,14 +242,14 @@ function pad() {
 const BASE = PFLAG.ALIVE | PFLAG.ON_GROUND;
 const mate = (id, x, z) => ({ id, name: `Mate ${id}`, team: TEAM.ALPHA, isBot: true, enemy: false, alive: true, x, y: 0, z, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, flags: BASE, weaponId: 'kr7', health: 100 });
 
-function manager(views) {
+function manager(views, gameExtra = {}) {
   const scene = new THREE.Scene();
   const env = { ctx: null, materials: createKitMaterials(null), weapons: createWeaponRack(null) };
   const pool = createSoldierPool(() => env);
   const camera = new THREE.PerspectiveCamera(70, W / H, 0.05, 800);
   camera.position.set(0, 1.6, 0);
   camera.rotation.order = 'YXZ';
-  const ctx = { events: createEventBus(), engine: { scene, camera }, world: createWorld(pad()), game: { getRemotePlayers: () => views, getCrosshairTarget: () => null } };
+  const ctx = { events: createEventBus(), engine: { scene, camera }, world: createWorld(pad()), game: { getRemotePlayers: () => views, getCrosshairTarget: () => null, ...gameExtra } };
   env.ctx = ctx;
   const players = createRemotePlayers({ ctx, pool, tags: createNameTags() });
   players.setView(W, H);
@@ -255,6 +279,24 @@ test('manager: two teammates behind a wall in line with each other: the farther 
   assert.equal(far.sprite.visible, false);
   assert.equal(near.sprite.visible, true);
   assert.ok(near.sprite.material.opacity < 0.7, `faint: ${near.sprite.material.opacity}`);
+  m.dispose();
+});
+
+test('manager, scoped: a tag in the lens keeps its usual size on screen; one in the plain view around it is the plain size of its smaller sprite', () => {
+  // An 8x lens fully up (lensZoom: the overlay up, tan of the view's half FOV over the scope's).
+  const views = [mate(3, 0.15, -12), mate(5, 9, -12)];
+  const m = manager(views, { getScopeOverlay: () => 1, getLocalView: () => ({ fov: 70, scopeFov: (2 * Math.atan(Math.tan((35 * Math.PI) / 180) / 8) * 180) / Math.PI }) });
+  m.frames(3);
+  const inLens = m.players.get(3).tag;
+  const beside = m.players.get(5).tag;
+  assert.ok(Math.abs(inLens.zoom - 8) < 1e-6, `the lens's zoom: ${inLens.zoom}`);
+  assert.equal(inLens.lensed, true);
+  assert.equal(beside.lensed, false);
+  assert.equal(beside.onScreen, true, 'beside the lens: in the plain view');
+  // The tag's height on screen: its angle times the focal length in the lens, an eighth of that beside it.
+  const focal = H / (2 * Math.tan((35 * Math.PI) / 180));
+  assert.ok(Math.abs(inLens.hpx - inLens.angle * focal * (Math.min(55, Math.max(3.5, inLens.dist)) / inLens.depth)) < 0.5, `in the lens: ${inLens.hpx}`);
+  assert.ok(Math.abs(beside.hpx * 8 - beside.angle * focal * (Math.min(55, Math.max(3.5, beside.dist)) / beside.depth)) < 0.5, `beside it: ${beside.hpx}`);
   m.dispose();
 });
 

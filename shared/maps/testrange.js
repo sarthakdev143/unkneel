@@ -189,22 +189,22 @@ export function build() {
   b.spawn('alpha', -20.5, 0, 12, E);
   b.spawn('alpha', -20.5, 0, 14.8, E);
   b.spawn('bravo', 20.5, 0, -14.5, W);
-  b.spawn('bravo', 20.5, 0, -11, W);
-  b.spawn('bravo', 20.5, 0, -7.5, W);
+  b.spawn('bravo', 20.5, 0, -11, 165); // past the office's wall, down the east lane
+  b.spawn('bravo', 20.5, 0, -7.5, 140); // past the office, into the yard
   b.spawn('bravo', 20.5, 0, -4.5, W);
   b.spawn('bravo', 20.5, 0, -1, W);
   b.spawn('bravo', 20.5, 0, 2, W);
   b.spawn('bravo', 20.5, 0, 4.8, W);
   b.spawn('bravo', 18, 0, 3, W);
   b.spawn('ffa', -20.5, 0, -14.5, -135);
-  b.spawn('ffa', 20.5, 0, -14.5, 135);
+  b.spawn('ffa', 20.5, 0, -14.5, 165);
   b.spawn('ffa', -20.5, 0, 14.8, -45);
   b.spawn('ffa', 20.5, 0, 5, 45);
   b.spawn('ffa', 0.5, 0, -14.5, 180);
   b.spawn('ffa', -1, 0, 14.5, 0);
   b.spawn('ffa', -10, 0, 2, E);
   b.spawn('ffa', 8.5, 0, -2, W);
-  b.spawn('ffa', 13, f0, -8, 180);
+  b.spawn('ffa', 13, f0, -8, 105); // the office's door
   b.spawn('ffa', 10, f1, -7.5, E);
   b.spawn('ffa', 16, 1.5, 12, W);
   b.spawn('ffa', -11, 0, 6, E);

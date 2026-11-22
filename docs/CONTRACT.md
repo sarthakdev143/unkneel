@@ -2766,8 +2766,13 @@ Authoring rules for map owners:
 - Never leave two **visible** faces coplanar and overlapping (z-fighting): raise overlays by 0.02 m.
 - A spawn's `y` is the height of the surface it stands on.
 - A spawn faces somewhere to go, never a wall at arm's length: from its eye (1.62 m up) the mean
-  free distance over the central ±15° of its yaw is at least 5 m (`tests/map-spawn-facing`: Drydock
-  and Sandhaven, polish 2). The yaw is the server's to send (`spawn`, 4.5); a position never moves for it.
+  free distance over the central ±15° of its yaw is at least 5 m (`tests/map-spawn-facing`, polish 2: every
+  map of the catalogue, so the public rotation, a private room's picker and the Training range, and a new
+  map the day it lands). The yaw is the server's to send (`spawn`, 4.5); a position never moves for it.
+- Nor does a spawn face a spawn a possible enemy may take: none within 10° of its yaw, 30 m and a clear
+  eye-to-eye sight line (`tests/map-spawn-facing`, every map players meet on, so all but the dev map).
+  Possible enemies: the other team's spawns and every FFA spawn (a team falls back to those, 6.1); for
+  an FFA spawn, every other spawn. Copies of one spot are one spawn.
 - Every interior needs at least one `light()`; stay within 16 lights.
 - Target ≤ 1800 solids (including prop solids) and ≤ 450 prop instances per map.
 - Every doorway, alley and gap a player is meant to pass is at least **1.0 m** wide (the hull is
@@ -5347,14 +5352,19 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
     `CROSS_CLEAR_NEAR` (0.042 × view height, about 32 px at 768) of the centre is not drawn, fading in
     (smoothstep) to full at `CROSS_CLEAR_FAR` (0.084, about 64 px). An enemy's tag is not faded by it.
   - **No overlap**: projected to the screen (`projectTag`: the camera's position and rotation, its
-    FOV, a raised lens's zoom about the centre), each tag's box of letters is placed in order (an
+    FOV, a raised lens's zoom about the centre inside the lens's circle, `SCOPE_LENS` × view height; a
+    tag whose magnified place falls outside the circle is placed and sized in the plain view around
+    it, `lensed` false, unless its plain place lies under the lens's picture, where it is seen nowhere
+    and takes no place), each tag's box of letters is placed in order (an
     enemy under the crosshair first, then teammates nearest first); a tag whose box comes within
     `DECLUTTER_PAD` (3 px) of one already placed is `hidden` (fades out), and a hidden one shows again
     only once clear by `DECLUTTER_HYSTERESIS` (6 px) more; of two teammates the one shown keeps its
     place until the hidden one is `DECLUTTER_SHOWN_BIAS` (0.5 m) nearer. A tag kept clear by the crosshair, an enemy's
     off the crosshair and a faded-out teammate's take no place. No allocation per frame.
   Enemies' tags are unchanged: depth-tested, and only for `getCrosshairTarget()` (+ 0.4 s), which
-  refuses a target behind a wall, a sight blocker or smoke (`tests/characters-taglayout`).
+  refuses a target behind a wall, a sight blocker or smoke (`tests/netplay-offline`: the sight-blocker
+  case, and the wall and smoke case; `tests/characters-taglayout` pins the tag's depth test and that it
+  shows only for the target).
 - **Grenades in flight**: one pooled `buildEquipmentModel` per entry of
   `ctx.game.getProjectiles()`, spinning along its velocity; an entry that disappears from the
   list is released at once (the list already accounts for explosions and for the local player's

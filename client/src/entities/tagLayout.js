@@ -37,9 +37,12 @@ const ENEMY_HI = 0.72;
  * Project a tag's anchor (the bottom centre of its sprite) to the screen: writes `sx`, `sy` (CSS px,
  * y down), `depth` (metres along the view) and `onScreen` on `item`. The camera is its world
  * position and rotation (a unit quaternion), `tanHalfFov` (vertical) and `aspect`; `zoom` magnifies
- * about the centre (a raised scope lens: the world is seen `zoom` times larger there).
+ * about the centre (a raised scope lens: the world is seen `zoom` times larger there) within the
+ * lens circle of radius `lensR` px; a point whose magnified place falls outside it is seen in the
+ * plain view around the lens, unmagnified, unless its plain place is under the lens's picture: then
+ * it is seen nowhere (`onScreen` false). Writes `lensed` (placed in the lens).
  * @param {any} item @param {number} x @param {number} y @param {number} z
- * @param {{px: number, py: number, pz: number, qx: number, qy: number, qz: number, qw: number, tanHalfFov: number, aspect: number, w: number, h: number, zoom: number}} cam
+ * @param {{px: number, py: number, pz: number, qx: number, qy: number, qz: number, qw: number, tanHalfFov: number, aspect: number, w: number, h: number, zoom: number, lensR?: number}} cam
  */
 export function projectTag(item, x, y, z, cam) {
   const dx = x - cam.px;
@@ -58,13 +61,28 @@ export function projectTag(item, x, y, z, cam) {
   const vz = dz + qw * tz + (qx * ty - qy * tx);
   const depth = -vz;
   item.depth = depth;
+  item.lensed = false;
   if (!(depth > 0.1)) {
     item.onScreen = false;
     return;
   }
-  const zoom = cam.zoom > 1 ? cam.zoom : 1;
-  const nx = (vx / (depth * cam.tanHalfFov * cam.aspect)) * zoom;
-  const ny = (vy / (depth * cam.tanHalfFov)) * zoom;
+  let nx = vx / (depth * cam.tanHalfFov * cam.aspect);
+  let ny = vy / (depth * cam.tanHalfFov);
+  if (cam.zoom > 1) {
+    // In the lens's circle the world is magnified; around it the plain view shows.
+    const ox = nx * cam.zoom * (cam.w / 2);
+    const oy = ny * cam.zoom * (cam.h / 2);
+    const r = cam.lensR || 0;
+    if (ox * ox + oy * oy <= r * r) {
+      nx *= cam.zoom;
+      ny *= cam.zoom;
+      item.lensed = true;
+    } else if ((ox * ox + oy * oy) / (cam.zoom * cam.zoom) < r * r) {
+      // Plain, it lies under the lens's picture: hidden, it takes no place.
+      item.onScreen = false;
+      return;
+    }
+  }
   item.sx = ((nx + 1) / 2) * cam.w;
   item.sy = ((1 - ny) / 2) * cam.h;
   item.onScreen = nx > -1.2 && nx < 1.2 && ny > -1.2 && ny < 1.2;

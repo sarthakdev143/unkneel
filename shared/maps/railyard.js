@@ -837,19 +837,21 @@ function skyline(b) {
 // ------------------------------------------------------------- gameplay ---
 
 function spawns(b) {
+  // Between the boundary wall and the inner wall a spawn faces its nearest inner-wall door, or down
+  // the lane to it: never the inner wall at arm's length (tests/map-spawn-facing).
   const team = [
-    [-48.8, -35.2, -90],
-    [-47.4, -26.4, -70],
-    [-49.2, -18.6, -90],
-    [-47.6, -11.2, -50],
-    [-48.8, -2.4, -90],
-    [-47.2, 5.6, -110],
-    [-49.2, 12.4, -80],
+    [-48.8, -35.2, -125],
+    [-47.4, -26.4, -20],
+    [-49.2, -18.6, -155],
+    [-47.6, -11.2, -135],
+    [-48.8, -2.4, -30],
+    [-47.2, 5.6, -170],
+    [-49.2, 12.4, -125],
     [-47.6, 19.6, -60],
-    [-48.6, 27.2, -90],
-    [-47.4, 33.4, -100],
+    [-48.6, 27.2, -130],
+    [-47.4, 33.4, -35],
     [-49.4, -30.6, -80],
-    [-48.2, 8.4, -90],
+    [-48.2, 8.4, -155],
   ];
   for (const [x, z, yaw] of team) b.spawn('alpha', x, 0, z, yaw);
 
@@ -857,9 +859,9 @@ function spawns(b) {
     [-30, 0, -35.6, 90],
     [-20, 0, -16.6, 90],
     [-22, 0, -4, 0],
-    [-26, 0, 8, 180],
+    [-26, 0, 8, -75],
     [-24, 0, 30, 0],
-    [-33.6, 0, 24, 90],
+    [-33.6, 0, 24, -100],
     [-20, F1, 15.8, 180],
     [-15.5, FLAT, -30.4, 0],
   ];
@@ -902,7 +904,7 @@ function centreDress(b) {
   // Centre-line spawns, authored once so the mirror does not double them.
   b.spawn('ffa', 0, F1, 3.2, 180);
   b.spawn('ffa', 0, 0, 28, 0);
-  b.spawn('ffa', 0, 0, -16.6, 90);
+  b.spawn('ffa', 0, 0, -16.6, 105);
 
   put(b, [
     ['jersey_barrier', 0, -22.4, 90],
