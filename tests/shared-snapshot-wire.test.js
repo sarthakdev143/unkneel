@@ -316,6 +316,22 @@ test('a reader keeps more frames than the server may name; a delta whose baselin
   assert.equal(last.base, 0, 'an evicted baseline is never named');
   reader.reset();
   assert.equal(reader.ack(), 0);
+
+  // A reader's slot that now holds a later frame is not the frame a delta names.
+  const s2 = createSender();
+  const r2 = createSnapshotReader();
+  const sent = [];
+  for (let i = 0; i < SNAPSHOT_KEEP + 3; i++) {
+    sent.push(s2.send(next(), 0));
+    assert.ok(decode(sent.at(-1).bytes, r2));
+  }
+  const old = sent[2]; // its slot now holds the frame SNAPSHOT_KEEP later
+  const w = new ByteWriter();
+  const cur = { ...s2.ring[sent.at(-1).seq % SNAPSHOT_HISTORY], seq: sent.at(-1).seq + 1 };
+  const base = { ...cur, seq: old.seq, players: [], projectiles: [], smokes: [], scores: [] };
+  writeSnapshot(w, cur, base, encodeEvents([], cur.tick));
+  assert.equal(decode(w.toBytes(), r2), null, 'refused: frame ' + old.seq + ' is long gone');
+  assert.equal(r2.ack(), 0);
 });
 
 test('the bytes: a moving 11-player frame against a 3-frame-old baseline is under a third of its JSON', () => {
