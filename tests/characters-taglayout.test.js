@@ -147,10 +147,29 @@ test('tag projection: straight ahead is the centre, behind is off screen, a lens
   const ndc = p.clone().project(camera);
   assert.ok(Math.abs(it.sx - ((ndc.x + 1) / 2) * W) < 1e-6 && Math.abs(it.sy - ((1 - ndc.y) / 2) * H) < 1e-6, `${it.sx},${it.sy} vs three`);
   // An 8x lens: an offset from the centre is eight times larger.
-  projectTag(it, 0.1, 1.6, -10, { ...cam, zoom: 8 });
+  projectTag(it, 0.1, 1.6, -10, { ...cam, zoom: 8, lensR: 0.455 * H });
   const scoped = it.sx - W / 2;
   projectTag(it, 0.1, 1.6, -10, cam);
   assert.ok(Math.abs(scoped - 8 * (it.sx - W / 2)) < 1e-9);
+});
+
+test('tag projection through a raised lens: inside the lens circle a tag is placed magnified; outside it, where the plain view shows, unmagnified', () => {
+  const cam = { px: 0, py: 1.6, pz: 0, qx: 0, qy: 0, qz: 0, qw: 1, tanHalfFov: Math.tan((35 * Math.PI) / 180), aspect: W / H, w: W, h: H, zoom: 8, lensR: 0.455 * H };
+  const it = {};
+  const plain = {};
+  // 0.1 m off at 10 m: about 8 px plain, 66 px in the lens: inside its circle.
+  projectTag(it, 0.1, 1.6, -10, cam);
+  projectTag(plain, 0.1, 1.6, -10, { ...cam, zoom: 1 });
+  assert.equal(it.lensed, true);
+  assert.ok(Math.abs(it.sx - W / 2 - 8 * (plain.sx - W / 2)) < 1e-9);
+  // 3 m off at 10 m: 8x would be far outside the circle; the tag is seen in the plain view.
+  projectTag(it, 3, 1.6, -10, cam);
+  projectTag(plain, 3, 1.6, -10, { ...cam, zoom: 1 });
+  assert.equal(it.lensed, false);
+  assert.ok(Math.abs(it.sx - plain.sx) < 1e-9 && Math.abs(it.sy - plain.sy) < 1e-9 && it.onScreen);
+  // No lens: never lensed.
+  projectTag(it, 0.1, 1.6, -10, { ...cam, zoom: 1 });
+  assert.equal(it.lensed, false);
 });
 
 // ------------------------------------------------------------- the tags themselves ---

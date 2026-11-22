@@ -183,6 +183,7 @@ export function createNameTags() {
       hpx: 0,
       textW: TEXT_SHARE_DEFAULT,
       onScreen: false,
+      lensed: false,
       x0: 0,
       x1: 0,
       y0: 0,

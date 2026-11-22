@@ -228,6 +228,37 @@ test('offline: the crosshair finds no enemy behind a sight blocker, only the par
   h.ctx.world = world;
 });
 
+test('offline: the crosshair finds no enemy behind a wall or inside a smoke cloud (so no red crosshair and no enemy name tag)', { skip: needSim }, async () => {
+  const o = await offline();
+  const { game, h } = o;
+  const [enemy] = game.getRemotePlayers();
+  o.run(40);
+  o.face(enemy, 6);
+  assert.equal(game.getCrosshairTarget()?.id, enemy.id, 'in the open: a target');
+  // A wall halfway, solid as the map's own walls are (bullets stop at it).
+  const view = game.getLocalView();
+  const mx = (view.x + enemy.x) / 2;
+  const proto = mapDef.solids.find((s) => s.flags === 0 && s.prop < 0);
+  const wall = { ...proto, kind: 'wall', min: [mx - 0.1, enemy.y, enemy.z - 1.5], max: [mx + 0.1, enemy.y + 3, enemy.z + 1.5] };
+  const walled = createWorld({ ...mapDef, solids: [...mapDef.solids, wall] });
+  assert.equal(walled.lineOfSight(view.x, view.y + 1.62, view.z, enemy.x, enemy.y + 1.25, enemy.z), false, 'the wall stops sight and bullets');
+  h.ctx.world = walled;
+  o.run(1);
+  assert.equal(game.getCrosshairTarget(), null, 'behind the wall: no target');
+  h.ctx.world = world;
+  o.run(1);
+  assert.equal(game.getCrosshairTarget()?.id, enemy.id, 'the wall gone: a target again');
+  // A smoke cloud at full size between them (the same test the server's bots use, 5.7).
+  const smokes = game.getSmokes();
+  const now = h.ctx.debug.frame.now;
+  smokes.push({ id: 99, x: mx, y: enemy.y + 1.3, z: enemy.z, radius: EQUIPMENT.smoke.radius, until: now + EQUIPMENT.smoke.duration * 500 });
+  o.run(1);
+  assert.equal(game.getCrosshairTarget(), null, 'inside the cloud\'s line: no target');
+  smokes.length = 0;
+  o.run(1);
+  assert.equal(game.getCrosshairTarget()?.id, enemy.id, 'the cloud gone: a target again');
+});
+
 test('offline: wounds regenerate; the knife kills in one strike', { skip: needSim }, async () => {
   const o = await offline();
   const { game, h } = o;
