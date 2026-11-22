@@ -487,6 +487,8 @@ async function measure() {
       g.phases.reloads = stats(log.frames.filter((f) => /-(tactical|empty)$/.test(f[2])).map((f) => f[1]));
       // The rig's own CPU time per frame through the reloads (ms).
       g.viewmodelMs = stats(log.vm.filter((v) => /-(tactical|empty)$/.test(v[1])).map((v) => v[0]));
+      // Every frame (its time, length and phase) and the rig's own time, so a spike can be placed.
+      writeFileSync(join(out, `frames-${gun}.json`), JSON.stringify({ frames: log.frames, vm: log.vm }));
     });
   }
   writeFileSync(join(out, 'summary.json'), JSON.stringify(summary, null, 2));
