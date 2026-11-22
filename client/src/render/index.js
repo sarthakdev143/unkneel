@@ -13,6 +13,7 @@ import { EV } from '../../../shared/events.js';
 import { DEFAULT_LIGHTING } from '../../../shared/maps/builder.js';
 import { QUALITY, DETAIL, QUALITY_PRESETS, SHADOW, classifyGpu, createGovernor, createShadowClock, lensDepthFirst, lensDepthFirstCandidate, pixelRatioCap, provesFillBound, sharpenFor } from './quality.js';
 import { createSky } from './sky.js';
+import { lockToCamera } from './viewProbe.js';
 import { createShadowRig } from './shadowRig.js';
 import { createLightPool } from './lightPool.js';
 import { createPost } from './post.js';
@@ -26,7 +27,6 @@ import { VIEW_DEPTH_RANGE } from './postShaders.js';
 import { registerEngineCommands } from './commands.js';
 import { createGpuTimer } from './gpuTimer.js';
 import { createWorldGate } from './worldGate.js';
-import { lockToCamera } from './viewProbe.js';
 
 export { QUALITY };
 
