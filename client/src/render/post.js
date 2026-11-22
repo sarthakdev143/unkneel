@@ -323,6 +323,27 @@ export function createPost(renderer) {
       return list.length;
     },
 
+    /**
+     * Free every target (and the SMAA pass) the preset in force does not draw into: what a preparation
+     * allocated ahead for a preset that did not go in (dropped, or replaced on the way), and what an
+     * earlier preset left. Targets re-allocate on their next use.
+     */
+    trim() {
+      if (!cfg.ao) {
+        ao.dispose();
+        aoBlur.dispose();
+      }
+      const keep = cfg.bloom ? cfg.bloomMips : 0;
+      for (let i = keep; i < bloomMips.length; i++) bloomMips[i].dispose();
+      if (!cfg.smaa) {
+        ldr.dispose();
+        if (smaa) {
+          smaa.dispose();
+          smaa = null;
+        }
+      }
+    },
+
     /** Compile `materials` for `target` now, not waited for (a unit of the engine's program queue). */
     compileNow(materials, target) {
       fullscreen.compileNow(materials, target);

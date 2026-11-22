@@ -891,3 +891,17 @@ test('camo programs (I1): the warm-up holds every (pattern kind program, plain o
   models.dispose();
   materials.dispose();
 });
+
+test('a match load builds the loadout\'s guns hidden in the rig for the warm-up, and the spawn finds them built', { skip }, () => {
+  const { driver, vm, rig } = stage('kr7', 'idle');
+  driver.ctx.settings = { get: (key) => (key === 'loadout' ? { primary: 'vesper', secondary: 'p9', tactical: 'smoke' } : undefined) };
+  driver.ctx.engine.precompile = () => Promise.resolve();
+  const guns = () => rig.children.filter((c) => c.name.startsWith('viewmodel-weapon:'));
+  vm.onMatchStart();
+  const built = guns();
+  assert.deepEqual(built.map((c) => c.name).sort(), ['viewmodel-weapon:p9', 'viewmodel-weapon:vesper']);
+  assert.ok(built.every((c) => !c.visible), 'built hidden, behind the loading screen');
+  driver.ctx.events.emit(EV.LOCAL_SPAWNED, { loadout: { primary: 'vesper', secondary: 'p9', tactical: 'smoke' } });
+  for (const c of built) assert.ok(guns().includes(c), 'the spawn reuses them');
+  vm.dispose();
+});

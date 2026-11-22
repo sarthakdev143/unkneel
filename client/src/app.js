@@ -84,6 +84,8 @@ const HIDDEN_STEPS = 1;
 const HIDDEN_INTERVAL_MS = 100;
 /** The match warm-up behind the loading screen (engine.prepareScenes) is given this long at most. */
 export const MATCH_WARM_MAX_MS = 8000;
+/** The part of the match's Deploying line the world build fills; the warm-up fills the rest. */
+export const WORLD_LOAD_SHARE = 0.85;
 const ERROR_REPORT_INTERVAL_MS = 1000;
 /** A frame hook that has thrown this many frames in a row is switched off. */
 const DISABLE_AFTER_FAILURES = 240;
@@ -336,7 +338,7 @@ export function createApp(options = {}) {
       events.emit(EV.NET_ERROR, { code: 'VERSION', message: 'This page and the server were built from different map data. Reload the page.' });
       return;
     }
-    const loaded = await worldLoader.loadWorld(mapDef);
+    const loaded = await worldLoader.loadWorld(mapDef, undefined, { share: WORLD_LOAD_SHARE });
     if (!loaded || stale()) return;
     matchStarted = true;
     const live = ctx.game.getMatch();
@@ -345,7 +347,12 @@ export function createApp(options = {}) {
     // Every program the match draws with, compiled, linked and drawn once behind the loading screen:
     // its first frame builds no shader (0.8-1.2 s on an Intel HD 4000 before). Never longer than
     // MATCH_WARM_MAX_MS: a stuck GPU must not strand the loading screen.
-    await Promise.race([Promise.resolve(ctx.engine?.prepareScenes?.()).catch(() => false), new Promise((r) => setTimeout(r, MATCH_WARM_MAX_MS))]);
+    // The rest of the Deploying line is this warm-up: its real progress, never backwards.
+    const deploying = (f) => {
+      if (!stale()) events.emit(EV.LOAD_PROGRESS, { progress: WORLD_LOAD_SHARE + (1 - WORLD_LOAD_SHARE) * Math.min(1, Math.max(0, f)), label: 'Deploying' });
+    };
+    await Promise.race([Promise.resolve(ctx.engine?.prepareScenes?.(deploying)).catch(() => false), new Promise((r) => setTimeout(r, MATCH_WARM_MAX_MS))]);
+    deploying(1);
     if (stale()) return;
     events.emit(EV.MATCH_READY, { match: live, mapDef });
   }

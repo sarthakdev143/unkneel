@@ -3563,10 +3563,17 @@ differs):
    client was built from different map data than the server): emit
    `EV.NET_ERROR {code:'VERSION', message}` and stop; `loaded` is never sent.
 2. `await ctx.app.loadWorld(mapDef, onProgress)` (7.4); stop if it resolved `false` (superseded).
-3. `onMatchStart(ctx.game.getMatch(), mapDef)` on every subsystem in init order.
-4. `await ctx.engine.prepareScenes()` (9.4), at most `MATCH_WARM_MAX_MS` (8000): every program the
-   match draws with is compiled, linked and drawn once behind the loading screen, so its first frame
-   builds no shader (0.8-1.2 s of it on an Intel HD 4000 before).
+3. `onMatchStart(ctx.game.getMatch(), mapDef)` on every subsystem in init order. Players spawn only after
+   MATCH_READY, so two of them put what the first frames draw into the scenes for step 4: the
+   viewmodel builds the guns of the player's loadout hidden in its rig (the spawn reuses them), and
+   characters hides a soldier per team (0, 1, 2) and level of detail (0, 1), holding the player's
+   primary, and a name tag in the world until MATCH_READY; the soldiers then go into the pool, so the
+   players who spawn take them already built and drawn once.
+4. `await ctx.engine.prepareScenes(onProgress)` (9.4), at most `MATCH_WARM_MAX_MS` (8000): every
+   program the match draws with is compiled, linked and drawn once behind the loading screen, so its
+   first frame builds no shader (0.8-1.2 s of it on an Intel HD 4000 before). The world build of step 2
+   fills `WORLD_LOAD_SHARE` (0.85) of the Deploying line (`loadWorld(mapDef, onProgress, {share})`,
+   7.4: `LOAD_PROGRESS` reads `fraction × share`), the warm-up's real progress the rest, then 1.
 5. Emit `EV.MATCH_READY {match: ctx.game.getMatch(), mapDef}`.
 
 The `MatchInfo` handed out in steps 3 and 4 is the **live** object `ctx.game` keeps current from
@@ -4552,7 +4559,10 @@ setQuality(preset: 'auto'|'low'|'medium'|'high'|'ultra') ;  getQuality() -> { pr
      // (lights.visibilityFor; one dedup set per scene: a material both draw is two programs), each also drawn once, after it
      // links, into a 4 x 4 target of the frame's format under those lights (warmDraw: the GPU process builds more on a
      // program's first draw with a vertex layout and an output format, ANGLE's D3D11 variants; 0.6-1.7 s on the switch frame
-     // with the main thread idle), the shadow pass's depth programs
+     // with the main thread idle; drawAhead in warmDraw.js: in the same render a stand-in on a material three never draws
+     // puts the object's vertex buffers, and an instanced mesh's instance attributes, on the GPU first, because a direct
+     // draw uploads none and three keeps the vertex-array state it built without them for every later draw of that
+     // geometry and program: bodiless soldiers, 2026-11-22), the shadow pass's depth programs
      // (a depth material dressed as WebGLShadowMap dresses its own, against the world's lights with no fog or environment, as
      // that pass draws),
      // the scope lens's depth-first pass and the post passes the preset adds (post.prepare), what it draws into allocated and
@@ -4562,7 +4572,15 @@ setQuality(preset: 'auto'|'low'|'medium'|'high'|'ultra') ;  getQuality() -> { pr
      // light values the frame draws with, as three would otherwise make the new, still-linking program current and an unlit
      // material is never re-checked (a 4.7 s frame in a match), and wire shared light uniforms to the stand-in (a shorter
      // light array threw in upload). A pass that still made programs is followed by another (at most 3, for objects that
-     // came into the scenes meanwhile). Then the preset goes in (applyQuality, QUALITY_CHANGED) on a frame that links nothing,
+     // came into the scenes meanwhile; a later pass plans only what an earlier one has not run: the job keeps a memo, so no
+     // warm draw is done twice; at most 6). On WORLD_LOADED and when the app calls prepareScenes (the scenes changed: Home's
+     // backdrop gave way to a match) a preparation drops its run and plans again from the scenes as they are, so it never
+     // goes in on a world it did not compile for. During a match load it is held (WORLD_LOADED in the loading state,
+     // prepareScenes) so its links never delay the match's warm-up or first frames, and taken up, replanned, when
+     // prepareScenes is done; it then goes on in the match at one link at a time. A
+     // preparation dropped (replaced, the preset in force picked back, dispose) frees what it made ahead (the shadow map,
+     // post.trim: every post target and the SMAA pass the preset in force does not draw into), and so does a switch.
+     // Then the preset goes in (applyQuality, QUALITY_CHANGED) on a frame that links nothing,
      // and the queue runs no unit for 30 steps (the warm-ups QUALITY_CHANGED queues wait out the switch's first frames).
      // A later request supersedes one still preparing (the superseded preset never goes in); the auto step-down goes the
      // same way, never while a change is preparing. At once instead (as before): the preset already in force, before the
@@ -4574,7 +4592,7 @@ setQuality(preset: 'auto'|'low'|'medium'|'high'|'ultra') ;  getQuality() -> { pr
      // program but still takes 250-660 ms there (offline drydock: low -> high 664, high -> ultra 251 with nothing compiled,
      // ultra -> low 262), mostly outside script; the preset's new targets and texture uploads are the likely cost, not
      // yet split further.
-prepareScenes() -> Promise<boolean>
+prepareScenes(onProgress?: (fraction) => void) -> Promise<boolean>
      // Every program both scenes draw with under the preset in force, through the program queue with the same units as a
      // preset change (and its warm draws): the app awaits it behind the loading screen (7.1). false if the queue was reset.
 addPresetHook(hook: { enter?(preset), exit?() }) -> () => void
@@ -4587,7 +4605,7 @@ precompile(object3d) -> Promise<void>               // compile shaders off the c
      // (COMPILE_BUDGET_MS 4; one call may run over) and one program linking at a time (LINKS_IN_FLIGHT 1; three's isReady
      // over KHR_parallel_shader_compile) while the game is on screen: thirty links at once starve a two-core laptop's frames
      // (100-500 ms each while they finish). Behind the loading screen, or with no frame for 1 s (a timer then steps it),
-     // any number link at once within 50 ms of calls a step. Before the first world is built (boot, until WORLD_LOADED) it
+     // any number link at once, and compile calls and warm draws run within 12 ms a step (LOADING_BUDGET_MS). Before the first world is built (boot, until WORLD_LOADED) it
      // submits everything at once (three's compileAsync), as the warm-ups always did: the menu's world reuses what they make.
      // Resolves once every program is linked
 getStats() -> { drawCalls, triangles, shadowCalls, shadowTriangles, textures, geometries, programs, pixelRatio, lensCalls, lensTriangles }
