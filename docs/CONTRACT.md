@@ -5341,7 +5341,8 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
     FOV, a raised lens's zoom about the centre), each tag's box of letters is placed in order (an
     enemy under the crosshair first, then teammates nearest first); a tag whose box comes within
     `DECLUTTER_PAD` (3 px) of one already placed is `hidden` (fades out), and a hidden one shows again
-    only once clear by `DECLUTTER_HYSTERESIS` (6 px) more. A tag kept clear by the crosshair, an enemy's
+    only once clear by `DECLUTTER_HYSTERESIS` (6 px) more; of two teammates the one shown keeps its
+    place until the hidden one is `DECLUTTER_SHOWN_BIAS` (0.5 m) nearer. A tag kept clear by the crosshair, an enemy's
     off the crosshair and a faded-out teammate's take no place. No allocation per frame.
   Enemies' tags are unchanged: depth-tested, and only for `getCrosshairTarget()` (+ 0.4 s), which
   refuses a target behind a wall, a sight blocker or smoke (`tests/characters-taglayout`).

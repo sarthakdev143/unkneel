@@ -55,6 +55,25 @@ test('tag layout: a hidden tag comes back only once it clears by the hysteresis 
   assert.equal(far.hidden, false, 'shown stays shown until it really touches');
 });
 
+test('tag layout: two teammates shoulder to shoulder do not swap tags as their distances jitter; a clearly nearer one takes over', () => {
+  const a = item(900, 340, 10);
+  const b = item(903, 344, 10.2);
+  run([a, b]);
+  assert.equal(a.hidden, false);
+  assert.equal(b.hidden, true);
+  // A few centimetres the other way (the player strafing, a step): the shown tag stays.
+  a.dist = 10.2;
+  b.dist = 10.0;
+  run([a, b]);
+  assert.equal(a.hidden, false, 'no flip for 20 cm');
+  assert.equal(b.hidden, true);
+  // A metre nearer: the other one is named.
+  b.dist = 9.0;
+  run([a, b]);
+  assert.equal(b.hidden, false);
+  assert.equal(a.hidden, true);
+});
+
 test('tag layout: the crosshair stays clear: a teammate\'s tag over it is not drawn, fading in with distance from it', () => {
   const on = item(W / 2, H / 2 + 10, 10);
   run([on]);

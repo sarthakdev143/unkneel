@@ -6,7 +6,9 @@
 //     from there it fades in until CROSS_CLEAR_FAR (fractions of the view's height);
 //   - no two tags overlap: nearest first (an enemy under the crosshair before every teammate), a tag
 //     whose letters would overlap one already placed is hidden; a hidden one comes back only once it
-//     clears by DECLUTTER_HYSTERESIS more (no flicker at the edge);
+//     clears by DECLUTTER_HYSTERESIS more (no flicker at the edge), and the tag shown keeps its place
+//     against one hidden behind it until that one is DECLUTTER_SHOWN_BIAS nearer (no swapping between
+//     two teammates shoulder to shoulder);
 //   - a teammate out of sight (behind a wall) is OCCLUDED_SCALE the size (and fainter, nameTags.js).
 // No allocation per frame: the items are the tags themselves, their fields written in place.
 
@@ -20,6 +22,8 @@ export const OCCLUDED_SCALE = 0.75;
 export const DECLUTTER_PAD = 3;
 /** A hidden tag shows again once it clears the placed ones by this many px more. */
 export const DECLUTTER_HYSTERESIS = 6;
+/** Metres a hidden teammate must be nearer than the one shown over it before their tags swap. */
+export const DECLUTTER_SHOWN_BIAS = 0.5;
 /** The tag's canvas: width over height (nameTags.js draws 512 x 128). */
 export const TAG_ASPECT = 4;
 /** Where a friendly tag's letters and marker sit in its height, from the bottom (canvas rows 18..110 of 128). */
@@ -85,10 +89,10 @@ function overlaps(a, b, pad) {
   return a.x0 - pad < b.x1 && b.x0 - pad < a.x1 && a.y0 - pad < b.y1 && b.y0 - pad < a.y1;
 }
 
-/** Nearest first, an enemy (shown only under the crosshair) before every teammate. */
+/** Nearest first (a tag hidden a frame ago by DECLUTTER_SHOWN_BIAS less near), an enemy (shown only under the crosshair) before every teammate. */
 function before(a, b) {
   if (a.friendly !== b.friendly) return !a.friendly;
-  return a.dist < b.dist;
+  return a.dist + (a.hidden ? DECLUTTER_SHOWN_BIAS : 0) < b.dist + (b.hidden ? DECLUTTER_SHOWN_BIAS : 0);
 }
 
 /**
