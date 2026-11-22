@@ -24,8 +24,8 @@ export const DETAIL_MAX_BYTES = Object.freeze({ 256: 40 * 1024, 512: 120 * 1024,
  * normal  multiplies the relief, tone the albedo variation, rough the roughness variation (by tone).
  */
 export const DETAIL_CLASSES = Object.freeze({
-  stone: Object.freeze({ asset: 'Concrete040', page: 'https://ambientcg.com/a/Concrete040', licence: 'CC0 1.0 Universal', normal: 2.2, tone: 0.7, rough: 0.35 }),
-  granular: Object.freeze({ asset: 'Asphalt031', page: 'https://ambientcg.com/a/Asphalt031', licence: 'CC0 1.0 Universal', normal: 2.0, tone: 0.7, rough: 0.3 }),
+  stone: Object.freeze({ asset: 'Concrete040', page: 'https://ambientcg.com/a/Concrete040', licence: 'CC0 1.0 Universal', normal: 1.8, tone: 0.6, rough: 0.35 }),
+  granular: Object.freeze({ asset: 'Asphalt031', page: 'https://ambientcg.com/a/Asphalt031', licence: 'CC0 1.0 Universal', normal: 1.7, tone: 0.6, rough: 0.3 }),
   metal: Object.freeze({ asset: 'PaintedMetal004', page: 'https://ambientcg.com/a/PaintedMetal004', licence: 'CC0 1.0 Universal', normal: 1.8, tone: 0.6, rough: 0.6 }),
 });
 

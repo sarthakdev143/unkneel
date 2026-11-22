@@ -2,7 +2,7 @@ UNKNEEL: close-range detail textures (client/src/materials/detail/*.jpg)
 
 Each file is derived from a material of ambientCG (https://ambientcg.com),
 released under the Creative Commons CC0 1.0 Universal licence: the material's NormalGL and Color
-maps (its 1K-JPG download), area-averaged to 256 or 512 px, high-passed and packed as
+maps (its 1K-JPG download), area-averaged to 256 or 512 px, band-passed and packed as
 R, G = normal x, y (OpenGL convention) and B = albedo tone.
 
   stone-256.jpg, stone-512.jpg          Concrete040       https://ambientcg.com/a/Concrete040       CC0 1.0 Universal
