@@ -66,9 +66,13 @@ after(async () => {
 
 /**
  * Gzip size (level 9) of the JS and CSS reachable from the built index.html,
- * measured after the load-speed pass (2026-11-18). The test fails above this plus 10%.
+ * measured after the load-speed pass (2026-11-18): 783007. The test fails above this plus 10%.
+ * Raised once, by exactly what one change measured, never re-measured to a new size:
+ *   +1529 (2026-11-22, protocol 15): the snapshot reader the client needs to rebuild the binary
+ *   deltas (shared/protocol.js createSnapshotReader, shared/wire.js ByteReader). main was at 861194
+ *   of the 861308 limit; with the reader 862723. The writing side stays out of the client bundle.
  */
-const INITIAL_JS_CSS_GZIP = 783007;
+const INITIAL_JS_CSS_GZIP = 783007 + 1529;
 
 const ASSET = /["']([^"']+\.(?:js|css))(?:\?[^"']*)?["']/g;
 
