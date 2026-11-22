@@ -47,6 +47,8 @@ function buildResult(match, reason, draw, winnerTeam, winnerId) {
       assists: p.score.assists, score: p.score.score, headshots: p.headshots, bestStreak: p.bestStreak,
       // The server's own count (6.7 accuracy): what the Debrief recap says of the player's aim.
       shots: p.shots, hits: p.shotsHit,
+      // RISE: the rises earned and the downed enemies finished by hand (0 in every other mode).
+      rises: p.rises, finishes: p.finishes,
     });
   }
   rows.sort((a, b) => b.score - a.score || b.kills - a.kills || a.deaths - b.deaths || a.id - b.id);

@@ -25,6 +25,13 @@ const ERROR_TIME = 0.1;
 const STEP_SMOOTH_TIME = 0.09;
 /** An error larger than this is a teleport: it is not smoothed. */
 const ERROR_SNAP = 2;
+/**
+ * RISE: the camera's drop to the knees takes this long (an ease-out from wherever the eye was),
+ * with a little give of KNEEL_DIP at its middle, so the knee meets the ground. The sim's own crouch
+ * blend is faster (CROUCH_TIME); only the picture is slowed down.
+ */
+export const KNEEL_DROP_TIME = 0.25;
+const KNEEL_DIP = 0.045;
 
 /** @param {any} g shared game state (see game/index.js) */
 export function createLocalPlayer(g) {
@@ -48,8 +55,11 @@ export function createLocalPlayer(g) {
   /** @type {import('../../../shared/types.js').LocalView} */
   const view = {
     active: false, alive: false, firstPerson: false, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, fov: 60, scopeFov: 60, speed: 0,
-    adsProgress: 0, crouchT: 0, onGround: true, sprinting: false, sliding: false, weaponId: 'kr7', health: 0, lean: 0,
+    adsProgress: 0, crouchT: 0, onGround: true, sprinting: false, sliding: false, weaponId: 'kr7', health: 0, lean: 0, downed: false,
   };
+  /** RISE: seconds since the drop to the knees (-1: not down), and the eye's crouch amount at the drop. */
+  let kneelAge = -1;
+  let kneelFrom = 0;
   /**
    * Render-time values only the camera rig needs: `worldFov` is the FOV the world is drawn with
    * (the hip FOV on a scopeOverlay gun, else the aim FOV), `aimFov` the one a scope lens shows
@@ -137,6 +147,8 @@ export function createLocalPlayer(g) {
     resetRender();
     view.active = false;
     view.alive = false;
+    view.downed = false;
+    kneelAge = -1;
     view.firstPerson = false;
   }
 
@@ -257,6 +269,7 @@ export function createLocalPlayer(g) {
     view.pitch = aim.getPitch();
     if (!has) {
       view.alive = false;
+      view.downed = false;
       view.firstPerson = false;
       return view;
     }
@@ -288,7 +301,24 @@ export function createLocalPlayer(g) {
     view.lean = cur.alive ? lerp(prev.lean, cur.lean, a) : 0;
     view.x = render.feetX + lerp(_leanA.x, _leanB.x, a);
     // The eye eases in and out of a crouch instead of moving at the sim's constant rate.
-    view.y = render.feetY + eyeHeight(smoothstep(0, 1, crouchT)) + stepOffset + lerp(_leanA.y, _leanB.y, a);
+    let crouchEye = smoothstep(0, 1, crouchT);
+    let dip = 0;
+    const downed = cur.alive && cur.downed;
+    if (downed) {
+      // RISE: the drop to the knees, over KNEEL_DROP_TIME from wherever the eye was.
+      if (kneelAge < 0) {
+        kneelAge = 0;
+        kneelFrom = view.downed ? 1 : smoothstep(0, 1, prev.crouchT);
+      } else kneelAge += dt;
+      const k = Math.min(1, kneelAge / KNEEL_DROP_TIME);
+      const ease = 1 - (1 - k) * (1 - k) * (1 - k);
+      crouchEye = kneelFrom + (1 - kneelFrom) * ease;
+      dip = KNEEL_DIP * Math.sin(Math.PI * k) * (1 - kneelFrom);
+    } else {
+      kneelAge = -1;
+    }
+    view.downed = downed;
+    view.y = render.feetY + eyeHeight(crouchEye) - dip + stepOffset + lerp(_leanA.y, _leanB.y, a);
     view.z = render.feetZ + lerp(_leanA.z, _leanB.z, a);
     view.fov = render.worldFov;
     view.scopeFov = aimFov;

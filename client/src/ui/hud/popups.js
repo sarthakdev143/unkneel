@@ -24,6 +24,9 @@ const LABELS = {
   ASSIST: 'Assist',
   'KILL CONFIRMED': 'Kill confirmed',
   'KILL DENIED': 'Kill denied',
+  // RISE: a drop earns no points (only eliminations score); a finish names its victim like a kill.
+  DROPPED: 'Dropped',
+  FINISH: 'Finished',
 };
 
 export function createPopups(hud) {
@@ -109,6 +112,11 @@ export function createPopups(hud) {
   hud.on(EV.KILL, (p) => {
     victim = p.killerRelation === 'self' && p.killerId !== p.victimId ? String(p.victimName || '') : '';
   });
+  /** RISE: the player your last drop put on its knees, until its SCORE_POPUP names them. */
+  let dropped = '';
+  hud.on(EV.PLAYER_DOWNED, (p) => {
+    dropped = p.byRelation === 'self' && !p.local ? String(p.name || '') : '';
+  });
 
   let sum = 0;
   let sumUntil = 0;
@@ -121,9 +129,12 @@ export function createPopups(hud) {
   hud.on(EV.SCORE_POPUP, (p) => {
     const now = hud.now();
     points = p.points | 0;
-    const named = victim !== '' && (p.label === 'KILL' || p.label === 'HEADSHOT');
-    label = named ? (p.label === 'KILL' ? `Eliminated ${victim}` : `Headshot · ${victim}`) : LABELS[p.label] || String(p.label || '');
+    const named = victim !== '' && (p.label === 'KILL' || p.label === 'HEADSHOT' || p.label === 'FINISH');
+    label = named
+      ? p.label === 'KILL' ? `Eliminated ${victim}` : p.label === 'FINISH' ? `Finished ${victim}` : `Headshot · ${victim}`
+      : p.label === 'DROPPED' && dropped !== '' ? `Dropped ${dropped}` : LABELS[p.label] || String(p.label || '');
     if (named) victim = '';
+    if (p.label === 'DROPPED') dropped = '';
     rows.push(fillRow, now);
     if (points > 0) {
       sum = now < sumUntil ? sum + points : points;

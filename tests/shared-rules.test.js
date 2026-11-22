@@ -97,7 +97,7 @@ test('bullet-hole decals: NO_DECAL marks every solid whose faces are not what th
 test('build identity and the state fields the revised rules need', () => {
   assert.match(BUILD_ID, /^\d+\.\d+\.\d+\+[0-9a-f]{8}$/);
   assert.ok(BUILD_ID.startsWith(`${GAME_VERSION}+`) && BUILD_ID.endsWith(RULES_HASH));
-  assert.equal(PROTOCOL_VERSION, 14); // 14: ResultRow shots and hits; 13: idleWarning; 12: holdRespawn; 11: the match flow (no returnAt, onSummary, kicked summary, backToRoom); 10: gameplay is free (no roomState.lean, no ProfileView.access); 9: Kill Confirmed dog tags (tag, tagtake, tagend); 8: Gun Game rung event; 7: lean (in self after crouchT, LEAN_LEFT / LEAN_RIGHT, lean in players); 6 accounts (hello.guest, welcome.accounts / guestToken, profile, progress, challenge); 5 the stamina pool
+  assert.equal(PROTOCOL_VERSION, 15); // 15: RISE (downed, PFLAG.DOWNED, down / finish / rise, rises / finishes, quickPlay.mode); 14: ResultRow shots and hits; 13: idleWarning; 12: holdRespawn; 11: the match flow (no returnAt, onSummary, kicked summary, backToRoom); 10: gameplay is free (no roomState.lean, no ProfileView.access); 9: Kill Confirmed dog tags (tag, tagtake, tagend); 8: Gun Game rung event; 7: lean (in self after crouchT, LEAN_LEFT / LEAN_RIGHT, lean in players); 6 accounts (hello.guest, welcome.accounts / guestToken, profile, progress, challenge); 5 the stamina pool
   const names = PLAYER_STATE_FIELDS.map((f) => f[0]);
   assert.ok(names.includes('aiming') && names.indexOf('aiming') === names.indexOf('adsProgress') + 1);
   // The stamina pool (CONTRACT 5.2 rule 13) replaces the tactical charge, right after tacSprinting.
@@ -107,7 +107,8 @@ test('build identity and the state fields the revised rules need', () => {
   assert.deepEqual(names.slice(names.indexOf('stamina'), names.indexOf('stamina') + 3), ['stamina', 'staminaDelay', 'winded']);
   // The landing slow-down's airtime (CONTRACT 5.2 rule 9), right after fallPeakY.
   assert.equal(names.indexOf('airTime'), names.indexOf('fallPeakY') + 1);
-  assert.equal(PLAYER_STATE_WIRE_LENGTH, 73); // + meleeKind (the knife slot), + meleeBuffer (the melee press buffer), tacCharge -> stamina, staminaDelay, winded, + airTime, + lean
+  assert.equal(PLAYER_STATE_WIRE_LENGTH, 74); // + meleeKind (the knife slot), + meleeBuffer (the melee press buffer), tacCharge -> stamina, staminaDelay, winded, + airTime, + lean, + downed (RISE, last)
+  assert.equal(names[names.length - 1], 'downed');
   // The lean (CONTRACT 5.2 rule 14), right after crouchT.
   assert.equal(names.indexOf('lean'), names.indexOf('crouchT') + 1);
   // The mantle (CONTRACT 5.2 rule 12) lives entirely in networked fields, right after the slide's.

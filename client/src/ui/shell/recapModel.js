@@ -29,7 +29,8 @@ const HONOUR_MIN = Object.freeze({ bestStreak: 3, headshots: 3, assists: 3 });
 
 /**
  * Your stats, in the order they come: kills (counted up), assists, headshots, longest streak, and
- * accuracy only when the server counted shots (hits / shots, rounded). null without a row of yours.
+ * accuracy only when the server counted shots (hits / shots, rounded). In a Rise match the rises and
+ * the finishes come right after the kills (ResultRow.rises / finishes). null without a row of yours.
  * @param {import('../../../../shared/types.js').MatchResult|null} result @param {number} me
  * @returns {Array<{key: string, label: string, value: number, text: string}>|null}
  */
@@ -38,12 +39,13 @@ export function recapStats(result, me) {
   if (!row) return null;
   const n = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
   const stat = (key, label, value) => ({ key, label, value, text: String(value) });
-  const out = [
-    stat('kills', 'Kills', n(row.kills)),
+  const out = [stat('kills', 'Kills', n(row.kills))];
+  if (result.mode === 'rise') out.push(stat('rises', 'Rises', n(row.rises)), stat('finishes', 'Finishes', n(row.finishes)));
+  out.push(
     stat('assists', 'Assists', n(row.assists)),
     stat('headshots', 'Headshots', n(row.headshots)),
     stat('bestStreak', 'Longest streak', n(row.bestStreak)),
-  ];
+  );
   if (Number.isFinite(row.shots) && row.shots > 0 && Number.isFinite(row.hits) && row.hits >= 0) {
     const pct = Math.round((Math.min(row.hits, row.shots) / row.shots) * 100);
     out.push({ key: 'accuracy', label: 'Accuracy', value: pct, text: `${pct}%` });

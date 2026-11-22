@@ -93,6 +93,7 @@ The freesound files used are the site's high-quality previews of the CC0 origina
 | `sting:match_start` | sting-start-1 | riser, hardHit, braam |
 | `sting:victory` | sting-victory-1 | dramaticHit, glock |
 | `sting:defeat` | sting-defeat-1 | lowImpact, braam, glock |
+| `sting:rise` | sting-rise-1 | riser, hardHit, glock |
 | `ui:levelup` | ui-levelup-1 | glock |
 | `ui:hover` | ui-hover-1, ui-hover-2 | uiTick2, uiTick1 |
 | `ui:click` | ui-click-1, ui-click-2 | uiSelect1, uiSelect2 |

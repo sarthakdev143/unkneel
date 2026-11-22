@@ -12,6 +12,10 @@
 // right hand on its own one-handed hold). A swing starts from whichever comes
 // first of the flags (PFLAG.MELEE, PFLAG.STAB) and the strike event (melee(kind)),
 // and the other one pairs with it (gestures.js).
+//
+// RISE: PFLAG.DOWNED is the kneel: one knee down (the crouched-and-still stance of locomotion.js,
+// taken whatever the speed), the torso upright (S.down) and the sidearm up in the aim. Losing the
+// flag is the rise: the stance comes back up through the same filters.
 
 import * as THREE from 'three';
 import { PFLAG, MELEE_KIND } from '../../../../shared/constants.js';
@@ -68,6 +72,8 @@ export function createAnimator(soldier) {
     // Peek & fire: the view's lean (already interpolated), -1 left .. 1 right.
     lean: 0,
     time: 0, mvx: 0, mvz: 0, speed: 0, dyaw: 0, crouch: 0, crouchIn: 0, sprint: 0, slide: 0, slideIn: 0, sliding: false, air: 0, airborne: false, aim: 0, switching: false,
+    /** RISE: 0..1, on the knees (PFLAG.DOWNED), smoothed. */
+    down: 0,
     // Timers and memories live here, not in closure variables: a float in a closure slot is
     // re-boxed on every write, a float in an object field is updated in place.
     prevYaw: 0.5, fireClock: 99.5, airTime: 0.5, fallSpeed: 0.5,
@@ -273,8 +279,11 @@ export function createAnimator(soldier) {
     if (onGround) S.fallSpeed = 0;
     wasGround = onGround || !airborne;
     S.fireClock += dt;
-    const aiming = (flags & (PFLAG.ADS | PFLAG.FIRING)) !== 0 || S.fireClock < AIM_HOLD;
+    const downed = (flags & PFLAG.DOWNED) !== 0;
+    // On the knees the sidearm is always up: there is nothing else left to do.
+    const aiming = (flags & (PFLAG.ADS | PFLAG.FIRING)) !== 0 || S.fireClock < AIM_HOLD || downed;
     if (fresh) {
+      S.down = downed ? 1 : 0;
       S.mvx = tx;
       S.mvz = tz;
       S.crouch = flags & (PFLAG.CROUCHED | PFLAG.SLIDING) ? 1 : 0;
@@ -305,6 +314,8 @@ export function createAnimator(soldier) {
       S.air = air + (S.air - air) * Math.exp((airborne ? -12 : -22) * dt);
       const aim = aiming ? 1 : 0;
       S.aim = aim + (S.aim - aim) * (aiming ? fast : Math.exp(-7 * dt));
+      const down = downed ? 1 : 0;
+      S.down = down + (S.down - down) * Math.exp((downed ? -10 : -14) * dt);
       let turned = (S.yaw - S.prevYaw) % TAU;
       if (turned > Math.PI) turned -= TAU;
       else if (turned < -Math.PI) turned += TAU;
@@ -322,7 +333,7 @@ export function createAnimator(soldier) {
   function updateAlive(dt) {
     smoothInputs(dt);
     if (fresh) {
-      loco.reset(S.crouch > 0.5 && S.speed < 0.3 && S.air < 0.5 && S.slide < 0.5);
+      loco.reset((S.crouch > 0.5 && S.speed < 0.3 && S.air < 0.5 && S.slide < 0.5) || (S.down > 0.5 && S.air < 0.5));
       upper.reset();
     }
     g.advance(dt, gestureFlags);

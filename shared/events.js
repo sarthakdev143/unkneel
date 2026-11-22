@@ -67,6 +67,8 @@ export const EV = Object.freeze({
   HIT_DEALT: 'combat:hitdealt',
   LOCAL_DAMAGED: 'combat:damaged',
   KILL: 'combat:kill',
+  PLAYER_DOWNED: 'combat:downed',
+  PLAYER_ROSE: 'combat:rose',
   PLAYER_DIED: 'player:died',
   PLAYER_SPAWNED: 'player:spawned',
   LOCAL_DIED: 'local:died',

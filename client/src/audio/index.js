@@ -302,7 +302,7 @@ export function createAudio(opts = {}) {
       // The stamina pool (CONTRACT 5.2 rule 13) of the predicted local player, full when nobody is alive.
       const st = ctx.game?.getLocalState?.();
       const living = !!(v && v.active && v.alive && st);
-      vitals.update(dt, hp, living ? st.stamina : 1, living ? st.winded : false);
+      vitals.update(dt, hp, living ? st.stamina : 1, living ? st.winded : false, living && v.downed === true);
       if (!isRunning()) return;
       player.update();
       scene.update(dt);

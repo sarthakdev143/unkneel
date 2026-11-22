@@ -163,6 +163,19 @@ function bells(x, list, bright = 0.7) {
   for (const [m, at, tau, gain] of list) mixInto(x, glass(len(tau * 7 + 0.05), midi(m), tau, SR, bright), gain, at);
 }
 
+/**
+ * RISE: back on the feet. A short lift into a low hit, a D stab and two bells a fifth apart. The
+ * fallback of the recorded sting:rise (tools/sfx/recipes.mjs).
+ */
+function riseSting(rnd) {
+  const x = new Float32Array(len(1.8));
+  mixInto(x, air(len(0.3), rnd, 2400, 0.12), 0.25, 0);
+  mixInto(x, sub(len(1.0), 49, 0.25), 0.45, 0.28);
+  stab(x, [62, 69, 74], 0.28, 0.16, 0.38, 1.6);
+  bells(x, [[81, 0.3, 0.35, 0.18], [88, 0.45, 0.45, 0.16]]);
+  return hall(x, 0.24, 1.1, 11);
+}
+
 /** Chords as MIDI notes; everything here sits in D. */
 const STING = {
   /** LIVE: a clean low hit under a bright D(add9) stab and two rising bells. */
@@ -324,5 +337,7 @@ export function uiSounds() {
   for (const [name, make] of Object.entries(STING)) add(`sting:${name}`, mood.includes(name) ? 'sting' : 'alert', 1, peaks[name], make, slow.includes(name));
   // last: a render's seed is its place in this list, so an id added anywhere else would change every sound after it
   add('hit:confirm', 'feedback', 1, 0.6, hitConfirm);
+  // After it, for the same reason: RISE's rise (information: the interface volume).
+  add('sting:rise', 'alert', 1, 0.6, riseSting, true);
   return list;
 }

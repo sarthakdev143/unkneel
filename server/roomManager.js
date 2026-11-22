@@ -2,7 +2,7 @@
 // 6.1). Also the entry point of every room request: create, join, Quick Play,
 // leave, and the routing of in-room messages.
 
-import { TICK_MS, ERR } from '../shared/constants.js';
+import { TICK_MS, ERR, DEFAULT_SCORE_LIMIT } from '../shared/constants.js';
 import {
   C2S, sanitizeName, normalizeRoomCode, generateRoomCode, defaultRoomSettings, applyRoomSettings,
 } from '../shared/protocol.js';
@@ -197,15 +197,19 @@ export class RoomManager {
    * With no rating known it is the most humans, as before. Never a room in its lobby (it waits for a
    * host), on its summary (its match is over), or playing a newcomer's guided match. Nobody waits for
    * a closer match: any seat is better than none.
+   * Each Quick Play pool keeps to itself: RISE seats only in Rise matches, PLAY in anything but Rise.
    * @param {any} conn @param {Room|null} [skip] a room not to consider (the one being left)
+   * @param {string} [pool] 'tdm' (PLAY) or 'rise' (RISE · NEW MODE)
    * @returns {Room|null}
    */
-  _openPublicMatch(conn, skip = null) {
+  _openPublicMatch(conn, skip = null, pool = 'tdm') {
     const rooms = [];
     const candidates = [];
+    const rise = pool === 'rise';
     for (const room of this.rooms.values()) {
       const match = room.openMatch();
       if (room === skip || !room.settings.isPublic || !match || match.guided || !room.hasHumanSlot() || room.joinError(conn)) continue;
+      if ((room.settings.mode === 'rise') !== rise) continue;
       rooms.push(room);
       candidates.push({ avg: room.humanRating(), humans: room.playingCount() });
     }
@@ -233,6 +237,8 @@ export class RoomManager {
    * the first `roomState` the player gets already says `match`, then `matchStart` (no lobby).
    * A profile the server knows is new (`conn.skill.matches` 0: no counted match yet) gets the guided
    * first match instead: a fresh room of its own, recruit bots only (6.1).
+   * `msg.mode` picks the pool: 'rise' (RISE · NEW MODE) is the Rise pool, anything else PLAY's. The
+   * guided first match is PLAY's only: it stays Team Deathmatch.
    * @returns {Room|undefined}
    */
   quickPlay(conn, msg) {
@@ -240,15 +246,16 @@ export class RoomManager {
     const name = sanitizeName(msg.name);
     if (!name) return conn.error(ERR.NAME_INVALID);
     if (!this._mayJoin(conn)) return undefined;
-    if (conn.skill && conn.skill.matches === 0 && this._guidedRunning() < MAX_GUIDED_ROOMS) {
+    const pool = msg.mode === 'rise' ? 'rise' : 'tdm';
+    if (pool === 'tdm' && conn.skill && conn.skill.matches === 0 && this._guidedRunning() < MAX_GUIDED_ROOMS) {
       // Its own room when one can be opened; else (MAX_GUIDED_ROOMS running, the creation budget, a full
       // server) an ordinary Quick Play: a running match, or a new ordinary room. Never stranded.
       const guided = this._openQuickRoom(conn, name, msg.loadout, '', true);
       if (guided !== null) return guided;
     }
-    const best = this._openPublicMatch(conn);
+    const best = this._openPublicMatch(conn, null, pool);
     if (best && best.addHuman(conn, name, msg.loadout)) return best;
-    return this._openQuickRoom(conn, name, msg.loadout);
+    return this._openQuickRoom(conn, name, msg.loadout, '', false, pool);
   }
 
   /**
@@ -256,12 +263,18 @@ export class RoomManager {
    * start leaves nobody seated: the room closes again and the player gets the error.
    * @param {string} [avoid] the map the player just played
    * @param {boolean} [guided] a new profile's guided first match: on the default map (the rotation is not used)
+   * @param {string} [pool] 'tdm' or 'rise': the mode of the new room (Rise keeps the default limits)
    * @returns {Room|undefined|null} null: a guided room that could not be opened, nothing sent (the caller falls back)
    */
-  _openQuickRoom(conn, name, loadout, avoid = '', guided = false) {
+  _openQuickRoom(conn, name, loadout, avoid = '', guided = false, pool = 'tdm') {
     if (!this._mayCreate(conn, guided)) return guided ? null : undefined;
     const mapId = guided ? defaultMapId() : this._quickPlayMap(avoid);
-    const room = this._newRoom({ ...defaultRoomSettings(defaultMapId()), mapId, botCount: QUICK_PLAY_BOTS, isPublic: true });
+    const settings = { ...defaultRoomSettings(defaultMapId()), mapId, botCount: QUICK_PLAY_BOTS, isPublic: true };
+    if (pool === 'rise' && !guided) {
+      settings.mode = 'rise';
+      settings.scoreLimit = DEFAULT_SCORE_LIMIT.rise;
+    }
+    const room = this._newRoom(settings);
     room.quickPlay = true;
     room.guidedNext = guided;
     room.ownerIp = conn.ip || '';
@@ -302,12 +315,14 @@ export class RoomManager {
     const name = sanitizeName(msg.name) || record.name;
     const loadout = msg.loadout || record.loadout;
     if (!room.openMatch()) {
-      const other = this._openPublicMatch(conn, room);
+      // PLAY AGAIN stays in the pool it was played in (a Rise summary finds another Rise match).
+      const pool = room.settings.mode === 'rise' ? 'rise' : 'tdm';
+      const other = this._openPublicMatch(conn, room, pool);
       if (other) {
         const played = room.settings.mapId;
         room.removePlayer(id, 'left');
         if (other.addHuman(conn, name, loadout)) return;
-        this._openQuickRoom(conn, name, loadout, played);
+        this._openQuickRoom(conn, name, loadout, played, false, pool);
         return;
       }
     }

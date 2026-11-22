@@ -6,7 +6,7 @@
 
 import {
   DT, PHASE, HEALTH_MAX, REGEN_DELAY, REGEN_RATE, RESPAWN_HOLD_MAX, KILL_PLANE_MARGIN, FIRING_FLAG_MS, LAG_COMP_MAX_MS, PITCH_LIMIT,
-  ANGLE_DECIMALS, ZONE, STEP_KIND, SPAWN_PROTECTION,
+  ANGLE_DECIMALS, ZONE, STEP_KIND, SPAWN_PROTECTION, BUTTON,
 } from '../shared/constants.js';
 import { clamp, roundTo, wrapAngle } from '../shared/math.js';
 import { stepPlayer } from '../shared/sim/playerSim.js';
@@ -109,6 +109,20 @@ export function createMatchPlayer(match, roomPlayer) {
     rung: 1,
     /** Set when this player got a kill on the knife rung. The next tick ends the match. */
     gunWin: false,
+    // RISE (server/downs.js): the current down, server ms. Meaningless while state.downed is false.
+    downGraceUntil: 0,
+    bleedAt: 0,
+    /** Who dropped this player (its own id for its own grenade): credited with a bleed-out. */
+    downBy: 0,
+    downCause: '',
+    downSx: 0,
+    downSy: 0,
+    downSz: 0,
+    /** RISE tallies: times downed, enemies dropped, downed enemies finished by hand, rises. */
+    downs: 0,
+    drops: 0,
+    finishes: 0,
+    rises: 0,
   };
 }
 
@@ -195,7 +209,8 @@ function runCmd(match, p, cmd) {
 function idleStep(match, p) {
   const s = p.state;
   copyInputCmd(_idleCmd, p.lastCmd);
-  _idleCmd.buttons = 0;
+  // A downed body stays on its knees (5.4 rule 2a): only the kneel is held.
+  _idleCmd.buttons = s.downed ? BUTTON.CROUCH : 0;
   const out = resetSimOut(_out);
   stepMovement(s, _idleCmd, match.world, DT, out);
   s.spawnProt = Math.max(0, s.spawnProt - DT);
@@ -286,6 +301,8 @@ export function stepRegenAndRespawn(match) {
     if (!p.hasEntity) continue;
     const s = p.state;
     if (s.alive) {
+      // On the knees (RISE) nothing heals: the down health only ever goes down.
+      if (s.downed) continue;
       if (s.health < HEALTH_MAX && time - p.lastDamageAt >= REGEN_DELAY * 1000) s.health = Math.min(HEALTH_MAX, s.health + REGEN_RATE * DT);
     } else if (canSpawn && time >= p.respawnAt && (!p.holdRespawn || time >= p.lastDeathAt + RESPAWN_HOLD_MAX * 1000)) {
       spawnPlayer(match, p);

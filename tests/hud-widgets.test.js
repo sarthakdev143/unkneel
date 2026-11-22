@@ -72,6 +72,8 @@ function mockGame() {
     target: null,
     sweep: false,
     death: null,
+    /** RISE: the local down, as game.getDownInfo() gives it ({ at, until, byId, byName } server ms). */
+    down: null,
     serverTime: 500000,
     ffa: false,
   };
@@ -99,6 +101,7 @@ function mockGame() {
     getScopeZoom: () => g.zoom,
     getCrosshairTarget: () => g.target,
     getDeathInfo: () => g.death,
+    getDownInfo: () => g.down,
     getRemotePlayers: () => g.remotes,
     getRemotePlayer: (id) => g.remotes.find((r) => r.id === id) || null,
   });
@@ -695,6 +698,79 @@ test('killfeed: every cause renders, six rows at most, lines expire, joins and l
   h.frames(700);
   assert.equal(rows().length, 0, 'every line has expired after eleven seconds');
   h.ok();
+});
+
+test('RISE: the killfeed says dropped, finished, bled out and UNKNEELED in words; a drop names its victim but scores nothing', opts, () => {
+  const h = harness();
+  const rows = () => h.el('hud-feed').querySelectorAll('.hud-feed__row').filter((r) => !r.classList.contains('is-free'));
+  const box = () => h.dom.byClass(rows().at(-1), 'hud-feed__box');
+  h.emit(EV.PLAYER_DOWNED, { playerId: 4, local: false, byId: 1, cause: 'kr7', until: 0, ms: 4000, name: 'Marlow', byName: 'Vasquez', relation: 'hostile', byRelation: 'self', x: 0, y: 0, z: 0 });
+  h.emit(EV.SCORE_POPUP, { points: 0, label: 'DROPPED', medals: [] });
+  h.frames(1);
+  assert.equal(h.dom.textOf(rows().at(-1)), 'Vasquez dropped Marlow');
+  assert.ok(box().classList.contains('is-drop'), 'a drop is the quiet line');
+  assert.match(h.text('hud-poplist'), /Dropped Marlow/);
+  assert.equal(h.has('hud-pop__total', 'is-on'), false, 'no points for a drop');
+  h.emit(EV.KILL, kill({ killerId: 1, killerName: 'Vasquez', killerRelation: 'self', victimId: 4, victimName: 'Marlow', victimRelation: 'hostile', finished: true, bleed: false }));
+  h.frames(1);
+  assert.equal(h.dom.textOf(rows().at(-1)), 'Vasquez finished Marlow');
+  assert.ok(box().classList.contains('is-finish'));
+  h.emit(EV.KILL, kill({ killerId: 1, killerName: 'Vasquez', killerRelation: 'self', victimId: 5, victimName: 'Brandt', victimRelation: 'hostile', finished: true, bleed: true }));
+  h.frames(1);
+  assert.equal(h.dom.textOf(rows().at(-1)), 'Brandt bled out');
+  h.emit(EV.PLAYER_ROSE, { playerId: 6, local: false, byId: 2, hp: 50, name: 'Okafor', relation: 'hostile' });
+  h.frames(1);
+  assert.equal(h.dom.textOf(rows().at(-1)), 'Okafor UNKNEELED');
+  assert.ok(box().classList.contains('is-rise'), 'the rise is the gold line');
+  // A plain kill after them is a plain line again (the row is reused without its words).
+  h.emit(EV.KILL, kill({}));
+  h.frames(1);
+  assert.equal(h.dom.textOf(rows().at(-1)), 'Marlow Okafor');
+  assert.equal(box().classList.contains('is-rise') || box().classList.contains('is-drop') || box().classList.contains('is-finish'), false);
+  h.ok();
+});
+
+test('RISE: on the knees a gold arc runs out round the aim point; the first down says how to rise, once; a rise stamps UNKNEELED', opts, () => {
+  try {
+    globalThis.localStorage = { store: {}, getItem(k) { return this.store[k] ?? null; }, setItem(k, v) { this.store[k] = String(v); } };
+    const h = harness();
+    const ring = h.el('hud-rise__ring');
+    const arc = h.dom.byClass(ring, 'hud-rise__arc');
+    assert.equal(ring.classList.contains('is-on'), false, 'standing: no arc');
+    h.game.down = { at: h.game.serverTime, until: h.game.serverTime + 4000, byId: 4, byName: 'Marlow' };
+    h.emit(EV.PLAYER_DOWNED, { playerId: 1, local: true, byId: 4, cause: 'kr7', until: h.game.down.until, ms: 4000, name: 'Vasquez', byName: 'Marlow', relation: 'self', byRelation: 'hostile', x: 0, y: 0, z: 0 });
+    h.frames(1);
+    assert.ok(ring.classList.contains('is-on'), 'down: the arc');
+    const full = Number(arc.getAttribute('stroke-dashoffset'));
+    assert.ok(full < 2, `full at the start (offset ${full})`);
+    assert.ok(h.has('hud-rise__hint', 'is-on'), 'the one-time line');
+    assert.equal(h.text('hud-rise__hint'), 'Down, not out. Get a kill to rise.');
+    h.frames(125); // 2 s
+    const half = Number(arc.getAttribute('stroke-dashoffset'));
+    const circ = 2 * Math.PI * 30;
+    assert.ok(Math.abs(half - circ / 2) < circ * 0.03, `half gone after half the time (${half.toFixed(1)} of ${circ.toFixed(1)})`);
+    // The rise: the arc goes, the stamp comes, the line goes.
+    h.game.down = null;
+    h.emit(EV.PLAYER_ROSE, { playerId: 1, local: true, byId: 4, hp: 50, name: 'Vasquez', relation: 'self' });
+    h.frames(1);
+    assert.equal(ring.classList.contains('is-on'), false);
+    assert.ok(h.has('hud-rise__stamp', 'is-on'), 'UNKNEELED');
+    assert.equal(h.text('hud-rise__word'), 'UNKNEELED');
+    assert.equal(h.has('hud-rise__hint', 'is-on'), false);
+    h.frames(120);
+    assert.equal(h.has('hud-rise__stamp', 'is-on'), false, 'the stamp lifts away');
+    // A second down: the arc, but never the line again.
+    h.game.down = { at: h.game.serverTime, until: h.game.serverTime + 4000, byId: 4, byName: 'Marlow' };
+    h.emit(EV.PLAYER_DOWNED, { playerId: 1, local: true, byId: 4, cause: 'kr7', until: h.game.down.until, ms: 4000, name: 'Vasquez', byName: 'Marlow', relation: 'self', byRelation: 'hostile', x: 0, y: 0, z: 0 });
+    h.frames(1);
+    assert.ok(ring.classList.contains('is-on'));
+    assert.equal(h.has('hud-rise__hint', 'is-on'), false, 'the line is shown once');
+    // Steady on the knees between arc steps: nothing written.
+    h.frames(1);
+    h.ok();
+  } finally {
+    delete globalThis.localStorage;
+  }
 });
 
 test('score popups add up within a flurry; medals take the line one after another', opts, () => {

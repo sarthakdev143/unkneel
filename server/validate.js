@@ -3,7 +3,7 @@
 // length before any room code sees it. Unknown extra keys are ignored.
 
 import { validateClientMessage, C2S } from '../shared/protocol.js';
-import { NAME_MAX, CHAT_MAX, ROOM_CODE_LENGTH } from '../shared/constants.js';
+import { NAME_MAX, CHAT_MAX, ROOM_CODE_LENGTH, QUICK_PLAY_MODES } from '../shared/constants.js';
 import { LOADOUT_SLOT_LEVELS } from '../shared/progression.js';
 
 /** Raw callsigns may carry characters sanitizeName strips; anything longer is not a callsign. */
@@ -55,7 +55,7 @@ const CHECKS = {
   [C2S.HELLO]: (m) => (!isInt(m.v, 0, 1e6) ? 'v: out of range' : m.build !== undefined && !isStr(m.build, ID_MAX) ? 'build: too long' : m.guest !== undefined && !isStr(m.guest, GUEST_TOKEN_MAX) ? 'guest: too long' : null),
   [C2S.CREATE_ROOM]: (m) => checkName(m) || checkLoadout(m.loadout) || checkSettings(m.settings),
   [C2S.JOIN_ROOM]: (m) => checkName(m) || (isStr(m.code, RAW_CODE_MAX) ? null : 'code: too long') || checkLoadout(m.loadout),
-  [C2S.QUICK_PLAY]: (m) => checkName(m) || checkLoadout(m.loadout),
+  [C2S.QUICK_PLAY]: (m) => checkName(m) || checkLoadout(m.loadout) || (m.mode === undefined || QUICK_PLAY_MODES.includes(m.mode) ? null : 'mode: tdm or rise'),
   [C2S.SET_LOADOUT]: (m) => checkLoadout(m.loadout),
   [C2S.UPDATE_SETTINGS]: (m) => checkSettings(m.settings),
   [C2S.KICK]: (m) => (isInt(m.id, 1, 255) ? null : 'id: 1..255 expected'),

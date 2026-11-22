@@ -382,7 +382,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
 /** @typedef {[number, number, number]} Vec3Tuple  [x, y, z] metres (map data) */
 /** @typedef {[number, number]} Vec2Tuple  [x, z] metres (map data) */
 /** @typedef {0|1|2} TeamId  0 none / FFA, 1 ALPHA, 2 BRAVO */
-/** @typedef {'tdm'|'ffa'|'gungame'|'killconfirmed'} ModeId */
+/** @typedef {'tdm'|'ffa'|'gungame'|'killconfirmed'|'rise'} ModeId */
 /** @typedef {'kr7'|'warden'|'vesper'|'hammer'|'longbow'|'bulwark'|'p9'|'judge'} WeaponId */
 /** @typedef {'frag'|'flash'|'smoke'} EquipmentId */
 /** @typedef {WeaponId|'knife'|'frag'|'fall'|'world'} CauseId  what dealt damage / killed */
@@ -866,6 +866,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} meleeTimer      seconds left of the melee cooldown (swing in progress while > cooldown - swingTime of meleeKind)
  * @property {number} meleeKind       MELEE_KIND.* of the running (or last) melee: QUICK (V), SLASH (fire) or STAB (ADS) with the knife
  * @property {number} meleeBuffer     a melee press remembered during the cooldown, after the strike (5.3 rule 3): 0 none, else MELEE_KIND.* + 1
+ * @property {boolean} downed         RISE: on the knees with the sidearm (set and cleared by the server only; the sim holds the kneel, 5.4 rule 2a)
  */
 /**
  * @typedef {Object} ShotAction  one trigger pull (all pellets)
@@ -1100,6 +1101,8 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} bestStreak
  * @property {number} shots     trigger pulls of the match (the server's count: a shotgun blast is one, the knife none)
  * @property {number} hits      of those, the shots that damaged anyone (accuracy = hits / shots; the Debrief recap)
+ * @property {number} rises     RISE: times the player rose from the knees (0 in every other mode)
+ * @property {number} finishes  RISE: downed enemies the player finished by hand (a bleed-out credit is not one)
  */
 /**
  * @typedef {Object} MatchResult
@@ -1123,7 +1126,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * with positions in cm and angles in mrad.
  * @typedef {Object} PublicPlayerState
  * @property {number} id
- * @property {number} flags   PFLAG.* bits: alive, crouched, sprinting, sliding, ads, reloading, firing, onGround, spawnProt, switching, equip, melee, stab
+ * @property {number} flags   PFLAG.* bits: alive, crouched, sprinting, sliding, ads, reloading, firing, onGround, spawnProt, switching, equip, melee, stab, downed
  * @property {number} x       feet centre
  * @property {number} y
  * @property {number} z
@@ -1348,7 +1351,32 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {'tagend'} type
  * @property {number} id
  */
-/** @typedef {(FireEvent|HitEvent|KillEvent|SpawnEvent|ThrowEvent|ExplodeEvent|MeleeEvent|ReloadEvent|AnnounceEvent|StreakEvent|BounceEvent|RungEvent|TagEvent|TagTakeEvent|TagEndEvent) & EventStamp} GameEvent */
+/**
+ * RISE: lethal damage dropped a player to its knees (after that damage's `hit`, which is not fatal).
+ * @typedef {Object} DownEvent
+ * @property {'down'} type
+ * @property {number} id     the downed player
+ * @property {number} by     who dropped it (its own id for its own grenade)
+ * @property {number} cause  causeIndex of what dropped it
+ * @property {number} ms     the down timer: it bleeds out this long after the event
+ */
+/**
+ * RISE: a downed player is eliminated, just before its `kill` (one killfeed line: "by finished id").
+ * @typedef {Object} FinishEvent
+ * @property {'finish'} type
+ * @property {number} id     the downed player
+ * @property {number} by     who is credited: the finisher, or the dropper (a bleed-out, a fall); 0 = nobody, id = itself
+ * @property {boolean} bleed the down timer ran out
+ */
+/**
+ * RISE: a downed player dropped or eliminated an enemy and is back on its feet. The rise denies the kill.
+ * @typedef {Object} RiseEvent
+ * @property {'rise'} type
+ * @property {number} id     who rose
+ * @property {number} by     the enemy whose drop or elimination earned it
+ * @property {number} hp     health after the rise
+ */
+/** @typedef {(FireEvent|HitEvent|KillEvent|SpawnEvent|ThrowEvent|ExplodeEvent|MeleeEvent|ReloadEvent|AnnounceEvent|StreakEvent|BounceEvent|RungEvent|TagEvent|TagTakeEvent|TagEndEvent|DownEvent|FinishEvent|RiseEvent) & EventStamp} GameEvent */
 
 // ================================================================= client ===
 
@@ -1455,6 +1483,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {WeaponId|'knife'} weaponId what is in the hands: heldWeaponId of the predicted state ('knife' while the knife is out)
  * @property {number} health
  * @property {number} lean         render-interpolated sim lean (−1 left .. 1 right)
+ * @property {boolean} downed      RISE: alive and on the knees (PlayerState.downed): the camera drops, the world greys, the heartbeat
  */
 /**
  * One pellet as traced on the client (prediction for local shots, re-traced
@@ -1562,8 +1591,9 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} lean     −1 left .. 1 right (PlayerState.lean): zoneCenter(…, yaw, lean) is where its head and chest are
  * @property {number} health
  * @property {WeaponId|'knife'} weaponId what is in the hands: heldWeaponId ('knife' while the knife is out)
- * @property {boolean} protected  spawn protection is active: immune to every damage except fall / world, and bullets pass through
+ * @property {boolean} protected  spawn protection, or a downed player's grace (RISE), is active: immune to every damage except fall / world, and bullets pass through
  * @property {boolean} firing     fired within FIRING_FLAG_MS
+ * @property {boolean} downed     RISE: on its knees (PlayerState.downed)
  */
 /**
  * @typedef {Object} HeardSound
@@ -1789,7 +1819,10 @@ endpoint with the account left out (`/accounts/…/…`).
   (finite numbers, wrapped / clamped angles, `slot` 0, 1 or `KNIFE_SLOT` (2) with anything else
   read as 0, `seq` an integer 1..`MAX_SEQ`) and no input message carries more than
   `MAX_CMDS_PER_MESSAGE` cmds.
-- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **14**: every `ResultRow` of `matchEnd` carries
+- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **15**: RISE (6.4), i.e. `downed` at the end of
+  `self`, `PFLAG.DOWNED` in `players` flags, the events `down` code 16 (`id`, `by`, `cause`, `ms`), `finish` code 17
+  (`id`, `by`, `bleed`) and `rise` code 18 (`id`, `by`, `hp`), `rises` and `finishes` on every `ResultRow`, and
+  `mode` on `quickPlay`; 14 was every `ResultRow` of `matchEnd` carrying
   `shots` and `hits`, the server's count, for the Debrief recap's accuracy (9.12); 13 was `idleWarning`, the idle
   kick announced `IDLE_WARN_MS` ahead and lifted by a move (4.3); 12 was `holdRespawn`, a dead
   player on the loadout board holding its respawn (9.12); 11 was the match flow, so
@@ -1854,7 +1887,7 @@ endpoint with the account left out (`/accounts/…/…`).
 | `hello` (`C2S.HELLO`) | `v: number`, `build: string`, `guest?: string` (the guest token the browser keeps, ≤ 200 chars) | First message after the socket opens. The first `hello` binds the socket's identity (6.7): the account of the session cookie of its upgrade, else the guest of `guest` (a new guest when it is missing, forged or merged). A repeated `hello` only gets its `welcome` again. | `welcome` then `profile`, or `error VERSION` + close 4001 |
 | `createRoom` | `name: string`, `loadout?: Loadout`, `settings?: Partial<RoomSettings>` | Not in a room. Name is cleaned with `sanitizeName` (null → `error NAME_INVALID`). Loadout through `sanitizeLoadout`. Settings through `applyRoomSettings(defaultRoomSettings(defaultMapId()), settings, availableMapIds())`: **any available map is accepted, dev maps included** (`?autoplay=1&map=testrange` must keep working after the real maps land); only the lobby picker is limited to `selectableMaps()`. Sender becomes host. | `roomState`; errors `ALREADY_IN_ROOM`, `NAME_INVALID`, `BAD_SETTINGS`, `SERVER_FULL` |
 | `joinRoom` | `code: string`, `name: string`, `loadout?: Loadout` | Code through `normalizeRoomCode`. Allowed in lobby and mid-match. If the room is full of bots, one bot leaves; full of humans → `ROOM_FULL`. Duplicate names get a ` 2`, ` 3` … suffix. | `roomState` to everyone; if a match is running in phase `LOADING`, `PREROUND` or `LIVE` also `matchStart` to the joiner. A private room is in its lobby the tick its match ends, so a joiner then lands in the lobby (it played nothing: no `onSummary`). **A finished public room** (`Room.finished`: its match is in `PHASE.POST` and no next match has started) takes nobody: `NOT_ALLOWED` "That match has ended. Press Play to find another." **A room playing a newcomer's guided match** (6.1) takes nobody by its code either: `NOT_ALLOWED` "That's a new player's first match. Press Play to find another." (its scoreboard shows no code, 9.13). Errors `ROOM_NOT_FOUND`, `ROOM_FULL`, `NAME_INVALID`, `ALREADY_IN_ROOM`, `NOT_ALLOWED` |
-| `quickPlay` | `name: string`, `loadout?: Loadout` | **Straight into a match, never a lobby.** Joins, among the public rooms whose match is `LOADING`, `PREROUND` or `LIVE` and that have a seat for this connection (join in progress), the one whose humans' average hidden skill rating (6.7 "Skill rating") is closest to this player's, counted in `RATING.BAND` (100) steps; within a step the one with the most humans playing (players still on a summary there do not count); then the oldest (`pickMatch` in `server/accounts/rating.js`). With no rating known (no accounts, a failing store) it is the most humans, as before. **Nobody waits for a closer match**: one joinable match is joined however far its rating. A room in its lobby (it waits for a host), on its summary (its match is over) or playing a guided match is never a candidate. **A profile the server knows is new** (`conn.skill.matches` 0: no counted match yet; never with `conn.skill` null) **gets the guided first match instead, while fewer than `MAX_GUIDED_ROOMS` (2) guided matches run on the server**: a fresh public room as below, on `defaultMapId()` (the map turn is not used), whose first match is `guided` (`MatchInfo.guided`; recruit bots only, 6.5; Quick Play seats nobody else in it and `joinRoom` refuses its code); the room's next match is an ordinary matchmade one. A guided room's slot is free the moment its match ends (its players on the end screen hold none). **Guided rooms are counted apart:** they never count toward `MAX_ROOMS_PER_ADDRESS`, and opening one is not limited by it, so friends on one network are never refused because of them. **Never stranded:** past the cap, or when the guided room cannot be opened (the creation budget, a full server: `_mayCreate(conn, true)` sends nothing and reclaims no lobby), the newcomer gets the ordinary Quick Play above (a running match, or a new ordinary room as on main: a newcomer's low rating gives it recruit-leaning bots), and an error only if that fails too. Otherwise creates a public room (default settings, `botCount: 7`, the next map in `RoomManager`'s turn over `selectableMaps()`, starting at `defaultMapId()`, and not the map the player just played when PLAY AGAIN opened it) **and starts its match at once**: the creator's first `roomState` already says `phase: 'match'` (`Room.addHuman(..., {starting: true})` holds the roster until `startMatch` sends it). A new match that cannot start leaves nobody seated: the room closes again and the player gets the error, without ever having seen the room. | `roomState` (phase `match`) then `matchStart`; errors as `joinRoom` / `createRoom` |
+| `quickPlay` | `name: string`, `loadout?: Loadout`, `mode?: 'tdm'\|'rise'` (`QUICK_PLAY_MODES`; anything else is `BAD_MESSAGE`) | **Straight into a match, never a lobby.** **Two pools:** `mode: 'rise'` (Home's RISE · NEW MODE) is the Rise pool: it joins only public matches whose mode is `rise`, and a new room it opens plays Rise (`DEFAULT_SCORE_LIMIT.rise`); without it (PLAY) it is PLAY's pool, which never seats anyone in a Rise match. The guided first match below is PLAY's alone (it stays Team Deathmatch): a newcomer who presses RISE gets an ordinary Rise Quick Play. Within its pool it joins, among the public rooms whose match is `LOADING`, `PREROUND` or `LIVE` and that have a seat for this connection (join in progress), the one whose humans' average hidden skill rating (6.7 "Skill rating") is closest to this player's, counted in `RATING.BAND` (100) steps; within a step the one with the most humans playing (players still on a summary there do not count); then the oldest (`pickMatch` in `server/accounts/rating.js`). With no rating known (no accounts, a failing store) it is the most humans, as before. **Nobody waits for a closer match**: one joinable match is joined however far its rating. A room in its lobby (it waits for a host), on its summary (its match is over) or playing a guided match is never a candidate. **A profile the server knows is new** (`conn.skill.matches` 0: no counted match yet; never with `conn.skill` null) **gets the guided first match instead, while fewer than `MAX_GUIDED_ROOMS` (2) guided matches run on the server**: a fresh public room as below, on `defaultMapId()` (the map turn is not used), whose first match is `guided` (`MatchInfo.guided`; recruit bots only, 6.5; Quick Play seats nobody else in it and `joinRoom` refuses its code); the room's next match is an ordinary matchmade one. A guided room's slot is free the moment its match ends (its players on the end screen hold none). **Guided rooms are counted apart:** they never count toward `MAX_ROOMS_PER_ADDRESS`, and opening one is not limited by it, so friends on one network are never refused because of them. **Never stranded:** past the cap, or when the guided room cannot be opened (the creation budget, a full server: `_mayCreate(conn, true)` sends nothing and reclaims no lobby), the newcomer gets the ordinary Quick Play above (a running match, or a new ordinary room as on main: a newcomer's low rating gives it recruit-leaning bots), and an error only if that fails too. Otherwise creates a public room (default settings, `botCount: 7`, the next map in `RoomManager`'s turn over `selectableMaps()`, starting at `defaultMapId()`, and not the map the player just played when PLAY AGAIN opened it) **and starts its match at once**: the creator's first `roomState` already says `phase: 'match'` (`Room.addHuman(..., {starting: true})` holds the roster until `startMatch` sends it). A new match that cannot start leaves nobody seated: the room closes again and the player gets the error, without ever having seen the room. | `roomState` (phase `match`) then `matchStart`; errors as `joinRoom` / `createRoom` |
 | `leaveRoom` | — | Leaves the room (and its match). No reply: the client returns to the menu at once. | `roomState` to the others |
 | `setTeam` | `team: 0\|1\|2` | Lobby only, TDM only (`0` = auto: smaller team). During a match → `NOT_ALLOWED`. | `roomState` |
 | `setLoadout` | `loadout: Loadout` | Any time in a room, except Gun Game once the room has left the lobby (`NOT_ALLOWED`, "Gun Game chooses the weapon."). Sanitised. Takes effect at the sender's **next spawn**, with one exception: if the sender has a living entity and the match phase is `PREROUND`, the server re-equips it at once: `resetForSpawn(state, state.x, state.y, state.z, state.yaw, loadout)` in place plus a `spawn` event (SPEC: the loadout can be changed during the pre-round). Gun Game ignores the stored loadout at spawn and equips the ladder weapon instead. | `roomState` (+ `spawn` in snapshots in the pre-round case) |
@@ -1868,7 +1901,7 @@ endpoint with the account left out (`/accounts/…/…`).
 | `equip` (`C2S.EQUIP`) | `kind: 'camo'\|'card'\|'title'`, `id: string ≤ 64` | In a room or not. Accounts and guests alike: a guest's row is the server's, keyed by its signed guest token, and its level comes from the server's own XP, so it gets the same gates; a guest that has earned nothing yet has no row (level 1) and may put on only level-1 items, which it already wears: nothing is written. The id must be an unlock of that kind at or below the profile's level ("Not unlocked yet."); `id: ''` takes it off. Putting on what is already on writes and sends nothing. `equip` and `saveLoadout` share one budget per profile across all its sockets, `ACCOUNT_WRITES` (6 writes per 3 s); beyond it, `RATE_LIMIT` "Too many changes. Wait a moment." | at the next `setImmediate`, coalesced: one `profile` per socket of the account and one `roomState` per room it is in |
 | `saveLoadout` (`C2S.SAVE_LOADOUT`) | `slot: 0..2`, `loadout: Loadout` | In a room or not. Accounts and guests alike (a guest with no row yet has one slot, the kit its browser keeps: nothing is written); `slot < loadoutSlotsFor(level)` ("That loadout slot unlocks at level 5 / 15."); the loadout goes through `sanitizeLoadout`; saving the same loadout writes nothing; the `equip` budget applies. | `profile` (coalesced as for `equip`) |
 | `setReady` (`C2S.SET_READY`) | `ready: boolean` | The lobby's READY UP: in a room in its lobby, from a player who is back in it (no `onSummary`); cleared for everyone when the next match starts. Anywhere else (one that raced the start, m5; a summary, which has no READY; a public room) it is ignored quietly: no change, no `roomState`, no error. | `roomState` |
-| `playAgain` (`C2S.PLAY_AGAIN`) | `name: string`, `loadout?: Loadout` | **A public summary's PLAY AGAIN: it moves only its sender**, never anybody else, and keeps rivals together where it can. Counted against the join budget (as `quickPlay`); a request it refuses leaves the player where they were, in the room, on their summary. From a player on their summary (`onSummary`) in a public room, in this order: (1) **the room's own next match while it is under way** (`LOADING`, `PREROUND`, `LIVE`: someone played again first): seated in it like a newcomer, `matchStart` to them; (2) else **another public match with a seat** (as `quickPlay`): the player leaves the room (`"NAME left"` to those who stay; the room closes with its last human) and joins that one (`roomState` of the new room, then `matchStart`); (3) else **the room's next match starts now** (`Room.playNext`): the finished match goes, a Quick Play room moves on to the next map, and the match takes this player and the bots, **never a player still on their summary**. A request from a player who is not on their summary (a repeated press) changes nothing. **A private room:** `NOT_ALLOWED` "Use Back to room: the host starts the next match from the room." (`backToRoom` is the private summary's action). **Out of any room:** a Quick Play. A `loadout` is applied first. | `matchStart` (+ `roomState`) |
+| `playAgain` (`C2S.PLAY_AGAIN`) | `name: string`, `loadout?: Loadout` | **A public summary's PLAY AGAIN: it moves only its sender**, never anybody else, and keeps rivals together where it can. Counted against the join budget (as `quickPlay`); a request it refuses leaves the player where they were, in the room, on their summary. From a player on their summary (`onSummary`) in a public room, in this order: (1) **the room's own next match while it is under way** (`LOADING`, `PREROUND`, `LIVE`: someone played again first): seated in it like a newcomer, `matchStart` to them; (2) else **another public match with a seat** (as `quickPlay`, in the pool of the room it leaves: a Rise summary finds another Rise match): the player leaves the room (`"NAME left"` to those who stay; the room closes with its last human) and joins that one (`roomState` of the new room, then `matchStart`); (3) else **the room's next match starts now** (`Room.playNext`): the finished match goes, a Quick Play room moves on to the next map, and the match takes this player and the bots, **never a player still on their summary**. A request from a player who is not on their summary (a repeated press) changes nothing. **A private room:** `NOT_ALLOWED` "Use Back to room: the host starts the next match from the room." (`backToRoom` is the private summary's action). **Out of any room:** a Quick Play. A `loadout` is applied first. | `matchStart` (+ `roomState`) |
 | `backToRoom` (`C2S.BACK_TO_ROOM`) | — | **A private summary's BACK TO ROOM** (the player's own way back; nothing else takes a player off their summary). Clears the sender's `onSummary`: the room shows them back. **The room as it is now:** in its lobby, they are in the lobby (their client closes the summary on this `roomState`); while the room plays a match, they join that match like a newcomer (`matchStart` to them). A repeated one changes nothing. In a public room: `NOT_ALLOWED` "A public match has no room to go back to. Press Play again." | `roomState` (+ `matchStart`) |
 | `holdRespawn` (`C2S.HOLD_RESPAWN`) | `on: boolean` | **A dead player on the loadout board** (9.12): `on: true` while the board is up and the local player dead, `false` when it closes. Honoured only while that player is dead in a match with loadouts (not Gun Game): its respawn waits past `respawnAt` until `on: false` (then it spawns on the next tick, with the loadout sent before it, or at `respawnAt` if that is still ahead) or until `lastDeathAt + RESPAWN_HOLD_MAX·1000` (10 s), whichever is first; cleared at the death and at the spawn, so a hold never outlives one death. Anything else (alive, no match, Gun Game, not in a room) is ignored without an error. Rate class `other`. | nothing (the spawn comes as usual) |
 
@@ -2023,10 +2056,10 @@ same way, so a vanished client never lingers as a ghost.
 | 19 | `stamina` | `n` | 44 | `slot` | `n` | 70 | `meleeTimer` | `n` |
 | 20 | `staminaDelay` | `n` | 45 | `nextSlot` | `n` | 71 | `meleeKind` | `n` |
 | 21 | `winded` | `b` | 46 | `switchTimer` | `n` | 72 | `meleeBuffer` | `n` |
-| 22 | `sliding` | `b` | 47–48 | `ammo` | `n2` |  |  |  |
+| 22 | `sliding` | `b` | 47–48 | `ammo` | `n2` | 73 | `downed` | `b` |
 | 23 | `slideTimer` | `n` | 49–50 | `reserve` | `n2` |  |  |  |
 
-Total wire length: 73 elements.
+Total wire length: 74 elements.
 
 Event layouts (`[code, age, ...fields]`; kinds: `i` integer, `b` 0/1, `p` position in cm, `r`
 angle in mrad, `d` value ×10, `u` value ×100, `a` integer array, `E` flat `[x, y, z, kind]` per
@@ -2049,6 +2082,9 @@ pellet with positions in cm). The table lists the fields after `age`:
 | `tag` | 13 | `id:i` `x:p` `y:p` `z:p` `team:i` |
 | `tagtake` | 14 | `id:i` `by:i` `confirm:b` |
 | `tagend` | 15 | `id:i` |
+| `down` | 16 | `id:i` `by:i` `cause:i` `ms:i` |
+| `finish` | 17 | `id:i` `by:i` `bleed:b` |
+| `rise` | 18 | `id:i` `by:i` `hp:i` |
 
 ### 4.6 `shared/protocol.js` API
 
@@ -2629,18 +2665,27 @@ export function stepPlayer(state, cmd, world, dt, out) -> void
 // re-exports from shared/playerState.js:
 export { PLAYER_STATE_FIELDS, createPlayerState, copyPlayerState, clonePlayerState, playerStatesEqual,
          resetForSpawn, killPlayerState, activeWeapon, activeWeaponId, heldWeaponId, heldGunDef,
-         slotWeaponId, playerFlags, createInputCmd, copyInputCmd, createSimOut, resetSimOut };
+         slotWeaponId, playerFlags, downPlayerState, risePlayerState, createInputCmd, copyInputCmd,
+         createSimOut, resetSimOut };
+export const DOWNED_BUTTONS; // BUTTON.FIRE | ADS | RELOAD: what a downed player's buttons keep (rule 2a)
 // re-exports from shared/pose.js, for callers that already import the sim:
 export { getEyePos, eyeHeight };
 ```
 
 `stepPlayer` order (fixed): (1) `state.yaw / pitch = cmd.yaw / pitch`; if `!state.alive` skip to
-5; (2) `stepMovement`; (3) `stepWeapons`; (4) `spawnProt` counts down, and is set to 0 at once
+5; (2a) **downed** (`state.downed`, RISE, 6.4): steps 2 and 3 run on a copy of the cmd whose buttons
+are `(cmd.buttons & DOWNED_BUTTONS) | CROUCH` and whose `slot` is 1: a downed player kneels (the crouch
+hull, eye and hit zones), cannot move, jump, sprint, slide, mantle or lean, cannot knife, throw or switch,
+and turns, aims (ADS), fires and reloads its sidearm; step 5 still records the cmd's own buttons, so
+nothing held through the down is a fresh press after the rise; (2) `stepMovement`; (3) `stepWeapons`; (4) `spawnProt` counts down, and is set to 0 at once
 when `out.fired`, `out.meleeStart` or `out.thrown`; (5) `state.prevButtons = cmd.buttons`,
 `state.lastSeq = cmd.seq`. The caller calls `resetSimOut(out)` first.
 
 Not in `stepPlayer`: health regeneration and all damage (server writes `state.health`), spawning
-(`resetForSpawn`), death (`killPlayerState`). Phase gating: while the match phase is not
+(`resetForSpawn`), death (`killPlayerState`), and RISE's drop and rise (`downPlayerState(s, health)`:
+every running action stops as at a death, the crouch is set, the sidearm comes up with its own `drawTime` and
+its magazine as it was (one already up stays up), `health` = the down health; `risePlayerState(s, health,
+protection)`: `downed` false, the primary drawn in slot 0, `spawnProt = protection`). Only the server calls them. Phase gating: while the match phase is not
 `PHASE.LIVE`, **both** server and client set `cmd.buttons = 0` before stepping (look stays free).
 
 ### 5.5 `shared/sim/hitboxes.js`
@@ -3063,9 +3108,12 @@ the tally allocates per tick.
    measured to that chest point;
    spawn-protected players are immune, 6.4); smoke → add a `SmokeState`
    (`until = time + duration·1000`); flash → `flashEffect` per bot → `flashedUntil`.
+   Then, in a mode with `downs` (RISE), the **downs step** (`stepDowns`, `server/downs.js`): for every downed
+   living player the idle clock stands still (`lastInputChangeAt += TICK_MS`, capped at `time`), and one whose
+   `bleedAt` has come bleeds out (`finish` with `bleed: true`, then `kill` credited to its dropper, 6.4).
    Then `mode.step(match)` when the mode defines one. Kill Confirmed uses it, and only while the phase is still `LIVE`: collect dog tags (a death earlier in this tick can be confirmed on the same tick), then drop any tag whose age is at least `TAG_LIFE_MS`. A confirm that reaches the score limit is noticed on the next tick, because step 2 already ran `getWinner`.
 5. **Smokes** past `until` are removed.
-6. **Regeneration**: living, `time - lastDamageAt ≥ REGEN_DELAY·1000` → `health += REGEN_RATE·DT`
+6. **Regeneration**: living and not downed (RISE: nothing heals on the knees), `time - lastDamageAt ≥ REGEN_DELAY·1000` → `health += REGEN_RATE·DT`
    (cap `HEALTH_MAX`).
 7. **Respawn**: dead, has entity, `time ≥ respawnAt`, not held (`holdRespawn` false, or `time ≥ lastDeathAt + RESPAWN_HOLD_MAX·1000`; the flag is cleared at the death and at the spawn), phase `PREROUND` or `LIVE` → `pickSpawn`,
    `resetForSpawn(state, x, y, z, yaw, sanitizeLoadout(room.loadout))`, `flushCmdQueue` (credit clamped to `CMD_CREDIT_MAX`: a body that comes back keeps no stall bank; queued
@@ -3094,7 +3142,8 @@ Budget: `Match.step` ≤ 2 ms for 12 players (bots included) on a mid-range CPU.
   it is. Frag exposure aims at the same leaned chest and head (6.3 step 4; `?offline=1` likewise). The
   knife's `meleeTarget` bodies keep the unleaned axis (5.5).
 - **Targets** of a bullet / knife: living players with an entity, not the shooter, an enemy per
-  `mode.isEnemy`, `spawnProt <= 0`. Teammates and protected players do not block bullets.
+  `mode.isEnemy`, `spawnProt <= 0`, and not downed inside their grace (RISE). Teammates and protected
+  players do not block bullets.
 - **Spawn protection** is enforced in ONE place, `applyDamage`: it returns without any effect
   (no `hit` event) when `victim.state.spawnProt > 0` and the cause is not `fall` or `world`. A
   protected player therefore cannot be shot, knifed or killed by a grenade thrown into a spawn.
@@ -3183,6 +3232,39 @@ Budget: `Match.step` ≤ 2 ms for 12 players (bots included) on a mid-range CPU.
   Other streak milestones emit nothing.
 - **`kill.dx, dz`**: unit horizontal direction from the damage source to the victim (0, 0 for
   falls).
+- **Rise** (`mode: 'rise'`, `server/modes/rise.js` + `server/downs.js`; Team Deathmatch otherwise: teams,
+  spawns, the team score = eliminations by that team, first to `scoreLimit`). Numbers from `RISE` (13.1),
+  tuned in bot-only matches to about 25–35% of downs ending in a rise (`tools/rise-rate.mjs`).
+  - **Going down.** In `applyDamage`, damage that takes a standing player to `health <= 0` **drops** it
+    instead of killing it when the cause is a gun's body or limb hit or a blast (`dropsOnLethal`: not a
+    headshot, not `knife`, not `fall` or `world`). The `hit` goes out first with `fatal: false` and
+    `hp = RISE.DOWN_HEALTH`, then `down` (`id`, `by` = the attacker, its own id for its own grenade,
+    `cause`, `ms` = the down timer). `downPlayerState` (5.4): on the knees, the sidearm in hand with its
+    magazine, `health = DOWN_HEALTH`; `downGraceUntil = time + GRACE·1000`, `bleedAt = time +
+    BLEED_OUT·1000`. A lethal headshot, the knife, a fall and the kill plane eliminate at once (`kill`).
+    A drop is not a death: no `kill`, no score, no streak, no rating or challenge tick, no respawn hold, no
+    death card. The damage log is kept, so the dropper earns the assist on someone else's finish.
+  - **On the knees** (`PlayerState.downed`, `PFLAG.DOWNED`): the sim's rule 2a (5.4). **Grace:** until
+    `downGraceUntil` nothing but `fall` / `world` damage applies (no `hit`) and the body is not a target
+    (bullets pass). **Down health:** damage past it, or **any headshot** whatever its damage, **finishes**:
+    `hit` (`fatal`), `finish` (`by` = the finisher, `bleed: false`), then `kill` credited to the finisher
+    (its `finishes + 1`). **No regeneration** (6.3 step 6); the idle clock stands still (6.3 downs step).
+  - **Bleed-out.** At `bleedAt` the downs step emits `finish` (`bleed: true`) and `kill` credited to the
+    player who dropped it (`downBy`), cause the cause of the drop. A fall or the kill plane on a downed
+    body, or its own grenade, credits the dropper the same way. A dropper who has left credits nobody
+    (`killer` 0); a self-inflicted drop bleeds out as a suicide (`killer` = the victim). A bleed-out is not
+    a finish by hand (`finishes` unchanged).
+  - **Rise.** A downed living player who **drops or eliminates any enemy** (a shot, a blast, a
+    headshot, a finish, or a bleed-out credited to it) rises at once, after that event: `rise` (`id`, `by`
+    = the enemy it was earned on, `hp`), `risePlayerState(s, RISE_HEALTH, RISE_PROTECTION)`: the primary
+    drawn, `RISE_PROTECTION` of spawn-style protection that its first shot ends (5.4 rule 4), and the
+    server's own clock ends it too (`spawnedAt` is set so that `SPAWN_PROTECTION_CAP_MS` falls
+    `RISE_PROTECTION` + 250 ms ahead). Its damage log is cleared (`rises + 1`). The rise denies the kill:
+    whoever dropped it gets nothing.
+  - **Match end.** A player still downed when the result is decided stays as it is: no bleed-out,
+    no credit (POST is never stepped again).
+  - `ResultRow.rises` / `finishes` carry the tallies (0 in every other mode); the Debrief shows them in
+    Rise only (9.12).
 
 ### 6.5 Bots: lifecycle on the server
 
@@ -4268,12 +4350,14 @@ a `LOCAL_MELEE` is: `state.meleeKind` (5.3 rule 3).
 | `HIT` | `combat:hit` | `{ victimId, attackerId, damage, zone, x, y, z, fatal, cause, victimHp, sx, sy, sz, victimLocal, attackerLocal }` | game | fx (blood), characters (flinch) | SRV |
 | `HIT_DEALT` | `combat:hitdealt` | `{ victimId, damage, zone, headshot, fatal, x, y, z }` the local player hit someone | game | hud (hitmarker), audio | SRV |
 | `LOCAL_DAMAGED` | `combat:damaged` | `{ attackerId, damage, health, cause, zone, sx, sy, sz }` | game | hud (direction arc, health flash), fx (screen), audio | SRV |
-| `KILL` | `combat:kill` | `{ killerId, victimId, cause, headshot, assists: number[], distance, medals: number, streak, killerName, victimName, killerRelation, victimRelation }` relations: `'self'\|'friendly'\|'hostile'` (`killerId 0` → `killerName ''`) | game | hud (killfeed), audio | SRV |
+| `KILL` | `combat:kill` | `{ killerId, victimId, cause, headshot, assists: number[], distance, medals: number, streak, killerName, victimName, killerRelation, victimRelation, finished, bleed }` relations: `'self'\|'friendly'\|'hostile'` (`killerId 0` → `killerName ''`); RISE: `finished` the victim was downed (a `finish` event came just before this `kill`), `bleed` its down timer ran out (6.4); one killfeed line either way | game | hud (killfeed), audio | SRV |
+| `PLAYER_DOWNED` | `combat:downed` | `{ playerId, local, byId, cause, until, ms, name, byName, relation, byRelation, x, y, z }` RISE: lethal damage dropped `playerId` to its knees (wire `down`, 6.4); `until` = server ms of its bleed-out; `x, y, z` its feet (the local player's eye less 1 m) | game | hud (killfeed "A dropped B", the one-time line), audio (the knee), shell | SRV |
+| `PLAYER_ROSE` | `combat:rose` | `{ playerId, local, byId, hp, name, relation }` RISE: a downed player got a kill and is back on its feet (wire `rise`); `byId` the enemy it was earned on | game | hud (killfeed "B UNKNEELED", the stamp), audio (the rise stinger) | SRV |
 | `PLAYER_DIED` | `player:died` | `{ playerId, local, killerId, cause, headshot, x, y, z, dx, dz }`; the player's `RemotePlayerView.alive` is already `false` when this is emitted (7.5) | game | characters (corpse), audio, fx | SRV |
 | `PLAYER_SPAWNED` | `player:spawned` | `{ playerId, local, x, y, z, yaw, primary, secondary, tactical }`; for a remote player the soldier becomes visible later, when its view turns `alive` (7.5) | game | characters, audio, fx | SRV |
 | `LOCAL_DIED` | `local:died` | `{ killerId, killerName, cause, headshot, killerHp, respawnAt }` | game | hud (death card), viewmodel, audio, shell, core (input clears its toggle latches) | SRV |
 | `LOCAL_SPAWNED` | `local:spawned` | `{ x, y, z, yaw, loadout: Loadout }`; also emitted for a pre-round re-equip of the living local player (4.2 `setLoadout`) | game | viewmodel (rebuilds the weapons), hud, audio, fx, shell (closes `loadout`), core (input clears its toggle latches) | SRV |
-| `SCORE_POPUP` | `score:popup` | `{ points, label: 'KILL'\|'HEADSHOT'\|'ASSIST'\|'KILL CONFIRMED'\|'KILL DENIED', medals: string[] }` for the local player. A confirm carries `points: SCORE.CONFIRM` and a deny carries `points: SCORE.DENY`. The HUD reads those two labels as "Kill confirmed" and "Kill denied", the same case as "Kill" and "Assist", and shows the points | game | hud, audio | SRV |
+| `SCORE_POPUP` | `score:popup` | `{ points, label: 'KILL'\|'HEADSHOT'\|'ASSIST'\|'KILL CONFIRMED'\|'KILL DENIED'\|'DROPPED'\|'FINISH', medals: string[] }` for the local player. RISE: `DROPPED` (`points: 0`: a drop never scores) names the player the local player just dropped ("Dropped NAME"), `FINISH` replaces `KILL` for the elimination of a downed player ("Finished NAME"). A confirm carries `points: SCORE.CONFIRM` and a deny carries `points: SCORE.DENY`. The HUD reads those two labels as "Kill confirmed" and "Kill denied", the same case as "Kill" and "Assist", and shows the points | game | hud, audio | SRV |
 | `MEDAL` | `score:medal` | `{ id, name }` one per medal earned by the local player | game | hud, audio | SRV |
 | `MELEE` | `combat:melee` | `{ playerId, local, hit (HIT_KIND.*), x, y, z, surface: string, victimId, kill: boolean, kind: MELEE_KIND.* }` the authoritative knife strike (wire `melee`, 6.4), the local player's own included (`local: true`); `kill`: the hit was fatal; `kind`: quick, slash or stab. A local one that hit is also the camera kick (7.6), emitted by `game` itself | game | characters, audio, fx, viewmodel (local: hit-stop, finisher) | SRV |
 | `THROW` | `combat:throw` | `{ playerId, local, kind: EquipmentId, projId, x, y, z, vx, vy, vz, fuse }` (launch position, velocity, seconds of fuse left: the wire `throw` event) | game | characters, audio | SRV |
@@ -4584,6 +4668,7 @@ getCrosshairTarget() -> { id, enemy, distance } | null   // first living player 
                                           // (segmentBlockedBySmoke with getSmokes() and getServerTime()), max 150 m
 getAimRay(outOrigin, outDir) -> boolean   // eye position and view direction
 getDeathInfo() -> { killerId, killerName, cause, causeName, headshot, killerHp, respawnAt } | null   // while dead
+getDownInfo() -> { at, until, byId, byName } | null   // RISE: while the local player is on its knees (server ms; the `down` event)
 getCameraMode() -> 'cinematic' | 'first' | 'death' | 'free'
 
 // remote entities (interpolated at frame.renderTime; `alive` reconciled with events per 7.5)
@@ -5666,7 +5751,7 @@ Root screens (exactly one, chosen by `APP_STATE`), mounted in `#layer-shell`:
 
 | Screen | App state | Content and actions |
 |---|---|---|
-| `menu` | `menu` | Home, v4 "clean" (2026-11-21; `screenMenu.js`, `menu.css`, the identity primitives of `brand.css`): **eight things** over the drone flyover, each a real button, nothing else — no kicker, no sentence under PLAY, no XP, no "Next…", no challenge list, no key hints, no ping, no version, no callsign field. A full-bleed backdrop (`.sh-menu__backdrop`: the still `art/menu.webp`, drifting, and over it the menu's flyover, below) under a light veil, a little darker along the top and in the lower left. **Top left** the logo (`.sh-logo`, `role="img"` named `GAME_NAME`): the logo-mark and wordmark slots (`brand/logo-mark.svg`, `brand/wordmark.svg`, `<img>`s of the files in `client/public/brand/`). **Top right** the **profile chip** (`data-id="profile"`, a tile): the avatar (the equipped player card with the initial on it, a guest's as an account's, since guests equip cards; an account without one wears the basic card; a guest who wears none, or no profile yet, is the profile glyph), the callsign (the saved `callsign`, else the profile's name, else the one name generated for this visit, `visitCallsign()` in `callsign.js`, shown but saved only when it is used: PLAY or a room request; a `PROFILE` with a name fills an empty `callsign`, never a generated one), and the **level emblem** (`.sh-emblem`: the level in a notched square; hidden without a profile); a press opens `profile`. Beside it a **gear** (`data-id="settings"`, aria-label "Settings") opens `settings` (Controls and About live there). **Lower left, PLAY** (`data-id="play"`, `.sh-fill`): the screen's one filled button (the warm accent, the motif's notch), "PLAY" at the title size with one line inside it, "Team Deathmatch · Quick match". **PLAY goes straight into a match** (`UI_QUICK_PLAY`, 4.2), never through a lobby: while it is answered PLAY itself reads **FINDING MATCH** with the time it has taken (m:ss, tabular; the block breathes, opacity only; disabled) and the screen carries `data-finding`; a **✕** (`data-id="cancel"`, aria-label "Cancel", a button of its own in PLAY's corner, never inside it, hidden otherwise) takes the focus; the ✕, Esc or a pad's B emit `UI_CANCEL_QUICK_PLAY` and bring PLAY back, and so does a refusal (`NET_ERROR`) by itself; the match's loading screen takes over when its `matchStart` comes. PLAY and the ✕ take a fresh press only (a held Enter or Space, its auto-repeat, is swallowed). **Under PLAY a 2 x 2 grid of tiles** (`.sh-tile`: translucent dark, a 1 px hairline, the motif's notch with its diagonal, an icon from `phosphor.js` and a label; the accent frame draws on along the left edge when selected): **LOADOUT** (`data-id="loadout"`: the primary in use as the engine's render, `art/arsenal/<id>.webp`, and its name, from `getLoadout()`, else the setting, else the default; opens `loadout`), **CHALLENGES** (`data-id="challenges"`: a count of today's challenges not done, `dailyLeft`, in the accent; none without a profile or when all are done; opens `challenges`), **PRIVATE ROOM** (`data-id="private"`: opens `room`; disabled while a match is being found) and **TRAINING** (`data-id="training"`: the firing range, `practiceUrl`). **A status line** (`.sh-home__status`, above PLAY) **only when something is wrong** (`homeStatus`): "Connecting to the server…" once a connection has taken `HOME_STATUS_GRACE_MS` (1500 ms), "Reconnecting…", "Server unreachable. Trying again…", "Network unavailable. Reload the page to try again.", "Offline. Rooms need a server."; PLAY waits (disabled, greyed) while the server is not open or a room request from Home's dialogs is out (2500 ms). **Keys and a pad**: the screen opens on PLAY (on the first tile while PLAY waits, and the focus goes back to PLAY when the server answers unless the player moved it); the screen walks itself with the arrows in the capture phase, as drawn: Down from PLAY to the grid, the arrows across the grid, Up from its first row to PLAY, Up from PLAY to the chip, Right from the chip to the gear, Down from the corner back to PLAY; a disabled control is stepped over and an edge holds; Enter and pad A press, Esc and pad B cancel a search (nothing else). The pointer moves the focus with it (one selection). Tab follows the document: PLAY, the ✕, the grid, the chip, the gear. With `params.room` set it opens the `join` prompt for that code. **On its side** (landscape under 560 px of height, or a coarse pointer) PLAY stands bottom right by the right thumb and the grid bottom left; **upright on a phone** (under 700 px wide) the mark alone top left, the chip and the gear top right, PLAY and the grid at the foot, full width. The blocks enter from the left (12 u). **The first session** (`ui/onboarding.js`, 2026-11-22): the first time Home shows to a browser that has never loaded a match (`matchCount()` 0, kept as `unkneel.playPulsed`), PLAY glows once (`.sh-home__pulse`: a copy of the block's shape behind it grows and fades, opacity and transform, one run, none for reduced motion); after a rough guided first match (fewer than `ROUGH_KILLS` 3 kills but at least one, set by that Debrief; after none the Debrief's own line named Training, and the hint is spent there: `shown`), the next Home shows one quiet line under the grid, `TRAINING_LINE` "Rough start? Training lets you try every gun, no pressure." (a `<p>`, never a modal or a button), once (`unkneel.trainingHint` `due` → `shown`). |
+| `menu` | `menu` | Home, v4 "clean" (2026-11-21; `screenMenu.js`, `menu.css`, the identity primitives of `brand.css`): **eight things** over the drone flyover, each a real button, nothing else — no kicker, no sentence under PLAY, no XP, no "Next…", no challenge list, no key hints, no ping, no version, no callsign field. A full-bleed backdrop (`.sh-menu__backdrop`: the still `art/menu.webp`, drifting, and over it the menu's flyover, below) under a light veil, a little darker along the top and in the lower left. **Top left** the logo (`.sh-logo`, `role="img"` named `GAME_NAME`): the logo-mark and wordmark slots (`brand/logo-mark.svg`, `brand/wordmark.svg`, `<img>`s of the files in `client/public/brand/`). **Top right** the **profile chip** (`data-id="profile"`, a tile): the avatar (the equipped player card with the initial on it, a guest's as an account's, since guests equip cards; an account without one wears the basic card; a guest who wears none, or no profile yet, is the profile glyph), the callsign (the saved `callsign`, else the profile's name, else the one name generated for this visit, `visitCallsign()` in `callsign.js`, shown but saved only when it is used: PLAY or a room request; a `PROFILE` with a name fills an empty `callsign`, never a generated one), and the **level emblem** (`.sh-emblem`: the level in a notched square; hidden without a profile); a press opens `profile`. Beside it a **gear** (`data-id="settings"`, aria-label "Settings") opens `settings` (Controls and About live there). **Lower left, PLAY** (`data-id="play"`, `.sh-fill`): the screen's one filled button (the warm accent, the motif's notch), "PLAY" at the title size with one line inside it, "Team Deathmatch · Quick match". **RISE · NEW MODE** (`data-id="rise"`, `.sh-home__rise`, 2026-11-22, CONTRACT 6.4): no ninth thing, a small second button inside PLAY's card (`.sh-home__playwrap`), in its corner, ink on the accent with the Rise mark before the words "Rise · New mode" (`RISE_LINE`); one press is a Rise Quick Play (`UI_QUICK_PLAY` with `mode: 'rise'`, 4.2 `quickPlay.mode`) and sets FINDING MATCH like PLAY; it gives its corner to the ✕ while a match is found (hidden) and waits (disabled) whenever PLAY does; Right from PLAY reaches it, Left comes back. **PLAY goes straight into a match** (`UI_QUICK_PLAY`, 4.2), never through a lobby: while it is answered PLAY itself reads **FINDING MATCH** with the time it has taken (m:ss, tabular; the block breathes, opacity only; disabled) and the screen carries `data-finding`; a **✕** (`data-id="cancel"`, aria-label "Cancel", a button of its own in PLAY's corner, never inside it, hidden otherwise) takes the focus; the ✕, Esc or a pad's B emit `UI_CANCEL_QUICK_PLAY` and bring PLAY back, and so does a refusal (`NET_ERROR`) by itself; the match's loading screen takes over when its `matchStart` comes. PLAY and the ✕ take a fresh press only (a held Enter or Space, its auto-repeat, is swallowed). **Under PLAY a 2 x 2 grid of tiles** (`.sh-tile`: translucent dark, a 1 px hairline, the motif's notch with its diagonal, an icon from `phosphor.js` and a label; the accent frame draws on along the left edge when selected): **LOADOUT** (`data-id="loadout"`: the primary in use as the engine's render, `art/arsenal/<id>.webp`, and its name, from `getLoadout()`, else the setting, else the default; opens `loadout`), **CHALLENGES** (`data-id="challenges"`: a count of today's challenges not done, `dailyLeft`, in the accent; none without a profile or when all are done; opens `challenges`), **PRIVATE ROOM** (`data-id="private"`: opens `room`; disabled while a match is being found) and **TRAINING** (`data-id="training"`: the firing range, `practiceUrl`). **A status line** (`.sh-home__status`, above PLAY) **only when something is wrong** (`homeStatus`): "Connecting to the server…" once a connection has taken `HOME_STATUS_GRACE_MS` (1500 ms), "Reconnecting…", "Server unreachable. Trying again…", "Network unavailable. Reload the page to try again.", "Offline. Rooms need a server."; PLAY waits (disabled, greyed) while the server is not open or a room request from Home's dialogs is out (2500 ms). **Keys and a pad**: the screen opens on PLAY (on the first tile while PLAY waits, and the focus goes back to PLAY when the server answers unless the player moved it); the screen walks itself with the arrows in the capture phase, as drawn: Down from PLAY to the grid, the arrows across the grid, Up from its first row to PLAY, Up from PLAY to the chip, Right from the chip to the gear, Down from the corner back to PLAY; a disabled control is stepped over and an edge holds; Enter and pad A press, Esc and pad B cancel a search (nothing else). The pointer moves the focus with it (one selection). Tab follows the document: PLAY, the ✕, RISE, the grid, the chip, the gear. With `params.room` set it opens the `join` prompt for that code. **On its side** (landscape under 560 px of height, or a coarse pointer) PLAY stands bottom right by the right thumb and the grid bottom left; **upright on a phone** (under 700 px wide) the mark alone top left, the chip and the gear top right, PLAY and the grid at the foot, full width. The blocks enter from the left (12 u). **The first session** (`ui/onboarding.js`, 2026-11-22): the first time Home shows to a browser that has never loaded a match (`matchCount()` 0, kept as `unkneel.playPulsed`), PLAY glows once (`.sh-home__pulse`: a copy of the block's shape behind it grows and fades, opacity and transform, one run, none for reduced motion); after a rough guided first match (fewer than `ROUGH_KILLS` 3 kills but at least one, set by that Debrief; after none the Debrief's own line named Training, and the hint is spent there: `shown`), the next Home shows one quiet line under the grid, `TRAINING_LINE` "Rough start? Training lets you try every gun, no pressure." (a `<p>`, never a modal or a button), once (`unkneel.trainingHint` `due` → `shown`). |
 | `lobby` | `lobby` | v3 "gentle" (approved 2026-11-20; `screenLobby.js`, `lobbyRoster.js` and their sheets), in the Pause's language: no plates, no tiles, no white slab, no glass. Behind, the chosen map's key art (drifting, `createKeyArt`) and that map's flyover (below), under a veil dark behind the column and behind the teams and light between them. **The column** (left, centred, one `data-nav="v"` walk, `.sh-lobby__col`): the room's kind ("Private room" / "Public room") · who hosts ("You are the host", else "Host: NAME"), the map's name at the title size, the rules in a line (`matchChips` joined: "Team Deathmatch · First to 50 · 10 min"; Gun Game says "First kill with the knife", Kill Confirmed "First to N confirms") and under it "N bots · skill · Private" ("No bots · Private"), the mode in a sentence (`modeBrief`, always shown, at every height), then between two hairlines "Room code K7M2Q" and COPY INVITE LINK (portal share URL, or `inviteUrl(origin, code, portal)` when the SDK link is unavailable; the fallback retains `?portal=<name>&room=<code>`. `origin` is `location.origin` unless the page was opened at a loopback address, then the first `/lan.json` link; the toast says who the link reaches: anyone, the local network, or this machine only; the button says "Link copied" for a moment). Then the menu, real buttons with the tick on `:focus` (the pointer moves the focus, unless a text field has it): the room's action on top (each takes a fresh press only: a repeated Enter or Space, a key held through the round trip from Home, is swallowed; a pad's A clicks on its press edge), **START MATCH** for the host (`UI_START_MATCH`), **READY UP** / **READY** "You are ready" for everyone else (a toggle, `UI_SET_READY`); under it the room's readiness: the host's `readySummary` over the players who are back in the room ("N of M players ready", "Everyone is ready" when all are, "Ready when you are" alone), followed by " · N on results" while players are still on the summary of the last match (`onSummary`), a non-host's "Waiting for NAME to start" / "Ready, waiting for NAME", then a tick a seat (`maxPlayers`: ready players and the host bright, the not-ready dimmer, bots dim, the rest open) and "N players and M bots · K of 12"; MATCH SETUP (the host's), LOADOUT (the kit and its tactical and camo on its right; a press opens `loadout`), a hairline, and quieter SETTINGS, CONTROLS and LEAVE ROOM (it warms to the foe colour when selected and asks once, in the line, v4: "Leave the room?" LEAVE (`UI_LEAVE_ROOM`) / STAY, STAY focused, Esc or pad B is STAY). The room opens on its action (focused at show, unless a panel is still open over the room, and the view's `data-nav-first`, moved with it: START or READY, else LOADOUT; never LEAVE ROOM), and when a host change or a match hides the focused line the action takes the focus. **Match setup** (the host's) opens in place of the menu: Map (`getSelectableMaps()`, plus the room's own map if it is not one), Mode (every `MODE_IDS` entry), Score limit (`SCORE_LIMITS[mode]`; no row in Gun Game, whose limit does not end the match), Time limit, Bots 0–11, Bot skill and Visibility, a row each (Visibility is disabled, its tooltip saying "Visibility can change once everyone is back from the results.", while anyone is still on the results; `.sh-set`, a button: the label and its value; the focused row shows ‹ ›, every row does while touch drives): Left / Right step it and stop at the ends, Enter, a click or pad A step it on (from the last value round to the first), a press on ‹ or › steps that way; each step is one `UI_UPDATE_ROOM_SETTINGS`, shown at once and held until the server echoes it (a `NET_ERROR` shows the server's truth again). DONE, Esc or pad B close it and give the focus back to MATCH SETUP; it closes by itself when the player stops hosting or the room starts its match. While the room plays a match this client is not in yet (`getRoom().phase === 'match'` and `getMatch() === null`: only the moment between a `roomState` and its `matchStart`, since a player back in the room is always in its match), START, READY, the readiness and MATCH SETUP give way to "Match in progress" and "Your room is playing. You join its match in a moment." **The teams** (right, top, 540 wide against the right edge, narrower where the window is: never closer than 48 to the column; TDM and Kill Confirmed: CROWN and RISEN (the display names, `TEAM_NAMES`, of the ids ALPHA and BRAVO) side by side; FFA and Gun Game: one OPERATORS list over both columns, as many rows down each as it takes) as hairline lists, each under a head: the team's name in the muted friendly colour for yours and the muted hostile one for the other (following the player, not the team's name), "Your team" on yours, JOIN <TEAM> on the other (`UI_SET_TEAM`, not while the room plays), and `groupTally` ("3 / 6"). A row: the player's card initial (or the bot mark), the name with the Supporter mark and the title (others), the primary weapon on the right, and under them one quiet line: Host, You, **On results** (a player still on the summary of the last match: the room shows who is back), Ready (a player back who readied up), the level (others), the ping (from 90 ms in the accent), or "Bot · <skill>". Your own row and the host's never cut their callsign (their level and title are left out and the weapon gives way); other names give way to their title first. The host's remove (×, `UI_KICK`) is on every other row, bots included: shown on a hovered or focused row and always on touch, hidden by opacity so the keys still reach it. Under a group, at most two "+ Invite a friend" rows for its open places (`inviteRows(openSlots(...))`; a press copies the invite link). **The chat** (right, foot): the last four lines (names in the muted team colours, system lines quieter; older lines scroll up out of sight, "Everyone in the room reads what you type here." while empty) over its field ("Message the room", Enter sends; the [Enter] key cap sends too, and is the stop Down leaves the field for). The teams and the chat are one `data-nav="v"` walk: Right from the column goes over to the teams (onto the first control that is not a remove, so Right then A never removes anyone), Right / Left step between the teams, Left from the first team (or Esc, pad B, anywhere on the right) comes back to the line the column had; Down from the last team control reaches the chat field and Up, Down (to its send key) or Esc leave it. Esc never leaves the room. **Foot**: "[Enter] Select [Tab] Next" ("[Enter] Select [Esc] Back" while the setup is open), not while touch drives. Short windows (under 700 px of height) tighten every band. |
 | `loading` | `loading` | v4 "clean" (2026-11-21; `screenLoading.js`, `loading.css`): the map's key art does the talking (drifting, `createKeyArt`), under a veil dark along the foot and on the left. Low on the left **three lines a player reads in under 2 s**: the map's name at the title size (one size for every name, a long one breaks between its words: `titleFit` sets `--sh-n`), **one rules line** ("Team Deathmatch · First to 50"; "First to N confirms", "First kill with the knife", `loadingRules`), and **"YOU ARE CROWN"** (the side the room put the player on, in that team's own colour, `--bl-color-alpha` / `--bl-color-bravo`; none in FFA and Gun Game, nor before the room has placed the player). **Joining a running match** (`getPhase()` is `LIVE` at load) a fourth: "MATCH IN PROGRESS · CROWN 12 — 9 RISEN · 6:41 LEFT" (FFA: the time left alone; `inProgressLine`, from `getTeamScores` and `getPhaseTimeLeft`, refreshed once a second). Along the foot **one thin line labelled "Deploying"** (`LOAD_PROGRESS`, eased, never backwards within a load): **no percentage and no stage words**. **One tip**, at most 80 characters (`TIPS`), over the line, **only in a player's first `TIP_MATCHES` (10) matches** (`ui/matchCount.js`: the loading screen counts each match it shows in `localStorage` `unkneel.matchesLoaded`, never Training) and never in Training (`params.offline`). Cut: the "Deploying" kicker, the mode in a sentence, "Tip NN", the stage, the percentage. Nothing to press.
 | (none) | `preround`, `live` | shell shows nothing unless a panel is open. |
@@ -5921,6 +6006,7 @@ steps back: `.hud-root.is-behind`, an opacity fade like `is-hidden`, cleared whe
 | Loadout key | the HUD is the single owner of `INPUT_ACTION {action:'loadout', down:true}`: it emits `UI_OPEN_PANEL {panel:'loadout'}` when the local player is dead **or** `getPhase()` is `LOADING` / `PREROUND` (the pre-round status line shows `[key] LOADOUT`, or `Change loadout from the pause menu` when the key is unbound or touch drives, refreshed on a bindings change and on a change of device; while the touch layer is up the line is hidden, since it would sit on the weapon cluster at the bottom centre), and ignores the key otherwise. Gun Game hides that pre-round line (`is-hidden`) |
 | Flash fade of HUD elements | `FLASHED` |
 | Controls card (`controlsCard.js`; v4: small, at the bottom left over the vitals; **in a player's first `CONTROLS_MATCHES` (3) matches**, from the local match count `ui/matchCount.js`): in the app state `preround` (match phase `LOADING` or `PREROUND`) while alive, unless `params.autoplay`. Keyboard and mouse: MOVE, AIM, FIRE, RELOAD, SPRINT, CROUCH / SLIDE, JUMP, LEAN, MENU with the player's own keys (`ctx.input.keyFor`, read when it appears and after a bindings change; a row whose keys are all unbound is left out). Touch: the buttons' own icons (`touchGlyph`) with their names (the pause button as "Menu & loadout"), and "Drag left to move, right to look". A gamepad gets nothing. The first move or the round going live puts it away for that match; `onMatchStart` brings it back for the next while the count allows (a player who saw the old one-time card, `unkneel.controlsSeen`, is past the limit). The first move is a move action held in play (`ctx.input.isDown` of forward, back, left or right: a key or the joystick; the pre-round holds the player still, since the server zeroes the buttons until `LIVE`), or a horizontal speed over 0.5 m/s. Storage that throws reads 0 (it shows). Writes only on a change | `getLocalState()`, `getPhase()`, `ctx.input.getDevice()`, `ctx.input.isDown()`, `ctx.input.keyFor`, `SETTINGS_CHANGED {key:'bindings'}`, `matchCount()` |
+| Rise (`rise.js`, `hudRise.css`; 2026-11-22, 6.4): **on the knees and back up.** While `game.getDownInfo()` (the local player's down: `{ at, until, byId, byName }` server ms, from the `down` event; null when not downed) a thin gold arc round the aim point (radius 30 × `--hud-px`) shows the time left to the bleed-out, emptying clockwise, its dash written only on a step (240 a down). The first time a browser goes down (`unkneel.riseHintSeen`), one line under it, `RISE_HINT` "Down, not out. Get a kill to rise.", for 4.2 s or until the down ends. On the local `PLAYER_ROSE`: `RISE_STAMP` "UNKNEELED" stamps across the upper middle with the gold Rise mark (the logo mark's path; the word at `--bl-size-hud-l`, the lockup scaled 1.35), 1.5 s, transform and opacity only. The gold is the mark's own `#c9a66b` (no token). The killfeed writes RISE's lines in words instead of the weapon: "A dropped B" (`is-drop`, quiet), "A finished B", "B bled out" and "B UNKNEELED" in the gold (`FEED_VERBS`). The grey, the rim and the heartbeat are fx's and audio's (`LocalView.downed`: `DOWNED_DESAT` 0.95, `DOWNED_RIM` 0.62; `DOWNED_BEAT`, `DOWNED_MUFFLE`); the camera's drop to the knees is the game's (`KNEEL_DROP_TIME` 0.25 s, an ease-out with a 4.5 cm give at its middle, `localPlayer.js`) | `getDownInfo()`, `getServerTime()`, `PLAYER_DOWNED`, `PLAYER_ROSE`, `LOCAL_DIED` |
 | Guide (`guide.js`, the pure sequencer `guideSteps.js`, the state `ui/onboarding.js`; 2026-11-22): **the guided first match's prompts.** In a match the player starts while `profile.stats.matches` is 0 (not degraded; latched on `MATCH_INCOMING`: `noteMatchStart`, with `MatchInfo.guided` for the Debrief; the prompts run in a first match whether or not the server could make it guided), never in Training, `params.autoplay` or on a gamepad, **one line at a time**, low in the middle (`bottom: 176 × --hud-px`; dead, over the death card), never near the crosshair, `pointer-events: none`: the player's own key as a cap and the word, "[R] RELOAD" (touch: the button's icon and the touch words). The ten, in order, each when relevant and only after the player has gone its wait without doing it: MOVE (live, 2 s), LOOK AROUND (2.5 s), FIRE (after move and look), AIM DOWN SIGHTS (after fire), RELOAD (40 % of the magazine spent or more, not empty: the empty one has the hints line; with reserve), SPRINT · CROUCH (one line, both needed), SWITCH TO SIDEARM (after reload and sprint), THROW A FRAG (with a frag left), CHANGE LOADOUT (dead, a mode with loadouts; not on touch), SCOREBOARD (after 40 s of live play). Read from the predicted state and the bus: a 0.5 s move over 1 m/s, 1.2 rad of turning (a spawn's turn is not a look), `LOCAL_FIRE`, `LOCAL_ADS {on}`, `LOCAL_RELOAD {start}`, `sprinting`, `crouched` / `sliding`, `slot` 1, `LOCAL_EQUIP` of the frag, `UI_PANEL_CHANGED` to the loadout, the scoreboard key. **An action done before its prompt showed means it never shows**; a prompt shown goes the moment it is done (0.6 s in the accent, then a 1.2 s gap before the next); one on screen `MAX_SHOW` (20 s) in all without the action rests for that match. Done actions are kept (`unkneel.tips`) and never taught again; Pause's SKIP TIPS ends them all. No prompt wall, no text panel, nothing blocks input; the rest of the match plays normally. Writes only on a change | `getLocalState()`, `getPhase()`, `getProfile()`, `ctx.input.getDevice()`, `ctx.input.keyFor`, the events named |
 
 Keys (`.hud-key`) are the bound key's name as quiet type, never a cap. They follow the device: while `<html data-input="touch">` (7.7) none shows anywhere in
@@ -6622,8 +6708,8 @@ Generated from `shared/`. If a number here ever differs from the code, the code 
 
 ```js
 GAME_VERSION = '1.0.0'          // BUILD_ID (shared/build.js) = GAME_VERSION + '+' + RULES_HASH
-PROTOCOL_VERSION = 14
-SIM_REVISION = 4                // bump when simulation behaviour changes without a table change (4.1)
+PROTOCOL_VERSION = 15
+SIM_REVISION = 5                // bump when simulation behaviour changes without a table change (4.1)
 TICK_RATE = 60
 SNAPSHOT_RATE = 30
 SNAPSHOT_EVERY = 2
@@ -6638,8 +6724,9 @@ MAX_PLAYERS = 12
 MAX_BOTS = 11
 TEAM = {NONE: 0, ALPHA: 1, BRAVO: 2}
 TEAM_NAMES = ['', 'CROWN', 'RISEN']
-MODE_IDS = ['tdm', 'ffa', 'gungame', 'killconfirmed']
-MODE_NAMES = {tdm: 'Team Deathmatch', ffa: 'Free-For-All', gungame: 'Gun Game', killconfirmed: 'Kill Confirmed'}
+MODE_IDS = ['tdm', 'ffa', 'gungame', 'killconfirmed', 'rise']
+QUICK_PLAY_MODES = ['tdm', 'rise']
+MODE_NAMES = {tdm: 'Team Deathmatch', ffa: 'Free-For-All', gungame: 'Gun Game', killconfirmed: 'Kill Confirmed', rise: 'Rise'}
 BOT_DIFFICULTIES = ['recruit', 'regular', 'veteran']
 NAME_MIN = 2
 NAME_MAX = 16
@@ -6672,6 +6759,7 @@ RESPAWN_DELAY = 4
 RESPAWN_HOLD_MAX = 10
 SPAWN_PROTECTION = 1.5
 CORPSE_LINGER = 10
+RISE = {GRACE: 0.6, DOWN_HEALTH: 30, BLEED_OUT: 4, RISE_HEALTH: 50, RISE_PROTECTION: 0.5}
 KILL_PLANE_MARGIN = 6
 SCORE = {KILL: 100, HEADSHOT: 25, ASSIST: 50, CONFIRM: 100, DENY: 50}
 ASSIST_MIN_DAMAGE = 30
@@ -6696,7 +6784,7 @@ PEN_MIN_DAMAGE_MUL = 0.4
 HITBOX = {LEGS_RADIUS: 0.24, TORSO_RADIUS: 0.3, HEAD_RADIUS: 0.16, STAND: {legsTop: 0.95, torsoTop: 1.5, headY: 1.64}, CROUCH: {legsTop: 0.5, torsoTop: 0.9, headY: 1.04}}
 SOLID = {NO_RENDER: 1, PLAYER_PASS: 2, BULLET_PASS: 4, PROP: 8, STEP: 16, NO_DECAL: 32, CLIP: 64}
 RAY = {BULLET: 4, PLAYER: 2, OBJECT: 66, ALL: 0}
-PFLAG = {ALIVE: 1, CROUCHED: 2, SPRINTING: 4, SLIDING: 8, ADS: 16, RELOADING: 32, FIRING: 64, ON_GROUND: 128, SPAWN_PROT: 256, SWITCHING: 512, EQUIP: 1024, MELEE: 2048, STAB: 4096}
+PFLAG = {ALIVE: 1, CROUCHED: 2, SPRINTING: 4, SLIDING: 8, ADS: 16, RELOADING: 32, FIRING: 64, ON_GROUND: 128, SPAWN_PROT: 256, SWITCHING: 512, EQUIP: 1024, MELEE: 2048, STAB: 4096, DOWNED: 8192}
 FIRING_FLAG_MS = 150
 RELOAD = {NONE: 0, MAG: 1, SHELL_START: 2, SHELL_LOOP: 3, SHELL_END: 4}
 EQUIP_PHASE = {NONE: 0, COOK: 1, WINDUP: 2, RECOVER: 3}
@@ -6722,8 +6810,8 @@ MAP_MAX_LIGHTS = 16
 MAP_ACTIVE_LIGHTS = 6
 MIN_TEAM_SPAWNS = 8
 MIN_FFA_SPAWNS = 16
-SCORE_LIMITS = {tdm: [25, 50, 75, 100], ffa: [15, 25, 35, 50], gungame: [9], killconfirmed: [25, 50, 75]}
-DEFAULT_SCORE_LIMIT = {tdm: 50, ffa: 25, gungame: 9, killconfirmed: 50}
+SCORE_LIMITS = {tdm: [25, 50, 75, 100], ffa: [15, 25, 35, 50], gungame: [9], killconfirmed: [25, 50, 75], rise: [25, 50, 75, 100]}
+DEFAULT_SCORE_LIMIT = {tdm: 50, ffa: 25, gungame: 9, killconfirmed: 50, rise: 50}
 TAG_RADIUS = 1.2
 TAG_LIFE_MS = 30000
 TAG_LIFT = 0.55

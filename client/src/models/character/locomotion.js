@@ -27,6 +27,8 @@ const TAU = Math.PI * 2;
  * one for the same reach; measured, it made the drop worse.)
  */
 export const LEAN_HIP_SHIFT = 0.2;
+/** RISE: the forward lean of the hips on the knee when downed (S.down): the torso upright, the sidearm aimed. */
+export const DOWN_LEAN = 0.04;
 /** Ball of the foot to the ankle, in the foot's frame (module constants: never boxed when passed on). */
 const ANKLE_UP = FOOT.ankle;
 const BALL_AHEAD = FOOT.ball;
@@ -183,7 +185,9 @@ export class Locomotion {
     const gaitTarget = Math.atan2(-gx, -gz) * moveW * (1 - S.slide);
     this.gaitYaw = lerp(gaitTarget, this.gaitYaw, decay(12, dt));
     this.hipYaw = lerp(Math.max(-0.85, Math.min(0.85, this.gaitYaw * 0.55)), this.hipYaw, decay(10, dt));
-    this.kneel = lerp(S.crouch * (1 - smooth((speed - 0.25) / 0.5)) * (grounded ? 1 : 0), this.kneel, decay(9, dt));
+    // RISE: downed (S.down) is the kneel whatever is left of the speed, and it comes down quicker.
+    const kneelTarget = Math.max(S.crouch * (1 - smooth((speed - 0.25) / 0.5)), S.down) * (grounded ? 1 : 0);
+    this.kneel = lerp(kneelTarget, this.kneel, decay(S.down > 0.5 ? 14 : 9, dt));
     this.run = lerp(this.gait ? 1 : 0, this.run, decay(10, dt));
     if (grounded && !this.grounded) touchDown(this);
     this.grounded = grounded;
@@ -271,7 +275,7 @@ export class Locomotion {
     const leanTarget =
       0.12 * (1 - this.run) * (1 - S.crouch) +
       (runAmt * 0.14 + sprintAmt * 0.17) * (fwdSpeed < 0 ? -1 : 1) * Math.min(1, Math.abs(fwdSpeed) / 3) +
-      S.crouch * lerp(0.42, 0.2, this.kneelDown);
+      S.crouch * lerp(0.42, lerp(0.2, DOWN_LEAN, S.down), this.kneelDown);
     this.lean = lerp(leanTarget, this.lean, decay(9, dt));
     this.twist = Math.sin(cyc - 0.4 * Math.PI) * (0.07 + 0.07 * runAmt) * this.run;
     // The hip of the swinging leg drops a little.

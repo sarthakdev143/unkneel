@@ -12,7 +12,7 @@
 /** @typedef {[number, number, number]} Vec3Tuple  [x, y, z] metres (map data) */
 /** @typedef {[number, number]} Vec2Tuple  [x, z] metres (map data) */
 /** @typedef {0|1|2} TeamId  0 none / FFA, 1 ALPHA, 2 BRAVO */
-/** @typedef {'tdm'|'ffa'|'gungame'|'killconfirmed'} ModeId */
+/** @typedef {'tdm'|'ffa'|'gungame'|'killconfirmed'|'rise'} ModeId */
 /** @typedef {'kr7'|'warden'|'vesper'|'hammer'|'longbow'|'bulwark'|'p9'|'judge'} WeaponId */
 /** @typedef {'frag'|'flash'|'smoke'} EquipmentId */
 /** @typedef {WeaponId|'knife'|'frag'|'fall'|'world'} CauseId  what dealt damage / killed */
@@ -496,6 +496,7 @@
  * @property {number} meleeTimer      seconds left of the melee cooldown (swing in progress while > cooldown - swingTime of meleeKind)
  * @property {number} meleeKind       MELEE_KIND.* of the running (or last) melee: QUICK (V), SLASH (fire) or STAB (ADS) with the knife
  * @property {number} meleeBuffer     a melee press remembered during the cooldown, after the strike (5.3 rule 3): 0 none, else MELEE_KIND.* + 1
+ * @property {boolean} downed         RISE: on the knees with the sidearm (set and cleared by the server only; the sim holds the kneel, 5.4 rule 2a)
  */
 /**
  * @typedef {Object} ShotAction  one trigger pull (all pellets)
@@ -730,6 +731,8 @@
  * @property {number} bestStreak
  * @property {number} shots     trigger pulls of the match (the server's count: a shotgun blast is one, the knife none)
  * @property {number} hits      of those, the shots that damaged anyone (accuracy = hits / shots; the Debrief recap)
+ * @property {number} rises     RISE: times the player rose from the knees (0 in every other mode)
+ * @property {number} finishes  RISE: downed enemies the player finished by hand (a bleed-out credit is not one)
  */
 /**
  * @typedef {Object} MatchResult
@@ -753,7 +756,7 @@
  * with positions in cm and angles in mrad.
  * @typedef {Object} PublicPlayerState
  * @property {number} id
- * @property {number} flags   PFLAG.* bits: alive, crouched, sprinting, sliding, ads, reloading, firing, onGround, spawnProt, switching, equip, melee, stab
+ * @property {number} flags   PFLAG.* bits: alive, crouched, sprinting, sliding, ads, reloading, firing, onGround, spawnProt, switching, equip, melee, stab, downed
  * @property {number} x       feet centre
  * @property {number} y
  * @property {number} z
@@ -978,7 +981,32 @@
  * @property {'tagend'} type
  * @property {number} id
  */
-/** @typedef {(FireEvent|HitEvent|KillEvent|SpawnEvent|ThrowEvent|ExplodeEvent|MeleeEvent|ReloadEvent|AnnounceEvent|StreakEvent|BounceEvent|RungEvent|TagEvent|TagTakeEvent|TagEndEvent) & EventStamp} GameEvent */
+/**
+ * RISE: lethal damage dropped a player to its knees (after that damage's `hit`, which is not fatal).
+ * @typedef {Object} DownEvent
+ * @property {'down'} type
+ * @property {number} id     the downed player
+ * @property {number} by     who dropped it (its own id for its own grenade)
+ * @property {number} cause  causeIndex of what dropped it
+ * @property {number} ms     the down timer: it bleeds out this long after the event
+ */
+/**
+ * RISE: a downed player is eliminated, just before its `kill` (one killfeed line: "by finished id").
+ * @typedef {Object} FinishEvent
+ * @property {'finish'} type
+ * @property {number} id     the downed player
+ * @property {number} by     who is credited: the finisher, or the dropper (a bleed-out, a fall); 0 = nobody, id = itself
+ * @property {boolean} bleed the down timer ran out
+ */
+/**
+ * RISE: a downed player dropped or eliminated an enemy and is back on its feet. The rise denies the kill.
+ * @typedef {Object} RiseEvent
+ * @property {'rise'} type
+ * @property {number} id     who rose
+ * @property {number} by     the enemy whose drop or elimination earned it
+ * @property {number} hp     health after the rise
+ */
+/** @typedef {(FireEvent|HitEvent|KillEvent|SpawnEvent|ThrowEvent|ExplodeEvent|MeleeEvent|ReloadEvent|AnnounceEvent|StreakEvent|BounceEvent|RungEvent|TagEvent|TagTakeEvent|TagEndEvent|DownEvent|FinishEvent|RiseEvent) & EventStamp} GameEvent */
 
 // ================================================================= client ===
 
@@ -1085,6 +1113,7 @@
  * @property {WeaponId|'knife'} weaponId what is in the hands: heldWeaponId of the predicted state ('knife' while the knife is out)
  * @property {number} health
  * @property {number} lean         render-interpolated sim lean (−1 left .. 1 right)
+ * @property {boolean} downed      RISE: alive and on the knees (PlayerState.downed): the camera drops, the world greys, the heartbeat
  */
 /**
  * One pellet as traced on the client (prediction for local shots, re-traced
@@ -1192,8 +1221,9 @@
  * @property {number} lean     −1 left .. 1 right (PlayerState.lean): zoneCenter(…, yaw, lean) is where its head and chest are
  * @property {number} health
  * @property {WeaponId|'knife'} weaponId what is in the hands: heldWeaponId ('knife' while the knife is out)
- * @property {boolean} protected  spawn protection is active: immune to every damage except fall / world, and bullets pass through
+ * @property {boolean} protected  spawn protection, or a downed player's grace (RISE), is active: immune to every damage except fall / world, and bullets pass through
  * @property {boolean} firing     fired within FIRING_FLAG_MS
+ * @property {boolean} downed     RISE: on its knees (PlayerState.downed)
  */
 /**
  * @typedef {Object} HeardSound

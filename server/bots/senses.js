@@ -11,6 +11,10 @@
 import { eyeHeight } from '../../shared/pose.js';
 
 const MAX_ID = 256;
+/** RISE: a downed enemy nearer than this (metres) is the target to finish... */
+const FINISH_REACH = 30;
+/** ...ahead of anyone up to this much nearer (and of whoever is shooting at the bot). */
+const FINISH_PULL = 25;
 /**
  * A noticed enemy that slips out of sight stays "in contact" this long (ms):
  * a pillar is not an escape. Meanwhile the bot works from where it last saw
@@ -294,6 +298,8 @@ export class Senses {
       if (pid === currentId) score -= 7;
       if (pid === this.attackerId && now - this.hurtAt < 3000) score -= 9;
       if (p.protected) score += 500;
+      // RISE: a downed enemy within reach is finished before anything else (unless its grace still runs).
+      else if (p.downed && score < FINISH_REACH) score -= FINISH_PULL;
       if (score < bestScore) {
         bestScore = score;
         best = pid;

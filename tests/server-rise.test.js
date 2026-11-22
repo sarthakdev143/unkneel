@@ -1,0 +1,451 @@
+// RISE (CONTRACT 6.4, Rise): lethal body, limb or blast damage drops a player to the knees with the
+// sidearm; a lethal headshot, the knife, a fall or the kill plane eliminate. On the knees: a grace,
+// the down health, the bleed-out (credited to the dropper), and a rise on any drop or elimination
+// made from the knees. Only eliminations score. Damage below is fabricated with applyDamage.
+import { test, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHarness } from '../server/testkit.js';
+import { applyDamage } from '../server/combat.js';
+import { initMaps } from '../shared/maps/index.js';
+import {
+  PHASE, TEAM, HEALTH_MAX, PREROUND_MS, SPAWN_PROTECTION, RISE, ZONE, PFLAG, BUTTON, DT, MODE_IDS, MODE_NAMES, isTeamMode,
+  DEFAULT_SCORE_LIMIT, KNIFE_SLOT, REGEN_DELAY, TICK_MS,
+} from '../shared/constants.js';
+import { applyRoomSettings, defaultRoomSettings, EVENT_CODES, packPlayerState, unpackPlayerState, C2S } from '../shared/protocol.js';
+import { stepPlayer, createSimOut, createInputCmd, createPlayerState, resetForSpawn, playerFlags, downPlayerState, risePlayerState } from '../shared/sim/playerSim.js';
+import { WEAPONS } from '../shared/weapons.js';
+import { DEFAULT_LOADOUT } from '../shared/loadouts.js';
+import { loadMap } from '../shared/maps/index.js';
+import { createWorld } from '../shared/sim/world.js';
+
+before(async () => {
+  await initMaps({ build: true });
+});
+
+const LIVE_AFTER = PREROUND_MS / 1000 + SPAWN_PROTECTION + 0.3;
+
+function start(extra = {}) {
+  const settings = { mode: 'rise', botCount: 0, timeLimit: 10, scoreLimit: 50, ...extra.settings };
+  const h = createHarness({ humans: extra.humans ?? 2, settings, bots: extra.bots ?? null });
+  if (extra.live !== false) {
+    h.run(LIVE_AFTER);
+    assert.equal(h.match.phase, PHASE.LIVE);
+    assert.equal(h.match.mode.id, 'rise');
+  }
+  return h;
+}
+
+/** Two players of opposite teams: [a, b] MatchPlayers. With 3+ humans, c is b's enemy too (a's teammate). */
+function sides(h) {
+  const players = h.clients.map((c) => h.player(c));
+  const a = players[0];
+  const enemies = players.filter((p) => p.state.team !== a.state.team);
+  const mates = players.filter((p) => p !== a && p.state.team === a.state.team);
+  return { a, b: enemies[0], c: mates[0] || null, d: enemies[1] || null };
+}
+
+/** `attacker` deals `amount` of `cause` to `victim` in `zone`; returns the events it produced. */
+function hurt(match, attacker, victim, amount, cause = 'kr7', zone = ZONE.TORSO) {
+  const at = match.events.length;
+  const a = attacker ? attacker.state : victim.state;
+  applyDamage(match, victim, attacker ? attacker.id : 0, amount, cause, zone, victim.state.x, victim.state.y + 1, victim.state.z, a.x, a.y + 1.6, a.z);
+  return match.events.slice(at);
+}
+
+const types = (evs) => evs.map((e) => e.type);
+const teamScore = (match, team) => match.teamScores[team - 1];
+
+/** Step the match forward `seconds` (the clients send idle cmds). */
+function wait(h, seconds) {
+  h.run(seconds);
+}
+
+test('rise is a team mode with eliminations to 25, 50, 75 or 100; its events are on the wire', () => {
+  assert.ok(MODE_IDS.includes('rise'));
+  assert.equal(MODE_NAMES.rise, 'Rise');
+  assert.equal(isTeamMode('rise'), true);
+  const result = applyRoomSettings(defaultRoomSettings('testrange'), { mode: 'rise' });
+  assert.equal(result.ok, true, result.ok ? '' : result.error);
+  assert.equal(result.settings.scoreLimit, DEFAULT_SCORE_LIMIT.rise);
+  assert.equal(DEFAULT_SCORE_LIMIT.rise, 50);
+  for (const n of [25, 50, 75, 100]) assert.equal(applyRoomSettings(result.settings, { scoreLimit: n }).ok, true);
+  assert.equal(EVENT_CODES.down, 16);
+  assert.equal(EVENT_CODES.finish, 17);
+  assert.equal(EVENT_CODES.rise, 18);
+});
+
+test('lethal body damage drops the victim to its knees with the sidearm: no kill, no score', () => {
+  const h = start();
+  const { a, b } = sides(h);
+  b.state.slot = 0;
+  b.state.ammo[1] = 7;
+  const evs = hurt(h.match, a, b, 150, 'kr7', ZONE.TORSO);
+  assert.deepEqual(types(evs), ['hit', 'down']);
+  const hit = evs[0];
+  assert.equal(hit.fatal, false, 'a drop is not fatal');
+  assert.equal(hit.hp, RISE.DOWN_HEALTH, 'the hit reports the down health');
+  const down = evs[1];
+  assert.equal(down.id, b.id);
+  assert.equal(down.by, a.id);
+  assert.equal(down.ms, RISE.BLEED_OUT * 1000);
+  const s = b.state;
+  assert.equal(s.alive, true);
+  assert.equal(s.downed, true);
+  assert.equal(s.health, RISE.DOWN_HEALTH);
+  assert.equal(s.slot, 1, 'the sidearm');
+  assert.equal(s.ammo[1], 7, 'with its current magazine');
+  assert.equal(s.crouched, true);
+  assert.ok((playerFlags(s, false) & PFLAG.DOWNED) !== 0);
+  assert.equal(a.score.kills, 0);
+  assert.equal(b.score.deaths, 0);
+  assert.equal(teamScore(h.match, a.state.team), 0);
+  assert.equal(b.downs, 1);
+  assert.equal(a.drops, 1);
+});
+
+test('limbs and blasts drop too; a lethal headshot, the knife, a fall and the kill plane eliminate', () => {
+  const h = start();
+  const { a, b } = sides(h);
+  assert.deepEqual(types(hurt(h.match, a, b, 150, 'kr7', ZONE.LIMB)), ['hit', 'down']);
+  const revive = () => {
+    if (!b.state.alive || b.state.downed) {
+      b.state.alive = true;
+      b.state.downed = false;
+    }
+    b.state.health = HEALTH_MAX;
+    b.state.spawnProt = 0;
+  };
+  revive();
+  assert.deepEqual(types(hurt(h.match, a, b, 150, 'frag', ZONE.NONE)), ['hit', 'down']);
+  revive();
+  for (const [cause, zone, attacker] of [['kr7', ZONE.HEAD, a], ['knife', ZONE.TORSO, a], ['fall', ZONE.NONE, null], ['world', ZONE.NONE, null]]) {
+    revive();
+    const evs = hurt(h.match, attacker, b, 150, cause, zone);
+    assert.equal(evs[0].type, 'hit');
+    assert.equal(evs[0].fatal, true, `${cause} eliminates`);
+    assert.ok(types(evs).includes('kill'), `${cause}: a kill`);
+    assert.ok(!types(evs).includes('down'), `${cause}: no drop`);
+    assert.equal(b.state.alive, false);
+    assert.equal(b.state.downed, false);
+  }
+});
+
+test('the grace: for RISE.GRACE after the drop nothing but a fall or the kill plane hurts', () => {
+  const h = start();
+  const { a, b } = sides(h);
+  hurt(h.match, a, b, 150);
+  assert.deepEqual(hurt(h.match, a, b, 100), [], 'immune: no hit at all');
+  assert.equal(b.state.health, RISE.DOWN_HEALTH);
+  wait(h, RISE.GRACE - 0.1);
+  assert.deepEqual(hurt(h.match, a, b, 100, 'kr7', ZONE.HEAD), [], 'still immune, even to a headshot');
+  wait(h, 0.15);
+  const evs = hurt(h.match, a, b, 10);
+  assert.deepEqual(types(evs), ['hit'], 'after the grace it hurts');
+  assert.equal(b.state.health, RISE.DOWN_HEALTH - 10);
+  assert.equal(b.state.downed, true, 'below the down health it is still down');
+});
+
+test('damage past the down health finishes: finish, then the kill, credited to the finisher; the dropper assists', () => {
+  const h = start({ humans: 3 });
+  const { a, b, c } = sides(h);
+  assert.ok(c, 'a has a teammate');
+  hurt(h.match, a, b, 150);
+  wait(h, RISE.GRACE + 0.05);
+  const evs = hurt(h.match, c, b, RISE.DOWN_HEALTH + 5);
+  assert.deepEqual(types(evs), ['hit', 'finish', 'kill']);
+  assert.equal(evs[0].fatal, true);
+  const finish = evs[1];
+  assert.equal(finish.id, b.id);
+  assert.equal(finish.by, c.id);
+  assert.equal(finish.bleed, false);
+  const kill = evs[2];
+  assert.equal(kill.killer, c.id);
+  assert.deepEqual(kill.assists, [a.id], 'the drop earns the dropper the assist');
+  assert.equal(c.score.kills, 1);
+  assert.equal(c.finishes, 1);
+  assert.equal(a.score.kills, 0);
+  assert.equal(b.score.deaths, 1);
+  assert.equal(teamScore(h.match, a.state.team), 1, 'the elimination scores');
+  assert.equal(b.state.alive, false);
+  assert.equal(b.state.downed, false);
+});
+
+test('any headshot finishes a downed player, whatever its damage', () => {
+  const h = start();
+  const { a, b } = sides(h);
+  hurt(h.match, a, b, 150);
+  wait(h, RISE.GRACE + 0.05);
+  const evs = hurt(h.match, a, b, 5, 'p9', ZONE.HEAD);
+  assert.deepEqual(types(evs), ['hit', 'finish', 'kill']);
+  assert.equal(evs[2].headshot, true);
+  assert.equal(a.score.kills, 1);
+});
+
+test('the bleed-out: after RISE.BLEED_OUT on the knees the dropper is credited with the elimination', () => {
+  const h = start();
+  const { a, b } = sides(h);
+  for (const c of h.clients) c.events.length = 0;
+  hurt(h.match, a, b, 150);
+  wait(h, RISE.BLEED_OUT - 0.2);
+  assert.equal(b.state.downed, true, 'still on the knees');
+  assert.equal(b.state.alive, true);
+  wait(h, 0.4);
+  assert.equal(b.state.alive, false, 'bled out');
+  const evs = h.clients[0].events;
+  const finish = evs.find((e) => e.type === 'finish');
+  const kill = evs.find((e) => e.type === 'kill');
+  assert.ok(finish && kill);
+  assert.equal(finish.bleed, true);
+  assert.equal(finish.by, a.id);
+  assert.equal(kill.killer, a.id);
+  assert.equal(kill.victim, b.id);
+  assert.equal(a.score.kills, 1);
+  assert.equal(a.finishes, 0, 'a bleed-out is not a finish by hand');
+  assert.equal(teamScore(h.match, a.state.team), 1);
+  assert.ok(evs.indexOf(finish) < evs.indexOf(kill));
+});
+
+test('a bleed-out after the dropper left credits nobody; a self-inflicted drop bleeds out as a suicide', () => {
+  const h = start({ humans: 3 });
+  const { a, b, c } = sides(h);
+  hurt(h.match, b, a, 150);
+  h.clients[1].send(C2S.LEAVE_ROOM);
+  for (const cl of h.clients) cl.events.length = 0;
+  wait(h, RISE.BLEED_OUT + 0.2);
+  assert.equal(a.state.alive, false);
+  const kill = h.clients[0].events.find((e) => e.type === 'kill');
+  assert.ok(kill);
+  assert.equal(kill.killer, 0, 'the dropper is gone');
+  assert.equal(teamScore(h.match, TEAM.ALPHA) + teamScore(h.match, TEAM.BRAVO), 0);
+
+  // Its own grenade.
+  const self = c;
+  self.state.spawnProt = 0;
+  const evs = hurt(h.match, self, self, 150, 'frag', ZONE.NONE);
+  assert.deepEqual(types(evs), ['hit', 'down']);
+  assert.equal(evs[1].by, self.id);
+  for (const cl of h.clients) cl.events.length = 0;
+  wait(h, RISE.BLEED_OUT + 0.2);
+  const suicide = h.clients[0].events.find((e) => e.type === 'kill' && e.victim === self.id);
+  assert.ok(suicide);
+  assert.equal(suicide.killer, self.id, 'a suicide');
+  assert.equal(self.score.kills, 0);
+});
+
+test('a drop made from the knees rises: health, the primary, a short protection; the rise denies the kill', () => {
+  const h = start({ humans: 3 });
+  const { a, b, c } = sides(h);
+  hurt(h.match, b, a, 150);
+  assert.equal(a.state.downed, true);
+  // a (downed) drops b.
+  const evs = hurt(h.match, a, b, 150);
+  assert.deepEqual(types(evs), ['hit', 'down', 'rise']);
+  const rose = evs[2];
+  assert.equal(rose.id, a.id);
+  assert.equal(rose.by, b.id);
+  assert.equal(rose.hp, RISE.RISE_HEALTH);
+  const s = a.state;
+  assert.equal(s.downed, false);
+  assert.equal(s.alive, true);
+  assert.equal(s.health, RISE.RISE_HEALTH);
+  assert.equal(s.slot, 0, 'the primary in the hands');
+  assert.equal(s.switchTimer, WEAPONS[s.weapons[0]].drawTime);
+  assert.equal(s.spawnProt, RISE.RISE_PROTECTION);
+  assert.equal(a.rises, 1);
+  assert.equal(b.score.kills, 0, 'the rise denies the kill');
+  assert.equal(a.score.deaths, 0);
+  assert.equal(teamScore(h.match, TEAM.ALPHA) + teamScore(h.match, TEAM.BRAVO), 0);
+  // The protection is real, the spawn cap does not cut it short, and the server's clock ends it.
+  assert.deepEqual(hurt(h.match, b, a, 10), []);
+  wait(h, 0.1);
+  assert.ok(a.state.spawnProt > 0, 'still protected a tick later');
+  assert.deepEqual(hurt(h.match, b, a, 10), []);
+  wait(h, RISE.RISE_PROTECTION + 0.3);
+  assert.equal(a.state.spawnProt, 0, 'over by the server clock');
+  assert.ok(c);
+});
+
+test('an elimination from the knees (a headshot) rises too', () => {
+  const h = start();
+  const { a, b } = sides(h);
+  hurt(h.match, b, a, 150);
+  const evs = hurt(h.match, a, b, 150, 'p9', ZONE.HEAD);
+  assert.deepEqual(types(evs), ['hit', 'kill', 'rise']);
+  assert.equal(a.score.kills, 1);
+  assert.equal(a.state.downed, false);
+  assert.equal(a.rises, 1);
+});
+
+test('a downed dropper credited with a bleed-out rises', () => {
+  // a drops b; then d (b's teammate) drops a; b bleeds out first, so a is credited from its knees.
+  const h2 = start({ humans: 4 });
+  const p = sides(h2);
+  hurt(h2.match, p.a, p.b, 150); // a dropped b
+  wait(h2, 0.5);
+  hurt(h2.match, p.d, p.a, 150); // d dropped a
+  assert.equal(p.a.state.downed, true);
+  assert.equal(p.b.state.downed, true);
+  for (const cl of h2.clients) cl.events.length = 0;
+  // b bleeds out first (it went down first): a is credited and rises before its own timer runs out.
+  wait(h2, RISE.BLEED_OUT - 0.5 + 0.1);
+  assert.equal(p.b.state.alive, false);
+  assert.equal(p.a.score.kills, 1);
+  assert.equal(p.a.state.alive, true);
+  assert.equal(p.a.state.downed, false, 'credited from the knees: risen');
+  assert.ok(h2.clients[0].events.some((e) => e.type === 'rise' && e.id === p.a.id), h2.clients[0].events.map((e) => `${e.type}:${e.id ?? e.victim}`).join(' '));
+});
+
+test('on the knees nothing heals and the idle clock stands still', () => {
+  const h = start();
+  const { a, b } = sides(h);
+  hurt(h.match, a, b, 150);
+  wait(h, RISE.GRACE + 0.05);
+  hurt(h.match, a, b, 10);
+  const idleFrom = b.lastInputChangeAt;
+  const t0 = h.match.time;
+  // Even long after the last damage (as if the down timer were tuned past REGEN_DELAY).
+  b.lastDamageAt = -1e9;
+  wait(h, 1);
+  assert.equal(b.state.health, RISE.DOWN_HEALTH - 10, 'no regeneration');
+  assert.ok(b.lastInputChangeAt - idleFrom >= h.match.time - t0 - TICK_MS * 2, 'the idle clock moved with the time');
+  assert.ok(REGEN_DELAY > 0);
+});
+
+test('eliminations alone score: the team limit counts kills, never drops', () => {
+  const h = start({ settings: { scoreLimit: 25 } });
+  const { a, b } = sides(h);
+  for (let i = 0; i < 3; i++) {
+    if (!b.state.alive) {
+      b.state.alive = true;
+      b.state.health = HEALTH_MAX;
+    }
+    b.state.downed = false;
+    b.state.spawnProt = 0;
+    hurt(h.match, a, b, 150);
+  }
+  assert.equal(teamScore(h.match, a.state.team), 0);
+  assert.equal(a.score.score, 0);
+});
+
+test('result rows carry rises and finishes', () => {
+  const h = start({ humans: 3 });
+  const { a, b, c } = sides(h);
+  hurt(h.match, b, a, 150);
+  hurt(h.match, a, b, 150); // a rises
+  wait(h, RISE.GRACE + 0.05);
+  hurt(h.match, c, b, 200); // c finishes b
+  h.match.teamScores[0] = 50; // end it
+  h.run(0.2);
+  const result = h.match.result;
+  assert.ok(result, 'the match ended');
+  const rowA = result.rows.find((r) => r.id === a.id);
+  const rowC = result.rows.find((r) => r.id === c.id);
+  assert.equal(rowA.rises, 1);
+  assert.equal(rowC.finishes, 1);
+  assert.equal(rowA.finishes, 0);
+});
+
+test('the sim on the knees: no moving, jumping, leaning, knife or grenades; the sidearm fires and reloads', async () => {
+  const mapDef = await loadMap('testrange');
+  const world = createWorld(mapDef);
+  const sp = mapDef.spawns.alpha[0];
+  const s = createPlayerState(1);
+  resetForSpawn(s, sp.x, sp.y, sp.z, sp.yaw, DEFAULT_LOADOUT);
+  s.spawnProt = 0;
+  const out = createSimOut();
+  const cmd = createInputCmd();
+  cmd.yaw = sp.yaw;
+  // Settle on the ground with the primary up.
+  for (let i = 0; i < 60; i++) {
+    cmd.seq++;
+    stepPlayer(s, cmd, world, DT, out);
+  }
+  s.ammo[1] = 5;
+  downPlayerState(s, RISE.DOWN_HEALTH);
+  const x = s.x;
+  const z = s.z;
+  let meleeStarts = 0;
+  let equipStarts = 0;
+  let fired = 0;
+  let reloads = 0;
+  const run = (buttons, ticks, slot = 0) => {
+    for (let i = 0; i < ticks; i++) {
+      cmd.seq++;
+      cmd.buttons = buttons;
+      cmd.slot = slot;
+      Object.assign(out, { meleeStart: false, equipStart: 0, fired: false, reloadStart: false });
+      stepPlayer(s, cmd, world, DT, out);
+      if (out.meleeStart) meleeStarts++;
+      if (out.equipStart) equipStarts++;
+      if (out.fired) fired++;
+      if (out.reloadStart) reloads++;
+    }
+  };
+  run(BUTTON.FORWARD | BUTTON.SPRINT | BUTTON.LEFT, 60);
+  run(BUTTON.JUMP, 2);
+  run(0, 2);
+  run(BUTTON.JUMP | BUTTON.LEAN_LEFT, 30);
+  assert.ok(Math.hypot(s.x - x, s.z - z) < 0.01, 'it does not move');
+  assert.equal(s.lean, 0, 'no lean');
+  assert.ok(s.onGround);
+  assert.equal(s.crouchT, 1, 'kneeling');
+  run(BUTTON.MELEE, 2);
+  run(0, 2);
+  run(BUTTON.LETHAL, 2);
+  run(0, 2);
+  run(BUTTON.TACTICAL, 2);
+  run(0, 30, KNIFE_SLOT);
+  assert.equal(meleeStarts, 0, 'no knife');
+  assert.equal(equipStarts, 0, 'no grenade');
+  assert.equal(s.slot, 1, 'no switch away from the sidearm');
+  run(BUTTON.FIRE, 1);
+  run(0, 30);
+  assert.equal(fired, 1, 'the sidearm fires');
+  assert.equal(s.ammo[1], 4);
+  run(BUTTON.RELOAD, 1);
+  assert.equal(reloads, 1, 'and reloads');
+  // The downed flag travels in self exactly.
+  const back = unpackPlayerState(packPlayerState(s));
+  assert.equal(back.downed, true);
+  // Back on the feet: the primary, and a shot ends the protection at once.
+  risePlayerState(s, RISE.RISE_HEALTH, RISE.RISE_PROTECTION);
+  assert.equal(s.slot, 0);
+  run(0, Math.ceil(WEAPONS[s.weapons[0]].drawTime / DT) + 2);
+  assert.ok(s.spawnProt === 0 || s.spawnProt < RISE.RISE_PROTECTION);
+  s.spawnProt = RISE.RISE_PROTECTION;
+  run(BUTTON.FIRE, 1);
+  assert.equal(s.spawnProt, 0, 'firing gives the protection up');
+  run(BUTTON.FORWARD, 30);
+  assert.ok(Math.hypot(s.x - x, s.z - z) > 0.3, 'it moves again');
+});
+
+test('Quick Play pools: RISE seats only in Rise matches, PLAY never does; PLAY AGAIN keeps the pool', () => {
+  const h = createHarness({ humans: 1, settings: { mode: 'tdm', isPublic: true, botCount: 0 } });
+  h.run(0.1);
+  const manager = h.manager;
+  const conns = [];
+  // A fresh connection asks for RISE: a new Rise room (not the public TDM one).
+  const mk = () => {
+    const conn = { id: 900 + conns.length, ip: `10.0.0.${conns.length + 1}`, name: '', roomCode: null, playerId: 0, rtt: 10, frames: [], errors: [], closed: 0, identity: null, sessionProfileId: 0,
+      send(s) { conn.frames.push(s); }, sendMsg() {}, error(code, message) { conn.errors.push({ code, message }); }, close() {} };
+    conns.push(conn);
+    return conn;
+  };
+  const r1 = mk();
+  manager.handle(r1, { t: C2S.QUICK_PLAY, name: 'Riser', mode: 'rise' });
+  const riseRoom = manager.get(r1.roomCode);
+  assert.ok(riseRoom, r1.errors.map((e) => e.code).join());
+  assert.equal(riseRoom.settings.mode, 'rise');
+  assert.notEqual(riseRoom, h.room);
+  // Another RISE joins that Rise match, a PLAY does not.
+  const r2 = mk();
+  manager.handle(r2, { t: C2S.QUICK_PLAY, name: 'Riser Two', mode: 'rise' });
+  assert.equal(r2.roomCode, r1.roomCode);
+  const p1 = mk();
+  manager.handle(p1, { t: C2S.QUICK_PLAY, name: 'Player' });
+  assert.notEqual(p1.roomCode, r1.roomCode, 'PLAY never seats in a Rise match');
+  assert.notEqual(manager.get(p1.roomCode).settings.mode, 'rise');
+  const bad = mk();
+  manager.handle(bad, { t: C2S.QUICK_PLAY, name: 'Bad', mode: 'gungame' });
+  assert.notEqual(manager.get(bad.roomCode)?.settings.mode, 'rise');
+});

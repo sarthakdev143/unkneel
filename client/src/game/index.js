@@ -57,6 +57,8 @@ export function createGame() {
     smokes: [],
     sweeps: [],
     deathInfo: null,
+    /** RISE: the local player's current down ({ at, until, byId, byName } server ms), or null. */
+    downInfo: null,
     localDead: false,
     localSpawned: false,
     /** Offline: MATCH_READY arrived, the local player is spawned on the next frame. */
@@ -402,6 +404,8 @@ export function createGame() {
       return view.active;
     },
     getDeathInfo: () => (g.localDead ? g.deathInfo : null),
+    /** RISE: the local player's down while it lasts ({ at, until, byId, byName }, server ms), else null. */
+    getDownInfo: () => (!g.localDead && g.local.cur.alive && g.local.cur.downed ? g.downInfo : null),
     getCameraMode: () => g.rig.getMode(),
 
     // remote entities

@@ -725,6 +725,37 @@
 .hud-feed__box.is-note .hud-feed__glyph {
   display: none;
 }
+/* RISE: words between the names instead of the weapon. A drop is the quiet line; a finish says so;
+   a rise is the one line in the Rise gold. */
+.hud-feed__verb {
+  display: none;
+  color: var(--hud-text-3);
+}
+.hud-feed__box.is-drop,
+.hud-feed__box.is-finish,
+.hud-feed__box.is-rise {
+  --hud-rise-gold: #c9a66b;
+}
+.hud-feed__box.is-drop .hud-feed__verb,
+.hud-feed__box.is-finish .hud-feed__verb,
+.hud-feed__box.is-rise .hud-feed__verb {
+  display: inline;
+}
+.hud-feed__box.is-drop .hud-feed__glyph,
+.hud-feed__box.is-finish .hud-feed__glyph,
+.hud-feed__box.is-rise .hud-feed__glyph {
+  display: none;
+}
+.hud-feed__box.is-drop {
+  opacity: 0.62;
+}
+.hud-feed__box.is-rise .hud-feed__verb {
+  color: var(--hud-rise-gold);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+}
 
 @media (prefers-reduced-motion: reduce) {
   .hud-root,

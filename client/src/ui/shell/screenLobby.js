@@ -30,7 +30,7 @@ import { createLivingPlate, flyoverFor, coversFlyover } from './livingPlate.js';
 import { modeName, modeBrief, matchChips, plural, inviteTarget, isLoopbackHost, readySummary } from './model.js';
 import { INVITE_NOTES } from './copy.js';
 
-const MODE_SHORT = { tdm: 'Team Deathmatch', ffa: 'Free-For-All', gungame: 'Gun Game', killconfirmed: 'Kill Confirmed' };
+const MODE_SHORT = { tdm: 'Team Deathmatch', ffa: 'Free-For-All', gungame: 'Gun Game', killconfirmed: 'Kill Confirmed', rise: 'Rise' };
 const SKILL_LABEL = { recruit: 'Recruit', regular: 'Regular', veteran: 'Veteran' };
 const CHAT_KEEP = 80;
 const HOLD_MS = 1500;

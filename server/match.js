@@ -19,12 +19,14 @@ import { tdm } from './modes/tdm.js';
 import { ffa } from './modes/ffa.js';
 import { gungame } from './modes/gungame.js';
 import { killconfirmed } from './modes/killconfirmed.js';
+import { rise } from './modes/rise.js';
+import { stepDowns } from './downs.js';
 import { botDifficulty } from './accounts/rating.js';
 
 /** @typedef {import('../shared/types.js').GameEvent} GameEvent */
 /** @typedef {import('../shared/types.js').MatchInfo} MatchInfo */
 
-const MODES = { tdm, ffa, gungame, killconfirmed };
+const MODES = { tdm, ffa, gungame, killconfirmed, rise };
 const BLAST_SLOTS = 8;
 let nextMatchId = 1;
 
@@ -301,6 +303,7 @@ export class Match {
     if (this.ended) return;
     stepPlayers(this);
     stepProjectiles(this, DT);
+    if (this.mode.downs) stepDowns(this);
     this.mode.step?.(this);
     this._expire(time);
     stepRegenAndRespawn(this);

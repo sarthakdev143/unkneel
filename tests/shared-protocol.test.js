@@ -33,7 +33,7 @@ test('cold messages round trip and malformed frames decode to null', () => {
   for (const bad of ['', '{', 'null', '42', '"str"', '{"x":1}', '[99,1]', '[]', '[3]', `[${HOT.INPUT}]`, `[${HOT.PING},"a"]`]) {
     assert.equal(decode(bad), null, `should reject ${bad}`);
   }
-  assert.equal(PROTOCOL_VERSION, 14, '14: ResultRow carries shots and hits (the Debrief recap\'s accuracy); 13: idleWarning (the idle kick is announced IDLE_WARN_MS ahead, and lifted by a move); 12: holdRespawn (a dead player on the loadout board holds its respawn, up to RESPAWN_HOLD_MAX); 11: the match flow (no MatchResult.returnAt, LobbyPlayer.onSummary for sittingOut, kicked summary, backToRoom); 10: gameplay is free (no roomState.lean, no ProfileView.access, ReferralView { code, path }, AccountConfig { google, dev, support }); 9: Kill Confirmed dog tags (tag, tagtake, tagend); 8: Gun Game rung event; 7: lean in self and players, LEAN_LEFT / LEAN_RIGHT; 6 was accounts (hello.guest, welcome.accounts / guestToken, profile, progress, challenge); 5 stamina');
+  assert.equal(PROTOCOL_VERSION, 15, '15: RISE (downed in self, PFLAG.DOWNED, down / finish / rise, ResultRow rises and finishes, quickPlay.mode); 14: ResultRow carries shots and hits (the Debrief recap\'s accuracy); 13: idleWarning (the idle kick is announced IDLE_WARN_MS ahead, and lifted by a move); 12: holdRespawn (a dead player on the loadout board holds its respawn, up to RESPAWN_HOLD_MAX); 11: the match flow (no MatchResult.returnAt, LobbyPlayer.onSummary for sittingOut, kicked summary, backToRoom); 10: gameplay is free (no roomState.lean, no ProfileView.access, ReferralView { code, path }, AccountConfig { google, dev, support }); 9: Kill Confirmed dog tags (tag, tagtake, tagend); 8: Gun Game rung event; 7: lean in self and players, LEAN_LEFT / LEAN_RIGHT; 6 was accounts (hello.guest, welcome.accounts / guestToken, profile, progress, challenge); 5 stamina');
   for (const t of ['profile', 'progress', 'challenge']) assert.ok(Object.values(S2C).includes(t), `S2C has ${t}`);
   assert.equal(S2C.PROFILE, 'profile');
   assert.equal(S2C.PROGRESS, 'progress');
@@ -173,14 +173,19 @@ test('PlayerState packing is exact (reconciliation depends on it)', () => {
   // Protocol 4: the remembered melee press is the last element of `self`, so a reconcile replays a
   // buffered attack exactly as the server runs it. Protocol 5: the stamina pool (3 fields) replaces
   // the tactical charge, and airTime follows fallPeakY (72 in all). Protocol 7: lean after crouchT (73).
-  assert.equal(PLAYER_STATE_WIRE_LENGTH, 73);
+  // Protocol 15: RISE's downed, last (74).
+  assert.equal(PLAYER_STATE_WIRE_LENGTH, 74);
+  const down = createPlayerState(5);
+  down.downed = true;
+  assert.equal(unpackPlayerState(JSON.parse(JSON.stringify(packPlayerState(down)))).downed, true, 'downed survives the self round trip');
   const leaned = createPlayerState(4);
   leaned.lean = 0.4375;
   assert.equal(unpackPlayerState(JSON.parse(JSON.stringify(packPlayerState(leaned)))).lean, 0.4375, 'the lean survives the self round trip exactly');
   const buffered = createPlayerState(3);
   buffered.meleeBuffer = MELEE_KIND.STAB + 1;
   const wire = packPlayerState(buffered);
-  assert.equal(wire[PLAYER_STATE_WIRE_LENGTH - 1], MELEE_KIND.STAB + 1);
+  // meleeBuffer stays where protocol 4 put it, now just before RISE's downed.
+  assert.equal(wire[PLAYER_STATE_WIRE_LENGTH - 2], MELEE_KIND.STAB + 1);
   assert.equal(unpackPlayerState(JSON.parse(JSON.stringify(wire))).meleeBuffer, MELEE_KIND.STAB + 1);
 });
 
@@ -234,6 +239,9 @@ const SAMPLE_EVENTS = [
   { type: 'tag', id: 7, x: 1.25, y: 0.55, z: -3.5, team: 2 },
   { type: 'tagtake', id: 7, by: 3, confirm: true },
   { type: 'tagend', id: 8 },
+  { type: 'down', id: 4, by: 3, cause: 1, ms: 4000 },
+  { type: 'finish', id: 4, by: 3, bleed: true },
+  { type: 'rise', id: 3, by: 5, hp: 50 },
 ].map((ev, i) => ({ ...ev, tick: SNAP_TICK - (i % SNAPSHOT_EVERY) }));
 
 test('every event type packs, unpacks and re-packs identically', () => {

@@ -26,7 +26,7 @@ function createSound() {
 function createView() {
   return {
     id: 0, team: 0, alive: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, crouchT: 0, lean: 0, health: 0,
-    weaponId: '', protected: false, firing: false,
+    weaponId: '', protected: false, firing: false, downed: false,
   };
 }
 
@@ -126,7 +126,9 @@ export function createBotApi(match) {
         v.lean = s.lean;
         v.health = s.health;
         v.weaponId = heldWeaponId(s);
-        v.protected = s.spawnProt > 0;
+        // Nothing hurts it: spawn protection, or a downed player's grace (RISE).
+        v.protected = s.spawnProt > 0 || (s.downed && match.time < p.downGraceUntil);
+        v.downed = s.downed;
         v.firing = match.time < p.firingUntil;
         n++;
       }

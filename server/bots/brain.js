@@ -304,6 +304,16 @@ export class Bot {
     }
     const target = this.targetId ? this._view(this.targetId) : null;
 
+    if (me.downed) {
+      // On the knees (RISE): nothing moves; the sidearm fights back at whoever is there.
+      if (this.errand !== ERRAND.NONE) endErrand(this);
+      this.scrambleUntil = 0;
+      if (target && target.alive && !blind) fight(this, me, target, now, dt);
+      else this._downedIdle(me, now, dt);
+      this._finish(me, now, dt);
+      return out;
+    }
+
     if (now < this.scrambleUntil) {
       this._scramble(me, now, dt);
     } else if (dodgeGrenades(this, me, now)) {
@@ -361,6 +371,18 @@ export class Bot {
       if (seekCover(this, me, lx, ly, lz, COVER.WATCH)) return;
     }
     if (startHunt(this, me, lost, now)) this.stats.hunts++;
+  }
+
+  /** On the knees with nobody to shoot (RISE): face whoever last hurt this bot, and reload. */
+  _downedIdle(me, now, dt) {
+    this.buttons |= this.gun.idle(me, now, dt, true);
+    const senses = this.senses;
+    if (senses.attackerId !== 0 && now - senses.hurtAt < 5000) {
+      // The direction the hurt came from (Senses.hurt raised its alert there).
+      const dx = senses.alertX - me.x;
+      const dz = senses.alertZ - me.z;
+      if (dx * dx + dz * dz > 0.25) this.aim.look(Math.atan2(-dx, -dz), 0, dt, 1.2);
+    }
   }
 
   /** Flashed: no target, no aim; keep moving so as not to be shot standing. */

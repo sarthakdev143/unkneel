@@ -26,8 +26,10 @@ export const GAME_VERSION = '1.0.0';
  *     `backToRoom`; `playAgain` on a public summary moves only its sender.
  * 12: `holdRespawn`. 13: `idleWarning`.
  * 14: every MatchResult row (ResultRow) carries `shots` and `hits`, the server's count (the Debrief recap's accuracy).
+ * 15: RISE: `downed` at the end of `self`, PFLAG.DOWNED, the `down`, `finish` and `rise` events, `rises` and
+ *     `finishes` on every ResultRow, and `mode` on `quickPlay`.
  */
-export const PROTOCOL_VERSION = 14;
+export const PROTOCOL_VERSION = 15;
 /**
  * Bumped whenever the BEHAVIOUR of the shared simulation changes without a
  * table changing (shared/sim, the det* trigonometry, ballistics, pose). It is
@@ -36,8 +38,9 @@ export const PROTOCOL_VERSION = 14;
  * 2: engine-independent trigonometry (detSinCos) on the whole simulation path.
  * 3: fall gravity × FALL_GRAVITY_MULT and the landing slow-down (CONTRACT 5.2 rules 7, 9).
  * 4: lean: blend, gates, head sweep (CONTRACT 5.2 rule 14), the leaned eye and hit zones
+ * 5: RISE: a downed player kneels (CROUCH held), cannot move, lean, jump, knife or throw, and holds the sidearm
  */
-export const SIM_REVISION = 4;
+export const SIM_REVISION = 5;
 
 // ---------------------------------------------------------------- time ----
 export const TICK_RATE = 60;
@@ -68,13 +71,15 @@ export const MAX_BOTS = 11;
 export const TEAM = Object.freeze({ NONE: 0, ALPHA: 1, BRAVO: 2 });
 export const TEAM_NAMES = Object.freeze(['', 'CROWN', 'RISEN']);
 export const TEAM_KEYS = Object.freeze(['ffa', 'alpha', 'bravo']);
-export const MODE = Object.freeze({ TDM: 'tdm', FFA: 'ffa', GUNGAME: 'gungame', KILLCONFIRMED: 'killconfirmed' });
-export const MODE_IDS = Object.freeze(['tdm', 'ffa', 'gungame', 'killconfirmed']);
-export const MODE_NAMES = Object.freeze({ tdm: 'Team Deathmatch', ffa: 'Free-For-All', gungame: 'Gun Game', killconfirmed: 'Kill Confirmed' });
+export const MODE = Object.freeze({ TDM: 'tdm', FFA: 'ffa', GUNGAME: 'gungame', KILLCONFIRMED: 'killconfirmed', RISE: 'rise' });
+export const MODE_IDS = Object.freeze(['tdm', 'ffa', 'gungame', 'killconfirmed', 'rise']);
+/** The Quick Play pools (`quickPlay.mode`): PLAY is tdm; RISE has a pool of its own. */
+export const QUICK_PLAY_MODES = Object.freeze(['tdm', 'rise']);
+export const MODE_NAMES = Object.freeze({ tdm: 'Team Deathmatch', ffa: 'Free-For-All', gungame: 'Gun Game', killconfirmed: 'Kill Confirmed', rise: 'Rise' });
 
-/** Team Deathmatch and Kill Confirmed share a side. Free-for-all and Gun Game do not. @param {string} mode */
+/** Team Deathmatch, Kill Confirmed and Rise share a side. Free-for-all and Gun Game do not. @param {string} mode */
 export function isTeamMode(mode) {
-  return mode === MODE.TDM || mode === MODE.KILLCONFIRMED;
+  return mode === MODE.TDM || mode === MODE.KILLCONFIRMED || mode === MODE.RISE;
 }
 export const BOT_DIFFICULTIES = Object.freeze(['recruit', 'regular', 'veteran']);
 export const NAME_MIN = 2;
@@ -257,6 +262,17 @@ export const RESPAWN_DELAY = 4;
 export const RESPAWN_HOLD_MAX = 10;
 export const SPAWN_PROTECTION = 1.5;
 export const CORPSE_LINGER = 10;
+/**
+ * RISE (CONTRACT 6.4, Rise): lethal body, limb or blast damage drops a player to the knees instead
+ * of killing. Seconds and health points; tuned in bot-only matches to about 25-35% of downs ending
+ * in a rise (tools/rise-rate.mjs).
+ *   GRACE            after the drop nothing hurts the downed player (the burst that dropped them ends)
+ *   DOWN_HEALTH      health on the knees: damage past it, or any headshot, finishes
+ *   BLEED_OUT        on the knees this long, the player bleeds out (the dropper is credited)
+ *   RISE_HEALTH      health after a rise
+ *   RISE_PROTECTION  spawn-style protection after a rise; a shot ends it at once
+ */
+export const RISE = Object.freeze({ GRACE: 0.6, DOWN_HEALTH: 30, BLEED_OUT: 4, RISE_HEALTH: 50, RISE_PROTECTION: 0.5 });
 export const KILL_PLANE_MARGIN = 6; // below bounds.min.y - this => death by 'world'
 
 // ------------------------------------------------------------- scoring ----
@@ -380,6 +396,7 @@ export const PFLAG = Object.freeze({
   EQUIP: 1024, // cooking or winding up a grenade
   MELEE: 2048, // knife swing in progress
   STAB: 4096, // ... and it is a stab (meleeKind STAB): others can show the stab from its first tick
+  DOWNED: 8192, // RISE: on the knees with the sidearm (PlayerState.downed)
 });
 export const FIRING_FLAG_MS = 150;
 
@@ -497,8 +514,10 @@ export const SCORE_LIMITS = Object.freeze({
   gungame: Object.freeze([9]),
   // Confirms. A deny does not score.
   killconfirmed: Object.freeze([25, 50, 75]),
+  // Eliminations. A drop does not score.
+  rise: Object.freeze([25, 50, 75, 100]),
 });
-export const DEFAULT_SCORE_LIMIT = Object.freeze({ tdm: 50, ffa: 25, gungame: 9, killconfirmed: 50 });
+export const DEFAULT_SCORE_LIMIT = Object.freeze({ tdm: 50, ffa: 25, gungame: 9, killconfirmed: 50, rise: 50 });
 
 /** Kill Confirmed dog tags. Server-owned; the sim does not see them. */
 export const TAG_RADIUS = 1.2;

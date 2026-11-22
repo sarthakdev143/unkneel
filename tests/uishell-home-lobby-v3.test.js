@@ -448,13 +448,18 @@ function visibleText(node) {
   return node.children.map(visibleText).join(' ');
 }
 
-test('home v4: eight things: the logo, the chip and the gear, PLAY (the one filled button, its line inside), four tiles; nothing else', opts, async () => {
+test('home v4: eight things: the logo, the chip and the gear, PLAY (the one filled button, its line and RISE inside its card), four tiles; nothing else', opts, async () => {
   await withScreen(homeV4(), ({ screen }) => {
     const logo = one(screen.el, 'sh-logo');
     assert.equal(logo.getAttribute('aria-label'), 'UNKNEEL');
     assert.deepEqual(all(logo, 'sh-logo__mark').concat(all(logo, 'sh-logo__word')).map((i) => i.getAttribute('src')), ['./brand/logo-mark.svg', './brand/wordmark.svg'], 'the two identity slots');
     const buttons = screen.el.querySelectorAll('button').filter((b) => !b.classList.contains('is-hidden'));
-    assert.deepEqual(buttons.map((b) => b.dataset.id), ['play', 'loadout', 'challenges', 'private', 'training', 'profile', 'settings'], 'PLAY, the grid, then the corner (Tab order too)');
+    assert.deepEqual(buttons.map((b) => b.dataset.id), ['play', 'rise', 'loadout', 'challenges', 'private', 'training', 'profile', 'settings'], 'PLAY and RISE in its card, the grid, then the corner (Tab order too)');
+    // RISE (CONTRACT 6.4) is no ninth element: a small second button inside the PLAY card, not a fill.
+    const rise = item(screen, 'rise');
+    assert.ok(rise.parentElement === item(screen, 'play').parentElement && rise.parentElement.classList.contains('sh-home__playwrap'), 'RISE lives in the PLAY card');
+    assert.ok(!rise.classList.contains('sh-fill') && !rise.classList.contains('sh-tile'), 'RISE is neither a fill nor a tile');
+    assert.equal(textOf(one(rise, 'sh-home__riselabel')), 'Rise · New mode');
     assert.equal(all(screen.el, 'sh-fill').length, 1, 'one filled button');
     assert.ok(item(screen, 'play').classList.contains('sh-fill'), 'and it is PLAY');
     for (const id of ['loadout', 'challenges', 'private', 'training', 'profile', 'settings']) assert.ok(item(screen, id).classList.contains('sh-tile'), `${id} is a tile`);
@@ -511,6 +516,18 @@ test('home v4: every door is one press: PLAY, Loadout, Challenges, Private room,
     item(screen, 'play').focus();
     dom.press('Enter');
     assert.deepEqual(sent.at(-1), [EV.UI_QUICK_PLAY, { name: 'Vik' }]);
+  });
+});
+
+test('home v4: RISE · NEW MODE is one press into a Rise Quick Play; it gives its corner to the ✕ while a match is found', opts, async () => {
+  await withScreen(homeV4(), ({ screen, dom, sent }) => {
+    const rise = item(screen, 'rise');
+    assert.ok(!rise.classList.contains('is-hidden'));
+    rise.focus();
+    dom.press('Enter');
+    assert.deepEqual(sent.at(-1), [EV.UI_QUICK_PLAY, { name: 'Vik', mode: 'rise' }], 'the Rise pool');
+    assert.ok(rise.classList.contains('is-hidden'), 'finding: RISE steps aside');
+    assert.ok(!item(screen, 'cancel').classList.contains('is-hidden'), 'and the ✕ takes the corner');
   });
 });
 

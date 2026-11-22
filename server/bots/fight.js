@@ -156,7 +156,7 @@ export function fight(bot, me, target, now, dt) {
   const sees = mask !== 0;
 
   // Hurt, with cover some way off: no more trading shots, turn and run for it.
-  if (bot.errand === ERRAND.COVER && bot.coverWhy === COVER.HURT && !bot.holding && id === bot.fightId && flee(bot, me, now, dt)) {
+  if (!me.downed && bot.errand === ERRAND.COVER && bot.coverWhy === COVER.HURT && !bot.holding && id === bot.fightId && flee(bot, me, now, dt)) {
     if (sees) bot.lostAt = now;
     return;
   }
@@ -219,6 +219,8 @@ export function fight(bot, me, target, now, dt) {
     bot.peekNode = bot.grid.ready ? bot.grid.nodeAt(me.x, me.y, me.z, 0.6, 2, true) : -1;
     if (bot.side) bot.side.callOut(id, seen.x, seen.y, seen.z, now);
   }
+  // On the knees (RISE): no cover, no grenade, no footwork. Only the sidearm.
+  if (me.downed) return;
 
   // ---- breaking off -------------------------------------------------------
   considerCover(bot, me, seen, dist, now);

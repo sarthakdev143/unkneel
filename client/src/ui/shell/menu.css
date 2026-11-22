@@ -228,6 +228,54 @@
 .sh-home__hint.is-hidden {
   display: none;
 }
+/* RISE · NEW MODE (CONTRACT 6.4): a small second button in PLAY's corner, ink on the accent, the Rise
+   mark before the words. One click is a Rise Quick Play. It gives the corner to the ✕ while a match is
+   being found. */
+.sh-home__rise {
+  position: absolute;
+  right: calc(14 * var(--u));
+  bottom: calc(14 * var(--u));
+  display: flex;
+  align-items: center;
+  gap: calc(8 * var(--u));
+  height: calc(34 * var(--u));
+  margin: 0;
+  padding: 0 calc(12 * var(--u)) 0 calc(10 * var(--u));
+  border: 0;
+  border-radius: 0;
+  color: var(--sh-accent-ink);
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px rgba(22, 17, 10, 0.5);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: opacity 160ms var(--sh-ease);
+}
+.sh-home__rise.is-hidden {
+  display: none;
+}
+.sh-home__rise:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.sh-home__risemark {
+  width: calc(16 * var(--u));
+  height: calc(16 * var(--u));
+  fill: currentColor;
+}
+.sh-home__rise:hover:not(:disabled),
+.sh-home__rise:focus {
+  outline: none;
+  background: rgba(22, 17, 10, 0.14);
+  box-shadow: inset 0 0 0 2px var(--sh-accent-ink);
+}
 /* The ✕ in PLAY's corner while a match is found: ink on the accent, a button of its own. */
 .sh-home__cancel {
   position: absolute;

@@ -333,6 +333,9 @@ const EVENT_DEFS = [
   ['tag', 13, [['id', 'i'], ['x', 'p'], ['y', 'p'], ['z', 'p'], ['team', 'i']]],
   ['tagtake', 14, [['id', 'i'], ['by', 'i'], ['confirm', 'b']]],
   ['tagend', 15, [['id', 'i']]],
+  ['down', 16, [['id', 'i'], ['by', 'i'], ['cause', 'i'], ['ms', 'i']]],
+  ['finish', 17, [['id', 'i'], ['by', 'i'], ['bleed', 'b']]],
+  ['rise', 18, [['id', 'i'], ['by', 'i'], ['hp', 'i']]],
 ];
 const EVENT_BY_TYPE = new Map(EVENT_DEFS.map((d) => [d[0], d]));
 const EVENT_BY_CODE = new Map(EVENT_DEFS.map((d) => [d[1], d]));
@@ -573,7 +576,7 @@ export function applyRoomSettings(base, patch, allowedMapIds) {
     s.mapId = patch.mapId;
   }
   if ('mode' in patch) {
-    if (!MODE_IDS.includes(patch.mode)) return { ok: false, error: 'mode: must be tdm, ffa, gungame or killconfirmed' };
+    if (!MODE_IDS.includes(patch.mode)) return { ok: false, error: 'mode: must be tdm, ffa, gungame, killconfirmed or rise' };
     s.mode = patch.mode;
   }
   if ('scoreLimit' in patch) {

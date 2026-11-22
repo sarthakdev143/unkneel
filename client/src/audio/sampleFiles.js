@@ -32,6 +32,7 @@ export const SAMPLE_FILES = Object.freeze({
   'sting:match_start': Object.freeze({ files: Object.freeze(['sting-start-1']), v: '0812598b29', bytes: 67501, ms: 2034, hz: 326, hp200: 3.8, sources: Object.freeze(['riser', 'hardHit', 'braam']) }),
   'sting:victory': Object.freeze({ files: Object.freeze(['sting-victory-1']), v: 'c3e11e9994', bytes: 112223, ms: 3152, hz: 385, hp200: 2.4, sources: Object.freeze(['dramaticHit', 'glock']) }),
   'sting:defeat': Object.freeze({ files: Object.freeze(['sting-defeat-1']), v: '20b084c78d', bytes: 107400, ms: 3646, hz: 302, hp200: 4.6, sources: Object.freeze(['lowImpact', 'braam', 'glock']) }),
+  'sting:rise': Object.freeze({ files: Object.freeze(['sting-rise-1']), v: '9c404340f2', bytes: 51841, ms: 1073, hz: 558, hp200: 3.1, sources: Object.freeze(['riser', 'hardHit', 'glock']) }),
   'ui:levelup': Object.freeze({ files: Object.freeze(['ui-levelup-1']), v: 'b2e144a35c', bytes: 52238, ms: 1000, hz: 2151, hp200: 0, sources: Object.freeze(['glock']) }),
   'ui:hover': Object.freeze({ files: Object.freeze(['ui-hover-1', 'ui-hover-2']), v: '8b1323b283', bytes: 4926, ms: 19, hz: 7836, hp200: 0, sources: Object.freeze(['uiTick2', 'uiTick1']) }),
   'ui:click': Object.freeze({ files: Object.freeze(['ui-click-1', 'ui-click-2']), v: '40967220a5', bytes: 5660, ms: 35, hz: 2439, hp200: 0, sources: Object.freeze(['uiSelect1', 'uiSelect2']) }),

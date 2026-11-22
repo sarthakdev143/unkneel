@@ -553,6 +553,43 @@ export const RECIPES = [
     },
   },
   {
+    // RISE: back on the feet (CONTRACT 6.4). A quick rise into the hard hit, and two bells climbing a
+    // fifth, the victory's bells cut short. About 1.6 s, under the match start's loudness: it has to sit
+    // under the gunfight it happens in, not stop it.
+    id: 'sting:rise', file: 'sting-rise', variants: 1, channels: 2, rate: RATE.stereo, sources: ['riser', 'hardHit', 'glock'], ref: 'sting:match_start', lift: -2.5, ceiling: 0.84,
+    build(v, h) {
+      const rise = h.stereo('riser');
+      const peakAt = h.loudestAt(rise[0], 8, 11);
+      const hitAt = 0.3;
+      const rs = rise.map((c) => {
+        const y = c.slice(peakAt - h.sec(hitAt), peakAt + h.sec(0.03));
+        h.fadeIn(y, 0.12);
+        h.fadeOut(y, 0.03);
+        return y;
+      });
+      const hit = h.stereo('hardHit').map((c) => {
+        const on = h.onset(c, 0, 0.2);
+        const y = h.fadeOut(h.envelope(h.take(c, on, 1, 1.1), { pre: 0.001, hold: 0.12, tau: 0.3 }), 0.25);
+        biquad(y, 'peak', 520, 0.8, 5);
+        biquad(y, 'loshelf', 90, 0.7, -8);
+        return y;
+      });
+      const out = [0, 1].map((ch) => {
+        let y = new Float32Array(h.sec(1.8));
+        y = h.mix(y, rs[ch], 0.5, 0);
+        y = h.mix(y, hit[ch], 0.9, hitAt);
+        return y;
+      });
+      // A6, then E7 (the F7 bell at 0.63 and 0.94), a hair apart left and right.
+      for (const [rate, at, gain] of [[0.63, hitAt + 0.02, 0.22], [0.94, hitAt + 0.17, 0.2]]) {
+        const b = bell(h, rate, 1.1, 0.4);
+        out[0] = h.mix(out[0], b, gain, at);
+        out[1] = h.mix(out[1], b, gain, at + 0.004);
+      }
+      return out.map((c) => h.endOnZero(h.fadeOut(c, 0.25)));
+    },
+  },
+  {
     // Level up: the bells up an F major arpeggio into the octave, quick and bright.
     id: 'ui:levelup', file: 'ui-levelup', variants: 1, channels: 2, rate: RATE.stereo, sources: ['glock'], lift: 0,
     build(v, h) {

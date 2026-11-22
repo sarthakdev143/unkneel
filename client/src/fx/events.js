@@ -16,6 +16,12 @@ const DUST_RANGE = 30;
 const CASING_RANGE = 40;
 const NEAR_MISS_RANGE = 6;
 const LOW_HEALTH = 40;
+/**
+ * RISE: on the knees the world goes nearly grey and the rim closes in, whatever the down health
+ * (LocalView.downed); a rise lets go of it at once (screenFx follows its target in ~0.12 s).
+ */
+export const DOWNED_DESAT = 0.95;
+export const DOWNED_RIM = 0.62;
 const PENDING = 12;
 const SLIDE_PUFF_SECONDS = 0.07;
 const clamp01 = (v) => (v > 0 ? (v < 1 ? v : 1) : 0);
@@ -317,12 +323,19 @@ export function wireEvents(ctx, fx, parts) {
 
       const view = peers.localView();
       // Colour drains and the vignette closes in below 40 hp; nothing when dead or absent.
-      const hp = view && view.active && view.alive ? view.health : LOW_HEALTH;
-      const level = clamp01((LOW_HEALTH - hp) / LOW_HEALTH);
+      const living = view && view.active && view.alive;
+      const hp = living ? view.health : LOW_HEALTH;
+      // On the knees (RISE) the level is past any health's: 2 marks it apart from a full 1.
+      const level = living && view.downed ? 2 : clamp01((LOW_HEALTH - hp) / LOW_HEALTH);
       if (Math.abs(level - lastDesat) > 0.004) {
         lastDesat = level;
-        screen.setDesaturation(level * 0.85);
-        screen.setDamage(level * level * 0.5 + level * 0.4);
+        if (level === 2) {
+          screen.setDesaturation(DOWNED_DESAT);
+          screen.setDamage(DOWNED_RIM);
+        } else {
+          screen.setDesaturation(level * 0.85);
+          screen.setDamage(level * level * 0.5 + level * 0.4);
+        }
       }
 
       // The local slide drags a trail of dust for as long as it lasts.

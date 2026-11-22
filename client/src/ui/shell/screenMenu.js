@@ -49,6 +49,11 @@ const REFRESH_DELAY_MS = 6000;
 const REFRESH_HINT_KEY = 'bl.refreshHintShown';
 /** What PLAY does, in one line inside it. */
 export const PLAY_LINE = 'Team Deathmatch · Quick match';
+/**
+ * RISE (CONTRACT 6.4): the small second button inside the PLAY card (no ninth element on Home): one
+ * click starts a Rise Quick Play. PLAY itself stays Team Deathmatch.
+ */
+export const RISE_LINE = 'Rise · New mode';
 
 const ARROWS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 
@@ -58,6 +63,19 @@ export function logo(cls = '') {
     h('img.sh-logo__mark', { src: LOGO_MARK_URL, alt: '', draggable: false, decoding: 'async' }),
     h('img.sh-logo__word', { src: WORDMARK_URL, alt: '', draggable: false, decoding: 'async' }),
   ]);
+}
+
+/** The Rise mark (the logo mark's path), in the button's ink. */
+function riseMark() {
+  const NS = 'http://www.w3.org/2000/svg';
+  const mark = document.createElementNS(NS, 'svg');
+  mark.setAttribute('class', 'sh-home__risemark');
+  mark.setAttribute('viewBox', '0 0 64 64');
+  mark.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(NS, 'path');
+  path.setAttribute('d', 'M32 4L52 24L52 36L32 16L12 36L12 24ZM12 48L28 32L28 44L12 60ZM36 32L52 48L52 60L36 44Z');
+  mark.append(path);
+  return mark;
 }
 
 export function createMenuScreen(ctx, shell) {
@@ -84,11 +102,17 @@ export function createMenuScreen(ctx, shell) {
   // The ✕ sits in PLAY's corner while a match is being found (a button of its own, never inside PLAY).
   const cancelFind = h('button.sh-home__cancel.is-hidden', { type: 'button', 'aria-label': 'Cancel', title: 'Stop looking for a match', data: { id: 'cancel', sound: 'back' } }, [uiIcon('close')]);
   armClick(cancelFind, () => cancelFinding());
+  // RISE · NEW MODE, in PLAY's corner (where the ✕ sits while a match is found: never both).
+  const riseBtn = h('button.sh-home__rise', { type: 'button', title: 'Rise: get a kill from your knees to get back up', data: { id: 'rise', sound: 'confirm' } }, [
+    riseMark(),
+    h('span.sh-home__riselabel', { text: RISE_LINE }),
+  ]);
+  armClick(riseBtn, () => play('rise'));
   // PLAY and CANCEL take a fresh press only: a held Enter or Space (its auto-repeat) is swallowed, so
   // a key held on PLAY never flips it to CANCEL and back (each flip would be a room request). A pad's A
   // clicks on its press edge only (core/input.js), so it never repeats.
   let swallowSpace = false;
-  for (const b of [quick, cancelFind]) {
+  for (const b of [quick, cancelFind, riseBtn]) {
     b.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter' && e.key !== ' ') return;
       if (e.key === ' ') swallowSpace = !!e.repeat;
@@ -103,14 +127,17 @@ export function createMenuScreen(ctx, shell) {
   // The first session's one soft glow behind PLAY (a class for one animation, never a loop).
   const pulse = h('span.sh-home__pulse', { 'aria-hidden': 'true' });
   pulse.addEventListener('animationend', () => setClass(pulse, 'is-on', false));
-  const playWrap = h('div.sh-home__playwrap', null, [pulse, quick, cancelFind]);
+  const playWrap = h('div.sh-home__playwrap', null, [pulse, quick, cancelFind, riseBtn]);
 
-  /** PLAY never stops for a name: a nameless player plays under the one the chip shows. */
-  function play() {
+  /**
+   * PLAY never stops for a name: a nameless player plays under the one the chip shows.
+   * @param {'tdm'|'rise'} [mode] RISE · NEW MODE asks for the Rise pool; PLAY sends no mode
+   */
+  function play(mode) {
     if (quick.disabled) return;
     const name = nameToUse();
     setFinding(true);
-    emit(EV.UI_QUICK_PLAY, { name });
+    emit(EV.UI_QUICK_PLAY, mode === 'rise' ? { name, mode: 'rise' } : { name });
   }
   // "Finding match": a state of PLAY itself (`data-finding` on the screen), with the time it has
   // taken; never a lobby. CANCEL, Esc or pad B, and a refusal bring PLAY back.
@@ -126,6 +153,7 @@ export function createMenuScreen(ctx, shell) {
     setText(playClock, on ? '0:00' : '');
     setClass(quick, 'is-busy', on);
     setClass(cancelFind, 'is-hidden', !on);
+    setClass(riseBtn, 'is-hidden', on);
     syncEnabled(true);
     if (on) focusEl(cancelFind);
     else if (document.activeElement === cancelFind || document.activeElement === document.body) focusEl(quick.disabled ? firstTile() : quick);
@@ -262,6 +290,7 @@ export function createMenuScreen(ctx, shell) {
     const ready = view.online && !pending;
     // One room request at a time: while a match is being found PLAY waits (the ✕ cancels).
     quick.disabled = !ready || finding;
+    riseBtn.disabled = !ready || finding;
     room.disabled = finding;
     setClass(quick, 'is-waiting', !view.online && !finding);
     // The server answered: give the focus back to PLAY if it was only parked on a tile.
@@ -288,11 +317,12 @@ export function createMenuScreen(ctx, shell) {
     const at = (b) => grid.findIndex((row) => row.includes(b));
     const shown = (b) => b && !b.disabled && !b.classList.contains('is-hidden');
     const top = shown(quick) ? quick : shown(cancelFind) ? cancelFind : null;
-    if (from === quick || from === cancelFind) {
+    if (from === quick || from === cancelFind || from === riseBtn) {
       if (key === 'ArrowDown') return grid[0][0];
       if (key === 'ArrowUp') return profileBtn;
       if (key === 'ArrowRight' && from === quick && shown(cancelFind)) return cancelFind;
-      if (key === 'ArrowLeft' && from === cancelFind && shown(quick)) return quick;
+      if (key === 'ArrowRight' && from === quick && shown(riseBtn)) return riseBtn;
+      if (key === 'ArrowLeft' && (from === cancelFind || from === riseBtn) && shown(quick)) return quick;
       return null;
     }
     const r = at(from);
@@ -325,7 +355,7 @@ export function createMenuScreen(ctx, shell) {
     focusEl(next);
     shell.sound('hover');
   }, true);
-  for (const b of [quick, cancelFind, ...grid.flat(), profileBtn, gear]) {
+  for (const b of [quick, cancelFind, riseBtn, ...grid.flat(), profileBtn, gear]) {
     // The pointer and the keys move one selection: hovering a control focuses it.
     b.addEventListener('pointerenter', () => {
       if (b.disabled) return;
