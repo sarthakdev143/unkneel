@@ -370,7 +370,7 @@ test('judge: the cylinder out, the thumb on the rod with the muzzle up, the cham
     // Anticipation: the muzzle dips before it comes over.
     assert.ok(pose(0.08, empty).gun[3] < -1, 'a small dip first');
     assert.equal(pose(at('cyl_open'), empty).parts.swing, 1, 'the cylinder is out on its beat');
-    assert.ok(pose(at('cyl_eject'), empty).gun[3] > 40, 'muzzle up for the ejector: the empties fall clear');
+    assert.ok(pose(at('cyl_eject'), empty).gun[3] > 30, 'muzzle up for the ejector: the empties fall clear');
     assert.equal(pose(at('cyl_eject') - 0.01, empty).chambered, true, 'loaded until the stroke');
     assert.equal(pose(at('cyl_eject') + 0.01, empty).chambered, false, 'empty after it');
     const spin = pose(A, empty).parts.spin / (Math.PI / 3);

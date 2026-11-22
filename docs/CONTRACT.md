@@ -5171,7 +5171,8 @@ light, casings). All three return `false` / `null` while the viewmodel is hidden
   `MAG_FALL` (0.27 s): the gun's own `mag` part, posed in closed form from the seconds since the
   drop (its seated frame latched at the drop, gravity by the view pitch, a tumble), with its rounds on
   a tactical reload and none on an empty one, then hidden; the fresh one is shown in the hand at the
-  belt only after it (one magazine drawn at a time: no second model, nothing to pool); it comes up
+  belt only after it (one magazine drawn at a time: no second model, nothing to pool); while the hand
+  is away the gun turns a little further into its pose (the well toward the hand); the fresh one comes up
   tipped forward under the well, is indexed, and the heel of the palm drives it home fastest at the
   seat on A (a hard thump, `seatKick` 1.7). Tactical: the hand goes back round the grip and the gun
   settles into the hold with a little overshoot. Empty: the slide stands locked back; the gun turns
@@ -5181,7 +5182,7 @@ light, casings). All three return `false` / `null` while the viewmodel is hidden
   before it returns to the grip. **Judge** (the same on empty: its timings are the same): a dip,
   the gun comes over to the support hand and the cylinder swings out, the muzzle goes up, the support
   hand runs up the cylinder and its thumb drives the ejector rod home (`cyl_eject`): the six empties
-  fly (`spentCases.js`, gone after `CASES_GONE`, 0.42 s) and the cylinder spins on four chambers, so
+  fly (`spentCases.js`, gone after `CASES_GONE`, 0.3 s) and the cylinder spins on four chambers, so
   they line up with the loader again; the gun turns its open chambers to the hand coming up from the
   belt with a speed loader (shown only after the cases are gone: 12 calls at most), which goes in
   nose first and home on the insert tick, is twisted, and is **let go**: the same prop falls free

@@ -16,7 +16,7 @@ const COUNT = 6;
  * Seconds after which every case is far below the frame and the mesh is hidden. The speed loader
  * comes into the hand only after this (reloadsHand.js): the two are never drawn together.
  */
-export const CASES_GONE = 0.42;
+export const CASES_GONE = 0.3;
 const GONE = CASES_GONE;
 const GRAVITY = 9.81;
 

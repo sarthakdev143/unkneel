@@ -235,8 +235,9 @@ async function firstPerson() {
           empty: during.length ? during[0].empty : null,
           ammoBefore: log[0]?.ammo,
           ammoAfter: log[log.length - 1]?.ammo,
-          maxNudgePitchDeg: Math.max(0, ...log.map((r) => Math.abs(r.dPitch))),
-          maxRollDeg: Math.max(0, ...log.map((r) => Math.abs(r.roll))),
+          // The camera through the reload, once the last shot's punch has settled (0.3 s in): the reload's own nudge.
+          maxPitchDeg: Math.max(0, ...during.filter((r) => r.rt >= 0.3).map((r) => Math.abs(r.dPitch))),
+          maxRollDeg: Math.max(0, ...during.filter((r) => r.rt >= 0.3).map((r) => Math.abs(r.roll))),
         };
         // the next variant starts from a full magazine
         await run(30, 0, false);
@@ -252,8 +253,12 @@ async function firstPerson() {
   console.log(JSON.stringify(summary, null, 2));
 }
 
-/** An online match in a visible Chrome, its bots puppets: shared by --third and --measure. */
-async function online(fn) {
+/**
+ * An online match in a visible Chrome with `gun` as the local player's sidearm (so its spawn builds
+ * and compiles what that gun's reload needs, as a player's would), its bots puppets: shared by
+ * --third and --measure. One page per gun.
+ */
+async function online(gun, fn) {
   const browser = await chromium.launch({
     executablePath: CHROME,
     headless: false,
@@ -262,12 +267,12 @@ async function online(fn) {
   const context = await browser.newContext({ viewport: VIEW });
   const page = await context.newPage();
   try {
-    await page.addInitScript(() => {
+    await page.addInitScript((g) => {
       try {
-        localStorage.setItem('unkneel.settings.v1', JSON.stringify({ loadout: { primary: 'kr7', secondary: 'p9', tactical: 'flash' }, fov: 103, _v: 4 }));
+        localStorage.setItem('unkneel.settings.v1', JSON.stringify({ loadout: { primary: 'kr7', secondary: g, tactical: 'flash' }, fov: 103, _v: 4 }));
         localStorage.setItem('unkneel.tips', 'skip');
       } catch {}
-    });
+    }, gun);
     await page.goto(`http://127.0.0.1:${port}/?autoplay=1&map=testrange&mode=ffa&bots=2&mute=1&quality=${quality}`);
     await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'live', null, { timeout: 180000, polling: 250 });
     await page.waitForFunction(() => window.__bl.ctx.game.getLocalView().alive, null, { timeout: 30000, polling: 100 });
@@ -282,6 +287,15 @@ async function online(fn) {
         if (made.length) (L.programs[phase] ||= []).push(...made);
         known = new Set(now);
       };
+      const vm = window.__bl.ctx.viewmodel;
+      const update = vm.update;
+      L.vm = [];
+      vm.update = (dt, fr) => {
+        const t0 = performance.now();
+        update(dt, fr);
+        L.vm.push([performance.now() - t0, L.phase]);
+      };
+      L.memory = () => ({ programs: (R.info.programs || []).length, geometries: R.info.memory.geometries, textures: R.info.memory.textures });
       let last = 0;
       const tick = (t) => {
         if (last) L.frames.push([t, t - last, L.phase]);
@@ -350,24 +364,31 @@ const stats = (ds) => {
   return { frames: s.length, meanMs: +(s.reduce((a, b) => a + b, 0) / s.length).toFixed(2), p50Ms: +at(0.5).toFixed(1), p95Ms: +at(0.95).toFixed(1), p99Ms: +at(0.99).toFixed(1), worstMs: +s[s.length - 1].toFixed(1), over34: s.filter((d) => d > 34).length };
 };
 
+/** Third person: a puppet bot holding `gun` reloads it, three-quarters on and side on; the local player has its knife out (nothing of its own in the way). */
 async function third() {
-  await online(async ({ page, human, puppets, place, park, phase, marks }, context) => {
-    const [actor] = puppets;
-    const cdp = await context.newCDPSession(page);
-    const pics = [];
-    cdp.on('Page.screencastFrame', (f) => {
-      pics.push({ wall: f.metadata.timestamp * 1000, data: f.data });
-      cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => {});
-    });
-    await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 85, everyNthFrame: 1, maxWidth: VIEW.width, maxHeight: VIEW.height });
-    const s = actor.player.state;
-    const reloads = async (gun) => {
+  const summary = { dist: distDir, quality, guns: {} };
+  for (const gun of GUNS) {
+    await online(gun, async ({ page, puppets, place, park, phase, marks }, context) => {
+      const [actor] = puppets;
       const def = WEAPONS[gun];
+      const cdp = await context.newCDPSession(page);
+      const pics = [];
+      cdp.on('Page.screencastFrame', (f) => {
+        pics.push({ wall: f.metadata.timestamp * 1000, data: f.data });
+        cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => {});
+      });
+      await page.evaluate(() => (window.__rc.slot = 2));
+      if (!actor.player.state.alive) await sleep(4000);
+      const s = actor.player.state;
+      s.weapons[1] = gun;
+      actor.want.slot = 1;
+      place(actor, 2.6, -0.15, -0.75);
+      await sleep(1500);
+      await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 85, everyNthFrame: 1, maxWidth: VIEW.width, maxHeight: VIEW.height });
       for (const [label, turn] of [['quarter', -0.75], ['side', -Math.PI / 2]]) {
         for (const empty of [false, true]) {
           await phase(`${gun}-${label}-${empty ? 'empty' : 'tactical'}`, async () => {
-            place(actor, 2.4, -0.2, turn);
-            actor.want.slot = 1;
+            place(actor, 2.6, -0.15, turn);
             s.ammo[1] = empty ? 0 : Math.max(1, def.magSize - 3);
             s.reserve[1] = def.reserve;
             await sleep(500);
@@ -380,92 +401,96 @@ async function third() {
           });
         }
       }
-    };
-    for (const gun of GUNS) {
-      await page.evaluate(() => (window.__rc.slot = 0));
-      if (!actor.player.state.alive) await sleep(4000);
-      s.weapons[1] = gun;
-      actor.want.slot = 0;
-      place(actor, 2.4, -0.2, -0.75);
-      await sleep(700);
-      await reloads(gun);
-    }
-    park(actor);
-    await cdp.send('Page.stopScreencast').catch(() => {});
-    const dir = join(out, '_frames', 'third');
-    rmSync(dir, { recursive: true, force: true });
-    mkdirSync(dir, { recursive: true });
-    const from = marks[0].from;
-    const keep = pics.filter((p) => p.wall >= from - 200);
-    const frames = keep.map((p, i) => {
-      const file = join(dir, `${String(i).padStart(4, '0')}.jpg`);
-      writeFileSync(file, Buffer.from(p.data, 'base64'));
-      const next = keep[i + 1];
-      return { file, dur: next ? Math.max(0.001, (next.wall - p.wall) / 1000) : 0.033 };
+      await cdp.send('Page.stopScreencast').catch(() => {});
+      park(actor);
+      const dir = join(out, '_frames', `third-${gun}`);
+      rmSync(dir, { recursive: true, force: true });
+      mkdirSync(dir, { recursive: true });
+      const keep = pics.filter((p) => p.wall >= marks[0].from - 200);
+      const frames = keep.map((p, i) => {
+        const file = join(dir, `${String(i).padStart(4, '0')}.jpg`);
+        writeFileSync(file, Buffer.from(p.data, 'base64'));
+        const next = keep[i + 1];
+        return { file, dur: next ? Math.max(0.001, (next.wall - p.wall) / 1000) : 0.033 };
+      });
+      if (frames.length) encodeList(frames, dir, join(out, `third-${gun}.mp4`));
+      const log = await page.evaluate(() => ({ frames: window.__rc.frames, programs: window.__rc.programs }));
+      summary.guns[gun] = { pictures: pics.length, phases: {}, programs: log.programs };
+      for (const m of marks) summary.guns[gun].phases[m.name] = stats(log.frames.filter((f) => f[2] === m.name).map((f) => f[1]));
     });
-    if (frames.length) encodeList(frames, dir, join(out, 'third.mp4'));
-    for (const m of marks) {
-      const sub = frames.filter((_, i) => keep[i].wall >= m.from && keep[i].wall <= m.to);
-      if (sub.length > 2) {
-        const d = join(out, '_frames', m.name);
-        mkdirSync(d, { recursive: true });
-        encodeList(sub, d, join(out, `third-${m.name}.mp4`));
-      }
-    }
-    rmSync(join(out, '_frames'), { recursive: true, force: true });
-    void human;
-    const log = await page.evaluate(() => ({ frames: window.__rc.frames, programs: window.__rc.programs }));
-    const summary = { dist: distDir, quality, pictures: pics.length, phases: {}, programs: log.programs, marks };
-    for (const m of marks) summary.phases[m.name] = stats(log.frames.filter((f) => f[2] === m.name).map((f) => f[1]));
-    writeFileSync(join(out, 'third-summary.json'), JSON.stringify(summary, null, 2));
-    console.log(JSON.stringify(summary, null, 2));
-  });
+  }
+  // Both guns in one clip.
+  const parts = GUNS.map((g) => join(out, `third-${g}.mp4`)).filter((p) => existsSync(p));
+  if (parts.length) {
+    const list = join(out, '_third-list.txt');
+    writeFileSync(list, parts.map((p) => `file '${p.replace(/\\/g, '/')}'`).join('\n'));
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', join(out, 'third.mp4')]);
+    rmSync(list);
+  }
+  rmSync(join(out, '_frames'), { recursive: true, force: true });
+  writeFileSync(join(out, 'third-summary.json'), JSON.stringify(summary, null, 2));
+  console.log(JSON.stringify(summary, null, 2));
 }
 
+/**
+ * Frame times while the local player reloads `gun` (its sidearm) `rounds` times each way: tactical
+ * (three shots, then R) and empty (fired dry: the sim reloads by itself), through its own input,
+ * so the prediction, the view and the sounds run as in a match. Also the shader programs linked
+ * in each phase and the renderer's geometry and texture counts before and after.
+ */
 async function measure() {
   const rounds = Math.max(1, Number(arg('rounds', 3)) || 1);
-  await online(async ({ page, human, puppets, park, phase }) => {
-    for (const p of puppets) park(p);
-    const s = human.state;
-    const hold = async (b, ms) => {
-      await page.evaluate((x) => (window.__rc.buttons = x), b);
-      await sleep(ms);
-    };
-    for (const gun of GUNS) {
+  const summary = { dist: distDir, quality, rounds, guns: {} };
+  for (const gun of GUNS) {
+    await online(gun, async ({ page, puppets, park, phase }) => {
+      for (const p of puppets) park(p);
       const def = WEAPONS[gun];
-      await phase(`${gun}-equip`, async () => {
-        s.weapons[1] = gun;
-        s.ammo[1] = def.magSize;
-        s.reserve[1] = def.reserve * 3;
-        await page.evaluate(() => (window.__rc.slot = 0));
-        await sleep(500);
-        await page.evaluate(() => (window.__rc.slot = 1));
-        await sleep(1200);
+      const gap = Math.ceil(def.fireInterval * 1000) + 60;
+      const hold = async (b, ms) => {
+        await page.evaluate((x) => (window.__rc.buttons = x), b);
+        await sleep(ms);
+      };
+      const st = () => page.evaluate(() => {
+        const s = window.__bl.ctx.game.getLocalState();
+        return { ammo: s.ammo[1], phase: s.reloadPhase, slot: s.slot };
       });
+      await page.evaluate(() => (window.__rc.slot = 1));
+      await sleep(1500);
+      // Look at the floor ahead, out of everyone's way.
+      await page.evaluate(() => {
+        const s = window.__bl.ctx.game.getLocalState();
+        window.__bl.teleport(s.x, s.y, s.z, (s.yaw * 180) / Math.PI, -30);
+      });
+      await sleep(500);
+      const before = await page.evaluate(() => window.__rc.memory());
       for (let r = 0; r < rounds; r++) {
+        for (let k = 0; k < 3; k++) await hold(BUTTON.FIRE, 60).then(() => hold(0, gap));
         await phase(`${gun}-tactical`, async () => {
-          s.ammo[1] = Math.max(1, def.magSize - 3);
-          s.reserve[1] = def.reserve * 3;
-          await sleep(150);
           await hold(BUTTON.RELOAD, 120);
-          await hold(0, def.reloadTime * 1000 + 600);
+          await hold(0, def.reloadTime * 1000 + 500);
         });
+        let left = (await st()).ammo;
+        while (left > 1) {
+          await hold(BUTTON.FIRE, 60);
+          await hold(0, gap);
+          left = (await st()).ammo;
+        }
         await phase(`${gun}-empty`, async () => {
-          s.ammo[1] = 0;
-          s.reserve[1] = def.reserve * 3;
-          await hold(0, def.reloadEmptyTime * 1000 + 800);
+          await hold(BUTTON.FIRE, 60);
+          await hold(0, def.reloadEmptyTime * 1000 + 700);
         });
       }
-    }
-    const log = await page.evaluate(() => ({ frames: window.__rc.frames, programs: window.__rc.programs }));
-    const names = [...new Set(log.frames.map((f) => f[2]))].filter((n) => n !== 'setup');
-    const summary = { dist: distDir, quality, rounds, phases: {}, programs: log.programs };
-    for (const n of names) summary.phases[n] = stats(log.frames.filter((f) => f[2] === n).map((f) => f[1]));
-    summary.phases.reloads = stats(log.frames.filter((f) => /-(tactical|empty)$/.test(f[2])).map((f) => f[1]));
-    writeFileSync(join(out, 'summary.json'), JSON.stringify(summary, null, 2));
-    writeFileSync(join(out, 'frames.json'), JSON.stringify(log));
-    console.log(JSON.stringify(summary, null, 2));
-  });
+      const after = await page.evaluate(() => window.__rc.memory());
+      const log = await page.evaluate(() => ({ frames: window.__rc.frames, programs: window.__rc.programs, vm: window.__rc.vm }));
+      const g = (summary.guns[gun] = { memory: { before, after }, phases: {}, programs: log.programs });
+      for (const n of [`${gun}-tactical`, `${gun}-empty`]) g.phases[n] = stats(log.frames.filter((f) => f[2] === n).map((f) => f[1]));
+      g.phases.reloads = stats(log.frames.filter((f) => /-(tactical|empty)$/.test(f[2])).map((f) => f[1]));
+      // The rig's own CPU time per frame through the reloads (ms).
+      g.viewmodelMs = stats(log.vm.filter((v) => /-(tactical|empty)$/.test(v[1])).map((v) => v[0]));
+    });
+  }
+  writeFileSync(join(out, 'summary.json'), JSON.stringify(summary, null, 2));
+  console.log(JSON.stringify(summary, null, 2));
 }
 
 try {

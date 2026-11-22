@@ -162,11 +162,11 @@ const CYL_GUN = [
   // Over to the support hand, the cylinder swinging out toward it.
   [0.26, -0.035, 0.035, 0, 14, 16, 32, EASE.IO],
   // Muzzle up for the ejector: the empties fall out of the chambers.
-  [0.44, -0.045, 0.07, 0.01, 50, 14, 22, EASE.IO],
-  [0.68, -0.045, 0.07, 0.01, 52, 14, 22, EASE.LIN],
+  [0.44, -0.045, 0.05, 0.01, 42, 14, 24, EASE.IO],
+  [0.66, -0.045, 0.05, 0.01, 44, 14, 24, EASE.LIN],
   // Turned down and over for the loader: the open chambers face the hand coming up.
-  [1.02, -0.05, 0.06, -0.05, 22, 26, 60, EASE.IO],
-  [1.9, -0.05, 0.06, -0.05, 20, 26, 60, EASE.LIN],
+  [0.98, -0.05, 0.06, -0.05, 22, 26, 60, EASE.IO],
+  [1.9, -0.05, 0.06, -0.05, 18, 28, 60, EASE.LIN],
   [2.1, -0.035, 0.03, 0, 8, 14, 34, EASE.IO],
   // The flick: the wrist rolls the gun back the other way as the cylinder snaps shut...
   [2.26, -0.012, 0.012, 0, -3, 4, -12, EASE.IN],
@@ -192,8 +192,8 @@ const CYL_SHUT = CYL_SWING[CYL_SWING.length - 1][0];
 const TWIST_END = CYL_A + 0.1 * CYL_D;
 const TWIST = (35 * Math.PI) / 180;
 /** Design seconds: the loader comes into the hand at the belt (out of sight), and nose-first into the chambers. */
-const LOADER_SHOWN = 1.02;
-const LOADER_START = 1.5;
+const LOADER_SHOWN = 0.88;
+const LOADER_START = 1.4;
 /** Seconds the dropped loader falls before it is hidden (out of the frame by then). */
 export const LOADER_FALL = 0.34;
 /** The cylinder's spin from the ejector stroke: four chambers round, so they line up with the loader again. */
@@ -315,15 +315,15 @@ function cylinderPost(S, w, gun, ap, kit) {
   else if (t < 0.5) kit.blend(out, cradle, rod, smooth(ramp(t, 0.36, 0.5)), -0.01, 0.01, 0.01);
   else if (t < 0.62) kit.blend(out, rod, pushed, ramp(t, 0.5, EJECT_AT) ** 2);
   // Down to the belt for a loader while the gun turns its chambers over...
-  else if (t < 1.0) kit.blend(out, pushed, low, smooth(ramp(t, 0.62, 0.92)), -0.04, -0.02, 0.03);
+  else if (t < LOADER_SHOWN) kit.blend(out, pushed, low, smooth(ramp(t, 0.62, 0.84)), -0.04, -0.02, 0.03);
   else if (t < LOADER_START) {
     // ...and up with it, lined up behind the chambers.
-    kit.blend(out, low, approach, smooth(ramp(t, 1.0, LOADER_START - 0.02)), -0.03, 0.03, 0.04);
+    kit.blend(out, low, approach, smooth(ramp(t, LOADER_SHOWN, LOADER_START - 0.02)), -0.03, 0.03, 0.04);
     held = true;
   } else if (t < CYL_A) {
     // Nose in, then pushed home on the insert tick.
-    if (t < 1.74) kit.blend(out, approach, start, smooth(ramp(t, LOADER_START, 1.74)));
-    else kit.blend(out, start, home, ramp(t, 1.74, CYL_A) ** 2);
+    if (t < 1.7) kit.blend(out, approach, start, smooth(ramp(t, LOADER_START, 1.7)));
+    else kit.blend(out, start, home, ramp(t, 1.7, CYL_A) ** 2);
     held = true;
   } else if (t < TWIST_END) {
     // The loader is twisted to let its rounds go (about the chamber axis, -Z of the `load` anchor).

@@ -141,6 +141,15 @@ function rifleMag(p, k, pullLen) {
   p.magHidden = [(k[2] - 0.02) * A, (k[3] + 0.03) * A];
 }
 
+/**
+ * While the support hand is away at the belt, the P9 keeps turning a little further into its
+ * reload pose (the well toward the hand that is coming), and comes back as the magazine goes in.
+ */
+const FETCH = (A) => [
+  [0.6 * A, 1.12, EASE.IO],
+  [0.82 * A, 1, EASE.IO],
+];
+
 /** One builder per kind: fills the tracks and beats of a base plan. */
 export const BUILDERS = Object.freeze({
   /**
@@ -510,6 +519,7 @@ export const BUILDERS = Object.freeze({
       p.gunW = [
         [0, 0, EASE.LIN],
         [0.16 * A, 1, EASE.IO],
+        ...FETCH(A),
         [A + 0.04 * D, 1, EASE.LIN],
         [A + 0.24 * D, 0, EASE.IO],
       ];
@@ -525,6 +535,7 @@ export const BUILDERS = Object.freeze({
       p.gunW = [
         [0, 0, EASE.LIN],
         [0.16 * A, 1, EASE.IO],
+        ...FETCH(A),
         [A + 0.12 * D, 1, EASE.LIN],
         [A + 0.96 * D, 0, EASE.BACK],
       ];
