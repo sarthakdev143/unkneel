@@ -265,15 +265,17 @@ export const CORPSE_LINGER = 10;
 /**
  * RISE (CONTRACT 6.4, Rise): lethal body, limb or blast damage drops a player to the knees instead
  * of killing. Seconds and health points; tuned in bot-only matches to about 25-35% of downs ending
- * in a rise (tools/rise-rate.mjs, 45 matches a value, 2026-11-23: 0.6 / 30 / 4 rose 19.7%, 1.0 / 30 / 4
- * 22.1%, these 31.4% ± 1.8; by bot tier 16%, 29% and 41%).
- *   GRACE            after the drop nothing hurts the downed player (the burst that dropped them ends)
+ * in a rise (tools/rise-rate.mjs). Since the grace ends at the downed player's own first shot
+ * (2026-11-23 review), 12-match screens: 1.5 / 45 / 6 rose 19.3%, 1.5 / 70 / 6 21.4%, 1.5 / 70 / 9
+ * 25.3% (these; by tier 19%, 24%, 33%), 1.5 / 100 / 10 26.2%, 2.5 / 70 / 8 21.0%.
+ *   GRACE            after the drop nothing hurts the downed player (the burst that dropped them ends);
+ *                    its own first shot ends it
  *   DOWN_HEALTH      health on the knees: damage past it, or any headshot, finishes
  *   BLEED_OUT        on the knees this long, the player bleeds out (the dropper is credited)
  *   RISE_HEALTH      health after a rise
  *   RISE_PROTECTION  spawn-style protection after a rise; a shot ends it at once
  */
-export const RISE = Object.freeze({ GRACE: 1.5, DOWN_HEALTH: 45, BLEED_OUT: 6, RISE_HEALTH: 50, RISE_PROTECTION: 0.5 });
+export const RISE = Object.freeze({ GRACE: 1.5, DOWN_HEALTH: 70, BLEED_OUT: 9, RISE_HEALTH: 50, RISE_PROTECTION: 0.5 });
 export const KILL_PLANE_MARGIN = 6; // below bounds.min.y - this => death by 'world'
 
 // ------------------------------------------------------------- scoring ----

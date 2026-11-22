@@ -3239,7 +3239,7 @@ Budget: `Match.step` ≤ 2 ms for 12 players (bots included) on a mid-range CPU.
   falls).
 - **Rise** (`mode: 'rise'`, `server/modes/rise.js` + `server/downs.js`; Team Deathmatch otherwise: teams,
   spawns, the team score = eliminations by that team, first to `scoreLimit`). Numbers from `RISE` (13.1),
-  tuned in bot-only matches to about 25–35% of downs ending in a rise (`tools/rise-rate.mjs`, 2026-11-23: 45 matches, first to 50, the three maps and tiers, the same seeds; the brief's first values 0.6 / 30 / 4 rose 19.7%, 1.0 / 30 / 4 22.1%, and 1.5 / 45 / 6 rose 31.4% ± 1.8, recruit 16%, regular 29%, veteran 41%).
+  tuned in bot-only matches to about 25–35% of downs ending in a rise (`tools/rise-rate.mjs`, first to 50, the three maps and tiers; since the grace ends at the downed player's own first shot, 12-match screens: 1.5 / 45 / 6 rose 19.3%, 1.5 / 70 / 6 21.4%, **1.5 / 70 / 9 25.3%** (recruit 19%, regular 24%, veteran 33%), 1.5 / 100 / 10 26.2%; before that rule, 45 matches of 1.5 / 45 / 6 rose 31.4%).
   - **Going down.** In `applyDamage`, damage that takes a standing player to `health <= 0` **drops** it
     instead of killing it when the cause is a gun's body or limb hit or a blast (`dropsOnLethal`: not a
     headshot, not `knife`, not `fall` or `world`). The `hit` goes out first with `fatal: false` and
@@ -6831,7 +6831,7 @@ RESPAWN_DELAY = 4
 RESPAWN_HOLD_MAX = 10
 SPAWN_PROTECTION = 1.5
 CORPSE_LINGER = 10
-RISE = {GRACE: 1.5, DOWN_HEALTH: 45, BLEED_OUT: 6, RISE_HEALTH: 50, RISE_PROTECTION: 0.5}
+RISE = {GRACE: 1.5, DOWN_HEALTH: 70, BLEED_OUT: 9, RISE_HEALTH: 50, RISE_PROTECTION: 0.5}
 KILL_PLANE_MARGIN = 6
 SCORE = {KILL: 100, HEADSHOT: 25, ASSIST: 50, CONFIRM: 100, DENY: 50}
 ASSIST_MIN_DAMAGE = 30

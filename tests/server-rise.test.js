@@ -206,7 +206,8 @@ test('the bleed-out: after RISE.BLEED_OUT on the knees the dropper is credited w
 });
 
 test('a bleed-out after the dropper left credits nobody; a self-inflicted drop bleeds out as a suicide', () => {
-  const h = start({ humans: 3 });
+  // Four humans: the dropper's side keeps a player, so two bleed-outs fit before a forfeit.
+  const h = start({ humans: 4 });
   const { a, b, c } = sides(h);
   hurt(h.match, b, a, 150);
   h.clients[1].send(C2S.LEAVE_ROOM);
