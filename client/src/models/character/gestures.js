@@ -36,7 +36,17 @@ function toward(out, b, k) {
 const Q_MAG = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0));
 /** Chest placard: where a fresh magazine comes from (chest frame). */
 export const POUCH = new THREE.Vector3(-0.08, -0.04, -0.2);
-/** The belt at the left hip: shells, a revolver's speed loader (chest frame). */
+/**
+ * The handgun's reload (the P9), as the first person has it (view/reloadPlans.js `pistol`, mirrored:
+ * the two never share code; tests/characters-animator holds them together): the magazine is let go
+ * at PISTOL_DROP of A, and on empty the slide runs home at A + PISTOL_RACK of D.
+ */
+export const PISTOL_DROP = 0.1;
+export const PISTOL_RACK = 0.35;
+/** The revolver's ejector stroke and its cylinder shut, as shares of A and of D (view/reloadsHand.js cylinderBeats, mirrored). */
+export const CYL_EJECT = 0.56 / 1.9;
+export const CYL_SHUT = 0.31 / 0.7;
+/** The belt at the left hip: shells, a revolver's speed loader, a handgun's magazine (chest frame). */
 export const BELT = new THREE.Vector3(-0.15, -0.3, -0.12);
 /** The shotgun's shells: the front of the belt, left of the buckle (chest frame), a shorter trip to the port than the hip. */
 export const SHELLS = new THREE.Vector3(-0.11, -0.26, -0.19);
@@ -177,6 +187,7 @@ export class Gestures {
     this.reloadHandgun = false;
     this.reloadA = 0.6;
     this.reloadFlagSeen = false;
+    this.dropLatched = false;
     this.shellT = 0;
     // The support hand of a reload, in the chest frame, and how much of it, as of the last frame it
     // ran; `releaseT` (-1: none) is the time since a reload let go of it (RELOAD_RELEASE).
@@ -232,6 +243,9 @@ export class Gestures {
     this.magW = 0;
     this.magHidden = false;
     this.magPos = new THREE.Vector3();
+    /** A handgun's dropped magazine: where it was let go (model space), latched at the drop. */
+    this.dropFrom = new THREE.Vector3();
+    this.dropLatched = false;
     this.partTravel = 0;
     this.showKnife = false;
     this.showGrenade = false;
@@ -449,7 +463,7 @@ export class Gestures {
       const A = Math.max(1e-3, this.reloadA);
       const D = Math.max(1e-3, this.reloadDur - A);
       this.reloadPitch = 0.5 * smooth(ramp(t, 0.05 * A, 0.2 * A)) - 0.35 * smooth(ramp(t, 0.7 * A, 0.85 * A)) - 0.15 * smooth(ramp(t, A, A + 0.7 * D));
-      const shut = A + (0.4 / 0.7) * D;
+      const shut = A + CYL_SHUT * D;
       this.reloadRoll = -0.3 * bump01(ramp(t, shut - 0.08, shut + 0.12), 0.4);
     }
 
@@ -612,6 +626,7 @@ export class Gestures {
         const wz = _a.z;
         if (this.reloadStyle === 'box') this.boxHands(f, w, t, A, D, wx, wy, wz);
         else if (this.reloadStyle === 'cylinder') this.cylinderHands(f, w, t, A, D, wx, wy, wz);
+        else if (this.reloadHandgun && w.parts.mag) this.pistolHands(f, w, t, A, D, wx, wy, wz);
         else this.magHands(f, w, t, A, D, wx, wy, wz);
       }
       // Kept in the chest's frame for a release (advance()): the hand stays with the body, not
@@ -694,6 +709,64 @@ export class Gestures {
   }
 
   /**
+   * A handgun's magazine (the P9): the thumb lets the empty one go at PISTOL_DROP A and it falls
+   * free to the ground (straight down in the body's frame from where the well was, hidden when it
+   * lands), while the support hand goes down to the belt at the left hip for a fresh one, brings
+   * it up under the well and drives it home on A. Empty: up and over to the slide's rear, a short
+   * pull, let go: the slide runs home on its beat (A + PISTOL_RACK D, as the first person and the
+   * sound have it), then back onto the grip.
+   */
+  pistolHands(f, w, t, A, D, wx, wy, wz) {
+    const drop = PISTOL_DROP * A;
+    // The hand: off the grip and down to the belt, a beat there, up under the well, home on A.
+    _b.copy(BELT).applyQuaternion(f.chestQ).add(f.chest);
+    this.leftPos.set(wx, wy - 0.05, wz + 0.02).applyQuaternion(f.Qw).add(f.G);
+    BLEND[0] = smooth(ramp(t, 0.06 * A, 0.38 * A)) * (1 - smooth(ramp(t, 0.5 * A, 0.84 * A)));
+    lerpBy(this.leftPos, _b);
+    _a.set(wx, wy, wz).applyQuaternion(f.Qw).add(f.G);
+    toward(this.leftPos, _a, ramp(t, 0.84 * A, A) ** 2);
+    const action = this.reloadEmpty ? w.parts.slide || w.parts.bolt : null;
+    if (action) {
+      const rack = A + PISTOL_RACK * D;
+      const g = action.userData.grab || GRAB_HANDLE;
+      const rest = w.rest.slide || w.rest.bolt || action.position;
+      const pull = 0.03 * smooth(ramp(t, rack - 0.12 * D, rack - 0.04 * D)) * (1 - cubic(ramp(t, rack - 0.04 * D, rack)));
+      _a.set(rest.x + g[0], rest.y + g[1] + 0.01, rest.z + g[2] + pull).applyQuaternion(f.Qw).add(f.G);
+      BLEND[0] = smooth(ramp(t, A + 0.06 * D, rack - 0.12 * D)) * (1 - smooth(ramp(t, rack + 0.08 * D, A + 0.7 * D)));
+      lerpBy(this.leftPos, _a);
+      this.partTravel = pull;
+    }
+    const back = this.reloadEmpty ? ramp(t, A + 0.6 * D, A + 0.9 * D) : ramp(t, A + 0.1 * D, A + 0.6 * D);
+    this.leftW = cubic(ramp(t, 0, 0.1 * A)) * (1 - cubic(back));
+    const mag = w.parts.mag && w.rest.mag ? w.rest.mag : null;
+    if (!mag) return;
+    if (t >= drop && t < 0.5 * A) {
+      // Falling: from where the magazine sat when it was let go, straight down in the body's frame
+      // (flicked out of the well: it leaves at 1.3 m/s, then gravity).
+      if (!this.dropLatched) {
+        this.dropFrom.copy(mag).applyQuaternion(f.Qw).add(f.G);
+        this.dropLatched = true;
+      }
+      const u = t - drop;
+      _a.copy(this.dropFrom);
+      _a.y -= 1.3 * u + 4.9 * u * u;
+      this.magHidden = _a.y < 0.04;
+      this.magW = 1;
+      // magPos is the offset from the rest place, in the weapon's frame.
+      this.magPos.copy(_a).sub(f.G).applyQuaternion(_q.copy(f.Qw).conjugate()).sub(mag);
+      return;
+    }
+    this.dropLatched = false;
+    // The fresh one rides in the hand from the belt up into the well, seated on A.
+    this.magW = cubic(ramp(t, 0.5 * A, 0.52 * A)) * (1 - cubic(ramp(t, 0.97 * A, A)));
+    this.magHidden = t > drop && t < 0.52 * A;
+    if (this.magW > 0) {
+      _a.copy(this.leftPos).sub(f.G).applyQuaternion(_q.copy(f.Qw).conjugate());
+      this.magPos.set(_a.x - wx, _a.y - wy, _a.z - wz);
+    }
+  }
+
+  /**
    * The belt-fed LMG: the left hand goes high to the feed cover and lifts it, down to the box
    * under the gun and pulls it, away low by the hip for a fresh one, back with it onto the mount
    * on A, up to the tray to lay the belt, onto the cover and slams it shut on the sound's beat;
@@ -753,7 +826,7 @@ export class Gestures {
    * reloadPitch / reloadRoll (advance()).
    */
   cylinderHands(f, w, t, A, D, wx, wy, wz) {
-    const eject = (0.65 / 1.9) * A;
+    const eject = CYL_EJECT * A;
     const p = this.leftPos.set(wx, wy - 0.03, wz);
     // The ejector stroke: up in front of the cylinder, then the palm back along the rod.
     toward(p, _b.set(wx, wy + 0.01, wz - 0.13), smooth(ramp(t, eject - 0.16, eject - 0.06)));

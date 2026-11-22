@@ -11,11 +11,12 @@ import { rayVsPlayer, createPlayerHit } from '../shared/sim/hitboxes.js';
 import { WEAPONS, WEAPON_IDS, meleeParams } from '../shared/weapons.js';
 import { createSoldier } from '../client/src/models/character/soldier.js';
 import { RELOAD_SPLIT_HOLD, DEATH_BLEND } from '../client/src/models/character/animator.js';
-import { WIND_MIN, EVENT_LEAD, Gestures, POUCH, RELOAD_RELEASE } from '../client/src/models/character/gestures.js';
+import { WIND_MIN, EVENT_LEAD, Gestures, POUCH, BELT, RELOAD_RELEASE, PISTOL_DROP, PISTOL_RACK, CYL_EJECT, CYL_SHUT } from '../client/src/models/character/gestures.js';
 import { holdOf } from '../client/src/models/character/holdPoses.js';
 // The audio's beats, for the cross-check only (client modules may not import each other: CONTRACT I4).
 import { reloadTimeline } from '../client/src/audio/mix.js';
 import { cylinderBeats } from '../client/src/view/reloadsHand.js';
+import { reloadPlan } from '../client/src/view/reloads.js';
 import { accentOf } from '../client/src/audio/synth/mech.js';
 import { createKitMaterials } from '../client/src/models/character/kitMaterial.js';
 import { createWeaponRack } from '../client/src/models/character/weaponRack.js';
@@ -1643,11 +1644,50 @@ test('third-person magazine reload: at the well on the insert tick, at the pouch
           if (atMid === null && t >= 0.5 * A - dt / 2) atMid = { p: g.leftPos.clone(), well: wellOf(w) };
         });
         assert.ok(atA.p.distanceTo(atA.well) < 0.03 + tol, `${name}: at the well on the insert tick (${atA.p.distanceTo(atA.well).toFixed(3)} m off)`);
-        const pouch = POUCH.clone().add(CHEST);
-        assert.ok(atMid.p.distanceTo(pouch) < 0.08 + tol, `${name}: at the pouch half way to the insert (${atMid.p.distanceTo(pouch).toFixed(3)} m off)`);
+        // A rifle's magazine comes from the chest pouch, the pistol's from the belt at the hip.
+        const pouch = (def.holdPose === 'pistol' ? BELT : POUCH).clone().add(CHEST);
+        assert.ok(atMid.p.distanceTo(pouch) < 0.08 + tol, `${name}: at the ${def.holdPose === 'pistol' ? 'belt' : 'pouch'} half way to the insert (${atMid.p.distanceTo(pouch).toFixed(3)} m off)`);
         assert.ok(atMid.p.distanceTo(atMid.well) >= 0.15 - tol, `${name}: well away from the gun then`);
       }
     }
+  }
+});
+
+test('third-person P9: the empty magazine drops free to the ground on the first-person beat; the fresh one rides up in the hand', () => {
+  const def = WEAPONS.p9;
+  // The moments mirrored from the first person (gestures.js may not import the view).
+  for (const empty of [false, true]) {
+    const plan = reloadPlan(def, empty);
+    assert.ok(Math.abs(plan.beats.find((b) => b.id === 'mag_out').t - PISTOL_DROP * plan.A) < 1e-9, 'the drop on mag_out');
+    if (empty) assert.ok(Math.abs(plan.beats.find((b) => b.id === 'release').t - (plan.A + PISTOL_RACK * plan.D)) < 1e-9, 'the slide home on release');
+  }
+  const judge = WEAPONS.judge;
+  const cb = cylinderBeats(judge);
+  assert.ok(Math.abs(cb.find((b) => b.id === 'cyl_eject').t - CYL_EJECT * judge.reloadAmmoAt) < 1e-9, 'the ejector on cyl_eject');
+  assert.ok(Math.abs(cb.find((b) => b.id === 'cyl_close').t - (judge.reloadAmmoAt + CYL_SHUT * (judge.reloadTime - judge.reloadAmmoAt))) < 1e-9, 'the shut on cyl_close');
+  for (const empty of [false, true]) {
+    const A = empty ? def.reloadEmptyAmmoAt : def.reloadAmmoAt;
+    const drop = PISTOL_DROP * A;
+    const fall = [];
+    let landed = -1;
+    let inHand = 0;
+    reloadRun(def, empty, DT, (t, g, w) => {
+      // Where the magazine is drawn (model space): its rest place plus the offset, in the weapon's frame (Qw = I here).
+      const at = new THREE.Vector3().copy(g.magPos).multiplyScalar(g.magW).add(w.rest.mag).add(G0);
+      if (t > drop + DT && t < 0.5 * A) {
+        if (!g.magHidden) fall.push({ t, x: at.x, y: at.y, z: at.z });
+        else if (landed < 0) landed = t;
+      }
+      if (t > 0.55 * A && t < 0.95 * A && g.magW > 0.99 && !g.magHidden && at.distanceTo(g.leftPos) < 0.12) inHand++;
+    });
+    const name = empty ? 'empty' : 'tactical';
+    assert.ok(fall.length > 8, `${name}: ${fall.length} frames of fall`);
+    for (let i = 1; i < fall.length; i++) {
+      assert.ok(fall[i].y < fall[i - 1].y, `${name}: it only goes down`);
+      assert.ok(Math.abs(fall[i].x - fall[0].x) < 1e-9 && Math.abs(fall[i].z - fall[0].z) < 1e-9, `${name}: straight down`);
+    }
+    assert.ok(landed > 0 && fall[fall.length - 1].y < 0.3, `${name}: down to the ground (${fall[fall.length - 1].y.toFixed(2)} m), then hidden`);
+    assert.ok(inHand > 10, `${name}: the fresh one in the hand on its way up (${inHand} frames)`);
   }
 });
 

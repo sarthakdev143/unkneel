@@ -17,6 +17,8 @@ import { createViewmodel } from '../client/src/view/index.js';
 import { createDriver, SCRIPTS } from '../client/src/view/dev/driver.js';
 import { createWeaponRig } from '../client/src/view/weaponRig.js';
 import { BULWARK_HINGE, BULWARK_OPEN } from '../client/src/view/tuning.js';
+import { reloadPlan } from '../client/src/view/reloads.js';
+import { cylinderTimes, LOADER_FALL } from '../client/src/view/reloadsHand.js';
 import { frame, frameMul } from '../client/src/view/mathx.js';
 import { CAMO_WARMUP } from '../shared/progression.js';
 import { createMaterials } from '../client/src/materials/index.js';
@@ -752,6 +754,108 @@ test('the revolver reload throws its empties and leaves the chambers empty until
   });
   assert.ok(flying.length > 10, 'the empties were in the air');
   assert.ok(flying[0] > 0.5 && flying[flying.length - 1] < 1.4, `in the air from ${flying[0].toFixed(2)} s to ${flying[flying.length - 1].toFixed(2)} s`);
+  vm.dispose();
+});
+
+test('the P9 drops its magazine: the gun\'s own mag part falls clear and is hidden, the fresh one shows only after; nothing is built for it, reload after reload', { skip }, async () => {
+  const real = await realModels();
+  for (const script of ['reload', 'reload_empty']) {
+    const { driver, vm, rig } = stage('p9', script, real);
+    const model = () => rig.children.find((c) => c.name === 'viewmodel-weapon:p9');
+    const meshes = () => {
+      let n = 0;
+      rig.traverse((o) => (n += o.isMesh ? 1 : 0));
+      return n;
+    };
+    const p = new THREE.Vector3();
+    let start = -1;
+    let built = -1;
+    let mag = null;
+    const fall = [];
+    let rounds = null;
+    let shownAgain = -1;
+    driver.stepTo(WEAPONS.p9.reloadEmptyTime + 0.4, (dt, fr) => {
+      vm.update(dt, fr);
+      const st = driver.state;
+      if (start < 0 && st.reloadPhase === RELOAD.MAG) start = driver.time;
+      if (start < 0) return;
+      const m = model();
+      if (!mag) {
+        mag = m.userData.parts.mag;
+        built = meshes();
+      }
+      assert.equal(m.userData.parts.mag, mag, 'the same magazine part');
+      const plan = reloadPlan(WEAPONS.p9, st.reloadEmpty);
+      const t = st.reloadTimer;
+      if (t > plan.fall + 0.01 && t < plan.fallEnd - 0.01) {
+        assert.ok(mag.visible, `${script}: falling, drawn (${t.toFixed(3)} s)`);
+        mag.getWorldPosition(p);
+        fall.push(p.y);
+        const brass = mag.children.filter((c) => c.isMesh && c.name.includes('brass'));
+        if (brass.length) rounds = brass.some((c) => c.visible);
+      }
+      if (t > plan.fallEnd + 0.01 && t < plan.magHidden[1] - 0.01) assert.equal(mag.visible, false, `${script}: hidden once it has fallen (${t.toFixed(3)} s)`);
+      if (shownAgain < 0 && t >= plan.magHidden[1] && mag.visible) shownAgain = t;
+      assert.equal(meshes(), built, `${script}: no mesh made for the drop`);
+    });
+    assert.ok(fall.length > 6, `${script}: ${fall.length} frames of fall`);
+    for (let i = 1; i < fall.length; i++) assert.ok(fall[i] < fall[i - 1], `${script}: it only goes down`);
+    assert.ok(fall[0] - fall[fall.length - 1] > 0.2, `${script}: it fell ${(fall[0] - fall[fall.length - 1]).toFixed(2)} m`);
+    assert.equal(rounds, script === 'reload', `${script}: the dropped magazine ${script === 'reload' ? 'still has' : 'has no'} rounds`);
+    assert.ok(shownAgain > 0, `${script}: the fresh one comes`);
+    vm.dispose();
+  }
+  // Ten reloads in a row: the rig holds as many meshes as after the first.
+  const { driver, vm, rig } = stage('p9', 'reload_empty', real);
+  const count = () => {
+    let n = 0;
+    rig.traverse((o) => (n += o.isMesh ? 1 : 0));
+    return n;
+  };
+  driver.stepTo(2.2, (dt, fr) => vm.update(dt, fr));
+  const after = count();
+  for (let i = 0; i < 9; i++) {
+    driver.restart();
+    driver.stepTo(2.2, (dt, fr) => vm.update(dt, fr));
+  }
+  assert.equal(count(), after, 'nothing piles up');
+  vm.dispose();
+  assert.equal(rig.parent, null, 'dispose takes the rig away');
+});
+
+test('the Judge lets its empty speed loader go: the same prop falls free from the hand and is hidden, before the end', { skip }, () => {
+  const { driver, vm, rig } = stage('judge', 'reload');
+  const def = WEAPONS.judge;
+  const times = cylinderTimes(def);
+  const loaders = () => rig.children.filter((c) => c.name === 'prop:speedloader_44');
+  const hand = new THREE.Vector3();
+  let start = -1;
+  let first = null;
+  const away = [];
+  const ys = [];
+  driver.stepTo(3, (dt, fr) => {
+    vm.update(dt, fr);
+    const st = driver.state;
+    if (start < 0 && st.reloadPhase === RELOAD.MAG) start = driver.time;
+    if (start < 0 || st.reloadPhase !== RELOAD.MAG) return;
+    const t = st.reloadTimer;
+    const [loader, ...more] = loaders();
+    assert.equal(more.length, 0, 'one loader prop');
+    if (!loader) return;
+    if (!first) first = loader;
+    assert.equal(loader, first, 'always the same prop');
+    if (t > times.loaderDrop + 0.03 && t < times.loaderDrop + LOADER_FALL - 0.01) {
+      assert.ok(loader.visible, `falling, drawn (${t.toFixed(3)} s)`);
+      rig.getObjectByName('arm1:2').getWorldPosition(hand);
+      away.push(loader.position.distanceTo(hand));
+      ys.push(loader.position.y);
+    }
+    if (t > times.loaderDrop + LOADER_FALL + 0.01) assert.equal(loader.visible, false, `gone after its fall (${t.toFixed(3)} s)`);
+    if (t > times.eject && t < times.loaderShown - 0.01) assert.equal(loader.visible, false, `not shown while the empties fly (${t.toFixed(3)} s)`);
+  });
+  assert.ok(ys.length > 6, `${ys.length} frames of fall`);
+  for (let i = 1; i < ys.length; i++) assert.ok(ys[i] < ys[i - 1], 'it only goes down');
+  assert.ok(away[away.length - 1] > away[0] + 0.05, 'it leaves the hand');
   vm.dispose();
 });
 

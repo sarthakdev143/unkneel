@@ -5334,7 +5334,15 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   reloading soldier and no more shadow casters (the loose magazine casts no shadow). A weapon
   switch, a death and a reset go back to the whole model. The revolver and the shotgun have no
   `mag`: they read at range through the muzzle-up posture with the speed loader, and the hand
-  loop from the front of the belt to the loading port.
+  loop from the front of the belt to the loading port. A handgun (the P9, `pistolHands`) lets its
+  magazine go on the first person's drop beat (`PISTOL_DROP` of A): it falls free, straight down in
+  the body's frame from where the well was (out at 1.3 m/s, then gravity) and is hidden when it
+  reaches the ground, while the support hand goes down to the belt at the hip and comes back with
+  the fresh one, seated on A; empty, the hand goes up to the slide's rear and racks it, the slide
+  home on `A + PISTOL_RACK D`. The revolver's ejector stroke and its flick shut are on
+  `CYL_EJECT` A and `A + CYL_SHUT D`. These moments are copies of the view's (the two never share
+  code), held together by tests/characters-animator. Nothing on the wire: the `reload` event's
+  `empty` and `PFLAG.RELOADING` drive it all, as before.
 - **What is held follows `weaponId`, always** (`setWeapon`): a gun, the knife, or nothing, never
   what the soldier held before. A soldier on screen swaps it the frame the view's `weaponId`
   changes; a soldier built for a knife holder holds the knife; a soldier reused from the pool
