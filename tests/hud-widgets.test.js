@@ -700,12 +700,16 @@ test('killfeed: every cause renders, six rows at most, lines expire, joins and l
   h.ok();
 });
 
-test('RISE: the killfeed says dropped, finished, bled out and UNKNEELED in words; a drop names its victim but scores nothing', opts, () => {
+test('RISE: the killfeed says dropped, finished, bled out and UNKNEELED in words; a drop names its victim but scores nothing', opts, async () => {
   const h = harness();
+  // Its HUD is a chunk of its own, loaded with the first Rise match.
+  h.game.match.mode = 'rise';
+  h.hud.onMatchStart(h.game.match, mapDef);
+  await h.hud.loadRise();
   const rows = () => h.el('hud-feed').querySelectorAll('.hud-feed__row').filter((r) => !r.classList.contains('is-free'));
   const box = () => h.dom.byClass(rows().at(-1), 'hud-feed__box');
   h.emit(EV.PLAYER_DOWNED, { playerId: 4, local: false, byId: 1, cause: 'kr7', until: 0, ms: 4000, name: 'Marlow', byName: 'Vasquez', relation: 'hostile', byRelation: 'self', x: 0, y: 0, z: 0 });
-  h.emit(EV.SCORE_POPUP, { points: 0, label: 'DROPPED', medals: [] });
+  h.emit(EV.SCORE_POPUP, { points: 0, label: 'Dropped Marlow', medals: [] });
   h.frames(1);
   assert.equal(h.dom.textOf(rows().at(-1)), 'Vasquez dropped Marlow');
   assert.ok(box().classList.contains('is-drop'), 'a drop is the quiet line');
@@ -730,10 +734,16 @@ test('RISE: the killfeed says dropped, finished, bled out and UNKNEELED in words
   h.ok();
 });
 
-test('RISE: on the knees a gold arc runs out round the aim point; the first down says how to rise, once; a rise stamps UNKNEELED', opts, () => {
+test('RISE: on the knees a gold arc runs out round the aim point; the first down says how to rise, once; a rise stamps UNKNEELED', opts, async () => {
   try {
     globalThis.localStorage = { store: {}, getItem(k) { return this.store[k] ?? null; }, setItem(k, v) { this.store[k] = String(v); } };
     const h = harness();
+    assert.equal(h.root.querySelectorAll('.hud-rise').length, 0, 'not in Team Deathmatch: the Rise HUD is not even loaded');
+    h.game.match.mode = 'rise';
+    // A Rise match's start loads it by itself.
+    h.hud.onMatchStart(h.game.match, mapDef);
+    for (let i = 0; i < 50 && h.root.querySelectorAll('.hud-rise').length === 0; i++) await new Promise((r) => setTimeout(r, 20));
+    assert.equal(h.root.querySelectorAll('.hud-rise').length, 1, 'the Rise HUD is in');
     const ring = h.el('hud-rise__ring');
     const arc = h.dom.byClass(ring, 'hud-rise__arc');
     assert.equal(ring.classList.contains('is-on'), false, 'standing: no arc');

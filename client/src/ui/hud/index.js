@@ -10,7 +10,6 @@ import './hudStatus.css';
 import './hudPanels.css';
 import './hudBoard.css';
 import './hudTouch.css';
-import './hudRise.css';
 import { EV } from '../../../../shared/events.js';
 import { PHASE, TEAM, KNIFE_SLOT } from '../../../../shared/constants.js';
 import { WEAPONS, MELEE } from '../../../../shared/weapons.js';
@@ -38,7 +37,6 @@ import { createScoreboard } from './scoreboard.js';
 import { createProgressToast } from './progressToast.js';
 import { createControlsCard } from './controlsCard.js';
 import { createGuidePrompt } from './guide.js';
-import { createRise } from './rise.js';
 import { registerHudCommands } from './commands.js';
 import { createTouchControls } from '../../input/touchControls.js';
 
@@ -76,6 +74,15 @@ export function createHud() {
   /** @type {Array<{name: string, widget: any, failedAt: number}>} */
   const widgets = [];
   const named = {};
+  /** RISE (6.4): its HUD is a chunk of its own, loaded with the first Rise match (never on the first screen). */
+  let riseLoad = null;
+  function loadRise() {
+    riseLoad ||= import('./rise.js').then(
+      (m) => add('rise', (h) => m.createRise(h, named.feed)),
+      (err) => ctx.debug?.reportError('hud.rise', err),
+    );
+    return riseLoad;
+  }
 
   /** The per-frame sample: filled once in update(), read by every widget. */
   const S = {
@@ -285,7 +292,6 @@ export function createHud() {
       add('progressToast', createProgressToast);
       add('controlsCard', createControlsCard);
       add('guide', createGuidePrompt);
-      add('rise', createRise);
       add('touchControls', createTouchControls);
 
       hud.on(EV.RESIZE, () => {
@@ -348,7 +354,8 @@ export function createHud() {
       registerHudCommands(hud, named);
       if (ctx.params?.nohud) allowed = false;
     },
-    onMatchStart() {
+    onMatchStart(match) {
+      if (match && match.mode === 'rise') loadRise();
       engaged = false;
       setBehind(false);
       resetAll();
@@ -361,6 +368,8 @@ export function createHud() {
       named.chat?.close();
       resetAll();
     },
+    /** Private (tests, dev): the Rise HUD, loaded now; resolves once it is in. */
+    loadRise,
     setVisible(visible) {
       allowed = !!visible;
     },

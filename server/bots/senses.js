@@ -12,7 +12,7 @@ import { eyeHeight } from '../../shared/pose.js';
 
 const MAX_ID = 256;
 /** RISE: a downed enemy nearer than this (metres) is the target to finish... */
-const FINISH_REACH = 30;
+export const FINISH_REACH = 30;
 /** ...ahead of anyone up to this much nearer (and of whoever is shooting at the bot). */
 const FINISH_PULL = 25;
 /**

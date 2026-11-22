@@ -1,5 +1,6 @@
 // RISE on the HUD (CONTRACT 6.4, 9.13 "Rise"): what the local player sees on its knees and when it
-// gets up.
+// gets up, and RISE's killfeed lines. A chunk of its own: index.js loads it with the first Rise match
+// (loadRise), so nothing of it is on the first screen.
 // - On the knees: a thin arc round the aim point, the time left before the bleed-out, emptying
 //   clockwise (game.getDownInfo(): server ms). It is written only when it has moved a step.
 // - The first time this browser goes down: one line under it, "Down, not out. Get a kill to rise."
@@ -7,8 +8,10 @@
 // The grey, the vignette and the heartbeat are fx's and audio's (they read LocalView.downed); the
 // drop of the camera is the game's own (localPlayer.js).
 
+import './hudRise.css';
 import { EV } from '../../../../shared/events.js';
 import { h, svg, flag, pulse } from './util.js';
+import { GLYPHS } from './glyphs.js';
 
 /** The ring: radius and stroke in px at the 1366 x 768 scale (times --hud-px in CSS). */
 const RING_R = 30;
@@ -39,7 +42,59 @@ function markHintSeen() {
   }
 }
 
-export function createRise(hud) {
+const TONE = { self: 'is-self', friendly: 'is-friendly', hostile: 'is-hostile' };
+/** RISE's killfeed words: "A dropped B" (quiet), "A finished B", "B bled out", "B UNKNEELED" (gold). */
+export const FEED_VERBS = Object.freeze({ drop: 'dropped', finish: 'finished', bleed: 'bled out', rise: 'UNKNEELED' });
+
+/**
+ * RISE's lines in the killfeed (feed.js): a drop and a rise are rows of their own; a finish and a
+ * bleed-out rewrite the elimination's row (EV.KILL `finished`, `bleed`).
+ * @param {any} hud @param {any} feed the feed widget (push, decorate)
+ */
+function feedLines(hud, feed) {
+  feed.decorate = (item, p) => {
+    if (p.bleed) {
+      item.verb = FEED_VERBS.bleed;
+      item.kind = 'is-finish';
+      item.killer = p.victimName;
+      item.killerTone = item.victimTone;
+      item.victim = '';
+    } else if (p.finished && item.killer) {
+      item.verb = FEED_VERBS.finish;
+      item.kind = 'is-finish';
+    }
+  };
+  hud.on(EV.PLAYER_DOWNED, (p) =>
+    feed.push((item) => {
+      item.note = '';
+      item.verb = FEED_VERBS.drop;
+      item.kind = 'is-drop';
+      item.killer = !p.byId || p.byId === p.playerId ? '' : p.byName;
+      item.killerTone = TONE[p.byRelation] || '';
+      item.victim = p.name;
+      item.victimTone = TONE[p.relation] || '';
+      item.cause = GLYPHS[p.cause] ? p.cause : 'world';
+      item.headshot = false;
+    }),
+  );
+  hud.on(EV.PLAYER_ROSE, (p) =>
+    feed.push((item) => {
+      item.note = '';
+      item.verb = FEED_VERBS.rise;
+      item.kind = 'is-rise';
+      item.killer = p.name;
+      item.killerTone = TONE[p.relation] || '';
+      item.victim = '';
+      item.victimTone = '';
+      item.cause = 'world';
+      item.headshot = false;
+    }),
+  );
+}
+
+/** @param {any} hud @param {any} [feed] the feed widget, for RISE's killfeed lines */
+export function createRise(hud, feed) {
+  if (feed) feedLines(hud, feed);
   const el = h('div', 'hud-rise', hud.fade);
 
   // ---- the down timer ---------------------------------------------------------------------------

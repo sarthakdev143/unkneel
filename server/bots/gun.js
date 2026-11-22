@@ -17,10 +17,8 @@ import { getRole } from './skill.js';
 const TARGET_RADIUS = 0.27;
 /** The weapon's own spread may be this many target radii before the bot stops trusting it. */
 const SPREAD_TOLERANCE = 2.6;
-/** RISE: a downed bot fires its sidearm out to this many times its usual range (nothing to lose). */
-const DOWNED_REACH = 2;
 /** RISE: a downed bot's taps come this much closer together (never under the gun's own interval). */
-const DOWNED_TAP = 0.6;
+export const DOWNED_TAP = 0.6;
 
 /** Why the trigger stayed up on a fight tick (Gun.why; read by the dev harness). */
 export const WHY = Object.freeze({ FIRED: 0, NO_SIGHT: 1, PROTECTED: 2, BUSY: 3, RELOADING: 4, EMPTY: 5, RANGE: 6, UNSTEADY: 7, AIMING: 8, CADENCE: 9 });
@@ -145,9 +143,7 @@ export class Gun {
       return 0;
     }
     const role = getRole(def.id);
-    // On the knees (RISE) there is nothing to lose: the sidearm reaches for whatever is in sight,
-    // well past the range a standing bot would trust it at.
-    const far = me.downed ? role.far * DOWNED_REACH : role.far;
+    const far = role.far;
 
     if (!busy && !reloading && dist >= role.adsFrom) buttons |= BUTTON.ADS;
 

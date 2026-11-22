@@ -64,7 +64,7 @@ export function createSession(g) {
     g.smokes = [];
     g.sweeps = [];
     g.deathInfo = null;
-    g.downInfo = null;
+    g.rise?.clear();
     g.localDead = false;
     g.localSpawned = false;
     g.spawnPending = false;
@@ -306,8 +306,8 @@ export function createSession(g) {
     });
     on(EV.UI_QUICK_PLAY, (p) => {
       saveName(p.name);
-      // Home's RISE · NEW MODE asks for the Rise pool (4.2); PLAY sends no mode.
-      request(C2S.QUICK_PLAY, p.mode === 'rise' ? { name: p.name, loadout: g.getLoadout(), mode: 'rise' } : { name: p.name, loadout: g.getLoadout() });
+      // RISE · NEW MODE asks for the Rise pool (4.2).
+      request(C2S.QUICK_PLAY, { name: p.name, loadout: g.getLoadout(), mode: p.mode });
     });
     // Home's Cancel while a Quick Play is being answered: leave whatever room it lands in, unseen.
     on(EV.UI_CANCEL_QUICK_PLAY, () => {

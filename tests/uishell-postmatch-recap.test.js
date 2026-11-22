@@ -42,6 +42,14 @@ const resultOf = (rows = ROWS, o = {}) => ({ matchId: 7, mode: 'tdm', mapId: 'dr
 
 // ------------------------------------------------------------- the model ---
 
+test('recap stats: a Rise match adds your rises and finishes after the kills; other modes never show them', opts, () => {
+  const { recapStats } = mod.recap;
+  const rows = ROWS.map((r) => ({ ...r, rises: r.id === 1 ? 4 : 0, finishes: r.id === 1 ? 7 : 1 }));
+  const rise = recapStats(resultOf(rows, { mode: 'rise' }), 1);
+  assert.deepEqual(rise.slice(0, 3).map((x) => [x.key, x.label, x.text]), [['kills', 'Kills', '27'], ['rises', 'Rises', '4'], ['finishes', 'Finishes', '7']]);
+  assert.equal(recapStats(resultOf(rows), 1).some((x) => x.key === 'rises' || x.key === 'finishes'), false, 'Team Deathmatch: neither');
+});
+
 test('recap stats: your kills, assists, headshots, longest streak and accuracy, all from your own result row', opts, () => {
   const { recapStats } = mod.recap;
   const stats = recapStats(resultOf(), 1);

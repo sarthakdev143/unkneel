@@ -22,10 +22,14 @@ import { settleInCover, popUp } from './roam.js';
 import { seekCover, pumpCover } from './cover.js';
 import { considerGrenade } from './grenade.js';
 import { canStep } from './motion.js';
+// RISE: a downed enemy past its grace within FINISH_REACH is finished first: a hurt bot does not turn
+// its back on it to run for cover, nor start a search for cover, until it is done.
+import { FINISH_REACH } from './senses.js';
 
 const STYLE = Object.freeze({ STRAFE: 0, ADVANCE: 1, BACKOFF: 2, STAND: 3 });
 /** Cover nearer than this is backed into, guns still on the enemy; further off, it is run for. */
 const FLEE_MIN = 3.5;
+
 
 /** The enemy as the bot knows it this tick: the real thing while in sight, the memory of it otherwise. */
 const _seen = { id: 0, x: 0, y: 0, z: 0, vx: 0, vz: 0, crouchT: 0, yaw: 0, lean: 0, protected: false };
@@ -44,6 +48,25 @@ export function aimZone(mask, wantHead) {
   if (head && (wantHead || !chest)) return ZONE.HEAD;
   if (chest) return ZONE.TORSO;
   return (mask & (1 << ZONE.LIMB)) !== 0 ? ZONE.LIMB : ZONE.TORSO;
+}
+
+/**
+ * RISE: is this target a downed enemy, past its grace, within FINISH_REACH? Then it is finished first.
+ * @param {{x:number, z:number}} me @param {{x:number, z:number, downed:boolean, protected:boolean}} target
+ */
+export function isFinish(me, target) {
+  const dx = target.x - me.x;
+  const dz = target.z - me.z;
+  return target.downed === true && !target.protected && dx * dx + dz * dz < FINISH_REACH * FINISH_REACH;
+}
+
+/**
+ * Hurt, with a cover errand under way and this enemy the one being fought: turn and run for the
+ * cover. Never on the knees (RISE: nothing moves), and never off a finish (isFinish).
+ */
+export function runsForCover(bot, me, target) {
+  if (me.downed || isFinish(me, target)) return false;
+  return bot.errand === ERRAND.COVER && bot.coverWhy === COVER.HURT && !bot.holding && target.id === bot.fightId;
 }
 
 /** The nearest noticed enemy other than `exceptId`, or 0. */
@@ -155,8 +178,9 @@ export function fight(bot, me, target, now, dt) {
   const mask = senses.focusSeen >= 0 && senses.focusId === id ? senses.focusMask : api.sightMask(bot.id, id);
   const sees = mask !== 0;
 
-  // Hurt, with cover some way off: no more trading shots, turn and run for it.
-  if (!me.downed && bot.errand === ERRAND.COVER && bot.coverWhy === COVER.HURT && !bot.holding && id === bot.fightId && flee(bot, me, now, dt)) {
+  const finishing = isFinish(me, target);
+  // Hurt, with cover some way off: no more trading shots, turn and run for it (never off a finish).
+  if (runsForCover(bot, me, target) && flee(bot, me, now, dt)) {
     if (sees) bot.lostAt = now;
     return;
   }
@@ -223,7 +247,7 @@ export function fight(bot, me, target, now, dt) {
   if (me.downed) return;
 
   // ---- breaking off -------------------------------------------------------
-  considerCover(bot, me, seen, dist, now);
+  if (!finishing) considerCover(bot, me, seen, dist, now);
   pumpCover(bot, me, now);
   if (bot.errand === ERRAND.COVER) {
     // Fall back along the route, still shooting at whatever it can see.

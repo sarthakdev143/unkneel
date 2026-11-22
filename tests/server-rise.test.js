@@ -5,11 +5,11 @@
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHarness } from '../server/testkit.js';
-import { applyDamage } from '../server/combat.js';
+import { applyDamage, resolveShot } from '../server/combat.js';
 import { initMaps } from '../shared/maps/index.js';
 import {
   PHASE, TEAM, HEALTH_MAX, PREROUND_MS, SPAWN_PROTECTION, RISE, ZONE, PFLAG, BUTTON, DT, MODE_IDS, MODE_NAMES, isTeamMode,
-  DEFAULT_SCORE_LIMIT, KNIFE_SLOT, REGEN_DELAY, TICK_MS,
+  DEFAULT_SCORE_LIMIT, KNIFE_SLOT, REGEN_DELAY, TICK_MS, HIT_KIND,
 } from '../shared/constants.js';
 import { applyRoomSettings, defaultRoomSettings, EVENT_CODES, packPlayerState, unpackPlayerState, C2S } from '../shared/protocol.js';
 import { stepPlayer, createSimOut, createInputCmd, createPlayerState, resetForSpawn, playerFlags, downPlayerState, risePlayerState } from '../shared/sim/playerSim.js';
@@ -448,4 +448,81 @@ test('Quick Play pools: RISE seats only in Rise matches, PLAY never does; PLAY A
   const bad = mk();
   manager.handle(bad, { t: C2S.QUICK_PLAY, name: 'Bad', mode: 'gungame' });
   assert.notEqual(manager.get(bad.roomCode)?.settings.mode, 'rise');
+});
+
+test('the grace: a downed body is no target, bullets pass it; after the grace a shot hits it', () => {
+  const h = start();
+  const { a, b } = sides(h);
+  const plantAt = (p, x, z) => Object.assign(p.state, { x, y: 0, z, vx: 0, vy: 0, vz: 0, onGround: true });
+  plantAt(a, -16, -6);
+  plantAt(b, -10, -6);
+  h.tick();
+  h.tick();
+  hurt(h.match, a, b, 150);
+  assert.equal(b.state.downed, true);
+  const shoot = (h0) => {
+    const s = a.state;
+    const ox = s.x;
+    const oy = s.y + 1.62;
+    const oz = s.z;
+    const dx = b.state.x - ox;
+    const dz = b.state.z - oz;
+    const dy = b.state.y + h0 - oy;
+    const shot = { weapon: 'kr7', weaponIndex: 0, seq: 1, seed: 7, ox, oy, oz, yaw: Math.atan2(-dx, -dz), pitch: Math.atan2(dy, Math.hypot(dx, dz)), spread: 0, pellets: 1, burstIndex: 0, subTick: 0 };
+    const at = h.match.events.length;
+    resolveShot(h.match, a, shot, h.match.time);
+    return h.match.events.slice(at);
+  };
+  const inGrace = shoot(1.2);
+  assert.deepEqual(types(inGrace), ['fire'], 'no hit in the grace');
+  assert.notEqual(inGrace[0].ends[3], HIT_KIND.PLAYER, 'the bullet passes the body');
+  assert.equal(b.state.health, RISE.DOWN_HEALTH);
+  wait(h, RISE.GRACE + 0.1);
+  plantAt(a, -16, -6);
+  plantAt(b, -10, -6);
+  h.tick();
+  const after = shoot(0.7);
+  assert.ok(types(after).includes('hit'), 'after the grace the kneeling body is hit');
+});
+
+test('Quick Play pools: PLAY AGAIN on a Rise summary finds another Rise match, never a PLAY one; the guided first match stays PLAY\'s', () => {
+  const h = createHarness({ humans: 1, settings: { mode: 'tdm', isPublic: true, botCount: 0 } });
+  h.run(0.1);
+  const manager = h.manager;
+  let n = 0;
+  const mk = (skill = null) => {
+    n++;
+    const conn = { id: 950 + n, ip: `10.1.0.${n}`, name: '', roomCode: null, playerId: 0, rtt: 10, frames: [], errors: [], closed: 0, identity: null, sessionProfileId: 0, skill,
+      send(s) { conn.frames.push(s); }, sendMsg() {}, error(code, message) { conn.errors.push({ code, message }); }, close() {} };
+    return conn;
+  };
+  // A Rise match, played to its end.
+  const r1 = mk();
+  manager.handle(r1, { t: C2S.QUICK_PLAY, name: 'Riser', mode: 'rise' });
+  const roomA = manager.get(r1.roomCode);
+  assert.equal(roomA.settings.mode, 'rise');
+  // Another Rise match under way, and PLAY's public room (the harness's) open too.
+  const r3 = mk();
+  manager.handle(r1, { t: C2S.LOADED });
+  h.run(PREROUND_MS / 1000 + 0.5);
+  assert.equal(roomA.match.phase, PHASE.LIVE);
+  roomA.match.teamScores[0] = 1000;
+  for (let i = 0; i < 6; i++) h.tick();
+  assert.ok(!roomA.openMatch(), 'room A is on its summary');
+  manager.handle(r3, { t: C2S.QUICK_PLAY, name: 'Riser Three', mode: 'rise' });
+  const roomB = manager.get(r3.roomCode);
+  assert.ok(roomB && roomB !== roomA && roomB.settings.mode === 'rise', 'a second Rise room');
+  manager.handle(r1, { t: C2S.PLAY_AGAIN, name: 'Riser' });
+  assert.equal(r1.roomCode, roomB.code, 'PLAY AGAIN from a Rise summary: the other Rise match');
+  // A newcomer: PLAY is the guided Team Deathmatch; RISE is an ordinary Rise Quick Play.
+  const fresh = mk({ matches: 0, rating: 1000 });
+  manager.handle(fresh, { t: C2S.QUICK_PLAY, name: 'Newcomer', mode: 'rise' });
+  const rr = manager.get(fresh.roomCode);
+  assert.equal(rr.settings.mode, 'rise');
+  assert.equal(!!rr.match.guided, false, 'never a guided Rise');
+  const fresh2 = mk({ matches: 0, rating: 1000 });
+  manager.handle(fresh2, { t: C2S.QUICK_PLAY, name: 'Newcomer Two' });
+  const gr = manager.get(fresh2.roomCode);
+  assert.equal(gr.settings.mode, 'tdm');
+  assert.equal(!!gr.match.guided, true, 'PLAY: the guided first match');
 });

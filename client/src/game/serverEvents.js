@@ -63,8 +63,10 @@ export function createServerEvents(g) {
   const pDamaged = { attackerId: 0, damage: 0, health: 0, cause: '', zone: 0, sx: 0, sy: 0, sz: 0 };
   const pMiss = { x: 0, y: 0, z: 0, distance: 0, weaponId: '', shooterId: 0, ix: 0, iy: 0, iz: 0, impact: false };
   const relation = (id) => (id === g.you ? 'self' : g.isEnemy(id) ? 'hostile' : 'friendly');
-  /** RISE: victim id -> bleed, from a `finish` until the `kill` right behind it (one killfeed line). */
-  const finishes = new Map();
+  // RISE (6.4): its events are game/rise.js's, a chunk loaded with the first Rise match (g.rise).
+  g.events.on(EV.MATCH_INCOMING, (p) => {
+    if (p?.match?.mode === 'rise' && !g.riseLoad) g.riseLoad = import('./rise.js').then((m) => (g.rise = m.createRiseGame(g)));
+  });
   /** The live tag list on the match. Tag events keep it current, including while loading. */
   const tagList = () => {
     const match = g.match;
@@ -186,15 +188,14 @@ export function createServerEvents(g) {
             killerHp: ev.killerHp, respawnAt: ev.time + RESPAWN_DELAY * 1000,
           };
         }
-        if (local) g.downInfo = null;
-        const finished = finishes.has(ev.victim);
-        const bleed = finished && finishes.get(ev.victim) === true;
-        finishes.delete(ev.victim);
+        // RISE: a finish (1) or a bleed-out (2) of a downed player, from the `finish` just before.
+        const fin = g.rise ? g.rise.takeFinish(ev.victim) : 0;
+        if (local) g.rise?.clear();
         if (!emit) return;
         bus.emit(EV.KILL, {
           killerId: ev.killer, victimId: ev.victim, cause, headshot: ev.headshot, assists: ev.assists, distance: ev.dist, medals: ev.medals,
           streak: ev.streak, killerName: g.getPlayerName(ev.killer), victimName: g.getPlayerName(ev.victim),
-          killerRelation: relation(ev.killer), victimRelation: relation(ev.victim), finished, bleed,
+          killerRelation: relation(ev.killer), victimRelation: relation(ev.victim), finished: fin > 0, bleed: fin === 2,
         });
         bus.emit(EV.PLAYER_DIED, { playerId: ev.victim, local, killerId: ev.killer, cause, headshot: ev.headshot, x: ev.x, y: ev.y, z: ev.z, dx: ev.dx, dz: ev.dz });
         if (local) {
@@ -203,43 +204,10 @@ export function createServerEvents(g) {
         }
         if (ev.killer === you && !local) {
           const ids = medalIds(ev.medals);
-          bus.emit(EV.SCORE_POPUP, { points: ev.score, label: ev.headshot ? 'HEADSHOT' : finished ? 'FINISH' : 'KILL', medals: ids });
+          bus.emit(EV.SCORE_POPUP, { points: ev.score, label: ev.headshot ? 'HEADSHOT' : 'KILL', medals: ids });
           for (const id of ids) bus.emit(EV.MEDAL, { id, name: MEDAL_NAMES[id] || id.toUpperCase() });
         }
         if (ev.assists.includes(you)) bus.emit(EV.SCORE_POPUP, { points: SCORE.ASSIST, label: 'ASSIST', medals: [] });
-        return;
-      }
-      case 'down': {
-        // RISE: lethal damage dropped a player to its knees (6.4). Its pose follows PFLAG.DOWNED.
-        const local = ev.id === you;
-        if (local) {
-          g.downInfo = { at: ev.time, until: ev.time + ev.ms, byId: ev.by, byName: g.getPlayerName(ev.by) };
-          // The sidearm is in the hands: the primary is what comes back up after a rise.
-          ctx.input?.resetSlots();
-        }
-        if (!emit) return;
-        const at = local ? g.local.view : g.getRemoteView(ev.id);
-        bus.emit(EV.PLAYER_DOWNED, {
-          playerId: ev.id, local, byId: ev.by, cause: CAUSE_IDS[ev.cause] || 'world', until: ev.time + ev.ms, ms: ev.ms,
-          x: at ? at.x : 0, y: at ? at.y - (local ? 1 : 0) : 0, z: at ? at.z : 0,
-          name: g.getPlayerName(ev.id), byName: g.getPlayerName(ev.by), relation: relation(ev.id), byRelation: relation(ev.by),
-        });
-        if (ev.by === you && !local) bus.emit(EV.SCORE_POPUP, { points: 0, label: 'DROPPED', medals: [] });
-        return;
-      }
-      case 'finish':
-        // The `kill` right behind it carries the elimination; this only says how it came about.
-        finishes.set(ev.id, ev.bleed === true);
-        return;
-      case 'rise': {
-        const local = ev.id === you;
-        if (local) {
-          g.downInfo = null;
-          // On the feet with the primary in the hands (the server drew it): a slot pressed on the knees is forgotten.
-          ctx.input?.resetSlots();
-        }
-        if (!emit) return;
-        bus.emit(EV.PLAYER_ROSE, { playerId: ev.id, local, byId: ev.by, hp: ev.hp, name: g.getPlayerName(ev.id), relation: relation(ev.id) });
         return;
       }
       case 'spawn': {
@@ -249,7 +217,6 @@ export function createServerEvents(g) {
           g.localDead = false;
           g.localSpawned = true;
           g.deathInfo = null;
-          g.downInfo = null;
           ctx.input?.resetSlots();
           // A spawn of a living player is a pre-round re-equip: the view stays put.
           if (wasDead) g.local.setAngles(ev.yaw, 0);
@@ -355,6 +322,7 @@ export function createServerEvents(g) {
         return;
       }
       default:
+        g.rise?.handle(ev, snap, emit);
     }
   }
 

@@ -523,7 +523,8 @@ test('menu: PLAY first, then the grid, then the corner\'s chip (Profile) and gea
   await withScreenDom(async () => {
     const { screen, opened } = await menuFixture();
     const ids = screen.el.querySelectorAll('button').map((b) => b.dataset.id).filter((id) => id !== 'cancel');
-    assert.deepEqual(ids, ['play', 'loadout', 'challenges', 'private', 'training', 'profile', 'settings']);
+    // RISE · NEW MODE lives inside the PLAY card, right after PLAY (CONTRACT 9.12).
+    assert.deepEqual(ids, ['play', 'rise', 'loadout', 'challenges', 'private', 'training', 'profile', 'settings']);
     assert.equal(all(screen.el, 'bl-card').length, 0, 'no art cards: the flyover is the picture');
     for (const id of ['loadout', 'challenges', 'private', 'profile', 'settings']) screen.el.querySelectorAll('button').find((b) => b.dataset.id === id).fire('click');
     assert.deepEqual(opened, ['loadout', 'challenges', 'room', 'profile', 'settings']);

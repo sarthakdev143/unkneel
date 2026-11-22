@@ -990,6 +990,8 @@ test('death: every knee bends to the front of the hips through the whole fall an
     ['running', 0, 0, -MOVE.WALK_SPEED],
     ['crouched', PFLAG.CROUCHED, 0, 0],
     ['strafing', 0, 4, 0],
+    // RISE: a finish or a bleed-out dies from the kneel.
+    ['downed', PFLAG.CROUCHED | PFLAG.DOWNED, 0, 0],
   ];
   const random = Math.random;
   let worst = 0;
@@ -1046,6 +1048,8 @@ const FALL_STARTS = [
   ['crouched', PFLAG.CROUCHED, 0, 0],
   ['strafing', 0, 4, 0],
   ['sliding', PFLAG.SLIDING | PFLAG.CROUCHED, 0, -7],
+  // RISE: a finish or a bleed-out falls from the kneel.
+  ['downed', PFLAG.CROUCHED | PFLAG.DOWNED, 0, 0],
 ];
 const LEGS = [
   [B.THIGH_L, B.SHIN_L, B.FOOT_L, -1, 'left'],
@@ -1301,7 +1305,8 @@ function worstFall(value, which = () => true) {
 }
 
 test('death: corpse legs never cross the hips mid-plane or each other (seeded falls, 60 and 30 fps; seeds 1-10, or 1-40 with UNKNEEL_WIDE_FALLS=1)', () => {
-  assert.equal(corpseFalls().length, FALL_SEEDS * 160);
+  // 32 falls a start (the variants, mirrored, at 60 and 30 fps, with and without a headshot) a seed.
+  assert.equal(corpseFalls().length, FALL_SEEDS * 32 * FALL_STARTS.length);
   // After the blend: every knee and ankle on its own side of the hips' mid-plane.
   let w = worstFall((r) => r.after.mid);
   assert.ok(w.after.mid <= 0, `a knee or ankle lies ${(w.after.mid * 100).toFixed(1)} cm past the hips' mid-plane at ${w.after.midT.toFixed(2)} s: ${w.name}`);

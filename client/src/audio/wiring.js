@@ -460,20 +460,10 @@ export function createWiring(deps) {
   on(EV.PLAYER_SPAWNED, (ev) => {
     if (!ev.local) player.at(sounds.respawn, ev.x, ev.y + 1, ev.z, 0.6);
   });
-  // RISE (CONTRACT 6.4): a knee meets the ground; the heartbeat on the knees is vitals' (LocalView.downed).
-  on(EV.PLAYER_DOWNED, (ev) => {
-    if (ev.local) {
-      player.flat(sounds.bodyFall, 0.6, 1.15, 0.04);
-      vitals.setMuffle(0.55, 0.6);
-    } else {
-      player.at(sounds.bodyFall, ev.x, ev.y + 0.3, ev.z, 0.7);
-    }
-  });
-  // Back on the feet: the rise stinger (recorded, CC0: client/public/audio/LICENSES.md), the world opens up again.
-  on(EV.PLAYER_ROSE, (ev) => {
-    if (!ev.local) return;
-    vitals.setMuffle(0, 0.15);
-    player.flat(sting('rise'));
+  // RISE (6.4): its sounds are rise.js's, a chunk loaded with the first Rise match.
+  let rise = null;
+  on(EV.MATCH_INCOMING, (p) => {
+    if (p?.match?.mode === 'rise') rise ||= import('./rise.js').then((m) => m.wireRise({ on, player, vitals, bodyFall: sounds.bodyFall, sting: sting('rise') }));
   });
   on(EV.LOCAL_DIED, () => {
     chain = 0;

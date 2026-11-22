@@ -94,3 +94,32 @@
   white-space: nowrap;
   text-shadow: 0 2px 10px rgba(0, 0, 0, 0.6);
 }
+
+/* The killfeed's RISE lines (feed.js rows written by rise.js): words between the names instead of
+   the weapon. A drop is the quiet line; a finish says so; a rise is the one line in the gold. */
+.hud-feed__box.is-drop,
+.hud-feed__box.is-finish,
+.hud-feed__box.is-rise {
+  --hud-rise-gold: #c9a66b;
+}
+.hud-feed__box.is-drop .hud-feed__verb,
+.hud-feed__box.is-finish .hud-feed__verb,
+.hud-feed__box.is-rise .hud-feed__verb {
+  display: inline;
+  color: var(--hud-text-3);
+}
+.hud-feed__box.is-drop .hud-feed__glyph,
+.hud-feed__box.is-finish .hud-feed__glyph,
+.hud-feed__box.is-rise .hud-feed__glyph {
+  display: none;
+}
+.hud-feed__box.is-drop {
+  opacity: 0.62;
+}
+.hud-feed__box.is-rise .hud-feed__verb {
+  color: var(--hud-rise-gold);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+}

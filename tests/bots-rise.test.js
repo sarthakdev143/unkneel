@@ -6,7 +6,10 @@ import assert from 'node:assert/strict';
 import { BUTTON, DT, RISE, PHASE, PREROUND_MS, SPAWN_PROTECTION, ZONE } from '../shared/constants.js';
 import { createPlayerState, resetForSpawn, downPlayerState } from '../shared/playerState.js';
 import { WEAPONS, weaponIndex } from '../shared/weapons.js';
-import { Gun } from '../server/bots/gun.js';
+import { Gun, DOWNED_TAP } from '../server/bots/gun.js';
+import { isFinish, runsForCover } from '../server/bots/fight.js';
+import { FINISH_REACH } from '../server/bots/senses.js';
+import { ERRAND, COVER } from '../server/bots/errands.js';
 import { getSkill } from '../server/bots/skill.js';
 import { createHarness } from '../server/testkit.js';
 import { applyDamage } from '../server/combat.js';
@@ -138,4 +141,45 @@ test('a standing bot finishes a downed enemy in reach before a nearer one, but n
   assert.equal(bot.brain.bot.targetId, p1.id, 'not while the grace runs');
   hold(RISE.GRACE * 0.5 + 0.3);
   assert.equal(bot.brain.bot.targetId, p2.id, 'then the downed one');
+});
+
+test('on its knees a bot taps its sidearm quicker (DOWNED_TAP): the next second may be its last', () => {
+  /** Ticks between two taps of a bot that sees, has aimed and is steady, standing or downed. */
+  const gapOf = (downed) => {
+    const gun = new Gun({ random: () => 0.5 }, getSkill('regular'));
+    // The P9 in both slots: standing it is in the hands (slot 0), downed the sidearm slot is the same gun.
+    const state = resetForSpawn(createPlayerState(1), 0, 0, 0, 0, { primary: 'p9', secondary: 'p9', tactical: 'smoke' });
+    state.onGround = true;
+    state.switchTimer = 0;
+    if (downed) {
+      downPlayerState(state, RISE.DOWN_HEALTH);
+      state.switchTimer = 0;
+    }
+    const taps = [];
+    for (let t = 0; t < 120; t++) {
+      const b = gun.fight(state, 12, 0, true, true, 10000 + t * 1000 * DT, DT);
+      if (b & BUTTON.FIRE) taps.push(t);
+      state.fireCooldown = 0;
+    }
+    assert.ok(taps.length >= 2, `${downed ? 'downed' : 'standing'}: it taps (${taps.length})`);
+    return taps[1] - taps[0];
+  };
+  const standing = gapOf(false);
+  const downed = gapOf(true);
+  assert.ok(downed < standing * 0.75, `downed taps every ${downed} ticks, standing every ${standing}`);
+  assert.ok(DOWNED_TAP > 0 && DOWNED_TAP < 1);
+  assert.ok(downed * DT >= WEAPONS.p9.fireInterval - 1e-9, 'never quicker than the gun itself');
+});
+
+test('a hurt bot finishes a downed enemy in reach before it runs for cover (and nothing on the knees runs)', () => {
+  const bot = { errand: ERRAND.COVER, coverWhy: COVER.HURT, holding: false, fightId: 7 };
+  const me = { x: 0, z: 0, downed: false };
+  const standing = { id: 7, x: 8, z: 0, downed: false, protected: false };
+  const downed = { id: 7, x: 8, z: 0, downed: true, protected: false };
+  assert.equal(runsForCover(bot, me, standing), true, 'hurt, with cover under way: it runs');
+  assert.equal(isFinish(me, downed), true);
+  assert.equal(runsForCover(bot, me, downed), false, 'a downed enemy past its grace, 8 m away: it is finished first');
+  assert.equal(runsForCover(bot, me, { ...downed, protected: true }), true, 'still in its grace: nothing to finish yet');
+  assert.equal(runsForCover(bot, me, { ...downed, x: FINISH_REACH + 5 }), true, 'out of reach: cover first');
+  assert.equal(runsForCover(bot, { ...me, downed: true }, standing), false, 'on the knees nothing runs');
 });

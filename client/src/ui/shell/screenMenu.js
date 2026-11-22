@@ -65,19 +65,6 @@ export function logo(cls = '') {
   ]);
 }
 
-/** The Rise mark (the logo mark's path), in the button's ink. */
-function riseMark() {
-  const NS = 'http://www.w3.org/2000/svg';
-  const mark = document.createElementNS(NS, 'svg');
-  mark.setAttribute('class', 'sh-home__risemark');
-  mark.setAttribute('viewBox', '0 0 64 64');
-  mark.setAttribute('aria-hidden', 'true');
-  const path = document.createElementNS(NS, 'path');
-  path.setAttribute('d', 'M32 4L52 24L52 36L32 16L12 36L12 24ZM12 48L28 32L28 44L12 60ZM36 32L52 48L52 60L36 44Z');
-  mark.append(path);
-  return mark;
-}
-
 export function createMenuScreen(ctx, shell) {
   const emit = (name, payload) => ctx.events.emit(name, payload);
   let attempt = 0;
@@ -103,8 +90,9 @@ export function createMenuScreen(ctx, shell) {
   const cancelFind = h('button.sh-home__cancel.is-hidden', { type: 'button', 'aria-label': 'Cancel', title: 'Stop looking for a match', data: { id: 'cancel', sound: 'back' } }, [uiIcon('close')]);
   armClick(cancelFind, () => cancelFinding());
   // RISE · NEW MODE, in PLAY's corner (where the ✕ sits while a match is found: never both).
-  const riseBtn = h('button.sh-home__rise', { type: 'button', title: 'Rise: get a kill from your knees to get back up', data: { id: 'rise', sound: 'confirm' } }, [
-    riseMark(),
+  // The Rise mark is the logo mark's slot, in the button's ink (menu.css).
+  const riseBtn = h('button.sh-home__rise', { type: 'button', data: { id: 'rise', sound: 'confirm' } }, [
+    h('img.sh-home__risemark', { src: LOGO_MARK_URL, alt: '', draggable: false }),
     h('span.sh-home__riselabel', { text: RISE_LINE }),
   ]);
   armClick(riseBtn, () => play('rise'));

@@ -211,7 +211,6 @@ export function kdRatio(kills, deaths) {
 export function rulesLine(mode, scoreLimit, minutes) {
   if (mode === 'gungame') return `Climb the ladder to the knife  /  ${minutes} minute limit`;
   if (mode === 'killconfirmed') return `First to ${scoreLimit} confirms  /  ${minutes} minute limit`;
-  if (mode === 'rise') return `First to ${scoreLimit} eliminations  /  ${minutes} minute limit`;
   return `First to ${scoreLimit} kills  /  ${minutes} minute limit`;
 }
 
@@ -225,8 +224,8 @@ export function modeBrief(mode) {
     : 'Crown against Risen. The first team to reach the kill limit wins; if time runs out, the team ahead takes it.';
 }
 
-/** RISE (CONTRACT 6.4) in a sentence: the lobby, the loading screen and Home's RISE line. */
-export const RISE_BRIEF = 'Body shots drop you to your knees with your sidearm. Get a kill from the knees to rise. Headshots and the knife finish the job.';
+/** RISE (CONTRACT 6.4) in a sentence: the lobby and the loading screen. */
+export const RISE_BRIEF = 'Body shots drop you to your knees. Get a kill from there to rise. Headshots and the knife finish you.';
 
 export function modeName(mode) {
   return MODE_NAMES[mode] || String(mode || '');

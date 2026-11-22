@@ -29,6 +29,12 @@ const TAU = Math.PI * 2;
 export const LEAN_HIP_SHIFT = 0.2;
 /** RISE: the forward lean of the hips on the knee when downed (S.down): the torso upright, the sidearm aimed. */
 export const DOWN_LEAN = 0.04;
+/**
+ * RISE: the hips sit this much higher on the knee when downed: upright, the kneeling knee would
+ * otherwise rest 3.5 cm lower than a crouch's, and a finish from it would dip it into the floor
+ * through the death blend (the corpse-knee tests).
+ */
+export const DOWN_HIP_LIFT = 0.035;
 /** Ball of the foot to the ankle, in the foot's frame (module constants: never boxed when passed on). */
 const ANKLE_UP = FOOT.ankle;
 const BALL_AHEAD = FOOT.ball;
@@ -263,7 +269,7 @@ export class Locomotion {
     const rear = this.feet[1];
     const behind = smooth((rear.pos.z - 0.06) / 0.16);
     this.kneelDown = lerp(this.kneel * behind, this.kneelDown, decay(behind > this.kneelDown ? 9 : 16, dt));
-    const crouchH = lerp(0.53, 0.375, this.kneelDown);
+    const crouchH = lerp(0.53, 0.375 + DOWN_HIP_LIFT * S.down, this.kneelDown);
     let h = lerp(standH, crouchH, S.crouch);
     h = lerp(h, 1.0, S.air * 0.6);
     h = lerp(h, 0.27, S.slide);
