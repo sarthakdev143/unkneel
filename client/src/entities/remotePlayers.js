@@ -11,6 +11,7 @@ import { isHardLanding } from '../../../shared/ballistics.js';
 import { SURFACE_IDS } from '../../../shared/materials.js';
 import { createRayHit } from '../../../shared/sim/world.js';
 import { hudScaleFor, hudSizeScale, nameTagAngle } from '../../../shared/hudSize.js';
+import { layoutTags, projectTag } from './tagLayout.js';
 
 const EVENT_RANGE = 40;
 /** Beyond this the animation runs every other frame. */
@@ -63,6 +64,12 @@ export function lensZoom(game) {
 /** The flash on a soldier we hit: peak strength and how fast it fades (1 / seconds). */
 const FLASH_STRENGTH = 1.6;
 const FLASH_DECAY = 9;
+/** A teammate's head is checked for a wall in between every this many frames (staggered by id). */
+const SIGHT_EVERY = 4;
+/** How fast a tag takes a new answer (1 / seconds): behind a wall to in sight in about a fifth of a second. */
+const SIGHT_RATE = 8;
+/** A tag's sight point: this far below its anchor (about the middle of the head). */
+const HEAD_BELOW_TAG = 0.28;
 
 /**
  * @param {{ctx: any, pool: {acquire: (team: number, weaponId: string, lod: number) => any, release: (soldier: any) => void}, tags: ReturnType<import('./nameTags.js').createNameTags>}} env
@@ -86,6 +93,14 @@ export function createRemotePlayers(env) {
   /** The view's size in CSS px (RESIZE, through setView): the name tags' size on screen follows it. */
   let viewW = 1280;
   let viewH = 720;
+  /** The frame's name tags in range (tagLayout.js places them together), and its scratch. */
+  const tagList = [];
+  let tagCount = 0;
+  const tagOrder = [];
+  /** The same tags, as the layout takes them. */
+  const tagLayoutItems = [];
+  /** The camera as the layout reads it (projectTag). */
+  const tagCam = { px: 0, py: 0, pz: 0, qx: 0, qy: 0, qz: 0, qw: 1, tanHalfFov: 1, aspect: 16 / 9, w: 1280, h: 720, zoom: 1 };
   // Pooled payloads (CONTRACT 2.5: consumers copy what they need).
   const stepEv = { playerId: 0, local: false, x: 0, y: 0, z: 0, surface: 'concrete', kind: 'walk' };
   const jumpEv = { playerId: 0, local: false, x: 0, y: 0, z: 0 };
@@ -122,6 +137,11 @@ export function createRemotePlayers(env) {
       spawnWeapon: '',
       /** 1 when we just hit this soldier, fading to 0 (the hit flash). */
       flash: 0,
+      /** Under the local crosshair this frame (its tag's enemy rule). */
+      targeted: false,
+      /** The frame its head was last checked for a wall in between (0: never), and the answer. */
+      sightAt: 0,
+      inSight: true,
       x: 0,
       y: 0,
       z: 0,
@@ -230,6 +250,7 @@ export function createRemotePlayers(env) {
     const tagZoom = lensZoom(game);
     // One readable size on screen, scaled with the HUD (polish 1): the angle for this frame's FOV.
     const tagAngle = nameTagAngle(viewH, ctx.engine.camera?.fov || 70, hudScaleFor(viewW, viewH) * hudSizeScale(ctx.settings?.get?.('hudSize')));
+    tagCount = 0;
     for (let i = 0; i < views.length; i++) {
       const view = views[i];
       let e = entries.get(view.id);
@@ -313,10 +334,61 @@ export function createRemotePlayers(env) {
         tag.dist = dist;
         tag.zoom = tagZoom;
         tag.angle = tagAngle;
-        tag.update(dt, view.id === targetId, true);
+        e.targeted = view.id === targetId;
+        tagList[tagCount++] = e;
       } else e.tag.hide();
     }
+    placeTags(dt, tagZoom);
     for (let i = list.length - 1; i >= 0; i--) if (list[i].seen !== frameNo) remove(list[i].id);
+  }
+
+  /**
+   * The frame's name tags together (polish 2): a teammate's head checked for a wall in between (a few
+   * times a second, smoothed), every tag projected to the screen, the layout (tagLayout.js: none over
+   * the crosshair, none over a nearer one), then each tag fades to what it was given.
+   * @param {number} dt @param {number} zoom the lens's magnification of the frame
+   */
+  function placeTags(dt, zoom) {
+    const camera = ctx.engine.camera;
+    const cam = camera?.position;
+    const q = camera?.quaternion;
+    const world = ctx.world;
+    if (q) {
+      tagCam.px = cam.x;
+      tagCam.py = cam.y;
+      tagCam.pz = cam.z;
+      tagCam.qx = q.x;
+      tagCam.qy = q.y;
+      tagCam.qz = q.z;
+      tagCam.qw = q.w;
+      tagCam.tanHalfFov = Math.tan((camera.fov || 70) * HALF_DEG);
+      tagCam.aspect = viewW / viewH;
+      tagCam.w = viewW;
+      tagCam.h = viewH;
+      tagCam.zoom = zoom;
+    }
+    const rate = dt * SIGHT_RATE;
+    for (let i = 0; i < tagCount; i++) {
+      const e = tagList[i];
+      const tag = e.tag;
+      if (tag.friendly && world && cam) {
+        if (e.sightAt === 0 || ((frameNo + e.id) % SIGHT_EVERY) === 0) {
+          e.inSight = world.sightLine(cam.x, cam.y, cam.z, tag.x, tag.y - HEAD_BELOW_TAG, tag.z);
+          if (e.sightAt === 0) tag.occl = e.inSight ? 0 : 1;
+          e.sightAt = frameNo;
+        }
+        tag.occl += ((e.inSight ? 0 : 1) - tag.occl) * (rate > 1 ? 1 : rate);
+      } else tag.occl = 0;
+      tag.onScreen = false;
+      // A tag that would not show anyway (an enemy off the crosshair, a teammate faded out) takes no part.
+      if (!q || !(tag.visibility(e.targeted) > 0.05)) continue;
+      tag.measure();
+      projectTag(tag, tag.x, tag.wy, tag.z, tagCam);
+      if (tag.onScreen) tag.hpx = (tag.wh * tagCam.zoom * viewH) / (2 * tag.depth * tagCam.tanHalfFov);
+    }
+    for (let i = 0; i < tagCount; i++) tagLayoutItems[i] = tagList[i].tag;
+    layoutTags(tagLayoutItems, tagCount, viewW, viewH, tagOrder);
+    for (let i = 0; i < tagCount; i++) tagList[i].tag.update(dt, tagList[i].targeted, true);
   }
 
   return {

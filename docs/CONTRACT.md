@@ -5295,6 +5295,24 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   about 10 px capitals at Medium on a laptop, held at that size from 3.5 to 55 m and shrinking beyond, divided by `lensZoom` (`remotePlayers.js`): through a raised scope lens,
   `1 + (tan(fov / 2) / tan(scopeFov / 2) − 1) × getScopeOverlay()` from `getLocalView()`, else 1,
   so in the lens a tag is its usual size, not the lens's magnification over the soldier it names.
+  **On screen** (polish 2, `tagLayout.js`; "NYBRANDT" in the cold-eyes playtest, two teammates' tags
+  piled on the crosshair through a wall), the frame's tags are placed together after the soldiers:
+  - **Out of sight**: a teammate's head (its tag's anchor less 0.28 m) is checked with
+    `ctx.world.sightLine` from the camera every 4th frame (staggered by id; at once for a new tag),
+    smoothed at 8 / s into `occl` (0 seen .. 1 behind a wall or foliage). Out of sight a tag is
+    `OCCLUDED_SCALE` (0.75) the size and at most `OCCLUDED_ALPHA` (0.55) opaque, fading to nothing from
+    `OCCLUDED_FADE_FROM` 25 m to `OCCLUDED_FADE_TO` 55 m (the minimap places the far ones).
+  - **The crosshair stays clear**: a teammate's tag whose letters (and marker) come within
+    `CROSS_CLEAR_NEAR` (0.042 × view height, about 32 px at 768) of the centre is not drawn, fading in
+    (smoothstep) to full at `CROSS_CLEAR_FAR` (0.084, about 64 px). An enemy's tag is not faded by it.
+  - **No overlap**: projected to the screen (`projectTag`: the camera's position and rotation, its
+    FOV, a raised lens's zoom about the centre), each tag's box of letters is placed in order (an
+    enemy under the crosshair first, then teammates nearest first); a tag whose box comes within
+    `DECLUTTER_PAD` (3 px) of one already placed is `hidden` (fades out), and a hidden one shows again
+    only once clear by `DECLUTTER_HYSTERESIS` (6 px) more. A tag kept clear by the crosshair, an enemy's
+    off the crosshair and a faded-out teammate's take no place. No allocation per frame.
+  Enemies' tags are unchanged: depth-tested, and only for `getCrosshairTarget()` (+ 0.4 s), which
+  refuses a target behind a wall, a sight blocker or smoke (`tests/characters-taglayout`).
 - **Grenades in flight**: one pooled `buildEquipmentModel` per entry of
   `ctx.game.getProjectiles()`, spinning along its velocity; an entry that disappears from the
   list is released at once (the list already accounts for explosions and for the local player's

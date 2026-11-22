@@ -8,6 +8,7 @@
 //   corpses.js           death falls, linger, fade
 //   grenades.js          pooled equipment models along getProjectiles()
 //   nameTags.js          sprites, rasterised once per name
+//   tagLayout.js         the tags on screen: clear of the crosshair, no overlaps (polish 2)
 
 import * as THREE from 'three';
 import { WEAPONS } from '../../../shared/weapons.js';
