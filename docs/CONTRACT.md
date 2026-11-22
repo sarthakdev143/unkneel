@@ -4657,13 +4657,13 @@ match plays A**). A: today's knife. **B Snappy**: the slash winds up in 0.06 s a
 0.42 s (follow-through as the knife's), lunges up to 0.6 m onto the nearest enemy within 2.6 m
 inside its cone (horizontal, centre to centre, the cone widened toward the torso, a clear line to
 the chest; stopping 1 m short), a 70 ms hit-stop, a kick 1.9× the knife's on a hit and 0.35° on a
-miss, the target's flinch ×3, two blood puffs, `knife:flesh` at 0.9 with a low thump under it
+miss, the target's flinch ×4 (half with the hit, half 0.11 s later as its white flash fades), two blood puffs, `knife:flesh` at 0.9 with a low thump under it
 (`hit:kill` at 0.8, gain 0.55), and its whoosh at 1.35 so the cut peaks with the strike; the stab
 keeps its timing with B's feel. **C Heavy**: A's slash; the stab winds up 0.36 s (1.1 s cooldown),
 lunges 1.2 m always (at a body in 3.6 m and the cone, stopping 1 m short, else straight ahead: a
 committed blow), deals 150 from the side or behind and 75 from the front (the victim faces the
 attacker within `FRONT_ANGLE`, 60°: two to kill), a 90 ms hit-stop, kick ×2.6 (0.6° on a miss),
-flinch ×5, three puffs, `knife:flesh` at 0.75 over `hit:kill` at 0.62 (gain 0.8). The quick melee
+flinch ×6, three puffs, `knife:flesh` at 0.75 over `hit:kill` at 0.62 (gain 0.8). The quick melee
 (V) is never a variant's. A lunge (`lungeSchedule`) is fixed steps through `world.moveBox` that
 end on the tick before the strike (so the strike and its guess meet the body from where it ends),
 easing out over `time` (at most the wind-up). The first-person tracks stay keyed to the knife's

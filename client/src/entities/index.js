@@ -13,6 +13,9 @@
 import * as THREE from 'three';
 import { WEAPONS, MELEE } from '../../../shared/weapons.js';
 import { knifeFeel } from '../../../shared/knifeVariants.js';
+
+/** Seconds after a Training knife variant's hit that the rest of its flinch lands: as the hit flash (0.11 s) fades. */
+const LATE_FLINCH = 0.11;
 import { EV } from '../../../shared/events.js';
 import { PFLAG } from '../../../shared/constants.js';
 import { createSoldier } from '../models/character/soldier.js';
@@ -50,6 +53,12 @@ export function createCharacters() {
   const offs = [];
   const lodBudget = { budget: 6 };
   let lodMax = 6;
+  /**
+   * A Training knife variant's heavier blow (shared/knifeVariants.js `feel.flinch`): half its flinch
+   * lands with the hit, the rest LATE_FLINCH seconds later, as the white hit flash fades, so the
+   * target is still reeling when it can be seen again. One at a time (n 0: none).
+   */
+  const lateFlinch = { id: 0, dx: 0, dz: 0, n: 0, t: 0 };
   /** A view-shaped object for building the local player's corpse. */
   const localPose = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vx: 0, vy: 0, vz: 0, flags: 0, weaponId: 'kr7' };
   const pool = createSoldierPool(() => env);
@@ -260,9 +269,12 @@ export function createCharacters() {
       on(EV.HIT, (p) => {
         if (!p.victimLocal && !p.fatal) {
           const animator = soldierOf(p.victimId)?.animator;
-          // A Training knife variant's blow lands harder: `feel.flinch` hits' worth (shared/knifeVariants.js).
+          // A Training knife variant's blow lands harder: `feel.flinch` hits' worth (shared/knifeVariants.js),
+          // half now and half as the hit flash fades (lateFlinch).
           const feel = p.attackerLocal && p.cause === MELEE.id ? knifeFeel(knifeKind) : null;
-          for (let i = feel ? feel.flinch : 1; animator && i > 0; i--) animator.flinch(p.x - p.sx, p.z - p.sz);
+          const now = feel ? Math.ceil(feel.flinch / 2) : 1;
+          for (let i = now; animator && i > 0; i--) animator.flinch(p.x - p.sx, p.z - p.sz);
+          if (feel && feel.flinch > now) Object.assign(lateFlinch, { id: p.victimId, dx: p.x - p.sx, dz: p.z - p.sz, n: feel.flinch - now, t: LATE_FLINCH });
         }
         if (p.attackerLocal && !p.victimLocal && !p.fatal) players?.flash(p.victimId);
       });
@@ -312,6 +324,11 @@ export function createCharacters() {
     },
     update(dt) {
       if (!players) return;
+      if (lateFlinch.n > 0 && (lateFlinch.t -= dt) <= 0) {
+        const animator = players.get(lateFlinch.id)?.soldier?.animator;
+        for (let i = lateFlinch.n; animator && i > 0; i--) animator.flinch(lateFlinch.dx, lateFlinch.dz);
+        lateFlinch.n = 0;
+      }
       lodBudget.budget = lodMax;
       players.update(dt, lodBudget);
       corpses.update(dt);

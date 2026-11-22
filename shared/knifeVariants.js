@@ -41,7 +41,7 @@ function deepFreeze(o) {
  * @property {number} hitStopMs   the first-person hold when it lands
  * @property {number} kick        camera kick on a hit, times the knife's own (the client's melee feel)
  * @property {number} missKick    camera kick on a miss, degrees of pitch (the knife's own: none)
- * @property {number} flinch      the target's flinch, times the hit's own
+ * @property {number} flinch      the target's flinch, times the hit's own (half with the hit, half as its flash fades)
  * @property {number} puffs       blood puffs at the wound (the hit's own: one)
  * @property {number} fleshRate   playback rate of `knife:flesh` (lower is heavier)
  * @property {number} thumpGain   a low thump under the hit (`hit:kill` slowed down), 0 for none
@@ -61,7 +61,7 @@ function deepFreeze(o) {
 export const FRONT_ANGLE = 60 * (Math.PI / 180);
 const FRONT_COS = 0.5;
 
-const SNAPPY_FEEL = { hitStopMs: 70, kick: 1.9, missKick: 0.35, flinch: 3, puffs: 2, fleshRate: 0.9, thumpGain: 0.55, thumpRate: 0.8 };
+const SNAPPY_FEEL = { hitStopMs: 70, kick: 1.9, missKick: 0.35, flinch: 4, puffs: 2, fleshRate: 0.9, thumpGain: 0.55, thumpRate: 0.8 };
 
 /** @type {ReadonlyArray<KnifeVariant>} */
 export const KNIFE_VARIANTS = deepFreeze([
@@ -81,7 +81,7 @@ export const KNIFE_VARIANTS = deepFreeze([
     attacks: { stab: { ...MELEE.stab, damage: 150, strikeDelay: 0.36, cooldown: 1.1, swingTime: 0.8 } },
     lunge: { stab: { dist: 1.2, time: 0.16, range: 3.6, always: true } },
     frontDamage: { stab: 75 },
-    feel: { stab: { hitStopMs: 90, kick: 2.6, missKick: 0.6, flinch: 5, puffs: 3, fleshRate: 0.75, thumpGain: 0.8, thumpRate: 0.62 } },
+    feel: { stab: { hitStopMs: 90, kick: 2.6, missKick: 0.6, flinch: 6, puffs: 3, fleshRate: 0.75, thumpGain: 0.8, thumpRate: 0.62 } },
   },
 ]);
 

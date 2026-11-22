@@ -20,7 +20,7 @@
 //   node tools/knife-check.mjs --training --port=3162 [--out=<dir>] [--quality=medium]
 //        Training's knife variants (CONTRACT 9.3 "Knife variants"): the offline range with the knife
 //        lab's targets (?offline=1&knife=1), K pressed for real to reach A Current, B Snappy and C Heavy,
-//        and for each: three slashes and a stab at the air (in the open yard, nothing within 8 m),
+//        and for each: three slashes and a stab at the air (in the open yard, nothing within 6 m),
 //        hits on the target ahead (its health held high: slashes from 1.4 m, B's from 2.4 m where only
 //        its lunge reaches; C's heavy stab from 2.8 m, the front: 75), and a kill (A and B a slash at
 //        40 health, B's from 2.4 m; C a heavy stab from the side). One MP4 per variant (A.mp4, B.mp4, C.mp4)
@@ -453,11 +453,11 @@ async function training() {
       await sleep(ms);
     };
     const lunges = [];
-    /** One press, then the rest of `gap` ms; how far the player moved meanwhile. */
+    /** One press (held 150 ms: a slow frame never drops it; still one swing), then the rest of `gap` ms; how far the player moved meanwhile. */
     const tap = async (button, gap) => {
       const a = await where();
-      await hold(button, 90);
-      await hold(0, gap - 90);
+      await hold(button, 150);
+      await hold(0, gap - 150);
       const b = await where();
       lunges.push(+Math.hypot(b.x - a.x, b.z - a.z).toFixed(3));
     };
@@ -479,8 +479,8 @@ async function training() {
       await sleep(1700); // the toast, on the clip
       const lungeFrom = lunges.length;
       await phase(`${v.id}-air`, async () => {
-        // The open yard (an FFA spawn of the range), looking east: nothing within 8 m.
-        await page.evaluate(() => window.__bl.ctx.game.teleport(-10, 0, 2, -Math.PI / 2, 0));
+        // The open yard (an FFA spawn of the range), looking east: nothing within 6 m, low or high.
+        await page.evaluate(() => window.__bl.ctx.game.teleport(-11, 0, 6, -Math.PI / 2, 0));
         await hold(0, 500);
         for (let i = 0; i < 3; i++) await tap(BUTTON.FIRE, 650);
         await tap(BUTTON.ADS, v.id === 'C' ? 1500 : 1150);
