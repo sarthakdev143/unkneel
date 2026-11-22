@@ -458,12 +458,10 @@ export function createShell() {
         setOwnTeam(p.state === 'menu' ? null : ownTeamKey(ctx.game?.getRoom?.(), ctx.game?.getLocalId?.()));
         showScreen(p.state);
         syncBlur();
-        if (p.state === 'loading' || p.state === 'preround') {
-          prewarmPause();
-          // The post-match Match report is a chunk of its own (screenPostmatch import()s it): fetched
-          // while the match loads, so it is on the screen from its first frame. A failure is retried there.
-          import('./matchReport.js').catch(() => {});
-        }
+        if (p.state === 'loading' || p.state === 'preround') prewarmPause();
+        // The post-match Match report is a chunk of its own (screenPostmatch import()s it): fetched
+        // while the match loads, so it is on the screen from its first frame. A failure is retried there.
+        if (p.state === 'loading' || p.state === 'preround') import('./matchReport.js').catch(() => {});
       });
       on(EV.POINTER_LOCK, (p) => {
         // core emits this only for a real change, so locked:false is a lost lock (CONTRACT 7.7).
