@@ -36,7 +36,7 @@ export const VIEW_PROBE = Object.freeze({
    *  touch, so a dusk map warms the gun without turning a black receiver brown. */
   warmth: 0.15,
   /** Saturation kept of the sky's and the sun's hues: a black gun stays black under a blue noon or an orange dusk. */
-  saturation: 0.55,
+  saturation: 0.3,
 });
 
 /** Camera-space direction of the key (above, ahead and to the left of the eye). */
