@@ -111,6 +111,13 @@ export function createInput({ ctx, win, doc }) {
   let releasing = false;
   /** Raw mouse counts (unadjustedMovement) until the browser says this platform has none. */
   let rawLock = true;
+  /**
+   * The browser answers requestPointerLock with a promise (Chromium). Only such a browser was measured
+   * with the exit cooldown, and it honours a request made from a timer within the press's activation;
+   * one without (Firefox, Safari) grants a lock only inside the input handler, so a press there is
+   * never deferred. Learned on the first request (the click that first took the mouse, before any exit).
+   */
+  let lockPromises = false;
   /** When the lock last answered a press (LOCK_SETTLE_MS). */
   let lockedAt = -Infinity;
   /**
@@ -888,7 +895,8 @@ export function createInput({ ctx, win, doc }) {
       endLockAsk(ask, false);
       return;
     }
-    if (answer && typeof answer.then === 'function') {
+    lockPromises = !!(answer && typeof answer.then === 'function');
+    if (lockPromises) {
       answer.then(
         // pointerlockchange may come after the promise: take the state now, once (onLockChange ends the press).
         () => (doc.pointerLockElement === canvas ? onLockChange() : endLockAsk(ask, false)),
@@ -925,7 +933,7 @@ export function createInput({ ctx, win, doc }) {
     const promise = new Promise((resolve) => (settle = resolve));
     const ask = { timer: 0, sent: false, done: false, panel: panelName, promise, settle };
     lockAsk = ask;
-    const wait = unlockedAt + LOCK_COOLDOWN_MS - clockNow();
+    const wait = lockPromises ? unlockedAt + LOCK_COOLDOWN_MS - clockNow() : 0;
     if (wait > 0) {
       ask.timer = setTimeout(() => {
         ask.timer = 0;

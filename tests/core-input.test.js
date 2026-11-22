@@ -1409,6 +1409,13 @@ function chromeLock(h, box, { cooldown = LOCK_COOLDOWN_MS - 20, raw = true } = {
   };
   return {
     sent,
+    /** The click that first took the mouse: a request, granted (core learns the browser answers with a promise). Not counted. */
+    play() {
+      h.input.requestPointerLock();
+      assert.equal(h.doc.pointerLockElement, h.canvas, 'playing');
+      h.canvas.requests = 0;
+      sent.length = 0;
+    },
     /** The player's Esc: the browser drops the lock (the page sees no key). */
     esc() {
       h.doc.pointerLockElement = null;
@@ -1422,7 +1429,7 @@ test('RESUME inside the exit cooldown: nothing is sent until it ends, then exact
   withClock(async ({ box, advance, flush }) => {
     const h = harness();
     const chrome = chromeLock(h, box);
-    h.lock();
+    chrome.play();
     chrome.esc();
     const unlockedAt = box.clock;
     h.events.emit(EV.UI_PANEL_CHANGED, { panel: 'pause', blocking: true });
@@ -1455,7 +1462,7 @@ test('outside the cooldown the press asks at once; a refusal is one request and 
   withClock(async ({ box, advance, flush }) => {
     const h = harness();
     const chrome = chromeLock(h, box);
-    h.lock();
+    chrome.play();
     chrome.esc();
     h.events.emit(EV.UI_PANEL_CHANGED, { panel: 'pause', blocking: true });
     advance(LOCK_COOLDOWN_MS + 500);
@@ -1516,8 +1523,7 @@ test('a browser whose requestPointerLock returns nothing: pointerlockchange or p
 test('the cooldown follows only the player\'s own exit: a lock the game released (a panel opening) is asked for again at once', () =>
   withClock(async ({ box, advance, flush }) => {
     const h = harness();
-    chromeLock(h, box);
-    h.lock();
+    chromeLock(h, box).play();
     h.events.emit(EV.UI_PANEL_CHANGED, { panel: 'loadout', blocking: true });
     assert.equal(h.doc.pointerLockElement, null, 'the board frees the mouse');
     advance(100);
@@ -1528,12 +1534,25 @@ test('the cooldown follows only the player\'s own exit: a lock the game released
     assert.equal(h.doc.pointerLockElement, h.canvas);
   }));
 
+test('a browser whose requestPointerLock returns no promise (Firefox, Safari) is never made to wait: it grants only inside the press', () =>
+  withClock(async () => {
+    const h = harness();
+    h.input.requestPointerLock();
+    h.lock();
+    // The browser drops the lock (Esc): a press right after asks at once, from inside the press.
+    h.doc.pointerLockElement = null;
+    h.doc.fire('pointerlockchange');
+    h.events.emit(EV.UI_PANEL_CHANGED, { panel: 'pause', blocking: true });
+    h.input.requestPointerLock();
+    assert.equal(h.canvas.requests, 2, 'no deferral: a request from a timer would be refused there');
+  }));
+
 test('a press waiting for the cooldown is dropped when the panel changes, chat opens or the match ends: nothing is sent', () =>
   withClock(async ({ box, advance, flush }) => {
     for (const change of ['settings', 'chat', 'postmatch', 'pad', 'blocked']) {
       const h = harness();
       const chrome = chromeLock(h, box);
-      h.lock();
+      chrome.play();
       chrome.esc();
       h.events.emit(EV.UI_PANEL_CHANGED, { panel: 'pause', blocking: true });
       advance(200);
@@ -1581,7 +1600,7 @@ test('the lock click is never a shot: the canvas click, the prompt\'s click and 
     // RESUME after Esc: an impatient second click on "Resuming…" lands just after the deferred grant.
     const r = harness();
     const chrome = chromeLock(r, box);
-    r.lock();
+    chrome.play();
     chrome.esc();
     r.events.emit(EV.UI_PANEL_CHANGED, { panel: 'pause', blocking: true });
     advance(200);
