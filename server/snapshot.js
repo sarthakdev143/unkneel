@@ -7,7 +7,7 @@
 
 import { TICK_RATE } from '../shared/constants.js';
 import {
-  packPlayerState, packPublicFromState, packSmoke, packScoreRow, encodeEvents, writeSnapshot, SNAPSHOT_HISTORY,
+  packPlayerState, packPublicFromState, packSmoke, packScoreRow, encodeEvents, writeSnapshot, SNAPSHOT_HISTORY, PLAYER_STATE_WIRE_LENGTH,
 } from '../shared/protocol.js';
 import { ByteWriter } from '../shared/wire.js';
 import { playerFlags } from '../shared/playerState.js';
@@ -16,8 +16,48 @@ import { playerFlags } from '../shared/playerState.js';
 const SCORES_EVERY_TICKS = TICK_RATE;
 /** @type {number[]} */
 const NO_ROWS = Object.freeze([]);
-/** Reused for every frame: what it wrote is copied out (toBytes) before it is sent. */
+/** Reused for every frame: what it wrote is copied out before it is sent. */
 const _w = new ByteWriter(2048);
+/**
+ * The shared player tables of a match's last snapshots, reused in turn: a recipient's history reaches
+ * SNAPSHOT_HISTORY snapshots back (one frame per snapshot), so one more table than that is never
+ * written over while a history still names it. Nothing the history keeps is made per frame: a frame
+ * kept for a second would outlive the young generation and pile up as old garbage.
+ */
+const TABLES = SNAPSHOT_HISTORY + 1;
+
+/** A frame record with room for a self. */
+function frameRecord() {
+  return {
+    seq: 0, tick: 0, time: 0, ack: 0, phase: 0, timeLeft: 0, scoreA: 0, scoreB: 0, fresh: false,
+    self: null, selfBuf: new Float64Array(PLAYER_STATE_WIRE_LENGTH), players: NO_ROWS, skip: -1, projectiles: NO_ROWS, smokes: NO_ROWS, scores: NO_ROWS,
+  };
+}
+/** The frame being written (its history slot may hold its own baseline: it is copied in afterwards). */
+const _cur = frameRecord();
+
+function keep(slot, f) {
+  slot.seq = f.seq;
+  slot.tick = f.tick;
+  slot.time = f.time;
+  slot.ack = f.ack;
+  slot.phase = f.phase;
+  slot.timeLeft = f.timeLeft;
+  slot.scoreA = f.scoreA;
+  slot.scoreB = f.scoreB;
+  slot.fresh = f.fresh;
+  if (f.self) {
+    slot.selfBuf.set(f.self);
+    slot.self = slot.selfBuf;
+  } else {
+    slot.self = null;
+  }
+  slot.players = f.players;
+  slot.skip = f.skip;
+  slot.projectiles = f.projectiles;
+  slot.smokes = f.smokes;
+  slot.scores = f.scores;
+}
 
 /** Refresh every ScoreRow's ping from its connection. */
 export function refreshPings(match) {
@@ -103,8 +143,10 @@ export function sendSnapshots(match) {
     const tick = match.tick;
     const t = Math.round(time);
     const timeLeft = match.phaseEndsAt > 0 ? Math.max(0, Math.round(match.phaseEndsAt - time)) : 0;
-    // Shared by every recipient (and by their histories: never changed once built).
-    const players = [];
+    // Shared by every recipient (and by their histories, which reach TABLES - 1 snapshots back).
+    if (!match.snapTables) match.snapTables = Array.from({ length: TABLES }, () => []);
+    const players = match.snapTables[(match.snapCount = (match.snapCount || 0) + 1) % TABLES];
+    players.length = 0;
     for (let i = 0; i < order.length; i++) {
       const p = order[i];
       if (!p.hasEntity) continue;
@@ -123,20 +165,40 @@ export function sendSnapshots(match) {
       if (p.snapConn !== conn) {
         // A history belongs to one socket: its frame numbers mean nothing on another.
         p.snapConn = conn;
-        p.snapHist.fill(null);
+        for (const slot of p.snapHist) if (slot) slot.seq = 0;
         p.snapAck = 0;
       }
       const seq = (conn.snapSeq = (conn.snapSeq || 0) + 1);
       const base = baselineFor(p, seq);
-      const frame = {
-        seq, tick, time: t, ack: p.hasEntity ? p.state.lastSeq : 0, phase: match.phase, timeLeft, scoreA: match.teamScores[0], scoreB: match.teamScores[1],
-        fresh, self: p.hasEntity ? packPlayerState(p.state) : null, players, skip: p.id, projectiles, smokes, scores,
-      };
+      const f = _cur;
+      f.seq = seq;
+      f.tick = tick;
+      f.time = t;
+      f.ack = p.hasEntity ? p.state.lastSeq : 0;
+      f.phase = match.phase;
+      f.timeLeft = timeLeft;
+      f.scoreA = match.teamScores[0];
+      f.scoreB = match.teamScores[1];
+      f.fresh = fresh;
+      if (p.hasEntity) {
+        f.selfBuf.set(packPlayerState(p.state));
+        f.self = f.selfBuf;
+      } else {
+        f.self = null;
+      }
+      f.players = players;
+      f.skip = p.id;
+      f.projectiles = projectiles;
+      f.smokes = smokes;
+      f.scores = scores;
       _w.reset();
-      writeSnapshot(_w, frame, base, events);
-      // A copy per recipient: a socket may still hold the bytes it was given when the writer is reused.
-      conn.send(_w.toBytes());
-      p.snapHist[seq % SNAPSHOT_HISTORY] = frame;
+      writeSnapshot(_w, f, base, events);
+      // A copy per recipient (a socket may still hold the bytes it was given), from Node's pooled slabs.
+      const bytes = Buffer.allocUnsafe(_w.len);
+      bytes.set(_w.buf.subarray(0, _w.len));
+      conn.send(bytes);
+      const at = seq % SNAPSHOT_HISTORY;
+      keep(p.snapHist[at] || (p.snapHist[at] = frameRecord()), f);
     }
   }
   match.events.length = 0;

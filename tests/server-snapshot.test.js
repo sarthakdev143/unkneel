@@ -135,7 +135,14 @@ test('every recipient rebuilds exactly the protocol 14 frame, with and without s
       assert.deepEqual(msg.snap, expected.get(p.id), `player ${p.id} (scores: ${withScores}) rebuilds the full frame`);
       assert.equal(msg.snap.scores !== null, withScores);
     });
-    assert.ok(new Set(sent.map((f) => f.buffer)).size === sent.length, 'no two recipients share a buffer');
+    // Pooled slabs may share an ArrayBuffer; the bytes of two frames never overlap.
+    for (let i = 0; i < sent.length; i++) {
+      for (let j = i + 1; j < sent.length; j++) {
+        const [x, y] = [sent[i], sent[j]];
+        const apart = x.buffer !== y.buffer || x.byteOffset + x.byteLength <= y.byteOffset || y.byteOffset + y.byteLength <= x.byteOffset;
+        assert.ok(apart, `the frames of players ${recipients[i].id} and ${recipients[j].id} share bytes`);
+      }
+    }
     assert.equal(match.events.length, 0, 'the event list is cleared once sent');
     for (const ev of kept) match.events.push(ev); // same content for the second pass
   }
@@ -289,6 +296,43 @@ test('through a lossy, reordering link with late acks, every frame that arrives 
   assert.ok(lost > 20 && rebuilt > 700, `${rebuilt} rebuilt, ${lost} lost`);
   assert.ok(deltas > rebuilt * 0.9, `${deltas} deltas of ${rebuilt}`);
 });
+
+for (const [lag, deepest] of [[2 * (SNAPSHOT_HISTORY - 2), SNAPSHOT_HISTORY - 3], [2 * SNAPSHOT_HISTORY - 1, SNAPSHOT_HISTORY]]) {
+  test(`acks a second late (${lag} ticks): deltas against baselines up to SNAPSHOT_HISTORY frames back still rebuild exactly`, () => {
+    const h = createHarness({ humans: 2, bots, settings: { mapId: 'drydock', botCount: 6, mode: 'ffa' }, seed: 515 });
+    const [a, b] = h.clients;
+    const oracles = watch(h.match, h.player(a));
+    const rng = mulberry32(5);
+    const acks = [];
+    // The ack the server sees is the one the client had `lag` ticks ago (two ticks a frame).
+    a.ackFrom = () => (acks.length >= lag ? acks[acks.length - lag] : 0);
+    const reader = createSnapshotReader();
+    let cursor = 0;
+    const backs = [];
+    for (let t = 0; t < 60 * 20; t++) {
+      for (const c of [a, b]) {
+        if (t % 25 === 0) {
+          c.buttons = BUTTON.FORWARD | (rng() < 0.4 ? BUTTON.SPRINT : 0) | (rng() < 0.3 ? BUTTON.FIRE : 0);
+          c.yaw = (rng() - 0.5) * 6;
+        }
+      }
+      h.tick();
+      for (; cursor < a.conn.frames.length; cursor++) {
+        const f = a.conn.frames[cursor];
+        if (!isSnapshotFrame(f)) continue;
+        const { seq, back } = frameHead(f);
+        const msg = decode(f, reader);
+        assert.deepEqual(msg?.snap, oracles.get(seq), `frame ${seq} against ${seq - back}`);
+        if (back) backs.push(back);
+      }
+      acks.push(reader.ack());
+    }
+    const deep = backs.slice(100);
+    assert.ok(deep.length > 200 && Math.max(...deep) === Math.min(SNAPSHOT_HISTORY, Math.max(...deep)) && Math.max(...deep) >= deepest,
+      `baselines ${Math.min(...deep)}..${Math.max(...deep)} frames back`);
+    if (deepest === SNAPSHOT_HISTORY) assert.ok(deep.includes(SNAPSHOT_HISTORY), 'the oldest baseline the server may name is named');
+  });
+}
 
 test('what a client decodes is the match: self exact, others in centimetres, dead bodies stay', () => {
   const h = createHarness({ humans: 3 });
