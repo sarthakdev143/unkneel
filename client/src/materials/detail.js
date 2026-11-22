@@ -81,6 +81,8 @@ export function createDetailStore(env) {
   for (const cls of Object.keys(DETAIL_CLASSES)) classes.set(cls, { map: { value: neutral }, size: 0, texture: null, pending: null, want: 0, failed: new Set() });
   /** Promises of loads in flight (for idle()). */
   const inflight = new Set();
+  /** Classes a warm-up has listed (whatever the preset then): what a later preset change loads. */
+  const used = new Set();
 
   function prepare(tex, cls, size) {
     tex.name = `detail:${cls}:${size}`;
@@ -147,15 +149,19 @@ export function createDetailStore(env) {
         blSurfDetail: { value: new THREE.Vector4(tile / DETAIL_TILE, def.normal, def.tone, def.rough) },
       };
     },
-    /** Load what `surfaceIds` use at the preset's size. @param {Iterable<string>} surfaceIds @param {string} preset */
+    /**
+     * Load what `surfaceIds` use at the preset's size; the classes are remembered either way, so a
+     * match that starts on low and moves up fetches them then. @param {Iterable<string>} surfaceIds @param {string} preset
+     */
     ensure(surfaceIds, preset) {
       const size = detailSize(preset);
-      if (size <= 0) return Promise.resolve();
       const wanted = new Set();
       for (const id of surfaceIds) if (SURFACE_DETAIL[id]) wanted.add(SURFACE_DETAIL[id]);
+      for (const cls of wanted) used.add(cls);
+      if (size <= 0) return Promise.resolve();
       return Promise.all([...wanted].map((cls) => ensureClass(cls, size))).then(() => undefined);
     },
-    /** A preset change: the classes already in use move to its size (low keeps what it has). */
+    /** A preset change: the classes in use move to its size in the background (low keeps what it has). */
     onPreset(preset) {
       const size = detailSize(preset);
       const value = env.anisotropy();
@@ -164,7 +170,7 @@ export function createDetailStore(env) {
           rec.texture.anisotropy = value;
           rec.texture.needsUpdate = true;
         }
-        if (size > 0 && (rec.texture || rec.pending)) ensureClass(cls, size);
+        if (size > 0 && (used.has(cls) || rec.texture || rec.pending)) ensureClass(cls, size);
       }
     },
     /** Resolves when no load is in flight (tests, tools). */
@@ -177,6 +183,7 @@ export function createDetailStore(env) {
       return out;
     },
     dispose() {
+      used.clear();
       for (const rec of classes.values()) {
         rec.texture?.dispose();
         rec.texture = null;

@@ -138,6 +138,11 @@ test('detail: loaded lazily in the awaited warm-up, only the classes the map use
   await low.m.warmup(['concrete', 'asphalt', 'wood_planks']);
   assert.deepEqual(low.loader.asked, [], 'low: no request');
   assert.equal(mat.blUniforms.blDetailMap.value, neutral, 'low: the neutral texel stays bound');
+  // A match started on low that moves up to medium fetches what its map uses, in the background.
+  low.setPreset('medium');
+  await low.m.dev.detailIdle();
+  assert.deepEqual(low.loader.asked.sort(), [detailUrl('granular', 256), detailUrl('stone', 256)].sort(), 'the classes the map listed, at the new size');
+  assert.equal(mat.blUniforms.blDetailMap.value.userData.url, detailUrl('stone', 256));
 
   const med = await make('medium');
   const c = med.m.getMaterial('concrete', { world: true, vertexColors: true });

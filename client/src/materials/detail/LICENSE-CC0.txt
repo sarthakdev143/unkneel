@@ -1,6 +1,6 @@
 UNKNEEL: close-range detail textures (client/src/materials/detail/*.jpg)
 
-Each file is derived from a material of ambientCG (https://ambientcg.com, by Lennart Demes),
+Each file is derived from a material of ambientCG (https://ambientcg.com),
 released under the Creative Commons CC0 1.0 Universal licence: the material's NormalGL and Color
 maps (its 1K-JPG download), area-averaged to 256 or 512 px, high-passed and packed as
 R, G = normal x, y (OpenGL convention) and B = albedo tone.

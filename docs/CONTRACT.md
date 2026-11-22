@@ -4662,8 +4662,10 @@ listSurfaces() -> string[] ;  listFinishes() -> string[]
   fetched only when a `warmup()` lists a surface that uses it and the preset wants it, inside that
   awaited warm-up (behind the loading screen), and uploaded there (`renderer.initTexture`), never
   in a frame; only where something can draw it (a renderer, or a test's `loadImage`). Until a
-  file is in, a class samples one neutral texel. A preset change moves the classes in use to its
-  size in the background (low keeps what is bound: its programs do not read it) and re-applies
+  file is in, a class samples one neutral texel. A preset change moves the classes in use (those
+  a warm-up listed, on low too) to its size in the background, each uploaded when it arrives (one
+  texture of 256 or 512 px, not time-sliced), so a match that starts on low and moves up gets its
+  detail without a map load (low keeps what is bound: its programs do not read it), and re-applies
   anisotropy. Each is trilinear, `RepeatWrapping`, data (no colour space), at the preset's
   anisotropy capped by the GPU's. A file that fails is reported once and not retried.
 - **Identity and timing.** `getMaterial` / `getFinish` are synchronous and always return **the
