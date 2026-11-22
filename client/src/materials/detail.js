@@ -33,7 +33,6 @@ export const DETAIL_CLASSES = Object.freeze({
 export const SURFACE_DETAIL = Object.freeze({
   concrete: 'stone',
   concrete_dark: 'stone',
-  plaster: 'stone',
   brick: 'stone',
   sandstone: 'stone',
   asphalt: 'granular',

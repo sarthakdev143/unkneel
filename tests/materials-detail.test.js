@@ -44,15 +44,15 @@ async function make(preset, { maxAniso = 16, loader = fakeLoader() } = {}) {
   return { m, loader, inits, setPreset };
 }
 
-test('detail: concrete, plaster and brick take the stone texture, asphalt and gravel the granular one, the metal sheets the painted metal; nothing else has one', () => {
-  for (const id of ['concrete', 'concrete_dark', 'plaster', 'brick', 'sandstone']) assert.equal(SURFACE_DETAIL[id], 'stone', id);
+test('detail: concrete, brick and sandstone take the stone texture, asphalt and gravel the granular one, the metal sheets the painted metal; nothing else has one (smooth plaster keeps its cracks)', () => {
+  for (const id of ['concrete', 'concrete_dark', 'brick', 'sandstone']) assert.equal(SURFACE_DETAIL[id], 'stone', id);
   for (const id of ['asphalt', 'gravel']) assert.equal(SURFACE_DETAIL[id], 'granular', id);
   for (const id of ['metal_corrugated', 'metal_plate', 'painted_metal']) assert.equal(SURFACE_DETAIL[id], 'metal', id);
   for (const [id, cls] of Object.entries(SURFACE_DETAIL)) {
     assert.ok(SURFACE_IDS.includes(id), `${id} is a surface`);
     assert.ok(DETAIL_CLASSES[cls], `${id}: ${cls} is a class`);
   }
-  for (const id of ['glass', 'wood_planks', 'fabric', 'rubber', 'tile']) assert.equal(SURFACE_DETAIL[id], undefined, `${id}: no detail`);
+  for (const id of ['plaster', 'glass', 'wood_planks', 'fabric', 'rubber', 'tile']) assert.equal(SURFACE_DETAIL[id], undefined, `${id}: no detail`);
 });
 
 test('detail: low loads none; medium and high the 256 px set; ultra the 512 px set', () => {
@@ -191,11 +191,11 @@ test('detail: a failed fetch is reported once and leaves the neutral texel (the 
   const quality = { preset: 'high', params: { textureSize: 64, anisotropy: 8 } };
   const m = createMaterials({ textureSize: 64, loadImage: async () => { throw new Error('offline'); } });
   await m.init({ engine: { getQuality: () => quality, getMaxAnisotropy: () => 16 }, events, debug: debug(errors) });
-  const mat = m.getMaterial('plaster', { world: true, vertexColors: true });
+  const mat = m.getMaterial('brick', { world: true, vertexColors: true });
   const neutral = mat.blUniforms.blDetailMap.value;
-  await m.warmup(['plaster']);
+  await m.warmup(['brick']);
   assert.equal(mat.blUniforms.blDetailMap.value, neutral);
   assert.equal(errors.filter((e) => e.includes('detail')).length, 1, errors.join('\n'));
-  await m.warmup(['plaster']);
+  await m.warmup(['brick']);
   assert.equal(errors.filter((e) => e.includes('detail')).length, 1, 'not retried on every warm-up');
 });

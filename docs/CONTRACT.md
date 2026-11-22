@@ -4650,7 +4650,7 @@ listSurfaces() -> string[] ;  listFinishes() -> string[]
 - **Close-range detail** (`client/src/materials/detail.js`). A generated surface carries
   `textureSize` over its tile (128 px/m on medium, 256 on high) where a wall a metre away fills
   about 550 screen px/m. The surfaces a player stands next to (`SURFACE_DETAIL`: concrete,
-  concrete_dark, plaster, brick, sandstone → `stone`; asphalt, gravel → `granular`;
+  concrete_dark, brick, sandstone → `stone` (smooth plaster has none: its grit hid the cracks); asphalt, gravel → `granular`;
   metal_corrugated, metal_plate, painted_metal → `metal`) add a photographed micro surface: one
   RGB JPEG per class (R, G = tangent-space relief, OpenGL convention; B = albedo tone; 0.5 = none),
   made from a CC0 ambientCG set (Concrete040, Asphalt031, PaintedMetal004; the licence ships as
