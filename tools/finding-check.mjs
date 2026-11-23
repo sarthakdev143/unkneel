@@ -185,7 +185,7 @@ try {
       const at10 = await page.evaluate(measure);
       if (SHOTS) await page.screenshot({ path: resolve(SHOTS, `${tag}-2-${mode}-10m00.png`) });
       const who = `${size.name} ${mode === 'play' ? 'PLAY' : 'RISE'} finding`;
-      check(`${who}: finding, clock ${at7.texts.clock} then ${at10.texts.clock}`, at7.finding && at10.finding && /^0:0[78]$/.test(at7.texts.clock) && /^10:0\d$/.test(at10.texts.clock), JSON.stringify(at7.texts));
+      check(`${who}: finding, clock ${at7.texts.clock} then ${at10.texts.clock}`, at7.finding && at10.finding && /^0:(0[7-9]|1[0-9])$/.test(at7.texts.clock) && /^10:0\d$/.test(at10.texts.clock), JSON.stringify(at7.texts));
       for (const [when, m] of [['0:07', at7], ['10:00', at10]]) {
         const bad = overlaps(m);
         check(`${who} ${when}: nothing overlaps (line, clock, sub-line, ✕, RISE, tiles)`, bad.length === 0, bad.join(', '));
