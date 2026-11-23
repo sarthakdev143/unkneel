@@ -289,9 +289,9 @@ function evalKnife(track, t, out) {
 /**
  * Seconds of the swing (sim clock) during which the blade of attack `kind` leaves a trail.
  * @param {number} kind @param {0|1} edge 0: from, 1: to
+ * @param {any} [old] the Old knife's code when it is the one drawn (index.js S.oldKnife), else Training's K
  */
-export function knifeTrailWindow(kind, edge) {
-  const old = oldKnife();
+export function knifeTrailWindow(kind, edge, old = oldKnife()) {
   if (old) return old.trailWindow(kind, edge);
   const arc = newKnife();
   // Before the New knife's chunk is in, no trail: a window that never opens.
@@ -312,7 +312,8 @@ function drawSpin(u) {
  * (knifeOld.js, a chunk only Training loads). The draw's turn in the fingers is not in it (knifeFrame).
  */
 function knifeHeld(S, out) {
-  const old = oldKnife();
+  // The knife the view chose for this frame (S.oldKnife: Training's K, or the fallback), else Training's K.
+  const old = S.oldKnife || oldKnife();
   if (old) return old.held(S, out);
   const arc = newKnife();
   if (arc && arc.arcHeld(S, S.act === ACT.MELEE, S.act === ACT.IDLE, out)) return out;

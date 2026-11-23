@@ -41,7 +41,14 @@ export function setKnifeKit(helpers) {
 }
 /** The Old knife's first-person code while the Old style is on (built the first time), else null: the view draws New. */
 export function oldKnife() {
-  if (style !== KNIFE_OLD || !oldFactory || !kit) return null;
+  return style === KNIFE_OLD ? oldKnifeCode() : null;
+}
+/**
+ * The Old knife's first-person code whatever the style (null until its chunk is in): what the view
+ * falls back to for a match whose New knife has not come in (view/index.js).
+ */
+export function oldKnifeCode() {
+  if (!oldFactory || !kit) return null;
   if (!oldImpl) oldImpl = oldFactory(kit);
   return oldImpl;
 }

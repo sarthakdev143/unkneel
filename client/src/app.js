@@ -84,6 +84,12 @@ const HIDDEN_STEPS = 1;
 const HIDDEN_INTERVAL_MS = 100;
 /** The match warm-up behind the loading screen (engine.prepareScenes) is given this long at most. */
 export const MATCH_WARM_MAX_MS = 8000;
+/**
+ * The knife's choreography (view/knifeArc.js, a chunk fetched after boot) is waited for behind the
+ * loading screen this long at most; if it is not in by then, the match draws the Old knife (knifeOld.js)
+ * until it comes, a swing at a time (CONTRACT 7.1, 9.8).
+ */
+export const KNIFE_WAIT_MAX_MS = 3000;
 /** The part of the match's Deploying line the world build fills; the warm-up fills the rest. */
 export const WORLD_LOAD_SHARE = 0.85;
 const ERROR_REPORT_INTERVAL_MS = 1000;
@@ -369,7 +375,10 @@ export function createApp(options = {}) {
     const deploying = (f) => {
       if (!stale()) events.emit(EV.LOAD_PROGRESS, { progress: WORLD_LOAD_SHARE + (1 - WORLD_LOAD_SHARE) * Math.min(1, Math.max(0, f)), label: 'Deploying' });
     };
-    await Promise.race([Promise.resolve(ctx.engine?.prepareScenes?.(deploying)).catch(() => false), new Promise((r) => setTimeout(r, MATCH_WARM_MAX_MS))]);
+    // The knife's choreography is waited for alongside (KNIFE_WAIT_MAX_MS at most): never a swing without it.
+    const knife = Promise.resolve(ctx.viewmodel?.whenKnifeReady?.(KNIFE_WAIT_MAX_MS)).catch(() => false);
+    const warm = Promise.resolve(ctx.engine?.prepareScenes?.(deploying)).catch(() => false);
+    await Promise.race([Promise.all([warm, knife]), new Promise((r) => setTimeout(r, MATCH_WARM_MAX_MS))]);
     deploying(1);
     if (stale()) return;
     events.emit(EV.MATCH_READY, { match: live, mapDef });

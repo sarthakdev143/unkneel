@@ -69,6 +69,8 @@ export function createSample() {
     /** View only: the kind and the side of that attack. */
     arcRestKind: MELEE_KIND.SLASH,
     arcRestSide: 0,
+    /** View only (index.js chooseKnife): the Old knife's code when this frame draws it (Training's K, or the fallback while the New knife is not in), else null. */
+    oldKnife: null,
     /**
      * View only (index.js): a count of the rig's frames. A dropped magazine or speed loader latches
      * where it was let go on one frame and keeps it only while the next frame follows straight on.

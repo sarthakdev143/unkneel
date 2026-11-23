@@ -2,7 +2,7 @@
 // error isolation (CONTRACT 7.1, 7.3, 7.5) against fake subsystems, under Node.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createApp, SUBSYSTEMS } from '../client/src/app.js';
+import { createApp, SUBSYSTEMS, KNIFE_WAIT_MAX_MS, MATCH_WARM_MAX_MS } from '../client/src/app.js';
 import { EV } from '../shared/events.js';
 import { PHASE } from '../shared/constants.js';
 
@@ -486,4 +486,28 @@ test('the match warm-up fills the rest of the Deploying line with its real progr
   finish(true);
   await new Promise((r) => setTimeout(r, 0));
   assert.equal(progress.at(-1), 1, 'full when the match is ready');
+});
+
+test('a match load waits for the knife\'s choreography too (the viewmodel\'s whenKnifeReady, at most KNIFE_WAIT_MAX_MS) before MATCH_READY', async () => {
+  const h = await harness();
+  let arrive = null;
+  const asked = [];
+  h.ctx.viewmodel = {
+    whenKnifeReady(maxMs) {
+      asked.push(maxMs);
+      return new Promise((r) => (arrive = r));
+    },
+  };
+  const order = [];
+  h.ctx.events.on(EV.MATCH_READY, () => order.push('ready'));
+  h.state.room = { code: 'ABCDE' };
+  h.emit(EV.ROOM_JOINED, { room: h.state.room, you: 1 });
+  await h.incoming(7);
+  assert.deepEqual(asked, [KNIFE_WAIT_MAX_MS], 'asked once, with the cap');
+  assert.ok(KNIFE_WAIT_MAX_MS <= 3000 && KNIFE_WAIT_MAX_MS < MATCH_WARM_MAX_MS, 'a short cap, inside the warm-up\'s');
+  assert.deepEqual(order, [], 'the warm-up is done, the knife is not: the loading screen stays');
+  assert.equal(h.app.getState(), 'loading');
+  arrive(false);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(order, ['ready'], 'in (or past its cap, the Old knife standing in): the match goes on');
 });

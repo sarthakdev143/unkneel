@@ -3830,6 +3830,9 @@ differs):
    first frame builds no shader (0.8-1.2 s of it on an Intel HD 4000 before). The world build of step 2
    fills `WORLD_LOAD_SHARE` (0.85) of the Deploying line (`loadWorld(mapDef, onProgress, {share})`,
    7.4: `LOAD_PROGRESS` reads `fraction × share`), the warm-up's real progress the rest, then 1.
+   Alongside, inside the same `MATCH_WARM_MAX_MS`, the knife's choreography: `ctx.viewmodel.whenKnifeReady(KNIFE_WAIT_MAX_MS)`
+   (3000) resolves once the New knife's chunk is in (9.8 "The knife's motion"), or after the cap,
+   when the match draws the Old knife until it comes.
 5. Emit `EV.MATCH_READY {match: ctx.game.getMatch(), mapDef}`.
 
 The `MatchInfo` handed out in steps 3 and 4 is the **live** object `ctx.game` keeps current from
@@ -4094,7 +4097,8 @@ kicks or nudges the camera: both are punches (a jump of the camera's speed), and
 push" was partly them (tests/viewmodel-knife-arc: a hit adds nothing to the camera, nothing pitches,
 at most 15°/s and 1 000°/s²). Each swing of the local player only turns the head slightly with the
 blade's arc, from its `LOCAL_MELEE` `'start'` (`meleeFeel` `onStart`, `cameraFeel.arc(rollDeg,
-yawDeg)`, `knifeArcCamera`): 0.35° of roll and 0.08° of yaw the way the blade crosses the view for a
+yawDeg)`, `knifeArcCamera`): 0.35° of roll and 0.08° of yaw (a hair of yaw with the roll, though the
+brief of 2026-11-23 named roll; well inside the aim rule's yaw bound) the way the blade crosses the view for a
 slash or V with the knife in the hands (the chain's side, below), 0.15° of roll for the overhand stab,
 no pitch ever; over the swing's own time on smootherstep curves (`knifeArcEnvelope`,
 `KNIFE_ARC_CURVE`: up from nothing at 0.02 s, the most at 0.15 s, just after the contact, gone by
@@ -4893,10 +4897,11 @@ damage were removed the same day). The offline authority (`game/offline.js`) and
 chunks of their own: `game/index.js` `import()`s the authority only offline, the authority
 `import()`s the lab when the match starts, and neither is modulepreloaded (the build preloads only the
 entry's own `import()`s, `vite.config.js` bootPreloads), so no online player downloads either
-(tests/build-size). The Old knife's first-person code (`view/knifeOld.js`, `createOldKnife`) rides in
-the lab's chunk and imports nothing of the rig's: the lab hands its factory to the registry
-(`setOldKnife`), which builds it with the helpers `view/actions.js` hands over (`setKnifeKit`) the
-first time Old is on. In an offline session **K** flips New → Old → New (a raw `keydown` listener the
+(tests/build-size). The Old knife's first-person code (`view/knifeOld.js`, `createOldKnife`) is a
+chunk of its own that imports nothing of the rig's: the lab imports it, and so does the viewmodel
+after boot (a match's fallback while the New knife is not in, 9.8); either hands its factory to the
+registry (`setOldKnife`), which builds it with the helpers `view/actions.js` hands over
+(`setKnifeKit`) the first time Old is drawn. In an offline session **K** flips New → Old → New (a raw `keydown` listener the
 offline authority alone makes, not a binding: never in Controls, never online; not while typing, not
 on auto-repeat; a press during a swing waits for it to end), and the HUD's practice tally shows the
 style and a toast, "Knife: Old" (`KNIFE_TOAST_MS`), with the knife's hits and kills; one quiet line
@@ -5537,10 +5542,18 @@ light, casings). All three return `false` / `null` while the viewmodel is hidden
   swing's `LOCAL_MELEE` start fades a finisher still playing out over 0.08 s. A miss holds nothing
   and simply follows through. The camera kick of a hit is `game`'s (7.6).
 - **The knife's motion** (the New knife, 2026-11-23, what every match draws; `view/knifeArc.js`
-  with its hit-stop, `view/hitStop.js`: a chunk of their own that the viewmodel `import()`s at init,
-  after the first load, and hands to `core/knifeStyle.js` `setNewKnife`, again at a match start or a
-  spawn if it failed; a knife drawn before it is in shows the hold and reports an error, never
-  quietly; neither imports anything of the rig's). The owner's "sudden push" (2026-11-23) was
+  with its hit-stop, `view/hitStop.js`: a chunk of their own, importing nothing of the rig's, that the
+  viewmodel `import()`s at init, after the first load, with the Old knife's (`view/knifeOld.js`), and
+  hands to `core/knifeStyle.js` `setNewKnife`; a fetch that fails is reported and tried again in
+  the background, after 2 s and then twice as long each time up to 30 s, and again at a match start or a
+  spawn). **A match load waits for it** (7.1 step 4: `whenKnifeReady`, `KNIFE_WAIT_MAX_MS` = 3 s at
+  most); a match it has not come in for draws **the Old knife** (`S.oldKnife`, chosen outside a
+  swing), never a still hold, until it comes. Then the New knife takes over only where its own motion
+  is at rest: on a swing's first frame (`KNIFE_HANDOVER`: within 0.02 s of its start, the Old knife
+  having drawn none of it), or with both knives in the hold, never half way through a swing, its
+  inertia (below) having watched a few frames so the hand-over is blended without a step. Only with
+  neither chunk in does the knife show the hold, and that is reported once (tests/viewmodel-knife-arc,
+  tests/core-app). The owner's "sudden push" (2026-11-23) was
   measured (`view/dev/knifeTrace.js`, the rig and the camera's feel headless at 240-960 frames a
   second): speed jumps at the eased keys (a slash left the hold at 7.6 m/s in one frame, and at its
   contact its point turned from 5.9 m/s into the view to 2.5 m/s at the lens), the hit-stop's freeze

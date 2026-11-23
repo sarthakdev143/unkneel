@@ -316,3 +316,46 @@ test('held left click is one chain: the knife never goes back to the hold betwee
   const gaps = swings.slice(1).map((t, i) => Math.round((t - swings[i]) * 1000));
   assert.deepEqual([...new Set(gaps)], [500], 'a steady rhythm: one every 0.5 s');
 });
+
+// ------------------------------------------------------------ the fallback ---
+// The New knife is a chunk fetched after boot; a match load waits for it (app.js KNIFE_WAIT_MAX_MS),
+// and a match it has not come in for draws the Old knife (its own chunk, fetched alongside), never a
+// still hold, until the New one comes: then the New one takes over on a swing's first frame or with
+// both knives in the hold, never half way through a swing, blended without a step.
+
+test('a match whose New knife never comes draws the Old knife\'s swings, frame for frame, never a still hold', { skip }, () => {
+  for (const [script, seconds, enemy] of [['knife_hold3', 1.6, false], ['knife_stab', 1.2, true], ['knife_slashkill', 1.0, true]]) {
+    const old = traceKnife({ script, seconds, enemy, hz: 240, style: KNIFE_OLD });
+    const none = traceKnife({ script, seconds, enemy, hz: 240, newAt: Infinity });
+    let d = 0;
+    none.frames.forEach((f, i) => {
+      const o = old.frames[i];
+      assert.equal(f.old, true, `${script}: the Old knife at ${f.t.toFixed(3)} s`);
+      if (f.tip && o.tip) for (let a = 0; a < 3; a++) d = Math.max(d, Math.abs(f.tip[a] - o.tip[a]), Math.abs(f.grip[a] - o.grip[a]));
+    });
+    assert.ok(d < 1e-9, `${script}: the Old knife's own motion (${d})`);
+    assert.ok(knifeMetrics(none).tip.vmax > 5, `${script}: it swings`);
+  }
+  assert.ok(newKnife(), 'the trace puts the New knife back');
+});
+
+test('the New knife coming late takes over on a swing\'s first frame or at the hold, never half way through a swing, without a step', { skip }, () => {
+  for (const [script, seconds, newAt, enemy] of [['knife_hold3', 1.6, 0.15, false], ['knife_hold3', 1.6, 0.55, false], ['knife_slash', 2.0, 0.2, true], ['knife_stab', 1.4, 0.3, true], ['knife_idle', 0.6, 0.2, false]]) {
+    const tr = traceKnife({ script, seconds, enemy, hz: HZ, newAt });
+    let inside = 0;
+    let swingOld = null;
+    for (const f of tr.frames) {
+      if (f.act === 5) {
+        if (swingOld === null) swingOld = f.old;
+        else if (f.old !== swingOld) inside++;
+      } else swingOld = null;
+    }
+    assert.equal(inside, 0, `${script}, in at ${newAt} s: no swing changes knife half way`);
+    const first = tr.frames.find((f) => f.t >= newAt && !f.old);
+    assert.ok(first, `${script}, in at ${newAt} s: the New knife takes over`);
+    assert.ok(first.act !== 5 || first.meleeT < 0.02, `${script}: at a swing's start or idle (${first.act}, ${first.meleeT.toFixed(3)})`);
+    const m = knifeMetrics(tr, first.t - 0.05, seconds);
+    assert.ok(m.tip.dv <= DV_MAX && m.tip.jmax <= JERK_MAX, `${script}, in at ${newAt} s: the hand-over steps (dv ${m.tip.dv.toFixed(2)}, jerk ${Math.round(m.tip.jmax)})`);
+    assert.ok(tr.frames.at(-1).old === false, 'and stays New');
+  }
+});
