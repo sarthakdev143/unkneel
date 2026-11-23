@@ -5212,10 +5212,22 @@ listSurfaces() -> string[] ;  listFinishes() -> string[]
 - **Identity and timing.** `getMaterial` / `getFinish` are synchronous and always return **the
   same cached object** for the same key for the life of the app. If its textures were not warmed
   up they are generated synchronously on that first call (a hitch of up to 120 ms per surface:
-  callers on a hot path warm up first). `environment.buildMap` awaits
+  callers on a hot path warm up first). `environment.buildMap` starts
   `ctx.materials?.warmup(<surfaces the map uses>)` as its first stage (the `'Generating
-  materials'` progress label); `weaponModels` and `characters` warm the finishes they use in
-  their `init`. A changed `QualityParams.textureSize` is honoured by the next `warmup()` call,
+  materials'` progress label) and awaits it before its world goes into the scene (9.7);
+  `weaponModels` and `characters` warm the finishes they use in their `init`.
+- **Texture worker** (`genWorker.js`, `genClient.js`, 2026-11-23). Where module workers exist,
+  `warmup()` hands every stale surface and finish pack it lists to one worker at once and installs
+  the answers in order (upload one texture per scheduler step, as before); the jobs are
+  `generate.js`'s, the very ones the main thread runs, so the bytes are the same either way
+  (`tests/materials-worker.test.js`, from a dirty scratch pool too). A worker that fails, never
+  answers its first request (8 s) or is missing leaves every request to the main thread, as before.
+  While the worker has a surface in hand, a `getMaterial` for it returns its material with 1 × 1
+  **stand-ins** of the same kinds (`map`, `normalMap`, `roughnessMap` / `aoMap`, `metalnessMap`
+  on metal): the material is final, so its program can compile now, and the answer swaps the real
+  textures in place without `needsUpdate` (same program). Stand-ins are never drawn: only
+  `buildMap` warms through the worker, and it puts its world in the scene after the warm-up.
+  A cold `getMaterial` for a pack or a surface the worker does not have generates on the spot. A changed `QualityParams.textureSize` is honoured by the next `warmup()` call,
   which regenerates the listed textures and swaps them **in place** on the existing material
   objects (`map`, `normalMap`, `roughnessMap`, …, `needsUpdate`), so meshes never hold a stale
   material; nothing is regenerated on the `QUALITY_CHANGED` event itself (9.4). `anisotropy`
@@ -5357,8 +5369,13 @@ getSkyVisibility(x, y, z) -> number          // 0 (deep interior) .. 1 (open sky
 progress (`'Generating materials'`, `'Building geometry'`, `'Baking light'`, `'Placing props'`,
 `'Dressing the set'`):
 
-0. **Materials**: `await ctx.materials?.warmup(<every surface id the map uses>)` (label
-   `'Generating materials'`).
+0. **Materials**: `ctx.materials?.warmup(<the world's surfaces, the backdrop's, the base
+   finishes>)` is started (label `'Generating materials'`) and runs (in the texture worker, 9.5)
+   while the steps below build; the prop models' surfaces and finishes join it in step 3. Before the
+   group goes into the scene every warm-up has finished and the finish clones are re-pointed. The
+   programs of the world meshes are compiled as soon as they exist, and those of the props after
+   placing them (`engine.precompile`, not awaited): the GPU process links them while the rest
+   builds, and the final precompile finds them done.
 1. **Static world**: every solid without `SOLID.NO_RENDER`, merged into one mesh per surface
    (`getMaterial(surface, { vertexColors: true, world: true })`), faces hidden by adjacent solids
    culled, large faces subdivided to ≤ 2 m quads, with exactly the vertex attributes of the 9.5
@@ -5393,6 +5410,30 @@ shadow flags follow the table in 9.4. Reads: `ctx.engine`, `ctx.materials`, `ctx
 loaded, 9.4). Budgets: static world ≤ 60 draw calls, props (with decals, water, cables, fixtures,
 backdrop) ≤ 110, ≤ 450k triangles in total, build ≤ 6 s on a mid-range CPU for a full map (AO
 bake ≤ 2.5 s).
+
+**World assets** (`world/worldAsset.js`, `tools/worldAssets.mjs`, 2026-11-23). Steps 1 (the
+mesher, ramps and rounds) and the `bake` attribute's values are deterministic functions of the
+MapDef, the surfaces' tile sizes and the ray count, so the Vite build runs that very code
+(`meshWorld`, `createBaker`, `bakeSamples`) in Node for every available map and ships, per map,
+one **mesh file** (every batch's position, normal, colour, UV, bake-sample index and index
+buffers, with the mesher's stats) and one **light file per ray count of the presets** (two floats
+per bake sample), as content-hashed `assets/world-<map>-<kind>-<hash>.bin`, named in index.html by
+`<meta name="unkneel-world" content="{format, maps: {<id>: {mesh, light: {<rays>: url}}}}">`.
+The files are gzip streams (an edge serves an unknown binary type as it is; `DecompressionStream`
+undoes it) of a small container whose filters are lossless (float planes with shuffled bytes,
+delta + zigzag integers), so decoding gives back the bits the mesher wrote. `buildMap` starts
+fetching its map's mesh and its preset's light at its start; when the mesher is due it waits at
+most `ASSET_WAIT_MS` (1.5 s) more, and uses the files only if the mesh's key (format, map id and
+hash, every world surface's tile size) and the light's key (that, `BAKE_VERSION`, the ray count,
+the map's indoor ambient) equal the ones it computes itself; then it skips the mesher and the bake
+(the baker is still made: props, decals and fixtures are lit through it). Anything else (no tag:
+the dev server, Node; a failed or late fetch; a key that differs; `?worldbake=0`) is the code path,
+which stays the reference. `environment.stats` says which (`asset`: `used`, `none`,
+`unavailable`, `late`, `stale`). `tests/environment-worldasset.test.js` builds a map both ways and
+compares every world mesh attribute bit for bit. The build caches the files by a hash of every
+source they depend on (`node_modules/.cache/unkneel-world/`); `UNKNEEL_WORLD_ASSETS=0` builds
+without them. Bytes (gzip): drydock mesh 594 KB, light 198–219 KB; sandhaven 914 / 337–374 KB;
+railyard 649 / 228–276 KB; testrange 86 / 33–36 KB. A first match downloads one mesh and one light.
 
 ### 9.8 viewmodel — `ctx.viewmodel`
 

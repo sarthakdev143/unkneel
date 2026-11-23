@@ -1,0 +1,173 @@
+// The build-time world assets (CONTRACT 9.7, client/src/world/worldAsset.js, tools/worldAssets.mjs):
+// the static mesh and light bake the build ships must be, bit for bit, what buildMap's code path
+// makes; a key that does not match, a missing manifest or a late download leaves the code path on.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { gunzipSync } from 'node:zlib';
+import { loadMap } from '../shared/maps/index.js';
+import { createEnvironment } from '../client/src/world/index.js';
+import { buildTrimSolids } from '../client/src/world/worldTrim.js';
+import { createSlicer } from '../client/src/world/util.js';
+import { decodeWorldLight, decodeWorldMesh, encodeWorldLight, encodeWorldMesh, loadWorldAsset, readManifest } from '../client/src/world/assetCodec.js';
+import { lightKey, meshKey, meshWorld, worldSurfaces } from '../client/src/world/worldAsset.js';
+import { buildWorldAssets, libraryTileSize, presetRays } from '../tools/worldAssets.mjs';
+import { QUALITY } from '../client/src/render/quality.js';
+
+/** buildMap's ray count without an engine (DEFAULT_BAKE_RAYS in world/index.js). */
+const NODE_RAYS = 16;
+
+const sameBits = (a, b, what) => {
+  assert.equal(a.constructor, b.constructor, `${what}: array type`);
+  assert.equal(a.length, b.length, `${what}: length`);
+  assert.ok(Buffer.from(a.buffer, a.byteOffset, a.byteLength).equals(Buffer.from(b.buffer, b.byteOffset, b.byteLength)), `${what}: bits differ`);
+};
+
+/** The world meshes of a build, by name, with every attribute and the index. */
+function worldGeometry(handle) {
+  const out = new Map();
+  for (const o of handle.group.children) {
+    if (!o.name.startsWith('world:')) continue;
+    const g = o.geometry;
+    const attrs = {};
+    for (const [name, attr] of Object.entries(g.attributes)) attrs[name] = attr.array;
+    out.set(o.name, { attrs, index: g.index.array, material: o.material.name, castShadow: o.castShadow });
+  }
+  return out;
+}
+
+/**
+ * One environment for every build (its prop models are made once): the asset loader and the
+ * library's tile sizes are swapped between builds.
+ */
+async function makeEnv(tileSize) {
+  const errors = [];
+  const state = { loader: null, tileSize };
+  const env = createEnvironment({ loadWorldAsset: (m, rays) => state.loader(m, rays) });
+  env.init({
+    debug: { reportError: (source, err) => errors.push(`${source}: ${(err && err.stack) || err}`), registerCommand() {} },
+    // The library's tile sizes (as the browser has them); no textures, so every material falls back.
+    materials: { getTileSize: (id) => state.tileSize(id), getMaterial: () => null, getFinish: () => null },
+  });
+  await env.dev.ready();
+  return { env, errors, state };
+}
+
+const decode = (asset, rays) => ({ mesh: decodeWorldMesh(gunzipSync(asset.mesh)), light: decodeWorldLight(gunzipSync(asset.light[rays])), fetchMs: 0 });
+
+test('the presets bake with the ray counts the build makes light files for', async () => {
+  const rays = await presetRays();
+  for (const q of Object.values(QUALITY)) assert.ok(rays.includes(q.aoBakeSamples));
+  assert.ok(rays.includes(NODE_RAYS));
+});
+
+test('a mesh and a light survive the container bit for bit (drydock)', async () => {
+  const mapDef = await loadMap('drydock');
+  const tileSize = await libraryTileSize();
+  const trims = buildTrimSolids(mapDef);
+  const mesh = await meshWorld(mapDef, trims, tileSize, createSlicer(() => false, 1e12));
+  const key = meshKey(mapDef, worldSurfaces(mapDef, trims), tileSize);
+  const back = decodeWorldMesh(encodeWorldMesh(mesh, key));
+  assert.equal(back.key, key);
+  assert.equal(back.samples.count, mesh.samples.count);
+  assert.deepEqual(back.stats, mesh.stats);
+  assert.deepEqual([...back.batches.keys()], [...mesh.batches.keys()]);
+  for (const [k, b] of mesh.batches) {
+    const m = b.mesh;
+    const d = back.batches.get(k).mesh;
+    assert.equal(back.batches.get(k).surface, b.surface);
+    assert.equal(d.count, m.count);
+    assert.equal(d.indexCount, m.indexCount);
+    sameBits(d.position, m.position.subarray(0, m.count * 3), `${k} position`);
+    sameBits(d.normal, m.normal.subarray(0, m.count * 3), `${k} normal`);
+    sameBits(d.color, m.color.subarray(0, m.count * 3), `${k} color`);
+    sameBits(d.uv, m.uv.subarray(0, m.count * 2), `${k} uv`);
+    sameBits(d.sample, m.sample.subarray(0, m.count), `${k} sample`);
+    sameBits(d.index, m.index.subarray(0, m.indexCount), `${k} index`);
+  }
+  // Light: odd floats (NaN payloads aside) come back as the same bits.
+  const values = new Float32Array([0, 1, 0.123456789, 4, 1e-30, 0.07, -0, 3.999999]);
+  const light = decodeWorldLight(encodeWorldLight(values, 4, 8, 'k'));
+  assert.equal(light.rays, 8);
+  sameBits(light.values, values, 'light');
+});
+
+test('buildMap from the build-time asset draws the same world, bit for bit, as the code path; any other asset is refused (testrange)', async () => {
+  const mapDef = await loadMap('testrange');
+  const tileSize = await libraryTileSize();
+  const [asset] = await buildWorldAssets({ maps: ['testrange'], rays: [8, NODE_RAYS], cacheDir: null });
+  const { env, errors, state } = await makeEnv(tileSize);
+  const asked = [];
+  const build = async (loader) => {
+    state.loader = loader;
+    const handle = await env.buildMap(mapDef);
+    assert.ok(handle);
+    return { geometry: worldGeometry(handle), stats: handle.stats, asset: env.dev.stats().asset };
+  };
+  const code = await build(async () => null);
+  assert.equal(code.asset, 'unavailable');
+  const fast = await build(async (m, rays) => {
+    asked.push([m.id, rays]);
+    return decode(asset, NODE_RAYS);
+  });
+  assert.deepEqual(asked, [['testrange', NODE_RAYS]]);
+  assert.equal(fast.asset, 'used');
+  assert.ok(code.geometry.size > 0);
+  assert.deepEqual([...fast.geometry.keys()], [...code.geometry.keys()]);
+  for (const [name, x] of code.geometry) {
+    const y = fast.geometry.get(name);
+    assert.equal(y.material, x.material, `${name} material`);
+    assert.equal(y.castShadow, x.castShadow);
+    assert.deepEqual(Object.keys(y.attrs).sort(), Object.keys(x.attrs).sort(), `${name} attributes`);
+    for (const k of Object.keys(x.attrs)) sameBits(y.attrs[k], x.attrs[k], `${name} ${k}`);
+    sameBits(y.index, x.index, `${name} index`);
+  }
+  // The rest of the map (props, decals, cables, backdrop) is built the same way either way.
+  assert.equal(fast.stats.triangles, code.stats.triangles);
+  assert.equal(fast.stats.meshes, code.stats.meshes);
+
+  // Baked with 8 rays; this build bakes with 16.
+  assert.equal((await build(async () => decode(asset, 8))).asset, 'stale');
+  // A surface file that failed to load leaves the generic tile, and other UVs.
+  state.tileSize = (id) => (id === 'concrete' ? 3 : tileSize(id));
+  assert.equal((await build(async () => decode(asset, NODE_RAYS))).asset, 'stale');
+  state.tileSize = tileSize;
+  // A loader that throws, or a download that is not there when the mesher is due.
+  assert.equal(
+    (await build(async () => {
+      throw new Error('offline');
+    })).asset,
+    'unavailable',
+  );
+  assert.equal((await build(() => new Promise(() => {}))).asset, 'late');
+  assert.deepEqual(errors, []);
+  env.dispose();
+
+  // The keys name what the asset depends on.
+  const trims = buildTrimSolids(mapDef);
+  const k = meshKey(mapDef, worldSurfaces(mapDef, trims), tileSize);
+  assert.match(k, new RegExp(`:${mapDef.hash >>> 0}:`));
+  assert.notEqual(lightKey(k, 8, 0), lightKey(k, 12, 0));
+  assert.notEqual(lightKey(k, 8, 0), lightKey(k, 8, 0.3));
+});
+
+test('the browser loader: the manifest names both files or nothing is fetched; a broken file is null', async () => {
+  assert.equal(readManifest(undefined), null);
+  const doc = (content) => ({ querySelector: () => ({ getAttribute: () => content }) });
+  assert.equal(readManifest(doc('not json')), null);
+  assert.equal(readManifest(doc(JSON.stringify({ format: 99, maps: {} }))), null);
+  const manifest = readManifest(doc(JSON.stringify({ format: 1, maps: { testrange: { mesh: '/m.bin', light: { 8: '/l8.bin' } } } })));
+  assert.ok(manifest);
+  const fetched = [];
+  const fetchBytes = async (url) => {
+    fetched.push(url);
+    return new Uint8Array([1, 2, 3]);
+  };
+  // No light file for 16 rays: nothing fetched.
+  assert.equal(await loadWorldAsset({ id: 'testrange' }, 16, { manifest, fetchBytes }), null);
+  assert.deepEqual(fetched, []);
+  // Both named, but not world assets: null, never a throw.
+  assert.equal(await loadWorldAsset({ id: 'testrange' }, 8, { manifest, fetchBytes }), null);
+  assert.deepEqual(fetched.sort(), ['/l8.bin', '/m.bin']);
+  assert.equal(await loadWorldAsset({ id: 'drydock' }, 8, { manifest, fetchBytes }), null);
+});

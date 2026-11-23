@@ -3,11 +3,8 @@
 // detail packs they project and builds the materials.
 
 import * as THREE from 'three';
-import { createToolkit } from './texkit/index.js';
-import { bakeNormal, bakeRgba } from './bake.js';
-import { createJob } from './scheduler.js';
 import { makeDataTexture, textureBytes } from './library.js';
-import { FINISH_PACKS } from './finishPacks.js';
+import { packJob } from './generate.js';
 import { LibraryMaterial } from './shader.js';
 import { camoLook, camoBake } from './camo.js';
 
@@ -84,22 +81,7 @@ export function createFinishStore(env) {
   const isStale = (rec) => !rec.textures || rec.size !== packSize();
 
   function startJob(rec) {
-    const pack = FINISH_PACKS[rec.name];
-    const size = packSize();
-    const kit = createToolkit({ size, tile: pack.tile, seed: `finish:${rec.name}`, pool: env.pool });
-    function* run() {
-      try {
-        const maps = yield* pack.generate(kit.tk);
-        kit.assertStarted();
-        if (maps.albedo) return { size, albedo: maps.albedo };
-        const normal = yield* bakeNormal(kit.tk, maps.height, pack.depth, pack.strength);
-        const mask = yield* bakeRgba(kit.tk, [maps.tone, maps.rough, maps.wear, 1]);
-        return { size, normal, mask };
-      } finally {
-        kit.release();
-      }
-    }
-    rec.job = createJob(`finish-pack:${rec.name}`, run(), kit.assertStarted);
+    rec.job = packJob(rec.name, packSize(), env.pool);
     return rec.job;
   }
 
@@ -142,10 +124,16 @@ export function createFinishStore(env) {
     if (old) for (const tex of Object.values(old)) tex.dispose();
   }
 
+  /** What genWorker.js needs to make this pack, or null when it has its textures at this size. */
+  function workerRequest(rec) {
+    return isStale(rec) ? { req: { kind: 'pack', name: rec.name, size: packSize() }, def: null } : null;
+  }
+
   function ensure(name) {
     const rec = packRecord(name);
     if (!rec.textures) {
-      const job = rec.job || startJob(rec);
+      // A job the worker has (remote) cannot be finished here: this one is made now, and wins.
+      const job = rec.job && !rec.job.remote ? rec.job : startJob(rec);
       job.finish();
       complete(rec, job);
     }
@@ -245,6 +233,7 @@ export function createFinishStore(env) {
     packRecord,
     isStale,
     startJob,
+    workerRequest,
     complete,
     packOf: (id) => def(id).pack || null,
     defaultColor: (id) => def(id).color,

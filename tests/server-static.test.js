@@ -465,6 +465,8 @@ test('writePrecompressed writes q11 brotli and gzip-9 next to compressible files
     await writeFile(join(root, 'site.webmanifest'), '{"name":"x"}');
     await writeFile(join(root, 'assets', 'tiny.js'), 'export const n = 1;\n');
     await writeFile(join(root, 'already.js.br'), Buffer.from('leave me'));
+    // A file that is gzip already (the world assets, CONTRACT 9.7) gains nothing from siblings.
+    await writeFile(join(root, 'assets', 'world-x-mesh.bin'), gzipSync(payload));
     const n = await writePrecompressed(root);
     assert.equal(n, 2);
     const br = await import('node:fs/promises').then((fs) => fs.readFile(join(root, 'assets', 'app.js.br')));
@@ -479,6 +481,8 @@ test('writePrecompressed writes q11 brotli and gzip-9 next to compressible files
     await assert.rejects(fs.stat(join(root, 'site.webmanifest.gz')));
     await assert.rejects(fs.stat(join(root, 'assets', 'tiny.js.br')));
     assert.equal((await fs.readFile(join(root, 'already.js.br'))).toString(), 'leave me');
+    await assert.rejects(fs.stat(join(root, 'assets', 'world-x-mesh.bin.br')));
+    await assert.rejects(fs.stat(join(root, 'assets', 'world-x-mesh.bin.gz')));
   } finally {
     await rm(root, { recursive: true, force: true });
   }

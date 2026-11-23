@@ -20,9 +20,12 @@ import { PROPS, PROP_IDS } from '../../../shared/props.js';
 import { createWorld } from '../../../shared/sim/world.js';
 import { createSlicer } from './util.js';
 import { createMaterialAccess } from './materialAccess.js';
-import { meshStaticWorld, CELL } from './staticWorld.js';
-import { buildTrimSolids, meshRamps, meshRounds } from './worldTrim.js';
+import { buildTrimSolids } from './worldTrim.js';
 import { bakeSamples, createBaker, createSkyField } from './lightBake.js';
+import { ASSET_WAIT_MS, indoorAmbient, lightKey, meshKey, meshWorld, worldSurfaces } from './worldAsset.js';
+
+/** The browser's loader of the world assets, in the chunk it brings (assetCodec.js). */
+const loadWorldAsset = (mapDef, rays) => import('./assetCodec.js').then((codec) => codec.loadWorldAsset(mapDef, rays));
 import { createPropRegistry } from './propRegistry.js';
 import { buildSingleProp, emitMarkings, placeProps } from './propPlacer.js';
 import { createDecalLayer } from './decals.js';
@@ -39,7 +42,12 @@ const TRIANGLE_BUDGET = 450000;
 const RESERVED_DRAWS = 12;
 const DEFAULT_BAKE_RAYS = 16;
 
-export function createEnvironment() {
+/**
+ * @param {{loadWorldAsset?: ((mapDef: any, rays: number) => Promise<any>)|null}} [options] the loader of
+ *   the build-time world assets (assetCodec.js; tests inject one, null turns the fast path off)
+ */
+export function createEnvironment(options = {}) {
+  const worldAssets = options.loadWorldAsset === undefined ? loadWorldAsset : options.loadWorldAsset;
   /** @type {any} */
   let ctx = null;
   let buildToken = 0;
@@ -95,6 +103,14 @@ export function createEnvironment() {
       }
     };
     const slicer = createSlicer(() => token !== buildToken || !!opts.isCancelled?.());
+    /** Wall-clock milliseconds per step of the build, in order (the build report's profile). */
+    const phases = [];
+    let phaseAt = started;
+    const phase = (name) => {
+      const t = performance.now();
+      phases.push([name, Math.round(t - phaseAt)]);
+      phaseAt = t;
+    };
     env.current?.dispose();
     env.current = null;
 
@@ -116,6 +132,14 @@ export function createEnvironment() {
     const add = (object) => {
       if (object) group.add(object);
     };
+    /** Compile what the group holds so far, not waited for: the final precompile finds it done. */
+    const precompileEarly = () => {
+      try {
+        ctx?.engine?.precompile?.(group)?.catch?.(() => undefined);
+      } catch (err) {
+        report('environment: precompile', err);
+      }
+    };
     const adopt = (part) => {
       if (!part) return;
       for (const o of part.objects || []) add(o);
@@ -126,6 +150,15 @@ export function createEnvironment() {
     };
 
     try {
+      // The build-time mesh and light of this map (worldAsset.js), fetched while the materials and the
+      // prop models are made; checked against this build's own keys when the mesher is due.
+      /** @type {Promise<any>|null} */
+      const assetLoad =
+        worldAssets
+          ? Promise.resolve()
+              .then(() => worldAssets(mapDef, quality()?.aoBakeSamples ?? DEFAULT_BAKE_RAYS))
+              .catch(() => null)
+          : null;
       // ---- 0. materials ------------------------------------------------------
       onProgress(0, 'Generating materials');
       slicer.stage = 'materials';
@@ -133,6 +166,7 @@ export function createEnvironment() {
       await propsReady;
       slicer.resume();
       if (await slicer.pause()) return null;
+      phase('prop files');
       // The app's collision world when it is this map's; otherwise (previews, tests) a private one for the bake.
       slicer.stage = 'collision world';
       const world = ctx?.world && ctx.world.mapDef === mapDef ? ctx.world : createWorld(mapDef);
@@ -140,73 +174,80 @@ export function createEnvironment() {
       slicer.stage = 'trim';
       const trims = buildTrimSolids(mapDef);
       if (await slicer.pause()) return null;
-      slicer.stage = 'prop models';
-      const warm = new Set();
-      for (const s of mapDef.solids) warm.add(s.surface);
-      for (const s of trims) warm.add(s.surface);
-      for (const r of mapDef.ramps) warm.add(r.surface);
-      for (const r of mapDef.rounds || []) warm.add(r.surface);
-      // Prop models are built here too, so the surfaces and finishes they use are known before the warm-up.
-      const used = new Map();
-      for (const inst of mapDef.props) {
-        const def = PROPS[inst.type];
-        if (!def) continue;
-        const meta = registry.meta(inst.type);
-        const shapes = Math.max(1, meta.shapes | 0);
-        const key = `${inst.type}|${meta.variantTint ? def.variants[0] : inst.variant}|${shapes > 1 ? (inst.seed >>> 0) % shapes : 0}`;
-        if (!used.has(key)) used.set(key, { id: inst.type, variant: meta.variantTint ? def.variants[0] : inst.variant, shape: shapes > 1 ? (inst.seed >>> 0) % shapes : 0 });
-      }
-      let n = 0;
-      for (const u of used.values()) {
-        slicer.stage = `prop models: ${u.id}`;
-        const model = await registry.modelSliced(u.id, u.variant, u.shape, slicer);
-        if (slicer.cancelled) return null;
-        for (const part of model?.parts || []) {
-          const id = access.warmId(part.desc);
-          if (id) warm.add(id);
-        }
-        if (slicer.due()) {
-          onProgress(0.08 * (++n / used.size), 'Generating materials');
-          if (await slicer.pause()) return null;
-        }
-      }
+      phase('collision + trim');
+      // The world's own surfaces (and the backdrop's, and the finishes every map's props use) are
+      // known now: their textures are made from here on (in the texture worker where there is one),
+      // while this build goes on. Materials made before they are in carry stand-ins of the same kinds
+      // (materials/library.js), so the programs compiled early below are the ones drawn with; the
+      // world goes into the scene only once every texture is in (step 5).
+      const warm = new Set(worldSurfaces(mapDef, trims));
       warm.add('finish:rubber').add('finish:paint').add('finish:steel_worn');
       for (const id of backdropSurfaces(mapDef)) warm.add(id);
-      slicer.stage = 'materials';
-      slicer.suspend();
-      try {
-        await ctx?.materials?.warmup?.([...warm], (f) => onProgress(0.08 + 0.2 * f, 'Generating materials'));
-      } catch (err) {
-        report('environment: materials.warmup', err);
-      }
-      slicer.resume();
-      access.sync();
+      /** @type {Promise<unknown>[]} */
+      const warming = [];
+      let warmStage = true;
+      const warmup = (ids, from, span) => {
+        warming.push(
+          Promise.resolve()
+            .then(() =>
+              ctx?.materials?.warmup?.(ids, (f) => {
+                // Its progress is shown while the build has nothing newer to say.
+                if (warmStage) onProgress(from + span * f, 'Generating materials');
+              }),
+            )
+            .catch((err) => report('environment: materials.warmup', err)),
+        );
+      };
+      warmup([...warm], 0, 0.28);
       if (await slicer.pause()) return null;
+      phase('materials (started)');
 
       // ---- 1. static world -----------------------------------------------------
+      warmStage = false;
       onProgress(0.28, 'Building geometry');
       slicer.stage = 'mesher';
       const tileSize = (id) => access.tileSize(id);
-      const mesh = await meshStaticWorld(mapDef, { extraSolids: trims, tileSize, slicer, onProgress: (f) => onProgress(0.28 + 0.14 * f, 'Building geometry') });
+      // The ray count of the preset in force: the light asset must have been baked with it.
+      const rays = quality()?.aoBakeSamples ?? DEFAULT_BAKE_RAYS;
+      const indoor = indoorAmbient(mapDef);
+      /** What became of the world asset (the build report): used, or why the code path ran. */
+      let assetUse = assetLoad ? 'late' : 'none';
+      let asset = null;
+      if (assetLoad) {
+        let timer = 0;
+        slicer.suspend();
+        const arrived = await Promise.race([assetLoad, new Promise((resolve) => (timer = setTimeout(() => resolve('late'), ASSET_WAIT_MS)))]);
+        clearTimeout(timer);
+        slicer.resume();
+        if (arrived === null) assetUse = 'unavailable';
+        else if (arrived !== 'late') {
+          const wantMesh = meshKey(mapDef, worldSurfaces(mapDef, trims), tileSize);
+          if (arrived.mesh.key === wantMesh && arrived.light.rays === rays && arrived.light.key === lightKey(wantMesh, rays, indoor)) {
+            asset = arrived;
+            assetUse = 'used';
+          } else assetUse = 'stale';
+        }
+        if (await slicer.pause()) return null;
+      }
+      const mesh = asset ? asset.mesh : await meshWorld(mapDef, trims, tileSize, slicer, (f) => onProgress(0.28 + 0.14 * f, 'Building geometry'));
       if (!mesh) return null;
       if (await slicer.pause()) return null;
-      meshRamps(mapDef, mesh, tileSize, CELL + 0.25);
-      meshRounds(mapDef, mesh, tileSize);
-      if (await slicer.pause()) return null;
+      phase('mesher');
 
       // ---- 2. baked light ------------------------------------------------------
       onProgress(0.42, 'Baking light');
       slicer.stage = 'bake';
-      const rays = quality()?.aoBakeSamples ?? DEFAULT_BAKE_RAYS;
-      const indoor = Number(mapDef.lighting && mapDef.lighting.interiorAmbient) || 0;
+      // The baker is wanted with a baked world too: props, decals and fixtures are lit through it.
       const baker = world ? createBaker(world, /** @type {any} */ (skyFor(world)), rays, indoor) : null;
       let bake = null;
       const bakeStart = performance.now();
-      if (baker) {
+      if (baker && asset) bake = { values: asset.light.values, cached: false, rays: 0 };
+      else if (baker) {
         bake = await bakeSamples({ baker, samples: mesh.samples, mapHash: mapDef.hash, slicer, onProgress: (f) => onProgress(0.42 + 0.3 * f, 'Baking light') });
         if (!bake) return null;
       }
       const bakeMs = performance.now() - bakeStart;
+      phase('bake');
       // Without a collision world everything is lit as open ground.
       const values = bake ? bake.values : new Float32Array(mesh.samples.count * 2).fill(1);
       let worldTriangles = 0;
@@ -237,9 +278,41 @@ export function createEnvironment() {
         if (slicer.due() && (await slicer.pause())) return null;
       }
       const worldMeshes = group.children.length;
+      // Their programs compile now, behind everything below (the GPU process links in parallel).
+      precompileEarly();
+      phase('world meshes');
 
       // ---- 3. props ------------------------------------------------------------
       onProgress(0.74, 'Placing props');
+      // Prop models first (sliced), so placing them builds none in one go; the surfaces and finishes
+      // they use join the warm-up.
+      slicer.stage = 'prop models';
+      const used = new Map();
+      for (const inst of mapDef.props) {
+        const def = PROPS[inst.type];
+        if (!def) continue;
+        const meta = registry.meta(inst.type);
+        const shapes = Math.max(1, meta.shapes | 0);
+        const key = `${inst.type}|${meta.variantTint ? def.variants[0] : inst.variant}|${shapes > 1 ? (inst.seed >>> 0) % shapes : 0}`;
+        if (!used.has(key)) used.set(key, { id: inst.type, variant: meta.variantTint ? def.variants[0] : inst.variant, shape: shapes > 1 ? (inst.seed >>> 0) % shapes : 0 });
+      }
+      const propWarm = new Set();
+      let n = 0;
+      for (const u of used.values()) {
+        slicer.stage = `prop models: ${u.id}`;
+        const model = await registry.modelSliced(u.id, u.variant, u.shape, slicer);
+        if (slicer.cancelled) return null;
+        for (const part of model?.parts || []) {
+          const id = access.warmId(part.desc);
+          if (id && !warm.has(id)) propWarm.add(id);
+        }
+        if (slicer.due()) {
+          onProgress(0.74 + 0.04 * (++n / used.size), 'Placing props');
+          if (await slicer.pause()) return null;
+        }
+      }
+      if (propWarm.size > 0) warmup([...propWarm], 0, 0);
+      phase('prop models');
       slicer.stage = 'props';
       const q = quality();
       const decals = createDecalLayer({ textureSize: q?.textureSize ?? 1024, anisotropy: Math.min(q?.anisotropy ?? 8, ctx?.engine?.getMaxAnisotropy?.() ?? 8), baker, world, report });
@@ -252,10 +325,12 @@ export function createEnvironment() {
         slicer,
         drawBudget: DRESSING_DRAW_BUDGET - RESERVED_DRAWS,
         report,
-        onProgress: (f) => onProgress(0.74 + 0.1 * f, 'Placing props'),
+        onProgress: (f) => onProgress(0.78 + 0.06 * f, 'Placing props'),
       });
       if (!placed) return null;
       adopt(placed);
+      precompileEarly();
+      phase('props');
 
       // ---- 4. dressing -----------------------------------------------------------
       onProgress(0.85, 'Dressing the set');
@@ -273,6 +348,7 @@ export function createEnvironment() {
         return null;
       }
       adopt(decalPart);
+      phase('decals');
       onProgress(0.9, 'Dressing the set');
       if (await slicer.pause()) return null;
       slicer.stage = 'cables';
@@ -286,11 +362,13 @@ export function createEnvironment() {
       slicer.stage = 'fixtures';
       adopt(await buildFixtures(mapDef, access, world, baker, slicer));
       if (await slicer.pause()) return null;
+      phase('cables + fixtures');
       slicer.stage = 'water';
       const water = await buildWater(mapDef, { uniforms: uniforms(), renderOrder: RENDER_ORDER.WATER, slicer });
       if (slicer.cancelled) return null;
       adopt(water);
       if (await slicer.pause()) return null;
+      phase('water');
       slicer.stage = 'backdrop';
       const backdrop = await buildBackdrop(mapDef, { uniforms: uniforms(), slicer, access });
       if (slicer.cancelled) {
@@ -300,7 +378,17 @@ export function createEnvironment() {
         return null;
       }
       adopt(backdrop);
+      phase('backdrop');
       onProgress(0.96, 'Dressing the set');
+
+      // ---- 5. textures in --------------------------------------------------------
+      slicer.stage = 'materials';
+      slicer.suspend();
+      await Promise.all(warming);
+      slicer.resume();
+      access.sync();
+      if (await slicer.pause()) return null;
+      phase('materials (waited)');
 
       // ---- in the scene ----------------------------------------------------------
       let triangles = 0;
@@ -330,6 +418,7 @@ export function createEnvironment() {
         report('environment: precompile', err);
       }
       if (token !== buildToken || opts.isCancelled?.()) return null;
+      phase('precompile');
 
       const handle = {
         mapDef,
@@ -357,6 +446,11 @@ export function createEnvironment() {
         longestSliceIn: slicer.longestStage,
         /** Slices that ran past the 12 ms of CONTRACT 9.7, with the stage they were in. */
         overruns: slicer.overruns.slice(),
+        phases,
+        /** The build-time world asset: 'used', or why the code path ran ('none', 'unavailable', 'late', 'stale'). */
+        asset: assetUse,
+        assetFetchMs: asset ? asset.fetchMs : null,
+        busyMs: Object.fromEntries(Object.entries(slicer.busy).map(([k, v]) => [k, Math.round(v)])),
         mesher: mesh.stats,
         props: placed.stats,
         decals: decalPart?.stats ?? null,

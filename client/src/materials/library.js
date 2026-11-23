@@ -6,10 +6,8 @@
 
 import * as THREE from 'three';
 import { SURFACE_IDS, DEFAULT_SURFACE_ID, isSurfaceId } from '../../../shared/materials.js';
-import { createToolkit } from './texkit/index.js';
-import { bakeMaps } from './bake.js';
-import { createJob } from './scheduler.js';
-import { genericSurface, SURFACE_DEFAULTS } from './generic.js';
+import { genericSurface } from './generic.js';
+import { META_DEFAULTS, surfaceDefFromModule, surfaceJob } from './generate.js';
 
 /**
  * One lazy loader per file in surfaces/ (Vite). A file added later is picked
@@ -24,8 +22,6 @@ try {
 } catch {
   globbedSurfaces = {};
 }
-
-const META_DEFAULTS = Object.freeze({ ormRes: 0.5, depth: 0.002, normalStrength: 1, metal: false, coatMetal: 0, ao: 1, aoRadius: 0.02 });
 
 /** Largest power of two not above n (at least 32). */
 const pow2 = (n) => Math.max(32, 2 ** Math.floor(Math.log2(Math.max(32, n))));
@@ -90,13 +86,7 @@ export function createSurfaceStore(env) {
         Promise.resolve()
           .then(() => loaders[path]())
           .then((mod) => {
-            if (!mod || typeof mod.generate !== 'function') throw new Error(`surfaces/${id}.js must export function* generate(tk, p)`);
-            const base = SURFACE_DEFAULTS[id];
-            defs.set(id, {
-              meta: { ...META_DEFAULTS, tile: base.tile, res: base.res, ...(mod.meta || {}) },
-              generate: mod.generate,
-              source: 'file',
-            });
+            defs.set(id, surfaceDefFromModule(id, mod));
             defsVersion++;
           })
           .catch((err) => env.report(`materials: surfaces/${id}.js`, err)),
@@ -125,6 +115,8 @@ export function createSurfaceStore(env) {
         longestStep: 0,
         bytes: 0,
         failed: false,
+        /** Its textures are 1 × 1 stand-ins while the worker makes the real ones (standIn). */
+        standIn: false,
       };
       records.set(id, rec);
     }
@@ -141,22 +133,20 @@ export function createSurfaceStore(env) {
 
   function startJob(rec) {
     const def = rec.failed ? rec.def : defOf(rec.id);
-    const size = wantedSize(def.meta);
-    const kit = createToolkit({ size, tile: def.meta.tile, seed: rec.id, pool: env.pool });
-    const params = { id: rec.id, size, tile: def.meta.tile, texel: def.meta.tile / size, meta: def.meta };
-    function* run() {
-      try {
-        const maps = yield* def.generate(kit.tk, params);
-        kit.assertStarted();
-        return yield* bakeMaps(kit.tk, maps, def.meta);
-      } finally {
-        kit.release();
-      }
-    }
-    const job = createJob(`surface:${rec.id}`, run(), kit.assertStarted);
+    const job = /** @type {any} */ (surfaceJob(def, rec.id, wantedSize(def.meta), env.pool));
     job.def = def;
     rec.job = job;
     return job;
+  }
+
+  /**
+   * What genWorker.js needs to make this record's textures (and the definition they are for), or
+   * null when there is nothing to make or it must be made here (a record that already failed).
+   */
+  function workerRequest(rec) {
+    if (rec.failed || !isStale(rec)) return null;
+    const def = defOf(rec.id);
+    return { req: { kind: 'surface', id: rec.id, size: wantedSize(def.meta), source: def.source === 'file' ? 'file' : 'generic' }, def };
   }
 
   function point(mat, rec) {
@@ -192,6 +182,7 @@ export function createSurfaceStore(env) {
         rec.size = wantedSize(rec.def.meta);
         rec.bytes = 16;
         rec.failed = true;
+        rec.standIn = false;
         for (const mat of rec.materials) point(mat, rec);
         if (prev) for (const tex of Object.values(prev)) tex.dispose();
         return true;
@@ -205,6 +196,7 @@ export function createSurfaceStore(env) {
     const baked = job.result;
     const aniso = env.anisotropy();
     const old = rec.textures;
+    rec.standIn = false;
     rec.textures = {
       map: makeDataTexture(baked.albedo, baked.size, 4, true, aniso, `${rec.id}:albedo`, baked.albedoMips),
       normal: makeDataTexture(baked.normal, baked.size, 2, false, aniso, `${rec.id}:normal`),
@@ -224,12 +216,39 @@ export function createSurfaceStore(env) {
     return true;
   }
 
-  /** Generate now, blocking, unless the surface already has textures (a cold getMaterial call). */
+  /**
+   * 1 × 1 textures of the kinds the real ones will be, while genWorker.js makes those: a material
+   * made meanwhile (a map build that goes on while its textures are made) has its final maps, so
+   * the program it compiles is the one it draws with. Never drawn: buildMap waits for the warm-up
+   * before its world goes into the scene, and complete() swaps the real ones in place.
+   */
+  function standIn(rec) {
+    const def = rec.job?.def || defOf(rec.id);
+    rec.def = def;
+    rec.size = 0;
+    rec.bytes = 0;
+    rec.standIn = true;
+    rec.textures = {
+      map: makeDataTexture(new Uint8Array([128, 128, 128, 255]), 1, 4, true, 1, `${rec.id}:stand-in`),
+      normal: makeDataTexture(new Uint8Array([128, 128]), 1, 2, false, 1, `${rec.id}:stand-in-normal`),
+      orm: makeDataTexture(new Uint8Array([255, 217]), 1, 2, false, 1, `${rec.id}:stand-in-orm`),
+    };
+  }
+
+  /**
+   * Generate now, blocking, unless the surface already has textures (a cold getMaterial call).
+   * While the worker has them in hand, stand-ins instead (standIn).
+   */
   function ensure(idIn) {
     const rec = record(idIn);
-    if (rec.textures) return rec;
-    for (let attempt = 0; attempt < 2 && !rec.textures; attempt++) {
-      const job = rec.job || startJob(rec);
+    if (rec.textures && !rec.standIn) return rec;
+    if (rec.job?.remote) {
+      if (!rec.textures) standIn(rec);
+      return rec;
+    }
+    for (let attempt = 0; attempt < 2 && (!rec.textures || rec.standIn); attempt++) {
+      // A job the worker has (remote) cannot be finished here: this one is made now, and wins.
+      const job = rec.job && !rec.job.remote ? rec.job : startJob(rec);
       job.finish();
       complete(rec, job);
     }
@@ -242,6 +261,7 @@ export function createSurfaceStore(env) {
     ensure,
     isStale,
     startJob,
+    workerRequest,
     complete,
     point,
     meta: (id) => defOf(canonical(id)).meta,

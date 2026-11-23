@@ -1,0 +1,150 @@
+// Fixed-spot screenshots of every map, for before / after comparisons of the world build: a solo
+// practice match (no server room), the HUD off, animation time pinned, and the free camera at each
+// of the map's cinematic shots (the menu flyover's keys). Two runs from the same spots compare
+// pixel for pixel with --compare.
+//
+//   npx vite build && node tools/world-shots.mjs --out <dir> [--dist dist] [--port 3160]
+//       [--size 1366x768] [--quality low] [--query worldbake=0] [--maps drydock,sandhaven,railyard]
+//   node tools/world-shots.mjs --compare <dirA> <dirB> [--diff <dir>]
+//
+// Headless Chrome with the GPU (AGENTS.md rule 8). Never port 3000 (the live game).
+import { createRequire } from 'node:module';
+import { resolve, dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright-core');
+const argv = process.argv.slice(2);
+const arg = (name, fallback) => {
+  const at = argv.indexOf(`--${name}`);
+  return at >= 0 ? argv[at + 1] : fallback;
+};
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const LAUNCH = { executablePath: CHROME, headless: true, args: ['--use-angle=d3d11', '--enable-gpu'] };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function shoot() {
+  const { startServer } = await import('../server/index.js');
+  const PORT = Number(arg('port', 3160));
+  if (PORT === 3000) throw new Error('never port 3000: the live game runs there');
+  const OUT = resolve(arg('out', join(root, '.shots', 'world')));
+  const DIST = resolve(arg('dist', join(root, 'dist')));
+  const [W, H] = String(arg('size', '1366x768')).split('x').map(Number);
+  const QUALITY = arg('quality', 'low');
+  const EXTRA = arg('query', '');
+  const MAPS = String(arg('maps', 'drydock,sandhaven,railyard')).split(',');
+  mkdirSync(OUT, { recursive: true });
+  const server = await startServer({ port: PORT, distDir: DIST, quiet: true, accounts: null, host: '127.0.0.1' });
+  const browser = await chromium.launch(LAUNCH);
+  try {
+    for (const map of MAPS) {
+      const page = await browser.newPage({ viewport: { width: W, height: H } });
+      const errors = [];
+      page.on('pageerror', (e) => errors.push(String(e)));
+      await page.goto(`http://127.0.0.1:${PORT}/?offline=1&map=${map}&dummies=0&mute=1&nohud=1&time=12&quality=${QUALITY}${EXTRA ? `&${EXTRA}` : ''}`);
+      await page.waitForFunction(() => ['preround', 'live'].includes(window.__bl?.state?.()), null, { timeout: 180000, polling: 100 });
+      await sleep(2500);
+      const shots = await page.evaluate(() => window.__bl.ctx.mapDef.cinematic.map((s) => ({ pos: s.pos, look: s.look })));
+      const stats = await page.evaluate(() => {
+        try {
+          return window.__bl.exec('environment.stats');
+        } catch {
+          return null;
+        }
+      });
+      for (let i = 0; i < shots.length; i++) {
+        const { pos, look } = shots[i];
+        const dx = look[0] - pos[0];
+        const dy = look[1] - pos[1];
+        const dz = look[2] - pos[2];
+        const yaw = Math.atan2(-dx, -dz);
+        const pitch = Math.atan2(dy, Math.hypot(dx, dz));
+        await page.evaluate(([x, y, z, yw, p]) => window.__bl.ctx.game.setFreeCamera({ x, y, z, yaw: yw, pitch: p }), [pos[0], pos[1], pos[2], yaw, pitch]);
+        // The eye adaptation (render/look.js) settles over a few seconds; particles drift regardless.
+        await sleep(6000);
+        await page.screenshot({ path: join(OUT, `${map}-${i}.png`) });
+      }
+      console.log(`${map}: ${shots.length} shots${stats ? `, build ${stats.buildMs} ms${stats.asset ? ` (asset ${stats.asset})` : ''}` : ''}${errors.length ? `, page errors: ${errors.join(' | ')}` : ''}`);
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+    await server.close();
+  }
+}
+
+/** Pixel comparison in a page (no image library in the repo): counts and a diff picture per pair. */
+async function compare(dirA, dirB, diffDir) {
+  if (diffDir) mkdirSync(diffDir, { recursive: true });
+  const browser = await chromium.launch({ ...LAUNCH, args: [] });
+  const page = await browser.newPage();
+  let worst = 0;
+  try {
+    for (const name of readdirSync(dirA).filter((f) => f.endsWith('.png')).sort()) {
+      const a = readFileSync(join(dirA, name)).toString('base64');
+      let b;
+      try {
+        b = readFileSync(join(dirB, name)).toString('base64');
+      } catch {
+        console.log(`${name}: missing in ${dirB}`);
+        worst = Infinity;
+        continue;
+      }
+      const r = await page.evaluate(
+        async ([a64, b64]) => {
+          const load = (s) =>
+            new Promise((res, rej) => {
+              const img = new Image();
+              img.onload = () => res(img);
+              img.onerror = rej;
+              img.src = `data:image/png;base64,${s}`;
+            });
+          const [ia, ib] = await Promise.all([load(a64), load(b64)]);
+          const w = ia.width;
+          const h = ia.height;
+          const c = document.createElement('canvas');
+          c.width = w;
+          c.height = h;
+          const g = c.getContext('2d', { willReadFrequently: true });
+          g.drawImage(ia, 0, 0);
+          const da = g.getImageData(0, 0, w, h);
+          g.drawImage(ib, 0, 0);
+          const db = g.getImageData(0, 0, w, h);
+          const out = g.createImageData(w, h);
+          let differ = 0;
+          let over8 = 0;
+          let max = 0;
+          let sum = 0;
+          for (let i = 0; i < da.data.length; i += 4) {
+            const d = Math.max(Math.abs(da.data[i] - db.data[i]), Math.abs(da.data[i + 1] - db.data[i + 1]), Math.abs(da.data[i + 2] - db.data[i + 2]));
+            if (d > 0) differ++;
+            if (d > 8) over8++;
+            if (d > max) max = d;
+            sum += d;
+            const v = Math.min(255, d * 8);
+            out.data[i] = v;
+            out.data[i + 1] = v;
+            out.data[i + 2] = v;
+            out.data[i + 3] = 255;
+          }
+          g.putImageData(out, 0, 0);
+          return { w, h, differ, over8, max, mean: sum / (w * h), diff: c.toDataURL('image/png').slice(22) };
+        },
+        [a, b],
+      );
+      const px = r.w * r.h;
+      worst = Math.max(worst, r.differ / px);
+      console.log(`${name}: ${((100 * r.differ) / px).toFixed(3)}% of pixels differ, ${((100 * r.over8) / px).toFixed(3)}% by more than 8/255, max ${r.max}, mean ${r.mean.toFixed(4)}`);
+      if (diffDir) writeFileSync(join(diffDir, name), Buffer.from(r.diff, 'base64'));
+    }
+  } finally {
+    await browser.close();
+  }
+  console.log(`worst: ${(100 * worst).toFixed(3)}% of pixels differ`);
+}
+
+const at = argv.indexOf('--compare');
+if (at >= 0) await compare(resolve(argv[at + 1]), resolve(argv[at + 2]), arg('diff', '') ? resolve(arg('diff', '')) : '');
+else await shoot();

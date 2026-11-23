@@ -52,10 +52,11 @@ function mixHex(a, b, t) {
 }
 
 /**
- * @param {{loaders?: Record<string, () => Promise<any>>, textureSize?: number, anisotropy?: number, loadImage?: (url: string) => Promise<THREE.Texture>, detailTimeoutMs?: number}} [options]
+ * @param {{loaders?: Record<string, () => Promise<any>>, textureSize?: number, anisotropy?: number, loadImage?: (url: string) => Promise<THREE.Texture>, detailTimeoutMs?: number, worker?: false | (() => Worker)}} [options]
  *   dev / test overrides: surface module loaders instead of the Vite glob, the
- *   quality values used when no engine is present, the detail textures' loader and how long a
- *   warm-up waits for them (DETAIL_TIMEOUT_MS)
+ *   quality values used when no engine is present, the detail textures' loader, how long a
+ *   warm-up waits for them (DETAIL_TIMEOUT_MS), and the texture worker (false: none; a function
+ *   makes one; by default genWorker.js where module workers exist)
  */
 export function createMaterials(options = {}) {
   retainCamoBakes();
@@ -103,6 +104,22 @@ export function createMaterials(options = {}) {
   /** True while the active preset is `low`: camo finishes sample a bake instead of the procedural shader. */
   let camoLow = false;
   const finishes = createFinishStore({ textureSize, anisotropy, pool, report, swayUniforms, camoLite: () => camoLow });
+  /** Warm-ups generate in genWorker.js when one runs (genClient.js): the main thread is free meanwhile. */
+  // genClient.js is a chunk of its own, loaded by the first warm-up (it is not boot's to carry).
+  /** @type {any} */
+  let gen = null;
+  /** @type {Promise<any>|null} */
+  let genLoad = null;
+  const loadGen = () => {
+    if (options.worker === false) return Promise.resolve(null);
+    if (!genLoad) {
+      genLoad = import('./genClient.js').then(
+        (m) => (gen = m.createGenClient({ create: typeof options.worker === 'function' ? options.worker : undefined, report })),
+        () => null,
+      );
+    }
+    return genLoad;
+  };
   /** Close-range detail of walls, floors and containers (detail.js): lazy, per preset. */
   // Fetched only where something can draw them: a renderer (the game, the viewer) or a test's own loader.
   const detail = createDetailStore({ anisotropy, report, renderer: () => ctx?.engine?.renderer ?? null, load: options.loadImage, canLoad: () => !!(options.loadImage || ctx?.engine?.renderer) });
@@ -216,7 +233,7 @@ export function createMaterials(options = {}) {
   async function generate(store, rec, onFraction) {
     for (let attempt = 0; attempt < 2; attempt++) {
       if (!store.isStale(rec)) return;
-      const job = rec.job || store.startJob(rec);
+      const job = rec.job && !rec.job.remote ? rec.job : store.startJob(rec);
       await scheduler.run(job, () => onFraction(Math.min(0.92, job.steps / EXPECTED_STEPS)));
       if (store.complete(rec, job) !== false) break;
     }
@@ -224,6 +241,36 @@ export function createMaterials(options = {}) {
       const upload = uploadJob(Object.values(rec.textures));
       if (upload) await scheduler.run(upload);
     }
+  }
+
+  /**
+   * Hand a stale record to the worker. Its `job` stands for the worker's until the answer comes;
+   * a cold getMaterial meanwhile makes the textures itself, and the answer is then dropped.
+   * @returns {Promise<boolean>|null} true once the worker's textures are in; null when not sent
+   */
+  function sendToWorker(store, rec) {
+    // Already with the worker (another warm-up asked first): wait for the same answer.
+    if (rec.job?.remote) return rec.job.promise;
+    const ask = store.workerRequest(rec);
+    if (!ask) return null;
+    /** @type {any} */
+    const job = { label: `remote:${rec.id || rec.name}`, remote: true, done: false, result: undefined, error: null, steps: 0, ms: 0, longest: 0, def: ask.def, promise: null };
+    rec.job = job;
+    job.promise = gen.request(ask.req).then(
+      (answer) => {
+        if (rec.job !== job) return true; // made here meanwhile
+        job.done = true;
+        job.result = answer.result;
+        job.ms = answer.ms;
+        store.complete(rec, job);
+        return true;
+      },
+      () => {
+        if (rec.job === job) rec.job = null;
+        return false;
+      },
+    );
+    return job.promise;
   }
 
   async function warmup(ids, onProgress) {
@@ -253,9 +300,25 @@ export function createMaterials(options = {}) {
       }
     };
     tell(0);
+    // Everything stale goes to the worker at once (it works through it in order); what it cannot
+    // do, or any record when there is no worker, is generated here, time-sliced.
+    const remote = new Map();
+    // No await once the client is loaded: what a caller asks for right after this call is already sent.
+    if ((gen || (await loadGen()))?.available()) {
+      for (const [rec, store] of work) {
+        const sent = sendToWorker(store, rec);
+        if (sent) remote.set(rec, sent);
+      }
+    }
     for (const [rec, store] of work) {
       try {
-        await generate(store, rec, (f) => tell((done + f) / total));
+        const sent = remote.get(rec);
+        if (sent && (await sent)) {
+          if (rec.textures) {
+            const upload = uploadJob(Object.values(rec.textures));
+            if (upload) await scheduler.run(upload);
+          }
+        } else await generate(store, rec, (f) => tell((done + f) / total));
       } catch (err) {
         report('materials: warmup', err);
       }
@@ -456,6 +519,7 @@ export function createMaterials(options = {}) {
     dispose() {
       for (const off of subscriptions.splice(0)) off?.();
       scheduler.dispose();
+      gen?.dispose();
       for (const mat of cache.values()) mat.dispose();
       cache.clear();
       surfaces.dispose();

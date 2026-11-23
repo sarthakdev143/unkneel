@@ -24,6 +24,8 @@ const RAY_RANGE = 32;
 const GOLDEN = 2.399963229728653;
 const LIFT = 0.02;
 const VERSION = 6;
+/** The bake model's version: part of a world asset's light key (worldAsset.js). */
+export const BAKE_VERSION = VERSION;
 /** In-plane steps tried for a sample that starts inside a solid: the four sides, then the diagonals. */
 const NUDGES = [1, 0, -1, 0, 0, 1, 0, -1, 1, 1, -1, 1, 1, -1, -1, -1];
 

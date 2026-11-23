@@ -59,7 +59,9 @@ before(async () => {
   scratch = await mkdtemp(join(tmpdir(), 'breachline-build-size-'));
   DIST = join(scratch, 'dist');
   await viteBuild(DIST);
-}, { timeout: 180_000 });
+  // The world assets (CONTRACT 9.7) come from a cache; a first build after a change to the map,
+  // mesher or bake code makes them again (about a minute of CPU on the owner's laptop).
+}, { timeout: 480_000 });
 
 after(async () => {
   if (scratch) await rm(scratch, { recursive: true, force: true });
@@ -79,6 +81,14 @@ after(async () => {
  */
 const FIRST_LOAD_GZIP = 783007;
 const TOTAL_GZIP = 861194;
+/**
+ * The world assets (CONTRACT 9.7, 2026-11-23): not JS, not in the budgets above, and counted here.
+ * They are gzip already, so the bytes on disk are the bytes sent. A first match downloads one mesh
+ * and one light file; the whole set is every map at every preset's ray count. Measured at 1,250 KB
+ * (sandhaven, the largest map, at 8 rays) and 5,680 KB, plus 10%.
+ */
+const WORLD_FIRST_MATCH_BYTES = 1375000;
+const WORLD_TOTAL_BYTES = 6250000;
 
 const ASSET = /["']([^"']+\.(?:js|css))(?:\?[^"']*)?["']/g;
 /** A static import or re-export in a built chunk: `import{a}from"./x.js"`, `import"./x.js"`, `export{a}from"./x.js"`; never `import("./x.js")`. */
@@ -440,4 +450,34 @@ test('the close-range detail textures ship as hashed JPEG assets, one per class 
   assert.ok(bytes <= DETAIL_MAX_BYTES.total, `all detail textures: ${bytes} bytes (budget ${DETAIL_MAX_BYTES.total})`);
   const html = await readFile(join(DIST, 'index.html'), 'utf8');
   assert.doesNotMatch(html, /(stone|granular|metal)-(256|512)-[\w-]+\.jpg/, 'index.html neither preloads nor names one');
+});
+
+test('world assets: every playable map has its mesh and a light file per preset ray count, named by index.html, within their byte budgets', async () => {
+  const html = await readFile(join(DIST, 'index.html'), 'utf8');
+  const tag = /<meta name="unkneel-world" content="([^"]*)">/.exec(html);
+  assert.ok(tag, 'index.html names the world assets');
+  const manifest = JSON.parse(tag[1].replaceAll('&quot;', '"').replaceAll('&lt;', '<').replaceAll('&amp;', '&'));
+  const { selectableMaps, initMaps } = await import('../shared/maps/index.js');
+  const { QUALITY } = await import('../client/src/render/quality.js');
+  await initMaps({ build: true });
+  const rays = [...new Set(Object.values(QUALITY).map((q) => q.aoBakeSamples))];
+  const size = async (url) => (await stat(join(DIST, url.slice(1)))).size;
+  let total = 0;
+  for (const m of selectableMaps()) {
+    const entry = manifest.maps[m.id];
+    assert.ok(entry, `${m.id}: no world asset`);
+    const mesh = await size(entry.mesh);
+    for (const r of rays) {
+      assert.ok(entry.light[r], `${m.id}: no light file for ${r} rays`);
+      const first = mesh + (await size(entry.light[r]));
+      assert.ok(first <= WORLD_FIRST_MATCH_BYTES, `${m.id} at ${r} rays: a first match downloads ${first} bytes of world; budget ${WORLD_FIRST_MATCH_BYTES}`);
+    }
+  }
+  const files = (await readdir(join(DIST, 'assets'))).filter((f) => /^world-.*\.bin$/.test(f));
+  for (const f of files) total += (await stat(join(DIST, 'assets', f))).size;
+  const named = new Set(Object.values(manifest.maps).flatMap((e) => [e.mesh, ...Object.values(e.light)]));
+  assert.equal(files.length, named.size, 'every world file is named, and nothing else is shipped');
+  assert.ok(total <= WORLD_TOTAL_BYTES, `world assets total ${total} bytes; budget ${WORLD_TOTAL_BYTES}`);
+  // Hashed names under assets/: the edge keeps them for good.
+  for (const url of named) assert.match(url, /^\/assets\/world-[a-z]+-(?:mesh|light\d+)-[0-9a-f]{10}\.bin$/);
 });

@@ -1,7 +1,8 @@
 // Build-time siblings for the static server: name.br (brotli quality 11) and
 // name.gz (gzip level 9) next to each compressible file. index.html and
 // site.webmanifest are rendered per request, so they stay uncompressed here
-// and the server still compresses the filled-in bytes on the fly.
+// and the server still compresses the filled-in bytes on the fly. A file that
+// is a gzip stream already (the world assets) gets no siblings.
 import { readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
 import { brotliCompressSync, gzipSync, constants as zlib } from 'node:zlib';
@@ -30,6 +31,8 @@ export async function writePrecompressed(dir) {
     const info = await stat(file);
     if (info.size < COMPRESS_MIN_BYTES || info.size > COMPRESS_MAX_BYTES) continue;
     const raw = await readFile(file);
+    // Gzip already (the world assets, CONTRACT 9.7): a sibling would only cost the build time.
+    if (raw[0] === 0x1f && raw[1] === 0x8b) continue;
     const br = brotliCompressSync(raw, {
       params: { [zlib.BROTLI_PARAM_QUALITY]: 11, [zlib.BROTLI_PARAM_SIZE_HINT]: raw.length },
     });

@@ -8,6 +8,8 @@ import { writePrecompressed } from './server/precompress.js';
 import { brandSlots } from './tools/brandSlots.mjs';
 import { GAME_NAME } from './shared/constants.js';
 import { LICENSES, licencePage } from './client/src/ui/shell/licenses.js';
+import { buildWorldAssets, assetFileName } from './tools/worldAssets.mjs';
+import { WORLD_ASSET_FORMAT, WORLD_ASSET_META } from './client/src/world/worldAsset.js';
 
 const SERVER_PORT = Number(process.env.PORT || 3000);
 
@@ -41,12 +43,12 @@ const siteTokensInDev = {
  * (includeDependenciesRecursively: false): pulling three and shared/ in made
  * one chunk import the other.
  * @param {string} part forward-slash path fragment
- * @param {string} [skip] fragment that must not match (dev-only files)
+ * @param {...string} skips fragments that must not match (dev-only files, lazy parts)
  */
-function inFolder(part, skip) {
+function inFolder(part, ...skips) {
   return (id) => {
     const n = id.replaceAll('\\', '/');
-    return n.includes(part) && !(skip && n.includes(skip));
+    return n.includes(part) && !skips.some((skip) => n.includes(skip));
   };
 }
 
@@ -122,6 +124,52 @@ function licencePages() {
   };
 }
 
+/**
+ * The world assets (tools/worldAssets.mjs, CONTRACT 9.7): each map's static mesh and light bake,
+ * made at build time by the code buildMap runs, emitted as content-hashed files under assets/ and
+ * named in index.html by a meta tag the world module reads. The dev server has no tag: there the
+ * world is always built by code. UNKNEEL_WORLD_ASSETS=0 leaves them out of a build.
+ */
+function worldAssets() {
+  /** @type {{files: Array<{fileName: string, source: Uint8Array}>, manifest: any} | null} */
+  let made = null;
+  return {
+    name: 'world-assets',
+    apply: 'build',
+    async buildStart() {
+      made = null;
+      if (process.env.UNKNEEL_WORLD_ASSETS === '0') return;
+      const assets = await buildWorldAssets({ log: (line) => this.info(line) });
+      const files = [];
+      const maps = {};
+      for (const a of assets) {
+        const mesh = assetFileName(a.id, 'mesh', a.mesh);
+        files.push({ fileName: mesh, source: a.mesh });
+        const light = {};
+        for (const [rays, bytes] of Object.entries(a.light)) {
+          const name = assetFileName(a.id, `light${rays}`, bytes);
+          files.push({ fileName: name, source: bytes });
+          light[rays] = `/${name}`;
+        }
+        maps[a.id] = { mesh: `/${mesh}`, light };
+      }
+      made = { files, manifest: { format: WORLD_ASSET_FORMAT, maps } };
+    },
+    transformIndexHtml: {
+      order: 'post',
+      handler(html) {
+        if (!made) return html;
+        const content = JSON.stringify(made.manifest).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
+        return html.replace('</head>', `  <meta name="${WORLD_ASSET_META}" content="${content}">
+  </head>`);
+      },
+    },
+    generateBundle() {
+      for (const f of made?.files || []) this.emitFile({ type: 'asset', fileName: f.fileName, source: f.source });
+    },
+  };
+}
+
 function precompressDist() {
   // The directory Vite actually wrote. `vite build --outDir` (the size test's temp build) must
   // compress that directory; a hard-coded dist/ would compress a different tree, or a stale one.
@@ -150,7 +198,7 @@ export default defineConfig({
   root: 'client',
   publicDir: 'public',
   // drop-in music: client/public/music/<slot>.<ext> -> music/manifest.json
-  plugins: [musicManifest(), brandSlots(), licencePages(), siteTokensInDev, bootPreloads(), precompressDist()],
+  plugins: [musicManifest(), brandSlots(), licencePages(), siteTokensInDev, bootPreloads(), worldAssets(), precompressDist()],
   // One dependency cache per dev-server port: several dev servers run side by
   // side on this machine, and a shared cache is rewritten under a running
   // server whenever another one discovers a new three/addons import.
@@ -167,9 +215,10 @@ export default defineConfig({
           groups: [
             { name: 'three', test: /node_modules[\\/]three[\\/]/, priority: 30, includeDependenciesRecursively: false },
             { name: 'shared', test: /[\\/]shared[\\/]/, priority: 20, includeDependenciesRecursively: false },
-            { name: 'materials', test: inFolder('/client/src/materials/', '/client/src/materials/dev/'), priority: 10, includeDependenciesRecursively: false },
+            { name: 'materials', test: inFolder('/client/src/materials/', '/client/src/materials/dev/', '/client/src/materials/genClient.js'), priority: 10, includeDependenciesRecursively: false },
             { name: 'weapon-models', test: inFolder('/client/src/models/weapons/'), priority: 10, includeDependenciesRecursively: false },
-            { name: 'world', test: inFolder('/client/src/world/', '/client/src/world/dev/'), priority: 10, includeDependenciesRecursively: false },
+            // The world assets' container is loaded with the files (CONTRACT 9.7): not in the boot chunk.
+            { name: 'world', test: inFolder('/client/src/world/', '/client/src/world/dev/', '/client/src/world/assetCodec.js'), priority: 10, includeDependenciesRecursively: false },
           ],
         },
       },

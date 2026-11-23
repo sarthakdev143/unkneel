@@ -48,8 +48,12 @@ export function createSlicer(isCancelled, budgetMs = 4) {
   let longestStage = '';
   /** @type {Array<{stage: string, ms: number}>} slices that ran past the limit (kept for the build report) */
   const overruns = [];
+  /** Main-thread milliseconds spent inside slices, per stage (the build report's profile). */
+  const busy = Object.create(null);
   const close = () => {
     const ran = now() - started;
+    const key = slicer.stage.split(':')[0];
+    busy[key] = (busy[key] || 0) + ran;
     if (ran > longest) {
       longest = ran;
       longestStage = slicer.stage;
@@ -68,6 +72,7 @@ export function createSlicer(isCancelled, budgetMs = 4) {
       return longestStage;
     },
     overruns,
+    busy,
     due: () => now() - started > budgetMs,
     /** Milliseconds this slice has run. */
     elapsed: () => now() - started,
