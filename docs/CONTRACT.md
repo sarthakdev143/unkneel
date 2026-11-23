@@ -5704,20 +5704,28 @@ light, casings). All three return `false` / `null` while the viewmodel is hidden
   the style's forehand and backhand, each with its own cock; a style's slash begun while the knife is
   near the last forehand's finish (its tail, its wait or less than half way home,
   `startsFromFinish`) is drawn as its backhand from there (`S.fromFinish`), so it never loads back
-  through the hold. **A Diagonal**: forward grip, from the upper right down through the middle to the
-  lower left (the backhand back up). **C Flat**: forward grip, a horizontal sweep right to left at
-  chest height (the backhand left to right). **B Reverse**: the knife turned in the fist
-  (`turn`, -220° about its own X: `S.gripTurn`, applied by `knifeFrame`, `knifePose` and the
-  trail; its rows are the real knife, `unturn`), the blade hanging down from the fist, a tight hook
-  across the lower third like a punch with the blade. Its grip turns (a quintic from the turn's own
-  speed and acceleration over `GRIP_TURN_TIME`, 0.16 s) to forward for the stab (done before its
-  hang, so from the hang on the stab is New's frame for frame), for the draw's end, a holster and a
-  throw, and back after the stab's tail (its way back, `stabHome`, turns the hand first and then
-  moves). A style put on by K takes over by the hand-over rule above (a swing's first frame, or both
+  through the hold. **A Diagonal**: forward grip, from the upper right steeply down through the
+  middle to the lower left (the backhand back up). **C Flat**: forward grip, a low level sweep right
+  to left across the belly, the blade standing into the view (the backhand left to right; a blade laid
+  level into the view would bring this rig's forearm through the eye, so C is told from A by its
+  path, level and low). **B Reverse**: the knife turned in the fist (`turn`, -220° about its own X:
+  `S.gripTurn`, applied by `knifeFrame`, `knifePose` and the trail; its rows are the real knife,
+  `unturn`), the blade hanging down from the fist, a tight hook across the lower third like a punch
+  with the blade. **Its right click is the stab**: the knife is drawn as it really is (`stabFlip`),
+  from where it was when the stab began (`latchStab`: its hold or a slash's rest) into the stab's
+  own motion, the difference easing out on a quintic by the end of the hang (`STAB_FLIP`, 0.2 s),
+  the blade swinging forward (away from the eye) and swaying to the right (`FLIP_SWAY`) so the point
+  comes back up short of the lens; the grip turns forward in the fist on the stab's clock
+  (`stabGripTurn`, the +140° way round, which keeps the forearm low) and the hand is the knife turned
+  back by it. From the drive on the stab is New's frame for frame; after its tail the way back to B's
+  hold (`stabHome`) is the same in reverse. Otherwise the grip turns on a quintic from its own speed
+  and acceleration over `GRIP_TURN_TIME` (0.16 s): the draw's end, a holster, a throw, a K switch at
+  the hold. A style put on by K takes over by the hand-over rule above (a swing's first frame, or both
   at the hold; the inertia blend's key includes the style). Every style is held to New's bounds
-  (below) after a 0.4 s lead-in (the grip settled), its point across the view five times its path
-  along it (B, its blade hanging: three; its point may dip to 10% under the frame), and its weight:
-  a hang of at least 15 ms under a fifth of the peak, a rise of at most 35 ms, a stop of at most
+  (below) after a 0.4 s lead-in (the grip settled), the right click included (B's too), its point
+  across the view five times its path along it (B, its blade hanging: three; its point may dip to 10%
+  under the frame), the edge leading at the strike, and each swing of a held chain to the weight: a
+  cock, a hang of at least 15 ms under a fifth of the peak, a rise of at most 35 ms, a stop of at most
   60 ms, the peak on the strike. New and Old are unchanged.
 - Lighting: calls `ctx.engine.setViewLight(sun, sky)` each frame using
   `ctx.environment?.getSkyVisibility(eye)` so the weapon darkens indoors.

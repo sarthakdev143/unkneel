@@ -28,16 +28,16 @@ const TIMES = [0.05, 0.055, 0.145, 0.3];
 const TRAIL = [0.08, 0.125];
 
 /**
- * A "Diagonal": forward grip; the wrist cocks the blade back up at the right, then the arm cuts from
- * the upper right down through the middle to the lower left (the backhand: from the lower left back up
- * to the upper right), the blade in profile, the edge leading.
+ * A "Diagonal": forward grip; the wrist cocks the blade back up at the upper right, then the arm cuts
+ * steeply down through the middle to the lower left (the backhand: from the lower left back up to the
+ * upper right), the blade laid across the view, the edge leading.
  */
 const DIAGONAL = {
   hold: HOLD,
   forehand: [
-    [0.2, -0.085, -0.372, 0.05, 0.85, -0.52, -0.7, -0.55, -0.45],
+    [0.2, -0.06, -0.372, 0.05, 0.85, -0.52, -0.7, -0.55, -0.45],
     [0.03, -0.1, -0.366, -0.75, 0.4, -0.53, -0.45, -0.85, 0.25],
-    [-0.13, -0.17, -0.37, -0.85, 0, -0.53, -0.35, -0.9, 0.25],
+    [-0.13, -0.185, -0.37, -0.85, 0, -0.53, -0.35, -0.9, 0.25],
   ],
   finish: FINISH,
   backhand: [
@@ -51,23 +51,25 @@ const DIAGONAL = {
 };
 
 /**
- * C "Flat": forward grip; the hand pulls back to the right at chest height, the wrist laying the blade
- * flat, then a fast horizontal sweep right to left across the middle of the view, the edge leading
- * (the backhand: left to right).
+ * C "Flat": forward grip; low and level, across the belly: the hand pulls back to the right, then a
+ * fast horizontal sweep right to left along the lower part of the view, the blade standing into the
+ * view (pointing away, not laid across it as A's), the edge leading (the backhand: left to right). A
+ * blade laid level and pointing into the view would bring the forearm through the eye (this rig's
+ * forearm runs back from the blade), so the cut is told from A by its path: level and low, not down.
  */
 const FLAT = {
   hold: HOLD,
   forehand: [
-    [0.205, -0.085, -0.372, 0.2, 0.42, -0.88, -0.94, 0.08, -0.23],
-    [0.025, -0.065, -0.367, -0.45, 0.35, -0.82, -0.8, -0.11, 0.39],
-    [-0.15, -0.08, -0.37, -0.62, 0.3, -0.73, -0.6, -0.15, 0.7],
+    [0.205, -0.135, -0.372, 0.2, 0.42, -0.88, -0.94, 0.08, -0.23],
+    [0.025, -0.115, -0.367, -0.45, 0.35, -0.82, -0.8, -0.11, 0.39],
+    [-0.150, -0.130, -0.37, -0.62, 0.3, -0.73, -0.6, -0.15, 0.7],
   ],
   finish: FINISH,
   backhand: [
-    [-0.145, -0.09, -0.372, -0.5, 0.42, -0.76, -0.07, 0.92, 0.38],
-    [0.045, -0.065, -0.367, 0.25, 0.35, -0.9, 0.55, 0.72, 0.43],
-    [0.225, -0.075, -0.37, 0.5, 0.36, -0.79, 0.58, 0.49, 0.65],
-    [0.19, -0.14, -0.375, 0, 0.75, -0.66, -0.3, 0.5, 0.8],
+    [-0.145, -0.140, -0.372, -0.5, 0.42, -0.76, -0.07, 0.92, 0.38],
+    [0.045, -0.115, -0.367, 0.25, 0.35, -0.9, 0.55, 0.72, 0.43],
+    [0.225, -0.125, -0.37, 0.5, 0.36, -0.79, 0.58, 0.49, 0.65],
+    [0.19, -0.16, -0.375, 0, 0.75, -0.66, -0.3, 0.5, 0.8],
   ],
   times: TIMES,
   trail: TRAIL,
@@ -78,7 +80,8 @@ const FLAT = {
  * hangs down from the bottom of the fist; a tight hook across the lower third, like a punch with the
  * blade: the fist cocks back at the right, then hooks across, the edge leading (the backhand hooks
  * back). Its rows are the knife as it really is in the hand (view/knifeArc.js unturn). The right click
- * turns the knife back into the forward grip for the stab (done before its hang) and out again after.
+ * brings the knife round into the stab (knifeArc.js stabFlip: the point swinging forward, away from
+ * the eye, done by the end of the stab's hang) and back after it; from the drive on it is the stab.
  */
 const REVERSE = {
   turn: (-220 * Math.PI) / 180,
