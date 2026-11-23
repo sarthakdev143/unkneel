@@ -531,12 +531,13 @@ export function createPostmatchScreen(ctx, shell) {
     // Keys typed into a field (the chat, a panel) are not skips.
     if (!el.isConnected || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
     // The report's tabs: Left / Right, PageUp / PageDown (a pad's bumpers). Never a held key, a movement
-    // key, nor one inside the guard (a key still down from the match), never with a modifier, and never
-    // under a panel (its own keys).
+    // key, nor one inside the guard (a key still down from the match), never with a modifier, never
+    // under a panel (its own keys), and never while the XP breakdown is open (the report it covers
+    // keeps its tab; on a narrow window too, where it stands beside it).
     const dir = TAB_KEYS[e.key];
     if (dir && !e.altKey && !e.ctrlKey && !e.metaKey && !shell.isBlocking?.()) {
       e.preventDefault();
-      if (e.repeat || moveCodes.has(e.code) || guarded() || !report || !reportFor) return;
+      if (e.repeat || moveCodes.has(e.code) || guarded() || breakdownOpen || !report || !reportFor) return;
       report.step(dir);
       return;
     }

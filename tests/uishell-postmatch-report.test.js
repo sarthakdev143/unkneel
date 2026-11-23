@@ -281,6 +281,29 @@ test('the tabs: a click, Left / Right (the d-pad), PageUp / PageDown (the bumper
   });
 });
 
+test('the tabs stand still under the open XP breakdown: Left / Right and the bumpers neither switch the covered report nor play the tab sound', opts, async () => {
+  await withPost({}, async ({ q, screen, run, dom, sounds }) => {
+    run(3000);
+    dom.tap(q('.sh-post__xp'));
+    assert.equal(shown(q('.sh-post__breakdown')), true, 'the breakdown is open');
+    const heard = sounds.length;
+    dom.key('ArrowRight', { code: 'ArrowRight' });
+    dom.pad('ArrowRight');
+    dom.pad('PageDown');
+    dom.pad('PageUp');
+    assert.equal(screen.tab(), 'summary', 'the report under the breakdown keeps its tab');
+    assert.deepEqual(panelShown(q), ['summary']);
+    assert.equal(sounds.length, heard, `no tab sound: ${sounds.slice(heard).join(', ')}`);
+    assert.equal(shown(q('.sh-post__breakdown')), true, 'and the breakdown stays open');
+    // Closed, the same key steps the tabs again.
+    q('.sh-post__xp').focus();
+    dom.pad('Escape');
+    assert.equal(shown(q('.sh-post__breakdown')), false);
+    dom.pad('ArrowRight');
+    assert.equal(screen.tab(), 'weapons');
+  });
+});
+
 test('WEAPONS: one row per weapon used, with its engine render; the knife has no accuracy', opts, async () => {
   await withPost({}, async ({ q, run, dom }) => {
     run(400);
