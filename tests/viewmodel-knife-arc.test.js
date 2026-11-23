@@ -415,7 +415,7 @@ test('every slash style cuts across the view: the grip within 3 cm of one depth,
   }
 });
 
-/** A swing's weight from its point's speed: the hang (under a fifth of the peak) before the drive, the drive's rise, its stop. */
+/** A swing's weight from its point's speed: the cock, the hang (under a fifth of the peak) before the drive, the drive's rise, its stop. */
 function weightOf(tr, t0, t1) {
   const F = tr.frames.filter((f) => f.t >= t0 && f.t <= t1 && f.tip);
   const sp = F.map((f, i) => (i ? Math.hypot(...[0, 1, 2].map((a) => f.tip[a] - F[i - 1].tip[a])) * HZ : 0));
@@ -427,7 +427,9 @@ function weightOf(tr, t0, t1) {
   while (k > 0 && sp[k] <= 0.2 * peak) k--;
   let s = ip;
   while (s < sp.length - 1 && sp[s] > 0.2 * peak) s++;
-  return { peak, hang: (j - k) / HZ, rise: (ip - j) / HZ, stop: (s - ip) / HZ, peakAt: F[ip].t - t0 };
+  // The cock: the fastest the point moves before its hang (from the swing's start).
+  const cock = Math.max(0, ...sp.slice(0, k + 1));
+  return { peak, cock, hang: (j - k) / HZ, rise: (ip - j) / HZ, stop: (s - ip) / HZ, peakAt: F[ip].t - t0 };
 }
 
 test('every slash style is a weighted blow, as the stab is: a hang after the cock, a fast drive peaking on the strike, a short stop (the New slash: no hang, a long stop)', { skip }, () => {
@@ -516,6 +518,75 @@ test('a style put on by K takes over on the first frame of a swing, never half w
       const m = knifeMetrics(tr, LEAD - 0.05);
       // A flip in the fingers is no blow: the jerk is held only where no style turns its grip.
       assert.ok(m.tip.dv <= DV_MAX && (from === 'B' || to === 'B' || m.tip.jmax <= JERK_MAX), `${from} -> ${to}: dv ${m.tip.dv.toFixed(2)}, jerk ${Math.round(m.tip.jmax)}`);
+    }
+  }
+});
+
+test('A and C keep the knife\'s right click: their stab is the New one frame for frame, its way home too', { skip }, () => {
+  const nw = styleTrace(KNIFE_NEW, 'knife_stab', 1.4, true);
+  for (const style of ['A', 'C']) {
+    const tr = styleTrace(style, 'knife_stab', 1.4, true);
+    let d = 0;
+    tr.frames.forEach((f, i) => {
+      const o = nw.frames[i];
+      if (f.t >= LEAD - 0.05 && f.tip && o.tip) for (let a = 0; a < 3; a++) d = Math.max(d, Math.abs(f.tip[a] - o.tip[a]), Math.abs(f.grip[a] - o.grip[a]));
+    });
+    assert.ok(d < 1e-9, `${style}: the stab of the knife (${d})`);
+  }
+});
+
+test('every slash style: a stab begun while the knife goes home after a forehand keeps the bounds (B: its grip turns forward on the way, a flip in the fingers, the point kept off the eye)', { skip }, () => {
+  for (const style of STYLES) {
+    for (const at of [0.62, 0.78, 0.9, 1.02]) {
+      const tr = styleTrace(style, 'knife_homestab', 2.0, false, { pressAt: at });
+      const m = knifeMetrics(tr, LEAD - 0.05);
+      const name = `${style}, a stab begun ${at} s after a forehand`;
+      assert.ok(m.tip.jmax <= JERK_MAX, `${name}: jerk ${Math.round(m.tip.jmax)} at ${m.tip.jAt.toFixed(3)}`);
+      assert.ok(m.tip.dv <= DV_MAX && m.grip.dv <= DV_MAX, `${name}: the velocity jumps ${m.tip.dv.toFixed(2)} m/s`);
+      assert.ok(m.forearmMin >= 0.3, `${name}: the forearm ${(m.forearmMin * 100).toFixed(1)} cm from the eye`);
+      if (style !== 'B') assert.ok(m.tip.toward <= LENS_MAX, `${name}: ${m.tip.toward.toFixed(2)} m/s at the lens at ${m.tip.towardAt.toFixed(3)}`);
+      else {
+        // The flip (a 220-degree turn in the fingers in 0.16 s) swings the point round toward the lens: bounded, and never near the eye.
+        assert.ok(m.tip.toward <= 9, `${name}: the flip ${m.tip.toward.toFixed(2)} m/s at the lens`);
+        const near = Math.min(...tr.frames.filter((f) => f.tip && f.t >= LEAD).map((f) => -f.tip[2]));
+        assert.ok(near >= 0.15, `${name}: the point ${(near * 100).toFixed(1)} cm from the eye`);
+      }
+    }
+  }
+});
+
+test('every slash style meets the target with the edge leading the way the blade goes, the forehand to the left and the backhand to the right', () => {
+  const a = frame();
+  const b = frame();
+  const hand = frame();
+  const mid = (k) => tipOf(k).add(k.p).multiplyScalar(0.5);
+  for (const style of STYLES) {
+    const base = { ...createSample(), valid: true, knife: true, act: ACT.MELEE, meleeKind: MELEE_KIND.SLASH, finT: -1, slashStyle: style, gripTurn: styleTracks(style).turn };
+    for (const [side, dir] of [[0, -1], [1, 1]]) {
+      knifePose({ ...base, side, meleeT: SL.strikeDelay }, a, hand);
+      knifePose({ ...base, side, meleeT: SL.strikeDelay + 0.002 }, b, hand);
+      const v = mid(b).sub(mid(a));
+      assert.equal(Math.sign(v.x), dir, `${style}, side ${side}: the way it cuts`);
+      // The edge is the knife's own -Y (the real knife: knifePose turns it in the fist).
+      const edge = new THREE.Vector3(0, -1, 0).applyQuaternion(a.q);
+      assert.ok(edge.dot(v.normalize()) > 0.5, `${style}, side ${side}: the edge leads (${edge.dot(v).toFixed(2)})`);
+      const [x] = ndc(tipOf(a));
+      assert.ok(Math.abs(x) < 0.35, `${style}, side ${side}: the point near the middle at the strike (${x.toFixed(2)})`);
+    }
+  }
+});
+
+test('every slash style: each swing of a held chain has its own cock and hang before its drive (no constant-speed loop)', { skip }, () => {
+  for (const style of STYLES) {
+    const tr = styleTrace(style, 'knife_hold3', 3.2, false);
+    const starts = tr.events.filter((e) => e.type === 'start' && e.t >= LEAD).map((e) => e.t);
+    assert.ok(starts.length >= 5, `${style}: a chain of ${starts.length}`);
+    for (const [i, t0] of starts.slice(0, 4).entries()) {
+      const w = weightOf(tr, t0, t0 + 0.45);
+      assert.ok(w.cock >= 1, `${style}, swing ${i + 1}: the cock moves the point at ${w.cock.toFixed(2)} m/s at most`);
+      assert.ok(w.hang >= 0.015, `${style}, swing ${i + 1}: a hang of ${(w.hang * 1000).toFixed(0)} ms`);
+      assert.ok(w.rise <= 0.035 && w.stop <= 0.06, `${style}, swing ${i + 1}: rises in ${(w.rise * 1000).toFixed(0)} ms, stops in ${(w.stop * 1000).toFixed(0)} ms`);
+      assert.ok(Math.abs(w.peakAt - SL.strikeDelay) < 0.012, `${style}, swing ${i + 1}: fastest on the strike (${w.peakAt.toFixed(3)} s)`);
     }
   }
 });
