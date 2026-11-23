@@ -111,8 +111,7 @@ export function createMaterials(options = {}) {
   /** @type {Promise<any>|null} */
   let genLoad = null;
   const loadGen = () => {
-    // ?texworker=0: every texture made here (a dev switch, and the A/B of the load timing tool).
-    if (options.worker === false || /[?&]texworker=0(?:&|$)/.test(/** @type {any} */ (globalThis).location?.search || '')) return Promise.resolve(null);
+    if (options.worker === false) return Promise.resolve(null);
     if (!genLoad) {
       genLoad = import('./genClient.js').then(
         (m) => (gen = m.createGenClient({ create: typeof options.worker === 'function' ? options.worker : undefined, report, answerMs: options.workerAnswerMs })),
@@ -244,36 +243,6 @@ export function createMaterials(options = {}) {
     }
   }
 
-  /**
-   * Hand a stale record to the worker. Its `job` stands for the worker's until the answer comes;
-   * a cold getMaterial meanwhile makes the textures itself, and the answer is then dropped.
-   * @returns {Promise<boolean>|null} true once the worker's textures are in; null when not sent
-   */
-  function sendToWorker(store, rec) {
-    // Already with the worker (another warm-up asked first): wait for the same answer.
-    if (rec.job?.remote) return rec.job.promise;
-    const ask = store.workerRequest(rec);
-    if (!ask) return null;
-    /** @type {any} */
-    const job = { label: `remote:${rec.id || rec.name}`, remote: true, done: false, result: undefined, error: null, steps: 0, ms: 0, longest: 0, def: ask.def, promise: null };
-    rec.job = job;
-    job.promise = gen.request(ask.req).then(
-      (answer) => {
-        if (rec.job !== job) return true; // made here meanwhile
-        job.done = true;
-        job.result = answer.result;
-        job.ms = answer.ms;
-        store.complete(rec, job);
-        return true;
-      },
-      () => {
-        if (rec.job === job) rec.job = null;
-        return false;
-      },
-    );
-    return job.promise;
-  }
-
   async function warmup(ids, onProgress) {
     /** @type {Map<object, object>} record -> its store */
     const work = new Map();
@@ -309,7 +278,7 @@ export function createMaterials(options = {}) {
     if ((gen || (await loadGen()))?.available()) {
       for (const [rec, store] of work) {
         if (store !== surfaces) continue;
-        const sent = sendToWorker(store, rec);
+        const sent = gen.send(store, rec);
         if (sent) remote.set(rec, sent);
       }
     }

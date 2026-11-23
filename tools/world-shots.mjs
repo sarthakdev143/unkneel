@@ -58,13 +58,21 @@ async function shoot(overrides = {}) {
           return null;
         }
       });
-      // The world meshes' hash (environment.hash): a build from the assets and one by code compare.
-      const hash = await page.evaluate(async () => {
-        try {
-          return await window.__bl.exec('environment.hash');
-        } catch {
-          return 'n/a';
+      // FNV-1a over every world mesh's attributes and index, in order: a build from the assets and
+      // one by code (?worldbake=0) must hash the same.
+      const hash = await page.evaluate(() => {
+        const group = window.__bl.ctx.environment?.current?.group;
+        if (!group) return 'n/a';
+        let h = 0x811c9dc5;
+        for (const o of group.children) {
+          if (!o.name.startsWith('world:')) continue;
+          const g = o.geometry;
+          for (const a of [...Object.keys(g.attributes).sort().map((k) => g.attributes[k]), g.index]) {
+            const b = new Uint8Array(a.array.buffer, a.array.byteOffset, a.array.byteLength);
+            for (let i = 0; i < b.length; i++) h = Math.imul(h ^ b[i], 0x01000193);
+          }
         }
+        return (h >>> 0).toString(16);
       });
       for (let i = 0; i < shots.length; i++) {
         const { pos, look } = shots[i];

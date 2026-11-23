@@ -137,14 +137,14 @@ export async function buildWorldAssets(opts = {}) {
     // No time slicing in Node: one slice for the whole build (the yields still happen, and cost nothing).
     const slicer = createSlicer(() => false, 1e12);
     const mesh = await W.meshWorld(mapDef, trims, tileSize, slicer);
-    const key = W.meshKey(mapDef, W.worldSurfaces(mapDef, trims), tileSize);
+    const key = C.meshKey(mapDef, W.worldSurfaces(mapDef, trims), tileSize);
     const entry = { id, samples: mesh.samples.count, mesh: gz(C.encodeWorldMesh(mesh, key)), light: {} };
     const indoor = W.indoorAmbient(mapDef);
     for (const r of rays) {
       // A sky field of its own per bake, as a browser session has one per collision world.
       const baker = createBaker(world, createSkyField(world), r, indoor);
       const bake = await bakeSamples({ baker, samples: mesh.samples, mapHash: mapDef.hash, slicer });
-      entry.light[r] = gz(C.encodeWorldLight(bake.values, mesh.samples.count, r, W.lightKey(key, r, indoor)));
+      entry.light[r] = gz(C.encodeWorldLight(bake.values, mesh.samples.count, r, C.lightKey(key, r, indoor)));
     }
     log(`world assets: ${id} in ${Math.round(performance.now() - t0)} ms (mesh ${entry.mesh.length} B, light ${rays.map((r) => entry.light[r].length).join('/')} B)`);
     out.push(entry);

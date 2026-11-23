@@ -96,7 +96,10 @@ const WORLD_TOTAL_BYTES = 6250000;
  */
 const TEXTURE_WORKER_GZIP = 41900;
 
-const ASSET = /["']([^"']+\.(?:js|css))(?:\?[^"']*)?["']/g;
+// And import(`./x.js`): the build writes a chunk's own import() with backticks, and a lazy chunk with
+// no preload map entry (the world assets' codec, the texture worker's client) is named nowhere else.
+// Module workers (`new URL(\`...\`)`) are not followed: each has a budget of its own below.
+const ASSET = /["']([^"']+\.(?:js|css))(?:\?[^"']*)?["']|import\(`([^`$]+\.js)`\)/g;
 /** A static import or re-export in a built chunk: `import{a}from"./x.js"`, `import"./x.js"`, `export{a}from"./x.js"`; never `import("./x.js")`. */
 const STATIC_IMPORT = /\b(?:import|export)\s*(?:[^"'();]*?\bfrom\s*)?["']([^"']+\.(?:js|css))["']/g;
 
@@ -183,7 +186,7 @@ async function reachable(dist, { firstLoad = false } = {}) {
     if (file.endsWith('.js') || file.endsWith('.css')) files.push(file);
     if (firstLoad && !file.endsWith('.js')) continue;
     // The first load follows everything an entry names, and only static imports from any other chunk.
-    for (const match of text.matchAll(!firstLoad || entries.has(file) ? ASSET : STATIC_IMPORT)) push(file, match[1]);
+    for (const match of text.matchAll(!firstLoad || entries.has(file) ? ASSET : STATIC_IMPORT)) push(file, match[1] ?? match[2]);
   }
   return files;
 }
@@ -514,4 +517,15 @@ test('the texture worker is a chunk of its own (the surface generators and the b
   // Nothing preloads it: the first warm-up starts it.
   const html = await readFile(join(DIST, 'index.html'), 'utf8');
   assert.doesNotMatch(html, /genWorker-/);
+});
+
+test('the world build\'s optional parts are lazy: the mesher (only when the world assets cannot be used), their codec and the texture worker\'s client', async () => {
+  // Vite names a chunk after the module it starts from (CONTRACT 9.5, 9.7).
+  const chunk = (files, name) => files.some((f) => new RegExp(`[\\\\/]${name}-[\\w-]+\\.js$`).test(f));
+  const first = await reachable(DIST, { firstLoad: true });
+  const all = await initialAssets();
+  for (const name of ['staticWorld', 'assetCodec', 'genClient']) {
+    assert.equal(chunk(first, name), false, `${name}: not in the first load`);
+    assert.equal(chunk(all, name), true, `${name}: a chunk of its own, in the total`);
+  }
 });

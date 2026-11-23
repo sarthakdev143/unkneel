@@ -51,6 +51,9 @@ export function createGenClient(opts = {}) {
 
   function start() {
     if (worker || broken) return worker;
+    // ?texworker=0: every texture made on the main thread (a dev switch, the A/B of tools/load-timing).
+    if (/[?&]texworker=0(?:&|$)/.test(/** @type {any} */ (globalThis).location?.search || '')) broken = true;
+    if (broken) return null;
     try {
       if (opts.create) worker = opts.create();
       else if (typeof Worker === 'undefined') throw new Error('no Worker here');
@@ -78,7 +81,40 @@ export function createGenClient(opts = {}) {
     return worker;
   }
 
-  return {
+  /**
+   * Hand a stale record of a store (library.js, finishes.js) to the worker. Its `job` stands for
+   * the worker's until the answer comes; a cold getMaterial meanwhile makes the textures itself, and
+   * the answer is then dropped.
+   * @returns {Promise<boolean>|null} true once the worker's textures are in; false when it could not
+   *   make them (the caller does); null when there was nothing to send
+   */
+  function send(store, rec) {
+    // Already with the worker (another warm-up asked first): wait for the same answer.
+    if (rec.job?.remote) return rec.job.promise;
+    const ask = store.workerRequest(rec);
+    if (!ask) return null;
+    /** @type {any} */
+    const job = { label: `remote:${rec.id || rec.name}`, remote: true, done: false, result: undefined, error: null, steps: 0, ms: 0, longest: 0, def: ask.def, promise: null };
+    rec.job = job;
+    job.promise = client.request(ask.req).then(
+      (answer) => {
+        if (rec.job !== job) return true; // made here meanwhile
+        job.done = true;
+        job.result = answer.result;
+        job.ms = answer.ms;
+        store.complete(rec, job);
+        return true;
+      },
+      () => {
+        if (rec.job === job) rec.job = null;
+        return false;
+      },
+    );
+    return job.promise;
+  }
+
+  const client = {
+    send,
     available: () => !!start(),
     /**
      * @param {any} req without seq
@@ -106,4 +142,5 @@ export function createGenClient(opts = {}) {
       broken = false;
     },
   };
+  return client;
 }

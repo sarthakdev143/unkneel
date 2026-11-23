@@ -22,7 +22,7 @@ import { createSlicer } from './util.js';
 import { createMaterialAccess } from './materialAccess.js';
 import { buildTrimSolids } from './worldTrim.js';
 import { bakeSamples, createBaker, createSkyField } from './lightBake.js';
-import { ASSET_WAIT_MS, indoorAmbient, lightKey, meshKey, meshWorld, worldSurfaces } from './worldAsset.js';
+import { ASSET_WAIT_MS, indoorAmbient, meshWorld, worldSurfaces } from './worldAsset.js';
 
 /** The world assets' chunk (assetCodec.js), asked for at init so a build never waits on it. */
 let codecLoad = null;
@@ -261,23 +261,14 @@ export function createEnvironment(options = {}) {
       const rays = quality()?.aoBakeSamples ?? DEFAULT_BAKE_RAYS;
       const indoor = indoorAmbient(mapDef);
       /** What became of the world asset (the build report): used, or why the code path ran. */
-      let assetUse = assetLoad ? 'late' : 'none';
+      let assetUse = 'none';
       let asset = null;
       if (assetLoad) {
-        let timer = 0;
         slicer.suspend();
-        const arrived = await Promise.race([assetLoad, new Promise((resolve) => (timer = setTimeout(() => resolve('late'), ASSET_WAIT_MS)))]);
-        clearTimeout(timer);
+        ({ asset, use: assetUse } = await codec()
+          .then((c) => c.settleAsset(assetLoad, ASSET_WAIT_MS, [mapDef, trims, tileSize, rays, indoor], () => (assetWanted = false)))
+          .catch(() => ({ asset: null, use: 'unavailable' })));
         slicer.resume();
-        if (arrived === 'late') assetWanted = false;
-        if (arrived === null) assetUse = 'unavailable';
-        else if (arrived !== 'late') {
-          const wantMesh = meshKey(mapDef, worldSurfaces(mapDef, trims), tileSize);
-          if (arrived.mesh.key === wantMesh && arrived.light.rays === rays && arrived.light.key === lightKey(wantMesh, rays, indoor)) {
-            asset = arrived;
-            assetUse = 'used';
-          } else assetUse = 'stale';
-        }
         if (await slicer.pause()) return null;
       }
       const mesh = asset ? asset.mesh : await meshWorld(mapDef, trims, tileSize, slicer, (f) => onProgress(0.28 + 0.14 * f, 'Building geometry'));
@@ -414,7 +405,7 @@ export function createEnvironment(options = {}) {
       let warmTimer = 0;
       const warmed = await Promise.race([Promise.all(warming).then(() => true), new Promise((resolve) => (warmTimer = setTimeout(() => resolve(false), warmCap)))]);
       clearTimeout(warmTimer);
-      if (!warmed) report('environment: materials.warmup', new Error(`textures not in after ${warmCap} ms: the map goes in, and they follow`));
+      if (!warmed) report('environment: materials.warmup', new Error(`cut at ${warmCap} ms`));
       slicer.resume();
       access.sync();
       if (await slicer.pause()) return null;
@@ -541,8 +532,6 @@ export function createEnvironment(options = {}) {
         }
       }
       ctx?.debug?.registerCommand?.('environment.stats', () => lastBuild);
-      // The world meshes' hash (assetCodec.js): from the assets or by code (?worldbake=0), the same.
-      ctx?.debug?.registerCommand?.('environment.hash', () => codec().then((c) => c.worldHash(env.current?.group)));
       ctx?.debug?.registerCommand?.('environment.fit', () => registry.fitReport().filter((f) => !f.ok));
       ctx?.debug?.registerCommand?.('environment.props', () => PROP_IDS.map((id) => `${id}:${registry.source(id)}`));
     },

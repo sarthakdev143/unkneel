@@ -4,9 +4,37 @@
 
 import { MeshBuilder } from './meshBuilder.js';
 import { nextTask } from './util.js';
-import { WORLD_ASSET_FORMAT, WORLD_ASSET_META } from './worldAsset.js';
+import { WORLD_ASSET_FORMAT, WORLD_ASSET_META, worldSurfaces } from './worldAsset.js';
+import { BAKE_VERSION } from './lightBake.js';
 
 const MAGIC = 0x41574b55; // 'UKWA'
+
+// ------------------------------------------------------------------ keys ---
+
+/**
+ * What the mesh depends on besides the code: the map's hash and the tile size of every surface it
+ * uses (a surface file that failed to load falls back to the generic tile, and a different UV).
+ * @param {{id: string, hash: number}} mapDef @param {string[]} surfaces @param {(id: string) => number} tileSize
+ */
+export function meshKey(mapDef, surfaces, tileSize) {
+  return `m${WORLD_ASSET_FORMAT}:${mapDef.id}:${mapDef.hash >>> 0}:${surfaces.map((s) => `${s}=${tileSize(s)}`).join(',')}`;
+}
+
+/** The light additionally depends on the bake's version, the ray count and the map's indoor ambient. */
+export function lightKey(mesh, rays, indoor) {
+  return `${mesh}|l${BAKE_VERSION}:${rays}:${indoor}`;
+}
+
+
+/**
+ * Whether files that arrived are the ones this build would make: both keys equal its own.
+ * @param {{mesh: {key: string}, light: {key: string, rays: number}}} arrived
+ * @param {any} mapDef @param {any[]} trims @param {(id: string) => number} tileSize @param {number} rays @param {number} indoor
+ */
+export function assetMatches(arrived, mapDef, trims, tileSize, rays, indoor) {
+  const mesh = meshKey(mapDef, worldSurfaces(mapDef, trims), tileSize);
+  return arrived.mesh.key === mesh && arrived.light.rays === rays && arrived.light.key === lightKey(mesh, rays, indoor);
+}
 
 // --------------------------------------------------------------- filters ---
 
@@ -259,20 +287,25 @@ export async function loadWorldAsset(mapDef, rays, deps = {}) {
   }
 }
 
+
 /**
- * FNV-1a over every world mesh's attributes and index, in order (the dev command environment.hash):
- * the same world, built from the assets or by code (?worldbake=0), hashes the same.
- * @param {any} group a MapHandle's group
+ * buildMap's decision when its mesher is due (CONTRACT 9.7): wait at most `waitMs` more for the
+ * files; late ones are dropped (`drop`: the loader then decodes nothing), missing ones and ones
+ * whose keys differ from this build's leave the code path on.
+ * @param {Promise<any>} load the loader's promise (null when nothing came)
+ * @param {number} waitMs
+ * @param {[any, any[], (id: string) => number, number, number]} build mapDef, trims, tileSize, rays, indoor
+ * @param {() => void} drop
+ * @returns {Promise<{asset: any, use: 'used'|'late'|'unavailable'|'stale'}>}
  */
-export function worldHash(group) {
-  let h = 0x811c9dc5;
-  for (const o of group?.children || []) {
-    if (!o.name.startsWith('world:')) continue;
-    const g = o.geometry;
-    for (const a of [...Object.keys(g.attributes).sort().map((k) => g.attributes[k]), g.index]) {
-      const b = new Uint8Array(a.array.buffer, a.array.byteOffset, a.array.byteLength);
-      for (let i = 0; i < b.length; i++) h = Math.imul(h ^ b[i], 0x01000193);
-    }
+export async function settleAsset(load, waitMs, build, drop) {
+  let timer = 0;
+  const arrived = await Promise.race([load, new Promise((resolve) => (timer = setTimeout(() => resolve('late'), waitMs)))]);
+  clearTimeout(timer);
+  if (arrived === 'late') {
+    drop();
+    return { asset: null, use: 'late' };
   }
-  return (h >>> 0).toString(16);
+  if (!arrived) return { asset: null, use: 'unavailable' };
+  return assetMatches(arrived, ...build) ? { asset: arrived, use: 'used' } : { asset: null, use: 'stale' };
 }

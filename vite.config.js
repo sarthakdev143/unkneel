@@ -217,8 +217,9 @@ export default defineConfig({
             { name: 'shared', test: /[\\/]shared[\\/]/, priority: 20, includeDependenciesRecursively: false },
             { name: 'materials', test: inFolder('/client/src/materials/', '/client/src/materials/dev/', '/client/src/materials/genClient.js'), priority: 10, includeDependenciesRecursively: false },
             { name: 'weapon-models', test: inFolder('/client/src/models/weapons/'), priority: 10, includeDependenciesRecursively: false },
-            // The world assets' container is loaded with the files (CONTRACT 9.7): not in the boot chunk.
-            { name: 'world', test: inFolder('/client/src/world/', '/client/src/world/dev/', '/client/src/world/assetCodec.js'), priority: 10, includeDependenciesRecursively: false },
+            // The world assets' container is loaded with the files, and the mesher (with its sample table) only
+            // when the build-time assets cannot be used (CONTRACT 9.7): neither is in the boot chunk.
+            { name: 'world', test: inFolder('/client/src/world/', '/client/src/world/dev/', '/client/src/world/assetCodec.js', '/client/src/world/staticWorld.js', '/client/src/world/sampleTable.js'), priority: 10, includeDependenciesRecursively: false },
           ],
         },
       },

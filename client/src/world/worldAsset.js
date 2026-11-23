@@ -13,11 +13,9 @@
 // streams are delta + zigzag coded. Decoding gives back the very bits the mesher wrote
 // (tests/environment-worldasset.test.js builds both ways and compares).
 //
-// The container (encoding, decoding) and the loader are assetCodec.js, a chunk of its own that the
-// first build loads: boot carries only the keys below.
+// The keys, the container (encoding, decoding) and the loader are assetCodec.js, a chunk of its own
+// the environment asks for at init: boot carries only the mesher's glue below.
 
-import { BAKE_VERSION } from './lightBake.js';
-import { meshStaticWorld, CELL } from './staticWorld.js';
 import { meshRamps, meshRounds } from './worldTrim.js';
 
 /** Bumped when the container or the filters change. */
@@ -39,6 +37,10 @@ export const ASSET_WAIT_MS = 1500;
  * @param {(fraction: number) => void} [onProgress]
  */
 export async function meshWorld(mapDef, trims, tileSize, slicer, onProgress) {
+  // The mesher is a chunk of its own: with the build-time assets a browser never needs it.
+  slicer.suspend();
+  const { meshStaticWorld, CELL } = await import('./staticWorld.js');
+  slicer.resume();
   const mesh = await meshStaticWorld(mapDef, { extraSolids: trims, tileSize, slicer, onProgress });
   if (!mesh) return null;
   if (await slicer.pause()) return null;
@@ -60,19 +62,5 @@ export function worldSurfaces(mapDef, trims) {
   for (const r of mapDef.ramps || []) set.add(r.surface);
   for (const r of mapDef.rounds || []) set.add(r.surface);
   return [...set].sort();
-}
-
-/**
- * What the mesh depends on besides the code: the map's hash and the tile size of every surface it
- * uses (a surface file that failed to load falls back to the generic tile, and a different UV).
- * @param {{id: string, hash: number}} mapDef @param {string[]} surfaces @param {(id: string) => number} tileSize
- */
-export function meshKey(mapDef, surfaces, tileSize) {
-  return `m${WORLD_ASSET_FORMAT}:${mapDef.id}:${mapDef.hash >>> 0}:${surfaces.map((s) => `${s}=${tileSize(s)}`).join(',')}`;
-}
-
-/** The light additionally depends on the bake's version, the ray count and the map's indoor ambient. */
-export function lightKey(mesh, rays, indoor) {
-  return `${mesh}|l${BAKE_VERSION}:${rays}:${indoor}`;
 }
 
