@@ -13,6 +13,12 @@ const PORTALS = {
 const AD_INTERVAL_MS = 3 * 60 * 1000;
 const AD_TIMEOUT_MS = 30 * 1000;
 const SDK_TIMEOUT_MS = 10 * 1000;
+/**
+ * CrazyGames' v3 script drops a gameplayStart or gameplayStop within 1000 ms of the last accepted
+ * one of the same name (read 2026-11-23). The adapter never calls inside that window: it holds the
+ * latest state and sends it once allowed, so the platform always ends on the game's own state.
+ */
+const CG_PLAY_THROTTLE_MS = 1050;
 
 /** Portal SDKs are optional integrations: a missing or blocked script must never stop the game. */
 export function createPortal(params = {}, env = {}) {
@@ -35,6 +41,14 @@ export function createPortal(params = {}, env = {}) {
   let pokiLoadingStarted = false;
   let pokiLoadingFinished = false;
   let lastAdAt = -Infinity;
+  const crazy = name === 'crazygames';
+  /** When gameplayStart / gameplayStop last reached CrazyGames (now()), and the call held meanwhile. */
+  const lastPlay = {};
+  let playTimer = null;
+  /** CrazyGames' features (platform/crazygames.js), once the game subsystem installs them. */
+  let ext = null;
+  /** Listeners by kind ('settings', 'join', 'user'): kept here, so they may come before the chunk. */
+  const listeners = { settings: new Set(), join: new Set(), user: new Set() };
 
   function safeCall(fn) {
     try {
@@ -45,6 +59,16 @@ export function createPortal(params = {}, env = {}) {
     }
   }
 
+  function emit(kind, value) {
+    if (kind === 'settings') safeCall(() => env.onSettings?.({ ...value }));
+    for (const fn of [...listeners[kind]]) safeCall(() => fn(kind === 'settings' ? { ...value } : value));
+  }
+
+  function on(kind, fn) {
+    listeners[kind].add(fn);
+    return () => listeners[kind].delete(fn);
+  }
+
   function sync(sdkInstance) {
     const game = sdkInstance.game;
     if (name === 'crazygames' && game) {
@@ -52,10 +76,22 @@ export function createPortal(params = {}, env = {}) {
         sdkLoading = loading;
         safeCall(() => game[loading ? 'loadingStart' : 'loadingStop']?.call(game));
       }
-      if (playing !== sdkPlaying) {
-        sdkPlaying = playing;
-        safeCall(() => game[playing ? 'gameplayStart' : 'gameplayStop']?.call(game));
+      if (playTimer !== null) timers.clear(playTimer);
+      playTimer = null;
+      // Back to what the platform holds: a held call is simply not sent.
+      if (playing === sdkPlaying) return;
+      const method = playing ? 'gameplayStart' : 'gameplayStop';
+      const wait = lastPlay[method] === undefined ? 0 : lastPlay[method] + CG_PLAY_THROTTLE_MS - now();
+      if (wait > 0) {
+        playTimer = timers.set(() => {
+          playTimer = null;
+          if (sdk) sync(sdk);
+        }, wait);
+        return;
       }
+      sdkPlaying = playing;
+      lastPlay[method] = now();
+      safeCall(() => game[method]?.call(game));
     } else if (name === 'poki' && sdkInstance) {
       if (loading && !sdkLoading) {
         sdkLoading = true;
@@ -76,8 +112,12 @@ export function createPortal(params = {}, env = {}) {
 
   function init() {
     if (!name) return Promise.resolve(null);
-    if (initPromise) return initPromise;
-    initPromise = new Promise((resolve) => {
+    if (!initPromise) initPromise = loadSdk();
+    return initPromise;
+  }
+
+  function loadSdk() {
+    return new Promise((resolve) => {
       let settled = false;
       let timeout;
       const finish = (value) => {
@@ -97,9 +137,11 @@ export function createPortal(params = {}, env = {}) {
           Promise.resolve()
             .then(() => candidate.init())
             .then(() => {
+              // CrazyGames' script outside CrazyGames (and not on a local host): every call would throw.
+              if (crazy && candidate.environment === 'disabled') return finish(null);
               sdk = candidate;
               sync(sdk);
-              finish(sdk);
+              return finish(sdk);
             })
             .catch(() => finish(null));
         };
@@ -109,8 +151,8 @@ export function createPortal(params = {}, env = {}) {
       } catch {
         finish(null);
       }
+      return undefined;
     });
-    return initPromise;
   }
 
   function invoke(fn) {
@@ -215,7 +257,7 @@ export function createPortal(params = {}, env = {}) {
     }
   }
 
-  return {
+  const api = {
     name,
     init,
     loadingStart: () => setHook('loading', true),
@@ -226,15 +268,34 @@ export function createPortal(params = {}, env = {}) {
     inviteLink,
     inviteRoomFromUrl,
     prepareInviteLink,
-    roomJoined(roomCode) {
-      if (name !== 'crazygames') return Promise.resolve();
-      const code = normalizeRoomCode(roomCode);
-      if (!code) return Promise.resolve();
-      return invoke((sdkInstance) => sdkInstance.game?.updateRoom?.({ roomId: code, isJoinable: true, inviteParams: { roomCode: code } }));
+    /**
+     * CrazyGames' features (CONTRACT 9.14), a chunk the game subsystem `import()`s on this page
+     * only: `mod` is platform/crazygames.js; with a ctx it also wires the app's side.
+     */
+    install(mod, ctx) {
+      if (!crazy || ext) return ext;
+      ext = mod.createCrazyGames({ ready: init(), now, timers, emit });
+      if (ctx) mod.wireCrazyGames(ctx, api);
+      return ext;
     },
-    roomLeft() {
-      if (name !== 'crazygames') return Promise.resolve();
-      return invoke((sdkInstance) => sdkInstance.game?.leftRoom?.());
-    },
+    /** The room the player is in and whether a friend could join it; CrazyGames hears each change once. */
+    roomJoined: (roomCode, joinable = true) => (ext ? ext.roomJoined(roomCode, joinable) : Promise.resolve()),
+    roomLeft: () => (ext ? ext.roomLeft() : Promise.resolve()),
+    /** chat: player chat shown and sent; muteAudio: the platform asks for silence. */
+    getSettings: () => (ext ? ext.getSettings() : { chat: !crazy, muteAudio: false }),
+    /** CrazyGames: only with its filter in, and not while the player turned chat off there. */
+    chatEnabled: () => (ext ? ext.chatEnabled() : !crazy),
+    /** Chat and callsigns as a CrazyGames page shows them (profanity masked); elsewhere unchanged. */
+    filterText: (text) => (ext ? ext.filterText(text) : text),
+    onSettingsChange: (fn) => on('settings', fn),
+    /** A CrazyGames invite accepted while the game is open: the room code. */
+    onJoinRoom: (fn) => on('join', fn),
+    /** A guest signed in on CrazyGames: the username. */
+    onUsernameChange: (fn) => on('user', fn),
+    /** CrazyGames launched the game for a party: straight into a joinable room. */
+    instantMultiplayer: () => !!ext?.instantMultiplayer(),
+    /** The signed-in CrazyGames username (null: a guest, or no account here). */
+    username: () => (ext ? ext.username() : Promise.resolve(null)),
   };
+  return api;
 }

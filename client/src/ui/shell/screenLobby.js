@@ -194,7 +194,13 @@ export function createLobbyScreen(ctx, shell) {
     const room = ctx.game?.getRoom?.();
     if (!room) return;
     const target = inviteTarget(location.origin, location.hostname, lanLinks);
-    const url = ctx.portal?.inviteLink?.(room.code) || inviteUrl(target.origin, room.code, ctx.portal?.name);
+    const portalUrl = ctx.portal?.inviteLink?.(room.code) || null;
+    // CrazyGames allows no link off the platform (9.14): without its SDK's link, the room code is said.
+    if (!portalUrl && ctx.portal?.name === 'crazygames') {
+      shell.toast(`Room code ${room.code}: friends join it from their invite on CrazyGames.`, 'info', 10000);
+      return;
+    }
+    const url = portalUrl || inviteUrl(target.origin, room.code, ctx.portal?.name);
     const wide = target.reach === 'anyone';
     const done = () => {
       setText(copyLabel, 'Link copied');
@@ -366,6 +372,11 @@ export function createLobbyScreen(ctx, shell) {
   // leaves the field for, so the d-pad leaves the field both ways.
   const sendBtn = h('button.sh-chat__send', { type: 'button', title: 'Send message', 'aria-label': 'Send message', onclick: send, text: '[Enter]' });
   const chat = h('section.sh-lobby__chat', { 'aria-label': 'Room chat' }, [chatLog, h('div.sh-chat__entry', null, [chatField, sendBtn])]);
+  /** A portal page whose chat is off (CrazyGames' disableChat, 9.14) shows no room chat. */
+  function paintChat() {
+    const off = ctx.portal?.chatEnabled?.() === false;
+    if (chat.hidden !== off) chat.hidden = off;
+  }
   function addChat(p) {
     chatEmpty.remove();
     const stick = chatLog.scrollTop + chatLog.clientHeight >= chatLog.scrollHeight - 8;
@@ -525,6 +536,8 @@ export function createLobbyScreen(ctx, shell) {
     ctx.events.on(EV.CHAT, addChat),
     ctx.events.on(EV.ROOM_LEFT, () => chatLog.replaceChildren(chatEmpty)),
   ];
+  const offPortal = ctx.portal?.onSettingsChange?.(paintChat);
+  if (typeof offPortal === 'function') offs.push(offPortal);
 
   return {
     el,
@@ -539,6 +552,7 @@ export function createLobbyScreen(ctx, shell) {
       paintHints();
       render();
       paintKit();
+      paintChat();
       chatLog.scrollTop = chatLog.scrollHeight;
       // The room opens on its action, unless a panel is still open over it (Profile from the end
       // screen): Enter there must never press START behind the panel.

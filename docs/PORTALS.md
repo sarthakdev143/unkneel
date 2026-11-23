@@ -29,12 +29,44 @@ neither SDK script is loaded. The SDK adapters do not replace the game's server 
   [Quality Assurance Tool](https://docs.crazygames.com/requirements/intro/#quality-assurance-tool).
 - [ ] The game URL switch used by this adapter is exactly `?portal=crazygames`.
 
-### Known CrazyGames Full Launch follow-ups
+### What `?portal=crazygames` does (2026-11-23, CONTRACT 9.14)
 
-The adapter reports room presence and supports invite URLs, but it does not yet apply the SDK's
-`game.settings.muteAudio` or `disableChat` settings, implement `isInstantMultiplayer`, or skip the
-current menu into gameplay. Those are separate full-launch requirements for this game and need
-CrazyGames QA before release.
+Checked against the live docs on 2026-11-23 ([technical](https://docs.crazygames.com/requirements/technical/),
+[multiplayer](https://docs.crazygames.com/requirements/multiplayer/), [account integration](https://docs.crazygames.com/requirements/account-integration/),
+[gameplay](https://docs.crazygames.com/requirements/gameplay/), [ads](https://docs.crazygames.com/requirements/ads/),
+[Game module](https://docs.crazygames.com/sdk/game/), [User module](https://docs.crazygames.com/sdk/user/), [FAQ](https://docs.crazygames.com/faq/))
+and the v3 SDK script itself:
+
+- `gameplayStart` / `gameplayStop` follow live play (not menus, loading, pause, death or the
+  summary), never inside the SDK's own 1 s throttle (it silently drops such calls), so the platform
+  always ends on the game's state. `loadingStart` / `loadingStop` cover boot and each match load.
+- Rooms: `updateRoom({roomId, isJoinable, inviteParams: {roomCode}})` once per change (full rooms,
+  guided first matches and finished public rooms are not joinable), `leftRoom()` on leaving.
+- Invites (`roomCode` param at start, or the join-room listener while open) and instant multiplayer
+  (a new private room) go straight in from Home, with no dialog.
+- A signed-in CrazyGames user plays under their username (cut to 16 characters, `NAME_MAX`).
+- `muteAudio` mutes the game; `disableChat` hides chat; chat and callsigns pass a profanity filter
+  (`client/src/platform/wordFilter.js`).
+- No Google sign-in, no Buy Me a Coffee link, no Profile Invite page, no off-platform invite link, no
+  leave-page prompt, no game-requested fullscreen.
+- Local QA: `npx vite build && node tools/portal-qa.mjs` runs the build in a CrazyGames-like frame
+  (a cross-origin iframe) against a mock SDK that throttles as the real one does.
+
+### Known CrazyGames gaps
+
+- **Delivery.** Submit the game as an iframe URL (`https://unkneel.pages.dev/?portal=crazygames`).
+  An uploaded build does not work yet: Vite emits root-absolute asset paths (CrazyGames requires
+  relative ones), `index.html` keeps site tokens the server fills per request, and the game server's
+  address comes from a meta tag the Worker injects per request (the quick tunnel changes address).
+- **Full Launch account integration** (not done): `getUserToken()` checked on the server against
+  CrazyGames' JWKS and the game's id, progress keyed by the CrazyGames `userId`. Guest progress is kept
+  today by the game's own guest token in the frame's storage. Usernames longer than 16 characters are
+  cut. The Data module is not used.
+- **Ads.** Basic Launch has none (the SDK disables them). The only ad request is the existing midgame
+  break on a public summary's PLAY AGAIN; no rewarded ads, no `happytime`.
+- **Not verified on CrazyGames itself** (only their QA tool can say): the frame's `allow` and
+  `sandbox` attributes (pointer lock, clipboard), whether the WebSocket to the tunnel is reachable
+  from every player's network, time to gameplay on their QA machines, and a 4 GB Chromebook.
 
 ## Poki
 

@@ -182,7 +182,8 @@ export function createTouchControls(hud) {
   }
 
   function requestImmersive() {
-    if (immersiveRequested || fullscreenPending) return;
+    // CrazyGames provides fullscreen itself and prohibits a game's own (9.14).
+    if (immersiveRequested || fullscreenPending || ctx.portal?.name === 'crazygames') return;
     const ask = ctx.dom.app?.requestFullscreen;
     if (typeof ask !== 'function') return;
     let result;

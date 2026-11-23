@@ -314,6 +314,14 @@ export function createGame() {
       session.wire();
       account = createAccount(g);
       account.wire();
+      // CrazyGames' features are a chunk of their own (CONTRACT 9.14): only its players download it.
+      if (ctx.portal?.name === 'crazygames' && typeof ctx.portal.install === 'function') {
+        import('../platform/crazygames.js')
+          .then((mod) => {
+            if (!disposed) ctx.portal.install(mod, ctx);
+          })
+          .catch((err) => ctx.debug.reportError('game.portal', err));
+      }
       if (g.offline) {
         // Training's authority is a chunk of its own: no online player downloads it. Fetched now, it
         // is in long before the menu; if the menu comes first the match begins when it lands.

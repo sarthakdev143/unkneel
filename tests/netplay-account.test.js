@@ -111,6 +111,20 @@ test('account: profile / progress / challenge messages update the getters and em
   assert.equal(a.account.handleMessage({ t: S2C.ROOM_STATE, room: null, you: 0 }), false, 'other messages are not consumed');
 });
 
+test('account on CrazyGames (9.14): no Google sign-in and no donation link; the normal site keeps both', () => {
+  const full = { google: 'client.apps.googleusercontent.com', dev: false, support: 'https://buymeacoffee.com/unkneel' };
+  const cg = setup({ config: full });
+  cg.g.ctx.portal = { name: 'crazygames' };
+  cg.open();
+  assert.deepEqual(cg.account.getAccountConfig(), { google: '', dev: false, support: '' }, 'CrazyGames allows only its own login and its own monetization');
+  assert.equal(cg.account.getAccountStatus().status, 'guest', 'a guest still plays, progress kept by the guest token');
+
+  const site = setup({ config: full });
+  site.g.ctx.portal = { name: null };
+  site.open();
+  assert.deepEqual(site.account.getAccountConfig(), full);
+});
+
 test('account: getProgress only answers for the current result matchId', () => {
   const a = setup();
   const progress = { matchId: 7, lines: [] };

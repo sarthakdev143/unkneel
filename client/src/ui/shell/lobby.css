@@ -514,6 +514,10 @@
 .sh-lobby__chat {
   flex: none;
 }
+/* A portal page whose chat is off (9.14). */
+.sh-lobby__chat[hidden] {
+  display: none;
+}
 /* The last four lines; older ones scroll up out of sight (the wheel brings them back). */
 .sh-chat__log {
   max-height: calc(19 * 4 * var(--u));

@@ -31,13 +31,13 @@ const mod = canStubCss
 const css = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 
 /** The panel open on a fixture profile (Vik, level 37, Warden, a 6-day streak, Cobalt and Aurora). */
-async function withProfile({ profile = { level: 37, frac: 0.35, equipped: { camo: 'cobalt', card: 'card_aurora', title: 't_warden' }, streakDays: 6, weekly: [96, 6] }, config = { google: 'g', support: 'https://buymeacoffee.com/x' } } = {}, fn) {
+async function withProfile({ profile = { level: 37, frac: 0.35, equipped: { camo: 'cobalt', card: 'card_aurora', title: 't_warden' }, streakDays: 6, weekly: [96, 6] }, config = { google: 'g', support: 'https://buymeacoffee.com/x' }, portal = null } = {}, fn) {
   const dom = installDom();
   const events = createEventBus();
   const sent = [];
   for (const ev of [EV.UI_EQUIP, EV.UI_SIGN_OUT, EV.UI_SET_SETTING]) events.on(ev, (p) => sent.push([ev, p]));
   const prof = profile === null ? null : mod.fixtures.makeProfile(profile);
-  const ctx = { events, settings: { get: () => 'Vik' }, game: { getProfile: () => prof, getAccountConfig: () => config } };
+  const ctx = { events, portal, settings: { get: () => 'Vik' }, game: { getProfile: () => prof, getAccountConfig: () => config } };
   const opened = [];
   let closed = 0;
   const panel = mod.profile.createProfilePanel(ctx, { closePanel: () => closed++, openPanel: (p) => opened.push(p), toast() {} });
@@ -341,3 +341,16 @@ test('profile polish 1: the callsign is fitted again when the window changes siz
   });
 });
 const callsignFitOf = (need, room) => mod.profile.callsignFit(need, room);
+
+test('profile on CrazyGames (9.14): no Invite page (its link leads off the platform), no sign-in, no support link', opts, async () => {
+  await withProfile({ config: { google: '', support: '' }, portal: { name: 'crazygames' } }, async ({ q }) => {
+    const items = [...q('.sh-prof__menu').querySelectorAll('.sh-prof__item')].filter(shown).map((el) => textOf(el));
+    assert.deepEqual(items, ['Career', 'Unlocks'], 'Career and Unlocks only');
+    assert.equal(shown(q('.sh-prof__signin')), false);
+    assert.equal(shown(q('.sh-prof__support')), false);
+  });
+  await withProfile({}, async ({ q }) => {
+    const items = [...q('.sh-prof__menu').querySelectorAll('.sh-prof__item')].filter(shown).map((el) => textOf(el));
+    assert.deepEqual(items, ['Career', 'Unlocks', 'Invite'], 'the normal site keeps its Invite page');
+  });
+});

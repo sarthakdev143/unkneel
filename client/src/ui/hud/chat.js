@@ -67,7 +67,8 @@ export function createChat(hud) {
   }
 
   function openField(toTeam) {
-    if (open || !hud.isShown()) return;
+    // A portal page whose chat is off (CrazyGames' disableChat, 9.14): there is nothing to type into.
+    if (open || !hud.isShown() || hud.ctx.portal?.chatEnabled?.() === false) return;
     open = true;
     setTeam(toTeam);
     setOpen(true);

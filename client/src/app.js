@@ -145,6 +145,8 @@ export function createApp(options = {}) {
   let adRequested = false;
   let adActive = false;
   let inertBeforeAd = false;
+  /** CrazyGames asked for silence (game.settings.muteAudio): held apart from an ad's mute. */
+  let platformMuted = false;
   /** @type {Array<{name: string, key: string, method: string, failures: number, reportedAt: number, disabled: boolean}>} */
   const steps = FRAME_STEPS.map(([key, method]) => ({ name: `${key}.${method}`, key, method, failures: 0, reportedAt: -Infinity, disabled: false, ms: 0 }));
   const inputStep = { name: 'input.update', failures: 0, reportedAt: -Infinity, disabled: false, ms: 0 };
@@ -193,15 +195,23 @@ export function createApp(options = {}) {
     if (ctx.dom.app) ctx.dom.app.inert = true;
     ctx.input?.setBlocked(true);
   };
+  /** One transient mute, two reasons: an ad playing, or the platform's own mute (never the saved preference). */
+  const applyTransientMute = () => ctx.audio?.setTransientMute(adActive || platformMuted);
   portalEnv.onAdStart = () => {
     if (adActive) return;
     adActive = true;
-    ctx.audio?.setTransientMute(true);
+    applyTransientMute();
   };
   portalEnv.onAdEnd = () => {
     if (!adActive) return;
     adActive = false;
-    ctx.audio?.setTransientMute(false);
+    applyTransientMute();
+  };
+  portalEnv.onSettings = (s) => {
+    const muted = !!s?.muteAudio;
+    if (muted === platformMuted) return;
+    platformMuted = muted;
+    applyTransientMute();
   };
   portalEnv.onAdFinished = () => {
     if (!adRequested) return;
@@ -263,8 +273,10 @@ export function createApp(options = {}) {
   }
 
   function setAddress(url) {
-    // Dev URLs (?autoplay, ?offline) keep their query so a reload repeats the run.
-    if (params.autoplay || params.offline) return;
+    // Dev URLs (?autoplay, ?offline) keep their query so a reload repeats the run. In CrazyGames'
+    // frame there is no address bar to show, and the frame's own query (its invite and instant-join
+    // parameters, read by the SDK) must stay as the platform set it.
+    if (params.autoplay || params.offline || portal.name === 'crazygames') return;
     guard('history', () => env.history.replaceState(null, '', url));
   }
 
@@ -561,7 +573,8 @@ export function createApp(options = {}) {
    * (?autoplay, ?offline) are exempt so automated reloads never hang.
    */
   function onBeforeUnload(e) {
-    if ((state !== 'preround' && state !== 'live') || params.autoplay || params.offline) return;
+    // Not in CrazyGames' frame: leaving the page there is the platform's navigation, never a slip.
+    if ((state !== 'preround' && state !== 'live') || params.autoplay || params.offline || portal.name === 'crazygames') return;
     e.preventDefault();
     e.returnValue = '';
   }
@@ -584,7 +597,8 @@ export function createApp(options = {}) {
         const invitedRoom = portal.inviteRoomFromUrl();
         if (invitedRoom) {
           params.room = normalizeRoomCode(invitedRoom) || params.room;
-          if (state === 'menu') ctx.shell?.openPanel?.('join');
+          // CrazyGames' invite is joined with no dialog (platform/crazygames.js, 9.14).
+          if (state === 'menu' && portal.name !== 'crazygames') ctx.shell?.openPanel?.('join');
         }
       });
     }
@@ -639,6 +653,8 @@ export function createApp(options = {}) {
       if (disposed) return app;
     }
     bootStep(bootTotal);
+    // The platform may have asked for silence before the audio existed.
+    if (platformMuted) applyTransientMute();
     if (params.botplay) ctx.input.setOverride(createBotplay(ctx));
     env.window.addEventListener('resize', emitResize);
     env.window.addEventListener('pagehide', flushSettings);

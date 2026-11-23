@@ -33,6 +33,8 @@ export function createSession(g) {
   const ROOM_REFUSALS = new Set([ERR.NAME_INVALID, ERR.ROOM_NOT_FOUND, ERR.ROOM_FULL, ERR.ALREADY_IN_ROOM, ERR.SERVER_FULL, ERR.RATE_LIMIT, ERR.NOT_ALLOWED, ERR.MAP_UNAVAILABLE, ERR.BAD_SETTINGS]);
 
   const send = (type, fields) => (g.offline ? false : ctx.net?.send(encode(type, fields)));
+  /** Player-written text as this page shows it: a portal's filter (9.14), else as it came. */
+  const portalText = (text) => (typeof ctx.portal?.filterText === 'function' ? ctx.portal.filterText(text) : text);
   /**
    * The respawn held while the local player is dead and the loadout board is up (CONTRACT 9.12): one
    * place decides it, and only a change is sent. The server (or the offline authority) clears its
@@ -101,6 +103,8 @@ export function createSession(g) {
   function onRoomState(msg) {
     const prev = g.room;
     const room = msg.room;
+    // Callsigns are free text: a portal page shows them through its filter, as it shows chat.
+    if (ctx.portal?.filterText && Array.isArray(room?.players)) for (const p of room.players) if (p) p.name = portalText(p.name);
     if (!prev) {
       // A broadcast from the room this client just left (the same id there: a new join gets a new one).
       if (room.code === leftCode && msg.you === leftYou) return;
@@ -269,8 +273,10 @@ export function createSession(g) {
       case S2C.MATCH_END:
         return onMatchEnd(msg);
       case S2C.CHAT:
+        // A portal page (9.14): player lines only while its chat is on, through its filter.
+        if (msg.from !== 0 && ctx.portal?.chatEnabled?.() === false) return undefined;
         return bus.emit(EV.CHAT, {
-          from: msg.from, name: msg.name, text: msg.text, teamOnly: !!msg.team,
+          from: msg.from, name: portalText(msg.name), text: portalText(msg.text), teamOnly: !!msg.team,
           relation: msg.from === 0 ? 'system' : msg.from === g.you ? 'self' : g.isEnemy(msg.from) ? 'hostile' : 'friendly',
         });
       case S2C.ERROR:
@@ -330,7 +336,10 @@ export function createSession(g) {
     on(EV.UI_UPDATE_ROOM_SETTINGS, (p) => send(C2S.UPDATE_SETTINGS, { settings: p.settings }));
     on(EV.UI_START_MATCH, () => send(C2S.START_MATCH));
     on(EV.UI_KICK, (p) => send(C2S.KICK, { id: p.id }));
-    on(EV.UI_CHAT_SEND, (p) => send(C2S.CHAT, { text: p.text, team: !!p.team }));
+    on(EV.UI_CHAT_SEND, (p) => {
+      if (ctx.portal?.chatEnabled?.() === false) return;
+      send(C2S.CHAT, { text: portalText(p.text), team: !!p.team });
+    });
     on(EV.UI_PANEL_CHANGED, (p) => {
       boardUp = !!p && p.panel === 'loadout';
       syncHold();
