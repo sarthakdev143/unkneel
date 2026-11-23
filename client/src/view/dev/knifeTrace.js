@@ -100,46 +100,55 @@ function traceRun(opts) {
   const seg = new THREE.Vector3();
   const near = new THREE.Vector3();
   const fi = { alpha: 1, time: 0 };
-  driver.stepTo(opts.seconds, () => {
-    for (let k = 1; k <= per; k++) {
-      const dt = DT / per;
-      if (opts.newAt !== undefined && !newKnife() && driver.time - DT + (k * DT) / per >= opts.newAt) setNewKnife(NEW_KNIFE);
-      fi.alpha = k / per;
-      fi.time = driver.time - DT + (k * DT) / per;
-      vm.update(dt, fi);
-      const f = feel.update(dt, fi.time, feelIn);
-      const knife = rig.children.find((c) => c.name === 'prop:knife');
-      const shown = !!(knife && knife.visible && rig.visible);
-      if (shown) tip.fromArray(KNIFE_TIP).applyQuaternion(knife.quaternion).add(knife.position);
-      // The right forearm as the rig drew it (the arm solver's wrist and elbow): its nearest point to the eye.
-      let forearm = null;
-      if (shown) {
-        const wrist = rig.getObjectByName('arm0:1').position;
-        seg.copy(rig.getObjectByName('arm0:0').position).sub(wrist);
-        const u = Math.max(0, Math.min(1, -wrist.dot(seg) / Math.max(1e-9, seg.lengthSq())));
-        forearm = near.copy(wrist).addScaledVector(seg, u).length();
-      }
-      frames.push({
-        t: fi.time,
-        shown,
-        act: S.act,
-        kind: S.meleeKind,
-        side: S.side,
-        meleeT: S.meleeT,
-        finT: S.finT,
-        grip: shown ? [knife.position.x, knife.position.y, knife.position.z] : null,
-        quat: shown ? [knife.quaternion.x, knife.quaternion.y, knife.quaternion.z, knife.quaternion.w] : null,
-        tip: shown ? [tip.x, tip.y, tip.z] : null,
-        forearm,
-        /** This frame drew the Old knife (Training's K, or the fallback while the New one is not in). */
-        old: !!S.oldKnife,
-        cam: { pitch: f.pitch * DEG, yaw: f.yaw * DEG, roll: f.roll * DEG, right: f.right, up: f.up, fovMul: f.fovMul },
-        player: [driver.state.x, driver.state.y, driver.state.z],
-      });
+  /** One rendered frame, `time` seconds in, `alpha` of the way from the last tick to the next. */
+  function render(dt, alpha, time) {
+    if (opts.newAt !== undefined && !newKnife() && time >= opts.newAt) setNewKnife(NEW_KNIFE);
+    fi.alpha = alpha;
+    fi.time = time;
+    vm.update(dt, fi);
+    const f = feel.update(dt, fi.time, feelIn);
+    const knife = rig.children.find((c) => c.name === 'prop:knife');
+    const shown = !!(knife && knife.visible && rig.visible);
+    if (shown) tip.fromArray(KNIFE_TIP).applyQuaternion(knife.quaternion).add(knife.position);
+    // The right forearm as the rig drew it (the arm solver's wrist and elbow): its nearest point to the eye.
+    let forearm = null;
+    if (shown) {
+      const wrist = rig.getObjectByName('arm0:1').position;
+      seg.copy(rig.getObjectByName('arm0:0').position).sub(wrist);
+      const u = Math.max(0, Math.min(1, -wrist.dot(seg) / Math.max(1e-9, seg.lengthSq())));
+      forearm = near.copy(wrist).addScaledVector(seg, u).length();
     }
+    frames.push({
+      t: fi.time,
+      shown,
+      act: S.act,
+      kind: S.meleeKind,
+      side: S.side,
+      meleeT: S.meleeT,
+      finT: S.finT,
+      grip: shown ? [knife.position.x, knife.position.y, knife.position.z] : null,
+      quat: shown ? [knife.quaternion.x, knife.quaternion.y, knife.quaternion.z, knife.quaternion.w] : null,
+      tip: shown ? [tip.x, tip.y, tip.z] : null,
+      forearm,
+      /** This frame drew the Old knife (Training's K, or the fallback while the New one is not in). */
+      old: !!S.oldKnife,
+      cam: { pitch: f.pitch * DEG, yaw: f.yaw * DEG, roll: f.roll * DEG, right: f.right, up: f.up, fovMul: f.fovMul },
+      player: [driver.state.x, driver.state.y, driver.state.z],
+    });
+  }
+  // A frame clock (`hz` not a multiple of the sim's 60: 30 or 40 frames a second, as this game's weak
+  // laptops render): frames at `phase` + n / hz, each drawn `alpha` of the way into its tick.
+  const frameClock = hz < 60 || Math.abs(hz * DT - Math.round(hz * DT)) > 1e-9;
+  let next = (opts.phase || 0) + 1 / hz;
+  driver.stepTo(opts.seconds, () => {
+    if (frameClock) {
+      for (; next <= driver.time + 1e-9; next += 1 / hz) render(1 / hz, (next - (driver.time - DT)) / DT, next);
+      return;
+    }
+    for (let k = 1; k <= per; k++) render(DT / per, k / per, driver.time - DT + (k * DT) / per);
   });
   vm.dispose();
-  return { hz: per / DT, frames, events };
+  return { hz: frameClock ? hz : per / DT, frames, events };
 }
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
