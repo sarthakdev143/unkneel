@@ -29,12 +29,67 @@ neither SDK script is loaded. The SDK adapters do not replace the game's server 
   [Quality Assurance Tool](https://docs.crazygames.com/requirements/intro/#quality-assurance-tool).
 - [ ] The game URL switch used by this adapter is exactly `?portal=crazygames`.
 
-### Known CrazyGames Full Launch follow-ups
+### What `?portal=crazygames` does (2026-11-23, CONTRACT 9.14)
 
-The adapter reports room presence and supports invite URLs, but it does not yet apply the SDK's
-`game.settings.muteAudio` or `disableChat` settings, implement `isInstantMultiplayer`, or skip the
-current menu into gameplay. Those are separate full-launch requirements for this game and need
-CrazyGames QA before release.
+Checked against the live docs on 2026-11-23 ([technical](https://docs.crazygames.com/requirements/technical/),
+[multiplayer](https://docs.crazygames.com/requirements/multiplayer/), [account integration](https://docs.crazygames.com/requirements/account-integration/),
+[gameplay](https://docs.crazygames.com/requirements/gameplay/), [ads](https://docs.crazygames.com/requirements/ads/),
+[Game module](https://docs.crazygames.com/sdk/game/), [User module](https://docs.crazygames.com/sdk/user/), [FAQ](https://docs.crazygames.com/faq/))
+and the v3 SDK script itself:
+
+- `gameplayStart` / `gameplayStop` follow live play (not menus, loading, pause, death or the
+  summary), never inside the SDK's own 1 s throttle (it silently drops such calls), so the platform
+  always ends on the game's state. `loadingStart` / `loadingStop` cover boot and each match load.
+- Rooms: `updateRoom({roomId, isJoinable, inviteParams: {roomCode}})` once per change (full rooms,
+  guided first matches and finished public rooms are not joinable), `leftRoom()` on leaving.
+- Invites (`roomCode` param at start, or the join-room listener while open) and instant multiplayer
+  (a new private room) go straight in from Home, with no dialog. A plain launch goes straight into a
+  Quick Play (Team Deathmatch), once per page and never after the player already asked for a room;
+  Home is there after the match. No menu backdrop world;
+  the session starts on the low preset unless the player chose one (Ultra starts on auto).
+- A signed-in CrazyGames user plays under their username (cut to 16 characters, `NAME_MAX`).
+- `muteAudio` mutes the game; `disableChat` hides chat; chat and callsigns pass a profanity filter
+  (`client/src/platform/wordFilter.js`), tuned to miss a word rather than mask a real name (Harshit,
+  Yamashita, Nazir, Wankhede, Slutsky pass; a clean list of names from many languages is tested).
+- No Google sign-in, no Buy Me a Coffee link, no Profile Invite page, no off-platform invite link, no
+  leave-page prompt, no game-requested fullscreen.
+- Local QA: `npx vite build && node tools/portal-qa.mjs` runs the build in a CrazyGames-like frame
+  (a cross-origin 907×510 iframe) against a mock SDK that throttles as the real one does; `--sdk real`
+  runs CrazyGames' own script (v3.8.0, `local` environment), which took every call without complaint.
+
+### Known CrazyGames gaps
+
+- **Delivery.** Submit the game as an iframe URL (`https://unkneel.pages.dev/?portal=crazygames`).
+  An uploaded build does not work yet: Vite emits root-absolute asset paths (CrazyGames requires
+  relative ones), `index.html` keeps site tokens the server fills per request, and the game server's
+  address comes from a meta tag the Worker injects per request (the quick tunnel changes address).
+- **Full Launch account integration** (not done): `getUserToken()` checked on the server against
+  CrazyGames' JWKS and the game's id, progress keyed by the CrazyGames `userId`. Guest progress is kept
+  today by the game's own guest token in the frame's storage. Usernames longer than 16 characters are
+  cut. The Data module is not used.
+- **Ads.** Basic Launch has none (the SDK disables them). The only ad request is the existing midgame
+  break on a public summary's PLAY AGAIN; no rewarded ads, no `happytime`.
+- **Time to gameplay** (QA ≤ 20 s for externally hosted games; CrazyGames times it to the first
+  `gameplayStart`). The page now goes from load into a Quick Play by itself, builds no menu backdrop
+  and starts on the low preset. Cold loads in the 907×510 frame on the owner's laptop
+  (`node tools/portal-qa.mjs --timing --runs 3`), load to the first `gameplayStart`:
+  - before: 17.3–21.0 s, with PLAY pressed the moment Home showed (a real player adds the time to find
+    and press it);
+  - after: 18.0–21.2 s, with no press.
+
+  The time is the match's world build, not the page. Per load: boot to Home 2.3–5.5 s; the world
+  build 8.6–11.6 s (in the "Generating materials" step 3.2–4.0 s, "Baking light" 1.6–2.9 s,
+  "Dressing the set" 2.5–4.3 s); the warm-up 0.5–1.6 s; the pre-round 1.7–5 s (5 s in a fresh room,
+  movement zeroed). A 12 s target needs that work cut: those steps built off the main thread or kept
+  between visits, and a shorter pre-round for a fresh Quick Play room (server, every site).
+- **Layout in CrazyGames' frame** (desktop, not fullscreen: 907×510, 1216×684, 1077×606, 821×462):
+  fixed. Compact windows (540 px tall or less, 760 wide or more) keep the lobby's two sides with every
+  team row on screen, and RISE · NEW MODE is a 44 px row under PLAY instead of over its middle.
+- **Not verified on CrazyGames itself** (only their QA tool can say): the frame's `allow` and
+  `sandbox` attributes (pointer lock, clipboard; pointer lock, keyboard focus and movement all work in
+  the harness's cross-origin frame), whether the WebSocket to the tunnel is reachable from every
+  player's network, time to gameplay on their QA machines, and a 4 GB Chromebook (`auto` quality
+  starts integrated and unknown GPUs on low).
 
 ## Poki
 

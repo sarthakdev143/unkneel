@@ -486,6 +486,40 @@ test('A7: in portrait a full-screen cover with a turn-the-phone icon and one lin
   }
 });
 
+test('on CrazyGames (9.14) a tap never asks for fullscreen: the platform provides it, and a game\'s own is prohibited', () => {
+  const previousDocument = globalThis.document;
+  const previousWindow = globalThis.window;
+  const dom = createFakeDom();
+  globalThis.document = dom.document;
+  globalThis.window = { innerWidth: 844, innerHeight: 390, addEventListener() {}, removeEventListener() {} };
+  let asked = 0;
+  const app = { requestFullscreen() { asked++; return Promise.resolve(); }, ownerDocument: null };
+  const hud = {
+    root: dom.document.createElement('div'),
+    ctx: {
+      dom: { app },
+      portal: { name: 'crazygames' },
+      app: { getState: () => 'live' },
+      settings: { get: () => 64 },
+      input: { isTouchEnabled: () => true, getMode: () => 'game', setTouchButton() {}, addTouchLook() {}, setTouchMove() {} },
+    },
+  };
+  const controls = createTouchControls(hud);
+  controls.update();
+  const root = all(hud.root, (node) => node.classList?.contains('hud-touch'))[0];
+  try {
+    root.fire('pointerdown', { target: root, pointerId: 1, clientX: 20, clientY: 20 });
+    root.fire('pointerup', { target: root, pointerId: 1, clientX: 20, clientY: 20 });
+    assert.equal(asked, 0);
+  } finally {
+    controls.dispose();
+    if (previousDocument === undefined) delete globalThis.document;
+    else globalThis.document = previousDocument;
+    if (previousWindow === undefined) delete globalThis.window;
+    else globalThis.window = previousWindow;
+  }
+});
+
 test('A7: a tap on the cover asks for fullscreen (and so the landscape lock)', () => {
   const previousDocument = globalThis.document;
   const previousWindow = globalThis.window;

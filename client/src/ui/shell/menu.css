@@ -413,6 +413,37 @@
   .sh-menu {
     --sh-m-edge: calc(32 * var(--u));
   }
+  /* RISE · NEW MODE: a 44 px row of its own under PLAY: inside a card this short it would sit on
+     PLAY's middle, where a press for PLAY lands. Brass on the dark, as the card's ink cannot be off
+     the card. The row's slot belongs to PLAY's wrapper (its padding), so when RISE steps aside for a
+     match being found (.is-hidden) nothing moves: PLAY and its ✕ stay where they were. */
+  .sh-home__playwrap {
+    padding-bottom: 52px;
+  }
+  .sh-home__rise {
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: auto;
+    height: 44px;
+    min-width: 44px;
+    padding: 0 12px;
+    color: var(--sh-accent);
+    box-shadow: inset 0 0 0 1.5px var(--sh-accent);
+  }
+  /* The ✕ stays in PLAY's corner, above the row's slot. */
+  .sh-home__cancel {
+    bottom: calc(14 * var(--u) + 52px);
+  }
+  .sh-home__rise:hover:not(:disabled),
+  .sh-home__rise:focus {
+    background: rgba(201, 166, 107, 0.14);
+    box-shadow: inset 0 0 0 2px var(--sh-accent);
+  }
+  .sh-home__risemark {
+    filter: none;
+  }
 }
 
 /* ------------------------------------------------- a phone held upright -- */

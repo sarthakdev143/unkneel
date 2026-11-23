@@ -82,6 +82,8 @@ export function createProfilePanel(ctx, shell) {
     l.el.addEventListener('focus', () => showPage(id));
     pageLines[id] = l.el;
   }
+  // CrazyGames allows no link that leads off the platform to a playable copy (9.14): no Invite page.
+  if (ctx.portal?.name === 'crazygames') pageLines.invite.hidden = true;
   // The callsign is edited here (v4: Home shows it in the chip and has no field). CHANGE CALLSIGN
   // turns the title into a field: Enter saves (UI_SET_SETTING callsign, the name every room request
   // carries) and says so quietly under the title ("Callsign saved", gone after SAVED_MS), Esc or

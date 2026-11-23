@@ -1138,6 +1138,20 @@ test('loadout hints follow the binding: an unbound loadout shows no key cap, and
   h.ok();
 });
 
+test('chat on a portal page with its chat off (9.14): Enter and Y open nothing; back on, they do', opts, () => {
+  const h = harness();
+  let chat = false;
+  h.ctx.portal = { chatEnabled: () => chat };
+  h.emit(EV.INPUT_ACTION, { action: 'chat_all', down: true });
+  h.emit(EV.INPUT_ACTION, { action: 'chat_team', down: true });
+  assert.ok(!h.has('hud-chat', 'is-open'));
+  assert.deepEqual(h.emitted.filter(([name]) => name === EV.UI_CHAT_OPEN), [], 'the game keeps the pointer: no field took it');
+  chat = true;
+  h.emit(EV.INPUT_ACTION, { action: 'chat_all', down: true });
+  assert.ok(h.has('hud-chat', 'is-open'));
+  h.ok();
+});
+
 test('chat: Enter opens all, Y opens team; Enter sends, Esc cancels, keys never reach core', opts, () => {
   const h = harness();
   const input = h.el('hud-chat__input');

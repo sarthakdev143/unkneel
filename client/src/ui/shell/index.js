@@ -30,6 +30,7 @@ import { createProfilePanel } from './panelProfile.js';
 import { createSigninPanel } from './panelSignin.js';
 import { createChallengesPanel } from './panelChallenges.js';
 import { createRoomPanel } from './panelRoom.js';
+import { claimCallsign } from './callsign.js';
 
 const SCREEN_FACTORIES = {
   menu: createMenuScreen,
@@ -551,6 +552,8 @@ export function createShell() {
     getPanel: top,
     isBlocking: () => stack.length > 0,
     toast: (text, kind = 'info', ms = 4000) => notices?.push(text, kind, ms),
+    /** The name a room request goes under, saved (callsign.js): the one Home's chip shows. */
+    claimCallsign: () => claimCallsign(ctx),
 
     // Private to the shell's own screens and panels (CONTRACT 9, intro).
     closePanel,

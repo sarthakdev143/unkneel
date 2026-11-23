@@ -514,6 +514,10 @@
 .sh-lobby__chat {
   flex: none;
 }
+/* A portal page whose chat is off (9.14). */
+.sh-lobby__chat[hidden] {
+  display: none;
+}
 /* The last four lines; older ones scroll up out of sight (the wheel brings them back). */
 .sh-chat__log {
   max-height: calc(19 * 4 * var(--u));
@@ -682,10 +686,55 @@
   }
 }
 
+/* --------------------------------------------------------- compact windows -- */
+/* 540 px tall or less and at least 760 wide (a portal's frame: CrazyGames' 907 x 510, 821 x 462): the
+   column and the teams stay side by side, every band tighter, so the teams are on screen beside the
+   room instead of under it; the key hints go (the column needs their height). A part taller than
+   the window scrolls inside itself. */
+@media (max-height: 540px) and (min-width: 760px) {
+  .sh-lobby {
+    --sh-l-edge: calc(32 * var(--u));
+    --sh-l-col: calc(360 * var(--u));
+    --sh-l-row: calc(32 * var(--u));
+  }
+  .sh-lobby__col {
+    justify-content: flex-start;
+    padding: calc(10 * var(--u)) 0;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+  .sh-lobby__col::-webkit-scrollbar {
+    display: none;
+  }
+  .sh-lobby__room {
+    margin-top: calc(8 * var(--u));
+    padding: calc(6 * var(--u)) 0;
+  }
+  .sh-lobby__menu,
+  .sh-lobby__setup {
+    margin-top: calc(6 * var(--u));
+  }
+  .sh-lobby__item--quiet {
+    height: calc(24 * var(--u));
+  }
+  .sh-lobby__side {
+    left: max(calc(var(--sh-l-edge) + var(--sh-l-col) + 32 * var(--u)), calc(100% - var(--sh-l-edge) - var(--sh-l-side)));
+    top: calc(20 * var(--u));
+    bottom: calc(12 * var(--u));
+    gap: calc(12 * var(--u));
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+  .sh-lobby__foot {
+    display: none;
+  }
+}
+
 /* ---------------------------------------------------------- narrow windows -- */
 /* Below 1000 px wide (phones, either way up): one scrolling column. The room (the map, the rules,
-   the code, the menu with the room's action on top), then the teams, then the chat; no key hints. */
-@media (max-width: 1000px) {
+   the code, the menu with the room's action on top), then the teams, then the chat; no key hints.
+   Not a compact window (above), which keeps the two sides. */
+@media (max-width: 1000px) and (min-height: 541px), (max-width: 759px) {
   .sh-lobby {
     --sh-l-edge: calc(24 * var(--u));
     --sh-l-col: auto;

@@ -134,6 +134,9 @@ export function createAccount(g, opts = {}) {
     on(EV.NET_STATUS, (p) => {
       if (p.status === 'open') {
         config = ctx.net?.getWelcome?.()?.accounts || null;
+        // CrazyGames allows only its own login and its own monetization (9.14): no Google sign-in and
+        // no donation link there. Every sign-in surface reads this config, so all of them go.
+        if (config && ctx.portal?.name === 'crazygames') config = { ...config, google: '', support: '' };
         setStatus(restingStatus());
         // ?devlogin=<name>: once per page, and only where the server allows it.
         if (!devTried && ctx.params.devlogin && config && config.dev) {

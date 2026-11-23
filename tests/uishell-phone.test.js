@@ -87,3 +87,45 @@ test('phone: a dialog title is the title role, condensed and lightly tracked, so
   assert.match(title, /letter-spacing:\s*var\(--bl-track-title\)/);
   assert.doesNotMatch(sheet, /@media \(max-width: 700px\)[^@]*\.sh-dialog__title/, 'no phone size of its own');
 });
+
+/** The body of the block whose header starts with `head`. */
+function block(text, head) {
+  const at = text.indexOf(head);
+  assert.ok(at >= 0, head);
+  let depth = 0;
+  for (let i = text.indexOf('{', at); i < text.length; i++) {
+    if (text[i] === '{') depth++;
+    else if (text[i] === '}' && --depth === 0) return text.slice(at, i);
+  }
+  throw new Error('unclosed block');
+}
+
+test('compact windows (540 px tall or less, 760 wide or more: a portal frame such as 907x510): the lobby keeps its two sides', () => {
+  const lobby = css('lobby.css');
+  // The one-column layout is for narrow windows that are not compact ones.
+  assert.match(lobby, /@media \(max-width: 1000px\) and \(min-height: 541px\), \(max-width: 759px\) \{/);
+  const m = block(lobby, '@media (max-height: 540px) and (min-width: 760px)');
+  assert.doesNotMatch(m, /position:\s*relative/, 'the column and the teams stay where the wide layout puts them');
+  assert.match(m, /\.sh-lobby__side\s*\{[^}]*top:[^}]*overflow-y:\s*auto/, 'the teams start near the top and scroll inside themselves if they must');
+  assert.match(m, /\.sh-lobby__col\s*\{[^}]*overflow-y:\s*auto/);
+  assert.match(m, /\.sh-lobby__foot\s*\{[^}]*display:\s*none/, 'no key hints under the column');
+});
+
+test('compact windows: RISE · NEW MODE is a 44 px row under PLAY in a short window only; a tablet keeps the corner', () => {
+  // Where PLAY lands while a match is found (it must not move) is measured in a browser: tools/portal-qa.mjs,
+  // "finding a match: PLAY stays where it was and its ✕ is in its card".
+  const sheet = css('menu.css');
+  const tablet = block(sheet, '@media (orientation: landscape) and (max-height: 560px), (orientation: landscape) and (pointer: coarse)');
+  assert.doesNotMatch(tablet, /\.sh-home__playwrap\s*\{[^}]*padding-bottom/, 'a coarse pointer alone reserves no row');
+  const m = block(sheet, '@media (orientation: landscape) and (max-height: 560px) {');
+  assert.match(m, /\.sh-home__playwrap\s*\{[^}]*padding-bottom:\s*52px/, 'the row\'s slot belongs to PLAY\'s wrapper');
+  const rise = m.match(/\.sh-home__rise\s*\{([^}]*)\}/);
+  assert.ok(rise, 'the short window moves it');
+  assert.match(rise[1], /bottom:\s*0/, 'in the slot under PLAY');
+  assert.match(rise[1], /height:\s*44px/);
+});
+
+test('compact windows: the lobby column starts at its top, so a column taller than a phone on its side scrolls from its first line', () => {
+  const m = block(css('lobby.css'), '@media (max-height: 540px) and (min-width: 760px)');
+  assert.match(m, /\.sh-lobby__col\s*\{[^}]*justify-content:\s*flex-start/);
+});

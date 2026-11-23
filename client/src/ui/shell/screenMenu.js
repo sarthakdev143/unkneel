@@ -305,12 +305,23 @@ export function createMenuScreen(ctx, shell) {
   }
 
   // ------------------------------------------------------------ keys ---
+  /** RISE is drawn under PLAY (a short window's row), not in its card's corner. */
+  function riseBelow() {
+    const p = quick.getBoundingClientRect?.();
+    const r = riseBtn.getBoundingClientRect?.();
+    return !!p && !!r && p.height > 0 && r.top >= p.bottom - 1;
+  }
   // The arrows walk the screen as drawn: PLAY over the grid; the chip and the gear above both.
   function neighbour(from, key) {
     const at = (b) => grid.findIndex((row) => row.includes(b));
     const shown = (b) => b && !b.disabled && !b.classList.contains('is-hidden');
     const top = shown(quick) ? quick : shown(cancelFind) ? cancelFind : null;
     if (from === quick || from === cancelFind || from === riseBtn) {
+      // A short window draws RISE as a row under PLAY (menu.css): Down from PLAY reaches it, Up comes back.
+      if (shown(riseBtn) && riseBelow()) {
+        if (key === 'ArrowDown' && from === quick) return riseBtn;
+        if (key === 'ArrowUp' && from === riseBtn) return shown(quick) ? quick : profileBtn;
+      }
       if (key === 'ArrowDown') return grid[0][0];
       if (key === 'ArrowUp') return profileBtn;
       if (key === 'ArrowRight' && from === quick && shown(cancelFind)) return cancelFind;

@@ -531,6 +531,28 @@ test('home v4: RISE · NEW MODE is one press into a Rise Quick Play; it gives it
   });
 });
 
+test('home v4: where RISE is a row under PLAY (a short window), Down from PLAY reaches it and Up comes back', opts, async () => {
+  await withScreen(homeV4(), ({ screen, dom }) => {
+    const play = item(screen, 'play');
+    const rise = item(screen, 'rise');
+    // The short window's layout (menu.css): PLAY's card, then RISE's row 8 px under it.
+    const box = (top, height) => () => ({ top, bottom: top + height, height, left: 600, right: 900, width: 300, x: 600, y: top });
+    play.getBoundingClientRect = box(300, 100);
+    rise.getBoundingClientRect = box(408, 44);
+    play.focus();
+    dom.press('ArrowDown');
+    assert.equal(dom.doc.activeElement, rise, 'Down: RISE');
+    dom.press('ArrowUp');
+    assert.equal(dom.doc.activeElement, play, 'Up: PLAY again');
+  });
+  await withScreen(homeV4(), ({ screen, dom }) => {
+    // RISE in the card's corner (or no layout at all): Down goes to the grid as before.
+    item(screen, 'play').focus();
+    dom.press('ArrowDown');
+    assert.equal(dom.doc.activeElement, item(screen, 'loadout'));
+  });
+});
+
 test('home v4: a nameless player sees a generated callsign in the chip; it is saved only when it is used, never over a profile\'s name', opts, async () => {
   await withScreen(homeV4({ callsign: '', profile: null }), ({ screen, dom, sent }) => {
     const shown = textOf(one(item(screen, 'profile'), 'sh-home__name'));
@@ -705,7 +727,7 @@ function room(mode = 'tdm') {
     ].map((p) => (mode === 'tdm' || mode === 'killconfirmed' ? p : { ...p, team: TEAM.NONE })),
   };
 }
-function lobbyFixture({ host = true, mode = 'tdm', ending = false, onSummary = [] } = {}) {
+function lobbyFixture({ host = true, mode = 'tdm', ending = false, onSummary = [], portal = null, toasts = [] } = {}) {
   return () => {
     const events = createEventBus();
     const r = room(mode);
@@ -730,8 +752,8 @@ function lobbyFixture({ host = true, mode = 'tdm', ending = false, onSummary = [
     const sent = [];
     for (const ev of [EV.UI_START_MATCH, EV.UI_SET_READY, EV.UI_PLAY_AGAIN, EV.UI_UPDATE_ROOM_SETTINGS, EV.UI_LEAVE_ROOM, EV.UI_KICK, EV.UI_SET_TEAM]) events.on(ev, (p) => sent.push([ev, p]));
     const opened = [];
-    const ctx = { events, game, settings: { get: (k) => (k === 'callsign' ? 'Vik' : undefined) }, portal: null };
-    const shell = { toast() {}, sound() {}, openPanel: (p) => opened.push(p), getPanel: () => null };
+    const ctx = { events, game, settings: { get: (k) => (k === 'callsign' ? 'Vik' : undefined) }, portal };
+    const shell = { toast: (text) => toasts.push(text), sound() {}, openPanel: (p) => opened.push(p), getPanel: () => null };
     const screen = mod.lobby.createLobbyScreen(ctx, shell);
     return { screen, events, game, sent, opened };
   };
@@ -999,6 +1021,34 @@ test('lobby chat: Enter in the field sends to the room and clears it; an empty o
     assert.equal(textOf(lines.at(-1)), 'Rookready');
     assert.equal(all(screen.el, 'sh-chat__empty').length, 0);
   });
+});
+
+test('lobby on CrazyGames (9.14): its chat setting hides the room chat and brings it back; no link off the platform', opts, async () => {
+  let chat = false;
+  const listeners = new Set();
+  const portal = {
+    name: 'crazygames',
+    chatEnabled: () => chat,
+    onSettingsChange: (fn) => {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
+    inviteLink: () => null,
+  };
+  const toasts = [];
+  await withScreen(lobbyFixture({ portal, toasts }), ({ screen, game }) => {
+    const section = one(screen.el, 'sh-lobby__chat');
+    assert.equal(section.hidden, true, 'chat off on CrazyGames: no room chat');
+    chat = true;
+    for (const fn of [...listeners]) fn({ chat: true, muteAudio: false });
+    assert.equal(section.hidden, false, 'turned on there: it is back at once');
+    // The SDK gave no invite link: the room's code is said, never this site's own address.
+    one(screen.el, 'sh-lobby__copy').click();
+    assert.equal(toasts.length, 1);
+    assert.match(toasts[0], new RegExp(game.room.code));
+    assert.doesNotMatch(toasts[0], /https?:/);
+  });
+  assert.equal(listeners.size, 0, 'the screen lets go of the platform when it is disposed');
 });
 
 // ------------------------------------------------------------ match flow ---

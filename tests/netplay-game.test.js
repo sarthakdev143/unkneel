@@ -98,6 +98,58 @@ test('room: ROOM_JOINED then ROOM_STATE, roster diffs, getters, relations', () =
   assert.deepEqual(s.h.last(EV.NET_ERROR), { code: 'NOT_HOST', message: 'Only the host can do that.' });
 });
 
+test('the game subsystem installs CrazyGames\' own chunk on a CrazyGames page, and only there (9.14)', async () => {
+  for (const name of ['crazygames', 'poki', null]) {
+    const server = createMiniServer({ world, mapDef });
+    server.addPlayer(1, { human: true, name: 'Tester', team: TEAM.ALPHA });
+    const link = createLink({ server, playerId: 1 });
+    const h = createFakeCtx({ net: link.net });
+    const installs = [];
+    h.ctx.portal = { name, install: (mod, ctx) => installs.push([typeof mod.createCrazyGames, typeof mod.wireCrazyGames, ctx === h.ctx]) };
+    const game = createGame();
+    h.ctx.game = game;
+    game.init(h.ctx);
+    for (let i = 0; i < 20 && installs.length === 0; i++) await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.deepEqual(installs, name === 'crazygames' ? [['function', 'function', true]] : [], String(name));
+    game.dispose();
+  }
+});
+
+test('a portal page (9.14): chat and callsigns through its filter both ways; with its chat off, no player lines in or out', () => {
+  const s = lobby();
+  const portal = { chat: true, chatEnabled: () => portal.chat, filterText: (text) => String(text).replace(/darn/gi, '****') };
+  s.h.ctx.portal = portal;
+  const next = s.server.roomState(1, 'lobby');
+  next.room.players.find((p) => p.id === 2).name = 'DarnRook';
+  s.link.push(next);
+  s.frame();
+  assert.equal(s.game.getPlayerName(2), '****Rook', 'a callsign shows filtered everywhere it is read');
+  s.link.push({ t: S2C.CHAT, from: 2, name: 'DarnRook', team: false, text: 'darn it', time: 1 });
+  s.frame();
+  assert.deepEqual(s.h.last(EV.CHAT), { from: 2, name: '****Rook', text: '**** it', teamOnly: false, relation: 'hostile' });
+  s.h.events.emit(EV.UI_CHAT_SEND, { text: 'oh darn', team: false });
+  assert.deepEqual(s.link.sent.at(-1), { t: C2S.CHAT, text: 'oh ****', team: false }, 'what this player sends is filtered too');
+
+  portal.chat = false;
+  const lines = s.h.log.filter((e) => e.name === EV.CHAT).length;
+  s.link.push({ t: S2C.CHAT, from: 2, name: 'Rook', team: false, text: 'hello?', time: 2 });
+  s.link.push({ t: S2C.CHAT, from: 0, name: '', team: false, text: 'Vik left', time: 3 });
+  s.frame();
+  assert.deepEqual(s.h.log.filter((e) => e.name === EV.CHAT).slice(lines).map((e) => e.payload.text), ['Vik left'], 'only the room\'s own lines');
+  const sent = s.link.sent.length;
+  s.h.events.emit(EV.UI_CHAT_SEND, { text: 'anyone?', team: false });
+  assert.equal(s.link.sent.length, sent, 'nothing is sent');
+});
+
+test('room requests sent this page are counted (a portal\'s own Quick Play must never follow the player\'s PLAY)', () => {
+  const s = lobby();
+  assert.equal(s.game.getRoomRequestCount(), 0);
+  s.h.events.emit(EV.UI_QUICK_PLAY, { name: 'Ghost' });
+  assert.equal(s.game.getRoomRequestCount(), 1);
+  s.h.events.emit(EV.UI_JOIN_ROOM, { name: 'Ghost', code: 'ABCDE' });
+  assert.equal(s.game.getRoomRequestCount(), 2);
+});
+
 test('intents: UI events become protocol messages; the loadout is saved and announced', () => {
   const s = lobby();
   const emit = (name, payload) => s.h.events.emit(name, payload);

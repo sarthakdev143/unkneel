@@ -1,8 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createPortal } from '../client/src/platform/portal.js';
+import * as crazyMod from '../client/src/platform/crazygames.js';
+import { roomJoinable } from '../client/src/platform/crazygames.js';
 import { createApp } from '../client/src/app.js';
-import { EV } from '../shared/events.js';
+import { EV, createEventBus } from '../shared/events.js';
 import { BUTTON, PHASE } from '../shared/constants.js';
 
 function harness(t, { fail = false, sdk = null } = {}) {
@@ -197,8 +199,8 @@ test('app restores audio, input, and UI interactivity after an ad', async (t) =>
   const transientMutes = [];
   app.ctx.audio = { setTransientMute: (muted) => transientMutes.push(muted) };
   assert.equal(await app.ctx.portal.init(), sdk.CrazyGames.SDK);
-  assert.equal(app.ctx.params.room, 'ABCDE', 'the late SDK invite reaches the ready menu');
-  assert.equal(openedPanel, 'join');
+  assert.equal(app.ctx.params.room, null, 'CrazyGames: the invite is not a share link (Home would open the join prompt for one)');
+  assert.equal(openedPanel, null, 'CrazyGames: an invite is joined directly, never through the callsign dialog');
   assert.equal(h.scripts.length, 1);
   assert.ok(h.state.calls.includes('init'));
   appState.room = { code: 'ABCDE' };
@@ -208,9 +210,12 @@ test('app restores audio, input, and UI interactivity after an ad', async (t) =>
   for (let i = 0; i < 8; i++) await new Promise((resolve) => setTimeout(resolve, 0));
   assert.equal(app.getState(), 'live');
   assert.equal(h.state.calls.filter((call) => call === 'gameplayStart').length, 1);
+  // Seconds apart, as a death and a respawn are (the SDK's throttle drops calls within a second).
+  h.state.now = 3000;
   app.ctx.events.emit(EV.LOCAL_DIED, {});
   await Promise.resolve();
   assert.equal(h.state.calls.filter((call) => call === 'gameplayStop').length, 1);
+  h.state.now = 6000;
   app.ctx.events.emit(EV.LOCAL_SPAWNED, {});
   await Promise.resolve();
   assert.equal(h.state.calls.filter((call) => call === 'gameplayStart').length, 2);
@@ -260,6 +265,7 @@ test('each portal calls its documented lifecycle and ad methods', async (t) => {
   crazy.env.location.search = '?portal=crazygames';
   const cg = createPortal({}, crazy.env);
   await cg.init();
+  await cg.install(crazyMod).ready; // rooms are CrazyGames' chunk (the game subsystem installs it)
   await cg.loadingStart();
   await cg.loadingStop();
   await cg.gameplayStart();
@@ -344,6 +350,7 @@ test('commercialBreak always resolves after the 30-second fallback', async (t) =
   sdk.CrazyGames.SDK.ad.requestAd = (_type, callbacks) => callbacks.adStarted();
   Object.assign(globalThis, sdk);
   const portal = createPortal({ portal: 'crazygames' }, h.env);
+  await portal.init();
   const pending = portal.commercialBreak();
   for (let i = 0; i < 8; i++) await Promise.resolve();
   const timeout = h.timeouts.find((timer) => timer.ms === 30000);
@@ -415,6 +422,243 @@ test('a rejected SDK init and throwing ad methods resolve safely and release inp
   assert.deepEqual(pokiThrow.state.calls, ['init', 'input:block', 'input:unblock']);
 });
 
+/**
+ * A CrazyGames SDK that throttles the way the v3 script does (read 2026-11-23): gameplayStart and
+ * gameplayStop each drop a call within 1000 ms of their last accepted one; updateRoom and leftRoom
+ * each throw `rateLimited` within 250 ms. `sent` is what reached the platform, `dropped` what did not.
+ */
+function throttledCrazySdk(h, extra = {}) {
+  const sent = [];
+  const dropped = [];
+  const last = {};
+  const gate = (method, ms, fn, throws = false) => (...args) => {
+    const at = h.state.now;
+    if (last[method] !== undefined && at - last[method] <= ms) {
+      dropped.push(method);
+      if (throws) throw Object.assign(new Error(`${method}() call throttled, delay ${ms}`), { code: 'rateLimited' });
+      return undefined;
+    }
+    last[method] = at;
+    sent.push(fn ? fn(...args) : method);
+    return undefined;
+  };
+  const listeners = { settings: [], join: [], auth: [] };
+  const sdk = {
+    init: async () => {},
+    environment: 'crazygames',
+    game: {
+      settings: { disableChat: false, muteAudio: false, ...(extra.settings || {}) },
+      isInstantMultiplayer: !!extra.instant,
+      loadingStart() {},
+      loadingStop() {},
+      gameplayStart: gate('gameplayStart', 1000),
+      gameplayStop: gate('gameplayStop', 1000),
+      updateRoom: gate('updateRoom', 250, (room) => `room:${room.roomId}:${room.isJoinable ? 'open' : 'closed'}:${room.inviteParams?.roomCode || ''}`, true),
+      leftRoom: gate('leftRoom', 250, () => 'room:left', true),
+      inviteLink: (params) => `https://crazygames.com/game/unkneel?roomCode=${params.roomCode}`,
+      getInviteParam: () => null,
+      addSettingsChangeListener: (fn) => listeners.settings.push(fn),
+      addJoinRoomListener: (fn) => listeners.join.push(fn),
+    },
+    user: {
+      isUserAccountAvailable: true,
+      getUser: async () => extra.user ?? null,
+      addAuthListener: (fn) => listeners.auth.push(fn),
+    },
+    ad: { requestAd: (_type, callbacks) => callbacks.adError() },
+  };
+  Object.assign(globalThis, { CrazyGames: { SDK: sdk } });
+  return { sdk, sent, dropped, listeners };
+}
+
+/** Run the timers armed so far whose time has come, in order (the harness's fake setTimeout). */
+function runDue(h) {
+  for (const timer of h.timeouts) {
+    if (!timer.cleared && !timer.ran && timer.at !== undefined && timer.at <= h.state.now) {
+      timer.ran = true;
+      timer.fn();
+    }
+  }
+}
+
+/** The harness's setTimeout, recording when each timer is due. */
+function datedTimers(h) {
+  h.env.setTimeout = (fn, ms) => {
+    h.timeouts.push({ fn, ms, at: h.state.now + ms });
+    return h.timeouts.length - 1;
+  };
+}
+
+test('CrazyGames: gameplay start and stop never fall inside the SDK throttle, and the latest state always lands', async (t) => {
+  const h = harness(t);
+  datedTimers(h);
+  const cg = throttledCrazySdk(h);
+  const portal = createPortal({ portal: 'crazygames' }, h.env);
+  await portal.init();
+  await portal.gameplayStart(); // t = 0
+  h.state.now = 400;
+  await portal.gameplayStop(); // a pause
+  h.state.now = 700;
+  await portal.gameplayStart(); // resumed at once: the SDK would drop this start (700 ms after the last)
+  assert.deepEqual(cg.sent, ['gameplayStart', 'gameplayStop'], 'the early start waits');
+  for (const at of [900, 1000, 1100]) {
+    h.state.now = at;
+    runDue(h);
+  }
+  assert.deepEqual(cg.sent, ['gameplayStart', 'gameplayStop', 'gameplayStart'], 'and lands once the throttle allows it');
+  assert.deepEqual(cg.dropped, [], 'nothing reached a throttled SDK method');
+
+  // A stop and a start again inside the window: the platform already says "playing", so nothing goes.
+  h.state.now = 1300;
+  await portal.gameplayStop();
+  h.state.now = 1400;
+  await portal.gameplayStart();
+  for (const at of [1500, 2500, 3500]) {
+    h.state.now = at;
+    runDue(h);
+  }
+  assert.deepEqual(cg.sent, ['gameplayStart', 'gameplayStop', 'gameplayStart'], 'the held stop was taken back');
+  assert.deepEqual(cg.dropped, []);
+
+  // A death and a respawn inside one window end on the state the game is in.
+  h.state.now = 5000;
+  await portal.gameplayStop();
+  h.state.now = 5100;
+  await portal.gameplayStart();
+  h.state.now = 5200;
+  await portal.gameplayStop();
+  for (const at of [6000, 7000]) {
+    h.state.now = at;
+    runDue(h);
+  }
+  assert.equal(cg.sent.at(-1), 'gameplayStop', 'the last word is the game\'s state');
+  assert.deepEqual(cg.dropped, []);
+});
+
+test('CrazyGames rooms: reported once per change, joinability follows the room, inside the 250 ms throttle, left once', async (t) => {
+  const h = harness(t);
+  datedTimers(h);
+  const cg = throttledCrazySdk(h);
+  const portal = createPortal({ portal: 'crazygames' }, h.env);
+  assert.equal(await portal.roomJoined('ABCDE'), undefined, 'nothing before the chunk is installed');
+  await portal.install(crazyMod).ready;
+  await portal.roomJoined('abcde', true);
+  h.state.now = 10;
+  await portal.roomJoined('ABCDE', true); // the same room, the same state: nothing new to say
+  assert.deepEqual(cg.sent, ['room:ABCDE:open:ABCDE']);
+  h.state.now = 100;
+  await portal.roomJoined('ABCDE', false); // it filled up 100 ms later
+  assert.deepEqual(cg.sent, ['room:ABCDE:open:ABCDE'], 'held until the throttle allows it');
+  h.state.now = 300;
+  runDue(h);
+  assert.deepEqual(cg.sent, ['room:ABCDE:open:ABCDE', 'room:ABCDE:closed:ABCDE']);
+  h.state.now = 320;
+  await portal.roomLeft();
+  await portal.roomLeft();
+  assert.deepEqual(cg.sent.slice(2), ['room:left'], 'left once');
+  // Leaving and joining another room inside the window: the new room is reported when allowed.
+  h.state.now = 330;
+  await portal.roomJoined('FGHJK', true);
+  h.state.now = 600;
+  runDue(h);
+  assert.deepEqual(cg.sent.slice(3), ['room:FGHJK:open:FGHJK']);
+  // A room left before its pending report went out is never reported at all.
+  h.state.now = 650;
+  await portal.roomJoined('MNPQR', true);
+  assert.ok(h.timeouts.some((timer) => !timer.cleared && !timer.ran), 'its report waits for the throttle');
+  h.state.now = 660;
+  await portal.roomLeft();
+  h.state.now = 2000;
+  runDue(h);
+  assert.deepEqual(cg.sent.slice(4), ['room:left']);
+  assert.deepEqual(cg.dropped, [], 'nothing reached a throttled SDK method');
+});
+
+test('roomJoinable: open while a human seat is free, closed for a guided first match or a finished public room', () => {
+  const humans = (n, bots = 0) => [
+    ...Array.from({ length: n }, (_, i) => ({ id: i + 1, isBot: false })),
+    ...Array.from({ length: bots }, (_, i) => ({ id: 100 + i, isBot: true })),
+  ];
+  const room = (players, isPublic = false) => ({ code: 'ABCDE', phase: 'match', maxPlayers: 12, players, settings: { isPublic } });
+  assert.equal(roomJoinable(room(humans(2, 10))), true, 'bots make way for a friend');
+  assert.equal(roomJoinable(room(humans(12))), false, 'twelve humans: full');
+  assert.equal(roomJoinable(room(humans(3)), { guided: true }), false, 'a newcomer\'s guided match takes nobody by code');
+  assert.equal(roomJoinable(room(humans(3), true), { finished: true }), false, 'a finished public room takes nobody');
+  assert.equal(roomJoinable(room(humans(3), false), { finished: true }), true, 'a private room\'s lobby follows its match');
+  assert.equal(roomJoinable(null), false);
+});
+
+test('CrazyGames settings: chat and the platform mute follow the SDK and its change listener; nothing else changes', async (t) => {
+  const h = harness(t);
+  const seen = [];
+  h.env.onSettings = (s) => seen.push({ ...s });
+  const cg = throttledCrazySdk(h, { settings: { disableChat: true } });
+  const portal = createPortal({ portal: 'crazygames' }, h.env);
+  assert.deepEqual(portal.getSettings(), { chat: false, muteAudio: false }, 'chat waits for the chunk and its filter');
+  await portal.install(crazyMod).ready;
+  assert.deepEqual(portal.getSettings(), { chat: false, muteAudio: false });
+  assert.equal(portal.chatEnabled(), false);
+  const changes = [];
+  const off = portal.onSettingsChange((s) => changes.push({ ...s }));
+  cg.listeners.settings[0]({ disableChat: false, muteAudio: true });
+  assert.deepEqual(portal.getSettings(), { chat: true, muteAudio: true });
+  assert.equal(portal.chatEnabled(), true);
+  assert.deepEqual(changes, [{ chat: true, muteAudio: true }]);
+  off();
+  cg.listeners.settings[0]({ disableChat: true, muteAudio: true });
+  assert.equal(changes.length, 1, 'an unsubscribed listener hears nothing');
+  assert.deepEqual(seen.at(-1), { chat: false, muteAudio: true }, 'the app hears every change');
+
+  const plain = createPortal({}, harness(t).env);
+  assert.deepEqual(plain.getSettings(), { chat: true, muteAudio: false }, 'the normal site: chat on, never muted');
+  assert.equal(plain.chatEnabled(), true);
+  assert.equal(plain.filterText('fuck'), 'fuck', 'and its text untouched');
+});
+
+test('CrazyGames text filter: in the CrazyGames chunk; until it is installed player chat is held back', async (t) => {
+  const h = harness(t);
+  throttledCrazySdk(h);
+  const portal = createPortal({ portal: 'crazygames' }, h.env);
+  assert.equal(portal.chatEnabled(), false, 'no filter yet: no player chat');
+  assert.equal(portal.filterText('shit'), 'shit');
+  await portal.install(crazyMod).ready;
+  assert.equal(portal.chatEnabled(), true);
+  assert.equal(portal.filterText('gg you shit'), 'gg you ****');
+  assert.equal(portal.filterText('Operator-0042'), 'Operator-0042');
+
+  const blocked = harness(t, { fail: true });
+  const noSdk = createPortal({ portal: 'crazygames' }, blocked.env);
+  await noSdk.install(crazyMod).ready;
+  assert.equal(noSdk.chatEnabled(), true, 'a blocked SDK still filters: the list is the game\'s own');
+  assert.equal(noSdk.filterText('shit'), '****');
+});
+
+test('CrazyGames instant multiplayer, the join-room listener and the signed-in username', async (t) => {
+  const h = harness(t);
+  const cg = throttledCrazySdk(h, { instant: true, user: { username: 'Singing.Cheese_1' } });
+  const portal = createPortal({ portal: 'crazygames' }, h.env);
+  const joins = [];
+  portal.onJoinRoom((code) => joins.push(code));
+  assert.equal(portal.instantMultiplayer(), false, 'unknown before the SDK answers');
+  await portal.install(crazyMod).ready;
+  assert.equal(portal.instantMultiplayer(), true);
+  cg.listeners.join[0]({ roomCode: 'abcde' });
+  cg.listeners.join[0]({ roomCode: 'not a code!' });
+  cg.listeners.join[0](null);
+  assert.deepEqual(joins, ['ABCDE'], 'only a real room code reaches the game');
+  assert.equal(await portal.username(), 'Singing.Cheese_1');
+  cg.sdk.user.getUser = async () => null;
+  assert.equal(await portal.username(), null, 'a guest has none');
+  cg.sdk.user.isUserAccountAvailable = false;
+  assert.equal(await portal.username(), null);
+
+  const plain = createPortal({}, harness(t).env);
+  assert.equal(plain.instantMultiplayer(), false);
+  assert.equal(await plain.username(), null);
+  assert.equal(typeof plain.onJoinRoom(() => {}), 'function', 'subscribing is always safe');
+  assert.equal(plain.install(crazyMod), null, 'and the chunk is never installed off CrazyGames');
+});
+
 test('invite links round-trip through the CrazyGames and Poki share APIs', async (t) => {
   const crazy = harness(t, { sdk: crazySdk([]) });
   const cg = createPortal({ portal: 'crazygames' }, crazy.env);
@@ -428,4 +672,235 @@ test('invite links round-trip through the CrazyGames and Poki share APIs', async
   assert.equal(await pk.prepareInviteLink('ABCDE'), 'https://poki.com/game?gdroom=ABCDE');
   assert.equal(pk.inviteLink('ABCDE'), 'https://poki.com/game?gdroom=ABCDE');
   assert.equal(pk.inviteRoomFromUrl(), 'ABCDE');
+});
+
+// ------------------------------------------------------------ the app on CrazyGames ---
+const settle = async () => {
+  for (let i = 0; i < 12; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+};
+
+/** A room as the server sends it: `humans` players and `bots` bots. */
+function roomOf(code, humans = 1, bots = 0, phase = 'lobby') {
+  const players = [
+    ...Array.from({ length: humans }, (_, i) => ({ id: i + 1, name: `P${i + 1}`, isBot: false })),
+    ...Array.from({ length: bots }, (_, i) => ({ id: 50 + i, name: `Bot${i}`, isBot: true })),
+  ];
+  return { code, hostId: 1, phase, maxPlayers: 12, players, settings: { isPublic: false } };
+}
+
+/** The app booted in CrazyGames' frame against a throttled SDK, with a fake net, audio and game. */
+async function crazyApp(t, { extra = {}, invite = null, settings = null, beforeInstall = null } = {}) {
+  const h = harness(t);
+  datedTimers(h);
+  const cg = throttledCrazySdk(h, extra);
+  if (invite) cg.sdk.game.getInviteParam = (key) => (key === 'roomCode' ? invite : null);
+  const urls = [];
+  const state = { room: null, match: null, phase: PHASE.LIVE, net: 'connecting', requests: 0 };
+  const element = () => ({ classList: { add() {}, remove() {} }, style: { setProperty() {} }, addEventListener() {}, removeEventListener() {}, append() {}, appendChild() {}, remove() {}, clientWidth: 1280, clientHeight: 720 });
+  const elements = new Map();
+  const doc = Object.assign(h.env.document, {
+    hidden: false,
+    pointerLockElement: null,
+    exitPointerLock() {},
+    addEventListener() {},
+    removeEventListener() {},
+    getElementById(id) {
+      if (!elements.has(id)) elements.set(id, element());
+      return elements.get(id);
+    },
+  });
+  const win = Object.assign(Object.create(globalThis), { CrazyGames: globalThis.CrazyGames, innerWidth: 1280, innerHeight: 720, addEventListener() {}, removeEventListener() {} });
+  const mutes = [];
+  const loadedMaps = [];
+  const fakes = {
+    net: { init() {}, connect() {}, getStatus: () => state.net, getPing: () => 0 },
+    audio: { init() {}, setTransientMute: (muted) => mutes.push(muted) },
+    game: { init() {}, getRoom: () => state.room, getMatch: () => state.match, getPhase: () => state.phase, getRemotePlayers: () => [], getLocalView: () => ({ active: false }), getRoomRequestCount: () => state.requests },
+    shell: { init() {}, claimCallsign: () => 'Operator-0042' },
+  };
+  const app = createApp({
+    env: {
+      ...h.env,
+      window: win,
+      document: doc,
+      location: { search: '?portal=crazygames', pathname: '/' },
+      history: { replaceState: (_a, _b, url) => urls.push(url) },
+      // Saved settings, when the test has some (else none: every key at its default).
+      storage: settings ? { getItem: (k) => (k === 'unkneel.settings.v1' ? JSON.stringify({ ...settings, _v: 99 }) : null), setItem() {} } : null,
+      requestFrame: () => 1,
+      cancelFrame() {},
+    },
+    subsystems: Object.keys(fakes).map((key) => ({ key, factory: 'make', load: async () => ({ make: () => fakes[key] }) })),
+    // A selectable map, so a page that builds a menu backdrop would load it here.
+    maps: { initMaps: async () => [], loadMap: async (id) => (loadedMaps.push(id), { id: 'testrange', hash: 7, lighting: {}, lights: [] }), isMapAvailable: () => true, selectableMaps: () => [{ id: 'drydock' }] },
+    createWorld: () => ({}),
+  });
+  const emitted = [];
+  for (const name of [EV.UI_JOIN_ROOM, EV.UI_CREATE_ROOM, EV.UI_LEAVE_ROOM, EV.UI_QUICK_PLAY]) app.ctx.events.on(name, (p) => emitted.push([name, p]));
+  await app.boot();
+  await app.ctx.portal.init();
+  // The chunk can land after Home is up (a slow network): whatever the player did meanwhile.
+  if (beforeInstall) await beforeInstall({ app, state, emit: (name, payload) => app.ctx.events.emit(name, payload) });
+  app.ctx.portal.install(crazyMod, app.ctx);
+  await settle();
+  t.after(() => app.dispose());
+  const emit = (name, payload) => app.ctx.events.emit(name, payload);
+  const connect = async () => {
+    state.net = 'open';
+    emit(EV.NET_STATUS, { status: 'open' });
+    await settle();
+  };
+  const joinRoom = async (room) => {
+    state.room = room;
+    emit(EV.ROOM_JOINED, { room, you: 1 });
+    emit(EV.ROOM_STATE, { room, you: 1 });
+    await settle();
+  };
+  const later = (ms) => {
+    h.state.now += ms;
+    runDue(h);
+  };
+  return { h, cg, app, state, urls, mutes, emitted, emit, connect, joinRoom, later, loadedMaps };
+}
+
+test('CrazyGames app: an invite joins its room from Home once connected, under the player\'s name, and the room is reported as it fills', async (t) => {
+  const c = await crazyApp(t, { invite: 'abcde' });
+  assert.deepEqual(c.emitted, [], 'nothing before the connection is up');
+  await c.connect();
+  assert.equal(c.emitted.length, 1);
+  const [name, payload] = c.emitted[0];
+  assert.equal(name, EV.UI_JOIN_ROOM, 'straight in: no callsign dialog');
+  assert.equal(payload.code, 'ABCDE');
+  assert.equal(payload.name, 'Operator-0042', 'under the name Home shows (the shell claims it)');
+  await c.joinRoom(roomOf('ABCDE', 3, 6));
+  assert.equal(c.app.getState(), 'lobby');
+  assert.deepEqual(c.cg.sent.filter((s) => s.startsWith('room:')), ['room:ABCDE:open:ABCDE']);
+  c.later(100);
+  c.emit(EV.ROOM_STATE, { room: (c.state.room = roomOf('ABCDE', 12)), you: 1 });
+  await settle();
+  c.later(400);
+  assert.deepEqual(c.cg.sent.filter((s) => s.startsWith('room:')), ['room:ABCDE:open:ABCDE', 'room:ABCDE:closed:ABCDE'], 'full: closed to friends');
+  assert.deepEqual(c.urls, [], 'the frame\'s address (its invite parameters) is never rewritten');
+  assert.deepEqual(c.cg.dropped, []);
+});
+
+test('CrazyGames app: instant multiplayer opens a private room; an invite accepted in a room leaves it and joins the friend\'s', async (t) => {
+  const c = await crazyApp(t, { extra: { instant: true } });
+  await c.connect();
+  assert.deepEqual(c.emitted.map(([n, p]) => [n, p.settings]), [[EV.UI_CREATE_ROOM, { isPublic: false }]]);
+  await c.joinRoom(roomOf('KMNPQ'));
+  assert.equal(c.app.getState(), 'lobby');
+  assert.deepEqual(c.cg.sent.filter((s) => s.startsWith('room:')), ['room:KMNPQ:open:KMNPQ'], 'joinable at once');
+  c.later(1000);
+  c.cg.listeners.join[0]({ roomCode: 'fghjk' });
+  assert.equal(c.emitted.at(-1)[0], EV.UI_LEAVE_ROOM, 'out of this room first');
+  c.state.room = null;
+  c.emit(EV.ROOM_LEFT, { reason: 'left' });
+  await settle();
+  assert.deepEqual(c.emitted.at(-1), [EV.UI_JOIN_ROOM, { name: c.emitted.at(-1)[1].name, code: 'FGHJK' }]);
+  assert.ok(c.cg.sent.includes('room:left'));
+  c.cg.listeners.join[0]({ roomCode: 'FGHJK' });
+  await c.joinRoom(roomOf('FGHJK', 2));
+  c.cg.listeners.join[0]({ roomCode: 'FGHJK' });
+  assert.equal(c.emitted.filter(([n]) => n === EV.UI_LEAVE_ROOM).length, 1, 'an invite to the room the player is in changes nothing');
+  // The connection lost: out of the room as far as CrazyGames knows, too.
+  c.later(1000);
+  c.state.room = null;
+  c.emit(EV.ROOM_LEFT, { reason: 'disconnected' });
+  await settle();
+  assert.equal(c.cg.sent.at(-1), 'room:left');
+  assert.deepEqual(c.cg.dropped, []);
+});
+
+test('CrazyGames app: the platform mute holds across an ad, never touches the saved preference; the signed-in username is the callsign', async (t) => {
+  const c = await crazyApp(t, { extra: { settings: { muteAudio: true }, user: { username: 'Singing.Cheese_1' } } });
+  assert.equal(c.app.ctx.settings.get('callsign'), 'Singing.Cheese_1', 'friends see the CrazyGames name');
+  assert.equal(c.mutes.at(-1), true, 'silent as the platform asks');
+  c.cg.sdk.ad.requestAd = (_type, callbacks) => {
+    callbacks.adStarted();
+    callbacks.adFinished();
+  };
+  await c.app.ctx.portal.commercialBreak();
+  assert.equal(c.mutes.at(-1), true, 'an ad ending does not unmute what the platform muted');
+  c.cg.listeners.settings[0]({ muteAudio: false, disableChat: false });
+  assert.equal(c.mutes.at(-1), false);
+  assert.equal(c.app.ctx.settings.get('muted'), false, 'the saved preference never changes');
+});
+test('CrazyGames app: a plain launch goes straight into Quick Play once, builds no menu backdrop and starts on the low preset', async (t) => {
+  const c = await crazyApp(t);
+  assert.deepEqual(c.loadedMaps, [], 'no menu backdrop: the match\'s map is the first one built');
+  assert.equal(c.app.ctx.settings.get('quality'), 'low', 'a player who never chose a preset starts on low here');
+  assert.deepEqual(c.emitted, [], 'nothing before the connection is up');
+  await c.connect();
+  assert.deepEqual(c.emitted, [[EV.UI_QUICK_PLAY, { name: 'Operator-0042' }]], 'into a match with no click (Team Deathmatch: PLAY\'s pool)');
+  // The match comes and goes; Home after it stays Home.
+  await c.joinRoom(roomOf('MNPQR', 1, 7, 'match'));
+  c.state.room = null;
+  c.emit(EV.ROOM_LEFT, { reason: 'left' });
+  c.emit(EV.APP_STATE, { state: 'menu', prev: 'postmatch' });
+  c.emit(EV.NET_STATUS, { status: 'open' });
+  await settle();
+  assert.equal(c.emitted.filter(([n]) => n === EV.UI_QUICK_PLAY).length, 1, 'once per page: Home is reachable after the match');
+});
+
+test('CrazyGames app: a preset the player chose is kept; Ultra starts on auto instead', async (t) => {
+  for (const [stored, start] of [['ultra', 'auto'], ['medium', 'medium'], ['high', 'high']]) {
+    const c = await crazyApp(t, { settings: { quality: stored } });
+    assert.equal(c.app.ctx.settings.get('quality'), start, stored);
+  }
+});
+test('CrazyGames app: a late SDK or chunk never adds a Quick Play to the one the player already asked for', async (t) => {
+  // PLAY pressed on Home before the chunk was in: the request is on its way, no room yet.
+  const pressed = await crazyApp(t, {
+    beforeInstall: ({ state, emit }) => {
+      state.net = 'open';
+      state.requests = 1;
+      emit(EV.UI_QUICK_PLAY, { name: 'Vik' });
+    },
+  });
+  await pressed.connect();
+  assert.equal(pressed.emitted.filter(([n]) => n === EV.UI_QUICK_PLAY).length, 1, 'only the player\'s own');
+  // Already in a match by the time the SDK answered: nothing is armed for the next visit to Home.
+  const inMatch = await crazyApp(t, {
+    beforeInstall: ({ state, emit }) => {
+      state.room = roomOf('MNPQR', 1, 7, 'match');
+      emit(EV.APP_STATE, { state: 'loading', prev: 'menu' });
+    },
+  });
+  await inMatch.connect();
+  inMatch.state.room = null;
+  inMatch.emit(EV.ROOM_LEFT, { reason: 'left' });
+  inMatch.emit(EV.APP_STATE, { state: 'menu', prev: 'postmatch' });
+  await settle();
+  assert.equal(inMatch.emitted.filter(([n]) => n === EV.UI_QUICK_PLAY).length, 0, 'Home after that match stays Home');
+});
+test('CrazyGames chunk: answered while the app is still booting, the launch\'s Quick Play waits for Home', async () => {
+  const events = createEventBus();
+  let state = 'boot';
+  const sent = [];
+  events.on(EV.UI_QUICK_PLAY, (p) => sent.push(p));
+  const ctx = {
+    events,
+    app: { getState: () => state },
+    net: { getStatus: () => 'open' },
+    game: { getRoom: () => null, getRoomRequestCount: () => 0 },
+    shell: { claimCallsign: () => 'Vik' },
+    settings: { get: () => 'Vik' },
+  };
+  const portal = {
+    init: async () => ({}),
+    username: async () => null,
+    inviteRoomFromUrl: () => null,
+    instantMultiplayer: () => false,
+    onJoinRoom: () => () => {},
+    onUsernameChange: () => () => {},
+    roomJoined() {},
+    roomLeft() {},
+  };
+  crazyMod.wireCrazyGames(ctx, portal);
+  await settle();
+  assert.deepEqual(sent, [], 'nothing while booting');
+  state = 'menu';
+  events.emit(EV.APP_STATE, { state: 'menu', prev: 'boot' });
+  assert.deepEqual(sent, [{ name: 'Vik' }], 'on reaching Home');
 });
