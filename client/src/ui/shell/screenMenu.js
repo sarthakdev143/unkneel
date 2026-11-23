@@ -3,8 +3,8 @@
 //   - top right, the profile chip (the card with the initial, the name, the level emblem: Profile)
 //     and a gear (Settings; Controls and About live there);
 //   - lower left, PLAY: the one filled button, "Team Deathmatch · Quick match" inside it. A press
-//     goes straight into a match: PLAY itself reads FINDING MATCH with the time, and a small ✕ in
-//     its corner cancels;
+//     goes straight into a match: PLAY itself reads "FINDING MATCH · 0:07" on one line in its title's
+//     row, and a small ✕ at the card's right, on that line, cancels;
 //   - under PLAY a 2 x 2 grid of tiles: LOADOUT (the primary's engine render and name), CHALLENGES (a
 //     count of today's unfinished ones), PRIVATE ROOM (create, or join with a code, in one panel)
 //     and TRAINING (the firing range);
@@ -57,6 +57,8 @@ export const PLAY_LINE = 'Team Deathmatch · Quick match';
  * click starts a Rise Quick Play. PLAY itself stays Team Deathmatch.
  */
 export const RISE_LINE = 'Rise · New mode';
+/** PLAY's line while a Rise match is being found (PLAY's own line says Team Deathmatch). */
+export const RISE_PLAY_LINE = 'Rise · Quick match';
 
 const ARROWS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 
@@ -89,11 +91,14 @@ export function createMenuScreen(ctx, shell) {
   const playSub = h('span.sh-fill__sub', { text: PLAY_LINE });
   const quick = h('button.sh-fill.sh-home__play.sh-menu__play', { type: 'button', data: { id: 'play', sound: 'confirm' } }, [h('span.sh-home__playline', null, [playLabel, playClock]), playSub]);
   armClick(quick, () => play());
-  // The ✕ sits in PLAY's corner while a match is being found (a button of its own, never inside PLAY).
+  // The ✕ sits at PLAY's right, on its line, while a match is being found (a button of its own, never
+  // inside PLAY).
   const cancelFind = h('button.sh-home__cancel.is-hidden', { type: 'button', 'aria-label': 'Cancel', title: 'Stop looking for a match', data: { id: 'cancel', sound: 'back' } }, [uiIcon('close')]);
   armClick(cancelFind, () => cancelFinding());
-  // RISE · NEW MODE, in PLAY's corner (where the ✕ sits while a match is found: never both).
-  // The Rise mark is the logo mark's slot, in the button's ink (menu.css).
+  // RISE · NEW MODE, in PLAY's corner (a short window: a row under PLAY). While a match is found it is
+  // disabled and keeps its place: menu.css hides it in the corner (the ✕'s side of the card) by
+  // visibility, never display, and leaves its row drawn, dimmed. The Rise mark is the logo mark's slot,
+  // in the button's ink (menu.css).
   const riseBtn = h('button.sh-home__rise', { type: 'button', data: { id: 'rise', sound: 'confirm' } }, [
     h('img.sh-home__risemark', { src: LOGO_MARK_URL, alt: '', draggable: false }),
     h('span.sh-home__riselabel', { text: RISE_LINE }),
@@ -127,14 +132,17 @@ export function createMenuScreen(ctx, shell) {
   function play(mode) {
     if (quick.disabled) return;
     const name = nameToUse();
-    setFinding(true);
+    setFinding(true, mode);
     emit(EV.UI_QUICK_PLAY, mode === 'rise' ? { name, mode: 'rise' } : { name });
   }
   // "Finding match": a state of PLAY itself (`data-finding` on the screen), with the time it has
   // taken; never a lobby. CANCEL, Esc or pad B, and a refusal bring PLAY back.
   let finding = false;
   let findingSince = 0;
-  function setFinding(on) {
+  /** The button that started the search (PLAY or RISE): the focus goes back to it. */
+  let startedBy = quick;
+  /** @param {boolean} on @param {'tdm'|'rise'} [mode] */
+  function setFinding(on, mode) {
     if (finding === on) return;
     finding = on;
     findingSince = performance.now();
@@ -142,12 +150,18 @@ export function createMenuScreen(ctx, shell) {
     else delete el.dataset.finding;
     setText(playLabel, on ? 'Finding match' : 'Play');
     setText(playClock, on ? '0:00' : '');
+    // PLAY's line names the match being found (RISE's search is not Team Deathmatch).
+    setText(playSub, on && mode === 'rise' ? RISE_PLAY_LINE : PLAY_LINE);
     setClass(quick, 'is-busy', on);
     setClass(cancelFind, 'is-hidden', !on);
-    setClass(riseBtn, 'is-hidden', on);
     syncEnabled(true);
-    if (on) focusEl(cancelFind);
-    else if (document.activeElement === cancelFind || document.activeElement === document.body) focusEl(quick.disabled ? firstTile() : quick);
+    if (on) {
+      startedBy = mode === 'rise' ? riseBtn : quick;
+      focusEl(cancelFind);
+    } else if (document.activeElement === cancelFind || document.activeElement === document.body) {
+      // Back where the search began, so Enter, Enter, Enter is never Rise, cancel, Team Deathmatch.
+      focusEl(!startedBy.disabled ? startedBy : quick.disabled ? firstTile() : quick);
+    }
   }
   function cancelFinding() {
     if (!finding) return;

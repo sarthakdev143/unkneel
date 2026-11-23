@@ -165,18 +165,40 @@
   width: 100%;
   height: calc(116 * var(--u));
 }
+/* PLAY's title row, kept at the title's line (48 u) whatever it holds, so the line that takes PLAY's
+   place while a match is found moves nothing: not the card, not the line under it. */
 .sh-home__playline {
   display: flex;
-  align-items: baseline;
-  gap: calc(16 * var(--u));
+  align-items: center;
+  gap: calc(8 * var(--u));
+  min-height: calc(48 * var(--u));
 }
-/* The search's clock, after FINDING MATCH (tabular, so it never jumps). */
+/* Finding a match: one line, "FINDING MATCH · 0:07", at the item size in the title's row (at the title
+   size it was wider than a 300 u card and wrapped out of it, the clock against the ✕). */
+.sh-menu[data-finding] .sh-home__play .sh-fill__label {
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-item);
+  line-height: var(--bl-leading-line);
+  white-space: nowrap;
+}
+/* The search's clock, after FINDING MATCH and a dot (tabular, so it never jumps). */
 .sh-home__clock {
   font-stretch: var(--bl-width-item);
   font-size: var(--bl-size-item);
   font-weight: var(--bl-weight-num);
   letter-spacing: var(--bl-track-item);
+  line-height: var(--bl-leading-line);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.sh-home__clock:empty {
+  display: none;
+}
+.sh-home__clock::before {
+  content: '·';
+  margin-right: calc(8 * var(--u));
 }
 /* Finding a match: the block breathes (opacity only), never a spinner. */
 .sh-menu[data-finding] .sh-home__play {
@@ -228,9 +250,10 @@
 .sh-home__hint.is-hidden {
   display: none;
 }
-/* The ✕ in PLAY's corner while a match is found: ink on the accent, a button of its own. RISE · NEW
-   MODE (6.4) is its twin, in the card's top corner while no match is being found: the Rise mark (the logo
-   mark, inked) and two words; one press is a Rise Quick Play. */
+/* The ✕ at PLAY's right while a match is found: ink on the accent, a button of its own. RISE · NEW
+   MODE (6.4) is its twin, in the card's top corner: the Rise mark (the logo mark, inked) and two words;
+   one press is a Rise Quick Play. While a match is found RISE is disabled and gives that side of the
+   card to the ✕ (visibility only: nothing reflows); its row under PLAY in a short window stays drawn. */
 .sh-home__rise,
 .sh-home__cancel {
   position: absolute;
@@ -251,6 +274,17 @@
   cursor: pointer;
   pointer-events: auto;
 }
+/* The ✕ is centred on PLAY's title row, whatever the card's height (116 u, 100 u, 104 px): the card's
+   middle (the wrapper less RISE's row, --sh-home-slot) less half of what stands under the row in the
+   card (the fill's 6 u gap and the sub-line: brand.css .sh-fill, .sh-fill__sub). */
+.sh-home__cancel {
+  top: calc((100% - var(--sh-home-slot, 0px)) / 2 - (6 * var(--u) + var(--bl-size-label) * var(--bl-leading-line)) / 2);
+  bottom: auto;
+  transform: translateY(-50%);
+}
+.sh-menu[data-finding] .sh-home__rise {
+  visibility: hidden;
+}
 .sh-home__rise {
   /* Top right of the card: clear of PLAY's line along the bottom. */
   top: calc(14 * var(--u));
@@ -270,8 +304,10 @@
   width: calc(16 * var(--u));
   filter: brightness(0);
 }
+/* Waiting (the server, a match being found): plainly off, no hand. */
 .sh-home__rise:disabled {
-  opacity: 0.45;
+  opacity: 0.4;
+  cursor: default;
 }
 .sh-home__cancel .sh-ui-icon {
   width: calc(20 * var(--u));
@@ -356,6 +392,12 @@
     min-width: 44px;
     padding: 0 12px;
   }
+  /* The ✕ too. */
+  .sh-home__cancel {
+    right: 8px;
+    width: 44px;
+    height: 44px;
+  }
   .sh-home__risemark {
     width: 16px;
   }
@@ -415,10 +457,11 @@
   }
   /* RISE · NEW MODE: a 44 px row of its own under PLAY: inside a card this short it would sit on
      PLAY's middle, where a press for PLAY lands. Brass on the dark, as the card's ink cannot be off
-     the card. The row's slot belongs to PLAY's wrapper (its padding), so when RISE steps aside for a
-     match being found (.is-hidden) nothing moves: PLAY and its ✕ stay where they were. */
+     the card. The row's slot belongs to PLAY's wrapper (its padding, --sh-home-slot, which the ✕'s
+     place reads too). While a match is found RISE stays in it, disabled and dimmed: nothing moves. */
   .sh-home__playwrap {
-    padding-bottom: 52px;
+    --sh-home-slot: 52px;
+    padding-bottom: var(--sh-home-slot);
   }
   .sh-home__rise {
     top: auto;
@@ -432,9 +475,12 @@
     color: var(--sh-accent);
     box-shadow: inset 0 0 0 1.5px var(--sh-accent);
   }
-  /* The ✕ stays in PLAY's corner, above the row's slot. */
-  .sh-home__cancel {
-    bottom: calc(14 * var(--u) + 52px);
+  /* Its row stays drawn while a match is found (disabled: dimmed and grey, no hand). */
+  .sh-menu[data-finding] .sh-home__rise {
+    visibility: visible;
+  }
+  .sh-home__rise:disabled {
+    filter: grayscale(1);
   }
   .sh-home__rise:hover:not(:disabled),
   .sh-home__rise:focus {
@@ -455,6 +501,12 @@
     height: 44px;
     min-width: 44px;
     padding: 0 12px;
+  }
+  /* The ✕ too. */
+  .sh-home__cancel {
+    right: 8px;
+    width: 44px;
+    height: 44px;
   }
   .sh-home__risemark {
     width: 16px;

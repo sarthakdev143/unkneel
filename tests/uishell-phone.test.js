@@ -118,11 +118,49 @@ test('compact windows: RISE · NEW MODE is a 44 px row under PLAY in a short win
   const tablet = block(sheet, '@media (orientation: landscape) and (max-height: 560px), (orientation: landscape) and (pointer: coarse)');
   assert.doesNotMatch(tablet, /\.sh-home__playwrap\s*\{[^}]*padding-bottom/, 'a coarse pointer alone reserves no row');
   const m = block(sheet, '@media (orientation: landscape) and (max-height: 560px) {');
-  assert.match(m, /\.sh-home__playwrap\s*\{[^}]*padding-bottom:\s*52px/, 'the row\'s slot belongs to PLAY\'s wrapper');
+  assert.match(m, /\.sh-home__playwrap\s*\{[^}]*--sh-home-slot:\s*52px[^}]*padding-bottom:\s*var\(--sh-home-slot\)/, 'the row\'s slot belongs to PLAY\'s wrapper');
   const rise = m.match(/\.sh-home__rise\s*\{([^}]*)\}/);
   assert.ok(rise, 'the short window moves it');
   assert.match(rise[1], /bottom:\s*0/, 'in the slot under PLAY');
   assert.match(rise[1], /height:\s*44px/);
+});
+
+test('finding a match (the owner, 2026-11-23: "the count down overlapping with other elements"): one line in PLAY\'s title row, the ✕ centred on it, RISE\'s row kept and disabled', () => {
+  // Every overlap is measured in a browser at eight sizes: tools/finding-check.mjs. These pin the rules.
+  const sheet = css('menu.css');
+  // The sheet outside its @media blocks.
+  let top = sheet;
+  for (let at = top.indexOf('@media'); at >= 0; at = top.indexOf('@media')) top = top.slice(0, at) + top.slice(at + block(top, top.slice(at, top.indexOf('{', at))).length + 1);
+  const rules =(text, sel) => [...text.matchAll(new RegExp(`(?:^|\\n)${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`, 'g'))].map((r) => r[1]).join(';');
+  // The title's row is reserved (48 u, the title's line), so the line that replaces PLAY moves nothing.
+  assert.match(rules(top, '.sh-home__playline'), /min-height:\s*calc\(48 \* var\(--u\)\)/);
+  // FINDING MATCH · 0:07: the item role, one line, never wrapped out of the card (it wrapped in a 300 u card).
+  const line = rules(top, '.sh-menu[data-finding] .sh-home__play .sh-fill__label');
+  assert.match(line, /font-size:\s*var\(--bl-size-item\)/);
+  assert.match(line, /font-stretch:\s*var\(--bl-width-item\)/);
+  assert.match(line, /white-space:\s*nowrap/);
+  // The ✕ is centred on that row whatever the card's height (116 u, 100 u, 104 px): the card's middle
+  // (the wrapper less RISE's row), up by half the sub-line and its gap. Never its old bottom corner.
+  const x = rules(top, '.sh-home__cancel');
+  assert.match(x, /top:\s*calc\(\(100% - var\(--sh-home-slot, 0px\)\) \/ 2 - /);
+  assert.match(x, /transform:\s*translateY\(-50%\)/);
+  assert.match(x, /bottom:\s*auto/);
+  // RISE in the card's corner gives the corner to the ✕ by visibility (never display: nothing reflows).
+  assert.match(rules(top, '.sh-menu[data-finding] .sh-home__rise'), /visibility:\s*hidden/);
+  // A disabled RISE reads as one: dimmed, no hand.
+  const off = rules(top, '.sh-home__rise:disabled');
+  assert.match(off, /opacity:\s*0\.4\b/);
+  assert.match(off, /cursor:\s*default/);
+  // RISE's own row under PLAY (a short window) stays drawn while a match is found: disabled, in its place.
+  const m = block(sheet, '@media (orientation: landscape) and (max-height: 560px) {');
+  assert.match(rules(m, '  .sh-menu[data-finding] .sh-home__rise'), /visibility:\s*visible/);
+  assert.doesNotMatch(m, /\.sh-home__cancel\s*\{[^}]*bottom:/, 'the ✕ needs no second place of its own there');
+  // On a phone the ✕ is a thumb's target, as RISE is.
+  for (const head of ['@media (orientation: landscape) and (max-height: 560px), (orientation: landscape) and (pointer: coarse) {', '@media (max-width: 700px) and (orientation: portrait) {']) {
+    const x2 = rules(block(sheet, head), '  .sh-home__cancel');
+    assert.match(x2, /width:\s*44px/, head);
+    assert.match(x2, /height:\s*44px/, head);
+  }
 });
 
 test('compact windows: the lobby column starts at its top, so a column taller than a phone on its side scrolls from its first line', () => {
