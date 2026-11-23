@@ -5231,9 +5231,11 @@ listSurfaces() -> string[] ;  listFinishes() -> string[]
   While the worker has a surface in hand, a `getMaterial` for it returns its material with 1 × 1
   **stand-ins** of the same kinds (`map`, `normalMap`, `roughnessMap` / `aoMap`, `metalnessMap`
   on metal): the material is final, so its program can compile now, and the answer swaps the real
-  textures in place without `needsUpdate` (same program). Stand-ins are never drawn: only
-  `buildMap` warms through the worker, and it puts its world in the scene after the warm-up.
-  A cold `getMaterial` for a pack or a surface the worker does not have generates on the spot. A changed `QualityParams.textureSize` is honoured by the next `warmup()` call,
+  textures in place without `needsUpdate` (same program). `buildMap` never draws one: its world
+  goes into the scene after its warm-ups. Any other caller that asks for a surface while a warm-up's
+  worker has it in hand (`buildProp` during a map build, say) draws the stand-in until the answer
+  arrives, a fraction of a second; boot's warm-ups are finish packs, which never stand in. A cold
+  `getMaterial` for a surface nobody sent to the worker, and a pack, generate on the spot. A changed `QualityParams.textureSize` is honoured by the next `warmup()` call,
   which regenerates the listed textures and swaps them **in place** on the existing material
   objects (`map`, `normalMap`, `roughnessMap`, …, `needsUpdate`), so meshes never hold a stale
   material; nothing is regenerated on the `QUALITY_CHANGED` event itself (9.4). `anisotropy`

@@ -89,6 +89,12 @@ const TOTAL_GZIP = 861194;
  */
 const WORLD_FIRST_MATCH_BYTES = 1375000;
 const WORLD_TOTAL_BYTES = 6250000;
+/**
+ * The texture worker (materials/genWorker.js, CONTRACT 9.5): a module worker is named in its chunk
+ * by a template literal, which the reachability scan above does not follow, so the total does not
+ * see it; it has a budget of its own. Measured at 38,081 bytes gzip on 2026-11-23, plus 10%.
+ */
+const TEXTURE_WORKER_GZIP = 41900;
 
 const ASSET = /["']([^"']+\.(?:js|css))(?:\?[^"']*)?["']/g;
 /** A static import or re-export in a built chunk: `import{a}from"./x.js"`, `import"./x.js"`, `export{a}from"./x.js"`; never `import("./x.js")`. */
@@ -486,4 +492,14 @@ test('world assets: every playable map has its mesh and a light file per preset 
   const { edgeRoute } = await import('../tools/pages-assets.mjs');
   assert.equal(COMPRESSIBLE_EXTENSIONS.has('.gzbin'), false);
   for (const url of named) assert.equal(edgeRoute(url), 'immutable');
+});
+
+test('the texture worker is a chunk of its own (the surface generators and the bake), within its own gzip budget', async () => {
+  const name = (await readdir(join(DIST, 'assets'))).find((f) => /^genWorker-[\w-]+\.js$/.test(f));
+  assert.ok(name, 'the build emits the texture worker');
+  const size = gzipSync(await readFile(join(DIST, 'assets', name)), { level: 9 }).length;
+  assert.ok(size <= TEXTURE_WORKER_GZIP, `the texture worker is ${size} bytes gzip; budget ${TEXTURE_WORKER_GZIP}`);
+  // Nothing preloads it: the first warm-up starts it.
+  const html = await readFile(join(DIST, 'index.html'), 'utf8');
+  assert.doesNotMatch(html, /genWorker-/);
 });
