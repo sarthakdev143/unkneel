@@ -348,16 +348,27 @@
 
 /* -------------------------------------- on its side (a phone, a tablet): PLAY by the right thumb -- */
 @media (orientation: landscape) and (max-height: 560px), (orientation: landscape) and (pointer: coarse) {
-  /* RISE · NEW MODE: a thumb's target on a phone (44 px), whatever the shell's scale. */
+  /* RISE · NEW MODE: a thumb's target (44 px, whatever the shell's scale) of its own, under PLAY:
+     inside a card this short it would sit on PLAY's middle, where a press for PLAY lands. Brass on
+     the dark, as the card's own ink cannot be off the card. */
   .sh-home__rise {
-    top: 8px;
-    right: 8px;
+    position: static;
+    width: 100%;
     height: 44px;
     min-width: 44px;
+    margin-top: 8px;
     padding: 0 12px;
+    color: var(--sh-accent);
+    box-shadow: inset 0 0 0 1.5px var(--sh-accent);
+  }
+  .sh-home__rise:hover:not(:disabled),
+  .sh-home__rise:focus {
+    background: rgba(201, 166, 107, 0.14);
+    box-shadow: inset 0 0 0 2px var(--sh-accent);
   }
   .sh-home__risemark {
     width: 16px;
+    filter: none;
   }
   .sh-home__main {
     right: var(--sh-m-edge);
