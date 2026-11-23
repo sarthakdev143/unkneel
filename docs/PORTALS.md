@@ -75,13 +75,18 @@ and the v3 SDK script itself:
   (`node tools/portal-qa.mjs --timing --runs 3`), load to the first `gameplayStart`:
   - before: 17.3–21.0 s, with PLAY pressed the moment Home showed (a real player adds the time to find
     and press it);
-  - after: 18.0–21.2 s, with no press.
+  - straight into play: 18.0–21.2 s, with no press;
+  - with the fast first match (2026-11-23, branch fast-first-match): 18.0 s (drydock, the first load
+    of a fresh browser), 13.0 s (sandhaven), 10.7 s (railyard): the maps of a fresh server's
+    rotation, worst of 3 within the 20 s.
 
-  The time is the match's world build, not the page. Per load: boot to Home 2.3–5.5 s; the world
-  build 8.6–11.6 s (in the "Generating materials" step 3.2–4.0 s, "Baking light" 1.6–2.9 s,
-  "Dressing the set" 2.5–4.3 s); the warm-up 0.5–1.6 s; the pre-round 1.7–5 s (5 s in a fresh room,
-  movement zeroed). A 12 s target needs that work cut: those steps built off the main thread or kept
-  between visits, and a shorter pre-round for a fresh Quick Play room (server, every site).
+  Then the time was the match's world build, not the page: boot to Home 2.3–5.5 s; the world build
+  8.6–11.6 s; the warm-up 0.5–1.6 s; the pre-round 1.7–5 s. Now the mesher and the light bake ship
+  as build-time files (CONTRACT 9.7), textures are made in a worker while the map builds, shaders
+  compile during the build, and a fresh Quick Play room's pre-round is 2 s (server, every site):
+  the world build is 4.7–8 s (Preparing to Ready above), the warm-up 0.5–1.5 s, the pre-round 2.0 s.
+  What is left of the build is decals, prop models and the textures' end (`tools/load-timing.mjs`
+  prints the phases); the 12 s target is reached only by warm loads (9.4–10.4 s at 907×510).
 - **Layout in CrazyGames' frame** (desktop, not fullscreen: 907×510, 1216×684, 1077×606, 821×462):
   fixed. Compact windows (540 px tall or less, 760 wide or more) keep the lobby's two sides with every
   team row on screen, and RISE · NEW MODE is a 44 px row under PLAY instead of over its middle.
