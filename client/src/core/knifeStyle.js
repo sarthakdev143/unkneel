@@ -10,7 +10,7 @@ export const KNIFE_OLD = 'old';
 
 let style = KNIFE_NEW;
 /**
- * The Old knife's first-person code (view/knifeOld.js createOldKnife: a chunk only Training loads,
+ * The Old knife's first-person code (view/knifeOld.js createOldKnife: a chunk loaded only as the fallback,
  * handed over here), the rig's helpers it is built with (view/actions.js), and the knife built.
  */
 let oldFactory = null;
@@ -19,11 +19,11 @@ let newImpl = null;
 let kit = null;
 let oldImpl = null;
 
-/** The knife animation on: KNIFE_NEW (everywhere but a Training that asked for Old) or KNIFE_OLD. */
+/** The knife animation on: KNIFE_NEW (every match) or KNIFE_OLD (the fallback, and tests). */
 export function knifeStyle() {
   return style;
 }
-/** True while the Old knife is on (Training only). */
+/** True while the Old knife is on (the fallback, or a test). */
 export function knifeOld() {
   return style === KNIFE_OLD;
 }

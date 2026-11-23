@@ -289,7 +289,7 @@ function evalKnife(track, t, out) {
 /**
  * Seconds of the swing (sim clock) during which the blade of attack `kind` leaves a trail.
  * @param {number} kind @param {0|1} edge 0: from, 1: to
- * @param {any} [old] the Old knife's code when it is the one drawn (index.js S.oldKnife), else Training's K
+ * @param {any} [old] the Old knife's code when it is the one drawn (index.js S.oldKnife: the fallback), else the style set by a test
  */
 export function knifeTrailWindow(kind, edge, old = oldKnife()) {
   if (old) return old.trailWindow(kind, edge);
@@ -308,11 +308,11 @@ function drawSpin(u) {
 /**
  * The frame of the knife as the hand holds it (camera space, before the motion layers): the New
  * knife (core/knifeStyle.js, the default): its arcs (knifeArc.js) for an attack and the tail after
- * one, the hold, the draw and the holster; or, while Training has it on, the Old knife
- * (knifeOld.js, a chunk only Training loads). The draw's turn in the fingers is not in it (knifeFrame).
+ * one, the hold, the draw and the holster; or, as the fallback, the Old knife
+ * (knifeOld.js, a chunk loaded only when needed). The draw's turn in the fingers is not in it (knifeFrame).
  */
 function knifeHeld(S, out) {
-  // The knife the view chose for this frame (S.oldKnife: Training's K, or the fallback), else Training's K.
+  // The knife the view chose for this frame (S.oldKnife: the fallback), else the style set by a test.
   const old = S.oldKnife || oldKnife();
   if (old) return old.held(S, out);
   const arc = newKnife();
@@ -323,7 +323,7 @@ function knifeHeld(S, out) {
   return out;
 }
 
-// The Old knife (view/knifeOld.js, Training's K) is built with these, handed over rather than
+// The Old knife (view/knifeOld.js, the fallback) is built with these, handed over rather than
 // imported, so that its chunk takes nothing of the rig's out of the first load.
 setKnifeKit({ STRAIGHT, KNIFE_LOCAL_R, HOLD, compileKnife, evalKnife, KNIFE_HOLD, KNIFE_DRAW, KNIFE_HOLSTER, evalScalar, smooth, ramp, frame, frameCopy, frameMul, frameToLocal, DEG });
 

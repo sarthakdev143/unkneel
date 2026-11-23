@@ -4149,10 +4149,10 @@ axis. Mostly roll, which leaves the crosshair where it is (the calm of Steady); 
 above. Which way a cut goes is the **chain**'s (`game/knifeChain.js`, latched by `meleeFeel` at
 each `LOCAL_MELEE` `'start'` from that tick's cmd `seq`; `game.getKnifeSide()`): a slash, or the
 quick melee with the knife in the hands, that starts within `CHAIN_WINDOW` (the slash's cooldown
-+ 0.15 s, 0.65 s) of a forehand's start is a **backhand** (`KNIFE_BACKHAND` = 1, low left to high
++ 0.15 s, 0.75 s) of a forehand's start is a **backhand** (`KNIFE_BACKHAND` = 1, low left to high
 right); anything else, a stab or the quick melee from a gun in between, or a longer pause, is a
-**forehand** (`KNIFE_FOREHAND` = 0, high right to low left). Two starts closer than a quarter
-second are the same swing reported again. View and camera only: never sent, never in
+**forehand** (`KNIFE_FOREHAND` = 0, high right to low left). Two starts closer than 0.3 s are
+the same swing reported again. View and camera only: never sent, never in
 `PlayerState`, never read by the sim, the server or the bots (`tests/netplay-knife-identity`:
 for the same inputs the bytes sent, the aim, the prediction, the server's state and every
 melee / hit / kill are those of main before this, 2120635, and the drawn camera is not).
@@ -5784,7 +5784,7 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
 - **Melee swings of remote players** play on the attack's own timing (`meleeParams(kind)`):
   the quick melee (V, `MELEE_KIND.QUICK`) from a gun keeps its gesture (the knife comes out in
   the left hand, the gun stays in the right); with the knife held, slashes (and a V) alternate as
-  the first-person view does (`gestures.js`: a slash that starts within 0.65 s of a forehand's
+  the first-person view does (`gestures.js`: a slash that starts within 0.75 s of a forehand's
   start is a backhand, cocked low across the body at the left and cut up through to high right;
   a stab, V from a gun or a pause starts over), the forehand a
   diagonal cut of the knife hand, cocked up by the right shoulder, across the middle at the
