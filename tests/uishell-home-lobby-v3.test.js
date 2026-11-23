@@ -519,15 +519,35 @@ test('home v4: every door is one press: PLAY, Loadout, Challenges, Private room,
   });
 });
 
-test('home v4: RISE · NEW MODE is one press into a Rise Quick Play; it gives its corner to the ✕ while a match is found', opts, async () => {
+test('home v4: RISE · NEW MODE is one press into a Rise Quick Play; while a match is found it keeps its place, disabled, PLAY\'s line names Rise, and the ✕ gives the focus back to RISE', opts, async () => {
   await withScreen(homeV4(), ({ screen, dom, sent }) => {
     const rise = item(screen, 'rise');
+    const sub = () => textOf(one(item(screen, 'play'), 'sh-fill__sub'));
     assert.ok(!rise.classList.contains('is-hidden'));
     rise.focus();
     dom.press('Enter');
     assert.deepEqual(sent.at(-1), [EV.UI_QUICK_PLAY, { name: 'Vik', mode: 'rise' }], 'the Rise pool');
-    assert.ok(rise.classList.contains('is-hidden'), 'finding: RISE steps aside');
-    assert.ok(!item(screen, 'cancel').classList.contains('is-hidden'), 'and the ✕ takes the corner');
+    // Never display: none (that would collapse its row): menu.css hides it by visibility, and only in
+    // the card's corner, where the ✕ stands while a match is found.
+    assert.ok(!rise.classList.contains('is-hidden'), 'finding: RISE keeps its place');
+    assert.equal(rise.disabled, true, 'and is disabled: one search at a time');
+    assert.equal(sub(), mod.menu.RISE_PLAY_LINE, 'PLAY\'s line says which match is being found');
+    assert.equal(sub(), 'Rise · Quick match');
+    assert.ok(!item(screen, 'cancel').classList.contains('is-hidden'));
+    assert.equal(name(dom), 'cancel', 'the ✕ has the focus');
+    const asked = sent.length;
+    rise.click();
+    assert.equal(sent.length, asked, 'a press on RISE while a match is found asks for nothing');
+    dom.press('Enter');
+    assert.equal(sub(), 'Team Deathmatch · Quick match', 'PLAY\'s own line is back');
+    assert.equal(rise.disabled, false);
+    assert.equal(name(dom), 'rise', 'the focus goes back to the button that started the search (Enter, Enter, Enter is never Rise, cancel, TDM)');
+  });
+  await withScreen(homeV4(), ({ screen, dom }) => {
+    item(screen, 'rise').focus();
+    dom.press('Enter');
+    dom.press('Escape');
+    assert.equal(name(dom), 'rise', 'Esc (pad B) gives it back too');
   });
 });
 
@@ -621,6 +641,9 @@ test('home v4: PLAY reads FINDING MATCH with the time and a ✕ in its corner (n
     assert.equal('finding' in screen.el.dataset, true);
     assert.equal(label(), 'Finding match');
     assert.equal(textOf(one(screen.el, 'sh-home__clock')), '0:00', 'with the time it has taken');
+    assert.equal(textOf(one(item(screen, 'play'), 'sh-fill__sub')), 'Team Deathmatch · Quick match', 'PLAY\'s line: the match being found');
+    assert.equal(item(screen, 'rise').disabled, true, 'RISE waits too');
+    assert.ok(!item(screen, 'rise').classList.contains('is-hidden'), 'and keeps its place');
     assert.equal(item(screen, 'play').disabled, true, 'one search at a time');
     assert.equal(item(screen, 'private').disabled, true, 'and no room request beside it');
     assert.equal(item(screen, 'cancel').classList.contains('is-hidden'), false);
@@ -629,6 +652,7 @@ test('home v4: PLAY reads FINDING MATCH with the time and a ✕ in its corner (n
     dom.press('Enter');
     assert.equal(cancels.length, 1);
     assert.equal(label(), 'Play');
+    assert.equal(name(dom), 'play', 'the focus back on PLAY, which started it');
     assert.equal(item(screen, 'play').disabled, false);
     assert.equal(item(screen, 'private').disabled, false);
     item(screen, 'play').focus();
