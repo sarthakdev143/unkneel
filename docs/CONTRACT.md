@@ -3152,7 +3152,12 @@ nor start a life, the finish or the bleed-out ends it (`killPlayer`);
 2. **Phase machine.** `LOADING` → `PREROUND` when every human has reported `loaded` or after
    `LOAD_WAIT_MS`; entities are created and spawned at that moment (bots always count as loaded;
    a human who reports `loaded` later gets its entity then, in whatever phase the match is).
-   `PREROUND` (`PREROUND_MS`) → `LIVE` (emit `announce MATCH_LIVE`). `LIVE` → `POST` when
+   `PREROUND` (`PREROUND_MS`; `QUICK_PREROUND_MS`, 2 s, in `server/matchFlow.js`, for the
+   first match of a room Quick Play opened (`Match.quickStart`, the guided one too) while the
+   player who opened it is its only human: decided on the tick the pre-round begins, so a second
+   human loading with them keeps the full pre-round and one who joins the short pre-round gets what
+   is left of it; private rooms and a room's next match keep `PREROUND_MS`) → `LIVE` (emit
+   `announce MATCH_LIVE`). `LIVE` → `POST` when
    `mode.getWinner(match).done` (TDM, FFA and Kill Confirmed: score limit, or time limit: higher score wins, equal = draw.
    Kill Confirmed's score is confirms, not kills. Gun Game: a knife kill on the knife rung, or time: highest rung then kills; a tie, or nobody off rung 1, is a draw. The score limit does not end it).
    On the tick that enters `POST` the rest of the tick runs normally, step 9 is **forced** (a

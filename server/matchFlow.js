@@ -18,6 +18,11 @@ export const LEAD_ANNOUNCE_GAP_MS = 5000;
 export const NEAR_VICTORY_FRACTION = 0.9;
 /** A side left without opponents wins by forfeit after this long. */
 export const FORFEIT_GRACE_MS = 15000;
+/**
+ * The pre-round of a fresh Quick Play room's first match when the player who opened it is its only
+ * human (CONTRACT 6.3): nobody else is loading, so the round goes live sooner (load to gameplay).
+ */
+export const QUICK_PREROUND_MS = 2000;
 /** Roster checks (idle, forfeit) run once a second, not every tick. */
 const HOUSEKEEPING_TICKS = TICK_RATE;
 
@@ -33,6 +38,19 @@ export function createFlowState() {
     hadOpposition: false,
     aloneSince: 0,
   };
+}
+
+/**
+ * How long this match's pre-round lasts, decided as it begins: QUICK_PREROUND_MS for a fresh Quick
+ * Play room's first match with one human in it, PREROUND_MS otherwise (a second human in it, a
+ * private room, a room's next match).
+ * @param {import('./match.js').Match} match
+ */
+export function preroundMs(match) {
+  if (!match.quickStart) return PREROUND_MS;
+  let humans = 0;
+  for (const p of match.players.values()) if (!p.room.isBot) humans++;
+  return humans === 1 ? QUICK_PREROUND_MS : PREROUND_MS;
 }
 
 function announce(match, code, team, id) {
@@ -189,7 +207,7 @@ export function stepPhase(match) {
       for (const p of match.players.values()) if (!p.loaded) waiting = true;
       if (waiting && time < match.loadDeadline) return false;
       match.phase = PHASE.PREROUND;
-      match.phaseEndsAt = time + PREROUND_MS;
+      match.phaseEndsAt = time + preroundMs(match);
       for (const p of match.players.values()) if (p.loaded) match.createEntity(p);
       return false;
     }

@@ -47,12 +47,13 @@ const byId = (a, b) => a.id - b.id;
 export class Match {
   /**
    * @param {import('./room.js').Room|null} room
-   * @param {{mapDef: import('../shared/types.js').MapDef, settings: import('../shared/types.js').RoomSettings, seed: number, startTime: number, bots: any, matchmade?: boolean, guided?: boolean}} opts
+   * @param {{mapDef: import('../shared/types.js').MapDef, settings: import('../shared/types.js').RoomSettings, seed: number, startTime: number, bots: any, matchmade?: boolean, guided?: boolean, quickStart?: boolean}} opts
    *   bots = the bots module loaded at boot, or null (bots then stand still); matchmade = a Quick Play match: the server
    *   chooses its bots from the humans' hidden rating and that rating moves after it (6.5, 6.7); guided = a new
-   *   profile's first match: recruit bots only, and Quick Play seats nobody else in it (6.1)
+   *   profile's first match: recruit bots only, and Quick Play seats nobody else in it (6.1); quickStart = the first
+   *   match of a room Quick Play opened (its pre-round is short while its opener is its only human, matchFlow.preroundMs)
    */
-  constructor(room, { mapDef, settings, seed, startTime, bots, matchmade = false, guided = false }) {
+  constructor(room, { mapDef, settings, seed, startTime, bots, matchmade = false, guided = false, quickStart = false }) {
     this.room = room;
     this.matchId = nextMatchId++;
     this.mapDef = mapDef;
@@ -64,6 +65,8 @@ export class Match {
     this.matchmade = !!matchmade;
     /** A new profile's first Quick Play: recruit bots, nobody else seated by Quick Play (6.1). */
     this.guided = !!guided && this.matchmade;
+    /** The first match of a room Quick Play opened (matchFlow.preroundMs). */
+    this.quickStart = !!quickStart;
     this.startTime = startTime;
     this.time = startTime;
     this.tick = 0;
