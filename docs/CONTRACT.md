@@ -3055,6 +3055,8 @@ first time a weapon is used: kills, shots, hits, headshots, damage) with `shots`
 `shotsHit` (once a shell), `kills` and `headshots` in `killPlayer` under the kill's cause, `damage` under the hit's;
 `aliveMs` banked by `endLife` in `killPlayer` from `lifeFrom` (set by `spawnPlayer`), each life clamped to
 `liveStartedAt` and counted only in `LIVE` (`aliveMsOf` adds the life still running when the result is built);
+in RISE the time on the knees (downed: still alive, `state.alive`) is time alive: a drop and a rise neither end
+nor start a life, the finish or the bleed-out ends it (`killPlayer`);
 `bleedOuts` += 1 in `finishDowned` on a bleed-out. `buildResult` copies them into every `ResultRow` (`weapons` by
 `weaponRows`: the weapons used, most kills first, then damage, shots, id). Bots are counted the same way.
 
