@@ -5717,7 +5717,7 @@ buildSoldier(opts: { team: TeamId, lod?: 0 | 1, weaponId?: WeaponId | 'knife' })
 // SoldierAnimator
 setPose(view)        // any object with RemotePlayerView's x..flags fields + weaponId (+ lean, missing = 0); call every frame
 update(dt)
-fire() ; reload(empty) ; melee(kind?: number /* MELEE_KIND; else QUICK */) ; throwEquip(kind) ; flinch(dx, dz) ; die(dx, dz, headshot)
+fire() ; reload(empty) ; melee(kind?: number /* MELEE_KIND; else QUICK */) ; throwEquip(kind) ; flinch(dx, dz, strength? /* 1: a bullet's */) ; die(dx, dz, headshot)
 setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') for empty hands
 ```
 
@@ -5837,7 +5837,7 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   arrives `alive` is already false, and after `PLAYER_SPAWNED` it turns true by itself at the
   spawn position (no slide from the corpse).
 - **Events consumed**: `REMOTE_FIRE` (recoil twitch), `REMOTE_RELOAD`, `MELEE` (remote only: the
-  strike of a swing, by its `kind`) and `THROW` (remote only), `HIT` (flinch on a remote victim), `PLAYER_DIED` (spawn a corpse posed from the
+  strike of a swing, by its `kind`) and `THROW` (remote only), `HIT` (flinch on a remote victim; a knife hit, `cause` the knife's, `KNIFE_FLINCH` 1.8 times a bullet's on the same eased springs, so a slash that does not kill still lands with weight: 2026-11-24), `PLAYER_DIED` (spawn a corpse posed from the
   soldier's last rendered pose and thrown along `dx, dz`; **also for the local player**, built
   from `getLocalView()` / `getLocalState()`, so the death camera has a body), `PLAYER_SPAWNED`
   (reset the animator, set the loadout weapons), `PLAYER_LEFT`, `WORLD_UNLOADED`, `MATCH_CLOSED`,

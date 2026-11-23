@@ -487,14 +487,14 @@ export function createAnimator(soldier) {
     throwEquip(kind) {
       if (!death.active) g.throwEquip(kind);
     },
-    /** @param {number} dx @param {number} dz world direction the hit travelled */
-    flinch(dx, dz) {
+    /** @param {number} dx @param {number} dz world direction the hit travelled @param {number} [strength] 1 a bullet's */
+    flinch(dx, dz, strength = 1) {
       if (death.active) return;
       const len = Math.hypot(dx, dz);
       const c = Math.cos(S.yaw);
       const s = Math.sin(S.yaw);
-      if (len > 1e-4) g.flinch((dx * c - dz * s) / len, (dx * s + dz * c) / len, 1);
-      else g.flinch(0, 0, 1);
+      if (len > 1e-4) g.flinch((dx * c - dz * s) / len, (dx * s + dz * c) / len, strength);
+      else g.flinch(0, 0, strength);
     },
     /**
      * @param {number} dx @param {number} dz world direction the body is thrown along

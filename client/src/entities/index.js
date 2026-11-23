@@ -11,7 +11,7 @@
 //   tagLayout.js         the tags on screen: clear of the crosshair, no overlaps (polish 2)
 
 import * as THREE from 'three';
-import { WEAPONS } from '../../../shared/weapons.js';
+import { WEAPONS, causeIndex } from '../../../shared/weapons.js';
 import { EV } from '../../../shared/events.js';
 import { PFLAG } from '../../../shared/constants.js';
 import { createSoldier } from '../models/character/soldier.js';
@@ -25,6 +25,14 @@ import { createCorpses } from './corpses.js';
 import { createGrenades } from './grenades.js';
 import { createNameTags } from './nameTags.js';
 import { createDogTags } from './dogtags.js';
+
+/**
+ * A knife hit that does not kill lands with weight (2026-11-24): the victim's flinch (its eased pitch and
+ * roll springs, gestures.js) this much harder than a bullet's; a slash (55) is two hits, and the first
+ * must read too.
+ */
+export const KNIFE_FLINCH = 1.8;
+const KNIFE_CAUSE = causeIndex('knife');
 
 /** Full-detail range in metres per quality preset, and how many soldiers may use it at once. */
 /** The teams a match's soldiers are drawn for (0 in the free-for-all modes). */
@@ -254,7 +262,7 @@ export function createCharacters() {
         if (!p.local) soldierOf(p.playerId)?.animator.throwEquip(p.kind);
       });
       on(EV.HIT, (p) => {
-        if (!p.victimLocal && !p.fatal) soldierOf(p.victimId)?.animator.flinch(p.x - p.sx, p.z - p.sz);
+        if (!p.victimLocal && !p.fatal) soldierOf(p.victimId)?.animator.flinch(p.x - p.sx, p.z - p.sz, p.cause === KNIFE_CAUSE ? KNIFE_FLINCH : 1);
         if (p.attackerLocal && !p.victimLocal && !p.fatal) players?.flash(p.victimId);
       });
       on(EV.PLAYER_DIED, onDied);

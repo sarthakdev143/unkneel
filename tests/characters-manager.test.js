@@ -7,6 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { EV, createEventBus } from '../shared/events.js';
+import { causeIndex } from '../shared/weapons.js';
 import { PFLAG, MOVE, TEAM, CORPSE_LINGER } from '../shared/constants.js';
 import { MapBuilder } from '../shared/maps/builder.js';
 import { createWorld } from '../shared/sim/world.js';
@@ -699,4 +700,29 @@ test('a match load hides a soldier per team and level of detail, and a name tag,
   assert.equal(soldiersIn(t.scene).length, before, 'out of the world when the match is ready');
   assert.equal(t.scene.children.some((o) => o.name === 'warm-name-tag'), false);
   assert.deepEqual(t.errors, []);
+});
+
+test('a knife hit that does not kill lands with weight: the victim flinches harder than from a bullet, on the same eased springs (2026-11-24)', async () => {
+  /** How far the struck soldier's chest turns from where it is without the hit, at most, over 0.5 s. */
+  async function swing(cause) {
+    const t = await setup([remote(2)]);
+    t.frame(3);
+    const chest = soldiersIn(t.scene)[0].getObjectByName('chest');
+    const q0 = [];
+    if (cause !== null) {
+      t.events.emit(EV.HIT, { victimId: 2, attackerId: 1, damage: 55, zone: 1, x: 4, y: 1.3, z: 0, fatal: false, cause: causeIndex(cause), victimHp: 45, sx: 4, sy: 1.6, sz: 1.5, victimLocal: false, attackerLocal: true });
+    }
+    for (let i = 0; i < 30; i++) {
+      t.frame(1);
+      q0.push(chest.getWorldQuaternion(new THREE.Quaternion()));
+    }
+    return q0;
+  }
+  const still = await swing(null);
+  const turn = (track) => Math.max(...track.map((q, i) => q.angleTo(still[i])));
+  const gun = turn(await swing('kr7'));
+  const knife = turn(await swing('knife'));
+  assert.ok(gun > 1e-3, `a bullet moves the body (${gun.toFixed(4)} rad)`);
+  assert.ok(knife > 1.5 * gun, `the knife's flinch ${knife.toFixed(4)} rad against the bullet's ${gun.toFixed(4)}`);
+  assert.ok(knife < 0.5, 'small: a flinch, not a stagger');
 });
