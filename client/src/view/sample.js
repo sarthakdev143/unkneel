@@ -71,14 +71,6 @@ export function createSample() {
     arcRestSide: 0,
     /** View only (index.js chooseKnife): the Old knife's code when this frame draws it (Training's K, or the fallback while the New knife is not in), else null. */
     oldKnife: null,
-    /** View only (index.js chooseKnife): the slash style this frame draws: 'new', or a Training style ('A', 'B', 'C'). */
-    slashStyle: 'new',
-    /** View only (index.js): a slash style's forehand begun near the last one's finish starts from it (latched for the swing and its tail). */
-    fromFinish: false,
-    /** View only (index.js): how far the knife is turned in the fist about its own X (radians; a reverse grip's: Training's B Reverse), 0 the forward grip. */
-    gripTurn: 0,
-    /** View only (knifeArc.js latchStab): a turned style's knife as it really was when its stab began, {p, q} camera space; null: its hold. */
-    stabFrom: null,
     /**
      * View only (index.js): a count of the rig's frames. A dropped magazine or speed loader latches
      * where it was let go on one frame and keeps it only while the next frame follows straight on.

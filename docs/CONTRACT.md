@@ -4837,7 +4837,6 @@ getScopeOverlay() -> number               // 0..1: scopeOverlayFor(def, adsProgr
 getScopeZoom() -> number [0]              // the zoom of the gun in the hands: the step chosen for it (kept per weapon and aim feel for the page session,
                                           // through deaths and switches), else the feel's default (lensStepsFor: its adsZoom; the Longbow 3.3 in Steady); 0 without an entity, while dead, or with the knife
 getKnifeSide() -> 0 | 1                   // the local player's running (or last) knife swing: 0 the forehand, 1 the backhand (7.6 Knife swing nudge and side; view and camera only)
-getKnifeLab() -> object | null            // Training's knife lab (offline, once loaded): dev tools only (9.3 "Knife style")
 stepScopeZoom(dir) -> boolean             // dir 1 | -1: one lens step in / out. true = the press was taken: alive, a gun in the hands and
                                           // scopeZoomActiveFor(def, adsProgress, aim feel) (5.7); still true at an end stop. false = nothing changed.
                                           // Client view only: never on the wire, never in PlayerState, never read by the sim or the bots
@@ -4903,13 +4902,10 @@ menu's **Practice** tab is this mode for players:
 `UI_LEAVE_ROOM` loads the page again without its query (the app, `location.assign`).
 
 **Knife style** (Training only, 2026-11-23; `game/knifeLab.js`, the registry
-`client/src/core/knifeStyle.js`, tests/netplay-knife-style): the knife's first-person animation,
-**New** (9.8 "The knife's motion", what every match draws), one of Training's three **slash styles**
-for the left click (**A Diagonal**, **B Reverse**, **C Flat**: 9.8 "Training's slash styles",
-`game/knifeStyles.js`, 2026-11-23; every one keeps New's right-click stab) or **Old** (the knife as
-it was drawn before 2026-11-23: main's tracks, hold-and-snap hit-stop, camera kick and nudge), changed
-live so the owner can pick one by feel. Training starts on A; online play keeps New until the owner
-picks. Display only: damage, reach, timings and every hit are the knife's own
+`client/src/core/knifeStyle.js`, tests/netplay-knife-style): the knife's first-person animation, **New**
+(9.8 "The knife's motion", what every match draws) or **Old** (the knife as it was drawn before
+2026-11-23: main's tracks, hold-and-snap hit-stop, camera kick and nudge), flipped live so the owner
+can compare the two by feel. Display only: damage, reach, timings and every hit are the knife's own
 either way (`meleeParams` has no override; the variants B Snappy and C Heavy, their lunge and front
 damage were removed the same day). The offline authority (`game/offline.js`) and `knifeLab.js` are
 chunks of their own: `game/index.js` `import()`s the authority only offline, the authority
@@ -4919,18 +4915,14 @@ entry's own `import()`s, `vite.config.js` bootPreloads), so no online player dow
 chunk of its own that imports nothing of the rig's: the lab imports it, and so does the viewmodel
 after boot (a match's fallback while the New knife is not in, 9.8); either hands its factory to the
 registry (`setOldKnife`), which builds it with the helpers `view/actions.js` hands over
-(`setKnifeKit`) the first time Old is drawn; the lab hands the styles' data (`SLASH_STYLES`, in its chunk) to the
-registry too (`setSlashStyles`), and disposing it takes them back. In an offline session **K** steps
-A → B → C → Old → A (`KNIFE_CYCLE`; a raw `keydown` listener the
+(`setKnifeKit`) the first time Old is drawn. In an offline session **K** flips New → Old → New (a raw `keydown` listener the
 offline authority alone makes, not a binding: never in Controls, never online; not while typing, not
 on auto-repeat; a press during a swing waits for it to end), and the HUD's practice tally shows the
-style and a toast, "Knife: B Reverse" (`KNIFE_TOAST_MS`), with the knife's hits and kills; one quiet line
-stands at the bottom left, under the vitals, for as long as Training lasts: "K · Knife: A / B / C / Old"
+style and a toast, "Knife: Old" (`KNIFE_TOAST_MS`), with the knife's hits and kills; one quiet line
+stands at the bottom left, under the vitals, for as long as Training lasts: "K · Knife: new / old"
 (`KNIFE_HINT`, `.hud-khint`: the hints' type, tracked label capitals in the second ink; only with
 `offline`, never while touch drives, which has no K). Leaving Training (the game's `dispose`) puts
-New back. The game's `getKnifeLab()` (offline, once loaded; null otherwise) is for the dev tools:
-its `set(style)` puts any style on, New included, as K does (tools/knife-check.mjs `--training
---styles`). With `&knife=1` the knife lab's targets (`KNIFE_PIT`, `knifePit`; put down by
+New back. With `&knife=1` the knife lab's targets (`KNIFE_PIT`, `knifePit`; put down by
 `offline.js`) stand in front of ALPHA spawn 0, put down through `world.moveBox` on the first tick:
 one 1.6 m ahead facing the spawn (inside the knife's 2 m), one turned away, one side on, and one
 5.6 m ahead walking 1.4 m to and fro over 7 s (about 1.3 m/s at most); they never strafe with
@@ -5692,41 +5684,6 @@ light, casings). All three return `false` / `null` while the viewmodel is hidden
     bent under 43°, the elbow on the right (`elbow.x > -0.08`) and the forearm (wrist to elbow, as
     `knifeElbow` aims it, and as the arm solver draws it, blends included) 30 cm from the eye at the
     nearest.
-- **Training's slash styles** (2026-11-23, 9.3 "Knife style"; `game/knifeStyles.js`, compiled by
-  `knifeArc.js` `styleTracks`): the owner kept the stab and found New's slash weightless (its point
-  never rests: under a fifth of its peak speed for 4 ms before the drive, against the stab's 95, and
-  a long stop). Each style's slash is a weighted blow like the stab: **a cock-back** (0.05 s, the
-  wrist and forearm load), **a hang** (to 0.055 s), **a fast drive** through the contact on
-  `strikeDelay` (to 0.145 s, at full speed at the strike, the edge leading, the trail only round it),
-  **a short stop** and **a quick recovery** (to 0.3 s, through an optional settle that says which way
-  the wrist turns back). Each part is its own C2 spline, at rest at both ends (`compileSwing`), with
-  its own roll reference (`refFor`: one no blade of that part points along). Held FIRE alternates
-  the style's forehand and backhand, each with its own cock; a style's slash begun while the knife is
-  near the last forehand's finish (its tail, its wait or less than half way home,
-  `startsFromFinish`) is drawn as its backhand from there (`S.fromFinish`), so it never loads back
-  through the hold. **A Diagonal**: forward grip, from the upper right steeply down through the
-  middle to the lower left (the backhand back up). **C Flat**: forward grip, a low level sweep right
-  to left across the belly, the blade standing into the view (the backhand left to right; a blade laid
-  level into the view would bring this rig's forearm through the eye, so C is told from A by its
-  path, level and low). **B Reverse**: the knife turned in the fist (`turn`, -220° about its own X:
-  `S.gripTurn`, applied by `knifeFrame`, `knifePose` and the trail; its rows are the real knife,
-  `unturn`), the blade hanging down from the fist, a tight hook across the lower third like a punch
-  with the blade. **Its right click is the stab**: the knife is drawn as it really is (`stabFlip`),
-  from where it was when the stab began (`latchStab`: its hold or a slash's rest) into the stab's
-  own motion, the difference easing out on a quintic by the end of the hang (`STAB_FLIP`, 0.2 s),
-  the blade swinging forward (away from the eye) and swaying to the right (`FLIP_SWAY`) so the point
-  comes back up short of the lens; the grip turns forward in the fist on the stab's clock
-  (`stabGripTurn`, the +140° way round, which keeps the forearm low) and the hand is the knife turned
-  back by it. From the drive on the stab is New's frame for frame; after its tail the way back to B's
-  hold (`stabHome`) is the same in reverse. Otherwise the grip turns on a quintic from its own speed
-  and acceleration over `GRIP_TURN_TIME` (0.16 s): the draw's end, a holster, a throw, a K switch at
-  the hold. A style put on by K takes over by the hand-over rule above (a swing's first frame, or both
-  at the hold; the inertia blend's key includes the style). Every style is held to New's bounds
-  (below) after a 0.4 s lead-in (the grip settled), the right click included (B's too), its point
-  across the view five times its path along it (B, its blade hanging: three; its point may dip to 10%
-  under the frame), the edge leading at the strike, and each swing of a held chain to the weight: a
-  cock, a hang of at least 15 ms under a fifth of the peak, a rise of at most 35 ms, a stop of at most
-  60 ms, the peak on the strike. New and Old are unchanged.
 - Lighting: calls `ctx.engine.setViewLight(sun, sky)` each frame using
   `ctx.environment?.getSkyVisibility(eye)` so the weapon darkens indoors.
 - Own FOV: 55° vertical at the hip, blending per weapon while aiming so the sight picture matches

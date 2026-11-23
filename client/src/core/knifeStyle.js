@@ -1,15 +1,11 @@
 // Which knife animation the first-person view and the camera play (CONTRACT 9.3 "Knife style",
-// 9.8): New, the knife as it is drawn everywhere; Old, the knife before 2026-11-23; and Training's
-// three slash styles, A Diagonal, B Reverse and C Flat (2026-11-23, game/knifeLab.js: the owner picks
-// one by feel). Training's K cycles A / B / C / Old. Display only: the sim, the server, the wire,
-// damage, reach and timings never read it. Every online match plays New; only Training puts another
-// on, and leaving Training puts New back.
+// 9.8): New, the knife as it is drawn everywhere, or Old, the knife before 2026-11-23, kept so the
+// owner can compare the two in Training (K: game/knifeLab.js). Display only: the sim, the server,
+// the wire, damage, reach and timings never read it. Every online match plays New; only Training
+// puts Old on, and leaving Training puts New back.
 
 export const KNIFE_NEW = 'new';
 export const KNIFE_OLD = 'old';
-/** Training's slash styles (their key data: game/knifeLab.js, handed over with setSlashStyles). */
-export const KNIFE_STYLES = Object.freeze(['A', 'B', 'C']);
-const LABELS = Object.freeze({ new: 'New', old: 'Old', A: 'A Diagonal', B: 'B Reverse', C: 'C Flat' });
 
 let style = KNIFE_NEW;
 /**
@@ -21,10 +17,8 @@ let oldFactory = null;
 let newImpl = null;
 let kit = null;
 let oldImpl = null;
-/** Training's slash styles: their keys by id (game/knifeLab.js), compiled by the New knife's code when drawn. */
-let slashStyles = null;
 
-/** The knife animation on: KNIFE_NEW, KNIFE_OLD, or one of KNIFE_STYLES (Training only). */
+/** The knife animation on: KNIFE_NEW (everywhere but a Training that asked for Old) or KNIFE_OLD. */
 export function knifeStyle() {
   return style;
 }
@@ -66,19 +60,11 @@ export function setNewKnife(mod) {
 export function newKnife() {
   return newImpl;
 }
-/** Training only (game/knifeLab.js): the slash styles' key data by id (null: none). */
-export function setSlashStyles(data) {
-  slashStyles = data || null;
-}
-/** A slash style's key data (Training's), null when it is not one or none are in. */
-export function slashStyleData(id) {
-  return (slashStyles && slashStyles[id]) || null;
-}
-/** Training only (game/knifeLab.js): put a style on; anything unknown is New. */
+/** Training only (game/knifeLab.js): put a style on; anything but KNIFE_OLD is New. */
 export function setKnifeStyle(next) {
-  style = next === KNIFE_OLD || KNIFE_STYLES.includes(next) ? next : KNIFE_NEW;
+  style = next === KNIFE_OLD ? KNIFE_OLD : KNIFE_NEW;
 }
-/** What the K toast and the practice tally call a style: "New", "Old", "A Diagonal", "B Reverse", "C Flat". */
+/** "New" / "Old": what the K toast and the practice tally call it. */
 export function knifeStyleLabel(s = style) {
-  return LABELS[s] || LABELS.new;
+  return s === KNIFE_OLD ? 'Old' : 'New';
 }

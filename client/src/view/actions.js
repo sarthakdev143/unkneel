@@ -290,16 +290,12 @@ function evalKnife(track, t, out) {
  * Seconds of the swing (sim clock) during which the blade of attack `kind` leaves a trail.
  * @param {number} kind @param {0|1} edge 0: from, 1: to
  * @param {any} [old] the Old knife's code when it is the one drawn (index.js S.oldKnife), else Training's K
- * @param {string} [style] the slash style drawn (index.js S.slashStyle)
  */
-export function knifeTrailWindow(kind, edge, old = oldKnife(), style = 'new') {
+export function knifeTrailWindow(kind, edge, old = oldKnife()) {
   if (old) return old.trailWindow(kind, edge);
   const arc = newKnife();
   // Before the New knife's chunk is in, no trail: a window that never opens.
   if (!arc) return edge ? -Infinity : Infinity;
-  // A Training slash style's own window (round its contact, at full speed); the stab is every style's.
-  const own = kind !== MELEE_KIND.STAB && arc.styleTrail(style);
-  if (own) return arc.arcSwingTime(kind, own[edge]);
   return arc.arcSwingTime(kind, arc.ARC_TRAIL[kind === MELEE_KIND.STAB ? MELEE_KIND.STAB : MELEE_KIND.SLASH][edge]);
 }
 
@@ -332,10 +328,7 @@ function knifeHeld(S, out) {
 setKnifeKit({ STRAIGHT, KNIFE_LOCAL_R, HOLD, compileKnife, evalKnife, KNIFE_HOLD, KNIFE_DRAW, KNIFE_HOLSTER, evalScalar, smooth, ramp, frame, frameCopy, frameMul, frameToLocal, DEG });
 
 const _spin = new THREE.Quaternion();
-const _turn = new THREE.Quaternion();
 const AXIS_Z = new THREE.Vector3(0, 0, 1);
-/** The knife turns in the fist about its own X (the normal of its flat, through the grip): S.gripTurn, a reverse grip's. */
-const AXIS_X = new THREE.Vector3(1, 0, 0);
 /**
  * The knife model's frame (camera space, before the motion layers) for a sample of the knife in
  * the hands: what the rig draws, the draw's turn in the fingers included.
@@ -344,7 +337,6 @@ const AXIS_X = new THREE.Vector3(1, 0, 0);
 export function knifeFrame(S, out) {
   knifeHeld(S, out);
   if (S.act === ACT.DRAW) out.q.multiply(_spin.setFromAxisAngle(AXIS_Z, drawSpin(S.switchU)));
-  if (S.gripTurn) out.q.multiply(_turn.setFromAxisAngle(AXIS_X, S.gripTurn));
   return out;
 }
 
@@ -353,7 +345,6 @@ export function knifePose(S, outKnife, outHand) {
   knifeHeld(S, outKnife);
   gripOn(outHand, outKnife, 0, GRIP_R.at, GRIP_R.fingers, GRIP_R.palm, GRIP_R.contact);
   if (S.act === ACT.DRAW) outKnife.q.multiply(_spin.setFromAxisAngle(AXIS_Z, drawSpin(S.switchU)));
-  if (S.gripTurn) outKnife.q.multiply(_turn.setFromAxisAngle(AXIS_X, S.gripTurn));
   return outKnife;
 }
 
@@ -370,7 +361,6 @@ export function knifeBlade(S, t, xf, tip, inner) {
   S.meleeT = t;
   knifeHeld(S, _blade);
   S.meleeT = keep;
-  if (S.gripTurn) _blade.q.multiply(_turn.setFromAxisAngle(AXIS_X, S.gripTurn));
   if (xf) frameMul(_blade, xf, _blade);
   tip.fromArray(KNIFE_TIP).applyQuaternion(_blade.q).add(_blade.p);
   inner.fromArray(KNIFE_TRAIL_INNER).applyQuaternion(_blade.q).add(_blade.p);
@@ -670,8 +660,6 @@ export function createActions() {
       blendPose(hand.pose, POSES.fist, POSES.relaxed, 0.7 * open);
       spinLocal.q.multiply(_spin.setFromAxisAngle(AXIS_Z, drawSpin(S.switchU)));
     }
-    // A reverse grip (Training's B Reverse): the knife turned in the fist, the blade down along the forearm.
-    if (S.gripTurn) spinLocal.q.multiply(_turn.setFromAxisAngle(AXIS_X, S.gripTurn));
     setHand(ap, 0, hand);
     setHand(ap, 1, kit.target('lowL'));
     holdProp(ap, 'knife', 0, spinLocal, true);

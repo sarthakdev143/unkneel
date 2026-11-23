@@ -8,8 +8,8 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { createGame } from '../client/src/game/index.js';
 import { createFakeCtx } from '../client/src/game/dev/harness.js';
-import { createKnifeLab, KNIFE_PIT, KNIFE_CYCLE } from '../client/src/game/knifeLab.js';
-import { knifeStyle, knifeStyleLabel, setKnifeStyle, slashStyleData, KNIFE_NEW, KNIFE_OLD } from '../client/src/core/knifeStyle.js';
+import { createKnifeLab, KNIFE_PIT } from '../client/src/game/knifeLab.js';
+import { knifeStyle, knifeStyleLabel, setKnifeStyle, KNIFE_NEW, KNIFE_OLD } from '../client/src/core/knifeStyle.js';
 import { EV } from '../shared/events.js';
 import { BUTTON, DT, HIT_KIND, KNIFE_SLOT } from '../shared/constants.js';
 import { MELEE } from '../shared/weapons.js';
@@ -38,20 +38,18 @@ function key(code, extra = {}) {
   return Object.assign(e, { code, ...extra });
 }
 
-test('Training starts on A; K cycles A -> B -> C -> Old -> A; never while typing, never on auto-repeat; a swing finishes first; leaving puts New back', () => {
-  assert.equal(knifeStyle(), KNIFE_NEW, 'New by default (every online match)');
-  assert.deepEqual(['new', 'old', 'A', 'B', 'C'].map((s) => knifeStyleLabel(s)), ['New', 'Old', 'A Diagonal', 'B Reverse', 'C Flat']);
-  assert.deepEqual(KNIFE_CYCLE, ['A', 'B', 'C', KNIFE_OLD]);
+test('K flips New -> Old -> New; never while typing, never on auto-repeat; a swing finishes first; leaving puts New back', () => {
+  assert.equal(knifeStyle(), KNIFE_NEW, 'New by default');
+  assert.deepEqual([knifeStyleLabel(KNIFE_NEW), knifeStyleLabel(KNIFE_OLD)], ['New', 'Old']);
   const target = new EventTarget();
   const lab = createKnifeLab(target);
-  assert.equal(knifeStyle(), 'A', 'Training starts on A');
-  assert.ok(slashStyleData('A') && slashStyleData('B') && slashStyleData('C'), 'the styles handed over');
   const idle = { meleeTimer: 0 };
-  for (const want of ['B', 'C', KNIFE_OLD, 'A']) {
-    target.dispatchEvent(key('KeyK'));
-    lab.step(idle);
-    assert.equal(knifeStyle(), want);
-  }
+  target.dispatchEvent(key('KeyK'));
+  lab.step(idle);
+  assert.equal(knifeStyle(), KNIFE_OLD);
+  target.dispatchEvent(key('KeyK'));
+  lab.step(idle);
+  assert.equal(knifeStyle(), KNIFE_NEW);
   target.dispatchEvent(key('KeyK', { repeat: true }));
   target.dispatchEvent(key('KeyJ'));
   target.dispatchEvent(key('KeyK', { ctrlKey: true }));
@@ -61,26 +59,19 @@ test('Training starts on A; K cycles A -> B -> C -> Old -> A; never while typing
   Object.defineProperty(typed, 'target', { value: field });
   lab.onKey(typed);
   lab.step(idle);
-  assert.equal(knifeStyle(), 'A', 'nothing took');
+  assert.equal(knifeStyle(), KNIFE_NEW, 'nothing took');
   // A press during a swing waits for it to end: a swing never changes its look half way.
   lab.onKey(key('KeyK'));
   lab.step({ meleeTimer: 0.3 });
-  assert.equal(knifeStyle(), 'A');
-  assert.equal(lab.pending(), 'B');
+  assert.equal(knifeStyle(), KNIFE_NEW);
+  assert.equal(lab.pending(), KNIFE_OLD);
   lab.onKey(key('KeyK'));
-  assert.equal(lab.pending(), 'C', 'two presses before it lands: two steps');
+  assert.equal(lab.pending(), KNIFE_NEW, 'two presses before it lands: back where it was');
+  lab.onKey(key('KeyK'));
   lab.step(idle);
-  assert.equal(knifeStyle(), 'C');
-  // The dev tools can put New on (for side-by-side clips); nothing else.
-  lab.set(KNIFE_NEW);
-  lab.step(idle);
-  assert.equal(knifeStyle(), KNIFE_NEW);
-  lab.set('Z');
-  lab.step(idle);
-  assert.equal(knifeStyle(), KNIFE_NEW);
+  assert.equal(knifeStyle(), KNIFE_OLD);
   lab.dispose();
   assert.equal(knifeStyle(), KNIFE_NEW, 'disposed: New');
-  assert.equal(slashStyleData('A'), null, 'and the styles gone');
   target.dispatchEvent(key('KeyK'));
   lab.step(idle);
   assert.equal(knifeStyle(), KNIFE_NEW, 'no longer listening');
@@ -118,10 +109,9 @@ test('K works in Training only: online it is never heard and the knife is New', 
   assert.equal(knifeStyle(), KNIFE_NEW, 'online: New');
   on.game.dispose();
   const off = await boot({ params: { dummies: 0, hostile: true, knife: true } });
-  assert.equal(knifeStyle(), 'A', 'Training starts on A');
   off.pressK();
   off.run(1);
-  assert.equal(knifeStyle(), 'B', 'Training: K takes');
+  assert.equal(knifeStyle(), KNIFE_OLD, 'Training: K takes');
   off.game.dispose();
   assert.equal(knifeStyle(), KNIFE_NEW, 'leaving Training puts New back');
 });
@@ -183,26 +173,26 @@ function swing(o, button) {
   return { ticks, hit: answers[0].hit, kill: answers[0].kill, dealt: h.log.slice(from).filter((e) => e.name === EV.HIT_DEALT).map((e) => e.payload.damage), moved: Math.hypot(after.x - x0, after.z - z0) };
 }
 
-test('Training: the near target stands in reach, and every style (A, B, C, Old, New) lands the same blows on the same ticks, with no lunge', { skip: needSim }, async () => {
+test('Training: the near target stands in reach, and New and Old land the same blows on the same ticks, with no lunge', { skip: needSim }, async () => {
   const o = await training();
   const s = o.game.getLocalState();
   const near = o.pit[0];
-  assert.ok(Math.hypot(near.x - s.x, near.z - s.z) < MELEE.slash.reach, 'the near one within the reach of the knife (2 m)');
-  const lab = o.game.getKnifeLab();
-  assert.ok(lab, 'the lab, for the dev tools');
+  assert.ok(Math.hypot(near.x - s.x, near.z - s.z) < MELEE.slash.reach, 'the near one within the knife\'s 2 m');
   const results = {};
-  for (const style of ['A', 'B', 'C', KNIFE_OLD, KNIFE_NEW]) {
-    lab.set(style);
-    o.run(1);
+  for (const style of [KNIFE_NEW, KNIFE_OLD]) {
+    if (knifeStyle() !== style) {
+      o.pressK();
+      o.run(1);
+    }
     assert.equal(knifeStyle(), style);
     near.health = 1e6;
     results[style] = [swing(o, BUTTON.FIRE), swing(o, BUTTON.ADS)];
   }
-  for (const r of Object.values(results).flat()) {
+  for (const r of [...results[KNIFE_NEW], ...results[KNIFE_OLD]]) {
     assert.equal(r.hit, HIT_KIND.PLAYER);
     assert.ok(r.moved < 1e-6, 'no lunge');
   }
-  for (const style of ['A', 'B', 'C', KNIFE_OLD]) assert.deepEqual(results[style], results[KNIFE_NEW], `${style}: the same blows as New`);
-  assert.deepEqual(results[KNIFE_NEW].map((r) => [r.ticks, r.dealt]), [[6, [55]], [15, [150]]], 'the timing and damage of the knife');
+  assert.deepEqual(results[KNIFE_NEW], results[KNIFE_OLD], 'the same blows either way');
+  assert.deepEqual(results[KNIFE_NEW].map((r) => [r.ticks, r.dealt]), [[6, [55]], [15, [150]]], 'the knife\'s own timing and damage');
   o.game.dispose();
 });
