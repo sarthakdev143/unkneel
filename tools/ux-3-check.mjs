@@ -2,16 +2,17 @@
 // the accounts on a fresh, temporary DATA_DIR (never port 3000: the live game; never 3100: the owner's
 // preview; never the checkout's data/). Matches are ended and stats credited from here, through the
 // server object this script owns (nothing a client can reach).
-//   npx vite build && node tools/ux-3-check.mjs [--port 3173] [--headless] [--only steady,loadout,recap]
+//   npx vite build && node tools/ux-3-check.mjs [--port 3173] [--headless] [--only steady,loadout,report]
 //     [--shots <dir>] [--video <dir>] [--dist <dir>] [--chrome <chrome.exe>]
 // - steady: a fresh guest is on Steady; a browser that stored Classic before settings version 4 is moved
 //   to Steady once (the record rewritten); a Classic picked after that survives a reload.
 // - loadout: Home's LOADOUT, then the numbers beside the bars of the gun in use (visible, inside the
 //   window), the Longbow hovered with a real mouse (its numbers and the difference in green / red), DETAILS.
-// - recap: a guided first match ended with stats credited: the recap plays on the right (the kills count,
-//   the stats one by one, the honours), the first Debrief's line beside it, and it ends on the scoreboard
-//   (--video records it). A second match: SCOREBOARD clicked on the Debrief's first frame works at once.
-//   A third: a key 1.5 s in skips the recap onto the scoreboard.
+// - report: a guided first match ended with stats credited: the Match report (CONTRACT 9.12) on the right,
+//   SUMMARY coming in (the K / D / A count, the grid cell by cell, the honours) and then standing, complete,
+//   never moving on; the first Debrief's line beside it (--video records it). A second match: SCOREBOARD
+//   clicked on the Debrief's first frame shows the report's SCOREBOARD tab at once. A third: a key 1.5 s in
+//   ends SUMMARY's entrance (one in its first moments does not).
 // Prints PASS / FAIL lines; exits 1 on a failure.
 import { chromium } from 'playwright-core';
 import fs from 'node:fs';
@@ -33,7 +34,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SHOTS = arg('shots', '');
 const VIDEO = arg('video', '');
 const DIST = path.resolve(arg('dist', path.resolve(ROOT, 'dist')));
-const ONLY = new Set(String(arg('only', 'steady,loadout,recap')).split(','));
+const ONLY = new Set(String(arg('only', 'steady,loadout,report')).split(','));
 const HEADED = !process.argv.includes('--headless');
 const executablePath = arg('chrome', process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : undefined);
 const VIEW = { width: 1366, height: 768 };
@@ -121,19 +122,21 @@ async function endMatch(page, stats = {}) {
   for (const p of match.players.values()) p.joinedAt -= 130000;
   match.phaseEndsAt = match.time + 50;
 }
-/** What the Debrief's right side is doing now. */
+/** What the Debrief's right side, the Match report (CONTRACT 9.12), is doing now. */
 const right = (page) => page.evaluate(() => {
   const vis = (s) => {
     const el = document.querySelector(s);
     return !!el && el.offsetParent !== null;
   };
-  const rows = [...document.querySelectorAll('.sh-post__rstat')];
+  const text = (el) => el?.textContent?.trim() || '';
   return {
-    recap: vis('.sh-post__recap'),
-    board: vis('.sh-post__board'),
-    stats: rows.filter((r) => r.classList.contains('is-in')).map((r) => `${r.dataset.key}=${r.querySelector('.sh-post__rn').textContent}`),
-    honours: [...document.querySelectorAll('.sh-post__medal.is-in')].map((m) => m.textContent),
-    boardExpanded: document.querySelector('.sh-post__boardbtn')?.getAttribute('aria-expanded'),
+    report: vis('.sh-post__report') && vis('.sh-rp'),
+    tab: document.querySelector('.sh-rp__tab[aria-selected="true"]')?.dataset.tab || '',
+    board: vis('.sh-rp__board'),
+    playing: !!document.querySelector('.sh-rp.is-playing'),
+    kda: [...document.querySelectorAll('.sh-rp__fig')].map((f) => `${f.dataset.key}=${text(f.querySelector('.sh-rp__big'))}`),
+    stats: [...document.querySelectorAll('.sh-rp__cell.is-in')].map((c) => `${c.dataset.key}=${text(c.querySelector('.sh-rp__val'))}`),
+    honours: [...document.querySelectorAll('.sh-rp__honour.is-in')].map((m) => text(m)),
     focus: document.activeElement?.textContent?.trim() || '',
     ready: (() => {
       const el = document.querySelector('.sh-post__ready');
@@ -260,33 +263,34 @@ try {
     await page.context().close();
   }
 
-  // -------------------------------------------------------------- recap ---
-  if (ONLY.has('recap')) {
-    const page = await openPage('recap');
+  // ------------------------------------------------------------- report ---
+  if (ONLY.has('report')) {
+    const page = await openPage('report');
     await toHome(page);
-    // Match 1, the guided first one: the recap plays out, recorded.
+    // Match 1, the guided first one: SUMMARY comes in, recorded.
     await playToLive(page);
     await sleep(1500);
-    const stop = VIDEO ? await recorder(page, 'recap') : null;
+    const stop = VIDEO ? await recorder(page, 'report') : null;
     await endMatch(page);
     await waitState(page, ['postmatch'], 30000);
     const t0 = Date.now();
     const at = async (ms) => sleep(Math.max(0, ms - (Date.now() - t0)));
     await at(1300);
     const early = await right(page);
-    check('recap: it plays on the right, the kills counting', early.recap && !early.board && early.stats.length >= 1 && /^kills=/.test(early.stats[0]), JSON.stringify(early.stats));
-    await shot(page, 'recap-1s');
+    check('report: on the right, SUMMARY coming in (K / D / A, the grid, the honours)', early.report && early.tab === 'summary' && early.playing && early.kda.length === 3, JSON.stringify({ tab: early.tab, playing: early.playing, kda: early.kda }));
+    await shot(page, 'report-1s');
     await at(3000);
-    await shot(page, 'recap-3s');
-    await at(5900);
+    await shot(page, 'report-3s');
+    await at(4500);
     const full = await right(page);
-    check('recap: the stats one by one, then the honours', full.recap && full.stats.join(',') === 'kills=7,assists=2,headshots=3,bestStreak=5,accuracy=34%' && full.honours.length >= 1 && full.honours[0] === 'MVP', `${full.stats.join(',')} | ${full.honours.join(', ')}`);
-    check('recap: the first Debrief\'s line still reads beside it', full.ready === "You're ready. Matches now include other players.", full.ready);
-    await shot(page, 'recap-6s');
+    const want = ['score=5,000', 'accuracy=34%', 'bestStreak=5'];
+    check('report: SUMMARY stands complete, every number final, then the honours', !full.playing && full.kda[0] === 'kills=7' && full.kda[2] === 'assists=2' && full.stats.length >= 7 && want.every((s) => full.stats.includes(s)) && full.honours[0] === 'MVP', `${full.kda.join(',')} | ${full.stats.join(',')} | ${full.honours.join(', ')}`);
+    check('report: the first Debrief\'s line still reads beside it', full.ready === "You're ready. Matches now include other players.", full.ready);
+    await shot(page, 'report-complete');
     await at(9700);
     const end = await right(page);
-    check('recap: it ends on the scoreboard (SCOREBOARD open), the focus untouched', !end.recap && end.board && end.boardExpanded === 'true' && end.focus === 'Play again', JSON.stringify({ board: end.board, recap: end.recap, focus: end.focus }));
-    await shot(page, 'recap-end-scoreboard');
+    check('report: it never moves on (still SUMMARY, never the scoreboard), the focus untouched', end.report && end.tab === 'summary' && !end.board && end.focus === 'Play again', JSON.stringify({ tab: end.tab, board: end.board, focus: end.focus }));
+    await shot(page, 'report-still');
     await sleep(600);
     const clip = stop ? await stop() : '';
     if (clip) console.log(`      clip: ${clip}`);
@@ -305,13 +309,13 @@ try {
     const clickedMs = Date.now() - shownAt;
     await sleep(150);
     const first = await right(page);
-    check('recap: SCOREBOARD works on the Debrief\'s first frame (the recap ends, the scoreboard opens)', first.board && !first.recap && first.boardExpanded === 'true', `clicked ${clickedMs} ms after the screen showed; ${JSON.stringify({ board: first.board, recap: first.recap })}`);
-    await shot(page, 'recap-frame0-scoreboard');
+    check('report: SCOREBOARD works on the Debrief\'s first frame (the report\'s SCOREBOARD tab)', first.report && first.tab === 'board' && first.board, `clicked ${clickedMs} ms after the screen showed; ${JSON.stringify({ tab: first.tab, board: first.board })}`);
+    await shot(page, 'report-frame0-scoreboard');
     await press(page, '.sh-post__leave');
     await waitState(page, ['menu'], 20000);
     await sleep(800);
 
-    // Match 3: a key 1.5 s in skips it onto the scoreboard.
+    // Match 3: a key 1.5 s in ends SUMMARY's entrance (not one in its first moments).
     await playToLive(page);
     await sleep(1200);
     await endMatch(page, { kills: 4, assists: 0, headshots: 2, bestStreak: 3, shots: 80, hits: 30, score: 1200 });
@@ -321,13 +325,13 @@ try {
     await page.keyboard.press('KeyX');
     await sleep(100);
     const guarded = await right(page);
-    check('recap: a key in its first moments does not skip it (a trigger finger)', guarded.recap && !guarded.board, JSON.stringify({ recap: guarded.recap, board: guarded.board }));
+    check('report: a key in its first moments does not end the entrance (a trigger finger)', guarded.playing && guarded.tab === 'summary', JSON.stringify({ playing: guarded.playing, tab: guarded.tab }));
     await sleep(Math.max(0, 1500 - (Date.now() - s0)));
     await page.keyboard.press('KeyX');
     await sleep(150);
     const skipped = await right(page);
-    check('recap: a fresh key skips it onto the scoreboard', !skipped.recap && skipped.board, JSON.stringify({ recap: skipped.recap, board: skipped.board, stats: skipped.stats.length }));
-    await shot(page, 'recap-skipped');
+    check('report: a fresh key ends it: SUMMARY complete at once, still on SUMMARY', !skipped.playing && skipped.tab === 'summary' && skipped.kda[0] === 'kills=4' && skipped.stats.length >= 7, JSON.stringify({ playing: skipped.playing, tab: skipped.tab, kda: skipped.kda, stats: skipped.stats.length }));
+    await shot(page, 'report-skipped');
     await page.context().close();
   }
 } catch (err) {

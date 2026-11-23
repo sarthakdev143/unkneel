@@ -293,12 +293,19 @@ try {
   check('Debrief: PLAY AGAIN, SCOREBOARD, MAIN MENU', JSON.stringify(debrief.menu) === JSON.stringify(['Play again', 'Scoreboard', 'Main menu']), debrief.menu.join(', '));
   check('Debrief: one filled control', (await fills()) === 1);
   check('Debrief: settled within 3 s, nothing counting down', debrief.phase === 'rest' && !/\bin \d|\d+ ?s\b|Lobby/.test(debrief.text), debrief.phase);
+  // The Match report on the right (CONTRACT 9.12): SCOREBOARD shows its SCOREBOARD tab; it never closes.
+  const boardTab = () => page.evaluate(() => {
+    const el = document.querySelector('.sh-rp__board');
+    const tab = document.querySelector('.sh-rp__tab[aria-selected="true"]')?.dataset.tab;
+    return !!el && el.offsetParent !== null && tab === 'board';
+  });
   await press('.sh-post__boardbtn');
   await sleep(300);
-  check('Debrief: SCOREBOARD in one press', await page.evaluate(() => document.querySelector('.sh-post__board')?.offsetParent !== null));
+  check('Debrief: SCOREBOARD in one press (the report\'s SCOREBOARD tab)', await boardTab());
   await shot('debrief-board');
   await back('.sh-post__boardbtn');
   await sleep(300);
+  check('Debrief: the report never closes (a back leaves it on its tab)', await boardTab());
   const before = await state();
   await sleep(4000);
   check('Debrief: nothing moves the player on (4 s later)', (await state()) === before && before === 'postmatch');

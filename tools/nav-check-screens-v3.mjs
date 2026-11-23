@@ -76,13 +76,20 @@ function driver(page) {
   await d.press('KeyX');
   await sleep(300);
   check('Debrief: a fresh key skips the XP to the end', (await phase()) === 'rest', await phase());
-  // ux-3: past the recap's 0.6 s guard the same key ends the recap onto the scoreboard; B closes it onto
-  // SCOREBOARD, and Up goes back to PLAY AGAIN for the walk below.
-  check('Debrief: the same key ends the recap onto the scoreboard', await d.shown('.sh-post__board'), '');
+  // The Match report (CONTRACT 9.12, 2026-11-23) stands on the right: past its 0.6 s guard the same key
+  // ends SUMMARY's entrance, which simply stands; B closes nothing (the report never goes).
+  const tab = () => page.evaluate(() => document.querySelector('.sh-rp__tab[aria-selected="true"]')?.dataset.tab || 'none');
+  const playing = () => page.evaluate(() => !!document.querySelector('.sh-rp.is-playing'));
+  check('Debrief: the same key ends the report\'s entrance; SUMMARY stands complete', (await d.shown('.sh-rp__summary')) && !(await playing()) && (await tab()) === 'summary', `${await tab()} / playing ${await playing()}`);
   await d.pad('Escape');
-  check('PAD: B closes it onto SCOREBOARD', !(await d.shown('.sh-post__board')) && (await d.active()) === 'Scoreboard', await d.active());
-  await d.pad('ArrowUp');
-  await sleep(500);
+  check('PAD: B closes nothing: the report stays on SUMMARY, the focus on PLAY AGAIN', (await d.shown('.sh-post__report')) && (await tab()) === 'summary' && (await d.active()) === 'Play again', `${await tab()} / ${await d.active()}`);
+  // The report's tabs: the d-pad's Left / Right and the bumpers (PageUp / PageDown), anywhere on the screen.
+  await d.pad('ArrowRight');
+  check('PAD: Right steps the report to WEAPONS, the focus stays put', (await tab()) === 'weapons' && (await d.shown('.sh-rp__weapons')) && (await d.active()) === 'Play again', `${await tab()} / ${await d.active()}`);
+  await d.pad('PageDown');
+  check('PAD: RB steps it to SCOREBOARD', (await tab()) === 'board' && (await d.shown('.sh-rp__board')), await tab());
+  await d.pad('PageDown');
+  check('PAD: RB again goes round to SUMMARY', (await tab()) === 'summary', await tab());
   const walk = [];
   for (let i = 0; i < 3; i++) {
     await d.pad('ArrowDown');
@@ -92,17 +99,20 @@ function driver(page) {
   await d.press('ArrowUp');
   check('Post-match: Up walks back', (await d.active()) === 'Scoreboard', await d.active());
   await d.press('Enter');
-  check('Post-match: Enter on SCOREBOARD opens the final scoreboard', await d.shown('.sh-post__board'), '');
+  check('Post-match: Enter on SCOREBOARD shows the report\'s SCOREBOARD tab', (await tab()) === 'board' && (await d.shown('.sh-rp__board')), await tab());
   await d.press('ArrowUp');
-  check('Post-match: the board stays open while the focus walks', (await d.shown('.sh-post__board')) && (await d.active()) === 'Play again', await d.active());
+  check('Post-match: the tab stays while the focus walks', (await tab()) === 'board' && (await d.active()) === 'Play again', `${await tab()} / ${await d.active()}`);
   await d.pad('Escape');
-  check('PAD: B closes the board onto SCOREBOARD', !(await d.shown('.sh-post__board')) && (await d.active()) === 'Scoreboard', await d.active());
+  check('PAD: B leaves the report on its tab', (await tab()) === 'board' && (await d.shown('.sh-rp__board')) && (await d.active()) === 'Play again', `${await tab()} / ${await d.active()}`);
   await d.press('ArrowUp');
   await d.press('ArrowUp');
   await d.press('ArrowUp');
   check('Post-match: Up from PLAY AGAIN reaches the XP bar', (await d.active()) === 'XP', await d.active());
   await d.padA();
   check('PAD: A on the XP bar opens the breakdown on the right', await d.shown('.sh-post__breakdown'), '');
+  await d.pad('ArrowRight');
+  await d.pad('PageDown');
+  check('PAD: under the open breakdown the d-pad and bumpers leave the report\'s tab alone', (await tab()) === 'board', await tab());
   await d.press('Escape');
   check('Post-match: Esc closes the breakdown onto the bar', !(await d.shown('.sh-post__breakdown')) && (await d.active()) === 'XP', await d.active());
   const tabs = [];
@@ -289,9 +299,10 @@ for (const [w, h] of [
   check(`${tag} post-match: the walk keeps the focused line in view`, ['Main menu', 'Leave room'].includes(await pd.active()) && (await inView(pm)), await pd.active());
   await pd.press('ArrowUp');
   await pd.press('Enter');
-  check(`${tag} post-match: the scoreboard opened from the menu comes into view`, await inView(pm, '.sh-post__board'), '');
-  await pd.pad('Escape');
-  check(`${tag} post-match: B brings SCOREBOARD back into view`, (await pd.active()) === 'Scoreboard' && (await inView(pm)), await pd.active());
+  const pmTab = await pm.evaluate(() => document.querySelector('.sh-rp__tab[aria-selected="true"]')?.dataset.tab || 'none');
+  check(`${tag} post-match: SCOREBOARD from the menu brings the report's SCOREBOARD tab into view`, pmTab === 'board' && (await inView(pm, '.sh-rp__board')), pmTab);
+  await pd.press('ArrowUp');
+  check(`${tag} post-match: Up brings the focus back into view`, ['Play again', 'Back to room'].includes(await pd.active()) && (await inView(pm)), await pd.active());
   await pm.close();
 
   const pb = await browser.newPage({ viewport: { width: w, height: h } });
