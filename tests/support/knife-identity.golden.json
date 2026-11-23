@@ -1,6 +1,6 @@
 {
  "main": "2120635",
- "buildId": "1.0.0+dccf8b02",
+ "buildId": "1.0.0+7ea08345",
  "melee": {
   "id": "knife",
   "name": "Combat Knife",
@@ -22,9 +22,9 @@
    "damage": 55,
    "reach": 2,
    "halfAngle": 0.5585053606381855,
-   "cooldown": 0.5,
-   "swingTime": 0.38,
-   "strikeDelay": 0.1
+   "cooldown": 0.6,
+   "swingTime": 0.48,
+   "strikeDelay": 0.2
   },
   "stab": {
    "damage": 150,
@@ -39,10 +39,10 @@
  "digest": {
   "sent": "04f7a3bab7258316de16599665a3d3b6783939817c7f79e8d64070f3f36183aa",
   "aim": "357e0d76b6e8df9f5a9509cc18cb029e538a94304f58ba067a8a348532411d58",
-  "pred": "5fa12733e8c079d1545d53efb72027fba9d99f84782e621e522fb74385468dd1",
-  "server": "32793985ef719d3a048cb153142f84c3473e01681f90ec8d29f89854f5a328ca",
-  "serverEvents": "8386adc35eb07f5a48ab499cbb0ec7b1dabde86e7128b851f37e8d8a1a51844e",
-  "local": "cc0d8ff0c208d7c75eecac602e3c3a7cf7e774f3d3072118039481305fa6d4ba",
+  "pred": "43445dd6c3f860787cb657c5cbb16d86f25445ab4f589046367a875bcfeac560",
+  "server": "46b8733e236e5c295302427a8652cac06c3eae0ddb37fb0f5f464de3648f3cb4",
+  "serverEvents": "1c5da2f61925d3631855bc9dfdd0eb8d16ef95edbdb0db43e19a8fe431556901",
+  "local": "b0d6715e9618cdb2c44075d5510d1a43db70f1665cf096639cdaab3bc85b424d",
   "cam": "d784760dce6c232252bce2a8fe7598c9c11cd1a8a528781ef57b42bdf4f3c050"
  },
  "chunks": {
@@ -81,38 +81,38 @@
    "cbe3728af721dc0c"
   ],
   "pred": [
-   "1020a7702a26cce6",
-   "12051eb998fb0fdf",
-   "2ae202d81b49fbcf",
-   "01691591cbde796e",
-   "437505e283033f84",
+   "fc47f86ec9c31c6e",
+   "2c52760bbae33ec5",
+   "e39698dce1f9dd9c",
+   "e2ffcdd7226ab4b1",
+   "6dd05c604dd46c1d",
    "21e875408791b366",
    "fbd803dfca5d68b5",
    "83ececc95522cca4",
-   "afd0aac9e553c739",
-   "bf6734004a888446",
+   "d0349163d78cc199",
+   "8133b25d5a433b1e",
    "ca493a389f4d0aca",
    "0265d3bfa3b20abf",
-   "b016d87346ba0e93",
-   "a54f132b6e084275",
+   "6016b5fff55b2f0c",
+   "68fa0471c96c7dcc",
    "e04026d9c4ad2b25",
    "e4215878abf41eb0"
   ],
   "server": [
-   "8a1f48b7c541ad13",
-   "a6c3d10dc5e0d640",
-   "4da352374df8274d",
-   "9bc4dc45c1944d48",
-   "1924bf820d1d3fb9",
+   "c145efefe3ed0837",
+   "ae9295deb268801d",
+   "eb8aa1a54a1a8015",
+   "e5dc2af254780da0",
+   "201202c235571460",
    "d5bf566af2dc43af",
    "f0c2aa3547880462",
    "b435a433d446e41c",
-   "1f0fc8e065c76d08",
-   "786c2b67471075ac",
+   "58eb6b87d472a794",
+   "ada34accca9f773d",
    "facec07814633006",
    "6224a01540bffa40",
-   "b47dcf0f0a93a3c1",
-   "382dba1e11e6fbcf",
+   "95be08266eca962d",
+   "6c65815738fc24c0",
    "4f4f6401bb24fe96",
    "2052a97341a42977"
   ],
@@ -148,7 +148,7 @@
    "victim": 0,
    "kill": false,
    "kind": 1,
-   "tick": 150
+   "tick": 156
   },
   {
    "type": "melee",
@@ -161,7 +161,7 @@
    "victim": 0,
    "kill": false,
    "kind": 1,
-   "tick": 183
+   "tick": 191
   },
   {
    "type": "melee",
@@ -174,46 +174,46 @@
    "victim": 0,
    "kill": false,
    "kind": 1,
-   "tick": 217
+   "tick": 228
   },
   {
    "type": "melee",
    "id": 1,
    "hit": 0,
-   "x": -18.50125328916006,
+   "x": -18.5038184783379,
    "y": 1.62,
-   "z": -14.42920744455439,
+   "z": -14.376471328936187,
    "surface": -1,
    "victim": 0,
    "kill": false,
    "kind": 1,
-   "tick": 261
+   "tick": 267
   },
   {
    "type": "melee",
    "id": 1,
    "hit": 0,
-   "x": -18.530967487389322,
+   "x": -18.55423040887501,
    "y": 1.62,
-   "z": -14.149413399739688,
+   "z": -14.037419522403628,
    "surface": -1,
    "victim": 0,
    "kill": false,
    "kind": 1,
-   "tick": 291
+   "tick": 303
   },
   {
    "type": "melee",
    "id": 1,
    "hit": 0,
-   "x": -18.5996526004319,
+   "x": -18.661798100304296,
    "y": 1.62,
-   "z": -13.876558133460094,
+   "z": -13.711955727160523,
    "surface": -1,
    "victim": 0,
    "kill": false,
    "kind": 1,
-   "tick": 321
+   "tick": 339
   },
   {
    "type": "melee",
@@ -252,7 +252,7 @@
    "victim": 2,
    "kill": false,
    "kind": 1,
-   "tick": 549
+   "tick": 555
   },
   {
    "type": "hit",
@@ -269,7 +269,7 @@
    "sx": -20.5,
    "sy": 1.62,
    "sz": -14.5,
-   "tick": 549
+   "tick": 555
   },
   {
    "type": "melee",
@@ -282,7 +282,7 @@
    "victim": 2,
    "kill": true,
    "kind": 1,
-   "tick": 589
+   "tick": 595
   },
   {
    "type": "hit",
@@ -299,7 +299,7 @@
    "sx": -20.5,
    "sy": 1.62,
    "sz": -14.5,
-   "tick": 589
+   "tick": 595
   },
   {
    "type": "kill",
@@ -318,7 +318,7 @@
    "z": -14.110917153821555,
    "dx": 0.9459763250244281,
    "dz": 0.3242357051487044,
-   "tick": 589
+   "tick": 595
   },
   {
    "type": "melee",
@@ -380,7 +380,7 @@
    "victim": 4,
    "kill": true,
    "kind": 1,
-   "tick": 788
+   "tick": 794
   },
   {
    "type": "hit",
@@ -397,7 +397,7 @@
    "sx": -20.5,
    "sy": 1.62,
    "sz": -14.5,
-   "tick": 788
+   "tick": 794
   },
   {
    "type": "kill",
@@ -416,15 +416,15 @@
    "z": -14.110917153821555,
    "dx": 0.9459763250244281,
    "dz": 0.3242357051487044,
-   "tick": 788
+   "tick": 794
   },
   {
    "type": "streak",
    "id": 1,
    "count": 3,
    "team": 1,
-   "sweepUntil": 128133,
-   "tick": 788
+   "sweepUntil": 128233,
+   "tick": 794
   },
   {
    "type": "melee",

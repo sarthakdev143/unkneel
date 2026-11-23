@@ -149,8 +149,8 @@ test('reconcile: a stab remembered during a slash cooldown replays from the serv
   const out = createSimOut();
   const truth = [];
   const starts = [];
-  // The knife comes up, a slash on cmd 91, the stab pressed 0.2 s (12 cmds) later, FIRE let go.
-  const buttonsAt = (i) => (i === 90 ? BUTTON.FIRE : i === 102 ? BUTTON.ADS : i % 50 < 20 ? BUTTON.FORWARD : 0);
+  // The knife comes up, a slash on cmd 91, the stab pressed 0.3 s (18 cmds) later, after its strike, FIRE let go.
+  const buttonsAt = (i) => (i === 90 ? BUTTON.FIRE : i === 108 ? BUTTON.ADS : i % 50 < 20 ? BUTTON.FORWARD : 0);
   const N = 220;
   for (let i = 0; i < N; i++) {
     const cmd = pred.step(world, -Math.PI / 2 + i * 0.002, 0.05, 1000 + i, buttonsAt(i), KNIFE_SLOT, true);

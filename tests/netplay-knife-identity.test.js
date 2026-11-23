@@ -16,6 +16,9 @@
 //   KNIFE_GOLDEN=write node --test tests/netplay-knife-identity.test.js
 // Rewrite it only when the shared sim, the protocol or the server legitimately change: then the
 // knife's identity has to be shown again against the new main.
+// Rewritten 2026-11-24 for the slash's new timing (MELEE.slash: strike 0.2 s, swing 0.48, cooldown
+// 0.6; it was 0.1 / 0.38 / 0.5): every stream is that code's but the drawn camera's, which stays
+// main's before the feel pass (what the feel pass is held to differ from).
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
