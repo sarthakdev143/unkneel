@@ -50,7 +50,8 @@ and the v3 SDK script itself:
 - No Google sign-in, no Buy Me a Coffee link, no Profile Invite page, no off-platform invite link, no
   leave-page prompt, no game-requested fullscreen.
 - Local QA: `npx vite build && node tools/portal-qa.mjs` runs the build in a CrazyGames-like frame
-  (a cross-origin iframe) against a mock SDK that throttles as the real one does.
+  (a cross-origin 907×510 iframe) against a mock SDK that throttles as the real one does; `--sdk real`
+  runs CrazyGames' own script (v3.8.0, `local` environment), which took every call without complaint.
 
 ### Known CrazyGames gaps
 
@@ -64,9 +65,20 @@ and the v3 SDK script itself:
   cut. The Data module is not used.
 - **Ads.** Basic Launch has none (the SDK disables them). The only ad request is the existing midgame
   break on a public summary's PLAY AGAIN; no rewarded ads, no `happytime`.
+- **Time to gameplay** (QA ≤ 20 s for externally hosted games; CrazyGames times it to the first
+  `gameplayStart`): `tools/portal-qa.mjs` measured 21.6–22.5 s on the owner's laptop (Home at ~5.5 s;
+  PLAY to live ~15 s, of which ~9.5 s is the match load and 5 s the pre-round countdown, during which
+  the server zeroes movement, so it is not gameplay). A Quick Play that lands in a running match skips
+  the countdown. Options for the owner: a shorter pre-round for a fresh Quick Play room, a faster
+  match load.
+- **Layout in CrazyGames' frame** (desktop, not fullscreen: 907×510, 1216×684, 1077×606, 821×462): at
+  907×510 the lobby's team lists start below the bottom edge (only their heads show), and the middle
+  of the PLAY slab is the RISE · NEW MODE button. Home, the HUD and the Debrief fit.
 - **Not verified on CrazyGames itself** (only their QA tool can say): the frame's `allow` and
-  `sandbox` attributes (pointer lock, clipboard), whether the WebSocket to the tunnel is reachable
-  from every player's network, time to gameplay on their QA machines, and a 4 GB Chromebook.
+  `sandbox` attributes (pointer lock, clipboard; pointer lock, keyboard focus and movement all work in
+  the harness's cross-origin frame), whether the WebSocket to the tunnel is reachable from every
+  player's network, time to gameplay on their QA machines, and a 4 GB Chromebook (`auto` quality
+  starts integrated and unknown GPUs on low).
 
 ## Poki
 
