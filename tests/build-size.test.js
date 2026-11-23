@@ -265,6 +265,19 @@ test('Training\'s code is lazy: the offline authority and its knife lab are in t
   assert.doesNotMatch(html, /href="[^"]*\/(?:offline|knifeLab)-[\w-]+\.js"/, 'index.html preloads neither');
 });
 
+test('the knife\'s choreography is lazy: the New knife (view/knifeArc.js) and the Old one (knifeOld.js), chunks the viewmodel import()s after boot', async () => {
+  const chunk = (files, name) => files.some((f) => new RegExp(`[\\\\/]${name}-[\\w-]+\\.js$`).test(f));
+  const first = await reachable(DIST, { firstLoad: true });
+  const all = await initialAssets();
+  for (const name of ['knifeArc', 'knifeOld']) {
+    assert.equal(chunk(first, name), false, `${name}: not in the first load`);
+    assert.equal(chunk(all, name), true, `${name}: a chunk of its own, in the total`);
+  }
+  assert.equal(chunk(all, 'actions'), false, 'neither knife splits anything of the rig out of it');
+  const html = await readFile(join(DIST, 'index.html'), 'utf8');
+  assert.doesNotMatch(html, /href="[^"]*\/(?:knifeArc|knifeOld)-[\w-]+\.js"/, 'index.html preloads neither');
+});
+
 test('CrazyGames\' features are lazy: the game subsystem import()s them on a CrazyGames page only (CONTRACT 9.14)', async () => {
   // platform/crazygames.js with its word filter: a chunk of its own, in the total, never in the first load.
   const chunk = (files) => files.some((f) => /[\\/]crazygames-[\w-]+\.js$/.test(f));

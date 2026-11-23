@@ -1,73 +1,73 @@
-// Hit-stop: when a knife strike lands (CONTRACT 9.8), the first-person view holds the drawn swing
-// at its contact pose for a beat, the blade quivering in the target, then catches up with the
-// swing so that it is back on the sim's own clock when the swing ends. The beat is the blow's
-// weight: the slash shortest, the stab longest, every one 30-60 ms. The hold is a lag on the swing
-// clock the rig draws: the sim and every timer it owns run on untouched, and nothing else (the
-// world, the camera, the HUD) waits. Pure: no allocation, no clock of its own.
+// The New knife's hit-stop (CONTRACT 9.8): no freeze and no snap. When a strike lands, the drawn
+// swing's clock slows from full speed to a crawl (1 - dip) over `ease` seconds, crawls for `hold`,
+// and speeds up again over `out`, every change on a smootherstep (the clock's rate is continuous and
+// so is its change); then it runs a little fast, on a smootherstep too, until it is back on the sim's
+// own clock at the swing's end. The blade bites and drags through the target instead of stopping
+// dead and jumping on, and nothing quivers. The lag is on the clock the rig draws only: the sim and
+// every timer it owns run on untouched, and nothing else waits. Pure: no allocation, no clock of its
+// own. (The Old knife's hold and quiver are knifeOld.js's.)
 
 import { MELEE_KIND } from '../../../shared/constants.js';
-import { clamp01 } from './mathx.js';
-
-/** Milliseconds each attack holds when it lands: the slash, the quick melee, the stab. */
-export const HIT_STOP_MS = Object.freeze({ [MELEE_KIND.SLASH]: 40, [MELEE_KIND.QUICK]: 50, [MELEE_KIND.STAB]: 60 });
-/** Seconds of hold for an attack kind (anything unknown holds as the slash). */
-export function hitStopFor(kind) {
-  return (HIT_STOP_MS[kind] ?? HIT_STOP_MS[MELEE_KIND.SLASH]) / 1000;
+/** The New knife's hit-stop per attack: how far the clock dips (0..1) and the seconds it takes to slow, crawl and speed up again. */
+export const SOFT_STOP = Object.freeze({
+  [MELEE_KIND.SLASH]: Object.freeze({ dip: 0.88, ease: 0.03, hold: 0.008, out: 0.05 }),
+  [MELEE_KIND.QUICK]: Object.freeze({ dip: 0.88, ease: 0.03, hold: 0.012, out: 0.055 }),
+  [MELEE_KIND.STAB]: Object.freeze({ dip: 0.9, ease: 0.032, hold: 0.016, out: 0.06 }),
+});
+/** Seconds the drawn swing falls behind through a soft stop: what an instant freeze of that length would cost. */
+export function softStopSeconds(kind) {
+  const c = SOFT_STOP[kind] ?? SOFT_STOP[MELEE_KIND.SLASH];
+  return c.dip * (c.ease / 2 + c.hold + c.out / 2);
 }
-/** A hold needs this much of the swing left after it to catch up without a lurch. */
-const CATCH_UP_MIN = 0.06;
-/** The quiver of the blade in the target: cycles a second. */
-const BITE_HZ = 34;
+/** The integral of smootherstep over 0..u (u in 0..1). */
+const smootherArea = (u) => u * u * u * u * (u * (u - 3) + 2.5);
+const smootherOf = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * u * (u * (u * 6 - 15) + 10));
+/** The catch-up must have at least this much of the swing left after the slowing. */
+const SOFT_CATCH_UP_MIN = 0.08;
 
-export function createHitStop() {
-  /** Swing time (seconds into the swing) at which the hold begins; -1: none this swing. */
+export function createSoftStop() {
   let start = -1;
-  let hold = 0;
   let used = false;
-
+  let c = SOFT_STOP[MELEE_KIND.SLASH];
+  let span = 0;
+  let behind = 0;
+  /** Seconds behind at `x` seconds into the slowing (0..span). */
+  function dipLag(x) {
+    if (x <= c.ease) return c.dip * c.ease * smootherArea(x / c.ease);
+    if (x <= c.ease + c.hold) return c.dip * (c.ease / 2 + (x - c.ease));
+    const u = Math.min(1, (x - c.ease - c.hold) / c.out);
+    return c.dip * (c.ease / 2 + c.hold + c.out * (u - smootherArea(u)));
+  }
   return {
     /**
-     * A hit while the swing shows `t` seconds of `end` (its swingTime). The hold begins where the
-     * blade makes contact (`at`, the attack's strikeDelay) if it has not got there yet (a frame
-     * drawn a little before the strike tick carries on to it first), else where it is. Holds once
-     * per swing (a second confirmation of the same strike adds nothing); a confirmation too late
-     * to hold and still catch up by `end` is dropped.
-     * @param {number} t @param {number} end @param {number} [seconds] the hold (hitStopFor) @param {number} [at] the contact
-     * @returns {boolean} the hold was taken
+     * A hit while the swing shows `t` seconds of `end` (its swingTime): the slowing begins at the
+     * contact `at` if the drawn swing has not reached it, else where it is. Once per swing; a hit
+     * too late to slow and still catch up by `end` is dropped.
+     * @returns {boolean} the slowing was taken
      */
-    trigger(t, end, seconds = hitStopFor(MELEE_KIND.SLASH), at = 0) {
+    trigger(t, end, kind, at = 0) {
       if (used || !(t >= 0)) return false;
+      const cfg = SOFT_STOP[kind] ?? SOFT_STOP[MELEE_KIND.SLASH];
       const from = Math.max(t, at);
-      if (end - from < seconds + CATCH_UP_MIN) return false;
+      const w = cfg.ease + cfg.hold + cfg.out;
+      if (end - from < w + SOFT_CATCH_UP_MIN) return false;
+      c = cfg;
+      span = w;
+      behind = softStopSeconds(kind);
       start = from;
-      hold = seconds;
       used = true;
       return true;
     },
-    /** A new swing: its strike may hold again. */
     reset() {
       start = -1;
       used = false;
     },
-    /**
-     * Seconds the drawn swing is behind the sim's at swing time `t`: 0 until the contact, then it
-     * grows 1:1 through the hold (the drawn swing stands still), then shrinks to 0 at `end`.
-     */
+    /** Seconds the drawn swing is behind the sim's at swing time `t`: a smooth rise through the slowing, a smooth fall to 0 at `end`. */
     lag(t, end) {
       if (start < 0 || !(t > start)) return 0;
-      const held = t - start;
-      if (held <= hold) return held;
-      return hold * clamp01((end - t) / (end - start - hold));
-    },
-    /**
-     * The blade's quiver in the target at swing time `t` (the sim's): -1..1 through the hold,
-     * dying away with it, 0 outside it.
-     */
-    bite(t) {
-      if (start < 0 || !(t > start)) return 0;
-      const held = t - start;
-      if (held >= hold) return 0;
-      return Math.sin(2 * Math.PI * BITE_HZ * held) * (1 - held / hold);
+      const x = t - start;
+      if (x <= span) return dipLag(x);
+      return behind * (1 - smootherOf((x - span) / Math.max(1e-6, end - start - span)));
     },
   };
 }

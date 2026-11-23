@@ -5,11 +5,11 @@
 // as the authoritative events a server would send and goes through
 // serverEvents.js, so every other module sees exactly what it sees online.
 //
-// Training (Home's tile, practiceUrl) is also the knife lab (CONTRACT 9.3 "Knife variants"): when the
+// Training (Home's tile, practiceUrl) is also the knife lab (CONTRACT 9.3 "Knife style"): when the
 // match starts this authority imports knifeLab.js (a chunk of its own, never downloaded online),
-// which cycles the knife variant on K, lunges the local player for a variant that lunges and gives a
-// variant's front damage; with `&knife` its targets stand close in front of the spawn (one walking
-// slowly to and fro), put down here like any dummy.
+// which flips the knife's animation between New and Old on K (display only: the knife hits here
+// by the server's rules either way); with `&knife` its targets stand close in front of the spawn
+// (one walking slowly to and fro), put down here like any dummy.
 
 import {
   DT, PHASE, TEAM, PFLAG, ZONE, HIT_KIND, RAY, MEDAL, SCORE, MAX_PLAYERS, HEALTH_MAX, REGEN_DELAY, REGEN_RATE, RESPAWN_DELAY, RESPAWN_HOLD_MAX,
@@ -101,7 +101,7 @@ export function createOfflineAuthority(g) {
     started = true;
     const mapId = ctx.params.map || defaultMapId();
     const mapDef = await loadMap(mapId);
-    // Training's knife lab: its own chunk, fetched now (K, the variants, the lunge, the targets).
+    // Training's knife lab: its own chunk, fetched now (K: the knife's New / Old animation, the targets).
     const lab = await import('./knifeLab.js');
     if (!disposed) knifeLab = lab.createKnifeLab(typeof window !== 'undefined' ? window : null);
     const own = mapDef.spawns.alpha[0] || mapDef.spawns.ffa[0];
@@ -320,8 +320,7 @@ export function createOfflineAuthority(g) {
     const best = k >= 0 ? knifeTargets[k] : null;
     knifeTargets.fill(null, 0, n);
     if (best) {
-      // The knife's own rule (meleeDamage), or a Training variant's front damage (knifeLab.js).
-      const amount = knifeLab ? knifeLab.damage(kind, s.x, s.z, best.x, best.z, best.yaw) : meleeDamage(kind, s.x, s.z, best.x, best.z, best.yaw);
+      const amount = meleeDamage(kind, s.x, s.z, best.x, best.z, best.yaw);
       emit({ type: 'melee', id: LOCAL_ID, hit: HIT_KIND.PLAYER, x: knife.x, y: knife.y, z: knife.z, surface: -1, victim: best.id, kill: best.health - amount <= 0, kind });
       damageDummy(best, amount, 'knife', ZONE.TORSO, knife.x, knife.y, knife.z, ex, ey, ez);
     } else if (ctx.world.raycast(ex, ey, ez, ax, ay, az, reach, RAY.BULLET, ray)) {
@@ -438,8 +437,6 @@ export function createOfflineAuthority(g) {
     if (pitPending) placePit(world);
     if (s.alive) {
       if (out.fired) resolveShot(out.shot, clip);
-      // A Training variant's lunge moves before the strike's own tick, so the strike (and its guess) meets the body from where it ends.
-      if (knifeLab) knifeLab.beforeStrike(out, s, world, dummies);
       if (out.meleeStrike) resolveMelee();
       if (out.thrown) {
         const a = out.throwAction;
@@ -520,7 +517,7 @@ export function createOfflineAuthority(g) {
       g.local.setAngles(s.yaw, 0);
     },
     getDummy: (id) => dummies.find((d) => d.id === id) || null,
-    /** Training's knife variants (K), once loaded: for tests and the dev tools. */
+    /** Training's knife lab (K: the knife's New / Old animation), once loaded: for tests and the dev tools. */
     get knifeLab() {
       return knifeLab;
     },

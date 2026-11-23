@@ -11,8 +11,6 @@ import { createShotEvent } from '../shared/simEvents.js';
 import { createBank } from '../client/src/audio/bank.js';
 import { createPlayer, GROUP } from '../client/src/audio/player.js';
 import { createWiring, KILL_STEPS, CONFIRM_DELAY, HEAD_KILL_DELAY, OUTCOME_STING_DELAY, KNIFE_FLESH_GAIN, KNIFE_KILL_GAIN } from '../client/src/audio/wiring.js';
-import { setKnifeVariant } from '../shared/knifeVariants.js';
-import { KNIFE_VARIANTS } from '../client/src/game/knifeLab.js';
 import { createVitals, DOWNED_BEAT } from '../client/src/audio/vitals.js';
 import { createAudio } from '../client/src/audio/index.js';
 import {
@@ -899,7 +897,7 @@ test('ctx.audio keeps its public surface without Web Audio and never throws', ()
   audio.dispose();
 });
 
-test("wiring: the local knife's body hit and kill are feedback, as loud as the confirms that come with them; a Training variant lays its thump under", () => {
+test("wiring: the local knife's body hit and kill are feedback, as loud as the confirms that come with them", () => {
   // Measured as played (2026-11-22, LUFS momentary): knife:flesh -32 and knife:kill -34 as mech sounds on
   // the world bus, under the hit marker (-22) and the kill (-19) of the same blow and under every gun.
   // Now at these gains, on their own bus (foley: the Effects volume): -24 and -22.
@@ -923,7 +921,7 @@ test("wiring: the local knife's body hit and kill are feedback, as loud as the c
   assert.deepEqual(a.map((x) => idOf(w.bank, x)), ['knife:flesh', 'knife:kill']);
   assert.deepEqual(a.map((x) => x.bus), ['foley', 'foley'], 'their own bus: the Effects volume governs them');
   assert.ok(Math.abs(a[0].gain - KNIFE_FLESH_GAIN * mech) < 1e-9 && Math.abs(a[1].gain - KNIFE_KILL_GAIN * mech) < 1e-9);
-  assert.equal(a[0].rate, 1, "A: the knife's own sound");
+  assert.equal(a[0].rate, 1, "the knife's own sound");
   // Another player's blade in a body: positional, at the category's own gain.
   const k = w.graph.started.length;
   w.events.emit(EV.MELEE, { playerId: 4, local: false, hit: HIT_KIND.PLAYER, x: 3, y: 1.5, z: -4, surface: '', victimId: 1, kill: false, kind: MELEE_KIND.SLASH });
@@ -934,31 +932,6 @@ test("wiring: the local knife's body hit and kill are feedback, as loud as the c
   const remote = since(k).find((x) => idOf(w.bank, x) === 'knife:flesh');
   assert.equal(remote.bus, 'foley');
   assert.ok(remote.spatial, 'where it struck');
-  try {
-    setKnifeVariant(KNIFE_VARIANTS[1]);
-    const b = strike();
-    assert.deepEqual(b.map((x) => idOf(w.bank, x)), ['knife:flesh', 'hit:kill', 'knife:kill'], 'B: a low thump under the hit');
-    const feel = KNIFE_VARIANTS[1].feel.slash;
-    assert.ok(Math.abs(b[0].rate - feel.fleshRate) < 1e-9 && Math.abs(b[1].rate - feel.thumpRate) < 1e-9);
-    setKnifeVariant(KNIFE_VARIANTS[2]);
-    const c = strike(MELEE_KIND.STAB);
-    assert.equal(idOf(w.bank, c[1]), 'hit:kill', "C's stab: the deep one");
-    assert.ok(c[1].rate < b[1].rate && c[0].rate < b[0].rate, 'deeper than B');
-    // C's stab winds up longer: its thrust is held to meet its own strike.
-    const lead = KNIFE_VARIANTS[2].attacks.stab.strikeDelay - KNIFE_STAB_THRUST;
-    const n = w.graph.started.length;
-    const t0 = w.graph.ac.currentTime;
-    const wall0 = w.clock.wall;
-    w.events.emit(EV.LOCAL_MELEE, { stage: 'start', kind: MELEE_KIND.STAB, hit: HIT_KIND.NONE, surface: '' });
-    w.graph.ac.currentTime = t0 + lead - 0.03;
-    w.clock.wall = wall0 + lead - 0.03;
-    w.player.update();
-    const thrust = since(n).find((x) => idOf(w.bank, x) === 'knife:stab');
-    assert.ok(thrust, 'the stab sounds');
-    assert.ok(Math.abs(thrust.when - (t0 + lead)) < 1e-9, "held to C's strike (0.36 s), not the knife's (0.24)");
-  } finally {
-    setKnifeVariant(null);
-  }
 });
 
 test('RISE: a Rise match loads its sounds; a drop thuds, the local rise plays the rise stinger and opens the world', async () => {

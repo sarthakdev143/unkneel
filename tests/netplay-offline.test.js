@@ -16,6 +16,7 @@ import { SCOPE_IN_FROM } from '../shared/scope.js';
 import { loadMap } from '../shared/maps/index.js';
 import { createWorld, createRayHit } from '../shared/sim/world.js';
 import { simStatus } from '../shared/simStatus.js';
+import { setKnifeStyle, KNIFE_OLD, KNIFE_NEW } from '../client/src/core/knifeStyle.js';
 
 const sim = simStatus();
 const needSim = sim.all ? false : `shared/sim placeholder: ${sim.placeholders.join(', ')}`;
@@ -395,8 +396,9 @@ test('offline: FIRE held with the knife slashes again each time the cooldown end
   assert.equal(h.errors.length, 0);
 });
 
-test('offline: a knife hit kicks the camera toward the slash; a miss only nudges it', { skip: needSim }, async () => {
+test('offline, the Old knife (Training K): a knife hit kicks the camera toward the slash; a miss only nudges it', { skip: needSim }, async () => {
   const o = await offline();
+  setKnifeStyle(KNIFE_OLD);
   const { game, h } = o;
   const enemy = game.getRemotePlayers().find((d) => d.enemy);
   o.run(40);
@@ -433,6 +435,42 @@ test('offline: a knife hit kicks the camera toward the slash; a miss only nudges
   assert.equal(miss.hit, HIT_KIND.NONE, 'nothing in reach');
   // A miss: only the swing's nudge, mostly roll (a hair of yaw with the blade, no pitch).
   assert.ok(Math.abs(miss.pitch) < 0.05 && miss.yaw > 0.1 && miss.yaw < 0.25, `a miss only nudges the view (${miss.pitch.toFixed(3)}, ${miss.yaw.toFixed(3)})`);
+  assert.equal(h.errors.length, 0);
+  setKnifeStyle(KNIFE_NEW);
+});
+
+test('offline, the New knife: a hit kicks nothing; a slash only turns the head a little with its arc, hit or miss, never in pitch', { skip: needSim }, async () => {
+  const o = await offline();
+  const { game, h } = o;
+  const enemy = game.getRemotePlayers().find((d) => d.enemy);
+  o.run(40);
+  h.input.slot = KNIFE_SLOT;
+  o.run(40);
+  const turnOf = (button) => {
+    o.run(1, button);
+    let pitch = 0;
+    let yaw = 0;
+    for (let i = 0; i < 30; i++) {
+      o.run(1);
+      const cam = o.exec('game.cam');
+      const v = game.getLocalView();
+      pitch = Math.max(pitch, Math.abs(((cam.pitch - v.pitch) * 180) / Math.PI));
+      const y = ((cam.yaw - v.yaw) * 180) / Math.PI;
+      if (Math.abs(y) > Math.abs(yaw)) yaw = y;
+    }
+    o.run(40);
+    return { pitch, yaw, hit: h.last(EV.MELEE).hit };
+  };
+  o.face(enemy, 1.2);
+  const slash = turnOf(BUTTON.FIRE);
+  assert.equal(slash.hit, HIT_KIND.PLAYER);
+  assert.ok(slash.pitch < 0.01, `no pitch on a hit (${slash.pitch.toFixed(3)} deg)`);
+  assert.ok(slash.yaw > 0.04 && slash.yaw < 0.12, `a hair of yaw with the arc, ${slash.yaw.toFixed(3)} deg`);
+  game.teleport(OPEN.x, OPEN.y, OPEN.z, 0, 1.0);
+  o.run(60);
+  const miss = turnOf(BUTTON.FIRE);
+  assert.equal(miss.hit, HIT_KIND.NONE, 'nothing in reach');
+  assert.ok(miss.pitch < 0.01 && Math.abs(miss.yaw - slash.yaw) < 0.005, `a miss turns the head as a hit does (${miss.yaw.toFixed(3)})`);
   assert.equal(h.errors.length, 0);
 });
 

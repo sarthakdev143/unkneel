@@ -124,7 +124,7 @@ export function cleanRoomCode(raw) {
 /**
  * The practice range: this page as an offline session (no server, the client is its own
  * authority) on the test range, with practice targets that strafe, and the knife lab's targets close in
- * front of the spawn (CONTRACT 9.3 "Knife variants": K cycles the knife there).
+ * front of the spawn (CONTRACT 9.3 "Knife style": K flips the knife's animation there, New / Old).
  * @param {string} pathname location.pathname
  */
 export function practiceUrl(pathname) {

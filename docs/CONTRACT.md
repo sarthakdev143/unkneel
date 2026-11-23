@@ -1550,7 +1550,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} dummies        0 when absent
  * @property {boolean} moving       offline: the enemy dummies strafe about their spot (practice)
  * @property {boolean} hostile      offline: every dummy is an enemy (the Practice range), not alternating teams
- * @property {boolean} knife        offline: the knife lab's targets close in front of the spawn (Training; CONTRACT 9.3 "Knife variants")
+ * @property {boolean} knife        offline: the knife lab's targets close in front of the spawn (Training; CONTRACT 9.3 "Knife style")
  * @property {boolean} classicSoldier the procedural soldier instead of the scan (?classicsoldier=1)
  * @property {boolean} debug
  * @property {boolean|null} touch      ?touch=1 enables touch controls; ?touch=0 disables; absent uses coarse-pointer detection
@@ -2966,7 +2966,6 @@ spacing and sight lines before any 3D exists (recipe P in section 12).
 | `shared/cmdQueue.js` | `createCmdQueue()`, `pushCmds(q, cmds) -> accepted \| -1`, `planTick(q) -> n \| TICK_WAIT \| TICK_IDLE`, `shiftCmd(q)`, `flushCmdQueue(q)`, `TICK_WAIT`, `TICK_IDLE`, `CMD_CREDIT_START` — THE server input-queue policy of 4.5 and 6.3 step 3 (sequence rule, catch-up, step credit, starve grace), unit-tested; `server/match.js` MUST use it for every human player |
 | `shared/build.js` | `BUILD_ID`, `RULES_HASH` (4.1) |
 | `shared/clientBuild.js` | `entryAssetName(src)`, `entryOfHtml(html)`, `updateAvailable(serverBuild, ownBuild)` (4.5 `welcome.client`) |
-| `shared/knifeVariants.js` | `KNIFE_A knifeVariant knifeVariantLabel setKnifeVariant knifeKindKey knifeFeel knifeTrackTime` (9.3 "Knife variants": the registry of the variant Training has on, A everywhere else; never imported by the server or the sim. The variants themselves, `KNIFE_VARIANTS FRONT_ANGLE KNIFE_PIT knifePit knifeVariantIndex knifeLunge knifeVariantDamage strikeTicks lungeSchedule createKnifeLab`, are `client/src/game/knifeLab.js`, a lazy chunk) |
 | `shared/progression.js` | `LEVEL_MAX` (100), `xpToNext(level)` (= 10·round((800 + 120(L−1) + 3(L−1)²) / 10), 0 at 100), `totalXpFor(level)`, `levelInfo(xp) -> { level, into, need }`, `LOADOUT_SLOT_LEVELS` ([1, 5, 15], the level each slot opens at; the validator and the service derive from it), `loadoutSlotsFor(level)` (1, +1 at 5, +1 at 15), `unlocksBetween(fromLevel, toLevel)` (ids with from < level <= to, by level, ties in table order), `UNLOCKS` (`{ id, kind: camo|card|title|badge|slot, level, name, tint?, pattern?, palette? }`: a camo names a `pattern` of `CAMO_PATTERN_KINDS` (`woodland`, `digital`, `tiger`, `splinter`, `metal`, the premium solid of the level 50+ camos) and a `palette` of 2–4 sRGB colours, `tint` = `camoMean(pattern, palette)`; stock's three are null), `UNLOCK_BY_ID`, `CAMO_PATTERNS` (kind -> `{ cover }`: the share of a gun each of 4 palette slots covers, a short palette's last colour taking the rest), `camoMean(pattern, palette)` (the cover-weighted mean in linear light, as sRGB 0xRRGGBB: what a camo averages to at range), `camoSpec(id)` (the camo Unlock when it draws a pattern; null for stock, unknown ids and other kinds), `CAMO_WARMUP` (one camo id per pattern kind: the camos `weaponModels.buildCamoWarmup` compiles, one program per pattern kind × mesh kind), `CAMO_COVER_SHADER` (the hash of the pattern source the cover was measured on), `CAMO_TINTS` (camo id -> its mean 0xRRGGBB, or null for stock), `CAMO_MAX_VALUE` (0.75: no painted palette colour is brighter) and `CAMO_METAL_MAX` (0.95, for `metal` palettes, which are reflectance) — the progression tables (6.7); `UNLOCKS` is part of `RULES_HASH` |
 | `shared/maps/reach.js`, `shared/maps/plan.js` | `spawnReachability`, `buildReachGrid`, `mapPlanSvg` (5.6) |
 | `shared/ui/tokens.css`, `shared/ui/layers.css` | design tokens and the page skeleton (10.2, 10.3) |
@@ -3839,6 +3838,9 @@ differs):
    first frame builds no shader (0.8-1.2 s of it on an Intel HD 4000 before). The world build of step 2
    fills `WORLD_LOAD_SHARE` (0.85) of the Deploying line (`loadWorld(mapDef, onProgress, {share})`,
    7.4: `LOAD_PROGRESS` reads `fraction × share`), the warm-up's real progress the rest, then 1.
+   Alongside, inside the same `MATCH_WARM_MAX_MS`, the knife's choreography: `ctx.viewmodel.whenKnifeReady(KNIFE_WAIT_MAX_MS)`
+   (3000) resolves once the New knife's chunk is in (9.8 "The knife's motion"), or after the cap,
+   when the match draws the Old knife until it comes.
 5. Emit `EV.MATCH_READY {match: ctx.game.getMatch(), mapDef}`.
 
 The `MatchInfo` handed out in steps 3 and 4 is the **live** object `ctx.game` keeps current from
@@ -4104,7 +4106,23 @@ writes `viewCamera`'s transform. Modes of the world camera:
 `engine` only updates `aspect` on resize (both cameras). The `viewmodel` is the only writer of
 `engine.viewCamera.fov`. `game.init` applies `ctx.params.cam` through `setFreeCamera`.
 
-**Knife kick.** When the local player's knife strike lands (a body or the world, while in first
+**Knife camera** (2026-11-23). The New knife (9.3 "Knife style", what every match draws) never
+kicks or nudges the camera: both are punches (a jump of the camera's speed), and the owner's "sudden
+push" was partly them (tests/viewmodel-knife-arc: a hit adds nothing to the camera, nothing pitches,
+at most 15°/s and 1 000°/s²). Each swing of the local player only turns the head slightly with the
+blade's arc, from its `LOCAL_MELEE` `'start'` (`meleeFeel` `onStart`, `cameraFeel.arc(rollDeg,
+yawDeg)`, `knifeArcCamera`): 0.35° of roll and 0.08° of yaw (a hair of yaw with the roll, though the
+brief of 2026-11-23 named roll; well inside the aim rule's yaw bound) the way the blade crosses the view for a
+slash or V with the knife in the hands (the chain's side, below), 0.15° of roll for the overhand stab,
+no pitch ever; over the swing's own time on smootherstep curves (`knifeArcEnvelope`,
+`KNIFE_ARC_CURVE`: up from nothing at 0.02 s, the most at 0.15 s, just after the contact, gone by
+0.48 s, before the next held slash), a turn still showing handed over to the next one smoothly over
+0.12 s. A strike and the server's answer move nothing; the strike's own guess (below) still feeds the
+viewmodel's hit-stop and the sound. V from a gun (the left hand's quick melee) is a swing of the knife
+too: under New it gets this turn with its arc (left to right) and the eased hit-stop (9.8), never a
+kick; its first-person track is unchanged. The Old knife (Training's K) keeps the kick and the nudge:
+
+**Knife kick** (the Old knife). When the local player's knife strike lands (a body or the world, while in first
 person), `game` kicks the camera (`cameraFeel.kick(pitchDeg, yawDeg)`): 1.2° up and 0.6° sideways
 the way the blade travelled (`knifeKickYaw(kind, knifeInHands, side)`: left for the forehand slash
 and for the quick melee with the knife in the hands on that side, right for the backhand and for
@@ -4122,7 +4140,7 @@ began) and while it is still on; a later answer kicks nothing. A wrong guess cos
 besides a close blast that goes past the aim rule's pitch / yaw bounds: no shot can leave during
 a swing, and it has settled before the knife can strike again. A miss kicks nothing.
 
-**Knife swing nudge and side.** Every strike of the local player's knife, hit or miss, also nudges
+**Knife swing nudge** (the Old knife) **and side.** Every strike of the local player's Old knife, hit or miss, also nudges
 the camera the way the blade goes (`cameraFeel.swing(rollDeg, yawDeg, pitchDeg)` on the kick's
 springs, from `meleeFeel.js` `knifeSwingNudge`): 0.7° of roll and 0.18° of yaw toward the blade's
 travel for a cut, a 0.3° dip of pitch for a stab; never more than `SWING_NUDGE_MAX` = 0.8° on any
@@ -4883,43 +4901,30 @@ menu's **Practice** tab is this mode for players:
 `?offline=1&map=testrange&dummies=5&moving=1&hostile=1&knife=1` (`practiceUrl`); in an offline session
 `UI_LEAVE_ROOM` loads the page again without its query (the app, `location.assign`).
 
-**Knife variants** (Training only, 2026-11-22; `game/knifeLab.js`, the registry
-`shared/knifeVariants.js`, tests/netplay-knife-variants): three knives the owner flips between live to
-choose one by feel. The offline authority (`game/offline.js`) and `knifeLab.js` are chunks of their own:
-`game/index.js` `import()`s the authority only offline, the authority `import()`s the lab when the match
-starts, and neither is modulepreloaded (the build preloads only the entry's own `import()`s,
-`vite.config.js` bootPreloads), so no online player downloads either (tests/build-size); the view, camera, audio, fx, soldiers and HUD read only the small
-registry (`knifeVariant()`, `knifeFeel(kind)`, `knifeTrackTime`), A unless Training puts another on. In an
-offline session **K** cycles `KNIFE_VARIANTS` A Current → B Snappy → C Heavy → A (a raw `keydown`
-listener the offline authority alone makes, not a binding: never in Controls, never online; not
-while typing, not on auto-repeat; a press during a swing waits for its cooldown to end), and the
-HUD's practice tally shows the variant and a toast, "Knife: B Snappy" (`KNIFE_TOAST_MS`), and one quiet
-line stands at the bottom left, under the vitals, for as long as Training lasts: "K · Switch knife (A/B/C)"
-(`KNIFE_HINT`, `.hud-khint`: the hints' type, tracked label capitals in the second ink; only with `offline`,
-never while touch drives, which has no K; 2026-11-23). Leaving
-Training (the game's `dispose`) puts A back. A variant may change the knife's timing, reach, lunge
-and damage as well as its look and sound, because the client is its own authority here: its attacks
-go into `meleeParams` through `setMeleeOverride` (`shared/weapons.js`; null, the knife as it is,
-unless Training sets it; never set on the server, not hashed into `BUILD_ID`, so **every online
-match plays A**). A: today's knife. **B Snappy**: the slash winds up in 0.06 s and repeats every
-0.42 s (follow-through as the knife's), lunges up to 0.6 m onto the nearest enemy within 2.6 m
-inside its cone (horizontal, centre to centre, the cone widened toward the torso, a clear line to
-the chest; stopping 1 m short), a 70 ms hit-stop, a kick 1.9× the knife's on a hit and 0.35° on a
-miss, the target's flinch ×4 (half with the hit, half 0.11 s later as its white flash fades), two blood puffs, `knife:flesh` at 0.9 with a low thump under it
-(`hit:kill` at 0.8, gain 0.55), and its whoosh at 1.35 so the cut peaks with the strike; the stab
-keeps its timing with B's feel. **C Heavy**: A's slash; the stab winds up 0.36 s (1.1 s cooldown),
-lunges 1.2 m always (at a body in 3.6 m and the cone, stopping 1 m short, else straight ahead: a
-committed blow), deals 150 from the side or behind and 75 from the front (the victim faces the
-attacker within `FRONT_ANGLE`, 60°: two to kill), a 90 ms hit-stop, kick ×2.6 (0.6° on a miss),
-flinch ×6, three puffs, `knife:flesh` at 0.75 over `hit:kill` at 0.62 (gain 0.8). The quick melee
-(V) is never a variant's. A lunge (`lungeSchedule`) is fixed steps through `world.moveBox` that
-end on the tick before the strike (so the strike and its guess meet the body from where it ends),
-easing out over `time` (at most the wind-up). The first-person tracks stay keyed to the knife's
-own numbers (`meleeBaseParams`); a variant's swing is mapped onto them (`knifeTrackTime`: its
-wind-up stretched or squeezed onto the contact pose, the follow-through 1:1, so a hold lasts what
-it says). With `&knife=1` the knife lab's targets (`KNIFE_PIT`, `knifePit`; put down by `offline.js`) stand in front of
-ALPHA spawn 0, put down through `world.moveBox` on the first tick: one 2.4 m ahead facing the
-spawn (out of the knife's 2 m, inside B's and C's lunge), one turned away, one side on, and one
+**Knife style** (Training only, 2026-11-23; `game/knifeLab.js`, the registry
+`client/src/core/knifeStyle.js`, tests/netplay-knife-style): the knife's first-person animation, **New**
+(9.8 "The knife's motion", what every match draws) or **Old** (the knife as it was drawn before
+2026-11-23: main's tracks, hold-and-snap hit-stop, camera kick and nudge), flipped live so the owner
+can compare the two by feel. Display only: damage, reach, timings and every hit are the knife's own
+either way (`meleeParams` has no override; the variants B Snappy and C Heavy, their lunge and front
+damage were removed the same day). The offline authority (`game/offline.js`) and `knifeLab.js` are
+chunks of their own: `game/index.js` `import()`s the authority only offline, the authority
+`import()`s the lab when the match starts, and neither is modulepreloaded (the build preloads only the
+entry's own `import()`s, `vite.config.js` bootPreloads), so no online player downloads either
+(tests/build-size). The Old knife's first-person code (`view/knifeOld.js`, `createOldKnife`) is a
+chunk of its own that imports nothing of the rig's: the lab imports it, and so does the viewmodel
+after boot (a match's fallback while the New knife is not in, 9.8); either hands its factory to the
+registry (`setOldKnife`), which builds it with the helpers `view/actions.js` hands over
+(`setKnifeKit`) the first time Old is drawn. In an offline session **K** flips New → Old → New (a raw `keydown` listener the
+offline authority alone makes, not a binding: never in Controls, never online; not while typing, not
+on auto-repeat; a press during a swing waits for it to end), and the HUD's practice tally shows the
+style and a toast, "Knife: Old" (`KNIFE_TOAST_MS`), with the knife's hits and kills; one quiet line
+stands at the bottom left, under the vitals, for as long as Training lasts: "K · Knife: new / old"
+(`KNIFE_HINT`, `.hud-khint`: the hints' type, tracked label capitals in the second ink; only with
+`offline`, never while touch drives, which has no K). Leaving Training (the game's `dispose`) puts
+New back. With `&knife=1` the knife lab's targets (`KNIFE_PIT`, `knifePit`; put down by
+`offline.js`) stand in front of ALPHA spawn 0, put down through `world.moveBox` on the first tick:
+one 1.6 m ahead facing the spawn (inside the knife's 2 m), one turned away, one side on, and one
 5.6 m ahead walking 1.4 m to and fro over 7 s (about 1.3 m/s at most); they never strafe with
 `&moving`.
 
@@ -5544,7 +5549,8 @@ light, casings). All three return `false` / `null` while the viewmodel is hidden
   hold; the hold is low at the right, the blade up and toward the middle, moved by the motion
   layers and the sprint / slide stance (the knife eases out of the sprint pose over 0.12 s, view
   only: the sim's knife leaves a sprint at once); the holster (`MELEE.holsterTime`) goes down and
-  away. The attacks run on `meleeParams(PlayerState.meleeKind)` (`meleeTimer` counts down from its
+  away. **The New knife's attacks are below ("The knife's motion"); what follows, to the end of the
+  finisher, is the Old knife's** (Training's K, 9.3; `view/knifeOld.js`, unchanged from main). The attacks run on `meleeParams(PlayerState.meleeKind)` (`meleeTimer` counts down from its
   `cooldown`, the swing is its first `swingTime`) and reach their **contact pose exactly at the
   strike** (`strikeDelay` into the swing, where the timer reads `cooldown - strikeDelay`), the
   blade fastest there, and **stay in the frame from start to end** (grip and point; the stab's own
@@ -5558,7 +5564,7 @@ light, casings). All three return `false` / `null` while the viewmodel is hidden
   and up through the middle at its strike, follows through high at the right and ends in the hold.
   After a forehand the knife waits in its finish `KNIFE_REST_HOLD` (0.14 s: a held chain's next
   slash, one cooldown after, always starts from it, with no cross-fade) and is home in the hold by
-  `KNIFE_REST_END` (0.4 s; `actions.js` `createKnifeRest`, view only: the sim's knife is idle);
+  `KNIFE_REST_END` (0.4 s; `knifeOld.js` `createKnifeRest`, view only: the sim's knife is idle);
   anything else the hands do ends that wait; the stab winds up low at the right, coils, and
   drives the arm out to the middle of the view, the blade pointing into it with its point on the
   crosshair, then snaps back; the quick melee (V) with the knife out is the slash on the quick
@@ -5581,7 +5587,7 @@ light, casings). All three return `false` / `null` while the viewmodel is hidden
   `cooldown`).
 - **A strike that lands**: the view's animation clock and the drawn swing are held **at the
   contact pose** (a frame drawn a little before the strike carries on to it first) for
-  `HIT_STOP_MS` (a Training knife variant holds for its own `feel.hitStopMs`, 9.3), the weight of the blow: 40 ms for the slash, 50 for the quick melee, 60 for the
+  `HIT_STOP_MS` (`knifeOld.js`), the weight of the blow: 40 ms for the slash, 50 for the quick melee, 60 for the
   stab, every one 30-60 ms (once per swing; too late in the swing to hold and catch up, nothing is
   held), the blade shivering in the target about the grip (`S.bite`: 2.5° at 34 Hz, dying away
   with the hold), then catch up so the drawn swing is back on the sim's clock by `swingTime`.
@@ -5604,6 +5610,80 @@ light, casings). All three return `false` / `null` while the viewmodel is hidden
   too, and holds, then is pulled back out toward the body and handed back to the swing. The next
   swing's `LOCAL_MELEE` start fades a finisher still playing out over 0.08 s. A miss holds nothing
   and simply follows through. The camera kick of a hit is `game`'s (7.6).
+- **The knife's motion** (the New knife, 2026-11-23, what every match draws; `view/knifeArc.js`
+  with its hit-stop, `view/hitStop.js`: a chunk of their own, importing nothing of the rig's, that the
+  viewmodel `import()`s at init, after the first load, with the Old knife's (`view/knifeOld.js`), and
+  hands to `core/knifeStyle.js` `setNewKnife`; a fetch that fails is reported and tried again in
+  the background, after 2 s and then twice as long each time up to 30 s, and again at a match start or a
+  spawn). **A match load waits for it** (7.1 step 4: `whenKnifeReady`, `KNIFE_WAIT_MAX_MS` = 3 s at
+  most); a match it has not come in for draws **the Old knife** (`S.oldKnife`, chosen outside a
+  swing), never a still hold, until it comes. Then the New knife takes over only where its own motion
+  is at rest: on a swing's first frame (`KNIFE_HANDOVER`: within 0.02 s of its start, the Old knife
+  having drawn none of it), or with both knives in the hold, never half way through a swing, its
+  inertia (below) having watched a few frames so the hand-over is blended without a step. Only with
+  neither chunk in does the knife show the hold, and that is reported once (tests/viewmodel-knife-arc,
+  tests/core-app). The owner's "sudden push" (2026-11-23) was
+  measured (`view/dev/knifeTrace.js`, the rig and the camera's feel headless at 240-960 frames a
+  second): speed jumps at the eased keys (a slash left the hold at 7.6 m/s in one frame, and at its
+  contact its point turned from 5.9 m/s into the view to 2.5 m/s at the lens), the hit-stop's freeze
+  and snap (the point from 11 m/s to 0 and back to 14), the stab's snap back at the lens (8.6 m/s),
+  the kick and the nudge (punches of 41-91°/s at once), and Training's lunges (0 to 16 m/s in a tick).
+  The New knife:
+  - **One curve per attack, a C2 spline in time** (`compileArc`, `evalArc`): the clamped cubic
+    spline through its keys (continuous position, velocity and acceleration), its first and last
+    pieces quintic so that it leaves and reaches rest with no speed and no acceleration; the blade's
+    direction and its roll about itself (one angle, unwrapped, measured from `ROLL_REF`, which no
+    blade points along) on the same spline. Keys are [t, grip, blade direction, where the edge
+    faces], keyed in the sim's own seconds with the contact on `strikeDelay`.
+  - **The slashes cut across the view**: a small wind-back up to the right (0.05 s), the cut through
+    the middle of the view at the strike with the edge leading, a follow-through slowing at the lower
+    left, then a settle that turns the wrist over into the **finish**, the edge going round through
+    "toward the player" (the way that keeps the forearm low, on the right and away from the eye; the
+    other way swings it at the lens); the backhand is the same arc the other way on the same timing,
+    from the finish, a small wind-back down to the left, rising to the right through the middle at its
+    strike with the edge leading, then down into the hold as the wrist turns back the way it came. The
+    grip keeps within 3 cm of one depth.
+  - **A held FIRE is one chain**: each slash's motion runs on past its `swingTime` (its tail,
+    `ARC_TAIL`, to the next held slash's start and 0.02 s more) while the sim's knife is idle
+    (`createArcRest`, `S.arcRestT`), so forehand flows into backhand into forehand with no return
+    to the hold between them, one every 0.5 s. A forehand's knife then waits in its finish until the
+    chain's window is over (`ARC_WAIT`: a slash begun inside `CHAIN_WINDOW` is its backhand) and
+    goes home over `ARC_HOME` (0.3 s).
+  - **The heavy attack (ADS) is an overhand stab**: the knife rises up the right of the view (0.19 s,
+    the wind-up the player sees), hangs a beat, then the arm drives down and in to the middle of the
+    view, the wrist turning the point down onto the crosshair at the strike; the blade levers on down
+    in the wound, is drawn out and comes back up into the hold along a slow curve, its tail
+    (`STAB_TAIL`, 0.12 s) after its `swingTime`. It goes down and into the view, never at the lens.
+  - V with the knife in the hands is the slash on V's clock: a monotone cubic map, contact on
+    contact, its `swingTime` on the slash's, whose rate never jumps (`arcTrackTime`).
+  - **A cut from one motion into another** (a swing begun while the knife goes home, a throw, the
+    draw into the hold) is **blended by inertia** (`createKnifeInertia`, both hands): what was drawn,
+    carried on by its own speed and acceleration, against where the new motion starts, decays to
+    nothing over `ARC_BLEND` (0.14 s) on a quintic; nothing freezes and fades. The turn's offset decays
+    as a rotation vector, its rates carried through the inverse Jacobian of the rotation's exp, so a
+    large offset (a forehand begun halfway home, ~85°) still leaves at the drawn turn's own speed.
+    The cross-fade of the hands is the Old knife's only.
+  - **The hit-stop eases** (`createSoftStop`, `SOFT_STOP`): from the contact (or the frame the
+    guess arrives on, past it) the drawn swing's clock slows to `1 - dip` over `ease`, crawls for
+    `hold` and speeds up again over `out`, every change on a smootherstep, then runs a little fast on
+    a smootherstep until it is back on the sim's clock by `swingTime`: the slash 0.88 over 30 / 8 /
+    50 ms (42 ms behind at most, `softStopSeconds`), V 0.88 over 30 / 12 / 55 ms, the stab 0.9 over
+    32 / 16 / 60 ms (56 ms). The blade bites and drags through the target; nothing quivers, and there
+    is no finisher (a kill bites like a hit; its sound and the marker say the rest). The guess, the
+    answer and the rules for which swing they are about are the Old knife's, above.
+  - The trail is drawn through the cut round the contact (`ARC_TRAIL`: the slash from 35 ms before
+    its strike to 50 ms after, the stab from 35 before to 20 after; V on its own clock).
+  - **Bounds** (tests/viewmodel-knife-arc, drawn at 960 frames a second for one slash, a held chain,
+    the stab, a kill, V, a late answer, a slash begun inside the chain's window after a forehand, and
+    a slash or a stab begun after it while the knife goes home): the point's
+    jerk under 100 000 m/s³ (twice a minimum-jerk arm's wind-back, 60 D / T³), its velocity never
+    jumping more than 1 m/s from one frame to the next, never coming at the lens faster than 1.5 m/s;
+    the slash's point travelling at least five times further across the view than along it; the
+    swing's clock never changing its rate by more than 0.1 in a frame. The Old knife fails each of
+    them. Every pose keeps the grip and the point on screen, the knife 12 cm from the eye, the wrist
+    bent under 43°, the elbow on the right (`elbow.x > -0.08`) and the forearm (wrist to elbow, as
+    `knifeElbow` aims it, and as the arm solver draws it, blends included) 30 cm from the eye at the
+    nearest.
 - Lighting: calls `ctx.engine.setViewLight(sun, sky)` each frame using
   `ctx.environment?.getSkyVisibility(eye)` so the weapon darkens indoors.
 - Own FOV: 55° vertical at the hip, blending per weapon while aiming so the sight picture matches
@@ -6662,7 +6742,7 @@ invalid values are treated as absent. "Applied by" names the one module that act
 | `time=<s>` | Pin `FrameInfo.time` (wind, water, idle sway, flicker) to that value for reproducible screenshots. | core |
 | `offline=1` | No server: `net` never connects, `game` runs a local match (9.3). | core, game |
 | `dummies=<n>` | With `offline`: `n` static remote players. | game |
-| `knife=1` | With `offline`: the knife lab's targets close in front of the spawn (9.3 "Knife variants"); Training's `practiceUrl` has it. | game |
+| `knife=1` | With `offline`: the knife lab's targets close in front of the spawn (9.3 "Knife style"); Training's `practiceUrl` has it. | game |
 | `debug=1` | Verbose logging, error toasts, dev overlay in `#layer-dev`. | core, shell |
 | `devlogin=<name>` | Sign in as the local test account `<name>` (cleaned with `sanitizeName`, else `null`): after the first `NET_STATUS open`, `game` POSTs `/api/auth/dev` once, only when `welcome.accounts.dev` is true (6.7). | game |
 

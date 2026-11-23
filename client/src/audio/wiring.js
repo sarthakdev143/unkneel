@@ -5,7 +5,6 @@
 import { EV } from '../../../shared/events.js';
 import { ANNOUNCE, HIT_KIND, MELEE_KIND, MOVE, MULTIKILL_WINDOW, RELOAD } from '../../../shared/constants.js';
 import { MELEE, WEAPON_LIST, meleeParams } from '../../../shared/weapons.js';
-import { knifeFeel } from '../../../shared/knifeVariants.js';
 import { heldGunDef } from '../../../shared/playerState.js';
 import { FOOTSTEP_CLASSES, IMPACT_CLASSES, SURFACE_LIST } from '../../../shared/materials.js';
 import { createRayHit } from '../../../shared/sim/world.js';
@@ -33,10 +32,7 @@ export const HEAD_KILL_DELAY = 0.03;
 export const OUTCOME_STING_DELAY = 0.06;
 const MAX_IMPACTS_PER_SHOT = 3;
 const EYE_TO_FEET = 1.55;
-/**
- * The local stab's strike: its thrust is held through the wind-up so that its peak meets it. Read
- * at the swing (a Training knife variant may change it: shared/knifeVariants.js).
- */
+/** The local stab's strike: its thrust is held through the wind-up so that its peak meets it. */
 const stabStrike = () => meleeParams(MELEE_KIND.STAB).strikeDelay;
 /** Seconds after another player's swing starts sounding (its strike) that what the blade met is heard. */
 const REMOTE_HIT_DELAY = 0.06;
@@ -296,29 +292,23 @@ export function createWiring(deps) {
   // held through its wind-up so that it peaks on the strike. What the blade met sounds on the
   // strike's own guess (`hit`, `surface`: meleeFeel.js), with the hit-stop and the kick; the
   // server's answer (EV.MELEE below) only corrects it, and brings the kill and a miss's tail.
-  /**
-   * The local blade in a body: `knife:flesh` at KNIFE_FLESH_GAIN (its own bus: the Effects volume);
-   * a Training variant's heavier blow plays it lower and lays a low thump under it (`hit:kill`,
-   * slowed down).
-   */
-  function localFlesh(kind) {
-    const feel = knifeFeel(kind);
-    player.flat(sounds.knifeFlesh, KNIFE_FLESH_GAIN, feel ? feel.fleshRate : 1);
-    if (feel && feel.thumpGain > 0) player.flat(sounds.kill, feel.thumpGain, feel.thumpRate);
+  /** The local blade in a body: `knife:flesh` at KNIFE_FLESH_GAIN (its own bus: the Effects volume). */
+  function localFlesh() {
+    player.flat(sounds.knifeFlesh, KNIFE_FLESH_GAIN);
   }
   on(EV.LOCAL_MELEE, (ev) => {
     if (ev.stage === 'start') {
       swingAt = deps.now();
       guessHit = NO_GUESS; // an answer still on its way for the last swing must not meet this one's guess
       if (ev.kind === MELEE_KIND.STAB) player.flat(sounds.stab, 1, 1, Math.max(0, stabStrike() - KNIFE_STAB_THRUST), GROUP.MELEE_LOCAL);
-      else player.flat(sounds.swing, 1, knifeFeel(ev.kind)?.swingRate ?? 1);
+      else player.flat(sounds.swing);
       return;
     }
     guessHit = typeof ev.hit === 'number' ? ev.hit : HIT_KIND.NONE;
     guessSurface = ev.surface || '';
     guessKind = ev.kind;
     if (guessHit === HIT_KIND.PLAYER) {
-      localFlesh(ev.kind);
+      localFlesh();
     } else if (guessHit === HIT_KIND.WORLD) {
       const k = knifeBySurface.get(guessSurface) || knifeUnknown;
       player.flat(k.rec, k.gain, k.rate);
@@ -355,11 +345,11 @@ export function createWiring(deps) {
         // A miss (whatever was guessed: a guessed hit cannot be taken back): its tail takes over from
         // the swing's cut (the stab's strike), measured from the swing's start: on time when the
         // answer comes at once (offline, LAN), at once when it is later.
-        const cut = stab ? stabStrike() : KNIFE_SWING_CUT / (knifeFeel(ev.kind)?.swingRate ?? 1);
+        const cut = stab ? stabStrike() : KNIFE_SWING_CUT;
         player.flat(hitRec, 1, 1, Math.max(0, swingAt + cut - deps.now()));
       } else if (ours && (ev.hit !== guessed || (ev.hit === HIT_KIND.WORLD && ev.surface !== guessSurface))) {
         // The guess was wrong: what the blade really met, late.
-        if (ev.hit === HIT_KIND.PLAYER) localFlesh(ev.kind);
+        if (ev.hit === HIT_KIND.PLAYER) localFlesh();
         else player.flat(hitRec, gain, rate);
       }
       // An answer whose swing is over (answered already, or a later swing has begun) adds nothing
