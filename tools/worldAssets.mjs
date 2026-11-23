@@ -12,9 +12,10 @@
 //   node tools/worldAssets.mjs [--no-cache]     builds them and prints the sizes
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
+import { createRequire } from 'node:module';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const rel = (p) => pathToFileURL(join(ROOT, p)).href;
@@ -51,11 +52,19 @@ export function sourceFiles(root = ROOT) {
   return [...seen].sort();
 }
 
+/** three's version, from the package Node resolves from here (its exports hide package.json). */
+function threeVersion() {
+  let dir = dirname(createRequire(import.meta.url).resolve('three'));
+  while (!existsSync(join(dir, 'package.json')) && dirname(dir) !== dir) dir = dirname(dir);
+  return JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).version;
+}
+
 /** The cache key: the sources' bytes, three's version and the ray counts. */
 export function sourceHash(rays, root = ROOT) {
   const h = createHash('sha256');
-  for (const f of sourceFiles(root)) h.update(f.slice(root.length).replaceAll('\\', '/')).update('\0').update(readFileSync(f)).update('\0');
-  h.update(JSON.parse(readFileSync(join(root, 'node_modules/three/package.json'), 'utf8')).version);
+  for (const f of sourceFiles(root)) h.update(relative(root, f).replaceAll('\\', '/')).update('\0').update(readFileSync(f)).update('\0');
+  // three as Node resolves it from here: a worktree's node_modules may be a junction, or further up.
+  h.update(threeVersion());
   h.update(JSON.stringify(rays));
   return h.digest('hex').slice(0, 24);
 }

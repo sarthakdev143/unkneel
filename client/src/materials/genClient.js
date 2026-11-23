@@ -1,27 +1,33 @@
 // The main thread's side of genWorker.js: one module worker, made on first use, with requests
 // matched to answers by sequence number. No worker (Node, a browser without module workers, a
-// worker that failed to start or died) means `available()` is false and the library generates on
-// the main thread as it always could.
-
-/** A worker that has not answered its first request by then is given up on (a blocked script, a CSP). */
-const FIRST_ANSWER_MS = 8000;
+// worker that failed to start, died or went silent) means `available()` is false and the library
+// generates on the main thread as it always could.
 
 /**
- * @param {{create?: () => Worker, report?: (source: string, err: unknown) => void}} [opts]
+ * While anything is asked, an answer must come at least this often (one texture is well under a
+ * second even at 1024 px on an Intel HD 4000 laptop): a worker silent for longer (a blocked
+ * script, a CSP, a worker that died without an error event) is given up on, and everything it
+ * held is made on the main thread instead.
+ */
+export const ANSWER_MS = 8000;
+
+/**
+ * @param {{create?: () => Worker, report?: (source: string, err: unknown) => void, answerMs?: number}} [opts]
  */
 export function createGenClient(opts = {}) {
   /** @type {Worker|null} */
   let worker = null;
   let broken = false;
-  let answered = false;
   let seq = 0;
   let watchdog = 0;
+  const answerMs = opts.answerMs ?? ANSWER_MS;
   /** @type {Map<number, {resolve: (m: any) => void, reject: (e: Error) => void}>} */
   const waiting = new Map();
 
   function fail(err) {
     broken = true;
     clearTimeout(watchdog);
+    watchdog = 0;
     for (const w of waiting.values()) w.reject(err);
     waiting.clear();
     try {
@@ -30,6 +36,17 @@ export function createGenClient(opts = {}) {
       // gone already
     }
     worker = null;
+  }
+
+  /** (Re)start the silence clock while anything is outstanding; stop it when nothing is. */
+  function arm() {
+    clearTimeout(watchdog);
+    watchdog = 0;
+    if (waiting.size === 0) return;
+    watchdog = setTimeout(() => {
+      opts.report?.('materials: texture worker', new Error(`no answer for ${answerMs} ms; textures are made on the main thread`));
+      fail(new Error('the texture worker went silent'));
+    }, answerMs);
   }
 
   function start() {
@@ -45,13 +62,13 @@ export function createGenClient(opts = {}) {
     }
     worker.onmessage = (e) => {
       const m = e.data;
-      answered = true;
-      clearTimeout(watchdog);
       const w = waiting.get(m.seq);
-      if (!w) return;
-      waiting.delete(m.seq);
-      if (m.ok) w.resolve(m);
-      else w.reject(new Error(m.error));
+      if (w) {
+        waiting.delete(m.seq);
+        if (m.ok) w.resolve(m);
+        else w.reject(new Error(m.error));
+      }
+      arm();
     };
     worker.onerror = (e) => {
       e?.preventDefault?.();
@@ -72,12 +89,14 @@ export function createGenClient(opts = {}) {
       if (!w) return Promise.reject(new Error('no texture worker'));
       const id = ++seq;
       return new Promise((resolve, reject) => {
+        const idle = waiting.size === 0;
         waiting.set(id, { resolve, reject });
-        if (!answered && !watchdog) watchdog = setTimeout(() => !answered && fail(new Error('the texture worker never answered')), FIRST_ANSWER_MS);
+        if (idle) arm();
         try {
           w.postMessage({ ...req, seq: id });
         } catch (err) {
           waiting.delete(id);
+          arm();
           reject(err);
         }
       });

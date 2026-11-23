@@ -146,11 +146,13 @@ export function decodeWorldMesh(bytes) {
  * on a weak laptop) a batch per task, so no frame of the loading screen waits on it.
  * @param {Uint8Array} bytes
  */
-export async function decodeWorldMeshSliced(bytes) {
+export async function decodeWorldMeshSliced(bytes, wanted) {
   const steps = decodeWorldMeshSteps(bytes);
   let r = steps.next();
   while (!r.done) {
     await nextTask();
+    // Dropped meanwhile (the build went on without it): stop.
+    if (wanted && !wanted()) return null;
     r = steps.next();
   }
   return r.value;
@@ -229,7 +231,8 @@ async function fetchGunzipped(url) {
  * The browser's loader: fetch, gunzip and decode a map's mesh and its light for `rays`, both or
  * nothing. Resolves null whenever the code path must run instead (it never rejects).
  * @param {{id: string}} mapDef @param {number} rays
- * @param {{manifest?: any, fetchBytes?: (url: string) => Promise<Uint8Array>}} [deps]
+ * @param {{manifest?: any, fetchBytes?: (url: string) => Promise<Uint8Array>, wanted?: () => boolean}} [deps] wanted:
+ *   false once the build has gone on without these files (late): nothing is decoded then
  * @returns {Promise<{mesh: ReturnType<typeof decodeWorldMesh>, light: ReturnType<typeof decodeWorldLight>, fetchMs: number, decodeMs: number}|null>}
  */
 export async function loadWorldAsset(mapDef, rays, deps = {}) {
@@ -245,7 +248,9 @@ export async function loadWorldAsset(mapDef, rays, deps = {}) {
   try {
     const [meshBytes, lightBytes] = await Promise.all([fetchBytes(entry.mesh), fetchBytes(lightUrl)]);
     const fetched = now();
-    const mesh = await decodeWorldMeshSliced(meshBytes);
+    if (deps.wanted && !deps.wanted()) return null;
+    const mesh = await decodeWorldMeshSliced(meshBytes, deps.wanted);
+    if (!mesh) return null;
     const light = decodeWorldLight(lightBytes);
     if (light.count !== mesh.samples.count) return null;
     return { mesh, light, fetchMs: Math.round(fetched - started), decodeMs: Math.round(now() - fetched) };

@@ -6,6 +6,9 @@
 //   npx vite build && node tools/world-shots.mjs --out <dir> [--dist dist] [--port 3160]
 //       [--size 1366x768] [--quality low] [--query worldbake=0] [--maps drydock,sandhaven,railyard]
 //   node tools/world-shots.mjs --compare <dirA> <dirB> [--diff <dir>]
+//   node tools/world-shots.mjs --parity --out <dir> [...]   every map twice, from the build-time world
+//       assets and by code (?worldbake=0): the world meshes' hashes must be equal (exit 1 if not),
+//       and the pictures are compared
 //
 // Headless Chrome with the GPU (AGENTS.md rule 8). Never port 3000 (the live game).
 import { createRequire } from 'node:module';
@@ -25,15 +28,16 @@ const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application
 const LAUNCH = { executablePath: CHROME, headless: true, args: ['--use-angle=d3d11', '--enable-gpu'] };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function shoot() {
+async function shoot(overrides = {}) {
   const { startServer } = await import('../server/index.js');
   const PORT = Number(arg('port', 3160));
   if (PORT === 3000) throw new Error('never port 3000: the live game runs there');
-  const OUT = resolve(arg('out', join(root, '.shots', 'world')));
+  const OUT = resolve(overrides.out || arg('out', join(root, '.shots', 'world')));
   const DIST = resolve(arg('dist', join(root, 'dist')));
   const [W, H] = String(arg('size', '1366x768')).split('x').map(Number);
   const QUALITY = arg('quality', 'low');
-  const EXTRA = arg('query', '');
+  const EXTRA = overrides.query ?? arg('query', '');
+  const hashes = {};
   const MAPS = String(arg('maps', 'drydock,sandhaven,railyard')).split(',');
   mkdirSync(OUT, { recursive: true });
   const server = await startServer({ port: PORT, distDir: DIST, quiet: true, accounts: null, host: '127.0.0.1' });
@@ -74,6 +78,7 @@ async function shoot() {
         await sleep(6000);
         await page.screenshot({ path: join(OUT, `${map}-${i}.png`) });
       }
+      hashes[map] = { hash, asset: stats?.asset ?? null };
       console.log(`${map}: world hash ${hash}, ${shots.length} shots${stats ? `, build ${stats.buildMs} ms${stats.asset ? ` (asset ${stats.asset})` : ''}` : ''}${errors.length ? `, page errors: ${errors.join(' | ')}` : ''}`);
       await page.close();
     }
@@ -81,6 +86,8 @@ async function shoot() {
     await browser.close();
     await server.close();
   }
+  writeFileSync(join(OUT, 'hashes.json'), JSON.stringify(hashes, null, 2));
+  return hashes;
 }
 
 /** Pixel comparison in a page (no image library in the repo): counts and a diff picture per pair. */
@@ -155,4 +162,17 @@ async function compare(dirA, dirB, diffDir) {
 
 const at = argv.indexOf('--compare');
 if (at >= 0) await compare(resolve(argv[at + 1]), resolve(argv[at + 2]), arg('diff', '') ? resolve(arg('diff', '')) : '');
-else await shoot();
+else if (argv.includes('--parity')) {
+  const out = resolve(arg('out', join(root, '.shots', 'parity')));
+  const fast = await shoot({ out: join(out, 'assets'), query: '' });
+  const code = await shoot({ out: join(out, 'code'), query: 'worldbake=0' });
+  let bad = 0;
+  for (const map of Object.keys(code)) {
+    const same = fast[map]?.hash === code[map].hash && fast[map].hash !== 'n/a';
+    const used = fast[map]?.asset === 'used' && code[map].asset !== 'used';
+    if (!same || !used) bad++;
+    console.log(`${same && used ? 'PASS' : 'FAIL'}  ${map}: from the assets ${fast[map]?.hash} (${fast[map]?.asset}), by code ${code[map].hash} (${code[map].asset})`);
+  }
+  await compare(join(out, 'code'), join(out, 'assets'), join(out, 'diff'));
+  if (bad) process.exit(1);
+} else await shoot();

@@ -28,7 +28,7 @@ import { ASSET_WAIT_MS, indoorAmbient, lightKey, meshKey, meshWorld, worldSurfac
 let codecLoad = null;
 const codec = () => (codecLoad ||= import('./assetCodec.js'));
 /** The browser's loader of the world assets, in that chunk. */
-const loadWorldAsset = (mapDef, rays) => codec().then((c) => c.loadWorldAsset(mapDef, rays));
+const loadWorldAsset = (mapDef, rays, opts) => codec().then((c) => c.loadWorldAsset(mapDef, rays, opts));
 import { createPropRegistry } from './propRegistry.js';
 import { buildSingleProp, emitMarkings, placeProps } from './propPlacer.js';
 import { createDecalLayer } from './decals.js';
@@ -44,10 +44,17 @@ const TRIANGLE_BUDGET = 450000;
 /** Of those, kept for decals (2), cables (1), fixtures (2), water (1) and the backdrop (terrain, three surfaces, tree cards, plumes: 6). */
 const RESERVED_DRAWS = 12;
 const DEFAULT_BAKE_RAYS = 16;
+/**
+ * The longest a build waits for its textures at the end (step 5). Far over any real warm-up (the
+ * texture worker hands over to the main thread after ANSWER_MS of silence): a stuck one must not
+ * strand the loading screen, so the map goes in and the textures follow when they come.
+ */
+const WARM_WAIT_MS = 20000;
 
 /**
- * @param {{loadWorldAsset?: ((mapDef: any, rays: number) => Promise<any>)|null}} [options] the loader of
- *   the build-time world assets (assetCodec.js; tests inject one, null turns the fast path off)
+ * @param {{loadWorldAsset?: ((mapDef: any, rays: number, opts?: {wanted: () => boolean}) => Promise<any>)|null, warmWaitMs?: number}} [options]
+ *   the loader of the build-time world assets (assetCodec.js; tests inject one, null turns the fast
+ *   path off); the cap on the wait for the textures (WARM_WAIT_MS)
  */
 export function createEnvironment(options = {}) {
   const worldAssets = options.loadWorldAsset === undefined ? loadWorldAsset : options.loadWorldAsset;
@@ -155,11 +162,14 @@ export function createEnvironment(options = {}) {
     try {
       // The build-time mesh and light of this map (worldAsset.js), fetched while the materials and the
       // prop models are made; checked against this build's own keys when the mesher is due.
+      // Wanted until this build decides without it (late) or is superseded: the loader then decodes nothing.
+      let assetWanted = true;
+      const wanted = () => assetWanted && token === buildToken && !opts.isCancelled?.();
       /** @type {Promise<any>|null} */
       const assetLoad =
         worldAssets
           ? Promise.resolve()
-              .then(() => worldAssets(mapDef, quality()?.aoBakeSamples ?? DEFAULT_BAKE_RAYS))
+              .then(() => worldAssets(mapDef, quality()?.aoBakeSamples ?? DEFAULT_BAKE_RAYS, { wanted }))
               .catch(() => null)
           : null;
       // ---- 0. materials (first: the worker starts on them before anything else) --
@@ -259,6 +269,7 @@ export function createEnvironment(options = {}) {
         const arrived = await Promise.race([assetLoad, new Promise((resolve) => (timer = setTimeout(() => resolve('late'), ASSET_WAIT_MS)))]);
         clearTimeout(timer);
         slicer.resume();
+        if (arrived === 'late') assetWanted = false;
         if (arrived === null) assetUse = 'unavailable';
         else if (arrived !== 'late') {
           const wantMesh = meshKey(mapDef, worldSurfaces(mapDef, trims), tileSize);
@@ -399,7 +410,11 @@ export function createEnvironment(options = {}) {
       // ---- 5. textures in --------------------------------------------------------
       slicer.stage = 'materials';
       slicer.suspend();
-      await Promise.all(warming);
+      const warmCap = options.warmWaitMs ?? WARM_WAIT_MS;
+      let warmTimer = 0;
+      const warmed = await Promise.race([Promise.all(warming).then(() => true), new Promise((resolve) => (warmTimer = setTimeout(() => resolve(false), warmCap)))]);
+      clearTimeout(warmTimer);
+      if (!warmed) report('environment: materials.warmup', new Error(`textures not in after ${warmCap} ms: the map goes in, and they follow`));
       slicer.resume();
       access.sync();
       if (await slicer.pause()) return null;

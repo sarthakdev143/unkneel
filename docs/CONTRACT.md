@@ -3153,7 +3153,8 @@ nor start a life, the finish or the bleed-out ends it (`killPlayer`);
    `LOAD_WAIT_MS`; entities are created and spawned at that moment (bots always count as loaded;
    a human who reports `loaded` later gets its entity then, in whatever phase the match is).
    `PREROUND` (`PREROUND_MS`; `QUICK_PREROUND_MS`, 2 s, in `server/matchFlow.js`, for the
-   first match of a room Quick Play opened (`Match.quickStart`, the guided one too) while the
+   first match of a room Quick Play opened (`Match.quickStart`: PLAY's and RISE's pools, the guided
+   one too) while the
    player who opened it is its only human and has loaded (one still loading when `LOAD_WAIT_MS`
    runs out keeps the full pre-round): decided on the tick the pre-round begins, so a second
    human loading with them keeps the full pre-round and one who joins the short pre-round gets what
@@ -5223,11 +5224,13 @@ listSurfaces() -> string[] ;  listFinishes() -> string[]
   materials'` progress label) and awaits it before its world goes into the scene (9.7);
   `weaponModels` and `characters` warm the finishes they use in their `init`.
 - **Texture worker** (`genWorker.js`, `genClient.js`, 2026-11-23). Where module workers exist,
-  `warmup()` hands every stale surface and finish pack it lists to one worker at once and installs
+  `warmup()` hands every stale surface it lists to one worker at once (finish packs are small and
+  have no stand-ins, so they are made on the main thread, time-sliced, as before) and installs
   the answers in order (upload one texture per scheduler step, as before); the jobs are
   `generate.js`'s, the very ones the main thread runs, so the bytes are the same either way
-  (`tests/materials-worker.test.js`, from a dirty scratch pool too). A worker that fails, never
-  answers its first request (8 s) or is missing leaves every request to the main thread, as before.
+  (`tests/materials-worker.test.js`, from a dirty scratch pool too). A worker that fails, stays
+  silent for `ANSWER_MS` (8 s) while asked for something, or is missing leaves what it held, and every
+  later request, to the main thread. An idle worker lets go of its scratch fields.
   While the worker has a surface in hand, a `getMaterial` for it returns its material with 1 × 1
   **stand-ins** of the same kinds (`map`, `normalMap`, `roughnessMap` / `aoMap`, `metalnessMap`
   on metal): the material is final, so its program can compile now, and the answer swaps the real
@@ -5385,7 +5388,8 @@ progress (`'Generating materials'`, `'Building geometry'`, `'Baking light'`, `'P
    group goes into the scene every warm-up has finished and the finish clones are re-pointed. The
    programs of the world meshes are compiled as soon as they exist, and those of the props after
    placing them (`engine.precompile`, not awaited): the GPU process links them while the rest
-   builds, and the final precompile finds them done.
+   builds, and the final precompile finds them done. The wait for the warm-ups at the end is capped
+   (`WARM_WAIT_MS`, 20 s, reported when it runs out): a stuck warm-up never strands a load.
 1. **Static world**: every solid without `SOLID.NO_RENDER`, merged into one mesh per surface
    (`getMaterial(surface, { vertexColors: true, world: true })`), faces hidden by adjacent solids
    culled, large faces subdivided to ≤ 2 m quads, with exactly the vertex attributes of the 9.5
@@ -5438,7 +5442,8 @@ fetching its map's mesh and its preset's light at its start; when the mesher is 
 most `ASSET_WAIT_MS` (1.5 s) more, and uses the files only if the mesh's key (format, map id and
 hash, every world surface's tile size) and the light's key (that, `BAKE_VERSION`, the ray count,
 the map's indoor ambient) equal the ones it computes itself; then it skips the mesher and the bake
-(the baker is still made: props, decals and fixtures are lit through it). Anything else (no tag:
+(the baker is still made: props, decals and fixtures are lit through it). Files that arrive after the
+build went on without them (late) are not decoded. Anything else (no tag:
 the dev server, Node; a failed or late fetch; a key that differs; `?worldbake=0`) is the code path,
 which stays the reference. `environment.stats` says which (`asset`: `used`, `none`,
 `unavailable`, `late`, `stale`). `tests/environment-worldasset.test.js` builds a map both ways and

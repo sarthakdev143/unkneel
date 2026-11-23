@@ -139,3 +139,16 @@ test('an opener still loading when LOAD_WAIT_MS runs out: the normal pre-round, 
   assert.equal(room.match.phase, PHASE.PREROUND);
   assert.ok(preroundOf(room.match) > PREROUND_MS - 200, `pre-round of ${preroundOf(room.match)} ms`);
 });
+
+test('RISE · NEW MODE: a fresh Rise room Quick Play opens has the short pre-round too', () => {
+  const w = world();
+  const a = fakeConn();
+  w.manager.handle(a, { t: C2S.QUICK_PLAY, name: 'Riser', mode: 'rise' });
+  const room = w.manager.get(a.roomCode);
+  assert.equal(room.settings.mode, 'rise');
+  assert.equal(room.match.quickStart, true);
+  loaded(w, a);
+  w.pumpFor(3 * TICK_MS);
+  assert.equal(room.match.phase, PHASE.PREROUND);
+  assert.ok(preroundOf(room.match) <= QUICK_PREROUND_MS);
+});

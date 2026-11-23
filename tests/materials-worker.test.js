@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { createGenerator } from '../client/src/materials/genWorker.js';
+import { createGenerator, createWorkerLoop } from '../client/src/materials/genWorker.js';
 import { createSurfaceStore } from '../client/src/materials/library.js';
 import { createFinishStore } from '../client/src/materials/finishes.js';
 import { FINISH_PACKS } from '../client/src/materials/finishPacks.js';
@@ -95,7 +95,7 @@ function fakeWorker(generate, log, { fail = false } = {}) {
   return w;
 }
 
-test('warmup hands its work to the worker and installs the same textures; a failed worker leaves the main thread to it', async () => {
+test('warmup hands its surfaces to the worker and installs the same textures; a failed worker leaves the main thread to it', async () => {
   const ids = ['concrete', 'metal_plate', 'finish:paint'];
   const reference = createMaterials({ loaders, textureSize: 128, worker: false });
   await reference.init(null);
@@ -105,7 +105,10 @@ test('warmup hands its work to the worker and installs the same textures; a fail
   const viaWorker = createMaterials({ loaders, textureSize: 128, worker: () => fakeWorker(generate, log) });
   await viaWorker.init(null);
   await viaWorker.warmup(ids);
-  assert.deepEqual(log.sort(), ['concrete', 'metal_plate', 'pack:metal'].sort());
+  // Surfaces only: a finish pack is small, and a getFinish while the worker still had it would make it
+  // a second time here (finishes have no stand-ins); packs are made on the main thread, time-sliced.
+  assert.deepEqual(log.sort(), ['concrete', 'metal_plate'].sort());
+  assert.ok(viaWorker.dev.pack('metal').textures, 'the pack is made all the same');
   for (const id of ['concrete', 'metal_plate']) {
     const a = reference.dev.surface(id).textures;
     const b = viaWorker.dev.surface(id).textures;
@@ -151,6 +154,46 @@ test('a material made while the worker has its textures carries stand-ins of the
   await reference.init(null);
   const ref = reference.getMaterial('metal_plate', { vertexColors: true, world: true });
   assert.ok(bytesOf(mat.map.image.data).equals(bytesOf(ref.map.image.data)));
+  materials.dispose();
+  reference.dispose();
+});
+
+test('the worker lets go of its scratch fields once its queue is empty, as the main thread does', async () => {
+  const generate = createGenerator({ loaders });
+  const posted = [];
+  const onmessage = createWorkerLoop(generate, (m) => posted.push(m));
+  onmessage({ data: { seq: 1, kind: 'surface', id: 'concrete', size: 128, source: 'file' } });
+  onmessage({ data: { seq: 2, kind: 'surface', id: 'brick', size: 128, source: 'file' } });
+  await onmessage.idle();
+  assert.deepEqual(posted.map((m) => [m.seq, m.ok]), [[1, true], [2, true]]);
+  assert.equal(generate.heldBytes(), 0, 'nothing held between batches');
+});
+
+test('a worker that stops answering mid-way is given up on: the textures it held are made on the main thread', async () => {
+  const generate = createGenerator({ loaders });
+  let answered = 0;
+  // Answers the first request, then goes silent for good (a worker that died without an error).
+  const silent = () => {
+    const w = fakeWorker(generate, []);
+    const post = w.postMessage;
+    w.postMessage = (req) => {
+      if (answered++ < 1) post(req);
+    };
+    return w;
+  };
+  const errors = [];
+  const materials = createMaterials({ loaders, textureSize: 128, worker: silent, workerAnswerMs: 300 });
+  await materials.init({ debug: { reportError: (source) => errors.push(source), registerCommand() {} } });
+  const t0 = performance.now();
+  await materials.warmup(['concrete', 'brick', 'tile']);
+  assert.ok(performance.now() - t0 < 5000, 'not stranded');
+  const reference = createMaterials({ loaders, textureSize: 128, worker: false });
+  await reference.init(null);
+  for (const id of ['concrete', 'brick', 'tile']) {
+    const got = materials.dev.surface(id).textures.map.image.data;
+    assert.ok(bytesOf(got).equals(bytesOf(reference.dev.surface(id).textures.map.image.data)), id);
+  }
+  assert.ok(errors.includes('materials: texture worker'), 'the silence is reported');
   materials.dispose();
   reference.dispose();
 });

@@ -52,11 +52,11 @@ function mixHex(a, b, t) {
 }
 
 /**
- * @param {{loaders?: Record<string, () => Promise<any>>, textureSize?: number, anisotropy?: number, loadImage?: (url: string) => Promise<THREE.Texture>, detailTimeoutMs?: number, worker?: false | (() => Worker)}} [options]
+ * @param {{loaders?: Record<string, () => Promise<any>>, textureSize?: number, anisotropy?: number, loadImage?: (url: string) => Promise<THREE.Texture>, detailTimeoutMs?: number, worker?: false | (() => Worker), workerAnswerMs?: number}} [options]
  *   dev / test overrides: surface module loaders instead of the Vite glob, the
  *   quality values used when no engine is present, the detail textures' loader, how long a
  *   warm-up waits for them (DETAIL_TIMEOUT_MS), and the texture worker (false: none; a function
- *   makes one; by default genWorker.js where module workers exist)
+ *   makes one; by default genWorker.js where module workers exist; workerAnswerMs: genClient's ANSWER_MS)
  */
 export function createMaterials(options = {}) {
   retainCamoBakes();
@@ -115,7 +115,7 @@ export function createMaterials(options = {}) {
     if (options.worker === false || /[?&]texworker=0(?:&|$)/.test(/** @type {any} */ (globalThis).location?.search || '')) return Promise.resolve(null);
     if (!genLoad) {
       genLoad = import('./genClient.js').then(
-        (m) => (gen = m.createGenClient({ create: typeof options.worker === 'function' ? options.worker : undefined, report })),
+        (m) => (gen = m.createGenClient({ create: typeof options.worker === 'function' ? options.worker : undefined, report, answerMs: options.workerAnswerMs })),
         () => null,
       );
     }
@@ -301,12 +301,14 @@ export function createMaterials(options = {}) {
       }
     };
     tell(0);
-    // Everything stale goes to the worker at once (it works through it in order); what it cannot
-    // do, or any record when there is no worker, is generated here, time-sliced.
+    // Every stale surface goes to the worker at once (it works through them in order); finish packs
+    // (small, and with no stand-ins: a getFinish while the worker had one would make it twice), what
+    // the worker cannot do, and everything when there is no worker are generated here, time-sliced.
     const remote = new Map();
     // No await once the client is loaded: what a caller asks for right after this call is already sent.
     if ((gen || (await loadGen()))?.available()) {
       for (const [rec, store] of work) {
+        if (store !== surfaces) continue;
         const sent = sendToWorker(store, rec);
         if (sent) remote.set(rec, sent);
       }

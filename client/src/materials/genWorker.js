@@ -12,7 +12,7 @@ import { META_DEFAULTS, packJob, resultBuffers, surfaceDefFromModule, surfaceJob
 
 /**
  * @param {{loaders: Record<string, () => Promise<any>>}} env the surface modules by './surfaces/<id>.js'
- * @returns {(req: any) => Promise<{result: any, ms: number}>}
+ * @returns {((req: any) => Promise<{result: any, ms: number}>) & {release: () => void, heldBytes: () => number}}
  */
 export function createGenerator(env) {
   const pool = createFieldPool();
@@ -27,7 +27,7 @@ export function createGenerator(env) {
     }
     return p;
   };
-  return async function generate(req) {
+  async function generate(req) {
     let job;
     if (req.kind === 'surface') {
       // The library's own choice of definition: its file, or the generic generator (defOf).
@@ -42,7 +42,39 @@ export function createGenerator(env) {
     job.finish();
     if (job.error) throw job.error;
     return { result: job.result, ms: job.ms };
+  }
+  /** Let go of the scratch fields (the main thread does the same when its scheduler is idle). */
+  generate.release = () => pool.clear();
+  generate.heldBytes = () => pool.bytes();
+  return generate;
+}
+
+/**
+ * The worker's message handler: one job at a time, in the order asked (the library awaits them in
+ * that order), each answer posted with its arrays transferred; the scratch fields are let go once
+ * nothing is queued, so an idle worker holds none (15 MB at 512 px, about 60 MB at 1024).
+ * @param {ReturnType<typeof createGenerator>} generate
+ * @param {(msg: any, transfer?: Transferable[]) => void} post
+ */
+export function createWorkerLoop(generate, post) {
+  let chain = Promise.resolve();
+  let queued = 0;
+  const onmessage = (e) => {
+    const req = e.data;
+    queued++;
+    chain = chain.then(async () => {
+      try {
+        const { result, ms } = await generate(req);
+        post({ seq: req.seq, ok: true, result, ms }, /** @type {any} */ (resultBuffers(result)));
+      } catch (err) {
+        post({ seq: req.seq, ok: false, error: String((err && err.message) || err) });
+      }
+      if (--queued === 0) generate.release();
+    });
   };
+  /** Resolves when everything asked so far is answered (tests). */
+  onmessage.idle = () => chain;
+  return onmessage;
 }
 
 const inWorker = typeof self !== 'undefined' && typeof (/** @type {any} */ (globalThis).WorkerGlobalScope) !== 'undefined' && self instanceof /** @type {any} */ (globalThis).WorkerGlobalScope;
@@ -54,18 +86,5 @@ if (inWorker) {
   } catch {
     loaders = {};
   }
-  const generate = createGenerator({ loaders });
-  // One job at a time, in the order asked: the library awaits them in that order.
-  let chain = Promise.resolve();
-  self.onmessage = (e) => {
-    const req = e.data;
-    chain = chain.then(async () => {
-      try {
-        const { result, ms } = await generate(req);
-        self.postMessage({ seq: req.seq, ok: true, result, ms }, /** @type {any} */ (resultBuffers(result)));
-      } catch (err) {
-        self.postMessage({ seq: req.seq, ok: false, error: String((err && err.message) || err) });
-      }
-    });
-  };
+  self.onmessage = createWorkerLoop(createGenerator({ loaders }), (msg, transfer) => self.postMessage(msg, /** @type {any} */ (transfer || [])));
 }

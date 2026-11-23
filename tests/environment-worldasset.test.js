@@ -11,7 +11,11 @@ import { buildTrimSolids } from '../client/src/world/worldTrim.js';
 import { createSlicer } from '../client/src/world/util.js';
 import { decodeWorldLight, decodeWorldMesh, encodeWorldLight, encodeWorldMesh, loadWorldAsset, readManifest } from '../client/src/world/assetCodec.js';
 import { lightKey, meshKey, meshWorld, worldSurfaces } from '../client/src/world/worldAsset.js';
-import { buildWorldAssets, libraryTileSize, presetRays } from '../tools/worldAssets.mjs';
+import { buildWorldAssets, libraryTileSize, presetRays, sourceFiles, sourceHash } from '../tools/worldAssets.mjs';
+import { cpSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { QUALITY } from '../client/src/render/quality.js';
 
 /** buildMap's ray count without an engine (DEFAULT_BAKE_RAYS in world/index.js). */
@@ -43,7 +47,7 @@ function worldGeometry(handle) {
 async function makeEnv(tileSize) {
   const errors = [];
   const state = { loader: null, tileSize };
-  const env = createEnvironment({ loadWorldAsset: (m, rays) => state.loader(m, rays) });
+  const env = createEnvironment({ loadWorldAsset: (m, rays, opts) => state.loader(m, rays, opts) });
   env.init({
     debug: { reportError: (source, err) => errors.push(`${source}: ${(err && err.stack) || err}`), registerCommand() {} },
     // The library's tile sizes (as the browser has them); no textures, so every material falls back.
@@ -139,7 +143,16 @@ test('buildMap from the build-time asset draws the same world, bit for bit, as t
     })).asset,
     'unavailable',
   );
-  assert.equal((await build(() => new Promise(() => {}))).asset, 'late');
+  let lateOpts = null;
+  assert.equal(
+    (await build((m, rays, opts) => {
+      lateOpts = opts;
+      assert.equal(opts.wanted(), true, 'wanted while the build waits for it');
+      return new Promise(() => {});
+    })).asset,
+    'late',
+  );
+  assert.equal(lateOpts.wanted(), false, 'a late file is not wanted any more: the loader decodes nothing');
   assert.deepEqual(errors, []);
   env.dispose();
 
@@ -170,4 +183,41 @@ test('the browser loader: the manifest names both files or nothing is fetched; a
   assert.equal(await loadWorldAsset({ id: 'testrange' }, 8, { manifest, fetchBytes }), null);
   assert.deepEqual(fetched.sort(), ['/l8.bin', '/m.bin']);
   assert.equal(await loadWorldAsset({ id: 'drydock' }, 8, { manifest, fetchBytes }), null);
+});
+
+test('the asset cache key does not need a node_modules beside the sources (a worktree whose node_modules is elsewhere)', () => {
+  const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
+  const bare = mkdtempSync(join(tmpdir(), 'unkneel-worldkey-'));
+  try {
+    // Exactly the files the key reads, and no node_modules.
+    for (const f of sourceFiles(root)) cpSync(f, join(bare, relative(root, f)));
+    assert.equal(sourceHash([8, 16], bare), sourceHash([8, 16], root), 'the same sources, the same key');
+  } finally {
+    rmSync(bare, { recursive: true, force: true });
+  }
+});
+
+test('a warm-up that never finishes cannot strand a load: the map goes in after the cap, and it is reported', async () => {
+  const mapDef = await loadMap('testrange');
+  const tileSize = await libraryTileSize();
+  const errors = [];
+  const env = createEnvironment({ loadWorldAsset: null, warmWaitMs: 400 });
+  env.init({
+    debug: { reportError: (source, err) => errors.push(`${source}: ${err && err.message}`), registerCommand() {} },
+    materials: { getTileSize: tileSize, getMaterial: () => null, getFinish: () => null, warmup: () => new Promise(() => {}) },
+  });
+  await env.dev.ready();
+  const handle = await env.buildMap(mapDef);
+  assert.ok(handle, 'built');
+  assert.ok(errors.some((e) => /materials\.warmup/.test(e) && /400 ms/.test(e)), errors.join(' | '));
+  env.dispose();
+});
+
+test('the browser loader decodes nothing once the build has dropped the files', async () => {
+  const [asset] = await buildWorldAssets({ maps: ['testrange'], rays: [8], cacheDir: null });
+  const manifest = { format: 1, maps: { testrange: { mesh: '/m', light: { 8: '/l' } } } };
+  const fetchBytes = async (url) => gunzipSync(url === '/m' ? asset.mesh : asset.light[8]);
+  const used = await loadWorldAsset({ id: 'testrange' }, 8, { manifest, fetchBytes, wanted: () => true });
+  assert.ok(used && used.mesh.batches.size > 0 && typeof used.decodeMs === 'number');
+  assert.equal(await loadWorldAsset({ id: 'testrange' }, 8, { manifest, fetchBytes, wanted: () => false }), null);
 });
