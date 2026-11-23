@@ -4100,7 +4100,9 @@ no pitch ever; over the swing's own time on smootherstep curves (`knifeArcEnvelo
 `KNIFE_ARC_CURVE`: up from nothing at 0.02 s, the most at 0.15 s, just after the contact, gone by
 0.48 s, before the next held slash), a turn still showing handed over to the next one smoothly over
 0.12 s. A strike and the server's answer move nothing; the strike's own guess (below) still feeds the
-viewmodel's hit-stop and the sound. The Old knife (Training's K) keeps the kick and the nudge:
+viewmodel's hit-stop and the sound. V from a gun (the left hand's quick melee) is a swing of the knife
+too: under New it gets this turn with its arc (left to right) and the eased hit-stop (9.8), never a
+kick; its first-person track is unchanged. The Old knife (Training's K) keeps the kick and the nudge:
 
 **Knife kick** (the Old knife). When the local player's knife strike lands (a body or the world, while in first
 person), `game` kicks the camera (`cameraFeel.kick(pitchDeg, yawDeg)`): 1.2° up and 0.6° sideways
@@ -5488,7 +5490,7 @@ light, casings). All three return `false` / `null` while the viewmodel is hidden
   and up through the middle at its strike, follows through high at the right and ends in the hold.
   After a forehand the knife waits in its finish `KNIFE_REST_HOLD` (0.14 s: a held chain's next
   slash, one cooldown after, always starts from it, with no cross-fade) and is home in the hold by
-  `KNIFE_REST_END` (0.4 s; `actions.js` `createKnifeRest`, view only: the sim's knife is idle);
+  `KNIFE_REST_END` (0.4 s; `knifeOld.js` `createKnifeRest`, view only: the sim's knife is idle);
   anything else the hands do ends that wait; the stab winds up low at the right, coils, and
   drives the arm out to the middle of the view, the blade pointing into it with its point on the
   crosshair, then snaps back; the quick melee (V) with the knife out is the slash on the quick
@@ -5511,7 +5513,7 @@ light, casings). All three return `false` / `null` while the viewmodel is hidden
   `cooldown`).
 - **A strike that lands**: the view's animation clock and the drawn swing are held **at the
   contact pose** (a frame drawn a little before the strike carries on to it first) for
-  `HIT_STOP_MS`, the weight of the blow: 40 ms for the slash, 50 for the quick melee, 60 for the
+  `HIT_STOP_MS` (`knifeOld.js`), the weight of the blow: 40 ms for the slash, 50 for the quick melee, 60 for the
   stab, every one 30-60 ms (once per swing; too late in the swing to hold and catch up, nothing is
   held), the blade shivering in the target about the grip (`S.bite`: 2.5° at 34 Hz, dying away
   with the hold), then catch up so the drawn swing is back on the sim's clock by `swingTime`.
@@ -5575,8 +5577,10 @@ light, casings). All three return `false` / `null` while the viewmodel is hidden
   - **A cut from one motion into another** (a swing begun while the knife goes home, a throw, the
     draw into the hold) is **blended by inertia** (`createKnifeInertia`, both hands): what was drawn,
     carried on by its own speed and acceleration, against where the new motion starts, decays to
-    nothing over `ARC_BLEND` (0.14 s) on a quintic; nothing freezes and fades. The cross-fade of the
-    hands is the Old knife's only.
+    nothing over `ARC_BLEND` (0.14 s) on a quintic; nothing freezes and fades. The turn's offset decays
+    as a rotation vector, its rates carried through the inverse Jacobian of the rotation's exp, so a
+    large offset (a forehand begun halfway home, ~85°) still leaves at the drawn turn's own speed.
+    The cross-fade of the hands is the Old knife's only.
   - **The hit-stop eases** (`createSoftStop`, `SOFT_STOP`): from the contact (or the frame the
     guess arrives on, past it) the drawn swing's clock slows to `1 - dip` over `ease`, crawls for
     `hold` and speeds up again over `out`, every change on a smootherstep, then runs a little fast on
@@ -5588,14 +5592,16 @@ light, casings). All three return `false` / `null` while the viewmodel is hidden
   - The trail is drawn through the cut round the contact (`ARC_TRAIL`: the slash from 35 ms before
     its strike to 50 ms after, the stab from 35 before to 20 after; V on its own clock).
   - **Bounds** (tests/viewmodel-knife-arc, drawn at 960 frames a second for one slash, a held chain,
-    the stab, a kill, V, a late answer and a slash begun while the knife goes home): the point's
+    the stab, a kill, V, a late answer, a slash begun inside the chain's window after a forehand, and
+    a slash or a stab begun after it while the knife goes home): the point's
     jerk under 100 000 m/s³ (twice a minimum-jerk arm's wind-back, 60 D / T³), its velocity never
     jumping more than 1 m/s from one frame to the next, never coming at the lens faster than 1.5 m/s;
     the slash's point travelling at least five times further across the view than along it; the
     swing's clock never changing its rate by more than 0.1 in a frame. The Old knife fails each of
     them. Every pose keeps the grip and the point on screen, the knife 12 cm from the eye, the wrist
     bent under 43°, the elbow on the right (`elbow.x > -0.08`) and the forearm (wrist to elbow, as
-    `knifeElbow` aims it) 30 cm from the eye at the nearest.
+    `knifeElbow` aims it, and as the arm solver draws it, blends included) 30 cm from the eye at the
+    nearest.
 - Lighting: calls `ctx.engine.setViewLight(sun, sky)` each frame using
   `ctx.environment?.getSkyVisibility(eye)` so the weapon darkens indoors.
 - Own FOV: 55° vertical at the hip, blending per weapon while aiming so the sight picture matches

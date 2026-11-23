@@ -94,6 +94,8 @@ function traceRun(opts) {
 
   const frames = [];
   const tip = new THREE.Vector3();
+  const seg = new THREE.Vector3();
+  const near = new THREE.Vector3();
   const fi = { alpha: 1, time: 0 };
   driver.stepTo(opts.seconds, () => {
     for (let k = 1; k <= per; k++) {
@@ -105,6 +107,14 @@ function traceRun(opts) {
       const knife = rig.children.find((c) => c.name === 'prop:knife');
       const shown = !!(knife && knife.visible && rig.visible);
       if (shown) tip.fromArray(KNIFE_TIP).applyQuaternion(knife.quaternion).add(knife.position);
+      // The right forearm as the rig drew it (the arm solver's wrist and elbow): its nearest point to the eye.
+      let forearm = null;
+      if (shown) {
+        const wrist = rig.getObjectByName('arm0:1').position;
+        seg.copy(rig.getObjectByName('arm0:0').position).sub(wrist);
+        const u = Math.max(0, Math.min(1, -wrist.dot(seg) / Math.max(1e-9, seg.lengthSq())));
+        forearm = near.copy(wrist).addScaledVector(seg, u).length();
+      }
       frames.push({
         t: fi.time,
         shown,
@@ -116,6 +126,7 @@ function traceRun(opts) {
         grip: shown ? [knife.position.x, knife.position.y, knife.position.z] : null,
         quat: shown ? [knife.quaternion.x, knife.quaternion.y, knife.quaternion.z, knife.quaternion.w] : null,
         tip: shown ? [tip.x, tip.y, tip.z] : null,
+        forearm,
         cam: { pitch: f.pitch * DEG, yaw: f.yaw * DEG, roll: f.roll * DEG, right: f.right, up: f.up, fovMul: f.fovMul },
         player: [driver.state.x, driver.state.y, driver.state.z],
       });
@@ -146,6 +157,7 @@ function ndc(p) {
  *   travels across the view (X, Y) against along it (Z), and the largest jump on the screen from one
  *   frame to the next of a 40 Hz display (`screen40`, NDC units: 2 is the width of the screen);
  * - the camera: the largest turn of its offsets (degrees), their angular speed and acceleration;
+ * - the right forearm as the rig drew it (blends included): the nearest it comes to the eye;
  * - the drawn swing clock: the slowest and fastest it runs against the sim's, and the largest
  *   change of that rate between two frames (a snap).
  * @param {{hz: number, frames: Array<any>}} trace
@@ -233,6 +245,8 @@ export function knifeMetrics(trace, from = -Infinity, to = Infinity) {
     camA = Math.max(camA, Math.hypot(c[0] - 2 * b[0] + a[0], c[1] - 2 * b[1] + a[1], c[2] - 2 * b[2] + a[2]) / (h * h));
   }
   out.camera = { maxDeg: camMax, maxPitchDeg: camPitch, maxDegPerS: camW, maxDegPerS2: camA };
+  // The right forearm, as drawn: the nearest it comes to the eye (metres).
+  out.forearmMin = fr.reduce((m, f) => (f.forearm != null && f.forearm < m ? f.forearm : m), Infinity);
   // The drawn swing clock: d(meleeT)/dt while a swing runs.
   let rmin = Infinity;
   let rmax = -Infinity;

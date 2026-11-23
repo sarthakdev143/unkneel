@@ -418,6 +418,17 @@ function expQuat(v, out) {
   const s = Math.sin(a / 2) / a;
   return out.set(v.x * s, v.y * s, v.z * s, Math.cos(a / 2));
 }
+const _c1 = new THREE.Vector3();
+const _c2 = new THREE.Vector3();
+/** v := J(r)^-1 v, J the left Jacobian of the rotation exp(r) (so that d/dt exp(r) turns at J(r) r'). */
+function jinv(r, v) {
+  const th = r.length();
+  if (th < 1e-6) return v;
+  _c1.crossVectors(r, v);
+  _c2.crossVectors(r, _c1);
+  const k = 1 / (th * th) - (1 + Math.cos(th)) / (2 * th * Math.sin(th));
+  return v.addScaledVector(_c1, -0.5).addScaledVector(_c2, k);
+}
 /** The quintic that starts at x0 with speed v0 and acceleration a0 and is at rest at 0 by T: its value at t. */
 function decay(x0, v0, a0, T, t) {
   if (t >= T) return 0;
@@ -475,8 +486,10 @@ export function createKnifeInertia() {
         _q.multiplyQuaternions(expQuat(_w, _q), last.q);
         _qi.copy(hand.q).invert();
         logQuat(_q.multiply(_qi), offR);
-        offW.copy(omega).addScaledVector(alpha, a * dt);
-        offAl.copy(alpha).multiplyScalar(a);
+        // The offset turns as exp(r): its rates are the drawn turn's through the inverse Jacobian of
+        // exp at r (a large offset turns otherwise than its vector's rate says).
+        jinv(offR, offW.copy(omega).addScaledVector(alpha, a * dt));
+        jinv(offR, offAl.copy(alpha).multiplyScalar(a));
         t = 0;
       } else if (seen > 0) t = Math.min(ARC_BLEND, t + dt);
       key = k;

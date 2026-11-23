@@ -65,6 +65,8 @@ const CASES = [
   ['V with the knife in the hands', 'knife_quick', 1.0, true],
   ['a second slash while the knife goes home', 'knife_late', 1.6, false],
   ['a hit the server confirms late', 'knife_predicted', 1.2, true],
+  ['a slash begun while the knife goes home', 'knife_homeslash', 1.7, false],
+  ['a stab begun while the knife goes home', 'knife_homestab', 2.0, false],
 ];
 const traces = { [KNIFE_NEW]: new Map(), [KNIFE_OLD]: new Map() };
 before(() => {
@@ -118,6 +120,8 @@ test('no jab toward the lens: the New point never comes at the eye faster than 1
   for (const [name] of CASES) {
     const m = metrics(KNIFE_NEW, name);
     assert.ok(m.tip.toward <= LENS_MAX, `New, ${name}: ${m.tip.toward.toFixed(2)} m/s toward the lens at ${m.tip.towardAt.toFixed(3)} s`);
+    // ...nor does the arm as drawn, blends between motions included (the Old knife's comes to 33.5 cm).
+    assert.ok(m.forearmMin >= 0.3, `New, ${name}: the forearm comes within ${(m.forearmMin * 100).toFixed(1)} cm of the eye`);
   }
   assert.ok(metrics(KNIFE_OLD, 'one slash, a hit').tip.toward > 3 * LENS_MAX, 'Old: the slash\'s cock comes at the lens');
   assert.ok(metrics(KNIFE_OLD, 'right click: the stab, a hit').tip.toward > 5 * LENS_MAX, 'Old: the stab snaps back at the lens');

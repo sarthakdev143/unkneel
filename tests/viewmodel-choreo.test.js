@@ -29,8 +29,12 @@ import { createKnifeRest, KNIFE_FINISH_TIME, KNIFE_REST_HOLD, KNIFE_REST_END, cr
 import { createActionPose } from '../client/src/view/choreo.js';
 import { createKnifeTrail, TRAIL_POINTS, TRAIL_FADE, TRAIL_PEAK, TRAIL_SOFT } from '../client/src/view/knifeTrail.js';
 import { createKnifeChain } from '../client/src/game/knifeChain.js';
-import { setKnifeStyle, setOldKnife, KNIFE_OLD, KNIFE_NEW } from '../client/src/core/knifeStyle.js';
+import { setKnifeStyle, setOldKnife, setNewKnife, KNIFE_OLD, KNIFE_NEW } from '../client/src/core/knifeStyle.js';
 import { createOldKnife } from '../client/src/view/knifeOld.js';
+import * as NEW_KNIFE from '../client/src/view/knifeArc.js';
+
+// The New knife's chunk in at once, as the viewmodel has it long before any match draws a knife.
+setNewKnife(NEW_KNIFE);
 /**
  * Run a test with the Old knife on (core/knifeStyle.js): Training's K still plays the knife as it was
  * before 2026-11-23, so these pin it; the New knife's motion has its own tests (viewmodel-knife-smooth).
