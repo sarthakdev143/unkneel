@@ -18,17 +18,15 @@
 //        [--quality=medium|low] [--measure] [--rounds=1]
 //   node tools/knife-check.mjs --sbs <before dir> <after dir> --out=<dir>   (side-by-side MP4s only)
 //   node tools/knife-check.mjs --training --port=3162 [--out=<dir>] [--quality=medium]
-//        Training's K (CONTRACT 9.3 "Knife style"): the offline range with the knife lab's targets
-//        (?offline=1&knife=1), K pressed for real to put the Old knife (main's before 2026-11-23) on,
-//        then the New one, and for each the three ways the knife is used:
+//        Training's knife targets (CONTRACT 9.3 "Knife targets"; one knife since 2026-11-24, no K):
+//        the offline range with the targets (?offline=1&knife=1), and the three ways the knife is used:
 //          single  one left click at a time: two slashes at the air (the open yard, nothing within
 //                  6 m), two on the target ahead (its health held high), one that kills (40 health)
 //          held    left click held for three seconds on the third target, turned to face the player (a chain of six)
 //          right   right click: the stab at the air, on that target, and one that kills
-//        One MP4 per style and phase (old-single.mp4 ...); side by side, Old (main's) on the left,
-//        at normal speed and at half (sbs-single.mp4, sbs-single-half.mp4 ...); contact sheets of
-//        one slash that lands and one stab, ten frames from the swing's start (sheet-slash.jpg,
-//        sheet-stab.jpg: Old above, New below); summary.json with each swing's strike time, hit,
+//        One MP4 per phase (new-single.mp4 ...); contact sheets of one slash that lands and one
+//        stab, ten frames from the swing's start (sheet-slash.jpg, sheet-stab.jpg); for a side by side
+//        with another build, --sbs on two such folders; summary.json with each swing's strike time, hit,
 //        damage and how far the player moved (no lunge: 0).
 //   node tools/knife-check.mjs --prompt --port=3163 [--out=<dir>]
 //        The stale-tab prompt in a real page (headless): Home loads from this server, which then
@@ -376,7 +374,7 @@ try {
 }
 
 // ------------------------------------------------------------- training ----
-/** Training's K: the Old knife and the New, the three ways it is used, side by side: see the head of this file (--training). */
+/** Training's knife targets: the knife, the three ways it is used: see the head of this file (--training). */
 async function training() {
   if (port === 3000 || port === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');
   const distDir = resolve(arg('dist', join(root, 'dist')));
@@ -426,16 +424,6 @@ async function training() {
       cdp.send('Page.screencastFrameAck', { sessionId: fr.sessionId }).catch(() => {});
     });
     await sleep(1200);
-    const styleNow = () => page.evaluate(() => (document.querySelector('.hud-practice__knife')?.textContent || '').trim());
-    /** Press K (a real key) until the practice tally names `want` ('Old' or 'New'). */
-    async function toStyle(want) {
-      for (let i = 0; i < 3 && (await styleNow()) !== want; i++) {
-        await page.keyboard.press('KeyK');
-        await sleep(400);
-      }
-      const got = await styleNow();
-      if (got !== want) throw new Error(`style: want ${want}, have ${got}`);
-    }
     /** The target `i` of the knife lab; stand `dist` metres from it along the spawn's facing, it turned `turn` off facing the player. */
     const stand = (i, dist, turn = 0) => page.evaluate(([i, dist, turn]) => {
       const g = window.__bl.ctx.game;
@@ -479,13 +467,8 @@ async function training() {
       marks.push({ name, from, to: Date.now() });
     };
     await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 85, everyNthFrame: 1, maxWidth: VIEW.width, maxHeight: VIEW.height });
-    const PLAN = [
-      { id: 'old', name: 'Old' },
-      { id: 'new', name: 'New' },
-    ];
+    const PLAN = [{ id: 'new', name: 'New' }];
     for (const v of PLAN) {
-      await toStyle(v.name);
-      await sleep(1700); // the toast, on the clip
       const moveFrom = moves.length;
       await phase(`${v.id}-single`, async () => {
         // The open yard (an FFA spawn of the range), looking east: nothing within 6 m, low or high.
