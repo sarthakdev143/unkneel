@@ -43,8 +43,8 @@ const send = WebSocket.prototype.send;
 WebSocket.prototype.send = function (data, ...rest) {
   bytesOut += typeof data === 'string' ? Buffer.byteLength(data) : data.byteLength || data.length || 0;
   framesOut++;
-  // Hot messages are JSON arrays tagged by their first element (shared/protocol.js HOT.SNAPSHOT = 3).
-  if (measuring && typeof data === 'string' && data.startsWith('[3,')) {
+  // A snapshot is the one binary frame, its first byte HOT.SNAPSHOT (3) (CONTRACT 4.5).
+  if (measuring && typeof data !== 'string' && data[0] === 3) {
     const now = performance.now();
     const last = lastSnap.get(this);
     if (last !== undefined) snapGaps.push(now - last);

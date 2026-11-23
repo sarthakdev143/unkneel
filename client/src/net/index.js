@@ -5,7 +5,7 @@
 // socket plumbing around them.
 
 import { EV } from '../../../shared/events.js';
-import { PROTOCOL_VERSION, C2S, S2C, encode, decode, encodePing } from '../../../shared/protocol.js';
+import { PROTOCOL_VERSION, C2S, S2C, encode, decode, encodePing, createSnapshotReader } from '../../../shared/protocol.js';
 import { BUILD_ID } from '../../../shared/build.js';
 import { PING_INTERVAL_MS, WS_CLOSE } from '../../../shared/constants.js';
 import { createClockSync } from './clockSync.js';
@@ -55,6 +55,8 @@ export function createNet(options = {}) {
   const clock = createClockSync();
   const sim = createLatencySim({ now, setTimer: timers.setTimeout, clearTimer: timers.clearTimeout, random: options.random });
   const guest = createGuestStore(options.storage === undefined ? browserStorage() : options.storage);
+  /** Rebuilds this socket's snapshot deltas (CONTRACT 4.5); emptied with every new socket. */
+  const snapshots = createSnapshotReader();
 
   let ctx = null;
   /** @type {WebSocket|null} */
@@ -127,7 +129,8 @@ export function createNet(options = {}) {
     const at = now();
     unansweredSince = NONE;
     counters.received += 1;
-    const msg = decode(typeof item.data === 'string' ? item.data : '');
+    // Text frames are JSON; the snapshot is a binary frame (an ArrayBuffer: binaryType below).
+    const msg = decode(item.data, snapshots);
     if (!msg) return;
     if (msg.t === S2C.PONG) {
       onPong(msg, at);
@@ -188,6 +191,7 @@ export function createNet(options = {}) {
     welcome = null;
     clock.reset();
     sim.clear();
+    snapshots.reset();
     pingTimes.clear();
     pingsSent = 0;
     unansweredSince = NONE;
@@ -205,6 +209,8 @@ export function createNet(options = {}) {
       return;
     }
     ws = socket;
+    // Binary frames as ArrayBuffers, read at once (a Blob would be read asynchronously, out of order).
+    socket.binaryType = 'arraybuffer';
     counters.connects += 1;
     socket.onopen = () => {
       if (ws !== socket) return;
@@ -353,6 +359,8 @@ export function createNet(options = {}) {
       queue[head++] = null;
       return msg;
     },
+    /** The newest snapshot frame this socket rebuilt, for the `ack` of the next input (0 = none: a whole frame comes next). */
+    snapshotAck: () => snapshots.ack(),
     getPing: () => clock.getPing(),
     serverNow: () => clock.serverNow(now()),
     /**

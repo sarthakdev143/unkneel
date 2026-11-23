@@ -257,7 +257,9 @@ export async function runMotion({ mapDef, seed, minutes, count, mode, difficulty
   if (capture && frames) {
     mkdirSync(capture, { recursive: true });
     const file = join(capture, `${mapDef.id}-${seed}.json`);
-    writeFileSync(file, JSON.stringify({ map: mapDef.id, seed, you: humanId, frames }));
+    // Snapshot frames are binary (CONTRACT 4.5): kept as base64; this human sends no input, so each is whole.
+    const kept = frames.map((f) => (typeof f === 'string' ? f : { b64: Buffer.from(f).toString('base64') }));
+    writeFileSync(file, JSON.stringify({ map: mapDef.id, seed, you: humanId, frames: kept }));
   }
   return { counts, log };
 }

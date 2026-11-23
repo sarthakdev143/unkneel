@@ -30,8 +30,10 @@ export const GAME_VERSION = '1.0.0';
  *     `finishes` on every ResultRow, and `mode` on `quickPlay`.
  * 16: the match report: every ResultRow carries `damage`, `damageTaken`, `aliveMs`, RISE's `downs`, `drops` and
  *     `bleedOuts`, and `weapons` (per weapon used: kills, shots, hits, headshots, damage).
+ * 17: the snapshot is a binary frame, a delta against the newest frame the recipient acknowledged; input
+ *     carries that acknowledgement: [1, ack, cmd, ...] (CONTRACT 4.5).
  */
-export const PROTOCOL_VERSION = 16;
+export const PROTOCOL_VERSION = 17;
 /**
  * Bumped whenever the BEHAVIOUR of the shared simulation changes without a
  * table changing (shared/sim, the det* trigonometry, ballistics, pose). It is

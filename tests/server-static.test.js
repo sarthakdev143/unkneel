@@ -305,7 +305,7 @@ test('a server without a built client says so and still serves the game socket',
     const ws = new WebSocket(`ws://127.0.0.1:${empty.port}/ws`);
     const welcome = await new Promise((done, fail) => {
       ws.on('open', () => ws.send(encode(C2S.HELLO, { v: PROTOCOL_VERSION, build: BUILD_ID })));
-      ws.on('message', (data) => done(decode(data.toString())));
+      ws.on('message', (data) => done(decode(data)));
       ws.on('error', fail);
     });
     assert.equal(welcome.t, S2C.WELCOME);
@@ -327,7 +327,7 @@ test('close() tells clients the server is going away (4009), ends their rooms an
   ws.send(encode(C2S.CREATE_ROOM, { name: 'Last One', settings: { mapId: 'testrange', botCount: 3 } }));
   ws.send(encode(C2S.START_MATCH));
   await new Promise((done) => {
-    ws.on('message', (data) => decode(data.toString()).t === S2C.MATCH_START && done(undefined));
+    ws.on('message', (data) => decode(data)?.t === S2C.MATCH_START && done(undefined));
   });
   assert.equal(temp.rooms.size, 1);
   const match = [...temp.rooms.rooms.values()][0].match;
@@ -508,7 +508,7 @@ test('the CLI logs one line per lifecycle event, refuses a busy port and stops c
   ws.send(encode(C2S.CREATE_ROOM, { name: 'Operator', settings: { mapId: 'testrange', botCount: 2 } }));
   ws.send(encode(C2S.START_MATCH));
   await new Promise((done) => {
-    ws.on('message', (data) => decode(data.toString()).t === S2C.MATCH_START && done(undefined));
+    ws.on('message', (data) => decode(data)?.t === S2C.MATCH_START && done(undefined));
   });
   await new Promise((done) => setTimeout(done, 400));
   proc.child.kill('SIGTERM');

@@ -11,7 +11,7 @@ import { startServer } from '../server/index.js';
 import { sameOrigin, secureRequest, parseProxyTrust } from '../server/address.js';
 import { testAccounts } from '../server/accounts/testkit.js';
 import { createGoogleVerifier } from '../server/accounts/google.js';
-import { PROTOCOL_VERSION, C2S, S2C, encode, decode } from '../shared/protocol.js';
+import { PROTOCOL_VERSION, C2S, S2C, encode, decode, createSnapshotReader } from '../shared/protocol.js';
 import { BUILD_ID } from '../shared/build.js';
 
 let dist;
@@ -58,8 +58,9 @@ async function connect(env, { guest, origin = env.origin, cookie } = {}) {
       ws.send(encode(type, fields));
     },
   };
+  const reader = createSnapshotReader();
   ws.on('message', (data) => {
-    const msg = decode(data.toString());
+    const msg = decode(data, reader);
     c.all.push(msg && msg.t);
     const i = waiters.findIndex((w) => w.type === msg.t);
     if (i >= 0) waiters.splice(i, 1)[0].resolve(msg);

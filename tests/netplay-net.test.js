@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import { createNet } from '../client/src/net/index.js';
 import { createGuestStore, GUEST_KEY } from '../client/src/net/identity.js';
 import { createEventBus, EV } from '../shared/events.js';
-import { PROTOCOL_VERSION, S2C, C2S, encode, decode, encodePong } from '../shared/protocol.js';
+import { PROTOCOL_VERSION, S2C, C2S, encode, decode, encodePong, encodeSnapshot, writeSnapshot, encodeEvents } from '../shared/protocol.js';
+import { ByteWriter } from '../shared/wire.js';
 import { BUILD_ID } from '../shared/build.js';
 import { WS_CLOSE, PING_INTERVAL_MS } from '../shared/constants.js';
 
@@ -325,13 +326,48 @@ test('net: the latency simulator and its commands exist in development builds on
   assert.equal(dev.commands.get('net.stats')().sim.lag, 80);
 });
 
+test('net: a socket rebuilds its snapshot deltas and acknowledges the newest; a new socket starts from nothing', () => {
+  const h = harness();
+  const s = h.establish();
+  assert.equal(h.net.snapshotAck(), 0, 'nothing rebuilt yet: the next frame comes whole');
+  const w = new ByteWriter();
+  const frame = (seq, base, x) => {
+    const cur = { seq, tick: seq * 2, time: 1000 + seq * 33, ack: 0, phase: 2, timeLeft: 0, scoreA: 0, scoreB: 0, fresh: false, self: null,
+      players: [7, 1, x, 0, 0, 0, 0, 0, 100, 0], skip: -1, projectiles: [], smokes: [], scores: [] };
+    w.reset();
+    writeSnapshot(w, cur, base, encodeEvents([], cur.tick));
+    return { cur, bytes: w.toBytes() };
+  };
+  const one = frame(1, null, 100);
+  s.receive(one.bytes.buffer);
+  assert.equal(h.net.poll().snap.players[0].x, 1);
+  assert.equal(h.net.snapshotAck(), 1);
+  const two = frame(2, one.cur, 250);
+  s.receive(two.bytes.buffer);
+  assert.equal(h.net.poll().snap.players[0].x, 2.5, 'a delta against the frame acknowledged');
+  assert.equal(h.net.snapshotAck(), 2);
+  // The socket drops; on the next one the old frames mean nothing.
+  s.drop();
+  h.advance(5000);
+  const s2 = h.sockets.at(-1);
+  assert.notEqual(s2, s);
+  s2.open();
+  s2.receive(h.welcome());
+  assert.equal(h.net.snapshotAck(), 0, 'a new socket acknowledges nothing');
+  s2.receive(frame(3, two.cur, 400).bytes.buffer);
+  assert.equal(h.net.poll(), null, 'a delta against the frames of the old socket is refused');
+  s2.receive(frame(1, null, 400).bytes.buffer);
+  assert.equal(h.net.poll().snap.players[0].x, 4);
+});
+
 test('net: snapshots are stamped with their arrival time; a socket that fails to construct retries', () => {
   const h = harness();
   const s = h.establish();
   const ping = s.messages().find((m) => m.t === C2S.PING);
   s.receive(encodePong(ping.clientTime, 70000));
   h.advance(40);
-  s.receive(JSON.stringify([3, 10, 70030, 0, 2, 0, 0, 0, 0, [], [], [], [], 0]));
+  assert.equal(s.binaryType, 'arraybuffer', 'binary frames arrive as ArrayBuffers, synchronously');
+  s.receive(encodeSnapshot({ tick: 10, time: 70030, ack: 0, phase: 2, timeLeft: 0, teamScores: [0, 0], self: null, players: [], projectiles: [], smokes: [], events: [], scores: null }).buffer);
   const msg = h.net.poll();
   assert.equal(msg.t, S2C.SNAPSHOT);
   assert.ok(Math.abs(msg.recvAt - h.net.serverNow()) < 1e-6, 'recvAt is the estimated server time of arrival');

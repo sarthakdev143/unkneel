@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Capacity test: how many players this machine can host, and what runs out first.
 //
-//   node tools/load-test.mjs [--steps=0,2,4,8,12,16,24,32,g1,g2] [--seconds=40] [--port=3170]
+//   node tools/load-test.mjs [--steps=0,2,4,8,12,16,24,32,g1,g2] [--seconds=40] [--port=3170] [--ack-delay=0]
 //                            [--guard-port=3000] [--no-guard] [--json=<file>] [--tunnel [--tunnel-protocol=http2|quic]]
 //
 // Each step is its own run of at most 60 s, measured only, nothing in the game changes:
@@ -19,7 +19,11 @@
 //       CPU           the server process (% of one core), the whole machine (all logical CPUs), and
 //                     this process (the synthetic players share the machine: their cost is reported)
 //       memory        the server's RSS and heap
-//       bandwidth     payload bytes/s to each player and in total (Mbps), plus an on-wire estimate
+//       bandwidth     payload bytes/s to each player and in total (Mbps), plus an on-wire estimate; the
+//                     snapshot's bytes per frame by section (self, players, events...) from the first
+//                     players, and how many frames came whole instead of as deltas
+//   --ack-delay=ms: each player acknowledges the newest snapshot it had that long ago (as over a link
+//   with that round trip): the server's baselines are older, its deltas bigger.
 //       census        rooms, humans, bots, guided rooms
 // Steps: N = N returning players (profiles with counted matches: ordinary Quick Play, which fills rooms
 // with bots as the game does); gK = K brand-new players (each gets the guided first match, 1 human +
@@ -52,6 +56,36 @@ const STEP_MAX_MS = 60000;
 const WIRE_OVERHEAD_BYTES = 70;
 const MAX_GUIDED = 2;
 const MAX_HUMANS = 200;
+/** Players whose snapshots are counted by section. */
+const SECTION_SAMPLE = 6;
+const SECTION_NAMES = ['header', 'self', 'players', 'projectiles', 'smokes', 'scores', 'events'];
+
+/** An empty per-section byte tally. */
+export function createSectionTally() {
+  return { frames: 0, full: 0, bytes: 0, sections: Object.fromEntries(SECTION_NAMES.map((k) => [k, 0])) };
+}
+
+/**
+ * Add one snapshot frame to a tally, from what its reader measured (`reader.last`, CONTRACT 4.5).
+ * @param {ReturnType<typeof createSectionTally>} tally @param {any} last
+ */
+export function tallySnapshot(tally, last) {
+  tally.frames++;
+  if (last.full) tally.full++;
+  tally.bytes += last.bytes;
+  for (const k of SECTION_NAMES) tally.sections[k] += last[k];
+}
+
+/** Bytes per frame of each section, rounded; how many frames came whole. */
+export function sectionReport(tally) {
+  const per = (v) => Math.round((v / Math.max(1, tally.frames)) * 10) / 10;
+  return {
+    frames: tally.frames,
+    fullFrames: tally.full,
+    bytesPerFrame: per(tally.bytes),
+    sections: Object.fromEntries(Object.entries(tally.sections).map(([k, v]) => [k, per(v)])),
+  };
+}
 
 // ------------------------------------------------------------------ guard ---
 /**
@@ -375,12 +409,25 @@ export async function loadClientKit() {
  * @param {{on: boolean, gaps: number[], killEvents: number}} window what the measurement window collects across players
  */
 export function createPlayer(kit, index, url, token, window) {
-  const { WebSocket, C2S, S2C, encode, decode, encodeInput, encodePing, PROTOCOL_VERSION, BUILD_ID, BUTTON, DT, PHASE, PFLAG, RAY, PING_INTERVAL_MS, MAX_CMDS_PER_MESSAGE, ANGLE_DECIMALS, PITCH_LIMIT, roundTo, wrapAngle, clamp, mulberry32, worldFor, createRayHit } = kit;
+  const { WebSocket, C2S, S2C, encode, decode, encodeInput, encodePing, createSnapshotReader, PROTOCOL_VERSION, BUILD_ID, BUTTON, DT, PHASE, PFLAG, RAY, PING_INTERVAL_MS, MAX_CMDS_PER_MESSAGE, ANGLE_DECIMALS, PITCH_LIMIT, roundTo, wrapAngle, clamp, mulberry32, worldFor, createRayHit } = kit;
   const hit = createRayHit();
   const rng = mulberry32(0x51ac0de + index * 7919);
   const name = `Load${index + 1}`;
   const ws = new WebSocket(url, { perMessageDeflate: false, ...(kit.lookup ? { lookup: kit.lookup } : {}) });
+  /** Rebuilds the snapshot deltas, as the browser's ctx.net does; its newest frame rides on every input. */
+  const reader = createSnapshotReader();
+  /** [ms, frame] of the frames rebuilt, oldest first, for an ack that lags like a real round trip. */
+  const rebuilt = [];
+  const ackDelay = kit.ackDelay || 0;
+  const ackNow = (now) => {
+    if (ackDelay <= 0) return reader.ack();
+    let ack = 0;
+    while (rebuilt.length && rebuilt[0][0] <= now - ackDelay) ack = rebuilt.shift()[1];
+    if (ack) c.ackHeld = ack;
+    return reader.ack() === 0 ? 0 : c.ackHeld;
+  };
   const c = {
+    ackHeld: 0,
     name, ws, id: 0, team: new Map(), errors: [], kicked: '', opened: false, closed: false, guided: false,
     inMatch: false, hasBody: false, alive: false, x: 0, y: 0, z: 0, players: [], renderTime: 0,
     seq: 0, sentCmds: 0, acked: 0, snapshots: 0, bytesIn: 0, kills: 0, deaths: 0, phase: -1,
@@ -509,7 +556,7 @@ export function createPlayer(kit, index, url, token, window) {
     if (produced < due) produced = due;
     if (cmds.length > 0) {
       c.sentCmds += cmds.length;
-      ws.send(encodeInput(cmds));
+      ws.send(encodeInput(cmds, cmds.length, ackNow(now)));
     }
   }
 
@@ -521,7 +568,11 @@ export function createPlayer(kit, index, url, token, window) {
   });
   ws.on('message', (raw, isBinary) => {
     c.bytesIn += raw.length || 0;
-    const msg = isBinary ? null : decode(raw.toString());
+    const msg = decode(isBinary ? raw : raw.toString(), reader);
+    if (msg && msg.t === S2C.SNAPSHOT) {
+      if (ackDelay > 0) rebuilt.push([performance.now(), reader.ack()]);
+      if (window.on && index < SECTION_SAMPLE) tallySnapshot(window.sections, reader.last);
+    }
     if (!msg) {
       c.errors.push('undecodable frame');
       return;
@@ -721,7 +772,7 @@ async function runStep(kit, step, opts, guardTick) {
   let tunnel = null;
   const players = [];
   const loop = monitorEventLoopDelay({ resolution: 10 });
-  const win = { on: false, gaps: [], killEvents: 0 };
+  const win = { on: false, gaps: [], killEvents: 0, sections: createSectionTally() };
   try {
     const ready = await waitMessage(child, 'ready', 30000);
     let url = `ws://127.0.0.1:${ready.port}/ws`;
@@ -834,6 +885,7 @@ async function runStep(kit, step, opts, guardTick) {
         snapshotsPerSecond: round(players.reduce((s, p, i) => s + p.snapshots - snaps0[i], 0) / wallS / n, 1),
         kills: players.reduce((s, p) => s + p.kills, 0) - kills0,
         killEvents: win.killEvents,
+        snapshotSections: sectionReport(win.sections),
         snapshotGapMs: { p50: round(percentile(gaps, 0.5), 1), p99: round(percentile(gaps, 0.99), 1), max: round(gaps.at(-1) || 0, 1) },
         guided: players.filter((p) => p.guided).length,
         errors: [...new Set(players.flatMap((p) => p.errors))].slice(0, 5),
@@ -884,6 +936,7 @@ async function main() {
   }
   const steps = parseSteps(flags.steps || '0,2,4,8,12,16,24,32,g1,g2');
   const opts = { port: Number(flags.port || 3170), seconds: Math.max(5, Number(flags.seconds || 40)), tunnel: !!flags.tunnel, tunnelProtocol: typeof flags['tunnel-protocol'] === 'string' ? flags['tunnel-protocol'] : '' };
+  const ackDelay = Math.max(0, Number(flags['ack-delay'] || 0));
   if (opts.port === 3000) throw new Error('never port 3000: the public server uses it');
   const guardPort = Number(flags['guard-port'] || 3000);
   const guarded = !flags['no-guard'];
@@ -911,9 +964,10 @@ async function main() {
   };
 
   const kit = await loadClientKit();
+  kit.ackDelay = ackDelay;
   const results = [];
   const jsonFile = typeof flags.json === 'string' ? resolve(flags.json) : null;
-  console.log(`load-test: ${steps.map((s) => s.label).join(', ')} on 127.0.0.1:${opts.port}, ${opts.seconds} s windows, ${cpus().length} logical CPUs (${cpus()[0]?.model.trim()})${guarded ? `, guarding :${guardPort}` : ', NO guard'}`);
+  console.log(`load-test: ${steps.map((s) => s.label).join(', ')} on 127.0.0.1:${opts.port}, ${opts.seconds} s windows, ${cpus().length} logical CPUs (${cpus()[0]?.model.trim()})${ackDelay ? `, acks ${ackDelay} ms late` : ''}${guarded ? `, guarding :${guardPort}` : ', NO guard'}`);
   let code = 0;
   for (const step of steps) {
     try {
@@ -921,6 +975,8 @@ async function main() {
       const r = await runStep(kit, step, opts, guardTick);
       results.push(r);
       console.log(row(r));
+      if (r.players.snapshotSections.frames) console.log(`        snapshot bytes per frame: ${JSON.stringify(r.players.snapshotSections)}`);
+      if (r.players.snapshotSections.frames) console.log();
       if (r.players.errors.length || r.players.kicked) console.log(`        errors: ${r.players.errors.join(' | ') || '-'}; kicked ${r.players.kicked}`);
       if (jsonFile) writeFileSync(jsonFile, `${JSON.stringify(results, null, 2)}\n`);
     } catch (err) {

@@ -9,7 +9,11 @@
 
 import { createEventBus, EV } from '../../../../shared/events.js';
 import { TICK_MS, DT, PHASE, SNAPSHOT_EVERY, TEAM, RESPAWN_DELAY } from '../../../../shared/constants.js';
-import { decode, encodeSnapshot, S2C, encode, C2S, cmdSlot } from '../../../../shared/protocol.js';
+import {
+  decode, S2C, encode, C2S, cmdSlot, createSnapshotReader, writeSnapshot, encodeEvents, packPlayerState, packPublicPlayer, packProjectile, packSmoke,
+  SNAPSHOT_HISTORY,
+} from '../../../../shared/protocol.js';
+import { ByteWriter } from '../../../../shared/wire.js';
 import { stepPlayer } from '../../../../shared/sim/playerSim.js';
 import { stepMovement } from '../../../../shared/sim/movement.js';
 import {
@@ -149,9 +153,13 @@ function structuredCloneSafe(payload) {
  * @param {any} opts.world CollisionWorld
  * @param {any} opts.mapDef
  * @param {number} [opts.startTime] server ms of tick 0
+ * @param {boolean} [opts.full] send every snapshot whole, whatever the client acknowledges
  */
-export function createMiniServer({ world, mapDef, startTime = 100000 }) {
+export function createMiniServer({ world, mapDef, startTime = 100000, full = false }) {
   const out = createSimOut();
+  /** The human's snapshot stream (CONTRACT 4.5): frames sent, by number, and its writer. */
+  const history = new Array(SNAPSHOT_HISTORY).fill(null);
+  const writer = new ByteWriter();
   const projOut = createProjectileOut();
   const idleCmd = createInputCmd();
   const server = {
@@ -166,8 +174,13 @@ export function createMiniServer({ world, mapDef, startTime = 100000 }) {
     projectiles: [],
     smokes: [],
     events: [],
-    /** Snapshots produced since the last take, as `{ time, frame }` (frame = the encoded wire string). */
+    /** Snapshots produced since the last take, as `{ time, frame }` (frame = the binary wire frame). */
     outbox: [],
+    /** Frames sent to the human, and the newest one its input acknowledged. */
+    snapSeq: 0,
+    snapAck: 0,
+    /** Frames sent as deltas (the rest went whole). */
+    deltas: 0,
     idleSteps: 0,
     nextProjId: 1,
     roomPlayers: [],
@@ -204,9 +217,10 @@ export function createMiniServer({ world, mapDef, startTime = 100000 }) {
       ev.tick = server.tick;
       server.events.push(ev);
     },
-    /** Cmds of one decoded input message, as they reach the server. */
-    onInput(id, cmds) {
+    /** Cmds of one decoded input message, as they reach the server (with its snapshot ack). */
+    onInput(id, cmds, ack = 0) {
       const p = server.players.get(id);
+      if (p && p.human) server.snapAck = ack;
       if (!p || !p.hasEntity) return 0;
       return pushCmds(p.queue, cmds);
     },
@@ -300,14 +314,23 @@ export function createMiniServer({ world, mapDef, startTime = 100000 }) {
         const s = p.state;
         others.push({ id: p.id, flags: playerFlags(s, server.time < p.firingUntil), x: s.x, y: s.y, z: s.z, yaw: s.yaw, pitch: s.pitch, weapon: heldWeaponWireIndex(heldWeaponId(s)), health: Math.ceil(s.health) });
       }
-      const snap = {
-        tick: server.tick, time: server.time, ack: human && human.hasEntity ? human.state.lastSeq : 0, phase: server.phase,
-        timeLeft: Math.max(0, server.phaseEndsAt - server.time), teamScores: server.teamScores,
-        self: human && human.hasEntity ? clonePlayerState(human.state) : null, players: others,
-        projectiles: server.projectiles.map((p) => ({ id: p.id, kind: p.kindIndex, x: p.x, y: p.y, z: p.z, owner: p.owner })),
-        smokes: server.smokes, events: server.events, scores: null,
+      const seq = ++server.snapSeq;
+      const frame = {
+        seq, tick: server.tick, time: Math.round(server.time), ack: human && human.hasEntity ? human.state.lastSeq : 0, phase: server.phase,
+        timeLeft: Math.round(Math.max(0, server.phaseEndsAt - server.time)), scoreA: server.teamScores[0], scoreB: server.teamScores[1], fresh: false,
+        self: human && human.hasEntity ? packPlayerState(clonePlayerState(human.state)) : null, players: others.flatMap(packPublicPlayer), skip: -1,
+        projectiles: server.projectiles.flatMap((p) => packProjectile({ id: p.id, kind: p.kindIndex, x: p.x, y: p.y, z: p.z, owner: p.owner })),
+        smokes: server.smokes.flatMap(packSmoke), scores: [],
       };
-      server.outbox.push({ time: server.time, frame: encodeSnapshot(snap) });
+      // The baseline, as the real server picks it: the frame the latest input acknowledged, if still kept.
+      const ack = server.snapAck;
+      const kept = !full && ack > 0 && ack < seq && seq - ack <= SNAPSHOT_HISTORY ? history[ack % SNAPSHOT_HISTORY] : null;
+      const base = kept && kept.seq === ack ? kept : null;
+      if (base) server.deltas += 1;
+      writer.reset();
+      writeSnapshot(writer, frame, base, encodeEvents(server.events, server.tick));
+      history[seq % SNAPSHOT_HISTORY] = frame;
+      server.outbox.push({ time: server.time, frame: writer.toBytes() });
       server.events = [];
     },
   };
@@ -326,6 +349,8 @@ export function createMiniServer({ world, mapDef, startTime = 100000 }) {
  */
 export function createLink({ server, playerId, up = 0, down = 0, jitter = null }) {
   let clock = server.time;
+  /** The client's end of the snapshot stream, as ctx.net keeps one per socket. */
+  const reader = createSnapshotReader();
   const toServer = [];
   const toClient = [];
   let sentUp = 0;
@@ -348,7 +373,10 @@ export function createLink({ server, playerId, up = 0, down = 0, jitter = null }
     advanceTo(t) {
       while (server.time + TICK_MS <= t + 1e-6) {
         // Input that has arrived by the start of this tick is queued first.
-        while (toServer.length > 0 && toServer[0].at <= server.time + 1e-6) server.onInput(playerId, toServer.shift().cmds);
+        while (toServer.length > 0 && toServer[0].at <= server.time + 1e-6) {
+          const m = toServer.shift();
+          server.onInput(playerId, m.cmds, m.ack);
+        }
         server.step();
         for (const s of server.outbox) {
           const at = Math.max(lastDown, s.time + down + (jitter ? jitter(sentDown) : 0));
@@ -372,18 +400,23 @@ export function createLink({ server, playerId, up = 0, down = 0, jitter = null }
           const at = Math.max(lastUp, clock + up + (jitter ? jitter(sentUp) : 0));
           sentUp += 1;
           lastUp = at;
-          toServer.push({ at, cmds: msg.cmds });
+          toServer.push({ at, cmds: msg.cmds, ack: msg.ack });
         }
         return true;
       },
       poll() {
-        if (toClient.length === 0 || toClient[0].at > clock + 1e-6) return null;
-        const item = toClient.shift();
-        if (item.msg) return item.msg;
-        const msg = decode(item.frame);
-        msg.recvAt = item.at;
-        return msg;
+        while (toClient.length > 0 && toClient[0].at <= clock + 1e-6) {
+          const item = toClient.shift();
+          if (item.msg) return item.msg;
+          // A frame that does not rebuild is dropped, as ctx.net drops it (never on this ordered link).
+          const msg = decode(item.frame, reader);
+          if (!msg) continue;
+          msg.recvAt = item.at;
+          return msg;
+        }
+        return null;
       },
+      snapshotAck: () => reader.ack(),
       getPing: () => up + down,
       serverNow: () => clock,
       getWelcome: () => ({ maps: [{ id: 'testrange', name: 'Test Range', blurb: '' }] }),

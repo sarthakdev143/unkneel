@@ -245,7 +245,8 @@ export function createLocalPlayer(g) {
       stats.hitches += 1;
       acc %= DT;
     }
-    if (sendList.length > 0 && !g.offline) ctx.net?.send(encodeInput(sendList, sendList.length));
+    // Each input also acknowledges the newest snapshot rebuilt: the baseline of the next one (CONTRACT 4.5).
+    if (sendList.length > 0 && !g.offline) ctx.net?.send(encodeInput(sendList, sendList.length, ctx.net.snapshotAck ? ctx.net.snapshotAck() : 0));
     frame.alpha = acc / DT;
   }
 

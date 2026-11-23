@@ -1,33 +1,23 @@
-// Snapshot building (CONTRACT 4.5, 6.3 step 9). Everything every recipient
-// shares (public player rows, projectiles, smokes, events, scores) is packed
-// and serialised ONCE per snapshot into reused buffers; per recipient only
-// its own full state is packed and the frame is put together from the
-// prepared pieces. The result is byte-identical to encodeSnapshotPacked of
-// shared/protocol.js (tests/server-snapshot.test.js holds the two together).
+// Snapshot building (CONTRACT 4.5, 6.3 step 9). Everything every recipient shares (the public
+// player rows, projectiles, smokes, scores and the encoded events) is packed ONCE per snapshot;
+// per recipient only its own full state is packed, and its frame is written as a delta against
+// the newest frame it acknowledged (`p.snapAck`, from its input) that is still in its history.
+// What a client rebuilds is exactly the full frame of protocol 16 (tests/server-snapshot.test.js
+// holds the two together).
 
 import { TICK_RATE } from '../shared/constants.js';
 import {
-  HOT, packPlayerState, packPublicFromState, packProjectile, packSmoke, packScoreRow, packEvent,
+  packPlayerState, packPublicFromState, packSmoke, packScoreRow, encodeEvents, writeSnapshot, SNAPSHOT_HISTORY,
 } from '../shared/protocol.js';
+import { ByteWriter } from '../shared/wire.js';
 import { playerFlags } from '../shared/playerState.js';
 
 /** Scores travel when a row changed and at least this often (ping refresh). */
 const SCORES_EVERY_TICKS = TICK_RATE;
-const EMPTY = '[]';
-
-// Reused across snapshots and matches (the loop is single-threaded).
 /** @type {number[]} */
-const _rowIds = [];
-/** @type {string[]} */
-const _rowJson = [];
-const _proj = { id: 0, kind: 0, x: 0, y: 0, z: 0, owner: 0 };
-
-function jsonList(parts, count) {
-  if (count === 0) return EMPTY;
-  let s = `[${parts[0]}`;
-  for (let i = 1; i < count; i++) s += `,${parts[i]}`;
-  return `${s}]`;
-}
+const NO_ROWS = Object.freeze([]);
+/** Reused for every frame: what it wrote is copied out (toBytes) before it is sent. */
+const _w = new ByteWriter(2048);
 
 /** Refresh every ScoreRow's ping from its connection. */
 export function refreshPings(match) {
@@ -42,57 +32,62 @@ export function scoreRows(match) {
   return rows;
 }
 
-function projectilesJson(match) {
+function projectileRows(match) {
   const list = match.projectiles;
-  if (list.length === 0) return EMPTY;
-  let s = '';
+  if (list.length === 0) return NO_ROWS;
+  const out = [];
   for (let i = 0; i < list.length; i++) {
     const p = list[i];
-    _proj.id = p.id;
-    _proj.kind = p.kindIndex;
-    _proj.x = p.x;
-    _proj.y = p.y;
-    _proj.z = p.z;
-    _proj.owner = p.owner;
-    s += (i === 0 ? '[' : ',') + JSON.stringify(packProjectile(_proj));
+    out.push(p.id, p.kindIndex, Math.round(p.x * 100), Math.round(p.y * 100), Math.round(p.z * 100), p.owner);
   }
-  return `${s}]`;
+  return out;
 }
 
-function smokesJson(match) {
-  // Clouds change only when one pops or expires: keep the serialised list between snapshots.
+function smokeRows(match) {
+  // Clouds change only when one pops or expires: the same table (and so a 1-byte delta) until then.
   if (match.smokesDirty) {
     const list = match.smokes;
-    let s = EMPTY;
-    if (list.length > 0) {
-      s = '';
-      for (let i = 0; i < list.length; i++) s += (i === 0 ? '[' : ',') + JSON.stringify(packSmoke(list[i]));
-      s += ']';
+    const out = [];
+    for (let i = 0; i < list.length; i++) {
+      const row = packSmoke(list[i]);
+      for (let c = 0; c < row.length; c++) out.push(row[c]);
     }
-    match.smokesJson = s;
+    match.smokeRows = out.length ? out : NO_ROWS;
     match.smokesDirty = false;
   }
-  return match.smokesJson;
+  return match.smokeRows;
 }
 
-function eventsJson(match) {
-  const list = match.events;
-  if (list.length === 0) return EMPTY;
-  let s = '';
-  for (let i = 0; i < list.length; i++) s += (i === 0 ? '[' : ',') + JSON.stringify(packEvent(list[i], match.tick));
-  return `${s}]`;
-}
-
-function scoresJson(match) {
-  if (!match.scoresDirty && match.tick - match.lastScoresTick < SCORES_EVERY_TICKS) return '0';
+/**
+ * The score table, and whether it travels as fresh this snapshot (a row changed since the last
+ * snapshot, or a second has passed: the ping refresh). Between fresh ones the table stays as it was.
+ * @returns {boolean}
+ */
+function updateScores(match) {
+  if (!match.scoresDirty && match.tick - match.lastScoresTick < SCORES_EVERY_TICKS) return false;
   refreshPings(match);
   match.scoresDirty = false;
   match.lastScoresTick = match.tick;
   const order = match.order;
-  if (order.length === 0) return '0';
-  let s = '';
-  for (let i = 0; i < order.length; i++) s += (i === 0 ? '[' : ',') + JSON.stringify(packScoreRow(order[i].score));
-  return `${s}]`;
+  const out = [];
+  for (let i = 0; i < order.length; i++) {
+    const row = packScoreRow(order[i].score);
+    for (let c = 0; c < row.length; c++) out.push(row[c]);
+  }
+  match.scoreTable = out.length ? out : NO_ROWS;
+  return order.length > 0;
+}
+
+/**
+ * The baseline for a recipient: the frame its last ack names, if that frame went to this very
+ * connection in this match and is still in its history. Anything else (0, never sent, sent to an
+ * earlier socket or match, evicted, a future or non-integer number) means a full frame.
+ */
+function baselineFor(p, seq) {
+  const ack = p.snapAck;
+  if (!(ack > 0 && ack < seq && seq - ack <= SNAPSHOT_HISTORY)) return null;
+  const entry = p.snapHist[ack % SNAPSHOT_HISTORY];
+  return entry && entry.seq === ack ? entry : null;
 }
 
 /**
@@ -104,39 +99,45 @@ export function sendSnapshots(match) {
   const order = match.order;
   let humans = 0;
   for (let i = 0; i < order.length; i++) if (order[i].room.conn) humans++;
-  let rows = 0;
   if (humans > 0) {
-    const head = `[${HOT.SNAPSHOT},${match.tick},${Math.round(time)},`;
+    const tick = match.tick;
+    const t = Math.round(time);
     const timeLeft = match.phaseEndsAt > 0 ? Math.max(0, Math.round(match.phaseEndsAt - time)) : 0;
-    const mid = `,${match.phase},${timeLeft},${match.teamScores[0]},${match.teamScores[1]},`;
+    // Shared by every recipient (and by their histories: never changed once built).
+    const players = [];
     for (let i = 0; i < order.length; i++) {
       const p = order[i];
       if (!p.hasEntity) continue;
-      _rowIds[rows] = p.id;
-      _rowJson[rows] = JSON.stringify(packPublicFromState(p.state, playerFlags(p.state, time < p.firingUntil)));
-      rows++;
+      const row = packPublicFromState(p.state, playerFlags(p.state, time < p.firingUntil));
+      for (let c = 0; c < row.length; c++) players.push(row[c]);
     }
-    const all = jsonList(_rowJson, rows);
-    const tail = `,${projectilesJson(match)},${smokesJson(match)},${eventsJson(match)},${scoresJson(match)}]`;
+    const projectiles = projectileRows(match);
+    const smokes = smokeRows(match);
+    const fresh = updateScores(match);
+    const scores = match.scoreTable;
+    const events = encodeEvents(match.events, tick);
     for (let k = 0; k < order.length; k++) {
       const p = order[k];
       const conn = p.room.conn;
       if (!conn) continue;
-      if (!p.hasEntity) {
-        // Still loading: no own state yet, everybody else is "other".
-        conn.send(`${head}0${mid}0,${all}${tail}`);
-        continue;
+      if (p.snapConn !== conn) {
+        // A history belongs to one socket: its frame numbers mean nothing on another.
+        p.snapConn = conn;
+        p.snapHist.fill(null);
+        p.snapAck = 0;
       }
-      let others = '';
-      let n = 0;
-      for (let i = 0; i < rows; i++) {
-        if (_rowIds[i] === p.id) continue;
-        others += (n++ === 0 ? '[' : ',') + _rowJson[i];
-      }
-      others = n === 0 ? EMPTY : `${others}]`;
-      conn.send(`${head}${p.state.lastSeq}${mid}${JSON.stringify(packPlayerState(p.state))},${others}${tail}`);
+      const seq = (conn.snapSeq = (conn.snapSeq || 0) + 1);
+      const base = baselineFor(p, seq);
+      const frame = {
+        seq, tick, time: t, ack: p.hasEntity ? p.state.lastSeq : 0, phase: match.phase, timeLeft, scoreA: match.teamScores[0], scoreB: match.teamScores[1],
+        fresh, self: p.hasEntity ? packPlayerState(p.state) : null, players, skip: p.id, projectiles, smokes, scores,
+      };
+      _w.reset();
+      writeSnapshot(_w, frame, base, events);
+      // A copy per recipient: a socket may still hold the bytes it was given when the writer is reused.
+      conn.send(_w.toBytes());
+      p.snapHist[seq % SNAPSHOT_HISTORY] = frame;
     }
   }
-  for (let i = 0; i < rows; i++) _rowJson[i] = '';
   match.events.length = 0;
 }

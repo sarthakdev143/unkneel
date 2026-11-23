@@ -12,7 +12,7 @@
 // `error` message from the server, an undecodable frame, an unexpected close,
 // a snapshot that goes backwards or an ack ahead of what was sent.
 import WebSocket from 'ws';
-import { PROTOCOL_VERSION, C2S, S2C, encode, decode, encodeInput, encodePing } from '../shared/protocol.js';
+import { PROTOCOL_VERSION, C2S, S2C, encode, decode, encodeInput, encodePing, createSnapshotReader } from '../shared/protocol.js';
 import { BUILD_ID } from '../shared/build.js';
 import { BUTTON, DT, PHASE, PHASE_NAMES, PING_INTERVAL_MS, MAX_CMDS_PER_MESSAGE, ANGLE_DECIMALS, PITCH_LIMIT } from '../shared/constants.js';
 import { roundTo, wrapAngle, clamp, mulberry32 } from '../shared/math.js';
@@ -49,6 +49,8 @@ function createClient(index, creates) {
   const name = `Probe-${index + 1}`;
   const rng = mulberry32(0xb07c11e7 + index * 7919);
   const ws = new WebSocket(url);
+  /** Rebuilds this socket's snapshot deltas; its newest frame is acknowledged with every input. */
+  const reader = createSnapshotReader();
   const c = {
     name, ws, id: 0, snapshots: 0, events: {}, acked: 0, seq: 0, lastTick: -1, phase: -1, alive: false, kills: 0, deaths: 0,
     renderTime: 0, pong: 0, yaw: rng() * 6.28, pitch: 0, buttons: 0, nextDecision: 0, loaded: false, closed: false, opened: false,
@@ -98,7 +100,7 @@ function createClient(index, creates) {
     }
     // A long stall would owe more than one message; drop the backlog like the real client.
     if (produced < due) produced = due;
-    if (cmds.length > 0) ws.send(encodeInput(cmds));
+    if (cmds.length > 0) ws.send(encodeInput(cmds, cmds.length, reader.ack()));
   }
 
   ws.on('open', () => {
@@ -108,7 +110,7 @@ function createClient(index, creates) {
     timers.push(setInterval(pump, 33));
   });
   ws.on('message', async (raw, isBinary) => {
-    const msg = isBinary ? null : decode(raw.toString());
+    const msg = decode(isBinary ? raw : raw.toString(), reader);
     if (!msg) return fail('undecodable frame');
     switch (msg.t) {
       case S2C.WELCOME: {

@@ -125,10 +125,14 @@ function play(gun) {
   const rook = c.server.players.get(2).state;
   rook.x = human.state.x + 40;
   rook.z = human.state.z + 40;
-  const rec = { sent: [], aim: [], pred: [], server: [], serverEvents: [], local: [], cam: [], ammo: [] };
+  const rec = { sent: [], acks: [], aim: [], pred: [], server: [], serverEvents: [], local: [], cam: [], ammo: [] };
   const send = c.link.net.send;
   c.link.net.send = (str) => {
-    rec.sent.push(str);
+    // Protocol 17 puts the snapshot ack second in every input message ([1, ack, cmd, ...]): it is kept
+    // apart, so what is hashed are the cmd bytes main sent. The ack changes no cmd and no state.
+    const m = /^\[1,(\d+),/.exec(str);
+    if (m) rec.acks.push(Number(m[1]));
+    rec.sent.push(m ? `[1,${str.slice(m[0].length)}` : str);
     return send(str);
   };
   const emit = c.server.emit;
@@ -198,6 +202,7 @@ for (const gun of GUNS) {
     assert.ok(r.ammo.some((a) => a[2] === 0), 'the gun was fired dry');
     assert.ok(r.ammo.some((a) => a[2] === def.magSize), 'and refilled');
     assert.ok(r.sent.length > 300, `${r.sent.length} input messages`);
+    assert.ok(r.acks.filter((a) => a > 0).length > r.acks.length * 0.9, 'the snapshots came as deltas against what the input acknowledged');
   });
 
   test(`reload identity, ${gun}: the bytes sent, the aim, the prediction, the ammo, the server's state and every event are main's`, { skip: needSim }, () => {

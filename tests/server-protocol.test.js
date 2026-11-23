@@ -3,7 +3,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import WebSocket from 'ws';
 import { startServer } from '../server/index.js';
-import { PROTOCOL_VERSION, C2S, S2C, encode, decode, encodeInput, encodePing } from '../shared/protocol.js';
+import { PROTOCOL_VERSION, C2S, S2C, encode, decode, createSnapshotReader, encodeInput, encodePing } from '../shared/protocol.js';
 import { BUILD_ID } from '../shared/build.js';
 import { WS_CLOSE, ERR, KNIFE_SLOT } from '../shared/constants.js';
 import { KNIFE_WIRE_INDEX } from '../shared/weapons.js';
@@ -44,11 +44,11 @@ function connect() {
     },
     raw: [],
   };
+  const reader = createSnapshotReader();
   ws.on('message', (data) => {
-    const text = data.toString();
-    client.raw.push(text);
-    const msg = decode(text);
-    assert.ok(msg, `the server sent a decodable frame: ${text.slice(0, 80)}`);
+    client.raw.push(data);
+    const msg = decode(data, reader);
+    assert.ok(msg, `the server sent a decodable frame: ${data.toString().slice(0, 80)}`);
     const i = waiters.findIndex((w) => w.type === msg.t);
     if (i >= 0) waiters.splice(i, 1)[0].resolve(msg);
     else inbox.push(msg);

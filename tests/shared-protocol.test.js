@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   PROTOCOL_VERSION, C2S, S2C, HOT, encode, decode, encodePing, encodePong, encodeInput, readCmd,
   packPlayerState, unpackPlayerState, PLAYER_STATE_WIRE_LENGTH, packPublicPlayer, unpackPublicPlayer, packPublicFromState,
-  packEvent, unpackEvent, EVENT_TYPES, EVENT_CODES, EVENT_WIRE, EVENT_HEADER_LENGTH, encodeSnapshot, encodeSnapshotPacked, decodeSnapshot,
+  packEvent, unpackEvent, EVENT_TYPES, EVENT_CODES, EVENT_WIRE, EVENT_HEADER_LENGTH, encodeSnapshot, decodeSnapshot, packProjectile, packSmoke, packScoreRow,
   sanitizeName, sanitizeChat, normalizeRoomCode, generateRoomCode, inviteUrl, defaultRoomSettings, applyRoomSettings, validateClientMessage, cmdSlot,
 } from '../shared/protocol.js';
 import { BUTTON, BUTTON_MASK, PITCH_LIMIT, PFLAG, PHASE, ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH, MAX_CMDS_PER_MESSAGE, MAX_SEQ, ANGLE_DECIMALS, TICK_MS, SNAPSHOT_EVERY, KNIFE_SLOT, MELEE_KIND } from '../shared/constants.js';
@@ -33,7 +33,7 @@ test('cold messages round trip and malformed frames decode to null', () => {
   for (const bad of ['', '{', 'null', '42', '"str"', '{"x":1}', '[99,1]', '[]', '[3]', `[${HOT.INPUT}]`, `[${HOT.PING},"a"]`]) {
     assert.equal(decode(bad), null, `should reject ${bad}`);
   }
-  assert.equal(PROTOCOL_VERSION, 16, '16: the match report (ResultRow damage, damageTaken, aliveMs, downs, drops, bleedOuts, weapons); 15: RISE (downed in self, PFLAG.DOWNED, down / finish / rise, ResultRow rises and finishes, quickPlay.mode); 14: ResultRow carries shots and hits (the Debrief recap\'s accuracy); 13: idleWarning (the idle kick is announced IDLE_WARN_MS ahead, and lifted by a move); 12: holdRespawn (a dead player on the loadout board holds its respawn, up to RESPAWN_HOLD_MAX); 11: the match flow (no MatchResult.returnAt, LobbyPlayer.onSummary for sittingOut, kicked summary, backToRoom); 10: gameplay is free (no roomState.lean, no ProfileView.access, ReferralView { code, path }, AccountConfig { google, dev, support }); 9: Kill Confirmed dog tags (tag, tagtake, tagend); 8: Gun Game rung event; 7: lean in self and players, LEAN_LEFT / LEAN_RIGHT; 6 was accounts (hello.guest, welcome.accounts / guestToken, profile, progress, challenge); 5 stamina');
+  assert.equal(PROTOCOL_VERSION, 17, '17: the snapshot is a binary frame, a delta against the newest frame the input acknowledged ([1, ack, cmd...]); 16: the match report (ResultRow damage, damageTaken, aliveMs, downs, drops, bleedOuts, weapons); 15: RISE (downed in self, PFLAG.DOWNED, down / finish / rise, ResultRow rises and finishes, quickPlay.mode); 14: ResultRow carries shots and hits (the Debrief recap\'s accuracy); 13: idleWarning (the idle kick is announced IDLE_WARN_MS ahead, and lifted by a move); 12: holdRespawn (a dead player on the loadout board holds its respawn, up to RESPAWN_HOLD_MAX); 11: the match flow (no MatchResult.returnAt, LobbyPlayer.onSummary for sittingOut, kicked summary, backToRoom); 10: gameplay is free (no roomState.lean, no ProfileView.access, ReferralView { code, path }, AccountConfig { google, dev, support }); 9: Kill Confirmed dog tags (tag, tagtake, tagend); 8: Gun Game rung event; 7: lean in self and players, LEAN_LEFT / LEAN_RIGHT; 6 was accounts (hello.guest, welcome.accounts / guestToken, profile, progress, challenge); 5 stamina');
   for (const t of ['profile', 'progress', 'challenge']) assert.ok(Object.values(S2C).includes(t), `S2C has ${t}`);
   assert.equal(S2C.PROFILE, 'profile');
   assert.equal(S2C.PROGRESS, 'progress');
@@ -318,12 +318,12 @@ test('snapshot round trip', () => {
   assert.equal(bare.self, null);
   assert.equal(bare.scores, null);
   assert.deepEqual(bare.events, []);
-  // pre-packed path produces the same bytes
-  const a = encodeSnapshot(snap);
-  const b = encodeSnapshotPacked(1200, 20000, 345, PHASE.LIVE, 412000, 12, 9, packPlayerState(self), snap.players.map(packPublicPlayer), [[17, 0, 100, 250, 300, 2]], [[12, 400, 10, -600, 50, 31000]], SAMPLE_EVENTS.map((e) => packEvent(e, 1200)), [[1, 3, 1, 2, 400, 23, 2]]);
-  assert.equal(a, b);
-  assert.equal(decodeSnapshot(JSON.parse(a)).tick, 1200);
-  assert.equal(decode(`[${HOT.SNAPSHOT},1,2,3]`), null, 'truncated snapshot');
+  // The array form (protocol 16's JSON) is what every frame decodes through: the same objects.
+  const arr = [HOT.SNAPSHOT, 1200, 20000, 345, PHASE.LIVE, 412000, 12, 9, packPlayerState(self), snap.players.map(packPublicPlayer), snap.projectiles.map(packProjectile),
+    snap.smokes.map(packSmoke), SAMPLE_EVENTS.map((e) => packEvent(e, 1200)), snap.scores.map(packScoreRow)];
+  assert.deepEqual(d, decodeSnapshot(JSON.parse(JSON.stringify(arr))));
+  assert.equal(decode(`[${HOT.SNAPSHOT},1,2,3]`), null, 'the JSON form is not a frame any more');
+  assert.equal(decode(encodeSnapshot(snap).subarray(0, 12)), null, 'truncated snapshot');
 });
 
 test('name, chat and room code sanitising', () => {

@@ -1769,8 +1769,9 @@ export {};
 
 ## 4. Protocol
 
-One WebSocket per client at `ws(s)://<location.host>/ws`. Text frames only, JSON, reliable and
-ordered (no redundancy, no sequence recovery). API: `shared/protocol.js`.
+One WebSocket per client at `ws(s)://<location.host>/ws`, reliable and ordered (no redundancy, no
+sequence recovery). JSON text frames, except the snapshot, which is one binary frame (4.5). API:
+`shared/protocol.js`.
 
 A page may name another game server with `<meta name="unkneel-server" content="wss://host">`
 (`client/src/net/endpoint.js`): the socket then goes to `wss://host/ws`. Only a bare origin is
@@ -1826,17 +1827,23 @@ endpoint with the account left out (`/accounts/…/…`).
 
 - **Cold messages** are objects `{"t": "<type>", ...fields}` — encode with `encode(type, fields)`.
 - **Hot messages** are arrays whose first element is a numeric code: `HOT.INPUT = 1`,
-  `HOT.PING = 2`, `HOT.SNAPSHOT = 3`, `HOT.PONG = 4` — encode with `encodeInput`, `encodePing`,
-  `encodeSnapshot` / `encodeSnapshotPacked`, `encodePong`.
-- `decode(raw)` accepts a string or Buffer and returns `{t, ...}` for both kinds, or `null` for
-  anything malformed (never throws). Hot messages decode to `{t:'input', cmds}`,
-  `{t:'ping', clientTime}`, `{t:'pong', clientTime, serverTime}`, `{t:'snapshot', snap}`.
-  **The four hot types exist only in array form**: an object frame whose `t` is `input`, `ping`,
-  `pong` or `snapshot` decodes to `null`, so every cmd the server ever sees has passed `readCmd`
+  `HOT.PING = 2`, `HOT.PONG = 4` — encode with `encodeInput`, `encodePing`, `encodePong`. The
+  snapshot, `HOT.SNAPSHOT = 3`, is a **binary frame** whose first byte is 3 (4.5; no JSON frame
+  starts with that byte): the server writes it with `writeSnapshot`, `encodeSnapshot` makes a whole
+  one (tests, the dev harness).
+- `decode(raw, reader?)` accepts a string, a Buffer (text or binary), a Uint8Array or an ArrayBuffer
+  and returns `{t, ...}` for every kind, or `null` for anything malformed (never throws). Hot
+  messages decode to `{t:'input', cmds, ack}`, `{t:'ping', clientTime}`,
+  `{t:'pong', clientTime, serverTime}`, `{t:'snapshot', snap}`. A snapshot frame is rebuilt by
+  `reader`, the socket's `createSnapshotReader()` (without one only a whole frame decodes).
+  **The four hot types exist only in their hot form**: an object frame whose `t` is `input`, `ping`,
+  `pong` or `snapshot` decodes to `null`, and so does a JSON array with code 3, so every cmd the server ever sees has passed `readCmd`
   (finite numbers, wrapped / clamped angles, `slot` 0, 1 or `KNIFE_SLOT` (2) with anything else
   read as 0, `seq` an integer 1..`MAX_SEQ`) and no input message carries more than
   `MAX_CMDS_PER_MESSAGE` cmds.
-- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **16**: the match report (9.12), i.e. every
+- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **17**: the snapshot is a binary frame, a delta
+  against the newest frame the recipient acknowledged, and every `input` carries that acknowledgement
+  (`[1, ack, cmd, ...]`, 4.5); 16 was the match report (9.12), i.e. every
   `ResultRow` carrying `damage`, `damageTaken`, `aliveMs`, RISE's `downs`, `drops` and `bleedOuts`, and `weapons` (a
   `WeaponStat` per weapon used: kills, shots, hits, headshots, damage; 6.3); 15 was RISE (6.4), i.e. `downed` at the end of
   `self`, `PFLAG.DOWNED` in `players` flags, the events `down` code 16 (`id`, `by`, `cause`, `ms`), `finish` code 17
@@ -1915,7 +1922,7 @@ endpoint with the account left out (`/accounts/…/…`).
 | `kick` | `id: number` | Host only, any phase, human or bot target (kicking a bot lowers `botCount` by one). | `kicked` to the target, `roomState`; errors `NOT_HOST`, `NOT_ALLOWED` |
 | `chat` | `text: string`, `team?: boolean` | In a room. `sanitizeChat` (null → dropped). `team: true` reaches only the sender's team (ignored when the mode has no teams: FFA and Gun Game). | `chat` to the recipients |
 | `loaded` | — | Sent once per match when the client has built the map and is ready to play. Until then the player has no entity. One from a player who is not in the match (still on their summary) or already loaded changes nothing and sends nothing. | spawn follows in snapshots |
-| `input` (hot) | `[1, cmd, cmd, ...]`, each cmd `[seq, buttons, yaw, pitch, slot, rt]` | While the client has an entity (alive or dead): at the end of every frame in which the fixed step produced at least one cmd, ONE message with all of them (1..`MAX_CMDS_PER_MESSAGE` = 8), oldest first. Never an empty message. While dead every cmd has `buttons = 0`. `slot` is `0`, except in Gun Game, where it is the rung's slot (7.5). | acknowledged by `ack` in snapshots |
+| `input` (hot) | `[1, ack, cmd, cmd, ...]`, `ack` the newest snapshot frame the socket rebuilt (`ctx.net.snapshotAck()`, 0 = none), each cmd `[seq, buttons, yaw, pitch, slot, rt]` | While the client has an entity (alive or dead): at the end of every frame in which the fixed step produced at least one cmd, ONE message with all of them (1..`MAX_CMDS_PER_MESSAGE` = 8), oldest first. Never an empty message. While dead every cmd has `buttons = 0`. `slot` is `0`, except in Gun Game, where it is the rung's slot (7.5). | acknowledged by `ack` in snapshots; its own `ack` names the baseline of the next snapshot (4.5) |
 | `ping` (hot) | `[2, clientTime]` | Every `PING_INTERVAL_MS` (1 s) while connected. `clientTime` = `performance.now()` rounded. | `pong` |
 | `equip` (`C2S.EQUIP`) | `kind: 'camo'\|'card'\|'title'`, `id: string ≤ 64` | In a room or not. Accounts and guests alike: a guest's row is the server's, keyed by its signed guest token, and its level comes from the server's own XP, so it gets the same gates; a guest that has earned nothing yet has no row (level 1) and may put on only level-1 items, which it already wears: nothing is written. The id must be an unlock of that kind at or below the profile's level ("Not unlocked yet."); `id: ''` takes it off. Putting on what is already on writes and sends nothing. `equip` and `saveLoadout` share one budget per profile across all its sockets, `ACCOUNT_WRITES` (6 writes per 3 s); beyond it, `RATE_LIMIT` "Too many changes. Wait a moment." | at the next `setImmediate`, coalesced: one `profile` per socket of the account and one `roomState` per room it is in |
 | `saveLoadout` (`C2S.SAVE_LOADOUT`) | `slot: 0..2`, `loadout: Loadout` | In a room or not. Accounts and guests alike (a guest with no row yet has one slot, the kit its browser keeps: nothing is written); `slot < loadoutSlotsFor(level)` ("That loadout slot unlocks at level 5 / 15."); the loadout goes through `sanitizeLoadout`; saving the same loadout writes nothing; the `equip` budget applies. | `profile` (coalesced as for `equip`) |
@@ -1992,7 +1999,12 @@ same way, so a vanished client never lingers as a ghost.
 
 ### 4.5 Hot message layouts
 
-**Input** — `[1, [seq, buttons, yaw, pitch, slot, rt], ...]`
+**Input** — `[1, ack, [seq, buttons, yaw, pitch, slot, rt], ...]`
+
+- `ack`: an integer ≥ 0, the frame number (`seq` of the snapshot frame, below) of the newest snapshot
+  the client's reader rebuilt (`reader.ack()`), 0 when it has none (or could not rebuild the last
+  one). Anything else makes the message malformed. The server keeps the latest one it received per
+  player (`MatchPlayer.snapAck`); it costs nothing else and is not a cmd (the 1..8 limit counts cmds).
 
 - `seq`: integer 1..`MAX_SEQ`, **exactly +1 per cmd**, never reset during a connection. The
   server queues a cmd only when `seq === lastQueuedSeq + 1` (the first cmd it sees for a match
@@ -2011,7 +2023,9 @@ same way, so a vanished client never lingers as a ghost.
   its own cmds), so a cmd never names an index past the inventory. `rt`: integer server ms the
   client rendered remote players at (`FrameInfo.renderTime`); 0 or negative = unknown (no rewind).
 
-**Snapshot** — one array, 14 elements:
+**Snapshot** — what a frame stands for is this array of 14 elements (protocol 16 sent it as JSON;
+`decodeSnapshot(arr)` builds every `Snapshot` from it, so a rebuilt frame gives exactly the objects
+the JSON gave):
 
 ```
 [ 3, tick, time, ack, phase, timeLeft, scoreAlpha, scoreBravo,
@@ -2023,6 +2037,58 @@ same way, so a vanished client never lingers as a ghost.
   scores | 0 ]         // [[id, kills, deaths, assists, score, ping, streak], ...] when changed
 ```
 
+On the wire it is **one binary frame per recipient, a delta against the newest frame that recipient
+acknowledged** (`shared/protocol.js` `writeSnapshot` / `createSnapshotReader`; byte codec
+`shared/wire.js`). Little-endian; `uv` = unsigned LEB128 varint, `sv` = zigzag varint, `num` = any
+double exactly: one uv whose low 2 bits say what follows (0 an integer, 1 a whole number of
+hundredths, 2 a whole number of 1e-5, each only when dividing back gives the very same double; 3 =
+a raw float64 follows), so -0 travels as 0, as in JSON.
+
+```
+u8  3                     HOT.SNAPSHOT
+uv  seq                   frame number on this socket: 1, 2, 3 ... (Connection.snapSeq)
+uv  back                  seq − the baseline's seq; 0 = a whole frame (no baseline)
+u8  flags                 1 self present · 2 scores fresh · 4 header as differences from the baseline's
+num tick, time, ack, phase, timeLeft, scoreAlpha, scoreBravo        (or their differences: flag 4)
+[self]                    with a baseline self: uv count, then per changed field uv (index − previous
+                          index − 1) and num value; without one: all 74 values as num
+table players             width 10 · the recipient's own row left out
+table projectiles         width 6
+table smokes              width 6
+table scores              width 7 · the table as it stands; it is `scores` of the Snapshot only when fresh
+events                    uv count; per event uv code, uv age, then its fields as packEvent quantised
+                          them: b a byte, a / E uv length + num each, every other kind num
+```
+
+A **table** is a list of rows (id first) against the baseline's rows: `uv h`; `h = 0` the
+baseline's rows unchanged; `h = 1` raw (some value is not an integer: uv rows, then every value as
+num); else `h − 2 = rows × 2 + same` (`same` = 1 when the ids are the baseline's in the baseline's
+order; otherwise the ids follow as sv), then per row a uv mask: bit k − 1 = column k changed and its
+difference follows as sv, or the top bit alone (`1 << (width − 1)`) = a row the baseline lacks, every
+column following as sv. Rows are in the order of the Snapshot's lists.
+
+- **The baseline.** The server keeps, per human in the match (`MatchPlayer.snapHist`, a ring of
+  `SNAPSHOT_HISTORY` = 32 frames by `seq`, about a second), the frames it sent to that socket, and
+  `snapAck`, the `ack` of its latest input. A frame is a delta against the frame `snapAck` names
+  only when that frame went to **this connection in this match** and is still in the ring
+  (`0 < ack < seq`, `seq − ack ≤ SNAPSHOT_HISTORY`, the ring slot holds that very `seq`); anything
+  else (no input yet: loading; 0; a number never sent, evicted, not an integer; an ack still in flight
+  from an earlier match or socket: frame numbers count per socket and a new match starts an empty
+  ring) gets a whole frame. A new socket starts at `seq` 1 with an empty ring. Nothing is ever
+  delta'd against a guess: the cost of a late or lost ack is bytes, never state.
+- **The reader** (`createSnapshotReader()`, one per socket: `ctx.net` makes one and empties it on
+  every new socket) keeps the last `SNAPSHOT_KEEP` = 64 frames it rebuilt (more than the server can
+  name, so a baseline it acknowledged is always still there). `read(bytes)` returns the `Snapshot`,
+  or `null` for a malformed frame or one whose baseline it does not hold: `ack()` is then 0 until
+  the next whole frame, which the server sends as soon as that 0 arrives. `ack()` is the newest
+  frame rebuilt; `last` holds the byte count of each section of the last frame (the load test).
+  The transport loses and reorders nothing, so a rebuilt baseline is never missing in play; the codec
+  does not depend on that (`tests/shared-snapshot-wire.test.js` drops, reorders and delays frames and
+  acks).
+- **Shared work.** The public rows, projectiles, smokes (kept while `smokesDirty` is false), the
+  score table (rebuilt when fresh) and the encoded events are made once per snapshot; per recipient
+  only its own `packPlayerState` and the comparison against its baseline. Each recipient is sent a
+  copy of its own (a socket may still hold the bytes it was given when the writer is reused).
 - Positions are integers in **centimetres**, angles integers in **milliradians** (except inside
   `self`, which is exact). `health` in `players` is `ceil(health)`.
 - `lean` in `players` = `round(lean × 100)` (−100 .. 100; a dead player's row carries 0, since
@@ -2039,9 +2105,11 @@ same way, so a vanished client never lingers as a ghost.
 - In FFA `scoreAlpha` is the leader's kill count and `scoreBravo` is 0. Gun Game uses the same
   pair (leader kills, then 0). The rung is not a field of `self`: the held weapon is the rung, and
   each promotion or demotion is a `rung` event.
-- `scores` is sent when any row changed since the last snapshot to that client and at least once
-  per second (ping refresh); otherwise `0`.
-- Every event is delivered to every recipient exactly once (snapshots are reliable).
+- `scores` is sent (flag 2, fresh) when any row changed since the last snapshot to that client and at
+  least once per second (ping refresh); otherwise `0`. The score table itself travels as a delta in
+  every frame (a byte while it stays as it was).
+- Every event is delivered to every recipient exactly once (snapshots are reliable): events are never
+  part of a delta, never repeated.
 - Every event starts with `[code, age]`: `age` = the snapshot's `tick` minus the tick the event
   happened on (0..`SNAPSHOT_EVERY` − 1). `Match.emit` stamps `ev.tick`; the server packs with
   `packEvent(ev, snapshotTick)`; `decodeSnapshot` restores `ev.tick` and
@@ -2110,10 +2178,10 @@ pellet with positions in cm). The table lists the fields after `age`:
 ```js
 export const PROTOCOL_VERSION, C2S, S2C, HOT;
 export function encode(type, fields?) -> string                      // cold messages
-export function decode(raw) -> {t, ...} | null                        // everything
+export function decode(raw, reader?) -> {t, ...} | null              // everything; a snapshot frame through the socket's reader
 export function encodePing(clientTime) -> string
 export function encodePong(clientTime, serverTime) -> string
-export function encodeInput(cmds, count = cmds.length) -> string
+export function encodeInput(cmds, count = cmds.length, ack = 0) -> string   // [1, ack, cmd, ...]
 export function cmdSlot(v) -> 0 | 1 | 2                               // 1 and KNIFE_SLOT stay, anything else is 0
 export function readCmd(arr, out: InputCmd) -> boolean                // validate + clamp one wire cmd (seq 1..MAX_SEQ, slot via cmdSlot)
 export function packPlayerState(state) -> any[]                       // exact
@@ -2128,10 +2196,12 @@ export function packScoreRow(r) / unpackScoreRow(arr)
 export function packEvent(ev: GameEvent, snapTick = ev.tick) -> any[]  // [code, age, ...fields]; throws on unknown type
 export function unpackEvent(arr, snapTick = 0, snapTime = 0) -> GameEvent   // fills ev.tick and ev.time; throws on unknown code
 export const EVENT_TYPES, EVENT_CODES, EVENT_WIRE, EVENT_HEADER_LENGTH
-export function encodeSnapshot(snap: Snapshot) -> string
-export function encodeSnapshotPacked(tick, time, ack, phase, timeLeft, scoreA, scoreB,
-                                     self, players, projectiles, smokes, events, scores) -> string
-export function decodeSnapshot(arr) -> Snapshot                       // fresh objects
+export function encodeSnapshot(snap: Snapshot, seq = 1) -> Uint8Array  // a whole binary frame
+export function writeSnapshot(w: ByteWriter, cur: SnapshotFrame, base: SnapshotFrame | null, events: Uint8Array)
+export function encodeEvents(events: GameEvent[], snapTick) -> Uint8Array   // once per snapshot, for every recipient
+export function createSnapshotReader() -> { read(bytes) -> Snapshot | null, ack() -> number, reset(), last }
+export const SNAPSHOT_HISTORY /* 32 */, SNAPSHOT_KEEP /* 64 */, PUBLIC_ROW, PROJECTILE_ROW, SMOKE_ROW, SCORE_ROW
+export function decodeSnapshot(arr) -> Snapshot                       // the array form -> fresh objects
 export function sanitizeName(raw) -> string | null
 export function sanitizeChat(raw) -> string | null
 export function normalizeRoomCode(raw) -> string | null
@@ -2142,9 +2212,12 @@ export function applyRoomSettings(base, patch, allowedMapIds?) -> {ok:true, sett
 export function validateClientMessage(msg) -> string | null           // null = valid
 ```
 
-Server snapshot tip: pack `players`, `projectiles`, `smokes`, `events` once per snapshot
-(`packEvent(ev, match.tick)`), then for each recipient filter out its own row from `players` and
-call `encodeSnapshotPacked`. `shared/build.js` exports `BUILD_ID` and `RULES_HASH`.
+`SnapshotFrame` = `{ seq, tick, time, ack, phase, timeLeft, scoreA, scoreB, fresh, self (packPlayerState
+output | null), players, skip (an id left out of `players`, -1 none), projectiles, smokes, scores }`, the
+tables flat arrays of rows. Server snapshot tip (`server/snapshot.js`): build the tables and
+`encodeEvents(match.events, match.tick)` once per snapshot, then per recipient one `SnapshotFrame`
+(sharing the tables, `skip` = its id) written against its baseline. `shared/build.js` exports
+`BUILD_ID` and `RULES_HASH`.
 
 ---
 
@@ -3039,7 +3112,9 @@ state: PlayerState, hasEntity, loaded, cmdQueue (a `CmdQueue` from `shared/cmdQu
 damageLog: [{attacker, amount, time}], score: ScoreRow, headshots, confirms, denies, bestStreak, firingUntil,
 lastKillAt, chainKills, lastKilledBy, flashedUntil, lastInputChangeAt, joinedAt, shots, shotsHit,
 killsBy, live, liveSent, liveMs, companyMs, rung, gunWin, downs, drops, finishes, rises, bleedOuts, damage, damageTaken,
-aliveMs, lifeFrom, weapons }`. `rung` is the Gun Game ladder step (1 in every other mode). `gunWin` is set when that player got the winning knife kill on the knife rung; `match.gunWinnerId` remembers who did it first. The last eight before those two are the accounts tally (6.7): `joinedAt` = `Match.time` when the
+aliveMs, lifeFrom, weapons, snapHist, snapAck, snapConn }`. `snapHist`, `snapAck` and `snapConn` are a
+human's snapshot stream (4.5): the frames sent on its socket (a ring of `SNAPSHOT_HISTORY` by frame number; null
+for a bot), the `ack` of its latest input, and the socket they belong to (a different one empties the ring). `rung` is the Gun Game ladder step (1 in every other mode). `gunWin` is set when that player got the winning knife kill on the knife rung; `match.gunWinnerId` remembers who did it first. The last eight before those two are the accounts tally (6.7): `joinedAt` = `Match.time` when the
 player entered the match; `shots` += 1 for every round fired (`runCmd`, `out.fired`); `shotsHit` += 1
 once per `resolveShot` that damaged anyone (a shotgun shell is one); `killsBy[cause]` += 1 per kill
 (`killPlayer`); `live` = the human's active challenges (`accounts.liveChallenges` at `addPlayer`,
@@ -3160,7 +3235,8 @@ nor start a life, the finish or the bleed-out ends it (`killPlayer`);
    move the fresh body nor start a weapon switch.
 8. `history.record(time, players)`.
 9. Every `SNAPSHOT_EVERY` ticks (and on the tick that enters `POST`): build and send one snapshot
-   per human (4.5; events packed with `packEvent(ev, tick)`), then clear the event list.
+   frame per human, a delta against the frame its input last acknowledged (4.5; events packed once
+   with `encodeEvents(events, tick)`), then clear the event list.
 
 Budget: `Match.step` ≤ 2 ms for 12 players (bots included) on a mid-range CPU.
 
@@ -4639,6 +4715,7 @@ connect() ;  disconnect()                 // connect: no-op while connecting or 
 getStatus() -> 'idle' | 'connecting' | 'open' | 'closed'
 send(str: string) -> boolean              // false when not open
 poll() -> ({t, ...} | null)               // next queued decoded message; game drains this in update
+snapshotAck() -> number                   // the newest snapshot frame this socket rebuilt: the `ack` of every input (4.5)
 getPing() -> number                       // ms, the median of the last PING_SAMPLES (5) round trips
 serverNow() -> number                     // estimated server ms (0 before the first pong)
 getWelcome() -> welcome payload | null
@@ -4658,8 +4735,10 @@ back-off 1, 2, 4, 8, 8… s after an unintentional close, emitting `NET_STATUS` 
 **The status is `'open'` only once `welcome` has arrived** (between socket open and `welcome` it
 is still `'connecting'`), so `getWelcome()` is non-null whenever the status is `'open'`, and
 `send()` returns `false` until then.
-Everything else is queued untouched for `game`. UI modules may read `getStatus()` and `getPing()`
-only.
+Everything else is queued untouched for `game`, the snapshots rebuilt on arrival by the socket's
+reader (the socket takes binary frames as ArrayBuffers, `binaryType = 'arraybuffer'`, so they are
+read at once and in order; a new socket empties the reader). A frame that does not rebuild is not
+queued. UI modules may read `getStatus()` and `getPing()` only.
 
 - **Who connects.** `net.init()` does not open a socket. `app` calls `ctx.net.connect()` exactly
   once at the end of boot (unless `params.offline`), when every `NET_STATUS` subscriber exists,
@@ -6817,7 +6896,7 @@ Generated from `shared/`. If a number here ever differs from the code, the code 
 
 ```js
 GAME_VERSION = '1.0.0'          // BUILD_ID (shared/build.js) = GAME_VERSION + '+' + RULES_HASH
-PROTOCOL_VERSION = 16
+PROTOCOL_VERSION = 17
 SIM_REVISION = 5                // bump when simulation behaviour changes without a table change (4.1)
 TICK_RATE = 60
 SNAPSHOT_RATE = 30
