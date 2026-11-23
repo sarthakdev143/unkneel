@@ -1,8 +1,10 @@
 // The local knife strike's own prediction (CONTRACT 7.6, 9.8): the shared meleeTarget against the
 // interpolated remote players, else the world, so the hit-stop and the camera kick land on the
 // strike frame instead of a round trip later; the server's answer kicks only when the
-// prediction did not, and only while the swing is still on.
-import test from 'node:test';
+// prediction did not, and only while the swing is still on. The kick and the nudge are the Old
+// knife's (Training's K): these tests run with it on. The New knife's camera (no kick, no nudge, an
+// arc) is at the end.
+import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { MapBuilder } from '../shared/maps/builder.js';
 import { createWorld } from '../shared/sim/world.js';
@@ -13,11 +15,15 @@ import { eyeHeight } from '../shared/pose.js';
 import { createMeleeFeel, knifeKickYaw, knifeSwingNudge, SWING_NUDGE_MAX } from '../client/src/game/meleeFeel.js';
 import { createKnifeChain, KNIFE_FOREHAND, KNIFE_BACKHAND, CHAIN_WINDOW } from '../client/src/game/knifeChain.js';
 import { DT } from '../shared/constants.js';
+import { setKnifeStyle, KNIFE_OLD, KNIFE_NEW } from '../client/src/core/knifeStyle.js';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
+
+before(() => setKnifeStyle(KNIFE_OLD));
+after(() => setKnifeStyle(KNIFE_NEW));
 
 /** A pad with a wall 1 m to the east (+X) of the origin. */
 function pad() {

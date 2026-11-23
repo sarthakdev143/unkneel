@@ -233,6 +233,24 @@ const KICK_OMEGA = 26;
 const DEG = Math.PI / 180;
 
 /**
+ * The New knife's camera (core/knifeStyle.js, meleeFeel.js): no kick and no nudge (both are punches,
+ * a jump of the camera's speed), only a slight turn of the head that follows the blade's arc, as a
+ * curve over the swing's own time: up from nothing as the cut begins, the most just after the
+ * contact, back to nothing before the next held swing begins; every change on a smootherstep (no
+ * jump in its speed or acceleration). Seconds into the swing: [rise from, peak, gone by].
+ */
+export const KNIFE_ARC_CURVE = Object.freeze([0.02, 0.15, 0.48]);
+const smootherUnit = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * u * (u * (u * 6 - 15) + 10));
+/** The share of its peak the arc's turn has at `t` seconds into the swing (0..1). */
+export function knifeArcEnvelope(t) {
+  const [a, b, c] = KNIFE_ARC_CURVE;
+  if (t <= a || t >= c) return 0;
+  return t < b ? smootherUnit((t - a) / (b - a)) : 1 - smootherUnit((t - b) / (c - b));
+}
+/** Seconds a turn still showing when the next swing's begins takes to hand over to it. */
+const ARC_HANDOVER = 0.12;
+
+/**
  * @typedef {Object} FeelInput what the rig knows about the local player this frame
  * @property {number} speed horizontal speed m/s
  * @property {number} strafe speed toward the view's right, m/s (negative = left)
@@ -269,6 +287,12 @@ export function createCameraFeel() {
   let strafeRoll = 0;
   let slideRoll = 0;
   let fovKick = 0;
+  /** The New knife's arc (knifeArcEnvelope): seconds into it (-1: none), its peak roll and yaw (rad), and what a cut-short one still showed. */
+  let arcT = -1;
+  let arcRoll = 0;
+  let arcYaw = 0;
+  let arcFromRoll = 0;
+  let arcFromYaw = 0;
   /** Firing vibration (onShot), separate from the blast shake so it never touches pitch or yaw. */
   let fireTrauma = 0;
   /** How a shot is drawn while aiming (setAimFeel; the rig sets the player's every frame). */
@@ -288,6 +312,8 @@ export function createCameraFeel() {
     slideRoll = 0;
     fovKick = 0;
     fireTrauma = 0;
+    arcT = -1;
+    arcFromRoll = arcFromYaw = 0;
     out.right = out.up = out.pitch = out.yaw = out.roll = 0;
     out.fovMul = 1;
   }
@@ -360,6 +386,21 @@ export function createCameraFeel() {
      * settled long before the knife can strike again (meleeFeel.js knifeSwingNudge).
      * @param {number} rollDeg @param {number} yawDeg @param {number} pitchDeg
      */
+    /**
+     * The New knife's swing of the local player began: the head turns slightly with the blade's arc
+     * (`rollDeg`, `yawDeg`: left positive, at the arc's most) over the swing's own time and back
+     * (knifeArcEnvelope). No pitch, never a punch. A turn still showing hands over smoothly.
+     * @param {number} rollDeg @param {number} yawDeg
+     */
+    arc(rollDeg, yawDeg) {
+      const e = arcT >= 0 ? knifeArcEnvelope(arcT) : 0;
+      const from = arcT >= 0 ? 1 - smootherUnit(arcT / ARC_HANDOVER) : 0;
+      arcFromRoll = arcRoll * e + arcFromRoll * from;
+      arcFromYaw = arcYaw * e + arcFromYaw * from;
+      arcT = 0;
+      arcRoll = rollDeg * DEG;
+      arcYaw = yawDeg * DEG;
+    },
     swing(rollDeg, yawDeg, pitchDeg) {
       kickRoll.punch(rollDeg * DEG);
       kickYaw.punch(yawDeg * DEG);
@@ -434,12 +475,22 @@ export function createCameraFeel() {
       const fast = s.sliding ? SLIDE_FOV : SPRINT_FOV * smoothstep(SPRINT_FOV_FROM, SPRINT_FOV_FULL, s.speed);
       const kick = fast * (1 - ads);
       fovKick = damp(fovKick, kick, kick > fovKick ? 6 : 9, dt);
+      let knifeRoll = 0;
+      let knifeYaw = 0;
+      if (arcT >= 0) {
+        arcT += dt;
+        const e = knifeArcEnvelope(arcT);
+        const from = 1 - smootherUnit(arcT / ARC_HANDOVER);
+        knifeRoll = arcRoll * e + arcFromRoll * from;
+        knifeYaw = arcYaw * e + arcFromYaw * from;
+        if (arcT >= KNIFE_ARC_CURVE[2] && arcT >= ARC_HANDOVER) arcT = -1;
+      }
 
       out.right = sway * BOB_SIDE * bob + clamp(flinchSide.x, -FLINCH_JOLT_MAX, FLINCH_JOLT_MAX) + shakeOut.x * shakeScale + fireX;
       out.up = bobUp + footfall.x * (1 - BOB_ADS_FADE * ads) + dip.x + Math.max(flinchDown.x, -FLINCH_JOLT_MAX) + shakeOut.y * shakeScale + fireY;
       out.pitch = punchPitch.x + clamp(flinchPitch.x, -AIM_FLINCH_PITCH, AIM_FLINCH_PITCH) + dipPitch.x + kickPitch.x + shakeOut.pitch * shakeScale;
-      out.yaw = clamp(flinchYaw.x, -AIM_FLINCH_YAW, AIM_FLINCH_YAW) + kickYaw.x + shakeOut.yaw * shakeScale;
-      out.roll = punchRoll.x + flinchRoll.x + nudgeRoll.x + kickRoll.x + clamp(reloadRoll.x, -RELOAD_NUDGE_MAX * DEG, RELOAD_NUDGE_MAX * DEG) + strafeRoll + slideRoll - sway * BOB_ROLL * bob + shakeOut.roll * shakeScale + fireRoll;
+      out.yaw = clamp(flinchYaw.x, -AIM_FLINCH_YAW, AIM_FLINCH_YAW) + kickYaw.x + knifeYaw + shakeOut.yaw * shakeScale;
+      out.roll = punchRoll.x + flinchRoll.x + nudgeRoll.x + kickRoll.x + knifeRoll + clamp(reloadRoll.x, -RELOAD_NUDGE_MAX * DEG, RELOAD_NUDGE_MAX * DEG) + strafeRoll + slideRoll - sway * BOB_ROLL * bob + shakeOut.roll * shakeScale + fireRoll;
       out.fovMul = 1 + fovKick + punchFov.x;
       return out;
     },

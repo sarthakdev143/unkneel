@@ -4,6 +4,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { WEAPON_LIST, WEAPONS, MELEE, meleeParams } from '../shared/weapons.js';
 import { BUTTON, DT, RELOAD, KNIFE_SLOT, MELEE_KIND } from '../shared/constants.js';
@@ -23,11 +24,27 @@ import { leanRoll } from '../shared/pose.js';
 import { buildArm, fingerBindFrames, BONES_PER_ARM } from '../client/src/view/handGeo.js';
 import { POSES, POSE_SIZE, blendPose } from '../client/src/view/fingerPoses.js';
 import { tuningFor, KNIFE_TUNE, HIP_FOV, FREE, LOCK_BACK } from '../client/src/view/tuning.js';
-import { createActions, createKnifeRest, knifeTrailWindow, knifeFrame, knifePose, knifeElbow, quickKnifeFrame, KNIFE_TIP, KNIFE_TRAIL_INNER, KNIFE_CONTACT, KNIFE_FINISH_TIME, KNIFE_REST_HOLD, KNIFE_REST_END } from '../client/src/view/actions.js';
+import { createActions, knifeTrailWindow, knifeFrame, knifePose, knifeElbow, quickKnifeFrame, KNIFE_TIP, KNIFE_TRAIL_INNER, KNIFE_CONTACT } from '../client/src/view/actions.js';
+import { createKnifeRest, KNIFE_FINISH_TIME, KNIFE_REST_HOLD, KNIFE_REST_END, createHitStop, HIT_STOP_MS, hitStopFor } from '../client/src/view/knifeOld.js';
 import { createActionPose } from '../client/src/view/choreo.js';
-import { createHitStop, HIT_STOP_MS, hitStopFor } from '../client/src/view/hitStop.js';
 import { createKnifeTrail, TRAIL_POINTS, TRAIL_FADE, TRAIL_PEAK, TRAIL_SOFT } from '../client/src/view/knifeTrail.js';
 import { createKnifeChain } from '../client/src/game/knifeChain.js';
+import { setKnifeStyle, setOldKnife, KNIFE_OLD, KNIFE_NEW } from '../client/src/core/knifeStyle.js';
+import { createOldKnife } from '../client/src/view/knifeOld.js';
+/**
+ * Run a test with the Old knife on (core/knifeStyle.js): Training's K still plays the knife as it was
+ * before 2026-11-23, so these pin it; the New knife's motion has its own tests (viewmodel-knife-smooth).
+ */
+const asOld = (fn) => async (...args) => {
+  setOldKnife(createOldKnife);
+  setKnifeStyle(KNIFE_OLD);
+  try {
+    return await fn(...args);
+  } finally {
+    setKnifeStyle(KNIFE_NEW);
+  }
+};
+
 
 const MAG_WEAPONS = WEAPON_LIST.filter((w) => w.reloadType === 'mag' && w.reloadStyle !== 'cylinder');
 
@@ -575,7 +592,7 @@ test('the swing clock is each attack\'s own: a slash, a stab and the quick melee
   }
 });
 
-test('FIRE held on the knife: every repeated slash is a swing of its own on the view clock, from the hold, the hold between', { skip: simStatus().weapons ? false : 'weapon sim is a placeholder' }, () => {
+test('FIRE held on the knife: every repeated slash is a swing of its own on the view clock, from the hold, the hold between', { skip: simStatus().weapons ? false : 'weapon sim is a placeholder' }, asOld(() => {
   const p = meleeParams(MELEE_KIND.SLASH);
   const hold = Math.round(2 / DT);
   const gap = Math.ceil(p.cooldown / DT - 1e-6);
@@ -636,7 +653,7 @@ test('FIRE held on the knife: every repeated slash is a swing of its own on the 
   assert.equal(one.starts, 1);
   assert.deepEqual(one.sides, [0], 'a lone slash is a forehand');
   assert.ok(one.seam <= one.worst + 1e-9, 'and it goes home by itself without a jump');
-});
+}));
 
 /** The tip of the blade (camera space) of the base choreography: the attack `kind` on `side`, `t` seconds into the swing. */
 function tipAt(kind, t, out = new THREE.Vector3(), side = 0) {
@@ -645,7 +662,7 @@ function tipAt(kind, t, out = new THREE.Vector3(), side = 0) {
   return out.fromArray(KNIFE_TIP).applyQuaternion(f.q).add(f.p);
 }
 
-test('slash and stab tracks reach their contact pose at the sim strike time', { skip: simStatus().weapons ? false : 'weapon sim is a placeholder' }, () => {
+test('slash and stab tracks reach their contact pose at the sim strike time', { skip: simStatus().weapons ? false : 'weapon sim is a placeholder' }, asOld(() => {
   const tip = new THREE.Vector3();
   const a = new THREE.Vector3();
   const b = new THREE.Vector3();
@@ -701,12 +718,12 @@ test('slash and stab tracks reach their contact pose at the sim strike time', { 
       assert.ok(side ? a.y > b.y : a.y < b.y, `${name}: and ${side ? 'up' : 'down'}`);
     }
   }
-});
+}));
 
 /** A knife sample at rest after a forehand: `restT` seconds since it ended. */
 const restAt = (restT) => knifeFrame({ ...createSample(), valid: true, knife: true, act: ACT.IDLE, finT: -1, restT }, frame());
 
-test('every knife attack stays in the frame from its start to its end, and the forehand\'s finish too', () => {
+test('every knife attack stays in the frame from its start to its end, and the forehand\'s finish too', asOld(() => {
   const tip = new THREE.Vector3();
   const on = (v) => {
     const q = screenOf(v);
@@ -724,9 +741,9 @@ test('every knife attack stays in the frame from its start to its end, and the f
     }
   }
   for (let r = 0; r <= KNIFE_REST_END; r += 0.005) check(restAt(r), `the finish at ${r.toFixed(3)} s`);
-});
+}));
 
-test('a chain hands over without a seam: the forehand ends where the backhand starts, and the finish goes home by itself', () => {
+test('a chain hands over without a seam: the forehand ends where the backhand starts, and the finish goes home by itself', asOld(() => {
   const SL = meleeParams(MELEE_KIND.SLASH);
   const QK = meleeParams(MELEE_KIND.QUICK);
   const same = (a, b, what) => {
@@ -776,7 +793,7 @@ test('a chain hands over without a seam: the forehand ends where the backhand st
   D.act = ACT.IDLE;
   d.update(D, 1.15);
   assert.equal(D.restT, -1, 'anything else the hands do ends it');
-});
+}));
 
 /** Screen position of a camera-space point at the hip FOV (x, y in -1..1 across the view). */
 function screenOf(v) {
@@ -785,7 +802,7 @@ function screenOf(v) {
 }
 const knifeAt = (kind, t, finT = -1) => knifeFrame({ ...createSample(), valid: true, knife: true, act: ACT.MELEE, meleeKind: kind, meleeT: t, finT }, frame());
 
-test('the stab is a thrust to the crosshair: wound up low at the right, the arm out to the middle, the blade into the view, pulled back sharp', () => {
+test('the stab is a thrust to the crosshair: wound up low at the right, the arm out to the middle, the blade into the view, pulled back sharp', asOld(() => {
   const ST = meleeParams(MELEE_KIND.STAB);
   const hold = knifeFrame({ ...createSample(), valid: true, knife: true, act: ACT.IDLE, finT: -1 }, frame());
   const hit = knifeAt(MELEE_KIND.STAB, ST.strikeDelay);
@@ -807,9 +824,9 @@ test('the stab is a thrust to the crosshair: wound up low at the right, the arm 
   const out = tip(hit);
   const later = tip(knifeAt(MELEE_KIND.STAB, ST.strikeDelay + 0.12));
   assert.ok(later.z - out.z > 0.1, `pulled back ${((later.z - out.z) * 100).toFixed(1)} cm in 0.12 s`);
-});
+}));
 
-test('the finisher is a clear beat near the bottom middle of the view: a big twist of the blade, then out', () => {
+test('the finisher is a clear beat near the bottom middle of the view: a big twist of the blade, then out', asOld(() => {
   assert.ok(KNIFE_FINISH_TIME <= 0.42, 'short');
   const tip = new THREE.Vector3();
   for (const kind of [MELEE_KIND.SLASH, MELEE_KIND.STAB, MELEE_KIND.QUICK]) {
@@ -835,7 +852,7 @@ test('the finisher is a clear beat near the bottom middle of the view: a big twi
     assert.ok(twist > (60 * Math.PI) / 180, `${name}: the blade turns ${((twist * 180) / Math.PI).toFixed(0)} deg in the wound`);
     assert.ok(inView >= 0.15, `${name}: it plays at the bottom middle of the view for ${inView.toFixed(2)} s`);
   }
-});
+}));
 
 test('the quick melee from a gun crosses the middle of the view at its strike', { skip: simStatus().weapons ? false : 'weapon sim is a placeholder' }, () => {
   const { st, out, step } = knifeRun();
@@ -897,7 +914,7 @@ test('the knife draw flips the blade a full turn about its long axis and ends in
   assert.ok(start.p.y / -start.p.z < -0.6, 'the draw starts below the view');
 });
 
-test('the knife never comes near the eye and the wrist never bends past what the arm allows', () => {
+test('the knife never comes near the eye and the wrist never bends past what the arm allows', asOld(() => {
   const knife = frame();
   const hand = frame();
   const pt = new THREE.Vector3();
@@ -950,7 +967,7 @@ test('the knife never comes near the eye and the wrist never bends past what the
   }
   assert.ok(nearest > 0.12, `no point of the knife comes within 12 cm of the eye (nearest ${(nearest * 100).toFixed(1)} cm)`);
   assert.ok(worstBend < 0.75, `the wrist bends at most ${((worstBend * 180) / Math.PI).toFixed(1)} deg`);
-});
+}));
 
 test('hit-stop holds the drawn swing at its contact once per hit, 30-60 ms by the weight of the blow', () => {
   // The slash the shortest, the stab the longest, every one within 30-60 ms.
@@ -1005,7 +1022,7 @@ test('hit-stop holds the drawn swing at its contact once per hit, 30-60 ms by th
   assert.ok(Math.abs(st.lag(S.strikeDelay + 0.06, S.swingTime) - 0.06) < 1e-12);
 });
 
-test('the trail is a thin, faint, tapered crescent on the edge\'s path, soft on every side, gone in 60 ms', () => {
+test('the trail is a thin, faint, tapered crescent on the edge\'s path, soft on every side, gone in 60 ms', asOld(() => {
   // Thin: the outer few centimetres of the blade, not the blade.
   const blade = -KNIFE_TIP[2] - 0.06; // the guard is at -0.06
   const swept = KNIFE_TRAIL_INNER[2] - KNIFE_TIP[2];
@@ -1048,7 +1065,7 @@ test('the trail is a thin, faint, tapered crescent on the edge\'s path, soft on 
   const m = trail.mesh.material;
   assert.ok(m.isMeshBasicMaterial && m.vertexColors && m.blending === THREE.AdditiveBlending && !m.map, 'basic, vertex colours, additive, no texture');
   trail.dispose();
-});
+}));
 
 test('the trail keeps at most 12 points and allocates nothing after creation', () => {
   const parent = new THREE.Group();
@@ -1231,4 +1248,13 @@ test('springs settle and never blow up on a slow frame', () => {
   s.v = 5;
   for (let i = 0; i < 40; i++) springStep(s, 0, 300, 26, 0.1);
   assert.ok(Math.abs(s.x) < 1e-3 && Math.abs(s.v) < 1e-2);
+});
+
+test('the Old knife (its own chunk, importing nothing of the rig) uses the rig\'s own codes', async () => {
+  const { OLD_CODES } = await import('../client/src/view/knifeOld.js');
+  const { EASE } = await import('../client/src/view/mathx.js');
+  assert.deepEqual({ ...OLD_CODES.EASE }, { ...EASE });
+  for (const k of Object.keys(OLD_CODES.ACT)) assert.equal(OLD_CODES.ACT[k], ACT[k], k);
+  const src = readFileSync(new URL('../client/src/view/knifeOld.js', import.meta.url), 'utf8');
+  for (const m of src.matchAll(/from '([^']+)'/g)) assert.ok(m[1] === 'three' || m[1].startsWith('../../../shared/'), `knifeOld.js imports ${m[1]}`);
 });

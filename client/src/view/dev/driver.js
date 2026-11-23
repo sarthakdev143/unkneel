@@ -26,6 +26,10 @@ export const SCRIPTS = Object.freeze([
   'knife_draw', 'knife_idle', 'knife_slash', 'knife_stab', 'knife_kill', 'knife_slashkill', 'knife_miss', 'knife_quick',
   'knife_combo', 'knife_walk', 'knife_sprint', 'knife_sprintstop', 'knife_sprintslash', 'knife_throw', 'knife_switch',
   'knife_predicted', 'knife_hold', 'knife_holdair',
+  // A second slash pressed while the forehand's knife is still on its way home (inside the chain's window).
+  'knife_late',
+  // FIRE held for three seconds at nothing: six slashes, forehand and backhand by turns.
+  'knife_hold3',
 ]);
 
 /**
@@ -179,6 +183,12 @@ function scriptInput(name, t, out) {
       // FIRE held through four slashes (hold-to-repeat: one each slash cooldown): knife_hold's
       // each land; knife_holdair's meet nothing and their answers are the caller's to send.
       if (within(t, 0.1, 1.75)) out.buttons = BUTTON.FIRE;
+      break;
+    case 'knife_hold3':
+      if (within(t, 0.1, 3.1)) out.buttons = BUTTON.FIRE;
+      break;
+    case 'knife_late':
+      if (within(t, 0.1, 0.13) || within(t, 0.72, 0.75)) out.buttons = BUTTON.FIRE;
       break;
     case 'knife_throw':
       if (within(t, 0.1, 0.5)) out.buttons = BUTTON.LETHAL;

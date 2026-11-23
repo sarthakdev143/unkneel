@@ -9,12 +9,13 @@
 // kicks the camera only when the guess did not, for that same swing, while
 // it is still on. A wrong guess costs one cosmetic kick and hold, nothing else.
 //
-// Every swing, hit or miss, also nudges the view a little the way the blade goes at its strike
-// (knifeSwingNudge: mostly roll, which leaves the crosshair where it is), and the side it goes is
-// the chain's (knifeChain.js): consecutive slashes alternate forehand and backhand. Camera only.
+// The camera of the New knife (core/knifeStyle.js, the default): no kick and no nudge at all, hit
+// or miss. Each swing only turns the head slightly with the blade's arc over the swing's own time
+// (cameraFeel.js arc, knifeArcCamera): a curve, never a punch, no pitch. The side the blade goes is
+// the chain's (knifeChain.js): consecutive slashes alternate forehand and backhand.
 //
-// A Training knife variant (shared/knifeVariants.js) scales the kick of a hit (`feel.kick`) and may
-// kick a miss too (`feel.missKick` degrees up: always less than its hit's).
+// The Old knife (Training's K): every swing, hit or miss, nudges the view a little the way the blade
+// goes at its strike (knifeSwingNudge: mostly roll), and a strike that lands kicks it (above).
 
 import { HIT_KIND, MELEE_KIND, PFLAG, RAY, MAX_PLAYERS, KNIFE_SLOT, PHASE } from '../../../shared/constants.js';
 import { meleeParams } from '../../../shared/weapons.js';
@@ -24,7 +25,7 @@ import { createRayHit } from '../../../shared/sim/world.js';
 import { getSurfaceByIndex } from '../../../shared/materials.js';
 import { getEyePos } from '../../../shared/pose.js';
 import { dirFromAngles } from '../../../shared/math.js';
-import { knifeFeel } from '../../../shared/knifeVariants.js';
+import { knifeOld } from '../core/knifeStyle.js';
 import { createKnifeChain, KNIFE_BACKHAND } from './knifeChain.js';
 
 /** The camera kick of a local knife strike that lands (degrees): up, and sideways with the blade. */
@@ -72,6 +73,23 @@ export function knifeSwingNudge(kind, knifeInHands, side) {
   return [SWING_ROLL * travel, SWING_YAW * travel, 0];
 }
 
+/** The New knife's turn of the head with the blade's arc (degrees, left positive, at its most): a slash's, and the hook stab's. */
+const ARC_ROLL = 0.35;
+const ARC_YAW = 0.08;
+const ARC_STAB_ROLL = 0.15;
+
+/**
+ * The New knife's turn of the head over one swing: [roll, yaw] in degrees (left positive) at the arc's
+ * most, the way the blade crosses the view. The hook stab drives from the right to the middle.
+ * @param {number} kind MELEE_KIND.* @param {boolean} knifeInHands @param {number} side KNIFE_FOREHAND | KNIFE_BACKHAND
+ * @returns {[number, number]}
+ */
+export function knifeArcCamera(kind, knifeInHands, side) {
+  if (kind === MELEE_KIND.STAB) return [ARC_STAB_ROLL, 0];
+  const travel = bladeTravel(kind, knifeInHands, side);
+  return [ARC_ROLL * travel, ARC_YAW * travel];
+}
+
 /**
  * @param {any} g shared game state: ctx.world, remotes.views, rig (feel, getMode), local (cur, hasEntity)
  */
@@ -95,10 +113,10 @@ export function createMeleeFeel(g) {
 
   const firstPerson = () => g.local.hasEntity() && g.local.cur.alive && g.rig.getMode() === 'first';
 
+  /** The Old knife's kick of a strike that lands. */
   function kick(state, kind) {
     kicked = true;
-    const k = knifeFeel(kind)?.kick ?? 1;
-    if (firstPerson()) g.rig.feel.kick(KICK_PITCH * k, knifeKickYaw(kind, state.slot === KNIFE_SLOT, chain.side) * k);
+    if (firstPerson()) g.rig.feel.kick(KICK_PITCH, knifeKickYaw(kind, state.slot === KNIFE_SLOT, chain.side));
   }
 
   /**
@@ -150,37 +168,42 @@ export function createMeleeFeel(g) {
       kicked = false;
       struck = false;
       chain.start(state.meleeKind, state.slot === KNIFE_SLOT, state.lastSeq);
+      // The New knife: the head turns a little with the blade's arc, from the swing's start.
+      if (!knifeOld() && firstPerson()) {
+        const [roll, yaw] = knifeArcCamera(state.meleeKind, state.slot === KNIFE_SLOT, chain.side);
+        g.rig.feel.arc(roll, yaw);
+      }
     },
     /** The side of the running (or last) swing: KNIFE_FOREHAND or KNIFE_BACKHAND (knifeChain.js). */
     side() {
       return chain.side;
     },
     /**
-     * The predicted strike (LOCAL_MELEE 'strike'): guess, and kick at once on a hit.
+     * The predicted strike (LOCAL_MELEE 'strike'): guess (the viewmodel's hit-stop and the sound
+     * read it). The Old knife nudges the camera and kicks it at once on a hit; the New one moves
+     * nothing here.
      * @returns {number} the guess, HIT_KIND.*
      */
     onStrike(state) {
       struck = true;
       const hit = predict(state);
+      if (!knifeOld()) return hit;
       if (firstPerson()) {
         const [roll, yaw, pitch] = knifeSwingNudge(state.meleeKind, state.slot === KNIFE_SLOT, chain.side);
         g.rig.feel.swing(roll, yaw, pitch);
       }
       if (hit !== HIT_KIND.NONE && !kicked) kick(state, state.meleeKind);
-      else if (hit === HIT_KIND.NONE && firstPerson()) {
-        // A Training variant's miss: a small kick of its own, under its hit's.
-        const miss = knifeFeel(state.meleeKind)?.missKick || 0;
-        if (miss > 0) g.rig.feel.kick(miss, 0);
-      }
       return hit;
     },
     /**
-     * The server's answer about a strike of the local player: it kicks only when the guess did
+     * The server's answer about a strike of the local player (the Old knife; the New one never
+     * kicks): it kicks only when the guess did
      * not, about this same swing (its kind, and only once the swing has struck: before that it is
      * an earlier swing's, as in a held chain of slashes), while the swing is still on.
      * @param {{local: boolean, hit: number, kind: number}} ev
      */
     onConfirmed(ev) {
+      if (!knifeOld()) return;
       if (!ev.local || ev.hit === HIT_KIND.NONE || kicked || !struck) return;
       const state = g.local.cur;
       if (!g.local.hasEntity() || state.meleeKind !== ev.kind || !isMeleeSwinging(state)) return;

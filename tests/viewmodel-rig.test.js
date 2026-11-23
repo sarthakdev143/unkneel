@@ -4,7 +4,7 @@
 // in the frame, and the revolver's reload throws its empties.
 
 import test from 'node:test';
-import { HIT_STOP_MS } from '../client/src/view/hitStop.js';
+import { HIT_STOP_MS } from '../client/src/view/knifeOld.js';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { simStatus } from '../shared/simStatus.js';
@@ -24,6 +24,22 @@ import { frame, frameMul } from '../client/src/view/mathx.js';
 import { CAMO_WARMUP } from '../shared/progression.js';
 import { createMaterials } from '../client/src/materials/index.js';
 import { createWeaponModels } from '../client/src/models/weapons/index.js';
+import { setKnifeStyle, setOldKnife, KNIFE_OLD, KNIFE_NEW } from '../client/src/core/knifeStyle.js';
+import { createOldKnife } from '../client/src/view/knifeOld.js';
+/**
+ * Run a test with the Old knife on (core/knifeStyle.js): Training's K still plays the knife as it was
+ * before 2026-11-23, so these pin it; the New knife's motion has its own tests (viewmodel-knife-smooth).
+ */
+const asOld = (fn) => async (...args) => {
+  setOldKnife(createOldKnife);
+  setKnifeStyle(KNIFE_OLD);
+  try {
+    return await fn(...args);
+  } finally {
+    setKnifeStyle(KNIFE_NEW);
+  }
+};
+
 
 const skip = simStatus().weapons ? false : 'weapon sim is a placeholder';
 
@@ -273,7 +289,7 @@ function stillFrom(frames) {
 const holdFrames = (ms) => [Math.floor(ms / (1000 * DT)), Math.ceil(ms / (1000 * DT))];
 const within = (n, [lo, hi]) => n >= lo && n <= hi;
 
-test('a predicted hit holds the blade on the strike frame, before any confirmation; the confirmation adds nothing', { skip }, () => {
+test('a predicted hit holds the blade on the strike frame, before any confirmation; the confirmation adds nothing', { skip }, asOld(() => {
   // knife_predicted: the strike's own prediction says hit; the driver sends no confirmation. Here
   // the server's answer arrives 100 ms later, as it would online.
   const confirm = { playerId: 1, local: true, hit: 2, x: 0, y: 1.5, z: -1, surface: '', victimId: 2, kill: false, kind: 2 };
@@ -294,9 +310,9 @@ test('a predicted hit holds the blade on the strike frame, before any confirmati
   // The same swing with no prediction and no confirmation follows straight through.
   const miss = afterStrike(knifeRun('knife_miss', 1.2));
   assert.equal(stillFrom(miss), 0);
-});
+}));
 
-test('FIRE held on the knife: each repeated slash is a new swing, with its own hit-stop on its own strike frame and its own trail', { skip }, () => {
+test('FIRE held on the knife: each repeated slash is a new swing, with its own hit-stop on its own strike frame and its own trail', { skip }, asOld(() => {
   // knife_hold: FIRE held through four slashes, each striking a body (guess and answer agree).
   const { driver, vm, rig } = stage('kr7', 'knife_hold');
   const SL = meleeParams(MELEE_KIND.SLASH);
@@ -331,7 +347,7 @@ test('FIRE held on the knife: each repeated slash is a new swing, with its own h
   assert.equal(swingHolds.length, 4, `one hold per strike (holds at ${holds.map((h) => h.from.toFixed(3))}, strikes at ${strikes.map((t) => t.toFixed(3))})`);
   for (const h of swingHolds) assert.ok(within(h.end - frames.findIndex((f) => f.time === h.from), holdFrames(HIT_STOP_MS[MELEE_KIND.SLASH])), `of ${HIT_STOP_MS[MELEE_KIND.SLASH]} ms`);
   assert.equal(trails, 4, 'a trail per slash');
-});
+}));
 
 test('FIRE held: a late answer for one slash neither holds nor finishes the next, which has not struck yet', { skip }, () => {
   // knife_holdair: FIRE held at nothing, every strike guessing a miss, the answers left to the test.
@@ -393,7 +409,7 @@ test('a confirmation for another swing, or too late for this one, neither holds 
   assert.ok(!same(confirmedKill(0.05, 2), plain), 'in time it plays');
 });
 
-test('a kill answered on the strike tick plays the finisher whatever part of the tick the frame shows', { skip }, () => {
+test('a kill answered on the strike tick plays the finisher whatever part of the tick the frame shows', { skip }, asOld(() => {
   // Offline (and here) the server's answer comes on the very tick of the strike; a frame drawn
   // early in the next step shows the swing a little before its strike. The answer must wait for
   // the drawn swing to get there, not be dropped.
@@ -406,7 +422,7 @@ test('a kill answered on the strike tick plays the finisher whatever part of the
       assert.ok(turn > 0.6, `${kill} at alpha ${alpha}: the finisher turns the knife ${((turn * 180) / Math.PI).toFixed(0)} deg from a plain hit`);
     }
   }
-});
+}));
 
 test('the knife eases out of the sprint pose instead of snapping, also into a slash', { skip }, () => {
   const step = (frames, from, to) => {
@@ -426,7 +442,7 @@ test('the knife eases out of the sprint pose instead of snapping, also into a sl
   assert.ok(fromSprint < slash + 0.012, `a slash out of a sprint moves at most ${(fromSprint * 100).toFixed(2)} cm a frame (a slash from the hold: ${(slash * 100).toFixed(2)})`);
 });
 
-test('a confirmed knife hit holds the blade 60 ms on a stab (quivering in the target), a kill twists it out, a miss just follows through', { skip }, () => {
+test('a confirmed knife hit holds the blade 60 ms on a stab (quivering in the target), a kill twists it out, a miss just follows through', { skip }, asOld(() => {
   /** The knife's frame (camera space) on every tick of a script, from the strike on. */
   const run = (script) => {
     const { driver, vm, rig } = stage('kr7', script);
@@ -461,7 +477,7 @@ test('a confirmed knife hit holds the blade 60 ms on a stab (quivering in the ta
   const lastHit = hit[hit.length - 1];
   const lastKill = kill[kill.length - 1];
   assert.ok(lastHit.p.distanceTo(lastKill.p) < 1e-4 && lastHit.q.angleTo(lastKill.q) < 1e-3, 'and both end in the same idle hold');
-});
+}));
 
 test('a cooked grenade is only drawn while the weapon is down, and the rig stays in its draw budget', { skip }, () => {
   const { driver, vm, rig } = stage('kr7', 'throw');
@@ -1047,7 +1063,7 @@ test('a match load builds the loadout\'s guns hidden in the rig for the warm-up,
   vm.dispose();
 });
 
-test('the smear never draws the knife going to the wound: a kill\'s finisher adds no sweep', { skip }, () => {
+test('the smear never draws the knife going to the wound: a kill\'s finisher adds no sweep', { skip }, asOld(() => {
   /** Per frame: the knife's turn, whether the smear is drawn, and its newest point. */
   const run = (script) => {
     const { driver, vm, rig } = stage('kr7', script);
@@ -1072,4 +1088,4 @@ test('the smear never draws the knife going to the wound: a kill\'s finisher add
   let moved = 0;
   for (let i = from + 1; i < kill.length; i++) if (kill[i].on && kill[i - 1].on && kill[i].head.distanceTo(kill[i - 1].head) > 1e-6) moved++;
   assert.equal(moved, 0, `the smear followed the finisher for ${moved} frames`);
-});
+}));

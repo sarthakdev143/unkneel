@@ -18,14 +18,18 @@
 //        [--quality=medium|low] [--measure] [--rounds=1]
 //   node tools/knife-check.mjs --sbs <before dir> <after dir> --out=<dir>   (side-by-side MP4s only)
 //   node tools/knife-check.mjs --training --port=3162 [--out=<dir>] [--quality=medium]
-//        Training's knife variants (CONTRACT 9.3 "Knife variants"): the offline range with the knife
-//        lab's targets (?offline=1&knife=1), K pressed for real to reach A Current, B Snappy and C Heavy,
-//        and for each: three slashes and a stab at the air (in the open yard, nothing within 6 m),
-//        hits on the target ahead (its health held high: slashes from 1.4 m, B's from 2.4 m where only
-//        its lunge reaches; C's heavy stab from 2.8 m, the front: 75), and a kill (A and B a slash at
-//        40 health, B's from 2.4 m; C a heavy stab from the side). One MP4 per variant (A.mp4, B.mp4, C.mp4)
-//        and per phase (B-air.mp4 ...), summary.json with each swing's strike time, hit, damage and
-//        how far the player lunged.
+//        Training's K (CONTRACT 9.3 "Knife style"): the offline range with the knife lab's targets
+//        (?offline=1&knife=1), K pressed for real to put the Old knife (main's before 2026-11-23) on,
+//        then the New one, and for each the three ways the knife is used:
+//          single  one left click at a time: two slashes at the air (the open yard, nothing within
+//                  6 m), two on the target ahead (its health held high), one that kills (40 health)
+//          held    left click held for three seconds on the third target, turned to face the player (a chain of six)
+//          right   right click: the stab at the air, on that target, and one that kills
+//        One MP4 per style and phase (old-single.mp4 ...); side by side, Old (main's) on the left,
+//        at normal speed and at half (sbs-single.mp4, sbs-single-half.mp4 ...); contact sheets of
+//        one slash that lands and one stab, ten frames from the swing's start (sheet-slash.jpg,
+//        sheet-stab.jpg: Old above, New below); summary.json with each swing's strike time, hit,
+//        damage and how far the player moved (no lunge: 0).
 //   node tools/knife-check.mjs --prompt --port=3163 [--out=<dir>]
 //        The stale-tab prompt in a real page (headless): Home loads from this server, which then
 //        restarts on the same port naming another client bundle (a ship rehearsed: startServer's
@@ -50,10 +54,12 @@ mkdirSync(out, { recursive: true });
 
 // ------------------------------------------------------------- side by side --
 const PHASES = ['equip', 'air', 'heavy', 'hits', 'kill', 'third'];
-function sideBySide(a, b, file, title) {
+function sideBySide(a, b, file, title, left = 'BEFORE (main)', right = 'AFTER (knife-feel)', speed = 1) {
   const font = 'C\\:/Windows/Fonts/arial.ttf';
   const tag = (t) => `drawtext=fontfile='${font}':text='${t}':x=20:y=16:fontsize=30:fontcolor=white:box=1:boxcolor=black@0.55:boxborderw=8`;
-  const filter = `[0:v]${tag(`BEFORE (main) - ${title}`)}[a];[1:v]${tag(`AFTER (knife-feel) - ${title}`)}[b];[a][b]hstack=inputs=2,scale=1920:-2,format=yuv420p[v]`;
+  const slow = speed === 1 ? '' : `setpts=${(1 / speed).toFixed(3)}*PTS,`;
+  // hstack runs to the longer clip, the shorter one holding its last frame.
+  const filter = `[0:v]${slow}${tag(`${left} - ${title}`)}[a];[1:v]${slow}${tag(`${right} - ${title}`)}[b];[a][b]hstack=inputs=2,scale=1920:-2,format=yuv420p[v]`;
   execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', a, '-i', b, '-filter_complex', filter, '-map', '[v]', '-c:v', 'libx264', '-crf', '21', file]);
 }
 if (args.includes('--sbs')) {
@@ -370,7 +376,7 @@ try {
 }
 
 // ------------------------------------------------------------- training ----
-/** Training's knife variants, one clip each: see the head of this file (--training). */
+/** Training's K: the Old knife and the New, the three ways it is used, side by side: see the head of this file (--training). */
 async function training() {
   if (port === 3000 || port === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');
   const distDir = resolve(arg('dist', join(root, 'dist')));
@@ -386,7 +392,7 @@ async function training() {
     args: ['--use-angle=d3d11', '--enable-gpu', '--window-size=1300,790', '--autoplay-policy=no-user-gesture-required'],
   });
   const VIEW = { width: 1280, height: 720 };
-  const summary = { mode: 'training', dist: distDir, quality, variants: {} };
+  const summary = { mode: 'training', dist: distDir, quality, styles: {} };
   const context = await browser.newContext({ viewport: VIEW });
   const page = await context.newPage();
   try {
@@ -403,7 +409,9 @@ async function training() {
     await page.evaluate(() => {
       const L = (window.__kc = { events: [], buttons: 0, slot: 0, phase: 'setup' });
       const bl = window.__bl;
-      const ev = (name, fn) => bl.ctx.events.on(name, (p) => L.events.push({ t: performance.now(), phase: L.phase, name, ...fn(p) }));
+      // Wall-clock time (as the screencast stamps its frames) of every knife event.
+      const wall = () => performance.timeOrigin + performance.now();
+      const ev = (name, fn) => bl.ctx.events.on(name, (p) => L.events.push({ wall: wall(), phase: L.phase, name, ...fn(p) }));
       ev('local:melee', (p) => ({ stage: p.stage, kind: p.kind, hit: p.hit }));
       ev('combat:melee', (p) => ({ local: p.local, hit: p.hit, kind: p.kind, kill: p.kill }));
       ev('combat:hitdealt', (p) => ({ damage: p.damage }));
@@ -418,18 +426,18 @@ async function training() {
       cdp.send('Page.screencastFrameAck', { sessionId: fr.sessionId }).catch(() => {});
     });
     await sleep(1200);
-    const variantNow = () => page.evaluate(() => (document.querySelector('.hud-practice__knife')?.textContent || '').trim());
-    /** Press K (a real key) until the practice tally names `want` ('A Current' ...). */
-    async function toVariant(want) {
-      for (let i = 0; i < 4 && (await variantNow()) !== want; i++) {
+    const styleNow = () => page.evaluate(() => (document.querySelector('.hud-practice__knife')?.textContent || '').trim());
+    /** Press K (a real key) until the practice tally names `want` ('Old' or 'New'). */
+    async function toStyle(want) {
+      for (let i = 0; i < 3 && (await styleNow()) !== want; i++) {
         await page.keyboard.press('KeyK');
         await sleep(400);
       }
-      const got = await variantNow();
-      if (got !== want) throw new Error(`variant: want ${want}, have ${got}`);
+      const got = await styleNow();
+      if (got !== want) throw new Error(`style: want ${want}, have ${got}`);
     }
     /** The target `i` of the knife lab; stand `dist` metres from it along the spawn's facing, it turned `turn` off facing the player. */
-    const stand = (i, dist, turn = 0, away = false) => page.evaluate(([i, dist, turn, away]) => {
+    const stand = (i, dist, turn = 0) => page.evaluate(([i, dist, turn]) => {
       const g = window.__bl.ctx.game;
       const sp = window.__bl.ctx.mapDef.spawns.alpha[0];
       const d = g.getRemotePlayers().filter((v) => v.enemy)[i];
@@ -437,9 +445,9 @@ async function training() {
       const fz = -Math.cos(sp.yaw);
       d.yaw = sp.yaw + Math.PI + turn;
       const y = g.getLocalState().y;
-      g.teleport(d.x - fx * dist, y, d.z - fz * dist, away ? sp.yaw + Math.PI : sp.yaw, 0);
+      g.teleport(d.x - fx * dist, y, d.z - fz * dist, sp.yaw, 0);
       return { id: d.id, alive: d.alive };
-    }, [i, dist, turn, away]);
+    }, [i, dist, turn]);
     const setHealth = (i, hp) => page.evaluate(([i, hp]) => {
       const d = window.__bl.ctx.game.getRemotePlayers().filter((v) => v.enemy)[i];
       d.health = hp;
@@ -453,15 +461,16 @@ async function training() {
       await page.evaluate((v) => (window.__kc.buttons = v), b);
       await sleep(ms);
     };
-    const lunges = [];
+    const moves = [];
     /** One press (held 150 ms: a slow frame never drops it; still one swing), then the rest of `gap` ms; how far the player moved meanwhile. */
     const tap = async (button, gap) => {
       const a = await where();
       await hold(button, 150);
       await hold(0, gap - 150);
       const b = await where();
-      lunges.push(+Math.hypot(b.x - a.x, b.z - a.z).toFixed(3));
+      moves.push(+Math.hypot(b.x - a.x, b.z - a.z).toFixed(3));
     };
+    const yard = () => page.evaluate(() => window.__bl.ctx.game.teleport(-11, 0, 6, -Math.PI / 2, 0));
     const marks = [];
     const phase = async (name, fn) => {
       await page.evaluate((n) => (window.__kc.phase = n), name);
@@ -471,54 +480,59 @@ async function training() {
     };
     await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 85, everyNthFrame: 1, maxWidth: VIEW.width, maxHeight: VIEW.height });
     const PLAN = [
-      { id: 'A', name: 'A Current', hitDist: 1.4, killDist: 1.4 },
-      { id: 'B', name: 'B Snappy', hitDist: 2.4, killDist: 2.4 },
-      { id: 'C', name: 'C Heavy', hitDist: 1.4, killDist: 2.6 },
+      { id: 'old', name: 'Old' },
+      { id: 'new', name: 'New' },
     ];
     for (const v of PLAN) {
-      await toVariant(v.name);
+      await toStyle(v.name);
       await sleep(1700); // the toast, on the clip
-      const lungeFrom = lunges.length;
-      await phase(`${v.id}-air`, async () => {
+      const moveFrom = moves.length;
+      await phase(`${v.id}-single`, async () => {
         // The open yard (an FFA spawn of the range), looking east: nothing within 6 m, low or high.
-        await page.evaluate(() => window.__bl.ctx.game.teleport(-11, 0, 6, -Math.PI / 2, 0));
-        await hold(0, 500);
-        for (let i = 0; i < 3; i++) await tap(BUTTON.FIRE, 650);
-        await tap(BUTTON.ADS, v.id === 'C' ? 1500 : 1150);
-      });
-      await phase(`${v.id}-hits`, async () => {
+        await yard();
+        await hold(0, 600);
+        for (let i = 0; i < 2; i++) await tap(BUTTON.FIRE, 1100);
         await waitAlive(0);
-        await setHealth(0, 1000);
-        for (let i = 0; i < 3; i++) {
-          await stand(0, v.hitDist);
+        for (let i = 0; i < 2; i++) {
+          await stand(0, 1.3);
           await setHealth(0, 1000);
-          await hold(0, 250);
-          await tap(BUTTON.FIRE, 700);
-        }
-        if (v.id === 'C') {
-          await stand(0, 2.8);
-          await setHealth(0, 1000);
-          await hold(0, 250);
-          await tap(BUTTON.ADS, 1500);
-        }
-      });
-      await phase(`${v.id}-kill`, async () => {
-        if (v.id === 'C') {
-          // The heavy stab from the side: one blow.
-          await waitAlive(2);
-          await stand(2, v.killDist, Math.PI / 2);
-          await setHealth(2, 100);
           await hold(0, 300);
-          await tap(BUTTON.ADS, 1900);
-        } else {
-          await waitAlive(0);
-          await stand(0, v.killDist);
-          await setHealth(0, 40);
-          await hold(0, 300);
-          await tap(BUTTON.FIRE, 1700);
+          await tap(BUTTON.FIRE, 1100);
         }
+        await stand(0, 1.3);
+        await setHealth(0, 40);
+        await hold(0, 300);
+        await tap(BUTTON.FIRE, 1600);
       });
-      summary.variants[v.id] = { lunges: lunges.slice(lungeFrom) };
+      // The held chain and the stab on the third target (turned to face the player): the first one
+      // may still be coming back from the kill.
+      await phase(`${v.id}-held`, async () => {
+        await waitAlive(2);
+        await stand(2, 1.3);
+        await setHealth(2, 1e6);
+        await hold(0, 500);
+        const a = await where();
+        await hold(BUTTON.FIRE, 3000);
+        await hold(0, 900);
+        const b = await where();
+        moves.push(+Math.hypot(b.x - a.x, b.z - a.z).toFixed(3));
+        await setHealth(2, 100);
+      });
+      await phase(`${v.id}-right`, async () => {
+        await yard();
+        await hold(0, 600);
+        await tap(BUTTON.ADS, 1500);
+        await waitAlive(2);
+        await stand(2, 1.4);
+        await setHealth(2, 1000);
+        await hold(0, 300);
+        await tap(BUTTON.ADS, 1500);
+        await stand(2, 1.4);
+        await setHealth(2, 100);
+        await hold(0, 300);
+        await tap(BUTTON.ADS, 1900);
+      });
+      summary.styles[v.id] = { moved: moves.slice(moveFrom) };
     }
     await cdp.send('Page.stopScreencast').catch(() => {});
     const log = await page.evaluate(() => window.__kc.events);
@@ -528,17 +542,17 @@ async function training() {
       const strikes = [];
       let at = -1;
       for (const e of evs) {
-        if (e.name === 'local:melee' && e.stage === 'start') at = e.t;
-        else if (e.name === 'local:melee' && e.stage === 'strike' && at >= 0) strikes.push(Math.round(e.t - at));
+        if (e.name === 'local:melee' && e.stage === 'start') at = e.wall;
+        else if (e.name === 'local:melee' && e.stage === 'strike' && at >= 0) strikes.push(Math.round(e.wall - at));
       }
       const answers = evs.filter((e) => e.name === 'combat:melee' && e.local);
-      Object.assign(summary.variants[v.id], {
+      Object.assign(summary.styles[v.id], {
         swings: evs.filter((e) => e.name === 'local:melee' && e.stage === 'start').length,
         strikeMs: strikes,
         hits: answers.filter((e) => e.hit === HIT_KIND.PLAYER).length,
         kills: answers.filter((e) => e.kill).length,
         damage: evs.filter((e) => e.name === 'combat:hitdealt').map((e) => e.damage),
-        byPhase: Object.fromEntries(['air', 'hits', 'kill'].map((p) => [p, answers.filter((e) => e.phase === `${v.id}-${p}`).map((e) => (e.kill ? 'kill' : e.hit === HIT_KIND.PLAYER ? 'hit' : e.hit === HIT_KIND.WORLD ? 'world' : 'miss'))])),
+        byPhase: Object.fromEntries(['single', 'held', 'right'].map((p) => [p, answers.filter((e) => e.phase === `${v.id}-${p}`).map((e) => (e.kill ? 'kill' : e.hit === HIT_KIND.PLAYER ? 'hit' : e.hit === HIT_KIND.WORLD ? 'world' : 'miss'))])),
       });
     }
     // ---- the pictures ----
@@ -562,13 +576,62 @@ async function training() {
       return mp4;
     };
     for (const m of marks) encode(pics.filter((p) => p.wall >= m.from && p.wall <= m.to), m.name);
-    for (const v of PLAN) {
-      const ms = marks.filter((m) => m.name.startsWith(`${v.id}-`));
-      // The variant's whole stretch: from the toast before its first phase to the end of its kill.
-      encode(pics.filter((p) => p.wall >= ms[0].from - 1900 && p.wall <= ms[ms.length - 1].to), v.id);
+    for (const p of ['single', 'held', 'right']) {
+      const a = join(out, `old-${p}.mp4`);
+      const b = join(out, `new-${p}.mp4`);
+      if (!existsSync(a) || !existsSync(b)) continue;
+      sideBySide(a, b, join(out, `sbs-${p}.mp4`), p, 'OLD (main)', 'NEW (knife-anim)');
+      sideBySide(a, b, join(out, `sbs-${p}-half.mp4`), `${p} - half speed`, 'OLD (main)', 'NEW (knife-anim)', 0.5);
     }
+    // Contact sheets: ten frames from the start of the first swing that lands (a slash of `single`, a
+    // stab of `right`), Old above, New below, each frame stamped with its ms from the swing's start.
+    const sheet = (phaseName, kind, file) => {
+      const rows = [];
+      for (const v of PLAN) {
+        const evs = log.filter((e) => e.phase === `${v.id}-${phaseName}`);
+        const hitAt = evs.findIndex((e) => e.name === 'combat:melee' && e.local && e.hit === HIT_KIND.PLAYER && e.kind === kind);
+        const start = evs.slice(0, hitAt).reverse().find((e) => e.name === 'local:melee' && e.stage === 'start');
+        if (!start) return null;
+        const span = kind === 2 ? 700 : 420;
+        const frames = pics.filter((p) => p.wall >= start.wall - 20 && p.wall <= start.wall + span);
+        const pick = [];
+        for (let i = 0; i < 10; i++) {
+          const want = start.wall + (span * i) / 9;
+          let best = frames[0];
+          for (const f of frames) if (Math.abs(f.wall - want) < Math.abs(best.wall - want)) best = f;
+          if (best) pick.push({ f: best, ms: Math.round(best.wall - start.wall) });
+        }
+        rows.push({ v, pick });
+      }
+      const dir = join(out, '_sheet', file);
+      rmSync(dir, { recursive: true, force: true });
+      mkdirSync(dir, { recursive: true });
+      const font = 'C\\:/Windows/Fonts/arial.ttf';
+      let n = 0;
+      for (const r of rows) {
+        for (const { f, ms } of r.pick) {
+          const src = join(dir, `src${n}.jpg`);
+          writeFileSync(src, Buffer.from(f.data, 'base64'));
+          const text = `${r.v.name.toUpperCase()} ${ms} ms`;
+          try {
+            execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', src, '-vf', `scale=480:270,drawtext=fontfile='${font}':text='${text}':x=10:y=10:fontsize=22:fontcolor=white:box=1:boxcolor=black@0.6:boxborderw=6`, join(dir, `f${String(n).padStart(3, '0')}.jpg`)]);
+            n++;
+          } catch {
+            // A screencast frame the decoder will not take (truncated): the sheet goes on without it.
+          }
+        }
+      }
+      const jpg = join(out, `${file}.jpg`);
+      execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', '1', '-i', join(dir, 'f%03d.jpg'), '-vf', `tile=10x${rows.length}:padding=4:color=white`, '-frames:v', '1', '-q:v', '3', jpg]);
+      return jpg;
+    };
+    // The numbers first: a picture that fails must not lose them.
+    writeFileSync(join(out, 'summary.json'), JSON.stringify(summary, null, 2));
+    summary.sheets = [sheet('single', 1, 'sheet-slash'), sheet('right', 2, 'sheet-stab')];
     rmSync(join(out, '_frames'), { recursive: true, force: true });
+    rmSync(join(out, '_sheet'), { recursive: true, force: true });
     summary.pictures = pics.length;
+    summary.fps = +(pics.length / ((pics[pics.length - 1].wall - pics[0].wall) / 1000)).toFixed(1);
     writeFileSync(join(out, 'summary.json'), JSON.stringify(summary, null, 2));
     console.log(JSON.stringify(summary, null, 2));
   } finally {
