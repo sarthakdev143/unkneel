@@ -42,15 +42,21 @@ export function createFlowState() {
 
 /**
  * How long this match's pre-round lasts, decided as it begins: QUICK_PREROUND_MS for a fresh Quick
- * Play room's first match with one human in it, PREROUND_MS otherwise (a second human in it, a
- * private room, a room's next match).
+ * Play room's first match with one human in it who has loaded, PREROUND_MS otherwise (a second human
+ * in it, an opener still loading when LOAD_WAIT_MS ran out, a private room, a room's next match).
  * @param {import('./match.js').Match} match
  */
 export function preroundMs(match) {
   if (!match.quickStart) return PREROUND_MS;
   let humans = 0;
-  for (const p of match.players.values()) if (!p.room.isBot) humans++;
-  return humans === 1 ? QUICK_PREROUND_MS : PREROUND_MS;
+  let loaded = 0;
+  for (const p of match.players.values()) {
+    if (p.room.isBot) continue;
+    humans++;
+    if (p.loaded) loaded++;
+  }
+  // The opener must be in: a pre-round begun by LOAD_WAIT_MS without them keeps its full length.
+  return humans === 1 && loaded === 1 ? QUICK_PREROUND_MS : PREROUND_MS;
 }
 
 function announce(match, code, team, id) {

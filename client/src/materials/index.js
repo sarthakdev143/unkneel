@@ -111,7 +111,8 @@ export function createMaterials(options = {}) {
   /** @type {Promise<any>|null} */
   let genLoad = null;
   const loadGen = () => {
-    if (options.worker === false) return Promise.resolve(null);
+    // ?texworker=0: every texture made here (a dev switch, and the A/B of the load timing tool).
+    if (options.worker === false || /[?&]texworker=0(?:&|$)/.test(/** @type {any} */ (globalThis).location?.search || '')) return Promise.resolve(null);
     if (!genLoad) {
       genLoad = import('./genClient.js').then(
         (m) => (gen = m.createGenClient({ create: typeof options.worker === 'function' ? options.worker : undefined, report })),

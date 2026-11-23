@@ -153,9 +153,12 @@ export async function buildWorldAssets(opts = {}) {
   return out;
 }
 
-/** Content-hashed file names under assets/, the way Vite names its own. */
+/**
+ * Content-hashed file names under assets/, the way Vite names its own. `.gzbin`: gzip already, so
+ * neither precompress nor the static server's on-the-fly compression touches them.
+ */
 export function assetFileName(id, kind, bytes) {
-  return `assets/world-${id}-${kind}-${createHash('sha256').update(bytes).digest('hex').slice(0, 10)}.bin`;
+  return `assets/world-${id}-${kind}-${createHash('sha256').update(bytes).digest('hex').slice(0, 10)}.gzbin`;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

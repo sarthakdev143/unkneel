@@ -3154,7 +3154,8 @@ nor start a life, the finish or the bleed-out ends it (`killPlayer`);
    a human who reports `loaded` later gets its entity then, in whatever phase the match is).
    `PREROUND` (`PREROUND_MS`; `QUICK_PREROUND_MS`, 2 s, in `server/matchFlow.js`, for the
    first match of a room Quick Play opened (`Match.quickStart`, the guided one too) while the
-   player who opened it is its only human: decided on the tick the pre-round begins, so a second
+   player who opened it is its only human and has loaded (one still loading when `LOAD_WAIT_MS`
+   runs out keeps the full pre-round): decided on the tick the pre-round begins, so a second
    human loading with them keeps the full pre-round and one who joins the short pre-round gets what
    is left of it; private rooms and a room's next match keep `PREROUND_MS`) → `LIVE` (emit
    `announce MATCH_LIVE`). `LIVE` → `POST` when
@@ -5375,8 +5376,10 @@ progress (`'Generating materials'`, `'Building geometry'`, `'Baking light'`, `'P
 `'Dressing the set'`):
 
 0. **Materials**: `ctx.materials?.warmup(<the world's surfaces, the backdrop's, the base
-   finishes>)` is started (label `'Generating materials'`) and runs (in the texture worker, 9.5)
-   while the steps below build; the prop models' surfaces and finishes join it in step 3. Before the
+   finishes>)` is started before anything else (label `'Generating materials'`) and runs (in the
+   texture worker, 9.5) while the steps below build. The prop models are made (sliced) while the
+   world asset below downloads, and the rest of them at the start of step 3; their surfaces and
+   finishes join the warm-up. Before the
    group goes into the scene every warm-up has finished and the finish clones are re-pointed. The
    programs of the world meshes are compiled as soon as they exist, and those of the props after
    placing them (`engine.precompile`, not awaited): the GPU process links them while the rest
@@ -5422,10 +5425,12 @@ MapDef, the surfaces' tile sizes and the ray count, so the Vite build runs that 
 (`meshWorld`, `createBaker`, `bakeSamples`) in Node for every available map and ships, per map,
 one **mesh file** (every batch's position, normal, colour, UV, bake-sample index and index
 buffers, with the mesher's stats) and one **light file per ray count of the presets** (two floats
-per bake sample), as content-hashed `assets/world-<map>-<kind>-<hash>.bin`, named in index.html by
+per bake sample), as content-hashed `assets/world-<map>-<kind>-<hash>.gzbin` (an extension
+nobody compresses again: neither precompress nor the server's on-the-fly compression), named in index.html by
 `<meta name="unkneel-world" content="{format, maps: {<id>: {mesh, light: {<rays>: url}}}}">`.
 The files are gzip streams (an edge serves an unknown binary type as it is; `DecompressionStream`
-undoes it) of a small container whose filters are lossless (float planes with shuffled bytes,
+undoes it; the container and the loader are a chunk of their own, `assetCodec.js`, asked for at
+the environment's `init`) of a small container whose filters are lossless (float planes with shuffled bytes,
 delta + zigzag integers), so decoding gives back the bits the mesher wrote. `buildMap` starts
 fetching its map's mesh and its preset's light at its start; when the mesher is due it waits at
 most `ASSET_WAIT_MS` (1.5 s) more, and uses the files only if the mesh's key (format, map id and

@@ -473,11 +473,17 @@ test('world assets: every playable map has its mesh and a light file per preset 
       assert.ok(first <= WORLD_FIRST_MATCH_BYTES, `${m.id} at ${r} rays: a first match downloads ${first} bytes of world; budget ${WORLD_FIRST_MATCH_BYTES}`);
     }
   }
-  const files = (await readdir(join(DIST, 'assets'))).filter((f) => /^world-.*\.bin$/.test(f));
+  const files = (await readdir(join(DIST, 'assets'))).filter((f) => /^world-.*\.gzbin$/.test(f));
   for (const f of files) total += (await stat(join(DIST, 'assets', f))).size;
   const named = new Set(Object.values(manifest.maps).flatMap((e) => [e.mesh, ...Object.values(e.light)]));
   assert.equal(files.length, named.size, 'every world file is named, and nothing else is shipped');
   assert.ok(total <= WORLD_TOTAL_BYTES, `world assets total ${total} bytes; budget ${WORLD_TOTAL_BYTES}`);
   // Hashed names under assets/: the edge keeps them for good.
-  for (const url of named) assert.match(url, /^\/assets\/world-[a-z]+-(?:mesh|light\d+)-[0-9a-f]{10}\.bin$/);
+  for (const url of named) assert.match(url, /^\/assets\/world-[a-z]+-(?:mesh|light\d+)-[0-9a-f]{10}\.gzbin$/);
+  // Gzip already: the server never compresses them again on the fly (nor does precompress), and the
+  // edge sends them as they are, for good.
+  const { COMPRESSIBLE_EXTENSIONS } = await import('../server/static.js');
+  const { edgeRoute } = await import('../tools/pages-assets.mjs');
+  assert.equal(COMPRESSIBLE_EXTENSIONS.has('.gzbin'), false);
+  for (const url of named) assert.equal(edgeRoute(url), 'immutable');
 });

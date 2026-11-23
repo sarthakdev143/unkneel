@@ -24,8 +24,11 @@ import { buildTrimSolids } from './worldTrim.js';
 import { bakeSamples, createBaker, createSkyField } from './lightBake.js';
 import { ASSET_WAIT_MS, indoorAmbient, lightKey, meshKey, meshWorld, worldSurfaces } from './worldAsset.js';
 
-/** The browser's loader of the world assets, in the chunk it brings (assetCodec.js). */
-const loadWorldAsset = (mapDef, rays) => import('./assetCodec.js').then((codec) => codec.loadWorldAsset(mapDef, rays));
+/** The world assets' chunk (assetCodec.js), asked for at init so a build never waits on it. */
+let codecLoad = null;
+const codec = () => (codecLoad ||= import('./assetCodec.js'));
+/** The browser's loader of the world assets, in that chunk. */
+const loadWorldAsset = (mapDef, rays) => codec().then((c) => c.loadWorldAsset(mapDef, rays));
 import { createPropRegistry } from './propRegistry.js';
 import { buildSingleProp, emitMarkings, placeProps } from './propPlacer.js';
 import { createDecalLayer } from './decals.js';
@@ -159,22 +162,10 @@ export function createEnvironment(options = {}) {
               .then(() => worldAssets(mapDef, quality()?.aoBakeSamples ?? DEFAULT_BAKE_RAYS))
               .catch(() => null)
           : null;
-      // ---- 0. materials ------------------------------------------------------
+      // ---- 0. materials (first: the worker starts on them before anything else) --
       onProgress(0, 'Generating materials');
-      slicer.stage = 'materials';
-      slicer.suspend();
-      await propsReady;
-      slicer.resume();
-      if (await slicer.pause()) return null;
-      phase('prop files');
-      // The app's collision world when it is this map's; otherwise (previews, tests) a private one for the bake.
-      slicer.stage = 'collision world';
-      const world = ctx?.world && ctx.world.mapDef === mapDef ? ctx.world : createWorld(mapDef);
-      if (await slicer.pause()) return null;
       slicer.stage = 'trim';
       const trims = buildTrimSolids(mapDef);
-      if (await slicer.pause()) return null;
-      phase('collision + trim');
       // The world's own surfaces (and the backdrop's, and the finishes every map's props use) are
       // known now: their textures are made from here on (in the texture worker where there is one),
       // while this build goes on. Materials made before they are in carry stand-ins of the same kinds
@@ -201,6 +192,55 @@ export function createEnvironment(options = {}) {
       warmup([...warm], 0, 0.28);
       if (await slicer.pause()) return null;
       phase('materials (started)');
+      // The app's collision world when it is this map's; otherwise (previews, tests) a private one for the bake.
+      slicer.stage = 'collision world';
+      const world = ctx?.world && ctx.world.mapDef === mapDef ? ctx.world : createWorld(mapDef);
+      if (await slicer.pause()) return null;
+      phase('collision');
+      // The prop builder files (loading since init) are wanted from here on.
+      slicer.stage = 'materials';
+      slicer.suspend();
+      await propsReady;
+      slicer.resume();
+      if (await slicer.pause()) return null;
+      phase('prop files');
+
+      // Prop models (sliced), so placing them builds none in one go; the surfaces and finishes they
+      // use join the warm-up. While the world asset downloads they fill the wait; the rest are made
+      // after the world meshes, whose programs then compile behind them.
+      const used = new Map();
+      for (const inst of mapDef.props) {
+        const def = PROPS[inst.type];
+        if (!def) continue;
+        const meta = registry.meta(inst.type);
+        const shapes = Math.max(1, meta.shapes | 0);
+        const key = `${inst.type}|${meta.variantTint ? def.variants[0] : inst.variant}|${shapes > 1 ? (inst.seed >>> 0) % shapes : 0}`;
+        if (!used.has(key)) used.set(key, { id: inst.type, variant: meta.variantTint ? def.variants[0] : inst.variant, shape: shapes > 1 ? (inst.seed >>> 0) % shapes : 0 });
+      }
+      const models = [...used.values()];
+      const propWarm = new Set();
+      let nextModel = 0;
+      /** Build models until `stop()` or none is left. @returns {Promise<boolean>} false when cancelled */
+      const buildModels = async (stop) => {
+        while (nextModel < models.length && !stop()) {
+          const u = models[nextModel++];
+          slicer.stage = `prop models: ${u.id}`;
+          const model = await registry.modelSliced(u.id, u.variant, u.shape, slicer);
+          if (slicer.cancelled) return false;
+          for (const part of model?.parts || []) {
+            const id = access.warmId(part.desc);
+            if (id && !warm.has(id)) propWarm.add(id);
+          }
+          if (slicer.due() && (await slicer.pause())) return false;
+        }
+        return true;
+      };
+      if (assetLoad) {
+        let settled = false;
+        assetLoad.then(() => (settled = true));
+        if (!(await buildModels(() => settled))) return null;
+        phase('prop models (asset wait)');
+      }
 
       // ---- 1. static world -----------------------------------------------------
       warmStage = false;
@@ -284,33 +324,8 @@ export function createEnvironment(options = {}) {
 
       // ---- 3. props ------------------------------------------------------------
       onProgress(0.74, 'Placing props');
-      // Prop models first (sliced), so placing them builds none in one go; the surfaces and finishes
-      // they use join the warm-up.
       slicer.stage = 'prop models';
-      const used = new Map();
-      for (const inst of mapDef.props) {
-        const def = PROPS[inst.type];
-        if (!def) continue;
-        const meta = registry.meta(inst.type);
-        const shapes = Math.max(1, meta.shapes | 0);
-        const key = `${inst.type}|${meta.variantTint ? def.variants[0] : inst.variant}|${shapes > 1 ? (inst.seed >>> 0) % shapes : 0}`;
-        if (!used.has(key)) used.set(key, { id: inst.type, variant: meta.variantTint ? def.variants[0] : inst.variant, shape: shapes > 1 ? (inst.seed >>> 0) % shapes : 0 });
-      }
-      const propWarm = new Set();
-      let n = 0;
-      for (const u of used.values()) {
-        slicer.stage = `prop models: ${u.id}`;
-        const model = await registry.modelSliced(u.id, u.variant, u.shape, slicer);
-        if (slicer.cancelled) return null;
-        for (const part of model?.parts || []) {
-          const id = access.warmId(part.desc);
-          if (id && !warm.has(id)) propWarm.add(id);
-        }
-        if (slicer.due()) {
-          onProgress(0.74 + 0.04 * (++n / used.size), 'Placing props');
-          if (await slicer.pause()) return null;
-        }
-      }
+      if (!(await buildModels(() => false))) return null;
       if (propWarm.size > 0) warmup([...propWarm], 0, 0);
       phase('prop models');
       slicer.stage = 'props';
@@ -450,6 +465,7 @@ export function createEnvironment(options = {}) {
         /** The build-time world asset: 'used', or why the code path ran ('none', 'unavailable', 'late', 'stale'). */
         asset: assetUse,
         assetFetchMs: asset ? asset.fetchMs : null,
+        assetDecodeMs: asset ? asset.decodeMs : null,
         busyMs: Object.fromEntries(Object.entries(slicer.busy).map(([k, v]) => [k, Math.round(v)])),
         mesher: mesh.stats,
         props: placed.stats,
@@ -499,6 +515,7 @@ export function createEnvironment(options = {}) {
     current: null,
     init(context) {
       ctx = context;
+      if (worldAssets === loadWorldAsset) codec().catch(() => undefined);
       // Builder files load in the background; buildMap waits for them, buildProp uses what is there.
       propsReady = registry.preload();
       if (ctx?.events?.on) {
@@ -509,6 +526,20 @@ export function createEnvironment(options = {}) {
         }
       }
       ctx?.debug?.registerCommand?.('environment.stats', () => lastBuild);
+      // FNV-1a over every world mesh's attributes and index, in order: the same world, built from the
+      // assets or by code (?worldbake=0), hashes the same (the screenshot check prints it).
+      ctx?.debug?.registerCommand?.('environment.hash', () => {
+        let h = 0x811c9dc5;
+        for (const o of env.current?.group.children || []) {
+          if (!o.name.startsWith('world:')) continue;
+          const g = /** @type {any} */ (o).geometry;
+          for (const a of [...Object.keys(g.attributes).sort().map((k) => g.attributes[k]), g.index]) {
+            const b = new Uint8Array(a.array.buffer, a.array.byteOffset, a.array.byteLength);
+            for (let i = 0; i < b.length; i++) h = Math.imul(h ^ b[i], 0x01000193);
+          }
+        }
+        return (h >>> 0).toString(16);
+      });
       ctx?.debug?.registerCommand?.('environment.fit', () => registry.fitReport().filter((f) => !f.ok));
       ctx?.debug?.registerCommand?.('environment.props', () => PROP_IDS.map((id) => `${id}:${registry.source(id)}`));
     },

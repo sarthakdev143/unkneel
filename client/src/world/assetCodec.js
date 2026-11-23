@@ -3,6 +3,7 @@
 // loaded with the files: the first load carries only the keys and the loader.
 
 import { MeshBuilder } from './meshBuilder.js';
+import { nextTask } from './util.js';
 import { WORLD_ASSET_FORMAT, WORLD_ASSET_META } from './worldAsset.js';
 
 const MAGIC = 0x41574b55; // 'UKWA'
@@ -134,11 +135,35 @@ export function encodeWorldMesh(mesh, key) {
  * @returns {{key: string, batches: Map<string, {surface: string, mesh: MeshBuilder}>, samples: {count: number}, stats: any}}
  */
 export function decodeWorldMesh(bytes) {
+  const steps = decodeWorldMeshSteps(bytes);
+  let r = steps.next();
+  while (!r.done) r = steps.next();
+  return r.value;
+}
+
+/**
+ * The same, yielding after every batch: the browser decodes a map's mesh (tens of milliseconds
+ * on a weak laptop) a batch per task, so no frame of the loading screen waits on it.
+ * @param {Uint8Array} bytes
+ */
+export async function decodeWorldMeshSliced(bytes) {
+  const steps = decodeWorldMeshSteps(bytes);
+  let r = steps.next();
+  while (!r.done) {
+    await nextTask();
+    r = steps.next();
+  }
+  return r.value;
+}
+
+/** @param {Uint8Array} bytes @returns {Generator<void, ReturnType<typeof decodeWorldMesh>, void>} */
+function* decodeWorldMeshSteps(bytes) {
   const { header, sections } = readContainer(bytes);
   if (header.kind !== 'mesh') throw new Error(`expected a mesh file, got ${header.kind}`);
   const batches = new Map();
   let s = 0;
   for (const b of header.batches) {
+    yield;
     const n = b.count;
     const m = new MeshBuilder({ uv: true, color: 3, sample: true }, 1);
     m.position = unpackFloats(sections[s++], n, 3);
@@ -205,10 +230,11 @@ async function fetchGunzipped(url) {
  * nothing. Resolves null whenever the code path must run instead (it never rejects).
  * @param {{id: string}} mapDef @param {number} rays
  * @param {{manifest?: any, fetchBytes?: (url: string) => Promise<Uint8Array>}} [deps]
- * @returns {Promise<{mesh: ReturnType<typeof decodeWorldMesh>, light: ReturnType<typeof decodeWorldLight>, fetchMs: number}|null>}
+ * @returns {Promise<{mesh: ReturnType<typeof decodeWorldMesh>, light: ReturnType<typeof decodeWorldLight>, fetchMs: number, decodeMs: number}|null>}
  */
 export async function loadWorldAsset(mapDef, rays, deps = {}) {
-  const started = typeof performance !== 'undefined' ? performance.now() : 0;
+  const now = () => (typeof performance !== 'undefined' ? performance.now() : 0);
+  const started = now();
   if (deps.manifest === undefined && assetsDisabled()) return null;
   const manifest = deps.manifest !== undefined ? deps.manifest : readManifest();
   const entry = manifest?.maps?.[mapDef.id];
@@ -218,10 +244,11 @@ export async function loadWorldAsset(mapDef, rays, deps = {}) {
   if (!fetchBytes) return null;
   try {
     const [meshBytes, lightBytes] = await Promise.all([fetchBytes(entry.mesh), fetchBytes(lightUrl)]);
-    const mesh = decodeWorldMesh(meshBytes);
+    const fetched = now();
+    const mesh = await decodeWorldMeshSliced(meshBytes);
     const light = decodeWorldLight(lightBytes);
     if (light.count !== mesh.samples.count) return null;
-    return { mesh, light, fetchMs: Math.round((typeof performance !== 'undefined' ? performance.now() : 0) - started) };
+    return { mesh, light, fetchMs: Math.round(fetched - started), decodeMs: Math.round(now() - fetched) };
   } catch {
     return null;
   }

@@ -9,7 +9,7 @@ import { QUICK_PREROUND_MS, preroundMs } from '../server/matchFlow.js';
 import { fakeConn } from '../server/testkit.js';
 import { initMaps } from '../shared/maps/index.js';
 import { C2S } from '../shared/protocol.js';
-import { PHASE, PREROUND_MS, TICK_MS } from '../shared/constants.js';
+import { LOAD_WAIT_MS, PHASE, PREROUND_MS, TICK_MS } from '../shared/constants.js';
 
 before(async () => {
   await initMaps({ build: true });
@@ -129,4 +129,13 @@ test('a private room, and a Quick Play room\'s next match: the normal pre-round'
   w.pumpFor(3 * TICK_MS);
   assert.equal(room.match.phase, PHASE.PREROUND);
   assert.ok(preroundOf(room.match) > QUICK_PREROUND_MS, 'not a fresh room: PREROUND_MS');
+});
+
+test('an opener still loading when LOAD_WAIT_MS runs out: the normal pre-round, so the round does not go live without them', () => {
+  const w = world();
+  const a = quick(w, 'Slow');
+  const room = w.manager.get(a.roomCode);
+  w.pumpFor(LOAD_WAIT_MS + 100);
+  assert.equal(room.match.phase, PHASE.PREROUND);
+  assert.ok(preroundOf(room.match) > PREROUND_MS - 200, `pre-round of ${preroundOf(room.match)} ms`);
 });
