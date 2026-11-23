@@ -117,7 +117,15 @@ const MOCK_SDK = String.raw`(() => {
     data: { getItem: () => null, setItem() {}, removeItem() {}, clear() {} },
   };
   window.CrazyGames = { SDK: sdk };
-  window.__cg = { log, t0, settings, listeners };
+  // Every shell panel from boot on (the SDK loads early): an invite must never flash the join prompt.
+  const panels = [];
+  const watch = setInterval(() => {
+    const events = window.__bl?.ctx?.events;
+    if (!events) return;
+    clearInterval(watch);
+    events.on('ui:panelchanged', (p) => panels.push(p?.panel || null));
+  }, 10);
+  window.__cg = { log, t0, settings, listeners, panels };
   addEventListener('message', (e) => {
     const m = e.data || {};
     if (m.type === 'cg-settings') {
@@ -272,7 +280,12 @@ try {
     log = await calls(A.frame);
     const firstStart = log.find((c) => c.method === 'gameplayStart');
     check('PLAY reaches gameplay: gameplayStart once the match is live', !!firstStart, firstStart ? `${firstStart.t} ms after the frame loaded, ${firstStart.t - clickAt} ms after PLAY` : 'none');
-    check('time to gameplay (frame load to the first gameplayStart, one click) under CrazyGames\' 20 s', firstStart && firstStart.t < 20000, firstStart ? `${(firstStart.t / 1000).toFixed(1)} s on this laptop` : '');
+    // The game's own time, without this script's pauses on Home: frame load to Home ready (the boot's
+    // loadingStop), plus PLAY to the first gameplayStart.
+    const homeReady = log.find((c) => c.method === 'loadingStop' && c.state === 'menu');
+    const gameMs = firstStart && homeReady ? homeReady.t + (firstStart.t - clickAt) : Infinity;
+    check('time to gameplay (Home ready + PLAY to the first gameplayStart) under CrazyGames\' 20 s', gameMs < 20000, firstStart ? `${(gameMs / 1000).toFixed(1)} s on this laptop: Home ${(homeReady.t / 1000).toFixed(1)} s + PLAY to play ${((firstStart.t - clickAt) / 1000).toFixed(1)} s (5 s of it the pre-round)` : '');
+    report.timeToGameplay = { homeReadyMs: homeReady?.t ?? null, playToGameplayMs: firstStart ? firstStart.t - clickAt : null, totalMs: Number.isFinite(gameMs) ? gameMs : null };
     const firstRoom = log.find((c) => c.method === 'updateRoom');
     check('the match\'s room is reported (updateRoom with roomId and inviteParams.roomCode)', !!firstRoom && firstRoom.args?.roomId && firstRoom.args?.inviteParams?.roomCode === firstRoom.args.roomId, JSON.stringify(firstRoom?.args));
 
@@ -375,8 +388,21 @@ try {
     checkLog('instant lobby', logB);
     checkLog('invited player', await calls(C.frame));
     report.runs.instant = { log: logB };
-    report.runs.invited = { log: await calls(C.frame) };
+    const cPanels = await C.frame.evaluate(() => [...window.__cg.panels]);
+    check('the invited player never saw the join prompt', !cPanels.includes('join'), cPanels.join(' > ') || 'no panel');
+    report.runs.invited = { log: await calls(C.frame), panels: cPanels };
     await C.context.close();
+
+    // An invite to a room that is gone: Home stays, says so, and PLAY still works.
+    const D = await openPortal('D', 'roomCode=ZZZZZ');
+    await sleep(2500);
+    const dState = await state(D.frame);
+    const notice = await D.frame.evaluate(() => document.querySelector('.sh-toasts')?.textContent || '');
+    const playable = await D.frame.evaluate(() => !document.querySelector('[data-id="play"]')?.disabled);
+    check('an invite to a room that is gone: Home stays, a notice says so, PLAY works', dState === 'menu' && /no room/i.test(notice) && playable, `${dState}; "${notice.trim().slice(0, 80)}"`);
+    await shot(D.page, '07-invite-room-gone');
+    report.runs.inviteGone = { log: await calls(D.frame), notice };
+    await D.context.close();
     await B.context.close();
   }
 } catch (err) {

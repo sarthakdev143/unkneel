@@ -66,11 +66,11 @@ and the v3 SDK script itself:
 - **Ads.** Basic Launch has none (the SDK disables them). The only ad request is the existing midgame
   break on a public summary's PLAY AGAIN; no rewarded ads, no `happytime`.
 - **Time to gameplay** (QA ≤ 20 s for externally hosted games; CrazyGames times it to the first
-  `gameplayStart`): `tools/portal-qa.mjs` measured 21.6–22.5 s on the owner's laptop (Home at ~5.5 s;
-  PLAY to live ~15 s, of which ~9.5 s is the match load and 5 s the pre-round countdown, during which
-  the server zeroes movement, so it is not gameplay). A Quick Play that lands in a running match skips
-  the countdown. Options for the owner: a shorter pre-round for a fresh Quick Play room, a faster
-  match load.
+  `gameplayStart`): `tools/portal-qa.mjs` measured 19.6–20.2 s of the game's own time on the owner's
+  laptop, borderline (Home ready at ~4.9 s; PLAY to live ~14.7–15.4 s, of which ~9.5 s is the match
+  load and 5 s the pre-round countdown, during which the server zeroes movement, so it is not
+  gameplay). A Quick Play that lands in a running match skips the countdown. Options for the owner: a
+  shorter pre-round for a fresh Quick Play room, a faster match load.
 - **Layout in CrazyGames' frame** (desktop, not fullscreen: 907×510, 1216×684, 1077×606, 821×462): at
   907×510 the lobby's team lists start below the bottom edge (only their heads show), and the middle
   of the PLAY slab is the RISE · NEW MODE button. Home, the HUD and the Debrief fit.

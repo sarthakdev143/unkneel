@@ -6240,7 +6240,8 @@ on a CrazyGames page only and calls `ctx.portal.install(mod, ctx)`, so no other 
 - **Entering a room with no dialog.** An invite (`getInviteParam('roomCode')` at start, or
   `addJoinRoomListener` while open: leaving the current room first with `UI_LEAVE_ROOM`) emits
   `UI_JOIN_ROOM` from Home once the connection is open, under `ctx.shell.claimCallsign()` (never the
-  join dialog). `game.isInstantMultiplayer` with no invite emits `UI_CREATE_ROOM` with
+  join dialog: the app leaves `ctx.params.room` unset for a CrazyGames invite, so Home never opens the
+  prompt for it; a refused join is the usual `NET_ERROR` notice on Home). `game.isInstantMultiplayer` with no invite emits `UI_CREATE_ROOM` with
   `{isPublic: false}` the same way: a private room with default settings, joinable at once.
 - **Username.** A signed-in CrazyGames user (`user.getUser()`, and `addAuthListener` later) plays under
   that username (`sanitizeName`, so cut to `NAME_MAX`), saved as the callsign before any room request.

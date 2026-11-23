@@ -595,10 +595,11 @@ export function createApp(options = {}) {
       void portal.init().then(() => {
         if (disposed) return;
         const invitedRoom = portal.inviteRoomFromUrl();
-        if (invitedRoom) {
+        // CrazyGames' invite is joined with no dialog (platform/crazygames.js, 9.14): `params.room`
+        // stays unset there, or Home would open the join prompt for it as it shows.
+        if (invitedRoom && portal.name !== 'crazygames') {
           params.room = normalizeRoomCode(invitedRoom) || params.room;
-          // CrazyGames' invite is joined with no dialog (platform/crazygames.js, 9.14).
-          if (state === 'menu' && portal.name !== 'crazygames') ctx.shell?.openPanel?.('join');
+          if (state === 'menu') ctx.shell?.openPanel?.('join');
         }
       });
     }

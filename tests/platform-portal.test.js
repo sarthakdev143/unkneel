@@ -199,7 +199,7 @@ test('app restores audio, input, and UI interactivity after an ad', async (t) =>
   const transientMutes = [];
   app.ctx.audio = { setTransientMute: (muted) => transientMutes.push(muted) };
   assert.equal(await app.ctx.portal.init(), sdk.CrazyGames.SDK);
-  assert.equal(app.ctx.params.room, 'ABCDE', 'the late SDK invite reaches the ready menu');
+  assert.equal(app.ctx.params.room, null, 'CrazyGames: the invite is not a share link (Home would open the join prompt for one)');
   assert.equal(openedPanel, null, 'CrazyGames: an invite is joined directly, never through the callsign dialog');
   assert.equal(h.scripts.length, 1);
   assert.ok(h.state.calls.includes('init'));
