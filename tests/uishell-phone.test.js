@@ -111,11 +111,25 @@ test('compact windows (540 px tall or less, 760 wide or more: a portal frame suc
   assert.match(m, /\.sh-lobby__foot\s*\{[^}]*display:\s*none/, 'no key hints under the column');
 });
 
-test('compact windows: RISE · NEW MODE is under PLAY with a 44 px target of its own, never over PLAY\'s middle', () => {
-  const m = block(css('menu.css'), '@media (orientation: landscape) and (max-height: 560px), (orientation: landscape) and (pointer: coarse)');
+test('compact windows: RISE · NEW MODE is under PLAY with a 44 px target of its own, its place kept while a match is found', () => {
+  const sheet = css('menu.css');
+  // Only a short window: a tablet on its side (coarse pointer, taller) keeps the corner button.
+  const tablet = block(sheet, '@media (orientation: landscape) and (max-height: 560px), (orientation: landscape) and (pointer: coarse)');
+  assert.doesNotMatch(tablet.match(/\.sh-home__rise\s*\{([^}]*)\}/)[1], /position:\s*static/, 'the corner, not the row, under a coarse pointer');
+  const m = block(sheet, '@media (orientation: landscape) and (max-height: 560px) {');
   const rise = m.match(/\.sh-home__rise\s*\{([^}]*)\}/);
-  assert.ok(rise);
+  assert.ok(rise, 'the short window moves it');
   assert.match(rise[1], /position:\s*static/, 'in the flow under PLAY, not laid over the card');
   assert.match(rise[1], /height:\s*44px/);
   assert.match(rise[1], /margin-top:/);
+  // Hidden while a match is found, its row keeps its height: PLAY and its ✕ do not move.
+  const hidden = m.match(/\.sh-menu \.sh-home__rise\.is-hidden\s*\{([^}]*)\}/);
+  assert.ok(hidden, 'its own rule when hidden');
+  assert.match(hidden[1], /visibility:\s*hidden/);
+  assert.doesNotMatch(hidden[1], /display:\s*none/);
+});
+
+test('compact windows: the lobby column starts at its top, so a column taller than a phone on its side scrolls from its first line', () => {
+  const m = block(css('lobby.css'), '@media (max-height: 540px) and (min-width: 760px)');
+  assert.match(m, /\.sh-lobby__col\s*\{[^}]*justify-content:\s*flex-start/);
 });

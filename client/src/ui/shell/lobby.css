@@ -698,6 +698,7 @@
     --sh-l-row: calc(32 * var(--u));
   }
   .sh-lobby__col {
+    justify-content: flex-start;
     padding: calc(10 * var(--u)) 0;
     overflow-y: auto;
     scrollbar-width: none;

@@ -531,6 +531,28 @@ test('home v4: RISE · NEW MODE is one press into a Rise Quick Play; it gives it
   });
 });
 
+test('home v4: where RISE is a row under PLAY (a short window), Down from PLAY reaches it and Up comes back', opts, async () => {
+  await withScreen(homeV4(), ({ screen, dom }) => {
+    const play = item(screen, 'play');
+    const rise = item(screen, 'rise');
+    // The short window's layout (menu.css): PLAY's card, then RISE's row 8 px under it.
+    const box = (top, height) => () => ({ top, bottom: top + height, height, left: 600, right: 900, width: 300, x: 600, y: top });
+    play.getBoundingClientRect = box(300, 100);
+    rise.getBoundingClientRect = box(408, 44);
+    play.focus();
+    dom.press('ArrowDown');
+    assert.equal(dom.doc.activeElement, rise, 'Down: RISE');
+    dom.press('ArrowUp');
+    assert.equal(dom.doc.activeElement, play, 'Up: PLAY again');
+  });
+  await withScreen(homeV4(), ({ screen, dom }) => {
+    // RISE in the card's corner (or no layout at all): Down goes to the grid as before.
+    item(screen, 'play').focus();
+    dom.press('ArrowDown');
+    assert.equal(dom.doc.activeElement, item(screen, 'loadout'));
+  });
+});
+
 test('home v4: a nameless player sees a generated callsign in the chip; it is saved only when it is used, never over a profile\'s name', opts, async () => {
   await withScreen(homeV4({ callsign: '', profile: null }), ({ screen, dom, sent }) => {
     const shown = textOf(one(item(screen, 'profile'), 'sh-home__name'));
