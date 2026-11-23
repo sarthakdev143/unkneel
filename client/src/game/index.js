@@ -394,6 +394,8 @@ export function createGame() {
     getProfile: () => account?.getProfile() || null,
     getProgress: () => account?.getProgress() || null,
     getAccountConfig: () => account?.getAccountConfig() || null,
+    /** Room requests (create, join, Quick Play) this page has sent. */
+    getRoomRequestCount: () => session?.getRequestCount() || 0,
     getAccountStatus: () => account?.getAccountStatus() || { status: 'offline', error: '' },
 
     // local player

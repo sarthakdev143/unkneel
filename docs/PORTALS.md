@@ -44,11 +44,13 @@ and the v3 SDK script itself:
   guided first matches and finished public rooms are not joinable), `leftRoom()` on leaving.
 - Invites (`roomCode` param at start, or the join-room listener while open) and instant multiplayer
   (a new private room) go straight in from Home, with no dialog. A plain launch goes straight into a
-  Quick Play (Team Deathmatch), once per page; Home is there after the match. No menu backdrop world;
+  Quick Play (Team Deathmatch), once per page and never after the player already asked for a room;
+  Home is there after the match. No menu backdrop world;
   the session starts on the low preset unless the player chose one (Ultra starts on auto).
 - A signed-in CrazyGames user plays under their username (cut to 16 characters, `NAME_MAX`).
 - `muteAudio` mutes the game; `disableChat` hides chat; chat and callsigns pass a profanity filter
-  (`client/src/platform/wordFilter.js`).
+  (`client/src/platform/wordFilter.js`), tuned to miss a word rather than mask a real name (Harshit,
+  Yamashita, Nazir, Wankhede, Slutsky pass; a clean list of names from many languages is tested).
 - No Google sign-in, no Buy Me a Coffee link, no Profile Invite page, no off-platform invite link, no
   leave-page prompt, no game-requested fullscreen.
 - Local QA: `npx vite build && node tools/portal-qa.mjs` runs the build in a CrazyGames-like frame

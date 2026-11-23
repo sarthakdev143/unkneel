@@ -246,6 +246,18 @@ test('Training\'s code is lazy: the offline authority and its knife lab are in t
   assert.doesNotMatch(html, /href="[^"]*\/(?:offline|knifeLab)-[\w-]+\.js"/, 'index.html preloads neither');
 });
 
+test('CrazyGames\' features are lazy: the game subsystem import()s them on a CrazyGames page only (CONTRACT 9.14)', async () => {
+  // platform/crazygames.js with its word filter: a chunk of its own, in the total, never in the first load.
+  const chunk = (files) => files.some((f) => /[\\/]crazygames-[\w-]+\.js$/.test(f));
+  const first = await reachable(DIST, { firstLoad: true });
+  const all = await initialAssets();
+  assert.equal(chunk(first), false, 'crazygames: not in the first load (nor modulepreloaded by index.html)');
+  assert.equal(chunk(all), true, 'crazygames: a chunk of its own, in the total');
+  assert.equal(first.some((f) => /[\\/]wordFilter-[\w-]+\.js$/.test(f)), false, 'the word list is not a first-load chunk either');
+  const html = await readFile(join(DIST, 'index.html'), 'utf8');
+  assert.doesNotMatch(html, /href="[^"]*\/crazygames-[\w-]+\.js"/, 'index.html does not preload it');
+});
+
 test('the Match report is lazy: its code and its sheet are a chunk of their own, in the total, not in the first load', async () => {
   // The post-match screen import()s matchReport.js (CONTRACT 9.12): the report's model, view and report.css.
   const chunk = (files, ext) => files.some((f) => new RegExp(`[\\\\/]matchReport-[\\w-]+\\.${ext}$`).test(f));

@@ -25,6 +25,8 @@ export function createSession(g) {
    */
   let sentRequests = 0;
   let answeredRequests = 0;
+  /** Every room request this page sent (never reset): a portal's own Quick Play never follows the player's (9.14). */
+  let requestsThisPage = 0;
   let dropUpTo = 0;
   /** The room this client last left by itself, and its id there: a broadcast from it still in flight is not a join. */
   let leftCode = '';
@@ -300,7 +302,9 @@ export function createSession(g) {
     const saveName = (name) => ctx.settings.set('callsign', name);
     /** A room request that went out: one more answer to come (a cancel made before it never touches it). */
     const request = (type, fields) => {
-      if (send(type, fields) !== false) sentRequests++;
+      if (send(type, fields) === false) return;
+      sentRequests++;
+      requestsThisPage++;
     };
     on(EV.UI_CREATE_ROOM, (p) => {
       saveName(p.name);
@@ -375,6 +379,7 @@ export function createSession(g) {
 
   return {
     wire,
+    getRequestCount: () => requestsThisPage,
     dispose() {
       for (const off of offs) off();
       offs.length = 0;

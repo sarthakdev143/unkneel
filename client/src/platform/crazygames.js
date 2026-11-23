@@ -178,6 +178,31 @@ export function wireCrazyGames(ctx, portal) {
     else events.emit(EV.UI_CREATE_ROOM, { name, settings: { isPublic: false } });
   }
 
+  /**
+   * A launch's own room (a Quick Play, instant multiplayer's private room), once per page and only
+   * while nothing is under way: never after the player pressed PLAY or joined a room (the SDK or this
+   * chunk can answer late), never for a later visit to Home. Still booting: decided on reaching Home.
+   */
+  let deferred = null;
+  function arm(next) {
+    const state = ctx.app?.getState?.();
+    if (state === 'boot') {
+      deferred = next;
+      return;
+    }
+    if (state !== 'menu' || ctx.game?.getRoom?.() || (ctx.game?.getRoomRequestCount?.() || 0) > 0) return;
+    entry = next;
+    enter();
+  }
+  offs.push(
+    events.on(EV.APP_STATE, (p) => {
+      if (!deferred || p?.state !== 'menu') return;
+      const next = deferred;
+      deferred = null;
+      arm(next);
+    }),
+  );
+
   function invite(code) {
     if (!code || ctx.game?.getRoom?.()?.code === code) return;
     entry = { code };
@@ -205,11 +230,7 @@ export function wireCrazyGames(ctx, portal) {
     if (disposed) return;
     const invited = portal.inviteRoomFromUrl();
     if (invited) invite(invited);
-    else {
-      // Once per page: Home after the match stays Home.
-      entry = portal.instantMultiplayer() ? { code: null } : { code: null, quick: true };
-      enter();
-    }
+    else arm(portal.instantMultiplayer() ? { code: null } : { code: null, quick: true });
   });
   return () => {
     disposed = true;

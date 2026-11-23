@@ -141,6 +141,15 @@ test('a portal page (9.14): chat and callsigns through its filter both ways; wit
   assert.equal(s.link.sent.length, sent, 'nothing is sent');
 });
 
+test('room requests sent this page are counted (a portal\'s own Quick Play must never follow the player\'s PLAY)', () => {
+  const s = lobby();
+  assert.equal(s.game.getRoomRequestCount(), 0);
+  s.h.events.emit(EV.UI_QUICK_PLAY, { name: 'Ghost' });
+  assert.equal(s.game.getRoomRequestCount(), 1);
+  s.h.events.emit(EV.UI_JOIN_ROOM, { name: 'Ghost', code: 'ABCDE' });
+  assert.equal(s.game.getRoomRequestCount(), 2);
+});
+
 test('intents: UI events become protocol messages; the loadout is saved and announced', () => {
   const s = lobby();
   const emit = (name, payload) => s.h.events.emit(name, payload);

@@ -1,7 +1,7 @@
 // The portal profanity filter (CONTRACT 9.14). CrazyGames requires chat moderation, at minimum a
 // profanity filter (docs.crazygames.com/requirements/multiplayer/), and the callsigns players see
-// are free text too. Loaded only by a portal page (`import()` from platform/portal.js), so the
-// normal site never downloads this list.
+// are free text too. Part of the CrazyGames chunk (platform/crazygames.js), so the normal site never
+// downloads this list.
 //
 // A word is a run of letters and digits (with @ and $ as letters). Only a word with a letter is
 // read; it is lowercased, its accents dropped and its digit spellings undone (sh1t, a55), and then
@@ -9,27 +9,35 @@
 // three or more cut to two (assss). A match masks the whole word with asterisks of its length;
 // everything else in the text stays as it was.
 
-/** Roots matched anywhere inside a word: none is part of an ordinary English word. */
+// It runs on every callsign, so a word missed is better than a real name masked: a root goes
+// "anywhere" only when no name or ordinary word holds it (shit is in Harshit and Yamashita, nazi in
+// Nazir, wank in Wankhede, spic in spices, slut in Slutsky, nigger in snigger), and the whole-word
+// list spells out each form (ass, asses; never Asser, Cassidy or Assunta). Names that are also
+// slurs or rude words elsewhere (Dick, Coon, Dyke, Jap, Fagotti) are left alone.
+
+/** Roots matched anywhere inside a word: none is part of a name or an ordinary word. */
 const ANYWHERE = [
-  'fuck', 'shit', 'asshole', 'arsehole', 'bitch', 'bastard', 'whore', 'slut', 'wanker', 'dickhead',
-  'cocksucker', 'jizz', 'nigger', 'nigga', 'faggot', 'fagot', 'wetback', 'beaner', 'shemale',
+  'fuck', 'asshole', 'arsehole', 'bitch', 'bastard', 'wanker', 'dickhead', 'cocksucker', 'jizz', 'faggot',
+  'wetback', 'shemale', 'pedophile', 'paedophile',
 ];
-/** Roots matched at the start of a word (cunt, but not Scunthorpe; rapist, but not therapist). */
-const PREFIX = ['cunt', 'retard', 'twat', 'wank', 'rapist', 'nazi', 'kike', 'tranny', 'dyke', 'molest', 'pedo', 'paedo'];
-/** Roots matched only as the whole word or with a plain ending (ass, but not class or assassin). */
+/** Roots matched at the start of a word (cunt, but not Scunthorpe; nigger, but not snigger). */
+const PREFIX = ['cunt', 'nigger', 'molest'];
+/** Whole words only, every form spelled out. */
 const WORD = [
-  'ass', 'arse', 'dick', 'cock', 'piss', 'cum', 'tit', 'tits', 'titty', 'rape', 'raping', 'porn',
-  'pussy', 'pussies', 'prick', 'slag', 'bollocks', 'fag', 'coon', 'spic', 'chink', 'gook', 'paki',
-  'kys', 'kkk', 'negroid', 'jap', 'homo',
+  'shit', 'shits', 'shitty', 'shitter', 'shitting', 'shithead', 'shitheads', 'shitface', 'shitshow', 'bullshit',
+  'horseshit', 'dipshit', 'apeshit', 'ass', 'asses', 'arse', 'arses', 'cock', 'cocks', 'piss', 'pissed', 'pissing',
+  'cum', 'tit', 'tits', 'titty', 'titties', 'rape', 'raped', 'rapes', 'raping', 'rapist', 'rapists', 'porn', 'porno',
+  'pussy', 'pussies', 'prick', 'pricks', 'slag', 'slags', 'bollocks', 'whore', 'whores', 'slut', 'sluts', 'slutty',
+  'wank', 'wanks', 'wanked', 'wanking', 'twat', 'twats', 'retard', 'retards', 'retarded', 'nazi', 'nazis', 'nigga',
+  'niggas', 'niggaz', 'fag', 'fags', 'spic', 'spics', 'chink', 'chinks', 'gook', 'gooks', 'paki', 'pakis', 'kike',
+  'kikes', 'tranny', 'trannies', 'beaner', 'beaners', 'pedo', 'pedos', 'paedo', 'paedos', 'kys', 'kkk', 'negroid',
 ];
-const ENDINGS = ['', 's', 'es', 'ed', 'er', 'ers', 'ing'];
 
 const LEET = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', 8: 'b', 9: 'g', '@': 'a', $: 's' };
 const TOKEN = /[\p{L}\p{N}@$]+/gu;
 const LETTER = /\p{L}/u;
 
-const WORDS = new Set();
-for (const root of WORD) for (const end of ENDINGS) WORDS.add(root + end);
+const WORDS = new Set(WORD);
 
 /** The spellings of one word that are compared with the roots. @param {string} word */
 function spellings(word) {

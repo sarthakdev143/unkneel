@@ -4794,6 +4794,7 @@ getServerTime() -> number                 // same as ctx.net.serverNow()
 getProfile() -> ProfileView | null        // the latest `profile` (null before the server sent one, and offline)
 getProgress() -> MatchProgress | null     // only the `progress` whose matchId equals getResult()?.matchId
 getAccountConfig() -> AccountConfig | null   // welcome.accounts while connected
+getRoomRequestCount() -> number   // room requests (create, join, Quick Play) this page has sent; never reset (9.14)
 getAccountStatus() -> { status: 'offline'|'guest'|'account'|'signing-in', error: string }
 
 // local player
@@ -6246,8 +6247,11 @@ on a CrazyGames page only and calls `ctx.portal.install(mod, ctx)`, so no other 
   prompt for it; a refused join is the usual `NET_ERROR` notice on Home). `game.isInstantMultiplayer` with no invite emits `UI_CREATE_ROOM` with
   `{isPublic: false}` the same way: a private room with default settings, joinable at once.
 - **Straight into play.** A plain launch (no invite, not instant multiplayer) emits `UI_QUICK_PLAY`
-  `{name}` (PLAY's pool, Team Deathmatch) the same way, once per page: Home after the match stays
-  Home. No menu backdrop world is built (`startBackdrop`: the match's map is the first built), and a
+  `{name}` (PLAY's pool, Team Deathmatch) the same way, once per page and only while nothing is under
+  way: the app on Home (still booting: decided on reaching it), no room, and no room request sent this
+  page (`ctx.game.getRoomRequestCount()`), so a late SDK or chunk never adds a Quick Play to the
+  player's own PLAY, nor arms one for a later visit to Home. Instant multiplayer's private room follows
+  the same rule. No menu backdrop world is built (`startBackdrop`: the match's map is the first built), and a
   player who never chose a preset starts the session on `low` (`settings.override`), one who chose
   Ultra on `auto`; a chosen low, medium or high is kept (CrazyGames times load to the first
   `gameplayStart`).
@@ -6257,7 +6261,10 @@ on a CrazyGames page only and calls `ctx.portal.install(mod, ctx)`, so no other 
   `setTransientMute` as a second reason beside an ad (an ad ending never unmutes it; the saved
   preference never changes); `disableChat` turns chat off.
 - **Chat and callsigns.** `platform/wordFilter.js` (`maskProfanity`, the game's own list, in the
-  CrazyGames chunk) masks profane words whole. Player chat is off until the chunk is installed and
+  CrazyGames chunk) masks profane words whole. It reads every callsign, so a word missed beats a name
+  masked: a root matches inside a word only when no name or ordinary word holds it (never shit, nazi,
+  wank, spic or slut: Harshit, Yamashita, Nazir, Wankhede, spices, Slutsky), other words only whole,
+  each form listed. Player chat is off until the chunk is installed and
   while `disableChat` is set: `S2C.CHAT` player lines are dropped (system lines stay),
   `UI_CHAT_SEND` sends nothing, the HUD chat field never opens and the lobby's chat section is hidden
   (`onSettingsChange`). Otherwise chat in and out, and every callsign in `roomState`, pass `filterText`.
