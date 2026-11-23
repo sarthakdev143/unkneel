@@ -18,8 +18,9 @@ import { createCameraFeel } from '../../game/cameraFeel.js';
 import { createMeleeFeel } from '../../game/meleeFeel.js';
 import { KNIFE_TIP } from '../actions.js';
 import { HIP_FOV } from '../tuning.js';
-import { knifeStyle, setKnifeStyle, setOldKnife, newKnife, KNIFE_OLD } from '../../core/knifeStyle.js';
+import { knifeStyle, setKnifeStyle, setOldKnife, setSlashStyles, newKnife, KNIFE_OLD } from '../../core/knifeStyle.js';
 import { createOldKnife } from '../knifeOld.js';
+import { SLASH_STYLES } from '../../game/knifeStyles.js';
 import * as NEW_KNIFE from '../knifeArc.js';
 import { setNewKnife } from '../../core/knifeStyle.js';
 
@@ -48,6 +49,8 @@ export function traceKnife(opts) {
   if (opts.style) setKnifeStyle(opts.style);
   // The Old knife's code, as Training's lab (or the viewmodel, for its fallback) hands it over.
   setOldKnife(createOldKnife);
+  // Training's slash styles, as its lab hands them over.
+  setSlashStyles(SLASH_STYLES);
   // `newAt`: the New knife's chunk is not in until that many seconds (Infinity: never), as on a slow link.
   if (opts.newAt !== undefined) setNewKnife(null);
   try {
@@ -74,7 +77,7 @@ function traceRun(opts) {
   };
   const world = pad();
   const ctx = { world, engine: { viewCamera, camera, viewScene: new THREE.Scene(), setViewLight() {} }, materials: null, weaponModels };
-  const driver = createDriver(ctx, { weapon: opts.weapon || 'kr7', script: opts.script });
+  const driver = createDriver(ctx, { weapon: opts.weapon || 'kr7', script: opts.script, pressAt: opts.pressAt, lead: opts.lead });
   const vm = createViewmodel();
   vm.init(driver.ctx);
   const rig = vm._dev.rig;
@@ -96,6 +99,7 @@ function traceRun(opts) {
   const feelIn = { speed: 0, strafe: 0, onGround: true, sprinting: false, sliding: false, crouchT: 0, ads: 0 };
 
   const frames = [];
+  const switched = new Set();
   const tip = new THREE.Vector3();
   const seg = new THREE.Vector3();
   const near = new THREE.Vector3();
@@ -104,6 +108,11 @@ function traceRun(opts) {
     for (let k = 1; k <= per; k++) {
       const dt = DT / per;
       if (opts.newAt !== undefined && !newKnife() && driver.time - DT + (k * DT) / per >= opts.newAt) setNewKnife(NEW_KNIFE);
+      // `styleAt`: [[seconds, style], ...] Training's K at those moments (the view takes it over by its own rule).
+      for (const [at, st] of opts.styleAt || []) if (driver.time - DT + (k * DT) / per >= at && !switched.has(at)) {
+        switched.add(at);
+        setKnifeStyle(st);
+      }
       fi.alpha = k / per;
       fi.time = driver.time - DT + (k * DT) / per;
       vm.update(dt, fi);
@@ -133,6 +142,10 @@ function traceRun(opts) {
         forearm,
         /** This frame drew the Old knife (Training's K, or the fallback while the New one is not in). */
         old: !!S.oldKnife,
+        fromFinish: S.fromFinish,
+        restT: S.arcRestT,
+        turn: S.gripTurn,
+        style: S.slashStyle,
         cam: { pitch: f.pitch * DEG, yaw: f.yaw * DEG, roll: f.roll * DEG, right: f.right, up: f.up, fovMul: f.fovMul },
         player: [driver.state.x, driver.state.y, driver.state.z],
       });

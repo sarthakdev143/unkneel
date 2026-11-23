@@ -15,7 +15,7 @@ import { h, intCell, textCell, flag } from './util.js';
 /** How long the toast of a flip of the knife's animation stays. */
 export const KNIFE_TOAST_MS = 1600;
 /** Training's standing reminder of the knife lab's key. */
-export const KNIFE_HINT = 'K · Knife: new / old';
+export const KNIFE_HINT = 'K · Knife: A / B / C / Old';
 
 function stat(parent, label, cls) {
   const el = h('span', 'hud-practice__stat', parent);

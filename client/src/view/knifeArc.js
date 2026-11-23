@@ -30,6 +30,7 @@
 import * as THREE from 'three';
 import { MELEE_KIND } from '../../../shared/constants.js';
 import { meleeParams } from '../../../shared/weapons.js';
+import { slashStyleData } from '../core/knifeStyle.js';
 export { createSoftStop, SOFT_STOP, softStopSeconds } from './hitStop.js';
 
 /** A frame copied (mathx.js frameCopy, inlined: this chunk imports nothing of the rig's). */
@@ -59,8 +60,8 @@ const _x = new THREE.Vector3();
 const _m = new THREE.Matrix4();
 
 /** The two directions square to blade `b` (unit) that its roll is measured in. */
-function rollBasis(b, e1, e2) {
-  e1.copy(ROLL_REF).addScaledVector(b, -ROLL_REF.dot(b)).normalize();
+function rollBasis(b, e1, e2, ref = ROLL_REF) {
+  e1.copy(ref).addScaledVector(b, -ref.dot(b)).normalize();
   e2.crossVectors(b, e1);
 }
 
@@ -136,14 +137,38 @@ function splineChannel(out, ch, T, y) {
  * edge is the knife's -Y (its spine +Y), made square to the blade; the roll about the blade is
  * unwrapped key to key (the shorter way round), so the wrist turns the edge over smoothly.
  */
-export function compileArc(rows) {
+/** Directions a motion's roll may be measured from: ROLL_REF first, then the axes and their diagonals. */
+const REF_CANDIDATES = [ROLL_REF];
+for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) for (const z of [-1, 0, 1]) if (x || y || z) REF_CANDIDATES.push(new THREE.Vector3(x, y, z).normalize());
+/**
+ * The direction a motion's roll is measured from: ROLL_REF when it is well clear (within 60° of square)
+ * of every blade in the motion, else the candidate clearest of them all (a reverse grip's hand frames
+ * point their blade where a forward grip's never does).
+ */
+function refFor(rows) {
+  const clear = (ref) => Math.min(...rows.map((r) => 1 - Math.abs(_b.set(r[4], r[5], r[6]).normalize().dot(ref))));
+  if (clear(ROLL_REF) > 0.5) return ROLL_REF;
+  let best = ROLL_REF;
+  let most = -1;
+  for (const c of REF_CANDIDATES) {
+    const v = clear(c);
+    if (v > most) {
+      most = v;
+      best = c;
+    }
+  }
+  return best;
+}
+/** @param {boolean} [clearRef] measure the roll from the reference clearest of the motion's blades (a slash style's; the New knife's own motions keep ROLL_REF) */
+export function compileArc(rows, clearRef = false) {
+  const ref = clearRef ? refFor(rows) : ROLL_REF;
   const n = rows.length;
   const T = rows.map((r) => r[0]);
   const Y = Array.from({ length: CHANNELS }, () => new Float64Array(n));
   let prev = null;
   rows.forEach((r, i) => {
     _b.set(r[4], r[5], r[6]).normalize();
-    rollBasis(_b, _e1, _e2);
+    rollBasis(_b, _e1, _e2, ref);
     _s.set(-r[7], -r[8], -r[9]);
     _s.addScaledVector(_b, -_s.dot(_b)).normalize();
     let th = Math.atan2(_s.dot(_e2), _s.dot(_e1));
@@ -157,12 +182,13 @@ export function compileArc(rows) {
   });
   const coef = new Float64Array((n - 1) * CHANNELS * 6);
   for (let c = 0; c < CHANNELS; c++) splineChannel(coef, c, T, Y[c]);
-  return { T: Float64Array.from(T), coef, end: T[n - 1] };
+  return { T: Float64Array.from(T), coef, end: T[n - 1], ref };
 }
 
 const _val = new Float64Array(CHANNELS);
 /** The knife's frame (grip, and the model's turn: -Z the blade, +Y the spine) on motion `arc` at `t` seconds. */
 export function evalArc(arc, t, out) {
+  if (arc.parts) return evalArc(t < arc.at[0] ? arc.parts[0] : t < arc.at[1] ? arc.parts[1] : arc.parts[2], t, out);
   const T = arc.T;
   const n = T.length;
   const tc = t <= T[0] ? T[0] : t >= T[n - 1] ? T[n - 1] : t;
@@ -176,7 +202,7 @@ export function evalArc(arc, t, out) {
   }
   out.p.set(_val[0], _val[1], _val[2]);
   _b.set(_val[3], _val[4], _val[5]).normalize();
-  rollBasis(_b, _e1, _e2);
+  rollBasis(_b, _e1, _e2, arc.ref);
   // The spine: the roll's way round the blade.
   _s.copy(_e1).multiplyScalar(Math.cos(_val[6])).addScaledVector(_e2, Math.sin(_val[6]));
   // Model axes: +Z = -blade, +Y = spine, +X = Y x Z.
@@ -234,7 +260,7 @@ const BACKHAND = [
   [SLASH_END, ...HOLD_P, ...HOLD_B, ...HOLD_E],
 ];
 /** Seconds of the stab's motion past its swingTime (its tail into the hold). */
-const STAB_TAIL = 0.12;
+export const STAB_TAIL = 0.12;
 const STAB_END = ST.swingTime + STAB_TAIL;
 /**
  * The heavy attack, an overhand stab: the knife rises up the right of the view, lifted and cocked (a
@@ -319,9 +345,108 @@ export function arcSwingTime(kind, t) {
   return 0.5 * (lo + hi);
 }
 
-/** The motion of an attack: the stab, or the slash on its side (1: the backhand). */
-export function arcTrack(kind, side) {
-  return kind === MELEE_KIND.STAB ? ARC_STAB : side === 1 ? ARC_BACKHAND : ARC_FOREHAND;
+/**
+ * The motion of an attack: the stab (every style's), or the slash on its side (1: the backhand), the
+ * New knife's or a Training slash style's (`style`: game/knifeLab.js's data, compiled once).
+ */
+export function arcTrack(kind, side, style) {
+  if (kind === MELEE_KIND.STAB) return ARC_STAB;
+  const st = styleTracks(style);
+  if (st) return side === 1 ? st.backhand : st.forehand;
+  return side === 1 ? ARC_BACKHAND : ARC_FOREHAND;
+}
+
+// ------------------------------------------------------------ slash styles ---
+// Training's slash styles (CONTRACT 9.3 "Knife style"; their keys: game/knifeLab.js, a chunk only
+// Training loads, handed to core/knifeStyle.js): each swing is a weighted blow in three motions, each
+// a C2 spline in time at rest at both ends, so they join with no speed and no acceleration:
+//   load     from where the knife is to the cock (the wrist and forearm load), then a hang there;
+//   drive    from the cock through the contact (on the strike, in the middle of the drive, at full
+//            speed) to the end of a short follow-through, where it stops;
+//   recover  to the finish (a forehand's: ready to cut back) or the hold.
+// Rows: [grip x y z, blade direction x y z, where the edge faces x y z]; `times`: the cock reached,
+// the hang over (the drive begins), the follow-through over, the finish reached (seconds of the
+// swing). A forehand runs hold -> finish, its backhand finish -> hold.
+const styleCache = new Map();
+/**
+ * A swing of a slash style, compiled: its motions and when each takes over. `keys`: the start, the
+ * cock, the contact, the end of the follow-through, [a settle half way through the recovery, which
+ * says which way round the wrist turns back,] the end.
+ */
+function compileSwing(keys, times) {
+  const [cock, hang, stop, done] = times;
+  const settle = keys.length > 5 ? [[(stop + done) / 2, ...keys[4]]] : [];
+  return {
+    parts: [
+      compileArc([[0, ...keys[0]], [cock, ...keys[1]]], true),
+      compileArc([[hang, ...keys[1]], [SL.strikeDelay, ...keys[2]], [stop, ...keys[3]]], true),
+      compileArc([[stop, ...keys[3]], ...settle, [done, ...keys[keys.length - 1]]], true),
+    ],
+    at: [hang, stop],
+    end: SLASH_END,
+  };
+}
+const _ab = new THREE.Vector3();
+const _ae = new THREE.Vector3();
+/**
+ * A row of a reverse-grip style, written as the knife really is (its blade and edge, turned `turn`
+ * about its own X in the fist), as the forward-grip frame the hand is posed from: the real knife is
+ * that frame turned by `turn` (actions.js S.gripTurn), so the frame's blade is cos·real blade + sin·real
+ * edge and its spine sin·real blade - cos·real edge.
+ */
+function unturn(row, turn) {
+  _ab.set(row[3], row[4], row[5]).normalize();
+  _ae.set(row[6], row[7], row[8]);
+  _ae.addScaledVector(_ab, -_ae.dot(_ab)).normalize();
+  const c = Math.cos(turn);
+  const s = Math.sin(turn);
+  const b = _ab.clone().multiplyScalar(c).addScaledVector(_ae, s);
+  // The frame's edge is minus its spine: -(s·real blade - c·real edge).
+  const e = _ab.clone().multiplyScalar(-s).addScaledVector(_ae, c);
+  return [row[0], row[1], row[2], b.x, b.y, b.z, e.x, e.y, e.z];
+}
+/** The knife's own hold, as a row: where a stab ends and, for a style with a hold of its own, where its way back starts. */
+const HOLD_ROW = [...HOLD_P, ...HOLD_B, ...HOLD_E];
+/** A Training slash style's tracks (null: the New knife's own), compiled from its data the first time. */
+export function styleTracks(id) {
+  const key = id ? slashStyleData(id) : null;
+  if (!key) return null;
+  let st = styleCache.get(key);
+  let d = key;
+  if (!st) {
+    const turn = d.turn || 0;
+    const row = (r) => (turn ? unturn(r, turn) : r);
+    d = { ...d, hold: row(d.hold), finish: row(d.finish), forehand: d.forehand.map(row), backhand: d.backhand.map(row), homeSettle: d.homeSettle ? row(d.homeSettle) : null };
+    const hold = d.hold;
+    st = {
+      forehand: compileSwing([hold, ...d.forehand, d.finish], d.times),
+      backhand: compileSwing([d.finish, ...d.backhand, hold], d.times),
+      // The way home from the forehand's finish: through `homeSettle` half way, if the style says which way the wrist turns back.
+      home: compileArc([[0, ...d.finish], ...(d.homeSettle ? [[ARC_HOME / 2, ...d.homeSettle]] : []), [ARC_HOME, ...hold]], true),
+      hold: evalArc(compileArc([[0, ...hold], [1, ...hold]], true), 0, { p: new THREE.Vector3(), q: new THREE.Quaternion() }),
+      trail: d.trail,
+      /** The knife's turn in the fist (radians about its own X; a reverse grip's), 0 the forward grip. */
+      turn,
+      /** A style with a hold of its own goes back to it after a stab (which ends in the knife's hold). */
+      // (half way, the hand already turned the style's way round at the knife's hold, so the forearm keeps clear of the eye)
+      stabHome: turn ? compileArc([[0, ...HOLD_ROW], [ARC_HOME / 2, ...HOLD_P, ...hold.slice(3)], [ARC_HOME, ...hold]], true) : null,
+    };
+    styleCache.set(key, st);
+  }
+  return st;
+}
+/**
+ * A slash of a slash style begun now is drawn as the backhand (it starts at the last forehand's
+ * finish): the knife is still in that forehand's tail, its wait, or less than half way home
+ * (S.arcRestT seconds after it, the last frame's).
+ */
+export function startsFromFinish(style, restT, restKind, restSide) {
+  if (!styleTracks(style) || !(restT >= 0) || restKind === MELEE_KIND.STAB || restSide === 1) return false;
+  return restT < ARC_TAIL + ARC_WAIT + ARC_HOME / 2;
+}
+/** Seconds of the swing (sim clock) the blade of a slash style leaves its trail: round the contact, at full speed. */
+export function styleTrail(id) {
+  return styleTracks(id)?.trail || null;
 }
 
 /**
@@ -332,21 +457,23 @@ export function arcTrack(kind, side) {
  */
 export function arcHeld(S, attacking, idle, out) {
   if (attacking) {
-    evalArc(arcTrack(S.meleeKind, S.side), arcTrackTime(S.meleeKind, S.meleeT), out);
+    evalArc(arcTrack(S.meleeKind, S.side, S.slashStyle), arcTrackTime(S.meleeKind, S.meleeT), out);
     return true;
   }
   if (!idle) return false;
   const r = S.arcRestT;
   if (r >= 0) {
     const stab = S.arcRestKind === MELEE_KIND.STAB;
-    const track = arcTrack(S.arcRestKind, S.arcRestSide);
+    const track = arcTrack(S.arcRestKind, S.arcRestSide, S.slashStyle);
     const swingEnd = stab ? ST.swingTime : SL.swingTime;
     const tail = track.end - swingEnd;
-    if (r < tail || stab || S.arcRestSide === 1) evalArc(track, swingEnd + r, out);
-    else evalArc(ARC_HOME_TRACK, r - tail - ARC_WAIT, out);
+    const st = styleTracks(S.slashStyle);
+    if (stab && r >= tail && st?.stabHome) evalArc(st.stabHome, r - tail, out);
+    else if (r < tail || stab || S.arcRestSide === 1) evalArc(track, swingEnd + r, out);
+    else evalArc(styleTracks(S.slashStyle)?.home || ARC_HOME_TRACK, r - tail - ARC_WAIT, out);
     return true;
   }
-  frameCopy(out, ARC_HOLD);
+  frameCopy(out, styleTracks(S.slashStyle)?.hold || ARC_HOLD);
   return true;
 }
 
@@ -382,7 +509,8 @@ export function createArcRest() {
         end = Math.min(clock, endAt);
       }
       const stab = kind === MELEE_KIND.STAB;
-      const span = stab ? STAB_TAIL : side === 1 ? ARC_TAIL : ARC_TAIL + ARC_WAIT + ARC_HOME;
+      // A stab's clock runs on for ARC_HOME after its tail: a style with a hold of its own goes back to it then.
+      const span = stab ? STAB_TAIL + ARC_HOME : side === 1 ? ARC_TAIL : ARC_TAIL + ARC_WAIT + ARC_HOME;
       if (end >= 0 && clock - end >= span) end = -1;
       S.arcRestT = end >= 0 ? Math.max(0, clock - end) : -1;
       S.arcRestKind = kind === MELEE_KIND.QUICK ? MELEE_KIND.SLASH : kind;
@@ -399,6 +527,8 @@ export function createArcRest() {
 // ---------------------------------------------------------------- inertia ---
 /** Seconds an inertial blend takes to hand the drawn knife over to the new motion. */
 export const ARC_BLEND = 0.14;
+/** A Training slash style's blends take longer: its swings are faster, and a cut into one (a slash begun on the way home) must not add to them. */
+export const ARC_BLEND_STYLE = 0.14;
 const _q = new THREE.Quaternion();
 const _qi = new THREE.Quaternion();
 const _w = new THREE.Vector3();
@@ -468,14 +598,17 @@ export function createKnifeInertia() {
   /** Frames seen since the last reset: speed needs two, acceleration three. */
   let seen = 0;
   let t = ARC_BLEND;
+  /** This blend's length: ARC_BLEND, or what the swing asks for (a slash style's: ARC_BLEND_STYLE). */
+  let T = ARC_BLEND;
   return {
     /**
      * @param {{p: THREE.Vector3, q: THREE.Quaternion}} hand the hand as the new motion has it; drawn in place
      * @param {number} k the motion's key @param {boolean} blend a change of key is a cut to blend
      * @param {number} dt seconds of this frame @param {boolean} [active] false: only follow the hand (the Old knife), never move it
+     * @param {number} [length] seconds a blend begun now takes (ARC_BLEND)
      */
-    apply(hand, k, blend, dt, active = true) {
-      if (!active) t = ARC_BLEND;
+    apply(hand, k, blend, dt, active = true, length = ARC_BLEND) {
+      if (!active) t = T = ARC_BLEND;
       else if (seen > 0 && k !== key && blend) {
         const a = seen > 2 ? 1 : 0;
         // Where the drawn hand would be now had its own motion gone on, against where the new one is.
@@ -491,13 +624,14 @@ export function createKnifeInertia() {
         jinv(offR, offW.copy(omega).addScaledVector(alpha, a * dt));
         jinv(offR, offAl.copy(alpha).multiplyScalar(a));
         t = 0;
-      } else if (seen > 0) t = Math.min(ARC_BLEND, t + dt);
+        T = length;
+      } else if (seen > 0) t = Math.min(T, t + dt);
       key = k;
-      if (seen > 0 && t < ARC_BLEND) {
-        hand.p.x += decay(offP.x, offV.x, offA.x, ARC_BLEND, t);
-        hand.p.y += decay(offP.y, offV.y, offA.y, ARC_BLEND, t);
-        hand.p.z += decay(offP.z, offV.z, offA.z, ARC_BLEND, t);
-        _w.set(decay(offR.x, offW.x, offAl.x, ARC_BLEND, t), decay(offR.y, offW.y, offAl.y, ARC_BLEND, t), decay(offR.z, offW.z, offAl.z, ARC_BLEND, t));
+      if (seen > 0 && t < T) {
+        hand.p.x += decay(offP.x, offV.x, offA.x, T, t);
+        hand.p.y += decay(offP.y, offV.y, offA.y, T, t);
+        hand.p.z += decay(offP.z, offV.z, offA.z, T, t);
+        _w.set(decay(offR.x, offW.x, offAl.x, T, t), decay(offR.y, offW.y, offAl.y, T, t), decay(offR.z, offW.z, offAl.z, T, t));
         hand.q.premultiply(expQuat(_w, _q));
       }
       if (seen > 0 && dt > 1e-6) {
@@ -518,7 +652,7 @@ export function createKnifeInertia() {
     reset() {
       seen = 0;
       key = -1;
-      t = ARC_BLEND;
+      t = T = ARC_BLEND;
       vel.set(0, 0, 0);
       acc.set(0, 0, 0);
       omega.set(0, 0, 0);

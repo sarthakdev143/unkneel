@@ -32,7 +32,7 @@ import { createRecoil } from './recoil.js';
 import { createActions, knifeElbow, knifeBlade, knifeTrailWindow, KNIFE_CONTACT, KNIFE_PIVOT } from './actions.js';
 import { createActionPose, resetActionPose, createCrossFade } from './choreo.js';
 import { createSpentCases } from './spentCases.js';
-import { oldKnife, oldKnifeCode, newKnife, setNewKnife, setOldKnife } from '../core/knifeStyle.js';
+import { knifeStyle, oldKnifeCode, newKnife, setNewKnife, setOldKnife, KNIFE_OLD, KNIFE_STYLES } from '../core/knifeStyle.js';
 import { createKnifeTrail, TRAIL_POINTS } from './knifeTrail.js';
 import { frame, frameBlend, frameMul, quatFromYXZ, smooth, clamp01, lerp, DEG } from './mathx.js';
 import { HIP_FOV, KNIFE_TUNE } from './tuning.js';
@@ -48,6 +48,8 @@ const FINISH_WINDOW = 0.2;
 const FINISH_CUT = 0.08;
 /** The New knife takes over from the Old on a swing's first frame, if it is within this many seconds of its start (its motion still at rest), or at the hold. */
 const KNIFE_HANDOVER = 0.02;
+/** Seconds the knife takes to turn in the fist (a reverse grip, and back for the stab: done before its hang). */
+const GRIP_TURN_TIME = 0.16;
 /** A knife chunk that failed is fetched again after this long (ms), then after twice as long, up to KNIFE_RETRY_MAX. */
 const KNIFE_RETRY_FIRST = 2000;
 const KNIFE_RETRY_MAX = 30000;
@@ -177,8 +179,54 @@ export function createViewmodel() {
   let arcMissed = false;
   /** Frames the New knife's inertia has watched the hands: it takes over (from the Old fallback) only once it can blend. */
   let arcSeen = 0;
-  /** Whether the last knife frame drew the Old knife: a change of knife is a cut to blend. */
+  /**
+   * The knife's turn in the fist (S.gripTurn): a slash style's reverse grip (its `turn`, radians), from
+   * the draw on; forward again for the stab (done before its hang), the holster and a throw. A flip in
+   * the fingers, not a blow: the point swings past the side of the hand as it turns. Each change
+   * runs on a quintic from where the turn is, at its speed and acceleration, to rest at the new angle
+   * over GRIP_TURN_TIME.
+   */
+  let turnFrom = 0;
+  let turnTo = 0;
+  let turnV = 0;
+  let turnA = 0;
+  let turnAt = GRIP_TURN_TIME;
+  function turnGrip(dt) {
+    const N = newKnife();
+    const st = N && !S.oldKnife ? N.styleTracks(S.slashStyle) : null;
+    // The stab and its tail in the forward grip; the way back to the style's hold turns it out again.
+    const stab = S.meleeKind === MELEE_KIND.STAB && (S.act === ACT.MELEE || (S.act === ACT.IDLE && S.arcRestT >= 0 && S.arcRestKind === MELEE_KIND.STAB && S.arcRestT < N.STAB_TAIL));
+    // The draw brings the knife up already turning into the style's grip (under the frame, mostly).
+    const want = st && st.turn && !stab && (S.act === ACT.IDLE || S.act === ACT.MELEE || S.act === ACT.DRAW) ? st.turn : 0;
+    turnAt = Math.min(GRIP_TURN_TIME, turnAt + dt);
+    if (want !== turnTo) {
+      // From where the turn is now, at its speed and acceleration.
+      const x = turnValue(turnAt, 0);
+      turnV = turnValue(turnAt, 1);
+      turnA = turnValue(turnAt, 2);
+      turnFrom = x;
+      turnTo = want;
+      turnAt = 0;
+    }
+    S.gripTurn = turnValue(turnAt, 0);
+  }
+  /** The turn (order 0), its speed (1) or acceleration (2) `t` into the change under way. */
+  function turnValue(t, order) {
+    const T = GRIP_TURN_TIME;
+    if (t >= T) return order ? 0 : turnTo;
+    const x0 = turnFrom - turnTo;
+    const T2 = T * T;
+    const T3 = T2 * T;
+    const c3 = (-20 * x0 - 12 * turnV * T - 3 * turnA * T2) / (2 * T3);
+    const c4 = (30 * x0 + 16 * turnV * T + 3 * turnA * T2) / (2 * T3 * T);
+    const c5 = (-12 * x0 - 6 * turnV * T - turnA * T2) / (2 * T3 * T2);
+    if (order === 0) return turnTo + x0 + t * (turnV + t * (turnA / 2 + t * (c3 + t * (c4 + t * c5))));
+    if (order === 1) return turnV + t * (turnA + t * (3 * c3 + t * (4 * c4 + t * 5 * c5)));
+    return turnA + t * (6 * c3 + t * (12 * c4 + t * 20 * c5));
+  }
+  /** Whether the last knife frame drew the Old knife, and its slash style: a change of either is a cut to blend. */
   let lastOld = false;
+  let lastStyle = 'new';
   /**
    * Which knife this frame draws (S.oldKnife: the Old knife's code, or null for the New one).
    * Training's K puts the Old one on (the lab waits for a swing to end). Otherwise, while the New
@@ -188,22 +236,25 @@ export function createViewmodel() {
    * falls half way through a swing.
    */
   function chooseKnife() {
-    const forced = oldKnife();
-    if (forced) {
-      S.oldKnife = forced;
-      return;
-    }
+    const want = knifeStyle();
     if (!newKnife() || arcSeen < 3) {
       if (!(S.act === ACT.MELEE && !S.oldKnife)) S.oldKnife = oldKnifeCode();
       return;
     }
-    if (!S.oldKnife) return;
-    // The first frame of a swing (the Old knife has drawn none of it), or both knives in the hold,
-    // seen on an idle frame after an idle frame (their rest clocks are the last frame's).
+    // The knife Training asks for (K: the Old one, or a slash style), else the New one.
+    const code = want === KNIFE_OLD ? oldKnifeCode() : null;
+    const style = want === KNIFE_OLD ? S.slashStyle : want;
+    if (S.oldKnife === code && S.slashStyle === style) return;
+    // It takes over on the first frame of a swing (the knife drawn has drawn none of it), or with
+    // both knives in the hold, seen on an idle frame after an idle frame (their rest clocks are the
+    // last frame's): never half way through a swing or its tail.
     const fresh = lastKnifeAct !== ACT.MELEE;
     const swingStart = fresh && S.act === ACT.MELEE && S.meleeT >= 0 && S.meleeT < KNIFE_HANDOVER;
     const atHold = fresh && S.act !== ACT.MELEE && S.arcRestT < 0 && S.restT < 0;
-    if (swingStart || atHold) S.oldKnife = null;
+    if (swingStart || atHold) {
+      S.oldKnife = code;
+      S.slashStyle = style;
+    }
   }
   let stopPending = false;
   /** The act the knife showed on the last frame: a swing running on into its own tail is no cut. */
@@ -327,6 +378,9 @@ export function createViewmodel() {
 
   /** Forget the hit-stop, the finisher and the trail of the swing (a new life, the rig hidden). */
   function resetStrike() {
+    turnFrom = turnTo = turnV = turnA = 0;
+    turnAt = GRIP_TURN_TIME;
+    S.gripTurn = 0;
     newSwing();
     finStart = -1;
     finCut = -1;
@@ -510,8 +564,8 @@ export function createViewmodel() {
   function updateTrail() {
     // Not while a kill's finisher takes the knife over: the blade going to the wound is no cut.
     if (S.act === ACT.MELEE && S.meleeT >= 0 && S.finT < 0) {
-      const from = knifeTrailWindow(S.meleeKind, 0, S.oldKnife);
-      const to = knifeTrailWindow(S.meleeKind, 1, S.oldKnife);
+      const from = knifeTrailWindow(S.meleeKind, 0, S.oldKnife, S.slashStyle);
+      const to = knifeTrailWindow(S.meleeKind, 1, S.oldKnife, S.slashStyle);
       if (trailT > S.meleeT + 1e-9) trailT = -1;
       if (S.meleeT >= from && (trailT < 0 || trailT < to)) {
         const now = Math.min(S.meleeT, to);
@@ -598,7 +652,9 @@ export function createViewmodel() {
     composeKnifeXf(dt);
     resetActionPose(ap);
     actions.knife(S, ap, knifeXf);
-    const key = actions.key(S) * 2 + (O ? 1 : 0);
+    // The motion's key: the act, the knife drawn (Old or New) and the slash style.
+    const styleIndex = KNIFE_STYLES.indexOf(S.slashStyle) + 1;
+    const key = (actions.key(S) * 4 + styleIndex) * 2 + (O ? 1 : 0);
     if (O) {
       fade.mark(actions.key(S), actions.atRest(S));
       // A backhand that starts while the knife still waits in the forehand's finish starts from it.
@@ -611,12 +667,14 @@ export function createViewmodel() {
       fade.fadeHands(ap, 0, identity);
     }
     // A change of knife (the Old fallback handing over to the New) is a cut too, wherever it falls.
-    const cut = !!O !== lastOld || !(lastKnifeAct === ACT.MELEE && S.act === ACT.IDLE);
-    if (A) for (let side = RIGHT; side <= LEFT; side++) A.inertia[side].apply(ap.hands[side], key, cut, dt, true);
+    const cut = !!O !== lastOld || S.slashStyle !== lastStyle || !(lastKnifeAct === ACT.MELEE && S.act === ACT.IDLE);
+    const blendFor = styleIndex > 0 ? newKnife().ARC_BLEND_STYLE : undefined;
+    if (A) for (let side = RIGHT; side <= LEFT; side++) A.inertia[side].apply(ap.hands[side], key, cut, dt, true, blendFor);
     else if (arcParts) for (let side = RIGHT; side <= LEFT; side++) arcParts.inertia[side].apply(ap.hands[side], key, cut, dt, false);
     if (arcParts) arcSeen++;
     lastKnifeAct = S.act;
     lastOld = !!O;
+    lastStyle = S.slashStyle;
     for (let side = RIGHT; side <= LEFT; side++) {
       const h = ap.hands[side];
       arms.hands[side].p.copy(h.p);
@@ -650,6 +708,16 @@ export function createViewmodel() {
     }
     clock = frameInfo && Number.isFinite(frameInfo.time) ? frameInfo.time : clock + dt;
     if (S.knife) chooseKnife();
+    // A slash style's slash begun while the knife is still near the last forehand's finish (its tail,
+    // its wait, or less than half way home) is drawn as the backhand, which starts there: the cut the
+    // knife is ready for (latched on the swing's first frame; the last frame's rest clock says where
+    // the knife is). View only: the game's chain (the camera's side) is unchanged.
+    if (S.knife && S.act === ACT.MELEE && lastKnifeAct !== ACT.MELEE) {
+      const N = newKnife();
+      S.fromFinish = !!N && !S.oldKnife && S.meleeKind !== MELEE_KIND.STAB && S.side !== 1 && N.startsFromFinish(S.slashStyle, S.arcRestT, S.arcRestKind, S.arcRestSide);
+    } else if (S.knife && S.act !== ACT.MELEE && S.arcRestT < 0) S.fromFinish = false;
+    if (S.fromFinish && S.act === ACT.MELEE) S.side = 1;
+    if (S.knife) turnGrip(dt);
     const dtView = holdSwing(dt);
     if (S.knife) {
       // The sim's knife leaves a sprint at once (it attacks straight out of one); the picture

@@ -63,8 +63,9 @@ const KNIFE_DRAWN = new Set(['knife_draw', 'knife_combo']);
 
 const within = (t, a, b) => t >= a && t < b;
 
-/** Buttons, slot and view angles of a script at time t. */
-function scriptInput(name, t, out) {
+/** Buttons, slot and view angles of a script at time t (after its lead-in: `out.lead` seconds of nothing). */
+function scriptInput(name, t0, out) {
+  const t = t0 - (out.lead || 0);
   out.buttons = 0;
   out.slot = out.homeSlot;
   out.yaw = 0;
@@ -188,11 +189,11 @@ function scriptInput(name, t, out) {
       if (within(t, 0.1, 1.75)) out.buttons = BUTTON.FIRE;
       break;
     case 'knife_homeslash':
-      if (within(t, 0.1, 0.13) || within(t, 0.9, 0.93)) out.buttons = BUTTON.FIRE;
+      if (within(t, 0.1, 0.13) || within(t, out.secondAt, out.secondAt + 0.03)) out.buttons = BUTTON.FIRE;
       break;
     case 'knife_homestab':
       if (within(t, 0.1, 0.13)) out.buttons = BUTTON.FIRE;
-      if (within(t, 0.9, 0.93)) out.buttons = BUTTON.ADS;
+      if (within(t, out.secondAt, out.secondAt + 0.03)) out.buttons = BUTTON.ADS;
       break;
     case 'knife_hold3':
       if (within(t, 0.1, 3.1)) out.buttons = BUTTON.FIRE;
@@ -240,7 +241,8 @@ export function createDriver(stageCtx, opts) {
   const loadout = sanitizeLoadout({ ...DEFAULT_LOADOUT, ...(def.slotType === 'primary' ? { primary: def.id } : { secondary: def.id }), tactical: script === 'smoke' ? 'smoke' : 'flash' });
   // reload_fire's trigger pull: just after the insert on a magazine gun, half way through the second shell on a shell gun.
   const fireAt = def.reloadType === 'shell' ? def.reloadStartTime + 1.5 * def.shellTime : def.reloadAmmoAt + 0.15;
-  const input = { buttons: 0, slot: 0, yaw: 0, pitch: 0, homeSlot: knife ? KNIFE_SLOT : def.slotType === 'primary' ? 0 : 1, fireAt };
+  // The second press of knife_homeslash / knife_homestab (seconds; 0.9 unless opts.pressAt says).
+  const input = { buttons: 0, slot: 0, yaw: 0, pitch: 0, homeSlot: knife ? KNIFE_SLOT : def.slotType === 'primary' ? 0 : 1, fireAt, secondAt: Number.isFinite(opts.pressAt) ? opts.pressAt : 0.9, lead: Number(opts.lead) || 0 };
   let time = 0;
   let seq = 0;
   let strikes = 0;

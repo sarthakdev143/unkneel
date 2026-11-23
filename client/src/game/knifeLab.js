@@ -1,7 +1,8 @@
-// Training's knife lab (CONTRACT 9.3 "Knife style"): K flips the knife's animation between New (the
-// knife everyone plays) and Old (the knife before 2026-11-23), so the owner can compare the two by
-// feel, with the knife's targets close in front of the spawn and its hits and kills in the practice
-// tally. A chunk of its own: the offline authority (offline.js) imports it when Training starts, so
+// Training's knife lab (CONTRACT 9.3 "Knife style"): K cycles the knife's left-click animation through
+// Training's slash styles, A Diagonal, B Reverse and C Flat (knifeStyles.js), and Old (the knife
+// before 2026-11-23, for reference), so the owner can pick one by feel; Training starts on A. Every
+// online match plays New (today's) until the owner picks. The knife's targets stand close in front of
+// the spawn and its hits and kills are in the practice tally. A chunk of its own: the offline authority (offline.js) imports it when Training starts, so
 // no online player ever downloads it, and online nothing listens for K and the knife is always New.
 // Display only: the knife's damage, reach, timings and every hit are the same either way; the style
 // on goes into the small registry (core/knifeStyle.js) that the first-person view, the camera and
@@ -10,7 +11,8 @@
 // A press while a swing runs waits for it to end (a swing never changes its look half way), and
 // disposing the lab puts New back on.
 
-import { KNIFE_NEW, KNIFE_OLD, knifeStyle, setKnifeStyle, setOldKnife } from '../core/knifeStyle.js';
+import { KNIFE_NEW, KNIFE_OLD, KNIFE_STYLES, knifeStyle, setKnifeStyle, setOldKnife, setSlashStyles } from '../core/knifeStyle.js';
+import { SLASH_STYLES } from './knifeStyles.js';
 // The Old knife's first-person code comes with the lab (this chunk), never with an online match.
 import { createOldKnife } from '../view/knifeOld.js';
 
@@ -39,6 +41,9 @@ export function knifePit(own) {
   }));
 }
 
+/** What K steps through, in order (Training starts on the first). */
+export const KNIFE_CYCLE = Object.freeze([...KNIFE_STYLES, KNIFE_OLD]);
+
 /** Typing in a field (the chat) is never a K press. */
 function typing(e) {
   const t = e && e.target;
@@ -54,11 +59,13 @@ export function createKnifeLab(target) {
   /** The style a K press asked for, '': none waiting. */
   let pending = '';
   setOldKnife(createOldKnife);
+  setSlashStyles(SLASH_STYLES);
+  setKnifeStyle(KNIFE_CYCLE[0]);
 
-  /** One flip of New / Old from what is on (or already asked for). */
+  /** One step along KNIFE_CYCLE from what is on (or already asked for). */
   function toggle() {
     const from = pending || knifeStyle();
-    pending = from === KNIFE_OLD ? KNIFE_NEW : KNIFE_OLD;
+    pending = KNIFE_CYCLE[(KNIFE_CYCLE.indexOf(from) + 1) % KNIFE_CYCLE.length];
   }
   function onKey(e) {
     if (!e || e.code !== 'KeyK' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || typing(e)) return;
@@ -69,6 +76,10 @@ export function createKnifeLab(target) {
   return {
     onKey,
     toggle,
+    /** Dev tools: put a style on (one of KNIFE_CYCLE, or New) when no swing runs, as K does. */
+    set(next) {
+      if (next === KNIFE_NEW || KNIFE_CYCLE.includes(next)) pending = next;
+    },
     /** The style waiting for the swing to end, '': none. */
     pending: () => pending,
     /**
@@ -86,6 +97,7 @@ export function createKnifeLab(target) {
       pending = '';
       setKnifeStyle(KNIFE_NEW);
       setOldKnife(null);
+      setSlashStyles(null);
     },
   };
 }

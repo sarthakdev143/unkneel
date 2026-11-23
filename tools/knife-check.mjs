@@ -30,6 +30,13 @@
 //        one slash that lands and one stab, ten frames from the swing's start (sheet-slash.jpg,
 //        sheet-stab.jpg: Old above, New below); summary.json with each swing's strike time, hit,
 //        damage and how far the player moved (no lunge: 0).
+//   node tools/knife-check.mjs --training --styles --port=3162 [--out=<dir>]
+//        Training's slash styles (2026-11-23): New (today's, every online match; put on through the
+//        lab's dev hook, getKnifeLab().set), then A Diagonal, B Reverse and C Flat, each put on by a
+//        real K press; single and held for each, right for New and B (B's grip turns for the stab).
+//        Four up (New | A over B | C) at normal speed and half (sbs-single.mp4, sbs-single-half.mp4,
+//        sbs-held...), New beside B for the right click (sbs-right...), and a contact sheet of one slash
+//        that lands, ten frames 0-270 ms from the swing's start, a row each (sheet-slash.jpg).
 //   node tools/knife-check.mjs --prompt --port=3163 [--out=<dir>]
 //        The stale-tab prompt in a real page (headless): Home loads from this server, which then
 //        restarts on the same port naming another client bundle (a ship rehearsed: startServer's
@@ -61,6 +68,15 @@ function sideBySide(a, b, file, title, left = 'BEFORE (main)', right = 'AFTER (k
   // hstack runs to the longer clip, the shorter one holding its last frame.
   const filter = `[0:v]${slow}${tag(`${left} - ${title}`)}[a];[1:v]${slow}${tag(`${right} - ${title}`)}[b];[a][b]hstack=inputs=2,scale=1920:-2,format=yuv420p[v]`;
   execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', a, '-i', b, '-filter_complex', filter, '-map', '[v]', '-c:v', 'libx264', '-crf', '21', file]);
+}
+/** Four clips, two over two (`clips`: [file, name] each), each stamped with its name and `title`. */
+function fourUp(clips, file, title, speed = 1) {
+  const font = 'C\\:/Windows/Fonts/arial.ttf';
+  const slow = speed === 1 ? '' : `setpts=${(1 / speed).toFixed(3)}*PTS,`;
+  const tag = (t) => `drawtext=fontfile='${font}':text='${t}':x=16:y=12:fontsize=26:fontcolor=white:box=1:boxcolor=black@0.55:boxborderw=6`;
+  const parts = clips.map(([, name], i) => `[${i}:v]${slow}scale=960:540,${tag(`${name.toUpperCase()} - ${title}`)}[v${i}]`);
+  const filter = `${parts.join(';')};[v0][v1][v2][v3]xstack=inputs=4:layout=0_0|w0_0|0_h0|w0_h0,format=yuv420p[v]`;
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...clips.flatMap(([c]) => ['-i', c]), '-filter_complex', filter, '-map', '[v]', '-c:v', 'libx264', '-crf', '21', file]);
 }
 if (args.includes('--sbs')) {
   const i = args.indexOf('--sbs');
@@ -392,7 +408,8 @@ async function training() {
     args: ['--use-angle=d3d11', '--enable-gpu', '--window-size=1300,790', '--autoplay-policy=no-user-gesture-required'],
   });
   const VIEW = { width: 1280, height: 720 };
-  const summary = { mode: 'training', dist: distDir, quality, styles: {} };
+  const styles = args.includes('--styles');
+  const summary = { mode: styles ? 'training-styles' : 'training', dist: distDir, quality, styles: {} };
   const context = await browser.newContext({ viewport: VIEW });
   const page = await context.newPage();
   try {
@@ -427,9 +444,13 @@ async function training() {
     });
     await sleep(1200);
     const styleNow = () => page.evaluate(() => (document.querySelector('.hud-practice__knife')?.textContent || '').trim());
-    /** Press K (a real key) until the practice tally names `want` ('Old' or 'New'). */
-    async function toStyle(want) {
-      for (let i = 0; i < 3 && (await styleNow()) !== want; i++) {
+    /** Press K (a real key) until the practice tally names `want` ('Old', 'A Diagonal' ...); `set`: through the lab's dev hook instead. */
+    async function toStyle(want, set) {
+      if (set) {
+        await page.evaluate((st) => window.__bl.ctx.game.getKnifeLab().set(st), set);
+        await sleep(400);
+      }
+      for (let i = 0; i < 4 && (await styleNow()) !== want; i++) {
         await page.keyboard.press('KeyK');
         await sleep(400);
       }
@@ -479,15 +500,22 @@ async function training() {
       marks.push({ name, from, to: Date.now() });
     };
     await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 85, everyNthFrame: 1, maxWidth: VIEW.width, maxHeight: VIEW.height });
-    const PLAN = [
-      { id: 'old', name: 'Old' },
-      { id: 'new', name: 'New' },
-    ];
+    const PLAN = styles
+      ? [
+          { id: 'new', name: 'New', set: 'new', phases: ['single', 'held', 'right'] },
+          { id: 'a', name: 'A Diagonal', phases: ['single', 'held'] },
+          { id: 'b', name: 'B Reverse', phases: ['single', 'held', 'right'] },
+          { id: 'c', name: 'C Flat', phases: ['single', 'held'] },
+        ]
+      : [
+          { id: 'old', name: 'Old', phases: ['single', 'held', 'right'] },
+          { id: 'new', name: 'New', phases: ['single', 'held', 'right'] },
+        ];
     for (const v of PLAN) {
-      await toStyle(v.name);
+      await toStyle(v.name, v.set);
       await sleep(1700); // the toast, on the clip
       const moveFrom = moves.length;
-      await phase(`${v.id}-single`, async () => {
+      if (v.phases.includes('single')) await phase(`${v.id}-single`, async () => {
         // The open yard (an FFA spawn of the range), looking east: nothing within 6 m, low or high.
         await yard();
         await hold(0, 600);
@@ -506,7 +534,7 @@ async function training() {
       });
       // The held chain and the stab on the third target (turned to face the player): the first one
       // may still be coming back from the kill.
-      await phase(`${v.id}-held`, async () => {
+      if (v.phases.includes('held')) await phase(`${v.id}-held`, async () => {
         await waitAlive(2);
         await stand(2, 1.3);
         await setHealth(2, 1e6);
@@ -518,7 +546,7 @@ async function training() {
         moves.push(+Math.hypot(b.x - a.x, b.z - a.z).toFixed(3));
         await setHealth(2, 100);
       });
-      await phase(`${v.id}-right`, async () => {
+      if (v.phases.includes('right')) await phase(`${v.id}-right`, async () => {
         await yard();
         await hold(0, 600);
         await tap(BUTTON.ADS, 1500);
@@ -576,7 +604,21 @@ async function training() {
       return mp4;
     };
     for (const m of marks) encode(pics.filter((p) => p.wall >= m.from && p.wall <= m.to), m.name);
-    for (const p of ['single', 'held', 'right']) {
+    if (styles) {
+      for (const p of ['single', 'held']) {
+        const clips = PLAN.map((v) => [join(out, `${v.id}-${p}.mp4`), v.name]);
+        if (clips.some(([c]) => !existsSync(c))) continue;
+        fourUp(clips, join(out, `sbs-${p}.mp4`), p);
+        fourUp(clips, join(out, `sbs-${p}-half.mp4`), `${p} - half speed`, 0.5);
+      }
+      const a = join(out, 'new-right.mp4');
+      const b = join(out, 'b-right.mp4');
+      if (existsSync(a) && existsSync(b)) {
+        sideBySide(a, b, join(out, 'sbs-right.mp4'), 'right', 'NEW', 'B REVERSE');
+        sideBySide(a, b, join(out, 'sbs-right-half.mp4'), 'right - half speed', 'NEW', 'B REVERSE', 0.5);
+      }
+    }
+    for (const p of styles ? [] : ['single', 'held', 'right']) {
       const a = join(out, `old-${p}.mp4`);
       const b = join(out, `new-${p}.mp4`);
       if (!existsSync(a) || !existsSync(b)) continue;
@@ -592,7 +634,7 @@ async function training() {
         const hitAt = evs.findIndex((e) => e.name === 'combat:melee' && e.local && e.hit === HIT_KIND.PLAYER && e.kind === kind);
         const start = evs.slice(0, hitAt).reverse().find((e) => e.name === 'local:melee' && e.stage === 'start');
         if (!start) return null;
-        const span = kind === 2 ? 700 : 420;
+        const span = kind === 2 ? 700 : styles ? 270 : 420;
         const frames = pics.filter((p) => p.wall >= start.wall - 20 && p.wall <= start.wall + span);
         const pick = [];
         for (let i = 0; i < 10; i++) {
@@ -627,7 +669,7 @@ async function training() {
     };
     // The numbers first: a picture that fails must not lose them.
     writeFileSync(join(out, 'summary.json'), JSON.stringify(summary, null, 2));
-    summary.sheets = [sheet('single', 1, 'sheet-slash'), sheet('right', 2, 'sheet-stab')];
+    summary.sheets = styles ? [sheet('single', 1, 'sheet-slash')] : [sheet('single', 1, 'sheet-slash'), sheet('right', 2, 'sheet-stab')];
     rmSync(join(out, '_frames'), { recursive: true, force: true });
     rmSync(join(out, '_sheet'), { recursive: true, force: true });
     summary.pictures = pics.length;

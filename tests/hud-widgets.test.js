@@ -1505,14 +1505,14 @@ test('practice tally: a knife hit never counts as a shot that hit, even right af
   h.ok();
 });
 
-test('Training: one quiet, persistent line at the bottom left, "K · Knife: new / old"; never online, never on touch', opts, () => {
+test('Training: one quiet, persistent line at the bottom left, "K · Knife: A / B / C / Old"; never online, never on touch', opts, () => {
   const online = harness();
   online.frames(5);
   assert.ok(online.has('hud-khint', 'is-hidden'), 'not in a real match');
   const h = harness({ params: { offline: true } });
   h.frames(2);
   assert.ok(!h.has('hud-khint', 'is-hidden'));
-  assert.equal(h.text('hud-khint'), 'K · Knife: new / old');
+  assert.equal(h.text('hud-khint'), 'K · Knife: A / B / C / Old');
   h.game.phase = PHASE.LIVE;
   h.frames(600);
   assert.ok(!h.has('hud-khint', 'is-hidden'), 'it stays: no timer puts it away');

@@ -37,7 +37,7 @@ import { traceKnife, knifeMetrics, cameraOnHit } from '../client/src/view/dev/kn
 import { knifeStyle, KNIFE_NEW, KNIFE_OLD, newKnife, setNewKnife } from '../client/src/core/knifeStyle.js';
 import { createViewmodel } from '../client/src/view/index.js';
 import { readFileSync } from 'node:fs';
-import { ARC_FOREHAND, ARC_BACKHAND, ARC_STAB, evalArc, arcTrackTime, ARC_TAIL, ARC_WAIT } from '../client/src/view/knifeArc.js';
+import { ARC_FOREHAND, ARC_BACKHAND, ARC_STAB, evalArc, arcTrackTime, ARC_TAIL, ARC_WAIT, styleTracks } from '../client/src/view/knifeArc.js';
 import { CHAIN_WINDOW } from '../client/src/game/knifeChain.js';
 import { knifeArcEnvelope, KNIFE_ARC_CURVE } from '../client/src/game/cameraFeel.js';
 import { createSoftStop, softStopSeconds, SOFT_STOP } from '../client/src/view/hitStop.js';
@@ -357,5 +357,165 @@ test('the New knife coming late takes over on a swing\'s first frame or at the h
     const m = knifeMetrics(tr, first.t - 0.05, seconds);
     assert.ok(m.tip.dv <= DV_MAX && m.tip.jmax <= JERK_MAX, `${script}, in at ${newAt} s: the hand-over steps (dv ${m.tip.dv.toFixed(2)}, jerk ${Math.round(m.tip.jmax)})`);
     assert.ok(tr.frames.at(-1).old === false, 'and stays New');
+  }
+});
+
+// ------------------------------------------------------------ slash styles ---
+// Training's three slash styles (game/knifeStyles.js; K cycles A Diagonal, B Reverse, C Flat and Old;
+// every online match keeps New). Each slash is a weighted blow like the right click's stab: a cock
+// (the wrist loads) and a hang, a fast drive through the contact on the strike, a short stop, a quick
+// recovery. They are held to the New knife's bounds (above), traced after a lead-in so that the grip
+// has settled (B turns the knife in the fist when it comes on: a flip in the fingers, bounded below).
+// B's blade hangs down from the fist, so its point travels in depth more than a forward grip's: it is
+// held to 3:1 across the view against along it (A and C to 5:1), and its point may dip just under the
+// bottom of the frame (its grip may not).
+const STYLES = ['A', 'B', 'C'];
+const LEAD = 0.4;
+const STYLE_CASES = [
+  ['one slash, a hit', 'knife_slash', 1.0, true],
+  ['left click held 3 s', 'knife_hold3', 3.2, false],
+  ['left click held, every slash a hit', 'knife_hold', 2.0, true],
+  ['a slash that kills', 'knife_slashkill', 1.0, true],
+  ['V with the knife in the hands', 'knife_quick', 1.0, true],
+  ['a second slash in the chain window', 'knife_late', 1.6, false],
+];
+const styleTraces = new Map();
+const styleTrace = (style, script, seconds, enemy, extra = {}) => {
+  const key = JSON.stringify([style, script, seconds, enemy, extra]);
+  if (!styleTraces.has(key)) styleTraces.set(key, traceKnife({ script, seconds: seconds + LEAD, enemy, hz: HZ, style, lead: LEAD, ...extra }));
+  return styleTraces.get(key);
+};
+
+test('every slash style: no sudden push (jerk, velocity jumps), no jab at the lens, the forearm off the eye, no camera pitch', { skip }, () => {
+  for (const style of STYLES) {
+    const runs = STYLE_CASES.map(([name, script, seconds, enemy]) => [name, styleTrace(style, script, seconds, enemy)]);
+    // A slash begun at any moment of a forehand's rest: its tail, its wait, its way home.
+    for (const at of [0.62, 0.7, 0.78, 0.84, 0.9, 0.96, 1.02]) runs.push([`a slash begun ${at} s after a forehand`, styleTrace(style, 'knife_homeslash', 1.75, false, { pressAt: at })]);
+    for (const [name, tr] of runs) {
+      const m = knifeMetrics(tr, LEAD - 0.05);
+      assert.ok(m.tip.jmax <= JERK_MAX, `${style}, ${name}: jerk ${Math.round(m.tip.jmax)} at ${m.tip.jAt.toFixed(3)}`);
+      assert.ok(m.tip.dv <= DV_MAX && m.grip.dv <= DV_MAX, `${style}, ${name}: the velocity jumps ${m.tip.dv.toFixed(2)} m/s`);
+      assert.ok(m.tip.toward <= LENS_MAX, `${style}, ${name}: ${m.tip.toward.toFixed(2)} m/s at the lens at ${m.tip.towardAt.toFixed(3)}`);
+      assert.ok(m.forearmMin >= 0.3, `${style}, ${name}: the forearm ${(m.forearmMin * 100).toFixed(1)} cm from the eye`);
+      assert.equal(m.camera.maxPitchDeg, 0, `${style}, ${name}: no pitch`);
+      assert.ok(m.camera.maxDegPerS <= 15, `${style}, ${name}: the camera turns ${m.camera.maxDegPerS.toFixed(1)} deg/s`);
+    }
+  }
+});
+
+test('every slash style cuts across the view: the grip within 3 cm of one depth, the point across five times its path along (B, its blade hanging: three)', { skip }, () => {
+  for (const style of STYLES) {
+    for (const [name, script, seconds, enemy] of STYLE_CASES.slice(0, 2)) {
+      const tr = styleTrace(style, script, seconds, enemy);
+      const m = knifeMetrics(tr, LEAD - 0.05);
+      const zs = tr.frames.filter((f) => f.grip && f.t >= LEAD - 0.05).map((f) => f.grip[2]);
+      assert.ok(Math.max(...zs) - Math.min(...zs) <= 0.03, `${style}, ${name}: the grip ranges ${(Math.max(...zs) - Math.min(...zs)).toFixed(3)} m in depth`);
+      assert.ok(m.tip.across >= (style === 'B' ? 3 : 5) * m.tip.depth, `${style}, ${name}: across ${m.tip.across.toFixed(2)}, along ${m.tip.depth.toFixed(2)}`);
+    }
+  }
+});
+
+/** A swing's weight from its point's speed: the hang (under a fifth of the peak) before the drive, the drive's rise, its stop. */
+function weightOf(tr, t0, t1) {
+  const F = tr.frames.filter((f) => f.t >= t0 && f.t <= t1 && f.tip);
+  const sp = F.map((f, i) => (i ? Math.hypot(...[0, 1, 2].map((a) => f.tip[a] - F[i - 1].tip[a])) * HZ : 0));
+  const peak = Math.max(...sp);
+  const ip = sp.indexOf(peak);
+  let j = ip;
+  while (j > 0 && sp[j] > 0.2 * peak) j--;
+  let k = j;
+  while (k > 0 && sp[k] <= 0.2 * peak) k--;
+  let s = ip;
+  while (s < sp.length - 1 && sp[s] > 0.2 * peak) s++;
+  return { peak, hang: (j - k) / HZ, rise: (ip - j) / HZ, stop: (s - ip) / HZ, peakAt: F[ip].t - t0 };
+}
+
+test('every slash style is a weighted blow, as the stab is: a hang after the cock, a fast drive peaking on the strike, a short stop (the New slash: no hang, a long stop)', { skip }, () => {
+  for (const style of STYLES) {
+    const tr = styleTrace(style, 'knife_holdair', 0.7, false);
+    const start = tr.events.find((e) => e.type === 'start').t;
+    const w = weightOf(tr, start, start + 0.5);
+    assert.ok(w.hang >= 0.015, `${style}: a hang of ${(w.hang * 1000).toFixed(0)} ms before the drive`);
+    assert.ok(w.rise <= 0.035 && w.stop <= 0.06, `${style}: the drive rises in ${(w.rise * 1000).toFixed(0)} ms, stops in ${(w.stop * 1000).toFixed(0)} ms`);
+    assert.ok(Math.abs(w.peakAt - SL.strikeDelay) < 0.012, `${style}: fastest on the strike (${w.peakAt.toFixed(3)} s)`);
+    assert.ok(w.peak >= 7, `${style}: ${w.peak.toFixed(1)} m/s`);
+  }
+  const nw = traceKnife({ script: 'knife_holdair', seconds: 0.7, hz: HZ, style: KNIFE_NEW });
+  const s0 = nw.events.find((e) => e.type === 'start').t;
+  const n = weightOf(nw, s0, s0 + 0.5);
+  assert.ok(n.hang < 0.01 && n.stop > 0.06, `New: no hang (${(n.hang * 1000).toFixed(0)} ms), a long stop (${(n.stop * 1000).toFixed(0)} ms)`);
+});
+
+test('every slash style keeps the knife in the frame and off the eye, the wrist nearly straight and the elbow on the right', () => {
+  const knife = frame();
+  const hand = frame();
+  const elbow = new THREE.Vector3();
+  const pt = new THREE.Vector3();
+  const tuned = new THREE.Vector3().fromArray(KNIFE_TUNE.elbows[0]);
+  for (const style of STYLES) {
+    const turn = styleTracks(style).turn;
+    const base = { ...createSample(), valid: true, knife: true, meleeKind: MELEE_KIND.SLASH, meleeT: -1, finT: -1, slashStyle: style, gripTurn: turn };
+    const poses = [];
+    for (const kind of [MELEE_KIND.QUICK, MELEE_KIND.SLASH]) for (const side of [0, 1]) for (let t = 0; t <= meleeParams(kind).swingTime; t += 0.005) poses.push([`kind ${kind} side ${side} at ${t.toFixed(3)}`, { ...base, act: ACT.MELEE, meleeKind: kind, meleeT: t, side }]);
+    for (const side of [0, 1]) for (let r = 0; r <= 0.8; r += 0.01) poses.push([`the rest of side ${side} at ${r.toFixed(2)}`, { ...base, act: ACT.IDLE, arcRestT: r, arcRestKind: MELEE_KIND.SLASH, arcRestSide: side }]);
+    poses.push(['the hold', { ...base, act: ACT.IDLE }]);
+    for (const [what, S] of poses) {
+      knifePose(S, knife, hand);
+      const tip = tipOf(knife);
+      const [gx, gy] = ndc(knife.p);
+      const [x, y] = ndc(tip);
+      assert.ok(Math.abs(gx) <= 1 && Math.abs(gy) <= 1, `${style}, ${what}: the grip leaves the frame`);
+      assert.ok(Math.abs(x) <= 1 && y <= 1 && y >= (style === 'B' ? -1.1 : -1), `${style}, ${what}: the point leaves the frame (${x.toFixed(2)}, ${y.toFixed(2)})`);
+      for (const local of [KNIFE_TIP, [0, 0, -0.06], [0, 0, 0.066]]) {
+        pt.fromArray(local).applyQuaternion(knife.q).add(knife.p);
+        assert.ok(-pt.z > 0.12, `${style}, ${what}: within 12 cm of the eye`);
+      }
+      knifeElbow(hand, elbow);
+      const dir = elbow.clone().sub(hand.p).normalize();
+      assert.ok(Math.acos(Math.max(-1, Math.min(1, new THREE.Vector3(0, 0, 1).applyQuaternion(hand.q).dot(dir)))) < 0.76, `${style}, ${what}: the wrist bends past 43 degrees`);
+      assert.ok(dir.dot(tuned.clone().sub(hand.p).normalize()) > 0 && elbow.x > -0.08, `${style}, ${what}: the forearm crosses (${elbow.x.toFixed(3)})`);
+    }
+  }
+});
+
+test('the right click in B is the overhand stab of the knife: its grip turns forward before the hang, then every frame is the New one through the follow-through; the flips keep the point off the eye', { skip }, () => {
+  const nw = styleTrace(KNIFE_NEW, 'knife_stab', 1.4, true);
+  const b = styleTrace('B', 'knife_stab', 1.4, true);
+  const start = b.events.find((e) => e.type === 'start').t;
+  let d = 0;
+  b.frames.forEach((f, i) => {
+    const o = nw.frames[i];
+    if (f.tip && o.tip && f.t - start >= 0.17 && f.t - start <= ST.swingTime) for (let a = 0; a < 3; a++) d = Math.max(d, Math.abs(f.tip[a] - o.tip[a]), Math.abs(f.grip[a] - o.grip[a]));
+  });
+  assert.ok(d < 1e-9, `from the hang on, the stab of the knife (${d})`);
+  assert.ok(b.frames.filter((f) => f.t - start >= 0.17 && f.t - start <= ST.swingTime).every((f) => f.turn === 0), 'in the forward grip by the hang');
+  const near = Math.min(...b.frames.filter((f) => f.tip && f.t >= LEAD).map((f) => -f.tip[2]));
+  assert.ok(near >= 0.15, `the point ${(near * 100).toFixed(1)} cm from the eye at the nearest`);
+  assert.ok(knifeMetrics(b, LEAD - 0.05).forearmMin >= 0.3, 'the forearm off the eye');
+  assert.ok(Math.abs(styleTracks('B').turn) > 2.4, 'B turns the knife round in the fist (a reverse grip)');
+  assert.equal(styleTracks('A').turn, 0);
+  assert.equal(styleTracks('C').turn, 0);
+});
+
+test('a style put on by K takes over on the first frame of a swing, never half way through a swing or its tail, without a step', { skip }, () => {
+  for (const [from, to, at] of [['A', 'C', 0.75], ['C', 'B', 0.75], ['B', 'A', 1.05], ['A', KNIFE_OLD, 0.75], [KNIFE_OLD, 'A', 0.75]]) {
+    const tr = traceKnife({ script: 'knife_hold3', seconds: 1.8 + LEAD, hz: HZ, style: from, lead: LEAD, styleAt: [[at + LEAD, to]] });
+    const label = (f) => (f.old ? KNIFE_OLD : f.style);
+    let changes = 0;
+    for (let i = 1; i < tr.frames.length; i++) {
+      const a = tr.frames[i - 1];
+      const f = tr.frames[i];
+      if (f.t < LEAD || label(a) === label(f)) continue;
+      changes++;
+      const swingStart = f.act === 5 && a.act !== 5 && f.meleeT < 0.02;
+      assert.ok(swingStart, `${from} -> ${to}: changed at ${f.t.toFixed(3)} s (act ${f.act}, swing ${f.meleeT.toFixed(3)})`);
+    }
+    assert.equal(changes, 1, `${from} -> ${to}: one change`);
+    assert.equal(label(tr.frames.at(-1)), to);
+    if (from !== KNIFE_OLD && to !== KNIFE_OLD) {
+      const m = knifeMetrics(tr, LEAD - 0.05);
+      // A flip in the fingers is no blow: the jerk is held only where no style turns its grip.
+      assert.ok(m.tip.dv <= DV_MAX && (from === 'B' || to === 'B' || m.tip.jmax <= JERK_MAX), `${from} -> ${to}: dv ${m.tip.dv.toFixed(2)}, jerk ${Math.round(m.tip.jmax)}`);
+    }
   }
 });
