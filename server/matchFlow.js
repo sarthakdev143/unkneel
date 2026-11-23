@@ -59,6 +59,17 @@ export function preroundMs(match) {
   return humans === 1 && loaded === 1 ? QUICK_PREROUND_MS : PREROUND_MS;
 }
 
+/**
+ * A human just loaded during the pre-round (Match.onLoaded): when that makes it a short one (the
+ * opener of a fresh Quick Play room, alone, who missed LOAD_WAIT_MS), it ends QUICK_PREROUND_MS
+ * from now if that is sooner.
+ * @param {import('./match.js').Match} match
+ */
+export function preroundOnLoad(match) {
+  if (match.phase !== PHASE.PREROUND || preroundMs(match) !== QUICK_PREROUND_MS) return;
+  match.phaseEndsAt = Math.min(match.phaseEndsAt, match.time + QUICK_PREROUND_MS);
+}
+
 function announce(match, code, team, id) {
   match.emit({ type: 'announce', code, team, id });
 }

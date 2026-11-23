@@ -131,13 +131,21 @@ test('a private room, and a Quick Play room\'s next match: the normal pre-round'
   assert.ok(preroundOf(room.match) > QUICK_PREROUND_MS, 'not a fresh room: PREROUND_MS');
 });
 
-test('an opener still loading when LOAD_WAIT_MS runs out: the normal pre-round, so the round does not go live without them', () => {
+test('an opener still loading when LOAD_WAIT_MS runs out: the normal pre-round until they load, then QUICK_PREROUND_MS from their load', () => {
   const w = world();
   const a = quick(w, 'Slow');
   const room = w.manager.get(a.roomCode);
   w.pumpFor(LOAD_WAIT_MS + 100);
   assert.equal(room.match.phase, PHASE.PREROUND);
   assert.ok(preroundOf(room.match) > PREROUND_MS - 200, `pre-round of ${preroundOf(room.match)} ms`);
+  // When they load during it, they get QUICK_PREROUND_MS from then, not the rest of the long one.
+  w.pumpFor(300);
+  loaded(w, a);
+  w.pumpFor(3 * TICK_MS);
+  assert.ok(preroundOf(room.match) <= QUICK_PREROUND_MS, `left ${preroundOf(room.match)} ms after loading`);
+  assert.ok(preroundOf(room.match) > QUICK_PREROUND_MS - 4 * TICK_MS);
+  w.pumpFor(QUICK_PREROUND_MS + 100);
+  assert.equal(room.match.phase, PHASE.LIVE);
 });
 
 test('RISE · NEW MODE: a fresh Rise room Quick Play opens has the short pre-round too', () => {

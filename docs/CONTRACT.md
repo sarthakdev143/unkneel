@@ -3156,7 +3156,8 @@ nor start a life, the finish or the bleed-out ends it (`killPlayer`);
    first match of a room Quick Play opened (`Match.quickStart`: PLAY's and RISE's pools, the guided
    one too) while the
    player who opened it is its only human and has loaded (one still loading when `LOAD_WAIT_MS`
-   runs out keeps the full pre-round): decided on the tick the pre-round begins, so a second
+   runs out gets the full pre-round, cut to `QUICK_PREROUND_MS` from the moment they load if that is
+   sooner): decided on the tick the pre-round begins, so a second
    human loading with them keeps the full pre-round and one who joins the short pre-round gets what
    is left of it; private rooms and a room's next match keep `PREROUND_MS`) → `LIVE` (emit
    `announce MATCH_LIVE`). `LIVE` → `POST` when

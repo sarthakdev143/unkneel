@@ -12,7 +12,7 @@ import { serverNow } from './clock.js';
 import { History } from './history.js';
 import { stepProjectiles } from './combat.js';
 import { createBotApi, hearSound, IDLE_BRAIN } from './botApi.js';
-import { createFlowState, stepPhase } from './matchFlow.js';
+import { createFlowState, preroundOnLoad, stepPhase } from './matchFlow.js';
 import { createMatchPlayer, createEntity, emitSpawn, stepPlayers, stepRegenAndRespawn } from './matchPlayers.js';
 import { sendSnapshots, scoreRows } from './snapshot.js';
 import { tdm } from './modes/tdm.js';
@@ -249,6 +249,7 @@ export class Match {
     p.room.loaded = true;
     p.lastInputChangeAt = this.time;
     if (this.phase !== PHASE.LOADING && this.phase !== PHASE.POST) createEntity(this, p);
+    preroundOnLoad(this);
     return true;
   }
 
