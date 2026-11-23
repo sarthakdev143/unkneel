@@ -58,6 +58,18 @@ const browser = await chromium.launch({
   args: [...(HEADLESS ? ['--headless=new'] : []), '--use-angle=d3d11', '--enable-gpu', '--mute-audio'],
 });
 const errors = [];
+/** A fresh page, without the 40 Hz screen hint (a toast over the tiles that has nothing to do with Home). */
+async function openPage(viewport, extra = {}) {
+  const page = await browser.newPage({ viewport, ...extra });
+  await page.addInitScript(() => {
+    try {
+      localStorage.setItem('bl.refreshHintShown', String(Date.now()));
+    } catch {
+      // No storage: the hint may show.
+    }
+  });
+  return page;
+}
 
 /** Home's parts, measured in the page (CSS px, rounded to 0.1). */
 function measure() {
@@ -152,7 +164,7 @@ const skipClock = (page, ms) => page.evaluate((add) => {
 
 try {
   for (const size of SIZES) {
-    const page = await browser.newPage({ viewport: { width: size.w, height: size.h }, hasTouch: size.touch, isMobile: size.touch });
+    const page = await openPage({ width: size.w, height: size.h }, { hasTouch: size.touch, isMobile: size.touch });
     page.on('pageerror', (e) => errors.push(`${size.name}: ${e.message}`));
     await page.goto(`http://127.0.0.1:${PORT}/?mute=1&quality=low`);
     await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu', null, { timeout: 180000 });
@@ -172,7 +184,12 @@ try {
     for (const mode of ['play', 'rise']) {
       hold(true);
       // The press and Home's answer in one turn.
-      await page.evaluate((id) => document.querySelector(`[data-id="${id}"]`).click(), mode);
+      // The focus is read in the same turn as the press: in a headed window a real cursor resting over
+      // the tiles would take it a moment later (hovering a control focuses it, by design).
+      const focusOnPress = await page.evaluate((id) => {
+        document.querySelector(`[data-id="${id}"]`).click();
+        return document.activeElement?.dataset?.id || '';
+      }, mode);
       await page.mouse.move(2, 2);
       const at7 = await (async () => {
         await skipClock(page, 7000);
@@ -199,7 +216,7 @@ try {
       const riseState = JSON.stringify({ row, rise: at7.rise, visible: at7.riseVisible, disabled: at7.riseDisabled, opacity: at7.riseOpacity, cursor: at7.riseCursor });
       if (row) check(`${who}: RISE keeps its row, drawn, disabled and dimmed (no hand)`, same(idle.rise, at7.rise) && at7.riseVisible && at7.riseDisabled && at7.riseOpacity <= 0.5 && at7.riseCursor !== 'pointer', riseState);
       else check(`${who}: RISE in the card's corner is disabled and gives that side to the ✕ (its box kept)`, same(idle.rise, at7.rise) && !at7.riseVisible && at7.riseDisabled, riseState);
-      check(`${who}: the ✕ has the focus`, at7.focus === 'cancel', at7.focus);
+      check(`${who}: the ✕ has the focus`, focusOnPress === 'cancel', focusOnPress);
       const sub = mode === 'rise' ? /^Rise\b/i : /^Team Deathmatch\b/i;
       check(`${who}: the sub-line names the mode ("${at7.texts.sub}")`, sub.test(at7.texts.sub), at7.texts.sub);
       // A click on RISE while finding does nothing (it is disabled): still finding, no second request.
@@ -211,11 +228,14 @@ try {
         return n;
       });
       check(`${who}: RISE asks for nothing while a match is found`, asked === 0, String(asked));
-      await page.evaluate(() => document.querySelector('[data-id="cancel"]').click());
+      const focusOnCancel = await page.evaluate(() => {
+        document.querySelector('[data-id="cancel"]').click();
+        return document.activeElement?.dataset?.id || '';
+      });
       await sleep(300);
       const back = await page.evaluate(measure);
-      check(`${who}: the ✕ brings PLAY back, where it was`, !back.finding && back.texts.label === 'Play' && same(idle.play, back.play) && same(idle.rise, back.rise) && back.riseVisible && !back.riseDisabled && back.texts.sub === idle.texts.sub, JSON.stringify(back.texts));
-      check(`${who}: and the focus to the button that started it`, back.focus === mode, back.focus);
+      check(`${who}: the ✕ brings PLAY back, where it was`, !back.finding && back.texts.label === 'Play' && back.texts.clock === '' && same(idle.play, back.play) && same(idle.line, back.line) && same(idle.label, back.label) && same(idle.rise, back.rise) && back.riseVisible && !back.riseDisabled && back.texts.sub === idle.texts.sub, JSON.stringify(back.texts));
+      check(`${who}: and the focus to the button that started it`, focusOnCancel === mode, focusOnCancel);
       hold(false);
       await page.waitForFunction(() => !document.querySelector('[data-id="play"]').disabled, null, { timeout: 30000 });
     }
@@ -223,7 +243,7 @@ try {
   }
   // The hold lifted: a real Quick Play still lands in a match (the fix is the look only).
   hold(false);
-  const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+  const page = await openPage({ width: 1366, height: 768 });
   page.on('pageerror', (e) => errors.push(`real: ${e.message}`));
   await page.goto(`http://127.0.0.1:${PORT}/?mute=1&quality=low`);
   await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu', null, { timeout: 180000 });
