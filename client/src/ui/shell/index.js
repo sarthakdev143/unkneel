@@ -497,8 +497,8 @@ export function createShell() {
         if (apply) ctx.events.emit(EV.UI_SET_LOADOUT, { loadout: apply });
       });
       on(EV.NET_ERROR, (p) => {
-        // A version mismatch gets the full-screen overlay instead of a toast.
-        if (p.code !== 'VERSION') notices.push(p.message || 'The server refused that request.', 'error');
+        // A version mismatch, and a match whose world could not load, get the full-screen overlay instead of a toast.
+        if (p.code !== 'VERSION' && p.code !== 'LOAD_FAILED') notices.push(p.message || 'The server refused that request.', 'error');
         if (p.code === 'NAME_INVALID' || p.code === 'ROOM_NOT_FOUND' || p.code === 'ROOM_FULL') sounds.play('error');
       });
       on(EV.HOST_CHANGED, (p) => {

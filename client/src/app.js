@@ -473,6 +473,12 @@ export function createApp(options = {}) {
     events.on(EV.NET_ERROR, (p) => {
       if (p?.code === 'VERSION') portal.loadingStop();
       if (p && p.code === 'VERSION' && state !== 'disconnected') disconnect();
+      // A match whose world cannot load (worldLoader, 7.4): the same overlay, with Reload, never a
+      // match without a world. A menu backdrop that failed is only reported: PLAY loads again.
+      if (p?.code === 'LOAD_FAILED' && MATCH_STATES.has(state)) {
+        portal.loadingStop();
+        disconnect();
+      }
     });
     events.on(EV.UI_RETURN_TO_MENU, () => {
       if (state !== 'disconnected') return;

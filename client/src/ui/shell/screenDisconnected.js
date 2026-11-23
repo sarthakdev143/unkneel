@@ -11,6 +11,8 @@ const UPDATED = 'The game was updated while this tab was open. Reload the page t
 
 export function createDisconnectedScreen(ctx) {
   let versionMessage = '';
+  /** The match's world could not load (LOAD_FAILED): Reload is the retry. */
+  let loadFailed = false;
   const label = kicker('Session ended');
   const title = h('h2.bl-title', { text: 'Connection lost' });
   const detail = h('p.sh-lost__detail');
@@ -25,9 +27,10 @@ export function createDisconnectedScreen(ctx) {
 
   function paint() {
     const stale = versionMessage !== '';
-    setText(label, stale ? 'New build available' : 'Session ended');
-    setText(title, stale ? 'Update required' : 'Connection lost');
-    box.setAttribute('aria-label', stale ? 'Update required' : 'Connection lost');
+    setText(label, loadFailed ? 'Load failed' : stale ? 'New build available' : 'Session ended');
+    const heading = loadFailed ? "Couldn't load the map" : stale ? 'Update required' : 'Connection lost';
+    setText(title, heading);
+    box.setAttribute('aria-label', heading);
     setText(detail, stale ? versionMessage : LOST);
     setClass(reload, 'is-hidden', !stale);
     // With a stale build the menu cannot reach the server either: reloading is the way forward.
@@ -39,7 +42,8 @@ export function createDisconnectedScreen(ctx) {
   // The app enters `disconnected` from inside its own NET_ERROR handler, so this
   // screen is usually already up when the version error reaches it: repaint then.
   const off = ctx.events.on(EV.NET_ERROR, (p) => {
-    if (p.code !== 'VERSION') return;
+    if (p.code !== 'VERSION' && p.code !== 'LOAD_FAILED') return;
+    loadFailed = p.code === 'LOAD_FAILED';
     versionMessage = p.message || UPDATED;
     if (el.isConnected) paint();
   });
@@ -49,6 +53,7 @@ export function createDisconnectedScreen(ctx) {
     show: paint,
     hide() {
       versionMessage = '';
+      loadFailed = false;
     },
     dispose: off,
   };

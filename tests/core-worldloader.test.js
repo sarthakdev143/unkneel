@@ -162,3 +162,20 @@ test('a match load keeps the end of the loading line for its warm-up: the build 
   assert.ok(progress.includes(0.425), 'half the build is half its share');
   assert.equal(progress.at(-1), 0.85, 'a built world reads 85 %, not 100');
 });
+
+test('a world that cannot be built at all (code WORLD_UNAVAILABLE) is no load: never announced, LOAD_FAILED for the app', async () => {
+  const { ctx, loader, log } = harness();
+  const errors = [];
+  ctx.events.on(EV.NET_ERROR, (p) => errors.push(p.code));
+  ctx.environment = {
+    current: null,
+    buildMap: () => Promise.reject(Object.assign(new Error('the mesher could not load'), { code: 'WORLD_UNAVAILABLE' })),
+  };
+  assert.equal(await loader.loadWorld(map('c')), false, 'no world-less match');
+  assert.deepEqual(errors, ['LOAD_FAILED']);
+  assert.equal(loader.getLoadedMapId(), null);
+  assert.ok(!log.some((l) => l.startsWith('loaded:')));
+  // A later load of the same map tries again.
+  ctx.environment = { current: null, buildMap: async (mapDef) => (ctx.environment.current = { mapDef, dispose() {} }) };
+  assert.equal(await loader.loadWorld(map('c')), true);
+});

@@ -27,6 +27,23 @@ export const ASSET_WAIT_MS = 1500;
 
 // ---------------------------------------------------------------- mesher ---
 
+/** A mesher chunk that could not be fetched is asked for once more after this long. */
+export const MESHER_RETRY_MS = 400;
+
+/**
+ * The mesher chunk (staticWorld.js: with the build-time assets a browser never needs it), asked for
+ * once more after a failure. Rejects with code WORLD_UNAVAILABLE when both fail: nothing can draw
+ * the world then, and the app shows the load failure instead of a match without one (7.4).
+ * @param {() => Promise<any>} [importMesher] @param {number} [retryMs]
+ */
+export function loadMesher(importMesher = () => import('./staticWorld.js'), retryMs = MESHER_RETRY_MS) {
+  return importMesher()
+    .catch(() => new Promise((resolve) => setTimeout(resolve, retryMs)).then(importMesher))
+    .catch((err) => {
+      throw Object.assign(new Error(`the mesher could not load: ${(err && err.message) || err}`), { code: 'WORLD_UNAVAILABLE' });
+    });
+}
+
 /**
  * The static world's mesh: the mesher, then the ramps and rounds into its batches. buildMap's code
  * path and the build's tool (tools/worldAssets.mjs) both call this, so the asset is made by the
@@ -35,11 +52,11 @@ export const ASSET_WAIT_MS = 1500;
  * @param {(surfaceId: string) => number} tileSize
  * @param {ReturnType<import('./util.js').createSlicer>} slicer
  * @param {(fraction: number) => void} [onProgress]
+ * @param {Promise<any>} [mesher] the mesher chunk, asked for already (loadMesher)
  */
-export async function meshWorld(mapDef, trims, tileSize, slicer, onProgress) {
-  // The mesher is a chunk of its own: with the build-time assets a browser never needs it.
+export async function meshWorld(mapDef, trims, tileSize, slicer, onProgress, mesher) {
   slicer.suspend();
-  const { meshStaticWorld, CELL } = await import('./staticWorld.js');
+  const { meshStaticWorld, CELL } = await (mesher || loadMesher());
   slicer.resume();
   const mesh = await meshStaticWorld(mapDef, { extraSolids: trims, tileSize, slicer, onProgress });
   if (!mesh) return null;

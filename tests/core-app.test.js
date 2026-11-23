@@ -315,6 +315,19 @@ test('a map hash mismatch is a version error: disconnected, loaded is never sent
   assert.equal(h.calls.filter((c) => c.includes('.start')).length, 0);
 });
 
+test('a world that cannot load is a load failure: disconnected (the overlay with Retry), loaded is never sent', async () => {
+  const h = await harness();
+  h.fakes.environment.buildMap = async () => {
+    throw Object.assign(new Error('the mesher could not load'), { code: 'WORLD_UNAVAILABLE' });
+  };
+  const errors = [];
+  h.ctx.events.on(EV.NET_ERROR, (p) => errors.push(p.code));
+  await h.incoming(1);
+  assert.deepEqual(errors, ['LOAD_FAILED']);
+  assert.equal(h.app.getState(), 'disconnected');
+  assert.equal(h.calls.filter((c) => c.includes('.start')).length, 0, 'no world-less match');
+});
+
 test('a lost connection shows the disconnected state except in the menu; return reconnects', async () => {
   const h = await harness();
   h.emit(EV.NET_STATUS, { status: 'closed', attempt: 0, intentional: false });

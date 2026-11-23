@@ -22,7 +22,7 @@ import { createSlicer } from './util.js';
 import { createMaterialAccess } from './materialAccess.js';
 import { buildTrimSolids } from './worldTrim.js';
 import { bakeSamples, createBaker, createSkyField } from './lightBake.js';
-import { ASSET_WAIT_MS, indoorAmbient, meshWorld, worldSurfaces } from './worldAsset.js';
+import { ASSET_WAIT_MS, indoorAmbient, loadMesher, meshWorld, worldSurfaces } from './worldAsset.js';
 
 /** The world assets' chunk (assetCodec.js), asked for at init so a build never waits on it. */
 let codecLoad = null;
@@ -52,12 +52,25 @@ const DEFAULT_BAKE_RAYS = 16;
 const WARM_WAIT_MS = 20000;
 
 /**
- * @param {{loadWorldAsset?: ((mapDef: any, rays: number, opts?: {wanted: () => boolean}) => Promise<any>)|null, warmWaitMs?: number}} [options]
+ * @param {{loadWorldAsset?: ((mapDef: any, rays: number, opts?: {wanted: () => boolean}) => Promise<any>)|null, warmWaitMs?: number, importMesher?: () => Promise<any>, mesherRetryMs?: number}} [options]
  *   the loader of the build-time world assets (assetCodec.js; tests inject one, null turns the fast
- *   path off); the cap on the wait for the textures (WARM_WAIT_MS)
+ *   path off); the cap on the wait for the textures (WARM_WAIT_MS); the mesher chunk's import and
+ *   retry delay (worldAsset.loadMesher; tests script failures)
  */
 export function createEnvironment(options = {}) {
   const worldAssets = options.loadWorldAsset === undefined ? loadWorldAsset : options.loadWorldAsset;
+  /** The mesher chunk, asked for once per environment (again after a failure). */
+  let mesherLoad = null;
+  const mesher = () => {
+    if (!mesherLoad) {
+      const load = loadMesher(options.importMesher, options.mesherRetryMs);
+      mesherLoad = load;
+      load.catch(() => {
+        if (mesherLoad === load) mesherLoad = null;
+      });
+    }
+    return mesherLoad;
+  };
   /** @type {any} */
   let ctx = null;
   let buildToken = 0;
@@ -165,17 +178,33 @@ export function createEnvironment(options = {}) {
       // Wanted until this build decides without it (late) or is superseded: the loader then decodes nothing.
       let assetWanted = true;
       const wanted = () => assetWanted && token === buildToken && !opts.isCancelled?.();
+      const assetRays = quality()?.aoBakeSamples ?? DEFAULT_BAKE_RAYS;
       /** @type {Promise<any>|null} */
       const assetLoad =
         worldAssets
           ? Promise.resolve()
-              .then(() => worldAssets(mapDef, quality()?.aoBakeSamples ?? DEFAULT_BAKE_RAYS, { wanted }))
+              .then(() => worldAssets(mapDef, assetRays, { wanted }))
               .catch(() => null)
           : null;
+      // The code path will need the mesher: ask for its chunk now, not when the mesher is due. One
+      // request (with its one retry) per build: a failure here is this build's answer.
+      let buildMesher = null;
+      const getMesher = () => (buildMesher ||= mesher());
+      const needMesher = () => getMesher().catch(() => undefined);
       // ---- 0. materials (first: the worker starts on them before anything else) --
       onProgress(0, 'Generating materials');
       slicer.stage = 'trim';
       const trims = buildTrimSolids(mapDef);
+      if (!assetLoad) needMesher();
+      else {
+        // Missing, or not this build's (its keys): the mesher is certain, so it starts loading now.
+        assetLoad.then(async (a) => {
+          if (!a) return needMesher();
+          const c = await codec().catch(() => null);
+          if (!c || !c.assetMatches(a, mapDef, trims, (id) => access.tileSize(id), assetRays, indoorAmbient(mapDef))) needMesher();
+          return undefined;
+        });
+      }
       // The world's own surfaces (and the backdrop's, and the finishes every map's props use) are
       // known now: their textures are made from here on (in the texture worker where there is one),
       // while this build goes on. Materials made before they are in carry stand-ins of the same kinds
@@ -271,7 +300,7 @@ export function createEnvironment(options = {}) {
         slicer.resume();
         if (await slicer.pause()) return null;
       }
-      const mesh = asset ? asset.mesh : await meshWorld(mapDef, trims, tileSize, slicer, (f) => onProgress(0.28 + 0.14 * f, 'Building geometry'));
+      const mesh = asset ? asset.mesh : await meshWorld(mapDef, trims, tileSize, slicer, (f) => onProgress(0.28 + 0.14 * f, 'Building geometry'), getMesher());
       if (!mesh) return null;
       if (await slicer.pause()) return null;
       phase('mesher');

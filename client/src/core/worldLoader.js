@@ -46,9 +46,15 @@ export function createWorldLoader(ctx, { createWorld }) {
     try {
       await ctx.environment?.buildMap(mapDef, { onProgress: report, isCancelled: () => record.cancelled });
     } catch (err) {
-      // A broken environment must not strand a match in the loading screen:
-      // the collision world exists, so play goes on without its visuals.
       ctx.debug.reportError('environment.buildMap', err);
+      // Nothing can draw this world (its mesher could not load, twice): no match without one. The
+      // app shows the load failure (Reload) instead; a later load of the map tries again.
+      if (err && err.code === 'WORLD_UNAVAILABLE' && !record.cancelled) {
+        ctx.events.emit(EV.NET_ERROR, { code: 'LOAD_FAILED', message: 'The map could not load. Reload to try again: your callsign, loadout and settings are saved.' });
+        return false;
+      }
+      // Any other broken environment must not strand a match in the loading screen:
+      // the collision world exists, so play goes on without its visuals.
     }
     if (record.cancelled) {
       // The cancel arrived after the build's last yield: nothing of it may stay.

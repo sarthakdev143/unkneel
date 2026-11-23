@@ -3954,7 +3954,13 @@ Steps of one load:
 **A failing environment does not strand a match.** If `buildMap` throws or rejects, `app`
 reports the error and carries on with step 5 as if the build had finished: the collision world
 exists, so the match is playable (without its visuals) instead of stuck on the loading screen.
-A missing `ctx.environment` behaves the same way. `loadWorld` itself never rejects.
+A missing `ctx.environment` behaves the same way. `loadWorld` itself never rejects. **Except a
+world nothing can draw:** a rejection with `code: 'WORLD_UNAVAILABLE'` (the mesher chunk could not
+load, twice, and the build-time assets were missing: 9.7) is reported, emits
+`EV.NET_ERROR {code: 'LOAD_FAILED', message}` and resolves `false` (no `WORLD_LOADED`; a later load
+of the map tries again). In a match state the app then goes to `disconnected`, whose overlay says
+the map could not load and offers Reload (the shell shows no toast for it); a failed menu backdrop
+is only reported (PLAY loads again).
 
 ### 7.5 Frame order (`app`, on `requestAnimationFrame`)
 
@@ -5449,7 +5455,11 @@ the map's indoor ambient) equal the ones it computes itself; then it skips the m
 (the baker is still made: props, decals and fixtures are lit through it). Files that arrive after the
 build went on without them (late) are not decoded. Anything else (no tag:
 the dev server, Node; a failed or late fetch; a key that differs; `?worldbake=0`) is the code path,
-which stays the reference. `environment.stats` says which (`asset`: `used`, `none`,
+which stays the reference. The mesher is a chunk of its own (`staticWorld.js` with its sample
+table, never in the first load): a build asks for it the moment it knows it needs it (no asset to
+fetch, the fetch failed, or the keys differ; for late files when the wait runs out), once per
+build, retried once after `MESHER_RETRY_MS` (400 ms); a second failure rejects the build with
+`code: 'WORLD_UNAVAILABLE'` (7.4). `environment.stats` says which (`asset`: `used`, `none`,
 `unavailable`, `late`, `stale`). `tests/environment-worldasset.test.js` builds a map both ways and
 compares every world mesh attribute bit for bit. The build caches the files by a hash of every
 source they depend on (`node_modules/.cache/unkneel-world/`); `UNKNEEL_WORLD_ASSETS=0` builds

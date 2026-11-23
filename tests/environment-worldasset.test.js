@@ -221,3 +221,56 @@ test('the browser loader decodes nothing once the build has dropped the files', 
   assert.ok(used && used.mesh.batches.size > 0 && typeof used.decodeMs === 'number');
   assert.equal(await loadWorldAsset({ id: 'testrange' }, 8, { manifest, fetchBytes, wanted: () => false }), null);
 });
+
+/** An environment whose mesher chunk import is scripted: `fails` failures, then the real module. */
+async function mesherEnv(tileSize, loader, fails) {
+  const errors = [];
+  const imports = [];
+  let labels = [];
+  const env = createEnvironment({
+    loadWorldAsset: loader,
+    mesherRetryMs: 20,
+    importMesher: () => {
+      imports.push(labels[labels.length - 1] || '');
+      if (imports.length <= fails) return Promise.reject(new Error('chunk fetch failed'));
+      return import('../client/src/world/staticWorld.js');
+    },
+  });
+  env.init({
+    debug: { reportError: (source, err) => errors.push(`${source}: ${err && err.message}`), registerCommand() {} },
+    materials: { getTileSize: tileSize, getMaterial: () => null, getFinish: () => null },
+  });
+  await env.dev.ready();
+  const build = (mapDef) =>
+    env.buildMap(mapDef, {
+      onProgress: (f, label) => {
+        if (labels[labels.length - 1] !== label) labels.push(label);
+      },
+    });
+  return { env, errors, imports, build, reset: () => (labels = []) };
+}
+
+test('the asset misses and the mesher chunk fails once: asked for at once, retried, and the map builds', async () => {
+  const mapDef = await loadMap('testrange');
+  const tileSize = await libraryTileSize();
+  const m = await mesherEnv(tileSize, async () => null, 1);
+  const handle = await m.build(mapDef);
+  assert.ok(handle && handle.group.children.some((o) => o.name.startsWith('world:')), 'the world is there');
+  assert.equal(m.env.dev.stats().asset, 'unavailable');
+  assert.equal(m.imports.length, 2, 'one failure, one retry');
+  // Asked for the moment the asset was known to be missing, not when the mesher was due.
+  assert.equal(m.imports[0], 'Generating materials');
+  m.env.dispose();
+});
+
+test('the mesher chunk fails twice: the build rejects WORLD_UNAVAILABLE (no world-less match), and a later build tries again', async () => {
+  const mapDef = await loadMap('testrange');
+  const tileSize = await libraryTileSize();
+  const m = await mesherEnv(tileSize, async () => null, 2);
+  await assert.rejects(m.build(mapDef), (err) => err.code === 'WORLD_UNAVAILABLE');
+  assert.equal(m.env.current, null);
+  assert.equal(m.imports.length, 2);
+  const again = await m.build(mapDef);
+  assert.ok(again, 'the next load imports it afresh');
+  m.env.dispose();
+});
