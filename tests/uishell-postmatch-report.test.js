@@ -299,8 +299,10 @@ test('the tabs stand still under the open XP breakdown: Left / Right and the bum
     q('.sh-post__xp').focus();
     dom.pad('Escape');
     assert.equal(shown(q('.sh-post__breakdown')), false);
+    const toggles = count(sounds, 'toggle');
     dom.pad('ArrowRight');
     assert.equal(screen.tab(), 'weapons');
+    assert.equal(count(sounds, 'toggle'), toggles + 1, 'with the tab sound');
   });
 });
 
