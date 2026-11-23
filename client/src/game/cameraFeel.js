@@ -16,11 +16,15 @@
 // can leave during a swing, and either has settled before the knife can strike
 // again.
 
-import { MOVE } from '../../../shared/constants.js';
+import { MELEE_KIND, MOVE } from '../../../shared/constants.js';
+import { meleeParams } from '../../../shared/weapons.js';
 import { isHardLanding } from '../../../shared/ballistics.js';
 import { clamp, clamp01, lerp, damp, smoothstep, hash2, hashToUnit } from '../../../shared/math.js';
 import { aimFeel } from '../../../shared/aimFeel.js';
 import { RELOAD_NUDGE_MAX } from './reloadFeel.js';
+
+/** The slash's timing: the head's turn follows its cut (KNIFE_ARC_CURVE). */
+const SLASH_TIMING = meleeParams(MELEE_KIND.SLASH);
 
 const TAU = Math.PI * 2;
 
@@ -239,7 +243,7 @@ const DEG = Math.PI / 180;
  * contact, back to nothing before the next held swing begins; every change on a smootherstep (no
  * jump in its speed or acceleration). Seconds into the swing: [rise from, peak, gone by].
  */
-export const KNIFE_ARC_CURVE = Object.freeze([0.02, 0.15, 0.48]);
+export const KNIFE_ARC_CURVE = Object.freeze([SLASH_TIMING.strikeDelay - 0.08, SLASH_TIMING.strikeDelay + 0.05, SLASH_TIMING.cooldown - 0.02]);
 const smootherUnit = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * u * (u * (u * 6 - 15) + 10));
 /** The share of its peak the arc's turn has at `t` seconds into the swing (0..1). */
 export function knifeArcEnvelope(t) {

@@ -34,6 +34,12 @@ const MAX_IMPACTS_PER_SHOT = 3;
 const EYE_TO_FEET = 1.55;
 /** The local stab's strike: its thrust is held through the wind-up so that its peak meets it. */
 const stabStrike = () => meleeParams(MELEE_KIND.STAB).strikeDelay;
+/**
+ * Seconds after the slash's start at which its swing is heard at its loudest (its cut): on the
+ * strike, the swing held through the cock-back (2026-11-24: the strike at 0.2 s), never before the
+ * sample's own cut.
+ */
+const slashCut = () => Math.max(KNIFE_SWING_CUT, meleeParams(MELEE_KIND.SLASH).strikeDelay);
 /** Seconds after another player's swing starts sounding (its strike) that what the blade met is heard. */
 const REMOTE_HIT_DELAY = 0.06;
 /** No strike guess waiting for its answer. */
@@ -301,6 +307,7 @@ export function createWiring(deps) {
       swingAt = deps.now();
       guessHit = NO_GUESS; // an answer still on its way for the last swing must not meet this one's guess
       if (ev.kind === MELEE_KIND.STAB) player.flat(sounds.stab, 1, 1, Math.max(0, stabStrike() - KNIFE_STAB_THRUST), GROUP.MELEE_LOCAL);
+      else if (ev.kind === MELEE_KIND.SLASH) player.flat(sounds.swing, 1, 1, slashCut() - KNIFE_SWING_CUT, GROUP.MELEE_LOCAL);
       else player.flat(sounds.swing);
       return;
     }
@@ -345,7 +352,7 @@ export function createWiring(deps) {
         // A miss (whatever was guessed: a guessed hit cannot be taken back): its tail takes over from
         // the swing's cut (the stab's strike), measured from the swing's start: on time when the
         // answer comes at once (offline, LAN), at once when it is later.
-        const cut = stab ? stabStrike() : KNIFE_SWING_CUT;
+        const cut = stab ? stabStrike() : ev.kind === MELEE_KIND.SLASH ? slashCut() : KNIFE_SWING_CUT;
         player.flat(hitRec, 1, 1, Math.max(0, swingAt + cut - deps.now()));
       } else if (ours && (ev.hit !== guessed || (ev.hit === HIT_KIND.WORLD && ev.surface !== guessSurface))) {
         // The guess was wrong: what the blade really met, late.

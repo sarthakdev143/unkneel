@@ -90,10 +90,11 @@ const PAIR_WINDOW = 0.3;
  */
 export const EVENT_LEAD = INTERP_DELAY_MS / 1000;
 /**
- * The shortest wind-up of a swing the event started, as a share of its own. It only binds for the
- * stab: the slash's (0.07 s) and the quick melee's (0.098 s) floors are under EVENT_LEAD, so they
- * take the lead (a test pins it). The stab's is 0.17 s of its 0.24 s, about the 0.18 s it had at
- * the 0.32 s stab, so a hurried thrust still drives out over four frames.
+ * The shortest wind-up of a swing the event started, as a share of its own. It binds for the slash
+ * and the stab: the quick melee's floor (0.098 s) is under EVENT_LEAD, so it takes the lead (a test
+ * pins it); the slash's is 0.14 s of its 0.2 s (2026-11-24) and the stab's 0.17 s of its 0.24 s, so
+ * a hurried cut still drives out over several frames. Their flags normally show the swing first (the
+ * wind-up is longer than the lead), and the event only pairs with it.
  */
 export const WIND_MIN = 0.7;
 

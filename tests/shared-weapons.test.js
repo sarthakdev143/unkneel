@@ -310,7 +310,9 @@ test('the knife: quick, slash and stab parameters, its draw, speed and back-stab
   const quick = meleeParams(MELEE_KIND.QUICK);
   assert.deepEqual(Object.keys(slash).sort(), [...fields].sort());
   assert.deepEqual(Object.keys(stab).sort(), [...fields].sort());
-  assert.deepEqual({ ...slash, halfAngle: 0 }, { damage: 55, reach: 2.0, halfAngle: 0, cooldown: 0.5, swingTime: 0.38, strikeDelay: 0.1 });
+  // The slash reads at 30-40 fps (2026-11-24): its strike 0.2 s in (6 frames at 30 fps), held FIRE every 0.6 s.
+  assert.deepEqual({ ...slash, halfAngle: 0 }, { damage: 55, reach: 2.0, halfAngle: 0, cooldown: 0.6, swingTime: 0.48, strikeDelay: 0.2 });
+  assert.ok(slash.strikeDelay * 30 >= 6 - 1e-9 && slash.strikeDelay * 40 >= 8 - 1e-9, 'six frames to the cut at 30 fps, eight at 40');
   assert.deepEqual({ ...stab, halfAngle: 0 }, { damage: 150, reach: 2.4, halfAngle: 0, cooldown: 0.95, swingTime: 0.68, strikeDelay: 0.24 });
   near(slash.halfAngle, 32 * DEG, 1e-12);
   near(stab.halfAngle, 20 * DEG, 1e-12);

@@ -743,7 +743,11 @@ export const MELEE = deepFreeze({
   // radius, over the head the head's), so a crosshair on a shoulder at point-blank range lands;
   // never past this.
   coneMax: 60 * D,
-  slash: { damage: 55, reach: 2.0, halfAngle: 32 * D, cooldown: 0.5, swingTime: 0.38, strikeDelay: 0.1 },
+  // The slash reads at 30-40 fps (2026-11-24; this game's weak laptops render 30-40 frames a second):
+  // its strike 0.2 s after the press (6 frames at 30 fps, 8 at 40) after a visible cock-back, the cut
+  // spread over 4 frames at 30, a follow-through over the rest of its 0.48 s; held FIRE repeats every
+  // 0.6 s (a deliberate rhythm; it was 0.10 / 0.38 / 0.5: the cut fell between two frames at 30 fps).
+  slash: { damage: 55, reach: 2.0, halfAngle: 32 * D, cooldown: 0.6, swingTime: 0.48, strikeDelay: 0.2 },
   // swingTime leaves the follow-through, contact to the hold, 0.44 s: the 0.43 s it had at the
   // starting values (0.32 / 0.75), so the pull-back and settle read as before; only the wind-up is shorter.
   stab: { damage: 150, reach: 2.4, halfAngle: 20 * D, cooldown: 0.95, swingTime: 0.68, strikeDelay: 0.24 },

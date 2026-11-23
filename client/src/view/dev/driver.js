@@ -185,7 +185,7 @@ function scriptInput(name, t, out) {
     case 'knife_holdair':
       // FIRE held through four slashes (hold-to-repeat: one each slash cooldown): knife_hold's
       // each land; knife_holdair's meet nothing and their answers are the caller's to send.
-      if (within(t, 0.1, 1.75)) out.buttons = BUTTON.FIRE;
+      if (within(t, 0.1, 0.25 + 3 * MELEE.slash.cooldown)) out.buttons = BUTTON.FIRE;
       break;
     case 'knife_homeslash':
       if (within(t, 0.1, 0.13) || within(t, 0.9, 0.93)) out.buttons = BUTTON.FIRE;

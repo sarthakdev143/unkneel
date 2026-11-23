@@ -101,9 +101,9 @@ export function createOfflineAuthority(g) {
     started = true;
     const mapId = ctx.params.map || defaultMapId();
     const mapDef = await loadMap(mapId);
-    // Training's knife lab: its own chunk, fetched now (K: the knife's New / Old animation, the targets).
+    // Training's knife targets: their own chunk, fetched now.
     const lab = await import('./knifeLab.js');
-    if (!disposed) knifeLab = lab.createKnifeLab(typeof window !== 'undefined' ? window : null);
+    if (!disposed) knifeLab = lab;
     const own = mapDef.spawns.alpha[0] || mapDef.spawns.ffa[0];
     const spots = mapDef.spawns.ffa.filter((sp) => Math.hypot(sp.x - own.x, sp.z - own.z) > DUMMY_CLEARANCE);
     const count = Math.min(ctx.params.dummies || 0, MAX_PLAYERS - 1, spots.length);
@@ -127,7 +127,7 @@ export function createOfflineAuthority(g) {
     }
     if (ctx.params.knife && knifeLab) {
       // The knife lab's targets: close in front of the spawn, placed in the world on the first tick (placePit).
-      for (const t of knifeLab.pit(own)) {
+      for (const t of knifeLab.knifePit(own)) {
         if (players.length >= MAX_PLAYERS) break;
         const id = players.length + 1;
         players.push({ id, name: t.name, team: TEAM.BRAVO, isBot: true, isHost: false, loadout: kit, ping: 0, loaded: true });
@@ -450,7 +450,6 @@ export function createOfflineAuthority(g) {
         damageLocal(1000, 0, 'world', s.x, s.y, s.z, s.x, s.y, s.z);
       }
     }
-    if (knifeLab) knifeLab.step(s);
     g.grenades.step(world, frameNow, projectileHandlers);
     // Smokes run out, wounds heal, the dead come back.
     let expired = false;
@@ -517,13 +516,8 @@ export function createOfflineAuthority(g) {
       g.local.setAngles(s.yaw, 0);
     },
     getDummy: (id) => dummies.find((d) => d.id === id) || null,
-    /** Training's knife lab (K: the knife's New / Old animation), once loaded: for tests and the dev tools. */
-    get knifeLab() {
-      return knifeLab;
-    },
     dispose() {
       disposed = true;
-      knifeLab?.dispose();
       knifeLab = null;
     },
   };

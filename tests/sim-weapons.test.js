@@ -1010,8 +1010,8 @@ test('on the knife, fire is a slash and ADS a stab; each strikes once at its str
 });
 
 test('the slash-to-stab unlock tick: blocked one tick before the cooldown ends, allowed on the tick it ends', { skip }, () => {
-  // The slash starts on tick 0 and its cooldown ends on tick `ticks(cooldown)` (30): ADS pressed on tick 29
-  // is still blocked (it is remembered and starts the stab on tick 30), on tick 30 it starts the stab.
+  // The slash starts on tick 0 and its cooldown ends on tick `ticks(cooldown)` (36): ADS pressed on tick 35
+  // is still blocked (it is remembered and starts the stab on tick 36), on tick 36 it starts the stab.
   const slash = meleeParams(MELEE_KIND.SLASH);
   const n = ticks(slash.cooldown);
   const at = (tick) => {
@@ -1021,7 +1021,7 @@ test('the slash-to-stab unlock tick: blocked one tick before the cooldown ends, 
     b.step(ADS, 1);
     return b;
   };
-  assert.equal(n, 30);
+  assert.equal(n, 36);
   const early = at(n - 1);
   assert.ok(!early.out.meleeStart && early.state.meleeBuffer === MELEE_KIND.STAB + 1, `ADS on tick ${n - 1} is blocked, and remembered`);
   early.step(0, 1);
@@ -1077,8 +1077,8 @@ test('on the knife, FIRE held repeats the slash: each next one starts on the tic
   // held FIRE's slash takes over after the stab.
   const e = drawKnife(actor('kr7'));
   const te = e.tick;
-  e.step(FIRE, gap / 3);
-  assert.ok(gap / 3 > ticks(slash.strikeDelay), 'the slash has struck');
+  e.step(FIRE, gap / 2);
+  assert.ok(gap / 2 > ticks(slash.strikeDelay), 'the slash has struck');
   e.step(FIRE | ADS, gap);
   assert.deepEqual(e.when('meleeStart', te), [1, 1 + gap], 'the ADS press mid-cooldown started nothing then');
   assert.equal(e.state.meleeKind, MELEE_KIND.STAB, 'the buffered stab, not the held FIRE\'s slash');
@@ -1113,15 +1113,15 @@ test('melee press buffer: a press after the strike starts its attack on the exac
     return { kinds, each: (out, s, tick) => out.meleeStart && kinds.push([tick - since, s.meleeKind]) };
   };
 
-  // Slash, then the stab pressed 0.2 s later (FIRE let go): the stab starts on the tick the slash's
+  // Slash, then the stab pressed 0.3 s later (FIRE let go, the slash struck at 0.2 s): the stab starts on the tick the slash's
   // cooldown ends, exactly where a press on that tick would put it, and strikes its own strikeDelay later.
   const a = drawKnife(actor('kr7'));
   const ta = a.tick;
   const sa = starts(ta);
   a.step(FIRE, 1, sa.each);
-  a.step(0, ticks(0.2) - 1, sa.each);
+  a.step(0, ticks(0.3) - 1, sa.each);
   a.step(ADS, 1, sa.each);
-  assert.ok(!a.out.meleeStart && a.state.meleeBuffer === MELEE_KIND.STAB + 1, '0.2 s after the slash: the stab is remembered');
+  assert.ok(!a.out.meleeStart && a.state.meleeBuffer === MELEE_KIND.STAB + 1, '0.3 s after the slash: the stab is remembered');
   a.step(0, gap + ticks(stab.cooldown), sa.each);
   assert.deepEqual(sa.kinds, [[1, MELEE_KIND.SLASH], [1 + gap, MELEE_KIND.STAB]], 'the stab on the cooldown-end tick');
   assert.deepEqual(a.when('meleeStrike', ta), [1 + ticks(slash.strikeDelay), 1 + gap + ticks(stab.strikeDelay)]);

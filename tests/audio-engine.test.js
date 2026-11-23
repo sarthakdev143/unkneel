@@ -584,8 +584,15 @@ test('wiring: the knife\'s answer only corrects the strike\'s guess: every outco
   guess(HIT_KIND.NONE);
   const soon = answer(HIT_KIND.NONE);
   assert.deepEqual(ids(soon), ['knife:miss']);
-  const cutIn = KNIFE_SWING_CUT - meleeParams(MELEE_KIND.SLASH).strikeDelay;
-  assert.ok(cutIn > 0 && Math.abs(soon[0].when - (w.graph.ac.currentTime + cutIn)) < 1e-6, 'from the cut, not on top of it');
+  // (the slash's swing is held through its cock-back so that its cut is on the strike: 2026-11-24)
+  const cutIn = Math.max(KNIFE_SWING_CUT, meleeParams(MELEE_KIND.SLASH).strikeDelay) - meleeParams(MELEE_KIND.SLASH).strikeDelay;
+  assert.ok(cutIn >= 0 && Math.abs(soon[0].when - (w.graph.ac.currentTime + cutIn)) < 1e-6, 'from the cut, not before it');
+  // the slash's swing itself: held so that its cut lands on the strike
+  const k0 = w.graph.started.length;
+  start();
+  const sw = since(k0);
+  assert.deepEqual(ids(sw), ['knife:swing']);
+  assert.ok(Math.abs(sw[0].when - (w.graph.ac.currentTime + meleeParams(MELEE_KIND.SLASH).strikeDelay - KNIFE_SWING_CUT)) < 1e-6, 'the swing peaks on the strike');
   start();
   w.tick(0.3);
   guess(HIT_KIND.NONE);

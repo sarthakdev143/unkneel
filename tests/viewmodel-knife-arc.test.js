@@ -58,7 +58,7 @@ const ST = meleeParams(MELEE_KIND.STAB);
 const CASES = [
   ['one slash, a hit', 'knife_slash', 1.0, true],
   ['left click held 3 s (the chain)', 'knife_hold3', 3.2, false],
-  ['left click held, every slash a hit', 'knife_hold', 2.0, true],
+  ['left click held, every slash a hit', 'knife_hold', 0.5 + 4 * meleeParams(MELEE_KIND.SLASH).cooldown, true],
   ['right click: the stab, a hit', 'knife_stab', 1.2, true],
   ['the stab and a slash at nothing', 'knife_miss', 2.0, false],
   ['a slash that kills', 'knife_slashkill', 1.0, true],
@@ -116,14 +116,13 @@ test('no sudden push: the point of the New blade never jumps in speed, its jerk 
   }
 });
 
-test('no jab toward the lens: the New point never comes at the eye faster than 1.5 m/s; the Old cock and stab do', { skip }, () => {
+test('no jab toward the lens: the New point never comes at the eye faster than 1.5 m/s; the Old stab does', { skip }, () => {
   for (const [name] of CASES) {
     const m = metrics(KNIFE_NEW, name);
     assert.ok(m.tip.toward <= LENS_MAX, `New, ${name}: ${m.tip.toward.toFixed(2)} m/s toward the lens at ${m.tip.towardAt.toFixed(3)} s`);
     // ...nor does the arm as drawn, blends between motions included (the Old knife's comes to 33.5 cm).
     assert.ok(m.forearmMin >= 0.3, `New, ${name}: the forearm comes within ${(m.forearmMin * 100).toFixed(1)} cm of the eye`);
   }
-  assert.ok(metrics(KNIFE_OLD, 'one slash, a hit').tip.toward > 3 * LENS_MAX, 'Old: the slash\'s cock comes at the lens');
   assert.ok(metrics(KNIFE_OLD, 'right click: the stab, a hit').tip.toward > 5 * LENS_MAX, 'Old: the stab snaps back at the lens');
 });
 
@@ -311,10 +310,10 @@ test('held left click is one chain: the knife never goes back to the hold betwee
       assert.ok(g.distanceTo(hold.p) > 0.2, `backhand ${starts} starts ${g.distanceTo(hold.p).toFixed(2)} m from the hold`);
     }
   }
-  assert.equal(starts, 3, 'three seconds held: three forehands, three backhands');
+  assert.equal(starts, 2, 'three seconds held: five slashes (one every 0.6 s), three forehands and two backhands');
   const swings = tr.events.filter((e) => e.type === 'start').map((e) => e.t);
   const gaps = swings.slice(1).map((t, i) => Math.round((t - swings[i]) * 1000));
-  assert.deepEqual([...new Set(gaps)], [500], 'a steady rhythm: one every 0.5 s');
+  assert.deepEqual([...new Set(gaps)], [Math.round(SL.cooldown * 1000)], 'a steady, deliberate rhythm: one every 0.6 s');
 });
 
 // ------------------------------------------------------------ the fallback ---

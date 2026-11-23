@@ -163,6 +163,8 @@ export function compileArc(rows) {
 const _val = new Float64Array(CHANNELS);
 /** The knife's frame (grip, and the model's turn: -Z the blade, +Y the spine) on motion `arc` at `t` seconds. */
 export function evalArc(arc, t, out) {
+  // A motion in parts (the slash's): each at rest where it meets the next.
+  if (arc.parts) return evalArc(t < arc.at[0] ? arc.parts[0] : t < arc.at[1] ? arc.parts[1] : arc.parts[2], t, out);
   const T = arc.T;
   const n = T.length;
   const tc = t <= T[0] ? T[0] : t >= T[n - 1] ? T[n - 1] : t;
@@ -265,8 +267,32 @@ const HOME = [
   [ARC_HOME, ...HOLD_P, ...HOLD_B, ...HOLD_E],
 ];
 
-export const ARC_FOREHAND = compileArc(FOREHAND);
-export const ARC_BACKHAND = compileArc(BACKHAND);
+/**
+ * The slash's clock (2026-11-24: it must read at 30-40 fps). Its keys are the poses above, the path
+ * unchanged; its timing is a weighted blow in three motions, each a C2 spline at rest at both ends:
+ *   load     the hold (or the finish) to the cock, by SLASH_COCK, then a hang there to SLASH_HANG;
+ *   drive    the cock through the contact (on strikeDelay, at full speed, the edge leading) to the
+ *            end of the follow-through, at rest by SLASH_STOP: the cut spans 4 frames at 30 fps;
+ *   recover  through the wrist's turn (its key half way) and the swingTime key to the finish (or the
+ *            hold) by the end of the tail.
+ */
+export const SLASH_COCK = 0.12;
+export const SLASH_HANG = 0.14;
+export const SLASH_STOP = 0.28;
+function slashTrack(rows) {
+  const k = (i) => rows[i].slice(1);
+  return {
+    parts: [
+      compileArc([[0, ...k(0)], [SLASH_COCK, ...k(1)]]),
+      compileArc([[SLASH_HANG, ...k(1)], [SL.strikeDelay, ...k(2)], [SLASH_STOP, ...k(3)]]),
+      compileArc([[SLASH_STOP, ...k(3)], [(SLASH_STOP + SL.swingTime) / 2, ...k(4)], [SL.swingTime, ...k(5)], [SLASH_END, ...k(6)]]),
+    ],
+    at: [SLASH_HANG, SLASH_STOP],
+    end: SLASH_END,
+  };
+}
+export const ARC_FOREHAND = slashTrack(FOREHAND);
+export const ARC_BACKHAND = slashTrack(BACKHAND);
 export const ARC_STAB = compileArc(STAB);
 const ARC_HOME_TRACK = compileArc(HOME);
 /** The hold as a frame. */
@@ -274,7 +300,7 @@ const ARC_HOLD = evalArc(compileArc([[0, ...HOLD_P, ...HOLD_B, ...HOLD_E], [1, .
 
 /** Seconds of the swing (sim clock) during which the New blade leaves its trail: the cut, round the contact. */
 export const ARC_TRAIL = Object.freeze({
-  [MELEE_KIND.SLASH]: [SL.strikeDelay - 0.035, SL.strikeDelay + 0.05],
+  [MELEE_KIND.SLASH]: [SL.strikeDelay - 0.04, SL.strikeDelay + 0.06],
   [MELEE_KIND.STAB]: [ST.strikeDelay - 0.035, ST.strikeDelay + 0.02],
 });
 
@@ -283,9 +309,14 @@ export const ARC_TRAIL = Object.freeze({
  * slash's, then 1:1 through the tail. The map is a monotone cubic through those points whose rate
  * never jumps (a rate that jumped would jump the knife's speed).
  */
+// V's wind-up is shorter than the slash's (0.14 s against 0.2): the slash's load and hang take the
+// hurry (the knife comes to rest at the hang's end, so the rate may change there unseen), and its
+// drive runs at its own speed into the contact.
+const V_HANG = QK.strikeDelay - (SL.strikeDelay - SLASH_HANG);
 const V_KNOTS = [
-  [0, 0, SL.strikeDelay / QK.strikeDelay],
-  [QK.strikeDelay, SL.strikeDelay, 0.5 * (SL.strikeDelay / QK.strikeDelay + (SL.swingTime - SL.strikeDelay) / (QK.swingTime - QK.strikeDelay))],
+  [0, 0, (2 * SLASH_HANG) / V_HANG - 1],
+  [V_HANG, SLASH_HANG, 1],
+  [QK.strikeDelay, SL.strikeDelay, 1],
   [QK.swingTime, SL.swingTime, 1],
 ];
 function hermite(x0, y0, m0, x1, y1, m1, x) {
@@ -300,7 +331,8 @@ export function arcTrackTime(kind, t) {
   if (kind !== MELEE_KIND.QUICK) return t;
   if (t <= 0) return t;
   if (t >= QK.swingTime) return SL.swingTime + (t - QK.swingTime);
-  const k = t < QK.strikeDelay ? 0 : 1;
+  let k = 0;
+  while (k < V_KNOTS.length - 2 && t >= V_KNOTS[k + 1][0]) k++;
   const a = V_KNOTS[k];
   const b = V_KNOTS[k + 1];
   return hermite(a[0], a[1], a[2], b[0], b[1], b[2], t);

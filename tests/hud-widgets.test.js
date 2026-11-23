@@ -1505,24 +1505,13 @@ test('practice tally: a knife hit never counts as a shot that hit, even right af
   h.ok();
 });
 
-test('Training: one quiet, persistent line at the bottom left, "K · Knife: new / old"; never online, never on touch', opts, () => {
-  const online = harness();
-  online.frames(5);
-  assert.ok(online.has('hud-khint', 'is-hidden'), 'not in a real match');
+test('Training: one knife, no K: the tally has the knife hits and kills and no knife style, hint or toast (2026-11-24)', opts, () => {
   const h = harness({ params: { offline: true } });
   h.frames(2);
-  assert.ok(!h.has('hud-khint', 'is-hidden'));
-  assert.equal(h.text('hud-khint'), 'K · Knife: new / old');
-  h.game.phase = PHASE.LIVE;
-  h.frames(600);
-  assert.ok(!h.has('hud-khint', 'is-hidden'), 'it stays: no timer puts it away');
-  // The hint's typography (the HUD's hint style: tracked label capitals), at the bottom left.
-  const rule = hudRule('hud.css', '.hud-khint');
-  assert.match(rule, /left:\s*var\(--hud-m\)/);
-  assert.match(rule, /bottom:/);
-  assert.match(rule, /font-size:\s*var\(--bl-size-label\)/);
-  assert.match(rule, /letter-spacing:\s*var\(--bl-track-label\)/);
-  assert.match(hudCss('hud.css'), /:root\[data-input='touch'\] \.hud-khint[^{]*\{[^}]*display:\s*none/, 'no K on a touch screen');
+  assert.equal(h.text('hud-practice__khits'), '0');
+  assert.equal(h.text('hud-practice__kkills'), '0');
+  for (const cls of ['hud-practice__knife', 'hud-khint', 'hud-ktoast']) assert.equal(h.el(cls), null, `no ${cls}`);
+  assert.doesNotMatch(hudCss('hud.css'), /hud-khint|hud-ktoast/, 'their rules are gone');
   h.ok();
 });
 

@@ -326,7 +326,7 @@ test('FIRE held on the knife: each repeated slash is a new swing, with its own h
   const frames = [];
   let trailOn = false;
   let trails = 0;
-  driver.stepTo(2.2, (dt, fr) => {
+  driver.stepTo(0.5 + 4 * SL.cooldown, (dt, fr) => {
     vm.update(dt, fr);
     const knife = rig.children.find((c) => c.name === 'prop:knife');
     frames.push({ time: driver.time, p: knife.position.clone() });

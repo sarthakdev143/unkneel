@@ -1,8 +1,9 @@
-// Which knife animation the first-person view and the camera play (CONTRACT 9.3 "Knife style",
-// 9.8): New, the knife as it is drawn everywhere, or Old, the knife before 2026-11-23, kept so the
-// owner can compare the two in Training (K: game/knifeLab.js). Display only: the sim, the server,
-// the wire, damage, reach and timings never read it. Every online match plays New; only Training
-// puts Old on, and leaving Training puts New back.
+// Which knife the first-person view and the camera play (CONTRACT 9.8 "The knife's motion"): the
+// New knife, the one knife every match draws, and the Old one (the knife before 2026-11-23), kept
+// only as a match's fallback while the New knife's chunk is not in (view/index.js). Players have no
+// way to choose (2026-11-24: Training's K and its variants are gone); setKnifeStyle(KNIFE_OLD) is for
+// the tests and dev tools that check the Old knife's own motion. Display only: the sim, the server,
+// the wire, damage, reach and timings never read it.
 
 export const KNIFE_NEW = 'new';
 export const KNIFE_OLD = 'old';
@@ -27,8 +28,8 @@ export function knifeOld() {
   return style === KNIFE_OLD;
 }
 /**
- * Training only (game/knifeLab.js): the factory of the Old knife's first-person code
- * (view/knifeOld.js createOldKnife), which only Training downloads. Without it the Old style draws as New.
+ * The factory of the Old knife's first-person code (view/knifeOld.js createOldKnife), handed over by
+ * the viewmodel once its chunk is in (the fallback) or by a test. Without it the Old style draws as New.
  */
 export function setOldKnife(factory) {
   oldFactory = factory || null;
@@ -60,11 +61,7 @@ export function setNewKnife(mod) {
 export function newKnife() {
   return newImpl;
 }
-/** Training only (game/knifeLab.js): put a style on; anything but KNIFE_OLD is New. */
+/** Tests and dev tools only: draw the Old knife (KNIFE_OLD) everywhere, or New (anything else). */
 export function setKnifeStyle(next) {
   style = next === KNIFE_OLD ? KNIFE_OLD : KNIFE_NEW;
-}
-/** "New" / "Old": what the K toast and the practice tally call it. */
-export function knifeStyleLabel(s = style) {
-  return s === KNIFE_OLD ? 'Old' : 'New';
 }

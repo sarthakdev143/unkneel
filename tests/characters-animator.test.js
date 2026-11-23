@@ -531,16 +531,18 @@ test('the knife: a stab is a thrust timed by meleeParams(STAB): drawn back, full
 test('the knife: a slash cuts right to left across the front, timed by meleeParams(SLASH)', () => {
   const SL = meleeParams(MELEE_KIND.SLASH);
   const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: 'knife' });
-  // A slash's strike event usually lands before the interpolated flags show the swing (0.12 s here).
+  // The interpolated flags show the swing first (the view runs EVENT_LEAD behind), and its strike
+  // event lands EVENT_LEAD before the view shows the strike (the slash's 0.2 s wind-up is longer than
+  // the lead, as the stab's is).
   const { hold, track } = knifeTrack(s, {
     seconds: SL.cooldown + 0.3,
-    flagsAt: (t) => (t >= 0.12 && t < 0.12 + SL.cooldown ? PFLAG.MELEE : 0),
-    events: [{ at: 0, kind: MELEE_KIND.SLASH }],
+    flagsAt: (t) => (t < SL.cooldown ? PFLAG.MELEE : 0),
+    events: [{ at: SL.strikeDelay - EVENT_LEAD, kind: MELEE_KIND.SLASH }],
   });
   const cocked = track.filter((e) => e.t < SL.strikeDelay).reduce((a, b) => (b.p.x > a.p.x ? b : a));
   assert.ok(cocked.p.x > hold.x + 0.06 && cocked.p.y > hold.y + 0.06, `cocked up to the right first (${cocked.p.toArray().map((n) => n.toFixed(2))})`);
   const across = track.filter((e, k) => k > 0 && track[k - 1].p.x >= hold.x - 0.05 && e.p.x < hold.x - 0.05);
-  assert.equal(across.length, 1, 'one cut: the late flag edge belongs to the swing the event started');
+  assert.equal(across.length, 1, 'one cut: the strike event belongs to the swing the flags started');
   assert.ok(Math.abs(across[0].t - SL.strikeDelay) < 0.06, `the blade crosses the middle at ${across[0].t.toFixed(3)} s, the strike is at ${SL.strikeDelay} s`);
   const left = track.reduce((a, b) => (b.p.x < a.p.x ? b : a));
   assert.ok(left.p.x < hold.x - 0.22, `follows through to the left (${left.p.x.toFixed(2)})`);
@@ -583,30 +585,30 @@ test('the knife: back-to-back stabs that look continuous on the flags are told a
   s.dispose();
 });
 
-test('a swing its strike event starts: the wind-up floor (WIND_MIN) binds for the stab only', () => {
-  // The slash and the quick melee play their wind-up in the event's lead; only the stab's own is so
-  // long that its floor is longer than that lead.
-  for (const kind of [MELEE_KIND.QUICK, MELEE_KIND.SLASH]) {
+test('a swing its strike event starts: the wind-up floor (WIND_MIN) binds for the slash and the stab, not V', () => {
+  // The quick melee plays its wind-up in the event's lead; the slash's and the stab's own are so
+  // long (0.2 s and 0.24 s) that their floors are longer than that lead.
+  const QK = meleeParams(MELEE_KIND.QUICK);
+  assert.ok(QK.strikeDelay * WIND_MIN < EVENT_LEAD, `V: ${(QK.strikeDelay * WIND_MIN).toFixed(3)} s under the ${EVENT_LEAD} s lead`);
+  for (const kind of [MELEE_KIND.SLASH, MELEE_KIND.STAB]) {
     const p = meleeParams(kind);
-    assert.ok(p.strikeDelay * WIND_MIN < EVENT_LEAD, `kind ${kind}: ${(p.strikeDelay * WIND_MIN).toFixed(3)} s under the ${EVENT_LEAD} s lead`);
+    assert.ok(p.strikeDelay * WIND_MIN > EVENT_LEAD && p.strikeDelay * WIND_MIN < p.strikeDelay, `kind ${kind}: its floor binds, under its own wind-up`);
   }
-  const ST = meleeParams(MELEE_KIND.STAB);
-  assert.ok(ST.strikeDelay * WIND_MIN > EVENT_LEAD && ST.strikeDelay * WIND_MIN < ST.strikeDelay, 'the stab: its floor binds, under its own wind-up');
 });
 
 test('the knife: the flags first, the strike event 0.04 s later: the swing pairs, one cut and not two', () => {
   const SL = meleeParams(MELEE_KIND.SLASH);
   const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: 'knife' });
-  // The other order of the two clocks (the event normally leads): the flags start the swing at 0.3 s and
-  // the SLASH event of the same kind lands 0.04 s after, as it does on a link with little downstream lag.
+  // The flags start the swing at 0.3 s and the SLASH event of the same kind lands 0.04 s later than
+  // its EVENT_LEAD ahead of the view's strike, as it does on a link with a little downstream lag.
   const { hold, track } = knifeTrack(s, {
     seconds: 0.3 + SL.cooldown + 0.3,
     flagsAt: (t) => (t >= 0.3 && t < 0.3 + SL.cooldown ? PFLAG.MELEE : 0),
-    events: [{ at: 0.34, kind: MELEE_KIND.SLASH }],
+    events: [{ at: 0.3 + SL.strikeDelay - EVENT_LEAD + 0.04, kind: MELEE_KIND.SLASH }],
   });
   const across = track.filter((e, k) => k > 0 && track[k - 1].p.x >= hold.x - 0.05 && e.p.x < hold.x - 0.05).map((e) => e.t);
   assert.equal(across.length, 1, `one cut, the event pairs with the swing the flags started (${across.map((t) => t.toFixed(2))})`);
-  assert.ok(Math.abs(across[0] - (0.3 + SL.strikeDelay)) < 0.025, `it crosses the middle at ${across[0].toFixed(3)} s, the strike is at ${(0.3 + SL.strikeDelay).toFixed(3)} s`);
+  assert.ok(Math.abs(across[0] - (0.3 + SL.strikeDelay)) < 0.06, `it crosses the middle at ${across[0].toFixed(3)} s, the strike is at ${(0.3 + SL.strikeDelay).toFixed(3)} s`);
   s.dispose();
 });
 
