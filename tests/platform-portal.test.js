@@ -689,7 +689,7 @@ function roomOf(code, humans = 1, bots = 0, phase = 'lobby') {
 }
 
 /** The app booted in CrazyGames' frame against a throttled SDK, with a fake net, audio and game. */
-async function crazyApp(t, { extra = {}, invite = null } = {}) {
+async function crazyApp(t, { extra = {}, invite = null, settings = null } = {}) {
   const h = harness(t);
   datedTimers(h);
   const cg = throttledCrazySdk(h, extra);
@@ -711,6 +711,7 @@ async function crazyApp(t, { extra = {}, invite = null } = {}) {
   });
   const win = Object.assign(Object.create(globalThis), { CrazyGames: globalThis.CrazyGames, innerWidth: 1280, innerHeight: 720, addEventListener() {}, removeEventListener() {} });
   const mutes = [];
+  const loadedMaps = [];
   const fakes = {
     net: { init() {}, connect() {}, getStatus: () => state.net, getPing: () => 0 },
     audio: { init() {}, setTransientMute: (muted) => mutes.push(muted) },
@@ -724,16 +725,18 @@ async function crazyApp(t, { extra = {}, invite = null } = {}) {
       document: doc,
       location: { search: '?portal=crazygames', pathname: '/' },
       history: { replaceState: (_a, _b, url) => urls.push(url) },
-      storage: null,
+      // Saved settings, when the test has some (else none: every key at its default).
+      storage: settings ? { getItem: (k) => (k === 'unkneel.settings.v1' ? JSON.stringify({ ...settings, _v: 99 }) : null), setItem() {} } : null,
       requestFrame: () => 1,
       cancelFrame() {},
     },
     subsystems: Object.keys(fakes).map((key) => ({ key, factory: 'make', load: async () => ({ make: () => fakes[key] }) })),
-    maps: { initMaps: async () => [], loadMap: async () => ({ id: 'testrange', hash: 7, lighting: {}, lights: [] }), isMapAvailable: () => true, selectableMaps: () => [] },
+    // A selectable map, so a page that builds a menu backdrop would load it here.
+    maps: { initMaps: async () => [], loadMap: async (id) => (loadedMaps.push(id), { id: 'testrange', hash: 7, lighting: {}, lights: [] }), isMapAvailable: () => true, selectableMaps: () => [{ id: 'drydock' }] },
     createWorld: () => ({}),
   });
   const emitted = [];
-  for (const name of [EV.UI_JOIN_ROOM, EV.UI_CREATE_ROOM, EV.UI_LEAVE_ROOM]) app.ctx.events.on(name, (p) => emitted.push([name, p]));
+  for (const name of [EV.UI_JOIN_ROOM, EV.UI_CREATE_ROOM, EV.UI_LEAVE_ROOM, EV.UI_QUICK_PLAY]) app.ctx.events.on(name, (p) => emitted.push([name, p]));
   await app.boot();
   await app.ctx.portal.init();
   app.ctx.portal.install(crazyMod, app.ctx);
@@ -755,7 +758,7 @@ async function crazyApp(t, { extra = {}, invite = null } = {}) {
     h.state.now += ms;
     runDue(h);
   };
-  return { h, cg, app, state, urls, mutes, emitted, emit, connect, joinRoom, later };
+  return { h, cg, app, state, urls, mutes, emitted, emit, connect, joinRoom, later, loadedMaps };
 }
 
 test('CrazyGames app: an invite joins its room from Home once connected, under the player\'s name, and the room is reported as it fills', async (t) => {
@@ -820,4 +823,27 @@ test('CrazyGames app: the platform mute holds across an ad, never touches the sa
   c.cg.listeners.settings[0]({ muteAudio: false, disableChat: false });
   assert.equal(c.mutes.at(-1), false);
   assert.equal(c.app.ctx.settings.get('muted'), false, 'the saved preference never changes');
+});
+test('CrazyGames app: a plain launch goes straight into Quick Play once, builds no menu backdrop and starts on the low preset', async (t) => {
+  const c = await crazyApp(t);
+  assert.deepEqual(c.loadedMaps, [], 'no menu backdrop: the match\'s map is the first one built');
+  assert.equal(c.app.ctx.settings.get('quality'), 'low', 'a player who never chose a preset starts on low here');
+  assert.deepEqual(c.emitted, [], 'nothing before the connection is up');
+  await c.connect();
+  assert.deepEqual(c.emitted, [[EV.UI_QUICK_PLAY, { name: 'Operator-0042' }]], 'into a match with no click (Team Deathmatch: PLAY\'s pool)');
+  // The match comes and goes; Home after it stays Home.
+  await c.joinRoom(roomOf('MNPQR', 1, 7, 'match'));
+  c.state.room = null;
+  c.emit(EV.ROOM_LEFT, { reason: 'left' });
+  c.emit(EV.APP_STATE, { state: 'menu', prev: 'postmatch' });
+  c.emit(EV.NET_STATUS, { status: 'open' });
+  await settle();
+  assert.equal(c.emitted.filter(([n]) => n === EV.UI_QUICK_PLAY).length, 1, 'once per page: Home is reachable after the match');
+});
+
+test('CrazyGames app: a preset the player chose is kept; Ultra starts on auto instead', async (t) => {
+  for (const [stored, start] of [['ultra', 'auto'], ['medium', 'medium'], ['high', 'high']]) {
+    const c = await crazyApp(t, { settings: { quality: stored } });
+    assert.equal(c.app.ctx.settings.get('quality'), start, stored);
+  }
 });

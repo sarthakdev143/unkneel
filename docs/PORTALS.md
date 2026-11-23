@@ -43,7 +43,9 @@ and the v3 SDK script itself:
 - Rooms: `updateRoom({roomId, isJoinable, inviteParams: {roomCode}})` once per change (full rooms,
   guided first matches and finished public rooms are not joinable), `leftRoom()` on leaving.
 - Invites (`roomCode` param at start, or the join-room listener while open) and instant multiplayer
-  (a new private room) go straight in from Home, with no dialog.
+  (a new private room) go straight in from Home, with no dialog. A plain launch goes straight into a
+  Quick Play (Team Deathmatch), once per page; Home is there after the match. No menu backdrop world;
+  the session starts on the low preset unless the player chose one (Ultra starts on auto).
 - A signed-in CrazyGames user plays under their username (cut to 16 characters, `NAME_MAX`).
 - `muteAudio` mutes the game; `disableChat` hides chat; chat and callsigns pass a profanity filter
   (`client/src/platform/wordFilter.js`).
@@ -66,14 +68,21 @@ and the v3 SDK script itself:
 - **Ads.** Basic Launch has none (the SDK disables them). The only ad request is the existing midgame
   break on a public summary's PLAY AGAIN; no rewarded ads, no `happytime`.
 - **Time to gameplay** (QA ≤ 20 s for externally hosted games; CrazyGames times it to the first
-  `gameplayStart`): `tools/portal-qa.mjs` measured 19.6–20.2 s of the game's own time on the owner's
-  laptop, borderline (Home ready at ~4.9 s; PLAY to live ~14.7–15.4 s, of which ~9.5 s is the match
-  load and 5 s the pre-round countdown, during which the server zeroes movement, so it is not
-  gameplay). A Quick Play that lands in a running match skips the countdown. Options for the owner: a
-  shorter pre-round for a fresh Quick Play room, a faster match load.
-- **Layout in CrazyGames' frame** (desktop, not fullscreen: 907×510, 1216×684, 1077×606, 821×462): at
-  907×510 the lobby's team lists start below the bottom edge (only their heads show), and the middle
-  of the PLAY slab is the RISE · NEW MODE button. Home, the HUD and the Debrief fit.
+  `gameplayStart`). The page now goes from load into a Quick Play by itself, builds no menu backdrop
+  and starts on the low preset. Cold loads in the 907×510 frame on the owner's laptop
+  (`node tools/portal-qa.mjs --timing --runs 3`), load to the first `gameplayStart`:
+  - before: 17.3–21.0 s, with PLAY pressed the moment Home showed (a real player adds the time to find
+    and press it);
+  - after: 18.0–21.2 s, with no press.
+
+  The time is the match's world build, not the page. Per load: boot to Home 2.3–5.5 s; the world
+  build 8.6–11.6 s (in the "Generating materials" step 3.2–4.0 s, "Baking light" 1.6–2.9 s,
+  "Dressing the set" 2.5–4.3 s); the warm-up 0.5–1.6 s; the pre-round 1.7–5 s (5 s in a fresh room,
+  movement zeroed). A 12 s target needs that work cut: those steps built off the main thread or kept
+  between visits, and a shorter pre-round for a fresh Quick Play room (server, every site).
+- **Layout in CrazyGames' frame** (desktop, not fullscreen: 907×510, 1216×684, 1077×606, 821×462):
+  fixed. Compact windows (540 px tall or less, 760 wide or more) keep the lobby's two sides with every
+  team row on screen, and RISE · NEW MODE is a 44 px row under PLAY instead of over its middle.
 - **Not verified on CrazyGames itself** (only their QA tool can say): the frame's `allow` and
   `sandbox` attributes (pointer lock, clipboard; pointer lock, keyboard focus and movement all work in
   the harness's cross-origin frame), whether the WebSocket to the tunnel is reachable from every

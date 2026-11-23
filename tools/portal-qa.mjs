@@ -16,6 +16,10 @@
 //
 //   npx vite build && node tools/portal-qa.mjs [--port 3190] [--frame 907x510] [--shots <dir>] [--chrome <chrome.exe>] [--headless] [--sdk real]
 //
+// A headed run needs the whole page on the screen: a frame larger than the screen (1366x768 on a
+// 1280x720 laptop) loses the window's focus and the pointer lock, so run such a size --headless.
+// --timing [--runs N] [--tag name] times cold loads only (load to the first gameplayStart, the load's
+// timeline printed; --profile-load adds the frame loop's cost behind the loading screen).
 // --sdk real loads CrazyGames' own script instead (its `local` environment on localhost: calls are
 // logged by the SDK itself, ads are a text overlay) for one Home-to-match smoke run.
 // The server runs in this process on --port (never 3000: the live game), with no accounts and no
@@ -119,13 +123,23 @@ const MOCK_SDK = String.raw`(() => {
   window.CrazyGames = { SDK: sdk };
   // Every shell panel from boot on (the SDK loads early): an invite must never flash the join prompt.
   const panels = [];
+  // The load's own timeline (ms since the frame loaded): app states, worlds, the match's steps.
+  const timeline = [];
+  const at = (name, detail) => timeline.push({ t: Math.round(performance.now()), name, ...(detail === undefined ? {} : { detail }) });
   const watch = setInterval(() => {
     const events = window.__bl?.ctx?.events;
     if (!events) return;
     clearInterval(watch);
     events.on('ui:panelchanged', (p) => panels.push(p?.panel || null));
+    events.on('app:state', (p) => at('state', p?.state));
+    for (const name of ['match:incoming', 'match:ready', 'world:loaded', 'world:unloaded']) events.on(name, (p) => at(name, p?.mapDef?.id || p?.match?.mapId));
+    events.on('quality:changed', (p) => at('quality', p?.preset));
+    let label = '';
+    events.on('load:progress', (p) => {
+      if (p?.label && p.label !== label) at('load', (label = p.label));
+    });
   }, 10);
-  window.__cg = { log, t0, settings, listeners, panels };
+  window.__cg = { log, t0, settings, listeners, panels, timeline };
   addEventListener('message', (e) => {
     const m = e.data || {};
     if (m.type === 'cg-settings') {
@@ -196,12 +210,12 @@ const rooms = server.rooms;
 const browser = await chromium.launch({
   executablePath,
   headless: HEADLESS,
-  args: ['--mute-audio', '--window-size=1400,860', ...(HEADLESS ? ['--use-angle=d3d11', '--enable-gpu'] : [])],
+  args: ['--mute-audio', `--window-size=${Math.max(1400, FRAME_W + 480)},${Math.max(860, FRAME_H + 200)}`, ...(HEADLESS ? ['--use-angle=d3d11', '--enable-gpu'] : [])],
 });
 const errors = [];
 
 async function openPortal(label, query = '') {
-  const context = await browser.newContext({ viewport: { width: 1366, height: 768 } });
+  const context = await browser.newContext({ viewport: { width: Math.max(1366, FRAME_W + 440), height: Math.max(768, FRAME_H + 110) } });
   if (!REAL_SDK) await context.route(SDK_URL, (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: MOCK_SDK }));
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(`${label} page: ${e.message}`));
@@ -226,7 +240,7 @@ async function openPortal(label, query = '') {
 const state = (frame) => frame.evaluate(() => window.__bl.state());
 const waitState = (frame, list, timeout = 120000) => frame.waitForFunction((l) => l.includes(window.__bl.state()), list, { timeout, polling: 100 });
 const calls = (frame) => frame.evaluate(() => (window.__cg ? window.__cg.log.map((c) => ({ ...c })) : []));
-const shot = (page, name) => page.screenshot({ path: resolve(SHOTS, `${name}.png`) });
+const shot = async (page, name) => (await page.$('#game-iframe')).screenshot({ path: resolve(SHOTS, `${name}-${FRAME_W}x${FRAME_H}.png`) });
 const locked = (frame) => frame.evaluate(() => document.pointerLockElement === document.getElementById('gl'));
 
 /** The checks every log must pass. */
@@ -246,13 +260,53 @@ function checkLog(label, log) {
 }
 
 const report = { when: new Date().toISOString(), port: PORT, sdk: REAL_SDK ? 'real (local environment)' : 'mock', runs: {} };
+
+/** The load's timeline in one line: ms since the frame loaded. */
+const timelineLine = (tl) => tl.map((e) => `${e.t} ${e.name}${e.detail ? `:${e.detail}` : ''}`).join(' | ');
+
+/**
+ * --timing: cold loads only (a new context each, so nothing cached), load to live play, the
+ * timeline printed. On CrazyGames the game goes into a match by itself (--press-play for a build that did not).
+ */
+async function timingRuns(count) {
+  const runs = [];
+  for (let i = 0; i < count; i++) {
+    const t0 = Date.now();
+    const P = await openPortal(`timing${i}`);
+    // --press-play: the build before the game went into Quick Play by itself.
+    if (flag('press-play') && (await state(P.frame)) === 'menu') await P.frame.locator('[data-id="play"]').click({ position: { x: 20, y: 20 } }).catch(() => {});
+    let frameCost = null;
+    if (flag('profile-load')) {
+      // What the frame loop itself costs behind the loading screen (app.profile, ms per frame by step).
+      await waitState(P.frame, ['loading'], 60000);
+      await P.frame.evaluate(() => window.__bl.exec('app.profile', 'on'));
+      await waitState(P.frame, ['preround', 'live'], 120000);
+      frameCost = await P.frame.evaluate(() => window.__bl.exec('app.profile'));
+      console.log('frame loop while loading:', JSON.stringify(frameCost));
+    }
+    await waitState(P.frame, ['live'], 120000);
+    const wall = Date.now() - t0;
+    const tl = await P.frame.evaluate(() => window.__cg.timeline.slice());
+    const start = (await calls(P.frame)).find((c) => c.method === 'gameplayStart');
+    const quality = await P.frame.evaluate(() => window.__bl.ctx.engine?.getQuality?.()?.preset || null);
+    console.log(`cold load ${i + 1}: first gameplayStart at ${start?.t} ms of the frame (wall ${wall} ms), quality ${quality}\n  ${timelineLine(tl)}`);
+    runs.push({ gameplayStartMs: start?.t ?? null, wallMs: wall, quality, timeline: tl });
+    await P.context.close();
+  }
+  return runs;
+}
+
 try {
-  if (REAL_SDK) {
+  if (flag('timing')) {
+    report.timing = await timingRuns(Number(arg('runs', 2)));
+    const worst = Math.max(...report.timing.map((r) => r.gameplayStartMs ?? Infinity));
+    check(`time to gameplay, cold, worst of ${report.timing.length}: load to the first gameplayStart`, worst <= Number(arg('target', 20000)), `${worst} ms`);
+  } else if (REAL_SDK) {
     // ------------------------------------------------- the real SDK, smoke ---
     const A = await openPortal('real');
     const env = await A.frame.evaluate(() => window.CrazyGames?.SDK?.environment);
     check('real SDK: loaded from its CDN, local environment on localhost', env === 'local', env);
-    await A.frame.locator('[data-id="play"]').click({ position: { x: 40, y: 30 } });
+    // The game goes into a Quick Play by itself on CrazyGames: nothing to press.
     await waitState(A.frame, ['live'], 120000);
     await sleep(1500);
     await shot(A.page, 'real-sdk-live');
@@ -263,29 +317,18 @@ try {
     await A.context.close();
   } else {
     // ----------------------------------------------------- one public match ---
+    // A plain launch: the game goes from load into a Quick Play by itself (no click: CrazyGames times
+    // load to play). Home comes after the match.
     const A = await openPortal('A');
-    console.log(`Home after ${A.menuMs} ms`);
-    await sleep(800);
-    await shot(A.page, '01-home-in-frame');
-    let log = await calls(A.frame);
-    check('boot: init, loadingStart, loadingStop; no gameplay on Home', ['init', 'loadingStart', 'loadingStop'].every((m) => log.some((c) => c.method === m)) && !log.some((c) => c.method === 'gameplayStart'), log.map((c) => c.method).join(' '));
-    const googleShown = await A.frame.evaluate(() => !![...document.querySelectorAll('.sh-gbtn, .sh-prof__signin, [data-id="signin"]')].find((el) => el.offsetParent !== null));
-    check('Home: no Google sign-in offered', !googleShown);
-
-    // PLAY: one click from Home into a match.
-    // The word PLAY, not the middle of its slab: RISE · NEW MODE sits there.
-    const clickAt = await A.frame.evaluate(() => Math.round(performance.now()));
-    await A.frame.locator('[data-id="play"]').click({ position: { x: 40, y: 30 } });
     await waitState(A.frame, ['live'], 120000);
-    log = await calls(A.frame);
+    let log = await calls(A.frame);
+    check('boot: init, loadingStart, loadingStop before any gameplay', ['init', 'loadingStart', 'loadingStop'].every((m) => log.some((c) => c.method === m)), log.slice(0, 6).map((c) => c.method).join(' '));
     const firstStart = log.find((c) => c.method === 'gameplayStart');
-    check('PLAY reaches gameplay: gameplayStart once the match is live', !!firstStart, firstStart ? `${firstStart.t} ms after the frame loaded, ${firstStart.t - clickAt} ms after PLAY` : 'none');
-    // The game's own time, without this script's pauses on Home: frame load to Home ready (the boot's
-    // loadingStop), plus PLAY to the first gameplayStart.
-    const homeReady = log.find((c) => c.method === 'loadingStop' && c.state === 'menu');
-    const gameMs = firstStart && homeReady ? homeReady.t + (firstStart.t - clickAt) : Infinity;
-    check('time to gameplay (Home ready + PLAY to the first gameplayStart) under CrazyGames\' 20 s', gameMs < 20000, firstStart ? `${(gameMs / 1000).toFixed(1)} s on this laptop: Home ${(homeReady.t / 1000).toFixed(1)} s + PLAY to play ${((firstStart.t - clickAt) / 1000).toFixed(1)} s (5 s of it the pre-round)` : '');
-    report.timeToGameplay = { homeReadyMs: homeReady?.t ?? null, playToGameplayMs: firstStart ? firstStart.t - clickAt : null, totalMs: Number.isFinite(gameMs) ? gameMs : null };
+    const timeline = await A.frame.evaluate(() => window.__cg.timeline.slice());
+    check('a plain launch goes into a match by itself: gameplayStart once it is live', !!firstStart && !timeline.some((e) => e.name === 'state' && e.detail === 'lobby'), firstStart ? `${firstStart.t} ms after the frame loaded` : 'none');
+    check('time to gameplay (frame load to the first gameplayStart, no click) under CrazyGames\' 20 s', firstStart && firstStart.t < 20000, firstStart ? `${(firstStart.t / 1000).toFixed(1)} s on this laptop` : '');
+    console.log(`  timeline: ${timelineLine(timeline)}`);
+    report.timeToGameplay = { firstGameplayMs: firstStart?.t ?? null, timeline };
     const firstRoom = log.find((c) => c.method === 'updateRoom');
     check('the match\'s room is reported (updateRoom with roomId and inviteParams.roomCode)', !!firstRoom && firstRoom.args?.roomId && firstRoom.args?.inviteParams?.roomCode === firstRoom.args.roomId, JSON.stringify(firstRoom?.args));
 
@@ -305,7 +348,7 @@ try {
     const after = await A.frame.evaluate(() => { const s = window.__bl.ctx.game.getLocalState(); return s ? { x: s.x, z: s.z, alive: s.alive } : null; });
     const moved = before && after ? Math.hypot(after.x - before.x, after.z - before.z) : 0;
     check('keys reach the game in the frame: W moves the player', moved > 0.5 || (before && !before.alive), `${moved.toFixed(2)} m`);
-    await shot(A.page, '02-live-in-frame');
+    await shot(A.page, '02-live');
 
     // Pause, then resume at once: the resume falls inside the SDK's 1 s throttle of the last start.
     const startsBefore = (await calls(A.frame)).filter((c) => c.method === 'gameplayStart' && !c.dropped).length;
@@ -317,12 +360,19 @@ try {
     const paused = await A.frame.evaluate(() => window.__bl.ctx.shell?.getPanel?.());
     check('Esc (or a lost lock) opens the pause', paused === 'pause', `${paused}${escReleased ? '' : '; automation\'s Esc left the lock, released by script'}`);
     await sleep(150);
-    await shot(A.page, '03-paused-in-frame');
+    await shot(A.page, '03-paused');
     await A.frame.getByRole('button', { name: /resume/i }).first().click();
     await sleep(2600);
+    // Chrome may refuse the lock to that press (its cooldown after a lock is left): the menu then says
+    // "Click to resume", and a second press does it, as a player's would.
+    if (!(await locked(A.frame)) && (await A.frame.evaluate(() => window.__bl.ctx.shell?.getPanel?.())) === 'pause') {
+      await A.frame.getByRole('button', { name: /resume/i }).first().click();
+      await sleep(2000);
+    }
     log = await calls(A.frame);
     const playCalls = log.filter((c) => (c.method === 'gameplayStart' || c.method === 'gameplayStop') && !c.dropped);
-    check('pause: a gameplayStop; resume: a gameplayStart after it, never dropped', playCalls.at(-1)?.method === 'gameplayStart' && playCalls.filter((c) => c.method === 'gameplayStart').length > startsBefore && playCalls.some((c) => c.method === 'gameplayStop'), playCalls.slice(-4).map((c) => `${c.method}@${c.t}[${c.state}]`).join(' '));
+    const afterResume = await A.frame.evaluate(() => ({ panel: window.__bl.ctx.shell?.getPanel?.() || null, locked: !!document.pointerLockElement, focus: document.hasFocus(), resume: [...document.querySelectorAll('button')].find((b) => /resum/i.test(b.textContent))?.textContent?.trim() || null }));
+    check('pause: a gameplayStop; resume: a gameplayStart after it, never dropped', playCalls.at(-1)?.method === 'gameplayStart' && playCalls.filter((c) => c.method === 'gameplayStart').length > startsBefore && playCalls.some((c) => c.method === 'gameplayStop'), `${playCalls.slice(-4).map((c) => `${c.method}@${c.t}[${c.state}]`).join(' ')} ${JSON.stringify(afterResume)}`);
     // Inside the SDK's 1 s throttle in a real page: the adapter is told stop, start, stop, start within
     // 0.6 s (a death and a respawn twice; told directly, so nothing else in the game reacts). The
     // platform must end on "playing" with no call dropped.
@@ -345,7 +395,7 @@ try {
     if (room?.match && room.match.phase === PHASE.LIVE) room.match.phaseEndsAt = room.match.time + 300;
     await waitState(A.frame, ['postmatch'], 60000);
     await sleep(3200);
-    await shot(A.page, '04-debrief-in-frame');
+    await shot(A.page, '04-debrief');
     log = await calls(A.frame);
     const lastPlay = log.filter((c) => (c.method === 'gameplayStart' || c.method === 'gameplayStop') && !c.dropped).at(-1);
     check('the end of the match: gameplayStop', lastPlay?.method === 'gameplayStop', `${lastPlay?.method}@${lastPlay?.t}[${lastPlay?.state}]`);
@@ -356,6 +406,21 @@ try {
     await sleep(600);
     log = await calls(A.frame);
     check('MAIN MENU: leftRoom', log.at(-1)?.method === 'leftRoom' || log.some((c) => c.method === 'leftRoom'), log.slice(-3).map((c) => c.method).join(' '));
+    await sleep(2500);
+    check('Home after the match stays Home (one Quick Play per page)', (await state(A.frame)) === 'menu');
+    const googleShown = await A.frame.evaluate(() => !![...document.querySelectorAll('.sh-gbtn, .sh-prof__signin, [data-id="signin"]')].find((el) => el.offsetParent !== null));
+    check('Home: no Google sign-in offered', !googleShown);
+    const playBox = await A.frame.evaluate(() => {
+      const play = document.querySelector('[data-id="play"]').getBoundingClientRect();
+      const rise = document.querySelector('[data-id="rise"]').getBoundingClientRect();
+      const cx = play.left + play.width / 2;
+      const cy = play.top + play.height / 2;
+      return { over: cx >= rise.left && cx <= rise.right && cy >= rise.top && cy <= rise.bottom, riseH: Math.round(rise.height), riseW: Math.round(rise.width) };
+    });
+    // In a compact frame (540 px tall or less) RISE is its own 44 px row under PLAY; taller, it is the card's corner button.
+    const compact = FRAME_H <= 540;
+    check(`Home: RISE is never under PLAY's middle${compact ? ', and is a 44 px target' : ''}`, !playBox.over && (!compact || (playBox.riseH >= 44 && playBox.riseW >= 44)), JSON.stringify(playBox));
+    await shot(A.page, '01-home');
     checkLog('public match', log);
     report.runs.publicMatch = { menuMs: A.menuMs, firstGameplayMs: firstStart?.t ?? null, log };
     await A.context.close();
@@ -370,11 +435,20 @@ try {
     check('instant multiplayer: the room is joinable at once', instantRoom?.args?.isJoinable === true, JSON.stringify(instantRoom?.args));
     const chatHidden = () => B.frame.evaluate(() => document.querySelector('.sh-lobby__chat')?.offsetParent === null);
     check('disableChat: the lobby shows no chat', await chatHidden());
-    await shot(B.page, '05-instant-lobby-chat-off');
+    await shot(B.page, '05-lobby-chat-off');
     await B.page.click('#chat-on');
     await sleep(400);
     check('chat turned on from the platform: the lobby chat is back at once', !(await chatHidden()));
     const inviteCode = instantRoom?.args?.inviteParams?.roomCode;
+
+    // The lobby in this frame: the teams beside the room, inside the frame, never over the column.
+    const lobbyBox = await B.frame.evaluate(() => {
+      const r = (el) => (el ? el.getBoundingClientRect() : null);
+      const col = r(document.querySelector('.sh-lobby__col'));
+      const rows = [...document.querySelectorAll('.sh-lobby .sh-roster__row')].filter((el) => el.offsetParent !== null).map(r);
+      return { h: innerHeight, col, rows: rows.length, lastBottom: Math.max(0, ...rows.map((x) => x.bottom)), firstLeft: Math.min(...rows.map((x) => x.left)) };
+    });
+    check('the lobby fits the frame: every team row on screen, beside the room, not over it', lobbyBox.rows > 0 && lobbyBox.lastBottom <= lobbyBox.h && lobbyBox.firstLeft >= lobbyBox.col.right, JSON.stringify({ rows: lobbyBox.rows, lastBottom: Math.round(lobbyBox.lastBottom), height: lobbyBox.h, rowsLeft: Math.round(lobbyBox.firstLeft), columnRight: Math.round(lobbyBox.col.right) }));
 
     const C = await openPortal('C', `roomCode=${inviteCode}`);
     await waitState(C.frame, ['lobby', 'preround', 'live'], 30000);
@@ -383,7 +457,7 @@ try {
     check('an invite link joins the friend\'s room with no click', cRoom === inviteCode, `${cRoom} / ${inviteCode}`);
     const humans = rooms.get(inviteCode)?.players ? [...rooms.get(inviteCode).players.values()].filter((p) => !p.isBot).length : -1;
     check('the room now holds both players', humans === 2, String(humans));
-    await shot(C.page, '06-invited-into-lobby');
+    await shot(C.page, '06-lobby-invited');
     logB = await calls(B.frame);
     checkLog('instant lobby', logB);
     checkLog('invited player', await calls(C.frame));
@@ -412,7 +486,7 @@ try {
   check('no page errors in the frame or the page', ownErrors.length === 0, ownErrors.slice(0, 4).join(' || '));
   report.results = results;
   report.errors = errors;
-  writeFileSync(resolve(SHOTS, REAL_SDK ? 'qa-report-real-sdk.json' : 'qa-report.json'), JSON.stringify(report, null, 2));
+  writeFileSync(resolve(SHOTS, flag('timing') ? `qa-timing-${arg('tag', 'run')}.json` : REAL_SDK ? 'qa-report-real-sdk.json' : 'qa-report.json'), JSON.stringify(report, null, 2));
   await browser.close();
   await server.close();
   pageServer.close();

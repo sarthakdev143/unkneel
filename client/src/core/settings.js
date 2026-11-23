@@ -206,6 +206,13 @@ export function createSettings({ storage = null, events = null, params = null, r
   }
 
   return {
+    /**
+     * A session-only value, as a URL override is (never saved; an explicit set() of the key ends it).
+     * Taken before boot, so it is announced to nobody (a portal's starting preset, 9.14).
+     */
+    override(key, value) {
+      if (Object.prototype.hasOwnProperty.call(SCHEMA, key)) overrides[key] = SCHEMA[key].clean(value);
+    },
     defaults: /** @type {Settings} */ (defaults),
     get,
     getAll,

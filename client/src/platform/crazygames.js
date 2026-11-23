@@ -163,14 +163,18 @@ export function wireCrazyGames(ctx, portal) {
     portal.roomJoined(room.code, roomJoinable(room, { guided: !!match?.guided, finished: !!match && ctx.game?.getPhase?.() === PHASE.POST }));
   }
 
-  /** The room an invite names, or a new private room, entered from Home once connected. */
+  /**
+   * From Home once connected: the room an invite names, a new private room (instant multiplayer), or
+   * a Quick Play (a plain launch: CrazyGames times load to play, so no click on PLAY is waited for).
+   */
   function enter() {
     if (!entry || disposed || ctx.app?.getState?.() !== 'menu' || ctx.net?.getStatus?.() !== 'open') return;
-    const { code } = entry;
+    const { code, quick } = entry;
     entry = null;
     // The name Home's chip shows (the shell's callsign.js), saved; never a dialog.
     const name = ctx.shell?.claimCallsign?.() || sanitizeName(ctx.settings.get('callsign') || '') || 'Operator';
     if (code) events.emit(EV.UI_JOIN_ROOM, { name, code });
+    else if (quick) events.emit(EV.UI_QUICK_PLAY, { name });
     else events.emit(EV.UI_CREATE_ROOM, { name, settings: { isPublic: false } });
   }
 
@@ -201,8 +205,9 @@ export function wireCrazyGames(ctx, portal) {
     if (disposed) return;
     const invited = portal.inviteRoomFromUrl();
     if (invited) invite(invited);
-    else if (portal.instantMultiplayer()) {
-      entry = { code: null };
+    else {
+      // Once per page: Home after the match stays Home.
+      entry = portal.instantMultiplayer() ? { code: null } : { code: null, quick: true };
       enter();
     }
   });

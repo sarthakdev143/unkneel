@@ -188,6 +188,11 @@ export function createApp(options = {}) {
   const portalEnv = { ...env };
   const portal = createPortal(params, portalEnv);
   ctx.portal = portal;
+  // CrazyGames times load to play (9.14): a player who never chose a preset starts on low, Ultra on auto.
+  if (portal.name === 'crazygames' && !params.quality) {
+    const chosen = ctx.settings.get('quality');
+    if (chosen === 'auto' || chosen === 'ultra') ctx.settings.override('quality', chosen === 'auto' ? 'low' : 'auto');
+  }
   portalEnv.onAdRequest = () => {
     if (adRequested) return;
     adRequested = true;
@@ -326,7 +331,8 @@ export function createApp(options = {}) {
 
   // ---------------------------------------------------------- world load ---
   function startBackdrop() {
-    if (params.autoplay || params.offline) return; // a match load follows at once
+    // A match load follows at once (CrazyGames goes straight into Quick Play: its map is the first built).
+    if (params.autoplay || params.offline || portal.name === 'crazygames') return;
     const id = params.map && maps.isMapAvailable(params.map) ? params.map : maps.selectableMaps()[0]?.id;
     if (!id) return;
     maps

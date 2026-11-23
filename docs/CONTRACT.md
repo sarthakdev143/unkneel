@@ -4687,7 +4687,9 @@ reset()                    // every key back to its default EXCEPT callsign and 
 ```
 
 Storage key `unkneel.settings.v1` (`SETTINGS_KEY`); when it is empty, the settings saved under the former name (`LEGACY_SETTINGS_KEY = 'breachline.settings.v1'`) are read once and written to the new key at once. `loadout` is always stored sanitised; `callsign` is stored
-through `sanitizeName` ('' if invalid). URL params `quality` and `mute` override without persisting.
+through `sanitizeName` ('' if invalid). URL params `quality` and `mute` override without persisting;
+`override(key, value)` sets such a session-only value from code before boot (announced to nobody; an explicit
+set() of the key ends it, as it ends a URL override): a CrazyGames page's starting preset (9.14).
 Touch and gamepad sensitivity, touch-button opacity and size are validated and persisted like the
 other settings. So is the HUD size (`hudSize`: `'small' | 'medium' | 'large'`, default `'medium'`;
 `shared/hudSize.js` `HUD_SIZES`, and `HUD_SIZE_SCALE` 0.85 / 1 / 1.2 for the HUD's `--hud-size`, 9.13);
@@ -6243,6 +6245,12 @@ on a CrazyGames page only and calls `ctx.portal.install(mod, ctx)`, so no other 
   join dialog: the app leaves `ctx.params.room` unset for a CrazyGames invite, so Home never opens the
   prompt for it; a refused join is the usual `NET_ERROR` notice on Home). `game.isInstantMultiplayer` with no invite emits `UI_CREATE_ROOM` with
   `{isPublic: false}` the same way: a private room with default settings, joinable at once.
+- **Straight into play.** A plain launch (no invite, not instant multiplayer) emits `UI_QUICK_PLAY`
+  `{name}` (PLAY's pool, Team Deathmatch) the same way, once per page: Home after the match stays
+  Home. No menu backdrop world is built (`startBackdrop`: the match's map is the first built), and a
+  player who never chose a preset starts the session on `low` (`settings.override`), one who chose
+  Ultra on `auto`; a chosen low, medium or high is kept (CrazyGames times load to the first
+  `gameplayStart`).
 - **Username.** A signed-in CrazyGames user (`user.getUser()`, and `addAuthListener` later) plays under
   that username (`sanitizeName`, so cut to `NAME_MAX`), saved as the callsign before any room request.
 - **Settings.** `game.settings` and `addSettingsChangeListener`: `muteAudio` mutes through
