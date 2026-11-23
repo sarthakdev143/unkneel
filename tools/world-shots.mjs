@@ -54,6 +54,14 @@ async function shoot() {
           return null;
         }
       });
+      // The world meshes' hash (environment.hash): a build from the assets and one by code compare.
+      const hash = await page.evaluate(async () => {
+        try {
+          return await window.__bl.exec('environment.hash');
+        } catch {
+          return 'n/a';
+        }
+      });
       for (let i = 0; i < shots.length; i++) {
         const { pos, look } = shots[i];
         const dx = look[0] - pos[0];
@@ -66,7 +74,7 @@ async function shoot() {
         await sleep(6000);
         await page.screenshot({ path: join(OUT, `${map}-${i}.png`) });
       }
-      console.log(`${map}: ${shots.length} shots${stats ? `, build ${stats.buildMs} ms${stats.asset ? ` (asset ${stats.asset})` : ''}` : ''}${errors.length ? `, page errors: ${errors.join(' | ')}` : ''}`);
+      console.log(`${map}: world hash ${hash}, ${shots.length} shots${stats ? `, build ${stats.buildMs} ms${stats.asset ? ` (asset ${stats.asset})` : ''}` : ''}${errors.length ? `, page errors: ${errors.join(' | ')}` : ''}`);
       await page.close();
     }
   } finally {

@@ -526,20 +526,8 @@ export function createEnvironment(options = {}) {
         }
       }
       ctx?.debug?.registerCommand?.('environment.stats', () => lastBuild);
-      // FNV-1a over every world mesh's attributes and index, in order: the same world, built from the
-      // assets or by code (?worldbake=0), hashes the same (the screenshot check prints it).
-      ctx?.debug?.registerCommand?.('environment.hash', () => {
-        let h = 0x811c9dc5;
-        for (const o of env.current?.group.children || []) {
-          if (!o.name.startsWith('world:')) continue;
-          const g = /** @type {any} */ (o).geometry;
-          for (const a of [...Object.keys(g.attributes).sort().map((k) => g.attributes[k]), g.index]) {
-            const b = new Uint8Array(a.array.buffer, a.array.byteOffset, a.array.byteLength);
-            for (let i = 0; i < b.length; i++) h = Math.imul(h ^ b[i], 0x01000193);
-          }
-        }
-        return (h >>> 0).toString(16);
-      });
+      // The world meshes' hash (assetCodec.js): from the assets or by code (?worldbake=0), the same.
+      ctx?.debug?.registerCommand?.('environment.hash', () => codec().then((c) => c.worldHash(env.current?.group)));
       ctx?.debug?.registerCommand?.('environment.fit', () => registry.fitReport().filter((f) => !f.ok));
       ctx?.debug?.registerCommand?.('environment.props', () => PROP_IDS.map((id) => `${id}:${registry.source(id)}`));
     },

@@ -253,3 +253,21 @@ export async function loadWorldAsset(mapDef, rays, deps = {}) {
     return null;
   }
 }
+
+/**
+ * FNV-1a over every world mesh's attributes and index, in order (the dev command environment.hash):
+ * the same world, built from the assets or by code (?worldbake=0), hashes the same.
+ * @param {any} group a MapHandle's group
+ */
+export function worldHash(group) {
+  let h = 0x811c9dc5;
+  for (const o of group?.children || []) {
+    if (!o.name.startsWith('world:')) continue;
+    const g = o.geometry;
+    for (const a of [...Object.keys(g.attributes).sort().map((k) => g.attributes[k]), g.index]) {
+      const b = new Uint8Array(a.array.buffer, a.array.byteOffset, a.array.byteLength);
+      for (let i = 0; i < b.length; i++) h = Math.imul(h ^ b[i], 0x01000193);
+    }
+  }
+  return (h >>> 0).toString(16);
+}
