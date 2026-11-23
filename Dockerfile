@@ -15,6 +15,7 @@ RUN npm ci --no-audit --no-fund
 COPY vite.config.js ./
 COPY tools/music.mjs ./tools/music.mjs
 COPY tools/brandSlots.mjs ./tools/brandSlots.mjs
+COPY tools/worldAssets.mjs ./tools/worldAssets.mjs
 COPY shared ./shared
 COPY client ./client
 # vite.config.js loads server/precompress.js (and, through it, server/static.js)

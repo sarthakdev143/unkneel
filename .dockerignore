@@ -18,6 +18,8 @@ tools
 !tools/music.mjs
 # ...and the identity slots plugin (the boot mark and the favicon from client/public/brand/).
 !tools/brandSlots.mjs
+# ...and the world assets' builder (CONTRACT 9.7: each map's mesh and light, made at build time).
+!tools/worldAssets.mjs
 README.md
 *.log
 *.md
