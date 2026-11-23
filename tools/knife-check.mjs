@@ -499,7 +499,8 @@ async function training() {
       await fn();
       marks.push({ name, from, to: Date.now() });
     };
-    await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 85, everyNthFrame: 1, maxWidth: VIEW.width, maxHeight: VIEW.height });
+    // Styles: eight clips' frames are held in memory, each scaled to 960x540 in the four-up anyway.
+    await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 85, everyNthFrame: 1, maxWidth: styles ? 960 : VIEW.width, maxHeight: styles ? 540 : VIEW.height });
     const PLAN = styles
       ? [
           { id: 'new', name: 'New', set: 'new', phases: ['single', 'held', 'right'] },
