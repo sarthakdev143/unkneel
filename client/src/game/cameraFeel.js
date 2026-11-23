@@ -241,13 +241,16 @@ const DEG = Math.PI / 180;
  * a jump of the camera's speed), only a slight turn of the head that follows the blade's arc, as a
  * curve over the swing's own time: up from nothing as the cut begins, the most just after the
  * contact, back to nothing before the next held swing begins; every change on a smootherstep (no
- * jump in its speed or acceleration). Seconds into the swing: [rise from, peak, gone by].
+ * jump in its speed or acceleration). Seconds into the swing: [rise from, peak, gone by]. The
+ * slash's follows its own timing (2026-11-24: its strike at 0.2 s); the stab's and V's keep theirs.
  */
 export const KNIFE_ARC_CURVE = Object.freeze([SLASH_TIMING.strikeDelay - 0.08, SLASH_TIMING.strikeDelay + 0.05, SLASH_TIMING.cooldown - 0.02]);
+/** The stab's and V's (unchanged since 2026-11-23). */
+export const KNIFE_ARC_CURVE_OTHER = Object.freeze([0.02, 0.15, 0.48]);
 const smootherUnit = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * u * (u * (u * 6 - 15) + 10));
 /** The share of its peak the arc's turn has at `t` seconds into the swing (0..1). */
-export function knifeArcEnvelope(t) {
-  const [a, b, c] = KNIFE_ARC_CURVE;
+export function knifeArcEnvelope(t, curve = KNIFE_ARC_CURVE) {
+  const [a, b, c] = curve;
   if (t <= a || t >= c) return 0;
   return t < b ? smootherUnit((t - a) / (b - a)) : 1 - smootherUnit((t - b) / (c - b));
 }
@@ -293,6 +296,8 @@ export function createCameraFeel() {
   let fovKick = 0;
   /** The New knife's arc (knifeArcEnvelope): seconds into it (-1: none), its peak roll and yaw (rad), and what a cut-short one still showed. */
   let arcT = -1;
+  /** The curve of the arc under way (KNIFE_ARC_CURVE for a slash, else KNIFE_ARC_CURVE_OTHER). */
+  let arcCurve = KNIFE_ARC_CURVE_OTHER;
   let arcRoll = 0;
   let arcYaw = 0;
   let arcFromRoll = 0;
@@ -396,12 +401,13 @@ export function createCameraFeel() {
      * (knifeArcEnvelope). No pitch, never a punch. A turn still showing hands over smoothly.
      * @param {number} rollDeg @param {number} yawDeg
      */
-    arc(rollDeg, yawDeg) {
-      const e = arcT >= 0 ? knifeArcEnvelope(arcT) : 0;
+    arc(rollDeg, yawDeg, slash = false) {
+      const e = arcT >= 0 ? knifeArcEnvelope(arcT, arcCurve) : 0;
       const from = arcT >= 0 ? 1 - smootherUnit(arcT / ARC_HANDOVER) : 0;
       arcFromRoll = arcRoll * e + arcFromRoll * from;
       arcFromYaw = arcYaw * e + arcFromYaw * from;
       arcT = 0;
+      arcCurve = slash ? KNIFE_ARC_CURVE : KNIFE_ARC_CURVE_OTHER;
       arcRoll = rollDeg * DEG;
       arcYaw = yawDeg * DEG;
     },
@@ -483,11 +489,11 @@ export function createCameraFeel() {
       let knifeYaw = 0;
       if (arcT >= 0) {
         arcT += dt;
-        const e = knifeArcEnvelope(arcT);
+        const e = knifeArcEnvelope(arcT, arcCurve);
         const from = 1 - smootherUnit(arcT / ARC_HANDOVER);
         knifeRoll = arcRoll * e + arcFromRoll * from;
         knifeYaw = arcYaw * e + arcFromYaw * from;
-        if (arcT >= KNIFE_ARC_CURVE[2] && arcT >= ARC_HANDOVER) arcT = -1;
+        if (arcT >= arcCurve[2] && arcT >= ARC_HANDOVER) arcT = -1;
       }
 
       out.right = sway * BOB_SIDE * bob + clamp(flinchSide.x, -FLINCH_JOLT_MAX, FLINCH_JOLT_MAX) + shakeOut.x * shakeScale + fireX;

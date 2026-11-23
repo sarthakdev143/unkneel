@@ -4115,8 +4115,9 @@ yawDeg)`, `knifeArcCamera`): 0.35° of roll and 0.08° of yaw (a hair of yaw wit
 brief of 2026-11-23 named roll; well inside the aim rule's yaw bound) the way the blade crosses the view for a
 slash or V with the knife in the hands (the chain's side, below), 0.15° of roll for the overhand stab,
 no pitch ever; over the swing's own time on smootherstep curves (`knifeArcEnvelope`,
-`KNIFE_ARC_CURVE`, from the slash's timing: up from nothing as its drive begins, 0.12 s, the most
-at 0.25 s, just after the contact, gone by 0.58 s, before the next held slash), a turn still showing handed over to the next one smoothly over
+`KNIFE_ARC_CURVE` for the slash, from its timing: up from nothing as its drive begins, 0.12 s, the
+most at 0.25 s, just after the contact, gone by 0.58 s, before the next held slash;
+`KNIFE_ARC_CURVE_OTHER` for the stab and V, as before: from 0.02 s, the most at 0.15 s, gone by 0.48 s), a turn still showing handed over to the next one smoothly over
 0.12 s. A strike and the server's answer move nothing; the strike's own guess (below) still feeds the
 viewmodel's hit-stop and the sound. V from a gun (the left hand's quick melee) is a swing of the knife
 too: under New it gets this turn with its arc (left to right) and the eased hit-stop (9.8), never a
@@ -5631,7 +5632,8 @@ light, casings). All three return `false` / `null` while the viewmodel is hidden
     spline at rest at both ends (`slashTrack`): the **load** to the wind-back by `SLASH_COCK` (0.12 s,
     the cock the player sees) and a **hang** to `SLASH_HANG` (0.14 s); the **drive** through the
     contact on the strike at full speed to the end of the follow-through by `SLASH_STOP` (0.28 s: the
-    cut spans 4 frames at 30 fps, under a third of the screen's width a frame); the **recovery**
+    cut spans at least 5 frames at 30 fps, the point's biggest jump 34% of the screen's width a
+    frame, under the approved stab's 36% and the test's bound of 37.5%); the **recovery**
     through the wrist's turn and the `swingTime` key (0.48 s) to the finish (or the hold) by the end
     of the tail. Held FIRE repeats every 0.6 s (`cooldown`), a deliberate rhythm. V with the knife in
     the hands runs the slash on its own 0.14 s clock: its hurry goes into the load and hang (`V_KNOTS`:

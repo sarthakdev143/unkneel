@@ -39,7 +39,7 @@ import { createViewmodel } from '../client/src/view/index.js';
 import { readFileSync } from 'node:fs';
 import { ARC_FOREHAND, ARC_BACKHAND, ARC_STAB, evalArc, arcTrackTime, ARC_TAIL, ARC_WAIT } from '../client/src/view/knifeArc.js';
 import { CHAIN_WINDOW } from '../client/src/game/knifeChain.js';
-import { knifeArcEnvelope, KNIFE_ARC_CURVE } from '../client/src/game/cameraFeel.js';
+import { knifeArcEnvelope, KNIFE_ARC_CURVE, KNIFE_ARC_CURVE_OTHER } from '../client/src/game/cameraFeel.js';
 import { createSoftStop, softStopSeconds, SOFT_STOP } from '../client/src/view/hitStop.js';
 import { KNIFE_TIP, knifePose, knifeElbow } from '../client/src/view/actions.js';
 import { HIP_FOV, KNIFE_TUNE } from '../client/src/view/tuning.js';
@@ -155,6 +155,9 @@ test('the camera: a hit adds nothing to it, nothing pitches, and its turn with t
   assert.equal(knifeArcEnvelope(0), 0);
   assert.equal(knifeArcEnvelope(KNIFE_ARC_CURVE[1]), 1);
   assert.ok(KNIFE_ARC_CURVE[1] > SL.strikeDelay && KNIFE_ARC_CURVE[2] <= SL.cooldown, 'the most after the contact, gone before the next slash');
+  // The stab's and V's keep the curve they had (the slash's moved with its timing, 2026-11-24).
+  assert.deepEqual([...KNIFE_ARC_CURVE_OTHER], [0.02, 0.15, 0.48]);
+  assert.equal(knifeArcEnvelope(0.15, KNIFE_ARC_CURVE_OTHER), 1);
 });
 
 test('the hit-stop eases: the swing\'s clock slows through the contact and speeds up again without a step; the Old one stops and snaps', { skip }, () => {
@@ -356,5 +359,16 @@ test('the New knife coming late takes over on a swing\'s first frame or at the h
     const m = knifeMetrics(tr, first.t - 0.05, seconds);
     assert.ok(m.tip.dv <= DV_MAX && m.tip.jmax <= JERK_MAX, `${script}, in at ${newAt} s: the hand-over steps (dv ${m.tip.dv.toFixed(2)}, jerk ${Math.round(m.tip.jmax)})`);
     assert.ok(tr.frames.at(-1).old === false, 'and stays New');
+  }
+});
+
+test('the head\'s turn follows each attack\'s own contact: the slash\'s peaks at 0.25 s (its strike at 0.2), the stab\'s as approved at 0.15 s', { skip }, () => {
+  for (const [name, peak] of [['one slash, a hit', KNIFE_ARC_CURVE[1]], ['right click: the stab, a hit', KNIFE_ARC_CURVE_OTHER[1]]]) {
+    const tr = traces[KNIFE_NEW].get(name);
+    const start = tr.events.find((e) => e.type === 'start').t;
+    const swing = tr.frames.filter((f) => f.t >= start && f.t < start + 0.6);
+    const top = swing.reduce((a, f) => (Math.abs(f.cam.roll) > Math.abs(a.cam.roll) ? f : a));
+    assert.ok(Math.abs(top.cam.roll) > 0.05, `${name}: the head turns (${top.cam.roll.toFixed(3)}°)`);
+    assert.ok(Math.abs(top.t - start - peak) < 0.02, `${name}: the turn peaks ${(top.t - start).toFixed(3)} s in, not ${peak}`);
   }
 });

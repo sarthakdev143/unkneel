@@ -171,7 +171,7 @@ export function createMeleeFeel(g) {
       // The New knife: the head turns a little with the blade's arc, from the swing's start.
       if (!knifeOld() && firstPerson()) {
         const [roll, yaw] = knifeArcCamera(state.meleeKind, state.slot === KNIFE_SLOT, chain.side);
-        g.rig.feel.arc(roll, yaw);
+        g.rig.feel.arc(roll, yaw, state.meleeKind === MELEE_KIND.SLASH);
       }
     },
     /** The side of the running (or last) swing: KNIFE_FOREHAND or KNIFE_BACKHAND (knifeChain.js). */
