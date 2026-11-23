@@ -191,9 +191,28 @@ export function createViewmodel() {
   let turnV = 0;
   let turnA = 0;
   let turnAt = GRIP_TURN_TIME;
+  /** Whether the last frame's knife was stabbing (latchStab on a stab's first frame). */
+  let lastStabbing = false;
+  /** The turn when the running stab began (a turned style's stab turns the grip from it: stabGripTurn), and whether the last frame drew a stab. */
+  let stabTurn0 = 0;
+  let lastStab = false;
   function turnGrip(dt) {
     const N = newKnife();
     const st = N && !S.oldKnife ? N.styleTracks(S.slashStyle) : null;
+    const attacking = S.act === ACT.MELEE;
+    const stabbing = attacking && S.meleeKind === MELEE_KIND.STAB;
+    if (stabbing && !lastStab) stabTurn0 = S.gripTurn < -Math.PI ? S.gripTurn + 2 * Math.PI : S.gripTurn;
+    lastStab = stabbing;
+    // A turned style's stab turns the grip on its own clock (the knife drawn as it really is: knifeArc stabFlip).
+    const driven = st && st.turn ? N.stabGripTurn(S, attacking, S.act === ACT.IDLE, stabTurn0) : null;
+    if (driven !== null) {
+      S.gripTurn = driven;
+      // The quintic at rest where the stab leaves the turn (forward through it and its tail, the style's after its way home).
+      turnTo = turnFrom = stabbing || S.arcRestT < N.STAB_TAIL ? 0 : st.turn;
+      turnV = turnA = 0;
+      turnAt = GRIP_TURN_TIME;
+      return;
+    }
     // The stab and its tail in the forward grip; the way back to the style's hold turns it out again.
     const stab = S.meleeKind === MELEE_KIND.STAB && (S.act === ACT.MELEE || (S.act === ACT.IDLE && S.arcRestT >= 0 && S.arcRestKind === MELEE_KIND.STAB && S.arcRestT < N.STAB_TAIL));
     // The draw brings the knife up already turning into the style's grip (under the frame, mostly).
@@ -716,6 +735,10 @@ export function createViewmodel() {
       const N = newKnife();
       S.fromFinish = !!N && !S.oldKnife && S.meleeKind !== MELEE_KIND.STAB && S.side !== 1 && N.startsFromFinish(S.slashStyle, S.arcRestT, S.arcRestKind, S.arcRestSide);
     } else if (S.knife && S.act !== ACT.MELEE && S.arcRestT < 0) S.fromFinish = false;
+    // A turned style's stab comes round from where the knife was (knifeArc latchStab): latched on its first frame.
+    const stabbing = S.knife && S.act === ACT.MELEE && S.meleeKind === MELEE_KIND.STAB;
+    if (stabbing && !lastStabbing && newKnife() && !S.oldKnife) newKnife().latchStab(S);
+    lastStabbing = stabbing;
     if (S.fromFinish && S.act === ACT.MELEE) S.side = 1;
     if (S.knife) turnGrip(dt);
     const dtView = holdSwing(dt);

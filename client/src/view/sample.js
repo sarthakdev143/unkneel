@@ -77,6 +77,8 @@ export function createSample() {
     fromFinish: false,
     /** View only (index.js): how far the knife is turned in the fist about its own X (radians; a reverse grip's: Training's B Reverse), 0 the forward grip. */
     gripTurn: 0,
+    /** View only (knifeArc.js latchStab): a turned style's knife as it really was when its stab began, {p, q} camera space; null: its hold. */
+    stabFrom: null,
     /**
      * View only (index.js): a count of the rig's frames. A dropped magazine or speed loader latches
      * where it was let go on one frame and keeps it only while the next frame follows straight on.

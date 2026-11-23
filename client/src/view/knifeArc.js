@@ -407,6 +407,14 @@ function unturn(row, turn) {
 }
 /** The knife's own hold, as a row: where a stab ends and, for a style with a hold of its own, where its way back starts. */
 const HOLD_ROW = [...HOLD_P, ...HOLD_B, ...HOLD_E];
+/** Half way between two rows, the blade swayed across the view as stabFlip sways it (FLIP_SWAY). */
+function swayedMid(a, b) {
+  const m = a.map((v, i) => (v + b[i]) / 2);
+  m[3] += FLIP_SWAY.x / 4;
+  m[4] += FLIP_SWAY.y / 4;
+  m[5] += FLIP_SWAY.z / 4;
+  return m;
+}
 /** A Training slash style's tracks (null: the New knife's own), compiled from its data the first time. */
 export function styleTracks(id) {
   const key = id ? slashStyleData(id) : null;
@@ -416,6 +424,7 @@ export function styleTracks(id) {
   if (!st) {
     const turn = d.turn || 0;
     const row = (r) => (turn ? unturn(r, turn) : r);
+    const holdReal = d.hold;
     d = { ...d, hold: row(d.hold), finish: row(d.finish), forehand: d.forehand.map(row), backhand: d.backhand.map(row), homeSettle: d.homeSettle ? row(d.homeSettle) : null };
     const hold = d.hold;
     st = {
@@ -427,9 +436,14 @@ export function styleTracks(id) {
       trail: d.trail,
       /** The knife's turn in the fist (radians about its own X; a reverse grip's), 0 the forward grip. */
       turn,
-      /** A style with a hold of its own goes back to it after a stab (which ends in the knife's hold). */
-      // (half way, the hand already turned the style's way round at the knife's hold, so the forearm keeps clear of the eye)
-      stabHome: turn ? compileArc([[0, ...HOLD_ROW], [ARC_HOME / 2, ...HOLD_P, ...hold.slice(3)], [ARC_HOME, ...hold]], true) : null,
+      /** A turned style's hold, the knife as it really is (its stab starts from it: stabFlip). */
+      holdReal: turn ? evalArc(compileArc([[0, ...holdReal], [1, ...holdReal]], true), 0, { p: new THREE.Vector3(), q: new THREE.Quaternion() }) : null,
+      /**
+       * A turned style goes back to its hold after a stab (which ends in the knife's hold): the knife as
+       * it really is, the point swinging forward (away from the eye) and down, while the grip turns
+       * back in the fist on the same clock (stabGripTurn); the hand takes up the difference.
+       */
+      stabHome: turn ? compileArc([[0, ...HOLD_ROW], [ARC_HOME / 2, ...swayedMid(HOLD_ROW, holdReal)], [ARC_HOME, ...holdReal]], true) : null,
     };
     styleCache.set(key, st);
   }
@@ -457,6 +471,8 @@ export function styleTrail(id) {
  */
 export function arcHeld(S, attacking, idle, out) {
   if (attacking) {
+    const st = S.meleeKind === MELEE_KIND.STAB ? styleTracks(S.slashStyle) : null;
+    if (st?.turn && S.meleeT < STAB_FLIP) return stabFlip(st, S, out);
     evalArc(arcTrack(S.meleeKind, S.side, S.slashStyle), arcTrackTime(S.meleeKind, S.meleeT), out);
     return true;
   }
@@ -468,13 +484,103 @@ export function arcHeld(S, attacking, idle, out) {
     const swingEnd = stab ? ST.swingTime : SL.swingTime;
     const tail = track.end - swingEnd;
     const st = styleTracks(S.slashStyle);
-    if (stab && r >= tail && st?.stabHome) evalArc(st.stabHome, r - tail, out);
+    if (stab && r >= tail && st?.stabHome) {
+      // The knife as it really is; the hand is it turned back by the grip's turn.
+      evalArc(st.stabHome, r - tail, out);
+      out.q.multiply(_flipQ.setFromAxisAngle(AXIS_X, -S.gripTurn));
+    }
     else if (r < tail || stab || S.arcRestSide === 1) evalArc(track, swingEnd + r, out);
     else evalArc(styleTracks(S.slashStyle)?.home || ARC_HOME_TRACK, r - tail - ARC_WAIT, out);
     return true;
   }
   frameCopy(out, styleTracks(S.slashStyle)?.hold || ARC_HOLD);
   return true;
+}
+
+/** Seconds of a turned style's stab (sim clock) over which its knife comes from where it was into the stab's own motion: the wind-up and the hang, done before the drive. */
+export const STAB_FLIP = 0.2;
+/**
+ * Which way, and how far, a turned style's blade sways across the view as it comes round into the stab
+ * (and back: stabHome): to the right, so it never points straight at the far side and the point comes
+ * back up short of the lens (1 m/s at most toward it).
+ */
+const FLIP_SWAY = new THREE.Vector3(2, 0, 0);
+const AXIS_X = new THREE.Vector3(1, 0, 0);
+const _flipQ = new THREE.Quaternion();
+const _f1 = { p: new THREE.Vector3(), q: new THREE.Quaternion() };
+const _fb = new THREE.Vector3();
+const _fe = new THREE.Vector3();
+const _hb = new THREE.Vector3();
+const _he = new THREE.Vector3();
+const _rb = new THREE.Vector3();
+const _re = new THREE.Vector3();
+/** The quintic ease 0..1 (at rest at both ends). */
+const ease5 = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * u * (10 + u * (-15 + 6 * u)));
+/** A frame's blade (its -Z) and where its edge faces (its -Y). */
+function bladeEdge(f, b, e) {
+  b.set(0, 0, -1).applyQuaternion(f.q);
+  e.set(0, -1, 0).applyQuaternion(f.q);
+}
+/**
+ * A turned style's stab, its first STAB_FLIP seconds: the knife as it really is goes from the style's
+ * hold into the stab's own motion (its grip, blade and edge are the stab's plus what is left of the
+ * difference at its start, which eases out on a quintic: the blade swings forward, away from the eye,
+ * and up), done by the hang; from there it is the stab, frame for frame. The grip turns forward in
+ * the fist on the same clock (stabGripTurn), so the hand is the knife turned back by it.
+ */
+function stabFlip(st, S, out) {
+  const w = 1 - ease5(S.meleeT / STAB_FLIP);
+  // From where the knife was when the stab began (latchStab), else the style's hold.
+  const from = S.stabFrom || st.holdReal;
+  evalArc(ARC_STAB, S.meleeT, _f1);
+  bladeEdge(_f1, _fb, _fe);
+  bladeEdge(ARC_HOLD, _hb, _he);
+  bladeEdge(from, _rb, _re);
+  out.p.copy(_f1.p).addScaledVector(from.p, w).addScaledVector(ARC_HOLD.p, -w);
+  _fb.addScaledVector(_rb, w).addScaledVector(_hb, -w);
+  // Swayed across the view on the way (not straight at the far side), so the point comes back up short of the lens.
+  _fb.addScaledVector(FLIP_SWAY, w * (1 - w)).normalize();
+  _fe.addScaledVector(_re, w).addScaledVector(_he, -w);
+  _fe.addScaledVector(_fb, -_fe.dot(_fb)).normalize();
+  // Model axes: +Z = -blade, +Y = the spine (-edge), +X = Y x Z.
+  _fb.negate();
+  _fe.negate();
+  _x.crossVectors(_fe, _fb);
+  _m.makeBasis(_x, _fe, _fb);
+  out.q.setFromRotationMatrix(_m).multiply(_flipQ.setFromAxisAngle(AXIS_X, -S.gripTurn));
+  return true;
+}
+/**
+ * On a stab's first frame (S still holding the last frame's rest clock and grip turn): where a turned
+ * style's knife really was (S.stabFrom), its rest or its hold, which stabFlip comes round from.
+ */
+export function latchStab(S) {
+  const st = styleTracks(S.slashStyle);
+  if (!st?.turn) {
+    S.stabFrom = null;
+    return;
+  }
+  const f = S.stabFrom || { p: new THREE.Vector3(), q: new THREE.Quaternion() };
+  S.stabFrom = null;
+  arcHeld(S, false, true, f);
+  f.q.multiply(_flipQ.setFromAxisAngle(AXIS_X, S.gripTurn));
+  S.stabFrom = f;
+}
+/**
+ * A turned style's grip turn while its stab runs (S.gripTurn, radians), null: not the stab's to say.
+ * From `turn0` (the turn at the stab's start) to the forward grip over STAB_FLIP on the stab's own
+ * clock, forward through its tail, then back to the style's turn over its way home (stabHome).
+ */
+export function stabGripTurn(S, attacking, idle, turn0) {
+  if (S.meleeKind !== MELEE_KIND.STAB) return null;
+  const st = styleTracks(S.slashStyle);
+  if (!st?.turn) return null;
+  if (attacking) return S.meleeT < STAB_FLIP ? turn0 * (1 - ease5(S.meleeT / STAB_FLIP)) : 0;
+  if (!idle || !(S.arcRestT >= 0)) return null;
+  const r = S.arcRestT - STAB_TAIL;
+  if (r < 0) return 0;
+  const T = st.turn < -Math.PI ? st.turn + 2 * Math.PI : st.turn;
+  return r < ARC_HOME ? T * ease5(r / ARC_HOME) : null;
 }
 
 /**

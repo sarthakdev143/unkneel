@@ -37,7 +37,7 @@ import { traceKnife, knifeMetrics, cameraOnHit } from '../client/src/view/dev/kn
 import { knifeStyle, KNIFE_NEW, KNIFE_OLD, newKnife, setNewKnife } from '../client/src/core/knifeStyle.js';
 import { createViewmodel } from '../client/src/view/index.js';
 import { readFileSync } from 'node:fs';
-import { ARC_FOREHAND, ARC_BACKHAND, ARC_STAB, evalArc, arcTrackTime, ARC_TAIL, ARC_WAIT, styleTracks } from '../client/src/view/knifeArc.js';
+import { ARC_FOREHAND, ARC_BACKHAND, ARC_STAB, evalArc, arcTrackTime, ARC_TAIL, ARC_WAIT, styleTracks, STAB_FLIP, stabGripTurn, STAB_TAIL, ARC_HOME } from '../client/src/view/knifeArc.js';
 import { CHAIN_WINDOW } from '../client/src/game/knifeChain.js';
 import { knifeArcEnvelope, KNIFE_ARC_CURVE } from '../client/src/game/cameraFeel.js';
 import { createSoftStop, softStopSeconds, SOFT_STOP } from '../client/src/view/hitStop.js';
@@ -461,6 +461,20 @@ test('every slash style keeps the knife in the frame and off the eye, the wrist 
     for (const kind of [MELEE_KIND.QUICK, MELEE_KIND.SLASH]) for (const side of [0, 1]) for (let t = 0; t <= meleeParams(kind).swingTime; t += 0.005) poses.push([`kind ${kind} side ${side} at ${t.toFixed(3)}`, { ...base, act: ACT.MELEE, meleeKind: kind, meleeT: t, side }]);
     for (const side of [0, 1]) for (let r = 0; r <= 0.8; r += 0.01) poses.push([`the rest of side ${side} at ${r.toFixed(2)}`, { ...base, act: ACT.IDLE, arcRestT: r, arcRestKind: MELEE_KIND.SLASH, arcRestSide: side }]);
     poses.push(['the hold', { ...base, act: ACT.IDLE }]);
+    if (turn) {
+      // The reverse grip's right click: the knife coming round into the stab, and back after it.
+      const turn0 = turn < -Math.PI ? turn + 2 * Math.PI : turn;
+      for (let t = 0; t <= STAB_FLIP; t += 0.005) {
+        const S = { ...base, act: ACT.MELEE, meleeKind: MELEE_KIND.STAB, meleeT: t, side: 0 };
+        S.gripTurn = stabGripTurn(S, true, false, turn0);
+        poses.push([`the stab coming round at ${t.toFixed(3)}`, S]);
+      }
+      for (let r = STAB_TAIL; r <= STAB_TAIL + ARC_HOME; r += 0.01) {
+        const S = { ...base, act: ACT.IDLE, meleeKind: MELEE_KIND.STAB, arcRestT: r, arcRestKind: MELEE_KIND.STAB, arcRestSide: 0 };
+        S.gripTurn = stabGripTurn(S, false, true, 0);
+        poses.push([`the way back from the stab at ${r.toFixed(2)}`, S]);
+      }
+    }
     for (const [what, S] of poses) {
       knifePose(S, knife, hand);
       const tip = tipOf(knife);
@@ -480,20 +494,24 @@ test('every slash style keeps the knife in the frame and off the eye, the wrist 
   }
 });
 
-test('the right click in B is the overhand stab of the knife: its grip turns forward before the hang, then every frame is the New one through the follow-through; the flips keep the point off the eye', { skip }, () => {
+test('the right click in B is the overhand stab of the knife, held to the same bounds: the knife comes round from the reverse grip by the hang (its point swinging forward, away from the eye), then every frame is the New one', { skip }, () => {
   const nw = styleTrace(KNIFE_NEW, 'knife_stab', 1.4, true);
   const b = styleTrace('B', 'knife_stab', 1.4, true);
-  const start = b.events.find((e) => e.type === 'start').t;
   let d = 0;
+  let n = 0;
   b.frames.forEach((f, i) => {
     const o = nw.frames[i];
-    if (f.tip && o.tip && f.t - start >= 0.17 && f.t - start <= ST.swingTime) for (let a = 0; a < 3; a++) d = Math.max(d, Math.abs(f.tip[a] - o.tip[a]), Math.abs(f.grip[a] - o.grip[a]));
+    if (!f.tip || !o.tip || f.act !== 5 || f.meleeT < STAB_FLIP || f.meleeT > ST.swingTime) return;
+    n++;
+    for (let a = 0; a < 3; a++) d = Math.max(d, Math.abs(f.tip[a] - o.tip[a]), Math.abs(f.grip[a] - o.grip[a]));
+    assert.equal(f.turn, 0, 'in the forward grip from the hang');
   });
-  assert.ok(d < 1e-9, `from the hang on, the stab of the knife (${d})`);
-  assert.ok(b.frames.filter((f) => f.t - start >= 0.17 && f.t - start <= ST.swingTime).every((f) => f.turn === 0), 'in the forward grip by the hang');
-  const near = Math.min(...b.frames.filter((f) => f.tip && f.t >= LEAD).map((f) => -f.tip[2]));
-  assert.ok(near >= 0.15, `the point ${(near * 100).toFixed(1)} cm from the eye at the nearest`);
-  assert.ok(knifeMetrics(b, LEAD - 0.05).forearmMin >= 0.3, 'the forearm off the eye');
+  assert.ok(n > 400 && d < 1e-9, `from the hang on, the stab of the knife (${d}, ${n} frames)`);
+  const m = knifeMetrics(b, LEAD - 0.05);
+  assert.ok(m.tip.jmax <= JERK_MAX, `jerk ${Math.round(m.tip.jmax)}`);
+  assert.ok(m.tip.dv <= DV_MAX && m.grip.dv <= DV_MAX, `the velocity jumps ${m.tip.dv.toFixed(2)} m/s`);
+  assert.ok(m.tip.toward <= LENS_MAX, `${m.tip.toward.toFixed(2)} m/s at the lens at ${m.tip.towardAt.toFixed(3)}`);
+  assert.ok(m.forearmMin >= 0.3, 'the forearm off the eye');
   assert.ok(Math.abs(styleTracks('B').turn) > 2.4, 'B turns the knife round in the fist (a reverse grip)');
   assert.equal(styleTracks('A').turn, 0);
   assert.equal(styleTracks('C').turn, 0);
@@ -535,7 +553,7 @@ test('A and C keep the knife\'s right click: their stab is the New one frame for
   }
 });
 
-test('every slash style: a stab begun while the knife goes home after a forehand keeps the bounds (B: its grip turns forward on the way, a flip in the fingers, the point kept off the eye)', { skip }, () => {
+test('every slash style: a stab begun while the knife goes home after a forehand keeps the bounds', { skip }, () => {
   for (const style of STYLES) {
     for (const at of [0.62, 0.78, 0.9, 1.02]) {
       const tr = styleTrace(style, 'knife_homestab', 2.0, false, { pressAt: at });
@@ -544,13 +562,7 @@ test('every slash style: a stab begun while the knife goes home after a forehand
       assert.ok(m.tip.jmax <= JERK_MAX, `${name}: jerk ${Math.round(m.tip.jmax)} at ${m.tip.jAt.toFixed(3)}`);
       assert.ok(m.tip.dv <= DV_MAX && m.grip.dv <= DV_MAX, `${name}: the velocity jumps ${m.tip.dv.toFixed(2)} m/s`);
       assert.ok(m.forearmMin >= 0.3, `${name}: the forearm ${(m.forearmMin * 100).toFixed(1)} cm from the eye`);
-      if (style !== 'B') assert.ok(m.tip.toward <= LENS_MAX, `${name}: ${m.tip.toward.toFixed(2)} m/s at the lens at ${m.tip.towardAt.toFixed(3)}`);
-      else {
-        // The flip (a 220-degree turn in the fingers in 0.16 s) swings the point round toward the lens: bounded, and never near the eye.
-        assert.ok(m.tip.toward <= 9, `${name}: the flip ${m.tip.toward.toFixed(2)} m/s at the lens`);
-        const near = Math.min(...tr.frames.filter((f) => f.tip && f.t >= LEAD).map((f) => -f.tip[2]));
-        assert.ok(near >= 0.15, `${name}: the point ${(near * 100).toFixed(1)} cm from the eye`);
-      }
+      assert.ok(m.tip.toward <= LENS_MAX, `${name}: ${m.tip.toward.toFixed(2)} m/s at the lens at ${m.tip.towardAt.toFixed(3)}`);
     }
   }
 });
