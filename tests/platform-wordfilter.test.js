@@ -26,9 +26,9 @@ test('case, stretched letters and digit spellings do not slip through', () => {
 test('the dirty list: obscenities and slurs are masked, with their usual endings and compounds', () => {
   const dirty = [
     'fuck', 'fucking', 'fucked', 'motherfucker', 'shit', 'shits', 'shitty', 'shithead', 'bullshit', 'dipshit', 'sh1t',
-    'asshole', 'a55', 'ass', 'arse', 'bitch', 'bitches', 'b1tch3s', 'bastard', 'cunt', 'cunts', 'twat', 'wank', 'wanker',
+    'shithole', 'shitbag', 'shitstain', 'asshole', 'a55', 'ass', 'arse', 'bitch', 'bitches', 'b1tch3s', 'bastard', 'cunt', 'cunts', 'twat', 'wank', 'wanker',
     'wanking', 'cock', 'cocksucker', 'dickhead', 'pussy', 'piss', 'pissed', 'cum', 'jizz', 'tits', 'titty', 'porn', 'whore',
-    'whores', 'slut', 'sluts', 'rape', 'rapist', 'nigger', 'niggers', 'nigga', 'niggas', 'faggot', 'fag', 'fags', 'spic',
+    'whores', 'whorehouse', 'slut', 'sluts', 'rape', 'rapist', 'nigger', 'niggers', 'nigga', 'niggas', 'faggot', 'fag', 'fags', 'spic',
     'spics', 'chink', 'kike', 'tranny', 'retard', 'retarded', 'nazi', 'nazis', 'pedo', 'kys', 'kkk', 'wetback', 'shemale',
   ];
   for (const word of dirty) assert.equal(maskProfanity(word), masked(word), word);
@@ -53,7 +53,7 @@ test('the clean list: real names and ordinary words that contain a short word st
     // English and others
     'Scunthorpe', 'Essex', 'Sussex', 'Middlesex', 'Dickens', 'Dick', 'Dickson', 'Dickinson', 'Cassidy', 'Hancock', 'Cockburn',
     'Hitchcock', 'Babcock', 'Peacock', 'Analise', 'Asser', 'Bassett', 'Lassiter', 'Cassandra', 'Cumming', 'Cumberbatch',
-    'Titus', 'Dyke', 'Dykes', 'Coon', 'Jap', 'Pissarro', 'Shitaki', 'Shiitake', 'Spicer', 'Raper',
+    'Titus', 'Dyke', 'Dykes', 'Coon', 'Jap', 'Twatt', 'Pissarro', 'Shitaki', 'Shiitake', 'Spicer', 'Raper',
   ];
   const words = [
     'spices', 'spiced', 'spicy', 'class', 'assassin', 'cockpit', 'grape', 'therapist', 'raccoon', 'cumulative', 'passage',

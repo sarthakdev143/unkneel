@@ -415,22 +415,24 @@
   }
   /* RISE · NEW MODE: a 44 px row of its own under PLAY: inside a card this short it would sit on
      PLAY's middle, where a press for PLAY lands. Brass on the dark, as the card's ink cannot be off
-     the card. While a match is found it is hidden but keeps its row, so PLAY and its ✕ stay put. */
+     the card. The row's slot belongs to PLAY's wrapper (its padding), so when RISE steps aside for a
+     match being found (.is-hidden) nothing moves: PLAY and its ✕ stay where they were. */
+  .sh-home__playwrap {
+    padding-bottom: 52px;
+  }
   .sh-home__rise {
-    position: static;
-    width: 100%;
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: auto;
     height: 44px;
     min-width: 44px;
-    margin-top: 8px;
     padding: 0 12px;
     color: var(--sh-accent);
     box-shadow: inset 0 0 0 1.5px var(--sh-accent);
   }
-  .sh-menu .sh-home__rise.is-hidden {
-    display: flex;
-    visibility: hidden;
-  }
-  /* The ✕ stays in PLAY's corner, above the row RISE keeps. */
+  /* The ✕ stays in PLAY's corner, above the row's slot. */
   .sh-home__cancel {
     bottom: calc(14 * var(--u) + 52px);
   }

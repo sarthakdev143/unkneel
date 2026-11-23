@@ -5,8 +5,8 @@
 //
 // A word is a run of letters and digits (with @ and $ as letters). Only a word with a letter is
 // read; it is lowercased, its accents dropped and its digit spellings undone (sh1t, a55), and then
-// compared three ways: as written, with every run of a letter cut to one (fuuuck), and with runs of
-// three or more cut to two (assss). A match masks the whole word with asterisks of its length;
+// compared three ways: as written, with runs of three or more of a letter cut to one (fuuuck) and to
+// two (assss). A match masks the whole word with asterisks of its length;
 // everything else in the text stays as it was.
 
 // It runs on every callsign, so a word missed is better than a real name masked: a root goes
@@ -24,10 +24,11 @@ const ANYWHERE = [
 const PREFIX = ['cunt', 'nigger', 'molest'];
 /** Whole words only, every form spelled out. */
 const WORD = [
-  'shit', 'shits', 'shitty', 'shitter', 'shitting', 'shithead', 'shitheads', 'shitface', 'shitshow', 'bullshit',
+  'shit', 'shits', 'shitty', 'shitter', 'shitting', 'shithead', 'shitheads', 'shitface', 'shitshow', 'shithole', 'shitholes',
+  'shitbag', 'shitbags', 'shitstain', 'shitstains', 'bullshit',
   'horseshit', 'dipshit', 'apeshit', 'ass', 'asses', 'arse', 'arses', 'cock', 'cocks', 'piss', 'pissed', 'pissing',
   'cum', 'tit', 'tits', 'titty', 'titties', 'rape', 'raped', 'rapes', 'raping', 'rapist', 'rapists', 'porn', 'porno',
-  'pussy', 'pussies', 'prick', 'pricks', 'slag', 'slags', 'bollocks', 'whore', 'whores', 'slut', 'sluts', 'slutty',
+  'pussy', 'pussies', 'prick', 'pricks', 'slag', 'slags', 'bollocks', 'whore', 'whores', 'whorehouse', 'slut', 'sluts', 'slutty',
   'wank', 'wanks', 'wanked', 'wanking', 'twat', 'twats', 'retard', 'retards', 'retarded', 'nazi', 'nazis', 'nigga',
   'niggas', 'niggaz', 'fag', 'fags', 'spic', 'spics', 'chink', 'chinks', 'gook', 'gooks', 'paki', 'pakis', 'kike',
   'kikes', 'tranny', 'trannies', 'beaner', 'beaners', 'pedo', 'pedos', 'paedo', 'paedos', 'kys', 'kkk', 'negroid',
@@ -46,7 +47,9 @@ function spellings(word) {
     .normalize('NFKD')
     .replace(/\p{M}/gu, '')
     .replace(/[0-9@$]/g, (c) => LEET[c] || c);
-  return [plain, plain.replace(/(.)\1+/g, '$1'), plain.replace(/(.)\1{2,}/g, '$1$1')];
+  // Stretched words (fuuuck, shiiit, assss): runs of three or more. A double letter is left as it is:
+  // names have them (Twatt, Cassidy), stretched swearing rarely stops at two.
+  return [plain, plain.replace(/(.)\1{2,}/g, '$1'), plain.replace(/(.)\1{2,}/g, '$1$1')];
 }
 
 /** Whether one word (letters and digits) is profane. @param {string} word */

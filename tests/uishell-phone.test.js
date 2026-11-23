@@ -111,22 +111,18 @@ test('compact windows (540 px tall or less, 760 wide or more: a portal frame suc
   assert.match(m, /\.sh-lobby__foot\s*\{[^}]*display:\s*none/, 'no key hints under the column');
 });
 
-test('compact windows: RISE · NEW MODE is under PLAY with a 44 px target of its own, its place kept while a match is found', () => {
+test('compact windows: RISE · NEW MODE is a 44 px row under PLAY in a short window only; a tablet keeps the corner', () => {
+  // Where PLAY lands while a match is found (it must not move) is measured in a browser: tools/portal-qa.mjs,
+  // "finding a match: PLAY stays where it was and its ✕ is in its card".
   const sheet = css('menu.css');
-  // Only a short window: a tablet on its side (coarse pointer, taller) keeps the corner button.
   const tablet = block(sheet, '@media (orientation: landscape) and (max-height: 560px), (orientation: landscape) and (pointer: coarse)');
-  assert.doesNotMatch(tablet.match(/\.sh-home__rise\s*\{([^}]*)\}/)[1], /position:\s*static/, 'the corner, not the row, under a coarse pointer');
+  assert.doesNotMatch(tablet, /\.sh-home__playwrap\s*\{[^}]*padding-bottom/, 'a coarse pointer alone reserves no row');
   const m = block(sheet, '@media (orientation: landscape) and (max-height: 560px) {');
+  assert.match(m, /\.sh-home__playwrap\s*\{[^}]*padding-bottom:\s*52px/, 'the row\'s slot belongs to PLAY\'s wrapper');
   const rise = m.match(/\.sh-home__rise\s*\{([^}]*)\}/);
   assert.ok(rise, 'the short window moves it');
-  assert.match(rise[1], /position:\s*static/, 'in the flow under PLAY, not laid over the card');
+  assert.match(rise[1], /bottom:\s*0/, 'in the slot under PLAY');
   assert.match(rise[1], /height:\s*44px/);
-  assert.match(rise[1], /margin-top:/);
-  // Hidden while a match is found, its row keeps its height: PLAY and its ✕ do not move.
-  const hidden = m.match(/\.sh-menu \.sh-home__rise\.is-hidden\s*\{([^}]*)\}/);
-  assert.ok(hidden, 'its own rule when hidden');
-  assert.match(hidden[1], /visibility:\s*hidden/);
-  assert.doesNotMatch(hidden[1], /display:\s*none/);
 });
 
 test('compact windows: the lobby column starts at its top, so a column taller than a phone on its side scrolls from its first line', () => {

@@ -475,6 +475,23 @@ try {
     const playable = await D.frame.evaluate(() => !document.querySelector('[data-id="play"]')?.disabled);
     check('an invite to a room that is gone: Home stays, a notice says so, PLAY works', dState === 'menu' && /no room/i.test(notice) && playable, `${dState}; "${notice.trim().slice(0, 80)}"`);
     await shot(D.page, '07-invite-room-gone');
+    // PLAY pressed, measured in the same turn (Home's "Finding match" comes at once, before any answer):
+    // PLAY does not move when RISE steps aside, and the ✕ sits inside PLAY's card. Then the ✕ cancels.
+    const finding = await D.frame.evaluate(() => {
+      const rect = (sel) => {
+        const r = document.querySelector(sel).getBoundingClientRect();
+        return { top: r.top, bottom: r.bottom, left: r.left, right: r.right };
+      };
+      const idle = rect('[data-id="play"]');
+      document.querySelector('[data-id="play"]').click();
+      const play = rect('[data-id="play"]');
+      const cancel = rect('[data-id="cancel"]');
+      const out = { finding: 'finding' in document.querySelector('.sh-menu').dataset, moved: Math.round(play.top - idle.top), cancelInPlay: cancel.top >= play.top - 1 && cancel.bottom <= play.bottom + 1 && cancel.left >= play.left - 1 && cancel.right <= play.right + 1 };
+      document.querySelector('[data-id="cancel"]').click();
+      return out;
+    });
+    check('finding a match: PLAY stays where it was and its ✕ is in its card', finding.finding && finding.moved === 0 && finding.cancelInPlay, JSON.stringify(finding));
+    await sleep(1500);
     report.runs.inviteGone = { log: await calls(D.frame), notice };
     await D.context.close();
     await B.context.close();
