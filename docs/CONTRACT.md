@@ -2078,13 +2078,17 @@ column following as sv. Rows are in the order of the Snapshot's lists.
   delta'd against a guess: the cost of a late or lost ack is bytes, never state.
 - **The reader** (`createSnapshotReader()`, one per socket: `ctx.net` makes one and empties it on
   every new socket) keeps the last `SNAPSHOT_KEEP` = 64 frames it rebuilt (more than the server can
-  name, so a baseline it acknowledged is always still there). `read(bytes)` returns the `Snapshot`,
+  name, so a baseline it acknowledged is always still there), one per slot of `seq % SNAPSHOT_KEEP`: a frame
+  that arrives after a newer one of its slot rebuilds but is not kept (the newer one may be acknowledged).
+  `read(bytes)` returns the `Snapshot`,
   or `null` for a malformed frame or one whose baseline it does not hold: `ack()` is then 0 until
   the next whole frame, which the server sends as soon as that 0 arrives. `ack()` is the newest
   frame rebuilt; `last` holds the byte count of each section of the last frame (the load test).
   The transport loses and reorders nothing, so a rebuilt baseline is never missing in play; the codec
   does not depend on that (`tests/shared-snapshot-wire.test.js` drops, reorders and delays frames and
-  acks).
+  acks; `tests/netplay-snapshot-rise.test.js` does it to a RISE match on the real server, with drops,
+  rises, finishes, a weapon switch and a reconnect, and checks every rebuilt frame against the
+  server's own state at the moment it was sent).
 - **Shared work.** The public rows, projectiles, smokes (kept while `smokesDirty` is false), the
   score table (rebuilt when fresh) and the encoded events are made once per snapshot; per recipient
   only its own `packPlayerState` and the comparison against its baseline. Each recipient is sent a

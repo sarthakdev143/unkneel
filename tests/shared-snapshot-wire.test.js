@@ -8,7 +8,7 @@ import { ByteWriter, ByteReader } from '../shared/wire.js';
 import {
   HOT, S2C, decode, decodeSnapshot, encodeSnapshot, encodeInput, createSnapshotReader, writeSnapshot, encodeEvents,
   packPlayerState, packPublicPlayer, packProjectile, packSmoke, packScoreRow, packEvent, SNAPSHOT_HISTORY, SNAPSHOT_KEEP,
-  PUBLIC_ROW, PROJECTILE_ROW, SMOKE_ROW, SCORE_ROW,
+  PUBLIC_ROW, PROJECTILE_ROW, SMOKE_ROW, SCORE_ROW, EVENT_TYPES,
 } from '../shared/protocol.js';
 import { PHASE, PFLAG, SNAPSHOT_EVERY, MAX_CMDS_PER_MESSAGE } from '../shared/constants.js';
 import { PLAYER_STATE_FIELDS, createPlayerState } from '../shared/playerState.js';
@@ -101,6 +101,10 @@ const EVENT_SAMPLES = [
   { type: 'tag', id: 7, x: 1.25, y: 0.55, z: -3.5, team: 2 },
   { type: 'tagtake', id: 7, by: 3, confirm: true },
   { type: 'tagend', id: 8 },
+  // RISE (CONTRACT 6.4): the drop with its bleed-out time, the finish (by hand or a bleed-out), the rise.
+  { type: 'down', id: 5, by: 3, cause: 4, ms: 9000 },
+  { type: 'finish', id: 5, by: 3, bleed: true },
+  { type: 'rise', id: 3, by: 6, hp: 50 },
 ];
 
 /**
@@ -151,6 +155,7 @@ function createWorld(seed) {
       }
       if (rng() < 0.1) p.pitch = (rng() - 0.5) * 1.4;
       if (rng() < 0.05) p.flags ^= PFLAG.CROUCHED;
+      if (p.flags & PFLAG.ALIVE && rng() < 0.03) p.flags ^= PFLAG.DOWNED | PFLAG.CROUCHED;
       if (rng() < 0.02) p.weapon = Math.floor(rng() * 9);
       if (rng() < 0.01) p.health = 0, p.flags = 0;
       else if (!p.flags && rng() < 0.1) p.health = 100, p.flags = PFLAG.ALIVE, p.x = (rng() - 0.5) * 80;
@@ -219,12 +224,14 @@ test('a full frame decodes to exactly what protocol 16 decoded, for every field 
     players: [
       { id: 2, flags: PFLAG.ALIVE | PFLAG.ON_GROUND, x: 1.5, y: 0, z: -3.25, yaw: 0.5, pitch: -0.1, weapon: 0, health: 99.2, lean: -0.25 },
       { id: 5, flags: 0, x: -8, y: 3.2, z: 4, yaw: 3.1, pitch: 0, weapon: 6, health: 0, lean: 0 },
+      { id: 6, flags: PFLAG.ALIVE | PFLAG.ON_GROUND | PFLAG.CROUCHED | PFLAG.DOWNED, x: 2, y: 0, z: 7.5, yaw: -1.2, pitch: 0.2, weapon: 7, health: 61.5, lean: 0 },
     ],
     projectiles: [{ id: 17, kind: 0, x: 1, y: 2.5, z: 3, owner: 2 }],
     smokes: [{ id: 12, x: 4, y: 0.1, z: -6, radius: 5, until: 31000.2 }],
     events: EVENT_SAMPLES.map((e, i) => ({ ...e, tick: 1200 - (i % SNAPSHOT_EVERY) })),
     scores: [{ id: 1, kills: 3, deaths: 1, assists: 2, score: 400, ping: 23.4, streak: 2 }],
   };
+  assert.deepEqual([...new Set(EVENT_SAMPLES.map((e) => e.type))].sort(), [...EVENT_TYPES].sort(), 'a sample of every event type on the wire (RISE: down, finish and rise too)');
   const frame = encodeSnapshot(snap);
   assert.ok(frame instanceof Uint8Array && frame[0] === HOT.SNAPSHOT, 'a binary frame, first byte HOT.SNAPSHOT');
   const msg = decode(frame);
@@ -332,6 +339,25 @@ test('a reader keeps more frames than the server may name; a delta whose baselin
   writeSnapshot(w, cur, base, encodeEvents([], cur.tick));
   assert.equal(decode(w.toBytes(), r2), null, 'refused: frame ' + old.seq + ' is long gone');
   assert.equal(r2.ack(), 0);
+});
+
+test('a frame that arrives very late never evicts a newer one the reader kept (and may have acknowledged)', () => {
+  const next = createWorld(21);
+  const sender = createSender();
+  const reader = createSnapshotReader();
+  const sent = [];
+  for (let i = 0; i < SNAPSHOT_KEEP + 6; i++) sent.push(sender.send(next(), 0));
+  // Everything arrives but frame 5, which comes after the frame SNAPSHOT_KEEP later, in the same slot.
+  const late = sent[4];
+  const newer = sent[4 + SNAPSHOT_KEEP];
+  assert.equal(newer.seq % SNAPSHOT_KEEP, late.seq % SNAPSHOT_KEEP);
+  for (const out of sent) if (out !== late) assert.ok(decode(out.bytes, reader));
+  assert.equal(reader.ack(), sent.at(-1).seq);
+  assert.ok(decode(late.bytes, reader), 'the late frame still rebuilds (it is whole)');
+  assert.equal(reader.ack(), sent.at(-1).seq, 'the newest frame is still the one acknowledged');
+  const delta = sender.send(next(), newer.seq);
+  assert.equal(delta.base, newer.seq);
+  assert.ok(decode(delta.bytes, reader), 'a delta against the newer frame of that slot still rebuilds');
 });
 
 test('the bytes: a moving 11-player frame against a 3-frame-old baseline is under a third of its JSON', () => {

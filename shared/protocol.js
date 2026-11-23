@@ -847,7 +847,11 @@ export function createSnapshotReader() {
     if (!r.done) malformed(); // bytes after the snapshot
     const snap = decodeSnapshot([HOT.SNAPSHOT, tick, time, ack, phase, timeLeft, scoreA, scoreB, self || 0, rowsOf(players, PUBLIC_ROW),
       rowsOf(projectiles, PROJECTILE_ROW), rowsOf(smokes, SMOKE_ROW), events, flags & SNAP_FRESH ? rowsOf(scores, SCORE_ROW) : 0]);
-    ring[seq % SNAPSHOT_KEEP] = { seq, tick, time, ack, phase, timeLeft, scoreA, scoreB, fresh: (flags & SNAP_FRESH) !== 0, self, players, skip: -1, projectiles, smokes, scores };
+    // A frame that arrives after a newer one of its slot is not kept: the newer one may be acknowledged.
+    const slot = seq % SNAPSHOT_KEEP;
+    if (!ring[slot] || ring[slot].seq < seq) {
+      ring[slot] = { seq, tick, time, ack, phase, timeLeft, scoreA, scoreB, fresh: (flags & SNAP_FRESH) !== 0, self, players, skip: -1, projectiles, smokes, scores };
+    }
     if (seq > newest) newest = seq;
     last.bytes = bytes.length;
     last.full = !base;

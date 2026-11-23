@@ -221,6 +221,11 @@ test('acks: a fresh one names the baseline; none, a future, an evicted, a fracti
   snapshotTick();
   assert.equal(lastHead(other).back, 0, 'another socket\'s frame number is not a baseline');
   assert.ok(decode(other.frames.filter(isSnapshotFrame).at(-1)), 'and the whole frame decodes on its own');
+  // An input still in flight on the new socket that names the old socket's kept frame: the ring was emptied with the switch.
+  assert.ok(lastHead(other).seq > good - 10 && lastHead(other).seq - (good - 10) <= SNAPSHOT_HISTORY, 'a number the new socket could name');
+  h.manager.handle(other, { t: C2S.INPUT, cmds: [idleCmd(a)], ack: good - 10 });
+  snapshotTick();
+  assert.equal(lastHead(other).back, 0, 'the old socket\'s frame is no baseline on the new one, even inside the ring\'s reach');
 });
 
 test('one socket from match to match: an ack still in flight from the old match never names a frame of the new one', () => {
