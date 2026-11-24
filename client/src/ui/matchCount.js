@@ -6,6 +6,8 @@
 
 export const MATCH_COUNT_KEY = 'unkneel.matchesLoaded';
 export const TIP_MATCHES = 10;
+/** A Rise match among the first this many says Rise's rule as its tip (screenLoading.js). */
+export const RISE_TIP_MATCHES = 3;
 export const CONTROLS_MATCHES = 3;
 
 function storage() {

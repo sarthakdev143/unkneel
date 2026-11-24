@@ -20,6 +20,43 @@ const SDK_TIMEOUT_MS = 10 * 1000;
  */
 const CG_PLAY_THROTTLE_MS = 1050;
 
+/** A CrazyGames host: crazygames.com and its country domains, any subdomain (games.crazygames.com). */
+const CRAZYGAMES_HOST = /(^|\.)crazygames\.(com|[a-z]{2}|co\.[a-z]{2}|com\.[a-z]{2})$/i;
+
+/**
+ * The page really runs inside a CrazyGames page: it is framed, and an ancestor origin
+ * (location.ancestorOrigins, Chromium and Safari) or the referrer (Firefox) is a CrazyGames host.
+ * `?portal=crazygames` opened on its own (the owner, a friend, a test) is not, so the server's
+ * CrazyGames-only funnel counts players who came through the portal (CONTRACT 4.2 `hello.portal`).
+ * @param {any} win
+ */
+export function framedByCrazyGames(win) {
+  try {
+    if (!win || win.top === win.self) return false;
+  } catch {
+    // a top we may not even compare: framed
+  }
+  const urls = [];
+  try {
+    const ao = win.location?.ancestorOrigins;
+    if (ao) for (let i = 0; i < ao.length; i++) urls.push(String(ao[i]));
+  } catch {
+    // unreadable: the referrer alone
+  }
+  try {
+    if (win.document?.referrer) urls.push(String(win.document.referrer));
+  } catch {
+    // none
+  }
+  return urls.some((u) => {
+    try {
+      return CRAZYGAMES_HOST.test(new URL(u).hostname);
+    } catch {
+      return false;
+    }
+  });
+}
+
 /** Portal SDKs are optional integrations: a missing or blocked script must never stop the game. */
 export function createPortal(params = {}, env = {}) {
   const raw = params.portal || new URLSearchParams(env.location?.search || '').get('portal');
@@ -259,6 +296,8 @@ export function createPortal(params = {}, env = {}) {
 
   const api = {
     name,
+    /** Inside a real CrazyGames page (framedByCrazyGames): only then does the hello say `portal`. */
+    framed: name === 'crazygames' && framedByCrazyGames(win),
     init,
     loadingStart: () => setHook('loading', true),
     loadingStop: () => setHook('loading', false),

@@ -217,9 +217,10 @@ export function createNet(options = {}) {
       const token = guest.get();
       const hello = { v: PROTOCOL_VERSION, build: BUILD_ID };
       if (token) hello.guest = token;
-      // A CrazyGames page says so (4.2 `hello.portal`): the server's funnel counts it apart. Poki and the
-      // normal site send nothing.
-      const portal = ctx?.portal?.name;
+      // A CrazyGames page says so (4.2 `hello.portal`): the server's funnel counts it apart. Only when the
+      // game is really framed by CrazyGames (portal.framed): the URL opened on its own, Poki and the normal
+      // site send nothing.
+      const portal = ctx?.portal?.framed ? ctx.portal.name : null;
       if (HELLO_PORTALS.includes(portal)) hello.portal = portal;
       transmit(socket, encode(C2S.HELLO, hello));
       pingLoop();

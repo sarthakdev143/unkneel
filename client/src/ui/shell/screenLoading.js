@@ -13,8 +13,8 @@ import { getMapMeta } from '../../../../shared/maps/index.js';
 import { h, setText, setClass } from './dom.js';
 import { createKeyArt } from './keyart.js';
 import { modeName, formatClock, titleFit, nextTipIndex } from './model.js';
-import { TIPS } from './copy.js';
-import { countMatch, TIP_MATCHES } from '../matchCount.js';
+import { TIPS, RISE_TIP } from './copy.js';
+import { countMatch, TIP_MATCHES, RISE_TIP_MATCHES } from '../matchCount.js';
 
 /** The one rules line: the mode and what wins it. */
 export function loadingRules(match) {
@@ -46,6 +46,8 @@ export function createLoadingScreen(ctx) {
   let drawn = 0;
   let shown = false;
   let tipAt = -1;
+  /** This load's place in the browser's match count (Infinity in Training): which tip, if any. */
+  let loadN = Infinity;
   let clockAcc = 0;
 
   function paintProgress(value) {
@@ -73,6 +75,23 @@ export function createLoadingScreen(ctx) {
     art.set(match?.mapId);
   }
 
+  /**
+   * The tip line. A Rise match in a player's first RISE_TIP_MATCHES says Rise's rule (the mode a new
+   * player is put in, and the one a first down would otherwise leave unexplained); else the next
+   * rotating tip, only in the first TIP_MATCHES. `next` = a new load (rotate), not a re-describe.
+   * @param {boolean} next
+   */
+  function paintTip(next) {
+    const teach = loadN <= TIP_MATCHES;
+    const rise = teach && loadN <= RISE_TIP_MATCHES && ctx.game?.getMatch?.()?.mode === 'rise';
+    if (rise) setText(tip, RISE_TIP);
+    else if (teach && (next || tipAt < 0 || tip.textContent === RISE_TIP)) {
+      tipAt = nextTipIndex(TIPS.length, tipAt);
+      setText(tip, TIPS[tipAt]);
+    }
+    setClass(tip, 'is-hidden', !teach);
+  }
+
   const el = h('div.sh-screen.sh-loading.sh-v3', null, [
     h('div.sh-loading__bg', null, [art.el, h('div.sh-loading__veil')]),
     h('section.sh-loading__brief-block.sh-block', { style: '--sh-i: 1' }, [mapName, rules, team, live]),
@@ -92,6 +111,7 @@ export function createLoadingScreen(ctx) {
       target = 0;
       paintProgress(0);
       describe();
+      paintTip(false);
     }),
   ];
 
@@ -103,14 +123,8 @@ export function createLoadingScreen(ctx) {
       paintProgress(0);
       describe();
       // A new match: one more on this browser's count; the first ones get one short tip.
-      const training = !!ctx.params?.offline;
-      const n = training ? Infinity : countMatch();
-      const teach = n <= TIP_MATCHES;
-      if (teach) {
-        tipAt = nextTipIndex(TIPS.length, tipAt);
-        setText(tip, TIPS[tipAt]);
-      }
-      setClass(tip, 'is-hidden', !teach);
+      loadN = ctx.params?.offline ? Infinity : countMatch();
+      paintTip(true);
     },
     hide() {
       shown = false;

@@ -812,11 +812,12 @@ function spawns(b) {
   const team = [
     // behind the baffles a spawn stands well back and faces the way out (a run's end or the middle gap);
     // one between a baffle and the screen looks down its walkway to the exit, never into the hoarding
-    // at arm's length (tests/map-spawn-facing)
+    // at arm's length (tests/map-spawn-facing); the north run's end spawn stands 1.2 m west of the baffle's
+    // line (at -37.4 the baffle's end face was 1 m off the eye: a slab across the first view)
     [-40, -30.4, E, true], [-37.4, -25.6, -170], [-39.2, -20.6, -60],
     [-40.2, -10.8, -150], [-42.2, -27.6, -60], [-40.6, -3.4, -110],
     [-38, 2.9, -15], [-39.4, 5.4, -60], [-40.6, 9.4, -50],
-    [-40, 17, -130], [-37.4, 25.4, 5], [-37.6, 31.6, -15, true],
+    [-40, 17, -130], [-38.6, 25.4, 5], [-37.6, 31.6, -15, true],
   ];
   for (const [x, z, yaw, ffa] of team) b.spawn('alpha', x, 0, z, yaw, { ffa: !!ffa });
   const ffa = [

@@ -456,7 +456,7 @@ test('net: hello carries the stored guest token; a welcome with guestToken store
 });
 
 test('net: a CrazyGames page says so in every hello (portal: crazygames, for the funnel split on the server); Poki and the normal site say nothing', () => {
-  const cg = harness({ portal: { name: 'crazygames' } });
+  const cg = harness({ portal: { name: 'crazygames', framed: true } });
   cg.net.connect();
   cg.sockets[0].open();
   assert.deepEqual(cg.sockets[0].messages()[0], { t: C2S.HELLO, v: PROTOCOL_VERSION, build: BUILD_ID, portal: 'crazygames' });
@@ -464,7 +464,8 @@ test('net: a CrazyGames page says so in every hello (portal: crazygames, for the
   cg.advance(1000);
   cg.sockets[1].open();
   assert.equal(cg.sockets[1].messages()[0].portal, 'crazygames', 'a reconnect says it again');
-  for (const portal of [{ name: 'poki' }, { name: null }, null]) {
+  // The CrazyGames URL opened on its own (not framed by CrazyGames) is not counted as CrazyGames.
+  for (const portal of [{ name: 'crazygames', framed: false }, { name: 'crazygames' }, { name: 'poki', framed: true }, { name: 'poki' }, { name: null }, null]) {
     const h = harness({ portal });
     h.net.connect();
     h.sockets[0].open();

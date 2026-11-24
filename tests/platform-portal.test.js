@@ -904,3 +904,30 @@ test('CrazyGames chunk: answered while the app is still booting, the launch\'s Q
   events.emit(EV.APP_STATE, { state: 'menu', prev: 'boot' });
   assert.deepEqual(sent, [{ name: 'Vik' }], 'on reaching Home');
 });
+test('portal: framed only inside a real CrazyGames page (ancestor origin or referrer); the URL opened on its own is not', async () => {
+  const { framedByCrazyGames } = await import('../client/src/platform/portal.js');
+  const top = {};
+  const page = ({ framed = true, ancestors = [], referrer = '' } = {}) => {
+    const win = { location: { ancestorOrigins: ancestors.length || framed ? Object.assign([...ancestors], { length: ancestors.length }) : undefined }, document: { referrer } };
+    win.self = win;
+    win.top = framed ? top : win;
+    return win;
+  };
+  assert.equal(framedByCrazyGames(page({ ancestors: ['https://www.crazygames.com'] })), true);
+  assert.equal(framedByCrazyGames(page({ ancestors: ['https://games.crazygames.com', 'https://www.crazygames.com'] })), true);
+  assert.equal(framedByCrazyGames(page({ ancestors: ['https://www.crazygames.co.uk'] })), true);
+  assert.equal(framedByCrazyGames(page({ referrer: 'https://www.crazygames.com/game/unkneel' })), true, 'Firefox: the referrer');
+  assert.equal(framedByCrazyGames(page({ framed: false, referrer: 'https://www.crazygames.com/' })), false, 'not framed: opened on its own');
+  assert.equal(framedByCrazyGames(page({ framed: false })), false);
+  assert.equal(framedByCrazyGames(page({ ancestors: ['http://localhost:5173'] })), false, 'a local test page');
+  assert.equal(framedByCrazyGames(page({ ancestors: ['https://crazygames.evil.example'] })), false);
+  assert.equal(framedByCrazyGames(page({ ancestors: ['https://notcrazygames.com'] })), false);
+  assert.equal(framedByCrazyGames(page({ referrer: 'not a url' })), false);
+  assert.equal(framedByCrazyGames(null), false);
+  // createPortal exposes it for the hello: only for CrazyGames.
+  const framedWin = page({ ancestors: ['https://www.crazygames.com'] });
+  assert.equal(createPortal({ portal: 'crazygames' }, { window: framedWin, document: framedWin.document }).framed, true);
+  assert.equal(createPortal({ portal: 'poki' }, { window: framedWin, document: framedWin.document }).framed, false);
+  const alone = page({ framed: false });
+  assert.equal(createPortal({ portal: 'crazygames' }, { window: alone, document: alone.document }).framed, false);
+});

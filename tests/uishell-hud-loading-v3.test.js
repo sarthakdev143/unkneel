@@ -95,6 +95,34 @@ test('loading v4: the map big, one rules line, "YOU ARE CROWN" in its colour, a 
     screen.show();
     assert.equal(on('.sh-loading__tip'), false, 'no tip in Training');
     assert.equal(store['unkneel.matchesLoaded'], '0', 'Training is not a match');
+    screen.hide();
+    // Rise (PLAY's mode): its first RISE_TIP_MATCHES loads say Rise's rule; later loads rotate the tips.
+    const { RISE_TIP, TIPS } = await import('../client/src/ui/shell/copy.js');
+    const { RISE_TIP_MATCHES } = await import('../client/src/ui/matchCount.js');
+    ctx.params.offline = false;
+    mode = 'rise';
+    phase = PHASE.LOADING;
+    assert.ok(RISE_TIP.length <= 80 && /knees/.test(RISE_TIP) && /rise/.test(RISE_TIP));
+    for (let i = 0; i < RISE_TIP_MATCHES; i++) {
+      screen.show();
+      assert.equal(textOf(q('.sh-loading__tip')), RISE_TIP, `Rise load ${i + 1}: the rule`);
+      assert.equal(on('.sh-loading__tip'), true);
+      screen.hide();
+    }
+    screen.show();
+    assert.ok(TIPS.includes(textOf(q('.sh-loading__tip'))), 'after the first Rise loads: the rotating tips again');
+    screen.hide();
+    // A load whose match is only known later (MATCH_INCOMING) still gets the rule.
+    store['unkneel.matchesLoaded'] = '0';
+    mode = 'tdm';
+    screen.show();
+    assert.notEqual(textOf(q('.sh-loading__tip')), RISE_TIP);
+    mode = 'rise';
+    ctx.events.emit('match:incoming', {});
+    assert.equal(textOf(q('.sh-loading__tip')), RISE_TIP, 'the rule once the match turns out to be Rise');
+    mode = 'tdm';
+    ctx.events.emit('match:incoming', {});
+    assert.ok(TIPS.includes(textOf(q('.sh-loading__tip'))), 'and a rotating tip again if it is not');
     // The line: eased, never backwards within a load.
     ctx.events.emit('load:progress', { progress: 0.5 });
     screen.update(0.5);
