@@ -180,7 +180,7 @@ try {
     if (SHOTS) await page.screenshot({ path: resolve(SHOTS, `${tag}-0-idle.png`) });
     check(`${size.name} idle: nothing overlaps`, overlaps(idle).length === 0, overlaps(idle).join(', '));
     check(`${size.name} idle: TEAM DEATHMATCH shown and enabled`, !!idle.rise && idle.riseVisible && !idle.riseDisabled, JSON.stringify(idle.rise));
-    check(`${size.name} idle: PLAY's card says Rise, the row Team Deathmatch ("${idle.texts.sub}", "${idle.texts.row}")`, /^Rise/i.test(idle.texts.sub) && idle.texts.row === 'Team Deathmatch', JSON.stringify(idle.texts));
+    check(`${size.name} idle: PLAY's card says Rise, the row Team Deathmatch ("${idle.texts.sub}", "${idle.texts.row}")`, /^Rise\b/i.test(idle.texts.sub) && idle.texts.row === 'Team Deathmatch', JSON.stringify(idle.texts));
     // A short window draws TEAM DEATHMATCH as a row under PLAY; otherwise it is in the card's corner.
     const row = !!idle.rise && idle.rise.t >= idle.play.b - 1;
 

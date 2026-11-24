@@ -92,11 +92,12 @@ await sleep(250);
 check('PAD: B closes the dialog, the focus back on its tile', !(await dialog('room')) && (await active()) === 'private', await active());
 await focus('[data-id="play"]');
 const tabs = [];
-for (let i = 0; i < 6; i++) {
+for (let i = 0; i < 7; i++) {
   await press('Tab');
   tabs.push(await active());
 }
-check('Home: Tab follows the screen (the grid, then the chip and the gear)', tabs.join(',') === 'loadout,challenges,private,training,profile,settings', tabs.join(','));
+// PLAY's card first: TEAM DEATHMATCH (the row RISE · NEW MODE had; CONTRACT 9.12 Tab order), then the grid.
+check('Home: Tab follows the screen (TEAM DEATHMATCH in the PLAY card, the grid, then the chip and the gear)', tabs.join(',') === 'tdm,loadout,challenges,private,training,profile,settings', tabs.join(','));
 check('Home: still on Home (nothing was pressed by the walk)', (await state()) === 'menu');
 
 // ----------------------------------------------------------------- lobby ---
