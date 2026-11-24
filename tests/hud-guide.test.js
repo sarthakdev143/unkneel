@@ -104,6 +104,17 @@ test('the loadout prompt is for the dead (the key works then); respawning puts i
   assert.deepEqual(run(g, 6.05, 8, { alive: false, canLoadout: false }), [':'], 'Gun Game (no loadouts): never');
 });
 
+test('RISE (the guided first match is Rise): on the knees nothing is prompted; a prompt on screen goes and comes back after the rise', () => {
+  const g = createGuide();
+  assert.deepEqual(run(g, 0, 3), [':', 'move:show']);
+  assert.deepEqual(run(g, 3.05, 12, { downed: true }), [':'], 'downed: no MOVE (it cannot), no other prompt either');
+  assert.deepEqual(run(g, 12.05, 16, { downed: false }), [':', 'move:show'], 'risen: still relevant, so it comes back after its wait');
+  // Dead is not downed: the loadout prompt still comes on a death in Rise.
+  const dead = createGuide({ done: ACTIONS.filter((a) => a !== 'loadout') });
+  assert.deepEqual(run(dead, 0, 1.5, { downed: true }), [':'], 'on the knees is alive: no loadout line');
+  assert.deepEqual(run(dead, 1.55, 3.5, { alive: false, downed: false }), [':', 'loadout:show']);
+});
+
 test('a prompt nobody acts on rests after MAX_SHOW seconds on screen, and the next one gets its turn', () => {
   const g = createGuide();
   const seen = run(g, 0, 2 + MAX_SHOW + GAP + 3);
@@ -250,7 +261,7 @@ const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not availab
 const { createHud } = canStubCss ? await import('../client/src/ui/hud/index.js') : { createHud: null };
 const mapDef = await loadMap('testrange');
 
-function hudHarness({ profile = { degraded: false, stats: { matches: 0 } }, params = {}, device = 'kbm', guided = true, mode = 'tdm' } = {}) {
+function hudHarness({ profile = { degraded: false, stats: { matches: 0 } }, params = {}, device = 'kbm', guided = true, mode = 'rise' } = {}) {
   const dom = createFakeDom();
   globalThis.document = dom.document;
   globalThis.window = { innerWidth: 1280, innerHeight: 720, devicePixelRatio: 1 };
@@ -318,13 +329,36 @@ test('widget: in a new player\'s first match, nothing in the pre-round, then MOV
   assert.deepEqual(h.errors, []);
 });
 
-test('widget: a brand-new player who pressed RISE first plays Rise (no guided room) and still gets the first-match prompts', opts, () => {
-  const h = hudHarness({ mode: 'rise', guided: false });
+test('widget: a brand-new player who pressed TEAM DEATHMATCH first plays Team Deathmatch (no guided room) and still gets the first-match prompts', opts, () => {
+  const h = hudHarness({ mode: 'tdm', guided: false });
   h.game.phase = PHASE.LIVE;
   h.seconds(2.5);
   assert.equal(h.on(), true, 'the first prompt, as in a guided match');
   assert.equal(h.words(), 'W A S D Move');
   assert.deepEqual(h.errors, []);
+});
+
+test('widget: in the guided Rise match, going down puts the prompt away, and the kneel (crouched, the sidearm in hand) teaches nothing; firing from the knees counts', opts, () => {
+  const h = hudHarness({ mode: 'rise' });
+  h.game.phase = PHASE.LIVE;
+  h.seconds(2.5);
+  assert.equal(h.on(), true);
+  assert.equal(h.words(), 'W A S D Move');
+  // Dropped: the sim kneels the player (CROUCH held) with the sidearm in hand.
+  Object.assign(h.game.state, { downed: true, crouched: true, slot: 1 });
+  h.seconds(0.2);
+  assert.equal(h.on(), false, 'on the knees: the HUD\'s own Rise line has the screen');
+  h.seconds(8);
+  assert.equal(h.on(), false, 'and nothing comes while down');
+  h.events.emit(EV.LOCAL_FIRE, {});
+  assert.deepEqual(onb.tipsDone(), ['fire'], 'firing is the player\'s own; the kneel\'s crouch and sidearm are not');
+  assert.deepEqual(h.errors, []);
+  // Risen: up, the primary back; the prompts come back (fire was done on the knees, so AIM DOWN SIGHTS,
+  // the shorter wait, comes before MOVE).
+  Object.assign(h.game.state, { downed: false, crouched: false, slot: 0 });
+  h.seconds(2.5);
+  assert.equal(h.on(), true);
+  assert.equal(h.words(), 'RMB Aim down sights');
 });
 
 test('widget: a steady prompt writes nothing; moving puts it away (done beat, then gone) and the done set is kept', opts, () => {

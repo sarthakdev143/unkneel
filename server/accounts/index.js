@@ -24,7 +24,7 @@ import { isReferralCode, newReferralCode } from './referrals.js';
 import { BMC, verifyBmcSignature, parseBmcEvent, describeDelivery } from './support.js';
 import { drawChallenges, periods, touchStreak, streakBonus, utcDay, scoreMatch } from './rules.js';
 import { RATING, BOT_RATING, playerPerformance, rateMatch, inflateRd, mergeRatings } from './rating.js';
-import { createFunnel, FUNNEL } from './funnel.js';
+import { createFunnel, FUNNEL, portalMetric, fromPortal } from './funnel.js';
 
 /** @typedef {import('./store.js').Store} Store */
 /** @typedef {import('./store.js').ProfileRow} ProfileRow */
@@ -589,7 +589,10 @@ export function createAccounts({
         return { kind: row.kind, profileId: row.id, guestId: gid };
       }, { kind: 'guest', profileId: 0, guestId: gid });
       conn.identity = identity;
-      if (returning) funnel.bump(FUNNEL.RETURNED, today);
+      if (returning) {
+        funnel.bump(FUNNEL.RETURNED, today);
+        if (fromPortal(conn)) funnel.bump(portalMetric(FUNNEL.RETURNED), today);
+      }
       accounts.attach(conn);
       accounts.refresh(conn);
       return reply;
@@ -600,9 +603,12 @@ export function createAccounts({
       funnel.started(conn);
     },
 
-    /** The humans seated in rooms right now (the RoomManager, twice a second): the day's peak. @param {number} n */
-    notePlayers(n) {
-      funnel.players(n);
+    /**
+     * The humans seated in rooms right now (the RoomManager, twice a second), and of them those on
+     * CrazyGames sockets: the day's peaks. @param {number} n @param {number} [portal]
+     */
+    notePlayers(n, portal = 0) {
+      funnel.players(n, portal);
     },
 
     attach(conn) {
@@ -931,6 +937,8 @@ export function createAccounts({
           // Everyone's new rating from everyone's old one, before any record is written.
           const ratings = guard('rate match', () => rateMatchPeople(report, people), new Map());
           let firsts = 0;
+          /** Of them, people playing on a CrazyGames socket (the funnel's cg: twins). */
+          let portalFirsts = 0;
           for (const [key, person] of people) {
             const sockets = person.sockets;
             let best = sockets[0];
@@ -938,12 +946,17 @@ export function createAccounts({
             const result = guard('record match', () => store.savepoint(() => recordOne(person, best.tally, report, ratings.get(key) || null)), null);
             if (!result) continue;
             const { profileId, firstCounted, ...progress } = result;
-            if (firstCounted) firsts++;
+            if (firstCounted) {
+              firsts++;
+              if (sockets.some((pl) => fromPortal(pl.conn))) portalFirsts++;
+            }
             recorded.push([profileId, sockets, progress, person.profileId > 0 ? '' : person.guestId]);
           }
           // The funnel (funnel.js), each in its own savepoint: a failing counter never undoes the record.
           if (report.players.length > 0) funnel.bump(FUNNEL.MATCHES_FINISHED, day);
+          if (report.players.some((pl) => fromPortal(pl.conn))) funnel.bump(portalMetric(FUNNEL.MATCHES_FINISHED), day);
           funnel.bump(FUNNEL.FIRST_FINISHED, day, firsts);
+          funnel.bump(portalMetric(FUNNEL.FIRST_FINISHED), day, portalFirsts);
         });
         return true;
       }, false);

@@ -463,10 +463,10 @@ test('Quick Play ranks the running public matches by the humans playing in them,
   finish(w, roomR, r);
   w.manager.handle(r[0], { t: C2S.PLAY_AGAIN, name: 'R1' });
   assert.equal(roomR.match.phase, PHASE.LOADING);
-  // Room S: a hosted public room playing with two humans.
+  // Room S: a hosted public room playing with two humans (a Rise room: PLAY's pool).
   const host = fakeConn('198.51.100.21');
   const guest = fakeConn('198.51.100.22');
-  w.manager.handle(host, { t: C2S.CREATE_ROOM, name: 'S Host', settings: { mapId: 'testrange', isPublic: true } });
+  w.manager.handle(host, { t: C2S.CREATE_ROOM, name: 'S Host', settings: { mapId: 'testrange', isPublic: true, mode: 'rise' } });
   w.manager.handle(guest, { t: C2S.JOIN_ROOM, name: 'S Guest', code: host.roomCode });
   w.manager.handle(host, { t: C2S.START_MATCH });
   const roomS = w.manager.get(host.roomCode);

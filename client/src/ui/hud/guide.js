@@ -75,7 +75,7 @@ export function createGuidePrompt(hud) {
   let wasAlive = false;
   let liveFor = 0;
   let pending = null;
-  const frame = { t: 0, live: false, alive: false, canLoadout: true, mag: -1, magSize: 1, reserve: 0, reloading: false, lethal: 0, liveFor: 0 };
+  const frame = { t: 0, live: false, alive: false, downed: false, canLoadout: true, mag: -1, magSize: 1, reserve: 0, reloading: false, lethal: 0, liveFor: 0 };
 
   /** In this match, for this player and device, the prompts run. */
   function wanted(S) {
@@ -150,6 +150,9 @@ export function createGuidePrompt(hud) {
     frame.t = S.now / 1000;
     frame.live = S.phase === PHASE.LIVE;
     frame.alive = !!S.alive && !!s;
+    // RISE: on the knees. The kneel's stillness, crouch and sidearm are the sim's, not the player's.
+    const downed = frame.alive && !!s.downed;
+    frame.downed = downed;
     frame.canLoadout = S.game?.getMatch?.()?.mode !== 'gungame';
     if (frame.live) liveFor += S.dt;
     frame.liveFor = liveFor;
@@ -167,12 +170,14 @@ export function createGuidePrompt(hud) {
     if (frame.live) {
       const step = Math.abs(turn(s.yaw, lastYaw)) + Math.abs(s.pitch - lastPitch);
       looked += Math.min(step, LOOK_STEP_MAX);
-      if (s.vx * s.vx + s.vz * s.vz > MOVE_SPEED * MOVE_SPEED) moveTime += S.dt;
-      if (moveTime >= MOVE_SECONDS) observe('move');
       if (looked >= LOOK_RADIANS) observe('look');
-      if (s.sprinting) observe('sprint');
-      if (s.crouched || s.sliding) observe('crouch');
-      if (s.slot === 1) observe('sidearm');
+      if (!downed) {
+        if (s.vx * s.vx + s.vz * s.vz > MOVE_SPEED * MOVE_SPEED) moveTime += S.dt;
+        if (moveTime >= MOVE_SECONDS) observe('move');
+        if (s.sprinting) observe('sprint');
+        if (s.crouched || s.sliding) observe('crouch');
+        if (s.slot === 1) observe('sidearm');
+      }
     }
     lastYaw = s.yaw;
     lastPitch = s.pitch;

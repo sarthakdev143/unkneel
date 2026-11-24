@@ -2,18 +2,19 @@
 // (never port 3000: the live game). The server's Quick Play is held from here (the server object this
 // script owns), so FINDING MATCH stays up as long as it is measured; nothing a client can reach.
 //   npx vite build && node tools/finding-check.mjs [--port 3153] [--shots <dir>] [--headless] [--chrome <chrome.exe>] [--sizes 1366x768,844x390t]
-// (a tablet on its side, 1024x768t, is the eighth default size: RISE there is a 44 px corner button).
+// (a tablet on its side, 1024x768t, is the eighth default size: TEAM DEATHMATCH there is a 44 px corner button).
 // For each window size (a trailing "t" is a phone: touch, a coarse pointer), Home idle, then PLAY
-// (Team Deathmatch) and RISE (Rise) while a match is found, at 0:07 and at 10:00 (the widest clock):
-//   - no two of PLAY's line (the label, the clock), its sub-line, the ✕, RISE and the four tiles overlap;
+// (Rise: PLAY is RISE since 2026-11-24) and TEAM DEATHMATCH (the row in PLAY's card where RISE · NEW
+// MODE was) while a match is found, at 0:07 and at 10:00 (the widest clock):
+//   - no two of PLAY's line (the label, the clock), its sub-line, the ✕, the row and the four tiles overlap;
 //   - the line, the sub-line and the ✕ stay inside PLAY's card, and the ✕ is centred on the line;
-//   - PLAY's line is one line (at 10:00 too), and nothing moves between idle and finding (PLAY, RISE,
+//   - PLAY's line is one line (at 10:00 too), and nothing moves between idle and finding (PLAY, the row,
 //     the tiles, the title row's top and bottom);
-//   - RISE is disabled and keeps its box: where it is a row under PLAY (a short window) it stays drawn,
+//   - the row is disabled and keeps its box: where it is a row under PLAY (a short window) it stays drawn,
 //     dimmed, with no hand; in the card's corner it gives that side to the ✕ (hidden by visibility);
 //   - the ✕ has the focus; the sub-line names the mode;
 //   - the ✕ brings PLAY back, where it was, and the focus to the button that started the search.
-// Then one real Quick Play (the hold lifted) still lands in a match. Exits 1 on any failure.
+// Then one real PLAY (the hold lifted) still lands in a match, and it is a Rise match. Exits 1 on any failure.
 import { chromium } from 'playwright-core';
 import { mkdirSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -92,7 +93,8 @@ function measure() {
   };
   const q = (s) => document.querySelector(s);
   const play = q('[data-id="play"]');
-  const rise = q('[data-id="rise"]');
+  // TEAM DEATHMATCH: the row RISE · NEW MODE had (the measure keeps its old name, rise).
+  const rise = q('[data-id="tdm"]');
   const cancel = q('[data-id="cancel"]');
   const label = play.querySelector('.sh-fill__label');
   const lines = (() => {
@@ -116,7 +118,7 @@ function measure() {
     cancel: r(cancel),
     rise: r(rise),
     tiles: [...document.querySelectorAll('.sh-home__tiles > button')].map((b) => ({ id: b.dataset.id, box: r(b) })),
-    texts: { label: label?.textContent || '', clock: clock?.textContent || '', sub: sub?.textContent || '' },
+    texts: { label: label?.textContent || '', clock: clock?.textContent || '', sub: sub?.textContent || '', row: rise?.textContent || '' },
     riseDisabled: !!rise?.disabled,
     riseVisible: !!cs && cs.visibility === 'visible' && cs.display !== 'none',
     lines,
@@ -177,11 +179,12 @@ try {
     const tag = size.name.replace(/t$/, '-phone');
     if (SHOTS) await page.screenshot({ path: resolve(SHOTS, `${tag}-0-idle.png`) });
     check(`${size.name} idle: nothing overlaps`, overlaps(idle).length === 0, overlaps(idle).join(', '));
-    check(`${size.name} idle: RISE shown and enabled`, !!idle.rise && idle.riseVisible && !idle.riseDisabled, JSON.stringify(idle.rise));
-    // A short window draws RISE as a row under PLAY; otherwise it is in the card's corner.
+    check(`${size.name} idle: TEAM DEATHMATCH shown and enabled`, !!idle.rise && idle.riseVisible && !idle.riseDisabled, JSON.stringify(idle.rise));
+    check(`${size.name} idle: PLAY's card says Rise, the row Team Deathmatch ("${idle.texts.sub}", "${idle.texts.row}")`, /^Rise/i.test(idle.texts.sub) && idle.texts.row === 'Team Deathmatch', JSON.stringify(idle.texts));
+    // A short window draws TEAM DEATHMATCH as a row under PLAY; otherwise it is in the card's corner.
     const row = !!idle.rise && idle.rise.t >= idle.play.b - 1;
 
-    for (const mode of ['play', 'rise']) {
+    for (const mode of ['play', 'tdm']) {
       hold(true);
       // The press and Home's answer in one turn.
       // The focus is read in the same turn as the press: in a headed window a real cursor resting over
@@ -201,33 +204,33 @@ try {
       await sleep(400);
       const at10 = await page.evaluate(measure);
       if (SHOTS) await page.screenshot({ path: resolve(SHOTS, `${tag}-2-${mode}-10m00.png`) });
-      const who = `${size.name} ${mode === 'play' ? 'PLAY' : 'RISE'} finding`;
+      const who = `${size.name} ${mode === 'play' ? 'PLAY (Rise)' : 'TEAM DEATHMATCH'} finding`;
       check(`${who}: finding, clock ${at7.texts.clock} then ${at10.texts.clock}`, at7.finding && at10.finding && /^0:(0[7-9]|1[0-9])$/.test(at7.texts.clock) && /^10:0\d$/.test(at10.texts.clock), JSON.stringify(at7.texts));
       for (const [when, m] of [['0:07', at7], ['10:00', at10]]) {
         const bad = overlaps(m);
-        check(`${who} ${when}: nothing overlaps (line, clock, sub-line, ✕, RISE, tiles)`, bad.length === 0, bad.join(', '));
+        check(`${who} ${when}: nothing overlaps (line, clock, sub-line, ✕, the TDM row, tiles)`, bad.length === 0, bad.join(', '));
         check(`${who} ${when}: FINDING MATCH and its clock on one line`, m.lines === 1 && !!m.clock && Math.abs((m.clock.t + m.clock.b) / 2 - (m.label.t + m.label.b) / 2) <= 2, JSON.stringify({ lines: m.lines, label: m.label, clock: m.clock }));
         check(`${who} ${when}: the line, the clock, the sub-line and the ✕ inside PLAY's card, no text cut`, inside(m.label, m.play) && inside(m.clock, m.play) && inside(m.sub, m.play) && inside(m.cancel, m.play) && m.overflows.length === 0, JSON.stringify({ play: m.play, label: m.label, clock: m.clock, cancel: m.cancel, overflows: m.overflows }));
       }
       const lineMid = (at7.label.t + at7.label.b) / 2;
       const xMid = (at7.cancel.t + at7.cancel.b) / 2;
       check(`${who}: the ✕ is centred on the line (±3 px)`, Math.abs(lineMid - xMid) <= 3, `line ${lineMid}, ✕ ${xMid}`);
-      check(`${who}: nothing moved (PLAY, RISE, the tiles, the line)`, same(idle.play, at7.play) && same(idle.rise, at7.rise) && idle.tiles.every((t, i) => same(t.box, at7.tiles[i].box)) && same(idle.line, at7.line, ['l', 't', 'b']), JSON.stringify({ play: [idle.play, at7.play], rise: [idle.rise, at7.rise], line: [idle.line, at7.line] }));
+      check(`${who}: nothing moved (PLAY, the TDM row, the tiles, the line)`, same(idle.play, at7.play) && same(idle.rise, at7.rise) && idle.tiles.every((t, i) => same(t.box, at7.tiles[i].box)) && same(idle.line, at7.line, ['l', 't', 'b']), JSON.stringify({ play: [idle.play, at7.play], rise: [idle.rise, at7.rise], line: [idle.line, at7.line] }));
       const riseState = JSON.stringify({ row, rise: at7.rise, visible: at7.riseVisible, disabled: at7.riseDisabled, opacity: at7.riseOpacity, cursor: at7.riseCursor });
-      if (row) check(`${who}: RISE keeps its row, drawn, disabled and dimmed (no hand)`, same(idle.rise, at7.rise) && at7.riseVisible && at7.riseDisabled && at7.riseOpacity <= 0.5 && at7.riseCursor !== 'pointer', riseState);
-      else check(`${who}: RISE in the card's corner is disabled and gives that side to the ✕ (its box kept)`, same(idle.rise, at7.rise) && !at7.riseVisible && at7.riseDisabled, riseState);
+      if (row) check(`${who}: TEAM DEATHMATCH keeps its row, drawn, disabled and dimmed (no hand)`, same(idle.rise, at7.rise) && at7.riseVisible && at7.riseDisabled && at7.riseOpacity <= 0.5 && at7.riseCursor !== 'pointer', riseState);
+      else check(`${who}: TEAM DEATHMATCH in the card's corner is disabled and gives that side to the ✕ (its box kept)`, same(idle.rise, at7.rise) && !at7.riseVisible && at7.riseDisabled, riseState);
       check(`${who}: the ✕ has the focus`, focusOnPress === 'cancel', focusOnPress);
-      const sub = mode === 'rise' ? /^Rise\b/i : /^Team Deathmatch\b/i;
+      const sub = mode === 'tdm' ? /^Team Deathmatch\b/i : /^Rise\b/i;
       check(`${who}: the sub-line names the mode ("${at7.texts.sub}")`, sub.test(at7.texts.sub), at7.texts.sub);
-      // A click on RISE while finding does nothing (it is disabled): still finding, no second request.
+      // A click on TEAM DEATHMATCH while finding does nothing (it is disabled): still finding, no second request.
       const asked = await page.evaluate(() => {
         let n = 0;
         const off = window.__bl.ctx.events.on('ui:quickplay', () => n++);
-        document.querySelector('[data-id="rise"]').click();
+        document.querySelector('[data-id="tdm"]').click();
         off();
         return n;
       });
-      check(`${who}: RISE asks for nothing while a match is found`, asked === 0, String(asked));
+      check(`${who}: TEAM DEATHMATCH asks for nothing while a match is found`, asked === 0, String(asked));
       const focusOnCancel = await page.evaluate(() => {
         document.querySelector('[data-id="cancel"]').click();
         return document.activeElement?.dataset?.id || '';
@@ -251,6 +254,8 @@ try {
   await page.click('[data-id="play"]');
   await page.waitForFunction(() => ['loading', 'preround', 'live'].includes(window.__bl.ctx.app.getState()), null, { timeout: 120000 });
   check('a real PLAY still lands in a match', true);
+  const mode = await page.evaluate(() => window.__bl.ctx.game?.getMatch?.()?.mode || '');
+  check(`and PLAY's match is Rise ("${mode}")`, mode === 'rise', mode);
   await page.close();
 } catch (err) {
   check('the check ran to the end', false, err.message);

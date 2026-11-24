@@ -31,7 +31,8 @@ export function createRoomPanel(ctx, shell) {
   armClick(create, () => {
     if (create.disabled) return;
     pendingUntil = performance.now() + PENDING_MS;
-    ctx.events.emit(EV.UI_CREATE_ROOM, { name: name() });
+    // A new private room plays Rise, the game's main mode, until its host picks another (9.12).
+    ctx.events.emit(EV.UI_CREATE_ROOM, { name: name(), settings: { mode: 'rise' } });
     sync(true);
   });
   const note = h('p.sh-room__note', { role: 'status' });

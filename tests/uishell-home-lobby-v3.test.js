@@ -448,29 +448,33 @@ function visibleText(node) {
   return node.children.map(visibleText).join(' ');
 }
 
-test('home v4: eight things: the logo, the chip and the gear, PLAY (the one filled button, its line and RISE inside its card), four tiles; nothing else', opts, async () => {
+test('home v4: eight things: the logo, the chip and the gear, PLAY (the one filled button: RISE, its line and TEAM DEATHMATCH inside its card), four tiles; nothing else', opts, async () => {
   await withScreen(homeV4(), ({ screen }) => {
     const logo = one(screen.el, 'sh-logo');
     assert.equal(logo.getAttribute('aria-label'), 'UNKNEEL');
     assert.deepEqual(all(logo, 'sh-logo__mark').concat(all(logo, 'sh-logo__word')).map((i) => i.getAttribute('src')), ['./brand/logo-mark.svg', './brand/wordmark.svg'], 'the two identity slots');
     const buttons = screen.el.querySelectorAll('button').filter((b) => !b.classList.contains('is-hidden'));
-    assert.deepEqual(buttons.map((b) => b.dataset.id), ['play', 'rise', 'loadout', 'challenges', 'private', 'training', 'profile', 'settings'], 'PLAY and RISE in its card, the grid, then the corner (Tab order too)');
-    // RISE (CONTRACT 6.4) is no ninth element: a small second button inside the PLAY card, not a fill.
-    const rise = item(screen, 'rise');
-    assert.ok(rise.parentElement === item(screen, 'play').parentElement && rise.parentElement.classList.contains('sh-home__playwrap'), 'RISE lives in the PLAY card');
-    assert.ok(!rise.classList.contains('sh-fill') && !rise.classList.contains('sh-tile'), 'RISE is neither a fill nor a tile');
-    assert.equal(textOf(one(rise, 'sh-home__riselabel')), 'Rise · New mode');
+    assert.deepEqual(buttons.map((b) => b.dataset.id), ['play', 'tdm', 'loadout', 'challenges', 'private', 'training', 'profile', 'settings'], 'PLAY and TEAM DEATHMATCH in its card, the grid, then the corner (Tab order too)');
+    // RISE first (2026-11-24): PLAY is RISE. TEAM DEATHMATCH is no ninth element: the small second
+    // button inside the PLAY card where RISE · NEW MODE was, not a fill.
+    assert.equal(screen.el.querySelector('[data-id="rise"]'), null, 'no RISE button of its own: PLAY is RISE');
+    const tdm = item(screen, 'tdm');
+    assert.ok(tdm.parentElement === item(screen, 'play').parentElement && tdm.parentElement.classList.contains('sh-home__playwrap'), 'TEAM DEATHMATCH lives in the PLAY card');
+    assert.ok(!tdm.classList.contains('sh-fill') && !tdm.classList.contains('sh-tile'), 'TEAM DEATHMATCH is neither a fill nor a tile');
+    assert.equal(textOf(tdm), 'Team Deathmatch', 'its words alone, said plainly');
+    assert.equal(tdm.querySelectorAll('img').length, 0, 'no Rise mark on it: the mark went with RISE');
     assert.equal(all(screen.el, 'sh-fill').length, 1, 'one filled button');
     assert.ok(item(screen, 'play').classList.contains('sh-fill'), 'and it is PLAY');
     for (const id of ['loadout', 'challenges', 'private', 'training', 'profile', 'settings']) assert.ok(item(screen, id).classList.contains('sh-tile'), `${id} is a tile`);
     assert.equal(textOf(one(item(screen, 'play'), 'sh-fill__label')), 'Play');
-    assert.equal(textOf(one(item(screen, 'play'), 'sh-fill__sub')), 'Team Deathmatch · Quick match', 'one line inside PLAY');
+    assert.equal(textOf(one(item(screen, 'play'), 'sh-fill__sub')), 'Rise · Quick match', 'one line inside PLAY: PLAY is RISE');
+    assert.equal(mod.menu.PLAY_LINE, 'Rise · Quick match');
     assert.ok(item(screen, 'cancel').classList.contains('is-hidden'), 'the ✕ only while a match is found');
     assert.equal(textOf(one(item(screen, 'profile'), 'sh-home__name')), 'Vik');
     assert.equal(textOf(one(item(screen, 'profile'), 'sh-emblem__n')), '14', 'the level emblem');
     assert.ok(one(screen.el, 'sh-home__status').classList.contains('is-hidden'), 'nothing is wrong: no status line');
     const words = visibleText(screen.el);
-    for (const gone of [/up to 12/i, /Join a public/, /\bv\d+\.\d/, /\d+ ms/, /\[Enter\]/, /\bXP\b/, /Next/, /Daily/, /Guest/, /streak/i, /Enter a callsign/])
+    for (const gone of [/up to 12/i, /Join a public/, /\bv\d+\.\d/, /\d+ ms/, /\[Enter\]/, /\bXP\b/, /Next/, /Daily/, /Guest/, /streak/i, /Enter a callsign/, /New mode/i])
       assert.doesNotMatch(words, gone, `cut from Home: ${gone}`);
     assert.equal(screen.el.querySelectorAll('input').length, 0, 'no callsign field on Home');
     for (const gone of ['sh-menu__kicker', 'sh-menu__playsub', 'sh-menu__daily', 'sh-menu__foot', 'sh-me__xp', 'sh-mid__callsign']) assert.equal(all(screen.el, gone).length, 0, gone);
@@ -515,58 +519,58 @@ test('home v4: every door is one press: PLAY, Loadout, Challenges, Private room,
     assert.match(went, /offline=1/, 'Training is the range');
     item(screen, 'play').focus();
     dom.press('Enter');
-    assert.deepEqual(sent.at(-1), [EV.UI_QUICK_PLAY, { name: 'Vik' }]);
+    assert.deepEqual(sent.at(-1), [EV.UI_QUICK_PLAY, { name: 'Vik' }], 'PLAY sends no mode: the server\'s PLAY pool, Rise');
   });
 });
 
-test('home v4: RISE · NEW MODE is one press into a Rise Quick Play; while a match is found it keeps its place, disabled, PLAY\'s line names Rise, and the ✕ gives the focus back to RISE', opts, async () => {
+test('home v4: TEAM DEATHMATCH is one press into a Team Deathmatch Quick Play; while a match is found it keeps its place, disabled, PLAY\'s line names Team Deathmatch, and the ✕ gives the focus back to it', opts, async () => {
   await withScreen(homeV4(), ({ screen, dom, sent }) => {
-    const rise = item(screen, 'rise');
+    const tdm = item(screen, 'tdm');
     const sub = () => textOf(one(item(screen, 'play'), 'sh-fill__sub'));
-    assert.ok(!rise.classList.contains('is-hidden'));
-    rise.focus();
+    assert.ok(!tdm.classList.contains('is-hidden'));
+    tdm.focus();
     dom.press('Enter');
-    assert.deepEqual(sent.at(-1), [EV.UI_QUICK_PLAY, { name: 'Vik', mode: 'rise' }], 'the Rise pool');
+    assert.deepEqual(sent.at(-1), [EV.UI_QUICK_PLAY, { name: 'Vik', mode: 'tdm' }], 'the Team Deathmatch pool');
     // Never display: none (that would collapse its row): menu.css hides it by visibility, and only in
     // the card's corner, where the ✕ stands while a match is found.
-    assert.ok(!rise.classList.contains('is-hidden'), 'finding: RISE keeps its place');
-    assert.equal(rise.disabled, true, 'and is disabled: one search at a time');
-    assert.equal(sub(), mod.menu.RISE_PLAY_LINE, 'PLAY\'s line says which match is being found');
-    assert.equal(sub(), 'Rise · Quick match');
+    assert.ok(!tdm.classList.contains('is-hidden'), 'finding: TEAM DEATHMATCH keeps its place');
+    assert.equal(tdm.disabled, true, 'and is disabled: one search at a time');
+    assert.equal(sub(), mod.menu.TDM_PLAY_LINE, 'PLAY\'s line says which match is being found');
+    assert.equal(sub(), 'Team Deathmatch · Quick match');
     assert.ok(!item(screen, 'cancel').classList.contains('is-hidden'));
     assert.equal(name(dom), 'cancel', 'the ✕ has the focus');
     const asked = sent.length;
-    rise.click();
-    assert.equal(sent.length, asked, 'a press on RISE while a match is found asks for nothing');
+    tdm.click();
+    assert.equal(sent.length, asked, 'a press on TEAM DEATHMATCH while a match is found asks for nothing');
     dom.press('Enter');
-    assert.equal(sub(), 'Team Deathmatch · Quick match', 'PLAY\'s own line is back');
-    assert.equal(rise.disabled, false);
-    assert.equal(name(dom), 'rise', 'the focus goes back to the button that started the search (Enter, Enter, Enter is never Rise, cancel, TDM)');
+    assert.equal(sub(), 'Rise · Quick match', 'PLAY\'s own line is back');
+    assert.equal(tdm.disabled, false);
+    assert.equal(name(dom), 'tdm', 'the focus goes back to the button that started the search (Enter, Enter, Enter is never TDM, cancel, Rise)');
   });
   await withScreen(homeV4(), ({ screen, dom }) => {
-    item(screen, 'rise').focus();
+    item(screen, 'tdm').focus();
     dom.press('Enter');
     dom.press('Escape');
-    assert.equal(name(dom), 'rise', 'Esc (pad B) gives it back too');
+    assert.equal(name(dom), 'tdm', 'Esc (pad B) gives it back too');
   });
 });
 
-test('home v4: where RISE is a row under PLAY (a short window), Down from PLAY reaches it and Up comes back', opts, async () => {
+test('home v4: where TEAM DEATHMATCH is a row under PLAY (a short window), Down from PLAY reaches it and Up comes back', opts, async () => {
   await withScreen(homeV4(), ({ screen, dom }) => {
     const play = item(screen, 'play');
-    const rise = item(screen, 'rise');
-    // The short window's layout (menu.css): PLAY's card, then RISE's row 8 px under it.
+    const tdm = item(screen, 'tdm');
+    // The short window's layout (menu.css): PLAY's card, then the row 8 px under it.
     const box = (top, height) => () => ({ top, bottom: top + height, height, left: 600, right: 900, width: 300, x: 600, y: top });
     play.getBoundingClientRect = box(300, 100);
-    rise.getBoundingClientRect = box(408, 44);
+    tdm.getBoundingClientRect = box(408, 44);
     play.focus();
     dom.press('ArrowDown');
-    assert.equal(dom.doc.activeElement, rise, 'Down: RISE');
+    assert.equal(dom.doc.activeElement, tdm, 'Down: TEAM DEATHMATCH');
     dom.press('ArrowUp');
     assert.equal(dom.doc.activeElement, play, 'Up: PLAY again');
   });
   await withScreen(homeV4(), ({ screen, dom }) => {
-    // RISE in the card's corner (or no layout at all): Down goes to the grid as before.
+    // The row in the card's corner (or no layout at all): Down goes to the grid as before.
     item(screen, 'play').focus();
     dom.press('ArrowDown');
     assert.equal(dom.doc.activeElement, item(screen, 'loadout'));
@@ -641,9 +645,9 @@ test('home v4: PLAY reads FINDING MATCH with the time and a ✕ in its corner (n
     assert.equal('finding' in screen.el.dataset, true);
     assert.equal(label(), 'Finding match');
     assert.equal(textOf(one(screen.el, 'sh-home__clock')), '0:00', 'with the time it has taken');
-    assert.equal(textOf(one(item(screen, 'play'), 'sh-fill__sub')), 'Team Deathmatch · Quick match', 'PLAY\'s line: the match being found');
-    assert.equal(item(screen, 'rise').disabled, true, 'RISE waits too');
-    assert.ok(!item(screen, 'rise').classList.contains('is-hidden'), 'and keeps its place');
+    assert.equal(textOf(one(item(screen, 'play'), 'sh-fill__sub')), 'Rise · Quick match', 'PLAY\'s line: the match being found, Rise');
+    assert.equal(item(screen, 'tdm').disabled, true, 'TEAM DEATHMATCH waits too');
+    assert.ok(!item(screen, 'tdm').classList.contains('is-hidden'), 'and keeps its place');
     assert.equal(item(screen, 'play').disabled, true, 'one search at a time');
     assert.equal(item(screen, 'private').disabled, true, 'and no room request beside it');
     assert.equal(item(screen, 'cancel').classList.contains('is-hidden'), false);
@@ -1132,7 +1136,7 @@ test('home v4: on a phone, upright or on its side, RISE · NEW MODE is a thumb\'
     assert.ok(at >= 0, head);
     const body = sheet.slice(at, sheet.indexOf('\n}\n', at));
     const rule = body.match(/\.sh-home__rise \{([^}]*)\}/);
-    assert.ok(rule, `${head} sizes the RISE button`);
+    assert.ok(rule, `${head} sizes the TEAM DEATHMATCH button (the row RISE · NEW MODE had)`);
     assert.match(rule[1], /height: 44px;/);
     assert.match(rule[1], /min-width: 44px;/);
   }

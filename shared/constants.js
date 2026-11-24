@@ -77,7 +77,7 @@ export const TEAM_NAMES = Object.freeze(['', 'CROWN', 'RISEN']);
 export const TEAM_KEYS = Object.freeze(['ffa', 'alpha', 'bravo']);
 export const MODE = Object.freeze({ TDM: 'tdm', FFA: 'ffa', GUNGAME: 'gungame', KILLCONFIRMED: 'killconfirmed', RISE: 'rise' });
 export const MODE_IDS = Object.freeze(['tdm', 'ffa', 'gungame', 'killconfirmed', 'rise']);
-/** The Quick Play pools (`quickPlay.mode`): PLAY is tdm; RISE has a pool of its own. */
+/** The Quick Play pools (`quickPlay.mode`): PLAY's is rise (also when no mode is sent); Home's TEAM DEATHMATCH row asks for tdm. */
 export const QUICK_PLAY_MODES = Object.freeze(['tdm', 'rise']);
 export const MODE_NAMES = Object.freeze({ tdm: 'Team Deathmatch', ffa: 'Free-For-All', gungame: 'Gun Game', killconfirmed: 'Kill Confirmed', rise: 'Rise' });
 

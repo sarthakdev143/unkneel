@@ -44,7 +44,7 @@ and the v3 SDK script itself:
   guided first matches and finished public rooms are not joinable), `leftRoom()` on leaving.
 - Invites (`roomCode` param at start, or the join-room listener while open) and instant multiplayer
   (a new private room) go straight in from Home, with no dialog. A plain launch goes straight into a
-  Quick Play (Team Deathmatch), once per page and never after the player already asked for a room;
+  Quick Play (PLAY's pool: RISE, the game's main mode, and a newcomer's guided first match), once per page and never after the player already asked for a room;
   Home is there after the match. No menu backdrop world;
   the session starts on the low preset unless the player chose one (Ultra starts on auto).
 - A signed-in CrazyGames user plays under their username (cut to 16 characters, `NAME_MAX`).
@@ -89,7 +89,10 @@ and the v3 SDK script itself:
   prints the phases); the 12 s target is reached only by warm loads (9.4–10.4 s at 907×510).
 - **Layout in CrazyGames' frame** (desktop, not fullscreen: 907×510, 1216×684, 1077×606, 821×462):
   fixed. Compact windows (540 px tall or less, 760 wide or more) keep the lobby's two sides with every
-  team row on screen, and RISE · NEW MODE is a 44 px row under PLAY instead of over its middle.
+  team row on screen, and TEAM DEATHMATCH (PLAY is RISE) is a 44 px row under PLAY instead of over its middle.
+- **Counted apart**: every socket of a CrazyGames page says `portal: 'crazygames'` in its hello, so the
+  funnel counters keep a CrazyGames-only copy (`cg:<metric>`); `node tools/stats.mjs` prints it as a second
+  table, "CrazyGames only", once any exists.
 - **Not verified on CrazyGames itself** (only their QA tool can say): the frame's `allow` and
   `sandbox` attributes (pointer lock, clipboard; pointer lock, keyboard focus and movement all work in
   the harness's cross-origin frame), whether the WebSocket to the tunnel is reachable from every

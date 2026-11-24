@@ -316,7 +316,7 @@ export function createSession(g) {
     });
     on(EV.UI_QUICK_PLAY, (p) => {
       saveName(p.name);
-      // RISE · NEW MODE asks for the Rise pool (4.2).
+      // PLAY sends no mode (the server's PLAY pool, Rise); Home's TEAM DEATHMATCH row asks for tdm (4.2).
       request(C2S.QUICK_PLAY, { name: p.name, loadout: g.getLoadout(), mode: p.mode });
     });
     // Home's Cancel while a Quick Play is being answered: leave whatever room it lands in, unseen.

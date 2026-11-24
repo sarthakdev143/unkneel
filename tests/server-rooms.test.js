@@ -435,10 +435,11 @@ test('Quick Play takes the playing public match with the most humans, and never 
   const fresh = manager.get(b.roomCode);
   assert.ok(b.take().some((m) => m.t === S2C.MATCH_START));
 
-  // A hosted public room in the middle of its match, with two humans: fuller than the fresh one.
+  // A hosted public room in the middle of its match, with two humans: fuller than the fresh one (a Rise
+  // room: PLAY's pool).
   const host = fakeConn();
   const guest = fakeConn();
-  manager.handle(host, { t: C2S.CREATE_ROOM, name: 'Open Host', settings: { mapId: 'testrange', isPublic: true, botCount: 3 } });
+  manager.handle(host, { t: C2S.CREATE_ROOM, name: 'Open Host', settings: { mapId: 'testrange', isPublic: true, botCount: 3, mode: 'rise' } });
   manager.handle(guest, { t: C2S.JOIN_ROOM, name: 'Open Guest', code: host.roomCode });
   manager.handle(host, { t: C2S.START_MATCH });
   const playing = manager.get(host.roomCode);

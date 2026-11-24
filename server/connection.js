@@ -87,6 +87,8 @@ export class Connection {
     /** Snapshot frames sent on this socket: the number of the last one (CONTRACT 4.5). */
     this.snapSeq = 0;
     this.greeted = false;
+    /** The portal the first `hello` named (`helloPortal`: 'crazygames' or ''), for the funnel counters only (6.7). */
+    this.portal = '';
     /**
      * Who is on this socket (server/accounts, CONTRACT 6.7), bound at `hello`; null = a degraded guest.
      * @type {import('./accounts/index.js').Identity|null}

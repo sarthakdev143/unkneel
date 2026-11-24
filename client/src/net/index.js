@@ -5,7 +5,7 @@
 // socket plumbing around them.
 
 import { EV } from '../../../shared/events.js';
-import { PROTOCOL_VERSION, C2S, S2C, encode, decode, encodePing, createSnapshotReader } from '../../../shared/protocol.js';
+import { PROTOCOL_VERSION, C2S, S2C, HELLO_PORTALS, encode, decode, encodePing, createSnapshotReader } from '../../../shared/protocol.js';
 import { BUILD_ID } from '../../../shared/build.js';
 import { PING_INTERVAL_MS, WS_CLOSE } from '../../../shared/constants.js';
 import { createClockSync } from './clockSync.js';
@@ -215,7 +215,13 @@ export function createNet(options = {}) {
     socket.onopen = () => {
       if (ws !== socket) return;
       const token = guest.get();
-      transmit(socket, encode(C2S.HELLO, token ? { v: PROTOCOL_VERSION, build: BUILD_ID, guest: token } : { v: PROTOCOL_VERSION, build: BUILD_ID }));
+      const hello = { v: PROTOCOL_VERSION, build: BUILD_ID };
+      if (token) hello.guest = token;
+      // A CrazyGames page says so (4.2 `hello.portal`): the server's funnel counts it apart. Poki and the
+      // normal site send nothing.
+      const portal = ctx?.portal?.name;
+      if (HELLO_PORTALS.includes(portal)) hello.portal = portal;
+      transmit(socket, encode(C2S.HELLO, hello));
       pingLoop();
     };
     socket.onmessage = (e) => {

@@ -250,10 +250,11 @@
 .sh-home__hint.is-hidden {
   display: none;
 }
-/* The ✕ at PLAY's right while a match is found: ink on the accent, a button of its own. RISE · NEW
-   MODE (6.4) is its twin, in the card's top corner: the Rise mark (the logo mark, inked) and two words;
-   one press is a Rise Quick Play. While a match is found RISE is disabled and gives that side of the
-   card to the ✕ (visibility only: nothing reflows); its row under PLAY in a short window stays drawn. */
+/* The ✕ at PLAY's right while a match is found: ink on the accent, a button of its own. TEAM
+   DEATHMATCH (.sh-home__rise: the box RISE · NEW MODE had until RISE became PLAY, 2026-11-24) is its
+   twin, in the card's top corner: its words alone; one press is a Team Deathmatch Quick Play. While a
+   match is found it is disabled and gives that side of the card to the ✕ (visibility only: nothing
+   reflows); its row under PLAY in a short window stays drawn. */
 .sh-home__rise,
 .sh-home__cancel {
   position: absolute;
@@ -275,7 +276,7 @@
   pointer-events: auto;
 }
 /* The ✕ is centred on PLAY's title row, whatever the card's height (116 u, 100 u, 104 px): the card's
-   middle (the wrapper less RISE's row, --sh-home-slot) less half of what stands under the row in the
+   middle (the wrapper less TEAM DEATHMATCH's row, --sh-home-slot) less half of what stands under the row in the
    card (the fill's 6 u gap and the sub-line: brand.css .sh-fill, .sh-fill__sub). */
 .sh-home__cancel {
   top: calc((100% - var(--sh-home-slot, 0px)) / 2 - (6 * var(--u) + var(--bl-size-label) * var(--bl-leading-line)) / 2);
@@ -292,17 +293,13 @@
   height: calc(34 * var(--u));
   width: auto;
   gap: calc(8 * var(--u));
-  padding: 0 calc(12 * var(--u)) 0 calc(10 * var(--u));
+  padding: 0 calc(12 * var(--u));
   font-family: var(--bl-font-display);
   font-stretch: var(--bl-width-item);
   font-size: var(--bl-size-label);
   font-weight: var(--bl-weight-label);
   letter-spacing: var(--bl-track-label);
   text-transform: uppercase;
-}
-.sh-home__risemark {
-  width: calc(16 * var(--u));
-  filter: brightness(0);
 }
 /* Waiting (the server, a match being found): plainly off, no hand. */
 .sh-home__rise:disabled {
@@ -384,7 +381,7 @@
 
 /* -------------------------------------- on its side (a phone, a tablet): PLAY by the right thumb -- */
 @media (orientation: landscape) and (max-height: 560px), (orientation: landscape) and (pointer: coarse) {
-  /* RISE · NEW MODE: a thumb's target on a phone (44 px), whatever the shell's scale. */
+  /* TEAM DEATHMATCH: a thumb's target on a phone (44 px), whatever the shell's scale. */
   .sh-home__rise {
     top: 8px;
     right: 8px;
@@ -397,9 +394,6 @@
     right: 8px;
     width: 44px;
     height: 44px;
-  }
-  .sh-home__risemark {
-    width: 16px;
   }
   .sh-home__main {
     right: var(--sh-m-edge);
@@ -455,10 +449,10 @@
   .sh-menu {
     --sh-m-edge: calc(32 * var(--u));
   }
-  /* RISE · NEW MODE: a 44 px row of its own under PLAY: inside a card this short it would sit on
+  /* TEAM DEATHMATCH: a 44 px row of its own under PLAY: inside a card this short it would sit on
      PLAY's middle, where a press for PLAY lands. Brass on the dark, as the card's ink cannot be off
      the card. The row's slot belongs to PLAY's wrapper (its padding, --sh-home-slot, which the ✕'s
-     place reads too). While a match is found RISE stays in it, disabled and dimmed: nothing moves. */
+     place reads too). While a match is found the row stays in it, disabled and dimmed: nothing moves. */
   .sh-home__playwrap {
     --sh-home-slot: 52px;
     padding-bottom: var(--sh-home-slot);
@@ -487,14 +481,11 @@
     background: rgba(201, 166, 107, 0.14);
     box-shadow: inset 0 0 0 2px var(--sh-accent);
   }
-  .sh-home__risemark {
-    filter: none;
-  }
 }
 
 /* ------------------------------------------------- a phone held upright -- */
 @media (max-width: 700px) and (orientation: portrait) {
-  /* RISE · NEW MODE: a thumb's target on a phone (44 px), whatever the shell's scale. */
+  /* TEAM DEATHMATCH: a thumb's target on a phone (44 px), whatever the shell's scale. */
   .sh-home__rise {
     top: 8px;
     right: 8px;
@@ -507,9 +498,6 @@
     right: 8px;
     width: 44px;
     height: 44px;
-  }
-  .sh-home__risemark {
-    width: 16px;
   }
   .sh-menu {
     --sh-m-edge: 16px;

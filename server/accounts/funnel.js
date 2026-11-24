@@ -10,6 +10,10 @@
 // A counter never costs a match: every write is its own savepoint (inside the match-end transaction
 // too), a failure is caught and logged at most once a minute, and it never marks the accounts
 // service as failing (guided matches stay on).
+//
+// The CrazyGames split (2026-11-24): a socket whose first hello said `portal: 'crazygames'`
+// (`conn.portal`, server/validate.js helloPortal) counts every metric twice, plain and under its
+// `cg:` twin, by the same rule at the same moment (so a twin never exceeds its plain count).
 
 import { utcDay } from './rules.js';
 
@@ -28,6 +32,14 @@ export const FUNNEL = Object.freeze({
   PEAK_PLAYERS: 'peak_players',
 });
 export const FUNNEL_METRICS = Object.freeze(Object.values(FUNNEL));
+
+/** The prefix of a metric's CrazyGames twin (a server constant: never a string from the wire). */
+export const PORTAL_PREFIX = 'cg:';
+/** The CrazyGames twin of a metric, e.g. 'cg:first_started'. @param {string} metric */
+export const portalMetric = (metric) => `${PORTAL_PREFIX}${metric}`;
+export const PORTAL_METRICS = Object.freeze(FUNNEL_METRICS.map(portalMetric));
+/** The socket said hello from a CrazyGames page (4.2 `hello.portal`). @param {any} conn */
+export const fromPortal = (conn) => !!conn && conn.portal === 'crazygames';
 
 const LOG_EVERY_MS = 60000;
 
@@ -48,8 +60,9 @@ export function createFunnel({ store, wallNow, log }) {
   let day = -1;
   /** person key -> the start metrics already counted for it today */
   const counted = new Map();
-  /** Today's peak as far as this process knows (the store keeps the true one with MAX). */
+  /** Today's peaks as far as this process knows (the store keeps the true ones with MAX): all, CrazyGames. */
   let peak = 0;
+  let portalPeak = 0;
 
   function today() {
     const d = utcDay(wallNow());
@@ -57,6 +70,7 @@ export function createFunnel({ store, wallNow, log }) {
       day = d;
       counted.clear();
       peak = 0;
+      portalPeak = 0;
     }
     return d;
   }
@@ -85,7 +99,8 @@ export function createFunnel({ store, wallNow, log }) {
 
     /**
      * A human loaded into a match: a first or second start, by its counted matches (`conn.skill`),
-     * once per person per UTC day. Nothing when the server cannot know (no skill).
+     * once per person per UTC day, and its CrazyGames twin too for a socket from there. Nothing when
+     * the server cannot know (no skill).
      * @param {any} conn
      */
     started(conn) {
@@ -95,19 +110,30 @@ export function createFunnel({ store, wallNow, log }) {
       if (!metric) return;
       const d = today();
       const key = personKey(conn);
-      const seen = counted.get(key);
-      if (seen && seen.has(metric)) return;
-      if (seen) seen.add(metric);
-      else counted.set(key, new Set([metric]));
-      funnel.bump(metric, d);
+      let seen = counted.get(key);
+      if (!seen) counted.set(key, (seen = new Set()));
+      for (const m of fromPortal(conn) ? [metric, portalMetric(metric)] : [metric]) {
+        if (seen.has(m)) continue;
+        seen.add(m);
+        funnel.bump(m, d);
+      }
     },
 
-    /** The humans seated in rooms right now: today's peak is written when this beats it. @param {number} n */
-    players(n) {
+    /**
+     * The humans seated in rooms right now, and of them those on CrazyGames sockets: today's peaks are
+     * written when these beat them.
+     * @param {number} n @param {number} [portal]
+     */
+    players(n, portal = 0) {
       const d = today();
-      if (n <= peak) return;
-      peak = n;
-      write(() => store.raiseDaily(d, FUNNEL.PEAK_PLAYERS, n));
+      if (n > peak) {
+        peak = n;
+        write(() => store.raiseDaily(d, FUNNEL.PEAK_PLAYERS, n));
+      }
+      if (portal > portalPeak) {
+        portalPeak = portal;
+        write(() => store.raiseDaily(d, portalMetric(FUNNEL.PEAK_PLAYERS), portal));
+      }
     },
   };
   return funnel;

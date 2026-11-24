@@ -412,14 +412,14 @@ try {
     check('Home: no Google sign-in offered', !googleShown);
     const playBox = await A.frame.evaluate(() => {
       const play = document.querySelector('[data-id="play"]').getBoundingClientRect();
-      const rise = document.querySelector('[data-id="rise"]').getBoundingClientRect();
+      const rise = document.querySelector('[data-id="tdm"]').getBoundingClientRect();
       const cx = play.left + play.width / 2;
       const cy = play.top + play.height / 2;
       return { over: cx >= rise.left && cx <= rise.right && cy >= rise.top && cy <= rise.bottom, riseH: Math.round(rise.height), riseW: Math.round(rise.width) };
     });
-    // In a compact frame (540 px tall or less) RISE is its own 44 px row under PLAY; taller, it is the card's corner button.
+    // In a compact frame (540 px tall or less) TEAM DEATHMATCH (the row RISE · NEW MODE had) is its own 44 px row under PLAY; taller, it is the card's corner button.
     const compact = FRAME_H <= 540;
-    check(`Home: RISE is never under PLAY's middle${compact ? ', and is a 44 px target' : ''}`, !playBox.over && (!compact || (playBox.riseH >= 44 && playBox.riseW >= 44)), JSON.stringify(playBox));
+    check(`Home: TEAM DEATHMATCH is never under PLAY's middle${compact ? ', and is a 44 px target' : ''}`, !playBox.over && (!compact || (playBox.riseH >= 44 && playBox.riseW >= 44)), JSON.stringify(playBox));
     await shot(A.page, '01-home');
     checkLog('public match', log);
     report.runs.publicMatch = { menuMs: A.menuMs, firstGameplayMs: firstStart?.t ?? null, log };
@@ -476,7 +476,7 @@ try {
     check('an invite to a room that is gone: Home stays, a notice says so, PLAY works', dState === 'menu' && /no room/i.test(notice) && playable, `${dState}; "${notice.trim().slice(0, 80)}"`);
     await shot(D.page, '07-invite-room-gone');
     // PLAY pressed, measured in the same turn (Home's "Finding match" comes at once, before any answer):
-    // PLAY does not move when RISE steps aside, and the ✕ sits inside PLAY's card. Then the ✕ cancels.
+    // PLAY does not move when TEAM DEATHMATCH steps aside, and the ✕ sits inside PLAY's card. Then the ✕ cancels.
     const finding = await D.frame.evaluate(() => {
       const rect = (sel) => {
         const r = document.querySelector(sel).getBoundingClientRect();

@@ -13,7 +13,7 @@ import { BUILD_ID } from '../shared/build.js';
 import { selectableMaps, defaultMapId } from '../shared/maps/index.js';
 import { serverNow } from './clock.js';
 import { Connection } from './connection.js';
-import { validateMessage } from './validate.js';
+import { validateMessage, helloPortal } from './validate.js';
 import { clientAddress, parseProxyTrust, sameOrigin } from './address.js';
 import { SILENT_LOG } from './log.js';
 
@@ -164,6 +164,8 @@ export function createGateway({ rooms, log = SILENT_LOG, maxConnections = 512, m
       // A socket is bound once, at its first hello; a repeated hello only gets its welcome again.
       const first = !conn.greeted;
       conn.greeted = true;
+      // Before the identity is bound, so the funnel's `returned` sees it (6.7 "Funnel counters").
+      if (first) conn.portal = helloPortal(msg.portal);
       let extra = {};
       if (accounts && first) {
         try {

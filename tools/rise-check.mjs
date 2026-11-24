@@ -1,7 +1,7 @@
 // RISE in a real headed Chrome on its own in-process server (CONTRACT 6.4): an aim-driver plays the
 // local player through the page's input override, and the bots are puppets placed and steered
 // through the server's own objects (as tools/knife-check.mjs does). First (unless --skip-home) Home
-// itself: a screenshot of the PLAY card with RISE · NEW MODE, a click on it, and the room it lands
+// itself: a screenshot of the PLAY card (PLAY is RISE since 2026-11-24), a click on PLAY, and the room it lands
 // in must be a public Rise match whose HUD has loaded (--home-only stops there). Then the phases,
 // one clip each:
 //   dropped  an enemy in front fires at the player (its health set low, so the burst drops it):
@@ -108,7 +108,7 @@ function instrument() {
 }
 
 const pageErrors = [];
-/** Home: the RISE button, one press into a Rise Quick Play, through the real socket path. */
+/** Home: PLAY (RISE since 2026-11-24), one press into a Rise Quick Play, through the real socket path. */
 async function homeEntry() {
   const homeCtx = await browser.newContext({ viewport: VIEW });
   try {
@@ -116,10 +116,10 @@ async function homeEntry() {
     home.on('pageerror', (e) => pageErrors.push(e.message));
     await home.goto(`http://127.0.0.1:${port}/?mute=1&quality=${quality}`);
     await home.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu', null, { timeout: 180000, polling: 250 });
-    await home.waitForFunction(() => window.__bl.ctx.net?.getStatus?.() === 'open' && !document.querySelector('[data-id="rise"]')?.disabled, null, { timeout: 60000, polling: 250 });
+    await home.waitForFunction(() => window.__bl.ctx.net?.getStatus?.() === 'open' && !document.querySelector('[data-id="play"]')?.disabled, null, { timeout: 60000, polling: 250 });
     await sleep(2500);
-    await home.screenshot({ path: join(out, 'home-rise-button.png') });
-    await home.click('[data-id="rise"]');
+    await home.screenshot({ path: join(out, 'home-play-rise.png') });
+    await home.click('[data-id="play"]');
     await home.waitForFunction(() => ['preround', 'live'].includes(window.__bl.ctx.app.getState()), null, { timeout: 120000, polling: 100 });
     const code = await home.evaluate(() => window.__bl.ctx.game.getRoom()?.code || null);
     const room = server.rooms.get(code);
@@ -134,7 +134,7 @@ async function homeEntry() {
     await homeCtx.close().catch(() => {});
   }
 }
-/** Home on a phone, upright and on its side: a screenshot each and the RISE button's size (a tap target is 44 px). */
+/** Home on a phone, upright and on its side: a screenshot each and the TEAM DEATHMATCH button's size (a tap target is 44 px). */
 async function phoneHome() {
   const out2 = [];
   for (const [w, hgt] of [[390, 844], [844, 390]]) {
@@ -143,11 +143,11 @@ async function phoneHome() {
       const p = await ctxPhone.newPage();
       p.on('pageerror', (e) => pageErrors.push(e.message));
       await p.goto(`http://127.0.0.1:${port}/?mute=1&quality=low`);
-      await p.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu' && !!document.querySelector('[data-id="rise"]'), null, { timeout: 180000, polling: 250 });
+      await p.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu' && !!document.querySelector('[data-id="tdm"]'), null, { timeout: 180000, polling: 250 });
       await sleep(2500);
       await p.screenshot({ path: join(out, `home-phone-${w}x${hgt}.png`) });
       const r = await p.evaluate(() => {
-        const b = document.querySelector('[data-id="rise"]').getBoundingClientRect();
+        const b = document.querySelector('[data-id="tdm"]').getBoundingClientRect();
         const play = document.querySelector('[data-id="play"]').getBoundingClientRect();
         return { w: Math.round(b.width), h: Math.round(b.height), inside: b.left >= play.left && b.right <= play.right && b.top >= play.top && b.bottom <= play.bottom };
       });

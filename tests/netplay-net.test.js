@@ -12,7 +12,7 @@ import { BUILD_ID } from '../shared/build.js';
 import { WS_CLOSE, PING_INTERVAL_MS } from '../shared/constants.js';
 
 /** `devTools: 'default'` leaves the option out, as the app does. */
-function harness({ search = '', devTools = true, storage } = {}) {
+function harness({ search = '', devTools = true, storage, portal } = {}) {
   const t = { now: 0, list: [], next: 1 };
   const timers = {
     setTimeout(fn, ms) {
@@ -83,7 +83,7 @@ function harness({ search = '', devTools = true, storage } = {}) {
   if (devTools !== 'default') options.devTools = devTools;
   options.storage = storage === undefined ? null : storage;
   const net = createNet(options);
-  net.init({ events, debug: { reportError: (s, e) => errors.push(e), registerCommand: (name, fn) => commands.set(name, fn) } });
+  net.init({ events, debug: { reportError: (s, e) => errors.push(e), registerCommand: (name, fn) => commands.set(name, fn) }, ...(portal !== undefined ? { portal } : {}) });
   const welcome = () => encode(S2C.WELCOME, { v: PROTOCOL_VERSION, build: BUILD_ID, serverTime: 123456, tickRate: 60, snapshotRate: 30, maxPlayers: 12, maps: [{ id: 'testrange', name: 'Test Range', blurb: '' }], defaultMapId: 'testrange' });
   /** Bring the connection to `open`. */
   const establish = () => {
@@ -453,6 +453,23 @@ test('net: hello carries the stored guest token; a welcome with guestToken store
   s2.receive(h.welcome());
   assert.equal(h.net.getGuestToken(), 'g.new.token');
   assert.equal(storage.map.get(GUEST_KEY), 'g.new.token');
+});
+
+test('net: a CrazyGames page says so in every hello (portal: crazygames, for the funnel split on the server); Poki and the normal site say nothing', () => {
+  const cg = harness({ portal: { name: 'crazygames' } });
+  cg.net.connect();
+  cg.sockets[0].open();
+  assert.deepEqual(cg.sockets[0].messages()[0], { t: C2S.HELLO, v: PROTOCOL_VERSION, build: BUILD_ID, portal: 'crazygames' });
+  cg.sockets[0].drop(1006);
+  cg.advance(1000);
+  cg.sockets[1].open();
+  assert.equal(cg.sockets[1].messages()[0].portal, 'crazygames', 'a reconnect says it again');
+  for (const portal of [{ name: 'poki' }, { name: null }, null]) {
+    const h = harness({ portal });
+    h.net.connect();
+    h.sockets[0].open();
+    assert.deepEqual(h.sockets[0].messages()[0], { t: C2S.HELLO, v: PROTOCOL_VERSION, build: BUILD_ID }, JSON.stringify(portal));
+  }
 });
 
 test('net: a storage that throws is ignored: the first hello has no guest, the minted token is kept in memory, the reconnect hello carries it, and getGuestToken returns it', () => {

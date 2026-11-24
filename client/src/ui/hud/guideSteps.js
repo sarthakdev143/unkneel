@@ -16,6 +16,7 @@
  * @property {number} t          seconds, any monotonic clock
  * @property {boolean} live      the round is live (the pre-round has the controls card)
  * @property {boolean} alive
+ * @property {boolean} [downed] RISE: alive on the knees (PlayerState.downed): not fighting, nothing is taught
  * @property {boolean} canLoadout dead in a mode with loadouts: the Loadout key opens the board
  * @property {number} mag        rounds in the magazine of the gun in the hands (-1: no gun, the knife)
  * @property {number} magSize
@@ -33,7 +34,9 @@
  * @property {(F: GuideFrame, g: {passed: (id: string) => boolean}) => boolean} when
  */
 
-const fighting = (F) => F.live && F.alive;
+// On the knees (RISE, the guided first match's mode) a player cannot move, sprint or throw: no prompt,
+// and the HUD's own Rise line has the screen. A prompt shown goes, and comes back after the rise.
+const fighting = (F) => F.live && F.alive && !F.downed;
 
 /** In the order they are taught; the first relevant one wins. @type {ReadonlyArray<Readonly<StepDef>>} */
 export const STEPS = Object.freeze([

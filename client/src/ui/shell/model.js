@@ -225,7 +225,7 @@ export function modeBrief(mode) {
     : 'Crown against Risen. The first team to reach the kill limit wins; if time runs out, the team ahead takes it.';
 }
 
-/** RISE (CONTRACT 6.4) in a sentence: the lobby and the loading screen. */
+/** RISE (CONTRACT 6.4) in a sentence: the lobby's mode brief (modeBrief). The loading screen names the mode only. */
 export const RISE_BRIEF = 'Body shots drop you to your knees. Get a kill from there to rise. Headshots and the knife finish you.';
 
 export function modeName(mode) {

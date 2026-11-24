@@ -6,7 +6,8 @@ import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHarness } from '../server/testkit.js';
 import { applyDamage, resolveShot } from '../server/combat.js';
-import { initMaps } from '../shared/maps/index.js';
+import { validateMessage } from '../server/validate.js';
+import { initMaps, defaultMapId } from '../shared/maps/index.js';
 import {
   PHASE, TEAM, HEALTH_MAX, PREROUND_MS, SPAWN_PROTECTION, RISE, ZONE, PFLAG, BUTTON, DT, MODE_IDS, MODE_NAMES, isTeamMode,
   DEFAULT_SCORE_LIMIT, KNIFE_SLOT, REGEN_DELAY, TICK_MS, HIT_KIND,
@@ -423,35 +424,70 @@ test('the sim on the knees: no moving, jumping, leaning, knife or grenades; the 
   assert.ok(Math.hypot(s.x - x, s.z - z) > 0.3, 'it moves again');
 });
 
-test('Quick Play pools: RISE seats only in Rise matches, PLAY never does; PLAY AGAIN keeps the pool', () => {
+test('Quick Play pools (RISE first): PLAY, which sends no mode, is the Rise pool; TEAM DEATHMATCH (mode tdm) never seats in a Rise match', () => {
   const h = createHarness({ humans: 1, settings: { mode: 'tdm', isPublic: true, botCount: 0 } });
   h.run(0.1);
   const manager = h.manager;
   const conns = [];
-  // A fresh connection asks for RISE: a new Rise room (not the public TDM one).
   const mk = () => {
     const conn = { id: 900 + conns.length, ip: `10.0.0.${conns.length + 1}`, name: '', roomCode: null, playerId: 0, rtt: 10, frames: [], errors: [], closed: 0, identity: null, sessionProfileId: 0,
       send(s) { conn.frames.push(s); }, sendMsg() {}, error(code, message) { conn.errors.push({ code, message }); }, close() {} };
     conns.push(conn);
     return conn;
   };
-  const r1 = mk();
-  manager.handle(r1, { t: C2S.QUICK_PLAY, name: 'Riser', mode: 'rise' });
-  const riseRoom = manager.get(r1.roomCode);
-  assert.ok(riseRoom, r1.errors.map((e) => e.code).join());
-  assert.equal(riseRoom.settings.mode, 'rise');
-  assert.notEqual(riseRoom, h.room);
-  // Another RISE joins that Rise match, a PLAY does not.
-  const r2 = mk();
-  manager.handle(r2, { t: C2S.QUICK_PLAY, name: 'Riser Two', mode: 'rise' });
-  assert.equal(r2.roomCode, r1.roomCode);
+  // PLAY sends no mode (as an older client does too): a new Rise room, never the public TDM match.
   const p1 = mk();
   manager.handle(p1, { t: C2S.QUICK_PLAY, name: 'Player' });
-  assert.notEqual(p1.roomCode, r1.roomCode, 'PLAY never seats in a Rise match');
-  assert.notEqual(manager.get(p1.roomCode).settings.mode, 'rise');
-  const bad = mk();
-  manager.handle(bad, { t: C2S.QUICK_PLAY, name: 'Bad', mode: 'gungame' });
-  assert.notEqual(manager.get(bad.roomCode)?.settings.mode, 'rise');
+  const riseRoom = manager.get(p1.roomCode);
+  assert.ok(riseRoom, p1.errors.map((e) => e.code).join());
+  assert.equal(riseRoom.settings.mode, 'rise', 'PLAY is RISE');
+  assert.equal(riseRoom.settings.scoreLimit, DEFAULT_SCORE_LIMIT.rise);
+  assert.equal(riseRoom.match.mode.id, 'rise');
+  assert.notEqual(riseRoom, h.room, 'PLAY never seats in a Team Deathmatch match');
+  // mode: 'rise' is the same pool: it joins PLAY's Rise match; so does another PLAY.
+  const r2 = mk();
+  manager.handle(r2, { t: C2S.QUICK_PLAY, name: 'Riser', mode: 'rise' });
+  assert.equal(r2.roomCode, p1.roomCode);
+  const p2 = mk();
+  manager.handle(p2, { t: C2S.QUICK_PLAY, name: 'Player Two' });
+  assert.equal(p2.roomCode, p1.roomCode);
+  // TEAM DEATHMATCH: the public TDM match, never the Rise one.
+  const t1 = mk();
+  manager.handle(t1, { t: C2S.QUICK_PLAY, name: 'Tdm', mode: 'tdm' });
+  assert.ok(t1.roomCode, t1.errors.map((e) => e.code).join());
+  assert.notEqual(t1.roomCode, p1.roomCode, 'TEAM DEATHMATCH never seats in a Rise match');
+  assert.equal(manager.get(t1.roomCode).settings.mode, 'tdm');
+  // A mode outside QUICK_PLAY_MODES never reaches the rooms: the gateway answers BAD_MESSAGE.
+  assert.ok(validateMessage({ t: C2S.QUICK_PLAY, name: 'Bad', mode: 'gungame' }));
+  assert.equal(validateMessage({ t: C2S.QUICK_PLAY, name: 'Good', mode: 'tdm' }), null);
+  assert.equal(validateMessage({ t: C2S.QUICK_PLAY, name: 'Good' }), null);
+});
+
+test('Quick Play pools: with no Team Deathmatch match to join, TEAM DEATHMATCH opens a Team Deathmatch room; PLAY AGAIN there stays in its pool', () => {
+  const h = createHarness({ humans: 1, settings: { mode: 'rise', isPublic: true, botCount: 0 } });
+  h.run(0.1);
+  const manager = h.manager;
+  let n = 0;
+  const mk = () => {
+    n++;
+    const conn = { id: 980 + n, ip: `10.2.0.${n}`, name: '', roomCode: null, playerId: 0, rtt: 10, frames: [], errors: [], closed: 0, identity: null, sessionProfileId: 0,
+      send(s) { conn.frames.push(s); }, sendMsg() {}, error(code, message) { conn.errors.push({ code, message }); }, close() {} };
+    return conn;
+  };
+  const t1 = mk();
+  manager.handle(t1, { t: C2S.QUICK_PLAY, name: 'Tdm', mode: 'tdm' });
+  const room = manager.get(t1.roomCode);
+  assert.ok(room && room !== h.room, 'not the public Rise match');
+  assert.equal(room.settings.mode, 'tdm');
+  assert.equal(room.settings.scoreLimit, DEFAULT_SCORE_LIMIT.tdm);
+  manager.handle(t1, { t: C2S.LOADED });
+  h.run(PREROUND_MS / 1000 + 0.5);
+  room.match.teamScores[0] = 1000;
+  for (let i = 0; i < 6; i++) h.tick();
+  assert.ok(!room.openMatch(), 'on its summary');
+  manager.handle(t1, { t: C2S.PLAY_AGAIN, name: 'Tdm' });
+  assert.notEqual(t1.roomCode, h.room.code, 'PLAY AGAIN from a Team Deathmatch summary never lands in Rise');
+  assert.equal(manager.get(t1.roomCode).settings.mode, 'tdm');
 });
 
 test('the grace: a downed body is no target, bullets pass it; after the grace a shot hits it', () => {
@@ -489,7 +525,7 @@ test('the grace: a downed body is no target, bullets pass it; after the grace a 
   assert.ok(types(after).includes('hit'), 'after the grace the kneeling body is hit');
 });
 
-test('Quick Play pools: PLAY AGAIN on a Rise summary finds another Rise match, never a PLAY one; the guided first match stays PLAY\'s', () => {
+test('Quick Play pools: PLAY AGAIN on a Rise summary finds another Rise match, never a Team Deathmatch one; the guided first match is PLAY\'s, and Rise', () => {
   const h = createHarness({ humans: 1, settings: { mode: 'tdm', isPublic: true, botCount: 0 } });
   h.run(0.1);
   const manager = h.manager;
@@ -518,17 +554,22 @@ test('Quick Play pools: PLAY AGAIN on a Rise summary finds another Rise match, n
   assert.ok(roomB && roomB !== roomA && roomB.settings.mode === 'rise', 'a second Rise room');
   manager.handle(r1, { t: C2S.PLAY_AGAIN, name: 'Riser' });
   assert.equal(r1.roomCode, roomB.code, 'PLAY AGAIN from a Rise summary: the other Rise match');
-  // A newcomer: PLAY is the guided Team Deathmatch; RISE is an ordinary Rise Quick Play.
+  // A newcomer: PLAY (no mode) is the guided first match, and it is Rise, on the default map with
+  // recruit bots; TEAM DEATHMATCH is an ordinary Team Deathmatch Quick Play.
   const fresh = mk({ matches: 0, rating: 1000 });
-  manager.handle(fresh, { t: C2S.QUICK_PLAY, name: 'Newcomer', mode: 'rise' });
-  const rr = manager.get(fresh.roomCode);
-  assert.equal(rr.settings.mode, 'rise');
-  assert.equal(!!rr.match.guided, false, 'never a guided Rise');
-  const fresh2 = mk({ matches: 0, rating: 1000 });
-  manager.handle(fresh2, { t: C2S.QUICK_PLAY, name: 'Newcomer Two' });
-  const gr = manager.get(fresh2.roomCode);
-  assert.equal(gr.settings.mode, 'tdm');
+  manager.handle(fresh, { t: C2S.QUICK_PLAY, name: 'Newcomer' });
+  const gr = manager.get(fresh.roomCode);
+  assert.ok(gr && gr !== roomA && gr !== roomB, 'a room of its own');
   assert.equal(!!gr.match.guided, true, 'PLAY: the guided first match');
+  assert.equal(gr.settings.mode, 'rise', 'the guided first match is RISE');
+  assert.equal(gr.match.mode.id, 'rise');
+  assert.equal(gr.settings.scoreLimit, DEFAULT_SCORE_LIMIT.rise);
+  assert.equal(gr.settings.mapId, defaultMapId(), 'on the default map');
+  const fresh2 = mk({ matches: 0, rating: 1000 });
+  manager.handle(fresh2, { t: C2S.QUICK_PLAY, name: 'Newcomer Two', mode: 'tdm' });
+  const tr = manager.get(fresh2.roomCode);
+  assert.equal(tr.settings.mode, 'tdm');
+  assert.equal(!!tr.match.guided, false, 'never a guided Team Deathmatch');
 });
 
 test('a downed player who leaves bleeds out on the spot: the dropper keeps the elimination (a leave, a dropped socket)', () => {

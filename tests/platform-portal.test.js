@@ -787,7 +787,7 @@ test('CrazyGames app: an invite joins its room from Home once connected, under t
 test('CrazyGames app: instant multiplayer opens a private room; an invite accepted in a room leaves it and joins the friend\'s', async (t) => {
   const c = await crazyApp(t, { extra: { instant: true } });
   await c.connect();
-  assert.deepEqual(c.emitted.map(([n, p]) => [n, p.settings]), [[EV.UI_CREATE_ROOM, { isPublic: false }]]);
+  assert.deepEqual(c.emitted.map(([n, p]) => [n, p.settings]), [[EV.UI_CREATE_ROOM, { isPublic: false, mode: 'rise' }]], 'a private Rise room, as CREATE ROOM on Home makes');
   await c.joinRoom(roomOf('KMNPQ'));
   assert.equal(c.app.getState(), 'lobby');
   assert.deepEqual(c.cg.sent.filter((s) => s.startsWith('room:')), ['room:KMNPQ:open:KMNPQ'], 'joinable at once');
@@ -832,7 +832,7 @@ test('CrazyGames app: a plain launch goes straight into Quick Play once, builds 
   assert.equal(c.app.ctx.settings.get('quality'), 'low', 'a player who never chose a preset starts on low here');
   assert.deepEqual(c.emitted, [], 'nothing before the connection is up');
   await c.connect();
-  assert.deepEqual(c.emitted, [[EV.UI_QUICK_PLAY, { name: 'Operator-0042' }]], 'into a match with no click (Team Deathmatch: PLAY\'s pool)');
+  assert.deepEqual(c.emitted, [[EV.UI_QUICK_PLAY, { name: 'Operator-0042' }]], 'into a match with no click (PLAY\'s pool: Rise; a newcomer\'s is the guided Rise match)');
   // The match comes and goes; Home after it stays Home.
   await c.joinRoom(roomOf('MNPQR', 1, 7, 'match'));
   c.state.room = null;

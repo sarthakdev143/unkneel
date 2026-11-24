@@ -2,7 +2,7 @@
 // check in shared/protocol.js: every field is tested for type, range and
 // length before any room code sees it. Unknown extra keys are ignored.
 
-import { validateClientMessage, C2S } from '../shared/protocol.js';
+import { validateClientMessage, C2S, HELLO_PORTALS } from '../shared/protocol.js';
 import { NAME_MAX, CHAT_MAX, ROOM_CODE_LENGTH, QUICK_PLAY_MODES } from '../shared/constants.js';
 import { LOADOUT_SLOT_LEVELS } from '../shared/progression.js';
 
@@ -65,6 +65,16 @@ const CHECKS = {
   [C2S.SET_READY]: (m) => (typeof m.ready === 'boolean' ? null : 'ready: boolean expected'),
   [C2S.PLAY_AGAIN]: (m) => checkName(m) || checkLoadout(m.loadout),
 };
+
+/**
+ * The portal a `hello` names (4.2 `hello.portal`): exactly one of HELLO_PORTALS, else '' (none). Never a
+ * reason to refuse a hello: it only feeds the funnel counters, and a counter never costs a match.
+ * @param {unknown} value `msg.portal` as received
+ * @returns {string}
+ */
+export function helloPortal(value) {
+  return typeof value === 'string' && HELLO_PORTALS.includes(value) ? value : '';
+}
 
 /**
  * @param {any} msg result of decode()
