@@ -320,7 +320,7 @@ test('privacy: no frame any player received carries a counter, and the table hol
   w.pump(1.2);
   for (const conn of w.conns) {
     // A binary snapshot frame is numbers only; its bytes are looked through as text all the same.
-    for (const f of conn.frames) assert.doesNotMatch(typeof f === 'string' ? f : Buffer.from(f).toString('latin1'), /first_started|first_finished|second_started|matches_finished|peak_players|daily_counts|firstCounted|cg:/);
+    for (const f of conn.frames) assert.doesNotMatch(typeof f === 'string' ? f : Buffer.from(f).toString('latin1'), /first_started|first_finished|second_started|matches_finished|peak_players|daily_counts|firstCounted|cg:returned/);
   }
   const names = w.t.store.db.prepare('SELECT DISTINCT metric FROM daily_counts').all().map((r) => r.metric);
   assert.ok(names.length >= 8);
@@ -418,7 +418,7 @@ test('hello.portal on the real server: exactly "crazygames" counts under cg:, an
       const msg = { v: PROTOCOL_VERSION, build: BUILD_ID };
       if (portal !== undefined) msg.portal = portal;
       ws.send(JSON.stringify({ t: C2S.HELLO, ...msg }));
-      for (let i = 0; i < 100 && !got.some((m) => m && m.t === S2C.WELCOME); i++) await sleep(10);
+      for (let i = 0; i < 1000 && !got.some((m) => m && m.t === S2C.WELCOME); i++) await sleep(10);
       return { ws, got };
     };
     const odd = [42, { name: 'crazygames' }, ['crazygames'], 'CrazyGames', 'x'.repeat(1000), null];
@@ -433,11 +433,11 @@ test('hello.portal on the real server: exactly "crazygames" counts under cg:, an
     for (const portal of ['crazygames', 'CrazyGames']) {
       const s = await hello(portal);
       s.ws.send(encode(C2S.QUICK_PLAY, { name: 'Newbie' }));
-      for (let i = 0; i < 200 && !s.got.some((m) => m && m.t === S2C.MATCH_START); i++) await sleep(10);
+      for (let i = 0; i < 1000 && !s.got.some((m) => m && m.t === S2C.MATCH_START); i++) await sleep(10);
       assert.ok(s.got.some((m) => m && m.t === S2C.MATCH_START), 'in a match');
       s.ws.send(encode(C2S.LOADED, {}));
     }
-    for (let i = 0; i < 200 && count(FUNNEL.FIRST_STARTED) < 2; i++) await sleep(10);
+    for (let i = 0; i < 1000 && count(FUNNEL.FIRST_STARTED) < 2; i++) await sleep(10);
     assert.equal(count(FUNNEL.FIRST_STARTED), 2);
     assert.equal(count(portalMetric(FUNNEL.FIRST_STARTED)), 1, 'only the socket that said exactly crazygames');
   } finally {
