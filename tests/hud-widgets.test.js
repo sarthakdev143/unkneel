@@ -1425,6 +1425,36 @@ test('gun feel: a change (Training\'s F9 or Settings) says which feel is on for 
   }
 });
 
+test('sound: the mute key (M) says so on the status line, and a match that goes live muted says how to turn sound on', opts, () => {
+  // 2026-11-26: the owner played in silence for days; M (often "map" elsewhere) had muted the game for
+  // good, with nothing on screen to say so.
+  const h = harness();
+  const line = () => (h.has('hud-status', 'is-on') ? `${h.text('hud-status__title')}|${h.text('hud-status__sub')}` : '');
+  h.ctx.settings.set('muted', true);
+  h.frames(1);
+  assert.equal(line(), 'Sound off|M to turn it on');
+  h.ctx.settings.set('muted', false);
+  h.frames(1);
+  assert.equal(line(), 'Sound on|', 'newer news of the same kind replaces the line');
+  // Muted from an earlier session: the match going live says it, after "Match live".
+  const m = harness({ settings: { muted: true } });
+  m.game.phase = PHASE.LIVE;
+  m.game.timeLeft = 600000;
+  m.env.appState = 'live';
+  m.emit(EV.PHASE_CHANGED, { phase: PHASE.LIVE, prev: PHASE.PREROUND, endsAt: 0 });
+  assert.deepEqual(lineRun(m), ['Match live', 'Sound off']);
+  // Not muted: nothing about sound.
+  const n = harness();
+  n.game.phase = PHASE.LIVE;
+  n.game.timeLeft = 600000;
+  n.env.appState = 'live';
+  n.emit(EV.PHASE_CHANGED, { phase: PHASE.LIVE, prev: PHASE.PREROUND, endsAt: 0 });
+  assert.deepEqual(lineRun(n), ['Match live']);
+  h.ok();
+  m.ok();
+  n.ok();
+});
+
 test('scope: the zoom readout shows on scope-in and on every step, then fades', opts, () => {
   const h = harness();
   const zoom = h.el('hud-scope__zoom');
