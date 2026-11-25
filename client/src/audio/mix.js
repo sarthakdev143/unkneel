@@ -154,8 +154,8 @@ export const WEAPON_REACH = Object.freeze({
  */
 export const HEAVY_LOW = Object.freeze({
   kr7: Object.freeze({ hz: 60, amp: -0.36, body: 5.5, trim: -0.2 }),
-  vesper: Object.freeze({ hz: 60, amp: -0.38, body: 4, trim: 0 }),
-  p9: Object.freeze({ hz: 60, amp: 0.3, body: 4, trim: 0 }),
+  vesper: Object.freeze({ hz: 60, amp: -0.38, body: 8, trim: 0 }),
+  p9: Object.freeze({ hz: 60, amp: 0.32, body: 8, trim: 0 }),
   judge: Object.freeze({ hz: 60, amp: -0.52, body: 5, trim: -0.5 }),
   warden: Object.freeze({ hz: 60, amp: 0.8, body: 12.75, trim: -4.3 }),
 });

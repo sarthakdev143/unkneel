@@ -4236,7 +4236,7 @@ flipped mid-burst included (tests/netplay-gunfeel).
 | Tracers of the local player's shots (fx `LOCAL_FIRE`, 9.10) | every `tracerEvery`-th shot (KR-7, Vesper, P9 every 3rd; Warden, Judge every 2nd; Bulwark, Longbow every one; Hammer never) | **every shot**, to the ends of its first `HEAVY_TRACER_PELLETS` (3) pellets: each round of a one-pellet gun, 3 of the Hammer's 8 |
 | Tracers of other players' shots (`REMOTE_FIRE`) | every `tracerEvery`-th shot of the per-weapon counter, which local shots count too | **the same**: local shots still count, so the same remote rounds draw one (no more information about enemies) |
 | The local shot's sound (audio, 9.11) | the recorded shot | KR-7, Vesper, P9, Judge, Warden: **the shot through a body boost, plus a sub thump** (below); Bulwark, Longbow, Hammer as Current |
-| Gun model spring `stiff` (`view/recoil.js`; a round's peak does not depend on it, only how fast the gun settles) | the `tuning.js` kick | **`HEAVY_STIFF`: KR-7 0.75 (1.0), P9 0.95 (1.3), Vesper 0.9 (1.25), Warden 0.7 (0.85), Judge 0.75 (0.85)**; the others as Current |
+| Gun model spring `stiff` (`view/recoil.js`; it scales the impulse as it scales the spring, so a round's peak is the same (within 1% on fine steps; 1 to 4% higher at the springs' 240 Hz sub-steps) and the gun settles slower; held fire rides higher: a KR-7 10-round burst about 30%, measured; the single round is pinned by tests/netplay-gunfeel) | the `tuning.js` kick | **`HEAVY_STIFF`: KR-7 0.75 (1.0), P9 0.95 (1.3), Vesper 0.9 (1.25), Warden 0.7 (0.85), Judge 0.75 (0.85)**; the others as Current |
 
 The low end is made at runtime (`audio/mix.js` `HEAVY_LOW`, `thumpSamples`; `player.shotLocal(id,
 delay, heavy)`; `graph.start`'s `low`), never re-rendered into files, so the flip is instant and the
@@ -4255,8 +4255,8 @@ tests/audio-graph), and Heavy draws nothing more from the random source (same va
 | | `hz`, `amp`, `body`, `trim` | under 150 Hz, Current → Heavy (first 100 ms) | 150–300 Hz (its share) | momentary peak | sample peak |
 |---|---|---|---|---|---|
 | KR-7 | 60, −0.36, +5.5 dB, −0.2 dB | 1.5% → **17.7%** (1.2% → 21.0%) | **+3.35 dB** (10.0% → 16.0%) | **+0.57 dB** | +1.05 dB |
-| Vesper | 60, −0.38, +4, 0 | 0.1% → **18.2%** (0.1% → 21.4%) | **+3.69 dB** (2.7% → 5.0%) | **+0.55 dB** | +0.51 dB |
-| P9 | 60, 0.3, +4, 0 | 0.2% → **16.5%** (0.2% → 18.8%) | **+3.24 dB** (2.8% → 4.7%) | **+0.46 dB** | +2.30 dB |
+| Vesper | 60, −0.38, +8, 0 | 0.1% → **17.3%** (0.1% → 20.4%) | **+5.99 dB** (2.7% → 8.0%) | **+0.74 dB** | +0.96 dB |
+| P9 | 60, 0.32, +8, 0 | 0.2% → **17.4%** (0.2% → 19.7%) | **+6.10 dB** (2.8% → 8.4%) | **+0.71 dB** | +2.96 dB |
 | Judge | 60, −0.52, +5, −0.5 | 5.0% → **17.4%** (6.1% → 23.8%) | **+3.29 dB** (15.5% → 25.7%) | **+0.49 dB** | +0.95 dB |
 | Warden | 60, 0.8, +12.75, −4.3 | 12.1% → **15.6%** (31.0% → 50.5%) | **+3.22 dB** (39.1% → 62.0%) | **+0.88 dB** | +0.59 dB |
 | Bulwark, Longbow, Hammer | none | 43.0%, 49.6%, 64.1%: unchanged | unchanged | unchanged | unchanged |
@@ -4266,8 +4266,8 @@ player, strip, reverb, compressor, limiter and safety curve; the recorded files;
 of the three variants, Current then Heavy with the same seed; default volumes; the whole render with
 its tail; the momentary peak is the loudest 400 ms, K-weighted, the worst variant). The bar: under
 150 Hz at least 15%, the 150–300 Hz band up 3 dB or more, the momentary peak within +1 dB, and no
-clipping (the output stays under 0.33, far below the safety curve's knee at 0.85, in both). The sample
-peak is shown, not judged: a thump of a useful size adds to a light gun's own peaks. The Warden already
+clipping (the output stays under 0.32, far below the safety curve's knee at 0.85, in both). The sample
+peak is shown, not judged: a thump of a useful size adds to a light gun's own peaks (under that reading P9, +2.96 dB, and KR-7, +1.05 dB, would not pass). Vesper and P9 have almost nothing in 150–300 Hz, so their boost is the larger (+8 dB): what is left above 150 Hz, all a laptop plays, rises about 0.5 dB for each gun. The Warden already
 holds 39% of its energy in 150–300 Hz, so doubling that band within the loudness bar takes a steep
 tilt (+12.75 dB at 190 Hz, the shot 4.3 dB down). The laptop speakers the owner plays on drop most of
 what is under about 150 Hz, so the body band is the part of Heavy they carry.

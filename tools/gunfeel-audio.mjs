@@ -9,7 +9,7 @@
 //   momentary       the loudest 400 ms (K-weighted, BS.1770), Heavy minus Current (the worst variant)
 // The pass bar: under 150 Hz at least 15%, 150-300 Hz up 3 dB or more, the momentary peak within
 // +1 dB, and no clipping: the output under the safety curve's knee (0.85) in both. The sample peak is
-// shown, not judged: a thump of any useful size adds to a light gun's own peaks (P9: about +2.3 dB).
+// shown, not judged: a thump of any useful size adds to a light gun's own peaks (P9: about +3 dB).
 // --probe: each recorded file's peak and onset; --spectrum: energy by band; --peaks: where the peaks fall.
 //   node tools/gunfeel-audio.mjs [--port=3174] [--guns=kr7,warden] [--json=<file>] [--low='{"kr7":{"hz":65,"amp":0.5,"body":6}}']
 // It serves this checkout's files itself (no Vite, no game server). Never port 3000 (the live game).
@@ -135,7 +135,7 @@ window.__run = async ({ guns, low }) => {
         const seconds = rec.buffers[v].duration + 0.35 + 2.2;
         const r = await renderOffline({ bank, seconds, seed: 4242, script: ({ player, at }) => {
           if (low && low[id]) {
-            player.weapons[id].mix.low = low[id];
+            player.weapons[id].mix.low = { trim: 0, ...low[id] };
             player.weapons[id].low = null;
           }
           at(0.05, (delay) => player.shotLocal(id, delay, feel === 'heavy'));
