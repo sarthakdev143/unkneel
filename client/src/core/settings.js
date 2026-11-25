@@ -8,6 +8,7 @@ import { sanitizeLoadout, loadoutsEqual, DEFAULT_LOADOUT } from '../../../shared
 import { CROSSHAIR_FIELDS, cleanCrosshairValue } from '../../../shared/crosshair.js';
 import { SCOPE_SURROUND } from '../../../shared/scope.js';
 import { AIM_FEELS, AIM_FEEL_DEFAULT } from '../../../shared/aimFeel.js';
+import { GUN_FEELS, GUN_FEEL_DEFAULT } from '../../../shared/gunFeel.js';
 import { HUD_SIZES, HUD_SIZE_DEFAULT } from '../../../shared/hudSize.js';
 import { cleanBindings, defaultBindings } from './bindings.js';
 
@@ -82,6 +83,9 @@ const SCHEMA = {
   scopeSurround: num(SCOPE_SURROUND.min, SCOPE_SURROUND.max, SCOPE_SURROUND.def),
   // How shots and the sniper scope are drawn (shared/aimFeel.js): the calmer Steady (the default), or Classic.
   aimFeel: oneOf(AIM_FEELS, AIM_FEEL_DEFAULT),
+  // What the local player sees and hears of their own gun (shared/gunFeel.js): Current (the default), or Heavy.
+  // No new version: a record without it reads Current.
+  gunFeel: oneOf(GUN_FEELS, GUN_FEEL_DEFAULT),
   bindings: { def: defaultBindings(), clean: (v) => cleanBindings(v) },
 };
 

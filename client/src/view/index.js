@@ -24,6 +24,7 @@ import { HIT_KIND, MELEE_KIND } from '../../../shared/constants.js';
 import { WEAPONS, meleeParams } from '../../../shared/weapons.js';
 import { gunGameWeapon, rungOfWeapon } from '../../../shared/gungame.js';
 import { aimFeel } from '../../../shared/aimFeel.js';
+import { isHeavy, HEAVY_STIFF } from '../../../shared/gunFeel.js';
 import { createArms, RIGHT, LEFT } from './arms.js';
 import { createWeaponRig } from './weaponRig.js';
 import { createSample, sampleState, ACT } from './sample.js';
@@ -828,8 +829,9 @@ export function createViewmodel() {
       });
       on(EV.LOCAL_FIRE, (shot) => {
         const w = rigs.get(shot.weaponId);
-        // The aim feel decides how much the gun bounces on the sights (Steady: about 40% less).
-        if (w) recoil.fire(w.def, w.tune.kick, shot, S.ads, aimFeel(ctx.settings?.get?.('aimFeel')).gunAds);
+        // The aim feel decides how much the gun bounces on the sights (Steady: about 40% less); the gun
+        // feel, how soft its spring is (Heavy: HEAVY_STIFF for five guns, the same peak, a slower settle).
+        if (w) recoil.fire(w.def, w.tune.kick, shot, S.ads, aimFeel(ctx.settings?.get?.('aimFeel')).gunAds, isHeavy(ctx.settings?.get?.('gunFeel')) ? HEAVY_STIFF[shot.weaponId] : undefined);
       });
       on(EV.LOCAL_DRY_FIRE, () => recoil.dry());
       on(EV.JUMP, (p) => {
@@ -937,6 +939,7 @@ export function createViewmodel() {
     /** Private (preview only): the dev overrides and internals the harness reads. */
     _dev: {
       rig,
+      recoil,
       overrides: dev,
       /** The sample of the last frame (dev/knifeTrace.js reads the drawn swing clock from it). */
       sample: S,

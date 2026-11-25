@@ -9,6 +9,7 @@ import { getSurface, getSurfaceByIndex } from '../../../shared/materials.js';
 import { createRayHit } from '../../../shared/sim/world.js';
 import { eyeHeight, hitboxLayout } from '../../../shared/pose.js';
 import { smoothstep } from '../../../shared/math.js';
+import { isHeavy, HEAVY_TRACER_PELLETS } from '../../../shared/gunFeel.js';
 
 const DUSTY = { dirt: 1, sand: 1.15, gravel: 0.75 };
 const STEP_STRENGTH = { walk: 0.32, sprint: 0.55, crouch: 0.18 };
@@ -89,12 +90,13 @@ export function wireEvents(ctx, fx, parts) {
     return dx * dx + dy * dy + dz * dz < range * range;
   };
 
-  function tracersAndImpacts(shot, def, fromX, fromY, fromZ) {
+  /** `heavy`: the local player's shot under the Heavy gun feel (7.6): a tracer to each of its first pellets, the counter still counted. */
+  function tracersAndImpacts(shot, def, fromX, fromY, fromZ, heavy) {
     const count = ++shotCount[def.id];
     const tracer = def.tracerEvery > 0 && count % def.tracerEvery === 0;
     for (let i = 0; i < shot.pelletCount; i++) {
       const p = shot.pellets[i];
-      if (tracer) fx.spawnTracer(fromX, fromY, fromZ, p.ex, p.ey, p.ez, def.id);
+      if (heavy ? i < HEAVY_TRACER_PELLETS : tracer) fx.spawnTracer(fromX, fromY, fromZ, p.ex, p.ey, p.ez, def.id);
       for (let k = 0; k < p.count; k++) fx.spawnImpact(p.impacts[k], def.id);
     }
   }
@@ -122,7 +124,7 @@ export function wireEvents(ctx, fx, parts) {
     const my = m ? muzzle.y : shot.oy + p0.dy * 0.5 - 0.12;
     const mz = m ? muzzle.z : shot.oz + p0.dz * 0.5;
     fx.spawnMuzzleFlash(mx, my, mz, p0.dx, p0.dy, p0.dz, def.id, true);
-    tracersAndImpacts(shot, def, mx, my, mz);
+    tracersAndImpacts(shot, def, mx, my, mz, isHeavy(ctx.settings?.get?.('gunFeel')));
     if (def.ejectOn === 'fire') localCasing(def);
   });
 

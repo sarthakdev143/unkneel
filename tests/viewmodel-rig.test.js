@@ -132,6 +132,29 @@ test('hands stay on the weapon through every shot', { skip }, () => {
   }
 });
 
+test('gun feel: under Heavy the five fire on HEAVY_STIFF\'s softer spring, the others on their own; Current passes none', { skip }, () => {
+  const cases = [
+    ['kr7', 'heavy', 0.75], ['vesper', 'heavy', 0.9], ['p9', 'heavy', 0.95], ['judge', 'heavy', 0.75], ['warden', 'heavy', 0.7],
+    ['bulwark', 'heavy', undefined], ['longbow', 'heavy', undefined], ['hammer', 'heavy', undefined],
+    ['kr7', 'current', undefined], ['p9', undefined, undefined], ['warden', 'Heavy', undefined],
+  ];
+  for (const [id, feel, want] of cases) {
+    const { driver, vm } = stage(id, 'fire');
+    driver.ctx.settings = { get: (key) => (key === 'gunFeel' ? feel : undefined) };
+    const recoil = vm._dev.recoil;
+    const real = recoil.fire;
+    const stiff = [];
+    recoil.fire = (...args) => {
+      stiff.push(args[5]);
+      return real.apply(recoil, args);
+    };
+    driver.stepTo(1.6, (dt, fr) => vm.update(dt, fr));
+    assert.ok(stiff.length > 0, `${id}: the script fired`);
+    assert.deepEqual([...new Set(stiff)], [want], `${id} in ${feel}`);
+    vm.dispose();
+  }
+});
+
 test('the knife is rigid in the fist and takes turns with the weapon', { skip }, () => {
   const { driver, vm, rig } = stage('kr7', 'melee');
   const first = new THREE.Vector3();

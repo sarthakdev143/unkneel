@@ -70,7 +70,7 @@ test('settings: every preference has exactly one home; hold or toggle lives in C
   const where = (key) => homes.get(key)[0];
   for (const key of ['adsToggle', 'crouchToggle', 'leanToggle', 'sprintToggle']) assert.equal(where(key), 'controls', key);
   for (const key of ['hudSize', 'showFps', 'showPing', 'scopeSurround']) assert.equal(where(key), 'hud', key);
-  for (const key of ['sensitivity', 'adsSensitivity', 'invertY', 'touchSensitivity', 'gamepadSensitivity']) assert.equal(where(key), 'mouse', key);
+  for (const key of ['sensitivity', 'adsSensitivity', 'invertY', 'aimFeel', 'gunFeel', 'touchSensitivity', 'gamepadSensitivity']) assert.equal(where(key), 'mouse', key);
   assert.deepEqual(SETTING_ROWS.hudSize.options.map((o) => o.value), [...HUD_SIZES]);
   assert.deepEqual(SETTING_ROWS.hudSize.options.map((o) => o.label), ['Small', 'Medium', 'Large']);
 });
@@ -97,9 +97,9 @@ test('settings: a category shows all its rows; device rows only with the device;
   const keys = (rows) => rows.map((r) => r.key);
   const none = { touch: false, gamepad: false };
   assert.deepEqual(keys(visibleRows('graphics', { devices: none, get })), ['quality', 'fov'], 'Field of view stands under Quality, no fold');
-  assert.deepEqual(keys(visibleRows('mouse', { devices: none, get })), ['sensitivity', 'adsSensitivity', 'invertY', 'aimFeel']);
-  assert.deepEqual(keys(visibleRows('mouse', { devices: { touch: true, gamepad: false }, get })), ['sensitivity', 'adsSensitivity', 'invertY', 'aimFeel', 'touchSensitivity', 'touchButtonOpacity', 'touchButtonSize']);
-  assert.deepEqual(keys(visibleRows('mouse', { devices: { touch: false, gamepad: true }, get })), ['sensitivity', 'adsSensitivity', 'invertY', 'aimFeel', 'gamepadSensitivity']);
+  assert.deepEqual(keys(visibleRows('mouse', { devices: none, get })), ['sensitivity', 'adsSensitivity', 'invertY', 'aimFeel', 'gunFeel']);
+  assert.deepEqual(keys(visibleRows('mouse', { devices: { touch: true, gamepad: false }, get })), ['sensitivity', 'adsSensitivity', 'invertY', 'aimFeel', 'gunFeel', 'touchSensitivity', 'touchButtonOpacity', 'touchButtonSize']);
+  assert.deepEqual(keys(visibleRows('mouse', { devices: { touch: false, gamepad: true }, get })), ['sensitivity', 'adsSensitivity', 'invertY', 'aimFeel', 'gunFeel', 'gamepadSensitivity']);
   const xh = visibleRows('crosshair', { devices: none, get });
   assert.deepEqual(keys(xh).slice(0, 2), ['crosshairStyle', 'crosshairColor']);
   assert.ok(keys(xh).includes('crosshairOutlineOpacity'), 'Outline is on: its opacity shows');
@@ -137,6 +137,15 @@ test('settings: Left / Right step a value and stop at the ends; Enter (pad A) cy
   assert.equal(cycleValue(SETTING_ROWS.aimFeel, 'classic'), 'steady');
   assert.equal(cycleValue(SETTING_ROWS.aimFeel, 'steady'), 'classic');
   assert.equal(formatValue(SETTING_ROWS.aimFeel, 'steady'), 'Steady');
+  // Gun feel (Mouse & Aim, under Aim feel): Current / Heavy, the same kind of row.
+  assert.deepEqual(SETTING_ROWS.gunFeel.options.map((o) => [o.value, o.label]), [['current', 'Current'], ['heavy', 'Heavy']]);
+  assert.equal(SETTING_ROWS.gunFeel.kind, 'choice');
+  assert.equal(SETTING_ROWS.gunFeel.label, 'Gun feel');
+  assert.equal(stepValue(SETTING_ROWS.gunFeel, 'current', 1), 'heavy');
+  assert.equal(stepValue(SETTING_ROWS.gunFeel, 'heavy', 1), 'heavy', 'an end stop');
+  assert.equal(cycleValue(SETTING_ROWS.gunFeel, 'heavy'), 'current');
+  assert.equal(formatValue(SETTING_ROWS.gunFeel, 'heavy'), 'Heavy');
+  assert.match(SETTING_NOTES.gunFeel, /^Current \(default\)/);
   assert.equal(cycleValue(SETTING_ROWS.hudSize, 'medium'), 'large');
   // Styles: every style once, all ten in one line.
   assert.deepEqual([...STYLE_ORDER].sort(), [...CROSSHAIR_STYLES].sort());

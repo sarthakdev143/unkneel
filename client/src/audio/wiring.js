@@ -13,6 +13,7 @@ import {
   equipFoley, groundKindOfSurface, handlingFamily, knifeImpact, pumpDelay, reloadTimeline, shellDelay, shellShock,
 } from './mix.js';
 import { GROUP } from './player.js';
+import { isHeavy } from '../../../shared/gunFeel.js';
 
 const BIG_MEDALS = new Set(['triple_kill', 'streak_10', 'streak_5']);
 /**
@@ -201,7 +202,8 @@ export function createWiring(deps) {
   on(EV.LOCAL_FIRE, (ev) => {
     const h = handling[ev.weaponId];
     if (!h) return;
-    player.shotLocal(ev.weaponId, ev.delay);
+    // The gun feel at this round (CONTRACT 7.6): Heavy adds the weapon's low end to the player's own shot.
+    player.shotLocal(ev.weaponId, ev.delay, isHeavy(ctx.settings?.get?.('gunFeel')));
     impacts(ev);
     if (h.def.ejectOn === 'fire') casing(h, ev.ox, ev.oy, ev.oz, ev.delay + shellDelay(rnd()), true);
   });

@@ -9,7 +9,7 @@ import { EV, createEventBus } from '../shared/events.js';
 import { FakeAudioContext } from '../client/src/audio/dev/fakeContext.mjs';
 import { createGraph } from '../client/src/audio/graph.js';
 import { createAudio } from '../client/src/audio/index.js';
-import { CATEGORY, ONE_SHOT_VOICES, HRTF_VOICES, MASK_RATIO, HEARD_FLOOR, heardSeconds } from '../client/src/audio/mix.js';
+import { CATEGORY, ONE_SHOT_VOICES, HRTF_VOICES, MASK_RATIO, HEARD_FLOOR, HEAVY_BODY_HZ, HEAVY_BODY_Q, heardSeconds } from '../client/src/audio/mix.js';
 
 function rig() {
   const ac = new FakeAudioContext();
@@ -34,6 +34,41 @@ test('graph: strips are built once and never rewired', () => {
   assert.equal(wiring(), before, 'no node was connected or disconnected by playing');
   assert.equal(ac.nodes.length, nodes + 4, 'a play creates its source node and nothing else');
   assert.ok(graph.voices.slice(0, HRTF_VOICES).every((v) => v.hrtf) && !graph.voices[HRTF_VOICES].hrtf);
+});
+
+test('graph: gun feel Heavy\'s low end is one peaking biquad on the shot and its thump on the same strip, made per shot, no strip rewired', () => {
+  const { ac, graph, buffer } = rig();
+  const wiring = () => ac.nodes.filter((n) => n.kind !== 'source' && !n.made).map((n) => n.outputs.length).join(',');
+  for (const n of ac.nodes) n.made = false;
+  const before = wiring();
+  const nodes = ac.nodes.length;
+  const sub = buffer(0.08);
+  const idx = graph.start(buffer(0.3), 'weapons', 0.01, 0.5, 1.02, 22000, 0.4, 9, false, 0, 0, 0, 0, null, { sub, body: 7 });
+  const made = ac.nodes.slice(nodes);
+  assert.deepEqual(made.map((n) => n.kind).sort(), ['biquad', 'source', 'source'], 'the shot, its thump and one biquad: no oscillator, no gain node');
+  for (const n of made) n.made = true;
+  assert.equal(wiring(), before, 'the strip itself is not rewired');
+  const v = graph.voices[idx];
+  const [shot, thump] = made.filter((n) => n.kind === 'source').sort((a, b) => (a.buffer === sub ? 1 : b.buffer === sub ? -1 : 0));
+  const eq = made.find((n) => n.kind === 'biquad');
+  assert.equal(thump.buffer, sub);
+  assert.deepEqual([eq.type, eq.frequency.value, eq.Q.value, eq.gain.value], ['peaking', HEAVY_BODY_HZ, HEAVY_BODY_Q, 7], 'the body boost');
+  assert.deepEqual(shot.outputs, [eq], 'the shot goes through the boost');
+  assert.deepEqual(eq.outputs, [v.vol], 'into its strip');
+  assert.deepEqual(thump.outputs, [v.vol], 'the thump beside it on the same strip');
+  assert.equal(thump.startedAt, shot.startedAt, 'at the same instant');
+  assert.equal(thump.playbackRate.value, shot.playbackRate.value, 'and the same rate');
+  assert.ok(HEAVY_BODY_HZ >= 120 && HEAVY_BODY_HZ <= 250, 'a boost in the 120-250 Hz band');
+  // Stolen while it sounds: the thump stops with the shot.
+  const long = buffer(2);
+  for (let i = 0; i < ONE_SHOT_VOICES; i++) graph.start(long, 'ui', 0.01, 0.9, 1, 22000, 0, 10, false, 0, 0, 0, 0);
+  assert.notEqual(shot.stoppedAt, null, 'the shot was stolen');
+  assert.equal(thump.stoppedAt, shot.stoppedAt, 'its thump goes with it');
+  // Current: a play still creates its source and nothing else.
+  const fresh = rig();
+  const n2 = fresh.ac.nodes.length;
+  fresh.graph.start(fresh.buffer(0.3), 'weapons', 1, 0.5, 1, 22000, 0.4, 9, false, 0, 0, 0, 0, null, null);
+  assert.deepEqual(fresh.ac.nodes.slice(n2).map((n) => n.kind), ['source']);
 });
 
 test('graph: a sound is routed by scheduled gains: panned or flat, world / pre / direct, at the bus volume', () => {

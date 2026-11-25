@@ -19,7 +19,7 @@
 // the strip become the newcomer's. A play creates the one source node Web
 // Audio requires and nothing else.
 
-import { BUSES, BUS_PATH, HRTF_VOICES, ONE_SHOT_VOICES, UNMUFFLED_BUSES, heardSeconds, pickVoice } from './mix.js';
+import { BUSES, BUS_PATH, HEAVY_BODY_HZ, HEAVY_BODY_Q, HRTF_VOICES, ONE_SHOT_VOICES, UNMUFFLED_BUSES, heardSeconds, pickVoice } from './mix.js';
 import { outdoorIr, indoorIr } from './synth/ir.js';
 import { createLoops } from './loops.js';
 import { makePanner, onSourceEnded, stopSource } from './nodes.js';
@@ -180,6 +180,7 @@ export function createGraph(ac, opts = {}) {
    * @property {string} bus
    * @property {number} busGain   the bus volume the strip was last set to
    * @property {AudioBufferSourceNode|null} src
+   * @property {AudioBufferSourceNode|null} sub  the Heavy gun feel's thump beside the shot on this strip, else null
    * @property {GainNode} vol
    * @property {BiquadFilterNode} lp
    * @property {GainNode} flat
@@ -219,7 +220,7 @@ export function createGraph(ac, opts = {}) {
       g.connect(pathIn[path]);
       to[path] = g;
     }
-    voices.push({ active: false, level: 0, gain0: 0, prio: 0, startTime: 0, endTime: 0, group: 0, hrtf: i < HRTF_VOICES, spatial: false, bus: 'foley', busGain: 1, src: null, vol, lp, flat, pan, panner, send, to, id: '' });
+    voices.push({ active: false, level: 0, gain0: 0, prio: 0, startTime: 0, endTime: 0, group: 0, hrtf: i < HRTF_VOICES, spatial: false, bus: 'foley', busGain: 1, src: null, sub: null, vol, lp, flat, pan, panner, send, to, id: '' });
   }
 
   /** Set a parameter at `t`, dropping anything scheduled for later. */
@@ -359,9 +360,11 @@ export function createGraph(ac, opts = {}) {
      * @param {ArrayLike<number>|null} [fall]  the sound's fall table (bank.js). With it the strip is faded
      *                           and freed once the sound can no longer be heard, instead of playing out
      *                           an inaudible remainder.
+     * @param {{sub: AudioBuffer, body: number}|null} [low]  the Heavy gun feel (CONTRACT 7.6): the sound goes through one
+     *                           peaking biquad (`body` dB at HEAVY_BODY_HZ) and `sub` (its thump) starts with it on the strip
      * @returns {number} voice index, or -1 when the sound was dropped
      */
-    start(buffer, bus, when, gain, rate, lpHz, send, prio, spatial, x, y, z, group, fall = null) {
+    start(buffer, bus, when, gain, rate, lpHz, send, prio, spatial, x, y, z, group, fall = null, low = null) {
       const now = ac.currentTime;
       const loudest = this.refreshLevels(now);
       // Spatial sounds look for an HRTF strip first; flat ones start from the
@@ -390,6 +393,7 @@ export function createGraph(ac, opts = {}) {
         v.vol.gain.cancelScheduledValues(now);
         v.vol.gain.setTargetAtTime(0, now, STEAL_TC);
         stopSource(v.src, now + STEAL_FADE);
+        stopSource(v.sub, now + STEAL_FADE);
         if (startAt < now + STEAL_FADE + 0.001) startAt = now + STEAL_FADE + 0.001;
       }
       if (!settled || v.spatial !== spatial) {
@@ -419,7 +423,30 @@ export function createGraph(ac, opts = {}) {
       src.buffer = buffer;
       src.playbackRate.value = rate;
       src.onended = onSourceEnded;
-      src.connect(v.vol);
+      v.sub = null;
+      if (low) {
+        // Made per shot and gone with it: the strip itself is never rewired.
+        const eq = ac.createBiquadFilter();
+        eq.type = 'peaking';
+        eq.frequency.value = HEAVY_BODY_HZ;
+        eq.Q.value = HEAVY_BODY_Q;
+        eq.gain.value = low.body;
+        eq.connect(v.vol);
+        src.connect(eq);
+        src.onended = () => {
+          src.disconnect();
+          eq.disconnect();
+        };
+        const sub = ac.createBufferSource();
+        sub.buffer = low.sub;
+        sub.playbackRate.value = rate;
+        sub.onended = onSourceEnded;
+        sub.connect(v.vol);
+        sub.start(startAt);
+        v.sub = sub;
+      } else {
+        src.connect(v.vol);
+      }
       src.start(startAt);
       v.src = src;
       v.active = true;
@@ -476,6 +503,7 @@ export function createGraph(ac, opts = {}) {
         // Its level was set for its start: take that back, and stop the source before it plays.
         v.vol.gain.cancelScheduledValues(at);
         stopSource(v.src, at);
+        stopSource(v.sub, at);
         v.active = false;
         v.group = 0;
         v.src = null;

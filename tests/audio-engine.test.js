@@ -13,19 +13,21 @@ import { createPlayer, GROUP } from '../client/src/audio/player.js';
 import { createWiring, KILL_STEPS, CONFIRM_DELAY, HEAD_KILL_DELAY, OUTCOME_STING_DELAY, KNIFE_FLESH_GAIN, KNIFE_KILL_GAIN } from '../client/src/audio/wiring.js';
 import { createVitals, DOWNED_BEAT } from '../client/src/audio/vitals.js';
 import { createAudio } from '../client/src/audio/index.js';
+import { HEAVY_STIFF } from '../shared/gunFeel.js';
 import {
+  HEAVY_LOW, THUMP_ATTACK, THUMP_DECAY, thumpSamples, weaponMix,
   CATEGORY, distanceGain, airAbsorptionHz, OCCLUSION_GAIN, OCCLUSION_HZ, WEAPON_LEVEL, WEAPON_TAIL, tailFeed, knifeImpact, KNIFE_IMPACT, KNIFE_STAB_THRUST, KNIFE_SWING_CUT, pumpDelay, reloadTimeline,
 } from '../client/src/audio/mix.js';
 
 /** A graph that records what it is asked to start instead of making sound. */
 function fakeGraph() {
   const g = {
-    ac: { currentTime: 10, createBuffer: (ch, len, sr) => ({ numberOfChannels: ch, length: len, sampleRate: sr, duration: len / sr, copyToChannel() {} }) },
+    ac: { currentTime: 10, sampleRate: 48000, createBuffer: (ch, len, sr) => ({ numberOfChannels: ch, length: len, sampleRate: sr, duration: len / sr, copyToChannel() {} }) },
     listenerPos: { x: 0, y: 1.6, z: 0 },
     started: [],
     released: [],
-    start(buffer, bus, when, gain, rate, lpHz, send, prio, spatial, x, y, z, group, fall) {
-      g.started.push({ buffer, bus, when, gain, rate, lpHz, send, prio, spatial, x, y, z, group, fall });
+    start(buffer, bus, when, gain, rate, lpHz, send, prio, spatial, x, y, z, group, fall, low = null) {
+      g.started.push({ buffer, bus, when, gain, rate, lpHz, send, prio, spatial, x, y, z, group, fall, low });
       return g.started.length - 1;
     },
     release(idx, at, fade) {
@@ -197,6 +199,99 @@ test('player: own shot is one voice; its tail is the reverb every round feeds', 
   assert.ok(rifle.send > graph.started.at(-1).send * 1.5);
 });
 
+// ------------------------------------------------ gun feel Heavy (CONTRACT 7.6) ---
+
+test('gun feel: the thump is a 60-80 Hz sine that rises in under 3 ms and falls 40 dB in 35-60 ms', () => {
+  assert.ok(THUMP_ATTACK < 0.003, 'attack under 3 ms');
+  assert.ok(THUMP_DECAY >= 0.035 && THUMP_DECAY <= 0.06, 'decay 35-60 ms');
+  for (const id of Object.keys(HEAVY_LOW)) {
+    const { hz, amp } = HEAVY_LOW[id];
+    assert.ok(hz >= 60 && hz <= 80, `${id}: ${hz} Hz`);
+    const sr = 48000;
+    const x = thumpSamples(sr, hz, amp);
+    assert.ok(x instanceof Float32Array);
+    // The envelope, read on the crests (THUMP_ATTACK + n / hz): at its top by the end of the attack, then
+    // 40 dB down for every THUMP_DECAY.
+    const crest = (n) => x[Math.round((THUMP_ATTACK + n / hz) * sr)] / amp;
+    let peak = 0;
+    let peakAt = 0;
+    for (let i = 0; i < x.length; i++) {
+      if (Math.abs(x[i]) > peak) {
+        peak = Math.abs(x[i]);
+        peakAt = i / sr;
+      }
+    }
+    assert.ok(Math.abs(amp) >= 0.2 && Math.abs(amp) <= 1, `${id}: a thump of ${amp} of the shot's level`);
+    assert.ok(Math.abs(peak - Math.abs(amp)) < Math.abs(amp) * 0.01, `${id}: peaks at its amp (${peak.toFixed(3)} of ${amp}; a negative amp is the other polarity)`);
+    assert.ok(peakAt < THUMP_ATTACK + 0.5 / hz, `${id}: the first crest after the attack is the loudest (${(peakAt * 1000).toFixed(1)} ms)`);
+    assert.ok(Math.abs(crest(0) - 1) < 1e-3, `${id}: the attack ends on a full crest`);
+    const nd = Math.round(THUMP_DECAY * hz);
+    const want = (-40 * nd) / hz / THUMP_DECAY;
+    assert.ok(Math.abs(20 * Math.log10(crest(nd)) - want) < 0.3 && Math.abs(want + 40) < 8, `${id}: ${(20 * Math.log10(crest(nd))).toFixed(1)} dB ${((nd / hz) * 1000).toFixed(0)} ms after the attack`);
+    assert.ok(Math.abs(x[x.length - 1]) < Math.abs(amp) * 0.002, `${id}: it ends at silence, no click`);
+    // Its pitch: zero crossings over the first 30 ms.
+    let crossings = 0;
+    const n = Math.round(0.03 * sr);
+    for (let i = 1; i < n; i++) if ((x[i - 1] < 0) !== (x[i] < 0)) crossings++;
+    assert.ok(Math.abs(crossings / 2 / 0.03 - hz) < 12, `${id}: about ${hz} Hz (${(crossings / 0.06).toFixed(0)})`);
+  }
+});
+
+test('gun feel: Heavy adds the thump and the body boost to the local shot of the five, nothing to the other three or in Current', () => {
+  assert.deepEqual(Object.keys(HEAVY_LOW).sort(), Object.keys(HEAVY_STIFF).sort(), 'the same five guns as the springs');
+  for (const id of Object.keys(WEAPONS)) {
+    for (const heavy of [false, true]) {
+      const { graph, player } = rig();
+      player.shotLocal(id, 0.004, heavy);
+      assert.equal(graph.started.length, 1, `${id}: still one voice (the thump rides the shot's strip)`);
+      const low = graph.started[0].low;
+      if (!heavy || !HEAVY_LOW[id]) {
+        assert.equal(low, null, `${id} ${heavy ? 'Heavy' : 'Current'}: the shot alone`);
+        continue;
+      }
+      assert.equal(low.body, HEAVY_LOW[id].body, `${id}: its body boost`);
+      assert.ok(low.body >= 3 && low.body <= 13, `${id}: a boost of ${low.body} dB`);
+      assert.ok(Math.abs(low.gain - 10 ** (HEAVY_LOW[id].trim / 20)) < 1e-12 && HEAVY_LOW[id].trim <= 0, `${id}: its trim (${HEAVY_LOW[id].trim} dB), never louder`);
+      assert.ok(Math.abs(graph.started[0].gain / low.gain - CATEGORY.shot.gain * weaponMix(id).level) < 1e-9, `${id}: the shot at its level, trimmed`);
+      const want = thumpSamples(48000, HEAVY_LOW[id].hz, HEAVY_LOW[id].amp);
+      assert.equal(low.sub.length, want.length, `${id}: its thump, at the context's rate`);
+      assert.equal(low.sub.sampleRate, 48000);
+    }
+  }
+  // The same voice either way: Heavy draws nothing from the random source before the shot's own draws.
+  const a = rig();
+  const b = rig();
+  a.player.shotLocal('kr7', 0, false);
+  b.player.shotLocal('kr7', 0, true);
+  const strip = (r, s) => ({ variant: r.bank.get('shot:kr7').buffers.indexOf(s.buffer), when: s.when, gain: s.gain / (s.low ? s.low.gain : 1), rate: s.rate, lpHz: s.lpHz, send: s.send, prio: s.prio, bus: s.bus, spatial: s.spatial });
+  assert.deepEqual(strip(b, b.graph.started[0]), strip(a, a.graph.started[0]), 'level, jitter, variant, send: identical');
+  // The thump is built once per gun.
+  b.player.shotLocal('kr7', 0, true);
+  assert.equal(b.graph.started[1].low.sub, b.graph.started[0].low.sub);
+  // Another player's shot never has it.
+  b.player.shotRemote('kr7', 2, 5, 1.6, -5, 0);
+  assert.equal(b.graph.started.at(-1).low ?? null, null);
+});
+
+test('gun feel: the wiring asks for Heavy\'s low end on the local player\'s own shots only, by the setting at each round', () => {
+  const w = wire();
+  const values = {};
+  w.ctx.settings = { get: (k) => values[k] };
+  const ev = createShotEvent();
+  Object.assign(ev, { local: true, playerId: 1, weaponId: 'kr7', delay: 0, ox: 0, oy: 1.6, oz: 0, pelletCount: 1 });
+  ev.pellets[0].count = 0;
+  const shots = () => w.graph.started.filter((s) => idOf(w.bank, s) === 'shot:kr7');
+  w.events.emit(EV.LOCAL_FIRE, ev);
+  values.gunFeel = 'heavy';
+  w.events.emit(EV.LOCAL_FIRE, ev);
+  values.gunFeel = 'Heavy';
+  w.events.emit(EV.LOCAL_FIRE, ev);
+  values.gunFeel = 'heavy';
+  const remote = { ...ev, local: false, playerId: 3, ox: 4, oz: -4 };
+  w.events.emit(EV.REMOTE_FIRE, remote);
+  assert.deepEqual(shots().map((s) => !!s.low), [false, true, false, false], 'unset, Heavy, junk (Current), another player\'s');
+});
+
 test('player: another player\'s shot is positional up to 60 m and a late dull report beyond', () => {
   const near = rig();
   near.player.shotRemote('kr7', 4, 0, 1.6, -30, 0.01);
@@ -265,7 +360,7 @@ function wire() {
   const vitals = { setMuffle: (a, s) => calls.muffle.push([a, s]), tinnitus: (a, s) => calls.tinnitus.push([a, s]), reset() {} };
   let clock = 100;
   const wiring = createWiring({ ctx, bank: r.bank, player: r.player, vitals, graph: r.graph, playUi: (id) => calls.ui.push(id), now: () => clock, random: steady });
-  return { ...r, events, calls, wiring, local, tick: (s) => (clock += s) };
+  return { ...r, ctx, events, calls, wiring, local, tick: (s) => (clock += s) };
 }
 const idOf = (bank, started) => bank.records.find((rec) => rec.buffers.includes(started.buffer))?.id;
 

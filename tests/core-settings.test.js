@@ -28,7 +28,7 @@ test('defaults cover every key of the Settings typedef', () => {
     'muted', 'quality', 'adsToggle', 'crouchToggle', 'leanToggle', 'showFps', 'showPing', 'hudSize', 'sprintToggle', 'enemyHighlight', 'enemyColor',
     'crosshairStyle', 'crosshairColor', 'crosshairSize', 'crosshairThickness', 'crosshairGap', 'crosshairOutline',
     'crosshairOutlineOpacity', 'crosshairDot', 'crosshairDotSize', 'crosshairOpacity', 'crosshairDynamic', 'crosshairHitColor',
-    'scopeSurround', 'aimFeel', 'bindings',
+    'scopeSurround', 'aimFeel', 'gunFeel', 'bindings',
   ]);
   const all = settings.getAll();
   assert.equal(all.leanToggle, false, 'hold to lean by default');
@@ -98,6 +98,41 @@ test('migration (version 4): Steady once for every record written before it, wha
   const fresh = memoryStorage();
   assert.equal(make({ storage: fresh }).settings.get('aimFeel'), 'steady');
   assert.equal(fresh.read(), null);
+});
+
+test('gun feel: Current unless Heavy is picked; anything else is Current; kept across visits; a reset brings Current back', () => {
+  const { settings, changes } = make();
+  assert.equal(settings.get('gunFeel'), 'current', 'a fresh guest gets Current: nothing changes until the owner picks');
+  assert.equal(settings.defaults.gunFeel, 'current');
+  settings.set('gunFeel', 'heavy');
+  assert.equal(settings.get('gunFeel'), 'heavy');
+  assert.deepEqual(changes.at(-1), { key: 'gunFeel', value: 'heavy', prev: 'current' }, 'announced: fx, audio, the view and the HUD apply it at once');
+  for (const junk of ['Heavy', 'loud', '', null, 1, true]) {
+    settings.set('gunFeel', 'heavy');
+    settings.set('gunFeel', junk);
+    assert.equal(settings.get('gunFeel'), 'current', String(junk));
+  }
+  settings.set('gunFeel', 'heavy');
+  settings.reset();
+  assert.equal(settings.get('gunFeel'), 'current', 'a reset brings Current back');
+  assert.equal(make({ stored: { gunFeel: 'heavy', _v: SETTINGS_VERSION } }).settings.get('gunFeel'), 'heavy', 'kept across visits');
+  assert.equal(make({ stored: { gunFeel: 'thump', _v: SETTINGS_VERSION } }).settings.get('gunFeel'), 'current');
+});
+
+test('gun feel needs no new settings version: a record without it reads Current, keeps the rest and is not rewritten', () => {
+  assert.equal(SETTINGS_VERSION, 4, 'no migration: an absent key cleans to the default');
+  const storage = memoryStorage({ aimFeel: 'classic', sensitivity: 2.5, fov: 95, _v: 4 });
+  const before = JSON.stringify(storage.read());
+  const { settings } = make({ storage });
+  assert.deepEqual([settings.get('gunFeel'), settings.get('aimFeel'), settings.get('sensitivity'), settings.get('fov')], ['current', 'classic', 2.5, 95]);
+  assert.equal(JSON.stringify(storage.read()), before, 'an up-to-date record is not written back on load');
+  settings.set('gunFeel', 'heavy');
+  settings.flush();
+  assert.deepEqual([storage.read().gunFeel, storage.read().aimFeel, storage.read()._v], ['heavy', 'classic', SETTINGS_VERSION], 'Heavy is written with the rest');
+  assert.equal(make({ storage }).settings.get('gunFeel'), 'heavy');
+  // An older record (the Steady migration of version 4) gets Current too, its aim feel migrated as before.
+  const old = make({ stored: { aimFeel: 'classic', gunFeel: 'heavy', _v: 3 } }).settings;
+  assert.deepEqual([old.get('aimFeel'), old.get('gunFeel')], ['steady', 'heavy'], 'the aim feel migration leaves a gun feel alone');
 });
 
 test('crosshair and scope settings: defaults and cleaning', () => {

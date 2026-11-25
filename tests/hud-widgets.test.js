@@ -1404,6 +1404,27 @@ test('aim feel: F8 does nothing (the A/B dev key is gone); a change in Settings 
   h.ok();
 });
 
+test('gun feel: a change (Training\'s F9 or Settings) says which feel is on for 1.5 s; the HUD itself takes no key, Training or not', opts, () => {
+  for (const params of [{}, { offline: true }]) {
+    const h = harness({ params });
+    const line = () => (h.has('hud-status', 'is-on') ? h.text('hud-status__title') : '');
+    assert.equal(h.keyListeners.size, 0, 'F9 is the offline authority\'s (game/gunFeelKey.js), not the HUD\'s');
+    assert.equal(h.key('F9').defaultPrevented, false);
+    h.ctx.settings.set('gunFeel', 'heavy');
+    h.frames(1);
+    assert.equal(line(), 'Gun feel: Heavy');
+    h.ctx.settings.set('gunFeel', 'current');
+    h.frames(1);
+    assert.equal(line(), 'Gun feel: Current', 'newer news of the same kind replaces the line');
+    h.ctx.settings.set('aimFeel', 'classic');
+    h.frames(1);
+    assert.equal(line(), 'Aim feel: Classic', 'one kind with the aim feel: the latest feel news shows');
+    h.frames(Math.ceil(1600 / 16));
+    assert.equal(line(), '', 'gone after about 1.5 s');
+    h.ok();
+  }
+});
+
 test('scope: the zoom readout shows on scope-in and on every step, then fades', opts, () => {
   const h = harness();
   const zoom = h.el('hud-scope__zoom');

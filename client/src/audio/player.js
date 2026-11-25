@@ -7,7 +7,7 @@
 
 import { WEAPON_LIST } from '../../../shared/weapons.js';
 import {
-  BUSES, CATEGORY, OCCLUSION_GAIN, OCCLUSION_HZ, TAIL_MEMORY, airAbsorptionHz, distanceGain, gunfireLayers, tailFeed, weaponMix,
+  BUSES, CATEGORY, OCCLUSION_GAIN, OCCLUSION_HZ, TAIL_MEMORY, airAbsorptionHz, distanceGain, gunfireLayers, tailFeed, thumpSamples, weaponMix,
 } from './mix.js';
 
 /** Voice groups (0 = none). A group can be faded or cancelled as one. */
@@ -71,14 +71,31 @@ export function createPlayer(deps) {
     return tailFeed(h);
   }
 
-  /** Weapon sound records resolved once. */
+  /** Weapon sound records resolved once. `low`: the Heavy gun feel's thump and body boost, built at its first use. */
   const weapons = {};
   for (const w of WEAPON_LIST) {
     weapons[w.id] = {
       shot: bank.get(`shot:${w.id}`),
       distant: bank.get(`distant:${w.id}`),
       mix: weaponMix(w.id),
+      low: null,
     };
+  }
+
+  /**
+   * The Heavy low end of a weapon (CONTRACT 7.6 Gun feel), or null: for graph.start its thump buffer and
+   * body boost, and `gain`, its trim (linear) on the shot's level.
+   */
+  function lowOf(w) {
+    const p = w.mix.low;
+    if (!p) return null;
+    if (!w.low) {
+      const x = thumpSamples(ac.sampleRate, p.hz, p.amp);
+      const sub = ac.createBuffer(1, x.length, ac.sampleRate);
+      sub.copyToChannel(x, 0);
+      w.low = { sub, body: p.body, gain: 10 ** (p.trim / 20) };
+    }
+    return w.low;
   }
 
   /** 1 = something solid between the listener and the point, 0 = clear. */
@@ -108,9 +125,10 @@ export function createPlayer(deps) {
    * @param {number} occ    -1: test occlusion, 0: known clear, 1: known blocked
    * @param {string|null} bus bus override
    * @param {number} [send] multiplier on the category's reverb send
+   * @param {{sub: AudioBuffer, body: number}|null} [low] the Heavy gun feel's low end (a local shot, never queued)
    * @returns {number} voice index, -2 when queued, -1 when dropped
    */
-  function emit(rec, spatial, x, y, z, gain, rate, delay, group, reach, occ, bus, send = 1) {
+  function emit(rec, spatial, x, y, z, gain, rate, delay, group, reach, occ, bus, send = 1, low = null) {
     if (!rec || !deps.isRunning()) return -1;
     if (delay > DIRECT_MAX) {
       if (qCount >= QUEUE) return -1;
@@ -153,7 +171,7 @@ export function createPlayer(deps) {
     const variant = bank.pickVariant(rec, rnd());
     const buffer = bank.buffer(rec, variant, ac, !!deps.force);
     if (!buffer) return -1;
-    const idx = graph.start(buffer, bus || cat.bus, ac.currentTime + (delay > 0 ? delay : 0), g, r, lpHz, cat.send * send, cat.prio, spatial, x, y, z, group, rec.fall[variant]);
+    const idx = graph.start(buffer, bus || cat.bus, ac.currentTime + (delay > 0 ? delay : 0), g, r, lpHz, cat.send * send, cat.prio, spatial, x, y, z, group, rec.fall[variant], low);
     const v = idx >= 0 && graph.voices ? graph.voices[idx] : null;
     if (v) v.id = rec.id; // for the debug command audio.voices (a reference: nothing allocated)
     return idx;
@@ -182,14 +200,16 @@ export function createPlayer(deps) {
     /**
      * The local player's own shot: full level, not positional. Its tail is
      * the reverb every round feeds (open ground or room, by where the
-     * listener stands): one voice per round, one sustained tail per burst.
-     * @param {string} weaponId @param {number} delay
+     * listener stands): one voice per round, one sustained tail per burst. `heavy`: the Heavy gun feel
+     * (CONTRACT 7.6), the weapon's low end with it (HEAVY_LOW: five guns; the same draws of the random source).
+     * @param {string} weaponId @param {number} delay @param {boolean} [heavy]
      */
-    shotLocal(weaponId, delay) {
+    shotLocal(weaponId, delay, heavy = false) {
       const w = weapons[weaponId];
       if (!w || !deps.isRunning()) return;
       const feed = w.mix.tail * feedTail(LOCAL_SLOT, ac.currentTime + delay);
-      emit(w.shot, false, 0, 0, 0, w.mix.level, 1, delay, 0, 1, 0, null, feed);
+      const low = heavy ? lowOf(w) : null;
+      emit(w.shot, false, 0, 0, 0, low ? w.mix.level * low.gain : w.mix.level, 1, delay, 0, 1, 0, null, feed, low);
     },
 
     /**

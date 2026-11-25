@@ -9,7 +9,8 @@
 // match starts this authority imports knifeLab.js (a chunk of its own, never downloaded online),
 // which flips the knife's animation between New and Old on K (display only: the knife hits here
 // by the server's rules either way); with `&knife` its targets stand close in front of the spawn
-// (one walking slowly to and fro), put down here like any dummy.
+// (one walking slowly to and fro), put down here like any dummy. It also listens for Training's F9,
+// the gun feel's A/B (gunFeelKey.js, CONTRACT 9.3 "Gun feel key"): only Training has the key.
 
 import {
   DT, PHASE, TEAM, PFLAG, ZONE, HIT_KIND, RAY, MEDAL, SCORE, MAX_PLAYERS, HEALTH_MAX, REGEN_DELAY, REGEN_RATE, RESPAWN_DELAY, RESPAWN_HOLD_MAX,
@@ -23,6 +24,7 @@ import { chestHeight, getEyePos, zoneCenter } from '../../../shared/pose.js';
 import { dirFromAngles } from '../../../shared/math.js';
 import { createRayHit, createMoveResult } from '../../../shared/sim/world.js';
 import { loadMap, defaultMapId } from '../../../shared/maps/index.js';
+import { createGunFeelKey } from './gunFeelKey.js';
 
 const LOCAL_ID = 1;
 /** Dummies never stand on (or right next to) the local player's own spawn. */
@@ -74,6 +76,8 @@ export function createOfflineAuthority(g) {
   /** Training's knife lab (knifeLab.js, imported when the match starts); null until then. Keys come from the page, none in a test. */
   let knifeLab = null;
   let disposed = false;
+  /** Training's F9: Current / Heavy gun feel, from now until the authority is disposed. Keys come from the page, none in a test. */
+  const feelKey = createGunFeelKey(ctx, typeof window !== 'undefined' ? window : null);
 
   const now = () => g.now();
   const local = () => g.local.cur;
@@ -519,6 +523,7 @@ export function createOfflineAuthority(g) {
     dispose() {
       disposed = true;
       knifeLab = null;
+      feelKey.dispose();
     },
   };
 }

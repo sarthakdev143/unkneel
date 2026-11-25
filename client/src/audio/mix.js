@@ -142,6 +142,47 @@ export const WEAPON_REACH = Object.freeze({
 });
 
 /**
+ * The Heavy gun feel's low end (CONTRACT 7.6 Gun feel), by weapon id: the local shot of the five guns
+ * whose reports have little under 150 Hz goes through a peaking boost of `body` dB at HEAVY_BODY_HZ, at
+ * `trim` dB of its own level, and a sine thump at `hz` plays beside it, its first crest at `amp` of
+ * that level (negative: the other polarity, whichever adds least to the shot's own peaks; thumpSamples).
+ * Bulwark, Longbow and Hammer have their own low end: none. Set from offline renders of the recorded
+ * files in the engine (tools/gunfeel-audio.mjs): under 150 Hz at least 15% of the energy, the 150-300 Hz
+ * band up 3 dB or more, the loudest 400 ms (momentary loudness) within 1 dB of Current. The Warden holds
+ * 39% of its energy in 150-300 Hz already, so doubling that band within the loudness bar takes a steep
+ * tilt: +12.75 dB at the band, the rest of the shot 4.3 dB down.
+ */
+export const HEAVY_LOW = Object.freeze({
+  kr7: Object.freeze({ hz: 60, amp: -0.36, body: 5.5, trim: -0.2 }),
+  vesper: Object.freeze({ hz: 60, amp: -0.38, body: 4, trim: 0 }),
+  p9: Object.freeze({ hz: 60, amp: 0.3, body: 4, trim: 0 }),
+  judge: Object.freeze({ hz: 60, amp: -0.52, body: 5, trim: -0.5 }),
+  warden: Object.freeze({ hz: 60, amp: 0.8, body: 12.75, trim: -4.3 }),
+});
+/** Centre and Q of the Heavy body boost (a peaking BiquadFilter): the band laptop speakers still play, little above 300 Hz. */
+export const HEAVY_BODY_HZ = 190;
+export const HEAVY_BODY_Q = 1.6;
+/** The thump rises in THUMP_ATTACK, then falls 40 dB in THUMP_DECAY (seconds). */
+export const THUMP_ATTACK = 0.002;
+export const THUMP_DECAY = 0.05;
+
+/**
+ * One thump (a sine at `hz`, peak `amp`): a linear rise over THUMP_ATTACK to its first crest, then an
+ * exponential fall, 40 dB per THUMP_DECAY, to -60 dB, where it ends.
+ * @param {number} sampleRate @param {number} hz @param {number} amp @returns {Float32Array}
+ */
+export function thumpSamples(sampleRate, hz, amp) {
+  const n = Math.ceil((THUMP_ATTACK + THUMP_DECAY * 1.5) * sampleRate);
+  const k = Math.log(100) / THUMP_DECAY;
+  const out = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const t = i / sampleRate;
+    out[i] = amp * (t < THUMP_ATTACK ? t / THUMP_ATTACK : Math.exp((THUMP_ATTACK - t) * k)) * Math.cos(2 * Math.PI * hz * (t - THUMP_ATTACK));
+  }
+  return out;
+}
+
+/**
  * Distance attenuation: flat inside `ref`, inverse-distance beyond it, and a
  * smooth fade to exactly zero over the last quarter before `max`.
  */
@@ -506,9 +547,9 @@ export function handlingFamily(def) {
 }
 
 /**
- * The shot of a weapon heard by its own shooter or at a distance.
+ * The shot of a weapon heard by its own shooter or at a distance; `low`: its Heavy low end (HEAVY_LOW), or null.
  * @param {string} weaponId
- * @returns {{level: number, reach: number, tail: number, supersonic: boolean}}
+ * @returns {{level: number, reach: number, tail: number, supersonic: boolean, low: {hz: number, amp: number, body: number, trim: number}|null}}
  */
 export function weaponMix(weaponId) {
   const def = WEAPONS[weaponId];
@@ -518,6 +559,7 @@ export function weaponMix(weaponId) {
     reach: WEAPON_REACH[cls] ?? 1,
     tail: WEAPON_TAIL[cls] ?? 1,
     supersonic: cls !== 'pistol' && cls !== 'smg' && cls !== 'shotgun',
+    low: HEAVY_LOW[weaponId] || null,
   };
 }
 

@@ -326,6 +326,86 @@ test('shots leave tracers on the weapon\'s cadence, impacts, holes and casings',
   fx.dispose();
 });
 
+/** A ctx whose settings hold `gunFeel` (CONTRACT 7.6 Gun feel), with every spawnTracer call recorded. */
+async function feelCtx(feel) {
+  const values = { gunFeel: feel };
+  const r = await makeCtx({ settings: { get: (key) => values[key] } });
+  const tracers = [];
+  const real = r.fx.spawnTracer;
+  r.fx.spawnTracer = (...args) => {
+    tracers.push(args);
+    return real(...args);
+  };
+  return { ...r, values, tracers };
+}
+/** The Hammer's shot: eight pellets, each to its own end point a little apart. */
+function hammerShot(world, local) {
+  const ev = shotAt(world, 'hammer', local ? [0, 1.7, 0] : [3, 1.6, -2], local ? [0.5, 0, -12] : [3.5, 0, -14], local);
+  ev.pelletCount = WEAPONS.hammer.pellets;
+  for (let i = 1; i < ev.pelletCount; i++) {
+    const p = ev.pellets[i];
+    Object.assign(p, { ...ev.pellets[0], impacts: p.impacts, count: 0 });
+    p.ex += i * 0.1;
+  }
+  return ev;
+}
+
+test('gun feel: Heavy draws a tracer on every local shot, to 3 of the Hammer\'s 8 pellets; Current keeps the weapon\'s cadence', { skip }, async () => {
+  for (const feel of ['current', 'heavy']) {
+    const { ctx, fx, tracers } = await feelCtx(feel);
+    for (const id of ['kr7', 'vesper', 'p9', 'judge', 'warden', 'bulwark', 'longbow']) {
+      const every = WEAPONS[id].tracerEvery;
+      const shot = shotAt(ctx.world, id, [0, 1.7, 0], [0.5, 0, -12], true);
+      const per = [];
+      for (let i = 0; i < 6; i++) {
+        const before = tracers.length;
+        ctx.events.emit(EV.LOCAL_FIRE, shot);
+        per.push(tracers.length - before);
+      }
+      const want = feel === 'heavy' ? [1, 1, 1, 1, 1, 1] : per.map((_, i) => ((i + 1) % every === 0 ? 1 : 0));
+      assert.deepEqual(per, want, `${feel} ${id} (tracerEvery ${every})`);
+    }
+    const before = tracers.length;
+    const shot = hammerShot(ctx.world, true);
+    ctx.events.emit(EV.LOCAL_FIRE, shot);
+    ctx.events.emit(EV.LOCAL_FIRE, shot);
+    const drawn = tracers.slice(before);
+    if (feel === 'heavy') {
+      assert.equal(drawn.length, 6, 'three pellets a shot');
+      assert.deepEqual(drawn.slice(0, 3).map((t) => t[3]), [0, 1, 2].map((i) => shot.pellets[i].ex), 'to the ends of its first three pellets');
+    } else {
+      assert.equal(drawn.length, 0, 'the Hammer draws none in Current');
+    }
+    fx.dispose();
+  }
+});
+
+test('gun feel: other players\' tracers land on the same shots in both feels (local shots still count)', { skip }, async () => {
+  // Local and remote KR-7 rounds interleaved: the per-weapon counter is shared, so Heavy must count its local rounds too.
+  const order = 'LRRLRLLRRRLRLRRLLLRR';
+  const remoteTracers = {};
+  for (const feel of ['current', 'heavy']) {
+    const { ctx, fx, tracers } = await feelCtx(feel);
+    const local = shotAt(ctx.world, 'kr7', [0, 1.7, 0], [0.5, 0, -12], true);
+    const remote = shotAt(ctx.world, 'kr7', [3, 1.6, -2], [3.5, 0, -14], false);
+    const hammer = hammerShot(ctx.world, false);
+    const got = [];
+    for (const c of order) {
+      const before = tracers.length;
+      ctx.events.emit(c === 'L' ? EV.LOCAL_FIRE : EV.REMOTE_FIRE, c === 'L' ? local : remote);
+      if (c === 'R') got.push(tracers.length - before);
+    }
+    const before = tracers.length;
+    ctx.events.emit(EV.REMOTE_FIRE, hammer);
+    got.push(tracers.length - before);
+    remoteTracers[feel] = got;
+    fx.dispose();
+  }
+  assert.ok(remoteTracers.current.some((n) => n === 1) && remoteTracers.current.some((n) => n === 0), 'the cadence shows');
+  assert.equal(remoteTracers.current.at(-1), 0, 'another player\'s Hammer draws none');
+  assert.deepEqual(remoteTracers.heavy, remoteTracers.current, 'no extra information about enemies');
+});
+
 test('smoke clouds follow SMOKE_START / SMOKE_END and the server clock', async () => {
   const { ctx, fx, stats, step } = await makeCtx();
   const def = EQUIPMENT.smoke;
