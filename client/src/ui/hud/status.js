@@ -221,12 +221,20 @@ export function createStatus(hud) {
     liveShownFor = id;
     const sub = !match ? '' : match.mode === 'gungame' ? 'First kill with the knife wins' : match.mode === 'killconfirmed' ? `First to ${match.scoreLimit} confirms` : `First to ${match.scoreLimit} kills`;
     announce('live', 'Match live', sub, 'is-accent');
+    // Muted from an earlier session (the M key, Settings): say so, or a match is silent with nothing to tell why.
+    if (hud.ctx.settings?.get?.('muted')) announceSound(true);
+  }
+  /** The sound went off or on (the mute key, Settings): one line, with the key that turns it back on. */
+  function announceSound(off) {
+    const key = boundKey(hud.ctx, 'mute', 'M');
+    announce('sound', off ? 'Sound off' : 'Sound on', off ? (key ? `${key} to turn it on` : 'Turn it on in Settings') : '', '', 1500);
   }
   // A key rebound or removed in Controls (the pause menu works during the pre-round): read it again.
   hud.on(EV.SETTINGS_CHANGED, (p) => {
     if (p && p.key === 'bindings') lastKeyPhase = -1;
     // The aim feel changed in a match (Settings > Mouse & Aim, from the Pause): say which one is on now.
     if (p && p.key === 'aimFeel' && p.value !== p.prev && hud.isShown()) announce('feel', `Aim feel: ${aimFeelLabel(p.value)}`, '', '', 1500);
+    if (p && p.key === 'muted' && p.value !== p.prev && hud.isShown()) announceSound(!!p.value);
   });
   hud.on(EV.PHASE_CHANGED, (p) => {
     if (p.phase === PHASE.LIVE && p.prev === PHASE.PREROUND) announceLive();
