@@ -4,7 +4,7 @@
 //   heavy    the owner's A/B (2026-11-26) of what sets Bulwark and Longbow apart from the other six:
 //            a tracer on every local round (3 of the Hammer's pellets), low end on the local shot of
 //            KR-7, Vesper, P9, Judge and Warden (audio/mix.js HEAVY_LOW), and their gun models on a
-//            softer spring (HEAVY_STIFF).
+//            softer spring at the hip (HEAVY_STIFF; aimed, the gun's own: view/recoil.js).
 // Display and sound only. No server, sim, wire or camera file imports this (tests/netplay-gunfeel):
 // bullets, damage, timing, ammo and what anyone sees of other players' shots are the same in both.
 
@@ -15,7 +15,7 @@ export const GUN_FEEL_DEFAULT = 'current';
 export const GUN_FEEL_LABELS = Object.freeze({ current: 'Current', heavy: 'Heavy' });
 /** Heavy draws a tracer to this many of each local shot's pellets (every round of a one-pellet gun). */
 export const HEAVY_TRACER_PELLETS = 3;
-/** Heavy's gun model spring (view/recoil.js `stiff`) by weapon id; a gun not named keeps its own. */
+/** Heavy's gun model spring at the hip (view/recoil.js `stiff`, eased to the gun's own as it aims) by weapon id; a gun not named keeps its own. */
 export const HEAVY_STIFF = Object.freeze({ kr7: 0.75, p9: 0.95, vesper: 0.9, warden: 0.7, judge: 0.75 });
 
 /** Only 'heavy' is Heavy: anything else (undefined included) is Current, the default. */

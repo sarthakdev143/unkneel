@@ -243,6 +243,8 @@ export function createGraph(ac, opts = {}) {
   return {
     ac,
     master,
+    /** The shared compressor (read only: dev tools read its `reduction`). */
+    comp,
     buses,
     voices,
     loops,
@@ -331,6 +333,9 @@ export function createGraph(ac, opts = {}) {
           v.active = false;
           v.group = 0;
           v.src = null;
+          // A Heavy thump still running past its shot (cut below hearing) goes with it.
+          stopSource(v.sub, now);
+          v.sub = null;
           continue;
         }
         const span = v.endTime - v.startTime;
@@ -395,6 +400,7 @@ export function createGraph(ac, opts = {}) {
         v.vol.gain.setTargetAtTime(0, now, STEAL_TC);
         stopSource(v.src, now + STEAL_FADE);
         stopSource(v.sub, now + STEAL_FADE);
+        v.sub = null;
         if (startAt < now + STEAL_FADE + 0.001) startAt = now + STEAL_FADE + 0.001;
       }
       if (!settled || v.spatial !== spatial) {
@@ -424,6 +430,7 @@ export function createGraph(ac, opts = {}) {
       src.buffer = buffer;
       src.playbackRate.value = rate;
       src.onended = onSourceEnded;
+      stopSource(v.sub, startAt);
       v.sub = null;
       if (low) {
         // Made per shot and gone with it: the strip itself is never rewired.
@@ -465,6 +472,7 @@ export function createGraph(ac, opts = {}) {
         // below hearing from here on: 30 ms of fade, and the strip is free
         v.vol.gain.setTargetAtTime(0, startAt + life, CUT_FADE / 4);
         stopSource(src, startAt + life + CUT_FADE);
+        stopSource(v.sub, startAt + life + CUT_FADE);
         v.endTime = startAt + life + CUT_FADE + 0.002;
       } else {
         v.endTime = startAt + whole + 0.005;
@@ -481,6 +489,7 @@ export function createGraph(ac, opts = {}) {
       v.vol.gain.cancelScheduledValues(t);
       v.vol.gain.setTargetAtTime(0, t, fade / 4);
       stopSource(v.src, t + fade + 0.01);
+      stopSource(v.sub, t + fade + 0.01);
       v.endTime = t + fade + 0.02;
     },
 
@@ -508,6 +517,7 @@ export function createGraph(ac, opts = {}) {
         v.active = false;
         v.group = 0;
         v.src = null;
+        v.sub = null;
         v.endTime = at;
       }
     },
@@ -532,7 +542,10 @@ export function createGraph(ac, opts = {}) {
     },
 
     dispose() {
-      for (const v of voices) stopSource(v.src, 0);
+      for (const v of voices) {
+        stopSource(v.src, 0);
+        stopSource(v.sub, 0);
+      }
       loopStrips.stopAll();
       try {
         master.disconnect();

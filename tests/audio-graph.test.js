@@ -71,6 +71,43 @@ test('graph: gun feel Heavy\'s low end is one peaking biquad on the shot and its
   assert.deepEqual(fresh.ac.nodes.slice(n2).map((n) => n.kind), ['source']);
 });
 
+test('graph: the Heavy thump stops with its shot whenever the voice goes: released, cut below hearing, freed, stolen, disposed', () => {
+  /** A Heavy shot of `seconds` with a long thump (2 s, so it would outlive the shot), on a fresh rig. */
+  const heavy = (seconds, fall = null) => {
+    const r = rig();
+    const n = r.ac.nodes.length;
+    const idx = r.graph.start(r.buffer(seconds), 'weapons', 0, 0.5, 1, 22000, 0.4, 9, false, 0, 0, 0, 0, fall, { sub: r.buffer(2), body: 6 });
+    const [shot, thump] = r.ac.nodes.slice(n).filter((x) => x.kind === 'source');
+    assert.equal(thump.buffer.duration, 2);
+    return { ...r, idx, shot, thump };
+  };
+  // Released (a fade): stopped at the same instant as the shot.
+  const a = heavy(1);
+  a.graph.release(a.idx, 0.2, 0.05);
+  assert.ok(a.shot.stoppedAt !== null && a.thump.stoppedAt === a.shot.stoppedAt, `release: ${a.thump.stoppedAt} vs ${a.shot.stoppedAt}`);
+  // Below hearing early (the fall table): the strip is freed at the cut, the thump goes with it.
+  const fall = Float32Array.from([0, 0.02, 0.04, 0.06, 0.08, 0.1, 0.15, 0.2, 0.31, 0.325]);
+  const b = heavy(2, fall);
+  assert.ok(b.shot.stoppedAt !== null && b.shot.stoppedAt < 1, 'the shot is cut early');
+  assert.equal(b.thump.stoppedAt, b.shot.stoppedAt, 'the early cut stops the thump too');
+  // Freed when its time is up: a thump still running then is stopped.
+  const c = heavy(0.1);
+  c.ac.currentTime = 0.5;
+  c.graph.refreshLevels(0.5);
+  assert.equal(c.graph.voices[c.idx].active, false);
+  assert.equal(c.thump.stoppedAt, 0.5, 'freed: the thump stops');
+  assert.equal(c.graph.voices[c.idx].sub, null);
+  // Stolen: stopped with the shot (and only once: the newcomer's start does not push it later).
+  const d = heavy(1);
+  const long = d.buffer(2);
+  for (let i = 0; i < ONE_SHOT_VOICES; i++) d.graph.start(long, 'ui', 0, 0.9, 1, 22000, 0, 10, false, 0, 0, 0, 0);
+  assert.ok(d.shot.stoppedAt !== null && d.thump.stoppedAt === d.shot.stoppedAt, 'stolen');
+  // Disposed.
+  const e = heavy(1);
+  e.graph.dispose();
+  assert.equal(e.thump.stoppedAt, 0, 'dispose');
+});
+
 test('graph: a sound is routed by scheduled gains: panned or flat, world / pre / direct, at the bus volume', () => {
   const { graph, buffer } = rig();
   graph.prime(1, { weapons: 0.9, foley: 0.9, impacts: 0.9, ambience: 0.5, music: 0.49, ui: 0.64, body: 0.9 }, 0);

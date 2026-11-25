@@ -4236,7 +4236,7 @@ flipped mid-burst included (tests/netplay-gunfeel).
 | Tracers of the local player's shots (fx `LOCAL_FIRE`, 9.10) | every `tracerEvery`-th shot (KR-7, Vesper, P9 every 3rd; Warden, Judge every 2nd; Bulwark, Longbow every one; Hammer never) | **every shot**, to the ends of its first `HEAVY_TRACER_PELLETS` (3) pellets: each round of a one-pellet gun, 3 of the Hammer's 8 |
 | Tracers of other players' shots (`REMOTE_FIRE`) | every `tracerEvery`-th shot of the per-weapon counter, which local shots count too | **the same**: local shots still count, so the same remote rounds draw one (no more information about enemies) |
 | The local shot's sound (audio, 9.11) | the recorded shot | KR-7, Vesper, P9, Judge, Warden: **the shot through a body boost, plus a sub thump** (below); Bulwark, Longbow, Hammer as Current |
-| Gun model spring `stiff` (`view/recoil.js`; it scales the impulse as it scales the spring, so a round's peak is the same (within 1% on fine steps; 1 to 4% higher at the springs' 240 Hz sub-steps) and the gun settles slower; held fire rides higher: a KR-7 10-round burst about 30%, measured; the single round is pinned by tests/netplay-gunfeel) | the `tuning.js` kick | **`HEAVY_STIFF`: KR-7 0.75 (1.0), P9 0.95 (1.3), Vesper 0.9 (1.25), Warden 0.7 (0.85), Judge 0.75 (0.85)**; the others as Current |
+| Gun model spring `stiff` (`view/recoil.js`; it scales the impulse as it scales the spring, so a round's peak is the same (within 1% on fine steps; 1 to 4% higher at the springs' 240 Hz sub-steps) and the gun settles slower. **Hip only**: it eases back to the gun's own as aiming comes in (`lerp(heavy, own, ads)` at each round), so aimed, Heavy is Current: the calm sight picture of Steady (a 10-round aimed spray rides within 3% of Current, tests/netplay-gunfeel). Held fire from the hip rides higher, as on the soft-sprung Bulwark: a 10-round spray's peak rise Vesper ×1.32, KR-7 ×1.25, P9 ×1.23, Warden ×1.15, Judge ×1.01) | the `tuning.js` kick | **`HEAVY_STIFF`: KR-7 0.75 (1.0), P9 0.95 (1.3), Vesper 0.9 (1.25), Warden 0.7 (0.85), Judge 0.75 (0.85)**; the others as Current |
 
 The low end is made at runtime (`audio/mix.js` `HEAVY_LOW`, `thumpSamples`; `player.shotLocal(id,
 delay, heavy)`; `graph.start`'s `low`), never re-rendered into files, so the flip is instant and the
@@ -4270,7 +4270,12 @@ clipping (the output stays under 0.32, far below the safety curve's knee at 0.85
 peak is shown, not judged: a thump of a useful size adds to a light gun's own peaks (under that reading P9, +2.96 dB, and KR-7, +1.05 dB, would not pass). Vesper and P9 have almost nothing in 150–300 Hz, so their boost is the larger (+8 dB): what is left above 150 Hz, all a laptop plays, rises about 0.5 dB for each gun. The Warden already
 holds 39% of its energy in 150–300 Hz, so doubling that band within the loudness bar takes a steep
 tilt (+12.75 dB at 190 Hz, the shot 4.3 dB down). The laptop speakers the owner plays on drop most of
-what is under about 150 Hz, so the body band is the part of Heavy they carry.
+what is under about 150 Hz, so the body band is the part of Heavy they carry. Held fire through the
+same shared compressor (`--sustained`: a 2 s KR-7 burst, 2 s of P9 taps every 150 ms, a footstep 3 m
+away at 1.0 s): the gain reduction peaks at 5.0 dB in both feels, on average 1.09 against 1.01 dB (KR-7)
+and 0.76 against 0.75 dB (P9); Heavy ducks the footstep 0.10 dB (KR-7) and 0.00 dB (P9) more than
+Current (the bar: 1.5 dB); the loudest 400 ms rises 0.46 and 0.68 dB. A Heavy thump stops whenever
+its shot does (stolen, released, cut below hearing, freed, disposed: tests/audio-graph).
 
 ### 7.7 Input modes and pointer lock (`core/input.js`)
 
@@ -5604,7 +5609,7 @@ light, casings). All three return `false` / `null` while the viewmodel is hidden
   cylinder over and the wrist flicks it shut (`cyl_close`), then the gun settles with a little
   overshoot.
 - **Event-driven layers** (springs): recoil per `LOCAL_FIRE` (kick back, muzzle rise, roll, from
-  `def.recoil` and `def.weight`; what is left of each aimed is the aim feel's `gunAds`, 7.6; under the Heavy gun feel the five guns of `HEAVY_STIFF` settle on its softer spring, 7.6 Gun feel), bolt / slide reciprocation per shot, `LAND` dip, `JUMP` lift,
+  `def.recoil` and `def.weight`; what is left of each aimed is the aim feel's `gunAds`, 7.6; under the Heavy gun feel the five guns of `HEAVY_STIFF` settle on its softer spring at the hip, eased back to their own as aiming comes in, 7.6 Gun feel), bolt / slide reciprocation per shot, `LAND` dip, `JUMP` lift,
   `LOCAL_DRY_FIRE` click, look-lag sway from view angle deltas, walk bob from
   `LocalView.speed`, idle breathing. Peek & fire (`layers.js` `PEEK`, from `LocalView.lean`): on top of
   the camera's roll the gun cants further into a lean, by 0.4 × `leanRoll(lean)` at the hip and 0.15 ×
@@ -7002,6 +7007,8 @@ second frame; and not before every contact sheet the preview opened is complete)
   recorded variant, through the real audio engine in an OfflineAudioContext, Current then Heavy with
   the same seed (7.6 Gun feel): the share under 150 Hz, the 150–300 Hz band, the sample and momentary
   peaks, PASS or FAIL against the bar. `--low` tries other `HEAVY_LOW` values without editing them.
+  `--sustained`: held fire instead (a 2 s KR-7 burst, 2 s of P9 taps), the shared compressor's gain
+  reduction read 60 times a second and the level of a footstep at 1.0 s heard through it, Current and Heavy.
 - `tools/dev.mjs` (owner `core`) — starts `server/index.js` and `vite` together (`PORT`,
   `VITE_PORT` env).
 - `tools/rise-rate.mjs` (RISE, 6.4) — `node tools/rise-rate.mjs [--matches 30] [--maps drydock,sandhaven,railyard]

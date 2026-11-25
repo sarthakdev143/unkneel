@@ -55,11 +55,12 @@ export function createRecoil() {
      * @param {{seq: number, burstIndex: number}} shot
      * @param {number} ads 0..1
      * @param {{back: number, hop: number, rise: number, side: number, roll: number}} [shares] at full ADS (AimFeel.gunAds)
-     * @param {number} [soft] the spring's stiffness instead of the kick's (the Heavy gun feel, shared/gunFeel.js HEAVY_STIFF):
+     * @param {number} [soft] the spring's stiffness at the hip instead of the kick's, eased back to the kick's by `ads` (the Heavy gun feel, HEAVY_STIFF):
      *   it scales the impulse as it scales the spring, so a round's peak stays and only the settling slows
      */
     fire(def, kick, shot, ads, shares = ADS_SHARES, soft = 0) {
-      stiff = soft || kick.stiff;
+      // Heavy's soft spring at the hip, the gun's own as aiming comes in: aimed, Heavy is Current (a calm, Steady sight picture).
+      stiff = soft ? lerp(soft, kick.stiff, ads) : kick.stiff;
       const wPos = Math.sqrt(K_POS) * stiff;
       const wRot = Math.sqrt(K_ROT) * stiff;
       const wRoll = Math.sqrt(K_ROLL) * stiff;

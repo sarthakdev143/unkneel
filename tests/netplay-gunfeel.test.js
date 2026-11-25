@@ -12,6 +12,7 @@ import { createGunFeelKey, GUN_FEEL_KEY } from '../client/src/game/gunFeelKey.js
 import { DEFAULT_BINDINGS } from '../client/src/core/bindings.js';
 import { tuningFor } from '../client/src/view/tuning.js';
 import { createRecoil } from '../client/src/view/recoil.js';
+import { aimFeel } from '../shared/aimFeel.js';
 import { createGame } from '../client/src/game/index.js';
 import { connectClient, createFakeCtx } from '../client/src/game/dev/harness.js';
 import { WEAPONS } from '../shared/weapons.js';
@@ -27,6 +28,7 @@ const needSim = sim.all ? false : `shared/sim placeholder: ${sim.placeholders.jo
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 /** The five guns Heavy changes (the brief's measured six minus Hammer, the control case). */
 const FIVE = ['kr7', 'vesper', 'p9', 'judge', 'warden'];
+const STEADY = aimFeel('steady');
 
 let mapDef = null;
 let world = null;
@@ -97,6 +99,53 @@ test('gun model: Heavy\'s softer spring keeps each round\'s peak and only settle
     };
     const ratio = settle(b) / settle(a);
     assert.ok(ratio > 1.1 && Math.abs(ratio - own / HEAVY_STIFF[id]) < 0.15, `${id}: settles ${ratio.toFixed(2)}x slower (own / heavy ${(own / HEAVY_STIFF[id]).toFixed(2)})`);
+  }
+});
+
+/**
+ * A 10-round spray on a gun model's springs at the gun's own fire interval, aimed `ads` (0..1) with
+ * Steady's shares (the default aim feel), at 240 Hz frames: every spring per frame.
+ */
+function spray(id, soft, ads, rounds = 10) {
+  const r = createRecoil();
+  const def = WEAPONS[id];
+  const out = [];
+  let next = 0;
+  let k = 0;
+  for (let i = 0; i < Math.round((rounds * def.fireInterval + 0.4) * 240); i++) {
+    const t = i / 240;
+    if (k < rounds && t >= next - 1e-9) {
+      r.fire(def, tuningFor(id).kick, { seq: 40 + k, burstIndex: k }, ads, STEADY.gunAds, soft);
+      k++;
+      next += def.fireInterval;
+    }
+    r.update(1 / 240);
+    out.push({ back: r.back, hop: r.hop, pitch: r.pitch, yaw: r.yaw, roll: r.roll });
+  }
+  return out;
+}
+
+test('gun model: aimed, Heavy is the gun\'s own spring (a 10-round aimed spray rides within 3% of Current); at the hip it is Heavy\'s', () => {
+  const peak = (run, k) => Math.max(...run.map((o) => Math.abs(o[k])));
+  for (const id of FIVE) {
+    const cur = spray(id, undefined, 1);
+    const heavy = spray(id, HEAVY_STIFF[id], 1);
+    for (const k of ['back', 'hop', 'pitch', 'yaw', 'roll']) {
+      if (peak(cur, k) < 1e-6) continue;
+      const ratio = peak(heavy, k) / peak(cur, k);
+      assert.ok(Math.abs(ratio - 1) <= 0.03, `${id} ${k} aimed: Heavy rides ${ratio.toFixed(3)}x Current`);
+    }
+    // Half way in, half way between; at the hip a single round settles on Heavy's spring (see above).
+    const settleAt = (run) => {
+      const p = peak(run, 'pitch');
+      const top = run.findIndex((o) => Math.abs(o.pitch) === p);
+      return run.findIndex((o, i) => i > top && Math.abs(o.pitch) < p * 0.1);
+    };
+    const own = tuningFor(id).kick.stiff;
+    const hip = settleAt(spray(id, HEAVY_STIFF[id], 0, 1)) / settleAt(spray(id, undefined, 0, 1));
+    const half = settleAt(spray(id, HEAVY_STIFF[id], 0.5, 1)) / settleAt(spray(id, undefined, 0.5, 1));
+    assert.ok(Math.abs(hip - own / HEAVY_STIFF[id]) < 0.15, `${id}: at the hip a round settles ${hip.toFixed(2)}x slower`);
+    assert.ok(half > 1.02 && half < hip, `${id}: half aimed, in between (${half.toFixed(2)}x)`);
   }
 });
 

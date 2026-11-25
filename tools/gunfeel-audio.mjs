@@ -11,6 +11,9 @@
 // +1 dB, and no clipping: the output under the safety curve's knee (0.85) in both. The sample peak is
 // shown, not judged: a thump of any useful size adds to a light gun's own peaks (P9: about +3 dB).
 // --probe: each recorded file's peak and onset; --spectrum: energy by band; --peaks: where the peaks fall.
+// --sustained: a 2 s KR-7 burst and 2 s of P9 taps (every 150 ms), Current and Heavy: the shared
+// compressor's gain reduction and the level of a footstep at 1.0 s heard through it (bar: Heavy ducks it
+// at most 1.5 dB more than Current).
 //   node tools/gunfeel-audio.mjs [--port=3174] [--guns=kr7,warden] [--json=<file>] [--low='{"kr7":{"hz":65,"amp":0.5,"body":6}}']
 // It serves this checkout's files itself (no Vite, no game server). Never port 3000 (the live game).
 import { createServer } from 'node:http';
@@ -37,6 +40,8 @@ const PAGE = `<!doctype html><meta charset="utf-8"><title>gun feel audio</title>
 import { createBank } from '/client/src/audio/bank.js';
 import { createSamples } from '/client/src/audio/samples.js';
 import { renderOffline } from '/client/src/audio/offline.js';
+import { WEAPONS } from '/shared/weapons.js';
+const WEAPONS_GAP = { kr7: WEAPONS.kr7.fireInterval };
 const SR = 48000;
 const fft = (re, im) => {
   const n = re.length;
@@ -189,6 +194,55 @@ window.__probe = async ({ guns }) => {
   }
   return out;
 };
+/**
+ * Sustained fire (CONTRACT 7.6 Gun feel): a 2 s KR-7 burst and 2 s of P9 taps every 150 ms, Current
+ * and Heavy, each with and without a footstep (concrete, 3 m to the side, at 1.0 s; started on the
+ * graph directly, so it draws nothing from the player's random source). The compressor's gain
+ * reduction is read 60 times a second; the footstep's level is the RMS of (with - without) over its
+ * length: what reaches the ear of it through the same shared compressor.
+ */
+window.__sustained = async ({ low }) => {
+  const bank = createBank({ useWorker: false });
+  const decoder = new OfflineAudioContext(1, 1, SR);
+  const samples = createSamples({ ac: decoder, bank, base: '/client/public/audio/', canPlayType: (t) => new Audio().canPlayType(t) });
+  await samples.load(['shot:kr7', 'shot:p9']);
+  const step = bank.get('step:concrete');
+  const scenes = { 'kr7 burst': { id: 'kr7', gap: WEAPONS_GAP.kr7 }, 'p9 taps': { id: 'p9', gap: 0.15 } };
+  const out = {};
+  for (const [name, sc] of Object.entries(scenes)) {
+    const res = {};
+    for (const feel of ['current', 'heavy']) {
+      const run = async (withStep) => {
+        const red = [];
+        const r = await renderOffline({ bank, seconds: 3, seed: 777, script: ({ player, graph, at }) => {
+          if (low && low[sc.id]) {
+            player.weapons[sc.id].mix.low = { trim: 0, ...low[sc.id] };
+            player.weapons[sc.id].low = null;
+          }
+          for (let t = 0.02; t < 2; t += sc.gap) at(t, (delay) => player.shotLocal(sc.id, delay, feel === 'heavy'));
+          for (let t = 0; t < 2.2; t += 1 / 60) at(t, () => red.push(graph.comp.reduction));
+          if (withStep) {
+            at(0.95, (delay) => {
+              const buf = bank.buffer(step, 0, graph.ac, true);
+              graph.start(buf, 'foley', graph.ac.currentTime + delay + 0.05, 0.3, 1, 22000, 0.1, 4, true, 3, 0.1, 0, 0, null);
+            });
+          }
+        } });
+        return { chans: r.channels, red, len: Math.round((bank.buffer(step, 0, decoder, true).duration) * SR) };
+      };
+      const a = await run(true);
+      const b = await run(false);
+      const from = Math.round(1.0 * SR);
+      let sq = 0;
+      for (let c = 0; c < 2; c++) for (let i = from; i < from + a.len; i++) { const d = a.chans[c][i] - b.chans[c][i]; sq += d * d; }
+      const rms = Math.sqrt(sq / (2 * a.len));
+      const red = b.red.slice(1);
+      res[feel] = { stepDb: 20 * Math.log10(rms), redMax: Math.min(...red), redMean: red.reduce((n, v) => n + v, 0) / red.length, momentary: momentaryMax(b.chans) };
+    }
+    out[name] = res;
+  }
+  return out;
+};
 window.__ready = true;
 </script>`;
 
@@ -223,6 +277,21 @@ try {
   await page.goto(`http://127.0.0.1:${PORT}/gunfeel.html`);
   await page.waitForFunction('window.__ready === true', null, { timeout: 30000 });
   const guns = arg('guns', 'kr7,vesper,p9,judge,warden,bulwark,longbow,hammer').split(',');
+  if (args.includes('--sustained')) {
+    const s = await page.evaluate((o) => window.__sustained(o), { low: LOW ? JSON.parse(LOW) : null });
+    console.log('scene        feel     compressor reduction max / mean   footstep at 1.0 s   momentary');
+    for (const [name, x] of Object.entries(s)) {
+      for (const feel of ['current', 'heavy']) {
+        const y = x[feel];
+        console.log(`${name.padEnd(12)} ${feel.padEnd(8)} ${y.redMax.toFixed(2).padStart(6)} / ${y.redMean.toFixed(2).padStart(6)} dB          ${y.stepDb.toFixed(2).padStart(7)} dB      ${y.momentary.toFixed(2)} LUFS`);
+      }
+      const duck = x.current.stepDb - x.heavy.stepDb;
+      console.log(`${name.padEnd(12)} Heavy ducks the footstep ${duck.toFixed(2)} dB more than Current: ${duck <= 1.5 ? 'PASS' : 'FAIL'} (bar 1.5 dB)`);
+    }
+    await browser.close();
+    server.close();
+    process.exit(0);
+  }
   if (args.includes('--probe')) console.log(JSON.stringify(await page.evaluate((o) => window.__probe(o), { guns })));
   const r = await page.evaluate((o) => window.__run(o), { guns, low: LOW ? JSON.parse(LOW) : null });
   const pct = (v) => `${(v * 100).toFixed(1)}%`;
