@@ -17,7 +17,8 @@
 // the instant the new sound starts. That is what makes voice stealing clean:
 // the stolen sound fades for 6 ms on its untouched strip, and only then does
 // the strip become the newcomer's. A play creates the one source node Web
-// Audio requires and nothing else.
+// Audio requires and nothing else (a local shot under the Heavy gun feel: its
+// thump's source and one peaking biquad too, made per shot; CONTRACT 7.6).
 
 import { BUSES, BUS_PATH, HEAVY_BODY_HZ, HEAVY_BODY_Q, HRTF_VOICES, ONE_SHOT_VOICES, UNMUFFLED_BUSES, heardSeconds, pickVoice } from './mix.js';
 import { outdoorIr, indoorIr } from './synth/ir.js';
