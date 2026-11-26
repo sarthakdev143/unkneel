@@ -167,3 +167,8 @@ test('Debrief: beside the column the art stands below the Match report, and in a
   // An upright phone keeps the plate as it was.
   assert.match(strip(css), /\.sh-post__plateimg \{\s*position: absolute;\s*inset: -3%;/);
 });
+
+test('HUD top centre: a team label with no text yet (before the first score update) draws no chip', () => {
+  const hud = read('client/src/ui/hud/hud.css');
+  assert.match(rule(hud, '.hud-score__label:empty'), /background:\s*none/, 'no stray dark dash');
+});

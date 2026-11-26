@@ -313,6 +313,10 @@
   line-height: var(--bl-leading-line);
   text-transform: uppercase;
 }
+/* No text yet (before the first score update): no chip. */
+.hud-score__label:empty {
+  background: none;
+}
 .hud-score__side.is-friendly .hud-score__label {
   color: var(--hud-friend);
 }
