@@ -143,7 +143,7 @@ test('B1: toasts sit at the bottom centre, are short, and can be cleared', opts,
   }
   assert.ok(REFRESH_HINT.length <= 120, `the 40 Hz hint is short (${REFRESH_HINT.length})`);
   // Home's own line under the chip since firstrun-1 (no toast), in plain words: what to do, no jargon first.
-  assert.ok(REFRESH_HINT.includes('60 Hz') && !REFRESH_HINT.includes('fps'));
+  assert.ok(REFRESH_HINT.includes('60 Hz') && !REFRESH_HINT.includes('fps'), '"60 Hz" on one line (a no-break space)');
   await withDom(async ({ dom, flush }) => {
     const { createToasts } = await import('../client/src/ui/shell/toasts.js');
     const host = dom.document.createElement('div');
