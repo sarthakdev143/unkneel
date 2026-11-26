@@ -21,6 +21,11 @@ const SIM_DT = 1 / 30;
 /** A frag is cooked at most this long: the bot is a standing target while it holds one. */
 const MAX_COOK = 0.9;
 const FRAG_INDEX = equipmentIndex(LETHAL_ID);
+/** A frag farther than this (metres) is not picked out by eye. */
+const NADE_SIGHT = 30;
+/** A bounce heard this recently (ms) and this near a frag (metres) was that frag landing. */
+const BOUNCE_FRESH_MS = 500;
+const BOUNCE_NEAR = 2;
 
 const _proj = createProjectile();
 const _out = createProjectileOut();
@@ -252,7 +257,54 @@ export function smokeRetreat(bot, me, now) {
 }
 
 /**
- * A live frag close by: run. Sets the bot's flee direction for the next moments.
+ * Does the bot know of this frag? Its own it does. Any other it must have seen (in its view cone, within
+ * NADE_SIGHT, a clear line from its eye; noticed with its tier's nadeSpot chance, looked at once per frag) or
+ * heard bounce (Senses.bounceAt: the hearing roll is the senses'). Once known, known until it goes off.
+ */
+function knowsFrag(bot, me, p, now) {
+  if (p.owner === bot.id) return true;
+  if (!bot.nadeIds) {
+    bot.nadeIds = new Int32Array(8).fill(-1);
+    bot.nadeState = new Uint8Array(8);
+    bot.nadeHead = 0;
+  }
+  const ids = bot.nadeIds;
+  let slot = -1;
+  for (let i = 0; i < ids.length; i++) {
+    if (ids[i] === p.id) {
+      if (bot.nadeState[i] === 1) return true;
+      slot = i;
+    }
+  }
+  const api = bot.api;
+  const s = bot.senses;
+  const bx = s.bounceX - p.x;
+  const bz = s.bounceZ - p.z;
+  const heard = now - s.bounceAt < BOUNCE_FRESH_MS && bx * bx + bz * bz < BOUNCE_NEAR * BOUNCE_NEAR;
+  let known = heard;
+  if (!known && slot < 0) {
+    // Not looked at yet: is it in view?
+    const dx = p.x - me.x;
+    const dz = p.z - me.z;
+    const flat = Math.sqrt(dx * dx + dz * dz);
+    if (flat > NADE_SIGHT || api.flashedUntil(bot.id) > now) return false;
+    const yaw = bot.aim.yaw;
+    const cosAng = flat > 1e-3 ? (dx * -Math.sin(yaw) + dz * -Math.cos(yaw)) / flat : 1;
+    if (cosAng < bot.skill.fovCos) return false;
+    if (!api.lineOfSight(me.x, me.y + eyeHeight(me.crouchT), me.z, p.x, p.y + 0.1, p.z)) return false;
+    known = api.random() < bot.skill.nadeSpot;
+  }
+  if (slot < 0) {
+    slot = bot.nadeHead;
+    bot.nadeHead = (slot + 1) & 7;
+    ids[slot] = p.id;
+  }
+  bot.nadeState[slot] = known ? 1 : 2;
+  return known;
+}
+
+/**
+ * A live frag close by that the bot knows of (knowsFrag): run. Sets the bot's flee direction for the next moments.
  * @returns {boolean} true when the bot is fleeing
  */
 export function dodgeGrenades(bot, me, now) {
@@ -270,7 +322,7 @@ export function dodgeGrenades(bot, me, now) {
     const dx = p.x + p.vx * t - me.x;
     const dz = p.z + p.vz * t - me.z;
     const d = dx * dx + dz * dz;
-    if (d < worstD && Math.abs(p.y - me.y) < 4) {
+    if (d < worstD && Math.abs(p.y - me.y) < 4 && knowsFrag(bot, me, p, now)) {
       worstD = d;
       worst = p;
     }

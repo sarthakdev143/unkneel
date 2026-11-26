@@ -76,9 +76,29 @@ export class Senses {
     this.alertY = 0;
     this.alertZ = 0;
     this.alertId = 0;
-    /** Who last hurt this bot, and when. */
+    /** Who last hurt this bot, and when (felt at once). */
     this.attackerId = 0;
     this.hurtAt = -1e9;
+    /**
+     * Where the last hit came from as this bot knows it, and since when: after the tier's hurtDelay, and off
+     * by up to hurtError either way for a hit it did not see (the damage alert carries the same).
+     */
+    this.hurtId = 0;
+    this.hurtKnownAt = -1e9;
+    this.hurtX = 0;
+    this.hurtY = 0;
+    this.hurtZ = 0;
+    /** A hit not placed yet: when it will be (0 = none) and where it will seem to have come from. */
+    this.hurtPendingAt = 0;
+    this.pendingId = 0;
+    this.pendingX = 0;
+    this.pendingY = 0;
+    this.pendingZ = 0;
+    /** The last grenade bounce heard (grenade.js runs from the frags it knows of). */
+    this.bounceAt = -1e9;
+    this.bounceX = 0;
+    this.bounceY = 0;
+    this.bounceZ = 0;
     /** RISE: the downed enemy this bot's last pickTarget took to finish (it holds the side's claim), or 0. */
     this.finishId = 0;
     /** This think's BotMatchApi.players() (fetched once a think; never kept beyond it). */
@@ -103,6 +123,10 @@ export class Senses {
     this.alertAt = 0;
     this.attackerId = 0;
     this.hurtAt = -1e9;
+    this.hurtId = 0;
+    this.hurtKnownAt = -1e9;
+    this.hurtPendingAt = 0;
+    this.bounceAt = -1e9;
     this.finishId = 0;
   }
 
@@ -121,13 +145,48 @@ export class Senses {
     this.alertKind = ALERT.NONE;
   }
 
-  /** The bot was hit: it knows roughly where from at once. */
-  hurt(attackerId, sx, sy, sz, now) {
+  /**
+   * The bot was hit from (sx, sy, sz). It feels it at once; where from it knows after its tier's hurtDelay
+   * (plus up to hurtDelayRand), and as a direction off by up to hurtError either way (recruits: 0.3-0.5 s,
+   * 30 degrees; veterans: at once, exactly). Then the damage alert is raised there.
+   * @param {number} [meX] @param {number} [meZ] where the bot stands (the error turns about it)
+   */
+  hurt(attackerId, sx, sy, sz, now, meX = sx, meZ = sz) {
     this.attackerId = attackerId;
     this.hurtAt = now;
-    this.alert(ALERT.DAMAGE, sx, sy, sz, attackerId, now);
+    const skill = this.skill;
+    let x = sx;
+    let z = sz;
+    if (skill.hurtError > 0) {
+      const a = (this.api.random() * 2 - 1) * skill.hurtError;
+      const dx = sx - meX;
+      const dz = sz - meZ;
+      const c = Math.cos(a);
+      const s = Math.sin(a);
+      x = meX + dx * c - dz * s;
+      z = meZ + dx * s + dz * c;
+    }
+    this.pendingId = attackerId;
+    this.pendingX = x;
+    this.pendingY = sy;
+    this.pendingZ = z;
+    if (skill.hurtDelay > 0 || skill.hurtDelayRand > 0) {
+      // Already waiting to place an earlier hit: this one is placed with it.
+      if (this.hurtPendingAt === 0) this.hurtPendingAt = now + (skill.hurtDelay + this.api.random() * skill.hurtDelayRand) * 1000;
+    } else this._placeHurt(now);
     // Being shot by someone already in view cuts the reaction short.
     if (attackerId > 0 && attackerId < MAX_ID && this.visibleSince[attackerId] > 0 && this.aware[attackerId] < 0.85) this.aware[attackerId] = 0.85;
+  }
+
+  /** The hit is placed: where it came from, as the bot knows it, and the damage alert there. */
+  _placeHurt(now) {
+    this.hurtPendingAt = 0;
+    this.hurtId = this.pendingId;
+    this.hurtKnownAt = now;
+    this.hurtX = this.pendingX;
+    this.hurtY = this.pendingY;
+    this.hurtZ = this.pendingZ;
+    this.alert(ALERT.DAMAGE, this.hurtX, this.hurtY, this.hurtZ, this.hurtId, now);
   }
 
   /**
@@ -142,6 +201,7 @@ export class Senses {
     const api = this.api;
     const id = this.id;
     const skill = this.skill;
+    if (this.hurtPendingAt > 0 && now >= this.hurtPendingAt) this._placeHurt(now);
     const players = this.players = api.players();
     this.focusSeen = -1;
     this.focusId = focusId;
@@ -266,6 +326,16 @@ export class Senses {
       if (src === this.id) continue;
       const hostile = src > 0 ? api.isEnemy(this.id, src) : true;
       if (!hostile) continue;
+      if (s.kind === 'bounce') {
+        // A grenade landing within earshot: where, for grenade.js (heard or not, as anything else is).
+        if (api.random() <= skill.hearing) {
+          this.bounceAt = now;
+          this.bounceX = s.x;
+          this.bounceY = s.y;
+          this.bounceZ = s.z;
+        }
+        continue;
+      }
       // Already looking at whoever made it: nothing new.
       if (src > 0 && src < MAX_ID && this.noticed[src]) continue;
       if (api.random() > skill.hearing) continue;

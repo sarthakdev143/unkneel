@@ -3528,6 +3528,19 @@ from about 13 shots to about 4, finishes with three or more shooters from 29% to
   finish) takes a side-step every `STEP_EVERY_MS` (1.2 s) plus up to `STEP_SPAN_MS` (1.6 s), starting on a tick
   without a trigger press, for `STEP_MS` (0.3 s) plus up to `STEP_RAND_MS` (0.25 s): nobody fights like a statue.
   Each tier keeps its own share of fights strafed (`strafe`).
+- **Shot from somewhere it did not see** (`Senses.hurt`): a bot feels a hit at once (`attackerId`, `hurtAt`: the
+  pain, the flinch, the cover it wants when low), but knows where it came from only after its tier's `hurtDelay`
+  plus up to `hurtDelayRand` (recruit 0.3 + 0.2 s, regular 0.12 + 0.1 s, veteran 0), and then as a direction off by
+  up to `hurtError` either way about the bot (recruit 30°, regular 12°, veteran 0) at the right distance
+  (`hurtX/Y/Z`, `hurtKnownAt`). A second hit before then is placed with the first. Everything that acts on where a
+  hit came from uses that and waits for it: the damage alert (the head turn, the ambush cover of `heed`), a
+  crossfire's cover in a fight, the cover a fight left on a downed enemy seeks, and the facing on the knees. Hit by
+  someone already in view, the reaction is still cut short at once (sight, not the hit, places it).
+- **Grenades** (`dodgeGrenades`): a bot runs only from a frag it knows of: its own; one it has seen (in its view
+  cone, within `NADE_SIGHT` (30 m), a clear `lineOfSight` from its eye, and noticed with its tier's `nadeSpot`
+  chance: recruit 0.5, regular 0.8, veteran 1, looked at once per frag); or one it heard bounce (a `bounce` heard,
+  through the `hearing` roll, within `BOUNCE_NEAR` (2 m) of the frag in the last `BOUNCE_FRESH_MS` (0.5 s)). Known
+  once, known until it goes off.
 
 Warm-up never blocks the shared loop: `prepareBots` only starts the work. The nav grid is built in
 slices of at most 2 ms, driven from the brains' `think()` calls (or a `setTimeout` chain), cached
@@ -7245,8 +7258,8 @@ second frame; and not before every contact sheet the preview opened is complete)
   the per-match spread, and how many downs fired back. The `RISE` numbers are tuned with it to about
   25–35% risen.
 - `tools/bot-audit.mjs` (bots) — `node tools/bot-audit.mjs <map> <mode> <tier> <seed> <minutes> [none|proxy|idle|mid]
-  [--out=dir]` or `--grid [--out=dir]` (the audit's 30 cells and a frozen newcomer at its spawn, one child process
-  each, in turn, at the lowest CPU priority): in-process bot-only matches with what a newcomer notices about the
+  [--out=dir]` or `--grid [--shift=n] [--out=dir]` (the audit's 30 cells and a frozen newcomer at its spawn, one child
+  process each, in turn, at the lowest CPU priority; `--shift` adds n to every seed for more matches of the same cells): in-process bot-only matches with what a newcomer notices about the
   bots recorded per cell as JSON outside the repo (default the OS temp folder): finishing downed players, headshot
   eliminations, strafe reversals and standing still in fights, turning to a shot from behind, grenade dodges, and
   the guards (reaction, first shot, accuracy, kill rates, spawn kills, clumping, idle / wall-push / orbit rates,

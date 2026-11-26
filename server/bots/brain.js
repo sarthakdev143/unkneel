@@ -10,7 +10,7 @@ import { recoilKick, shotSeed } from '../../shared/ballistics.js';
 import { eyeHeight } from '../../shared/pose.js';
 import { heldGunDef } from '../../shared/playerState.js';
 import { getSkill, getRole } from './skill.js';
-import { Senses, ALERT } from './senses.js';
+import { Senses } from './senses.js';
 import { Aim } from './aim.js';
 import { Gun } from './gun.js';
 import { CoverSearch, seekCover } from './cover.js';
@@ -127,6 +127,10 @@ export class Bot {
     this.fleeUntil = 0;
     this.fleeX = 0;
     this.fleeZ = 0;
+    /** Frags this bot has looked at (grenade.js): their ids, and whether it noticed them (1) or not (2). */
+    this.nadeIds = new Int32Array(8).fill(-1);
+    this.nadeState = new Uint8Array(8);
+    this.nadeHead = 0;
 
     // ---- errands ----
     this.errand = ERRAND.NONE;
@@ -373,10 +377,10 @@ export class Bot {
     let lx = senses.lastX[lost];
     let ly = senses.lastY[lost] + eyeHeight(0);
     let lz = senses.lastZ[lost];
-    if (downed && senses.attackerId !== 0 && senses.attackerId !== lost && senses.alertKind === ALERT.DAMAGE && senses.alertId === senses.attackerId) {
-      lx = senses.alertX;
-      ly = senses.alertY;
-      lz = senses.alertZ;
+    if (downed && senses.hurtId !== 0 && senses.hurtId !== lost && now - senses.hurtKnownAt < 3000) {
+      lx = senses.hurtX;
+      ly = senses.hurtY;
+      lz = senses.hurtZ;
     }
     if ((hurt || spent) && this.api.random() < this.skill.coverUse && seekCover(this, me, lx, ly, lz, hurt ? COVER.HURT : COVER.RELOAD)) return;
     if (downed || !p || !p.alive || senses.seenAt[lost] <= 0 || now - this.huntGaveUpAt < 1500) return;
@@ -395,10 +399,10 @@ export class Bot {
   _downedIdle(me, now, dt) {
     this.buttons |= this.gun.idle(me, now, dt, true);
     const senses = this.senses;
-    if (senses.attackerId !== 0 && now - senses.hurtAt < 5000) {
-      // The direction the hurt came from (Senses.hurt raised its alert there).
-      const dx = senses.alertX - me.x;
-      const dz = senses.alertZ - me.z;
+    if (senses.hurtId !== 0 && now - senses.hurtKnownAt < 5000) {
+      // The direction the hurt came from, as far as this bot knows it (Senses.hurt: late and rough for recruits).
+      const dx = senses.hurtX - me.x;
+      const dz = senses.hurtZ - me.z;
       if (dx * dx + dz * dz > 0.25) this.aim.look(Math.atan2(-dx, -dz), 0, dt, 1.2);
     }
   }
@@ -513,7 +517,8 @@ export class Bot {
       }
     } else if (type === 'hit') {
       if (ev.victim === this.id && this.alive) {
-        this.senses.hurt(ev.attacker, ev.sx, ev.sy, ev.sz, this.api.time());
+        const me = this.api.self(this.id);
+        this.senses.hurt(ev.attacker, ev.sx, ev.sy, ev.sz, this.api.time(), me ? me.x : ev.sx, me ? me.z : ev.sz);
         if (ev.attacker !== 0) this.aim.flinch();
       }
     } else if (type === 'kill') {

@@ -6,7 +6,8 @@
 // rates, fire without sight). One JSON per cell; tools/bot-audit-report.mjs prints the verdict.
 //
 //   node tools/bot-audit.mjs <map> <mode> <tier> <seed> <minutes> [probe=none|proxy|idle|mid] [--out=<dir>]
-//   node tools/bot-audit.mjs --grid [--out=<dir>]      the audit's 30 cells and a frozen newcomer at spawn, one child process each
+//   node tools/bot-audit.mjs --grid [--shift=<n>] [--out=<dir>]   the audit's 30 cells and a frozen newcomer at spawn, one
+//        child process each (--shift adds n to every cell's seed: more matches for the same cells)
 //
 // probe: none = 8 bots (4 v 4); proxy = 7 bots plus a weak-human model (the bot code with a skill table under
 // recruit); idle / mid = 7 bots plus a frozen newcomer (at its spawn / moved to mid-map on every spawn).
@@ -37,8 +38,11 @@ const GRID = [
 
 if (process.argv.includes('--grid')) {
   const self = fileURLToPath(import.meta.url);
+  const shiftArg = process.argv.find((a) => a.startsWith('--shift='));
+  const shift = shiftArg ? Number(shiftArg.slice(8)) : 0;
   for (const cell of GRID) {
-    const r = spawnSync(process.execPath, ['--max-old-space-size=600', self, ...cell.map(String), `--out=${OUT}`], { stdio: 'inherit' });
+    const args = cell.map((v, i) => String(i === 3 ? v + shift : v));
+    const r = spawnSync(process.execPath, ['--max-old-space-size=600', self, ...args, `--out=${OUT}`], { stdio: 'inherit' });
     if (r.status !== 0) {
       console.error(`cell ${cell.join(' ')} failed (${r.status})`);
       process.exitCode = 1;

@@ -158,10 +158,10 @@ function considerCover(bot, me, seen, dist, now) {
   const skill = bot.skill;
   const senses = bot.senses;
   const eyeY = seen.y + eyeHeight(seen.crouchT);
-  // Hit from somewhere else while busy with this one: a crossfire is no place to stand.
-  if (senses.attackerId !== 0 && senses.attackerId !== seen.id && senses.hurtAt !== bot.crossfireAt && now - senses.hurtAt < 500) {
-    bot.crossfireAt = senses.hurtAt;
-    if (bot.api.random() < skill.coverUse && seekCover(bot, me, senses.alertX, senses.alertY, senses.alertZ, COVER.AMBUSH)) {
+  // Hit from somewhere else while busy with this one: a crossfire is no place to stand (once it knows where from).
+  if (senses.hurtId !== 0 && senses.hurtId !== seen.id && senses.hurtKnownAt !== bot.crossfireAt && now - senses.hurtKnownAt < 500) {
+    bot.crossfireAt = senses.hurtKnownAt;
+    if (bot.api.random() < skill.coverUse && seekCover(bot, me, senses.hurtX, senses.hurtY, senses.hurtZ, COVER.AMBUSH)) {
       bot.cover.alsoFrom(seen.x, eyeY, seen.z);
       return;
     }

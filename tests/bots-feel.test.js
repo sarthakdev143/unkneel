@@ -9,6 +9,9 @@ import { mulberry32 } from '../shared/math.js';
 import { Aim } from '../server/bots/aim.js';
 import { getSkill, SKILLS } from '../server/bots/skill.js';
 import { nextLeg, wallTurn, STRAFE_MIN_MS, STRAFE_SPAN_MS, STRAFE_TURN, STRAFE_GAP_MS } from '../server/bots/fight.js';
+import { Senses, ALERT } from '../server/bots/senses.js';
+import { dodgeGrenades } from '../server/bots/grenade.js';
+import { equipmentIndex, LETHAL_ID } from '../shared/weapons.js';
 
 /**
  * The sights' vertical unsteadiness around a still aim point 10 m off, over a simulated minute:
@@ -89,4 +92,114 @@ test('a wall turns the strafe back only STRAFE_GAP_MS after the last turn; soone
   assert.equal(bot.strafeDir, -1);
   assert.equal(bot.strafeTurnAt, 10000 + STRAFE_GAP_MS + 50);
   assert.ok(bot.strafeUntil >= 10000 + STRAFE_GAP_MS + 50 + STRAFE_MIN_MS, 'a fresh leg the other way');
+});
+
+// ---- awareness: shot from behind, a recruit learns where from late and roughly.
+
+/** A Senses of `tier` on a fake match with nobody in it, for the hurt alert alone. */
+function hurtSenses(tier, seed) {
+  const api = { players: () => [], heard: () => [], isEnemy: () => true, random: mulberry32(seed), sightMask: () => 0, canSee: () => false };
+  return new Senses(api, 1, getSkill(tier));
+}
+const ME = { x: 0, y: 0, z: 0, crouchT: 0, vx: 0, vz: 0 };
+
+test('hit from behind: a recruit knows where from only after its hurtDelay, and only roughly (hurtError)', () => {
+  const s = getSkill('recruit');
+  assert.ok(s.hurtDelay >= 0.3 && s.hurtDelay + s.hurtDelayRand <= 0.5 + 1e-9, 'recruit: 0.3-0.5 s');
+  assert.ok(Math.abs(s.hurtError - (30 * Math.PI) / 180) < 1e-9, 'recruit: up to 30 degrees off');
+  const errors = [];
+  for (let seed = 1; seed <= 40; seed++) {
+    const sen = hurtSenses('recruit', seed);
+    // Shot from 20 m due south (+z): the bot faces north.
+    sen.hurt(9, 0, 1.6, 20, 1000, 0, 0);
+    assert.equal(sen.attackerId, 9, 'it feels the hit at once');
+    assert.equal(sen.hurtAt, 1000);
+    assert.equal(sen.alertKind, ALERT.NONE, 'but does not know where from yet');
+    let knownAt = 0;
+    for (let t = 1000; t <= 1600 && !knownAt; t += 1000 / 60) {
+      sen.update(ME, t, Math.round(t / 16), 0, 0, false, 0);
+      if (sen.alertKind === ALERT.DAMAGE) knownAt = t;
+    }
+    assert.ok(knownAt >= 1000 + s.hurtDelay * 1000 - 1 && knownAt <= 1000 + (s.hurtDelay + s.hurtDelayRand) * 1000 + 20, `known after ${(knownAt - 1000).toFixed(0)} ms`);
+    assert.equal(sen.hurtKnownAt, knownAt);
+    const err = Math.abs(Math.atan2(sen.alertX, sen.alertZ));
+    assert.ok(err <= s.hurtError + 1e-6, 'never more than hurtError off');
+    assert.ok(Math.abs(Math.hypot(sen.alertX, sen.alertZ) - 20) < 1e-3, 'at the right distance');
+    assert.equal(sen.hurtX, sen.alertX);
+    errors.push(err);
+  }
+  const mean = errors.reduce((a, b) => a + b, 0) / errors.length;
+  assert.ok(mean > (8 * Math.PI) / 180, `and not exactly (mean ${((mean * 180) / Math.PI).toFixed(0)} degrees off)`);
+});
+
+test('hit from behind: a veteran knows where from at once and exactly; a regular in between', () => {
+  const sen = hurtSenses('veteran', 3);
+  sen.hurt(9, 0, 1.6, 20, 1000, 0, 0);
+  assert.equal(sen.alertKind, ALERT.DAMAGE, 'at once');
+  assert.equal(sen.alertX, 0);
+  assert.equal(sen.alertZ, 20);
+  assert.equal(sen.hurtKnownAt, 1000);
+  const r = getSkill('regular');
+  const v = getSkill('veteran');
+  const c = getSkill('recruit');
+  assert.ok(v.hurtDelay === 0 && v.hurtDelayRand === 0 && v.hurtError === 0, 'veteran: as before');
+  assert.ok(r.hurtDelay > 0 && r.hurtDelay + r.hurtDelayRand < c.hurtDelay + c.hurtDelayRand && r.hurtError > 0 && r.hurtError < c.hurtError, 'regular: in between');
+});
+
+// ---- grenades: only the ones it saw or heard.
+
+const FRAG = equipmentIndex(LETHAL_ID);
+/** A bot on open ground facing north (-z) with one live frag about, for dodgeGrenades. */
+function nadeBot(tier, f, { random = () => 0, sight = true, bounceAt = -1e9 } = {}) {
+  const api = {
+    tick: () => 0,
+    projectiles: () => [f],
+    isEnemy: (a, b) => a !== b,
+    lineOfSight: () => sight,
+    flashedUntil: () => 0,
+    random,
+    world: { raycast: () => false },
+  };
+  return {
+    id: 8, api, skill: getSkill(tier), grid: { ready: false }, aim: { yaw: 0, pitch: 0 }, fleeUntil: 0, fleeX: 0, fleeZ: 0,
+    senses: { bounceAt, bounceX: f.x, bounceY: f.y, bounceZ: f.z },
+  };
+}
+const frag = (x, z, owner = 5) => ({ id: 77, kind: FRAG, x, y: 0.2, z, vx: 0, vy: 0, vz: 0, owner, team: 2, fuseLeft: 1.5 });
+const STAND_ME = { x: 0, y: 0, z: 0, crouchT: 0 };
+
+test('a frag behind the bot, unseen and unheard, is not run from; one it can see, its own, or one it heard bounce is', () => {
+  assert.equal(dodgeGrenades(nadeBot('veteran', frag(0, 3)), STAND_ME, 1000), false, 'behind it, silent: no idea');
+  assert.equal(dodgeGrenades(nadeBot('veteran', frag(0, -3)), STAND_ME, 1000), true, 'in front, in plain view: run');
+  assert.equal(dodgeGrenades(nadeBot('veteran', frag(0, -3), { sight: false }), STAND_ME, 1000), false, 'in front behind a wall: unseen');
+  assert.equal(dodgeGrenades(nadeBot('veteran', frag(0, 3, 8)), STAND_ME, 1000), true, 'its own: it knows');
+  assert.equal(dodgeGrenades(nadeBot('veteran', frag(0, 3), { bounceAt: 900 }), STAND_ME, 1000), true, 'heard it bounce just now');
+  assert.equal(dodgeGrenades(nadeBot('veteran', frag(0, 3), { bounceAt: 200 }), STAND_ME, 1000), false, 'a bounce long ago is not this one');
+  // Known once, known until it goes off: seen, then out of view.
+  const bot = nadeBot('veteran', frag(0, -3));
+  assert.equal(dodgeGrenades(bot, STAND_ME, 1000), true);
+  bot.aim.yaw = Math.PI;
+  bot.fleeUntil = 0;
+  assert.equal(dodgeGrenades(bot, STAND_ME, 1100), true, 'still known');
+});
+
+test('noticing a frag is scaled by tier (nadeSpot): a recruit can miss one in plain view', () => {
+  assert.ok(getSkill('recruit').nadeSpot < getSkill('regular').nadeSpot && getSkill('regular').nadeSpot <= getSkill('veteran').nadeSpot);
+  assert.equal(getSkill('veteran').nadeSpot, 1);
+  const p = getSkill('recruit').nadeSpot;
+  assert.equal(dodgeGrenades(nadeBot('recruit', frag(0, -3), { random: () => p + 0.01 }), STAND_ME, 1000), false, 'missed it this look');
+  assert.equal(dodgeGrenades(nadeBot('recruit', frag(0, -3), { random: () => p - 0.01 }), STAND_ME, 1000), true, 'saw it');
+});
+
+test('a grenade bounce heard is remembered where it landed (an enemy\'s, through the hearing roll)', () => {
+  const sounds = [{ kind: 'bounce', x: 4, y: 0.1, z: -2, sourceId: 9, team: 2, time: 1000, loudness: 12 }];
+  const make = (roll) => new Senses({ players: () => [], heard: () => sounds, isEnemy: () => true, random: () => roll, sightMask: () => 0, canSee: () => false }, 1, getSkill('recruit'));
+  const heard = make(0.1);
+  heard.update(ME, 1000, 60, 0, 0, false, 0);
+  assert.equal(heard.bounceAt, 1000);
+  assert.deepEqual([heard.bounceX, heard.bounceZ], [4, -2]);
+  assert.equal(heard.alertKind, ALERT.NONE, 'a bounce is no alert of its own');
+  const missed = make(0.99);
+  missed.update(ME, 1000, 60, 0, 0, false, 0);
+  assert.ok(missed.bounceAt < 0, 'not heard this time (hearing)');
 });
