@@ -372,17 +372,22 @@ export class Bot {
     const hurt = me.health < 72 && now - senses.hurtAt < 6000;
     const spent = def !== null && me.ammo[me.slot] < def.magSize * 0.35 && me.reserve[me.slot] > 0;
     // RISE: a downed enemy left be (a team-mate is finishing it, or one on its feet is shooting at this bot) is
-    // nobody to hunt or to watch; cover, if it is needed, is from wherever the hurt came from.
+    // nobody to hunt or to watch; cover, if it is needed, is from wherever the hurt came from. A hit by someone
+    // else that this bot cannot place yet (Senses.hurt: late for the unseasoned) is no place to hide from: the
+    // damage alert takes it up when it is placed (roam.js heed).
     const downed = p !== null && p.alive && p.downed;
     let lx = senses.lastX[lost];
     let ly = senses.lastY[lost] + eyeHeight(0);
     let lz = senses.lastZ[lost];
-    if (downed && senses.hurtId !== 0 && senses.hurtId !== lost && now - senses.hurtKnownAt < 3000) {
-      lx = senses.hurtX;
-      ly = senses.hurtY;
-      lz = senses.hurtZ;
+    let coverNow = true;
+    if (downed && senses.attackerId !== 0 && senses.attackerId !== lost && now - senses.hurtAt < 3000) {
+      if (senses.hurtPendingAt === 0 && senses.hurtId === senses.attackerId) {
+        lx = senses.hurtX;
+        ly = senses.hurtY;
+        lz = senses.hurtZ;
+      } else coverNow = false;
     }
-    if ((hurt || spent) && this.api.random() < this.skill.coverUse && seekCover(this, me, lx, ly, lz, hurt ? COVER.HURT : COVER.RELOAD)) return;
+    if (coverNow && (hurt || spent) && this.api.random() < this.skill.coverUse && seekCover(this, me, lx, ly, lz, hurt ? COVER.HURT : COVER.RELOAD)) return;
     if (downed || !p || !p.alive || senses.seenAt[lost] <= 0 || now - this.huntGaveUpAt < 1500) return;
     let push = getRole(WEAPONS[me.weapons[0]].id).push * (0.45 + 0.55 * (me.health / 100));
     if (def !== null && me.ammo[me.slot] < def.magSize * 0.3) push *= 0.5;

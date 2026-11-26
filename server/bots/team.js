@@ -160,7 +160,8 @@ const _intel = { id: 0, x: 0, y: 0, z: 0, age: 0 };
 /**
  * The best lead a bot has on where an enemy is: a call-out from its side or a
  * minimap ping, the closest fresh one. Leads that enough team-mates are
- * already answering are left to them.
+ * already answering are left to them, and a downed enemy (RISE) is no lead:
+ * one member finishes it, the rest have no business walking up to it.
  * @param {Board} board @param {Side} side
  * @param {import('../../shared/types.js').BotMatchApi} api
  * @param {import('../../shared/types.js').BotPlayerView[]} players this think's BotMatchApi.players()
@@ -181,7 +182,7 @@ export function bestLead(board, side, api, players, botId, me, now, maxResponder
   for (let i = 0; i < players.length; i++) {
     const p = players[i];
     const pid = p.id;
-    if (pid >= MAX_ID || !p.alive || !api.isEnemy(botId, pid)) continue;
+    if (pid >= MAX_ID || !p.alive || p.downed || !api.isEnemy(botId, pid)) continue;
     let at = 0;
     let x = 0;
     let y = 0;

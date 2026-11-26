@@ -3494,7 +3494,8 @@ holder takes it over) and no enemy on its feet has hurt it within `FINISH_HURT_M
 takes no downed enemy at all, so it turns to whoever shot it. A downed enemy that another member is finishing is
 no target either, unless it is the one hurting this bot: the others keep fighting, and a fight that ends on a
 downed enemy left be starts no hunt of it and no watch of it from cover (`_fightOver`; cover sought for a hurt
-then hides from where the hurt came from). On its knees a brain claims nothing and pulls toward a downed enemy
+then hides from where the hurt came from, and waits until the bot has placed that hurt: `Senses.hurt` below), nor
+is a downed enemy a lead to push toward or post against (`bestLead` in `team.js`). On its knees a brain claims nothing and pulls toward a downed enemy
 as before (a kill from the knees is a rise). One still in its grace is `protected` (`BotPlayerView.protected`:
 it cannot be hurt, so it is neither shot nor chosen while anyone else is there); a downed enemy in reach that is
 not this bot's finish is not shot at unless it shoots at this bot. **The finisher closes in** (`fight.js`):
@@ -7258,12 +7259,14 @@ second frame; and not before every contact sheet the preview opened is complete)
   the per-match spread, and how many downs fired back. The `RISE` numbers are tuned with it to about
   25–35% risen.
 - `tools/bot-audit.mjs` (bots) — `node tools/bot-audit.mjs <map> <mode> <tier> <seed> <minutes> [none|proxy|idle|mid]
-  [--out=dir]` or `--grid [--shift=n] [--out=dir]` (the audit's 30 cells and a frozen newcomer at its spawn, one child
-  process each, in turn, at the lowest CPU priority; `--shift` adds n to every seed for more matches of the same cells): in-process bot-only matches with what a newcomer notices about the
-  bots recorded per cell as JSON outside the repo (default the OS temp folder): finishing downed players, headshot
-  eliminations, strafe reversals and standing still in fights, turning to a shot from behind, grenade dodges, and
-  the guards (reaction, first shot, accuracy, kill rates, spawn kills, clumping, idle / wall-push / orbit rates,
-  fire without sight). `tools/bot-audit-report.mjs <dir> [<dir2>]` prints the bots-2 targets and guards, two
+  [--out=dir]` or `--grid [--shift=n] [--probe=p] [--resume] [--out=dir]` (the audit's 30 cells and a frozen newcomer
+  at its spawn, one child process each, in turn, at the lowest CPU priority; `--shift` adds n to every seed for more
+  matches of the same cells, `--probe` plays only that probe's cells, `--resume` skips cells already written; the
+  weak-human model keeps the behaviour it had before bots-2 on the fields bots-2 added): in-process bot-only
+  matches with what a newcomer notices about the bots recorded per cell as JSON outside the repo (default the OS
+  temp folder): finishing downed players, headshot eliminations, strafe reversals and standing still in fights,
+  turning to a shot from behind, grenade dodges, and the guards (reaction, first shot, accuracy, kill rates, spawn
+  kills, clumping, idle / wall-push / orbit rates, fire without sight). `tools/bot-audit-report.mjs <dir> [<dir2>]` prints the bots-2 targets and guards, two
   folders side by side (before, after).
 - `tools/rise-check.mjs` (RISE) — `node tools/rise-check.mjs --port=3163 [--dist=dist] [--out=dir]
   [--quality=medium]`: headed Chrome on its own in-process server (never 3000 or 3100); an aim-driver plays

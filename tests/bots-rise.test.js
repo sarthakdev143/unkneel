@@ -386,3 +386,54 @@ test('a downed enemy a team-mate is finishing is neither shot, hunted nor watche
   }
   assert.equal(shots, 0, 'never shot at');
 });
+
+test('shot from behind while finishing, a recruit seeks no cover from the kneeling one: only from where the shot came, once it knows', () => {
+  const { h, bot } = botRoom(2, 'recruit');
+  const [a, b] = h.clients.map((c) => h.player(c));
+  for (const p of [a, b]) {
+    if (p.state.team === bot.state.team) {
+      p.state.team = bot.state.team === 1 ? 2 : 1;
+      p.room.team = p.state.team;
+    }
+  }
+  const brain = bot.brain.bot;
+  // A recruit that always takes cover when it should: the roll must not hide the behaviour.
+  brain.skill = { ...brain.skill, coverUse: 1 };
+  plant(bot, -16, -6, -Math.PI / 2);
+  plant(a, -10, -6, Math.PI / 2);
+  plant(b, -34, -6, -Math.PI / 2);
+  for (const p of [a, b]) {
+    p.state.health = 1e6;
+    p.state.spawnProt = 0;
+  }
+  bot.state.spawnProt = 0;
+  bot.state.health = 1e6;
+  const hold = (seconds) => {
+    for (let i = 0; i < Math.round(seconds / DT); i++) {
+      plant(bot, -16, -6, bot.state.yaw);
+      plant(a, -10, -6, a.state.yaw);
+      plant(b, -34, -6, b.state.yaw);
+      if (!brain.senses.noticed[a.id]) brain.aim.reset(-Math.PI / 2, 0);
+      h.tick();
+    }
+  };
+  hold(1.5);
+  a.state.health = 100;
+  applyDamage(h.match, a, bot.id, 150, 'kr7', ZONE.TORSO, a.state.x, 1, a.state.z, bot.state.x, 1.6, bot.state.z);
+  assert.equal(a.state.downed, true);
+  hold(RISE.GRACE + 0.3);
+  assert.equal(brain.senses.finishId, a.id, 'finishing the kneeling one');
+  // Shot from behind by b, who is on its feet and unseen: hurt enough to want cover.
+  bot.state.health = 50;
+  applyDamage(h.match, bot, b.id, 10, 'kr7', ZONE.TORSO, bot.state.x, 1, bot.state.z, b.state.x, 1.6, b.state.z);
+  const towardA = () => brain.cover.active || brain.errand === ERRAND.COVER ? Math.hypot(brain.threatX - a.state.x, brain.threatZ - a.state.z) < 1.5 : false;
+  let fromA = false;
+  for (let i = 0; i < Math.round(1 / DT); i++) {
+    hold(DT);
+    if (towardA()) fromA = true;
+  }
+  assert.equal(brain.senses.hurtId, b.id, 'it has placed the hit by now');
+  assert.equal(fromA, false, 'no cover from the kneeling one');
+  const off = Math.abs(Math.atan2(brain.senses.hurtX - bot.state.x, brain.senses.hurtZ - bot.state.z) - Math.atan2(b.state.x - bot.state.x, b.state.z - bot.state.z));
+  assert.ok(Math.min(off, 2 * Math.PI - off) <= getSkill('recruit').hurtError + 1e-6, 'and the shot placed roughly where it came from');
+});

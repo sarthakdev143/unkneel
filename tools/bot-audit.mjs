@@ -7,14 +7,15 @@
 //
 //   node tools/bot-audit.mjs <map> <mode> <tier> <seed> <minutes> [probe=none|proxy|idle|mid] [--out=<dir>]
 //   node tools/bot-audit.mjs --grid [--shift=<n>] [--out=<dir>]   the audit's 30 cells and a frozen newcomer at spawn, one
-//        child process each (--shift adds n to every cell's seed: more matches for the same cells)
+//        child process each (--shift adds n to every cell's seed: more matches for the same cells; --probe=<p> plays
+//        only that probe's cells; --resume skips cells whose JSON is already there)
 //
 // probe: none = 8 bots (4 v 4); proxy = 7 bots plus a weak-human model (the bot code with a skill table under
 // recruit); idle / mid = 7 bots plus a frozen newcomer (at its spawn / moved to mid-map on every spawn).
 // Output goes to <dir> (default: the OS temp folder's unkneel-bot-audit), never into the repo.
 // Runs at the lowest CPU priority, one cell at a time: the live game may share the machine.
 import { setPriority, tmpdir } from 'node:os';
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
@@ -40,8 +41,12 @@ if (process.argv.includes('--grid')) {
   const self = fileURLToPath(import.meta.url);
   const shiftArg = process.argv.find((a) => a.startsWith('--shift='));
   const shift = shiftArg ? Number(shiftArg.slice(8)) : 0;
+  const probeArg = process.argv.find((a) => a.startsWith('--probe='));
+  const resume = process.argv.includes('--resume');
   for (const cell of GRID) {
     const args = cell.map((v, i) => String(i === 3 ? v + shift : v));
+    if (probeArg && args[5] !== probeArg.slice(8)) continue;
+    if (resume && existsSync(join(OUT, `${args[0]}-${args[1]}-${args[2]}-${args[3]}-${args[5]}.json`))) continue;
     const r = spawnSync(process.execPath, ['--max-old-space-size=600', self, ...args, `--out=${OUT}`], { stdio: 'inherit' });
     if (r.status !== 0) {
       console.error(`cell ${cell.join(' ')} failed (${r.status})`);
@@ -94,6 +99,8 @@ if (probe !== 'none') {
       reaction: 0.75, aimFreq: 3.6, aimDamp: 0.95, turnRate: 2.8, pursuit: 0.2, aimNoise: 3.4 * D, slop: 0.65, noiseSpeed: 0.2,
       lag: 0.32, lead: 0.05, recoilComp: 0, trigger: 3.0, burstScale: 2.4, pauseScale: 1.0, headAim: 0, strafe: 0.2, crouch: 0,
       coverHealth: 10, coverUse: 0.1, grenade: 0, memory: 3, hearing: 0.35, flinch: 4 * D, sprint: 0.8, tacSprint: 0.1,
+      // bots-2 added these to the bots; a person is modelled as before them (only the bots' changes move its numbers).
+      lowMiss: 0, hurtDelay: 0, hurtDelayRand: 0, hurtError: 0, nadeSpot: 1, finishFrom: 30, finishNear: 30,
     });
     bot.skill = bot.aim.skill = bot.gun.skill = bot.senses.skill = skill;
   } else {
@@ -289,7 +296,7 @@ match.emit = (ev) => {
         const dn = downs.get(ev.id);
         if (dn) dn.firedBack++;
       }
-      curShot = { burst: shooter.state.burstShots, aimZone: bot ? bot.aimZone : -1, chest: bot ? (bot.chestClear ? 1 : 0) : -1, label: s.label, d, lat, hit: 0, head: 0, onTarget: 0, tDowned, sDowned: shooter.state.downed ? 1 : 0, shooter: ev.id, tid };
+      curShot = { burst: shooter.state.burstShots, np: bot ? +bot.aim.noisePitch.toFixed(4) : 0, hp: bot ? +(bot.aim.handPitch - bot.aim.prevPitchT).toFixed(4) : 0, sh: bot ? Math.round(now - bot.senses.hurtAt) : -1, aimZone: bot ? bot.aimZone : -1, chest: bot ? (bot.chestClear ? 1 : 0) : -1, label: s.label, d, lat, hit: 0, head: 0, onTarget: 0, tDowned, sDowned: shooter.state.downed ? 1 : 0, shooter: ev.id, tid };
       T.shots.push(curShot);
       // sound: enemies within earshot that do not know about the shooter and look away
       for (const b of players) {
