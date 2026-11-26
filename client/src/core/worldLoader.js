@@ -25,7 +25,7 @@ export function createWorldLoader(ctx, { createWorld }) {
     }
   }
 
-  async function run(record, mapDef, onProgress, share = 1) {
+  async function run(record, mapDef, onProgress, share = 1, announceAfter = null) {
     if (loadedMapId !== null) {
       loadedMapId = null;
       ctx.events.emit(EV.WORLD_UNLOADED, {});
@@ -56,6 +56,8 @@ export function createWorldLoader(ctx, { createWorld }) {
       // Any other broken environment must not strand a match in the loading screen:
       // the collision world exists, so play goes on without its visuals.
     }
+    // Built before everyone who listens for it is up (CrazyGames' early world during the boot): held.
+    if (announceAfter) await announceAfter;
     if (record.cancelled) {
       // The cancel arrived after the build's last yield: nothing of it may stay.
       if (ctx.environment?.current?.mapDef === mapDef) guarded('environment.dispose', () => ctx.environment.current.dispose());
@@ -70,8 +72,9 @@ export function createWorldLoader(ctx, { createWorld }) {
   /**
    * @param {any} mapDef
    * @param {(fraction: number, label: string) => void} [onProgress]
-   * @param {{share?: number}} [opts] share: the part of the loading line the build fills (a match load
-   *   keeps the rest for its warm-up behind the loading screen, 7.1); 1 by default
+   * @param {{share?: number, announceAfter?: Promise<unknown>}} [opts] share: the part of the loading line the
+   *   build fills (a match load keeps the rest for its warm-up behind the loading screen, 7.1); 1 by default.
+   *   announceAfter: a build done sooner waits for it before it is the loaded world (`Ready`, WORLD_LOADED)
    * @returns {Promise<boolean>} true only when THIS map is the loaded world
    */
   function loadWorld(mapDef, onProgress, opts = {}) {
@@ -89,7 +92,7 @@ export function createWorldLoader(ctx, { createWorld }) {
       // The build that just finished may already be the wanted world.
       if (loadedMapId === mapDef.id) return true;
       try {
-        return await run(record, mapDef, onProgress, opts.share > 0 && opts.share <= 1 ? opts.share : 1);
+        return await run(record, mapDef, onProgress, opts.share > 0 && opts.share <= 1 ? opts.share : 1, opts.announceAfter || null);
       } catch (err) {
         ctx.debug.reportError('loadWorld', err);
         return false;

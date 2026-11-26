@@ -336,6 +336,28 @@ export function createApp(options = {}) {
   }
 
   // ---------------------------------------------------------- world load ---
+  /** Resolves once the boot has reached `menu`, every subsystem up (or on dispose). */
+  let bootEnded = () => {};
+  const bootEnd = new Promise((resolve) => (bootEnded = resolve));
+
+  /**
+   * CrazyGames goes from load straight into a Quick Play (platform/crazygames.js), whose map is the
+   * default map for a newcomer (the guided first match) and for a fresh server's first room: its world
+   * builds from the moment the environment can build it, while the rest of the boot, the connection
+   * and the match request go on. The match's load takes it over when its map is that one (the same map
+   * in flight is the same build, 7.4); another map supersedes it. A build done before the boot ends is
+   * announced (WORLD_LOADED) only then, when every subsystem listens.
+   */
+  function startEarlyWorld() {
+    if (portal.name !== 'crazygames' || params.autoplay || params.offline) return;
+    const id = maps.selectableMaps()[0]?.id;
+    if (!id) return;
+    maps
+      .loadMap(id)
+      .then((mapDef) => (disposed ? false : worldLoader.loadWorld(mapDef, undefined, { share: WORLD_LOAD_SHARE, announceAfter: bootEnd })))
+      .catch((err) => debug.reportError('earlyWorld', err));
+  }
+
   function startBackdrop() {
     // A match load follows at once (CrazyGames goes straight into Quick Play: its map is the first built).
     if (params.autoplay || params.offline || portal.name === 'crazygames') return;
@@ -673,6 +695,7 @@ export function createApp(options = {}) {
         debug.reportError(`${entry.key}.init`, err);
       }
       if (disposed) return app;
+      if (entry.key === 'environment') startEarlyWorld();
     }
     bootStep(bootTotal);
     // The platform may have asked for silence before the audio existed.
@@ -686,6 +709,7 @@ export function createApp(options = {}) {
     if (!params.offline) guard('net.connect', () => ctx.net?.connect());
     if (portal.name) void portal.loadingStop();
     setState('menu');
+    bootEnded();
     // The splash hands over: its mark glides onto Home's (index.html's controller), or it fades.
     const splash = doc.getElementById('boot-splash');
     if (splash) {
@@ -705,6 +729,7 @@ export function createApp(options = {}) {
   function dispose() {
     if (disposed) return;
     disposed = true;
+    bootEnded();
     env.cancelFrame(frameId);
     if (hiddenTimer !== null) clearInterval(hiddenTimer);
     portalEnv.onAdEnd();

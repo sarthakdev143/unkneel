@@ -524,3 +524,107 @@ test('a match load waits for the knife\'s choreography too (the viewmodel\'s whe
   await new Promise((r) => setTimeout(r, 0));
   assert.deepEqual(order, ['ready'], 'in (or past its cap, the Old knife standing in): the match goes on');
 });
+
+/**
+ * An app on `search` whose environment records its builds; `release()` lets the pending builds finish.
+ * Its default map (selectableMaps()[0]) is drydock. `hudReady`: the HUD's init (the last) waits for it.
+ */
+async function earlyWorldHarness(search, hudReady = null) {
+  const env = fakeEnv(search);
+  const calls = [];
+  const state = { match: null };
+  let release;
+  let gate = new Promise((resolve) => (release = resolve));
+  const record = (key) => ({ init: () => calls.push(`${key}.init`), onMatchStart() {}, onMatchEnd() {} });
+  const fakes = {
+    net: { ...record('net'), connect() {}, getPing: () => 0 },
+    engine: { ...record('engine'), setLighting() {}, setStaticLights() {} },
+    environment: {
+      ...record('environment'),
+      current: null,
+      buildMap: async (mapDef, opts) => {
+        calls.push(`build:${mapDef.id}`);
+        await gate;
+        if (opts?.isCancelled?.()) return null;
+        return (fakes.environment.current = { mapDef, dispose() {} });
+      },
+    },
+    game: { ...record('game'), getRoom: () => null, getMatch: () => state.match, getPhase: () => PHASE.PREROUND },
+    hud: { init: async () => {
+      await hudReady;
+      calls.push('hud.init');
+    } },
+  };
+  const subsystems = Object.keys(fakes).map((key) => ({ key, factory: 'make', load: async () => ({ make: () => fakes[key] }) }));
+  const app = createApp({
+    env,
+    subsystems,
+    createWorld: (mapDef) => ({ of: mapDef.id }),
+    maps: { initMaps: async () => [], loadMap: async (id) => ({ ...MAP, id }), isMapAvailable: () => true, selectableMaps: () => [{ id: 'drydock' }, { id: 'sandhaven' }] },
+  });
+  app.ctx.events.on(EV.APP_STATE, (p) => calls.push(`state:${p.state}`));
+  app.ctx.events.on(EV.WORLD_LOADED, (p) => calls.push(`loaded:${p.mapDef.id}`));
+  app.ctx.events.on(EV.MATCH_READY, () => calls.push('ready'));
+  return {
+    app,
+    calls,
+    release: async () => {
+      release();
+      gate = new Promise((resolve) => (release = resolve));
+      await settle();
+    },
+    incoming: async (matchId, mapId) => {
+      state.match = { matchId, mapId, mapHash: MAP.hash };
+      app.ctx.events.emit(EV.MATCH_INCOMING, { match: state.match });
+      await settle();
+    },
+  };
+}
+
+test('CrazyGames: the default map builds from the environment\'s init on, while the rest boots; the match on that map takes the same build over', async () => {
+  const h = await earlyWorldHarness('?portal=crazygames');
+  await h.app.boot();
+  await settle();
+  const at = (name) => h.calls.indexOf(name);
+  assert.ok(at('build:drydock') > at('environment.init') && at('build:drydock') < at('game.init'), h.calls.join(' '));
+  assert.equal(h.app.getState(), 'menu');
+  // The Quick Play's match comes on that map while it builds: no second build, ready once it is in.
+  await h.incoming(1, 'drydock');
+  assert.equal(h.calls.filter((c) => c.startsWith('build:')).length, 1, h.calls.join(' '));
+  assert.equal(at('ready'), -1);
+  await h.release();
+  assert.ok(at('loaded:drydock') > 0 && at('ready') > at('loaded:drydock'), h.calls.join(' '));
+  assert.equal(h.app.getState(), 'preround');
+  h.app.dispose();
+});
+
+test('CrazyGames: a build done before the boot is announced (WORLD_LOADED) only once every subsystem is up; another map supersedes it', async () => {
+  let hudUp;
+  const h = await earlyWorldHarness('?portal=crazygames', new Promise((resolve) => (hudUp = resolve)));
+  const booting = h.app.boot();
+  // The early build started and finishes while the HUD is still starting.
+  for (let i = 0; i < 40 && !h.calls.includes('build:drydock'); i++) await tick();
+  await h.release();
+  const at = (name) => h.calls.indexOf(name);
+  assert.equal(at('loaded:drydock'), -1, `built, not announced before the boot ends: ${h.calls.join(' ')}`);
+  hudUp();
+  await booting;
+  await settle();
+  assert.ok(at('loaded:drydock') > at('state:menu') && at('state:menu') > at('hud.init'), h.calls.join(' '));
+  // A Quick Play seated on another map: that map is built.
+  await h.incoming(1, 'sandhaven');
+  await h.release();
+  assert.ok(at('build:sandhaven') > 0 && at('loaded:sandhaven') > at('build:sandhaven') && at('ready') > at('loaded:sandhaven'), h.calls.join(' '));
+  h.app.dispose();
+});
+
+test('no early world off CrazyGames, in practice or with ?autoplay: nothing is built during the boot', async () => {
+  for (const search of ['', '?portal=poki', '?portal=crazygames&offline=1', '?portal=crazygames&autoplay=1']) {
+    const h = await earlyWorldHarness(search);
+    await h.app.boot();
+    await settle();
+    const firstBuild = h.calls.findIndex((c) => c.startsWith('build:'));
+    assert.ok(firstBuild === -1 || firstBuild > h.calls.indexOf('state:menu'), `${search || 'no query'}: ${h.calls.join(' ')}`);
+    h.app.dispose();
+  }
+});

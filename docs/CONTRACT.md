@@ -3802,6 +3802,17 @@ its backdrop builds.
    `loadWorld` for `params.map` if `isMapAvailable(params.map)`, else `selectableMaps()[0]`, else
    nothing. It is not awaited: the menu sits on `--bl-color-bg` until `WORLD_LOADED`, and a failed
    build (reported, not thrown) leaves the menu fully usable.
+   **On CrazyGames** (`portal.name === 'crazygames'`, neither `params.autoplay` nor `params.offline`) there
+   is no backdrop: instead, as soon as the `environment` subsystem's `init` has returned (step 2, the
+   subsystems after it still to come), `loadWorld(selectableMaps()[0], undefined, {share: WORLD_LOAD_SHARE,
+   announceAfter: <the boot's end>})` starts, unawaited (load-2, 2026-11-26). The launch goes straight
+   into a Quick Play (9.14) whose map is the default map for a newcomer (the guided first match, 6.1) and
+   for a fresh server's first room, so that world builds while the rest of the boot, the connection and
+   the match request go on; the match's load takes it over when its map is that one (7.4: the same map in
+   flight is the same build), and another map supersedes it. A build done before the boot ends is held,
+   unannounced, until `menu` has been entered (every subsystem listens for `WORLD_LOADED` by then).
+   Cold, guided, on the HD 4000 laptop: time to the first `gameplayStart` 16.3 / 15.3 / 15.1 s → 14.7 /
+   14.4 / 14.3 s.
 
 `client/index.html` carries a static, inline-styled `#boot-splash` so the page is never blank while
 modules download and initialise (v4, 2026-11-21). **Frame 0 is the menu's picture**: an inline
@@ -3953,6 +3964,10 @@ wins**, and resolves `true` only when *this* map is the loaded world:
 - Any other call sets `cancelled` on the in-flight record (if any), awaits its promise (which
   resolves `false`), and then runs the steps. If several calls queue up meanwhile, only the most
   recent one runs; the others resolve `false`.
+- `opts.share` (0..1, default 1): the part of the loading line the build's progress fills (a match load
+  keeps the rest for its warm-up, 7.1). `opts.announceAfter` (a promise): a build finished sooner waits
+  for it before step 5 (CrazyGames' early world waits for the boot's end, 7.1); cancelled meanwhile, it
+  is disposed and never announced.
 
 Steps of one load:
 
@@ -6513,7 +6528,9 @@ on a CrazyGames page only and calls `ctx.portal.install(mod, ctx)`, so no other 
   way: the app on Home (still booting: decided on reaching it), no room, and no room request sent this
   page (`ctx.game.getRoomRequestCount()`), so a late SDK or chunk never adds a Quick Play to the
   player's own PLAY, nor arms one for a later visit to Home. Instant multiplayer's private room follows
-  the same rule. No menu backdrop world is built (`startBackdrop`: the match's map is the first built), and a
+  the same rule. No menu backdrop world is built (`startBackdrop`); the default map's world starts building
+  during the boot instead, right after the `environment` subsystem's `init` (7.1 step 4: the guided first match's
+  and a fresh server's first Quick Play room's map; any other map supersedes it when its match comes), and a
   player who never chose a preset starts the session on `low` (`settings.override`), one who chose
   Ultra on `auto`; a chosen low, medium or high is kept (CrazyGames times load to the first
   `gameplayStart`).
