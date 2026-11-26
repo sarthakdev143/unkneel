@@ -316,13 +316,12 @@
 }
 
 /* --------------------------------------------------------- scoreboard -- */
+/* One team above the other, at every size (as Valorant's board): side by side, a team's name column
+   cut the player's own name ("Oper… YOU" at 1280 x 720, firstrun-1). */
 .sh-rp__boards {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: calc(18 * var(--u)) calc(32 * var(--u));
-}
-.sh-rp__boards.is-teams {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 }
 .sh-pb__head {
   display: flex;
@@ -440,8 +439,8 @@
 }
 
 /* ------------------------------------------------------ narrow window -- */
-/* Under the buttons, one column: the grid two cells a row, the weapons' render smaller, the teams one
-   above the other. The tabs and everything in them stay. */
+/* Under the buttons, one column: the grid two cells a row, the weapons' render smaller. The tabs and
+   everything in them stay. */
 @media (max-width: 999px), (orientation: landscape) and (max-height: 540px) {
   .sh-rp {
     padding: 14px 16px 18px;
@@ -476,9 +475,6 @@
   .sh-rp__wart {
     width: 64px;
     height: 28px;
-  }
-  .sh-rp__boards.is-teams {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 

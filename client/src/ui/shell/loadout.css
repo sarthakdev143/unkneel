@@ -671,14 +671,19 @@
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: var(--sh-a-gap);
 }
+/* Sidearm and Tactical two fifths each, ALWAYS (no choice, two small tiles) the last fifth: at a sixth
+   each, 1280 x 720 cut "Revolver" and "Smoke Grenade" (firstrun-1). */
 .sh-arsenal__row--second {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   column-gap: var(--sh-a-gap);
 }
 .sh-arsenal__group {
   grid-column: span 2;
   min-width: 0;
+}
+.sh-arsenal__group[data-group='always'] {
+  grid-column: span 1;
 }
 .sh-arsenal__group .sh-arsenal__cards {
   display: grid;

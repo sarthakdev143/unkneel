@@ -120,3 +120,23 @@ test('Settings, under about 560 px of height: every category is visible without 
   // A desktop window keeps its air.
   assert.equal(px(valueAt(g, '.sh-gentle__item', 'height', 1280, 720)), 44);
 });
+
+test('Loadout at 1280 x 720: the sidearm and tactical cards are a fifth of the row (ALWAYS, which is no choice, takes one), so "Revolver" and "Smoke Grenade" are never cut; short windows keep their one column', () => {
+  const l = sheet('shell/loadout.css');
+  // Measured (the harness's clip run, firstrun-1): at a sixth of the row "Revolver" needed 80 px of 78 and
+  // "Smoke Grenade" 129 of 116; at a fifth nothing on the board is cut from 1180 px wide up.
+  assert.equal(valueAt(l, '.sh-arsenal__row--second', 'grid-template-columns', 1280, 720), 'repeat(5, minmax(0, 1fr))');
+  assert.equal(valueAt(l, ".sh-arsenal__group[data-group='always']", 'grid-column', 1280, 720), 'span 1');
+  assert.equal(valueAt(l, '.sh-arsenal__group', 'grid-column', 1280, 720), 'span 2', 'Sidearm and Tactical two fifths each');
+  for (const [w, h] of [[907, 510], [700, 800]]) assert.equal(valueAt(l, '.sh-arsenal__row--second', 'grid-template-columns', w, h), 'minmax(0, 1fr)', `${w} x ${h}: one column, as before`);
+});
+
+test('Debrief scoreboard: one team above the other at every size, so the player\'s own name is never cut ("Oper… YOU" at 1280)', () => {
+  const r = sheet('shell/report.css');
+  // Side by side at 1280 x 720 a team's name column was 51 px for "Operator-3914" (107) and its YOU; one
+  // above the other it is the report's width less the five figures: a 16-character wide name (240 px,
+  // measured) and both its marks fit (the harness's board run, firstrun-1). As Valorant's board stacks them.
+  for (const [w, h] of [[1280, 720], [1920, 1080], [907, 510], [1366, 768]]) {
+    assert.equal(valueAt(r, '.sh-rp__boards.is-teams', 'grid-template-columns', w, h) ?? valueAt(r, '.sh-rp__boards', 'grid-template-columns', w, h), 'minmax(0, 1fr)', `${w} x ${h}`);
+  }
+});
