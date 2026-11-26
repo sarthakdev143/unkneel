@@ -13,6 +13,7 @@ import { DEFAULT_LOADOUT } from '../shared/loadouts.js';
 import { createPlayerState, resetForSpawn } from '../shared/playerState.js';
 import { loadMap } from '../shared/maps/index.js';
 import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
+import { CONTROLS_LIVE_MS } from '../client/src/ui/hud/controlsCard.js';
 
 /** A frame of a live, alive player with a full magazine; override what a test needs. */
 const frame = (t, o = {}) => ({ t, live: true, alive: true, canLoadout: true, mag: 30, magSize: 30, reserve: 90, reloading: false, lethal: 1, liveFor: t, ...o });
@@ -47,6 +48,22 @@ test('nothing in the pre-round (the controls card has it); the first prompt come
   assert.equal(seen[0], ':');
   assert.equal(seen[1], 'move:show', 'move, after its 2 s');
   assert.equal(seen.length, 2, 'only one prompt at a time: look waits behind move');
+});
+
+// firstrun-1 review: the controls card stands into the first seconds of live play; MOVE (at 2 s) repeated
+// its "MOVE WASD". While the card is up nothing is prompted; each prompt's wait starts when it goes.
+test('nothing is prompted while the controls card is up; MOVE comes its wait after the card goes', () => {
+  const g = createGuide();
+  assert.deepEqual(run(g, 0, 5, { card: true }), [':'], 'the card has the screen');
+  const seen = run(g, 5, 7.5, { card: false });
+  assert.deepEqual(seen, [':', 'move:show']);
+  const firstAt = (() => {
+    const h = createGuide();
+    run(h, 0, 5, { card: true });
+    for (let t = 5; t < 9; t += 0.05) if (h.update(frame(t, { card: false })).id === 'move') return t;
+    return Infinity;
+  })();
+  assert.ok(firstAt >= 7 - 0.06, `MOVE ${(firstAt - 5).toFixed(2)} s after the card went`);
 });
 
 test('a prompt goes the moment its action is done (a short done beat), and the next waits a gap', () => {
@@ -347,8 +364,10 @@ test('widget: in a new player\'s first match, nothing in the pre-round, then MOV
   h.seconds(4);
   assert.equal(h.on(), false, 'pre-round: the controls card has this moment');
   h.game.phase = PHASE.LIVE;
-  h.seconds(1);
-  assert.equal(h.on(), false, 'not at once: the player gets a chance first');
+  h.seconds(2.5);
+  assert.equal(h.on(), false, 'the controls card is still up (its first CONTROLS_LIVE_MS of live play): no MOVE over it');
+  h.seconds(CONTROLS_LIVE_MS / 1000 - 2.5 + 1);
+  assert.equal(h.on(), false, 'not at once after it: the player gets a chance first');
   h.seconds(1.5);
   assert.equal(h.on(), true);
   assert.equal(h.words(), 'W A S D Move');

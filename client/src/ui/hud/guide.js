@@ -72,7 +72,7 @@ export function createGuidePrompt(hud) {
   let wasAlive = false;
   let liveFor = 0;
   let pending = null;
-  const frame = { t: 0, live: false, alive: false, downed: false, mag: -1, magSize: 1, reserve: 0, reloading: false, lethal: 0, liveFor: 0 };
+  const frame = { t: 0, live: false, alive: false, downed: false, card: false, mag: -1, magSize: 1, reserve: 0, reloading: false, lethal: 0, liveFor: 0 };
 
   /** In this match, for this player and device, the prompts run. */
   function wanted(S) {
@@ -147,6 +147,7 @@ export function createGuidePrompt(hud) {
     // RISE: on the knees. The kneel's stillness, crouch and sidearm are the sim's, not the player's.
     const downed = frame.alive && !!s.downed;
     frame.downed = downed;
+    frame.card = !!hud.controlsUp;
     if (frame.live) liveFor += S.dt;
     frame.liveFor = liveFor;
     if (!frame.alive) {

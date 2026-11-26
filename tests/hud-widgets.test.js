@@ -2323,6 +2323,11 @@ test('A8: the card stands through the first CONTROLS_LIVE_MS of live play, movin
     j.game.state.alive = false;
     j.frames(1);
     assert.ok(!j.has('hud-intro', 'is-on'), 'dead: away');
+    // A quick respawn inside the window does not bring it back (review): away for that match.
+    j.game.view.alive = true;
+    j.game.state.alive = true;
+    j.frames(5);
+    assert.ok(!j.has('hud-intro', 'is-on'), 'respawned within CONTROLS_LIVE_MS: still away');
     h.ok();
     j.ok();
   } finally {

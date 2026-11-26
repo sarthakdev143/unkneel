@@ -111,14 +111,25 @@ export function createControlsCard(hud) {
     }
   }
 
+  /** On or off, and said on the HUD for the guide (hud.controlsUp: it holds its prompts behind the card). */
+  function put(on) {
+    setOn(on);
+    hud.controlsUp = on;
+  }
+
   function finish() {
     done = true;
-    setOn(false);
+    put(false);
   }
 
   return {
     update(S) {
       if (done) return;
+      // A death puts it away for the match: a quick respawn does not bring it back (review).
+      if (shown && !S.alive) {
+        finish();
+        return;
+      }
       const live = S.phase === PHASE.LIVE;
       if (live && shown) {
         liveMs += S.dt * 1000;
@@ -144,10 +155,10 @@ export function createControlsCard(hud) {
         setTouch(device === 'touch');
         shown = true;
       }
-      setOn(want);
+      put(want);
     },
     hidden() {
-      setOn(false);
+      put(false);
     },
     reset() {
       shown = false;
