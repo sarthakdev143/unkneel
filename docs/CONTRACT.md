@@ -5923,9 +5923,11 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   animator capped at 0.1 s (a hitch), or plus `CATCH_UP_SLACK` (0.3 m) on any other (the interpolation
   catching up after a snapshot stall, 7.5: the starved guess's offset bleeding away over 80 ms), when the
   velocity carries it as before; the legs cover the part of the root's step its velocity does not explain
-  as well (the stride, the stance and the cycle read the smoothed velocity's speed plus that part over the
-  frame), so a foot planted while the body catches up lifts in time rather than being left behind
-  (load-2: after a 350 ms snapshot stall planted feet skidded 16-34 cm at 40-60 fps; now at most 3 cm, 1.2
+  as well (while the gait runs, the stride, the stance and the cycle read the smoothed velocity's speed plus
+  that part over the frame, at most `CATCH_UP_CADENCE_MAX` 15 m/s more; whether the gait starts or stops, the
+  kneel and the hips' turn read the velocity alone, so a root nudged a centimetre while standing moves no foot),
+  so a foot planted while the body catches up lifts in time rather than being left behind
+  (load-2: after a 350 ms snapshot stall planted feet skidded 16-34 cm at 40-60 fps; now at most 3 cm, 1.1
   measured, at 30, 40, 60 and 144 fps, walking or sprinting, running on or stopping in the stall, through
   the client's own interpolation; tests/characters-gait); the legs read the view's velocity
   smoothed at `VELOCITY_RATE` 40/s; a reversal that velocity crosses in one frame stops the cycle and starts

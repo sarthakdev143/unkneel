@@ -53,6 +53,11 @@ export const CARRY_SLACK = 0.1;
  */
 export const CATCH_UP_SLACK = 0.3;
 /**
+ * The most a catch-up adds to the speed the running legs cover (m/s): a stall's catch-up reads about
+ * 10-14 m/s, while one 0.3 m frame at 144 fps would read +43 m/s and spin the cycle.
+ */
+export const CATCH_UP_CADENCE_MAX = 15;
+/**
  * Rate (1/s) at which a foot lets go of the height and pitch a start or stop of the gait would have
  * jumped (settleFeet): the swing startGait lifts a foot into, the step stopGait puts a swinging foot
  * down with, each from a pose of its own.
@@ -242,14 +247,17 @@ export class Locomotion {
 
   /** Stride, duty factor and the lower body's facing for the current velocity. */
   updateGait(dt, S) {
-    // The legs cover what the root travels: its velocity, plus what it moved beyond that this frame
-    // (rootStep: the interpolation catching up after a stall), so the stride, the stance and the cycle
-    // keep up with the body and a planted foot is never left behind it.
-    const speed = dt > 0 ? S.speed + this.excess / dt : S.speed;
-    this.gaitSpeed = speed;
+    // Whether the legs run, the kneel and the hips' turn read the velocity alone (a root nudged a
+    // centimetre while standing must not start the gait).
+    const speed = S.speed;
+    // Running, the legs cover what the root travels: its velocity, plus what it moved beyond that this
+    // frame (rootStep: the interpolation catching up after a stall, at most CATCH_UP_CADENCE_MAX), so the
+    // stride, the stance and the cycle keep up with the body and a planted foot is never left behind it.
+    const catchUp = this.gait && dt > 0 ? Math.min(this.excess / dt, CATCH_UP_CADENCE_MAX) : 0;
+    this.gaitSpeed = speed + catchUp;
     // Leaving the ground is taken up at once (the feet ease out of their pose); coming back waits for the blend.
     const grounded = S.air < (S.airborne ? 0.15 : 0.5) && S.slide < (S.sliding ? 0.15 : 0.5);
-    const stride = strideFor(speed, S.crouch, S.sprint);
+    const stride = strideFor(this.gaitSpeed, S.crouch, S.sprint);
     this.stride = stride;
     this.duty = Math.min(0.65, lerp(STANCE_LEN, STANCE_LEN_CROUCH, S.crouch) / (2 * stride));
     // (The direction is the velocity's: the catch-up goes the way the body was already going.)

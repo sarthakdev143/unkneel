@@ -15,6 +15,7 @@ import { createKitMaterials } from '../client/src/models/character/kitMaterial.j
 import { createWeaponRack } from '../client/src/models/character/weaponRack.js';
 import { B, BONE_COUNT, FOOT } from '../client/src/models/character/rig.js';
 import { Pose } from '../client/src/models/character/pose.js';
+import { CATCH_UP_CADENCE_MAX } from '../client/src/models/character/locomotion.js';
 
 const DT = 1 / 60;
 const SNAP = 1 / 30;
@@ -587,4 +588,61 @@ test('the gun and the hands ease from one hold to the other on a rifle <-> pisto
   const worst = Math.max(...rows.map(([, r]) => r.rot));
   // Before: 115-119 degrees (the left hand), 87 at the drop.
   assert.ok(worst <= 30, `an arm bone turns up to ${worst.toFixed(0)} degrees in a frame: ${rows.map(([n, r]) => `${n} ${r.rot.toFixed(0)} (bone ${r.where})`).join('; ')}`);
+});
+
+test('a soldier standing still (or crouched) whose root is nudged a centimetre or two in a frame does not start the gait: no foot lifts or moves', () => {
+  // load-2 review: with the catch-up read into the gait's start, 1 cm at 144 fps (2 cm at 60) was a
+  // speed over GAIT_ON for one frame: a foot lifted 2.9-3.3 cm and moved 1.3-2.7 cm (main: 0).
+  for (const [fps, nudge] of [[144, 0.01], [60, 0.02]]) {
+    for (const flags of [0, PFLAG.CROUCHED]) {
+      const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: 'kr7' });
+      const view = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vx: 0, vy: 0, vz: 0, flags: BASE | flags, weaponId: 'kr7' };
+      const dt = 1 / fps;
+      for (let i = 0; i < fps; i++) {
+        s.animator.setPose(view);
+        s.animator.update(dt);
+      }
+      const L = s.animator.loco;
+      const before = L.feet.map((f) => ({ x: f.pos.x + view.x, z: f.pos.z + view.z }));
+      let lifted = 0;
+      let moved = 0;
+      let gait = false;
+      view.x += nudge;
+      for (let i = 0; i < fps / 2; i++) {
+        s.animator.setPose(view);
+        s.animator.update(dt);
+        gait ||= L.gait;
+        for (const [k, f] of L.feet.entries()) {
+          lifted = Math.max(lifted, f.planted ? f.ball.y : 1);
+          moved = Math.max(moved, Math.hypot(f.pos.x + view.x - before[k].x, f.pos.z + view.z - before[k].z));
+        }
+      }
+      const what = `${fps} fps, ${nudge * 100} cm${flags ? ', crouched' : ''}`;
+      assert.equal(gait, false, `${what}: the gait started`);
+      assert.ok(lifted < 0.005, `${what}: a foot lifted ${(lifted * 100).toFixed(1)} cm`);
+      assert.ok(moved < 0.005, `${what}: a foot moved ${(moved * 100).toFixed(1)} cm`);
+      s.dispose();
+    }
+  }
+});
+
+test('the catch-up cadence is clamped: a 0.3 m jump of the root in one 144 fps frame adds at most CATCH_UP_CADENCE_MAX to the speed the legs cover', () => {
+  // (Unclamped, 0.3 m in 6.9 ms read as +43 m/s.)
+  const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: 'kr7' });
+  const view = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vx: 0, vy: 0, vz: -W, flags: BASE, weaponId: 'kr7' };
+  const dt = 1 / 144;
+  for (let i = 0; i < 288; i++) {
+    view.z += view.vz * dt;
+    s.animator.setPose(view);
+    s.animator.update(dt);
+  }
+  const L = s.animator.loco;
+  assert.equal(L.gait, true);
+  view.z += view.vz * dt - 0.3;
+  s.animator.setPose(view);
+  s.animator.update(dt);
+  assert.equal(L.exact, true, 'within the catch-up slack: the feet stay fixed in the world');
+  assert.ok(L.gaitSpeed <= s.animator.state.speed + CATCH_UP_CADENCE_MAX + 1e-9, `the legs cover ${L.gaitSpeed.toFixed(1)} m/s`);
+  assert.ok(L.gaitSpeed > s.animator.state.speed + 1, 'the catch-up still counts');
+  s.dispose();
 });
