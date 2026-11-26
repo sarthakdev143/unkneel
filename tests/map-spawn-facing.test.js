@@ -100,3 +100,36 @@ for (const name of PLAYED) {
     assert.deepEqual(facing, []);
   });
 }
+
+// ...and on Drydock, where every newcomer's guided first match is, no gate spawn sees a baffle's end as a
+// free-standing slab in the middle of its first view (polish 5: firstrun-1's f907 shot, the West Gate's
+// south-end spawn, a dark slab 7 m ahead and 12 degrees left with the road on one side and the walkway
+// behind the baffle on the other): over the central +-18 degrees (one-degree rays), no ray nearer than
+// 15 m is more than 4 m shorter than the farther of its two neighbours on each side. Every team spawn
+// of Drydock is a gate spawn (the West Gate's, mirrored for the East's).
+const SLAB_SPAN = 18;
+const SLAB_NEAR = 15;
+const SLAB_STEP = 4;
+test('drydock: no gate spawn sees a baffle end as a slab across the middle of its first view', { skip }, async () => {
+  const { build } = await import('../shared/maps/drydock.js');
+  const def = build();
+  const world = createWorld(def);
+  const hit = createRayHit();
+  const slabs = [];
+  for (const team of ['alpha', 'bravo']) {
+    def.spawns[team].forEach((sp, i) => {
+      const ray = (a) => {
+        const yaw = sp.yaw + a * DEG;
+        return world.raycast(sp.x, sp.y + EYE, sp.z, -Math.sin(yaw), 0, -Math.cos(yaw), RANGE, RAY.BULLET, hit) ? hit.t : RANGE;
+      };
+      for (let a = -SLAB_SPAN; a <= SLAB_SPAN; a++) {
+        const t = ray(a);
+        if (t >= SLAB_NEAR) continue;
+        const left = Math.max(ray(a - 1), ray(a - 2));
+        const right = Math.max(ray(a + 1), ray(a + 2));
+        if (left - t > SLAB_STEP && right - t > SLAB_STEP) slabs.push(`${team}[${i}] (${sp.x}, ${sp.z}) yaw ${Math.round(sp.yaw / DEG)}: ${t.toFixed(1)} m at ${a} degrees`);
+      }
+    });
+  }
+  assert.deepEqual(slabs, []);
+});

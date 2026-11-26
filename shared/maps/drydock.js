@@ -813,11 +813,15 @@ function spawns(b) {
     // behind the baffles a spawn stands well back and faces the way out (a run's end or the middle gap);
     // one between a baffle and the screen looks down its walkway to the exit, never into the hoarding
     // at arm's length (tests/map-spawn-facing); the north run's end spawn stands 1.2 m west of the baffle's
-    // line (at -37.4 the baffle's end face was 1 m off the eye: a slab across the first view)
-    [-40, -30.4, E, true], [-37.4, -25.6, -170], [-39.2, -20.6, -60],
+    // line (at -37.4 the baffle's end face was 1 m off the eye: a slab across the first view). The two
+    // spawns at the runs' ends look up the gate road (polish 5: facing along its run, each saw that
+    // run's end face, 13 m and 7 m ahead, as a slab splitting the first view between the road and the
+    // walkway; now it stands at the lane's edge, past 25 degrees off the middle; the south one, 27, also
+    // keeps clear of two West Gate spawns its FFA copy may not face)
+    [-40, -30.4, E, true], [-37.4, -25.6, 155], [-39.2, -20.6, -60],
     [-40.2, -10.8, -150], [-42.2, -27.6, -60], [-40.6, -3.4, -110],
     [-38, 2.9, -15], [-39.4, 5.4, -60], [-40.6, 9.4, -50],
-    [-40, 17, -130], [-38.6, 25.4, 5], [-37.6, 31.6, -15, true],
+    [-40, 17, -130], [-38.6, 25.4, 5], [-37.6, 31.6, 27, true],
   ];
   for (const [x, z, yaw, ffa] of team) b.spawn('alpha', x, 0, z, yaw, { ffa: !!ffa });
   const ffa = [
