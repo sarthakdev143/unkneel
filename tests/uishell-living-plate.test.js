@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, statSync, existsSync } from 'node:fs';
 import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
-import { createLivingPlate, loopAllowed, LOOP_DELAY_MS, FLYOVERS, FLYOVER_MAX_BYTES, MENU_FLYOVER_MAPS, MENU_FLYOVER_KEY, flyoverFor, menuFlyover, COVERING_PANELS, coversFlyover } from '../client/src/ui/shell/livingPlate.js';
+import { createLivingPlate, loopAllowed, LOOP_DELAY_MS, FLYOVERS, FLYOVER_MAX_BYTES, MENU_FLYOVER_MAPS, MENU_FLYOVER_KEY, flyoverFor, menuFlyover, COVERING_PANELS, coversFlyover, FLYOVER_HOLD_MAX_MS, heldByWorld } from '../client/src/ui/shell/livingPlate.js';
 import { MAP_IDS, getMapMeta } from '../shared/maps/index.js';
 
 /** What play() rejects with, by `play` option: the DOMException names browsers use. */
@@ -289,6 +289,62 @@ test('living plate: a full-screen panel over the screen pauses the flyover where
   } finally {
     e.restore();
   }
+});
+
+test('living plate: held while a world is built behind Home, no flyover starts; released, it loads after its delay; a playing one plays on (polish 5)', async () => {
+  // Home's backdrop world (7.1 step 4) builds in slices; a video's decoder start and first frame on top
+  // of them made the longest frames on Home (1.1-1.5 s, cold). The still holds until the build is done.
+  assert.equal(FLYOVER_HOLD_MAX_MS, 10000);
+  assert.equal(heldByWorld(true, 0), true, 'a world building: held');
+  assert.equal(heldByWorld(true, FLYOVER_HOLD_MAX_MS - 1), true);
+  assert.equal(heldByWorld(true, FLYOVER_HOLD_MAX_MS), false, 'never longer than the cap (a build that never ends, a held early world)');
+  assert.equal(heldByWorld(false, 0), false, 'no build: not held');
+  assert.equal(heldByWorld(undefined, 0), false, 'no app: not held');
+  const e = setup();
+  try {
+    const lp = createLivingPlate(e.host, { env: OK, doc: e.doc });
+    lp.set('art/flyover/drydock.mp4');
+    lp.setHeld(true);
+    lp.setActive(true);
+    assert.equal(e.timers.size, 0, 'no load is scheduled while held');
+    e.run();
+    assert.equal(e.videos.length, 0, 'nothing loads while held');
+    lp.setActive(true);
+    e.run();
+    assert.equal(e.videos.length, 0, 'still nothing while held');
+    lp.setHeld(false);
+    const [timer] = [...e.timers.values()];
+    assert.equal(timer?.ms, LOOP_DELAY_MS, 'released: it loads after its delay, as when a screen shows');
+    e.run();
+    assert.equal(e.videos.length, 1);
+    const v = e.videos[0];
+    v.fire('canplaythrough');
+    await tick();
+    assert.equal(v.classList.contains('is-on'), true);
+    lp.setHeld(true);
+    e.run();
+    assert.deepEqual(v.calls, ['play'], 'a flyover already playing is not paused by a hold');
+    assert.equal(v.classList.contains('is-on'), true);
+    // Held while its delay runs: the pending load is cancelled, then comes back on release.
+    lp.setHeld(false);
+    lp.set('art/flyover/railyard.mp4');
+    lp.setHeld(true);
+    e.run();
+    assert.equal(e.videos.length, 1, 'no second video while held');
+    lp.setHeld(false);
+    e.run();
+    assert.equal(e.videos.length, 2);
+    lp.dispose();
+  } finally {
+    e.restore();
+  }
+  const src = readFileSync(new URL('../client/src/ui/shell/screenMenu.js', import.meta.url), 'utf8');
+  const hold = /living\.setHeld\(heldByWorld\(ctx\.app\?\.isLoadingWorld\?\.\(\), performance\.now\(\) - shownAt\)\)/;
+  assert.match(src, hold, 'Home holds its flyover while the app builds a world');
+  const show = src.slice(src.indexOf('    show() {'), src.indexOf('    hide() {'));
+  assert.ok(show.indexOf('holdFlyover()') >= 0 && show.indexOf('holdFlyover()') < show.indexOf('living.setActive(true)'), 'held before the screen asks for its loop');
+  const update = src.slice(src.indexOf('    update() {'));
+  assert.match(update.slice(0, 200), /holdFlyover\(\)/, 'and every frame after');
 });
 
 test('flyover: Settings, Controls, Profile and Loadout cover it (full-screen, on their own plate); dialogs and none do not', () => {
@@ -644,4 +700,61 @@ test('flyover: once a flyover covers it, the still under it stops drifting and i
   ]) {
     assert.match(rulesFor(css, parts), /animation-play-state\s*:\s*paused/, `${what}: its animation rests`);
   }
+});
+
+/** The declarations of the one rule whose selector is exactly `selector` (comments dropped). */
+function ruleExactly(css, selector) {
+  for (const m of css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+    if (m[1].trim().split(/\s*,\s*/).includes(selector)) return m[2];
+  }
+  return '';
+}
+
+/** `opacity <duration> [easing] [delay]` of a rule's transition, in ms: {dur, delay}, or null. */
+function opacityTransition(body) {
+  const t = /transition\s*:([^;]*)/.exec(body);
+  if (!t) return null;
+  const part = t[1].split(',').map((s) => s.trim()).find((s) => s.startsWith('opacity'));
+  if (!part) return null;
+  const times = [...part.matchAll(/(\d*\.?\d+)(ms|s)\b/g)].map(([, n, u]) => Number(n) * (u === 's' ? 1000 : 1));
+  return { dur: times[0] ?? 0, delay: times[1] ?? 0 };
+}
+
+test('flyover: the still and the video are never blended: the change dips through the dark ground (polish 5)', () => {
+  const src = (p) => readFileSync(new URL(`../client/src/ui/shell/${p}`, import.meta.url), 'utf8');
+  const css = src('shell.css');
+  // The layer's curtain: the dark ground, over the still and under the video.
+  const curtain = ruleExactly(css, '.sh-flyover::before');
+  assert.match(curtain, /content\s*:\s*''/, 'the layer carries a curtain');
+  assert.match(curtain, /position\s*:\s*absolute/);
+  assert.match(curtain, /inset\s*:\s*0/);
+  assert.match(curtain, /background\s*:\s*var\(--bl-color-bg\)/, 'the dark ground');
+  assert.match(curtain, /opacity\s*:\s*0\b/, 'up only while a flyover is on');
+  const curtainOn = ruleExactly(css, '.sh-flyover.is-on::before');
+  assert.match(curtainOn, /opacity\s*:\s*1\b/);
+  const down = opacityTransition(curtainOn);
+  const videoIn = opacityTransition(ruleExactly(css, '.sh-living.is-on'));
+  const videoOut = opacityTransition(ruleExactly(css, '.sh-living'));
+  const lift = opacityTransition(curtain);
+  assert.ok(down && videoIn && videoOut && lift, 'each step has its opacity transition');
+  // In: the curtain covers the still first, and only then does the video fade in over it.
+  assert.equal(down.delay, 0, 'the curtain starts at once');
+  assert.ok(down.dur > 0 && down.dur <= 300, `the curtain covers the still within 300 ms (${down.dur})`);
+  assert.ok(videoIn.delay >= down.dur, `the video waits for the curtain (${videoIn.delay} >= ${down.dur})`);
+  // The still is put away at 900 ms (the rule above): by then the video is fully in.
+  assert.ok(videoIn.delay + videoIn.dur <= 900, `in within 900 ms (${videoIn.delay} + ${videoIn.dur})`);
+  // Out: the video goes over the curtain first, then the curtain lifts off the still.
+  assert.equal(videoOut.delay, 0);
+  assert.ok(lift.delay >= videoOut.dur, `the curtain lifts after the video is gone (${lift.delay} >= ${videoOut.dur})`);
+  assert.ok(videoOut.dur <= 900, 'gone before its element is removed (FADE_MS)');
+  // The curtain is not composited once the video covers it, and is back at once when it goes.
+  assert.match(curtainOn, /visibility\s*:\s*hidden/);
+  assert.match(curtainOn, /transition\s*:[^;]*visibility\s+0s\s+(linear\s+)?(900ms|0?\.9s)/);
+  assert.doesNotMatch(curtain, /visibility\s*:\s*hidden/);
+  // Settings' ground fading in over its held frame (a frame of the same flight) keeps its crossfade.
+  const gentle = src('shell.css');
+  const held = '.sh-gentle__ground:has(> .sh-gentle__hold:not([hidden])) > .sh-flyover';
+  assert.match(ruleExactly(gentle, `${held}::before`), /content\s*:\s*none/, 'no curtain over a held frame');
+  const cross = opacityTransition(ruleExactly(gentle, `${held} > .sh-living.is-on`));
+  assert.ok(cross && cross.delay === 0 && cross.dur === 900, 'a plain 900 ms crossfade from the held frame');
 });

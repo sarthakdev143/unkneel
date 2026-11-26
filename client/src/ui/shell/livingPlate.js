@@ -29,6 +29,18 @@ export const MENU_FLYOVER_KEY = 'unkneel.menuFlyover';
 /** How long a screen shows its still before its loop starts loading, in ms. */
 export const LOOP_DELAY_MS = 1200;
 
+/** Home holds its flyover while a world is built behind it, at most this long after it shows, in ms. */
+export const FLYOVER_HOLD_MAX_MS = 10000;
+
+/**
+ * Whether a screen's flyover waits (polish 5): the app is building a world behind it (Home's backdrop,
+ * 7.1), whose slices with a video's decoder start and first frame on top made Home's longest frames.
+ * @param {boolean|undefined} building `ctx.app.isLoadingWorld()` @param {number} sinceShowMs
+ */
+export function heldByWorld(building, sinceShowMs) {
+  return !!building && sinceShowMs < FLYOVER_HOLD_MAX_MS;
+}
+
 /** Budget per flyover file (tests/uishell-living-plate, tests/build-size). */
 export const FLYOVER_MAX_BYTES = 8 * 1024 * 1024;
 
@@ -108,7 +120,7 @@ export function readLoopEnv(win = globalThis) {
  * @param {HTMLElement} host the plate element; the video fills it (.sh-living)
  * @param {{env?: object, win?: object, doc?: Document, delayMs?: number}} [opts] env: fixed
  *   preferences (tests); otherwise they are read from `win` and reduced motion is followed live
- * @returns {{set(src: string|null): void, setActive(on: boolean): void, hold(): void, setCovered(on: boolean): void, dispose(): void}}
+ * @returns {{set(src: string|null): void, setActive(on: boolean): void, hold(): void, setCovered(on: boolean): void, setHeld(on: boolean): void, dispose(): void}}
  */
 export function createLivingPlate(host, opts = {}) {
   const doc = opts.doc || globalThis.document;
@@ -131,6 +143,7 @@ export function createLivingPlate(host, opts = {}) {
   let refused = false;
   let disposed = false;
   let covered = false;
+  let held = false;
   let video = null;
   /** The current video's file (for `dead`). */
   let videoSrc = null;
@@ -234,7 +247,7 @@ export function createLivingPlate(host, opts = {}) {
   }
 
   function schedule() {
-    if (!allowed || !showing() || !src || video || timer || refused || dead.has(src)) return;
+    if (!allowed || !showing() || held || !src || video || timer || refused || dead.has(src)) return;
     timer = setTimeout(start, delay);
   }
 
@@ -286,6 +299,13 @@ export function createLivingPlate(host, opts = {}) {
       if (covered === !!on) return;
       covered = !!on;
       resume();
+    },
+    /** A world is being built behind the screen (heldByWorld): no flyover starts; one playing plays on. */
+    setHeld(on) {
+      if (held === !!on) return;
+      held = !!on;
+      if (held) cancel();
+      else schedule();
     },
     dispose() {
       disposed = true;

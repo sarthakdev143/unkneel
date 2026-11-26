@@ -33,7 +33,7 @@ import { uiIcon } from './phosphor.js';
 import { netStatusView, refreshHintDue, practiceUrl, levelTrack, homeStatus, dailyLeft, formatClock } from './model.js';
 import { playerCallsign, claimCallsign } from './callsign.js';
 import { armClick } from './menuNav.js';
-import { createLivingPlate, menuFlyover, coversFlyover } from './livingPlate.js';
+import { createLivingPlate, menuFlyover, coversFlyover, heldByWorld } from './livingPlate.js';
 import { REFRESH_HINT } from './copy.js';
 import { matchCount } from '../matchCount.js';
 import { takePlayPulse, takeTrainingHint, TRAINING_LINE } from '../onboarding.js';
@@ -277,6 +277,9 @@ export function createMenuScreen(ctx, shell) {
   const backdrop = h('div.sh-menu__backdrop', { 'aria-hidden': 'true' }, [art, flyover, h('div.sh-menu__shade')]);
   const living = createLivingPlate(flyover);
   living.set(menuFlyover());
+  // While the backdrop world builds behind Home the still holds (polish 5: the video's start on top of
+  // the build's slices made Home's longest frames).
+  const holdFlyover = () => living.setHeld(heldByWorld(ctx.app?.isLoadingWorld?.(), performance.now() - shownAt));
 
   const mark = logo('sh-home__logo sh-menu__mark sh-block');
   mark.style.setProperty('--sh-i', '0');
@@ -471,6 +474,7 @@ export function createMenuScreen(ctx, shell) {
       menuShown = true;
       shownAt = performance.now();
       living.setCovered(coversFlyover(shell.getPanel?.()));
+      holdFlyover();
       living.setActive(true);
       checkRefresh();
       pendingUntil = 0;
@@ -510,6 +514,7 @@ export function createMenuScreen(ctx, shell) {
       return false;
     },
     update() {
+      holdFlyover();
       syncEnabled(false);
       const now = performance.now();
       if (finding) setText(playClock, formatClock(now - findingSince));

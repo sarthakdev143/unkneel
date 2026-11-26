@@ -6289,13 +6289,24 @@ a flyover, after the one in `localStorage` `unkneel.menuFlyover`; the first when
 blocked) in its full-bleed backdrop (`.sh-menu__backdrop`: the still, the flyover, the veil). The lobby flies the room's map (`flyoverFor(mapId)`) over that map's key art
 (`createKeyArt`, under the shade) and switches when the host changes the map; a map without a
 flyover keeps its still, and the map card keeps the still as its thumbnail. The still shows first.
-The loop loads `LOOP_DELAY_MS` (1200 ms) after its screen shows (or the map changed), plays muted,
+The loop loads `LOOP_DELAY_MS` (1200 ms) after its screen shows (or the map changed); Home's waits while the
+app builds a world behind it (`ctx.app.isLoadingWorld()`: the backdrop, 7.1 step 4), at most `FLYOVER_HOLD_MAX_MS`
+(10 s) after it shows (`heldByWorld`, `setHeld`; polish 5, 2026-11-26: the video's decoder start and first frame
+on top of the build's slices made Home's longest frames, 1.1 to 1.5 s cold), so the still holds and the loop loads
+its delay after the build is done; a flyover already playing plays on. It plays muted,
 inline and looped in its own layer over the still and under the shade (`.sh-flyover`, which does
-not drift: the drone moves; `.sh-living`, `object-fit: cover`; no filter on either), and fades in
-(900 ms) once it can play through (`canplaythrough`) and its `play()` was granted. The layer then
-carries `is-on`, and the still under it (the menu's still, the lobby's key art) stops
-animating and, once the fade is over, is not drawn (`visibility: hidden`); it is back at once when
-the flyover goes. No loop with `prefers-reduced-motion`, Save-Data or a 2G connection (turning
+not drift: the drone moves; `.sh-living`, `object-fit: cover`; no filter on either), and comes in
+once it can play through (`canplaythrough`) and its `play()` was granted. The layer then
+carries `is-on`, and the change **dips through dark, never a blend of the two pictures** (polish 5,
+2026-11-26: the old 900 ms crossfade double-exposed the key art's soldiers over the docks): the
+layer's curtain (`.sh-flyover::before`, the dark ground) covers the still in 300 ms
+(ease-in), then the video fades in over it (600 ms, ease-out, after those 300 ms); 900 ms in all. The
+still under it (the menu's still, the lobby's key art) stops animating and, once the 900 ms are over,
+is not drawn (`visibility: hidden`), nor is the curtain. When the flyover goes the order reverses: the
+video fades out over the curtain (300 ms), then the curtain lifts off the still (600 ms, after those
+300), the still drawn again at once under both. Settings' ground fading in over its held frame (a
+frame of the same flight, below) keeps a plain 900 ms crossfade and no curtain. No loop with
+`prefers-reduced-motion`, Save-Data or a 2G connection (turning
 reduced motion on while a screen shows drops its flyover; off again brings it back), and none
 starts in a hidden tab. A refused autoplay (`play()` rejects `NotAllowedError`) keeps the still on
 every map for the session; a file that cannot play (its `error` event, or `NotSupportedError`: a
@@ -6438,12 +6449,15 @@ a few strengths, one muted brass accent (`--hud-accent`, #c9a66b) for warnings (
 stamina line, a high ping), as the kicker of the occasional card (the controls card, the challenge toast) and as the 1 px line under your own kill in the feed (polish 3), the team
 colours muted (`--hud-friend` #9fb6cc, `--hud-foe` #cf8f84; `--hud-foe-hit` #d8574a for a kill, incoming damage and
 low health); no teal anywhere in the HUD. These are the HUD's own custom properties on `.hud-root` (10.2 stays the
-shell's). A soft radial shading in the four corners and behind the score (`.hud-scrim`, static) is what the clusters
-stand on. Text shadows (`--hud-shadow`, a 1 px edge and a 2 px drop) only on text that does not tick: labels, names,
+shell's). A soft radial shading in the four corners (`.hud-scrim`, static) is what the corner clusters
+stand on; the top centre stands on none (polish 5, 2026-11-26: its soft dark ovals, behind the score and under the
+team names and the bearing, read as smudges on a bright sky): the score's text carries the outline instead
+(`--hud-outline`, the 1 px edge drawn twice and a 2 px drop: no halo wider than 2 px), the team names, the
+scores, the clock and the goal, and the bearing a small sharp chip that hugs it (below). Text shadows (`--hud-shadow`, a 1 px edge and a 2 px drop, or the outline) only on text that does not tick: labels, names,
 the kill feed, the popup lines, and the match clock (it changes once a second, so its edge repaints once a second; without
 it the 28 px clock is lost on the brightest Drydock sky); the ticking numbers (the magazine, health, the ping, the bearing,
 the countdowns, the practice tally's counts) and every box around them have none, and stand on static shade (the corner
-shading, a disc, a band from the edge). The status line (announcements) is one compact line right under the top stack (score, compass,
+shading, a chip, a band from the edge). The status line (announcements) is one compact line right under the top stack (score, compass,
 bearing; `top` 124 u, so the two never meet at any HUD size), as a shooter's HUD says the lead: label-size
 type, the title and a short second half on one line ("MATCH LIVE ▪ FIRST TO 50 KILLS"), its own width (at
 most 420 u) on a soft backing no wider than the words, and it ends in the upper third, far above the aim
@@ -6457,8 +6471,8 @@ never waits behind one. A tie reads "SCORES TIED". Faces come from the font toke
 with `cssVar`), so a font swap is one line. Top centre the score (each side's name in its muted colour beside its
 number, over a hairline that fills toward the clock; the clock and the goal between them) and under it the compass
 (bearings over ticks every 5 degrees, taller every 15, numbers every 15 and the eight points by name, faded at both
-ends, a thin pin over the bearing readout, which ticks and so stands on a small static disc of shade instead of a
-shadow); top left the minimap, a small dark square (140 px at scale 1) with the zone named in its 22 px foot, the dial's
+ends, a thin pin over the bearing readout, which ticks and so stands on a small static chip instead of a
+shadow: `.hud-compass::before`, a flat dark rectangle 34 x 16 u hugging the three figures, no soft edge); top left the minimap, a small dark square (140 px at scale 1) with the zone named in its 22 px foot, the dial's
 circle (you, the range ring, the blips, the north badge; 30 m to its edge) standing above the foot so the name never
 covers anything live;
 top right the ping and the kill feed (bare lines, names in the muted colours, your own name in full ink; at most

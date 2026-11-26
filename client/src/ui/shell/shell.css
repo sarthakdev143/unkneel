@@ -682,6 +682,23 @@
   overflow: hidden;
   pointer-events: none;
 }
+/* Never a blend of the still and the video (polish 5: the crossfade double-exposed the key art's
+   soldiers over the docks): the layer's curtain, the dark ground, covers the still in 300 ms, then the
+   video fades in over it; going, the video fades out first, then the curtain lifts. Put away once the
+   video covers it (900 ms), back at once when it goes. */
+.sh-flyover::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--bl-color-bg);
+  opacity: 0;
+  transition: opacity 600ms ease-out 300ms;
+}
+.sh-flyover.is-on::before {
+  opacity: 1;
+  visibility: hidden;
+  transition: opacity 300ms ease-in, visibility 0s linear 900ms;
+}
 .sh-living {
   position: absolute;
   inset: 0;
@@ -690,11 +707,19 @@
   object-fit: cover;
   object-position: 50% 50%;
   opacity: 0;
-  transition: opacity 900ms ease-out;
+  transition: opacity 300ms ease-in;
   pointer-events: none;
 }
 .sh-living.is-on {
   opacity: 1;
+  transition: opacity 600ms ease-out 300ms;
+}
+/* Settings' ground (gentle.js) over the frame it holds, a frame of the same flight: a plain crossfade, no dip. */
+.sh-gentle__ground:has(> .sh-gentle__hold:not([hidden])) > .sh-flyover::before {
+  content: none;
+}
+.sh-gentle__ground:has(> .sh-gentle__hold:not([hidden])) > .sh-flyover > .sh-living.is-on {
+  transition: opacity 900ms ease-out;
 }
 
 /* "Update available · Refresh" (updateLine.js): Home and the Debrief, only when the server serves a
