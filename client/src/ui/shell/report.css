@@ -415,7 +415,7 @@
 }
 /* YOU under the name stays inside the row's 34 u (one row height on both teams' boards). */
 .sh-pb__row.is-you .sh-pb__mark {
-  line-height: 1;
+  line-height: var(--bl-leading-title);
 }
 .sh-pb__row.is-you .sh-pb__who {
   flex-wrap: wrap;

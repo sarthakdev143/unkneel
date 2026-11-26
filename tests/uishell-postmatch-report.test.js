@@ -342,7 +342,7 @@ test('SCOREBOARD: rows of one height on both teams\' boards, a full 12-player ma
   assert.match(block('.sh-rp__boards .sh-pb__row.is-you'), new RegExp(`min-height: ${rowH.replace(/[()*]/g, '\\$&')};`), 'the own row: the others\' height at least');
   const denseH = /height: (calc\([^;]*\));/.exec(block('.sh-rp__boards.is-dense .sh-pb__row'))?.[1];
   assert.match(block('.sh-rp__boards.is-dense .sh-pb__row.is-you'), new RegExp(`min-height: ${denseH.replace(/[()*]/g, '\\$&')};`), 'and a dense table\'s');
-  assert.match(block('.sh-pb__row.is-you .sh-pb__mark'), /line-height: 1;/, 'YOU under the name fits the row: name and mark within 34 u');
+  assert.match(block('.sh-pb__row.is-you .sh-pb__mark'), /line-height: var\(--bl-leading-title\);/, 'YOU under the name fits the row (the title leading, 1): name and mark within 34 u');
 });
 
 test('SCOREBOARD: the two teams with a damage column; the SCOREBOARD button shows that tab; the XP breakdown stands over the report and Esc brings the report back', opts, async () => {
