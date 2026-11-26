@@ -2920,13 +2920,6 @@ Authoring rules for map owners:
   eye-to-eye sight line (`tests/map-spawn-facing`, every map players meet on, so all but the dev map).
   Possible enemies: the other team's spawns and every FFA spawn (a team falls back to those, 6.1); for
   an FFA spawn, every other spawn. Copies of one spot are one spawn.
-- On Drydock (every newcomer's guided first match) no gate spawn sees a free-standing slab across the
-  middle of its first view: over the central ±18° in one-degree rays, none nearer than 15 m is more than
-  4 m shorter than the farther of its two neighbours on each side (`tests/map-spawn-facing`, polish 5,
-  2026-11-26: the West Gate's south-end spawn saw the south baffle's end 7 m ahead and 12° left, the road on
-  one side and the walkway on the other, firstrun-1's f907 shot). The two run-end spawns look up the gate
-  road instead (yaw 27° south, 155° north, mirrored for the East Gate: facings only, no position moved),
-  the baffle ends now past 25° off the middle, at the lane's edge.
 - Every interior needs at least one `light()`; stay within 16 lights.
 - Target ≤ 1800 solids (including prop solids) and ≤ 450 prop instances per map.
 - Every doorway, alley and gap a player is meant to pass is at least **1.0 m** wide (the hull is
