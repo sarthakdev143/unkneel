@@ -7,7 +7,8 @@
 //   - at most one "Unlocked: …" line; for a guest where sign-in is set up, one line to sign in;
 //   - after a new player's guided first match (once it counted), one line by its result (ui/onboarding.js
 //     readyLine): "You're ready. Matches now include other players." after a kill, "Next match has other
-//     players. Warm up in Training." after none;
+//     players. Warm up in Training." after none, "Next match has other players." after a rough one
+//     (Home then suggests Training: onboarding.roughMatch decides both);
 //   - "Update available · Refresh" when the server serves a newer client than this tab runs
 //     (updateLine.js; a press reloads);
 //   - the buttons: PLAY AGAIN (the one filled button), SCOREBOARD, MAIN MENU; in a private room
@@ -172,8 +173,9 @@ export function createPostmatchScreen(ctx, shell) {
   // ---------------------------------------------------------------- state ---
   let outcome = '';
   let rendered = 0;
-  /** This player's kills in the result shown (the first Debrief's Training suggestion reads it). */
+  /** This player's hits landed and deaths in the result shown (the first Debrief's line reads them). */
   let myKills = 0;
+  let myDeaths = 0;
   /** Whether this Debrief asked onboarding about the ready line yet (once its progress is in). */
   let readyAsked = false;
   let shownAt = 0;
@@ -253,6 +255,7 @@ export function createPostmatchScreen(ctx, shell) {
     }
     // The first Debrief's advice: in Rise a drop counts as a hit landed (polish 3).
     myKills = landedHits(mine, r.mode);
+    myDeaths = mine ? mine.deaths : 0;
     if (mine) {
       setText(kills.value, String(mine.kills));
       setText(deaths.value, String(mine.deaths));
@@ -476,8 +479,8 @@ export function createPostmatchScreen(ctx, shell) {
       if (progress !== fillFor && button.state !== 'sent') startFill(progress);
       if (!readyAsked) {
         readyAsked = true;
-        const first = firstDebrief(progress, myKills);
-        if (first) setText(ready, readyLine(myKills));
+        const first = firstDebrief(progress, myKills, myDeaths);
+        if (first) setText(ready, readyLine(myKills, myDeaths));
         show(ready, first);
       }
     }

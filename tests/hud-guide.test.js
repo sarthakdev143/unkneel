@@ -190,10 +190,39 @@ test('onboarding: the first Debrief says READY_LINE once, only for a counted fir
   onb.noteMatchStart(newProfile, { guided: true });
   assert.equal(onb.firstDebrief(null, 0), false, 'no progress yet');
   assert.equal(onb.firstDebrief({ counted: false }, 0), false, 'not counted: the next PLAY is a first match again');
-  assert.equal(onb.firstDebrief({ counted: true }, 1), true);
-  assert.equal(onb.firstDebrief({ counted: true }, 1), false, 'once');
-  assert.equal(onb.takeTrainingHint(), true, 'fewer than ROUGH_KILLS kills: Home suggests Training');
+  assert.equal(onb.firstDebrief({ counted: true }, 1, 3), true);
+  assert.equal(onb.firstDebrief({ counted: true }, 1, 3), false, 'once');
+  assert.equal(onb.takeTrainingHint(), true, 'a rough match (one hit, three deaths): Home suggests Training');
   assert.equal(onb.takeTrainingHint(), false, 'once');
+});
+
+// firstrun-1: the Debrief said "You're ready" and Home then said "Rough start?" after the same match
+// (1 kill, 2 deaths). The two now come from one rule (roughMatch), so they always agree.
+test('onboarding: the Debrief and Home agree: "You\'re ready" is never followed by "Rough start?"; Home suggests Training only after a genuinely rough match', () => {
+  assert.equal(onb.roughMatch(1, 2), false, 'the cold-eyes match: 1 kill, 2 deaths is no rough start');
+  assert.equal(onb.roughMatch(1, 3), true);
+  assert.equal(onb.roughMatch(2, 5), false);
+  assert.equal(onb.roughMatch(2, 6), true);
+  assert.equal(onb.roughMatch(onb.ROUGH_KILLS, 20), false, 'ROUGH_KILLS hits landed is never rough');
+  assert.equal(onb.roughMatch(0, 9), false, 'no hit landed: the Debrief itself names Training (WARMUP_LINE)');
+  assert.equal(onb.readyLine(1, 3), onb.NEXT_LINE);
+  assert.doesNotMatch(onb.NEXT_LINE, /ready/i);
+  assert.ok(onb.WARMUP_LINE.startsWith(onb.NEXT_LINE));
+  for (let landed = 0; landed <= 5; landed++) {
+    for (let deaths = 0; deaths <= 12; deaths++) {
+      onb.resetOnboardingForTests();
+      globalThis.localStorage = fakeStorage();
+      onb.noteMatchStart(newProfile, { guided: true });
+      assert.equal(onb.firstDebrief({ counted: true }, landed, deaths), true);
+      const line = onb.readyLine(landed, deaths);
+      const home = onb.takeTrainingHint();
+      const at = `${landed} hits, ${deaths} deaths`;
+      if (line === onb.READY_LINE) assert.equal(home, false, `${at}: "You're ready" and no "Rough start?"`);
+      if (home) assert.equal(line, onb.NEXT_LINE, `${at}: Home's Training line follows a Debrief that did not say ready`);
+      assert.equal(home, onb.roughMatch(landed, deaths), at);
+      if (line === onb.WARMUP_LINE) assert.equal(home, false, `${at}: the Debrief named Training already`);
+    }
+  }
 });
 
 test('onboarding: the Debrief line by result: a kill earns READY_LINE; none says the next match has other players and names Training', () => {

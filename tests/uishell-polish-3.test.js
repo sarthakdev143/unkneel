@@ -221,7 +221,7 @@ test('the first Debrief: in Rise a drop counts as a hit landed, so a newcomer wh
   const store = new Map();
   globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
   try {
-    for (const [row, want] of [[{ kills: 0, drops: 3 }, onb.READY_LINE], [{ kills: 0, drops: 0 }, onb.WARMUP_LINE]]) {
+    for (const [row, want] of [[{ kills: 0, drops: 3 }, onb.READY_LINE], [{ kills: 0, drops: 0 }, onb.WARMUP_LINE], [{ kills: 1, drops: 0, deaths: 3 }, onb.NEXT_LINE], [{ kills: 1, drops: 0, deaths: 2 }, onb.READY_LINE]]) {
       store.clear();
       onb.resetOnboardingForTests();
       onb.noteMatchStart({ degraded: false, stats: { matches: 0 } }, { guided: true });
