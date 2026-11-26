@@ -368,8 +368,6 @@ export function createApp(options = {}) {
   let launchSent = false;
   /** portal.plainLaunch(): the username ('' none) of a plain launch, null for another; undefined until answered. */
   let launchUser;
-  /** The open socket's first profile (waited for where the welcome carries accounts: its name). */
-  let launchProfile = null;
   /** The map the launch's matchStart named, and the one the early world was started for. */
   let launchMap = '';
   let earlyMap = '';
@@ -380,10 +378,10 @@ export function createApp(options = {}) {
   function launchQuickPlay() {
     const net = ctx.net;
     if (launchSent || state !== 'boot' || ctx.game || typeof launchUser !== 'string' || net?.getStatus?.() !== 'open') return;
-    if (net.getWelcome?.()?.accounts && !launchProfile) return;
-    // Home's chip would show the same (claimCallsign, 9.12): the username, the saved callsign, the profile's, a new one.
-    const name =
-      sanitizeName(launchUser) || ctx.settings.get('callsign') || sanitizeName(launchProfile?.name || '') || `Operator-${String(Math.floor(Math.random() * 1e4)).padStart(4, '0')}`;
+    // Home's chip would show the same (claimCallsign, 9.12): the username, the saved callsign, a new one. No
+    // profile is waited for: a guest's has no name (only Google accounts do, never on CrazyGames), and a
+    // server without accounts sends none.
+    const name = sanitizeName(launchUser) || ctx.settings.get('callsign') || `Operator-${String(Math.floor(Math.random() * 1e4)).padStart(4, '0')}`;
     ctx.settings.set('callsign', name);
     launchSent = net.send(encode(C2S.QUICK_PLAY, { name, loadout: ctx.settings.get('loadout') })) === true;
   }
@@ -395,10 +393,6 @@ export function createApp(options = {}) {
     if (!early) return;
     if (net.watch) {
       launchOffs.push(
-        net.watch(S2C.PROFILE, (m) => {
-          launchProfile ??= m.profile || {};
-          launchQuickPlay();
-        }),
         net.watch(S2C.MATCH_START, (m) => {
           if (!launchSent || state !== 'boot' || typeof m.match?.mapId !== 'string') return;
           launchMap = m.match.mapId;
@@ -411,8 +405,7 @@ export function createApp(options = {}) {
         if (state !== 'boot') return;
         // A lost socket takes its request with it (the server lets its room go); the next welcome sends it again.
         if (p?.status === 'closed') launchSent = false;
-        if (p?.status !== 'open') launchProfile = null;
-        else launchQuickPlay();
+        else if (p?.status === 'open') launchQuickPlay();
       }),
     );
     void portal.plainLaunch().then((user) => {

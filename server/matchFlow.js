@@ -24,6 +24,13 @@ export const FORFEIT_GRACE_MS = 15000;
  * CrazyGames measures). Counted from that player's load, so they always get all of it.
  */
 export const QUICK_PREROUND_MS = 2000;
+/**
+ * How long a fresh Quick Play room's first match (not a guided one) waits in LOADING for its opener while they
+ * are its only human (CONTRACT 6.3, load-3): a returning CrazyGames player's Quick Play goes out during their
+ * page's boot (7.1 step 4), 8-11 s before they load on a slow laptop, where LOAD_WAIT_MS would start the round
+ * without them. A second human seated meanwhile brings LOAD_WAIT_MS back, for good: nobody else waits this long.
+ */
+export const QUICK_LOAD_WAIT_MS = 20000;
 /** Roster checks (idle, forfeit) run once a second, not every tick. */
 const HOUSEKEEPING_TICKS = TICK_RATE;
 
@@ -44,7 +51,7 @@ export function createFlowState() {
 /**
  * How long this match's pre-round lasts, decided as it begins: QUICK_PREROUND_MS for a fresh Quick
  * Play room's first match with one human in it who has loaded, PREROUND_MS otherwise (a second human
- * in it, an opener still loading when LOAD_WAIT_MS ran out, a private room, a room's next match).
+ * in it, an opener still loading when the load wait ran out, a private room, a room's next match).
  * @param {import('./match.js').Match} match
  */
 export function preroundMs(match) {
@@ -56,15 +63,15 @@ export function preroundMs(match) {
     humans++;
     if (p.loaded) loaded++;
   }
-  // The opener must be in: a pre-round begun by LOAD_WAIT_MS without them keeps its full length.
+  // The opener must be in: a pre-round begun by the load wait without them keeps its full length.
   return humans === 1 && loaded === 1 ? QUICK_PREROUND_MS : PREROUND_MS;
 }
 
 /**
  * A human just loaded during the pre-round (Match.onLoaded): when that makes it a short one (the
- * opener of a fresh Quick Play room, alone, who missed LOAD_WAIT_MS), it restarts at QUICK_PREROUND_MS
+ * opener of a fresh Quick Play room, alone, who missed the load wait), it restarts at QUICK_PREROUND_MS
  * from now, shorter or longer than what was left: the opener always gets the whole short pre-round
- * (firstrun-1: one who loaded late in it had 1.2-1.5 s), and the room is held LOAD_WAIT_MS +
+ * (firstrun-1: one who loaded late in it had 1.2-1.5 s), and the room is held QUICK_LOAD_WAIT_MS +
  * PREROUND_MS + QUICK_PREROUND_MS at most (a load after the pre-round ends joins the match live).
  * @param {import('./match.js').Match} match
  */
@@ -224,8 +231,14 @@ export function stepPhase(match) {
   switch (match.phase) {
     case PHASE.LOADING: {
       let waiting = false;
-      for (const p of match.players.values()) if (!p.loaded) waiting = true;
-      if (waiting && time < match.loadDeadline) return false;
+      let humans = 0;
+      for (const p of match.players.values()) {
+        if (!p.loaded) waiting = true;
+        if (!p.room.isBot) humans++;
+      }
+      if (humans > 1) match.sharedLoad = true;
+      const deadline = match.quickStart && !match.guided && !match.sharedLoad ? match.startTime + QUICK_LOAD_WAIT_MS : match.loadDeadline;
+      if (waiting && time < deadline) return false;
       match.phase = PHASE.PREROUND;
       match.phaseEndsAt = time + preroundMs(match);
       for (const p of match.players.values()) if (p.loaded) match.createEntity(p);

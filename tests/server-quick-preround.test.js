@@ -8,7 +8,7 @@
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { RoomManager } from '../server/roomManager.js';
-import { QUICK_PREROUND_MS, preroundMs } from '../server/matchFlow.js';
+import { QUICK_PREROUND_MS, QUICK_LOAD_WAIT_MS, preroundMs } from '../server/matchFlow.js';
 import { fakeConn } from '../server/testkit.js';
 import { initMaps } from '../shared/maps/index.js';
 import { C2S } from '../shared/protocol.js';
@@ -141,11 +141,11 @@ test('a private room, and a Quick Play room\'s next match: the normal pre-round,
   assert.ok(preroundOf(room.match) > QUICK_PREROUND_MS, 'not a fresh room: PREROUND_MS');
 });
 
-test('an opener still loading when LOAD_WAIT_MS runs out: their load restarts the pre-round at QUICK_PREROUND_MS from then (shorter)', () => {
+test('an opener still loading when the load wait runs out (QUICK_LOAD_WAIT_MS, alone in a room that is not guided): their load restarts the pre-round at QUICK_PREROUND_MS from then (shorter)', () => {
   const w = world();
   const a = quick(w, 'Slow');
   const room = w.manager.get(a.roomCode);
-  w.pumpFor(LOAD_WAIT_MS + 100);
+  w.pumpFor(QUICK_LOAD_WAIT_MS + 100);
   assert.equal(room.match.phase, PHASE.PREROUND);
   assert.ok(preroundOf(room.match) > PREROUND_MS - 200, 'begun without them: the full one');
   w.pumpFor(300);
@@ -157,18 +157,18 @@ test('an opener still loading when LOAD_WAIT_MS runs out: their load restarts th
   assert.equal(room.match.phase, PHASE.LIVE);
 });
 
-test('an opener who loads as that pre-round runs out still gets the whole QUICK_PREROUND_MS (firstrun-1: 1.2-1.5 s); the room is held LOAD_WAIT_MS + PREROUND_MS + QUICK_PREROUND_MS at most', () => {
+test('an opener who loads as that pre-round runs out still gets the whole QUICK_PREROUND_MS (firstrun-1: 1.2-1.5 s); the room is held QUICK_LOAD_WAIT_MS + PREROUND_MS + QUICK_PREROUND_MS at most', () => {
   const w = world();
   const a = quick(w, 'Slowest');
   const room = w.manager.get(a.roomCode);
   const start = room.match.startTime;
-  w.pumpFor(LOAD_WAIT_MS + PREROUND_MS - 500);
+  w.pumpFor(QUICK_LOAD_WAIT_MS + PREROUND_MS - 500);
   assert.equal(room.match.phase, PHASE.PREROUND);
   loaded(w, a);
   const loadedAt = w.clock.t;
   w.pumpFor(2 * TICK_MS);
   assert.ok(room.match.phaseEndsAt >= loadedAt + QUICK_PREROUND_MS - TICK_MS, `the whole short pre-round: ${room.match.phaseEndsAt - loadedAt} ms`);
-  assert.ok(room.match.phaseEndsAt - start <= LOAD_WAIT_MS + PREROUND_MS + QUICK_PREROUND_MS, `held ${room.match.phaseEndsAt - start} ms`);
+  assert.ok(room.match.phaseEndsAt - start <= QUICK_LOAD_WAIT_MS + PREROUND_MS + QUICK_PREROUND_MS, `held ${room.match.phaseEndsAt - start} ms`);
   w.pumpFor(QUICK_PREROUND_MS - 300);
   assert.equal(room.match.phase, PHASE.PREROUND);
   w.pumpFor(400);
@@ -177,7 +177,7 @@ test('an opener who loads as that pre-round runs out still gets the whole QUICK_
   const w2 = world();
   const b = quick(w2, 'Later');
   const room2 = w2.manager.get(b.roomCode);
-  w2.pumpFor(LOAD_WAIT_MS + PREROUND_MS + 200);
+  w2.pumpFor(QUICK_LOAD_WAIT_MS + PREROUND_MS + 200);
   assert.equal(room2.match.phase, PHASE.LIVE);
   loaded(w2, b);
   w2.pumpFor(2 * TICK_MS);
@@ -198,4 +198,75 @@ test('never restarted while another human is in the match', () => {
   loaded(w, a);
   w.pumpFor(2 * TICK_MS);
   assert.equal(room.match.phaseEndsAt, ends, 'the loaded player is not kept waiting, nor cut short, for the late one');
+});
+
+test('load-3: a lone opener of a fresh Quick Play room (not guided) is waited for QUICK_LOAD_WAIT_MS (20 s): loading at 16 s, it gets the whole short pre-round from its load, and no body (no bot) is in play before it', () => {
+  assert.equal(QUICK_LOAD_WAIT_MS, 20000);
+  assert.ok(QUICK_LOAD_WAIT_MS > LOAD_WAIT_MS);
+  const w = world();
+  const a = quick(w, 'Returning');
+  const room = w.manager.get(a.roomCode);
+  assert.equal(room.match.guided, false);
+  w.pumpFor(16000);
+  assert.equal(room.match.phase, PHASE.LOADING, 'past LOAD_WAIT_MS: still waiting for its only human');
+  assert.equal([...room.match.players.values()].filter((p) => p.hasEntity).length, 0, 'nobody spawned: the bots cannot score');
+  assert.deepEqual(room.match.teamScores, [0, 0]);
+  loaded(w, a);
+  const loadedAt = w.clock.t;
+  w.pumpFor(2 * TICK_MS);
+  assert.equal(room.match.phase, PHASE.PREROUND);
+  assert.ok(Math.abs(room.match.phaseEndsAt - (loadedAt + QUICK_PREROUND_MS)) <= 2 * TICK_MS, `the whole countdown: ${room.match.phaseEndsAt - loadedAt} ms`);
+  w.pumpFor(QUICK_PREROUND_MS - 200);
+  assert.equal(room.match.phase, PHASE.PREROUND);
+  w.pumpFor(300);
+  assert.equal(room.match.phase, PHASE.LIVE);
+});
+
+test('load-3: a second human seated while the opener loads brings the wait back to LOAD_WAIT_MS (nobody else waits 20 s), and keeps it there once seated', () => {
+  const w = world();
+  const a = quick(w, 'Opener');
+  const room = w.manager.get(a.roomCode);
+  w.pumpFor(3000);
+  const b = quick(w, 'Second');
+  assert.equal(b.roomCode, a.roomCode, 'Quick Play seats them in the loading match');
+  loaded(w, b);
+  w.pumpFor(LOAD_WAIT_MS - 3000 + 100);
+  assert.equal(room.match.phase, PHASE.PREROUND, 'LOAD_WAIT_MS from the match start, as before');
+
+  // Seated after LOAD_WAIT_MS has passed: the room starts at once; and a second human who leaves again does not
+  // bring the long wait back.
+  const w2 = world();
+  const c = quick(w2, 'Opener');
+  const room2 = w2.manager.get(c.roomCode);
+  w2.pumpFor(LOAD_WAIT_MS + 2000);
+  assert.equal(room2.match.phase, PHASE.LOADING);
+  const d = quick(w2, 'Late');
+  assert.equal(d.roomCode, c.roomCode);
+  w2.pumpFor(2 * TICK_MS);
+  assert.equal(room2.match.phase, PHASE.PREROUND, 'past LOAD_WAIT_MS with two humans: the pre-round begins');
+
+  const w3 = world();
+  const e = quick(w3, 'Opener');
+  const room3 = w3.manager.get(e.roomCode);
+  const f = quick(w3, 'Passing');
+  assert.equal(f.roomCode, e.roomCode);
+  w3.pumpFor(1000);
+  w3.manager.handle(f, { t: C2S.LEAVE_ROOM });
+  w3.pumpFor(LOAD_WAIT_MS);
+  assert.equal(room3.match.phase, PHASE.PREROUND, 'once a second human was seated, LOAD_WAIT_MS');
+});
+
+test('load-3: a guided first match and a private room keep LOAD_WAIT_MS', () => {
+  const w = world();
+  const a = quick(w, 'Newbie', { matches: 0, rating: 1000 });
+  const room = w.manager.get(a.roomCode);
+  assert.equal(room.match.guided, true);
+  w.pumpFor(LOAD_WAIT_MS + 100);
+  assert.equal(room.match.phase, PHASE.PREROUND, 'guided: unchanged');
+  const host = fakeConn();
+  w.manager.handle(host, { t: C2S.CREATE_ROOM, name: 'Host', settings: { mapId: 'testrange', isPublic: false } });
+  w.manager.handle(host, { t: C2S.START_MATCH });
+  const priv = w.manager.get(host.roomCode);
+  w.pumpFor(LOAD_WAIT_MS + 100);
+  assert.equal(priv.match.phase, PHASE.PREROUND, 'private: unchanged');
 });

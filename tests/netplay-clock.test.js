@@ -254,3 +254,25 @@ test('latency sim: clear drops what is in flight; params parse defensively', () 
   assert.deepEqual(parseLatencyParams('?lag=abc&jitter=-5&loss=900'), { lag: 0, jitter: 0, loss: 50 });
   assert.deepEqual(parseLatencyParams('?lag=99999'), { lag: 2000, jitter: 0, loss: 0 });
 });
+
+test('clock: resetPing() starts the shown round trip and its jitter over from the best round trip of the window (samples a busy boot inflated go), the offset untouched', () => {
+  const clock = createClockSync();
+  let now = 0;
+  // A boot holding the main thread: pongs handled hundreds of ms late, one prompt.
+  for (const late of [400, 300, 5, 500, 450, 350]) now = exchange(clock, now + 200, 9000, 2, 2 + late);
+  assert.ok(clock.getPing() > 300, `inflated: ${clock.getPing()}`);
+  assert.ok(clock.getJitter() > 50);
+  const offset = clock.getOffset();
+  const target = clock.getTargetOffset();
+  clock.resetPing();
+  assert.equal(clock.getPing(), clock.getBestRtt(), 'the best round trip, until fresh samples come');
+  assert.equal(clock.getBestRtt(), 9);
+  assert.equal(clock.getJitter(), 0);
+  assert.equal(clock.getOffset(), offset, 'the clock sync keeps its window');
+  assert.equal(clock.getTargetOffset(), target);
+  // Fresh samples only from here: the median of what came after the reset.
+  now = exchange(clock, now + 1000, 9000, 10, 10);
+  assert.equal(clock.getPing(), 20);
+  now = exchange(clock, now + 1000, 9000, 12, 12);
+  assert.equal(clock.getPing(), 22);
+});

@@ -32,7 +32,8 @@
 // each run prints how long after its matchStart the client said loaded (the server's LOAD_WAIT_MS clock)
 // and the clock sync at the round's start, and says when :3000 had a connection at its end (discard it).
 // --sdk-delay <ms> makes the mock SDK's init that slow (50 ms). --load-wait <ms> makes the server wait that
-// long, not LOAD_WAIT_MS, for the browser's load before its room's pre-round begins without it.
+// long (not LOAD_WAIT_MS, nor a lone opener's QUICK_LOAD_WAIT_MS) for the browser's load before its room's
+// pre-round begins without it.
 // --sdk real loads CrazyGames' own script instead (its `local` environment on localhost: calls are
 // logged by the SDK itself, ads are a text overlay) for one Home-to-match smoke run.
 // The server runs in this process on --port (never 3000: the live game), with no accounts and no
@@ -425,6 +426,8 @@ async function timingRuns(count) {
         if (!m || patched.has(m)) continue;
         patched.add(m);
         m.loadDeadline += Number(loadWait) - LOAD_WAIT_MS;
+        // (Not a lone opener's QUICK_LOAD_WAIT_MS either: this wait, whoever is seated.)
+        m.sharedLoad = true;
       }
     }, 5);
     browser = await launchBrowser();
@@ -486,7 +489,7 @@ async function timingRuns(count) {
     // The server's load clock (LOAD_WAIT_MS from its matchStart): how long after it this client said loaded.
     const wireAt = (name) => tl.find((e) => e.name === name)?.t;
     const loadGap = wireAt('ws>loaded') !== undefined && wireAt('ws<matchStart') !== undefined ? wireAt('ws>loaded') - wireAt('ws<matchStart') : null;
-    console.log(`  matchStart to loaded ${loadGap} ms (the server waits LOAD_WAIT_MS 10000); clock at the round's start ${JSON.stringify(netStats)}`);
+    console.log(`  matchStart to loaded ${loadGap} ms (a lone opener is waited for 20 s, else 10 s); clock at the round's start ${JSON.stringify(netStats)}`);
     if (build) console.log(`  build ${build.buildMs} ms (asset ${build.asset}), ${build.meshes} meshes, ${build.triangles} triangles, ${build.instances} instances, decals ${JSON.stringify(build.decals)}: ${build.phases.map(([n, ms]) => `${n} ${ms}`).join(' | ')}`);
     // The textures the load made (materials.stats): how many, at what size, and their generation ms.
     const textures = await P.frame.evaluate(() => {

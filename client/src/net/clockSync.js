@@ -44,6 +44,8 @@ export function createClockSync() {
   const sorted = new Float64Array(PING_SAMPLES);
   let count = 0;
   let total = 0;
+  /** Samples in the shown round trip since it last started over (resetPing). */
+  let pingTotal = 0;
   let head = 0;
   let synced = false;
   let offset = 0;
@@ -69,6 +71,7 @@ export function createClockSync() {
     reset() {
       count = 0;
       total = 0;
+      pingTotal = 0;
       head = 0;
       synced = false;
       offset = 0;
@@ -100,9 +103,10 @@ export function createClockSync() {
       for (let i = 1; i < count; i++) if (rtts[i] < rtts[best]) best = i;
       bestRtt = rtts[best];
       target = offsets[best];
-      jitter = ping === 0 ? 0 : jitter + (Math.abs(rtt - ping) - jitter) * PING_SMOOTHING;
-      recent[(total - 1) % PING_SAMPLES] = rtt;
-      const n = Math.min(total, PING_SAMPLES);
+      jitter = pingTotal === 0 ? 0 : jitter + (Math.abs(rtt - ping) - jitter) * PING_SMOOTHING;
+      pingTotal += 1;
+      recent[(pingTotal - 1) % PING_SAMPLES] = rtt;
+      const n = Math.min(pingTotal, PING_SAMPLES);
       for (let i = 0; i < n; i++) sorted[i] = recent[i];
       sorted.subarray(0, n).sort();
       ping = n % 2 === 1 ? sorted[(n - 1) / 2] : (sorted[n / 2 - 1] + sorted[n / 2]) / 2;
@@ -118,6 +122,17 @@ export function createClockSync() {
       if (!synced) return 0;
       slew(now);
       return now + offset;
+    },
+
+    /**
+     * The shown round trip and its jitter start over from the best round trip of the window (load-3: pongs a
+     * busy page handled late, a CrazyGames boot with its socket open, read as hundreds of ms); the clock's own
+     * window is kept. The next samples make the median afresh.
+     */
+    resetPing() {
+      pingTotal = 0;
+      ping = bestRtt;
+      jitter = 0;
     },
 
     isSynced: () => synced,

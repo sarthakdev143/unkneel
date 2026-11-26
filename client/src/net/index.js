@@ -343,6 +343,12 @@ export function createNet(options = {}) {
       ctx = context;
       const debug = ctx.debug;
       debug?.registerCommand?.('net.stats', stats);
+      // The match is loaded: what the page measured while it was busy loading no longer shows as ping (the HUD,
+      // grenade prediction), and a burst of pings measures it afresh.
+      ctx.events?.on?.(EV.MATCH_READY, () => {
+        clock.resetPing();
+        pingsSent = 0;
+      });
       if (!devTools) return;
       // Development builds only: ?lag= / ?jitter= / ?loss= and the matching commands (see latencySim.js).
       sim.configure(parseLatencyParams(getLocation().search));

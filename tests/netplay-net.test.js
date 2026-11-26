@@ -541,3 +541,24 @@ test('net: the frames of a socket lost without a final close go with it (its roo
   s2.drop(WS_CLOSE.VERSION);
   assert.equal(h.net.poll().code, 'VERSION', 'a final close keeps what came before it');
 });
+
+test('net: MATCH_READY starts the shown ping over from the best round trip (pongs handled late while the match loaded are dropped from it), and the pings burst again', () => {
+  const h = harness();
+  const s = h.establish();
+  const pings = () => s.messages().filter((m) => m.t === C2S.PING);
+  // Pongs answered at once on the wire, handled late by a busy page: 1 ms best, 400 ms typical.
+  for (const late of [1, 400, 420, 380, 410]) {
+    const sentAt = pings().at(-1).clientTime;
+    h.sleep(late);
+    s.receive(encodePong(sentAt, sentAt + 5000));
+    h.advance(250);
+  }
+  assert.ok(h.net.getPing() >= 380, `inflated: ${h.net.getPing()}`);
+  h.advance(PING_INTERVAL_MS * 2);
+  const before = pings().length;
+  h.events.emit(EV.MATCH_READY, { match: {}, mapDef: {} });
+  assert.equal(h.net.getPing(), 1, 'the best round trip seen');
+  assert.equal(h.commands.get('net.stats')().jitter, 0);
+  h.advance(PING_INTERVAL_MS + 600);
+  assert.ok(pings().length - before >= 3, `a burst again: ${pings().length - before}`);
+});

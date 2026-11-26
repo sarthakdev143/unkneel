@@ -28,6 +28,14 @@ export function createSession(g) {
   /** Every room request this page sent (never reset): a portal's own Quick Play never follows the player's (9.14). */
   let requestsThisPage = 0;
   let dropUpTo = 0;
+  /**
+   * A lost connection answers nothing any more: the requests still unanswered are gone with it, and no longer
+   * count as this page's either (a launch's own Quick Play may then be asked again, 9.14).
+   */
+  function forgetRequests() {
+    requestsThisPage -= Math.max(0, sentRequests - answeredRequests);
+    sentRequests = answeredRequests = dropUpTo = 0;
+  }
   /** The room this client last left by itself, and its id there: a broadcast from it still in flight is not a join. */
   let leftCode = '';
   let leftYou = 0;
@@ -93,7 +101,7 @@ export function createSession(g) {
       leftYou = g.you;
     }
     // A lost connection answers nothing any more: whatever was asked is gone with it.
-    if (reason === 'disconnected') sentRequests = answeredRequests = dropUpTo = 0;
+    if (reason === 'disconnected') forgetRequests();
     g.room = null;
     g.you = 0;
     resetMatchState();
@@ -381,7 +389,10 @@ export function createSession(g) {
       else send(C2S.LOADED);
     });
     on(EV.NET_STATUS, (p) => {
-      if (p.status === 'closed' && g.room && !g.offline) leave('disconnected');
+      if (p.status !== 'closed' || g.offline) return;
+      // With a room or not (a request still on its way, the boot's launch Quick Play): the socket's requests go with it.
+      if (g.room) leave('disconnected');
+      else forgetRequests();
     });
     on(EV.VISIBILITY, (p) => {
       if (!p.hidden) g.local.dropBacklog();

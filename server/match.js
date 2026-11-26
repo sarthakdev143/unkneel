@@ -73,6 +73,8 @@ export class Match {
     this.phase = PHASE.LOADING;
     this.phaseEndsAt = 0;
     this.loadDeadline = startTime + LOAD_WAIT_MS;
+    /** A second human was seated while it loaded: LOAD_WAIT_MS, never a lone opener's QUICK_LOAD_WAIT_MS (matchFlow). */
+    this.sharedLoad = false;
     this.liveStartedAt = startTime;
     /** @type {Map<number, any>} id -> MatchPlayer */
     this.players = new Map();

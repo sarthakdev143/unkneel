@@ -172,6 +172,34 @@ test('CrazyGames\' launch Quick Play, sent by the boot before the session existe
   assert.equal(other.getRoomRequestCount(), 0);
 });
 
+test('a lost connection takes the room requests it carried with it: the boot\'s launch Quick Play no longer counts (Home\'s chunk may ask again), and PLAY, Cancel, PLAY on the next socket joins the second room', () => {
+  const server = createMiniServer({ world, mapDef });
+  server.addPlayer(1, { human: true, name: 'Tester', team: TEAM.ALPHA });
+  const link = createLink({ server, playerId: 1 });
+  const h = createFakeCtx({ net: link.net });
+  h.ctx.app.launchQuickPlaySent = () => true;
+  const game = createGame();
+  h.ctx.game = game;
+  game.init(h.ctx);
+  assert.equal(game.getRoomRequestCount(), 1);
+  // The socket is lost before any answer (no room yet): a reconnect follows.
+  h.events.emit(EV.NET_STATUS, { status: 'closed', attempt: 0, intentional: false });
+  assert.equal(game.getRoomRequestCount(), 0, 'nothing it asked will be answered');
+  h.events.emit(EV.NET_STATUS, { status: 'open', attempt: 0, intentional: false });
+  h.events.emit(EV.UI_QUICK_PLAY, { name: 'Ghost' });
+  h.events.emit(EV.UI_CANCEL_QUICK_PLAY, {});
+  h.events.emit(EV.UI_QUICK_PLAY, { name: 'Ghost' });
+  const first = server.roomState(1, 'match');
+  first.room.code = 'FIRST';
+  const second = server.roomState(1, 'match');
+  second.room.code = 'SECND';
+  second.you = 4;
+  link.push(first);
+  link.push(second);
+  h.frame(TICK_MS / 1000);
+  assert.equal(game.getRoom()?.code, 'SECND', 'the cancelled one dropped, the second one joined');
+});
+
 test('CrazyGames: a roster drained before the filter came in (a returning launch room is joined at Home\'s first frame, 7.1) is filtered once it comes (the platform\'s settings are said as the chunk installs)', () => {
   const server = createMiniServer({ world, mapDef });
   server.addPlayer(1, { human: true, name: 'Tester', team: TEAM.ALPHA });

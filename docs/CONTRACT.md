@@ -3151,7 +3151,11 @@ nor start a life, the finish or the bleed-out ends it (`killPlayer`);
    normally advances by `TICK_MS` per tick and jumps forward after a server stall (6.1); every
    duration below is measured on `time`, never by counting ticks.
 2. **Phase machine.** `LOADING` → `PREROUND` when every human has reported `loaded` or after
-   `LOAD_WAIT_MS`; entities are created and spawned at that moment (bots always count as loaded;
+   `LOAD_WAIT_MS` (`QUICK_LOAD_WAIT_MS`, 20 s, in `server/matchFlow.js`, for the first match of a room Quick Play
+   opened that is not a guided one, while the player who opened it is its only human: load-3, a returning
+   CrazyGames player's Quick Play goes out during their page's boot, 7.1 step 4, 8-11 s before they load on a slow
+   laptop; bots stay frozen meanwhile, as they have no entity. The moment a second human is seated, `LOAD_WAIT_MS`
+   applies for good, so nobody else waits 20 s: `Match.sharedLoad`); entities are created and spawned at that moment (bots always count as loaded;
    a human who reports `loaded` later gets its entity then, in whatever phase the match is).
    `PREROUND` (`PREROUND_MS`; `QUICK_PREROUND_MS`, 2 s, in `server/matchFlow.js`, for the
    first match of a room Quick Play opened (`Match.quickStart`: PLAY's Rise pool and the Team
@@ -3162,8 +3166,8 @@ nor start a life, the finish or the bleed-out ends it (`killPlayer`);
    (firstrun-1, 2026-11-26): one still loading when `LOAD_WAIT_MS` runs out starts a full pre-round
    without them, and their `loaded` restarts it at `QUICK_PREROUND_MS` from then, shorter or longer
    than what was left (`matchFlow.preroundOnLoad`; it had been cut to that only if sooner, which left a
-   cold opener 1.2-1.5 s), so the room is held `LOAD_WAIT_MS` + `PREROUND_MS` + `QUICK_PREROUND_MS` at
-   most; never while another human is in the match) → `LIVE` (emit `announce MATCH_LIVE`). `LIVE` → `POST` when
+   cold opener 1.2-1.5 s), so the room is held `QUICK_LOAD_WAIT_MS` + `PREROUND_MS` + `QUICK_PREROUND_MS` at
+   most (a guided one `LOAD_WAIT_MS` + ...); never while another human is in the match) → `LIVE` (emit `announce MATCH_LIVE`). `LIVE` → `POST` when
    `mode.getWinner(match).done` (TDM, FFA and Kill Confirmed: score limit, or time limit: higher score wins, equal = draw.
    Kill Confirmed's score is confirms, not kills. Gun Game: a knife kill on the knife rung, or time: highest rung then kills; a tie, or nobody off rung 1, is a draw. The score limit does not end it).
    On the tick that enters `POST` the rest of the tick runs normally, step 9 is **forced** (a
@@ -3715,7 +3719,7 @@ has no table yet.
 | `second_started` | the same with exactly one counted match |
 | `first_finished` | a person's first counted match is recorded (its `matches` goes 0 → 1), inside the match-end transaction |
 | `matches_finished` | a match reaches POST with at least one human in its report, inside the match-end transaction, on the day it ends |
-| `returned` | a profile with a row binds on a later UTC day than its last bind (the first bind of the day, when `touchStreak` writes and the previous `lastLoginDay` ≥ 0): once per profile per day. A guest with no row (it earned nothing yet, I1) cannot be recognised and never counts |
+| `returned` | a profile with a row binds on a later UTC day than its last bind (the first bind of the day, when `touchStreak` writes and the previous `lastLoginDay` ≥ 0): once per profile per day. (A returning CrazyGames browser says its `hello` about 1.8 s into its page's boot, load-3, 7.1 step 4, so this count and the login streak now come at the boot, also for a player who leaves before Home; `peak_players` counts them seated from their Quick Play on.) A guest with no row (it earned nothing yet, I1) cannot be recognised and never counts |
 | `peak_players` | the RoomManager's slow tick (twice a second) passes `accounts.notePlayers(n)`, the humans seated in rooms (lobby, match or summary); the day's row is raised (SQL `MAX`) only when `n` beats the highest this process has seen that day |
 
 - The started counts remember who was already counted today in the process only (a set of person keys, emptied at
@@ -3815,25 +3819,26 @@ its backdrop builds.
      WORLD_LOAD_SHARE, announceAfter: <its match load asking for its world>})` starts, unawaited (load-2); the
      socket opens at step 3 and the Quick Play goes out from Home (9.14). The match's load takes the build
      over (7.4: the same map in flight is the same build); another map (no guided room free) supersedes it.
-     Its match is created only when the boot is over, so the server's load clock (`LOAD_WAIT_MS`, 6.3) is
-     never spent on the boot.
+     Its match is created only when the boot is over, so the server's load clock (`LOAD_WAIT_MS`, 6.3: a guided
+     match keeps 10 s) is never spent on the boot.
    - **A returning browser** (a token: the rotation's map, a match in progress, or the guided match of a
      profile that never finished one): the Quick Play goes out **during the boot** (load-3, 2026-11-26):
      - **The socket opens as soon as `net` is up**: `ctx.net.connect()` right after the `net` subsystem's
        `init` (step 2, every other subsystem still to come), not at step 3.
      - **The launch's Quick Play** (`launchQuickPlay`, app.js) goes out the moment all of these hold: the app
        is still booting and the `game` subsystem is not yet made (so its session adopts the request when it
-       wires, 9.3 `getRoomRequestCount`); the status is `'open'` (the `welcome` is in); where the welcome
-       carries `accounts`, the socket's first `profile` frame has arrived (`net.watch`, 9.2: still queued for
-       `game`); and `ctx.portal.plainLaunch()` (9.14) has resolved to a plain launch (no invite, not instant
-       multiplayer). It sends `quickPlay {name, loadout}` through `ctx.net.send`: `name` is the signed-in
-       CrazyGames username, else the saved callsign, else the profile's name, else a generated
-       `Operator-NNNN` (`sanitizeName` each; the one used is saved as the callsign, as `claimCallsign` would,
-       9.12), `loadout` the saved one (`settings.get('loadout')`). Once per socket: a socket lost during the
+       wires, 9.3 `getRoomRequestCount`); the status is `'open'` (the `welcome` is in); and
+       `ctx.portal.plainLaunch()` (9.14) has resolved to a plain launch (no invite, not instant multiplayer).
+       No `profile` is waited for: a guest's has no name (only a Google account's does, never on CrazyGames),
+       and a server without accounts sends none (its `welcome.accounts` is still an object). It sends
+       `quickPlay {name, loadout}` through `ctx.net.send`: `name` is the signed-in CrazyGames username, else
+       the saved callsign, else a generated `Operator-NNNN` (`sanitizeName` each; the one used is saved as the
+       callsign, as `claimCallsign` would, 9.12), `loadout` the saved one (`settings.get('loadout')`). Once per socket: a socket lost during the
        boot (`NET_STATUS closed`) takes its request with it (the server lets its room go, and `net` drops its
        queued frames, 9.2), so the next socket's welcome sends it again. Otherwise (the boot over, the `game`
        subsystem already made, an invite, instant multiplayer) the launch's room is entered from Home as
-       before (9.14).
+       before (9.14). An invite accepted while the boot's Quick Play is out (the SDK's join listener during
+       the boot) is refused `ALREADY_IN_ROOM` (left as is: rare, and the player is in a match).
      - **The early world is the map the launch's `matchStart` names** (`net.watch(S2C.MATCH_START)`, the
        frame left queued for the normal drain): `loadWorld(<that map>, undefined, {share: WORLD_LOAD_SHARE,
        announceAfter: <its match load asking for its world>})` starts, unawaited, as soon as both the map is
@@ -3853,11 +3858,11 @@ its backdrop builds.
    player on Sandhaven 17.0 / 17.3 / 17.2 s → 14.5 / 14.6 / 14.5 s; on Railyard 15.0 / 14.8 s → 12.7 / 12.8 s
    (and 12.8 / 12.2 / 12.7 s more); a first visit (Drydock, guided) 13.1 / 13.4 / 13.1 s → 13.4 / 13.1 / 13.5 s, the same
    path (the runs' own spread). Of seven returning Sandhaven runs after, six took 14.2–14.6 s and one 18.4 s (a slow
-   boot and a 6 s warm-up, not reproduced). A returning player's Quick Play now reaches the server about 7 s sooner:
-   its `matchStart` to `loaded` was 8.2–10.5 s on this laptop against the server's `LOAD_WAIT_MS` (10 s, 6.3).
-   Past it the room's pre-round begins without its opener, whose load then restarts it at
-   `QUICK_PREROUND_MS` (the time to gameplay unchanged); a load more than `LOAD_WAIT_MS + PREROUND_MS`
-   after the Quick Play joins the match live.
+   boot past the server's 15 s hold of then: it joined live). With the 20 s wait below, in a slower hour: 16.3 / 15.2 / 15.7 s,
+   and before / after in turns 18.5 / 16.2 s → 14.2 / 14.7 s. A returning player's Quick Play now reaches the server about 7 s sooner:
+   its `matchStart` to `loaded` was 8.2–12.0 s on this laptop (5.1–5.5 s before). A fresh room's server
+   therefore waits `QUICK_LOAD_WAIT_MS` (20 s, 6.3) for a lone opener, not `LOAD_WAIT_MS`: before, past 10 s the
+   pre-round began without them and past 15 s the bots were live and could score before they arrived.
 
 `client/index.html` carries a static, inline-styled `#boot-splash` so the page is never blank while
 modules download and initialise (v4, 2026-11-21). **Frame 0 is the menu's picture**: an inline
@@ -3921,7 +3926,7 @@ differs):
 The `MatchInfo` handed out in steps 3 and 4 is the **live** object `ctx.game` keeps current from
 the snapshots that arrived during loading (7.3), never the stale copy of `MATCH_INCOMING`; that is
 why the next state is read from `ctx.game.getPhase()`. A client that needs longer than
-`LOAD_WAIT_MS + PREROUND_MS` to load (`LOAD_WAIT_MS` + `PREROUND_MS` + `QUICK_PREROUND_MS` for the opener of a fresh Quick Play room, 6.3) therefore lands directly in `live` (or `postmatch`, where
+`LOAD_WAIT_MS + PREROUND_MS` to load (`QUICK_LOAD_WAIT_MS` + `PREROUND_MS` + `QUICK_PREROUND_MS` for the lone opener of a fresh Quick Play room, `LOAD_WAIT_MS` + ... for a guided one, 6.3) therefore lands directly in `live` (or `postmatch`, where
 the shell reads `ctx.game.getResult()`).
 
 `ctx.app` API: `getState()`, `getPrevState()`, `isInMatch()` (`loading`…`postmatch`),
@@ -4929,8 +4934,8 @@ Everything else is queued untouched for `game`, the snapshots rebuilt on arrival
 reader (the socket takes binary frames as ArrayBuffers, `binaryType = 'arraybuffer'`, so they are
 read at once and in order; a new socket empties the reader). A frame that does not rebuild is not
 queued. UI modules may read `getStatus()` and `getPing()` only. `watch(type, fn)` lets the app read a
-frame during the boot without taking it (CrazyGames' launch, 7.1 step 4: the `profile` the launch's name
-waits for, the map its `matchStart` names); the frame is still queued for `game`, and a `fn` that throws
+frame during the boot without taking it (CrazyGames' launch, 7.1 step 4: the map its `matchStart` names); the
+frame is still queued for `game`, and a `fn` that throws
 is reported (`net.watch`), never the frame lost. **Frames of a lost socket go with it**: a close that is
 not final (a reconnect follows) empties the queue, so nobody drains a `roomState` or `matchStart` of a
 socket the server has let go (it leaves its room on the close) after the fact (load-3: during the boot
@@ -4947,7 +4952,11 @@ nobody drains the queue). A final close keeps it: the `error VERSION` before a 4
   closed until an explicit `connect()` (a stale tab must not hammer the server with `hello`s).
 - `getPing()` is the client's own RTT (HUD): the median of its last `PING_SAMPLES` (5) hot ping round
   trips (`client/src/net/clockSync.js`), so one pong that came back late (a busy page or machine)
-  does not show as ping for the next ten seconds; `net.stats` keeps the smoothed `jitter`. The ping shown for other players comes
+  does not show as ping for the next ten seconds; `net.stats` keeps the smoothed `jitter`. **On `MATCH_READY`** the
+  shown ping and its jitter start over (`clockSync.resetPing()`: the ping is the lowest round trip of the clock's
+  window until fresh samples come, the jitter 0, the clock's own window kept) and the pings burst again (load-3:
+  pongs a page busy loading handled late, a CrazyGames boot with its socket open, read 120-534 ms on localhost at
+  the round's start; the HUD and grenade prediction, `game/grenades.js`, read this ping). The ping shown for other players comes
   from the server (`LobbyPlayer.ping`, `ScoreRow.ping`), which measures it itself (6.1).
 
 ### 9.3 netplay — `ctx.game`
@@ -4982,7 +4991,7 @@ getServerTime() -> number                 // same as ctx.net.serverNow()
 getProfile() -> ProfileView | null        // the latest `profile` (null before the server sent one, and offline)
 getProgress() -> MatchProgress | null     // only the `progress` whose matchId equals getResult()?.matchId
 getAccountConfig() -> AccountConfig | null   // welcome.accounts while connected
-getRoomRequestCount() -> number   // room requests (create, join, Quick Play) this page has sent, CrazyGames' launch Quick Play sent during the boot included (ctx.app.launchQuickPlaySent() when the session wires, 7.1); never reset (9.14)
+getRoomRequestCount() -> number   // room requests (create, join, Quick Play) this page has sent, CrazyGames' launch Quick Play sent during the boot included (ctx.app.launchQuickPlaySent() when the session wires, 7.1); never reset (9.14), but a closed socket takes the requests it left unanswered with it (NET_STATUS closed, with a room or not: the answer accounting starts over too, so PLAY, Cancel, PLAY on the next socket never drops the room it lands in)
 getAccountStatus() -> { status: 'offline'|'guest'|'account'|'signing-in', error: string }
 
 // local player

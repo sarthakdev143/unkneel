@@ -690,14 +690,12 @@ test('CrazyGames, a returning browser (a guest token kept): the socket opens rig
   offline.app.dispose();
 });
 
-test('CrazyGames\' plain launch: its Quick Play goes out during the boot, once the welcome and its profile are in; once; under a generated name it saves, with the saved loadout', async () => {
+test('CrazyGames\' plain launch: its Quick Play goes out during the boot as soon as the welcome is in (no profile is waited for: a server without accounts sends none); once; under a generated name it saves, with the saved loadout', async () => {
   const h = await launchHarness('?portal=crazygames', { hold: ['engine'] });
   const booting = h.app.boot();
   await h.until('engine.init');
   await h.welcome(ACCOUNTS);
-  assert.deepEqual(h.quickPlays(), [], 'the server keeps accounts: the profile (its name) comes first');
-  await h.frame({ t: 'profile', profile: { name: '', stats: { matches: 0 } } });
-  assert.equal(h.quickPlays().length, 1, h.calls.join(' '));
+  assert.equal(h.quickPlays().length, 1, `at the welcome, whatever its accounts say: ${h.calls.join(' ')}`);
   const [qp] = h.quickPlays();
   assert.match(qp.name, /^Operator-\d{4}$/, 'no saved callsign, no profile name: a generated one, as Home\'s chip would show');
   assert.equal(h.app.ctx.settings.get('callsign'), qp.name, 'saved, as claimCallsign saves the name a room request used');
@@ -715,7 +713,7 @@ test('CrazyGames\' plain launch: its Quick Play goes out during the boot, once t
   h.app.dispose();
 });
 
-test('CrazyGames\' launch name: the CrazyGames username, else the saved callsign, else the profile\'s name; no profile is waited for without accounts', async () => {
+test('CrazyGames\' launch name: the CrazyGames username, else the saved callsign', async () => {
   const user = (username) => ({
     environment: 'local',
     init: async () => {},
@@ -726,24 +724,15 @@ test('CrazyGames\' launch name: the CrazyGames username, else the saved callsign
   signedIn.app.boot();
   await signedIn.until('engine.init');
   await signedIn.welcome(ACCOUNTS);
-  await signedIn.frame({ t: 'profile', profile: { name: 'Prof', stats: { matches: 3 } } });
   assert.equal(signedIn.quickPlays()[0]?.name, 'Singing.Cheese_1');
   signedIn.app.dispose();
 
   const saved = await launchHarness('?portal=crazygames', { hold: ['engine'], sdk: user(null), saved: { callsign: 'Vik' } });
   saved.app.boot();
   await saved.until('engine.init');
-  await saved.welcome(null);
-  assert.equal(saved.quickPlays()[0]?.name, 'Vik', 'no accounts on the server: no profile comes, nothing waits for one');
+  await saved.welcome(ACCOUNTS);
+  assert.equal(saved.quickPlays()[0]?.name, 'Vik');
   saved.app.dispose();
-
-  const profiled = await launchHarness('?portal=crazygames', { hold: ['engine'] });
-  profiled.app.boot();
-  await profiled.until('engine.init');
-  await profiled.welcome(ACCOUNTS);
-  await profiled.frame({ t: 'profile', profile: { name: 'Prof', stats: { matches: 3 } } });
-  assert.equal(profiled.quickPlays()[0]?.name, 'Prof');
-  profiled.app.dispose();
 });
 
 test('CrazyGames: the early world is the map the launch\'s matchStart names: a returning player\'s Sandhaven, never the default map first; the match load takes that build over', async () => {
