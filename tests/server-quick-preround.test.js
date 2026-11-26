@@ -1,14 +1,14 @@
-// The pre-round of a fresh Quick Play room (CONTRACT 6.3 step 2; firstrun-1, 2026-11-26): the countdown
-// starts when the room's human reports `loaded`, and it is the whole pre-round, PREROUND_MS, as PLAY AGAIN
-// gets (the 2 s short pre-round of 2026-11-23 left a newcomer 1.2-1.9 s: the controls card, the team
-// splash and the Rise rule were gone before anyone could read them). An opener still loading when
-// LOAD_WAIT_MS runs out starts the pre-round without them; their load restarts it once, PREROUND_MS from
-// then, so one slow client holds the room LOAD_WAIT_MS + 2 x PREROUND_MS at most. Everyone else is
-// unchanged: a second human who loads with the opener, a private room, the room's next match get
-// PREROUND_MS; a human who joins a running pre-round gets what is left of it; a match in progress is joined live.
+// The short pre-round of a fresh Quick Play room (CONTRACT 6.3 step 2): a room Quick Play opens for a
+// player, whose first match has that player as its only human, goes live QUICK_PREROUND_MS after they
+// load, never PREROUND_MS: time to gameplay is what CrazyGames measures (Sandhaven's cold load is near its
+// 20 s limit). It is counted from that player's `loaded`, so they always get the whole of it (firstrun-1,
+// 2026-11-26: a cold opener past LOAD_WAIT_MS had been left 1.2-1.5 s of it, the rest of a pre-round that
+// began without them). Anything else keeps the normal pre-round: a second human loading with them, a
+// private room, the room's next match; a human who joins a running pre-round gets what is left of it.
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { RoomManager } from '../server/roomManager.js';
+import { QUICK_PREROUND_MS, preroundMs } from '../server/matchFlow.js';
 import { fakeConn } from '../server/testkit.js';
 import { initMaps } from '../shared/maps/index.js';
 import { C2S } from '../shared/protocol.js';
@@ -49,12 +49,13 @@ const loaded = (w, ...conns) => conns.forEach((c) => w.manager.handle(c, { t: C2
 /** What is left of the pre-round, as the match has it now. */
 const preroundOf = (match) => match.phaseEndsAt - match.time;
 
-test('a fresh Quick Play room with one human: the whole pre-round from their load, as PLAY AGAIN gets', () => {
+test('a fresh Quick Play room with one human: QUICK_PREROUND_MS, counted from their load, then the round is live', () => {
+  assert.ok(QUICK_PREROUND_MS < PREROUND_MS);
+  assert.equal(QUICK_PREROUND_MS, 2000);
   const w = world();
   const a = quick(w, 'Solo');
   const room = w.manager.get(a.roomCode);
   assert.equal(room.match.quickStart, true);
-  assert.equal(room.match.phase, PHASE.LOADING);
   // However long the client takes (under LOAD_WAIT_MS), nothing counts down before it says loaded.
   w.pumpFor(LOAD_WAIT_MS - 1500);
   assert.equal(room.match.phase, PHASE.LOADING);
@@ -62,22 +63,21 @@ test('a fresh Quick Play room with one human: the whole pre-round from their loa
   const loadedAt = w.clock.t;
   w.pumpFor(2 * TICK_MS);
   assert.equal(room.match.phase, PHASE.PREROUND);
-  w.pumpFor(PREROUND_MS - 200);
-  assert.equal(room.match.phase, PHASE.PREROUND, `still the pre-round ${w.clock.t - loadedAt} ms after the load`);
-  w.pumpFor(300);
+  assert.ok(room.match.phaseEndsAt >= loadedAt + QUICK_PREROUND_MS && room.match.phaseEndsAt <= loadedAt + QUICK_PREROUND_MS + 2 * TICK_MS, `ends ${room.match.phaseEndsAt - loadedAt} ms after the load`);
+  w.pumpFor(QUICK_PREROUND_MS - 150);
+  assert.equal(room.match.phase, PHASE.PREROUND);
+  w.pumpFor(200);
   assert.equal(room.match.phase, PHASE.LIVE);
 });
 
-test('a new profile\'s guided first match (Rise) is a fresh Quick Play room too: the whole pre-round', () => {
+test('a new profile\'s guided first match is a fresh Quick Play room too: the short pre-round', () => {
   const w = world();
   const a = quick(w, 'Newbie', { matches: 0, rating: 1000 });
   const room = w.manager.get(a.roomCode);
   assert.equal(room.match.guided, true);
-  assert.equal(room.settings.mode, 'rise');
   loaded(w, a);
   w.pumpFor(2 * TICK_MS);
-  assert.equal(room.match.phase, PHASE.PREROUND);
-  assert.ok(preroundOf(room.match) > PREROUND_MS - 3 * TICK_MS, `pre-round of ${preroundOf(room.match)} ms`);
+  assert.ok(preroundOf(room.match) <= QUICK_PREROUND_MS && preroundOf(room.match) > QUICK_PREROUND_MS - 3 * TICK_MS);
 });
 
 test('a second human who loads with the opener: the normal pre-round', () => {
@@ -89,23 +89,24 @@ test('a second human who loads with the opener: the normal pre-round', () => {
   loaded(w, a, b);
   w.pumpFor(2 * TICK_MS);
   assert.equal(room.match.phase, PHASE.PREROUND);
-  assert.ok(preroundOf(room.match) > PREROUND_MS - 3 * TICK_MS);
+  assert.ok(preroundOf(room.match) > QUICK_PREROUND_MS, 'two humans: PREROUND_MS');
+  assert.equal(preroundMs(room.match), PREROUND_MS);
 });
 
-test('a human who joins a running pre-round gets what is left of it; the round is not held for them', () => {
+test('a human who joins the short pre-round gets what is left of it; the round is not held for them', () => {
   const w = world();
   const a = quick(w, 'Opener');
   const room = w.manager.get(a.roomCode);
   loaded(w, a);
   w.pumpFor(2 * TICK_MS);
   const ends = room.match.phaseEndsAt;
-  w.pumpFor(1500);
+  w.pumpFor(500);
   const b = quick(w, 'Joiner');
   assert.equal(b.roomCode, room.code);
   loaded(w, b);
   w.pumpFor(2 * TICK_MS);
   assert.equal(room.match.phaseEndsAt, ends);
-  w.pumpFor(PREROUND_MS);
+  w.pumpFor(QUICK_PREROUND_MS);
   assert.equal(room.match.phase, PHASE.LIVE);
 });
 
@@ -116,18 +117,17 @@ test('a private room, and a Quick Play room\'s next match: the normal pre-round,
   w.manager.handle(host, { t: C2S.START_MATCH });
   const priv = w.manager.get(host.roomCode);
   assert.equal(priv.match.quickStart, false);
-  // Late past LOAD_WAIT_MS: a private room's pre-round is not restarted for its host.
   w.pumpFor(LOAD_WAIT_MS + 2000);
   assert.equal(priv.match.phase, PHASE.PREROUND);
   const privEnds = priv.match.phaseEndsAt;
   loaded(w, host);
   w.pumpFor(2 * TICK_MS);
-  assert.equal(priv.match.phaseEndsAt, privEnds);
+  assert.equal(priv.match.phaseEndsAt, privEnds, 'a late host does not restart a private room\'s pre-round');
 
   const a = quick(w, 'Again');
   const room = w.manager.get(a.roomCode);
   loaded(w, a);
-  w.pumpFor(PREROUND_MS + 200);
+  w.pumpFor(QUICK_PREROUND_MS + 200);
   assert.equal(room.match.phase, PHASE.LIVE);
   room.match.phaseEndsAt = room.match.time + 50;
   w.pumpFor(300);
@@ -138,39 +138,40 @@ test('a private room, and a Quick Play room\'s next match: the normal pre-round,
   loaded(w, a);
   w.pumpFor(2 * TICK_MS);
   assert.equal(room.match.phase, PHASE.PREROUND);
-  assert.ok(preroundOf(room.match) > PREROUND_MS - 3 * TICK_MS);
+  assert.ok(preroundOf(room.match) > QUICK_PREROUND_MS, 'not a fresh room: PREROUND_MS');
 });
 
-test('an opener still loading when LOAD_WAIT_MS runs out: the pre-round starts without them and restarts once from their load', () => {
+test('an opener still loading when LOAD_WAIT_MS runs out: their load restarts the pre-round at QUICK_PREROUND_MS from then (shorter)', () => {
   const w = world();
   const a = quick(w, 'Slow');
   const room = w.manager.get(a.roomCode);
   w.pumpFor(LOAD_WAIT_MS + 100);
   assert.equal(room.match.phase, PHASE.PREROUND);
-  const first = room.match.phaseEndsAt;
-  w.pumpFor(3000);
+  assert.ok(preroundOf(room.match) > PREROUND_MS - 200, 'begun without them: the full one');
+  w.pumpFor(300);
   loaded(w, a);
   const loadedAt = w.clock.t;
   w.pumpFor(2 * TICK_MS);
-  assert.ok(room.match.phaseEndsAt > first, 'restarted');
-  assert.ok(room.match.phaseEndsAt >= loadedAt + PREROUND_MS - TICK_MS && room.match.phaseEndsAt <= loadedAt + PREROUND_MS + TICK_MS, `ends ${room.match.phaseEndsAt - loadedAt} ms after the load`);
-  w.pumpFor(PREROUND_MS - 300);
-  assert.equal(room.match.phase, PHASE.PREROUND);
-  w.pumpFor(400);
+  assert.ok(Math.abs(room.match.phaseEndsAt - (loadedAt + QUICK_PREROUND_MS)) <= TICK_MS, `ends ${room.match.phaseEndsAt - loadedAt} ms after the load`);
+  w.pumpFor(QUICK_PREROUND_MS + 100);
   assert.equal(room.match.phase, PHASE.LIVE);
 });
 
-test('the cap: an opener who loads as the deadline\'s pre-round ends holds the room LOAD_WAIT_MS + 2 x PREROUND_MS at most; one who loads later joins live', () => {
+test('an opener who loads as that pre-round runs out still gets the whole QUICK_PREROUND_MS (firstrun-1: 1.2-1.5 s); the room is held LOAD_WAIT_MS + PREROUND_MS + QUICK_PREROUND_MS at most', () => {
   const w = world();
   const a = quick(w, 'Slowest');
   const room = w.manager.get(a.roomCode);
   const start = room.match.startTime;
-  w.pumpFor(LOAD_WAIT_MS + PREROUND_MS - 100);
+  w.pumpFor(LOAD_WAIT_MS + PREROUND_MS - 500);
   assert.equal(room.match.phase, PHASE.PREROUND);
   loaded(w, a);
+  const loadedAt = w.clock.t;
   w.pumpFor(2 * TICK_MS);
-  assert.ok(room.match.phaseEndsAt - start <= LOAD_WAIT_MS + 2 * PREROUND_MS, `held ${room.match.phaseEndsAt - start} ms`);
-  w.pumpFor(PREROUND_MS + 100);
+  assert.ok(room.match.phaseEndsAt >= loadedAt + QUICK_PREROUND_MS - TICK_MS, `the whole short pre-round: ${room.match.phaseEndsAt - loadedAt} ms`);
+  assert.ok(room.match.phaseEndsAt - start <= LOAD_WAIT_MS + PREROUND_MS + QUICK_PREROUND_MS, `held ${room.match.phaseEndsAt - start} ms`);
+  w.pumpFor(QUICK_PREROUND_MS - 300);
+  assert.equal(room.match.phase, PHASE.PREROUND);
+  w.pumpFor(400);
   assert.equal(room.match.phase, PHASE.LIVE);
 
   const w2 = world();
@@ -180,10 +181,10 @@ test('the cap: an opener who loads as the deadline\'s pre-round ends holds the r
   assert.equal(room2.match.phase, PHASE.LIVE);
   loaded(w2, b);
   w2.pumpFor(2 * TICK_MS);
-  assert.equal(room2.match.phase, PHASE.LIVE, 'a match in progress is joined live, as before');
+  assert.equal(room2.match.phase, PHASE.LIVE, 'a match already live is joined live');
 });
 
-test('never restarted while another loaded human waits in the pre-round', () => {
+test('never restarted while another human is in the match', () => {
   const w = world();
   const a = quick(w, 'Opener');
   const b = quick(w, 'Ready');
@@ -196,5 +197,5 @@ test('never restarted while another loaded human waits in the pre-round', () => 
   w.pumpFor(2000);
   loaded(w, a);
   w.pumpFor(2 * TICK_MS);
-  assert.equal(room.match.phaseEndsAt, ends, 'the loaded player is not kept waiting for the late one');
+  assert.equal(room.match.phaseEndsAt, ends, 'the loaded player is not kept waiting, nor cut short, for the late one');
 });

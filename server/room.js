@@ -498,7 +498,7 @@ export class Room {
         bots: this.manager.bots,
         matchmade: this.quickPlay && this.settings.isPublic,
         guided,
-        // A room Quick Play just opened: a late opener restarts its first pre-round (matchFlow.preroundOnLoad).
+        // A room Quick Play just opened: its first match may have the short pre-round.
         quickStart: this.quickPlay && this.matchesPlayed === 0,
       });
     } catch (err) {
