@@ -167,6 +167,16 @@ export function createPostmatchScreen(ctx, shell) {
 
   // One data-nav="v" walk: the XP bar, the buttons, then a guest's sign-in line. PLAY AGAIN first.
   const el = h('div.sh-screen.sh-post', { data: { phase: 'enter', nav: 'v' } }, [plate, col, reportSlot, breakdown]);
+  // In a compact window the report flows under the column, whose optional lines move it: the art's heads
+  // stand in the band between the last button and the report (postmatch.css), measured again whenever the
+  // column changes size, never every frame (review of polish 5).
+  const band = () => {
+    const top = el.getBoundingClientRect().top - el.scrollTop;
+    const b = leave.getBoundingClientRect().bottom - top;
+    el.style.setProperty('--sh-post-band-top', `${Math.round(b)}px`);
+    el.style.setProperty('--sh-post-band', `${Math.max(0, Math.round(reportSlot.getBoundingClientRect().top - top - b))}px`);
+  };
+  if (typeof ResizeObserver === 'function') new ResizeObserver(band).observe(col);
   // Below 1000 px wide the screen is one scrolling column: the focused line stays in view.
   keepInView(el);
 

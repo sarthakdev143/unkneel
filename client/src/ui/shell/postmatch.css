@@ -67,14 +67,15 @@
   }
 }
 /* Beside the column the plate stands below the Match report (polish 5: the report covered the kneeling
-   soldier's head), and in a compact window (buttons beside the result) below the buttons. The picture
-   keeps its proportions and drops, so its heads (--sh-post-head of its height: the highest night-vision
-   mount, less the drift's rise) stand on --sh-post-line, below every tab of the report (the tallest ends
-   by 468 u); its top edge fades into the ground. */
+   soldier's head), and in a compact window (buttons beside the result) between the buttons and the report.
+   The picture keeps its proportions and drops, so its heads (--sh-post-head of its height: the highest
+   night-vision mount, less the drift's rise) stand on --sh-post-line, below the report as it usually stands
+   (SUMMARY ends at 468 u); its top edge fades into the ground. */
 @media (min-width: 1000px) and (min-height: 541px), (orientation: landscape) and (max-height: 540px) {
   .sh-post {
     --sh-post-line: calc(498 * var(--u));
     --sh-post-head: 0.26;
+    --sh-post-h: max(106vh, 59.15vw);
   }
   .sh-post[data-outcome='defeat'] {
     --sh-post-head: 0.1;
@@ -82,8 +83,9 @@
   .sh-post__plateimg,
   .sh-post[data-outcome='defeat'] .sh-post__plateimg {
     inset: auto -3%;
-    top: calc(var(--sh-post-line) - var(--sh-post-head) * max(106vh, 59.15vw));
-    height: max(106vh, 59.15vw);
+    top: calc(var(--sh-post-line) - var(--sh-post-head) * var(--sh-post-h));
+    height: var(--sh-post-h);
+    background-size: auto 100%;
     background-position-y: 0;
   }
   .sh-post__plateimg::after {
@@ -102,10 +104,38 @@
     --sh-post-line: calc(450 * var(--u));
   }
 }
-/* Compact (CrazyGames' 907 x 510): the heads between the buttons and the report under them. */
+/* Compact (CrazyGames' 907 x 510): the report flows under the column, whose optional lines (the unlock,
+   the XP bar itself) move it (review of polish 5), so the screen measures the band between the last
+   button and the report (--sh-post-band-top, --sh-post-band: screenPostmatch.js) and the picture is only
+   as tall as lets its heads (--sh-post-span of its height) fit in it, never taller than covering the
+   window; the box is the picture, over the buttons' column, its edges fading into the ground. */
 @media (orientation: landscape) and (max-height: 540px) {
   .sh-post {
-    --sh-post-line: calc(200 * var(--u));
+    --sh-post-line: calc(var(--sh-post-band-top, 192px) + 4px);
+    --sh-post-span: 0.12;
+    --sh-post-x: 0.73;
+    --sh-post-h: min(max(106vh, 59.15vw), calc((var(--sh-post-band, 107px) - 8px) / var(--sh-post-span)));
+  }
+  .sh-post[data-outcome='defeat'] {
+    --sh-post-span: 0.22;
+    --sh-post-x: 0.66;
+  }
+  .sh-post__plateimg,
+  .sh-post[data-outcome='defeat'] .sh-post__plateimg {
+    right: auto;
+    left: calc(75% - var(--sh-post-x) * 1.7917 * var(--sh-post-h));
+    width: calc(1.7917 * var(--sh-post-h));
+    background-position-x: 0;
+  }
+  .sh-post__plateimg::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, #0b0c0d, rgba(11, 12, 13, 0) 15%, rgba(11, 12, 13, 0) 85%, #0b0c0d);
+  }
+  .sh-post__plateimg::after {
+    height: 100%;
+    background: linear-gradient(#0b0c0d, rgba(11, 12, 13, 0) 12%, rgba(11, 12, 13, 0) 88%, #0b0c0d);
   }
 }
 /* A draw: the victory plate, greyed and dimmed (held still: nothing animates under the filter). */

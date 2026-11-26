@@ -120,9 +120,14 @@ test('Debrief: beside the column the art stands below the Match report, and in a
   // The report's tallest tab ends here, in u below the top: SUMMARY (112 + 356), a 6 v 6 SCOREBOARD 466;
   // under 700 px of height everything stands 48 u higher.
   const REPORT_BOTTOM = 468;
+  // The chin (the lowest point of a head) as a share of the picture's height.
+  const ART_CHIN = { defeat: 0.32, victory: 0.37 };
   // In a compact window (on its side, 540 px tall or less: CrazyGames' 907 x 510, 821 x 462) the buttons
-  // stand beside the result and end by 192 u; the report starts under them at 299 u.
-  const [BUTTONS_BOTTOM, COMPACT_REPORT_TOP] = [192, 299];
+  // stand beside the result and end at 192 u, and the report flows under the column, whose optional lines
+  // move it (review of polish 5): its top at 299 u with the unlock line, 271 u without, 224 u with no XP
+  // bar at all (measured). The screen measures that band (screenPostmatch.js) and the art fits its heads in.
+  const BUTTONS_BOTTOM = 192;
+  const BANDS = [299, 271, 224].map((top) => top - BUTTONS_BOTTOM);
   const media = /@media \(min-width: 1000px\) and \(min-height: 541px\), \(orientation: landscape\) and \(max-height: 540px\) \{([\s\S]*?)\n\}/.exec(strip(css))?.[1] || '';
   assert.ok(media, 'a rule for the two-column Debrief and the compact one');
   const compactMedia = /@media \(orientation: landscape\) and \(max-height: 540px\) \{([\s\S]*?)\n\}/.exec(strip(css))?.[1] || '';
@@ -132,8 +137,10 @@ test('Debrief: beside the column the art stands below the Match report, and in a
   const shortLine = unit(rule(shortMedia, '.sh-post'), '--sh-post-line');
   const head = { victory: Number(/--sh-post-head:\s*([\d.]+)/.exec(rule(media, '.sh-post'))?.[1]), defeat: Number(/--sh-post-head:\s*([\d.]+)/.exec(rule(media, ".sh-post[data-outcome='defeat']"))?.[1]) };
   const img = rule(media, '.sh-post__plateimg');
-  assert.match(img, /top:\s*calc\(var\(--sh-post-line\) - var\(--sh-post-head\) \* max\(106vh, 59\.15vw\)\)/, 'the picture drops so its heads stand on the line');
-  assert.match(img, /height:\s*max\(106vh, 59\.15vw\)/, 'its own height: the picture at its proportions, never squeezed');
+  assert.match(rule(media, '.sh-post'), /--sh-post-h:\s*max\(106vh, 59\.15vw\)/, 'beside the column the picture covers the window');
+  assert.match(img, /top:\s*calc\(var\(--sh-post-line\) - var\(--sh-post-head\) \* var\(--sh-post-h\)\)/, 'the picture drops so its heads stand on the line');
+  assert.match(img, /height:\s*var\(--sh-post-h\)/, 'its own height');
+  assert.match(img, /background-size:\s*auto 100%/, 'at its proportions, never squeezed');
   assert.match(img, /background-position-y:\s*0\b/, "its top at the box's top, whatever the window's shape");
   assert.match(css, /\.sh-post__plateimg::after\s*\{[^}]*linear-gradient\(#0b0c0d, rgba\(11, 12, 13, 0\)\)/, 'its top edge fades into the ground');
   // The drift (sh-post-drift) at its far end: scale 1.07 about the centre, then up 0.4 % of the height.
@@ -154,23 +161,39 @@ test('Debrief: beside the column the art stands below the Match report, and in a
       assert.ok(y <= h - 0.12 * h, `${w}x${h} ${outcome}: the heads stand well inside the window (${y.toFixed(0)} of ${h})`);
     }
   }
-  // Compact: the heads between the buttons and the report, each helmet showing above the report.
-  const compactLine = unit(rule(compactMedia, '.sh-post'), '--sh-post-line');
-  assert.ok(compactLine > 0);
+  // Compact: the heads between the buttons and the report, whatever the band: the picture is only as tall
+  // as the band lets its heads be (never taller than covering the window), centred on the buttons' column.
+  const cpost = rule(compactMedia, '.sh-post');
+  assert.match(cpost, /--sh-post-line:\s*calc\(var\(--sh-post-band-top, 192px\) \+ 4px\)/);
+  assert.match(cpost, /--sh-post-h:\s*min\(max\(106vh, 59\.15vw\), calc\(\(var\(--sh-post-band, 107px\) - 8px\) \/ var\(--sh-post-span\)\)\)/);
+  const span = { victory: Number(/--sh-post-span:\s*([\d.]+)/.exec(cpost)?.[1]), defeat: Number(/--sh-post-span:\s*([\d.]+)/.exec(rule(compactMedia, ".sh-post[data-outcome='defeat']"))?.[1]) };
+  assert.ok(span.victory > 0 && span.defeat > 0, JSON.stringify(span));
+  const cimg = rule(compactMedia, '.sh-post__plateimg');
+  assert.match(cimg, /width:\s*calc\(1\.7917 \* var\(--sh-post-h\)\)/, 'the box is the picture, so its edges fade');
+  assert.match(cimg, /left:\s*calc\(75% - var\(--sh-post-x\) \* 1\.7917 \* var\(--sh-post-h\)\)/, "the heads over the buttons' column");
+  assert.match(rule(compactMedia, '.sh-post__plateimg::before'), /linear-gradient\(90deg, #0b0c0d/, 'its sides fade into the ground');
+  assert.match(rule(compactMedia, '.sh-post__plateimg::after'), /rgba\(11, 12, 13, 0\) 88%, #0b0c0d\)/, 'and its foot');
   for (const [w, h] of [[907, 510], [821, 462]]) {
     const u = uiScale(w, h);
-    const H = Math.max(1.06 * h, 0.5915 * w);
-    for (const outcome of ['defeat', 'victory']) {
-      const top = compactLine * u - head[outcome] * H;
-      const y = top + ART_HEAD[outcome] * H;
-      const c = top + H / 2;
-      const highest = c + (y - c) * s - up * H * s;
-      const lowest = c + (y - c) * 1.03;
-      assert.ok(highest >= BUTTONS_BOTTOM * u, `${w}x${h} ${outcome}: the highest head ${highest.toFixed(0)} px is under the buttons' ${BUTTONS_BOTTOM}`);
-      assert.ok(lowest + 40 <= COMPACT_REPORT_TOP * u, `${w}x${h} ${outcome}: the helmet (${lowest.toFixed(0)} px) shows above the report (${COMPACT_REPORT_TOP})`);
-      assert.ok(top + H >= h, `${w}x${h} ${outcome}: the picture reaches the bottom of the window`);
+    for (const band of BANDS) {
+      for (const outcome of ['defeat', 'victory']) {
+        const H = Math.min(Math.max(1.06 * h, 0.5915 * w), (band - 8) / span[outcome]);
+        const top = BUTTONS_BOTTOM * u + 4 - head[outcome] * H;
+        const c = top + H / 2;
+        const at = (f, k) => c + (top + f * H - c) * k;
+        const highest = at(ART_HEAD[outcome], s) - up * H * s;
+        const lowest = Math.max(at(ART_CHIN[outcome], 1.03), at(ART_CHIN[outcome], s));
+        assert.ok(highest >= BUTTONS_BOTTOM * u, `${w}x${h} band ${band} ${outcome}: the highest head ${highest.toFixed(0)} px is under the buttons' ${BUTTONS_BOTTOM}`);
+        assert.ok(lowest <= (BUTTONS_BOTTOM + band) * u, `${w}x${h} band ${band} ${outcome}: the lowest chin ${lowest.toFixed(0)} px is above the report's ${BUTTONS_BOTTOM + band}`);
+      }
     }
   }
+  // The screen measures the band: from the last button's foot to the report's top, again whenever the
+  // column changes size (a line coming or going, the window), never every frame.
+  const js = read('client/src/ui/shell/screenPostmatch.js');
+  assert.match(js, /new ResizeObserver\(\w+\)\.observe\(col\)/);
+  assert.match(js, /setProperty\('--sh-post-band-top'/);
+  assert.match(js, /setProperty\('--sh-post-band'/);
   // An upright phone keeps the plate as it was.
   assert.match(strip(css), /\.sh-post__plateimg \{\s*position: absolute;\s*inset: -3%;/);
 });
