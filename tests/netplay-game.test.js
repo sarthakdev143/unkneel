@@ -172,6 +172,29 @@ test('CrazyGames\' launch Quick Play, sent by the boot before the session existe
   assert.equal(other.getRoomRequestCount(), 0);
 });
 
+test('CrazyGames: a roster drained before the filter came in (a returning launch room is joined at Home\'s first frame, 7.1) is filtered once it comes (the platform\'s settings are said as the chunk installs)', () => {
+  const server = createMiniServer({ world, mapDef });
+  server.addPlayer(1, { human: true, name: 'Tester', team: TEAM.ALPHA });
+  server.addPlayer(2, { name: 'DarnRook', team: TEAM.BRAVO });
+  const link = createLink({ server, playerId: 1 });
+  const h = createFakeCtx({ net: link.net });
+  const listeners = new Set();
+  // Before the chunk: the adapter's own pass-through, as portal.js has it.
+  const portal = { name: 'crazygames', filterText: (text) => text, chatEnabled: () => false, onSettingsChange: (fn) => (listeners.add(fn), () => listeners.delete(fn)) };
+  h.ctx.portal = portal;
+  const game = createGame();
+  h.ctx.game = game;
+  game.init(h.ctx);
+  link.push(server.roomState(1, 'lobby'));
+  h.frame(TICK_MS / 1000);
+  assert.equal(game.getPlayerName(2), 'DarnRook', 'drained before the filter was in');
+  portal.filterText = (text) => String(text).replace(/darn/gi, '****');
+  for (const fn of [...listeners]) fn({ chat: true, muteAudio: false });
+  assert.equal(game.getPlayerName(2), '****Rook', 'filtered as the chunk comes in');
+  game.dispose();
+  assert.equal(listeners.size, 0, 'unsubscribed with the game');
+});
+
 test('intents: UI events become protocol messages; the loadout is saved and announced', () => {
   const s = lobby();
   const emit = (name, payload) => s.h.events.emit(name, payload);

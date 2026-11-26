@@ -3852,7 +3852,8 @@ its backdrop builds.
    after taken in turns (`tools/portal-qa.mjs --timing --accounts [--returning --map <id>]`): a returning
    player on Sandhaven 17.0 / 17.3 / 17.2 s → 14.5 / 14.6 / 14.5 s; on Railyard 15.0 / 14.8 s → 12.7 / 12.8 s
    (and 12.8 / 12.2 / 12.7 s more); a first visit (Drydock, guided) 13.1 / 13.4 / 13.1 s → 13.4 / 13.1 / 13.5 s, the same
-   path (the runs' own spread). The returning player's Quick Play now reaches the server about 7 s sooner:
+   path (the runs' own spread). Of seven returning Sandhaven runs after, six took 14.2–14.6 s and one 18.4 s (a slow
+   boot and a 6 s warm-up, not reproduced). A returning player's Quick Play now reaches the server about 7 s sooner:
    its `matchStart` to `loaded` was 8.2–10.5 s on this laptop against the server's `LOAD_WAIT_MS` (10 s, 6.3).
    Past it the room's pre-round begins without its opener, whose load then restarts it at
    `QUICK_PREROUND_MS` (the time to gameplay unchanged); a load more than `LOAD_WAIT_MS + PREROUND_MS`
@@ -6683,6 +6684,9 @@ on a CrazyGames page only and calls `ctx.portal.install(mod, ctx)`, so no other 
   while `disableChat` is set: `S2C.CHAT` player lines are dropped (system lines stay),
   `UI_CHAT_SEND` sends nothing, the HUD chat field never opens and the lobby's chat section is hidden
   (`onSettingsChange`). Otherwise chat in and out, and every callsign in `roomState`, pass `filterText`.
+  A roster drained before the chunk is in (a returning browser's launch room is joined at Home's first frame,
+  7.1 step 4, and the chunk can come a few hundred ms later) is filtered as it comes: the session refilters
+  the room's callsigns on `onSettingsChange`, which the chunk says as it installs.
 - **Off the platform.** No Google sign-in and no donation link (`account.js` blanks `google` and
   `support`: every sign-in surface reads them), no Profile Invite page, and the lobby's invite never
   falls back to this site's address (without the SDK's link it names the room code). The address bar is

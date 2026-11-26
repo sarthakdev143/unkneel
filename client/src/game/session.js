@@ -311,6 +311,12 @@ export function createSession(g) {
       sentRequests++;
       requestsThisPage++;
     }
+    // Its room can be drained before CrazyGames' chunk (the filter) is in: the platform's settings are said as
+    // it installs, and the roster is filtered then (filtering twice changes nothing).
+    const settingsOff = ctx.portal?.onSettingsChange?.(() => {
+      for (const p of g.room?.players || []) if (p) p.name = portalText(p.name);
+    });
+    if (settingsOff) offs.push(settingsOff);
     on(EV.UI_CREATE_ROOM, (p) => {
       saveName(p.name);
       request(C2S.CREATE_ROOM, { name: p.name, loadout: g.getLoadout(), settings: p.settings || {} });

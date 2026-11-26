@@ -376,7 +376,7 @@ const timelineLine = (tl) => tl.map((e) => `${e.t} ${e.name}${e.detail ? `:${e.d
  * quiet. On CrazyGames the game goes into a match by itself (--press-play for a build that did not).
  */
 /** --join: a human on a WebSocket Quick Plays into a public match and loads; resolves once it is live. */
-async function hostLiveMatch() {
+async function hostLiveMatch(guest = null) {
   const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws`);
   let code = null;
   ws.on('message', (data) => {
@@ -387,7 +387,8 @@ async function hostLiveMatch() {
   });
   await new Promise((done, fail) => {
     ws.once('open', () => {
-      ws.send(encode(C2S.HELLO, { v: PROTOCOL_VERSION, build: BUILD_ID }));
+      // A returning host (--returning): its Quick Play is an ordinary public match, which takes others.
+      ws.send(encode(C2S.HELLO, guest ? { v: PROTOCOL_VERSION, build: BUILD_ID, guest } : { v: PROTOCOL_VERSION, build: BUILD_ID }));
       done();
     });
     ws.once('error', fail);
@@ -412,7 +413,7 @@ async function timingRuns(count) {
     if (arg('map')) rooms._mapTurn = Math.max(0, selectableMaps().findIndex((m) => m.id === arg('map')));
     // --join: a host already plays a public match that is live (a human on a WebSocket, its bots), so this
     // player's Quick Play joins it in progress: loading goes straight to live (no pre-round).
-    const host = flag('join') ? await hostLiveMatch() : null;
+    const host = flag('join') ? await hostLiveMatch(RETURNING ? await qa.returningGuest() : null) : null;
     const guest = RETURNING ? await qa.returningGuest() : null;
     // --load-wait <ms>: the server waits this long (not LOAD_WAIT_MS) for the browser's load before its room's
     // pre-round begins without it: to see a load that ends inside the pre-round, or after it (a live join).
@@ -457,7 +458,18 @@ async function timingRuns(count) {
     const wall = Date.now() - t0;
     // The app's timeline and the socket's, in one order.
     const tl = await P.frame.evaluate(() => [...window.__cg.timeline, ...(window.__wire || [])].sort((a, b) => a.t - b.t));
-    const start = (await calls(P.frame)).find((c) => c.method === 'gameplayStart');
+    const sdkLog = await calls(P.frame);
+    const start = sdkLog.find((c) => c.method === 'gameplayStart');
+    // The SDK's calls as the full run checks them, and the room reported (load-3: a returning browser's room
+    // is joined at Home's first frame, perhaps before the CrazyGames chunk is in; its report waits for it).
+    checkLog(`timing ${i + 1}`, sdkLog);
+    const roomCode = await P.frame.evaluate(() => window.__bl.ctx.game.getRoom()?.code || null);
+    check(`timing ${i + 1}: CrazyGames was told of the room`, !!roomCode && sdkLog.some((c) => c.method === 'updateRoom' && !c.dropped && c.args?.roomId === roomCode), roomCode);
+    // When the chunk came in (its settings listener) against the first room joined: a roster drained before it
+    // was not filtered (the next roomState is).
+    const chunkAt = sdkLog.find((c) => c.method === 'addSettingsChangeListener')?.t ?? null;
+    const firstJoin = (await P.frame.evaluate(() => window.__cg.timeline.find((e) => e.name === 'room:joined')?.t)) ?? null;
+    console.log(`  CrazyGames chunk in at ${chunkAt} ms, the first room joined at ${firstJoin} ms`);
     const quality = await P.frame.evaluate(() => window.__bl.ctx.engine?.getQuality?.()?.preset || null);
     // The match it timed: its map, guided or not, and whether the room was fresh (a pre-round shown).
     const code = await P.frame.evaluate(() => window.__bl.ctx.game.getRoom()?.code || null);
