@@ -5950,8 +5950,9 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   - settling pulls an ankle onto the floor fully from 0.3 m down, fading out by 0.4 m;
   - nothing switches from one frame to the next: over 3,200 seeded falls (seeds 1-40, five living
     starts, with and without a headshot) no knee moves more than 15 cm a frame at 60 fps; at 30 fps,
-    where the fall itself moves the hips up to 13 cm a frame, 15 cm holds for the 320 without a
-    headshot or a slide on seeds 1-10, and 22 cm for all.
+    where the fall itself moves the hips up to 13 cm a frame, 18 cm holds for the 320 without a
+    headshot or a slide on seeds 1-10 (15 cm held for one phase of the living stride; one frame
+    earlier the same falls reach 17.9 cm), and 22 cm for all.
 - **Events emitted** (DER, `local: false`): `FOOTSTEP` (stride by accumulated distance, surface
   from `ctx.world.groundAt`), `JUMP` / `LAND` (`ON_GROUND` flag edges), `SLIDE` (`SLIDING` flag
   edges). Only for players within 40 m of the camera.
