@@ -51,6 +51,8 @@ export const CARRY_SLACK = 0.1;
  * down with, each from a pose of its own.
  */
 export const SETTLE_RATE = 14;
+/** The furthest the hips turn toward the travel (radians): a strafe takes all of it. */
+export const HIP_YAW_MAX = 0.85;
 /** Ball of the foot to the ankle, in the foot's frame (module constants: never boxed when passed on). */
 const ANKLE_UP = FOOT.ankle;
 const BALL_AHEAD = FOOT.ball;
@@ -250,7 +252,7 @@ export class Locomotion {
     const gz = this.back ? -this.tz : this.tz;
     const gaitTarget = Math.atan2(-gx, -gz) * moveW * (1 - S.slide);
     this.gaitYaw = lerp(gaitTarget, this.gaitYaw, decay(12, dt));
-    this.hipYaw = lerp(Math.max(-0.85, Math.min(0.85, this.gaitYaw * 0.55)), this.hipYaw, decay(10, dt));
+    this.hipYaw = lerp(Math.max(-HIP_YAW_MAX, Math.min(HIP_YAW_MAX, this.gaitYaw * 0.55)), this.hipYaw, decay(10, dt));
     // RISE: downed (S.down) is the kneel whatever is left of the speed, and it comes down quicker.
     const kneelTarget = Math.max(S.crouch * (1 - smooth((speed - 0.25) / 0.5)), S.down) * (grounded ? 1 : 0);
     this.kneel = lerp(kneelTarget, this.kneel, decay(S.down > 0.5 ? 14 : 9, dt));

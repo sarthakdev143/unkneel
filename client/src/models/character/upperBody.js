@@ -22,7 +22,7 @@ import * as THREE from 'three';
 import { B, LEN, ANCHORS } from './rig.js';
 import { solveLimb, ANG, quatYXZ, BLEND, slerpBy, lerpBy, lerp, decay } from './pose.js';
 import { holdOf, HOLD, knifeQuat } from './holdPoses.js';
-import { LEAN_HIP_SHIFT } from './locomotion.js';
+import { LEAN_HIP_SHIFT, HIP_YAW_MAX } from './locomotion.js';
 import { MOVE } from '../../../../shared/constants.js';
 import { leanAmount, leanRoll } from '../../../../shared/pose.js';
 
@@ -208,7 +208,10 @@ export class UpperBody {
   /** Spine: half of the view pitch, the chest squared (or bladed) to the aim over whatever the hips do. */
   spine(S, pose, loco, g) {
     const sprintW = this.sprintW;
-    const blade = this.hold.blade * (1 - sprintW) * (1 - this.lowerW * 0.5) * (1 - S.slide * 0.5);
+    // The blade turns the right shoulder back; with the hips turned left (a strafe left) the spine already
+    // counter-turns that way, and both together wrung it past 80 degrees: the blade gives way as the hips turn.
+    const hipsLeft = loco.hipYaw > 0 ? (loco.hipYaw < HIP_YAW_MAX ? loco.hipYaw / HIP_YAW_MAX : 1) : 0;
+    const blade = this.hold.blade * (1 - sprintW) * (1 - this.lowerW * 0.5) * (1 - S.slide * 0.5) * (1 - hipsLeft);
     const breath = Math.sin(S.time * 1.7) * 0.012 * (1 - this.run * 0.5);
     // Sprinting drives the shoulders against the hips; otherwise the chest stays square to the aim.
     const counter = lerp(0.95, 0.35, sprintW);

@@ -8,6 +8,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { PFLAG, MOVE, TEAM } from '../shared/constants.js';
+import { WEAPONS } from '../shared/weapons.js';
 import { createSoldier } from '../client/src/models/character/soldier.js';
 import { createKitMaterials } from '../client/src/models/character/kitMaterial.js';
 import { createWeaponRack } from '../client/src/models/character/weaponRack.js';
@@ -24,6 +25,10 @@ const LEGS = [B.THIGH_L, B.SHIN_L, B.FOOT_L, B.THIGH_R, B.SHIN_R, B.FOOT_R];
 const W = MOVE.WALK_SPEED;
 const SIDE = W * MOVE.STRAFE_MULT;
 const BACK = W * MOVE.BACK_MULT;
+
+/** A weapon of each long-gun hold (the blade of holdPoses.js). */
+const byHold = (hold) => Object.keys(WEAPONS).find((id) => WEAPONS[id].holdPose === hold);
+const LONG_GUNS = ['rifle', 'smg', 'shotgun', 'sniper', 'lmg'].map(byHold);
 
 
 /**
@@ -126,6 +131,11 @@ function solePoint(P, bone, z, view, out) {
   const s = Math.sin(view.yaw);
   return out.set(_v.x * c + _v.z * s + view.x, _v.y, -_v.x * s + _v.z * c + view.z);
 }
+const heading = (q) => {
+  _v.set(0, 0, -1).applyQuaternion(q);
+  return Math.atan2(-_v.x, -_v.z);
+};
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const angleStep = (a, b) => 2 * Math.acos(Math.min(1, Math.abs(a.dot(b)))) * RAD;
 
 /**
@@ -251,6 +261,46 @@ test('the gait follows the view: the velocity it reads settles within 60 ms of a
   const speed = s.animator.state.speed;
   assert.ok(speed < 0.6, `${speed.toFixed(2)} m/s read 67 ms after the view stopped`);
   s.dispose();
+});
+
+/** The chest's yaw against the hips' (degrees), at its worst over `seconds` of a steady run after `settle`. */
+function worstTwist(weaponId, f, r, speed, flags = 0, settle = 1, seconds = 2) {
+  const R = remote(weaponId);
+  let worst = 0;
+  play(R, [[settle, f, r, speed, flags], [seconds, f, r, speed, flags]], 1, seconds, () => {
+    const P = drawnPose(R.soldier.animator.pose);
+    worst = Math.max(worst, Math.abs(wrap(heading(P.mq[B.SPINE3]) - heading(P.mq[B.PELVIS]))) * RAD);
+  });
+  R.soldier.dispose();
+  return worst;
+}
+
+test('strafing left with a long gun, the spine twists no more than 60 degrees: the blade gives way to the hips (every long-gun hold, walking and aiming)', () => {
+  for (const id of LONG_GUNS) {
+    for (const [name, f, r, speed, flags] of [
+      ['strafe left', 0, -1, SIDE, 0],
+      ['strafe left aiming', 0, -1, SIDE * 0.8, PFLAG.ADS],
+      ['forward left', 1, -1, W, 0],
+      ['back right', -1, 1, BACK, 0],
+      ['crouched strafe left', 0, -1, MOVE.CROUCH_SPEED * 0.92, PFLAG.CROUCHED],
+    ]) {
+      const twist = worstTwist(id, f, r, speed, flags);
+      assert.ok(twist <= 60, `${id} (${WEAPONS[id].holdPose}) ${name}: the spine twists ${twist.toFixed(0)} degrees`);
+    }
+  }
+});
+
+test('the blade still squares the shoulders standing and strafing right (only the hips turning left take it)', () => {
+  // Strafing right the hips turn right and the blade turns the chest back toward the aim: unchanged.
+  const R = remote('kr7');
+  let chest = 0;
+  play(R, [[2, 0, 0, 0], [0.5, 0, 0, 0]], 1, 0.5, () => {
+    const P = drawnPose(R.soldier.animator.pose);
+    chest = wrap(heading(P.mq[B.SPINE3]) - heading(P.mq[B.PELVIS])) * RAD;
+  });
+  R.soldier.dispose();
+  // Standing, a rifle's blade (-0.44 rad) turns the right shoulder back: about -25 degrees against the hips.
+  assert.ok(chest < -18, `standing with a rifle, the chest is at ${chest.toFixed(0)} degrees to the hips`);
 });
 
 /** The worst per-frame step of `bones` (local rotation, degrees) and the fastest of their joints (m/s, soldier frame) in a window. */
