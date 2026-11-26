@@ -37,7 +37,7 @@
   inset: 0;
   overflow: hidden;
   background: #0b0c0d;
-  transition: opacity 250ms var(--bl-ease);
+  transition: opacity 250ms linear;
 }
 .sh-post.is-entering .sh-post__plate {
   opacity: 0;

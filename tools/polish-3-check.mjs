@@ -6,11 +6,11 @@
 // Shots (each motion frozen mid-way through the page's own Web Animations, so the picture is the motion's
 // middle, not its end): Home's tile pressed, the loading screen fading in over the flyover, the drop
 // confirm round the aim point, your own kill's hairline in the feed, the bleed ring blinking in the last
-// 3 s, the respawn veil lifting, the Debrief's ground fading in. Then one silent clip (recordVideo at
-// 1280 x 720, cut to its beats with ffmpeg, at most 15 s): a tile press, PLAY to the loading screen's fade,
+// 3 s, the respawn veil lifting, the Debrief's ground fading in. Then one silent clip (the page's frames
+// at 1280 x 720 through a CDP screencast, cut to its beats with ffmpeg, at most 15 s): a tile press, PLAY to the loading screen's fade,
 // an enemy dropped with the confirm, your kill's row in the feed.
 import { chromium } from 'playwright-core';
-import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
@@ -18,7 +18,8 @@ import { startServer } from '../server/index.js';
 import { applyDamage } from '../server/combat.js';
 import { dropPlayer } from '../server/downs.js';
 import { IDLE_BRAIN } from '../server/botApi.js';
-import { PHASE, ZONE, RISE } from '../shared/constants.js';
+import { PHASE, ZONE } from '../shared/constants.js';
+import { C2S } from '../shared/protocol.js';
 
 const arg = (name, fallback) => {
   const at = process.argv.indexOf(`--${name}`);
@@ -40,6 +41,30 @@ const browser = await chromium.launch({
   headless: true,
   args: ['--headless=new', '--use-angle=d3d11', '--enable-gpu', '--mute-audio', `--window-size=${VIEW.width},${VIEW.height}`, '--disable-renderer-backgrounding', '--disable-background-timer-throttling'],
 });
+/**
+ * A real search takes a while; a local server answers at once. The room manager's Quick Play is held
+ * `searchMs` (0: at once). A leave while it is held lets it through first, as a server that had already
+ * answered: every request gets its answer (the client counts them), and the cancel leaves that room.
+ */
+let searchMs = 0;
+const held = new Map();
+const handle = server.rooms.handle.bind(server.rooms);
+server.rooms.handle = (conn, msg) => {
+  if (msg.t === C2S.QUICK_PLAY && searchMs > 0) {
+    const run = () => {
+      held.delete(conn);
+      handle(conn, msg);
+    };
+    held.set(conn, { timer: setTimeout(run, searchMs), run });
+    return true;
+  }
+  if (msg.t === C2S.LEAVE_ROOM && held.has(conn)) {
+    const h = held.get(conn);
+    clearTimeout(h.timer);
+    h.run();
+  }
+  return handle(conn, msg);
+};
 const results = [];
 const check = (name, ok, detail = '') => {
   results.push(ok);
@@ -60,8 +85,10 @@ const SEASONED = () => {
 
 /** In the page: freeze the animations of `selector` `at` ms in, the next time `event` fires (and `when(p)`). */
 function hooks() {
-  const P = (window.__p3 = { frozen: [], hits: {} });
+  const P = (window.__p3 = { frozen: [], hits: {}, sounds: [] });
   const ctx = window.__bl.ctx;
+  // Every UI sound the page asks for (the press, the search, the guide): hover aside.
+  ctx.events.on('ui:sound', (p) => p.id !== 'hover' && P.sounds.push(p.id));
   P.freeze = (selector, at) => new Promise((done) => {
     const step = (n) => {
       const el = document.querySelector(selector);
@@ -153,6 +180,21 @@ async function homeToMatch(page, beats, shots) {
   await sleep(700);
   await page.keyboard.press('Escape');
   await sleep(700);
+  if (shots) {
+    // A search cancelled with Esc: PLAY's confirm once, then the ✕'s back.
+    searchMs = 4000;
+    await page.evaluate(() => (window.__p3.sounds.length = 0));
+    await page.click('[data-id="play"]');
+    await sleep(700);
+    await page.keyboard.press('Escape');
+    await sleep(500);
+    const heard = await page.evaluate(() => window.__p3.sounds.slice());
+    check('PLAY says confirm once; Esc cancels with back', JSON.stringify(heard) === '["confirm","back"]', JSON.stringify(heard));
+    await page.waitForFunction(() => !document.querySelector('[data-id="play"]')?.disabled, null, { timeout: 10000, polling: 100 });
+    await sleep(600);
+    searchMs = 1500;
+    await page.evaluate(() => (window.__p3.sounds.length = 0));
+  }
   // PLAY: the loading screen fades in over the flyover (frozen 90 ms into its 180 for the shot).
   if (shots) await page.evaluate(() => window.__p3.arm('loading', 'app:state', '.sh-loading', 90, (p) => p.state === 'loading'));
   else await page.evaluate(() => window.__bl.ctx.events.on('app:state', (p) => p.state === 'loading' && (window.__p3.loadingAt = Date.now())));
@@ -165,6 +207,9 @@ async function homeToMatch(page, beats, shots) {
     check('mid-fade: the flyover shows through', Number(op) > 0.1 && Number(op) < 0.95, `opacity ${op}`);
     await page.screenshot({ path: join(OUT, 'p3-loading-fade.png') });
     await page.evaluate(() => window.__p3.thaw());
+    const found = await page.evaluate(() => window.__p3.sounds.slice());
+    check('a match found after a 1.5 s search: confirm, then complete', JSON.stringify(found) === '["confirm","complete"]', JSON.stringify(found));
+    searchMs = 0;
   } else {
     await page.waitForFunction(() => !!window.__p3.loadingAt, null, { timeout: 120000, polling: 50 });
     beats.loading = await page.evaluate(() => window.__p3.loadingAt);
@@ -251,12 +296,19 @@ async function shotsRun() {
 }
 
 async function clipRun() {
-  const videoDir = join(OUT, '_video');
-  rmSync(videoDir, { recursive: true, force: true });
-  const context = await browser.newContext({ viewport: VIEW, recordVideo: { dir: videoDir, size: VIEW } });
+  searchMs = 1500;
+  // The page's own frames (CDP screencast, as tools/rise-check.mjs records): Playwright's recordVideo
+  // needs its own ffmpeg build in the shared browser cache, which this machine does not have.
+  const context = await browser.newContext({ viewport: VIEW });
   await context.addInitScript(SEASONED);
   const page = await context.newPage();
-  const t0 = Date.now();
+  const cdp = await context.newCDPSession(page);
+  const pics = [];
+  cdp.on('Page.screencastFrame', (fr) => {
+    pics.push({ wall: fr.metadata.timestamp * 1000, data: fr.data });
+    cdp.send('Page.screencastFrameAck', { sessionId: fr.sessionId }).catch(() => {});
+  });
+  await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 88, everyNthFrame: 1, maxWidth: VIEW.width, maxHeight: VIEW.height });
   const beats = {};
   try {
     await homeToMatch(page, beats, false);
@@ -271,28 +323,50 @@ async function clipRun() {
     beats.kill = Date.now();
     shoot(match, human, e2, ZONE.HEAD);
     await sleep(2600);
+    await cdp.send('Page.stopScreencast').catch(() => {});
   } finally {
     await page.close();
     await context.close().catch(() => {});
   }
-  const webm = readdirSync(videoDir).find((f) => f.endsWith('.webm'));
-  const s = (t) => Math.max(0, (t - t0) / 1000);
-  // The beats: the press and its panel, PLAY to the loading screen's fade, the drop, the kill's row.
+  // The beats (wall ms): the press and its panel, PLAY to the loading screen's fade, the drop, the kill's row.
   const cuts = [
-    [s(beats.tile) - 0.4, s(beats.tile) + 1.9],
-    [s(beats.play) - 0.3, s(beats.loading) + 1.1],
-    [s(beats.drop) - 0.7, s(beats.drop) + 1.3],
-    [s(beats.kill) - 0.4, s(beats.kill) + 2.4],
+    [beats.tile - 400, beats.tile + 1900],
+    [beats.play - 300, beats.loading + 1100],
+    [beats.drop - 700, beats.drop + 1300],
+    [beats.kill - 400, beats.kill + 2400],
   ];
   const total = cuts.reduce((n, [a, b]) => n + (b - a), 0);
-  if (total > 15) cuts[1][0] = cuts[1][1] - Math.max(1.6, cuts[1][1] - cuts[1][0] - (total - 15) - 0.1);
-  const parts = cuts.map(([a, b], i) => `[0:v]trim=start=${a.toFixed(3)}:end=${b.toFixed(3)},setpts=PTS-STARTPTS[v${i}]`).join(';');
-  const filter = `${parts};${cuts.map((_, i) => `[v${i}]`).join('')}concat=n=${cuts.length}:v=1:a=0,fps=30,format=yuv420p[v]`;
+  if (total > 14800) cuts[1][0] = cuts[1][1] - Math.max(1600, cuts[1][1] - cuts[1][0] - (total - 14800));
+  const dir = join(OUT, '_frames');
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  // The loading screen's first 200 ms, frame by frame, for the eye.
+  pics.filter((p) => p.wall >= beats.loading - 20 && p.wall <= beats.loading + 1500).forEach((p, i) => writeFileSync(join(OUT, `p3-loading-fade-clip-${i}-${Math.round(p.wall - beats.loading)}ms.jpg`), Buffer.from(p.data, 'base64')));
+  let list = '';
+  let n = 0;
+  let last = '';
+  for (const [a, b] of cuts) {
+    // The frame on screen at the cut's start, then every frame inside it, each until the next.
+    const before = pics.filter((p) => p.wall <= a).at(-1);
+    const inside = pics.filter((p) => p.wall > a && p.wall < b);
+    const seq = before ? [{ ...before, wall: a }, ...inside] : inside;
+    seq.forEach((p, i) => {
+      const file = join(dir, `${String(n++).padStart(5, '0')}.jpg`);
+      writeFileSync(file, Buffer.from(p.data, 'base64'));
+      const next = i + 1 < seq.length ? seq[i + 1].wall : b;
+      list += `file '${file.replace(/\\/g, '/')}'\nduration ${Math.max(0.001, (next - p.wall) / 1000).toFixed(4)}\n`;
+      last = file;
+    });
+  }
+  list += `file '${last.replace(/\\/g, '/')}'\n`;
+  writeFileSync(join(dir, 'list.txt'), list);
   const mp4 = join(OUT, 'clip.mp4');
-  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', join(videoDir, webm), '-filter_complex', filter, '-map', '[v]', '-an', '-c:v', 'libx264', '-crf', '20', mp4]);
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', join(dir, 'list.txt'), '-vf', 'fps=30,format=yuv420p', '-an', '-c:v', 'libx264', '-crf', '20', mp4]);
+  rmSync(dir, { recursive: true, force: true });
   const dur = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', mp4], { encoding: 'utf8' }).trim());
-  check('the clip is 15 s or less', dur <= 15.05, `${dur.toFixed(2)} s, beats ${JSON.stringify(cuts.map(([a, b]) => [+a.toFixed(2), +b.toFixed(2)]))}`);
-  writeFileSync(join(OUT, 'clip-beats.json'), JSON.stringify({ beats: Object.fromEntries(Object.entries(beats).map(([k, v]) => [k, s(v)])), cuts }, null, 2));
+  const rel = (t) => +((t - beats.tile) / 1000).toFixed(2);
+  check('the clip is 15 s or less', dur <= 15.05, `${dur.toFixed(2)} s from ${pics.length} frames; cuts (s from the press) ${JSON.stringify(cuts.map(([a, b]) => [rel(a), rel(b)]))}`);
+  writeFileSync(join(OUT, 'clip-beats.json'), JSON.stringify({ beats: Object.fromEntries(Object.entries(beats).map(([k, v]) => [k, rel(v)])), cuts: cuts.map(([a, b]) => [rel(a), rel(b)]), frames: pics.length }, null, 2));
 }
 
 try {

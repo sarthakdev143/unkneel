@@ -10,7 +10,7 @@
 .sh-loading {
   overflow: hidden;
   background: #0b0c0d;
-  transition: opacity 180ms var(--bl-ease);
+  transition: opacity 180ms linear;
 }
 .sh-loading.is-entering {
   opacity: 0;
