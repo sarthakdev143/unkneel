@@ -26,7 +26,12 @@ import { createControlsPanel } from './panelControls.js';
 import { createPausePanel } from './panelPause.js';
 import { warmLayout } from './warm.js';
 import { createJoinPanel } from './panelJoin.js';
-import { createProfilePanel } from './panelProfile.js';
+// Profile is a chunk of its own (LAZY_PANELS), but not its sheets: Sign in is styled by profile.css,
+// and progress.css holds tokens and rules the whole shell uses (the card backgrounds on .sh-root, the
+// camo swatches, the Google button). Imported here, where panelProfile.js was, so the cascade keeps
+// its order.
+import './profile.css';
+import './progress.css';
 import { createSigninPanel } from './panelSignin.js';
 import { createChallengesPanel } from './panelChallenges.js';
 import { createRoomPanel } from './panelRoom.js';
@@ -45,11 +50,20 @@ const PANEL_FACTORIES = {
   controls: createControlsPanel,
   pause: createPausePanel,
   join: createJoinPanel,
-  profile: createProfilePanel,
   signin: createSigninPanel,
   challenges: createChallengesPanel,
   room: createRoomPanel,
 };
+/**
+ * Panels that are chunks of their own (CONTRACT 9.12): boot does not need them, so they are not in the
+ * first load. The shell import()s one the first time it is asked for, and while a match loads.
+ * (Exported so a test can stand in a loader that fails.)
+ */
+export const LAZY_PANELS = {
+  profile: () => import('./panelProfile.js').then((m) => m.createProfilePanel),
+};
+/** What a lazy panel that would not load says; the next press asks for it again. */
+export const PANEL_LOAD_FAILED = "Couldn't open that page. Try again.";
 /** App states in which each panel may open. */
 const PANEL_STATES = {
   loadout: ['menu', 'lobby', 'preround', 'live'],
@@ -105,6 +119,12 @@ export function createShell() {
   let blurOn = false;
   let returnFocus = null;
   let dismissedJoin = null;
+  /** A lazy panel asked for while its chunk is on its way: it opens when the chunk comes, unless something else was asked for meanwhile. */
+  let pendingPanel = null;
+  /** Lazy panel name -> its load; a failed one is forgotten, so the next ask tries again. */
+  const panelLoads = {};
+  /** Lazy panel name -> its factory, once its chunk is in. */
+  const lazyFactories = {};
   const leaving = new Map();
   const offs = [];
 
@@ -184,8 +204,58 @@ export function createShell() {
     return screens[name];
   }
   function getPanelView(name) {
-    if (!panels[name]) panels[name] = PANEL_FACTORIES[name](ctx, api);
+    if (!panels[name]) panels[name] = factoryOf(name)(ctx, api);
     return panels[name];
+  }
+
+  /** A panel's factory: always for an eager one, once its chunk is in for a lazy one (else null). */
+  const factoryOf = (name) => PANEL_FACTORIES[name] || lazyFactories[name] || null;
+
+  /** The chunk of lazy panel `name` (the same load for every ask while it is on its way). @returns {Promise<Function>} its factory */
+  function loadPanel(name) {
+    if (lazyFactories[name]) return Promise.resolve(lazyFactories[name]);
+    if (!panelLoads[name]) {
+      const load = Promise.resolve()
+        .then(LAZY_PANELS[name])
+        .then((factory) => {
+          if (typeof factory !== 'function') throw new Error(`${name}: the chunk has no panel factory`);
+          lazyFactories[name] = factory;
+          return factory;
+        });
+      panelLoads[name] = load;
+      load.catch(() => {
+        if (panelLoads[name] === load) delete panelLoads[name];
+      });
+    }
+    return panelLoads[name];
+  }
+
+  /**
+   * Lazy panel `name` was asked for before its chunk came: it opens when the chunk comes, checked
+   * again then (the state, the stack), unless another panel, a close, Esc or a state change came
+   * first. A chunk that does not come (offline, a tab open across a server rebuild) says so; the
+   * button stays live and the next press asks again.
+   */
+  function openWhenLoaded(name) {
+    pendingPanel = name;
+    loadPanel(name).then(
+      () => {
+        if (pendingPanel !== name || !ctx) return;
+        pendingPanel = null;
+        openPanel(name);
+      },
+      (err) => {
+        if (pendingPanel !== name || !ctx) return;
+        pendingPanel = null;
+        report(`panel:${name}`, err);
+        notices?.push(PANEL_LOAD_FAILED, 'error');
+      },
+    );
+  }
+
+  /** Fetch the lazy panels' chunks ahead of their first ask (a match loading); a failure is retried on the ask. */
+  function warmLazyPanels() {
+    for (const name of Object.keys(LAZY_PANELS)) loadPanel(name).catch(() => {});
   }
 
   function showScreen(name) {
@@ -235,10 +305,12 @@ export function createShell() {
 
   function openPanel(name) {
     if (name === null || name === undefined) return closeAll();
-    if (!PANEL_FACTORIES[name] || !ctx) return undefined;
+    if ((!PANEL_FACTORIES[name] && !LAZY_PANELS[name]) || !ctx) return undefined;
     if (!PANEL_STATES[name].includes(state())) return undefined;
     if (ctx.params.nohud && ctx.app.isInMatch()) return undefined;
     if (top() === name) return undefined;
+    pendingPanel = null;
+    if (!factoryOf(name)) return openWhenLoaded(name);
     let view = null;
     try {
       view = getPanelView(name);
@@ -322,6 +394,7 @@ export function createShell() {
 
   /** @param {boolean} byUser the close came from a click or key press */
   function closePanel(byUser) {
+    pendingPanel = null;
     if (byUser && resumeWithLock()) return;
     // The board closed while dead: straight back to the death card (and the held respawn), never the Pause.
     if (closeScope(top(), { inMatch: inMatch(), dead: ctx?.game?.getLocalView?.()?.alive === false }) === 'all') return closeEvery(byUser);
@@ -345,6 +418,7 @@ export function createShell() {
 
   /** @param {boolean} byUser */
   function closeEvery(byUser) {
+    pendingPanel = null;
     if (stack.length === 0) return;
     unmount(panels[top()]);
     stack.length = 0;
@@ -398,6 +472,7 @@ export function createShell() {
 
   /** Esc: close the top panel, else let the screen decide. @param {KeyboardEvent} [e] @returns {boolean} consumed */
   function onEscape(e) {
+    pendingPanel = null;
     if (stack.length > 0) {
       // Some browsers also deliver the Esc that released the pointer lock (CONTRACT 9.12).
       if (top() === 'pause' && performance.now() - pauseOpenedAt < PAUSE_ESC_GUARD_MS) return true;
@@ -464,6 +539,7 @@ export function createShell() {
       const on = (name, fn) => offs.push(ctx.events.on(name, fn));
       on(EV.RESIZE, (p) => applyScale(p.width, p.height));
       on(EV.APP_STATE, (p) => {
+        pendingPanel = null;
         // Panels belong to the screen they were opened over; only a running match keeps them.
         const stays = (p.state === 'preround' || p.state === 'live') && (p.prev === 'preround' || p.prev === 'live');
         if (stack.length > 0 && !stays) closeAll();
@@ -481,6 +557,8 @@ export function createShell() {
         // The post-match Match report is a chunk of its own (screenPostmatch import()s it): fetched
         // while the match loads, so it is on the screen from its first frame. A failure is retried there.
         if (p.state === 'loading' || p.state === 'preround') import('./matchReport.js').catch(() => {});
+        // So are the lazy panels (Profile opens from the Debrief).
+        if (p.state === 'loading' || p.state === 'preround') warmLazyPanels();
       });
       on(EV.POINTER_LOCK, (p) => {
         // core emits this only for a real change, so locked:false is a lost lock (CONTRACT 7.7).
@@ -568,6 +646,8 @@ export function createShell() {
 
     openPanel,
     getPanel: top,
+    /** Resolves once panel `name`'s code is in (at once for a panel in the first load); for tests and tools. */
+    panelReady: (name) => (LAZY_PANELS[name] ? loadPanel(name).then(() => undefined) : Promise.resolve()),
     isBlocking: () => stack.length > 0,
     toast: (text, kind = 'info', ms = 4000) => notices?.push(text, kind, ms),
     /** The name a room request goes under, saved (callsign.js): the one Home's chip shows. */

@@ -303,6 +303,22 @@ test('the Match report is lazy: its code and its sheet are a chunk of their own,
   assert.doesNotMatch(html, /href="[^"]*\/matchReport-[\w-]+\.(?:js|css)"/, 'index.html preloads neither');
 });
 
+test('Profile is lazy: its code is a chunk of its own, in the total, not in the first load; its sheets stay in the first load', async () => {
+  // The shell import()s panelProfile.js (with progressKit.js) the first time Profile is asked for, and while a match loads
+  // (CONTRACT 9.12). profile.css (Sign in uses it too) and progress.css (shell-wide tokens) stay in the shell's sheet.
+  const chunk = (files, ext) => files.some((f) => new RegExp(`[\\\\/]panelProfile-[\\w-]+\\.${ext}$`).test(f));
+  const first = await reachable(DIST, { firstLoad: true });
+  const all = await initialAssets();
+  assert.equal(chunk(first, 'js'), false, 'panelProfile .js: not in the first load');
+  assert.equal(chunk(all, 'js'), true, 'panelProfile .js: in the total');
+  assert.equal(chunk(all, 'css'), false, 'no sheet of its own: what it styles with is in the first load');
+  const sheets = [];
+  for (const f of first) if (f.endsWith('.css')) sheets.push(await readFile(f, 'utf8'));
+  for (const rule of ['.sh-prof', '.sh-swatch', '.sh-badge']) assert.ok(sheets.some((t) => t.includes(rule)), `${rule} is styled from the first load`);
+  const html = await readFile(join(DIST, 'index.html'), 'utf8');
+  assert.doesNotMatch(html, /href="[^"]*\/panelProfile-[\w-]+\.js"/, 'index.html does not preload it');
+});
+
 /** Every file under `dir` (relative paths, forward slashes). */
 async function walk(dir, rel = '') {
   const out = [];
