@@ -345,9 +345,15 @@ async function timingRuns(count) {
       spawn = [];
       for (const s of [2, 10]) {
         await sleep(Math.max(0, liveAt + s * 1000 - Date.now()));
+        // --spawn-mouse: the cursor over the game first (a mouse movement makes the HUD's device keyboard
+        // and mouse: "Click to play" and its veil), so shots compare whatever the window's cursor did.
         const at = await P.frame.evaluate(() => {
           const p = window.__bl.ctx.game.getLocalState();
-          return p ? { x: +p.x.toFixed(2), y: +p.y.toFixed(2), z: +p.z.toFixed(2), yaw: +p.yaw.toFixed(3), alive: p.alive } : null;
+          // The input state too: a load quick enough to fall inside the browser's transient activation takes
+          // the pointer lock by itself (core/input.js), a slower one shows "Click to play" and its veil.
+          const input = window.__bl.ctx.input;
+          const ua = navigator.userActivation;
+          return p ? { x: +p.x.toFixed(2), y: +p.y.toFixed(2), z: +p.z.toFixed(2), yaw: +p.yaw.toFixed(3), alive: p.alive, mode: input?.getMode?.(), device: input?.getDevice?.(), locked: !!document.pointerLockElement, activated: !!ua?.hasBeenActive, focus: document.hasFocus() } : null;
         });
         const name = `spawn-${arg('tag', 'run')}-${i + 1}-${s}s`;
         await shot(P.page, name);
