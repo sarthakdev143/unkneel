@@ -3511,8 +3511,8 @@ tier's on any downed target. While finishing a hurt bot does not turn its back o
 cover, nor start a cover search, nor throw (`finishing`, `runsForCover` in `fight.js`). Measured with
 `tools/bot-audit.mjs` (the audit's seeds) and `tools/rise-rate.mjs` (30 matches, seed 1), all of bots-2 in: in
 recruit Rise matches a down that bled out while an enemy shot at it for 3 s or more went from 0.146 to 0.043 a
-bot-minute (22.7% → 4.6% of downs; downs a bot-minute rose by 44%), a finish from 13 shots to 4, finishes with
-three or more shooters from 28.6% to 2.5%, third-party drops while finishing from 0.068 to 0.058 a bot-minute;
+bot-minute (22.7% → 4.7% of downs; downs a bot-minute rose by 40%), a finish from 13 shots to 4, finishes with
+three or more shooters from 28.6% to 2.5%, third-party drops while finishing from 0.068 to 0.033 a bot-minute;
 downs rose 25.5% → 30.2% (recruit 17.5% → 27.6%, regular 27.7% → 31.2%, veteran 29.7% → 32.5%).
 
 **Bot feel** (2026-11-27, bots-2: what a newcomer notices about recruit bots in matches 1–3):
@@ -3523,8 +3523,8 @@ downs rose 25.5% → 30.2% (recruit 17.5% → 27.6%, regular 27.7% → 31.2%, ve
   point (`Aim.errorUp`: sights coming down onto a man from eye level pass his head first). So a recruit's stray shot
   finds the legs or the ground rather than the head: a lethal headshot eliminates at once and skips the RISE down.
   Neither applies on a downed target (a head hit there only finishes). Measured (`tools/bot-audit.mjs`,
-  recruit Rise cells, all of bots-2 in): headshot eliminations 24% → 6% of lethal moments, the head 15% → 5% of
-  recruit hits; recruit accuracy 7.6% → 10.2% (band 6–12%).
+  recruit Rise cells, all of bots-2 in): headshot eliminations 24% → 7% of lethal moments, the head 15% → 5% of
+  recruit hits; recruit accuracy 7.6% → 10.3% (band 6–12%; 9–11% on each map).
 - **Footwork** (`fight.js`): a strafe is a leg in one direction of `STRAFE_MIN_MS` (800) plus up to `STRAFE_SPAN_MS`
   (800); a new leg turns back with `STRAFE_TURN` (0.4) chance and never within `STRAFE_GAP_MS` (600) of the last
   turn (`nextLeg`). A wall or a drop where it is going turns it back only after that gap; sooner, the side-step
