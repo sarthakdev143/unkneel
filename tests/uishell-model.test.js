@@ -153,7 +153,6 @@ test('refreshCap: a steady 25 ms frame clock is a 40 Hz screen; anything a 60 Hz
   // Too few samples, or a messy clock (loading, a busy tab): no claim either.
   assert.equal(refreshCap(steady(25, 20)), null);
   assert.equal(refreshCap(Array.from({ length: 120 }, (_, i) => (i % 2 ? 25 : 50))), null, 'half the frames missed');
-  assert.ok(REFRESH_HINT.includes('40 Hz') && REFRESH_HINT.includes('60 Hz'));
   // A 120 Hz screen drawing every third vsync is also 25 ms apart, but now and then a frame comes
   // a vsync early; a 40 Hz panel can never deliver a frame faster than 25 ms.
   const fast = Array.from({ length: 120 }, (_, i) => (i % 17 === 5 ? 16.67 : 25));
@@ -163,7 +162,8 @@ test('refreshCap: a steady 25 ms frame clock is a 40 Hz screen; anything a 60 Hz
   assert.equal(refreshCap(Array.from({ length: 120 }, (_, i) => (i % 30 === 3 ? 50 : 25))), 40, 'hitches are whole refreshes');
 });
 
-test('refreshHintDue: only on the menu, in a visible tab, at 40 Hz, at most once a week', () => {
+// firstrun-1: the owner's screen is 40 Hz, so he saw the notice every week, over the Training tile, in technical words.
+test('refreshHintDue: only on the menu, in a visible tab, at 40 Hz, once ever (a stamp from the weekly days counts as shown)', () => {
   const intervals = Array.from({ length: 90 }, () => 25);
   const now = 1_000_000_000_000;
   const week = 7 * 24 * 3600 * 1000;
@@ -173,7 +173,14 @@ test('refreshHintDue: only on the menu, in a visible tab, at 40 Hz, at most once
   assert.equal(refreshHintDue({ ...base, hidden: true }), false);
   assert.equal(refreshHintDue({ ...base, intervals: intervals.map(() => 16.67) }), false);
   assert.equal(refreshHintDue({ ...base, lastShown: now - week + 1000 }), false, 'shown this week');
-  assert.equal(refreshHintDue({ ...base, lastShown: now - week - 1000 }), true);
+  assert.equal(refreshHintDue({ ...base, lastShown: now - 52 * week }), false, 'shown a year ago: once is once');
+});
+
+test('the 40 Hz notice is in plain words: no Hz or fps jargon up front, one thing to do', () => {
+  assert.ok(REFRESH_HINT.length <= 130, REFRESH_HINT);
+  assert.doesNotMatch(REFRESH_HINT, /fps|caps the game|40 Hz/);
+  assert.match(REFRESH_HINT, /power-saving/);
+  assert.match(REFRESH_HINT, /display settings/);
 });
 
 test('inviteTarget: a localhost page invites by its network address and says who can open it', () => {

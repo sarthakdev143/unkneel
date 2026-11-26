@@ -481,6 +481,57 @@ test('home v4: eight things: the logo, the chip and the gear, PLAY (the one fill
   });
 });
 
+// firstrun-1: "Your screen is at 40 Hz…" was a toast low in the middle, over the Training tile, in the
+// first 10 s, every week (the owner's screen is 40 Hz). Now a quiet line of Home's own under the profile chip.
+test('home v4: a 40 Hz screen gets one plain line under the profile chip, once ever; no toast over the tiles', opts, async () => {
+  const saved = globalThis.localStorage;
+  const store = new Map();
+  try {
+    globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)) };
+    for (const round of [1, 2]) {
+      const frames = [];
+      let t = 0;
+      const later = [];
+      const make = homeV4();
+      // Inside the fake DOM (installDom sets its own clock): the screen's frame clock a steady 25 ms (a
+      // 40 Hz panel), its settle delay and the line's time kept for the test to run.
+      await withScreen(() => {
+        globalThis.requestAnimationFrame = (cb) => frames.push(cb);
+        globalThis.setTimeout = (fn, ms) => {
+          if (ms >= 5000 && ms <= 15000) later.push(fn);
+          return 0;
+        };
+        return make();
+      }, ({ screen }) => {
+        const corner = one(screen.el, 'sh-home__corner');
+        const note = one(screen.el, 'sh-home__screen');
+        assert.ok(corner.contains(note), 'in the corner, under the chip and the gear');
+        assert.ok(note.hidden, 'nothing measured yet');
+        later.shift()?.();
+        for (let i = 0; i < 200 && frames.length; i++) frames.shift()((t += 25));
+        if (round === 1) {
+          assert.equal(note.hidden, false, 'measured at 40 Hz: shown');
+          assert.match(textOf(note), /power-saving/);
+          assert.ok(store.get('bl.refreshHintShown'), 'remembered');
+          later.shift()?.();
+          assert.equal(note.hidden, true, 'gone after its time');
+        } else {
+          assert.equal(note.hidden, true, 'once ever: never again');
+        }
+      });
+    }
+  } finally {
+    globalThis.localStorage = saved;
+  }
+  const css = readFileSync(new URL('../client/src/ui/shell/menu.css', import.meta.url), 'utf8');
+  const rule = css.match(/\.sh-home__screen \{[^}]*\}/)?.[0] || '';
+  assert.match(rule, /position: absolute/);
+  assert.match(rule, /top: calc\(100% \+/, 'under the chip');
+  assert.match(rule, /right: 0/, 'its right edge on the corner\'s');
+  const src = readFileSync(new URL('../client/src/ui/shell/screenMenu.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /toast\(REFRESH_HINT/, 'no toast');
+});
+
 test('home v4: LOADOUT shows the primary (its silhouette and name); CHALLENGES carries today\'s count; both follow what changes', opts, async () => {
   await withScreen(homeV4(), ({ screen, events, store }) => {
     const loadout = item(screen, 'loadout');

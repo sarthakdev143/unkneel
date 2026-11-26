@@ -232,7 +232,10 @@ export function createMenuScreen(ctx, shell) {
   armClick(profileBtn, () => shell.openPanel('profile'));
   const gear = h('button.sh-tile.sh-tile--s.sh-home__gear', { type: 'button', 'aria-label': 'Settings', title: 'Settings', data: { id: 'settings', sound: 'click' } }, [uiIcon('settings')]);
   armClick(gear, () => shell.openPanel('settings'));
-  const corner = h('div.sh-home__corner.sh-block', { style: '--sh-i: 0' }, [profileBtn, gear]);
+  // A 40 Hz screen's one line (checkRefresh), under the chip: it covers nothing (firstrun-1: a toast sat on Training).
+  const screenNote = h('p.sh-home__screen', { role: 'status', text: REFRESH_HINT });
+  screenNote.hidden = true;
+  const corner = h('div.sh-home__corner.sh-block', { style: '--sh-i: 0' }, [profileBtn, gear, screenNote]);
   let cardId = 'card_basic';
   let chipKey = '';
 
@@ -425,7 +428,7 @@ export function createMenuScreen(ctx, shell) {
   ];
 
   // A laptop screen left in a 40 Hz power-saving mode caps the game at 40 fps without anyone
-  // knowing: measure the frame clock once, while the menu is up, and say so (once a week at most).
+  // knowing: measure the frame clock once, while the menu is up, and say so (once ever).
   let refreshChecked = false;
   let menuShown = false;
   function checkRefresh() {
@@ -453,7 +456,8 @@ export function createMenuScreen(ctx, shell) {
       } catch {
         // As above.
       }
-      shell.toast(REFRESH_HINT, 'info', 15000);
+      screenNote.hidden = false;
+      setTimeout(() => (screenNote.hidden = true), 15000);
     };
     // Give the screen a few seconds to settle before trusting the clock.
     setTimeout(() => requestAnimationFrame(step), REFRESH_DELAY_MS);

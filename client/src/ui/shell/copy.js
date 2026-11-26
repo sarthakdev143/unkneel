@@ -85,9 +85,8 @@ export const supportLine = () => `${SUPPORT_LINK}: ${SUPPORT_NOTE}`;
 
 export const CALLSIGN_HELP = '2 to 16 letters, digits, spaces or _ - . [ ]';
 
-/** Shown once when the screen runs at 40 Hz (model.refreshCap). */
-export const REFRESH_HINT =
-  'Your screen is at 40 Hz, which caps the game at 40 fps. Set it to 60 Hz in your display settings.';
+/** Shown once ever when the screen runs at 40 Hz (model.refreshCap), in plain words (firstrun-1). */
+export const REFRESH_HINT = 'Your screen is in a power-saving mode that makes the game less smooth. Set it to 60 Hz in your display settings.';
 
 /** What the copied invite link reaches (model.inviteTarget). */
 export const INVITE_NOTES = Object.freeze({

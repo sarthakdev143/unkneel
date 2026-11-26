@@ -87,6 +87,21 @@
   gap: var(--sh-m-gap);
   pointer-events: auto;
 }
+/* A 40 Hz screen's one line (screenMenu checkRefresh), once ever: under the chip, where it covers nothing. */
+.sh-home__screen {
+  position: absolute;
+  top: calc(100% + 12 * var(--u));
+  right: 0;
+  width: calc(300 * var(--u));
+  margin: 0;
+  padding: calc(10 * var(--u)) calc(14 * var(--u));
+  background: rgba(7, 8, 9, 0.78);
+  color: var(--sh-m-ink-2);
+  font-family: var(--bl-font-body);
+  font-size: var(--bl-size-text);
+  line-height: var(--bl-leading-text);
+  pointer-events: none;
+}
 .sh-home__chip {
   align-items: center;
   gap: calc(12 * var(--u));

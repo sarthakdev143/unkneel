@@ -157,16 +157,13 @@ export function refreshCap(intervals) {
   return near >= intervals.length * 0.8 ? 40 : null;
 }
 
-/** The 40 Hz hint repeats at most this often. */
-export const REFRESH_HINT_EVERY_MS = 7 * 24 * 3600 * 1000;
-
 /**
  * Whether to show the 40 Hz hint now: measured at 40 Hz (refreshCap) while the menu is still up in
- * a visible tab, and not shown in the last week.
+ * a visible tab, and never shown before (once ever: a stamp from the weekly days counts).
  * @param {{intervals: number[], hidden: boolean, onMenu: boolean, lastShown: number, now: number}} p
  */
 export function refreshHintDue({ intervals, hidden, onMenu, lastShown, now }) {
-  return onMenu && !hidden && refreshCap(intervals) === 40 && !(now - lastShown < REFRESH_HINT_EVERY_MS);
+  return onMenu && !hidden && refreshCap(intervals) === 40 && !(lastShown > 0);
 }
 
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
