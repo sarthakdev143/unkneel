@@ -66,6 +66,48 @@
     transform: scale(1.07) translate3d(-1%, -0.4%, 0);
   }
 }
+/* Beside the column the plate stands below the Match report (polish 5: the report covered the kneeling
+   soldier's head), and in a compact window (buttons beside the result) below the buttons. The picture
+   keeps its proportions and drops, so its heads (--sh-post-head of its height: the highest night-vision
+   mount, less the drift's rise) stand on --sh-post-line, below every tab of the report (the tallest ends
+   by 468 u); its top edge fades into the ground. */
+@media (min-width: 1000px) and (min-height: 541px), (orientation: landscape) and (max-height: 540px) {
+  .sh-post {
+    --sh-post-line: calc(498 * var(--u));
+    --sh-post-head: 0.26;
+  }
+  .sh-post[data-outcome='defeat'] {
+    --sh-post-head: 0.1;
+  }
+  .sh-post__plateimg,
+  .sh-post[data-outcome='defeat'] .sh-post__plateimg {
+    inset: auto -3%;
+    top: calc(var(--sh-post-line) - var(--sh-post-head) * max(106vh, 59.15vw));
+    height: max(106vh, 59.15vw);
+    background-position-y: 0;
+  }
+  .sh-post__plateimg::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: -1px;
+    height: 12%;
+    background: linear-gradient(#0b0c0d, rgba(11, 12, 13, 0));
+  }
+}
+/* Short (the report stands 48 u higher there). */
+@media (min-width: 1000px) and (min-height: 541px) and (max-height: 700px) {
+  .sh-post {
+    --sh-post-line: calc(450 * var(--u));
+  }
+}
+/* Compact (CrazyGames' 907 x 510): the heads between the buttons and the report under them. */
+@media (orientation: landscape) and (max-height: 540px) {
+  .sh-post {
+    --sh-post-line: calc(200 * var(--u));
+  }
+}
 /* A draw: the victory plate, greyed and dimmed (held still: nothing animates under the filter). */
 .sh-post[data-outcome='draw'] .sh-post__plateimg {
   filter: grayscale(0.8) brightness(0.6);
