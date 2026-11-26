@@ -59,6 +59,9 @@
   --hud-band-strong: linear-gradient(to right, rgba(6, 8, 10, 0), rgba(6, 8, 10, 0.6) 26%, rgba(6, 8, 10, 0.6) 74%, rgba(6, 8, 10, 0));
   /* The static text's tight dark edge: 1 px and a short 2 px drop, no wide halo. */
   --hud-shadow: 0 0 1px rgba(0, 0, 0, 0.9), 0 1px 2px rgba(0, 0, 0, 0.55);
+  /* The top centre's figures' outline (polish 5): a 1 px edge, a 2 px one and the drop, hugging the letters;
+     no shading under the score (soft ovals read as smudges on a bright sky). */
+  --hud-outline: 0 0 1px rgba(0, 0, 0, 1), 0 0 2px rgba(0, 0, 0, 0.9), 0 1px 2px rgba(0, 0, 0, 0.7);
   /* Kept for the sheets that still say it: the secondary text strength. */
   --hud-dim: var(--hud-text-2);
   position: absolute;
@@ -127,16 +130,6 @@
   width: calc(var(--hud-px) * 440);
   height: calc(var(--hud-px) * 240);
   background: radial-gradient(ellipse 100% 100% at 100% 0, rgba(0, 0, 0, 0.46), rgba(0, 0, 0, 0) 72%);
-}
-.hud-scrim--tc {
-  left: 50%;
-  top: calc(var(--hud-px) * -14);
-  width: calc(var(--hud-px) * 540);
-  height: calc(var(--hud-px) * 124);
-  margin-left: calc(var(--hud-px) * -270);
-  /* Held dark over the score and the clock (light text on a noon sky has only this to stand on),
-     then gone by the compass's foot. */
-  background: radial-gradient(ellipse 60% 100% at 50% 0, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.4) 40%, rgba(0, 0, 0, 0) 76%);
 }
 .hud-scrim--bl {
   left: 0;
@@ -300,15 +293,15 @@
   grid-template-areas: 'num label' 'bar bar';
   justify-content: start;
 }
-/* The team names stand on a soft backing of their own, no wider than the word (polish 1: CROWN and
-   UNBOWED were lost on a bright sky in their muted colours): a static dark core fading out at the box's
-   edge, painted once; the padding is given back by the margin, so nothing moves. */
+/* The team names stand on a small sharp chip that hugs the word, the bearing's (polish 1 lost CROWN and
+   UNBOWED on a bright sky in their muted colours; polish 5: its soft backing read as a smudge). Static,
+   painted once; the padding is given back by the margin, so nothing moves. */
 .hud-score__label {
   grid-area: label;
   max-width: calc(var(--hud-px) * 108);
-  margin: calc(var(--hud-px) * -3) calc(var(--hud-px) * -8);
-  padding: calc(var(--hud-px) * 3) calc(var(--hud-px) * 8);
-  background: radial-gradient(closest-side, rgba(6, 8, 10, 0.66), rgba(6, 8, 10, 0.42) 62%, rgba(6, 8, 10, 0));
+  margin: calc(var(--hud-px) * -1) calc(var(--hud-px) * -5);
+  padding: calc(var(--hud-px) * 1) calc(var(--hud-px) * 5);
+  background: rgba(8, 10, 12, 0.5);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -319,7 +312,6 @@
   letter-spacing: var(--bl-track-label);
   line-height: var(--bl-leading-line);
   text-transform: uppercase;
-  text-shadow: var(--hud-shadow);
 }
 .hud-score__side.is-friendly .hud-score__label {
   color: var(--hud-friend);
@@ -363,7 +355,7 @@
   letter-spacing: var(--bl-track-text);
   line-height: var(--bl-leading-title);
   text-transform: uppercase;
-  text-shadow: var(--hud-shadow);
+  text-shadow: var(--hud-outline);
 }
 .hud-score__bar {
   grid-area: bar;
@@ -392,7 +384,7 @@
   text-align: center;
 }
 /* The clock changes once a second: its tight edge repaints once a second, and without it the clock
-   is lost on the brightest Drydock sky (the top shading alone does not carry a 28 px figure). */
+   is lost on the brightest Drydock sky (nothing stands under the score: polish 5). */
 .hud-score__time {
   display: block;
   font-family: var(--bl-font-display);
@@ -402,7 +394,7 @@
   letter-spacing: var(--bl-track-text);
   line-height: var(--bl-leading-title);
   text-transform: uppercase;
-  text-shadow: var(--hud-shadow);
+  text-shadow: var(--hud-outline);
 }
 .hud-score__limit {
   display: block;
@@ -417,7 +409,7 @@
   text-transform: uppercase;
   color: var(--hud-text-2);
   white-space: nowrap;
-  text-shadow: var(--hud-shadow);
+  text-shadow: var(--hud-outline);
 }
 /* Gun Game's limit line is the rung and the next gun: tighter, so the callsigns either side keep room. */
 .hud-score.is-gungame .hud-score__limit {
@@ -459,17 +451,17 @@
   background: var(--hud-text);
   box-shadow: 0 0 1px #000;
 }
-/* The bearing turns with the view, so it has no shadow: a small static disc of shade under it (painted
-   once, before the pin and the readout) keeps it readable on a noon sky. */
+/* The bearing turns with the view, so it has no shadow: a small static chip of shade hugs its three
+   figures (painted once, before the pin and the readout; polish 5: the soft disc read as a smudge). */
 .hud-compass::before {
   content: '';
   position: absolute;
   left: 50%;
-  top: calc(var(--hud-px) * 24);
-  width: calc(var(--hud-px) * 128);
-  height: calc(var(--hud-px) * 36);
-  margin-left: calc(var(--hud-px) * -64);
-  background: radial-gradient(closest-side, rgba(0, 0, 0, 0.4), rgba(0, 0, 0, 0.2) 55%, rgba(0, 0, 0, 0));
+  top: calc(var(--hud-px) * 33);
+  width: calc(var(--hud-px) * 34);
+  height: calc(var(--hud-px) * 16);
+  margin-left: calc(var(--hud-px) * -17);
+  background: rgba(8, 10, 12, 0.5);
   pointer-events: none;
 }
 .hud-compass__read {

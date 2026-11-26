@@ -268,7 +268,6 @@ export function createHud() {
       // The corner shading the clusters stand on (hud.css): static, under everything else.
       for (const corner of ['tl', 'tr', 'bl', 'br']) h('div', `hud-scrim hud-scrim--${corner}`, hud.fade);
       hud.top = h('div', 'hud-top', hud.fade);
-      h('div', 'hud-scrim hud-scrim--tc', hud.top);
       setHidden = flag(root, 'is-hidden', true);
       setFade = opacityCell(hud.fade, 1);
       setTopFade = opacityCell(hud.top, 1);

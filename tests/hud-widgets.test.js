@@ -2474,10 +2474,13 @@ test('the clean HUD look: its own palette, no plates, no key caps, corner shadin
   const key = hudRule('hud.css', '.hud-key');
   assert.match(key, /background:\s*none/, 'no key caps: the key is a quiet letter');
   assert.match(key, /box-shadow:\s*none/);
-  for (const corner of ['tl', 'tr', 'tc', 'bl', 'br']) assert.match(hudRule('hud.css', `.hud-scrim--${corner}`), /background:\s*radial-gradient\(/, `corner shading ${corner}`);
+  for (const corner of ['tl', 'tr', 'bl', 'br']) assert.match(hudRule('hud.css', `.hud-scrim--${corner}`), /background:\s*radial-gradient\(/, `corner shading ${corner}`);
   const index = readFileSync(new URL('../client/src/ui/hud/index.js', import.meta.url), 'utf8');
   assert.match(index, /for \(const corner of \['tl', 'tr', 'bl', 'br'\]\) h\('div', `hud-scrim hud-scrim--\$\{corner\}`, hud\.fade\);/);
-  assert.match(index, /h\('div', 'hud-scrim hud-scrim--tc', hud\.top\);/);
+  // The top centre stands on no soft oval (polish 5: they read as smudges on a bright sky); its text
+  // carries the outline (tests/uishell-polish-5).
+  assert.doesNotMatch(index, /hud-scrim--tc/);
+  assert.equal(hudRule('hud.css', '.hud-scrim--tc'), null);
   assert.match(hudRule('hudVitals.css', '.hud-vitals__bar'), /height:\s*var\(--hud-line\)/, 'the health line is 2 px');
   // The teal of the menus is not in the HUD; the brass marks a warning on the open view, and one thing
   // more (polish 3, the brief's accent hairline): the 1 px line under your own kill in the feed, as
@@ -2497,7 +2500,7 @@ test('text shadows only on static text: the ticking numbers and every box around
   // that hold it (a shadow there would be inherited). One exception: the match clock changes once a
   // second, so its tight edge repaints once a second, and without it the clock is lost on the
   // brightest Drydock sky.
-  assert.match(hudRule('hud.css', '.hud-score__time'), /text-shadow:\s*var\(--hud-shadow\)/, 'the clock reads on a noon sky');
+  assert.match(hudRule('hud.css', '.hud-score__time'), /text-shadow:\s*var\(--hud-outline\)/, 'the clock reads on a noon sky (the outline: polish 5)');
   const ticking = new Set([
     '.hud-root', '.hud-fade', '.hud-top', '.hud-score', '.hud-score__clock', '.hud-compass', '.hud-compass__read',
     '.hud-net', '.hud-net__stat', '.hud-net__num', '.hud-vitals', '.hud-vitals__col', '.hud-vitals__num', '.hud-weapon', '.hud-weapon__main',

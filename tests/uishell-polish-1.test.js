@@ -209,12 +209,19 @@ test('idleSeconds: whole seconds left, rounded up, at least 1', opts, () => {
   assert.equal(idleCopy(15), "You'll be removed for inactivity in 15 s. Move to stay.");
 });
 
-test('team labels: CROWN and UNBOWED in the score bar stand on a soft backing of their own (they read on any sky)', () => {
+test('team labels: CROWN and UNBOWED in the score bar read on any sky on a small sharp chip that hugs the word (polish 5: the soft backing read as a smudge)', () => {
   const hud = sheet('client/src/ui/hud/hud.css');
   const label = blocks(hud, '.hud-score__label')[0];
-  assert.match(label, /background:\s*radial-gradient\(closest-side, rgba\(6, 8, 10, 0\.[6-9]\d*\)/, 'a dark core under the word');
-  assert.match(label, /text-shadow:\s*var\(--hud-shadow\)/, 'and the edge it had');
-  // The backing is painted once: the label does not tick (no per-frame paint of a gradient).
+  assert.match(label, /background:\s*rgba\(8, 10, 12, 0\.5\)/, 'one flat dark fill under the word');
+  assert.doesNotMatch(label, /gradient/, 'no soft edge');
+  // Hugging the word: a unit or two above and below, a few beside; the padding is given back by the
+  // margin, so nothing moves.
+  const pad = /padding:\s*calc\(var\(--hud-px\) \* ([\d.]+)\) calc\(var\(--hud-px\) \* ([\d.]+)\)/.exec(label);
+  const margin = /margin:\s*calc\(var\(--hud-px\) \* -([\d.]+)\) calc\(var\(--hud-px\) \* -([\d.]+)\)/.exec(label);
+  assert.ok(pad && margin, 'padding and its margin');
+  assert.ok(Number(pad[1]) <= 2 && Number(pad[2]) <= 6, `tight: ${pad[1]} ${pad[2]}`);
+  assert.deepEqual([margin[1], margin[2]], [pad[1], pad[2]], 'nothing moves');
+  // Painted once: the label does not tick.
   assert.doesNotMatch(label, /transition|animation/);
 });
 
