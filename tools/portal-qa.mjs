@@ -52,7 +52,8 @@ const SHOTS = resolve(arg('shots', resolve(process.env.USERPROFILE || process.en
 const REAL_SDK = arg('sdk', 'mock') === 'real';
 const HEADLESS = flag('headless');
 const ACCOUNTS = flag('accounts');
-const DIST = resolve(ROOT, 'dist');
+// --dist <dir>: another build (a before-and-after on the same tool).
+const DIST = resolve(arg('dist', resolve(ROOT, 'dist')));
 const executablePath = arg('chrome', process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : undefined);
 const SDK_URL = 'https://sdk.crazygames.com/crazygames-sdk-v3.js';
 // CrazyGames' desktop frame when not fullscreen (docs.crazygames.com/requirements/gameplay/: 907x510,
@@ -320,11 +321,12 @@ async function timingRuns(count) {
     // The world build's own profile (environment.stats): ms per step, and the slicer's busy time.
     const build = await P.frame.evaluate(() => {
       const b = window.__bl.exec('environment.stats');
-      return b ? { phases: b.phases, busyMs: b.busyMs, asset: b.asset, buildMs: b.buildMs, longestSliceMs: b.longestSliceMs } : null;
+      // What the world draws (the display rule: the same before and after), and its profile.
+      return b ? { meshes: b.meshes, triangles: b.triangles, instances: b.instances, decals: b.decals, phases: b.phases, busyMs: b.busyMs, asset: b.asset, buildMs: b.buildMs, longestSliceMs: b.longestSliceMs } : null;
     });
     console.log(`cold load ${i + 1}: first gameplayStart at ${start?.t} ms of the frame (wall ${wall} ms), quality ${quality}, ${match.map}${match.guided ? ' (guided)' : ''}${match.fresh ? '' : ' (joined in progress)'}
   ${timelineLine(tl)}`);
-    if (build) console.log(`  build ${build.buildMs} ms (asset ${build.asset}): ${build.phases.map(([n, ms]) => `${n} ${ms}`).join(' | ')}`);
+    if (build) console.log(`  build ${build.buildMs} ms (asset ${build.asset}), ${build.meshes} meshes, ${build.triangles} triangles, ${build.instances} instances, decals ${JSON.stringify(build.decals)}: ${build.phases.map(([n, ms]) => `${n} ${ms}`).join(' | ')}`);
     // The textures the load made (materials.stats): how many, at what size, and their generation ms.
     const textures = await P.frame.evaluate(() => {
       const m = window.__bl.exec('materials.stats');
