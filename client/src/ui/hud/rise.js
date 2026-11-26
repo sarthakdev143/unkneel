@@ -57,7 +57,8 @@ function markHintSeen() {
 }
 
 const TONE = { self: 'is-self', friendly: 'is-friendly', hostile: 'is-hostile' };
-/** RISE's killfeed words: "A dropped B" (quiet), "A finished B", "B bled out", "B UNKNEELED" (gold). */
+/** RISE's killfeed words: "A dropped B" (quiet), "A finished B", "B bled out", "B UNKNEELED" (gold). A drop by
+ * B's own frag or a fall has no words: "B", then the cause (quiet, `is-selfdrop`). */
 export const FEED_VERBS = Object.freeze({ drop: 'dropped', finish: 'finished', bleed: 'bled out', rise: RISE_STAMP });
 
 /**
@@ -73,20 +74,21 @@ function feedLines(hud, feed) {
       item.killer = p.victimName;
       item.killerTone = item.victimTone;
       item.victim = '';
-    } else if (p.finished && item.killer) {
+    } else if (p.finished && item.victim) {
       item.verb = FEED_VERBS.finish;
       item.kind = 'is-finish';
     }
   };
   hud.on(EV.PLAYER_DOWNED, (p) =>
     feed.push((item) => {
+      const solo = !p.byId || p.byId === p.playerId;
       item.note = '';
       item.mine = false;
-      item.verb = FEED_VERBS.drop;
-      item.kind = 'is-drop';
-      item.killer = !p.byId || p.byId === p.playerId ? '' : p.byName;
-      item.killerTone = TONE[p.byRelation] || '';
-      item.victim = p.name;
+      item.verb = solo ? '' : FEED_VERBS.drop;
+      item.kind = solo ? 'is-selfdrop' : 'is-drop';
+      item.killer = solo ? p.name : p.byName;
+      item.killerTone = TONE[solo ? p.relation : p.byRelation] || '';
+      item.victim = solo ? '' : p.name;
       item.victimTone = TONE[p.relation] || '';
       item.cause = GLYPHS[p.cause] ? p.cause : 'world';
       item.headshot = false;

@@ -131,7 +131,8 @@
 .hud-feed__box.is-rise .hud-feed__glyph {
   display: none;
 }
-.hud-feed__box.is-drop {
+.hud-feed__box.is-drop,
+.hud-feed__box.is-selfdrop {
   opacity: 0.62;
 }
 .hud-feed__box.is-rise .hud-feed__verb {

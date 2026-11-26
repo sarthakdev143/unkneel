@@ -734,6 +734,81 @@ test('RISE: the killfeed says dropped, finished, bled out and UNKNEELED in words
   h.ok();
 });
 
+// firstrun-1: a down or a death with no one else behind it (one's own frag, a fall) read "dropped Operator-4287";
+// it reads the player's name, then the cause, as a shooter's feed does.
+/** The row's parts as a player reads them, left to right: the shown names and the glyph, the words. */
+function feedParts(h, row) {
+  const box = h.dom.byClass(row, 'hud-feed__box');
+  // hudRise.css hides the glyph of the rows that say it in words.
+  const worded = ['is-drop', 'is-finish', 'is-rise'].some((c) => box.classList.contains(c));
+  const out = [];
+  for (const n of box.children) {
+    const cls = n.classList;
+    if (cls.contains('hud-feed__name') && !cls.contains('is-hidden') && h.dom.textOf(n)) out.push(h.dom.textOf(n));
+    else if (cls.contains('hud-feed__glyph') && !worded) out.push('<glyph>');
+    else if (cls.contains('hud-feed__verb') && h.dom.textOf(n)) out.push(`"${h.dom.textOf(n)}"`);
+  }
+  return out;
+}
+
+test("killfeed: a death by one's own hand or by the world reads the name, then the cause", opts, () => {
+  const h = harness();
+  const rows = () => h.el('hud-feed').querySelectorAll('.hud-feed__row').filter((r) => !r.classList.contains('is-free'));
+  h.emit(EV.KILL, kill({ cause: 'frag', killerId: 2, killerName: 'Okafor', killerRelation: 'friendly' }));
+  h.frames(1);
+  assert.deepEqual(feedParts(h, rows().at(-1)), ['Okafor', '<glyph>'], 'own frag: the name, then the frag');
+  const name = rows().at(-1).querySelectorAll('.hud-feed__name')[0];
+  assert.ok(name.classList.contains('is-friendly'), 'in the colour of the one who died');
+  h.emit(EV.KILL, kill({ cause: 'fall', killerId: 0, killerName: '' }));
+  h.frames(1);
+  assert.deepEqual(feedParts(h, rows().at(-1)), ['Okafor', '<glyph>'], 'a fall: the name, then the fall');
+  h.emit(EV.KILL, kill({ cause: 'frag', killerId: 1, killerName: 'Vasquez', killerRelation: 'self', victimId: 1, victimName: 'Vasquez', victimRelation: 'self', headshot: true }));
+  h.frames(1);
+  const box = h.dom.byClass(rows().at(-1), 'hud-feed__box');
+  assert.deepEqual(feedParts(h, rows().at(-1)), ['Vasquez', '<glyph>']);
+  assert.equal(box.classList.contains('is-mine'), false, 'your own death is no kill of yours');
+  assert.equal(h.dom.byClass(rows().at(-1), 'hud-feed__head').classList.contains('is-on'), false);
+  // An ordinary kill after them: killer, glyph, victim again.
+  h.emit(EV.KILL, kill({}));
+  h.frames(1);
+  assert.deepEqual(feedParts(h, rows().at(-1)), ['Marlow', '<glyph>', 'Okafor']);
+  h.ok();
+});
+
+test("RISE: a drop by one's own frag reads the name, then the frag (never 'dropped Operator'); its finish and bleed-out read naturally", opts, async () => {
+  const h = harness();
+  h.game.match.mode = 'rise';
+  h.hud.onMatchStart(h.game.match, mapDef);
+  await h.hud.loadRise();
+  const rows = () => h.el('hud-feed').querySelectorAll('.hud-feed__row').filter((r) => !r.classList.contains('is-free'));
+  const box = () => h.dom.byClass(rows().at(-1), 'hud-feed__box');
+  h.emit(EV.PLAYER_DOWNED, { playerId: 1, local: true, byId: 1, cause: 'frag', until: 0, ms: 4000, name: 'Vasquez', byName: 'Vasquez', relation: 'self', byRelation: 'self', x: 0, y: 0, z: 0 });
+  h.frames(1);
+  assert.deepEqual(feedParts(h, rows().at(-1)), ['Vasquez', '<glyph>']);
+  assert.ok(box().classList.contains('is-selfdrop') && !box().classList.contains('is-drop'), 'its own look: the glyph shows');
+  const css = readFileSync(new URL('../client/src/ui/hud/hudRise.css', import.meta.url), 'utf8');
+  assert.match(css, /\.hud-feed__box\.is-selfdrop\s*\{[^}]*opacity:\s*0\.62/, 'quiet, as a drop is');
+  assert.doesNotMatch(css, /\.is-selfdrop \.hud-feed__glyph/, 'the glyph is never hidden on it');
+  // A fall to the knees (no one behind it): the same.
+  h.emit(EV.PLAYER_DOWNED, { playerId: 4, local: false, byId: 0, cause: 'fall', until: 0, ms: 4000, name: 'Marlow', byName: '', relation: 'hostile', byRelation: '', x: 0, y: 0, z: 0 });
+  h.frames(1);
+  assert.deepEqual(feedParts(h, rows().at(-1)), ['Marlow', '<glyph>']);
+  // Their bleed-out: "Vasquez bled out". Their own frag finishing them: the name and the frag, no "finished".
+  h.emit(EV.KILL, kill({ killerId: 1, killerName: 'Vasquez', killerRelation: 'self', victimId: 1, victimName: 'Vasquez', victimRelation: 'self', cause: 'frag', finished: true, bleed: true }));
+  h.frames(1);
+  assert.deepEqual(feedParts(h, rows().at(-1)), ['Vasquez', '"bled out"']);
+  h.emit(EV.KILL, kill({ killerId: 1, killerName: 'Vasquez', killerRelation: 'self', victimId: 1, victimName: 'Vasquez', victimRelation: 'self', cause: 'frag', finished: true, bleed: false }));
+  h.frames(1);
+  assert.deepEqual(feedParts(h, rows().at(-1)), ['Vasquez', '<glyph>']);
+  assert.equal(box().classList.contains('is-finish'), false);
+  // An enemy's drop after them is the ordinary quiet line again.
+  h.emit(EV.PLAYER_DOWNED, { playerId: 4, local: false, byId: 1, cause: 'kr7', until: 0, ms: 4000, name: 'Marlow', byName: 'Vasquez', relation: 'hostile', byRelation: 'self', x: 0, y: 0, z: 0 });
+  h.frames(1);
+  assert.deepEqual(feedParts(h, rows().at(-1)), ['Vasquez', '"dropped"', 'Marlow']);
+  assert.ok(box().classList.contains('is-drop'));
+  h.ok();
+});
+
 test('RISE: on the knees a gold arc runs out round the aim point; the first down says how to rise, once; a rise stamps UNKNEELED', opts, async () => {
   try {
     globalThis.localStorage = { store: {}, getItem(k) { return this.store[k] ?? null; }, setItem(k, v) { this.store[k] = String(v); } };

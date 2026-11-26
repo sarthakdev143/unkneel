@@ -85,14 +85,14 @@ export function createFeed(hud) {
   let pending = null;
   const fillKill = (item) => {
     const p = pending;
-    // A death without a killer (fall, kill plane) or by one's own grenade shows the victim alone.
+    // A death without a killer (fall, kill plane) or by one's own grenade: the name, then the cause.
     const solo = !p.killerId || p.killerId === p.victimId;
     item.note = '';
-    item.killer = solo ? '' : p.killerName;
-    item.victim = p.victimName;
+    item.killer = solo ? p.victimName : p.killerName;
+    item.victim = solo ? '' : p.victimName;
     item.cause = GLYPHS[p.cause] ? p.cause : 'world';
     item.headshot = !!p.headshot && !solo;
-    item.killerTone = TONE[p.killerRelation] || '';
+    item.killerTone = TONE[solo ? p.victimRelation : p.killerRelation] || '';
     item.victimTone = TONE[p.victimRelation] || '';
     item.verb = '';
     item.kind = '';
