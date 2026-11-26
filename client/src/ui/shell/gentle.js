@@ -7,7 +7,7 @@
 
 import './gentle.css';
 import { GAME_NAME } from '../../../../shared/constants.js';
-import { h, setText, focusEl } from './dom.js';
+import { h, setText, setClass, focusEl } from './dom.js';
 import { requestSound } from './controls.js';
 import { createKeyArt } from './keyart.js';
 import { createLivingPlate, flyoverFor, loopAllowed, readLoopEnv, MENU_FLYOVER_KEY } from './livingPlate.js';
@@ -191,9 +191,10 @@ export function createGentlePage(opts) {
       column.setAttribute('aria-label', text);
       if (!first) replayIn(head);
     },
-    /** Shows one level's content, fading it in. The tip starts empty. */
+    /** Shows one level's content, fading it in. The tip starts empty; no underline draws again. */
     setLevel(node) {
       node.classList.add('sh-gentle__level');
+      for (const o of node.querySelectorAll('.is-draw')) o.classList.remove('is-draw');
       body.replaceChildren(node);
       tip.replaceChildren();
       tip.__plain = '';
@@ -214,6 +215,17 @@ export function createGentlePage(opts) {
     /** The kicker of a page's first level. @param {boolean} inMatch */
     homeKicker: (inMatch) => (inMatch ? 'Match in progress' : GAME_NAME),
   };
+}
+
+/**
+ * Marks a row's picked option (`is-pick`, -1: none); `draw` (a change, never a first paint) draws its
+ * underline on (`is-draw`, CONTRACT 9.12 polish 4; setLevel clears it, so a level shown again draws nothing).
+ */
+export function pickOpts(opts, at, draw) {
+  opts.forEach((o, i) => {
+    setClass(o, 'is-pick', i === at);
+    setClass(o, 'is-draw', draw && i === at);
+  });
 }
 
 /** A line of the first level's menu (a category): a tracked capitals button. */

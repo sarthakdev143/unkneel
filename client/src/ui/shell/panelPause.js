@@ -143,6 +143,7 @@ export function createPausePanel(ctx, shell) {
     onEscape() {
       if (!confirm.isOpen()) return false;
       confirm.close(true);
+      shell.sound?.('back');
       return true;
     },
     update: paint,

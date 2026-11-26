@@ -357,6 +357,11 @@
   align-items: center;
   padding: calc(var(--hud-px) * 8) calc(var(--hud-px) * 14) calc(var(--hud-px) * 8) calc(var(--hud-px) * 16);
   color: var(--hud-text);
+  transition: transform 160ms ease-out;
+}
+/* Pressed (polish 4): a unit lower, as the shell's buttons (1 ms under reduced motion: hud.css). */
+.hud-death__loadout:active:not(:disabled) {
+  transform: translateY(var(--hud-px));
 }
 .hud-death__loadout::before {
   content: '';

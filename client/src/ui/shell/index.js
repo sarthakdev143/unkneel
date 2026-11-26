@@ -463,6 +463,8 @@ export function createShell() {
       pauseOpenedAt = performance.now();
     }
     openPanel('pause');
+    // The match opened it: a quiet toggle (polish 4), never on the way back from a page.
+    if (top() === 'pause') sounds.play('toggle');
   }
 
   // ---------------------------------------------------------------- keys ---

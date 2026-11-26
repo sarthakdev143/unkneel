@@ -1,9 +1,11 @@
 // UI sounds for the whole shell by event delegation: every button, option,
 // toggle and slider gets hover and click feedback without wiring it by hand.
 // A control picks its click sound with `data-sound` (click, confirm, back,
-// toggle, tick, error, none); the sound itself is audio's (EV.UI_SOUND). A press plays its sound once,
-// read after the control's own handlers ran (they may pick it), when the control was enabled as the
-// press began (the capture phase notes it): PLAY disables itself in its own handler and still says it.
+// toggle, tick, error, none: its own handler says what the press did; its hover still ticks); the
+// sound itself is audio's (EV.UI_SOUND). A press plays its sound once, read after the control's own
+// handlers ran (they may pick it), when the control was enabled as the press began (the capture phase
+// notes it): PLAY disables itself in its own handler and still says it, and a key cap its row repaints
+// under the press is still that row's press.
 
 import { EV } from '../../../../shared/events.js';
 
@@ -31,7 +33,7 @@ export function createSounds(ctx, roots) {
     const el = e.target instanceof Element ? e.target.closest(HOVERABLE) : null;
     if (el === lastHover) return;
     lastHover = el;
-    if (!el || el.disabled || el.dataset.sound === 'none') return;
+    if (!el || el.disabled) return;
     const now = performance.now();
     if (now - lastHoverAt < HOVER_GAP_MS) return;
     lastHoverAt = now;
@@ -45,9 +47,9 @@ export function createSounds(ctx, roots) {
     const el = clickable(e);
     pressed = el && !el.disabled ? el : null;
   }
-  function onClick(e) {
-    const el = clickable(e);
-    if (!el || el !== pressed) return;
+  function onClick() {
+    const el = pressed;
+    if (!el) return;
     pressed = null;
     play(el.dataset.sound || 'click');
   }

@@ -39,7 +39,7 @@ const ROWS = [
   { id: 3, name: 'Rook', team: TEAM.BRAVO, kills: 21, deaths: 14, assists: 9, headshots: 5, score: 2675, bestStreak: 5, isBot: true },
 ];
 
-async function withPost({ progress = {}, mode = 'tdm', isPublic = true, roomPhase = null, back = 0, profile = null, config = { google: '', support: '' }, reduced = false } = {}, fn) {
+async function withPost({ progress = {}, mode = 'tdm', isPublic = true, roomPhase = null, back = 0, profile = null, config = { google: '', support: '' }, reduced = false, seek = null } = {}, fn) {
   const dom = installDom();
   if (reduced) globalThis.matchMedia = () => ({ matches: true });
   const events = createEventBus();
@@ -55,7 +55,7 @@ async function withPost({ progress = {}, mode = 'tdm', isPublic = true, roomPhas
   const ctx = {
     events,
     settings: { get: () => 'Vik' },
-    params: { uiSeek: null },
+    params: { uiSeek: seek },
     input: { getBindings: () => [{ action: 'forward', group: 'move', codes: ['KeyW'] }, { action: 'jump', group: 'move', codes: ['Space'] }] },
     game: {
       getResult: () => result,
@@ -336,5 +336,53 @@ test('debrief (v4, after loadout-v4): a guest unlock is usable at once (the serv
     assert.match(line, /^Unlocked: S.* finish|^Unlocked: /);
     assert.doesNotMatch(line, /Held|camo/, 'a finish, never Held');
     assert.equal(shown(q('.sh-post__guest')), false, 'no sign-in line where sign-in is not set up');
+  });
+});
+
+// Polish 4 (CONTRACT 9.12, the Debrief's timing): the unlock line stands clear while the XP fills and
+// fades in once the sequence rests, with one "unlock"; silent, as the level-up sting, on a skip, under
+// reduced motion and on a viewer seek.
+test('debrief polish 4: the unlock line waits for the rest, then comes in with one unlock; silent on a skip, under reduced motion and on a seek', opts, async () => {
+  const unlocking = { level: 4, frac: 0.9, kills: 60 };
+  await withPost({ progress: unlocking }, ({ q, screen, run, sounds }) => {
+    run(400);
+    assert.equal(screen.phase(), 'xp');
+    assert.equal(q('.sh-post__unlock').hidden, false, 'in its place from the start (nothing moves when it shows)');
+    assert.deepEqual(sounds.filter((s) => s === 'unlock'), [], 'not yet');
+    run(2600);
+    assert.equal(screen.phase(), 'rest');
+    assert.deepEqual(sounds.filter((s) => s === 'unlock'), ['unlock'], 'at the rest, once');
+    run(1000);
+    assert.deepEqual(sounds.filter((s) => s === 'unlock'), ['unlock'], 'and never again');
+    assert.ok(sounds.indexOf('levelup') < sounds.indexOf('unlock'), 'after the sting');
+  });
+  await withPost({ progress: {} }, ({ screen, run, sounds }) => {
+    run(3000);
+    assert.equal(screen.phase(), 'rest');
+    assert.equal(sounds.includes('unlock'), mod.fixtures.makeProgress({}).unlocked.length > 0, 'only when something was unlocked');
+  });
+  await withPost({ progress: { level: 20, frac: 0.1, kills: 2 } }, ({ q, screen, run, sounds }) => {
+    run(3000);
+    assert.equal(screen.phase(), 'rest');
+    assert.equal(q('.sh-post__unlock').hidden, true, 'nothing unlocked: no line');
+    assert.deepEqual(sounds.filter((s) => s === 'unlock'), [], 'and no sound');
+  });
+  await withPost({ progress: unlocking }, ({ screen, run, sounds, dom }) => {
+    run(600);
+    dom.key('x', { code: 'KeyX' });
+    run(50);
+    assert.equal(screen.phase(), 'rest', 'skipped');
+    run(500);
+    assert.deepEqual(sounds.filter((s) => s === 'unlock'), [], 'a skip is silent, as the sting is');
+  });
+  await withPost({ progress: unlocking, reduced: true }, ({ screen, sounds }) => {
+    screen.update();
+    assert.equal(screen.phase(), 'rest');
+    assert.deepEqual(sounds.filter((s) => s === 'unlock'), [], 'reduced motion: silent');
+  });
+  await withPost({ progress: unlocking, seek: 'end' }, ({ screen, run, sounds }) => {
+    run(100);
+    assert.equal(screen.phase(), 'rest');
+    assert.deepEqual(sounds.filter((s) => s === 'unlock'), [], 'a viewer seek: silent');
   });
 });

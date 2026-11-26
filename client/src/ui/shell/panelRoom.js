@@ -107,6 +107,8 @@ export function createRoomPanel(ctx, shell) {
     stateKey = key;
     create.disabled = !online || pending;
     setClass(create, 'is-waiting', !online);
+    // On its way: busy, its colour kept (brand.css), never the grey of "Waiting for the server".
+    setClass(create, 'is-busy', online && pending);
     code.disabled = !online;
     joinBtn.disabled = !online || pending || !whole;
     if (!online && !note.classList.contains('is-invalid')) note.textContent = ctx.params.offline ? 'Rooms need a server.' : 'Waiting for the server.';

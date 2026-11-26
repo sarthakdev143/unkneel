@@ -1034,3 +1034,249 @@ test('settings: closing the page in the middle of a drag ends it; so do the page
     panel.dispose();
   }
 });
+
+// ------------------------------------------------------------- polish 4 ---
+// The page's sounds as the shell plays them (sounds.js on the page, keys.js on window as the shell
+// runs it): each press says one sound. CONTRACT 9.12 "Micro-interactions, pass 2".
+async function heard(panel, ctx) {
+  const { createSounds } = await import('../client/src/ui/shell/sounds.js');
+  const { createKeys } = await import('../client/src/ui/shell/keys.js');
+  const ids = [];
+  ctx.events.on(EV.UI_SOUND, (p) => ids.push(p.id));
+  const sounds = createSounds(ctx, [panel.el]);
+  const keys = createKeys({ roots: [panel.el], scope: () => panel.el, onEscape: () => panel.onEscape(), onMove() {} });
+  keys.setActive(true);
+  return {
+    ids,
+    /** What was said since the last call, hovers left out. */
+    take() {
+      const out = ids.filter((s) => s !== 'hover');
+      ids.length = 0;
+      return out;
+    },
+    dispose() {
+      keys.dispose();
+      sounds.dispose();
+    },
+  };
+}
+/** The key rows as core keeps them: a bind or a clear changes the row and says so (SETTINGS_CHANGED). */
+function liveControlsCtx(rows) {
+  const bound = [];
+  const { ctx } = makeCtx({ input: {} });
+  const changed = () => ctx.events.emit(EV.SETTINGS_CHANGED, { key: 'bindings', value: {} });
+  ctx.input = {
+    getBindings: () => rows,
+    setBinding: (action, index, code) => {
+      bound.push([action, index, code]);
+      const r = rows.find((x) => x.action === action);
+      r.codes[index] = code;
+      r.keys[index] = code;
+      changed();
+      return [];
+    },
+    isBindableCode: (c) => c !== 'F12',
+    keyLabel: (c) => c,
+    clearBinding: (action, index) => {
+      bound.push([action, index, null]);
+      const r = rows.find((x) => x.action === action);
+      r.codes.splice(index, 1);
+      r.keys.splice(index, 1);
+      changed();
+    },
+    resetBindings() {},
+  };
+  return { ctx, bound };
+}
+
+test('polish 4 settings: the reset mark says one click, on a choice row and on a slider (its own data-sound is none)', opts, async () => {
+  const { createSettingsPanel } = await import('../client/src/ui/shell/panelSettings.js');
+  const { ctx, values } = makeCtx({ values: { quality: 'low', sensitivity: 1.3 } });
+  const panel = createSettingsPanel(ctx, shell);
+  const s = await heard(panel, ctx);
+  try {
+    panel.show();
+    panel.openCategory('graphics');
+    const mark = (k) => panel.el.querySelector(`[data-key="${k}"]`).querySelector('.sh-gentle__reset');
+    assert.equal(mark('quality').dataset.sound, 'none');
+    s.take();
+    mark('quality').dispatchEvent(evt('click', { detail: 1 }));
+    assert.equal(values.quality, 'auto', 'put back');
+    assert.deepEqual(s.take(), ['click'], 'Quality: one click, never the row\'s toggle and never two');
+    panel.openCategory('mouse');
+    s.take();
+    mark('sensitivity').dispatchEvent(evt('click', { detail: 1 }));
+    assert.equal(values.sensitivity, 1);
+    assert.deepEqual(s.take(), ['click'], 'a slider: one click');
+    values.fov = 90;
+    ctx.events.emit(EV.SETTINGS_CHANGED, { key: 'fov', value: 90 });
+    panel.openCategory('graphics');
+    panel.el.querySelector('[data-key="fov"]').focus();
+    s.take();
+    key('Backspace');
+    assert.deepEqual(s.take(), ['click'], 'Backspace says it too, once');
+  } finally {
+    s.dispose();
+    panel.hide();
+    panel.dispose();
+  }
+});
+
+test('polish 4 settings: a changed pick draws its underline on (is-draw) once; a first paint and a category opened again draw nothing', opts, async () => {
+  const { createSettingsPanel } = await import('../client/src/ui/shell/panelSettings.js');
+  const { ctx } = makeCtx({ values: { hudSize: 'medium' } });
+  const panel = createSettingsPanel(ctx, shell);
+  try {
+    panel.show();
+    panel.openCategory('hud');
+    const row = panel.el.querySelector('[data-key="hudSize"]');
+    const picks = () => row.querySelectorAll('.sh-gentle__opt');
+    const drawn = () => panel.el.querySelectorAll('.sh-gentle__opt').filter((o) => o.classList.contains('is-draw')).map((o) => o.textContent);
+    assert.deepEqual(drawn(), [], 'the first paint draws nothing');
+    assert.ok(picks()[1].classList.contains('is-pick'));
+    picks()[2].dispatchEvent(evt('click', { detail: 1 }));
+    assert.ok(picks()[2].classList.contains('is-pick'), 'Large picked');
+    assert.deepEqual(drawn(), ['Large'], 'its underline draws on, the others do not');
+    key('ArrowLeft');
+    assert.deepEqual(drawn(), ['Medium'], 'a step draws the new pick, and only it');
+    panel.openCategory('graphics');
+    panel.openCategory('hud');
+    assert.deepEqual(drawn(), [], 'opening the category again draws nothing');
+  } finally {
+    panel.hide();
+    panel.dispose();
+  }
+});
+
+/**
+ * A mouse press as a browser sends it: pointerdown and mousedown on `el`, the release (pointerup on the
+ * window), then what the release brings: a click (the left button) or the context menu (the right; Chrome
+ * on Windows sends it after the release). `then` is where that lands (a repainted key's row). Returns
+ * whether that last event was left alone (not default-prevented). A tick later the selection has painted.
+ */
+async function mousePress(el, { button = 0, then = el } = {}) {
+  el.dispatchEvent(evt('pointerdown', { button }));
+  el.dispatchEvent(evt('mousedown', { button }));
+  win.fire('pointerup', { button });
+  const open = then.dispatchEvent(evt(button === 2 ? 'contextmenu' : 'click', { button, detail: 1 }));
+  await sleep(0);
+  return open;
+}
+
+test('polish 4 controls: a bound key says confirm and its new cap settles in once; a reserved key says error; Backspace clearing says click; Esc stopping the wait says back, once', opts, async () => {
+  const { createControlsPanel } = await import('../client/src/ui/shell/panelControls.js');
+  const rows = await bindingRows();
+  const { ctx, bound } = liveControlsCtx(rows);
+  const panel = createControlsPanel(ctx, shell);
+  const s = await heard(panel, ctx);
+  try {
+    panel.show();
+    panel.focusTarget().focus();
+    const reload = () => panel.el.querySelector('[data-row="reload"]');
+    const caps = () => reload().querySelectorAll('.sh-gentle__key');
+    await mousePress(caps()[0]);
+    assert.ok(reload().querySelector('.sh-gentle__key--listen'));
+    assert.deepEqual(s.take(), ['click'], 'the press that starts the wait: its click (the row repaints the key pressed)');
+    win.fire('keydown', { key: 'j', code: 'KeyJ', target: globalThis.document.activeElement });
+    assert.deepEqual(bound.at(-1), ['reload', 0, 'KeyJ']);
+    assert.deepEqual(s.take(), ['confirm'], 'bound: confirm');
+    assert.equal(caps()[0].textContent, 'KeyJ');
+    assert.deepEqual(caps().map((c) => c.classList.contains('is-set')), [true, false], 'the new cap settles in, the other does not');
+    key('ArrowDown');
+    assert.equal(active(), 'melee');
+    key('ArrowUp');
+    assert.equal(active(), 'reload');
+    assert.deepEqual(caps().map((c) => c.classList.contains('is-set')), [false, false], 'painted again: no replay');
+    await mousePress(caps()[0]);
+    s.take();
+    win.fire('keydown', { key: 'F12', code: 'F12', target: globalThis.document.activeElement });
+    assert.deepEqual(s.take(), ['error'], 'a reserved key: error');
+    assert.match(panel.el.querySelector('.sh-gentle__tip').textContent, /That key is reserved\./);
+    assert.deepEqual(caps().map((c) => c.classList.contains('is-set')), [false, false], 'nothing bound, nothing settles');
+    await mousePress(caps()[0]);
+    s.take();
+    win.fire('keydown', { key: 'Backspace', code: 'Backspace', target: globalThis.document.activeElement });
+    assert.deepEqual(bound.at(-1), ['reload', 0, null], 'cleared');
+    assert.deepEqual(s.take(), ['click'], 'Backspace clearing the wait: click');
+    await mousePress(caps()[0]);
+    s.take();
+    key('Escape');
+    assert.equal(panel.el.querySelector('.sh-gentle__key--listen'), null, 'Esc stops the wait');
+    assert.deepEqual(s.take(), ['back'], 'with back, once (keys.js takes Esc before the wait does)');
+    // Backspace on a selected key, without waiting: the same click.
+    panel.el.querySelector('[data-row="fire"]').focus();
+    const n = bound.length;
+    key('Backspace');
+    assert.equal(bound.length, n + 1, 'the selected key cleared');
+    assert.deepEqual(s.take(), ['click']);
+    // Hold or toggle: a changed pick draws its underline on, as Settings' choices do; a first paint does not.
+    const hold = panel.el.querySelector('[data-key="adsToggle"]');
+    const drawn = () => hold.querySelectorAll('.sh-gentle__opt').filter((o) => o.classList.contains('is-draw')).map((o) => o.textContent);
+    assert.deepEqual(drawn(), []);
+    hold.focus();
+    key('ArrowRight');
+    assert.deepEqual(drawn(), ['Toggle']);
+    assert.deepEqual(s.take(), ['toggle']);
+  } finally {
+    s.dispose();
+    panel.hide();
+    panel.dispose();
+  }
+});
+
+test('polish 4 controls: a mouse button bound takes the rest of its press with it: no context menu, no click that waits again or says click; a pad\'s A and the next press are untouched', opts, async () => {
+  const { createControlsPanel } = await import('../client/src/ui/shell/panelControls.js');
+  const rows = await bindingRows();
+  const { ctx, bound } = liveControlsCtx(rows);
+  const panel = createControlsPanel(ctx, shell);
+  const s = await heard(panel, ctx);
+  const listening = () => !!panel.el.querySelector('.sh-gentle__key--listen');
+  const row = (id) => panel.el.querySelector(`[data-row="${id}"]`);
+  const cap = (id) => row(id).querySelector('.sh-gentle__key');
+  try {
+    panel.show();
+    panel.focusTarget().focus();
+    // The right button: Chrome on Windows sends contextmenu after the release, once the wait is over.
+    await mousePress(cap('reload'));
+    await sleep(140);
+    s.take();
+    const menu = await mousePress(cap('reload'), { button: 2, then: row('reload') });
+    assert.deepEqual(bound.at(-1), ['reload', 0, 'Mouse2']);
+    assert.equal(menu, false, 'the context menu that follows the release is refused');
+    assert.deepEqual(s.take(), ['confirm']);
+    // The left button: the click that follows the release reaches the row (a browser that sends it to
+    // what the key's row still holds), which knows the key pressed: it must not wait again.
+    await mousePress(cap('melee'));
+    await sleep(140);
+    s.take();
+    const click = await mousePress(cap('melee'), { then: row('melee') });
+    assert.deepEqual(bound.at(-1), ['melee', 0, 'Mouse0']);
+    assert.equal(click, false, 'its click is taken');
+    assert.equal(listening(), false, 'it does not wait again');
+    assert.deepEqual(s.take(), ['confirm'], 'one confirm, no click after it');
+    // A pad's A (an untrusted click, detail 0) is never swallowed: it starts a wait.
+    row('melee').focus();
+    row('melee').click();
+    assert.equal(listening(), true, 'pad A waits');
+    key('Escape');
+    assert.equal(listening(), false);
+    // The next press ends the guard: what follows it is the page's.
+    await mousePress(cap('reload'));
+    assert.equal(listening(), true, 'a new press starts a new wait');
+    await sleep(140);
+    await mousePress(cap('reload'), { button: 2, then: row('reload') });
+    win.fire('keydown', { key: 'a', code: 'KeyA' });
+    assert.equal(row('reload').dispatchEvent(evt('contextmenu', { button: 2 })), true, 'after the next key press the page is the page again');
+    // Hiding the page drops a guard still up.
+    await mousePress(cap('reload'));
+    await sleep(140);
+    await mousePress(cap('reload'), { button: 2, then: row('reload') });
+    assert.ok((win.listeners.get('contextmenu') || []).length > 0, 'the guard is up');
+    panel.hide();
+    for (const type of ['click', 'auxclick', 'contextmenu']) assert.equal((win.listeners.get(type) || []).length, 0, `${type}: no window listener left`);
+  } finally {
+    s.dispose();
+    panel.hide();
+    panel.dispose();
+  }
+});

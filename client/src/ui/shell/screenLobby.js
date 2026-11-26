@@ -361,16 +361,19 @@ export function createLobbyScreen(ctx, shell) {
   // ---------------------------------------------------------------- chat ---
   const chatEmpty = h('div.sh-chat__line.sh-chat__line--system.sh-chat__empty', { text: 'Everyone in the room reads what you type here.' });
   const chatLog = h('div.sh-chat__log', { role: 'log', 'aria-live': 'polite', 'aria-label': 'Chat messages' }, [chatEmpty]);
+  /** @returns {boolean} a line went out */
   const send = () => {
     const text = sanitizeChat(chatField.value);
-    if (!text) return;
+    if (!text) return false;
     emit(EV.UI_CHAT_SEND, { text, team: false });
     chatField.value = '';
+    return true;
   };
-  const chatField = textField({ cls: 'sh-chat__field', maxLength: CHAT_MAX, placeholder: 'Message the room', label: 'Chat message', onEnter: send });
+  // A line sent says confirm, as the match's chat does (polish 4).
+  const chatField = textField({ cls: 'sh-chat__field', maxLength: CHAT_MAX, placeholder: 'Message the room', label: 'Chat message', onEnter: () => send() && shell.sound?.('confirm') });
   // The key cap sends (a finger taps it, the keys press Enter in the field); it is the stop Down
   // leaves the field for, so the d-pad leaves the field both ways.
-  const sendBtn = h('button.sh-chat__send', { type: 'button', title: 'Send message', 'aria-label': 'Send message', onclick: send, text: '[Enter]' });
+  const sendBtn = h('button.sh-chat__send', { type: 'button', title: 'Send message', 'aria-label': 'Send message', onclick: () => (sendBtn.dataset.sound = send() ? 'confirm' : 'click'), text: '[Enter]' });
   const chat = h('section.sh-lobby__chat', { 'aria-label': 'Room chat' }, [chatLog, h('div.sh-chat__entry', null, [chatField, sendBtn])]);
   /** A portal page whose chat is off (CrazyGames' disableChat, 9.14) shows no room chat. */
   function paintChat() {
@@ -572,10 +575,12 @@ export function createLobbyScreen(ctx, shell) {
       // LEAVE ROOM asking: Esc (pad B) is STAY.
       if (leaveAsk.isOpen()) {
         leaveAsk.close(true);
+        shell.sound?.('back');
         return true;
       }
       if (setupOpen) {
         closeSetup(true);
+        shell.sound?.('back');
         return true;
       }
       if (at && side.contains(at)) {

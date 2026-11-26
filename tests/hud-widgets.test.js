@@ -1174,8 +1174,11 @@ test('chat: Enter opens all, Y opens team; Enter sends, Esc cancels, keys never 
 
   h.emit(EV.INPUT_ACTION, { action: 'chat_all', down: true });
   assert.deepEqual(opens().at(-1), { open: true, team: false });
+  const toggles = () => h.emitted.filter(([name, p]) => name === EV.UI_SOUND && p.id === 'toggle').length;
+  const before = toggles();
   input.fire('keydown', { key: 'Tab', code: 'Tab' });
   assert.equal(h.text('hud-chat__channel'), 'Team', 'Tab switches channel');
+  assert.equal(toggles(), before + 1, 'with the UI toggle (polish 4)');
   input.fire('keydown', { key: 'Tab', code: 'Tab' });
   input.value = 'never sent';
   const esc = input.fire('keydown', { key: 'Escape', code: 'Escape' });

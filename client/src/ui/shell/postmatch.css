@@ -300,6 +300,13 @@
 .sh-post__quiet {
   color: var(--sh-v-ink-3);
 }
+/* The unlock line stands clear until the sequence rests, then fades in with its sound (polish 4). */
+.sh-post__unlock {
+  transition: opacity 250ms linear;
+}
+.sh-post:not([data-phase='rest']) .sh-post__unlock {
+  opacity: 0;
+}
 .sh-post__guest {
   display: flex;
   align-items: center;
@@ -561,6 +568,9 @@
     animation: none;
   }
   .sh-post__plate {
+    transition-duration: 0s;
+  }
+  .sh-post__unlock {
     transition-duration: 0s;
   }
 }

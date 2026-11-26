@@ -189,8 +189,11 @@ export function createProfilePanel(ctx, shell) {
         button: true,
         focusable: true,
         onClick: () => {
-          const p = ctx.game?.getProfile?.();
-          if (EQUIPPABLE.has(u.kind) && unlockState(u.id, p) === 'owned') emit(EV.UI_EQUIP, { kind: u.kind, id: u.id });
+          const state = unlockState(u.id, ctx.game?.getProfile?.());
+          const equip = EQUIPPABLE.has(u.kind) && state === 'owned';
+          // The shell reads data-sound once this returns (polish 4): an equip confirms, a locked or held tile refuses.
+          tile.el.dataset.sound = equip ? 'confirm' : state === 'locked' || state === 'held' ? 'error' : 'click';
+          if (equip) emit(EV.UI_EQUIP, { kind: u.kind, id: u.id });
         },
       });
       tiles.push({ u, tile });

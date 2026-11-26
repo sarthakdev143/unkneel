@@ -698,6 +698,16 @@
 .sh-gentle__row:focus .sh-gentle__act.is-cur::after {
   background: var(--g-accent);
 }
+/* A changed pick draws its underline on from the left (polish 4: is-draw, never on a first paint). */
+.sh-gentle__opt.is-draw::after {
+  transform-origin: 0 50%;
+  animation: sh-gentle-draw var(--bl-dur-base) var(--bl-ease);
+}
+@keyframes sh-gentle-draw {
+  from {
+    transform: scaleX(0);
+  }
+}
 .sh-gentle__act {
   font-family: var(--bl-font-display);
   font-stretch: var(--bl-width-item);
@@ -991,6 +1001,15 @@
 }
 .sh-gentle__row:focus .sh-gentle__key--warn.is-cur {
   --g-line: var(--g-accent);
+}
+/* A key just bound settles in (polish 4: is-set, once; the next paint makes the cap anew). */
+.sh-gentle__key.is-set {
+  animation: sh-gentle-set var(--bl-dur-base) var(--bl-ease);
+}
+@keyframes sh-gentle-set {
+  from {
+    opacity: 0.35;
+  }
 }
 .sh-gentle__key--listen,
 .sh-gentle__row:focus .sh-gentle__key--listen.is-cur {
@@ -1352,7 +1371,9 @@
   .sh-gentle__tip.is-new2,
   .sh-gentle__key--listen,
   .sh-gentle__xp,
-  .sh-gentle__hud {
+  .sh-gentle__hud,
+  .sh-gentle__opt.is-draw::after,
+  .sh-gentle__key.is-set {
     animation: none;
   }
   .sh-gentle__item::before,

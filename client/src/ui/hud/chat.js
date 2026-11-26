@@ -122,6 +122,7 @@ export function createChat(hud) {
     } else if (e.key === 'Tab') {
       e.preventDefault();
       setTeam(!team);
+      hud.emit(EV.UI_SOUND, { id: 'toggle' });
     }
   });
   input.addEventListener('keyup', (e) => e.stopPropagation());

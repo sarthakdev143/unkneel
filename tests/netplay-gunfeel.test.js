@@ -232,6 +232,25 @@ test('F9 flips the gun feel through the setting itself, only while playing, neve
   assert.equal(createGunFeelKey(ctx, null).dispose(), undefined, 'no window (a test, a worker): nothing to listen to');
 });
 
+test('polish 4: F9 says the UI toggle with each flip it makes, and nothing for a press it leaves alone', () => {
+  const events = createEventBus();
+  const values = {};
+  const heard = [];
+  events.on(EV.UI_SET_SETTING, (p) => (values[p.key] = p.value));
+  events.on(EV.UI_SOUND, (p) => heard.push(p.id));
+  let mode = 'game';
+  const win = fakeWindow();
+  const key = createGunFeelKey({ events, settings: { get: (k) => values[k] }, input: { getMode: () => mode } }, win);
+  win.press('F9');
+  win.press('F9');
+  assert.deepEqual(heard, ['toggle', 'toggle'], 'one toggle a flip');
+  win.press('F9', { repeat: true });
+  mode = 'ui';
+  win.press('F9');
+  assert.deepEqual(heard, ['toggle', 'toggle'], 'a held key or a panel: nothing flips, nothing said');
+  key.dispose();
+});
+
 test('Training\'s authority listens for F9 from when it is made and lets go when it is disposed; online there is no key', async () => {
   const saved = globalThis.window;
   const win = fakeWindow();

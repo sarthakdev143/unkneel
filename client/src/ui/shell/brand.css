@@ -275,10 +275,39 @@
   }
 }
 
+/* Pressed (polish 4): a text line of the Pause, Settings or the lobby dims and nothing moves (a row
+   its label only, so a dragged slider keeps its value bright); a card, a tab, a finish, a Profile tile
+   and LEAVE / STAY sit a unit lower, as a tile does, never an aria-disabled one. */
+.sh-pause__item:active,
+.sh-gentle__item:active,
+.sh-lobby__item:active,
+.sh-gentle__row:active .sh-gentle__label,
+.sh-set:active .sh-set__label {
+  opacity: 0.72;
+}
+.sh-card,
+.sh-tab,
+.sh-sw,
+.sh-prof .sh-utile {
+  transition: transform 160ms var(--sh-ease);
+}
+.sh-card:active:not([aria-disabled='true']),
+.sh-tab:active:not([aria-disabled='true']),
+.sh-sw:active:not([aria-disabled='true']),
+.sh-prof .sh-utile:active:not([aria-disabled='true']),
+.sh-confirm__go:active,
+.sh-confirm__stay:active {
+  transform: translateY(calc(1 * var(--u)));
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sh-fill,
   .sh-tile,
-  .sh-tile::after {
+  .sh-tile::after,
+  .sh-card,
+  .sh-tab,
+  .sh-sw,
+  .sh-prof .sh-utile {
     transition-duration: 1ms;
   }
   .sh-emblem.is-turning .sh-emblem__n {
@@ -288,13 +317,14 @@
 
 /* ---------------------------------------------------- leave confirm -- */
 /* LEAVE MATCH and LEAVE ROOM ask once, in the line (leaveConfirm.js): the question, LEAVE (the foe's
-   muted red) and STAY (the focus, the safe answer). */
+   muted red) and STAY (the focus, the safe answer). It comes in on Settings' level fade (polish 4). */
 .sh-confirm {
   display: flex;
   flex-direction: column;
   gap: calc(10 * var(--u));
   padding: calc(8 * var(--u)) 0 calc(4 * var(--u)) calc(18 * var(--u));
   pointer-events: auto;
+  animation: sh-gentle-in var(--bl-dur-slow) var(--bl-ease);
 }
 .sh-confirm[hidden],
 .sh-pause__item[hidden],
@@ -334,7 +364,7 @@
   line-height: var(--bl-leading-line);
   text-transform: uppercase;
   cursor: pointer;
-  transition: color 160ms var(--sh-ease);
+  transition: color 160ms var(--sh-ease), transform 160ms var(--sh-ease);
 }
 .sh-confirm__go {
   color: #cf8f84;
@@ -350,4 +380,13 @@
   outline: none;
   color: var(--bl-color-text);
   box-shadow: inset 0 0 0 1px var(--sh-accent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .sh-confirm {
+    animation: none;
+  }
+  .sh-confirm__go,
+  .sh-confirm__stay {
+    transition-duration: 1ms;
+  }
 }

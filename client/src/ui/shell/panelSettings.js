@@ -20,7 +20,7 @@ import { hudSizeScale } from '../../../../shared/hudSize.js';
 import { WEAPONS } from '../../../../shared/weapons.js';
 import { h, setText, setClass, focusEl } from './dom.js';
 import { requestSound } from './controls.js';
-import { createGentlePage, menuItem, stepLine, linesOf, createWindow, createSelection, LINE, padPresent, watchPads, keepInView, nextFrame, dropFrame, inIdle } from './gentle.js';
+import { createGentlePage, menuItem, stepLine, linesOf, createWindow, createSelection, LINE, padPresent, watchPads, keepInView, nextFrame, dropFrame, inIdle, pickOpts } from './gentle.js';
 import { createKeyList } from './panelControls.js';
 import {
   SETTINGS_CATEGORIES, SETTING_ROWS, visibleRows, stepValue, cycleValue, rowNote, STYLE_ORDER, STYLE_NAMES, COLOR_PRESETS, SOUND_CHECK,
@@ -206,7 +206,7 @@ export function createSettingsPanel(ctx, shell) {
   /** A row: its label, its control and (for a value with a default) the reset mark, always in place. */
   function rowShell(def, key, ctl, opts = {}) {
     const label = h('span.sh-gentle__label', { text: def.label });
-    const reset = opts.reset === false ? h('span.sh-gentle__reset.is-none', { 'aria-hidden': 'true' }) : h('span.sh-gentle__reset.is-default', { data: { reset: '1', sound: 'click' }, 'aria-hidden': 'true' }, [resetIcon()]);
+    const reset = opts.reset === false ? h('span.sh-gentle__reset.is-none', { 'aria-hidden': 'true' }) : h('span.sh-gentle__reset.is-default', { data: { reset: '1', sound: 'none' }, 'aria-hidden': 'true' }, [resetIcon()]);
     const el = h(`button.sh-gentle__row${opts.sub ? '.is-sub' : ''}`, { type: 'button', [LINE]: '', data: { key, sound: opts.sound || 'none' }, 'aria-label': def.label }, [
       h('span.sh-gentle__line', null, [label, h('span.sh-gentle__ctl', null, ctl), reset]),
       opts.extra || null,
@@ -445,8 +445,8 @@ export function createSettingsPanel(ctx, shell) {
       sync() {
         const v = get(key);
         if (v === shown) return;
+        pickOpts(opts, def.options.findIndex((o) => o.value === v), shown !== undefined);
         shown = v;
-        def.options.forEach((o, i) => setClass(opts[i], 'is-pick', o.value === v));
         el.setAttribute('aria-valuetext', formatValue(def, v));
       },
       step(dir) {

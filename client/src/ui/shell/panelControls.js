@@ -15,7 +15,7 @@
 import { EV } from '../../../../shared/events.js';
 import { h, setText, setClass, focusEl } from './dom.js';
 import { requestSound } from './controls.js';
-import { createGentlePage, stepLine, linesOf, createWindow, createSelection, LINE, synthetic, padPresent, watchPads } from './gentle.js';
+import { createGentlePage, stepLine, linesOf, createWindow, createSelection, LINE, synthetic, padPresent, watchPads, pickOpts } from './gentle.js';
 import { CONTROL_GROUPS, HOLD_GROUP, controlRows, capsOf, conflictGroups, HOLD_ROWS, stepValue, cycleValue, rowNote, formatValue, padButton } from './settingsModel.js';
 
 const HINT_REBIND = 'Click a key to change it, or + to add a second one.';
@@ -280,6 +280,7 @@ export function createKeyList(ctx, shell, page) {
     if (!ctx.input?.isBindableCode?.(code)) {
       said(row, ['That key is reserved.']);
       render();
+      requestSound(el, 'error');
       return;
     }
     const also = ctx.input.setBinding(action, slot, code) || [];
@@ -288,6 +289,10 @@ export function createKeyList(ctx, shell, page) {
     else if (also.length > 0) said(row, [{ warn: key }, ` now also triggers ${also.map(labelOf).join(', ')}.`]);
     else said(row, [`${labelOf(action)}: ${key}.`]);
     render();
+    requestSound(el, 'confirm');
+    // The new cap settles in, once: the next paint makes it a fresh node.
+    const v = views[row];
+    v?.keys.children[v.caps.findIndex((c) => c.action === action && c.code === code)]?.classList.add('is-set');
   }
 
   function clearCapture() {
@@ -319,6 +324,7 @@ export function createKeyList(ctx, shell, page) {
     }
     if (e.code === 'Backspace' || e.code === 'Delete') {
       clearCapture();
+      requestSound(el, 'click');
       return;
     }
     bind(e.code);
@@ -330,6 +336,25 @@ export function createKeyList(ctx, shell, page) {
     e.preventDefault();
     e.stopPropagation();
     bind(`Mouse${e.button | 0}`);
+    guard(true);
+  }
+  /**
+   * A mouse button just bound: the rest of its press (the click, an auxclick, the context menu Chrome on
+   * Windows opens after a right button's release, once the wait's own guard is gone) is not the page's,
+   * until the next key or button press. A pad's A (an untrusted click, detail 0) is never swallowed.
+   */
+  function swallow(e) {
+    if (e.type === 'click' && !e.detail) return;
+    e.preventDefault();
+    e.stopPropagation();
+  }
+  function guard(on) {
+    const f = on ? 'addEventListener' : 'removeEventListener';
+    for (const t of ['click', 'auxclick', 'contextmenu']) window[f](t, swallow, true);
+    for (const t of ['mousedown', 'keydown']) window[f](t, unguard, true);
+  }
+  function unguard() {
+    guard(false);
   }
   function onWheel(e) {
     if (!capture) return;
@@ -400,12 +425,14 @@ export function createKeyList(ctx, shell, page) {
     const row = h('button.sh-gentle__row', { type: 'button', [LINE]: '', role: 'radiogroup', 'aria-label': def.label, data: { key: def.key, sound: 'toggle' } }, [
       h('span.sh-gentle__line', null, [h('span.sh-gentle__label', { text: def.label }), h('span.sh-gentle__ctl', null, [h('span.sh-gentle__opts', null, opts)])]),
     ]);
+    let shown;
     const view = {
       key: def.key,
       el: row,
       sync() {
         const v = get(def.key);
-        def.options.forEach((o, i) => setClass(opts[i], 'is-pick', o.value === v));
+        if (v !== shown) pickOpts(opts, def.options.findIndex((o) => o.value === v), shown !== undefined);
+        shown = v;
         row.setAttribute('aria-valuetext', formatValue(def, v));
         if (document.activeElement === row) page.say(rowNote(def.key, get));
       },
@@ -457,6 +484,7 @@ export function createKeyList(ctx, shell, page) {
       ctx.input?.clearBinding?.(c.action, c.slot);
       said(view.row.id, [`${c.key} removed from ${c.label}.`]);
       render();
+      requestSound(el, 'click');
     }
   });
 
@@ -490,6 +518,7 @@ export function createKeyList(ctx, shell, page) {
     },
     hide() {
       stopCapture();
+      unguard();
       ask(false);
     },
     /** Esc (pad B): stop waiting for a key or close the reset question; false when there is neither. */
@@ -511,6 +540,7 @@ export function createKeyList(ctx, shell, page) {
     row: (id) => views[id]?.el || null,
     dispose() {
       stopCapture();
+      unguard();
       clearTimeout(statusTimer);
       off();
       offPads();

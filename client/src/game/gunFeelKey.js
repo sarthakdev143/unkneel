@@ -30,6 +30,7 @@ export function createGunFeelKey(ctx, target) {
     if (ctx.input?.getMode?.() !== 'game') return;
     e.preventDefault?.();
     ctx.events.emit(EV.UI_SET_SETTING, { key: 'gunFeel', value: otherGunFeel(ctx.settings?.get?.('gunFeel')) });
+    ctx.events.emit(EV.UI_SOUND, { id: 'toggle' });
   }
   target?.addEventListener('keydown', onKey);
   return {

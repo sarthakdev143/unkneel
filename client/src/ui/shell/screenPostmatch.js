@@ -443,7 +443,12 @@ export function createPostmatchScreen(ctx, shell) {
     if (!s) return;
     // Where the sequence is, every frame (a match that paid nothing never changes its figures).
     const phase = s.finished ? 'rest' : 'xp';
-    if (el.dataset.phase !== phase) el.dataset.phase = phase;
+    if (el.dataset.phase !== phase) {
+      el.dataset.phase = phase;
+      // The unlock line fades in as the sequence rests (postmatch.css), with one "unlock": silent, as the
+      // sting, on a skip, under reduced motion and on a seek (CONTRACT 9.12, polish 4).
+      if (phase === 'rest' && !unlock.hidden && !skipped && !seek) shell.sound('unlock');
+    }
     const key = `${s.total}|${s.level}|${s.fraction.toFixed(4)}|${s.levelUp}`;
     if (key === xpKey) return;
     xpKey = key;

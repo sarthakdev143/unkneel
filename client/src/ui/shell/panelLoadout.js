@@ -41,8 +41,8 @@ const SLOTS = [
 ];
 const SLOT_OF = Object.fromEntries(SLOTS.flatMap(([slot, ids]) => ids.map((id) => [id, slot])));
 const DIRS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
-/** The accent frame's draw-on (loadout.css sh-arsenal-draw), a little longer. */
-const DRAW_MS = 320;
+/** The accent frame's draw-on (loadout.css sh-arsenal-draw: 300 ms, the sides 40 ms later), a little longer. */
+const DRAW_MS = 360;
 const MATCH_NOTE = 'Applies at next spawn';
 /** Dead (the respawn is held while the board is up, CONTRACT 9.12): a pick spawns the player with it. */
 const DEAD_NOTE = 'Pick a weapon to respawn with it';

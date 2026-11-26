@@ -354,3 +354,38 @@ test('profile on CrazyGames (9.14): no Invite page (its link leads off the platf
     assert.deepEqual(items, ['Career', 'Unlocks', 'Invite'], 'the normal site keeps its Invite page');
   });
 });
+
+// Polish 4 (CONTRACT 9.12): a press on a tile says what it did, through the shell's sounds (the
+// tile's data-sound, set in its handler): an equip confirm, a locked or held tile error.
+test('profile polish 4: an owned tile equips with confirm; a locked one says error; each press one sound', opts, async () => {
+  const { createSounds } = await import('../client/src/ui/shell/sounds.js');
+  await withProfile({}, async ({ dom, panel, sent, q, events }) => {
+    const ids = [];
+    events.on(EV.UI_SOUND, (p) => p.id !== 'hover' && ids.push(p.id));
+    const sounds = createSounds({ events }, [panel.el]);
+    try {
+      dom.press('ArrowDown');
+      dom.press('Enter');
+      const grid = [...q('.sh-prof__page[data-page="unlocks"]').querySelectorAll('.sh-prof__grid')].find((g) => !g.hidden);
+      const tiles = [...grid.children];
+      const owned = tiles.find((t) => t.dataset.state === 'owned');
+      const locked = tiles.find((t) => t.dataset.state === 'locked');
+      assert.ok(owned && locked);
+      ids.length = 0;
+      dom.tap(locked);
+      assert.deepEqual(ids, ['error'], 'locked: error, once');
+      assert.equal(sent.length, 0);
+      ids.length = 0;
+      dom.tap(owned);
+      assert.deepEqual(sent.map(([ev]) => ev), [EV.UI_EQUIP]);
+      assert.deepEqual(ids, ['confirm'], 'an equip: confirm, once');
+      // Pad A presses the same way.
+      locked.focus();
+      ids.length = 0;
+      dom.padA();
+      assert.deepEqual(ids, ['error']);
+    } finally {
+      sounds.dispose();
+    }
+  });
+});
