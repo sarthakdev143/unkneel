@@ -8,7 +8,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { PFLAG, MOVE, TEAM } from '../shared/constants.js';
-import { WEAPONS } from '../shared/weapons.js';
+import { WEAPONS, WEAPON_IDS } from '../shared/weapons.js';
+import { createInterpolation } from '../client/src/game/interp.js';
 import { createSoldier } from '../client/src/models/character/soldier.js';
 import { createKitMaterials } from '../client/src/models/character/kitMaterial.js';
 import { createWeaponRack } from '../client/src/models/character/weaponRack.js';
@@ -241,20 +242,172 @@ test('posed every other frame (45 m and further), a planted foot still holds its
 });
 
 test('a jump of the root its velocity cannot explain (a hitch past the 0.1 s frame cap) carries the feet along: none is left behind the body', () => {
-  const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: 'kr7' });
-  const view = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vx: 0, vy: 0, vz: -W, flags: BASE, weaponId: 'kr7' };
-  for (let i = 0; i < 120; i++) {
-    view.z += view.vz * DT;
-    s.animator.setPose(view);
-    s.animator.update(DT);
+  // From 0.2 s (0.9 m at a walk) to 0.5 s, from six points of the stride: the animator takes 0.1 s of it.
+  for (const hitch of [0.2, 0.25, 0.35, 0.5]) {
+    for (let lead = 0; lead < 6; lead++) {
+      const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: 'kr7' });
+      const view = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vx: 0, vy: 0, vz: -W, flags: BASE, weaponId: 'kr7' };
+      for (let i = 0; i < 120 + lead * 4; i++) {
+        view.z += view.vz * DT;
+        s.animator.setPose(view);
+        s.animator.update(DT);
+      }
+      view.z += view.vz * hitch;
+      s.animator.setPose(view);
+      s.animator.update(hitch);
+      const far = Math.max(...s.animator.loco.feet.map((f) => Math.hypot(f.pos.x, f.pos.z)));
+      assert.ok(far < 0.8, `a foot is ${far.toFixed(2)} m from the root after a ${hitch} s hitch (lead-in ${lead * 4} frames)`);
+      s.dispose();
+    }
   }
-  // A 0.35 s hitch: the root moved 1.6 m, the animator takes 0.1 s of it.
-  view.z += view.vz * 0.35;
-  s.animator.setPose(view);
-  s.animator.update(0.35);
-  const far = Math.max(...s.animator.loco.feet.map((f) => Math.hypot(f.pos.x, f.pos.z)));
-  assert.ok(far < 0.8, `a foot is ${far.toFixed(2)} m from the root after the hitch`);
-  s.dispose();
+});
+
+/**
+ * A remote soldier drawn at `fps` through the client's own interpolation (game/interp.js, 100 ms
+ * behind): the sim at 60 Hz with its acceleration, a snapshot every 1/30 s except those stamped in
+ * `stall` [from, to) s, held back as a Wi-Fi spike does. Starved, the interpolation coasts 100 ms on the
+ * last velocity, then holds; back on data it bleeds its guess's offset away over 80 ms (7.5).
+ */
+function stalledRemote(fps, stall) {
+  const soldier = createSoldier(env, { team: TEAM.ALPHA, weaponId: 'kr7' });
+  const interp = createInterpolation({ isEnemy: () => true, getPlayerInfo: () => null });
+  const weapon = WEAPON_IDS.indexOf('kr7');
+  // (Server time starts at 10 s: a render time of 0 or less means a clock not synced yet.)
+  const T0 = 10;
+  const st = { x: 0, z: 0, yaw: 0, vx: 0, vz: 0, flags: BASE };
+  let simT = T0;
+  let t = T0;
+  let next = T0;
+  let acc = 0;
+  let view = null;
+  const snap = () => {
+    if (simT - T0 >= stall[0] && simT - T0 < stall[1]) return;
+    interp.push({ time: simT * 1000, players: [{ id: 1, x: st.x, y: 0, z: st.z, yaw: st.yaw, pitch: 0, flags: st.flags, weapon, health: 100, lean: 0 }] }, 0);
+  };
+  const drive = (f, r, speed) => {
+    const wx = r;
+    const wz = -f;
+    const ex = wx * speed - st.vx;
+    const ez = wz * speed - st.vz;
+    const d = Math.hypot(ex, ez);
+    const reversing = st.vx * wx + st.vz * wz < 0;
+    const most = ((f || r) && !reversing ? MOVE.ACCEL_GROUND : MOVE.DECEL_GROUND) * DT;
+    if (d <= most) {
+      st.vx += ex;
+      st.vz += ez;
+    } else {
+      st.vx += (ex * most) / d;
+      st.vz += (ez * most) / d;
+    }
+  };
+  for (let i = 0; i < 8; i++) {
+    snap();
+    simT += SNAP;
+  }
+  next = simT;
+  t = simT;
+  const draw = (dt) => {
+    const views = interp.update((t - DELAY) * 1000, dt);
+    view = views[0];
+    soldier.animator.setPose(view);
+  };
+  draw(0);
+  soldier.animator.reset();
+  const dt = 1 / fps;
+  /** One rendered frame of `fps`, the sim stepping toward (f forward, r right) at `speed`. */
+  const step = (f, r, speed, flags) => {
+    acc += dt;
+    while (acc >= DT - 1e-12) {
+      acc -= DT;
+      st.flags = BASE | flags;
+      drive(f, r, speed);
+      st.x += st.vx * DT;
+      st.z += st.vz * DT;
+      simT += DT;
+      if (simT >= next - 1e-9) {
+        snap();
+        next += SNAP;
+      }
+    }
+    t += dt;
+    draw(dt);
+    soldier.animator.update(dt);
+  };
+  return { soldier, step, view: () => view };
+}
+
+/**
+ * Phases [seconds, f, r, speed, flags] drawn at `fps` around a snapshot stall: the furthest a planted
+ * foot travels in the world in one stance from the second phase on (as skidOf), and how many times a
+ * planted foot moved 25 cm or more in one frame (which that sum leaves out as a new stance).
+ */
+function stallSkid(fps, phases, stall) {
+  const R = stalledRemote(fps, stall);
+  const L = R.soldier.animator.loco;
+  const last = [null, null];
+  const run = [0, 0];
+  let skid = 0;
+  let jumps = 0;
+  const ball = new THREE.Vector3();
+  const heel = new THREE.Vector3();
+  for (let p = 0; p < phases.length; p++) {
+    const [seconds, f, r, speed, flags = 0] = phases[p];
+    const n = Math.round(seconds * fps);
+    for (let i = 0; i < n; i++) {
+      R.step(f, r, speed, flags);
+      if (p < 1) continue;
+      const P = drawnPose(R.soldier.animator.pose);
+      for (let k = 0; k < 2; k++) {
+        const bone = k === 0 ? B.FOOT_L : B.FOOT_R;
+        solePoint(P, bone, -FOOT.ball, R.view(), ball);
+        solePoint(P, bone, FOOT.heel, R.view(), heel);
+        const down = L.grounded && L.feet[k].stance === 1;
+        if (down && last[k]) {
+          const d = Math.min(Math.hypot(ball.x - last[k].b.x, ball.z - last[k].b.z), Math.hypot(heel.x - last[k].h.x, heel.z - last[k].h.z));
+          if (d < 0.25) run[k] += d;
+          else jumps++;
+          skid = Math.max(skid, run[k]);
+        } else run[k] = 0;
+        last[k] = down ? { b: ball.clone(), h: heel.clone() } : null;
+      }
+    }
+  }
+  R.soldier.dispose();
+  return { skid, jumps };
+}
+
+test('after a 350 ms snapshot stall a planted foot holds its spot while the body catches up, at 30, 40, 60 and 144 fps (running on, or stopping in the stall; walking and sprinting)', () => {
+  // Before (gait-1): up to 34 cm (60 fps walking), 21 cm at 40 fps, and 39 frames where a planted foot
+  // jumped 25 cm or more. Measured after: 1.2 cm at worst. With the catch-up slack but the legs reading
+  // the velocity alone, a foot planted in the catch-up is left behind the hips and drags (16.7 cm); with
+  // the cycle following the catch-up but the stride still the velocity's, 5.8 cm.
+  const SPRINT = MOVE.SPRINT_SPEED;
+  const CASES = [
+    ['walking on', (d) => [[1.6 + d, 1, 0, W], [2.5, 1, 0, W]], [2.0, 2.35]],
+    ['walking, stopping in the stall', (d) => [[1.6 + d, 1, 0, W], [0.3, 1, 0, W], [2.2, 0, 0, 0]], [1.9, 2.25]],
+    ['sprinting on', (d) => [[1.6 + d, 1, 0, SPRINT, PFLAG.SPRINTING], [2.5, 1, 0, SPRINT, PFLAG.SPRINTING]], [2.0, 2.35]],
+    ['sprinting, stopping in the stall', (d) => [[1.6 + d, 1, 0, SPRINT, PFLAG.SPRINTING], [0.3, 1, 0, SPRINT, PFLAG.SPRINTING], [2.2, 0, 0, 0]], [1.9, 2.25]],
+  ];
+  const rows = [];
+  let worst = 0;
+  let jumps = 0;
+  for (const fps of [30, 40, 60, 144]) {
+    for (const [name, phases, stall] of CASES) {
+      let skid = 0;
+      let at = 0;
+      for (let k = 0; k < 8; k++) {
+        const r = stallSkid(fps, phases(k * 0.075), stall);
+        if (r.skid > skid) {
+          skid = r.skid;
+          at = k * 0.075;
+        }
+        jumps += r.jumps;
+      }
+      worst = Math.max(worst, skid);
+      rows.push(`${fps} fps ${name}: ${(skid * 100).toFixed(1)} cm (lead-in +${at.toFixed(3)} s)`);
+    }
+  }
+  assert.ok(worst <= 0.03 && jumps === 0, `a planted foot skids up to ${(worst * 100).toFixed(1)} cm, ${jumps} jumps of 25 cm or more: ${rows.join('; ')}`);
 });
 
 test('the gait follows the view: the velocity it reads settles within 60 ms of a stop', () => {

@@ -5889,8 +5889,15 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   spine, locomotion from `vx, vz` relative to yaw (walk / run cycle phase advanced by distance so
   feet do not slide; gait-1, 2026-11-26: a planted foot holds its spot in the world by the root's own
   displacement and turn since the last update, so it never skids on a start, a stop or a reversal, unless
-  the root moved more than 1.5 times what its velocity explains plus `CARRY_SLACK` (0.1 m: the frame cap of
-  a hitch, a correction), when the velocity carries it as before; the legs read the view's velocity
+  the root moved more than 1.5 times what its velocity explains plus `CARRY_SLACK` (0.1 m) on a frame the
+  animator capped at 0.1 s (a hitch), or plus `CATCH_UP_SLACK` (0.3 m) on any other (the interpolation
+  catching up after a snapshot stall, 7.5: the starved guess's offset bleeding away over 80 ms), when the
+  velocity carries it as before; the legs cover the part of the root's step its velocity does not explain
+  as well (the stride, the stance and the cycle read the smoothed velocity's speed plus that part over the
+  frame), so a foot planted while the body catches up lifts in time rather than being left behind
+  (load-2: after a 350 ms snapshot stall planted feet skidded 16-34 cm at 40-60 fps; now at most 3 cm, 1.2
+  measured, at 30, 40, 60 and 144 fps, walking or sprinting, running on or stopping in the stall, through
+  the client's own interpolation; tests/characters-gait); the legs read the view's velocity
   smoothed at `VELOCITY_RATE` 40/s; a reversal that velocity crosses in one frame stops the cycle and starts
   it again the new way; when the cycle starts or stops under a foot in mid-air the drawn foot keeps its
   height and pitch and lets go of them at `SETTLE_RATE` 14/s, a swing the cycle starts part way points its
