@@ -759,7 +759,8 @@ export function createEngine() {
       offs.push(
         ctx.events.on(EV.WORLD_LOADED, () => {
           worldSeen = true;
-          worldGate.warm();
+          // (Not during a match load: prepareScenes draws it there, with nothing left to link in a frame.)
+          worldGate.loaded(ctx.app?.getState?.() === 'loading');
           // A preparation planned on the last world would go in on this one uncompiled: replan it, or,
           // when a match is loading, hold it until the match's own warm-up is done (prepareScenes).
           if (frameState === 'loading') presets.pause();
@@ -1084,9 +1085,20 @@ export function createEngine() {
      * canvas (shared/screens.js). The sim, the net and every update keep running; only the GPU
      * passes stop, after a couple of warm-up frames. Anything but `false` shows it.
      */
+    /**
+     * Draw `n` frames of the world (behind the loading screen when it is up) and resolve once they are
+     * drawn: false at once without a renderer or with the context lost (CONTRACT 9.4).
+     * @param {number} [n] @returns {Promise<boolean>}
+     */
+    warmFrames(n) {
+      if (!renderer || contextLost) return Promise.resolve(false);
+      return worldGate.warmFrames(n);
+    },
+
     setWorldVisible(visible) {
       const was = worldGate.visible;
-      worldGate.setVisible(visible);
+      // (A world being built and none in yet: CrazyGames' early world, no warm frames on hiding.)
+      worldGate.setVisible(visible, !!ctx.app?.isLoadingWorld?.());
       // The first frames back pay for whatever uploads: the governor does not count them.
       if (!was && worldGate.visible) governor.pause(GOVERNOR_GRACE_SECONDS);
     },

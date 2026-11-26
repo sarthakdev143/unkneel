@@ -3802,6 +3802,21 @@ its backdrop builds.
    `loadWorld` for `params.map` if `isMapAvailable(params.map)`, else `selectableMaps()[0]`, else
    nothing. It is not awaited: the menu sits on `--bl-color-bg` until `WORLD_LOADED`, and a failed
    build (reported, not thrown) leaves the menu fully usable.
+   **On CrazyGames** (`portal.name === 'crazygames'`, neither `params.autoplay` nor `params.offline`) there
+   is no backdrop: instead, as soon as the `environment` subsystem's `init` has returned (step 2, the
+   subsystems after it still to come), `loadWorld(selectableMaps()[0], undefined, {share: WORLD_LOAD_SHARE,
+   announceAfter: <its match load asking for its world>})` starts, unawaited (load-2, 2026-11-26). The launch goes straight
+   into a Quick Play (9.14) whose map is the default map for a newcomer (the guided first match, 6.1) and
+   for a fresh server's first room, so that world builds while the rest of the boot, the connection and
+   the match request go on; the match's load takes it over when its map is that one (7.4: the same map in
+   flight is the same build), and another map supersedes it. A build done sooner is held, unannounced,
+   until a match load has asked for its world (`announceAfter`): every subsystem listens for `WORLD_LOADED` by
+   then, a build of another map is cancelled by then (never announced), and the engine does not warm-draw it
+   behind Home (9.4: a world loaded during a match load is drawn by prepareScenes). It never starts once a match
+   load has asked for its world (its map module came late: it would cancel that build), and the app's `dispose`
+   cancels it (held, it is disposed and never announced).
+   Cold, guided, on the HD 4000 laptop: time to the first `gameplayStart` 16.3 / 15.3 / 15.1 s → 14.7 /
+   14.4 / 14.3 s.
 
 `client/index.html` carries a static, inline-styled `#boot-splash` so the page is never blank while
 modules download and initialise (v4, 2026-11-21). **Frame 0 is the menu's picture**: an inline
@@ -3855,7 +3870,12 @@ differs):
    Alongside, inside the same `MATCH_WARM_MAX_MS`, the knife's choreography: `ctx.viewmodel.whenKnifeReady(KNIFE_WAIT_MAX_MS)`
    (3000) resolves once the New knife's chunk is in (9.8 "The knife's motion"), or after the cap,
    when the match draws the Old knife until it comes.
-5. Emit `EV.MATCH_READY {match: ctx.game.getMatch(), mapDef}`.
+5. A match joined in progress (`ctx.game.getPhase()` is `LIVE`: no pre-round takes its first frames) waits for
+   `ctx.engine.warmFrames(LIVE_WARM_FRAMES)` (2 frames of the world drawn behind the loading screen: their links,
+   first-draw variants and uploads), at most `LIVE_WARM_MAX_MS` (3000) (load-2 review: the longest frame of the first
+   2 s of live play 850-1177 ms → 251-428 ms on the HD 4000, for about 0.7 s more loading). A fresh room's pre-round
+   takes those first frames instead.
+6. Emit `EV.MATCH_READY {match: ctx.game.getMatch(), mapDef}`.
 
 The `MatchInfo` handed out in steps 3 and 4 is the **live** object `ctx.game` keeps current from
 the snapshots that arrived during loading (7.3), never the stale copy of `MATCH_INCOMING`; that is
@@ -3864,7 +3884,7 @@ why the next state is read from `ctx.game.getPhase()`. A client that needs longe
 the shell reads `ctx.game.getResult()`).
 
 `ctx.app` API: `getState()`, `getPrevState()`, `isInMatch()` (`loading`…`postmatch`),
-`loadWorld(mapDef, onProgress?) -> Promise<boolean>`, `getLoadedMapId() -> string | null`,
+`loadWorld(mapDef, onProgress?) -> Promise<boolean>`, `getLoadedMapId() -> string | null`, `isLoadingWorld() -> boolean` (a build in flight, or held unannounced: load-2),
 `version` (`GAME_VERSION`). The object also carries `ctx`, `boot()`, `dispose()` and
 `frame(now, hidden)`, which belong to `main.js` and the core tests only.
 
@@ -3953,6 +3973,10 @@ wins**, and resolves `true` only when *this* map is the loaded world:
 - Any other call sets `cancelled` on the in-flight record (if any), awaits its promise (which
   resolves `false`), and then runs the steps. If several calls queue up meanwhile, only the most
   recent one runs; the others resolve `false`.
+- `opts.share` (0..1, default 1): the part of the loading line the build's progress fills (a match load
+  keeps the rest for its warm-up, 7.1). `opts.announceAfter` (a promise): a build finished sooner waits
+  for it before step 5 (CrazyGames' early world waits for its match load, 7.1); cancelled meanwhile, it
+  is disposed and never announced.
 
 Steps of one load:
 
@@ -5085,6 +5109,8 @@ setQuality(preset: 'auto'|'low'|'medium'|'high'|'ultra') ;  getQuality() -> { pr
      // post.trim: every post target and the SMAA pass the preset in force does not draw into), and so does a switch.
      // Then the preset goes in (applyQuality, QUALITY_CHANGED) on a frame that links nothing,
      // and the queue runs no unit for 30 steps (the warm-ups QUALITY_CHANGED queues wait out the switch's first frames).
+     // Behind the loading screen (no link limit) those steps count down but run their units: nothing is on screen to
+     // protect (load-2: boot's own preset hold, still counting down after Home, held the match's warm-up back 0.7 s).
      // A later request supersedes one still preparing (the superseded preset never goes in); the auto step-down goes the
      // same way, never while a change is preparing. At once instead (as before): the preset already in force, before the
      // first frame drawn with the world, on a lost context (a restore puts a pending preset in at once: everything
@@ -5098,6 +5124,9 @@ setQuality(preset: 'auto'|'low'|'medium'|'high'|'ultra') ;  getQuality() -> { pr
 prepareScenes(onProgress?: (fraction) => void) -> Promise<boolean>
      // Every program both scenes draw with under the preset in force, through the program queue with the same units as a
      // preset change (and its warm draws): the app awaits it behind the loading screen (7.1). false if the queue was reset.
+     // The post passes' warm draws draw the final pass into the warm target only when SMAA follows it (then that is its
+     // output); otherwise it goes to the canvas, whose program precompile() made at init, and drawn into a target it would be
+     // another program no frame draws, linked in the warm-up (load-2: engine-final-f--- on low, 455 ms on the HD 4000).
 addPresetHook(hook: { enter?(preset), exit?() }) -> () => void
      // enter(preset) runs before and exit() after each compile of a preset being prepared: a module whose materials the
      // preset changes shows them as that preset will (materials: the camo shader, 9.5). Returns the remover
@@ -5122,14 +5151,23 @@ setPreview({ object, element, spin = 0.5, distance?, fov = 30 } | null)
      // draws `object` on a neutral lit stage into the screen rectangle of the DOM element (a
      // transparent hole in a page above the canvas), scissored on the main canvas; null turns it off.
      // The shell no longer uses it (its loadout plate is opaque: 9.12); the render harness does
+warmFrames(n?: number) -> Promise<boolean>
+     // draws n frames of the world (behind an opaque screen too) and resolves true once they are drawn; false at once without
+     // a renderer or with the context lost: the match load's warm frames for a match joined in progress (7.1 step 5)
 setWorldVisible(visible: boolean)
      // false while an opaque shell screen covers the canvas (shared/screens.js OPAQUE_SCREENS: menu, lobby, loading,
      // postmatch; the shell calls it whenever its root screen changes, 9.12). Hidden, render() draws no shadow map,
      // world, first-person layer, scope lens or post chain (the canvas keeps its last picture, under the screen), except
      // WORLD_WARM_FRAMES (2) frames after hiding, and after a WORLD_LOADED, a preset change or a context restore that
-     // happens while hidden, so their textures and buffers upload behind the screen: the menu's backdrop world, a preset
-     // chosen in Settings from the menu, and a match load (between WORLD_LOADED and MATCH_READY the app awaits
-     // prepareScenes behind the loading screen, 7.1). update() keeps running; the auto governor does not count
+     // happens while hidden, so their textures and buffers upload behind the screen: the menu's backdrop world and a preset
+     // chosen in Settings from the menu. Not (load-2) after hiding while a first world is being built and none has loaded
+     // (`ctx.app.isLoadingWorld()`, CrazyGames' early world, 7.1: nothing to upload, and those frames drew only the sky, the
+     // motes and the post chain, linking their programs in the frame, 660 ms on the HD 4000 at the CrazyGames menu; with no
+     // world and none building, the site's Home before its backdrop, they draw as before, so those links never land when the
+     // backdrop comes in under an interactive Home), nor after a WORLD_LOADED during a match load (the app state `loading`): prepareScenes
+     // compiles and draws it behind the loading screen (7.1), and a warm frame first would link its programs in the frame
+     // (`worldGate.loaded(matchLoading)`). Cold, guided: 14.7 / 14.4 / 14.3 s → 14.0 / 13.8 / 13.6 s to the first
+     // `gameplayStart`. update() keeps running; the auto governor does not count
      // hidden frames and waits its grace period after the world shows again. Anything but `false` shows it (default).
      // getStats() reads 0 draws on a hidden frame
 ```
@@ -5314,13 +5352,20 @@ listSurfaces() -> string[] ;  listFinishes() -> string[]
   materials'` progress label) and awaits it before its world goes into the scene (9.7);
   `weaponModels` and `characters` warm the finishes they use in their `init`.
 - **Texture worker** (`genWorker.js`, `genClient.js`, 2026-11-23). Where module workers exist,
-  `warmup()` hands every stale surface it lists to one worker at once (finish packs are small and
+  `warmup()` hands every stale surface it lists to its workers at once (load-2: two where `navigator.hardwareConcurrency` is 4 or more, else one,
+  `workerCount`; each request to the one with the fewest outstanding; one failing gives up both: on a four-thread HD 4000 laptop the
+  textures were the long pole of a cold match load, 16 surfaces in 7.4 s of one worker beside a busy main thread) (finish packs are small and
   have no stand-ins, so they are made on the main thread, time-sliced, as before) and installs
   the answers in order (upload one texture per scheduler step, as before); the jobs are
   `generate.js`'s, the very ones the main thread runs, so the bytes are the same either way
   (`tests/materials-worker.test.js`, from a dirty scratch pool too). A worker that fails, stays
   silent for `ANSWER_MS` (8 s) while asked for something, or is missing leaves what it held, and every
-  later request, to the main thread. An idle worker lets go of its scratch fields.
+  later request, to the main thread. An idle worker lets go of its scratch fields: as soon as its queue is empty, so once
+  a world's textures are in the workers hold none (they stay, idle, for the next warm-up rather than being started again;
+  peak scratch per worker on Drydock 15 MB at 512 px and 60 MB at 1024, against 19 and 77 MB for one worker alone).
+  `warmup(ids, onProgress, {isCancelled})`: a warm-up whose build is gone makes nothing more on the main thread (a
+  dropped request included); `dropQueued()` has the workers answer what they hold and have not started "dropped"
+  (`{kind: 'drop'}`), unmade (load-2: a cancelled world build's, so the next map's textures are not behind them).
   While the worker has a surface in hand, a `getMaterial` for it returns its material with 1 × 1
   **stand-ins** of the same kinds (`map`, `normalMap`, `roughnessMap` / `aoMap`, `metalnessMap`
   on metal): the material is final, so its program can compile now, and the answer swaps the real
@@ -5479,7 +5524,9 @@ progress (`'Generating materials'`, `'Building geometry'`, `'Baking light'`, `'P
    programs of the world meshes are compiled as soon as they exist, and those of the props after
    placing them (`engine.precompile`, not awaited): the GPU process links them while the rest
    builds, and the final precompile finds them done. The wait for the warm-ups at the end is capped
-   (`WARM_WAIT_MS`, 20 s, reported when it runs out): a stuck warm-up never strands a load.
+   (`WARM_WAIT_MS`, 20 s, reported when it runs out): a stuck warm-up never strands a load. A cancelled build
+   stops waiting at once (here and at the final compile, polled every 50 ms) and has the texture workers drop what
+   they still hold for it (load-2: CrazyGames' early world superseded by another map).
 1. **Static world**: every solid without `SOLID.NO_RENDER`, merged into one mesh per surface
    (`getMaterial(surface, { vertexColors: true, world: true })`), faces hidden by adjacent solids
    culled, large faces subdivided to ≤ 2 m quads, with exactly the vertex attributes of the 9.5
@@ -5889,8 +5936,17 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   spine, locomotion from `vx, vz` relative to yaw (walk / run cycle phase advanced by distance so
   feet do not slide; gait-1, 2026-11-26: a planted foot holds its spot in the world by the root's own
   displacement and turn since the last update, so it never skids on a start, a stop or a reversal, unless
-  the root moved more than 1.5 times what its velocity explains plus `CARRY_SLACK` (0.1 m: the frame cap of
-  a hitch, a correction), when the velocity carries it as before; the legs read the view's velocity
+  the root moved more than 1.5 times what its velocity explains plus `CARRY_SLACK` (0.1 m) on a frame the
+  animator capped at 0.1 s (a hitch), or plus `CATCH_UP_SLACK` (0.3 m) on any other (the interpolation
+  catching up after a snapshot stall, 7.5: the starved guess's offset bleeding away over 80 ms), when the
+  velocity carries it as before; the legs cover the part of the root's step its velocity does not explain
+  as well (while the gait runs, the stride, the stance and the cycle read the smoothed velocity's speed plus
+  that part over the frame, at most `CATCH_UP_CADENCE_MAX` 15 m/s more; whether the gait starts or stops, the
+  kneel and the hips' turn read the velocity alone, so a root nudged a centimetre while standing moves no foot),
+  so a foot planted while the body catches up lifts in time rather than being left behind
+  (load-2: after a 350 ms snapshot stall planted feet skidded 16-34 cm at 40-60 fps; now at most 3 cm, 1.1
+  measured, at 30, 40, 60 and 144 fps, walking or sprinting, running on or stopping in the stall, through
+  the client's own interpolation; tests/characters-gait); the legs read the view's velocity
   smoothed at `VELOCITY_RATE` 40/s; a reversal that velocity crosses in one frame stops the cycle and starts
   it again the new way; when the cycle starts or stops under a foot in mid-air the drawn foot keeps its
   height and pitch and lets go of them at `SETTLE_RATE` 14/s, a swing the cycle starts part way points its
@@ -6073,6 +6129,13 @@ Smoke clouds are soft lit billboards; radius from `smokeRadiusNow(smoke, serverT
 anywhere within `SMOKE_BLOCK_FRACTION` (85%) of the current radius, because that sphere is
 exactly what `segmentBlockedBySmoke` treats as opaque for bots, the crosshair and name tags
 (5.7); the outer 15% may be wispy.
+
+The two procedural sheets (the sprite atlas, `fx/atlas.js`, and the bullet-hole sheet, `fx/decalAtlas.js`, 512 px on low
+and medium, else 1024) are painted in a module worker (`fx/sheetWorker.js`, load-2: about a second of the boot's main
+thread on the HD 4000 laptop), byte for byte what the main thread paints (tests/fx-sheets); without a worker, or when it
+fails or has not said it started (`{started: true}`, its first message) within `SHEET_WORKER_MS` (4 s: the boot waits on it),
+or has not finished `SHEET_PAINT_MS` (20 s) after starting (a slow machine's worker is waited for: a second painting would
+only cost it more), `init` paints them itself in slices as before. `fx.stats` says which (`sheets`).
 
 Everything is pooled and preallocated in `init`; counts scale with `QualityParams.particleScale`
 and `decalMax` (`QUALITY_CHANGED`). Budgets: ≤ 8 draw calls for all particles, ≤ 2 for decals,
@@ -6518,7 +6581,9 @@ on a CrazyGames page only and calls `ctx.portal.install(mod, ctx)`, so no other 
   way: the app on Home (still booting: decided on reaching it), no room, and no room request sent this
   page (`ctx.game.getRoomRequestCount()`), so a late SDK or chunk never adds a Quick Play to the
   player's own PLAY, nor arms one for a later visit to Home. Instant multiplayer's private room follows
-  the same rule. No menu backdrop world is built (`startBackdrop`: the match's map is the first built), and a
+  the same rule. No menu backdrop world is built (`startBackdrop`); the default map's world starts building
+  during the boot instead, right after the `environment` subsystem's `init` (7.1 step 4: the guided first match's
+  and a fresh server's first Quick Play room's map; any other map supersedes it when its match comes), and a
   player who never chose a preset starts the session on `low` (`settings.override`), one who chose
   Ultra on `auto`; a chosen low, medium or high is kept (CrazyGames times load to the first
   `gameplayStart`).

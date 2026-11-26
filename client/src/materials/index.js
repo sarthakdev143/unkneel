@@ -114,7 +114,7 @@ export function createMaterials(options = {}) {
     if (options.worker === false) return Promise.resolve(null);
     if (!genLoad) {
       genLoad = import('./genClient.js').then(
-        (m) => (gen = m.createGenClient({ create: typeof options.worker === 'function' ? options.worker : undefined, report, answerMs: options.workerAnswerMs })),
+        (m) => (gen = m.createGenClient({ create: typeof options.worker === 'function' ? options.worker : undefined, report, answerMs: options.workerAnswerMs, workers: options.textureWorkers })),
         () => null,
       );
     }
@@ -243,7 +243,13 @@ export function createMaterials(options = {}) {
     }
   }
 
-  async function warmup(ids, onProgress) {
+  /**
+   * @param {string[]} ids @param {(fraction: number) => void} [onProgress]
+   * @param {{isCancelled?: () => boolean}} [opts] isCancelled: the build that asked is gone (load-2): what is
+   *   left is not made here (a dropped worker request included); the next warm-up makes it
+   */
+  async function warmup(ids, onProgress, opts = {}) {
+    const cancelled = () => !!opts.isCancelled?.();
     /** @type {Map<object, object>} record -> its store */
     const work = new Map();
     for (const raw of Array.isArray(ids) ? ids : []) {
@@ -283,6 +289,7 @@ export function createMaterials(options = {}) {
       }
     }
     for (const [rec, store] of work) {
+      if (cancelled()) break;
       try {
         const sent = remote.get(rec);
         if (sent && (await sent)) {
@@ -290,7 +297,7 @@ export function createMaterials(options = {}) {
             const upload = uploadJob(Object.values(rec.textures));
             if (upload) await scheduler.run(upload);
           }
-        } else await generate(store, rec, (f) => tell((done + f) / total));
+        } else if (!cancelled()) await generate(store, rec, (f) => tell((done + f) / total));
       } catch (err) {
         report('materials: warmup', err);
       }
@@ -476,6 +483,10 @@ export function createMaterials(options = {}) {
       return mixHex(resolveTint(surface.id, tint), dust, amount);
     },
     warmup,
+    /** A world build was cancelled: the texture workers drop what they hold and have not started (genClient.drop). */
+    dropQueued() {
+      gen?.drop?.();
+    },
     listSurfaces: () => [...SURFACE_IDS],
     listFinishes: () => [...FINISH_IDS],
     /** Private to this module's preview and tests (CONTRACT I7): peers never call it. */

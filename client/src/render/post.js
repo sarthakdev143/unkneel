@@ -306,7 +306,10 @@ export function createPost(renderer) {
      */
     warmPasses(params, detail, target) {
       const c = cfgOf(params, detail);
-      const list = [getFinalMaterial(c)];
+      // The final pass goes to the canvas unless SMAA follows it: drawn into `target` it would be another
+      // program (three's output differs), one no frame draws, linked here in the warm-up (load-2: 455 ms on
+      // the HD 4000). Its canvas program is compiled at init (precompile).
+      const list = c.smaa ? [getFinalMaterial(c)] : [];
       if (c.ao) list.push(getAoMaterial(c.aoSlices, c.aoSteps), aoBlurMaterial);
       if (c.bloom) list.push(downMaterial, upMaterial);
       for (const m of list) fullscreen.draw(m, target);

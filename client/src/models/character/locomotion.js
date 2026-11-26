@@ -39,12 +39,24 @@ export const DOWN_LEAN = 0.04;
  */
 export const DOWN_HIP_LIFT = 0.035;
 /**
- * A planted foot stays where it is in the world while the root moves at most this much further than
- * its velocity takes it in the frame (metres): interpolation noise is far below it. Beyond it (the
- * frame-time cap of a hitch, a correction) the feet are carried by the velocity, as if the root's
- * jump had not happened, and step back under the body.
+ * On a frame the animator capped at 0.1 s (a hitch), a planted foot stays where it is in the world
+ * while the root moves at most this much further than its velocity takes it in the frame (metres).
+ * Beyond it the feet are carried by the velocity, as if the root's jump had not happened, and step back
+ * under the body.
  */
 export const CARRY_SLACK = 0.1;
+/**
+ * On any other frame the root may run this much further ahead of its velocity (metres) with the feet
+ * still fixed in the world: the interpolation catching up after a snapshot stall (game/interp.js bleeds
+ * its starved guess's offset away over 80 ms, about 0.4 m in a 30 fps frame at a sprint). Beyond it
+ * (a teleport the interpolation does not blend) the velocity carries them.
+ */
+export const CATCH_UP_SLACK = 0.3;
+/**
+ * The most a catch-up adds to the speed the running legs cover (m/s): a stall's catch-up reads about
+ * 10-14 m/s, while one 0.3 m frame at 144 fps would read +43 m/s and spin the cycle.
+ */
+export const CATCH_UP_CADENCE_MAX = 15;
 /**
  * Rate (1/s) at which a foot lets go of the height and pitch a start or stop of the gait would have
  * jumped (settleFeet): the swing startGait lifts a foot into, the step stopGait puts a swinging foot
@@ -115,6 +127,10 @@ export class Locomotion {
     this.exact = false;
     this.carryX = 0;
     this.carryZ = 0;
+    /** This frame: how much further the root moved than its velocity explains (metres; 0 unless exact). */
+    this.excess = 0;
+    /** This frame: the speed the legs cover (m/s): the smoothed velocity's, plus `excess` over the frame. */
+    this.gaitSpeed = 0;
     /** The gait started or stopped this frame (footwork.js): settleFeet takes up what the feet would jump. */
     this.shifted = false;
   }
@@ -195,8 +211,8 @@ export class Locomotion {
   update(dt, S, pose) {
     // Four short steps rather than one long function: each stays small enough for
     // the optimiser to inline its helpers, so no intermediate float is boxed.
-    this.updateGait(dt, S);
     this.rootStep(dt, S);
+    this.updateGait(dt, S);
     this.updateFeet(dt, S);
     this.updatePelvis(dt, S, pose);
     this.updateLegs(dt, pose);
@@ -206,7 +222,8 @@ export class Locomotion {
   /**
    * How the root moved since the last update, for carry(): its displacement in the new frame, or
    * (the first frame after reset(), or a jump its velocity cannot explain) none, and the velocity
-   * carries the feet. Remembered every frame, in the air too.
+   * carries the feet. Remembered every frame, in the air too. `S.capped`: the animator cut this
+   * frame's time to 0.1 s (a hitch), which holds the root to CARRY_SLACK; else CATCH_UP_SLACK.
    */
   rootStep(dt, S) {
     const wx = this.rootX - S.x;
@@ -217,7 +234,9 @@ export class Locomotion {
     this.hasRoot = true;
     const moved = Math.sqrt(wx * wx + wz * wz);
     const expected = Math.sqrt(S.vx * S.vx + S.vz * S.vz) * dt;
-    this.exact = had && moved <= expected * 1.5 + CARRY_SLACK;
+    this.exact = had && moved <= expected * 1.5 + (S.capped ? CARRY_SLACK : CATCH_UP_SLACK);
+    // The legs cover the rest of the step too (updateGait).
+    this.excess = this.exact && moved > expected ? moved - expected : 0;
     if (!this.exact) return;
     // The old root, seen from the new one: in the new frame (x right, z back).
     const c = Math.cos(S.yaw);
@@ -228,15 +247,23 @@ export class Locomotion {
 
   /** Stride, duty factor and the lower body's facing for the current velocity. */
   updateGait(dt, S) {
+    // Whether the legs run, the kneel and the hips' turn read the velocity alone (a root nudged a
+    // centimetre while standing must not start the gait).
     const speed = S.speed;
+    // Running, the legs cover what the root travels: its velocity, plus what it moved beyond that this
+    // frame (rootStep: the interpolation catching up after a stall, at most CATCH_UP_CADENCE_MAX), so the
+    // stride, the stance and the cycle keep up with the body and a planted foot is never left behind it.
+    const catchUp = this.gait && dt > 0 ? Math.min(this.excess / dt, CATCH_UP_CADENCE_MAX) : 0;
+    this.gaitSpeed = speed + catchUp;
     // Leaving the ground is taken up at once (the feet ease out of their pose); coming back waits for the blend.
     const grounded = S.air < (S.airborne ? 0.15 : 0.5) && S.slide < (S.sliding ? 0.15 : 0.5);
-    const stride = strideFor(speed, S.crouch, S.sprint);
+    const stride = strideFor(this.gaitSpeed, S.crouch, S.sprint);
     this.stride = stride;
     this.duty = Math.min(0.65, lerp(STANCE_LEN, STANCE_LEN_CROUCH, S.crouch) / (2 * stride));
-    if (speed > 0.08) {
-      const tx = S.mvx / speed;
-      const tz = S.mvz / speed;
+    // (The direction is the velocity's: the catch-up goes the way the body was already going.)
+    if (S.speed > 0.08) {
+      const tx = S.mvx / S.speed;
+      const tz = S.mvz / S.speed;
       // A reversal the velocity crossed in one frame (it never read slow enough to stop the gait): the
       // cycle stops here and starts again the new way, rather than every swing target jumping across.
       if (this.gait && tx * this.tx + tz * this.tz < 0) stopGait(this);
@@ -279,7 +306,7 @@ export class Locomotion {
     this.carry(fl, dt, S);
     this.carry(fr, dt, S);
     if (this.gait) {
-      this.dphase = (S.speed * dt) / (2 * this.stride);
+      this.dphase = (this.gaitSpeed * dt) / (2 * this.stride);
       this.phase = (this.phase + this.dphase) % 1;
       fl.u = this.phase;
       fr.u = (this.phase + 0.5) % 1;

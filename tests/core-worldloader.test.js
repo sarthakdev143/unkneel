@@ -179,3 +179,36 @@ test('a world that cannot be built at all (code WORLD_UNAVAILABLE) is no load: n
   ctx.environment = { current: null, buildMap: async (mapDef) => (ctx.environment.current = { mapDef, dispose() {} }) };
   assert.equal(await loader.loadWorld(map('c')), true);
 });
+
+test('a load held until a promise (CrazyGames\' early world, until its match load asks for its world) is announced only then; cancelled while held, it leaves nothing behind', async () => {
+  const { loader, log, builds } = harness();
+  let open;
+  const held = new Promise((resolve) => (open = resolve));
+  const p = loader.loadWorld(map('a'), undefined, { announceAfter: held });
+  await tick();
+  builds[0].finish();
+  await tick();
+  assert.equal(loader.getLoadedMapId(), null, 'built, but not announced while held');
+  assert.deepEqual(log.filter((l) => l.startsWith('loaded')), []);
+  // The same map asked for meanwhile (the match's load) is the same build.
+  assert.equal(loader.loadWorld(map('a')), p);
+  open();
+  assert.equal(await p, true);
+  assert.deepEqual(log.filter((l) => l.startsWith('loaded')), ['loaded:a']);
+
+  // Held, then superseded by another map: the held build is disposed and never announced.
+  const second = harness();
+  let open2;
+  const held2 = new Promise((resolve) => (open2 = resolve));
+  const pb = second.loader.loadWorld(map('b'), undefined, { announceAfter: held2 });
+  await tick();
+  second.builds[0].finish();
+  await tick();
+  const pc = second.loader.loadWorld(map('c'));
+  open2();
+  assert.equal(await pb, false);
+  await tick();
+  second.builds[1].finish();
+  assert.equal(await pc, true);
+  assert.deepEqual(second.log.filter((l) => /^(loaded|disposed)/.test(l)), ['disposed:b', 'loaded:c']);
+});

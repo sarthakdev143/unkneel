@@ -67,13 +67,67 @@ async function runInSlices(...lists) {
   }
 }
 
-export function createFx() {
+/**
+ * A sheet worker that has not said it started by then is given up on (a blocked script, a CSP): fx paints
+ * the sheets itself. One that has started is a slow machine's, and is waited for up to SHEET_PAINT_MS: a
+ * second painting on the main thread would only cost that machine more.
+ */
+export const SHEET_WORKER_MS = 4000;
+export const SHEET_PAINT_MS = 20000;
+
+/**
+ * The sprite atlas and the bullet-hole sheet painted in a worker (fx/sheetWorker.js: about a second of
+ * the boot's main thread on an Intel HD 4000 laptop, load-2). Rejects without a worker, on its error, when
+ * it has not started after `waitMs` (SHEET_WORKER_MS: the boot waits on it) or not finished SHEET_PAINT_MS
+ * after it started; the caller then paints them itself.
+ * @param {number} size @returns {Promise<{atlas: {data: Uint8Array, size: number, cells: Float32Array}, decal: {data: Uint8Array, size: number}}>}
+ */
+function paintInWorker(size, waitMs = SHEET_WORKER_MS) {
+  return new Promise((resolve, reject) => {
+    if (typeof Worker === 'undefined') {
+      reject(new Error('no Worker'));
+      return;
+    }
+    /** @type {Worker} */
+    let worker;
+    try {
+      worker = new Worker(new URL('./sheetWorker.js', import.meta.url), { type: 'module' });
+    } catch (err) {
+      reject(err);
+      return;
+    }
+    let timer = 0;
+    const finish = (fn, value) => {
+      clearTimeout(timer);
+      worker.onmessage = null;
+      worker.onerror = null;
+      worker.terminate();
+      fn(value);
+    };
+    timer = setTimeout(() => finish(reject, new Error('the sheet worker did not start')), waitMs);
+    worker.onmessage = (e) => {
+      if (e.data && e.data.started) {
+        clearTimeout(timer);
+        timer = setTimeout(() => finish(reject, new Error('the sheet worker did not finish')), SHEET_PAINT_MS);
+        return;
+      }
+      finish(resolve, e.data);
+    };
+    worker.onerror = (e) => finish(reject, new Error(e?.message || 'the sheet worker failed'));
+    worker.postMessage({ size });
+  });
+}
+
+/** @param {{sheetWorkerMs?: number}} [opts] sheetWorkerMs: how long the boot waits for the sheet worker (tests) */
+export function createFx(opts = {}) {
   /** @type {any} */
   let ctx = null;
   let ready = false;
   let scale = 1;
   let clock = 0;
   let texture = null;
+  /** Where the sheets were painted ('worker' or 'main', fx.stats). */
+  let sheets = '';
   let sprites = null;
   let smokeBatch = null;
   let tracerBatch = null;
@@ -136,10 +190,20 @@ export function createFx() {
       const quality = engine?.getQuality?.()?.params || null;
       const size = quality && quality.textureSize <= 512 ? 512 : 1024;
       const anisotropy = Math.min(4, engine?.getMaxAnisotropy?.() || 1);
-      // The two sheets are painted per pixel: in slices, so the boot never stalls on them.
-      const atlas = createSpriteAtlas(size, true);
-      const decalAtlas = createDecalAtlas(size, true);
-      await runInSlices(atlas.jobs, decalAtlas.jobs);
+      // The two sheets are painted per pixel: in a worker, else here in slices, so the boot never stalls on them.
+      let atlas;
+      let decalAtlas;
+      try {
+        const painted = await paintInWorker(size, opts.sheetWorkerMs ?? SHEET_WORKER_MS);
+        atlas = painted.atlas;
+        decalAtlas = painted.decal;
+        sheets = 'worker';
+      } catch {
+        atlas = createSpriteAtlas(size, true);
+        decalAtlas = createDecalAtlas(size, true);
+        await runInSlices(atlas.jobs, decalAtlas.jobs);
+        sheets = 'main';
+      }
       if (disposed) return;
       // Streaks are long and a few pixels wide: without anisotropic filtering their mip level washes them out.
       texture = createAtlasTexture(atlas, Math.min(8, engine?.getMaxAnisotropy?.() || 1));
@@ -181,7 +245,7 @@ export function createFx() {
       }
       events = wireEvents(ctx, fx, { peers, applyQuality, ambient, eye });
       if (ctx.mapDef) ambient.setMap(ctx.mapDef);
-      registerFxCommands(ctx, fx, () => ({ particles: P.count, decals: decals.count, tracers: tracers.count, shells: shells.count, smokes: smoke.count, fires: ambient.fireCount, scale }));
+      registerFxCommands(ctx, fx, () => ({ particles: P.count, decals: decals.count, tracers: tracers.count, shells: shells.count, smokes: smoke.count, fires: ambient.fireCount, scale, sheets }));
     },
 
     onMatchStart() {

@@ -59,10 +59,24 @@ export function createGenerator(env) {
 export function createWorkerLoop(generate, post) {
   let chain = Promise.resolve();
   let queued = 0;
+  /** The newest request received, and the newest a drop applies to (load-2: a cancelled world build's). */
+  let lastSeq = 0;
+  let droppedUpTo = 0;
   const onmessage = (e) => {
     const req = e.data;
+    // {kind: 'drop'}: every request received so far and not started is answered "dropped", unmade.
+    if (req && req.kind === 'drop') {
+      droppedUpTo = lastSeq;
+      return;
+    }
+    if (req.seq > lastSeq) lastSeq = req.seq;
     queued++;
     chain = chain.then(async () => {
+      if (req.seq <= droppedUpTo) {
+        post({ seq: req.seq, ok: false, error: 'dropped' });
+        if (--queued === 0) generate.release();
+        return;
+      }
       try {
         const { result, ms } = await generate(req);
         post({ seq: req.seq, ok: true, result, ms }, /** @type {any} */ (resultBuffers(result)));

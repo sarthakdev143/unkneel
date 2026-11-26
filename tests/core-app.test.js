@@ -524,3 +524,186 @@ test('a match load waits for the knife\'s choreography too (the viewmodel\'s whe
   await new Promise((r) => setTimeout(r, 0));
   assert.deepEqual(order, ['ready'], 'in (or past its cap, the Old knife standing in): the match goes on');
 });
+
+/**
+ * An app on `search` whose environment records its builds; `release()` lets the pending builds finish.
+ * Its default map (selectableMaps()[0]) is drydock. `hudReady`: the HUD's init (the last) waits for it.
+ */
+async function earlyWorldHarness(search, hudReady = null, mapGate = null) {
+  const env = fakeEnv(search);
+  const calls = [];
+  const state = { match: null };
+  let release;
+  let gate = new Promise((resolve) => (release = resolve));
+  const record = (key) => ({ init: () => calls.push(`${key}.init`), onMatchStart() {}, onMatchEnd() {} });
+  const fakes = {
+    net: { ...record('net'), connect() {}, getPing: () => 0 },
+    engine: { ...record('engine'), setLighting() {}, setStaticLights() {} },
+    environment: {
+      ...record('environment'),
+      current: null,
+      buildMap: async (mapDef, opts) => {
+        calls.push(`build:${mapDef.id}`);
+        await gate;
+        if (opts?.isCancelled?.()) return null;
+        return (fakes.environment.current = { mapDef, dispose: () => calls.push(`disposed:${mapDef.id}`) });
+      },
+    },
+    game: { ...record('game'), getRoom: () => null, getMatch: () => state.match, getPhase: () => PHASE.PREROUND },
+    hud: { init: async () => {
+      await hudReady;
+      calls.push('hud.init');
+    } },
+  };
+  const subsystems = Object.keys(fakes).map((key) => ({ key, factory: 'make', load: async () => ({ make: () => fakes[key] }) }));
+  const app = createApp({
+    env,
+    subsystems,
+    createWorld: (mapDef) => ({ of: mapDef.id }),
+    maps: { initMaps: async () => [], loadMap: async (id) => (mapGate?.[id] && (await mapGate[id]), { ...MAP, id }), isMapAvailable: () => true, selectableMaps: () => [{ id: 'drydock' }, { id: 'sandhaven' }] },
+  });
+  app.ctx.events.on(EV.APP_STATE, (p) => calls.push(`state:${p.state}`));
+  app.ctx.events.on(EV.WORLD_LOADED, (p) => calls.push(`loaded:${p.mapDef.id}`));
+  app.ctx.events.on(EV.MATCH_READY, () => calls.push('ready'));
+  return {
+    app,
+    calls,
+    release: async () => {
+      release();
+      gate = new Promise((resolve) => (release = resolve));
+      await settle();
+    },
+    incoming: async (matchId, mapId) => {
+      state.match = { matchId, mapId, mapHash: MAP.hash };
+      app.ctx.events.emit(EV.MATCH_INCOMING, { match: state.match });
+      await settle();
+    },
+  };
+}
+
+test('CrazyGames: the default map builds from the environment\'s init on, while the rest boots; the match on that map takes the same build over', async () => {
+  const h = await earlyWorldHarness('?portal=crazygames');
+  await h.app.boot();
+  await settle();
+  const at = (name) => h.calls.indexOf(name);
+  assert.ok(at('build:drydock') > at('environment.init') && at('build:drydock') < at('game.init'), h.calls.join(' '));
+  assert.equal(h.app.getState(), 'menu');
+  assert.equal(h.app.isLoadingWorld(), true, 'the engine is told a world is being built (no warm frames behind Home, 9.4)');
+  // The Quick Play's match comes on that map while it builds: no second build, ready once it is in.
+  await h.incoming(1, 'drydock');
+  assert.equal(h.calls.filter((c) => c.startsWith('build:')).length, 1, h.calls.join(' '));
+  assert.equal(at('ready'), -1);
+  await h.release();
+  assert.ok(at('loaded:drydock') > 0 && at('ready') > at('loaded:drydock'), h.calls.join(' '));
+  assert.equal(h.app.getState(), 'preround');
+  assert.equal(h.app.isLoadingWorld(), false);
+  h.app.dispose();
+});
+
+test('CrazyGames: a build done early is announced (WORLD_LOADED) only once its match load begins, so the boot is over and no menu frame warms it; another map supersedes it', async () => {
+  let hudUp;
+  const h = await earlyWorldHarness('?portal=crazygames', new Promise((resolve) => (hudUp = resolve)));
+  const booting = h.app.boot();
+  // The early build started and finishes while the HUD is still starting.
+  for (let i = 0; i < 40 && !h.calls.includes('build:drydock'); i++) await tick();
+  await h.release();
+  const at = (name) => h.calls.indexOf(name);
+  assert.equal(at('loaded:drydock'), -1, `built, not announced during the boot: ${h.calls.join(' ')}`);
+  hudUp();
+  await booting;
+  await settle();
+  // On Home, waiting for the Quick Play's match: still not announced (the engine would warm-draw it there).
+  assert.equal(h.app.getState(), 'menu');
+  assert.equal(at('loaded:drydock'), -1, `not announced on Home: ${h.calls.join(' ')}`);
+  await h.incoming(1, 'drydock');
+  assert.ok(at('loaded:drydock') > at('state:loading') && at('ready') > at('loaded:drydock'), h.calls.join(' '));
+  assert.equal(h.calls.filter((c) => c.startsWith('build:')).length, 1, 'built once');
+  h.app.dispose();
+
+  // Held when a Quick Play on another map comes: superseded, never announced; that map is built.
+  const other = await earlyWorldHarness('?portal=crazygames');
+  await other.app.boot();
+  await settle();
+  await other.release();
+  await other.incoming(1, 'sandhaven');
+  await other.release();
+  const at2 = (name) => other.calls.indexOf(name);
+  assert.equal(at2('loaded:drydock'), -1, other.calls.join(' '));
+  assert.ok(at2('build:sandhaven') > 0 && at2('loaded:sandhaven') > at2('build:sandhaven') && at2('ready') > at2('loaded:sandhaven'), other.calls.join(' '));
+  other.app.dispose();
+});
+
+test('no early world off CrazyGames, in practice or with ?autoplay: nothing is built during the boot', async () => {
+  for (const search of ['', '?portal=poki', '?portal=crazygames&offline=1', '?portal=crazygames&autoplay=1']) {
+    const h = await earlyWorldHarness(search);
+    await h.app.boot();
+    await settle();
+    const firstBuild = h.calls.findIndex((c) => c.startsWith('build:'));
+    assert.ok(firstBuild === -1 || firstBuild > h.calls.indexOf('state:menu'), `${search || 'no query'}: ${h.calls.join(' ')}`);
+    h.app.dispose();
+  }
+});
+
+test('CrazyGames: an early build held when the app is disposed is disposed with it and never announced', async () => {
+  const h = await earlyWorldHarness('?portal=crazygames');
+  await h.app.boot();
+  await settle();
+  await h.release();
+  // Built and held (no match yet). Every WORLD_LOADED the loader emits from here on is counted.
+  const emit = h.app.ctx.events.emit.bind(h.app.ctx.events);
+  h.app.ctx.events.emit = (name, payload) => {
+    if (name === EV.WORLD_LOADED) h.calls.push('emit:loaded');
+    return emit(name, payload);
+  };
+  h.app.dispose();
+  await settle();
+  assert.equal(h.calls.includes('emit:loaded'), false, h.calls.join(' '));
+  assert.ok(h.calls.includes('disposed:drydock'), `the held world is disposed: ${h.calls.join(' ')}`);
+  assert.equal(h.app.getLoadedMapId(), null);
+});
+
+test('CrazyGames: the early world never starts once a match load has asked for its world (it would cancel that build)', async () => {
+  let mapIn;
+  const drydockMap = new Promise((resolve) => (mapIn = resolve));
+  const h = await earlyWorldHarness('?portal=crazygames', null, { drydock: drydockMap });
+  await h.app.boot();
+  await settle();
+  // The default map's module is slow; a Quick Play seats the player on another map meanwhile.
+  await h.incoming(1, 'sandhaven');
+  mapIn();
+  await settle();
+  await h.release();
+  assert.equal(h.calls.includes('build:drydock'), false, h.calls.join(' '));
+  assert.ok(h.calls.includes('loaded:sandhaven') && h.calls.includes('ready'), h.calls.join(' '));
+  h.app.dispose();
+});
+
+test('a match joined in progress (live at load: no pre-round) waits for the engine to draw its warm frames behind the loading screen before MATCH_READY; a fresh room does not', async () => {
+  // load-2 review: without them the first live frames linked programs and uploaded the world, 0.85-1.2 s
+  // frames in the first 2 s of play on the HD 4000.
+  for (const [phase, waits] of [[PHASE.LIVE, true], [PHASE.PREROUND, false]]) {
+    const h = await harness({ phase });
+    let drawn = null;
+    let asked = 0;
+    h.fakes.engine.warmFrames = (n) => {
+      asked = n;
+      return new Promise((r) => (drawn = r));
+    };
+    const order = [];
+    h.ctx.events.on(EV.MATCH_READY, () => order.push('ready'));
+    h.state.room = { code: 'ABCDE' };
+    h.emit(EV.ROOM_JOINED, { room: h.state.room, you: 1 });
+    await h.incoming(5);
+    if (waits) {
+      assert.ok(asked >= 2, 'at least two warm frames');
+      assert.deepEqual(order, [], 'MATCH_READY waits for them');
+      drawn(true);
+      await settle();
+      assert.deepEqual(order, ['ready']);
+      assert.equal(h.app.getState(), 'live');
+    } else {
+      assert.equal(asked, 0, 'the pre-round takes the first frames');
+      assert.deepEqual(order, ['ready']);
+    }
+  }
+});

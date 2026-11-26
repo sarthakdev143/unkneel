@@ -90,6 +90,13 @@ export const MATCH_WARM_MAX_MS = 8000;
  * until it comes, a swing at a time (CONTRACT 7.1, 9.8).
  */
 export const KNIFE_WAIT_MAX_MS = 3000;
+/**
+ * A match joined in progress is live the moment the loading screen goes, with no pre-round to take its
+ * first frames: the engine draws this many frames of it behind the loading screen first (their links,
+ * first-draw variants and uploads), waited for at most LIVE_WARM_MAX_MS (load-2 review).
+ */
+export const LIVE_WARM_FRAMES = 2;
+export const LIVE_WARM_MAX_MS = 3000;
 /** The part of the match's Deploying line the world build fills; the warm-up fills the rest. */
 export const WORLD_LOAD_SHARE = 0.85;
 const ERROR_REPORT_INTERVAL_MS = 1000;
@@ -336,6 +343,38 @@ export function createApp(options = {}) {
   }
 
   // ---------------------------------------------------------- world load ---
+  /**
+   * Resolves once a match load has asked for its world (the boot is over; a build of another map is
+   * cancelled by then), or on dispose.
+   */
+  let releaseMatchWorld = () => {};
+  const matchWorld = new Promise((resolve) => (releaseMatchWorld = resolve));
+  /** A match load has asked for its world: the early world must not start after it (it would cancel that build). */
+  let matchWorldWasAsked = false;
+  const matchWorldAsked = () => {
+    matchWorldWasAsked = true;
+    releaseMatchWorld();
+  };
+
+  /**
+   * CrazyGames goes from load straight into a Quick Play (platform/crazygames.js), whose map is the
+   * default map for a newcomer (the guided first match) and for a fresh server's first room: its world
+   * builds from the moment the environment can build it, while the rest of the boot, the connection
+   * and the match request go on. The match's load takes it over when its map is that one (the same map
+   * in flight is the same build, 7.4); another map supersedes it. A build done sooner is announced
+   * (WORLD_LOADED) only when a match load begins: every subsystem listens by then, and the engine does
+   * not warm-draw it behind Home (prepareScenes draws it behind the loading screen, 9.4).
+   */
+  function startEarlyWorld() {
+    if (portal.name !== 'crazygames' || params.autoplay || params.offline) return;
+    const id = maps.selectableMaps()[0]?.id;
+    if (!id) return;
+    maps
+      .loadMap(id)
+      .then((mapDef) => (disposed || matchWorldWasAsked ? false : worldLoader.loadWorld(mapDef, undefined, { share: WORLD_LOAD_SHARE, announceAfter: matchWorld })))
+      .catch((err) => debug.reportError('earlyWorld', err));
+  }
+
   function startBackdrop() {
     // A match load follows at once (CrazyGames goes straight into Quick Play: its map is the first built).
     if (params.autoplay || params.offline || portal.name === 'crazygames') return;
@@ -362,7 +401,10 @@ export function createApp(options = {}) {
       events.emit(EV.NET_ERROR, { code: 'VERSION', message: 'This page and the server were built from different map data. Reload the page.' });
       return;
     }
-    const loaded = await worldLoader.loadWorld(mapDef, undefined, { share: WORLD_LOAD_SHARE });
+    const loading = worldLoader.loadWorld(mapDef, undefined, { share: WORLD_LOAD_SHARE });
+    // CrazyGames' early world: this load has taken it over, or cancelled it for another map.
+    matchWorldAsked();
+    const loaded = await loading;
     if (!loaded || stale()) return;
     matchStarted = true;
     const live = ctx.game.getMatch();
@@ -381,6 +423,11 @@ export function createApp(options = {}) {
     await Promise.race([Promise.all([warm, knife]), new Promise((r) => setTimeout(r, MATCH_WARM_MAX_MS))]);
     deploying(1);
     if (stale()) return;
+    if (ctx.game?.getPhase?.() === PHASE.LIVE) {
+      const drawn = Promise.resolve(ctx.engine?.warmFrames?.(LIVE_WARM_FRAMES)).catch(() => false);
+      await Promise.race([drawn, new Promise((r) => setTimeout(r, LIVE_WARM_MAX_MS))]);
+      if (stale()) return;
+    }
     events.emit(EV.MATCH_READY, { match: live, mapDef });
   }
 
@@ -673,6 +720,7 @@ export function createApp(options = {}) {
         debug.reportError(`${entry.key}.init`, err);
       }
       if (disposed) return app;
+      if (entry.key === 'environment') startEarlyWorld();
     }
     bootStep(bootTotal);
     // The platform may have asked for silence before the audio existed.
@@ -705,6 +753,9 @@ export function createApp(options = {}) {
   function dispose() {
     if (disposed) return;
     disposed = true;
+    // A build held unannounced (the early world) is disposed, never announced.
+    worldLoader.cancel();
+    matchWorldAsked();
     env.cancelFrame(frameId);
     if (hiddenTimer !== null) clearInterval(hiddenTimer);
     portalEnv.onAdEnd();
@@ -733,6 +784,8 @@ export function createApp(options = {}) {
     isInMatch: () => MATCH_STATES.has(state),
     loadWorld: (mapDef, onProgress) => worldLoader.loadWorld(mapDef, onProgress),
     getLoadedMapId: () => worldLoader.getLoadedMapId(),
+    /** A world build is in flight (or held, unannounced: CrazyGames' early world). */
+    isLoadingWorld: () => worldLoader.isLoading(),
     /** Test hook: run one frame without requestAnimationFrame. */
     frame: (now, hidden = false) => runFrame(now, hidden),
   };

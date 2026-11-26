@@ -19,18 +19,28 @@
 // A headed run needs the whole page on the screen: a frame larger than the screen (1366x768 on a
 // 1280x720 laptop) loses the window's focus and the pointer lock, so run such a size --headless.
 // --timing [--runs N] [--tag name] times cold loads only (load to the first gameplayStart, the load's
-// timeline printed; --profile-load adds the frame loop's cost behind the loading screen).
+// timeline printed; --profile-load adds the frame loop's cost behind the loading screen). Every run is
+// truly cold: a new browser (a new profile: no HTTP cache, CacheStorage, IndexedDB or GPU program cache)
+// and a new server (a fresh room with its pre-round, the map rotation from its start: Drydock). Each run
+// waits while anyone plays on :3000. --spawn-shots saves the spawn view 2 s and 10 s into live play.
+// --accounts runs the server with accounts on a temporary data folder (deleted after): a fresh profile is
+// a newcomer, whose Quick Play is the guided first match (always the default map, Drydock); without it,
+// the plain Quick Play.
 // --sdk real loads CrazyGames' own script instead (its `local` environment on localhost: calls are
 // logged by the SDK itself, ads are a text overlay) for one Home-to-match smoke run.
 // The server runs in this process on --port (never 3000: the live game), with no accounts and no
-// data directory. Exits 1 on any failure.
+// data directory unless --accounts (tools/portal-qa-server.mjs). Exits 1 on any failure.
 import { chromium } from 'playwright-core';
 import { createServer } from 'node:http';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { startServer } from '../server/index.js';
 import { PHASE } from '../shared/constants.js';
+import { selectableMaps } from '../shared/maps/index.js';
+import { startQaServer, waitForQuiet } from './portal-qa-server.mjs';
+import WebSocket from 'ws';
+import { C2S, S2C, encode, decode, PROTOCOL_VERSION } from '../shared/protocol.js';
+import { BUILD_ID } from '../shared/build.js';
 
 const arg = (name, fallback) => {
   const at = process.argv.indexOf(`--${name}`);
@@ -44,6 +54,9 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SHOTS = resolve(arg('shots', resolve(process.env.USERPROFILE || process.env.HOME || ROOT, '.claude/unkneel-tools/crazygames')));
 const REAL_SDK = arg('sdk', 'mock') === 'real';
 const HEADLESS = flag('headless');
+const ACCOUNTS = flag('accounts');
+// --dist <dir>: another build (a before-and-after on the same tool).
+const DIST = resolve(arg('dist', resolve(ROOT, 'dist')));
 const executablePath = arg('chrome', process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : undefined);
 const SDK_URL = 'https://sdk.crazygames.com/crazygames-sdk-v3.js';
 // CrazyGames' desktop frame when not fullscreen (docs.crazygames.com/requirements/gameplay/: 907x510,
@@ -132,7 +145,27 @@ const MOCK_SDK = String.raw`(() => {
     clearInterval(watch);
     events.on('ui:panelchanged', (p) => panels.push(p?.panel || null));
     events.on('app:state', (p) => at('state', p?.state));
+    // The first 2 s of live play: every frame's time (a join in progress goes from loading to live).
+    let liveSeen = false;
+    events.on('app:state', (p) => {
+      if (p?.state !== 'live' || liveSeen) return;
+      liveSeen = true;
+      const frames = [];
+      let last = performance.now();
+      const until = last + 2000;
+      const tick = (t) => {
+        frames.push(Math.round(t - last));
+        last = t;
+        if (t < until) requestAnimationFrame(tick);
+        else window.__cg.liveFrames = frames;
+      };
+      requestAnimationFrame(tick);
+    });
     for (const name of ['match:incoming', 'match:ready', 'world:loaded', 'world:unloaded']) events.on(name, (p) => at(name, p?.mapDef?.id || p?.match?.mapId));
+    // The connection and the Quick Play's request: what the network part of the load waits on.
+    events.on('net:status', (p) => at('net', p?.status));
+    events.on('ui:quickplay', () => at('quickplay'));
+    events.on('room:joined', (p) => at('room:joined', p?.room?.code));
     events.on('quality:changed', (p) => at('quality', p?.preset));
     let label = '';
     events.on('load:progress', (p) => {
@@ -205,13 +238,15 @@ const pageServer = createServer((req, res) => {
 await new Promise((r) => pageServer.listen(PAGE_PORT, '127.0.0.1', r));
 
 // ------------------------------------------------------------------- run ---
-const server = await startServer({ port: PORT, distDir: resolve(ROOT, 'dist'), quiet: true, accounts: null, host: '127.0.0.1' });
-const rooms = server.rooms;
-const browser = await chromium.launch({
-  executablePath,
-  headless: HEADLESS,
-  args: ['--mute-audio', `--window-size=${Math.max(1400, FRAME_W + 480)},${Math.max(860, FRAME_H + 200)}`, ...(HEADLESS ? ['--use-angle=d3d11', '--enable-gpu'] : [])],
-});
+let qa = await startQaServer({ port: PORT, accounts: ACCOUNTS, distDir: DIST });
+let rooms = qa.rooms;
+const launchBrowser = () =>
+  chromium.launch({
+    executablePath,
+    headless: HEADLESS,
+    args: ['--mute-audio', `--window-size=${Math.max(1400, FRAME_W + 480)},${Math.max(860, FRAME_H + 200)}`, ...(HEADLESS ? ['--use-angle=d3d11', '--enable-gpu'] : [])],
+  });
+let browser = flag('timing') ? null : await launchBrowser();
 const errors = [];
 
 async function openPortal(label, query = '') {
@@ -259,18 +294,55 @@ function checkLog(label, log) {
   if (firstStart) check(`${label}: loading was over before the first gameplayStart`, !!lastLoadingStop && log.indexOf(lastLoadingStop) < log.indexOf(firstStart));
 }
 
-const report = { when: new Date().toISOString(), port: PORT, sdk: REAL_SDK ? 'real (local environment)' : 'mock', runs: {} };
+const report = { when: new Date().toISOString(), port: PORT, sdk: REAL_SDK ? 'real (local environment)' : 'mock', accounts: ACCOUNTS, runs: {} };
 
 /** The load's timeline in one line: ms since the frame loaded. */
 const timelineLine = (tl) => tl.map((e) => `${e.t} ${e.name}${e.detail ? `:${e.detail}` : ''}`).join(' | ');
 
 /**
- * --timing: cold loads only (a new context each, so nothing cached), load to live play, the
- * timeline printed. On CrazyGames the game goes into a match by itself (--press-play for a build that did not).
+ * --timing: cold loads only, load to live play, the timeline printed. Each run is truly cold: a new
+ * browser (a new profile) and a new server (a fresh room, the rotation from its start), after :3000 is
+ * quiet. On CrazyGames the game goes into a match by itself (--press-play for a build that did not).
  */
+/** --join: a human on a WebSocket Quick Plays into a public match and loads; resolves once it is live. */
+async function hostLiveMatch() {
+  const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws`);
+  let code = null;
+  ws.on('message', (data) => {
+    const msg = decode(data);
+    if (msg?.t === S2C.WELCOME) ws.send(encode(C2S.QUICK_PLAY, { name: 'Host' }));
+    if (msg?.t === S2C.ROOM_STATE && msg.room?.code) code = msg.room.code;
+    if (msg?.t === S2C.MATCH_START) ws.send(encode(C2S.LOADED));
+  });
+  await new Promise((done, fail) => {
+    ws.once('open', () => {
+      ws.send(encode(C2S.HELLO, { v: PROTOCOL_VERSION, build: BUILD_ID }));
+      done();
+    });
+    ws.once('error', fail);
+  });
+  const end = Date.now() + 30000;
+  while (Date.now() < end && !(code && rooms.get(code)?.match?.phase === PHASE.LIVE)) await sleep(100);
+  if (!(code && rooms.get(code)?.match?.phase === PHASE.LIVE)) throw new Error('the host\'s match never went live');
+  // Some seconds into the match, as a join in progress finds it.
+  await sleep(3000);
+  return { code, close: () => ws.close() };
+}
+
 async function timingRuns(count) {
   const runs = [];
   for (let i = 0; i < count; i++) {
+    await waitForQuiet(3000);
+    await qa.close();
+    qa = await startQaServer({ port: PORT, accounts: ACCOUNTS, distDir: DIST });
+    rooms = qa.rooms;
+    // --map <id>: the plain Quick Play's fresh room on that map (the rotation set to it), as a returning
+    // player gets any map; the guided match is always the default map.
+    if (arg('map')) rooms._mapTurn = Math.max(0, selectableMaps().findIndex((m) => m.id === arg('map')));
+    // --join: a host already plays a public match that is live (a human on a WebSocket, its bots), so this
+    // player's Quick Play joins it in progress: loading goes straight to live (no pre-round).
+    const host = flag('join') ? await hostLiveMatch() : null;
+    browser = await launchBrowser();
     const t0 = Date.now();
     const P = await openPortal(`timing${i}`);
     // --press-play: the build before the game went into Quick Play by itself.
@@ -285,13 +357,67 @@ async function timingRuns(count) {
       console.log('frame loop while loading:', JSON.stringify(frameCost));
     }
     await waitState(P.frame, ['live'], 120000);
+    let liveFrames = null;
+    if (host || flag('live-frames')) {
+      await P.frame.waitForFunction(() => !!window.__cg.liveFrames, null, { timeout: 15000, polling: 100 }).catch(() => {});
+      const f = await P.frame.evaluate(() => window.__cg.liveFrames || []);
+      liveFrames = { max: Math.max(0, ...f), over50: f.filter((ms) => ms > 50).length, frames: f.length, long: f.filter((ms) => ms > 50) };
+      console.log(`  first 2 s of live: ${liveFrames.frames} frames, longest ${liveFrames.max} ms, ${liveFrames.over50} over 50 ms (${liveFrames.long.join(', ')})`);
+    }
     const wall = Date.now() - t0;
     const tl = await P.frame.evaluate(() => window.__cg.timeline.slice());
     const start = (await calls(P.frame)).find((c) => c.method === 'gameplayStart');
     const quality = await P.frame.evaluate(() => window.__bl.ctx.engine?.getQuality?.()?.preset || null);
-    console.log(`cold load ${i + 1}: first gameplayStart at ${start?.t} ms of the frame (wall ${wall} ms), quality ${quality}\n  ${timelineLine(tl)}`);
-    runs.push({ gameplayStartMs: start?.t ?? null, wallMs: wall, quality, timeline: tl });
+    // The match it timed: its map, guided or not, and whether the room was fresh (a pre-round shown).
+    const code = await P.frame.evaluate(() => window.__bl.ctx.game.getRoom()?.code || null);
+    const room = code ? rooms.get(code) : null;
+    const match = { map: room?.settings?.mapId ?? null, guided: !!room?.match?.guided, fresh: tl.some((e) => e.name === 'state' && e.detail === 'preround'), joined: !!host && code === host.code };
+    // The world build's own profile (environment.stats): ms per step, and the slicer's busy time.
+    const build = await P.frame.evaluate(() => {
+      const b = window.__bl.exec('environment.stats');
+      // What the world draws (the display rule: the same before and after), and its profile.
+      return b ? { meshes: b.meshes, triangles: b.triangles, instances: b.instances, decals: b.decals, phases: b.phases, busyMs: b.busyMs, asset: b.asset, buildMs: b.buildMs, longestSliceMs: b.longestSliceMs } : null;
+    });
+    console.log(`cold load ${i + 1}: first gameplayStart at ${start?.t} ms of the frame (wall ${wall} ms), quality ${quality}, ${match.map}${match.guided ? ' (guided)' : ''}${match.fresh ? '' : ' (joined in progress)'}${match.joined ? ' [the host room]' : ''}
+  ${timelineLine(tl)}`);
+    if (build) console.log(`  build ${build.buildMs} ms (asset ${build.asset}), ${build.meshes} meshes, ${build.triangles} triangles, ${build.instances} instances, decals ${JSON.stringify(build.decals)}: ${build.phases.map(([n, ms]) => `${n} ${ms}`).join(' | ')}`);
+    // The textures the load made (materials.stats): how many, at what size, and their generation ms.
+    const textures = await P.frame.evaluate(() => {
+      const m = window.__bl.exec('materials.stats');
+      if (!m) return null;
+      const sum = (list) => list.reduce((t, r) => t + (r.ms || 0), 0);
+      return { size: m.textureSize, surfaces: m.surfaces.length, surfaceMs: sum(m.surfaces), packs: m.packs.length, packMs: sum(m.packs), slowest: [...m.surfaces, ...m.packs].sort((x, y) => y.ms - x.ms).slice(0, 4).map((r) => `${r.id} ${r.ms}`) };
+    });
+    if (textures) console.log(`  textures ${textures.size} px: ${textures.surfaces} surfaces ${textures.surfaceMs} ms, ${textures.packs} packs ${textures.packMs} ms; slowest ${textures.slowest.join(', ')}`);
+    // performance marks in the frame (a diagnostic build's boot steps), ms of the frame.
+    const marks = await P.frame.evaluate(() => performance.getEntriesByType('mark').map((m) => `${Math.round(m.startTime)} ${m.name}`));
+    if (marks.length) console.log(`  marks: ${marks.join(' | ')}`);
+    let spawn = null;
+    if (flag('spawn-shots')) {
+      // The spawn view 2 s and 10 s into live play (the display rule: no visible downgrade after the first second).
+      const liveAt = Date.now();
+      spawn = [];
+      for (const s of [2, 10]) {
+        await sleep(Math.max(0, liveAt + s * 1000 - Date.now()));
+        const at = await P.frame.evaluate(() => {
+          const p = window.__bl.ctx.game.getLocalState();
+          // The input state too: a load quick enough to fall inside the browser's transient activation takes
+          // the pointer lock by itself (core/input.js), a slower one shows "Click to play" and its veil.
+          const input = window.__bl.ctx.input;
+          const ua = navigator.userActivation;
+          return p ? { x: +p.x.toFixed(2), y: +p.y.toFixed(2), z: +p.z.toFixed(2), yaw: +p.yaw.toFixed(3), alive: p.alive, mode: input?.getMode?.(), device: input?.getDevice?.(), locked: !!document.pointerLockElement, activated: !!ua?.hasBeenActive, focus: document.hasFocus() } : null;
+        });
+        const name = `spawn-${arg('tag', 'run')}-${i + 1}-${s}s`;
+        await shot(P.page, name);
+        spawn.push({ s, at, file: `${name}-${FRAME_W}x${FRAME_H}.png` });
+      }
+      console.log(`  spawn view: ${spawn.map((v) => `${v.s} s ${JSON.stringify(v.at)}`).join('; ')}`);
+    }
+    runs.push({ gameplayStartMs: start?.t ?? null, wallMs: wall, quality, ...match, timeline: tl, build, textures, frameCost, spawn, liveFrames });
     await P.context.close();
+    await browser.close();
+    host?.close();
+    browser = null;
   }
   return runs;
 }
@@ -299,8 +425,11 @@ async function timingRuns(count) {
 try {
   if (flag('timing')) {
     report.timing = await timingRuns(Number(arg('runs', 2)));
-    const worst = Math.max(...report.timing.map((r) => r.gameplayStartMs ?? Infinity));
-    check(`time to gameplay, cold, worst of ${report.timing.length}: load to the first gameplayStart`, worst <= Number(arg('target', 20000)), `${worst} ms`);
+    const times = report.timing.map((r) => r.gameplayStartMs ?? Infinity);
+    const worst = Math.max(...times);
+    const median = [...times].sort((a, b) => a - b)[Math.floor(times.length / 2)];
+    check(`time to gameplay, cold, worst of ${report.timing.length}: load to the first gameplayStart`, worst <= Number(arg('target', 20000)), `worst ${worst} ms, median ${median} ms`);
+    if (ACCOUNTS) check('--accounts: every timed match was the guided first match on the default map', report.timing.every((r) => r.guided && r.map === 'drydock'), report.timing.map((r) => `${r.map}${r.guided ? ' guided' : ''}`).join(', '));
   } else if (REAL_SDK) {
     // ------------------------------------------------- the real SDK, smoke ---
     const A = await openPortal('real');
@@ -504,8 +633,8 @@ try {
   report.results = results;
   report.errors = errors;
   writeFileSync(resolve(SHOTS, flag('timing') ? `qa-timing-${arg('tag', 'run')}.json` : REAL_SDK ? 'qa-report-real-sdk.json' : 'qa-report.json'), JSON.stringify(report, null, 2));
-  await browser.close();
-  await server.close();
+  await browser?.close();
+  await qa.close();
   pageServer.close();
   const failed = results.filter((r) => !r.ok).length;
   console.log(`\n${results.length - failed}/${results.length} checks passed; screenshots and qa-report in ${SHOTS}`);

@@ -76,6 +76,8 @@ export function createAnimator(soldier) {
     time: 0, mvx: 0, mvz: 0, speed: 0, dyaw: 0, crouch: 0, crouchIn: 0, sprint: 0, slide: 0, slideIn: 0, sliding: false, air: 0, airborne: false, aim: 0, switching: false,
     /** RISE: 0..1, on the knees (PFLAG.DOWNED), smoothed. */
     down: 0,
+    /** This update's time was cut to 0.1 s (a hitch): locomotion.rootStep. */
+    capped: false,
     // Timers and memories live here, not in closure variables: a float in a closure slot is
     // re-boxed on every write, a float in an object field is updated in place.
     prevYaw: 0.5, fireClock: 99.5, airTime: 0.5, fallSpeed: 0.5,
@@ -458,7 +460,13 @@ export function createAnimator(soldier) {
     update(dt) {
       // Out-of-range steps re-enter with a constant, so `dt` below is always the caller's own
       // (already boxed) number and is handed down the layers without being boxed again.
-      if (dt > 0.1) return animator.update(0.1);
+      if (dt > 0.1) {
+        // A hitch: the locomotion holds the root to its velocity more tightly on this frame (rootStep).
+        S.capped = true;
+        animator.update(0.1);
+        S.capped = false;
+        return undefined;
+      }
       if (!(dt >= 0)) return animator.update(0);
       S.time += dt;
       if (death.active) updateDead(dt);
