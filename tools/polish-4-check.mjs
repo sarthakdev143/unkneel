@@ -3,12 +3,14 @@
 // checkout's data/). One run, one match, the screencast running throughout: each beat is played once as
 // a player would (the clip), then looked at standing still (the shots: a press held, a motion frozen
 // half way through the page's own Web Animations).
-//   npx vite build && node tools/polish-4-check.mjs [--port 3179] [--quality low] [--out <dir>] [--dist dist]
+//   npx vite build && node tools/polish-4-check.mjs [--port 3179] [--quality low] [--out <dir>] [--dist dist] [--only main|lobby]
 // Shots: an Arsenal card pressed, the Settings underline mid-draw, a Pause line pressed, the leave
 // question mid-fade, the Debrief's unlock line after its fade. The clip (at most 15 s, silent): the
 // Arsenal's hover and press, a Settings option changed, Pause to the leave question, the Debrief's unlock.
 // The Debrief's progress is the viewer's fixture (makeProgress, levels 13 to 15, two unlocks) handed to
-// the page's game in place of the server's (an account-less server sends none).
+// the page's game in place of the server's (an account-less server sends none). Then the private room and
+// its lobby, no match: CREATE ROOM busy, a lobby line held, the match setup's fade and Esc, a chat line
+// sent with Enter and its fade, LEAVE ROOM's question and Esc.
 import { chromium } from 'playwright-core';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve, dirname, join } from 'node:path';
@@ -315,8 +317,104 @@ function cutClip({ pics, beats }) {
   console.log(`clip: ${mp4} (${n} frames)`);
 }
 
+/**
+ * The private room and its lobby, no match: CREATE ROOM busy on its way, a lobby line held down, the
+ * match setup's fade and its Esc, a chat line sent with Enter and its fade, LEAVE ROOM's question and Esc.
+ */
+async function lobbyRun() {
+  const context = await browser.newContext({ viewport: VIEW });
+  await context.addInitScript(SEASONED);
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  try {
+    await page.goto(`http://127.0.0.1:${PORT}/?quality=${QUALITY}`);
+    await waitState(page, ['menu']);
+    await page.waitForFunction(() => window.__bl.ctx.net?.getStatus?.() === 'open' && !document.querySelector('[data-id="play"]')?.disabled, null, { timeout: 60000, polling: 200 });
+    await sleep(1500);
+    await page.evaluate(hooks);
+    await page.click('[data-id="private"]');
+    await page.waitForSelector('.sh-room__create', { state: 'visible', timeout: 10000 });
+    await sleep(500);
+    // Pressed and read in one task: the server's answer can come back within a few milliseconds.
+    const busy = await page.evaluate(() => {
+      const b = document.querySelector('.sh-room__create');
+      b.click();
+      return [b.disabled, b.classList.contains('is-busy'), getComputedStyle(b).filter];
+    });
+    check('Private room: CREATE ROOM is busy on its way (disabled, its colour kept)', busy[0] && busy[1] && !/saturate/.test(busy[2]), busy.join(' / '));
+    await waitState(page, ['lobby'], 15000);
+    await page.waitForSelector('.sh-lobby__setupbtn', { state: 'visible', timeout: 10000 });
+    await sleep(1500);
+    await take(page);
+    const dim = await holdOn(page, '.sh-lobby__setupbtn', async () => {
+      const v = await page.$eval('.sh-lobby__setupbtn', (el) => [getComputedStyle(el).opacity, new DOMMatrix(getComputedStyle(el).transform).m42]);
+      await page.screenshot({ path: join(OUT, 'p4-lobby-pressed.png') });
+      return v;
+    });
+    check('Lobby: a line held down dims to 0.72 and does not move', Number(dim[0]) === 0.72 && dim[1] === 0, `opacity ${dim[0]}, y ${dim[1]}`);
+    await take(page);
+    const sf = await page.evaluate(() => {
+      document.querySelector('.sh-lobby__setupbtn').click();
+      return window.__p4.freeze('.sh-lobby__setup', null, 30);
+    });
+    const sop = await page.$eval('.sh-lobby__setup', (el) => getComputedStyle(el).opacity);
+    check('Lobby: the match setup fades in', sf > 0 && Number(sop) > 0.2 && Number(sop) < 0.9, `${sf} animation(s), opacity ${sop}`);
+    await page.screenshot({ path: join(OUT, 'p4-lobby-setup-mid.png') });
+    await page.evaluate(() => window.__p4.thaw());
+    await sleep(500);
+    await take(page);
+    await page.keyboard.press('Escape');
+    await sleep(300);
+    const setupEsc = await take(page);
+    const open = await page.$eval('.sh-lobby__col', (el) => el.classList.contains('is-setup'));
+    check('Lobby: Esc closes the match setup, with back', !open && setupEsc.join(' ') === 'back', `${setupEsc.join(' ')}, open ${open}`);
+    await page.click('input.sh-chat__field');
+    await page.keyboard.type('gl hf');
+    await take(page);
+    await page.keyboard.press('Enter');
+    const lf = await page.evaluate(() => new Promise((done) => {
+      const step = (k) => {
+        const line = [...document.querySelectorAll('.sh-chat__line')].find((l) => l.textContent.includes('gl hf'));
+        if (line) {
+          const anims = line.getAnimations();
+          for (const a of anims) {
+            a.pause();
+            a.currentTime = 30;
+          }
+          window.__p4.frozen.push(...anims);
+          const cs = getComputedStyle(line);
+          done([anims.length, cs.opacity, cs.transform, line.textContent]);
+        } else if (k > 0) requestAnimationFrame(() => step(k - 1));
+        else done([0, '', '', '']);
+      };
+      step(120);
+    }));
+    const sent = await take(page);
+    check('Lobby: Enter sends the line with confirm, once', sent.join(' ') === 'confirm', sent.join(' '));
+    check('Lobby: the new chat line fades in, by opacity only', lf[0] > 0 && Number(lf[1]) > 0.2 && Number(lf[1]) < 0.9 && lf[2] === 'none', `${lf[0]} animation(s), opacity ${lf[1]}, transform ${lf[2]}, "${lf[3]}"`);
+    await page.screenshot({ path: join(OUT, 'p4-lobby-chat-mid.png') });
+    await page.evaluate(() => window.__p4.thaw());
+    await sleep(400);
+    await page.click('.sh-lobby__leave');
+    await sleep(500);
+    await take(page);
+    await page.keyboard.press('Escape');
+    await sleep(300);
+    const leaveEsc = await take(page);
+    const asking = await page.$eval('.sh-lobby__confirm', (el) => !el.hidden);
+    check('Lobby: Esc answering LEAVE ROOM is STAY, with back', !asking && leaveEsc.join(' ') === 'back', `${leaveEsc.join(' ')}, still asking ${asking}`);
+    check('lobby: no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+  } finally {
+    await page.close().catch(() => {});
+    await context.close().catch(() => {});
+  }
+}
+
+const ONLY = arg('only', '');
 try {
-  cutClip(await run());
+  if (ONLY !== 'lobby') cutClip(await run());
+  if (ONLY !== 'main') await lobbyRun();
 } finally {
   await browser.close();
   await server.close();
