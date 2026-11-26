@@ -35,9 +35,10 @@ const LONG_GUNS = ['rifle', 'smg', 'shotgun', 'sniper', 'lmg'].map(byHold);
  * One soldier driven like a remote player: the sim state moves with the sim's acceleration, a
  * snapshot every 1/30 s, the view interpolated DELAY behind (velocity from the two snapshots).
  */
-function remote(weaponId = 'kr7', { half = false } = {}) {
+function remote(weaponId = 'kr7', { half = false, yaw = 0, turn = 0 } = {}) {
   const soldier = createSoldier(env, { team: TEAM.ALPHA, weaponId });
-  const st = { x: 0, z: 0, yaw: 0, vx: 0, vz: 0, flags: BASE, weaponId };
+  // `yaw`: facing that way (radians); `turn`: turning at that rate (rad/s) the whole time.
+  const st = { x: 0, z: 0, yaw, vx: 0, vz: 0, flags: BASE, weaponId };
   const snaps = [];
   let t = 0;
   let next = 0;
@@ -100,6 +101,7 @@ function remote(weaponId = 'kr7', { half = false } = {}) {
   const step = () => {
     st.x += st.vx * DT;
     st.z += st.vz * DT;
+    st.yaw += turn * DT;
     t += DT;
     if (t >= next - 1e-9) {
       snap();
@@ -217,6 +219,16 @@ test('a planted foot holds its spot in the world through a start, a stop and a r
       }
     }
     assert.ok(worst < 0.01, `${name}: a planted foot skids ${(worst * 100).toFixed(1)} cm (lead-in ${at.toFixed(3)} s)`);
+  }
+});
+
+test('facing any way, and turning while it moves, a planted foot still holds its spot', () => {
+  for (const opts of [{ yaw: 1.2 }, { yaw: -2.5 }, { yaw: 0.4, turn: 3 }, { yaw: 2, turn: -3 }]) {
+    for (const [name, phases] of STARTS_STOPS) {
+      let worst = 0;
+      for (const lead of LEADS.filter((_, k) => k % 6 === 0)) worst = Math.max(worst, skidOf(led(phases, lead), 1, opts).skid);
+      assert.ok(worst < 0.01, `${name}, yaw ${opts.yaw}${opts.turn ? `, turning ${opts.turn} rad/s` : ''}: a planted foot skids ${(worst * 100).toFixed(1)} cm`);
+    }
   }
 });
 

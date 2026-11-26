@@ -217,7 +217,11 @@ export const previews = {
       // settings:crosshair: &style=<id> picks the crosshair style before the panel reads it.
       const style = stage.params.get('style');
       if (style) ctx.settings.set('crosshairStyle', style);
-      if (view.panel && view.panel !== 'join') shell.openPanel(view.panel);
+      if (view.panel && view.panel !== 'join') {
+        shell.openPanel(view.panel);
+        // A lazy panel (Profile) opens when its chunk is in: wait for it before reaching into it.
+        await shell.panelReady(view.panel).catch(() => {});
+      }
       const tab = stage.params.get('tab') || view.tab;
       const root = stage.overlay;
 
