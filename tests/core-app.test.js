@@ -677,3 +677,33 @@ test('CrazyGames: the early world never starts once a match load has asked for i
   assert.ok(h.calls.includes('loaded:sandhaven') && h.calls.includes('ready'), h.calls.join(' '));
   h.app.dispose();
 });
+
+test('a match joined in progress (live at load: no pre-round) waits for the engine to draw its warm frames behind the loading screen before MATCH_READY; a fresh room does not', async () => {
+  // load-2 review: without them the first live frames linked programs and uploaded the world, 0.85-1.2 s
+  // frames in the first 2 s of play on the HD 4000.
+  for (const [phase, waits] of [[PHASE.LIVE, true], [PHASE.PREROUND, false]]) {
+    const h = await harness({ phase });
+    let drawn = null;
+    let asked = 0;
+    h.fakes.engine.warmFrames = (n) => {
+      asked = n;
+      return new Promise((r) => (drawn = r));
+    };
+    const order = [];
+    h.ctx.events.on(EV.MATCH_READY, () => order.push('ready'));
+    h.state.room = { code: 'ABCDE' };
+    h.emit(EV.ROOM_JOINED, { room: h.state.room, you: 1 });
+    await h.incoming(5);
+    if (waits) {
+      assert.ok(asked >= 2, 'at least two warm frames');
+      assert.deepEqual(order, [], 'MATCH_READY waits for them');
+      drawn(true);
+      await settle();
+      assert.deepEqual(order, ['ready']);
+      assert.equal(h.app.getState(), 'live');
+    } else {
+      assert.equal(asked, 0, 'the pre-round takes the first frames');
+      assert.deepEqual(order, ['ready']);
+    }
+  }
+});

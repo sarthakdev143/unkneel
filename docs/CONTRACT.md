@@ -3870,7 +3870,12 @@ differs):
    Alongside, inside the same `MATCH_WARM_MAX_MS`, the knife's choreography: `ctx.viewmodel.whenKnifeReady(KNIFE_WAIT_MAX_MS)`
    (3000) resolves once the New knife's chunk is in (9.8 "The knife's motion"), or after the cap,
    when the match draws the Old knife until it comes.
-5. Emit `EV.MATCH_READY {match: ctx.game.getMatch(), mapDef}`.
+5. A match joined in progress (`ctx.game.getPhase()` is `LIVE`: no pre-round takes its first frames) waits for
+   `ctx.engine.warmFrames(LIVE_WARM_FRAMES)` (2 frames of the world drawn behind the loading screen: their links,
+   first-draw variants and uploads), at most `LIVE_WARM_MAX_MS` (3000) (load-2 review: the longest frame of the first
+   2 s of live play 850-1177 ms → 251-428 ms on the HD 4000, for about 0.7 s more loading). A fresh room's pre-round
+   takes those first frames instead.
+6. Emit `EV.MATCH_READY {match: ctx.game.getMatch(), mapDef}`.
 
 The `MatchInfo` handed out in steps 3 and 4 is the **live** object `ctx.game` keeps current from
 the snapshots that arrived during loading (7.3), never the stale copy of `MATCH_INCOMING`; that is
@@ -5146,6 +5151,9 @@ setPreview({ object, element, spin = 0.5, distance?, fov = 30 } | null)
      // draws `object` on a neutral lit stage into the screen rectangle of the DOM element (a
      // transparent hole in a page above the canvas), scissored on the main canvas; null turns it off.
      // The shell no longer uses it (its loadout plate is opaque: 9.12); the render harness does
+warmFrames(n?: number) -> Promise<boolean>
+     // draws n frames of the world (behind an opaque screen too) and resolves true once they are drawn; false at once without
+     // a renderer or with the context lost: the match load's warm frames for a match joined in progress (7.1 step 5)
 setWorldVisible(visible: boolean)
      // false while an opaque shell screen covers the canvas (shared/screens.js OPAQUE_SCREENS: menu, lobby, loading,
      // postmatch; the shell calls it whenever its root screen changes, 9.12). Hidden, render() draws no shadow map,

@@ -23,6 +23,8 @@ export function createWorldGate() {
   let warmLeft = 0;
   /** A world has loaded since the gate was made: hiding then warms. */
   let hasWorld = false;
+  /** warmFrames calls waiting for their frames: {left, resolve}. */
+  const waiters = [];
   return {
     get visible() {
       return visible;
@@ -46,14 +48,31 @@ export function createWorldGate() {
       hasWorld = true;
       if (!matchLoading) this.warm();
     },
+    /**
+     * Draw `n` frames (behind the screen when hidden) and resolve once they are drawn: a match joined in
+     * progress goes live as the loading screen goes, with no pre-round to take its first frames' links
+     * and uploads (app.js, before MATCH_READY).
+     * @param {number} [n] @returns {Promise<boolean>}
+     */
+    warmFrames(n = WORLD_WARM_FRAMES) {
+      if (!visible) warmLeft = Math.max(warmLeft, n);
+      return new Promise((resolve) => waiters.push({ left: n, resolve }));
+    },
     /** @returns {boolean} whether this frame draws the world (call once per rendered frame) */
     frame() {
-      if (visible) return true;
-      if (warmLeft > 0) {
+      let draws = visible;
+      if (!draws && warmLeft > 0) {
         warmLeft -= 1;
-        return true;
+        draws = true;
       }
-      return false;
+      if (draws && waiters.length > 0) {
+        for (let i = waiters.length - 1; i >= 0; i--) {
+          if (--waiters[i].left > 0) continue;
+          waiters[i].resolve(true);
+          waiters.splice(i, 1);
+        }
+      }
+      return draws;
     },
   };
 }

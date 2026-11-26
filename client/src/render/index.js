@@ -1085,6 +1085,16 @@ export function createEngine() {
      * canvas (shared/screens.js). The sim, the net and every update keep running; only the GPU
      * passes stop, after a couple of warm-up frames. Anything but `false` shows it.
      */
+    /**
+     * Draw `n` frames of the world (behind the loading screen when it is up) and resolve once they are
+     * drawn: false at once without a renderer or with the context lost (CONTRACT 9.4).
+     * @param {number} [n] @returns {Promise<boolean>}
+     */
+    warmFrames(n) {
+      if (!renderer || contextLost) return Promise.resolve(false);
+      return worldGate.warmFrames(n);
+    },
+
     setWorldVisible(visible) {
       const was = worldGate.visible;
       // (A world being built and none in yet: CrazyGames' early world, no warm frames on hiding.)

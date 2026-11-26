@@ -88,6 +88,32 @@ test('world gate: hidden, a few warm-up frames, then nothing; a world load warms
   assert.equal(gate.visible, true);
 });
 
+/** A promise that must settle within a second (never a hung test). */
+const within = (p) => Promise.race([p, new Promise((_, fail) => setTimeout(() => fail(new Error('never resolved')), 1000))]);
+
+test('world gate: warmFrames(n) draws n frames behind the screen and resolves once they are drawn (a match joined in progress, before MATCH_READY)', async () => {
+  const gate = createWorldGate();
+  gate.loaded(true);
+  gate.setVisible(false);
+  for (let i = 0; i < 5; i++) gate.frame();
+  let done = false;
+  const warm = gate.warmFrames(2).then(() => (done = true));
+  assert.equal(gate.frame(), true, 'drawn behind the screen');
+  await Promise.resolve();
+  assert.equal(done, false, 'one of two');
+  assert.equal(gate.frame(), true);
+  await within(warm);
+  assert.equal(done, true);
+  assert.equal(gate.frame(), false, 'then hidden again');
+  // Shown, frames draw anyway: it resolves after as many.
+  gate.setVisible(true);
+  let shown = false;
+  const p = gate.warmFrames(1).then(() => (shown = true));
+  gate.frame();
+  await within(p);
+  assert.equal(shown, true);
+});
+
 // The two ends of the signal, pinned in their sources: the shell's root screens do not load in Node
 // (their modules import CSS), and render() needs a WebGL context.
 const source = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');

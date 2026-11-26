@@ -90,6 +90,13 @@ export const MATCH_WARM_MAX_MS = 8000;
  * until it comes, a swing at a time (CONTRACT 7.1, 9.8).
  */
 export const KNIFE_WAIT_MAX_MS = 3000;
+/**
+ * A match joined in progress is live the moment the loading screen goes, with no pre-round to take its
+ * first frames: the engine draws this many frames of it behind the loading screen first (their links,
+ * first-draw variants and uploads), waited for at most LIVE_WARM_MAX_MS (load-2 review).
+ */
+export const LIVE_WARM_FRAMES = 2;
+export const LIVE_WARM_MAX_MS = 3000;
 /** The part of the match's Deploying line the world build fills; the warm-up fills the rest. */
 export const WORLD_LOAD_SHARE = 0.85;
 const ERROR_REPORT_INTERVAL_MS = 1000;
@@ -416,6 +423,11 @@ export function createApp(options = {}) {
     await Promise.race([Promise.all([warm, knife]), new Promise((r) => setTimeout(r, MATCH_WARM_MAX_MS))]);
     deploying(1);
     if (stale()) return;
+    if (ctx.game?.getPhase?.() === PHASE.LIVE) {
+      const drawn = Promise.resolve(ctx.engine?.warmFrames?.(LIVE_WARM_FRAMES)).catch(() => false);
+      await Promise.race([drawn, new Promise((r) => setTimeout(r, LIVE_WARM_MAX_MS))]);
+      if (stale()) return;
+    }
     events.emit(EV.MATCH_READY, { match: live, mapDef });
   }
 

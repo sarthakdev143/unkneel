@@ -38,6 +38,9 @@ import { fileURLToPath } from 'node:url';
 import { PHASE } from '../shared/constants.js';
 import { selectableMaps } from '../shared/maps/index.js';
 import { startQaServer, waitForQuiet } from './portal-qa-server.mjs';
+import WebSocket from 'ws';
+import { C2S, S2C, encode, decode, PROTOCOL_VERSION } from '../shared/protocol.js';
+import { BUILD_ID } from '../shared/build.js';
 
 const arg = (name, fallback) => {
   const at = process.argv.indexOf(`--${name}`);
@@ -142,6 +145,22 @@ const MOCK_SDK = String.raw`(() => {
     clearInterval(watch);
     events.on('ui:panelchanged', (p) => panels.push(p?.panel || null));
     events.on('app:state', (p) => at('state', p?.state));
+    // The first 2 s of live play: every frame's time (a join in progress goes from loading to live).
+    let liveSeen = false;
+    events.on('app:state', (p) => {
+      if (p?.state !== 'live' || liveSeen) return;
+      liveSeen = true;
+      const frames = [];
+      let last = performance.now();
+      const until = last + 2000;
+      const tick = (t) => {
+        frames.push(Math.round(t - last));
+        last = t;
+        if (t < until) requestAnimationFrame(tick);
+        else window.__cg.liveFrames = frames;
+      };
+      requestAnimationFrame(tick);
+    });
     for (const name of ['match:incoming', 'match:ready', 'world:loaded', 'world:unloaded']) events.on(name, (p) => at(name, p?.mapDef?.id || p?.match?.mapId));
     // The connection and the Quick Play's request: what the network part of the load waits on.
     events.on('net:status', (p) => at('net', p?.status));
@@ -285,6 +304,31 @@ const timelineLine = (tl) => tl.map((e) => `${e.t} ${e.name}${e.detail ? `:${e.d
  * browser (a new profile) and a new server (a fresh room, the rotation from its start), after :3000 is
  * quiet. On CrazyGames the game goes into a match by itself (--press-play for a build that did not).
  */
+/** --join: a human on a WebSocket Quick Plays into a public match and loads; resolves once it is live. */
+async function hostLiveMatch() {
+  const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws`);
+  let code = null;
+  ws.on('message', (data) => {
+    const msg = decode(data);
+    if (msg?.t === S2C.WELCOME) ws.send(encode(C2S.QUICK_PLAY, { name: 'Host' }));
+    if (msg?.t === S2C.ROOM_STATE && msg.room?.code) code = msg.room.code;
+    if (msg?.t === S2C.MATCH_START) ws.send(encode(C2S.LOADED));
+  });
+  await new Promise((done, fail) => {
+    ws.once('open', () => {
+      ws.send(encode(C2S.HELLO, { v: PROTOCOL_VERSION, build: BUILD_ID }));
+      done();
+    });
+    ws.once('error', fail);
+  });
+  const end = Date.now() + 30000;
+  while (Date.now() < end && !(code && rooms.get(code)?.match?.phase === PHASE.LIVE)) await sleep(100);
+  if (!(code && rooms.get(code)?.match?.phase === PHASE.LIVE)) throw new Error('the host\'s match never went live');
+  // Some seconds into the match, as a join in progress finds it.
+  await sleep(3000);
+  return { code, close: () => ws.close() };
+}
+
 async function timingRuns(count) {
   const runs = [];
   for (let i = 0; i < count; i++) {
@@ -295,6 +339,9 @@ async function timingRuns(count) {
     // --map <id>: the plain Quick Play's fresh room on that map (the rotation set to it), as a returning
     // player gets any map; the guided match is always the default map.
     if (arg('map')) rooms._mapTurn = Math.max(0, selectableMaps().findIndex((m) => m.id === arg('map')));
+    // --join: a host already plays a public match that is live (a human on a WebSocket, its bots), so this
+    // player's Quick Play joins it in progress: loading goes straight to live (no pre-round).
+    const host = flag('join') ? await hostLiveMatch() : null;
     browser = await launchBrowser();
     const t0 = Date.now();
     const P = await openPortal(`timing${i}`);
@@ -310,6 +357,13 @@ async function timingRuns(count) {
       console.log('frame loop while loading:', JSON.stringify(frameCost));
     }
     await waitState(P.frame, ['live'], 120000);
+    let liveFrames = null;
+    if (host || flag('live-frames')) {
+      await P.frame.waitForFunction(() => !!window.__cg.liveFrames, null, { timeout: 15000, polling: 100 }).catch(() => {});
+      const f = await P.frame.evaluate(() => window.__cg.liveFrames || []);
+      liveFrames = { max: Math.max(0, ...f), over50: f.filter((ms) => ms > 50).length, frames: f.length, long: f.filter((ms) => ms > 50) };
+      console.log(`  first 2 s of live: ${liveFrames.frames} frames, longest ${liveFrames.max} ms, ${liveFrames.over50} over 50 ms (${liveFrames.long.join(', ')})`);
+    }
     const wall = Date.now() - t0;
     const tl = await P.frame.evaluate(() => window.__cg.timeline.slice());
     const start = (await calls(P.frame)).find((c) => c.method === 'gameplayStart');
@@ -317,14 +371,14 @@ async function timingRuns(count) {
     // The match it timed: its map, guided or not, and whether the room was fresh (a pre-round shown).
     const code = await P.frame.evaluate(() => window.__bl.ctx.game.getRoom()?.code || null);
     const room = code ? rooms.get(code) : null;
-    const match = { map: room?.settings?.mapId ?? null, guided: !!room?.match?.guided, fresh: tl.some((e) => e.name === 'state' && e.detail === 'preround') };
+    const match = { map: room?.settings?.mapId ?? null, guided: !!room?.match?.guided, fresh: tl.some((e) => e.name === 'state' && e.detail === 'preround'), joined: !!host && code === host.code };
     // The world build's own profile (environment.stats): ms per step, and the slicer's busy time.
     const build = await P.frame.evaluate(() => {
       const b = window.__bl.exec('environment.stats');
       // What the world draws (the display rule: the same before and after), and its profile.
       return b ? { meshes: b.meshes, triangles: b.triangles, instances: b.instances, decals: b.decals, phases: b.phases, busyMs: b.busyMs, asset: b.asset, buildMs: b.buildMs, longestSliceMs: b.longestSliceMs } : null;
     });
-    console.log(`cold load ${i + 1}: first gameplayStart at ${start?.t} ms of the frame (wall ${wall} ms), quality ${quality}, ${match.map}${match.guided ? ' (guided)' : ''}${match.fresh ? '' : ' (joined in progress)'}
+    console.log(`cold load ${i + 1}: first gameplayStart at ${start?.t} ms of the frame (wall ${wall} ms), quality ${quality}, ${match.map}${match.guided ? ' (guided)' : ''}${match.fresh ? '' : ' (joined in progress)'}${match.joined ? ' [the host room]' : ''}
   ${timelineLine(tl)}`);
     if (build) console.log(`  build ${build.buildMs} ms (asset ${build.asset}), ${build.meshes} meshes, ${build.triangles} triangles, ${build.instances} instances, decals ${JSON.stringify(build.decals)}: ${build.phases.map(([n, ms]) => `${n} ${ms}`).join(' | ')}`);
     // The textures the load made (materials.stats): how many, at what size, and their generation ms.
@@ -359,9 +413,10 @@ async function timingRuns(count) {
       }
       console.log(`  spawn view: ${spawn.map((v) => `${v.s} s ${JSON.stringify(v.at)}`).join('; ')}`);
     }
-    runs.push({ gameplayStartMs: start?.t ?? null, wallMs: wall, quality, ...match, timeline: tl, build, textures, frameCost, spawn });
+    runs.push({ gameplayStartMs: start?.t ?? null, wallMs: wall, quality, ...match, timeline: tl, build, textures, frameCost, spawn, liveFrames });
     await P.context.close();
     await browser.close();
+    host?.close();
     browser = null;
   }
   return runs;
