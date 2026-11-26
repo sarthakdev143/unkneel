@@ -327,7 +327,7 @@ export function fight(bot, me, target, now, dt) {
     bot.closeId = 0;
     hold = target.downed && !me.downed && !shotAt && isFinish(me, target);
   }
-  bot.buttons |= bot.gun.fight(me, dist, aim.error, sees, !target.protected && !hold, now, dt, fin ? FINISH_BURST : 0);
+  bot.buttons |= bot.gun.fight(me, dist, aim.error, sees, !target.protected && !hold, now, dt, fin ? FINISH_BURST : 0, target.downed ? 0 : aim.errorUp);
   bot.fightDist = dist;
 
   if (sees) {

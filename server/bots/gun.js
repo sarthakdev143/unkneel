@@ -109,9 +109,10 @@ export class Gun {
    * @param {boolean} shootable the target is not spawn-protected
    * @param {number} now server ms @param {number} dt
    * @param {number} [burstCap] most rounds in a burst of an automatic weapon (0 = the role's own; RISE finishes)
+   * @param {number} [aimUp] radians the hand's aim is above the aim point (skill.triggerHigh holds the trigger on it)
    * @returns {number} BUTTON bits out of FIRE, ADS, RELOAD, MELEE
    */
-  fight(me, dist, aimError, sees, shootable, now, dt, burstCap = 0) {
+  fight(me, dist, aimError, sees, shootable, now, dt, burstCap = 0, aimUp = 0) {
     const s = this.skill;
     this.quiet = 0;
     this.slot = this._chooseSlot(me, true, dist);
@@ -153,7 +154,8 @@ export class Gun {
     // Too far for this weapon to group on a man even with its sights up.
     const sighted = (buttons & BUTTON.ADS) === 0 || me.adsProgress > 0.9;
     this.outranged = dist > far || (!steady && sighted && me.onGround && dist > 8);
-    const aimed = aimError < Math.max(0.0045, targetAngle * s.trigger);
+    // A recruit's sights come down onto a man from eye level, over his head: it waits until they are on him (triggerHigh).
+    const aimed = aimError < Math.max(0.0045, targetAngle * s.trigger) && !(s.triggerHigh > 0 && aimUp > targetAngle * s.triggerHigh);
     if (aimed) this.offTarget = 0;
     else this.offTarget += dt;
     const ready = sees && shootable && aimed && steady && !busy && me.ammo[me.slot] > 0 && !reloading && dist <= far * 1.15;

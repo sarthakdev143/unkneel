@@ -12,6 +12,9 @@ import { nextLeg, wallTurn, STRAFE_MIN_MS, STRAFE_SPAN_MS, STRAFE_TURN, STRAFE_G
 import { Senses, ALERT } from '../server/bots/senses.js';
 import { dodgeGrenades } from '../server/bots/grenade.js';
 import { equipmentIndex, LETHAL_ID } from '../shared/weapons.js';
+import { Gun } from '../server/bots/gun.js';
+import { BUTTON } from '../shared/constants.js';
+import { createPlayerState, resetForSpawn } from '../shared/playerState.js';
 
 /**
  * The sights' vertical unsteadiness around a still aim point 10 m off, over a simulated minute:
@@ -202,4 +205,37 @@ test('a grenade bounce heard is remembered where it landed (an enemy\'s, through
   const missed = make(0.99);
   missed.update(ME, 1000, 60, 0, 0, false, 0);
   assert.ok(missed.bounceAt < 0, 'not heard this time (hearing)');
+});
+
+test('a recruit does not fire while its sights are still above the man (triggerHigh): coming down from eye level they pass the head first', () => {
+  const r = getSkill('recruit');
+  assert.ok(r.triggerHigh > 0, 'recruits wait');
+  assert.equal(getSkill('veteran').triggerHigh, 0, 'veterans as before');
+  const radius = Math.atan2(0.27, 12);
+  /** FIRE pressed by a fresh `tier` gun at 12 m, the hand inside the trigger's tolerance, `up` target radii above the aim point? */
+  const fires = (tier, up) => {
+    const gun = new Gun({ random: () => 0.5 }, getSkill(tier));
+    const state = resetForSpawn(createPlayerState(1), 0, 0, 0, 0, { primary: 'kr7', secondary: 'p9', tactical: 'smoke' });
+    state.onGround = true;
+    state.switchTimer = 0;
+    state.adsProgress = 1;
+    let pressed = 0;
+    for (let t = 0; t < 60; t++) if (gun.fight(state, 12, Math.abs(up) * radius, true, true, 10000 + t * 17, DT, 0, up * radius) & BUTTON.FIRE) pressed++;
+    return pressed;
+  };
+  assert.equal(fires('recruit', r.triggerHigh + 0.4), 0, 'a recruit with its sights over the head: no shot');
+  assert.ok(fires('recruit', -(r.triggerHigh + 0.4)) > 0, 'as far below: it fires');
+  assert.ok(fires('recruit', r.triggerHigh * 0.5) > 0, 'a little above: it fires');
+  assert.ok(fires('veteran', 0.9) > 0, 'a veteran is not held back');
+});
+
+test('Aim.errorUp: how far the hand is above the point it wants (positive above, negative below)', () => {
+  const aim = new Aim(getSkill('recruit'), mulberry32(2));
+  aim.reset(0, 0);
+  // Looking level at a chest 0.33 m under the eye, 10 m off: the hand starts above it.
+  aim.track(4, 0, 1.62, 0, 0, 1.29, -10, 0, DT);
+  assert.ok(aim.errorUp > 0.02, `above at first (${aim.errorUp.toFixed(3)} rad)`);
+  aim.reset(0, -0.3);
+  aim.track(4, 0, 1.62, 0, 0, 1.29, -10, 0, DT);
+  assert.ok(aim.errorUp < -0.2, 'looking at the floor: below');
 });

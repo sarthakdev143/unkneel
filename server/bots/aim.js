@@ -51,6 +51,8 @@ export class Aim {
     this.noiseTick = 0;
     /** Angle between the hand's aim and the point the bot believes it should hit (the trigger reads this). */
     this.error = Math.PI;
+    /** How far the hand's aim is above that point (radians; negative below): a recruit's trigger waits on it. */
+    this.errorUp = 0;
     /** Where the bot believes its target is (the perceived aim point). */
     this.seenX = 0;
     this.seenY = 0;
@@ -246,6 +248,7 @@ export class Aim {
     const ey2 = angleDiff(this.handYaw, yawT) * Math.cos(this.handPitch);
     const ep = pitchT - this.handPitch;
     this.error = Math.sqrt(ey2 * ey2 + ep * ep);
+    this.errorUp = -ep;
     return dist;
   }
 }

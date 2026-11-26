@@ -3514,11 +3514,13 @@ from about 13 shots to about 4, finishes with three or more shooters from 29% to
 29.9% (recruit 17.5% → 25.5%, regular 27.7% → 29.8%, veteran 29.7% → 34.2%).
 
 **Bot feel** (2026-11-27, bots-2: what a newcomer notices about recruit bots in matches 1–3):
-- **A recruit misses low** (`aim.js`): an excursion of the sights' vertical unsteadiness above the aim point is
-  turned below it with the tier's `lowMiss` chance (recruit 0.7, regular and veteran 0), drawn once per excursion
-  (when the drifting goal crosses the aim point going up), and goes `LOW_MISS_DEPTH` (1.6) times as deep there, so a
-  recruit's stray shot finds the legs or the ground rather than the head: a lethal headshot eliminates at once and
-  skips the RISE down. Not on a downed target (a head hit there only finishes). Measured (`tools/bot-audit.mjs`,
+- **A recruit misses low** (`aim.js`, `gun.js`): an excursion of the sights' vertical unsteadiness above the aim point
+  is turned below it with the tier's `lowMiss` chance (recruit 0.6, regular and veteran 0), drawn once per excursion
+  (when the drifting goal crosses the aim point going up), and goes `LOW_MISS_DEPTH` (1.6) times as deep there; and its
+  trigger waits while the hand is more than `triggerHigh` (recruit 1, others 0 = never) target radii above the aim
+  point (`Aim.errorUp`: sights coming down onto a man from eye level pass his head first). So a recruit's stray shot
+  finds the legs or the ground rather than the head: a lethal headshot eliminates at once and skips the RISE down.
+  Neither applies on a downed target (a head hit there only finishes). Measured (`tools/bot-audit.mjs`,
   recruit Rise cells): headshot eliminations 26% → 8% of lethal moments, the head 15% → 5% of recruit hits;
   recruit accuracy 8.0% → 10.5% (band 6–12%), downs rose 30.2% overall (recruit 26.5%).
 - **Footwork** (`fight.js`): a strafe is a leg in one direction of `STRAFE_MIN_MS` (800) plus up to `STRAFE_SPAN_MS`
