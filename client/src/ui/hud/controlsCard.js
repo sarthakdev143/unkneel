@@ -1,9 +1,10 @@
 // The controls card (CONTRACT 9.13, UX journey A8; v4): in the pre-round of a player's first three
 // matches (the local match count, ui/matchCount.js), small at the bottom left, what does what.
 // Keyboard and mouse: a compact key list read from the player's own bindings (ctx.input.keyFor).
-// Touch: each button's icon with its name, and where to drag. It goes on the first move or when the
-// round goes live, for that match. A gamepad gets nothing (there is no pad legend yet), and neither
-// does an automated run.
+// Touch: each button's icon with its name, and where to drag. It stands through the pre-round and the
+// first CONTROLS_LIVE_MS of the live play after it, moving or not (a fresh Quick Play room's pre-round is 2 s; the
+// guided prompts never teach jump, lean or the menu: firstrun-1), then goes for that match. A gamepad
+// gets nothing (there is no pad legend yet), and neither does an automated run.
 
 import { EV } from '../../../../shared/events.js';
 import { PHASE } from '../../../../shared/constants.js';
@@ -11,10 +12,8 @@ import { h, flag, boundKey } from './util.js';
 import { touchGlyph } from '../../input/touchControls.js';
 import { matchCount, CONTROLS_MATCHES } from '../matchCount.js';
 
-/** Horizontal speed (m/s) that counts as the first move. A fresh spawn stands still. */
-const MOVE_SPEED = 0.5;
-/** The pre-round holds the player still (the server zeroes the buttons until LIVE): a move key or the joystick held in play is the first move. */
-const MOVE_ACTIONS = ['forward', 'back', 'left', 'right'];
+/** The card stays this long into live play (ms), then goes for that match. */
+export const CONTROLS_LIVE_MS = 5000;
 
 /**
  * [label, the actions whose keys it lists, their default keys (shown where there are no bindings to ask)].
@@ -85,10 +84,12 @@ export function createControlsCard(hud) {
   const setTouch = flag(el, 'is-touch');
   /** The match count, read when the card could first show in a match (null until then). */
   let count = null;
-  /** Put away for this match (moved, or the round went live). */
+  /** Put away for this match (CONTROLS_LIVE_MS of live play, or past the first matches). */
   let done = false;
-  /** Shown in this pre-round: the round going live or a move now counts as having seen it. */
+  /** Shown in this match's pre-round: only then does it stay into live play. */
   let shown = false;
+  /** ms of live play since then. */
+  let liveMs = 0;
   /** The key caps are read again when the card appears and after a bindings change. */
   let keysDirty = true;
 
@@ -115,23 +116,20 @@ export function createControlsCard(hud) {
     setOn(false);
   }
 
-  function moved(S) {
-    const input = hud.ctx.input;
-    if (input && typeof input.isDown === 'function') {
-      for (let i = 0; i < MOVE_ACTIONS.length; i++) if (input.isDown(MOVE_ACTIONS[i])) return true;
-    }
-    const s = S.state;
-    return !!s && s.vx * s.vx + s.vz * s.vz > MOVE_SPEED * MOVE_SPEED;
-  }
-
   return {
     update(S) {
       if (done) return;
-      if (shown && (S.phase === PHASE.LIVE || moved(S))) {
-        finish();
-        return;
+      const live = S.phase === PHASE.LIVE;
+      if (live && shown) {
+        liveMs += S.dt * 1000;
+        if (liveMs >= CONTROLS_LIVE_MS) {
+          finish();
+          return;
+        }
       }
-      const pre = (S.phase === PHASE.LOADING || S.phase === PHASE.PREROUND) && S.alive;
+      // The pre-round, and the first CONTROLS_LIVE_MS of the live play that follows it (a match joined
+      // live gets nothing, as before).
+      const pre = (S.phase === PHASE.LOADING || S.phase === PHASE.PREROUND || (live && shown)) && S.alive;
       const device = S.device;
       let want = pre && !hud.ctx.params?.autoplay && (device === 'kbm' || device === 'touch');
       if (want) {
@@ -153,6 +151,7 @@ export function createControlsCard(hud) {
     },
     reset() {
       shown = false;
+      liveMs = 0;
       done = false;
       count = null;
       keysDirty = true;

@@ -20,6 +20,7 @@ import { createMockGame } from '../client/dev/mockGame.js';
 import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
 import { SCOPE_SURROUND } from '../shared/scope.js';
 import { hudSizeScale } from '../shared/hudSize.js';
+import { CONTROLS_LIVE_MS } from '../client/src/ui/hud/controlsCard.js';
 
 // index.js imports its style sheets; under Node they are empty modules.
 const canStubCss = typeof nodeModule.registerHooks === 'function';
@@ -2229,7 +2230,7 @@ test('A5: with touch the kill feed keeps three rows, under the top-right buttons
   plain.ok();
 });
 
-test('A8 (v4): the controls card shows in the pre-round of a player\'s first three matches, with the player\'s own keys; a move puts it away for that match', opts, () => {
+test('A8 (v4): the controls card shows in the pre-round of a player\'s first three matches, with the player\'s own keys; a move does not put it away', opts, () => {
   const storage = fakeStorage({ 'unkneel.matchesLoaded': '1' });
   globalThis.localStorage = storage;
   try {
@@ -2237,7 +2238,7 @@ test('A8 (v4): the controls card shows in the pre-round of a player\'s first thr
     const keys = { forward: 'W', left: 'A', back: 'S', right: 'D', ads: 'RMB', fire: 'LMB', reload: 'R', sprint: 'Shift', crouch: 'C', jump: 'Space', leanLeft: 'Q', leanRight: 'E', pause: 'Esc' };
     h.ctx.input.keyFor = (action) => keys[action] ?? '';
     keys.reload = 'T';
-    assert.ok(!h.has('hud-intro', 'is-on'), 'not in a live round');
+    assert.ok(!h.has('hud-intro', 'is-on'), 'not in a live round it had no pre-round in');
     h.env.appState = 'preround';
     h.game.phase = PHASE.PREROUND;
     h.game.timeLeft = 9000;
@@ -2256,12 +2257,9 @@ test('A8 (v4): the controls card shows in the pre-round of a player\'s first thr
     assert.deepEqual(h.dom.writes, steady, 'nothing written while it stands');
     let held = '';
     h.ctx.input.isDown = (action) => action === held;
-    held = 'jump';
-    h.frames(1);
-    assert.ok(h.has('hud-intro', 'is-on'), 'not a move');
     held = 'forward';
     h.frames(1);
-    assert.ok(!h.has('hud-intro', 'is-on'), 'the first step puts it away');
+    assert.ok(h.has('hud-intro', 'is-on'), 'a move no longer puts it away: the short pre-round is all the time it had (firstrun-1)');
     held = '';
     // The third match: once more. The fourth: never.
     storage.data['unkneel.matchesLoaded'] = '3';
@@ -2280,9 +2278,14 @@ test('A8 (v4): the controls card shows in the pre-round of a player\'s first thr
   }
 });
 
-test('A8: the round going live puts the card away; waiting for players is pre-round too', opts, () => {
+// firstrun-1: a fresh Quick Play room's pre-round is 2 s, too short to read the card; the guided prompts
+// teach MOVE, LOOK, FIRE, AIM, RELOAD, SPRINT · CROUCH, SIDEARM, FRAG and SCOREBOARD, never JUMP, LEAN or
+// MENU. So in a player's first three matches the card stands through the first CONTROLS_LIVE_MS of live
+// play too (non-blocking, at the bottom left), moving or not, then fades.
+test('A8: the card stands through the first CONTROLS_LIVE_MS of live play, moving or not, then goes; waiting for players is pre-round too', opts, () => {
   globalThis.localStorage = fakeStorage();
   try {
+    assert.equal(CONTROLS_LIVE_MS, 5000);
     const h = harness();
     h.env.appState = 'preround';
     h.game.phase = PHASE.LOADING;
@@ -2293,9 +2296,35 @@ test('A8: the round going live puts the card away; waiting for players is pre-ro
     assert.ok(h.has('hud-intro', 'is-on'));
     h.game.phase = PHASE.LIVE;
     h.env.appState = 'live';
+    h.ctx.input.isDown = (action) => action === 'forward';
     h.frames(1);
-    assert.ok(!h.has('hud-intro', 'is-on'));
+    assert.ok(h.has('hud-intro', 'is-on'), 'live, and moving: still up');
+    h.frames(Math.floor((CONTROLS_LIVE_MS - 200) / 16));
+    assert.ok(h.has('hud-intro', 'is-on'), 'just under CONTROLS_LIVE_MS of live play');
+    h.frames(20);
+    assert.ok(!h.has('hud-intro', 'is-on'), 'then it goes (the sheet fades it)');
+    h.frames(60);
+    assert.ok(!h.has('hud-intro', 'is-on'), 'and stays away for this match');
+    // A match joined live gets nothing, as before; a death in those first seconds puts it away.
+    const j = harness();
+    j.env.appState = 'live';
+    j.game.phase = PHASE.LIVE;
+    j.frames(1);
+    assert.ok(!j.has('hud-intro', 'is-on'), 'joined live: no card');
+    j.env.appState = 'preround';
+    j.game.phase = PHASE.PREROUND;
+    j.frames(1);
+    assert.ok(j.has('hud-intro', 'is-on'));
+    j.game.phase = PHASE.LIVE;
+    j.env.appState = 'live';
+    j.frames(10);
+    assert.ok(j.has('hud-intro', 'is-on'));
+    j.game.view.alive = false;
+    j.game.state.alive = false;
+    j.frames(1);
+    assert.ok(!j.has('hud-intro', 'is-on'), 'dead: away');
     h.ok();
+    j.ok();
   } finally {
     delete globalThis.localStorage;
   }
@@ -2353,7 +2382,7 @@ test('A8: past three matches means never (and so does the old one-time flag), an
     assert.ok(h.has('hud-intro', 'is-on'), 'blocked storage: shown');
     h.game.phase = PHASE.LIVE;
     h.env.appState = 'live';
-    h.frames(1);
+    h.frames(Math.ceil(CONTROLS_LIVE_MS / 16) + 2);
     assert.ok(!h.has('hud-intro', 'is-on'));
     h.ok();
   } finally {
