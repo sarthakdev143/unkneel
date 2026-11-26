@@ -1,0 +1,75 @@
+// The server tools/portal-qa.mjs plays against, in its own process (never :3000, the live game).
+//
+// With accounts (--accounts) it runs the accounts service on a temporary data folder of its own
+// (never data/), deleted when it stops: a fresh browser profile is then a newcomer, and its first Quick
+// Play is the guided first match on the default map (CONTRACT 6.1), as a portal newcomer's is.
+// Without, there are no accounts and no data folder, and Quick Play is the ordinary one.
+//
+// playersOn / waitForQuiet: a timing run loads this laptop, which also hosts the live game; it waits
+// while anyone plays on :3000.
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { execFile } from 'node:child_process';
+import { startServer } from '../server/index.js';
+import { createAccountsFromEnv } from '../server/accounts/index.js';
+import { parseEstablished } from './load-test.mjs';
+
+/**
+ * @param {{port: number, accounts?: boolean, distDir: string, quiet?: boolean}} opts
+ * @returns {Promise<{server: any, rooms: any, port: number, dataDir: string|null, close: () => Promise<void>}>}
+ */
+export async function startQaServer({ port, accounts = false, distDir, quiet = true }) {
+  const dataDir = accounts ? mkdtempSync(join(tmpdir(), 'unkneel-portal-qa-')) : null;
+  const removeData = () => {
+    if (dataDir) rmSync(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  };
+  let service = null;
+  let server;
+  try {
+    if (dataDir) service = await createAccountsFromEnv({ env: { DATA_DIR: dataDir }, dataDir });
+    server = await startServer({ port, distDir, quiet, accounts: service, host: '127.0.0.1' });
+  } catch (err) {
+    service?.close?.();
+    removeData();
+    throw err;
+  }
+  return {
+    server,
+    rooms: server.rooms,
+    port: server.port,
+    dataDir,
+    async close() {
+      // (The server closes the accounts service, and with it the database file.)
+      await server.close();
+      removeData();
+    },
+  };
+}
+
+/** The server side of every ESTABLISHED socket on `port` in `netstat -ano` output: a player each. */
+export const playersOn = parseEstablished;
+
+/**
+ * Resolves once nobody has been connected to `port` for two polls in a row (the tunnel's health check
+ * holds one connection for a few seconds about once a minute). Elsewhere than Windows: at once.
+ * @param {number} [port] @param {(line: string) => void} [say]
+ */
+export async function waitForQuiet(port = 3000, say = (line) => console.log(line)) {
+  if (process.platform !== 'win32') return;
+  let quiet = 0;
+  let told = false;
+  for (;;) {
+    const keys = await new Promise((done) => {
+      execFile('netstat', ['-ano'], { windowsHide: true, maxBuffer: 8 * 1024 * 1024 }, (err, stdout) => done(err ? ['netstat failed'] : playersOn(stdout, port)));
+    });
+    if (keys.length === 0) {
+      if (++quiet >= 2) return;
+    } else {
+      quiet = 0;
+      if (!told) say(`:${port} has ${keys.length} connection(s) (${keys.join(', ')}): waiting until nobody is playing`);
+      told = true;
+    }
+    await new Promise((r) => setTimeout(r, 3000));
+  }
+}
