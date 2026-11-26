@@ -345,8 +345,6 @@ async function timingRuns(count) {
       spawn = [];
       for (const s of [2, 10]) {
         await sleep(Math.max(0, liveAt + s * 1000 - Date.now()));
-        // --spawn-mouse: the cursor over the game first (a mouse movement makes the HUD's device keyboard
-        // and mouse: "Click to play" and its veil), so shots compare whatever the window's cursor did.
         const at = await P.frame.evaluate(() => {
           const p = window.__bl.ctx.game.getLocalState();
           // The input state too: a load quick enough to fall inside the browser's transient activation takes
