@@ -5360,7 +5360,12 @@ listSurfaces() -> string[] ;  listFinishes() -> string[]
   `generate.js`'s, the very ones the main thread runs, so the bytes are the same either way
   (`tests/materials-worker.test.js`, from a dirty scratch pool too). A worker that fails, stays
   silent for `ANSWER_MS` (8 s) while asked for something, or is missing leaves what it held, and every
-  later request, to the main thread. An idle worker lets go of its scratch fields.
+  later request, to the main thread. An idle worker lets go of its scratch fields: as soon as its queue is empty, so once
+  a world's textures are in the workers hold none (they stay, idle, for the next warm-up rather than being started again;
+  peak scratch per worker on Drydock 15 MB at 512 px and 60 MB at 1024, against 19 and 77 MB for one worker alone).
+  `warmup(ids, onProgress, {isCancelled})`: a warm-up whose build is gone makes nothing more on the main thread (a
+  dropped request included); `dropQueued()` has the workers answer what they hold and have not started "dropped"
+  (`{kind: 'drop'}`), unmade (load-2: a cancelled world build's, so the next map's textures are not behind them).
   While the worker has a surface in hand, a `getMaterial` for it returns its material with 1 × 1
   **stand-ins** of the same kinds (`map`, `normalMap`, `roughnessMap` / `aoMap`, `metalnessMap`
   on metal): the material is final, so its program can compile now, and the answer swaps the real
@@ -5519,7 +5524,9 @@ progress (`'Generating materials'`, `'Building geometry'`, `'Baking light'`, `'P
    programs of the world meshes are compiled as soon as they exist, and those of the props after
    placing them (`engine.precompile`, not awaited): the GPU process links them while the rest
    builds, and the final precompile finds them done. The wait for the warm-ups at the end is capped
-   (`WARM_WAIT_MS`, 20 s, reported when it runs out): a stuck warm-up never strands a load.
+   (`WARM_WAIT_MS`, 20 s, reported when it runs out): a stuck warm-up never strands a load. A cancelled build
+   stops waiting at once (here and at the final compile, polled every 50 ms) and has the texture workers drop what
+   they still hold for it (load-2: CrazyGames' early world superseded by another map).
 1. **Static world**: every solid without `SOLID.NO_RENDER`, merged into one mesh per surface
    (`getMaterial(surface, { vertexColors: true, world: true })`), faces hidden by adjacent solids
    culled, large faces subdivided to ≤ 2 m quads, with exactly the vertex attributes of the 9.5

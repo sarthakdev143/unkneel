@@ -168,6 +168,19 @@ export function createGenClient(opts = {}) {
         }
       });
     },
+    /**
+     * Drop what the workers hold and have not started (a world build that was cancelled, load-2): each is
+     * answered "dropped" and its request rejects, so the next build's textures are not behind them.
+     */
+    drop() {
+      for (const w of workers) {
+        try {
+          w.postMessage({ kind: 'drop' });
+        } catch {
+          // gone: fail() follows
+        }
+      }
+    },
     dispose() {
       fail(new Error('disposed'));
       broken = false;

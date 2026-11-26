@@ -50,6 +50,8 @@ const DEFAULT_BAKE_RAYS = 16;
  * strand the loading screen, so the map goes in and the textures follow when they come.
  */
 const WARM_WAIT_MS = 20000;
+/** How often the build's waits (its textures, its final compile) look for a cancel, milliseconds (load-2 review). */
+const CANCEL_POLL_MS = 50;
 
 /**
  * @param {{loadWorldAsset?: ((mapDef: any, rays: number, opts?: {wanted: () => boolean}) => Promise<any>)|null, warmWaitMs?: number, importMesher?: () => Promise<any>, mesherRetryMs?: number}} [options]
@@ -126,6 +128,26 @@ export function createEnvironment(options = {}) {
       }
     };
     const slicer = createSlicer(() => token !== buildToken || !!opts.isCancelled?.());
+    /** This build is gone: cancelled by its caller, or superseded by a newer build. */
+    const gone = () => token !== buildToken || !!opts.isCancelled?.();
+    /**
+     * Wait for `promise`, at most `capMs`, and no longer than this build lives (a cancelled build never
+     * keeps the next one waiting behind it: CrazyGames' early world superseded by another map).
+     * @returns {Promise<'done'|'timeout'|'cancelled'>}
+     */
+    const waitFor = (promise, capMs) =>
+      new Promise((resolve) => {
+        let poll = 0;
+        let cap = 0;
+        const end = (r) => {
+          clearInterval(poll);
+          clearTimeout(cap);
+          resolve(r);
+        };
+        poll = setInterval(() => gone() && end('cancelled'), CANCEL_POLL_MS);
+        cap = setTimeout(() => end('timeout'), capMs);
+        promise.then(() => end('done'), () => end('done'));
+      });
     /** Wall-clock milliseconds per step of the build, in order (the build report's profile). */
     const phases = [];
     let phaseAt = started;
@@ -220,10 +242,15 @@ export function createEnvironment(options = {}) {
         warming.push(
           Promise.resolve()
             .then(() =>
-              ctx?.materials?.warmup?.(ids, (f) => {
+              ctx?.materials?.warmup?.(
+              ids,
+              (f) => {
                 // Its progress is shown while the build has nothing newer to say.
                 if (warmStage) onProgress(from + span * f, 'Generating materials');
-              }),
+              },
+              // Gone, the warm-up makes nothing more here (its worker requests are dropped: finally).
+              { isCancelled: gone },
+            ),
             )
             .catch((err) => report('environment: materials.warmup', err)),
         );
@@ -431,11 +458,10 @@ export function createEnvironment(options = {}) {
       slicer.stage = 'materials';
       slicer.suspend();
       const warmCap = options.warmWaitMs ?? WARM_WAIT_MS;
-      let warmTimer = 0;
-      const warmed = await Promise.race([Promise.all(warming).then(() => true), new Promise((resolve) => (warmTimer = setTimeout(() => resolve(false), warmCap)))]);
-      clearTimeout(warmTimer);
-      if (!warmed) report('environment: materials.warmup', new Error(`cut at ${warmCap} ms`));
+      const warmed = await waitFor(Promise.all(warming), warmCap);
+      if (warmed === 'timeout') report('environment: materials.warmup', new Error(`cut at ${warmCap} ms`));
       slicer.resume();
+      if (warmed === 'cancelled') return null;
       access.sync();
       if (await slicer.pause()) return null;
       phase('materials (waited)');
@@ -463,7 +489,7 @@ export function createEnvironment(options = {}) {
       try {
         // Compile off the critical path; never worth failing or stalling a load for.
         const compiling = ctx?.engine?.precompile?.(group);
-        if (compiling) await Promise.race([compiling.catch(() => undefined), new Promise((resolve) => setTimeout(resolve, 4000))]);
+        if (compiling) await waitFor(compiling.catch(() => undefined), 4000);
       } catch (err) {
         report('environment: precompile', err);
       }
@@ -511,7 +537,12 @@ export function createEnvironment(options = {}) {
       return handle;
     } finally {
       // Cancelled, superseded or failed: nothing of this build may stay.
-      if (!env.current || env.current.group !== group) disposeAll();
+      if (!env.current || env.current.group !== group) {
+        disposeAll();
+        // Cancelled by its caller (no newer build has started): the texture workers drop what they still
+        // hold for it, so the next build's textures are not queued behind them.
+        if (token === buildToken && opts.isCancelled?.()) ctx?.materials?.dropQueued?.();
+      }
     }
   }
 

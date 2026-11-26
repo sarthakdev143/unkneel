@@ -274,3 +274,51 @@ test('the mesher chunk fails twice: the build rejects WORLD_UNAVAILABLE (no worl
   assert.ok(again, 'the next load imports it afresh');
   m.env.dispose();
 });
+
+test('a cancelled build stops waiting for its textures and its final compile at once, and drops its textures still queued in the workers (load-2 review)', async () => {
+  // CrazyGames' early world superseded by another map: that map's build must not sit behind it (the
+  // texture wait was up to 20 s, the final compile 4 s).
+  const mapDef = await loadMap('testrange');
+  const tileSize = await libraryTileSize();
+  for (const stage of ['textures', 'compile']) {
+    let cancelled = false;
+    let cancelledAt = 0;
+    const cancel = () => {
+      cancelled = true;
+      cancelledAt = performance.now();
+    };
+    let dropped = 0;
+    let warmOpts = null;
+    const env = createEnvironment({ loadWorldAsset: null });
+    env.init({
+      debug: { reportError() {}, registerCommand() {} },
+      materials: {
+        getTileSize: tileSize,
+        getMaterial: () => null,
+        getFinish: () => null,
+        warmup: (ids, progress, opts) => {
+          warmOpts = opts;
+          return stage === 'textures' ? new Promise(() => {}) : Promise.resolve();
+        },
+        dropQueued: () => dropped++,
+      },
+      engine: {
+        scene: { add: () => (stage === 'compile' ? cancel() : undefined) },
+        precompile: () => new Promise(() => {}),
+      },
+    });
+    await env.dev.ready();
+    const handle = await env.buildMap(mapDef, {
+      isCancelled: () => cancelled,
+      onProgress: (f, label) => {
+        if (stage === 'textures' && label === 'Dressing the set' && f >= 0.96 && !cancelled) cancel();
+      },
+    });
+    const waited = performance.now() - cancelledAt;
+    assert.equal(handle, null, `${stage}: cancelled`);
+    assert.ok(typeof warmOpts?.isCancelled === 'function' && warmOpts.isCancelled() === true, `${stage}: the warm-up is told it is cancelled`);
+    assert.ok(dropped >= 1, `${stage}: the workers' queue is dropped`);
+    assert.ok(cancelledAt > 0 && waited < 1000, `${stage}: ${Math.round(waited)} ms from the cancel to the end`);
+    env.dispose();
+  }
+});

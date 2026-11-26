@@ -238,3 +238,46 @@ test('two workers where the machine has four threads or more: a warm-up\'s surfa
   assert.ok(errors.includes('materials: texture worker'));
   for (const m of [materials, reference, half]) m.dispose();
 });
+
+test('a dropped queue: requests a worker has not started are answered dropped; a cancelled warm-up makes nothing on the main thread (load-2 review)', async () => {
+  const generate = createGenerator({ loaders });
+  const posted = [];
+  const onmessage = createWorkerLoop(generate, (m) => posted.push(m));
+  onmessage({ data: { seq: 1, kind: 'surface', id: 'concrete', size: 128, source: 'file' } });
+  onmessage({ data: { seq: 2, kind: 'surface', id: 'brick', size: 128, source: 'file' } });
+  onmessage({ data: { kind: 'drop' } });
+  onmessage({ data: { seq: 3, kind: 'surface', id: 'tile', size: 128, source: 'file' } });
+  await onmessage.idle();
+  assert.deepEqual(posted.map((m) => [m.seq, m.ok, m.error || '']), [[1, false, 'dropped'], [2, false, 'dropped'], [3, true, '']]);
+
+  // The library: CrazyGames' early world cancelled while the worker holds its surfaces.
+  const held = [];
+  const worker = {
+    onmessage: null,
+    onerror: null,
+    postMessage(req) {
+      if (req.kind !== 'drop') return held.push(req);
+      for (const r of held.splice(0)) setTimeout(() => worker.onmessage?.({ data: { seq: r.seq, ok: false, error: 'dropped' } }), 1);
+      return undefined;
+    },
+    terminate() {},
+  };
+  const materials = createMaterials({ loaders, textureSize: 128, worker: () => worker, textureWorkers: 1 });
+  await materials.init(null);
+  let cancelled = false;
+  const warming = materials.warmup(['concrete', 'brick'], undefined, { isCancelled: () => cancelled });
+  for (let i = 0; i < 20 && held.length < 2; i++) await new Promise((r) => setTimeout(r, 5));
+  assert.equal(held.length, 2, 'both with the worker');
+  cancelled = true;
+  materials.dropQueued();
+  await warming;
+  await new Promise((r) => setTimeout(r, 30));
+  const made = materials.dev.stats().surfaces.map((r) => r.id);
+  for (const id of ['concrete', 'brick']) assert.ok(!made.includes(id), `${id}: not made on the main thread for a build that is gone (made: ${made.join(', ')})`);
+  // A later warm-up (the next build) makes them.
+  const later = materials.warmup(['concrete'], undefined, {});
+  for (let i = 0; i < 20 && held.length < 1; i++) await new Promise((r) => setTimeout(r, 5));
+  assert.equal(held.length, 1, 'asked of the worker again');
+  void later;
+  materials.dispose();
+});
