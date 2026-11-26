@@ -8,7 +8,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import * as nodeModule from 'node:module';
 import { EV, createEventBus } from '../shared/events.js';
 import { installDom, textOf } from './support/v3dom.js';
-import { homeStatus, dailyLeft, challengeGroups, HOME_STATUS_GRACE_MS } from '../client/src/ui/shell/model.js';
+import { homeStatus, dailyLeft, challengeGroups, HOME_STATUS_GRACE_MS, TRAINING_OPEN_MS } from '../client/src/ui/shell/model.js';
 import { brandMarkup, inlineBrand, BRAND_SLOTS } from '../tools/brandSlots.mjs';
 
 const canStubCss = typeof nodeModule.registerHooks === 'function';
@@ -50,6 +50,10 @@ test('homeStatus: words only when something is wrong; a connection gets a grace 
   // firstrun-1: an offline page is Training's (Home's tile reloads into it): its Home shows for a moment while the
   // range opens, and said "Offline. Rooms need a server." to a player who had just pressed Training.
   assert.equal(homeStatus({ view: v(false, 'Offline mode', 'idle'), offline: true, sinceShow: 0 }), 'Opening Training…');
+  // Review: only while it is opening. Home still up TRAINING_OPEN_MS later means it did not: say so, never a stuck line.
+  assert.equal(homeStatus({ view: v(false, 'Offline mode', 'idle'), offline: true, sinceShow: TRAINING_OPEN_MS - 1 }), 'Opening Training…');
+  assert.equal(homeStatus({ view: v(false, 'Offline mode', 'idle'), offline: true, sinceShow: TRAINING_OPEN_MS }), 'Training did not open. Reload the page to try again.');
+  assert.ok(TRAINING_OPEN_MS >= 10000 && TRAINING_OPEN_MS <= 20000);
 });
 
 test('dailyLeft and challengeGroups: today\'s unfinished count; today\'s three and this week\'s, each with when it resets', () => {

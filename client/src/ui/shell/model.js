@@ -910,6 +910,8 @@ export function nextUnlockLine(next) {
 
 // ------------------------------------------------------------ v4 "clean" ---
 
+/** An offline page's Home says Training is opening this long; still up after it, Training did not open. */
+export const TRAINING_OPEN_MS = 15000;
 /** How long Home stays quiet about a connection that is still being made, at first. */
 export const HOME_STATUS_GRACE_MS = 1500;
 
@@ -919,8 +921,9 @@ export const HOME_STATUS_GRACE_MS = 1500;
  * @returns {string}
  */
 export function homeStatus({ view, offline, sinceShow }) {
-  // An offline page is Training's (Home's tile reloads into it): its Home only shows while the range opens.
-  if (offline) return 'Opening Training…';
+  // An offline page is Training's (Home's tile reloads into it): its Home only shows while the range opens,
+  // and one still up TRAINING_OPEN_MS later means it did not (never a line stuck on 'Opening').
+  if (offline) return sinceShow < TRAINING_OPEN_MS ? 'Opening Training…' : 'Training did not open. Reload the page to try again.';
   if (view.online) return '';
   if (view.tone === 'danger' && view.text === 'Network unavailable') return 'Network unavailable. Reload the page to try again.';
   if (view.text === 'No connection') return 'Server unreachable. Trying again…';
