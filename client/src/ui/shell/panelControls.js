@@ -341,7 +341,8 @@ export function createKeyList(ctx, shell, page) {
   /**
    * A mouse button just bound: the rest of its press (the click, an auxclick, the context menu Chrome on
    * Windows opens after a right button's release, once the wait's own guard is gone) is not the page's,
-   * until the next key or button press. A pad's A (an untrusted click, detail 0) is never swallowed.
+   * until the next key or button press (its pointerdown: the tip cancels pointerdown, and a browser then
+   * sends no mousedown). A pad's A (an untrusted click, detail 0) is never swallowed.
    */
   function swallow(e) {
     if (e.type === 'click' && !e.detail) return;
@@ -351,7 +352,7 @@ export function createKeyList(ctx, shell, page) {
   function guard(on) {
     const f = on ? 'addEventListener' : 'removeEventListener';
     for (const t of ['click', 'auxclick', 'contextmenu']) window[f](t, swallow, true);
-    for (const t of ['mousedown', 'keydown']) window[f](t, unguard, true);
+    for (const t of ['pointerdown', 'mousedown', 'keydown']) window[f](t, unguard, true);
   }
   function unguard() {
     guard(false);

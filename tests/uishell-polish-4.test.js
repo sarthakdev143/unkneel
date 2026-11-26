@@ -76,7 +76,7 @@ const LOBBY_ROOM = () => ({
 const MATCH_ROOM = () => ({ code: 'ABCDE', phase: 'match', settings: { isPublic: true, mode: 'tdm', mapId: 'drydock' }, players: [{ id: 1, name: 'Vik', team: 1, isBot: false }] });
 
 /** The whole shell on a fake ctx, starting in `state`. */
-function withShell({ state: start = 'menu', room = MATCH_ROOM(), status = 'open' } = {}, fn) {
+function withShell({ state: start = 'menu', room = MATCH_ROOM(), status = 'open', params = {} } = {}, fn) {
   const dom = installDom();
   // <video> as a browser has it (livingPlate.js): play() granted at once.
   const make = dom.doc.createElement;
@@ -94,12 +94,12 @@ function withShell({ state: start = 'menu', room = MATCH_ROOM(), status = 'open'
   const sounds = [];
   events.on(EV.UI_SOUND, (p) => sounds.push(p.id));
   const sent = [];
-  for (const ev of [EV.UI_CHAT_SEND, EV.UI_LEAVE_ROOM, EV.UI_CREATE_ROOM]) events.on(ev, (p) => sent.push([ev, p]));
+  for (const ev of [EV.UI_CHAT_SEND, EV.UI_LEAVE_ROOM, EV.UI_CREATE_ROOM, EV.UI_JOIN_ROOM]) events.on(ev, (p) => sent.push([ev, p]));
   const match = { matchId: 9, mode: 'tdm', mapId: 'drydock', scoreLimit: 50, timeLimitMs: 600000, phase: 2, teamScores: [3, 2] };
   const loadout = { primary: 'kr7', secondary: 'p9', tactical: 'flash' };
   const ctx = {
     events,
-    params: {},
+    params,
     dom: { shell: shellLayer, overlay },
     debug: { reportError: (s, e) => errors.push(`${s}: ${e && e.message}`), registerCommand() {} },
     settings: { get: (k) => (k === 'callsign' ? 'Vik' : k === 'loadout' ? loadout : undefined), set() {} },
@@ -116,12 +116,17 @@ function withShell({ state: start = 'menu', room = MATCH_ROOM(), status = 'open'
   };
   const shell = mod.shell.createShell();
   shell.init(ctx);
+  const go = (next) => {
+    const prev = state;
+    state = next;
+    events.emit(EV.APP_STATE, { state: next, prev });
+  };
   const done = () => {
     shell.dispose();
     dom.restore();
   };
   try {
-    fn({ dom, ctx, shell, events, shellLayer, sounds, sent, errors, said: () => sounds.filter((s) => s !== 'hover').splice(0) });
+    fn({ dom, ctx, shell, events, go, shellLayer, sounds, sent, errors, said: () => sounds.filter((s) => s !== 'hover').splice(0) });
   } finally {
     done();
   }
@@ -148,6 +153,76 @@ test('hover: a control whose click is its own (data-sound="none": the Arsenal\'s
     sounds.length = 0;
     dom.tap(card);
     assert.deepEqual(take(sounds), ['equip'], 'the press: the item\'s own sound, no click with it');
+    assert.deepEqual(errors, []);
+  });
+});
+
+test('review: a finger has no hover: a tap (pointerType touch) on a control plays only its own sound, a mouse or a pen over it ticks', opts, () => {
+  const dom = installDom();
+  try {
+    const events = createEventBus();
+    const ids = [];
+    events.on(EV.UI_SOUND, (p) => ids.push(p.id));
+    const root = dom.doc.createElement('div');
+    dom.doc.body.append(root);
+    const card = dom.doc.createElement('button');
+    card.dataset.sound = 'none';
+    const other = dom.doc.createElement('button');
+    root.append(card, other);
+    const sounds = mod.sounds.createSounds({ events }, [root]);
+    root.fire('pointerover', { target: card, pointerType: 'touch' });
+    dom.tap(card);
+    assert.deepEqual(ids, [], 'a tap on an Arsenal card: no hover, and its click is its own');
+    dom.advance(100);
+    root.fire('pointerover', { target: other, pointerType: 'touch' });
+    dom.tap(other);
+    assert.deepEqual(ids, ['click'], 'a tap on a button: its click alone');
+    dom.advance(100);
+    root.fire('pointerover', { target: card, pointerType: 'mouse' });
+    assert.deepEqual(ids, ['click', 'hover'], 'a mouse ticks');
+    dom.advance(100);
+    root.fire('pointerover', { target: other, pointerType: 'pen' });
+    assert.deepEqual(ids, ['click', 'hover', 'hover'], 'so does a pen');
+    sounds.dispose();
+  } finally {
+    dom.restore();
+  }
+});
+
+test('review: JOIN ROOM with no callsign says error alone (never confirm with it); Enter in the field the same; a good name confirms', opts, () => {
+  withShell({ params: { room: 'ABCDE' } }, ({ dom, shell, shellLayer, sounds, sent, errors }) => {
+    shell.openPanel('join');
+    assert.equal(shell.getPanel(), 'join');
+    const field = shellLayer.querySelector('.sh-join__field input');
+    const joinBtn = [...shellLayer.querySelectorAll('button')].find((b) => b.textContent.includes('Join room'));
+    field.value = '';
+    take(sounds);
+    dom.tap(joinBtn);
+    assert.deepEqual(take(sounds), ['error'], 'the press: error, once');
+    assert.equal(sent.filter(([ev]) => ev === EV.UI_JOIN_ROOM).length, 0);
+    field.focus();
+    dom.press('Enter');
+    assert.deepEqual(take(sounds), ['error'], 'Enter in the field: error, once');
+    field.value = 'Vik';
+    dom.tap(joinBtn);
+    assert.deepEqual(take(sounds), ['confirm'], 'a good name: confirm');
+    assert.deepEqual(sent.filter(([ev]) => ev === EV.UI_JOIN_ROOM).map(([, p]) => p.name), ['Vik']);
+    assert.deepEqual(errors, []);
+  });
+});
+
+test('review: a lobby chat line fades in when it comes, never again when the lobby comes back', opts, () => {
+  withShell({ state: 'lobby', room: LOBBY_ROOM() }, ({ events, go, shellLayer, errors }) => {
+    const fresh = () => [...shellLayer.querySelectorAll('.sh-chat__line')].filter((l) => l.classList.contains('is-new')).map((l) => l.textContent);
+    assert.deepEqual(fresh(), [], 'the empty-log line is no arrival');
+    events.emit(EV.CHAT, { from: 2, name: 'Rook', team: false, text: 'gl hf', relation: 'friendly' });
+    assert.deepEqual(fresh(), ['Rookgl hf'], 'a line that comes while the lobby shows fades in');
+    go('menu');
+    go('lobby');
+    assert.equal(shellLayer.querySelectorAll('.sh-chat__line').length > 0, true);
+    assert.deepEqual(fresh(), [], 'the lobby back: its lines stand, none fades again');
+    events.emit(EV.CHAT, { from: 2, name: 'Rook', team: false, text: 'go', relation: 'friendly' });
+    assert.deepEqual(fresh(), ['Rookgo']);
     assert.deepEqual(errors, []);
   });
 });
@@ -298,12 +373,13 @@ test('fade-ins (CSS): the leave question and the lobby\'s match setup on the lev
   assert.match(decls(brand, '.sh-confirm')?.animation || '', /^sh-gentle-in var\(--bl-dur-slow\) var\(--bl-ease\)$/);
   const lobby = sheet('shell/lobby.css');
   assert.match(decls(lobby, '.sh-lobby__col.is-setup .sh-lobby__setup')?.animation || '', /^sh-gentle-in var\(--bl-dur-slow\) var\(--bl-ease\)$/);
-  assert.match(decls(lobby, '.sh-chat__line')?.animation || '', /^sh-gentle-fade var\(--bl-dur-slow\) var\(--bl-ease\)$/);
+  assert.match(decls(lobby, '.sh-chat__line.is-new')?.animation || '', /^sh-gentle-fade var\(--bl-dur-slow\) var\(--bl-ease\)$/);
+  assert.equal(decls(lobby, '.sh-chat__line')?.animation, undefined, 'a line already there never fades again');
   const keyframes = raw('shell/gentle.css').match(/@keyframes sh-gentle-fade\s*\{([\s\S]*?)\n\}/)?.[1] || '';
   assert.doesNotMatch(keyframes, /transform/, 'the chat line fades, never moves (the log reads its scroll)');
   reducedWins('shell/brand.css', '.sh-confirm', 'animation', 'none', 'animation');
   reducedWins('shell/lobby.css', '.sh-lobby__col.is-setup .sh-lobby__setup', 'animation', 'none', 'animation');
-  reducedWins('shell/lobby.css', '.sh-chat__line', 'animation', 'none', 'animation');
+  reducedWins('shell/lobby.css', '.sh-chat__line.is-new', 'animation', 'none', 'animation');
 });
 
 test('the Debrief\'s unlock line (CSS) stands clear until the sequence rests, then fades in; under reduced motion at once', () => {

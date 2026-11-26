@@ -1,7 +1,8 @@
 // UI sounds for the whole shell by event delegation: every button, option,
 // toggle and slider gets hover and click feedback without wiring it by hand.
 // A control picks its click sound with `data-sound` (click, confirm, back,
-// toggle, tick, error, none: its own handler says what the press did; its hover still ticks); the
+// toggle, tick, error, none: its own handler says what the press did; its hover still ticks, a mouse's
+// or a pen's, never a finger's); the
 // sound itself is audio's (EV.UI_SOUND). A press plays its sound once, read after the control's own
 // handlers ran (they may pick it), when the control was enabled as the press began (the capture phase
 // notes it): PLAY disables itself in its own handler and still says it, and a key cap its row repaints
@@ -30,6 +31,7 @@ export function createSounds(ctx, roots) {
   }
 
   function onOver(e) {
+    if (e.pointerType === 'touch') return;
     const el = e.target instanceof Element ? e.target.closest(HOVERABLE) : null;
     if (el === lastHover) return;
     lastHover = el;

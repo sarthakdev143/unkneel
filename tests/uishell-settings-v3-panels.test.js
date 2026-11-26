@@ -1267,6 +1267,23 @@ test('polish 4 controls: a mouse button bound takes the rest of its press with i
     await mousePress(cap('reload'), { button: 2, then: row('reload') });
     win.fire('keydown', { key: 'a', code: 'KeyA' });
     assert.equal(row('reload').dispatchEvent(evt('contextmenu', { button: 2 })), true, 'after the next key press the page is the page again');
+    // A press in the tip (Cancel, Clear): the tip cancels pointerdown, so a browser sends no mousedown
+    // after it; the pointerdown alone ends the guard, and the tip's word works.
+    await mousePress(cap('reload'));
+    await sleep(140);
+    await mousePress(cap('reload'), { button: 2, then: row('reload') });
+    assert.deepEqual(bound.at(-1), ['reload', 0, 'Mouse2']);
+    row('reload').focus();
+    row('reload').click();
+    assert.equal(listening(), true, 'pad A waits again (the guard still up)');
+    s.take();
+    const cancel = panel.el.querySelector('[data-capact="cancel"]');
+    assert.ok(cancel, 'the tip offers Cancel');
+    cancel.dispatchEvent(evt('pointerdown', { button: 0 }));
+    const tipClick = cancel.dispatchEvent(evt('click', { detail: 1, button: 0 }));
+    assert.equal(tipClick, true, "the click on Cancel is the page's");
+    assert.equal(listening(), false, 'Cancel stops the wait');
+    assert.deepEqual(s.take(), ['back'], 'with its back');
     // Hiding the page drops a guard still up.
     await mousePress(cap('reload'));
     await sleep(140);

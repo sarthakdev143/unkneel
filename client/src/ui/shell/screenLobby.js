@@ -387,6 +387,7 @@ export function createLobbyScreen(ctx, shell) {
       p.relation === 'system'
         ? h('div.sh-chat__line.sh-chat__line--system', { text: p.text })
         : h(`div.sh-chat__line.sh-chat__line--${p.relation === 'self' ? 'self' : p.relation === 'hostile' ? 'hostile' : 'friendly'}`, null, [h('span.sh-chat__name', { text: p.name }), h('span.sh-chat__text', { text: p.text })]);
+    line.classList.add('is-new');
     chatLog.append(line);
     while (chatLog.childElementCount > CHAT_KEEP) chatLog.firstElementChild.remove();
     if (stick) chatLog.scrollTop = chatLog.scrollHeight;
@@ -556,6 +557,8 @@ export function createLobbyScreen(ctx, shell) {
       render();
       paintKit();
       paintChat();
+      // The screen comes back into the page: its lines stand, none fades in again.
+      for (const l of chatLog.querySelectorAll('.is-new')) l.classList.remove('is-new');
       chatLog.scrollTop = chatLog.scrollHeight;
       // The room opens on its action, unless a panel is still open over it (Profile from the end
       // screen): Enter there must never press START behind the panel.

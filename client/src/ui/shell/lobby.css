@@ -541,7 +541,10 @@
   line-height: var(--bl-leading-text);
   text-transform: none;
   color: var(--sh-l-ink-2);
-  /* A new line fades in (polish 4): opacity only, so the log reads its scroll where the line stands. */
+}
+/* A line that comes while the lobby shows fades in (polish 4): opacity only, so the log reads its scroll
+   where the line stands; is-new goes when the lobby comes back, so nothing fades again. */
+.sh-chat__line.is-new {
   animation: sh-gentle-fade var(--bl-dur-slow) var(--bl-ease);
 }
 .sh-chat__line--system {
@@ -790,7 +793,7 @@
     transition: none;
   }
   .sh-lobby__col.is-setup .sh-lobby__setup,
-  .sh-chat__line {
+  .sh-chat__line.is-new {
     animation: none;
   }
 }

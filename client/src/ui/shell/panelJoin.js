@@ -32,12 +32,14 @@ export function createJoinPanel(ctx, shell) {
     field.classList.toggle('is-invalid', on);
     sync();
   }
-  const joinBtn = button('Join room', { variant: 'primary', sound: 'confirm', iconEnd: 'arrow', onClick: () => join() });
+  // Its sound is read once this returns: a refused callsign says error alone, never confirm with it.
+  const joinBtn = button('Join room', { variant: 'primary', sound: 'confirm', iconEnd: 'arrow', onClick: () => (joinBtn.dataset.sound = join(true) === false ? 'error' : 'confirm') });
 
   function cancel() {
     shell.closePanel(true);
   }
-  function join() {
+  /** @param {boolean} [pressed] the button's press (it says its own sound) @returns {false|undefined} false: no callsign */
+  function join(pressed) {
     const room = ctx.params.room;
     if (!room) return cancel();
     if (joinBtn.disabled) return undefined;
@@ -45,9 +47,9 @@ export function createJoinPanel(ctx, shell) {
     const name = sanitizeName(field.value);
     if (!name) {
       markName(true);
-      shell.sound('error');
+      if (!pressed) shell.sound('error');
       focusEl(field);
-      return undefined;
+      return false;
     }
     pendingUntil = performance.now() + PENDING_MS;
     ctx.events.emit(EV.UI_JOIN_ROOM, { name, code: room });
