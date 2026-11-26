@@ -41,11 +41,18 @@ test('HUD top centre: the score reads on a noon sky by a tight outline on its le
     assert.ok(x <= 1 && y <= 1 && blur <= 2, `tight: ${layer}`);
     assert.match(layer, /rgba\(0, 0, 0, (1|0\.[5-9]\d*)\)/, `dark: ${layer}`);
   }
-  for (const sel of ['.hud-score__num', '.hud-score__time', '.hud-score__limit']) {
-    assert.match(rule(hud, sel), /text-shadow:\s*var\(--hud-outline\)/, `${sel} carries the outline`);
-  }
-  // The team names stand on a chip like the bearing's (tests/uishell-polish-1): no shadow needed on it.
-  assert.equal(/background:\s*([^;]+)/.exec(rule(hud, '.hud-score__label'))?.[1], /background:\s*([^;]+)/.exec(rule(hud, '.hud-compass::before'))?.[1], 'the names\' chip is the bearing\'s');
+  assert.match(rule(hud, '.hud-score__num'), /text-shadow:\s*var\(--hud-outline\)/, 'the scores carry the outline');
+  assert.match(rule(hud, '.hud-score__time'), /text-shadow:\s*var\(--hud-outline\), var\(--hud-shadow\)/, 'the clock the outline and the drop');
+  // The team names and the goal line stand on the bearing's chip (review of polish 5: measured on Drydock's
+  // brightest sky and Sandhaven noon, the 0.5 chip and an outlined goal line read worse than the old ovals).
+  const chipFill = /background:\s*([^;]+)/.exec(rule(hud, '.hud-compass::before'))?.[1];
+  for (const sel of ['.hud-score__label', '.hud-score__limit']) assert.equal(/background:\s*([^;]+)/.exec(rule(hud, sel))?.[1], chipFill, `${sel}: the bearing's chip`);
+  const goal = rule(hud, '.hud-score__limit');
+  assert.match(goal, /align-self:\s*center/, 'hugging the words, not the clock column');
+  assert.match(goal, /padding:\s*calc\(var\(--hud-px\) \* 1\) calc\(var\(--hud-px\) \* 5\)/);
+  assert.match(goal, /margin-top:\s*calc\(var\(--hud-px\) \* 4\)/, 'its padding given back: nothing under it moves');
+  assert.match(goal, /margin-bottom:\s*calc\(var\(--hud-px\) \* -1\)/);
+  assert.match(rule(hud, '.hud-score__limit:empty'), /background:\s*none/);
 });
 
 test('HUD top centre: the bearing (it ticks: no text shadow) stands on a small sharp chip that hugs its three figures', () => {
@@ -54,7 +61,7 @@ test('HUD top centre: the bearing (it ticks: no text shadow) stands on a small s
   const len = (prop) => Number(new RegExp(`(?:^|;|\\s)${prop}:\\s*calc\\(var\\(--hud-px\\) \\* ([\\d.]+)\\)`).exec(chip)?.[1]);
   assert.ok(len('width') <= 36 && len('width') >= 28, `as wide as "307" and a little (${len('width')})`);
   assert.ok(len('height') <= 18 && len('height') >= 13, `as tall as the figures and a little (${len('height')})`);
-  assert.match(chip, /background:\s*rgba\(\d+, \d+, \d+, 0\.[4-7]\d*\)/, 'one flat dark fill: no soft edge');
+  assert.match(chip, /background:\s*rgba\(\d+, \d+, \d+, 0\.7\)/, 'one flat dark fill: no soft edge');
   assert.doesNotMatch(chip, /gradient|blur|box-shadow|filter/);
   assert.match(chip, /margin-left:\s*calc\(var\(--hud-px\) \* -([\d.]+)\)/);
   assert.equal(Number(/margin-left:\s*calc\(var\(--hud-px\) \* -([\d.]+)\)/.exec(chip)[1]) * 2, len('width'), 'centred under the pin');

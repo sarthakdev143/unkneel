@@ -6460,11 +6460,15 @@ colours muted (`--hud-friend` #9fb6cc, `--hud-foe` #cf8f84; `--hud-foe-hit` #d85
 low health); no teal anywhere in the HUD. These are the HUD's own custom properties on `.hud-root` (10.2 stays the
 shell's). A soft radial shading in the four corners (`.hud-scrim`, static) is what the corner clusters
 stand on; the top centre stands on none (polish 5, 2026-11-26: its soft dark ovals, behind the score and under the
-team names and the bearing, read as smudges on a bright sky): the scores, the clock and the goal carry an
-outline instead (`--hud-outline`, a 1 px edge, a 2 px one and a 1 px drop: no halo wider than 2 px), and the
-team names and the bearing each stand on a small sharp chip that hugs them (one flat `rgba(8, 10, 12, 0.5)`,
-no soft edge: the names' a unit above and below and five beside, given back by the margin, none while a
-name is empty; the bearing's below). Text shadows (`--hud-shadow`, a 1 px edge and a 2 px drop, or the outline) only on text that does not tick: labels, names,
+team names and the bearing, read as smudges on a bright sky): the scores carry an outline instead
+(`--hud-outline`, a 1 px edge, a 2 px one and a 1 px drop: no halo wider than 2 px), the clock the outline and
+`--hud-shadow`, and the team names (with `--hud-shadow`), the goal line and the bearing each stand on a small
+sharp chip that hugs them (one flat `rgba(8, 10, 12, 0.7)`, no soft edge: a unit above and below and five
+beside, given back by the margins so nothing moves, none while the text is empty; the bearing's below). Measured
+against each text's box (WCAG, the box's median colour) on Drydock's brightest sky and Sandhaven at noon, low
+quality: the names 3.6-5.9:1 under the old ovals, 5.1-7.7:1 on the 0.7 chips; the goal line 4.1-5.7:1 before,
+6.2-7.5:1 on its chip (review of polish 5: the 0.5 chip and an outlined goal line read worse than the ovals). The
+clock's fill against the sky is 2.7-6.3:1 (6.5-10.8:1 on the old oval); its outline carries it. Text shadows (`--hud-shadow`, a 1 px edge and a 2 px drop, or the outline) only on text that does not tick: labels, names,
 the kill feed, the popup lines, and the match clock (it changes once a second, so its edge repaints once a second; without
 it the 28 px clock is lost on the brightest Drydock sky); the ticking numbers (the magazine, health, the ping, the bearing,
 the countdowns, the practice tally's counts) and every box around them have none, and stand on static shade (the corner

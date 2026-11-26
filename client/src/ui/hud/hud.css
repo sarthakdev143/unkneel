@@ -301,7 +301,7 @@
   max-width: calc(var(--hud-px) * 108);
   margin: calc(var(--hud-px) * -1) calc(var(--hud-px) * -5);
   padding: calc(var(--hud-px) * 1) calc(var(--hud-px) * 5);
-  background: rgba(8, 10, 12, 0.5);
+  background: rgba(8, 10, 12, 0.7);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -312,9 +312,11 @@
   letter-spacing: var(--bl-track-label);
   line-height: var(--bl-leading-line);
   text-transform: uppercase;
+  text-shadow: var(--hud-shadow);
 }
 /* No text yet (before the first score update): no chip. */
-.hud-score__label:empty {
+.hud-score__label:empty,
+.hud-score__limit:empty {
   background: none;
 }
 .hud-score__side.is-friendly .hud-score__label {
@@ -398,12 +400,18 @@
   letter-spacing: var(--bl-track-text);
   line-height: var(--bl-leading-title);
   text-transform: uppercase;
-  text-shadow: var(--hud-outline);
+  text-shadow: var(--hud-outline), var(--hud-shadow);
 }
+/* The goal line stands on the names' chip (review of polish 5: outlined on a noon sky it read worse than on
+   the old oval); its padding is given back by the margins, so nothing under it moves. */
 .hud-score__limit {
   display: block;
-  margin-top: calc(var(--hud-px) * 5);
+  align-self: center;
+  margin-top: calc(var(--hud-px) * 4);
+  margin-bottom: calc(var(--hud-px) * -1);
   margin-right: calc(var(--bl-track-label) * -1);
+  padding: calc(var(--hud-px) * 1) calc(var(--hud-px) * 5);
+  background: rgba(8, 10, 12, 0.7);
   font-family: var(--bl-font-display);
   font-stretch: var(--bl-width-item);
   font-size: var(--bl-size-label);
@@ -413,7 +421,6 @@
   text-transform: uppercase;
   color: var(--hud-text-2);
   white-space: nowrap;
-  text-shadow: var(--hud-outline);
 }
 /* Gun Game's limit line is the rung and the next gun: tighter, so the callsigns either side keep room. */
 .hud-score.is-gungame .hud-score__limit {
@@ -424,7 +431,7 @@
   display: none;
 }
 .hud-score__clock.is-open .hud-score__limit {
-  margin-top: calc(var(--hud-px) * 6);
+  margin-top: calc(var(--hud-px) * 5);
   color: var(--hud-text);
 }
 .hud-score__clock.is-final .hud-score__time {
@@ -465,7 +472,7 @@
   width: calc(var(--hud-px) * 34);
   height: calc(var(--hud-px) * 16);
   margin-left: calc(var(--hud-px) * -17);
-  background: rgba(8, 10, 12, 0.5);
+  background: rgba(8, 10, 12, 0.7);
   pointer-events: none;
 }
 .hud-compass__read {

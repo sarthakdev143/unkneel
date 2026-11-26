@@ -212,7 +212,8 @@ test('idleSeconds: whole seconds left, rounded up, at least 1', opts, () => {
 test('team labels: CROWN and UNBOWED in the score bar read on any sky on a small sharp chip that hugs the word (polish 5: the soft backing read as a smudge)', () => {
   const hud = sheet('client/src/ui/hud/hud.css');
   const label = blocks(hud, '.hud-score__label')[0];
-  assert.match(label, /background:\s*rgba\(8, 10, 12, 0\.5\)/, 'one flat dark fill under the word');
+  assert.match(label, /background:\s*rgba\(8, 10, 12, 0\.7\)/, 'one flat dark fill under the word (0.7: the review of polish 5 measured 0.5 reading worse than the old backing on a noon sky)');
+  assert.match(label, /text-shadow:\s*var\(--hud-shadow\)/, 'and the tight edge on the letters');
   assert.doesNotMatch(label, /gradient/, 'no soft edge');
   // Hugging the word: a unit or two above and below, a few beside; the padding is given back by the
   // margin, so nothing moves.
