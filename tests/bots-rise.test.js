@@ -454,3 +454,34 @@ test('in no shape to walk up (FINISH_WALK_HEALTH), a bot takes no far finish: it
   views[1].x = getSkill('recruit').finishFrom;
   assert.equal(s.pickTarget(hurtMe, 0, 2000, side), 5, 'hurt but close by: it finishes from where it is');
 });
+
+test('a recruit finisher too hurt to walk up (FINISH_WALK_HEALTH) stays where it is and fires from there', () => {
+  const { h, bot } = botRoom(1, 'recruit');
+  const human = h.player(h.clients[0]);
+  const brain = bot.brain.bot;
+  plant(bot, -16, -6, -Math.PI / 2);
+  plant(human, -6, -6, Math.PI / 2);
+  human.state.health = 1e6;
+  human.state.spawnProt = 0;
+  bot.state.spawnProt = 0;
+  for (let i = 0; i < 90; i++) {
+    plant(bot, -16, -6, bot.state.yaw);
+    plant(human, -6, -6, human.state.yaw);
+    if (!brain.senses.noticed[human.id]) brain.aim.reset(-Math.PI / 2, 0);
+    h.tick();
+  }
+  human.state.health = 100;
+  applyDamage(h.match, human, bot.id, 150, 'kr7', ZONE.TORSO, human.state.x, 1, human.state.z, bot.state.x, 1.6, bot.state.z);
+  for (const c of h.clients) c.events.length = 0;
+  let nearest = Infinity;
+  let shots = 0;
+  for (let i = 0; i < Math.round((RISE.GRACE + 2.5) / DT) && human.state.alive; i++) {
+    bot.state.health = FINISH_WALK_HEALTH - 15;
+    h.tick();
+    nearest = Math.min(nearest, Math.hypot(bot.state.x - human.state.x, bot.state.z - human.state.z));
+    for (const e of h.clients[0].events) if (e.type === 'fire' && e.id === bot.id) shots++;
+    h.clients[0].events.length = 0;
+  }
+  assert.ok(nearest > 8.5, `it did not walk up (nearest ${nearest.toFixed(1)} m)`);
+  assert.ok(shots > 0, 'it fired from where it stood');
+});

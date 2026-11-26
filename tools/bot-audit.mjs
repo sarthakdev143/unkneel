@@ -100,7 +100,7 @@ if (probe !== 'none') {
       lag: 0.32, lead: 0.05, recoilComp: 0, trigger: 3.0, burstScale: 2.4, pauseScale: 1.0, headAim: 0, strafe: 0.2, crouch: 0,
       coverHealth: 10, coverUse: 0.1, grenade: 0, memory: 3, hearing: 0.35, flinch: 4 * D, sprint: 0.8, tacSprint: 0.1,
       // bots-2 added these to the bots; a person is modelled as before them (only the bots' changes move its numbers).
-      lowMiss: 0, hurtDelay: 0, hurtDelayRand: 0, hurtError: 0, nadeSpot: 1, finishFrom: 30, finishNear: 30,
+      lowMiss: 0, triggerHigh: 0, hurtDelay: 0, hurtDelayRand: 0, hurtError: 0, nadeSpot: 1, finishFrom: 30, finishNear: 30,
     });
     bot.skill = bot.aim.skill = bot.gun.skill = bot.senses.skill = skill;
   } else {
