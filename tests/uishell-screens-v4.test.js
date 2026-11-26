@@ -47,7 +47,9 @@ test('homeStatus: words only when something is wrong; a connection gets a grace 
   assert.equal(homeStatus({ view: v(false, 'Reconnecting'), offline: false, sinceShow: 0 }), 'Reconnecting…');
   assert.equal(homeStatus({ view: v(false, 'No connection', 'danger'), offline: false, sinceShow: 0 }), 'Server unreachable. Trying again…');
   assert.equal(homeStatus({ view: v(false, 'Network unavailable', 'danger'), offline: false, sinceShow: 0 }), 'Network unavailable. Reload the page to try again.');
-  assert.equal(homeStatus({ view: v(false, 'Offline mode', 'idle'), offline: true, sinceShow: 0 }), 'Offline. Rooms need a server.');
+  // firstrun-1: an offline page is Training's (Home's tile reloads into it): its Home shows for a moment while the
+  // range opens, and said "Offline. Rooms need a server." to a player who had just pressed Training.
+  assert.equal(homeStatus({ view: v(false, 'Offline mode', 'idle'), offline: true, sinceShow: 0 }), 'Opening Training…');
 });
 
 test('dailyLeft and challengeGroups: today\'s unfinished count; today\'s three and this week\'s, each with when it resets', () => {

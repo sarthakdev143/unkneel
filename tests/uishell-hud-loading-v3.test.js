@@ -96,6 +96,18 @@ test('loading v4: the map big, one rules line, "YOU ARE CROWN" in its colour, a 
     assert.equal(on('.sh-loading__tip'), false, 'no tip in Training');
     assert.equal(store['unkneel.matchesLoaded'], '0', 'Training is not a match');
     screen.hide();
+    // firstrun-1: Training's card said "Team Deathmatch · First to 50 kills · Match in progress" for the solo
+    // range (its offline match is fabricated LIVE, as a TDM). It is a practice range card: no rules, no side, no score.
+    phase = PHASE.LIVE;
+    mode = 'tdm';
+    screen.show();
+    assert.equal(textOf(q('.sh-loading__map')), 'Drydock');
+    assert.equal(textOf(q('.sh-loading__rules')), 'Practice range');
+    assert.equal(on('.sh-loading__team'), false, 'no side');
+    assert.equal(on('.sh-loading__live'), false, 'no match in progress');
+    assert.doesNotMatch(textOf(screen.el), /Deathmatch|kills|in progress|You are/);
+    screen.hide();
+    phase = PHASE.LOADING;
     // Rise (PLAY's mode): its first RISE_TIP_MATCHES loads say Rise's rule; later loads rotate the tips.
     const { RISE_TIP, TIPS } = await import('../client/src/ui/shell/copy.js');
     const { RISE_TIP_MATCHES } = await import('../client/src/ui/matchCount.js');

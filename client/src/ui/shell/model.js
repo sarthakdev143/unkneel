@@ -922,7 +922,8 @@ export const HOME_STATUS_GRACE_MS = 1500;
  * @returns {string}
  */
 export function homeStatus({ view, offline, sinceShow }) {
-  if (offline) return 'Offline. Rooms need a server.';
+  // An offline page is Training's (Home's tile reloads into it): its Home only shows while the range opens.
+  if (offline) return 'Opening Training…';
   if (view.online) return '';
   if (view.tone === 'danger' && view.text === 'Network unavailable') return 'Network unavailable. Reload the page to try again.';
   if (view.text === 'No connection') return 'Server unreachable. Trying again…';

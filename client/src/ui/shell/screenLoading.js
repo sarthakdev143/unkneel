@@ -3,7 +3,8 @@
 // TO 50"), and "YOU ARE CROWN" in the team's colour; when the match is already running, "MATCH IN
 // PROGRESS · CROWN 12 — 9 UNBOWED · 6:41 LEFT". Along the foot one thin line labelled "Deploying"
 // (eased, never backwards; no percentage, no stage words). One short tip (at most 80 characters) only
-// in a player's first ten matches, never in Training. Nothing to press.
+// in a player's first ten matches, never in Training. Training (offline) is a practice range card: the
+// map's name and "Practice range", no rules, no side, no score. Nothing to press.
 
 import './loading.css';
 import './v3.css';
@@ -62,13 +63,15 @@ export function createLoadingScreen(ctx) {
     setText(mapName, title);
     // B10: one size for every name; a long one breaks between its words on a narrow screen.
     mapName.style.setProperty('--sh-n', String(titleFit(title || 'Deploying')));
-    setText(rules, loadingRules(match));
+    // Training: the solo range (its offline match is a fabricated live TDM), never a match's rules or score.
+    const practice = !!ctx.params?.offline;
+    setText(rules, practice ? 'Practice range' : loadingRules(match));
     // Which side: only once the room has placed the player on one (team modes).
-    const side = match && isTeamMode(match.mode) ? game?.getTeamOf?.(game?.getLocalId?.()) || TEAM.NONE : TEAM.NONE;
+    const side = match && !practice && isTeamMode(match.mode) ? game?.getTeamOf?.(game?.getLocalId?.()) || TEAM.NONE : TEAM.NONE;
     setText(team, side !== TEAM.NONE ? `You are ${TEAM_NAMES[side]}` : '');
     setClass(team, 'is-hidden', side === TEAM.NONE);
     team.dataset.team = side === TEAM.ALPHA ? 'alpha' : side === TEAM.BRAVO ? 'bravo' : '';
-    const line = inProgressLine(match, game?.getPhase?.(), game?.getTeamScores?.(), game?.getPhaseTimeLeft?.() || 0);
+    const line = practice ? '' : inProgressLine(match, game?.getPhase?.(), game?.getTeamScores?.(), game?.getPhaseTimeLeft?.() || 0);
     setText(live, line);
     setClass(live, 'is-hidden', !line);
     art.set(match?.mapId);
