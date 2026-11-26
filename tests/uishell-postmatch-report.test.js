@@ -101,8 +101,10 @@ test('report model, WEAPONS: one row per weapon used (unused ones never), the en
 
 test('report model, SCOREBOARD: today\'s table plus damage; one table (FFA) keeps headshots', opts, () => {
   const { boardColumns } = mod.model;
-  assert.deepEqual(boardColumns(false).map((c) => c[0]), ['K', 'D', 'A', 'DMG', 'Score']);
-  assert.deepEqual(boardColumns(true).map((c) => c[0]), ['K', 'D', 'A', 'HS', 'DMG', 'Score']);
+  // firstrun-1: PTS (its title says Score) so a team's figures leave its name column room beside the other team.
+  assert.deepEqual(boardColumns(false).map((c) => c[0]), ['K', 'D', 'A', 'DMG', 'Pts']);
+  assert.deepEqual(boardColumns(true).map((c) => c[0]), ['K', 'D', 'A', 'HS', 'DMG', 'Pts']);
+  assert.equal(boardColumns(false).at(-1)[1], 'Score');
   assert.equal(boardColumns(false).find((c) => c[0] === 'DMG')[2], 'damage');
 });
 
@@ -327,7 +329,9 @@ test('SCOREBOARD: the two teams with a damage column; the SCOREBOARD button show
     assert.equal(screen.tab(), 'board');
     const board = q('.sh-rp__board');
     assert.equal(board.querySelectorAll('.sh-pb').length, 2, 'both teams');
-    assert.deepEqual([...board.querySelector('.sh-pb__cols').children].map(textOf), ['Player', 'K', 'D', 'A', 'DMG', 'Score']);
+    assert.deepEqual([...board.querySelector('.sh-pb__cols').children].map(textOf), ['Player', 'K', 'D', 'A', 'DMG', 'Pts']);
+    // Every name carries itself whole as its tooltip (a cut one can be read).
+    assert.ok([...board.querySelectorAll('.sh-pb__player')].every((p) => p.title === textOf(p)));
     const vik = board.querySelector('.sh-pb__row.is-you');
     assert.deepEqual([...vik.querySelectorAll('.sh-num')].map(textOf), ['27', '11', '6', '3520', '2950']);
     dom.tap(q('.sh-post__xp'));

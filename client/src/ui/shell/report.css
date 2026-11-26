@@ -316,12 +316,15 @@
 }
 
 /* --------------------------------------------------------- scoreboard -- */
-/* One team above the other, at every size (as Valorant's board): side by side, a team's name column
-   cut the player's own name ("Oper… YOU" at 1280 x 720, firstrun-1). */
+/* The teams side by side, a name column a 16-character name fits at 1280 x 720 (firstrun-1: the figures
+   and the gaps took it, "Oper… YOU"): tighter figures (PTS heads the score), the teams 12 apart. */
 .sh-rp__boards {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: calc(18 * var(--u)) calc(32 * var(--u));
+  gap: calc(18 * var(--u)) calc(12 * var(--u));
+}
+.sh-rp__boards.is-teams {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 }
 .sh-pb__head {
   display: flex;
@@ -358,8 +361,8 @@
 .sh-pb__cols,
 .sh-pb__row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) calc(26 * var(--u)) calc(26 * var(--u)) calc(26 * var(--u)) calc(42 * var(--u)) calc(50 * var(--u));
-  column-gap: calc(4 * var(--u));
+  grid-template-columns: minmax(0, 1fr) calc(20 * var(--u)) calc(20 * var(--u)) calc(20 * var(--u)) calc(38 * var(--u)) calc(38 * var(--u));
+  column-gap: calc(3 * var(--u));
   align-items: center;
 }
 .sh-pb--wide .sh-pb__cols,
@@ -400,6 +403,22 @@
 .sh-pb__row.is-you {
   color: var(--sh-v-ink);
 }
+/* The player's own name is never cut: it wraps instead (a very wide one), its YOU going under it when
+   the two do not fit on one line, and the row grows, a dense board's too. Other names end in an
+   ellipsis; each carries its whole name as a tooltip. */
+.sh-rp__boards .sh-pb__row.is-you {
+  height: auto;
+  min-height: calc(34 * var(--u));
+}
+.sh-pb__row.is-you .sh-pb__who {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.sh-pb__row.is-you .sh-pb__player {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .sh-pb__row.is-bot .sh-pb__player {
   color: var(--sh-v-ink-3);
 }
@@ -439,8 +458,8 @@
 }
 
 /* ------------------------------------------------------ narrow window -- */
-/* Under the buttons, one column: the grid two cells a row, the weapons' render smaller. The tabs and
-   everything in them stay. */
+/* Under the buttons, one column: the grid two cells a row, the weapons' render smaller, the teams one
+   above the other. The tabs and everything in them stay. */
 @media (max-width: 999px), (orientation: landscape) and (max-height: 540px) {
   .sh-rp {
     padding: 14px 16px 18px;
@@ -475,6 +494,9 @@
   .sh-rp__wart {
     width: 64px;
     height: 28px;
+  }
+  .sh-rp__boards.is-teams {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

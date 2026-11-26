@@ -26,7 +26,7 @@ function board(rows, opts) {
   const body = rows.map((row) =>
     h(`div.sh-pb__row${row.id === opts.you ? '.is-you' : ''}${row.isBot ? '.is-bot' : ''}`, null, [
       h('span.sh-pb__who', null, [
-        h('span.sh-pb__player', { text: row.name }),
+        h('span.sh-pb__player', { text: row.name, title: row.name }),
         row.id === opts.you ? h('small.sh-pb__mark', { text: 'You' }) : null,
         row.id === opts.mvp ? h('small.sh-pb__mark', { text: 'MVP' }) : null,
       ]),

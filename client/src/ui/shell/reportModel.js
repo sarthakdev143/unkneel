@@ -155,7 +155,7 @@ export function reportWeapons(result, me) {
 export function boardColumns(wide) {
   const cols = [['K', 'Kills', 'kills'], ['D', 'Deaths', 'deaths'], ['A', 'Assists', 'assists']];
   if (wide) cols.push(['HS', 'Headshots', 'headshots']);
-  cols.push(['DMG', 'Damage dealt', 'damage'], ['Score', 'Score', 'score']);
+  cols.push(['DMG', 'Damage dealt', 'damage'], ['Pts', 'Score', 'score']);
   return cols;
 }
 

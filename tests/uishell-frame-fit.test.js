@@ -131,12 +131,31 @@ test('Loadout at 1280 x 720: the sidearm and tactical cards are a fifth of the r
   for (const [w, h] of [[907, 510], [700, 800]]) assert.equal(valueAt(l, '.sh-arsenal__row--second', 'grid-template-columns', w, h), 'minmax(0, 1fr)', `${w} x ${h}: one column, as before`);
 });
 
-test('Debrief scoreboard: one team above the other at every size, so the player\'s own name is never cut ("Oper… YOU" at 1280)', () => {
+test('Debrief scoreboard at 1280 x 720: the two teams side by side as approved, a name column a 16-character name fits, and the player\'s own name never cut', () => {
   const r = sheet('shell/report.css');
-  // Side by side at 1280 x 720 a team's name column was 51 px for "Operator-3914" (107) and its YOU; one
-  // above the other it is the report's width less the five figures: a 16-character wide name (240 px,
-  // measured) and both its marks fit (the harness's board run, firstrun-1). As Valorant's board stacks them.
-  for (const [w, h] of [[1280, 720], [1920, 1080], [907, 510], [1366, 768]]) {
-    assert.equal(valueAt(r, '.sh-rp__boards.is-teams', 'grid-template-columns', w, h) ?? valueAt(r, '.sh-rp__boards', 'grid-template-columns', w, h), 'minmax(0, 1fr)', `${w} x ${h}`);
-  }
+  const post = sheet('shell/postmatch.css');
+  assert.equal(valueAt(r, '.sh-rp__boards.is-teams', 'grid-template-columns', 1280, 720), 'minmax(0, 1fr) minmax(0, 1fr)', 'side by side');
+  assert.equal(valueAt(r, '.sh-rp__boards.is-teams', 'grid-template-columns', 907, 510), 'minmax(0, 1fr)', 'a compact window stacks them, as before');
+  // The name column, from the sheets: the report's width at 1280 (the column's edge at 580, the screen's
+  // edge 72), its padding, the gap between the teams, then the five figures and their gaps.
+  assert.equal(valueAt(post, '.sh-post__report', 'right', 1280, 720), 'var(--sh-v-edge)');
+  assert.equal(valueAt(post, '.sh-post', '--sh-v-edge', 1280, 720), 'calc(72 * var(--u))');
+  const report = 1280 - px(valueAt(post, '.sh-post__report', 'left', 1280, 720)) - 72;
+  const pad = 2 * px(/calc\(\d+ \* var\(--u\)\) (calc\(\d+ \* var\(--u\)\))/.exec(valueAt(r, '.sh-rp', 'padding', 1280, 720))[1]);
+  const gap = px(valueAt(r, '.sh-rp__boards', 'gap', 1280, 720).split(/ (?=calc)/)[1]);
+  const board = (report - pad - gap) / 2;
+  const cols = valueAt(r, '.sh-pb__row', 'grid-template-columns', 1280, 720).match(/calc\(\d+ \* var\(--u\)\)/g).map(px);
+  const colGap = px(valueAt(r, '.sh-pb__row', 'column-gap', 1280, 720));
+  const name = board - cols.reduce((a, b) => a + b, 0) - cols.length * colGap;
+  // Measured in the browser (the harness's boardtry run): "Lieutenant_Kowal" 128 px, "Operator-4287" 107.
+  assert.ok(name >= 128, `the name column is ${name} px`);
+  // The own row: its name is never cut (it wraps rather; the YOU mark goes under it when they do not fit
+  // on one line), and that row grows, over the dense board's fixed height too.
+  assert.equal(valueAt(r, '.sh-pb__row.is-you .sh-pb__player', 'overflow-wrap', 1280, 720), 'anywhere');
+  assert.equal(valueAt(r, '.sh-pb__row.is-you .sh-pb__player', 'white-space', 1280, 720), 'normal');
+  assert.equal(valueAt(r, '.sh-pb__row.is-you .sh-pb__who', 'flex-wrap', 1280, 720), 'wrap');
+  const rs = rules(r);
+  const dense = rs.findIndex((x) => x.selectors.includes('.sh-rp__boards.is-dense .sh-pb__row'));
+  const grow = rs.findIndex((x) => x.selectors.includes('.sh-rp__boards .sh-pb__row.is-you') && x.decls.get('height') === 'auto');
+  assert.ok(grow > dense && dense >= 0, 'the own row\'s height: auto comes after the dense board\'s');
 });
