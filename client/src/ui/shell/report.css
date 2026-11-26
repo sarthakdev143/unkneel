@@ -404,11 +404,18 @@
   color: var(--sh-v-ink);
 }
 /* The player's own name is never cut: it wraps instead (a very wide one), its YOU going under it when
-   the two do not fit on one line, and the row grows, a dense board's too. Other names end in an
+   the two do not fit on one line, inside the row's height; only a name that itself wraps grows the row. Other names end in an
    ellipsis; each carries its whole name as a tooltip. */
 .sh-rp__boards .sh-pb__row.is-you {
   height: auto;
   min-height: calc(34 * var(--u));
+}
+.sh-rp__boards.is-dense .sh-pb__row.is-you {
+  min-height: calc(28 * var(--u));
+}
+/* YOU under the name stays inside the row's 34 u (one row height on both teams' boards). */
+.sh-pb__row.is-you .sh-pb__mark {
+  line-height: 1;
 }
 .sh-pb__row.is-you .sh-pb__who {
   flex-wrap: wrap;

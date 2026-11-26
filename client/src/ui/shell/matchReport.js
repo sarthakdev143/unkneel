@@ -183,7 +183,8 @@ export function createMatchReport(opts) {
       boards.replaceChildren(board(r.rows, { title: 'Players', tone: '', you: me, mvp: r.mvpId, wide: true }));
     }
     setClass(boards, 'is-teams', teams);
-    setClass(boards, 'is-dense', r.rows.length > (teams ? 10 : 8));
+    // Team boards are never dense: six rows a side fit, and both boards keep one row height (firstrun-1).
+    setClass(boards, 'is-dense', !teams && r.rows.length > 8);
   }
 
   return {

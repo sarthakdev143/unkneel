@@ -322,6 +322,29 @@ test('WEAPONS: one row per weapon used, with its engine render; the knife has no
   });
 });
 
+// firstrun-1 review: on a dense (12-player) team board the own row (its name, YOU under it) stood 34 u
+// tall among 28 u rows, so one team's rows sat lower than the other's. Team boards are never dense (six
+// rows a side fit beside the column); one table of more than eight still is, and every row of a board,
+// the player's own included, is one height unless a name itself must wrap.
+test('SCOREBOARD: rows of one height on both teams\' boards, a full 12-player match too; one long table (FFA) is dense', opts, async () => {
+  const many = (n, mode) => Array.from({ length: n }, (_, i) => ({ ...ROWS[i % ROWS.length], id: i + 1, name: i === 0 ? 'Vik' : `Op${i}`, team: mode === 'ffa' ? TEAM.NONE : i % 2 ? TEAM.BRAVO : TEAM.ALPHA }));
+  await withPost({ result: resultOf(many(12, 'tdm')), reduced: true }, async ({ q }) => {
+    assert.equal(q('.sh-rp__boards').classList.contains('is-dense'), false, '12 players, six a side: not dense');
+  });
+  await withPost({ result: resultOf(many(9, 'ffa'), { mode: 'ffa', teamScores: [0, 0], winnerTeam: 0 }), reduced: true }, async ({ q }) => {
+    assert.equal(q('.sh-rp__boards').classList.contains('is-dense'), true, 'one table of nine: dense');
+  });
+  const r = readFileSync(new URL('../client/src/ui/shell/report.css', import.meta.url), 'utf8');
+  // Every block whose own selector line is exactly `sel`, together.
+  const block = (sel) => [...r.matchAll(new RegExp(`(^|\\n)${sel.replace(/[.[\]]/g, '\\$&')} \\{([^}]*)\\}`, 'g'))].map((m) => m[2]).join('\n');
+  const rowH = /height: (calc\([^;]*\));/.exec(block('.sh-pb__row'))?.[1];
+  assert.ok(rowH, 'a row height');
+  assert.match(block('.sh-rp__boards .sh-pb__row.is-you'), new RegExp(`min-height: ${rowH.replace(/[()*]/g, '\\$&')};`), 'the own row: the others\' height at least');
+  const denseH = /height: (calc\([^;]*\));/.exec(block('.sh-rp__boards.is-dense .sh-pb__row'))?.[1];
+  assert.match(block('.sh-rp__boards.is-dense .sh-pb__row.is-you'), new RegExp(`min-height: ${denseH.replace(/[()*]/g, '\\$&')};`), 'and a dense table\'s');
+  assert.match(block('.sh-pb__row.is-you .sh-pb__mark'), /line-height: 1;/, 'YOU under the name fits the row: name and mark within 34 u');
+});
+
 test('SCOREBOARD: the two teams with a damage column; the SCOREBOARD button shows that tab; the XP breakdown stands over the report and Esc brings the report back', opts, async () => {
   await withPost({}, async ({ q, screen, run, dom }) => {
     run(3000);
