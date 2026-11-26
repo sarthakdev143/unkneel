@@ -145,6 +145,8 @@ export function createRise(hud, feed) {
   const setStampOn = flag(stamp, 'is-on');
   // While it stamps, the protection line under the aim point steps aside (hudRise.css).
   const setRising = flag(hud.fade, 'is-rising');
+  // On the knees no swap is possible: the no-ammo line says "No ammo" alone (hudRise.css).
+  const setDowned = flag(hud.fade, 'is-downed');
   const stampIn = pulse(stamp, [
     { opacity: 0, transform: 'translate3d(0, 6%, 0) scale(1.32)' },
     { opacity: 1, transform: 'translate3d(0, 0, 0) scale(0.97)', offset: 0.14 },
@@ -158,7 +160,8 @@ export function createRise(hud, feed) {
     if (!p.local) {
       // Dropped standing by the local player: from the knees the drop is the rise's (its stamp).
       if (p.byRelation === 'self' && !p.fromKnees) {
-        for (const a of hitMark?.getAnimations?.() || []) a.cancel();
+        // The plain hit marker gives way; a kill marker still playing is left alone.
+        if (!/kill/.test(hitMark?.className)) for (const a of hitMark?.getAnimations?.() || []) a.cancel();
         dropIn.play();
       }
       return;
@@ -183,6 +186,7 @@ export function createRise(hud, feed) {
   const clear = () => {
     setRingOn(false);
     setUrgent(false);
+    setDowned(false);
     lastStep = -1;
     hintUntil = 0;
     setHintOn(false);
@@ -198,6 +202,7 @@ export function createRise(hud, feed) {
   return {
     update(S) {
       const info = S.alive && S.game && typeof S.game.getDownInfo === 'function' ? S.game.getDownInfo() : null;
+      setDowned(!!info);
       if (info) {
         const total = Math.max(1, info.until - info.at);
         const ms = info.until - S.game.getServerTime();

@@ -120,7 +120,7 @@ export function createShell() {
   function mount(view, host, params) {
     const pending = leaving.get(view);
     if (pending) {
-      clearTimeout(pending);
+      clearTimeout(pending.timer);
       leaving.delete(view);
     }
     view.el.inert = false;
@@ -141,7 +141,15 @@ export function createShell() {
     view.el.classList.remove('is-entering');
   }
 
-  function unmount(view) {
+  /**
+   * A view leaves: it fades (its blocks) and is taken out after LEAVE_MS, but never while `cover`, the
+   * ground of the view that came over it, is still fading in (polish 3 review): a long frame between
+   * the two (PLAY AGAIN loads the match in the same task) would let it go under a half-clear screen and
+   * show the stale canvas. getAnimations() flushes style, so a fade a long frame held back starts then
+   * and is waited for. Gone, the view hears `removed()` (Home's flyover plays until then).
+   * @param {any} view @param {Element|null} [cover]
+   */
+  function unmount(view, cover) {
     if (!view.el.isConnected || leaving.has(view)) return;
     try {
       view.hide();
@@ -150,14 +158,24 @@ export function createShell() {
     }
     view.el.inert = true;
     view.el.classList.add('is-leaving');
-    leaving.set(
-      view,
-      setTimeout(() => {
-        leaving.delete(view);
-        view.el.remove();
-        view.el.classList.remove('is-leaving');
-      }, LEAVE_MS),
-    );
+    const entry = {};
+    const remove = () => {
+      if (leaving.get(view) !== entry) return;
+      leaving.delete(view);
+      view.el.remove();
+      view.el.classList.remove('is-leaving');
+      try {
+        view.removed?.();
+      } catch (err) {
+        report('removed', err);
+      }
+    };
+    entry.timer = setTimeout(() => {
+      const fades = cover?.isConnected && cover.getAnimations ? cover.getAnimations() : [];
+      if (fades.length) Promise.allSettled(fades.map((a) => a.finished)).then(remove);
+      else remove();
+    }, LEAVE_MS);
+    leaving.set(view, entry);
   }
 
   function getScreen(name) {
@@ -179,7 +197,7 @@ export function createShell() {
     }
     if (next === screen) return;
     notices.screenChanged();
-    if (screen) unmount(screen);
+    if (screen) unmount(screen, next?.ground);
     screen = next;
     if (screen) mount(screen, name === 'disconnected' ? overlayRoot : screenHost);
     // An opaque screen covers the canvas: the engine stops drawing the world under it (CONTRACT 9.4).
@@ -575,7 +593,7 @@ export function createShell() {
       blurOn = false;
       ctx.engine?.setWorldVisible?.(true);
       setOwnTeam(null);
-      for (const timer of leaving.values()) clearTimeout(timer);
+      for (const entry of leaving.values()) clearTimeout(entry.timer);
       leaving.clear();
       for (const view of [...Object.values(screens), ...Object.values(panels)]) {
         try {

@@ -116,6 +116,8 @@ export function createLoadingScreen(ctx) {
 
   return {
     el,
+    /** What covers the screen it comes over, fading in (loading.css): that screen stays until it has (shell). */
+    ground: el,
     show() {
       shown = true;
       target = 0;

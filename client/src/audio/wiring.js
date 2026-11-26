@@ -63,7 +63,7 @@ export const KNIFE_KILL_GAIN = 4;
  * quiet (never over the footsteps), at most once per STANCE_FOLEY_GAP seconds.
  */
 export const STANCE_FOLEY_GAIN = 0.3;
-export const STANCE_FOLEY_GAP = 0.12;
+export const STANCE_FOLEY_GAP = 0.25;
 
 /**
  * @param {{

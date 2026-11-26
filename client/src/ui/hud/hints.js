@@ -57,8 +57,6 @@ export function createHints(hud) {
   h('span', 'hud-hint__sub', empty.el, 'Swap weapon');
   const setReloadUnbound = flag(reloadKey, 'is-unbound');
   const setSwapUnbound = flag(swapKey, 'is-unbound');
-  // On the knees (RISE) no swap is possible: the no-ammo line says so alone (polish 3).
-  const setDowned = flag(empty.el, 'is-downed');
   /**
    * The key chips follow the player's bindings (read when a hint appears, not every frame). A key
    * removed in Controls: no cap at all (never "[—]"), the line says the action alone.
@@ -107,7 +105,6 @@ export function createHints(hud) {
 
   return {
     update(S) {
-      setDowned(!!S.state?.downed);
       const next = pick(S);
       if (next !== active) {
         if (next === RELOAD_HINT || next === NO_AMMO) syncKeys();

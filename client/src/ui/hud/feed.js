@@ -39,6 +39,7 @@ export function createFeed(hud) {
       return {
         draw: pulse(line, [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: 320 }),
         setMine: flag(box, 'is-mine'),
+        drawFor: null,
         glyph,
         setVerb: textCell(verb),
         setKind: variant(box),
@@ -66,8 +67,16 @@ export function createFeed(hud) {
       c.setHead(!note && !item.verb && item.headshot);
       setGlyph(c.glyph, item.cause);
       c.setMine(item.mine);
-      // Drawn in once, as the row comes in: a shift moves it to another row already drawn.
-      if (item.mine && !item.drawn) c.draw.play();
+      // Drawn in once, as the row comes in: a shift moves it to another row already drawn, and a row
+      // repainted with another item stops a draw still running in it (no line under another's row).
+      if (!item.mine || c.drawFor !== item) {
+        c.draw.stop();
+        c.drawFor = null;
+      }
+      if (item.mine && !item.drawn) {
+        c.draw.play();
+        c.drawFor = item;
+      }
       item.drawn = true;
     },
   });

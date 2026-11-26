@@ -2793,19 +2793,58 @@ test('polish 3: your own kill row draws a brass hairline in with scaleX as it co
   h.ok();
 });
 
-test('polish 3: on the knees the no-ammo cap says "No ammo" alone: no swap is possible', opts, () => {
-  const h = harness();
+test('polish 3: on the knees the no-ammo cap says "No ammo" alone: no swap is possible (a RISE rule: the lazy Rise chunk marks the HUD)', opts, async () => {
+  const h = await riseHarness();
   Object.assign(h.game.state, { slot: 1, downed: true });
   h.game.state.ammo[1] = 0;
   h.game.state.reserve[1] = 0;
+  h.game.down = { at: h.game.serverTime, until: h.game.serverTime + 6000, byId: 4, byName: 'Marlow' };
   h.frames(1);
   assert.ok(h.has('hud-hint--empty', 'is-active'));
-  assert.ok(h.has('hud-hint--empty', 'is-downed'), 'downed: no swap key, no "Swap weapon"');
+  assert.ok(h.has('hud-fade', 'is-downed'), 'downed: no swap key, no "Swap weapon"');
+  h.game.down = null;
   h.game.state.downed = false;
   h.frames(1);
-  assert.equal(h.has('hud-hint--empty', 'is-downed'), false, 'standing: the swap hint is back');
-  const css = hudCss('hudCombat.css') + hudCss('hudVitals.css') + hudCss('hud.css');
-  assert.match(css, /\.hud-hint--empty\.is-downed \.hud-key,\s*\.hud-hint--empty\.is-downed \.hud-hint__sub\s*\{\s*display:\s*none/);
+  assert.equal(h.has('hud-fade', 'is-downed'), false, 'standing: the swap hint is back');
+  h.game.down = { at: h.game.serverTime, until: h.game.serverTime + 6000, byId: 4, byName: 'Marlow' };
+  h.frames(1);
+  h.emit(EV.LOCAL_DIED, died);
+  assert.equal(h.has('hud-fade', 'is-downed'), false, 'a death clears it');
+  const rise = readFileSync(new URL('../client/src/ui/hud/hudRise.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.match(rise, /\.hud-fade\.is-downed \.hud-hint--empty \.hud-key,\s*\.hud-fade\.is-downed \.hud-hint--empty \.hud-hint__sub\s*\{\s*display:\s*none/);
+  // Nothing of it on the first load (the review of polish 3: the first-load budget).
+  assert.doesNotMatch(hudCss('hudCombat.css'), /is-downed/);
+  assert.doesNotMatch(readFileSync(new URL('../client/src/ui/hud/hints.js', import.meta.url), 'utf8'), /downed/i);
+  h.ok();
+});
+
+test('polish 3 review: a drop arriving while the kill marker plays leaves the kill marker alone; the drop confirm still plays', opts, async () => {
+  const h = await riseHarness();
+  const hit = h.el('hud-hit');
+  const drop = h.el('hud-rise__drop');
+  h.emit(EV.HIT_DEALT, { victimId: 5, damage: 100, zone: 1, headshot: false, fatal: true, x: 0, y: 0, z: 0 });
+  assert.equal(hit.getAnimations().length, 1, 'the kill marker runs');
+  h.emit(EV.PLAYER_DOWNED, downed());
+  assert.equal(hit.getAnimations().length, 1, 'and plays on: only a plain hit marker gives way');
+  assert.equal(drop._plays, 1);
+  h.ok();
+});
+
+test('polish 3 review: a row shift inside your kill line\'s 320 ms draw never leaves the line drawing under another row', opts, () => {
+  const h = harness();
+  const rows = () => h.el('hud-feed').querySelectorAll('.hud-feed__row');
+  const lineOf = (i) => h.dom.byClass(rows()[i], 'hud-feed__line');
+  const mine = (i) => h.dom.byClass(rows()[i], 'hud-feed__box').classList.contains('is-mine');
+  for (let i = 0; i < 5; i++) h.emit(EV.KILL, kill({}));
+  h.emit(EV.KILL, kill({ killerId: 1, killerName: 'Vasquez', killerRelation: 'self', victimId: 4, victimName: 'Marlow', victimRelation: 'hostile' }));
+  assert.equal(mine(5), true);
+  assert.equal(lineOf(5).getAnimations().length, 1, 'your line draws in');
+  // The list is full: the next kill pushes the oldest out and every row shifts up, inside the 320 ms.
+  h.emit(EV.KILL, kill({}));
+  assert.equal(mine(5), false, 'the last row is another\'s kill now');
+  assert.equal(lineOf(5).getAnimations().length, 0, 'its line is not drawing (no brass under someone else\'s row)');
+  assert.equal(mine(4), true, 'your kill moved up with its line standing');
+  h.frames(1);
   h.ok();
 });
 

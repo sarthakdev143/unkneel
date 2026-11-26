@@ -220,6 +220,61 @@ async function homeToMatch(page, beats, shots) {
   await sleep(1500);
 }
 
+/**
+ * PLAY AGAIN on a CPU slowed 6x (CDP): the match loads in the same task as the state change, so the
+ * loading screen's fade starts late. Every frame until the Debrief is gone: the loading screen's opacity
+ * and whether the Debrief is still under it (never a half-clear loading screen over the stale canvas),
+ * and the screencast's pictures as one strip.
+ */
+async function playAgainStrip(page, context) {
+  const cdp = await context.newCDPSession(page);
+  const pics = [];
+  cdp.on('Page.screencastFrame', (fr) => {
+    pics.push({ wall: fr.metadata.timestamp * 1000, data: fr.data });
+    cdp.send('Page.screencastFrameAck', { sessionId: fr.sessionId }).catch(() => {});
+  });
+  await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 80, everyNthFrame: 1, maxWidth: VIEW.width, maxHeight: VIEW.height });
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 });
+  await page.evaluate(() => {
+    const P = window.__p3;
+    P.frames = [];
+    const t0 = performance.now();
+    const step = () => {
+      const load = document.querySelector('.sh-loading');
+      P.frames.push({ t: Math.round(performance.now() - t0), load: load ? Number(getComputedStyle(load).opacity) : -1, post: !!document.querySelector('.sh-post') });
+      if (performance.now() - t0 < 6000 && !(load && !document.querySelector('.sh-post') && Number(getComputedStyle(load).opacity) >= 0.999)) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
+  const clickAt = Date.now();
+  await page.click('.sh-post__again');
+  await page.waitForFunction(() => {
+    const f = window.__p3.frames.at(-1);
+    return f && f.load >= 0.999 && !f.post;
+  }, null, { timeout: 30000, polling: 100 }).catch(() => {});
+  await sleep(300);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+  await cdp.send('Page.stopScreencast').catch(() => {});
+  const frames = await page.evaluate(() => window.__p3.frames);
+  const bare = frames.filter((f) => f.load >= 0 && f.load < 0.999 && !f.post);
+  const fading = frames.filter((f) => f.load >= 0 && f.load < 0.999);
+  check('PLAY AGAIN at 6x CPU: the Debrief stays under every half-clear frame of the loading screen', bare.length === 0 && fading.length > 0,
+    `${frames.length} frames, ${fading.length} mid-fade (opacity ${fading.map((f) => f.load.toFixed(2)).join(' ')}), ${bare.length} over the bare canvas; Debrief gone at ${frames.find((f) => !f.post)?.t ?? '-'} ms`);
+  writeFileSync(join(OUT, 'p3-playagain-throttled.json'), JSON.stringify(frames, null, 1));
+  // The pictures from the press to the loading screen standing alone: one strip.
+  const dir = join(OUT, '_strip');
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  const shots = pics.filter((p) => p.wall >= clickAt - 100 && p.wall <= clickAt + 4000);
+  shots.slice(0, 24).forEach((p, i) => writeFileSync(join(dir, `f${String(i).padStart(3, '0')}.jpg`), Buffer.from(p.data, 'base64')));
+  const n = Math.min(24, shots.length);
+  if (n > 0) {
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', '1', '-i', join(dir, 'f%03d.jpg'), '-vf', `scale=320:-2,tile=4x${Math.ceil(n / 4)}:padding=4`, '-frames:v', '1', join(OUT, 'p3-playagain-throttled-strip.png')]);
+    writeFileSync(join(OUT, 'p3-playagain-throttled-strip.json'), JSON.stringify(shots.slice(0, 24).map((p) => Math.round(p.wall - clickAt))));
+  }
+  rmSync(dir, { recursive: true, force: true });
+}
+
 async function shotsRun() {
   const context = await browser.newContext({ viewport: VIEW });
   await context.addInitScript(SEASONED);
@@ -289,6 +344,7 @@ async function shotsRun() {
     await page.evaluate(() => window.__p3.thaw());
     await sleep(1500);
     await page.screenshot({ path: join(OUT, 'p3-debrief-after.png') });
+    await playAgainStrip(page, context);
     check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   } finally {
     await context.close().catch(() => {});

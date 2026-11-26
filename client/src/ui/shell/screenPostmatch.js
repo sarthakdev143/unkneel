@@ -556,6 +556,8 @@ export function createPostmatchScreen(ctx, shell) {
 
   return {
     el,
+    /** What covers the screen it comes over, fading in (postmatch.css): that screen stays until it has (shell). */
+    ground: plate,
     show() {
       generation++;
       rendered = 0;

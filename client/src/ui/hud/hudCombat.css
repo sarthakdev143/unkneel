@@ -198,11 +198,6 @@
 .hud-hint--empty .hud-hint__text {
   color: var(--hud-accent);
 }
-/* On the knees (RISE) no swap is possible: "No ammo" alone (hints.js is-downed). */
-.hud-hint--empty.is-downed .hud-key,
-.hud-hint--empty.is-downed .hud-hint__sub {
-  display: none;
-}
 .hud-hint--low {
   color: var(--hud-accent);
 }

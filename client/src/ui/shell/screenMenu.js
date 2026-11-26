@@ -489,7 +489,12 @@ export function createMenuScreen(ctx, shell) {
       // A match found after a real search (Home gives way to its loading screen): "complete".
       if (finding && performance.now() - findingSince >= FOUND_MS && ctx.app?.getState?.() === 'loading') shell.sound('complete');
       menuShown = false;
-      living.setActive(false);
+      // Its flyover plays on under the next screen's fade in, and goes with the menu (removed).
+      living.hold();
+    },
+    /** Out of the page (the shell, once what came over it has faded in): the flyover is freed. */
+    removed() {
+      if (!menuShown) living.setActive(false);
     },
     /** Esc (a pad's B) while a match is being found: the cancel. Nothing else to step back from. */
     onEscape() {

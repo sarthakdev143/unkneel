@@ -1086,7 +1086,7 @@ test('RISE (polish 3): a drop the local player made standing plays the kill\'s t
   assert.equal(confirms().length, n, 'from the knees (the rise has it), another\'s drop, your own grenade: no confirm');
 });
 
-test('wiring (polish 3): crouch and lean are heard, quietly: gear at 0.3 on a stance change of the living, standing player, at most one per 0.12 s', () => {
+test('wiring (polish 3): crouch and lean are heard, quietly: gear at 0.3 on a stance change of the living, standing player, at most one per 0.25 s', () => {
   const w = wire();
   Object.assign(w.local, { alive: true, crouched: false, lean: 0, sliding: false, downed: false });
   const gear = () => w.graph.started.filter((s) => idOf(w.bank, s) === 'gear');
@@ -1100,6 +1100,7 @@ test('wiring (polish 3): crouch and lean are heard, quietly: gear at 0.3 on a st
   w.wiring.update();
   assert.equal(gear().length, base + 1, 'crouch');
   assert.ok(Math.abs(gear().at(-1).gain / ref - STANCE_FOLEY_GAIN) < 1e-9 && STANCE_FOLEY_GAIN === 0.3, 'at 0.3: never over the footsteps');
+  assert.equal(STANCE_FOLEY_GAP, 0.25, 'a quarter second apart at most (the review of polish 3)');
   assert.equal(gear().at(-1).rate, 0.9);
   assert.equal(gear().at(-1).spatial, false, 'the local player\'s own, flat');
   w.tick(0.05);

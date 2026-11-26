@@ -108,7 +108,7 @@ export function readLoopEnv(win = globalThis) {
  * @param {HTMLElement} host the plate element; the video fills it (.sh-living)
  * @param {{env?: object, win?: object, doc?: Document, delayMs?: number}} [opts] env: fixed
  *   preferences (tests); otherwise they are read from `win` and reduced motion is followed live
- * @returns {{set(src: string|null): void, setActive(on: boolean): void, setCovered(on: boolean): void, dispose(): void}}
+ * @returns {{set(src: string|null): void, setActive(on: boolean): void, hold(): void, setCovered(on: boolean): void, dispose(): void}}
  */
 export function createLivingPlate(host, opts = {}) {
   const doc = opts.doc || globalThis.document;
@@ -276,6 +276,10 @@ export function createLivingPlate(host, opts = {}) {
       active = !!on;
       if (active) schedule();
       else drop();
+    },
+    /** The screen is leaving under another's fade: what plays plays on, nothing new starts (start() asks showing()); setActive(false) frees it. */
+    hold() {
+      active = false;
     },
     /** A full-screen panel (coversFlyover) is over the screen: pause the flyover under it. */
     setCovered(on) {

@@ -488,10 +488,17 @@ test('menu: the flyover plays while the home screen shows, rests under a full-sc
       events.emit(EV.UI_PANEL_CHANGED, { panel: 'join', blocking: true });
       assert.equal(v.calls.at(-1), 'play', 'the join dialog leaves it playing');
       events.emit(EV.UI_PANEL_CHANGED, { panel: null, blocking: false });
-      // Leaving the menu (a match starts): freed, and nothing plays under the match.
+      // Leaving the menu (a match starts): it plays on under the loading screen's fade in (polish 3
+      // review: a frozen frame under the crossfade read as a hitch), and is freed when the shell takes
+      // the menu out; nothing plays under the match.
+      const before = v.calls.length;
       screen.hide();
       t.run();
-      assert.equal(videos().length, 0, 'freed when the menu hides');
+      assert.equal(videos().length, 1, 'still there while the next screen fades in over it');
+      assert.deepEqual(v.calls.slice(before), [], 'and never paused under the crossfade');
+      screen.removed();
+      t.run();
+      assert.equal(videos().length, 0, 'freed when the menu is removed');
       const plays = v.calls.filter((c) => c === 'play').length;
       t.setHidden(true);
       t.setHidden(false);

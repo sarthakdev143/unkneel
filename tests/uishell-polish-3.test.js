@@ -47,8 +47,26 @@ const riseResult = (over = {}) => ({
 });
 
 /** The whole shell on a fake ctx, starting in `state`. */
-function withShell({ state: start = 'menu', result = riseResult(), progress = null } = {}, fn) {
+function withShell({ state: start = 'menu', result = riseResult(), progress = null, videos = null } = {}, fn) {
   const dom = installDom();
+  if (videos) {
+    // <video> as a browser has it (livingPlate.js): play() granted at once, play / pause recorded.
+    const make = dom.doc.createElement;
+    dom.doc.createElement = (tag) => {
+      const el = make(tag);
+      if (tag === 'video') {
+        el.calls = [];
+        el.play = () => {
+          el.calls.push('play');
+          return { then: (ok) => ok() };
+        };
+        el.pause = () => el.calls.push('pause');
+        el.load = () => {};
+        videos.push(el);
+      }
+      return el;
+    };
+  }
   const events = createEventBus();
   let state = start;
   const shellLayer = dom.doc.createElement('div');
@@ -84,12 +102,34 @@ function withShell({ state: start = 'menu', result = riseResult(), progress = nu
     state = next;
     events.emit(EV.APP_STATE, { state: next, prev });
   };
-  try {
-    fn({ dom, ctx, shell, events, go, shellLayer, sounds, sent, errors });
-  } finally {
+  const done = () => {
     shell.dispose();
     dom.restore();
+  };
+  let out;
+  try {
+    out = fn({ dom, ctx, shell, events, go, shellLayer, sounds, sent, errors });
+  } catch (err) {
+    done();
+    throw err;
   }
+  // An async test: the shell stays up until it is done.
+  if (out && typeof out.then === 'function') return out.finally(done);
+  done();
+  return undefined;
+}
+const ticks = async (n = 6) => {
+  for (let i = 0; i < n; i++) await Promise.resolve();
+};
+/** A running fade on `el` (its getAnimations), and the hand that ends it. */
+function fadeOn(el) {
+  let end;
+  const anim = { playState: 'running', finished: new Promise((r) => (end = r)) };
+  el.getAnimations = () => (anim.playState === 'running' ? [anim] : []);
+  return () => {
+    anim.playState = 'finished';
+    end(anim);
+  };
 }
 const clicks = (sounds) => sounds.filter((s) => s !== 'hover');
 
@@ -228,4 +268,64 @@ test('motion: a pressed tile sits 1 u lower with a transform transition, like PL
   assert.equal(decls(post, '.sh-post.is-entering .sh-post__plate')?.opacity, '0');
   assert.match(decls(post, '.sh-post__plate').transition, /^opacity 250ms\b/);
   assert.match(raw('shell/postmatch.css'), /prefers-reduced-motion: reduce\)\s*\{[\s\S]*\.sh-post__plate\s*\{\s*transition-duration:\s*0s/, 'none under reduced motion');
+});
+
+// Review of polish 3: the screen going away is removed by a timer started as it leaves, while the
+// screen coming in starts its fade a frame later. A long frame in between (PLAY AGAIN loads the match
+// in the same task) let the old screen go while the new one was half clear: the stale canvas showed
+// through. The leaving screen now stays until the entering screen's ground has faded in.
+test('a screen leaving under another stays until the one coming in has faded in over it; then it goes', opts, async () => {
+  // Home → loading (PLAY): Home, its flyover playing, is held through the loading screen's fade,
+  // however late it started; then it goes and its flyover is freed.
+  const videos = [];
+  await withShell({ videos }, async ({ dom, shellLayer, go }) => {
+    const home = shellLayer.querySelector('.sh-home');
+    dom.flush();
+    assert.equal(videos.length, 1, 'the flyover plays on Home');
+    const v = videos[0];
+    dom.tap(shellLayer.querySelector('[data-id="play"]'));
+    go('loading');
+    const end = fadeOn(shellLayer.querySelector('.sh-loading'));
+    dom.flush();
+    await ticks();
+    assert.equal(home.isConnected, true, 'the leave timer ran, but the loading screen is still fading in: Home stays under it');
+    assert.equal(v.calls.includes('pause'), false, 'its flyover plays on under the crossfade (no frozen frame)');
+    end();
+    await ticks();
+    assert.equal(home.isConnected, false, 'faded in: Home goes');
+    assert.equal(v.calls.at(-1), 'pause', 'and its flyover with it');
+  });
+  // The Debrief → loading (PLAY AGAIN): the same.
+  await withShell({ state: 'postmatch' }, async ({ dom, shellLayer, go }) => {
+    const post = shellLayer.querySelector('.sh-post');
+    go('loading');
+    const end = fadeOn(shellLayer.querySelector('.sh-loading'));
+    dom.flush();
+    await ticks();
+    assert.equal(post.isConnected, true, 'the Debrief stays under the loading screen\'s fade');
+    end();
+    await ticks();
+    assert.equal(post.isConnected, false);
+  });
+  // Loading → the Debrief (a match over before its load): the loading screen stays under the plate's fade.
+  await withShell({ state: 'loading' }, async ({ dom, shellLayer, go }) => {
+    const loading = shellLayer.querySelector('.sh-loading');
+    go('postmatch');
+    const end = fadeOn(shellLayer.querySelector('.sh-post__plate'));
+    dom.flush();
+    await ticks();
+    assert.equal(loading.isConnected, true, 'the loading screen stays under the Debrief\'s ground');
+    end();
+    await ticks();
+    assert.equal(loading.isConnected, false);
+  });
+  // No fade running (reduced motion, or already over): it goes on its timer, as before.
+  await withShell({}, async ({ dom, shellLayer, go }) => {
+    const home = shellLayer.querySelector('.sh-home');
+    go('loading');
+    shellLayer.querySelector('.sh-loading').getAnimations = () => [];
+    dom.flush();
+    await ticks();
+    assert.equal(home.isConnected, false);
+  });
 });

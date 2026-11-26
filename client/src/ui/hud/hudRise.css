@@ -141,6 +141,11 @@
   font-weight: var(--bl-weight-label);
   letter-spacing: var(--bl-track-label);
 }
+/* On the knees no swap is possible (rise.js is-downed): the no-ammo line says "No ammo" alone. */
+.hud-fade.is-downed .hud-hint--empty .hud-key,
+.hud-fade.is-downed .hud-hint--empty .hud-hint__sub {
+  display: none;
+}
 /* The stamp has the screen: the rise's protection line steps aside while it is up. */
 .hud-fade.is-rising .hud-hint--protect {
   opacity: 0;
