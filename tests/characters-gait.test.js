@@ -370,3 +370,56 @@ test('a stop from any point of the stride: no leg joint faster than a stride mov
     assert.ok(speed <= 9, `${name}: a leg joint moves at ${speed.toFixed(1)} m/s`);
   }
 });
+
+const ARMS = [B.CLAV_L, B.UPARM_L, B.LOARM_L, B.HAND_L, B.CLAV_R, B.UPARM_R, B.LOARM_R, B.HAND_R];
+const PISTOL = byHold('pistol');
+
+/**
+ * The worst per-frame turn of an arm bone (degrees) over the 0.2 s from a weapon change at t = 1 s or
+ * 1.25 s. `flagsAt(t)` and `weaponAt(t)` script the view; standing still.
+ */
+function swapPop(from, flagsAt, weaponAt, changeAt) {
+  const R = remote(from);
+  const prevQ = ARMS.map(() => new THREE.Quaternion());
+  let rot = 0;
+  let where = -1;
+  for (let i = 0; i < 120; i++) {
+    const t = i * DT;
+    R.st.flags = BASE | flagsAt(t);
+    R.st.weaponId = weaponAt(t);
+    R.drive(0, 0, 0);
+    R.step();
+    const P = drawnPose(R.soldier.animator.pose);
+    ARMS.forEach((b, j) => {
+      // (The view lags the sim by DELAY: the change reaches the soldier then.)
+      const since = t - DELAY - changeAt;
+      if (since >= -DT && since < 0.2) {
+        const a = angleStep(P.lq[b], prevQ[j]);
+        if (a > rot) {
+          rot = a;
+          where = b;
+        }
+      }
+      prevQ[j].copy(P.lq[b]);
+    });
+  }
+  R.soldier.dispose();
+  return { rot, where };
+}
+
+test('the gun and the hands ease from one hold to the other on a rifle <-> pistol swap: a switch, and the RISE drop and rise that change the weapon at once', () => {
+  const rows = [];
+  for (const [from, to] of [['kr7', PISTOL], [PISTOL, 'kr7'], ['longbow', PISTOL]]) {
+    // A switch: SWITCHING for 0.5 s, the held weapon changing at the bottom of it (as the sim swaps).
+    const r = swapPop(from, (t) => (t >= 1 && t < 1.5 ? PFLAG.SWITCHING : 0), (t) => (t >= 1.25 ? to : from), 1.25);
+    rows.push([`${from} -> ${to} switch`, r]);
+  }
+  // RISE: the drop puts the sidearm up at once and draws it (SWITCHING, downPlayerState); the rise brings
+  // the primary back the same way.
+  const knees = PFLAG.DOWNED | PFLAG.CROUCHED;
+  rows.push(['kr7 -> pistol, the RISE drop', swapPop('kr7', (t) => (t >= 1 ? knees : 0) | (t >= 1 && t < 1.35 ? PFLAG.SWITCHING : 0), (t) => (t >= 1 ? PISTOL : 'kr7'), 1)]);
+  rows.push(['pistol -> kr7, the rise', swapPop(PISTOL, (t) => (t < 1 ? knees : 0) | (t >= 1 && t < 1.35 ? PFLAG.SWITCHING : 0), (t) => (t >= 1 ? 'kr7' : PISTOL), 1)]);
+  const worst = Math.max(...rows.map(([, r]) => r.rot));
+  // Before: 115-119 degrees (the left hand), 87 at the drop.
+  assert.ok(worst <= 30, `an arm bone turns up to ${worst.toFixed(0)} degrees in a frame: ${rows.map(([n, r]) => `${n} ${r.rot.toFixed(0)} (bone ${r.where})`).join('; ')}`);
+});

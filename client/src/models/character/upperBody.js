@@ -20,7 +20,7 @@
 
 import * as THREE from 'three';
 import { B, LEN, ANCHORS } from './rig.js';
-import { solveLimb, ANG, quatYXZ, BLEND, slerpBy, lerpBy, lerp, decay } from './pose.js';
+import { solveLimb, ANG, quatYXZ, BLEND, slerpBy, lerpBy, lerp, decay, smooth } from './pose.js';
 import { holdOf, HOLD, knifeQuat } from './holdPoses.js';
 import { LEAN_HIP_SHIFT, HIP_YAW_MAX } from './locomotion.js';
 import { MOVE } from '../../../../shared/constants.js';
@@ -78,6 +78,13 @@ const EASY_REACH = (LEN.upperArm + LEN.lowerArm) * 0.965 + 0.03;
 const Q_KNIFE = knifeQuat(HOLD.knife.forearm, HOLD.knife.thumb);
 /** Share of the view pitch the knife frame adds to the chest's own (which already has half of it). */
 const KNIFE_PITCH = 0.2;
+/**
+ * Seconds the gun and the hands take to go from one hold to the next when the weapon changes (a
+ * switch, the RISE drop that puts the sidearm up at once): the left hand otherwise jumped from a rifle's
+ * fore-end to the pistol in one frame (115 degrees), and at a drop the whole gun with it. (Over 0.15 s
+ * the rise still turned the left forearm 33 degrees in a frame.)
+ */
+export const SWAP_BLEND = 0.2;
 
 export class UpperBody {
   constructor() {
@@ -119,12 +126,22 @@ export class UpperBody {
     /** The swing limit runs this frame: a reload owns the arms (and no throw, cook or melee does). */
     this.swingLimit = false;
     this.dt = 0.5;
+    /** A weapon change: seconds since it (SWAP_BLEND and over: none), and the gun's frame and the left hand as drawn before it, in the chest's frame. */
+    this.swapT = SWAP_BLEND;
+    this.swapG = new THREE.Vector3();
+    this.swapQw = new THREE.Quaternion();
+    this.swapWL = new THREE.Vector3();
+    this.swapQL = new THREE.Quaternion();
+    /** The chest as drawn last frame (position, rotation). */
+    this.chestPrev = new THREE.Vector3();
+    this.chestQPrev = new THREE.Quaternion();
   }
 
   reset() {
     this.sprintW = 0;
     this.switchW = 0;
     this.poleFresh = true;
+    this.swapT = SWAP_BLEND;
   }
 
   /**
@@ -136,7 +153,11 @@ export class UpperBody {
    * @param {any} weapon weapon record of weaponRack.buildWeapon, or null
    */
   update(dt, S, pose, loco, g, weapon) {
-    this.hold = holdOf(weapon?.def);
+    const hold = holdOf(weapon?.def);
+    // Another hold (a weapon change): what was drawn last frame is where the gun and the left hand start from.
+    if (hold !== this.hold && !this.poleFresh) this.startSwap();
+    else this.swapT += dt;
+    this.hold = hold;
     this.dt = dt;
     // Only a reload (or its hand easing back) has its elbow swing limited: a throw, a cook or a
     // melee swings the arm round outside, and the limit would hold the elbow across the head.
@@ -161,12 +182,46 @@ export class UpperBody {
     if (this.hold.knife) this.knifeFrame(pose, g);
     else this.aimFrame(g, weapon);
     this.otherFrames(pose, g);
+    if (this.swapT < SWAP_BLEND) this.swapFrame(pose);
     this.handTargets(pose, g, weapon);
+    if (this.swapT < SWAP_BLEND) this.swapHand(pose);
     this.freeHands(pose, g);
     this.solveArm(pose, 1, this.wristR, this.handQR);
     this.solveArm(pose, -1, this.wristL, this.handQL);
     this.poleFresh = false;
     this.placeWeapon(pose, weapon);
+    this.chestPrev.copy(this.chest);
+    this.chestQPrev.copy(pose.mq[B.SPINE3]);
+  }
+
+  /** The weapon changed: keep the gun's frame and the left hand as last drawn, in the chest's frame. */
+  startSwap() {
+    this.swapT = 0;
+    _q.copy(this.chestQPrev).conjugate();
+    this.swapG.copy(this.G).sub(this.chestPrev).applyQuaternion(_q);
+    this.swapQw.copy(_q).multiply(this.Qw);
+    this.swapWL.copy(this.wristL).sub(this.chestPrev).applyQuaternion(_q);
+    this.swapQL.copy(_q).multiply(this.handQL);
+  }
+
+  /** Over SWAP_BLEND after a weapon change, the gun's frame goes from where it was drawn to the new hold's. */
+  swapFrame(pose) {
+    const chestQ = pose.mq[B.SPINE3];
+    _v.copy(this.swapG).applyQuaternion(chestQ).add(this.chest);
+    _q.copy(chestQ).multiply(this.swapQw);
+    BLEND[0] = 1 - smooth(this.swapT / SWAP_BLEND);
+    lerpBy(this.G, _v);
+    slerpBy(this.Qw, _q);
+  }
+
+  /** And the left hand, from where it held the old weapon to the new one. */
+  swapHand(pose) {
+    const chestQ = pose.mq[B.SPINE3];
+    _v.copy(this.swapWL).applyQuaternion(chestQ).add(this.chest);
+    _q.copy(chestQ).multiply(this.swapQL);
+    BLEND[0] = 1 - smooth(this.swapT / SWAP_BLEND);
+    lerpBy(this.wristL, _v);
+    slerpBy(this.handQL, _q);
   }
 
   /**
