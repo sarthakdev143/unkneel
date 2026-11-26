@@ -3798,27 +3798,65 @@ its backdrop builds.
    `await initMaps()` (imports the map modules only, so `selectableMaps()` / `isMapAvailable()`
    are meaningful on the client), then initialise the subsystems in the order of 7.3.
 3. Emit `EV.RESIZE` once (a canvas read before layout is 300 × 150), call `ctx.net?.connect()`
-   unless `params.offline`, enter `menu` (`APP_STATE`), and hand the splash over: `window.__bootLand(mark)`
+   unless `params.offline` (on CrazyGames' launch, step 4, the socket is already open or opening: a no-op),
+   enter `menu` (`APP_STATE`), and hand the splash over: `window.__bootLand(mark)`
    with Home's logo mark (`.sh-home__logo .sh-logo__mark`, or null), else (no controller) fade `#boot-splash` and remove it.
 4. Backdrop: unless `params.autoplay` or `params.offline` (a match load follows at once), start
    `loadWorld` for `params.map` if `isMapAvailable(params.map)`, else `selectableMaps()[0]`, else
    nothing. It is not awaited: the menu sits on `--bl-color-bg` until `WORLD_LOADED`, and a failed
    build (reported, not thrown) leaves the menu fully usable.
    **On CrazyGames** (`portal.name === 'crazygames'`, neither `params.autoplay` nor `params.offline`) there
-   is no backdrop: instead, as soon as the `environment` subsystem's `init` has returned (step 2, the
-   subsystems after it still to come), `loadWorld(selectableMaps()[0], undefined, {share: WORLD_LOAD_SHARE,
-   announceAfter: <its match load asking for its world>})` starts, unawaited (load-2, 2026-11-26). The launch goes straight
-   into a Quick Play (9.14) whose map is the default map for a newcomer (the guided first match, 6.1) and
-   for a fresh server's first room, so that world builds while the rest of the boot, the connection and
-   the match request go on; the match's load takes it over when its map is that one (7.4: the same map in
-   flight is the same build), and another map supersedes it. A build done sooner is held, unannounced,
+   is no backdrop. The launch goes straight into a Quick Play (9.14), and its own map is the one built early.
+   Which map that is, is decided once, right after the `net` subsystem's `init`, by whether the browser
+   keeps a guest token (`ctx.net.getGuestToken()`, 9.2):
+   - **A first visit** (no token): the server makes a new guest, whose Quick Play is the guided first match,
+     always on the default map (6.1). As soon as the `environment` subsystem's `init` has returned (step 2,
+     the subsystems after it still to come), `loadWorld(selectableMaps()[0], undefined, {share:
+     WORLD_LOAD_SHARE, announceAfter: <its match load asking for its world>})` starts, unawaited (load-2); the
+     socket opens at step 3 and the Quick Play goes out from Home (9.14). The match's load takes the build
+     over (7.4: the same map in flight is the same build); another map (no guided room free) supersedes it.
+     Its match is created only when the boot is over, so the server's load clock (`LOAD_WAIT_MS`, 6.3) is
+     never spent on the boot.
+   - **A returning browser** (a token: the rotation's map, a match in progress, or the guided match of a
+     profile that never finished one): the Quick Play goes out **during the boot** (load-3, 2026-11-26):
+     - **The socket opens as soon as `net` is up**: `ctx.net.connect()` right after the `net` subsystem's
+       `init` (step 2, every other subsystem still to come), not at step 3.
+     - **The launch's Quick Play** (`launchQuickPlay`, app.js) goes out the moment all of these hold: the app
+       is still booting and the `game` subsystem is not yet made (so its session adopts the request when it
+       wires, 9.3 `getRoomRequestCount`); the status is `'open'` (the `welcome` is in); where the welcome
+       carries `accounts`, the socket's first `profile` frame has arrived (`net.watch`, 9.2: still queued for
+       `game`); and `ctx.portal.plainLaunch()` (9.14) has resolved to a plain launch (no invite, not instant
+       multiplayer). It sends `quickPlay {name, loadout}` through `ctx.net.send`: `name` is the signed-in
+       CrazyGames username, else the saved callsign, else the profile's name, else a generated
+       `Operator-NNNN` (`sanitizeName` each; the one used is saved as the callsign, as `claimCallsign` would,
+       9.12), `loadout` the saved one (`settings.get('loadout')`). Once per socket: a socket lost during the
+       boot (`NET_STATUS closed`) takes its request with it (the server lets its room go, and `net` drops its
+       queued frames, 9.2), so the next socket's welcome sends it again. Otherwise (the boot over, the `game`
+       subsystem already made, an invite, instant multiplayer) the launch's room is entered from Home as
+       before (9.14).
+     - **The early world is the map the launch's `matchStart` names** (`net.watch(S2C.MATCH_START)`, the
+       frame left queued for the normal drain): `loadWorld(<that map>, undefined, {share: WORLD_LOAD_SHARE,
+       announceAfter: <its match load asking for its world>})` starts, unawaited, as soon as both the map is
+       named and the `environment` subsystem's `init` has returned. Nothing is built before the map is named:
+       a returning player's world is never a guessed default map (nor is one built for a returning browser's
+       invite or instant multiplayer). The match's load, once Home's first frame drains `roomState` and
+       `matchStart`, takes it over (7.4: the same map in flight is the same build).
+   A build done sooner is held, unannounced,
    until a match load has asked for its world (`announceAfter`): every subsystem listens for `WORLD_LOADED` by
    then, a build of another map is cancelled by then (never announced), and the engine does not warm-draw it
    behind Home (9.4: a world loaded during a match load is drawn by prepareScenes). It never starts once a match
    load has asked for its world (its map module came late: it would cancel that build), and the app's `dispose`
    cancels it (held, it is disposed and never announced).
    Cold, guided, on the HD 4000 laptop: time to the first `gameplayStart` 16.3 / 15.3 / 15.1 s → 14.7 /
-   14.4 / 14.3 s.
+   14.4 / 14.3 s (load-2, the default map built during the boot). Load-3, cold, the same laptop, before and
+   after taken in turns (`tools/portal-qa.mjs --timing --accounts [--returning --map <id>]`): a returning
+   player on Sandhaven 17.0 / 17.3 / 17.2 s → 14.5 / 14.6 / 14.5 s; on Railyard 15.0 / 14.8 s → 12.7 / 12.8 s
+   (and 12.8 / 12.2 / 12.7 s more); a first visit (Drydock, guided) 13.1 / 13.4 / 13.1 s → 13.4 / 13.1 / 13.5 s, the same
+   path (the runs' own spread). The returning player's Quick Play now reaches the server about 7 s sooner:
+   its `matchStart` to `loaded` was 8.2–10.5 s on this laptop against the server's `LOAD_WAIT_MS` (10 s, 6.3).
+   Past it the room's pre-round begins without its opener, whose load then restarts it at
+   `QUICK_PREROUND_MS` (the time to gameplay unchanged); a load more than `LOAD_WAIT_MS + PREROUND_MS`
+   after the Quick Play joins the match live.
 
 `client/index.html` carries a static, inline-styled `#boot-splash` so the page is never blank while
 modules download and initialise (v4, 2026-11-21). **Frame 0 is the menu's picture**: an inline
@@ -3887,6 +3925,7 @@ the shell reads `ctx.game.getResult()`).
 
 `ctx.app` API: `getState()`, `getPrevState()`, `isInMatch()` (`loading`…`postmatch`),
 `loadWorld(mapDef, onProgress?) -> Promise<boolean>`, `getLoadedMapId() -> string | null`, `isLoadingWorld() -> boolean` (a build in flight, or held unannounced: load-2), `isBuildingWorld() -> boolean` (a build in progress; one built and only held unannounced is not: polish 5, what the flyovers wait for),
+`launchQuickPlaySent() -> boolean` (CrazyGames: the launch's Quick Play went out during the boot, on a socket not lost since, step 4; `game`'s session counts it as a room request of this page when it wires, 9.3),
 `version` (`GAME_VERSION`). The object also carries `ctx`, `boot()`, `dispose()` and
 `frame(now, hidden)`, which belong to `main.js` and the core tests only.
 
@@ -3978,7 +4017,9 @@ wins**, and resolves `true` only when *this* map is the loaded world:
 - `opts.share` (0..1, default 1): the part of the loading line the build's progress fills (a match load
   keeps the rest for its warm-up, 7.1). `opts.announceAfter` (a promise): a build finished sooner waits
   for it before step 5 (CrazyGames' early world waits for its match load, 7.1); cancelled meanwhile, it
-  is disposed and never announced.
+  is disposed and never announced. A cancel (a newer call, `cancel()`) ends that wait at once, so the next
+  build never waits for the promise of one superseded (load-3: another map named during the boot builds then,
+  not at the match load); a build already cancelled is not held at all.
 
 Steps of one load:
 
@@ -4865,6 +4906,7 @@ snapshotAck() -> number                   // the newest snapshot frame this sock
 getPing() -> number                       // ms, the median of the last PING_SAMPLES (5) round trips
 serverNow() -> number                     // estimated server ms (0 before the first pong)
 getWelcome() -> welcome payload | null
+watch(type: string, fn: (msg) => void) -> unsubscribe   // fn sees each frame of that type as it arrives, before poll() hands it out (app only: 7.1 step 4)
 ```
 
 **The guest token.** `createNet({ storage })` keeps the server-signed guest token
@@ -4873,7 +4915,8 @@ storage; a storage that is missing or throws is ignored, so a browser that block
 holds a minted token for the page session. `hello` carries it as `guest` when there is one
 (from the very first page load, so the server keeps one row per browser). A `welcome` with
 `guestToken` stores it **before** `NET_STATUS open` is emitted. `getGuestToken() -> string | null`
-is private to `game`, like `serverTimeAt` (sign-in posts it, so the guest merges).
+is private to `game`, like `serverTimeAt` (sign-in posts it, so the guest merges), and the app reads it
+once after `net`'s init on CrazyGames (7.1 step 4: a browser with none is a first visit).
 
 `net` sends `hello {v: PROTOCOL_VERSION, build: BUILD_ID, guest?}` on open, handles `welcome`, `ping` /
 `pong` (offset = server time at the lowest-RTT sample of the last 10) and auto-reconnects with
@@ -4884,11 +4927,20 @@ is still `'connecting'`), so `getWelcome()` is non-null whenever the status is `
 Everything else is queued untouched for `game`, the snapshots rebuilt on arrival by the socket's
 reader (the socket takes binary frames as ArrayBuffers, `binaryType = 'arraybuffer'`, so they are
 read at once and in order; a new socket empties the reader). A frame that does not rebuild is not
-queued. UI modules may read `getStatus()` and `getPing()` only.
+queued. UI modules may read `getStatus()` and `getPing()` only. `watch(type, fn)` lets the app read a
+frame during the boot without taking it (CrazyGames' launch, 7.1 step 4: the `profile` the launch's name
+waits for, the map its `matchStart` names); the frame is still queued for `game`, and a `fn` that throws
+is reported (`net.watch`), never the frame lost. **Frames of a lost socket go with it**: a close that is
+not final (a reconnect follows) empties the queue, so nobody drains a `roomState` or `matchStart` of a
+socket the server has let go (it leaves its room on the close) after the fact (load-3: during the boot
+nobody drains the queue). A final close keeps it: the `error VERSION` before a 4001 is still read.
 
-- **Who connects.** `net.init()` does not open a socket. `app` calls `ctx.net.connect()` exactly
-  once at the end of boot (unless `params.offline`), when every `NET_STATUS` subscriber exists,
-  and again on `UI_RETURN_TO_MENU`. Nobody else calls it; `connect()` is idempotent anyway.
+- **Who connects.** `net.init()` does not open a socket. `app` calls `ctx.net.connect()` once
+  at the end of boot (unless `params.offline`), when every `NET_STATUS` subscriber exists,
+  and again on `UI_RETURN_TO_MENU`; on a returning browser's CrazyGames launch (7.1 step 4) it calls it right after
+  `net`'s own `init` instead, so subscribers wired later read the status as it is (`getStatus()`,
+  `getWelcome()`: `account.js` takes `welcome.accounts` when it wires if the status is already
+  `'open'`). Nobody else calls it; `connect()` is idempotent anyway.
 - **No reconnect loop.** After a close with code `WS_CLOSE.VERSION` (4001) or `WS_CLOSE.ABUSE`
   (4008), or after `disconnect()`, `net` emits `NET_STATUS {status:'closed'}` once and stays
   closed until an explicit `connect()` (a stale tab must not hammer the server with `hello`s).
@@ -4929,7 +4981,7 @@ getServerTime() -> number                 // same as ctx.net.serverNow()
 getProfile() -> ProfileView | null        // the latest `profile` (null before the server sent one, and offline)
 getProgress() -> MatchProgress | null     // only the `progress` whose matchId equals getResult()?.matchId
 getAccountConfig() -> AccountConfig | null   // welcome.accounts while connected
-getRoomRequestCount() -> number   // room requests (create, join, Quick Play) this page has sent; never reset (9.14)
+getRoomRequestCount() -> number   // room requests (create, join, Quick Play) this page has sent, CrazyGames' launch Quick Play sent during the boot included (ctx.app.launchQuickPlaySent() when the session wires, 7.1); never reset (9.14)
 getAccountStatus() -> { status: 'offline'|'guest'|'account'|'signing-in', error: string }
 
 // local player
@@ -6608,9 +6660,13 @@ on a CrazyGames page only and calls `ctx.portal.install(mod, ctx)`, so no other 
   way: the app on Home (still booting: decided on reaching it), no room, and no room request sent this
   page (`ctx.game.getRoomRequestCount()`), so a late SDK or chunk never adds a Quick Play to the
   player's own PLAY, nor arms one for a later visit to Home. Instant multiplayer's private room follows
-  the same rule. No menu backdrop world is built (`startBackdrop`); the default map's world starts building
-  during the boot instead, right after the `environment` subsystem's `init` (7.1 step 4: the guided first match's
-  and a fresh server's first Quick Play room's map; any other map supersedes it when its match comes), and a
+  the same rule. **For a returning browser the boot has usually sent it already** (load-3, 7.1 step 4: a
+  guest token kept): the app sends the plain launch's Quick Play itself as soon as the welcome (and its
+  profile) and `plainLaunch()` are in, long before Home, and the session counts it, so this chunk finds a
+  room request sent and adds none; it enters the launch's room only when the boot could not (a first visit,
+  or the SDK or the connection later than the `game` subsystem). No menu backdrop world is built
+  (`startBackdrop`); the launch's own map builds during the boot instead (7.1 step 4: a first visit's guided
+  default map from the environment's init on; a returning browser's, the map its `matchStart` names), and a
   player who never chose a preset starts the session on `low` (`settings.override`), one who chose
   Ultra on `auto`; a chosen low, medium or high is kept (CrazyGames times load to the first
   `gameplayStart`).
@@ -6650,6 +6706,9 @@ getSettings() -> {chat: boolean, muteAudio: boolean} // elsewhere {chat: true, m
 chatEnabled() -> boolean ; filterText(text) -> string
 onSettingsChange(fn) ; onJoinRoom(fn) ; onUsernameChange(fn) -> unsubscribe
 instantMultiplayer() -> boolean ; username() -> Promise<string|null>
+plainLaunch() -> Promise<string|null> // CrazyGames, once the SDK has answered (or failed to load): a plain launch (no
+  // invite, not instant multiplayer) resolves to the signed-in username ('' for none), anything else (an invite,
+  // instant multiplayer, not CrazyGames) to null. Needs no chunk: the boot's launch Quick Play reads it (7.1 step 4)
 // platform/crazygames.js: createCrazyGames(port), wireCrazyGames(ctx, portal), roomJoinable(room, {guided, finished})
 ```
 

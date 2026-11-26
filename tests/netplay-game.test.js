@@ -150,6 +150,28 @@ test('room requests sent this page are counted (a portal\'s own Quick Play must 
   assert.equal(s.game.getRoomRequestCount(), 2);
 });
 
+test('CrazyGames\' launch Quick Play, sent by the boot before the session existed (7.1), is one of this page\'s room requests: counted, and its answer is the room joined', () => {
+  const server = createMiniServer({ world, mapDef });
+  server.addPlayer(1, { human: true, name: 'Tester', team: TEAM.ALPHA });
+  const link = createLink({ server, playerId: 1 });
+  const h = createFakeCtx({ net: link.net });
+  h.ctx.app.launchQuickPlaySent = () => true;
+  const game = createGame();
+  h.ctx.game = game;
+  game.init(h.ctx);
+  assert.equal(game.getRoomRequestCount(), 1, 'the chunk on Home adds no second Quick Play (9.14)');
+  assert.equal(link.sent.length, 0, 'nothing is sent again');
+  link.push(server.roomState(1, 'lobby'));
+  h.frame(TICK_MS / 1000);
+  assert.ok(h.last(EV.ROOM_JOINED), 'its answer is joined');
+  // Without one, nothing is counted.
+  const plain = createFakeCtx({ net: createLink({ server, playerId: 1 }).net });
+  const other = createGame();
+  plain.ctx.game = other;
+  other.init(plain.ctx);
+  assert.equal(other.getRoomRequestCount(), 0);
+});
+
 test('intents: UI events become protocol messages; the loadout is saved and announced', () => {
   const s = lobby();
   const emit = (name, payload) => s.h.events.emit(name, payload);

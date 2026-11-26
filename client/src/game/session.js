@@ -306,6 +306,11 @@ export function createSession(g) {
       sentRequests++;
       requestsThisPage++;
     };
+    // CrazyGames' launch Quick Play, sent by the boot before this session existed (7.1): one of this page's.
+    if (ctx.app?.launchQuickPlaySent?.()) {
+      sentRequests++;
+      requestsThisPage++;
+    }
     on(EV.UI_CREATE_ROOM, (p) => {
       saveName(p.name);
       request(C2S.CREATE_ROOM, { name: p.name, loadout: g.getLoadout(), settings: p.settings || {} });

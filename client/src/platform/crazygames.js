@@ -183,6 +183,8 @@ export function wireCrazyGames(ctx, portal) {
    * A launch's own room (a Quick Play, instant multiplayer's private room), once per page and only
    * while nothing is under way: never after the player pressed PLAY or joined a room (the SDK or this
    * chunk can answer late), never for a later visit to Home. Still booting: decided on reaching Home.
+   * A returning browser's plain launch has usually sent its Quick Play during the boot already (the app,
+   * CONTRACT 7.1 step 4): the session counts it, so nothing is armed here.
    */
   let deferred = null;
   function arm(next) {

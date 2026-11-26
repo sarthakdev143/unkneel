@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import { execFile } from 'node:child_process';
 import { startServer } from '../server/index.js';
 import { createAccountsFromEnv } from '../server/accounts/index.js';
+import { openStore } from '../server/accounts/store.js';
 import { parseEstablished } from './load-test.mjs';
 
 /**
@@ -39,6 +40,28 @@ export async function startQaServer({ port, accounts = false, distDir, quiet = t
     rooms: server.rooms,
     port: server.port,
     dataDir,
+    /**
+     * --returning: a guest profile that has finished one match (its counted matches 1, so its Quick Play is
+     * the ordinary one, never the guided first match), made in this server's data folder. Resolves to its
+     * guest token, which the browser's `hello` carries (the frame's localStorage `unkneel.guest`).
+     * @returns {Promise<string>}
+     */
+    async returningGuest() {
+      if (!service || !dataDir) throw new Error('--returning needs --accounts');
+      const conn = { id: -1, ip: '127.0.0.1', identity: null, sessionProfileId: 0, sendMsg() {}, send() {} };
+      const { guestToken } = service.bindHello(conn);
+      const id = service.ensureProfile(conn);
+      service.detach(conn);
+      if (!guestToken || !(id > 0)) throw new Error('no guest profile could be made');
+      // The service's own store is private: a second connection to the same database file writes the count.
+      const store = await openStore({ file: join(dataDir, 'breachline.db') });
+      try {
+        store.updateProfile(id, { matches: 1 });
+      } finally {
+        store.close();
+      }
+      return guestToken;
+    },
     async close() {
       // (The server closes the accounts service, and with it the database file.)
       await server.close();

@@ -25,7 +25,14 @@
 // waits while anyone plays on :3000. --spawn-shots saves the spawn view 2 s and 10 s into live play.
 // --accounts runs the server with accounts on a temporary data folder (deleted after): a fresh profile is
 // a newcomer, whose Quick Play is the guided first match (always the default map, Drydock); without it,
-// the plain Quick Play.
+// the plain Quick Play. --returning (with --accounts) times a returning player instead: the browser keeps
+// the guest token of a profile that has finished one match, so its Quick Play is the ordinary one, on the
+// map --map sets the fresh server's rotation to. The timeline has the socket's own steps (ws<welcome,
+// ws>quickPlay, ws<matchStart:<map>, ...), the world build's start and end, and each subsystem's init;
+// each run prints how long after its matchStart the client said loaded (the server's LOAD_WAIT_MS clock)
+// and the clock sync at the round's start, and says when :3000 had a connection at its end (discard it).
+// --sdk-delay <ms> makes the mock SDK's init that slow (50 ms). --load-wait <ms> makes the server wait that
+// long, not LOAD_WAIT_MS, for the browser's load before its room's pre-round begins without it.
 // --sdk real loads CrazyGames' own script instead (its `local` environment on localhost: calls are
 // logged by the SDK itself, ads are a text overlay) for one Home-to-match smoke run.
 // The server runs in this process on --port (never 3000: the live game), with no accounts and no
@@ -35,9 +42,10 @@ import { createServer } from 'node:http';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PHASE } from '../shared/constants.js';
+import { PHASE, LOAD_WAIT_MS } from '../shared/constants.js';
 import { selectableMaps } from '../shared/maps/index.js';
-import { startQaServer, waitForQuiet } from './portal-qa-server.mjs';
+import { startQaServer, waitForQuiet, playersOn } from './portal-qa-server.mjs';
+import { execFileSync } from 'node:child_process';
 import WebSocket from 'ws';
 import { C2S, S2C, encode, decode, PROTOCOL_VERSION } from '../shared/protocol.js';
 import { BUILD_ID } from '../shared/build.js';
@@ -55,10 +63,16 @@ const SHOTS = resolve(arg('shots', resolve(process.env.USERPROFILE || process.en
 const REAL_SDK = arg('sdk', 'mock') === 'real';
 const HEADLESS = flag('headless');
 const ACCOUNTS = flag('accounts');
+// --returning (with --accounts): the browser keeps the guest token of a profile that has finished one
+// match, so its Quick Play is the ordinary one (the rotation's map, --map), not the guided first match.
+const RETURNING = flag('returning');
+if (RETURNING && !ACCOUNTS) throw new Error('--returning needs --accounts');
 // --dist <dir>: another build (a before-and-after on the same tool).
 const DIST = resolve(arg('dist', resolve(ROOT, 'dist')));
 const executablePath = arg('chrome', process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : undefined);
 const SDK_URL = 'https://sdk.crazygames.com/crazygames-sdk-v3.js';
+// --sdk-delay <ms>: the mock SDK's init answers after this long (50 ms by default): a slow SDK, as a real page may have.
+const SDK_DELAY_MS = Math.max(0, Number(arg('sdk-delay', 50)) || 0);
 // CrazyGames' desktop frame when not fullscreen (docs.crazygames.com/requirements/gameplay/: 907x510,
 // 1216x684, 1077x606, 821x462; fullscreen 1366x768 to 1920x1080).
 const [FRAME_W, FRAME_H] = String(arg('frame', '907x510')).split('x').map(Number);
@@ -120,7 +134,7 @@ const MOCK_SDK = String.raw`(() => {
   };
   const sdk = {
     environment: 'crazygames',
-    init: async () => { note('init'); await new Promise((r) => setTimeout(r, 50)); },
+    init: async () => { note('init'); await new Promise((r) => setTimeout(r, ${SDK_DELAY_MS})); at('sdk', 'ready'); },
     game,
     user: {
       isUserAccountAvailable: true,
@@ -167,6 +181,19 @@ const MOCK_SDK = String.raw`(() => {
     events.on('ui:quickplay', () => at('quickplay'));
     events.on('room:joined', (p) => at('room:joined', p?.room?.code));
     events.on('quality:changed', (p) => at('quality', p?.preset));
+    // A world being built (app.isBuildingWorld: CrazyGames' early world held unannounced is not): its start and
+    // end; and each subsystem as its init begins (the app sets ctx[key] just before it awaits init).
+    let building = false;
+    const keys = ['net', 'engine', 'materials', 'weaponModels', 'environment', 'characters', 'viewmodel', 'fx', 'audio', 'game', 'hud', 'shell'];
+    const up = new Set();
+    const poll = setInterval(() => {
+      const ctx = window.__bl?.ctx;
+      let b = false;
+      try { b = !!ctx?.app?.isBuildingWorld?.(); } catch {}
+      if (b !== building) at('build', (building = b) ? 'start' : 'end');
+      for (const k of keys) if (!up.has(k) && ctx?.[k]) { up.add(k); at('init', k); }
+      if (up.size === keys.length && window.__bl?.state?.() === 'live') clearInterval(poll);
+    }, 10);
     let label = '';
     events.on('load:progress', (p) => {
       if (p?.label && p.label !== label) at('load', (label = p.label));
@@ -184,6 +211,49 @@ const MOCK_SDK = String.raw`(() => {
       for (const fn of listeners.join) fn(m.inviteParams);
     }
   });
+})();`;
+
+/**
+ * Runs first in every frame (Playwright's init script), acting only in the game's: the socket's own
+ * timeline (window.__wire: the socket made and open, the first hello / quickPlay / loaded sent, the first
+ * welcome / profile / roomState / matchStart received, with the map they name), as the frames cross the
+ * socket, before the game reads them. With a guest token (--returning) the browser keeps it, as a
+ * returning player's does.
+ */
+const frameInit = (guest) => String.raw`(() => {
+  if (location.hostname !== 'localhost' || location.port !== '${PORT}') return;
+  ${guest ? `try { localStorage.setItem('unkneel.guest', ${JSON.stringify(guest)}); } catch {}` : ''}
+  const wire = [];
+  window.__wire = wire;
+  const at = (name, detail) => wire.push({ t: Math.round(performance.now()), name, ...(detail === undefined || detail === null ? {} : { detail }) });
+  const seen = new Set();
+  const once = (key) => !seen.has(key) && !!seen.add(key);
+  const Native = window.WebSocket;
+  class Watched extends Native {
+    constructor(...args) {
+      super(...args);
+      at('ws', 'new');
+      this.addEventListener('open', () => at('ws', 'open'));
+      this.addEventListener('message', (e) => {
+        if (typeof e.data !== 'string') return;
+        let msg = null;
+        try { msg = JSON.parse(e.data); } catch { return; }
+        const t = msg && msg.t;
+        if (!['welcome', 'profile', 'roomState', 'matchStart'].includes(t) || !once('in:' + t)) return;
+        at('ws<' + t, t === 'matchStart' ? msg.match && msg.match.mapId : t === 'roomState' ? msg.room && msg.room.settings && msg.room.settings.mapId : undefined);
+      });
+    }
+    send(data) {
+      if (typeof data === 'string') {
+        try {
+          const t = JSON.parse(data).t;
+          if (['hello', 'quickPlay', 'loaded'].includes(t) && once('out:' + t)) at('ws>' + t);
+        } catch {}
+      }
+      return super.send(data);
+    }
+  }
+  window.WebSocket = Watched;
 })();`;
 
 // ---------------------------------------------------- the CrazyGames page ---
@@ -249,8 +319,9 @@ const launchBrowser = () =>
 let browser = flag('timing') ? null : await launchBrowser();
 const errors = [];
 
-async function openPortal(label, query = '') {
+async function openPortal(label, query = '', { guest = null } = {}) {
   const context = await browser.newContext({ viewport: { width: Math.max(1366, FRAME_W + 440), height: Math.max(768, FRAME_H + 110) } });
+  await context.addInitScript(frameInit(guest));
   if (!REAL_SDK) await context.route(SDK_URL, (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: MOCK_SDK }));
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(`${label} page: ${e.message}`));
@@ -342,9 +413,22 @@ async function timingRuns(count) {
     // --join: a host already plays a public match that is live (a human on a WebSocket, its bots), so this
     // player's Quick Play joins it in progress: loading goes straight to live (no pre-round).
     const host = flag('join') ? await hostLiveMatch() : null;
+    const guest = RETURNING ? await qa.returningGuest() : null;
+    // --load-wait <ms>: the server waits this long (not LOAD_WAIT_MS) for the browser's load before its room's
+    // pre-round begins without it: to see a load that ends inside the pre-round, or after it (a live join).
+    const loadWait = arg('load-wait');
+    const patched = new Set();
+    const patcher = loadWait === undefined ? null : setInterval(() => {
+      for (const room of rooms.rooms.values()) {
+        const m = room.match;
+        if (!m || patched.has(m)) continue;
+        patched.add(m);
+        m.loadDeadline += Number(loadWait) - LOAD_WAIT_MS;
+      }
+    }, 5);
     browser = await launchBrowser();
     const t0 = Date.now();
-    const P = await openPortal(`timing${i}`);
+    const P = await openPortal(`timing${i}`, '', { guest });
     // --press-play: the build before the game went into Quick Play by itself.
     if (flag('press-play') && (await state(P.frame)) === 'menu') await P.frame.locator('[data-id="play"]').click({ position: { x: 20, y: 20 } }).catch(() => {});
     let frameCost = null;
@@ -356,6 +440,12 @@ async function timingRuns(count) {
       frameCost = await P.frame.evaluate(() => window.__bl.exec('app.profile'));
       console.log('frame loop while loading:', JSON.stringify(frameCost));
     }
+    // The clock sync as the round begins (load-3: the ping burst now lands during the boot's long tasks).
+    await waitState(P.frame, ['preround', 'live'], 120000);
+    const netStats = await P.frame.evaluate(() => {
+      const n = window.__bl.exec('net.stats');
+      return n ? { ping: n.ping, bestRtt: n.bestRtt, jitter: n.jitter, offset: n.offset, samples: n.samples } : null;
+    });
     await waitState(P.frame, ['live'], 120000);
     let liveFrames = null;
     if (host || flag('live-frames')) {
@@ -365,7 +455,8 @@ async function timingRuns(count) {
       console.log(`  first 2 s of live: ${liveFrames.frames} frames, longest ${liveFrames.max} ms, ${liveFrames.over50} over 50 ms (${liveFrames.long.join(', ')})`);
     }
     const wall = Date.now() - t0;
-    const tl = await P.frame.evaluate(() => window.__cg.timeline.slice());
+    // The app's timeline and the socket's, in one order.
+    const tl = await P.frame.evaluate(() => [...window.__cg.timeline, ...(window.__wire || [])].sort((a, b) => a.t - b.t));
     const start = (await calls(P.frame)).find((c) => c.method === 'gameplayStart');
     const quality = await P.frame.evaluate(() => window.__bl.ctx.engine?.getQuality?.()?.preset || null);
     // The match it timed: its map, guided or not, and whether the room was fresh (a pre-round shown).
@@ -380,6 +471,10 @@ async function timingRuns(count) {
     });
     console.log(`cold load ${i + 1}: first gameplayStart at ${start?.t} ms of the frame (wall ${wall} ms), quality ${quality}, ${match.map}${match.guided ? ' (guided)' : ''}${match.fresh ? '' : ' (joined in progress)'}${match.joined ? ' [the host room]' : ''}
   ${timelineLine(tl)}`);
+    // The server's load clock (LOAD_WAIT_MS from its matchStart): how long after it this client said loaded.
+    const wireAt = (name) => tl.find((e) => e.name === name)?.t;
+    const loadGap = wireAt('ws>loaded') !== undefined && wireAt('ws<matchStart') !== undefined ? wireAt('ws>loaded') - wireAt('ws<matchStart') : null;
+    console.log(`  matchStart to loaded ${loadGap} ms (the server waits LOAD_WAIT_MS 10000); clock at the round's start ${JSON.stringify(netStats)}`);
     if (build) console.log(`  build ${build.buildMs} ms (asset ${build.asset}), ${build.meshes} meshes, ${build.triangles} triangles, ${build.instances} instances, decals ${JSON.stringify(build.decals)}: ${build.phases.map(([n, ms]) => `${n} ${ms}`).join(' | ')}`);
     // The textures the load made (materials.stats): how many, at what size, and their generation ms.
     const textures = await P.frame.evaluate(() => {
@@ -413,7 +508,16 @@ async function timingRuns(count) {
       }
       console.log(`  spawn view: ${spawn.map((v) => `${v.s} s ${JSON.stringify(v.at)}`).join('; ')}`);
     }
-    runs.push({ gameplayStartMs: start?.t ?? null, wallMs: wall, quality, ...match, timeline: tl, build, textures, frameCost, spawn, liveFrames });
+    if (patcher) clearInterval(patcher);
+    // Anyone on :3000 now (the guard only looks before a run): this run shared the machine with a player.
+    let busy = [];
+    try {
+      busy = process.platform === 'win32' ? playersOn(execFileSync('netstat', ['-ano'], { windowsHide: true, maxBuffer: 8 * 1024 * 1024 }).toString(), 3000) : [];
+    } catch {
+      busy = ['netstat failed'];
+    }
+    if (busy.length) console.log(`  :3000 had ${busy.length} connection(s) at the end of this run (${busy.join(', ')}): discard it`);
+    runs.push({ gameplayStartMs: start?.t ?? null, wallMs: wall, quality, ...match, loadGap, netStats, busy, timeline: tl, build, textures, frameCost, spawn, liveFrames });
     await P.context.close();
     await browser.close();
     host?.close();
@@ -429,7 +533,8 @@ try {
     const worst = Math.max(...times);
     const median = [...times].sort((a, b) => a - b)[Math.floor(times.length / 2)];
     check(`time to gameplay, cold, worst of ${report.timing.length}: load to the first gameplayStart`, worst <= Number(arg('target', 20000)), `worst ${worst} ms, median ${median} ms`);
-    if (ACCOUNTS) check('--accounts: every timed match was the guided first match on the default map', report.timing.every((r) => r.guided && r.map === 'drydock'), report.timing.map((r) => `${r.map}${r.guided ? ' guided' : ''}`).join(', '));
+    if (ACCOUNTS && !RETURNING) check('--accounts: every timed match was the guided first match on the default map', report.timing.every((r) => r.guided && r.map === 'drydock'), report.timing.map((r) => `${r.map}${r.guided ? ' guided' : ''}`).join(', '));
+    if (RETURNING) check(`--returning: every timed match was an ordinary Quick Play${arg('map') ? ` on ${arg('map')}` : ''}`, report.timing.every((r) => !r.guided && (!arg('map') || r.map === arg('map'))), report.timing.map((r) => `${r.map}${r.guided ? ' guided' : ''}`).join(', '));
   } else if (REAL_SDK) {
     // ------------------------------------------------- the real SDK, smoke ---
     const A = await openPortal('real');

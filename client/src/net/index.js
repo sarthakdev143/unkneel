@@ -65,6 +65,8 @@ export function createNet(options = {}) {
   let status = 'idle';
   const queue = [];
   let head = 0;
+  /** watch(): who reads a frame type as it arrives (the app during the boot, 7.1); the frame is still queued. */
+  const watchers = [];
   let welcome = null;
   let attempt = 0;
   let intentional = false;
@@ -144,6 +146,17 @@ export function createNet(options = {}) {
     } else {
       // The interpolation delay is measured from the true arrival, not from the frame that drains the queue.
       if (msg.t === S2C.SNAPSHOT) msg.recvAt = clock.serverNow(at);
+      // (A copy: a watcher may unsubscribe as it reads.)
+      if (watchers.length) {
+        for (const w of watchers.slice()) {
+          if (w.type !== msg.t) continue;
+          try {
+            w.fn(msg);
+          } catch (err) {
+            ctx?.debug?.reportError('net.watch', err);
+          }
+        }
+      }
       queue.push(msg);
     }
   }
@@ -277,6 +290,9 @@ export function createNet(options = {}) {
     counters.closes += 1;
     counters.lastCloseCode = code;
     const final = isFinalClose(code, intentional);
+    // A reconnect follows: what this socket queued goes with it (the server let its room go, 9.2). A final
+    // close keeps it: the error said before it (VERSION) is still the game's to read.
+    if (!final) queue.length = head = 0;
     setStatus('closed');
     if (final) return;
     const wait = backoffDelayMs(attempt);
@@ -376,6 +392,15 @@ export function createNet(options = {}) {
      */
     serverTimeAt: (clientMs) => clock.serverNow(clientMs),
     getWelcome: () => welcome,
+    /** fn(msg) for each frame of `type` as it arrives, left queued for poll() (the app's boot, CONTRACT 7.1). */
+    watch(type, fn) {
+      const w = { type, fn };
+      watchers.push(w);
+      return () => {
+        const i = watchers.indexOf(w);
+        if (i >= 0) watchers.splice(i, 1);
+      };
+    },
     /** Private to the game module (sign-in merges this guest): the guest token, or null before the first welcome minted one. */
     getGuestToken: () => guest.get(),
     dispose() {

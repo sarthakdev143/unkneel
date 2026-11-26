@@ -16,7 +16,7 @@ const guestProfile = (extra = {}) => ({ kind: 'guest', name: 'Vik', xp: 900, lev
 const accountProfile = (extra = {}) => ({ ...guestProfile(), kind: 'account', ...extra });
 
 /** Manual timers and a fake fetch that answers from a queue of replies. */
-function setup({ state = 'menu', config = CONFIG, params = {}, guest = 'g.tok', offline = false } = {}) {
+function setup({ state = 'menu', config = CONFIG, params = {}, guest = 'g.tok', offline = false, status = undefined } = {}) {
   const events = createEventBus();
   const log = [];
   for (const name of [EV.PROFILE, EV.MATCH_PROGRESS, EV.CHALLENGE_TICK, EV.ACCOUNT_STATUS, EV.NET_ERROR]) {
@@ -66,6 +66,7 @@ function setup({ state = 'menu', config = CONFIG, params = {}, guest = 'g.tok', 
     },
     getGuestToken: () => guest,
     getWelcome: () => welcome,
+    ...(status ? { getStatus: () => status } : {}),
   };
   const settings = new Map([['callsign', 'Vik']]);
   let appState = state;
@@ -123,6 +124,18 @@ test('account on CrazyGames (9.14): no Google sign-in and no donation link; the 
   site.g.ctx.portal = { name: null };
   site.open();
   assert.deepEqual(site.account.getAccountConfig(), full);
+});
+
+test('account: a socket already open when it wires (the CrazyGames launch connects during the boot, 9.2) is read then: the config and the status', () => {
+  const full = { google: 'client.apps.googleusercontent.com', dev: false, support: 'https://buymeacoffee.com/unkneel' };
+  const early = setup({ config: full, status: 'open' });
+  assert.deepEqual(early.account.getAccountConfig(), full, 'no NET_STATUS open is waited for: it came before');
+  assert.equal(early.account.getAccountStatus().status, 'guest');
+  const notYet = setup({ config: full, status: 'connecting' });
+  assert.equal(notYet.account.getAccountConfig(), null, 'not open yet: the open event brings it');
+  assert.equal(notYet.account.getAccountStatus().status, 'offline');
+  notYet.open();
+  assert.deepEqual(notYet.account.getAccountConfig(), full);
 });
 
 test('account: getProgress only answers for the current result matchId', () => {

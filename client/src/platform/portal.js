@@ -335,6 +335,22 @@ export function createPortal(params = {}, env = {}) {
     instantMultiplayer: () => !!ext?.instantMultiplayer(),
     /** The signed-in CrazyGames username (null: a guest, or no account here). */
     username: () => (ext ? ext.username() : Promise.resolve(null)),
+    /**
+     * CrazyGames' plain launch (no invite, not instant multiplayer), once the SDK has answered or failed:
+     * its signed-in username ('' for none); null for any other launch. No chunk: the boot reads it (7.1).
+     * @returns {Promise<string|null>}
+     */
+    async plainLaunch() {
+      if (!crazy) return null;
+      const s = await init();
+      if (inviteRoomFromUrl() || s?.game?.isInstantMultiplayer) return null;
+      try {
+        const user = s?.user?.isUserAccountAvailable ? await s.user.getUser() : null;
+        return typeof user?.username === 'string' ? user.username : '';
+      } catch {
+        return '';
+      }
+    },
   };
   return api;
 }

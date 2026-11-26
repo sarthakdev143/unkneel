@@ -87,6 +87,12 @@ and the v3 SDK script itself:
   the world build is 4.7–8 s (Preparing to Ready above), the warm-up 0.5–1.5 s, the pre-round 2.0 s.
   What is left of the build is decals, prop models and the textures' end (`tools/load-timing.mjs`
   prints the phases); the 12 s target is reached only by warm loads (9.4–10.4 s at 907×510).
+  - The launch's own map builds during the boot (CONTRACT 7.1 step 4): a first visit's guided match is always
+    Drydock, built from the environment's init on (load-2); a returning browser (a guest token kept) sends
+    its Quick Play with the welcome, about 1.5 s in, and builds the map its `matchStart` names (load-3,
+    2026-11-26). Cold, returning, before → after: Sandhaven 17.0–17.3 s → 14.5–14.6 s, Railyard 14.8–15.0 s →
+    12.2–12.8 s; a first visit 13.1–13.5 s either way. `--returning` (with `--accounts`) times a returning
+    player; `--map` sets the fresh server's rotation.
 - **Layout in CrazyGames' frame** (desktop, not fullscreen: 907×510, 1216×684, 1077×606, 821×462):
   fixed. Compact windows (540 px tall or less, 760 wide or more) keep the lobby's two sides with every
   team row on screen, and TEAM DEATHMATCH (PLAY is RISE) is a 44 px row under PLAY instead of over its middle.

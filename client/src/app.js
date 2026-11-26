@@ -14,7 +14,7 @@ import { createDebug } from './core/debug.js';
 import { createWorldLoader } from './core/worldLoader.js';
 import { createBotplay } from './core/botplay.js';
 import { createPortal } from './platform/portal.js';
-import { normalizeRoomCode } from '../../shared/protocol.js';
+import { normalizeRoomCode, sanitizeName, encode, C2S, S2C } from '../../shared/protocol.js';
 
 /** @typedef {import('../../shared/types.js').AppState} AppState */
 
@@ -356,19 +356,83 @@ export function createApp(options = {}) {
     releaseMatchWorld();
   };
 
+  // ------------------------------------------------- CrazyGames' launch ---
+  // CrazyGames goes from load straight into a Quick Play (7.1 step 4, 9.14). A first visit's is the guided
+  // match on the default map: that world builds from the environment's init on (load-2). A returning
+  // browser's map can be any: its socket opens right after net's init and the plain launch's Quick Play goes
+  // out during the boot, so the map its matchStart names is the world built early (load-3).
+  const launching = portal.name === 'crazygames' && !params.autoplay && !params.offline;
+  /** A returning browser (a guest token kept, 9.2) launching on CrazyGames: decided at net's init. */
+  let early = false;
+  /** The launch's Quick Play went out on the socket that is open. */
+  let launchSent = false;
+  /** portal.plainLaunch(): the username ('' none) of a plain launch, null for another; undefined until answered. */
+  let launchUser;
+  /** The open socket's first profile (waited for where the welcome carries accounts: its name). */
+  let launchProfile = null;
+  /** The map the launch's matchStart named, and the one the early world was started for. */
+  let launchMap = '';
+  let earlyMap = '';
+  let environmentUp = false;
+  const launchOffs = [];
+
+  /** Once per socket, while booting and before the game subsystem is made (its session adopts it, 9.3). */
+  function launchQuickPlay() {
+    const net = ctx.net;
+    if (launchSent || state !== 'boot' || ctx.game || typeof launchUser !== 'string' || net?.getStatus?.() !== 'open') return;
+    if (net.getWelcome?.()?.accounts && !launchProfile) return;
+    // Home's chip would show the same (claimCallsign, 9.12): the username, the saved callsign, the profile's, a new one.
+    const name =
+      sanitizeName(launchUser) || ctx.settings.get('callsign') || sanitizeName(launchProfile?.name || '') || `Operator-${String(Math.floor(Math.random() * 1e4)).padStart(4, '0')}`;
+    ctx.settings.set('callsign', name);
+    launchSent = net.send(encode(C2S.QUICK_PLAY, { name, loadout: ctx.settings.get('loadout') })) === true;
+  }
+
+  function watchLaunch() {
+    const net = ctx.net;
+    // No token: the server makes a new guest, whose Quick Play is the guided match on the default map (6.1).
+    early = launching && !!net?.getGuestToken?.();
+    if (!early) return;
+    if (net.watch) {
+      launchOffs.push(
+        net.watch(S2C.PROFILE, (m) => {
+          launchProfile ??= m.profile || {};
+          launchQuickPlay();
+        }),
+        net.watch(S2C.MATCH_START, (m) => {
+          if (!launchSent || state !== 'boot' || typeof m.match?.mapId !== 'string') return;
+          launchMap = m.match.mapId;
+          startEarlyWorld();
+        }),
+      );
+    }
+    launchOffs.push(
+      events.on(EV.NET_STATUS, (p) => {
+        if (state !== 'boot') return;
+        // A lost socket takes its request with it (the server lets its room go); the next welcome sends it again.
+        if (p?.status === 'closed') launchSent = false;
+        if (p?.status !== 'open') launchProfile = null;
+        else launchQuickPlay();
+      }),
+    );
+    void portal.plainLaunch().then((user) => {
+      launchUser = user;
+      launchQuickPlay();
+    });
+    guard('net.connect', () => net.connect());
+  }
+
   /**
-   * CrazyGames goes from load straight into a Quick Play (platform/crazygames.js), whose map is the
-   * default map for a newcomer (the guided first match) and for a fresh server's first room: its world
-   * builds from the moment the environment can build it, while the rest of the boot, the connection
-   * and the match request go on. The match's load takes it over when its map is that one (the same map
-   * in flight is the same build, 7.4); another map supersedes it. A build done sooner is announced
-   * (WORLD_LOADED) only when a match load begins: every subsystem listens by then, and the engine does
-   * not warm-draw it behind Home (prepareScenes draws it behind the loading screen, 9.4).
+   * The launch's own map (a first visit's default map; a returning browser's, the one its matchStart named),
+   * from the moment the environment can build it, while the rest of the boot goes on. The match's load takes
+   * it over (the same map in flight is the same build, 7.4; another map supersedes it). A build done sooner
+   * is announced (WORLD_LOADED) only when a match load begins: every subsystem
+   * listens by then, and the engine does not warm-draw it behind Home (prepareScenes draws it, 9.4).
    */
   function startEarlyWorld() {
-    if (portal.name !== 'crazygames' || params.autoplay || params.offline) return;
-    const id = maps.selectableMaps()[0]?.id;
-    if (!id) return;
+    const id = early ? launchMap : launching ? maps.selectableMaps()[0]?.id : '';
+    if (!id || id === earlyMap || !environmentUp || disposed || matchWorldWasAsked) return;
+    earlyMap = id;
     maps
       .loadMap(id)
       .then((mapDef) => (disposed || matchWorldWasAsked ? false : worldLoader.loadWorld(mapDef, undefined, { share: WORLD_LOAD_SHARE, announceAfter: matchWorld })))
@@ -720,7 +784,11 @@ export function createApp(options = {}) {
         debug.reportError(`${entry.key}.init`, err);
       }
       if (disposed) return app;
-      if (entry.key === 'environment') startEarlyWorld();
+      if (entry.key === 'net') watchLaunch();
+      if (entry.key === 'environment') {
+        environmentUp = true;
+        startEarlyWorld();
+      }
     }
     bootStep(bootTotal);
     // The platform may have asked for silence before the audio existed.
@@ -733,6 +801,8 @@ export function createApp(options = {}) {
     emitResize();
     if (!params.offline) guard('net.connect', () => ctx.net?.connect());
     if (portal.name) void portal.loadingStop();
+    // The launch's frames are the game's to drain from here (Home's first frame).
+    for (const off of launchOffs.splice(0)) off?.();
     setState('menu');
     // The splash hands over: its mark glides onto Home's (index.html's controller), or it fades.
     const splash = doc.getElementById('boot-splash');
@@ -756,6 +826,7 @@ export function createApp(options = {}) {
     // A build held unannounced (the early world) is disposed, never announced.
     worldLoader.cancel();
     matchWorldAsked();
+    for (const off of launchOffs.splice(0)) off?.();
     env.cancelFrame(frameId);
     if (hiddenTimer !== null) clearInterval(hiddenTimer);
     portalEnv.onAdEnd();
@@ -788,6 +859,8 @@ export function createApp(options = {}) {
     isLoadingWorld: () => worldLoader.isLoading(),
     /** A world is being built now (a held early world is not): Home's flyover waits for it (polish 5). */
     isBuildingWorld: () => worldLoader.isBuilding(),
+    /** CrazyGames' launch Quick Play went out during the boot (7.1 step 4): the session counts it (9.3). */
+    launchQuickPlaySent: () => launchSent,
     /** Test hook: run one frame without requestAnimationFrame. */
     frame: (now, hidden = false) => runFrame(now, hidden),
   };

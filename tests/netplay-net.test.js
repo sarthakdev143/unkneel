@@ -503,3 +503,41 @@ test('identity: the guest store keeps an in-memory copy, reads storage first, an
   assert.equal(s.map.get(GUEST_KEY), 'g.two');
   assert.equal(GUEST_KEY, 'unkneel.guest');
 });
+
+test('net: watch(type, fn) sees each frame of its type as it arrives and leaves it queued for poll(); unsubscribed, it sees nothing more; a fn that throws is reported, the frame still queued', () => {
+  const h = harness();
+  const s = h.establish();
+  const seen = [];
+  const off = h.net.watch(S2C.MATCH_START, (msg) => seen.push(msg.match.mapId));
+  h.net.watch(S2C.PROFILE, () => {
+    throw new Error('a broken watcher');
+  });
+  s.receive(encode(S2C.ROOM_STATE, { room: { code: 'ABCDE' }, you: 1 }));
+  s.receive(encode(S2C.MATCH_START, { match: { matchId: 1, mapId: 'sandhaven' } }));
+  s.receive(encode(S2C.PROFILE, { profile: { name: 'Vik' } }));
+  assert.deepEqual(seen, ['sandhaven'], 'as it arrives: nothing has polled yet');
+  assert.equal(h.errors.length, 1, 'reported');
+  assert.deepEqual([h.net.poll().t, h.net.poll().t, h.net.poll().t, h.net.poll()], [S2C.ROOM_STATE, S2C.MATCH_START, S2C.PROFILE, null], 'every frame still queued, in order');
+  off();
+  s.receive(encode(S2C.MATCH_START, { match: { matchId: 2, mapId: 'railyard' } }));
+  assert.deepEqual(seen, ['sandhaven']);
+  assert.equal(h.net.poll().match.mapId, 'railyard');
+});
+
+test('net: the frames of a socket lost without a final close go with it (its rooms are gone on the server); a final close keeps them for the game', () => {
+  const h = harness();
+  const s = h.establish();
+  s.receive(encode(S2C.ROOM_STATE, { room: { code: 'ABCDE' }, you: 1 }));
+  s.receive(encode(S2C.MATCH_START, { match: { matchId: 1, mapId: 'drydock' } }));
+  s.drop(1006);
+  assert.equal(h.net.poll(), null, 'nobody drains a room the server let go with the socket');
+  h.advance(1000);
+  const s2 = h.sockets.at(-1);
+  s2.open();
+  s2.receive(h.welcome());
+  s2.receive(encode(S2C.ROOM_STATE, { room: { code: 'FGHJK' }, you: 1 }));
+  assert.equal(h.net.poll().room.code, 'FGHJK', 'the next socket\'s own frames');
+  s2.receive(encode(S2C.ERROR, { code: 'VERSION', message: 'Reload.' }));
+  s2.drop(WS_CLOSE.VERSION);
+  assert.equal(h.net.poll().code, 'VERSION', 'a final close keeps what came before it');
+});

@@ -659,6 +659,31 @@ test('CrazyGames instant multiplayer, the join-room listener and the signed-in u
   assert.equal(plain.install(crazyMod), null, 'and the chunk is never installed off CrazyGames');
 });
 
+test('plainLaunch(): once the SDK has answered, a plain CrazyGames launch is its signed-in username (\'\' for none); an invite or instant multiplayer, or no CrazyGames, is null; no chunk needed', async (t) => {
+  const h = harness(t);
+  const cg = throttledCrazySdk(h, { user: { username: 'Singing.Cheese_1' } });
+  const signedIn = createPortal({ portal: 'crazygames' }, h.env);
+  assert.equal(await signedIn.plainLaunch(), 'Singing.Cheese_1', 'before the chunk is installed');
+  cg.sdk.user.getUser = async () => null;
+  assert.equal(await createPortal({ portal: 'crazygames' }, h.env).plainLaunch(), '', 'a guest');
+  cg.sdk.user.getUser = async () => {
+    throw new Error('no user service');
+  };
+  assert.equal(await createPortal({ portal: 'crazygames' }, h.env).plainLaunch(), '', 'a user service that throws is no user');
+  cg.sdk.user.isUserAccountAvailable = false;
+  assert.equal(await createPortal({ portal: 'crazygames' }, h.env).plainLaunch(), '');
+  cg.sdk.game.getInviteParam = (key) => (key === 'roomCode' ? 'abcde' : null);
+  assert.equal(await createPortal({ portal: 'crazygames' }, h.env).plainLaunch(), null, 'an invite');
+  cg.sdk.game.getInviteParam = () => null;
+  cg.sdk.game.isInstantMultiplayer = true;
+  assert.equal(await createPortal({ portal: 'crazygames' }, h.env).plainLaunch(), null, 'instant multiplayer');
+
+  const failed = createPortal({ portal: 'crazygames' }, harness(t, { fail: true }).env);
+  assert.equal(await failed.plainLaunch(), '', 'no SDK (blocked or failed): a plain launch with no username, as the chunk plays it');
+  assert.equal(await createPortal({ portal: 'poki' }, harness(t, { sdk: pokiSdk([]) }).env).plainLaunch(), null, 'Poki');
+  assert.equal(await createPortal({}, harness(t).env).plainLaunch(), null, 'the normal site');
+});
+
 test('invite links round-trip through the CrazyGames and Poki share APIs', async (t) => {
   const crazy = harness(t, { sdk: crazySdk([]) });
   const cg = createPortal({ portal: 'crazygames' }, crazy.env);

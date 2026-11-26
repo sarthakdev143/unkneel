@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
 import { C2S, S2C, decode, encode, PROTOCOL_VERSION } from '../shared/protocol.js';
 import { BUILD_ID } from '../shared/build.js';
-import { defaultMapId } from '../shared/maps/index.js';
+import { defaultMapId, selectableMaps } from '../shared/maps/index.js';
 import { startQaServer, playersOn } from '../tools/portal-qa-server.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -59,6 +59,50 @@ test('--accounts: accounts on a temporary data folder, so a fresh profile gets t
     rmSync(dist, { recursive: true, force: true });
   }
   assert.equal(existsSync(qa.dataDir), false, 'the data folder is deleted');
+});
+
+/** A browser that keeps `guest` (a returning player's token): hello with it, then PLAY's Quick Play. */
+async function quickPlayAs(qa, guest) {
+  const ws = new WebSocket(`ws://127.0.0.1:${qa.port}/ws`);
+  try {
+    return await new Promise((done, fail) => {
+      const timer = setTimeout(() => fail(new Error('no room after a Quick Play')), 8000);
+      ws.on('open', () => ws.send(encode(C2S.HELLO, { v: PROTOCOL_VERSION, build: BUILD_ID, guest })));
+      ws.on('message', (data) => {
+        const msg = decode(data);
+        if (msg?.t === S2C.WELCOME) ws.send(encode(C2S.QUICK_PLAY, { name: 'Returning' }));
+        if (msg?.t === S2C.ROOM_STATE && msg.room?.code) {
+          clearTimeout(timer);
+          done(qa.rooms.rooms.get(msg.room.code));
+        }
+      });
+      ws.on('error', fail);
+    });
+  } finally {
+    ws.close();
+  }
+}
+
+test('--returning: a guest profile with one finished match, made in the own data folder of the run: its Quick Play is the ordinary one, on the map the rotation is set to (--map)', async () => {
+  const dist = emptyDist();
+  const qa = await startQaServer({ port: 0, accounts: true, distDir: dist });
+  try {
+    const token = await qa.returningGuest();
+    assert.equal(typeof token, 'string');
+    qa.rooms._mapTurn = selectableMaps().findIndex((m) => m.id === 'sandhaven');
+    const room = await quickPlayAs(qa, token);
+    assert.equal(room?.match?.guided, false, 'not the guided first match: the profile has finished one');
+    assert.equal(room.settings.mapId, 'sandhaven', 'the map of the rotation');
+  } finally {
+    await qa.close();
+    rmSync(dist, { recursive: true, force: true });
+  }
+  const none = await startQaServer({ port: 0, accounts: false, distDir: emptyDist() });
+  try {
+    await assert.rejects(() => none.returningGuest(), /--accounts/);
+  } finally {
+    await none.close();
+  }
 });
 
 test('without --accounts: no data folder, and the Quick Play is an ordinary public match', async () => {

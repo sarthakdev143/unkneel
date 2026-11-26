@@ -131,23 +131,29 @@ export function createAccount(g, opts = {}) {
 
   function wire() {
     const on = (name, fn) => offs.push(bus.on(name, fn));
+    /** @param {boolean} [wiring] read as this module wires: the status is said only if it changed */
+    const opened = (wiring = false) => {
+      config = ctx.net?.getWelcome?.()?.accounts || null;
+      // CrazyGames allows only its own login and its own monetization (9.14): no Google sign-in and
+      // no donation link there. Every sign-in surface reads this config, so all of them go.
+      if (config && ctx.portal?.name === 'crazygames') config = { ...config, google: '', support: '' };
+      if (!wiring || restingStatus() !== status.status) setStatus(restingStatus());
+      // ?devlogin=<name>: once per page, and only where the server allows it.
+      if (!devTried && ctx.params.devlogin && config && config.dev) {
+        devTried = true;
+        signIn('/api/auth/dev', { name: ctx.params.devlogin });
+      }
+    };
     on(EV.NET_STATUS, (p) => {
       if (p.status === 'open') {
-        config = ctx.net?.getWelcome?.()?.accounts || null;
-        // CrazyGames allows only its own login and its own monetization (9.14): no Google sign-in and
-        // no donation link there. Every sign-in surface reads this config, so all of them go.
-        if (config && ctx.portal?.name === 'crazygames') config = { ...config, google: '', support: '' };
-        setStatus(restingStatus());
-        // ?devlogin=<name>: once per page, and only where the server allows it.
-        if (!devTried && ctx.params.devlogin && config && config.dev) {
-          devTried = true;
-          signIn('/api/auth/dev', { name: ctx.params.devlogin });
-        }
+        opened();
       } else if (p.status === 'closed') {
         config = null;
         setStatus('offline');
       }
     });
+    // Open before this module was wired (CrazyGames' launch connects during the boot, 9.2): as it is now.
+    if (ctx.net?.getStatus?.() === 'open') opened(true);
     on(EV.UI_SIGN_IN, (p) => {
       if (status.status === 'signing-in' || !p || typeof p.credential !== 'string') return;
       signIn('/api/auth/google', { credential: p.credential });

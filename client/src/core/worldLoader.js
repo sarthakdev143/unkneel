@@ -25,6 +25,12 @@ export function createWorldLoader(ctx, { createWorld }) {
     }
   }
 
+  /** A build no longer wanted: cancelled, and woken if it is held (it then leaves nothing behind). */
+  function stop(record) {
+    record.cancelled = true;
+    record.wake?.();
+  }
+
   async function run(record, mapDef, onProgress, share = 1, announceAfter = null) {
     if (loadedMapId !== null) {
       loadedMapId = null;
@@ -56,10 +62,14 @@ export function createWorldLoader(ctx, { createWorld }) {
       // Any other broken environment must not strand a match in the loading screen:
       // the collision world exists, so play goes on without its visuals.
     }
-    // Built before everyone who listens for it is up (CrazyGames' early world during the boot): held.
-    if (announceAfter) {
+    // Built before everyone who listens for it is up (CrazyGames' early world during the boot): held, until
+    // then or until it is cancelled (another map named during the boot builds now, not at the match load).
+    if (announceAfter && !record.cancelled) {
       record.held = true;
-      await announceAfter;
+      await new Promise((resolve) => {
+        record.wake = resolve;
+        announceAfter.then(resolve, resolve);
+      });
     }
     if (record.cancelled) {
       // The cancel arrived after the build's last yield: nothing of it may stay.
@@ -85,9 +95,9 @@ export function createWorldLoader(ctx, { createWorld }) {
     if (!inFlight && loadedMapId === mapDef.id) return Promise.resolve(true);
     const token = ++latest;
     const previous = inFlight;
-    if (previous) previous.cancelled = true;
+    if (previous) stop(previous);
     /** @type {any} */
-    const record = { mapId: mapDef.id, cancelled: false, held: false, promise: null };
+    const record = { mapId: mapDef.id, cancelled: false, held: false, wake: null, promise: null };
     record.promise = (async () => {
       if (previous) await previous.promise.catch(() => false);
       // Several calls can queue up behind one build; only the newest runs.
@@ -115,7 +125,7 @@ export function createWorldLoader(ctx, { createWorld }) {
     isBuilding: () => inFlight !== null && !inFlight.held,
     /** Cancel the build in flight, if any (the app is going: a build held unannounced is disposed, never announced). */
     cancel() {
-      if (inFlight) inFlight.cancelled = true;
+      if (inFlight) stop(inFlight);
     },
   };
 }

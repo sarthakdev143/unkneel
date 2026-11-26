@@ -213,6 +213,33 @@ test('a load held until a promise (CrazyGames\' early world, until its match loa
   assert.deepEqual(second.log.filter((l) => /^(loaded|disposed)/.test(l)), ['disposed:b', 'loaded:c']);
 });
 
+test('a held load superseded or cancelled before its promise (load-3: another map named during the boot) stops waiting at once: the next map builds now, not when the match load asks', async () => {
+  /** The promise's value, or 'stuck' if it does not settle soon. */
+  const within = (p) => Promise.race([p, new Promise((resolve) => setTimeout(() => resolve('stuck'), 200))]);
+  for (const builtFirst of [true, false]) {
+    const { loader, log, builds } = harness();
+    const never = new Promise(() => {});
+    const pa = loader.loadWorld(map('a'), undefined, { announceAfter: never });
+    await tick();
+    if (builtFirst) {
+      builds[0].finish();
+      await tick();
+    }
+    const pb = loader.loadWorld(map('b'), undefined, { announceAfter: never });
+    if (!builtFirst) builds[0].finish();
+    assert.equal(await within(pa), false, `${builtFirst ? 'held' : 'building'}: superseded, never announced`);
+    await tick();
+    assert.deepEqual(builds.map((b) => b.id), ['a', 'b'], 'b builds although nothing released a');
+    assert.equal(log.includes('loaded:a'), false);
+    // b is held in its turn: a cancel (the app going) ends its wait too, and leaves nothing behind.
+    builds[1].finish();
+    await tick();
+    loader.cancel();
+    assert.equal(await within(pb), false);
+    assert.deepEqual(log.filter((l) => /^(loaded|disposed)/.test(l)), [...(builtFirst ? ['disposed:a'] : []), 'disposed:b']);
+  }
+});
+
 test('isBuilding (polish 5): true while a world builds, false once a finished build is only held unannounced; isLoading covers both', async () => {
   const { loader, builds } = harness();
   assert.equal(loader.isBuilding(), false);
