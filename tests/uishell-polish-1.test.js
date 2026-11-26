@@ -209,7 +209,7 @@ test('idleSeconds: whole seconds left, rounded up, at least 1', opts, () => {
   assert.equal(idleCopy(15), "You'll be removed for inactivity in 15 s. Move to stay.");
 });
 
-test('team labels: CROWN and RISEN in the score bar stand on a soft backing of their own (they read on any sky)', () => {
+test('team labels: CROWN and UNBOWED in the score bar stand on a soft backing of their own (they read on any sky)', () => {
   const hud = sheet('client/src/ui/hud/hud.css');
   const label = blocks(hud, '.hud-score__label')[0];
   assert.match(label, /background:\s*radial-gradient\(closest-side, rgba\(6, 8, 10, 0\.[6-9]\d*\)/, 'a dark core under the word');

@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import * as nodeModule from 'node:module';
 import { readFileSync } from 'node:fs';
 import { EV, createEventBus } from '../shared/events.js';
-import { PHASE, TEAM, ANNOUNCE, RELOAD, EQUIP_PHASE, EQUIP_KIND, MEDALS, MINIMAP_FIRE_PING, RESPAWN_DELAY, SCORE, KNIFE_SLOT, HIT_KIND, MELEE_KIND } from '../shared/constants.js';
+import { PHASE, TEAM, TEAM_NAMES, ANNOUNCE, RELOAD, EQUIP_PHASE, EQUIP_KIND, MEDALS, MINIMAP_FIRE_PING, RESPAWN_DELAY, SCORE, KNIFE_SLOT, HIT_KIND, MELEE_KIND } from '../shared/constants.js';
 import { WEAPONS, CAUSE_IDS, causeName, MELEE } from '../shared/weapons.js';
 import { DEFAULT_LOADOUT } from '../shared/loadouts.js';
 import { createPlayerState, resetForSpawn } from '../shared/playerState.js';
@@ -445,14 +445,14 @@ test('score header: own team on the left by relationship, clock, and the FFA var
   const h = harness();
   const nums = () => h.el('hud-score').querySelectorAll('.hud-score__num').map((n) => h.dom.textOf(n));
   const labels = () => h.el('hud-score').querySelectorAll('.hud-score__label').map((n) => h.dom.textOf(n));
-  assert.deepEqual(labels(), ['CROWN', 'RISEN']);
+  assert.deepEqual(labels(), [TEAM_NAMES[TEAM.ALPHA], TEAM_NAMES[TEAM.BRAVO]]);
   assert.deepEqual(nums(), ['12', '9']);
   assert.equal(h.text('hud-score__time'), '7:12');
   assert.equal(h.text('hud-score__limit'), 'First to 50 kills');
-  // The local player on RISEN (Bravo): their team still reads on the left.
+  // The local player on UNBOWED (Bravo): their team still reads on the left.
   h.game.room.players[0].team = TEAM.BRAVO;
   h.frames(1);
-  assert.deepEqual(labels(), ['RISEN', 'CROWN']);
+  assert.deepEqual(labels(), [TEAM_NAMES[TEAM.BRAVO], TEAM_NAMES[TEAM.ALPHA]]);
   assert.deepEqual(nums(), ['9', '12']);
   // Free-for-all: own kills against the best other player.
   h.game.ffa = true;
@@ -1223,7 +1223,7 @@ test('scoreboard: shown while Tab is held, teams by relationship, FFA as one tab
   assert.equal(h.text('hud-board__map'), mapDef.name);
   assert.equal(h.text('hud-board__room'), 'Room BRAVO');
   // v3: the score line over the tables, the player's team first (its name in the friendly colour).
-  assert.equal(h.dom.textOf(h.el('hud-board__state')), 'CROWN 12 9 RISEN');
+  assert.equal(h.dom.textOf(h.el('hud-board__state')), `${TEAM_NAMES[TEAM.ALPHA]} 12 9 ${TEAM_NAMES[TEAM.BRAVO]}`);
   assert.ok(!h.has('hud-board__state', 'is-hidden'));
   h.emit(EV.INPUT_ACTION, { action: 'scoreboard', down: false });
   h.frames(1);

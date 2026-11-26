@@ -237,7 +237,7 @@ test('mode copy names the real rules', () => {
   assert.equal(modeName('nope'), 'nope');
   assert.match(rulesLine('tdm', 50, 10), /50 kills/);
   assert.match(rulesLine('tdm', 50, 10), /10 minute/);
-  assert.match(modeBrief('tdm'), /Crown against Risen/);
+  assert.match(modeBrief('tdm'), /^Crown against Unbowed. /);
   assert.match(modeBrief('ffa'), /themselves/);
   assert.equal(modeName('gungame'), 'Gun Game');
   assert.match(modeBrief('gungame'), /knife/i);

@@ -301,7 +301,7 @@
   justify-content: start;
 }
 /* The team names stand on a soft backing of their own, no wider than the word (polish 1: CROWN and
-   RISEN were lost on a bright sky in their muted colours): a static dark core fading out at the box's
+   UNBOWED were lost on a bright sky in their muted colours): a static dark core fading out at the box's
    edge, painted once; the padding is given back by the margin, so nothing moves. */
 .hud-score__label {
   grid-area: label;

@@ -1,7 +1,7 @@
 // Loading, v4 "clean" (CONTRACT 9.12): the map's key art does the talking. Low on the left, three lines
 // a player reads in under two seconds: the map's name (big), one rules line ("TEAM DEATHMATCH · FIRST
 // TO 50"), and "YOU ARE CROWN" in the team's colour; when the match is already running, "MATCH IN
-// PROGRESS · CROWN 12 — 9 RISEN · 6:41 LEFT". Along the foot one thin line labelled "Deploying"
+// PROGRESS · CROWN 12 — 9 UNBOWED · 6:41 LEFT". Along the foot one thin line labelled "Deploying"
 // (eased, never backwards; no percentage, no stage words). One short tip (at most 80 characters) only
 // in a player's first ten matches, never in Training. Nothing to press.
 
@@ -22,7 +22,7 @@ export function loadingRules(match) {
   return `${modeName(match.mode)} · ${matchGoal(match.mode, match.scoreLimit)}`;
 }
 
-/** "MATCH IN PROGRESS · CROWN 12 — 9 RISEN · 6:41 LEFT", or '' for a match that has not started. */
+/** "MATCH IN PROGRESS · CROWN 12 — 9 UNBOWED · 6:41 LEFT", or '' for a match that has not started. */
 export function inProgressLine(match, phase, scores, msLeft) {
   if (!match || phase !== PHASE.LIVE) return '';
   const parts = ['Match in progress'];

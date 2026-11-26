@@ -8,7 +8,7 @@ import { applyDamage } from '../server/combat.js';
 import { buildMatchReport } from '../server/matchReport.js';
 import { XP, scoreMatch, utcDay } from '../server/accounts/rules.js';
 import { initMaps } from '../shared/maps/index.js';
-import { PHASE, TEAM, HEALTH_MAX, PREROUND_MS, SPAWN_PROTECTION, SCORE, TAG_LIFT, TAG_LIFE_MS } from '../shared/constants.js';
+import { PHASE, TEAM, TEAM_NAMES, HEALTH_MAX, PREROUND_MS, SPAWN_PROTECTION, SCORE, TAG_LIFT, TAG_LIFE_MS } from '../shared/constants.js';
 import { applyRoomSettings, defaultRoomSettings, EVENT_CODES, PROTOCOL_VERSION } from '../shared/protocol.js';
 import { createRayHit } from '../shared/sim/world.js';
 import { modeBrief, modeName, rosterGroups, rulesLine } from '../client/src/ui/shell/model.js';
@@ -98,13 +98,13 @@ test('the lobby names Kill Confirmed and describes confirms', () => {
   assert.equal(modeName('killconfirmed'), 'Kill Confirmed');
   assert.equal(
     modeBrief('killconfirmed'),
-    'Crown against Risen. A kill drops dog tags: an enemy confirms it for a point, a teammate denies it. First team to the confirm limit wins.',
+    'Crown against Unbowed. A kill drops dog tags: an enemy confirms it for a point, a teammate denies it. First team to the confirm limit wins.',
   );
   assert.equal(rulesLine('killconfirmed', 50, 10), 'First to 50 confirms  /  10 minute limit');
   const groups = rosterGroups([{ team: TEAM.ALPHA }, { team: TEAM.BRAVO }], 'killconfirmed');
   assert.equal(groups.length, 2);
-  assert.equal(groups[0].name, 'CROWN');
-  assert.equal(groups[1].name, 'RISEN');
+  assert.equal(groups[0].name, TEAM_NAMES[TEAM.ALPHA]);
+  assert.equal(groups[1].name, TEAM_NAMES[TEAM.BRAVO]);
   assert.equal(rosterGroups([{ team: TEAM.NONE }], 'ffa').length, 1);
   assert.equal(rosterGroups([{ team: TEAM.NONE }], 'gungame').length, 1);
 });
