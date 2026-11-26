@@ -44,6 +44,13 @@ const CALIBRE = { ar: 1, br: 1.18, smg: 0.8, shotgun: 0.62, sniper: 1.5, lmg: 1.
 const HOLE_HALF = 0.085;
 /** Relative size of the mark by impact class. */
 const HOLE_SCALE = { plaster: 1.3, glass: 1.9, metal: 0.85, wood: 1.15, dirt: 1.2, sand: 1.2 };
+/**
+ * Up close the hole is life-size: its half size times the camera's distance over HOLE_FULL_AT (metres), never
+ * under HOLE_NEAR_SCALE of it; from HOLE_FULL_AT on the readable mark (firstrun-1: at arm's length a
+ * hit drew a 150 px black hole in a white starburst).
+ */
+export const HOLE_FULL_AT = 5;
+export const HOLE_NEAR_SCALE = 0.35;
 const HOLE_SECONDS = 45;
 const SCORCH_SECONDS = 70;
 /** Impact detail by distance from the camera (metres). */
@@ -347,7 +354,8 @@ export function createFx(opts = {}) {
       if (!solid || (solid.flags & SOLID.NO_DECAL) !== 0 || lod === 2) return;
       const cls = surface.impact;
       const cells = DECAL[cls] || DECAL.stone;
-      const half = HOLE_HALF * k * (HOLE_SCALE[cls] || 1) * (impact.exit ? 1.25 : 1);
+      const near = Math.min(1, Math.max(HOLE_NEAR_SCALE, dist / HOLE_FULL_AT));
+      const half = HOLE_HALF * k * (HOLE_SCALE[cls] || 1) * (impact.exit ? 1.25 : 1) * near;
       // Timber tears along its grain: boards are laid level, so the tear runs level too.
       let halfW = cls === 'wood' ? half * 0.8 : half;
       let halfH = cls === 'wood' ? half * 1.6 : half;

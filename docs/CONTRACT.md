@@ -6113,6 +6113,8 @@ Impact classes → effect: `stone` / `plaster` dust puff + chips + hole; `metal`
 `wood` splinters + hole; `glass` shards; `dirt` / `sand` kick-up; `rubber` / `soft` small puff.
 Debris colour from `ctx.materials?.getImpactColor(surface, mapDef.solids[impact.solid]?.tint)`.
 
+**How big a hole is.** A hole is a little over life size so it reads at range (`HOLE_HALF`, 8.5 cm half size for a rifle round, by calibre and impact class); by the camera's distance to the impact as it is made it is that size from `HOLE_FULL_AT` (5 m) on and `dist / HOLE_FULL_AT` of it nearer, never under `HOLE_NEAR_SCALE` (0.35): firstrun-1, a hit at arm's length from a wall drew a 150 px black hole in a white starburst; at 0.5 m the mark is now about a third of that. It keeps its size for its 45 s (a hole made up close stays small).
+
 **Where a bullet-hole decal may go.** Debris and sparks are spawned for every entry impact, but
 the hole decal only when `(mapDef.solids[impact.solid].flags & SOLID.NO_DECAL) === 0`. The map
 builder sets `NO_DECAL` on every solid whose faces are not the surface the player sees: hidden
