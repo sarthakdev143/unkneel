@@ -196,7 +196,7 @@ export function createMatchReport(opts) {
     render(result, me, how) {
       const fresh = !!how.fresh;
       // Why it ended, where, what, how long: over every tab.
-      setText(meta, `${reasonLabel(result.reason)} · ${getMapMeta(result.mapId)?.name || result.mapId} · ${modeName(result.mode)} · ${formatClock(result.durationMs)}`);
+      setText(meta, `${reasonLabel(result.reason, result.mode)} · ${getMapMeta(result.mapId)?.name || result.mapId} · ${modeName(result.mode)} · ${formatClock(result.durationMs)}`);
       renderWeapons(result, me);
       renderBoard(result, me);
       if (!fresh) {

@@ -348,7 +348,7 @@ test('lobby rules: the map\'s name, then the mode, its goal and its time in one 
     const { screen, game, events } = mountLobby({ host: true });
     const col = screen.el.querySelector('.sh-lobby__col');
     assert.equal(textOf(col.querySelector('.sh-lobby__map')), 'Drydock');
-    assert.equal(textOf(col.querySelector('.sh-lobby__terms')), 'Team Deathmatch · First to 50 · 10 min');
+    assert.equal(textOf(col.querySelector('.sh-lobby__terms')), 'Team Deathmatch · First to 50 kills · 10 min');
     assert.equal(textOf(col.querySelector('.sh-lobby__extra')), 'No bots · Private');
     game.room.settings.mapId = 'sandhaven';
     game.room.settings.mode = 'gungame';

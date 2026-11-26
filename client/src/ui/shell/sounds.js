@@ -1,7 +1,9 @@
 // UI sounds for the whole shell by event delegation: every button, option,
 // toggle and slider gets hover and click feedback without wiring it by hand.
 // A control picks its click sound with `data-sound` (click, confirm, back,
-// toggle, tick, error, none); the sound itself is audio's (EV.UI_SOUND).
+// toggle, tick, error, none); the sound itself is audio's (EV.UI_SOUND). A press plays its sound once,
+// read after the control's own handlers ran (they may pick it), when the control was enabled as the
+// press began (the capture phase notes it): PLAY disables itself in its own handler and still says it.
 
 import { EV } from '../../../../shared/events.js';
 
@@ -17,6 +19,8 @@ const IDS = new Set(['hover', 'click', 'back', 'confirm', 'error', 'toggle', 'ti
 export function createSounds(ctx, roots) {
   let lastHover = null;
   let lastHoverAt = 0;
+  /** The control a press began on, enabled then (the capture phase): it sounds once the press bubbles back. */
+  let pressed = null;
 
   function play(id) {
     if (!IDS.has(id)) return;
@@ -36,9 +40,15 @@ export function createSounds(ctx, roots) {
   function onLeave() {
     lastHover = null;
   }
+  const clickable = (e) => (e.target instanceof Element ? e.target.closest(CLICKABLE) : null);
+  function onPress(e) {
+    const el = clickable(e);
+    pressed = el && !el.disabled ? el : null;
+  }
   function onClick(e) {
-    const el = e.target instanceof Element ? e.target.closest(CLICKABLE) : null;
-    if (!el || el.disabled) return;
+    const el = clickable(e);
+    if (!el || el !== pressed) return;
+    pressed = null;
     play(el.dataset.sound || 'click');
   }
   function onRequest(e) {
@@ -48,6 +58,7 @@ export function createSounds(ctx, roots) {
   for (const root of roots) {
     root.addEventListener('pointerover', onOver);
     root.addEventListener('pointerleave', onLeave);
+    root.addEventListener('click', onPress, true);
     root.addEventListener('click', onClick);
     root.addEventListener('sh:sound', onRequest);
   }
@@ -58,6 +69,7 @@ export function createSounds(ctx, roots) {
       for (const root of roots) {
         root.removeEventListener('pointerover', onOver);
         root.removeEventListener('pointerleave', onLeave);
+        root.removeEventListener('click', onPress, true);
         root.removeEventListener('click', onClick);
         root.removeEventListener('sh:sound', onRequest);
       }

@@ -23,6 +23,7 @@ import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { roseInPhase } from './riseVerdict.mjs';
 
 const require = createRequire(import.meta.url);
 const args = process.argv.slice(2);
@@ -217,10 +218,11 @@ try {
     st.switchTimer = 0;
   }
   const f1 = puppets.get(friends[0].id);
-  // What the server did: down, finish, rise, kill (the truth the page's clips must agree with).
+  // What the server did: down, finish, rise, kill, spawn (the truth the page's clips must agree with;
+  // a spawn tells a respawn from a rise).
   const emit = match.emit.bind(match);
   match.emit = (ev) => {
-    if (ev.type === 'down' || ev.type === 'rise' || ev.type === 'finish' || ev.type === 'kill') summary.server.push({ ...ev, at: Date.now(), phase: summary.phaseNow });
+    if (ev.type === 'down' || ev.type === 'rise' || ev.type === 'finish' || ev.type === 'kill' || ev.type === 'spawn') summary.server.push({ ...ev, at: Date.now(), phase: summary.phaseNow });
     emit(ev);
   };
 
@@ -316,7 +318,9 @@ try {
     await setAim({ id: e1.player.id, h: 1.2, fire: true });
     await waitFor(() => !human.state.downed || !human.state.alive, 3500, 10);
     await setAim(null);
-    summary.checks.rise = { rose: human.state.alive && !human.state.downed, e1Downed: e1.player.state.downed, slot: human.state.slot, health: human.state.health };
+    // A rise is the server's rise of the player in this phase, or the rise's health on the same life:
+    // never alive-and-standing, which a respawn after a bleed-out is too (riseVerdict.mjs).
+    summary.checks.rise = { rose: roseInPhase(summary.server, human.id, 'rise', human.state), e1Downed: e1.player.state.downed, slot: human.state.slot, health: human.state.health };
     await sleep(250);
     await shot('rise-stamp');
     await sleep(1600);

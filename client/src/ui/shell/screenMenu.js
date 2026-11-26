@@ -40,6 +40,8 @@ import { takePlayPulse, takeTrainingHint, TRAINING_LINE } from '../onboarding.js
 import { createUpdateLine } from './updateLine.js';
 
 const PENDING_MS = 2500;
+/** A search at least this long that ends in a match says so with the UI "complete" (polish 3). */
+const FOUND_MS = 1000;
 // At the app's base (as keyart.js does), so the dev viewer under /dev/ finds it too.
 const BASE = (import.meta.env && import.meta.env.BASE_URL) || './';
 /** The menu's still, under the flyover until the loop can play (and for reduced motion). */
@@ -484,12 +486,15 @@ export function createMenuScreen(ctx, shell) {
       }
     },
     hide() {
+      // A match found after a real search (Home gives way to its loading screen): "complete".
+      if (finding && performance.now() - findingSince >= FOUND_MS && ctx.app?.getState?.() === 'loading') shell.sound('complete');
       menuShown = false;
       living.setActive(false);
     },
     /** Esc (a pad's B) while a match is being found: the cancel. Nothing else to step back from. */
     onEscape() {
       if (finding) {
+        shell.sound('back');
         cancelFinding();
         return true;
       }

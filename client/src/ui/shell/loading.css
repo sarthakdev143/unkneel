@@ -5,9 +5,15 @@
    map (title 48), the side (item 16), the tip (text 14), labels (12). No panels; motion is transform
    and opacity only. */
 
+/* It fades in over what was up (Home's flyover), opacity only, and never fades out: its leaving is a
+   cut, which never uncovers the stale canvas or the world's first frame (render/worldGate.js). */
 .sh-loading {
   overflow: hidden;
   background: #0b0c0d;
+  transition: opacity 180ms var(--bl-ease);
+}
+.sh-loading.is-entering {
+  opacity: 0;
 }
 .sh-loading .is-hidden {
   display: none;
@@ -153,5 +159,11 @@
     right: var(--sh-v-edge);
     width: auto;
     bottom: calc(120 * var(--u));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sh-loading {
+    transition-duration: 0s;
   }
 }

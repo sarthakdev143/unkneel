@@ -196,7 +196,9 @@ export function createWeapon(hud) {
         // Cached setters: these only touch the DOM when the magazine or the weapon changed.
         setGauge(mag / def.magSize);
         setEmpty(mag === 0);
-        setLow(mag > 0 && mag <= Math.ceil(def.magSize * LOW_AMMO_FRACTION));
+        const low = mag > 0 && mag <= Math.ceil(def.magSize * LOW_AMMO_FRACTION);
+        // Low turning on replays the refill pulse once (polish 3).
+        if (setLow(low) && low) refill.play();
         setRes(reserve);
         setDry(reserve === 0);
       } else {

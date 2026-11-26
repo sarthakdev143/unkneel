@@ -18,7 +18,7 @@ const COLUMNS = [
   ['Ping', 'Ping'],
 ];
 
-const limitStr = strCache((n) => `First to ${n}`);
+const limitStr = strCache((n) => `First to ${n} kills`);
 const countStr = strCache((n) => (n === 1 ? '1 operator' : `${n} operators`));
 const roomStr = strCache((code) => `Room ${code}`);
 

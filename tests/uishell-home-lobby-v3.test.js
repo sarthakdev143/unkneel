@@ -796,7 +796,7 @@ test('lobby v3: one column (the room, the map, the rules, the code), then the me
     assert.equal(textOf(one(col, 'sh-lobby__title')), 'Private room');
     assert.equal(textOf(one(col, 'sh-lobby__hostchip')), 'You are the host');
     assert.equal(textOf(one(col, 'sh-lobby__map')), 'Drydock');
-    assert.equal(textOf(one(col, 'sh-lobby__terms')), 'Team Deathmatch · First to 50 · 10 min');
+    assert.equal(textOf(one(col, 'sh-lobby__terms')), 'Team Deathmatch · First to 50 kills · 10 min');
     assert.equal(textOf(one(col, 'sh-lobby__extra')), '1 bot · Regular · Private');
     assert.equal(textOf(one(col, 'sh-lobby__brief')), modeBrief('tdm'));
     assert.equal(textOf(one(col, 'sh-lobby__code')), 'K7M2Q');

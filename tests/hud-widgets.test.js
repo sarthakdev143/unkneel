@@ -448,7 +448,7 @@ test('score header: own team on the left by relationship, clock, and the FFA var
   assert.deepEqual(labels(), ['CROWN', 'RISEN']);
   assert.deepEqual(nums(), ['12', '9']);
   assert.equal(h.text('hud-score__time'), '7:12');
-  assert.equal(h.text('hud-score__limit'), 'First to 50');
+  assert.equal(h.text('hud-score__limit'), 'First to 50 kills');
   // The local player on RISEN (Bravo): their team still reads on the left.
   h.game.room.players[0].team = TEAM.BRAVO;
   h.frames(1);
@@ -1428,7 +1428,9 @@ test('gun feel: a change (Training\'s F9 or Settings) says which feel is on for 
 test('sound: the mute key (M) says so on the status line, and a match that goes live muted says how to turn sound on', opts, () => {
   // 2026-11-26: the owner played in silence for days; M (often "map" elsewhere) had muted the game for
   // good, with nothing on screen to say so.
+  // (Polish 3 then unbound M by default: a player who binds it is named, below as M.)
   const h = harness();
+  h.ctx.input.keyFor = (action) => (action === 'mute' ? 'M' : '');
   const line = () => (h.has('hud-status', 'is-on') ? `${h.text('hud-status__title')}|${h.text('hud-status__sub')}` : '');
   h.ctx.settings.set('muted', true);
   h.frames(1);
@@ -2355,13 +2357,15 @@ test('the clean HUD look: its own palette, no plates, no key caps, corner shadin
   assert.match(index, /for \(const corner of \['tl', 'tr', 'bl', 'br'\]\) h\('div', `hud-scrim hud-scrim--\$\{corner\}`, hud\.fade\);/);
   assert.match(index, /h\('div', 'hud-scrim hud-scrim--tc', hud\.top\);/);
   assert.match(hudRule('hudVitals.css', '.hud-vitals__bar'), /height:\s*var\(--hud-line\)/, 'the health line is 2 px');
-  // The teal of the menus is not in the HUD; the brass marks a warning on the open view, nothing else.
+  // The teal of the menus is not in the HUD; the brass marks a warning on the open view, and one thing
+  // more (polish 3, the brief's accent hairline): the 1 px line under your own kill in the feed, as
+  // Valorant marks the player's own kills.
   const sheets = ['hud.css', 'hudVitals.css', 'hudCombat.css', 'hudStatus.css', 'hudPanels.css', 'hudBoard.css', 'hudTouch.css'];
   for (const name of sheets) assert.doesNotMatch(hudCss(name), /--bl-color-accent\b/, `${name}: no teal`);
   const live = ['hud.css', 'hudVitals.css', 'hudCombat.css'].map(hudCss).join('\n');
   const rules = [...live.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => /var\(--hud-accent\)/.test(m[2])).map((m) => m[1].trim().replace(/\s+/g, ' '));
   assert.deepEqual(rules.sort(), [
-    '.hud-hint--empty .hud-hint__text', '.hud-hint--low', '.hud-net__stat.is-warn .hud-net__num',
+    '.hud-feed__line', '.hud-hint--empty .hud-hint__text', '.hud-hint--low', '.hud-net__stat.is-warn .hud-net__num',
     '.hud-vitals__stamina.is-winded > .hud-vitals__sfill', '.hud-weapon.is-low .hud-weapon__gaugefill', '.hud-weapon.is-low .hud-weapon__mag',
   ].sort(), `accent rules: ${rules.join(' | ')}`);
 });
@@ -2623,4 +2627,216 @@ test('the scoreboard is laid out once at match start, hidden, and left closed: t
   assert.equal(board.classList.contains('is-on'), false, 'closed again');
   assert.equal(board.style.visibility, '');
   assert.equal(h.root.classList.contains('is-board'), false, 'the rest of the HUD never stepped aside');
+});
+
+// ------------------------------------------------------------------ polish 3 ---
+// Micro-interactions on what the player already does (2026-11-26): the drop confirm, the bleed-out's
+// last seconds, the low-ammo pulse, the respawn veil, the own-kill hairline, the downed hint, one word
+// for the score. The browser's side is the polish-3 screenshots.
+const died = { killerId: 4, killerName: 'Marlow', cause: 'kr7', headshot: false, killerHp: 80, respawnAt: 0 };
+const spawned = { x: 0, y: 0, z: 0, yaw: 0, loadout: DEFAULT_LOADOUT };
+const downed = (over = {}) => ({ playerId: 4, local: false, byId: 1, cause: 'kr7', until: 0, ms: 6000, name: 'Marlow', byName: 'Vasquez', relation: 'hostile', byRelation: 'self', fromKnees: false, x: 0, y: 0, z: 0, ...over });
+
+async function riseHarness() {
+  const h = harness();
+  h.game.match.mode = 'rise';
+  h.hud.onMatchStart(h.game.match, mapDef);
+  await h.hud.loadRise();
+  return h;
+}
+
+test('polish 3, RISE: a drop made standing plays a white marker in the kill marker\'s shape in place of the hit marker; one from the knees, another\'s or your own down does not', opts, async () => {
+  const h = await riseHarness();
+  const drop = h.el('hud-rise__drop');
+  assert.ok(drop, 'the drop marker is built with the Rise HUD');
+  assert.ok(drop.classList.contains('hud-hit'), 'the hit marker\'s arms and place');
+  assert.equal(drop.querySelectorAll('.hud-hit__arm').length, 4);
+  const hit = h.el('hud-hit');
+  assert.notEqual(hit, drop, 'the crosshair\'s own marker comes first');
+  const plays = () => drop._plays || 0;
+  const frames = drop._anims[0].frames.map((f) => f.transform);
+  assert.deepEqual(frames, ['rotate(45deg) scale(0.8)', 'rotate(45deg) scale(1.25)', 'rotate(45deg) scale(1.2)', 'rotate(45deg) scale(1.6)'], 'the kill pulse\'s figure');
+  assert.equal(drop._anims[0].options.duration, 480);
+  // The drop's hit is not fatal: the plain marker starts, then the drop takes its place.
+  h.emit(EV.HIT_DEALT, { victimId: 4, damage: 30, zone: 1, headshot: false, fatal: false, x: 0, y: 0, z: 0 });
+  assert.equal(hit.getAnimations().length, 1, 'the hit marker runs');
+  h.emit(EV.PLAYER_DOWNED, downed());
+  assert.equal(plays(), 1, 'dropped standing: the confirm');
+  assert.equal(hit.getAnimations().length, 0, 'the plain hit marker gave way to it');
+  h.emit(EV.PLAYER_DOWNED, downed({ playerId: 5, fromKnees: true }));
+  assert.equal(plays(), 1, 'a drop from the knees belongs to the rise');
+  h.emit(EV.PLAYER_DOWNED, downed({ playerId: 2, byId: 4, byName: 'Marlow', byRelation: 'hostile', relation: 'friendly' }));
+  assert.equal(plays(), 1, 'another player\'s drop');
+  h.emit(EV.PLAYER_DOWNED, downed({ playerId: 1, local: true, byId: 1, relation: 'self', byRelation: 'self' }));
+  assert.equal(plays(), 1, 'your own grenade dropping you');
+  const css = readFileSync(new URL('../client/src/ui/hud/hudRise.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.match(css, /\.hud-hit\.hud-rise__drop\s*\{[^}]*--len:\s*calc\(var\(--hud-px0\) \* 11\)/, 'the kill marker\'s length');
+  assert.match(css, /\.hud-rise__drop \.hud-hit__arm > i\s*\{\s*background:\s*#fff/, 'in white');
+  h.ok();
+});
+
+test('polish 3, RISE: the arc blinks once a second in the last 3 s of the bleed-out (opacity only), and stops when the down ends', opts, async () => {
+  const h = await riseHarness();
+  const ring = h.el('hud-rise__ring');
+  const urgent = () => ring.classList.contains('is-urgent');
+  h.game.down = { at: h.game.serverTime, until: h.game.serverTime + 6000, byId: 4, byName: 'Marlow' };
+  h.emit(EV.PLAYER_DOWNED, downed({ playerId: 1, local: true, byId: 4, byName: 'Marlow', relation: 'self', byRelation: 'hostile', until: h.game.down.until }));
+  h.frames(1);
+  assert.ok(ring.classList.contains('is-on'));
+  assert.equal(urgent(), false, '6 s left: calm');
+  h.frames(180); // 2.88 s: 3.1 s left
+  assert.equal(urgent(), false, 'just over 3 s left');
+  h.frames(10);
+  assert.equal(urgent(), true, 'the last 3 s');
+  h.game.down = null;
+  h.frames(1);
+  assert.equal(urgent(), false, 'risen or gone: no blink');
+  const css = readFileSync(new URL('../client/src/ui/hud/hudRise.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const anim = css.match(/\.hud-rise__ring\.is-urgent \.hud-rise__arc\s*\{([^}]*)\}/);
+  assert.ok(anim && /animation:\s*hud-rise-bleed 1s\b[^;]*infinite/.test(anim[1]), 'a one-second blink, for as long as it lasts');
+  const keys = css.match(/@keyframes hud-rise-bleed\s*\{([\s\S]*?\})\s*\}/);
+  assert.ok(keys, 'its keyframes');
+  for (const d of keys[1].matchAll(/([\w-]+)\s*:/g)) assert.equal(d[1], 'opacity', 'the blink is opacity alone');
+  h.ok();
+});
+
+test('polish 3, RISE: a death within the stamp\'s 1.5 s clears UNKNEELED and its is-rising at once', opts, async () => {
+  const h = await riseHarness();
+  h.emit(EV.PLAYER_ROSE, { playerId: 1, local: true, byId: 4, hp: 50, name: 'Vasquez', relation: 'self' });
+  h.frames(1);
+  assert.ok(h.has('hud-rise__stamp', 'is-on'));
+  assert.ok(h.has('hud-fade', 'is-rising'));
+  h.frames(20);
+  h.game.view.alive = false;
+  h.emit(EV.LOCAL_DIED, died);
+  assert.equal(h.has('hud-rise__stamp', 'is-on'), false, 'no UNKNEELED over a death');
+  assert.equal(h.has('hud-fade', 'is-rising'), false, 'and the protection line is not held aside');
+  assert.equal(h.el('hud-rise__stamp').getAnimations().length, 0, 'the stamp\'s motion stopped');
+  h.frames(1);
+  h.ok();
+});
+
+test('polish 3: the low-ammo state turning on replays the counter\'s refill pulse once', opts, () => {
+  const h = harness();
+  const ammo = h.el('hud-weapon__ammo');
+  const plays = () => ammo._plays || 0;
+  const def = WEAPONS[h.game.state.weapons[0]];
+  const lowAt = Math.ceil(def.magSize * 0.25);
+  h.game.state.ammo[0] = lowAt + 1;
+  h.frames(1);
+  const before = plays();
+  h.game.state.ammo[0] = lowAt;
+  h.frames(1);
+  assert.ok(h.has('hud-weapon', 'is-low'));
+  assert.equal(plays(), before + 1, 'low: the pulse, once');
+  h.game.state.ammo[0] = lowAt - 1;
+  h.frames(1);
+  assert.equal(plays(), before + 1, 'still low: not again');
+  h.ok();
+});
+
+test('polish 3: a respawn after a death fades in from black in 160 ms under the widgets; a first spawn or a re-equip does not', opts, () => {
+  const h = harness();
+  const veil = h.el('hud-veil');
+  assert.ok(veil, 'the veil');
+  const kids = h.root.children;
+  assert.ok(kids.indexOf(veil) < kids.indexOf(h.el('hud-fade')), 'under every widget');
+  const plays = () => veil._plays || 0;
+  h.emit(EV.LOCAL_SPAWNED, spawned);
+  assert.equal(plays(), 0, 'a match\'s first spawn');
+  h.emit(EV.LOCAL_DIED, died);
+  h.emit(EV.LOCAL_SPAWNED, spawned);
+  assert.equal(plays(), 1, 'the respawn after a death');
+  const a = veil._anims[0];
+  assert.deepEqual(a.frames.map((f) => f.opacity), [1, 0], 'black to clear');
+  assert.deepEqual(a.frames.map((f) => Object.keys(f).filter((k) => k !== 'opacity' && k !== 'offset')), [[], []], 'opacity only');
+  assert.equal(a.options.duration, 160);
+  h.emit(EV.LOCAL_SPAWNED, spawned);
+  assert.equal(plays(), 1, 'a pre-round re-equip of a living player');
+  const css = hudCss('hud.css');
+  assert.match(css, /\.hud-veil\s*\{[^}]*background:\s*#000[^}]*opacity:\s*0/, 'black, clear at rest');
+  assert.match(css, /prefers-reduced-motion: reduce\)\s*\{[\s\S]*\.hud-veil\s*\{\s*display:\s*none/, 'none under reduced motion');
+  h.ok();
+});
+
+test('polish 3: your own kill row draws a brass hairline in with scaleX as it comes in, never again as the rows shift; others\' rows and RISE\'s drop lines have none', opts, async () => {
+  const h = await riseHarness();
+  const live = () => h.el('hud-feed').querySelectorAll('.hud-feed__row').filter((r) => !r.classList.contains('is-free'));
+  const mine = (row) => h.dom.byClass(row, 'hud-feed__box').classList.contains('is-mine');
+  const draws = () => h.el('hud-feed').querySelectorAll('.hud-feed__line').reduce((n, l) => n + (l._plays || 0), 0);
+  h.emit(EV.KILL, kill({ killerId: 1, killerName: 'Vasquez', killerRelation: 'self', victimId: 4, victimName: 'Marlow', victimRelation: 'hostile' }));
+  h.frames(1);
+  assert.equal(mine(live().at(-1)), true, 'your kill');
+  assert.equal(draws(), 1, 'drawn in once');
+  const line = h.dom.byClass(live().at(-1), 'hud-feed__line');
+  assert.deepEqual(line._anims[0].frames.map((f) => f.transform), ['scaleX(0)', 'scaleX(1)']);
+  h.emit(EV.KILL, kill({}));
+  h.emit(EV.PLAYER_DOWNED, downed({ playerId: 5, name: 'Brandt' }));
+  h.frames(1);
+  assert.deepEqual(live().map(mine), [true, false, false], 'it keeps its line as the rows shift; another\'s kill and your drop have none');
+  assert.equal(draws(), 1, 'and it is not drawn again');
+  // A finish is a kill.
+  h.emit(EV.KILL, kill({ killerId: 1, killerName: 'Vasquez', killerRelation: 'self', victimId: 5, victimName: 'Brandt', victimRelation: 'hostile', finished: true }));
+  h.frames(1);
+  assert.equal(mine(live().at(-1)), true);
+  assert.equal(draws(), 2);
+  // The rows are a ring of reused items: a drop line written into your old kill's item is still none.
+  h.emit(EV.KILL, kill({}));
+  h.emit(EV.KILL, kill({}));
+  h.emit(EV.PLAYER_DOWNED, downed({ playerId: 6, name: 'Okafor' }));
+  h.frames(1);
+  assert.equal(live().length, 6);
+  assert.equal(mine(live().at(-1)), false, 'a drop is never your kill');
+  const css = hudCss('hud.css');
+  assert.match(css, /\.hud-feed__line\s*\{[^}]*height:\s*var\(--hud-hair\)[^}]*background:\s*var\(--hud-accent\)[^}]*transform:\s*scaleX\(0\)/, 'a hairline in the accent, undrawn at rest');
+  assert.match(css, /\.hud-feed__box\.is-mine \.hud-feed__line\s*\{\s*transform:\s*scaleX\(1\)/, 'standing on your row');
+  h.ok();
+});
+
+test('polish 3: on the knees the no-ammo cap says "No ammo" alone: no swap is possible', opts, () => {
+  const h = harness();
+  Object.assign(h.game.state, { slot: 1, downed: true });
+  h.game.state.ammo[1] = 0;
+  h.game.state.reserve[1] = 0;
+  h.frames(1);
+  assert.ok(h.has('hud-hint--empty', 'is-active'));
+  assert.ok(h.has('hud-hint--empty', 'is-downed'), 'downed: no swap key, no "Swap weapon"');
+  h.game.state.downed = false;
+  h.frames(1);
+  assert.equal(h.has('hud-hint--empty', 'is-downed'), false, 'standing: the swap hint is back');
+  const css = hudCss('hudCombat.css') + hudCss('hudVitals.css') + hudCss('hud.css');
+  assert.match(css, /\.hud-hint--empty\.is-downed \.hud-key,\s*\.hud-hint--empty\.is-downed \.hud-hint__sub\s*\{\s*display:\s*none/);
+  h.ok();
+});
+
+test('polish 3: one word for the score: the header and the scoreboard say "First to N kills" (Kill Confirmed confirms, Gun Game the knife)', opts, () => {
+  const h = harness();
+  assert.equal(h.text('hud-score__limit'), 'First to 50 kills');
+  h.emit(EV.INPUT_ACTION, { action: 'scoreboard', down: true });
+  h.frames(1);
+  assert.equal(h.text('hud-board__limit'), 'First to 50 kills');
+  h.emit(EV.INPUT_ACTION, { action: 'scoreboard', down: false });
+  h.game.match = { ...h.game.match, matchId: 8, mode: 'killconfirmed', scoreLimit: 30 };
+  h.frames(1);
+  assert.equal(h.text('hud-score__limit'), 'First to 30 confirms');
+  h.ok();
+});
+
+test('polish 3: with mute unbound (the default) the Sound off line points to Settings; a key the player bound is named', opts, () => {
+  const h = harness();
+  const line = () => (h.has('hud-status', 'is-on') ? `${h.text('hud-status__title')}|${h.text('hud-status__sub')}` : '');
+  h.ctx.settings.set('muted', true);
+  h.frames(1);
+  assert.equal(line(), 'Sound off|Turn it on in Settings', 'no bindings to ask: the default, unbound');
+  h.ctx.input.keyFor = (action) => (action === 'mute' ? '' : 'X');
+  h.ctx.settings.set('muted', false);
+  h.ctx.settings.set('muted', true);
+  h.frames(1);
+  assert.equal(line(), 'Sound off|Turn it on in Settings', 'unbound');
+  h.ctx.input.keyFor = (action) => (action === 'mute' ? 'N' : 'X');
+  h.ctx.settings.set('muted', false);
+  h.ctx.settings.set('muted', true);
+  h.frames(1);
+  assert.equal(line(), 'Sound off|N to turn it on', 'the player\'s own key');
+  h.ok();
 });

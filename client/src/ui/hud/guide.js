@@ -218,7 +218,8 @@ export function createGuidePrompt(hud) {
         return;
       }
       if (out.id !== shownId || S.device !== shownDevice || keysDirty) paint(out.id, S.device);
-      setDone(out.state === 'done');
+      // A prompt turning done says so with the UI tick (polish 3).
+      if (setDone(out.state === 'done') && out.state === 'done') hud.emit(EV.UI_SOUND, { id: 'tick' });
       setOn(true);
     },
     hidden() {

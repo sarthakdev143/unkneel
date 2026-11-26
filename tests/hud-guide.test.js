@@ -381,6 +381,25 @@ test('widget: a steady prompt writes nothing; moving puts it away (done beat, th
   assert.equal(h.words(), 'Mouse Look around', 'then the next one');
 });
 
+test('widget (polish 3): a prompt flipping to done plays the UI tick, once; a steady or a fresh prompt is silent', opts, () => {
+  const h = hudHarness();
+  const ticks = [];
+  h.events.on(EV.UI_SOUND, (p) => ticks.push(p.id));
+  h.game.phase = PHASE.LIVE;
+  h.seconds(3);
+  assert.equal(h.on(), true);
+  assert.deepEqual(ticks, [], 'a prompt showing says nothing');
+  h.game.state.vx = 3;
+  h.seconds(0.7);
+  assert.equal(h.done(), true);
+  assert.deepEqual(ticks, ['tick'], 'done: one tick');
+  h.game.state.vx = 0;
+  h.seconds(4);
+  assert.equal(h.on(), true, 'the next prompt');
+  assert.deepEqual(ticks, ['tick'], 'its showing is silent; the done beat ticked once');
+  assert.deepEqual(h.errors, []);
+});
+
 test('widget: one at a time, never a wall: with nothing done, a minute shows one line at any moment', opts, () => {
   const h = hudHarness();
   h.game.phase = PHASE.LIVE;

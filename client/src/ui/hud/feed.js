@@ -2,10 +2,11 @@
 // victim. Names are coloured by their relationship to the local player; your own
 // name is set off in full ink (hud.css .hud-feed__name.is-self). Joins and departures appear in
 // the same list as quiet notes. A row may carry words in place of the weapon (`verb`, its look
-// `kind`): RISE's lines, written by its own module (rise.js) through push() and decorate.
+// `kind`): RISE's lines, written by its own module (rise.js) through push() and decorate. Your own kill
+// (`mine`) carries a brass hairline under its row, drawn in with scaleX as the row comes in, once.
 
 import { EV } from '../../../../shared/events.js';
-import { h, textCell, flag, variant } from './util.js';
+import { h, textCell, flag, variant, pulse } from './util.js';
 import { createGlyph, setGlyph, GLYPHS } from './glyphs.js';
 import { createList } from './list.js';
 
@@ -24,7 +25,7 @@ export function createFeed(hud) {
     life: LIFE_MS,
     insert: 'end',
     rowVar: 'var(--hud-feed-row)',
-    createItem: () => ({ note: '', killer: '', victim: '', cause: 'world', headshot: false, killerTone: '', victimTone: '', verb: '', kind: '' }),
+    createItem: () => ({ note: '', killer: '', victim: '', cause: 'world', headshot: false, killerTone: '', victimTone: '', verb: '', kind: '', mine: false, drawn: true }),
     createCells(row) {
       const box = h('div', 'hud-feed__box', row);
       const killer = h('span', 'hud-feed__name', box);
@@ -34,7 +35,10 @@ export function createFeed(hud) {
       box.append(head);
       const verb = h('span', 'hud-feed__verb', box);
       const victim = h('span', 'hud-feed__name', box);
+      const line = h('i', 'hud-feed__line', box);
       return {
+        draw: pulse(line, [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: 320 }),
+        setMine: flag(box, 'is-mine'),
         glyph,
         setVerb: textCell(verb),
         setKind: variant(box),
@@ -61,6 +65,10 @@ export function createFeed(hud) {
       c.setKind(note ? '' : item.kind);
       c.setHead(!note && !item.verb && item.headshot);
       setGlyph(c.glyph, item.cause);
+      c.setMine(item.mine);
+      // Drawn in once, as the row comes in: a shift moves it to another row already drawn.
+      if (item.mine && !item.drawn) c.draw.play();
+      item.drawn = true;
     },
   });
 
@@ -79,6 +87,8 @@ export function createFeed(hud) {
     item.victimTone = TONE[p.victimRelation] || '';
     item.verb = '';
     item.kind = '';
+    item.mine = p.killerRelation === 'self' && !solo;
+    item.drawn = false;
     if (api.decorate) api.decorate(item, p);
   };
   let noteText = '';
@@ -89,6 +99,7 @@ export function createFeed(hud) {
     item.cause = 'world';
     item.headshot = false;
     item.verb = '';
+    item.mine = false;
   };
   function note(text) {
     noteText = text;

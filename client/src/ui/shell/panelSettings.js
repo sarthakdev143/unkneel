@@ -29,7 +29,7 @@ import {
 import { createCrosshairPreview } from './crosshairPreview.js';
 import { applyCrosshairCode, copyCrosshairCode } from './crosshairCode.js';
 import { weaponGlyph } from './glyphs.js';
-import { formatClock } from './model.js';
+import { formatClock, matchGoal } from './model.js';
 import { createPresetState } from './presetState.js';
 
 const RESET_ARM_MS = 5000;
@@ -822,12 +822,12 @@ export function createSettingsPanel(ctx, shell) {
       setText(hudB, String(s[1]));
       const left = ctx.game.getPhaseTimeLeft?.() || 0;
       setText(hudClock, left > 0 ? formatClock(left) : '');
-      setText(hudLimit, match.scoreLimit ? `First to ${match.scoreLimit}` : '');
+      setText(hudLimit, match.scoreLimit ? matchGoal(match.mode, match.scoreLimit) : '');
     } else if (!match) {
       setText(hudA, '34');
       setText(hudB, '29');
       setText(hudClock, '4:12');
-      setText(hudLimit, 'First to 50');
+      setText(hudLimit, 'First to 50 kills');
     }
     // The gun: in a match the one in the hands with its live ammo and kit (getLocalState), else the
     // loadout's primary, full.

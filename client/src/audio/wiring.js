@@ -58,6 +58,12 @@ export const KNIFE_KILL_DELAY = 0.06;
  */
 export const KNIFE_FLESH_GAIN = 2.5;
 export const KNIFE_KILL_GAIN = 4;
+/**
+ * Crouch and lean foley (polish 3): the local player's stance changing is heard as `gear`, flat, this
+ * quiet (never over the footsteps), at most once per STANCE_FOLEY_GAP seconds.
+ */
+export const STANCE_FOLEY_GAIN = 0.3;
+export const STANCE_FOLEY_GAP = 0.12;
 
 /**
  * @param {{
@@ -150,6 +156,11 @@ export function createWiring(deps) {
   let localStepCount = 0;
   let insertAt = 0; // seconds into the local reload at which the ammo went in
   let wasShellEnd = false;
+  // The stance last seen (crouched, the lean's side), and whether a living, standing player was seen.
+  let wasCrouched = false;
+  let wasSide = 0;
+  let wasLive = false;
+  let stanceAt = -10;
 
   const localView = () => ctx.game?.getLocalView?.() || null;
 
@@ -488,7 +499,7 @@ export function createWiring(deps) {
   // RISE (6.4): its sounds are rise.js's, a chunk loaded with the first Rise match.
   let rise = null;
   on(EV.MATCH_INCOMING, (p) => {
-    if (p?.match?.mode === 'rise') rise ||= import('./rise.js').then((m) => m.wireRise({ on, player, vitals, bodyFall: sounds.bodyFall, sting: sting('rise') }), (err) => ctx.debug?.reportError('audio.rise', err));
+    if (p?.match?.mode === 'rise') rise ||= import('./rise.js').then((m) => m.wireRise({ on, player, vitals, bodyFall: sounds.bodyFall, sting: sting('rise'), confirm: sounds.confirm }), (err) => ctx.debug?.reportError('audio.rise', err));
   });
   on(EV.LOCAL_DIED, () => {
     chain = 0;
@@ -561,9 +572,26 @@ export function createWiring(deps) {
   });
 
   return {
-    /** Per-frame polling for the one thing no event announces: the pump that ends an empty shell reload. */
+    /**
+     * Per-frame polling for what no event announces: the pump that ends an empty shell reload, and the
+     * stance foley (crouched, the lean leaving or reaching the centre) of a living player on its feet
+     * (the slide has its own sound, the kneel is RISE's, a spawn's or a death's change is none).
+     */
     update() {
       const st = ctx.game?.getLocalState?.();
+      const live = !!st && st.alive && !st.sliding && !st.downed;
+      if (live) {
+        const crouched = !!st.crouched;
+        const side = st.lean > 0 ? 1 : st.lean < 0 ? -1 : 0;
+        const t = deps.now();
+        if (wasLive && (crouched !== wasCrouched || side !== wasSide) && t - stanceAt >= STANCE_FOLEY_GAP) {
+          stanceAt = t;
+          player.flat(gear, STANCE_FOLEY_GAIN, crouched !== wasCrouched ? 0.9 : 1.1);
+        }
+        wasCrouched = crouched;
+        wasSide = side;
+      }
+      wasLive = live;
       const shellEnd = !!st && st.reloadPhase === RELOAD.SHELL_END && !!st.reloadEmpty;
       if (shellEnd && !wasShellEnd) {
         const def = heldGunDef(st);

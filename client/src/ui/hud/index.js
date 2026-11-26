@@ -16,7 +16,7 @@ import { WEAPONS, MELEE } from '../../../../shared/weapons.js';
 import { heldGunDef } from '../../../../shared/playerState.js';
 import { hudSizeScale, hudScaleFor } from '../../../../shared/hudSize.js';
 import { aimFeel, scopeAlpha } from '../../../../shared/aimFeel.js';
-import { h, flag, opacityCell } from './util.js';
+import { h, flag, opacityCell, pulse } from './util.js';
 import { createScope } from './scope.js';
 import { createDamage } from './damage.js';
 import { createCrosshair } from './crosshair.js';
@@ -70,6 +70,9 @@ export function createHud() {
   let flashLevel = 0;
   /** This match has been paused, or a held lock lost: the lock prompt says resume, not play (A3). */
   let engaged = false;
+  /** A LOCAL_DIED since the last spawn: the next LOCAL_SPAWNED is a respawn, and the veil lifts on it. */
+  let died = false;
+  let veilIn = null;
   const offs = [];
   /** @type {Array<{name: string, widget: any, failedAt: number}>} */
   const widgets = [];
@@ -259,6 +262,8 @@ export function createHud() {
       hud.ctx = ctx;
       root = h('div', 'hud-root is-hidden');
       hud.root = root;
+      // The respawn veil (polish 3): black over the world, under every widget, lifting in 160 ms.
+      veilIn = pulse(h('div', 'hud-veil', root), [{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: 'linear' });
       hud.fade = h('div', 'hud-fade', root);
       // The corner shading the clusters stand on (hud.css): static, under everything else.
       for (const corner of ['tl', 'tr', 'bl', 'br']) h('div', `hud-scrim hud-scrim--${corner}`, hud.fade);
@@ -308,9 +313,14 @@ export function createHud() {
         flashFrom = hud.now();
         flashUntil = flashFrom + Math.max(0.2, p.duration || 0) * 1000;
       });
+      hud.on(EV.LOCAL_DIED, () => {
+        died = true;
+      });
       hud.on(EV.LOCAL_SPAWNED, () => {
         flashUntil = 0;
         setFade(1);
+        if (died) veilIn.play();
+        died = false;
       });
       hud.on(EV.QUALITY_CHANGED, (p) => {
         // Backdrop blur re-samples the 3D frame every frame: the low preset does without it.
@@ -357,6 +367,7 @@ export function createHud() {
     onMatchStart(match) {
       if (match && match.mode === 'rise') loadRise();
       engaged = false;
+      died = false;
       setBehind(false);
       resetAll();
       sizeDirty = true;

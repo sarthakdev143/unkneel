@@ -10,7 +10,7 @@ import { IMPACT_CLASSES, SURFACES, SURFACE_IDS } from '../shared/materials.js';
 import { createShotEvent } from '../shared/simEvents.js';
 import { createBank } from '../client/src/audio/bank.js';
 import { createPlayer, GROUP } from '../client/src/audio/player.js';
-import { createWiring, KILL_STEPS, CONFIRM_DELAY, HEAD_KILL_DELAY, OUTCOME_STING_DELAY, KNIFE_FLESH_GAIN, KNIFE_KILL_GAIN } from '../client/src/audio/wiring.js';
+import { createWiring, KILL_STEPS, CONFIRM_DELAY, HEAD_KILL_DELAY, OUTCOME_STING_DELAY, KNIFE_FLESH_GAIN, KNIFE_KILL_GAIN, STANCE_FOLEY_GAIN, STANCE_FOLEY_GAP } from '../client/src/audio/wiring.js';
 import { createVitals, DOWNED_BEAT } from '../client/src/audio/vitals.js';
 import { createAudio } from '../client/src/audio/index.js';
 import { HEAVY_STIFF } from '../shared/gunFeel.js';
@@ -1056,6 +1056,81 @@ test('RISE: a Rise match loads its sounds; a drop thuds, the local rise plays th
   const n = w.graph.started.length;
   w.events.emit(EV.PLAYER_ROSE, { playerId: 4, local: false, byId: 1, hp: 50, name: 'Rook', relation: 'hostile' });
   assert.equal(w.graph.started.length, n, 'another player\'s rise has no stinger');
+});
+
+test('RISE (polish 3): a drop the local player made standing plays the kill\'s tone a fourth lower at 0.7, after the hit; from the knees, another\'s or a self-drop do not', async () => {
+  const { DROP_CONFIRM_GAIN, DROP_CONFIRM_RATE } = await import('../client/src/audio/rise.js');
+  assert.equal(DROP_CONFIRM_GAIN, 0.7);
+  assert.ok(Math.abs(DROP_CONFIRM_RATE - Math.pow(2, -5 / 12)) < 1e-12, 'a fourth lower');
+  const w = wire();
+  const t0 = w.graph.ac.currentTime;
+  w.events.emit(EV.MATCH_INCOMING, { match: { mode: 'rise' } });
+  const drop = (over = {}) => w.events.emit(EV.PLAYER_DOWNED, { playerId: 4, local: false, byId: 1, cause: 'kr7', until: 0, ms: 6000, name: 'Rook', byName: 'Vik', relation: 'hostile', byRelation: 'self', fromKnees: false, x: 3, y: 0, z: -4, ...over });
+  const confirms = () => w.graph.started.filter((s) => idOf(w.bank, s) === 'hit:confirm');
+  for (let i = 0; i < 50 && confirms().length === 0; i++) {
+    await new Promise((r) => setTimeout(r, 10));
+    drop();
+  }
+  assert.equal(confirms().length, 1, 'the chunk is in: the drop is confirmed, once');
+  const c = confirms()[0];
+  assert.ok(Math.abs(c.rate - DROP_CONFIRM_RATE) < 1e-9, `rate ${c.rate}`);
+  assert.ok(Math.abs(c.when - t0 - CONFIRM_DELAY) < 1e-9, 'after the hit\'s own sound, as a kill\'s tone');
+  // The kill's tone at full gain, for the level.
+  w.events.emit(EV.HIT_DEALT, { victimId: 2, damage: 30, zone: 1, headshot: false, fatal: true, x: 0, y: 0, z: 0 });
+  const full = confirms().at(-1);
+  assert.ok(Math.abs(c.gain / full.gain - DROP_CONFIRM_GAIN) < 1e-9, `gain ${c.gain} of ${full.gain}`);
+  const n = confirms().length;
+  drop({ fromKnees: true });
+  drop({ byId: 5, byName: 'Ash', byRelation: 'hostile' });
+  drop({ playerId: 1, local: true, byId: 1, relation: 'self' });
+  assert.equal(confirms().length, n, 'from the knees (the rise has it), another\'s drop, your own grenade: no confirm');
+});
+
+test('wiring (polish 3): crouch and lean are heard, quietly: gear at 0.3 on a stance change of the living, standing player, at most one per 0.12 s', () => {
+  const w = wire();
+  Object.assign(w.local, { alive: true, crouched: false, lean: 0, sliding: false, downed: false });
+  const gear = () => w.graph.started.filter((s) => idOf(w.bank, s) === 'gear');
+  w.wiring.update();
+  assert.equal(gear().length, 0, 'the first look is no change');
+  w.player.flat(w.bank.get('gear'));
+  const ref = w.graph.started.at(-1).gain;
+  const base = gear().length;
+  w.tick(0.5);
+  w.local.crouched = true;
+  w.wiring.update();
+  assert.equal(gear().length, base + 1, 'crouch');
+  assert.ok(Math.abs(gear().at(-1).gain / ref - STANCE_FOLEY_GAIN) < 1e-9 && STANCE_FOLEY_GAIN === 0.3, 'at 0.3: never over the footsteps');
+  assert.equal(gear().at(-1).rate, 0.9);
+  assert.equal(gear().at(-1).spatial, false, 'the local player\'s own, flat');
+  w.tick(0.05);
+  w.local.crouched = false;
+  w.wiring.update();
+  assert.equal(gear().length, base + 1, 'within the gap: one sound');
+  w.tick(STANCE_FOLEY_GAP);
+  w.local.lean = 0.2;
+  w.wiring.update();
+  assert.equal(gear().length, base + 2, 'a lean leaving the centre');
+  assert.equal(gear().at(-1).rate, 1.1);
+  w.tick(0.5);
+  w.local.lean = 1;
+  w.wiring.update();
+  assert.equal(gear().length, base + 2, 'the lean growing is the same side');
+  w.tick(0.5);
+  w.local.lean = 0;
+  w.wiring.update();
+  assert.equal(gear().length, base + 3, 'and back at the centre');
+  // Never for the slide (its own sound), the kneel (RISE), the dead, or a spawn's reset.
+  for (const [k, v] of [['sliding', true], ['downed', true], ['alive', false]]) {
+    w.tick(0.5);
+    w.local[k] = v;
+    w.local.crouched = !w.local.crouched;
+    w.wiring.update();
+    assert.equal(gear().length, base + 3, `${k}: no foley`);
+    w.tick(0.5);
+    w.local[k] = !v;
+    w.wiring.update();
+    assert.equal(gear().length, base + 3, `${k} over: what it left is no change`);
+  }
 });
 
 test('RISE vitals: on the knees a soft, steady heartbeat and a muffle, whatever the down health', () => {

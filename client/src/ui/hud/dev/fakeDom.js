@@ -174,6 +174,26 @@ export function createFakeDom() {
         node.fire('blur');
       },
       getContext: () => (node._ctx = node._ctx || context2d()),
+      /**
+       * A Web Animation stand-in (util.js pulse): `node._plays` counts its starts (and `writes.anim`),
+       * `node._anims` keeps each with its keyframes and options; getAnimations() lists the running ones.
+       */
+      animate(frames, options) {
+        const anim = {
+          frames, options, playState: 'idle',
+          play() {
+            anim.playState = 'running';
+            node._plays = (node._plays || 0) + 1;
+            writes.anim++;
+          },
+          cancel() {
+            anim.playState = 'idle';
+          },
+        };
+        (node._anims = node._anims || []).push(anim);
+        return anim;
+      },
+      getAnimations: () => (node._anims || []).filter((a) => a.playState === 'running'),
       /** `.a > b`, `.a`, `b` and descendant chains of those: enough for the HUD. */
       querySelectorAll(selector) {
         const parts = selector.split('>').map((s) => s.trim());

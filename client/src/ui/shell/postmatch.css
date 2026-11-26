@@ -30,11 +30,17 @@
 }
 
 /* --------------------------------------------------------------- plate -- */
+/* The Debrief arrives: its dark ground and plate fade in over the match's frozen last frame (polish 3),
+   never a hard cut to near-black. */
 .sh-post__plate {
   position: absolute;
   inset: 0;
   overflow: hidden;
   background: #0b0c0d;
+  transition: opacity 250ms var(--bl-ease);
+}
+.sh-post.is-entering .sh-post__plate {
+  opacity: 0;
 }
 .sh-post__plateimg {
   position: absolute;
@@ -553,5 +559,8 @@
   .sh-post__menu,
   .sh-post__breakdown {
     animation: none;
+  }
+  .sh-post__plate {
+    transition-duration: 0s;
   }
 }

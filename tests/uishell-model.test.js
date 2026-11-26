@@ -88,15 +88,16 @@ test('openSlots: free places split evenly between the groups, one count per grou
   assert.equal(openSlots(12, 2, 6, 0), 0, 'a full room');
 });
 
-test('matchTerms: the lobby line under the mode reads MAP · FIRST TO N · M MIN', () => {
-  assert.equal(matchTerms('Drydock', 'tdm', 50, 10), 'Drydock · First to 50 · 10 min');
-  assert.equal(matchTerms('Sandhaven', 'ffa', 25, 15), 'Sandhaven · First to 25 · 15 min');
+test('matchTerms: the lobby line under the mode reads MAP · FIRST TO N KILLS · M MIN', () => {
+  // One word for the score everywhere (polish 3): kills.
+  assert.equal(matchTerms('Drydock', 'tdm', 50, 10), 'Drydock · First to 50 kills · 10 min');
+  assert.equal(matchTerms('Sandhaven', 'ffa', 25, 15), 'Sandhaven · First to 25 kills · 15 min');
   // Gun Game's limit does not end the match: no "first to 9".
   const gun = matchTerms('Drydock', 'gungame', 9, 10);
   assert.doesNotMatch(gun, /First to/);
   assert.match(gun, /knife/i);
   assert.match(gun, /^Drydock · .* · 10 min$/);
-  assert.equal(matchTerms('', 'tdm', 50, 10), 'First to 50 · 10 min', 'no map name yet: the line starts at the rules');
+  assert.equal(matchTerms('', 'tdm', 50, 10), 'First to 50 kills · 10 min', 'no map name yet: the line starts at the rules');
   // Kill Confirmed counts confirms, not kills.
   assert.equal(matchTerms('Drydock', 'killconfirmed', 50, 10), 'Drydock · First to 50 confirms · 10 min');
 });
@@ -262,7 +263,8 @@ test('outcomeOf derives the local outcome from a MatchResult', () => {
 });
 
 test('reasonLabel and winnerLine', () => {
-  assert.equal(reasonLabel('score'), 'Score limit reached');
+  assert.equal(reasonLabel('score'), 'Kill limit reached', 'the score is kills (polish 3)');
+  assert.equal(reasonLabel('score', 'killconfirmed'), 'Score limit reached');
   assert.equal(reasonLabel('time'), 'Time expired');
   assert.equal(reasonLabel('forfeit'), 'Opposition withdrew');
   assert.equal(reasonLabel('anything'), 'Match complete');

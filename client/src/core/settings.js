@@ -24,8 +24,10 @@ const SAVE_DELAY_MS = 250;
  * Version 3 moved the default scope surround from 0.55 to SCOPE_SURROUND.def (0.8) the same way.
  * Version 4 made Steady the default aim feel and sets it once on every older record: F8 (a dev aid,
  * gone with it) saved whichever feel was flipped last, so a stored Classic proves no choice.
+ * Version 5 unbound mute by default (M is the map in many shooters): a stored mute list that is exactly
+ * the old default ['KeyM'] was never chosen, so it becomes []; any other list is the player's own.
  */
-export const SETTINGS_VERSION = 4;
+export const SETTINGS_VERSION = 5;
 export const DEFAULT_FOV = 103;
 const OLD_DEFAULT_FOV = 90;
 const OLD_DEFAULT_SCOPE_SURROUND = 0.55;
@@ -135,6 +137,7 @@ export function createSettings({ storage = null, events = null, params = null, r
   if (storedVersion < 2 && values.fov === OLD_DEFAULT_FOV) values.fov = DEFAULT_FOV;
   if (storedVersion < 3 && values.scopeSurround === OLD_DEFAULT_SCOPE_SURROUND) values.scopeSurround = SCOPE_SURROUND.def;
   if (storedVersion < 4) values.aimFeel = AIM_FEEL_DEFAULT;
+  if (storedVersion < 5 && values.bindings.mute.join() === 'KeyM') values.bindings.mute = [];
   // An older record is written back at once with its version, so each migration runs once.
   const upgraded = !!stored && typeof stored === 'object' && storedVersion < SETTINGS_VERSION;
 

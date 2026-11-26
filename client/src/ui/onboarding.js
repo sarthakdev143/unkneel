@@ -134,6 +134,14 @@ export function firstDebrief(progress, kills) {
   if (kills < ROUGH_KILLS && read(TRAINING_KEY) === null) write(TRAINING_KEY, kills > 0 ? 'due' : 'shown');
   return true;
 }
+/**
+ * What the first Debrief counts as hits landed: the kills, and in Rise the drops too (polish 3: a
+ * newcomer who dropped enemies but finished none is not sent to Training).
+ * @param {{kills: number, drops?: number}|null|undefined} row the player's ResultRow @param {string} mode
+ */
+export function landedHits(row, mode) {
+  return row ? row.kills + (mode === 'rise' ? row.drops || 0 : 0) : 0;
+}
 /** The first Debrief's one line for this many kills: READY_LINE once the player scored, WARMUP_LINE before. */
 export function readyLine(kills) {
   return kills > 0 ? READY_LINE : WARMUP_LINE;

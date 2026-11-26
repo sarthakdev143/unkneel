@@ -12,15 +12,14 @@ import { PHASE, TEAM, TEAM_NAMES, isTeamMode } from '../../../../shared/constant
 import { getMapMeta } from '../../../../shared/maps/index.js';
 import { h, setText, setClass } from './dom.js';
 import { createKeyArt } from './keyart.js';
-import { modeName, formatClock, titleFit, nextTipIndex } from './model.js';
+import { modeName, formatClock, titleFit, nextTipIndex, matchGoal } from './model.js';
 import { TIPS, RISE_TIP } from './copy.js';
 import { countMatch, TIP_MATCHES, RISE_TIP_MATCHES } from '../matchCount.js';
 
 /** The one rules line: the mode and what wins it. */
 export function loadingRules(match) {
   if (!match) return '';
-  const goal = match.mode === 'gungame' ? 'First kill with the knife' : match.mode === 'killconfirmed' ? `First to ${match.scoreLimit} confirms` : `First to ${match.scoreLimit}`;
-  return `${modeName(match.mode)} · ${goal}`;
+  return `${modeName(match.mode)} · ${matchGoal(match.mode, match.scoreLimit)}`;
 }
 
 /** "MATCH IN PROGRESS · CROWN 12 — 9 RISEN · 6:41 LEFT", or '' for a match that has not started. */

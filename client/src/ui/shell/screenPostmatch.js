@@ -32,7 +32,7 @@ import { uiIcon } from './phosphor.js';
 import { outcomeOf, formatXp, nextUnlock, unlockLine, debriefScore, OUTCOME_PLATES } from './model.js';
 import { DEBRIEF, debriefSample, rewardsState, createAgainButton, createPlayAgainSender, againWords, factorNote, createSkipGate } from './rewardTimeline.js';
 import { mountGoogleButton } from './googleButton.js';
-import { firstDebrief, readyLine, READY_LINE } from '../onboarding.js';
+import { firstDebrief, readyLine, landedHits, READY_LINE } from '../onboarding.js';
 import { createUpdateLine } from './updateLine.js';
 
 const BANNER = { victory: 'Victory', defeat: 'Defeat', draw: 'Draw' };
@@ -251,7 +251,8 @@ export function createPostmatchScreen(ctx, shell) {
     } else {
       setText(scoreLine, debriefScore(r, me).text);
     }
-    myKills = mine ? mine.kills : 0;
+    // The first Debrief's advice: in Rise a drop counts as a hit landed (polish 3).
+    myKills = landedHits(mine, r.mode);
     if (mine) {
       setText(kills.value, String(mine.kills));
       setText(deaths.value, String(mine.deaths));
@@ -372,6 +373,8 @@ export function createPostmatchScreen(ctx, shell) {
     setText(againSub, line);
     show(againSub, !!line);
     again.disabled = button.state === 'sent';
+    // On its way, as Home's PLAY: in its colour, never the waiting grey (brand.css).
+    setClass(again, 'is-busy', again.disabled);
     setText(leaveLabel, role === 'private' ? 'Leave room' : 'Main menu');
   }
 

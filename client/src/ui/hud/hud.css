@@ -5,7 +5,7 @@
 
    The look is the clean HUD the owner approved on 2026-11-20: small and edge-hugging, no panels
    and no key-cap boxes. Text and 1 px lines in one off-white at a few strengths, one muted brass
-   accent (warnings only), muted team blue and red, and a soft shading in the corners where the HUD
+   accent (warnings, and the line under your own kill), muted team blue and red, and a soft shading in the corners where the HUD
    lives so it reads on a cream wall and in a dark shed alike.
 
    Scale: every size is a value at 1366 x 768 times --hud-px. --hud-px is the canvas scale index.js
@@ -661,6 +661,7 @@
   opacity: 0;
 }
 .hud-feed__box {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: calc(var(--hud-px) * 8);
@@ -729,6 +730,32 @@
 .hud-feed__verb {
   display: none;
 }
+/* Your own kill (feed.js, `mine`): a 1 px brass hairline under the row, drawn in from the right with
+   scaleX as the row comes in (a WAAPI pulse), standing after it. */
+.hud-feed__line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--hud-px) * -2);
+  height: var(--hud-hair);
+  background: var(--hud-accent);
+  transform: scaleX(0);
+  transform-origin: 100% 50%;
+  pointer-events: none;
+}
+.hud-feed__box.is-mine .hud-feed__line {
+  transform: scaleX(1);
+}
+
+/* The respawn veil (index.js): black over the world, under every widget, lifted in 160 ms (opacity)
+   on a respawn after a death. Clear at rest. */
+.hud-veil {
+  position: absolute;
+  inset: 0;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+}
 
 @media (prefers-reduced-motion: reduce) {
   .hud-root,
@@ -736,5 +763,8 @@
     transition-duration: 1ms !important;
     animation-duration: 1ms !important;
     animation-iteration-count: 1 !important;
+  }
+  .hud-veil {
+    display: none;
   }
 }

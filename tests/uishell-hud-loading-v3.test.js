@@ -61,7 +61,7 @@ test('loading v4: the map big, one rules line, "YOU ARE CROWN" in its colour, a 
     const on = (sel) => !q(sel).classList.contains('is-hidden');
     screen.show();
     assert.equal(textOf(q('.sh-loading__map')), 'Drydock');
-    assert.equal(textOf(q('.sh-loading__rules')), 'Team Deathmatch · First to 50');
+    assert.equal(textOf(q('.sh-loading__rules')), 'Team Deathmatch · First to 50 kills');
     assert.equal(textOf(q('.sh-loading__team')), `You are ${TEAM_NAMES[TEAM.ALPHA]}`);
     assert.equal(q('.sh-loading__team').dataset.team, 'alpha', 'in its team\'s colour');
     assert.equal(on('.sh-loading__live'), false, 'a match that has not started says nothing of it');

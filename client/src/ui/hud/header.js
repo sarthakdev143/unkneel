@@ -127,7 +127,7 @@ export function createHeader(hud) {
         team = S.team;
         scoresDirty = true;
         // The practice range (an offline session) is not a race to a score.
-        setLimit(practice ? 'Practice range' : mode === 'gungame' ? limitLine(S) : mode === 'killconfirmed' ? `First to ${limit} confirms` : `First to ${limit}`);
+        setLimit(practice ? 'Practice range' : mode === 'gungame' ? limitLine(S) : mode === 'killconfirmed' ? `First to ${limit} confirms` : `First to ${limit} kills`);
         setFfa(mode === 'ffa' || mode === 'gungame');
         setGunGame(mode === 'gungame');
         setPractice(practice);

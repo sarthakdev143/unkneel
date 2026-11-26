@@ -45,7 +45,7 @@ const BINDINGS = [
   ['chat_all', 'Chat (all)', 'ui', ['Enter'], ['Enter']],
   ['chat_team', 'Chat (team)', 'ui', ['KeyY'], ['Y']],
   ['loadout', 'Loadout', 'ui', ['KeyL'], ['L'], true, 'while dead or before the match starts'],
-  ['mute', 'Mute sound', 'ui', ['KeyM'], ['M']],
+  ['mute', 'Mute sound', 'ui', [], []],
   ['pause', 'Pause', 'ui', ['Escape'], ['Esc'], false],
 ].map(([action, label, group, codes, keys, rebindable = true, note = '']) => ({ action, label, group, codes, keys, rebindable, note }));
 

@@ -193,7 +193,7 @@ test('report on screen: on the right from the first frame, three tabs, SUMMARY o
     assert.deepEqual(panelShown(q), ['summary'], 'one tab at a time');
     assert.equal(q('.sh-rp__tabs').getAttribute('role'), 'tablist');
     assert.ok([...q('.sh-rp__tabs').children].every((b) => b.getAttribute('role') === 'tab' && b.getAttribute('tabindex') === '-1'), 'tabs, not stops of the Up / Down walk');
-    assert.match(textOf(q('.sh-rp__meta')), /^Score limit reached · Drydock · Team Deathmatch · 8:32$/);
+    assert.match(textOf(q('.sh-rp__meta')), /^Kill limit reached · Drydock · Team Deathmatch · 8:32$/);
     assert.equal(focusName(dom), 'Play again', 'the focus on the main button');
     // A minute later: still there, nothing moved on to anything.
     run(60000, 1000);

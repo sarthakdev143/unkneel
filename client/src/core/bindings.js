@@ -85,7 +85,9 @@ export const DEFAULT_BINDINGS = Object.freeze({
   chat_all: ['Enter'],
   chat_team: ['KeyY'],
   loadout: ['KeyL'],
-  mute: ['KeyM'],
+  // No key (polish 3): M is the map in many shooters, and it had muted the owner's game for days.
+  // Settings > Sound keeps Mute; settings.js version 5 unbinds a stored default M.
+  mute: [],
 });
 
 /** The slot `step` places on from `current`, wrapping round `count` slots. */

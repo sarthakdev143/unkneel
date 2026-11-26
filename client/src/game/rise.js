@@ -39,6 +39,8 @@ export function createRiseGame(g) {
       const bus = g.events;
       if (ev.type === 'down') {
         const local = ev.id === you;
+        // The local player's drop made on its own knees (its `rise` comes right behind): the rise's.
+        const fromKnees = ev.by === you && !local && down !== null;
         if (local) {
           down = { at: ev.time, until: ev.time + ev.ms, byId: ev.by, byName: g.getPlayerName(ev.by) };
           // The sidearm is in the hands: the primary is what comes back up after a rise.
@@ -49,7 +51,7 @@ export function createRiseGame(g) {
         const name = g.getPlayerName(ev.id);
         bus.emit(EV.PLAYER_DOWNED, {
           playerId: ev.id, local, byId: ev.by, cause: CAUSE_IDS[ev.cause] || 'world', until: ev.time + ev.ms, ms: ev.ms,
-          name, byName: g.getPlayerName(ev.by), relation: relation(ev.id), byRelation: relation(ev.by),
+          name, byName: g.getPlayerName(ev.by), relation: relation(ev.id), byRelation: relation(ev.by), fromKnees,
           x: at ? at.x : 0, y: at ? at.y - (local ? 1 : 0) : 0, z: at ? at.z : 0,
         });
         // A drop scores nothing (only eliminations do): the line names it, the total does not move.

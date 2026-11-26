@@ -317,11 +317,16 @@ test('a click on the canvas in a match captures the pointer and is not a shot', 
   assert.equal(h.canvas.requests, 1, 'no capture outside a match');
 });
 
-test('M toggles the muted setting; the dev override replaces the devices', () => {
-  const h = harness();
+test('mute has no key by default (polish 3: M is the map in many shooters); a key bound to it toggles the muted setting; the dev override replaces the devices', () => {
+  const plain = harness();
+  plain.lock();
+  plain.key('KeyM');
+  assert.equal(plain.values.muted, false, 'M does nothing by default');
+  assert.equal(plain.input.keyFor('mute'), '', 'and the HUD names no key for it');
+  const h = harness({ settings: { bindings: { mute: ['KeyM'] } } });
   h.lock();
   h.key('KeyM');
-  assert.equal(h.values.muted, true);
+  assert.equal(h.values.muted, true, 'bound by the player: M mutes');
   h.input.setOverride(() => ({ buttons: BUTTON.FORWARD | BUTTON.FIRE, dx: 7, dy: 0, slot: 1 }));
   h.input.update({});
   assert.equal(h.input.getButtons(), BUTTON.FORWARD | BUTTON.FIRE);

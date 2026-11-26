@@ -225,9 +225,12 @@ export function createStatus(hud) {
     // Muted from an earlier session (the M key, Settings): say so, or a match is silent with nothing to tell why.
     if (hud.ctx.settings?.get?.('muted')) announceSound(true);
   }
-  /** The sound went off or on (the mute key, Settings): one line, with the key that turns it back on. */
+  /**
+   * The sound went off or on (a mute key, Settings): one line, with the key that turns it back on, or
+   * Settings while mute has none (its default since polish 3, and where there are no bindings to ask).
+   */
   function announceSound(off) {
-    const key = boundKey(hud.ctx, 'mute', 'M');
+    const key = boundKey(hud.ctx, 'mute', '');
     announce('sound', off ? 'Sound off' : 'Sound on', off ? (key ? `${key} to turn it on` : 'Turn it on in Settings') : '', '', 1500);
   }
   // A key rebound or removed in Controls (the pause menu works during the pre-round): read it again.

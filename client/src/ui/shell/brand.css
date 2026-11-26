@@ -140,7 +140,7 @@
   text-transform: uppercase;
   cursor: pointer;
   pointer-events: auto;
-  transition: color 160ms var(--sh-ease);
+  transition: color 160ms var(--sh-ease), transform 160ms var(--sh-ease);
 }
 .sh-tile::before {
   content: '';
@@ -182,6 +182,10 @@
 .sh-tile.is-sel:not(:disabled)::after,
 .sh-tile.is-open::after {
   transform: scale(1);
+}
+/* Pressed: a unit lower, as PLAY (polish 3). */
+.sh-tile:active:not(:disabled) {
+  transform: translateY(calc(1 * var(--u)));
 }
 .sh-tile:disabled {
   color: var(--bl-color-text-3);

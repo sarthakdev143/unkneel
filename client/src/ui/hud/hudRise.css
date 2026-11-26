@@ -33,6 +33,24 @@
   stroke-linecap: round;
   filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.8));
 }
+/* The last 3 s of the bleed-out (BLEED_URGENT_MS): the arc blinks once a second. Opacity only; the
+   HUD's reduced-motion rule (hud.css) cuts it to nothing. */
+.hud-rise__ring.is-urgent .hud-rise__arc {
+  animation: hud-rise-bleed 1s ease-in-out infinite;
+}
+@keyframes hud-rise-bleed {
+  50% {
+    opacity: 0.3;
+  }
+}
+/* The drop confirm: the hit marker's arms (hudCombat.css .hud-hit) at the kill marker's length, in
+   white whatever the hit colour setting says; its pulse is the kill's (rise.js). */
+.hud-hit.hud-rise__drop {
+  --len: calc(var(--hud-px0) * 11);
+}
+.hud-rise__drop .hud-hit__arm > i {
+  background: #fff;
+}
 .hud-rise__hint {
   position: absolute;
   left: 50%;

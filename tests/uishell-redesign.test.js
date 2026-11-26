@@ -586,7 +586,7 @@ test('menu keys: one capture-phase walk of the screen as drawn; no text field on
   assert.doesNotMatch(src, /textField\(/, 'Home has no field (the callsign is edited in Profile)');
   assert.match(src, /shell\.sound\('hover'\);\n\s*\}, true\);/, 'in the capture phase');
   assert.match(src, /while \(next && next\.disabled\) next = neighbour\(next, e\.key\);/, 'a disabled control is stepped over, never a dead end');
-  assert.match(src, /onEscape\(\) \{\s*if \(finding\) \{\s*cancelFinding\(\);/, 'Esc (B) cancels a search');
+  assert.match(src, /onEscape\(\) \{\s*if \(finding\) \{\s*shell\.sound\('back'\);\s*cancelFinding\(\);/, 'Esc (B) cancels a search, with the ✕\'s sound (polish 3)');
 });
 
 // Review of phase 1 (2026-11-19): a gamepad was trapped in the code field, Profile was off the

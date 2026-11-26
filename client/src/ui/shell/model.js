@@ -281,9 +281,13 @@ export function matchTerms(mapName, mode, scoreLimit, minutes) {
   return [mapName, matchGoal(mode, scoreLimit), `${minutes} min`].filter(Boolean).join(' · ');
 }
 
-/** How a match of this mode is won: "First to 50", "First to 30 confirms", "First kill with the knife". */
-function matchGoal(mode, scoreLimit) {
-  return mode === 'gungame' ? 'First kill with the knife' : mode === 'killconfirmed' ? `First to ${scoreLimit} confirms` : `First to ${scoreLimit}`;
+/**
+ * How a match of this mode is won: "First to 50 kills" (a finish is a kill: one word for the score
+ * everywhere, polish 3), "First to 30 confirms", "First kill with the knife". The lobby's and the
+ * loading screen's words.
+ */
+export function matchGoal(mode, scoreLimit) {
+  return mode === 'gungame' ? 'First kill with the knife' : mode === 'killconfirmed' ? `First to ${scoreLimit} confirms` : `First to ${scoreLimit} kills`;
 }
 
 /**
@@ -307,9 +311,12 @@ export function ownTeamKey(room, you) {
   return team === TEAM.ALPHA ? 'alpha' : team === TEAM.BRAVO ? 'bravo' : null;
 }
 
-/** Why the match ended, as a short label. @param {'score'|'time'|'forfeit'|string} reason */
-export function reasonLabel(reason) {
-  if (reason === 'score') return 'Score limit reached';
+/**
+ * Why the match ended, as a short label: a kill limit where the score is kills (polish 3).
+ * @param {'score'|'time'|'forfeit'|string} reason @param {string} [mode]
+ */
+export function reasonLabel(reason, mode) {
+  if (reason === 'score') return mode === 'killconfirmed' || mode === 'gungame' ? 'Score limit reached' : 'Kill limit reached';
   if (reason === 'time') return 'Time expired';
   if (reason === 'forfeit') return 'Opposition withdrew';
   return 'Match complete';

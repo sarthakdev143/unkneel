@@ -5,6 +5,10 @@
 //   clockwise (game.getDownInfo(): server ms). It is written only when it has moved a step.
 // - The first time this browser goes down: one line under it, "Down, not out. Get a kill to rise."
 // - A rise: "UNKNEELED" stamps across the screen with the gold Rise mark, then lifts away.
+// - The drop confirm (polish 3): a drop the local player made standing plays a white marker in the
+//   kill marker's shape round the aim point, in place of the plain hit marker its hit started.
+// - The last BLEED_URGENT_MS of a down: the arc blinks once a second (hudRise.css, opacity only).
+// - A death clears all of it, a stamp still playing included.
 // The grey, the vignette and the heartbeat are fx's and audio's (they read LocalView.downed); the
 // drop of the camera is the game's own (localPlayer.js).
 
@@ -25,6 +29,15 @@ const HINT_KEY = 'unkneel.riseHintSeen';
 /** The stamp's word and its timing. */
 export const RISE_STAMP = `${GAME_NAME}ED`;
 const STAMP_MS = 1500;
+/** The bleed-out's last stretch, in server ms: the arc blinks (is-urgent). */
+export const BLEED_URGENT_MS = 3000;
+/** The drop confirm: the kill marker's pulse (crosshair.js killPulse), on a white marker of its shape. */
+const KILL_FRAMES = [
+  { opacity: 1, transform: 'rotate(45deg) scale(0.8)' },
+  { opacity: 1, transform: 'rotate(45deg) scale(1.25)', offset: 0.25 },
+  { opacity: 1, transform: 'rotate(45deg) scale(1.2)', offset: 0.6 },
+  { opacity: 0, transform: 'rotate(45deg) scale(1.6)' },
+];
 /** The Rise mark (client/public/brand/logo-mark.svg, direction A), drawn inline in the gold. */
 const RISE_MARK = 'M32 4L52 24L52 36L32 16L12 36L12 24ZM12 48L28 32L28 44L12 60ZM36 32L52 48L52 60L36 44Z';
 
@@ -68,6 +81,7 @@ function feedLines(hud, feed) {
   hud.on(EV.PLAYER_DOWNED, (p) =>
     feed.push((item) => {
       item.note = '';
+      item.mine = false;
       item.verb = FEED_VERBS.drop;
       item.kind = 'is-drop';
       item.killer = !p.byId || p.byId === p.playerId ? '' : p.byName;
@@ -81,6 +95,7 @@ function feedLines(hud, feed) {
   hud.on(EV.PLAYER_ROSE, (p) =>
     feed.push((item) => {
       item.note = '';
+      item.mine = false;
       item.verb = FEED_VERBS.rise;
       item.kind = 'is-rise';
       item.killer = p.name;
@@ -105,7 +120,15 @@ export function createRise(hud, feed) {
   const CIRC = 2 * Math.PI * RING_R;
   arc.setAttribute('stroke-dasharray', CIRC.toFixed(2));
   const setRingOn = flag(ring, 'is-on');
+  const setUrgent = flag(ring, 'is-urgent');
   let lastStep = -1;
+
+  // ---- the drop confirm -------------------------------------------------------------------------
+  // The crosshair's hit marker (crosshair.js), whose plain pulse the drop's hit started.
+  const hitMark = hud.fade.querySelector('.hud-hit');
+  const drop = h('div', 'hud-hit hud-rise__drop', el);
+  for (const dir of ['r', 'd', 'l', 'u']) h('i', null, h('b', `hud-hit__arm hud-hit__arm--${dir}`, drop));
+  const dropIn = pulse(drop, KILL_FRAMES, { duration: 480, easing: 'linear' });
 
   // ---- the one-time line ------------------------------------------------------------------------
   const hint = h('div', 'hud-rise__hint', el, RISE_HINT);
@@ -132,7 +155,14 @@ export function createRise(hud, feed) {
   let stampUntil = 0;
 
   hud.on(EV.PLAYER_DOWNED, (p) => {
-    if (!p.local) return;
+    if (!p.local) {
+      // Dropped standing by the local player: from the knees the drop is the rise's (its stamp).
+      if (p.byRelation === 'self' && !p.fromKnees) {
+        for (const a of hitMark?.getAnimations?.() || []) a.cancel();
+        dropIn.play();
+      }
+      return;
+    }
     if (!hintShown) {
       hintShown = true;
       markHintSeen();
@@ -152,6 +182,7 @@ export function createRise(hud, feed) {
 
   const clear = () => {
     setRingOn(false);
+    setUrgent(false);
     lastStep = -1;
     hintUntil = 0;
     setHintOn(false);
@@ -159,29 +190,29 @@ export function createRise(hud, feed) {
     setStampOn(false);
     setRising(false);
     stampIn.stop();
+    dropIn.stop();
   };
-  hud.on(EV.LOCAL_DIED, () => {
-    setRingOn(false);
-    lastStep = -1;
-    hintUntil = 0;
-    setHintOn(false);
-  });
+  // A death within the stamp's 1.5 s: never UNKNEELED over it.
+  hud.on(EV.LOCAL_DIED, clear);
 
   return {
     update(S) {
       const info = S.alive && S.game && typeof S.game.getDownInfo === 'function' ? S.game.getDownInfo() : null;
       if (info) {
         const total = Math.max(1, info.until - info.at);
-        const left = Math.max(0, Math.min(1, (info.until - S.game.getServerTime()) / total));
+        const ms = info.until - S.game.getServerTime();
+        const left = Math.max(0, Math.min(1, ms / total));
         const step = Math.round(left * ARC_STEPS);
         if (step !== lastStep) {
           lastStep = step;
           arc.setAttribute('stroke-dashoffset', (CIRC * (1 - step / ARC_STEPS)).toFixed(2));
         }
         setRingOn(true);
+        setUrgent(ms <= BLEED_URGENT_MS);
       } else if (lastStep !== -1) {
         lastStep = -1;
         setRingOn(false);
+        setUrgent(false);
       }
       if (hintUntil !== 0 && (S.now >= hintUntil || !info)) {
         hintUntil = 0;

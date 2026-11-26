@@ -85,6 +85,23 @@ test('the local down: getDownInfo while it lasts, the slots reset at the down an
   assert.deepEqual([rose.playerId, rose.local, rose.hp, rose.name], [1, true, 50, 'Vasquez']);
 });
 
+test('polish 3: a drop says whether the local player made it from its own knees (fromKnees: the rise has it, the drop confirm does not)', async () => {
+  const { g, events, seen } = stubGame();
+  const se = createServerEvents(g);
+  events.emit(EV.MATCH_INCOMING, { match: { mode: 'rise' } });
+  await g.riseLoad;
+  const drops = () => seen.filter(([n]) => n === EV.PLAYER_DOWNED).map(([, p]) => [p.playerId, p.byId, p.fromKnees]);
+  se.handle({ type: 'down', id: 4, by: 1, cause: 0, ms: 4000, time: 5000 }, snap, true);
+  // On the knees: the local player drops 5 from there, and the server's rise of it comes right behind.
+  se.handle({ type: 'down', id: 1, by: 4, cause: 0, ms: 4000, time: 5100 }, snap, true);
+  se.handle({ type: 'down', id: 5, by: 1, cause: 0, ms: 4000, time: 5200 }, snap, true);
+  se.handle({ type: 'rise', id: 1, by: 5, hp: 50 }, snap, true);
+  // Standing again; another's drop; then a standing drop of the local player's.
+  se.handle({ type: 'down', id: 4, by: 5, cause: 0, ms: 4000, time: 5300 }, snap, true);
+  se.handle({ type: 'down', id: 5, by: 1, cause: 0, ms: 4000, time: 5400 }, snap, true);
+  assert.deepEqual(drops(), [[4, 1, false], [1, 4, false], [5, 1, true], [4, 5, false], [5, 1, false]]);
+});
+
 test('the camera drops to the knees over KNEEL_DROP_TIME with a give at its middle, and comes back with the rise', async () => {
   const { g, events } = stubGame();
   createServerEvents(g);
