@@ -1,15 +1,15 @@
-// Gun feel (CONTRACT 7.6 "Gun feel"): Current is exactly what was, Heavy only changes what the local
-// player sees and hears of their own gun. The feel itself, who may read it (no server, sim, wire or
-// camera file), Training's F9 (9.3 "Gun feel key"), and the headline: for the same inputs the bytes
-// sent, the prediction, the server's state and every bullet are bit-identical in the two feels.
+// Gun feel (CONTRACT 7.6 "Gun feel"): Heavy is the only feel (polish 5, 2026-11-26: the owner heard no
+// difference in the A/B, so the switch went); it only changes what the local player sees and hears of
+// their own gun. The feel itself, who may read it (no server, sim, wire or camera file), Training's F9
+// gone, and the headline: for the same inputs the bytes sent, the prediction, the server's state and
+// every bullet are bit-identical with and without Heavy (the old Current branch, still in fx, audio and
+// the view behind isHeavy, which nothing reaches now).
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { GUN_FEELS, GUN_FEEL_DEFAULT, GUN_FEEL_LABELS, HEAVY_STIFF, HEAVY_TRACER_PELLETS, isHeavy, gunFeelLabel, otherGunFeel } from '../shared/gunFeel.js';
-import { createGunFeelKey, GUN_FEEL_KEY } from '../client/src/game/gunFeelKey.js';
-import { DEFAULT_BINDINGS } from '../client/src/core/bindings.js';
+import * as gunFeel from '../shared/gunFeel.js';
 import { tuningFor } from '../client/src/view/tuning.js';
 import { createRecoil } from '../client/src/view/recoil.js';
 import { aimFeel } from '../shared/aimFeel.js';
@@ -23,6 +23,7 @@ import { loadMap } from '../shared/maps/index.js';
 import { createWorld } from '../shared/sim/world.js';
 import { simStatus } from '../shared/simStatus.js';
 
+const { GUN_FEELS, GUN_FEEL_DEFAULT, HEAVY_STIFF, HEAVY_TRACER_PELLETS, isHeavy } = gunFeel;
 const sim = simStatus();
 const needSim = sim.all ? false : `shared/sim placeholder: ${sim.placeholders.join(', ')}`;
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -39,18 +40,13 @@ before(async () => {
 
 // ------------------------------------------------------------------ the feel ---
 
-test('gun feel: Current (the default) and Heavy; anything but "heavy" is Current', () => {
-  assert.deepEqual([...GUN_FEELS], ['current', 'heavy']);
-  assert.equal(GUN_FEEL_DEFAULT, 'current', 'nothing changes for players until the owner picks');
-  assert.deepEqual({ ...GUN_FEEL_LABELS }, { current: 'Current', heavy: 'Heavy' });
+test('gun feel: Heavy is the only feel and the default; no labels or flip are left to show a choice', () => {
+  assert.deepEqual([...GUN_FEELS], ['heavy']);
+  assert.equal(GUN_FEEL_DEFAULT, 'heavy');
   assert.equal(isHeavy('heavy'), true);
+  // isHeavy still tells the old Current branch (fx, audio, the view) from Heavy's; nothing reaches it now.
   for (const v of [undefined, null, '', 'current', 'Heavy', 'HEAVY', 1, true, {}]) assert.equal(isHeavy(v), false, String(v));
-  assert.equal(gunFeelLabel('heavy'), 'Heavy');
-  assert.equal(gunFeelLabel('current'), 'Current');
-  assert.equal(gunFeelLabel('junk'), 'Current');
-  assert.equal(otherGunFeel('current'), 'heavy');
-  assert.equal(otherGunFeel(undefined), 'heavy', 'unset is Current: the key flips it to Heavy');
-  assert.equal(otherGunFeel('heavy'), 'current');
+  for (const name of ['GUN_FEEL_LABELS', 'gunFeelLabel', 'otherGunFeel']) assert.equal(gunFeel[name], undefined, `${name} went with the switch`);
   assert.equal(HEAVY_TRACER_PELLETS, 3, 'the Hammer draws 3 of its 8 pellets');
 });
 
@@ -167,118 +163,50 @@ test('only the client reads the gun feel: no server, shared sim, wire or camera 
     'client/src/audio/wiring.js',
     'client/src/core/settings.js',
     'client/src/fx/events.js',
-    'client/src/game/gunFeelKey.js',
-    'client/src/ui/hud/status.js',
-    'client/src/ui/shell/settingsModel.js',
     'client/src/view/index.js',
-  ], 'the fx, the audio, the gun model, the setting, its row, its status line and Training\'s key: nothing that aims, moves the camera or goes on the wire');
+  ], 'the fx, the audio, the gun model and the setting: nothing that aims, moves the camera or goes on the wire (no Settings row, status line or key any more)');
 });
 
-// --------------------------------------------------------- Training's F9 ---
+// ------------------------------------------------- Training's F9: gone ---
 
-/** A window stand-in: `press(code, extra)` dispatches a keydown to its listeners. */
+/** A window stand-in: `press(code)` dispatches a keydown to its listeners. */
 function fakeWindow() {
   const listeners = new Set();
   return {
     listeners,
     addEventListener: (type, fn) => type === 'keydown' && listeners.add(fn),
     removeEventListener: (type, fn) => type === 'keydown' && listeners.delete(fn),
-    press(code, extra = {}) {
-      const e = { code, repeat: false, defaultPrevented: false, ctrlKey: false, altKey: false, metaKey: false, target: null, preventDefault() { e.defaultPrevented = true; }, ...extra };
+    press(code) {
+      const e = { code, repeat: false, defaultPrevented: false, ctrlKey: false, altKey: false, metaKey: false, target: null, preventDefault() { e.defaultPrevented = true; } };
       for (const fn of [...listeners]) fn(e);
       return e;
     },
   };
 }
 
-test('F9 flips the gun feel through the setting itself, only while playing, never for a held, modified, typed or taken press', () => {
-  assert.equal(GUN_FEEL_KEY, 'F9');
-  const used = Object.values(DEFAULT_BINDINGS).flat();
-  assert.ok(!used.includes(GUN_FEEL_KEY), 'no action is on F9 by default');
-  const events = createEventBus();
-  const values = {};
-  const asked = [];
-  events.on(EV.UI_SET_SETTING, (p) => {
-    asked.push({ ...p });
-    values[p.key] = p.value;
-  });
-  let mode = 'game';
-  const ctx = { events, settings: { get: (k) => values[k] }, input: { getMode: () => mode } };
-  const win = fakeWindow();
-  const key = createGunFeelKey(ctx, win);
-  assert.equal(win.listeners.size, 1, 'one window listener');
-  const e = win.press('F9');
-  assert.deepEqual(asked, [{ key: 'gunFeel', value: 'heavy' }], 'asked of core, as Settings does (unset is Current)');
-  assert.equal(e.defaultPrevented, true, 'the key is taken');
-  win.press('F9');
-  assert.equal(values.gunFeel, 'current', 'and back');
-  const n = asked.length;
-  for (const extra of [{ repeat: true }, { ctrlKey: true }, { altKey: true }, { metaKey: true }, { defaultPrevented: true }, { target: { tagName: 'input' } }, { target: { tagName: 'TEXTAREA' } }, { target: { isContentEditable: true } }]) {
-    const ev = win.press('F9', extra);
-    assert.equal(asked.length, n, JSON.stringify(extra));
-    if (!extra.defaultPrevented) assert.equal(ev.defaultPrevented, false, `${JSON.stringify(extra)}: not taken`);
-  }
-  win.press('F8');
-  win.press('KeyF');
-  assert.equal(asked.length, n, 'other keys do nothing');
-  for (const m of ['ui', 'menu', undefined]) {
-    mode = m;
-    assert.equal(win.press('F9').defaultPrevented, false, `mode ${m}: behind a panel, in chat or out of a match`);
-  }
-  assert.equal(asked.length, n);
-  mode = 'game';
-  key.dispose();
-  assert.equal(win.listeners.size, 0, 'dispose lets go of the key');
-  assert.equal(createGunFeelKey(ctx, null).dispose(), undefined, 'no window (a test, a worker): nothing to listen to');
-});
-
-test('polish 4: F9 says the UI toggle with each flip it makes, and nothing for a press it leaves alone', () => {
-  const events = createEventBus();
-  const values = {};
-  const heard = [];
-  events.on(EV.UI_SET_SETTING, (p) => (values[p.key] = p.value));
-  events.on(EV.UI_SOUND, (p) => heard.push(p.id));
-  let mode = 'game';
-  const win = fakeWindow();
-  const key = createGunFeelKey({ events, settings: { get: (k) => values[k] }, input: { getMode: () => mode } }, win);
-  win.press('F9');
-  win.press('F9');
-  assert.deepEqual(heard, ['toggle', 'toggle'], 'one toggle a flip');
-  win.press('F9', { repeat: true });
-  mode = 'ui';
-  win.press('F9');
-  assert.deepEqual(heard, ['toggle', 'toggle'], 'a held key or a panel: nothing flips, nothing said');
-  key.dispose();
-});
-
-test('Training\'s authority listens for F9 from when it is made and lets go when it is disposed; online there is no key', async () => {
+test('polish 5: F9 does nothing in Training (the gun feel key and its code are gone)', async () => {
+  assert.equal(existsSync(join(ROOT, 'client/src/game/gunFeelKey.js')), false, 'no key module');
+  assert.doesNotMatch(readFileSync(join(ROOT, 'client/src/game/offline.js'), 'utf8'), /gunFeel|GunFeel/, 'the offline authority makes no key');
   const saved = globalThis.window;
   const win = fakeWindow();
   globalThis.window = win;
   try {
     const tick = () => new Promise((r) => setTimeout(r, 0));
-    // Online: the game module adds no key listener.
-    const online = createFakeCtx({ params: { offline: false } });
-    const g1 = createGame();
-    online.ctx.game = g1;
-    g1.init(online.ctx);
-    for (let i = 0; i < 6; i++) await tick();
-    assert.equal(win.listeners.size, 0, 'an online match has no gun feel key');
-    g1.dispose();
-    // Training: the authority's chunk lands and listens.
     const h = createFakeCtx({ params: { offline: true, map: 'testrange' }, state: 'boot' });
     h.ctx.input.getMode = () => 'game';
     const asked = [];
+    const heard = [];
     h.events.on(EV.UI_SET_SETTING, (p) => asked.push({ ...p }));
+    h.events.on(EV.UI_SOUND, (p) => heard.push(p.id));
     const game = createGame();
     h.ctx.game = game;
     game.init(h.ctx);
-    for (let i = 0; i < 20 && win.listeners.size === 0; i++) await tick();
-    assert.equal(win.listeners.size, 1, 'Training listens');
-    win.press('F9');
-    assert.deepEqual(asked, [{ key: 'gunFeel', value: 'heavy' }]);
+    for (let i = 0; i < 20; i++) await tick();
+    const e = win.press('F9');
+    assert.deepEqual(asked, [], 'no setting asked');
+    assert.deepEqual(heard, [], 'no toggle');
+    assert.equal(e.defaultPrevented, false, 'the key is left alone');
     game.dispose();
-    assert.equal(win.listeners.size, 0, 'leaving Training lets go of it');
   } finally {
     globalThis.window = saved;
   }

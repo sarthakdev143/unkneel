@@ -26,8 +26,10 @@ const SAVE_DELAY_MS = 250;
  * gone with it) saved whichever feel was flipped last, so a stored Classic proves no choice.
  * Version 5 unbound mute by default (M is the map in many shooters): a stored mute list that is exactly
  * the old default ['KeyM'] was never chosen, so it becomes []; any other list is the player's own.
+ * Version 6 made Heavy the only gun feel (polish 5: the owner's A/B found Current and Heavy the same):
+ * every older record gets gunFeel 'heavy' whatever it held.
  */
-export const SETTINGS_VERSION = 5;
+export const SETTINGS_VERSION = 6;
 export const DEFAULT_FOV = 103;
 const OLD_DEFAULT_FOV = 90;
 const OLD_DEFAULT_SCOPE_SURROUND = 0.55;
@@ -85,8 +87,7 @@ const SCHEMA = {
   scopeSurround: num(SCOPE_SURROUND.min, SCOPE_SURROUND.max, SCOPE_SURROUND.def),
   // How shots and the sniper scope are drawn (shared/aimFeel.js): the calmer Steady (the default), or Classic.
   aimFeel: oneOf(AIM_FEELS, AIM_FEEL_DEFAULT),
-  // What the local player sees and hears of their own gun (shared/gunFeel.js): Current (the default), or Heavy.
-  // No new version: a record without it reads Current.
+  // What the local player sees and hears of their own gun (shared/gunFeel.js): Heavy, the only feel (version 6).
   gunFeel: oneOf(GUN_FEELS, GUN_FEEL_DEFAULT),
   bindings: { def: defaultBindings(), clean: (v) => cleanBindings(v) },
 };
@@ -138,6 +139,7 @@ export function createSettings({ storage = null, events = null, params = null, r
   if (storedVersion < 3 && values.scopeSurround === OLD_DEFAULT_SCOPE_SURROUND) values.scopeSurround = SCOPE_SURROUND.def;
   if (storedVersion < 4) values.aimFeel = AIM_FEEL_DEFAULT;
   if (storedVersion < 5 && values.bindings.mute.join() === 'KeyM') values.bindings.mute = [];
+  if (storedVersion < 6) values.gunFeel = GUN_FEEL_DEFAULT;
   // An older record is written back at once with its version, so each migration runs once.
   const upgraded = !!stored && typeof stored === 'object' && storedVersion < SETTINGS_VERSION;
 

@@ -7,7 +7,6 @@
 import { HUD_SIZES } from '../../../../shared/hudSize.js';
 import { CROSSHAIR_STYLES, CROSSHAIR_COLORS } from '../../../../shared/crosshair.js';
 import { AIM_FEELS, AIM_FEEL_LABELS } from '../../../../shared/aimFeel.js';
-import { GUN_FEELS, GUN_FEEL_LABELS } from '../../../../shared/gunFeel.js';
 import { SETTING_NOTES } from './copy.js';
 import { MENU_FLYOVER_MAPS } from './livingPlate.js';
 
@@ -89,7 +88,6 @@ export const SETTING_ROWS = Object.freeze({
   adsSensitivity: slider('Aim sensitivity', 0.2, 2, 0.05, (n) => `${n.toFixed(2)}x`, { fine: 0.01 }),
   invertY: choice('Invert vertical look', OFF_ON),
   aimFeel: choice('Aim feel', Object.freeze(AIM_FEELS.map((v) => Object.freeze({ value: v, label: AIM_FEEL_LABELS[v] })))),
-  gunFeel: choice('Gun feel', Object.freeze(GUN_FEELS.map((v) => Object.freeze({ value: v, label: GUN_FEEL_LABELS[v] })))),
   touchSensitivity: slider('Touch sensitivity', 0.2, 4, 0.1, (n) => `${n.toFixed(1)}x`, { device: 'touch' }),
   touchButtonOpacity: pct('Touch button opacity', 0.2, 1, 0.05, { device: 'touch' }),
   touchButtonSize: slider('Touch button size', 48, 88, 2, px, { device: 'touch' }),
@@ -123,7 +121,7 @@ export const SETTING_ROWS = Object.freeze({
 export const SETTINGS_CATEGORIES = Object.freeze([
   { id: 'graphics', label: 'Graphics', essentials: ['quality'], rows: ['quality', 'fov'] },
   { id: 'sound', label: 'Sound', essentials: ['volMaster'], rows: ['volMaster', 'volEffects', 'volAmbience', 'volMusic', 'volUi', 'muted', 'soundCheck'] },
-  { id: 'mouse', label: 'Mouse & Aim', essentials: ['sensitivity', 'adsSensitivity'], rows: ['sensitivity', 'adsSensitivity', 'invertY', 'aimFeel', 'gunFeel', 'touchSensitivity', 'touchButtonOpacity', 'touchButtonSize', 'gamepadSensitivity'] },
+  { id: 'mouse', label: 'Mouse & Aim', essentials: ['sensitivity', 'adsSensitivity'], rows: ['sensitivity', 'adsSensitivity', 'invertY', 'aimFeel', 'touchSensitivity', 'touchButtonOpacity', 'touchButtonSize', 'gamepadSensitivity'] },
   { id: 'controls', label: 'Controls', keys: true, essentials: [], rows: [] },
   {
     id: 'crosshair',

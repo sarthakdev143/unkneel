@@ -1439,7 +1439,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {'white'|'green'|'yellow'|'cyan'|'pink'|'red' or '#rrggbb'} crosshairHitColor  colour on a hit, default 'white'
  * @property {number} scopeSurround  0..0.8 darkness of the veil around a scope lens, default 0.8
  * @property {'classic'|'steady'} aimFeel  how shots and the sniper scope are drawn (shared/aimFeel.js; display only), default 'steady'
- * @property {'current'|'heavy'} gunFeel  how the local player's own gun looks and sounds when it fires (shared/gunFeel.js; display and sound only), default 'current'
+ * @property {'heavy'} gunFeel  how the local player's own gun looks and sounds when it fires (shared/gunFeel.js; display and sound only): Heavy, the only feel (settings version 6)
  * @property {Record<string, string[]>} bindings  action -> up to two KeyboardEvent.code / 'Mouse0'..'Mouse4' / 'WheelUp' / 'WheelDown' (client/src/core/bindings.js)
  */
 /** @typedef {'boot'|'menu'|'lobby'|'loading'|'preround'|'live'|'postmatch'|'disconnected'} AppState */
@@ -2982,7 +2982,7 @@ spacing and sight lines before any 3D exists (recipe P in section 12).
 | `shared/hudSize.js` | `HUD_SIZES` (`['small', 'medium', 'large']`), `HUD_SIZE_DEFAULT` (`'medium'`), `HUD_SIZE_SCALE` (0.85 / 1 / 1.2, the HUD's `--hud-size`), `hudSizeScale(size)` (anything unknown is 1), `hudScaleFor(w, h)` (the canvas scale of 9.13, re-exported by `ui/hud`), `NAME_TAG_PX` (34) and `nameTagAngle(viewH, fovDeg, scale)` (the radians that make a name tag `NAME_TAG_PX × scale` CSS px tall through that FOV, 9.9): the `hudSize` setting (9.1), the HUD's scale (9.13) and the name tags' (9.9) |
 | `shared/scope.js` | `SCOPE_SURROUND`; `SCOPE_LENS` (0.455: lens radius / canvas height); `SCOPE_IN_FROM` (0.7: the lens is up over the last 30% of the aim, before the rifle's dark eyepiece swells to fill the screen); `scopeOverlayAmount(def, adsProgress)` (`smoothstep(0.7, 1, adsProgress)` on `scopeOverlay` guns, else 0); `scopeZoomActive(def, adsProgress)` (`def.zoomSteps` not empty and `adsProgress > 0.7`) (9.3, 9.13) |
 | `shared/aimFeel.js` | `AIM_FEELS` (`['classic', 'steady']`), `AIM_FEEL_DEFAULT` (`'steady'`), `AIM_FEEL_LABELS`, `aimFeel(id)` (anything but `'classic'` is Steady, the default), `aimFeelLabel(id)`, `scopeOverlayFor(def, adsProgress, feel)`, `scopeAlpha(overlay, feel)`, `scopeBlink(overlay, feel)`, `scopeZoomActiveFor(def, adsProgress, feel)`, `lensStepsFor(def, feel)`, `AIM_FEEL_PROFILES` (7.6 Aim feel). Client view only: no server, sim or wire file imports it (tests/netplay-aimfeel) |
-| `shared/gunFeel.js` | `GUN_FEELS` (`['current', 'heavy']`), `GUN_FEEL_DEFAULT` (`'current'`), `GUN_FEEL_LABELS`, `isHeavy(id)` (only `'heavy'` is Heavy: anything else is Current, the default), `gunFeelLabel(id)`, `otherGunFeel(id)`, `HEAVY_TRACER_PELLETS` (3), `HEAVY_STIFF` (7.6 Gun feel). Client only: no server, sim, wire or camera file imports it (tests/netplay-gunfeel) |
+| `shared/gunFeel.js` | `GUN_FEELS` (`['heavy']`: the only feel, polish 5), `GUN_FEEL_DEFAULT` (`'heavy'`), `isHeavy(id)` (only `'heavy'` is Heavy; anything else is the old Current branch, which the setting no longer reaches), `HEAVY_TRACER_PELLETS` (3), `HEAVY_STIFF` (7.6 Gun feel). Client only: no server, sim, wire or camera file imports it (tests/netplay-gunfeel) |
 
 Engine-dependent by design (never on the simulation path): `damp`, `dampAngle`, `yawFromDir`,
 `pitchFromDir` in `math.js`; `verticalFov`, `zoomedFov`, `zoomSensitivityScale` in
@@ -4245,19 +4245,21 @@ in a headed build at about 43 fps, `tools/aimfeel-capture.mjs --measure`, 39% an
 blink's frames at half black or more 11 over four Classic scope cycles, 0 in Steady). The zoom step chosen is kept per gun **and per feel** (`scopeZoom.js`), so
 flipping and flipping back finds each where it was.
 
-**Gun feel** (`shared/gunFeel.js`, setting `gunFeel`, Settings > Mouse & Aim > Gun feel: Current / Heavy;
-2026-11-26). What the local player sees and hears of **their own gun** when it fires, one choice per
-player, read at each `LOCAL_FIRE`, so a change applies from the next round, mid-match, with no reload.
-**Current is the default**: nothing changes for anyone until the owner picks. Heavy is the owner's
-A/B of what sets the two guns he likes (Bulwark, Longbow) apart from the other six: a tracer on every
-round, low end in the report, a softer gun model. In Training, **F9** flips it (9.3 "Gun feel key").
+**Gun feel** (`shared/gunFeel.js`, setting `gunFeel`; 2026-11-26). What the local player sees and hears of
+**their own gun** when it fires, read at each `LOCAL_FIRE`. **Heavy is the only feel** (polish 5,
+2026-11-26: the owner's A/B found Heavy and Current the same, so the choice went): `GUN_FEELS` is
+`['heavy']`, the default, and every stored record is migrated to it (settings version 6, 9.1); there is
+no Settings row, no Training key (9.3) and no status line for it. Heavy is what sets the two guns the
+owner likes (Bulwark, Longbow) apart from the other six, given to all: a tracer on every round, low end
+in the report, a softer gun model at the hip. The old Current branch stays in fx, audio and the view
+behind `isHeavy` (the column below), which the setting no longer reaches; it can go once nothing tests it.
 **Display and sound only**: where bullets go, damage, timing, ammo, the wire, `PROTOCOL`, `BUILD_ID`,
 what other players see or hear of anyone's shots, and the camera (punch, firing vibration, FOV jolt:
-the aim feel's, above) are the same in both. No server, sim, wire or camera file imports it, and the
-same inputs send the same bytes and make the same prediction, server state and bullets in both feels,
-flipped mid-burst included (tests/netplay-gunfeel).
+the aim feel's, above) are the same with and without it. No server, sim, wire or camera file imports
+it, and the same inputs send the same bytes and make the same prediction, server state and bullets in
+Heavy and in the old branch, flipped mid-burst included (tests/netplay-gunfeel).
 
-| | Current | Heavy |
+| | Current (the old branch, unreached) | Heavy (the only feel) |
 |---|---|---|
 | Tracers of the local player's shots (fx `LOCAL_FIRE`, 9.10) | every `tracerEvery`-th shot (KR-7, Vesper, P9 every 3rd; Warden, Judge every 2nd; Bulwark, Longbow every one; Hammer never) | **every shot**, to the ends of its first `HEAVY_TRACER_PELLETS` (3) pellets: each round of a one-pellet gun, 3 of the Hammer's 8 |
 | Tracers of other players' shots (`REMOTE_FIRE`) | every `tracerEvery`-th shot of the per-weapon counter, which local shots count too | **the same**: local shots still count, so the same remote rounds draw one (no more information about enemies) |
@@ -4825,13 +4827,13 @@ Touch and gamepad sensitivity, touch-button opacity and size are validated and p
 other settings. So is the HUD size (`hudSize`: `'small' | 'medium' | 'large'`, default `'medium'`;
 `shared/hudSize.js` `HUD_SIZES`, and `HUD_SIZE_SCALE` 0.85 / 1 / 1.2 for the HUD's `--hud-size`, 9.13);
 anything else is Medium.
-The record carries its version (`_v`, `SETTINGS_VERSION` 5). A record older than 2 whose `fov` is
+The record carries its version (`_v`, `SETTINGS_VERSION` 6). A record older than 2 whose `fov` is
 still the old default 90 moves to 103; one older than 3 whose `scopeSurround` is still the old
 default 0.55 moves to `SCOPE_SURROUND.def` (0.8). A newer record keeps those values as chosen.
 A record older than 4 gets `aimFeel: 'steady'` whatever it held (the F8 A/B key saved whichever feel
-was flipped last, so a stored Classic proves no choice); a Classic picked after that is kept. A record older than 5 whose `bindings.mute` is exactly the old default `['KeyM']` gets `[]` (mute unbound, the new default); any other mute list (two keys, another key, none) is the player's own and is kept, and so is an M bound after it. The gun
-feel (`gunFeel`, `'current' | 'heavy'`, default `'current'`, 7.6 Gun feel) needs no new version: a record
-that never held it reads Current, as does anything but `'heavy'`, and every other value of it is kept. A
+was flipped last, so a stored Classic proves no choice); a Classic picked after that is kept. A record older than 5 whose `bindings.mute` is exactly the old default `['KeyM']` gets `[]` (mute unbound, the new default); any other mute list (two keys, another key, none) is the player's own and is kept, and so is an M bound after it. A record
+older than 6 gets `gunFeel: 'heavy'` whatever it held (polish 5: Heavy is the only gun feel, 7.6), and
+the setting takes no other value (anything set or stored reads Heavy). A
 record of an older version (or one found under the former name) is written back at once, migrated,
 with its new `_v`, so each migration runs once; a fresh guest has nothing stored and gets the defaults.
 Defaults are the ones in the `Settings` typedef (among them `showFps: false`, `showPing: true`,
@@ -5018,16 +5020,8 @@ one 1.6 m ahead facing the spawn (inside the knife's 2 m), one turned away, one 
 5.6 m ahead walking 1.4 m to and fro over 7 s (about 1.3 m/s at most); they never strafe with
 `&moving`.
 
-**Gun feel key** (Training only; `game/gunFeelKey.js`, in the offline authority's own chunk, so no
-online player downloads it and no online match has the key: a stray key never changes a fight).
-**F9** (`GUN_FEEL_KEY`; no default binding and nothing else in the game uses it) flips the gun feel
-(7.6 Gun feel) between Current and Heavy: it asks for the setting itself (`UI_SET_SETTING` `gunFeel`,
-as Settings > Mouse & Aim does), so the choice is kept and applies from the next round, and the HUD's
-status line says "Gun feel: Heavy" or "Gun feel: Current" for 1.5 s (9.13), with the UI `toggle` (polish 4). Only while playing (input
-mode `game`: not behind a panel, not typing in chat), not for a held key (`repeat`), with no Ctrl, Alt
-or Meta, and never for a press something else took first (`defaultPrevented`: a player who bound F9
-to an action keeps it). The authority listens from when it is made (Training only) and lets go when it
-is disposed (tests/netplay-gunfeel).
+**Gun feel key**: gone (polish 5, 2026-11-26): Heavy is the only gun feel (7.6), so Training's F9 and
+`game/gunFeelKey.js` went with the choice; F9 does nothing in Training (tests/netplay-gunfeel).
 
 ### 9.4 engine — `ctx.engine`
 
@@ -5658,7 +5652,7 @@ light, casings). All three return `false` / `null` while the viewmodel is hidden
   cylinder over and the wrist flicks it shut (`cyl_close`), then the gun settles with a little
   overshoot.
 - **Event-driven layers** (springs): recoil per `LOCAL_FIRE` (kick back, muzzle rise, roll, from
-  `def.recoil` and `def.weight`; what is left of each aimed is the aim feel's `gunAds`, 7.6; under the Heavy gun feel the five guns of `HEAVY_STIFF` settle on its softer spring at the hip, eased back to their own as aiming comes in, 7.6 Gun feel), bolt / slide reciprocation per shot, `LAND` dip, `JUMP` lift,
+  `def.recoil` and `def.weight`; what is left of each aimed is the aim feel's `gunAds`, 7.6; under the Heavy gun feel (the only one, polish 5) the five guns of `HEAVY_STIFF` settle on its softer spring at the hip, eased back to their own as aiming comes in, 7.6 Gun feel), bolt / slide reciprocation per shot, `LAND` dip, `JUMP` lift,
   `LOCAL_DRY_FIRE` click, look-lag sway from view angle deltas, walk bob from
   `LocalView.speed`, idle breathing. Peek & fire (`layers.js` `PEEK`, from `LocalView.lean`): on top of
   the camera's roll the gun cants further into a lean, by 0.4 × `leanRoll(lean)` at the hip and 0.15 ×
@@ -6102,7 +6096,7 @@ effects directly; normal gameplay needs no calls):
 
 | On | Does |
 |---|---|
-| `LOCAL_FIRE` | first-person muzzle flash: an object in `ctx.engine.viewScene` (`renderOrder = RENDER_ORDER.VIEW_FLASH`) at `ctx.viewmodel?.getMuzzleView(pos, dir)`, re-read every frame while the flash lives so it stays on the muzzle as the view turns (no flash when the viewmodel is hidden or missing: scoped rifles show none). From `ctx.viewmodel?.getMuzzleWorld()` (fallback: 0.5 m ahead of the eye, 0.12 m below), in the world scene: `ctx.engine.flashLight`, the smoke wisp, a tracer on every `tracerEvery`-th shot (per-weapon counter, shared with `REMOTE_FIRE`) to each pellet end; under the Heavy gun feel a tracer on every shot instead, to its first `HEAVY_TRACER_PELLETS` (3) pellet ends, the counter still counted (7.6 Gun feel). `spawnImpact` for every pellet impact; a casing from `getEjectionWorld` when `def.ejectOn === 'fire'` |
+| `LOCAL_FIRE` | first-person muzzle flash: an object in `ctx.engine.viewScene` (`renderOrder = RENDER_ORDER.VIEW_FLASH`) at `ctx.viewmodel?.getMuzzleView(pos, dir)`, re-read every frame while the flash lives so it stays on the muzzle as the view turns (no flash when the viewmodel is hidden or missing: scoped rifles show none). From `ctx.viewmodel?.getMuzzleWorld()` (fallback: 0.5 m ahead of the eye, 0.12 m below), in the world scene: `ctx.engine.flashLight`, the smoke wisp, a tracer on every `tracerEvery`-th shot (per-weapon counter, shared with `REMOTE_FIRE`) to each pellet end; under the Heavy gun feel (the only one, polish 5) a tracer on every shot instead, to its first `HEAVY_TRACER_PELLETS` (3) pellet ends, the counter still counted (7.6 Gun feel). `spawnImpact` for every pellet impact; a casing from `getEjectionWorld` when `def.ejectOn === 'fire'` |
 | `LOCAL_CYCLE` | the casing for `ejectOn === 'cycle'` weapons |
 | `REMOTE_FIRE` | in the world scene, from `ctx.characters?.getMuzzleWorld(playerId)` (fallback: the shot origin pushed 0.6 m along the first pellet): muzzle flash (`firstPerson: false`), `flashLight`, tracers (every `tracerEvery`-th shot of the counter, in either gun feel), `spawnImpact` per pellet impact; casing at the muzzle offset back 0.3 m; for `cycle` weapons the casing is delayed by `def.cycleDelay` |
 | `HIT` | blood mist at the point, directed along (point − source); none for `cause` `fall` / `world`. A `knife` hit's point is on the victim's body axis at the aimed height (face high toe to toe), so its blood goes on the torso instead: the height clamped into the torso band of the victim's stance (`hitboxLayout`, legs-top + 0.08 to torso-top − 0.12 m, feet from the remote view, or the local view's eye less `eyeHeight`), the point 0.2 m out from the axis toward the attacker (at most half the way); a victim the game no longer knows keeps the hit point |
@@ -6221,7 +6215,7 @@ getSoundIds() -> string[]
 
 | On | Plays |
 |---|---|
-| `LOCAL_FIRE` / `REMOTE_FIRE` | the weapon's shot (local: non-positional, full; remote: 3D at the shot origin), **scheduled `ShotEvent.delay` seconds ahead** (`play(id, { delay })`) so bursts keep the exact `fireInterval` cadence instead of the tick / snapshot grid (7.5); under the Heavy gun feel the local shot of KR-7, Vesper, P9, Judge and Warden goes through a body boost, at its trim, with a sub thump beside it on its strip (`HEAVY_LOW`, 7.6 Gun feel; never another player's shot) + up to 3 impact sounds per shot at `pellets[].impacts` by impact class |
+| `LOCAL_FIRE` / `REMOTE_FIRE` | the weapon's shot (local: non-positional, full; remote: 3D at the shot origin), **scheduled `ShotEvent.delay` seconds ahead** (`play(id, { delay })`) so bursts keep the exact `fireInterval` cadence instead of the tick / snapshot grid (7.5); under the Heavy gun feel (the only one, polish 5) the local shot of KR-7, Vesper, P9, Judge and Warden goes through a body boost, at its trim, with a sub thump beside it on its strip (`HEAVY_LOW`, 7.6 Gun feel; never another player's shot) + up to 3 impact sounds per shot at `pellets[].impacts` by impact class |
 | 0.45–0.7 s after `LOCAL_FIRE` (`ejectOn: 'fire'`), `LOCAL_CYCLE` (`ejectOn: 'cycle'`), or a `REMOTE_FIRE` within 15 m | for weapons with `def.shell !== 'none'`: a casing tink for the shell type on the footstep class of the ground under the shooter (`ctx.world.groundAt`; soft surfaces: a dull thud or nothing), positional at the shooter's feet, at most 4 per second |
 | `NEAR_MISS` | supersonic crack / whizz at the closest point |
 | `LOCAL_RELOAD`, `REMOTE_RELOAD` | reload foley per gun (by id, else `def.reloadStyle`), each sound started so its hit lands on the first-person reload beat it belongs to: local follows the `stage` events (`start`, each `insert`, `end`: what has not started by then, queued or already scheduled, never plays, a seat that sounds rings on); remote schedules the whole timeline from the weapon def at the given position |
@@ -6533,7 +6527,7 @@ steps back: `.hud-root.is-behind`, an opacity fade like `is-hidden`, cleared whe
 | Score header + timer | `getTeamScores()`, `getMatch()`, `getPhaseTimeLeft()`; FFA and Gun Game: own kills vs. the leader. Gun Game's limit line is the rung, `N / 9 · NEXT: NAME` (the knife rung says `NEXT: WIN`), from the held weapon while alive and from the local player's `GUN_RUNG` while dead (another player's rung is ignored). The string is kept and rewritten only when that rung changes. Kill Confirmed's limit line is `First to N confirms`; Team Deathmatch, Free-For-All and Rise say `First to N kills` (polish 3: one word for the score everywhere a player reads it, a finish is a kill: the HUD, the lobby, the loading screen and the report). Offline (Practice): "Targets down" (own kills) next to "Practice range", no opposing side |
 | Killfeed with weapon glyphs (inline SVG silhouettes keyed by `CAUSE_IDS`). Six rows; three when `ctx.input.isTouchEnabled()`, and while the touch layer is up (`.hud-root.is-touch`) it sits under the scoreboard and pause buttons and left of the right-edge column (`top` and `right` from `--touch-scale`), so no line runs over a button. **A death with nobody else behind it** (one's own frag, a fall, the kill plane: no `killerId` or the victim's own) reads the player's name in its relation's colour, then the cause's glyph, no victim (firstrun-1: it read "dropped Operator-4287"); RISE's drop by one's own frag or a fall reads the same, quiet as a drop (`is-selfdrop`: the glyph, no words), its bleed-out "B bled out", and its own frag finishing it never says "finished". **Your own kill** (polish 3: `killerRelation` `self`, another player's death; a finish and a bleed-out credited to you are kills; RISE's drop and rise lines never) carries a 1 px hairline in the brass `--hud-accent` under its row (`.hud-feed__line`, `is-mine`), drawn in from the right with `scaleX` (0 to 1, 320 ms, transform only) when the row comes in and standing after it, never drawn again as the rows shift; a row repainted with another item inside the 320 ms (the list shifting) stops the draw running in it, so no line ever runs under another's row | `KILL`, `PLAYER_JOINED`, `PLAYER_LEFT` |
 | Score popups and medals (under the crosshair, quiet: the flurry's points in full ink over the lines that earned them in small tracked capitals; a line is its words, the total carries the points; 126 px under the centre, clear of the damage ring) | `SCORE_POPUP`, `MEDAL`. A `KILL` / `HEADSHOT` popup right after the local player's own `KILL` names the player it took: "Eliminated NAME" / "Headshot · NAME" (`game` emits the `KILL` first). Kill Confirmed uses the same rows: "Kill confirmed" with +`SCORE.CONFIRM`, "Kill denied" with +`SCORE.DENY` |
-| Status line / announcements, countdown, team splash (v4 pre-round: the team ("Team CROWN"), one rules line, the countdown, and `[L] LOADOUT` as one small hint (no "round": a team deathmatch has none); no mode-and-map kicker, no click-to-play) | `ANNOUNCE`, `COUNTDOWN`, `PHASE_CHANGED`, `SWEEP`; "WAITING FOR PLAYERS" while phase is `LOADING`; `SETTINGS_CHANGED` of `aimFeel` while the HUD shows (Settings, from the Pause): "Aim feel: Steady" / "Aim feel: Classic" for 1.5 s, newer news of its kind replacing it; the same for `gunFeel` (Settings, or Training's F9, 9.3 "Gun feel key"): "Gun feel: Heavy" / "Gun feel: Current", of the same kind. **Sound** (2026-11-26): `SETTINGS_CHANGED` of `muted` while the HUD shows (the mute key, which has none by default since polish 3, or Settings > Sound): "Sound off · Turn it on in Settings" while the mute action has no key (the default; also where there are no bindings to ask), "Sound off · M to turn it on" with the player's own key when they bound one / "Sound on", 1.5 s; and a match going live while `muted` is set (from an earlier session) says the same "Sound off" line after "Match live": a muted game is never silent with nothing on screen to say why. Gun Game's splash says "Climb the ladder to the knife" and the match-live line says "First kill with the knife wins" (not a kill limit). Kill Confirmed's splash and match-live line say "First to N confirms" |
+| Status line / announcements, countdown, team splash (v4 pre-round: the team ("Team CROWN"), one rules line, the countdown, and `[L] LOADOUT` as one small hint (no "round": a team deathmatch has none); no mode-and-map kicker, no click-to-play) | `ANNOUNCE`, `COUNTDOWN`, `PHASE_CHANGED`, `SWEEP`; "WAITING FOR PLAYERS" while phase is `LOADING`; `SETTINGS_CHANGED` of `aimFeel` while the HUD shows (Settings, from the Pause): "Aim feel: Steady" / "Aim feel: Classic" for 1.5 s, newer news of its kind replacing it; the gun feel has no line (one feel, polish 5). **Sound** (2026-11-26): `SETTINGS_CHANGED` of `muted` while the HUD shows (the mute key, which has none by default since polish 3, or Settings > Sound): "Sound off · Turn it on in Settings" while the mute action has no key (the default; also where there are no bindings to ask), "Sound off · M to turn it on" with the player's own key when they bound one / "Sound on", 1.5 s; and a match going live while `muted` is set (from an earlier session) says the same "Sound off" line after "Match live": a muted game is never silent with nothing on screen to say why. Gun Game's splash says "Climb the ladder to the knife" and the match-live line says "First kill with the knife wins" (not a kill limit). Kill Confirmed's splash and match-live line say "First to N confirms" |
 | Hints under the crosshair: `RELOAD`, spawn protection, grenade cook meter. Low ammo and no ammo are the caps on the ammo block (the row above), same priority, same sources. On the knees (RISE: no swap is possible) the no-ammo cap says "No ammo" alone, without its swap key and "Swap weapon": the Rise chunk marks `.hud-fade` `is-downed` while `getDownInfo()` (its rule is in `hudRise.css`, nothing of it on the first load) | `getLocalState()` (`ammo`, `spawnProt`, `equipPhase`, `cookTimer`) |
 | Challenge toast (`progressToast.js`, under the minimap): "Challenge" + label + `progress/target` + a thin bar for `TOAST_MS` (2400); a tick of the shown challenge updates it in place, others queue one at a time; `done` reads "Challenge complete" with `UI_SOUND complete`; hidden while the scoreboard is held | `CHALLENGE_TICK`, `INPUT_ACTION scoreboard` |
 | `CLICK TO PLAY` / `CLICK TO RESUME` prompt | derived from state every frame, not from events: shown only when the pointer really needs locking: the app state is `preround` / `live` (v4: the press of PLAY or PLAY AGAIN takes the pointer by itself after a quick load, 7.7, so then the countdown stands alone; while the prompt is up in the pre-round it sits under the countdown block) && `ctx.input.getMode() === 'ui'` && `ctx.input.getDevice() === 'kbm'` (touch and a gamepad never take a lock, so they never see it) && `ctx.shell?.getPanel() == null` (with `?autoplay` the mode is `'game'` without a lock, so it never shows in automated screenshots). It says `Click to play` on entry and `Click to resume` once this match has had a lost lock (`POINTER_LOCK {locked:false}`) or the pause menu (`UI_PANEL_CHANGED {panel:'pause'}`); `onMatchStart` sets it back |

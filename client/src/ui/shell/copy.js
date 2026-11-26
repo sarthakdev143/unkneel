@@ -34,7 +34,6 @@ export const SETTING_NOTES = Object.freeze({
   adsSensitivity: 'A multiplier while aiming down sights. Scopes slow it further.',
   invertY: 'Invert vertical look for mouse, touch and gamepad.',
   aimFeel: 'Steady (default): a calmer scope and recoil. Hits are the same.',
-  gunFeel: 'Current (default). Heavy: tracers, more bass, a softer kick.',
   touchSensitivity: 'How far the view turns for a given touch drag.',
   touchButtonOpacity: 'How visible the in-match touch buttons are.',
   touchButtonSize: 'Scales the mobile touch-control layout.',

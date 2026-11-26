@@ -1493,25 +1493,22 @@ test('aim feel: F8 does nothing (the A/B dev key is gone); a change in Settings 
   h.ok();
 });
 
-test('gun feel: a change (Training\'s F9 or Settings) says which feel is on for 1.5 s; the HUD itself takes no key, Training or not', opts, () => {
+test('gun feel (polish 5: Heavy is the only feel): the status line has no gun feel line, and the HUD takes no F9, Training or not', opts, () => {
   for (const params of [{}, { offline: true }]) {
     const h = harness({ params });
     const line = () => (h.has('hud-status', 'is-on') ? h.text('hud-status__title') : '');
-    assert.equal(h.keyListeners.size, 0, 'F9 is the offline authority\'s (game/gunFeelKey.js), not the HUD\'s');
+    assert.equal(h.keyListeners.size, 0, 'the HUD has no key');
     assert.equal(h.key('F9').defaultPrevented, false);
+    h.ctx.settings.set('gunFeel', 'current');
     h.ctx.settings.set('gunFeel', 'heavy');
     h.frames(1);
-    assert.equal(line(), 'Gun feel: Heavy');
-    h.ctx.settings.set('gunFeel', 'current');
-    h.frames(1);
-    assert.equal(line(), 'Gun feel: Current', 'newer news of the same kind replaces the line');
+    assert.equal(line(), '', 'nothing said of the gun feel');
     h.ctx.settings.set('aimFeel', 'classic');
     h.frames(1);
-    assert.equal(line(), 'Aim feel: Classic', 'one kind with the aim feel: the latest feel news shows');
-    h.frames(Math.ceil(1600 / 16));
-    assert.equal(line(), '', 'gone after about 1.5 s');
+    assert.equal(line(), 'Aim feel: Classic', 'the aim feel still says so');
     h.ok();
   }
+  assert.doesNotMatch(readFileSync(new URL('../client/src/ui/hud/status.js', import.meta.url), 'utf8'), /gunFeel|Gun feel/);
 });
 
 test('sound: the mute key (M) says so on the status line, and a match that goes live muted says how to turn sound on', opts, () => {

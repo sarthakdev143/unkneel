@@ -100,43 +100,43 @@ test('migration (version 4): Steady once for every record written before it, wha
   assert.equal(fresh.read(), null);
 });
 
-test('gun feel: Current unless Heavy is picked; anything else is Current; kept across visits; a reset brings Current back', () => {
-  const { settings, changes } = make();
-  assert.equal(settings.get('gunFeel'), 'current', 'a fresh guest gets Current: nothing changes until the owner picks');
-  assert.equal(settings.defaults.gunFeel, 'current');
-  settings.set('gunFeel', 'heavy');
-  assert.equal(settings.get('gunFeel'), 'heavy');
-  assert.deepEqual(changes.at(-1), { key: 'gunFeel', value: 'heavy', prev: 'current' }, 'announced: fx, audio, the view and the HUD apply it at once');
-  for (const junk of ['Heavy', 'loud', '', null, 1, true]) {
-    settings.set('gunFeel', 'heavy');
-    settings.set('gunFeel', junk);
-    assert.equal(settings.get('gunFeel'), 'current', String(junk));
+test('gun feel: Heavy is the only feel (polish 5: the owner heard no difference); anything stored or set reads Heavy; a reset keeps it', () => {
+  const { settings } = make();
+  assert.equal(settings.get('gunFeel'), 'heavy', 'a fresh guest gets Heavy');
+  assert.equal(settings.defaults.gunFeel, 'heavy');
+  for (const v of ['current', 'Heavy', 'loud', '', null, 1, true]) {
+    settings.set('gunFeel', v);
+    assert.equal(settings.get('gunFeel'), 'heavy', String(v));
   }
-  settings.set('gunFeel', 'heavy');
   settings.reset();
-  assert.equal(settings.get('gunFeel'), 'current', 'a reset brings Current back');
-  assert.equal(make({ stored: { gunFeel: 'heavy', _v: SETTINGS_VERSION } }).settings.get('gunFeel'), 'heavy', 'kept across visits');
-  assert.equal(make({ stored: { gunFeel: 'thump', _v: SETTINGS_VERSION } }).settings.get('gunFeel'), 'current');
+  assert.equal(settings.get('gunFeel'), 'heavy', 'a reset keeps Heavy');
+  assert.equal(make({ stored: { gunFeel: 'current', _v: SETTINGS_VERSION } }).settings.get('gunFeel'), 'heavy');
+  assert.equal(make({ stored: { gunFeel: 'thump', _v: SETTINGS_VERSION } }).settings.get('gunFeel'), 'heavy');
 });
 
-test('gun feel needs no new settings version: a record without it reads Current, keeps the rest and is not rewritten', () => {
-  // Gun feel came with version 4 and moved nothing: an absent key cleans to the default (the bump to 5 is the mute key's).
-  const storage = memoryStorage({ aimFeel: 'classic', sensitivity: 2.5, fov: 95, _v: SETTINGS_VERSION });
+test('migration (version 6, polish 5): every older record gets gunFeel heavy whatever it held, and is written back once with the rest kept', () => {
+  assert.equal(SETTINGS_VERSION, 6);
+  for (const held of ['current', 'heavy', undefined, 'junk']) {
+    const stored = { aimFeel: 'classic', sensitivity: 2.5, fov: 95, _v: 5 };
+    if (held !== undefined) stored.gunFeel = held;
+    const storage = memoryStorage(stored);
+    const { settings } = make({ storage });
+    assert.equal(settings.get('gunFeel'), 'heavy', String(held));
+    assert.deepEqual([settings.get('aimFeel'), settings.get('sensitivity'), settings.get('fov')], ['classic', 2.5, 95], 'the rest is kept');
+    assert.deepEqual([storage.read().gunFeel, storage.read()._v], ['heavy', 6], `${held}: written back at once, migrated`);
+  }
+  // An up-to-date record is not rewritten on load.
+  const storage = memoryStorage({ gunFeel: 'heavy', aimFeel: 'classic', _v: 6 });
   const before = JSON.stringify(storage.read());
-  const { settings } = make({ storage });
-  assert.deepEqual([settings.get('gunFeel'), settings.get('aimFeel'), settings.get('sensitivity'), settings.get('fov')], ['current', 'classic', 2.5, 95]);
-  assert.equal(JSON.stringify(storage.read()), before, 'an up-to-date record is not written back on load');
-  settings.set('gunFeel', 'heavy');
-  settings.flush();
-  assert.deepEqual([storage.read().gunFeel, storage.read().aimFeel, storage.read()._v], ['heavy', 'classic', SETTINGS_VERSION], 'Heavy is written with the rest');
-  assert.equal(make({ storage }).settings.get('gunFeel'), 'heavy');
-  // An older record (the Steady migration of version 4) gets Current too, its aim feel migrated as before.
-  const old = make({ stored: { aimFeel: 'classic', gunFeel: 'heavy', _v: 3 } }).settings;
-  assert.deepEqual([old.get('aimFeel'), old.get('gunFeel')], ['steady', 'heavy'], 'the aim feel migration leaves a gun feel alone');
+  make({ storage });
+  assert.equal(JSON.stringify(storage.read()), before);
+  // An old record still takes the earlier migrations too.
+  const old = make({ stored: { aimFeel: 'classic', gunFeel: 'current', _v: 3 } }).settings;
+  assert.deepEqual([old.get('aimFeel'), old.get('gunFeel')], ['steady', 'heavy']);
 });
 
 test('migration (version 5, polish 3): the mute key that was only ever the default M is unbound; a player\'s own mute key is kept', () => {
-  assert.equal(SETTINGS_VERSION, 5);
+  assert.ok(SETTINGS_VERSION >= 5);
   const { settings } = make();
   assert.deepEqual(settings.get('bindings').mute, [], 'a fresh guest: mute has no key (M is the map in many shooters)');
   assert.deepEqual(settings.defaults.bindings.mute, []);

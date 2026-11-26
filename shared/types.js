@@ -1069,7 +1069,7 @@
  * @property {'white'|'green'|'yellow'|'cyan'|'pink'|'red' or '#rrggbb'} crosshairHitColor  colour on a hit, default 'white'
  * @property {number} scopeSurround  0..0.8 darkness of the veil around a scope lens, default 0.8
  * @property {'classic'|'steady'} aimFeel  how shots and the sniper scope are drawn (shared/aimFeel.js; display only), default 'steady'
- * @property {'current'|'heavy'} gunFeel  how the local player's own gun looks and sounds when it fires (shared/gunFeel.js; display and sound only), default 'current'
+ * @property {'heavy'} gunFeel  how the local player's own gun looks and sounds when it fires (shared/gunFeel.js; display and sound only): Heavy, the only feel (settings version 6)
  * @property {Record<string, string[]>} bindings  action -> up to two KeyboardEvent.code / 'Mouse0'..'Mouse4' / 'WheelUp' / 'WheelDown' (client/src/core/bindings.js)
  */
 /** @typedef {'boot'|'menu'|'lobby'|'loading'|'preround'|'live'|'postmatch'|'disconnected'} AppState */

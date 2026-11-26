@@ -13,7 +13,6 @@
 import { EV } from '../../../../shared/events.js';
 import { ANNOUNCE, PHASE, TEAM, TEAM_NAMES } from '../../../../shared/constants.js';
 import { aimFeelLabel } from '../../../../shared/aimFeel.js';
-import { gunFeelLabel } from '../../../../shared/gunFeel.js';
 import { h, textCell, intCell, flag, variant, pulse, boundKey } from './util.js';
 import { createGlyph } from './glyphs.js';
 
@@ -238,8 +237,6 @@ export function createStatus(hud) {
     if (p && p.key === 'bindings') lastKeyPhase = -1;
     // The aim feel changed in a match (Settings > Mouse & Aim, from the Pause): say which one is on now.
     if (p && p.key === 'aimFeel' && p.value !== p.prev && hud.isShown()) announce('feel', `Aim feel: ${aimFeelLabel(p.value)}`, '', '', 1500);
-    // The gun feel too (Settings, or Training's F9: game/gunFeelKey.js), as the same kind of news.
-    if (p && p.key === 'gunFeel' && p.value !== p.prev && hud.isShown()) announce('feel', `Gun feel: ${gunFeelLabel(p.value)}`, '', '', 1500);
     if (p && p.key === 'muted' && p.value !== p.prev && hud.isShown()) announceSound(!!p.value);
   });
   hud.on(EV.PHASE_CHANGED, (p) => {
