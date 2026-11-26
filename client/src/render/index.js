@@ -1087,7 +1087,8 @@ export function createEngine() {
      */
     setWorldVisible(visible) {
       const was = worldGate.visible;
-      worldGate.setVisible(visible);
+      // (A world being built and none in yet: CrazyGames' early world, no warm frames on hiding.)
+      worldGate.setVisible(visible, !!ctx.app?.isLoadingWorld?.());
       // The first frames back pay for whatever uploads: the governor does not count them.
       if (!was && worldGate.visible) governor.pause(GOVERNOR_GRACE_SECONDS);
     },

@@ -7,11 +7,14 @@
 // MATCH_READY run in the same task, the state leaves loading before the next frame, and the
 // match's first frames pay for the uploads as they did before. Pure logic.
 //
-// No warm frames before any world has loaded (load-2): there is nothing to upload, and drawing only
-// the sky, the motes and the post chain behind the screen links their programs in the frame (660 ms on
-// the HD 4000 at the CrazyGames menu, holding up the connection); the match's warm-up compiles them
-// anyway. Nor for a world built during a match load: prepareScenes (7.1) compiles and draws it behind
-// the loading screen, and a warm frame before that would link its programs in the frame.
+// No warm frames on hiding while a first world is still being built (load-2: CrazyGames' early world):
+// there is nothing to upload, and drawing only the sky, the motes and the post chain behind the screen
+// links their programs in the frame (660 ms on the HD 4000 at the CrazyGames menu, holding up the
+// connection); the match's warm-up compiles them anyway. With no world and none building (the site's
+// Home before its backdrop starts) they draw as before, so those links happen there and not when the
+// backdrop comes in under an interactive Home. Nor for a world built during a match load: prepareScenes
+// (7.1) compiles and draws it behind the loading screen, and a warm frame first would link its programs
+// in the frame.
 
 export const WORLD_WARM_FRAMES = 2;
 
@@ -24,12 +27,15 @@ export function createWorldGate() {
     get visible() {
       return visible;
     },
-    /** @param {boolean} next anything but `false` shows the world */
-    setVisible(next) {
+    /**
+     * @param {boolean} next anything but `false` shows the world
+     * @param {boolean} [building] a world is being built (no warm frames on hiding before the first is in)
+     */
+    setVisible(next, building = false) {
       const v = next !== false;
       if (v === visible) return;
       visible = v;
-      warmLeft = v || !hasWorld ? 0 : WORLD_WARM_FRAMES;
+      warmLeft = v || (building && !hasWorld) ? 0 : WORLD_WARM_FRAMES;
     },
     /** A new world or preset while hidden: draw a few frames so its resources upload now. */
     warm() {

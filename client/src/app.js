@@ -764,6 +764,8 @@ export function createApp(options = {}) {
     isInMatch: () => MATCH_STATES.has(state),
     loadWorld: (mapDef, onProgress) => worldLoader.loadWorld(mapDef, onProgress),
     getLoadedMapId: () => worldLoader.getLoadedMapId(),
+    /** A world build is in flight (or held, unannounced: CrazyGames' early world). */
+    isLoadingWorld: () => worldLoader.isLoading(),
     /** Test hook: run one frame without requestAnimationFrame. */
     frame: (now, hidden = false) => runFrame(now, hidden),
   };

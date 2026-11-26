@@ -588,6 +588,7 @@ test('CrazyGames: the default map builds from the environment\'s init on, while 
   const at = (name) => h.calls.indexOf(name);
   assert.ok(at('build:drydock') > at('environment.init') && at('build:drydock') < at('game.init'), h.calls.join(' '));
   assert.equal(h.app.getState(), 'menu');
+  assert.equal(h.app.isLoadingWorld(), true, 'the engine is told a world is being built (no warm frames behind Home, 9.4)');
   // The Quick Play's match comes on that map while it builds: no second build, ready once it is in.
   await h.incoming(1, 'drydock');
   assert.equal(h.calls.filter((c) => c.startsWith('build:')).length, 1, h.calls.join(' '));
@@ -595,6 +596,7 @@ test('CrazyGames: the default map builds from the environment\'s init on, while 
   await h.release();
   assert.ok(at('loaded:drydock') > 0 && at('ready') > at('loaded:drydock'), h.calls.join(' '));
   assert.equal(h.app.getState(), 'preround');
+  assert.equal(h.app.isLoadingWorld(), false);
   h.app.dispose();
 });
 

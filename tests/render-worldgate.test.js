@@ -24,11 +24,12 @@ test('world gate: drawn every frame while visible', () => {
   for (let i = 0; i < 10; i++) assert.equal(gate.frame(), true);
 });
 
-test('world gate: hidden before any world has loaded, nothing is drawn (no world to upload; the sky and the post chain would only link synchronously)', () => {
-  // load-2: at the CrazyGames menu these frames linked the sky, the final pass and the motes in the
-  // frame, 660 ms on the HD 4000, holding up the connection; the match's warm-up compiles them anyway.
+test('world gate: hidden while a first world is still being built, nothing is drawn (no world to upload; the sky and the post chain would only link synchronously)', () => {
+  // load-2: at the CrazyGames menu (its world building since the boot) these frames linked the sky, the
+  // final pass and the motes in the frame, 660 ms on the HD 4000, holding up the connection; the match's
+  // warm-up compiles them anyway.
   const gate = createWorldGate();
-  gate.setVisible(false);
+  gate.setVisible(false, true);
   let drawn = 0;
   for (let i = 0; i < 30; i++) drawn += gate.frame() ? 1 : 0;
   assert.equal(drawn, 0);
@@ -44,6 +45,15 @@ test('world gate: hidden before any world has loaded, nothing is drawn (no world
   gate.setVisible(false);
   drawn = 0;
   for (let i = 0; i < 30; i++) drawn += gate.frame() ? 1 : 0;
+  assert.equal(drawn, WORLD_WARM_FRAMES);
+
+  // Hidden with no world and none building (the site's Home, its backdrop not started yet): the warm
+  // frames draw as before, so the sky and the post chain link there and not when the backdrop comes in
+  // under an interactive Home.
+  const home = createWorldGate();
+  home.setVisible(false, false);
+  drawn = 0;
+  for (let i = 0; i < 30; i++) drawn += home.frame() ? 1 : 0;
   assert.equal(drawn, WORLD_WARM_FRAMES);
 });
 
@@ -106,6 +116,7 @@ test('engine: a world built during a match load is not warm-drawn (the app state
   const src = source('client/src/render/index.js');
   const handler = src.slice(src.indexOf('ctx.events.on(EV.WORLD_LOADED, () => {'), src.indexOf('ctx.events.on(EV.SETTINGS_CHANGED'));
   assert.ok(handler.includes("worldGate.loaded(ctx.app?.getState?.() === 'loading');"), 'WORLD_LOADED tells the gate whether a match is loading');
+  assert.ok(block(src, 'setWorldVisible(visible) {').includes('worldGate.setVisible(visible, !!ctx.app?.isLoadingWorld?.());'), 'hiding tells the gate whether a world is being built');
   assert.equal(handler.includes('worldGate.warm()'), false);
 });
 

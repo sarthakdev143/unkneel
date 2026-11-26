@@ -3877,7 +3877,7 @@ why the next state is read from `ctx.game.getPhase()`. A client that needs longe
 the shell reads `ctx.game.getResult()`).
 
 `ctx.app` API: `getState()`, `getPrevState()`, `isInMatch()` (`loading`…`postmatch`),
-`loadWorld(mapDef, onProgress?) -> Promise<boolean>`, `getLoadedMapId() -> string | null`,
+`loadWorld(mapDef, onProgress?) -> Promise<boolean>`, `getLoadedMapId() -> string | null`, `isLoadingWorld() -> boolean` (a build in flight, or held unannounced: load-2),
 `version` (`GAME_VERSION`). The object also carries `ctx`, `boot()`, `dispose()` and
 `frame(now, hidden)`, which belong to `main.js` and the core tests only.
 
@@ -5150,9 +5150,11 @@ setWorldVisible(visible: boolean)
      // world, first-person layer, scope lens or post chain (the canvas keeps its last picture, under the screen), except
      // WORLD_WARM_FRAMES (2) frames after hiding, and after a WORLD_LOADED, a preset change or a context restore that
      // happens while hidden, so their textures and buffers upload behind the screen: the menu's backdrop world and a preset
-     // chosen in Settings from the menu. Not (load-2) after hiding before any world has loaded (nothing to upload: those
-     // frames drew only the sky, the motes and the post chain, linking their programs in the frame, 660 ms on the HD 4000
-     // at the CrazyGames menu), nor after a WORLD_LOADED during a match load (the app state `loading`): prepareScenes
+     // chosen in Settings from the menu. Not (load-2) after hiding while a first world is being built and none has loaded
+     // (`ctx.app.isLoadingWorld()`, CrazyGames' early world, 7.1: nothing to upload, and those frames drew only the sky, the
+     // motes and the post chain, linking their programs in the frame, 660 ms on the HD 4000 at the CrazyGames menu; with no
+     // world and none building, the site's Home before its backdrop, they draw as before, so those links never land when the
+     // backdrop comes in under an interactive Home), nor after a WORLD_LOADED during a match load (the app state `loading`): prepareScenes
      // compiles and draws it behind the loading screen (7.1), and a warm frame first would link its programs in the frame
      // (`worldGate.loaded(matchLoading)`). Cold, guided: 14.7 / 14.4 / 14.3 s → 14.0 / 13.8 / 13.6 s to the first
      // `gameplayStart`. update() keeps running; the auto governor does not count
