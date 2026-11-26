@@ -212,3 +212,23 @@ test('a load held until a promise (CrazyGames\' early world, until its match loa
   assert.equal(await pc, true);
   assert.deepEqual(second.log.filter((l) => /^(loaded|disposed)/.test(l)), ['disposed:b', 'loaded:c']);
 });
+
+test('isBuilding (polish 5): true while a world builds, false once a finished build is only held unannounced; isLoading covers both', async () => {
+  const { loader, builds } = harness();
+  assert.equal(loader.isBuilding(), false);
+  let release;
+  const held = new Promise((r) => (release = r));
+  const p = loader.loadWorld(map('a'), undefined, { announceAfter: held });
+  await tick();
+  assert.equal(loader.isBuilding(), true, 'building');
+  assert.equal(loader.isLoading(), true);
+  builds[0].finish();
+  await tick();
+  await tick();
+  assert.equal(loader.isBuilding(), false, 'built, held for its match: nothing is being built (Home need not wait for it)');
+  assert.equal(loader.isLoading(), true, 'still in flight for the app: held, unannounced');
+  release();
+  assert.equal(await p, true);
+  assert.equal(loader.isBuilding(), false);
+  assert.equal(loader.isLoading(), false);
+});

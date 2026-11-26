@@ -279,7 +279,7 @@ export function createMenuScreen(ctx, shell) {
   living.set(menuFlyover());
   // While the backdrop world builds behind Home the still holds (polish 5: the video's start on top of
   // the build's slices made Home's longest frames).
-  const holdFlyover = () => living.setHeld(heldByWorld(ctx.app?.isLoadingWorld?.(), performance.now() - shownAt));
+  const holdFlyover = () => living.setHeld(heldByWorld(ctx.app?.isBuildingWorld?.(), performance.now() - shownAt));
 
   const mark = logo('sh-home__logo sh-menu__mark sh-block');
   mark.style.setProperty('--sh-i', '0');

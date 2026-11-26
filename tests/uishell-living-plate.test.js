@@ -339,7 +339,7 @@ test('living plate: held while a world is built behind Home, no flyover starts; 
     e.restore();
   }
   const src = readFileSync(new URL('../client/src/ui/shell/screenMenu.js', import.meta.url), 'utf8');
-  const hold = /living\.setHeld\(heldByWorld\(ctx\.app\?\.isLoadingWorld\?\.\(\), performance\.now\(\) - shownAt\)\)/;
+  const hold = /living\.setHeld\(heldByWorld\(ctx\.app\?\.isBuildingWorld\?\.\(\), performance\.now\(\) - shownAt\)\)/;
   assert.match(src, hold, 'Home holds its flyover while the app builds a world');
   const show = src.slice(src.indexOf('    show() {'), src.indexOf('    hide() {'));
   assert.ok(show.indexOf('holdFlyover()') >= 0 && show.indexOf('holdFlyover()') < show.indexOf('living.setActive(true)'), 'held before the screen asks for its loop');
@@ -757,4 +757,20 @@ test('flyover: the still and the video are never blended: the change dips throug
   assert.match(ruleExactly(gentle, `${held}::before`), /content\s*:\s*none/, 'no curtain over a held frame');
   const cross = opacityTransition(ruleExactly(gentle, `${held} > .sh-living.is-on`));
   assert.ok(cross && cross.delay === 0 && cross.dur === 900, 'a plain 900 ms crossfade from the held frame');
+});
+
+test('flyover hold (review of polish 5): Home and the Settings / Controls ground wait for a world being built, never for a built one only held for its match', () => {
+  const read = (p) => readFileSync(new URL(`../client/src/ui/shell/${p}`, import.meta.url), 'utf8');
+  // A CrazyGames early world, built and held unannounced, keeps isLoadingWorld() true: the hold reads
+  // isBuildingWorld() (core/worldLoader isBuilding) so a Home shown before the first match is not held.
+  for (const f of ['screenMenu.js', 'gentle.js']) {
+    assert.doesNotMatch(read(f), /isLoadingWorld/, `${f}: not the held early world`);
+    assert.match(read(f), /heldByWorld\([\w?.]+\.app\?\.isBuildingWorld\?\.\(\)/, `${f}: waits for a build`);
+  }
+  const ground = read('gentle.js');
+  const show = ground.slice(ground.indexOf('    show(ctx) {'), ground.indexOf('    hide() {'));
+  assert.ok(show.indexOf('holdNow()') >= 0 && show.indexOf('holdNow()') < show.indexOf('living.setActive('), 'the ground is held before it asks for its loop');
+  assert.match(show, /setInterval\(/, 'and looks again while it shows (Controls has no per-frame update)');
+  const hide = ground.slice(ground.indexOf('    hide() {'), ground.indexOf('    dispose() {'));
+  assert.match(hide, /clearInterval\(/);
 });

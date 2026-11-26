@@ -786,6 +786,8 @@ export function createApp(options = {}) {
     getLoadedMapId: () => worldLoader.getLoadedMapId(),
     /** A world build is in flight (or held, unannounced: CrazyGames' early world). */
     isLoadingWorld: () => worldLoader.isLoading(),
+    /** A world is being built now (a held early world is not): Home's flyover waits for it (polish 5). */
+    isBuildingWorld: () => worldLoader.isBuilding(),
     /** Test hook: run one frame without requestAnimationFrame. */
     frame: (now, hidden = false) => runFrame(now, hidden),
   };

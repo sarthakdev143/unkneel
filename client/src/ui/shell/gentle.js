@@ -10,7 +10,7 @@ import { GAME_NAME } from '../../../../shared/constants.js';
 import { h, setText, setClass, focusEl } from './dom.js';
 import { requestSound } from './controls.js';
 import { createKeyArt } from './keyart.js';
-import { createLivingPlate, flyoverFor, loopAllowed, readLoopEnv, MENU_FLYOVER_KEY } from './livingPlate.js';
+import { createLivingPlate, flyoverFor, loopAllowed, readLoopEnv, heldByWorld, MENU_FLYOVER_KEY } from './livingPlate.js';
 import { groundMap } from './settingsModel.js';
 
 /** How long the page shows the map's still before its flyover starts loading (the file is cached by then). */
@@ -34,6 +34,12 @@ function createGround() {
   const living = createLivingPlate(fly, { delayMs: GROUND_LOOP_DELAY_MS });
   const el = h('div.sh-gentle__ground.sh-block', { 'aria-hidden': 'true' }, [art.el, hold, fly]);
   let still = 0;
+  // Opened while a world is built behind Home (as Home's own flyover is, polish 5): its loop waits,
+  // looked at again a few times a second while the page shows (Controls has no per-frame update).
+  let pageCtx = null;
+  let shownAt = 0;
+  let holdTimer = 0;
+  const holdNow = () => living.setHeld(heldByWorld(pageCtx?.app?.isBuildingWorld?.(), performance.now() - shownAt));
   /** Draws the screen's playing flyover into the hold; false when there is none to draw. */
   function holdFrame() {
     hold.hidden = true;
@@ -65,6 +71,11 @@ function createGround() {
       const map = groundMap({ state, roomMap: ctx.game?.getRoom?.()?.settings?.mapId || null, stored });
       const loop = flyoverFor(map);
       living.set(loop);
+      pageCtx = ctx;
+      shownAt = performance.now();
+      holdNow();
+      clearInterval(holdTimer);
+      holdTimer = setInterval(holdNow, 250);
       living.setActive(!!map);
       // The flyover fades in over the frame the screen's own flyover was showing as the page opened
       // (the hold), so opening the page never cuts to black while its file starts; the hold goes once
@@ -86,10 +97,12 @@ function createGround() {
     },
     hide() {
       clearTimeout(still);
+      clearInterval(holdTimer);
       living.setActive(false);
     },
     dispose() {
       clearTimeout(still);
+      clearInterval(holdTimer);
       living.dispose();
     },
   };

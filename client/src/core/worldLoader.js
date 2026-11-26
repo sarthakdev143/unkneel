@@ -57,7 +57,10 @@ export function createWorldLoader(ctx, { createWorld }) {
       // the collision world exists, so play goes on without its visuals.
     }
     // Built before everyone who listens for it is up (CrazyGames' early world during the boot): held.
-    if (announceAfter) await announceAfter;
+    if (announceAfter) {
+      record.held = true;
+      await announceAfter;
+    }
     if (record.cancelled) {
       // The cancel arrived after the build's last yield: nothing of it may stay.
       if (ctx.environment?.current?.mapDef === mapDef) guarded('environment.dispose', () => ctx.environment.current.dispose());
@@ -84,7 +87,7 @@ export function createWorldLoader(ctx, { createWorld }) {
     const previous = inFlight;
     if (previous) previous.cancelled = true;
     /** @type {any} */
-    const record = { mapId: mapDef.id, cancelled: false, promise: null };
+    const record = { mapId: mapDef.id, cancelled: false, held: false, promise: null };
     record.promise = (async () => {
       if (previous) await previous.promise.catch(() => false);
       // Several calls can queue up behind one build; only the newest runs.
@@ -108,6 +111,8 @@ export function createWorldLoader(ctx, { createWorld }) {
     loadWorld,
     getLoadedMapId: () => loadedMapId,
     isLoading: () => inFlight !== null,
+    /** A world is being built now (not one built and only held unannounced): what Home's flyover waits for. */
+    isBuilding: () => inFlight !== null && !inFlight.held,
     /** Cancel the build in flight, if any (the app is going: a build held unannounced is disposed, never announced). */
     cancel() {
       if (inFlight) inFlight.cancelled = true;
