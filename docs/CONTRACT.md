@@ -3805,14 +3805,16 @@ its backdrop builds.
    **On CrazyGames** (`portal.name === 'crazygames'`, neither `params.autoplay` nor `params.offline`) there
    is no backdrop: instead, as soon as the `environment` subsystem's `init` has returned (step 2, the
    subsystems after it still to come), `loadWorld(selectableMaps()[0], undefined, {share: WORLD_LOAD_SHARE,
-   announceAfter: <the boot's end>})` starts, unawaited (load-2, 2026-11-26). The launch goes straight
+   announceAfter: <its match load asking for its world>})` starts, unawaited (load-2, 2026-11-26). The launch goes straight
    into a Quick Play (9.14) whose map is the default map for a newcomer (the guided first match, 6.1) and
    for a fresh server's first room, so that world builds while the rest of the boot, the connection and
    the match request go on; the match's load takes it over when its map is that one (7.4: the same map in
    flight is the same build), and another map supersedes it. A build done sooner is held, unannounced,
    until a match load has asked for its world (`announceAfter`): every subsystem listens for `WORLD_LOADED` by
    then, a build of another map is cancelled by then (never announced), and the engine does not warm-draw it
-   behind Home (9.4: a world loaded during a match load is drawn by prepareScenes).
+   behind Home (9.4: a world loaded during a match load is drawn by prepareScenes). It never starts once a match
+   load has asked for its world (its map module came late: it would cancel that build), and the app's `dispose`
+   cancels it (held, it is disposed and never announced).
    Cold, guided, on the HD 4000 laptop: time to the first `gameplayStart` 16.3 / 15.3 / 15.1 s → 14.7 /
    14.4 / 14.3 s.
 
@@ -6116,7 +6118,7 @@ exactly what `segmentBlockedBySmoke` treats as opaque for bots, the crosshair an
 The two procedural sheets (the sprite atlas, `fx/atlas.js`, and the bullet-hole sheet, `fx/decalAtlas.js`, 512 px on low
 and medium, else 1024) are painted in a module worker (`fx/sheetWorker.js`, load-2: about a second of the boot's main
 thread on the HD 4000 laptop), byte for byte what the main thread paints (tests/fx-sheets); without a worker, or when it
-fails or has not answered in 15 s, `init` paints them itself in slices as before. `fx.stats` says which (`sheets`).
+fails or has not answered in `SHEET_WORKER_MS` (4 s: the boot waits on it), `init` paints them itself in slices as before. `fx.stats` says which (`sheets`).
 
 Everything is pooled and preallocated in `init`; counts scale with `QualityParams.particleScale`
 and `decalMax` (`QUALITY_CHANGED`). Budgets: ≤ 8 draw calls for all particles, ≤ 2 for decals,

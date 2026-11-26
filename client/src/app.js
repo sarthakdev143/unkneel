@@ -340,8 +340,14 @@ export function createApp(options = {}) {
    * Resolves once a match load has asked for its world (the boot is over; a build of another map is
    * cancelled by then), or on dispose.
    */
-  let matchWorldAsked = () => {};
-  const matchWorld = new Promise((resolve) => (matchWorldAsked = resolve));
+  let releaseMatchWorld = () => {};
+  const matchWorld = new Promise((resolve) => (releaseMatchWorld = resolve));
+  /** A match load has asked for its world: the early world must not start after it (it would cancel that build). */
+  let matchWorldWasAsked = false;
+  const matchWorldAsked = () => {
+    matchWorldWasAsked = true;
+    releaseMatchWorld();
+  };
 
   /**
    * CrazyGames goes from load straight into a Quick Play (platform/crazygames.js), whose map is the
@@ -358,7 +364,7 @@ export function createApp(options = {}) {
     if (!id) return;
     maps
       .loadMap(id)
-      .then((mapDef) => (disposed ? false : worldLoader.loadWorld(mapDef, undefined, { share: WORLD_LOAD_SHARE, announceAfter: matchWorld })))
+      .then((mapDef) => (disposed || matchWorldWasAsked ? false : worldLoader.loadWorld(mapDef, undefined, { share: WORLD_LOAD_SHARE, announceAfter: matchWorld })))
       .catch((err) => debug.reportError('earlyWorld', err));
   }
 
@@ -735,6 +741,8 @@ export function createApp(options = {}) {
   function dispose() {
     if (disposed) return;
     disposed = true;
+    // A build held unannounced (the early world) is disposed, never announced.
+    worldLoader.cancel();
     matchWorldAsked();
     env.cancelFrame(frameId);
     if (hiddenTimer !== null) clearInterval(hiddenTimer);

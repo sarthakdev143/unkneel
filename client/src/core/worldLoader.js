@@ -108,5 +108,9 @@ export function createWorldLoader(ctx, { createWorld }) {
     loadWorld,
     getLoadedMapId: () => loadedMapId,
     isLoading: () => inFlight !== null,
+    /** Cancel the build in flight, if any (the app is going: a build held unannounced is disposed, never announced). */
+    cancel() {
+      if (inFlight) inFlight.cancelled = true;
+    },
   };
 }

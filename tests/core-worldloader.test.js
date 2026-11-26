@@ -180,7 +180,7 @@ test('a world that cannot be built at all (code WORLD_UNAVAILABLE) is no load: n
   assert.equal(await loader.loadWorld(map('c')), true);
 });
 
-test('a load held until a promise (CrazyGames\' early world, until the boot ends) is announced only then; cancelled while held, it leaves nothing behind', async () => {
+test('a load held until a promise (CrazyGames\' early world, until its match load asks for its world) is announced only then; cancelled while held, it leaves nothing behind', async () => {
   const { loader, log, builds } = harness();
   let open;
   const held = new Promise((resolve) => (open = resolve));

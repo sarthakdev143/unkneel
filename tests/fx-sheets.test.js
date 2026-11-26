@@ -10,7 +10,7 @@ import { createEventBus } from '../shared/events.js';
 import { createSpriteAtlas } from '../client/src/fx/atlas.js';
 import { createDecalAtlas } from '../client/src/fx/decalAtlas.js';
 import { paintSheets } from '../client/src/fx/sheetWorker.js';
-import { createFx } from '../client/src/fx/index.js';
+import { createFx, SHEET_WORKER_MS } from '../client/src/fx/index.js';
 
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
@@ -30,7 +30,7 @@ test('the worker paints the sheets byte for byte as the main thread does (512 an
 });
 
 /** A Worker as the browser makes one, running the real sheet painter on a later task. */
-function fakeWorker({ fail = false } = {}) {
+function fakeWorker({ fail = false, silent = false } = {}) {
   const made = [];
   class FakeWorker {
     constructor(url, opts) {
@@ -40,6 +40,7 @@ function fakeWorker({ fail = false } = {}) {
       made.push(this);
     }
     postMessage(msg) {
+      if (silent) return;
       setTimeout(() => {
         if (fail) this.onerror?.({ message: 'worker failed' });
         else this.onmessage?.({ data: paintSheets(msg.size).message });
@@ -52,7 +53,7 @@ function fakeWorker({ fail = false } = {}) {
   return { FakeWorker, made };
 }
 
-async function initFx() {
+async function initFx(opts) {
   const commands = {};
   const errors = [];
   const ctx = {
@@ -66,7 +67,7 @@ async function initFx() {
       getMaxAnisotropy: () => 4,
     },
   };
-  const fx = createFx();
+  const fx = createFx(opts);
   await fx.init(ctx);
   return { fx, stats: () => commands['fx.stats'](), errors };
 }
@@ -97,6 +98,23 @@ test('without a worker, or when it fails, fx paints the sheets itself (in slices
     globalThis.Worker = FakeWorker;
     const failed = await initFx();
     assert.equal(failed.stats().sheets, 'main');
+  } finally {
+    globalThis.Worker = saved;
+  }
+});
+
+test('a sheet worker that never answers holds the boot at most SHEET_WORKER_MS (4 s at most), then fx paints the sheets itself', async () => {
+  // load-2 review: it was 15 s, all of it the boot's.
+  assert.ok(SHEET_WORKER_MS >= 3000 && SHEET_WORKER_MS <= 4000, String(SHEET_WORKER_MS));
+  const saved = globalThis.Worker;
+  const { FakeWorker, made } = fakeWorker({ silent: true });
+  globalThis.Worker = FakeWorker;
+  try {
+    const t0 = performance.now();
+    const { stats } = await initFx({ sheetWorkerMs: 60 });
+    assert.ok(performance.now() - t0 < 3000);
+    assert.equal(stats().sheets, 'main');
+    assert.equal(made[0].terminated, true, 'the silent worker is let go');
   } finally {
     globalThis.Worker = saved;
   }

@@ -68,15 +68,15 @@ async function runInSlices(...lists) {
 }
 
 /** A worker that has not answered by then is given up on: fx paints the sheets itself. */
-const SHEET_WORKER_MS = 15000;
+export const SHEET_WORKER_MS = 4000;
 
 /**
  * The sprite atlas and the bullet-hole sheet painted in a worker (fx/sheetWorker.js: about a second of
  * the boot's main thread on an Intel HD 4000 laptop, load-2). Rejects without a worker, on its error or
- * after SHEET_WORKER_MS; the caller then paints them itself.
+ * after `waitMs` (SHEET_WORKER_MS: the boot waits on it); the caller then paints them itself.
  * @param {number} size @returns {Promise<{atlas: {data: Uint8Array, size: number, cells: Float32Array}, decal: {data: Uint8Array, size: number}}>}
  */
-function paintInWorker(size) {
+function paintInWorker(size, waitMs = SHEET_WORKER_MS) {
   return new Promise((resolve, reject) => {
     if (typeof Worker === 'undefined') {
       reject(new Error('no Worker'));
@@ -97,14 +97,15 @@ function paintInWorker(size) {
       worker.terminate();
       fn(value);
     };
-    const timer = setTimeout(() => finish(reject, new Error('the sheet worker did not answer')), SHEET_WORKER_MS);
+    const timer = setTimeout(() => finish(reject, new Error('the sheet worker did not answer')), waitMs);
     worker.onmessage = (e) => finish(resolve, e.data);
     worker.onerror = (e) => finish(reject, new Error(e?.message || 'the sheet worker failed'));
     worker.postMessage({ size });
   });
 }
 
-export function createFx() {
+/** @param {{sheetWorkerMs?: number}} [opts] sheetWorkerMs: how long the boot waits for the sheet worker (tests) */
+export function createFx(opts = {}) {
   /** @type {any} */
   let ctx = null;
   let ready = false;
@@ -179,7 +180,7 @@ export function createFx() {
       let atlas;
       let decalAtlas;
       try {
-        const painted = await paintInWorker(size);
+        const painted = await paintInWorker(size, opts.sheetWorkerMs ?? SHEET_WORKER_MS);
         atlas = painted.atlas;
         decalAtlas = painted.decal;
         sheets = 'worker';

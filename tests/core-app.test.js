@@ -529,7 +529,7 @@ test('a match load waits for the knife\'s choreography too (the viewmodel\'s whe
  * An app on `search` whose environment records its builds; `release()` lets the pending builds finish.
  * Its default map (selectableMaps()[0]) is drydock. `hudReady`: the HUD's init (the last) waits for it.
  */
-async function earlyWorldHarness(search, hudReady = null) {
+async function earlyWorldHarness(search, hudReady = null, mapGate = null) {
   const env = fakeEnv(search);
   const calls = [];
   const state = { match: null };
@@ -546,7 +546,7 @@ async function earlyWorldHarness(search, hudReady = null) {
         calls.push(`build:${mapDef.id}`);
         await gate;
         if (opts?.isCancelled?.()) return null;
-        return (fakes.environment.current = { mapDef, dispose() {} });
+        return (fakes.environment.current = { mapDef, dispose: () => calls.push(`disposed:${mapDef.id}`) });
       },
     },
     game: { ...record('game'), getRoom: () => null, getMatch: () => state.match, getPhase: () => PHASE.PREROUND },
@@ -560,7 +560,7 @@ async function earlyWorldHarness(search, hudReady = null) {
     env,
     subsystems,
     createWorld: (mapDef) => ({ of: mapDef.id }),
-    maps: { initMaps: async () => [], loadMap: async (id) => ({ ...MAP, id }), isMapAvailable: () => true, selectableMaps: () => [{ id: 'drydock' }, { id: 'sandhaven' }] },
+    maps: { initMaps: async () => [], loadMap: async (id) => (mapGate?.[id] && (await mapGate[id]), { ...MAP, id }), isMapAvailable: () => true, selectableMaps: () => [{ id: 'drydock' }, { id: 'sandhaven' }] },
   });
   app.ctx.events.on(EV.APP_STATE, (p) => calls.push(`state:${p.state}`));
   app.ctx.events.on(EV.WORLD_LOADED, (p) => calls.push(`loaded:${p.mapDef.id}`));
@@ -642,4 +642,38 @@ test('no early world off CrazyGames, in practice or with ?autoplay: nothing is b
     assert.ok(firstBuild === -1 || firstBuild > h.calls.indexOf('state:menu'), `${search || 'no query'}: ${h.calls.join(' ')}`);
     h.app.dispose();
   }
+});
+
+test('CrazyGames: an early build held when the app is disposed is disposed with it and never announced', async () => {
+  const h = await earlyWorldHarness('?portal=crazygames');
+  await h.app.boot();
+  await settle();
+  await h.release();
+  // Built and held (no match yet). Every WORLD_LOADED the loader emits from here on is counted.
+  const emit = h.app.ctx.events.emit.bind(h.app.ctx.events);
+  h.app.ctx.events.emit = (name, payload) => {
+    if (name === EV.WORLD_LOADED) h.calls.push('emit:loaded');
+    return emit(name, payload);
+  };
+  h.app.dispose();
+  await settle();
+  assert.equal(h.calls.includes('emit:loaded'), false, h.calls.join(' '));
+  assert.ok(h.calls.includes('disposed:drydock'), `the held world is disposed: ${h.calls.join(' ')}`);
+  assert.equal(h.app.getLoadedMapId(), null);
+});
+
+test('CrazyGames: the early world never starts once a match load has asked for its world (it would cancel that build)', async () => {
+  let mapIn;
+  const drydockMap = new Promise((resolve) => (mapIn = resolve));
+  const h = await earlyWorldHarness('?portal=crazygames', null, { drydock: drydockMap });
+  await h.app.boot();
+  await settle();
+  // The default map's module is slow; a Quick Play seats the player on another map meanwhile.
+  await h.incoming(1, 'sandhaven');
+  mapIn();
+  await settle();
+  await h.release();
+  assert.equal(h.calls.includes('build:drydock'), false, h.calls.join(' '));
+  assert.ok(h.calls.includes('loaded:sandhaven') && h.calls.includes('ready'), h.calls.join(' '));
+  h.app.dispose();
 });
