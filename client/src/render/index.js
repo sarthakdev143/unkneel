@@ -759,7 +759,8 @@ export function createEngine() {
       offs.push(
         ctx.events.on(EV.WORLD_LOADED, () => {
           worldSeen = true;
-          worldGate.warm();
+          // (Not during a match load: prepareScenes draws it there, with nothing left to link in a frame.)
+          worldGate.loaded(ctx.app?.getState?.() === 'loading');
           // A preparation planned on the last world would go in on this one uncompiled: replan it, or,
           // when a match is loading, hold it until the match's own warm-up is done (prepareScenes).
           if (frameState === 'loading') presets.pause();

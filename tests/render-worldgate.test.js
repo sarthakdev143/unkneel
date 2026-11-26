@@ -24,8 +24,33 @@ test('world gate: drawn every frame while visible', () => {
   for (let i = 0; i < 10; i++) assert.equal(gate.frame(), true);
 });
 
+test('world gate: hidden before any world has loaded, nothing is drawn (no world to upload; the sky and the post chain would only link synchronously)', () => {
+  // load-2: at the CrazyGames menu these frames linked the sky, the final pass and the motes in the
+  // frame, 660 ms on the HD 4000, holding up the connection; the match's warm-up compiles them anyway.
+  const gate = createWorldGate();
+  gate.setVisible(false);
+  let drawn = 0;
+  for (let i = 0; i < 30; i++) drawn += gate.frame() ? 1 : 0;
+  assert.equal(drawn, 0);
+  // A world built while a match loads is not drawn either: prepareScenes compiles and draws it behind
+  // the loading screen, and a warm frame before it would link its programs in the frame.
+  gate.loaded(true);
+  drawn = 0;
+  for (let i = 0; i < 30; i++) drawn += gate.frame() ? 1 : 0;
+  assert.equal(drawn, 0);
+  // Shown, then hidden again (the match is over): its world is warm-drawn behind the screen.
+  gate.setVisible(true);
+  assert.equal(gate.frame(), true);
+  gate.setVisible(false);
+  drawn = 0;
+  for (let i = 0; i < 30; i++) drawn += gate.frame() ? 1 : 0;
+  assert.equal(drawn, WORLD_WARM_FRAMES);
+});
+
 test('world gate: hidden, a few warm-up frames, then nothing; a world load warms again; shown draws at once', () => {
   const gate = createWorldGate();
+  // The menu's backdrop world: loaded behind the menu, outside a match load.
+  gate.loaded(false);
   gate.setVisible(false);
   let drawn = 0;
   for (let i = 0; i < 30; i++) drawn += gate.frame() ? 1 : 0;
@@ -34,7 +59,11 @@ test('world gate: hidden, a few warm-up frames, then nothing; a world load warms
   gate.warm();
   drawn = 0;
   for (let i = 0; i < 30; i++) drawn += gate.frame() ? 1 : 0;
-  assert.equal(drawn, WORLD_WARM_FRAMES, 'a new world or preset uploads its textures and buffers while hidden');
+  assert.equal(drawn, WORLD_WARM_FRAMES, 'a preset uploads its textures and buffers while hidden');
+  gate.loaded(false);
+  drawn = 0;
+  for (let i = 0; i < 30; i++) drawn += gate.frame() ? 1 : 0;
+  assert.equal(drawn, WORLD_WARM_FRAMES, 'a new world (outside a match load) too');
   gate.setVisible(true);
   assert.equal(gate.frame(), true);
   // Repeating the same value changes nothing (no second warm-up).
@@ -71,6 +100,13 @@ test('the shell tells the engine on every root screen change, after the new scre
   assert.ok(call > show.indexOf('screen = next;'), 'after the new screen replaced the old one');
   assert.ok(call > show.indexOf('if (next === screen) return;'), 'and only when the screen changed');
   assert.match(block(src, 'dispose() {'), /ctx\.engine\?\.setWorldVisible\?\.\(true\);/, 'a disposed shell leaves the world shown');
+});
+
+test('engine: a world built during a match load is not warm-drawn (the app state says so): prepareScenes does it', () => {
+  const src = source('client/src/render/index.js');
+  const handler = src.slice(src.indexOf('ctx.events.on(EV.WORLD_LOADED, () => {'), src.indexOf('ctx.events.on(EV.SETTINGS_CHANGED'));
+  assert.ok(handler.includes("worldGate.loaded(ctx.app?.getState?.() === 'loading');"), 'WORLD_LOADED tells the gate whether a match is loading');
+  assert.equal(handler.includes('worldGate.warm()'), false);
 });
 
 test('engine: render() skips every pass on a hidden frame, keeps the preview and reads 0 draws', () => {

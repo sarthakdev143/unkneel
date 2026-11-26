@@ -6,12 +6,20 @@
 // backdrop world, a preset chosen from the menu). A match load is not covered: WORLD_LOADED and
 // MATCH_READY run in the same task, the state leaves loading before the next frame, and the
 // match's first frames pay for the uploads as they did before. Pure logic.
+//
+// No warm frames before any world has loaded (load-2): there is nothing to upload, and drawing only
+// the sky, the motes and the post chain behind the screen links their programs in the frame (660 ms on
+// the HD 4000 at the CrazyGames menu, holding up the connection); the match's warm-up compiles them
+// anyway. Nor for a world built during a match load: prepareScenes (7.1) compiles and draws it behind
+// the loading screen, and a warm frame before that would link its programs in the frame.
 
 export const WORLD_WARM_FRAMES = 2;
 
 export function createWorldGate() {
   let visible = true;
   let warmLeft = 0;
+  /** A world has loaded since the gate was made: hiding then warms. */
+  let hasWorld = false;
   return {
     get visible() {
       return visible;
@@ -21,11 +29,16 @@ export function createWorldGate() {
       const v = next !== false;
       if (v === visible) return;
       visible = v;
-      warmLeft = v ? 0 : WORLD_WARM_FRAMES;
+      warmLeft = v || !hasWorld ? 0 : WORLD_WARM_FRAMES;
     },
     /** A new world or preset while hidden: draw a few frames so its resources upload now. */
     warm() {
       if (!visible) warmLeft = WORLD_WARM_FRAMES;
+    },
+    /** A world was built (WORLD_LOADED); `matchLoading`: during a match load, whose warm-up draws it instead. */
+    loaded(matchLoading) {
+      hasWorld = true;
+      if (!matchLoading) this.warm();
     },
     /** @returns {boolean} whether this frame draws the world (call once per rendered frame) */
     frame() {
