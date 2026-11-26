@@ -1,7 +1,8 @@
-// The main thread's side of genWorker.js: one module worker, made on first use, with requests
-// matched to answers by sequence number. No worker (Node, a browser without module workers, a
-// worker that failed to start, died or went silent) means `available()` is false and the library
-// generates on the main thread as it always could.
+// The main thread's side of genWorker.js: module workers (one, or two from four threads on: workerCount),
+// made on first use, each request sent to the one with the fewest outstanding and matched to its answer by
+// sequence number. No worker (Node, a browser without module workers, a worker that failed to start,
+// died or went silent) means `available()` is false and the library generates on the main thread as it
+// always could; one of two failing gives up both.
 
 /**
  * While anything is asked, an answer must come at least this often (one texture is well under a
@@ -12,11 +13,26 @@
 export const ANSWER_MS = 8000;
 
 /**
- * @param {{create?: () => Worker, report?: (source: string, err: unknown) => void, answerMs?: number}} [opts]
+ * Texture workers for a machine with `threads` hardware threads (navigator.hardwareConcurrency): two
+ * from four on, else one (load-2: on a four-thread HD 4000 laptop the textures are the long pole of a
+ * cold match load, and one worker gets a fraction of a core beside the main thread). Never more: each
+ * holds its scratch fields while it works (15 MB at 512 px).
+ * @param {number|undefined} threads
+ */
+export function workerCount(threads) {
+  return Number.isFinite(threads) && /** @type {number} */ (threads) >= 4 ? 2 : 1;
+}
+
+/**
+ * @param {{create?: () => Worker, report?: (source: string, err: unknown) => void, answerMs?: number, workers?: number}} [opts]
+ *   workers: how many (default workerCount(navigator.hardwareConcurrency))
  */
 export function createGenClient(opts = {}) {
-  /** @type {Worker|null} */
-  let worker = null;
+  const count = Math.max(1, Math.min(2, opts.workers ?? workerCount(/** @type {any} */ (globalThis).navigator?.hardwareConcurrency)));
+  /** @type {Worker[]} the workers, once started */
+  let workers = [];
+  /** Requests each worker has not answered yet (parallel to `workers`). */
+  let outstanding = [];
   let broken = false;
   let seq = 0;
   let watchdog = 0;
@@ -30,12 +46,15 @@ export function createGenClient(opts = {}) {
     watchdog = 0;
     for (const w of waiting.values()) w.reject(err);
     waiting.clear();
-    try {
-      worker?.terminate();
-    } catch {
-      // gone already
+    for (const w of workers) {
+      try {
+        w.terminate();
+      } catch {
+        // gone already
+      }
     }
-    worker = null;
+    workers = [];
+    outstanding = [];
   }
 
   /** (Re)start the silence clock while anything is outstanding; stop it when nothing is. */
@@ -49,36 +68,44 @@ export function createGenClient(opts = {}) {
     }, answerMs);
   }
 
+  /** @returns {boolean} whether the workers run */
   function start() {
-    if (worker || broken) return worker;
+    if (workers.length > 0) return true;
     // ?texworker=0: every texture made on the main thread (a dev switch, the A/B of tools/load-timing).
     if (/[?&]texworker=0(?:&|$)/.test(/** @type {any} */ (globalThis).location?.search || '')) broken = true;
-    if (broken) return null;
+    if (broken) return false;
     try {
-      if (opts.create) worker = opts.create();
-      else if (typeof Worker === 'undefined') throw new Error('no Worker here');
-      else worker = new Worker(new URL('./genWorker.js', import.meta.url), { type: 'module' });
-    } catch {
-      broken = true;
-      worker = null;
-      return null;
-    }
-    worker.onmessage = (e) => {
-      const m = e.data;
-      const w = waiting.get(m.seq);
-      if (w) {
-        waiting.delete(m.seq);
-        if (m.ok) w.resolve(m);
-        else w.reject(new Error(m.error));
+      for (let i = 0; i < count; i++) {
+        /** @type {Worker} */
+        let worker;
+        if (opts.create) worker = opts.create();
+        else if (typeof Worker === 'undefined') throw new Error('no Worker here');
+        else worker = new Worker(new URL('./genWorker.js', import.meta.url), { type: 'module' });
+        const at = workers.length;
+        workers.push(worker);
+        outstanding.push(0);
+        worker.onmessage = (e) => {
+          const m = e.data;
+          if (outstanding[at] > 0) outstanding[at]--;
+          const w = waiting.get(m.seq);
+          if (w) {
+            waiting.delete(m.seq);
+            if (m.ok) w.resolve(m);
+            else w.reject(new Error(m.error));
+          }
+          arm();
+        };
+        worker.onerror = (e) => {
+          e?.preventDefault?.();
+          opts.report?.('materials: texture worker', new Error(e?.message || 'the worker failed'));
+          fail(new Error('the texture worker failed'));
+        };
       }
-      arm();
-    };
-    worker.onerror = (e) => {
-      e?.preventDefault?.();
-      opts.report?.('materials: texture worker', new Error(e?.message || 'the worker failed'));
-      fail(new Error('the texture worker failed'));
-    };
-    return worker;
+    } catch {
+      fail(new Error('no texture worker'));
+      return false;
+    }
+    return true;
   }
 
   /**
@@ -115,14 +142,17 @@ export function createGenClient(opts = {}) {
 
   const client = {
     send,
-    available: () => !!start(),
+    available: () => start(),
     /**
      * @param {any} req without seq
      * @returns {Promise<{result: any, ms: number}>} rejects when the worker cannot do it (the caller generates itself)
      */
     request(req) {
-      const w = start();
-      if (!w) return Promise.reject(new Error('no texture worker'));
+      if (!start()) return Promise.reject(new Error('no texture worker'));
+      // The worker with the fewest outstanding requests (the first on a tie).
+      let at = 0;
+      for (let i = 1; i < workers.length; i++) if (outstanding[i] < outstanding[at]) at = i;
+      const w = workers[at];
       const id = ++seq;
       return new Promise((resolve, reject) => {
         const idle = waiting.size === 0;
@@ -130,6 +160,7 @@ export function createGenClient(opts = {}) {
         if (idle) arm();
         try {
           w.postMessage({ ...req, seq: id });
+          outstanding[at]++;
         } catch (err) {
           waiting.delete(id);
           arm();

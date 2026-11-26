@@ -325,6 +325,14 @@ async function timingRuns(count) {
     console.log(`cold load ${i + 1}: first gameplayStart at ${start?.t} ms of the frame (wall ${wall} ms), quality ${quality}, ${match.map}${match.guided ? ' (guided)' : ''}${match.fresh ? '' : ' (joined in progress)'}
   ${timelineLine(tl)}`);
     if (build) console.log(`  build ${build.buildMs} ms (asset ${build.asset}): ${build.phases.map(([n, ms]) => `${n} ${ms}`).join(' | ')}`);
+    // The textures the load made (materials.stats): how many, at what size, and their generation ms.
+    const textures = await P.frame.evaluate(() => {
+      const m = window.__bl.exec('materials.stats');
+      if (!m) return null;
+      const sum = (list) => list.reduce((t, r) => t + (r.ms || 0), 0);
+      return { size: m.textureSize, surfaces: m.surfaces.length, surfaceMs: sum(m.surfaces), packs: m.packs.length, packMs: sum(m.packs), slowest: [...m.surfaces, ...m.packs].sort((x, y) => y.ms - x.ms).slice(0, 4).map((r) => `${r.id} ${r.ms}`) };
+    });
+    if (textures) console.log(`  textures ${textures.size} px: ${textures.surfaces} surfaces ${textures.surfaceMs} ms, ${textures.packs} packs ${textures.packMs} ms; slowest ${textures.slowest.join(', ')}`);
     // performance marks in the frame (a diagnostic build's boot steps), ms of the frame.
     const marks = await P.frame.evaluate(() => performance.getEntriesByType('mark').map((m) => `${Math.round(m.startTime)} ${m.name}`));
     if (marks.length) console.log(`  marks: ${marks.join(' | ')}`);
@@ -345,7 +353,7 @@ async function timingRuns(count) {
       }
       console.log(`  spawn view: ${spawn.map((v) => `${v.s} s ${JSON.stringify(v.at)}`).join('; ')}`);
     }
-    runs.push({ gameplayStartMs: start?.t ?? null, wallMs: wall, quality, ...match, timeline: tl, build, frameCost, spawn });
+    runs.push({ gameplayStartMs: start?.t ?? null, wallMs: wall, quality, ...match, timeline: tl, build, textures, frameCost, spawn });
     await P.context.close();
     await browser.close();
     browser = null;

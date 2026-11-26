@@ -95,6 +95,11 @@ const WORLD_TOTAL_BYTES = 6250000;
  * see it; it has a budget of its own. Measured at 38,081 bytes gzip on 2026-11-23, plus 10%.
  */
 const TEXTURE_WORKER_GZIP = 41900;
+/**
+ * fx's sheet worker (fx/sheetWorker.js, CONTRACT 9.10, load-2): the sprite atlas and the bullet-hole
+ * sheet painted off the main thread. Measured at 4,718 bytes gzip on 2026-11-26, plus 10%.
+ */
+const SHEET_WORKER_GZIP = 5190;
 
 // And import(`./x.js`): the build writes a chunk's own import() with backticks, and a lazy chunk with
 // no preload map entry (the world assets' codec, the texture worker's client) is named nowhere else.
@@ -536,6 +541,14 @@ test('world assets: every playable map has its mesh and a light file per preset 
   const { edgeRoute } = await import('../tools/pages-assets.mjs');
   assert.equal(COMPRESSIBLE_EXTENSIONS.has('.gzbin'), false);
   for (const url of named) assert.equal(edgeRoute(url), 'immutable');
+});
+
+test("fx's sheet worker is a chunk of its own (the two painters), within its own gzip budget, preloaded by nothing", async () => {
+  const name = (await readdir(join(DIST, 'assets'))).find((f) => /^sheetWorker-[\w-]+\.js$/.test(f));
+  assert.ok(name, 'the build emits the sheet worker');
+  const size = gzipSync(await readFile(join(DIST, 'assets', name)), { level: 9 }).length;
+  assert.ok(size <= SHEET_WORKER_GZIP, `the sheet worker is ${size} bytes gzip; budget ${SHEET_WORKER_GZIP}`);
+  assert.doesNotMatch(await readFile(join(DIST, 'index.html'), 'utf8'), /sheetWorker-/);
 });
 
 test('the texture worker is a chunk of its own (the surface generators and the bake), within its own gzip budget', async () => {

@@ -598,7 +598,7 @@ test('CrazyGames: the default map builds from the environment\'s init on, while 
   h.app.dispose();
 });
 
-test('CrazyGames: a build done before the boot is announced (WORLD_LOADED) only once every subsystem is up; another map supersedes it', async () => {
+test('CrazyGames: a build done early is announced (WORLD_LOADED) only once its match load begins, so the boot is over and no menu frame warms it; another map supersedes it', async () => {
   let hudUp;
   const h = await earlyWorldHarness('?portal=crazygames', new Promise((resolve) => (hudUp = resolve)));
   const booting = h.app.boot();
@@ -606,16 +606,29 @@ test('CrazyGames: a build done before the boot is announced (WORLD_LOADED) only 
   for (let i = 0; i < 40 && !h.calls.includes('build:drydock'); i++) await tick();
   await h.release();
   const at = (name) => h.calls.indexOf(name);
-  assert.equal(at('loaded:drydock'), -1, `built, not announced before the boot ends: ${h.calls.join(' ')}`);
+  assert.equal(at('loaded:drydock'), -1, `built, not announced during the boot: ${h.calls.join(' ')}`);
   hudUp();
   await booting;
   await settle();
-  assert.ok(at('loaded:drydock') > at('state:menu') && at('state:menu') > at('hud.init'), h.calls.join(' '));
-  // A Quick Play seated on another map: that map is built.
-  await h.incoming(1, 'sandhaven');
-  await h.release();
-  assert.ok(at('build:sandhaven') > 0 && at('loaded:sandhaven') > at('build:sandhaven') && at('ready') > at('loaded:sandhaven'), h.calls.join(' '));
+  // On Home, waiting for the Quick Play's match: still not announced (the engine would warm-draw it there).
+  assert.equal(h.app.getState(), 'menu');
+  assert.equal(at('loaded:drydock'), -1, `not announced on Home: ${h.calls.join(' ')}`);
+  await h.incoming(1, 'drydock');
+  assert.ok(at('loaded:drydock') > at('state:loading') && at('ready') > at('loaded:drydock'), h.calls.join(' '));
+  assert.equal(h.calls.filter((c) => c.startsWith('build:')).length, 1, 'built once');
   h.app.dispose();
+
+  // Held when a Quick Play on another map comes: superseded, never announced; that map is built.
+  const other = await earlyWorldHarness('?portal=crazygames');
+  await other.app.boot();
+  await settle();
+  await other.release();
+  await other.incoming(1, 'sandhaven');
+  await other.release();
+  const at2 = (name) => other.calls.indexOf(name);
+  assert.equal(at2('loaded:drydock'), -1, other.calls.join(' '));
+  assert.ok(at2('build:sandhaven') > 0 && at2('loaded:sandhaven') > at2('build:sandhaven') && at2('ready') > at2('loaded:sandhaven'), other.calls.join(' '));
+  other.app.dispose();
 });
 
 test('no early world off CrazyGames, in practice or with ?autoplay: nothing is built during the boot', async () => {

@@ -3809,8 +3809,10 @@ its backdrop builds.
    into a Quick Play (9.14) whose map is the default map for a newcomer (the guided first match, 6.1) and
    for a fresh server's first room, so that world builds while the rest of the boot, the connection and
    the match request go on; the match's load takes it over when its map is that one (7.4: the same map in
-   flight is the same build), and another map supersedes it. A build done before the boot ends is held,
-   unannounced, until `menu` has been entered (every subsystem listens for `WORLD_LOADED` by then).
+   flight is the same build), and another map supersedes it. A build done sooner is held, unannounced,
+   until a match load has asked for its world (`announceAfter`): every subsystem listens for `WORLD_LOADED` by
+   then, a build of another map is cancelled by then (never announced), and the engine does not warm-draw it
+   behind Home (9.4: a world loaded during a match load is drawn by prepareScenes).
    Cold, guided, on the HD 4000 laptop: time to the first `gameplayStart` 16.3 / 15.3 / 15.1 s → 14.7 /
    14.4 / 14.3 s.
 
@@ -3966,7 +3968,7 @@ wins**, and resolves `true` only when *this* map is the loaded world:
   recent one runs; the others resolve `false`.
 - `opts.share` (0..1, default 1): the part of the loading line the build's progress fills (a match load
   keeps the rest for its warm-up, 7.1). `opts.announceAfter` (a promise): a build finished sooner waits
-  for it before step 5 (CrazyGames' early world waits for the boot's end, 7.1); cancelled meanwhile, it
+  for it before step 5 (CrazyGames' early world waits for its match load, 7.1); cancelled meanwhile, it
   is disposed and never announced.
 
 Steps of one load:
@@ -5100,6 +5102,8 @@ setQuality(preset: 'auto'|'low'|'medium'|'high'|'ultra') ;  getQuality() -> { pr
      // post.trim: every post target and the SMAA pass the preset in force does not draw into), and so does a switch.
      // Then the preset goes in (applyQuality, QUALITY_CHANGED) on a frame that links nothing,
      // and the queue runs no unit for 30 steps (the warm-ups QUALITY_CHANGED queues wait out the switch's first frames).
+     // Behind the loading screen (no link limit) those steps count down but run their units: nothing is on screen to
+     // protect (load-2: boot's own preset hold, still counting down after Home, held the match's warm-up back 0.7 s).
      // A later request supersedes one still preparing (the superseded preset never goes in); the auto step-down goes the
      // same way, never while a change is preparing. At once instead (as before): the preset already in force, before the
      // first frame drawn with the world, on a lost context (a restore puts a pending preset in at once: everything
@@ -5113,6 +5117,9 @@ setQuality(preset: 'auto'|'low'|'medium'|'high'|'ultra') ;  getQuality() -> { pr
 prepareScenes(onProgress?: (fraction) => void) -> Promise<boolean>
      // Every program both scenes draw with under the preset in force, through the program queue with the same units as a
      // preset change (and its warm draws): the app awaits it behind the loading screen (7.1). false if the queue was reset.
+     // The post passes' warm draws draw the final pass into the warm target only when SMAA follows it (then that is its
+     // output); otherwise it goes to the canvas, whose program precompile() made at init, and drawn into a target it would be
+     // another program no frame draws, linked in the warm-up (load-2: engine-final-f--- on low, 455 ms on the HD 4000).
 addPresetHook(hook: { enter?(preset), exit?() }) -> () => void
      // enter(preset) runs before and exit() after each compile of a preset being prepared: a module whose materials the
      // preset changes shows them as that preset will (materials: the camo shader, 9.5). Returns the remover
@@ -5333,7 +5340,9 @@ listSurfaces() -> string[] ;  listFinishes() -> string[]
   materials'` progress label) and awaits it before its world goes into the scene (9.7);
   `weaponModels` and `characters` warm the finishes they use in their `init`.
 - **Texture worker** (`genWorker.js`, `genClient.js`, 2026-11-23). Where module workers exist,
-  `warmup()` hands every stale surface it lists to one worker at once (finish packs are small and
+  `warmup()` hands every stale surface it lists to its workers at once (load-2: two where `navigator.hardwareConcurrency` is 4 or more, else one,
+  `workerCount`; each request to the one with the fewest outstanding; one failing gives up both: on a four-thread HD 4000 laptop the
+  textures were the long pole of a cold match load, 16 surfaces in 7.4 s of one worker beside a busy main thread) (finish packs are small and
   have no stand-ins, so they are made on the main thread, time-sliced, as before) and installs
   the answers in order (upload one texture per scheduler step, as before); the jobs are
   `generate.js`'s, the very ones the main thread runs, so the bytes are the same either way
@@ -6099,6 +6108,11 @@ Smoke clouds are soft lit billboards; radius from `smokeRadiusNow(smoke, serverT
 anywhere within `SMOKE_BLOCK_FRACTION` (85%) of the current radius, because that sphere is
 exactly what `segmentBlockedBySmoke` treats as opaque for bots, the crosshair and name tags
 (5.7); the outer 15% may be wispy.
+
+The two procedural sheets (the sprite atlas, `fx/atlas.js`, and the bullet-hole sheet, `fx/decalAtlas.js`, 512 px on low
+and medium, else 1024) are painted in a module worker (`fx/sheetWorker.js`, load-2: about a second of the boot's main
+thread on the HD 4000 laptop), byte for byte what the main thread paints (tests/fx-sheets); without a worker, or when it
+fails or has not answered in 15 s, `init` paints them itself in slices as before. `fx.stats` says which (`sheets`).
 
 Everything is pooled and preallocated in `init`; counts scale with `QualityParams.particleScale`
 and `decalMax` (`QUALITY_CHANGED`). Budgets: ≤ 8 draw calls for all particles, ≤ 2 for decals,

@@ -197,3 +197,44 @@ test('a worker that stops answering mid-way is given up on: the textures it held
   materials.dispose();
   reference.dispose();
 });
+
+test('two workers where the machine has four threads or more: a warm-up\'s surfaces are spread over both, the bytes the same (load-2)', async () => {
+  const { workerCount } = await import('../client/src/materials/genClient.js');
+  // The count: one on a two-thread machine (or unknown), two from four threads on (the texture worker
+  // is the long pole of a cold load on a four-thread laptop), never more (each holds its scratch fields).
+  assert.equal(workerCount(undefined), 1);
+  assert.equal(workerCount(2), 1);
+  assert.equal(workerCount(4), 2);
+  assert.equal(workerCount(16), 2);
+
+  const generate = createGenerator({ loaders });
+  const logs = [];
+  const made = () => {
+    const log = [];
+    logs.push(log);
+    return fakeWorker(generate, log);
+  };
+  const ids = ['concrete', 'metal_plate', 'brick', 'tile'];
+  const materials = createMaterials({ loaders, textureSize: 128, worker: made, textureWorkers: 2 });
+  await materials.init(null);
+  await materials.warmup(ids);
+  assert.equal(logs.length, 2, 'two workers');
+  assert.deepEqual(logs.map((l) => l.length), [2, 2], `each takes half: ${JSON.stringify(logs)}`);
+  const reference = createMaterials({ loaders, textureSize: 128, worker: false });
+  await reference.init(null);
+  await reference.warmup(ids);
+  for (const id of ids) {
+    const a = reference.dev.surface(id).textures;
+    const b = materials.dev.surface(id).textures;
+    for (const k of ['map', 'normal', 'orm']) assert.ok(bytesOf(a[k].image.data).equals(bytesOf(b[k].image.data)), `${id} ${k}`);
+  }
+  // One of them failing hands everything to the main thread, as a lone worker's failure does.
+  const errors = [];
+  let n = 0;
+  const half = createMaterials({ loaders, textureSize: 128, worker: () => fakeWorker(generate, [], { fail: n++ === 1 }), textureWorkers: 2 });
+  await half.init({ debug: { reportError: (source) => errors.push(source), registerCommand() {} } });
+  await half.warmup(ids);
+  for (const id of ids) assert.ok(bytesOf(half.dev.surface(id).textures.map.image.data).equals(bytesOf(reference.dev.surface(id).textures.map.image.data)), id);
+  assert.ok(errors.includes('materials: texture worker'));
+  for (const m of [materials, reference, half]) m.dispose();
+});

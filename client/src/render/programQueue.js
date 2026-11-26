@@ -132,7 +132,9 @@ export function createProgramQueue(opts = {}) {
       settle(true);
       if (held > 0) {
         held -= 1;
-        return;
+        // Behind the loading screen (no link limit) there is no frame on screen to protect (load-2: boot's
+        // preset hold, still counting down after Home, held a match's warm-up back 0.7 s).
+        if (limit !== Infinity) return;
       }
       const t0 = now();
       // On screen one a step (each may make the GPU process build a variant); behind the loading
@@ -180,7 +182,10 @@ export function createProgramQueue(opts = {}) {
     get limit() {
       return limit;
     },
-    /** Run no unit for the next `steps` steps (links in flight still settle): the frames a preset goes in. */
+    /**
+     * Run no unit for the next `steps` steps (links in flight still settle): the frames a preset goes in.
+     * Steps behind the loading screen (no link limit) count down but run their units.
+     */
     hold(steps) {
       held = Math.max(held, steps | 0);
     },

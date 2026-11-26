@@ -336,17 +336,21 @@ export function createApp(options = {}) {
   }
 
   // ---------------------------------------------------------- world load ---
-  /** Resolves once the boot has reached `menu`, every subsystem up (or on dispose). */
-  let bootEnded = () => {};
-  const bootEnd = new Promise((resolve) => (bootEnded = resolve));
+  /**
+   * Resolves once a match load has asked for its world (the boot is over; a build of another map is
+   * cancelled by then), or on dispose.
+   */
+  let matchWorldAsked = () => {};
+  const matchWorld = new Promise((resolve) => (matchWorldAsked = resolve));
 
   /**
    * CrazyGames goes from load straight into a Quick Play (platform/crazygames.js), whose map is the
    * default map for a newcomer (the guided first match) and for a fresh server's first room: its world
    * builds from the moment the environment can build it, while the rest of the boot, the connection
    * and the match request go on. The match's load takes it over when its map is that one (the same map
-   * in flight is the same build, 7.4); another map supersedes it. A build done before the boot ends is
-   * announced (WORLD_LOADED) only then, when every subsystem listens.
+   * in flight is the same build, 7.4); another map supersedes it. A build done sooner is announced
+   * (WORLD_LOADED) only when a match load begins: every subsystem listens by then, and the engine does
+   * not warm-draw it behind Home (prepareScenes draws it behind the loading screen, 9.4).
    */
   function startEarlyWorld() {
     if (portal.name !== 'crazygames' || params.autoplay || params.offline) return;
@@ -354,7 +358,7 @@ export function createApp(options = {}) {
     if (!id) return;
     maps
       .loadMap(id)
-      .then((mapDef) => (disposed ? false : worldLoader.loadWorld(mapDef, undefined, { share: WORLD_LOAD_SHARE, announceAfter: bootEnd })))
+      .then((mapDef) => (disposed ? false : worldLoader.loadWorld(mapDef, undefined, { share: WORLD_LOAD_SHARE, announceAfter: matchWorld })))
       .catch((err) => debug.reportError('earlyWorld', err));
   }
 
@@ -384,7 +388,10 @@ export function createApp(options = {}) {
       events.emit(EV.NET_ERROR, { code: 'VERSION', message: 'This page and the server were built from different map data. Reload the page.' });
       return;
     }
-    const loaded = await worldLoader.loadWorld(mapDef, undefined, { share: WORLD_LOAD_SHARE });
+    const loading = worldLoader.loadWorld(mapDef, undefined, { share: WORLD_LOAD_SHARE });
+    // CrazyGames' early world: this load has taken it over, or cancelled it for another map.
+    matchWorldAsked();
+    const loaded = await loading;
     if (!loaded || stale()) return;
     matchStarted = true;
     const live = ctx.game.getMatch();
@@ -709,7 +716,6 @@ export function createApp(options = {}) {
     if (!params.offline) guard('net.connect', () => ctx.net?.connect());
     if (portal.name) void portal.loadingStop();
     setState('menu');
-    bootEnded();
     // The splash hands over: its mark glides onto Home's (index.html's controller), or it fades.
     const splash = doc.getElementById('boot-splash');
     if (splash) {
@@ -729,7 +735,7 @@ export function createApp(options = {}) {
   function dispose() {
     if (disposed) return;
     disposed = true;
-    bootEnded();
+    matchWorldAsked();
     env.cancelFrame(frameId);
     if (hiddenTimer !== null) clearInterval(hiddenTimer);
     portalEnv.onAdEnd();

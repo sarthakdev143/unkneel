@@ -114,7 +114,7 @@ export function createMaterials(options = {}) {
     if (options.worker === false) return Promise.resolve(null);
     if (!genLoad) {
       genLoad = import('./genClient.js').then(
-        (m) => (gen = m.createGenClient({ create: typeof options.worker === 'function' ? options.worker : undefined, report, answerMs: options.workerAnswerMs })),
+        (m) => (gen = m.createGenClient({ create: typeof options.worker === 'function' ? options.worker : undefined, report, answerMs: options.workerAnswerMs, workers: options.textureWorkers })),
         () => null,
       );
     }

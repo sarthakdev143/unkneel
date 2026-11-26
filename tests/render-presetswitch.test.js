@@ -367,6 +367,23 @@ test('program queue: each linked program gets its first use once, at the start o
   assert.equal(ran, 0, 'held');
   q.step();
   assert.equal(ran, 1, 'then it runs');
+
+  // Behind the loading screen (no link limit) nothing is on screen to protect: a hold does not stop the
+  // units (load-2: the hold of boot's preset, still counting down in the first frames after Home, kept
+  // the match's warm-up from starting for 0.7 s on the HD 4000). It still counts down.
+  let behind = 0;
+  q.run([() => (behind++, [])]);
+  q.hold(3);
+  q.setLimit(Infinity);
+  q.step();
+  assert.equal(behind, 1, 'runs at once behind the loading screen');
+  q.setLimit(LINKS_IN_FLIGHT);
+  q.run([() => (behind++, [])]);
+  q.step();
+  q.step();
+  assert.equal(behind, 1, 'on screen the rest of the hold still holds');
+  q.step();
+  assert.equal(behind, 2);
 });
 
 test('program queue: a unit\'s after work (the warm draw) runs once its programs have linked, one a step, and the run waits for it', async () => {

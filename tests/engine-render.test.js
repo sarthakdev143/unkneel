@@ -956,3 +956,28 @@ test('staged resources are freed when their preparation is dropped: the shadow m
   post.dispose();
   globalThis.Image = hadImage;
 });
+
+test('post: a preset\'s warm draws never draw the final pass into a target unless SMAA follows it (it goes to the canvas: the target\'s program would be one no frame draws, linked in the warm-up)', () => {
+  // load-2: on low the match warm-up drew engine-final-f--- into the warm target and linked that
+  // variant in the frame, 455 ms on the HD 4000, though the frames draw it to the canvas.
+  const drawn = [];
+  let target = null;
+  const renderer = {
+    extensions: { has: () => false },
+    getRenderTarget: () => target,
+    setRenderTarget: (t) => (target = t),
+    render: (mesh) => drawn.push([mesh.material?.name, target]),
+  };
+  const post = createPost(renderer);
+  const warm = { name: 'warm target' };
+  for (const name of ['low', 'medium']) {
+    drawn.length = 0;
+    post.warmPasses(QUALITY[name], DETAIL[name], warm);
+    assert.equal(drawn.some(([m, t]) => /^engine-final-/.test(m) && t === warm), false, `${name}: ${JSON.stringify(drawn)}`);
+  }
+  // With SMAA after it, the final pass is drawn into SMAA's input: that variant is the one frames draw.
+  drawn.length = 0;
+  post.warmPasses({ ...QUALITY.high, aa: 'smaa' }, DETAIL.high, warm);
+  assert.ok(drawn.some(([m, t]) => /^engine-final-s/.test(m) && t === warm), JSON.stringify(drawn));
+  post.dispose();
+});
