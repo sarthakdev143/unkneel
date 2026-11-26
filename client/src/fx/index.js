@@ -67,13 +67,19 @@ async function runInSlices(...lists) {
   }
 }
 
-/** A worker that has not answered by then is given up on: fx paints the sheets itself. */
+/**
+ * A sheet worker that has not said it started by then is given up on (a blocked script, a CSP): fx paints
+ * the sheets itself. One that has started is a slow machine's, and is waited for up to SHEET_PAINT_MS: a
+ * second painting on the main thread would only cost that machine more.
+ */
 export const SHEET_WORKER_MS = 4000;
+export const SHEET_PAINT_MS = 20000;
 
 /**
  * The sprite atlas and the bullet-hole sheet painted in a worker (fx/sheetWorker.js: about a second of
- * the boot's main thread on an Intel HD 4000 laptop, load-2). Rejects without a worker, on its error or
- * after `waitMs` (SHEET_WORKER_MS: the boot waits on it); the caller then paints them itself.
+ * the boot's main thread on an Intel HD 4000 laptop, load-2). Rejects without a worker, on its error, when
+ * it has not started after `waitMs` (SHEET_WORKER_MS: the boot waits on it) or not finished SHEET_PAINT_MS
+ * after it started; the caller then paints them itself.
  * @param {number} size @returns {Promise<{atlas: {data: Uint8Array, size: number, cells: Float32Array}, decal: {data: Uint8Array, size: number}}>}
  */
 function paintInWorker(size, waitMs = SHEET_WORKER_MS) {
@@ -90,6 +96,7 @@ function paintInWorker(size, waitMs = SHEET_WORKER_MS) {
       reject(err);
       return;
     }
+    let timer = 0;
     const finish = (fn, value) => {
       clearTimeout(timer);
       worker.onmessage = null;
@@ -97,8 +104,15 @@ function paintInWorker(size, waitMs = SHEET_WORKER_MS) {
       worker.terminate();
       fn(value);
     };
-    const timer = setTimeout(() => finish(reject, new Error('the sheet worker did not answer')), waitMs);
-    worker.onmessage = (e) => finish(resolve, e.data);
+    timer = setTimeout(() => finish(reject, new Error('the sheet worker did not start')), waitMs);
+    worker.onmessage = (e) => {
+      if (e.data && e.data.started) {
+        clearTimeout(timer);
+        timer = setTimeout(() => finish(reject, new Error('the sheet worker did not finish')), SHEET_PAINT_MS);
+        return;
+      }
+      finish(resolve, e.data);
+    };
     worker.onerror = (e) => finish(reject, new Error(e?.message || 'the sheet worker failed'));
     worker.postMessage({ size });
   });

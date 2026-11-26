@@ -22,6 +22,8 @@ export function paintSheets(size) {
 // In a dedicated worker only (a test imports paintSheets in Node, where `self` is not a worker scope).
 if (typeof self !== 'undefined' && typeof self.postMessage === 'function' && typeof window === 'undefined') {
   self.onmessage = (e) => {
+    // Running: the page waits for a slow machine's sheets rather than painting them a second time.
+    self.postMessage({ started: true });
     const { message, transfer } = paintSheets(e.data && e.data.size === 1024 ? 1024 : 512);
     self.postMessage(message, transfer);
   };

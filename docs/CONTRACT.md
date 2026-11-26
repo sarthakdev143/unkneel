@@ -6133,7 +6133,9 @@ exactly what `segmentBlockedBySmoke` treats as opaque for bots, the crosshair an
 The two procedural sheets (the sprite atlas, `fx/atlas.js`, and the bullet-hole sheet, `fx/decalAtlas.js`, 512 px on low
 and medium, else 1024) are painted in a module worker (`fx/sheetWorker.js`, load-2: about a second of the boot's main
 thread on the HD 4000 laptop), byte for byte what the main thread paints (tests/fx-sheets); without a worker, or when it
-fails or has not answered in `SHEET_WORKER_MS` (4 s: the boot waits on it), `init` paints them itself in slices as before. `fx.stats` says which (`sheets`).
+fails or has not said it started (`{started: true}`, its first message) within `SHEET_WORKER_MS` (4 s: the boot waits on it),
+or has not finished `SHEET_PAINT_MS` (20 s) after starting (a slow machine's worker is waited for: a second painting would
+only cost it more), `init` paints them itself in slices as before. `fx.stats` says which (`sheets`).
 
 Everything is pooled and preallocated in `init`; counts scale with `QualityParams.particleScale`
 and `decalMax` (`QUALITY_CHANGED`). Budgets: ≤ 8 draw calls for all particles, ≤ 2 for decals,

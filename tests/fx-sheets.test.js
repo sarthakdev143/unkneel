@@ -30,7 +30,7 @@ test('the worker paints the sheets byte for byte as the main thread does (512 an
 });
 
 /** A Worker as the browser makes one, running the real sheet painter on a later task. */
-function fakeWorker({ fail = false, silent = false } = {}) {
+function fakeWorker({ fail = false, silent = false, slowMs = 5 } = {}) {
   const made = [];
   class FakeWorker {
     constructor(url, opts) {
@@ -41,10 +41,12 @@ function fakeWorker({ fail = false, silent = false } = {}) {
     }
     postMessage(msg) {
       if (silent) return;
+      // As the real one: it says it has started, then paints.
+      if (!fail) setTimeout(() => this.onmessage?.({ data: { started: true } }), 1);
       setTimeout(() => {
         if (fail) this.onerror?.({ message: 'worker failed' });
         else this.onmessage?.({ data: paintSheets(msg.size).message });
-      }, 5);
+      }, slowMs);
     }
     terminate() {
       this.terminated = true;
@@ -117,5 +119,32 @@ test('a sheet worker that never answers holds the boot at most SHEET_WORKER_MS (
     assert.equal(made[0].terminated, true, 'the silent worker is let go');
   } finally {
     globalThis.Worker = saved;
+  }
+});
+
+test('a sheet worker that has started is waited for past SHEET_WORKER_MS (a slow machine): its sheets, not a second painting', async () => {
+  const saved = globalThis.Worker;
+  const { FakeWorker } = fakeWorker({ slowMs: 200 });
+  globalThis.Worker = FakeWorker;
+  try {
+    const { stats } = await initFx({ sheetWorkerMs: 60 });
+    assert.equal(stats().sheets, 'worker');
+  } finally {
+    globalThis.Worker = saved;
+  }
+});
+
+test('the worker says it has started before it paints (so a slow machine is told from a silent worker)', async () => {
+  const posted = [];
+  const had = globalThis.self;
+  globalThis.self = { postMessage: (m) => posted.push(m) };
+  try {
+    // A fresh instance of the module in a worker-like scope.
+    await import('../client/src/fx/sheetWorker.js?in-worker');
+    globalThis.self.onmessage({ data: { size: 512 } });
+    assert.deepEqual(posted[0], { started: true });
+    assert.equal(posted[1]?.atlas?.size, 512);
+  } finally {
+    globalThis.self = had;
   }
 });
