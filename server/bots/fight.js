@@ -22,14 +22,26 @@ import { settleInCover, popUp } from './roam.js';
 import { seekCover, pumpCover } from './cover.js';
 import { considerGrenade } from './grenade.js';
 import { canStep } from './motion.js';
-// RISE: a downed enemy past its grace within FINISH_REACH is finished first: a hurt bot does not turn
-// its back on it to run for cover, nor start a search for cover, until it is done.
-import { FINISH_REACH } from './senses.js';
+// RISE: a downed enemy past its grace within FINISH_REACH is finished first, by one bot of a side (the
+// one whose pick took it: Senses.finishId). That bot closes in before it fires, and does not turn its
+// back on the downed enemy to run for cover, nor start a search for cover, until it is done.
+import { FINISH_REACH, FINISH_HURT_MS } from './senses.js';
 
 const STYLE = Object.freeze({ STRAFE: 0, ADVANCE: 1, BACKOFF: 2, STAND: 3 });
 /** Cover nearer than this is backed into, guns still on the enemy; further off, it is run for. */
 const FLEE_MIN = 3.5;
-
+/**
+ * RISE: the finisher holds its fire farther than its tier's finishFrom (skill.js) from the downed enemy, and
+ * walks (runs, where it can) until it is within finishNear, unless closing has taken this long (ms): then it
+ * finishes from where it is.
+ */
+export const FINISH_CLOSE_MS = 3500;
+/** RISE: under this health the finisher does not walk up to a kneeling gun: it finishes from where it is. */
+export const FINISH_WALK_HEALTH = 50;
+/** RISE: rounds per burst at most on a finish: a kneeling body is shot at, not sprayed. */
+export const FINISH_BURST = 3;
+/** RISE: a kneeling body does not move: this share of the tier's slop (aim.js) stays on a downed target. */
+export const FINISH_SLOP = 0.35;
 
 /** The enemy as the bot knows it this tick: the real thing while in sight, the memory of it otherwise. */
 const _seen = { id: 0, x: 0, y: 0, z: 0, vx: 0, vz: 0, crouchT: 0, yaw: 0, lean: 0, protected: false };
@@ -61,11 +73,20 @@ export function isFinish(me, target) {
 }
 
 /**
+ * RISE: is this bot, on its feet, finishing this target? Its pick took it as the side's finisher
+ * (Senses.finishId: not while an enemy on its feet is shooting at it) and it is a finish (isFinish).
+ * @param {any} bot @param {{x:number, z:number, downed:boolean}} me @param {any} target
+ */
+export function finishing(bot, me, target) {
+  return !me.downed && bot.senses.finishId === target.id && isFinish(me, target);
+}
+
+/**
  * Hurt, with a cover errand under way and this enemy the one being fought: turn and run for the
- * cover. Never on the knees (RISE: nothing moves), and never off a finish (isFinish).
+ * cover. Never on the knees (RISE: nothing moves), and never off a finish (finishing).
  */
 export function runsForCover(bot, me, target) {
-  if (me.downed || isFinish(me, target)) return false;
+  if (me.downed || finishing(bot, me, target)) return false;
   return bot.errand === ERRAND.COVER && bot.coverWhy === COVER.HURT && !bot.holding && target.id === bot.fightId;
 }
 
@@ -178,7 +199,7 @@ export function fight(bot, me, target, now, dt) {
   const mask = senses.focusSeen >= 0 && senses.focusId === id ? senses.focusMask : api.sightMask(bot.id, id);
   const sees = mask !== 0;
 
-  const finishing = isFinish(me, target);
+  const fin = finishing(bot, me, target);
   // Hurt, with cover some way off: no more trading shots, turn and run for it (never off a finish).
   if (runsForCover(bot, me, target) && flee(bot, me, now, dt)) {
     if (sees) bot.lostAt = now;
@@ -234,8 +255,34 @@ export function fight(bot, me, target, now, dt) {
   bot.aimZone = zone;
   zoneCenter(_aimAt, seen.x, seen.y, seen.z, seen.crouchT, zone, seen.yaw, seen.lean);
   const speed = Math.sqrt(me.vx * me.vx + me.vz * me.vz);
+  // A kneeling body does not move: the sights settle on it (FINISH_SLOP).
+  aim.slopScale = target.downed ? FINISH_SLOP : 1;
   const dist = aim.track(id, ex, ey, ez, _aimAt.x, _aimAt.y, _aimAt.z, speed, dt);
-  bot.buttons |= bot.gun.fight(me, dist, aim.error, sees, !target.protected, now, dt);
+  // RISE: the finisher closes in before it fires, unless the kneeling one shoots at it, closing drags on, it is
+  // in no shape to walk up to a gun (FINISH_WALK_HEALTH) or it is in cover: then it finishes from where it is.
+  // A downed enemy that is no finish of this bot's (the moment its grace ends, before the next pick) is not
+  // shot at either, unless it is shooting at this bot.
+  let hold = false;
+  let walkUp = false;
+  const shotAt = senses.attackerId === id && now - senses.hurtAt < FINISH_HURT_MS;
+  if (fin) {
+    const fit = me.health >= FINISH_WALK_HEALTH;
+    if (bot.closeId !== id) {
+      bot.closeId = id;
+      bot.closeSince = now;
+      // The finish is the errand now: whatever the bot was walking to (a vantage, a hunt) is dropped, so that
+      // its route is free for the walk up and nothing is taken up again at the kneeling body's feet. Cover is
+      // never left for it.
+      if (bot.errand !== ERRAND.NONE && bot.errand !== ERRAND.COVER) endErrand(bot);
+    }
+    bot.closeLate = now - bot.closeSince > FINISH_CLOSE_MS;
+    walkUp = fit && !shotAt && !bot.closeLate && bot.errand !== ERRAND.COVER && !bot.cover.active;
+    hold = walkUp && dist > skill.finishFrom;
+  } else {
+    bot.closeId = 0;
+    hold = target.downed && !me.downed && !shotAt && isFinish(me, target);
+  }
+  bot.buttons |= bot.gun.fight(me, dist, aim.error, sees, !target.protected && !hold, now, dt, fin ? FINISH_BURST : 0);
   bot.fightDist = dist;
 
   if (sees) {
@@ -247,7 +294,7 @@ export function fight(bot, me, target, now, dt) {
   if (me.downed) return;
 
   // ---- breaking off -------------------------------------------------------
-  if (!finishing) considerCover(bot, me, seen, dist, now);
+  if (!fin) considerCover(bot, me, seen, dist, now);
   pumpCover(bot, me, now);
   if (bot.errand === ERRAND.COVER) {
     // Fall back along the route, still shooting at whatever it can see.
@@ -281,7 +328,7 @@ export function fight(bot, me, target, now, dt) {
     return;
   }
 
-  if (considerGrenade(bot, me, seen, dist, sees, now)) return;
+  if (!fin && considerGrenade(bot, me, seen, dist, sees, now)) return;
 
   // ---- stance ----------------------------------------------------------------
   // The gun in the hands. With the knife out, ignore the holstered gun's range: a
@@ -292,7 +339,15 @@ export function fight(bot, me, target, now, dt) {
   const role = knifeOut
     ? { near: 0, ideal: MELEE.reach, far: MELEE.reach, adsFrom: 99, scoped: false }
     : getRole(def.id);
-  if (now >= bot.styleAt) {
+  if (fin) {
+    // RISE: walk up to the kneeling one, then finish it standing. Looked at every tick: no overshoot.
+    const style = walkUp && dist > skill.finishNear ? STYLE.ADVANCE : STYLE.STAND;
+    if (style !== bot.style) {
+      bot.style = style;
+      if (style !== STYLE.ADVANCE && bot.errand === ERRAND.NONE) bot.route.clear();
+    }
+    bot.styleAt = 0;
+  } else if (now >= bot.styleAt) {
     bot.styleAt = now + 260 + rnd() * 240;
     const reloading = me.reloadPhase !== RELOAD.NONE;
     let style = STYLE.STRAFE;
@@ -339,8 +394,8 @@ export function fight(bot, me, target, now, dt) {
           bot.routeDriven = true;
           if (bot.route.wantJump) bot.jump = true;
           if (bot.route.wantCrouch) bot.crouch = true;
-          // Out of effective range and not shooting: run.
-          if (bot.gun.outranged && (bot.buttons & BUTTON.FIRE) === 0 && dist > role.far) {
+          // Out of effective range and not shooting, or closing on a finish with the trigger held: run.
+          if ((bot.gun.outranged && (bot.buttons & BUTTON.FIRE) === 0 && dist > role.far) || (fin && hold && dist > skill.finishFrom + 2)) {
             bot.sprint = bot.route.canSprint;
             bot.buttons &= ~BUTTON.ADS;
           }
@@ -363,7 +418,7 @@ export function fight(bot, me, target, now, dt) {
       }
       break;
     case STYLE.STAND:
-      bot.crouch = bot.fightCrouch || role.scoped;
+      bot.crouch = !fin && (bot.fightCrouch || role.scoped);
       break;
     default: {
       // Sideways across the enemy's view, drifting toward the weapon's own distance.

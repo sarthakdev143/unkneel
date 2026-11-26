@@ -108,9 +108,10 @@ export class Gun {
    * @param {boolean} sees BotMatchApi.canSee(me, target) THIS tick
    * @param {boolean} shootable the target is not spawn-protected
    * @param {number} now server ms @param {number} dt
+   * @param {number} [burstCap] most rounds in a burst of an automatic weapon (0 = the role's own; RISE finishes)
    * @returns {number} BUTTON bits out of FIRE, ADS, RELOAD, MELEE
    */
-  fight(me, dist, aimError, sees, shootable, now, dt) {
+  fight(me, dist, aimError, sees, shootable, now, dt, burstCap = 0) {
     const s = this.skill;
     this.quiet = 0;
     this.slot = this._chooseSlot(me, true, dist);
@@ -163,6 +164,7 @@ export class Gun {
         if (this.burstLeft <= 0 && now >= this.pauseUntil) {
           const len = role.burst[dist < 10 ? 0 : dist < 28 ? 1 : 2];
           this.burstLeft = Math.max(1, Math.round(len * s.burstScale * (0.75 + this.api.random() * 0.5)));
+          if (burstCap > 0 && this.burstLeft > burstCap) this.burstLeft = burstCap;
         }
         fire = this.burstLeft > 0 && now >= this.pauseUntil;
       } else if (!this.firedLast && now >= this.nextTapAt && (def.cycleTime === 0 || canFire(me))) {

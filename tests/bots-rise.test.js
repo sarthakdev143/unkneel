@@ -7,8 +7,11 @@ import { BUTTON, DT, RISE, PHASE, PREROUND_MS, SPAWN_PROTECTION, ZONE } from '..
 import { createPlayerState, resetForSpawn, downPlayerState } from '../shared/playerState.js';
 import { WEAPONS, weaponIndex } from '../shared/weapons.js';
 import { Gun, DOWNED_TAP } from '../server/bots/gun.js';
-import { isFinish, runsForCover } from '../server/bots/fight.js';
-import { FINISH_REACH } from '../server/bots/senses.js';
+import { isFinish, runsForCover, FINISH_SLOP, FINISH_BURST } from '../server/bots/fight.js';
+import { Aim } from '../server/bots/aim.js';
+import { mulberry32 } from '../shared/math.js';
+import { FINISH_REACH, FINISH_HURT_MS, Senses } from '../server/bots/senses.js';
+import { Board, FINISH_CLAIM_MS, FINISH_STEAL } from '../server/bots/team.js';
 import { ERRAND, COVER } from '../server/bots/errands.js';
 import { getSkill } from '../server/bots/skill.js';
 import { createHarness } from '../server/testkit.js';
@@ -43,8 +46,8 @@ test('on its knees a bot asks for the sidearm, fires it, and never swings the kn
 });
 
 /** A Rise room with `humans` scripted clients and one bot (the bots module), live, nav built. */
-function botRoom(humans) {
-  const h = createHarness({ humans, settings: { mode: 'rise', botCount: 1, botDifficulty: 'veteran', timeLimit: 10, scoreLimit: 50 }, bots });
+function botRoom(humans, botDifficulty = 'veteran') {
+  const h = createHarness({ humans, settings: { mode: 'rise', botCount: 1, botDifficulty, timeLimit: 10, scoreLimit: 50 }, bots });
   buildNavNow(h.match.world, h.match.mapDef);
   h.run(LIVE_AFTER);
   assert.equal(h.match.phase, PHASE.LIVE);
@@ -172,7 +175,8 @@ test('on its knees a bot taps its sidearm quicker (DOWNED_TAP): the next second 
 });
 
 test('a hurt bot finishes a downed enemy in reach before it runs for cover (and nothing on the knees runs)', () => {
-  const bot = { errand: ERRAND.COVER, coverWhy: COVER.HURT, holding: false, fightId: 7 };
+  // The bot is the finisher of enemy 7 (its pick took the pull: Senses.finishId).
+  const bot = { errand: ERRAND.COVER, coverWhy: COVER.HURT, holding: false, fightId: 7, senses: { finishId: 7 } };
   const me = { x: 0, z: 0, downed: false };
   const standing = { id: 7, x: 8, z: 0, downed: false, protected: false };
   const downed = { id: 7, x: 8, z: 0, downed: true, protected: false };
@@ -182,4 +186,203 @@ test('a hurt bot finishes a downed enemy in reach before it runs for cover (and 
   assert.equal(runsForCover(bot, me, { ...downed, protected: true }), true, 'still in its grace: nothing to finish yet');
   assert.equal(runsForCover(bot, me, { ...downed, x: FINISH_REACH + 5 }), true, 'out of reach: cover first');
   assert.equal(runsForCover(bot, { ...me, downed: true }, standing), false, 'on the knees nothing runs');
+  assert.equal(runsForCover({ ...bot, senses: { finishId: 0 } }, me, downed), true, 'not its finish (no pull: a team-mate has it, or it was shot): cover first');
+});
+
+// ---- bots-2: one finisher per downed enemy, closing in before it fires, and no finish while shot at.
+
+/** A Senses on side `side` at (x, z) that has noticed every enemy in `views`. */
+function finisherSenses(id, views, side) {
+  const s = new Senses({ random: () => 0.5, isEnemy: (a, b) => (a < 5) !== (b < 5) }, id, getSkill('regular'));
+  s.players = views;
+  for (const v of views) if (v.id >= 5) s.noticed[v.id] = 1;
+  s.contacts = views.filter((v) => v.id >= 5).length;
+  return s;
+}
+const view = (id, x, z, extra = {}) => ({ id, team: id < 5 ? 1 : 2, alive: true, x, y: 0, z, vx: 0, vy: 0, vz: 0, downed: false, protected: false, ...extra });
+
+test('one finisher per downed enemy: the side board hands it to one bot, the others keep fighting', () => {
+  const side = new Board({ zoneCount: 4 }).side('rise', 1, 1);
+  const views = [view(1, 0, 0), view(2, 2, 0), view(5, 10, 0, { downed: true }), view(6, 20, 0)];
+  const s1 = finisherSenses(1, views, side);
+  const s2 = finisherSenses(2, views, side);
+  const me1 = { x: 0, y: 0, z: 0, downed: false };
+  const me2 = { x: 2, y: 0, z: 0, downed: false };
+  assert.equal(s1.pickTarget(me1, 0, 10000, side), 5, 'the first to look takes the downed enemy');
+  assert.equal(s1.finishId, 5, 'and is its finisher');
+  assert.equal(s2.pickTarget(me2, 0, 10050, side), 6, 'a team-mate keeps fighting the one on its feet');
+  assert.equal(s2.finishId, 0);
+  // The finisher keeps picking it: the claim holds.
+  assert.equal(s1.pickTarget(me1, 5, 10500, side), 5);
+  assert.equal(s2.pickTarget(me2, 6, 10600, side), 6, 'still claimed');
+  // The finisher stops picking it (dead, down, busy): after FINISH_CLAIM_MS the claim lapses.
+  assert.equal(s2.pickTarget(me2, 6, 10500 + FINISH_CLAIM_MS + 50, side), 5, 'a lapsed claim is taken up');
+  assert.equal(s2.finishId, 5);
+  // Only one of them at a time: the first one now leaves it to the second.
+  assert.equal(s1.pickTarget(me1, 5, 10500 + FINISH_CLAIM_MS + 100, side), 6);
+  // Nobody else to fight: a bot whose side is finishing it has no target at all.
+  const alone = [view(1, 0, 0), view(2, 2, 0), view(5, 10, 0, { downed: true })];
+  const s3 = finisherSenses(1, alone, side);
+  assert.equal(s3.pickTarget(me1, 0, 10500 + FINISH_CLAIM_MS + 150, side), 0, 'claimed by a team-mate: not its target');
+  // ...unless that downed enemy is the one shooting at it.
+  s3.hurt(5, 10, 1, 0, 10500 + FINISH_CLAIM_MS + 150, 0, 0);
+  assert.equal(s3.pickTarget(me1, 0, 10500 + FINISH_CLAIM_MS + 200, side), 5, 'self-defence');
+  assert.equal(s3.finishId, 0, 'without taking the claim');
+});
+
+test('a team-mate much nearer takes the finish over; on its knees a bot ignores claims', () => {
+  const side = new Board({ zoneCount: 4 }).side('rise', 1, 1);
+  const views = [view(1, -20, 0), view(2, 10 - FINISH_STEAL - 9, 0), view(5, 10, 0, { downed: true }), view(6, 30, 0)];
+  const s1 = finisherSenses(1, views, side);
+  const s2 = finisherSenses(2, views, side);
+  assert.equal(s1.pickTarget({ x: -20, y: 0, z: 0, downed: false }, 0, 1000, side), 5);
+  assert.equal(s2.pickTarget({ x: views[1].x, y: 0, z: 0, downed: false }, 0, 1050, side), 5, `${FINISH_STEAL} m nearer and more: it takes over`);
+  assert.equal(s1.pickTarget({ x: -20, y: 0, z: 0, downed: false }, 5, 1100, side), 6);
+  // A downed bot shoots at a downed enemy (a kill from the knees is a rise) whoever claimed it.
+  const s3 = finisherSenses(3, views, side);
+  assert.equal(s3.pickTarget({ x: 0, y: 0, z: 0, downed: true }, 0, 1150, side), 5);
+  assert.equal(s3.finishId, 0, 'it claims nothing');
+});
+
+test('shot by an enemy on its feet within FINISH_HURT_MS: no finish, the bot turns to whoever shot it', () => {
+  const side = new Board({ zoneCount: 4 }).side('rise', 1, 1);
+  const views = [view(1, 0, 0), view(5, 8, 0, { downed: true }), view(6, 25, 0)];
+  const s = finisherSenses(1, views, side);
+  const me = { x: 0, y: 0, z: 0, downed: false };
+  s.hurt(6, 25, 1.6, 0, 20000, 0, 0);
+  assert.equal(s.pickTarget(me, 0, 20100, side), 6, 'the shooter, not the kneeling one');
+  assert.equal(s.finishId, 0);
+  assert.equal(side.finisher[5], 0, 'no claim taken');
+  // The shooter is not in view: nothing to fight, so the bot looks for it (roam heeds the damage alert).
+  s.noticed[6] = 0;
+  s.contacts = 1;
+  assert.equal(s.pickTarget(me, 0, 20200, side), 0, 'not the downed one either');
+  s.noticed[6] = 1;
+  s.contacts = 2;
+  assert.equal(s.pickTarget(me, 6, 20000 + FINISH_HURT_MS + 100, side), 5, 'once the hurt is old, the finish again');
+  assert.equal(s.finishId, 5);
+});
+
+test('a recruit finisher holds its fire, closes to its finishNear, then finishes from close by', () => {
+  const { h, bot } = botRoom(1, 'recruit');
+  const { finishFrom, finishNear } = getSkill('recruit');
+  assert.ok(finishFrom <= 6 && finishNear < finishFrom, 'a recruit fires from 6 m or less');
+  const human = h.player(h.clients[0]);
+  plant(bot, -16, -6, -Math.PI / 2);
+  plant(human, -4, -6, Math.PI / 2);
+  human.state.health = 1e6;
+  human.state.spawnProt = 0;
+  bot.state.spawnProt = 0;
+  bot.state.health = 1e6;
+  assert.ok(h.match.api.canSee(bot.id, human.id), 'in sight');
+  // The bot notices the human, held in place.
+  for (let i = 0; i < 90; i++) {
+    plant(bot, -16, -6, bot.state.yaw);
+    plant(human, -4, -6, human.state.yaw);
+    if (!bot.brain.bot.senses.noticed[human.id]) bot.brain.bot.aim.reset(-Math.PI / 2, 0);
+    h.tick();
+  }
+  assert.equal(bot.brain.bot.senses.noticed[human.id], 1, 'noticed');
+  human.state.health = 100;
+  applyDamage(h.match, human, bot.id, 150, 'kr7', ZONE.TORSO, human.state.x, 1, human.state.z, bot.state.x, 1.6, bot.state.z);
+  assert.equal(human.state.downed, true);
+  for (const c of h.clients) c.events.length = 0;
+  let nearest = Infinity;
+  let farShots = 0;
+  let shots = 0;
+  let finished = null;
+  for (let i = 0; i < Math.round((RISE.BLEED_OUT - 0.5) / DT) && !finished; i++) {
+    h.tick();
+    const d = Math.hypot(bot.state.x - human.state.x, bot.state.z - human.state.z);
+    nearest = Math.min(nearest, d);
+    for (const e of h.clients[0].events) {
+      if (e.type === 'fire' && e.id === bot.id) {
+        shots++;
+        if (d > finishFrom + 0.25) farShots++;
+      }
+      if (e.type === 'finish' && e.id === human.id) finished = e;
+    }
+    h.clients[0].events.length = 0;
+  }
+  assert.equal(farShots, 0, `no shot from beyond finishFrom (${shots} shots in all)`);
+  assert.ok(nearest <= finishFrom, `it closed in from 12 m (nearest ${nearest.toFixed(1)} m)`);
+  assert.ok(finished && !finished.bleed, 'and finished it by hand before it bled out');
+  assert.equal(finished.by, bot.id);
+});
+
+test('a kneeling body is shot at, not sprayed: FINISH_SLOP of the slop on it, FINISH_BURST rounds a burst at most', () => {
+  // The sights' unsteadiness at 5 m from a still point, with the tier's whole slop and with FINISH_SLOP of it.
+  const spread = (scale) => {
+    const aim = new Aim(getSkill('recruit'), mulberry32(3));
+    aim.reset(0, 0);
+    aim.slopScale = scale;
+    let sq = 0;
+    for (let i = 0; i < 3600; i++) {
+      aim.track(9, 0, 1.6, 0, 0, 1.3, -5, 0, DT);
+      if (i >= 60) sq += aim.noiseYaw * aim.noiseYaw + aim.noisePitch * aim.noisePitch;
+    }
+    return Math.sqrt(sq / 3540);
+  };
+  const whole = spread(1);
+  const kneeling = spread(FINISH_SLOP);
+  assert.ok(kneeling < whole * 0.7, `less unsteady on a kneeling body (${kneeling.toFixed(4)} vs ${whole.toFixed(4)} rad)`);
+  // The longest burst a recruit's KR-7 fires at 4 m: capped, and not capped.
+  const burst = (cap) => {
+    const gun = new Gun({ random: () => 0.99 }, getSkill('recruit'));
+    const state = resetForSpawn(createPlayerState(1), 0, 0, 0, 0, { primary: 'kr7', secondary: 'p9', tactical: 'smoke' });
+    state.onGround = true;
+    state.switchTimer = 0;
+    let run = 0;
+    let longest = 0;
+    for (let t = 0; t < 240; t++) {
+      const now = 10000 + t * 1000 * DT;
+      const b = gun.fight(state, 4, 0, true, true, now, DT, cap);
+      if (b & BUTTON.FIRE) {
+        run++;
+        gun.onShot(now, 4);
+      } else run = 0;
+      longest = Math.max(longest, run);
+    }
+    return longest;
+  };
+  assert.ok(burst(0) > FINISH_BURST, `uncapped, a recruit sprays (${burst(0)} rounds)`);
+  assert.equal(burst(FINISH_BURST), FINISH_BURST);
+});
+
+test('a downed enemy a team-mate is finishing is neither shot, hunted nor watched: the bot gets on with its own war', () => {
+  const { h, bot } = botRoom(1);
+  const human = h.player(h.clients[0]);
+  const brain = bot.brain.bot;
+  plant(bot, -16, -6, -Math.PI / 2);
+  plant(human, -8, -6, Math.PI / 2);
+  human.state.health = 1e6;
+  human.state.spawnProt = 0;
+  bot.state.spawnProt = 0;
+  bot.state.health = 1e6;
+  // The bot is held facing the human until it has noticed it.
+  for (let i = 0; i < 90; i++) {
+    plant(bot, -16, -6, bot.state.yaw);
+    plant(human, -8, -6, human.state.yaw);
+    if (!brain.senses.noticed[human.id]) brain.aim.reset(-Math.PI / 2, 0);
+    h.tick();
+  }
+  assert.equal(brain.fightId, human.id, 'fighting the human');
+  human.state.health = 100;
+  applyDamage(h.match, human, bot.id, 150, 'kr7', ZONE.TORSO, human.state.x, 1, human.state.z, bot.state.x, 1.6, bot.state.z);
+  assert.equal(human.state.downed, true);
+  for (const c of h.clients) c.events.length = 0;
+  // A team-mate (a member that is not in the match) claims the finish, nearer than this bot, all along.
+  let shots = 0;
+  for (let i = 0; i < Math.round((RISE.GRACE + 3) / DT); i++) {
+    brain.side.claimFinish(human.id, 250, 1, h.match.time);
+    h.tick();
+    for (const e of h.clients[0].events) if (e.type === 'fire' && e.id === bot.id) shots++;
+    h.clients[0].events.length = 0;
+    if (i > Math.round((RISE.GRACE + 0.5) / DT)) {
+      assert.notEqual(brain.targetId, human.id, 'not its target');
+      assert.notEqual(brain.huntId, human.id, 'not hunted');
+      assert.notEqual(brain.watchId, human.id, 'not watched from cover');
+    }
+  }
+  assert.equal(shots, 0, 'never shot at');
 });

@@ -58,6 +58,8 @@ export class Aim {
     this.head = 0;
     this.filled = 0;
     this.targetId = 0;
+    /** Share of the skill's slop that applies to the target being tracked (fight.js: less on a kneeling body). */
+    this.slopScale = 1;
     /** Seconds since this target was picked up (the first moments are the least steady). */
     this.onTarget = 0;
     /** The believed aim point's direction last tick and its smoothed angular rate (the pursuit feed-forward). */
@@ -201,7 +203,7 @@ export class Aim {
     // Unsteadiness: an Ornstein-Uhlenbeck walk of the goal, the applied value gliding after it.
     if (++this.noiseTick >= NOISE_EVERY) {
       this.noiseTick = 0;
-      let sigma = s.aimNoise * (1 + (s.noiseRange * dist) / 50) + s.slop / dist + s.noiseSpeed * lateral;
+      let sigma = s.aimNoise * (1 + (s.noiseRange * dist) / 50) + (s.slop * this.slopScale) / dist + s.noiseSpeed * lateral;
       sigma *= 1 + 0.35 * Math.min(1.5, selfSpeed / 4.6);
       if (this.onTarget < 0.4) sigma *= 1.5;
       const step = NOISE_EVERY * dt;

@@ -3485,11 +3485,32 @@ tag errand.
 In Rise (6.4), on its knees (`self.downed`) a brain asks for the sidearm (slot 1: anything else reads as a switch that
 never ends and the trigger never comes), fights from where it kneels (no cover, grenade, stance or route, no
 knife) and taps its trigger `DOWNED_TAP` (0.6) times as far apart as standing; with nobody to shoot it faces
-where its hurt came from and reloads. Standing, `pickTarget` takes a downed enemy within `FINISH_REACH` (30 m)
-ahead of anyone up to `FINISH_PULL` (25 m) nearer, the one hurting it included; one still in its grace is
-`protected` (`BotPlayerView.protected`: it cannot be hurt, so it is neither shot nor chosen while anyone else
-is there). A hurt bot does not turn its back on a downed enemy to run for cover, nor start a cover search,
-until that enemy is finished (`isFinish`, `runsForCover` in `fight.js`).
+where its hurt came from and reloads. Standing, **one bot of a side finishes a downed enemy** (2026-11-27,
+bots-2): `pickTarget` takes a downed enemy within `FINISH_REACH` (30 m) ahead of anyone up to `FINISH_PULL`
+(25 m) nearer, the one hurting it included, only when it may finish it. It may when nobody else of its side
+holds the claim on the side's board (`Side.mayFinish` in `team.js`: the chosen finisher claims it; a claim lapses
+`FINISH_CLAIM_MS` (700) after its holder last picked the target, and a member `FINISH_STEAL` (5 m) nearer than the
+holder takes it over) and no enemy on its feet has hurt it within `FINISH_HURT_MS` (1.5 s). Hurt by one, the bot
+takes no downed enemy at all, so it turns to whoever shot it. A downed enemy that another member is finishing is
+no target either, unless it is the one hurting this bot: the others keep fighting, and a fight that ends on a
+downed enemy left be starts no hunt of it and no watch of it from cover (`_fightOver`; cover sought for a hurt
+then hides from where the hurt came from). On its knees a brain claims nothing and pulls toward a downed enemy
+as before (a kill from the knees is a rise). One still in its grace is `protected` (`BotPlayerView.protected`:
+it cannot be hurt, so it is neither shot nor chosen while anyone else is there); a downed enemy in reach that is
+not this bot's finish is not shot at unless it shoots at this bot. **The finisher closes in** (`fight.js`):
+taking up a finish drops the errand in hand (not cover); farther than its tier's `finishFrom` (`skill.js`:
+recruit 6 m, regular 20 m; a veteran's is `FINISH_REACH`, so it never holds) it holds its fire and advances on a
+route, running where the way allows, until it is within `finishNear` (3.5 / 14 / 30 m). It walks up only fit
+(health at least `FINISH_WALK_HEALTH`, 50) and not in cover or looking for it; it stops and fires at once when the
+downed enemy shoots at it, and after `FINISH_CLOSE_MS` (3.5 s) of closing it finishes from where it is. It
+finishes standing, in bursts of at most `FINISH_BURST` (3) rounds, and a kneeling body does not move, so the
+part of the aim's unsteadiness that is a distance at the target (`slop`, aim.js) is `FINISH_SLOP` (0.35) of the
+tier's on any downed target. While finishing a hurt bot does not turn its back on the downed enemy to run for
+cover, nor start a cover search, nor throw (`finishing`, `runsForCover` in `fight.js`). Measured with
+`tools/bot-audit.mjs` and `tools/rise-rate.mjs` (30 matches, seed 1): in recruit Rise matches a downed player
+that bled out while an enemy shot at it for 3 s or more went from 0.146 to under 0.04 a bot-minute, a finish
+from about 13 shots to about 4, finishes with three or more shooters from 29% to under 5%; downs rose 25.5% →
+29.9% (recruit 17.5% → 25.5%, regular 27.7% → 29.8%, veteran 29.7% → 34.2%).
 
 Warm-up never blocks the shared loop: `prepareBots` only starts the work. The nav grid is built in
 slices of at most 2 ms, driven from the brains' `think()` calls (or a `setTimeout` chain), cached
@@ -7206,6 +7227,14 @@ second frame; and not before every contact sheet the preview opened is complete)
   CPU priority; how the downs ended (rose, finished by hand, bled out; a down open at the end is left out),
   the per-match spread, and how many downs fired back. The `RISE` numbers are tuned with it to about
   25–35% risen.
+- `tools/bot-audit.mjs` (bots) — `node tools/bot-audit.mjs <map> <mode> <tier> <seed> <minutes> [none|proxy|idle|mid]
+  [--out=dir]` or `--grid [--out=dir]` (the audit's 30 cells and a frozen newcomer at its spawn, one child process
+  each, in turn, at the lowest CPU priority): in-process bot-only matches with what a newcomer notices about the
+  bots recorded per cell as JSON outside the repo (default the OS temp folder): finishing downed players, headshot
+  eliminations, strafe reversals and standing still in fights, turning to a shot from behind, grenade dodges, and
+  the guards (reaction, first shot, accuracy, kill rates, spawn kills, clumping, idle / wall-push / orbit rates,
+  fire without sight). `tools/bot-audit-report.mjs <dir> [<dir2>]` prints the bots-2 targets and guards, two
+  folders side by side (before, after).
 - `tools/rise-check.mjs` (RISE) — `node tools/rise-check.mjs --port=3163 [--dist=dist] [--out=dir]
   [--quality=medium]`: headed Chrome on its own in-process server (never 3000 or 3100); an aim-driver plays
   the local player through `input.setOverride` and the bots are puppets placed through the server's objects:

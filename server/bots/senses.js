@@ -13,8 +13,13 @@ import { eyeHeight } from '../../shared/pose.js';
 const MAX_ID = 256;
 /** RISE: a downed enemy nearer than this (metres) is the target to finish... */
 export const FINISH_REACH = 30;
-/** ...ahead of anyone up to this much nearer (and of whoever is shooting at the bot). */
+/**
+ * ...ahead of anyone up to this much nearer (and of whoever is shooting at the bot), when this bot
+ * may finish it: one member of a side finishes a downed enemy (team.js Side.mayFinish).
+ */
 const FINISH_PULL = 25;
+/** RISE: hurt by an enemy on its feet within this (ms), a bot finishes nobody: it turns to the shooter. */
+export const FINISH_HURT_MS = 1500;
 /**
  * A noticed enemy that slips out of sight stays "in contact" this long (ms):
  * a pillar is not an escape. Meanwhile the bot works from where it last saw
@@ -74,6 +79,8 @@ export class Senses {
     /** Who last hurt this bot, and when. */
     this.attackerId = 0;
     this.hurtAt = -1e9;
+    /** RISE: the downed enemy this bot's last pickTarget took to finish (it holds the side's claim), or 0. */
+    this.finishId = 0;
     /** This think's BotMatchApi.players() (fetched once a think; never kept beyond it). */
     this.players = [];
     /** BotMatchApi.canSee(me, focusId) of this tick, when update() had to ask for it (else -1): fight() need not ask twice. */
@@ -96,6 +103,7 @@ export class Senses {
     this.alertAt = 0;
     this.attackerId = 0;
     this.hurtAt = -1e9;
+    this.finishId = 0;
   }
 
   /** Raise an alert unless a more pressing, fresher one is already standing. */
@@ -277,34 +285,79 @@ export class Senses {
   /**
    * The enemy to fight: nearest noticed one, sticking with the current target
    * and favouring whoever is shooting at this bot. Spawn-protected enemies
-   * come last (they cannot be hurt).
+   * come last (they cannot be hurt). RISE: a downed enemy in reach comes
+   * first for the one member of the side that may finish it (`side`, team.js:
+   * the pick claims it, `finishId`); for the others it is no target unless it
+   * is the one shooting at them; and nobody finishes anyone while an enemy on
+   * its feet is shooting at it. On its knees a bot claims nothing.
    * @param {import('../../shared/types.js').PlayerState} me
    * @param {number} currentId @param {number} now
+   * @param {any} [side] the bot's side board (team.js), or null
    * @returns {number} player id or 0
    */
-  pickTarget(me, currentId, now) {
-    if (this.contacts === 0) return 0;
+  pickTarget(me, currentId, now, side = null) {
+    const id = this.id;
+    const wasFinishing = this.finishId;
+    this.finishId = 0;
     const players = this.players;
     let best = 0;
     let bestScore = Infinity;
-    for (let i = 0; i < players.length; i++) {
-      const p = players[i];
-      const pid = p.id;
-      if (pid >= MAX_ID || !this.noticed[pid] || !p.alive) continue;
-      const dx = p.x - me.x;
-      const dy = p.y - me.y;
-      const dz = p.z - me.z;
-      let score = Math.sqrt(dx * dx + dy * dy + dz * dz);
-      if (pid === currentId) score -= 7;
-      if (pid === this.attackerId && now - this.hurtAt < 3000) score -= 9;
-      if (p.protected) score += 500;
-      // RISE: a downed enemy within reach is finished before anything else (unless its grace still runs).
-      else if (p.downed && score < FINISH_REACH) score -= FINISH_PULL;
-      if (score < bestScore) {
-        bestScore = score;
-        best = pid;
+    let bestPull = false;
+    let bestDist = 0;
+    if (this.contacts > 0) {
+      // Shot at lately, and by an enemy on its feet? Then this is no time to finish anyone.
+      const shotLately = this.attackerId > 0 && now - this.hurtAt < FINISH_HURT_MS;
+      let shotByStanding = false;
+      if (shotLately) {
+        for (let i = 0; i < players.length; i++) {
+          if (players[i].id === this.attackerId) {
+            shotByStanding = players[i].alive && !players[i].downed;
+            break;
+          }
+        }
+      }
+      for (let i = 0; i < players.length; i++) {
+        const p = players[i];
+        const pid = p.id;
+        if (pid >= MAX_ID || !this.noticed[pid] || !p.alive) continue;
+        const dx = p.x - me.x;
+        const dy = p.y - me.y;
+        const dz = p.z - me.z;
+        const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        let score = dist;
+        if (pid === currentId) score -= 7;
+        if (pid === this.attackerId && now - this.hurtAt < 3000) score -= 9;
+        let pull = false;
+        if (p.protected) score += 500;
+        else if (p.downed) {
+          // RISE: a downed enemy within reach is finished before anything else (unless its grace still runs)...
+          if (me.downed) {
+            // ...from the knees by anyone (a kill there is a rise),
+            if (score < FINISH_REACH) score -= FINISH_PULL;
+          } else if (shotByStanding) {
+            // ...never with an enemy on its feet shooting at this bot,
+            continue;
+          } else if (side !== null && !side.mayFinish(pid, id, dist, now)) {
+            // ...and by one member of the side: the rest leave it be unless it is shooting at them.
+            if (!(shotLately && pid === this.attackerId)) continue;
+          } else if (score < FINISH_REACH) {
+            score -= FINISH_PULL;
+            pull = true;
+          }
+        }
+        if (score < bestScore) {
+          bestScore = score;
+          best = pid;
+          bestPull = pull;
+          bestDist = dist;
+        }
       }
     }
+    if (bestPull) {
+      this.finishId = best;
+      if (side !== null) side.claimFinish(best, id, bestDist, now);
+    }
+    if (wasFinishing !== 0 && wasFinishing !== this.finishId && side !== null) side.releaseFinish(wasFinishing, id);
     return best;
   }
 

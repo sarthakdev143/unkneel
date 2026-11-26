@@ -10,7 +10,7 @@ import { recoilKick, shotSeed } from '../../shared/ballistics.js';
 import { eyeHeight } from '../../shared/pose.js';
 import { heldGunDef } from '../../shared/playerState.js';
 import { getSkill, getRole } from './skill.js';
-import { Senses } from './senses.js';
+import { Senses, ALERT } from './senses.js';
 import { Aim } from './aim.js';
 import { Gun } from './gun.js';
 import { CoverSearch, seekCover } from './cover.js';
@@ -88,6 +88,10 @@ export class Bot {
     this.strafeUntil = 0;
     this.strafeBlocked = false;
     this.advanceAt = 0;
+    /** RISE: the downed enemy this bot is closing in on to finish, since when, and whether that has dragged on. */
+    this.closeId = 0;
+    this.closeSince = 0;
+    this.closeLate = false;
     this.lostAt = -1e9;
     this.peekNode = -1;
     this.coverRetryAt = 0;
@@ -300,7 +304,7 @@ export class Bot {
 
     if (now >= this.retargetAt || (this.targetId !== 0 && !this.senses.noticed[this.targetId])) {
       this.retargetAt = now + 160;
-      this.targetId = blind ? 0 : this.senses.pickTarget(me, this.targetId, now);
+      this.targetId = blind ? 0 : this.senses.pickTarget(me, this.targetId, now, this.side);
     }
     const target = this.targetId ? this._view(this.targetId) : null;
 
@@ -357,11 +361,19 @@ export class Bot {
     // out of sight and put that right (health comes back by itself, given a few quiet seconds).
     const hurt = me.health < 72 && now - senses.hurtAt < 6000;
     const spent = def !== null && me.ammo[me.slot] < def.magSize * 0.35 && me.reserve[me.slot] > 0;
-    const lx = senses.lastX[lost];
-    const ly = senses.lastY[lost] + eyeHeight(0);
-    const lz = senses.lastZ[lost];
+    // RISE: a downed enemy left be (a team-mate is finishing it, or one on its feet is shooting at this bot) is
+    // nobody to hunt or to watch; cover, if it is needed, is from wherever the hurt came from.
+    const downed = p !== null && p.alive && p.downed;
+    let lx = senses.lastX[lost];
+    let ly = senses.lastY[lost] + eyeHeight(0);
+    let lz = senses.lastZ[lost];
+    if (downed && senses.attackerId !== 0 && senses.attackerId !== lost && senses.alertKind === ALERT.DAMAGE && senses.alertId === senses.attackerId) {
+      lx = senses.alertX;
+      ly = senses.alertY;
+      lz = senses.alertZ;
+    }
     if ((hurt || spent) && this.api.random() < this.skill.coverUse && seekCover(this, me, lx, ly, lz, hurt ? COVER.HURT : COVER.RELOAD)) return;
-    if (!p || !p.alive || senses.seenAt[lost] <= 0 || now - this.huntGaveUpAt < 1500) return;
+    if (downed || !p || !p.alive || senses.seenAt[lost] <= 0 || now - this.huntGaveUpAt < 1500) return;
     let push = getRole(WEAPONS[me.weapons[0]].id).push * (0.45 + 0.55 * (me.health / 100));
     if (def !== null && me.ammo[me.slot] < def.magSize * 0.3) push *= 0.5;
     // The unseasoned run after everything.
