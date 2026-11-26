@@ -5,8 +5,9 @@
 // Home (PLAY's one pulse) -> PLAY -> the guided match (the server's room: guided, recruit bots only)
 // -> each prompt as it comes, screenshotted, then done with the real keys and mouse (the input
 // layer's dev override only when Chrome grants no pointer lock: a window without the focus) -> Pause
-// with SKIP TIPS -> a death for the Loadout prompt (dealt by this script through the server object
-// it owns, nothing a client can reach) -> the Scoreboard prompt -> the match ended (also from here)
+// with SKIP TIPS -> the Scoreboard prompt -> a death: the death card's loadout line alone, no prompt
+// over it (dealt by this script through the server object it owns, nothing a client can reach) -> the
+// match ended (also from here)
 // -> the Debrief's line (by the kills) -> Home's Training line -> a second PLAY that is not guided.
 // Exits 1 on any failure.
 import { chromium } from 'playwright-core';
@@ -18,7 +19,7 @@ import { startServer } from '../server/index.js';
 import { createAccountsFromEnv } from '../server/accounts/index.js';
 import { killPlayer } from '../server/scoring.js';
 import { PHASE, BUTTON } from '../shared/constants.js';
-import { readyLine } from '../client/src/ui/onboarding.js';
+import { readyLine, roughMatch, landedHits } from '../client/src/ui/onboarding.js';
 
 const arg = (name, fallback) => {
   const at = process.argv.indexOf(`--${name}`);
@@ -216,13 +217,7 @@ try {
   });
   await step(8, 'frag', /Throw a frag$/, () => press('KeyG', 300, BUTTON.LETHAL));
 
-  // Forty seconds into the round: the Scoreboard prompt (it may be up already).
-  await step(10, 'scoreboard', /Scoreboard$/, async () => {
-    if (locked) await press('Tab', 700);
-    else await page.evaluate(() => window.__bl.ctx.events.emit('input:action', { action: 'scoreboard', down: true }));
-  });
-
-  // Pause while the Loadout prompt is still to come: SKIP TIPS is offered.
+  // Pause while the Scoreboard prompt is still to come: SKIP TIPS is offered.
   // (A synthetic Esc under the pointer lock only ends the lock in Chrome: the shell opens the Pause, as Esc does.)
   await page.evaluate(() => window.__bl.ctx.shell.openPanel('pause'));
   await page.waitForFunction(() => window.__bl.ctx.shell.getPanel?.() === 'pause', null, { timeout: 5000 }).catch(() => {});
@@ -240,17 +235,29 @@ try {
     if (!locked) await sleep(600);
   }
 
-  // A death (dealt here, through the server): the Loadout prompt over the death card.
+  // Forty seconds into the round: the Scoreboard prompt (it may be up already).
+  await step(9, 'scoreboard', /Scoreboard$/, async () => {
+    if (locked) await press('Tab', 700);
+    else await page.evaluate(() => window.__bl.ctx.events.emit('input:action', { action: 'scoreboard', down: true }));
+  });
+
+  // A death (dealt here, through the server): the death card's own loadout line, and no prompt over it
+  // (firstrun-1: the guide's "[L] CHANGE LOADOUT" over the card's said it twice).
   {
     const { match, mp } = await me();
     const bot = [...match.players.values()].find((p) => p.room.isBot && p.room.team !== mp.room.team);
     killPlayer(match, mp, bot.id, 'kr7', false, mp.state.x, mp.state.y, mp.state.z);
   }
-  await step(9, 'loadout (dead)', /Change loadout$/, async () => {
-    await page.keyboard.press('KeyL');
-    await sleep(900);
-    if ((await page.evaluate(() => window.__bl.ctx.shell.getPanel?.())) !== 'loadout') await page.evaluate(() => window.__bl.ctx.events.emit('ui:openpanel', { panel: 'loadout' }));
-  });
+  await sleep(2500);
+  const dead = await page.evaluate(() => ({
+    guide: !!document.querySelector('.hud-guide.is-on'),
+    card: document.querySelector('.hud-death__loadout')?.textContent || '',
+  }));
+  await shot('dead-death-card');
+  check('dead: one loadout line, the death card\'s; no prompt over it', !dead.guide && /loadout/i.test(dead.card), JSON.stringify(dead));
+  await page.keyboard.press('KeyL');
+  await sleep(900);
+  if ((await page.evaluate(() => window.__bl.ctx.shell.getPanel?.())) !== 'loadout') await page.evaluate(() => window.__bl.ctx.events.emit('ui:openpanel', { panel: 'loadout' }));
   await sleep(800);
   await shot('loadout-from-death');
   await page.evaluate(() => window.__bl.ctx.shell.closeAll());
@@ -280,9 +287,15 @@ try {
     return el && !el.hidden ? el.textContent : '';
   });
   await shot('debrief-ready-line');
-  const kills = await page.evaluate(() => window.__bl.ctx.game.getResult().rows.find((r) => r.id === window.__bl.ctx.game.getLocalId())?.kills ?? -1);
-  // The line by the result (polish 2): "You're ready" after a kill, the honest warm-up line after none.
-  check(`Debrief: the line for ${kills} kill(s)`, ready === readyLine(kills), ready);
+  const mine = await page.evaluate(() => {
+    const r = window.__bl.ctx.game.getResult();
+    return { mode: r.mode, row: r.rows.find((x) => x.id === window.__bl.ctx.game.getLocalId()) || null };
+  });
+  const kills = landedHits(mine.row, mine.mode);
+  const deaths = mine.row ? mine.row.deaths : 0;
+  // The line by the result (polish 2, firstrun-1): "You're ready" after a hit landed, "Next match has other
+  // players." after a rough match, the honest warm-up line after none.
+  check(`Debrief: the line for ${kills} hit(s) landed, ${deaths} death(s)`, ready === readyLine(kills, deaths), ready);
   const row = accounts.store.getByGuest(accounts.store.db.prepare('SELECT guest_id FROM profiles ORDER BY id DESC LIMIT 1').get().guest_id);
   check('the guided match counted and moved the hidden rating', row.matches === 1 && row.ratedMatches === 1 && row.rating !== 700, `rating ${row.rating.toFixed(0)}, rd ${row.ratingRd.toFixed(0)}`);
 
@@ -296,8 +309,8 @@ try {
   });
   await shot('home-training-line');
   if (kills === 0) check('no kill: the Debrief named Training, Home says nothing more', hint === '', hint);
-  else if (kills < 3) check('a rough first match: Home suggests Training in one quiet line', /Training/.test(hint), `${kills} kills: ${hint}`);
-  else check('a good first match: no Training line', hint === '', `${kills} kills`);
+  else if (roughMatch(kills, deaths)) check('a rough first match: Home suggests Training in one quiet line', /Training/.test(hint), `${kills} hits, ${deaths} deaths: ${hint}`);
+  else check('a first match the Debrief called ready: no Training line (the two agree)', hint === '', `${kills} hits, ${deaths} deaths`);
   check('no second pulse', !(await page.evaluate(() => document.querySelector('.sh-home__pulse')?.classList.contains('is-on'))));
 
   // A second PLAY: an ordinary matchmade match, bots from the rating.

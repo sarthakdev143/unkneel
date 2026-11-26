@@ -17,7 +17,6 @@
  * @property {boolean} live      the round is live (the pre-round has the controls card)
  * @property {boolean} alive
  * @property {boolean} [downed] RISE: alive on the knees (PlayerState.downed): not fighting, nothing is taught
- * @property {boolean} canLoadout dead in a mode with loadouts: the Loadout key opens the board
  * @property {number} mag        rounds in the magazine of the gun in the hands (-1: no gun, the knife)
  * @property {number} magSize
  * @property {number} reserve
@@ -49,7 +48,8 @@ export const STEPS = Object.freeze([
   { id: 'sprint', needs: ['sprint', 'crouch'], wait: 2, when: (F, g) => fighting(F) && g.passed('ads') },
   { id: 'sidearm', needs: ['sidearm'], wait: 2, when: (F, g) => fighting(F) && g.passed('reload') && g.passed('sprint') },
   { id: 'frag', needs: ['frag'], wait: 2, when: (F, g) => fighting(F) && F.lethal > 0 && g.passed('sidearm') },
-  { id: 'loadout', needs: ['loadout'], wait: 1.2, when: (F) => F.live && !F.alive && F.canLoadout },
+  // No CHANGE LOADOUT: dead, the death card says it itself ([L] CHANGE LOADOUT), and a second line over it
+  // said it twice (firstrun-1).
   { id: 'scoreboard', needs: ['scoreboard'], wait: 0, when: (F, g) => fighting(F) && F.liveFor >= 40 && g.passed('fire') },
 ].map((s) => Object.freeze(s)));
 

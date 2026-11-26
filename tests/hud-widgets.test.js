@@ -1294,7 +1294,17 @@ test('scoreboard: shown while Tab is held, teams by relationship, FFA as one tab
   assert.equal(h.dom.textOf(h.dom.byClass(tables[0], 'hud-board__teamscore')), '12');
   assert.equal(h.dom.textOf(h.dom.byClass(tables[1], 'hud-board__teamscore')), '9');
   const self = tables[0].querySelectorAll('.hud-board__row').find((r) => r.classList.contains('is-self'));
-  assert.equal(h.dom.textOf(self), '1 Vasquez Host 10 1 1 1000 31');
+  assert.equal(h.dom.textOf(self), '1 Vasquez Host 10 1 1 1000 31', 'a private room: the host is named');
+  // firstrun-1: HOST read on a matchmade scoreboard, where nobody hosts anything. Private rooms only.
+  for (const [over, why] of [[{ settings: { isPublic: true } }, 'a public (Quick Play) room'], [{ offline: true }, 'Training']]) {
+    const p = harness(over.offline ? { params: { offline: true } } : {});
+    if (over.settings) p.game.room.settings = over.settings;
+    p.emit(EV.INPUT_ACTION, { action: 'scoreboard', down: true });
+    p.frames(1);
+    const row = p.el('hud-board').querySelectorAll('.hud-board__row').find((r) => r.classList.contains('is-self'));
+    assert.equal(p.dom.textOf(row), '1 Vasquez 10 1 1 1000 31', `${why}: no HOST`);
+    assert.match(p.dom.textOf(p.el('hud-board')), /Bot/, `${why}: the bots still say so`);
+  }
   assert.equal(h.text('hud-board__map'), mapDef.name);
   assert.equal(h.text('hud-board__room'), 'Room BRAVO');
   // v3: the score line over the tables, the player's team first (its name in the friendly colour).

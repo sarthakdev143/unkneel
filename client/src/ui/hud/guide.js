@@ -34,11 +34,8 @@ export const GUIDE_LINES = Object.freeze({
   ],
   sidearm: [{ keys: ['weapon2'], defaults: ['2'], text: 'Switch to sidearm', touch: 'Tap the weapon to swap to the sidearm' }],
   frag: [{ keys: ['lethal'], defaults: ['G'], glyph: 'lethal', text: 'Throw a frag' }],
-  loadout: [{ keys: ['loadout'], defaults: ['L'], text: 'Change loadout' }],
   scoreboard: [{ keys: ['scoreboard'], defaults: ['Tab'], glyph: 'scoreboard', text: 'Scoreboard' }],
 });
-/** Touch has no Loadout key (the death card's button and the pause menu do it). */
-const TOUCH_SKIP = ['loadout'];
 /** Speed (m/s) that counts as moving, and how long it must last. */
 const MOVE_SPEED = 1;
 const MOVE_SECONDS = 0.5;
@@ -75,7 +72,7 @@ export function createGuidePrompt(hud) {
   let wasAlive = false;
   let liveFor = 0;
   let pending = null;
-  const frame = { t: 0, live: false, alive: false, downed: false, canLoadout: true, mag: -1, magSize: 1, reserve: 0, reloading: false, lethal: 0, liveFor: 0 };
+  const frame = { t: 0, live: false, alive: false, downed: false, mag: -1, magSize: 1, reserve: 0, reloading: false, lethal: 0, liveFor: 0 };
 
   /** In this match, for this player and device, the prompts run. */
   function wanted(S) {
@@ -103,9 +100,6 @@ export function createGuidePrompt(hud) {
   });
   hud.on(EV.LOCAL_EQUIP, (p) => {
     if (p && p.kind === LETHAL_ID) observe('frag');
-  });
-  hud.on(EV.UI_PANEL_CHANGED, (p) => {
-    if (p && p.panel === 'loadout') observe('loadout');
   });
   hud.on(EV.INPUT_ACTION, (p) => {
     if (p && p.action === 'scoreboard' && p.down) observe('scoreboard');
@@ -153,7 +147,6 @@ export function createGuidePrompt(hud) {
     // RISE: on the knees. The kneel's stillness, crouch and sidearm are the sim's, not the player's.
     const downed = frame.alive && !!s.downed;
     frame.downed = downed;
-    frame.canLoadout = S.game?.getMatch?.()?.mode !== 'gungame';
     if (frame.live) liveFor += S.dt;
     frame.liveFor = liveFor;
     if (!frame.alive) {
@@ -199,7 +192,7 @@ export function createGuidePrompt(hud) {
         return;
       }
       if (!guide) {
-        guide = createGuide({ done: onboarding.tipsDone(), skip: S.device === 'touch' ? TOUCH_SKIP : [] });
+        guide = createGuide({ done: onboarding.tipsDone() });
         if (onboarding.tipsSkipped()) guide.skipAll();
       }
       if (onboarding.skipRequested()) guide.skipAll();

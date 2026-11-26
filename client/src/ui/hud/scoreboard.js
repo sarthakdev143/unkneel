@@ -115,7 +115,9 @@ export function createScoreboard(hud) {
     }
     const self = score.id === S.localId;
     cells.setSelf(self);
-    cells.setTag(player && player.isBot ? 'Bot' : player && player.isHost ? 'Host' : '');
+    // HOST only where someone hosts: a private room (never a matchmade one, never Training).
+    const hosted = !game.getRoom()?.settings?.isPublic && !hud.ctx.params?.offline;
+    cells.setTag(player && player.isBot ? 'Bot' : hosted && player && player.isHost ? 'Host' : '');
     const remote = self ? null : game.getRemotePlayer(score.id);
     cells.setDead(self ? S.view.active && !S.view.alive : !!remote && !remote.alive);
     cells.setRank(rank);

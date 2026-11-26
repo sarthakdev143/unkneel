@@ -33,10 +33,11 @@ function run(g, t0, t1, o = {}, onFrame = null) {
   return seen;
 }
 
-test('steps: the ten prompts of the brief, in teaching order; sprint/crouch is one prompt needing both', () => {
-  assert.deepEqual(STEPS.map((s) => s.id), ['move', 'look', 'fire', 'ads', 'reload', 'sprint', 'sidearm', 'frag', 'loadout', 'scoreboard']);
+test('steps: the nine prompts, in teaching order; sprint/crouch is one prompt needing both; no CHANGE LOADOUT (the death card says it)', () => {
+  assert.deepEqual(STEPS.map((s) => s.id), ['move', 'look', 'fire', 'ads', 'reload', 'sprint', 'sidearm', 'frag', 'scoreboard']);
   assert.deepEqual(STEPS.find((s) => s.id === 'sprint').needs, ['sprint', 'crouch']);
-  assert.ok(ACTIONS.includes('crouch') && ACTIONS.length === 11);
+  assert.ok(ACTIONS.includes('crouch') && ACTIONS.length === 10);
+  assert.equal(ACTIONS.includes('loadout'), false);
 });
 
 test('nothing in the pre-round (the controls card has it); the first prompt comes after its wait, one at a time', () => {
@@ -96,12 +97,12 @@ test('sprint / crouch: one prompt, done only when both were done', () => {
   assert.deepEqual(g.update(frame(2.7)), { id: 'sprint', state: 'done' });
 });
 
-test('the loadout prompt is for the dead (the key works then); respawning puts it away, the next death brings it back', () => {
-  const g = createGuide({ done: ACTIONS.filter((a) => a !== 'loadout') });
-  assert.deepEqual(run(g, 0, 1.5, { alive: false }), [':', 'loadout:show'], 'after its 1.2 s: the death card has come in first');
-  assert.deepEqual(run(g, 1.55, 3, { alive: true }), [':'], 'alive again: away at once');
-  assert.deepEqual(run(g, 3.05, 6, { alive: false }), [':', 'loadout:show'], 'dead again: back');
-  assert.deepEqual(run(g, 6.05, 8, { alive: false, canLoadout: false }), [':'], 'Gun Game (no loadouts): never');
+// firstrun-1: dead, the guide's "[L] CHANGE LOADOUT" stood over the death card's own "[L] CHANGE LOADOUT".
+test("dead, nothing is prompted: the death card's own loadout line is the only one", () => {
+  const g = createGuide();
+  assert.deepEqual(run(g, 0, 8, { alive: false }), [':']);
+  const almost = createGuide({ done: ACTIONS.filter((a) => a !== 'scoreboard') });
+  assert.deepEqual(run(almost, 0, 8, { alive: false, liveFor: 60 }), [':'], 'not even a step that is due');
 });
 
 test('RISE (the guided first match is Rise): on the knees nothing is prompted; a prompt on screen goes and comes back after the rise', () => {
@@ -109,10 +110,6 @@ test('RISE (the guided first match is Rise): on the knees nothing is prompted; a
   assert.deepEqual(run(g, 0, 3), [':', 'move:show']);
   assert.deepEqual(run(g, 3.05, 12, { downed: true }), [':'], 'downed: no MOVE (it cannot), no other prompt either');
   assert.deepEqual(run(g, 12.05, 16, { downed: false }), [':', 'move:show'], 'risen: still relevant, so it comes back after its wait');
-  // Dead is not downed: the loadout prompt still comes on a death in Rise.
-  const dead = createGuide({ done: ACTIONS.filter((a) => a !== 'loadout') });
-  assert.deepEqual(run(dead, 0, 1.5, { downed: true }), [':'], 'on the knees is alive: no loadout line');
-  assert.deepEqual(run(dead, 1.55, 3.5, { alive: false, downed: false }), [':', 'loadout:show']);
 });
 
 test('a prompt nobody acts on rests after MAX_SHOW seconds on screen, and the next one gets its turn', () => {
@@ -133,9 +130,9 @@ test('skipAll (Pause, Skip tips): every prompt goes at once and nothing is pendi
   assert.equal(g.pending(), false);
 });
 
-test('a step that does not apply (touch has no Loadout key) is passed over', () => {
-  const g = createGuide({ done: ACTIONS.filter((a) => a !== 'loadout'), skip: ['loadout'] });
-  assert.deepEqual(run(g, 0, 5, { alive: false }), [':']);
+test('a step that does not apply is passed over', () => {
+  const g = createGuide({ done: ACTIONS.filter((a) => a !== 'scoreboard'), skip: ['scoreboard'] });
+  assert.deepEqual(run(g, 0, 5, { liveFor: 60 }), [':']);
   assert.equal(g.pending(), false);
 });
 
@@ -490,17 +487,14 @@ test('widget: no prompts for a played profile, a degraded one, an automated run,
   }
 });
 
-test('widget: dead, the loadout line comes over the death card; opening the loadout is the action', opts, () => {
-  onb.saveTipsDone(ACTIONS.filter((a) => a !== 'loadout'));
+test('widget: dead, no guide line over the death card (its own [L] CHANGE LOADOUT is the one)', opts, () => {
   const g = hudHarness();
   g.game.phase = PHASE.LIVE;
   g.game.view.alive = false;
   g.game.state.alive = false;
-  g.seconds(2);
-  assert.equal(g.words(), 'L Change loadout');
-  g.events.emit(EV.UI_PANEL_CHANGED, { panel: 'loadout', blocking: true });
-  g.frames(2);
-  assert.equal(g.done(), true);
+  g.seconds(4);
+  assert.equal(g.on(), false);
+  assert.doesNotMatch(g.words(), /loadout/i);
 });
 
 test('widget: a guided match\'s scoreboard shows no room code (nobody can join it by code); an ordinary one does', opts, () => {
