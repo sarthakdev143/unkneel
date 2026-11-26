@@ -40,17 +40,14 @@ const SHELL_BUDGET = 40;
 const SHELL_CAPACITY = 52;
 /** Bullet-hole and debris scale by WeaponDef.soundClass. */
 const CALIBRE = { ar: 1, br: 1.18, smg: 0.8, shotgun: 0.62, sniper: 1.5, lmg: 1.15, pistol: 0.8, revolver: 1.05 };
-/** Half size of the decal quad of a rifle round; the pit itself is about a third of it (a little over life size, to read at range). */
-const HOLE_HALF = 0.085;
-/** Relative size of the mark by impact class. */
-const HOLE_SCALE = { plaster: 1.3, glass: 1.9, metal: 0.85, wood: 1.15, dirt: 1.2, sand: 1.2 };
 /**
- * Up close the hole is life-size: its half size times the camera's distance over HOLE_FULL_AT (metres), never
- * under HOLE_NEAR_SCALE of it; from HOLE_FULL_AT on the readable mark (firstrun-1: at arm's length a
- * hit drew a 150 px black hole in a white starburst).
+ * Half size of the decal quad of a rifle round in concrete: one world size, the pit and its spall about
+ * 10 cm across, a believable mark from any distance (firstrun-1: 17 cm, at arm's length a 150 px black
+ * hole in a white starburst; sizing it by the camera's distance made one gun's holes differ).
  */
-export const HOLE_FULL_AT = 5;
-export const HOLE_NEAR_SCALE = 0.35;
+const HOLE_HALF = 0.05;
+/** Relative size of the mark by impact class (plaster spalls a little wider than concrete: 12 cm). */
+const HOLE_SCALE = { plaster: 1.2, glass: 1.9, metal: 0.85, wood: 1.15, dirt: 1.2, sand: 1.2 };
 const HOLE_SECONDS = 45;
 const SCORCH_SECONDS = 70;
 /** Impact detail by distance from the camera (metres). */
@@ -354,8 +351,7 @@ export function createFx(opts = {}) {
       if (!solid || (solid.flags & SOLID.NO_DECAL) !== 0 || lod === 2) return;
       const cls = surface.impact;
       const cells = DECAL[cls] || DECAL.stone;
-      const near = Math.min(1, Math.max(HOLE_NEAR_SCALE, dist / HOLE_FULL_AT));
-      const half = HOLE_HALF * k * (HOLE_SCALE[cls] || 1) * (impact.exit ? 1.25 : 1) * near;
+      const half = HOLE_HALF * k * (HOLE_SCALE[cls] || 1) * (impact.exit ? 1.25 : 1);
       // Timber tears along its grain: boards are laid level, so the tear runs level too.
       let halfW = cls === 'wood' ? half * 0.8 : half;
       let halfH = cls === 'wood' ? half * 1.6 : half;

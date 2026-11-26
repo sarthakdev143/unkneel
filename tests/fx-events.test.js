@@ -15,7 +15,7 @@ import { WEAPONS, EQUIPMENT } from '../shared/weapons.js';
 import { HIT_KIND, RENDER_ORDER, PFLAG, HITBOX, SOLID } from '../shared/constants.js';
 import { hitboxLayout, eyeHeight } from '../shared/pose.js';
 import { smoothstep } from '../shared/math.js';
-import { createFx, HOLE_NEAR_SCALE, HOLE_FULL_AT } from '../client/src/fx/index.js';
+import { createFx } from '../client/src/fx/index.js';
 
 const skip = simStatus().world ? false : 'shared/sim/world.js is a placeholder: no real impacts to test against';
 const mapDef = await loadMap('testrange');
@@ -427,9 +427,10 @@ test('smoke clouds follow SMOKE_START / SMOKE_END and the server clock', async (
   fx.dispose();
 });
 
-// firstrun-1: at arm's length from a wall a hit left a 150 px black hole in a white starburst: the mark is
-// a little over life size so it reads at range (HOLE_HALF), and nothing scaled it down up close.
-test('a bullet hole is sized by how far the camera is: life-size up close, the readable mark from HOLE_FULL_AT on', async () => {
+// firstrun-1 review: at arm's length from a wall a hit left a 150 px black hole in a white starburst (a 17 cm
+// mark), and sizing it by the local camera's distance made the same gun on the same wall leave 7.7 cm and 22 cm
+// holes. One world size, a believable spall of 8-12 cm, whoever looks and from wherever.
+test('a bullet hole has one world size, a believable 8-12 cm spall: from 1 m and from 10 m the same', async () => {
   const { ctx, fx, step } = await makeCtx();
   const solid = mapDef.solids.findIndex((s) => (s.flags & SOLID.NO_DECAL) === 0 && s.max[0] - s.min[0] > 2 && s.max[2] - s.min[2] > 2);
   assert.ok(solid >= 0, 'a solid that takes marks');
@@ -448,19 +449,12 @@ test('a bullet hole is sized by how far the camera is: life-size up close, the r
     const i = mesh.geometry.instanceCount - 1;
     return Math.hypot(t.getX(i), t.getY(i), t.getZ(i));
   };
-  const far = holeAt(30);
-  const full = holeAt(HOLE_FULL_AT + 0.5);
-  const near = holeAt(0.5);
-  const close = holeAt(1);
-  assert.ok(far > 0.02, `a mark at range (${far})`);
-  assert.ok(Math.abs(full - far) < 1e-6, 'from HOLE_FULL_AT on, the full readable mark');
-  assert.ok(Math.abs(near / far - HOLE_NEAR_SCALE) < 1e-6, `point blank: HOLE_NEAR_SCALE of it (${(near / far).toFixed(3)})`);
-  assert.ok(close <= far * 0.4 && close >= near - 1e-6, 'in between: by the distance, never under the floor');
-  // On screen: the full mark at 0.5 m would be most of the view's height; the clamped one is a small mark.
-  const fovY = (ctx.engine.camera.fov * Math.PI) / 180;
-  const px = (half, d) => ((2 * Math.atan(half / d)) / fovY) * 720;
-  assert.ok(px(near, 0.5) < 0.5 * px(far, 0.5), `${px(near, 0.5).toFixed(0)} px at 0.5 m, not ${px(far, 0.5).toFixed(0)}`);
-  assert.ok(HOLE_NEAR_SCALE >= 0.3 && HOLE_FULL_AT <= 6, 'still a mark you can see, and full size at a fighting distance');
+  const near = holeAt(1);
+  const far = holeAt(10);
+  assert.ok(Math.abs(near - far) < 1e-6, `the same hole from 1 m (${near}) and from 10 m (${far})`);
+  assert.ok(Math.abs(holeAt(0.4) - far) < 1e-6 && Math.abs(holeAt(40) - far) < 1e-6, 'point blank and far too');
+  // A rifle round in concrete (calibre 1, stone): the whole mark, spall and all, 8-12 cm across.
+  assert.ok(2 * far >= 0.08 && 2 * far <= 0.12, `${(200 * far).toFixed(1)} cm across`);
   fx.dispose();
 });
 
