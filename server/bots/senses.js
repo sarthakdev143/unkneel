@@ -21,6 +21,11 @@ const FINISH_PULL = 25;
 /** RISE: hurt by an enemy on its feet within this (ms), a bot finishes nobody: it turns to the shooter. */
 export const FINISH_HURT_MS = 1500;
 /**
+ * RISE: under this health a bot does not walk up to a kneeling gun (fight.js): it finishes from where it is,
+ * and takes no finish more than twice its tier's finishFrom away (it would only spray it; a fit member may).
+ */
+export const FINISH_WALK_HEALTH = 50;
+/**
  * A noticed enemy that slips out of sight stays "in contact" this long (ms):
  * a pillar is not an escape. Meanwhile the bot works from where it last saw
  * the enemy (lastX/Y/Z), never from where the enemy really is.
@@ -407,8 +412,9 @@ export class Senses {
           } else if (shotByStanding) {
             // ...never with an enemy on its feet shooting at this bot,
             continue;
-          } else if (side !== null && !side.mayFinish(pid, id, dist, now)) {
-            // ...and by one member of the side: the rest leave it be unless it is shooting at them.
+          } else if ((side !== null && !side.mayFinish(pid, id, dist, now)) || (me.health < FINISH_WALK_HEALTH && dist > this.skill.finishFrom * 2)) {
+            // ...and by one member of the side, one that can walk up to it or is near: the rest leave it be
+            // unless it is shooting at them.
             if (!(shotLately && pid === this.attackerId)) continue;
           } else if (score < FINISH_REACH) {
             score -= FINISH_PULL;

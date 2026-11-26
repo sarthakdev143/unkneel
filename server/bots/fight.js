@@ -25,7 +25,7 @@ import { canStep } from './motion.js';
 // RISE: a downed enemy past its grace within FINISH_REACH is finished first, by one bot of a side (the
 // one whose pick took it: Senses.finishId). That bot closes in before it fires, and does not turn its
 // back on the downed enemy to run for cover, nor start a search for cover, until it is done.
-import { FINISH_REACH, FINISH_HURT_MS } from './senses.js';
+import { FINISH_REACH, FINISH_HURT_MS, FINISH_WALK_HEALTH } from './senses.js';
 
 const STYLE = Object.freeze({ STRAFE: 0, ADVANCE: 1, BACKOFF: 2, STAND: 3 });
 /** Cover nearer than this is backed into, guns still on the enemy; further off, it is run for. */
@@ -50,8 +50,6 @@ const STEP_EVERY_MS = 1200;
 const STEP_SPAN_MS = 1600;
 const STEP_MS = 300;
 const STEP_RAND_MS = 250;
-/** RISE: under this health the finisher does not walk up to a kneeling gun: it finishes from where it is. */
-export const FINISH_WALK_HEALTH = 50;
 /** RISE: rounds per burst at most on a finish: a kneeling body is shot at, not sprayed. */
 export const FINISH_BURST = 3;
 /** RISE: a kneeling body does not move: this share of the tier's slop (aim.js) stays on a downed target. */

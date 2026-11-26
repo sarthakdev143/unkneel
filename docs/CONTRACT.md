@@ -3490,8 +3490,9 @@ bots-2): `pickTarget` takes a downed enemy within `FINISH_REACH` (30 m) ahead of
 (25 m) nearer, the one hurting it included, only when it may finish it. It may when nobody else of its side
 holds the claim on the side's board (`Side.mayFinish` in `team.js`: the chosen finisher claims it; a claim lapses
 `FINISH_CLAIM_MS` (700) after its holder last picked the target, and a member `FINISH_STEAL` (5 m) nearer than the
-holder takes it over) and no enemy on its feet has hurt it within `FINISH_HURT_MS` (1.5 s). Hurt by one, the bot
-takes no downed enemy at all, so it turns to whoever shot it. A downed enemy that another member is finishing is
+holder takes it over), no enemy on its feet has hurt it within `FINISH_HURT_MS` (1.5 s), and it is fit to walk up
+(health at least `FINISH_WALK_HEALTH`, 50) or within twice its tier's `finishFrom` (below) of the downed enemy.
+Hurt by one, the bot takes no downed enemy at all, so it turns to whoever shot it. A downed enemy that another member is finishing is
 no target either, unless it is the one hurting this bot: the others keep fighting, and a fight that ends on a
 downed enemy left be starts no hunt of it and no watch of it from cover (`_fightOver`; cover sought for a hurt
 then hides from where the hurt came from, and waits until the bot has placed that hurt: `Senses.hurt` below), nor
@@ -3501,8 +3502,8 @@ it cannot be hurt, so it is neither shot nor chosen while anyone else is there);
 not this bot's finish is not shot at unless it shoots at this bot. **The finisher closes in** (`fight.js`):
 taking up a finish drops the errand in hand (not cover); farther than its tier's `finishFrom` (`skill.js`:
 recruit 6 m, regular 20 m; a veteran's is `FINISH_REACH`, so it never holds) it holds its fire and advances on a
-route, running where the way allows, until it is within `finishNear` (3.5 / 14 / 30 m). It walks up only fit
-(health at least `FINISH_WALK_HEALTH`, 50) and not in cover or looking for it; it stops and fires at once when the
+route, running where the way allows, until it is within `finishNear` (3.5 / 14 / 30 m). It walks up only fit and
+not in cover or looking for it; it stops and fires at once when the
 downed enemy shoots at it, and after `FINISH_CLOSE_MS` (3.5 s) of closing it finishes from where it is. It
 finishes standing, in bursts of at most `FINISH_BURST` (3) rounds, and a kneeling body does not move, so the
 part of the aim's unsteadiness that is a distance at the target (`slop`, aim.js) is `FINISH_SLOP` (0.35) of the
@@ -3515,7 +3516,7 @@ from about 13 shots to about 4, finishes with three or more shooters from 29% to
 
 **Bot feel** (2026-11-27, bots-2: what a newcomer notices about recruit bots in matches 1–3):
 - **A recruit misses low** (`aim.js`, `gun.js`): an excursion of the sights' vertical unsteadiness above the aim point
-  is turned below it with the tier's `lowMiss` chance (recruit 0.6, regular and veteran 0), drawn once per excursion
+  is turned below it with the tier's `lowMiss` chance (recruit 0.75, regular and veteran 0), drawn once per excursion
   (when the drifting goal crosses the aim point going up), and goes `LOW_MISS_DEPTH` (1.6) times as deep there; and its
   trigger waits while the hand is more than `triggerHigh` (recruit 1, others 0 = never) target radii above the aim
   point (`Aim.errorUp`: sights coming down onto a man from eye level pass his head first). So a recruit's stray shot

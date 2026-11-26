@@ -10,7 +10,7 @@ import { Gun, DOWNED_TAP } from '../server/bots/gun.js';
 import { isFinish, runsForCover, FINISH_SLOP, FINISH_BURST } from '../server/bots/fight.js';
 import { Aim } from '../server/bots/aim.js';
 import { mulberry32 } from '../shared/math.js';
-import { FINISH_REACH, FINISH_HURT_MS, Senses } from '../server/bots/senses.js';
+import { FINISH_REACH, FINISH_HURT_MS, FINISH_WALK_HEALTH, Senses } from '../server/bots/senses.js';
 import { Board, FINISH_CLAIM_MS, FINISH_STEAL } from '../server/bots/team.js';
 import { ERRAND, COVER } from '../server/bots/errands.js';
 import { getSkill } from '../server/bots/skill.js';
@@ -436,4 +436,21 @@ test('shot from behind while finishing, a recruit seeks no cover from the kneeli
   assert.equal(fromA, false, 'no cover from the kneeling one');
   const off = Math.abs(Math.atan2(brain.senses.hurtX - bot.state.x, brain.senses.hurtZ - bot.state.z) - Math.atan2(b.state.x - bot.state.x, b.state.z - bot.state.z));
   assert.ok(Math.min(off, 2 * Math.PI - off) <= getSkill('recruit').hurtError + 1e-6, 'and the shot placed roughly where it came from');
+});
+
+test('in no shape to walk up (FINISH_WALK_HEALTH), a bot takes no far finish: it would only spray it', () => {
+  const side = new Board({ zoneCount: 4 }).side('rise', 1, 1);
+  const far = getSkill('recruit').finishFrom * 2 + 2;
+  const views = [view(1, 0, 0), view(5, far, 0, { downed: true }), view(6, 0, 25)];
+  const s = new Senses({ random: () => 0.5, isEnemy: (a, b) => (a < 5) !== (b < 5) }, 1, getSkill('recruit'));
+  s.players = views;
+  s.noticed[5] = 1;
+  s.noticed[6] = 1;
+  s.contacts = 2;
+  const hurtMe = { x: 0, y: 0, z: 0, downed: false, health: FINISH_WALK_HEALTH - 10 };
+  assert.equal(s.pickTarget(hurtMe, 0, 1000, side), 6, `hurt, ${far} m off: not its finish`);
+  assert.equal(side.finisher[5], 0, 'and no claim: a fit team-mate may take it');
+  assert.equal(s.pickTarget({ ...hurtMe, health: 100 }, 0, 1100, side), 5, 'fit, it walks up to it');
+  views[1].x = getSkill('recruit').finishFrom;
+  assert.equal(s.pickTarget(hurtMe, 0, 2000, side), 5, 'hurt but close by: it finishes from where it is');
 });

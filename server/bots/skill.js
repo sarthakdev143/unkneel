@@ -55,7 +55,7 @@ export const SKILLS = Object.freeze({
     reaction: 0.52, fovCos: Math.cos(52 * D), viewRange: 60, spotRange: 24,
     aimFreq: 4.6, aimDamp: 0.9, turnRate: 3.4, pursuit: 0.35,
     aimNoise: 2.5 * D, slop: 0.5, noiseSpeed: 0.16, noiseRange: 0.55, lag: 0.3, lead: 0.2, recoilComp: 0.1,
-    trigger: 2.4, burstScale: 1.9, pauseScale: 1.5, tapScale: 1.7, headAim: 0, lowMiss: 0.6, triggerHigh: 1,
+    trigger: 2.4, burstScale: 1.9, pauseScale: 1.5, tapScale: 1.7, headAim: 0, lowMiss: 0.75, triggerHigh: 1,
     strafe: 0.35, crouch: 0.1, coverHealth: 22, coverUse: 0.3, grenade: 0.1, memory: 4, hearing: 0.45, flinch: 3.2 * D, sprint: 0.6, tacSprint: 0.3,
     hurtDelay: 0.3, hurtDelayRand: 0.2, hurtError: 30 * D, nadeSpot: 0.5,
     finishFrom: 6, finishNear: 3.5,
