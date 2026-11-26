@@ -1,0 +1,122 @@
+// firstrun-1 (2026-11-26): what a newcomer saw cut off in CrazyGames' 907 x 510 frame and at 1280 x 720.
+// The sheets are read with their @media blocks for a given window (a small evaluator: width, height,
+// orientation), so each rule is checked at the sizes it is for; the browser run (pixel check) is the
+// harness's. Compact windows are CONTRACT 9.12's: 540 px tall or less and 760 wide or more.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const sheet = (path) => readFileSync(new URL(`../client/src/ui/${path}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+
+/** Does a media query list hold for a window of w x h (orientation, min/max width and height)? */
+function mediaHolds(query, w, h) {
+  return query.split(',').some((part) => {
+    const feats = [...part.matchAll(/\(([a-z-]+):\s*([a-z0-9.]+)\)/g)];
+    if (feats.length === 0) return true;
+    return feats.every(([, name, raw]) => {
+      const v = parseFloat(raw);
+      if (name === 'orientation') return raw === (w >= h ? 'landscape' : 'portrait');
+      if (name === 'max-height') return h <= v;
+      if (name === 'min-height') return h >= v;
+      if (name === 'max-width') return w <= v;
+      if (name === 'min-width') return w >= v;
+      return false;
+    });
+  });
+}
+
+/** Every rule of a sheet as {selectors, decls, media}, in order (one level of @media). */
+function rules(text) {
+  const out = [];
+  let i = 0;
+  const block = (from) => {
+    let depth = 0;
+    for (let j = from; j < text.length; j++) {
+      if (text[j] === '{') depth++;
+      else if (text[j] === '}' && --depth === 0) return j;
+    }
+    return text.length;
+  };
+  const flat = (body, media) => {
+    for (const m of body.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      const decls = new Map();
+      for (const d of m[2].split(';')) {
+        const at = d.indexOf(':');
+        if (at > 0) decls.set(d.slice(0, at).trim(), d.slice(at + 1).trim());
+      }
+      out.push({ selectors: m[1].split(',').map((s) => s.trim()), decls, media });
+    }
+  };
+  while (i < text.length) {
+    const open = text.indexOf('{', i);
+    if (open < 0) break;
+    const head = text.slice(i, open).trim();
+    if (head.startsWith('@media')) {
+      const end = block(open);
+      flat(text.slice(open + 1, end), head.slice(6).trim());
+      i = end + 1;
+    } else if (head.startsWith('@')) {
+      i = block(open) + 1;
+    } else {
+      const close = text.indexOf('}', open);
+      flat(text.slice(i, close + 1), '');
+      i = close + 1;
+    }
+  }
+  return out;
+}
+
+/** The last value of `prop` for a selector exactly as written, in a w x h window. */
+function valueAt(text, selector, prop, w, h) {
+  let v;
+  for (const r of rules(text)) {
+    if (r.media && !mediaHolds(r.media, w, h)) continue;
+    if (r.selectors.includes(selector) && r.decls.has(prop)) v = r.decls.get(prop);
+  }
+  return v;
+}
+/** calc(N * var(--u)) and plain px as numbers (the shell's --u is 1 px at these sizes). */
+const px = (v) => {
+  if (v === undefined) return NaN;
+  const m = /^calc\((-?[\d.]+) \* var\(--u\)\)$/.exec(v) || /^(-?[\d.]+)px$/.exec(v);
+  return m ? Number(m[1]) : NaN;
+};
+
+const FRAMES = [[907, 510], [821, 462]];
+/** The compact rule's edge (540 px tall) and the Settings rule's (about 560). */
+const DEBRIEF_FRAMES = [...FRAMES, [960, 540]];
+const SETTINGS_FRAMES = [...FRAMES, [960, 556]];
+
+test('Debrief, compact: PLAY AGAIN, SCOREBOARD and MAIN MENU beside the result, so all three are above the fold; the XP bar stays in the result\'s column', () => {
+  const post = sheet('shell/postmatch.css');
+  for (const [w, h] of DEBRIEF_FRAMES) {
+    assert.equal(valueAt(post, '.sh-post__col', 'display', w, h), 'grid', `${w} x ${h}: two columns`);
+    assert.equal(valueAt(post, '.sh-post__menu', 'grid-column', w, h), '2', `${w} x ${h}: the buttons in the right one`);
+    assert.equal(valueAt(post, '.sh-post__col > :not(.sh-post__menu)', 'grid-column', w, h), '1', `${w} x ${h}: the result, the XP bar and the lines in the left one`);
+  }
+  // A phone on its side keeps it; a desktop window keeps the column and the report beside it.
+  assert.equal(valueAt(post, '.sh-post__menu', 'grid-column', 844, 390), '2');
+  assert.equal(valueAt(post, '.sh-post__menu', 'grid-column', 1280, 720), undefined);
+  assert.equal(valueAt(post, '.sh-post__menu', 'grid-column', 907, 600), undefined, 'a taller narrow window: one column, as before');
+  // The report sheet follows the same windows (its tables under the buttons, in the flow).
+  const report = sheet('shell/report.css');
+  assert.ok(rules(report).some((r) => r.media && mediaHolds(r.media, 907, 510) && !mediaHolds(r.media, 1280, 720)), 'report.css has the compact window too');
+});
+
+test('Settings, under about 560 px of height: every category is visible without scrolling (907 x 510, 821 x 462)', () => {
+  const g = sheet('shell/gentle.css');
+  for (const [w, h] of SETTINGS_FRAMES) {
+    const top = px(valueAt(g, '.sh-gentle', 'top', w, h));
+    const bottom = px(valueAt(g, '.sh-gentle', 'bottom', w, h));
+    const item = px(valueAt(g, '.sh-gentle__item', 'height', w, h));
+    const titleGap = px(valueAt(g, '.sh-gentle__title', 'margin-top', w, h)) || px(/^(calc\([^)]*\)\)|[\d.]+px)/.exec(valueAt(g, '.sh-gentle__title', 'margin', w, h) || '')?.[1]);
+    const bodyGap = px(valueAt(g, '.sh-gentle__body', 'margin-top', w, h));
+    const menuPad = px(valueAt(g, '.sh-gentle__menu', 'padding-top', w, h));
+    for (const [name, v] of Object.entries({ top, bottom, item, titleGap, bodyGap, menuPad })) assert.ok(Number.isFinite(v), `${w} x ${h}: ${name}`);
+    // The kicker (14) and the title (48 at the title's leading, about 1) over the list; seven rows.
+    const sevenEnd = top + 14 + titleGap + 48 + bodyGap + menuPad + 7 * item;
+    assert.ok(sevenEnd <= h - bottom, `${w} x ${h}: the seventh category ends at ${sevenEnd}, the column at ${h - bottom}`);
+  }
+  // A desktop window keeps its air.
+  assert.equal(px(valueAt(g, '.sh-gentle__item', 'height', 1280, 720)), 44);
+});

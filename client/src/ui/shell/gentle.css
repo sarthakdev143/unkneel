@@ -1307,8 +1307,9 @@
     row-gap: calc(5 * var(--u));
   }
 }
-/* A phone on its side (844 x 390 down to 568 x 320): less air everywhere; the rows fill the height. */
-@media (max-height: 500px) {
+/* Under about 560 px of height: a phone on its side (844 x 390 down to 568 x 320) and a portal's frame
+   (CrazyGames' 907 x 510, firstrun-1: every category in view, none behind a scroll): less air everywhere. */
+@media (max-height: 560px) {
   .sh-gentle {
     top: calc(14 * var(--u));
     bottom: calc(48 * var(--u));

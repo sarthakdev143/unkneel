@@ -368,7 +368,7 @@ test('narrow window or phone: the report is the section under the buttons with t
   assert.match(block, /\.sh-post\.is-xp \.sh-post__report\s*\{[^}]*visibility:\s*visible/, 'never covered there');
   assert.doesNotMatch(sheet, /sh-post__report[^{]*\{[^}]*display:\s*none/, 'never display: none');
   assert.doesNotMatch(source('client/src/ui/shell/screenPostmatch.js'), /max-width: 999px/, 'no narrow gate in the script: the layout is the sheet\'s alone');
-  const landscape = sheet.slice(sheet.indexOf('@media (orientation: landscape) and (max-height: 500px) and (min-width: 1000px)'));
+  const landscape = sheet.slice(sheet.indexOf('@media (orientation: landscape) and (max-height: 540px) and (min-width: 1000px)'));
   assert.match(landscape, /\.sh-post__report[^{]*\{[^}]*position:\s*relative/, 'a short wide window: under the buttons too');
 });
 

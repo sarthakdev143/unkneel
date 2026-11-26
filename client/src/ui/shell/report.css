@@ -442,7 +442,7 @@
 /* ------------------------------------------------------ narrow window -- */
 /* Under the buttons, one column: the grid two cells a row, the weapons' render smaller, the teams one
    above the other. The tabs and everything in them stay. */
-@media (max-width: 999px), (orientation: landscape) and (max-height: 500px) {
+@media (max-width: 999px), (orientation: landscape) and (max-height: 540px) {
   .sh-rp {
     padding: 14px 16px 18px;
   }

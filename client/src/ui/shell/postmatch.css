@@ -493,8 +493,9 @@
     visibility: visible;
   }
 }
-/* On its side, short: the buttons beside the result, so PLAY AGAIN is on the first screen. */
-@media (orientation: landscape) and (max-height: 500px) {
+/* Short (540 px tall or less: a phone on its side, a portal's frame such as CrazyGames' 907 x 510): the
+   buttons beside the result, so all three are on the first screen and the XP bar stays in its column. */
+@media (orientation: landscape) and (max-height: 540px) {
   .sh-post__col {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -519,7 +520,7 @@
 
 /* Short and wide (a tablet on its side): one scrolling column as well, so the report is under the
    buttons, never over the result. */
-@media (orientation: landscape) and (max-height: 500px) and (min-width: 1000px) {
+@media (orientation: landscape) and (max-height: 540px) and (min-width: 1000px) {
   .sh-post {
     overflow-y: auto;
     pointer-events: auto;
@@ -548,7 +549,7 @@
 }
 
 /* A phone on its side is also under 1000 px wide: the column is in the flow there, so no offset. */
-@media (orientation: landscape) and (max-height: 500px) and (max-width: 999px) {
+@media (orientation: landscape) and (max-height: 540px) and (max-width: 999px) {
   .sh-post__col {
     right: auto;
     top: auto;
