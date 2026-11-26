@@ -31,10 +31,21 @@ export const OCCLUDED_FADE_FROM = 25;
 export const OCCLUDED_FADE_TO = 55;
 /** The letters' share of the canvas width when nothing measured them (no DOM). */
 const TEXT_SHARE_DEFAULT = 0.6;
+/** Training (polish 5): a practice tag keeps its on-screen size down to this distance, never growing near. */
+export const PRACTICE_NEAR = 0.5;
+/**
+ * The tags' looks: the letters (px of the 128 px canvas), their tracking (px), fill and dark edge (px). A
+ * practice tag (Training) is the HUD's small tracked caps in a muted grey with a thin edge, whatever its side.
+ */
+export const TAG_STYLES = Object.freeze({
+  friendly: Object.freeze({ textPx: TEXT_PX, track: 4, fill: '#dcecf9', edge: 7 }),
+  hostile: Object.freeze({ textPx: TEXT_PX, track: 4, fill: HOSTILE, edge: 7 }),
+  practice: Object.freeze({ textPx: 44, track: 6, fill: '#c9c6c0', edge: 4 }),
+});
 
-/** The world height of a tag at full size: its angle over its distance held to NEAR..FAR, out of a lens's zoom. */
-function worldHeight(angle, dist, zoom) {
-  const d = dist > FAR ? FAR : dist < NEAR ? NEAR : dist;
+/** The world height of a tag at full size: its angle over its distance held to near..FAR, out of a lens's zoom. */
+function worldHeight(angle, dist, zoom, near = NEAR) {
+  const d = dist > FAR ? FAR : dist < near ? near : dist;
   return (angle * d) / (zoom > 1 ? zoom : 1);
 }
 /** How much of a teammate's tag shows for its distance and how far out of sight it is (0..1), before the layout. */
@@ -65,7 +76,8 @@ function fit(g, text, max, size) {
   return out;
 }
 
-function drawTag(name, friendly) {
+function drawTag(name, friendly, practice = false) {
+  const style = practice ? TAG_STYLES.practice : friendly ? TAG_STYLES.friendly : TAG_STYLES.hostile;
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
@@ -74,21 +86,21 @@ function drawTag(name, friendly) {
   g.clearRect(0, 0, W, H);
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  if ('letterSpacing' in g) g.letterSpacing = '4px';
-  const text = fit(g, name.toUpperCase(), W - 36, TEXT_PX);
+  if ('letterSpacing' in g) g.letterSpacing = `${style.track}px`;
+  const text = fit(g, name.toUpperCase(), W - 36, style.textPx);
   const textW = g.measureText(text).width;
-  const y = friendly ? 46 : 64;
+  const y = friendly && !practice ? 46 : 64;
   // A soft dark plate under the letters keeps them legible on sky and sand alike.
   g.shadowColor = 'rgba(4, 6, 8, 0.9)';
-  g.shadowBlur = 10;
+  g.shadowBlur = practice ? 4 : 10;
   g.lineJoin = 'round';
-  g.lineWidth = 7;
+  g.lineWidth = style.edge;
   g.strokeStyle = 'rgba(6, 8, 10, 0.82)';
   g.strokeText(text, W / 2, y);
   g.shadowBlur = 0;
-  g.fillStyle = friendly ? '#dcecf9' : HOSTILE;
+  g.fillStyle = style.fill;
   g.fillText(text, W / 2, y);
-  if (friendly) {
+  if (friendly && !practice) {
     // The marker: a small blue chevron pointing at the head.
     g.beginPath();
     g.moveTo(W / 2 - 16, 86);
@@ -112,7 +124,10 @@ function drawTag(name, friendly) {
   return texture;
 }
 
-export function createNameTags() {
+/** @param {{practice?: boolean}} [opts] practice: Training's tags (small, calm, never growing near) */
+export function createNameTags(opts = {}) {
+  const practice = !!opts.practice;
+  const near = practice ? PRACTICE_NEAR : NEAR;
   /** @type {Map<string, THREE.Texture>} */
   const textures = new Map();
   const canDraw = typeof document !== 'undefined';
@@ -121,7 +136,7 @@ export function createNameTags() {
     const key = `${friendly ? 'f' : 'h'}:${name}`;
     let t = textures.get(key);
     if (t === undefined) {
-      t = canDraw ? drawTag(name, friendly) : null;
+      t = canDraw ? drawTag(name, friendly, practice) : null;
       textures.set(key, t);
     }
     return t;
@@ -190,9 +205,9 @@ export function createNameTags() {
       y1: 0,
       /** Where the sprite will stand and how tall, from x, y, z, dist, angle and zoom. */
       measure() {
-        const d = this.dist > FAR ? FAR : this.dist < NEAR ? NEAR : this.dist;
+        const d = this.dist > FAR ? FAR : this.dist < near ? near : this.dist;
         this.wy = this.y + 0.1 + d * 0.004;
-        this.wh = worldHeight(this.angle, this.dist, this.zoom);
+        this.wh = worldHeight(this.angle, this.dist, this.zoom, near);
         this.textW = material.map?.userData?.textShare || TEXT_SHARE_DEFAULT;
       },
       /**

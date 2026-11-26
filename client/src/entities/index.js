@@ -236,7 +236,8 @@ export function createCharacters() {
   return {
     async init(context) {
       ctx = context;
-      env = { ctx, materials: createKitMaterials(ctx), weapons: createWeaponRack(ctx), pool, tags: createNameTags() };
+      // Training (an offline page: every soldier a practice target) draws its tags small and calm (9.9).
+      env = { ctx, materials: createKitMaterials(ctx), weapons: createWeaponRack(ctx), pool, tags: createNameTags({ practice: !!ctx?.params?.offline }) };
       players = createRemotePlayers(env);
       corpses = createCorpses(env);
       grenades = createGrenades(env);

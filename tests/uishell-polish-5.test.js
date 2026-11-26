@@ -64,3 +64,41 @@ test('HUD top centre: the bearing (it ticks: no text shadow) stands on a small s
   assert.ok(top(read_) >= top(chip) && top(read_) + 12 <= top(chip) + len('height'), `the figures inside the chip (${top(read_)} in ${top(chip)}..${top(chip) + len('height')})`);
   assert.doesNotMatch(read_, /text-shadow/, 'the ticking figures carry no shadow');
 });
+
+test('Training: a target\'s name tag is small, calm and muted, and never grows over a target at arm\'s length', async () => {
+  const THREE = await import('three');
+  const { createNameTags, TAG_STYLES, PRACTICE_NEAR } = await import('../client/src/entities/nameTags.js');
+  // The look: the HUD's small tracked caps in a muted grey; never the hostile red.
+  assert.ok(TAG_STYLES.practice.textPx < TAG_STYLES.hostile.textPx, 'smaller letters than a match\'s tag');
+  assert.ok(TAG_STYLES.practice.track > TAG_STYLES.hostile.track, 'tracked wider');
+  assert.notEqual(TAG_STYLES.practice.fill, TAG_STYLES.hostile.fill, 'not the hostile red');
+  const [r, g, b] = TAG_STYLES.practice.fill.match(/[\da-f]{2}/gi).map((h) => parseInt(h, 16));
+  assert.ok(Math.max(r, g, b) - Math.min(r, g, b) <= 24, `a grey, not a team colour (${TAG_STYLES.practice.fill})`);
+  assert.ok(TAG_STYLES.practice.edge < TAG_STYLES.hostile.edge, 'a thinner dark edge');
+  assert.equal(PRACTICE_NEAR, 0.5);
+  // The size: a match's tag is held at its 3.5 m world size nearer than that (it grows on screen); a
+  // practice tag keeps its angular size down to PRACTICE_NEAR.
+  const sizeAt = (tags, dist) => {
+    const tag = tags.create();
+    tag.sprite.material.map = new THREE.Texture();
+    tag.set('Knife 1', false);
+    tag.sprite.material.map = new THREE.Texture();
+    tag.dist = dist;
+    tag.update(1, true, true);
+    const h = tag.sprite.scale.y;
+    tag.dispose();
+    return h;
+  };
+  const match = createNameTags();
+  const practice = createNameTags({ practice: true });
+  assert.ok(Math.abs(sizeAt(match, 1.6) - sizeAt(match, 3.5)) < 1e-9, 'a match tag: the same world size at 1.6 m as at 3.5 m');
+  const near = sizeAt(practice, 1.6) / 1.6;
+  const far = sizeAt(practice, 3.5) / 3.5;
+  assert.ok(Math.abs(near - far) < 1e-9, `a practice tag: the same size on screen at 1.6 m as at 3.5 m (${near} vs ${far})`);
+  assert.ok(sizeAt(practice, 1.6) < sizeAt(match, 1.6) * 0.5, 'at 1.6 m less than half the height a match tag would draw');
+  match.dispose();
+  practice.dispose();
+  // Training's characters make practice tags; everything else keeps the match look.
+  const src = read('client/src/entities/index.js');
+  assert.match(src, /tags: createNameTags\(\{ practice: !!ctx\?\.params\?\.offline \}\)/);
+});

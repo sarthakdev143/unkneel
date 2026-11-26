@@ -6035,6 +6035,13 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   about 10 px capitals at Medium on a laptop, held at that size from 3.5 to 55 m and shrinking beyond, divided by `lensZoom` (`remotePlayers.js`): through a raised scope lens,
   `1 + (tan(fov / 2) / tan(scopeFov / 2) − 1) × min(1, getScopeOverlay() × scopeGain)` from `getLocalView()` (the aim feel's lens gain, 7.6), else 1,
   so in the lens a tag is its usual size, not the lens's magnification over the soldier it names.
+  **In Training** (an offline page, `params.offline`: every soldier there is a practice target) the tags are
+  small and calm (polish 5, 2026-11-26: the knife target 1.6 m from the spawn wore a big red KNIFE 1):
+  `createNameTags({practice: true})` draws them as the HUD's small tracked caps (`TAG_STYLES.practice`: 44 of the
+  canvas's 128 px against 56, tracked 6 px, a muted warm grey, a thin dark edge; never the hostile red, whatever
+  the target's side), and a tag holds its on-screen size inside 3.5 m too (its distance held to at least
+  `PRACTICE_NEAR`, 0.5 m, not 3.5 m), so it never grows over a target at arm's length. Which ones show is
+  unchanged: an enemy's only while it is the crosshair target (+ 0.4 s), so the practice names stay.
   **On screen** (polish 2, `tagLayout.js`; "NYBRANDT" in the cold-eyes playtest, two teammates' tags
   piled on the crosshair through a wall), the frame's tags are placed together after the soldiers:
   - **Out of sight**: a teammate's head (its tag's anchor less 0.28 m) is checked with
