@@ -5887,7 +5887,16 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   `ctx.game.getRemotePlayers()` (created on first sight, removed when the id disappears or on
   `PLAYER_LEFT`), posed from the view each frame: position / yaw directly, pitch through the
   spine, locomotion from `vx, vz` relative to yaw (walk / run cycle phase advanced by distance so
-  feet do not slide), stance from `PFLAG` bits (crouched, sprinting, sliding, airborne = no
+  feet do not slide; gait-1, 2026-11-26: a planted foot holds its spot in the world by the root's own
+  displacement and turn since the last update, so it never skids on a start, a stop or a reversal, unless
+  the root moved more than 1.5 times what its velocity explains plus `CARRY_SLACK` (0.1 m: the frame cap of
+  a hitch, a correction), when the velocity carries it as before; the legs read the view's velocity
+  smoothed at `VELOCITY_RATE` 40/s; a reversal that velocity crosses in one frame stops the cycle and starts
+  it again the new way; when the cycle starts or stops under a foot in mid-air the drawn foot keeps its
+  height and pitch and lets go of them at `SETTLE_RATE` 14/s, a swing the cycle starts part way points its
+  toes down by what is left of it (`1 - s0`) of a full swing's, and a swing cut short (the stride
+  shortening under it as the speed falls) comes down out of its own height and pitch even on its spot;
+  tests/characters-gait, from 24 points of the stride through 30 Hz snapshots), stance from `PFLAG` bits (crouched, sprinting, sliding, airborne = no
   `ON_GROUND`, ADS, reloading, switching, equip, melee; RISE's `DOWNED`: the one-knee kneel of a crouch held still, taken whatever the speed and quicker, with the torso upright (`DOWN_LEAN` 0.04 instead of 0.2 at the hips, the hips `DOWN_HIP_LIFT` 3.5 cm higher on the knee so the kneeling knee rests where a crouch's does and a finish never dips it into the floor) and the sidearm up in the aim; losing the flag stands it up through the same filters), weapon from `weaponId` (`holdPose`),
   and the lean from `view.lean` (already interpolated, 7.5; missing = 0): with `a =
   leanAmount(lean)` the pelvis shifts `a × LEAN_HIP_SHIFT` (0.20 m, so the drawn head drops about the sim's 4 cm) toward it while the feet stay

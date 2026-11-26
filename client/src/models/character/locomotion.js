@@ -1,8 +1,11 @@
 // Lower body: pelvis motion and both legs.
 //
 // Feet are tracked as contact points in the soldier's own frame. A planted
-// foot is moved against the body's velocity and yaw every frame, so it is
-// fixed in the world: it cannot slide, whatever the speed or direction does.
+// foot is moved against the root's own displacement and turn since the last
+// frame, so it is fixed in the world: it cannot slide, whatever the speed or
+// direction does (a start, a stop, a reversal). Only a jump of the root that
+// its velocity cannot explain (a frame-time cap, a correction) carries the feet
+// by the velocity instead, so they come along rather than stretch behind.
 // While running, a gait phase that advances with DISTANCE decides when a foot
 // lifts and lands (stride and duty factor follow the ground speed); the swing
 // is a Hermite arc whose end velocities equal the ground speed, which gives the
@@ -35,6 +38,19 @@ export const DOWN_LEAN = 0.04;
  * through the death blend (the corpse-knee tests).
  */
 export const DOWN_HIP_LIFT = 0.035;
+/**
+ * A planted foot stays where it is in the world while the root moves at most this much further than
+ * its velocity takes it in the frame (metres): interpolation noise is far below it. Beyond it (the
+ * frame-time cap of a hitch, a correction) the feet are carried by the velocity, as if the root's
+ * jump had not happened, and step back under the body.
+ */
+export const CARRY_SLACK = 0.1;
+/**
+ * Rate (1/s) at which a foot lets go of the height and pitch a start or stop of the gait would have
+ * jumped (settleFeet): the swing startGait lifts a foot into, the step stopGait puts a swinging foot
+ * down with, each from a pose of its own.
+ */
+export const SETTLE_RATE = 14;
 /** Ball of the foot to the ankle, in the foot's frame (module constants: never boxed when passed on). */
 const ANKLE_UP = FOOT.ankle;
 const BALL_AHEAD = FOOT.ball;
@@ -89,6 +105,16 @@ export class Locomotion {
     this.markYaw = 0;
     /** 0..1: how much the legs are in the running cycle (drives upper-body bob). */
     this.run = 0;
+    /** The root (world x, z) at the last update, and whether there was one since reset(). */
+    this.rootX = 0;
+    this.rootZ = 0;
+    this.hasRoot = false;
+    /** This frame: planted feet follow the root's displacement (else its velocity), and that displacement in the new frame. */
+    this.exact = false;
+    this.carryX = 0;
+    this.carryZ = 0;
+    /** The gait started or stopped this frame (footwork.js): settleFeet takes up what the feet would jump. */
+    this.shifted = false;
   }
 
   /** @param {boolean} [kneeling] start down on one knee (a soldier that appears crouched and still) */
@@ -109,6 +135,10 @@ export class Locomotion {
       f.w = 0;
       f.k = 0;
       f.s0 = 0;
+      f.short = false;
+      f.holdY = 0;
+      f.holdP = 0;
+      f.lastY = NaN;
     }
     this.snap = true;
     this.phase = 0;
@@ -127,6 +157,7 @@ export class Locomotion {
     this.lean = kneeling ? 0.2 : 0.12;
     this.reachDrop = 0;
     this.idleStepCool = 0;
+    this.hasRoot = false;
   }
 
   /** A landing compresses the legs by `speed` (m/s of vertical speed at touchdown). */
@@ -163,10 +194,34 @@ export class Locomotion {
     // Four short steps rather than one long function: each stays small enough for
     // the optimiser to inline its helpers, so no intermediate float is boxed.
     this.updateGait(dt, S);
+    this.rootStep(dt, S);
     this.updateFeet(dt, S);
     this.updatePelvis(dt, S, pose);
     this.updateLegs(dt, pose);
     this.snap = false;
+  }
+
+  /**
+   * How the root moved since the last update, for carry(): its displacement in the new frame, or
+   * (the first frame after reset(), or a jump its velocity cannot explain) none, and the velocity
+   * carries the feet. Remembered every frame, in the air too.
+   */
+  rootStep(dt, S) {
+    const wx = this.rootX - S.x;
+    const wz = this.rootZ - S.z;
+    this.rootX = S.x;
+    this.rootZ = S.z;
+    const had = this.hasRoot;
+    this.hasRoot = true;
+    const moved = Math.sqrt(wx * wx + wz * wz);
+    const expected = Math.sqrt(S.vx * S.vx + S.vz * S.vz) * dt;
+    this.exact = had && moved <= expected * 1.5 + CARRY_SLACK;
+    if (!this.exact) return;
+    // The old root, seen from the new one: in the new frame (x right, z back).
+    const c = Math.cos(S.yaw);
+    const s = Math.sin(S.yaw);
+    this.carryX = wx * c - wz * s;
+    this.carryZ = wx * s + wz * c;
   }
 
   /** Stride, duty factor and the lower body's facing for the current velocity. */
@@ -178,8 +233,13 @@ export class Locomotion {
     this.stride = stride;
     this.duty = Math.min(0.65, lerp(STANCE_LEN, STANCE_LEN_CROUCH, S.crouch) / (2 * stride));
     if (speed > 0.08) {
-      this.tx = S.mvx / speed;
-      this.tz = S.mvz / speed;
+      const tx = S.mvx / speed;
+      const tz = S.mvz / speed;
+      // A reversal the velocity crossed in one frame (it never read slow enough to stop the gait): the
+      // cycle stops here and starts again the new way, rather than every swing target jumping across.
+      if (this.gait && tx * this.tx + tz * this.tz < 0) stopGait(this);
+      this.tx = tx;
+      this.tz = tz;
     }
     // Toward the travel direction, or away from it when backing up.
     const ahead = -this.tz;
@@ -206,7 +266,12 @@ export class Locomotion {
   /** Which feet are down, and where every foot is this frame. */
   updateFeet(dt, S) {
     this.dt = dt;
-    if (!this.grounded) return;
+    if (!this.grounded) {
+      this.feet[0].lastY = NaN;
+      this.feet[1].lastY = NaN;
+      this.shifted = false;
+      return;
+    }
     const fl = this.feet[0];
     const fr = this.feet[1];
     this.carry(fl, dt, S);
@@ -223,17 +288,46 @@ export class Locomotion {
       idleFoot(this, fl, fr, dt, S);
       idleFoot(this, fr, fl, dt, S);
     }
+    this.settleFeet(fl, dt);
+    this.settleFeet(fr, dt);
+    this.shifted = false;
   }
 
-  /** A planted foot is fixed in the world: undo the body's translation, turn and climb. */
+  /**
+   * The drawn foot never jumps when the gait starts or stops under it: on that frame it keeps the
+   * height and pitch it was drawn with, as an offset over the new state's, and lets go of it at
+   * SETTLE_RATE. (Applied in footTarget, so the feet's own state never carries it.)
+   */
+  settleFeet(f, dt) {
+    if (this.shifted && f.lastY === f.lastY) {
+      f.holdY = f.lastY - f.ball.y;
+      f.holdP = f.lastP - f.pitch;
+    } else if (f.holdY !== 0 || f.holdP !== 0) {
+      const keep = Math.exp(-SETTLE_RATE * dt);
+      f.holdY = Math.abs(f.holdY) < 1e-4 ? 0 : f.holdY * keep;
+      f.holdP = Math.abs(f.holdP) < 1e-3 ? 0 : f.holdP * keep;
+    }
+    f.lastY = f.ball.y + f.holdY;
+    f.lastP = f.pitch + f.holdP;
+  }
+
+  /** A planted foot is fixed in the world: undo the root's translation, turn and climb. */
   carry(f, dt, S) {
     if (!f.planted) return;
     const c = Math.cos(S.dyaw);
     const s = Math.sin(S.dyaw);
-    const x = f.pos.x - S.mvx * dt;
-    const z = f.pos.z - S.mvz * dt;
-    f.pos.x = x * c - z * s;
-    f.pos.z = x * s + z * c;
+    if (this.exact) {
+      // Turned into the new frame, then moved by where the old root is from the new one.
+      const x = f.pos.x;
+      const z = f.pos.z;
+      f.pos.x = x * c - z * s + this.carryX;
+      f.pos.z = x * s + z * c + this.carryZ;
+    } else {
+      const x = f.pos.x - S.mvx * dt;
+      const z = f.pos.z - S.mvz * dt;
+      f.pos.x = x * c - z * s;
+      f.pos.z = x * s + z * c;
+    }
     f.yaw -= S.dyaw;
     // It also stays on the step it landed on while the body climbs or descends.
     if (f.groundY !== f.groundY) {
@@ -401,10 +495,10 @@ export class Locomotion {
       return;
     }
     f.w = S.slide > S.air ? S.slide : S.air;
-    // Ground result: ankle from the contact point and the foot's attitude.
-    let pitch = f.pitch;
+    // Ground result: ankle from the contact point and the foot's attitude (with what a start or stop of the gait holds).
+    let pitch = f.pitch + f.holdP;
     const yaw = f.yaw;
-    let by = f.ball.y + f.gy;
+    let by = f.ball.y + f.holdY + f.gy;
     if (right) {
       // Kneeling: the rear foot is up on its toes.
       pitch = lerp(pitch, -1.25, this.kneelDown);

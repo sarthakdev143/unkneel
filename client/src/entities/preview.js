@@ -275,14 +275,19 @@ function makePuppet(env, team, anim, weaponId, lod, opts) {
       const s = Math.sin(view.yaw);
       view.vx = view.mx * c + view.mz * s;
       view.vz = -view.mx * s + view.mz * c;
-      if (puppet.travel) {
-        puppet.x += view.vx * dt;
-        puppet.z += view.vz * dt;
-      }
+      // The root always moves with its velocity: planted feet hold their spot in the world by the
+      // root's own displacement (locomotion.js carry). Not travelling, it is drawn back on its spot
+      // (a treadmill), as before.
+      puppet.x += view.vx * dt;
+      puppet.z += view.vz * dt;
       view.x = puppet.x;
       view.z = puppet.z;
       soldier.animator.setPose(view);
       soldier.animator.update(dt);
+      if (!puppet.travel) {
+        soldier.object.position.x = 0;
+        soldier.object.position.z = 0;
+      }
     },
   };
   return puppet;

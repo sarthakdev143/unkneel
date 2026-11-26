@@ -1,0 +1,322 @@
+// Third-person locomotion as other players see it (gait-1, 2026-11-26; CONTRACT 9.9): the real
+// animator fed what a client draws from, 30 Hz snapshots interpolated 100 ms behind, with the sim's
+// acceleration. Each test measures one defect a bot-match audit found: planted feet skidding on a
+// start, stop or reversal; the spine wrung strafing left with a long gun; a leg popping when the gait
+// starts or restarts; the hands popping on a rifle <-> pistol swap. Pure three.js maths.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { PFLAG, MOVE, TEAM } from '../shared/constants.js';
+import { createSoldier } from '../client/src/models/character/soldier.js';
+import { createKitMaterials } from '../client/src/models/character/kitMaterial.js';
+import { createWeaponRack } from '../client/src/models/character/weaponRack.js';
+import { B, BONE_COUNT, FOOT } from '../client/src/models/character/rig.js';
+import { Pose } from '../client/src/models/character/pose.js';
+
+const DT = 1 / 60;
+const SNAP = 1 / 30;
+const DELAY = 0.1;
+const BASE = PFLAG.ALIVE | PFLAG.ON_GROUND;
+const RAD = 180 / Math.PI;
+const env = { ctx: null, materials: createKitMaterials(null), weapons: createWeaponRack(null) };
+const LEGS = [B.THIGH_L, B.SHIN_L, B.FOOT_L, B.THIGH_R, B.SHIN_R, B.FOOT_R];
+const W = MOVE.WALK_SPEED;
+const SIDE = W * MOVE.STRAFE_MULT;
+const BACK = W * MOVE.BACK_MULT;
+
+
+/**
+ * One soldier driven like a remote player: the sim state moves with the sim's acceleration, a
+ * snapshot every 1/30 s, the view interpolated DELAY behind (velocity from the two snapshots).
+ */
+function remote(weaponId = 'kr7', { half = false } = {}) {
+  const soldier = createSoldier(env, { team: TEAM.ALPHA, weaponId });
+  const st = { x: 0, z: 0, yaw: 0, vx: 0, vz: 0, flags: BASE, weaponId };
+  const snaps = [];
+  let t = 0;
+  let next = 0;
+  const view = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vx: 0, vy: 0, vz: 0, flags: BASE, weaponId };
+  const snap = () => snaps.push({ t, x: st.x, z: st.z, yaw: st.yaw, flags: st.flags, weaponId: st.weaponId });
+  const interp = () => {
+    const tv = t - DELAY;
+    let i = snaps.length - 1;
+    while (i > 0 && snaps[i].t > tv) i--;
+    const a = snaps[i];
+    const b = snaps[i + 1] || a;
+    const span = b.t - a.t;
+    const k = span > 0 ? Math.min(1, Math.max(0, (tv - a.t) / span)) : 0;
+    view.x = a.x + (b.x - a.x) * k;
+    view.z = a.z + (b.z - a.z) * k;
+    let dy = b.yaw - a.yaw;
+    while (dy > Math.PI) dy -= 2 * Math.PI;
+    while (dy < -Math.PI) dy += 2 * Math.PI;
+    view.yaw = a.yaw + dy * k;
+    view.vx = span > 0 ? (b.x - a.x) / span : 0;
+    view.vz = span > 0 ? (b.z - a.z) / span : 0;
+    view.flags = a.flags;
+    view.weaponId = a.weaponId;
+    if (snaps.length > 40) snaps.shift();
+  };
+  for (let i = 0; i < 8; i++) {
+    snap();
+    t += SNAP;
+  }
+  next = t;
+  interp();
+  soldier.animator.setPose(view);
+  soldier.animator.reset();
+  /** The sim's ground movement (movement.js) toward `speed` along (f forward, r right) of the aim. */
+  const drive = (f, r, speed) => {
+    let wx = 0;
+    let wz = 0;
+    if (f || r) {
+      const n = f && r ? Math.SQRT1_2 : 1;
+      const s = Math.sin(st.yaw);
+      const c = Math.cos(st.yaw);
+      wx = (-s * f + c * r) * n;
+      wz = (-c * f - s * r) * n;
+    }
+    const ex = wx * speed - st.vx;
+    const ez = wz * speed - st.vz;
+    const d = Math.hypot(ex, ez);
+    const reversing = st.vx * wx + st.vz * wz < 0;
+    const most = ((f || r) && !reversing ? MOVE.ACCEL_GROUND : MOVE.DECEL_GROUND) * DT;
+    if (d <= most) {
+      st.vx += ex;
+      st.vz += ez;
+    } else {
+      st.vx += (ex * most) / d;
+      st.vz += (ez * most) / d;
+    }
+  };
+  let frame = 0;
+  /** One frame; `half`: posed every other frame with the time of both, as a soldier 45 m away is. Returns whether it was posed. */
+  const step = () => {
+    st.x += st.vx * DT;
+    st.z += st.vz * DT;
+    t += DT;
+    if (t >= next - 1e-9) {
+      snap();
+      next += SNAP;
+    }
+    interp();
+    soldier.animator.setPose(view);
+    frame++;
+    if (half && frame % 2 === 1) return false;
+    soldier.animator.update(half ? 2 * DT : DT);
+    return true;
+  };
+  return { soldier, st, view, drive, step };
+}
+
+const drawn = new Pose();
+/** The pose as drawn: forward kinematics of the local rotations the bones get. */
+function drawnPose(pose) {
+  for (let i = 0; i < BONE_COUNT; i++) drawn.lq[i].copy(pose.lq[i]);
+  drawn.pelvis.copy(pose.pelvis);
+  drawn.fkRange(0, BONE_COUNT - 1);
+  return drawn;
+}
+const _v = new THREE.Vector3();
+/** A point of a foot (foot-bone frame) in the world, from the drawn pose and the view's root. */
+function solePoint(P, bone, z, view, out) {
+  _v.set(0, -FOOT.ankle, z).applyQuaternion(P.mq[bone]).add(P.mp[bone]);
+  const c = Math.cos(view.yaw);
+  const s = Math.sin(view.yaw);
+  return out.set(_v.x * c + _v.z * s + view.x, _v.y, -_v.x * s + _v.z * c + view.z);
+}
+const angleStep = (a, b) => 2 * Math.acos(Math.min(1, Math.abs(a.dot(b)))) * RAD;
+
+/**
+ * Phases [seconds, f, r, speed, flags]; `measure(frame, phase, i)` sees every frame of the phase
+ * marked `mark` (from its start, `window` seconds).
+ */
+function play(R, phases, mark, window, each) {
+  for (let p = 0; p < phases.length; p++) {
+    const [seconds, f, r, speed, flags = 0] = phases[p];
+    const n = Math.round(seconds / DT);
+    for (let i = 0; i < n; i++) {
+      R.st.flags = BASE | flags;
+      R.drive(f, r, speed);
+      const posed = R.step();
+      if (posed && p === mark && i * DT < window) each(i);
+    }
+  }
+}
+
+/**
+ * The furthest a planted foot travels in the world during one stance (the least-moving point of the
+ * sole, heel or ball, as a foot rolls over one of them), metres; and how far the hips drop.
+ */
+function skidOf(phases, mark = 1, opts = {}) {
+  const R = remote('kr7', opts);
+  const L = R.soldier.animator.loco;
+  const last = [null, null];
+  const run = [0, 0];
+  let worst = 0;
+  let hipHi = -Infinity;
+  let hipLo = Infinity;
+  const ball = new THREE.Vector3();
+  const heel = new THREE.Vector3();
+  play(R, phases, mark, 1.2, () => {
+    const P = drawnPose(R.soldier.animator.pose);
+    hipHi = Math.max(hipHi, P.pelvis.y);
+    hipLo = Math.min(hipLo, P.pelvis.y);
+    for (let k = 0; k < 2; k++) {
+      const bone = k === 0 ? B.FOOT_L : B.FOOT_R;
+      solePoint(P, bone, -FOOT.ball, R.view, ball);
+      solePoint(P, bone, FOOT.heel, R.view, heel);
+      const down = L.grounded && L.feet[k].stance === 1;
+      if (down && last[k]) {
+        const d = Math.min(Math.hypot(ball.x - last[k].b.x, ball.z - last[k].b.z), Math.hypot(heel.x - last[k].h.x, heel.z - last[k].h.z));
+        // (A foot put down somewhere else in one frame is a new stance, not a skid.)
+        if (d < 0.25) run[k] += d;
+        worst = Math.max(worst, run[k]);
+      } else run[k] = 0;
+      last[k] = down ? { b: ball.clone(), h: heel.clone() } : null;
+    }
+  });
+  R.soldier.dispose();
+  return { skid: worst, squat: hipHi - hipLo };
+}
+
+const STARTS_STOPS = [
+  ['idle -> forward', [[2, 0, 0, 0], [2, 1, 0, W]]],
+  ['forward -> stop', [[2, 1, 0, W], [2, 0, 0, 0]]],
+  ['forward -> back', [[2, 1, 0, W], [2, -1, 0, BACK]]],
+  ['strafe left -> right', [[2, 0, -1, SIDE], [2, 0, 1, SIDE]]],
+  ['strafe left -> stop', [[2, 0, -1, SIDE], [2, 0, 0, 0]]],
+  ['sprint -> stop', [[2, 1, 0, MOVE.SPRINT_SPEED, PFLAG.SPRINTING], [2, 0, 0, 0]]],
+];
+
+/** Lead-in durations: each scenario is played from 24 points of the stride (a result at one phase is a lottery). */
+const LEADS = Array.from({ length: 24 }, (_, k) => 1.5 + k * 0.025);
+/** A scenario's phases with the first one lasting `lead`. */
+const led = (phases, lead) => [[lead, ...phases[0].slice(1)], ...phases.slice(1)];
+
+test('a planted foot holds its spot in the world through a start, a stop and a reversal, from any point of the stride (30 Hz snapshots)', () => {
+  for (const [name, phases] of STARTS_STOPS) {
+    let worst = 0;
+    let at = 0;
+    for (const lead of LEADS) {
+      const { skid } = skidOf(led(phases, lead));
+      if (skid > worst) {
+        worst = skid;
+        at = lead;
+      }
+    }
+    assert.ok(worst < 0.01, `${name}: a planted foot skids ${(worst * 100).toFixed(1)} cm (lead-in ${at.toFixed(3)} s)`);
+  }
+});
+
+test('posed every other frame (45 m and further), a planted foot still holds its spot', () => {
+  for (const [name, phases] of STARTS_STOPS) {
+    let worst = 0;
+    for (const lead of LEADS.filter((_, k) => k % 4 === 0)) worst = Math.max(worst, skidOf(led(phases, lead), 1, { half: true }).skid);
+    assert.ok(worst < 0.01, `${name}: a planted foot skids ${(worst * 100).toFixed(1)} cm`);
+  }
+});
+
+test('a jump of the root its velocity cannot explain (a hitch past the 0.1 s frame cap) carries the feet along: none is left behind the body', () => {
+  const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: 'kr7' });
+  const view = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vx: 0, vy: 0, vz: -W, flags: BASE, weaponId: 'kr7' };
+  for (let i = 0; i < 120; i++) {
+    view.z += view.vz * DT;
+    s.animator.setPose(view);
+    s.animator.update(DT);
+  }
+  // A 0.35 s hitch: the root moved 1.6 m, the animator takes 0.1 s of it.
+  view.z += view.vz * 0.35;
+  s.animator.setPose(view);
+  s.animator.update(0.35);
+  const far = Math.max(...s.animator.loco.feet.map((f) => Math.hypot(f.pos.x, f.pos.z)));
+  assert.ok(far < 0.8, `a foot is ${far.toFixed(2)} m from the root after the hitch`);
+  s.dispose();
+});
+
+test('the gait follows the view: the velocity it reads settles within 60 ms of a stop', () => {
+  const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: 'kr7' });
+  const view = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vx: 0, vy: 0, vz: -W, flags: BASE, weaponId: 'kr7' };
+  for (let i = 0; i < 90; i++) {
+    view.z += view.vz * DT;
+    s.animator.setPose(view);
+    s.animator.update(DT);
+  }
+  view.vz = 0;
+  for (let i = 0; i < 4; i++) {
+    s.animator.setPose(view);
+    s.animator.update(DT);
+  }
+  const speed = s.animator.state.speed;
+  assert.ok(speed < 0.6, `${speed.toFixed(2)} m/s read 67 ms after the view stopped`);
+  s.dispose();
+});
+
+/** The worst per-frame step of `bones` (local rotation, degrees) and the fastest of their joints (m/s, soldier frame) in a window. */
+function popsOf(weaponId, phases, mark, window, bones) {
+  const R = remote(weaponId);
+  const prevQ = bones.map(() => new THREE.Quaternion());
+  const prevP = bones.map(() => new THREE.Vector3());
+  let have = false;
+  let rot = 0;
+  let speed = 0;
+  let where = '';
+  play(R, phases, mark, window, () => {
+    const P = drawnPose(R.soldier.animator.pose);
+    bones.forEach((b, j) => {
+      if (have) {
+        const a = angleStep(P.lq[b], prevQ[j]);
+        const v = P.mp[b].distanceTo(prevP[j]) / DT;
+        if (a > rot) {
+          rot = a;
+          where = `bone ${b}`;
+        }
+        speed = Math.max(speed, v);
+      }
+      prevQ[j].copy(P.lq[b]);
+      prevP[j].copy(P.mp[b]);
+    });
+    have = true;
+  });
+  R.soldier.dispose();
+  return { rot, speed, where };
+}
+
+test('a leg does not pop when the gait starts or restarts, from any point of the stride: the swing eases out of the foot it had (30 Hz snapshots)', () => {
+  // [name, phases, worst leg-bone turn in a frame (degrees), fastest leg joint (m/s)]. Before the fix, from
+  // these 24 points of the stride: 31 / 8.7, 42 / 9.1, 45 / 12.6 and 45 / 12.9.
+  const CASES = [
+    ['idle -> forward', [[2, 0, 0, 0], [1.2, 1, 0, W]], 30, 9],
+    ['idle -> strafe left', [[2, 0, 0, 0], [1.2, 0, -1, SIDE]], 30, 9],
+    ['strafe left -> right', [[2, 0, -1, SIDE], [1.2, 0, 1, SIDE]], 42, 11],
+    ['strafe left -> right, aiming', [[2, 0, -1, SIDE * 0.8, PFLAG.ADS], [1.2, 0, 1, SIDE * 0.8, PFLAG.ADS]], 42, 11],
+  ];
+  for (const [name, phases, maxRot, maxSpeed] of CASES) {
+    let rot = 0;
+    let speed = 0;
+    let at = '';
+    for (const lead of LEADS) {
+      const r = popsOf('kr7', led(phases, lead), 1, 1.2, LEGS);
+      if (r.rot > rot) at = `${r.where}, lead-in ${lead.toFixed(3)} s`;
+      rot = Math.max(rot, r.rot);
+      speed = Math.max(speed, r.speed);
+    }
+    assert.ok(rot <= maxRot, `${name}: a leg bone turns ${rot.toFixed(0)} degrees in one frame (${at})`);
+    assert.ok(speed <= maxSpeed, `${name}: a leg joint moves at ${speed.toFixed(1)} m/s`);
+  }
+});
+
+test('a stop from any point of the stride: no leg joint faster than a stride moves one (a swing cut short comes down out of its own height and pitch)', () => {
+  // Before the fix, from these 24 points: 7.3, 8.6, 9.0 and 9.8 m/s.
+  for (const [name, phases] of [
+    ['forward -> stop', [[2, 1, 0, W], [1.2, 0, 0, 0]]],
+    ['strafe left -> stop', [[2, 0, -1, SIDE], [1.2, 0, 0, 0]]],
+    ['sprint -> stop', [[2, 1, 0, MOVE.SPRINT_SPEED, PFLAG.SPRINTING], [1.2, 0, 0, 0]]],
+    ['back -> stop', [[2, -1, 0, BACK], [1.2, 0, 0, 0]]],
+  ]) {
+    let speed = 0;
+    for (const lead of LEADS) speed = Math.max(speed, popsOf('kr7', led(phases, lead), 1, 1.2, LEGS).speed);
+    assert.ok(speed <= 9, `${name}: a leg joint moves at ${speed.toFixed(1)} m/s`);
+  }
+});

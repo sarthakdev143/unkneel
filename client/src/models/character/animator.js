@@ -43,6 +43,8 @@ export const DEATH_BLEND = 0.24;
  * forth. The swap itself is invisible (the magazine is seated at both ends).
  */
 export const RELOAD_SPLIT_HOLD = 0.5;
+/** Rate (1/s) at which the velocity the legs read follows the view's (exponential smoothing). */
+export const VELOCITY_RATE = 40;
 const GRAVITY = 14;
 /** What the flags say of a swing: none, a cut (the quick melee, or the knife's slash), a stab. */
 const SWING_NONE = 0;
@@ -298,8 +300,9 @@ export function createAnimator(soldier) {
       // Exponential smoothing written out (no helper calls: nothing here may box a float).
       const fast = Math.exp(-16 * dt);
       const mid = Math.exp(-13 * dt);
-      S.mvx = tx + (S.mvx - tx) * fast;
-      S.mvz = tz + (S.mvz - tz) * fast;
+      const vel = Math.exp(-VELOCITY_RATE * dt);
+      S.mvx = tx + (S.mvx - tx) * vel;
+      S.mvz = tz + (S.mvz - tz) * vel;
       // Stance changes pass through two filters: they ease in as well as out (a body has inertia).
       const stage = Math.exp(-24 * dt);
       const crouch = flags & (PFLAG.CROUCHED | PFLAG.SLIDING) ? 1 : 0;

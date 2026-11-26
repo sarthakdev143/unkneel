@@ -15,6 +15,8 @@ const _v = new THREE.Vector3();
 
 export function startGait(L) {
   L.gait = true;
+  // A foot lifted part way into its swing, or put down in mid-step: no jump in height or pitch (settleFeet).
+  L.shifted = true;
   const fl = L.feet[0];
   const fr = L.feet[1];
   // The foot that trails along the direction of travel swings first.
@@ -31,6 +33,7 @@ export function startGait(L) {
       f.gyTo = f.gy;
       f.s0 = Math.min(0.9, (u - L.duty) / (1 - L.duty));
       f.k = 0;
+      f.short = true;
     } else if (!f.planted) {
       f.planted = true;
       f.timed = false;
@@ -40,6 +43,8 @@ export function startGait(L) {
 
 export function stopGait(L) {
   L.gait = false;
+  // A swing taken over by a step from the ground up: no jump in height or pitch (settleFeet).
+  L.shifted = true;
   for (const f of L.feet) {
     if (f.planted) continue;
     f.timed = true;
@@ -75,6 +80,10 @@ export function touchDown(L) {
     f.gyTo = L.ground;
     f.t = 0;
     f.dur = 0.07 + f.index * 0.03;
+    // (The landing has its own blend from the pose the foot hung in: footTarget.)
+    f.holdY = 0;
+    f.holdP = 0;
+    f.lastY = NaN;
   }
   L.gait = false;
   L.idleStepCool = 0;
@@ -122,14 +131,18 @@ export function cycleFoot(L, f, S) {
       const ez = pz - f.pos.z;
       // (A swing that ended normally is one frame of travel short of this spot.)
       const reach = 0.04 + S.speed * L.dt * 1.6;
-      if (ex * ex + ez * ez <= reach * reach) {
+      const near = ex * ex + ez * ez <= reach * reach;
+      if (near) {
         f.pos.x = px;
         f.pos.z = pz;
         f.yaw = yawTarget;
+      }
+      if (near && f.k > 0.99) {
         f.lift = 0;
         f.tilt = 0;
       } else {
-        // The stride changed under a foot in mid-swing (a sudden stop): it comes down where it is.
+        // The stride changed under a foot in mid-swing (a sudden stop, the duty factor growing as the
+        // speed falls): it comes down where it is, out of the height and pitch it had, even on its spot.
         f.lift = f.ball.y - rise;
         f.tilt = f.pitch - pitch;
       }
@@ -161,6 +174,7 @@ export function cycleFoot(L, f, S) {
     const late = (u - d) / (1 - d);
     f.s0 = late > 0.9 ? 0.9 : late;
     f.k = 0;
+    f.short = false;
     lifted = true;
     // Aim the swing at the height of the ground where the foot will come down.
     f.gyFrom = f.gy;
@@ -194,7 +208,10 @@ export function cycleFoot(L, f, S) {
   const liftH = liftUp + (0.09 - liftUp) * crouch;
   const bump = Math.sin(Math.PI * k ** 0.8) ** 1.4;
   const late = k < 0.3 ? 0 : k > 0.9 ? 1 : (k - 0.3) / 0.6;
-  f.pitch = k < 0.3 ? -off * (1 + (0.35 * k) / 0.3) : -off * 1.35 + (strike + off * 1.35) * (late * late * (3 - 2 * late));
+  // A swing startGait began part way is that much shorter in time: its toes point down that much less,
+  // or the pitch it has to come through turns the shin 30-40 degrees a frame.
+  const toe = f.short ? off * (1 - f.s0) : off;
+  f.pitch = k < 0.3 ? -toe * (1 + (0.35 * k) / 0.3) : -toe * 1.35 + (strike + toe * 1.35) * (late * late * (3 - 2 * late));
   f.ball.copy(f.pos);
   f.ball.y =
     liftH * bump * (1 - f.s0) +

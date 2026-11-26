@@ -39,6 +39,8 @@ export function makeFoot(index) {
     from: new THREE.Vector3(),
     fromYaw: 0,
     s0: 0,
+    /** This swing was started part way by startGait (not lifted out of a stance): its toes point down less. */
+    short: false,
     /** Progress of the current swing, 0..1. */
     k: 0,
     t: 0,
@@ -66,6 +68,15 @@ export function makeFoot(index) {
     gyTo: 0,
     /** World height of the ground the foot is planted on (NaN = not probed yet). */
     groundY: NaN,
+    /**
+     * What a start or stop of the gait would have jumped the ball's height and the pitch by (the drawn
+     * foot keeps them and lets go of them: Locomotion.settleFeet), and the drawn ones of the last frame
+     * (NaN: none on the ground yet).
+     */
+    holdY: 0,
+    holdP: 0,
+    lastY: NaN,
+    lastP: NaN,
   };
 }
 
