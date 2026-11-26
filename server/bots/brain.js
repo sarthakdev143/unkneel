@@ -20,7 +20,7 @@ import { Route } from './nav/route.js';
 import { getBoard } from './team.js';
 import { ERRAND, ERRAND_NAMES, COVER, endErrand, startHunt } from './errands.js';
 import { roam } from './roam.js';
-import { fight } from './fight.js';
+import { fight, nextLeg } from './fight.js';
 import { considerUtility, dodgeGrenades } from './grenade.js';
 import { seekTag } from './tags.js';
 
@@ -87,6 +87,12 @@ export class Bot {
     this.strafeDir = 1;
     this.strafeUntil = 0;
     this.strafeBlocked = false;
+    /** When the strafe last turned back (fight.js nextLeg / wallTurn). */
+    this.strafeTurnAt = -1e9;
+    /** Fighting from where it stands: when the next side-step comes, its way, and when it ends. */
+    this.stepAt = 0;
+    this.stepDir = 1;
+    this.stepUntil = 0;
     this.advanceAt = 0;
     /** RISE: the downed enemy this bot is closing in on to finish, since when, and whether that has dragged on. */
     this.closeId = 0;
@@ -400,10 +406,7 @@ export class Bot {
   /** Flashed: no target, no aim; keep moving so as not to be shot standing. */
   _blind(me, now, dt) {
     this.buttons |= this.gun.idle(me, now, dt, true);
-    if (now >= this.strafeUntil) {
-      this.strafeDir = this.api.random() < 0.5 ? 1 : -1;
-      this.strafeUntil = now + 300 + this.api.random() * 500;
-    }
+    if (now >= this.strafeUntil) nextLeg(this, now, this.api.random);
     const sx = Math.cos(this.aim.yaw) * this.strafeDir;
     const sz = -Math.sin(this.aim.yaw) * this.strafeDir;
     if (canStep(this, me, sx, sz, 0.9)) {

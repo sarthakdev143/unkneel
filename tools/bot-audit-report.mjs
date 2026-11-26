@@ -83,6 +83,7 @@ const allBm = (rs) => sum(rs, (r) => botMin(r));
 m('strafe reversals (>3 flips in 2 s) in fights /bm, all', (rs) => sum(rs, (r) => r.oscEp.fight) / allBm(rs), 3, '<= 0.05');
 const stillAiming = (rs, tier, style) => sum(rs, (r) => Object.entries(r.stillEp).filter(([k]) => k.startsWith(`${tier}|aiming:${style}`)).reduce((a, [, v]) => a + v, 0));
 m('recruit standing still >= 3 s in a fight (STAND) /bm, recruit cells', (rs) => stillAiming(recruitCells(rs), 'recruit', 'STAND') / recruitBm(rs), 3, '~0.39 (halved)');
+m('  of which behind a scope / on a finish /bm', (rs) => { const e = (suffix) => sum(recruitCells(rs), (r) => Object.entries(r.stillEp).filter(([k]) => k.startsWith('recruit|aiming:STAND') && k.endsWith(suffix)).reduce((a, [, v]) => a + v, 0)) / recruitBm(rs); return `${fmt(e(':scoped'), 3)} / ${fmt(e(':finish'), 3)}`; });
 for (const t of TIERS) {
   m(`  ${t}: still >= 3 s in a fight, any stance /bm, all`, (rs) => (stillAiming(rs, t, 'style') + stillAiming(rs, t, 'STAND')) / sum(rs, (r) => botMin(r, t)), 3);
 }

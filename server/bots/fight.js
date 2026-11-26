@@ -36,6 +36,20 @@ const FLEE_MIN = 3.5;
  * finishes from where it is.
  */
 export const FINISH_CLOSE_MS = 3500;
+/**
+ * A strafe is a leg in one direction of STRAFE_MIN_MS plus up to STRAFE_SPAN_MS; a new leg turns back with
+ * STRAFE_TURN chance, and never within STRAFE_GAP_MS of the last turn (a wall then stops the side-step for
+ * the rest of the leg instead of bouncing it back): sideways movement that reads as a choice, not a dance.
+ */
+export const STRAFE_MIN_MS = 800;
+export const STRAFE_SPAN_MS = 800;
+export const STRAFE_TURN = 0.4;
+export const STRAFE_GAP_MS = 600;
+/** Fighting from where it stands, a bot side-steps every STEP_EVERY_MS + up to STEP_SPAN_MS, for STEP_MS + up to STEP_RAND_MS. */
+const STEP_EVERY_MS = 1200;
+const STEP_SPAN_MS = 1600;
+const STEP_MS = 300;
+const STEP_RAND_MS = 250;
 /** RISE: under this health the finisher does not walk up to a kneeling gun: it finishes from where it is. */
 export const FINISH_WALK_HEALTH = 50;
 /** RISE: rounds per burst at most on a finish: a kneeling body is shot at, not sprayed. */
@@ -70,6 +84,33 @@ export function isFinish(me, target) {
   const dx = target.x - me.x;
   const dz = target.z - me.z;
   return target.downed === true && !target.protected && dx * dx + dz * dz < FINISH_REACH * FINISH_REACH;
+}
+
+/**
+ * The next leg of a strafe (its time is up): the same way, or back (STRAFE_TURN, not within STRAFE_GAP_MS
+ * of the last turn), for STRAFE_MIN_MS + up to STRAFE_SPAN_MS. A new leg starts unblocked.
+ * @param {{strafeDir:number, strafeUntil:number, strafeTurnAt:number, strafeBlocked?:boolean}} bot
+ * @param {number} now @param {() => number} rnd
+ */
+export function nextLeg(bot, now, rnd) {
+  if (rnd() < STRAFE_TURN && now - bot.strafeTurnAt >= STRAFE_GAP_MS) {
+    bot.strafeDir = -bot.strafeDir;
+    bot.strafeTurnAt = now;
+  }
+  bot.strafeUntil = now + STRAFE_MIN_MS + rnd() * STRAFE_SPAN_MS;
+  bot.strafeBlocked = false;
+}
+
+/**
+ * A wall (or a drop) where the strafe goes: turn back, a fresh leg the other way, unless the last turn was
+ * within STRAFE_GAP_MS. @returns {boolean} true when it turned (false: the side-step stops for this leg)
+ */
+export function wallTurn(bot, now) {
+  if (now - bot.strafeTurnAt < STRAFE_GAP_MS) return false;
+  bot.strafeDir = -bot.strafeDir;
+  bot.strafeTurnAt = now;
+  bot.strafeUntil = now + STRAFE_MIN_MS;
+  return true;
 }
 
 /**
@@ -214,6 +255,7 @@ export function fight(bot, me, target, now, dt) {
     bot.fightCrouch = rnd() < skill.crouch;
     bot.fightStill = rnd() > skill.strafe;
     bot.styleAt = 0;
+    bot.stepAt = 0;
     bot.chestClear = true;
     bot.nadeAt = now + 1500 + rnd() * 2500;
   }
@@ -362,14 +404,12 @@ export function fight(bot, me, target, now, dt) {
     else if (bot.fightStill && dist > 10 && !reloading) style = STYLE.STAND;
     if (style !== bot.style) {
       bot.style = style;
+      bot.stepAt = 0;
       if (style !== STYLE.ADVANCE && bot.errand === ERRAND.NONE) bot.route.clear();
     }
-    // Side-step in bursts of irregular length; never off a ledge or into a wall.
-    if (now >= bot.strafeUntil) {
-      bot.strafeDir = rnd() < 0.5 ? 1 : -1;
-      bot.strafeUntil = now + 350 + rnd() * 900;
-    }
   }
+  // Side-step in legs of a second or so (nextLeg); never off a ledge or into a wall.
+  if (now >= bot.strafeUntil) nextLeg(bot, now, rnd);
 
   const dx = seen.x - me.x;
   const dz = seen.z - me.z;
@@ -422,21 +462,35 @@ export function fight(bot, me, target, now, dt) {
       break;
     case STYLE.STAND:
       bot.crouch = !fin && (bot.fightCrouch || role.scoped);
+      // Nobody fights like a statue: now and then, on a tick without a trigger press, a side-step (a scoped
+      // rifle too: a re-peek between shots; never on a finish).
+      if (!fin) {
+        if (bot.stepAt === 0) bot.stepAt = now + STEP_EVERY_MS + rnd() * STEP_SPAN_MS;
+        else if (now >= bot.stepAt && (bot.buttons & BUTTON.FIRE) === 0) {
+          bot.stepAt = now + STEP_MS + STEP_RAND_MS + STEP_EVERY_MS + rnd() * STEP_SPAN_MS;
+          bot.stepDir = rnd() < 0.5 ? 1 : -1;
+          if (!canStep(bot, me, -tz * bot.stepDir, tx * bot.stepDir, 0.7)) bot.stepDir = -bot.stepDir;
+          bot.stepUntil = canStep(bot, me, -tz * bot.stepDir, tx * bot.stepDir, 0.7) ? now + STEP_MS + rnd() * STEP_RAND_MS : 0;
+        }
+        if (now < bot.stepUntil) {
+          wx = -tz * bot.stepDir;
+          wz = tx * bot.stepDir;
+        }
+      }
       break;
     default: {
       // Sideways across the enemy's view, drifting toward the weapon's own distance.
       let sx = -tz * bot.strafeDir;
       let sz = tx * bot.strafeDir;
-      if (((api.tick() + bot.id) & 7) === 0 && !canStep(bot, me, sx, sz, 0.9)) {
-        bot.strafeDir = -bot.strafeDir;
-        sx = -sx;
-        sz = -sz;
-        bot.strafeBlocked = !canStep(bot, me, sx, sz, 0.9);
+      if (!bot.strafeBlocked && ((api.tick() + bot.id) & 7) === 0 && !canStep(bot, me, sx, sz, 0.9)) {
+        if (wallTurn(bot, now)) {
+          sx = -sx;
+          sz = -sz;
+          bot.strafeBlocked = !canStep(bot, me, sx, sz, 0.9);
+        } else bot.strafeBlocked = true;
       }
-      if (bot.strafeBlocked) {
-        if (now >= bot.strafeUntil) bot.strafeBlocked = false;
-        break;
-      }
+      // Blocked: stand for the rest of the leg (the next one starts unblocked).
+      if (bot.strafeBlocked) break;
       const drift = dist > role.ideal * 1.25 ? 0.55 : dist < role.ideal * 0.55 ? -0.55 : 0;
       wx = sx + tx * drift;
       wz = sz + tz * drift;

@@ -3520,6 +3520,14 @@ from about 13 shots to about 4, finishes with three or more shooters from 29% to
   skips the RISE down. Not on a downed target (a head hit there only finishes). Measured (`tools/bot-audit.mjs`,
   recruit Rise cells): headshot eliminations 26% → 8% of lethal moments, the head 15% → 5% of recruit hits;
   recruit accuracy 8.0% → 10.5% (band 6–12%), downs rose 30.2% overall (recruit 26.5%).
+- **Footwork** (`fight.js`): a strafe is a leg in one direction of `STRAFE_MIN_MS` (800) plus up to `STRAFE_SPAN_MS`
+  (800); a new leg turns back with `STRAFE_TURN` (0.4) chance and never within `STRAFE_GAP_MS` (600) of the last
+  turn (`nextLeg`). A wall or a drop where it is going turns it back only after that gap; sooner, the side-step
+  stops for the rest of the leg (`wallTurn`), so a bot never bounces between two walls. A flashed bot's stagger
+  walks the same legs. A bot fighting from where it stands (the STAND stance, a scoped rifle's too, not on a
+  finish) takes a side-step every `STEP_EVERY_MS` (1.2 s) plus up to `STEP_SPAN_MS` (1.6 s), starting on a tick
+  without a trigger press, for `STEP_MS` (0.3 s) plus up to `STEP_RAND_MS` (0.25 s): nobody fights like a statue.
+  Each tier keeps its own share of fights strafed (`strafe`).
 
 Warm-up never blocks the shared loop: `prepareBots` only starts the work. The nav grid is built in
 slices of at most 2 ms, driven from the brains' `think()` calls (or a `setTimeout` chain), cached

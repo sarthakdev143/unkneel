@@ -481,7 +481,7 @@ while (T.liveTicks < want && guard-- > 0 && !match.ended) {
       s.still++;
       if (s.still === 180) {
         const aiming = bot.fightId || bot.targetId;
-        const cat = aiming ? `aiming:${bot.holding ? 'hold/cover' : bot.fightId ? (bot.style === 3 ? 'STAND' : 'style' + bot.style) : 'targetOnly'}:${WHY_NAMES[bot.gun.why]}` : bot.holding ? (bot.errand === 6 ? 'in cover' : 'holding') : bot.scanUntil > now ? 'scan' : bot.throwPhase ? 'throw' : bot.cover.active ? 'coverSearch' : `idle:${ERRAND_NAMES[bot.errand]}${bot.route.planning ? '+planning' : ''}`;
+        const cat = aiming ? `aiming:${bot.holding ? 'hold/cover' : bot.fightId ? (bot.style === 3 ? 'STAND' : 'style' + bot.style) : 'targetOnly'}:${WHY_NAMES[bot.gun.why]}:${st.weapons[st.slot] === 'longbow' ? 'scoped' : bot.fightId && bot.senses.finishId === bot.fightId ? 'finish' : 'gun'}` : bot.holding ? (bot.errand === 6 ? 'in cover' : 'holding') : bot.scanUntil > now ? 'scan' : bot.throwPhase ? 'throw' : bot.cover.active ? 'coverSearch' : `idle:${ERRAND_NAMES[bot.errand]}${bot.route.planning ? '+planning' : ''}`;
         s.stillCat = cat;
         inc(T.stillEp, `${s.label}|${cat}`);
         if (!aiming && !bot.holding && T.stillLog.length < 40) T.stillLog.push({ t: +((now - 0) / 1000).toFixed(1), sinceSpawn: now - s.spawnAt, ...ctx(p) });

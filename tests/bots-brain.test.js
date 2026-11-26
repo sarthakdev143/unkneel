@@ -638,3 +638,38 @@ test('knife rung: the bot keeps the knife and closes instead of camping the hols
   const moved = Math.hypot(bot.state.x - x0, bot.state.z - SHOOTER.z);
   assert.ok(melees > 0 || moved > 1.5, `swung ${melees} times, closed ${moved.toFixed(2)} m`);
 });
+
+test('footwork (bots-2): a recruit fighting from where it stands side-steps every few seconds, and its strafe never flips four times in 2 s', { skip }, () => {
+  let standTicks = 0;
+  let longestStill = 0;
+  let mostFlips = 0;
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
+    const arena = duel('recruit', { seed });
+    const bot = arena.bodies.get(1).brain.bot;
+    const state = arena.bodies.get(1).state;
+    let still = 0;
+    let lastHead = NaN;
+    const flips = [];
+    for (let i = 0; i < 1800; i++) {
+      arena.step();
+      const speed = Math.hypot(state.vx, state.vz);
+      if (bot.fightId && bot.style === 3 && !bot.holding && bot.errand !== ERRAND.COVER && !bot.cover.active) {
+        standTicks++;
+        still = speed < 0.25 ? still + 1 : 0;
+        longestStill = Math.max(longestStill, still);
+      } else still = 0;
+      if (i % 6 === 0 && bot.fightId) {
+        if (speed > 0.8) {
+          const h = Math.atan2(state.vx, state.vz);
+          if (lastHead === lastHead && Math.abs(angleDiff(lastHead, h)) > 2.27) flips.push(i);
+          lastHead = h;
+        }
+        while (flips.length && i - flips[0] > 120) flips.shift();
+        mostFlips = Math.max(mostFlips, flips.length);
+      }
+    }
+  }
+  assert.ok(standTicks > 600, `recruits did fight from where they stood (${standTicks} ticks)`);
+  assert.ok(longestStill < 270, `never a statue for 4.5 s (longest ${(longestStill / 60).toFixed(1)} s)`);
+  assert.ok(mostFlips <= 3, `at most 3 turns in 2 s (${mostFlips})`);
+});
