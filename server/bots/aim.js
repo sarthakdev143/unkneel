@@ -9,7 +9,8 @@
 // growing with the target's speed across the view, with range and with the
 // bot's own movement. The bot cannot feel that unsteadiness, so it fires when
 // it believes it is on target, and misses like a person does.
-// Recoil kicks the view as it kicks a player's.
+// Recoil kicks the view as it kicks a player's. A recruit's unsteadiness drifts low more than
+// high (lowMiss): its stray shots find the legs rather than the head.
 
 import { angleDiff, clamp } from '../../shared/math.js';
 import { PITCH_LIMIT } from '../../shared/constants.js';
@@ -23,6 +24,8 @@ const NOISE_EVERY = 4;
 /** Share of the gap to its goal the unsteadiness closes per tick (a glide of about a tenth of a second). */
 const NOISE_GLIDE = 0.16;
 const TICK = 1 / 60;
+/** A recruit's stray turned below the aim point (lowMiss) goes this many times as far below it. */
+const LOW_MISS_DEPTH = 1.6;
 
 export class Aim {
   /**
@@ -60,6 +63,10 @@ export class Aim {
     this.targetId = 0;
     /** Share of the skill's slop that applies to the target being tracked (fight.js: less on a kneeling body). */
     this.slopScale = 1;
+    /** Chance that an excursion of the vertical unsteadiness above the aim point is turned below it (fight.js sets it per target). */
+    this.lowMiss = skill.lowMiss || 0;
+    /** This excursion above the aim point is being turned below it. */
+    this.flipUp = false;
     /** Seconds since this target was picked up (the first moments are the least steady). */
     this.onTarget = 0;
     /** The believed aim point's direction last tick and its smoothed angular rate (the pursuit feed-forward). */
@@ -212,10 +219,16 @@ export class Aim {
       const r = this.random;
       // Sum of three uniforms: close enough to a bell curve, unit variance after scaling.
       this.goalYaw = this.goalYaw * keep + push * (r() + r() + r() - 1.5) * 2;
+      const was = this.goalPitch;
       this.goalPitch = this.goalPitch * keep + push * 0.6 * (r() + r() + r() - 1.5) * 2;
+      // A new excursion above the aim point: turned below it, or not, for as long as it lasts (lowMiss).
+      if (was <= 0 && this.goalPitch > 0) this.flipUp = this.lowMiss > 0 && r() < this.lowMiss;
     }
     this.noiseYaw += (this.goalYaw - this.noiseYaw) * NOISE_GLIDE;
-    this.noisePitch += (this.goalPitch - this.noisePitch) * NOISE_GLIDE;
+    // A stray turned low goes low by LOW_MISS_DEPTH as much (into the ground more often than into the legs, so
+    // the misses move and the hit rate stays); continuous: the goal is near 0 at the turn.
+    const goalPitch = this.flipUp && this.goalPitch > 0 ? -this.goalPitch * LOW_MISS_DEPTH : this.goalPitch;
+    this.noisePitch += (goalPitch - this.noisePitch) * NOISE_GLIDE;
 
     const yawT = Math.atan2(-dx, -dz);
     const pitchT = Math.atan2(dy, Math.sqrt(dx * dx + dz * dz));

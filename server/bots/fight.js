@@ -257,6 +257,9 @@ export function fight(bot, me, target, now, dt) {
   const speed = Math.sqrt(me.vx * me.vx + me.vz * me.vz);
   // A kneeling body does not move: the sights settle on it (FINISH_SLOP).
   aim.slopScale = target.downed ? FINISH_SLOP : 1;
+  // A recruit's stray shots go low on a man on his feet (a headshot there skips the RISE down); on a kneeling
+  // body a head hit only finishes it.
+  aim.lowMiss = target.downed ? 0 : skill.lowMiss;
   const dist = aim.track(id, ex, ey, ez, _aimAt.x, _aimAt.y, _aimAt.z, speed, dt);
   // RISE: the finisher closes in before it fires, unless the kneeling one shoots at it, closing drags on, it is
   // in no shape to walk up to a gun (FINISH_WALK_HEALTH) or it is in cover: then it finishes from where it is.

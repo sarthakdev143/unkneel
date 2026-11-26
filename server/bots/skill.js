@@ -39,6 +39,7 @@ const D = Math.PI / 180;
  * @property {number} flinch          radians its aim jumps when hit
  * @property {number} sprint          0..1 how readily it sprints between fights
  * @property {number} tacSprint       0..1 chance that a life's runs use the tactical sprint
+ * @property {number} lowMiss         0..1 chance that the sights' unsteadiness, drifting above the aim point, goes below it instead (aim.js)
  * @property {number} finishFrom      RISE: metres from a downed enemy within which its finisher fires (fight.js)
  * @property {number} finishNear      RISE: metres the finisher walks up to before it stops to finish
  */
@@ -49,7 +50,7 @@ export const SKILLS = Object.freeze({
     reaction: 0.52, fovCos: Math.cos(52 * D), viewRange: 60, spotRange: 24,
     aimFreq: 4.6, aimDamp: 0.9, turnRate: 3.4, pursuit: 0.35,
     aimNoise: 2.5 * D, slop: 0.5, noiseSpeed: 0.16, noiseRange: 0.55, lag: 0.3, lead: 0.2, recoilComp: 0.1,
-    trigger: 2.4, burstScale: 1.9, pauseScale: 1.5, tapScale: 1.7, headAim: 0,
+    trigger: 2.4, burstScale: 1.9, pauseScale: 1.5, tapScale: 1.7, headAim: 0, lowMiss: 0.7,
     strafe: 0.35, crouch: 0.1, coverHealth: 22, coverUse: 0.3, grenade: 0.1, memory: 4, hearing: 0.45, flinch: 3.2 * D, sprint: 0.6, tacSprint: 0.3,
     finishFrom: 6, finishNear: 3.5,
   }),
@@ -57,7 +58,7 @@ export const SKILLS = Object.freeze({
     reaction: 0.34, fovCos: Math.cos(58 * D), viewRange: 80, spotRange: 32,
     aimFreq: 7.4, aimDamp: 0.72, turnRate: 5.6, pursuit: 0.7,
     aimNoise: 1.1 * D, slop: 0.27, noiseSpeed: 0.1, noiseRange: 0.4, lag: 0.19, lead: 0.5, recoilComp: 0.4,
-    trigger: 1.5, burstScale: 1.15, pauseScale: 1.5, tapScale: 1.5, headAim: 0.08,
+    trigger: 1.5, burstScale: 1.15, pauseScale: 1.5, tapScale: 1.5, headAim: 0.08, lowMiss: 0,
     strafe: 0.7, crouch: 0.3, coverHealth: 38, coverUse: 0.8, grenade: 0.3, memory: 7, hearing: 0.75, flinch: 1.8 * D, sprint: 0.85, tacSprint: 0.6,
     finishFrom: 20, finishNear: 14,
   }),
@@ -65,7 +66,7 @@ export const SKILLS = Object.freeze({
     reaction: 0.22, fovCos: Math.cos(64 * D), viewRange: 95, spotRange: 42,
     aimFreq: 10.5, aimDamp: 0.64, turnRate: 8.2, pursuit: 0.9,
     aimNoise: 0.54 * D, slop: 0.125, noiseSpeed: 0.055, noiseRange: 0.28, lag: 0.12, lead: 0.78, recoilComp: 0.7,
-    trigger: 1.05, burstScale: 0.9, pauseScale: 0.85, tapScale: 1.0, headAim: 0.22,
+    trigger: 1.05, burstScale: 0.9, pauseScale: 0.85, tapScale: 1.0, headAim: 0.22, lowMiss: 0,
     strafe: 0.95, crouch: 0.45, coverHealth: 48, coverUse: 0.9, grenade: 0.5, memory: 10, hearing: 0.95, flinch: 0.9 * D, sprint: 1, tacSprint: 0.9,
     finishFrom: 30, finishNear: 30,
   }),
