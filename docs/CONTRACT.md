@@ -3153,15 +3153,16 @@ nor start a life, the finish or the bleed-out ends it (`killPlayer`);
 2. **Phase machine.** `LOADING` → `PREROUND` when every human has reported `loaded` or after
    `LOAD_WAIT_MS`; entities are created and spawned at that moment (bots always count as loaded;
    a human who reports `loaded` later gets its entity then, in whatever phase the match is).
-   `PREROUND` (`PREROUND_MS`; `QUICK_PREROUND_MS`, 2 s, in `server/matchFlow.js`, for the
-   first match of a room Quick Play opened (`Match.quickStart`: PLAY's Rise pool and the Team
-   Deathmatch pool, the guided one too) while the
-   player who opened it is its only human and has loaded (one still loading when `LOAD_WAIT_MS`
-   runs out gets the full pre-round, cut to `QUICK_PREROUND_MS` from the moment they load if that is
-   sooner): decided on the tick the pre-round begins, so a second
-   human loading with them keeps the full pre-round and one who joins the short pre-round gets what
-   is left of it; private rooms and a room's next match keep `PREROUND_MS`) → `LIVE` (emit
-   `announce MATCH_LIVE`). `LIVE` → `POST` when
+   `PREROUND` (`PREROUND_MS`, every match: the countdown starts when the room's humans report
+   `loaded`, so a fresh Quick Play room's opener gets the whole pre-round as PLAY AGAIN does
+   (firstrun-1, 2026-11-26: the 2 s `QUICK_PREROUND_MS` of 2026-11-23 left a newcomer 1.2-1.9 s, too
+   short to read the controls card, the team splash and the Rise rule). The one exception, the first
+   match of a room Quick Play opened (`Match.quickStart`: PLAY's Rise pool, the Team Deathmatch pool,
+   the guided one too) whose opener, its only human, was still loading when `LOAD_WAIT_MS` started the
+   pre-round: their `loaded` restarts it once, `PREROUND_MS` from then if that is later
+   (`matchFlow.preroundOnLoad`), so one slow client holds the room `LOAD_WAIT_MS` + 2 × `PREROUND_MS`
+   at most; never while another human is in the match, and a human who joins a running pre-round gets
+   what is left of it) → `LIVE` (emit `announce MATCH_LIVE`). `LIVE` → `POST` when
    `mode.getWinner(match).done` (TDM, FFA and Kill Confirmed: score limit, or time limit: higher score wins, equal = draw.
    Kill Confirmed's score is confirms, not kills. Gun Game: a knife kill on the knife rung, or time: highest rung then kills; a tie, or nobody off rung 1, is a draw. The score limit does not end it).
    On the tick that enters `POST` the rest of the tick runs normally, step 9 is **forced** (a
@@ -3880,7 +3881,7 @@ differs):
 The `MatchInfo` handed out in steps 3 and 4 is the **live** object `ctx.game` keeps current from
 the snapshots that arrived during loading (7.3), never the stale copy of `MATCH_INCOMING`; that is
 why the next state is read from `ctx.game.getPhase()`. A client that needs longer than
-`LOAD_WAIT_MS + PREROUND_MS` to load therefore lands directly in `live` (or `postmatch`, where
+`LOAD_WAIT_MS + PREROUND_MS` to load (`LOAD_WAIT_MS` + 2 × `PREROUND_MS` for the opener of a fresh Quick Play room, 6.3) therefore lands directly in `live` (or `postmatch`, where
 the shell reads `ctx.game.getResult()`).
 
 `ctx.app` API: `getState()`, `getPrevState()`, `isInMatch()` (`loading`…`postmatch`),

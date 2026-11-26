@@ -51,7 +51,7 @@ export class Match {
    *   bots = the bots module loaded at boot, or null (bots then stand still); matchmade = a Quick Play match: the server
    *   chooses its bots from the humans' hidden rating and that rating moves after it (6.5, 6.7); guided = a new
    *   profile's first match: recruit bots only, and Quick Play seats nobody else in it (6.1); quickStart = the first
-   *   match of a room Quick Play opened (its pre-round is short while its opener is its only human, matchFlow.preroundMs)
+   *   match of a room Quick Play opened (a pre-round LOAD_WAIT_MS started without its opener restarts from their load, matchFlow.preroundOnLoad)
    */
   constructor(room, { mapDef, settings, seed, startTime, bots, matchmade = false, guided = false, quickStart = false }) {
     this.room = room;
@@ -65,7 +65,7 @@ export class Match {
     this.matchmade = !!matchmade;
     /** A new profile's first Quick Play: recruit bots, nobody else seated by Quick Play (6.1). */
     this.guided = !!guided && this.matchmade;
-    /** The first match of a room Quick Play opened (matchFlow.preroundMs). */
+    /** The first match of a room Quick Play opened (matchFlow.preroundOnLoad). */
     this.quickStart = !!quickStart;
     this.startTime = startTime;
     this.time = startTime;
