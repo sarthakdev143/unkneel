@@ -31,13 +31,13 @@ const mod = canStubCss
 const css = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 
 /** The panel open on a fixture profile (Vik, level 37, Warden, a 6-day streak, Cobalt and Aurora). */
-async function withProfile({ profile = { level: 37, frac: 0.35, equipped: { camo: 'cobalt', card: 'card_aurora', title: 't_warden' }, streakDays: 6, weekly: [96, 6] }, config = { google: 'g', support: 'https://buymeacoffee.com/x' }, portal = null } = {}, fn) {
+async function withProfile({ profile = { level: 37, frac: 0.35, equipped: { camo: 'cobalt', card: 'card_aurora', title: 't_warden' }, streakDays: 6, weekly: [96, 6] }, config = { google: 'g', support: 'https://buymeacoffee.com/x' }, portal = null, name = 'Vik' } = {}, fn) {
   const dom = installDom();
   const events = createEventBus();
   const sent = [];
   for (const ev of [EV.UI_EQUIP, EV.UI_SIGN_OUT, EV.UI_SET_SETTING]) events.on(ev, (p) => sent.push([ev, p]));
   const prof = profile === null ? null : mod.fixtures.makeProfile(profile);
-  const ctx = { events, portal, settings: { get: () => 'Vik' }, game: { getProfile: () => prof, getAccountConfig: () => config } };
+  const ctx = { events, portal, settings: { get: () => name }, game: { getProfile: () => prof, getAccountConfig: () => config } };
   const opened = [];
   let closed = 0;
   const panel = mod.profile.createProfilePanel(ctx, { closePanel: () => closed++, openPanel: (p) => opened.push(p), toast() {} });
@@ -65,6 +65,16 @@ async function withProfile({ profile = { level: 37, frac: 0.35, equipped: { camo
 }
 const shown = (el) => !!el && el.offsetParent !== null;
 const page = (q, id) => q(`.sh-prof__page[data-page="${id}"]`);
+
+test('profile card (firstrun-2): a generated callsign wears the profile glyph, never an O that reads as a zero', opts, async () => {
+  await withProfile({ name: 'Operator-9755' }, async ({ q }) => {
+    assert.equal(textOf(q('.sh-prof__callsign')), 'Operator-9755');
+    assert.equal(textOf(q('.sh-prof__card')), '', 'no letter');
+    assert.ok(q('.sh-prof__card').classList.contains('is-glyph'), 'the glyph');
+    assert.ok(q('.sh-prof__card .sh-prof__glyph'), 'drawn on the card');
+  });
+  await withProfile({}, async ({ q }) => assert.equal(q('.sh-prof__card').classList.contains('is-glyph'), false, 'a chosen name: its letter'));
+});
 
 test('profile v3: the callsign is the title, who you are on one hairline, Career first (six figures, this week)', opts, async () => {
   await withProfile({}, async ({ dom, q }) => {

@@ -30,7 +30,7 @@ import { WEAPONS } from '../../../../shared/weapons.js';
 import { sanitizeLoadout } from '../../../../shared/loadouts.js';
 import { h, setText, setClass, focusEl } from './dom.js';
 import { uiIcon } from './phosphor.js';
-import { netStatusView, refreshHintDue, practiceUrl, levelTrack, homeStatus, dailyLeft, formatClock } from './model.js';
+import { netStatusView, refreshHintDue, practiceUrl, levelTrack, homeStatus, dailyLeft, formatClock, avatarInitial } from './model.js';
 import { playerCallsign, claimCallsign } from './callsign.js';
 import { armClick } from './menuNav.js';
 import { createLivingPlate, menuFlyover, coversFlyover, heldByWorld } from './livingPlate.js';
@@ -221,13 +221,15 @@ export function createMenuScreen(ctx, shell) {
   // ------------------------------------------------------ the corner ---
   // The avatar: the equipped player card with the initial on it, a guest's as an account's (guests
   // equip cards); an account without one wears the basic card; a guest who wears none, or no profile
-  // yet, is the profile glyph (a generated name's initial would mean nothing).
+  // yet, is the profile glyph (a generated name's initial would mean nothing). A card whose letter could
+  // be read as a digit (avatarInitial: a generated name's O, an I, an S...) wears the glyph too (firstrun-2).
   const initial = h('span.sh-home__initial');
   const glyph = uiIcon('profile', 'sh-home__who');
   const avatar = h('span.sh-home__avatar.sh-card--card_basic', { 'aria-hidden': 'true' }, [initial, glyph]);
   const chipName = h('span.sh-home__name');
   const emblemN = h('b.sh-emblem__n');
-  const emblem = h('span.sh-emblem.sh-home__emblem.is-hidden', { title: '' }, [emblemN]);
+  // "LV 2": a bare figure in a box said nothing (firstrun-2).
+  const emblem = h('span.sh-emblem.sh-home__emblem.is-hidden', { title: '' }, [h('span.sh-home__lv', { text: 'LV' }), emblemN]);
   const profileBtn = h('button.sh-tile.sh-tile--s.sh-home__chip', { type: 'button', data: { id: 'profile', sound: 'click' } }, [avatar, chipName, emblem]);
   armClick(profileBtn, () => shell.openPanel('profile'));
   const gear = h('button.sh-tile.sh-tile--s.sh-home__gear', { type: 'button', 'aria-label': 'Settings', title: 'Settings', data: { id: 'settings', sound: 'click' } }, [uiIcon('settings')]);
@@ -253,8 +255,10 @@ export function createMenuScreen(ctx, shell) {
       avatar.classList.add(`sh-card--${card}`);
       cardId = card;
     }
-    setText(initial, carded ? (name.trim()[0] || '?').toUpperCase() : '');
+    const letter = carded ? avatarInitial(name) : '';
+    setText(initial, letter);
     setClass(avatar, 'is-guest', !carded);
+    setClass(avatar, 'is-glyph', !letter);
     setText(chipName, name);
     setText(emblemN, level ? String(level) : '');
     setClass(emblem, 'is-hidden', !level);

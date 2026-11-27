@@ -16,7 +16,8 @@ import { h, setText, setClass, focusEl } from './dom.js';
 import { requestSound, textField } from './controls.js';
 import { ground } from './frame.js';
 import { line, foot, bar, keepInView } from './v3.js';
-import { careerRows, unlockState, inviteView, inviteTarget, shareLinks, levelTrack, formatXp, callsignEditInvalid, PANEL_PLATES } from './model.js';
+import { careerRows, unlockState, inviteView, inviteTarget, shareLinks, levelTrack, formatXp, callsignEditInvalid, avatarInitial, PANEL_PLATES } from './model.js';
+import { uiIcon } from './phosphor.js';
 import { playerCallsign } from './callsign.js';
 import { challengeCard, unlockTile } from './progressKit.js';
 import { SUPPORT_LINK, SUPPORT_NOTE, supportLine, CALLSIGN_HELP } from './copy.js';
@@ -71,7 +72,8 @@ export function createProfilePanel(ctx, shell) {
   // --------------------------------------------------------------- column ---
   const callsign = h('h2.sh-v3__title.sh-prof__callsign');
   const initial = h('span');
-  const card = h('span.sh-prof__card.sh-card--card_basic', { 'aria-hidden': 'true' }, [initial]);
+  // A letter that could be read as a digit (a generated name's O) is the profile glyph instead (firstrun-2).
+  const card = h('span.sh-prof__card.sh-card--card_basic', { 'aria-hidden': 'true' }, [initial, uiIcon('profile', 'sh-prof__glyph')]);
   let cardId = 'card_basic';
   const who = h('div.sh-v3__kicker.sh-prof__who');
   const xpBar = bar('sh-prof__bar');
@@ -317,7 +319,9 @@ export function createProfilePanel(ctx, shell) {
       setText(callsign, name);
       fitName();
     }
-    setText(initial, (String(name).trim()[0] || '?').toUpperCase());
+    const letter = avatarInitial(name);
+    setText(initial, letter);
+    setClass(card, 'is-glyph', !letter);
     const cid = profile?.equipped?.card || 'card_basic';
     if (cid !== cardId) {
       card.classList.remove(`sh-card--${cardId}`);

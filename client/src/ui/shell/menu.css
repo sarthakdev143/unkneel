@@ -124,11 +124,23 @@
   height: calc(22 * var(--u));
   color: var(--sh-m-ink-2);
 }
-.sh-home__avatar.is-guest .sh-home__who {
+.sh-home__avatar.is-glyph .sh-home__who {
   display: block;
 }
 .sh-home__avatar.is-guest {
   background: rgba(236, 234, 230, 0.06);
+}
+/* "LV 2" (firstrun-2): the emblem widens round its two words; LV in the quieter ink. */
+.sh-home__emblem {
+  gap: calc(3 * var(--u));
+  width: auto;
+  min-width: calc(28 * var(--u));
+  padding: 0 calc(7 * var(--u));
+}
+.sh-home__lv {
+  color: var(--sh-m-ink-2);
+  font-stretch: var(--bl-width-item);
+  letter-spacing: var(--bl-track-label);
 }
 .sh-home__initial {
   font-stretch: var(--bl-width-item);

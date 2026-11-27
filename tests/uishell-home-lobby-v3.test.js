@@ -33,6 +33,7 @@ const mod = canStubCss
       lobby: await import('../client/src/ui/shell/screenLobby.js'),
       roster: await import('../client/src/ui/shell/lobbyRoster.js'),
       keys: await import('../client/src/ui/shell/keys.js'),
+      model: await import('../client/src/ui/shell/model.js'),
     }
   : null;
 const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
@@ -1174,6 +1175,29 @@ test('home v4: the chip wears the equipped player card, a guest\'s as an account
   await withScreen(homeV4({ profile: null }), ({ screen }) => {
     assert.ok(avatar(screen).classList.contains('is-guest'), 'no profile yet: the glyph');
   });
+});
+
+test('home chip (firstrun-2): never a letter that reads as a digit (a generated "Operator-NNNN" shows the glyph on its card), and the level says LV', opts, async () => {
+  assert.equal(mod.model.avatarInitial('Vik'), 'V');
+  assert.equal(mod.model.avatarInitial('  maverick'), 'M');
+  for (const name of ['Operator-1072', 'operator-9755', 'Oscar', 'Ivy', 'Sam', 'Bo', 'Zed', 'Gus', '7even', '[CLAN] x', ''])
+    assert.equal(mod.model.avatarInitial(name), '', `${name}: the glyph, not a letter`);
+  const chip = (screen) => item(screen, 'profile');
+  const avatar = (screen) => one(chip(screen), 'sh-home__avatar');
+  // coldeyes-4 002, 076: a guest wearing a card under its generated name showed an "O" that read as a zero.
+  await withScreen(homeV4({ profile: { ...GUEST, equipped: { card: 'card_dusk' } }, callsign: 'Operator-1072' }), ({ screen }) => {
+    assert.ok(avatar(screen).classList.contains('sh-card--card_dusk'), 'still its card');
+    assert.equal(textOf(one(chip(screen), 'sh-home__initial')), '', 'no letter');
+    assert.ok(avatar(screen).classList.contains('is-glyph'), 'the profile glyph on the card');
+    assert.equal(textOf(one(chip(screen), 'sh-home__lv')), 'LV', 'the level box says what it is');
+    assert.equal(textOf(one(chip(screen), 'sh-emblem__n')), '14');
+  });
+  await withScreen(homeV4({ profile: { ...GUEST, equipped: { card: 'card_dusk' } } }), ({ screen }) => {
+    assert.equal(textOf(one(chip(screen), 'sh-home__initial')), 'V', 'a chosen name: its letter');
+    assert.equal(avatar(screen).classList.contains('is-glyph'), false);
+  });
+  const sheet = css('client/src/ui/shell/menu.css');
+  assert.match(sheet, /\.sh-home__avatar\.is-glyph \.sh-home__who\s*\{[^}]*display:\s*block/, 'the glyph shows on a card with no letter');
 });
 
 test('home v4: on a phone, upright or on its side, RISE · NEW MODE is a thumb\'s target (44 px, whatever the shell\'s scale)', () => {
