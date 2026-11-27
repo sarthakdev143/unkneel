@@ -255,8 +255,12 @@ export class Death {
    * @param {() => number} rnd 0..1
    * @param {import('./pose.js').Pose} pose pose at the moment of death (model space current)
    * @param {boolean} headshot
+   * @param {number} [stanceL] @param {number} [stanceR] whether each foot was on the ground in the stride (1) or
+   *   swinging (0), from the locomotion: a swinging foot is never held where it hung (gait-2: the side-step's
+   *   trail foot hovers 15 cm up, low enough for the height rule to hold it, and the knee then dropped when
+   *   the fall let go of it). Without them, the height alone decides.
    */
-  start(variant, mirror, rnd, pose, headshot) {
+  start(variant, mirror, rnd, pose, headshot, stanceL = 1, stanceR = 1) {
     const clip = CLIPS[variant] || CLIPS.back;
     this.variant = variant;
     this.count = clip.length;
@@ -298,8 +302,8 @@ export class Death {
     this.plantR.copy(pose.mp[B.FOOT_R]);
     // A foot in the air (a running stride) is not planted: held there, the body falls back over it
     // and the leg folds and swings through.
-    this.holdL = 1 - cubicOf(Math.min(1, Math.max(0, (this.plantL.y - PLANT_LOW) / (PLANT_HIGH - PLANT_LOW))));
-    this.holdR = 1 - cubicOf(Math.min(1, Math.max(0, (this.plantR.y - PLANT_LOW) / (PLANT_HIGH - PLANT_LOW))));
+    this.holdL = (1 - cubicOf(Math.min(1, Math.max(0, (this.plantL.y - PLANT_LOW) / (PLANT_HIGH - PLANT_LOW))))) * stanceL;
+    this.holdR = (1 - cubicOf(Math.min(1, Math.max(0, (this.plantR.y - PLANT_LOW) / (PLANT_HIGH - PLANT_LOW))))) * stanceR;
     // The first frame turns the knees straight to their keys (the blend from the living pose carries
     // that change); the body stands no higher than it did, and 4 cm (the keys' own cap, update()).
     this.kneeLift = 0;

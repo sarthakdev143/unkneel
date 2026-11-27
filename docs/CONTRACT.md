@@ -6129,7 +6129,12 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   one in the hips' frame as they will be drawn (their turn and the stride's twist), its ankle never within `FOOT_GAP` 4 cm of the other's, the
   step round eased in at no more than `STEP_ROUND_RATE` 8 m/s, kept in its share between the two feet from frame to frame and landed with; the
   stride, the duty factor and so the stance time, the airborne share, the footfalls and their even rhythm (and the remote footsteps made from
-  them) are what they were; tests/characters-gait, through 30 Hz snapshots: ankles and knees in the hips' frame cross by at most 6 cm walking,
+  them) are what they were; a soldier killed mid-stride is held by its fall only by the feet the stride had on the
+  ground (`deathHold`, times the fall's own height rule: a swinging foot not at all, a planted one fully until
+  `DEATH_ROLL` 0.5 of its stance and then less and less to its lift-off; off the ground the height alone decides,
+  as before), so a death in the side-step's flight never holds a foot in mid-air and drops the knee when the fall
+  lets go of it (tools/corpse-knees.mjs, seeds 1-40: no count worse than before gait-2; strafing starts' knee
+  jumps over 15 cm in a 30 fps frame 2 -> 0); tests/characters-gait, through 30 Hz snapshots: ankles and knees in the hips' frame cross by at most 6 cm walking,
   aiming, crouched and sprinting in every key direction (they crossed by 46 cm strafing, 34 back-diagonally and 24 sprinting diagonally) and
   through strafe reversals, strafe to backpedal and back, the bots' back-off reversal, strafing while turning 3 rad/s and posed every other
   frame, from 24 points of the stride (up to 91 cm); the

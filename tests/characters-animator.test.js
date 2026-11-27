@@ -10,7 +10,7 @@ import { leanOffset } from '../shared/pose.js';
 import { rayVsPlayer, createPlayerHit } from '../shared/sim/hitboxes.js';
 import { WEAPONS, WEAPON_IDS, meleeParams } from '../shared/weapons.js';
 import { createSoldier } from '../client/src/models/character/soldier.js';
-import { RELOAD_SPLIT_HOLD, DEATH_BLEND } from '../client/src/models/character/animator.js';
+import { RELOAD_SPLIT_HOLD, DEATH_BLEND, deathHold } from '../client/src/models/character/animator.js';
 import { WIND_MIN, EVENT_LEAD, Gestures, POUCH, BELT, RELOAD_RELEASE, PISTOL_DROP, PISTOL_RACK, CYL_EJECT, CYL_SHUT } from '../client/src/models/character/gestures.js';
 import { holdOf } from '../client/src/models/character/holdPoses.js';
 // The audio's beats, for the cross-check only (client modules may not import each other: CONTRACT I4).
@@ -848,6 +848,8 @@ test('death blend: every joint leaves the living pose along the slerp to the fal
     const P = s.animator.pose;
     const from = new Pose();
     from.copy(P);
+    // (The fall holds each foot as much as the stride had it on the ground: deathHold, gait-2.)
+    const holds = s.animator.loco.feet.map((ft) => deathHold(s.animator.loco, ft));
     s.object.updateMatrixWorld(true);
     const prev = s.bones.map((b) => new THREE.Vector3().setFromMatrixPosition(b.matrixWorld));
     let seed = 7;
@@ -862,7 +864,7 @@ test('death blend: every joint leaves the living pose along the slerp to the fal
     seed = 7;
     const ref = new Death();
     const refPose = new Pose();
-    ref.start('side', mirror, rng, from, false);
+    ref.start('side', mirror, rng, from, false, holds[0], holds[1]);
     const want = new THREE.Quaternion();
     const wantPelvis = new THREE.Vector3();
     const p = new THREE.Vector3();

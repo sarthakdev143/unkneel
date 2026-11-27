@@ -948,3 +948,84 @@ test('a foot that lifts off on the wrong side of the other steps round it gradua
   assert.ok(step <= STEP_ROUND_RATE * DT + 0.07, `a foot moved ${(step * 100).toFixed(1)} cm in one frame`);
   assert.ok(cross <= FOOT_GAP + 0.02, `the legs still cross by ${(cross * 100).toFixed(0)} cm three quarters of a second later`);
 });
+
+// ---------------------------------------------------------------------- gait-2: a death mid-side-step
+
+/** How far a knee bends off the front of the hips (degrees; tools/corpse-knees.mjs `back`), 0 for a leg too straight to say. */
+function kneeOffFront(P, thigh, shin, foot, side) {
+  const a = new THREE.Vector3().subVectors(P.mp[foot], P.mp[thigh]);
+  const d = a.length();
+  if (d < 1e-6) return 0;
+  a.multiplyScalar(1 / d);
+  const R = new THREE.Vector3(1, 0, 0).applyQuaternion(P.mq[B.PELVIS]);
+  const F = new THREE.Vector3().crossVectors(R, a);
+  const fl = F.length();
+  if (fl < 0.26) return 0;
+  F.multiplyScalar(1 / fl);
+  const p = new THREE.Vector3().subVectors(P.mp[shin], P.mp[thigh]);
+  p.addScaledVector(a, -p.dot(a));
+  const m = p.length();
+  if (m <= 0.04) return 0;
+  return (Math.acos(Math.max(-1, Math.min(1, p.dot(F) / m))) * 180) / Math.PI;
+}
+
+/**
+ * tools/corpse-knees.mjs's strafing start, seeded as it seeds them: a soldier strafing at 4 m/s for
+ * 0.6 + seed * 0.05 s, killed into `variant`, the fall drawn at `fps` for 1.5 s. The worst bend of a knee
+ * off the hips' front (degrees) and the furthest a knee moves in one frame (metres).
+ */
+function strafeFall(seed, variant, mirror, fps) {
+  const random = Math.random;
+  let n = (seed * 7919 + variant.length * 31 + (mirror ? 17 : 0)) >>> 0;
+  Math.random = () => (n = (n * 1664525 + 1013904223) >>> 0) / 4294967296;
+  try {
+    const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: 'kr7' });
+    const view = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vx: 4, vy: 0, vz: 0, flags: BASE, weaponId: 'kr7' };
+    for (let i = 0, k = Math.round((0.6 + seed * 0.05) * 60); i < k; i++) {
+      view.x += 4 * DT;
+      s.animator.setPose(view);
+      s.animator.update(DT);
+    }
+    s.animator.die(0, 1, false, { variant, mirror });
+    s.animator.setGround(0, 0);
+    const prev = [new THREE.Vector3(), new THREE.Vector3()];
+    let back = 0;
+    let step = 0;
+    for (let f = 0; f < Math.round(1.5 * fps); f++) {
+      s.animator.update(1 / fps);
+      const P = drawnPose(s.animator.pose);
+      back = Math.max(back, kneeOffFront(P, B.THIGH_L, B.SHIN_L, B.FOOT_L, -1), kneeOffFront(P, B.THIGH_R, B.SHIN_R, B.FOOT_R, 1));
+      [B.SHIN_L, B.SHIN_R].forEach((j, k) => {
+        if (f > 0) step = Math.max(step, P.mp[j].distanceTo(prev[k]));
+        prev[k].copy(P.mp[j]);
+      });
+    }
+    s.dispose();
+    return { back, step };
+  } finally {
+    Math.random = random;
+  }
+}
+
+test('killed in the flight of a side-step, a soldier falls as it did before gait-2: a foot in the air is not held there (corpse-knees strafing starts, seeds 1-40)', () => {
+  // A foot is held where it was at death only as much as it was in stance (animator.js deathHold): held in
+  // mid-air (15 cm up, between the side-step's two flights) the knee dropped when the fall let go of it.
+  // Before gait-2: no knee bent past 70.5 degrees off the hips' front at 60 fps, 2 falls with a knee moving
+  // more than 15 cm in a 30 fps frame (worst 18.9). With the side-step and the old height rule: 3 and 10
+  // (19.8); a swinging foot not held: 0 and 3 (19.8); and a foot rolling off its toes held less: 0 and 0 (14.3).
+  let bentBack = 0;
+  let jumps = 0;
+  let worst = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    for (const variant of ['back', 'front', 'side', 'crumple']) {
+      for (const mirror of [false, true]) {
+        if (strafeFall(seed, variant, mirror, 60).back > 70.5) bentBack++;
+        const step = strafeFall(seed, variant, mirror, 30).step;
+        if (step > 0.15) jumps++;
+        worst = Math.max(worst, step);
+      }
+    }
+  }
+  assert.equal(bentBack, 0, `${bentBack} falls bend a knee more than 70.5 degrees off the hips' front at 60 fps`);
+  assert.ok(jumps <= 2 && worst <= 0.189 + 1e-3, `${jumps} falls move a knee more than 15 cm in a 30 fps frame (worst ${(worst * 100).toFixed(1)} cm)`);
+});

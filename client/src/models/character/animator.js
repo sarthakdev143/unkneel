@@ -38,6 +38,25 @@ const AIM_HOLD = 1.1; // seconds the weapon stays up after the last shot
  */
 export const DEATH_BLEND = 0.24;
 /**
+ * gait-2: from this share of its stance on, a planted foot of the running stride rolls onto its toes, and a
+ * fall holds it where it was less and less (none at lift-off).
+ */
+export const DEATH_ROLL = 0.5;
+
+/**
+ * How much a fall holds a foot where it was at death (Death.start: times the height rule): a foot the
+ * stride has in the air not at all (the side-step's trail foot hovers 15 cm up, low enough for the height
+ * rule to hold it in mid-air, and the knee then dropped when the fall let go of it: corpse-knees), a planted
+ * one fully until DEATH_ROLL of its stance, then less to its lift-off; off the ground the height alone decides.
+ * @param {import('./locomotion.js').Locomotion} loco @param {{stance: number, u: number}} foot
+ */
+export function deathHold(loco, foot) {
+  if (!loco.grounded) return 1;
+  if (foot.stance !== 1) return 0;
+  if (!loco.gait) return 1;
+  return 1 - smooth((foot.u / loco.duty - DEATH_ROLL) / (1 - DEATH_ROLL));
+}
+/**
  * Seconds a soldier keeps its weapon's reload split (lod 1's magazine as a mesh of its own,
  * weaponRack.js) after a reload ends: a reload straight after does not swap the meshes back and
  * forth. The swap itself is invisible (the magazine is seated at both ends).
@@ -537,7 +556,11 @@ export function createAnimator(soldier) {
         if (opts.mirror !== undefined) mirror = opts.mirror;
       }
       from.copy(pose);
-      death.start(variant, mirror, Math.random, pose, !!headshot);
+      // gait-2: the fall holds a foot where it was only as much as the stride had it on the ground (in the
+      // air its height decides, as before): a swinging foot not at all, a foot rolling off its toes less
+      // and less (deathHold).
+      const feet = loco.feet;
+      death.start(variant, mirror, Math.random, pose, !!headshot, deathHold(loco, feet[0]), deathHold(loco, feet[1]));
       death.yawOffset =
         opts?.variant || variant === 'crumple' ? 0 : variant === 'back' ? Math.atan2(mx, mz) : variant === 'front' ? Math.atan2(-mx, -mz) : mirror ? Math.atan2(mz, -mx) : Math.atan2(-mz, mx);
       D.yaw = S.yaw;
