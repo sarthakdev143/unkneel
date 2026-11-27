@@ -102,6 +102,24 @@ function spawnPainter(startMs = PAINT_OFF_START_MS) {
   };
 }
 
+/** A paint worker spawned when a build starts (spawnDecalPainter), for the next atlas to take (prewarm). */
+let spare = null;
+
+/**
+ * Spawn a paint worker now, as a map build starts (world/index.js): it starts and loads its face while the
+ * build makes its world, so neither is waited for when its atlas is painted. The next atlas's prewarm()
+ * takes it. Nothing where the browser cannot paint off the thread, or one is waiting already.
+ */
+export function spawnDecalPainter() {
+  if (!spare && canPaint() && canPaintOff()) spare = spawnPainter();
+}
+
+/** Let a spare worker go (the environment is disposed). */
+export function dropDecalPainter() {
+  spare?.stop();
+  spare = null;
+}
+
 /**
  * @param {{size: number, anisotropy: number, worker?: boolean, workerStartMs?: number}} opts size of the square
  *   atlas in pixels; worker: false paints on the page only, workerStartMs: PAINT_OFF_START_MS (tests)
@@ -140,6 +158,97 @@ export function createDecalAtlas(opts) {
     return (measure.measureText(text).width + PAD * 4) / 48;
   }
 
+  /**
+   * Pack every cell on shelves (x, y, pw, ph), shrinking them together until they fit, and size the scratch
+   * canvas for the largest. Null without a DOM or a cell.
+   */
+  function pack() {
+    if (!canPaint() || cells.size === 0) return null;
+    const list = [...cells.values()].sort((a, b) => b.h - a.h);
+    let area = 0;
+    for (const c of list) area += (c.w + PAD * 2) * (c.h + PAD * 2);
+    scale = Math.min(1, Math.sqrt((size * size * 0.86) / area));
+    for (let attempt = 0; attempt < 12; attempt++) {
+      let x = PAD;
+      let y = PAD;
+      let shelf = 0;
+      let fits = true;
+      for (const c of list) {
+        c.pw = Math.max(4, Math.round(c.w * scale));
+        c.ph = Math.max(4, Math.round(c.h * scale));
+        if (x + c.pw + PAD > size) {
+          x = PAD;
+          y += shelf + PAD * 2;
+          shelf = 0;
+        }
+        if (y + c.ph + PAD > size) {
+          fits = false;
+          break;
+        }
+        c.x = x;
+        c.y = y;
+        x += c.pw + PAD * 2;
+        if (c.ph > shelf) shelf = c.ph;
+      }
+      if (fits) break;
+      scale *= 0.9;
+    }
+    // Cells are painted one at a time on a scratch canvas just large enough for the biggest of
+    // them (with its padding) and copied into the texture's pixel buffer: a canvas the size of
+    // the atlas would be 16 MB that the browser allocates and clears in one uninterruptible step.
+    let scratchW = 8;
+    let scratchH = 8;
+    for (const c of list) {
+      if (c.pw + PAD * 2 > scratchW) scratchW = c.pw + PAD * 2;
+      if (c.ph + PAD * 2 > scratchH) scratchH = c.ph + PAD * 2;
+    }
+    return { list, scratchW, scratchH };
+  }
+
+  /** The atlas's texture over `data` (size square, RGBA). */
+  function makeTexture(data) {
+    const texture = new THREE.DataTexture(data, size, size, THREE.RGBAFormat, THREE.UnsignedByteType);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.generateMipmaps = true;
+    texture.minFilter = THREE.LinearMipmapLinearFilter;
+    texture.magFilter = THREE.LinearFilter;
+    texture.anisotropy = Math.max(1, opts.anisotropy || 1);
+    texture.name = 'environment:decal-atlas';
+    texture.needsUpdate = true;
+    return texture;
+  }
+
+  /** What the paint worker needs of a packed cell. */
+  const cellMessage = (c) => ({ key: c.key, desc: c.desc, x: c.x, y: c.y, w: c.w, h: c.h, pw: c.pw, ph: c.ph, seed: c.seed });
+
+  /**
+   * Paint the packed cells into `data` on the page, time-sliced: packing is one step, the scratch canvas
+   * with its first draw another; then two per cell. False when the build is gone.
+   */
+  async function paintOnPage(list, scratchW, scratchH, data, slicer) {
+    const stage = slicer.stage;
+    if (await slicer.pause()) return false;
+    slicer.stage = `${stage}: atlas canvas`;
+    const canvas = document.createElement('canvas');
+    canvas.width = scratchW;
+    canvas.height = scratchH;
+    const g = canvas.getContext('2d', { willReadFrequently: true });
+    if (!g) return false;
+    if (await slicer.pause()) return false;
+    g.clearRect(0, 0, 4, 4);
+    if (await slicer.pause()) return false;
+    for (const c of list) {
+      slicer.stage = `${stage}: paint ${c.key.split(':')[0]}`;
+      paintCell(g, c, painterOf(c.desc));
+      if (slicer.due() && (await slicer.pause())) return false;
+      slicer.stage = `${stage}: read back`;
+      harvest(g, c, data, size);
+      if (slicer.due() && (await slicer.pause())) return false;
+    }
+    slicer.stage = stage;
+    return true;
+  }
+
   return {
     cell,
     textAspect,
@@ -172,7 +281,9 @@ export function createDecalAtlas(opts) {
      * load are behind it when render() comes. Nothing where the browser cannot paint off the thread.
      */
     prewarm() {
-      if (!painter && opts.worker !== false && canPaint() && canPaintOff()) painter = spawnPainter(opts.workerStartMs);
+      if (painter || opts.worker === false || !canPaint() || !canPaintOff()) return;
+      painter = spare || spawnPainter(opts.workerStartMs);
+      spare = null;
     },
     /** Let a worker spawned ahead go unused (the build went without its atlas). */
     release() {
@@ -190,76 +301,21 @@ export function createDecalAtlas(opts) {
      * @returns {Promise<THREE.Texture|null>|THREE.Texture|null} null without a DOM or when cancelled
      */
     render(slicer, isCancelled = () => false) {
-      if (!canPaint() || cells.size === 0) return null;
-      const list = [...cells.values()].sort((a, b) => b.h - a.h);
-      // Shrink everything together until the shelves fit.
-      let area = 0;
-      for (const c of list) area += (c.w + PAD * 2) * (c.h + PAD * 2);
-      scale = Math.min(1, Math.sqrt((size * size * 0.86) / area));
-      for (let attempt = 0; attempt < 12; attempt++) {
-        let x = PAD;
-        let y = PAD;
-        let shelf = 0;
-        let fits = true;
-        for (const c of list) {
-          c.pw = Math.max(4, Math.round(c.w * scale));
-          c.ph = Math.max(4, Math.round(c.h * scale));
-          if (x + c.pw + PAD > size) {
-            x = PAD;
-            y += shelf + PAD * 2;
-            shelf = 0;
-          }
-          if (y + c.ph + PAD > size) {
-            fits = false;
-            break;
-          }
-          c.x = x;
-          c.y = y;
-          x += c.pw + PAD * 2;
-          if (c.ph > shelf) shelf = c.ph;
-        }
-        if (fits) break;
-        scale *= 0.9;
-      }
-      // Cells are painted one at a time on a scratch canvas just large enough for the biggest of
-      // them (with its padding) and copied into the texture's pixel buffer: a canvas the size of
-      // the atlas would be 16 MB that the browser allocates and clears in one uninterruptible step.
-      let scratchW = 8;
-      let scratchH = 8;
-      for (const c of list) {
-        if (c.pw + PAD * 2 > scratchW) scratchW = c.pw + PAD * 2;
-        if (c.ph + PAD * 2 > scratchH) scratchH = c.ph + PAD * 2;
-      }
-      /** @type {any} */
-      let g = null;
-      /** @type {Uint8Array} */
-      let data = /** @type {any} */ (null);
-      const open = () => {
+      const packed = pack();
+      if (!packed) return null;
+      const { list, scratchW, scratchH } = packed;
+      if (!slicer) {
         const canvas = document.createElement('canvas');
         canvas.width = scratchW;
         canvas.height = scratchH;
-        g = canvas.getContext('2d', { willReadFrequently: true });
-        return !!g;
-      };
-      const finish = () => {
-        const texture = new THREE.DataTexture(data, size, size, THREE.RGBAFormat, THREE.UnsignedByteType);
-        texture.colorSpace = THREE.SRGBColorSpace;
-        texture.generateMipmaps = true;
-        texture.minFilter = THREE.LinearMipmapLinearFilter;
-        texture.magFilter = THREE.LinearFilter;
-        texture.anisotropy = Math.max(1, opts.anisotropy || 1);
-        texture.name = 'environment:decal-atlas';
-        texture.needsUpdate = true;
-        return texture;
-      };
-      if (!slicer) {
-        if (!open()) return null;
-        data = new Uint8Array(size * size * 4);
+        const g = canvas.getContext('2d', { willReadFrequently: true });
+        if (!g) return null;
+        const data = new Uint8Array(size * size * 4);
         for (const c of list) {
           paintCell(g, c, painterOf(c.desc));
           harvest(g, c, data, size);
         }
-        return finish();
+        return makeTexture(data);
       }
       return (async () => {
         const stage = slicer.stage;
@@ -271,43 +327,58 @@ export function createDecalAtlas(opts) {
           const worker = painter || spawnPainter(opts.workerStartMs);
           painter = null;
           const t0 = clock();
-          const painted = worker ? await worker.paint({ size, scratchW, scratchH, cells: list.map((c) => ({ key: c.key, desc: c.desc, x: c.x, y: c.y, w: c.w, h: c.h, pw: c.pw, ph: c.ph, seed: c.seed })) }, isCancelled) : null;
+          const painted = worker ? await worker.paint({ size, scratchW, scratchH, cells: list.map(cellMessage) }, isCancelled) : null;
           slicer.resume();
           if (painted === 'cancelled') return null;
           if (painted) {
-            data = painted.data;
             paintInfo = { where: 'worker', ms: { ...painted.ms, wait: Math.round(clock() - t0) } };
-            slicer.stage = `${stage}: texture`;
-            const texture = finish();
             slicer.stage = stage;
-            return texture;
+            return makeTexture(painted.data);
           }
         }
         paintInfo = { where: 'page', ms: null };
-        // Packing is one step, the scratch canvas with its first draw another, the texture's pixel
-        // buffer a third; then two per cell.
-        if (await slicer.pause()) return null;
-        slicer.stage = `${stage}: atlas canvas`;
-        if (!open()) return null;
-        if (await slicer.pause()) return null;
-        g.clearRect(0, 0, 4, 4);
-        if (await slicer.pause()) return null;
-        slicer.stage = `${stage}: atlas buffer`;
-        data = new Uint8Array(size * size * 4);
-        if (await slicer.pause()) return null;
-        for (const c of list) {
-          slicer.stage = `${stage}: paint ${c.key.split(':')[0]}`;
-          paintCell(g, c, painterOf(c.desc));
-          if (slicer.due() && (await slicer.pause())) return null;
-          slicer.stage = `${stage}: read back`;
-          harvest(g, c, data, size);
-          if (slicer.due() && (await slicer.pause())) return null;
-        }
-        slicer.stage = `${stage}: texture`;
-        const texture = finish();
+        const data = new Uint8Array(size * size * 4);
+        if (!(await paintOnPage(list, scratchW, scratchH, data, slicer))) return null;
         slicer.stage = stage;
-        return texture;
+        return makeTexture(data);
       })();
+    },
+    /**
+     * Pack and start painting, without waiting for the pixels (the build): the texture comes back at once,
+     * blank, with every cell's place (uv() is final), so the decal meshes are made and the build goes on
+     * while the paint worker paints. settle(slicer) then waits for the pixels and puts them in the texture,
+     * or paints them on the page, in slices, where the worker could not; false when the build is gone.
+     * Null without a DOM or a cell.
+     * @param {() => boolean} [isCancelled] the build is gone: the worker is stopped
+     * @returns {{texture: THREE.Texture, settle: (slicer: ReturnType<import('./util.js').createSlicer>) => Promise<boolean>}|null}
+     */
+    start(isCancelled = () => false) {
+      const packed = pack();
+      if (!packed) return null;
+      const { list, scratchW, scratchH } = packed;
+      const texture = makeTexture(new Uint8Array(size * size * 4));
+      const worker = opts.worker !== false && canPaintOff() ? painter || spawnPainter(opts.workerStartMs) : null;
+      painter = null;
+      const t0 = clock();
+      const job = worker ? worker.paint({ size, scratchW, scratchH, cells: list.map(cellMessage) }, isCancelled) : null;
+      return {
+        texture,
+        async settle(slicer) {
+          slicer.suspend();
+          const painted = job ? await job : null;
+          slicer.resume();
+          if (painted === 'cancelled') return false;
+          if (painted) {
+            texture.image.data = painted.data;
+            paintInfo = { where: 'worker', ms: { ...painted.ms, wait: Math.round(clock() - t0) } };
+          } else {
+            paintInfo = { where: 'page', ms: null };
+            if (!(await paintOnPage(list, scratchW, scratchH, texture.image.data, slicer))) return false;
+          }
+          texture.needsUpdate = true;
+          return true;
+        },
+      };
     },
   };
 }

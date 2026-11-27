@@ -57,10 +57,12 @@ function fallTimes(d) {
 
 /**
  * A worker that has not said it started by then (bankWorker.js says so the moment it is first asked) is
- * given up on: a blocked module or a CSP. One that has started is kept however slow its sounds are (a
- * loaded laptop): the main thread would synthesise them a whole sound per slice, 1-2.6 s frames on Home.
+ * given up on. One that has started is kept however slow its sounds are (a loaded laptop): the main
+ * thread would synthesise them a whole sound per slice, 1-2.6 s frames on Home. A blocked module or a
+ * CSP fails at once (onerror, a throwing constructor): this only catches a silent one, so it is long;
+ * a loaded Intel HD 4000 laptop's worker took 2.9-3.2 s to start, and one never did within 5 s (home-smooth).
  */
-export const WORKER_START_MS = 5000;
+export const WORKER_START_MS = 15000;
 
 /** Sounds the first screens need, most urgent first; the rest follow in catalogue order. */
 const FIRST = ['ui:', 'music:menu', 'amb:', 'hit:', 'sting:countdown', 'sting:match_start', 'step:', 'shot:', 'impact:', 'crack', 'whizz', 'distant:'];

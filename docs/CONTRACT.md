@@ -5736,13 +5736,16 @@ progress (`'Generating materials'`, `'Building geometry'`, `'Baking light'`, `'P
    counter-clockwise seen from the normal side; lettering reads left to right along `u`), offset
    `DECAL_OFFSET.STATIC` (5 mm) along the normal, `polygonOffset(-1, -1)`, `depthWrite: false`,
    `renderOrder = RENDER_ORDER.STATIC_DECAL`. The decals, prop markings and lettering share one atlas
-   (`world/decalAtlas.js`): its cells are packed on the page, and **painted off the main thread** where
-   the browser has `Worker` and `OffscreenCanvas` (`world/decalWorker.js`, spawned as the build starts placing
-   props so its start and its face's load are behind it: it says `{started}` at once, loads Barlow Condensed 700 into its own font set, paints every cell with the page's own code,
-   `world/decalPaint.js`, and sends the pixels back transferred) while the build yields; its canvas work
+   (`world/decalAtlas.js`): its cells are packed on the page and **painted off the main thread** where the
+   browser has `Worker` and `OffscreenCanvas` (`world/decalWorker.js`, spawned as the build starts,
+   `spawnDecalPainter`, so its start and its face's load are behind it: it says `{started}` at once, loads
+   Barlow Condensed 700 into its own font set, paints every cell with the page's own code,
+   `world/decalPaint.js`, and sends the pixels back transferred). The build does not wait for them at
+   step 4: the decal meshes are made from the packed cells at once (`atlas.start`), the build goes on, and
+   the pixels are put in before it returns (`settle`, the phase 'decal atlas (waited)'); its canvas work
    was 90-230 ms per cell slice in Home's backdrop build (home-smooth). A worker that has not started
    within `PAINT_OFF_START_MS` (4 s) or has not sent the atlas `PAINT_OFF_MS` (20 s) after, or that fails,
-   is let go and the page paints the atlas itself, a cell a slice, as before; a build gone meanwhile
+   is let go and the page paints the atlas itself there, a cell a slice, as before; a build gone meanwhile
    stops it and gets no atlas.
 5. **Light fixtures** for `mapDef.lights` per `fixture` (emissive; the light itself is the
    engine's). A `tube` runs along world X, or along Z when `|dir.z| > |dir.x|`.
@@ -6425,8 +6428,8 @@ getSoundIds() -> string[]
   is a distinct layered recipe (crack, body, thump, mechanism, tail) with per-shot variation. The bank
   synthesises in a Web Worker (`audio/bankWorker.js`) from the first gesture on; the worker answers its
   first request at once with `{started: true}`, and the bank gives it up for the main thread (a whole
-  sound per slice) only when it has not started within `WORKER_START_MS` (5 s: a blocked module, a
-  CSP), never because its first sound is slow (a loaded laptop: the main thread's fallback made 1-2.6 s
+  sound per slice) only when it has not started within `WORKER_START_MS` (15 s: a blocked module or a
+  CSP fails at once through `onerror`; a loaded laptop's worker took 2.9-3.2 s to start), never because its first sound is slow (a loaded laptop: the main thread's fallback made 1-2.6 s
   frames on Home, home-smooth).
 
 | On | Plays |

@@ -7,7 +7,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDecalAtlas, PAINT_OFF_START_MS } from '../client/src/world/decalAtlas.js';
+import { createDecalAtlas, PAINT_OFF_START_MS, spawnDecalPainter, dropDecalPainter } from '../client/src/world/decalAtlas.js';
 import { paintAtlas, painterOf, FONT } from '../client/src/world/decalPaint.js';
 import { DECAL_ART } from '../client/src/world/decalArt.js';
 import { createSlicer } from '../client/src/world/util.js';
@@ -274,5 +274,70 @@ test('spawned ahead (prewarm), the worker loads the face before the atlas is ask
     fill(atlas);
     await atlas.render(createSlicer(() => false, 1000));
     assert.equal(atlas.paintInfo.where, 'page');
+  });
+});
+
+test('start(): the atlas comes back at once, blank, with every cell placed, and the build goes on; settle() puts the worker\'s pixels in (the page\'s own when it cannot, none when the build is gone)', async () => {
+  // The page's pixels, for the comparison.
+  const page = await withGlobals({ document: fakeDocument([]) }, async () => {
+    const atlas = createDecalAtlas({ size: 256, anisotropy: 1, worker: false });
+    fill(atlas);
+    return (await atlas.render(createSlicer(() => false, 1000))).image.data;
+  });
+  const { FakeWorker, made } = fakeWorker({ slowMs: 60 });
+  await withGlobals({ document: fakeDocument([]), Worker: FakeWorker, OffscreenCanvas: class {} }, async () => {
+    const atlas = createDecalAtlas({ size: 256, anisotropy: 1 });
+    fill(atlas);
+    const started = atlas.start();
+    assert.ok(started.texture.isDataTexture);
+    assert.ok(started.texture.image.data.every((v) => v === 0), 'blank while the worker paints');
+    const cell = atlas.white();
+    assert.ok(atlas.uv(cell).every((v) => v > 0 && v < 1), 'every cell has its place already');
+    assert.equal(made.length, 1);
+    const version = started.texture.version;
+    assert.equal(await started.settle(createSlicer(() => false, 1000)), true);
+    assert.deepEqual(started.texture.image.data, page, 'the worker\'s pixels, the same as the page\'s');
+    assert.ok(started.texture.version > version, 'and the texture uploads them');
+    assert.equal(atlas.paintInfo.where, 'worker');
+  });
+  // A worker that fails: settle paints on the page.
+  const failing = fakeWorker({ fails: true });
+  const log = [];
+  await withGlobals({ document: fakeDocument(log), Worker: failing.FakeWorker, OffscreenCanvas: class {} }, async () => {
+    const atlas = createDecalAtlas({ size: 256, anisotropy: 1 });
+    fill(atlas);
+    const started = atlas.start();
+    assert.equal(await started.settle(createSlicer(() => false, 1000)), true);
+    assert.equal(log.filter((l) => l[0] === 'getImageData').length, 8, 'the page painted every cell');
+    assert.equal(atlas.paintInfo.where, 'page');
+  });
+  // The build gone while the worker paints.
+  let gone = false;
+  const slow = fakeWorker({ slowMs: 400 });
+  await withGlobals({ document: fakeDocument([]), Worker: slow.FakeWorker, OffscreenCanvas: class {} }, async () => {
+    const atlas = createDecalAtlas({ size: 128, anisotropy: 1 });
+    fill(atlas);
+    const started = atlas.start(() => gone);
+    gone = true;
+    assert.equal(await started.settle(createSlicer(() => gone, 1000)), false);
+    assert.equal(slow.made[0].terminated, true);
+  });
+});
+
+test('spawnDecalPainter(): a worker spawned as the build starts is the one the next atlas takes', async () => {
+  const { FakeWorker, made } = fakeWorker();
+  await withGlobals({ document: fakeDocument([]), Worker: FakeWorker, OffscreenCanvas: class {} }, async () => {
+    spawnDecalPainter();
+    spawnDecalPainter();
+    assert.equal(made.length, 1, 'one spare');
+    const atlas = createDecalAtlas({ size: 128, anisotropy: 1 });
+    atlas.prewarm();
+    assert.equal(made.length, 1, 'taken, not a second one');
+    fill(atlas);
+    assert.ok(await atlas.render(createSlicer(() => false, 1000)));
+    assert.equal(made[0].posted.filter((m) => m.type === 'paint').length, 1, 'the spare painted it');
+    spawnDecalPainter();
+    dropDecalPainter();
+    assert.equal(made[1].terminated, true, 'dropped');
   });
 });

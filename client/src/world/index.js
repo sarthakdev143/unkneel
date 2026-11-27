@@ -32,6 +32,7 @@ const loadWorldAsset = (mapDef, rays, opts) => codec().then((c) => c.loadWorldAs
 import { createPropRegistry } from './propRegistry.js';
 import { buildSingleProp, emitMarkings, placeProps } from './propPlacer.js';
 import { createDecalLayer } from './decals.js';
+import { dropDecalPainter, spawnDecalPainter } from './decalAtlas.js';
 import { buildCables } from './cables.js';
 import { buildFixtures } from './fixtures.js';
 import { buildWater } from './water.js';
@@ -226,6 +227,8 @@ export function createEnvironment(options = {}) {
       const needMesher = () => getMesher().catch(() => undefined);
       // ---- 0. materials (first: the worker starts on them before anything else) --
       onProgress(0, 'Generating materials');
+      // The decal atlas's paint worker starts (and loads its face) while the world is made (step 4).
+      spawnDecalPainter();
       slicer.stage = 'trim';
       const trims = buildTrimSolids(mapDef);
       if (!assetLoad) needMesher();
@@ -460,7 +463,6 @@ export function createEnvironment(options = {}) {
         return null;
       }
       adopt(decalPart);
-      prepareSoFar();
       phase('decals');
       onProgress(0.9, 'Dressing the set');
       if (await slicer.pause()) return null;
@@ -493,6 +495,13 @@ export function createEnvironment(options = {}) {
       adopt(backdrop);
       phase('backdrop');
       onProgress(0.96, 'Dressing the set');
+
+      // The decal atlas's pixels, painted off the thread since step 4 (or painted here where it could not).
+      if (decalPart?.settle) {
+        slicer.stage = 'decals: atlas';
+        if (!(await decalPart.settle(slicer))) return null;
+        phase('decal atlas (waited)');
+      }
 
       // ---- 5. textures in --------------------------------------------------------
       slicer.stage = 'materials';
@@ -661,6 +670,7 @@ export function createEnvironment(options = {}) {
       for (const item of loose.splice(0)) item.dispose();
       registry.dispose();
       access.dispose();
+      dropDecalPainter();
       sky = null;
     },
     /** Private to this module's preview and tests (CONTRACT I7): peers never call it. */

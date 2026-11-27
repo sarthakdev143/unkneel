@@ -300,8 +300,11 @@ export function createDecalLayer(opts) {
       await loadDecalFont();
       slicer.resume();
       if (await slicer.pause()) return null;
-      const texture = await atlas.render(slicer, isCancelled);
-      if (!texture) return null;
+      // Packed now and painted off the thread (decalAtlas.js start): the meshes are made from the cells'
+      // places and the build goes on; settle() puts the pixels in (or paints them here) before it returns.
+      const started = atlas.start(isCancelled);
+      if (!started) return null;
+      const { texture } = started;
       if (await slicer.pause()) {
         texture.dispose();
         return null;
@@ -315,7 +318,18 @@ export function createDecalLayer(opts) {
         }
         r = steps.next();
       }
-      return r.value;
+      const part = r.value;
+      if (!part) {
+        texture.dispose();
+        return null;
+      }
+      /** Wait for the atlas's pixels (or paint them here, in slices): false when the build is gone. */
+      part.settle = async (s) => {
+        const ok = await started.settle(s);
+        part.stats.paint = atlas.paintInfo;
+        return ok;
+      };
+      return part;
     },
     /** The same in one go (a single prop's markings). */
     buildNow() {

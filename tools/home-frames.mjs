@@ -107,6 +107,21 @@ const PROBE = () => {
   }
   const mark = (name) => P.marks.push([performance.now(), name]);
   const once = (name) => !P.marks.some((m) => m[1] === name) && mark(name);
+  // Program logs read (three does at a program's first use): when, how long the call waited, which program.
+  window.__hfLogs = [];
+  try {
+    const proto = WebGL2RenderingContext.prototype;
+    const read = proto.getProgramInfoLog;
+    proto.getProgramInfoLog = function (program) {
+      const t = performance.now();
+      const out = read.call(this, program);
+      const ms = performance.now() - t;
+      if (ms > 5) window.__hfLogs.push([t, ms, program]);
+      return out;
+    };
+  } catch {
+    // no WebGL2 here
+  }
   setInterval(() => {
     try {
       const app = window.__bl?.ctx?.app;
@@ -387,6 +402,11 @@ for (let run = 0; run < RUNS && !stopped; run++) {
           }
           return { atWorld: at.length, now: now.length, added };
         });
+        // Each program log read over 5 ms: ms after the handover, its wait, and the three program it was.
+        s.slowLogs = await page.evaluate((from) => {
+          const progs = window.__bl?.ctx?.engine?.renderer?.info?.programs || [];
+          return window.__hfLogs.map(([t, ms, gl]) => `${Math.round(t - from)}+${Math.round(ms)} ${progs.find((p) => p.program === gl)?.name || '?'}`);
+        }, s.landAt);
         s.audio = await page.evaluate(() => {
           try {
             const a = window.__bl.exec('audio.stats');
@@ -446,6 +466,7 @@ for (let run = 0; run < RUNS && !stopped; run++) {
         console.log(`  long frames (ms after the handover+length): ${s.long.map(([t, d]) => `${t}+${d}`).join(', ')}`);
         console.log(`  marks: ${s.marks.join(', ')}`);
         console.log(`  world asset files: ${s.files.join('; ')}; fx sheets ${s.sheets}; audio ${JSON.stringify(s.audio)}`);
+        if (s.slowLogs?.length) console.log(`  slow program log reads (first uses): ${s.slowLogs.join(', ')}`);
         if (s.programs) console.log(`  programs: ${s.programs.atWorld} at WORLD_LOADED, ${s.programs.now} now; made after it: ${s.programs.added.length} ${s.programs.added.slice(0, 12).join(', ')}`);
         if (s.world && typeof s.world === 'object') {
           console.log(`  world ${s.world.map} (asset ${s.world.asset}): build ${s.world.buildMs} ms, longest slice ${s.world.longestSliceMs} (${s.world.longestSliceIn}); ${s.world.phases?.map(([n, ms]) => `${n} ${ms}`).join(' | ')}`);
