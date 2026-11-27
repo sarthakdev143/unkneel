@@ -29,6 +29,8 @@ import {
   SIDE_RAMP,
   SIDE_NEED_ON,
   SIDE_NEED_OFF,
+  SIDE_BACK0,
+  SIDE_BACK1,
   SIDE_SWITCH_HOLD,
   SIDE_SWITCH_TIME,
   SIDE_START_TIME,
@@ -100,7 +102,7 @@ const ANKLE_UP = FOOT.ankle;
 const BALL_AHEAD = FOOT.ball;
 /** The thigh joints' half-spacing (rig.js HIP_X), and how far below the pelvis' height they are. */
 const HIP_X = 0.095;
-const HIP_DOWN = 0.07;
+const HIP_DOWN = 0.05;
 /** How much more a planted leg may need (squared metres, about 3 mm of reach) before it lets go (overReach). */
 const OVER_REACH = 0.005;
 const _v = new THREE.Vector3();
@@ -157,6 +159,7 @@ export class Locomotion {
      */
     this.stepW = 1;
     this.gaitYawOld = 0;
+    this.hipYawOld = 0;
     this.backOld = false;
     this.backAll = 0;
     this.laneCos = 1;
@@ -263,6 +266,7 @@ export class Locomotion {
     this.startFor = 0;
     this.stepW = 1;
     this.gaitYawOld = 0;
+    this.hipYawOld = 0;
     this.backOld = false;
     this.backAll = 0;
     this.laneCos = 1;
@@ -415,6 +419,8 @@ export class Locomotion {
     const w = this.stepW;
     const g = this.gaitYawOld + (this.gaitYaw - this.gaitYawOld) * w;
     this.hipYaw = lerp(Math.max(-HIP_YAW_MAX, Math.min(HIP_YAW_MAX, g * HIP_SHARE)), this.hipYaw, decay(10, dt));
+    // (The gait before gait-2's own hips, as they would be drawn: the reach guard's reference.)
+    this.hipYawOld = lerp(Math.max(-HIP_YAW_MAX, Math.min(HIP_YAW_MAX, this.gaitYawOld * HIP_SHARE)), this.hipYawOld, decay(10, dt));
     const c = Math.cos(this.hipYaw);
     const s = Math.sin(this.hipYaw);
     this.hipCos = c;
@@ -451,6 +457,9 @@ export class Locomotion {
     // and square hips to reach. (Not across the blend's hips: the need must not depend on the switch.)
     const hipCruise = Math.max(-HIP_YAW_MAX, Math.min(HIP_YAW_MAX, (this.tx > 0 ? -turn : turn) * (1 - S.slide) * HIP_SHARE));
     const latCruise = this.tx * Math.cos(hipCruise) - this.tz * Math.sin(hipCruise);
+    // (How far that way goes backward across those hips: only a backing-off side-step stands down.)
+    const fwdCruise = -this.tx * Math.sin(hipCruise) - this.tz * Math.cos(hipCruise);
+    const backing = smooth((-fwdCruise - SIDE_BACK0) / (SIDE_BACK1 - SIDE_BACK0));
     const acrossC = lerp(STANCE_LEN, STANCE_LEN_CROUCH, S.crouch) * (latCruise < 0 ? -latCruise : latCruise);
     const cruise = (S.cruise > 0 ? S.cruise : speed) * (this.tz > 0.3 ? MOVE.BACK_MULT : this.tx * this.tx > 0.8 ? MOVE.STRAFE_MULT : 1);
     const dc = Math.min(0.65, lerp(STANCE_LEN, STANCE_LEN_CROUCH, S.crouch) / (2 * strideFor(cruise, S.crouch, S.sprint)));
@@ -462,7 +471,9 @@ export class Locomotion {
     const needR = d < 0.5 ? acrossC * (1 - t * t * (3 - 2 * t)) : (acrossC * 0.5) / d;
     this.slowFor = this.gait && needR > SIDE_NEED_OFF && needR > needC ? this.slowFor + dt : 0;
     const needE = this.slowFor > SIDE_SLOW_HOLD ? needR : needC;
-    this.need = needE;
+    // The switch reads the need of a side-step that backs off (a strafe or a forward diagonal keeps it at any
+    // need: measured at a full side-step, only the slow guns aimed backing off diagonally fail).
+    this.need = needE * backing;
     this.stillFor = this.gait ? 0 : this.stillFor + dt;
     if (this.stillFor > SIDE_SWITCH_HOLD) this.fresh = true;
     if (this.fresh) {
@@ -472,7 +483,7 @@ export class Locomotion {
         this.fresh = false;
         this.startFor = 0;
       }
-      this.sideOn = needE < (SIDE_NEED_ON + SIDE_NEED_OFF) * 0.5;
+      this.sideOn = this.need < (SIDE_NEED_ON + SIDE_NEED_OFF) * 0.5;
       this.stepW = this.sideOn ? 1 : 0;
       this.holdFor = 0;
     } else {
@@ -480,7 +491,7 @@ export class Locomotion {
       // an edge: for SIDE_START_TIME the band is followed without the hold (the ramp still eases it).
       this.startFor += dt;
       const hold = this.startFor < SIDE_START_TIME ? 0 : SIDE_SWITCH_HOLD;
-      this.holdFor = (this.sideOn ? needE > SIDE_NEED_OFF : needE < SIDE_NEED_ON) ? this.holdFor + dt : 0;
+      this.holdFor = (this.sideOn ? this.need > SIDE_NEED_OFF : this.need < SIDE_NEED_ON) ? this.holdFor + dt : 0;
       if (this.holdFor > hold) {
         this.sideOn = !this.sideOn;
         this.holdFor = 0;
@@ -551,7 +562,7 @@ export class Locomotion {
   mainNeed(f) {
     const S = this.duty * 2 * this.stride;
     const H = this.height - HIP_DOWN;
-    const hm = Math.max(-HIP_YAW_MAX, Math.min(HIP_YAW_MAX, this.gaitYawOld * HIP_SHARE));
+    const hm = this.hipYawOld;
     const hmx = Math.cos(hm) * f.side * HIP_X;
     const hmz = -Math.sin(hm) * f.side * HIP_X + this.hipZ;
     const sym = Math.sin(f.myaw);
@@ -596,6 +607,11 @@ export class Locomotion {
   }
 
   guardReach(f) {
+    if (this.stepW === 0) {
+      f.gTx = 0;
+      f.gTz = 0;
+      return;
+    }
     // The stance's travel (a stance the speed then stretches is held by the lift-off end's limit below).
     const S = this.duty * 2 * this.stride;
     const tx = this.tx;
@@ -603,7 +619,7 @@ export class Locomotion {
     // The hips' height the legs reach down from (the thigh joints, on the pelvis' height before its drops).
     const H = this.height - HIP_DOWN;
     // The gait before gait-2: its hip, and the most leg its stance needs (landing, lift-off).
-    const hm = Math.max(-HIP_YAW_MAX, Math.min(HIP_YAW_MAX, this.gaitYawOld * HIP_SHARE));
+    const hm = this.hipYawOld;
     const hmx = Math.cos(hm) * f.side * HIP_X;
     const hmz = -Math.sin(hm) * f.side * HIP_X + this.hipZ;
     const sym = Math.sin(f.myaw);

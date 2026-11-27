@@ -37,8 +37,11 @@ export const SIDE_RAMP = 0.3;
  * linearly: lanes, hips, feet and the step round all read that one weight (stepW). The reach guard
  * (Locomotion.guardReach) holds at every weight.
  */
-export const SIDE_NEED_ON = 0.15;
-export const SIDE_NEED_OFF = 0.17;
+export const SIDE_NEED_ON = 0.45;
+export const SIDE_NEED_OFF = 0.5;
+/** The backward share of the travel across the stance's hips from which the switch reads the need (eased to SIDE_BACK1). */
+export const SIDE_BACK0 = 0.15;
+export const SIDE_BACK1 = 0.3;
 export const SIDE_SWITCH_HOLD = 1;
 export const SIDE_SWITCH_TIME = 0.4;
 /** For this long after setting off from standing (or a reset), the side-step follows the band without the hold. */

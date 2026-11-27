@@ -66,13 +66,15 @@ export const DEATH_TURN = 0.3;
  * @param {import('./locomotion.js').Locomotion} loco @param {{stance: number, u: number, pos: {x: number, z: number}}} foot
  */
 export function deathHold(loco, foot) {
-  if (!loco.grounded) return 1;
-  if (foot.stance !== 1) return 0;
+  // (As much as the gait is gait-2's: the gait before it, stepW 0, holds by the height alone, as it did.)
+  const w = loco.stepW;
+  if (!loco.grounded || w <= 0) return 1;
+  if (foot.stance !== 1) return 1 - w;
   const z = foot.pos.z * DEATH_REACH_AHEAD;
   const turned = loco.hipYaw < 0 ? -loco.hipYaw : loco.hipYaw;
-  const out = 1 - smooth((Math.sqrt(foot.pos.x * foot.pos.x + z * z) - DEATH_REACH) / (DEATH_REACH_FAR - DEATH_REACH)) * smooth(turned / DEATH_TURN);
-  if (!loco.gait) return out;
-  return out * (1 - smooth((foot.u / loco.duty - DEATH_ROLL) / (1 - DEATH_ROLL)));
+  let out = 1 - smooth((Math.sqrt(foot.pos.x * foot.pos.x + z * z) - DEATH_REACH) / (DEATH_REACH_FAR - DEATH_REACH)) * smooth(turned / DEATH_TURN);
+  if (loco.gait) out *= 1 - smooth((foot.u / loco.duty - DEATH_ROLL) / (1 - DEATH_ROLL));
+  return 1 + (out - 1) * w;
 }
 /**
  * Seconds a soldier keeps its weapon's reload split (lod 1's magazine as a mesh of its own,

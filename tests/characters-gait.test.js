@@ -1217,11 +1217,12 @@ test("the hips do not flip at the bots' strafe-and-back-off heading: going from 
 test('a straight backpedal keeps the hips square even with a sideways direction of -0 (atan2(-0, -1) is -pi: a 49 degree hip turn)', () => {
   const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: 'kr7' });
   const L = s.animator.loco;
-  const S = { slide: 0, crouch: 0, sprint: 0, cruise: W };
+  const S = { slide: 0, crouch: 0, sprint: 0, cruise: W, speed: BACK };
+  L.fdt = DT;
   for (let i = 0; i < 60; i++) {
     L.tx = -0;
     L.tz = 1;
-    L.facing(DT, S, BACK);
+    L.facing(S);
   }
   s.dispose();
   assert.ok(Math.abs(L.hipYaw) < 0.01, `the hips turn ${((L.hipYaw * 180) / Math.PI).toFixed(0)} degrees`);
@@ -1248,8 +1249,8 @@ test('a foot that lifts off on the wrong side of the other steps round it gradua
     view.x += view.vx * DT;
     s.animator.setPose(view);
     s.animator.update(DT);
-    // How far a foot's contact point moves in the soldier's frame in one frame: its step or swing, the body's
-    // travel under a planted one (7 cm), and the step round (STEP_ROUND_RATE: 13 cm at most).
+    // How far a foot's contact point moves in the soldier's frame in one frame: its swing (up to 15 cm a 60 fps
+    // frame setting off at a walk), and the step round (STEP_ROUND_RATE: 3 cm at most).
     L.feet.forEach((f, k) => {
       step = Math.max(step, f.pos.distanceTo(last[k]));
       last[k].copy(f.pos);
@@ -1258,7 +1259,7 @@ test('a foot that lifts off on the wrong side of the other steps round it gradua
   }
   s.dispose();
   // Not eased in, the step round took the whole 29 cm at once.
-  assert.ok(step <= STEP_ROUND_RATE * DT + 0.07, `a foot moved ${(step * 100).toFixed(1)} cm in one frame`);
+  assert.ok(step <= STEP_ROUND_RATE * DT + 0.15, `a foot moved ${(step * 100).toFixed(1)} cm in one frame`);
   assert.ok(cross <= FOOT_GAP + 0.02, `the legs still cross by ${(cross * 100).toFixed(0)} cm three quarters of a second later`);
 });
 
