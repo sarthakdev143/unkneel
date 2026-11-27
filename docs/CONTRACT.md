@@ -3497,7 +3497,8 @@ no target either, unless it is the one hurting this bot or firing at it (`firing
 of the bot): the others keep fighting, and a fight that ends on a
 downed enemy left be starts no hunt of it and no watch of it from cover (`_fightOver`; cover sought for a hurt
 then hides from where the hurt came from, and waits until the bot has placed that hurt: `Senses.hurt` below), nor
-is a downed enemy a lead to push toward or post against (`bestLead` in `team.js`). **The others cover the finish**
+is a downed enemy a lead to push toward or post against (`bestLead` in `team.js`). (Measurement variant lanes-only: the
+GUARD below is never started and no cover watch is turned.) **The others cover the finish**
 (2026-11-28, bots-3, `roam.js`): a bot with nothing of its own to do (no target, no errand, no lost contact to hunt)
 within `GUARD_NEAR` (12 m) of a downed enemy that a team-mate is finishing (a fresh claim) and that it has seen in
 the last 3 s holds where it stands facing out (`ERRAND.GUARD`, holding, its view sweeping as on a vantage) for

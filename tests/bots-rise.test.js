@@ -701,70 +701,6 @@ const off = (y1, y2) => {
   return d > Math.PI ? 2 * Math.PI - d : d;
 };
 
-test('near a down a team-mate is finishing, a bot with nothing to do covers it: it faces out toward the likely threat, then moves on', () => {
-  const { h, bot, brain, a, b } = coverRoom();
-  let guarded = false;
-  let guardAt = 0;
-  let atBody = 0;
-  let out = 0;
-  let idle = 0;
-  let longestIdle = 0;
-  let movedOn = false;
-  for (let i = 0; i < Math.round((RISE.GRACE + 6) / DT); i++) {
-    // A team-mate (not in the match) holds the finish all along; the side heard of b a while ago, to the south.
-    brain.side.claimFinish(a.id, 250, 1, h.match.time);
-    brain.side.callOut(b.id, -20.5, 0, 12, h.match.time - 6000);
-    plant(a, -10, -6, a.state.yaw);
-    h.tick();
-    if (h.match.time < a.downGraceUntil + 300) continue;
-    assert.notEqual(brain.targetId, a.id, 'the kneeling one is the team-mate\'s');
-    if (brain.errand === ERRAND.GUARD) {
-      if (!guarded) guardAt = h.match.time;
-      guarded = true;
-      assert.ok(brain.holding, 'covering is holding a spot, not wandering');
-      const y = bot.state.yaw;
-      // (Half a second to turn round.)
-      if (h.match.time - guardAt > 500 && off(y, yawTo(bot.state, a.state.x, a.state.z)) < 0.5) atBody++;
-      if (off(y, yawTo(bot.state, -20.5, 12)) < 0.9) out++;
-    } else if (guarded && brain.errand !== ERRAND.NONE) movedOn = true;
-    if (!brain.fightId && !brain.targetId && brain.errand === ERRAND.NONE) longestIdle = Math.max(longestIdle, ++idle);
-    else idle = 0;
-  }
-  assert.ok(guarded, 'it covered the finish');
-  assert.ok(out > 60, `facing out toward where the enemy was last heard of (${out} ticks)`);
-  assert.equal(atBody, 0, 'never staring at the kneeling body');
-  assert.ok(longestIdle < 60, `never standing about with nothing to do (${longestIdle} ticks at most)`);
-  assert.ok(movedOn, 'and then it got on with its own war');
-  assert.ok(b.state.alive);
-});
-
-test('a bot in cover watching the spot where its enemy went down turns its watch out while a team-mate finishes it', () => {
-  const { h, bot, brain, a } = coverRoom();
-  // In cover, eyes on where its enemy was (now kneeling there).
-  brain.errand = ERRAND.COVER;
-  brain.coverWhy = COVER.RELOAD;
-  brain.holding = true;
-  brain.coverLow = false;
-  brain.holdUntil = h.match.time + 9000;
-  brain.coverMinUntil = h.match.time + 9000;
-  brain.threatX = a.state.x;
-  brain.threatY = a.state.y + 1.6;
-  brain.threatZ = a.state.z;
-  let atBody = 0;
-  let out = 0;
-  for (let i = 0; i < Math.round((RISE.GRACE + 3) / DT); i++) {
-    brain.side.claimFinish(a.id, 250, 1, h.match.time);
-    plant(bot, -16, -6, bot.state.yaw);
-    plant(a, -10, -6, a.state.yaw);
-    h.tick();
-    if (h.match.time < a.downGraceUntil + 800 || brain.errand !== ERRAND.COVER) continue;
-    if (off(bot.state.yaw, yawTo(bot.state, a.state.x, a.state.z)) < 0.5) atBody++;
-    else out++;
-  }
-  assert.ok(out > 60, `it watches somewhere else (${out} ticks)`);
-  assert.ok(atBody < 10, `not the kneeling body (${atBody} ticks)`);
-});
-
 test('a far finisher stops its walk up and answers when the kneeling one fires in view, at anyone (bots-2: no free shot)', () => {
   const s = finishSetup('recruit', 16, () => {});
   const { h, bot, human } = s;
@@ -783,19 +719,3 @@ test('a far finisher stops its walk up and answers when the kneeling one fires i
   assert.ok(first > finishFrom + 2, `it answered from where the shooting found it (${first.toFixed(1)} m), not from close by`);
 });
 
-test('covering a finish, a bot turns its head to gunfire but is not drawn off to check it', () => {
-  const { h, bot, brain, a } = coverRoom();
-  let guarded = 0;
-  let checks = 0;
-  for (let i = 0; i < Math.round((RISE.GRACE + 3) / DT); i++) {
-    brain.side.claimFinish(a.id, 250, 1, h.match.time);
-    plant(a, -10, -6, a.state.yaw);
-    // Gunfire heard 15 m off every few ticks (the finish's own, or anyone's).
-    if (brain.errand === ERRAND.GUARD && i % 4 === 0) brain.senses.alert(ALERT.GUNFIRE, bot.state.x + 15, 0, bot.state.z, a.id, h.match.time);
-    h.tick();
-    if (brain.errand === ERRAND.GUARD) guarded++;
-    if (brain.errand === ERRAND.CHECK) checks++;
-  }
-  assert.ok(guarded > 60, `it covered the finish (${guarded} ticks)`);
-  assert.equal(checks, 0, 'and went to check no noise meanwhile');
-});

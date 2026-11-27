@@ -458,7 +458,6 @@ export function roam(bot, me, now, dt) {
     if (found < 0 && bot.cover.why === COVER.WATCH && bot.watchId > 0) startHunt(bot, me, bot.watchId, now);
   }
   if (bot.holding) {
-    if (bot.errand === ERRAND.COVER) watchOut(bot, me, now);
     hold(bot, me, now, dt);
     return;
   }
@@ -475,7 +474,7 @@ export function roam(bot, me, now, dt) {
     // RISE: nothing of its own to do next to a team-mate's finish: cover it, once (bots-3).
     if (bot.errand === ERRAND.NONE) {
       const down = finishToCover(bot, me, now);
-      if (down !== 0 && down !== bot.guardedId && startGuard(bot, me, down, now)) {
+      if (false && down !== 0 && down !== bot.guardedId && startGuard(bot, me, down, now)) {
         hold(bot, me, now, dt);
         return;
       }
