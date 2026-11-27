@@ -14,6 +14,26 @@ export const STANCE_LEN = 0.76;
 export const STANCE_LEN_CROUCH = 0.5;
 /** Hip to ankle with the knee all but straight. */
 export const LEG_REACH = (LEN.thigh + LEN.shin) * 0.996;
+/**
+ * gait-2, the side-step (footwork.js cycleFoot): along the hips' sideways axis the lead foot (on the side
+ * the body goes) makes its move within the first SIDE_WINDOW of its swing, the trail foot within the last,
+ * or within the flight between the lead's lift-off and the trail's touchdown when that is longer.
+ */
+export const SIDE_WINDOW = 0.42;
+/**
+ * Where that window cannot hold the move (a short flight: crouched, a slow start, double support) the
+ * lanes open by what is left of it beyond this (metres; the lanes' own gap takes the rest).
+ */
+export const SIDE_MARGIN = 0.06;
+/** The sideways share of the travel (hips' frame) from which a swing is all side-step; it eases in below. */
+export const SIDE_RAMP = 0.3;
+/** Rate (1/s) at which the lanes open and close for it, and the feet take the back style. */
+export const SPREAD_RATE = 8;
+export const BACK_RATE = 8;
+/** A swinging foot's ankle never comes nearer the other's than this, across the hips (Locomotion.keepApart). */
+export const FOOT_GAP = 0.04;
+/** The fastest a swinging foot takes up its step round the other foot (m/s). */
+export const STEP_ROUND_RATE = 8;
 /** Idle marks (ball of the foot, model space) and foot yaw: bladed stance, left foot leading. */
 export const HOME = Object.freeze([
   Object.freeze({ x: -0.135, z: -0.21, yaw: 0.12 }),
@@ -41,6 +61,18 @@ export function makeFoot(index) {
     s0: 0,
     /** This swing was started part way by startGait (not lifted out of a stance): its toes point down less. */
     short: false,
+    /**
+     * gait-2: the side-step shape of this swing, taken at its lift-off (footwork.js cycleFoot): > 0 the lead
+     * foot (its sideways move early in the swing), < 0 the trail foot (late), by how much (0 = none).
+     */
+    role: 0,
+    /**
+     * gait-2: how far this swinging foot steps round the other one (Locomotion.keepApart), along the hips'
+     * sideways axis (metres), and that offset in model space (it lands with it).
+     */
+    avoid: 0,
+    avx: 0,
+    avz: 0,
     /** Progress of the current swing, 0..1. */
     k: 0,
     t: 0,

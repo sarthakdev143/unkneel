@@ -2,12 +2,14 @@
 // animator fed what a client draws from, 30 Hz snapshots interpolated 100 ms behind, with the sim's
 // acceleration. Each test measures one defect a bot-match audit found: planted feet skidding on a
 // start, stop or reversal; the spine wrung strafing left with a long gun; a leg popping when the gait
-// starts or restarts; the hands popping on a rifle <-> pistol swap. Pure three.js maths.
+// starts or restarts; the hands popping on a rifle <-> pistol swap. gait-2 (2026-11-27): the legs
+// scissoring on strafes and diagonals and the hips flipping at the bots' back-off heading, without the
+// side-step becoming a hop (airborne share, footfalls) or popping. Pure three.js maths.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { PFLAG, MOVE, TEAM } from '../shared/constants.js';
+import { PFLAG, MOVE, TEAM, BUTTON } from '../shared/constants.js';
 import { WEAPONS, WEAPON_IDS } from '../shared/weapons.js';
 import { createInterpolation } from '../client/src/game/interp.js';
 import { createSoldier } from '../client/src/models/character/soldier.js';
@@ -16,6 +18,9 @@ import { createWeaponRack } from '../client/src/models/character/weaponRack.js';
 import { B, BONE_COUNT, FOOT } from '../client/src/models/character/rig.js';
 import { Pose } from '../client/src/models/character/pose.js';
 import { CATCH_UP_CADENCE_MAX } from '../client/src/models/character/locomotion.js';
+import { STEP_ROUND_RATE, FOOT_GAP } from '../client/src/models/character/gait.js';
+import { measure, createRecord, createPrev } from '../client/src/models/character/dev/poseCheck.js';
+import { createMotion, moveButtons } from '../server/bots/motion.js';
 
 const DT = 1 / 60;
 const SNAP = 1 / 30;
@@ -98,6 +103,20 @@ function remote(weaponId = 'kr7', { half = false, yaw = 0, turn = 0 } = {}) {
       st.vz += (ez * most) / d;
     }
   };
+  const motion = createMotion();
+  /**
+   * A bot's way of going `deg` degrees off its aim (+ to the right): the eight keys of server/bots/motion.js,
+   * the heading error carried from tick to tick, at the speed the sim gives those keys.
+   */
+  const botDrive = (deg, base) => {
+    const a = (deg * Math.PI) / 180;
+    const s = Math.sin(st.yaw);
+    const c = Math.cos(st.yaw);
+    const b = moveButtons(motion, st.yaw, -s * Math.cos(a) + c * Math.sin(a), -c * Math.cos(a) - s * Math.sin(a));
+    const f = (b & BUTTON.FORWARD ? 1 : 0) - (b & BUTTON.BACK ? 1 : 0);
+    const r = (b & BUTTON.RIGHT ? 1 : 0) - (b & BUTTON.LEFT ? 1 : 0);
+    drive(f, r, base * (f < 0 ? MOVE.BACK_MULT : f === 0 ? MOVE.STRAFE_MULT : 1));
+  };
   let frame = 0;
   /** One frame; `half`: posed every other frame with the time of both, as a soldier 45 m away is. Returns whether it was posed. */
   const step = () => {
@@ -116,7 +135,7 @@ function remote(weaponId = 'kr7', { half = false, yaw = 0, turn = 0 } = {}) {
     soldier.animator.update(half ? 2 * DT : DT);
     return true;
   };
-  return { soldier, st, view, drive, step };
+  return { soldier, st, view, drive, botDrive, step };
 }
 
 const drawn = new Pose();
@@ -201,6 +220,8 @@ const STARTS_STOPS = [
   ['forward -> back', [[2, 1, 0, W], [2, -1, 0, BACK]]],
   ['strafe left -> right', [[2, 0, -1, SIDE], [2, 0, 1, SIDE]]],
   ['strafe left -> stop', [[2, 0, -1, SIDE], [2, 0, 0, 0]]],
+  // gait-2: the hips swing from the strafe's turn to the backpedal's square.
+  ['strafe right -> back', [[2, 0, 1, SIDE], [2, -1, 0, BACK]]],
   ['sprint -> stop', [[2, 1, 0, MOVE.SPRINT_SPEED, PFLAG.SPRINTING], [2, 0, 0, 0]]],
 ];
 
@@ -448,6 +469,9 @@ test('strafing left with a long gun, the spine twists no more than 60 degrees: t
       ['strafe left aiming', 0, -1, SIDE * 0.8, PFLAG.ADS],
       ['forward left', 1, -1, W, 0],
       ['back right', -1, 1, BACK, 0],
+      // gait-2: a back-diagonal turns the hips toward its own side, as a strafe that way does.
+      ['back left', -1, -1, BACK, 0],
+      ['back left aiming', -1, -1, BACK * 0.8, PFLAG.ADS],
       ['crouched strafe left', 0, -1, MOVE.CROUCH_SPEED * 0.92, PFLAG.CROUCHED],
     ]) {
       const twist = worstTwist(id, f, r, speed, flags);
@@ -645,4 +669,275 @@ test('the catch-up cadence is clamped: a 0.3 m jump of the root in one 144 fps f
   assert.ok(L.gaitSpeed <= s.animator.state.speed + CATCH_UP_CADENCE_MAX + 1e-9, `the legs cover ${L.gaitSpeed.toFixed(1)} m/s`);
   assert.ok(L.gaitSpeed > s.animator.state.speed + 1, 'the catch-up still counts');
   s.dispose();
+});
+
+// ---------------------------------------------------------------------------------------- gait-2
+
+/** The legs' crossing this frame (poseCheck's legCross: the left ankle or knee right of the right one, hips' frame, metres). */
+function legCrossOf(P) {
+  const rec = createRecord();
+  measure(P, rec, { prev: createPrev(), dt: DT, dead: false });
+  return rec.legCross;
+}
+
+/** A steady gait in each key direction: [name, f, r]. */
+const DIRECTIONS = [
+  ['fwd', 1, 0], ['fwdR', 1, 1], ['right', 0, 1], ['backR', -1, 1],
+  ['back', -1, 0], ['backL', -1, -1], ['left', 0, -1], ['fwdL', 1, -1],
+];
+/** [name, base speed, flags]: the sim's speeds (BACK_MULT going back, STRAFE_MULT for a pure strafe). Sprinting only goes forward. */
+const STANCES = [
+  ['walk', W, 0],
+  ['ads', W * 0.8, PFLAG.ADS],
+  ['crouch', MOVE.CROUCH_SPEED * 0.92, PFLAG.CROUCHED],
+  ['sprint', MOVE.SPRINT_SPEED, PFLAG.SPRINTING],
+];
+const speedFor = (base, f) => base * (f < 0 ? MOVE.BACK_MULT : f === 0 ? MOVE.STRAFE_MULT : 1);
+const STEADY = STANCES.flatMap(([stance, base, flags]) =>
+  DIRECTIONS.filter(([, f]) => stance !== 'sprint' || f > 0).map(([dir, f, r]) => [`${stance} ${dir}`, f, r, speedFor(base, f), flags]),
+);
+
+/**
+ * The gait before gait-2 (main 97defa4), measured by steadyGait below: [airborne %, footfalls per second,
+ * lowest pelvis (m), worst leg-bone turn in a frame (degrees), fastest leg joint (m/s)].
+ */
+const BEFORE = {
+  'walk fwd': [50.8, 2.965, 0.899, 21.5, 6.8], 'walk fwdR': [50.8, 2.965, 0.899, 27.8, 8.3],
+  'walk right': [49.2, 2.892, 0.895, 30, 8.5], 'walk backR': [44.7, 2.824, 0.879, 27, 7],
+  'walk back': [44.7, 2.824, 0.891, 30, 7.5], 'walk backL': [44.7, 2.824, 0.879, 27, 7],
+  'walk left': [49.2, 2.892, 0.895, 30, 8.5], 'walk fwdL': [50.8, 2.965, 0.899, 27.8, 8.3],
+  'ads fwd': [43.6, 2.769, 0.902, 18, 5.3], 'ads fwdR': [43.6, 2.769, 0.902, 21.8, 6.2],
+  'ads right': [39.4, 2.687, 0.897, 25.6, 7.2], 'ads backR': [38.1, 2.617, 0.883, 27.2, 5.7],
+  'ads back': [38.1, 2.617, 0.895, 26.9, 6.7], 'ads backL': [38.1, 2.617, 0.883, 27.2, 5.7],
+  'ads left': [39.4, 2.687, 0.897, 25.6, 7.2], 'ads fwdL': [43.6, 2.769, 0.902, 21.8, 6.2],
+  'crouch fwd': [15, 3.695, 0.518, 11.6, 5.1], 'crouch fwdR': [15, 3.695, 0.518, 12.2, 5.1],
+  'crouch right': [13.1, 3.54, 0.518, 12.2, 4.8], 'crouch backR': [9.4, 3.393, 0.518, 13.7, 5.7],
+  'crouch back': [9.4, 3.393, 0.518, 13.1, 5.6], 'crouch backL': [9.4, 3.393, 0.518, 13.7, 5.7],
+  'crouch left': [13.1, 3.54, 0.518, 12.2, 4.8], 'crouch fwdL': [15, 3.695, 0.518, 12.2, 5.1],
+  'sprint fwd': [62.2, 3.363, 0.887, 31.1, 9.1], 'sprint fwdR': [62.2, 3.363, 0.887, 35.1, 9],
+  'sprint fwdL': [62.2, 3.363, 0.887, 35.1, 9],
+};
+
+/**
+ * 6 s of a steady gait after 1.5 s to settle: the worst leg crossing, the share of frames with neither foot
+ * in stance, footfalls per second (over the intervals between them) and the shortest and longest interval,
+ * the lowest pelvis, and the worst leg-bone turn and leg-joint speed in a frame.
+ */
+function steadyGait(f, r, speed, flags) {
+  const R = remote('kr7');
+  const L = R.soldier.animator.loco;
+  const prevQ = LEGS.map(() => new THREE.Quaternion());
+  const prevP = LEGS.map(() => new THREE.Vector3());
+  const o = { cross: 0, air: 0, frames: 0, low: Infinity, rot: 0, speed: 0, steps: 0, shortest: Infinity, longest: 0 };
+  let plants = 0;
+  let first = -1;
+  let last = -1;
+  let intervals = 0;
+  for (let i = 0; i < 450; i++) {
+    R.st.flags = BASE | flags;
+    R.drive(f, r, speed);
+    R.step();
+    if (i < 90) {
+      plants = L.plants;
+      continue;
+    }
+    const P = drawnPose(R.soldier.animator.pose);
+    o.frames++;
+    o.cross = Math.max(o.cross, legCrossOf(P));
+    if (L.feet[0].stance !== 1 && L.feet[1].stance !== 1) o.air++;
+    o.low = Math.min(o.low, P.pelvis.y);
+    LEGS.forEach((b, j) => {
+      if (i > 90) {
+        o.rot = Math.max(o.rot, angleStep(P.lq[b], prevQ[j]));
+        o.speed = Math.max(o.speed, P.mp[b].distanceTo(prevP[j]) / DT);
+      }
+      prevQ[j].copy(P.lq[b]);
+      prevP[j].copy(P.mp[b]);
+    });
+    if (L.plants !== plants) {
+      const t = i * DT;
+      if (first < 0) first = t;
+      else {
+        o.shortest = Math.min(o.shortest, t - last);
+        o.longest = Math.max(o.longest, t - last);
+        intervals++;
+      }
+      last = t;
+      plants = L.plants;
+    }
+  }
+  R.soldier.dispose();
+  o.air = (100 * o.air) / o.frames;
+  o.steps = intervals / (last - first);
+  return o;
+}
+
+/** steadyGait of every STEADY case, measured once for the tests below. */
+let steadyTable = null;
+const steadyAll = () => (steadyTable ??= STEADY.map(([name, f, r, speed, flags]) => [name, steadyGait(f, r, speed, flags)]));
+
+test("the legs never cross: in every key direction, walking, aiming, crouched and sprinting, ankles and knees stay apart in the hips' frame (30 Hz snapshots)", () => {
+  // Before gait-2: 46 cm strafing, 41 aiming, 34 back-diagonally, 24 sprinting diagonally, 11 crouched.
+  const bad = steadyAll().filter(([, o]) => o.cross > 0.06).map(([name, o]) => `${name} ${(o.cross * 100).toFixed(0)} cm`);
+  assert.deepEqual(bad, [], `the legs cross by more than 6 cm: ${bad.join(', ')}`);
+});
+
+test('a side-step is not a hop: in every direction the airborne share stays within 5 points and the footfalls within 10 % of the gait before gait-2, evenly spaced, and the hips no lower', () => {
+  // (A first prototype removed the crossing by shortening the stance: airborne 48 -> 69 %, footfalls 2.8 -> 3.8 a second.)
+  const bad = [];
+  for (const [name, o] of steadyAll()) {
+    const [air, steps, low] = BEFORE[name];
+    if (Math.abs(o.air - air) > 5) bad.push(`${name}: airborne ${o.air.toFixed(1)} % (was ${air})`);
+    if (Math.abs(o.steps - steps) > steps * 0.1) bad.push(`${name}: ${o.steps.toFixed(2)} footfalls a second (was ${steps})`);
+    // (Footfalls come at most a frame apart: 60 fps against a cycle that is not a whole number of frames.)
+    if (o.longest - o.shortest > DT + 1e-6) bad.push(`${name}: footfalls ${o.shortest.toFixed(3)}-${o.longest.toFixed(3)} s apart`);
+    if (o.low < low - 0.01) bad.push(`${name}: the pelvis goes down to ${o.low.toFixed(3)} m (was ${low})`);
+  }
+  assert.deepEqual(bad, []);
+});
+
+test('no new pops in a steady gait: no leg bone turns past 30 degrees or moves past 9 m/s in a frame where the gait before gait-2 stayed within them, nor past its own worst', () => {
+  const bad = [];
+  for (const [name, o] of steadyAll()) {
+    const [, , , rot, speed] = BEFORE[name];
+    if (o.rot > Math.max(30, rot) + 0.05) bad.push(`${name}: ${o.rot.toFixed(1)} degrees (was ${rot})`);
+    if (o.speed > Math.max(9, speed) + 0.05) bad.push(`${name}: ${o.speed.toFixed(1)} m/s (was ${speed})`);
+  }
+  assert.deepEqual(bad, []);
+});
+
+/**
+ * Transitions, each from 24 points of the stride: [name, phases, worst leg-bone turn (degrees) and fastest
+ * leg joint (m/s) before gait-2]. Phases [seconds, heading (degrees off the aim, + right), base speed,
+ * flags, bot]: a bot presses the eight keys with its heading error carried (server/bots/motion.js), a
+ * player the key of that heading.
+ */
+const TRANSITIONS = [
+  ['strafe L -> R', [[1.5, -90, W], [1.2, 90, W]], 40.5, 10],
+  ['strafe R -> L aiming', [[1.5, 90, W * 0.8, PFLAG.ADS], [1.2, -90, W * 0.8, PFLAG.ADS]], 33, 8.9],
+  ['idle -> strafe L', [[1.5, 0, 0], [1.2, -90, W]], 27.9, 7.9],
+  ['strafe L -> stop', [[1.5, -90, W], [1.2, 0, 0]], 28.3, 6.8],
+  ['forward -> strafe R', [[1.5, 0, W], [1.2, 90, W]], 34.3, 8.7],
+  ['strafe R -> back', [[1.5, 90, W], [1.2, 180, W]], 35.5, 9.6],
+  ['back -> strafe R', [[1.5, 180, W], [1.2, 90, W]], 38.6, 8.7],
+  ['bot 90 -> 119 (strafing, then backing off)', [[1.5, 90, W, 0, true], [1.2, 119, W, 0, true]], 49.5, 12.7],
+  ['bot 119 -> -119 (a strafe reversal backing off)', [[1.5, 119, W, 0, true], [1.2, -119, W, 0, true]], 34.9, 9.1],
+  ['bot 119 held', [[1.5, 119, W, 0, true], [1.2, 119, W, 0, true]], 26.5, 6.4],
+  ['bot 61 -> -61 (a strafe reversal closing in)', [[1.5, 61, W, 0, true], [1.2, -61, W, 0, true]], 30.7, 8.4],
+  ['forward left -> back right', [[1.5, -45, W], [1.2, 135, W]], 39.4, 11.4],
+  ['crouched strafe L -> R', [[1.5, -90, MOVE.CROUCH_SPEED, PFLAG.CROUCHED], [1.2, 90, MOVE.CROUCH_SPEED, PFLAG.CROUCHED]], 28.3, 13.4],
+  ['sprint forward left -> right', [[1.5, -45, MOVE.SPRINT_SPEED, PFLAG.SPRINTING], [1.2, 45, MOVE.SPRINT_SPEED, PFLAG.SPRINTING]], 41.5, 11.3],
+];
+const KEY_OF = { 0: [1, 0], 45: [1, 1], 90: [0, 1], 135: [-1, 1], 180: [-1, 0], '-45': [1, -1], '-90': [0, -1], '-135': [-1, -1] };
+
+/** One transition from lead-in `lead` (s): over its second phase, the worst crossing, leg pop and the hips' turn rate (degrees a second). */
+function transition(phases, lead) {
+  const R = remote('kr7');
+  const L = R.soldier.animator.loco;
+  const prevQ = LEGS.map(() => new THREE.Quaternion());
+  const prevP = LEGS.map(() => new THREE.Vector3());
+  const o = { cross: 0, rot: 0, speed: 0, hipRate: 0 };
+  let have = false;
+  let hip = NaN;
+  phases.forEach(([seconds, heading, base, flags = 0, bot = false], p) => {
+    const n = Math.round((p === 0 ? seconds + lead : seconds) / DT);
+    for (let i = 0; i < n; i++) {
+      R.st.flags = BASE | flags;
+      if (bot) R.botDrive(heading, base);
+      else {
+        const [f, r] = base ? KEY_OF[heading] : [0, 0];
+        R.drive(f, r, speedFor(base, f));
+      }
+      R.step();
+      if (p === 0) continue;
+      const P = drawnPose(R.soldier.animator.pose);
+      o.cross = Math.max(o.cross, legCrossOf(P));
+      if (hip === hip) o.hipRate = Math.max(o.hipRate, (Math.abs(L.hipYaw - hip) * RAD) / DT);
+      hip = L.hipYaw;
+      LEGS.forEach((b, j) => {
+        if (have) {
+          o.rot = Math.max(o.rot, angleStep(P.lq[b], prevQ[j]));
+          o.speed = Math.max(o.speed, P.mp[b].distanceTo(prevP[j]) / DT);
+        }
+        prevQ[j].copy(P.lq[b]);
+        prevP[j].copy(P.mp[b]);
+      });
+      have = true;
+    }
+  });
+  R.soldier.dispose();
+  return o;
+}
+
+let transitionTable = null;
+/** Every transition's worst over its 24 lead-ins. */
+const transitionsAll = () =>
+  (transitionTable ??= TRANSITIONS.map(([name, phases, rot, speed]) => {
+    const w = { cross: 0, rot: 0, speed: 0, hipRate: 0 };
+    for (let k = 0; k < 24; k++) {
+      const o = transition(phases, k * 0.025);
+      for (const key of Object.keys(w)) w[key] = Math.max(w[key], o[key]);
+    }
+    return [name, w, rot, speed];
+  }));
+
+test("through strafe reversals, a strafe into a backpedal and back, and the bots' back-off heading, from any point of the stride, the legs never cross (30 Hz snapshots)", () => {
+  // Before gait-2: 35-91 cm.
+  const bad = transitionsAll().filter(([, w]) => w.cross > 0.06).map(([name, w]) => `${name} ${(w.cross * 100).toFixed(0)} cm`);
+  assert.deepEqual(bad, [], `the legs cross by more than 6 cm: ${bad.join(', ')}`);
+});
+
+test('no new pops through those transitions: no leg bone more than 10 % past 30 degrees and 9 m/s a frame, or past the gait before gait-2 in the same transition where it went further', () => {
+  // (Transitions start and stop swings part way: the gait before gait-2 reached 41.5 degrees and 13.4 m/s in
+  // them. Measured after: most calmer, the rest within 0.8 m/s and 1.2 degrees of it.)
+  const bad = [];
+  for (const [name, w, rot, speed] of transitionsAll()) {
+    if (w.rot > Math.max(30, rot) * 1.1) bad.push(`${name}: ${w.rot.toFixed(1)} degrees (was ${rot})`);
+    if (w.speed > Math.max(9, speed) * 1.1) bad.push(`${name}: ${w.speed.toFixed(1)} m/s (was ${speed})`);
+  }
+  assert.deepEqual(bad, []);
+});
+
+test("the hips do not flip at the bots' strafe-and-back-off heading: going from a strafe into it, or holding it, they turn smoothly", () => {
+  // Before gait-2 the forward/backward switch sat on that heading (about 119 degrees, dithered between two
+  // keys): the hips swung 90 degrees at up to 315 degrees a second (390 in the audit's bot replay).
+  const rows = transitionsAll();
+  const rate = (prefix) => rows.find(([name]) => name.startsWith(prefix))[1].hipRate;
+  assert.ok(rate('bot 90 -> 119') <= 100, `strafe into the back-off heading: the hips turn at ${rate('bot 90 -> 119').toFixed(0)} degrees a second`);
+  assert.ok(rate('bot 119 held') <= 15, `holding it: ${rate('bot 119 held').toFixed(0)} degrees a second`);
+});
+
+test('a foot that lifts off on the wrong side of the other steps round it gradually, then comes down where it stepped: no yank, no crossing left', () => {
+  // Two planted feet can be left crossed (a landing, a respawn): the first to lift must not jump to the other side.
+  const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: 'kr7' });
+  const view = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vx: 0, vy: 0, vz: 0, flags: BASE, weaponId: 'kr7' };
+  for (let i = 0; i < 60; i++) {
+    s.animator.setPose(view);
+    s.animator.update(DT);
+  }
+  const L = s.animator.loco;
+  // The left foot planted 25 cm right of the right one.
+  L.feet[0].pos.x = L.feet[1].pos.x + 0.25;
+  L.feet[0].pos.z = L.feet[1].pos.z;
+  const last = L.feet.map((f) => f.pos.clone());
+  let step = 0;
+  let cross = 0;
+  for (let i = 0; i < 90; i++) {
+    // A strafe to the left: the left foot, off its mark, steps first.
+    view.vx = -SIDE * Math.min(1, i / 8);
+    view.x += view.vx * DT;
+    s.animator.setPose(view);
+    s.animator.update(DT);
+    // How far a foot's contact point moves in the soldier's frame in one frame: its step or swing, the body's
+    // travel under a planted one (7 cm), and the step round (STEP_ROUND_RATE: 13 cm at most).
+    L.feet.forEach((f, k) => {
+      step = Math.max(step, f.pos.distanceTo(last[k]));
+      last[k].copy(f.pos);
+    });
+    if (i > 45) cross = Math.max(cross, legCrossOf(drawnPose(s.animator.pose)));
+  }
+  s.dispose();
+  // Not eased in, the step round took the whole 29 cm at once.
+  assert.ok(step <= STEP_ROUND_RATE * DT + 0.07, `a foot moved ${(step * 100).toFixed(1)} cm in one frame`);
+  assert.ok(cross <= FOOT_GAP + 0.02, `the legs still cross by ${(cross * 100).toFixed(0)} cm three quarters of a second later`);
 });

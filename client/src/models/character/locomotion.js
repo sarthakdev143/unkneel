@@ -16,7 +16,24 @@
 import * as THREE from 'three';
 import { MOVE } from '../../../../shared/constants.js';
 import { B, FOOT } from './rig.js';
-import { GAIT_ON, GAIT_OFF, STANCE_LEN, STANCE_LEN_CROUCH, LEG_REACH, HOME, KNEEL, makeFoot, strideFor } from './gait.js';
+import {
+  GAIT_ON,
+  GAIT_OFF,
+  STANCE_LEN,
+  STANCE_LEN_CROUCH,
+  LEG_REACH,
+  HOME,
+  KNEEL,
+  SIDE_WINDOW,
+  SIDE_MARGIN,
+  SIDE_RAMP,
+  SPREAD_RATE,
+  BACK_RATE,
+  FOOT_GAP,
+  STEP_ROUND_RATE,
+  makeFoot,
+  strideFor,
+} from './gait.js';
 import { startGait, stopGait, touchDown, cycleFoot, idleFoot } from './footwork.js';
 import { solveLimb, ikResult, ANG, quatYXZ, BLEND, slerpBy, lerpBy, lerp, smooth, decay, SPRING_STEP } from './pose.js';
 import { leanAmount } from '../../../../shared/pose.js';
@@ -65,6 +82,11 @@ export const CATCH_UP_CADENCE_MAX = 15;
 export const SETTLE_RATE = 14;
 /** The furthest the hips turn toward the travel (radians): a strafe takes all of it. */
 export const HIP_YAW_MAX = 0.85;
+/**
+ * The share of the travel's angle the hips turn by: its angle to the aim up to the side, past the side its
+ * angle to straight back (gait-2: one continuous map, no forward/backward switch).
+ */
+export const HIP_SHARE = 0.55;
 /** Ball of the foot to the ankle, in the foot's frame (module constants: never boxed when passed on). */
 const ANKLE_UP = FOOT.ankle;
 const BALL_AHEAD = FOOT.ball;
@@ -84,6 +106,18 @@ export class Locomotion {
     this.back = false;
     this.gaitYaw = 0;
     this.hipYaw = 0;
+    /** gait-2: cos and sin of hipYaw; the travel across the hips (+ to their right), along them (+ ahead), and its size across. */
+    this.hipCos = 1;
+    this.hipSin = 0;
+    this.lat = 0;
+    this.fwd = 1;
+    this.sideShare = 0;
+    /** 0..1: the feet's back style (a backward travel in the hips' frame); 0..1: how much of a swing is a side-step. */
+    this.backW = 0;
+    this.sideW = 0;
+    /** The side-step's window (share of a swing) and how far its lanes are opened (metres). */
+    this.window = SIDE_WINDOW;
+    this.spread = 0;
     this.tx = 0;
     this.tz = -1;
     this.stride = 1;
@@ -154,6 +188,10 @@ export class Locomotion {
       f.k = 0;
       f.s0 = 0;
       f.short = false;
+      f.role = 0;
+      f.avoid = 0;
+      f.avx = 0;
+      f.avz = 0;
       f.holdY = 0;
       f.holdP = 0;
       f.lastY = NaN;
@@ -164,6 +202,15 @@ export class Locomotion {
     this.back = false;
     this.gaitYaw = 0;
     this.hipYaw = 0;
+    this.hipCos = 1;
+    this.hipSin = 0;
+    this.lat = 0;
+    this.fwd = 1;
+    this.sideShare = 0;
+    this.backW = 0;
+    this.sideW = 0;
+    this.window = SIDE_WINDOW;
+    this.spread = 0;
     this.kneel = kneeling ? 1 : 0;
     this.kneelDown = this.kneel;
     this.grounded = true;
@@ -270,16 +317,7 @@ export class Locomotion {
       this.tx = tx;
       this.tz = tz;
     }
-    // Toward the travel direction, or away from it when backing up.
-    const ahead = -this.tz;
-    if (!this.back && ahead < -0.42) this.back = true;
-    else if (this.back && ahead > -0.26) this.back = false;
-    const moveW = smooth((speed - 0.3) / 0.9);
-    const gx = this.back ? -this.tx : this.tx;
-    const gz = this.back ? -this.tz : this.tz;
-    const gaitTarget = Math.atan2(-gx, -gz) * moveW * (1 - S.slide);
-    this.gaitYaw = lerp(gaitTarget, this.gaitYaw, decay(12, dt));
-    this.hipYaw = lerp(Math.max(-HIP_YAW_MAX, Math.min(HIP_YAW_MAX, this.gaitYaw * 0.55)), this.hipYaw, decay(10, dt));
+    this.facing(dt, S, speed);
     // RISE: downed (S.down) is the kneel whatever is left of the speed, and it comes down quicker.
     const kneelTarget = Math.max(S.crouch * (1 - smooth((speed - 0.25) / 0.5)), S.down) * (grounded ? 1 : 0);
     this.kneel = lerp(kneelTarget, this.kneel, decay(S.down > 0.5 ? 14 : 9, dt));
@@ -290,6 +328,51 @@ export class Locomotion {
       if (!this.gait && speed > GAIT_ON) startGait(this);
       else if (this.gait && speed < GAIT_OFF) stopGait(this);
     } else if (this.gait) this.gait = false;
+  }
+
+  /**
+   * gait-2: the hips' turn, and the travel in their frame. The gait's direction (gaitYaw, the first of two
+   * filters) is the travel's angle to the aim up to the side and past it the angle to straight back, so it
+   * is one continuous map of where the body goes: a back-diagonal turns the hips toward its own side as a
+   * forward one does, a straight backpedal squares them, and nothing flips between the two (the old
+   * forward/backward switch sat on the bots' strafe-and-back-off heading and swung the hips 90 degrees).
+   * Then the side-step for that travel: its window in the swing and the lanes' spread (footwork.js cycleFoot).
+   */
+  facing(dt, S, speed) {
+    const a = Math.atan2(this.tx < 0 ? -this.tx : this.tx, -this.tz);
+    const turn = a <= Math.PI / 2 ? a : Math.PI - a;
+    const moveW = smooth((speed - 0.3) / 0.9);
+    const gaitTarget = (this.tx > 0 ? -turn : turn) * moveW * (1 - S.slide);
+    this.gaitYaw = lerp(gaitTarget, this.gaitYaw, decay(12, dt));
+    this.hipYaw = lerp(Math.max(-HIP_YAW_MAX, Math.min(HIP_YAW_MAX, this.gaitYaw * HIP_SHARE)), this.hipYaw, decay(10, dt));
+    const c = Math.cos(this.hipYaw);
+    const s = Math.sin(this.hipYaw);
+    this.hipCos = c;
+    this.hipSin = s;
+    // The travel across the hips (+ to their right) and along them (+ ahead).
+    const lat = this.tx * c - this.tz * s;
+    const fwd = -this.tx * s - this.tz * c;
+    this.lat = lat;
+    this.fwd = fwd;
+    const side = lat < 0 ? -lat : lat;
+    this.sideShare = side;
+    this.backW = lerp(smooth((-fwd - 0.3) / 0.5), this.backW, decay(BACK_RATE, dt));
+    // (Diagnostics read the back style as a flag: tools/pose-sanity.mjs.)
+    this.back = this.backW > 0.5;
+    this.sideW = smooth(side / SIDE_RAMP);
+    // The lead foot's sideways move has to be over before the trail foot lands, and the trail's cannot start
+    // before the lead lifts: the flight between them, as a share of a swing (none with double support).
+    const d = this.duty;
+    const flight = d < 0.5 ? (0.5 - d) / (1 - d) : 0;
+    const win = flight > SIDE_WINDOW ? flight : SIDE_WINDOW;
+    this.window = win;
+    // What of the sideways stance travel that window cannot take, the lanes open by: the share of the lead's
+    // move left at the trail's touchdown, or with double support the stride across the hips.
+    const across = lerp(STANCE_LEN, STANCE_LEN_CROUCH, S.crouch) * side;
+    const t = flight / win;
+    const need = d < 0.5 ? across * (1 - t * t * (3 - 2 * t)) : (across * 0.5) / d;
+    const spread = need > SIDE_MARGIN ? (need - SIDE_MARGIN) * this.sideW : 0;
+    this.spread = lerp(spread, this.spread, decay(SPREAD_RATE, dt));
   }
 
   /** Which feet are down, and where every foot is this frame. */
@@ -317,9 +400,60 @@ export class Locomotion {
       idleFoot(this, fl, fr, dt, S);
       idleFoot(this, fr, fl, dt, S);
     }
+    this.keepApart(fl, fr, dt, S);
     this.settleFeet(fl, dt);
     this.settleFeet(fr, dt);
     this.shifted = false;
+  }
+
+  /**
+   * gait-2: a swinging foot steps round the other one, never across it: across the hips as they will be
+   * drawn this frame (their turn and the stride's twist, updatePelvis), its ankle (above and behind the ball
+   * by the foot's yaw and pitch, as footTarget puts it) is kept FOOT_GAP from the other's. The step round
+   * eases in at STEP_ROUND_RATE at most, keeps its share between two swinging feet from frame to frame and
+   * is landed with (avx, avz), so no foot jumps when one lifts or lands; a planted foot is never moved.
+   */
+  keepApart(fl, fr, dt, S) {
+    const runAmt = smooth(S.speed / MOVE.WALK_SPEED) * this.run;
+    const yaw = this.hipYaw + Math.sin(this.phase * TAU - 0.4 * Math.PI) * (0.07 + 0.07 * runAmt) * this.run;
+    const rx = Math.cos(yaw);
+    const rz = -Math.sin(yaw);
+    const pl = fl.pitch + fl.holdP;
+    const pr = fr.pitch + fr.holdP;
+    const al = fl.pos.x * rx + fl.pos.z * rz + (ANKLE_UP * Math.sin(pl) + BALL_AHEAD * Math.cos(pl)) * Math.sin(fl.yaw - yaw);
+    const ar = fr.pos.x * rx + fr.pos.z * rz + (ANKLE_UP * Math.sin(pr) + BALL_AHEAD * Math.cos(pr)) * Math.sin(fr.yaw - yaw);
+    const short = FOOT_GAP - (ar - al);
+    const c = short > 0 ? short : 0;
+    let aL = 0;
+    let aR = 0;
+    if (!fl.planted && !fr.planted) {
+      const was = fr.avoid - fl.avoid;
+      const toL = was > 1e-6 ? -fl.avoid / was : 0.5;
+      aL = -c * toL;
+      aR = c * (1 - toL);
+    } else if (!fl.planted) aL = -c;
+    else if (!fr.planted) aR = c;
+    const most = STEP_ROUND_RATE * dt;
+    this.stepRound(fl, aL, rx, rz, most);
+    this.stepRound(fr, aR, rx, rz, most);
+  }
+
+  /** One foot's step round (keepApart): eased toward `a` by at most `most`, along (rx, rz); a planted foot has none. */
+  stepRound(f, a, rx, rz, most) {
+    if (f.planted) {
+      f.avoid = 0;
+      f.avx = 0;
+      f.avz = 0;
+      return;
+    }
+    const d = a - f.avoid;
+    f.avoid += d > most ? most : d < -most ? -most : d;
+    f.avx = rx * f.avoid;
+    f.avz = rz * f.avoid;
+    f.pos.x += f.avx;
+    f.pos.z += f.avz;
+    f.ball.x = f.pos.x;
+    f.ball.z = f.pos.z;
   }
 
   /**

@@ -11,6 +11,17 @@ import { MOVE } from '../../../../shared/constants.js';
 import { FOOT } from './rig.js';
 import { STANCE_LEN, STANCE_LEN_CROUCH, HOME } from './gait.js';
 
+/** A foot's swing starts from where it is: no step round the other foot carried into it. */
+function rebase(f) {
+  f.from.copy(f.pos);
+  f.avoid = 0;
+  f.avx = 0;
+  f.avz = 0;
+}
+
+/** The side-step shape a swing lifting off now takes (gait-2): + lead, - trail, by the sideways weight. */
+const roleOf = (L, f) => (f.side * L.lat > 0 ? L.sideW : -L.sideW);
+
 const _v = new THREE.Vector3();
 
 export function startGait(L) {
@@ -27,13 +38,15 @@ export function startGait(L) {
     if (u >= L.duty) {
       f.planted = false;
       f.timed = false;
-      f.from.copy(f.pos);
+      rebase(f);
       f.fromYaw = f.yaw;
       f.gyFrom = f.gy;
       f.gyTo = f.gy;
       f.s0 = Math.min(0.9, (u - L.duty) / (1 - L.duty));
       f.k = 0;
       f.short = true;
+      // (A swing started part way is that much less of a side-step: its move would be crammed into what is left.)
+      f.role = roleOf(L, f) * (1 - f.s0);
     } else if (!f.planted) {
       f.planted = true;
       f.timed = false;
@@ -48,7 +61,7 @@ export function stopGait(L) {
   for (const f of L.feet) {
     if (f.planted) continue;
     f.timed = true;
-    f.from.copy(f.pos);
+    rebase(f);
     f.fromYaw = f.yaw;
     f.gyFrom = f.gy;
     f.gyTo = f.gy;
@@ -67,6 +80,9 @@ export function touchDown(L) {
     f.from.set(f.ankle.x, 0, f.ankle.z - 0.1);
     f.pos.copy(f.from);
     f.ball.copy(f.from);
+    f.avoid = 0;
+    f.avx = 0;
+    f.avz = 0;
     f.yaw = L.hipYaw;
     f.fromYaw = f.yaw;
     f.pitch = 0;
@@ -102,17 +118,25 @@ export function cycleFoot(L, f, S) {
   // and a call that is not inlined boxes its float arguments.)
   const halfUp = 0.1 - 0.04 * runAmt - 0.015 * sprint;
   const half = halfUp + (0.125 - halfUp) * crouch;
-  const cg = Math.cos(L.gaitYaw);
-  const sg = Math.sin(L.gaitYaw);
-  // Mark under the hip: to the side of the gait's facing, a little ahead of it.
-  const hx = cg * f.side * half - sg * 0.1;
-  const hz = -sg * f.side * half - cg * 0.1;
-  const lead = (STANCE_LEN + (STANCE_LEN_CROUCH - STANCE_LEN) * crouch) * (L.back ? 0.5 : 0.42);
+  // gait-2: the lanes are on the hips' own axes (cos and sin of their turn), opened by the side-step's spread.
+  const cg = L.hipCos;
+  const sg = L.hipSin;
+  const lane = half + L.spread * 0.5;
+  // Mark under the hip: to the side of the hips' facing, a little ahead of it.
+  const hx = cg * f.side * lane - sg * 0.1;
+  const hz = -sg * f.side * lane - cg * 0.1;
+  // The back style (backW): the mark further along, a shorter toe-off, the toes first.
+  const back = L.backW;
+  const lead = (STANCE_LEN + (STANCE_LEN_CROUCH - STANCE_LEN) * crouch) * (0.42 + 0.08 * back);
   const tx = hx + L.tx * lead;
   const tz = hz + L.tz * lead;
-  const yawTarget = L.gaitYaw * 0.8 - f.side * 0.07;
-  const off = (0.5 + 0.2 * runAmt + 0.12 * sprint) * (L.back ? 0.35 : 1) * (1 - 0.4 * crouch);
-  const strike = L.back ? -0.2 : (0.26 - 0.2 * sprint) * (1 - 0.6 * crouch);
+  // The foot points with the hips, turned toward a forward or backward diagonal (the sine of twice the
+  // travel's angle to them: none straight ahead, straight back or square to the side).
+  const yawTarget = L.hipYaw - 0.8 * L.lat * L.fwd - f.side * 0.07;
+  // A sideways step rolls the foot less (by the square of the sideways share).
+  const flat = L.sideShare * L.sideShare;
+  const off = (0.5 + 0.2 * runAmt + 0.12 * sprint) * (1 - 0.65 * back) * (1 - 0.4 * crouch) * (1 - 0.25 * flat);
+  const strike = ((0.26 - 0.2 * sprint) * (1 - 0.6 * crouch) * (1 - back) - 0.2 * back) * (1 - 0.7 * flat);
 
   if (u < d) {
     const sigma = u / d;
@@ -127,14 +151,15 @@ export function cycleFoot(L, f, S) {
       const since = u * 2 * stride;
       const px = tx - L.tx * since;
       const pz = tz - L.tz * since;
-      const ex = px - f.pos.x;
-      const ez = pz - f.pos.z;
+      // (A foot that stepped round the other comes down with that offset: avx, avz.)
+      const ex = px + f.avx - f.pos.x;
+      const ez = pz + f.avz - f.pos.z;
       // (A swing that ended normally is one frame of travel short of this spot.)
       const reach = 0.04 + S.speed * L.dt * 1.6;
       const near = ex * ex + ez * ez <= reach * reach;
       if (near) {
-        f.pos.x = px;
-        f.pos.z = pz;
+        f.pos.x = px + f.avx;
+        f.pos.z = pz + f.avz;
         f.yaw = yawTarget;
       }
       if (near && f.k > 0.99) {
@@ -168,13 +193,15 @@ export function cycleFoot(L, f, S) {
   if (f.planted) {
     f.planted = false;
     f.timed = false;
-    f.from.copy(f.pos);
+    rebase(f);
     f.fromYaw = f.yaw;
     // The swing starts here even when the stride changed and the cycle is already past lift-off.
     const late = (u - d) / (1 - d);
     f.s0 = late > 0.9 ? 0.9 : late;
     f.k = 0;
     f.short = false;
+    // Its side-step shape is the one it lifts off with, to the end: a reversal never flips a foot in mid-air.
+    f.role = roleOf(L, f);
     lifted = true;
     // Aim the swing at the height of the ground where the foot will come down.
     f.gyFrom = f.gy;
@@ -201,6 +228,21 @@ export function cycleFoot(L, f, S) {
   const tan = (2 * k3 - 3 * k2 + k) * -2 * stride * (1 - d) * (1 - f.s0);
   f.pos.x = f.from.x + (tx - f.from.x) * h01 + L.tx * tan;
   f.pos.z = f.from.z + (tz - f.from.z) * h01 + L.tz * tan;
+  const role = f.role;
+  if (role !== 0) {
+    // The side-step: across the hips the lead foot makes its move early in its swing and the trail foot
+    // late in its own, both within the flight after the lead lifts, so the lead steps out, the trail
+    // closes in toward it and they never cross. (Along the hips the swing is the arc above.) A swing the
+    // cycle started part way spreads its move over that much more of what is left of it.
+    const win = L.window + (1 - L.window) * f.s0;
+    const t = role > 0 ? k / win : (k - 1 + win) / win;
+    const across = t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
+    const from = f.from.x * cg - f.from.z * sg;
+    const now = f.pos.x * cg - f.pos.z * sg;
+    const by = (from + (tx * cg - tz * sg - from) * across - now) * (role > 0 ? role : -role);
+    f.pos.x += cg * by;
+    f.pos.z -= sg * by;
+  }
   const ks = k * k * (3 - 2 * k);
   f.yaw = f.fromYaw + (yawTarget - f.fromYaw) * ks;
   f.gy = f.gyFrom + (f.gyTo - f.gyFrom) * ks;
@@ -275,6 +317,11 @@ export function idleFoot(L, f, other, dt, S) {
   f.pitch = -Math.sin(Math.PI * k) * 0.22;
   f.stance = 0;
   if (k >= 1) {
+    // (It comes down where it stepped round the other foot.)
+    f.pos.x += f.avx;
+    f.pos.z += f.avz;
+    f.ball.x = f.pos.x;
+    f.ball.z = f.pos.z;
     f.planted = true;
     f.timed = false;
     f.groundY = S.y + f.gy;
