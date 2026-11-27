@@ -105,7 +105,8 @@ export function createPausePanel(ctx, shell) {
       h('h2.sh-pause__title', { text: 'Paused' }),
       h('p.sh-pause__sub', { text: practice ? PRACTICE_PAUSE_LINE : PAUSE_LINE }),
     ]),
-    h('div.sh-pause__info', null, [where, h('div.sh-pause__state', null, [score, clock])]),
+    // Training: the map alone between the hairlines (no score line, no clock, not even their empty row).
+    h('div.sh-pause__info', null, practice ? [where] : [where, h('div.sh-pause__state', null, [score, clock])]),
     menu,
   ]);
   // No "[Esc] Resume" foot: RESUME is the first line. (Esc on the pause resumes only off the mouse; with

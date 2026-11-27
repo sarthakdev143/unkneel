@@ -225,8 +225,7 @@ test('Training (an offline page) pauses in its own words (firstrun-2): the pract
     assert.equal(dom.textOf(all(view.el, 'sh-pause__title')[0]), 'Paused');
     assert.equal(dom.textOf(all(view.el, 'sh-pause__sub')[0]), 'Only your controls pause. Nothing here is scored.');
     assert.equal(dom.textOf(all(view.el, 'sh-pause__where')[0]), 'Drydock', 'the map of the range, no mode');
-    assert.ok(all(view.el, 'sh-pause__score')[0].classList.contains('is-hidden'), 'no score line');
-    assert.equal(dom.textOf(all(view.el, 'sh-pause__clock')[0]), '', 'no clock');
+    assert.equal(all(view.el, 'sh-pause__state').length, 0, 'no score line and no clock: not even their empty row between the hairlines');
     assert.doesNotMatch(dom.textOf(view.el), /match|XP/i, 'no match words, no XP warning');
     const items = all(view.el, 'sh-pause__item');
     assert.equal(dom.textOf(items.at(-1)), 'Leave training');
