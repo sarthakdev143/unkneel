@@ -71,3 +71,10 @@ export function phosphor(name, cls = '') {
 export function uiIcon(name, cls = '') {
   return glyph(PHOSPHOR[UI_ICONS[name]], `sh-ph sh-ui-icon${cls ? ` ${cls}` : ''}`);
 }
+
+/**
+ * A player's mark on its card: Home's chip, Profile's card and the lobby roster all draw it (firstrun-2):
+ * the profile glyph, never a letter (an "O" read as a zero, and a letter beside a glyph made named
+ * players look like guests). @param {string} cls the place's own class
+ */
+export const avatarMark = (cls) => uiIcon('profile', `sh-avatar__mark ${cls}`);

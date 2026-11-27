@@ -14,6 +14,7 @@ import { TEAM, TEAM_KEYS, isTeamMode } from '../../../../shared/constants.js';
 import { sanitizeLoadout } from '../../../../shared/loadouts.js';
 import { WEAPONS } from '../../../../shared/weapons.js';
 import { h, icon, setText, focusEl, focusables } from './dom.js';
+import { avatarMark } from './phosphor.js';
 import { rosterGroups, pingBars, openSlots, groupTally, inviteRows } from './model.js';
 
 /** A team's name as a word, not a shout: ALPHA -> Alpha. */
@@ -65,7 +66,7 @@ export function createRoster(ctx, opts = {}) {
     ];
     const avatar = p.isBot
       ? h('span.sh-roster__av.sh-roster__av--bot', { 'aria-hidden': 'true' }, [icon('robot')])
-      : h(`span.sh-roster__av.sh-card--${p.card || 'card_basic'}`, { 'aria-hidden': 'true' }, [h('span.sh-roster__initial', { text: (p.name.trim()[0] || '?').toUpperCase() })]);
+      : h(`span.sh-roster__av.sh-card--${p.card || 'card_basic'}`, { 'aria-hidden': 'true' }, [avatarMark('sh-roster__who')]);
     const primary = WEAPONS[sanitizeLoadout(p.loadout).primary]?.name || '';
     return h(`div.sh-roster__row${self ? '.sh-roster__row--self' : ''}${p.isHost ? '.sh-roster__row--host' : ''}${p.isBot ? '.sh-roster__row--bot' : ''}`, null, [
       avatar,

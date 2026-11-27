@@ -866,19 +866,6 @@ const TRACK_FIRST = 0.08;
 const TRACK_SPAN = 0.8;
 
 /**
- * The letter on an avatar (Home's chip, Profile's card; firstrun-2): the callsign's first letter, upper
- * case, or '' for the profile glyph instead: a generated callsign ("Operator-NNNN" means nothing, and
- * its O read as a zero), a first character that is no letter, and a letter the condensed face draws
- * like a digit (O 0, I 1, Z 2, S 5, G 6, B 8).
- * @param {string} name
- */
-export function avatarInitial(name) {
-  const n = String(name || '').trim();
-  const c = n.charAt(0).toUpperCase();
-  return /^Operator-\d+$/i.test(n) || !/[A-Z]/.test(c) || 'OIZSGB'.includes(c) ? '' : c;
-}
-
-/**
  * The home menu's level track (B6, the "one more match" hook): the next TRACK_STOPS levels that
  * unlock something, each with its leading unlock (the one `nextUnlock` would name) and what else
  * it brings, placed left to right on the road, and how far along the road this XP is (the fill

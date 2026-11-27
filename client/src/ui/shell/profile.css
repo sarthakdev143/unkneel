@@ -89,14 +89,10 @@
 .sh-prof__namenote.is-saved {
   color: var(--sh-v-ink-2);
 }
-/* The equipped player card: the initial on its colours, or the profile glyph (firstrun-2: a letter a digit could be taken for). */
+/* The equipped player card: the profile glyph on its colours (firstrun-2: never a letter). */
 .sh-prof__glyph {
-  display: none;
   width: calc(22 * var(--u));
   height: calc(22 * var(--u));
-}
-.sh-prof__card.is-glyph .sh-prof__glyph {
-  display: block;
 }
 .sh-prof__card {
   flex: none;

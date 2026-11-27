@@ -243,6 +243,12 @@ test('the roster never truncates your own or the host\'s callsign: their LVL tag
     assert.ok(other.querySelector('.sh-roster__title'), 'other players keep their title chip');
     const bot = rows.find((row) => row.classList.contains('sh-roster__row--bot'));
     assert.ok(bot.querySelector('.sh-roster__level--bot'), 'bots keep their BOT tag');
+    // firstrun-2 review: a player's avatar is the profile glyph on its card, as on Home and Profile; never a letter.
+    for (const row of [self, other]) {
+      const av = row.querySelector('.sh-roster__av');
+      assert.ok(av.querySelector('.sh-avatar__mark'), 'the profile glyph');
+      assert.equal(av.textContent, '', 'no letter');
+    }
   });
 });
 
@@ -387,7 +393,8 @@ test('lobby roster: hairline rows (the card initial, name, what the player is, p
     const rows = roster.el.querySelectorAll('.sh-roster__row');
     const row = (name) => rows.find((x) => textOf(x.querySelector('.sh-roster__nametext')) === name);
     const self = row('Operator-0042');
-    assert.equal(textOf(self.querySelector('.sh-roster__av')), 'O', 'the avatar is the initial');
+    assert.equal(textOf(self.querySelector('.sh-roster__av')), '', 'the avatar is the profile glyph on the card, never a letter (firstrun-2 review)');
+    assert.ok(self.querySelector('.sh-roster__av').querySelector('.sh-avatar__mark'));
     assert.match(textOf(self.querySelector('.sh-roster__sub')), /^HostYou24 ms$/);
     assert.equal(textOf(self.querySelector('.sh-roster__kit')), 'KR-7', 'the primary weapon');
     const rook = row('Rook');

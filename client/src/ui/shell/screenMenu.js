@@ -29,8 +29,8 @@ import { sanitizeName } from '../../../../shared/protocol.js';
 import { WEAPONS } from '../../../../shared/weapons.js';
 import { sanitizeLoadout } from '../../../../shared/loadouts.js';
 import { h, setText, setClass, focusEl } from './dom.js';
-import { uiIcon } from './phosphor.js';
-import { netStatusView, refreshHintDue, practiceUrl, levelTrack, homeStatus, dailyLeft, formatClock, avatarInitial } from './model.js';
+import { uiIcon, avatarMark } from './phosphor.js';
+import { netStatusView, refreshHintDue, practiceUrl, levelTrack, homeStatus, dailyLeft, formatClock } from './model.js';
 import { playerCallsign, claimCallsign } from './callsign.js';
 import { armClick } from './menuNav.js';
 import { createLivingPlate, menuFlyover, coversFlyover, heldByWorld } from './livingPlate.js';
@@ -219,13 +219,10 @@ export function createMenuScreen(ctx, shell) {
   const main = h('section.sh-home__main.sh-block', { style: '--sh-i: 1', 'aria-label': 'Main menu' }, [status, updateLine.el, playWrap, tiles, trainingHint]);
 
   // ------------------------------------------------------ the corner ---
-  // The avatar: the equipped player card with the initial on it, a guest's as an account's (guests
-  // equip cards); an account without one wears the basic card; a guest who wears none, or no profile
-  // yet, is the profile glyph (a generated name's initial would mean nothing). A card whose letter could
-  // be read as a digit (avatarInitial: a generated name's O, an I, an S...) wears the glyph too (firstrun-2).
-  const initial = h('span.sh-home__initial');
-  const glyph = uiIcon('profile', 'sh-home__who');
-  const avatar = h('span.sh-home__avatar.sh-card--card_basic', { 'aria-hidden': 'true' }, [initial, glyph]);
+  // The avatar: the profile glyph (avatarMark, as Profile and the lobby: never a letter, firstrun-2) on the
+  // equipped player card, a guest's as an account's (guests equip cards); an account without one wears the
+  // basic card; a guest who wears none, or no profile yet, the glyph alone.
+  const avatar = h('span.sh-home__avatar.sh-card--card_basic', { 'aria-hidden': 'true' }, [avatarMark('sh-home__who')]);
   const chipName = h('span.sh-home__name');
   const emblemN = h('b.sh-emblem__n');
   // "LV 2": a bare figure in a box said nothing (firstrun-2).
@@ -255,10 +252,7 @@ export function createMenuScreen(ctx, shell) {
       avatar.classList.add(`sh-card--${card}`);
       cardId = card;
     }
-    const letter = carded ? avatarInitial(name) : '';
-    setText(initial, letter);
     setClass(avatar, 'is-guest', !carded);
-    setClass(avatar, 'is-glyph', !letter);
     setText(chipName, name);
     setText(emblemN, level ? String(level) : '');
     setClass(emblem, 'is-hidden', !level);

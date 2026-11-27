@@ -1163,7 +1163,8 @@ test('home v4: the chip wears the equipped player card, a guest\'s as an account
   await withScreen(homeV4({ profile: { ...GUEST, equipped: { card: 'card_dusk' } } }), ({ screen }) => {
     assert.ok(avatar(screen).classList.contains('sh-card--card_dusk'), 'the guest\'s own card');
     assert.equal(avatar(screen).classList.contains('is-guest'), false, 'not the glyph');
-    assert.equal(textOf(one(item(screen, 'profile'), 'sh-home__initial')), 'V', 'the initial on it');
+    assert.ok(one(avatar(screen), 'sh-avatar__mark'), 'the profile glyph on it (firstrun-2 review: never a letter)');
+    assert.equal(textOf(avatar(screen)), '', 'no letter');
   });
   await withScreen(homeV4({ profile: { ...GUEST, kind: 'account', equipped: {} } }), ({ screen }) => {
     assert.ok(avatar(screen).classList.contains('sh-card--card_basic'), 'an account without one: the basic card');
@@ -1177,27 +1178,19 @@ test('home v4: the chip wears the equipped player card, a guest\'s as an account
   });
 });
 
-test('home chip (firstrun-2): never a letter that reads as a digit (a generated "Operator-NNNN" shows the glyph on its card), and the level says LV', opts, async () => {
-  assert.equal(mod.model.avatarInitial('Vik'), 'V');
-  assert.equal(mod.model.avatarInitial('  maverick'), 'M');
-  for (const name of ['Operator-1072', 'operator-9755', 'Oscar', 'Ivy', 'Sam', 'Bo', 'Zed', 'Gus', '7even', '[CLAN] x', ''])
-    assert.equal(mod.model.avatarInitial(name), '', `${name}: the glyph, not a letter`);
+test('home chip (firstrun-2): the avatar is always the profile glyph on its card, never a letter (an "O" read as a zero; a letter beside a glyph made named players look like guests), and the level says LV', opts, async () => {
   const chip = (screen) => item(screen, 'profile');
   const avatar = (screen) => one(chip(screen), 'sh-home__avatar');
-  // coldeyes-4 002, 076: a guest wearing a card under its generated name showed an "O" that read as a zero.
-  await withScreen(homeV4({ profile: { ...GUEST, equipped: { card: 'card_dusk' } }, callsign: 'Operator-1072' }), ({ screen }) => {
-    assert.ok(avatar(screen).classList.contains('sh-card--card_dusk'), 'still its card');
-    assert.equal(textOf(one(chip(screen), 'sh-home__initial')), '', 'no letter');
-    assert.ok(avatar(screen).classList.contains('is-glyph'), 'the profile glyph on the card');
-    assert.equal(textOf(one(chip(screen), 'sh-home__lv')), 'LV', 'the level box says what it is');
-    assert.equal(textOf(one(chip(screen), 'sh-emblem__n')), '14');
-  });
-  await withScreen(homeV4({ profile: { ...GUEST, equipped: { card: 'card_dusk' } } }), ({ screen }) => {
-    assert.equal(textOf(one(chip(screen), 'sh-home__initial')), 'V', 'a chosen name: its letter');
-    assert.equal(avatar(screen).classList.contains('is-glyph'), false);
-  });
-  const sheet = css('client/src/ui/shell/menu.css');
-  assert.match(sheet, /\.sh-home__avatar\.is-glyph \.sh-home__who\s*\{[^}]*display:\s*block/, 'the glyph shows on a card with no letter');
+  for (const callsign of ['Operator-1072', 'Vik', 'Sam', 'Gabe', 'Ben']) {
+    await withScreen(homeV4({ profile: { ...GUEST, equipped: { card: 'card_dusk' } }, callsign }), ({ screen }) => {
+      assert.ok(avatar(screen).classList.contains('sh-card--card_dusk'), callsign + ': still its card');
+      assert.ok(one(avatar(screen), 'sh-avatar__mark'), callsign + ': the profile glyph on it');
+      assert.equal(textOf(avatar(screen)), '', callsign + ': no letter');
+      assert.equal(textOf(one(chip(screen), 'sh-home__lv')), 'LV', 'the level box says what it is');
+      assert.equal(textOf(one(chip(screen), 'sh-emblem__n')), '14');
+    });
+  }
+  assert.equal(mod.model.avatarInitial, undefined, 'no letter rule left');
 });
 
 test('home v4: on a phone, upright or on its side, RISE · NEW MODE is a thumb\'s target (44 px, whatever the shell\'s scale)', () => {

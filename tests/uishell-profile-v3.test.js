@@ -66,20 +66,20 @@ async function withProfile({ profile = { level: 37, frac: 0.35, equipped: { camo
 const shown = (el) => !!el && el.offsetParent !== null;
 const page = (q, id) => q(`.sh-prof__page[data-page="${id}"]`);
 
-test('profile card (firstrun-2): a generated callsign wears the profile glyph, never an O that reads as a zero', opts, async () => {
-  await withProfile({ name: 'Operator-9755' }, async ({ q }) => {
-    assert.equal(textOf(q('.sh-prof__callsign')), 'Operator-9755');
-    assert.equal(textOf(q('.sh-prof__card')), '', 'no letter');
-    assert.ok(q('.sh-prof__card').classList.contains('is-glyph'), 'the glyph');
-    assert.ok(q('.sh-prof__card .sh-prof__glyph'), 'drawn on the card');
-  });
-  await withProfile({}, async ({ q }) => assert.equal(q('.sh-prof__card').classList.contains('is-glyph'), false, 'a chosen name: its letter'));
+test('profile card (firstrun-2): the profile glyph on the card for every callsign, never a letter (as Home and the lobby)', opts, async () => {
+  for (const name of ['Operator-9755', 'Vik', 'Sam']) {
+    await withProfile({ name }, async ({ q }) => {
+      assert.equal(textOf(q('.sh-prof__callsign')), name);
+      assert.equal(textOf(q('.sh-prof__card')), '', name + ': no letter');
+      assert.ok(q('.sh-prof__card .sh-avatar__mark'), name + ': the glyph on the card');
+    });
+  }
 });
 
 test('profile v3: the callsign is the title, who you are on one hairline, Career first (six figures, this week)', opts, async () => {
   await withProfile({}, async ({ dom, q }) => {
     assert.equal(textOf(q('.sh-prof__callsign')), 'Vik');
-    assert.equal(textOf(q('.sh-prof__card')), 'V');
+    assert.equal(textOf(q('.sh-prof__card')), '', 'the glyph, never a letter (firstrun-2)');
     assert.ok(q('.sh-prof__card').classList.contains('sh-card--card_aurora'), 'the equipped card');
     assert.equal(textOf(q('.sh-prof__who')), 'Level 37 · Warden · Day 6 streak');
     // The streak's bonus, said in words (a finger and a pad have no tooltip), and in the tooltip as on Home.
