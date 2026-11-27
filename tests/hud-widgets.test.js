@@ -1939,6 +1939,31 @@ test('low ammo and no ammo sit on the ammo block, above the counter', opts, () =
   h.ok();
 });
 
+test('the weapon corner reads over any world (firstrun-2, polish 7): its lines stand on chips of shade, every label at least 4.5:1 over white', () => {
+  // coldeyes-4 crop-045, 051, 056: "KR-7 AUTO", "1 [G] 2 [F]" and the weapon list faded into Sandhaven's sand.
+  const sheet = hudCss('hudVitals.css');
+  const rules = [...sheet.matchAll(/([^{}]+)\{([^}]*)\}/g)].map((m) => ({ sel: m[1].split(',').map((s) => s.trim()), body: m[2], at: m.index }));
+  const chip = rules.find((r) => ['.hud-weapon__title', '.hud-weapon__ammo', '.hud-weapon__kit', '.hud-inv__row'].every((s) => r.sel.includes(s)) && /background:\s*rgba\(8, 10, 12,/.test(r.body));
+  assert.ok(chip, 'the four lines share one chip rule');
+  const alpha = Number(/background:\s*rgba\(8, 10, 12, ([\d.]+)\)/.exec(chip.body)[1]);
+  const quiet = rules.find((r) => ['.hud-weapon .hud-weapon__mode.hud-tag', '.hud-weapon__res', '.hud-inv__row', '.hud-weapon__kit .hud-key'].every((s) => r.sel.includes(s)));
+  assert.ok(quiet, 'the quiet words on the chips (AUTO, "/ 120", the other weapons, the keys) are one rule');
+  assert.match(quiet.body, /color:\s*var\(--hud-text-2\)/, 'in the second ink, never the third');
+  assert.ok(quiet.at > sheet.indexOf('.hud-inv__row {'), 'after the rules it overrides');
+  const tokens = readFileSync(new URL('../shared/ui/tokens.css', import.meta.url), 'utf8');
+  const ink2 = /--bl-color-text-2:\s*rgba\(([^)]+)\)/.exec(tokens)[1].split(',').map(Number);
+  const lin = (v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  const lum = (p) => 0.2126 * lin(p[0]) + 0.7152 * lin(p[1]) + 0.0722 * lin(p[2]);
+  const over = (fg, a, bg) => bg.map((v, i) => fg[i] * a + v * (1 - a));
+  // White is the worst world there is; Sandhaven's sand at noon measured 201,183,147 at its brightest.
+  for (const world of [[255, 255, 255], [201, 183, 147]]) {
+    const under = over([8, 10, 12], alpha, world);
+    const text = over(ink2, ink2[3], under);
+    const ratio = (lum(text) + 0.05) / (lum(under) + 0.05);
+    assert.ok(ratio >= 4.5, `the second ink on a ${alpha} chip over ${world}: ${ratio.toFixed(2)}:1`);
+  }
+});
+
 test('NO AMMO uses the HUD\'s warning colour, the brass', () => {
   const css = readFileSync(new URL('../client/src/ui/hud/hudCombat.css', import.meta.url), 'utf8');
   const rule = css.match(/\.hud-hint--empty \.hud-hint__text \{[^}]*\}/);

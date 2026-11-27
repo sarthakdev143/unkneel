@@ -438,3 +438,32 @@
   font-variant-numeric: tabular-nums;
   letter-spacing: var(--bl-track-title);
 }
+/* Over bright ground (Sandhaven's sand at noon, Drydock's sky) the corner's lines stand on small sharp
+   chips of shade that hug them, the score names' (firstrun-2: at least 4.5:1 for every label over any
+   world, white included, tests/hud-widgets; the quiet words take the second ink, never the third).
+   Static, painted once; each line's padding is given back by its margin, so nothing moves. */
+.hud-weapon__title,
+.hud-weapon__ammo,
+.hud-weapon__kit,
+.hud-inv__row {
+  background: rgba(8, 10, 12, 0.78);
+}
+.hud-weapon__title,
+.hud-weapon__kit {
+  margin: calc(var(--hud-px) * -1) calc(var(--hud-px) * -6) calc(var(--hud-px) * -1) 0;
+  padding: calc(var(--hud-px) * 1) calc(var(--hud-px) * 6);
+}
+.hud-weapon__ammo {
+  margin-right: calc(var(--hud-px) * -6);
+  padding: 0 calc(var(--hud-px) * 6) calc(var(--hud-px) * 2);
+}
+.hud-inv__row {
+  margin-right: calc(var(--hud-px) * -6);
+  padding-right: calc(var(--hud-px) * 6);
+}
+.hud-weapon .hud-weapon__mode.hud-tag,
+.hud-weapon__res,
+.hud-inv__row,
+.hud-weapon__kit .hud-key {
+  color: var(--hud-text-2);
+}
