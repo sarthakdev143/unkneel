@@ -162,7 +162,14 @@ export function createPostmatchScreen(ctx, shell) {
   const into = h('p.sh-post__into.sh-num');
   const nextLine = h('p.sh-post__next');
   const factor = h('p.sh-post__factor');
-  const breakdown = h('section.sh-post__breakdown', { 'aria-label': 'XP breakdown' }, [h('div.sh-post__boardhead', { text: 'XP' }), lineList, into, nextLine, factor]);
+  // Its own way back, in view (firstrun-2: it stood in the report's place with only Esc to close it).
+  const xpClose = h('button.sh-post__xpclose', { type: 'button', 'aria-label': 'Close the XP breakdown', data: { sound: 'back' } }, [uiIcon('close'), h('span', { text: 'Close' })]);
+  // Its click sound is its data-sound (back); the focus goes back to the XP bar, as from Esc.
+  xpClose.addEventListener('click', () => {
+    toggleBreakdown(false);
+    focusEl(xp);
+  });
+  const breakdown = h('section.sh-post__breakdown', { 'aria-label': 'XP breakdown' }, [h('div.sh-post__boardhead', null, [h('span', { text: 'XP' }), xpClose]), lineList, into, nextLine, factor]);
   breakdown.hidden = true;
 
   // One data-nav="v" walk: the XP bar, the buttons, then a guest's sign-in line. PLAY AGAIN first.

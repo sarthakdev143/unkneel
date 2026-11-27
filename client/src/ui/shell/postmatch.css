@@ -456,6 +456,9 @@
   max-width: calc(420 * var(--u));
 }
 .sh-post__boardhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   margin-bottom: calc(12 * var(--u));
   font-stretch: var(--bl-width-item);
   font-size: var(--bl-size-label);
@@ -464,6 +467,30 @@
   line-height: var(--bl-leading-line);
   text-transform: uppercase;
   color: var(--sh-v-ink-3);
+}
+/* The breakdown's way back (firstrun-2): a quiet tracked CLOSE with its cross, full ink on focus. */
+.sh-post__xpclose {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(6 * var(--u));
+  margin: calc(-8 * var(--u)) 0;
+  padding: calc(8 * var(--u)) 0 calc(8 * var(--u)) calc(12 * var(--u));
+  border: 0;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: var(--sh-v-ink-2);
+  cursor: pointer;
+}
+.sh-post__xpclose:focus,
+.sh-post__xpclose:hover {
+  color: var(--sh-v-ink);
+  outline: 0;
+}
+.sh-post__xpclose .sh-ph {
+  width: calc(12 * var(--u));
+  height: calc(12 * var(--u));
 }
 .sh-post__src {
   display: flex;

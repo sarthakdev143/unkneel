@@ -217,6 +217,26 @@ test('debrief: SCOREBOARD shows the report\'s scoreboard; the XP breakdown opens
   });
 });
 
+test('debrief XP breakdown (firstrun-2): a visible CLOSE in its head, a real button, back to the report with the focus on the XP bar; Esc as ever', opts, async () => {
+  await withPost({}, ({ q, dom, run, screen }) => {
+    run(3000);
+    const close = q('.sh-post__xpclose');
+    assert.ok(close, 'a close control');
+    assert.equal(close.tagName, 'BUTTON');
+    assert.equal(shown(close), false, 'shut with the breakdown');
+    dom.tap(q('.sh-post__xp'));
+    assert.equal(shown(q('.sh-post__breakdown')), true);
+    assert.equal(shown(close), true, 'in view while it is open');
+    assert.match(textOf(close), /Close/);
+    assert.ok(q('.sh-post__breakdown .sh-post__boardhead').contains(close), 'in its head, beside XP');
+    dom.tap(close);
+    assert.equal(shown(q('.sh-post__breakdown')), false, 'closed');
+    assert.equal(screen.el.classList.contains('is-xp'), false, 'the report is back');
+    assert.equal(q('.sh-post__xp').getAttribute('aria-expanded'), 'false');
+    assert.equal(focusName(dom), 'xp', 'the focus back on the XP bar');
+  });
+});
+
 test('debrief keys and pad: Up / Down walk the XP bar and the buttons, PLAY AGAIN first; Tab follows', opts, async () => {
   await withPost({}, ({ dom, run }) => {
     run(3000);
