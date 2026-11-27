@@ -3,7 +3,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp, SUBSYSTEMS, KNIFE_WAIT_MAX_MS, MATCH_WARM_MAX_MS } from '../client/src/app.js';
-import { TRAINING } from '../client/src/core/sessionKind.js';
 import { EV } from '../shared/events.js';
 import { PHASE } from '../shared/constants.js';
 
@@ -303,7 +302,7 @@ test('Training opens in the page (7.1 UI_TRAINING): the session offline with TRA
   h.ctx.portal.prepareInviteLink = (code) => told.push(`invite:${code}`);
   h.emit(EV.UI_TRAINING, {});
   assert.equal(h.ctx.session.offline, true);
-  assert.deepEqual(h.ctx.session.options, TRAINING);
+  assert.deepEqual(h.ctx.session.options, { training: true }, 'Training\'s own options (offline.js TRAINING)');
   assert.deepEqual(h.calls.filter((c) => c.startsWith('game.startOffline')), ['game.startOffline:offline'], 'the session is offline before the game starts');
   h.emit(EV.UI_TRAINING, {});
   assert.equal(h.calls.filter((c) => c.startsWith('game.startOffline')).length, 1, 'a second press while it opens starts nothing');
@@ -375,7 +374,8 @@ test('a ?offline=1 deep link: no socket at boot; LEAVE TRAINING goes to Home in 
   const h = await harness({ search: '?offline=1&portal=poki&map=testrange&dummies=5&moving=1', phase: PHASE.LIVE });
   assert.equal(h.fakes.net.connects, 0, 'practice never connects at boot');
   assert.equal(h.ctx.session.offline, true);
-  assert.deepEqual(h.ctx.session.options, { map: 'testrange', dummies: 5, moving: true, hostile: false, knife: false }, 'the URL\'s options');
+  const o = h.ctx.session.options;
+  assert.deepEqual([o.map, o.dummies, o.moving, o.hostile, o.knife], ['testrange', 5, true, false, false], 'the URL\'s options');
   // The game starts its own on the first menu (9.3); here, by hand.
   h.ctx.game.startOffline();
   await settle();

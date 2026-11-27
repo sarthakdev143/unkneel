@@ -7,10 +7,10 @@ import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame } from '../client/src/game/index.js';
 import { createFakeCtx, createMiniServer, createLink } from '../client/src/game/dev/harness.js';
-import { TRAINING } from '../client/src/core/sessionKind.js';
+import { TRAINING_FAILED } from '../client/src/core/sessionKind.js';
 import { EV } from '../shared/events.js';
 import { C2S, S2C } from '../shared/protocol.js';
-import { TEAM, TICK_MS, BUTTON } from '../shared/constants.js';
+import { TEAM, TICK_MS, BUTTON, ERR } from '../shared/constants.js';
 import { loadMap } from '../shared/maps/index.js';
 import { createWorld } from '../shared/sim/world.js';
 import { simStatus } from '../shared/simStatus.js';
@@ -57,7 +57,7 @@ function onlinePage(gameOpts) {
   };
   /** What the app does on Home's TRAINING (7.1): the session offline with TRAINING's options, then the game's start. */
   const openTraining = () => {
-    h.ctx.session.begin(TRAINING);
+    h.ctx.session.begin({ training: true });
     game.startOffline();
   };
   /** What the app does on LEAVE TRAINING: the session online first, then the game's stop. */
@@ -243,7 +243,8 @@ test('Training while the server speaks: its room and match frames are not Traini
   link.push(server.roomState(1));
   link.push(server.matchStart());
   link.push({ t: S2C.KICKED, reason: 'host' });
-  link.push({ t: S2C.CHAT, from: 0, name: '', text: 'hello', team: false });
+  link.push({ t: S2C.CHAT, from: 7, name: 'Rook', text: 'gg', team: false });
+  link.push({ t: S2C.CHAT, from: 0, name: '', text: 'The server restarts in 5 minutes.', team: false });
   link.push({ t: S2C.PROFILE, profile: { id: 'g1', name: '', level: 3, xp: 10, stats: { matches: 4 } } });
   const polled = p.polled();
   p.run(5);
@@ -253,7 +254,7 @@ test('Training while the server speaks: its room and match frames are not Traini
   assert.equal(h.count(EV.MATCH_INCOMING), incoming);
   assert.equal(h.count(EV.ROOM_JOINED), joined);
   assert.equal(h.count(EV.ROOM_LEFT), 0, 'a kick for a server room never leaves Training');
-  assert.equal(h.count(EV.CHAT), 0);
+  assert.deepEqual(h.log.filter((e) => e.name === EV.CHAT).map((e) => [e.payload.relation, e.payload.text]), [['system', 'The server restarts in 5 minutes.']], 'a system line is heard; a room\'s chat is not');
   assert.equal(h.getState(), 'live');
   assert.equal(game.getRemotePlayers().length, 9);
   assert.equal(h.count(EV.PROFILE), 1, 'the account is heard as ever');
@@ -273,6 +274,8 @@ test('Training and room requests: one unanswered is cancelled as Training starts
   p.run(2);
   // Its answer comes now: counted, its room ignored.
   link.push(server.roomState(1));
+  p.run(2);
+  assert.equal(h.count(EV.NET_ERROR), 0);
   p.run(3);
   assert.equal(game.getRoom().code, 'LOCAL');
   p.leaveTraining();
@@ -283,6 +286,27 @@ test('Training and room requests: one unanswered is cancelled as Training starts
   for (let i = 0; i < 20 && h.getState() !== 'loading'; i++) p.frame();
   assert.equal(game.getRoom()?.code, 'TESTS', 'the new PLAY\'s room is joined, never taken for the cancelled one\'s');
   assert.equal(h.getState(), 'loading');
+  assert.equal(h.errors.length, 0);
+});
+
+test('Training and a refused request: the refusal of one cancelled as Training began is counted and never said over the range; PLAY afterwards lands', { skip: needSim }, async () => {
+  const p = onlinePage();
+  const { h, game, server, link } = p;
+  h.events.emit(EV.UI_JOIN_ROOM, { name: 'Tester', code: 'ABCDE' });
+  p.openTraining();
+  await p.untilLoading();
+  h.finishLoading(world, mapDef);
+  p.run(2);
+  link.push({ t: S2C.ERROR, code: ERR.ROOM_FULL, message: 'That room is full.' });
+  p.run(3);
+  assert.equal(h.count(EV.NET_ERROR), 0, 'no "room full" over the range for a join the player gave up');
+  assert.equal(game.getRoom().code, 'LOCAL');
+  p.leaveTraining();
+  h.events.emit(EV.UI_QUICK_PLAY, { name: 'Tester' });
+  link.push(server.roomState(1));
+  link.push(server.matchStart());
+  for (let i = 0; i < 20 && h.getState() !== 'loading'; i++) p.frame();
+  assert.equal(game.getRoom()?.code, 'TESTS', 'the refusal was that request\'s answer: the new one lands');
   assert.equal(h.errors.length, 0);
 });
 
@@ -320,7 +344,7 @@ test('Training that cannot open (its chunk refused): the session ends again, a t
   p.openTraining();
   for (let i = 0; i < 10; i++) await tick();
   assert.equal(h.ctx.session.offline, false, 'back online (the app\'s LEAVE path: UI_LEAVE_ROOM)');
-  assert.ok(h.log.some((e) => e.name === EV.TOAST && /Training did not open/.test(e.payload.text)), 'said once, plainly');
+  assert.ok(h.log.some((e) => e.name === EV.TOAST && e.payload.text === TRAINING_FAILED), 'said once, plainly (Home\'s own words for it)');
   assert.equal(h.getState(), 'menu');
   assert.equal(game.getRoom(), null);
   refuse = false;

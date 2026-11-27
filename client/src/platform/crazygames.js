@@ -227,6 +227,13 @@ export function wireCrazyGames(ctx, portal) {
   // Out of the room however it went (left, kicked, the connection lost).
   offs.push(events.on(EV.ROOM_LEFT, () => portal.roomLeft()));
   offs.push(events.on(EV.APP_STATE, enter));
+  // TRAINING pressed before the launch's own room could go (the socket still opening): the player chose
+  // Training, so no Quick Play or private room follows it later. An invite waits and joins from Home.
+  offs.push(
+    events.on(EV.UI_TRAINING, () => {
+      if (ctx.session?.offline && entry && !entry.code) entry = null;
+    }),
+  );
   offs.push(events.on(EV.NET_STATUS, (p) => p?.status === 'open' && enter()));
   offs.push(portal.onJoinRoom(invite));
   offs.push(portal.onUsernameChange(useName));

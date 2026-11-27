@@ -111,7 +111,8 @@ export function createSession(g) {
 
   // ------------------------------------------------------------------ room ---
   function onRoomState(msg) {
-    const prev = g.room;
+    // In Training (9.3) a server room is never this client's: only a request's answer is counted.
+    const prev = g.offline ? null : g.room;
     const room = msg.room;
     // Callsigns are free text: a portal page shows them through its filter, as it shows chat.
     if (ctx.portal?.filterText && Array.isArray(room?.players)) for (const p of room.players) if (p) p.name = portalText(p.name);
@@ -127,6 +128,7 @@ export function createSession(g) {
           return;
         }
       }
+      if (g.offline) return;
       leftCode = '';
     }
     // PLAY AGAIN moved this player to another public match: a new room, announced as one. The summary
@@ -271,20 +273,9 @@ export function createSession(g) {
   // -------------------------------------------------------------- messages ---
   /** @param {any} msg a decoded server message @param {boolean} [newest] for snapshots: no newer one follows in this frame */
   function handleMessage(msg, newest = true) {
-    if (g.offline) {
-      // In Training (its socket stays up) the server's room and match frames are not this client's (9.3).
-      // The answer to a room request (cancelled as Training began) still counts as its answer, and its
-      // room is ignored as a left one's; any other error is said as ever.
-      const refusal = msg.t === S2C.ERROR && ROOM_REFUSALS.has(msg.code);
-      if ((refusal || msg.t === S2C.ROOM_STATE) && answeredRequests < sentRequests) {
-        answeredRequests++;
-        if (!refusal) {
-          leftCode = msg.room.code;
-          leftYou = msg.you;
-        }
-      }
-      if (msg.t !== S2C.ERROR || refusal) return undefined;
-    }
+    // In Training (its socket stays up) the server's room and match frames are not this client's (9.3):
+    // a room's answer and an error go the usual way (counted there), a system line is still heard.
+    if (g.offline && msg.t !== S2C.ROOM_STATE && msg.t !== S2C.ERROR && (msg.t !== S2C.CHAT || msg.from)) return undefined;
     switch (msg.t) {
       case S2C.ROOM_STATE:
         return onRoomState(msg);
@@ -304,8 +295,12 @@ export function createSession(g) {
           relation: msg.from === 0 ? 'system' : msg.from === g.you ? 'self' : g.isEnemy(msg.from) ? 'hostile' : 'friendly',
         });
       case S2C.ERROR:
-        // A refused room request: that answer came, no room is coming from it.
-        if (!g.room && answeredRequests < sentRequests && ROOM_REFUSALS.has(msg.code)) answeredRequests++;
+        // A refused room request: that answer came, no room is coming from it. In Training it was one
+        // cancelled as Training began: nothing to say over the range.
+        if ((!g.room || g.offline) && answeredRequests < sentRequests && ROOM_REFUSALS.has(msg.code)) {
+          answeredRequests++;
+          if (g.offline) return undefined;
+        }
         return bus.emit(EV.NET_ERROR, { code: msg.code, message: msg.message });
       case S2C.KICKED:
         return leave('kicked', msg.reason);

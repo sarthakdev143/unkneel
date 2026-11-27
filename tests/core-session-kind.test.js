@@ -7,44 +7,51 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createSessionKind, TRAINING } from '../client/src/core/sessionKind.js';
+import { createSessionKind } from '../client/src/core/sessionKind.js';
+import { TRAINING } from '../client/src/game/offline.js';
 import { parseParams } from '../client/src/core/params.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+/** The offline match's options a session carries (a deep link's are its URL's). */
+const pick = (o) => ({ map: o.map, dummies: o.dummies, moving: o.moving, hostile: o.hostile, knife: o.knife });
 
 test('session kind: online by default; a deep link starts offline with its own options; begin and end change it at run time', () => {
   const online = createSessionKind(parseParams(''));
   assert.equal(online.kind, 'online');
   assert.equal(online.offline, false);
   assert.equal(online.options, null);
-  online.begin(TRAINING);
+  // Home's TRAINING (the app): Training's own options, resolved by the authority's chunk (TRAINING, offline.js).
+  online.begin({ training: true });
   assert.equal(online.kind, 'offline');
   assert.equal(online.offline, true);
-  assert.deepEqual(online.options, TRAINING);
+  assert.deepEqual(online.options, { training: true });
   online.end();
   assert.deepEqual([online.kind, online.offline, online.options], ['online', false, null]);
   // Again: any number of times in one page.
-  online.begin(TRAINING);
+  online.begin({ training: true });
   assert.equal(online.offline, true);
   online.end();
   assert.equal(online.offline, false);
 
   const deep = createSessionKind(parseParams('?offline=1&map=drydock&dummies=4&moving=1'));
   assert.equal(deep.kind, 'offline');
-  assert.deepEqual(deep.options, { map: 'drydock', dummies: 4, moving: true, hostile: false, knife: false });
+  assert.deepEqual(pick(deep.options), { map: 'drydock', dummies: 4, moving: true, hostile: false, knife: false });
   deep.end();
   assert.equal(deep.offline, false, 'a deep link\'s session ends like any other');
   assert.equal(createSessionKind(null).offline, false);
 });
 
-test('TRAINING is the range Home\'s tile reloaded into before (training-inline): the test range, five moving hostile targets and the knife targets', () => {
+test('TRAINING (offline.js, out of the first load) is the range Home\'s tile reloaded into before: the test range, five moving hostile targets and the knife targets', () => {
   const before = createSessionKind(parseParams('?offline=1&map=testrange&dummies=5&moving=1&hostile=1&knife=1'));
-  assert.deepEqual(before.options, TRAINING);
+  assert.deepEqual(pick(before.options), TRAINING);
   assert.deepEqual(TRAINING, { map: 'testrange', dummies: 5, moving: true, hostile: true, knife: true });
   assert.ok(Object.isFrozen(TRAINING));
   const s = createSessionKind(parseParams(''));
-  s.begin(TRAINING);
+  s.begin({ training: true });
   assert.ok(Object.isFrozen(s.options), 'nobody changes the running session\'s options');
+  // The app's first load carries no Training options: they come with the authority's chunk.
+  const app = readFileSync(join(ROOT, 'client/src/app.js'), 'utf8') + readFileSync(join(ROOT, 'client/src/core/sessionKind.js'), 'utf8');
+  assert.doesNotMatch(app, /testrange|dummies: 5/, 'TRAINING lives in game/offline.js');
 });
 
 /** Every client source file (not the dev tools and previews, which build their own ctx). */

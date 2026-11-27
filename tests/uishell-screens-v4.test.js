@@ -2,7 +2,7 @@
 // Private room dialogs), the identity slots (one logo mark, one wordmark, one icon set, one motif
 // variable) and the pure helpers behind them. Home itself is pinned in uishell-home-lobby-v3, the
 // Debrief in uishell-postmatch-v3, boot in boot-splash and core-app.
-import { createSessionKind } from '../client/src/core/sessionKind.js';
+import { createSessionKind, TRAINING_FAILED } from '../client/src/core/sessionKind.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
@@ -53,7 +53,8 @@ test('homeStatus: words only when something is wrong; a connection gets a grace 
   assert.equal(homeStatus({ view: v(false, 'Offline mode', 'idle'), offline: true, sinceShow: 0 }), 'Opening Training…');
   // Review: only while it is opening. Home still up TRAINING_OPEN_MS later means it did not: say so, never a stuck line.
   assert.equal(homeStatus({ view: v(false, 'Offline mode', 'idle'), offline: true, sinceShow: TRAINING_OPEN_MS - 1 }), 'Opening Training…');
-  assert.equal(homeStatus({ view: v(false, 'Offline mode', 'idle'), offline: true, sinceShow: TRAINING_OPEN_MS }), 'Training did not open. Reload the page to try again.');
+  assert.equal(homeStatus({ view: v(false, 'Offline mode', 'idle'), offline: true, sinceShow: TRAINING_OPEN_MS }), TRAINING_FAILED);
+  assert.equal(TRAINING_FAILED, 'Training did not open. Try again.', 'one line for it, Home\'s and the toast\'s');
   assert.ok(TRAINING_OPEN_MS >= 10000 && TRAINING_OPEN_MS <= 20000);
 });
 

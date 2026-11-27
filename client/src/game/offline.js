@@ -35,6 +35,8 @@ const _strafe = createMoveResult();
 /** The knife lab's walking target goes to and fro over this many seconds (knifeLab.js KNIFE_PIT walk). */
 const WALK_PERIOD = 7;
 const _placed = createMoveResult();
+/** Training's range (Home's TRAINING, CONTRACT 9.3): the test range, five moving hostile targets, the knife targets. */
+export const TRAINING = Object.freeze({ map: 'testrange', dummies: 5, moving: true, hostile: true, knife: true });
 /** Offline sessions this page has fabricated: each match's id is -n, never a server's nor the last one's. */
 let sessions = 0;
 
@@ -103,7 +105,9 @@ export function createOfflineAuthority(g) {
   async function start() {
     if (started) return;
     started = true;
-    opts = ctx.session?.options || {};
+    // Home's TRAINING says only {training: true}: its options are here, out of the first load.
+    const o = ctx.session?.options || {};
+    opts = o.training ? TRAINING : o;
     const mapId = opts.map || defaultMapId();
     const mapDef = await loadMap(mapId);
     // Training's knife targets: their own chunk, fetched now.

@@ -1,6 +1,7 @@
 // Pure presentation logic of the shell: no DOM, no ctx. Everything here is
 // unit-tested under Node (tests/uishell-model.test.js).
 
+import { TRAINING_FAILED } from '../../core/sessionKind.js';
 import { ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH, TEAM, TEAM_NAMES, MODE_NAMES, GAME_NAME, isTeamMode } from '../../../../shared/constants.js';
 import { UNLOCK_BY_ID, UNLOCKS, levelInfo, totalXpFor } from '../../../../shared/progression.js';
 import { causeName } from '../../../../shared/weapons.js';
@@ -900,7 +901,7 @@ export function nextUnlockLine(next) {
 
 // ------------------------------------------------------------ v4 "clean" ---
 
-/** Home says Training is opening (the session offline, Home still up) this long; still up after it, Training did not open. */
+/** Home says Training is opening (the session offline, Home still up) this long from the press; still up after it, it did not open. */
 export const TRAINING_OPEN_MS = 15000;
 /** How long Home stays quiet about a connection that is still being made, at first. */
 export const HOME_STATUS_GRACE_MS = 1500;
@@ -913,7 +914,7 @@ export const HOME_STATUS_GRACE_MS = 1500;
 export function homeStatus({ view, offline, sinceShow }) {
   // Home with the session offline is Training opening (Home's TRAINING, or a deep link's boot): one still up
   // TRAINING_OPEN_MS later means it did not (never a line stuck on 'Opening').
-  if (offline) return sinceShow < TRAINING_OPEN_MS ? 'Opening Training…' : 'Training did not open. Reload the page to try again.';
+  if (offline) return sinceShow < TRAINING_OPEN_MS ? 'Opening Training…' : TRAINING_FAILED;
   if (view.online) return '';
   if (view.tone === 'danger' && view.text === 'Network unavailable') return 'Network unavailable. Reload the page to try again.';
   if (view.text === 'No connection') return 'Server unreachable. Trying again…';

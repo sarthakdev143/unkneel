@@ -9,7 +9,7 @@
 // MATCH must both be on the first screen, so below 500 px of height the menu moves into a second
 // column, and a finger sees no "[Esc] Resume". Checked in a browser at 844 x 390, 667 x 375 and
 // 568 x 320; these pin the rules.
-import { createSessionKind, TRAINING } from '../client/src/core/sessionKind.js';
+import { createSessionKind } from '../client/src/core/sessionKind.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -262,7 +262,7 @@ test('one pause panel through a match, Training and a match again (training-inli
     assert.equal(match.state, 1, 'the score line and the clock');
     assert.match(ask(), /XP/);
     view.hide();
-    ctx.session.begin(TRAINING);
+    ctx.session.begin({ training: true });
     view.show();
     view.update();
     assert.deepEqual(words(), { kicker: 'Practice range', sub: 'Only your controls pause. Nothing here is scored.', leave: 'Leave training', state: 0, where: 'Drydock' });

@@ -2,7 +2,7 @@
 // CONTRACT 9.12, 9.13): no plates, type on hairlines over the picture. What the HUD's two show is
 // pinned in tests/hud-widgets.test.js (their text, their states); this file pins how they stand on
 // the match (the scrims, the HUD stepping back) and what the loading screen says.
-import { createSessionKind, TRAINING } from '../client/src/core/sessionKind.js';
+import { createSessionKind } from '../client/src/core/sessionKind.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -92,7 +92,7 @@ test('loading v4: the map big, one rules line, "YOU ARE CROWN" in its colour, a 
     assert.equal(on('.sh-loading__tip'), false, 'the first ten matches only');
     screen.hide();
     // Training opens in the page (training-inline): the same screen, the session offline.
-    ctx.session.begin(TRAINING);
+    ctx.session.begin({ training: true });
     store['unkneel.matchesLoaded'] = '0';
     screen.show();
     assert.equal(on('.sh-loading__tip'), false, 'no tip in Training');

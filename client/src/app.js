@@ -8,7 +8,7 @@ import { initMaps, loadMap, isMapAvailable, selectableMaps } from '../../shared/
 import { createWorld } from '../../shared/sim/world.js';
 import { simProbe } from '../../shared/simProbe.js';
 import { parseParams } from './core/params.js';
-import { createSessionKind, TRAINING } from './core/sessionKind.js';
+import { createSessionKind } from './core/sessionKind.js';
 import { createSettings } from './core/settings.js';
 import { createInput } from './core/input.js';
 import { createDebug } from './core/debug.js';
@@ -615,7 +615,8 @@ export function createApp(options = {}) {
   /** Home's TRAINING: the session offline with Training's options, then the game's start (its match loads as any). */
   function startTraining() {
     if (state !== 'menu' || session.offline || !ctx.game?.startOffline || ctx.game.getRoom()) return;
-    session.begin(TRAINING);
+    // Training's own options: the authority's chunk knows them (offline.js TRAINING).
+    session.begin({ training: true });
     ctx.game.startOffline();
   }
 
@@ -625,7 +626,7 @@ export function createApp(options = {}) {
    */
   function stopTraining() {
     session.end();
-    guard('game.stopOffline', () => ctx.game?.stopOffline?.());
+    ctx.game?.stopOffline?.();
     if (ctx.net?.getStatus?.() === 'idle') guard('net.connect', () => ctx.net.connect());
   }
 

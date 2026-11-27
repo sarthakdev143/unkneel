@@ -80,6 +80,8 @@ export function createMenuScreen(ctx, shell) {
   let statusKey = '';
   let clockAt = 0;
   let shownAt = 0;
+  /** When Training began opening with Home up (the session offline), 0 otherwise. */
+  let openedAt = 0;
   /** True while show() parked the focus on a tile because PLAY waited for the server. */
   let focusFallback = false;
 
@@ -158,7 +160,6 @@ export function createMenuScreen(ctx, shell) {
     // PLAY's line names the match being found (TEAM DEATHMATCH's search is not Rise).
     setText(playSub, on && mode === 'tdm' ? TDM_PLAY_LINE : PLAY_LINE);
     setClass(quick, 'is-busy', on);
-    setClass(cancelFind, 'is-hidden', !on);
     syncEnabled(true);
     if (on) {
       startedBy = mode === 'tdm' ? tdmBtn : quick;
@@ -169,6 +170,8 @@ export function createMenuScreen(ctx, shell) {
     }
   }
   function cancelFinding() {
+    // Training opening (the session offline, Home still up): the ✕ and Esc step back out of it (7.1).
+    if (ctx.session?.offline) return emit(EV.UI_LEAVE_ROOM, {});
     if (!finding) return;
     emit(EV.UI_CANCEL_QUICK_PLAY, {});
     setFinding(false);
@@ -300,7 +303,10 @@ export function createMenuScreen(ctx, shell) {
     const pending = now < pendingUntil;
     const account = ctx.game?.getAccountStatus?.()?.status || '';
     const offline = !!ctx.session?.offline;
-    const line = homeStatus({ view, offline, account, sinceShow: now - shownAt });
+    // Opening Training is timed from the press (the session going offline), never from Home's show.
+    if (!offline) openedAt = 0;
+    else if (!openedAt) openedAt = now;
+    const line = homeStatus({ view, offline, account, sinceShow: now - (offline ? openedAt : shownAt) });
     const key = `${line}|${view.online}|${pending}|${finding}|${offline}`;
     if (key === statusKey && !force) return;
     statusKey = key;
@@ -313,6 +319,7 @@ export function createMenuScreen(ctx, shell) {
     room.disabled = finding;
     // One range at a time: never while a match is found or while Training opens.
     training.disabled = finding || offline;
+    setClass(cancelFind, 'is-hidden', !finding && !offline);
     setClass(quick, 'is-waiting', !view.online && !finding);
     // The server answered: give the focus back to PLAY if it was only parked on a tile.
     if (ready && !finding && focusFallback) {
@@ -511,7 +518,7 @@ export function createMenuScreen(ctx, shell) {
     },
     /** Esc (a pad's B) while a match is being found: the cancel. Nothing else to step back from. */
     onEscape() {
-      if (finding) {
+      if (finding || ctx.session?.offline) {
         shell.sound('back');
         cancelFinding();
         return true;

@@ -7,7 +7,7 @@
 // stands in for the browser, with the few CSS rules that hide things (is-hidden, the closed code
 // boxes, the closed match setup) so the walk skips what a player cannot see. The real browser run
 // is tools/nav-check-home-lobby.mjs.
-import { createSessionKind, TRAINING } from '../client/src/core/sessionKind.js';
+import { createSessionKind, TRAINING_FAILED } from '../client/src/core/sessionKind.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -15,7 +15,7 @@ import * as nodeModule from 'node:module';
 import { EV, createEventBus } from '../shared/events.js';
 import { DEFAULT_LOADOUT, botLoadout } from '../shared/loadouts.js';
 import { TEAM, MODE_IDS } from '../shared/constants.js';
-import { modeBrief } from '../client/src/ui/shell/model.js';
+import { modeBrief, TRAINING_OPEN_MS } from '../client/src/ui/shell/model.js';
 
 const canStubCss = typeof nodeModule.registerHooks === 'function';
 if (canStubCss) {
@@ -592,7 +592,7 @@ test('home v4: TRAINING waits while a match is being found and while Training op
     training.click();
     assert.deepEqual(sent.at(-1), [EV.UI_TRAINING, {}]);
     // The app makes the session offline (7.1): Home stays up until the range's loading screen.
-    ctx.session.begin(TRAINING);
+    ctx.session.begin({ training: true });
     screen.update();
     assert.equal(training.disabled, true, 'a second press opens nothing more');
     assert.equal(item(screen, 'play').disabled, true, 'nor does PLAY go out meanwhile');
@@ -602,6 +602,54 @@ test('home v4: TRAINING waits while a match is being found and while Training op
     assert.equal(training.disabled, false, 'back (left, or it did not open)');
     assert.equal(item(screen, 'play').disabled, false);
   });
+});
+
+test('home v4: TRAINING pressed after a while on Home says it is opening (its own clock, not Home\'s); it says when it did not; the ✕ or Esc steps back out', opts, async () => {
+  const real = performance.now.bind(performance);
+  let skew = 0;
+  performance.now = () => real() + skew;
+  try {
+    await withScreen(homeV4(), ({ screen, dom, sent, ctx, events }) => {
+      const left = [];
+      events.on(EV.UI_LEAVE_ROOM, () => left.push(1));
+      const line = () => textOf(one(screen.el, 'sh-home__status'));
+      const cancel = item(screen, 'cancel');
+      assert.ok(cancel.classList.contains('is-hidden'));
+      // Twenty seconds on Home, then TRAINING (the app makes the session offline, 7.1).
+      skew = 20000;
+      screen.update();
+      item(screen, 'training').click();
+      assert.deepEqual(sent.at(-1), [EV.UI_TRAINING, {}]);
+      ctx.session.begin({ training: true });
+      screen.update();
+      assert.equal(line(), 'Opening Training…', 'never "did not open" for a press made a while after Home showed');
+      assert.ok(!cancel.classList.contains('is-hidden'), 'a ✕ to step back while it opens');
+      skew += TRAINING_OPEN_MS - 1000;
+      screen.update();
+      assert.equal(line(), 'Opening Training…');
+      skew += 2000;
+      screen.update();
+      assert.equal(line(), TRAINING_FAILED, 'still up after TRAINING_OPEN_MS of its own: it did not open');
+      // Esc (a pad's B) steps back out: the app's LEAVE TRAINING.
+      dom.press('Escape');
+      assert.equal(left.length, 1, 'Esc leaves the opening Training');
+      cancel.click();
+      assert.equal(left.length, 2, 'and so does the ✕');
+      ctx.session.end();
+      screen.update();
+      assert.equal(line(), '');
+      assert.ok(cancel.classList.contains('is-hidden'));
+      // Pressed again much later: its own clock again.
+      skew += 60000;
+      screen.update();
+      ctx.session.begin({ training: true });
+      screen.update();
+      assert.equal(line(), 'Opening Training…');
+      ctx.session.end();
+    });
+  } finally {
+    delete performance.now;
+  }
 });
 
 test('home v4: TEAM DEATHMATCH is one press into a Team Deathmatch Quick Play; while a match is found it keeps its place, disabled, PLAY\'s line names Team Deathmatch, and the ✕ gives the focus back to it', opts, async () => {

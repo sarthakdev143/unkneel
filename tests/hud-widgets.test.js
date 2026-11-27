@@ -21,7 +21,7 @@ import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
 import { SCOPE_SURROUND } from '../shared/scope.js';
 import { hudSizeScale } from '../shared/hudSize.js';
 import { CONTROLS_LIVE_MS } from '../client/src/ui/hud/controlsCard.js';
-import { createSessionKind, TRAINING } from '../client/src/core/sessionKind.js';
+import { createSessionKind } from '../client/src/core/sessionKind.js';
 
 // index.js imports its style sheets; under Node they are empty modules.
 const canStubCss = typeof nodeModule.registerHooks === 'function';
@@ -1714,7 +1714,7 @@ test('one HUD through a match, Training and a match again (training-inline): the
   assert.match(board(), /Host/, 'a private room names its host');
   // Into Training: the app ends the match, the session goes offline, Training's match starts.
   h.hud.onMatchEnd();
-  h.ctx.session.begin(TRAINING);
+  h.ctx.session.begin({ training: true });
   h.hud.onMatchStart(h.game.match, mapDef);
   h.frames(2);
   assert.ok(!h.has('hud-practice', 'is-hidden'), 'Training: the tally');
@@ -1739,7 +1739,7 @@ test('one HUD through a match, Training and a match again (training-inline): the
   assert.ok(!h.has('hud-score', 'is-practice'));
   assert.match(board(), /Host/);
   h.hud.onMatchEnd();
-  h.ctx.session.begin(TRAINING);
+  h.ctx.session.begin({ training: true });
   h.hud.onMatchStart(h.game.match, mapDef);
   h.frames(2);
   assert.equal(h.text('hud-practice__shots'), '0', 'a new range, a new tally');

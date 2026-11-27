@@ -895,6 +895,31 @@ test('CrazyGames app: a launch\'s own Quick Play is never armed while Training o
   assert.deepEqual(c.emitted.filter(([n]) => n !== EV.UI_LEAVE_ROOM), [], 'nothing armed for this visit to Home: the player chose Training');
 });
 
+test('CrazyGames app: TRAINING pressed while Home still connects drops the plain launch\'s armed Quick Play; LEAVE TRAINING is Home, never matchmaking', async (t) => {
+  const c = await crazyApp(t);
+  // The launch is armed (a plain launch: Quick Play), waiting for the socket.
+  c.emit(EV.UI_TRAINING, {});
+  await settle();
+  assert.equal(c.app.getState(), 'live', 'in the range');
+  await c.connect();
+  c.later(1500);
+  c.emit(EV.UI_LEAVE_ROOM, {});
+  await settle();
+  assert.equal(c.app.getState(), 'menu');
+  assert.deepEqual(c.emitted.filter(([n]) => n === EV.UI_QUICK_PLAY || n === EV.UI_JOIN_ROOM || n === EV.UI_CREATE_ROOM), [], 'the player chose Training: no matchmaking behind their back');
+  // An invite is another matter: it waits through Training and joins from Home once the player is back.
+  const d = await crazyApp(t, { invite: 'abcde' });
+  d.emit(EV.UI_TRAINING, {});
+  await settle();
+  await d.connect();
+  assert.equal(d.app.getState(), 'live', 'Training plays on while the invite waits');
+  assert.deepEqual(d.emitted.filter(([n]) => n === EV.UI_JOIN_ROOM), []);
+  d.later(1500);
+  d.emit(EV.UI_LEAVE_ROOM, {});
+  await settle();
+  assert.deepEqual(d.emitted.filter(([n]) => n === EV.UI_JOIN_ROOM).map(([, p]) => p.code), ['ABCDE'], 'then the room of the friend');
+});
+
 test('CrazyGames app: the platform mute holds across an ad, never touches the saved preference; the signed-in username is the callsign', async (t) => {
   const c = await crazyApp(t, { extra: { settings: { muteAudio: true }, user: { username: 'Singing.Cheese_1' } } });
   assert.equal(c.app.ctx.settings.get('callsign'), 'Singing.Cheese_1', 'friends see the CrazyGames name');

@@ -33,6 +33,7 @@ import { createMeleeFeel } from './meleeFeel.js';
 import { createReloadFeel } from './reloadFeel.js';
 import { createServerEvents } from './serverEvents.js';
 import { createAccount } from './account.js';
+import { TRAINING_FAILED } from '../core/sessionKind.js';
 
 const CROSSHAIR_RANGE = 150;
 const NO_SCORES = Object.freeze([0, 0]);
@@ -318,11 +319,12 @@ export function createGame({ loadOffline = () => import('./offline.js') } = {}) 
         return g.authority.start();
       })
       .catch((err) => {
-        authorityChunk = null;
         ctx.debug.reportError('game.offline', err);
         if (run !== offlineRun) return;
+        // A refused chunk is asked for again on the next press.
+        authorityChunk = null;
         // It did not open: the session ends again (the app's LEAVE TRAINING), and says so.
-        g.events.emit(EV.TOAST, { text: 'Training did not open. Try again.', kind: 'warn' });
+        g.events.emit(EV.TOAST, { text: TRAINING_FAILED, kind: 'warn' });
         g.events.emit(EV.UI_LEAVE_ROOM, {});
       });
   }
