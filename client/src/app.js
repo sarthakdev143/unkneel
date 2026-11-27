@@ -100,6 +100,15 @@ export const LIVE_WARM_FRAMES = 2;
 export const LIVE_WARM_MAX_MS = 3000;
 /** The part of the match's Deploying line the world build fills; the warm-up fills the rest. */
 export const WORLD_LOAD_SHARE = 0.85;
+/**
+ * The boot splash hands over to Home (index.html's __bootLand) at the start of Home's frame after this
+ * many: the first frames draw for the first time behind the opaque screen (the engine's warm frames,
+ * which wait for the boot's program links) and raster Home's layers, 0.3-0.5 s on an Intel HD 4000,
+ * so they run under the still splash, not under a cursor on a Home that looks ready (home-smooth).
+ */
+export const LAND_AFTER_FRAMES = 3;
+/** ...or this long after Home went in, whichever comes first (a hidden tab draws no frames). */
+export const LAND_MAX_MS = 2000;
 const ERROR_REPORT_INTERVAL_MS = 1000;
 /** A frame hook that has thrown this many frames in a row is switched off. */
 const DISABLE_AFTER_FAILURES = 240;
@@ -130,6 +139,7 @@ function browserEnv() {
  * @param {ReadonlyArray<{key: string, factory: string, load: () => Promise<any>}>} [options.subsystems]
  * @param {{initMaps: Function, loadMap: Function, isMapAvailable: Function, selectableMaps: Function}} [options.maps]
  * @param {(mapDef: any) => any} [options.createWorld]
+ * @param {number} [options.landMaxMs] LAND_MAX_MS (tests)
  */
 export function createApp(options = {}) {
   const env = options.env || browserEnv();
@@ -699,7 +709,41 @@ export function createApp(options = {}) {
   function onAnimationFrame(now) {
     if (disposed) return;
     frameId = env.requestFrame(onAnimationFrame);
+    // Home's first frames have run under the splash: it hands over at the start of this one, whose
+    // layout is the one those frames already computed.
+    if (landing && ++landingFrames > LAND_AFTER_FRAMES) handOver();
     runFrame(now, false);
+  }
+
+  // ---------------------------------------------------------- hand-over ---
+  /** Armed when Home goes in: the splash waits for Home's first frames (LAND_AFTER_FRAMES) or LAND_MAX_MS. */
+  let landing = false;
+  let landingFrames = 0;
+  let landTimer = null;
+
+  function armHandOver() {
+    if (!doc.getElementById('boot-splash')) return;
+    landing = true;
+    landingFrames = 0;
+    landTimer = setTimeout(handOver, options.landMaxMs ?? LAND_MAX_MS);
+  }
+
+  /** The splash hands over: its mark glides onto Home's (index.html's controller), or it fades. */
+  function handOver() {
+    if (!landing) return;
+    landing = false;
+    clearTimeout(landTimer);
+    landTimer = null;
+    const splash = doc.getElementById('boot-splash');
+    if (!splash) return;
+    const land = env.window?.__bootLand;
+    // Home's mark, unless Home is already on its way out (CrazyGames' launch is loading its match by
+    // now): then there is nothing to glide onto and the splash fades.
+    if (typeof land === 'function') land(doc.querySelector?.('.sh-home:not(.is-leaving) .sh-home__logo .sh-logo__mark') || null);
+    else {
+      splash.classList?.add('is-leaving');
+      setTimeout(() => splash.remove?.(), 260);
+    }
   }
 
   function onVisibility() {
@@ -823,25 +867,19 @@ export function createApp(options = {}) {
     // The launch's frames are the game's to drain from here (Home's first frame).
     for (const off of launchOffs.splice(0)) off?.();
     setState('menu');
-    // The splash hands over: its mark glides onto Home's (index.html's controller), or it fades.
-    const splash = doc.getElementById('boot-splash');
-    if (splash) {
-      const land = env.window?.__bootLand;
-      if (typeof land === 'function') land(doc.querySelector?.('.sh-home__logo .sh-logo__mark') || null);
-      else {
-        splash.classList?.add('is-leaving');
-        setTimeout(() => splash.remove?.(), 260);
-      }
-    }
     startBackdrop();
     frameId = env.requestFrame(onAnimationFrame);
     if (doc.hidden) onVisibility();
+    // The splash hands over once Home has drawn its first frames (LAND_AFTER_FRAMES, at most LAND_MAX_MS).
+    armHandOver();
     return app;
   }
 
   function dispose() {
     if (disposed) return;
     disposed = true;
+    landing = false;
+    clearTimeout(landTimer);
     // A build held unannounced (the early world) is disposed, never announced.
     worldLoader.cancel();
     matchWorldAsked();

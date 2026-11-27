@@ -3871,8 +3871,15 @@ its backdrop builds.
    are meaningful on the client), then initialise the subsystems in the order of 7.3.
 3. Emit `EV.RESIZE` once (a canvas read before layout is 300 × 150), call `ctx.net?.connect()`
    unless the session is offline (a `?offline=1` deep link: it connects when Training is left; on CrazyGames' launch, step 4, the socket is already open or opening: a no-op),
-   enter `menu` (`APP_STATE`), and hand the splash over: `window.__bootLand(mark)`
-   with Home's logo mark (`.sh-home__logo .sh-logo__mark`, or null), else (no controller) fade `#boot-splash` and remove it.
+   enter `menu` (`APP_STATE`), start the frame loop, and hand the splash over **once Home has drawn its
+   first frames**: at the start of Home's frame after `LAND_AFTER_FRAMES` (3), or `LAND_MAX_MS` (2 s)
+   after `menu` when no frames come (a hidden tab), whichever is first. Home's first frames draw for
+   the first time behind the opaque screen (the engine's warm frames wait for the boot's program links)
+   and raster Home's layers (0.3-0.5 s on an Intel HD 4000): they run under the still splash, never
+   under a cursor on a Home that looks ready (home-smooth). The hand-over is `window.__bootLand(mark)`
+   with Home's logo mark (`.sh-home:not(.is-leaving) .sh-home__logo .sh-logo__mark`, or null: a Home
+   already on its way out, CrazyGames' launch loading its match, is faded to, never glided onto), else
+   (no controller) fade `#boot-splash` and remove it.
 4. Backdrop: unless `params.autoplay` is set or the session is offline (a match load follows at once), start
    `loadWorld` for `params.map` if `isMapAvailable(params.map)`, else `selectableMaps()[0]`, else
    nothing. It is not awaited: the menu sits on `--bl-color-bg` until `WORLD_LOADED`, and a failed

@@ -2,7 +2,7 @@
 // error isolation (CONTRACT 7.1, 7.3, 7.5) against fake subsystems, under Node.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createApp, SUBSYSTEMS, KNIFE_WAIT_MAX_MS, MATCH_WARM_MAX_MS } from '../client/src/app.js';
+import { createApp, SUBSYSTEMS, KNIFE_WAIT_MAX_MS, MATCH_WARM_MAX_MS, LAND_AFTER_FRAMES, LAND_MAX_MS } from '../client/src/app.js';
 import { EV } from '../shared/events.js';
 import { PHASE } from '../shared/constants.js';
 
@@ -183,6 +183,8 @@ test('boot reports the share of steps done to the splash\'s line: no words, no p
 
 test('a broken subsystem still advances the boot line to the end, and the splash hands over to Home', async () => {
   const env = fakeEnv();
+  const frames = [];
+  env.requestFrame = (fn) => frames.push(fn);
   const landed = [];
   env.window.__bootLand = (mark) => landed.push(mark);
   const subsystems = [
@@ -198,7 +200,50 @@ test('a broken subsystem still advances the boot line to the end, and the splash
   await app.boot();
   assert.equal(env.elements['boot-fill'].style.transform, 'scaleX(1.000)');
   assert.equal(app.getState(), 'menu');
+  // Home's first frames, then the hand-over.
+  for (let i = 0; i <= LAND_AFTER_FRAMES + 2; i++) frames.shift()(i * 25);
   assert.equal(landed.length, 1, 'the splash is told once: glide onto Home\'s mark (or fade without one)');
+  app.dispose();
+});
+
+test('the splash hands over once Home has drawn its first frames, never in the task that mounts Home (home-smooth)', async () => {
+  const env = fakeEnv();
+  const frames = [];
+  env.requestFrame = (fn) => frames.push(fn);
+  const landed = [];
+  env.window.__bootLand = (mark) => landed.push([mark, app.getState()]);
+  env.document.querySelector = (sel) => (sel.includes('sh-logo__mark') ? { home: true } : null);
+  const subsystems = [{ key: 'game', factory: 'make', load: async () => ({ make: () => ({ init() {}, update() {} }) }) }];
+  const app = createApp({ env, subsystems, createWorld: () => ({}), maps: { initMaps: async () => [], loadMap: async (id) => ({ ...MAP, id }), isMapAvailable: () => true, selectableMaps: () => [] } });
+  await app.boot();
+  assert.equal(app.getState(), 'menu', 'Home is in (under the splash)');
+  assert.equal(landed.length, 0, 'the splash still covers Home in the task that mounted it');
+  // Home's first frames (its first draws, the links they wait for, its first raster) run under the still splash.
+  for (let i = 0; i < LAND_AFTER_FRAMES; i++) {
+    frames.shift()(i * 25);
+    assert.equal(landed.length, 0, `still covered after frame ${i + 1}`);
+  }
+  frames.shift()(LAND_AFTER_FRAMES * 25);
+  assert.deepEqual(landed, [[{ home: true }, 'menu']], 'then it glides onto Home\'s mark, once');
+  for (let i = 0; i < 3; i++) frames.shift()(100 + i * 25);
+  assert.equal(landed.length, 1);
+  app.dispose();
+});
+
+test('with no frames (a hidden tab) the splash still hands over, LAND_MAX_MS after Home went in; a Home already leaving is faded to, never glided onto', async () => {
+  assert.ok(LAND_MAX_MS >= 500 && LAND_MAX_MS <= 3000, `a hand-over cap a player would not wait on (${LAND_MAX_MS} ms)`);
+  const env = fakeEnv();
+  const landed = [];
+  env.window.__bootLand = (mark) => landed.push(mark);
+  let leaving = false;
+  env.document.querySelector = (sel) => (sel.includes('sh-logo__mark') && !(leaving && sel.includes(':not(.is-leaving)')) ? { home: true } : null);
+  const app = createApp({ env, subsystems: [], landMaxMs: 40, createWorld: () => ({}), maps: { initMaps: async () => [], loadMap: async (id) => ({ ...MAP, id }), isMapAvailable: () => true, selectableMaps: () => [] } });
+  await app.boot();
+  assert.equal(landed.length, 0);
+  // CrazyGames' launch: its match is loading by now, and Home on its way out.
+  leaving = true;
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  assert.deepEqual(landed, [null], 'handed over once, with no mark to glide onto (the splash fades)');
   app.dispose();
 });
 
