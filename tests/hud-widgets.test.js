@@ -1943,8 +1943,8 @@ test('the weapon corner reads over any world (firstrun-2, polish 7): its lines s
   // coldeyes-4 crop-045, 051, 056: "KR-7 AUTO", "1 [G] 2 [F]" and the weapon list faded into Sandhaven's sand.
   const sheet = hudCss('hudVitals.css');
   const rules = [...sheet.matchAll(/([^{}]+)\{([^}]*)\}/g)].map((m) => ({ sel: m[1].split(',').map((s) => s.trim()), body: m[2], at: m.index }));
-  const chip = rules.find((r) => ['.hud-weapon__title', '.hud-weapon__ammo', '.hud-weapon__kit', '.hud-inv__row'].every((s) => r.sel.includes(s)) && /background:\s*rgba\(8, 10, 12,/.test(r.body));
-  assert.ok(chip, 'the four lines share one chip rule');
+  const chip = rules.find((r) => ['.hud-weapon__title', '.hud-weapon__ammo', '.hud-weapon__kit', '.hud-inv__row', '.hud-weapon__warn'].every((s) => r.sel.includes(s)) && /background:\s*rgba\(8, 10, 12,/.test(r.body));
+  assert.ok(chip, 'the four lines, and the LOW AMMO / NO AMMO caps over the counter, share one chip rule');
   const alpha = Number(/background:\s*rgba\(8, 10, 12, ([\d.]+)\)/.exec(chip.body)[1]);
   const quiet = rules.find((r) => ['.hud-weapon .hud-weapon__mode.hud-tag', '.hud-weapon__res', '.hud-inv__row', '.hud-weapon__kit .hud-key'].every((s) => r.sel.includes(s)));
   assert.ok(quiet, 'the quiet words on the chips (AUTO, "/ 120", the other weapons, the keys) are one rule');
@@ -1956,11 +1956,15 @@ test('the weapon corner reads over any world (firstrun-2, polish 7): its lines s
   const lum = (p) => 0.2126 * lin(p[0]) + 0.7152 * lin(p[1]) + 0.0722 * lin(p[2]);
   const over = (fg, a, bg) => bg.map((v, i) => fg[i] * a + v * (1 - a));
   // White is the worst world there is; Sandhaven's sand at noon measured 201,183,147 at its brightest.
+  const hud = hudCss('hud.css');
+  const brass = /--hud-accent:\s*#([0-9a-f]{6})/.exec(hud)[1].match(/../g).map((x) => parseInt(x, 16));
   for (const world of [[255, 255, 255], [201, 183, 147]]) {
     const under = over([8, 10, 12], alpha, world);
-    const text = over(ink2, ink2[3], under);
-    const ratio = (lum(text) + 0.05) / (lum(under) + 0.05);
-    assert.ok(ratio >= 4.5, `the second ink on a ${alpha} chip over ${world}: ${ratio.toFixed(2)}:1`);
+    for (const [name, ink, a] of [['the second ink', ink2, ink2[3]], ['the brass of LOW AMMO / NO AMMO', brass, 1]]) {
+      const text = over(ink, a, under);
+      const ratio = (lum(text) + 0.05) / (lum(under) + 0.05);
+      assert.ok(ratio >= 4.5, `${name} on a ${alpha} chip over ${world}: ${ratio.toFixed(2)}:1`);
+    }
   }
 });
 
