@@ -18,7 +18,7 @@
 // flag is the rise: the stance comes back up through the same filters.
 
 import * as THREE from 'three';
-import { PFLAG, MELEE_KIND } from '../../../../shared/constants.js';
+import { PFLAG, MELEE_KIND, MOVE } from '../../../../shared/constants.js';
 import { WEAPONS, MELEE } from '../../../../shared/weapons.js';
 import { createRayHit } from '../../../../shared/sim/world.js';
 import { B } from './rig.js';
@@ -28,6 +28,7 @@ import { UpperBody } from './upperBody.js';
 import { Gestures } from './gestures.js';
 import { Death } from './death.js';
 import { holdOf } from './holdPoses.js';
+import { moveSpeed } from '../../../../shared/ballistics.js';
 
 const TAU = Math.PI * 2;
 const AIM_HOLD = 1.1; // seconds the weapon stays up after the last shot
@@ -42,19 +43,36 @@ export const DEATH_BLEND = 0.24;
  * fall holds it where it was less and less (none at lift-off).
  */
 export const DEATH_ROLL = 0.5;
+/**
+ * gait-2: with the hips turned to the gait (DEATH_TURN radians and more), a planted foot further than
+ * DEATH_REACH from under the body (metres across the ground, a step ahead or behind counting
+ * DEATH_REACH_AHEAD times: the falls fold the knees forward) is held less, none from DEATH_REACH_FAR. The
+ * side-step's lanes (on the turned hips) leave a strafe's feet 7 cm further ahead and behind, and a fall held
+ * there pulled the knee straight and let it snap (a death just after a strafe stop, or a step into an aimed
+ * strafe: corpse knees past 15 cm a 30 fps frame). Square hips (standing, a crouch's wide stance) hold their
+ * feet as before.
+ */
+export const DEATH_REACH = 0.26;
+export const DEATH_REACH_FAR = 0.4;
+export const DEATH_REACH_AHEAD = 2.5;
+export const DEATH_TURN = 0.3;
 
 /**
  * How much a fall holds a foot where it was at death (Death.start: times the height rule): a foot the
  * stride has in the air not at all (the side-step's trail foot hovers 15 cm up, low enough for the height
  * rule to hold it in mid-air, and the knee then dropped when the fall let go of it: corpse-knees), a planted
- * one fully until DEATH_ROLL of its stance, then less to its lift-off; off the ground the height alone decides.
- * @param {import('./locomotion.js').Locomotion} loco @param {{stance: number, u: number}} foot
+ * one fully until DEATH_ROLL of its stance, then less to its lift-off, and less as it is further out than
+ * DEATH_REACH with the hips turned; off the ground the height alone decides.
+ * @param {import('./locomotion.js').Locomotion} loco @param {{stance: number, u: number, pos: {x: number, z: number}}} foot
  */
 export function deathHold(loco, foot) {
   if (!loco.grounded) return 1;
   if (foot.stance !== 1) return 0;
-  if (!loco.gait) return 1;
-  return 1 - smooth((foot.u / loco.duty - DEATH_ROLL) / (1 - DEATH_ROLL));
+  const z = foot.pos.z * DEATH_REACH_AHEAD;
+  const turned = loco.hipYaw < 0 ? -loco.hipYaw : loco.hipYaw;
+  const out = 1 - smooth((Math.sqrt(foot.pos.x * foot.pos.x + z * z) - DEATH_REACH) / (DEATH_REACH_FAR - DEATH_REACH)) * smooth(turned / DEATH_TURN);
+  if (!loco.gait) return out;
+  return out * (1 - smooth((foot.u / loco.duty - DEATH_ROLL) / (1 - DEATH_ROLL)));
 }
 /**
  * Seconds a soldier keeps its weapon's reload split (lod 1's magazine as a mesh of its own,
@@ -92,7 +110,7 @@ export function createAnimator(soldier) {
     x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vx: 0, vy: 0, vz: 0, flags: PFLAG.ALIVE | PFLAG.ON_GROUND,
     // Peek & fire: the view's lean (already interpolated), -1 left .. 1 right.
     lean: 0,
-    time: 0, mvx: 0, mvz: 0, speed: 0, dyaw: 0, crouch: 0, crouchIn: 0, sprint: 0, slide: 0, slideIn: 0, sliding: false, air: 0, airborne: false, aim: 0, switching: false,
+    time: 0, mvx: 0, mvz: 0, speed: 0, cruise: 0, dyaw: 0, crouch: 0, crouchIn: 0, sprint: 0, slide: 0, slideIn: 0, sliding: false, air: 0, airborne: false, aim: 0, switching: false,
     /** RISE: 0..1, on the knees (PFLAG.DOWNED), smoothed. */
     down: 0,
     /** This update's time was cut to 0.1 s (a hitch): locomotion.rootStep. */
@@ -458,6 +476,13 @@ export function createAnimator(soldier) {
       S.lean = view.lean || 0;
       S.flags = view.flags === undefined ? PFLAG.ALIVE | PFLAG.ON_GROUND : view.flags;
       if (view.weaponId && view.weaponId !== weaponId) setWeapon(view.weaponId);
+      // The speed this stance moves at (the sim's target for the flags, the gun and a lean): the gait reads it
+      // to tell a slow gait from a fast one through starts and reversals (locomotion.js facing).
+      const f = S.flags;
+      const lean = S.lean < 0 ? -S.lean : S.lean;
+      S.cruise =
+        moveSpeed(weaponId === MELEE.id ? null : WEAPONS[weaponId] || null, (f & PFLAG.SPRINTING) !== 0, (f & PFLAG.CROUCHED) !== 0, f & PFLAG.ADS ? 1 : 0) *
+        (1 + (MOVE.LEAN_SPEED_MULT - 1) * (lean < 1 ? lean : 1));
       if (death.active) return;
       // A swing on the flags from its first tick: a stab, else the knife's slash or the quick
       // melee (the strike event then tells a V with the knife out from a slash).

@@ -118,23 +118,26 @@ export function cycleFoot(L, f, S) {
   // and a call that is not inlined boxes its float arguments.)
   const halfUp = 0.1 - 0.04 * runAmt - 0.015 * sprint;
   const half = halfUp + (0.125 - halfUp) * crouch;
-  // gait-2: the lanes are on the hips' own axes (cos and sin of their turn), opened by the side-step's spread.
-  const cg = L.hipCos;
-  const sg = L.hipSin;
+  // gait-2: the lanes are on the hips' own axes (laneCos, laneSin; the old gait's at stepW 0), opened by the
+  // side-step's spread.
+  const cg = L.laneCos;
+  const sg = L.laneSin;
   const lane = half + L.spread * 0.5;
   // Mark under the hip: to the side of the hips' facing, a little ahead of it.
   const hx = cg * f.side * lane - sg * 0.1;
   const hz = -sg * f.side * lane - cg * 0.1;
-  // The back style (backW): the mark further along, a shorter toe-off, the toes first.
-  const back = L.backW;
+  // The back style (backAll): the mark further along, a shorter toe-off, the toes first.
+  const back = L.backAll;
   const lead = (STANCE_LEN + (STANCE_LEN_CROUCH - STANCE_LEN) * crouch) * (0.42 + 0.08 * back);
   const tx = hx + L.tx * lead;
   const tz = hz + L.tz * lead;
   // The foot points with the hips, turned toward a forward or backward diagonal (the sine of twice the
   // travel's angle to them: none straight ahead, straight back or square to the side).
-  const yawTarget = L.hipYaw - 0.8 * L.lat * L.fwd - f.side * 0.07;
+  // (The old gait: 0.8 of its direction.)
+  const yawOld = L.gaitYawOld * 0.8;
+  const yawTarget = yawOld + (L.hipYaw - 0.8 * L.lat * L.fwd - yawOld) * L.stepW - f.side * 0.07;
   // A sideways step rolls the foot less (by the square of the sideways share).
-  const flat = L.sideShare * L.sideShare;
+  const flat = L.sideShare * L.sideShare * L.stepW;
   const off = (0.5 + 0.2 * runAmt + 0.12 * sprint) * (1 - 0.65 * back) * (1 - 0.4 * crouch) * (1 - 0.25 * flat);
   const strike = ((0.26 - 0.2 * sprint) * (1 - 0.6 * crouch) * (1 - back) - 0.2 * back) * (1 - 0.7 * flat);
 
@@ -274,7 +277,9 @@ export function idleFoot(L, f, other, dt, S) {
     const far = Math.sqrt(dx * dx + dz * dz);
     const turned = Math.abs(f.yaw - yawMark);
     const otherDown = other.planted;
-    if (otherDown && L.idleStepCool <= 0 && (far > 0.13 || turned > 0.45)) {
+    // Kneeling, a foot steps onto its mark from 5 cm off (standing, 13): a stride can leave a planted foot
+    // 10 cm off the kneeling mark (gait-2's lanes, on the turned hips), and it knelt there.
+    if (otherDown && L.idleStepCool <= 0 && (far > 0.13 - 0.08 * L.kneel || turned > 0.45)) {
       const ox = other.pos.x - HOME[other.index].x;
       const oz = other.pos.z - HOME[other.index].z;
       const otherFar = Math.sqrt(ox * ox + oz * oz);

@@ -27,7 +27,20 @@ export const SIDE_WINDOW = 0.42;
 export const SIDE_MARGIN = 0.06;
 /** The sideways share of the travel (hips' frame) from which a swing is all side-step; it eases in below. */
 export const SIDE_RAMP = 0.3;
-/** Rate (1/s) at which the lanes open and close for it, and the feet take the back style. */
+/**
+ * The side-step only where it keeps the legs under the body: it stands down when the spread its window would
+ * need (the lanes' opening, before SIDE_MARGIN) passes SIDE_NEED_OFF, and comes back below SIDE_NEED_ON (a slow
+ * sideways gait: aiming a slow gun, aiming backing off diagonally, crouched; leaning and aiming). There the
+ * gait is the one before gait-2 (its lanes, foot yaw and back switch: the legs cross as they did). Without a
+ * flight an uncrossed side-step needs the lead foot to land two footfalls' travel across: the stance widened
+ * up to 66 cm and the pelvis dropped 14 cm, the head below its hitbox. Half of each is neither gait (worse
+ * than both): the switch is eased in time (SPREAD_RATE), never held half way.
+ */
+export const SIDE_NEED_ON = 0.15;
+export const SIDE_NEED_OFF = 0.17;
+/** How long a speed below the stance's must last before the side-step reads it (s): longer than a reversal's. */
+export const SIDE_SLOW_HOLD = 0.25;
+/** Rate (1/s) at which the lanes open and close for it, the side-step weighs in, and the feet take the back style. */
 export const SPREAD_RATE = 8;
 export const BACK_RATE = 8;
 /** A swinging foot's ankle never comes nearer the other's than this, across the hips (Locomotion.keepApart). */

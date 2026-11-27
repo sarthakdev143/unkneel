@@ -27,6 +27,9 @@ import {
   SIDE_WINDOW,
   SIDE_MARGIN,
   SIDE_RAMP,
+  SIDE_NEED_ON,
+  SIDE_NEED_OFF,
+  SIDE_SLOW_HOLD,
   SPREAD_RATE,
   BACK_RATE,
   FOOT_GAP,
@@ -118,6 +121,22 @@ export class Locomotion {
     /** The side-step's window (share of a swing) and how far its lanes are opened (metres). */
     this.window = SIDE_WINDOW;
     this.spread = 0;
+    /** The spread the side-step would need this way at the stance's speed (or the speed now, held up; metres): what sideOn reads. */
+    this.need = 0;
+    /** How long the speed now has needed more spread than SIDE_NEED_OFF and the stance's speed (s); whether the side-step is on. */
+    this.slowFor = 0;
+    this.sideOn = true;
+    /**
+     * 0..1, eased to sideOn: how much of the gait is gait-2's (the side-step, its hip map and lanes); 0 is the
+     * gait before it, whose direction (gaitYawOld, with its forward/backward switch backOld), lanes (laneCos,
+     * laneSin) and back style it switches back to. backAll: the back style the feet take.
+     */
+    this.stepW = 1;
+    this.gaitYawOld = 0;
+    this.backOld = false;
+    this.backAll = 0;
+    this.laneCos = 1;
+    this.laneSin = 0;
     this.tx = 0;
     this.tz = -1;
     this.stride = 1;
@@ -211,6 +230,15 @@ export class Locomotion {
     this.sideW = 0;
     this.window = SIDE_WINDOW;
     this.spread = 0;
+    this.need = 0;
+    this.slowFor = 0;
+    this.sideOn = true;
+    this.stepW = 1;
+    this.gaitYawOld = 0;
+    this.backOld = false;
+    this.backAll = 0;
+    this.laneCos = 1;
+    this.laneSin = 0;
     this.kneel = kneeling ? 1 : 0;
     this.kneelDown = this.kneel;
     this.grounded = true;
@@ -339,12 +367,22 @@ export class Locomotion {
    * Then the side-step for that travel: its window in the swing and the lanes' spread (footwork.js cycleFoot).
    */
   facing(dt, S, speed) {
-    const a = Math.atan2(this.tx < 0 ? -this.tx : this.tx, -this.tz);
-    const turn = a <= Math.PI / 2 ? a : Math.PI - a;
     const moveW = smooth((speed - 0.3) / 0.9);
+    // The gait before gait-2 (stepW 0): toward the travel, or away from it backing up.
+    const ahead = -this.tz;
+    if (!this.backOld && ahead < -0.42) this.backOld = true;
+    else if (this.backOld && ahead > -0.26) this.backOld = false;
+    const gx = this.backOld ? -this.tx : this.tx;
+    const gz = this.backOld ? -this.tz : this.tz;
+    this.gaitYawOld = lerp(Math.atan2(-gx, -gz) * moveW * (1 - S.slide), this.gaitYawOld, decay(12, dt));
+    // (Math.abs: a straight backpedal's tx can be -0, and atan2(-0, -1) is -pi.)
+    const a = Math.atan2(Math.abs(this.tx), -this.tz);
+    const turn = a <= Math.PI / 2 ? a : Math.PI - a;
     const gaitTarget = (this.tx > 0 ? -turn : turn) * moveW * (1 - S.slide);
     this.gaitYaw = lerp(gaitTarget, this.gaitYaw, decay(12, dt));
-    this.hipYaw = lerp(Math.max(-HIP_YAW_MAX, Math.min(HIP_YAW_MAX, this.gaitYaw * HIP_SHARE)), this.hipYaw, decay(10, dt));
+    const w = this.stepW;
+    const g = this.gaitYawOld + (this.gaitYaw - this.gaitYawOld) * w;
+    this.hipYaw = lerp(Math.max(-HIP_YAW_MAX, Math.min(HIP_YAW_MAX, g * HIP_SHARE)), this.hipYaw, decay(10, dt));
     const c = Math.cos(this.hipYaw);
     const s = Math.sin(this.hipYaw);
     this.hipCos = c;
@@ -357,9 +395,13 @@ export class Locomotion {
     const side = lat < 0 ? -lat : lat;
     this.sideShare = side;
     this.backW = lerp(smooth((-fwd - 0.3) / 0.5), this.backW, decay(BACK_RATE, dt));
+    this.backAll = (this.backOld ? 1 : 0) + (this.backW - (this.backOld ? 1 : 0)) * w;
     // (Diagnostics read the back style as a flag: tools/pose-sanity.mjs.)
-    this.back = this.backW > 0.5;
-    this.sideW = smooth(side / SIDE_RAMP);
+    this.back = this.backAll > 0.5;
+    // The lanes: across the old gait's direction, turned to the hips' by stepW.
+    const laneYaw = this.gaitYawOld + (this.hipYaw - this.gaitYawOld) * w;
+    this.laneCos = Math.cos(laneYaw);
+    this.laneSin = Math.sin(laneYaw);
     // The lead foot's sideways move has to be over before the trail foot lands, and the trail's cannot start
     // before the lead lifts: the flight between them, as a share of a swing (none with double support).
     const d = this.duty;
@@ -371,6 +413,27 @@ export class Locomotion {
     const across = lerp(STANCE_LEN, STANCE_LEN_CROUCH, S.crouch) * side;
     const t = flight / win;
     const need = d < 0.5 ? across * (1 - t * t * (3 - 2 * t)) : (across * 0.5) / d;
+    // Whether the side-step is on (SIDE_NEED_ON, SIDE_NEED_OFF): by the need of this way of going at full speed
+    // (S.cruise, the sim's target speed for the flags, the gun and a lean, less going back or sideways) across
+    // the hips it settles to, not the need now, which a start, a stop or a reversal passes through slow speeds
+    // and square hips to reach. (Not across the blend's hips: the need must not depend on the switch.)
+    const hipCruise = Math.max(-HIP_YAW_MAX, Math.min(HIP_YAW_MAX, (this.tx > 0 ? -turn : turn) * (1 - S.slide) * HIP_SHARE));
+    const latCruise = this.tx * Math.cos(hipCruise) - this.tz * Math.sin(hipCruise);
+    const acrossC = lerp(STANCE_LEN, STANCE_LEN_CROUCH, S.crouch) * (latCruise < 0 ? -latCruise : latCruise);
+    const cruise = (S.cruise > 0 ? S.cruise : speed) * (this.tz > 0.3 ? MOVE.BACK_MULT : this.tx * this.tx > 0.8 ? MOVE.STRAFE_MULT : 1);
+    const dc = Math.min(0.65, lerp(STANCE_LEN, STANCE_LEN_CROUCH, S.crouch) / (2 * strideFor(cruise, S.crouch, S.sprint)));
+    const fc = dc < 0.5 ? (0.5 - dc) / (1 - dc) : 0;
+    const tc = fc > SIDE_WINDOW ? 1 : fc / SIDE_WINDOW;
+    const needC = dc < 0.5 ? acrossC * (1 - tc * tc * (3 - 2 * tc)) : (acrossC * 0.5) / dc;
+    // And by the need at the speed now, once it has needed more for SIDE_SLOW_HOLD (held up by a wall or a
+    // body, or a slow gait the flags do not tell): a reversal or a start is through its slow speeds before that.
+    const needR = d < 0.5 ? acrossC * (1 - t * t * (3 - 2 * t)) : (acrossC * 0.5) / d;
+    this.slowFor = this.gait && needR > SIDE_NEED_OFF && needR > needC ? this.slowFor + dt : 0;
+    const needE = this.slowFor > SIDE_SLOW_HOLD ? needR : needC;
+    this.need = needE;
+    if (this.sideOn ? needE > SIDE_NEED_OFF : needE < SIDE_NEED_ON) this.sideOn = !this.sideOn;
+    this.stepW = lerp(this.sideOn ? 1 : 0, this.stepW, decay(SPREAD_RATE, dt));
+    this.sideW = smooth(side / SIDE_RAMP) * this.stepW;
     const spread = need > SIDE_MARGIN ? (need - SIDE_MARGIN) * this.sideW : 0;
     this.spread = lerp(spread, this.spread, decay(SPREAD_RATE, dt));
   }
@@ -414,6 +477,16 @@ export class Locomotion {
    * is landed with (avx, avz), so no foot jumps when one lifts or lands; a planted foot is never moved.
    */
   keepApart(fl, fr, dt, S) {
+    // Two planted feet are not moved; downed, the feet step to their kneeling marks as they are.
+    if ((fl.planted && fr.planted) || S.down > 0) {
+      this.stepRound(fl, 0, 1, 0, 1);
+      this.stepRound(fr, 0, 1, 0, 1);
+      if (S.down > 0) {
+        fl.avoid = fl.avx = fl.avz = 0;
+        fr.avoid = fr.avx = fr.avz = 0;
+      }
+      return;
+    }
     const runAmt = smooth(S.speed / MOVE.WALK_SPEED) * this.run;
     const yaw = this.hipYaw + Math.sin(this.phase * TAU - 0.4 * Math.PI) * (0.07 + 0.07 * runAmt) * this.run;
     const rx = Math.cos(yaw);
@@ -422,7 +495,8 @@ export class Locomotion {
     const pr = fr.pitch + fr.holdP;
     const al = fl.pos.x * rx + fl.pos.z * rz + (ANKLE_UP * Math.sin(pl) + BALL_AHEAD * Math.cos(pl)) * Math.sin(fl.yaw - yaw);
     const ar = fr.pos.x * rx + fr.pos.z * rz + (ANKLE_UP * Math.sin(pr) + BALL_AHEAD * Math.cos(pr)) * Math.sin(fr.yaw - yaw);
-    const short = FOOT_GAP - (ar - al);
+    // (Where the gait is the old one, stepW 0, the feet are left to cross as they did.)
+    const short = FOOT_GAP - (1 - this.stepW) * 2 - (ar - al);
     const c = short > 0 ? short : 0;
     let aL = 0;
     let aR = 0;

@@ -255,8 +255,8 @@ export class Death {
    * @param {() => number} rnd 0..1
    * @param {import('./pose.js').Pose} pose pose at the moment of death (model space current)
    * @param {boolean} headshot
-   * @param {number} [stanceL] @param {number} [stanceR] whether each foot was on the ground in the stride (1) or
-   *   swinging (0), from the locomotion: a swinging foot is never held where it hung (gait-2: the side-step's
+   * @param {number} [stanceL] @param {number} [stanceR] 0..1: how much each foot was on the ground in the stride
+   *   (animator.js deathHold: 0 swinging, 1 planted, between as it rolls off its toes): a swinging foot is never held where it hung (gait-2: the side-step's
    *   trail foot hovers 15 cm up, low enough for the height rule to hold it, and the knee then dropped when
    *   the fall let go of it). Without them, the height alone decides.
    */
