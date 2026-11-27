@@ -705,6 +705,16 @@
     gap: calc(8 * var(--u));
     white-space: normal;
   }
+  /* BACK stays in view however far the column scrolls (firstrun-2: at 907 x 510 it stood below the
+     frame), on a band of shade that runs to the window's edges. */
+  .sh-prof .sh-v3__foot {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    margin: 0 calc(-1 * var(--sh-v-edge));
+    padding: calc(12 * var(--u)) var(--sh-v-edge);
+    background: linear-gradient(to bottom, rgba(7, 8, 9, 0), rgba(7, 8, 9, 0.94) 45%);
+  }
   .sh-prof__support {
     white-space: normal;
     text-align: left;

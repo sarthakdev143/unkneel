@@ -302,6 +302,17 @@ test('profile v3 sheet: no plates, no teal, no glass; four sizes; one scrolling 
   assert.match(sheet, /@media \(max-width: 999px\)\s*\{\s*\.sh-modal\.sh-prof\s*\{[^}]*overflow-y:\s*auto/);
 });
 
+test('profile sheet (firstrun-2): in the one scrolling column the BACK foot is pinned to the bottom of the window, on a band of shade', () => {
+  // coldeyes-4 111: at 907 x 510 the only BACK stood at y 779 of a 510 px frame, with nothing saying the page scrolls.
+  const sheet = css('client/src/ui/shell/profile.css');
+  const narrow = sheet.slice(sheet.indexOf('@media (max-width: 999px)'));
+  const rules = [...narrow.matchAll(/\.sh-prof \.sh-v3__foot\s*\{([^}]*)\}/g)].map((m) => m[1]);
+  const last = rules.at(-1) || '';
+  assert.match(last, /position:\s*sticky/, 'it sticks');
+  assert.match(last, /bottom:\s*0/, 'to the bottom of the window');
+  assert.match(last, /background:/, 'on its own shade, so what scrolls under it never shows through its words');
+});
+
 test('profile v4: Esc in the callsign field (the shell\'s own Esc) drops the edit and keeps the old name; only the next Esc closes Profile', opts, async () => {
   await withProfile({}, async ({ dom, q, sent, closed }) => {
     const field = q('.sh-prof__namefield');
