@@ -808,9 +808,10 @@ test('no new pops in a steady gait: no leg bone turns past 30 degrees or moves p
 
 /**
  * Transitions, each from 24 points of the stride: [name, phases, worst leg-bone turn (degrees) and fastest
- * leg joint (m/s) before gait-2]. Phases [seconds, heading (degrees off the aim, + right), base speed,
- * flags, bot]: a bot presses the eight keys with its heading error carried (server/bots/motion.js), a
- * player the key of that heading.
+ * leg joint (m/s) before gait-2, remote() options]. Phases [seconds, heading (degrees off the aim, + right),
+ * base speed, flags, bot]: a bot presses the eight keys with its heading error carried (server/bots/motion.js),
+ * a player the key of that heading. Turning (strafing round a target) and posed every other frame (45 m
+ * and further) too.
  */
 const TRANSITIONS = [
   ['strafe L -> R', [[1.5, -90, W], [1.2, 90, W]], 40.5, 10],
@@ -827,12 +828,18 @@ const TRANSITIONS = [
   ['forward left -> back right', [[1.5, -45, W], [1.2, 135, W]], 39.4, 11.4],
   ['crouched strafe L -> R', [[1.5, -90, MOVE.CROUCH_SPEED, PFLAG.CROUCHED], [1.2, 90, MOVE.CROUCH_SPEED, PFLAG.CROUCHED]], 28.3, 13.4],
   ['sprint forward left -> right', [[1.5, -45, MOVE.SPRINT_SPEED, PFLAG.SPRINTING], [1.2, 45, MOVE.SPRINT_SPEED, PFLAG.SPRINTING]], 41.5, 11.3],
+  ['strafe L, turning 3 rad/s', [[1.5, -90, W], [1.2, -90, W]], 24.9, 6.7, { turn: 3 }],
+  ['strafe R, turning 3 rad/s', [[1.5, 90, W], [1.2, 90, W]], 24.2, 7.2, { turn: 3 }],
+  ['forward left, turning -3 rad/s', [[1.5, -45, W], [1.2, -45, W]], 27.1, 7.9, { turn: -3 }],
+  ['back right, turning -3 rad/s', [[1.5, 135, W], [1.2, 135, W]], 27.7, 6.1, { turn: -3 }],
+  // (Posed every other frame with two frames' time: its turns and speeds per drawn frame are twice as big.)
+  ['strafe L -> R, posed every other frame', [[1.5, -90, W], [1.2, 90, W]], 54.2, 17.3, { half: true }],
 ];
 const KEY_OF = { 0: [1, 0], 45: [1, 1], 90: [0, 1], 135: [-1, 1], 180: [-1, 0], '-45': [1, -1], '-90': [0, -1], '-135': [-1, -1] };
 
 /** One transition from lead-in `lead` (s): over its second phase, the worst crossing, leg pop and the hips' turn rate (degrees a second). */
-function transition(phases, lead) {
-  const R = remote('kr7');
+function transition(phases, lead, opts) {
+  const R = remote('kr7', opts);
   const L = R.soldier.animator.loco;
   const prevQ = LEGS.map(() => new THREE.Quaternion());
   const prevP = LEGS.map(() => new THREE.Vector3());
@@ -872,17 +879,17 @@ function transition(phases, lead) {
 let transitionTable = null;
 /** Every transition's worst over its 24 lead-ins. */
 const transitionsAll = () =>
-  (transitionTable ??= TRANSITIONS.map(([name, phases, rot, speed]) => {
+  (transitionTable ??= TRANSITIONS.map(([name, phases, rot, speed, opts]) => {
     const w = { cross: 0, rot: 0, speed: 0, hipRate: 0 };
     for (let k = 0; k < 24; k++) {
-      const o = transition(phases, k * 0.025);
+      const o = transition(phases, k * 0.025, opts);
       for (const key of Object.keys(w)) w[key] = Math.max(w[key], o[key]);
     }
     return [name, w, rot, speed];
   }));
 
 test("through strafe reversals, a strafe into a backpedal and back, and the bots' back-off heading, from any point of the stride, the legs never cross (30 Hz snapshots)", () => {
-  // Before gait-2: 35-91 cm.
+  // Before gait-2: 18-91 cm (74 posed every other frame).
   const bad = transitionsAll().filter(([, w]) => w.cross > 0.06).map(([name, w]) => `${name} ${(w.cross * 100).toFixed(0)} cm`);
   assert.deepEqual(bad, [], `the legs cross by more than 6 cm: ${bad.join(', ')}`);
 });

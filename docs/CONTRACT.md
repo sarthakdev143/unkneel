@@ -6131,7 +6131,8 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   stride, the duty factor and so the stance time, the airborne share, the footfalls and their even rhythm (and the remote footsteps made from
   them) are what they were; tests/characters-gait, through 30 Hz snapshots: ankles and knees in the hips' frame cross by at most 6 cm walking,
   aiming, crouched and sprinting in every key direction (they crossed by 46 cm strafing, 34 back-diagonally and 24 sprinting diagonally) and
-  through strafe reversals, strafe to backpedal and back and the bots' back-off reversal from 24 points of the stride (up to 91 cm); the
+  through strafe reversals, strafe to backpedal and back, the bots' back-off reversal, strafing while turning 3 rad/s and posed every other
+  frame, from 24 points of the stride (up to 91 cm); the
   airborne share within 5 points and the footfalls per second within 10 % of the old gait's in every direction; the spine twist at most 60
   degrees; the hips no lower; in a steady gait no leg bone past 30 degrees or 9 m/s a frame where the old gait stayed within them, nor past
   its own worst where it did not, and through those transitions none more than 10 % past the larger of those limits and the old gait's
