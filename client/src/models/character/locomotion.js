@@ -131,6 +131,8 @@ export class Locomotion {
     this.spread = 0;
     /** The spread the side-step would need this way at the stance's speed (or the speed now, held up; metres): what sideOn reads. */
     this.need = 0;
+    /** This frame's time, for facing(). */
+    this.fdt = 0;
     /**
      * How long the speed now has needed more spread than SIDE_NEED_OFF and the stance's speed (s); whether the
      * side-step is wanted, and how long the need has stood past the band against that (s); `fresh`: decide at
@@ -369,7 +371,9 @@ export class Locomotion {
       this.tx = tx;
       this.tz = tz;
     }
-    this.facing(dt, S, speed);
+    // (dt passed through a field, the speed read off S: a call taking floats would box them every frame.)
+    this.fdt = dt;
+    this.facing(S);
     // RISE: downed (S.down) is the kneel whatever is left of the speed, and it comes down quicker.
     const kneelTarget = Math.max(S.crouch * (1 - smooth((speed - 0.25) / 0.5)), S.down) * (grounded ? 1 : 0);
     this.kneel = lerp(kneelTarget, this.kneel, decay(S.down > 0.5 ? 14 : 9, dt));
@@ -390,7 +394,9 @@ export class Locomotion {
    * forward/backward switch sat on the bots' strafe-and-back-off heading and swung the hips 90 degrees).
    * Then the side-step for that travel: its window in the swing and the lanes' spread (footwork.js cycleFoot).
    */
-  facing(dt, S, speed) {
+  facing(S) {
+    const dt = this.fdt;
+    const speed = S.speed;
     const moveW = smooth((speed - 0.3) / 0.9);
     // The gait before gait-2 (stepW 0): toward the travel, or away from it backing up.
     const ahead = -this.tz;
@@ -484,7 +490,10 @@ export class Locomotion {
     }
     this.window = win + (1 - win) * smooth((needE - SIDE_SHAPE_NEED0) / (SIDE_SHAPE_NEED1 - SIDE_SHAPE_NEED0));
     this.sideW = smooth(side / SIDE_RAMP) * this.stepW;
-    const spread = need > SIDE_MARGIN ? (need - SIDE_MARGIN) * this.sideW : 0;
+    // (Opened no further than for SIDE_SHAPE_NEED0: past it the swing window widens instead, and a slow
+    // side-step never throws its lanes wide.)
+    const open = (need < SIDE_SHAPE_NEED0 ? need : SIDE_SHAPE_NEED0) - SIDE_MARGIN;
+    const spread = open > 0 ? open * this.sideW : 0;
     this.spread = lerp(spread, this.spread, decay(SPREAD_RATE, dt));
   }
 
@@ -533,6 +542,7 @@ export class Locomotion {
    * @param {ReturnType<import('./gait.js').makeFoot>} f
    */
   guardReach(f) {
+    // The stance's travel (a stance the speed then stretches is held by the lift-off end's limit below).
     const S = this.duty * 2 * this.stride;
     const tx = this.tx;
     const tz = this.tz;
@@ -561,6 +571,8 @@ export class Locomotion {
     az = f.mtZ - tz * S + back * cym - hmz;
     const needB = ax * ax + az * az + up * up;
     if (needB > need) need = needB;
+    // (How far behind its hip, along the travel, main's foot lifts off.)
+    const behindM = ax * tx + az * tz;
     // This foot: its hip, its planned stance's two ends (ankles), and how far across the ground each may be.
     const hy = this.hipYaw;
     const hx = Math.cos(hy) * f.side * HIP_X;
@@ -621,15 +633,13 @@ export class Locomotion {
     const c1z = -vz;
     const c2x = bEnd > bNow ? vx + dhx : vx;
     const c2z = bEnd > bNow ? vz + dhz : vz;
-    let gx = 0;
-    let gz = 0;
+    let nx = cx;
+    let nz = cz;
     const dA = (cx - c1x) * (cx - c1x) + (cz - c1z) * (cz - c1z);
     const dB = (cx - c2x) * (cx - c2x) + (cz - c2z) * (cz - c2z);
     if (dA > RA * RA + 1e-9 || dB > RB * RB + 1e-9) {
       // The nearest centre both ends allow: onto one circle if that keeps the other end in, else where the
       // circles meet (the nearer point), else (no centre keeps both) the point between them over each alike.
-      let nx = cx;
-      let nz = cz;
       let found = false;
       if (dA > RA * RA) {
         const l = Math.sqrt(dA);
@@ -678,11 +688,23 @@ export class Locomotion {
           nz = c1z;
         }
       }
-      gx = nx - cx;
-      gz = nz - cz;
     }
-    f.gx = gx;
-    f.gz = gz;
+    // And the lift-off end no further behind its hip along the travel than main's: a stance the speed then
+    // stretches (an ADS slowing the soldier while the foot is down) stretches it no worse than main's.
+    const behind = (nx - c2x) * tx + (nz - c2z) * tz - behindM;
+    if (behind < 0) {
+      nx -= tx * behind;
+      nz -= tz * behind;
+      const ex = nx - c1x;
+      const ez = nz - c1z;
+      const el = Math.sqrt(ex * ex + ez * ez);
+      if (el > RA) {
+        nx = c1x + (ex * RA) / el;
+        nz = c1z + (ez * RA) / el;
+      }
+    }
+    f.gTx = nx - cx;
+    f.gTz = nz - cz;
   }
 
   /**

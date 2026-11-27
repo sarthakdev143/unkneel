@@ -94,6 +94,8 @@ export function makeFoot(index) {
      * foot (its sideways move early in the swing), < 0 the trail foot (late), by how much (0 = none).
      */
     role: 0,
+    /** gait-2: the side-step window this swing lifted off with (Locomotion.window), to the end. */
+    win: 0.42,
     /**
      * gait-2: how far this swinging foot steps round the other one (Locomotion.keepApart), along the hips'
      * sideways axis (metres), and that offset in model space (it lands with it).
@@ -103,8 +105,8 @@ export function makeFoot(index) {
     avz: 0,
     /**
      * gait-2 reach guard (Locomotion.guardReach): this swing's target (model space) with the foot's yaw and its
-     * pitch at the strike and at the toe-off, the same for the gait before gait-2 (m*), and the shift the
-     * guard gives its landing (gx, gz; it lands with it).
+     * pitch at the strike and at the toe-off, the same for the gait before gait-2 (m*), the shift the guard
+     * asks for its landing (gTx, gTz) and the one the swing has taken (gx, gz; it lands with it).
      */
     tgtX: 0,
     tgtZ: 0,
@@ -118,6 +120,8 @@ export function makeFoot(index) {
     moff: 0,
     gx: 0,
     gz: 0,
+    gTx: 0,
+    gTz: 0,
     /** Progress of the current swing, 0..1. */
     k: 0,
     t: 0,

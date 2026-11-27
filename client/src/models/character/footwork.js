@@ -49,6 +49,7 @@ export function startGait(L) {
       f.short = true;
       // (A swing started part way is that much less of a side-step: its move would be crammed into what is left.)
       f.role = roleOf(L, f) * (1 - f.s0);
+      f.win = L.window;
     } else if (!f.planted) {
       f.planted = true;
       f.timed = false;
@@ -165,7 +166,23 @@ export function cycleFoot(L, f, S) {
   // The landing the swing heads for: the target, shifted by the reach guard (with the step round's offset as it
   // stands: swinging, and on the touchdown frame, where the foot comes down with that offset; a planted foot
   // keeps the shift it landed with).
-  if (u >= d || !f.planted) L.guardReach(f);
+  if (u >= d || !f.planted) {
+    L.guardReach(f);
+    if (u < d) {
+      // Touching down: where the guard puts it.
+      f.gx = f.gTx;
+      f.gz = f.gTz;
+    } else {
+      // In the swing the shift closes on the guard's as the swing closes on its landing (the share of what is
+      // left this frame, as f.k): a jump in what the guard asks (a flag changing the gait) is spread over the
+      // rest of the swing, and the foot lands with it.
+      // (Twice the share, so it has closed before the last frame of the swing, whatever the frame times.)
+      const rest = 1 - u + L.dphase;
+      const share = rest > 1e-6 && 2 * L.dphase < rest ? (2 * L.dphase) / rest : 1;
+      f.gx += (f.gTx - f.gx) * share;
+      f.gz += (f.gTz - f.gz) * share;
+    }
+  }
   const tx = rawX + f.gx;
   const tz = rawZ + f.gz;
 
@@ -246,6 +263,7 @@ export function cycleFoot(L, f, S) {
     f.short = false;
     // Its side-step shape is the one it lifts off with, to the end: a reversal never flips a foot in mid-air.
     f.role = roleOf(L, f);
+    f.win = L.window;
     lifted = true;
     // Aim the swing at the height of the ground where the foot will come down.
     f.gyFrom = f.gy;
@@ -278,7 +296,7 @@ export function cycleFoot(L, f, S) {
     // late in its own, both within the flight after the lead lifts, so the lead steps out, the trail
     // closes in toward it and they never cross. (Along the hips the swing is the arc above.) A swing the
     // cycle started part way spreads its move over that much more of what is left of it.
-    const win = L.window + (1 - L.window) * f.s0;
+    const win = f.win + (1 - f.win) * f.s0;
     const t = role > 0 ? k / win : (k - 1 + win) / win;
     const across = t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
     const from = f.from.x * cg - f.from.z * sg;
