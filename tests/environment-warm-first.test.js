@@ -1,7 +1,7 @@
 // ctx.environment (CONTRACT 9.7): a map build never makes a texture inside one of its own slices. A
-// finish's detail pack is made on the main thread (materials/finishes.js: 100-270 ms on an Intel HD
-// 4000), and a finish asked for before its pack is in makes the pack there and then, inside the slice
-// that asked: the 'props' slice of Home's backdrop build was 224-274 ms of it (home-smooth). So the
+// finish's detail pack is made on the main thread (materials/finishes.js: 99-213 ms a pack under Node),
+// and a finish asked for before its pack is in makes the pack there and then, inside the slice that
+// asked: Drydock's 'props' slice was 224 ms of it under Node with the real materials (home-smooth). So the
 // build warms its finishes apart from the surfaces (never behind the texture worker), warms what a
 // prop model needs as soon as the model is made, and waits, yielding, for every pack before the
 // first step that draws with one. Under Node with the real materials subsystem (no worker).
@@ -99,4 +99,50 @@ test('the build\'s progress never steps back while prop models warm their materi
   handle.dispose();
   env.dispose();
   ctx.materials.dispose();
+});
+
+test('the build has the engine prepare each part\'s programs as it is made (prepareWorld, the program queue) and never waits for them; nothing goes through compileAsync', { skip: SKIP_WORLD }, async () => {
+  const mapDef = await loadMap('testrange');
+  const prepared = [];
+  const compiled = [];
+  const engine = {
+    scene: { add: () => {} },
+    // Never done: the build must not wait on it (the world gate holds Home's warm frames instead).
+    prepareWorld: (root) => {
+      let meshes = 0;
+      root.traverse((o) => (meshes += o.isMesh ? 1 : 0));
+      prepared.push(meshes);
+      return new Promise(() => {});
+    },
+    precompile: (root) => {
+      compiled.push(root);
+      return new Promise(() => {});
+    },
+  };
+  const env = createEnvironment();
+  env.init({ world: createWorld(mapDef), mapDef, debug: { reportError() {}, registerCommand() {} }, engine });
+  await env.dev.ready();
+  const t0 = performance.now();
+  const handle = await env.buildMap(mapDef);
+  assert.ok(handle, 'built, though no preparation ever finished');
+  assert.ok(prepared.length >= 3, `prepared in parts as they were made (${prepared.join(', ')})`);
+  assert.ok(prepared[0] > 0 && prepared[0] < prepared[prepared.length - 1], 'the world meshes first, the whole group last');
+  assert.equal(prepared[prepared.length - 1], handle.stats.meshes, 'the last call holds everything the world draws');
+  assert.deepEqual(compiled, [], 'no compileAsync batch (its programs would skip their first use and warm draw)');
+  assert.ok(env.dev.stats().phases.find(([n]) => n === 'precompile')[1] < 1000, `not waited for (${Math.round(performance.now() - t0)} ms build)`);
+  handle.dispose();
+  env.dispose();
+});
+
+test('merged props are built in arrays sized once for everything they hold: no array outgrown and left as garbage (the props slice\'s collections, home-smooth)', { skip: SKIP_WORLD }, async () => {
+  const mapDef = await loadMap('testrange');
+  const env = createEnvironment();
+  env.init({ world: createWorld(mapDef), mapDef, debug: { reportError() {}, registerCommand() {} } });
+  await env.dev.ready();
+  const handle = await env.buildMap(mapDef);
+  const props = env.dev.stats().props;
+  assert.ok(props.mergedMeshes > 0, 'the map has merged props: the test proves something');
+  assert.equal(props.mergedGrown, 0, `${props.mergedGrown} array reallocations while merging props`);
+  handle.dispose();
+  env.dispose();
 });

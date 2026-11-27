@@ -274,7 +274,7 @@ export function createDecalLayer(opts) {
         geometries,
         materials,
         textures: [texture],
-        stats: { decals: requests.length, contacts: contacts.length, cells: atlas.count, triangles: matte.triangles + wet.triangles },
+        stats: { decals: requests.length, contacts: contacts.length, cells: atlas.count, triangles: matte.triangles + wet.triangles, paint: atlas.paintInfo },
         dispose() {
           for (const g of geometries) g.dispose();
           for (const m of materials) m.dispose();
@@ -289,6 +289,10 @@ export function createDecalLayer(opts) {
      * @param {() => boolean} [isCancelled] the build is gone (the atlas's paint worker is stopped)
      * @returns {Promise<any>} null when there is nothing to draw, no DOM, or the build was cancelled
      */
+    /** Spawn the atlas's paint worker ahead (the build starts placing props): decalAtlas.js prewarm. */
+    prewarm: () => atlas.prewarm(),
+    /** Let a worker spawned ahead go (the build went without its decals). */
+    release: () => atlas.release(),
     async build(slicer, isCancelled) {
       if (layer.empty || !canPaint()) return null;
       if (contacts.length > 0) atlas.white();

@@ -5317,6 +5317,14 @@ setPreview({ object, element, spin = 0.5, distance?, fov = 30 } | null)
      // draws `object` on a neutral lit stage into the screen rectangle of the DOM element (a
      // transparent hole in a page above the canvas), scissored on the main canvas; null turns it off.
      // The shell no longer uses it (its loadout plate is opaque: 9.12); the render harness does
+prepareWorld(root) -> Promise<boolean>
+     // a world under `root` (a map's group, whole or in part; called again on the grown group it plans only what is new)
+     // prepared under the preset in force through the program queue as prepareScenes prepares a match: every distinct
+     // program compiled, linked, first-used and drawn once ahead (drawAhead), the shadow pass's depth programs too. The
+     // environment calls it as the parts of a build are made (9.7) and does not wait for it; while a batch runs, the
+     // world gate holds the warm frames of a hidden world (a match load drops the hold: prepareScenes takes over), so the
+     // backdrop's first warm frame on Home compiles, links and first-uses nothing in the frame (home-smooth: it did, the
+     // shadow pass's programs and the never-used rest, 300-400 ms on an Intel HD 4000). Resolves false on a lost context.
 warmFrames(n?: number) -> Promise<boolean>
      // draws n frames of the world (behind an opaque screen too) and resolves true once they are drawn; false at once without
      // a renderer or with the context lost: the match load's warm frames for a match joined in progress (7.1 step 5)
@@ -5690,11 +5698,15 @@ progress (`'Generating materials'`, `'Building geometry'`, `'Baking light'`, `'P
    finishes join the warm-up as soon as the model is made (a call of their own, which reports no
    progress). **No finish is asked for before its pack is made**: step 3 waits (yielding, capped by
    `WARM_WAIT_MS`, cancellable) for every finish warm-up before it places a prop, so a pack is never
-   made inside one of the build's slices (100-270 ms on an Intel HD 4000, home-smooth). Before the
+   made inside one of the build's slices (99-213 ms a pack under Node; the browser's remaining long
+   'props' slices are collections, see step 3: home-smooth). Before the
    group goes into the scene every warm-up has finished and the finish clones are re-pointed. The
-   programs of the world meshes are compiled as soon as they exist, and those of the props after
-   placing them (`engine.precompile`, not awaited): the GPU process links them while the rest
-   builds, and the final precompile finds them done. The wait for the warm-ups at the end is capped
+   group's programs are prepared as its parts are made, the world meshes', then the props' after
+   placing them, then the decals' (`engine.prepareWorld(group)`, 9.4: compiled, linked, first-used and
+   drawn ahead through the program queue, the shadow pass's too), and once more for the rest when the
+   group goes into the scene; **none is waited for** (Home's warm frames wait for them through the world
+   gate, and a match load's warm-up, prepareScenes, prepares the scenes anyway: home-smooth). An engine
+   without prepareWorld gets `precompile` instead, the last one waited for at most 4 s as before. The wait for the warm-ups at the end is capped
    (`WARM_WAIT_MS`, 20 s, reported when it runs out): a stuck warm-up never strands a load. A cancelled build
    stops waiting at once (here and at the final compile, polled every 50 ms) and has the texture workers drop what
    they still hold for it (load-2: CrazyGames' early world superseded by another map).
@@ -5713,15 +5725,18 @@ progress (`'Generating materials'`, `'Building geometry'`, `'Baking light'`, `'P
    coincide with the collision box within **2 cm**, because bullet holes are placed on that box;
    for every other colliding prop the solid parts of the visual MUST stay inside its boxes and
    fill them as far as the silhouette allows (bodies and bullets stop at the box; `fx` shows
-   debris but no hole there).
+   debris but no hole there). The props that share a merged mesh are counted first, so each merged
+   mesh's arrays are allocated once at their size (`MeshBuilder` capacities; `environment.stats`
+   `props.mergedGrown` is 0): grown by doubling, every outgrown array was garbage, and the browser's
+   long 'props' slices on Home (130-340 ms) were mostly the collections it brought (home-smooth).
 4. **Static decals** from `mapDef.decals` (all `DECAL_KINDS`), oriented by the basis of the
    `Decal` typedef (`v` = +Y on walls, −Z on floors / ceilings; `u = cross(v, normal)`; `rot`
    counter-clockwise seen from the normal side; lettering reads left to right along `u`), offset
    `DECAL_OFFSET.STATIC` (5 mm) along the normal, `polygonOffset(-1, -1)`, `depthWrite: false`,
    `renderOrder = RENDER_ORDER.STATIC_DECAL`. The decals, prop markings and lettering share one atlas
    (`world/decalAtlas.js`): its cells are packed on the page, and **painted off the main thread** where
-   the browser has `Worker` and `OffscreenCanvas` (`world/decalWorker.js`: it says `{started}` at once,
-   loads Barlow Condensed 700 into its own font set, paints every cell with the page's own code,
+   the browser has `Worker` and `OffscreenCanvas` (`world/decalWorker.js`, spawned as the build starts placing
+   props so its start and its face's load are behind it: it says `{started}` at once, loads Barlow Condensed 700 into its own font set, paints every cell with the page's own code,
    `world/decalPaint.js`, and sends the pixels back transferred) while the build yields; its canvas work
    was 90-230 ms per cell slice in Home's backdrop build (home-smooth). A worker that has not started
    within `PAINT_OFF_START_MS` (4 s) or has not sent the atlas `PAINT_OFF_MS` (20 s) after, or that fails,

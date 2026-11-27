@@ -15,6 +15,10 @@
 // backdrop comes in under an interactive Home. Nor for a world built during a match load: prepareScenes
 // (7.1) compiles and draws it behind the loading screen, and a warm frame first would link its programs
 // in the frame.
+//
+// Nor while the world's programs are still being prepared (hold, engine.prepareWorld: home-smooth): Home's
+// backdrop's first warm frame compiled its shadow pass and first-used its programs in the frame, 300-400 ms.
+// A match's warmFrames is never held, and a shown world draws whatever is held.
 
 export const WORLD_WARM_FRAMES = 2;
 
@@ -25,6 +29,8 @@ export function createWorldGate() {
   let hasWorld = false;
   /** warmFrames calls waiting for their frames: {left, resolve}. */
   const waiters = [];
+  /** The world's programs are still being prepared (engine.prepareWorld): its warm frames wait for them. */
+  let held = false;
   return {
     get visible() {
       return visible;
@@ -49,6 +55,15 @@ export function createWorldGate() {
       if (!matchLoading) this.warm();
     },
     /**
+     * Hold the warm frames of a hidden world (not a shown one, nor warmFrames): its programs are still
+     * being prepared through the program queue, and a warm frame now would compile, link and first-use
+     * them in the frame (home-smooth: 300-400 ms at Home's backdrop). Released, the warm frames come.
+     * @param {boolean} on
+     */
+    hold(on) {
+      held = !!on;
+    },
+    /**
      * Draw `n` frames (behind the screen when hidden) and resolve once they are drawn: a match joined in
      * progress goes live as the loading screen goes, with no pre-round to take its first frames' links
      * and uploads (app.js, before MATCH_READY).
@@ -61,7 +76,8 @@ export function createWorldGate() {
     /** @returns {boolean} whether this frame draws the world (call once per rendered frame) */
     frame() {
       let draws = visible;
-      if (!draws && warmLeft > 0) {
+      // A warmFrames call is a match's (joined in progress): never held.
+      if (!draws && warmLeft > 0 && (!held || waiters.length > 0)) {
         warmLeft -= 1;
         draws = true;
       }

@@ -108,6 +108,9 @@ export function createBank(opts = {}) {
   let worker = null;
   let workerAlive = false;
   let watchdog = 0;
+  /** When the worker was made, and how long it took to say it started (stats: the watchdog's margin). */
+  let workerMadeAt = 0;
+  let startedMs = null;
   let sliceTimer = 0;
   let disposed = false;
   let warmStarted = false;
@@ -187,12 +190,16 @@ export function createBank(opts = {}) {
       worker = null;
       return false;
     }
+    workerMadeAt = performance.now();
     worker.onmessage = (e) => {
       const m = e.data;
       workerAlive = true;
       clearTimeout(watchdog);
       // Running: its sounds follow, however long the first takes.
-      if (m && m.started) return;
+      if (m && m.started) {
+        startedMs = Math.round(performance.now() - workerMadeAt);
+        return;
+      }
       const rec = records[m.index];
       if (!rec) return;
       if (m.error) onError(new Error(`audio worker: ${rec.id}: ${m.error}`));
@@ -415,7 +422,7 @@ export function createBank(opts = {}) {
           if (has(r, v)) ready++;
         }
       }
-      return { ready, total, worker: !!worker && workerAlive };
+      return { ready, total, worker: !!worker && workerAlive, startedMs };
     },
 
     dispose() {

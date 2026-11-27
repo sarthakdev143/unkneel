@@ -161,3 +161,38 @@ test('engine: render() skips every pass on a hidden frame, keeps the preview and
   assert.match(hidden, /stats\.drawCalls = stats\.triangles = stats\.shadowCalls = stats\.shadowTriangles = stats\.lensCalls = stats\.lensTriangles = 0;/);
   assert.match(hidden, /preview\.render\(/, 'the preview stage still draws');
 });
+
+test('world gate: a world whose programs are still being prepared is not warm-drawn until they are (home-smooth); a shown world, or a match\'s warmFrames, never waits', async () => {
+  // The first warm frame of Home's backdrop compiled and linked its shadow pass and first-used its
+  // programs in the frame: 300-400 ms (GLES2 GetProgramiv waits). The engine prepares them through the
+  // program queue and holds the warm frames until that is done.
+  const gate = createWorldGate();
+  gate.setVisible(false, true);
+  gate.hold(true);
+  gate.loaded(false);
+  let drawn = 0;
+  for (let i = 0; i < 30; i++) drawn += gate.frame() ? 1 : 0;
+  assert.equal(drawn, 0, 'held: no warm frame');
+  gate.hold(false);
+  drawn = 0;
+  for (let i = 0; i < 30; i++) drawn += gate.frame() ? 1 : 0;
+  assert.equal(drawn, WORLD_WARM_FRAMES, 'released: its warm frames, once');
+  // A match joined in progress asks for frames behind the loading screen: a hold never keeps them.
+  gate.hold(true);
+  const warmed = gate.warmFrames(2);
+  assert.equal(gate.frame(), true);
+  assert.equal(gate.frame(), true);
+  assert.equal(await warmed, true);
+  // Shown, the world draws whatever is held.
+  gate.setVisible(true);
+  assert.equal(gate.frame(), true);
+});
+
+test('engine: the backdrop\'s programs are prepared through the program queue, and the warm frames wait for them on Home, never in a match load', () => {
+  const src = source('client/src/render/index.js');
+  const prepare = block(src, 'prepareWorld(root) {');
+  assert.match(prepare, /addUnits\(root, camera, world, presetName, list, new Set\(\), shadowWorld, /, 'units of the preset in force, with the shadow pass\'s');
+  assert.match(prepare, /worldGate\.hold\(true\)/);
+  assert.match(prepare, /programs\.run\(list\)/);
+  assert.match(block(src, 'update(dt, frame) {'), /if \(frame\?\.state === 'loading'\) worldGate\.hold\(false\);/, 'a match load drops the hold (prepareScenes takes over)');
+});

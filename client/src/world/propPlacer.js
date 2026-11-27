@@ -177,7 +177,21 @@ export async function placeProps(args) {
 
   const objects = [];
   const geometries = [];
-  const stats = { instances: 0, triangles: 0, instancedGroups: 0, instancedMeshes: 0, mergedMeshes: 0, standins: 0 };
+  const stats = { instances: 0, triangles: 0, instancedGroups: 0, instancedMeshes: 0, mergedMeshes: 0, standins: 0, mergedGrown: 0 };
+  // What each merged mesh will hold, so its arrays are allocated once at their size: grown by doubling,
+  // every outgrown array was garbage, and the collections it brought landed in the props slice (home-smooth).
+  /** @type {Map<string, {vertices: number, indices: number}>} */
+  const mergedSize = new Map();
+  for (const g of list) {
+    if (instanced.has(g)) continue;
+    for (const part of g.model.parts) {
+      const key = mergeKey(g, part);
+      const size = mergedSize.get(key) || { vertices: 0, indices: 0 };
+      size.vertices += part.mesh.count * g.insts.length;
+      size.indices += part.mesh.indexCount * g.insts.length;
+      mergedSize.set(key, size);
+    }
+  }
   /** @type {Map<string, {material: THREE.Material, shadow: boolean, mesh: MeshBuilder}>} */
   const merged = new Map();
   const tone = [1, 1, 1];
@@ -237,7 +251,10 @@ export async function placeProps(args) {
         const shadow = castShadow && part.shadow;
         const key = mergeKey(g, part);
         let m = merged.get(key);
-        if (!m) merged.set(key, (m = { material, shadow, mesh: new MeshBuilder({ uv: !!part.mesh.uv, color: 3, sway: !!part.mesh.sway, bake: true }, 2048) }));
+        if (!m) {
+          const size = mergedSize.get(key);
+          merged.set(key, (m = { material, shadow, mesh: new MeshBuilder({ uv: !!part.mesh.uv, color: 3, sway: !!part.mesh.sway, bake: true }, Math.max(1, size.vertices), size.indices) }));
+        }
         for (let i = 0; i < insts.length; i++) {
           instanceMatrix(insts[i], matrix);
           instanceTone(insts[i], part.tinted ? tintOf(insts[i]) : null, tone);
@@ -269,6 +286,7 @@ export async function placeProps(args) {
       for (const geo of geometries) geo.dispose();
       return null;
     }
+    stats.mergedGrown += m.mesh.grown;
     const geometry = m.mesh.build();
     if (!geometry) continue;
     geometries.push(geometry);

@@ -143,6 +143,10 @@ export function createEngine() {
   let frameState = null;
   /** A world has been built (WORLD_LOADED): until then engine.precompile submits at once (boot). */
   let worldSeen = false;
+  /** What prepareWorld has planned already, for the preset it planned under: a world built in parts plans each program once. */
+  let worldPlanned = { preset: null, keys: new Set() };
+  /** prepareWorld batches still running: the world gate holds the warm frames until none is. */
+  let worldPreparing = 0;
   /** KHR_parallel_shader_compile: without it a program cannot be compiled behind the frame. */
   let parallelCompile = false;
   /** The shadow pass's depth material, stood in for while a preset prepares (shadowUnit). */
@@ -869,6 +873,8 @@ export function createEngine() {
       uniforms.time.value = time;
       if (restorePending && !contextLost) restoreContext();
       frameState = frame?.state ?? null;
+      // A match load takes the world's preparation over (prepareScenes, behind the loading screen): nothing waits on Home's.
+      if (frame?.state === 'loading') worldGate.hold(false);
       // A preparation held for a match load that did not end in prepareScenes (cancelled): take it up.
       if (frameState !== 'loading' && presets.paused()) presets.rescan();
       // Behind the loading screen every program may link at once; on screen, one at a time.
@@ -1065,6 +1071,42 @@ export function createEngine() {
       const done = programs.run(list).then(noop);
       pump();
       return done;
+    },
+
+    /**
+     * Prepare what a world under `root` (a map's group, whole or in part) is drawn with, under the preset
+     * in force, through the program queue: every distinct program compiled, linked, first-used and drawn
+     * once ahead (drawAhead), the shadow pass's depth programs too, as prepareScenes does for a match.
+     * On Home a backdrop's first warm frame did all of that in the frame (home-smooth: 300-400 ms, the
+     * shadow pass's programs never compiled and the rest never used); its warm frames now wait for this
+     * (the world gate's hold). Called again on a grown group, it plans only what it has not yet.
+     * Resolves when done (false if the queue was reset: a lost context).
+     * @param {THREE.Object3D} root @returns {Promise<boolean>}
+     */
+    prepareWorld(root) {
+      if (!renderer || !root || contextLost) return Promise.resolve(false);
+      if (worldPlanned.preset !== presetName) worldPlanned = { preset: presetName, keys: new Set() };
+      const params = QUALITY[presetName];
+      const shown = lights.visibilityFor(detail.staticLights ?? params.staticLights, detail.dynamicLights ?? params.dynamicLights, !!detail.viewLite);
+      const world = lightStandIn(scene, shown);
+      // WebGLShadowMap draws its casters with an empty scene: no fog, no environment, the world's lights.
+      const shadowWorld = lightStandIn(scene, shown);
+      shadowWorld.fog = null;
+      shadowWorld.environment = null;
+      const list = [];
+      addUnits(root, camera, world, presetName, list, new Set(), shadowWorld, worldPlanned.keys);
+      if (list.length === 0) return Promise.resolve(true);
+      worldPreparing += 1;
+      worldGate.hold(true);
+      const done = programs.run(list);
+      pump();
+      return done.then(
+        (ok) => ok,
+        () => false,
+      ).finally(() => {
+        worldPreparing -= 1;
+        if (worldPreparing === 0) worldGate.hold(false);
+      });
     },
 
     getStats: () => stats,

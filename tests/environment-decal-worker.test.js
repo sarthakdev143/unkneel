@@ -99,12 +99,14 @@ function fakeWorker({ starts = true, fails = false, slowMs = 5, log = [] } = {})
     postMessage(m) {
       this.posted.push(m);
       if (!starts) return;
-      setTimeout(() => this.onmessage?.({ data: { started: true } }), 1);
+      // As decalWorker.js: its first message, whatever it is, is answered with started; a paint, with the pixels.
+      if (this.posted.length === 1) setTimeout(() => this.onmessage?.({ data: { started: true } }), 1);
+      if (m.type !== 'paint') return;
       setTimeout(() => {
         if (this.terminated) return;
         if (fails) return this.onmessage?.({ data: { error: 'no fonts in this worker' } });
         const data = paintAtlas(fakeContext(log), m.cells, m.size);
-        this.onmessage?.({ data: { data } });
+        this.onmessage?.({ data: { data, ms: { font: 3, fontWait: 0, paint: 9 } } });
       }, slowMs);
     }
     terminate() {
@@ -141,7 +143,7 @@ test('the worker paints the atlas exactly as the page does: the same drawing, in
     return { data: tex.image.data };
   });
   assert.equal(made.length, 1, 'one worker');
-  const msg = made[0].posted[0];
+  const msg = made[0].posted.find((p) => p.type === 'paint');
   assert.equal(msg.size, 256);
   assert.equal(msg.cells.length, 8);
   assert.ok(msg.cells.every((c) => c.desc && typeof c.desc.k === 'string'), 'each cell goes with its description');
@@ -218,16 +220,59 @@ test('decalWorker.js says it started, loads the face, paints on an OffscreenCanv
       { key: 'white', desc: { k: 'white' }, x: 3, y: 3, w: 12, h: 12, pw: 12, ph: 12, seed: 1 },
       { key: 'text', desc: { k: 'text', text: 'A1', style: 'plain' }, x: 20, y: 3, w: 40, h: 40, pw: 30, ph: 30, seed: 2 },
     ];
-    await self.onmessage({ data: { size: 64, scratchW: 46, scratchH: 46, font: '/assets/barlow.woff2', cells } });
-    assert.deepEqual(posted[0].m, { started: true });
-    assert.equal(faces.length, 1);
+    // Spawned ahead: the face first (answered with started at once), the paint later.
+    await self.onmessage({ data: { type: 'font', font: '/assets/barlow.woff2' } });
+    assert.deepEqual(posted.map((p) => p.m), [{ started: true }]);
+    assert.equal(faces.length, 1, 'the face loads on the first message that names it');
+    await self.onmessage({ data: { type: 'paint', size: 64, scratchW: 46, scratchH: 46, font: '/assets/barlow.woff2', cells } });
+    assert.equal(faces.length, 1, 'once');
+    assert.equal(posted.filter((p) => p.m.started).length, 1, 'started said once');
+    const sent = posted[1];
     assert.equal(faces[0].family, 'Barlow Condensed');
     assert.equal(faces[0].desc.weight, '700');
-    assert.ok(posted[1].m.data instanceof Uint8Array && posted[1].m.data.length === 64 * 64 * 4);
-    assert.deepEqual(posted[1].transfer, [posted[1].m.data.buffer], 'transferred');
+    assert.ok(sent.m.data instanceof Uint8Array && sent.m.data.length === 64 * 64 * 4);
+    assert.deepEqual(sent.transfer, [sent.m.data.buffer], 'transferred');
+    assert.deepEqual(Object.keys(sent.m.ms).sort(), ['font', 'fontWait', 'paint'], 'with its own timings');
+    // A worker without fonts (a fresh one): it starts, and says it cannot.
     posted.length = 0;
     self.fonts = null;
-    await self.onmessage({ data: { size: 64, scratchW: 46, scratchH: 46, font: '/assets/barlow.woff2', cells } });
+    await import(`../client/src/world/decalWorker.js?scope=nofonts${Date.now()}`);
+    await self.onmessage({ data: { type: 'paint', size: 64, scratchW: 46, scratchH: 46, font: '/assets/barlow.woff2', cells } });
     assert.deepEqual(posted.map((p) => Object.keys(p.m)[0]), ['started', 'error']);
+  });
+});
+
+test('spawned ahead (prewarm), the worker loads the face before the atlas is asked for and paints it (no second worker); unused, release lets it go; the build says where the atlas was painted', async () => {
+  const { FakeWorker, made } = fakeWorker();
+  await withGlobals({ document: fakeDocument([]), Worker: FakeWorker, OffscreenCanvas: class {} }, async () => {
+    const atlas = createDecalAtlas({ size: 128, anisotropy: 1 });
+    atlas.prewarm();
+    assert.equal(made.length, 1, 'spawned');
+    assert.deepEqual(made[0].posted.map((m) => m.type), ['font'], 'told its face at once');
+    assert.match(made[0].posted[0].font, /barlow-condensed-latin-700-normal\.woff2$/);
+    atlas.prewarm();
+    assert.equal(made.length, 1, 'once');
+    fill(atlas);
+    await wait(10);
+    const tex = await atlas.render(createSlicer(() => false, 1000));
+    assert.ok(tex);
+    assert.equal(made.length, 1, 'the same worker painted it');
+    assert.deepEqual(made[0].posted.map((m) => m.type), ['font', 'paint']);
+    assert.equal(made[0].terminated, true);
+    assert.equal(atlas.paintInfo.where, 'worker');
+    assert.ok(atlas.paintInfo.ms.start >= 0 && atlas.paintInfo.ms.paint === 9 && atlas.paintInfo.ms.wait >= 0, JSON.stringify(atlas.paintInfo));
+    // Unused: let go.
+    const spare = createDecalAtlas({ size: 128, anisotropy: 1 });
+    spare.prewarm();
+    spare.release();
+    assert.equal(made[1].terminated, true);
+  });
+  // On the page: it says so.
+  await withGlobals({ document: fakeDocument([]), Worker: undefined, OffscreenCanvas: undefined }, async () => {
+    const atlas = createDecalAtlas({ size: 128, anisotropy: 1 });
+    atlas.prewarm();
+    fill(atlas);
+    await atlas.render(createSlicer(() => false, 1000));
+    assert.equal(atlas.paintInfo.where, 'page');
   });
 });

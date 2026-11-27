@@ -177,12 +177,21 @@ export function createEnvironment(options = {}) {
     const add = (object) => {
       if (object) group.add(object);
     };
-    /** Compile what the group holds so far, not waited for: the final precompile finds it done. */
-    const precompileEarly = () => {
+    /**
+     * Have the engine prepare what the group holds so far, never waited for: its programs compiled,
+     * linked, first-used and drawn once ahead through the program queue while the build goes on
+     * (engine.prepareWorld; the world gate holds Home's warm frames until it is done). An engine without
+     * it compiles them (precompile).
+     */
+    const prepareSoFar = () => {
       try {
-        ctx?.engine?.precompile?.(group)?.catch?.(() => undefined);
+        const engine = ctx?.engine;
+        const pending = engine?.prepareWorld ? engine.prepareWorld(group) : engine?.precompile?.(group);
+        pending?.catch?.(() => undefined);
+        return pending || null;
       } catch (err) {
         report('environment: precompile', err);
+        return null;
       }
     };
     const adopt = (part) => {
@@ -194,6 +203,8 @@ export function createEnvironment(options = {}) {
       if (part.update) owned.updates.push(part.update);
     };
 
+    /** The decal layer (step 3 on): a paint worker it spawned ahead is let go if the build ends without it. */
+    let decals = null;
     try {
       // The build-time mesh and light of this map (worldAsset.js), fetched while the materials and the
       // prop models are made; checked against this build's own keys when the mesher is due.
@@ -239,8 +250,8 @@ export function createEnvironment(options = {}) {
       const warming = [];
       /**
        * The finishes' warm-ups. A finish's detail pack is made on the main thread, and one asked for
-       * before its pack is in makes the pack inside the slice that asked (100-270 ms on an Intel HD
-       * 4000: Home's longest backdrop slices, home-smooth). So finishes are warmed apart from the
+       * before its pack is in makes the pack inside the slice that asked (99-213 ms a pack under Node,
+       * a 224 ms 'props' slice for Drydock: home-smooth). So finishes are warmed apart from the
        * surfaces (never queued behind the texture worker's), and waited for before the props.
        * @type {Promise<unknown>[]}
        */
@@ -394,7 +405,7 @@ export function createEnvironment(options = {}) {
       }
       const worldMeshes = group.children.length;
       // Their programs compile now, behind everything below (the GPU process links in parallel).
-      precompileEarly();
+      prepareSoFar();
       phase('world meshes');
 
       // ---- 3. props ------------------------------------------------------------
@@ -414,7 +425,9 @@ export function createEnvironment(options = {}) {
       phase('finish packs (waited)');
       slicer.stage = 'props';
       const q = quality();
-      const decals = createDecalLayer({ textureSize: q?.textureSize ?? 1024, anisotropy: Math.min(q?.anisotropy ?? 8, ctx?.engine?.getMaxAnisotropy?.() ?? 8), baker, world, report });
+      decals = createDecalLayer({ textureSize: q?.textureSize ?? 1024, anisotropy: Math.min(q?.anisotropy ?? 8, ctx?.engine?.getMaxAnisotropy?.() ?? 8), baker, world, report });
+      // Its atlas's paint worker starts (and loads its face) while the props are placed.
+      decals.prewarm();
       const placed = await placeProps({
         mapDef,
         registry,
@@ -428,7 +441,7 @@ export function createEnvironment(options = {}) {
       });
       if (!placed) return null;
       adopt(placed);
-      precompileEarly();
+      prepareSoFar();
       phase('props');
 
       // ---- 4. dressing -----------------------------------------------------------
@@ -447,6 +460,7 @@ export function createEnvironment(options = {}) {
         return null;
       }
       adopt(decalPart);
+      prepareSoFar();
       phase('decals');
       onProgress(0.9, 'Dressing the set');
       if (await slicer.pause()) return null;
@@ -512,13 +526,12 @@ export function createEnvironment(options = {}) {
       slicer.stage = 'scene';
       slicer.suspend();
       ctx?.engine?.scene?.add(group);
-      try {
-        // Compile off the critical path; never worth failing or stalling a load for.
-        const compiling = ctx?.engine?.precompile?.(group);
-        if (compiling) await waitFor(compiling.catch(() => undefined), 4000);
-      } catch (err) {
-        report('environment: precompile', err);
-      }
+      // The rest of the group (decals, cables, fixtures, water, backdrop), prepared like the parts before
+      // it and not waited for: Home's warm frames wait for it (the world gate), a match load's warm-up
+      // (prepareScenes) prepares the scenes anyway. An engine without prepareWorld: its precompile, waited
+      // for (capped), as before.
+      const compiling = prepareSoFar();
+      if (compiling && !ctx?.engine?.prepareWorld) await waitFor(compiling.catch(() => undefined), 4000);
       if (token !== buildToken || opts.isCancelled?.()) return null;
       phase('precompile');
 
@@ -562,6 +575,7 @@ export function createEnvironment(options = {}) {
       onProgress(1, 'Dressing the set');
       return handle;
     } finally {
+      decals?.release();
       // Cancelled, superseded or failed: nothing of this build may stay.
       if (!env.current || env.current.group !== group) {
         disposeAll();

@@ -357,7 +357,7 @@ for (let run = 0; run < RUNS && !stopped; run++) {
         s.world = await page.evaluate(() => {
           try {
             const b = window.__bl.exec('environment.stats');
-            return b && { map: b.map, buildMs: b.buildMs, longestSliceMs: b.longestSliceMs, longestSliceIn: b.longestSliceIn, phases: b.phases, busyMs: b.busyMs, asset: b.asset, overruns: b.overruns };
+            return b && { map: b.map, buildMs: b.buildMs, longestSliceMs: b.longestSliceMs, longestSliceIn: b.longestSliceIn, phases: b.phases, busyMs: b.busyMs, asset: b.asset, overruns: b.overruns, decalPaint: b.decals?.paint ?? null };
           } catch (e) {
             return String(e);
           }
@@ -365,7 +365,7 @@ for (let run = 0; run < RUNS && !stopped; run++) {
         s.audio = await page.evaluate(() => {
           try {
             const a = window.__bl.exec('audio.stats');
-            return a ? { unlocked: a.unlocked, worker: a.bank?.worker ?? null, ready: a.bank?.ready, total: a.bank?.total } : null;
+            return a ? { unlocked: a.unlocked, worker: a.bank?.worker ?? null, startedMs: a.bank?.startedMs ?? null, ready: a.bank?.ready, total: a.bank?.total } : null;
           } catch {
             return null;
           }
@@ -423,7 +423,7 @@ for (let run = 0; run < RUNS && !stopped; run++) {
         console.log(`  world asset files: ${s.files.join('; ')}; fx sheets ${s.sheets}; audio ${JSON.stringify(s.audio)}`);
         if (s.world && typeof s.world === 'object') {
           console.log(`  world ${s.world.map} (asset ${s.world.asset}): build ${s.world.buildMs} ms, longest slice ${s.world.longestSliceMs} (${s.world.longestSliceIn}); ${s.world.phases?.map(([n, ms]) => `${n} ${ms}`).join(' | ')}`);
-          console.log(`  overruns: ${(s.world.overruns || []).map((o) => `${o.stage} ${o.ms}`).join(', ')}`);
+          console.log(`  overruns: ${(s.world.overruns || []).map((o) => `${o.stage} ${o.ms}`).join(', ')}; decal atlas painted ${JSON.stringify(s.world.decalPaint)}`);
         }
         for (const l of s.loaf) console.log(`  loaf ${l.t}+${l.d} block ${l.block} render ${l.render} style ${l.style}: ${l.scripts.join(' ; ')}`);
         if (s.profile) s.long.forEach(([t, d], k) => console.log(`  profile ${t}+${d}: ${s.profile[k].join(' ; ')}`));
