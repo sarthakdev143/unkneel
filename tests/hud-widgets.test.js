@@ -1090,6 +1090,33 @@ test('hints: one line at a time by priority', opts, () => {
   h.ok();
 });
 
+test('death card of a bleed-out (firstrun-2): BLED OUT, dropped by whom and with what; never KILLED BY', opts, () => {
+  const h = harness();
+  h.game.view.alive = false;
+  const death = (over) => ({ killerId: 4, killerName: 'Marlow', cause: 'kr7', causeName: causeName('kr7'), headshot: false, killerHp: 60, respawnAt: h.game.serverTime + 3300, bleed: true, ...over });
+  h.game.death = death({});
+  h.frames(1);
+  assert.equal(h.text('hud-death__kicker'), 'Bled out · dropped by');
+  assert.equal(h.text('hud-death__name'), 'Marlow');
+  assert.equal(h.text('hud-death__cause'), causeName('kr7'), 'the weapon of the drop');
+  // Its own frag dropped it: bled out, by its own.
+  h.game.death = death({ killerId: 1, killerName: 'Vasquez', cause: 'frag', causeName: causeName('frag'), respawnAt: h.game.serverTime + 3200 });
+  h.frames(1);
+  assert.equal(h.text('hud-death__kicker'), 'Bled out · your own');
+  assert.equal(h.text('hud-death__name'), 'Frag');
+  // Its dropper has left: credited to nobody.
+  h.game.death = death({ killerId: 0, killerName: '', respawnAt: h.game.serverTime + 3100 });
+  h.frames(1);
+  assert.equal(h.text('hud-death__kicker'), 'Bled out');
+  assert.equal(h.text('hud-death__name'), causeName('kr7'));
+  // A finish by hand or a plain kill: KILLED BY, as ever.
+  h.game.death = death({ bleed: false, respawnAt: h.game.serverTime + 3000 });
+  h.frames(1);
+  assert.equal(h.text('hud-death__kicker'), 'Killed by');
+  assert.equal(h.text('hud-death__name'), 'Marlow');
+  h.ok();
+});
+
 test('death card: killer, weapon, their health, respawn countdown; the loadout key', opts, () => {
   const h = harness();
   const panels = () => h.emitted.filter(([name]) => name === EV.UI_OPEN_PANEL).length;

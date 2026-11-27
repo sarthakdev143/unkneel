@@ -89,12 +89,14 @@ export function createDeathCard(hud) {
     // The gear is named as the loadout names it (CONTRACT 9.12): the frag is the Frag, the knife the Knife.
     const causeName = GEAR_WORDS[info.cause] || info.causeName;
     const world = !info.killerId || self;
+    // RISE: a bleed-out is credited to whoever dropped the player (6.4): it says so, never KILLED BY.
+    const bled = !!info.bleed;
     setWorld(world);
     if (world) {
-      setKicker(self ? 'Killed by your own' : 'Killed by');
+      setKicker(bled ? (self ? 'Bled out · your own' : 'Bled out') : self ? 'Killed by your own' : 'Killed by');
       setName(causeName || 'The world');
     } else {
-      setKicker('Killed by');
+      setKicker(bled ? 'Bled out · dropped by' : 'Killed by');
       setName(info.killerName || 'Unknown');
     }
     setCause(world ? '' : causeName || '');

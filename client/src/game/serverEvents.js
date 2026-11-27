@@ -179,17 +179,17 @@ export function createServerEvents(g) {
         // The pose timeline is 100 ms behind: the victim's view is dead from this moment on (CONTRACT 7.5).
         g.remotes.markDead(ev.victim);
         if (ev.killer === you && !local) g.counters.kills += 1;
+        // RISE: a finish (1) or a bleed-out (2) of a downed player, from the `finish` just before.
+        const fin = g.rise ? g.rise.takeFinish(ev.victim) : 0;
         if (local) {
           g.counters.deaths += 1;
           ctx.input?.resetSlots();
           g.localDead = true;
           g.deathInfo = {
             killerId: ev.killer, killerName: g.getPlayerName(ev.killer), cause, causeName: causeName(cause), headshot: ev.headshot,
-            killerHp: ev.killerHp, respawnAt: ev.time + RESPAWN_DELAY * 1000,
+            killerHp: ev.killerHp, respawnAt: ev.time + RESPAWN_DELAY * 1000, bleed: fin === 2,
           };
         }
-        // RISE: a finish (1) or a bleed-out (2) of a downed player, from the `finish` just before.
-        const fin = g.rise ? g.rise.takeFinish(ev.victim) : 0;
         if (local) g.rise?.clear();
         if (!emit) return;
         bus.emit(EV.KILL, {

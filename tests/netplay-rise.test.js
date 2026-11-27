@@ -69,6 +69,24 @@ test('a Rise match loads the game side of RISE; without it Rise events present n
   assert.deepEqual(kills, [[5, true, true], [4, false, false]]);
 });
 
+test('the local bleed-out: the death info says so (firstrun-2), a finish by hand and a plain kill do not', async () => {
+  const { g, events } = stubGame();
+  const se = createServerEvents(g);
+  events.emit(EV.MATCH_INCOMING, { match: { mode: 'rise' } });
+  await g.riseLoad;
+  const died = (finish) => {
+    g.localDead = false;
+    if (finish) se.handle({ type: 'finish', id: 1, by: 4, ...finish }, snap, true);
+    se.handle(kill({ killer: 4, victim: 1 }), snap, true);
+    return g.deathInfo;
+  };
+  const bled = died({ bleed: true });
+  assert.equal(bled.bleed, true, 'bled out');
+  assert.equal(bled.killerName, 'Marlow', 'credited to the dropper');
+  assert.equal(died({ bleed: false }).bleed, false, 'finished by hand');
+  assert.equal(died(null).bleed, false, 'a plain kill');
+});
+
 test('the local down: getDownInfo while it lasts, the slots reset at the down and the rise, the rise on the bus', async () => {
   const { g, events, seen } = stubGame();
   const se = createServerEvents(g);
