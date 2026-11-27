@@ -481,10 +481,11 @@ export class Locomotion {
     this.stillFor = this.gait ? 0 : this.stillFor + dt;
     if (this.stillFor > SIDE_SWITCH_HOLD) this.fresh = true;
     if (this.fresh) {
-      // Just reset, or standing still a while: on the first frame of a gait, what this way of going wants, at
-      // once (the feet are standing, nothing is in a swing). Standing, nothing is decided: the weight stays
-      // as the last way of going left it (a need read off a soldier standing is no way of going).
-      if (this.gait) {
+      // Just reset, or standing still a while: on the first frame of a gait (this one, when the speed starts it
+      // after this: updateGait), what this way of going wants, at once (the feet are standing, nothing is in a
+      // swing). Standing, nothing is decided: the weight stays as the last way of going left it (a need read
+      // off a soldier standing is no way of going).
+      if (this.gait || speed > GAIT_ON) {
         this.fresh = false;
         this.startFor = 0;
         this.sideOn = this.need < (SIDE_NEED_ON + SIDE_NEED_OFF) * 0.5;

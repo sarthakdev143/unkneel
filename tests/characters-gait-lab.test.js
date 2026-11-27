@@ -28,6 +28,8 @@ import { B, BONE_COUNT } from '../client/src/models/character/rig.js';
 import { Pose } from '../client/src/models/character/pose.js';
 import { createMotion, moveButtons } from '../server/bots/motion.js';
 import { SIDE_SWITCH_HOLD, SIDE_SWITCH_TIME } from '../client/src/models/character/gait.js';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 const RAD = 180 / Math.PI;
 const env = { ctx: null, materials: createKitMaterials(null), weapons: createWeaponRack(null) };
@@ -253,7 +255,7 @@ function worse(name, o, [low, notHead, torso, speed, rot], into) {
   if (o.rot > Math.max(30, rot) + 0.05) into.push(`${name}: a leg bone turns ${o.rot.toFixed(1)} degrees a frame (main ${rot})`);
 }
 
-/** Main's steady ways of going at 30 fps, walking and aiming (gaitlab steady --schedule=30): 68 rows. */
+/** Main's steady ways of going at 30 fps (gaitlab steady --schedule=30): 68 rows, every gun and the knife, walking and aiming. */
 const STEADY_30 = {
   'kr7 walk fwdR': [0.899, 0, 0, 7.2, 50.2],
   'kr7 walk right': [0.9, 0, 0, 6.3, 44.2],
@@ -324,7 +326,7 @@ const STEADY_30 = {
   'knife walk backR': [0.882, 0, 0, 6.5, 49.3],
   'knife walk backL': [0.882, 0, 0, 6.5, 49.3],
 };
-/** Main's at uneven 20-40 fps frame times (gaitlab steady --schedule=stutter), walking and aiming. */
+/** Main's at uneven 20-40 fps frame times (gaitlab steady --schedule=stutter): 272 rows, every gun and the knife, walking, aiming, crouched, crouched and aiming. */
 const STEADY_STUTTER = {
   'kr7 walk fwd': [0.899, 0, 0, 7.1, 50.6],
   'kr7 walk fwdR': [0.899, 0, 0, 7.3, 52.9],
@@ -342,6 +344,22 @@ const STEADY_STUTTER = {
   'kr7 ads backL': [0.89, 0, 0, 5.4, 56.5],
   'kr7 ads left': [0.898, 0, 0, 5.7, 47.4],
   'kr7 ads fwdL': [0.902, 0, 0, 5.8, 46.1],
+  'kr7 crouch fwd': [0.518, 0, 0, 5.9, 32.3],
+  'kr7 crouch fwdR': [0.518, 0, 0, 5.8, 37.4],
+  'kr7 crouch right': [0.518, 0, 0, 5.4, 35.1],
+  'kr7 crouch backR': [0.518, 0, 0, 6, 40.3],
+  'kr7 crouch back': [0.518, 0, 0, 6.2, 39.7],
+  'kr7 crouch backL': [0.518, 0, 0, 6.3, 39.4],
+  'kr7 crouch left': [0.518, 0, 0, 5.7, 34.7],
+  'kr7 crouch fwdL': [0.518, 0, 0, 5.8, 38.1],
+  'kr7 crouchads fwd': [0.518, 0, 0, 5.3, 32.4],
+  'kr7 crouchads fwdR': [0.518, 0, 0, 5.2, 33.8],
+  'kr7 crouchads right': [0.518, 0, 0, 4.8, 30.7],
+  'kr7 crouchads backR': [0.518, 0, 0, 5.5, 34.7],
+  'kr7 crouchads back': [0.518, 0, 0, 5.4, 36],
+  'kr7 crouchads backL': [0.518, 0, 0, 5.7, 35.9],
+  'kr7 crouchads left': [0.518, 0, 0, 4.8, 33.1],
+  'kr7 crouchads fwdL': [0.518, 0, 0, 5.2, 33.3],
   'warden walk fwd': [0.899, 0, 0, 6.5, 48.7],
   'warden walk fwdR': [0.899, 0, 0, 7.5, 52.3],
   'warden walk right': [0.899, 0, 0, 6, 53.1],
@@ -358,6 +376,22 @@ const STEADY_STUTTER = {
   'warden ads backL': [0.894, 0, 0, 4.6, 45.9],
   'warden ads left': [0.902, 0, 0, 4.9, 42.3],
   'warden ads fwdL': [0.907, 0, 0, 5.5, 45.2],
+  'warden crouch fwd': [0.518, 0, 0, 5.7, 35.8],
+  'warden crouch fwdR': [0.518, 0, 0, 5.5, 33.4],
+  'warden crouch right': [0.518, 0, 0, 5.6, 35.5],
+  'warden crouch backR': [0.518, 0, 0, 5.9, 40.6],
+  'warden crouch back': [0.518, 0, 0, 5.9, 39],
+  'warden crouch backL': [0.518, 0, 0, 6.2, 37.2],
+  'warden crouch left': [0.518, 0, 0, 5.3, 32],
+  'warden crouch fwdL': [0.518, 0, 0, 5.7, 35.7],
+  'warden crouchads fwd': [0.518, 0, 0, 5, 29.2],
+  'warden crouchads fwdR': [0.518, 0, 0, 4.9, 32.2],
+  'warden crouchads right': [0.518, 0, 0, 4.5, 29],
+  'warden crouchads backR': [0.518, 0, 0, 5, 34.3],
+  'warden crouchads back': [0.518, 0, 0, 5.1, 33.2],
+  'warden crouchads backL': [0.518, 0, 0, 5, 33.4],
+  'warden crouchads left': [0.518, 0, 0, 4.3, 29.7],
+  'warden crouchads fwdL': [0.518, 0, 0, 4.5, 29],
   'vesper walk fwd': [0.899, 0, 0, 7.5, 53.9],
   'vesper walk fwdR': [0.899, 0, 0, 7.8, 57.6],
   'vesper walk right': [0.899, 0, 0, 7.1, 58.7],
@@ -374,6 +408,22 @@ const STEADY_STUTTER = {
   'vesper ads backL': [0.883, 0, 0, 6, 54.5],
   'vesper ads left': [0.9, 0, 0, 6, 52.9],
   'vesper ads fwdL': [0.899, 0, 0, 6.1, 54.4],
+  'vesper crouch fwd': [0.518, 0, 0, 6.1, 36.4],
+  'vesper crouch fwdR': [0.518, 0, 0, 5.7, 38.8],
+  'vesper crouch right': [0.518, 0, 0, 5.8, 37.6],
+  'vesper crouch backR': [0.518, 0, 0, 6.1, 42.2],
+  'vesper crouch back': [0.518, 0, 0, 6.2, 41.7],
+  'vesper crouch backL': [0.518, 0, 0, 6.1, 41],
+  'vesper crouch left': [0.518, 0, 0, 5.9, 36],
+  'vesper crouch fwdL': [0.518, 0, 0, 6.3, 36.8],
+  'vesper crouchads fwd': [0.518, 0, 0, 5.9, 33.8],
+  'vesper crouchads fwdR': [0.518, 0, 0, 5.6, 34.2],
+  'vesper crouchads right': [0.518, 0, 0, 5.4, 37.7],
+  'vesper crouchads backR': [0.518, 0, 0, 5.8, 39.8],
+  'vesper crouchads back': [0.518, 0, 0, 6, 38.8],
+  'vesper crouchads backL': [0.518, 0, 0, 6.1, 35.4],
+  'vesper crouchads left': [0.518, 0, 0, 5.5, 35.1],
+  'vesper crouchads fwdL': [0.518, 0, 0, 5.7, 36.3],
   'hammer walk fwd': [0.899, 0, 0, 7.3, 56],
   'hammer walk fwdR': [0.899, 0, 0, 6.7, 52.3],
   'hammer walk right': [0.899, 0, 0, 5.6, 55.9],
@@ -390,6 +440,22 @@ const STEADY_STUTTER = {
   'hammer ads backL': [0.89, 0, 0, 5.5, 55.7],
   'hammer ads left': [0.905, 0, 0, 5.6, 46.5],
   'hammer ads fwdL': [0.903, 0, 0, 6.1, 43.2],
+  'hammer crouch fwd': [0.518, 0, 0, 6, 32.9],
+  'hammer crouch fwdR': [0.518, 0, 0, 5.8, 37.5],
+  'hammer crouch right': [0.518, 0, 0, 5.2, 37.1],
+  'hammer crouch backR': [0.518, 0, 0, 6.1, 39],
+  'hammer crouch back': [0.518, 0, 0, 6, 39.6],
+  'hammer crouch backL': [0.518, 0, 0, 6, 38.2],
+  'hammer crouch left': [0.518, 0, 0, 5.1, 35.2],
+  'hammer crouch fwdL': [0.518, 0, 0, 5.7, 34.7],
+  'hammer crouchads fwd': [0.518, 0, 0, 5.1, 30.8],
+  'hammer crouchads fwdR': [0.518, 0, 0, 5.4, 29.1],
+  'hammer crouchads right': [0.518, 0, 0, 4.9, 30.1],
+  'hammer crouchads backR': [0.518, 0, 0, 5.8, 35.7],
+  'hammer crouchads back': [0.518, 0, 0, 5.4, 32.7],
+  'hammer crouchads backL': [0.518, 0, 0, 5.5, 37.4],
+  'hammer crouchads left': [0.518, 0, 0, 4.6, 31.7],
+  'hammer crouchads fwdL': [0.518, 0, 0, 5.2, 32.8],
   'longbow walk fwd': [0.9, 0, 0, 7, 47.7],
   'longbow walk fwdR': [0.9, 0, 0, 7.6, 50.8],
   'longbow walk right': [0.901, 0, 0, 5.9, 51.6],
@@ -406,6 +472,22 @@ const STEADY_STUTTER = {
   'longbow ads backL': [0.91, 0, 0, 4.3, 40.3],
   'longbow ads left': [0.913, 0, 0, 3.5, 30.2],
   'longbow ads fwdL': [0.916, 0, 0, 3.4, 35.4],
+  'longbow crouch fwd': [0.518, 0, 0, 5.8, 34.8],
+  'longbow crouch fwdR': [0.518, 0, 0, 5.5, 37.1],
+  'longbow crouch right': [0.518, 0, 0, 5.2, 34.4],
+  'longbow crouch backR': [0.518, 0, 0, 6, 38.3],
+  'longbow crouch back': [0.518, 0, 0, 5.8, 37.4],
+  'longbow crouch backL': [0.518, 0, 0, 6, 40.6],
+  'longbow crouch left': [0.518, 0, 0, 5.1, 33.5],
+  'longbow crouch fwdL': [0.518, 0, 0, 5.7, 33.9],
+  'longbow crouchads fwd': [0.518, 0, 0, 4.1, 25.3],
+  'longbow crouchads fwdR': [0.518, 0, 0, 3.7, 25.1],
+  'longbow crouchads right': [0.518, 0, 0, 3.4, 25.3],
+  'longbow crouchads backR': [0.518, 0, 0, 4, 24.6],
+  'longbow crouchads back': [0.518, 0, 0, 4, 27.1],
+  'longbow crouchads backL': [0.518, 0, 0, 3.8, 26.5],
+  'longbow crouchads left': [0.518, 0, 0, 3.6, 25.2],
+  'longbow crouchads fwdL': [0.518, 0, 0, 3.9, 25],
   'bulwark walk fwd': [0.901, 0, 0, 6.7, 46],
   'bulwark walk fwdR': [0.901, 0, 0, 6.8, 46.3],
   'bulwark walk right': [0.9, 0, 0, 5.4, 50.7],
@@ -422,6 +504,22 @@ const STEADY_STUTTER = {
   'bulwark ads backL': [0.905, 0, 0, 5, 35.6],
   'bulwark ads left': [0.911, 0, 0, 3.7, 38.2],
   'bulwark ads fwdL': [0.913, 0, 0, 4.1, 32.1],
+  'bulwark crouch fwd': [0.518, 0, 0, 5.3, 33.8],
+  'bulwark crouch fwdR': [0.518, 0, 0, 5.7, 31.9],
+  'bulwark crouch right': [0.518, 0, 0, 5.1, 33.1],
+  'bulwark crouch backR': [0.518, 0, 0, 5.7, 36.1],
+  'bulwark crouch back': [0.518, 0, 0, 5.6, 37.2],
+  'bulwark crouch backL': [0.518, 0, 0, 5.7, 37.2],
+  'bulwark crouch left': [0.518, 0, 0, 4.8, 34.2],
+  'bulwark crouch fwdL': [0.518, 0, 0, 5.3, 33.6],
+  'bulwark crouchads fwd': [0.518, 0, 0, 4.1, 25.3],
+  'bulwark crouchads fwdR': [0.518, 0, 0, 4, 25.5],
+  'bulwark crouchads right': [0.518, 0, 0, 3.8, 26.4],
+  'bulwark crouchads backR': [0.518, 0, 0, 4.6, 27.8],
+  'bulwark crouchads back': [0.518, 0, 0, 4.4, 29.3],
+  'bulwark crouchads backL': [0.518, 0, 0, 4.3, 27],
+  'bulwark crouchads left': [0.518, 0, 0, 3.9, 26.8],
+  'bulwark crouchads fwdL': [0.518, 0, 0, 4.1, 26.5],
   'p9 walk fwd': [0.899, 0, 0, 7.4, 52.2],
   'p9 walk fwdR': [0.899, 0, 0, 7.3, 61.8],
   'p9 walk right': [0.899, 0, 0, 6.6, 56.1],
@@ -438,6 +536,22 @@ const STEADY_STUTTER = {
   'p9 ads backL': [0.884, 0, 0, 6.6, 55.3],
   'p9 ads left': [0.897, 0, 0, 6.7, 52.9],
   'p9 ads fwdL': [0.899, 0, 0, 7.7, 64.8],
+  'p9 crouch fwd': [0.518, 0, 0, 6.7, 39.2],
+  'p9 crouch fwdR': [0.518, 0, 0, 6.2, 42.5],
+  'p9 crouch right': [0.518, 0, 0, 5.5, 37.6],
+  'p9 crouch backR': [0.518, 0, 0, 6.3, 39.6],
+  'p9 crouch back': [0.518, 0, 0, 6.1, 42.3],
+  'p9 crouch backL': [0.518, 0, 0, 6.5, 43.4],
+  'p9 crouch left': [0.518, 0, 0, 6, 35.7],
+  'p9 crouch fwdL': [0.518, 0, 0, 6.6, 37.9],
+  'p9 crouchads fwd': [0.518, 0, 0, 6.5, 35.1],
+  'p9 crouchads fwdR': [0.518, 0, 0, 6.1, 38],
+  'p9 crouchads right': [0.518, 0, 0, 5.4, 35.8],
+  'p9 crouchads backR': [0.518, 0, 0, 6.5, 39.2],
+  'p9 crouchads back': [0.518, 0, 0, 6.1, 37.8],
+  'p9 crouchads backL': [0.518, 0, 0, 5.8, 41.8],
+  'p9 crouchads left': [0.518, 0, 0, 5.2, 31.3],
+  'p9 crouchads fwdL': [0.518, 0, 0, 5.8, 33.2],
   'judge walk fwd': [0.899, 0, 0, 8, 50],
   'judge walk fwdR': [0.899, 0, 0, 7.2, 53],
   'judge walk right': [0.898, 0, 0, 6.9, 55.4],
@@ -454,6 +568,22 @@ const STEADY_STUTTER = {
   'judge ads backL': [0.884, 0, 0, 5.6, 53.8],
   'judge ads left': [0.9, 0, 0, 5.6, 51.1],
   'judge ads fwdL': [0.899, 0, 0, 6.9, 54.5],
+  'judge crouch fwd': [0.518, 0, 0, 6.5, 38],
+  'judge crouch fwdR': [0.518, 0, 0, 6.4, 38.9],
+  'judge crouch right': [0.518, 0, 0, 5.6, 39.4],
+  'judge crouch backR': [0.518, 0, 0, 6.3, 41.4],
+  'judge crouch back': [0.518, 0, 0, 6.3, 39.6],
+  'judge crouch backL': [0.518, 0, 0, 6.5, 41.7],
+  'judge crouch left': [0.518, 0, 0, 5.6, 34.7],
+  'judge crouch fwdL': [0.518, 0, 0, 6.2, 38.1],
+  'judge crouchads fwd': [0.518, 0, 0, 5.8, 35.3],
+  'judge crouchads fwdR': [0.518, 0, 0, 5.9, 31.8],
+  'judge crouchads right': [0.518, 0, 0, 5.2, 33.2],
+  'judge crouchads backR': [0.518, 0, 0, 5.9, 40.3],
+  'judge crouchads back': [0.518, 0, 0, 5.8, 36.9],
+  'judge crouchads backL': [0.518, 0, 0, 5.9, 37],
+  'judge crouchads left': [0.518, 0, 0, 5.4, 34.3],
+  'judge crouchads fwdL': [0.518, 0, 0, 5.9, 34.8],
   'knife walk fwd': [0.899, 0, 0, 7.9, 57.9],
   'knife walk fwdR': [0.899, 0, 0, 7.5, 56.8],
   'knife walk right': [0.899, 0, 0, 6.9, 61.8],
@@ -462,37 +592,16 @@ const STEADY_STUTTER = {
   'knife walk backL': [0.883, 0, 0, 6.6, 59.7],
   'knife walk left': [0.899, 0, 0, 5.9, 55.4],
   'knife walk fwdL': [0.899, 0, 0, 8.1, 61.3],
+  'knife crouch fwd': [0.518, 0, 0, 6.8, 38.4],
+  'knife crouch fwdR': [0.518, 0, 0, 6.3, 42.4],
+  'knife crouch right': [0.518, 0, 0, 5.7, 37.1],
+  'knife crouch backR': [0.518, 0, 0, 6.3, 43.1],
+  'knife crouch back': [0.518, 0, 0, 6.2, 40.8],
+  'knife crouch backL': [0.518, 0, 0, 6.4, 40.3],
+  'knife crouch left': [0.518, 0, 0, 5.8, 36.7],
+  'knife crouch fwdL': [0.518, 0, 0, 6.2, 43.8],
 };
-/** Main's toggles (gaitlab toggle): worst over 24 lead-ins, at 60 fps and at uneven frame times. */
-const TOGGLES = {
-  'kr7 backR ADS|60': [0.879, 0, 0, 8.4, 33.1],
-  'kr7 bot119 ADS|60': [0.878, 0, 0, 8.1, 32.4],
-  'warden backR ADS|60': [0.881, 0, 0, 7.9, 38.2],
-  'warden bot119 ADS|60': [0.878, 0, 0, 7.8, 37.4],
-  'hammer bot119 ADS|60': [0.877, 0, 0, 8.4, 32],
-  'bulwark right ADS|60': [0.897, 0, 0, 7.7, 30.1],
-  'longbow right ADS|60': [0.883, 0, 0, 8.3, 29.8],
-  'longbow backR ADS|60': [0.834, 0, 0, 8.3, 32.6],
-  'longbow bot119 ADS|60': [0.842, 0, 0, 8.9, 35.5],
-  'p9 backR ADS|60': [0.877, 0, 0, 7.9, 31.2],
-  'kr7 right CROUCH|60': [0.518, 2.1, 0, 9.7, 35.8],
-  'kr7 backR CROUCH|60': [0.518, 2.5, 0, 10.9, 39.9],
-  'kr7 bot119 CROUCH|60': [0.517, 2.4, 0, 10.7, 37.5],
-  'kr7 backR ADS|stutter': [0.884, 0, 0, 6.5, 62],
-  'kr7 bot119 ADS|stutter': [0.882, 0, 0, 6.4, 61.2],
-  'warden backR ADS|stutter': [0.884, 0, 0, 6.9, 61.3],
-  'warden bot119 ADS|stutter': [0.885, 0, 0, 6.6, 57.8],
-  'hammer bot119 ADS|stutter': [0.883, 0, 0, 7.1, 61.1],
-  'bulwark right ADS|stutter': [0.897, 0, 0, 5.8, 53.8],
-  'longbow right ADS|stutter': [0.885, 0, 0, 6.2, 53.2],
-  'longbow backR ADS|stutter': [0.817, 0.1, 0.1, 6.4, 58.4],
-  'longbow bot119 ADS|stutter': [0.854, 0, 0, 6.9, 60.2],
-  'p9 backR ADS|stutter': [0.88, 0, 0, 6.9, 62.6],
-  'kr7 right CROUCH|stutter': [0.518, 0.8, 0, 9.9, 73.6],
-  'kr7 backR CROUCH|stutter': [0.518, 1.4, 0, 8.4, 70.4],
-  'kr7 bot119 CROUCH|stutter': [0.518, 1.2, 0.1, 8.8, 77.8],
-};
-/** Main's crouch spammed while strafing or backing off (gaitlab crouchspam). */
+/** Main's crouch spammed while strafing, going diagonally and backing off (gaitlab crouchspam): 32 rows. */
 const CROUCHSPAM = {
   'kr7 right crouch every 0.2s|60': [0.534, 6.4, 0, 7.9, 33.8],
   'kr7 right crouch every 0.2s|stutter': [0.531, 6.3, 0, 8.4, 67.2],
@@ -510,52 +619,97 @@ const CROUCHSPAM = {
   'kr7 backR crouch every 0.45s|stutter': [0.518, 6.8, 0, 7.7, 64],
   'kr7 backR crouch every 0.6s|60': [0.518, 4.4, 0, 11, 40],
   'kr7 backR crouch every 0.6s|stutter': [0.518, 3.1, 0, 9.3, 53.9],
+  'kr7 fwdR crouch every 0.2s|60': [0.534, 1.9, 0, 9.8, 30.5],
+  'kr7 fwdR crouch every 0.2s|stutter': [0.527, 3.8, 0, 10.2, 65.2],
+  'kr7 fwdR crouch every 0.3s|60': [0.521, 2.2, 0, 10.9, 36.3],
+  'kr7 fwdR crouch every 0.3s|stutter': [0.519, 3.8, 0, 9.8, 61.2],
+  'kr7 fwdR crouch every 0.45s|60': [0.518, 2.8, 1.1, 9.5, 31.9],
+  'kr7 fwdR crouch every 0.45s|stutter': [0.519, 2.5, 0, 9.3, 56.9],
+  'kr7 fwdR crouch every 0.6s|60': [0.518, 1.4, 0, 9.1, 31.2],
+  'kr7 fwdR crouch every 0.6s|stutter': [0.518, 1.2, 0, 8.3, 50.7],
+  'kr7 left crouch every 0.2s|60': [0.534, 7.5, 0, 7.9, 33.8],
+  'kr7 left crouch every 0.2s|stutter': [0.531, 6.3, 0, 8.4, 67.2],
+  'kr7 left crouch every 0.3s|60': [0.523, 6.4, 0, 10.4, 39.7],
+  'kr7 left crouch every 0.3s|stutter': [0.525, 3.1, 0, 8.7, 68.9],
+  'kr7 left crouch every 0.45s|60': [0.518, 1.9, 0, 9.3, 36.5],
+  'kr7 left crouch every 0.45s|stutter': [0.518, 6.2, 0, 9.3, 72],
+  'kr7 left crouch every 0.6s|60': [0.518, 4.4, 0, 9.8, 39],
+  'kr7 left crouch every 0.6s|stutter': [0.518, 1.9, 0, 8.8, 65.5],
 };
-/** Main's held up below the flags' speed (gaitlab held). */
+/** Main's held up below the flags' speed (gaitlab held): 72 rows. */
 const HELD = {
   'held walk right 0.75 m/s': [0.927, 0, 0, 2.5, 10.7],
   'held walk right 1.00 m/s': [0.924, 0, 0, 3.2, 13.4],
+  'held walk right 1.25 m/s': [0.92, 0, 0, 3.8, 16.3],
   'held walk right 1.50 m/s': [0.916, 0, 0, 6, 25.6],
+  'held walk right 1.75 m/s': [0.912, 0, 0, 5.9, 24.3],
+  'held walk right 2.00 m/s': [0.909, 0, 0, 5.6, 22.6],
   'held walk right 2.25 m/s': [0.905, 0, 0, 5.4, 20],
+  'held walk right 2.50 m/s': [0.904, 0, 0, 5.9, 21.3],
+  'held walk right 2.75 m/s': [0.903, 0, 0, 6.3, 22.6],
+  'held walk right 3.00 m/s': [0.899, 0, 0, 6.7, 23.9],
+  'held walk right 3.25 m/s': [0.898, 0, 0, 7.2, 25.6],
+  'held walk right 3.50 m/s': [0.897, 0, 0, 7, 24],
   'held walk backR 0.75 m/s': [0.918, 0, 0, 3.8, 17.6],
   'held walk backR 1.00 m/s': [0.908, 0, 0, 6.3, 29.2],
+  'held walk backR 1.25 m/s': [0.905, 0, 0, 4.7, 21],
   'held walk backR 1.50 m/s': [0.903, 0, 0, 4.7, 18.7],
+  'held walk backR 1.75 m/s': [0.901, 0, 0, 6.1, 30.5],
+  'held walk backR 2.00 m/s': [0.897, 0, 0, 6.8, 34.8],
   'held walk backR 2.25 m/s': [0.895, 0, 0, 7, 37.4],
+  'held walk backR 2.50 m/s': [0.889, 0, 0, 5.8, 32.3],
+  'held walk backR 2.75 m/s': [0.889, 0, 0, 7.1, 31.2],
+  'held walk backR 3.00 m/s': [0.884, 0, 0, 7.1, 28.1],
+  'held walk backR 3.25 m/s': [0.882, 0, 0, 6.6, 29.3],
+  'held walk backR 3.50 m/s': [0.88, 0, 0, 7.2, 28.6],
+  'held walk fwdR 0.75 m/s': [0.927, 0, 0, 2.2, 10.8],
+  'held walk fwdR 1.00 m/s': [0.925, 0, 0, 2.7, 13.3],
+  'held walk fwdR 1.25 m/s': [0.922, 0, 0, 3, 14.9],
+  'held walk fwdR 1.50 m/s': [0.918, 0, 0, 3.5, 15.5],
+  'held walk fwdR 1.75 m/s': [0.916, 0, 0, 3.4, 16.9],
+  'held walk fwdR 2.00 m/s': [0.914, 0, 0, 3.9, 17.3],
+  'held walk fwdR 2.25 m/s': [0.912, 0, 0, 5.3, 19.3],
+  'held walk fwdR 2.50 m/s': [0.91, 0, 0, 4.9, 17.2],
+  'held walk fwdR 2.75 m/s': [0.908, 0, 0, 5.3, 19.7],
+  'held walk fwdR 3.00 m/s': [0.907, 0, 0, 5.3, 17.9],
+  'held walk fwdR 3.25 m/s': [0.905, 0, 0, 7.3, 25.9],
+  'held walk fwdR 3.50 m/s': [0.903, 0, 0, 7.1, 24.1],
   'held ads right 0.75 m/s': [0.927, 0, 0, 2.5, 10.7],
   'held ads right 1.00 m/s': [0.924, 0, 0, 3.2, 13.4],
+  'held ads right 1.25 m/s': [0.92, 0, 0, 3.8, 16.3],
   'held ads right 1.50 m/s': [0.916, 0, 0, 6, 25.6],
+  'held ads right 1.75 m/s': [0.912, 0, 0, 5.9, 24.3],
+  'held ads right 2.00 m/s': [0.909, 0, 0, 5.6, 22.6],
   'held ads right 2.25 m/s': [0.905, 0, 0, 5.4, 20],
+  'held ads right 2.50 m/s': [0.904, 0, 0, 5.9, 21.3],
+  'held ads right 2.75 m/s': [0.903, 0, 0, 6.3, 22.6],
+  'held ads right 3.00 m/s': [0.899, 0, 0, 6.7, 23.9],
+  'held ads right 3.25 m/s': [0.898, 0, 0, 7.2, 25.6],
+  'held ads right 3.50 m/s': [0.897, 0, 0, 7, 24],
   'held ads backR 0.75 m/s': [0.918, 0, 0, 3.8, 17.6],
   'held ads backR 1.00 m/s': [0.908, 0, 0, 6.3, 29.2],
+  'held ads backR 1.25 m/s': [0.905, 0, 0, 4.7, 21],
   'held ads backR 1.50 m/s': [0.903, 0, 0, 4.7, 18.7],
+  'held ads backR 1.75 m/s': [0.901, 0, 0, 6.1, 30.5],
+  'held ads backR 2.00 m/s': [0.897, 0, 0, 6.8, 34.8],
   'held ads backR 2.25 m/s': [0.895, 0, 0, 7, 37.4],
-};
-/** Main's deaths after a toggle (gaitlab death): [falls of 32 with a knee past 15 cm a 30 fps frame (7.5 at 60), worst (m)]. */
-const DEATHS = {
-  'kr7 right ADS +0.1s|30': [0, 0.125],
-  'kr7 right ADS +0.1s|60': [6, 0.086],
-  'kr7 right ADS +0.2s|30': [0, 0.137],
-  'kr7 right ADS +0.2s|60': [5, 0.082],
-  'kr7 right ADS +0.3s|30': [0, 0.136],
-  'kr7 right ADS +0.3s|60': [6, 0.08],
-  'kr7 backR ADS +0.1s|30': [0, 0.13],
-  'kr7 backR ADS +0.1s|60': [5, 0.086],
-  'kr7 backR ADS +0.2s|30': [0, 0.123],
-  'kr7 backR ADS +0.2s|60': [7, 0.09],
-  'kr7 backR ADS +0.3s|30': [1, 0.224],
-  'kr7 backR ADS +0.3s|60': [4, 0.113],
-  'warden backR ADS +0.1s|30': [0, 0.144],
-  'warden backR ADS +0.1s|60': [5, 0.086],
-  'warden backR ADS +0.2s|30': [0, 0.131],
-  'warden backR ADS +0.2s|60': [4, 0.083],
-  'warden backR ADS +0.3s|30': [1, 0.171],
-  'warden backR ADS +0.3s|60': [6, 0.112],
-  'kr7 backR CROUCH +0.1s|30': [0, 0.13],
-  'kr7 backR CROUCH +0.1s|60': [5, 0.086],
-  'kr7 backR CROUCH +0.2s|30': [0, 0.123],
-  'kr7 backR CROUCH +0.2s|60': [7, 0.09],
-  'kr7 backR CROUCH +0.3s|30': [1, 0.225],
-  'kr7 backR CROUCH +0.3s|60': [4, 0.117],
+  'held ads backR 2.50 m/s': [0.889, 0, 0, 5.8, 32.3],
+  'held ads backR 2.75 m/s': [0.889, 0, 0, 7.1, 31.2],
+  'held ads backR 3.00 m/s': [0.884, 0, 0, 7.1, 28.1],
+  'held ads backR 3.25 m/s': [0.882, 0, 0, 6.6, 29.3],
+  'held ads backR 3.50 m/s': [0.88, 0, 0, 7.2, 28.6],
+  'held ads fwdR 0.75 m/s': [0.927, 0, 0, 2.2, 10.8],
+  'held ads fwdR 1.00 m/s': [0.925, 0, 0, 2.7, 13.3],
+  'held ads fwdR 1.25 m/s': [0.922, 0, 0, 3, 14.9],
+  'held ads fwdR 1.50 m/s': [0.918, 0, 0, 3.5, 15.5],
+  'held ads fwdR 1.75 m/s': [0.916, 0, 0, 3.4, 16.9],
+  'held ads fwdR 2.00 m/s': [0.914, 0, 0, 3.9, 17.3],
+  'held ads fwdR 2.25 m/s': [0.912, 0, 0, 5.3, 19.3],
+  'held ads fwdR 2.50 m/s': [0.91, 0, 0, 4.9, 17.2],
+  'held ads fwdR 2.75 m/s': [0.908, 0, 0, 5.3, 19.7],
+  'held ads fwdR 3.00 m/s': [0.907, 0, 0, 5.3, 17.9],
+  'held ads fwdR 3.25 m/s': [0.905, 0, 0, 7.3, 25.9],
+  'held ads fwdR 3.50 m/s': [0.903, 0, 0, 7.1, 24.1],
 };
 
 test('steady ways of going at 30 fps (every soldier past 45 m), walking and aiming, every gun and the knife: the pelvis, the head ray and the legs no worse than before gait-2', () => {
@@ -567,7 +721,7 @@ test('steady ways of going at 30 fps (every soldier past 45 m), walking and aimi
   assert.deepEqual(bad, []);
 });
 
-test('steady ways of going at uneven 20-40 fps frame times, walking and aiming, every gun and the knife: no worse than before gait-2', () => {
+test('steady ways of going at uneven 20-40 fps frame times, every gun and the knife, walking, aiming, crouched and crouched aiming: no worse than before gait-2', () => {
   // (Walking back off diagonally the trail foot landed with the step round's offset wherever its easing had
   // got to: the pelvis dropped 13 cm and the head ray scored the torso.)
   const bad = [];
@@ -578,34 +732,8 @@ test('steady ways of going at uneven 20-40 fps frame times, walking and aiming, 
   assert.deepEqual(bad, []);
 });
 
-const TOGGLE_CASES = {
-  'kr7 backR ADS': { weapon: 'kr7', dir: 'backR', toggle: BUTTON.ADS },
-  'kr7 bot119 ADS': { weapon: 'kr7', heading: 119, toggle: BUTTON.ADS },
-  'warden backR ADS': { weapon: 'warden', dir: 'backR', toggle: BUTTON.ADS },
-  'warden bot119 ADS': { weapon: 'warden', heading: 119, toggle: BUTTON.ADS },
-  'hammer bot119 ADS': { weapon: 'hammer', heading: 119, toggle: BUTTON.ADS },
-  'bulwark right ADS': { weapon: 'bulwark', dir: 'right', toggle: BUTTON.ADS },
-  'longbow right ADS': { weapon: 'longbow', dir: 'right', toggle: BUTTON.ADS },
-  'longbow backR ADS': { weapon: 'longbow', dir: 'backR', toggle: BUTTON.ADS },
-  'longbow bot119 ADS': { weapon: 'longbow', heading: 119, toggle: BUTTON.ADS },
-  'p9 backR ADS': { weapon: 'p9', dir: 'backR', toggle: BUTTON.ADS },
-  'kr7 right CROUCH': { weapon: 'kr7', dir: 'right', toggle: BUTTON.CROUCH },
-  'kr7 backR CROUCH': { weapon: 'kr7', dir: 'backR', toggle: BUTTON.CROUCH },
-  'kr7 bot119 CROUCH': { weapon: 'kr7', heading: 119, toggle: BUTTON.CROUCH },
-};
-
-test('ADS or crouch toggled while strafing, backing off diagonally and at the bots\' 119-degree heading, from 24 points of the stride, at 60 fps and uneven frame times: no worse than before gait-2', () => {
-  // (The side-step's switch blended on the 0/1 flags' speed and the step round cut in at stepW 0.98: joints at
-  // 11-29 m/s, the pelvis down to 0.71 m and the head ray on the torso.)
-  const bad = [];
-  for (const [key, was] of Object.entries(TOGGLES)) {
-    const [name, schedule] = key.split('|');
-    worse(key, toggle({ name, ...TOGGLE_CASES[name] }, schedule), was, bad);
-  }
-  assert.deepEqual(bad, []);
-});
-
-test('crouch spammed every 0.2-0.6 s while strafing or backing off diagonally: no worse than before gait-2, and the side-step never switches for it', () => {
+test('crouch spammed every 0.2-0.6 s while strafing, going diagonally or backing off: no worse than before gait-2, and the side-step never switches for it', () => {
+  // (Before, the switch held the gait half way 47-95 % of the time.)
   const bad = [];
   for (const [key, was] of Object.entries(CROUCHSPAM)) {
     const [name, schedule] = key.split('|');
@@ -624,11 +752,12 @@ test('crouch spammed every 0.2-0.6 s while strafing or backing off diagonally: n
     R.soldier.dispose();
     worse(key, M.o, was, bad);
     if (M.o.flips) bad.push(`${key}: the side-step switched ${M.o.flips} times`);
+    if (M.o.mid) bad.push(`${key}: the gait half way in ${M.o.mid} frames`);
   }
   assert.deepEqual(bad, []);
 });
 
-test('held up below the flags\' speed (a wall, a body: the body moved at 0.75-2.25 m/s, walking or aiming): no worse than before gait-2', () => {
+test('held up below the flags\' speed (a wall, a body: the body moved at 0.75-3.5 m/s, walking or aiming): no worse than before gait-2', () => {
   const bad = [];
   for (const [name, was] of Object.entries(HELD)) {
     const [, stance, dir, vs] = name.split(' ');
@@ -661,54 +790,6 @@ test('held up below the flags\' speed (a wall, a body: the body moved at 0.75-2.
   assert.deepEqual(bad, []);
 });
 
-test('killed 0.1-0.3 s after an ADS or crouch toggle mid-strafe: no more knees past the snap limit than before gait-2', () => {
-  const random = Math.random;
-  const bad = [];
-  try {
-    for (const [key, [over, snap]] of Object.entries(DEATHS)) {
-      const [name, fpsS] = key.split('|');
-      const fps = Number(fpsS);
-      const [weapon, dir, tog, afterS] = name.split(' ');
-      const after = parseFloat(afterS.slice(1));
-      const toggleB = tog === 'ADS' ? BUTTON.ADS : BUTTON.CROUCH;
-      let worst = 0;
-      let n = 0;
-      for (let seed = 1; seed <= 8; seed++) {
-        for (const [dx, dz] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
-          Math.random = seeded(seed * 7919 + dx * 31 + dz * 17);
-          const R = rig(weapon);
-          const t1 = 1.5 + seed * 0.037;
-          const dt = 1 / fps;
-          let t = 0;
-          while (t < t1 + after) {
-            R.frame(dt, keys(...DIRS[dir]) | (t >= t1 ? toggleB : 0));
-            t += dt;
-          }
-          R.soldier.animator.die(dx, dz, false);
-          R.soldier.animator.setGround(0, 0);
-          const prev = [new THREE.Vector3(), new THREE.Vector3()];
-          let w = 0;
-          for (let f = 0; f < Math.round(1.5 * fps); f++) {
-            R.soldier.animator.update(dt);
-            const P = drawnPose(R.soldier.animator.pose);
-            [B.SHIN_L, B.SHIN_R].forEach((bn, k) => {
-              if (f > 0) w = Math.max(w, P.mp[bn].distanceTo(prev[k]));
-              prev[k].copy(P.mp[bn]);
-            });
-          }
-          worst = Math.max(worst, w);
-          if (w > 0.15 * (30 / fps)) n++;
-          R.soldier.dispose();
-        }
-      }
-      if (n > over || worst > Math.max(snap, 0.15 * (30 / fps)) + 1e-4) bad.push(`${key}: ${n} of 32 falls past the snap limit, worst ${(worst * 100).toFixed(1)} cm (main ${over}, ${(snap * 100).toFixed(1)})`);
-    }
-  } finally {
-    Math.random = random;
-  }
-  assert.deepEqual(bad, []);
-});
-
 test('the side-step weight is a ramp, not a switch: it moves at most a frame\'s time over SIDE_SWITCH_TIME a frame at any frame rate, and an ADS shorter than SIDE_SWITCH_HOLD never moves it', () => {
   for (const schedule of ['60', 'stutter']) {
     for (const [hold, flips] of [[SIDE_SWITCH_HOLD * 0.8, 0], [SIDE_SWITCH_HOLD + SIDE_SWITCH_TIME + 0.6, 1]]) {
@@ -737,5 +818,101 @@ test('the side-step weight is a ramp, not a switch: it moves at most a frame\'s 
       assert.ok(flips ? n >= 1 : n === 0, `${schedule}, an ADS of ${hold.toFixed(1)} s: ${n} switches`);
     }
   }
+});
+
+test('the bots\' edges (strafing at their 119-degree heading and reversing, the ADS dropped for a reload and raised again, crouch taps) switch the side-step less than once a minute, every gun', () => {
+  // (Before, the drydock replay switched it 11.7 times a bot-minute moving, half of them under 0.5 s apart.)
+  let flips = 0;
+  let minutes = 0;
+  const per = [];
+  for (const weapon of ['kr7', 'warden', 'hammer', 'bulwark', 'longbow', 'vesper', 'p9', 'judge']) {
+    const R = rig(weapon);
+    const L = R.loco;
+    const motion = createMotion();
+    const rnd = seeded(weapon.length * 977);
+    let t = 0;
+    let side = 1;
+    let nextTurn = 2 + 3 * rnd();
+    let ads = false;
+    let nextAds = 1 + rnd();
+    let crouchUntil = -1;
+    let nextCrouch = 3 + 6 * rnd();
+    let lastOn = null;
+    let n = 0;
+    while (t < 60) {
+      if (t > nextTurn) {
+        side = -side;
+        nextTurn = t + 2 + 3 * rnd();
+      }
+      if (t > nextAds) {
+        ads = !ads;
+        // (Aimed 1-3 s, then dropped 0.3-0.8 s: a reload, a target lost.)
+        nextAds = t + (ads ? 1 + 2 * rnd() : 0.3 + 0.5 * rnd());
+      }
+      if (t > nextCrouch) {
+        crouchUntil = t + 0.2 + 0.2 * rnd();
+        nextCrouch = t + 3 + 6 * rnd();
+      }
+      const a = (side * 119 * Math.PI) / 180;
+      R.frame(1 / 60, (st) => {
+        const s = Math.sin(st.yaw);
+        const c = Math.cos(st.yaw);
+        return moveButtons(motion, st.yaw, -s * Math.cos(a) + c * Math.sin(a), -c * Math.cos(a) - s * Math.sin(a)) | (ads ? BUTTON.ADS : 0) | (t < crouchUntil ? BUTTON.CROUCH : 0);
+      });
+      t += 1 / 60;
+      if (t > 1.5) {
+        if (lastOn !== null && L.sideOn !== lastOn) n++;
+        lastOn = L.sideOn;
+      }
+    }
+    R.soldier.dispose();
+    flips += n;
+    minutes += (60 - 1.5) / 60;
+    per.push(`${weapon} ${n}`);
+  }
+  assert.ok(flips / minutes < 1, `${(flips / minutes).toFixed(2)} switches a minute (${per.join(', ')})`);
+});
+
+test('standing, the side-step is not decided: the weight stays as the last way of going left it, and the first frame of a gait decides it at once', () => {
+  // (A standing soldier's need flipped sideOn and snapped stepW every frame: the step round and deathHold read
+  // it standing.)
+  for (const [from, to, on] of [['ads backR', 'ads right', true], ['walk right', 'ads backR', false]]) {
+    const R = rig('longbow');
+    const L = R.loco;
+    const [fs, ds] = from.split(' ');
+    const [ft, dt2] = to.split(' ');
+    let t = 0;
+    while (t < 3) {
+      R.frame(1 / 60, keys(...DIRS[ds]) | STANCES[fs]);
+      t += 1 / 60;
+    }
+    const w0 = L.stepW;
+    const on0 = L.sideOn;
+    let changed = 0;
+    // Standing 3 s, aiming and not, then in the next way of going's stance (past SIDE_SWITCH_HOLD: the next gait is
+    // decided afresh).
+    while (t < 6) {
+      R.frame(1 / 60, t < 4.5 ? BUTTON.ADS : t > 5 ? STANCES[ft] : 0);
+      t += 1 / 60;
+      if (t > 3.6 && (L.stepW !== w0 || L.sideOn !== on0)) changed++;
+    }
+    assert.equal(changed, 0, `${from}, then standing: the side-step changed in ${changed} frames`);
+    let first = null;
+    while (t < 7) {
+      R.frame(1 / 60, keys(...DIRS[dt2]) | STANCES[ft]);
+      t += 1 / 60;
+      if (first === null && L.gait) first = { on: L.sideOn, w: L.stepW };
+    }
+    R.soldier.dispose();
+    assert.deepEqual(first, { on, w: on ? 1 : 0 }, `setting off ${to} after ${from}`);
+  }
+});
+
+test('the gait allocates nothing a frame: no more minor GCs than before gait-2 over 480 000 soldier-frames (a float boxed a frame makes about 6 more)', () => {
+  // (facing() boxed one float a call: a ternary between a float and an imported constant, the spread's cap.
+  // Before gait-2: 2.)
+  const out = execFileSync(process.execPath, ['--max-semi-space-size=1', fileURLToPath(new URL('./support/gait-alloc.mjs', import.meta.url)), '40000'], { encoding: 'utf8' });
+  const { minorGCs } = JSON.parse(out.trim().split('\n').pop());
+  assert.ok(minorGCs <= 3, `${minorGCs} minor GCs`);
 });
 

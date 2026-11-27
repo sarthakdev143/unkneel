@@ -28,21 +28,25 @@ export const SIDE_MARGIN = 0.06;
 /** The sideways share of the travel (hips' frame) from which a swing is all side-step; it eases in below. */
 export const SIDE_RAMP = 0.3;
 /**
- * The side-step stands down where the spread its window would need (the lanes' opening, before SIDE_MARGIN)
- * passes SIDE_NEED_OFF, and comes back below SIDE_NEED_ON (a slow sideways gait: aiming a slow gun, aiming
- * backing off diagonally, crouched sideways; leaning and aiming): there the gait is the one before gait-2 (its
- * lanes, foot yaw and back switch: the legs cross as they did), whose slow back-diagonals the side-step could
- * only take with fast sideways swings. Only once the need has stayed past the band for SIDE_SWITCH_HOLD (an
- * ADS, a reload's drop of it or a crouch shorter than that changes nothing), and then over SIDE_SWITCH_TIME,
- * linearly: lanes, hips, feet and the step round all read that one weight (stepW). The reach guard
- * (Locomotion.guardReach) holds at every weight.
+ * The side-step stands down where the spread its window would need (the lanes' opening, before SIDE_MARGIN),
+ * times how much the way backs off across the stance's hips (SIDE_BACK0 to SIDE_BACK1 of the travel backward:
+ * a strafe or a forward diagonal keeps the side-step at any need), passes SIDE_NEED_OFF, and comes back below
+ * SIDE_NEED_ON: the slow ways of backing off diagonally (aiming a slower gun, crouched, crouched and aiming,
+ * leaning and aiming, held up), where an uncrossed side-step crossed the legs further than the gait before
+ * gait-2, whose gait it then is (lanes, foot yaw and back switch: the legs cross as they did). Only once the
+ * need has stood past the band for SIDE_SWITCH_HOLD (an ADS, a reload's drop of it or a crouch shorter than
+ * that changes nothing), and then over SIDE_SWITCH_TIME, linearly: lanes, hips, feet, the step round and
+ * deathHold all read that one weight (stepW). The reach guard (Locomotion.guardReach) holds at every weight.
+ * (The band from the drydock replay: bots backing off with a slower gun aimed hover at 0.3; with SIDE_NEED_OFF
+ * 0.3 they switched 1.3-1.5 times a bot-minute moving, at 0.31 0.83. Steady, the side-step's ways of going need
+ * at most 0.21, the stood-down ones at least 0.30.)
  */
-export const SIDE_NEED_ON = 0.45;
-export const SIDE_NEED_OFF = 0.5;
+export const SIDE_NEED_ON = 0.26;
+export const SIDE_NEED_OFF = 0.31;
 /** The backward share of the travel across the stance's hips from which the switch reads the need (eased to SIDE_BACK1). */
 export const SIDE_BACK0 = 0.15;
 export const SIDE_BACK1 = 0.3;
-export const SIDE_SWITCH_HOLD = 1;
+export const SIDE_SWITCH_HOLD = 1.5;
 export const SIDE_SWITCH_TIME = 0.4;
 /** For this long after setting off from standing (or a reset), the side-step follows the band without the hold. */
 export const SIDE_START_TIME = 0.6;

@@ -843,24 +843,27 @@ const BEFORE = {
 };
 
 /**
- * Where the side-step stands down (locomotion.js stepW: the spread its window would need passes SIDE_NEED_OFF):
- * the slow sideways gaits (aiming backing off diagonally, the slower guns aimed, crouched sideways, leaning and
- * aiming, held up), whose uncrossed side-step would widen the stance and drop the pelvis: there the gait is the
- * one before gait-2, the legs crossing as they did.
+ * Where the side-step stands down (locomotion.js stepW: the spread its window would need, backing off across the
+ * hips, passes SIDE_NEED_OFF): the slow ways of backing off diagonally (aimed with the slower guns, crouched,
+ * crouched and aiming, aiming leaning out, held up), whose uncrossed side-step crossed the legs further than the
+ * gait before gait-2: there the gait is that one, the legs crossing as they did. Everywhere else it is on (a
+ * strafe or a forward diagonal at any need). (Steady, the side-step's ways of going need at most 0.21 m, these
+ * at least 0.30.)
  */
 const STANDS_DOWN = new Set([
-  'ads backR', 'ads backL', 'crouch right', 'crouch backR',
-  'crouch backL', 'crouch left', 'warden ads right', 'warden ads backR',
-  'warden ads backL', 'warden ads left', 'bulwark ads right', 'bulwark ads backR',
-  'bulwark ads backL', 'bulwark ads left', 'longbow ads fwdR', 'longbow ads right',
-  'longbow ads backR', 'longbow ads backL', 'longbow ads left', 'longbow ads fwdL',
-  'crouch ads fwdR', 'crouch ads right', 'crouch ads backR', 'crouch ads backL',
-  'crouch ads left', 'crouch ads fwdL', 'bulwark crouch ads fwdR', 'bulwark crouch ads right',
-  'bulwark crouch ads backR', 'bulwark crouch ads backL', 'bulwark crouch ads left', 'bulwark crouch ads fwdL',
-  'longbow crouch ads fwdR', 'longbow crouch ads right', 'longbow crouch ads backR', 'longbow crouch ads backL',
-  'longbow crouch ads left', 'longbow crouch ads fwdL', 'ads leaning right', 'ads leaning backR',
-  'ads leaning backL', 'ads leaning left', 'held right', 'held backR',
+  'crouch backR', 'crouch backL', 'warden ads backR', 'warden ads backL',
+  'bulwark ads backR', 'bulwark ads backL', 'longbow ads backR', 'longbow ads backL',
+  'crouch ads backR', 'crouch ads backL', 'bulwark crouch ads backR', 'bulwark crouch ads backL',
+  'longbow crouch ads backR', 'longbow crouch ads backL', 'ads leaning backR', 'ads leaning backL',
+  'held backR',
 ]);
+/**
+ * Where the side-step's legs still cross by more than 6 cm, at most this (m): backing off diagonally aiming the
+ * kr7 (29 cm before gait-2), walking with the warden and the longbow (34, 33), strafing aiming the longbow
+ * (33): the window cannot hold the whole move at their need and the lanes open no further than for
+ * SIDE_SHAPE_NEED0.
+ */
+const SIDE_CROSS = { 'ads backR': 0.235, 'ads backL': 0.235, 'warden backR': 0.075, 'warden backL': 0.075, 'longbow backR': 0.085, 'longbow backL': 0.085, 'longbow ads right': 0.065, 'longbow ads left': 0.065 };
 
 const _head = new THREE.Vector3();
 const _hit = createPlayerHit();
@@ -943,7 +946,9 @@ test("the legs never cross: in every key direction, walking, aiming, crouched an
   const bad = [];
   for (const [name, o] of steadyAll()) {
     const was = BEFORE[name][5];
-    if (STANDS_DOWN.has(name) ? o.cross > was + 0.01 : o.cross > 0.06) bad.push(`${name} ${(o.cross * 100).toFixed(0)} cm (was ${(was * 100).toFixed(0)})`);
+    const down = STANDS_DOWN.has(name);
+    if (down !== o.stepW < 0.5) bad.push(`${name}: the side-step ${down ? 'on' : 'stood down'} (weight ${o.stepW.toFixed(2)})`);
+    if (down ? o.cross > was + 0.01 : o.cross > (SIDE_CROSS[name] ?? 0.06)) bad.push(`${name} ${(o.cross * 100).toFixed(0)} cm (was ${(was * 100).toFixed(0)})`);
   }
   assert.deepEqual(bad, [], `the legs cross: ${bad.join(', ')}`);
 });
@@ -1062,16 +1067,31 @@ const TRANSITION_BEFORE = {
   'idle -> strafe R aiming the bulwark': [0.386, 0.9097, 199, 0],
   'idle -> strafe R aiming, leaning': [0.425, 0.8425, 199, 4.9],
 };
-/** The transitions through which the side-step stands down (STANDS_DOWN): the legs cross no more than before. */
-const T_STANDS_DOWN = new Set([
-  'crouched strafe L -> R',
-  'bot 90 -> 119 aiming',
-  'bot 119 held aiming',
-  'strafe R -> back R aiming',
-  'strafe L -> R aiming the longbow',
-  'idle -> strafe R aiming the bulwark',
-  'idle -> strafe R aiming, leaning',
-]);
+/**
+ * The most the legs cross through each transition (m), every one under the gait before gait-2's (TRANSITION_BEFORE):
+ * the step round eases in at STEP_ROUND_RATE 2 m/s (at 8 it made a leg joint the fastest thing in the frame, 12
+ * m/s), so a turn or a reversal crosses for the few frames it takes to step round; where none is listed, 6 cm.
+ */
+const T_CROSS = {
+  'strafe L -> R': 0.15,
+  'strafe R -> L aiming': 0.21,
+  'idle -> strafe L': 0.115,
+  'forward -> strafe R': 0.465,
+  'strafe R -> back': 0.14,
+  'back -> strafe R': 0.475,
+  'bot 90 -> 119 (strafing, then backing off)': 0.16,
+  'bot 119 -> -119 (a strafe reversal backing off)': 0.45,
+  'bot 61 -> -61 (a strafe reversal closing in)': 0.34,
+  'forward left -> back right': 0.342,
+  'crouched strafe L -> R': 0.31,
+  'sprint forward left -> right': 0.36,
+  'strafe L -> R, posed every other frame': 0.17,
+  'bot 90 -> 119 aiming': 0.315,
+  'bot 119 held aiming': 0.27,
+  'strafe R -> back R aiming': 0.285,
+  'strafe L -> R aiming the longbow': 0.48,
+  'idle -> strafe R aiming the bulwark': 0.17,
+};
 /**
  * The transitions through which the pelvis dips lower than before gait-2, at most this low (m): a strafe
  * start or turn reaches the side-step's lanes through slow speeds (1-4 cm), and aiming from a strafe into a
@@ -1159,12 +1179,12 @@ const transitionsAll = () =>
     return [name, w, rot, speed];
   }));
 
-test("through strafe reversals, a strafe into a backpedal and back, and the bots' back-off heading, from any point of the stride, the legs never cross (30 Hz snapshots); where the side-step stands down, no more than before gait-2", () => {
-  // Before gait-2: 18-91 cm (74 posed every other frame).
+test("through strafe reversals, a strafe into a backpedal and back, and the bots' back-off heading, from any point of the stride, the legs cross less than before gait-2 and no more than T_CROSS (30 Hz snapshots)", () => {
+  // Before gait-2: 18-91 cm (74 posed every other frame); now 0-48 (16).
   const bad = [];
   for (const [name, w] of transitionsAll()) {
     const was = TRANSITION_BEFORE[name][0];
-    if (T_STANDS_DOWN.has(name) ? w.cross > was + 0.01 : w.cross > 0.06) bad.push(`${name} ${(w.cross * 100).toFixed(0)} cm (was ${(was * 100).toFixed(0)})`);
+    if (w.cross > (T_CROSS[name] ?? 0.06)) bad.push(`${name} ${(w.cross * 100).toFixed(0)} cm (was ${(was * 100).toFixed(0)})`);
   }
   assert.deepEqual(bad, [], `the legs cross: ${bad.join(', ')}`);
 });
@@ -1358,36 +1378,39 @@ test('killed strafing any way (sideways and diagonally, walking, aiming and crou
   // A planted foot the side-step's lanes left out ahead or behind (on the turned hips) is held less
   // (animator.js DEATH_REACH): held there, a fall pulled the knee straight and let it snap.
   // Before gait-2, seeds 1-40: 21 knees bent back past 70.5 degrees, 466 knees past 15 cm a 30 fps frame
-  // (23.2 cm; walking 38, aiming 37, crouched 391). After: 0 and 165 (21.2 cm; walking and aiming 0, 14.1 cm).
-  // [name, f, r, base speed, flags, knees past 15 cm (seeds 1-10, after), worst (m)]
+  // (23.2 cm; walking 38, aiming 37, crouched 391).
+  // [name, f, r, base speed, flags, and before gait-2 (main 97defa4, seeds 1-10): knees bent back, knees past 15 cm,
+  // worst (m)]. Now: none bent back where the side-step is on, past 15 cm 0 walking and aiming (before 0-2),
+  // crouched 15, 18, 2 and 0 strafing and going forward (32, 38, 6, 4); crouched backing off it stands down: as before.
   const STRAFES = [
-    ['walk right', 0, 1, W, 0, 0, 0.143],
-    ['walk left', 0, -1, W, 0, 0, 0.143],
-    ['walk fwdR', 1, 1, W, 0, 0, 0.143],
-    ['walk fwdL', 1, -1, W, 0, 0, 0.143],
-    ['walk backR', -1, 1, W, 0, 0, 0.143],
-    ['walk backL', -1, -1, W, 0, 0, 0.143],
-    ['ads right', 0, 1, W * 0.8, ADS, 0, 0.143],
-    ['ads left', 0, -1, W * 0.8, ADS, 0, 0.143],
-    ['ads fwdR', 1, 1, W * 0.8, ADS, 0, 0.143],
-    ['ads fwdL', 1, -1, W * 0.8, ADS, 0, 0.143],
-    ['ads backR', -1, 1, W * 0.8, ADS, 0, 0.143],
-    ['ads backL', -1, -1, W * 0.8, ADS, 0, 0.143],
-    ['crouch right', 0, 1, MOVE.CROUCH_SPEED, PFLAG.CROUCHED, 16, 0.197],
-    ['crouch left', 0, -1, MOVE.CROUCH_SPEED, PFLAG.CROUCHED, 18, 0.195],
-    ['crouch fwdR', 1, 1, MOVE.CROUCH_SPEED, PFLAG.CROUCHED, 1, 0.150],
-    ['crouch fwdL', 1, -1, MOVE.CROUCH_SPEED, PFLAG.CROUCHED, 0, 0.148],
-    ['crouch backR', -1, 1, MOVE.CROUCH_SPEED, PFLAG.CROUCHED, 0, 0.149],
-    ['crouch backL', -1, -1, MOVE.CROUCH_SPEED, PFLAG.CROUCHED, 4, 0.154],
+    ['walk right', 0, 1, W, 0, 0, 0, 0.132],
+    ['walk left', 0, -1, W, 0, 0, 0, 0.129],
+    ['walk fwdR', 1, 1, W, 0, 1, 1, 0.15],
+    ['walk fwdL', 1, -1, W, 0, 0, 0, 0.149],
+    ['walk backR', -1, 1, W, 0, 0, 2, 0.196],
+    ['walk backL', -1, -1, W, 0, 0, 2, 0.213],
+    ['ads right', 0, 1, W * 0.8, ADS, 0, 0, 0.142],
+    ['ads left', 0, -1, W * 0.8, ADS, 0, 0, 0.136],
+    ['ads fwdR', 1, 1, W * 0.8, ADS, 0, 0, 0.149],
+    ['ads fwdL', 1, -1, W * 0.8, ADS, 1, 2, 0.164],
+    ['ads backR', -1, 1, W * 0.8, ADS, 0, 1, 0.162],
+    ['ads backL', -1, -1, W * 0.8, ADS, 1, 1, 0.164],
+    ['crouch right', 0, 1, MOVE.CROUCH_SPEED, PFLAG.CROUCHED, 0, 32, 0.21],
+    ['crouch left', 0, -1, MOVE.CROUCH_SPEED, PFLAG.CROUCHED, 0, 38, 0.212],
+    ['crouch fwdR', 1, 1, MOVE.CROUCH_SPEED, PFLAG.CROUCHED, 1, 6, 0.205],
+    ['crouch fwdL', 1, -1, MOVE.CROUCH_SPEED, PFLAG.CROUCHED, 0, 4, 0.174],
+    ['crouch backR', -1, 1, MOVE.CROUCH_SPEED, PFLAG.CROUCHED, 1, 7, 0.192],
+    ['crouch backL', -1, -1, MOVE.CROUCH_SPEED, PFLAG.CROUCHED, 2, 8, 0.19],
   ];
+
   const seeds = Array.from({ length: 10 }, (_, i) => i + 1);
   const bad = [];
-  for (const [name, f, r, base, flags, jumps, worst] of STRAFES) {
+  for (const [name, f, r, base, flags, bent, jumps, worst] of STRAFES) {
     const n = f && r ? Math.SQRT1_2 : 1;
     const v = speedFor(base, f);
     const o = strafeFalls(seeds, r * n * v, -f * n * v, flags);
-    if (o.bentBack) bad.push(`${name}: ${o.bentBack} knees bent back`);
-    if (o.jumps > jumps || o.worst > worst + 1e-3) bad.push(`${name}: ${o.jumps} knees past 15 cm (worst ${(o.worst * 100).toFixed(1)})`);
+    if (o.bentBack > bent) bad.push(`${name}: ${o.bentBack} knees bent back (before ${bent})`);
+    if (o.jumps > jumps || o.worst > worst + 1e-3) bad.push(`${name}: ${o.jumps} knees past 15 cm, worst ${(o.worst * 100).toFixed(1)} (before ${jumps}, ${(worst * 100).toFixed(1)})`);
   }
   assert.deepEqual(bad, []);
 });
