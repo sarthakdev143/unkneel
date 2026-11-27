@@ -55,6 +55,13 @@ function fallTimes(d) {
   return out;
 }
 
+/**
+ * A worker that has not said it started by then (bankWorker.js says so the moment it is first asked) is
+ * given up on: a blocked module or a CSP. One that has started is kept however slow its sounds are (a
+ * loaded laptop): the main thread would synthesise them a whole sound per slice, 1-2.6 s frames on Home.
+ */
+export const WORKER_START_MS = 5000;
+
 /** Sounds the first screens need, most urgent first; the rest follow in catalogue order. */
 const FIRST = ['ui:', 'music:menu', 'amb:', 'hit:', 'sting:countdown', 'sting:match_start', 'step:', 'shot:', 'impact:', 'crack', 'whizz', 'distant:'];
 
@@ -66,7 +73,7 @@ function fallOfBuffer(buf) {
 }
 
 /**
- * @param {{useWorker?: boolean, onError?: (err: any) => void, deferred?: Iterable<string>}} [opts]
+ * @param {{useWorker?: boolean, onError?: (err: any) => void, deferred?: Iterable<string>, workerStartMs?: number}} [opts]
  *   `deferred`: ids whose recorded files samples.js is loading; only the first variant of their
  *   recipes is rendered in the background (so they play meanwhile), the rest once `release(id)` says
  *   the files failed.
@@ -184,6 +191,8 @@ export function createBank(opts = {}) {
       const m = e.data;
       workerAlive = true;
       clearTimeout(watchdog);
+      // Running: its sounds follow, however long the first takes.
+      if (m && m.started) return;
       const rec = records[m.index];
       if (!rec) return;
       if (m.error) onError(new Error(`audio worker: ${rec.id}: ${m.error}`));
@@ -193,10 +202,10 @@ export function createBank(opts = {}) {
       e.preventDefault?.();
       fallBack();
     };
-    // A worker that never answers (blocked module, CSP) must not leave the game silent.
+    // A worker that never starts (blocked module, CSP) must not leave the game silent.
     watchdog = setTimeout(() => {
       if (!workerAlive) fallBack();
-    }, 5000);
+    }, opts.workerStartMs ?? WORKER_START_MS);
     return true;
   }
 

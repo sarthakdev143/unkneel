@@ -6405,7 +6405,12 @@ getSoundIds() -> string[]
   assets: nothing in index.html names or preloads them (tests/audio-samples: at most 512 KB in one
   format, 1.2 MB in both).
 - Everything else is synthesised, and so is every recorded id's fallback. Each weapon `soundClass`
-  is a distinct layered recipe (crack, body, thump, mechanism, tail) with per-shot variation.
+  is a distinct layered recipe (crack, body, thump, mechanism, tail) with per-shot variation. The bank
+  synthesises in a Web Worker (`audio/bankWorker.js`) from the first gesture on; the worker answers its
+  first request at once with `{started: true}`, and the bank gives it up for the main thread (a whole
+  sound per slice) only when it has not started within `WORKER_START_MS` (5 s: a blocked module, a
+  CSP), never because its first sound is slow (a loaded laptop: the main thread's fallback made 1-2.6 s
+  frames on Home, home-smooth).
 
 | On | Plays |
 |---|---|
