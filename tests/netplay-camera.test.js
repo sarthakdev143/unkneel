@@ -1028,6 +1028,11 @@ test('rig: the death camera turns to the killer only while it can see them: a ki
   }
   assert.ok(off(h.camera.rotation.y, yawTo(9, -3)) < 0.05, 'now on the killer');
   assert.ok(maxTurn < 0.12, `eased, never a snap (${maxTurn.toFixed(3)} rad in a frame)`);
+  // A killer who walks right up to the lens (not drawn there, 9.9): no whip round after him, it goes back to the body.
+  h.killer.x = cam.x + 0.5;
+  h.killer.z = cam.z - 0.4;
+  for (let i = 0; i < 120; i++) h.step(1 / 60);
+  assert.ok(off(h.camera.rotation.y, yawTo(0, 0)) < 0.05, 'a killer at the lens: on the body');
   // Behind the wall again: back to the body.
   h.killer.x = 0;
   h.killer.z = -12;

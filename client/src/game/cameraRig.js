@@ -43,6 +43,8 @@ const DEATH_START = 1.2;
 const DEATH_TURN_S = 0.9;
 /** The turn holds only while the killer is in sight (checked every 4th frame), eased in and out at this rate. */
 const DEATH_SIGHT_RATE = 3;
+/** Nor while the killer stands this close to the lens (horizontally). */
+const DEATH_KILLER_NEAR = 1.5;
 const KILLER_AIM_UP = 1.3;
 /** The camera may tip a little past the aim limit (punch at a steep angle), never over the pole. */
 const CAMERA_PITCH_LIMIT = PITCH_LIMIT + 0.012;
@@ -222,8 +224,11 @@ export function createCameraRig(g) {
     const info = g.deathInfo;
     const killer = info && info.killerId && info.killerId !== g.you ? g.getRemoteView(info.killerId) : null;
     if (killer) {
-      // Only a killer the camera can see: one behind a wall leaves it on the body, never on the wall.
-      if ((death.frame++ & 3) === 0) death.seen = !ctx.world || ctx.world.sightLine(pose.x, pose.y, pose.z, killer.x, killer.y + KILLER_AIM_UP, killer.z);
+      // Only a killer the camera can see: one behind a wall leaves it on the body, never on the wall; one
+      // at the lens (not drawn there, 9.9) too, or a killer who walks through it would whip it round.
+      if ((death.frame++ & 3) === 0) {
+        death.seen = Math.hypot(killer.x - pose.x, killer.z - pose.z) > DEATH_KILLER_NEAR && (!ctx.world || ctx.world.sightLine(pose.x, pose.y, pose.z, killer.x, killer.y + KILLER_AIM_UP, killer.z));
+      }
       death.sight = damp(death.sight, death.seen ? 1 : 0, DEATH_SIGHT_RATE, dt);
       const w = smoothstep(0, 1, clamp((death.time - DEATH_EASE_S) / DEATH_TURN_S, 0, 1)) * death.sight;
       tx = lerp(tx, killer.x, w);
