@@ -441,7 +441,7 @@ export function createEnvironment(options = {}) {
       }
       // Counted before the atlas exists, so the budget below is also checked where nothing can be painted.
       const decalTriangles = decals.countTriangles();
-      const decalPart = await decals.build(slicer);
+      const decalPart = await decals.build(slicer, gone);
       if (slicer.cancelled) {
         decalPart?.dispose?.();
         return null;

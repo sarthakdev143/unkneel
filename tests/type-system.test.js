@@ -245,8 +245,9 @@ test('canvas text bakes in Archivo at a condensed width named by keyword', () =>
     // A percentage in a canvas font string makes the whole assignment a no-op.
     assert.doesNotMatch(js, /\.font = `[^`]*\d%/, rel);
   }
-  // The world's own lettering keeps its face (world art, not UI).
-  assert.match(read('client/src/world/decalAtlas.js'), /const FONT = '"Barlow Condensed"/);
+  // The world's own lettering keeps its face (world art, not UI): its painting is shared by the page and
+  // the paint worker (home-smooth).
+  assert.match(read('client/src/world/decalPaint.js'), /export const FONT = '"Barlow Condensed"/);
 });
 
 test('the boot splash needs no font for its mark (inline SVG from the logo slot); its few words are Archivo', () => {

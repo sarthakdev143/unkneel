@@ -71,7 +71,7 @@ export function createDecalLayer(opts) {
     }
     const variant = seed % art.variants;
     const name = art.alias || kind;
-    const cell = atlas.cell(`${name}:${variant}`, art.w, art.h, art.paint, (variant + 1) * 7919 + name.length * 131);
+    const cell = atlas.cell(`${name}:${variant}`, art.w, art.h, { k: 'art', kind }, (variant + 1) * 7919 + name.length * 131);
     let color = colorHex >= 0 ? colorHex : art.tinted ? art.color : 0xffffff;
     if (kind === 'graffiti' && colorHex < 0) color = GRAFFITI_COLORS[(seed >>> 3) % GRAFFITI_COLORS.length];
     return { art, cell, color };
@@ -286,16 +286,17 @@ export function createDecalLayer(opts) {
     /**
      * Paint the atlas (time-sliced) and build the meshes.
      * @param {ReturnType<import('./util.js').createSlicer>} slicer
+     * @param {() => boolean} [isCancelled] the build is gone (the atlas's paint worker is stopped)
      * @returns {Promise<any>} null when there is nothing to draw, no DOM, or the build was cancelled
      */
-    async build(slicer) {
+    async build(slicer, isCancelled) {
       if (layer.empty || !canPaint()) return null;
       if (contacts.length > 0) atlas.white();
       slicer.suspend();
       await loadDecalFont();
       slicer.resume();
       if (await slicer.pause()) return null;
-      const texture = await atlas.render(slicer);
+      const texture = await atlas.render(slicer, isCancelled);
       if (!texture) return null;
       if (await slicer.pause()) {
         texture.dispose();

@@ -1,0 +1,233 @@
+// The decal atlas painted off the main thread (world/decalWorker.js, CONTRACT 9.7, home-smooth): its
+// canvas work was 90-230 ms of rasterisation per cell slice in Home's backdrop build. The page packs
+// the cells and hands them (each with a plain description of its painter) to a worker that paints them
+// on an OffscreenCanvas with the page's own code (decalPaint.js); the page paints them itself, in
+// slices as before, when there is no such worker, when it never starts, or when it fails. Under Node
+// with recording fakes: a 2D context, the document, a Worker and the worker's scope.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createDecalAtlas, PAINT_OFF_START_MS } from '../client/src/world/decalAtlas.js';
+import { paintAtlas, painterOf, FONT } from '../client/src/world/decalPaint.js';
+import { DECAL_ART } from '../client/src/world/decalArt.js';
+import { createSlicer } from '../client/src/world/util.js';
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** A 2D context that records what is drawn; its pixels are a function of everything drawn so far. */
+function fakeContext(log) {
+  const gradient = () => ({ addColorStop: (...a) => log.push(['stop', ...a]) });
+  const ctx = new Proxy(
+    {},
+    {
+      get(target, key) {
+        if (key in target) return target[key];
+        if (key === 'measureText') return (t) => ({ width: String(t).length * 10 });
+        if (key === 'createLinearGradient' || key === 'createRadialGradient') return (...a) => (log.push([key, ...a]), gradient());
+        if (key === 'getImageData') {
+          return (x, y, w, h) => {
+            log.push(['getImageData', x, y, w, h]);
+            const data = new Uint8ClampedArray(w * h * 4);
+            for (let i = 0; i < data.length; i++) data[i] = (log.length * 31 + i * 7) & 255;
+            return { data };
+          };
+        }
+        if (key === 'letterSpacing') return target.letterSpacing ?? '0px';
+        return (...a) => log.push([key, ...a]);
+      },
+      set(target, key, value) {
+        log.push(['set', key, typeof value === 'object' ? 'gradient' : value]);
+        target[key] = value;
+        return true;
+      },
+      has: (target, key) => key === 'letterSpacing' || key in target,
+    },
+  );
+  return ctx;
+}
+
+/** A page document whose canvases are fakeContext()s writing to `log`. */
+function fakeDocument(log) {
+  const made = [];
+  return {
+    made,
+    createElement: (tag) => {
+      const canvas = { tag, width: 0, height: 0, getContext: () => fakeContext(log) };
+      made.push(canvas);
+      return canvas;
+    },
+    fonts: { load: async () => [] },
+  };
+}
+
+/** An atlas with one cell of every kind. */
+function fill(atlas) {
+  atlas.white();
+  atlas.text('BAY 4', 'stencil', 5, 0.3);
+  atlas.text('NO ENTRY', 'plain', 6, 0.2);
+  atlas.text('ROZE', 'spray', 3, 0.4);
+  atlas.poster('LOST DOG', 2);
+  for (const kind of ['oil_stain', 'graffiti', 'road_dash']) atlas.cell(`${kind}:0`, DECAL_ART[kind].w, DECAL_ART[kind].h, { k: 'art', kind }, 7919);
+}
+
+async function withGlobals(globals, fn) {
+  const saved = {};
+  for (const [k, v] of Object.entries(globals)) {
+    saved[k] = globalThis[k];
+    globalThis[k] = v;
+  }
+  try {
+    return await fn();
+  } finally {
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete globalThis[k];
+      else globalThis[k] = v;
+    }
+  }
+}
+
+/** A Worker that answers as decalWorker.js does, painting with paintAtlas on a recording context. */
+function fakeWorker({ starts = true, fails = false, slowMs = 5, log = [] } = {}) {
+  const made = [];
+  class FakeWorker {
+    constructor(url) {
+      this.url = String(url);
+      this.posted = [];
+      this.terminated = false;
+      made.push(this);
+    }
+    postMessage(m) {
+      this.posted.push(m);
+      if (!starts) return;
+      setTimeout(() => this.onmessage?.({ data: { started: true } }), 1);
+      setTimeout(() => {
+        if (this.terminated) return;
+        if (fails) return this.onmessage?.({ data: { error: 'no fonts in this worker' } });
+        const data = paintAtlas(fakeContext(log), m.cells, m.size);
+        this.onmessage?.({ data: { data } });
+      }, slowMs);
+    }
+    terminate() {
+      this.terminated = true;
+    }
+  }
+  return { FakeWorker, made };
+}
+
+test('every cell kind has a painter from its plain description, and the descriptions cross a structured clone', () => {
+  const atlas = createDecalAtlas({ size: 256, anisotropy: 1, worker: false });
+  fill(atlas);
+  for (const kind of Object.keys(DECAL_ART)) assert.equal(typeof painterOf({ k: 'art', kind }), 'function', kind);
+  for (const desc of [{ k: 'text', text: 'A', style: 'stencil' }, { k: 'poster', text: 'B' }, { k: 'white' }]) assert.equal(typeof painterOf(desc), 'function', desc.k);
+  assert.equal(painterOf({ k: 'art', kind: 'nope' }), null);
+  assert.equal(painterOf(null), null);
+  assert.match(FONT, /^"Barlow Condensed"/);
+});
+
+test('the worker paints the atlas exactly as the page does: the same drawing, in the same order, the same pixels', async () => {
+  const pageLog = [];
+  const page = await withGlobals({ document: fakeDocument(pageLog) }, async () => {
+    const atlas = createDecalAtlas({ size: 256, anisotropy: 1, worker: false });
+    fill(atlas);
+    const tex = await atlas.render(createSlicer(() => false, 1000));
+    return { data: tex.image.data, cells: atlas };
+  });
+  const workerLog = [];
+  const { FakeWorker, made } = fakeWorker({ log: workerLog });
+  const off = await withGlobals({ document: fakeDocument([]), Worker: FakeWorker, OffscreenCanvas: class {} }, async () => {
+    const atlas = createDecalAtlas({ size: 256, anisotropy: 1 });
+    fill(atlas);
+    const tex = await atlas.render(createSlicer(() => false, 1000));
+    return { data: tex.image.data };
+  });
+  assert.equal(made.length, 1, 'one worker');
+  const msg = made[0].posted[0];
+  assert.equal(msg.size, 256);
+  assert.equal(msg.cells.length, 8);
+  assert.ok(msg.cells.every((c) => c.desc && typeof c.desc.k === 'string'), 'each cell goes with its description');
+  assert.match(msg.font, /barlow-condensed-latin-700-normal\.woff2$/, 'the worker loads the lettering face itself');
+  assert.doesNotThrow(() => structuredClone(msg), 'the message crosses to the worker');
+  assert.ok(pageLog.length > 100, 'the page drew');
+  assert.deepEqual(workerLog, pageLog, 'the same calls, in the same order');
+  assert.deepEqual(off.data, page.data, 'the same pixels');
+});
+
+test('off the main thread the page draws nothing; with no worker, one that never starts, or one that fails, it paints the atlas itself', async () => {
+  for (const [label, opts] of [['ok', {}], ['slow, but started', { slowMs: 150 }], ['never starts', { starts: false }], ['fails', { fails: true }]]) {
+    const pageLog = [];
+    const doc = fakeDocument(pageLog);
+    const { FakeWorker, made } = fakeWorker(opts);
+    const tex = await withGlobals({ document: doc, Worker: FakeWorker, OffscreenCanvas: class {} }, async () => {
+      const atlas = createDecalAtlas({ size: 128, anisotropy: 1, workerStartMs: 40 });
+      fill(atlas);
+      return atlas.render(createSlicer(() => false, 1000));
+    });
+    assert.ok(tex && tex.image.data.length === 128 * 128 * 4, `${label}: an atlas`);
+    assert.equal(made[0].terminated, true, `${label}: the worker is let go`);
+    if (label === 'ok' || label === 'slow, but started') assert.equal(pageLog.filter((l) => l[0] === 'getImageData').length, 0, `${label}: the page painted nothing`);
+    else assert.ok(pageLog.filter((l) => l[0] === 'getImageData').length === 8, `${label}: the page painted every cell`);
+  }
+  // No OffscreenCanvas: the page's slices, and no worker at all.
+  const { FakeWorker, made } = fakeWorker();
+  const pageLog = [];
+  await withGlobals({ document: fakeDocument(pageLog), Worker: FakeWorker, OffscreenCanvas: undefined }, async () => {
+    const atlas = createDecalAtlas({ size: 128, anisotropy: 1 });
+    fill(atlas);
+    assert.ok(await atlas.render(createSlicer(() => false, 1000)));
+  });
+  assert.equal(made.length, 0);
+  assert.ok(pageLog.length > 0);
+  assert.ok(PAINT_OFF_START_MS >= 1000 && PAINT_OFF_START_MS <= 5000);
+});
+
+test('a build gone while the worker paints gets no atlas, and the worker is stopped', async () => {
+  let gone = false;
+  const { FakeWorker, made } = fakeWorker({ slowMs: 400 });
+  const tex = await withGlobals({ document: fakeDocument([]), Worker: FakeWorker, OffscreenCanvas: class {} }, async () => {
+    const atlas = createDecalAtlas({ size: 128, anisotropy: 1 });
+    fill(atlas);
+    const pending = atlas.render(createSlicer(() => gone, 1000), () => gone);
+    await wait(60);
+    gone = true;
+    return pending;
+  });
+  assert.equal(tex, null);
+  assert.equal(made[0].terminated, true);
+});
+
+test('decalWorker.js says it started, loads the face, paints on an OffscreenCanvas and sends the pixels back without a copy; without fonts it says so', async () => {
+  const posted = [];
+  const faces = [];
+  class FakeFontFace {
+    constructor(family, src, desc) {
+      this.family = family;
+      this.src = src;
+      this.desc = desc;
+    }
+    async load() {
+      return this;
+    }
+  }
+  const self = { postMessage: (m, transfer) => posted.push({ m, transfer }), fonts: { add: (f) => faces.push(f) } };
+  const atlas = createDecalAtlas({ size: 64, anisotropy: 1, worker: false });
+  atlas.white();
+  atlas.text('A1', 'plain', 2, 0.2);
+  await withGlobals({ self, FontFace: FakeFontFace, OffscreenCanvas: class { getContext() { return fakeContext([]); } } }, async () => {
+    await import(`../client/src/world/decalWorker.js?scope=${Date.now()}`);
+    const cells = [
+      { key: 'white', desc: { k: 'white' }, x: 3, y: 3, w: 12, h: 12, pw: 12, ph: 12, seed: 1 },
+      { key: 'text', desc: { k: 'text', text: 'A1', style: 'plain' }, x: 20, y: 3, w: 40, h: 40, pw: 30, ph: 30, seed: 2 },
+    ];
+    await self.onmessage({ data: { size: 64, scratchW: 46, scratchH: 46, font: '/assets/barlow.woff2', cells } });
+    assert.deepEqual(posted[0].m, { started: true });
+    assert.equal(faces.length, 1);
+    assert.equal(faces[0].family, 'Barlow Condensed');
+    assert.equal(faces[0].desc.weight, '700');
+    assert.ok(posted[1].m.data instanceof Uint8Array && posted[1].m.data.length === 64 * 64 * 4);
+    assert.deepEqual(posted[1].transfer, [posted[1].m.data.buffer], 'transferred');
+    posted.length = 0;
+    self.fonts = null;
+    await self.onmessage({ data: { size: 64, scratchW: 46, scratchH: 46, font: '/assets/barlow.woff2', cells } });
+    assert.deepEqual(posted.map((p) => Object.keys(p.m)[0]), ['started', 'error']);
+  });
+});

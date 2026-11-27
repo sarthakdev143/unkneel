@@ -5,16 +5,8 @@
 // filtering never pull a dark fringe round light paint.
 
 import * as THREE from 'three';
-import { createRng, hashString } from './util.js';
-import { paintPoster } from './decalArt.js';
-
-const PAD = 3;
-const FONT = '"Barlow Condensed", "Arial Narrow", "Liberation Sans Narrow", Arial, sans-serif';
-/**
- * Stencil bridges: where along its width a glyph with a closed counter is cut
- * (round letters down the middle, letters with a stem just beside the stem).
- */
-const BRIDGES = { O: 0.5, Q: 0.5, 0: 0.5, D: 0.36, B: 0.36, P: 0.36, R: 0.36 };
+import { hashString } from './util.js';
+import { FONT, PAD, harvest, paintCell, painterOf } from './decalPaint.js';
 
 export const canPaint = () => typeof document !== 'undefined' && typeof document.createElement === 'function';
 
@@ -29,60 +21,66 @@ export async function loadDecalFont() {
 }
 
 /**
- * Stencilled or painted lettering, drawn white.
- * @param {'stencil'|'plain'|'spray'} style
+ * The paint worker (decalWorker.js) must say it has started within this long (a blocked script, a CSP:
+ * the page paints the atlas itself), and send the atlas within PAINT_OFF_MS after that.
  */
-function paintText(g, w, h, rng, text, style) {
-  const px = h * 0.74;
-  g.font = `${style === 'spray' ? 'italic ' : ''}700 ${px}px ${FONT}`;
-  g.textBaseline = 'alphabetic';
-  g.textAlign = 'left';
-  const spacing = style === 'spray' ? 0 : px * 0.05;
-  if ('letterSpacing' in g) g.letterSpacing = `${spacing}px`;
-  const width = g.measureText(text).width;
-  const sx = Math.min(1, (w - PAD * 2) / Math.max(1, width));
-  const x0 = (w - width * sx) / 2;
-  const base = h * 0.5 + px * 0.36;
-  g.save();
-  g.translate(x0, 0);
-  g.scale(sx, 1);
-  g.fillStyle = '#fff';
-  if (style !== 'plain') {
-    // Overspray round the stencil.
-    g.save();
-    g.filter = 'blur(2px)';
-    g.globalAlpha = 0.3;
-    g.fillText(text, 0, base);
-    g.restore();
-  }
-  g.fillText(text, 0, base);
-  if (style === 'stencil') {
-    g.globalCompositeOperation = 'destination-out';
-    for (let i = 0; i < text.length; i++) {
-      const at = BRIDGES[text[i]];
-      if (!at) continue;
-      const a = g.measureText(text.slice(0, i)).width;
-      const b = g.measureText(text.slice(0, i + 1)).width - spacing;
-      g.fillRect(a + (b - a) * at - px * 0.028, base - px * 0.82, px * 0.056, px * 0.95);
+export const PAINT_OFF_START_MS = 4000;
+export const PAINT_OFF_MS = 20000;
+/** The lettering face's file (ui/fonts.css): a worker loads fonts of its own. */
+const FONT_URL = new URL('../ui/fonts/barlow-condensed-latin-700-normal.woff2', import.meta.url).href;
+
+/** The browser can paint the atlas in a worker. */
+export const canPaintOff = () => typeof Worker === 'function' && typeof OffscreenCanvas === 'function';
+
+/**
+ * Paint the atlas in decalWorker.js. Resolves its pixels, null when the worker could not (the page
+ * paints it then), or 'cancelled' once the build is gone (the worker is stopped).
+ * @param {{size: number, scratchW: number, scratchH: number, cells: any[]}} msg @param {() => boolean} isCancelled
+ * @param {number} [startMs]
+ * @returns {Promise<Uint8Array|null|'cancelled'>}
+ */
+function paintOff(msg, isCancelled, startMs = PAINT_OFF_START_MS) {
+  return new Promise((resolve) => {
+    /** @type {Worker} */
+    let worker;
+    try {
+      worker = new Worker(new URL('./decalWorker.js', import.meta.url), { type: 'module' });
+    } catch {
+      resolve(null);
+      return;
     }
-  }
-  g.restore();
-  // Thin, uneven coverage.
-  g.save();
-  g.globalCompositeOperation = 'destination-out';
-  const specks = Math.round((w * h * (style === 'plain' ? 0.05 : 0.14)) / 30);
-  for (let i = 0; i < specks; i++) {
-    g.globalAlpha = 0.25 + rng() * 0.6;
-    const r = 0.5 + rng() * rng() * 2.6;
-    g.beginPath();
-    g.arc(rng() * w, rng() * h, r, 0, Math.PI * 2);
-    g.fill();
-  }
-  g.restore();
+    let timer = 0;
+    let poll = 0;
+    const end = (result) => {
+      clearTimeout(timer);
+      clearInterval(poll);
+      worker.onmessage = null;
+      worker.onerror = null;
+      worker.terminate();
+      resolve(result);
+    };
+    poll = setInterval(() => isCancelled() && end('cancelled'), 50);
+    timer = setTimeout(() => end(null), startMs);
+    worker.onmessage = (e) => {
+      const m = e.data || {};
+      if (m.started) {
+        clearTimeout(timer);
+        timer = setTimeout(() => end(null), PAINT_OFF_MS);
+        return;
+      }
+      end(m.data instanceof Uint8Array && m.data.length === msg.size * msg.size * 4 ? m.data : null);
+    };
+    worker.onerror = (e) => {
+      e?.preventDefault?.();
+      end(null);
+    };
+    worker.postMessage({ ...msg, font: FONT_URL });
+  });
 }
 
 /**
- * @param {{size: number, anisotropy: number}} opts size of the square atlas in pixels
+ * @param {{size: number, anisotropy: number, worker?: boolean, workerStartMs?: number}} opts size of the square
+ *   atlas in pixels; worker: false paints on the page only, workerStartMs: PAINT_OFF_START_MS (tests)
  */
 export function createDecalAtlas(opts) {
   /** @type {Map<string, any>} */
@@ -91,10 +89,14 @@ export function createDecalAtlas(opts) {
   let scale = 1;
   const size = opts.size;
 
-  function cell(key, w, h, paint, seed) {
+  /**
+   * A cell, painted by its description (decalPaint.js painterOf: a plain object, so the paint worker
+   * can paint it too).
+   */
+  function cell(key, w, h, desc, seed) {
     let c = cells.get(key);
     if (!c) {
-      c = { key, w: Math.max(4, Math.round(w)), h: Math.max(4, Math.round(h)), paint, seed: seed ?? hashString(key), x: 0, y: 0, pw: 0, ph: 0 };
+      c = { key, w: Math.max(4, Math.round(w)), h: Math.max(4, Math.round(h)), desc, seed: seed ?? hashString(key), x: 0, y: 0, pw: 0, ph: 0 };
       cells.set(key, c);
     }
     return c;
@@ -121,17 +123,14 @@ export function createDecalAtlas(opts) {
     text(text, style, aspect, metres = 0.2) {
       const h = Math.max(40, Math.min(112, Math.round((metres * 220) / 8) * 8));
       const w = Math.min(1400, Math.max(24, h * aspect));
-      return cell(`text:${style}:${h}:${Math.round(aspect * 20)}:${text}`, w, h, (g, cw, ch, rng) => paintText(g, cw, ch, rng, text, style));
+      return cell(`text:${style}:${h}:${Math.round(aspect * 20)}:${text}`, w, h, { k: 'text', text, style });
     },
     poster(text, seed) {
-      return cell(`poster:${seed % 5}:${text}`, 176, 248, (g, w, h, rng) => paintPoster(g, w, h, rng, text, FONT), hashString(text) ^ (seed % 5));
+      return cell(`poster:${seed % 5}:${text}`, 176, 248, { k: 'poster', text }, hashString(text) ^ (seed % 5));
     },
     /** A few opaque white texels: solid-colour and gradient quads sample its middle. */
     white() {
-      return cell('white', 12, 12, (g, w, h) => {
-        g.fillStyle = '#fff';
-        g.fillRect(0, 0, w, h);
-      });
+      return cell('white', 12, 12, { k: 'white' });
     },
     get count() {
       return cells.size;
@@ -143,9 +142,10 @@ export function createDecalAtlas(opts) {
     /**
      * Pack, paint and upload.
      * @param {ReturnType<import('./util.js').createSlicer>|null} slicer null = paint in one go
+     * @param {() => boolean} [isCancelled] the build is gone: a paint in the worker is dropped
      * @returns {Promise<THREE.Texture|null>|THREE.Texture|null} null without a DOM or when cancelled
      */
-    render(slicer) {
+    render(slicer, isCancelled = () => false) {
       if (!canPaint() || cells.size === 0) return null;
       const list = [...cells.values()].sort((a, b) => b.h - a.h);
       // Shrink everything together until the shelves fit.
@@ -197,55 +197,6 @@ export function createDecalAtlas(opts) {
         g = canvas.getContext('2d', { willReadFrequently: true });
         return !!g;
       };
-
-      /** Paint one cell at (PAD, PAD) of the cleared scratch canvas. */
-      const paintCell = (c) => {
-        g.clearRect(0, 0, c.pw + PAD * 2, c.ph + PAD * 2);
-        g.save();
-        g.beginPath();
-        g.rect(PAD, PAD, c.pw, c.ph);
-        g.clip();
-        g.translate(PAD, PAD);
-        g.scale(c.pw / c.w, c.ph / c.h);
-        try {
-          c.paint(g, c.w, c.h, createRng(c.seed));
-        } finally {
-          g.restore();
-        }
-      };
-      /** Copy the painted cell (with its padding) into the atlas; its transparent texels take the cell's mean colour. */
-      const harvest = (c) => {
-        const x0 = c.x - PAD;
-        const y0 = c.y - PAD;
-        const w = c.pw + PAD * 2;
-        const h = c.ph + PAD * 2;
-        const d = g.getImageData(0, 0, w, h).data;
-        let r = 0;
-        let gg = 0;
-        let b = 0;
-        let n = 0;
-        for (let o = 0; o < d.length; o += 4) {
-          if (d[o + 3] > 40) {
-            r += d[o];
-            gg += d[o + 1];
-            b += d[o + 2];
-            n++;
-          }
-        }
-        if (n > 0) {
-          r = Math.round(r / n);
-          gg = Math.round(gg / n);
-          b = Math.round(b / n);
-          for (let o = 0; o < d.length; o += 4) {
-            if (d[o + 3] < 6) {
-              d[o] = r;
-              d[o + 1] = gg;
-              d[o + 2] = b;
-            }
-          }
-        }
-        for (let y = 0; y < h; y++) data.set(d.subarray(y * w * 4, (y + 1) * w * 4), ((y0 + y) * size + x0) * 4);
-      };
       const finish = () => {
         const texture = new THREE.DataTexture(data, size, size, THREE.RGBAFormat, THREE.UnsignedByteType);
         texture.colorSpace = THREE.SRGBColorSpace;
@@ -261,15 +212,31 @@ export function createDecalAtlas(opts) {
         if (!open()) return null;
         data = new Uint8Array(size * size * 4);
         for (const c of list) {
-          paintCell(c);
-          harvest(c);
+          paintCell(g, c, painterOf(c.desc));
+          harvest(g, c, data, size);
         }
         return finish();
       }
       return (async () => {
+        const stage = slicer.stage;
+        // Off the main thread where the browser can (decalWorker.js: the same painting), while the
+        // build yields here; anything else is painted below, a cell a slice.
+        if (opts.worker !== false && canPaintOff()) {
+          slicer.stage = `${stage}: worker`;
+          slicer.suspend();
+          const painted = await paintOff({ size, scratchW, scratchH, cells: list.map((c) => ({ key: c.key, desc: c.desc, x: c.x, y: c.y, w: c.w, h: c.h, pw: c.pw, ph: c.ph, seed: c.seed })) }, isCancelled, opts.workerStartMs);
+          slicer.resume();
+          if (painted === 'cancelled') return null;
+          if (painted) {
+            data = painted;
+            slicer.stage = `${stage}: texture`;
+            const texture = finish();
+            slicer.stage = stage;
+            return texture;
+          }
+        }
         // Packing is one step, the scratch canvas with its first draw another, the texture's pixel
         // buffer a third; then two per cell.
-        const stage = slicer.stage;
         if (await slicer.pause()) return null;
         slicer.stage = `${stage}: atlas canvas`;
         if (!open()) return null;
@@ -281,10 +248,10 @@ export function createDecalAtlas(opts) {
         if (await slicer.pause()) return null;
         for (const c of list) {
           slicer.stage = `${stage}: paint ${c.key.split(':')[0]}`;
-          paintCell(c);
+          paintCell(g, c, painterOf(c.desc));
           if (slicer.due() && (await slicer.pause())) return null;
           slicer.stage = `${stage}: read back`;
-          harvest(c);
+          harvest(g, c, data, size);
           if (slicer.due() && (await slicer.pause())) return null;
         }
         slicer.stage = `${stage}: texture`;

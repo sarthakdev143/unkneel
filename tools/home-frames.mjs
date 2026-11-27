@@ -22,7 +22,7 @@
 //
 //   npx vite build && node tools/home-frames.mjs [--dist dist[,dist2]] [--tag name[,name2]] [--port 3182]
 //       [--runs 6] [--secs 10] [--fly-wait 20] [--throttle 1] [--query "?quality=low"] [--json out.json]
-//       [--cold-only] [--profile] [--trace out.json] [--shots dir] [--size 1280x720]
+//       [--cold-only] [--profile] [--trace out.json [--trace-kind warm]] [--shots dir] [--size 1280x720]
 import { createRequire } from 'node:module';
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync, createWriteStream } from 'node:fs';
 import { tmpdir, cpus } from 'node:os';
@@ -64,6 +64,8 @@ const [W, H] = String(arg('size', '1280x720')).split('x').map(Number);
 const COLD_ONLY = flag('cold-only');
 const PROFILE = flag('profile');
 const TRACE = arg('trace', '');
+/** --trace-kind cold|warm: which load of the first run the trace records (cold). */
+const TRACE_KIND = arg('trace-kind', 'cold');
 const SHOTS = arg('shots', '');
 const JSON_OUT = arg('json', '');
 const CHROME = process.env.CHROME || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
@@ -171,6 +173,8 @@ function summarise(P, secs) {
     over250: d.filter((x) => x > 250).length,
     buildEnd: at('build:end'),
     flyOn: at('fly:is-on'),
+    // From the navigation: the menu state (Home in, under the splash until the hand-over) and the hand-over.
+    stateMenuAbs: Math.round(P.marks.find((m) => m[1] === 'state:menu')?.[0] ?? NaN),
     long: fr.filter((f) => f[1] > 50).map(([t, dd]) => [Math.round(t - from), Math.round(dd)]),
     marks: P.marks.filter((m) => m[0] >= from - 3000).map(([t, n]) => `${n}@${Math.round(t - from)}`),
     loaf: P.loaf.filter((l) => l.t + l.d >= from && l.t < to).map((l) => ({ ...l, t: Math.round(l.t - from), d: Math.round(l.d), block: Math.round(l.block), render: Math.round(l.render), style: Math.round(l.style) })),
@@ -318,7 +322,7 @@ for (let run = 0; run < RUNS && !stopped; run++) {
           stopped = true;
           break;
         }
-        const tracing = TRACE && run === 0 && kind === 'cold';
+        const tracing = TRACE && run === 0 && kind === TRACE_KIND;
         let traceChunks = null;
         if (tracing) {
           traceChunks = [];
@@ -450,9 +454,10 @@ for (const [, tag] of BUILDS) {
     const rs = all.filter((r) => r.invalid.length === 0);
     if (!all.length) continue;
     const col = (k) => rs.map((r) => r[k]);
+    const abs = (k) => rs.map((r) => (r[k] === null ? null : r.menuAt + r[k]));
     const sum = (k) => col(k).reduce((a, b) => a + (b ?? 0), 0);
     console.log(
-      `${tag} ${kind} x${THROTTLE}: ${rs.length} valid of ${all.length}; max frame ${rs.length ? Math.max(...col('max')) : '-'} (median ${med(col('max'))}); >50 total ${sum('over50')} (${col('over50').join('/')}); >100 ${sum('over100')}; >120 ${sum('over120')} (${col('over120').join('/')}); >250 ${sum('over250')}; Home at ${col('menuAt').join('/')} ms (median ${med(col('menuAt'))}); build end ${col('buildEnd').join('/')} (median ${med(col('buildEnd'))}); flyover ${col('flyOn').join('/')} ms after Home (median ${med(col('flyOn'))})`,
+      `${tag} ${kind} x${THROTTLE}: ${rs.length} valid of ${all.length}; max frame ${rs.length ? Math.max(...col('max')) : '-'} (median ${med(col('max'))}); >50 total ${sum('over50')} (${col('over50').join('/')}); >100 ${sum('over100')}; >120 ${sum('over120')} (${col('over120').join('/')}); >250 ${sum('over250')}; from the navigation: menu state ${col('stateMenuAbs').join('/')} (median ${med(col('stateMenuAbs'))}), Home shown ${col('menuAt').join('/')} (median ${med(col('menuAt'))}), build end ${abs('buildEnd').join('/')} (median ${med(abs('buildEnd'))}), flyover ${abs('flyOn').join('/')} (median ${med(abs('flyOn'))}) ms; flyover ${col('flyOn').join('/')} ms after Home shown`,
     );
   }
 }

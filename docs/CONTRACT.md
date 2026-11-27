@@ -5718,7 +5718,15 @@ progress (`'Generating materials'`, `'Building geometry'`, `'Baking light'`, `'P
    `Decal` typedef (`v` = +Y on walls, −Z on floors / ceilings; `u = cross(v, normal)`; `rot`
    counter-clockwise seen from the normal side; lettering reads left to right along `u`), offset
    `DECAL_OFFSET.STATIC` (5 mm) along the normal, `polygonOffset(-1, -1)`, `depthWrite: false`,
-   `renderOrder = RENDER_ORDER.STATIC_DECAL`.
+   `renderOrder = RENDER_ORDER.STATIC_DECAL`. The decals, prop markings and lettering share one atlas
+   (`world/decalAtlas.js`): its cells are packed on the page, and **painted off the main thread** where
+   the browser has `Worker` and `OffscreenCanvas` (`world/decalWorker.js`: it says `{started}` at once,
+   loads Barlow Condensed 700 into its own font set, paints every cell with the page's own code,
+   `world/decalPaint.js`, and sends the pixels back transferred) while the build yields; its canvas work
+   was 90-230 ms per cell slice in Home's backdrop build (home-smooth). A worker that has not started
+   within `PAINT_OFF_START_MS` (4 s) or has not sent the atlas `PAINT_OFF_MS` (20 s) after, or that fails,
+   is let go and the page paints the atlas itself, a cell a slice, as before; a build gone meanwhile
+   stops it and gets no atlas.
 5. **Light fixtures** for `mapDef.lights` per `fixture` (emissive; the light itself is the
    engine's). A `tube` runs along world X, or along Z when `|dir.z| > |dir.x|`.
 6. **Backdrop** per `lighting.backdrop` (`harbour`, `desert`, `range`): geometry beyond the walls
