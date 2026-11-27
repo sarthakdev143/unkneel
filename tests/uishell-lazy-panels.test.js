@@ -107,6 +107,18 @@ test('Profile, asked for on Home, opens once its chunk is in', opts, async () =>
   });
 });
 
+test('Challenges is a lazy panel too (firstrun-2): asked for on Home, it opens once its chunk is in', opts, async () => {
+  assert.equal(typeof mod.LAZY_PANELS.challenges, 'function', 'a chunk of its own');
+  await withShell(async ({ shell, shellLayer, errors }) => {
+    shell.openPanel('challenges');
+    await shell.panelReady('challenges');
+    await settle();
+    assert.equal(shell.getPanel(), 'challenges');
+    assert.ok(shellLayer.querySelector('.sh-modal--challenges'), 'the Challenges panel is built and mounted');
+    assert.deepEqual(errors, []);
+  });
+});
+
 test('a lazy panel asked for before its chunk is in: nothing is up until it comes, then it opens', opts, async () => {
   const held = heldLoader();
   await withLoader(held.loader, () =>

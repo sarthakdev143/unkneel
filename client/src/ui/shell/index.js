@@ -32,8 +32,9 @@ import { createJoinPanel } from './panelJoin.js';
 // its order.
 import './profile.css';
 import './progress.css';
+// Challenges is a chunk of its own too (firstrun-2), its sheet here (the Private room shares it).
+import './challenges.css';
 import { createSigninPanel } from './panelSignin.js';
-import { createChallengesPanel } from './panelChallenges.js';
 import { createRoomPanel } from './panelRoom.js';
 import { claimCallsign } from './callsign.js';
 
@@ -51,7 +52,6 @@ const PANEL_FACTORIES = {
   pause: createPausePanel,
   join: createJoinPanel,
   signin: createSigninPanel,
-  challenges: createChallengesPanel,
   room: createRoomPanel,
 };
 /**
@@ -61,6 +61,7 @@ const PANEL_FACTORIES = {
  */
 export const LAZY_PANELS = {
   profile: () => import('./panelProfile.js').then((m) => m.createProfilePanel),
+  challenges: () => import('./panelChallenges.js').then((m) => m.createChallengesPanel),
 };
 /** What a lazy panel that would not load says; the next press asks for it again. */
 export const PANEL_LOAD_FAILED = "Couldn't open that page. Try again.";
