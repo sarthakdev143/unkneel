@@ -46,6 +46,8 @@ const _m = new THREE.Vector3();
  * and gun about 0.7 m from the lens (a 0.7 m line left a finisher's chest filling half the frame).
  */
 export const NEAR_LENS = 1;
+/** Nothing starts further off across the ground than a body's length (under 2 m, feet to head) plus NEAR_LENS. */
+const NEAR_REACH = (2 + NEAR_LENS) ** 2;
 
 /** Is the line from the soldier's feet to its head within NEAR_LENS of the camera at `c`? */
 function nearLens(s, c) {
@@ -53,8 +55,7 @@ function nearLens(s, c) {
   const ax = o.x - c.x;
   const ay = o.y + 0.1 - c.y;
   const az = o.z - c.z;
-  // A body is under 2 m long: nothing near the lens starts further off.
-  if (ax * ax + az * az > 7) return false;
+  if (ax * ax + az * az > NEAR_REACH) return false;
   const head = s.anchors.head;
   head.updateWorldMatrix(true, false);
   _m.setFromMatrixPosition(head.matrixWorld);
@@ -342,9 +343,18 @@ export function createCharacters() {
       corpses.update(dt);
       const cam = ctx.engine?.camera?.position;
       const cull = !!cam && ctx.game?.getCameraMode?.() === 'death';
-      // Corpses are shown here every frame; a living soldier hidden here keeps its place on screen (its tag, its events).
-      for (const c of corpses.list) c.soldier.object.visible = !cull || !nearLens(c.soldier, cam);
-      if (cull) for (const e of players.list) if (e.shown && e.soldier && nearLens(e.soldier, cam)) e.soldier.object.visible = false;
+      // Corpses are shown here every frame; a living soldier hidden here keeps its place in the game (its
+      // anchors, its events), its name tag goes with it.
+      const dead = corpses.list;
+      for (let i = 0; i < dead.length; i++) dead[i].soldier.object.visible = !cull || !nearLens(dead[i].soldier, cam);
+      const live = players.list;
+      for (let i = 0; cull && i < live.length; i++) {
+        const e = live[i];
+        if (e.shown && e.soldier && nearLens(e.soldier, cam)) {
+          e.soldier.object.visible = false;
+          e.tag.hide();
+        }
+      }
       grenades.update(dt);
       const you = ctx.game?.getLocalId?.() || 0;
       dogtags?.update(dt, ctx.game?.getTeamOf?.(you) || 0);

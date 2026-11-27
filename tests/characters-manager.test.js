@@ -269,21 +269,27 @@ test('death: the soldier becomes a corpse that lingers, fades and is released', 
 
 test('the lens never sits inside a body (firstrun-2): in the death camera a soldier within NEAR_LENS of the camera is not drawn, living or a corpse, the local one too; drawn again once clear', async () => {
   assert.equal(NEAR_LENS, 1, 'its line within 1 m: its body, shoulders and gun within about 0.7 m');
-  const views = [remote(2, { x: 0, z: 0 }), remote(3, { x: 10, z: 0 })];
+  // The walker is a teammate, so its name tag shows near (Node draws no canvas: its tag gets a texture).
+  const views = [remote(3, { x: 0, z: 0 }), remote(2, { x: 10, z: 0 })];
   const t = await setup(views);
   const cam = t.ctx.engine.camera.position;
   t.state.cameraMode = 'death';
-  t.frame(5);
+  t.frame(1);
+  for (const o of t.scene.children) if (o.isSprite) o.material.map = new THREE.Texture();
+  t.frame(30);
   const walker = soldierAt(t.scene, 0, 0);
   const far = soldierAt(t.scene, 10, 0);
   assert.ok(walker.visible && far.visible);
+  const tag = t.scene.children.find((o) => o.isSprite && o.visible && Math.hypot(o.position.x, o.position.z) < 0.5);
+  assert.ok(tag, "the walker's name tag shows while it is clear of the lens");
   // A finisher walks through the death camera: the lens inside its chest, then beside its shoulder.
   for (const [x, y, z] of [[0, 1.2, 0.1], [0.4, 1.4, 0.3], [0, 0.4, 0.5], [0.6, 1.5, 0.7]]) {
     cam.set(x, y, z);
     t.frame(1);
     assert.equal(walker.visible, false, `hidden with the lens at ${x}, ${y}, ${z}: body, gun, shadow and its enemy glow alike`);
     assert.equal(far.visible, true, 'the rest are drawn');
-    assert.ok(t.characters.getHeadWorld(2, { x: 0, y: 0, z: 0 }), 'still on screen as far as the game is concerned: its tag anchor, its events');
+    assert.equal(tag.visible, false, 'its name tag goes with it (firstrun-2 review)');
+    assert.ok(t.characters.getHeadWorld(3, { x: 0, y: 0, z: 0 }), 'still on screen as far as the game is concerned: its anchors, its events');
   }
   cam.set(0, 1.4, 1.3);
   t.frame(1);
@@ -313,6 +319,20 @@ test('the lens never sits inside a body (firstrun-2): in the death camera a sold
   cam.set(chest.x, chest.y + 0.3, chest.z);
   t.frame(1);
   assert.equal(body.visible, false, 'a lying body under the lens');
+  // A lens 0.92 m past its head along the body (firstrun-2 review): far from the feet, near the head. A tall
+  // body (scaled up here: this rig's lies 1.4 m from feet to head anchor) puts it past a 2.65 m first check.
+  body.scale.setScalar(1.35);
+  body.updateMatrixWorld(true);
+  const head = new THREE.Vector3();
+  body.getObjectByName('head').getWorldPosition(head);
+  const len = Math.hypot(head.x - body.position.x, head.z - body.position.z);
+  const ux = (head.x - body.position.x) / len;
+  const uz = (head.z - body.position.z) / len;
+  cam.set(head.x + ux * 0.92, head.y + 0.1, head.z + uz * 0.92);
+  t.frame(1);
+  assert.ok(len + 0.92 > 2.7, `the lens is ${(len + 0.92).toFixed(2)} m from the feet across the ground`);
+  assert.equal(body.visible, false, 'a lens just past the head of a lying body');
+  body.scale.setScalar(1);
   t.state.cameraMode = 'first';
   t.frame(1);
   assert.equal(body.visible, true, 'and every body is drawn again in first person');

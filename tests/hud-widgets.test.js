@@ -1939,6 +1939,33 @@ test('low ammo and no ammo sit on the ammo block, above the counter', opts, () =
   h.ok();
 });
 
+test('one message at a time (firstrun-2 review): the corner\'s LOW / NO AMMO cap and the line under the crosshair (SPAWN PROTECTION, RELOAD...) never show together, in any state', opts, () => {
+  const h = harness();
+  const s = h.game.state;
+  const mag = WEAPONS[s.weapons[0]].magSize;
+  const warn = h.el('hud-weapon__warn');
+  const inWarn = (n) => {
+    for (let p = n.parentElement; p; p = p.parentElement) if (p === warn) return true;
+    return false;
+  };
+  const showing = () => h.root.querySelectorAll('.hud-hint').filter((n) => n.classList.contains('is-active') && (!inWarn(n) || warn.classList.contains('is-on'))).map((n) => n.className.match(/hud-hint--(\w+)/)[1]);
+  let states = 0;
+  for (const spawnProt of [0, 0.5]) for (const ammo of [0, 3, mag]) for (const reserve of [0, 90]) for (const switchTimer of [0, 0.2]) for (const nextSlot of [-1, 1]) for (const reload of [0, 1, 2]) {
+    Object.assign(s, { spawnProt, switchTimer, nextSlot, slot: 0, reloadPhase: reload ? RELOAD.MAG : RELOAD.NONE, reloadEmpty: reload === 2, reloadTimer: 0.3 });
+    s.ammo[0] = ammo;
+    s.reserve[0] = reserve;
+    h.frames(1);
+    const on = showing();
+    assert.ok(on.length <= 1, `${JSON.stringify({ spawnProt, ammo, reserve, switchTimer, nextSlot, reload })}: ${on.join(' + ')}`);
+    if (on.length === 1 && (on[0] === 'empty' || on[0] === 'low')) assert.equal(s.spawnProt > 0 && on[0] === 'low', false, 'LOW AMMO never over the protection');
+    states++;
+  }
+  assert.equal(states, 144);
+  Object.assign(s, { spawnProt: 0, switchTimer: 0, nextSlot: -1, reloadPhase: RELOAD.NONE });
+  s.ammo[0] = mag;
+  h.ok();
+});
+
 test('the weapon corner reads over any world (firstrun-2, polish 7): its lines stand on chips of shade, every label at least 4.5:1 over white', () => {
   // coldeyes-4 crop-045, 051, 056: "KR-7 AUTO", "1 [G] 2 [F]" and the weapon list faded into Sandhaven's sand.
   const sheet = hudCss('hudVitals.css');
