@@ -267,6 +267,37 @@ test('soldier.bin: a header this build cannot use is refused at parse, never at 
 const realBin = () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
 const okResponse = () => ({ ok: true, status: 200, arrayBuffer: async () => realBin() });
 
+test('one download of the soldier (firstrun-2): the fetch and the textures ask in the credentials mode index.html preloads them with', async () => {
+  // index.html preloads soldier.bin (as=fetch) and its six maps (as=image) with crossorigin=anonymous: CORS,
+  // credentials "same-origin". A fetch in another mode (credentials: 'omit') misses the preload and
+  // downloads the 225 KB again (coldeyes-4); fetch()'s default is the preload's mode.
+  const html = readFileSync(new URL('../client/index.html', import.meta.url), 'utf8');
+  const script = html.slice(html.indexOf('soldier.bin'), html.indexOf('</script>', html.indexOf('soldier.bin')));
+  assert.match(script, /link\.crossOrigin = 'anonymous'/, 'the preloads are CORS anonymous');
+  assert.match(script, /link\.as = i === 0 \? 'fetch' : 'image'/);
+  const calls = [];
+  const ok = await loadScanSoldier({
+    fetchImpl: async (url, init) => {
+      calls.push({ url, init: init || {} });
+      return okResponse();
+    },
+    loadTexture: async () => new THREE.Texture(),
+    timeoutMs: 5000,
+  });
+  try {
+    assert.equal(ok, true);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, 'models/soldier/soldier.bin', 'the preload\'s own page-relative href');
+    const { credentials = 'same-origin', mode = 'cors' } = calls[0].init;
+    assert.equal(credentials, 'same-origin', 'the preload\'s credentials mode');
+    assert.equal(mode, 'cors');
+  } finally {
+    clearScanSoldier();
+  }
+  // The maps go through THREE.TextureLoader, whose images are crossOrigin "anonymous": as their preloads.
+  assert.equal(new THREE.TextureLoader().crossOrigin, 'anonymous');
+});
+
 test('a stalled soldier download gives up and boots with the procedural soldier', async () => {
   const t0 = Date.now();
   const ok = await loadScanSoldier({ fetchImpl: () => new Promise(() => {}), timeoutMs: 40 });

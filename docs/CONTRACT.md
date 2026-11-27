@@ -5989,7 +5989,7 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
     inverse bind matrix carries its part onto our joint (snap, direction, stretch along the bone).
     `characters.init` loads it (`soldier.bin` + JPEG maps) before the shader warm-up; any failure,
     a load past 12 s (the boot waits on it; a late scan is dropped, never swapped in), Node, or
-    `?classicsoldier=1` keeps the procedural soldier for the session. `index.html` preloads `soldier.bin` (`as=fetch`, CORS anonymous, `credentials: 'omit'` on the fetch so the two requests match) and the six JPEG maps (`as=image`, CORS anonymous, the same mode `TextureLoader` uses) from page-relative `models/soldier/` (the loader's base, so a subfolder host requests each file once) unless `?classicsoldier=1`. `parseScanAsset` refuses a
+    `?classicsoldier=1` keeps the procedural soldier for the session. `index.html` preloads `soldier.bin` (`as=fetch`, CORS anonymous, which is credentials `same-origin`: the loader's fetch keeps fetch()'s own mode so the two requests match and the file is downloaded once; firstrun-2: a `credentials: 'omit'` fetch missed the preload and fetched the 225 KB again) and the six JPEG maps (`as=image`, CORS anonymous, the same mode `TextureLoader` uses) from page-relative `models/soldier/` (the loader's base, so a subfolder host requests each file once) unless `?classicsoldier=1`. `parseScanAsset` refuses a
     file this build cannot use (format word and header version 1, 24 bones, two LODs, every array
     the length its counts imply, every index and bone in range, three texture names per LOD), so a
     stale cached `soldier.bin` falls back at boot instead of throwing in the frame loop. Its maps (both LODs) take the quality

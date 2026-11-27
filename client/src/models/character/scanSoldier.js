@@ -173,8 +173,9 @@ export async function loadScanSoldier(opts = {}) {
   /** @type {THREE.Texture[]} */
   const loaded = [];
   const load = (async () => {
-    // credentials omitted so this matches the index.html preload (as=fetch, CORS anonymous).
-    const res = await fetchImpl(`${base}soldier.bin`, abort ? { signal: abort.signal, credentials: 'omit' } : { credentials: 'omit' });
+    // fetch()'s own mode (CORS, credentials "same-origin") is the index.html preload's (as=fetch,
+    // crossorigin=anonymous), so the browser uses the preload; another mode would download it again.
+    const res = await fetchImpl(`${base}soldier.bin`, abort ? { signal: abort.signal } : undefined);
     if (!res.ok) return false;
     const asset = parseScanAsset(await res.arrayBuffer());
     const loader = opts.loadTexture || ((url) => new THREE.TextureLoader().loadAsync(url));

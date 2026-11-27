@@ -6,8 +6,9 @@
     <script>
       /* The scan soldier (~1.4 MB) otherwise starts only once characters.init runs.
          ?classicsoldier=1 keeps the procedural soldier and must not fetch these.
-         as=fetch / as=image with CORS anonymous matches loadScanSoldier (credentials
-         omitted) and TextureLoader, so the browser does not download them again.
+         as=fetch / as=image with CORS anonymous (credentials "same-origin") matches
+         loadScanSoldier's fetch (fetch()'s default mode) and TextureLoader's images
+         (crossOrigin "anonymous"), so the browser does not download them again.
          The href is page-relative, the same string the loader fetches (models/soldier/...).
          A leading slash would miss, or fetch twice, when the build is served from a subfolder. */
       (function () {
