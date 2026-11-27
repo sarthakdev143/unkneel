@@ -110,6 +110,18 @@ const PROBE = () => {
   setInterval(() => {
     try {
       const app = window.__bl?.ctx?.app;
+      // The programs the renderer has when the world is announced (WORLD_LOADED): any made after it were
+      // compiled in a frame (the backdrop's warm frames should make none).
+      const events = window.__bl?.ctx?.events;
+      if (events && !P.watching) {
+        P.watching = true;
+        const names = () => (window.__bl.ctx.engine?.renderer?.info?.programs || []).map((p) => p.name || p.cacheKey.slice(0, 30));
+        events.on('world:loaded', () => {
+          P.programsAtWorld = names();
+          mark('world:loaded');
+        });
+        P.programsNow = names;
+      }
       const s = app?.getState?.();
       if (s && s !== P.state) mark(`state:${(P.state = s)}`);
       const w = !!app?.isBuildingWorld?.();
@@ -362,6 +374,19 @@ for (let run = 0; run < RUNS && !stopped; run++) {
             return String(e);
           }
         });
+        s.programs = await page.evaluate(() => {
+          const at = window.__hf.programsAtWorld;
+          if (!at) return null;
+          const now = window.__hf.programsNow();
+          const before = new Map();
+          for (const n of at) before.set(n, (before.get(n) || 0) + 1);
+          const added = [];
+          for (const n of now) {
+            if (before.get(n)) before.set(n, before.get(n) - 1);
+            else added.push(n);
+          }
+          return { atWorld: at.length, now: now.length, added };
+        });
         s.audio = await page.evaluate(() => {
           try {
             const a = window.__bl.exec('audio.stats');
@@ -421,6 +446,7 @@ for (let run = 0; run < RUNS && !stopped; run++) {
         console.log(`  long frames (ms after the handover+length): ${s.long.map(([t, d]) => `${t}+${d}`).join(', ')}`);
         console.log(`  marks: ${s.marks.join(', ')}`);
         console.log(`  world asset files: ${s.files.join('; ')}; fx sheets ${s.sheets}; audio ${JSON.stringify(s.audio)}`);
+        if (s.programs) console.log(`  programs: ${s.programs.atWorld} at WORLD_LOADED, ${s.programs.now} now; made after it: ${s.programs.added.length} ${s.programs.added.slice(0, 12).join(', ')}`);
         if (s.world && typeof s.world === 'object') {
           console.log(`  world ${s.world.map} (asset ${s.world.asset}): build ${s.world.buildMs} ms, longest slice ${s.world.longestSliceMs} (${s.world.longestSliceIn}); ${s.world.phases?.map(([n, ms]) => `${n} ${ms}`).join(' | ')}`);
           console.log(`  overruns: ${(s.world.overruns || []).map((o) => `${o.stage} ${o.ms}`).join(', ')}; decal atlas painted ${JSON.stringify(s.world.decalPaint)}`);
