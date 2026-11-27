@@ -133,8 +133,8 @@ export function cycleFoot(L, f, S) {
   // The back style (backAll): the mark further along, a shorter toe-off, the toes first.
   const back = L.backAll;
   const lead = (STANCE_LEN + (STANCE_LEN_CROUCH - STANCE_LEN) * crouch) * (0.42 + 0.08 * back);
-  const tx = hx + L.tx * lead;
-  const tz = hz + L.tz * lead;
+  const rawX = hx + L.tx * lead;
+  const rawZ = hz + L.tz * lead;
   // The foot points with the hips, turned toward a forward or backward diagonal (the sine of twice the
   // travel's angle to them: none straight ahead, straight back or square to the side).
   // (The old gait: 0.8 of its direction.)
@@ -146,8 +146,8 @@ export function cycleFoot(L, f, S) {
   const strike = ((0.26 - 0.2 * sprint) * (1 - 0.6 * crouch) * (1 - back) - 0.2 * back) * (1 - 0.7 * flat);
   // For the reach guard (Locomotion.guardReach): this target, and the gait before gait-2's for the same way of
   // going (its lanes and feet on its own direction, its back switch, no roll taken off a sideways step).
-  f.tgtX = tx;
-  f.tgtZ = tz;
+  f.tgtX = rawX;
+  f.tgtZ = rawZ;
   f.yawT = yawTarget;
   f.strikeT = strike;
   f.offT = off;
@@ -162,6 +162,12 @@ export function cycleFoot(L, f, S) {
     f.moff = (0.5 + 0.2 * runAmt + 0.12 * sprint) * (1 - 0.65 * backM) * (1 - 0.4 * crouch);
     f.mstrike = (0.26 - 0.2 * sprint) * (1 - 0.6 * crouch) * (1 - backM) - 0.2 * backM;
   }
+  // The landing the swing heads for: the target, shifted by the reach guard (with the step round's offset as it
+  // stands: swinging, and on the touchdown frame, where the foot comes down with that offset; a planted foot
+  // keeps the shift it landed with).
+  if (u >= d || !f.planted) L.guardReach(f);
+  const tx = rawX + f.gx;
+  const tz = rawZ + f.gz;
 
   if (u < d) {
     const sigma = u / d;
@@ -173,18 +179,20 @@ export function cycleFoot(L, f, S) {
       f.planted = true;
       f.timed = false;
       // Touchdown happened `u` of a cycle ago: put the foot where that contact is now.
+      // (`tx` carries the guard's shift for the offset of last frame; the step round's latest offset is added
+      // below, and the guard's shift is taken again for it.)
       const since = u * 2 * stride;
       const px = tx - L.tx * since;
       const pz = tz - L.tz * since;
-      // (A foot that stepped round the other comes down with that offset, and with the reach guard's: avx, gx.)
-      const ex = px + f.avx + f.gx - f.pos.x;
-      const ez = pz + f.avz + f.gz - f.pos.z;
+      // (A foot that stepped round the other comes down with that offset: avx, avz.)
+      const ex = px + f.avx - f.pos.x;
+      const ez = pz + f.avz - f.pos.z;
       // (A swing that ended normally is one frame of travel short of this spot.)
       const reach = 0.04 + S.speed * L.dt * 1.6;
       const near = ex * ex + ez * ez <= reach * reach;
       if (near) {
-        f.pos.x = px + f.avx + f.gx;
-        f.pos.z = pz + f.avz + f.gz;
+        f.pos.x = px + f.avx;
+        f.pos.z = pz + f.avz;
         f.yaw = yawTarget;
       }
       if (near && f.k > 0.99) {
@@ -218,18 +226,23 @@ export function cycleFoot(L, f, S) {
   if (f.planted) {
     f.planted = false;
     f.timed = false;
-    // gait-2: it left the ground (u - d) of a cycle ago, where it was then: not where this frame's travel has
-    // since carried it (a whole frame further back at 30 fps, the leg at full stretch for the lift-off frame).
-    // (As much as the gait is gait-2's: the one before it, stepW 0, as it was.)
-    const over = (u - d) * 2 * stride * L.stepW;
+    // gait-2: of the cycle past its lift-off (u - d), what this frame's travel explains is time it has been in
+    // the air: it left the ground where it was then (not where the frame's travel has since carried it, a whole
+    // frame further back at 30 fps and the leg at full stretch) and its swing is that far along, so it draws the
+    // same swing at any frame time. (As much as the step is the side-step, sideW: straight ahead or back, and
+    // the gait before gait-2, as it was.)
+    const past = u - d;
+    const flown = (past < L.dphase ? past : L.dphase) * L.sideW;
+    const over = flown * 2 * stride;
     f.pos.x += L.tx * over;
     f.pos.z += L.tz * over;
     rebase(f);
     f.fromYaw = f.yaw;
-    // The swing starts here even when the stride changed and the cycle is already past lift-off.
-    const late = (u - d) / (1 - d);
+    // The rest: the swing starts here, shorter, when the stride changed and the cycle is already past lift-off.
+    const late = (past - flown) / (1 - d);
     f.s0 = late > 0.9 ? 0.9 : late;
-    f.k = 0;
+    const into = flown / (1 - d) / (1 - f.s0);
+    f.k = into < 0.9 ? into : 0.9;
     f.short = false;
     // Its side-step shape is the one it lifts off with, to the end: a reversal never flips a foot in mid-air.
     f.role = roleOf(L, f);

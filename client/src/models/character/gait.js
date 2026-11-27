@@ -28,16 +28,28 @@ export const SIDE_MARGIN = 0.06;
 /** The sideways share of the travel (hips' frame) from which a swing is all side-step; it eases in below. */
 export const SIDE_RAMP = 0.3;
 /**
- * The side-step only where it keeps the legs under the body: it stands down when the spread its window would
- * need (the lanes' opening, before SIDE_MARGIN) passes SIDE_NEED_OFF, and comes back below SIDE_NEED_ON (a slow
- * sideways gait: aiming a slow gun, aiming backing off diagonally, crouched; leaning and aiming). There the
- * gait is the one before gait-2 (its lanes, foot yaw and back switch: the legs cross as they did). Without a
- * flight an uncrossed side-step needs the lead foot to land two footfalls' travel across: the stance widened
- * up to 66 cm and the pelvis dropped 14 cm, the head below its hitbox. Half of each is neither gait (worse
- * than both): the switch is eased in time (SPREAD_RATE), never held half way.
+ * The side-step stands down where the spread its window would need (the lanes' opening, before SIDE_MARGIN)
+ * passes SIDE_NEED_OFF, and comes back below SIDE_NEED_ON (a slow sideways gait: aiming a slow gun, aiming
+ * backing off diagonally, crouched sideways; leaning and aiming): there the gait is the one before gait-2 (its
+ * lanes, foot yaw and back switch: the legs cross as they did), whose slow back-diagonals the side-step could
+ * only take with fast sideways swings. Only once the need has stayed past the band for SIDE_SWITCH_HOLD (an
+ * ADS, a reload's drop of it or a crouch shorter than that changes nothing), and then over SIDE_SWITCH_TIME,
+ * linearly: lanes, hips, feet and the step round all read that one weight (stepW). The reach guard
+ * (Locomotion.guardReach) holds at every weight.
  */
 export const SIDE_NEED_ON = 0.15;
 export const SIDE_NEED_OFF = 0.17;
+export const SIDE_SWITCH_HOLD = 1;
+export const SIDE_SWITCH_TIME = 0.4;
+/** For this long after setting off from standing (or a reset), the side-step follows the band without the hold. */
+export const SIDE_START_TIME = 0.6;
+/**
+ * From SIDE_SHAPE_NEED0 to SIDE_SHAPE_NEED1 of need the side-step's swing window widens to the whole swing: a
+ * side-step that has not yet stood down (SIDE_SWITCH_HOLD) moves its feet across over the whole swing, not in
+ * a snap of its first part (crouched backing off diagonally the thigh turned 38 degrees a 30 fps frame).
+ */
+export const SIDE_SHAPE_NEED0 = 0.17;
+export const SIDE_SHAPE_NEED1 = 0.35;
 /** How long a speed below the stance's must last before the side-step reads it (s): longer than a reversal's. */
 export const SIDE_SLOW_HOLD = 0.25;
 /** Rate (1/s) at which the lanes open and close for it, the side-step weighs in, and the feet take the back style. */
@@ -45,8 +57,11 @@ export const SPREAD_RATE = 8;
 export const BACK_RATE = 8;
 /** A swinging foot's ankle never comes nearer the other's than this, across the hips (Locomotion.keepApart). */
 export const FOOT_GAP = 0.04;
-/** The fastest a swinging foot takes up its step round the other foot (m/s). */
-export const STEP_ROUND_RATE = 8;
+/**
+ * The fastest a swinging foot takes up its step round the other foot (m/s): slower than a stride moves a foot,
+ * so the step round never makes a leg joint the fastest-moving thing in a frame (at 8 m/s it was: 12 m/s).
+ */
+export const STEP_ROUND_RATE = 2;
 /** Idle marks (ball of the foot, model space) and foot yaw: bladed stance, left foot leading. */
 export const HOME = Object.freeze([
   Object.freeze({ x: -0.135, z: -0.21, yaw: 0.12 }),

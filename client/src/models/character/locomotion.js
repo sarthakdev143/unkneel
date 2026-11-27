@@ -29,6 +29,11 @@ import {
   SIDE_RAMP,
   SIDE_NEED_ON,
   SIDE_NEED_OFF,
+  SIDE_SWITCH_HOLD,
+  SIDE_SWITCH_TIME,
+  SIDE_START_TIME,
+  SIDE_SHAPE_NEED0,
+  SIDE_SHAPE_NEED1,
   SIDE_SLOW_HOLD,
   SPREAD_RATE,
   BACK_RATE,
@@ -126,9 +131,21 @@ export class Locomotion {
     this.spread = 0;
     /** The spread the side-step would need this way at the stance's speed (or the speed now, held up; metres): what sideOn reads. */
     this.need = 0;
-    /** How long the speed now has needed more spread than SIDE_NEED_OFF and the stance's speed (s); whether the side-step is on. */
+    /**
+     * How long the speed now has needed more spread than SIDE_NEED_OFF and the stance's speed (s); whether the
+     * side-step is wanted, and how long the need has stood past the band against that (s); `fresh`: decide at
+     * once on the next frame (after reset()).
+     */
     this.slowFor = 0;
     this.sideOn = true;
+    this.holdFor = 0;
+    this.fresh = true;
+    /**
+     * How long the gait has been off (s): standing still SIDE_SWITCH_HOLD, the side-step decides at once again;
+     * and how long since it set off from that (SIDE_START_TIME).
+     */
+    this.stillFor = 0;
+    this.startFor = 0;
     /**
      * 0..1, eased to sideOn: how much of the gait is gait-2's (the side-step, its hip map and lanes); 0 is the
      * gait before it, whose direction (gaitYawOld, with its forward/backward switch backOld), lanes (laneCos,
@@ -236,6 +253,10 @@ export class Locomotion {
     this.need = 0;
     this.slowFor = 0;
     this.sideOn = true;
+    this.holdFor = 0;
+    this.fresh = true;
+    this.stillFor = 0;
+    this.startFor = 0;
     this.stepW = 1;
     this.gaitYawOld = 0;
     this.backOld = false;
@@ -434,8 +455,34 @@ export class Locomotion {
     this.slowFor = this.gait && needR > SIDE_NEED_OFF && needR > needC ? this.slowFor + dt : 0;
     const needE = this.slowFor > SIDE_SLOW_HOLD ? needR : needC;
     this.need = needE;
-    if (this.sideOn ? needE > SIDE_NEED_OFF : needE < SIDE_NEED_ON) this.sideOn = !this.sideOn;
-    this.stepW = lerp(this.sideOn ? 1 : 0, this.stepW, decay(SPREAD_RATE, dt));
+    this.stillFor = this.gait ? 0 : this.stillFor + dt;
+    if (this.stillFor > SIDE_SWITCH_HOLD) this.fresh = true;
+    if (this.fresh) {
+      // Just reset, or standing still a while, up to the first frame of a gait: what this way of going wants,
+      // at once.
+      if (this.gait) {
+        this.fresh = false;
+        this.startFor = 0;
+      }
+      this.sideOn = needE < (SIDE_NEED_ON + SIDE_NEED_OFF) * 0.5;
+      this.stepW = this.sideOn ? 1 : 0;
+      this.holdFor = 0;
+    } else {
+      // Setting off, the stance taken with it (an ADS raised as the soldier moves off) is the way of going, not
+      // an edge: for SIDE_START_TIME the band is followed without the hold (the ramp still eases it).
+      this.startFor += dt;
+      const hold = this.startFor < SIDE_START_TIME ? 0 : SIDE_SWITCH_HOLD;
+      this.holdFor = (this.sideOn ? needE > SIDE_NEED_OFF : needE < SIDE_NEED_ON) ? this.holdFor + dt : 0;
+      if (this.holdFor > hold) {
+        this.sideOn = !this.sideOn;
+        this.holdFor = 0;
+      }
+      const most = dt / SIDE_SWITCH_TIME;
+      const to = this.sideOn ? 1 : 0;
+      const by = to - this.stepW;
+      this.stepW += by > most ? most : by < -most ? -most : by;
+    }
+    this.window = win + (1 - win) * smooth((needE - SIDE_SHAPE_NEED0) / (SIDE_SHAPE_NEED1 - SIDE_SHAPE_NEED0));
     this.sideW = smooth(side / SIDE_RAMP) * this.stepW;
     const spread = need > SIDE_MARGIN ? (need - SIDE_MARGIN) * this.sideW : 0;
     this.spread = lerp(spread, this.spread, decay(SPREAD_RATE, dt));
@@ -466,11 +513,7 @@ export class Locomotion {
       idleFoot(this, fl, fr, dt, S);
       idleFoot(this, fr, fl, dt, S);
     }
-    this.keepApart(fl, fr, dt, S);
-    if (this.gait) {
-      this.guardReach(fl);
-      this.guardReach(fr);
-    }
+    this.keepApart(fl, fr, S);
     this.settleFeet(fl, dt);
     this.settleFeet(fr, dt);
     this.shifted = false;
@@ -481,19 +524,15 @@ export class Locomotion {
    * gait-2 needs for the same way of going. Its planned stance (where it lands, with its step-round offset,
    * and where the stride carries it to by its lift-off: the stance length back along the travel), each end
    * as the ankle (above and behind the ball by the foot's yaw and its pitch at the strike and the toe-off),
-   * must be within main's farthest such distance from main's hip (its lanes and feet on its own direction,
-   * its hips' turn) of this foot's own hip (updateLegs drops the pelvis the moment a planted ankle is beyond
-   * LEG_REACH of its hip). Shifted as little as it takes (onto the lens both ends allow), eased in with the
-   * swing and landed with (gx, gz): it holds at any frame time, where the step round's offset at the
-   * touchdown frame is wherever its easing has got to (30 fps landed 15 cm out and dropped the pelvis 11 cm).
+   * must need no more leg than main's (its lanes and feet on its own direction, its hips' turn) from this
+   * foot's own hip (updateLegs drops the pelvis the moment a planted ankle is beyond LEG_REACH of its hip).
+   * Shifted as little as it takes (onto the lens both ends allow): footwork.js cycleFoot aims the swing at the
+   * shifted landing (gx, gz), its sideways move included. It holds at any frame time, where the step round's
+   * offset at the touchdown frame is wherever its easing has got to (30 fps landed 15 cm out and dropped the
+   * pelvis 11 cm).
    * @param {ReturnType<import('./gait.js').makeFoot>} f
    */
   guardReach(f) {
-    if (f.planted) {
-      f.gx = 0;
-      f.gz = 0;
-      return;
-    }
     const S = this.duty * 2 * this.stride;
     const tx = this.tx;
     const tz = this.tz;
@@ -544,8 +583,28 @@ export class Locomotion {
     const RB = rb2 > 1e-6 ? Math.sqrt(rb2) : 1e-3;
     const px = f.tgtX + f.avx;
     const pz = f.tgtZ + f.avz;
-    // Landing ankle A, lift-off ankle B (from the hip); the segment's centre c and half-vector v: A = c + v,
-    // B = c - v, so c must be within RA of -v and within RB of +v.
+    // The hip at the lift-off: the hips' turn for the weight the ramp will have got to by then (stepW moves at
+    // 1 / SIDE_SWITCH_TIME toward sideOn, and the other way once a pending flip comes, SIDE_SWITCH_HOLD after the
+    // need passed the band; a stance lasts duty of a cycle).
+    const cycle = this.gaitSpeed > 0.1 ? (2 * this.stride) / this.gaitSpeed : 1;
+    let left = this.duty * cycle;
+    let wEnd = this.stepW;
+    let rising = this.sideOn;
+    if (this.holdFor > 0) {
+      const toFlip = SIDE_SWITCH_HOLD - this.holdFor > 0 ? SIDE_SWITCH_HOLD - this.holdFor : 0;
+      const before = toFlip < left ? toFlip : left;
+      wEnd += ((rising ? 1 : -1) * before) / SIDE_SWITCH_TIME;
+      left -= before;
+      if (left > 0) rising = !rising;
+    }
+    wEnd += ((rising ? 1 : -1) * left) / SIDE_SWITCH_TIME;
+    wEnd = wEnd > 1 ? 1 : wEnd < 0 ? 0 : wEnd;
+    const gEnd = this.gaitYawOld + (this.gaitYaw - this.gaitYawOld) * wEnd;
+    const hyEnd = Math.max(-HIP_YAW_MAX, Math.min(HIP_YAW_MAX, gEnd * HIP_SHARE));
+    const dhx = Math.cos(hyEnd) * f.side * HIP_X - (hx - 0);
+    const dhz = -Math.sin(hyEnd) * f.side * HIP_X + this.hipZ - hz;
+    // Landing ankle A and lift-off ankle B, from the hip now; the segment's centre c and half-vector v: A = c + v,
+    // B = c - v, so c must be within RA of c1 = -v and within RB of c2 = v + (the lift-off hip - the hip now).
     const Ax = px + backA * sy - hx;
     const Az = pz + backA * cy - hz;
     const Bx = px - tx * S + backB * sy - hx;
@@ -554,65 +613,69 @@ export class Locomotion {
     const cz = (Az + Bz) * 0.5;
     const vx = (Ax - Bx) * 0.5;
     const vz = (Az - Bz) * 0.5;
+    // (The lift-off end against whichever hip, now or at the lift-off, it is further from: the hips turn
+    // through the stance.)
+    const bNow = (cx - vx) * (cx - vx) + (cz - vz) * (cz - vz);
+    const bEnd = (cx - vx - dhx) * (cx - vx - dhx) + (cz - vz - dhz) * (cz - vz - dhz);
+    const c1x = -vx;
+    const c1z = -vz;
+    const c2x = bEnd > bNow ? vx + dhx : vx;
+    const c2z = bEnd > bNow ? vz + dhz : vz;
     let gx = 0;
     let gz = 0;
-    const dA = (cx + vx) * (cx + vx) + (cz + vz) * (cz + vz);
-    const dB = (cx - vx) * (cx - vx) + (cz - vz) * (cz - vz);
+    const dA = (cx - c1x) * (cx - c1x) + (cz - c1z) * (cz - c1z);
+    const dB = (cx - c2x) * (cx - c2x) + (cz - c2z) * (cz - c2z);
     if (dA > RA * RA + 1e-9 || dB > RB * RB + 1e-9) {
+      // The nearest centre both ends allow: onto one circle if that keeps the other end in, else where the
+      // circles meet (the nearer point), else (no centre keeps both) the point between them over each alike.
       let nx = cx;
       let nz = cz;
       let found = false;
       if (dA > RA * RA) {
-        // Onto the circle where A is RA out, if B is then within RB.
-        const ux = cx + vx;
-        const uz = cz + vz;
-        const ul = Math.sqrt(dA);
-        const qx = (ux * RA) / ul - vx;
-        const qz = (uz * RA) / ul - vz;
-        if ((qx - vx) * (qx - vx) + (qz - vz) * (qz - vz) <= RB * RB + 1e-9) {
+        const l = Math.sqrt(dA);
+        const qx = c1x + ((cx - c1x) * RA) / l;
+        const qz = c1z + ((cz - c1z) * RA) / l;
+        if ((qx - c2x) * (qx - c2x) + (qz - c2z) * (qz - c2z) <= RB * RB + 1e-9) {
           nx = qx;
           nz = qz;
           found = true;
         }
       }
       if (!found && dB > RB * RB) {
-        const ux = cx - vx;
-        const uz = cz - vz;
-        const ul = Math.sqrt(dB);
-        const qx = (ux * RB) / ul + vx;
-        const qz = (uz * RB) / ul + vz;
-        if ((qx + vx) * (qx + vx) + (qz + vz) * (qz + vz) <= RA * RA + 1e-9) {
+        const l = Math.sqrt(dB);
+        const qx = c2x + ((cx - c2x) * RB) / l;
+        const qz = c2z + ((cz - c2z) * RB) / l;
+        if ((qx - c1x) * (qx - c1x) + (qz - c1z) * (qz - c1z) <= RA * RA + 1e-9) {
           nx = qx;
           nz = qz;
           found = true;
         }
       }
       if (!found) {
-        // Where the two circles meet, the one nearer the centre; with no meeting, the point along the line between
-        // them over each by as much.
-        const vl = Math.sqrt(vx * vx + vz * vz);
-        const d = 2 * vl;
-        if (vl > 1e-9) {
-          const ux = vx / vl;
-          const uz = vz / vl;
-          if (d <= RA + RB && d >= Math.abs(RA - RB)) {
-            const a = (RA * RA - RB * RB + d * d) / (2 * d);
-            const h2 = RA * RA - a * a;
+        const ex = c2x - c1x;
+        const ez = c2z - c1z;
+        const d = Math.sqrt(ex * ex + ez * ez);
+        if (d > 1e-9) {
+          const ux = ex / d;
+          const uz = ez / d;
+          if (d <= RA + RB && d >= (RA > RB ? RA - RB : RB - RA)) {
+            const along = (RA * RA - RB * RB + d * d) / (2 * d);
+            const h2 = RA * RA - along * along;
             const h = h2 > 0 ? Math.sqrt(h2) : 0;
-            const bx = -vx + ux * a;
-            const bz = -vz + uz * a;
+            const bx = c1x + ux * along;
+            const bz = c1z + uz * along;
             const d1 = (cx - bx + uz * h) * (cx - bx + uz * h) + (cz - bz - ux * h) * (cz - bz - ux * h);
             const d2 = (cx - bx - uz * h) * (cx - bx - uz * h) + (cz - bz + ux * h) * (cz - bz + ux * h);
             nx = d1 <= d2 ? bx - uz * h : bx + uz * h;
             nz = d1 <= d2 ? bz + ux * h : bz - ux * h;
           } else {
             const t = (d + RA - RB) * 0.5;
-            nx = -vx + ux * t;
-            nz = -vz + uz * t;
+            nx = c1x + ux * t;
+            nz = c1z + uz * t;
           }
         } else {
-          nx = 0;
-          nz = 0;
+          nx = c1x;
+          nz = c1z;
         }
       }
       gx = nx - cx;
@@ -620,13 +683,6 @@ export class Locomotion {
     }
     f.gx = gx;
     f.gz = gz;
-    // Eased in with the swing (none at the lift-off, all of it at the touchdown).
-    const k = f.k;
-    const e = k * k * (3 - 2 * k);
-    f.pos.x += gx * e;
-    f.pos.z += gz * e;
-    f.ball.x = f.pos.x;
-    f.ball.z = f.pos.z;
   }
 
   /**
@@ -636,15 +692,11 @@ export class Locomotion {
    * eases in at STEP_ROUND_RATE at most, keeps its share between two swinging feet from frame to frame and
    * is landed with (avx, avz), so no foot jumps when one lifts or lands; a planted foot is never moved.
    */
-  keepApart(fl, fr, dt, S) {
-    // Two planted feet are not moved; downed, the feet step to their kneeling marks as they are.
+  keepApart(fl, fr, S) {
+    // Two planted feet are not moved, nor a downed soldier's (they step to their kneeling marks as they are).
     if ((fl.planted && fr.planted) || S.down > 0) {
-      this.stepRound(fl, 0, 1, 0, 1);
-      this.stepRound(fr, 0, 1, 0, 1);
-      if (S.down > 0) {
-        fl.avoid = fl.avx = fl.avz = 0;
-        fr.avoid = fr.avx = fr.avz = 0;
-      }
+      fl.avoid = fl.avx = fl.avz = 0;
+      fr.avoid = fr.avx = fr.avz = 0;
       return;
     }
     const runAmt = smooth(S.speed / MOVE.WALK_SPEED) * this.run;
@@ -655,9 +707,10 @@ export class Locomotion {
     const pr = fr.pitch + fr.holdP;
     const al = fl.pos.x * rx + fl.pos.z * rz + (ANKLE_UP * Math.sin(pl) + BALL_AHEAD * Math.cos(pl)) * Math.sin(fl.yaw - yaw);
     const ar = fr.pos.x * rx + fr.pos.z * rz + (ANKLE_UP * Math.sin(pr) + BALL_AHEAD * Math.cos(pr)) * Math.sin(fr.yaw - yaw);
-    // (Where the gait is the old one, stepW 0, the feet are left to cross as they did.)
-    const short = FOOT_GAP - (1 - this.stepW) * 2 - (ar - al);
-    const c = short > 0 ? short : 0;
+    // As much as the step is the side-step (sideW: its sideways share and stepW; straight ahead or back, and the
+    // gait before gait-2, none: the feet are left to cross as they did), standing still as much as stepW.
+    const short = FOOT_GAP - (ar - al);
+    const c = (short > 0 ? short : 0) * (this.gait ? this.sideW : this.stepW);
     let aL = 0;
     let aR = 0;
     if (!fl.planted && !fr.planted) {
@@ -667,27 +720,31 @@ export class Locomotion {
       aR = c * (1 - toL);
     } else if (!fl.planted) aL = -c;
     else if (!fr.planted) aR = c;
-    const most = STEP_ROUND_RATE * dt;
-    this.stepRound(fl, aL, rx, rz, most);
-    this.stepRound(fr, aR, rx, rz, most);
-  }
-
-  /** One foot's step round (keepApart): eased toward `a` by at most `most`, along (rx, rz); a planted foot has none. */
-  stepRound(f, a, rx, rz, most) {
-    if (f.planted) {
-      f.avoid = 0;
-      f.avx = 0;
-      f.avz = 0;
-      return;
+    // Each swinging foot eased toward its share at STEP_ROUND_RATE at most, along the hips' sideways axis.
+    // (Written out for both feet: a call taking these floats would box them every frame.)
+    const most = STEP_ROUND_RATE * this.dt;
+    if (fl.planted) fl.avoid = fl.avx = fl.avz = 0;
+    else {
+      const d = aL - fl.avoid;
+      fl.avoid += d > most ? most : d < -most ? -most : d;
+      fl.avx = rx * fl.avoid;
+      fl.avz = rz * fl.avoid;
+      fl.pos.x += fl.avx;
+      fl.pos.z += fl.avz;
+      fl.ball.x = fl.pos.x;
+      fl.ball.z = fl.pos.z;
     }
-    const d = a - f.avoid;
-    f.avoid += d > most ? most : d < -most ? -most : d;
-    f.avx = rx * f.avoid;
-    f.avz = rz * f.avoid;
-    f.pos.x += f.avx;
-    f.pos.z += f.avz;
-    f.ball.x = f.pos.x;
-    f.ball.z = f.pos.z;
+    if (fr.planted) fr.avoid = fr.avx = fr.avz = 0;
+    else {
+      const d = aR - fr.avoid;
+      fr.avoid += d > most ? most : d < -most ? -most : d;
+      fr.avx = rx * fr.avoid;
+      fr.avz = rz * fr.avoid;
+      fr.pos.x += fr.avx;
+      fr.pos.z += fr.avz;
+      fr.ball.x = fr.pos.x;
+      fr.ball.z = fr.pos.z;
+    }
   }
 
   /**
