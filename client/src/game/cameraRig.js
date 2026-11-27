@@ -32,8 +32,15 @@ const DEATH_NEAR = 0.4;
 const DEATH_ROOM = 2.4;
 /** Directions tried around the body, as offsets from "straight behind": nearest first. */
 const DEATH_SIDES = [0, Math.PI / 4, -Math.PI / 4, Math.PI / 2, -Math.PI / 2, (3 * Math.PI) / 4, (-3 * Math.PI) / 4, Math.PI];
+/**
+ * The first frame is this far along the pull-back line (less where there is less room), never in the eye:
+ * the corpse that takes the player's place has its head round the eye (firstrun-2).
+ */
+const DEATH_START = 1.2;
 /** Seconds after the ease over which the view turns from the body to the killer. */
 const DEATH_TURN_S = 0.9;
+/** The turn holds only while the killer is in sight (checked every 4th frame), eased in and out at this rate. */
+const DEATH_SIGHT_RATE = 3;
 const KILLER_AIM_UP = 1.3;
 /** The camera may tip a little past the aim limit (punch at a steep angle), never over the pole. */
 const CAMERA_PITCH_LIMIT = PITCH_LIMIT + 0.012;
@@ -59,7 +66,7 @@ export function createCameraRig(g) {
   /** A flyover render (tools/flyover) pins the cinematic to this phase of a lap this long; null: the clock flies it. */
   let pinnedPhase = null;
   let pinnedLap = 0;
-  const death = { time: 0, fromX: 0, fromY: 0, fromZ: 0, fromFov: DEATH_FOV, fromRoll: 0, yaw: 0, pitch: 0, backYaw: 0 };
+  const death = { time: 0, fromX: 0, fromY: 0, fromZ: 0, fromFov: DEATH_FOV, fromRoll: 0, yaw: 0, pitch: 0, backYaw: 0, sight: 0, seen: false, frame: 0 };
 
   function decideMode() {
     if (free) return 'free';
@@ -83,6 +90,8 @@ export function createCameraRig(g) {
       death.yaw = pose.yaw;
       death.pitch = pose.pitch;
       death.backYaw = g.local.getYaw();
+      death.sight = 0;
+      death.frame = 0;
     } else if (next === 'first') {
       feel.reset();
     }
@@ -179,6 +188,10 @@ export function createCameraRig(g) {
         if (reach >= DEATH_ROOM) break;
       }
       death.backYaw = bestYaw;
+      const start = Math.min(deathReach(px, py, pz, bestYaw), DEATH_START);
+      death.fromX = px + arm.x * start;
+      death.fromY = py + arm.y * start;
+      death.fromZ = pz + arm.z * start;
     }
     death.time += dt;
     const e = smoothstep(0, 1, clamp(death.time / DEATH_EASE_S, 0, 1));
@@ -194,7 +207,10 @@ export function createCameraRig(g) {
     const info = g.deathInfo;
     const killer = info && info.killerId && info.killerId !== g.you ? g.getRemoteView(info.killerId) : null;
     if (killer) {
-      const w = smoothstep(0, 1, clamp((death.time - DEATH_EASE_S) / DEATH_TURN_S, 0, 1));
+      // Only a killer the camera can see: one behind a wall leaves it on the body, never on the wall.
+      if ((death.frame++ & 3) === 0) death.seen = !ctx.world || ctx.world.sightLine(pose.x, pose.y, pose.z, killer.x, killer.y + KILLER_AIM_UP, killer.z);
+      death.sight = damp(death.sight, death.seen ? 1 : 0, DEATH_SIGHT_RATE, dt);
+      const w = smoothstep(0, 1, clamp((death.time - DEATH_EASE_S) / DEATH_TURN_S, 0, 1)) * death.sight;
       tx = lerp(tx, killer.x, w);
       ty = lerp(ty, killer.y + KILLER_AIM_UP, w);
       tz = lerp(tz, killer.z, w);

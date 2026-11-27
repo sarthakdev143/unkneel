@@ -12,7 +12,7 @@ import { PFLAG, MOVE, TEAM, CORPSE_LINGER } from '../shared/constants.js';
 import { MapBuilder } from '../shared/maps/builder.js';
 import { createWorld } from '../shared/sim/world.js';
 import { simStatus } from '../shared/simStatus.js';
-import { createCharacters } from '../client/src/entities/index.js';
+import { createCharacters, NEAR_LENS } from '../client/src/entities/index.js';
 import { createServerEvents } from '../client/src/game/serverEvents.js';
 import { createSoldierPool } from '../client/src/entities/pool.js';
 import { createKitMaterials } from '../client/src/models/character/kitMaterial.js';
@@ -52,7 +52,7 @@ async function setup(views, extra = {}) {
   const events = createEventBus();
   const errors = [];
   const scene = new THREE.Scene();
-  const state = { views, projectiles: [], target: null, local: null, localWeapon: 'vesper' };
+  const state = { views, projectiles: [], target: null, local: null, localWeapon: 'vesper', cameraMode: 'first' };
   const game = {
     getRemotePlayers: () => state.views,
     getRemotePlayer: (id) => state.views.find((v) => v.id === id) || null,
@@ -62,6 +62,7 @@ async function setup(views, extra = {}) {
     getTeamOf: () => TEAM.ALPHA,
     getLocalState: () => state.local,
     getLocalView: () => ({ active: true, alive: false, yaw: 0.4, pitch: 0, weaponId: state.localWeapon }),
+    getCameraMode: () => state.cameraMode,
   };
   const ctx = {
     events,
@@ -262,6 +263,59 @@ test('death: the soldier becomes a corpse that lingers, fades and is released', 
   assert.equal(visibleSoldiers(t.scene).length, 4);
   t.frame(Math.round((CORPSE_LINGER + 2.5) / DT));
   assert.equal(soldiersIn(t.scene).length, 2, 'both corpses are gone, the two living soldiers remain');
+  assert.deepEqual(t.errors, []);
+  t.characters.dispose();
+});
+
+test('the lens never sits inside a body (firstrun-2): in the death camera a soldier within NEAR_LENS of the camera is not drawn, living or a corpse, the local one too; drawn again once clear', async () => {
+  assert.equal(NEAR_LENS, 0.7);
+  const views = [remote(2, { x: 0, z: 0 }), remote(3, { x: 10, z: 0 })];
+  const t = await setup(views);
+  const cam = t.ctx.engine.camera.position;
+  t.state.cameraMode = 'death';
+  t.frame(5);
+  const walker = soldierAt(t.scene, 0, 0);
+  const far = soldierAt(t.scene, 10, 0);
+  assert.ok(walker.visible && far.visible);
+  // A finisher walks through the death camera: the lens inside its chest, then beside its shoulder.
+  for (const [x, y, z] of [[0, 1.2, 0.1], [0.4, 1.4, 0.3], [0, 0.4, 0.5]]) {
+    cam.set(x, y, z);
+    t.frame(1);
+    assert.equal(walker.visible, false, `hidden with the lens at ${x}, ${y}, ${z}: body, gun, shadow and its enemy glow alike`);
+    assert.equal(far.visible, true, 'the rest are drawn');
+    assert.ok(t.characters.getHeadWorld(2, { x: 0, y: 0, z: 0 }), 'still on screen as far as the game is concerned: its tag anchor, its events');
+  }
+  cam.set(0, 1.4, 1.2);
+  t.frame(1);
+  assert.equal(walker.visible, true, 'clear of the lens: drawn again');
+  // First person never hides an enemy (a knife fight is fought at arm's length).
+  t.state.cameraMode = 'first';
+  cam.set(0, 1.2, 0.1);
+  t.frame(1);
+  assert.equal(walker.visible, true, 'first person: drawn');
+  // The local player's own body, the frame it dies, with the camera round where its eye was.
+  t.state.cameraMode = 'death';
+  t.state.local = { x: -4, y: 0, z: 2, vx: 0, vy: 0, vz: 0, yaw: 0.4, crouchT: 0, onGround: true, sliding: false };
+  cam.set(-4, 1.6, 2);
+  t.events.emit(EV.PLAYER_DIED, { playerId: 1, local: true, killerId: 3, cause: 'kr7', headshot: false, x: -4, y: 0, z: 2, dx: 1, dz: 0 });
+  t.frame(1);
+  const body = soldierAt(t.scene, -4, 2);
+  assert.ok(body, 'the local corpse');
+  assert.equal(body.visible, false, 'the lens in its head: not drawn');
+  cam.set(-4, 1.5, -1.5);
+  t.frame(1);
+  assert.equal(body.visible, true, 'the camera pulled back: drawn');
+  // Once it lies on the ground, a lens a hand above it hides it again, and a step away shows it.
+  t.frame(90);
+  body.updateMatrixWorld(true);
+  const chest = new THREE.Vector3();
+  body.getObjectByName('chest').getWorldPosition(chest);
+  cam.set(chest.x, chest.y + 0.3, chest.z);
+  t.frame(1);
+  assert.equal(body.visible, false, 'a lying body under the lens');
+  t.state.cameraMode = 'first';
+  t.frame(1);
+  assert.equal(body.visible, true, 'and every body is drawn again in first person');
   assert.deepEqual(t.errors, []);
   t.characters.dispose();
 });

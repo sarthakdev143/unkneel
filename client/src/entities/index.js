@@ -40,6 +40,30 @@ const WARM_TEAMS = Object.freeze([0, 1, 2]);
 const LOD_NEAR = Object.freeze({ low: 9, medium: 16, high: 24, ultra: 34 });
 const LOD_MAX = Object.freeze({ low: 2, medium: 4, high: 6, ultra: 11 });
 const _m = new THREE.Vector3();
+/**
+ * The lens never sits inside a body (firstrun-2): in the death camera a soldier,
+ * living or a corpse, whose body (feet to head) passes this close to the camera is not drawn that frame.
+ */
+export const NEAR_LENS = 0.7;
+
+/** Is the line from the soldier's feet to its head within NEAR_LENS of the camera at `c`? */
+function nearLens(s, c) {
+  const o = s.object.position;
+  const ax = o.x - c.x;
+  const ay = o.y + 0.1 - c.y;
+  const az = o.z - c.z;
+  // A body is under 2 m long: nothing near the lens starts further off.
+  if (ax * ax + az * az > 7) return false;
+  const head = s.anchors.head;
+  head.updateWorldMatrix(true, false);
+  _m.setFromMatrixPosition(head.matrixWorld);
+  const bx = _m.x - o.x;
+  const by = _m.y - o.y - 0.1;
+  const bz = _m.z - o.z;
+  const len = bx * bx + by * by + bz * bz;
+  const k = len > 0 ? Math.max(0, Math.min(1, -(ax * bx + ay * by + az * bz) / len)) : 0;
+  return (ax + bx * k) ** 2 + (ay + by * k) ** 2 + (az + bz * k) ** 2 < NEAR_LENS * NEAR_LENS;
+}
 
 export function createCharacters() {
   /** @type {any} */
@@ -315,6 +339,11 @@ export function createCharacters() {
       lodBudget.budget = lodMax;
       players.update(dt, lodBudget);
       corpses.update(dt);
+      const cam = ctx.engine?.camera?.position;
+      const cull = !!cam && ctx.game?.getCameraMode?.() === 'death';
+      // Corpses are shown here every frame; a living soldier hidden here keeps its place on screen (its tag, its events).
+      for (const c of corpses.list) c.soldier.object.visible = !cull || !nearLens(c.soldier, cam);
+      if (cull) for (const e of players.list) if (e.shown && e.soldier && nearLens(e.soldier, cam)) e.soldier.object.visible = false;
       grenades.update(dt);
       const you = ctx.game?.getLocalId?.() || 0;
       dogtags?.update(dt, ctx.game?.getTeamOf?.(you) || 0);

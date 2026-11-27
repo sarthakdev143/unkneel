@@ -513,8 +513,10 @@ test('offline: a frag flies, bounces, explodes, hurts the thrower and kills at t
   const s = await offline();
   s.run(40);
   s.game.teleport(OPEN.x, OPEN.y, OPEN.z, 0, 0);
-  s.run(Math.round(EQUIPMENT.frag.fuse * 60) + 20, BUTTON.LETHAL);
+  // Frame by frame: on the death's own frame the view is no longer first person (no viewmodel, firstrun-2).
+  for (let i = 0; i < Math.round(EQUIPMENT.frag.fuse * 60) + 20 && s.game.getLocalView().alive; i++) s.run(1, BUTTON.LETHAL);
   assert.equal(s.game.getLocalView().alive, false, 'a frag held to the end kills its owner');
+  assert.deepEqual([s.game.getCameraMode(), s.game.getLocalView().firstPerson], ['death', false], 'the death camera and no arms from frame 0');
   const damaged = s.h.last(EV.LOCAL_DAMAGED);
   assert.deepEqual([damaged.cause, damaged.attackerId, damaged.health], ['frag', 1, 0]);
   const died = s.h.last(EV.LOCAL_DIED);

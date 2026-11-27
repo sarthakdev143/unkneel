@@ -899,18 +899,23 @@ test('rig: the scope lens is armed only in first person, alive and scoped on a s
   assert.deepEqual(free.calls, [], 'the free camera');
 });
 
-test('rig: the death camera eases out of the eye to third person, then turns to the killer', { skip: simStatus().world ? false : 'world.js is a placeholder' }, () => {
+test('rig: the death camera starts outside the body, eases out to third person, then turns to the killer', { skip: simStatus().world ? false : 'world.js is a placeholder' }, () => {
   const h = rigHarness();
   h.state.app = 'live';
   h.view.yaw = Math.PI; // facing +Z (south): "behind" is north, away from the wall
   h.step();
-  const eye = { ...h.camera.position };
   h.cur.alive = false;
   h.view.alive = false;
   h.g.deathInfo = { killerId: 7 };
   h.step(1 / 60);
   assert.equal(h.rig.getMode(), 'death');
-  assert.ok(Math.hypot(h.camera.position.x - eye.x, h.camera.position.y - eye.y, h.camera.position.z - eye.z) < 0.02, 'it starts in the eye: no cut');
+  // firstrun-2: the eye is inside the body that has just taken its place (the corpse, its head round the
+  // eye): the first frame is already outside it, on the pull-back line (DEATH_START along it), well over
+  // NEAR_LENS from the body's axis, never in the eye with the head's insides stretched over the screen.
+  const c0 = h.camera.position;
+  assert.ok(Math.hypot(c0.x, c0.z) > 1.0, `the first frame is outside the body: ${Math.hypot(c0.x, c0.z).toFixed(2)} m from its axis`);
+  assert.ok(c0.z < -1.0 && Math.abs(c0.x) < 0.05, `on the line straight behind it (at ${c0.x.toFixed(2)}, ${c0.z.toFixed(2)})`);
+  assert.ok(c0.y > 1.0 && c0.y < 1.62, 'about chest height, not in the eye');
   let prev = { ...h.camera.position };
   let maxStep = 0;
   for (let i = 0; i < 36; i++) {
@@ -938,7 +943,10 @@ test('rig: the death camera eases out of the eye to third person, then turns to 
   w.view.yaw = 0;
   w.step();
   w.cur.alive = false;
-  for (let i = 0; i < 90; i++) w.step(1 / 60);
+  w.step(1 / 60);
+  const w0 = w.camera.position;
+  assert.ok(w0.z < 1.2 - 0.25 && Math.hypot(w0.x, w0.z) > 1.0, `the first frame: outside the body and short of the wall (at ${w0.x.toFixed(2)}, ${w0.z.toFixed(2)})`);
+  for (let i = 0; i < 89; i++) w.step(1 / 60);
   assert.ok(w.camera.position.z < 1.2 - 0.25, `on the near side of the wall (z ${w.camera.position.z})`);
   const away = Math.hypot(w.camera.position.x, w.camera.position.z);
   assert.ok(away > 2.3 && away < 3.05, `pulled back ${away.toFixed(2)} m to the side`);
@@ -960,6 +968,42 @@ test('rig: the death camera eases out of the eye to third person, then turns to 
   w.step();
   assert.equal(w.rig.getMode(), 'first');
   assert.deepEqual([w.camera.position.x, w.camera.position.y, w.camera.position.z], [0, 1.62, 0]);
+});
+
+test('rig: the death camera turns to the killer only while it can see them: a killer behind a wall leaves it on the body (firstrun-2)', { skip: simStatus().world ? false : 'world.js is a placeholder' }, () => {
+  // A wall across the north, between the camera's place behind the body and the killer beyond it.
+  const h = rigHarness((b) => b.box([-8, 0, -6.4], [8, 4, -6], 'concrete', { kind: 'wall' }));
+  h.state.app = 'live';
+  h.view.yaw = Math.PI; // facing south: the camera goes north, 3 m behind
+  h.step();
+  h.killer.x = 0;
+  h.killer.z = -12;
+  h.cur.alive = false;
+  h.view.alive = false;
+  h.g.deathInfo = { killerId: 7 };
+  for (let i = 0; i < 240; i++) h.step(1 / 60);
+  const cam = h.camera.position;
+  const yawTo = (x, z) => Math.atan2(-(x - cam.x), -(z - cam.z));
+  const off = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+  assert.ok(off(h.camera.rotation.y, yawTo(0, 0)) < 0.05, `still on the body, not turned to the wall (yaw off by ${off(h.camera.rotation.y, yawTo(0, 0)).toFixed(2)})`);
+  assert.ok(h.camera.rotation.x < -0.2, 'looking down at it');
+  // The killer steps out where the camera can see them: it turns to them, eased.
+  h.killer.x = 9;
+  h.killer.z = -3;
+  let prevYaw = h.camera.rotation.y;
+  let maxTurn = 0;
+  for (let i = 0; i < 180; i++) {
+    h.step(1 / 60);
+    maxTurn = Math.max(maxTurn, off(h.camera.rotation.y, prevYaw));
+    prevYaw = h.camera.rotation.y;
+  }
+  assert.ok(off(h.camera.rotation.y, yawTo(9, -3)) < 0.05, 'now on the killer');
+  assert.ok(maxTurn < 0.12, `eased, never a snap (${maxTurn.toFixed(3)} rad in a frame)`);
+  // Behind the wall again: back to the body.
+  h.killer.x = 0;
+  h.killer.z = -12;
+  for (let i = 0; i < 180; i++) h.step(1 / 60);
+  assert.ok(off(h.camera.rotation.y, yawTo(0, 0)) < 0.05, 'back on the body');
 });
 
 test('rig: the death camera passes invisible player clips as if they were not there', { skip: simStatus().world ? false : 'world.js is a placeholder' }, () => {

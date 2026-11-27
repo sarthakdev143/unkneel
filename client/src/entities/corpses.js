@@ -102,5 +102,6 @@ export function createCorpses(env) {
       for (let i = list.length - 1; i >= 0; i--) release(i);
     },
     count: () => list.length,
+    list,
   };
 }
