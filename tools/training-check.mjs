@@ -163,7 +163,12 @@ async function shootTarget() {
     const bl = window.__bl;
     const sp = bl.ctx.mapDef.spawns.alpha[0];
     const s = bl.ctx.game.getLocalState();
-    bl.ctx.game.teleport(sp.x, s.y, sp.z, sp.yaw, Math.atan2(1.2 - 1.62, 1.6));
+    // Aimed at the first knife target's chest where it stands (else straight ahead along the spawn).
+    const d = bl.ctx.game.getRemotePlayers().find((v) => v.name === 'Knife 1' && v.alive);
+    const dx = d ? d.x - sp.x : -Math.sin(sp.yaw) * 1.6;
+    const dz = d ? d.z - sp.z : -Math.cos(sp.yaw) * 1.6;
+    const dist = Math.hypot(dx, dz) || 1.6;
+    bl.ctx.game.teleport(sp.x, s.y, sp.z, Math.atan2(-dx, -dz), Math.atan2((d ? d.y : s.y) + 1.2 - (s.y + 1.62), dist));
     window.__fire = 0;
     bl.ctx.input.setOverride(() => ({ buttons: window.__fire, dx: 0, dy: 0, slot: 0 }));
     window.__hits = 0;
@@ -176,7 +181,19 @@ async function shootTarget() {
     window.__bl.ctx.input.setOverride(null);
     window.__hitOff?.();
     const num = (c) => Number(document.querySelector(c)?.textContent || 0);
-    return { hits: window.__hits, shots: num('.hud-practice__shots'), tallyHits: num('.hud-practice__hits'), tally: !document.querySelector('.hud-practice')?.classList.contains('is-hidden') };
+    const out = { hits: window.__hits, shots: num('.hud-practice__shots'), tallyHits: num('.hud-practice__hits'), tally: !document.querySelector('.hud-practice')?.classList.contains('is-hidden') };
+    if (out.hits === 0) {
+      // What the range looked like (a miss to explain).
+      const g = window.__bl.ctx.game;
+      const v = g.getLocalView();
+      const r = (n) => Math.round(n * 100) / 100;
+      out.why = {
+        map: window.__bl.ctx.mapDef?.id, cam: g.getCameraMode(), state: window.__bl.ctx.app.getState(),
+        me: { x: r(v.x), y: r(v.y), z: r(v.z), yaw: r(v.yaw), pitch: r(v.pitch), alive: v.alive, weapon: v.weaponId },
+        targets: g.getRemotePlayers().filter((d) => /Knife/.test(d.name)).map((d) => ({ n: d.name, x: r(d.x), y: r(d.y), z: r(d.z), alive: d.alive, hp: d.health })),
+      };
+    }
+    return out;
   });
   return out;
 }
