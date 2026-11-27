@@ -309,7 +309,11 @@ test('profile sheet (firstrun-2): in the one scrolling column the BACK foot is p
   const rules = [...narrow.matchAll(/\.sh-prof \.sh-v3__foot\s*\{([^}]*)\}/g)].map((m) => m[1]);
   const last = rules.at(-1) || '';
   assert.match(last, /position:\s*sticky/, 'it sticks');
-  assert.match(last, /bottom:\s*0/, 'to the bottom of the window');
+  // The column's 28 u of padding insets where a sticky box stops: the foot reaches past it to the window's edge
+  // (the first browser check had the stats showing through the gap under BACK).
+  assert.match(sheet, /\.sh-modal\.sh-prof\s*\{[^}]*padding:\s*calc\(28 \* var\(--u\)\) var\(--sh-v-edge\);/, 'the column keeps its 28 u');
+  assert.match(last, /bottom:\s*calc\(-28 \* var\(--u\)\)/, 'to the very bottom of the window');
+  assert.match(last, /padding:[^;]*calc\(40 \* var\(--u\)\)/, 'its band runs on under that gap');
   assert.match(last, /background:/, 'on its own shade, so what scrolls under it never shows through its words');
 });
 

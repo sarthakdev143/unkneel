@@ -706,14 +706,15 @@
     white-space: normal;
   }
   /* BACK stays in view however far the column scrolls (firstrun-2: at 907 x 510 it stood below the
-     frame), on a band of shade that runs to the window's edges. */
+     frame), on a band of shade that runs to the window's edges: past the column's 28 u of padding,
+     which a sticky box otherwise stops short of, so nothing scrolls by under it. */
   .sh-prof .sh-v3__foot {
     position: sticky;
-    bottom: 0;
+    bottom: calc(-28 * var(--u));
     z-index: 2;
-    margin: 0 calc(-1 * var(--sh-v-edge));
-    padding: calc(12 * var(--u)) var(--sh-v-edge);
-    background: linear-gradient(to bottom, rgba(7, 8, 9, 0), rgba(7, 8, 9, 0.94) 45%);
+    margin: 0 calc(-1 * var(--sh-v-edge)) calc(-28 * var(--u));
+    padding: calc(22 * var(--u)) var(--sh-v-edge) calc(40 * var(--u));
+    background: linear-gradient(to bottom, rgba(7, 8, 9, 0), rgb(7, 8, 9) calc(18 * var(--u)));
   }
   .sh-prof__support {
     white-space: normal;
