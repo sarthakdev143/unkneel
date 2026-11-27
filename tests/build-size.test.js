@@ -340,6 +340,38 @@ test('Challenges and the Private room are lazy (firstrun-2): chunks of their own
   for (const rule of ['.sh-modal--challenges', '.sh-modal--room']) assert.ok(sheets.some((t) => t.includes(rule)), `${rule} is styled from the first load`);
 });
 
+test('Settings and Controls are lazy (slim-boot): chunks of their own with what only they use, in the total, not in the first load; their sheet stays in the first load', async () => {
+  // The shell import()s panelSettings.js and panelControls.js (LAZY_PANELS, CONTRACT 9.12) with gentle.js,
+  // settingsModel.js and the rest only those two use. gentle.css is imported by the shell itself: its rules
+  // and the fades the Pause's leave question and the lobby use are styled from the first load.
+  const first = await reachable(DIST, { firstLoad: true });
+  const all = await initialAssets();
+  for (const name of ['panelSettings', 'panelControls']) {
+    const chunk = (files, ext) => files.some((f) => new RegExp(`[\\\\/]${name}-[\\w-]+\\.${ext}$`).test(f));
+    assert.equal(chunk(first, 'js'), false, `${name} .js: not in the first load`);
+    assert.equal(chunk(all, 'js'), true, `${name} .js: in the total`);
+    assert.equal(chunk(all, 'css'), false, `${name}: no sheet of its own`);
+  }
+  const text = async (files, ext) => {
+    const out = [];
+    for (const f of files) if (f.endsWith(ext)) out.push(await readFile(f, 'utf8'));
+    return out;
+  };
+  const firstJs = await text(first, '.js');
+  const allJs = await text(all, '.js');
+  // A string only each module has: panelSettings.js, gentle.js, settingsModel.js.
+  for (const words of ['Press again to reset', 'section.sh-gentle.sh-block', 'Touch button opacity']) {
+    assert.equal(firstJs.some((t) => t.includes(words)), false, `"${words}" is not in the first load`);
+    assert.equal(allJs.some((t) => t.includes(words)), true, `"${words}" is in the total`);
+  }
+  const sheets = await text(first, '.css');
+  for (const rule of ['.sh-modal--gentle', '.sh-gentle__row', '@keyframes sh-gentle-in', '@keyframes sh-gentle-fade']) {
+    assert.ok(sheets.some((t) => t.includes(rule)), `${rule} is styled from the first load`);
+  }
+  const html = await readFile(join(DIST, 'index.html'), 'utf8');
+  assert.doesNotMatch(html, /href="[^"]*\/panel(?:Settings|Controls)-[\w-]+\.js"/, 'index.html preloads neither');
+});
+
 /** Every file under `dir` (relative paths, forward slashes). */
 async function walk(dir, rel = '') {
   const out = [];

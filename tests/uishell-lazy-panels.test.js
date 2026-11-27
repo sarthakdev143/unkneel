@@ -203,6 +203,8 @@ test('a lazy panel does not open when something else was asked for, closed or th
     const held = heldLoader();
     await withLoader(held.loader, () =>
       withShell(async ({ shell, go, dom }) => {
+        // Settings is a chunk of its own too (slim-boot): in first, so the only race is Profile's.
+        if (meanwhile === 'settings') await shell.panelReady('settings');
         shell.openPanel('profile');
         if (meanwhile === 'settings') shell.openPanel('settings');
         if (meanwhile === 'closeAll') shell.closeAll();
@@ -271,4 +273,152 @@ test('the lazy panels are fetched while a match loads, so Profile opens at once 
       assert.equal(held.calls(), 1);
     }),
   );
+});
+
+// Settings and Controls are lazy panels too (slim-boot, 2026-11-27; CONTRACT 9.12): their code (with
+// gentle.js and settingsModel.js) left the first load, their sheet (gentle.css) did not. The paths a
+// player meets them on: Home's gear and the lobby, and the Pause of a match.
+const PAGES = [
+  ['settings', '.sh-modal--settings'],
+  ['controls', '.sh-modal--controls'],
+];
+/** Where the focus lands on each page's first open, as it always did: Settings on its first category, Controls on its first key line. */
+async function focusOnOpen(name, shellLayer, dom) {
+  const { linesOf } = await import('../client/src/ui/shell/gentle.js');
+  const a = dom.doc.activeElement;
+  if (name === 'settings') return a?.dataset?.id === 'graphics';
+  return !!a && a === linesOf(shellLayer.querySelector('.sh-modal--controls'))[0];
+}
+
+for (const [name, sel] of PAGES) {
+  test(`${name} is a lazy panel (slim-boot): asked for on Home, nothing is up until its chunk is in, then it opens with the focus where it always was`, opts, async () => {
+    assert.equal(typeof mod.LAZY_PANELS[name], 'function', 'a chunk of its own');
+    const held = heldLoader(name);
+    await withLoader(held.loader, () =>
+      withShell(async ({ dom, shell, shellLayer, errors }) => {
+        shell.openPanel(name);
+        await settle();
+        assert.equal(shell.getPanel(), null, 'not up before the chunk');
+        assert.equal(shellLayer.querySelector(sel), null);
+        held.release();
+        await settle();
+        assert.equal(shell.getPanel(), name, 'up when it comes');
+        assert.ok(shellLayer.querySelector(sel)?.isConnected, 'built and mounted');
+        assert.ok(await focusOnOpen(name, shellLayer, dom), `the focus: ${dom.doc.activeElement?.textContent}`);
+        // Esc closes it as before.
+        dom.key('Escape');
+        assert.equal(shell.getPanel(), null, 'Esc closes it');
+        assert.deepEqual(errors, []);
+      }), name);
+  });
+
+  test(`${name} from the Pause of a match (slim-boot): it opens over the Pause when its chunk comes; Esc is back on the Pause, RESUME focused`, opts, async () => {
+    const held = heldLoader(name);
+    await withLoader(held.loader, () =>
+      withShell(async ({ dom, shell, shellLayer, errors }) => {
+        shell.openPanel('pause');
+        assert.equal(shell.getPanel(), 'pause');
+        const line = [...shellLayer.querySelectorAll('.sh-pause__item')].find((b) => textOf(b).toLowerCase() === name);
+        assert.ok(line, `the Pause has a ${name} line`);
+        dom.tap(line);
+        assert.equal(shell.getPanel(), 'pause', 'the Pause stays up while the chunk is on its way');
+        held.release();
+        await settle();
+        assert.equal(shell.getPanel(), name, 'over the Pause');
+        assert.ok(await focusOnOpen(name, shellLayer, dom), `the focus: ${dom.doc.activeElement?.textContent}`);
+        dom.key('Escape');
+        assert.equal(shell.getPanel(), 'pause', 'Esc steps back to the Pause');
+        assert.equal(textOf(dom.doc.activeElement), 'Resume', 'RESUME has the focus, as before');
+        assert.deepEqual(errors, []);
+      }, { state: 'live' }), name);
+  });
+
+  test(`${name}: a double press while its chunk is on its way shares the one load and opens it once`, opts, async () => {
+    const held = heldLoader(name);
+    await withLoader(held.loader, () =>
+      withShell(async ({ shell, shellLayer }) => {
+        shell.openPanel(name);
+        shell.openPanel(name);
+        await settle();
+        assert.equal(held.calls(), 1, 'one load');
+        held.release();
+        await settle();
+        assert.equal(shell.getPanel(), name);
+        assert.equal(shellLayer.querySelectorAll(sel).length, 1, 'one page');
+        shell.closePanel(true);
+        assert.equal(shell.getPanel(), null, 'one close closes it: it was stacked once');
+      }), name);
+  });
+
+  test(`${name}: a chunk that does not come toasts, opens nothing, and the next press loads it again`, opts, async () => {
+    let calls = 0;
+    const real = mod.LAZY_PANELS[name];
+    let failing = true;
+    await withLoader(() => {
+      calls++;
+      return failing ? Promise.reject(new Error('Failed to fetch dynamically imported module')) : real();
+    }, () =>
+      withShell(async ({ shell, overlay, errors }) => {
+        shell.openPanel(name);
+        await settle();
+        assert.equal(shell.getPanel(), null);
+        assert.match(textOf(overlay), new RegExp(mod.PANEL_LOAD_FAILED.replace(/[.']/g, '.')));
+        assert.equal(errors.length, 1, errors.join(' | '));
+        assert.match(errors[0], new RegExp(`shell:panel:${name}`));
+        failing = false;
+        shell.openPanel(name);
+        await settle();
+        await shell.panelReady(name);
+        await settle();
+        assert.equal(shell.getPanel(), name, 'the second press opens it');
+        assert.equal(calls, 2);
+      }), name);
+  });
+}
+
+test('Settings and Controls are fetched once Home has settled, and while a match loads (slim-boot)', opts, async () => {
+  const names = ['settings', 'controls'];
+  const real = Object.fromEntries(names.map((k) => [k, mod.LAZY_PANELS[k]]));
+  const calls = { settings: 0, controls: 0 };
+  for (const k of names) {
+    mod.LAZY_PANELS[k] = () => {
+      calls[k]++;
+      return real[k]();
+    };
+  }
+  try {
+    await withShell(async ({ dom, shell }) => {
+      await settle();
+      assert.deepEqual(calls, { settings: 0, controls: 0 }, 'not while Home comes up');
+      dom.flush();
+      await settle();
+      assert.deepEqual(calls, { settings: 1, controls: 1 }, 'once Home has settled');
+      await shell.panelReady('settings');
+      shell.openPanel('settings');
+      assert.equal(shell.getPanel(), 'settings', 'the press opens it at once');
+      assert.equal(calls.settings, 1, 'no second fetch');
+    });
+    calls.settings = calls.controls = 0;
+    await withShell(async ({ go }) => {
+      go('loading');
+      await settle();
+      assert.deepEqual(calls, { settings: 1, controls: 1 }, 'asked for as the match loads');
+    });
+  } finally {
+    Object.assign(mod.LAZY_PANELS, real);
+  }
+});
+
+test('the round going live keeps a page on its way (slim-boot): Settings asked for over the pre-round\'s Pause opens when its chunk comes', opts, async () => {
+  const held = heldLoader('settings');
+  await withLoader(held.loader, () =>
+    withShell(async ({ shell, go }) => {
+      shell.openPanel('pause');
+      shell.openPanel('settings');
+      go('live');
+      assert.equal(shell.getPanel(), 'pause', 'the Pause stays as the round goes live');
+      held.release();
+      await settle();
+      assert.equal(shell.getPanel(), 'settings', 'and the page opens over it');
+    }, { state: 'preround' }), 'settings');
 });

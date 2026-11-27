@@ -21,8 +21,10 @@ import { createLoadingScreen } from './screenLoading.js';
 import { createPostmatchScreen } from './screenPostmatch.js';
 import { createDisconnectedScreen } from './screenDisconnected.js';
 import { createLoadoutPanel } from './panelLoadout.js';
-import { createSettingsPanel } from './panelSettings.js';
-import { createControlsPanel } from './panelControls.js';
+// Settings and Controls are chunks of their own (LAZY_PANELS, slim-boot), but not their sheet: gentle.css is
+// imported here, where panelSettings.js was, so the cascade keeps its order, and the fades it holds (the
+// Pause's leave question and the lobby use them too) are there from boot.
+import './gentle.css';
 import { createPausePanel } from './panelPause.js';
 import { warmLayout } from './warm.js';
 import { createJoinPanel } from './panelJoin.js';
@@ -46,8 +48,6 @@ const SCREEN_FACTORIES = {
 };
 const PANEL_FACTORIES = {
   loadout: createLoadoutPanel,
-  settings: createSettingsPanel,
-  controls: createControlsPanel,
   pause: createPausePanel,
   join: createJoinPanel,
   signin: createSigninPanel,
@@ -61,6 +61,9 @@ export const LAZY_PANELS = {
   profile: () => import('./panelProfile.js').then((m) => m.createProfilePanel),
   challenges: () => import('./panelChallenges.js').then((m) => m.createChallengesPanel),
   room: () => import('./panelRoom.js').then((m) => m.createRoomPanel),
+  // slim-boot: with gentle.js, settingsModel.js and what only they use (Controls' key list is Settings' too).
+  settings: () => import('./panelSettings.js').then((m) => m.createSettingsPanel),
+  controls: () => import('./panelControls.js').then((m) => m.createControlsPanel),
 };
 /** What a lazy panel that would not load says; the next press asks for it again. */
 export const PANEL_LOAD_FAILED = "Couldn't open that page. Try again.";
@@ -557,9 +560,10 @@ export function createShell() {
       const on = (name, fn) => offs.push(ctx.events.on(name, fn));
       on(EV.RESIZE, (p) => applyScale(p.width, p.height));
       on(EV.APP_STATE, (p) => {
-        pendingPanel = null;
-        // Panels belong to the screen they were opened over; only a running match keeps them.
+        // Panels belong to the screen they were opened over; only a running match keeps them, and a
+        // page on its way with them (slim-boot: Settings asked for over the pre-round's Pause).
         const stays = (p.state === 'preround' || p.state === 'live') && (p.prev === 'preround' || p.prev === 'live');
+        if (!stays) pendingPanel = null;
         if (stack.length > 0 && !stays) closeAll();
         // The board taken into the pre-round closes when the round goes live (CONTRACT 9.12).
         if (closesOnLive(p.prev, p.state, stack)) closeAll();

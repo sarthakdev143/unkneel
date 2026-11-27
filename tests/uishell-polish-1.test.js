@@ -63,17 +63,28 @@ function withShell(fn) {
     state = next;
     events.emit(EV.APP_STATE, { state: next, prev });
   };
-  try {
-    fn({ dom, ctx, shell, events, go, overlay, shellLayer, errors });
-  } finally {
+  const done = () => {
     shell.dispose();
     dom.restore();
+  };
+  // An async fn (a lazy panel's chunk to wait for, slim-boot) tidies up when it is done.
+  let later = false;
+  try {
+    const run = fn({ dom, ctx, shell, events, go, overlay, shellLayer, errors });
+    if (run && typeof run.then === 'function') {
+      later = true;
+      return run.finally(done);
+    }
+  } finally {
+    if (!later) done();
   }
 }
 
-test('the end of a match shows the Debrief over any panel: Pause > LOADOUT, Pause > SETTINGS', opts, () => {
+test('the end of a match shows the Debrief over any panel: Pause > LOADOUT, Pause > SETTINGS', opts, async () => {
   for (const second of ['loadout', 'settings']) {
-    withShell(({ shell, go, shellLayer, errors }) => {
+    await withShell(async ({ shell, go, shellLayer, errors }) => {
+      // Settings is a chunk of its own (slim-boot): in, as Home's idle warm-up has it by a match.
+      await shell.panelReady(second);
       shell.openPanel('pause');
       shell.openPanel(second);
       assert.equal(shell.getPanel(), second, `${second} is up over the Pause`);

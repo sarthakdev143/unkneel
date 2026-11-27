@@ -174,6 +174,8 @@ test("a pad's B (Esc) or touch still closes the pause at once", opts, async () =
 
 test('a page opened from the pause while it resumes: the press is dropped (core answers false), and the pause is back with RESUME ready', opts, () =>
   withPause(async ({ dom, shell, input, items, resume }) => {
+    // Settings is a chunk of its own (slim-boot): in, as a match's loading screen has it.
+    await shell.panelReady('settings');
     dom.tap(resume());
     dom.tap(items()[2]);
     assert.equal(shell.getPanel(), 'settings');

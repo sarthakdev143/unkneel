@@ -269,7 +269,9 @@ test('a press says its sound once even when its own handler repaints the element
 });
 
 test('the Pause opens with a quiet toggle when the match opens it, never on the way back from a page; Esc answering LEAVE MATCH\'s question says back, once', opts, () => {
-  withShell({ state: 'live' }, ({ dom, shell, events, shellLayer, sounds, errors }) => {
+  return withShell({ state: 'live' }, async ({ dom, shell, events, shellLayer, sounds, errors }) => {
+    // Controls is a chunk of its own (slim-boot): in, as a match's loading screen has it.
+    await shell.panelReady('controls');
     sounds.length = 0;
     events.emit(EV.POINTER_LOCK, { locked: false });
     assert.equal(shell.getPanel(), 'pause');
