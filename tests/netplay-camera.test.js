@@ -984,6 +984,22 @@ test('rig: the death camera picks a clear view: never a wall a forearm from the 
   assert.equal(world.overlapBox(c.x - 0.55, c.y - 0.55, c.z - 0.55, c.x + 0.55, c.y + 0.55, c.z + 0.55, SOLID.CLIP), false, `open air round the lens at ${c.x.toFixed(2)}, ${c.z.toFixed(2)}`);
   assert.ok(c.x < -0.5, 'it took the side away from the wall');
   assert.ok(Math.hypot(c.x, c.z) > 2.3, 'still a full pull-back');
+  // A wall end across one side of the frame, between the lens and the ground beside the body (the browser
+  // check's bleed-out: a third of the frame brick): the lens has its air, but the view does not.
+  const stub = rigHarness((b) => b.box([0.25, 0, -2.1], [2.2, 4, -1.9], 'concrete', { kind: 'wall' }));
+  stub.state.app = 'live';
+  stub.view.yaw = Math.PI;
+  stub.step();
+  stub.cur.alive = false;
+  for (let i = 0; i < 90; i++) stub.step(1 / 60);
+  const sc = stub.camera.position;
+  const sw = stub.g.ctx.world;
+  assert.ok(sc.x < -0.5, `it took the open side (at ${sc.x.toFixed(2)}, ${sc.z.toFixed(2)})`);
+  for (const side of [-1, 1]) {
+    // The body and a metre either side of it, across the view, all in sight.
+    const yaw = Math.atan2(-(0 - sc.x), -(0 - sc.z));
+    assert.equal(sw.sightLine(sc.x, sc.y, sc.z, Math.cos(yaw) * side, 1, -Math.sin(yaw) * side), true, `the ground ${side > 0 ? 'right' : 'left'} of the body in sight`);
+  }
   // Boxed in on every side (no direction has that air): as before, the best reach, never inside a wall.
   const box = rigHarness((b) => {
     b.box([-1.4, 0, -1.6], [1.4, 4, -1.4], 'concrete', { kind: 'wall' });

@@ -30,8 +30,12 @@ const DEATH_PULL_STEP = 0.25;
 const DEATH_NEAR = 0.4;
 /** The camera settles for a direction that lets it pull back at least this far. */
 const DEATH_ROOM = 2.4;
-/** A clear view: this much open air round the lens there (firstrun-2: not half the frame a wall at grazing range). */
+/**
+ * A clear view (firstrun-2): this much open air round the lens there (not half the frame a wall at
+ * grazing range), and the ground DEATH_FRAME either side of the body in sight (no wall end across the frame).
+ */
 const DEATH_CLEAR = 0.6;
+const DEATH_FRAME = 1;
 /** Directions tried around the body, as offsets from "straight behind": nearest first. */
 const DEATH_SIDES = [0, Math.PI / 4, -Math.PI / 4, Math.PI / 2, -Math.PI / 2, (3 * Math.PI) / 4, (-3 * Math.PI) / 4, Math.PI];
 /**
@@ -192,7 +196,9 @@ export function createCameraRig(g) {
           const x = px + arm.x * reach;
           const y = py + arm.y * reach;
           const z = pz + arm.z * reach;
-          if (!world || !world.overlapBox(x - DEATH_CLEAR, y - DEATH_CLEAR, z - DEATH_CLEAR, x + DEATH_CLEAR, y + DEATH_CLEAR, z + DEATH_CLEAR, SOLID.CLIP)) {
+          const sx = Math.cos(yaw) * DEATH_FRAME;
+          const sz = -Math.sin(yaw) * DEATH_FRAME;
+          if (!world || (!world.overlapBox(x - DEATH_CLEAR, y - DEATH_CLEAR, z - DEATH_CLEAR, x + DEATH_CLEAR, y + DEATH_CLEAR, z + DEATH_CLEAR, SOLID.CLIP) && world.sightLine(x, y, z, px + sx, py, pz + sz) && world.sightLine(x, y, z, px - sx, py, pz - sz))) {
             roomYaw = NaN;
             bestYaw = yaw;
             break;
