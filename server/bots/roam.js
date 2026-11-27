@@ -21,9 +21,8 @@ import { seekCover, pumpCover } from './cover.js';
 import { skipTag } from './tags.js';
 import {
   ERRAND, COVER, dist2, spawnCentre, sampleNear, releaseTraffic, claimTraffic, endErrand, setErrand, requestRoute, startHunt,
-  vantageFree, vantageWeight, takeVantage, startPush, passVia,
+  vantageFree, vantageWeight, takeVantage,
 } from './errands.js';
-import { laneGeometry, viaPassed } from './lanes.js';
 
 const _hit = createRayHit();
 const _pt = { x: 0, y: 0, z: 0 };
@@ -180,7 +179,7 @@ function chooseErrand(bot, me, now) {
     if (lead && (teams || rnd() < 0.7)) {
       let node = grid.nodeAt(lead.x, lead.y, lead.z, 1.2, 4, true);
       if (node < 0 || (grid.flags[node] & NODE.MAIN) === 0) node = sampleNear(bot, lead.x, lead.z, 0, 14);
-      if (startPush(bot, me, node, now)) {
+      if (setErrand(bot, me, ERRAND.PUSH, node, now, true)) {
         bot.respondingTo = lead.id;
         bot.side.responders[lead.id]++;
         return true;
@@ -189,7 +188,7 @@ function chooseErrand(bot, me, now) {
       const home = spawnCentre(api, me.team === 1 ? 2 : 1, _pt);
       if (home) {
         const node = sampleNear(bot, home.x + (rnd() - 0.5) * 16, home.z + (rnd() - 0.5) * 16, 0, 10);
-        if (startPush(bot, me, node, now)) return true;
+        if (setErrand(bot, me, ERRAND.PUSH, node, now, true)) return true;
       }
     }
   }
@@ -200,7 +199,7 @@ function chooseErrand(bot, me, now) {
     if (old && old.age > 4000) {
       const blur = Math.min(24, 5 + old.age * 0.0006);
       const node = sampleNear(bot, old.x + (rnd() - 0.5) * blur, old.z + (rnd() - 0.5) * blur, 0, 12);
-      if (startPush(bot, me, node, now)) return true;
+      if (setErrand(bot, me, ERRAND.PUSH, node, now, true)) return true;
     }
   }
 
@@ -494,13 +493,6 @@ export function roam(bot, me, now, dt) {
     route.adopted = false;
     if (bot.lanes) claimTraffic(bot);
   }
-  // A push down a lane: by its waypoint, in its lane (or at it), on to the push's own goal, the lane kept (lanes.js).
-  if (bot.viaNode >= 0 && (state === ROUTE.ARRIVED || viaPassed(laneGeometry(bot.grid, bot.api), me.x, me.z, bot.goalX, bot.goalZ, bot.pushLane))) {
-    passVia(bot, me, now);
-    if (state === ROUTE.ARRIVED) return;
-  }
-  // The end of the leg to a waypoint already passed, the plan of the next leg still on its way: not there yet.
-  if (state === ROUTE.ARRIVED && route.planning && route.cur.goalNode !== bot.goalNode) return;
   if (state === ROUTE.ARRIVED) {
     arrived(bot, me, now);
     return;

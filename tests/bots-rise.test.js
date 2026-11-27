@@ -799,3 +799,14 @@ test('covering a finish, a bot turns its head to gunfire but is not drawn off to
   assert.ok(guarded > 60, `it covered the finish (${guarded} ticks)`);
   assert.equal(checks, 0, 'and went to check no noise meanwhile');
 });
+
+test('a downed enemy that slipped out of view is no lost contact to hunt (one member finishes it; covering, the others face away from it)', () => {
+  const s = new Senses({ random: () => 0.5, isEnemy: (a, b) => (a < 5) !== (b < 5) }, 1, getSkill('recruit'));
+  s.players = [view(1, 0, 0), view(5, 10, 0, { downed: true }), view(6, 20, 0)];
+  s.seenAt[5] = 9000;
+  s.seenAt[6] = 8000;
+  assert.equal(s.freshestLost(10000, 4000), 6, 'the one on its feet is hunted, not the fresher kneeling one');
+  s.players[2].alive = false;
+  s.seenAt[6] = 0;
+  assert.equal(s.freshestLost(10000, 4000), 0, 'and a kneeling one alone is nobody to hunt');
+});

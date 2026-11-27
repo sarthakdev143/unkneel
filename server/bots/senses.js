@@ -465,7 +465,8 @@ export class Senses {
 
   /**
    * The freshest lost contact worth hunting: an enemy seen within `memoryMs`
-   * that is no longer noticed.
+   * that is no longer noticed. RISE (bots-3): never a downed one (one member of a side finishes it; a bot covering
+   * that finish faces away from it, and must not then walk up to it as to a lost contact).
    * @returns {number} player id or 0
    */
   freshestLost(now, memoryMs) {
@@ -473,11 +474,18 @@ export class Senses {
     let bestAt = now - memoryMs;
     const seenAt = this.seenAt;
     for (let pid = 1; pid < MAX_ID; pid++) {
-      if (seenAt[pid] > bestAt && !this.noticed[pid]) {
+      if (seenAt[pid] > bestAt && !this.noticed[pid] && !this._downed(pid)) {
         bestAt = seenAt[pid];
         best = pid;
       }
     }
     return best;
+  }
+
+  /** Is this player down on its knees, in this think's BotMatchApi.players()? */
+  _downed(pid) {
+    const players = this.players;
+    for (let i = 0; i < players.length; i++) if (players[i].id === pid) return players[i].downed === true;
+    return false;
   }
 }

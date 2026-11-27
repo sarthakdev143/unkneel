@@ -3504,7 +3504,8 @@ the last 3 s holds where it stands facing out (`ERRAND.GUARD`, holding, its view
 `GUARD_MS` (2 s) plus up to `GUARD_RAND_MS` (1.5 s), or until the down is over, once a down, then gets on with its
 own war (a noise turns its head but takes it to no check); out is toward the side's latest word of an enemy on its feet (`bestLead`, old news included), else the
 enemy's spawn, turned off a wall within 4 m. One sitting in cover whose watched spot is within 3 m of that kneeling
-body turns its watch out the same way. On its knees a brain claims nothing and pulls toward a downed enemy
+body turns its watch out the same way. A downed enemy that slipped out of view is no lost contact to hunt
+(`Senses.freshestLost`; a bot covering a finish faces away from it, and then walked up to it). On its knees a brain claims nothing and pulls toward a downed enemy
 as before (a kill from the knees is a rise). One still in its grace is `protected` (`BotPlayerView.protected`:
 it cannot be hurt, so it is neither shot nor chosen while anyone else is there); a downed enemy in reach that is
 not this bot's finish is not shot at unless it shoots at this bot. A bot gives a finish up when for `FINISH_STUCK_MS`
@@ -3529,13 +3530,12 @@ cover, nor start a cover search, nor throw (`finishing`, `runsForCover` in `figh
 recruit Rise matches a down that bled out while an enemy shot at it for 3 s or more went from 0.146 to 0.030 a
 bot-minute (22.7% → 3.1% of downs; downs a bot-minute rose by 50%), a finish from 13 shots to 5, finishes with
 three or more shooters from 28.6% to 4.4%, third-party drops while finishing from 0.068 to 0.025 a bot-minute;
-downs rose 25.5% → 31.0% (recruit 17.5% → 30.4%, regular 27.7% → 29.3%, veteran 29.7% → 33.1%). Measured for bots-3
-(the audit's 62 cells at two seed sets; its 14 recruit Rise cells at four; rise-rate 30 matches, seed 1): a bot standing
-passive (no target, no errand, 2 s or more) within 12 m of a downed enemy, 0.002 → 0.001 a bot-minute; a guard faces
-its outward heading or an alert look 90% of its ticks. The far finish is bots-2's (above). Downs rose 30.0% → 29.0%
-(recruit 29.3% → 26.7%, regular 27.4% → 27.1%, veteran 33.1% → 33.1%); of recruits' far downs (15 m or more) 17.7% →
-24.9% bled out and 25.1% → 25.3% rose, and a down that bled out while an enemy shot at it for 3 s or more went 0.035 →
-0.042 a bot-minute (four seed sets: 0.053 / 0.030 / 0.045 / 0.040; the baseline's own sets 0.030 / 0.030 / 0.043 / 0.038).
+downs rose 25.5% → 31.0% (recruit 17.5% → 30.4%, regular 27.7% → 29.3%, veteran 29.7% → 33.1%). Measured for bots-3,
+GUARD alone (the audit's 14 recruit Rise cells at four seed sets): a bot standing passive (no target, no errand, 2 s or
+more) within 12 m of a downed enemy, 0.002 → 0.001 a bot-minute (all 62 cells, with lanes in); of recruits' far downs (15 m
+or more) 17.7% → 19.0% bled out and 25.1% → 23.0% rose, and a down that bled out while an enemy shot at it for 3 s or more
+went 0.035 → 0.037 a bot-minute (sets 0.028 / 0.048 / 0.048 / 0.025; the baseline's own 0.030 / 0.030 / 0.043 / 0.038).
+The far finish is bots-2's (above).
 
 **Bot feel** (2026-11-27, bots-2: what a newcomer notices about recruit bots in matches 1–3):
 - **A recruit misses low** (`aim.js`, `gun.js`): an excursion of the sights' vertical unsteadiness above the aim point
@@ -3567,27 +3567,6 @@ its outward heading or an alert look 90% of its ticks. The far finish is bots-2'
   crossfire's cover in a fight, the cover a fight left on a downed enemy seeks, and the facing on the knees. Hit by
   someone already in view, the hit is placed at once and exactly, and the reaction is cut short (sight, not the
   hit, places it).
-- **Lanes** (2026-11-28, bots-3, `lanes.js`, `startPush` in `errands.js`): a map's lanes are the thirds of its width
-  across the line between the two teams' spawn centres (north, middle, south; worked out once per grid). In a team
-  mode every push (toward a lead, toward the enemy's spawn, toward old news) is handed a lane when it starts, by lot
-  over `LANE_BASE` (north 1, middle 0.6, south 1), each lane's lot divided by 1 + `LANE_CROWD` (1) for every member
-  of the side already pushing down it (`Side.lanePush`). Down an outer lane, a push at least `LANE_MIN_PUSH` (30 m)
-  long that covers at least `LANE_MIN_SPAN` (a quarter) of the spawn-to-spawn line walks first to a waypoint in that
-  lane: the entry node of a roam cluster on the ground in the core of the lane (0.04–0.27 or 0.73–0.96 of the width),
-  between a quarter and three quarters of the way along the line and between `VIA_FROM` (0.45) and `VIA_TO` (0.88) of
-  the way from the bot to its goal (it walks most of the way down its lane and comes at its goal, often a fight, from
-  the lane side), drawn by lot, and no detour of more than `LANE_DETOUR` (1.5) times the direct distance
-  plus 8 m; with none, or down the middle, the push goes the direct way (an outer lane without a waypoint holds no
-  lane). The waypoint is passed within `VIA_REACH` (5 m) of it inside its lane, or on arriving, and the push goes on
-  to its own goal (`passVia`); a re-plan still heads for the waypoint, and the lane is the push's, counted on the
-  side's board, until the errand ends. A route planned around team traffic weighs a lane zone a team-mate is routed
-  through at `TRAFFIC_WEIGHT` (1, was 0.45) per team-mate, so mates' routes spread. Measured (`tools/bot-audit.mjs`,
-  62 cells at two seed sets): outside the spawn yards the middle lane's share of bot time over its share of the
-  walkable area went 1.86 / 1.91 / 1.52 → 1.61 / 1.73 / 1.54 (Drydock / Sandhaven / Railyard) and the south lane's
-  0.42 / 0.47 / 0.51 → 0.54 / 0.62 / 0.47; 4 m cells never entered 8.0 / 14.6 / 13.4% → 6.1 / 15.7 / 12.7%; a
-  life's time to first contact (median) 15.5 → 16.1 s and the first shot after the pre-round 9.4 → 9.5 s
-  (`tools/rise-rate.mjs`). Pushes are 4–9% of the bots' time and in hand at 8% of the fights' starts (cover 38%,
-  a hunt 20%), so they move where the fights happen only that far.
 - **Grenades** (`dodgeGrenades`): a bot runs only from a frag it knows of: its own; one it has seen (in its view
   cone, within `NADE_SIGHT` (30 m), a clear `lineOfSight` from its eye, and noticed with its tier's `nadeSpot`
   chance: recruit 0.5, regular 0.8, veteran 1, looked at once per frag); or one it heard bounce (a `bounce` heard,
