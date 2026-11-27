@@ -111,7 +111,7 @@ if (canStubCss) {
 }
 const domOpts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 
-async function withPause(run) {
+async function withPause(run, params = {}) {
   const { createFakeDom } = await import('../client/src/ui/hud/dev/fakeDom.js');
   const saved = { document: globalThis.document, window: globalThis.window };
   const dom = createFakeDom();
@@ -133,6 +133,7 @@ async function withPause(run) {
     events.on(EV.UI_LEAVE_ROOM, () => calls.push('leave'));
     const ctx = {
       events,
+      params,
       game: {
         getMatch: () => ({ mapId: 'drydock', mode: 'tdm' }),
         getTeamScores: () => [34, 29],
@@ -214,6 +215,27 @@ test('the header: map and mode, the team scores and the clock', domOpts, async (
     assert.equal(all(view.el, 'sh-pause__foot').length, 0, 'no "[Esc] Resume" foot: RESUME is the first line');
     assert.equal(all(view.el, 'sh-pause__veil').length, 1, 'the veil is the panel\'s own');
   });
+});
+
+test('Training (an offline page) pauses in its own words (firstrun-2): the practice range, no score, no clock, LEAVE TRAINING and nothing lost', domOpts, async () => {
+  await withPause(({ dom, view, calls }) => {
+    view.show();
+    view.update();
+    assert.equal(dom.textOf(all(view.el, 'sh-pause__kicker')[0]), 'Practice range', 'never "Match in progress"');
+    assert.equal(dom.textOf(all(view.el, 'sh-pause__title')[0]), 'Paused');
+    assert.equal(dom.textOf(all(view.el, 'sh-pause__sub')[0]), 'Only your controls pause. Nothing here is scored.');
+    assert.equal(dom.textOf(all(view.el, 'sh-pause__where')[0]), 'Drydock', 'the map of the range, no mode');
+    assert.ok(all(view.el, 'sh-pause__score')[0].classList.contains('is-hidden'), 'no score line');
+    assert.equal(dom.textOf(all(view.el, 'sh-pause__clock')[0]), '', 'no clock');
+    assert.doesNotMatch(dom.textOf(view.el), /match|XP/i, 'no match words, no XP warning');
+    const items = all(view.el, 'sh-pause__item');
+    assert.equal(dom.textOf(items.at(-1)), 'Leave training');
+    items.at(-1).fire('click');
+    const ask = all(view.el, 'sh-confirm')[0];
+    assert.equal(dom.textOf(all(ask, 'sh-confirm__ask')[0]), 'Leave training?', 'one plain question: nothing is lost');
+    all(ask, 'sh-confirm__go')[0].fire('click');
+    assert.deepEqual(calls, ['closeAll', 'leave']);
+  }, { offline: true });
 });
 
 // Resume after Esc (CONTRACT 7.7, 9.12; the owner: "resume match is difficult"): while core asks for the

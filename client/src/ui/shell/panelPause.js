@@ -32,8 +32,11 @@ function item(label, onClick, opts = {}) {
 
 /** Under PAUSED: only the player's controls pause; the match does not (an online match never stops). */
 export const PAUSE_LINE = 'Only your controls pause. The match goes on.';
+/** Training (an offline page, firstrun-2): the range in its own words; nothing there is scored or lost. */
+export const PRACTICE_PAUSE_LINE = 'Only your controls pause. Nothing here is scored.';
 
 export function createPausePanel(ctx, shell) {
+  const practice = !!ctx.params?.offline;
   const where = h('div.sh-pause__where');
   const alpha = h('b.sh-pause__points.sh-num');
   const bravo = h('b.sh-pause__points.sh-num');
@@ -68,10 +71,10 @@ export function createPausePanel(ctx, shell) {
     if (resumeState !== 'pending') setResumeState('click');
   }
   // LEAVE MATCH asks once, in the line: "Leave the match? You lose this match's XP." LEAVE / STAY.
-  const leaveItem = item('Leave match', () => confirm.ask(), { cls: 'sh-pause__item--leave', sound: 'click' });
+  const leaveItem = item(practice ? 'Leave training' : 'Leave match', () => confirm.ask(), { cls: 'sh-pause__item--leave', sound: 'click' });
   const confirm = createLeaveConfirm({
     trigger: leaveItem,
-    question: LEAVE_MATCH_ASK,
+    question: practice ? 'Leave training?' : LEAVE_MATCH_ASK,
     cls: 'sh-pause__confirm',
     onLeave: () => {
       shell.closeAll();
@@ -98,9 +101,9 @@ export function createPausePanel(ctx, shell) {
   }
   const column = h('section.sh-pause.sh-block', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Paused', tabindex: -1 }, [
     h('header.sh-pause__head', null, [
-      h('div.sh-pause__kicker', { text: 'Match in progress' }),
+      h('div.sh-pause__kicker', { text: practice ? 'Practice range' : 'Match in progress' }),
       h('h2.sh-pause__title', { text: 'Paused' }),
-      h('p.sh-pause__sub', { text: PAUSE_LINE }),
+      h('p.sh-pause__sub', { text: practice ? PRACTICE_PAUSE_LINE : PAUSE_LINE }),
     ]),
     h('div.sh-pause__info', null, [where, h('div.sh-pause__state', null, [score, clock])]),
     menu,
@@ -112,15 +115,17 @@ export function createPausePanel(ctx, shell) {
   function paint() {
     const match = ctx.game?.getMatch?.();
     if (!match) return;
-    setText(where, `${getMapMeta(match.mapId)?.name || match.mapId}  /  ${modeName(match.mode)}`);
-    const teams = isTeamMode(match.mode);
+    const map = getMapMeta(match.mapId)?.name || match.mapId;
+    // Training: the range's map alone, no score and no clock (its match is a fabricated one).
+    setText(where, practice ? map : `${map}  /  ${modeName(match.mode)}`);
+    const teams = !practice && isTeamMode(match.mode);
     setClass(score, 'is-hidden', !teams);
     if (teams) {
       const s = ctx.game.getTeamScores?.() || [0, 0];
       setText(alpha, String(s[0]));
       setText(bravo, String(s[1]));
     }
-    const left = ctx.game.getPhaseTimeLeft?.() || 0;
+    const left = practice ? 0 : ctx.game.getPhaseTimeLeft?.() || 0;
     setText(clock, left > 0 ? formatClock(left) : '');
   }
 
