@@ -195,7 +195,8 @@ export function wireCrazyGames(ctx, portal) {
       deferred = next;
       return;
     }
-    if (state !== 'menu' || ctx.game?.getRoom?.() || (ctx.game?.getRoomRequestCount?.() || 0) > 0) return;
+    // Training pressed (the session offline) is the player's choice: no launch room after it either.
+    if (state !== 'menu' || ctx.session?.offline || ctx.game?.getRoom?.() || (ctx.game?.getRoomRequestCount?.() || 0) > 0) return;
     entry = next;
     enter();
   }

@@ -886,6 +886,15 @@ test('CrazyGames app: Training is gameplay (a start in it, a stop out of it), it
   assert.deepEqual(c.cg.dropped, []);
 });
 
+test('CrazyGames app: a launch\'s own Quick Play is never armed while Training opens, so no later visit to Home fires it', async (t) => {
+  // The chunk (or the SDK) answers late, while the player has already pressed TRAINING (Home up, the session offline).
+  const c = await crazyApp(t, { beforeInstall: ({ app }) => app.ctx.session.begin({ map: 'testrange', dummies: 5 }) });
+  c.emit(EV.UI_LEAVE_ROOM, {});
+  assert.equal(c.app.ctx.session.offline, false, 'left again (or it did not open): Home');
+  await c.connect();
+  assert.deepEqual(c.emitted.filter(([n]) => n !== EV.UI_LEAVE_ROOM), [], 'nothing armed for this visit to Home: the player chose Training');
+});
+
 test('CrazyGames app: the platform mute holds across an ad, never touches the saved preference; the signed-in username is the callsign', async (t) => {
   const c = await crazyApp(t, { extra: { settings: { muteAudio: true }, user: { username: 'Singing.Cheese_1' } } });
   assert.equal(c.app.ctx.settings.get('callsign'), 'Singing.Cheese_1', 'friends see the CrazyGames name');

@@ -4023,7 +4023,7 @@ is `null` because its module failed to load.
 | `input` | `Input` | core | 9.1 |
 | `debug` | `Debug` | core | `errors`, `reportError(source, err)`, `stats()`, `registerCommand(name, fn)`, `log(...)`, `frame` (THE `FrameInfo` object of the current frame, the one every `update` receives; read-only for everyone but `core` and `game`). (`exec`, `beginFrame`, `endFrame`, `setReady`, `install`, `bl` are core's.) |
 | `params` | `Params` | core | parsed URL, typed by the `Params` typedef (section 3): `{ room, autoplay, map, mode, bots, botplay, cam, quality, mute, nohud, time, offline, dummies, debug }`; `cam` angles are already radians (11.1). `offline` and the offline match's options (`map`, `dummies`, `moving`, `hostile`, `knife`) are read once, to seed `session`: nobody else reads them for "is this Training" |
-| `session` | `SessionKind` | core (`core/sessionKind.js`) | **The one source of truth for what kind of session the page runs now** (training-inline, 2026-11-27): `kind` `'online' | 'offline'`, `offline` (a boolean), `options` (the offline match's `{ map, dummies, moving, hostile, knife }`, null online). Read at use time, never latched at init: the page can go into Training and out of it any number of times. A `?offline=1…` deep link starts offline with the URL's options; Home's TRAINING makes it offline with `TRAINING` (`testrange`, 5 targets, moving, hostile, the knife targets). Only the app changes it: `begin(options)` (7.1 `UI_TRAINING`) and `end()` (LEAVE TRAINING) |
+| `session` | `{ kind, offline, options, begin(options), end() }` (core/sessionKind.js `createSessionKind`) | core | **The one source of truth for what kind of session the page runs now** (training-inline, 2026-11-27): `kind` `'online' | 'offline'`, `offline` (a boolean), `options` (the offline match's `{ map, dummies, moving, hostile, knife }`, null online). Read at use time, never latched at init: the page can go into Training and out of it any number of times. A `?offline=1…` deep link starts offline with the URL's options; Home's TRAINING makes it offline with `TRAINING` (`testrange`, 5 targets, moving, hostile, the knife targets). Only the app changes it: `begin(options)` (7.1 `UI_TRAINING`) and `end()` (LEAVE TRAINING) |
 | `dom` | `{ app, canvas, hud, shell, overlay, dev }` | core | the elements of 10.1 |
 | `net` | `Net \| null` | netplay | 9.2 |
 | `game` | `Game \| null` | netplay | 9.3 — all gameplay state getters |
@@ -5146,10 +5146,11 @@ collision (velocity on the view), and with `&hostile=1` every dummy is an enemy 
 page** (training-inline, 2026-11-27: it was a reload to `?offline=1&map=testrange&dummies=5&moving=1&hostile=1&knife=1`,
 about 2.8 s in and 2.7 s back on the owner's laptop, with a debug address and Home's still instead of its flyover after):
 the options `TRAINING` (core/sessionKind.js: the test range, 5 targets, moving, hostile, the knife targets), the
-address bar untouched. Measured with `tools/training-check.mjs` (headless, `low`, on the 4-thread laptop): the
-press to the range live went from 8.9 s cold and 5.9 s warm to 4.0 s and 1.3 s (0.3 s when the range is still
-Home's backdrop), LEAVE to Home interactive from 2.5 s and 2.1 s to under 0.1 s, and Home's flyover is on 1.3 s
-after the leave instead of 6.2 s. `stopOffline()` (7.1 LEAVE TRAINING) ends it: the authority is disposed and dropped
+address bar untouched. Measured with `tools/training-check.mjs` (headless, `low`, on the 4-thread laptop, three
+before / after pairs run back to back, the laptop more or less busy): the press to the range live went from 8.9-11.4 s
+cold and 5.9-10.7 s warm to 4.0-6.4 s and 1.3-3.5 s (about half or less; 0.3-0.4 s when the range is still Home's
+backdrop), LEAVE to Home interactive from 2.1-4.4 s to 0.04-0.14 s, and Home's flyover is on 1.3-1.8 s after the
+leave instead of 6.2-10.5 s. `stopOffline()` (7.1 LEAVE TRAINING) ends it: the authority is disposed and dropped
 (`g.authority` null: nothing of it reaches the next match: no targets among the remote players, `LOADED` sent
 again, no local resolution), a start still on its way (the chunk, `loadMap`, the knife targets' chunk) never
 fabricates its room, and the fabricated room is left (8.6: `MATCH_CLOSED`, `ROOM_LEFT`), with no `leaveRoom`
@@ -6769,7 +6770,9 @@ on a CrazyGames page only and calls `ctx.portal.install(mod, ctx)`, so no other 
   (left, kicked or disconnected), and never for a room whose report had not gone out yet. **Training's room is
   never reported** (the session is offline, 7.2): in Training the platform holds "not in a room", and its
   `ROOM_LEFT` has nothing to take back. An invite while in Training leaves it (`UI_LEAVE_ROOM`, 7.1) and joins
-  from Home; a launch's own room waits while the session is offline (Training opening), for Home.
+  from Home. A launch's own room (a plain launch's Quick Play, instant multiplayer's room) is never armed while the
+  session is offline (TRAINING pressed before the SDK or this chunk answered: the player's choice, and no later visit
+  to Home fires it).
 - **Entering a room with no dialog.** An invite (`getInviteParam('roomCode')` at start, or
   `addJoinRoomListener` while open: leaving the current room first with `UI_LEAVE_ROOM`) emits
   `UI_JOIN_ROOM` from Home once the connection is open, under `ctx.shell.claimCallsign()` (never the

@@ -159,12 +159,15 @@ async function leaveFromPause() {
 
 /** Stand at ALPHA spawn 0 facing its way (the first knife target 1.6 m ahead, facing back) and fire. */
 async function shootTarget() {
-  await evalSafe((fire) => {
+  const placed = await evalSafe((fire) => {
     const bl = window.__bl;
     const sp = bl.ctx.mapDef.spawns.alpha[0];
     const s = bl.ctx.game.getLocalState();
     // Aimed at the first knife target's chest where it stands (else straight ahead along the spawn).
     const d = bl.ctx.game.getRemotePlayers().find((v) => v.name === 'Knife 1' && v.alive);
+    // Where it should stand (knifeLab.js KNIFE_PIT[0]: 1.6 m straight ahead of ALPHA spawn 0): a misplaced
+    // target is a failure of its own, never hidden by the aim.
+    const off = d ? Math.hypot(d.x - (sp.x - Math.sin(sp.yaw) * 1.6), d.z - (sp.z - Math.cos(sp.yaw) * 1.6)) : -1;
     const dx = d ? d.x - sp.x : -Math.sin(sp.yaw) * 1.6;
     const dz = d ? d.z - sp.z : -Math.cos(sp.yaw) * 1.6;
     const dist = Math.hypot(dx, dz) || 1.6;
@@ -174,6 +177,7 @@ async function shootTarget() {
     window.__hits = 0;
     window.__hitOff = bl.ctx.events.on('combat:hitdealt', () => window.__hits++);
     setTimeout(() => (window.__fire = fire), 700);
+    return Math.round(off * 100) / 100;
   }, BUTTON.FIRE);
   await sleep(2200);
   const out = await evalSafe(() => {
@@ -195,6 +199,7 @@ async function shootTarget() {
     }
     return out;
   });
+  out.placed = placed;
   return out;
 }
 
@@ -257,7 +262,7 @@ try {
       L.url = url;
       const shotRes = await shootTarget();
       L.shoot = shotRes;
-      check(`loop ${loop}: Training opens (${L.openMs} ms) and a target takes the shots`, shotRes.hits > 0 && shotRes.tally && shotRes.tallyHits > 0, JSON.stringify(shotRes));
+      check(`loop ${loop}: Training opens (${L.openMs} ms) and Knife 1 stands where it should and takes the shots`, shotRes.hits > 0 && shotRes.tally && shotRes.tallyHits > 0 && shotRes.placed >= 0 && shotRes.placed < 0.3, JSON.stringify(shotRes));
       await shot(tag('range-shot'));
       const practice = await evalSafe(() => ({
         tags: window.__bl.ctx.game.getRemotePlayers().length,
