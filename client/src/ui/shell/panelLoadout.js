@@ -164,10 +164,10 @@ export function createLoadoutPanel(ctx, shell) {
     el.addEventListener('blur', () => paintFinishName(null));
     return { id, el, mark, tag, state: '' };
   });
-  const finish = h('section.sh-arsenal__finish', { 'aria-label': 'Finish' }, [
-    h('div.sh-arsenal__finishhead', null, [h('span', { text: 'Finish · All weapons' })]),
+  const finish = h('section.sh-arsenal__finish', { 'aria-label': 'Camo' }, [
+    h('div.sh-arsenal__finishhead', null, [h('span', { text: 'Camo · All weapons' })]),
     finishName,
-    h('div.sh-arsenal__swatches', { role: 'group', 'aria-label': 'Finish' }, swatches.map((s) => s.el)),
+    h('div.sh-arsenal__swatches', { role: 'group', 'aria-label': 'Camo' }, swatches.map((s) => s.el)),
     finishCap,
     finishNote,
   ]);

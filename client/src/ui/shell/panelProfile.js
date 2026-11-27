@@ -22,7 +22,7 @@ import { challengeCard, unlockTile } from './progressKit.js';
 import { SUPPORT_LINK, SUPPORT_NOTE, supportLine, CALLSIGN_HELP } from './copy.js';
 
 const KINDS = [
-  ['camo', 'Finishes'],
+  ['camo', 'Camos'],
   ['card', 'Player cards'],
   ['title', 'Titles'],
   ['badge', 'Badges'],
@@ -36,7 +36,7 @@ const COLS = 4;
 /** Under the invite link: what it is for, and how to play in one match. */
 const INVITE_HOW = 'Send this link to a friend. To play in the same match, open a private room and copy its invite link in the lobby.';
 /** What a stop of the level road calls each kind. */
-const ROAD_KIND = { camo: 'Finish', card: 'Player card', title: 'Title', slot: 'Loadout', badge: 'Badge' };
+const ROAD_KIND = { camo: 'Camo', card: 'Player card', title: 'Title', slot: 'Loadout', badge: 'Badge' };
 /** How long "Callsign saved" stays under the title. */
 const SAVED_MS = 2400;
 
@@ -369,7 +369,7 @@ export function createProfilePanel(ctx, shell) {
 
     // Unlocks: every tile's state; the note on the right of the kinds; the level road.
     for (const { u, tile } of tiles) tile.update(u, unlockState(u.id, profile), config);
-    setText(unlockNote, !profile ? 'Your unlocks show once the server answers.' : account || unset ? 'Press an unlocked finish, card or title to equip it.' : 'Press an unlocked finish, card or title to equip it. Sign in to keep your progress on any device.');
+    setText(unlockNote, !profile ? 'Your unlocks show once the server answers.' : account || unset ? 'Press an unlocked camo, card or title to equip it.' : 'Press an unlocked camo, card or title to equip it. Sign in to keep your progress on any device.');
     const track = profile ? levelTrack(profile.xp) : null;
     road.replaceChildren(
       ...(track && track.stops.length

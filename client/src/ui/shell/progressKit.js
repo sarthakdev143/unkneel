@@ -200,7 +200,7 @@ export function challengeCard() {
 
 // ----------------------------------------------------------- unlock tile ---
 
-const KIND_LABEL = { camo: 'Finish', card: 'Player card', title: 'Title', badge: 'Badge', slot: 'Loadout' };
+const KIND_LABEL = { camo: 'Camo', card: 'Player card', title: 'Title', badge: 'Badge', slot: 'Loadout' };
 /** The name a tile shows: a slot is `Slot 2` under its `Loadout` kind. */
 const tileName = (u) => (u.kind === 'slot' ? u.name.replace(/^Loadout slot/, 'Slot') : u.name);
 

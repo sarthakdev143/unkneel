@@ -836,7 +836,7 @@ export function createSlotModel() {
 
 /** Which unlock leads among those of one level: the picture worth chasing first. */
 const NEXT_ORDER = { camo: 0, card: 1, slot: 2, title: 3, badge: 4 };
-const NEXT_NOUN = { camo: 'finish', card: 'card', title: 'title', badge: 'badge' };
+const NEXT_NOUN = { camo: 'camo', card: 'card', title: 'title', badge: 'badge' };
 
 /**
  * The next unlock past the level this XP reaches, and the XP still to go (B6: the "one more
@@ -859,7 +859,7 @@ export function nextUnlock(xp) {
 }
 
 /** What a stop on the level track calls each kind of unlock. */
-const TRACK_KIND = { camo: 'Finish', card: 'Player card', title: 'Title', slot: 'Loadout', badge: 'Badge' };
+const TRACK_KIND = { camo: 'Camo', card: 'Player card', title: 'Title', slot: 'Loadout', badge: 'Badge' };
 /** How many levels ahead the home menu's track shows, and where on the road the stops sit (0..1). */
 export const TRACK_STOPS = 4;
 const TRACK_FIRST = 0.08;
@@ -903,7 +903,7 @@ export function levelTrack(xp) {
   return { level: info.level, into: info.into, need: info.need, max: stops.length === 0, fill, stops };
 }
 
-/** "Crimson finish · 3,400 XP" @param {ReturnType<typeof nextUnlock>} next */
+/** "Crimson camo · 3,400 XP" @param {ReturnType<typeof nextUnlock>} next */
 export function nextUnlockLine(next) {
   return next ? `${next.label} · ${formatXp(next.xp)} XP` : '';
 }
@@ -956,7 +956,7 @@ export function challengeGroups(profile, now) {
 }
 
 /** What the Debrief calls each kind of unlock. */
-const UNLOCK_NOUN = { camo: 'finish', card: 'player card', title: 'title', badge: 'badge', slot: '' };
+const UNLOCK_NOUN = { camo: 'camo', card: 'player card', title: 'title', badge: 'badge', slot: '' };
 
 /**
  * The Debrief's one unlock line (9.12): the first unlock of the match by name and kind, "+N more"

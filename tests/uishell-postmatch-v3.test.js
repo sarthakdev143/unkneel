@@ -333,8 +333,8 @@ test('debrief (v4, after loadout-v4): a guest unlock is usable at once (the serv
     run(mod.timeline.DEBRIEF.MAX_MS + 400);
     const line = textOf(q('.sh-post__unlock'));
     assert.match(line, /^Unlocked: /, 'the unlock line, as an account\'s');
-    assert.match(line, /^Unlocked: S.* finish|^Unlocked: /);
-    assert.doesNotMatch(line, /Held|camo/, 'a finish, never Held');
+    assert.match(line, /^Unlocked: S.* camo|^Unlocked: /);
+    assert.doesNotMatch(line, /Held|finish/, 'a camo, never Held, never the jargon "finish" (firstrun-2)');
     assert.equal(shown(q('.sh-post__guest')), false, 'no sign-in line where sign-in is not set up');
   });
 });

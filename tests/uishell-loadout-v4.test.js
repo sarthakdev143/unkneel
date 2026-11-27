@@ -136,7 +136,10 @@ test('arsenal: every glyph is a Phosphor icon (one family, one weight); no hand-
 test('arsenal: what was cut stays cut (presets, the camo row, "Loadout slot", Done, Equipped / In use, the always-carried footer, key hints)', opts, async () => {
   await withBoard({}, async ({ panel }) => {
     const all = textOf(panel.el);
-    for (const gone of ['Presets', 'Custom', 'Loadout slot', 'Done', 'Equipped', 'In use', 'Always carried', '[Esc]', 'Camo']) assert.equal(all.includes(gone), false, gone);
+    for (const gone of ['Presets', 'Custom', 'Loadout slot', 'Done', 'Equipped', 'In use', 'Always carried', '[Esc]', 'Finish']) assert.equal(all.includes(gone), false, gone);
+    // The old camo row stays cut: the one strip of swatches (its head says Camo since firstrun-2) is all there is.
+    assert.equal(panel.el.querySelectorAll('.sh-arsenal__swatches').length, 1);
+    assert.equal(all.split('Camo').length - 1, 1, 'Camo is said once, over the strip');
     assert.equal(panel.el.querySelectorAll('.sh-v3__foot').length, 0);
   });
 });
@@ -275,7 +278,9 @@ test('arsenal tabs: an account switches slots; an empty slot puts its default in
 
 test('arsenal finish: twelve swatches beside the gun, "Finish · All weapons"; at level 1 Stock is worn and every other swatch shows a lock and its level', opts, async () => {
   await withBoard({}, async ({ q, qa }) => {
-    assert.equal(textOf(q('.sh-arsenal__finishhead')), 'Finish · All weapons');
+    // firstrun-2: a camo is a camo wherever a player reads it ("finish" was jargon, and RISE's finish is a kill).
+    assert.equal(textOf(q('.sh-arsenal__finishhead')), 'Camo · All weapons');
+    assert.equal(q('.sh-arsenal__finish').getAttribute('aria-label'), 'Camo');
     const sw = qa('.sh-sw');
     assert.equal(sw.length, 12);
     assert.equal(sw[0].dataset.id, 'stock');

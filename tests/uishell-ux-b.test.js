@@ -295,7 +295,8 @@ test('B11 (v4): the Debrief names the first unlock in full with its kind on one 
   assert.equal(unlockLine(['t_pointman']), `Unlocked: ${UNLOCK_BY_ID.t_pointman.name} title`);
   assert.equal(unlockLine(['card_dusk', 'olive']), `Unlocked: ${UNLOCK_BY_ID.card_dusk.name} player card +1 more`);
   assert.equal(unlockLine(['slot_2']), 'Unlocked: Loadout slot 2');
-  assert.equal(unlockLine(['olive']), `Unlocked: ${UNLOCK_BY_ID.olive.name} finish`, 'a camo is a finish, in the loadout\'s words (9.12 glossary)');
+  assert.equal(unlockLine(['olive']), `Unlocked: ${UNLOCK_BY_ID.olive.name} camo`, 'a camo is a camo wherever a player reads it (firstrun-2: "finish" was jargon)');
+  assert.equal(unlockLine(['sand']), 'Unlocked: Sand camo', 'coldeyes-4 039 and 085 read "Sand finish"');
   assert.equal(unlockLine([]), '');
   await withDom(async ({ dom }) => {
     const screen = await postmatch({ google: '', support: '' });

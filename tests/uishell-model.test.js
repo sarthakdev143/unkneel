@@ -698,7 +698,7 @@ test('nextUnlock (B6): the first unlock past the level the XP reaches, and the X
   assert.equal(nextUnlockLine(n), `Loadout slot 3 · ${formatXp(n.xp)} XP`);
   const c = nextUnlock(totalXpFor(17));
   assert.equal(c.unlock.id, 'crimson');
-  assert.equal(c.label, 'Crimson finish', 'the loadout’s word for it');
+  assert.equal(c.label, 'Crimson camo', 'the loadout’s word for it (firstrun-2: camo, never the jargon "finish")');
   assert.equal(c.levels, 1);
   // Level 100 holds a camo, a title and a badge: the camo is the picture worth chasing.
   assert.equal(nextUnlock(totalXpFor(99)).unlock.id, 'apex');
