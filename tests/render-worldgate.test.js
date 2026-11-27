@@ -195,5 +195,6 @@ test('engine: the backdrop\'s programs are prepared through the program queue, a
   assert.match(prepare, /worldGate\.hold\(true\)/);
   assert.match(prepare, /programs\.run\(list\)/);
   assert.match(prepare, /uploadAhead\(renderer, live, world, camera\)/, 'and every object\'s buffers and textures, a few a unit');
+  assert.match(prepare, /list\.push\(\(\) => \(renderer && !contextLost \? renderer\.info\.programs\.slice\(\) : \[\]\)\)/, 'and last every program, first used at a step\'s start (boot\'s ones too)');
   assert.match(block(src, 'update(dt, frame) {'), /if \(frame\?\.state === 'loading'\) worldGate\.hold\(false\);/, 'a match load drops the hold (prepareScenes takes over)');
 });

@@ -55,7 +55,9 @@ function spawnPainter(startMs = PAINT_OFF_START_MS) {
   let done = false;
   /** @type {{resolve: (r: any) => void, timer: any, poll: any, size: number}|null} */
   let waiting = null;
-  const startTimer = setTimeout(() => finish(null), startMs);
+  // The start's clock runs from the paint's request: a worker spawned ahead that is slow to start (a
+  // loaded laptop, its boot) is not given up on before anything was asked of it.
+  let startTimer = 0;
   function finish(result) {
     if (done) return;
     done = true;
@@ -91,8 +93,9 @@ function spawnPainter(startMs = PAINT_OFF_START_MS) {
     paint(msg, isCancelled) {
       if (done) return Promise.resolve(null);
       return new Promise((resolve) => {
-        // Not started yet, the start's timer still runs; started, the paint gets PAINT_OFF_MS.
+        // Not started yet, it gets startMs from now to start; started, the paint gets PAINT_OFF_MS.
         waiting = { resolve, timer: startedAt ? setTimeout(() => finish(null), PAINT_OFF_MS) : 0, poll: 0, size: msg.size };
+        if (!startedAt) startTimer = setTimeout(() => finish(null), startMs);
         waiting.poll = setInterval(() => isCancelled() && finish('cancelled'), 50);
         worker.postMessage({ type: 'paint', font: FONT_URL, ...msg });
       });

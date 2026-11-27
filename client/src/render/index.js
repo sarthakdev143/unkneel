@@ -1140,6 +1140,11 @@ export function createEngine() {
         bytes += size;
       });
       flush();
+      // Last, every program the renderer has, handed to the queue as in flight so each is first used at a
+      // step's start, with nothing queued in front of it: boot's compileAsync programs (fx's motes) were
+      // linked long ago but first used only in the world's first frame, where three's first read of their
+      // logs waited 91-102 ms behind that frame's own draws (home-smooth).
+      if (list.length > 0) list.push(() => (renderer && !contextLost ? renderer.info.programs.slice() : []));
       if (list.length === 0) return Promise.resolve(true);
       worldPreparing += 1;
       worldGate.hold(true);

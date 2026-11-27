@@ -87,7 +87,7 @@ async function withGlobals(globals, fn) {
 }
 
 /** A Worker that answers as decalWorker.js does, painting with paintAtlas on a recording context. */
-function fakeWorker({ starts = true, fails = false, slowMs = 5, log = [] } = {}) {
+function fakeWorker({ starts = true, fails = false, slowMs = 5, log = [], startsAfterMs = 1 } = {}) {
   const made = [];
   class FakeWorker {
     constructor(url) {
@@ -100,7 +100,7 @@ function fakeWorker({ starts = true, fails = false, slowMs = 5, log = [] } = {})
       this.posted.push(m);
       if (!starts) return;
       // As decalWorker.js: its first message, whatever it is, is answered with started; a paint, with the pixels.
-      if (this.posted.length === 1) setTimeout(() => this.onmessage?.({ data: { started: true } }), 1);
+      if (this.posted.length === 1) setTimeout(() => this.onmessage?.({ data: { started: true } }), startsAfterMs);
       if (m.type !== 'paint') return;
       setTimeout(() => {
         if (this.terminated) return;
@@ -339,5 +339,22 @@ test('spawnDecalPainter(): a worker spawned as the build starts is the one the n
     spawnDecalPainter();
     dropDecalPainter();
     assert.equal(made[1].terminated, true, 'dropped');
+  });
+});
+
+test('a worker spawned ahead that is slow to start is not given up on before anything is asked of it: its start clock runs from the paint\'s request', async () => {
+  const { FakeWorker, made } = fakeWorker({ startsAfterMs: 120 });
+  const log = [];
+  await withGlobals({ document: fakeDocument(log), Worker: FakeWorker, OffscreenCanvas: class {} }, async () => {
+    const atlas = createDecalAtlas({ size: 128, anisotropy: 1, workerStartMs: 100 });
+    atlas.prewarm();
+    // Longer than its start clock, before the atlas is asked for.
+    await wait(110);
+    fill(atlas);
+    const started = atlas.start();
+    assert.equal(await started.settle(createSlicer(() => false, 1000)), true);
+    assert.equal(atlas.paintInfo.where, 'worker', 'painted by the worker, not given up on');
+    assert.equal(made.length, 1);
+    assert.equal(log.filter((l) => l[0] === 'getImageData').length, 0);
   });
 });

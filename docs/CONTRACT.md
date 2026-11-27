@@ -5322,7 +5322,9 @@ prepareWorld(root) -> Promise<boolean>
      // prepared under the preset in force through the program queue as prepareScenes prepares a match: every distinct
      // program compiled, linked, first-used and drawn once ahead (drawAhead), the shadow pass's depth programs too, then
      // every object's vertex buffers and textures uploaded (warmDraw.js uploadAhead: stand-ins three projects and draws
-     // nothing, renderer.initTexture), UPLOAD_UNIT_BYTES (2 MB) of vertex data a unit. The
+     // nothing, renderer.initTexture), UPLOAD_UNIT_BYTES (2 MB) of vertex data a unit, and last every program the
+     // renderer has, first used at a step's start (boot's compileAsync programs, fx's motes, were first used only in the
+     // world's first frame, 91-102 ms behind its draws). The
      // environment calls it as the parts of a build are made (9.7) and does not wait for it; while a batch runs, the
      // world gate holds the warm frames of a hidden world (a match load drops the hold: prepareScenes takes over), so the
      // backdrop's first warm frame on Home compiles, links and first-uses nothing in the frame (home-smooth: it did, the
