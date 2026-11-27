@@ -970,6 +970,35 @@ test('rig: the death camera starts outside the body, eases out to third person, 
   assert.deepEqual([w.camera.position.x, w.camera.position.y, w.camera.position.z], [0, 1.62, 0]);
 });
 
+test('rig: the death camera picks a clear view: never a wall a forearm from the lens, when a side has open air (firstrun-2)', { skip: simStatus().world ? false : 'world.js is a placeholder' }, () => {
+  // A wall along the straight-behind line, 0.45 m to its side: the old elbow room (0.2 m) let the camera
+  // sit there with half the frame a wall at grazing range (the firstrun-2 browser check, a shot standing).
+  const h = rigHarness((b) => b.box([0.45, 0, -5], [0.65, 4, -0.4], 'concrete', { kind: 'wall' }));
+  h.state.app = 'live';
+  h.view.yaw = Math.PI; // facing south: straight behind is north, along the new wall
+  h.step();
+  h.cur.alive = false;
+  for (let i = 0; i < 90; i++) h.step(1 / 60);
+  const c = h.camera.position;
+  const world = h.g.ctx.world;
+  assert.equal(world.overlapBox(c.x - 0.55, c.y - 0.55, c.z - 0.55, c.x + 0.55, c.y + 0.55, c.z + 0.55, SOLID.CLIP), false, `open air round the lens at ${c.x.toFixed(2)}, ${c.z.toFixed(2)}`);
+  assert.ok(c.x < -0.5, 'it took the side away from the wall');
+  assert.ok(Math.hypot(c.x, c.z) > 2.3, 'still a full pull-back');
+  // Boxed in on every side (no direction has that air): as before, the best reach, never inside a wall.
+  const box = rigHarness((b) => {
+    b.box([-1.4, 0, -1.6], [1.4, 4, -1.4], 'concrete', { kind: 'wall' });
+    b.box([-1.6, 0, -1.4], [-1.4, 4, 1.2], 'concrete', { kind: 'wall' });
+    b.box([1.4, 0, -1.4], [1.6, 4, 1.2], 'concrete', { kind: 'wall' });
+  });
+  box.state.app = 'live';
+  box.view.yaw = Math.PI;
+  box.step();
+  box.cur.alive = false;
+  for (let i = 0; i < 90; i++) box.step(1 / 60);
+  const bc = box.camera.position;
+  assert.equal(box.g.ctx.world.overlapBox(bc.x - 0.19, bc.y - 0.19, bc.z - 0.19, bc.x + 0.19, bc.y + 0.19, bc.z + 0.19, SOLID.CLIP), false, 'clear of the walls');
+});
+
 test('rig: the death camera turns to the killer only while it can see them: a killer behind a wall leaves it on the body (firstrun-2)', { skip: simStatus().world ? false : 'world.js is a placeholder' }, () => {
   // A wall across the north, between the camera's place behind the body and the killer beyond it.
   const h = rigHarness((b) => b.box([-8, 0, -6.4], [8, 4, -6], 'concrete', { kind: 'wall' }));

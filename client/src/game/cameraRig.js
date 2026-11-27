@@ -30,6 +30,8 @@ const DEATH_PULL_STEP = 0.25;
 const DEATH_NEAR = 0.4;
 /** The camera settles for a direction that lets it pull back at least this far. */
 const DEATH_ROOM = 2.4;
+/** A clear view: this much open air round the lens there (firstrun-2: not half the frame a wall at grazing range). */
+const DEATH_CLEAR = 0.6;
 /** Directions tried around the body, as offsets from "straight behind": nearest first. */
 const DEATH_SIDES = [0, Math.PI / 4, -Math.PI / 4, Math.PI / 2, -Math.PI / 2, (3 * Math.PI) / 4, (-3 * Math.PI) / 4, Math.PI];
 /**
@@ -175,19 +177,32 @@ export function createCameraRig(g) {
     const py = r.feetY + DEATH_PIVOT_UP;
     const pz = r.feetZ;
     if (death.time === 0) {
-      // Straight behind the body if there is room; with a wall at the player's back, the nearest side that has it.
+      // Straight behind the body if there is room and a clear view (open air round the lens); else the
+      // nearest side that has both; else the nearest with room; with none, the longest reach.
       let bestYaw = death.backYaw;
       let best = -1;
+      let roomYaw = NaN;
+      const world = ctx.world;
       for (let i = 0; i < DEATH_SIDES.length; i++) {
         const yaw = death.backYaw + DEATH_SIDES[i];
         const reach = deathReach(px, py, pz, yaw);
+        if (reach >= DEATH_ROOM) {
+          const x = px + arm.x * reach;
+          const y = py + arm.y * reach;
+          const z = pz + arm.z * reach;
+          if (!world || !world.overlapBox(x - DEATH_CLEAR, y - DEATH_CLEAR, z - DEATH_CLEAR, x + DEATH_CLEAR, y + DEATH_CLEAR, z + DEATH_CLEAR, SOLID.CLIP)) {
+            roomYaw = NaN;
+            bestYaw = yaw;
+            break;
+          }
+          if (roomYaw !== roomYaw) roomYaw = yaw;
+        }
         if (reach > best + 0.01) {
           best = reach;
           bestYaw = yaw;
         }
-        if (reach >= DEATH_ROOM) break;
       }
-      death.backYaw = bestYaw;
+      death.backYaw = roomYaw === roomYaw ? roomYaw : bestYaw;
       const start = Math.min(deathReach(px, py, pz, bestYaw), DEATH_START);
       death.fromX = px + arm.x * start;
       death.fromY = py + arm.y * start;

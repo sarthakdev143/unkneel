@@ -268,7 +268,7 @@ test('death: the soldier becomes a corpse that lingers, fades and is released', 
 });
 
 test('the lens never sits inside a body (firstrun-2): in the death camera a soldier within NEAR_LENS of the camera is not drawn, living or a corpse, the local one too; drawn again once clear', async () => {
-  assert.equal(NEAR_LENS, 0.7);
+  assert.equal(NEAR_LENS, 1, 'its line within 1 m: its body, shoulders and gun within about 0.7 m');
   const views = [remote(2, { x: 0, z: 0 }), remote(3, { x: 10, z: 0 })];
   const t = await setup(views);
   const cam = t.ctx.engine.camera.position;
@@ -278,14 +278,14 @@ test('the lens never sits inside a body (firstrun-2): in the death camera a sold
   const far = soldierAt(t.scene, 10, 0);
   assert.ok(walker.visible && far.visible);
   // A finisher walks through the death camera: the lens inside its chest, then beside its shoulder.
-  for (const [x, y, z] of [[0, 1.2, 0.1], [0.4, 1.4, 0.3], [0, 0.4, 0.5]]) {
+  for (const [x, y, z] of [[0, 1.2, 0.1], [0.4, 1.4, 0.3], [0, 0.4, 0.5], [0.6, 1.5, 0.7]]) {
     cam.set(x, y, z);
     t.frame(1);
     assert.equal(walker.visible, false, `hidden with the lens at ${x}, ${y}, ${z}: body, gun, shadow and its enemy glow alike`);
     assert.equal(far.visible, true, 'the rest are drawn');
     assert.ok(t.characters.getHeadWorld(2, { x: 0, y: 0, z: 0 }), 'still on screen as far as the game is concerned: its tag anchor, its events');
   }
-  cam.set(0, 1.4, 1.2);
+  cam.set(0, 1.4, 1.3);
   t.frame(1);
   assert.equal(walker.visible, true, 'clear of the lens: drawn again');
   // First person never hides an enemy (a knife fight is fought at arm's length).

@@ -41,10 +41,11 @@ const LOD_NEAR = Object.freeze({ low: 9, medium: 16, high: 24, ultra: 34 });
 const LOD_MAX = Object.freeze({ low: 2, medium: 4, high: 6, ultra: 11 });
 const _m = new THREE.Vector3();
 /**
- * The lens never sits inside a body (firstrun-2): in the death camera a soldier,
- * living or a corpse, whose body (feet to head) passes this close to the camera is not drawn that frame.
+ * The lens never sits inside a body (firstrun-2): in the death camera a soldier, living or a corpse,
+ * whose feet-to-head line passes this close to the camera is not drawn that frame: its body, shoulders
+ * and gun about 0.7 m from the lens (a 0.7 m line left a finisher's chest filling half the frame).
  */
-export const NEAR_LENS = 0.7;
+export const NEAR_LENS = 1;
 
 /** Is the line from the soldier's feet to its head within NEAR_LENS of the camera at `c`? */
 function nearLens(s, c) {
