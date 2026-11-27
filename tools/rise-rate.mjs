@@ -54,11 +54,17 @@ async function playOne(mapId, tier, seed) {
     match.addPlayer({ id: i, name: bots.BOT_NAMES[i - 1], team: i % 2 === 1 ? TEAM.ALPHA : TEAM.BRAVO, isBot: true, loadout: botLoadout(i), conn: null, loaded: true });
   }
   ensureNav(match.world, mapDef);
-  const t = { downs: 0, rises: 0, finishes: 0, bleeds: 0, kills: 0, errors: 0, minutes: 0, scores: [0, 0], open: 0, downedShots: 0, downsThatFired: 0, downedHits: 0 };
+  const t = { downs: 0, rises: 0, finishes: 0, bleeds: 0, kills: 0, errors: 0, minutes: 0, scores: [0, 0], open: 0, downedShots: 0, downsThatFired: 0, downedHits: 0, firstFireMs: -1, firstHitMs: -1 };
   const downedNow = new Set();
   const firedThisDown = new Set();
+  // bots-3: the pace guard: how long after the pre-round the first shot and the first hit come.
+  let liveAt = -1;
   const emit = match.emit.bind(match);
   match.emit = (ev) => {
+    if (match.phase === PHASE.LIVE && liveAt >= 0) {
+      if (ev.type === 'fire' && t.firstFireMs < 0) t.firstFireMs = match.time - liveAt;
+      if (ev.type === 'hit' && t.firstHitMs < 0 && ev.attacker !== ev.victim) t.firstHitMs = match.time - liveAt;
+    }
     if (ev.type === 'down') {
       t.downs++;
       downedNow.add(ev.id);
@@ -95,7 +101,10 @@ async function playOne(mapId, tier, seed) {
   while (!match.ended && match.phase !== PHASE.POST && guard-- > 0) {
     time += TICK_MS;
     match.step(time);
-    if (match.phase === PHASE.LIVE) liveTicks++;
+    if (match.phase === PHASE.LIVE) {
+      if (liveAt < 0) liveAt = match.time;
+      liveTicks++;
+    }
   }
   t.open = downedNow.size;
   t.minutes = (liveTicks * TICK_MS) / 60000;
@@ -166,4 +175,12 @@ for (const r of rows) {
 }
 summary.byTier = Object.fromEntries(Object.entries(tiers).map(([k, t]) => [k, t.resolved ? t.rises / t.resolved : 0]));
 console.log(`by tier: ${Object.entries(summary.byTier).map(([k, v]) => `${k} ${(100 * v).toFixed(1)}%`).join('  ')}`);
+// The pace guard (bots-3): the median match's first shot and first hit after the pre-round.
+const median = (a) => {
+  const s = a.filter((x) => x >= 0).sort((x, y) => x - y);
+  return s.length ? s[Math.floor(s.length / 2)] : NaN;
+};
+summary.firstFireMs = median(rows.map((r) => r.firstFireMs));
+summary.firstHitMs = median(rows.map((r) => r.firstHitMs));
+console.log(`first contact after the pre-round (median of matches): first shot ${(summary.firstFireMs / 1000).toFixed(1)} s, first hit ${(summary.firstHitMs / 1000).toFixed(1)} s`);
 if (JSON_OUT) writeFileSync(JSON_OUT, JSON.stringify({ summary, rows }, null, 2));

@@ -36,6 +36,72 @@ const recruitCells = (runs) => runs.filter((r) => r.mode === 'rise' && r.tier ==
 const recruitBm = (runs) => sum(recruitCells(runs), (r) => botMin(r));
 const recruitDowns = (runs) => recruitCells(runs).flatMap((r) => r.downs).filter((d) => d.end !== 'open');
 
+// ---------------------------------------------------------------------------- bots-3 measures
+const MAPS = ['drydock', 'sandhaven', 'railyard'];
+const v4 = (rs) => rs.filter((r) => r.v >= 4);
+const bandOf = (g, x) => { const u = (x - g.ax) / (g.bx - g.ax); return u < 0.12 ? 0 : u < 0.4 ? 1 : u < 0.6 ? 2 : u < 0.88 ? 3 : 4; };
+const laneOf = (g, z) => { const v = (z - g.zmin) / (g.zmax - g.zmin); return v < 1 / 3 ? 0 : v < 2 / 3 ? 1 : 2; };
+/** A map's lanes outside the spawn yards: bot time share / walkable area share (nodes), north / middle / south. */
+function laneRatios(rs, m) {
+  const r2 = rs.filter((r) => r.map === m && r.clusters.length);
+  if (!r2.length) return null;
+  const g = r2[0].geometry;
+  const area = [0, 0, 0];
+  for (const c of r2[0].clusters) { const b = bandOf(g, c[1]); if (b >= 1 && b <= 3) area[laneOf(g, c[3])] += c[4]; }
+  const time = [0, 1, 2].map((l) => sum(r2, (r) => r.area[1][l] + r.area[2][l] + r.area[3][l]));
+  const ta = time.reduce((a, b) => a + b, 0);
+  const aa = area.reduce((a, b) => a + b, 0);
+  return [0, 1, 2].map((l) => (time[l] / ta) / (area[l] / aa));
+}
+/** A map's 4 m cells (by storey) outside the spawn yards: share never entered, and the share of cells holding half the bot time. */
+function cellCoverage(rs, m) {
+  const r2 = rs.filter((r) => r.map === m && r.clusters.length);
+  if (!r2.length) return null;
+  const g = r2[0].geometry;
+  const cells = new Map();
+  for (const r of r2) {
+    for (const c of r.clusters) {
+      const ix = Math.floor(c[1] / 4);
+      if (bandOf(g, (ix + 0.5) * 4) % 4 === 0) continue; // a spawn yard (band 0 or 4)
+      const key = `${ix},${Math.floor(c[3] / 4)},${c[2] > 1.5 ? 1 : 0}`;
+      const e = cells.get(key) || { v: 0, n: 0 };
+      e.v += c[5];
+      e.n += c[4] / r2.length;
+      cells.set(key, e);
+    }
+  }
+  const all = [...cells.values()].filter((e) => e.n >= 4);
+  const visits = all.map((e) => e.v).sort((a, b) => a - b);
+  const tot = visits.reduce((a, b) => a + b, 0);
+  let acc = 0;
+  let half = 0;
+  for (let i = visits.length - 1; i >= 0; i--) { acc += visits[i]; if (acc >= tot / 2) { half = visits.length - i; break; } }
+  return { dead: all.filter((e) => e.v === 0).length, all: all.length, half: pct(half, all.length), min: sum(r2, (r) => r.liveMin) };
+}
+const riseCells = (rs) => v4(rs).filter((r) => r.mode === 'rise');
+const riseBm = (rs) => sum(riseCells(rs), (r) => botMin(r));
+const passiveEp = (runs) => sum(runs, (r) => TIERS.reduce((a, t) => a + (r.passiveEp[t] || 0), 0));
+/** RISE downs whose finisher was first assigned 15 m or more away (optionally: of one finisher tier). */
+const farDowns = (rs, tier) => riseCells(rs).flatMap((r) => r.downs).filter((d) => d.end !== 'open' && d.assignD >= 15 && (!tier || d.assignTier === tier));
+
+section('bots-3: lanes, coverage, the non-finishers, far finishes, pace');
+for (const mp of MAPS) {
+  m(`${mp}: lane time / area share outside the yards, N / M / S`, (rs) => { const l = laneRatios(rs, mp); return l ? l.map((v) => fmt(v, 2)).join(' / ') : '-'; }, 0, 'M <= 1.3, S >= 0.75');
+  m(`${mp}: 4 m cells outside the yards never entered (half the time in % of cells)`, (rs) => { const c = cellCoverage(rs, mp); return c ? `${c.dead}/${c.all} ${fmt(pct(c.dead, c.all))}% (${fmt(c.half)}%)` : '-'; }, 0, 'never entered halved');
+}
+m('passive near a downed enemy (no fight, no errand, >= 2 s) /bm, Rise', (rs) => passiveEp(riseCells(rs)) / riseBm(rs), 3, '<= 0.02');
+m('  of which recruit cells /bm', (rs) => passiveEp(recruitCells(v4(rs))) / recruitBm(v4(rs)), 3);
+m('  cross-check: standing still near one, no fight, >= 2 s, any errand /bm, Rise', (rs) => sum(riseCells(rs), (r) => Object.entries(r.standNearDowned || {}).filter(([k]) => TIERS.includes(k.split(':')[0])).reduce((a, [, v]) => a + v, 0)) / riseBm(rs), 3);
+for (const t of ['', ...TIERS]) {
+  m(`far downs${t ? ` (${t} finisher)` : ''}: n / median first finish shot m / bled out while assigned`, (rs) => {
+    const d = farDowns(rs, t);
+    const fired = d.filter((x) => x.finFireD >= 0).map((x) => x.finFireD);
+    return `${d.length} / ${fmt(q(fired, 0.5))} / ${d.filter((x) => x.end === 'bleed' && x.assignedEnd).length}`;
+  }, 0, t ? '' : 'median <= 7, bleeds halved');
+}
+m('first contact after the pre-round, median s: first notice / first shot', (rs) => `${fmt(q(v4(rs).map((r) => r.firstNotice).filter((x) => x >= 0), 0.5) / 1000)} / ${fmt(q(v4(rs).map((r) => r.firstFire).filter((x) => x >= 0), 0.5) / 1000)}`, 0, '<= +15%');
+m('spawn to first contact, s: p25 / p50 / p75 (lives)', (rs) => { const l = v4(rs).flatMap((r) => r.lifeContact).filter((x) => TIERS.includes(x[0])).map((x) => x[1] / 1000); return `${fmt(q(l, 0.25))} / ${fmt(q(l, 0.5))} / ${fmt(q(l, 0.75))} (n=${l.length})`; }, 0, 'p50 <= +15%');
+
 section('1 Finishing a downed player (recruit cells)');
 m('downs resolved / bled out', (rs) => { const d = recruitDowns(rs); return `${d.length} / ${d.filter((x) => x.end === 'bleed').length}`; });
 m('sprayed >= 3 s and bled out /bm', (rs) => recruitDowns(rs).filter((d) => d.end === 'bleed' && d.targetedTicks >= 180).length / recruitBm(rs), 3, '<= 0.04');
@@ -158,4 +224,42 @@ for (const row of rows) {
   }
   const [name, f, d, target] = row;
   console.log(`${name.padEnd(W)} ${sets.map((rs) => fmt(f(rs), d).padStart(16)).join(' ')}  ${target || ''}`);
+}
+
+// ---------------------------------------------------------------------------- bots-3 diagnostics (--diag)
+if (process.argv.includes('--diag')) {
+  sets.forEach((rs, i) => {
+    const runs = v4(rs);
+    console.log(`\n== diagnostics ${i === 0 ? 'A' : 'B'} (${runs.length} v4 runs)`);
+    const near = {};
+    for (const r of riseCells(rs)) for (const [k, v] of Object.entries(r.nearDowned)) near[k] = (near[k] || 0) + v;
+    const tot = Object.values(near).reduce((a, b) => a + b, 0);
+    console.log(`near (< 12 m) a downed enemy, not finishing it: ${fmt(tot / 3600, 1)} bot-min; ` + Object.entries(near).sort((a, b) => b[1] - a[1]).slice(0, 14).map(([k, v]) => `${k} ${fmt(pct(v, tot))}%`).join(', '));
+    for (const t of TIERS) {
+      const d = farDowns(rs, t);
+      const why = {};
+      for (const x of d) why[x.finFireWhy || 'never'] = (why[x.finFireWhy || 'never'] || 0) + 1;
+      const fired = d.filter((x) => x.finFireD >= 0);
+      console.log(`far downs, ${t} finisher: n=${d.length}; assigned at m p50 ${fmt(q(d.map((x) => x.assignD), 0.5))}; first finish shot m p25/p50/p75 ${fmt(q(fired.map((x) => x.finFireD), 0.25))}/${fmt(q(fired.map((x) => x.finFireD), 0.5))}/${fmt(q(fired.map((x) => x.finFireD), 0.75))}; nearest p50 ${fmt(q(d.map((x) => x.finMinD), 0.5))}; why ${JSON.stringify(why)}; ends ${JSON.stringify(d.reduce((a, x) => ((a[x.end] = (a[x.end] || 0) + 1), a), {}))}`);
+    }
+    const all = riseCells(rs).flatMap((r) => r.downs).filter((d) => d.end !== 'open' && d.assignD >= 0);
+    console.log(`all assigned downs: n=${all.length}; assigned at m p25/p50/p75 ${fmt(q(all.map((x) => x.assignD), 0.25))}/${fmt(q(all.map((x) => x.assignD), 0.5))}/${fmt(q(all.map((x) => x.assignD), 0.75))}`);
+    const logs = riseCells(rs).flatMap((r) => r.passiveLog.map((x) => ({ map: r.map, tier: r.tier, seed: r.seed, ...x })));
+    for (const x of logs.slice(0, 12)) console.log(`  passive: ${JSON.stringify(x)}`);
+    const stand = {};
+    for (const r of riseCells(rs)) for (const [k, v] of Object.entries(r.standNearDowned || {})) stand[k] = (stand[k] || 0) + v;
+    console.log(`standing still near a downed enemy >= 2 s, by errand: ${JSON.stringify(stand)}`);
+    const pk = {};
+    for (const r of runs) for (const [k, v] of Object.entries(r.pushKind || {})) { const kind = k.split(':')[1]; pk[kind] = (pk[kind] || 0) + v; }
+    const pkt = Object.values(pk).reduce((a, b) => a + b, 0);
+    console.log(`push ticks by kind: ${Object.entries(pk).map(([k, v]) => `${k} ${fmt(pct(v, pkt))}%`).join(', ')}`);
+    for (const mp of MAPS) {
+      const la = {};
+      for (const r of runs.filter((x) => x.map === mp)) for (const [k, v] of Object.entries(r.laneAct || {})) { const a = (la[k] ||= [0, 0, 0]); v.forEach((n, j) => { a[j] += n; }); }
+      const tot2 = Object.values(la).reduce((a, v) => a + v[0] + v[1] + v[2], 0);
+      console.log(`${mp} lane time outside the yards by activity (share of all; N/M/S within it): ` + Object.entries(la).sort((a, b) => (b[1][0] + b[1][1] + b[1][2]) - (a[1][0] + a[1][1] + a[1][2])).map(([k, v]) => { const n = v[0] + v[1] + v[2]; return `${k} ${fmt(pct(n, tot2), 0)}% (${v.map((x) => fmt(pct(x, n), 0)).join('/')})`; }).join(', '));
+    }
+    const far = riseCells(rs).flatMap((r) => (r.farFireLog || []).map((x) => ({ map: r.map, tier: r.tier, seed: r.seed, ...x })));
+    for (const x of far.slice(0, 10)) console.log(`  far first shot: ${JSON.stringify(x)}`);
+  });
 }

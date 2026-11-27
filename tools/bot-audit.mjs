@@ -4,6 +4,10 @@
 // (standing still, strafe reversals), awareness of being shot from behind, grenade dodges, plus the
 // guards (reaction and first shot, accuracy, kill rates, spawn kills, clumping, idle / wall-push / orbit
 // rates, fire without sight). One JSON per cell; tools/bot-audit-report.mjs prints the verdict.
+// bots-3 adds: bots standing passive near a downed enemy (no fight target, no errand, >= 2 s), the finisher's
+// distance when it is first assigned and when it first fires on a downed enemy (far downs: 15 m+), and the time
+// from a spawn (and from the start of the live phase) to first contact. Lane shares and 4 m cell coverage come
+// from the per-cluster visits the JSON already holds (the report works them out).
 //
 //   node tools/bot-audit.mjs <map> <mode> <tier> <seed> <minutes> [probe=none|proxy|idle|mid] [--out=<dir>]
 //   node tools/bot-audit.mjs --grid [--shift=<n>] [--out=<dir>]   the audit's 30 cells and a frozen newcomer at spawn, one
@@ -164,6 +168,7 @@ for (const p of players) {
     dyaw: new Float64Array(RING3), turn: 0, lastYaw: 0,
     orbitOn: false, loopOn: false, spinOn: false, spawnAt: -1e9, spawnX: 0, spawnZ: 0, lastFleeAt: -1e9,
     kills: 0, deaths: 0, drops: 0, downs: 0, shots: 0, hits: 0,
+    passive: 0, contactDone: true,
   });
 }
 
@@ -184,6 +189,9 @@ const T = {
   blind: [], sound: [], frag: [], throws: {}, explodes: 0,
   activityTicks: {}, whyTicks: {},
   navReadyTick: -1, firstLiveTick: -1, errors: [],
+  // bots-3: passive near a downed enemy (episodes >= 2 s, by tier), what bots near one do (ticks by tier:category),
+  // first contact (ms after the live phase starts: first enemy noticed, first shot), each life's spawn -> first notice.
+  passiveEp: {}, passiveLog: [], nearDowned: {}, firstNotice: -1, firstFire: -1, lifeContact: [],
 };
 for (const p of players) T.activityTicks[label(p)] = {};
 
@@ -252,13 +260,14 @@ match.emit = (ev) => {
   if (type !== 'hit' && type !== 'down' && type !== 'finish' && type !== 'kill' && type !== 'rise') { curShot = null; curExplode = null; }
   if (type === 'spawn') {
     const s = S.get(ev.id);
-    if (s) { s.spawnAt = now; s.spawnX = ev.x; s.spawnZ = ev.z; }
+    if (s) { s.spawnAt = now; s.spawnX = ev.x; s.spawnZ = ev.z; s.contactDone = false; }
     if (probe === 'mid' && probeP && ev.id === probeP.id && midSpot) { const st = probeP.state; st.x = midSpot.x; st.y = midSpot.y; st.z = midSpot.z; st.vx = st.vy = st.vz = 0; st.yaw = midSpot.yaw; }
   } else if (type === 'fire') {
     const shooter = byId.get(ev.id);
     const s = S.get(ev.id);
     if (shooter && s && match.phase === PHASE.LIVE) {
       s.shots++;
+      if (T.firstFire < 0) T.firstFire = (match.tick - T.firstLiveTick) * TICK_MS;
       const bot = shooter.brain.bot;
       const tid = bot ? bot.fightId : 0;
       const tgt = tid ? byId.get(tid) : null;
@@ -289,6 +298,21 @@ match.emit = (ev) => {
           dn.shots++;
           dn.shooters.add(ev.id);
           if (now < dn.graceEnd) dn.graceShots++;
+          // bots-3: the assigned finisher's first shot at it: how far, and why from there.
+          if (bot && bot.senses.finishId === tid && dn.finFireD < 0) {
+            dn.finFireD = +Math.hypot(dx, dz).toFixed(1);
+            if (!dn.assignAt) { dn.assignAt = now; dn.assignD = dn.finFireD; dn.assignTier = label(shooter); }
+            dn.finFireTier = label(shooter);
+            const sst = shooter.state;
+            const why = dn.finFireD <= bot.skill.finishFrom + 0.25 ? 'near' : bot.errand === 6 || bot.cover.active ? 'cover'
+              : bot.senses.attackerId === tid && now - bot.senses.hurtAt < 1500 ? 'shotAt' : now < tgt.firingUntil ? 'firing'
+                : sst.health < 50 ? 'hurt' : bot.closeLate ? 'late' : bot.gun.outranged ? 'outranged' : 'other';
+            dn.finFireWhy = why;
+            // A far first shot: where, and what the finisher was doing (a real position for a test).
+            if (why !== 'near' && dn.assignD >= 15 && (T.farFireLog ||= []).length < 30) {
+              T.farFireLog.push({ why, assignD: dn.assignD, sinceAssign: now - dn.assignAt, sinceClose: now - bot.closeSince, victim: [+t.x.toFixed(1), +t.y.toFixed(1), +t.z.toFixed(1)], ...ctx(shooter) });
+            }
+          }
         }
         // blindside: the hit bot fires back at its attacker
         const bl = blindOpen.get(ev.id);
@@ -357,7 +381,7 @@ match.emit = (ev) => {
     }
   } else if (type === 'down') {
     const vic = byId.get(ev.id);
-    downs.set(ev.id, { id: ev.id, label: vic ? label(vic) : '?', t0: now, graceEnd: now + C.RISE.GRACE * 1000, by: ev.by, shots: 0, graceShots: 0, shooters: new Set(), firedBack: 0, hitsBack: 0, seenTicks: 0, anySeenTicks: 0, targetedTicks: 0, nearTicks: 0, end: '', endAt: 0 });
+    downs.set(ev.id, { id: ev.id, label: vic ? label(vic) : '?', t0: now, graceEnd: now + C.RISE.GRACE * 1000, by: ev.by, shots: 0, graceShots: 0, shooters: new Set(), firedBack: 0, hitsBack: 0, seenTicks: 0, anySeenTicks: 0, targetedTicks: 0, nearTicks: 0, end: '', endAt: 0, assignAt: 0, assignD: -1, assignTier: '', lastAssignedAt: -1e9, finMinD: -1, finFireD: -1, finFireTier: '', finFireWhy: '', assignedEnd: 0 });
     const s = S.get(ev.id);
     if (s) s.downs++;
     const by = S.get(ev.by);
@@ -374,6 +398,7 @@ match.emit = (ev) => {
     if (dn) {
       dn.end = type === 'rise' ? 'rise' : ev.bleed ? 'bleed' : 'finish';
       dn.endAt = now;
+      dn.assignedEnd = now - dn.lastAssignedAt < 1000 ? 1 : 0;
       dn.finisher = type === 'finish' ? ev.by : 0;
       downs.delete(ev.id);
       T.downs.push({ ...dn, shooters: dn.shooters.size });
@@ -477,6 +502,47 @@ while (T.liveTicks < want && guard-- > 0 && !match.ended) {
       if (bot.fleeUntil > now) s.lastFleeAt = now;
       inc(T.activityTicks[s.label], bot.scrambleUntil > now ? 'scramble' : bot.activity);
       if (bot.fightId) inc(T.whyTicks, `${s.label}:${WHY_NAMES[bot.gun.why]}`);
+      // ---- bots-3: first contact of this life (an enemy noticed), and the live phase's first
+      if (bot.senses.contacts > 0) {
+        if (!s.contactDone) { s.contactDone = true; T.lifeContact.push([s.label, Math.round(now - s.spawnAt)]); }
+        if (T.firstNotice < 0) T.firstNotice = (match.tick - T.firstLiveTick) * TICK_MS;
+      }
+      // ---- bots-3: near (< 12 m) a downed enemy past its grace and not finishing it: what does it do?
+      let near = null;
+      let nearD = Infinity;
+      for (const e of players) {
+        if (e === p || !e.state.alive || !e.state.downed || !api.isEnemy(p.id, e.id)) continue;
+        const dn = downs.get(e.id);
+        if (!dn || now < dn.graceEnd) continue;
+        const d = Math.hypot(e.state.x - st.x, e.state.z - st.z);
+        if (d < 12 && d < nearD) { nearD = d; near = e; }
+      }
+      // ---- bots-3: what kind of push (answering a lead, toward the enemy spawn, old news)
+      if (bot.errand === 1) {
+        const es = spawnC[st.team === TEAM.ALPHA ? TEAM.BRAVO : TEAM.ALPHA];
+        inc(T.pushKind ||= {}, `${s.label}:${bot.respondingTo > 0 ? 'lead' : es && Math.hypot(bot.goalX - es.x, bot.goalZ - es.z) < 16 ? 'spawn' : 'old'}`);
+      }
+      // A visible stand: near a downed enemy, nobody to fight, not moving, >= 2 s, whatever the errand (the cross-check).
+      if (near && bot.fightId !== near.id && !bot.fightId && !bot.targetId && Math.hypot(st.vx, st.vz) < 0.25) {
+        s.vpassive = (s.vpassive || 0) + 1;
+        if (s.vpassive === 120) inc(T.standNearDowned ||= {}, `${s.label}:${bot.errand ? ERRAND_NAMES[bot.errand] + (bot.holding ? '+hold' : '') : 'none'}`);
+      } else s.vpassive = 0;
+      if (near && bot.fightId !== near.id) {
+        const cat = bot.fightId ? 'fight' : bot.targetId ? 'target' : bot.errand !== 0 ? `${ERRAND_NAMES[bot.errand]}${bot.holding ? '+hold' : ''}`
+          : `none${bot.scanUntil > now ? '+scan' : ''}${bot.lookUntil > now ? '+look' : ''}${bot.throwPhase ? '+throw' : ''}${bot.cover.active ? '+coverSearch' : ''}`;
+        inc(T.nearDowned, `${s.label}:${cat}`);
+        if (!bot.fightId && !bot.targetId && bot.errand === 0) {
+          s.passive++;
+          if (s.passive === 120) {
+            inc(T.passiveEp, s.label);
+            if (T.passiveLog.length < 40) {
+              const face = Math.abs(angleDiff(st.yaw, yawTo(st.x, st.z, near.state.x, near.state.z)));
+              const fin = players.find((q) => q.brain.bot && q.state.alive && !q.state.downed && q.brain.bot.senses.finishId === near.id);
+              T.passiveLog.push({ cat, d: +nearD.toFixed(1), faceDowned: +face.toFixed(2), finisher: fin ? fin.id : 0, finD: fin ? +Math.hypot(fin.state.x - near.state.x, fin.state.z - near.state.z).toFixed(1) : -1, ...ctx(p) });
+            }
+          }
+        } else s.passive = 0;
+      } else s.passive = 0;
     }
     if (p === probeP && (probe === 'idle' || probe === 'mid')) continue;
     // ---- standing still > 3 s
@@ -609,6 +675,22 @@ while (T.liveTicks < want && guard-- > 0 && !match.ended) {
     }
   }
 
+  // ---- bots-3: who is finishing each downed enemy past its grace, and from how far (every tick)
+  for (const dn of downs.values()) {
+    if (now < dn.graceEnd) continue;
+    const v = byId.get(dn.id);
+    if (!v || !v.state.alive) continue;
+    for (const b of players) {
+      const bb = b.brain.bot;
+      if (!bb || !isBotP(b) || !b.state.alive || b.state.downed || bb.senses.finishId !== dn.id || !api.isEnemy(b.id, dn.id)) continue;
+      const d = +Math.hypot(v.state.x - b.state.x, v.state.z - b.state.z).toFixed(1);
+      if (!dn.assignAt) { dn.assignAt = now; dn.assignD = d; dn.assignTier = label(b); }
+      dn.lastAssignedAt = now;
+      dn.finMinD = dn.finMinD < 0 ? d : Math.min(dn.finMinD, d);
+      break;
+    }
+  }
+
   if (sample) {
     // ---- raw line-of-sight exposures (cone ignored) and downed visibility
     for (const b of players) {
@@ -651,6 +733,12 @@ while (T.liveTicks < want && guard-- > 0 && !match.ended) {
       const st = p.state;
       if (!st.alive || !p.hasEntity || p === probeP || zmin === Infinity) continue;
       T.area[band(st.x)][lane(st.z)]++;
+      // bots-3: lane time outside the yards by what the bot was doing (which activity funnels into the middle)
+      const bnd = band(st.x);
+      if (bnd >= 1 && bnd <= 3 && p.brain.bot && !st.downed) {
+        const act = p.brain.bot.scrambleUntil > now ? 'scramble' : p.brain.bot.activity;
+        ((T.laneAct ||= {})[act] ||= [0, 0, 0])[lane(st.z)]++;
+      }
       T.areaSamples++;
       if (T.clusterVisits) {
         const node = grid.nodeAt(st.x, st.y, st.z, 0.8, 2, true);
@@ -713,7 +801,7 @@ if (grid.ready) {
 const frag = T.frag.map((m) => [...m.values()]);
 delete T.frag;
 delete T.clusterVisits;
-T.v = 3;
+T.v = 4;
 const result = {
   map: mapId, mode, tier, seed: SEED, minutes: MINUTES, probe, wallS: (Date.now() - wall0) / 1000, liveMin: T.liveTicks / 3600,
   bands: BANDS, lanes: LANES, geometry: { ax, bx, zmin, zmax, xmin, xmax }, heapMB: Math.round(process.memoryUsage().heapUsed / 1e6),
