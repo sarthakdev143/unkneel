@@ -622,3 +622,159 @@ test('a downed enemy a team-mate is finishing is a target again the moment it fi
   views[1].firing = false;
   assert.equal(s.pickTarget(me, 0, 1300, side), 0, 'quiet: still the team-mate\'s');
 });
+
+// ---- bots-3: a far finish is walked up to, out of cover too.
+
+/** Run a finish: how it ended, how near the bot came, and how far off it was at its first shot at the kneeling one. */
+function runFinishShots({ h, bot, human }, each = null) {
+  let nearest = Infinity;
+  let first = -1;
+  let end = 'open';
+  for (let i = 0; i < Math.round((RISE.BLEED_OUT + 0.3) / DT) && end === 'open'; i++) {
+    if (each) each(i);
+    h.tick();
+    const d = Math.hypot(bot.state.x - human.state.x, bot.state.z - human.state.z);
+    nearest = Math.min(nearest, d);
+    for (const e of h.clients[0].events) {
+      if (e.type === 'fire' && e.id === bot.id && first < 0) first = d;
+      if (e.type === 'finish' && e.id === human.id) end = e.bleed ? 'bleed' : 'finished';
+    }
+    h.clients[0].events.length = 0;
+  }
+  return { end, nearest, first };
+}
+
+test('a recruit finisher sitting in cover leaves it for a far down, fit and with nobody else about: it walks up and finishes close', () => {
+  const s = finishSetup('recruit', 18, () => {});
+  const { h, brain } = s;
+  const { finishFrom } = getSkill('recruit');
+  // It was fighting from behind something (a post at range) when the enemy went down.
+  brain.errand = ERRAND.COVER;
+  brain.coverWhy = COVER.POST;
+  brain.holding = true;
+  brain.coverLow = false;
+  brain.holdUntil = h.match.time + 12000;
+  brain.coverMinUntil = h.match.time + 8000;
+  const { end, nearest, first } = runFinishShots(s);
+  assert.ok(nearest <= finishFrom, `it left cover and walked up (nearest ${nearest.toFixed(1)} m)`);
+  assert.ok(first >= 0 && first <= finishFrom + 0.3, `its first shot came from close by (${first.toFixed(1)} m)`);
+  assert.equal(end, 'finished', 'and it finished the kneeling one by hand');
+});
+
+test('a finisher in cover to heal stays in it: the far down is finished from there or left', () => {
+  const s = finishSetup('recruit', 18, () => {});
+  const { h, bot, brain } = s;
+  brain.errand = ERRAND.COVER;
+  brain.coverWhy = COVER.HURT;
+  brain.holding = true;
+  brain.coverLow = false;
+  brain.holdUntil = h.match.time + 12000;
+  brain.coverMinUntil = h.match.time + 8000;
+  // Fit enough to walk up (FINISH_WALK_HEALTH), but it came here to heal and is not healed yet.
+  const { nearest } = runFinishShots(s, () => { bot.state.health = 60; });
+  assert.ok(nearest > 16, `healing, it did not walk up (nearest ${nearest.toFixed(1)} m)`);
+});
+
+// ---- bots-3: the others near a down a team-mate is finishing cover it: they face out, not at the kneeling body.
+
+/** A Rise room: a recruit bot at (-16, -6), human `a` downed 6 m east of it, human `b` an enemy out of sight to the south. */
+function coverRoom() {
+  const { h, bot } = botRoom(2, 'recruit');
+  const [a, b] = h.clients.map((c) => h.player(c));
+  for (const p of [a, b]) {
+    if (p.state.team === bot.state.team) {
+      p.state.team = bot.state.team === 1 ? 2 : 1;
+      p.room.team = p.state.team;
+    }
+  }
+  const brain = bot.brain.bot;
+  plant(bot, -16, -6, -Math.PI / 2);
+  plant(a, -10, -6, Math.PI / 2);
+  plant(b, -20.5, 12, Math.PI);
+  for (const p of [a, b]) {
+    p.state.health = 1e6;
+    p.state.spawnProt = 0;
+  }
+  bot.state.spawnProt = 0;
+  bot.state.health = 1e6;
+  for (let i = 0; i < 60; i++) {
+    plant(bot, -16, -6, bot.state.yaw);
+    plant(a, -10, -6, a.state.yaw);
+    if (!brain.senses.noticed[a.id]) brain.aim.reset(-Math.PI / 2, 0);
+    h.tick();
+  }
+  assert.equal(brain.senses.noticed[a.id], 1, 'it has seen the one that goes down');
+  a.state.health = 100;
+  applyDamage(h.match, a, 250, 150, 'kr7', ZONE.TORSO, a.state.x, 1, a.state.z, -30, 1.6, -6);
+  assert.equal(a.state.downed, true);
+  return { h, bot, brain, a, b };
+}
+const yawTo = (s, x, z) => Math.atan2(-(x - s.x), -(z - s.z));
+const off = (y1, y2) => {
+  const d = Math.abs(y1 - y2) % (2 * Math.PI);
+  return d > Math.PI ? 2 * Math.PI - d : d;
+};
+
+test('near a down a team-mate is finishing, a bot with nothing to do covers it: it faces out toward the likely threat, then moves on', () => {
+  const { h, bot, brain, a, b } = coverRoom();
+  let guarded = false;
+  let guardAt = 0;
+  let atBody = 0;
+  let out = 0;
+  let idle = 0;
+  let longestIdle = 0;
+  let movedOn = false;
+  for (let i = 0; i < Math.round((RISE.GRACE + 6) / DT); i++) {
+    // A team-mate (not in the match) holds the finish all along; the side heard of b a while ago, to the south.
+    brain.side.claimFinish(a.id, 250, 1, h.match.time);
+    brain.side.callOut(b.id, -20.5, 0, 12, h.match.time - 6000);
+    plant(a, -10, -6, a.state.yaw);
+    h.tick();
+    if (h.match.time < a.downGraceUntil + 300) continue;
+    assert.notEqual(brain.targetId, a.id, 'the kneeling one is the team-mate\'s');
+    if (brain.errand === ERRAND.GUARD) {
+      if (!guarded) guardAt = h.match.time;
+      guarded = true;
+      assert.ok(brain.holding, 'covering is holding a spot, not wandering');
+      const y = bot.state.yaw;
+      // (Half a second to turn round.)
+      if (h.match.time - guardAt > 500 && off(y, yawTo(bot.state, a.state.x, a.state.z)) < 0.5) atBody++;
+      if (off(y, yawTo(bot.state, -20.5, 12)) < 0.9) out++;
+    } else if (guarded && brain.errand !== ERRAND.NONE) movedOn = true;
+    if (!brain.fightId && !brain.targetId && brain.errand === ERRAND.NONE) longestIdle = Math.max(longestIdle, ++idle);
+    else idle = 0;
+  }
+  assert.ok(guarded, 'it covered the finish');
+  assert.ok(out > 60, `facing out toward where the enemy was last heard of (${out} ticks)`);
+  assert.equal(atBody, 0, 'never staring at the kneeling body');
+  assert.ok(longestIdle < 60, `never standing about with nothing to do (${longestIdle} ticks at most)`);
+  assert.ok(movedOn, 'and then it got on with its own war');
+  assert.ok(b.state.alive);
+});
+
+test('a bot in cover watching the spot where its enemy went down turns its watch out while a team-mate finishes it', () => {
+  const { h, bot, brain, a } = coverRoom();
+  // In cover, eyes on where its enemy was (now kneeling there).
+  brain.errand = ERRAND.COVER;
+  brain.coverWhy = COVER.RELOAD;
+  brain.holding = true;
+  brain.coverLow = false;
+  brain.holdUntil = h.match.time + 9000;
+  brain.coverMinUntil = h.match.time + 9000;
+  brain.threatX = a.state.x;
+  brain.threatY = a.state.y + 1.6;
+  brain.threatZ = a.state.z;
+  let atBody = 0;
+  let out = 0;
+  for (let i = 0; i < Math.round((RISE.GRACE + 3) / DT); i++) {
+    brain.side.claimFinish(a.id, 250, 1, h.match.time);
+    plant(bot, -16, -6, bot.state.yaw);
+    plant(a, -10, -6, a.state.yaw);
+    h.tick();
+    if (h.match.time < a.downGraceUntil + 800 || brain.errand !== ERRAND.COVER) continue;
+    if (off(bot.state.yaw, yawTo(bot.state, a.state.x, a.state.z)) < 0.5) atBody++;
+    else out++;
+  }
+  assert.ok(out > 60, `it watches somewhere else (${out} ticks)`);
+  assert.ok(atBody < 10, `not the kneeling body (${atBody} ticks)`);
+});

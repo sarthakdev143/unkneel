@@ -15,19 +15,120 @@ import { getRole } from './skill.js';
 import { ROUTE } from './nav/route.js';
 import { FAIL } from './nav/planner.js';
 import { NODE } from './nav/grid.js';
-import { bestLead } from './team.js';
+import { bestLead, FINISH_CLAIM_MS } from './team.js';
 import { ALERT } from './senses.js';
 import { seekCover, pumpCover } from './cover.js';
 import { skipTag } from './tags.js';
 import {
   ERRAND, COVER, dist2, spawnCentre, sampleNear, releaseTraffic, claimTraffic, endErrand, setErrand, requestRoute, startHunt,
-  vantageFree, vantageWeight, takeVantage,
+  vantageFree, vantageWeight, takeVantage, startPush, passVia,
 } from './errands.js';
+import { laneGeometry, viaPassed } from './lanes.js';
 
 const _hit = createRayHit();
 const _pt = { x: 0, y: 0, z: 0 };
+const _out = { x: 0, y: 0, z: 0 };
 /** An enemy known to be within this many metres is met from cover, not walked up to. */
 const NEAR_LEAD = 26;
+/**
+ * RISE (bots-3): a downed enemy within this many metres that a team-mate is finishing is covered by the others with
+ * nothing of their own to do: they hold where they stand facing out (GUARD) for GUARD_MS plus up to GUARD_RAND_MS,
+ * or until the down is over, then get on with their own war; one sitting in cover with its eyes on the kneeling
+ * body turns them out instead. Out is toward the side's latest word of an enemy on its feet, else the enemy's end.
+ */
+export const GUARD_NEAR = 12;
+export const GUARD_MS = 2000;
+export const GUARD_RAND_MS = 1500;
+/** A watch is "on the body" when the spot watched is this near a downed enemy (metres). */
+const ON_BODY = 3;
+/** Headings tried, nearest the threat first, for one with a view (outwardYaw). */
+const OUT_TURNS = Object.freeze([0, 0.45, -0.45, 0.9, -0.9, 1.35, -1.35]);
+
+/**
+ * RISE: a downed enemy within GUARD_NEAR that a team-mate is finishing (its claim is fresh) and that this bot has
+ * seen in the last few seconds: its id, else 0.
+ */
+export function finishToCover(bot, me, now) {
+  const side = bot.side;
+  if (!side) return 0;
+  const senses = bot.senses;
+  const players = senses.players;
+  const api = bot.api;
+  for (let i = 0; i < players.length; i++) {
+    const p = players[i];
+    const pid = p.id;
+    if (pid >= 256 || !p.alive || !p.downed || !api.isEnemy(bot.id, pid)) continue;
+    if (senses.seenAt[pid] <= 0 || now - senses.seenAt[pid] > 3000) continue;
+    const holder = side.finisher[pid];
+    if (holder === 0 || holder === bot.id || now - side.finisherAt[pid] > FINISH_CLAIM_MS) continue;
+    if (dist2(p.x, p.z, me.x, me.z) > GUARD_NEAR * GUARD_NEAR) continue;
+    return pid;
+  }
+  return 0;
+}
+
+/** Where trouble would come from: the side's latest word of an enemy on its feet, else the enemy's end of the map. */
+function threatPoint(bot, me, now, out) {
+  const api = bot.api;
+  const lead = bestLead(bot.board, bot.side, api, bot.senses.players, bot.id, me, now, 99, true);
+  if (lead) {
+    out.x = lead.x;
+    out.y = lead.y;
+    out.z = lead.z;
+    return true;
+  }
+  const home = me.team > 0 ? spawnCentre(api, me.team === 1 ? 2 : 1, _pt) : null;
+  if (!home) return false;
+  out.x = home.x;
+  out.y = home.y;
+  out.z = home.z;
+  return true;
+}
+
+/** Facing out toward the threat, turned off a wall right in front (the first heading near it with 4 m of view). NaN: none. */
+function outwardYaw(bot, me, now) {
+  if (!threatPoint(bot, me, now, _out)) return NaN;
+  const base = Math.atan2(-(_out.x - me.x), -(_out.z - me.z));
+  const world = bot.api.world;
+  const eyeY = me.y + 1.5;
+  for (let i = 0; i < OUT_TURNS.length; i++) {
+    const yaw = base + OUT_TURNS[i];
+    if (!world.raycast(me.x, eyeY, me.z, -Math.sin(yaw), 0, -Math.cos(yaw), 4, RAY.BULLET, _hit)) return yaw;
+  }
+  return base;
+}
+
+/** Cover a team-mate's finish of `downId`: hold this spot facing out. @returns {boolean} false when there is no "out" */
+function startGuard(bot, me, downId, now) {
+  const yaw = outwardYaw(bot, me, now);
+  if (yaw !== yaw) return false;
+  const rnd = bot.api.random;
+  endErrand(bot);
+  bot.errand = ERRAND.GUARD;
+  bot.errandAt = now;
+  bot.guardId = downId;
+  bot.guardedId = downId;
+  bot.holding = true;
+  bot.holdYaw = yaw;
+  bot.holdUntil = now + GUARD_MS + rnd() * GUARD_RAND_MS;
+  bot.holdCrouch = rnd() < 0.4;
+  bot.scanPhase = rnd() * 6;
+  return true;
+}
+
+/** Sitting in cover with its eyes on a kneeling body a team-mate is finishing: the eyes go out instead (once a down). */
+function watchOut(bot, me, now) {
+  const down = finishToCover(bot, me, now);
+  if (down === 0 || down === bot.guardedId) return;
+  const p = bot._view(down);
+  if (!p || dist2(p.x, p.z, bot.threatX, bot.threatZ) > ON_BODY * ON_BODY) return;
+  bot.guardedId = down;
+  const yaw = outwardYaw(bot, me, now);
+  if (yaw !== yaw) return;
+  bot.threatX = me.x - Math.sin(yaw) * 20;
+  bot.threatY = me.y + 1.6;
+  bot.threatZ = me.z - Math.cos(yaw) * 20;
+}
 
 /**
  * Pick what to do next and start on it.
@@ -79,7 +180,7 @@ function chooseErrand(bot, me, now) {
     if (lead && (teams || rnd() < 0.7)) {
       let node = grid.nodeAt(lead.x, lead.y, lead.z, 1.2, 4, true);
       if (node < 0 || (grid.flags[node] & NODE.MAIN) === 0) node = sampleNear(bot, lead.x, lead.z, 0, 14);
-      if (setErrand(bot, me, ERRAND.PUSH, node, now, true)) {
+      if (startPush(bot, me, node, now)) {
         bot.respondingTo = lead.id;
         bot.side.responders[lead.id]++;
         return true;
@@ -88,7 +189,7 @@ function chooseErrand(bot, me, now) {
       const home = spawnCentre(api, me.team === 1 ? 2 : 1, _pt);
       if (home) {
         const node = sampleNear(bot, home.x + (rnd() - 0.5) * 16, home.z + (rnd() - 0.5) * 16, 0, 10);
-        if (setErrand(bot, me, ERRAND.PUSH, node, now, true)) return true;
+        if (startPush(bot, me, node, now)) return true;
       }
     }
   }
@@ -99,7 +200,7 @@ function chooseErrand(bot, me, now) {
     if (old && old.age > 4000) {
       const blur = Math.min(24, 5 + old.age * 0.0006);
       const node = sampleNear(bot, old.x + (rnd() - 0.5) * blur, old.z + (rnd() - 0.5) * blur, 0, 12);
-      if (setErrand(bot, me, ERRAND.PUSH, node, now, true)) return true;
+      if (startPush(bot, me, node, now)) return true;
     }
   }
 
@@ -287,11 +388,16 @@ function hold(bot, me, now, dt) {
     // Chest-high cover is looked over now and then; whoever is still out there gets shot at from here.
     if (bot.coverLow) bot.holdCrouch = !popUp(bot, me, now);
   } else {
-    // Sweep the view across the lane this vantage looks down.
+    // Covering a team-mate's finish (GUARD): over when the down is.
+    if (bot.errand === ERRAND.GUARD) {
+      const p = bot._view(bot.guardId);
+      if (!p || !p.alive || !p.downed) bot.holdUntil = Math.min(bot.holdUntil, now + 300);
+    }
+    // Sweep the view across the lane this vantage looks down (or out, covering a finish).
     bot.scanPhase += dt * 0.55;
     const sweep = Math.sin(bot.scanPhase) * 0.5 + Math.sin(bot.scanPhase * 2.3) * 0.12;
     if (now < bot.lookUntil) lookAtPoint(bot, me, dt);
-    else aim.look(bot.holdYaw + sweep, -0.02, dt, 0.6);
+    else aim.look(bot.holdYaw + sweep, -0.02, dt, bot.errand === ERRAND.GUARD ? 1.2 : 0.6);
     // Sights up for a scoped or long-zoom gun; never with the knife out, whose ADS button is the stab.
     const def = heldGunDef(me);
     if (def !== null && (getRole(def.id).scoped || def.adsZoom >= 2.5)) bot.buttons |= BUTTON.ADS;
@@ -351,6 +457,7 @@ export function roam(bot, me, now, dt) {
     if (found < 0 && bot.cover.why === COVER.WATCH && bot.watchId > 0) startHunt(bot, me, bot.watchId, now);
   }
   if (bot.holding) {
+    if (bot.errand === ERRAND.COVER) watchOut(bot, me, now);
     hold(bot, me, now, dt);
     return;
   }
@@ -364,6 +471,14 @@ export function roam(bot, me, now, dt) {
     // A lost contact comes first.
     const lost = bot.senses.freshestLost(now, bot.skill.memory * 1000);
     if (lost && now - bot.huntGaveUpAt > 3000) startHunt(bot, me, lost, now);
+    // RISE: nothing of its own to do next to a team-mate's finish: cover it, once (bots-3).
+    if (bot.errand === ERRAND.NONE) {
+      const down = finishToCover(bot, me, now);
+      if (down !== 0 && down !== bot.guardedId && startGuard(bot, me, down, now)) {
+        hold(bot, me, now, dt);
+        return;
+      }
+    }
     if (bot.errand === ERRAND.NONE && !chooseErrand(bot, me, now)) {
       degraded(bot, me, now, dt);
       return;
@@ -378,6 +493,13 @@ export function roam(bot, me, now, dt) {
     route.adopted = false;
     if (bot.lanes) claimTraffic(bot);
   }
+  // A push down a lane: by its waypoint, in its lane (or at it), on to the push's own goal, the lane kept (lanes.js).
+  if (bot.viaNode >= 0 && (state === ROUTE.ARRIVED || viaPassed(laneGeometry(bot.grid, bot.api), me.x, me.z, bot.goalX, bot.goalZ, bot.pushLane))) {
+    passVia(bot, me, now);
+    if (state === ROUTE.ARRIVED) return;
+  }
+  // The end of the leg to a waypoint already passed, the plan of the next leg still on its way: not there yet.
+  if (state === ROUTE.ARRIVED && route.planning && route.cur.goalNode !== bot.goalNode) return;
   if (state === ROUTE.ARRIVED) {
     arrived(bot, me, now);
     return;

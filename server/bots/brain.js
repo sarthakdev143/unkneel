@@ -154,6 +154,13 @@ export class Bot {
     this.planUp = -1;
     this.planUpTries = 0;
     this.respondingTo = 0;
+    /** A push's lane (lanes.js LANE.*, -1: none), the lane's waypoint it heads for first (-1: none) and its own goal after it. */
+    this.pushLane = -1;
+    this.viaNode = -1;
+    this.pushGoal = -1;
+    /** RISE: the downed enemy whose finish by a team-mate this bot is covering (GUARD), and the last one it covered. */
+    this.guardId = 0;
+    this.guardedId = 0;
     this.holding = false;
     this.holdUntil = 0;
     this.holdYaw = 0;

@@ -37,6 +37,8 @@ class Side {
     this.responders = new Uint8Array(MAX_ID);
     /** Vantage index -> bot id holding or walking to it. */
     this.holds = new Map();
+    /** Members pushing down each lane (lanes.js LANE.*: north, middle, south) right now. */
+    this.lanePush = new Uint8Array(3);
     this.lastKillKey = -1;
     /** RISE: the member finishing each downed enemy (0 = nobody), when it last picked it, and how far off it was. */
     this.finisher = new Uint16Array(MAX_ID);

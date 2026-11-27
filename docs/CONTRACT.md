@@ -3497,7 +3497,14 @@ no target either, unless it is the one hurting this bot or firing at it (`firing
 of the bot): the others keep fighting, and a fight that ends on a
 downed enemy left be starts no hunt of it and no watch of it from cover (`_fightOver`; cover sought for a hurt
 then hides from where the hurt came from, and waits until the bot has placed that hurt: `Senses.hurt` below), nor
-is a downed enemy a lead to push toward or post against (`bestLead` in `team.js`). On its knees a brain claims nothing and pulls toward a downed enemy
+is a downed enemy a lead to push toward or post against (`bestLead` in `team.js`). **The others cover the finish**
+(2026-11-28, bots-3, `roam.js`): a bot with nothing of its own to do (no target, no errand, no lost contact to hunt)
+within `GUARD_NEAR` (12 m) of a downed enemy that a team-mate is finishing (a fresh claim) and that it has seen in
+the last 3 s holds where it stands facing out (`ERRAND.GUARD`, holding, its view sweeping as on a vantage) for
+`GUARD_MS` (2 s) plus up to `GUARD_RAND_MS` (1.5 s), or until the down is over, once a down, then gets on with its
+own war; out is toward the side's latest word of an enemy on its feet (`bestLead`, old news included), else the
+enemy's spawn, turned off a wall within 4 m. One sitting in cover whose watched spot is within 3 m of that kneeling
+body turns its watch out the same way. On its knees a brain claims nothing and pulls toward a downed enemy
 as before (a kill from the knees is a rise). One still in its grace is `protected` (`BotPlayerView.protected`:
 it cannot be hurt, so it is neither shot nor chosen while anyone else is there); a downed enemy in reach that is
 not this bot's finish is not shot at unless it shoots at this bot. A bot gives a finish up when for `FINISH_STUCK_MS`
@@ -3507,7 +3514,10 @@ finish of this bot's, so a team-mate may take it). **The finisher closes in** (`
 taking up a finish drops the errand in hand (not cover); farther than its tier's `finishFrom` (`skill.js`:
 recruit 6 m, regular 20 m; a veteran's is `FINISH_REACH`, so it never holds) it holds its fire and advances on a
 route, running where the way allows, until it is within `finishNear` (3.5 / 14 / 30 m). It walks up only fit and
-not in cover or looking for it; it stops and fires at once when the downed enemy shoots at it (a hit lately, or
+not in cover or looking for it; behind cover or looking for it when it takes the finish, it comes out for the walk
+up (and the closing time starts then) unless it went there to heal (`COVER.HURT`), something hit it within
+`FINISH_COVER_QUIET_MS` (2.5 s) or another enemy is in contact (bots-3: from cover recruits fired on a far down
+from where they sat); it stops and fires at once when the downed enemy shoots at it (a hit lately, or
 firing in view: a miss counts), and after `FINISH_CLOSE_MS` (3.5 s) of closing it finishes from where it is.
 Whatever the walk-up says, a gun that cannot reach from where it stands (`Gun.outranged`, in sight: a shotgun
 beyond its spread), the knife in the hands or nothing left to shoot means closing in on a route, as in any fight. It
@@ -3551,6 +3561,20 @@ downs rose 25.5% → 31.0% (recruit 17.5% → 30.4%, regular 27.7% → 29.3%, ve
   crossfire's cover in a fight, the cover a fight left on a downed enemy seeks, and the facing on the knees. Hit by
   someone already in view, the hit is placed at once and exactly, and the reaction is cut short (sight, not the
   hit, places it).
+- **Lanes** (2026-11-28, bots-3, `lanes.js`, `startPush` in `errands.js`): a map's lanes are the thirds of its width
+  across the line between the two teams' spawn centres (north, middle, south; worked out once per grid). In a team
+  mode every push (toward a lead, toward the enemy's spawn, toward old news) is handed a lane when it starts, by lot
+  over `LANE_BASE` (north 1, middle 0.6, south 1), each lane's lot divided by 1 + `LANE_CROWD` (1) for every member
+  of the side already pushing down it (`Side.lanePush`). Down an outer lane, a push at least `LANE_MIN_PUSH` (30 m)
+  long that covers at least `LANE_MIN_SPAN` (a quarter) of the spawn-to-spawn line walks first to a waypoint in that
+  lane: the entry node of a roam cluster on the ground in the core of the lane (0.04–0.27 or 0.73–0.96 of the width),
+  between a quarter and three quarters of the way along the line and between the bot and its goal (15% of the push's
+  span clear of either end), drawn by lot, and no detour of more than `LANE_DETOUR` (1.5) times the direct distance
+  plus 8 m; with none, or down the middle, the push goes the direct way (an outer lane without a waypoint holds no
+  lane). The waypoint is passed within `VIA_REACH` (5 m) of it inside its lane, or on arriving, and the push goes on
+  to its own goal (`passVia`); a re-plan still heads for the waypoint, and the lane is the push's, counted on the
+  side's board, until the errand ends. A route planned around team traffic weighs a lane zone a team-mate is routed
+  through at `TRAFFIC_WEIGHT` (1, was 0.45) per team-mate, so mates' routes spread.
 - **Grenades** (`dodgeGrenades`): a bot runs only from a frag it knows of: its own; one it has seen (in its view
   cone, within `NADE_SIGHT` (30 m), a clear `lineOfSight` from its eye, and noticed with its tier's `nadeSpot`
   chance: recruit 0.5, regular 0.8, veteran 1, looked at once per frag); or one it heard bounce (a `bounce` heard,

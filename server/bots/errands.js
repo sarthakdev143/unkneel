@@ -5,9 +5,18 @@
 // bookkeeping); which errand to take and what to do along the way is roam.js.
 
 import { NODE } from './nav/grid.js';
+import { isTeamMode } from '../../shared/constants.js';
+import { LANE, laneGeometry, pickLane, laneVia } from './lanes.js';
 
-export const ERRAND = Object.freeze({ NONE: 0, PUSH: 1, PATROL: 2, HOLD: 3, HUNT: 4, CHECK: 5, COVER: 6, PEEK: 7, TAG: 8 });
-export const ERRAND_NAMES = Object.freeze(['none', 'push', 'patrol', 'hold', 'hunt', 'check', 'cover', 'peek', 'tag']);
+/**
+ * How much a lane zone that a team-mate is already routed through adds to a route's cost there, per mate (1: a
+ * zone with one mate in it costs twice its length). Was 0.45, and mates' routes ran down the same middle.
+ */
+export const TRAFFIC_WEIGHT = 1;
+
+/** GUARD (bots-3, RISE): holding where it stands, facing out, while a team-mate finishes a downed enemy close by (roam.js). */
+export const ERRAND = Object.freeze({ NONE: 0, PUSH: 1, PATROL: 2, HOLD: 3, HUNT: 4, CHECK: 5, COVER: 6, PEEK: 7, TAG: 8, GUARD: 9 });
+export const ERRAND_NAMES = Object.freeze(['none', 'push', 'patrol', 'hold', 'hunt', 'check', 'cover', 'peek', 'tag', 'guard']);
 /** Why a bot went for cover (cover.js): it decides how long it stays there and what it does after. */
 export const COVER = Object.freeze({ NONE: 0, HURT: 1, RELOAD: 2, WATCH: 3, AMBUSH: 4, POST: 5 });
 
@@ -76,6 +85,10 @@ export function endErrand(bot) {
     if (r[bot.respondingTo] > 0) r[bot.respondingTo]--;
   }
   bot.respondingTo = 0;
+  if (bot.pushLane >= 0 && bot.side && bot.side.lanePush[bot.pushLane] > 0) bot.side.lanePush[bot.pushLane]--;
+  bot.pushLane = -1;
+  bot.viaNode = -1;
+  bot.pushGoal = -1;
   bot.vantage = -1;
   bot.errand = ERRAND.NONE;
   bot.holding = false;
@@ -105,6 +118,54 @@ export function setErrand(bot, me, kind, node, now, lanes) {
   return requestRoute(bot, me, now);
 }
 
+/**
+ * Start a push toward the enemy at `node`, down a lane (lanes.js): in a team mode a long push is handed one of the
+ * three lanes (`lane`, or drawn for the side by pickLane) and, down an outer lane, walks to a waypoint in it first
+ * (viaNode), then on to its own goal (pushGoal, passVia). The lane is the push's for as long as it lasts: a re-plan
+ * still heads for the waypoint, and the side counts the member in that lane until the errand ends.
+ * @param {number} [lane] LANE.* to use (default: drawn by lot)
+ * @returns {boolean} as setErrand
+ */
+export function startPush(bot, me, node, now, lane = -1) {
+  const api = bot.api;
+  const grid = bot.grid;
+  let via = -1;
+  let pick = -1;
+  if (node >= 0 && bot.side && isTeamMode(api.mode) && me.team > 0) {
+    const geo = laneGeometry(grid, api);
+    if (geo) {
+      pick = lane >= 0 ? lane : pickLane(bot.side.lanePush, api.random);
+      via = laneVia(geo, grid, me.x, me.z, grid.nodeX(node), grid.nodeZ(node), pick, api.random);
+      // An outer lane with no waypoint (a short push, a long detour) is the direct way: no lane of its own.
+      if (via < 0 && pick !== LANE.MIDDLE) pick = -1;
+    }
+  }
+  const ok = setErrand(bot, me, ERRAND.PUSH, via >= 0 ? via : node, now, true);
+  if (bot.errand !== ERRAND.PUSH) return ok;
+  bot.viaNode = via;
+  bot.pushGoal = via >= 0 ? node : -1;
+  if (pick >= 0) {
+    bot.pushLane = pick;
+    bot.side.lanePush[pick]++;
+  }
+  return ok;
+}
+
+/** A push's lane waypoint is passed: on to its own goal, the lane kept. */
+export function passVia(bot, me, now) {
+  const node = bot.pushGoal;
+  const grid = bot.grid;
+  bot.viaNode = -1;
+  bot.pushGoal = -1;
+  bot.goalNode = node;
+  bot.goalX = grid.nodeX(node);
+  bot.goalY = grid.nodeY[node];
+  bot.goalZ = grid.nodeZ(node);
+  bot.requestAt = 0;
+  bot.requestFails = 0;
+  return requestRoute(bot, me, now);
+}
+
 /** (Re)request the route of the errand in hand. */
 export function requestRoute(bot, me, now) {
   const side = bot.side;
@@ -114,7 +175,7 @@ export function requestRoute(bot, me, now) {
     seed: Math.floor(bot.api.random() * 0x7fffffff) + 1,
     noise: lanes ? 0.7 : 0.15,
     traffic: lanes ? side.traffic : null,
-    trafficWeight: 0.45,
+    trafficWeight: TRAFFIC_WEIGHT,
     danger: lanes ? side.danger : null,
     dangerWeight: 0.5,
   });

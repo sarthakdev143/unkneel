@@ -310,7 +310,7 @@ match.emit = (ev) => {
             dn.finFireWhy = why;
             // A far first shot: where, and what the finisher was doing (a real position for a test).
             if (why !== 'near' && dn.assignD >= 15 && (T.farFireLog ||= []).length < 30) {
-              T.farFireLog.push({ why, assignD: dn.assignD, sinceAssign: now - dn.assignAt, sinceClose: now - bot.closeSince, victim: [+t.x.toFixed(1), +t.y.toFixed(1), +t.z.toFixed(1)], ...ctx(shooter) });
+              T.farFireLog.push({ fwhy: why, assignD: dn.assignD, closeLate: bot.closeLate, hp: sst.health, sinceAssign: now - dn.assignAt, sinceClose: now - bot.closeSince, victim: [+t.x.toFixed(1), +t.y.toFixed(1), +t.z.toFixed(1)], ...ctx(shooter) });
             }
           }
         }
@@ -527,6 +527,14 @@ while (T.liveTicks < want && guard-- > 0 && !match.ended) {
         s.vpassive = (s.vpassive || 0) + 1;
         if (s.vpassive === 120) inc(T.standNearDowned ||= {}, `${s.label}:${bot.errand ? ERRAND_NAMES[bot.errand] + (bot.holding ? '+hold' : '') : 'none'}`);
       } else s.vpassive = 0;
+      // With a mate finishing it and nobody to fight: eyes on the kneeling body, or out where trouble would come from?
+      if (near && bot.fightId !== near.id && !bot.fightId && !bot.targetId) {
+        const mate = players.some((q) => q !== p && q.brain.bot && q.state.alive && !q.state.downed && q.brain.bot.senses.finishId === near.id);
+        if (mate) {
+          const atBody = Math.abs(angleDiff(st.yaw, yawTo(st.x, st.z, near.state.x, near.state.z))) < 0.6;
+          inc(T.nearFace ||= {}, `${s.label}:${bot.holding ? (bot.errand === 6 ? 'cover' : 'hold') : 'other'}:${atBody ? 'body' : 'away'}`);
+        }
+      }
       if (near && bot.fightId !== near.id) {
         const cat = bot.fightId ? 'fight' : bot.targetId ? 'target' : bot.errand !== 0 ? `${ERRAND_NAMES[bot.errand]}${bot.holding ? '+hold' : ''}`
           : `none${bot.scanUntil > now ? '+scan' : ''}${bot.lookUntil > now ? '+look' : ''}${bot.throwPhase ? '+throw' : ''}${bot.cover.active ? '+coverSearch' : ''}`;

@@ -60,6 +60,8 @@ export const FINISH_BURST = 3;
 export const FINISH_STUCK_MS = 1000;
 /** RISE: a kneeling body does not move: this share of the tier's slop (aim.js) stays on a downed target. */
 export const FINISH_SLOP = 0.35;
+/** RISE (bots-3): a finisher in cover comes out to walk up only when nothing has hit it for this long (ms). */
+export const FINISH_COVER_QUIET_MS = 2500;
 
 /** The enemy as the bot knows it this tick: the real thing while in sight, the memory of it otherwise. */
 const _seen = { id: 0, x: 0, y: 0, z: 0, vx: 0, vz: 0, crouchT: 0, yaw: 0, lean: 0, protected: false };
@@ -347,6 +349,18 @@ export function fight(bot, me, target, now, dt) {
       // its route is free for the walk up and nothing is taken up again at the kneeling body's feet. Cover is
       // never left for it.
       if (bot.errand !== ERRAND.NONE && bot.errand !== ERRAND.COVER) endErrand(bot);
+    }
+    // bots-3: behind cover (or looking for it) when the enemy went down, and not there to heal: fit, not hit lately and
+    // nobody else in contact, it comes out for the walk up, as anyone would (from cover a recruit sprayed a far down
+    // from where it sat). The walk up starts from here.
+    const coverWhy = bot.cover.active ? bot.cover.why : bot.coverWhy;
+    if (fit && (bot.errand === ERRAND.COVER || bot.cover.active) && coverWhy !== COVER.HURT && now - senses.hurtAt > FINISH_COVER_QUIET_MS
+      && otherThreat(bot, me, id) === 0) {
+      bot.cover.active = false;
+      if (bot.errand === ERRAND.COVER) endErrand(bot);
+      bot.closeSince = now;
+      bot.closeOkAt = now;
+      bot.closeBest = dist;
     }
     bot.closeLate = now - bot.closeSince > FINISH_CLOSE_MS;
     walkUp = fit && !shotAt && !bot.closeLate && bot.errand !== ERRAND.COVER && !bot.cover.active;
