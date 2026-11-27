@@ -9,6 +9,7 @@
 // of the match than BotMatchApi offers, and nothing is noticed through a wall.
 
 import { eyeHeight } from '../../shared/pose.js';
+import { angleDiff } from '../../shared/math.js';
 
 const MAX_ID = 256;
 /** RISE: a downed enemy nearer than this (metres) is the target to finish... */
@@ -25,6 +26,15 @@ export const FINISH_HURT_MS = 1500;
  * and takes no finish more than twice its tier's finishFrom away (it would only spray it; a fit member may).
  */
 export const FINISH_WALK_HEALTH = 50;
+/** RISE: a downed enemy a bot gave up finishing (it could not get at it: fight.js) is no finish of its own this long (ms). */
+export const FINISH_LEAVE_MS = 4000;
+/** An enemy firing with its view within this (radians) of a bot is firing at it. */
+const FIRING_AT = 0.35;
+
+/** Is this enemy (a BotPlayerView) firing at me, as anyone can tell from its muzzle and the way it faces? */
+export function firingAt(p, me) {
+  return p.firing === true && Math.abs(angleDiff(p.yaw, Math.atan2(-(me.x - p.x), -(me.z - p.z)))) < FIRING_AT;
+}
 /**
  * A noticed enemy that slips out of sight stays "in contact" this long (ms):
  * a pillar is not an escape. Meanwhile the bot works from where it last saw
@@ -106,6 +116,8 @@ export class Senses {
     this.bounceZ = 0;
     /** RISE: the downed enemy this bot's last pickTarget took to finish (it holds the side's claim), or 0. */
     this.finishId = 0;
+    /** RISE: when this bot last gave up finishing each downed enemy (leaveFinish). */
+    this.leftAt = new Float64Array(MAX_ID).fill(-1e9);
     /** This think's BotMatchApi.players() (fetched once a think; never kept beyond it). */
     this.players = [];
     /** BotMatchApi.canSee(me, focusId) of this tick, when update() had to ask for it (else -1): fight() need not ask twice. */
@@ -133,6 +145,18 @@ export class Senses {
     this.hurtPendingAt = 0;
     this.bounceAt = -1e9;
     this.finishId = 0;
+    this.leftAt.fill(-1e9);
+  }
+
+  /**
+   * RISE: this bot gives up finishing a downed enemy it cannot get at (fight.js FINISH_STUCK_MS): the claim is let go,
+   * and for FINISH_LEAVE_MS that enemy is no finish of this bot's (a team-mate may take it).
+   */
+  leaveFinish(enemyId, now, side) {
+    if (enemyId <= 0 || enemyId >= MAX_ID) return;
+    this.leftAt[enemyId] = now;
+    if (this.finishId === enemyId) this.finishId = 0;
+    if (side) side.releaseFinish(enemyId, this.id);
   }
 
   /** Raise an alert unless a more pressing, fresher one is already standing. */
@@ -160,9 +184,11 @@ export class Senses {
     this.attackerId = attackerId;
     this.hurtAt = now;
     const skill = this.skill;
+    // Shot by someone already in view: the eyes place it, at once and exactly.
+    const seen = attackerId > 0 && attackerId < MAX_ID && this.visibleSince[attackerId] > 0;
     let x = sx;
     let z = sz;
-    if (skill.hurtError > 0) {
+    if (skill.hurtError > 0 && !seen) {
       const a = (this.api.random() * 2 - 1) * skill.hurtError;
       const dx = sx - meX;
       const dz = sz - meZ;
@@ -175,7 +201,7 @@ export class Senses {
     this.pendingX = x;
     this.pendingY = sy;
     this.pendingZ = z;
-    if (skill.hurtDelay > 0 || skill.hurtDelayRand > 0) {
+    if (!seen && (skill.hurtDelay > 0 || skill.hurtDelayRand > 0)) {
       // Already waiting to place an earlier hit: this one is placed with it.
       if (this.hurtPendingAt === 0) this.hurtPendingAt = now + (skill.hurtDelay + this.api.random() * skill.hurtDelayRand) * 1000;
     } else this._placeHurt(now);
@@ -412,10 +438,10 @@ export class Senses {
           } else if (shotByStanding) {
             // ...never with an enemy on its feet shooting at this bot,
             continue;
-          } else if ((side !== null && !side.mayFinish(pid, id, dist, now)) || (me.health < FINISH_WALK_HEALTH && dist > this.skill.finishFrom * 2)) {
+          } else if ((side !== null && !side.mayFinish(pid, id, dist, now)) || (me.health < FINISH_WALK_HEALTH && dist > this.skill.finishFrom * 2) || now - this.leftAt[pid] < FINISH_LEAVE_MS) {
             // ...and by one member of the side, one that can walk up to it or is near: the rest leave it be
             // unless it is shooting at them.
-            if (!(shotLately && pid === this.attackerId)) continue;
+            if (!((shotLately && pid === this.attackerId) || firingAt(p, me))) continue;
           } else if (score < FINISH_REACH) {
             score -= FINISH_PULL;
             pull = true;

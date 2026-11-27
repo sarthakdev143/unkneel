@@ -3493,18 +3493,24 @@ holds the claim on the side's board (`Side.mayFinish` in `team.js`: the chosen f
 holder takes it over), no enemy on its feet has hurt it within `FINISH_HURT_MS` (1.5 s), and it is fit to walk up
 (health at least `FINISH_WALK_HEALTH`, 50) or within twice its tier's `finishFrom` (below) of the downed enemy.
 Hurt by one, the bot takes no downed enemy at all, so it turns to whoever shot it. A downed enemy that another member is finishing is
-no target either, unless it is the one hurting this bot: the others keep fighting, and a fight that ends on a
+no target either, unless it is the one hurting this bot or firing at it (`firingAt`: firing, its view within 0.35 rad
+of the bot): the others keep fighting, and a fight that ends on a
 downed enemy left be starts no hunt of it and no watch of it from cover (`_fightOver`; cover sought for a hurt
 then hides from where the hurt came from, and waits until the bot has placed that hurt: `Senses.hurt` below), nor
 is a downed enemy a lead to push toward or post against (`bestLead` in `team.js`). On its knees a brain claims nothing and pulls toward a downed enemy
 as before (a kill from the knees is a rise). One still in its grace is `protected` (`BotPlayerView.protected`:
 it cannot be hurt, so it is neither shot nor chosen while anyone else is there); a downed enemy in reach that is
-not this bot's finish is not shot at unless it shoots at this bot. **The finisher closes in** (`fight.js`):
+not this bot's finish is not shot at unless it shoots at this bot. A bot gives a finish up when for `FINISH_STUCK_MS`
+(1 s) it has neither been able to fire (fired, aiming, between taps, reloading, switching, or holding on purpose)
+nor come 0.5 m nearer (`Senses.leaveFinish`: the claim is let go, and for `FINISH_LEAVE_MS` (4 s) that enemy is no
+finish of this bot's, so a team-mate may take it). **The finisher closes in** (`fight.js`):
 taking up a finish drops the errand in hand (not cover); farther than its tier's `finishFrom` (`skill.js`:
 recruit 6 m, regular 20 m; a veteran's is `FINISH_REACH`, so it never holds) it holds its fire and advances on a
 route, running where the way allows, until it is within `finishNear` (3.5 / 14 / 30 m). It walks up only fit and
-not in cover or looking for it; it stops and fires at once when the
-downed enemy shoots at it, and after `FINISH_CLOSE_MS` (3.5 s) of closing it finishes from where it is. It
+not in cover or looking for it; it stops and fires at once when the downed enemy shoots at it (a hit lately, or
+firing in view: a miss counts), and after `FINISH_CLOSE_MS` (3.5 s) of closing it finishes from where it is.
+Whatever the walk-up says, a gun that cannot reach from where it stands (`Gun.outranged`, in sight: a shotgun
+beyond its spread), the knife in the hands or nothing left to shoot means closing in on a route, as in any fight. It
 finishes standing, in bursts of at most `FINISH_BURST` (3) rounds, and a kneeling body does not move, so the
 part of the aim's unsteadiness that is a distance at the target (`slop`, aim.js) is `FINISH_SLOP` (0.35) of the
 tier's on any downed target. While finishing a hurt bot does not turn its back on the downed enemy to run for
@@ -3522,7 +3528,7 @@ downs rose 25.5% → 30.2% (recruit 17.5% → 27.6%, regular 27.7% → 31.2%, ve
   trigger waits while the hand is more than `triggerHigh` (recruit 1, others 0 = never) target radii above the aim
   point (`Aim.errorUp`: sights coming down onto a man from eye level pass his head first). So a recruit's stray shot
   finds the legs or the ground rather than the head: a lethal headshot eliminates at once and skips the RISE down.
-  Neither applies on a downed target (a head hit there only finishes). Measured (`tools/bot-audit.mjs`,
+  Neither applies on a downed target (a head hit there only finishes; an excursion turned low is let go). Measured (`tools/bot-audit.mjs`,
   recruit Rise cells, all of bots-2 in): headshot eliminations 24% → 7% of lethal moments, the head 15% → 5% of
   recruit hits; recruit accuracy 7.6% → 10.3% (band 6–12%; 9–11% on each map).
 - **Footwork** (`fight.js`): a strafe is a leg in one direction of `STRAFE_MIN_MS` (800) plus up to `STRAFE_SPAN_MS`
@@ -3531,7 +3537,9 @@ downs rose 25.5% → 30.2% (recruit 17.5% → 27.6%, regular 27.7% → 31.2%, ve
   stops for the rest of the leg (`wallTurn`), so a bot never bounces between two walls. A flashed bot's stagger
   walks the same legs. A bot fighting from where it stands (the STAND stance, a scoped rifle's too, not on a
   finish) takes a side-step every `STEP_EVERY_MS` (1.2 s) plus up to `STEP_SPAN_MS` (1.6 s), starting on a tick
-  without a trigger press, for `STEP_MS` (0.3 s) plus up to `STEP_RAND_MS` (0.25 s): nobody fights like a statue.
+  without a trigger press, for `STEP_MS` (0.3 s) plus up to `STEP_RAND_MS` (0.25 s), probed for the whole walk it
+  takes (`sideStep`: a random side, the other, then each at half the length; none if nothing fits a ledge or a
+  wall): nobody fights like a statue.
   Each tier keeps its own share of fights strafed (`strafe`).
 - **Shot from somewhere it did not see** (`Senses.hurt`): a bot feels a hit at once (`attackerId`, `hurtAt`: the
   pain, the flinch, the cover it wants when low), but knows where it came from only after its tier's `hurtDelay`
@@ -3540,7 +3548,8 @@ downs rose 25.5% → 30.2% (recruit 17.5% → 27.6%, regular 27.7% → 31.2%, ve
   (`hurtX/Y/Z`, `hurtKnownAt`). A second hit before then is placed with the first. Everything that acts on where a
   hit came from uses that and waits for it: the damage alert (the head turn, the ambush cover of `heed`), a
   crossfire's cover in a fight, the cover a fight left on a downed enemy seeks, and the facing on the knees. Hit by
-  someone already in view, the reaction is still cut short at once (sight, not the hit, places it).
+  someone already in view, the hit is placed at once and exactly, and the reaction is cut short (sight, not the
+  hit, places it).
 - **Grenades** (`dodgeGrenades`): a bot runs only from a frag it knows of: its own; one it has seen (in its view
   cone, within `NADE_SIGHT` (30 m), a clear `lineOfSight` from its eye, and noticed with its tier's `nadeSpot`
   chance: recruit 0.5, regular 0.8, veteran 1, looked at once per frag); or one it heard bounce (a `bounce` heard,
@@ -7263,10 +7272,10 @@ second frame; and not before every contact sheet the preview opened is complete)
   the per-match spread, and how many downs fired back. The `RISE` numbers are tuned with it to about
   25–35% risen.
 - `tools/bot-audit.mjs` (bots) — `node tools/bot-audit.mjs <map> <mode> <tier> <seed> <minutes> [none|proxy|idle|mid]
-  [--out=dir]` or `--grid [--shift=n] [--probe=p] [--resume] [--out=dir]` (the audit's 30 cells and a frozen newcomer
+  [--out=dir]` or `--grid [--shift=n] [--probe=p] [--mode=m] [--tier=t] [--resume] [--out=dir]` (the audit's 30 cells and a frozen newcomer
   at its spawn, one child process each, in turn, at the lowest CPU priority; `--shift` adds n to every seed for more
-  matches of the same cells, `--probe` plays only that probe's cells, `--resume` skips cells already written; the
-  weak-human model keeps the behaviour it had before bots-2 on the fields bots-2 added): in-process bot-only
+  matches of the same cells, `--probe`, `--mode` and `--tier` play only those cells, `--resume` skips cells already written; the
+  weak-human model is the bot code with a skill table under recruit's, bots-2's recruit values included): in-process bot-only
   matches with what a newcomer notices about the bots recorded per cell as JSON outside the repo (default the OS
   temp folder): finishing downed players, headshot eliminations, strafe reversals and standing still in fights,
   turning to a shot from behind, grenade dodges, and the guards (reaction, first shot, accuracy, kill rates, spawn

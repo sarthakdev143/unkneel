@@ -229,7 +229,7 @@ export class Aim {
     this.noiseYaw += (this.goalYaw - this.noiseYaw) * NOISE_GLIDE;
     // A stray turned low goes low by LOW_MISS_DEPTH as much (into the ground more often than into the legs, so
     // the misses move and the hit rate stays); continuous: the goal is near 0 at the turn.
-    const goalPitch = this.flipUp && this.goalPitch > 0 ? -this.goalPitch * LOW_MISS_DEPTH : this.goalPitch;
+    const goalPitch = this.flipUp && this.lowMiss > 0 && this.goalPitch > 0 ? -this.goalPitch * LOW_MISS_DEPTH : this.goalPitch;
     this.noisePitch += (goalPitch - this.noisePitch) * NOISE_GLIDE;
 
     const yawT = Math.atan2(-dx, -dz);

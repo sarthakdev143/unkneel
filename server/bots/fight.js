@@ -10,7 +10,7 @@
 // everything here then works from that remembered spot, never from where the
 // enemy really is.
 
-import { BUTTON, RELOAD, ZONE, KNIFE_SLOT } from '../../shared/constants.js';
+import { BUTTON, RELOAD, ZONE, KNIFE_SLOT, MOVE } from '../../shared/constants.js';
 import { WEAPONS, MELEE } from '../../shared/weapons.js';
 import { heldGunDef } from '../../shared/playerState.js';
 import { eyeHeight, zoneCenter } from '../../shared/pose.js';
@@ -22,6 +22,7 @@ import { settleInCover, popUp } from './roam.js';
 import { seekCover, pumpCover } from './cover.js';
 import { considerGrenade } from './grenade.js';
 import { canStep } from './motion.js';
+import { WHY } from './gun.js';
 // RISE: a downed enemy past its grace within FINISH_REACH is finished first, by one bot of a side (the
 // one whose pick took it: Senses.finishId). That bot closes in before it fires, and does not turn its
 // back on the downed enemy to run for cover, nor start a search for cover, until it is done.
@@ -52,6 +53,11 @@ const STEP_MS = 300;
 const STEP_RAND_MS = 250;
 /** RISE: rounds per burst at most on a finish: a kneeling body is shot at, not sprayed. */
 export const FINISH_BURST = 3;
+/**
+ * RISE: a finisher that has neither been able to fire nor come 0.5 m nearer for this long (ms) gives the finish
+ * up (Senses.leaveFinish): a team-mate may take it.
+ */
+export const FINISH_STUCK_MS = 1000;
 /** RISE: a kneeling body does not move: this share of the tier's slop (aim.js) stays on a downed target. */
 export const FINISH_SLOP = 0.35;
 
@@ -103,6 +109,27 @@ export function nextLeg(bot, now, rnd) {
  * A wall (or a drop) where the strafe goes: turn back, a fresh leg the other way, unless the last turn was
  * within STRAFE_GAP_MS. @returns {boolean} true when it turned (false: the side-step stops for this leg)
  */
+/**
+ * A side-step for a bot fighting from where it stands (the enemy along (tx, tz)): a random side first, probed for
+ * the whole walk it will take (a ledge or a wall within reach rules it out), then the other side, then each again
+ * at half the length; stepUntil 0 when nothing fits.
+ */
+export function sideStep(bot, me, tx, tz, now, rnd) {
+  const first = rnd() < 0.5 ? 1 : -1;
+  const full = STEP_MS + rnd() * STEP_RAND_MS;
+  const speed = bot.crouch ? MOVE.CROUCH_SPEED : MOVE.WALK_SPEED;
+  bot.stepUntil = 0;
+  for (const ms of [full, full * 0.5]) {
+    for (const dir of [first, -first]) {
+      if (canStep(bot, me, -tz * dir, tx * dir, (speed * ms) / 1000 + 0.3)) {
+        bot.stepDir = dir;
+        bot.stepUntil = now + ms;
+        return;
+      }
+    }
+  }
+}
+
 export function wallTurn(bot, now) {
   if (now - bot.strafeTurnAt < STRAFE_GAP_MS) return false;
   bot.strafeDir = -bot.strafeDir;
@@ -307,12 +334,15 @@ export function fight(bot, me, target, now, dt) {
   // shot at either, unless it is shooting at this bot.
   let hold = false;
   let walkUp = false;
-  const shotAt = senses.attackerId === id && now - senses.hurtAt < FINISH_HURT_MS;
+  // Shot at by the kneeling one: hit lately, or firing in view (a miss counts: it gets no free first shot).
+  const shotAt = (senses.attackerId === id && now - senses.hurtAt < FINISH_HURT_MS) || (sees && target.firing === true);
   if (fin) {
     const fit = me.health >= FINISH_WALK_HEALTH;
     if (bot.closeId !== id) {
       bot.closeId = id;
       bot.closeSince = now;
+      bot.closeOkAt = now;
+      bot.closeBest = dist;
       // The finish is the errand now: whatever the bot was walking to (a vantage, a hunt) is dropped, so that
       // its route is free for the walk up and nothing is taken up again at the kneeling body's feet. Cover is
       // never left for it.
@@ -327,6 +357,18 @@ export function fight(bot, me, target, now, dt) {
   }
   bot.buttons |= bot.gun.fight(me, dist, aim.error, sees, !target.protected && !hold, now, dt, fin ? FINISH_BURST : 0, target.downed ? 0 : aim.errorUp);
   bot.fightDist = dist;
+  if (fin) {
+    // Getting somewhere: firing (or about to: aiming, between taps, reloading, switching), holding on purpose, or
+    // half a metre nearer than before. Neither for FINISH_STUCK_MS: the finish is given up, a team-mate may have it.
+    const why = bot.gun.why;
+    const able = hold || target.protected || (bot.buttons & (BUTTON.FIRE | BUTTON.MELEE)) !== 0
+      || why === WHY.AIMING || why === WHY.CADENCE || why === WHY.RELOADING || why === WHY.BUSY;
+    if (dist < bot.closeBest - 0.5) {
+      bot.closeBest = dist;
+      bot.closeOkAt = now;
+    } else if (able) bot.closeOkAt = now;
+    if (now - bot.closeOkAt > FINISH_STUCK_MS) senses.leaveFinish(id, now, bot.side);
+  }
 
   if (sees) {
     bot.lostAt = now;
@@ -383,8 +425,11 @@ export function fight(bot, me, target, now, dt) {
     ? { near: 0, ideal: MELEE.reach, far: MELEE.reach, adsFrom: 99, scoped: false }
     : getRole(def.id);
   if (fin) {
-    // RISE: walk up to the kneeling one, then finish it standing. Looked at every tick: no overshoot.
-    const style = walkUp && dist > skill.finishNear ? STYLE.ADVANCE : STYLE.STAND;
+    // RISE: walk up to the kneeling one, then finish it standing. Looked at every tick: no overshoot. Whatever
+    // the walk-up says, a gun that cannot reach from here (a shotgun, a held fire), the knife or nothing left to
+    // shoot means closing in, as in any fight.
+    const mustClose = knifeOut || me.ammo[0] + me.reserve[0] + me.ammo[1] + me.reserve[1] === 0 || (sees && bot.gun.outranged);
+    const style = (walkUp && dist > skill.finishNear) || mustClose ? STYLE.ADVANCE : STYLE.STAND;
     if (style !== bot.style) {
       bot.style = style;
       if (style !== STYLE.ADVANCE && bot.errand === ERRAND.NONE) bot.route.clear();
@@ -466,9 +511,7 @@ export function fight(bot, me, target, now, dt) {
         if (bot.stepAt === 0) bot.stepAt = now + STEP_EVERY_MS + rnd() * STEP_SPAN_MS;
         else if (now >= bot.stepAt && (bot.buttons & BUTTON.FIRE) === 0) {
           bot.stepAt = now + STEP_MS + STEP_RAND_MS + STEP_EVERY_MS + rnd() * STEP_SPAN_MS;
-          bot.stepDir = rnd() < 0.5 ? 1 : -1;
-          if (!canStep(bot, me, -tz * bot.stepDir, tx * bot.stepDir, 0.7)) bot.stepDir = -bot.stepDir;
-          bot.stepUntil = canStep(bot, me, -tz * bot.stepDir, tx * bot.stepDir, 0.7) ? now + STEP_MS + rnd() * STEP_RAND_MS : 0;
+          sideStep(bot, me, tx, tz, now, rnd);
         }
         if (now < bot.stepUntil) {
           wx = -tz * bot.stepDir;

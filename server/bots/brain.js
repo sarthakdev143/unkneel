@@ -98,6 +98,9 @@ export class Bot {
     this.closeId = 0;
     this.closeSince = 0;
     this.closeLate = false;
+    /** RISE: when the finisher last got somewhere (fired, or came nearer), and the nearest it has come. */
+    this.closeOkAt = 0;
+    this.closeBest = 0;
     this.lostAt = -1e9;
     this.peekNode = -1;
     this.coverRetryAt = 0;

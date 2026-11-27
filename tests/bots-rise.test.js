@@ -5,9 +5,9 @@ import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { BUTTON, DT, RISE, PHASE, PREROUND_MS, SPAWN_PROTECTION, ZONE } from '../shared/constants.js';
 import { createPlayerState, resetForSpawn, downPlayerState } from '../shared/playerState.js';
-import { WEAPONS, weaponIndex } from '../shared/weapons.js';
+import { WEAPONS, MELEE, weaponIndex } from '../shared/weapons.js';
 import { Gun, DOWNED_TAP } from '../server/bots/gun.js';
-import { isFinish, runsForCover, FINISH_SLOP, FINISH_BURST } from '../server/bots/fight.js';
+import { isFinish, runsForCover, FINISH_SLOP, FINISH_BURST, FINISH_STUCK_MS } from '../server/bots/fight.js';
 import { Aim } from '../server/bots/aim.js';
 import { mulberry32 } from '../shared/math.js';
 import { FINISH_REACH, FINISH_HURT_MS, FINISH_WALK_HEALTH, Senses } from '../server/bots/senses.js';
@@ -484,4 +484,141 @@ test('a recruit finisher too hurt to walk up (FINISH_WALK_HEALTH) stays where it
   }
   assert.ok(nearest > 8.5, `it did not walk up (nearest ${nearest.toFixed(1)} m)`);
   assert.ok(shots > 0, 'it fired from where it stood');
+});
+
+// ---- review: a finisher that cannot reach with what it holds closes in, and gives the finish up when stuck.
+
+/** A Rise room, a `tier` bot holding `gear`, a human `dist` m east of it, downed; the bot noticed it first. */
+function finishSetup(tier, dist, gear) {
+  const { h, bot } = botRoom(1, tier);
+  const human = h.player(h.clients[0]);
+  const brain = bot.brain.bot;
+  // No cover in the warm-up fight (a POST cover at range would hold it there): the finish alone is tested.
+  brain.skill = { ...brain.skill, coverUse: 0 };
+  gear(bot.state);
+  const bx = -16;
+  const hz = -6;
+  plant(bot, bx, hz, -Math.PI / 2);
+  plant(human, bx + dist, hz, Math.PI / 2);
+  human.state.health = 1e6;
+  human.state.spawnProt = 0;
+  bot.state.spawnProt = 0;
+  for (let i = 0; i < 120; i++) {
+    plant(bot, bx, hz, bot.state.yaw);
+    plant(human, bx + dist, hz, human.state.yaw);
+    if (!brain.senses.noticed[human.id]) brain.aim.reset(-Math.PI / 2, 0);
+    h.tick();
+  }
+  assert.equal(brain.senses.noticed[human.id], 1, 'noticed');
+  human.state.health = 100;
+  bot.state.health = 100;
+  applyDamage(h.match, human, bot.id, 150, 'kr7', ZONE.TORSO, human.state.x, 1, human.state.z, bot.state.x, 1.6, bot.state.z);
+  assert.equal(human.state.downed, true);
+  for (const c of h.clients) c.events.length = 0;
+  return { h, bot, human, brain };
+}
+const hammer = (s) => {
+  s.weapons[0] = 'hammer';
+  s.ammo[0] = WEAPONS.hammer.magSize;
+  s.reserve[0] = WEAPONS.hammer.reserve;
+};
+const dry = (s) => {
+  s.ammo[0] = 0;
+  s.reserve[0] = 0;
+  s.ammo[1] = 0;
+  s.reserve[1] = 0;
+};
+/** Run until the down ends or bleeds: how it ended and how near the bot came. */
+function runFinish({ h, bot, human }, hold = null) {
+  let nearest = Infinity;
+  let end = 'open';
+  for (let i = 0; i < Math.round((RISE.BLEED_OUT + 0.3) / DT) && end === 'open'; i++) {
+    if (hold) hold();
+    h.tick();
+    nearest = Math.min(nearest, Math.hypot(bot.state.x - human.state.x, bot.state.z - human.state.z));
+    for (const e of h.clients[0].events) if (e.type === 'finish' && e.id === human.id) end = e.bleed ? 'bleed' : 'finished';
+    h.clients[0].events.length = 0;
+  }
+  return { end, nearest };
+}
+
+for (const tier of ['regular', 'veteran']) {
+  test(`a ${tier} finisher with a Hammer at 22 m closes in until the shotgun reaches, and finishes`, () => {
+    const s = finishSetup(tier, 22, hammer);
+    const { end, nearest } = runFinish(s);
+    assert.equal(end, 'finished', `finished by hand (nearest ${nearest.toFixed(1)} m)`);
+    assert.ok(nearest < 12, 'it walked into the shotgun\'s reach');
+  });
+}
+
+test('a finisher with nothing left to shoot closes in and finishes with the knife', () => {
+  const s = finishSetup('recruit', 10, dry);
+  const { end, nearest } = runFinish(s);
+  assert.equal(end, 'finished', `finished by hand (nearest ${nearest.toFixed(1)} m)`);
+  assert.ok(nearest < MELEE.reach + 0.5, 'within knife reach');
+});
+
+test('a finisher that cannot fire and cannot close for FINISH_STUCK_MS gives the finish up (a team-mate may take it)', () => {
+  const s = finishSetup('veteran', 22, hammer);
+  const { h, bot, human, brain } = s;
+  const side = brain.side;
+  let claimed = 0;
+  let gaveUpAt = -1;
+  const t0 = h.match.time;
+  // Held where it stands: the Hammer cannot reach, and it cannot walk up.
+  runFinish(s, () => {
+    plant(bot, -16, -6, bot.state.yaw);
+    if (brain.senses.finishId === human.id) claimed++;
+    else if (claimed > 0 && gaveUpAt < 0) gaveUpAt = h.match.time - t0;
+  });
+  assert.ok(claimed > 0, 'it took the finish');
+  assert.ok(gaveUpAt > 0 && gaveUpAt < (RISE.GRACE * 1000 + FINISH_STUCK_MS + 1500), `and gave it up (${gaveUpAt.toFixed(0)} ms after the drop)`);
+  assert.notEqual(side.finisher[human.id], bot.id, 'the claim is free for a team-mate');
+});
+
+test('the finisher fires as soon as the kneeling one fires at it, hit or miss (it does not give it a free first shot)', () => {
+  const s = finishSetup('recruit', 16, () => {});
+  const { h, bot, human } = s;
+  const c = h.clients[0];
+  c.slot = 1;
+  let humanFirst = -1;
+  let humanHit = -1;
+  let botFirst = -1;
+  const t0 = h.match.time;
+  for (let i = 0; i < Math.round(3 / DT) && botFirst < 0; i++) {
+    // (A round still in the air from the standing fight, the tick of the drop, is no answer.)
+    const now = h.match.time - t0;
+    const dx = bot.state.x - human.state.x;
+    const dz = bot.state.z - human.state.z;
+    // Its sidearm on the bot, 9 degrees wide of it: every shot misses. A press every 9 ticks from 0.3 s.
+    c.yaw = Math.atan2(-dx, -dz) + 0.16;
+    c.pitch = 0;
+    c.buttons = BUTTON.ADS | (now >= 300 && i % 9 === 0 ? BUTTON.FIRE : 0);
+    h.tick();
+    for (const e of c.events) {
+      if (e.type === 'fire' && e.id === human.id && humanFirst < 0) humanFirst = now;
+      if (e.type === 'hit' && e.attacker === human.id && humanHit < 0) humanHit = now;
+      if (e.type === 'fire' && e.id === bot.id && botFirst < 0 && humanFirst >= 0) botFirst = now;
+    }
+    c.events.length = 0;
+  }
+  assert.ok(humanFirst >= 0, 'the kneeling one fired');
+  assert.equal(humanHit, -1, 'and missed');
+  assert.ok(botFirst >= 0 && botFirst - humanFirst < 600, `the bot answered at once (${botFirst - humanFirst} ms after its first shot), from ${Math.hypot(bot.state.x - human.state.x, bot.state.z - human.state.z).toFixed(1)} m`);
+});
+
+test('a downed enemy a team-mate is finishing is a target again the moment it fires at this bot (not only once it hits)', () => {
+  const side = new Board({ zoneCount: 4 }).side('rise', 1, 1);
+  side.claimFinish(5, 2, 1, 1000);
+  // The kneeling one at (10, 0); yaw toward the bot at the origin is atan2(10, 0) = PI / 2.
+  const views = [view(1, 0, 0), view(5, 10, 0, { downed: true, firing: true, yaw: Math.PI / 2 })];
+  const s = finisherSenses(1, views, side);
+  const me = { x: 0, y: 0, z: 0, downed: false, health: 100 };
+  assert.equal(s.pickTarget(me, 0, 1100, side), 5, 'firing at it: it answers');
+  assert.equal(s.finishId, 0, 'without taking the claim');
+  views[1].yaw = -Math.PI / 2;
+  assert.equal(s.pickTarget(me, 0, 1200, side), 0, 'firing the other way: still the team-mate\'s');
+  views[1].yaw = Math.PI / 2;
+  views[1].firing = false;
+  assert.equal(s.pickTarget(me, 0, 1300, side), 0, 'quiet: still the team-mate\'s');
 });

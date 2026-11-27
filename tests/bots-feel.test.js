@@ -8,7 +8,7 @@ import { DT } from '../shared/constants.js';
 import { mulberry32 } from '../shared/math.js';
 import { Aim } from '../server/bots/aim.js';
 import { getSkill, SKILLS } from '../server/bots/skill.js';
-import { nextLeg, wallTurn, STRAFE_MIN_MS, STRAFE_SPAN_MS, STRAFE_TURN, STRAFE_GAP_MS } from '../server/bots/fight.js';
+import { nextLeg, wallTurn, sideStep, STRAFE_MIN_MS, STRAFE_SPAN_MS, STRAFE_TURN, STRAFE_GAP_MS } from '../server/bots/fight.js';
 import { Senses, ALERT } from '../server/bots/senses.js';
 import { dodgeGrenades } from '../server/bots/grenade.js';
 import { equipmentIndex, LETHAL_ID } from '../shared/weapons.js';
@@ -238,4 +238,42 @@ test('Aim.errorUp: how far the hand is above the point it wants (positive above,
   aim.reset(0, -0.3);
   aim.track(4, 0, 1.62, 0, 0, 1.29, -10, 0, DT);
   assert.ok(aim.errorUp < -0.2, 'looking at the floor: below');
+});
+
+// ---- review nits
+
+test('a side-step is probed for its whole length: a wall 1.5 m off turns it the other way, or stops it', () => {
+  // No grid: canStep casts a ray of the reach asked for (+0.4). A wall 1.5 m to the bot's right (+x), open to its left.
+  const wallRight = (x, y, z, dx, dy, dz, reach) => dx > 0.5 && reach > 1.5;
+  const bot = { grid: { ready: false }, api: { world: { raycast: wallRight } }, crouch: false, stepDir: 1, stepUntil: 0, stepAt: 0 };
+  const me = { x: 0, y: 0, z: 0 };
+  // The enemy due north (-z): to the right is +x, which stepDir 1 takes ((-tz, tx) with t = (0, -1)).
+  sideStep(bot, me, 0, -1, 1000, () => 0.1);
+  assert.ok(bot.stepUntil > 1000, 'a step');
+  assert.equal(bot.stepDir, -1, 'to the open side, not 0.7 m and then into the wall');
+  bot.api.world.raycast = () => true;
+  sideStep(bot, me, 0, -1, 5000, () => 0.1);
+  assert.equal(bot.stepUntil, 0, 'boxed in: no step');
+});
+
+test('the low-miss turn is let go once the bias is off (a downed target): the sights drift as they will', () => {
+  const aim = new Aim(getSkill('recruit'), () => 0.5);
+  aim.reset(0, 0);
+  aim.track(4, 0, 1.6, 0, 0, 1.6, -10, 0, DT);
+  aim.flipUp = true;
+  aim.lowMiss = 0;
+  aim.goalPitch = 0.02;
+  aim.noisePitch = 0;
+  aim.noiseTick = 0;
+  aim.track(4, 0, 1.6, 0, 0, 1.6, -10, 0, DT);
+  assert.ok(aim.noisePitch > 0, `above, as the goal is (${aim.noisePitch})`);
+});
+
+test('hit by someone already in view, a recruit places the hit at once and exactly: the error is for hits it did not see', () => {
+  const sen = hurtSenses('recruit', 5);
+  sen.visibleSince[9] = 900;
+  sen.hurt(9, 0, 1.6, 20, 1000, 0, 0);
+  assert.equal(sen.alertKind, ALERT.DAMAGE, 'at once');
+  assert.equal(sen.hurtX, 0);
+  assert.equal(sen.hurtZ, 20);
 });

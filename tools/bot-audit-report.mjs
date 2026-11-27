@@ -105,6 +105,7 @@ section('Guards: tier table (all-bot cells)');
 for (const t of TIERS) {
   m(`${t}: notice p50 ms (free)`, (rs) => q(rs.flatMap((r) => r.react).filter((x) => x[0] === t && !x[6] && x[2] && x[3] >= 0).map((x) => x[3]), 0.5), 0);
   m(`${t}: first shot p50 ms (free)`, (rs) => q(rs.flatMap((r) => r.react).filter((x) => x[0] === t && !x[6] && x[2] && x[4] >= 0).map((x) => x[4]), 0.5), 0);
+  m(`${t}: accuracy % at standing targets`, (rs) => { const s = rs.flatMap((r) => r.shots).filter((x) => x.label === t && !x.sDowned && !x.tDowned); return pct(s.filter((x) => x.hit).length, s.length); }, 1);
   m(`${t}: accuracy % (standing shooter, all shots)`, (rs) => { const s = rs.flatMap((r) => r.shots).filter((x) => x.label === t && !x.sDowned); return pct(s.filter((x) => x.hit).length, s.length); }, 1,
     { recruit: '6-12', regular: '12-22', veteran: '22-35' }[t]);
   for (const mode of ['rise', 'tdm']) {
