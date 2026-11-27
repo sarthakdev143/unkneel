@@ -86,6 +86,23 @@ export function makeFoot(index) {
     avoid: 0,
     avx: 0,
     avz: 0,
+    /**
+     * gait-2 reach guard (Locomotion.guardReach): this swing's target (model space) with the foot's yaw and its
+     * pitch at the strike and at the toe-off, the same for the gait before gait-2 (m*), and the shift the
+     * guard gives its landing (gx, gz; it lands with it).
+     */
+    tgtX: 0,
+    tgtZ: 0,
+    yawT: 0,
+    strikeT: 0,
+    offT: 0,
+    mtX: 0,
+    mtZ: 0,
+    myaw: 0,
+    mstrike: 0,
+    moff: 0,
+    gx: 0,
+    gz: 0,
     /** Progress of the current swing, 0..1. */
     k: 0,
     t: 0,

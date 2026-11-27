@@ -17,6 +17,8 @@ function rebase(f) {
   f.avoid = 0;
   f.avx = 0;
   f.avz = 0;
+  f.gx = 0;
+  f.gz = 0;
 }
 
 /** The side-step shape a swing lifting off now takes (gait-2): + lead, - trail, by the sideways weight. */
@@ -83,6 +85,8 @@ export function touchDown(L) {
     f.avoid = 0;
     f.avx = 0;
     f.avz = 0;
+    f.gx = 0;
+    f.gz = 0;
     f.yaw = L.hipYaw;
     f.fromYaw = f.yaw;
     f.pitch = 0;
@@ -140,6 +144,24 @@ export function cycleFoot(L, f, S) {
   const flat = L.sideShare * L.sideShare * L.stepW;
   const off = (0.5 + 0.2 * runAmt + 0.12 * sprint) * (1 - 0.65 * back) * (1 - 0.4 * crouch) * (1 - 0.25 * flat);
   const strike = ((0.26 - 0.2 * sprint) * (1 - 0.6 * crouch) * (1 - back) - 0.2 * back) * (1 - 0.7 * flat);
+  // For the reach guard (Locomotion.guardReach): this target, and the gait before gait-2's for the same way of
+  // going (its lanes and feet on its own direction, its back switch, no roll taken off a sideways step).
+  f.tgtX = tx;
+  f.tgtZ = tz;
+  f.yawT = yawTarget;
+  f.strikeT = strike;
+  f.offT = off;
+  {
+    const backM = L.backOld ? 1 : 0;
+    const cm = Math.cos(L.gaitYawOld);
+    const sm = Math.sin(L.gaitYawOld);
+    const leadM = (STANCE_LEN + (STANCE_LEN_CROUCH - STANCE_LEN) * crouch) * (0.42 + 0.08 * backM);
+    f.mtX = cm * f.side * half - sm * 0.1 + L.tx * leadM;
+    f.mtZ = -sm * f.side * half - cm * 0.1 + L.tz * leadM;
+    f.myaw = yawOld - f.side * 0.07;
+    f.moff = (0.5 + 0.2 * runAmt + 0.12 * sprint) * (1 - 0.65 * backM) * (1 - 0.4 * crouch);
+    f.mstrike = (0.26 - 0.2 * sprint) * (1 - 0.6 * crouch) * (1 - backM) - 0.2 * backM;
+  }
 
   if (u < d) {
     const sigma = u / d;
@@ -154,15 +176,15 @@ export function cycleFoot(L, f, S) {
       const since = u * 2 * stride;
       const px = tx - L.tx * since;
       const pz = tz - L.tz * since;
-      // (A foot that stepped round the other comes down with that offset: avx, avz.)
-      const ex = px + f.avx - f.pos.x;
-      const ez = pz + f.avz - f.pos.z;
+      // (A foot that stepped round the other comes down with that offset, and with the reach guard's: avx, gx.)
+      const ex = px + f.avx + f.gx - f.pos.x;
+      const ez = pz + f.avz + f.gz - f.pos.z;
       // (A swing that ended normally is one frame of travel short of this spot.)
       const reach = 0.04 + S.speed * L.dt * 1.6;
       const near = ex * ex + ez * ez <= reach * reach;
       if (near) {
-        f.pos.x = px + f.avx;
-        f.pos.z = pz + f.avz;
+        f.pos.x = px + f.avx + f.gx;
+        f.pos.z = pz + f.avz + f.gz;
         f.yaw = yawTarget;
       }
       if (near && f.k > 0.99) {
@@ -196,6 +218,12 @@ export function cycleFoot(L, f, S) {
   if (f.planted) {
     f.planted = false;
     f.timed = false;
+    // gait-2: it left the ground (u - d) of a cycle ago, where it was then: not where this frame's travel has
+    // since carried it (a whole frame further back at 30 fps, the leg at full stretch for the lift-off frame).
+    // (As much as the gait is gait-2's: the one before it, stepW 0, as it was.)
+    const over = (u - d) * 2 * stride * L.stepW;
+    f.pos.x += L.tx * over;
+    f.pos.z += L.tz * over;
     rebase(f);
     f.fromYaw = f.yaw;
     // The swing starts here even when the stride changed and the cycle is already past lift-off.

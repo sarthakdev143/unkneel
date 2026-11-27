@@ -93,6 +93,9 @@ export const HIP_SHARE = 0.55;
 /** Ball of the foot to the ankle, in the foot's frame (module constants: never boxed when passed on). */
 const ANKLE_UP = FOOT.ankle;
 const BALL_AHEAD = FOOT.ball;
+/** The thigh joints' half-spacing (rig.js HIP_X), and how far below the pelvis' height they are. */
+const HIP_X = 0.095;
+const HIP_DOWN = 0.07;
 const _v = new THREE.Vector3();
 const _w = new THREE.Vector3();
 const _w2 = new THREE.Vector3();
@@ -464,9 +467,166 @@ export class Locomotion {
       idleFoot(this, fr, fl, dt, S);
     }
     this.keepApart(fl, fr, dt, S);
+    if (this.gait) {
+      this.guardReach(fl);
+      this.guardReach(fr);
+    }
     this.settleFeet(fl, dt);
     this.settleFeet(fr, dt);
     this.shifted = false;
+  }
+
+  /**
+   * gait-2's reach guard: a swinging foot lands where its stance never needs more leg than the gait before
+   * gait-2 needs for the same way of going. Its planned stance (where it lands, with its step-round offset,
+   * and where the stride carries it to by its lift-off: the stance length back along the travel), each end
+   * as the ankle (above and behind the ball by the foot's yaw and its pitch at the strike and the toe-off),
+   * must be within main's farthest such distance from main's hip (its lanes and feet on its own direction,
+   * its hips' turn) of this foot's own hip (updateLegs drops the pelvis the moment a planted ankle is beyond
+   * LEG_REACH of its hip). Shifted as little as it takes (onto the lens both ends allow), eased in with the
+   * swing and landed with (gx, gz): it holds at any frame time, where the step round's offset at the
+   * touchdown frame is wherever its easing has got to (30 fps landed 15 cm out and dropped the pelvis 11 cm).
+   * @param {ReturnType<import('./gait.js').makeFoot>} f
+   */
+  guardReach(f) {
+    if (f.planted) {
+      f.gx = 0;
+      f.gz = 0;
+      return;
+    }
+    const S = this.duty * 2 * this.stride;
+    const tx = this.tx;
+    const tz = this.tz;
+    // The hips' height the legs reach down from (the thigh joints, on the pelvis' height before its drops).
+    const H = this.height - HIP_DOWN;
+    // The gait before gait-2: its hip, and the most leg its stance needs (landing, lift-off).
+    const hm = Math.max(-HIP_YAW_MAX, Math.min(HIP_YAW_MAX, this.gaitYawOld * HIP_SHARE));
+    const hmx = Math.cos(hm) * f.side * HIP_X;
+    const hmz = -Math.sin(hm) * f.side * HIP_X + this.hipZ;
+    const sym = Math.sin(f.myaw);
+    const cym = Math.cos(f.myaw);
+    let p = f.mstrike;
+    let sp = Math.sin(p);
+    let cp = Math.cos(p);
+    let back = ANKLE_UP * sp + BALL_AHEAD * cp;
+    let up = H - ((sp > 0 ? sp * (FOOT.ball + FOOT.heel) : -sp * (FOOT.toe - FOOT.ball)) + ANKLE_UP * cp - BALL_AHEAD * sp);
+    let ax = f.mtX + back * sym - hmx;
+    let az = f.mtZ + back * cym - hmz;
+    let need = ax * ax + az * az + up * up;
+    p = -f.moff;
+    sp = Math.sin(p);
+    cp = Math.cos(p);
+    back = ANKLE_UP * sp + BALL_AHEAD * cp;
+    up = H - ((sp > 0 ? sp * (FOOT.ball + FOOT.heel) : -sp * (FOOT.toe - FOOT.ball)) + ANKLE_UP * cp - BALL_AHEAD * sp);
+    ax = f.mtX - tx * S + back * sym - hmx;
+    az = f.mtZ - tz * S + back * cym - hmz;
+    const needB = ax * ax + az * az + up * up;
+    if (needB > need) need = needB;
+    // This foot: its hip, its planned stance's two ends (ankles), and how far across the ground each may be.
+    const hy = this.hipYaw;
+    const hx = Math.cos(hy) * f.side * HIP_X;
+    const hz = -Math.sin(hy) * f.side * HIP_X + this.hipZ;
+    const sy = Math.sin(f.yawT);
+    const cy = Math.cos(f.yawT);
+    p = f.strikeT;
+    sp = Math.sin(p);
+    cp = Math.cos(p);
+    const backA = ANKLE_UP * sp + BALL_AHEAD * cp;
+    const upA = H - ((sp > 0 ? sp * (FOOT.ball + FOOT.heel) : -sp * (FOOT.toe - FOOT.ball)) + ANKLE_UP * cp - BALL_AHEAD * sp);
+    p = -f.offT;
+    sp = Math.sin(p);
+    cp = Math.cos(p);
+    const backB = ANKLE_UP * sp + BALL_AHEAD * cp;
+    const upB = H - ((sp > 0 ? sp * (FOOT.ball + FOOT.heel) : -sp * (FOOT.toe - FOOT.ball)) + ANKLE_UP * cp - BALL_AHEAD * sp);
+    const ra2 = need - upA * upA;
+    const rb2 = need - upB * upB;
+    const RA = ra2 > 1e-6 ? Math.sqrt(ra2) : 1e-3;
+    const RB = rb2 > 1e-6 ? Math.sqrt(rb2) : 1e-3;
+    const px = f.tgtX + f.avx;
+    const pz = f.tgtZ + f.avz;
+    // Landing ankle A, lift-off ankle B (from the hip); the segment's centre c and half-vector v: A = c + v,
+    // B = c - v, so c must be within RA of -v and within RB of +v.
+    const Ax = px + backA * sy - hx;
+    const Az = pz + backA * cy - hz;
+    const Bx = px - tx * S + backB * sy - hx;
+    const Bz = pz - tz * S + backB * cy - hz;
+    const cx = (Ax + Bx) * 0.5;
+    const cz = (Az + Bz) * 0.5;
+    const vx = (Ax - Bx) * 0.5;
+    const vz = (Az - Bz) * 0.5;
+    let gx = 0;
+    let gz = 0;
+    const dA = (cx + vx) * (cx + vx) + (cz + vz) * (cz + vz);
+    const dB = (cx - vx) * (cx - vx) + (cz - vz) * (cz - vz);
+    if (dA > RA * RA + 1e-9 || dB > RB * RB + 1e-9) {
+      let nx = cx;
+      let nz = cz;
+      let found = false;
+      if (dA > RA * RA) {
+        // Onto the circle where A is RA out, if B is then within RB.
+        const ux = cx + vx;
+        const uz = cz + vz;
+        const ul = Math.sqrt(dA);
+        const qx = (ux * RA) / ul - vx;
+        const qz = (uz * RA) / ul - vz;
+        if ((qx - vx) * (qx - vx) + (qz - vz) * (qz - vz) <= RB * RB + 1e-9) {
+          nx = qx;
+          nz = qz;
+          found = true;
+        }
+      }
+      if (!found && dB > RB * RB) {
+        const ux = cx - vx;
+        const uz = cz - vz;
+        const ul = Math.sqrt(dB);
+        const qx = (ux * RB) / ul + vx;
+        const qz = (uz * RB) / ul + vz;
+        if ((qx + vx) * (qx + vx) + (qz + vz) * (qz + vz) <= RA * RA + 1e-9) {
+          nx = qx;
+          nz = qz;
+          found = true;
+        }
+      }
+      if (!found) {
+        // Where the two circles meet, the one nearer the centre; with no meeting, the point along the line between
+        // them over each by as much.
+        const vl = Math.sqrt(vx * vx + vz * vz);
+        const d = 2 * vl;
+        if (vl > 1e-9) {
+          const ux = vx / vl;
+          const uz = vz / vl;
+          if (d <= RA + RB && d >= Math.abs(RA - RB)) {
+            const a = (RA * RA - RB * RB + d * d) / (2 * d);
+            const h2 = RA * RA - a * a;
+            const h = h2 > 0 ? Math.sqrt(h2) : 0;
+            const bx = -vx + ux * a;
+            const bz = -vz + uz * a;
+            const d1 = (cx - bx + uz * h) * (cx - bx + uz * h) + (cz - bz - ux * h) * (cz - bz - ux * h);
+            const d2 = (cx - bx - uz * h) * (cx - bx - uz * h) + (cz - bz + ux * h) * (cz - bz + ux * h);
+            nx = d1 <= d2 ? bx - uz * h : bx + uz * h;
+            nz = d1 <= d2 ? bz + ux * h : bz - ux * h;
+          } else {
+            const t = (d + RA - RB) * 0.5;
+            nx = -vx + ux * t;
+            nz = -vz + uz * t;
+          }
+        } else {
+          nx = 0;
+          nz = 0;
+        }
+      }
+      gx = nx - cx;
+      gz = nz - cz;
+    }
+    f.gx = gx;
+    f.gz = gz;
+    // Eased in with the swing (none at the lift-off, all of it at the touchdown).
+    const k = f.k;
+    const e = k * k * (3 - 2 * k);
+    f.pos.x += gx * e;
+    f.pos.z += gz * e;
+    f.ball.x = f.pos.x;
+    f.ball.z = f.pos.z;
   }
 
   /**
