@@ -125,11 +125,23 @@ function withShell({ state: start = 'menu', room = MATCH_ROOM(), status = 'open'
     shell.dispose();
     dom.restore();
   };
+  // An async fn (a lazy panel's chunk to wait for) tidies up when it is done.
+  let later = false;
   try {
-    fn({ dom, ctx, shell, events, go, shellLayer, sounds, sent, errors, said: () => sounds.filter((s) => s !== 'hover').splice(0) });
+    const run = fn({ dom, ctx, shell, events, go, shellLayer, sounds, sent, errors, said: () => sounds.filter((s) => s !== 'hover').splice(0) });
+    if (run && typeof run.then === 'function') {
+      later = true;
+      return run.finally(done);
+    }
   } finally {
-    done();
+    if (!later) done();
   }
+}
+/** The Private room is a chunk of its own (firstrun-2): open it and wait for it. */
+async function openRoom(shell) {
+  shell.openPanel('room');
+  await shell.panelReady('room');
+  for (let i = 0; i < 6; i++) await new Promise((r) => setImmediate(r));
 }
 /** What was said since the list was last emptied, hovers left out; empties it. */
 const take = (sounds) => sounds.splice(0).filter((s) => s !== 'hover');
@@ -326,9 +338,9 @@ test('lobby: Esc closing the match setup or answering LEAVE ROOM says back; Ente
   });
 });
 
-test('private room: CREATE ROOM is busy (disabled, its colour kept) while its request is on its way, never the grey of a missing server', opts, () => {
-  withShell({}, ({ dom, shell, shellLayer, sent }) => {
-    shell.openPanel('room');
+test('private room: CREATE ROOM is busy (disabled, its colour kept) while its request is on its way, never the grey of a missing server', opts, async () => {
+  await withShell({}, async ({ dom, shell, shellLayer, sent }) => {
+    await openRoom(shell);
     const create = shellLayer.querySelector('.sh-room__create');
     assert.ok(create && !create.disabled);
     assert.equal(create.classList.contains('is-busy'), false);
@@ -339,8 +351,8 @@ test('private room: CREATE ROOM is busy (disabled, its colour kept) while its re
     assert.equal(create.classList.contains('is-busy'), true, 'busy: brand.css keeps its colour');
     assert.equal(create.classList.contains('is-waiting'), false, 'not "waiting for the server"');
   });
-  withShell({ status: 'connecting' }, ({ shell, shellLayer }) => {
-    shell.openPanel('room');
+  await withShell({ status: 'connecting' }, async ({ shell, shellLayer }) => {
+    await openRoom(shell);
     const create = shellLayer.querySelector('.sh-room__create');
     assert.equal(create.disabled, true);
     assert.equal(create.classList.contains('is-busy'), false, 'no server: waiting, greyed, not busy');

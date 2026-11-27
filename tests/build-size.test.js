@@ -324,18 +324,20 @@ test('Profile is lazy: its code is a chunk of its own, in the total, not in the 
   assert.doesNotMatch(html, /href="[^"]*\/panelProfile-[\w-]+\.js"/, 'index.html does not preload it');
 });
 
-test('Challenges is lazy (firstrun-2): its code is a chunk of its own, in the total, not in the first load; its sheet stays in the first load', async () => {
-  // A Home-only panel: the shell import()s panelChallenges.js the first time it is asked for, and while a match loads
-  // (CONTRACT 9.12). challenges.css stays in the shell's sheet: the Private room is styled by it too.
-  const chunk = (files, ext) => files.some((f) => new RegExp(`[\\\\/]panelChallenges-[\\w-]+\\.${ext}$`).test(f));
+test('Challenges and the Private room are lazy (firstrun-2): chunks of their own, in the total, not in the first load; their sheet stays in the first load', async () => {
+  // Home-only panels: the shell import()s panelChallenges.js and panelRoom.js the first time each is asked for, and
+  // while a match loads (CONTRACT 9.12). challenges.css, which styles both, stays in the shell's sheet.
   const first = await reachable(DIST, { firstLoad: true });
   const all = await initialAssets();
-  assert.equal(chunk(first, 'js'), false, 'panelChallenges .js: not in the first load');
-  assert.equal(chunk(all, 'js'), true, 'panelChallenges .js: in the total');
-  assert.equal(chunk(all, 'css'), false, 'no sheet of its own');
+  for (const name of ['panelChallenges', 'panelRoom']) {
+    const chunk = (files, ext) => files.some((f) => new RegExp(`[\\\\/]${name}-[\\w-]+\\.${ext}$`).test(f));
+    assert.equal(chunk(first, 'js'), false, `${name} .js: not in the first load`);
+    assert.equal(chunk(all, 'js'), true, `${name} .js: in the total`);
+    assert.equal(chunk(all, 'css'), false, `${name}: no sheet of its own`);
+  }
   const sheets = [];
   for (const f of first) if (f.endsWith('.css')) sheets.push(await readFile(f, 'utf8'));
-  assert.ok(sheets.some((t) => t.includes('.sh-modal--challenges')), 'its rules are styled from the first load');
+  for (const rule of ['.sh-modal--challenges', '.sh-modal--room']) assert.ok(sheets.some((t) => t.includes(rule)), `${rule} is styled from the first load`);
 });
 
 /** Every file under `dir` (relative paths, forward slashes). */

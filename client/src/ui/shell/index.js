@@ -32,10 +32,9 @@ import { createJoinPanel } from './panelJoin.js';
 // its order.
 import './profile.css';
 import './progress.css';
-// Challenges is a chunk of its own too (firstrun-2), its sheet here (the Private room shares it).
+// Challenges and the Private room are chunks of their own too (firstrun-2); their one sheet is here.
 import './challenges.css';
 import { createSigninPanel } from './panelSignin.js';
-import { createRoomPanel } from './panelRoom.js';
 import { claimCallsign } from './callsign.js';
 
 const SCREEN_FACTORIES = {
@@ -52,7 +51,6 @@ const PANEL_FACTORIES = {
   pause: createPausePanel,
   join: createJoinPanel,
   signin: createSigninPanel,
-  room: createRoomPanel,
 };
 /**
  * Panels that are chunks of their own (CONTRACT 9.12): boot does not need them, so they are not in the
@@ -62,6 +60,7 @@ const PANEL_FACTORIES = {
 export const LAZY_PANELS = {
   profile: () => import('./panelProfile.js').then((m) => m.createProfilePanel),
   challenges: () => import('./panelChallenges.js').then((m) => m.createChallengesPanel),
+  room: () => import('./panelRoom.js').then((m) => m.createRoomPanel),
 };
 /** What a lazy panel that would not load says; the next press asks for it again. */
 export const PANEL_LOAD_FAILED = "Couldn't open that page. Try again.";
