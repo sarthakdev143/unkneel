@@ -314,19 +314,22 @@ try {
     await shot(tag('home-end'));
     summary.loops.push(L);
   }
-  // The match map turns with the server's rotation (Drydock, Sandhaven, Railyard): the last loop is compared
-  // with the earliest one on the same world after the first (the first warms every cache up: 7 loops, 4 and 7;
-  // --no-match, 2 and the last), else with the first (4 loops: 1 and 4, both Drydock).
+  // Does it level off? The last loop against one on the same world (the match map turns with the server's
+  // rotation: Drydock, Sandhaven, Railyard) from the run's second half, past the caches' warm-up (7 loops: 4
+  // and 7; 60 --no-match loops: 30 and 60), else the earliest such after the first, else the first. The heap
+  // may still creep by V8's compiled code (functions optimised as they run): a per-loop slope under
+  // HEAP_SLOPE_MB passes; geometries and textures within two, listeners and the DOM flat.
+  const HEAP_SLOPE_MB = 0.2;
   const n = summary.loops.length;
   const lastLoop = summary.loops[n - 1];
-  const base = n > 1 && (summary.loops.slice(1, n - 1).find((l) => l.sample.world === lastLoop.sample.world) || (summary.loops[0].sample.world === lastLoop.sample.world ? summary.loops[0] : null));
+  const same = (l) => l !== lastLoop && l.sample.world === lastLoop.sample.world;
+  const base = n > 1 && (summary.loops.find((l) => same(l) && l.loop >= Math.ceil(n / 2)) || summary.loops.slice(1).find(same) || (same(summary.loops[0]) ? summary.loops[0] : null));
   if (base) {
     const second = base.sample;
     const last = lastLoop.sample;
-    // Nothing kept per loop: V8's compiled code still grows a little as functions get optimised (noise).
-    const grew = last.heapMB - second.heapMB;
-    check(`no growth from loop ${base.loop} to loop ${lastLoop.loop}: heap ${second.heapMB} -> ${last.heapMB} MB, geometries ${second.geometries} -> ${last.geometries}, textures ${second.textures} -> ${last.textures}, listeners ${second.listeners} -> ${last.listeners}, DOM ${second.dom} -> ${last.dom}`,
-      grew < 2 && last.geometries <= second.geometries + 2 && last.textures <= second.textures + 2 && last.listeners <= second.listeners && last.dom <= second.dom + 20);
+    const slope = (last.heapMB - second.heapMB) / (lastLoop.loop - base.loop);
+    check(`levels off from loop ${base.loop} to loop ${lastLoop.loop}: heap ${second.heapMB} -> ${last.heapMB} MB (${slope.toFixed(3)} MB a loop), geometries ${second.geometries} -> ${last.geometries}, textures ${second.textures} -> ${last.textures}, listeners ${second.listeners} -> ${last.listeners}, DOM ${second.dom} -> ${last.dom}`,
+      slope < HEAP_SLOPE_MB && last.geometries <= second.geometries + 2 && last.textures <= second.textures + 2 && last.listeners <= second.listeners && last.dom <= second.dom + 20);
   }
   if (TRAINING && summary.loops.length) {
     const mean = (k) => {

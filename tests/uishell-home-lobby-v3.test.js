@@ -439,9 +439,10 @@ function homeV4({ profile = GUEST, config = { google: '', support: 'https://buym
       input: { getBindings: () => [] },
       game: { getProfile: () => profile, getAccountConfig: () => config, getAccountStatus: () => ({ status: 'guest' }), getLoadout: () => store.loadout || null },
     };
-    const shell = { sound() {}, toast() {}, openPanel: (p) => opened.push(p), isJoinDismissed: () => false, getPanel: () => null };
+    const sounds = [];
+    const shell = { sound: (id) => sounds.push(id), toast() {}, openPanel: (p) => opened.push(p), isJoinDismissed: () => false, getPanel: () => null };
     const screen = mod.menu.createMenuScreen(ctx, shell);
-    return { screen, events, opened, sent, net, store, ctx };
+    return { screen, events, opened, sent, net, store, ctx, sounds };
   };
 }
 /** What a player can read on the screen: every text that is not hidden. */
@@ -601,6 +602,35 @@ test('home v4: TRAINING waits while a match is being found and while Training op
     screen.update();
     assert.equal(training.disabled, false, 'back (left, or it did not open)');
     assert.equal(item(screen, 'play').disabled, false);
+  });
+});
+
+test('home v4: Esc (pad B) steps back from whatever Home waits on, with the ✕\'s sound: a match being found (its cancel) or Training opening (LEAVE TRAINING)', opts, async () => {
+  await withScreen(homeV4(), ({ screen, dom, events, ctx, sounds }) => {
+    const cancels = [];
+    const leaves = [];
+    events.on(EV.UI_CANCEL_QUICK_PLAY, () => cancels.push(1));
+    events.on(EV.UI_LEAVE_ROOM, () => leaves.push(1));
+    // Nothing pending: Esc is not Home's.
+    assert.equal(screen.onEscape(), false);
+    // A search.
+    item(screen, 'play').click();
+    assert.equal('finding' in screen.el.dataset, true);
+    sounds.length = 0;
+    dom.press('Escape');
+    assert.deepEqual([cancels.length, leaves.length], [1, 0], 'Esc cancels the search');
+    assert.equal('finding' in screen.el.dataset, false);
+    assert.deepEqual(sounds, ['back'], 'with the ✕\'s sound');
+    // Training opening.
+    ctx.session.begin({ training: true });
+    screen.update();
+    sounds.length = 0;
+    dom.press('Escape');
+    assert.deepEqual([cancels.length, leaves.length], [1, 1], 'Esc leaves the opening Training, never a search cancel');
+    assert.deepEqual(sounds, ['back'], 'with the same sound');
+    ctx.session.end();
+    screen.update();
+    assert.equal(screen.onEscape(), false, 'nothing pending again');
   });
 });
 
