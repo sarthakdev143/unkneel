@@ -1,0 +1,102 @@
+// ctx.environment (CONTRACT 9.7): a map build never makes a texture inside one of its own slices. A
+// finish's detail pack is made on the main thread (materials/finishes.js: 100-270 ms on an Intel HD
+// 4000), and a finish asked for before its pack is in makes the pack there and then, inside the slice
+// that asked: the 'props' slice of Home's backdrop build was 224-274 ms of it (home-smooth). So the
+// build warms its finishes apart from the surfaces (never behind the texture worker), warms what a
+// prop model needs as soon as the model is made, and waits, yielding, for every pack before the
+// first step that draws with one. Under Node with the real materials subsystem (no worker).
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { loadMap } from '../shared/maps/index.js';
+import { createWorld } from '../shared/sim/world.js';
+import { simStatus } from '../shared/simStatus.js';
+import { createEnvironment } from '../client/src/world/index.js';
+import { createMaterials } from '../client/src/materials/index.js';
+import { FINISHES } from '../client/src/materials/finishes.js';
+
+const SKIP_WORLD = simStatus().world ? false : 'shared/sim/world.js is a placeholder';
+
+test('a build asks for no finish before its pack is made: it waits for the packs before the props', { skip: SKIP_WORLD }, async () => {
+  const mapDef = await loadMap('testrange');
+  const errors = [];
+  const debug = { reportError: (source, err) => errors.push(`${source}: ${(err && err.message) || err}`), registerCommand() {} };
+  const ctx = { world: createWorld(mapDef), mapDef, debug, materials: createMaterials({ textureSize: 64 }) };
+  await ctx.materials.init(ctx);
+  const env = createEnvironment();
+  env.init(ctx);
+  await env.dev.ready();
+  // A first build makes every prop model (the registry keeps them): the second build's models are
+  // ready at once, so it reaches its props as soon as it can.
+  (await env.buildMap(mapDef)).dispose();
+
+  // The second build, on fresh materials whose finish warm-ups are held (a busy texture scheduler)
+  // until a second after the build says it is placing props.
+  const materials = createMaterials({ textureSize: 64 });
+  await materials.init(ctx);
+  ctx.materials = materials;
+  let release = () => {};
+  const held = new Promise((resolve) => (release = resolve));
+  const warmup = materials.warmup;
+  materials.warmup = (ids, onProgress, opts) => (ids.some((id) => id.startsWith('finish:')) ? held.then(() => warmup(ids, onProgress, opts)) : warmup(ids, onProgress, opts));
+  const asked = [];
+  const cold = [];
+  const getFinish = materials.getFinish;
+  materials.getFinish = (id, opts) => {
+    const pack = FINISHES[id]?.pack;
+    if (pack) {
+      asked.push(pack);
+      if (!materials.dev.stats().packs.some((p) => p.id === pack)) cold.push(`${id} (${pack})`);
+    }
+    return getFinish(id, opts);
+  };
+  let releasing = false;
+  const handle = await env.buildMap(mapDef, {
+    onProgress: (fraction, label) => {
+      if (label === 'Placing props' && !releasing) {
+        releasing = true;
+        setTimeout(release, 1000);
+      }
+    },
+  });
+  assert.ok(handle, 'the build finished');
+  // The test proves something: the build draws with packs, one of them (the props' fabric) only the props use.
+  assert.ok(asked.includes('weave'), `no prop finish asked for: ${[...new Set(asked)].join(', ')}`);
+  assert.deepEqual(cold, [], 'a finish was asked for before its pack was made (the pack was made inside a slice)');
+  assert.deepEqual(errors, []);
+  handle.dispose();
+  env.dispose();
+  materials.dispose();
+});
+
+test('the build\'s progress never steps back while prop models warm their materials during the asset wait', { skip: SKIP_WORLD }, async () => {
+  const mapDef = await loadMap('testrange');
+  const debug = { reportError() {}, registerCommand() {} };
+  const ctx = { world: createWorld(mapDef), mapDef, debug, materials: createMaterials({ textureSize: 64 }) };
+  await ctx.materials.init(ctx);
+  // A world asset that is a while coming (and then missing): prop models fill the wait, each warming
+  // what it is drawn with as it is made.
+  const env = createEnvironment({ loadWorldAsset: () => new Promise((resolve) => setTimeout(() => resolve(null), 1500)) });
+  env.init(ctx);
+  await env.dev.ready();
+  // Only the build start's warm-up drives the line (Generating materials, 0 to 0.28): a warm-up a prop
+  // model sends later is told nothing, or it would say 0 again whenever it finished.
+  const calls = [];
+  const warmup = ctx.materials.warmup;
+  ctx.materials.warmup = (ids, onProgress, opts) => {
+    calls.push({ ids: ids.join(','), progress: typeof onProgress === 'function' });
+    return warmup(ids, onProgress, opts);
+  };
+  const seen = [];
+  const handle = await env.buildMap(mapDef, { onProgress: (fraction, label) => seen.push([fraction, label]) });
+  assert.ok(handle);
+  const stats = env.dev.stats();
+  assert.ok(stats.phases.find(([name]) => name === 'prop models (asset wait)')[1] > 0, 'models were made during the asset wait');
+  const told = calls.filter((c) => c.progress);
+  assert.equal(told.length, 1, `warm-ups given the progress line: ${JSON.stringify(told)}`);
+  assert.ok(calls.length > 3, 'prop models sent warm-ups of their own');
+  for (let i = 1; i < seen.length; i++) assert.ok(seen[i][0] >= seen[i - 1][0], `progress stepped back at ${i}: ${JSON.stringify(seen.slice(Math.max(0, i - 2), i + 1))}`);
+  handle.dispose();
+  env.dispose();
+  ctx.materials.dispose();
+});

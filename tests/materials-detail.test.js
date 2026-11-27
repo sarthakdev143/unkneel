@@ -279,3 +279,27 @@ test('detail: it stays under the surface: pore-scale features, gentle strengths,
   assert.ok(Number(fade[1]) <= 2 && Number(fade[2]) <= 4, `full within ${fade[1]} m, gone by ${fade[2]} m`);
   m.dispose();
 });
+
+test('detail: a warm-up of finishes alone never waits on a surface\'s detail fetch still out (a map build waits for its finishes before its props, home-smooth)', async () => {
+  const events = createEventBus();
+  const quality = { preset: 'high', params: { textureSize: 64, anisotropy: 8 } };
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const load = async (url) => {
+    await gate;
+    const tex = new THREE.DataTexture(new Uint8Array(16).fill(128), 2, 2, THREE.RGBAFormat);
+    tex.userData.url = url;
+    return tex;
+  };
+  const m = createMaterials({ textureSize: 64, loadImage: load, detailTimeoutMs: 20000 });
+  await m.init({ engine: { getQuality: () => quality, getMaxAnisotropy: () => 16 }, events, debug: debug() });
+  const surfaces = m.warmup(['concrete']);
+  const t0 = Date.now();
+  await m.warmup(['finish:paint', 'finish:fabric']);
+  assert.ok(Date.now() - t0 < 5000, `the finishes waited on the detail fetch (${Date.now() - t0} ms)`);
+  assert.ok(m.dev.stats().packs.some((p) => p.id === 'metal') && m.dev.stats().packs.some((p) => p.id === 'weave'), 'their packs are made');
+  release();
+  await surfaces;
+  await m.dev.detailIdle();
+  m.dispose();
+});

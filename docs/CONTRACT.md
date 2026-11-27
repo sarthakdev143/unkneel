@@ -5676,9 +5676,14 @@ progress (`'Generating materials'`, `'Building geometry'`, `'Baking light'`, `'P
 
 0. **Materials**: `ctx.materials?.warmup(<the world's surfaces, the backdrop's, the base
    finishes>)` is started before anything else (label `'Generating materials'`) and runs (in the
-   texture worker, 9.5) while the steps below build. The prop models are made (sliced) while the
-   world asset below downloads, and the rest of them at the start of step 3; their surfaces and
-   finishes join the warm-up. Before the
+   texture worker, 9.5) while the steps below build. The finishes are warmed in a call of their own
+   (their detail packs are made on the main thread, a slice at a time: never queued behind the
+   worker's surfaces). The prop models are made (sliced) while the
+   world asset below downloads, and the rest of them at the start of step 3; each model's surfaces and
+   finishes join the warm-up as soon as the model is made (a call of their own, which reports no
+   progress). **No finish is asked for before its pack is made**: step 3 waits (yielding, capped by
+   `WARM_WAIT_MS`, cancellable) for every finish warm-up before it places a prop, so a pack is never
+   made inside one of the build's slices (100-270 ms on an Intel HD 4000, home-smooth). Before the
    group goes into the scene every warm-up has finished and the finish clones are re-pointed. The
    programs of the world meshes are compiled as soon as they exist, and those of the props after
    placing them (`engine.precompile`, not awaited): the GPU process links them while the rest

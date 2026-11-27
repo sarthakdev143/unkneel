@@ -237,23 +237,33 @@ export function createEnvironment(options = {}) {
       for (const id of backdropSurfaces(mapDef)) warm.add(id);
       /** @type {Promise<unknown>[]} */
       const warming = [];
+      /**
+       * The finishes' warm-ups. A finish's detail pack is made on the main thread, and one asked for
+       * before its pack is in makes the pack inside the slice that asked (100-270 ms on an Intel HD
+       * 4000: Home's longest backdrop slices, home-smooth). So finishes are warmed apart from the
+       * surfaces (never queued behind the texture worker's), and waited for before the props.
+       * @type {Promise<unknown>[]}
+       */
+      const finishWarming = [];
       let warmStage = true;
+      const warmOne = (ids, progress) =>
+        Promise.resolve()
+          // Gone, the warm-up makes nothing more here (its worker requests are dropped: finally).
+          .then(() => ctx?.materials?.warmup?.(ids, progress, { isCancelled: gone }))
+          .catch((err) => report('environment: materials.warmup', err));
       const warmup = (ids, from, span) => {
-        warming.push(
-          Promise.resolve()
-            .then(() =>
-              ctx?.materials?.warmup?.(
-              ids,
-              (f) => {
-                // Its progress is shown while the build has nothing newer to say.
-                if (warmStage) onProgress(from + span * f, 'Generating materials');
-              },
-              // Gone, the warm-up makes nothing more here (its worker requests are dropped: finally).
-              { isCancelled: gone },
-            ),
-            )
-            .catch((err) => report('environment: materials.warmup', err)),
-        );
+        const finishes = ids.filter((id) => id.startsWith('finish:'));
+        const others = ids.filter((id) => !id.startsWith('finish:'));
+        if (finishes.length > 0) {
+          const p = warmOne(finishes, null);
+          finishWarming.push(p);
+          warming.push(p);
+        }
+        if (others.length > 0) {
+          // Its progress is shown while the build has nothing newer to say (a prop model's warm-up,
+          // span 0, says nothing: the line never steps back to its start).
+          warming.push(warmOne(others, span > 0 ? (f) => warmStage && onProgress(from + span * f, 'Generating materials') : null));
+        }
       };
       warmup([...warm], 0, 0.28);
       if (await slicer.pause()) return null;
@@ -293,10 +303,17 @@ export function createEnvironment(options = {}) {
           slicer.stage = `prop models: ${u.id}`;
           const model = await registry.modelSliced(u.id, u.variant, u.shape, slicer);
           if (slicer.cancelled) return false;
+          const fresh = [];
           for (const part of model?.parts || []) {
             const id = access.warmId(part.desc);
-            if (id && !warm.has(id)) propWarm.add(id);
+            if (id && !warm.has(id) && !propWarm.has(id)) {
+              propWarm.add(id);
+              fresh.push(id);
+            }
           }
+          // What this model is drawn with is warmed now, not after the last model: its pack is made
+          // (and its surfaces sent to the texture worker) while the rest of the build goes on.
+          if (fresh.length > 0) warmup(fresh, 0, 0);
           if (slicer.due() && (await slicer.pause())) return false;
         }
         return true;
@@ -384,8 +401,17 @@ export function createEnvironment(options = {}) {
       onProgress(0.74, 'Placing props');
       slicer.stage = 'prop models';
       if (!(await buildModels(() => false))) return null;
-      if (propWarm.size > 0) warmup([...propWarm], 0, 0);
       phase('prop models');
+      // Every finish's pack in before the first step that draws with one (props, then cables and
+      // fixtures): made a slice at a time by the materials scheduler while the build yields here, never
+      // inside a slice of the build. Warmed since the build's start or since its model was made, they are
+      // usually in already. Capped like the textures' wait (step 5): a stuck one makes its pack late.
+      slicer.stage = 'materials';
+      slicer.suspend();
+      const packsIn = await waitFor(Promise.all(finishWarming), options.warmWaitMs ?? WARM_WAIT_MS);
+      slicer.resume();
+      if (packsIn === 'cancelled' || (await slicer.pause())) return null;
+      phase('finish packs (waited)');
       slicer.stage = 'props';
       const q = quality();
       const decals = createDecalLayer({ textureSize: q?.textureSize ?? 1024, anisotropy: Math.min(q?.anisotropy ?? 8, ctx?.engine?.getMaxAnisotropy?.() ?? 8), baker, world, report });
