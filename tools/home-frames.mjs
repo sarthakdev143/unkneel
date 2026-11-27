@@ -169,6 +169,12 @@ const PROBE = () => {
     }
     if (fly?.classList.contains('is-on')) once('fly:is-on');
   });
+  // Web fonts as they finish loading (a face that arrives late restyles every text it sets).
+  try {
+    document.fonts.addEventListener('loadingdone', (e) => mark(`fonts:${e.fontfaces.map((f) => `${f.family.replace(/"/g, '')} ${f.weight}`).join('+')}`));
+  } catch {
+    // no FontFaceSet events
+  }
   const start = () => mo.observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
   if (document.documentElement) start();
   else document.addEventListener('DOMContentLoaded', start);
@@ -422,8 +428,8 @@ for (let run = 0; run < RUNS && !stopped; run++) {
             return null;
           }
         });
-        // The world asset's files: when they were asked for and when they were in, ms after the handover.
-        s.files = await page.evaluate((from) => performance.getEntriesByType('resource').filter((e) => /\.gzbin$/.test(e.name)).map((e) => `${e.name.split('/').pop().replace(/-[0-9a-f]{10}\.gzbin$/, '')} ${Math.round(e.startTime - from)}..${Math.round(e.responseEnd - from)} (${e.transferSize} B)`), s.landAt);
+        // The world asset's files, the fonts and the style sheets: when each was asked for and in, ms after the handover.
+        s.files = await page.evaluate((from) => performance.getEntriesByType('resource').filter((e) => /\.(gzbin|woff2|css)$/.test(e.name.split('?')[0])).map((e) => `${e.name.split('/').pop().replace(/-[0-9a-f]{10}\.gzbin$/, '')} ${Math.round(e.startTime - from)}..${Math.round(e.responseEnd - from)} (${e.transferSize} B)`), s.landAt);
         if (PROFILE) {
           const pageNow = await page.evaluate(() => performance.now());
           const { profile } = await cdp.send('Profiler.stop');
