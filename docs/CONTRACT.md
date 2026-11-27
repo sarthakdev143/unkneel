@@ -3514,12 +3514,11 @@ finish of this bot's, so a team-mate may take it). **The finisher closes in** (`
 taking up a finish drops the errand in hand (not cover); farther than its tier's `finishFrom` (`skill.js`:
 recruit 6 m, regular 20 m; a veteran's is `FINISH_REACH`, so it never holds) it holds its fire and advances on a
 route, running where the way allows, until it is within `finishNear` (3.5 / 14 / 30 m). It walks up only fit and
-not in cover or looking for it; behind cover or looking for it while it is finishing (checked every tick), it comes
-out for the walk up (and the closing time starts over then) unless it went there to heal (`COVER.HURT`), something
-hit it within `FINISH_COVER_QUIET_MS` (2.5 s) or another enemy is in contact (bots-3: from cover recruits fired on a
-far down from where they sat); it stops and fires at once when the downed enemy shoots at it (a hit lately, or
-firing at it in view, `firingAt`: a miss counts; bots-3: fire aimed at somebody else stops no walk up, where it had
-answered 13 of 104 far first shots), and after `FINISH_CLOSE_MS` (3.5 s) of closing it finishes from where it is.
+not in cover or looking for it; it stops and fires at once when the downed enemy shoots at it (a hit lately, or
+firing in view: a miss counts), and after `FINISH_CLOSE_MS` (3.5 s) of closing it finishes from where it is.
+(bots-3 tried a finisher that comes out of cover for the walk up, and one that walks on while the kneeling one fires at
+somebody else: recruits' far downs then bled out more, 17.7% → 25.1%, and rose less, 25.1% → 19.3%, so both were
+reverted, 2026-11-28.)
 Whatever the walk-up says, a gun that cannot reach from where it stands (`Gun.outranged`, in sight: a shotgun
 beyond its spread), the knife in the hands or nothing left to shoot means closing in on a route, as in any fight. It
 finishes standing, in bursts of at most `FINISH_BURST` (3) rounds, and a kneeling body does not move, so the
@@ -3533,11 +3532,8 @@ three or more shooters from 28.6% to 4.4%, third-party drops while finishing fro
 downs rose 25.5% → 31.0% (recruit 17.5% → 30.4%, regular 27.7% → 29.3%, veteran 29.7% → 33.1%). Measured for bots-3
 (the audit's 62 cells at two seed sets; its 14 recruit Rise cells at four; rise-rate 30 matches, seed 1): a bot standing
 passive (no target, no errand, 2 s or more) within 12 m of a downed enemy, 0.002 → 0.001 a bot-minute; a guard faces
-its outward heading or an alert look 87% of its ticks; a recruit's first shot on a downed enemy 15 m or more away,
-median 15.7 → 14.6 m (in the two seed sets that split the reasons, any tier: fire aimed at the finisher now leads,
-15 → 37 of about 100 far first shots, from cover 35 → 11), and of such downs 17.7% → 25.1% bled out and 25.1% → 19.3% rose, while over all recruit Rise downs
-bleeds went 9.4% → 8.5%; regular and veteran finishers fire from their `finishFrom` (20 / 30 m) as designed. Downs
-rose 30.0% → 29.4% (recruit 29.3% → 27.9%, regular 27.4% → 29.3%, veteran 33.1% → 31.0%).
+its outward heading or an alert look 87% of its ticks. The far finish is bots-2's (above). Downs rose 30.0% → 29.4%
+(recruit 29.3% → 27.9%, regular 27.4% → 29.3%, veteran 33.1% → 31.0%).
 
 **Bot feel** (2026-11-27, bots-2: what a newcomer notices about recruit bots in matches 1–3):
 - **A recruit misses low** (`aim.js`, `gun.js`): an excursion of the sights' vertical unsteadiness above the aim point

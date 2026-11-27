@@ -623,7 +623,8 @@ test('a downed enemy a team-mate is finishing is a target again the moment it fi
   assert.equal(s.pickTarget(me, 0, 1300, side), 0, 'quiet: still the team-mate\'s');
 });
 
-// ---- bots-3: a far finish is walked up to, out of cover too.
+// ---- bots-2's far finish, pinned (bots-3 tried a finisher that leaves cover for the walk up, and one that walks on
+// while the kneeling one shoots at somebody else: far downs then bled out more and rose less, so both were reverted).
 
 /** Run a finish: how it ended, how near the bot came, and how far off it was at its first shot at the kneeling one. */
 function runFinishShots({ h, bot, human }, each = null) {
@@ -644,36 +645,21 @@ function runFinishShots({ h, bot, human }, each = null) {
   return { end, nearest, first };
 }
 
-test('a recruit finisher sitting in cover leaves it for a far down, fit and with nobody else about: it walks up and finishes close', () => {
-  const s = finishSetup('recruit', 18, () => {});
-  const { h, brain } = s;
-  const { finishFrom } = getSkill('recruit');
-  // It was fighting from behind something (a post at range) when the enemy went down.
-  brain.errand = ERRAND.COVER;
-  brain.coverWhy = COVER.POST;
-  brain.holding = true;
-  brain.coverLow = false;
-  brain.holdUntil = h.match.time + 12000;
-  brain.coverMinUntil = h.match.time + 8000;
-  const { end, nearest, first } = runFinishShots(s);
-  assert.ok(nearest <= finishFrom, `it left cover and walked up (nearest ${nearest.toFixed(1)} m)`);
-  assert.ok(first >= 0 && first <= finishFrom + 0.3, `its first shot came from close by (${first.toFixed(1)} m)`);
-  assert.equal(end, 'finished', 'and it finished the kneeling one by hand');
-});
-
-test('a finisher in cover to heal stays in it: the far down is finished from there or left', () => {
-  const s = finishSetup('recruit', 18, () => {});
-  const { h, bot, brain } = s;
-  brain.errand = ERRAND.COVER;
-  brain.coverWhy = COVER.HURT;
-  brain.holding = true;
-  brain.coverLow = false;
-  brain.holdUntil = h.match.time + 12000;
-  brain.coverMinUntil = h.match.time + 8000;
-  // Fit enough to walk up (FINISH_WALK_HEALTH), but it came here to heal and is not healed yet.
-  const { nearest } = runFinishShots(s, () => { bot.state.health = 60; });
-  assert.ok(nearest > 16, `healing, it did not walk up (nearest ${nearest.toFixed(1)} m)`);
-});
+for (const why of [COVER.POST, COVER.HURT]) {
+  test(`a finisher in cover (${why === COVER.POST ? 'a post at range' : 'to heal'}) when it takes a far finish stays in it and fires from there`, () => {
+    const s = finishSetup('recruit', 18, () => {});
+    const { h, bot, brain } = s;
+    brain.errand = ERRAND.COVER;
+    brain.coverWhy = why;
+    brain.holding = true;
+    brain.coverLow = false;
+    brain.holdUntil = h.match.time + 12000;
+    brain.coverMinUntil = h.match.time + 8000;
+    const { nearest, first } = runFinishShots(s, () => { bot.state.health = 80; });
+    assert.ok(nearest > 16, `cover is never left for a finish (nearest ${nearest.toFixed(1)} m)`);
+    assert.ok(first > 16, `it fires from where it sits (${first.toFixed(1)} m)`);
+  });
+}
 
 // ---- bots-3: the others near a down a team-mate is finishing cover it: they face out, not at the kneeling body.
 
@@ -779,7 +765,7 @@ test('a bot in cover watching the spot where its enemy went down turns its watch
   assert.ok(atBody < 10, `not the kneeling body (${atBody} ticks)`);
 });
 
-test('a far finisher keeps walking up while the kneeling one shoots at somebody else (it stops only for shots at itself)', () => {
+test('a far finisher stops its walk up and answers when the kneeling one fires in view, at anyone (bots-2: no free shot)', () => {
   const s = finishSetup('recruit', 16, () => {});
   const { h, bot, human } = s;
   const { finishFrom } = getSkill('recruit');
@@ -787,15 +773,14 @@ test('a far finisher keeps walking up while the kneeling one shoots at somebody 
   c.slot = 1;
   // Its sidearm 70 degrees off the bot, a press every 9 ticks from 0.3 s: shooting at someone, not at this bot.
   const t0 = h.match.time;
-  const { nearest, first } = runFinishShots(s, (i) => {
+  const { first } = runFinishShots(s, (i) => {
     const dx = bot.state.x - human.state.x;
     const dz = bot.state.z - human.state.z;
     c.yaw = Math.atan2(-dx, -dz) + 1.2;
     c.pitch = 0;
     c.buttons = BUTTON.ADS | (h.match.time - t0 >= 300 && i % 9 === 0 ? BUTTON.FIRE : 0);
   });
-  assert.ok(nearest <= finishFrom, `it walked up (nearest ${nearest.toFixed(1)} m)`);
-  assert.ok(first >= 0 && first <= finishFrom + 0.3, `and fired from close by, not from where the shooting started (${first.toFixed(1)} m)`);
+  assert.ok(first > finishFrom + 2, `it answered from where the shooting found it (${first.toFixed(1)} m), not from close by`);
 });
 
 test('covering a finish, a bot turns its head to gunfire but is not drawn off to check it', () => {
