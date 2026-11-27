@@ -161,6 +161,9 @@ export class Bot {
     /** RISE: the downed enemy whose finish by a team-mate this bot is covering (GUARD), and the last one it covered. */
     this.guardId = 0;
     this.guardedId = 0;
+    /** RISE: the downed enemy this bot last went to because a team-mate was finishing it from afar, and when it next looks. */
+    this.respondId = 0;
+    this.respondAt = 0;
     this.holding = false;
     this.holdUntil = 0;
     this.holdYaw = 0;
@@ -249,6 +252,7 @@ export class Bot {
     this.exposed = 0;
     this.huntGaveUpAt = -1e9;
     this.tagId = 0;
+    this.respondId = 0;
     if (this.skippedTags) this.skippedTags.length = 0;
     this.glanceAt = now + 1500 + this.api.random() * 3000;
     this.sprintMood = this.api.random() < this.skill.sprint;

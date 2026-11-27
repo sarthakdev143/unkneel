@@ -15,8 +15,8 @@ import { getRole } from './skill.js';
 import { ROUTE } from './nav/route.js';
 import { FAIL } from './nav/planner.js';
 import { NODE } from './nav/grid.js';
-import { bestLead, FINISH_CLAIM_MS } from './team.js';
-import { ALERT } from './senses.js';
+import { bestLead, FINISH_CLAIM_MS, FINISH_STEAL } from './team.js';
+import { ALERT, FINISH_WALK_HEALTH } from './senses.js';
 import { seekCover, pumpCover } from './cover.js';
 import { skipTag } from './tags.js';
 import {
@@ -114,6 +114,53 @@ function startGuard(bot, me, downId, now) {
   bot.holdCrouch = rnd() < 0.4;
   bot.scanPhase = rnd() * 6;
   return true;
+}
+
+/**
+ * RISE (bots-3): a downed enemy that a team-mate is finishing from afar (its claim made RESPOND_FAR m or more off) and
+ * that this bot, fit and free (no errand, a patrol or a push, a lane's too), is within RESPOND_NEAR m of and at least
+ * FINISH_STEAL + 1 m nearer to: the bot goes to it (a check, the direct way, eyes on it), so that the finish passes to
+ * it (Side.mayFinish: a member that much nearer takes the claim) and it walks up as any finisher does. Once a down.
+ * Lanes spread a side and bring fights in from the side at range, where the one that dropped an enemy often sits in
+ * cover far off (it finishes from there: bots-2), and a team-mate passing nearer never saw the down.
+ */
+export const RESPOND_FAR = 15;
+export const RESPOND_NEAR = 20;
+const RESPOND_EVERY_MS = 300;
+
+function respondToFarFinish(bot, me, now) {
+  if (now < bot.respondAt) return false;
+  bot.respondAt = now + RESPOND_EVERY_MS;
+  const e = bot.errand;
+  const side = bot.side;
+  if ((e !== ERRAND.NONE && e !== ERRAND.PATROL && e !== ERRAND.PUSH) || !side || me.health < FINISH_WALK_HEALTH || !bot.grid.ready) return false;
+  const players = bot.senses.players;
+  for (let i = 0; i < players.length; i++) {
+    const pid = players[i].id;
+    if (pid >= 256 || !bot.api.isEnemy(bot.id, pid)) continue;
+    if (pid === bot.respondId) {
+      if (!players[i].downed) bot.respondId = 0;
+      continue;
+    }
+    const holder = side.finisher[pid];
+    if (holder === 0 || holder === bot.id || now - side.finisherAt[pid] > FINISH_CLAIM_MS || side.finisherD[pid] < RESPOND_FAR) continue;
+    if (now - side.sightAt[pid] > 1500) continue;
+    const x = side.sightX[pid];
+    const z = side.sightZ[pid];
+    const d = Math.sqrt(dist2(x, z, me.x, me.z));
+    if (d > RESPOND_NEAR || d > side.finisherD[pid] - FINISH_STEAL - 1) continue;
+    const node = bot.grid.nodeAt(x, side.sightY[pid], z, 1.2, 4, true);
+    if (node < 0 || (bot.grid.flags[node] & NODE.MAIN) === 0) continue;
+    if (!setErrand(bot, me, ERRAND.CHECK, node, now, false)) continue;
+    bot.respondId = pid;
+    bot.lookX = x;
+    bot.lookY = side.sightY[pid] + 0.6;
+    bot.lookZ = z;
+    bot.lookUntil = now + 1200;
+    bot.lookUrgent = true;
+    return true;
+  }
+  return false;
 }
 
 /** Sitting in cover with its eyes on a kneeling body a team-mate is finishing: the eyes go out instead (once a down). */
@@ -457,6 +504,8 @@ export function roam(bot, me, now, dt) {
     // Nowhere to hide from an enemy that just slipped away: after it, then.
     if (found < 0 && bot.cover.why === COVER.WATCH && bot.watchId > 0) startHunt(bot, me, bot.watchId, now);
   }
+  // RISE: a team-mate finishing a down from afar, this bot nearer and free: to it (bots-3).
+  respondToFarFinish(bot, me, now);
   if (bot.holding) {
     if (bot.errand === ERRAND.COVER) watchOut(bot, me, now);
     hold(bot, me, now, dt);

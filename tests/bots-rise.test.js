@@ -12,7 +12,7 @@ import { Aim } from '../server/bots/aim.js';
 import { mulberry32 } from '../shared/math.js';
 import { FINISH_REACH, FINISH_HURT_MS, FINISH_WALK_HEALTH, Senses, ALERT } from '../server/bots/senses.js';
 import { Board, FINISH_CLAIM_MS, FINISH_STEAL } from '../server/bots/team.js';
-import { ERRAND, COVER } from '../server/bots/errands.js';
+import { ERRAND, COVER, setErrand } from '../server/bots/errands.js';
 import { getSkill } from '../server/bots/skill.js';
 import { createHarness } from '../server/testkit.js';
 import { applyDamage } from '../server/combat.js';
@@ -798,4 +798,68 @@ test('covering a finish, a bot turns its head to gunfire but is not drawn off to
   }
   assert.ok(guarded > 60, `it covered the finish (${guarded} ticks)`);
   assert.equal(checks, 0, 'and went to check no noise meanwhile');
+});
+
+test('a free bot near a far down that a team-mate is finishing from afar goes to it and takes the finish over', () => {
+  const { h, bot } = botRoom(1, 'recruit');
+  const human = h.player(h.clients[0]);
+  const brain = bot.brain.bot;
+  // The bot faces west, the human is 14 m east of it (behind it): it has not seen the drop.
+  plant(bot, -16, -6, Math.PI / 2);
+  plant(human, -2, -6, Math.PI / 2);
+  human.state.spawnProt = 0;
+  bot.state.spawnProt = 0;
+  human.state.health = 100;
+  applyDamage(h.match, human, 250, 150, 'kr7', ZONE.TORSO, human.state.x, 1, human.state.z, 20, 1.6, -6);
+  assert.equal(human.state.downed, true);
+  // Walking away from it, on a patrol to the north-west, eyes on its way.
+  brain.aim.reset(Math.PI / 2, 0);
+  const away = brain.grid.nodeAt(-20.5, 0, 9, 1, 4, true);
+  assert.ok(setErrand(brain, bot.state, ERRAND.PATROL, away, h.match.time, true));
+  for (const c of h.clients) c.events.length = 0;
+  let took = false;
+  let tookAt = -1;
+  let finished = null;
+  for (let i = 0; i < Math.round((RISE.BLEED_OUT - 0.3) / DT) && !finished; i++) {
+    const now = h.match.time;
+    const side = brain.side;
+    // A team-mate (not in the match) 26 m off finishes it from where it sits, and calls it out.
+    if (side.mayFinish(human.id, 250, 26, now)) side.claimFinish(human.id, 250, 26, now);
+    side.callOut(human.id, human.state.x, human.state.y, human.state.z, now);
+    plant(human, -2, -6, human.state.yaw);
+    h.tick();
+    if (brain.senses.finishId === human.id && !took) {
+      took = true;
+      tookAt = h.match.time - human.downGraceUntil;
+    }
+    for (const e of h.clients[0].events) if (e.type === 'finish' && e.id === human.id) finished = e;
+    h.clients[0].events.length = 0;
+  }
+  assert.ok(took && tookAt < 3000, `it turned to the down and took the finish over within 3 s of its grace (${tookAt.toFixed(0)} ms)`);
+  assert.ok(finished && !finished.bleed && finished.by === bot.id, 'and finished it by hand before it bled out');
+});
+
+test('a free bot does not go to a far down that a team-mate is finishing from about as near as it is (it could not take it over)', () => {
+  const { h, bot } = botRoom(1, 'recruit');
+  const human = h.player(h.clients[0]);
+  const brain = bot.brain.bot;
+  plant(bot, -16, -6, Math.PI / 2);
+  plant(human, -2, -6, Math.PI / 2);
+  human.state.spawnProt = 0;
+  bot.state.spawnProt = 0;
+  human.state.health = 100;
+  applyDamage(h.match, human, 250, 150, 'kr7', ZONE.TORSO, human.state.x, 1, human.state.z, 20, 1.6, -6);
+  brain.aim.reset(Math.PI / 2, 0);
+  assert.ok(setErrand(brain, bot.state, ERRAND.PATROL, brain.grid.nodeAt(-20.5, 0, 9, 1, 4, true), h.match.time, true));
+  let went = false;
+  for (let i = 0; i < Math.round((RISE.GRACE + 2) / DT); i++) {
+    const now = h.match.time;
+    // The team-mate finishing it is 17 m off: this bot, 14 m off, is not FINISH_STEAL + 1 nearer.
+    brain.side.claimFinish(human.id, 250, 17, now);
+    brain.side.callOut(human.id, human.state.x, human.state.y, human.state.z, now);
+    plant(human, -2, -6, human.state.yaw);
+    h.tick();
+    if (brain.respondId === human.id) went = true;
+  }
+  assert.equal(went, false, 'it leaves the finish to the team-mate');
 });

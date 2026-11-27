@@ -3504,7 +3504,11 @@ the last 3 s holds where it stands facing out (`ERRAND.GUARD`, holding, its view
 `GUARD_MS` (2 s) plus up to `GUARD_RAND_MS` (1.5 s), or until the down is over, once a down, then gets on with its
 own war (a noise turns its head but takes it to no check); out is toward the side's latest word of an enemy on its feet (`bestLead`, old news included), else the
 enemy's spawn, turned off a wall within 4 m. One sitting in cover whose watched spot is within 3 m of that kneeling
-body turns its watch out the same way. On its knees a brain claims nothing and pulls toward a downed enemy
+body turns its watch out the same way. **A finish from afar draws a nearer team-mate** (bots-3, `respondToFarFinish`):
+a fit bot with no errand, a patrol or a push (a lane's too) within `RESPOND_NEAR` (20 m) of a downed enemy whose
+finisher claimed it from `RESPOND_FAR` (15 m) or more, called out in the last 1.5 s, and at least `FINISH_STEAL` + 1 m
+nearer to it than that finisher goes to it (a check, the direct way, eyes on it; once a down), so the claim passes to
+it (`Side.mayFinish`) and it walks up as any finisher does. On its knees a brain claims nothing and pulls toward a downed enemy
 as before (a kill from the knees is a rise). One still in its grace is `protected` (`BotPlayerView.protected`:
 it cannot be hurt, so it is neither shot nor chosen while anyone else is there); a downed enemy in reach that is
 not this bot's finish is not shot at unless it shoots at this bot. A bot gives a finish up when for `FINISH_STUCK_MS`
