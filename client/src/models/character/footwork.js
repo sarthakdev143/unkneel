@@ -21,8 +21,13 @@ function rebase(f) {
   f.gz = 0;
 }
 
-/** The side-step shape a swing lifting off now takes (gait-2): + lead, - trail, by the sideways weight. */
-const roleOf = (L, f) => (f.side * L.lat > 0 ? L.sideW : -L.sideW);
+/**
+ * The side-step shape a swing lifting off now takes (gait-2), times `keep`, into f.role: + lead, - trail, by the
+ * sideways weight. (It writes the role, not returns it: a float returned from a call that is not inlined is boxed.)
+ */
+function setRole(L, f, keep) {
+  f.role = (f.side * L.lat > 0 ? L.sideW : -L.sideW) * keep;
+}
 
 const _v = new THREE.Vector3();
 
@@ -48,7 +53,7 @@ export function startGait(L) {
       f.k = 0;
       f.short = true;
       // (A swing started part way is that much less of a side-step: its move would be crammed into what is left.)
-      f.role = roleOf(L, f) * (1 - f.s0);
+      setRole(L, f, 1 - f.s0);
       f.win = L.window;
     } else if (!f.planted) {
       f.planted = true;
@@ -204,6 +209,7 @@ export function cycleFoot(L, f, S) {
       f.planted = true;
       f.timed = false;
       f.landW = L.stepW;
+      f.needM = 0;
       // Touchdown happened `u` of a cycle ago: put the foot where that contact is now.
       // (`tx` carries the guard's shift for the offset of last frame; the step round's latest offset is added
       // below, and the guard's shift is taken again for it.)
@@ -272,7 +278,7 @@ export function cycleFoot(L, f, S) {
     f.k = into < 0.9 ? into : 0.9;
     f.short = false;
     // Its side-step shape is the one it lifts off with, to the end: a reversal never flips a foot in mid-air.
-    f.role = roleOf(L, f);
+    setRole(L, f, 1);
     f.win = L.window;
     lifted = true;
     // Aim the swing at the height of the ground where the foot will come down.

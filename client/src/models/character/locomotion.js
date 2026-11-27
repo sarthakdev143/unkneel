@@ -135,8 +135,11 @@ export class Locomotion {
     this.spread = 0;
     /** The spread the side-step would need this way at the stance's speed (or the speed now, held up; metres): what sideOn reads. */
     this.need = 0;
-    /** This frame's time, for facing(). */
+    /** This frame's time, for facing(); the pelvis across the soldier last frame (sway and lean). */
     this.fdt = 0;
+    this.pelvisX = 0;
+    /** The duty factor at the flags' speed (cruiseDuty). */
+    this.dutyC = 0.5;
     /**
      * How long the speed now has needed more spread than SIDE_NEED_OFF and the stance's speed (s); whether the
      * side-step is wanted, and how long the need has stood past the band against that (s); `fresh`: decide at
@@ -444,7 +447,8 @@ export class Locomotion {
     // before the lead lifts: the flight between them, as a share of a swing (none with double support).
     const d = this.duty;
     const flight = d < 0.5 ? (0.5 - d) / (1 - d) : 0;
-    const win = flight > SIDE_WINDOW ? flight : SIDE_WINDOW;
+    // (Math.max/min, not a ternary: a ternary between a float and an imported constant boxes the float.)
+    const win = Math.max(flight, SIDE_WINDOW);
     this.window = win;
     // What of the sideways stance travel that window cannot take, the lanes open by: the share of the lead's
     // move left at the trail's touchdown, or with double support the stride across the hips.
@@ -461,8 +465,8 @@ export class Locomotion {
     const fwdCruise = -this.tx * Math.sin(hipCruise) - this.tz * Math.cos(hipCruise);
     const backing = smooth((-fwdCruise - SIDE_BACK0) / (SIDE_BACK1 - SIDE_BACK0));
     const acrossC = lerp(STANCE_LEN, STANCE_LEN_CROUCH, S.crouch) * (latCruise < 0 ? -latCruise : latCruise);
-    const cruise = (S.cruise > 0 ? S.cruise : speed) * (this.tz > 0.3 ? MOVE.BACK_MULT : this.tx * this.tx > 0.8 ? MOVE.STRAFE_MULT : 1);
-    const dc = Math.min(0.65, lerp(STANCE_LEN, STANCE_LEN_CROUCH, S.crouch) / (2 * strideFor(cruise, S.crouch, S.sprint)));
+    this.cruiseDuty(S);
+    const dc = this.dutyC;
     const fc = dc < 0.5 ? (0.5 - dc) / (1 - dc) : 0;
     const tc = fc > SIDE_WINDOW ? 1 : fc / SIDE_WINDOW;
     const needC = dc < 0.5 ? acrossC * (1 - tc * tc * (3 - 2 * tc)) : (acrossC * 0.5) / dc;
@@ -477,15 +481,16 @@ export class Locomotion {
     this.stillFor = this.gait ? 0 : this.stillFor + dt;
     if (this.stillFor > SIDE_SWITCH_HOLD) this.fresh = true;
     if (this.fresh) {
-      // Just reset, or standing still a while, up to the first frame of a gait: what this way of going wants,
-      // at once.
+      // Just reset, or standing still a while: on the first frame of a gait, what this way of going wants, at
+      // once (the feet are standing, nothing is in a swing). Standing, nothing is decided: the weight stays
+      // as the last way of going left it (a need read off a soldier standing is no way of going).
       if (this.gait) {
         this.fresh = false;
         this.startFor = 0;
+        this.sideOn = this.need < (SIDE_NEED_ON + SIDE_NEED_OFF) * 0.5;
+        this.stepW = this.sideOn ? 1 : 0;
+        this.holdFor = 0;
       }
-      this.sideOn = this.need < (SIDE_NEED_ON + SIDE_NEED_OFF) * 0.5;
-      this.stepW = this.sideOn ? 1 : 0;
-      this.holdFor = 0;
     } else {
       // Setting off, the stance taken with it (an ADS raised as the soldier moves off) is the way of going, not
       // an edge: for SIDE_START_TIME the band is followed without the hold (the ramp still eases it).
@@ -505,7 +510,7 @@ export class Locomotion {
     this.sideW = smooth(side / SIDE_RAMP) * this.stepW;
     // (Opened no further than for SIDE_SHAPE_NEED0: past it the swing window widens instead, and a slow
     // side-step never throws its lanes wide.)
-    const open = (need < SIDE_SHAPE_NEED0 ? need : SIDE_SHAPE_NEED0) - SIDE_MARGIN;
+    const open = Math.min(need, SIDE_SHAPE_NEED0) - SIDE_MARGIN;
     const spread = open > 0 ? open * this.sideW : 0;
     this.spread = lerp(spread, this.spread, decay(SPREAD_RATE, dt));
   }
@@ -555,6 +560,22 @@ export class Locomotion {
    * @param {ReturnType<import('./gait.js').makeFoot>} f
    */
   /**
+   * The duty factor at the flags' speed for this way of going (into dutyC; facing reads it).
+   * (strideFor written out: facing and this are too long for every helper to be inlined, and a call that is
+   * not inlined boxes its float arguments and its result, heap numbers every frame.)
+   * @param {object} S
+   */
+  cruiseDuty(S) {
+    const v = (S.cruise > 0 ? S.cruise : S.speed) * (this.tz > 0.3 ? MOVE.BACK_MULT : this.tx * this.tx > 0.8 ? MOVE.STRAFE_MULT : 1);
+    const walk = Math.min(0.45 + 0.239 * v, MOVE.STRIDE_WALK);
+    const run = Math.min(0.45 + 0.232 * v, MOVE.STRIDE_SPRINT);
+    const low = Math.min(0.3 + 0.135 * v, MOVE.STRIDE_CROUCH / 2);
+    const up = walk + (run - walk) * S.sprint;
+    const stride = up + (low - up) * S.crouch;
+    this.dutyC = Math.min(0.65, (STANCE_LEN + (STANCE_LEN_CROUCH - STANCE_LEN) * S.crouch) / (2 * stride));
+  }
+
+  /**
    * The gait before gait-2's most leg for this foot's stance (squared, into f.needM): its landing and its
    * lift-off ankle from its hip (guardReach).
    * @param {ReturnType<import('./gait.js').makeFoot>} f
@@ -563,7 +584,7 @@ export class Locomotion {
     const S = this.duty * 2 * this.stride;
     const H = this.height - HIP_DOWN;
     const hm = this.hipYawOld;
-    const hmx = Math.cos(hm) * f.side * HIP_X;
+    const hmx = Math.cos(hm) * f.side * HIP_X + this.pelvisX;
     const hmz = -Math.sin(hm) * f.side * HIP_X + this.hipZ;
     const sym = Math.sin(f.myaw);
     const cym = Math.cos(f.myaw);
@@ -592,10 +613,14 @@ export class Locomotion {
    * @param {ReturnType<import('./gait.js').makeFoot>} f
    */
   overReach(f) {
+    // (The most it has needed since this foot came down: a stop or a slower stance shortening the old gait's
+    // stride under a planted foot is no stretch of this one's.)
+    const was = f.needM;
     this.mainNeed(f);
+    if (was > f.needM) f.needM = was;
     const H = this.height - HIP_DOWN;
     const hy = this.hipYaw;
-    const hx = Math.cos(hy) * f.side * HIP_X;
+    const hx = Math.cos(hy) * f.side * HIP_X + this.pelvisX;
     const hz = -Math.sin(hy) * f.side * HIP_X + this.hipZ;
     const sp = Math.sin(f.relP);
     const cp = Math.cos(f.relP);
@@ -620,7 +645,7 @@ export class Locomotion {
     const H = this.height - HIP_DOWN;
     // The gait before gait-2: its hip, and the most leg its stance needs (landing, lift-off).
     const hm = this.hipYawOld;
-    const hmx = Math.cos(hm) * f.side * HIP_X;
+    const hmx = Math.cos(hm) * f.side * HIP_X + this.pelvisX;
     const hmz = -Math.sin(hm) * f.side * HIP_X + this.hipZ;
     const sym = Math.sin(f.myaw);
     const cym = Math.cos(f.myaw);
@@ -645,7 +670,7 @@ export class Locomotion {
     const behindM = ax * tx + az * tz;
     // This foot: its hip, its planned stance's two ends (ankles), and how far across the ground each may be.
     const hy = this.hipYaw;
-    const hx = Math.cos(hy) * f.side * HIP_X;
+    const hx = Math.cos(hy) * f.side * HIP_X + this.pelvisX;
     const hz = -Math.sin(hy) * f.side * HIP_X + this.hipZ;
     const sy = Math.sin(f.yawT);
     const cy = Math.cos(f.yawT);
@@ -673,7 +698,7 @@ export class Locomotion {
     let wEnd = this.stepW;
     let rising = this.sideOn;
     if (this.holdFor > 0) {
-      const toFlip = SIDE_SWITCH_HOLD - this.holdFor > 0 ? SIDE_SWITCH_HOLD - this.holdFor : 0;
+      const toFlip = Math.max(SIDE_SWITCH_HOLD - this.holdFor, 0);
       const before = toFlip < left ? toFlip : left;
       wEnd += ((rising ? 1 : -1) * before) / SIDE_SWITCH_TIME;
       left -= before;
@@ -931,6 +956,8 @@ export class Locomotion {
     const sideLean = (S.mvx / Math.max(S.speed, 1)) * 0.05 * this.run;
     // A lean carries the hips a little toward it; the planted feet do not follow (their targets are their own).
     pose.pelvis.x = this.sway + leanAmount(S.lean || 0) * LEAN_HIP_SHIFT;
+    // (Where the pelvis is across the soldier: the reach guard's hips, next frame.)
+    this.pelvisX = pose.pelvis.x;
     pose.pelvis.y = this.height;
     pose.pelvis.z = this.hipZ;
     // Sliding: sat back on the right hip.
