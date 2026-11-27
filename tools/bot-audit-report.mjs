@@ -13,7 +13,8 @@ if (dirs.length === 0) {
   console.error('usage: node tools/bot-audit-report.mjs <dir> [<dir2>]');
   process.exit(2);
 }
-const load = (dir) => readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(readFileSync(join(dir, f), 'utf8')));
+// Audit cells only (a rise-rate.json may share the folder).
+const load = (dir) => readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(readFileSync(join(dir, f), 'utf8'))).filter((r) => r.per);
 const sets = dirs.map(load);
 
 const q = (arr, p) => {
