@@ -134,6 +134,8 @@ export function createMenuScreen(ctx, shell) {
    */
   function play(mode) {
     if (quick.disabled) return;
+    // A panel still on its way (a lazy chunk: the Private room) must not open over the search (firstrun-2 review).
+    shell.closeAll?.();
     const name = nameToUse();
     setFinding(true, mode);
     emit(EV.UI_QUICK_PLAY, mode === 'tdm' ? { name, mode: 'tdm' } : { name });

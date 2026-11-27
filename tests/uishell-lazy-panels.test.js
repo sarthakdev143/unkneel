@@ -27,7 +27,7 @@ const settle = async () => {
 };
 
 /** The whole shell on Home (state 'menu'), on a fake ctx; `fn` may be async. */
-async function withShell(fn, { state: first = 'menu' } = {}) {
+async function withShell(fn, { state: first = 'menu', online = false } = {}) {
   const dom = installDom();
   const events = createEventBus();
   let state = first;
@@ -48,7 +48,11 @@ async function withShell(fn, { state: first = 'menu' } = {}) {
       getTeamOf: () => 1, getPlayerName: () => 'Vik', getScores: () => [], getTeamScores: () => [0, 0], getPhaseTimeLeft: () => 0,
     },
     engine: null,
+    // Online: PLAY can be pressed (Home waits for the server otherwise).
+    net: online ? { getStatus: () => 'open', getPing: () => 20 } : undefined,
   };
+  const sent = [];
+  events.on(EV.UI_QUICK_PLAY, (p) => sent.push(p));
   const shell = mod.createShell();
   shell.init(ctx);
   const go = (next) => {
@@ -57,27 +61,27 @@ async function withShell(fn, { state: first = 'menu' } = {}) {
     events.emit(EV.APP_STATE, { state: next, prev });
   };
   try {
-    await fn({ dom, ctx, shell, go, overlay, shellLayer, errors });
+    await fn({ dom, ctx, shell, go, overlay, shellLayer, errors, sent });
   } finally {
     shell.dispose();
     dom.restore();
   }
 }
 
-/** Stands `loader` in for Profile's chunk for the length of `fn`. */
-async function withLoader(loader, fn) {
-  const real = mod.LAZY_PANELS.profile;
-  mod.LAZY_PANELS.profile = loader;
+/** Stands `loader` in for a lazy panel's chunk (Profile's unless named) for the length of `fn`. */
+async function withLoader(loader, fn, name = 'profile') {
+  const real = mod.LAZY_PANELS[name];
+  mod.LAZY_PANELS[name] = loader;
   try {
     await fn();
   } finally {
-    mod.LAZY_PANELS.profile = real;
+    mod.LAZY_PANELS[name] = real;
   }
 }
 
 /** A loader the test lets go of: `release()` resolves it with the real factory, `fail(err)` rejects it. */
-function heldLoader() {
-  const real = mod.LAZY_PANELS.profile;
+function heldLoader(name = 'profile') {
+  const real = mod.LAZY_PANELS[name];
   let release;
   let fail;
   let calls = 0;
@@ -129,6 +133,48 @@ test('the Private room is a lazy panel too (firstrun-2): asked for on Home, it o
     assert.ok(shellLayer.querySelector('.sh-modal--room'), 'the Private room is built and mounted');
     assert.deepEqual(errors, []);
   });
+});
+
+test('Home fetches its lazy panels once it has settled (firstrun-2 review): Challenges and the Private room open at once on a press', opts, async () => {
+  const names = ['challenges', 'room', 'profile'];
+  const real = Object.fromEntries(names.map((k) => [k, mod.LAZY_PANELS[k]]));
+  const calls = Object.fromEntries(names.map((k) => [k, 0]));
+  for (const k of names) {
+    mod.LAZY_PANELS[k] = () => {
+      calls[k]++;
+      return real[k]();
+    };
+  }
+  try {
+    await withShell(async ({ dom, shell }) => {
+      await settle();
+      assert.deepEqual(calls, { challenges: 0, room: 0, profile: 0 }, 'not while Home comes up');
+      dom.flush();
+      await settle();
+      assert.deepEqual(calls, { challenges: 1, room: 1, profile: 1 }, 'once it has settled (its timer, then the browser idle)');
+      await shell.panelReady('room');
+      shell.openPanel('room');
+      assert.equal(shell.getPanel(), 'room', 'the press opens it at once');
+      assert.equal(calls.room, 1, 'no second fetch');
+    });
+  } finally {
+    Object.assign(mod.LAZY_PANELS, real);
+  }
+});
+
+test('PLAY drops a lazy panel still on its way (firstrun-2 review): a slow Private room never opens over "Finding match"', opts, async () => {
+  const held = heldLoader('room');
+  await withLoader(held.loader, () =>
+    withShell(async ({ dom, shell, shellLayer, sent }) => {
+      shell.update(1 / 60, {});
+      shell.openPanel('room');
+      assert.equal(shell.getPanel(), null, 'its chunk is on its way');
+      dom.tap(shellLayer.querySelector('[data-id="play"]'));
+      assert.equal(sent.length, 1, 'PLAY went: finding a match');
+      held.release();
+      await settle();
+      assert.equal(shell.getPanel(), null, 'the room panel never opens over the search');
+    }, { online: true }), 'room');
 });
 
 test('a lazy panel asked for before its chunk is in: nothing is up until it comes, then it opens', opts, async () => {

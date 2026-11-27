@@ -77,6 +77,8 @@ const PANEL_STATES = {
   room: ['menu'],
 };
 const PAUSE_ESC_GUARD_MS = 150;
+/** Home fetches the lazy panels this long after it shows, then when the browser is idle (firstrun-2 review). */
+const HOME_WARM_MS = 2000;
 /** --bl-dur-base: a hidden view leaves the DOM this long after `hide` (CONTRACT 10.4). */
 const LEAVE_MS = 180;
 
@@ -121,6 +123,8 @@ export function createShell() {
   let dismissedJoin = null;
   /** A lazy panel asked for while its chunk is on its way: it opens when the chunk comes, unless something else was asked for meanwhile. */
   let pendingPanel = null;
+  /** Home's settled warm-up of the lazy panels, while it is queued. */
+  let homeWarm = 0;
   /** Lazy panel name -> its load; a failed one is forgotten, so the next ask tries again. */
   const panelLoads = {};
   /** Lazy panel name -> its factory, once its chunk is in. */
@@ -258,7 +262,19 @@ export function createShell() {
     for (const name of Object.keys(LAZY_PANELS)) loadPanel(name).catch(() => {});
   }
 
+  /** Home has settled: its own panels' chunks come before a press asks for them (Challenges, Private room). */
+  function warmHome() {
+    if (homeWarm || Object.keys(LAZY_PANELS).every((n) => lazyFactories[n])) return;
+    homeWarm = setTimeout(() => {
+      homeWarm = 0;
+      const run = () => ctx && warmLazyPanels();
+      if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 3000 });
+      else run();
+    }, HOME_WARM_MS);
+  }
+
   function showScreen(name) {
+    if (name === 'menu') warmHome();
     let next = null;
     try {
       next = getScreen(name);
@@ -677,6 +693,8 @@ export function createShell() {
       setOwnTeam(null);
       for (const entry of leaving.values()) clearTimeout(entry.timer);
       leaving.clear();
+      clearTimeout(homeWarm);
+      homeWarm = 0;
       for (const view of [...Object.values(screens), ...Object.values(panels)]) {
         try {
           if (view.el.isConnected) view.hide();
