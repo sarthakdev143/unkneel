@@ -3532,8 +3532,10 @@ three or more shooters from 28.6% to 4.4%, third-party drops while finishing fro
 downs rose 25.5% → 31.0% (recruit 17.5% → 30.4%, regular 27.7% → 29.3%, veteran 29.7% → 33.1%). Measured for bots-3
 (the audit's 62 cells at two seed sets; its 14 recruit Rise cells at four; rise-rate 30 matches, seed 1): a bot standing
 passive (no target, no errand, 2 s or more) within 12 m of a downed enemy, 0.002 → 0.001 a bot-minute; a guard faces
-its outward heading or an alert look 87% of its ticks. The far finish is bots-2's (above). Downs rose 30.0% → 29.4%
-(recruit 29.3% → 27.9%, regular 27.4% → 29.3%, veteran 33.1% → 31.0%).
+its outward heading or an alert look 90% of its ticks. The far finish is bots-2's (above). Downs rose 30.0% → 29.0%
+(recruit 29.3% → 26.7%, regular 27.4% → 27.1%, veteran 33.1% → 33.1%); of recruits' far downs (15 m or more) 17.7% →
+24.9% bled out and 25.1% → 25.3% rose, and a down that bled out while an enemy shot at it for 3 s or more went 0.035 →
+0.042 a bot-minute (four seed sets: 0.053 / 0.030 / 0.045 / 0.040; the baseline's own sets 0.030 / 0.030 / 0.043 / 0.038).
 
 **Bot feel** (2026-11-27, bots-2: what a newcomer notices about recruit bots in matches 1–3):
 - **A recruit misses low** (`aim.js`, `gun.js`): an excursion of the sights' vertical unsteadiness above the aim point
@@ -3581,8 +3583,8 @@ its outward heading or an alert look 87% of its ticks. The far finish is bots-2'
   side's board, until the errand ends. A route planned around team traffic weighs a lane zone a team-mate is routed
   through at `TRAFFIC_WEIGHT` (1, was 0.45) per team-mate, so mates' routes spread. Measured (`tools/bot-audit.mjs`,
   62 cells at two seed sets): outside the spawn yards the middle lane's share of bot time over its share of the
-  walkable area went 1.86 / 1.91 / 1.52 → 1.58 / 1.76 / 1.50 (Drydock / Sandhaven / Railyard) and the south lane's
-  0.42 / 0.47 / 0.51 → 0.61 / 0.62 / 0.53; 4 m cells never entered 8.0 / 14.6 / 13.4% → 5.4 / 15.2 / 12.0%; a
+  walkable area went 1.86 / 1.91 / 1.52 → 1.61 / 1.73 / 1.54 (Drydock / Sandhaven / Railyard) and the south lane's
+  0.42 / 0.47 / 0.51 → 0.54 / 0.62 / 0.47; 4 m cells never entered 8.0 / 14.6 / 13.4% → 6.1 / 15.7 / 12.7%; a
   life's time to first contact (median) 15.5 → 16.1 s and the first shot after the pre-round 9.4 → 9.5 s
   (`tools/rise-rate.mjs`). Pushes are 4–9% of the bots' time and in hand at 8% of the fights' starts (cover 38%,
   a hunt 20%), so they move where the fights happen only that far.
