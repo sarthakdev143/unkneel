@@ -122,6 +122,15 @@ export function makeFoot(index) {
     gz: 0,
     gTx: 0,
     gTz: 0,
+    /**
+     * gait-2: the gait before gait-2's most leg for this foot's stance (squared, Locomotion.mainNeed); this
+     * planted foot let go before its lift-off (Locomotion.overReach), and its stance pitch for that check.
+     */
+    needM: 0,
+    released: false,
+    relP: 0,
+    /** gait-2: the side-step weight (Locomotion.stepW) this foot landed with. */
+    landW: 1,
     /** Progress of the current swing, 0..1. */
     k: 0,
     t: 0,

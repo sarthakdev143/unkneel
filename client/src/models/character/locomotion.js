@@ -101,6 +101,8 @@ const BALL_AHEAD = FOOT.ball;
 /** The thigh joints' half-spacing (rig.js HIP_X), and how far below the pelvis' height they are. */
 const HIP_X = 0.095;
 const HIP_DOWN = 0.07;
+/** How much more a planted leg may need (squared metres, about 3 mm of reach) before it lets go (overReach). */
+const OVER_REACH = 0.005;
 const _v = new THREE.Vector3();
 const _w = new THREE.Vector3();
 const _w2 = new THREE.Vector3();
@@ -541,6 +543,58 @@ export class Locomotion {
    * pelvis 11 cm).
    * @param {ReturnType<import('./gait.js').makeFoot>} f
    */
+  /**
+   * The gait before gait-2's most leg for this foot's stance (squared, into f.needM): its landing and its
+   * lift-off ankle from its hip (guardReach).
+   * @param {ReturnType<import('./gait.js').makeFoot>} f
+   */
+  mainNeed(f) {
+    const S = this.duty * 2 * this.stride;
+    const H = this.height - HIP_DOWN;
+    const hm = Math.max(-HIP_YAW_MAX, Math.min(HIP_YAW_MAX, this.gaitYawOld * HIP_SHARE));
+    const hmx = Math.cos(hm) * f.side * HIP_X;
+    const hmz = -Math.sin(hm) * f.side * HIP_X + this.hipZ;
+    const sym = Math.sin(f.myaw);
+    const cym = Math.cos(f.myaw);
+    let sp = Math.sin(f.mstrike);
+    let cp = Math.cos(f.mstrike);
+    let back = ANKLE_UP * sp + BALL_AHEAD * cp;
+    let up = H - ((sp > 0 ? sp * (FOOT.ball + FOOT.heel) : -sp * (FOOT.toe - FOOT.ball)) + ANKLE_UP * cp - BALL_AHEAD * sp);
+    let ax = f.mtX + back * sym - hmx;
+    let az = f.mtZ + back * cym - hmz;
+    let need = ax * ax + az * az + up * up;
+    sp = Math.sin(-f.moff);
+    cp = Math.cos(-f.moff);
+    back = ANKLE_UP * sp + BALL_AHEAD * cp;
+    up = H - (-sp * (FOOT.toe - FOOT.ball) + ANKLE_UP * cp - BALL_AHEAD * sp);
+    ax = f.mtX - this.tx * S + back * sym - hmx;
+    az = f.mtZ - this.tz * S + back * cym - hmz;
+    const needB = ax * ax + az * az + up * up;
+    f.needM = needB > need ? needB : need;
+  }
+
+  /**
+   * The per-frame half of the reach guard: a planted foot whose leg needs more than f.needM now (its ankle
+   * from its hip, at its stance pitch f.relP) is released (f.released: cycleFoot swings it from here). A
+   * stance stretched after its landing (an ADS slowing the soldier), or the hips turning under it in a ramp of
+   * stepW, is something no rule at the landing can see.
+   * @param {ReturnType<import('./gait.js').makeFoot>} f
+   */
+  overReach(f) {
+    this.mainNeed(f);
+    const H = this.height - HIP_DOWN;
+    const hy = this.hipYaw;
+    const hx = Math.cos(hy) * f.side * HIP_X;
+    const hz = -Math.sin(hy) * f.side * HIP_X + this.hipZ;
+    const sp = Math.sin(f.relP);
+    const cp = Math.cos(f.relP);
+    const back = ANKLE_UP * sp + BALL_AHEAD * cp;
+    const up = H - ((sp > 0 ? sp * (FOOT.ball + FOOT.heel) : -sp * (FOOT.toe - FOOT.ball)) + ANKLE_UP * cp - BALL_AHEAD * sp);
+    const ax = f.pos.x + back * Math.sin(f.yaw) - hx;
+    const az = f.pos.z + back * Math.cos(f.yaw) - hz;
+    if (ax * ax + az * az + up * up > f.needM + OVER_REACH) f.released = true;
+  }
+
   guardReach(f) {
     // The stance's travel (a stance the speed then stretches is held by the lift-off end's limit below).
     const S = this.duty * 2 * this.stride;

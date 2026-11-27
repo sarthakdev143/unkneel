@@ -186,7 +186,15 @@ export function cycleFoot(L, f, S) {
   const tx = rawX + f.gx;
   const tz = rawZ + f.gz;
 
-  if (u < d) {
+  // gait-2: a planted foot whose leg now needs more than the gait before gait-2 needs for this way of going
+  // lets go here (Locomotion.overReach; never one the gait before gait-2 put down, stepW 0, in its gait).
+  if (f.planted && u < d && (L.stepW > 0.02 || f.landW > 0.02)) {
+    const sg0 = u / d;
+    const rl = sg0 > 0.5 ? (sg0 - 0.5) * 2 : 0;
+    f.relP = sg0 < 0.2 ? strike * (1 - sg0 / 0.2) : -off * rl * rl * (3 - 2 * rl);
+    L.overReach(f);
+  }
+  if (u < d && !f.released) {
     const sigma = u / d;
     // (Smoothsteps are written out here: this function is too long for every helper call to be inlined.)
     const roll = sigma > 0.5 ? (sigma - 0.5) * 2 : 0;
@@ -195,6 +203,7 @@ export function cycleFoot(L, f, S) {
     if (!f.planted) {
       f.planted = true;
       f.timed = false;
+      f.landW = L.stepW;
       // Touchdown happened `u` of a cycle ago: put the foot where that contact is now.
       // (`tx` carries the guard's shift for the offset of last frame; the step round's latest offset is added
       // below, and the guard's shift is taken again for it.)
@@ -240,6 +249,7 @@ export function cycleFoot(L, f, S) {
     return;
   }
   let lifted = false;
+  if (u >= d) f.released = false;
   if (f.planted) {
     f.planted = false;
     f.timed = false;
@@ -248,7 +258,7 @@ export function cycleFoot(L, f, S) {
     // frame further back at 30 fps and the leg at full stretch) and its swing is that far along, so it draws the
     // same swing at any frame time. (As much as the step is the side-step, sideW: straight ahead or back, and
     // the gait before gait-2, as it was.)
-    const past = u - d;
+    const past = u > d ? u - d : 0;
     const flown = (past < L.dphase ? past : L.dphase) * L.sideW;
     const over = flown * 2 * stride;
     f.pos.x += L.tx * over;
