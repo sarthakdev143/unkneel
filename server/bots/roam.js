@@ -272,7 +272,8 @@ function heed(bot, me, now) {
     bot.lookUntil = now + (kind === ALERT.DAMAGE ? 1600 : 1000);
     bot.lookUrgent = kind === ALERT.DAMAGE || kind === ALERT.FOOTSTEP;
   }
-  if (bot.errand === ERRAND.COVER || bot.errand === ERRAND.HUNT || !bot.grid.ready) return false;
+  // In cover, on a hunt or covering a finish (GUARD): the head turns, the errand stays.
+  if (bot.errand === ERRAND.COVER || bot.errand === ERRAND.HUNT || bot.errand === ERRAND.GUARD || !bot.grid.ready) return false;
   const rnd = bot.api.random;
   if (kind === ALERT.DAMAGE) {
     // Shot at by someone it cannot see: off the spot first, questions later.

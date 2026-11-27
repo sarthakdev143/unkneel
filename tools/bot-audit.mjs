@@ -305,7 +305,7 @@ match.emit = (ev) => {
             dn.finFireTier = label(shooter);
             const sst = shooter.state;
             const why = dn.finFireD <= bot.skill.finishFrom + 0.25 ? 'near' : bot.errand === 6 || bot.cover.active ? 'cover'
-              : bot.senses.attackerId === tid && now - bot.senses.hurtAt < 1500 ? 'shotAt' : now < tgt.firingUntil ? 'firing'
+              : bot.senses.attackerId === tid && now - bot.senses.hurtAt < 1500 ? 'shotAt' : now < tgt.firingUntil ? (Math.abs(angleDiff(t.yaw, yawTo(t.x, t.z, shooter.state.x, shooter.state.z))) < 0.35 ? 'firingAt' : 'firingElse')
                 : sst.health < 50 ? 'hurt' : bot.closeLate ? 'late' : bot.gun.outranged ? 'outranged' : 'other';
             dn.finFireWhy = why;
             // A far first shot: where, and what the finisher was doing (a real position for a test).
@@ -517,6 +517,11 @@ while (T.liveTicks < want && guard-- > 0 && !match.ended) {
         const d = Math.hypot(e.state.x - st.x, e.state.z - st.z);
         if (d < 12 && d < nearD) { nearD = d; near = e; }
       }
+      // ---- bots-3: where fights start (band, lane, the errand in hand) and how pushes start (lane, waypoint or not)
+      if (bot.fightId && !s.inFight) inc(T.fightStart ||= {}, `${BANDS[band(st.x)]}|${LANES[lane(st.z)]}|${ERRAND_NAMES[bot.errand]}`);
+      s.inFight = !!bot.fightId;
+      if (bot.errand === 1 && s.lastErrand !== 1) inc(T.pushStart ||= {}, `${bot.pushLane ?? -1}:${bot.viaNode >= 0 ? 'via' : 'direct'}`);
+      s.lastErrand = bot.errand;
       // ---- bots-3: what kind of push (answering a lead, toward the enemy spawn, old news)
       if (bot.errand === 1) {
         const es = spawnC[st.team === TEAM.ALPHA ? TEAM.BRAVO : TEAM.ALPHA];
@@ -531,8 +536,19 @@ while (T.liveTicks < want && guard-- > 0 && !match.ended) {
       if (near && bot.fightId !== near.id && !bot.fightId && !bot.targetId) {
         const mate = players.some((q) => q !== p && q.brain.bot && q.state.alive && !q.state.downed && q.brain.bot.senses.finishId === near.id);
         if (mate) {
-          const atBody = Math.abs(angleDiff(st.yaw, yawTo(st.x, st.z, near.state.x, near.state.z))) < 0.6;
+          const bodyYaw = yawTo(st.x, st.z, near.state.x, near.state.z);
+          const atBody = Math.abs(angleDiff(st.yaw, bodyYaw)) < 0.6;
           inc(T.nearFace ||= {}, `${s.label}:${bot.holding ? (bot.errand === 6 ? 'cover' : 'hold') : 'other'}:${atBody ? 'body' : 'away'}`);
+          // A guard (errand 9): on its own outward heading, on an alert look, or elsewhere; and is "out" the body's way anyway?
+          if (bot.errand === 9) {
+            const look = bot.lookUntil > now ? 'alert' : Math.abs(angleDiff(st.yaw, bot.holdYaw)) < 0.75 ? 'out' : 'off';
+            inc(T.guardFace ||= {}, `${look}${Math.abs(angleDiff(bot.holdYaw, bodyYaw)) < 0.6 ? '+outIsBody' : ''}`);
+          }
+          // In cover: is the spot it watches the kneeling body, and has it turned its watch out?
+          if (bot.errand === 6 && bot.holding) {
+            const onBody = Math.hypot(bot.threatX - near.state.x, bot.threatZ - near.state.z) < 3;
+            inc(T.coverWatch ||= {}, `${onBody ? 'watchBody' : 'watchElse'}${bot.guardedId === near.id ? '+turned' : ''}`);
+          }
         }
       }
       if (near && bot.fightId !== near.id) {

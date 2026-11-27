@@ -92,6 +92,12 @@ for (const mp of MAPS) {
 m('passive near a downed enemy (no fight, no errand, >= 2 s) /bm, Rise', (rs) => passiveEp(riseCells(rs)) / riseBm(rs), 3, '<= 0.02');
 m('  of which recruit cells /bm', (rs) => passiveEp(recruitCells(v4(rs))) / recruitBm(v4(rs)), 3);
 m('  cross-check: standing still near one, no fight, >= 2 s, any errand /bm, Rise', (rs) => sum(riseCells(rs), (r) => Object.entries(r.standNearDowned || {}).filter(([k]) => TIERS.includes(k.split(':')[0])).reduce((a, [, v]) => a + v, 0)) / riseBm(rs), 3);
+m('  near a team-mate\'s finish, nobody to fight: eyes on the kneeling body %, in cover / otherwise', (rs) => {
+  const f = {};
+  for (const r of riseCells(rs)) for (const [k, v] of Object.entries(r.nearFace || {})) if (TIERS.includes(k.split(':')[0])) f[k.slice(k.indexOf(':') + 1)] = (f[k.slice(k.indexOf(':') + 1)] || 0) + v;
+  const share = (c) => pct(f[`${c}:body`] || 0, (f[`${c}:body`] || 0) + (f[`${c}:away`] || 0));
+  return `${fmt(share('cover'), 0)} / ${fmt(share('other'), 0)} (hold ${fmt(share('hold'), 0)})`;
+});
 for (const t of ['', ...TIERS]) {
   m(`far downs${t ? ` (${t} finisher)` : ''}: n / median first finish shot m / bled out while assigned`, (rs) => {
     const d = farDowns(rs, t);
@@ -100,7 +106,8 @@ for (const t of ['', ...TIERS]) {
   }, 0, t ? '' : 'median <= 7, bleeds halved');
 }
 m('first contact after the pre-round, median s: first notice / first shot', (rs) => `${fmt(q(v4(rs).map((r) => r.firstNotice).filter((x) => x >= 0), 0.5) / 1000)} / ${fmt(q(v4(rs).map((r) => r.firstFire).filter((x) => x >= 0), 0.5) / 1000)}`, 0, '<= +15%');
-m('spawn to first contact, s: p25 / p50 / p75 (lives)', (rs) => { const l = v4(rs).flatMap((r) => r.lifeContact).filter((x) => TIERS.includes(x[0])).map((x) => x[1] / 1000); return `${fmt(q(l, 0.25))} / ${fmt(q(l, 0.5))} / ${fmt(q(l, 0.75))} (n=${l.length})`; }, 0, 'p50 <= +15%');
+m('spawn to first contact, s: p25 / p50 / p75 (lives)', (rs) => { // (A contact on the spawn tick itself is the last life's, not yet forgotten: the brain resets its senses on its next think.)
+  const l = v4(rs).flatMap((r) => r.lifeContact).filter((x) => TIERS.includes(x[0]) && x[1] > 100).map((x) => x[1] / 1000); return `${fmt(q(l, 0.25))} / ${fmt(q(l, 0.5))} / ${fmt(q(l, 0.75))} (n=${l.length})`; }, 0, 'p50 <= +15%');
 
 section('1 Finishing a downed player (recruit cells)');
 m('downs resolved / bled out', (rs) => { const d = recruitDowns(rs); return `${d.length} / ${d.filter((x) => x.end === 'bleed').length}`; });
@@ -259,6 +266,27 @@ if (process.argv.includes('--diag')) {
       const tot2 = Object.values(la).reduce((a, v) => a + v[0] + v[1] + v[2], 0);
       console.log(`${mp} lane time outside the yards by activity (share of all; N/M/S within it): ` + Object.entries(la).sort((a, b) => (b[1][0] + b[1][1] + b[1][2]) - (a[1][0] + a[1][1] + a[1][2])).map(([k, v]) => { const n = v[0] + v[1] + v[2]; return `${k} ${fmt(pct(n, tot2), 0)}% (${v.map((x) => fmt(pct(x, n), 0)).join('/')})`; }).join(', '));
     }
+    const tally = (key) => {
+      const o = {};
+      for (const r of runs) for (const [k, v] of Object.entries(r[key] || {})) o[k] = (o[k] || 0) + v;
+      return o;
+    };
+    const fs0 = tally('fightStart');
+    const fsTot = Object.values(fs0).reduce((a, b) => a + b, 0);
+    if (fsTot) {
+      const byLane = { north: 0, middle: 0, south: 0 };
+      const byErrand = {};
+      for (const [k, v] of Object.entries(fs0)) {
+        const [b, l, e] = k.split('|');
+        if (b === 'alphaYard' || b === 'bravoYard') continue;
+        byLane[l] += v;
+        byErrand[e] = (byErrand[e] || 0) + v;
+      }
+      const inner = byLane.north + byLane.middle + byLane.south;
+      console.log(`fight starts outside the yards: ${inner} (of ${fsTot}); N/M/S ${['north', 'middle', 'south'].map((l) => fmt(pct(byLane[l], inner), 0)).join('/')}%; by errand in hand ${Object.entries(byErrand).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${fmt(pct(v, inner), 0)}%`).join(', ')}`);
+    }
+    console.log(`push starts (lane:waypoint): ${JSON.stringify(tally('pushStart'))}`);
+    console.log(`guard facing: ${JSON.stringify(tally('guardFace'))}; cover watch near a team-mate's finish: ${JSON.stringify(tally('coverWatch'))}`);
     const far = riseCells(rs).flatMap((r) => (r.farFireLog || []).map((x) => ({ map: r.map, tier: r.tier, seed: r.seed, ...x })));
     for (const x of far.slice(0, 10)) console.log(`  far first shot: ${JSON.stringify(x)}`);
   });

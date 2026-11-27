@@ -3502,7 +3502,7 @@ is a downed enemy a lead to push toward or post against (`bestLead` in `team.js`
 within `GUARD_NEAR` (12 m) of a downed enemy that a team-mate is finishing (a fresh claim) and that it has seen in
 the last 3 s holds where it stands facing out (`ERRAND.GUARD`, holding, its view sweeping as on a vantage) for
 `GUARD_MS` (2 s) plus up to `GUARD_RAND_MS` (1.5 s), or until the down is over, once a down, then gets on with its
-own war; out is toward the side's latest word of an enemy on its feet (`bestLead`, old news included), else the
+own war (a noise turns its head but takes it to no check); out is toward the side's latest word of an enemy on its feet (`bestLead`, old news included), else the
 enemy's spawn, turned off a wall within 4 m. One sitting in cover whose watched spot is within 3 m of that kneeling
 body turns its watch out the same way. On its knees a brain claims nothing and pulls toward a downed enemy
 as before (a kill from the knees is a rise). One still in its grace is `protected` (`BotPlayerView.protected`:
@@ -3518,7 +3518,8 @@ not in cover or looking for it; behind cover or looking for it when it takes the
 up (and the closing time starts then) unless it went there to heal (`COVER.HURT`), something hit it within
 `FINISH_COVER_QUIET_MS` (2.5 s) or another enemy is in contact (bots-3: from cover recruits fired on a far down
 from where they sat); it stops and fires at once when the downed enemy shoots at it (a hit lately, or
-firing in view: a miss counts), and after `FINISH_CLOSE_MS` (3.5 s) of closing it finishes from where it is.
+firing at it in view, `firingAt`: a miss counts; bots-3: firing at somebody else stops no walk up, where it stalled
+far finishes until they bled out), and after `FINISH_CLOSE_MS` (3.5 s) of closing it finishes from where it is.
 Whatever the walk-up says, a gun that cannot reach from where it stands (`Gun.outranged`, in sight: a shotgun
 beyond its spread), the knife in the hands or nothing left to shoot means closing in on a route, as in any fight. It
 finishes standing, in bursts of at most `FINISH_BURST` (3) rounds, and a kneeling body does not move, so the
@@ -3568,8 +3569,9 @@ downs rose 25.5% → 31.0% (recruit 17.5% → 30.4%, regular 27.7% → 29.3%, ve
   of the side already pushing down it (`Side.lanePush`). Down an outer lane, a push at least `LANE_MIN_PUSH` (30 m)
   long that covers at least `LANE_MIN_SPAN` (a quarter) of the spawn-to-spawn line walks first to a waypoint in that
   lane: the entry node of a roam cluster on the ground in the core of the lane (0.04–0.27 or 0.73–0.96 of the width),
-  between a quarter and three quarters of the way along the line and between the bot and its goal (15% of the push's
-  span clear of either end), drawn by lot, and no detour of more than `LANE_DETOUR` (1.5) times the direct distance
+  between a quarter and three quarters of the way along the line and between `VIA_FROM` (0.45) and `VIA_TO` (0.88) of
+  the way from the bot to its goal (it walks most of the way down its lane and comes at its goal, often a fight, from
+  the lane side), drawn by lot, and no detour of more than `LANE_DETOUR` (1.5) times the direct distance
   plus 8 m; with none, or down the middle, the push goes the direct way (an outer lane without a waypoint holds no
   lane). The waypoint is passed within `VIA_REACH` (5 m) of it inside its lane, or on arriving, and the push goes on
   to its own goal (`passVia`); a re-plan still heads for the waypoint, and the lane is the push's, counted on the

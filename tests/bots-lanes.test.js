@@ -100,6 +100,22 @@ test('a long push gets a waypoint in its lane between the bot and its goal; a sh
   assert.equal(laneVia(geo, grid, -44, 26, -8, 26, LANE.NORTH, rnd), -1, 'a waypoint that would be a long detour is not taken');
 });
 
+test('a lane\'s waypoint lies in the later part of the push: it comes at its goal from the lane side, not down the middle', () => {
+  const grid = flatGrid();
+  const geo = buildGeometry(grid, A, B);
+  const rnd = mulberry32(11);
+  for (const [x, z, gx, gz] of [[-44, 2, 46, -1], [40, -3, -30, 4], [-20, 0, 36, 2]]) {
+    const u0 = progress(geo, x, z);
+    const u1 = progress(geo, gx, gz);
+    for (let i = 0; i < 40; i++) {
+      const c = laneVia(geo, grid, x, z, gx, gz, i % 2 ? LANE.NORTH : LANE.SOUTH, rnd) - 1000;
+      assert.ok(c >= 0, 'a waypoint');
+      const t = (progress(geo, grid.cX[c], grid.cZ[c]) - u0) / (u1 - u0);
+      assert.ok(t >= 0.4 && t <= 0.92, `past the middle of the push, short of its goal (${t.toFixed(2)} of the way)`);
+    }
+  }
+});
+
 // ---- the push errand itself, on the test range with a real bot
 
 const LIVE_AFTER = PREROUND_MS / 1000 + SPAWN_PROTECTION + 0.3;
@@ -173,7 +189,8 @@ for (const lane of [LANE.NORTH, LANE.SOUTH]) {
     }
     assert.ok(passed, 'it went by the waypoint');
     assert.ok(nearestVia < VIA_REACH + 0.5, `it came within ${VIA_REACH} m of the waypoint (${nearestVia.toFixed(1)} m)`);
-    assert.ok(inLane > 60, `it walked down that lane (${inLane} ticks in it)`);
+    // (The test range is 44 m long: the waypoint, in the later part of the push, leaves a short walk in the lane.)
+    assert.ok(inLane > 20, `it walked down that lane (${inLane} ticks in it)`);
     const s = bot.state;
     assert.ok(Math.hypot(s.x - grid.nodeX(goal), s.z - grid.nodeZ(goal)) < 3, 'and got to its goal');
     assert.equal(brain.side.lanePush[lane], 0, 'the push over, the lane is free again');

@@ -10,7 +10,7 @@ import { Gun, DOWNED_TAP } from '../server/bots/gun.js';
 import { isFinish, runsForCover, FINISH_SLOP, FINISH_BURST, FINISH_STUCK_MS } from '../server/bots/fight.js';
 import { Aim } from '../server/bots/aim.js';
 import { mulberry32 } from '../shared/math.js';
-import { FINISH_REACH, FINISH_HURT_MS, FINISH_WALK_HEALTH, Senses } from '../server/bots/senses.js';
+import { FINISH_REACH, FINISH_HURT_MS, FINISH_WALK_HEALTH, Senses, ALERT } from '../server/bots/senses.js';
 import { Board, FINISH_CLAIM_MS, FINISH_STEAL } from '../server/bots/team.js';
 import { ERRAND, COVER } from '../server/bots/errands.js';
 import { getSkill } from '../server/bots/skill.js';
@@ -777,4 +777,40 @@ test('a bot in cover watching the spot where its enemy went down turns its watch
   }
   assert.ok(out > 60, `it watches somewhere else (${out} ticks)`);
   assert.ok(atBody < 10, `not the kneeling body (${atBody} ticks)`);
+});
+
+test('a far finisher keeps walking up while the kneeling one shoots at somebody else (it stops only for shots at itself)', () => {
+  const s = finishSetup('recruit', 16, () => {});
+  const { h, bot, human } = s;
+  const { finishFrom } = getSkill('recruit');
+  const c = h.clients[0];
+  c.slot = 1;
+  // Its sidearm 70 degrees off the bot, a press every 9 ticks from 0.3 s: shooting at someone, not at this bot.
+  const t0 = h.match.time;
+  const { nearest, first } = runFinishShots(s, (i) => {
+    const dx = bot.state.x - human.state.x;
+    const dz = bot.state.z - human.state.z;
+    c.yaw = Math.atan2(-dx, -dz) + 1.2;
+    c.pitch = 0;
+    c.buttons = BUTTON.ADS | (h.match.time - t0 >= 300 && i % 9 === 0 ? BUTTON.FIRE : 0);
+  });
+  assert.ok(nearest <= finishFrom, `it walked up (nearest ${nearest.toFixed(1)} m)`);
+  assert.ok(first >= 0 && first <= finishFrom + 0.3, `and fired from close by, not from where the shooting started (${first.toFixed(1)} m)`);
+});
+
+test('covering a finish, a bot turns its head to gunfire but is not drawn off to check it', () => {
+  const { h, bot, brain, a } = coverRoom();
+  let guarded = 0;
+  let checks = 0;
+  for (let i = 0; i < Math.round((RISE.GRACE + 3) / DT); i++) {
+    brain.side.claimFinish(a.id, 250, 1, h.match.time);
+    plant(a, -10, -6, a.state.yaw);
+    // Gunfire heard 15 m off every few ticks (the finish's own, or anyone's).
+    if (brain.errand === ERRAND.GUARD && i % 4 === 0) brain.senses.alert(ALERT.GUNFIRE, bot.state.x + 15, 0, bot.state.z, a.id, h.match.time);
+    h.tick();
+    if (brain.errand === ERRAND.GUARD) guarded++;
+    if (brain.errand === ERRAND.CHECK) checks++;
+  }
+  assert.ok(guarded > 60, `it covered the finish (${guarded} ticks)`);
+  assert.equal(checks, 0, 'and went to check no noise meanwhile');
 });

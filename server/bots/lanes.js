@@ -31,8 +31,12 @@ export const VIA_REACH = 5;
 const VIA_U = [0.25, 0.75];
 /** ...in the core of their lane (shares of the map's width): clear of the edges, and of the middle lane. */
 const VIA_CORE = [[0.04, 0.27], [0.4, 0.6], [0.73, 0.96]];
-/** Of a push's own span along the line, the waypoint keeps this share clear at either end. */
-const VIA_MARGIN = 0.15;
+/**
+ * The waypoint lies between these shares of the way from the bot to its goal along the line: in the later part of
+ * the push, so it walks most of the way down its lane and comes at its goal (often a fight) from the lane side.
+ */
+export const VIA_FROM = 0.45;
+export const VIA_TO = 0.88;
 
 /** @type {WeakMap<object, object|null>} */
 const CACHE = new WeakMap();
@@ -142,7 +146,7 @@ export function pickLane(pushing, rnd) {
 
 /**
  * A waypoint for a push from (x, z) to (gx, gz) down `lane`: the entry node of a roam cluster of that lane that lies
- * between the two along the spawn-to-spawn line, drawn by lot (a different place each push); -1 for the direct
+ * between VIA_FROM and VIA_TO of the way from the one to the other along the spawn-to-spawn line, drawn by lot (a different place each push); -1 for the direct
  * way (the middle lane, a short push, or no waypoint that is not a long detour).
  */
 export function laneVia(geo, grid, x, z, gx, gz, lane, rnd) {
@@ -153,8 +157,8 @@ export function laneVia(geo, grid, x, z, gx, gz, lane, rnd) {
   const u1 = progress(geo, gx, gz);
   const span = Math.abs(u1 - u0);
   if (span < LANE_MIN_SPAN) return -1;
-  const lo = Math.min(u0, u1) + span * VIA_MARGIN;
-  const hi = Math.max(u0, u1) - span * VIA_MARGIN;
+  const lo = Math.min(u0 + (u1 - u0) * VIA_FROM, u0 + (u1 - u0) * VIA_TO);
+  const hi = Math.max(u0 + (u1 - u0) * VIA_FROM, u0 + (u1 - u0) * VIA_TO);
   const ids = geo.via[lane];
   const us = geo.viaU[lane];
   // The candidates in range, then a few draws among them for one that is no long detour.

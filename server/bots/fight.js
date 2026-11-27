@@ -26,7 +26,7 @@ import { WHY } from './gun.js';
 // RISE: a downed enemy past its grace within FINISH_REACH is finished first, by one bot of a side (the
 // one whose pick took it: Senses.finishId). That bot closes in before it fires, and does not turn its
 // back on the downed enemy to run for cover, nor start a search for cover, until it is done.
-import { FINISH_REACH, FINISH_HURT_MS, FINISH_WALK_HEALTH } from './senses.js';
+import { FINISH_REACH, FINISH_HURT_MS, FINISH_WALK_HEALTH, firingAt } from './senses.js';
 
 const STYLE = Object.freeze({ STRAFE: 0, ADVANCE: 1, BACKOFF: 2, STAND: 3 });
 /** Cover nearer than this is backed into, guns still on the enemy; further off, it is run for. */
@@ -336,8 +336,9 @@ export function fight(bot, me, target, now, dt) {
   // shot at either, unless it is shooting at this bot.
   let hold = false;
   let walkUp = false;
-  // Shot at by the kneeling one: hit lately, or firing in view (a miss counts: it gets no free first shot).
-  const shotAt = (senses.attackerId === id && now - senses.hurtAt < FINISH_HURT_MS) || (sees && target.firing === true);
+  // Shot at by the kneeling one: hit lately, or firing at this bot in view (a miss counts: it gets no free first shot).
+  // Firing at somebody else (bots-3) is no reason to stop a walk up: that stalled far finishes until they bled out.
+  const shotAt = (senses.attackerId === id && now - senses.hurtAt < FINISH_HURT_MS) || (sees && firingAt(target, me));
   if (fin) {
     const fit = me.health >= FINISH_WALK_HEALTH;
     if (bot.closeId !== id) {
