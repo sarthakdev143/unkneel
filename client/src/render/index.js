@@ -29,7 +29,7 @@ import { createGpuTimer } from './gpuTimer.js';
 import { createWorldGate } from './worldGate.js';
 import { createProgramQueue, compileAside, LINKS_IN_FLIGHT, COMPILE_BUDGET_MS, LOADING_BUDGET_MS } from './programQueue.js';
 import { createPresetSwitch, canStage } from './presetSwitch.js';
-import { drawAhead } from './warmDraw.js';
+import { drawAhead, uploadAhead } from './warmDraw.js';
 
 export { QUALITY };
 
@@ -97,6 +97,9 @@ function frontToBack(a, b) {
   return a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || a.z - b.z || a.id - b.id;
 }
 
+/** Vertex data prepareWorld uploads in one unit of the program queue, at most (one larger object goes alone). */
+const UPLOAD_UNIT_BYTES = 2 * 1024 * 1024;
+
 export function createEngine() {
   let ctx = null;
   /** @type {THREE.WebGLRenderer|null} */
@@ -147,6 +150,8 @@ export function createEngine() {
   let worldPlanned = { preset: null, keys: new Set() };
   /** prepareWorld batches still running: the world gate holds the warm frames until none is. */
   let worldPreparing = 0;
+  /** Objects whose buffers and textures prepareWorld has put on the GPU already. */
+  let worldUploaded = new WeakSet();
   /** KHR_parallel_shader_compile: without it a program cannot be compiled behind the frame. */
   let parallelCompile = false;
   /** The shadow pass's depth material, stood in for while a preset prepares (shadowUnit). */
@@ -684,6 +689,8 @@ export function createEngine() {
   /** Everything that lived only on the GPU is rebuilt; three re-uploads the rest by itself. */
   function restoreContext() {
     restorePending = false;
+    // What prepareWorld put on the GPU went with the context.
+    worldUploaded = new WeakSet();
     // Every program is compiled again after a loss: a preset still preparing goes in now.
     programs.reset();
     presets.flush();
@@ -1095,6 +1102,44 @@ export function createEngine() {
       shadowWorld.environment = null;
       const list = [];
       addUnits(root, camera, world, presetName, list, new Set(), shadowWorld, worldPlanned.keys);
+      // Then every object's buffers and textures, a few at a time (UPLOAD_UNIT_BYTES of vertex data a unit,
+      // the queue's few milliseconds a frame): the warm frame that first draws the world uploads nothing.
+      let chunk = [];
+      let bytes = 0;
+      const flush = () => {
+        if (chunk.length === 0) return;
+        const objects = chunk;
+        chunk = [];
+        bytes = 0;
+        list.push(() => {
+          if (!renderer || contextLost) return [];
+          const live = objects.filter((o) => inScene(o, root));
+          if (live.length > 0) {
+            const previous = renderer.getRenderTarget();
+            const shadowDue = renderer.shadowMap.needsUpdate;
+            renderer.shadowMap.needsUpdate = false;
+            try {
+              renderer.setRenderTarget(warmTarget('scene'));
+              uploadAhead(renderer, live, world, camera);
+            } finally {
+              renderer.setRenderTarget(previous);
+              renderer.shadowMap.needsUpdate = shadowDue;
+            }
+          }
+          for (const o of live) worldUploaded.add(o);
+          return [];
+        });
+      };
+      root.traverse((o) => {
+        if (!(o.isMesh || o.isPoints || o.isLine) || !o.geometry || worldUploaded.has(o)) return;
+        let size = o.geometry.index?.array?.byteLength || 0;
+        for (const a of Object.values(o.geometry.attributes)) size += a.array?.byteLength || 0;
+        if (o.isInstancedMesh) size += o.instanceMatrix.array.byteLength;
+        if (chunk.length > 0 && bytes + size > UPLOAD_UNIT_BYTES) flush();
+        chunk.push(o);
+        bytes += size;
+      });
+      flush();
       if (list.length === 0) return Promise.resolve(true);
       worldPreparing += 1;
       worldGate.hold(true);

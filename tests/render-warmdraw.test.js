@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
-import { drawAhead, uploadStandIn } from '../client/src/render/warmDraw.js';
+import { drawAhead, uploadAhead, uploadStandIn } from '../client/src/render/warmDraw.js';
 
 /** three's rules for buffers, recorded: what is on the GPU, and what each direct draw found missing. */
 function recordingRenderer() {
@@ -134,4 +134,30 @@ test('the engine draws ahead only through drawAhead (no direct draw that skips t
   const source = readFileSync(new URL('../client/src/render/index.js', import.meta.url), 'utf8');
   assert.equal(/renderBufferDirect/.test(source), false);
   assert.ok(/drawAhead\(/.test(source));
+});
+
+test('uploadAhead: objects\' buffers and textures go up behind the frame, nothing is drawn, the light scene is left as it was (home-smooth: the backdrop\'s warm frame uploaded the whole world at once)', () => {
+  const r = recordingRenderer();
+  const inited = [];
+  r.initTexture = (t) => inited.push(t);
+  const { lightScene, cam } = warmCase();
+  const map = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+  const normal = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+  const detail = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+  const lit = new THREE.MeshStandardMaterial({ map, normalMap: normal });
+  // A library material's own textures live in its uniforms (blDetailMap and the like).
+  lit.blUniforms = { blDetailMap: { value: detail }, blDetail: { value: new THREE.Vector4() } };
+  const walls = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), lit);
+  walls.position.set(500, 0, 0);
+  const crates = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ map }), 4);
+  crates.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(12), 3);
+  const lightsBefore = lightScene.children.length;
+  uploadAhead(r, [walls, crates], lightScene, cam);
+  for (const o of [walls, crates]) for (const a of Object.values(o.geometry.attributes)) assert.ok(r.uploaded.has(a), 'every buffer up');
+  assert.ok(r.uploaded.has(crates.instanceMatrix) && r.uploaded.has(crates.instanceColor), 'and the instance attributes');
+  assert.deepEqual(r.listed, [], 'nothing drawn');
+  assert.deepEqual(r.direct, [], 'no direct draw either');
+  assert.deepEqual(new Set(inited), new Set([map, normal, detail]), 'every texture of their materials, each once');
+  assert.equal(inited.length, 3);
+  assert.equal(lightScene.children.length, lightsBefore, 'the stand-ins are taken out again');
 });

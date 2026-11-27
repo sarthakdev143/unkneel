@@ -64,3 +64,47 @@ export function drawAhead(renderer, o, material, lightScene, cam) {
     lightScene.remove(standIn);
   }
 }
+
+/** The textures a material draws with: its own slots, and a library material's uniforms (blUniforms). */
+function texturesOf(material) {
+  const out = new Set();
+  for (const key of Object.keys(material)) {
+    const v = material[key];
+    if (v && v.isTexture) out.add(v);
+  }
+  for (const uniforms of [material.uniforms, material.blUniforms]) {
+    if (!uniforms) continue;
+    for (const key of Object.keys(uniforms)) {
+      const v = uniforms[key]?.value;
+      if (v && v.isTexture) out.add(v);
+    }
+  }
+  return out;
+}
+
+/**
+ * Upload what `objects` draw with, behind the frame, and draw nothing: their vertex buffers (and an
+ * instanced mesh's instance attributes) through stand-ins three projects in one render of `lightScene`
+ * (drawAhead's, which draw nothing and are taken out again), and their materials' textures
+ * (renderer.initTexture). The frame that first draws them then uploads nothing (home-smooth: the
+ * backdrop's first warm frame uploaded the whole world in one frame). Into the renderer's current target.
+ * @param {THREE.WebGLRenderer} renderer @param {any[]} objects @param {THREE.Scene} lightScene @param {THREE.Camera} cam
+ */
+export function uploadAhead(renderer, objects, lightScene, cam) {
+  const standIns = [];
+  const textures = new Set();
+  for (const o of objects) {
+    if (!o.geometry) continue;
+    standIns.push(uploadStandIn(o));
+    for (const m of Array.isArray(o.material) ? o.material : o.material ? [o.material] : []) for (const t of texturesOf(m)) textures.add(t);
+  }
+  if (standIns.length > 0) {
+    lightScene.add(...standIns);
+    try {
+      renderer.render(lightScene, cam);
+    } finally {
+      lightScene.remove(...standIns);
+    }
+  }
+  for (const t of textures) renderer.initTexture(t);
+}

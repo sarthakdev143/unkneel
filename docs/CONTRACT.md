@@ -5320,7 +5320,9 @@ setPreview({ object, element, spin = 0.5, distance?, fov = 30 } | null)
 prepareWorld(root) -> Promise<boolean>
      // a world under `root` (a map's group, whole or in part; called again on the grown group it plans only what is new)
      // prepared under the preset in force through the program queue as prepareScenes prepares a match: every distinct
-     // program compiled, linked, first-used and drawn once ahead (drawAhead), the shadow pass's depth programs too. The
+     // program compiled, linked, first-used and drawn once ahead (drawAhead), the shadow pass's depth programs too, then
+     // every object's vertex buffers and textures uploaded (warmDraw.js uploadAhead: stand-ins three projects and draws
+     // nothing, renderer.initTexture), UPLOAD_UNIT_BYTES (2 MB) of vertex data a unit. The
      // environment calls it as the parts of a build are made (9.7) and does not wait for it; while a batch runs, the
      // world gate holds the warm frames of a hidden world (a match load drops the hold: prepareScenes takes over), so the
      // backdrop's first warm frame on Home compiles, links and first-uses nothing in the frame (home-smooth: it did, the
