@@ -6124,35 +6124,60 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   flight between the lead's lift-off and the trail's touchdown, whichever is longer (a swing the cycle started part way takes that much more of
   what is left and that much less of the shape), so the lead steps out, the trail closes in toward it and they do not cross; where that window
   cannot hold the move (a short flight: crouched, a slow start, double support) the lanes open by what is left beyond `SIDE_MARGIN` 6 cm, eased
-  at 8/s; the side-step only where that keeps the legs under the body: it stands down when the spread its window would need at the speed the
-  stance moves at (`S.cruise`: the sim's `moveSpeed` for the flags and the gun, times `LEAN_SPEED_MULT` leaning, less going back or sideways)
-  across the hips it settles to passes `SIDE_NEED_OFF` 0.17 m, and comes back below `SIDE_NEED_ON` 0.15 (or by the need at the speed now,
-  once that has passed `SIDE_NEED_OFF` for `SIDE_SLOW_HOLD` 0.25 s: held up by a wall or a body; a start or a reversal is through its slow
-  speeds before that), switched over at 8/s and never held half way (`stepW`); stood down, the gait is the one before gait-2 (its
-  forward/backward switch, lanes, foot yaw and back style, no stepping round; the legs cross as they did): aiming backing off diagonally, the
-  slower guns aimed (warden, bulwark, longbow), crouched sideways, crouched and aiming, aiming leaning out (an uncrossed side-step without a
-  flight needs the lead foot to land two footfalls' travel across: aiming the longbow backing off diagonally the ankles reached 78 cm from the
-  root against 44, the pelvis and the drawn head dropped 14 cm and a level ray at the head scored the torso in 28 % of frames); the shape weighs in with the sideways share (full from `SIDE_RAMP` 0.3) and each swing keeps the one it lifted off with, so a reversal
+  at 8/s; the side-step only where that keeps the legs under the body, and as a weight (`stepW` 0..1), never a switch: the decision
+  (`sideOn`) reads the spread its window would need at the speed the stance moves at (`S.cruise`: the sim's `moveSpeed` for the flags
+  and the gun, times `LEAN_SPEED_MULT` leaning, less going back or sideways) across the hips it settles to, or at the speed now once
+  that has needed more than `SIDE_NEED_OFF` for `SIDE_SLOW_HOLD` 0.25 s (held up by a wall or a body; a start or a reversal is
+  through its slow speeds before that), times how much that way backs off across those hips (eased from `SIDE_BACK0` 0.15 to
+  `SIDE_BACK1` 0.3 of the travel backward: a strafe or a forward diagonal keeps the side-step at any need); it stands down once that
+  has stood past `SIDE_NEED_OFF` 0.31 m for `SIDE_SWITCH_HOLD` 1.5 s and comes back once it has stood below `SIDE_NEED_ON` 0.26 as
+  long (in the first `SIDE_START_TIME` 0.6 s of a gait at once: the stance taken setting off is the way of going), decided at once
+  on the first frame of a gait after a reset or `SIDE_SWITCH_HOLD` standing (standing, nothing is decided), and the weight follows
+  it at 1 / `SIDE_SWITCH_TIME` (0.4 s end to end) whatever the frame times, so an ADS, a reload's drop of it or a crouch shorter
+  than that never moves it (bots in the drydock replay: under one switch a bot-minute moving); the lanes,
+  the hips' turn, the foot yaw, the back style, the roll, the step round and `deathHold` read that one weight, and at 0 the gait is
+  the one before gait-2 (its forward/backward switch, lanes, foot yaw and back style, no stepping round; the legs cross as they did):
+  the slow ways of backing off diagonally (aiming the slower guns, crouched, crouched and aiming, aiming leaning out: an uncrossed
+  side-step without a flight needs the lead foot to land two footfalls' travel across: aiming the longbow backing off diagonally
+  the ankles reached 78 cm from the root against 44, the pelvis and the drawn head dropped 14 cm and a level ray at the head scored
+  the torso in 28 % of frames); and at every weight and frame time a reach guard keeps the side-step's legs within the old gait's
+  (`guardReach`): each landing moves to the nearest one whose two ends, its landing and its lift-off ankle from their hips (at the
+  height less the 5 cm the thigh joints sit under the pelvis, the lift-off's with the hips the weight's ramp will have turned them
+  to), need no more leg than the old gait's for that way of going, the lift-off no further behind its hip along the travel than
+  that gait's, eased in over the swing and taken at the touchdown; a planted leg that comes to need more than the most the old
+  gait needed since the foot came down lets go of the ground then (`overReach`: a stance an ADS stretched after it landed, the
+  hips turning under it in a ramp); and a foot lifts off where it was when its stance ended, its swing as far along as the frame's
+  time since then (at 30 fps it was drawn at full stretch, a whole frame's travel further back): the pelvis no lower than the old
+  gait's and the drawn head scoring HEAD as it did, at every frame rate; the shape weighs in with the sideways share (full from `SIDE_RAMP` 0.3) and each swing keeps the one it lifted off with, so a reversal
   never flips a foot in mid-air; a foot rolls less on a sideways step (its heel strike by 70 % and its toe-off by 25 % of the square of the
   sideways share) and points between the hips and the travel; and a swinging foot (in the stride or stepping to its mark) steps round the other
   one in the hips' frame as they will be drawn (their turn and the stride's twist), its ankle never within `FOOT_GAP` 4 cm of the other's, the
-  step round eased in at no more than `STEP_ROUND_RATE` 8 m/s, kept in its share between the two feet from frame to frame and landed with; the
+  step round eased in at no more than `STEP_ROUND_RATE` 2 m/s, kept in its share between the two feet from frame to frame and landed with; the
   stride, the duty factor and so the stance time, the airborne share, the footfalls and their even rhythm (and the remote footsteps made from
   them) are what they were; a soldier killed mid-stride is held by its fall only by the feet the stride had on the
-  ground (`deathHold`, times the fall's own height rule: a swinging foot not at all, a planted one fully until
+  ground (`deathHold`, times the fall's own height rule, as much as the gait is gait-2's, `stepW`; at 0 the height rule alone: a swinging foot not at all, a planted one fully until
   `DEATH_ROLL` 0.5 of its stance and then less and less to its lift-off, and with the hips turned (`DEATH_TURN` 0.3 rad
   and more) less as it is further than `DEATH_REACH` 0.26 m from under the body, a step ahead or behind counting
   `DEATH_REACH_AHEAD` 2.5 times, none from `DEATH_REACH_FAR` 0.4: the side-step's lanes leave a strafe's feet 7 cm
   further ahead and behind; off the ground the height alone decides, as before), so a death in the side-step's
   flight never holds a foot in mid-air and drops the knee when the fall lets go of it, nor holds one out where the
   fall pulls the knee straight and lets it snap (tools/corpse-knees.mjs, seeds 1-40: no count worse than before
-  gait-2, knees past 15 cm in a 30 fps frame 107 -> 103; strafing starts every way, walking, aiming and crouched:
-  knees bent back past 70.5 degrees 21 -> 0, past 15 cm 466 -> 165, walking and aiming 75 -> 0; killed in a strafe
-  stop: 1 in 32 -> 0); kneeling, an idle foot steps onto its mark from 5 cm off (13 standing); tests/characters-gait, through 30 Hz snapshots: ankles and knees in the hips' frame cross by at most 6 cm walking,
-  aiming, crouched and sprinting in every key direction (they crossed by 46 cm strafing, 34 back-diagonally and 24 sprinting diagonally; where
-  the side-step stands down no more than before) and
-  through strafe reversals, strafe to backpedal and back, the bots' back-off reversal, strafing while turning 3 rad/s and posed every other
-  frame, from 24 points of the stride (up to 91 cm); aiming the slower guns, crouched and aiming, leaning and held up as well as walking, the
+  gait-2, knees past 15 cm in a 30 fps frame 107 -> 103; strafing starts every way, walking, aiming and crouched,
+  seeds 1-10: no knee bent back past 70.5 degrees where the side-step is on, past 15 cm walking and aiming 9 -> 0,
+  crouched strafing and going forward 80 -> 35, crouched backing off (stood down) as before; killed in a strafe
+  stop: 1 in 32 -> 0); tests/characters-gait-lab and characters-gait-lab-toggles: remote soldiers driven by the sim through the
+  client's interpolation (40 ms link) against the gait before gait-2 measured the same way (main 97defa4): steady at 30 fps and at
+  uneven 20-40 fps frame times, every gun and the knife, walking, aiming, crouched and crouched aiming; ADS and crouch toggled
+  strafing, diagonally, backing off and at the bots' 119-degree headings from 24 points of the stride at 60 fps and uneven frame
+  times, every gun and the knife; crouch spammed every 0.2-0.6 s (the side-step never switching for it, never half way); held up
+  below the flags' speed: the pelvis, the head ray, the fastest leg joint and the most a leg bone turns in a frame no worse; killed
+  0.05-0.4 s after a toggle, no more falls over the snap limit in all; the bots' edges switch the side-step less than once a minute;
+  and no allocation a frame (minor GCs as before over 480 000 soldier-frames); kneeling, an idle foot steps onto its mark from 5 cm off (13 standing); tests/characters-gait, through 30 Hz snapshots: ankles and knees in the hips' frame cross by at most 6 cm walking,
+  aiming, crouched and sprinting in every key direction where the side-step is on (they crossed by 46 cm strafing, 34 back-diagonally and 24
+  sprinting diagonally), but for backing off diagonally aiming the kr7 (23 cm, 29 before), walking with the warden and the longbow (7 and 8,
+  34 and 33) and strafing aiming the longbow (6, 33); where it stands down (each case's weight checked) no more than before; through strafe
+  reversals, strafe to backpedal and back, the bots' back-off reversal, strafing while turning 3 rad/s and posed every other frame, from 24
+  points of the stride, less than before and no more than pinned (0-48 cm, 18-91 before: the step round's 2 m/s takes a few frames); aiming the slower guns, crouched and aiming, leaning and held up as well as walking, the
   pelvis and the drawn head no lower than before, the ankles within 10 cm of its reach (walking back-diagonally 15: 67 cm against 56), a level
   ray at the drawn head scoring HEAD as before and never the torso; through the transitions the pelvis no lower than before, or than measured
   where a start or a turn reaches the side-step through slow speeds (1-4 cm lower) and aiming from a strafe into a back-diagonal, where it
