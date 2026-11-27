@@ -10,7 +10,7 @@ import { Gun, DOWNED_TAP } from '../server/bots/gun.js';
 import { isFinish, runsForCover, FINISH_SLOP, FINISH_BURST, FINISH_STUCK_MS } from '../server/bots/fight.js';
 import { Aim } from '../server/bots/aim.js';
 import { mulberry32 } from '../shared/math.js';
-import { FINISH_REACH, FINISH_HURT_MS, FINISH_WALK_HEALTH, Senses, ALERT } from '../server/bots/senses.js';
+import { FINISH_REACH, FINISH_HURT_MS, FINISH_WALK_HEALTH, FINISH_LEAVE_MS, Senses, ALERT } from '../server/bots/senses.js';
 import { Board, FINISH_CLAIM_MS, FINISH_STEAL } from '../server/bots/team.js';
 import { ERRAND, COVER, setErrand } from '../server/bots/errands.js';
 import { getSkill } from '../server/bots/skill.js';
@@ -564,16 +564,22 @@ test('a finisher that cannot fire and cannot close for FINISH_STUCK_MS gives the
   const side = brain.side;
   let claimed = 0;
   let gaveUpAt = -1;
+  let reclaimed = false;
   const t0 = h.match.time;
   // Held where it stands: the Hammer cannot reach, and it cannot walk up.
   runFinish(s, () => {
     plant(bot, -16, -6, bot.state.yaw);
-    if (brain.senses.finishId === human.id) claimed++;
-    else if (claimed > 0 && gaveUpAt < 0) gaveUpAt = h.match.time - t0;
+    const t = h.match.time - t0;
+    if (brain.senses.finishId === human.id) {
+      claimed++;
+      // (Once FINISH_LEAVE_MS is over it may take the finish again.)
+      if (gaveUpAt >= 0 && t < gaveUpAt + FINISH_LEAVE_MS - 100) reclaimed = true;
+    } else if (claimed > 0 && gaveUpAt < 0) gaveUpAt = t;
+    if (gaveUpAt >= 0 && t < gaveUpAt + FINISH_LEAVE_MS - 100 && side.finisher[human.id] === bot.id) reclaimed = true;
   });
   assert.ok(claimed > 0, 'it took the finish');
   assert.ok(gaveUpAt > 0 && gaveUpAt < (RISE.GRACE * 1000 + FINISH_STUCK_MS + 1500), `and gave it up (${gaveUpAt.toFixed(0)} ms after the drop)`);
-  assert.notEqual(side.finisher[human.id], bot.id, 'the claim is free for a team-mate');
+  assert.equal(reclaimed, false, 'the claim is free for a team-mate for FINISH_LEAVE_MS after');
 });
 
 test('the finisher fires as soon as the kneeling one fires at it, hit or miss (it does not give it a free first shot)', () => {
@@ -862,4 +868,15 @@ test('a free bot does not go to a far down that a team-mate is finishing from ab
     if (brain.respondId === human.id) went = true;
   }
   assert.equal(went, false, 'it leaves the finish to the team-mate');
+});
+
+test('a downed enemy that slipped out of view is no lost contact to hunt (one member finishes it; covering, the others face away from it)', () => {
+  const s = new Senses({ random: () => 0.5, isEnemy: (a, b) => (a < 5) !== (b < 5) }, 1, getSkill('recruit'));
+  s.players = [view(1, 0, 0), view(5, 10, 0, { downed: true }), view(6, 20, 0)];
+  s.seenAt[5] = 9000;
+  s.seenAt[6] = 8000;
+  assert.equal(s.freshestLost(10000, 4000), 6, 'the one on its feet is hunted, not the fresher kneeling one');
+  s.players[2].alive = false;
+  s.seenAt[6] = 0;
+  assert.equal(s.freshestLost(10000, 4000), 0, 'and a kneeling one alone is nobody to hunt');
 });

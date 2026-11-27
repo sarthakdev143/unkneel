@@ -3504,7 +3504,8 @@ the last 3 s holds where it stands facing out (`ERRAND.GUARD`, holding, its view
 `GUARD_MS` (2 s) plus up to `GUARD_RAND_MS` (1.5 s), or until the down is over, once a down, then gets on with its
 own war (a noise turns its head but takes it to no check); out is toward the side's latest word of an enemy on its feet (`bestLead`, old news included), else the
 enemy's spawn, turned off a wall within 4 m. One sitting in cover whose watched spot is within 3 m of that kneeling
-body turns its watch out the same way. **A finish from afar draws a nearer team-mate** (bots-3, `respondToFarFinish`):
+body turns its watch out the same way. A downed enemy that slipped out of view is no lost contact to hunt
+(`Senses.freshestLost`; a bot covering a finish faces away from it, and then walked up to it). **A finish from afar draws a nearer team-mate** (bots-3, `respondToFarFinish`):
 a fit bot with no errand, a patrol or a push (a lane's too) within `RESPOND_NEAR` (20 m) of a downed enemy whose
 finisher claimed it from `RESPOND_FAR` (15 m) or more, called out in the last 1.5 s, and at least `FINISH_STEAL` + 1 m
 nearer to it than that finisher goes to it (a check, the direct way, eyes on it; once a down), so the claim passes to
