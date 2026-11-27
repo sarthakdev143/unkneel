@@ -948,7 +948,8 @@ test("the legs never cross: in every key direction, walking, aiming, crouched an
     const was = BEFORE[name][5];
     const down = STANDS_DOWN.has(name);
     if (down !== o.stepW < 0.5) bad.push(`${name}: the side-step ${down ? 'on' : 'stood down'} (weight ${o.stepW.toFixed(2)})`);
-    if (down ? o.cross > was + 0.01 : o.cross > (SIDE_CROSS[name] ?? 0.06)) bad.push(`${name} ${(o.cross * 100).toFixed(0)} cm (was ${(was * 100).toFixed(0)})`);
+    // (Stood down, the gait is the one before gait-2: its legs cross as they did, to 2 mm.)
+    if (down ? Math.abs(o.cross - was) > 0.002 : o.cross > (SIDE_CROSS[name] ?? 0.06)) bad.push(`${name} ${(o.cross * 100).toFixed(0)} cm (was ${(was * 100).toFixed(0)})`);
   }
   assert.deepEqual(bad, [], `the legs cross: ${bad.join(', ')}`);
 });
@@ -1409,6 +1410,9 @@ test('killed strafing any way (sideways and diagonally, walking, aiming and crou
     const n = f && r ? Math.SQRT1_2 : 1;
     const v = speedFor(base, f);
     const o = strafeFalls(seeds, r * n * v, -f * n * v, flags);
+    // (Where the side-step stands down, backing off crouched, the fall is the one before gait-2: deathHold at stepW 0.)
+    const down = STANDS_DOWN.has(name);
+    if (down && (o.bentBack !== bent || o.jumps !== jumps || Math.abs(o.worst - worst) > 0.001)) bad.push(`${name}: ${o.bentBack} bent back, ${o.jumps} past 15 cm, worst ${(o.worst * 100).toFixed(1)}, not as before (${bent}, ${jumps}, ${(worst * 100).toFixed(1)})`);
     if (o.bentBack > bent) bad.push(`${name}: ${o.bentBack} knees bent back (before ${bent})`);
     if (o.jumps > jumps || o.worst > worst + 1e-3) bad.push(`${name}: ${o.jumps} knees past 15 cm, worst ${(o.worst * 100).toFixed(1)} (before ${jumps}, ${(worst * 100).toFixed(1)})`);
   }
