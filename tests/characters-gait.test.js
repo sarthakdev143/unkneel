@@ -1033,34 +1033,34 @@ const TRANSITIONS = [
 ];
 /**
  * The gait before gait-2 through each transition: [worst leg crossing (m), lowest pelvis (m), the hips'
- * fastest turn (degrees a second)].
+ * fastest turn (degrees a second), % of frames a level ray at the drawn head scores the torso].
  */
 const TRANSITION_BEFORE = {
-  'strafe L -> R': [0.691, 0.8007, 389],
-  'strafe R -> L aiming': [0.625, 0.7815, 389],
-  'idle -> strafe L': [0.633, 0.895, 199],
-  'strafe L -> stop': [0.473, 0.7421, 195],
-  'forward -> strafe R': [0.914, 0.8862, 176],
-  'strafe R -> back': [0.849, 0.7413, 264],
-  'back -> strafe R': [0.867, 0.8487, 226],
-  'bot 90 -> 119 (strafing, then backing off)': [0.909, 0.8725, 315],
-  'bot 119 -> -119 (a strafe reversal backing off)': [0.904, 0.7366, 200],
-  'bot 119 held': [0.357, 0.8818, 3],
-  'bot 61 -> -61 (a strafe reversal closing in)': [0.824, 0.8298, 194],
-  'forward left -> back right': [0.353, 0.7447, 64],
-  'crouched strafe L -> R': [0.371, 0.518, 387],
-  'sprint forward left -> right': [0.827, 0.887, 157],
-  'strafe L, turning 3 rad/s': [0.45, 0.8993, 0],
-  'strafe R, turning 3 rad/s': [0.517, 0.898, 0],
-  'forward left, turning -3 rad/s': [0.185, 0.899, 0],
-  'back right, turning -3 rad/s': [0.393, 0.877, 0],
-  'strafe L -> R, posed every other frame': [0.741, 0.7703, 778],
-  'bot 90 -> 119 aiming': [0.742, 0.8779, 327],
-  'bot 119 held aiming': [0.319, 0.8841, 4],
-  'strafe R -> back R aiming': [0.821, 0.8588, 303],
-  'strafe L -> R aiming the longbow': [0.575, 0.911, 387],
-  'idle -> strafe R aiming the bulwark': [0.386, 0.9097, 199],
-  'idle -> strafe R aiming, leaning': [0.425, 0.8425, 199],
+  'strafe L -> R': [0.691, 0.8007, 389, 0.3],
+  'strafe R -> L aiming': [0.625, 0.7815, 389, 0.5],
+  'idle -> strafe L': [0.633, 0.895, 199, 0],
+  'strafe L -> stop': [0.473, 0.7421, 195, 1.4],
+  'forward -> strafe R': [0.914, 0.8862, 176, 0],
+  'strafe R -> back': [0.849, 0.7413, 264, 0.4],
+  'back -> strafe R': [0.867, 0.8487, 226, 0],
+  'bot 90 -> 119 (strafing, then backing off)': [0.909, 0.8725, 315, 0],
+  'bot 119 -> -119 (a strafe reversal backing off)': [0.904, 0.7366, 200, 0.9],
+  'bot 119 held': [0.357, 0.8818, 3, 0],
+  'bot 61 -> -61 (a strafe reversal closing in)': [0.824, 0.8298, 194, 0.1],
+  'forward left -> back right': [0.353, 0.7447, 64, 1.5],
+  'crouched strafe L -> R': [0.371, 0.518, 387, 0],
+  'sprint forward left -> right': [0.827, 0.887, 157, 0],
+  'strafe L, turning 3 rad/s': [0.45, 0.8993, 0, 0],
+  'strafe R, turning 3 rad/s': [0.517, 0.898, 0, 0],
+  'forward left, turning -3 rad/s': [0.185, 0.899, 0, 0],
+  'back right, turning -3 rad/s': [0.393, 0.877, 0, 0],
+  'strafe L -> R, posed every other frame': [0.741, 0.7703, 778, 0.3],
+  'bot 90 -> 119 aiming': [0.742, 0.8779, 327, 0],
+  'bot 119 held aiming': [0.319, 0.8841, 4, 0],
+  'strafe R -> back R aiming': [0.821, 0.8588, 303, 0],
+  'strafe L -> R aiming the longbow': [0.575, 0.911, 387, 0],
+  'idle -> strafe R aiming the bulwark': [0.386, 0.9097, 199, 0],
+  'idle -> strafe R aiming, leaning': [0.425, 0.8425, 199, 4.9],
 };
 /** The transitions through which the side-step stands down (STANDS_DOWN): the legs cross no more than before. */
 const T_STANDS_DOWN = new Set([
@@ -1096,7 +1096,7 @@ function transition(phases, lead, opts) {
   const L = R.soldier.animator.loco;
   const prevQ = LEGS.map(() => new THREE.Quaternion());
   const prevP = LEGS.map(() => new THREE.Vector3());
-  const o = { cross: 0, rot: 0, speed: 0, hipRate: 0, low: Infinity };
+  const o = { cross: 0, rot: 0, speed: 0, hipRate: 0, low: Infinity, frames: 0, notHead: 0, torso: 0 };
   let have = false;
   let hip = NaN;
   phases.forEach(([seconds, heading, base, flags = 0, bot = false], p) => {
@@ -1113,6 +1113,15 @@ function transition(phases, lead, opts) {
       const P = drawnPose(R.soldier.animator.pose);
       o.cross = Math.max(o.cross, legCrossOf(P));
       o.low = Math.min(o.low, P.pelvis.y);
+      // A level ray through the drawn head, from the side, at the sim's body (steadyGait).
+      R.soldier.object.updateMatrixWorld(true);
+      R.soldier.anchors.head.getWorldPosition(_head);
+      const v = R.view;
+      o.frames++;
+      if (rayVsPlayer(v.x - 5, _head.y, _head.z, 1, 0, 0, 10, v.x, 0, v.z, flags & PFLAG.CROUCHED ? 1 : 0, _hit, v.yaw, v.lean)) {
+        if (_hit.zone !== ZONE.HEAD) o.notHead++;
+        if (_hit.zone === ZONE.TORSO) o.torso++;
+      } else o.notHead++;
       if (hip === hip) o.hipRate = Math.max(o.hipRate, (Math.abs(L.hipYaw - hip) * RAD) / DT);
       hip = L.hipYaw;
       LEGS.forEach((b, j) => {
@@ -1134,12 +1143,19 @@ let transitionTable = null;
 /** Every transition's worst over its 24 lead-ins. */
 const transitionsAll = () =>
   (transitionTable ??= TRANSITIONS.map(([name, phases, rot, speed, opts]) => {
-    const w = { cross: 0, rot: 0, speed: 0, hipRate: 0, low: Infinity };
+    const w = { cross: 0, rot: 0, speed: 0, hipRate: 0, low: Infinity, notHead: 0, torso: 0 };
+    let frames = 0;
     for (let k = 0; k < 24; k++) {
       const o = transition(phases, k * 0.025, opts);
       for (const key of ['cross', 'rot', 'speed', 'hipRate']) w[key] = Math.max(w[key], o[key]);
       w.low = Math.min(w.low, o.low);
+      w.notHead += o.notHead;
+      w.torso += o.torso;
+      frames += o.frames;
     }
+    // (Shares of all 24 lead-ins' frames, %.)
+    w.notHead = (100 * w.notHead) / frames;
+    w.torso = (100 * w.torso) / frames;
     return [name, w, rot, speed];
   }));
 
@@ -1159,6 +1175,17 @@ test('through those transitions the pelvis goes no lower than before gait-2, or 
     const was = TRANSITION_BEFORE[name][1];
     const floor = Math.min(was, T_LOW_AFTER[name] ?? was);
     if (w.low < floor - 0.003) bad.push(`${name}: the pelvis down to ${w.low.toFixed(3)} m (was ${was})`);
+  }
+  assert.deepEqual(bad, []);
+});
+
+test('through those transitions a level ray at the drawn head scores the torso within 2 points of how often it did before gait-2', () => {
+  // (Measured: a strafe stop 3.0 % against 1.4, a strafe reversal 0.8 against 0.3, aiming from a strafe into a
+  // back-diagonal as the side-step stands down 0.2 against 0; the rest as before or less.)
+  const bad = [];
+  for (const [name, w] of transitionsAll()) {
+    const was = TRANSITION_BEFORE[name][3];
+    if (w.torso > was + 2) bad.push(`${name}: the torso in ${w.torso.toFixed(1)} % of frames (was ${was})`);
   }
   assert.deepEqual(bad, []);
 });
@@ -1185,6 +1212,19 @@ test("the hips do not flip at the bots' strafe-and-back-off heading: going from 
     const was = TRANSITION_BEFORE[name][2];
     assert.ok(rate(name) <= was * 1.05, `${name}: the hips turn at ${rate(name).toFixed(0)} degrees a second (was ${was})`);
   }
+});
+
+test('a straight backpedal keeps the hips square even with a sideways direction of -0 (atan2(-0, -1) is -pi: a 49 degree hip turn)', () => {
+  const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: 'kr7' });
+  const L = s.animator.loco;
+  const S = { slide: 0, crouch: 0, sprint: 0, cruise: W };
+  for (let i = 0; i < 60; i++) {
+    L.tx = -0;
+    L.tz = 1;
+    L.facing(DT, S, BACK);
+  }
+  s.dispose();
+  assert.ok(Math.abs(L.hipYaw) < 0.01, `the hips turn ${((L.hipYaw * 180) / Math.PI).toFixed(0)} degrees`);
 });
 
 test('a foot that lifts off on the wrong side of the other steps round it gradually, then comes down where it stepped: no yank, no crossing left', () => {

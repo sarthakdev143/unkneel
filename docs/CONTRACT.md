@@ -6146,7 +6146,7 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   further ahead and behind; off the ground the height alone decides, as before), so a death in the side-step's
   flight never holds a foot in mid-air and drops the knee when the fall lets go of it, nor holds one out where the
   fall pulls the knee straight and lets it snap (tools/corpse-knees.mjs, seeds 1-40: no count worse than before
-  gait-2, knees past 15 cm in a 30 fps frame 107 -> 104; strafing starts every way, walking, aiming and crouched:
+  gait-2, knees past 15 cm in a 30 fps frame 107 -> 103; strafing starts every way, walking, aiming and crouched:
   knees bent back past 70.5 degrees 21 -> 0, past 15 cm 466 -> 165, walking and aiming 75 -> 0; killed in a strafe
   stop: 1 in 32 -> 0); kneeling, an idle foot steps onto its mark from 5 cm off (13 standing); tests/characters-gait, through 30 Hz snapshots: ankles and knees in the hips' frame cross by at most 6 cm walking,
   aiming, crouched and sprinting in every key direction (they crossed by 46 cm strafing, 34 back-diagonally and 24 sprinting diagonally; where
