@@ -127,7 +127,8 @@ export function createAccount(g, opts = {}) {
   }
 
   // ------------------------------------------------------------- wiring ---
-  const send = (type, fields) => (g.offline ? false : !!ctx.net?.send(encode(type, fields)));
+  // The account's own messages are not the session's: Training in a connected page sends them too (9.3).
+  const send = (type, fields) => !!ctx.net?.send(encode(type, fields));
 
   function wire() {
     const on = (name, fn) => offs.push(bus.on(name, fn));

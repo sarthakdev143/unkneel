@@ -2,6 +2,7 @@
 // CONTRACT 9.12, 9.13): no plates, type on hairlines over the picture. What the HUD's two show is
 // pinned in tests/hud-widgets.test.js (their text, their states); this file pins how they stand on
 // the match (the scrims, the HUD stepping back) and what the loading screen says.
+import { createSessionKind, TRAINING } from '../client/src/core/sessionKind.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -55,7 +56,7 @@ test('loading v4: the map big, one rules line, "YOU ARE CROWN" in its colour, a 
       getTeamScores: () => [12, 9],
       getPhaseTimeLeft: () => 401000,
     };
-    const ctx = { events: createEventBus(), params: {}, game };
+    const ctx = { events: createEventBus(), params: {}, session: createSessionKind({}), game };
     const screen = createLoadingScreen(ctx);
     const q = (sel) => screen.el.querySelector(sel);
     const on = (sel) => !q(sel).classList.contains('is-hidden');
@@ -90,7 +91,8 @@ test('loading v4: the map big, one rules line, "YOU ARE CROWN" in its colour, a 
     screen.show();
     assert.equal(on('.sh-loading__tip'), false, 'the first ten matches only');
     screen.hide();
-    ctx.params.offline = true;
+    // Training opens in the page (training-inline): the same screen, the session offline.
+    ctx.session.begin(TRAINING);
     store['unkneel.matchesLoaded'] = '0';
     screen.show();
     assert.equal(on('.sh-loading__tip'), false, 'no tip in Training');
@@ -111,7 +113,7 @@ test('loading v4: the map big, one rules line, "YOU ARE CROWN" in its colour, a 
     // Rise (PLAY's mode): its first RISE_TIP_MATCHES loads say Rise's rule; later loads rotate the tips.
     const { RISE_TIP, TIPS } = await import('../client/src/ui/shell/copy.js');
     const { RISE_TIP_MATCHES } = await import('../client/src/ui/matchCount.js');
-    ctx.params.offline = false;
+    ctx.session.end();
     mode = 'rise';
     phase = PHASE.LOADING;
     assert.ok(RISE_TIP.length <= 80 && /knees/.test(RISE_TIP) && /rise/.test(RISE_TIP));

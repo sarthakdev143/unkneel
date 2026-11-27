@@ -21,6 +21,7 @@ import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
 import { SCOPE_SURROUND } from '../shared/scope.js';
 import { hudSizeScale } from '../shared/hudSize.js';
 import { CONTROLS_LIVE_MS } from '../client/src/ui/hud/controlsCard.js';
+import { createSessionKind, TRAINING } from '../client/src/core/sessionKind.js';
 
 // index.js imports its style sheets; under Node they are empty modules.
 const canStubCss = typeof nodeModule.registerHooks === 'function';
@@ -134,6 +135,7 @@ function harness({ params = {}, settings = {} } = {}) {
     game,
     mapDef,
     params,
+    session: createSessionKind(params),
     debug: { frame: { now: 10000, dt: 0.016, time: 10 }, reportError: (source, err) => errors.push(`${source}: ${err && err.stack ? err.stack : err}`), registerCommand: (name, fn) => (commands[name] = fn), stats: () => ({ fps: 144 }) },
     dom: { hud: layer, canvas: { clientWidth: 1280, clientHeight: 720 } },
     app: { getState: () => env.appState },
@@ -1694,6 +1696,54 @@ test('practice: the header and the opening line say practice range, not a score 
   h.emit(EV.MATCH_READY, {});
   h.frames(2);
   assert.match(h.text('hud-status'), /Practice range/);
+  h.ok();
+});
+
+test('one HUD through a match, Training and a match again (training-inline): the tally, the header, HOST and the joining line follow the session each match', opts, () => {
+  const h = harness();
+  const board = () => {
+    h.emit(EV.INPUT_ACTION, { action: 'scoreboard', down: true });
+    h.frames(1);
+    const self = h.el('hud-board').querySelectorAll('.hud-board__row').find((r) => r.classList.contains('is-self'));
+    h.emit(EV.INPUT_ACTION, { action: 'scoreboard', down: false });
+    h.frames(1);
+    return h.dom.textOf(self);
+  };
+  assert.ok(h.has('hud-practice', 'is-hidden'), 'a match: no tally');
+  assert.notEqual(h.text('hud-score__limit'), 'Practice range');
+  assert.match(board(), /Host/, 'a private room names its host');
+  // Into Training: the app ends the match, the session goes offline, Training's match starts.
+  h.hud.onMatchEnd();
+  h.ctx.session.begin(TRAINING);
+  h.hud.onMatchStart(h.game.match, mapDef);
+  h.frames(2);
+  assert.ok(!h.has('hud-practice', 'is-hidden'), 'Training: the tally');
+  assert.equal(h.text('hud-score__limit'), 'Practice range', 'the header says so, though the match looks the same');
+  assert.ok(h.has('hud-score', 'is-practice'));
+  assert.doesNotMatch(board(), /Host/, 'nobody hosts Training');
+  h.emit(EV.LOCAL_FIRE, { local: true, weaponId: 'kr7' });
+  h.emit(EV.HIT_DEALT, { victimId: 2, damage: 30, zone: 1, headshot: true, fatal: false, x: 0, y: 1, z: 0 });
+  h.frames(2);
+  assert.equal(h.text('hud-practice__shots'), '1');
+  h.game.phase = PHASE.LIVE;
+  h.emit(EV.MATCH_READY, {});
+  h.frames(2);
+  assert.match(h.text('hud-status'), /Practice range/);
+  // Out, and in again: the tally starts at nothing, as on a fresh page.
+  h.hud.onMatchEnd();
+  h.ctx.session.end();
+  h.hud.onMatchStart(h.game.match, mapDef);
+  h.frames(2);
+  assert.ok(h.has('hud-practice', 'is-hidden'), 'online again: no tally');
+  assert.notEqual(h.text('hud-score__limit'), 'Practice range', 'nor the range\'s header');
+  assert.ok(!h.has('hud-score', 'is-practice'));
+  assert.match(board(), /Host/);
+  h.hud.onMatchEnd();
+  h.ctx.session.begin(TRAINING);
+  h.hud.onMatchStart(h.game.match, mapDef);
+  h.frames(2);
+  assert.equal(h.text('hud-practice__shots'), '0', 'a new range, a new tally');
+  assert.equal(h.text('hud-practice__heads'), '0');
   h.ok();
 });
 

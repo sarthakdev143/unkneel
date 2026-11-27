@@ -158,7 +158,8 @@ export function wireCrazyGames(ctx, portal) {
 
   function report() {
     const room = ctx.game?.getRoom?.();
-    if (!room) return;
+    // Training's room is the client's own (an offline session, CONTRACT 9.14): never the platform's.
+    if (!room || ctx.session?.offline) return;
     const match = ctx.game?.getMatch?.();
     portal.roomJoined(room.code, roomJoinable(room, { guided: !!match?.guided, finished: !!match && ctx.game?.getPhase?.() === PHASE.POST }));
   }
@@ -168,7 +169,8 @@ export function wireCrazyGames(ctx, portal) {
    * a Quick Play (a plain launch: CrazyGames times load to play, so no click on PLAY is waited for).
    */
   function enter() {
-    if (!entry || disposed || ctx.app?.getState?.() !== 'menu' || ctx.net?.getStatus?.() !== 'open') return;
+    // Training opening (Home up, the session offline) waits: Home comes back, or the range is left for it.
+    if (!entry || disposed || ctx.session?.offline || ctx.app?.getState?.() !== 'menu' || ctx.net?.getStatus?.() !== 'open') return;
     const { code, quick } = entry;
     entry = null;
     // The name Home's chip shows (the shell's callsign.js), saved; never a dialog.
@@ -209,7 +211,8 @@ export function wireCrazyGames(ctx, portal) {
   function invite(code) {
     if (!code || ctx.game?.getRoom?.()?.code === code) return;
     entry = { code };
-    if (ctx.app?.getState?.() !== 'menu' && ctx.game?.getRoom?.()) events.emit(EV.UI_LEAVE_ROOM, {});
+    // Out of the room first; out of Training too, even while it opens (the app closes it in the page).
+    if (ctx.session?.offline || (ctx.app?.getState?.() !== 'menu' && ctx.game?.getRoom?.())) events.emit(EV.UI_LEAVE_ROOM, {});
     enter();
   }
 

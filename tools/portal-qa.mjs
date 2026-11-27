@@ -8,7 +8,8 @@
 //
 // The run: Home (time to it); PLAY into a public match with bots (time to gameplay, pointer lock,
 // keyboard focus, the player moves); a pause and an immediate resume (inside the SDK's throttle);
-// the match ended by the server; the Debrief; MAIN MENU. Then instant multiplayer with chat off
+// the match ended by the server; the Debrief; MAIN MENU; TRAINING in the page and out of it again
+// (a start in the range, a stop out of it, its room never reported). Then instant multiplayer with chat off
 // (a private lobby, joinable, no chat), chat turned on from the page, and a second player who
 // follows the invite into that lobby with no clicks. Checks on the SDK call log: start / stop
 // alternate, never a dropped or refused call, a start only while live, loading over before play,
@@ -670,6 +671,29 @@ try {
     const compact = FRAME_H <= 540;
     check(`Home: TEAM DEATHMATCH is never under PLAY's middle${compact ? ', and is a 44 px target' : ''}`, !playBox.over && (!compact || (playBox.riseH >= 44 && playBox.riseW >= 44)), JSON.stringify(playBox));
     await shot(A.page, '01-home');
+    // ------------------------------------------------ Training, in the page ---
+    // Training counts as gameplay (CONTRACT 9.14): a start in the range, a stop out of it; its room is
+    // never reported to CrazyGames; no page load either way.
+    const trainingFrom = (await calls(A.frame)).length;
+    await A.frame.evaluate(() => (window.__samePage = true));
+    await sleep(1200);
+    await A.frame.evaluate(() => document.querySelector('[data-id="training"]').click());
+    await A.frame.waitForFunction(() => window.__bl?.ready && window.__bl.ctx.app.getState() === 'live' && window.__bl.ctx.session?.offline, null, { timeout: 120000 });
+    await sleep(1800);
+    let tlog = (await calls(A.frame)).slice(trainingFrom);
+    check('Training: in the page, gameplayStart while in the range', (await A.frame.evaluate(() => window.__samePage === true)) && tlog.some((c) => c.method === 'gameplayStart' && !c.dropped && c.state === 'live'), tlog.map((c) => `${c.method}[${c.state}]`).join(' '));
+    check('Training: its room is never reported (no invite to a room that does not exist)', !tlog.some((c) => c.method === 'updateRoom'), tlog.filter((c) => c.method === 'updateRoom').map((c) => JSON.stringify(c.args)).join(' '));
+    await shot(A.page, '05-training');
+    await A.frame.evaluate(() => window.__bl.ctx.shell.openPanel('pause'));
+    await A.frame.waitForSelector('.sh-pause__item--leave');
+    await A.frame.evaluate(() => document.querySelector('.sh-pause__item--leave').click());
+    await A.frame.evaluate(() => document.querySelector('[data-id="leave-yes"]').click());
+    await waitState(A.frame, ['menu'], 20000);
+    await sleep(1800);
+    tlog = (await calls(A.frame)).slice(trainingFrom);
+    const lastTraining = tlog.filter((c) => (c.method === 'gameplayStart' || c.method === 'gameplayStop') && !c.dropped).at(-1);
+    check('Training left: gameplayStop, Home in the same page, online', lastTraining?.method === 'gameplayStop' && (await A.frame.evaluate(() => window.__samePage === true && !window.__bl.ctx.session.offline)), `${lastTraining?.method}@${lastTraining?.t}[${lastTraining?.state}]`);
+    log = await calls(A.frame);
     checkLog('public match', log);
     report.runs.publicMatch = { menuMs: A.menuMs, firstGameplayMs: firstStart?.t ?? null, log };
     await A.context.close();

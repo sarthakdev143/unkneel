@@ -262,8 +262,8 @@ export function createCharacters() {
   return {
     async init(context) {
       ctx = context;
-      // Training (an offline page: every soldier a practice target) draws its tags small and calm (9.9).
-      env = { ctx, materials: createKitMaterials(ctx), weapons: createWeaponRack(ctx), pool, tags: createNameTags({ practice: !!ctx?.params?.offline }) };
+      // Training (an offline session: every soldier a practice target) draws its tags small and calm (9.9).
+      env = { ctx, materials: createKitMaterials(ctx), weapons: createWeaponRack(ctx), pool, tags: createNameTags({ practice: !!ctx?.session?.offline }) };
       players = createRemotePlayers(env);
       corpses = createCorpses(env);
       grenades = createGrenades(env);
@@ -325,6 +325,8 @@ export function createCharacters() {
       players?.clear();
       corpses?.clear();
       grenades?.clear();
+      // The page goes in and out of Training: its tags' style is the session's, each match.
+      env?.tags.setPractice(!!ctx?.session?.offline);
       const loadout = ctx.settings?.get?.('loadout');
       warmSoldier(loadout && WEAPONS[loadout.primary] ? loadout.primary : 'kr7');
       const tags = match && match.tags;

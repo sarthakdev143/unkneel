@@ -7,6 +7,7 @@
 // stands in for the browser, with the few CSS rules that hide things (is-hidden, the closed code
 // boxes, the closed match setup) so the walk skips what a player cannot see. The real browser run
 // is tools/nav-check-home-lobby.mjs.
+import { createSessionKind, TRAINING } from '../client/src/core/sessionKind.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -425,7 +426,7 @@ function homeV4({ profile = GUEST, config = { google: '', support: 'https://buym
     const events = createEventBus();
     const opened = [];
     const sent = [];
-    for (const ev of [EV.UI_QUICK_PLAY, EV.UI_CREATE_ROOM, EV.UI_JOIN_ROOM, EV.UI_SET_SETTING]) events.on(ev, (p) => sent.push([ev, p]));
+    for (const ev of [EV.UI_QUICK_PLAY, EV.UI_CREATE_ROOM, EV.UI_JOIN_ROOM, EV.UI_SET_SETTING, EV.UI_TRAINING]) events.on(ev, (p) => sent.push([ev, p]));
     events.on(EV.UI_SET_SETTING, (p) => {
       store[p.key] = p.value;
     });
@@ -433,13 +434,14 @@ function homeV4({ profile = GUEST, config = { google: '', support: 'https://buym
       events,
       settings: { get: (k) => store[k] },
       params: {},
+      session: createSessionKind({}),
       net: { getStatus: () => net.status, getPing: () => 24 },
       input: { getBindings: () => [] },
       game: { getProfile: () => profile, getAccountConfig: () => config, getAccountStatus: () => ({ status: 'guest' }), getLoadout: () => store.loadout || null },
     };
     const shell = { sound() {}, toast() {}, openPanel: (p) => opened.push(p), isJoinDismissed: () => false, getPanel: () => null };
     const screen = mod.menu.createMenuScreen(ctx, shell);
-    return { screen, events, opened, sent, net, store };
+    return { screen, events, opened, sent, net, store, ctx };
   };
 }
 /** What a player can read on the screen: every text that is not hidden. */
@@ -568,10 +570,37 @@ test('home v4: every door is one press: PLAY, Loadout, Challenges, Private room,
     };
     item(screen, 'training').focus();
     dom.press('Enter');
-    assert.match(went, /offline=1/, 'Training is the range');
+    assert.deepEqual(sent.at(-1), [EV.UI_TRAINING, {}], 'Training opens in the page (7.1)');
+    assert.equal(went, '', 'never a page load');
     item(screen, 'play').focus();
     dom.press('Enter');
     assert.deepEqual(sent.at(-1), [EV.UI_QUICK_PLAY, { name: 'Vik' }], 'PLAY sends no mode: the server\'s PLAY pool, Rise');
+  });
+});
+
+test('home v4: TRAINING waits while a match is being found and while Training opens (one press, one range); Home says it is opening', opts, async () => {
+  await withScreen(homeV4(), ({ screen, dom, sent, ctx }) => {
+    const training = item(screen, 'training');
+    assert.equal(training.disabled, false);
+    item(screen, 'play').focus();
+    dom.press('Enter');
+    screen.update();
+    assert.equal(training.disabled, true, 'one thing at a time: a match is being found');
+    dom.press('Escape');
+    screen.update();
+    assert.equal(training.disabled, false, 'the search cancelled');
+    training.click();
+    assert.deepEqual(sent.at(-1), [EV.UI_TRAINING, {}]);
+    // The app makes the session offline (7.1): Home stays up until the range's loading screen.
+    ctx.session.begin(TRAINING);
+    screen.update();
+    assert.equal(training.disabled, true, 'a second press opens nothing more');
+    assert.equal(item(screen, 'play').disabled, true, 'nor does PLAY go out meanwhile');
+    assert.equal(textOf(one(screen.el, 'sh-home__status')), 'Opening Training…');
+    ctx.session.end();
+    screen.update();
+    assert.equal(training.disabled, false, 'back (left, or it did not open)');
+    assert.equal(item(screen, 'play').disabled, false);
   });
 });
 

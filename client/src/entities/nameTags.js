@@ -126,8 +126,8 @@ function drawTag(name, friendly, practice = false) {
 
 /** @param {{practice?: boolean}} [opts] practice: Training's tags (small, calm, never growing near) */
 export function createNameTags(opts = {}) {
-  const practice = !!opts.practice;
-  const near = practice ? PRACTICE_NEAR : NEAR;
+  let practice = !!opts.practice;
+  let near = practice ? PRACTICE_NEAR : NEAR;
   /** @type {Map<string, THREE.Texture>} */
   const textures = new Map();
   const canDraw = typeof document !== 'undefined';
@@ -287,11 +287,20 @@ export function createNameTags(opts = {}) {
     };
   }
 
+  function dispose() {
+    for (const t of textures.values()) t?.dispose();
+    textures.clear();
+  }
+
   return {
     create,
-    dispose() {
-      for (const t of textures.values()) t?.dispose();
-      textures.clear();
+    /** Training or not (a match's start, after its soldiers are cleared): the other style's drawn tags go. */
+    setPractice(on) {
+      if (!!on === practice) return;
+      practice = !!on;
+      near = practice ? PRACTICE_NEAR : NEAR;
+      dispose();
     },
+    dispose,
   };
 }

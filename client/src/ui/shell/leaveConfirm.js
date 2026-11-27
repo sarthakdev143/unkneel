@@ -16,7 +16,8 @@ export const LEAVE_ROOM_ASK = 'Leave the room?';
 export function createLeaveConfirm({ trigger, question, onLeave, cls = '' }) {
   const go = h('button.sh-confirm__go', { type: 'button', data: { id: 'leave-yes', sound: 'back' } }, [h('span', { text: 'Leave' })]);
   const stay = h('button.sh-confirm__stay', { type: 'button', data: { id: 'leave-no', sound: 'click' } }, [h('span', { text: 'Stay' })]);
-  const el = h(`div.sh-confirm${cls ? `.${cls}` : ''}`, { role: 'group', 'aria-label': question }, [h('p.sh-confirm__ask', { text: question }), h('div.sh-confirm__choices', null, [go, stay])]);
+  const ask_ = h('p.sh-confirm__ask', { text: question });
+  const el = h(`div.sh-confirm${cls ? `.${cls}` : ''}`, { role: 'group', 'aria-label': question }, [ask_, h('div.sh-confirm__choices', null, [go, stay])]);
   el.hidden = true;
   let open = false;
   function ask() {
@@ -43,5 +44,10 @@ export function createLeaveConfirm({ trigger, question, onLeave, cls = '' }) {
       if (document.activeElement !== b) focusEl(b);
     });
   }
-  return { el, ask, close, isOpen: () => open, go, stay };
+  /** Another question for the same line (the pause in Training, then in a match). */
+  function setQuestion(q) {
+    ask_.textContent = q;
+    el.setAttribute('aria-label', q);
+  }
+  return { el, ask, close, setQuestion, isOpen: () => open, go, stay };
 }

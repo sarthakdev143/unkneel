@@ -64,7 +64,7 @@ export function createLoadingScreen(ctx) {
     // B10: one size for every name; a long one breaks between its words on a narrow screen.
     mapName.style.setProperty('--sh-n', String(titleFit(title || 'Deploying')));
     // Training: the solo range (its offline match is a fabricated live TDM), never a match's rules or score.
-    const practice = !!ctx.params?.offline;
+    const practice = !!ctx.session?.offline;
     setText(rules, practice ? 'Practice range' : loadingRules(match));
     // Which side: only once the room has placed the player on one (team modes).
     const side = match && !practice && isTeamMode(match.mode) ? game?.getTeamOf?.(game?.getLocalId?.()) || TEAM.NONE : TEAM.NONE;
@@ -127,7 +127,7 @@ export function createLoadingScreen(ctx) {
       paintProgress(0);
       describe();
       // A new match: one more on this browser's count; the first ones get one short tip.
-      loadN = ctx.params?.offline ? Infinity : countMatch();
+      loadN = ctx.session?.offline ? Infinity : countMatch();
       paintTip(true);
     },
     hide() {

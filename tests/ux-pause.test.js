@@ -9,6 +9,7 @@
 // MATCH must both be on the first screen, so below 500 px of height the menu moves into a second
 // column, and a finger sees no "[Esc] Resume". Checked in a browser at 844 x 390, 667 x 375 and
 // 568 x 320; these pin the rules.
+import { createSessionKind, TRAINING } from '../client/src/core/sessionKind.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -134,6 +135,7 @@ async function withPause(run, params = {}) {
     const ctx = {
       events,
       params,
+      session: createSessionKind(params),
       game: {
         getMatch: () => ({ mapId: 'drydock', mode: 'tdm' }),
         getTeamScores: () => [34, 29],
@@ -146,7 +148,7 @@ async function withPause(run, params = {}) {
       closeAll: () => calls.push('closeAll'),
     };
     const view = createPausePanel(ctx, shell);
-    await run({ dom, view, calls });
+    await run({ dom, view, calls, ctx });
   } finally {
     Object.assign(globalThis, saved);
   }
@@ -235,6 +237,43 @@ test('Training (an offline page) pauses in its own words (firstrun-2): the pract
     all(ask, 'sh-confirm__go')[0].fire('click');
     assert.deepEqual(calls, ['closeAll', 'leave']);
   }, { offline: true });
+});
+
+test('one pause panel through a match, Training and a match again (training-inline: the panel is made once a page): its words follow the session at each show', domOpts, async () => {
+  await withPause(({ dom, view, ctx }) => {
+    const words = () => ({
+      kicker: dom.textOf(all(view.el, 'sh-pause__kicker')[0]),
+      sub: dom.textOf(all(view.el, 'sh-pause__sub')[0]),
+      leave: dom.textOf(all(view.el, 'sh-pause__item').at(-1)),
+      state: all(view.el, 'sh-pause__state').length,
+      where: dom.textOf(all(view.el, 'sh-pause__where')[0]),
+    });
+    const ask = () => {
+      all(view.el, 'sh-pause__item').at(-1).fire('click');
+      const q = dom.textOf(all(all(view.el, 'sh-confirm')[0], 'sh-confirm__ask')[0]);
+      view.onEscape();
+      return q;
+    };
+    view.show();
+    view.update();
+    const match = words();
+    assert.equal(match.kicker, 'Match in progress');
+    assert.equal(match.leave, 'Leave match');
+    assert.equal(match.state, 1, 'the score line and the clock');
+    assert.match(ask(), /XP/);
+    view.hide();
+    ctx.session.begin(TRAINING);
+    view.show();
+    view.update();
+    assert.deepEqual(words(), { kicker: 'Practice range', sub: 'Only your controls pause. Nothing here is scored.', leave: 'Leave training', state: 0, where: 'Drydock' });
+    assert.equal(ask(), 'Leave training?');
+    view.hide();
+    ctx.session.end();
+    view.show();
+    view.update();
+    assert.deepEqual(words(), match, 'a match again: the match\'s words, its score line and clock');
+    assert.match(ask(), /XP/);
+  });
 });
 
 // Resume after Esc (CONTRACT 7.7, 9.12; the owner: "resume match is difficult"): while core asks for the

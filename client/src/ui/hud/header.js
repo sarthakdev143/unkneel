@@ -117,7 +117,8 @@ export function createHeader(hud) {
   return {
     update(S) {
       const game = S.game;
-      const practice = hud.ctx.params?.offline === true;
+      // Training (an offline session, read each frame; reset() makes the next match's first frame fresh).
+      const practice = !!hud.ctx.session?.offline;
       const match = game.getMatch();
       if (!match) return;
       const fresh = match.mode !== mode || match.scoreLimit !== limit || S.team !== team;

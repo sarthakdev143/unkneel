@@ -99,7 +99,7 @@ export function createRoomPanel(ctx, shell) {
   }, true);
 
   function sync(force) {
-    const online = !ctx.params.offline && ctx.net?.getStatus?.() === 'open';
+    const online = !ctx.session?.offline && ctx.net?.getStatus?.() === 'open';
     const pending = performance.now() < pendingUntil;
     const whole = cleanRoomCode(code.value).length === ROOM_CODE_LENGTH;
     const key = `${online}|${pending}|${whole}`;
@@ -111,7 +111,7 @@ export function createRoomPanel(ctx, shell) {
     setClass(create, 'is-busy', online && pending);
     code.disabled = !online;
     joinBtn.disabled = !online || pending || !whole;
-    if (!online && !note.classList.contains('is-invalid')) note.textContent = ctx.params.offline ? 'Rooms need a server.' : 'Waiting for the server.';
+    if (!online && !note.classList.contains('is-invalid')) note.textContent = ctx.session?.offline ? 'Rooms need a server.' : 'Waiting for the server.';
     else if (online && note.textContent === 'Waiting for the server.') note.textContent = '';
   }
 

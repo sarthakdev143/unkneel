@@ -740,10 +740,28 @@ async function crazyApp(t, { extra = {}, invite = null, settings = null, beforeI
   const fakes = {
     net: { init() {}, connect() {}, getStatus: () => state.net, getPing: () => 0 },
     audio: { init() {}, setTransientMute: (muted) => mutes.push(muted) },
-    game: { init() {}, getRoom: () => state.room, getMatch: () => state.match, getPhase: () => state.phase, getRemotePlayers: () => [], getLocalView: () => ({ active: false }), getRoomRequestCount: () => state.requests },
+    game: {
+      init() {}, getRoom: () => state.room, getMatch: () => state.match, getPhase: () => state.phase, getRemotePlayers: () => [], getLocalView: () => ({ active: false }), getRoomRequestCount: () => state.requests,
+      // Training (9.3), as the real game makes it: its own room, then its LIVE match; the stop leaves that room.
+      startOffline() {
+        state.room = { code: 'LOCAL', hostId: 1, phase: 'match', maxPlayers: 12, players: [{ id: 1, name: 'P1', isBot: false }], settings: { isPublic: false } };
+        app.ctx.events.emit(EV.ROOM_JOINED, { room: state.room, you: 1 });
+        app.ctx.events.emit(EV.ROOM_STATE, { room: state.room, you: 1 });
+        state.match = { matchId: -1, mapId: 'testrange', mapHash: 7 };
+        app.ctx.events.emit(EV.MATCH_INCOMING, { match: state.match });
+      },
+      stopOffline() {
+        if (!state.room) return;
+        state.room = null;
+        state.match = null;
+        app.ctx.events.emit(EV.MATCH_CLOSED, {});
+        app.ctx.events.emit(EV.ROOM_LEFT, { reason: 'left' });
+      },
+    },
     shell: { init() {}, claimCallsign: () => 'Operator-0042' },
   };
-  const app = createApp({
+  let app = null;
+  app = createApp({
     env: {
       ...h.env,
       window: win,
@@ -834,6 +852,37 @@ test('CrazyGames app: instant multiplayer opens a private room; an invite accept
   c.emit(EV.ROOM_LEFT, { reason: 'disconnected' });
   await settle();
   assert.equal(c.cg.sent.at(-1), 'room:left');
+  assert.deepEqual(c.cg.dropped, []);
+});
+
+test('CrazyGames app: Training is gameplay (a start in it, a stop out of it), its room is never reported, and an invite in Training leaves it and joins from Home', async (t) => {
+  const c = await crazyApp(t);
+  await c.connect();
+  assert.deepEqual(c.emitted.map(([n]) => n), [EV.UI_QUICK_PLAY], 'the plain launch\'s Quick Play');
+  // That match played and left: Home, nothing under way.
+  c.state.requests = 1;
+  c.later(2000);
+  const told = [];
+  const roomJoined = c.app.ctx.portal.roomJoined;
+  c.app.ctx.portal.roomJoined = (code, joinable) => (told.push(code), roomJoined(code, joinable));
+  c.emit(EV.UI_TRAINING, {});
+  await settle();
+  assert.equal(c.app.getState(), 'live', 'in the range');
+  c.later(1500);
+  assert.ok(c.cg.sent.includes('gameplayStart'), 'Training is gameplay');
+  assert.deepEqual(c.cg.sent.filter((x) => x.startsWith('room:') && x !== 'room:left'), [], 'Training\'s room is never reported: no invite link to a room that does not exist');
+  assert.deepEqual(c.urls, [], 'and no address');
+  assert.deepEqual(told, [], 'neither the app nor the CrazyGames chunk names it to the portal (whatever its code)');
+  // A friend's invite while in the range.
+  c.later(1500);
+  c.cg.listeners.join[0]({ roomCode: 'fghjk' });
+  await settle();
+  assert.equal(c.app.getState(), 'menu', 'out of Training (in the page)');
+  assert.equal(c.app.ctx.session.offline, false);
+  assert.deepEqual(c.emitted.at(-1), [EV.UI_JOIN_ROOM, { name: c.emitted.at(-1)[1].name, code: 'FGHJK' }], 'and into the friend\'s room from Home, connected all along');
+  c.later(1500);
+  assert.equal(c.cg.sent.filter((x) => x === 'gameplayStart').length, c.cg.sent.filter((x) => x === 'gameplayStop').length, 'every start has its stop');
+  assert.equal(c.cg.sent.filter((x) => x.startsWith('gameplay')).at(-1), 'gameplayStop', 'out of Training is a stop');
   assert.deepEqual(c.cg.dropped, []);
 });
 

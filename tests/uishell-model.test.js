@@ -32,7 +32,6 @@ import {
   isLoopbackHost,
   refreshCap,
   refreshHintDue,
-  practiceUrl,
   ownTeamKey,
   openSlots,
   matchTerms,
@@ -136,11 +135,8 @@ test('team colours follow the relationship: the remap sends your team to friendl
   assert.match(rule('bravo'), /--bl-color-alpha: var\(--bl-color-hostile\)/);
 });
 
-test('practiceUrl: the practice range is this page, offline, on the test range with targets', () => {
-  assert.equal(practiceUrl('/'), '/?offline=1&map=testrange&dummies=5&moving=1&hostile=1&knife=1');
-  assert.equal(practiceUrl('/game/'), '/game/?offline=1&map=testrange&dummies=5&moving=1&hostile=1&knife=1', 'served under a path: stays there');
-  assert.equal(practiceUrl(''), '/?offline=1&map=testrange&dummies=5&moving=1&hostile=1&knife=1');
-});
+// practiceUrl is gone (training-inline): Training opens in the page (UI_TRAINING); its options are
+// core/sessionKind.js TRAINING, tests/core-session-kind.
 
 test('refreshCap: a steady 25 ms frame clock is a 40 Hz screen; anything a 60 Hz or faster screen can produce is not', () => {
   const steady = (ms, n = 120, jitter = 0.1) => Array.from({ length: n }, (_, i) => ms + (i % 2 ? jitter : -jitter));

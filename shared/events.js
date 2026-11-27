@@ -101,6 +101,7 @@ export const EV = Object.freeze({
   UI_PANEL_CHANGED: 'ui:panelchanged',
   UI_REQUEST_POINTER_LOCK: 'ui:pointerlock',
   UI_RETURN_TO_MENU: 'ui:returntomenu',
+  UI_TRAINING: 'ui:training',
   UI_SOUND: 'ui:sound',
   // accounts (CONTRACT 8.2, 8.6)
   PROFILE: 'account:profile',

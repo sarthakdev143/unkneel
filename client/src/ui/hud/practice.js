@@ -1,7 +1,8 @@
 // The practice range's tally, under the ping and FPS in the top right corner: shots fired, the
 // shots that hit (a shotgun's pellets or a second hit of the same round count once), accuracy and
-// headshots. Shown only in an offline session (?offline: the menu's Practice tab). It tallies
-// gunfire only: a knife hit is neither a shot nor the last shot landing.
+// headshots. Shown only in an offline session (Training: ctx.session, read as each match starts, when
+// the tally also starts at nothing, as on a fresh page). It tallies gunfire only: a knife hit is
+// neither a shot nor the last shot landing.
 // Then the knife's hits and kills on Training's knife targets (CONTRACT 9.3 "Knife targets").
 
 import { EV } from '../../../../shared/events.js';
@@ -24,7 +25,7 @@ export function createPractice(hud) {
   const setKnifeHits = intCell(stat(el, 'knife hits', 'hud-practice__khits'), 0);
   const setKnifeKills = intCell(stat(el, 'knife kills', 'hud-practice__kkills'), 0);
   const setHidden = flag(el, 'is-hidden', true);
-  setHidden(!hud.ctx.params?.offline);
+  setHidden(!hud.ctx.session?.offline);
   let knifeHits = 0;
   let knifeKills = 0;
   let shots = 0;
@@ -70,6 +71,10 @@ export function createPractice(hud) {
       setKnifeHits(knifeHits);
       setKnifeKills(knifeKills);
     },
-    reset() {},
+    reset() {
+      setHidden(!hud.ctx.session?.offline);
+      shots = hits = heads = knifeHits = knifeKills = knifeOwed = 0;
+      landed = true;
+    },
   };
 }

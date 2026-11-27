@@ -77,7 +77,7 @@ export function createGuidePrompt(hud) {
   /** In this match, for this player and device, the prompts run. */
   function wanted(S) {
     const ctx = hud.ctx;
-    if (!onboarding.inFirstMatch() || ctx.params?.autoplay || ctx.params?.offline) return false;
+    if (!onboarding.inFirstMatch() || ctx.params?.autoplay || ctx.session?.offline) return false;
     return S.device === 'kbm' || S.device === 'touch';
   }
 
@@ -89,7 +89,7 @@ export function createGuidePrompt(hud) {
   hud.on(EV.MATCH_INCOMING, (p) => {
     // Latched here, as the match starts: the profile says whether this is the first one, the server
     // whether it made it guided.
-    onboarding.noteMatchStart(hud.ctx.game?.getProfile?.() || null, { offline: !!hud.ctx.params?.offline, guided: !!p?.match?.guided });
+    onboarding.noteMatchStart(hud.ctx.game?.getProfile?.() || null, { offline: !!hud.ctx.session?.offline, guided: !!p?.match?.guided });
   });
   hud.on(EV.LOCAL_FIRE, () => observe('fire'));
   hud.on(EV.LOCAL_ADS, (p) => {

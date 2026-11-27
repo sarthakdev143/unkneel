@@ -8,6 +8,7 @@ import { initMaps, loadMap, isMapAvailable, selectableMaps } from '../../shared/
 import { createWorld } from '../../shared/sim/world.js';
 import { simProbe } from '../../shared/simProbe.js';
 import { parseParams } from './core/params.js';
+import { createSessionKind, TRAINING } from './core/sessionKind.js';
 import { createSettings } from './core/settings.js';
 import { createInput } from './core/input.js';
 import { createDebug } from './core/debug.js';
@@ -137,6 +138,9 @@ export function createApp(options = {}) {
   const doc = env.document;
 
   const params = parseParams(env.location.search);
+  // What kind of session the page runs now (7.2): a ?offline=1 deep link starts offline, Home's TRAINING
+  // makes it offline in the page. The one source of truth for it; the URL only seeds it.
+  const session = createSessionKind(params);
   let debug = null;
   const events = createEventBus({ onError: (err, name) => debug?.reportError(`event:${name}`, err) });
   debug = createDebug({ events, params, win: env.window });
@@ -152,7 +156,7 @@ export function createApp(options = {}) {
   let frameId = 0;
   let hiddenTimer = null;
   let matchStarted = false;
-  let autoplayStage = params.autoplay && !params.offline ? 'wait' : 'off';
+  let autoplayStage = params.autoplay && !session.offline ? 'wait' : 'off';
   let portalHasInput = false;
   let portalDead = false;
   let adRequested = false;
@@ -174,6 +178,7 @@ export function createApp(options = {}) {
     input: null,
     debug,
     params,
+    session,
     dom: {
       app: doc.getElementById('app'),
       canvas: doc.getElementById('gl'),
@@ -291,10 +296,10 @@ export function createApp(options = {}) {
   }
 
   function setAddress(url) {
-    // Dev URLs (?autoplay, ?offline) keep their query so a reload repeats the run. In CrazyGames'
-    // frame there is no address bar to show, and the frame's own query (its invite and instant-join
-    // parameters, read by the SDK) must stay as the platform set it.
-    if (params.autoplay || params.offline || portal.name === 'crazygames') return;
+    // Dev URLs (?autoplay, ?offline) keep their query so a reload repeats the run, and Training never
+    // shows its room. In CrazyGames' frame there is no address bar to show, and the frame's own query
+    // (its invite and instant-join parameters, read by the SDK) must stay as the platform set it.
+    if (params.autoplay || session.offline || portal.name === 'crazygames') return;
     guard('history', () => env.history.replaceState(null, '', url));
   }
 
@@ -361,7 +366,7 @@ export function createApp(options = {}) {
   // match on the default map: that world builds from the environment's init on (load-2). A returning
   // browser's map can be any: its socket opens right after net's init and the plain launch's Quick Play goes
   // out during the boot, so the map its matchStart names is the world built early (load-3).
-  const launching = portal.name === 'crazygames' && !params.autoplay && !params.offline;
+  const launching = portal.name === 'crazygames' && !params.autoplay && !session.offline;
   /** A returning browser (a guest token kept, 9.2) launching on CrazyGames: decided at net's init. */
   let early = false;
   /** The launch's Quick Play went out on the socket that is open. */
@@ -434,7 +439,7 @@ export function createApp(options = {}) {
 
   function startBackdrop() {
     // A match load follows at once (CrazyGames goes straight into Quick Play: its map is the first built).
-    if (params.autoplay || params.offline || portal.name === 'crazygames') return;
+    if (params.autoplay || session.offline || portal.name === 'crazygames') return;
     const id = params.map && maps.isMapAvailable(params.map) ? params.map : maps.selectableMaps()[0]?.id;
     if (!id) return;
     maps
@@ -510,7 +515,8 @@ export function createApp(options = {}) {
       // A room that is playing (Quick Play, a code joined in progress) is never shown as a lobby: its
       // `matchStart` follows at once and takes the client from here to loading.
       if (state === 'menu' && p?.room?.phase !== 'match') setState('lobby');
-      if (p && p.room) {
+      // Training's room is its own: never the portal's, never the address bar's.
+      if (p && p.room && !session.offline) {
         portal.roomJoined(p.room.code);
         portal.prepareInviteLink(p.room.code);
         setAddress(`/?room=${p.room.code}${portal.name ? `&portal=${portal.name}` : ''}`);
@@ -581,7 +587,8 @@ export function createApp(options = {}) {
         events.emit(EV.UI_CREATE_ROOM, { name: ctx.settings.get('callsign') || 'Operator', settings });
         return;
       }
-      if (p.status === 'closed' && !p.intentional && state !== 'menu' && state !== 'boot' && state !== 'disconnected') disconnect();
+      // In Training (an offline session) a lost socket changes nothing: net keeps retrying.
+      if (p.status === 'closed' && !p.intentional && !session.offline && state !== 'menu' && state !== 'boot' && state !== 'disconnected') disconnect();
     });
     events.on(EV.NET_ERROR, (p) => {
       if (p?.code === 'VERSION') portal.loadingStop();
@@ -598,15 +605,33 @@ export function createApp(options = {}) {
       setState('menu');
       guard('net.connect', () => ctx.net?.connect());
     });
-    // Practice (an offline session, ?offline): there is no room to leave, so leaving loads the
-    // page again without the practice query: the menu, connected.
+    // Training opens and closes in the page (7.1): no reload.
+    events.on(EV.UI_TRAINING, startTraining);
     events.on(EV.UI_LEAVE_ROOM, () => {
-      if (!params.offline) return;
-      guard('practice.leave', () => env.location.assign(`${env.location.pathname || '/'}${portal.name ? `?portal=${encodeURIComponent(portal.name)}` : ''}`));
+      if (session.offline) stopTraining();
     });
   }
 
+  /** Home's TRAINING: the session offline with Training's options, then the game's start (its match loads as any). */
+  function startTraining() {
+    if (state !== 'menu' || session.offline || !ctx.game?.startOffline || ctx.game.getRoom()) return;
+    session.begin(TRAINING);
+    ctx.game.startOffline();
+  }
+
+  /**
+   * LEAVE TRAINING: the session online first (everything the leave announces sees an online page), then
+   * the game's stop (its room left: MATCH_CLOSED takes the app to menu); a deep link's page connects now.
+   */
+  function stopTraining() {
+    session.end();
+    guard('game.stopOffline', () => ctx.game?.stopOffline?.());
+    if (ctx.net?.getStatus?.() === 'idle') guard('net.connect', () => ctx.net.connect());
+  }
+
   function disconnect() {
+    // Never the overlay over a running range: Training ends first.
+    if (session.offline) stopTraining();
     const wasInMatch = MATCH_STATES.has(state);
     setState('disconnected');
     if (wasInMatch) endMatch();
@@ -699,7 +724,7 @@ export function createApp(options = {}) {
    */
   function onBeforeUnload(e) {
     // Not in CrazyGames' frame: leaving the page there is the platform's navigation, never a slip.
-    if ((state !== 'preround' && state !== 'live') || params.autoplay || params.offline || portal.name === 'crazygames') return;
+    if ((state !== 'preround' && state !== 'live') || params.autoplay || session.offline || portal.name === 'crazygames') return;
     e.preventDefault();
     e.returnValue = '';
   }
@@ -792,7 +817,7 @@ export function createApp(options = {}) {
     env.window.addEventListener('beforeunload', onBeforeUnload);
     doc.addEventListener('visibilitychange', onVisibility);
     emitResize();
-    if (!params.offline) guard('net.connect', () => ctx.net?.connect());
+    if (!session.offline) guard('net.connect', () => ctx.net?.connect());
     if (portal.name) void portal.loadingStop();
     // The launch's frames are the game's to drain from here (Home's first frame).
     for (const off of launchOffs.splice(0)) off?.();

@@ -1,4 +1,4 @@
-// ?offline=1 (CONTRACT 9.3 "Dev modes"): the client as its own authority.
+// ?offline=1 (CONTRACT 9.3 "Offline sessions"): the client as its own authority.
 // Dummies take damage, die and respawn; grenades fly, bounce and explode;
 // the local player can hurt and kill itself and comes back. Everything is
 // announced through the same bus events as a real match.

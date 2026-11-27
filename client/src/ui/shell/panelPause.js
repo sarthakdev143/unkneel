@@ -32,11 +32,12 @@ function item(label, onClick, opts = {}) {
 
 /** Under PAUSED: only the player's controls pause; the match does not (an online match never stops). */
 export const PAUSE_LINE = 'Only your controls pause. The match goes on.';
-/** Training (an offline page, firstrun-2): the range in its own words; nothing there is scored or lost. */
+/** Training (an offline session, firstrun-2): the range in its own words; nothing there is scored or lost. */
 export const PRACTICE_PAUSE_LINE = 'Only your controls pause. Nothing here is scored.';
 
 export function createPausePanel(ctx, shell) {
-  const practice = !!ctx.params?.offline;
+  /** Training (ctx.session): read at each show, since the panel is made once a page and the page goes in and out of it. */
+  let practice = false;
   const where = h('div.sh-pause__where');
   const alpha = h('b.sh-pause__points.sh-num');
   const bravo = h('b.sh-pause__points.sh-num');
@@ -71,10 +72,11 @@ export function createPausePanel(ctx, shell) {
     if (resumeState !== 'pending') setResumeState('click');
   }
   // LEAVE MATCH asks once, in the line: "Leave the match? You lose this match's XP." LEAVE / STAY.
-  const leaveItem = item(practice ? 'Leave training' : 'Leave match', () => confirm.ask(), { cls: 'sh-pause__item--leave', sound: 'click' });
+  const leaveLabel = h('span', { text: 'Leave match' });
+  const leaveItem = item(leaveLabel, () => confirm.ask(), { cls: 'sh-pause__item--leave', sound: 'click' });
   const confirm = createLeaveConfirm({
     trigger: leaveItem,
-    question: practice ? 'Leave training?' : LEAVE_MATCH_ASK,
+    question: LEAVE_MATCH_ASK,
     cls: 'sh-pause__confirm',
     onLeave: () => {
       shell.closeAll();
@@ -99,16 +101,28 @@ export function createPausePanel(ctx, shell) {
     menu.textContent = '';
     menu.append(...before, ...(want ? [skipItem] : []), ...after);
   }
+  const kicker = h('div.sh-pause__kicker', { text: 'Match in progress' });
+  const sub = h('p.sh-pause__sub', { text: PAUSE_LINE });
+  const stateRow = h('div.sh-pause__state', null, [score, clock]);
+  const info = h('div.sh-pause__info', null, [where, stateRow]);
   const column = h('section.sh-pause.sh-block', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Paused', tabindex: -1 }, [
-    h('header.sh-pause__head', null, [
-      h('div.sh-pause__kicker', { text: practice ? 'Practice range' : 'Match in progress' }),
-      h('h2.sh-pause__title', { text: 'Paused' }),
-      h('p.sh-pause__sub', { text: practice ? PRACTICE_PAUSE_LINE : PAUSE_LINE }),
-    ]),
-    // Training: the map alone between the hairlines (no score line, no clock, not even their empty row).
-    h('div.sh-pause__info', null, practice ? [where] : [where, h('div.sh-pause__state', null, [score, clock])]),
+    h('header.sh-pause__head', null, [kicker, h('h2.sh-pause__title', { text: 'Paused' }), sub]),
+    info,
     menu,
   ]);
+  /** The match's words, or the range's. */
+  function setPractice(on) {
+    if (on === practice) return;
+    practice = on;
+    setText(kicker, on ? 'Practice range' : 'Match in progress');
+    setText(sub, on ? PRACTICE_PAUSE_LINE : PAUSE_LINE);
+    setText(leaveLabel, on ? 'Leave training' : 'Leave match');
+    confirm.setQuestion(on ? 'Leave training?' : LEAVE_MATCH_ASK);
+    // Training: the map alone between the hairlines (no score line, no clock, not even their empty row).
+    if (on) stateRow.remove();
+    else info.append(stateRow);
+  }
+  setPractice(!!ctx.session?.offline);
   // No "[Esc] Resume" foot: RESUME is the first line. (Esc on the pause resumes only off the mouse; with
   // keyboard and mouse it asks for no lock and RESUME says "Click to resume": CONTRACT 9.12.)
   const el = h('div.sh-modal.sh-modal--pause', null, [h('div.sh-pause__veil.sh-block', { 'aria-hidden': 'true' }), column]);
@@ -134,6 +148,7 @@ export function createPausePanel(ctx, shell) {
     el,
     focusTarget: () => resume,
     show() {
+      setPractice(!!ctx.session?.offline);
       confirm.close(false);
       // Shown again: RESUME ready (a menu that closed on the lock fades out still reading "Resuming…").
       setResuming(false);

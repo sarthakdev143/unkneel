@@ -1,0 +1,331 @@
+// Training in the page (CONTRACT 9.3 "Offline sessions", 7.1 UI_TRAINING / LEAVE TRAINING; training-inline):
+// one game instance on an online page goes into Training and out of it again and again, against a mini
+// server it stays connected to. The authority is made per session and dropped at its end; a start still
+// on its way never lands; the server's frames meanwhile are not Training's; the network session
+// (requests, the account) is left as it was.
+import { test, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { createGame } from '../client/src/game/index.js';
+import { createFakeCtx, createMiniServer, createLink } from '../client/src/game/dev/harness.js';
+import { TRAINING } from '../client/src/core/sessionKind.js';
+import { EV } from '../shared/events.js';
+import { C2S, S2C } from '../shared/protocol.js';
+import { TEAM, TICK_MS, BUTTON } from '../shared/constants.js';
+import { loadMap } from '../shared/maps/index.js';
+import { createWorld } from '../shared/sim/world.js';
+import { simStatus } from '../shared/simStatus.js';
+
+const sim = simStatus();
+const needSim = sim.all ? false : `shared/sim placeholder: ${sim.placeholders.join(', ')}`;
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+let mapDef = null;
+let world = null;
+before(async () => {
+  mapDef = await loadMap('testrange');
+  world = createWorld(mapDef);
+});
+
+/** An online page on Home: the real game module, connected to a mini server through a link. */
+function onlinePage(gameOpts) {
+  const server = createMiniServer({ world, mapDef });
+  server.addPlayer(1, { human: true, name: 'Tester', team: TEAM.ALPHA });
+  server.addPlayer(2, { team: TEAM.BRAVO, name: 'Rook' });
+  const link = createLink({ server, playerId: 1 });
+  let polled = 0;
+  const poll = link.net.poll;
+  link.net.poll = () => {
+    const m = poll();
+    if (m) polled++;
+    return m;
+  };
+  const h = createFakeCtx({ net: link.net, state: 'menu' });
+  const game = createGame(gameOpts);
+  h.ctx.game = game;
+  game.init(h.ctx);
+  let now = link.now();
+  const frame = (ms = TICK_MS) => {
+    now += ms;
+    link.advanceTo(now);
+    return h.frame(ms / 1000);
+  };
+  const run = (n, buttons = 0) => {
+    for (let i = 0; i < n; i++) {
+      h.input.buttons = buttons;
+      frame();
+    }
+  };
+  /** What the app does on Home's TRAINING (7.1): the session offline with TRAINING's options, then the game's start. */
+  const openTraining = () => {
+    h.ctx.session.begin(TRAINING);
+    game.startOffline();
+  };
+  /** What the app does on LEAVE TRAINING: the session online first, then the game's stop. */
+  const leaveTraining = () => {
+    h.ctx.session.end();
+    game.stopOffline();
+  };
+  /** Until the fabricated match is incoming (the chunk, loadMap, the knife targets' chunk). */
+  const untilLoading = async () => {
+    for (let i = 0; i < 40 && h.getState() !== 'loading'; i++) {
+      await tick();
+      frame();
+    }
+    assert.equal(h.getState(), 'loading', 'Training\'s match is incoming');
+  };
+  const sent = (t) => link.sent.filter((m) => m.t === t).length;
+  return { server, link, h, game, frame, run, openTraining, leaveTraining, untilLoading, sent, polled: () => polled };
+}
+
+test('Training in the page: start, stop, start again; each session its own authority, nothing of it left behind', { skip: needSim }, async () => {
+  const p = onlinePage();
+  const { h, game } = p;
+  p.openTraining();
+  await p.untilLoading();
+  const first = game.getMatch();
+  assert.equal(game.getRoom().code, 'LOCAL');
+  assert.ok(first.matchId < 0, `an offline matchId is never a server's (${first.matchId})`);
+  h.finishLoading(world, mapDef);
+  p.run(3);
+  assert.equal(h.getState(), 'live');
+  assert.equal(game.getRemotePlayers().length, 9, 'five range targets and four knife targets');
+  assert.ok(game.getRemotePlayers().every((d) => d.enemy), 'every target hostile');
+  // Hurt a target in this session: the next session's start afresh.
+  game.getRemotePlayers()[0].health = 12;
+  const marks = h.log.length;
+  p.leaveTraining();
+  assert.equal(h.getState(), 'menu');
+  const said = h.log.slice(marks).map((e) => e.name);
+  assert.deepEqual(said.filter((n) => [EV.MATCH_CLOSED, EV.ROOM_LEFT].includes(n)), [EV.MATCH_CLOSED, EV.ROOM_LEFT]);
+  assert.deepEqual(h.last(EV.ROOM_LEFT), { reason: 'left' });
+  assert.equal(game.getRoom(), null);
+  assert.equal(game.getMatch(), null);
+  p.run(2);
+  assert.deepEqual(game.getRemotePlayers(), [], 'no target is drawn on Home');
+  assert.equal(game.getLocalView().active, false);
+  assert.equal(p.sent(C2S.LEAVE_ROOM), 0, 'no leaveRoom for Training\'s room: the server never had it');
+  assert.equal(p.sent(C2S.INPUT), 0, 'Training sent no input');
+  // Again.
+  p.openTraining();
+  await p.untilLoading();
+  const second = game.getMatch();
+  assert.notEqual(second.matchId, first.matchId, 'a new matchId each session: a load the leave superseded stays stale');
+  h.finishLoading(world, mapDef);
+  p.run(3);
+  assert.equal(h.getState(), 'live');
+  const targets = game.getRemotePlayers();
+  assert.equal(targets.length, 9);
+  assert.ok(targets.every((d) => d.alive && d.health === 100), 'a new authority: every target whole');
+  assert.ok(game.getScores().every((r) => r.kills === 0 && r.deaths === 0));
+  assert.equal(game.getLocalView().active, true, 'spawned');
+  p.leaveTraining();
+  assert.equal(h.errors.length, 0, h.errors.map((e) => e.err?.stack || e.err).join('\n'));
+});
+
+test('Training left mid-load: before its chunk lands nothing is fabricated; during the loading screen it closes; the next start is whole', { skip: needSim }, async () => {
+  const p = onlinePage();
+  const { h, game } = p;
+  // Pressed and left at once (the chunk, loadMap and the knife targets' chunk still on their way).
+  p.openTraining();
+  p.leaveTraining();
+  for (let i = 0; i < 20; i++) {
+    await tick();
+    p.frame();
+  }
+  assert.equal(h.count(EV.ROOM_JOINED), 0, 'a start still on its way never fabricates its room');
+  assert.equal(h.count(EV.MATCH_INCOMING), 0);
+  assert.equal(game.getRoom(), null);
+  assert.equal(h.getState(), 'menu');
+  // Left from the loading screen (the world still building).
+  p.openTraining();
+  await p.untilLoading();
+  p.leaveTraining();
+  assert.equal(h.getState(), 'menu');
+  assert.equal(game.getRoom(), null);
+  assert.equal(h.count(EV.MATCH_CLOSED), 1);
+  // A press while one is opening starts one session, not two.
+  p.openTraining();
+  game.startOffline();
+  await p.untilLoading();
+  for (let i = 0; i < 10; i++) await tick();
+  assert.equal(h.count(EV.MATCH_INCOMING), 2, 'one match per start');
+  h.finishLoading(world, mapDef);
+  p.run(3);
+  assert.equal(h.getState(), 'live');
+  assert.equal(game.getRemotePlayers().length, 9);
+  assert.equal(h.count(EV.LOCAL_SPAWNED), 1);
+  // A start while one runs changes nothing (no second authority, no new match).
+  const match = game.getMatch();
+  game.startOffline();
+  for (let i = 0; i < 10; i++) {
+    await tick();
+    p.frame();
+  }
+  assert.equal(game.getMatch(), match);
+  assert.equal(h.count(EV.MATCH_INCOMING), 2);
+  assert.equal(h.errors.length, 0);
+});
+
+test('Training left while its authority starts (its map and the knife targets chunk on their way): that authority never fabricates its room', { skip: needSim }, async () => {
+  let made = 0;
+  let leave = null;
+  const p = onlinePage({
+    loadOffline: async () => {
+      const mod = await import('../client/src/game/offline.js');
+      return {
+        createOfflineAuthority(g) {
+          made++;
+          // Left the moment this authority's start has begun (before its first await is over).
+          queueMicrotask(() => leave());
+          return mod.createOfflineAuthority(g);
+        },
+      };
+    },
+  });
+  const { h, game } = p;
+  leave = p.leaveTraining;
+  p.openTraining();
+  for (let i = 0; i < 20; i++) {
+    await tick();
+    p.frame();
+  }
+  assert.equal(made, 1, 'its authority was made and started');
+  assert.equal(h.ctx.session.offline, false);
+  assert.equal(h.count(EV.ROOM_JOINED), 0, 'a disposed authority fabricates nothing');
+  assert.equal(h.count(EV.MATCH_INCOMING), 0);
+  assert.equal(game.getRoom(), null);
+  assert.equal(h.getState(), 'menu');
+  assert.equal(h.errors.length, 0);
+});
+
+test('Training then PLAY: the online match is the server\'s again (LOADED sent, input sent, no targets, no local resolution)', { skip: needSim }, async () => {
+  const p = onlinePage();
+  const { h, game, server, link } = p;
+  p.openTraining();
+  await p.untilLoading();
+  h.finishLoading(world, mapDef);
+  p.run(30, BUTTON.FIRE);
+  assert.ok(h.count(EV.LOCAL_FIRE) > 0);
+  p.leaveTraining();
+  // The server's room and match, as a Quick Play's answer brings them.
+  h.events.emit(EV.UI_QUICK_PLAY, { name: 'Tester' });
+  assert.equal(p.sent(C2S.QUICK_PLAY), 1, 'the request goes out: the session is online again');
+  link.push(server.roomState(1));
+  link.push(server.matchStart());
+  for (let i = 0; i < 20 && h.getState() !== 'loading'; i++) p.frame();
+  assert.equal(h.getState(), 'loading');
+  assert.equal(game.getRoom().code, 'TESTS');
+  h.finishLoading(world, mapDef);
+  p.frame();
+  assert.equal(p.sent(C2S.LOADED), 1, 'loaded is sent: no authority to spawn the player locally');
+  server.spawn(2);
+  server.spawn(1);
+  for (let i = 0; i < 200 && !game.getLocalView().active; i++) p.frame();
+  assert.equal(game.getLocalView().active, true, 'spawned by the server');
+  p.run(20);
+  assert.ok(p.sent(C2S.INPUT) > 0, 'input goes to the server');
+  assert.deepEqual(game.getRemotePlayers().map((v) => v.id), [2], 'only the server\'s players, no range target');
+  assert.ok(!game.getRemotePlayers().some((v) => /Target|Knife/.test(v.name || '')));
+  assert.equal(h.errors.length, 0);
+});
+
+test('Training while the server speaks: its room and match frames are not Training\'s; the account is still heard; the queue is drained', { skip: needSim }, async () => {
+  const p = onlinePage();
+  const { h, game, server, link } = p;
+  p.openTraining();
+  await p.untilLoading();
+  h.finishLoading(world, mapDef);
+  p.run(3);
+  const match = game.getMatch();
+  const incoming = h.count(EV.MATCH_INCOMING);
+  const joined = h.count(EV.ROOM_JOINED);
+  // A room and its match arriving now (the answer of an invite, a stray broadcast), a snapshot, a kick.
+  link.push(server.roomState(1));
+  link.push(server.matchStart());
+  link.push({ t: S2C.KICKED, reason: 'host' });
+  link.push({ t: S2C.CHAT, from: 0, name: '', text: 'hello', team: false });
+  link.push({ t: S2C.PROFILE, profile: { id: 'g1', name: '', level: 3, xp: 10, stats: { matches: 4 } } });
+  const polled = p.polled();
+  p.run(5);
+  assert.ok(p.polled() - polled >= 5, 'every frame is drained while in Training (nothing piles up)');
+  assert.equal(game.getRoom().code, 'LOCAL', 'still Training\'s room');
+  assert.equal(game.getMatch(), match, 'still Training\'s match');
+  assert.equal(h.count(EV.MATCH_INCOMING), incoming);
+  assert.equal(h.count(EV.ROOM_JOINED), joined);
+  assert.equal(h.count(EV.ROOM_LEFT), 0, 'a kick for a server room never leaves Training');
+  assert.equal(h.count(EV.CHAT), 0);
+  assert.equal(h.getState(), 'live');
+  assert.equal(game.getRemotePlayers().length, 9);
+  assert.equal(h.count(EV.PROFILE), 1, 'the account is heard as ever');
+  assert.equal(game.getProfile().level, 3);
+  assert.equal(h.errors.length, 0);
+});
+
+test('Training and room requests: one unanswered is cancelled as Training starts; its answer in Training is counted; PLAY afterwards lands in its room', { skip: needSim }, async () => {
+  const p = onlinePage();
+  const { h, game, server, link } = p;
+  h.events.emit(EV.UI_QUICK_PLAY, { name: 'Tester' });
+  assert.equal(p.sent(C2S.QUICK_PLAY), 1);
+  p.openTraining();
+  assert.equal(p.sent(C2S.LEAVE_ROOM), 1, 'the request still unanswered is cancelled (Home\'s CANCEL), before Training\'s room');
+  await p.untilLoading();
+  h.finishLoading(world, mapDef);
+  p.run(2);
+  // Its answer comes now: counted, its room ignored.
+  link.push(server.roomState(1));
+  p.run(3);
+  assert.equal(game.getRoom().code, 'LOCAL');
+  p.leaveTraining();
+  h.events.emit(EV.UI_QUICK_PLAY, { name: 'Tester' });
+  // The same room, joined anew: the server gives the player a new id there (8.6).
+  link.push({ ...server.roomState(1), you: 3 });
+  link.push(server.matchStart());
+  for (let i = 0; i < 20 && h.getState() !== 'loading'; i++) p.frame();
+  assert.equal(game.getRoom()?.code, 'TESTS', 'the new PLAY\'s room is joined, never taken for the cancelled one\'s');
+  assert.equal(h.getState(), 'loading');
+  assert.equal(h.errors.length, 0);
+});
+
+test('Training through a socket reconnect: it plays on; the requests the socket took with it are forgotten; PLAY afterwards lands', { skip: needSim }, async () => {
+  const p = onlinePage();
+  const { h, game, server, link } = p;
+  h.events.emit(EV.UI_QUICK_PLAY, { name: 'Tester' });
+  p.openTraining();
+  await p.untilLoading();
+  h.finishLoading(world, mapDef);
+  p.run(2);
+  h.events.emit(EV.NET_STATUS, { status: 'closed', attempt: 1, intentional: false });
+  p.run(3);
+  assert.equal(h.getState(), 'live', 'Training plays on');
+  assert.equal(game.getRoom().code, 'LOCAL', 'a lost socket never leaves Training\'s room');
+  assert.equal(h.count(EV.ROOM_LEFT), 0);
+  h.events.emit(EV.NET_STATUS, { status: 'open', attempt: 0, intentional: false });
+  p.run(3);
+  assert.equal(game.getRemotePlayers().length, 9);
+  p.leaveTraining();
+  // The cancelled request went with the old socket: the next PLAY's answer is its own.
+  h.events.emit(EV.UI_QUICK_PLAY, { name: 'Tester' });
+  link.push(server.roomState(1));
+  link.push(server.matchStart());
+  for (let i = 0; i < 20 && h.getState() !== 'loading'; i++) p.frame();
+  assert.equal(game.getRoom()?.code, 'TESTS');
+  assert.equal(h.getState(), 'loading');
+  assert.equal(h.errors.length, 0);
+});
+
+test('Training that cannot open (its chunk refused): the session ends again, a toast says so, and the next press tries afresh', { skip: needSim }, async () => {
+  let refuse = true;
+  const p = onlinePage({ loadOffline: () => (refuse ? Promise.reject(new Error('chunk refused')) : import('../client/src/game/offline.js')) });
+  const { h, game } = p;
+  p.openTraining();
+  for (let i = 0; i < 10; i++) await tick();
+  assert.equal(h.ctx.session.offline, false, 'back online (the app\'s LEAVE path: UI_LEAVE_ROOM)');
+  assert.ok(h.log.some((e) => e.name === EV.TOAST && /Training did not open/.test(e.payload.text)), 'said once, plainly');
+  assert.equal(h.getState(), 'menu');
+  assert.equal(game.getRoom(), null);
+  refuse = false;
+  p.openTraining();
+  await p.untilLoading();
+  assert.equal(game.getRoom().code, 'LOCAL', 'a refused chunk is asked for again on the next press');
+  assert.equal(h.errors.filter((e) => e.source === 'game.offline').length, 1, 'the refusal reported once');
+});

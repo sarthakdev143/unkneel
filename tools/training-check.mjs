@@ -1,0 +1,330 @@
+// Training in and out, in a real browser, on its own server in this process (never port 3000: the live
+// game). Each loop: Home -> TRAINING -> shoot a target -> Pause -> LEAVE TRAINING -> Home -> PLAY -> a match
+// -> Pause -> LEAVE MATCH -> Home, with screenshots. Times the open (the press -> the range live: a frame
+// drawn, the local player in the world, its targets standing) and the return (LEAVE -> Home interactive:
+// `menu`, connected, PLAY enabled), cold (the first loop, a new browser profile) and warm (the next ones).
+// After each loop, back on Home and settled: the JS heap after a forced GC (CDP), the renderer's
+// geometries, textures and programs, the scene's objects, the DOM's nodes and the bus's listeners.
+// Works on any build: an older one reloads the page into Training (`?offline=1...`) and back; the
+// quality is the saved setting (low by default), since that reload drops the page's query.
+//
+//   npx vite build && node tools/training-check.mjs [--port 3185] [--dist dist] [--loops 7] [--quality low]
+//       [--shots <dir>] [--json out.json] [--no-training | --no-match] [--headed]
+//
+// --no-training leaves Training out of the loop (Home -> PLAY -> match -> Home): the memory a page grows
+// by without it. --no-match leaves the match out (Home -> Training -> Home): every loop on the same
+// world, so any growth is Training's own. Exits 1 on any failed check. Waits while anyone plays on :3000.
+import { chromium } from 'playwright-core';
+import { execSync } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { startServer } from '../server/index.js';
+import { EV } from '../shared/events.js';
+import { BUTTON } from '../shared/constants.js';
+
+const argv = process.argv.slice(2);
+const arg = (name, fallback) => {
+  const at = argv.indexOf(`--${name}`);
+  return at >= 0 ? argv[at + 1] : fallback;
+};
+const flag = (name) => argv.includes(`--${name}`);
+const PORT = Number(arg('port', 3185));
+if (PORT === 3000 || PORT === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const DIST = resolve(ROOT, arg('dist', 'dist'));
+const LOOPS = Number(arg('loops', 7));
+const QUALITY = arg('quality', 'low');
+const SHOTS = arg('shots', '');
+const JSON_OUT = arg('json', '');
+const TRAINING = !flag('no-training');
+const MATCH = !flag('no-match');
+/** --snap <dir> --snap-at 4,12: heap snapshots after those loops (dev: what a loop keeps). */
+const SNAP = arg('snap', '');
+const SNAP_AT = String(arg('snap-at', '')).split(',').filter(Boolean).map(Number);
+const HEADED = flag('headed');
+const VIEW = { width: 1280, height: 720 };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+
+const results = [];
+const check = (name, ok, detail = '') => {
+  results.push(!!ok);
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
+};
+
+/** Anyone on the live game (:3000)? Then the laptop's CPU is theirs: wait. */
+function liveBusy() {
+  try {
+    const out = execSync('netstat -an -p TCP', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    return out.split('\n').some((l) => /:3000\s+\S+\s+ESTABLISHED/.test(l));
+  } catch {
+    return false;
+  }
+}
+for (let waited = 0; liveBusy(); waited++) {
+  if (waited % 6 === 0) console.log('someone is playing on :3000: waiting...');
+  await sleep(10000);
+}
+
+const server = await startServer({ port: PORT, distDir: DIST, quiet: true, accounts: null, host: '127.0.0.1' });
+const browser = await chromium.launch({
+  executablePath: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+  headless: !HEADED,
+  args: [
+    ...(HEADED ? [] : ['--headless=new']), '--use-angle=d3d11', '--enable-gpu', '--mute-audio', '--enable-precise-memory-info',
+    '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
+  ],
+});
+const context = await browser.newContext({ viewport: VIEW });
+const page = await context.newPage();
+const errors = [];
+page.on('pageerror', (e) => errors.push(e.message));
+const cdp = await context.newCDPSession(page);
+const summary = { dist: DIST, quality: QUALITY, training: TRAINING, loops: [] };
+
+// Every document: the saved quality (an older build's reload into Training drops the query), the 40 Hz
+// toast already seen, and the stopwatch: the first moment the range is live and the first moment Home is
+// interactive, polled every 10 ms (re-armed from here before each press).
+await page.addInitScript(
+  ([quality]) => {
+    try {
+      if (!localStorage.getItem('unkneel.settings.v1')) localStorage.setItem('unkneel.settings.v1', JSON.stringify({ quality, muted: true, _v: 6 }));
+      localStorage.setItem('bl.refreshHintShown', String(Date.now()));
+    } catch {
+      /* no storage */
+    }
+    const tc = (window.__tc = { live: 0, home: 0, flyover: 0 });
+    setInterval(() => {
+      const bl = window.__bl;
+      try {
+        const st = bl?.ctx?.app?.getState?.();
+        const g = bl?.ctx?.game;
+        if (!tc.live && bl?.ready && st === 'live' && g?.getLocalView?.()?.active && (g.getRemotePlayers?.().length || 0) >= 5) tc.live = Date.now();
+        const play = document.querySelector('[data-id="play"]');
+        if (!tc.home && st === 'menu' && play && !play.disabled && bl.ctx.net?.getStatus?.() === 'open') tc.home = Date.now();
+        if (!tc.flyover && st === 'menu' && document.querySelector('.sh-menu .sh-flyover.is-on')) tc.flyover = Date.now();
+      } catch {
+        /* a document on its way */
+      }
+    }, 10);
+  },
+  [QUALITY],
+);
+
+const shot = async (name) => SHOTS && page.screenshot({ path: resolve(SHOTS, `${name}.jpg`), type: 'jpeg', quality: 70 });
+/** page.evaluate that survives a document on its way (an older build reloads into and out of Training). */
+async function evalSafe(fn, a) {
+  for (let i = 0; ; i++) {
+    try {
+      return await page.evaluate(fn, a);
+    } catch (err) {
+      if (i > 200 || !/context|navigat|destroyed|Target/i.test(String(err?.message))) throw err;
+      await sleep(25);
+    }
+  }
+}
+async function until(fn, a, timeout = 120000, what = 'condition') {
+  const end = Date.now() + timeout;
+  for (;;) {
+    const v = await evalSafe(fn, a).catch(() => null);
+    if (v) return v;
+    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
+    await sleep(25);
+  }
+}
+const state = () => evalSafe(() => window.__bl?.ctx?.app?.getState?.() || '');
+const homeReady = () => until(() => window.__tc?.home || 0, null, 180000, 'Home interactive');
+
+/** Press a control in one turn and re-arm the stopwatch: returns the press's wall time. */
+const press = (selector, arm) =>
+  evalSafe(([s, k]) => {
+    if (k) window.__tc[k] = 0;
+    if (k === 'home') window.__tc.flyover = 0;
+    const t = Date.now();
+    document.querySelector(s).click();
+    return t;
+  }, [selector, arm]);
+
+async function openPause() {
+  await evalSafe(() => window.__bl.ctx.shell.openPanel('pause'));
+  await until(() => !!document.querySelector('.sh-pause__item--leave') && document.querySelector('.sh-pause__item--leave').offsetParent !== null, null, 10000, 'the pause');
+}
+/** LEAVE then the confirm's LEAVE; returns the wall time of the second press (the leave itself). */
+async function leaveFromPause() {
+  await evalSafe(() => document.querySelector('.sh-pause__item--leave').click());
+  await until(() => !!document.querySelector('[data-id="leave-yes"]') && !document.querySelector('[data-id="leave-yes"]').closest('[hidden]'), null, 5000, 'the confirm');
+  return press('[data-id="leave-yes"]', 'home');
+}
+
+/** Stand at ALPHA spawn 0 facing its way (the first knife target 1.6 m ahead, facing back) and fire. */
+async function shootTarget() {
+  await evalSafe((fire) => {
+    const bl = window.__bl;
+    const sp = bl.ctx.mapDef.spawns.alpha[0];
+    const s = bl.ctx.game.getLocalState();
+    bl.ctx.game.teleport(sp.x, s.y, sp.z, sp.yaw, Math.atan2(1.2 - 1.62, 1.6));
+    window.__fire = 0;
+    bl.ctx.input.setOverride(() => ({ buttons: window.__fire, dx: 0, dy: 0, slot: 0 }));
+    window.__hits = 0;
+    window.__hitOff = bl.ctx.events.on('combat:hitdealt', () => window.__hits++);
+    setTimeout(() => (window.__fire = fire), 700);
+  }, BUTTON.FIRE);
+  await sleep(2200);
+  const out = await evalSafe(() => {
+    window.__fire = 0;
+    window.__bl.ctx.input.setOverride(null);
+    window.__hitOff?.();
+    const num = (c) => Number(document.querySelector(c)?.textContent || 0);
+    return { hits: window.__hits, shots: num('.hud-practice__shots'), tallyHits: num('.hud-practice__hits'), tally: !document.querySelector('.hud-practice')?.classList.contains('is-hidden') };
+  });
+  return out;
+}
+
+async function snapshot(name) {
+  const parts = [];
+  const onChunk = (e) => parts.push(e.chunk);
+  cdp.on('HeapProfiler.addHeapSnapshotChunk', onChunk);
+  await cdp.send('HeapProfiler.takeHeapSnapshot', { reportProgress: false });
+  cdp.off('HeapProfiler.addHeapSnapshotChunk', onChunk);
+  writeFileSync(resolve(SNAP, `${name}.heapsnapshot`), parts.join(''));
+}
+
+/** Back on Home, settled: memory and what the page holds. */
+async function sample() {
+  await sleep(3000);
+  for (let i = 0; i < 3; i++) await cdp.send('HeapProfiler.collectGarbage').catch(() => {});
+  const heap = await cdp.send('Runtime.getHeapUsage').catch(() => ({ usedSize: 0 }));
+  const page_ = await evalSafe((names) => {
+    const ctx = window.__bl.ctx;
+    const info = ctx.engine?.renderer?.info;
+    let objects = 0;
+    ctx.engine?.scene?.traverse?.(() => objects++);
+    let listeners = 0;
+    for (const n of names) listeners += ctx.events.listenerCount(n);
+    return {
+      jsHeap: performance.memory?.usedJSHeapSize || 0,
+      geometries: info?.memory?.geometries || 0,
+      textures: info?.memory?.textures || 0,
+      programs: info?.programs?.length || 0,
+      objects,
+      dom: document.getElementsByTagName('*').length,
+      listeners,
+      world: ctx.app.getLoadedMapId?.() || null,
+      session: ctx.session ? ctx.session.kind : ctx.params.offline ? 'offline (params)' : 'online (params)',
+      url: location.pathname + location.search,
+      queued: (() => { try { return ctx.debug.exec('net.stats')?.queued ?? null; } catch { return null; } })(),
+    };
+  }, Object.values(EV));
+  return { heapMB: Math.round((heap.usedSize / 1048576) * 10) / 10, ...page_ };
+}
+
+try {
+  await page.goto(`http://127.0.0.1:${PORT}/`);
+  await homeReady();
+  await sleep(1500);
+  await shot('00-home');
+  const first = await sample();
+  summary.start = first;
+  console.log(`start: heap ${first.heapMB} MB, ${first.geometries} geometries, ${first.textures} textures, ${first.programs} programs, ${first.objects} objects, ${first.dom} DOM, ${first.listeners} listeners, world ${first.world}`);
+  for (let loop = 1; loop <= LOOPS; loop++) {
+    const L = { loop };
+    const tag = (s) => `${String(loop).padStart(2, '0')}-${s}`;
+    if (TRAINING) {
+      // ------------------------------------------------------------ Training ---
+      const t0 = await press('[data-id="training"]', 'live');
+      const t1 = await until(() => window.__tc?.live || 0, null, 120000, 'the range live');
+      L.openMs = t1 - t0;
+      await shot(tag('range'));
+      const url = await evalSafe(() => location.pathname + location.search);
+      L.url = url;
+      const shotRes = await shootTarget();
+      L.shoot = shotRes;
+      check(`loop ${loop}: Training opens (${L.openMs} ms) and a target takes the shots`, shotRes.hits > 0 && shotRes.tally && shotRes.tallyHits > 0, JSON.stringify(shotRes));
+      await shot(tag('range-shot'));
+      const practice = await evalSafe(() => ({
+        tags: window.__bl.ctx.game.getRemotePlayers().length,
+        header: document.querySelector('.hud-header, .hud-score')?.innerText?.replace(/\s+/g, ' ').slice(0, 80) || '',
+      }));
+      L.practice = practice;
+      await openPause();
+      const words = await evalSafe(() => ({
+        kicker: document.querySelector('.sh-pause__kicker')?.textContent,
+        sub: document.querySelector('.sh-pause__sub')?.textContent,
+        leave: document.querySelector('.sh-pause__item--leave')?.textContent,
+      }));
+      check(`loop ${loop}: the pause in the range's words`, words.kicker === 'Practice range' && /Nothing here is scored/.test(words.sub || '') && words.leave === 'Leave training', JSON.stringify(words));
+      await shot(tag('range-pause'));
+      const r0 = await leaveFromPause();
+      const r1 = await homeReady();
+      L.returnMs = r1 - r0;
+      const fly = await until(() => window.__tc?.flyover || 0, null, 15000, 'the flyover').catch(() => 0);
+      L.flyoverMs = fly ? fly - r0 : null;
+      const back = await evalSafe(() => ({ url: location.pathname + location.search, state: window.__bl.ctx.app.getState() }));
+      check(`loop ${loop}: LEAVE TRAINING is Home again (${L.returnMs} ms; flyover at ${L.flyoverMs} ms)`, back.state === 'menu', JSON.stringify(back));
+      await sleep(400);
+      await shot(tag('home-back'));
+    }
+    // --------------------------------------------------------------- match ---
+    if (!MATCH) {
+      L.sample = await sample();
+      if (SNAP && SNAP_AT.includes(loop)) await snapshot(`loop-${loop}`);
+      const s = L.sample;
+      console.log(`loop ${loop}: open ${L.openMs} ms, return ${L.returnMs} ms (flyover ${L.flyoverMs}) | heap ${s.heapMB} MB, ${s.geometries} geo, ${s.textures} tex, ${s.programs} prog, ${s.objects} obj, ${s.dom} DOM, ${s.listeners} listeners, world ${s.world}, ${s.session}, ${s.url}, net queue ${s.queued}`);
+      summary.loops.push(L);
+      continue;
+    }
+    const m0 = await press('[data-id="play"]', 'live');
+    await until(() => window.__bl?.ready && ['preround', 'live'].includes(window.__bl.ctx.app.getState()), null, 120000, 'the match');
+    L.playMs = Date.now() - m0;
+    await sleep(2500);
+    const inMatch = await evalSafe(() => ({ room: window.__bl.ctx.game.getRoom()?.code || '', session: window.__bl.ctx.session?.kind || 'n/a', tally: !document.querySelector('.hud-practice')?.classList.contains('is-hidden') }));
+    check(`loop ${loop}: PLAY is an online match (${inMatch.room}), no practice tally`, inMatch.room && inMatch.room !== 'LOCAL' && !inMatch.tally, JSON.stringify(inMatch));
+    await shot(tag('match'));
+    await openPause();
+    const mwords = await evalSafe(() => document.querySelector('.sh-pause__item--leave')?.textContent);
+    check(`loop ${loop}: the match's pause says LEAVE MATCH`, mwords === 'Leave match', mwords);
+    await leaveFromPause();
+    await homeReady();
+    L.sample = await sample();
+    const s = L.sample;
+    console.log(`loop ${loop}: open ${L.openMs ?? '-'} ms, return ${L.returnMs ?? '-'} ms (flyover ${L.flyoverMs ?? '-'}), PLAY ${L.playMs} ms | heap ${s.heapMB} MB, ${s.geometries} geo, ${s.textures} tex, ${s.programs} prog, ${s.objects} obj, ${s.dom} DOM, ${s.listeners} listeners, world ${s.world}, ${s.session}, ${s.url}`);
+    await shot(tag('home-end'));
+    summary.loops.push(L);
+  }
+  // The match map turns with the server's rotation (Drydock, Sandhaven, Railyard): the last loop is compared
+  // with the earliest one on the same world after the first (the first warms every cache up: 7 loops, 4 and 7;
+  // --no-match, 2 and the last), else with the first (4 loops: 1 and 4, both Drydock).
+  const n = summary.loops.length;
+  const lastLoop = summary.loops[n - 1];
+  const base = n > 1 && (summary.loops.slice(1, n - 1).find((l) => l.sample.world === lastLoop.sample.world) || (summary.loops[0].sample.world === lastLoop.sample.world ? summary.loops[0] : null));
+  if (base) {
+    const second = base.sample;
+    const last = lastLoop.sample;
+    // Nothing kept per loop: V8's compiled code still grows a little as functions get optimised (noise).
+    const grew = last.heapMB - second.heapMB;
+    check(`no growth from loop ${base.loop} to loop ${lastLoop.loop}: heap ${second.heapMB} -> ${last.heapMB} MB, geometries ${second.geometries} -> ${last.geometries}, textures ${second.textures} -> ${last.textures}, listeners ${second.listeners} -> ${last.listeners}, DOM ${second.dom} -> ${last.dom}`,
+      grew < 2 && last.geometries <= second.geometries + 2 && last.textures <= second.textures + 2 && last.listeners <= second.listeners && last.dom <= second.dom + 20);
+  }
+  if (TRAINING && summary.loops.length) {
+    const mean = (k) => {
+      const v = summary.loops.slice(1).map((l) => l[k]).filter((x) => Number.isFinite(x));
+      return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null;
+    };
+    summary.timing = { openCold: summary.loops[0].openMs, openWarm: mean('openMs'), returnCold: summary.loops[0].returnMs, returnWarm: mean('returnMs'), flyoverCold: summary.loops[0].flyoverMs, flyoverWarm: mean('flyoverMs') };
+    const t = summary.timing;
+    console.log(`timing: open cold ${t.openCold} ms, warm ${t.openWarm} ms; return cold ${t.returnCold} ms, warm ${t.returnWarm} ms; flyover after leave cold ${t.flyoverCold} ms, warm ${t.flyoverWarm} ms`);
+  }
+  check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+} catch (err) {
+  check('the run', false, err?.stack || String(err));
+  await shot('zz-failure').catch(() => {});
+} finally {
+  summary.errors = errors;
+  summary.passed = results.every(Boolean);
+  if (JSON_OUT) writeFileSync(JSON_OUT, JSON.stringify(summary, null, 2));
+  await browser.close().catch(() => {});
+  await server.close().catch(() => {});
+}
+console.log(results.every(Boolean) ? 'ALL PASS' : `${results.filter((r) => !r).length} FAILED`);
+process.exit(results.every(Boolean) ? 0 : 1);

@@ -2,6 +2,7 @@
 // Private room dialogs), the identity slots (one logo mark, one wordmark, one icon set, one motif
 // variable) and the pure helpers behind them. Home itself is pinned in uishell-home-lobby-v3, the
 // Debrief in uishell-postmatch-v3, boot in boot-splash and core-app.
+import { createSessionKind } from '../client/src/core/sessionKind.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
@@ -77,7 +78,7 @@ async function withPanel(factory, { profile = PROFILE, status = 'open', offline 
   const store = { callsign: 'Vik' };
   for (const ev of [EV.UI_CREATE_ROOM, EV.UI_JOIN_ROOM, EV.UI_SET_SETTING]) events.on(ev, (p) => sent.push([ev, p]));
   const net = { status };
-  const ctx = { events, settings: { get: (k) => store[k] }, params: { offline }, net: { getStatus: () => net.status }, game: { getProfile: () => profile } };
+  const ctx = { events, settings: { get: (k) => store[k] }, params: { offline }, session: createSessionKind({ offline }), net: { getStatus: () => net.status }, game: { getProfile: () => profile } };
   let closed = 0;
   const panel = factory(ctx, { closePanel: () => closed++, toast: (t, k) => toasts.push([t, k]), sound() {} });
   dom.doc.body.append(panel.el);

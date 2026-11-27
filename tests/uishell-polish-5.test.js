@@ -105,9 +105,20 @@ test('Training: a target\'s name tag is small, calm and muted, and never grows o
   assert.ok(sizeAt(practice, 1.6) < sizeAt(match, 1.6) * 0.5, 'at 1.6 m less than half the height a match tag would draw');
   match.dispose();
   practice.dispose();
+  // One set of tags through a match, Training and a match again (training-inline: the page goes in and
+  // out of Training): the style follows setPractice.
+  const one = createNameTags();
+  const matchSize = sizeAt(one, 1.6);
+  one.setPractice(true);
+  assert.ok(Math.abs(sizeAt(one, 1.6) / 1.6 - sizeAt(one, 3.5) / 3.5) < 1e-9, 'in Training: a practice tag');
+  one.setPractice(false);
+  assert.ok(Math.abs(sizeAt(one, 1.6) - matchSize) < 1e-9, 'a match again: the match tag');
+  one.dispose();
   // Training's characters make practice tags; everything else keeps the match look.
   const src = read('client/src/entities/index.js');
-  assert.match(src, /tags: createNameTags\(\{ practice: !!ctx\?\.params\?\.offline \}\)/);
+  // The session at init (a deep link), then at each match's start (Training in the page, CONTRACT 9.9).
+  assert.match(src, /tags: createNameTags\(\{ practice: !!ctx\?\.session\?\.offline \}\)/);
+  assert.match(src, /env\??\.tags\.setPractice\(!!ctx\?\.session\?\.offline\)/);
 });
 
 test('Debrief: beside the column the art stands below the Match report, and in a compact window below the buttons, so no head is under either (1280x720, 1920x1080, short, 907x510)', async () => {

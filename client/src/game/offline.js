@@ -1,15 +1,15 @@
-// ?offline=1: a match without a server (CONTRACT 9.3 "Dev modes"). The client
-// is its own authority: it fabricates the room and a LIVE match, spawns the
+// An offline session (CONTRACT 9.3 "Offline sessions": Training, and ?offline=1): a match without a
+// server. The client is its own authority: it fabricates the room and a LIVE match, spawns the
 // local player, resolves its shots, knife and grenades against the dummies and
 // against itself, and respawns whoever died. Everything it decides is phrased
 // as the authoritative events a server would send and goes through
 // serverEvents.js, so every other module sees exactly what it sees online.
 //
-// Training (Home's tile, practiceUrl) is also the knife lab (CONTRACT 9.3 "Knife style"): when the
-// match starts this authority imports knifeLab.js (a chunk of its own, never downloaded online),
-// which flips the knife's animation between New and Old on K (display only: the knife hits here
-// by the server's rules either way); with `&knife` its targets stand close in front of the spawn
-// (one walking slowly to and fro), put down here like any dummy.
+// Training (Home's TRAINING, in the page) has the knife targets (CONTRACT 9.3 "Knife targets"): when the
+// match starts this authority imports knifeLab.js (a chunk of its own, never downloaded online); with the
+// session's `knife` option its targets stand close in front of the spawn (one walking slowly to and fro),
+// put down here like any dummy. One authority per session (game/index.js startOffline): its options are
+// ctx.session.options as it starts, and a disposed one (LEAVE TRAINING) never fabricates its room.
 
 import {
   DT, PHASE, TEAM, PFLAG, ZONE, HIT_KIND, RAY, MEDAL, SCORE, MAX_PLAYERS, HEALTH_MAX, REGEN_DELAY, REGEN_RATE, RESPAWN_DELAY, RESPAWN_HOLD_MAX,
@@ -35,6 +35,8 @@ const _strafe = createMoveResult();
 /** The knife lab's walking target goes to and fro over this many seconds (knifeLab.js KNIFE_PIT walk). */
 const WALK_PERIOD = 7;
 const _placed = createMoveResult();
+/** Offline sessions this page has fabricated: each match's id is -n, never a server's nor the last one's. */
+let sessions = 0;
 
 /** @param {any} g shared game state */
 export function createOfflineAuthority(g) {
@@ -74,6 +76,8 @@ export function createOfflineAuthority(g) {
   /** Training's knife lab (knifeLab.js, imported when the match starts); null until then. Keys come from the page, none in a test. */
   let knifeLab = null;
   let disposed = false;
+  /** The session's options (map, dummies, moving, hostile, knife), taken as it starts. */
+  let opts = {};
 
   const now = () => g.now();
   const local = () => g.local.cur;
@@ -95,18 +99,21 @@ export function createOfflineAuthority(g) {
   }
 
   // ----------------------------------------------------------------- start ---
-  /** Fabricate the room and a LIVE match on `params.map` (first APP_STATE 'menu'). */
+  /** Fabricate the room and a LIVE match on the session's map (Home's TRAINING, a deep link's first menu). */
   async function start() {
     if (started) return;
     started = true;
-    const mapId = ctx.params.map || defaultMapId();
+    opts = ctx.session?.options || {};
+    const mapId = opts.map || defaultMapId();
     const mapDef = await loadMap(mapId);
     // Training's knife targets: their own chunk, fetched now.
     const lab = await import('./knifeLab.js');
-    if (!disposed) knifeLab = lab;
+    // Left meanwhile (LEAVE TRAINING): nothing is fabricated.
+    if (disposed) return;
+    knifeLab = lab;
     const own = mapDef.spawns.alpha[0] || mapDef.spawns.ffa[0];
     const spots = mapDef.spawns.ffa.filter((sp) => Math.hypot(sp.x - own.x, sp.z - own.z) > DUMMY_CLEARANCE);
-    const count = Math.min(ctx.params.dummies || 0, MAX_PLAYERS - 1, spots.length);
+    const count = Math.min(opts.dummies || 0, MAX_PLAYERS - 1, spots.length);
     const kit = loadout();
     const players = [{ id: LOCAL_ID, name: ctx.settings.get('callsign') || 'Operator', team: TEAM.ALPHA, isBot: false, isHost: true, loadout: kit, ping: 0, loaded: true }];
     dummies.length = 0;
@@ -116,7 +123,7 @@ export function createOfflineAuthority(g) {
       const sp = spots[i];
       const id = i + 2;
       // Alternating teams show both kinds of soldier; on the Practice range (&hostile) all are targets.
-      const team = ctx.params.hostile || i % 2 === 0 ? TEAM.BRAVO : TEAM.ALPHA;
+      const team = opts.hostile || i % 2 === 0 ? TEAM.BRAVO : TEAM.ALPHA;
       players.push({ id, name: `Target ${i + 1}`, team, isBot: true, isHost: false, loadout: kit, ping: 0, loaded: true });
       rows.set(id, { id, kills: 0, deaths: 0, assists: 0, score: 0, ping: 0, streak: 0 });
       dummies.push({
@@ -125,7 +132,7 @@ export function createOfflineAuthority(g) {
         home: sp, respawnAt: 0, prot: 0, hurtAt: -1e9,
       });
     }
-    if (ctx.params.knife && knifeLab) {
+    if (opts.knife && knifeLab) {
       // The knife lab's targets: close in front of the spawn, placed in the world on the first tick (placePit).
       for (const t of knifeLab.knifePit(own)) {
         if (players.length >= MAX_PLAYERS) break;
@@ -143,7 +150,7 @@ export function createOfflineAuthority(g) {
     const settings = defaultRoomSettings(mapId);
     const room = { code: 'LOCAL', hostId: LOCAL_ID, phase: 'match', settings, players, maxPlayers: MAX_PLAYERS };
     const match = {
-      matchId: 1, mapId, mapHash: mapDef.hash, mode: settings.mode, scoreLimit: settings.scoreLimit, timeLimitMs: settings.timeLimit * 60000,
+      matchId: -++sessions, mapId, mapHash: mapDef.hash, mode: settings.mode, scoreLimit: settings.scoreLimit, timeLimitMs: settings.timeLimit * 60000,
       phase: PHASE.LIVE, phaseEndsAt: 0, serverTime: Math.round(now()), tick: 0, teamScores: [0, 0], scores: [...rows.values()].map((r) => ({ ...r })), sweeps: [],
     };
     g.beginOffline(room, LOCAL_ID, match);
@@ -468,7 +475,7 @@ export function createOfflineAuthority(g) {
     }
     for (const d of dummies) {
       if (d.alive) {
-        if (d.pit ? d.walk > 0 : ctx.params.moving && d.enemy) strafe(d, time, world);
+        if (d.pit ? d.walk > 0 : opts.moving && d.enemy) strafe(d, time, world);
         if (d.prot > 0) {
           d.prot = Math.max(0, d.prot - DT);
           if (d.prot === 0) d.flags &= ~PFLAG.SPAWN_PROT;

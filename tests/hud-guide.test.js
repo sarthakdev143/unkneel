@@ -1,6 +1,7 @@
 // The guided first match on the client (CONTRACT 9.13 "Guide", 9.12): the pure prompt sequencer
 // (hud/guideSteps.js), the first-session state (ui/onboarding.js), and the HUD widget driven frame
 // by frame in the fake DOM (one prompt at a time, gone once done, nothing written in a steady state).
+import { createSessionKind } from '../client/src/core/sessionKind.js';
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { STEPS, ACTIONS, MAX_SHOW, DONE_BEAT, GAP, createGuide } from '../client/src/ui/hud/guideSteps.js';
@@ -324,7 +325,7 @@ function hudHarness({ profile = { degraded: false, stats: { matches: 0 } }, para
   };
   const errors = [];
   const ctx = {
-    events, game, mapDef, params,
+    events, game, mapDef, params, session: createSessionKind(params),
     debug: { frame: { now: 10000, dt: 0.016, time: 10 }, reportError: (s, e) => errors.push(`${s}: ${e && e.stack ? e.stack : e}`), registerCommand() {}, stats: () => ({ fps: 60 }) },
     dom: { hud: dom.document.createElement('div'), canvas: { clientWidth: 1280, clientHeight: 720 } },
     app: { getState: () => 'live' },

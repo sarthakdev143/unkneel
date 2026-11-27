@@ -9,7 +9,7 @@
 //   interp.js        snapshot buffer, adaptive delay, remote views
 //   grenades.js      grenades in flight, including the predicted own one
 //   cameraRig.js     the world camera (cameraFeel.js, cinematicPath.js)
-//   offline.js       ?offline=1, the client as its own authority (Training: a chunk of its own, imported only then)
+//   offline.js       an offline session (Training, ?offline=1): the client as its own authority (a chunk of its own, imported only then)
 //   account.js       profile / progress / challenge, sign-in and the account intents
 
 import { EV } from '../../../shared/events.js';
@@ -37,12 +37,18 @@ import { createAccount } from './account.js';
 const CROSSHAIR_RANGE = 150;
 const NO_SCORES = Object.freeze([0, 0]);
 
-export function createGame() {
+/**
+ * @param {{loadOffline?: () => Promise<any>}} [opts] loadOffline: the authority's chunk (tests refuse it)
+ */
+export function createGame({ loadOffline = () => import('./offline.js') } = {}) {
   /** Shared by the files of this module. */
   const g = {
     ctx: null,
     events: null,
-    offline: false,
+    /** An offline session now (ctx.session, CONTRACT 7.2): read at use time, the page goes in and out of Training. */
+    get offline() {
+      return !!ctx?.session?.offline;
+    },
     // room
     room: null,
     you: 0,
@@ -93,7 +99,11 @@ export function createGame() {
   let session = null;
   let serverEvents = null;
   let account = null;
-  let offlinePending = false;
+  /** The authority's chunk, once a page (dropped if it was refused: the next start asks again). */
+  let authorityChunk = null;
+  /** Offline sessions started: a start of an older one (its chunk, its map still on their way) never lands. */
+  let offlineRun = 0;
+  let offlineOn = false;
   let disposed = false;
   let wasLoading = false;
   let crosshairFrame = -1;
@@ -173,8 +183,8 @@ export function createGame() {
     wasLoading = loading;
     frame.serverTime = serverTime;
     frame.renderTime = serverTime > 0 ? serverTime - g.remotes.updateDelay(dt) : 0;
-    if (ctx.net && !g.offline) drain(ctx.net);
-    if (offlinePending && g.authority) startOffline();
+    // Drained in Training too (its socket stays up): the session drops the server's room frames then.
+    if (ctx.net) drain(ctx.net);
     if (g.spawnPending && g.match && ctx.world && !silent()) {
       g.spawnPending = false;
       g.authority.spawnLocal(false);
@@ -291,10 +301,41 @@ export function createGame() {
     reg('game.respawn', () => g.authority?.respawn());
   }
 
-  /** The offline match begins (once): the authority fabricates its room and match. */
+  /**
+   * An offline session's match begins (CONTRACT 9.3): a new authority from its chunk fabricates the room and
+   * the LIVE match of ctx.session.options. A no-op online or while one runs.
+   */
   function startOffline() {
-    offlinePending = false;
-    g.authority.start().catch((err) => ctx.debug.reportError('game.offline', err));
+    if (disposed || !g.offline || offlineOn) return;
+    offlineOn = true;
+    const run = ++offlineRun;
+    // A room request still unanswered is cancelled first (Home's CANCEL): Training is not its room.
+    session.cancelRequests();
+    (authorityChunk ||= loadOffline())
+      .then(({ createOfflineAuthority }) => {
+        if (disposed || run !== offlineRun) return undefined;
+        g.authority = createOfflineAuthority(g);
+        return g.authority.start();
+      })
+      .catch((err) => {
+        authorityChunk = null;
+        ctx.debug.reportError('game.offline', err);
+        if (run !== offlineRun) return;
+        // It did not open: the session ends again (the app's LEAVE TRAINING), and says so.
+        g.events.emit(EV.TOAST, { text: 'Training did not open. Try again.', kind: 'warn' });
+        g.events.emit(EV.UI_LEAVE_ROOM, {});
+      });
+  }
+
+  /** The offline session ends: its authority torn down and dropped, a start on its way never lands, its room left (8.6). */
+  function stopOffline() {
+    offlineRun++;
+    offlineOn = false;
+    const a = g.authority;
+    g.authority = null;
+    g.spawnPending = false;
+    a?.dispose();
+    if (g.room) session.leave('left');
   }
 
   return {
@@ -302,7 +343,6 @@ export function createGame() {
       ctx = context;
       g.ctx = ctx;
       g.events = ctx.events;
-      g.offline = !!ctx.params.offline;
       g.remotes = createInterpolation({ isEnemy, getPlayerInfo: getPlayer });
       g.grenades = createGrenades(g);
       g.rig = createCameraRig(g);
@@ -323,26 +363,16 @@ export function createGame() {
           .catch((err) => ctx.debug.reportError('game.portal', err));
       }
       if (g.offline) {
-        // Training's authority is a chunk of its own: no online player downloads it. Fetched now, it
-        // is in long before the menu; if the menu comes first the match begins when it lands.
-        import('./offline.js')
-          .then(({ createOfflineAuthority }) => {
-            if (disposed) return;
-            g.authority = createOfflineAuthority(g);
-            if (offlinePending) startOffline();
-          })
-          .catch((err) => ctx.debug.reportError('game.offline', err));
-        // The first time the app reaches the menu, the local match begins.
-        let started = false;
-        offs.push(
-          ctx.events.on(EV.APP_STATE, (p) => {
-            if (p.state === 'menu' && !started) {
-              started = true;
-              offlinePending = true;
-              if (g.authority) startOffline();
-            }
-          }),
-        );
+        // A ?offline=1 deep link: the authority's chunk (no online player downloads it) is fetched now,
+        // in long before the menu, and the first time the app reaches the menu its match begins.
+        authorityChunk = loadOffline();
+        authorityChunk.catch(() => {});
+        const off = ctx.events.on(EV.APP_STATE, (p) => {
+          if (p.state !== 'menu') return;
+          off();
+          startOffline();
+        });
+        offs.push(off);
       }
       if (ctx.params.cam) g.rig.setFree(ctx.params.cam);
       registerCommands();
@@ -352,11 +382,13 @@ export function createGame() {
       disposed = true;
       session?.dispose();
       account?.dispose();
-      // Training's knife lab stops listening for K and puts the knife back (offline.js).
       g.authority?.dispose?.();
       for (const off of offs) off();
       offs.length = 0;
     },
+
+    startOffline,
+    stopOffline,
 
     // room
     getRoom: () => g.room,

@@ -30,7 +30,7 @@ import { WEAPONS } from '../../../../shared/weapons.js';
 import { sanitizeLoadout } from '../../../../shared/loadouts.js';
 import { h, setText, setClass, focusEl } from './dom.js';
 import { uiIcon, avatarMark } from './phosphor.js';
-import { netStatusView, refreshHintDue, practiceUrl, levelTrack, homeStatus, dailyLeft, formatClock } from './model.js';
+import { netStatusView, refreshHintDue, levelTrack, homeStatus, dailyLeft, formatClock } from './model.js';
 import { playerCallsign, claimCallsign } from './callsign.js';
 import { armClick } from './menuNav.js';
 import { createLivingPlate, menuFlyover, coversFlyover, heldByWorld } from './livingPlate.js';
@@ -192,7 +192,8 @@ export function createMenuScreen(ctx, shell) {
   const badge = h('span.sh-count.sh-home__badge.is-hidden', { 'aria-hidden': 'true' });
   const challenges = tile('challenges', 'Challenges', 'challenges', [badge], () => shell.openPanel('challenges'));
   const room = tile('private', 'Private room', 'room', [], () => shell.openPanel('room'));
-  const training = tile('training', 'Training', 'training', [], () => location.assign(practiceUrl(location.pathname)));
+  // Training opens in the page (CONTRACT 7.1 UI_TRAINING): no reload, no debug address.
+  const training = tile('training', 'Training', 'training', [], () => emit(EV.UI_TRAINING, {}));
   const grid = [
     [loadout, challenges],
     [room, training],
@@ -289,7 +290,8 @@ export function createMenuScreen(ctx, shell) {
   // ------------------------------------------------------------ state ---
   function netView() {
     const net = ctx.net;
-    return netStatusView({ status: net ? net.getStatus() : 'idle', attempt, offline: !!ctx.params.offline, available: !!net || !!ctx.params.offline, ping: 0 });
+    const offline = !!ctx.session?.offline;
+    return netStatusView({ status: net ? net.getStatus() : 'idle', attempt, offline, available: !!net || offline, ping: 0 });
   }
 
   function syncEnabled(force) {
@@ -297,8 +299,9 @@ export function createMenuScreen(ctx, shell) {
     const view = netView();
     const pending = now < pendingUntil;
     const account = ctx.game?.getAccountStatus?.()?.status || '';
-    const line = homeStatus({ view, offline: !!ctx.params.offline, account, sinceShow: now - shownAt });
-    const key = `${line}|${view.online}|${pending}|${finding}`;
+    const offline = !!ctx.session?.offline;
+    const line = homeStatus({ view, offline, account, sinceShow: now - shownAt });
+    const key = `${line}|${view.online}|${pending}|${finding}|${offline}`;
     if (key === statusKey && !force) return;
     statusKey = key;
     setText(status, line);
@@ -308,6 +311,8 @@ export function createMenuScreen(ctx, shell) {
     quick.disabled = !ready || finding;
     tdmBtn.disabled = !ready || finding;
     room.disabled = finding;
+    // One range at a time: never while a match is found or while Training opens.
+    training.disabled = finding || offline;
     setClass(quick, 'is-waiting', !view.online && !finding);
     // The server answered: give the focus back to PLAY if it was only parked on a tile.
     if (ready && !finding && focusFallback) {

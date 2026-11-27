@@ -271,6 +271,20 @@ export function createSession(g) {
   // -------------------------------------------------------------- messages ---
   /** @param {any} msg a decoded server message @param {boolean} [newest] for snapshots: no newer one follows in this frame */
   function handleMessage(msg, newest = true) {
+    if (g.offline) {
+      // In Training (its socket stays up) the server's room and match frames are not this client's (9.3).
+      // The answer to a room request (cancelled as Training began) still counts as its answer, and its
+      // room is ignored as a left one's; any other error is said as ever.
+      const refusal = msg.t === S2C.ERROR && ROOM_REFUSALS.has(msg.code);
+      if ((refusal || msg.t === S2C.ROOM_STATE) && answeredRequests < sentRequests) {
+        answeredRequests++;
+        if (!refusal) {
+          leftCode = msg.room.code;
+          leftYou = msg.you;
+        }
+      }
+      if (msg.t !== S2C.ERROR || refusal) return undefined;
+    }
     switch (msg.t) {
       case S2C.ROOM_STATE:
         return onRoomState(msg);
@@ -389,9 +403,10 @@ export function createSession(g) {
       else send(C2S.LOADED);
     });
     on(EV.NET_STATUS, (p) => {
-      if (p.status !== 'closed' || g.offline) return;
-      // With a room or not (a request still on its way, the boot's launch Quick Play): the socket's requests go with it.
-      if (g.room) leave('disconnected');
+      if (p.status !== 'closed') return;
+      // With a room or not (a request still on its way, the boot's launch Quick Play): the socket's requests go
+      // with it. Training's room is its own: a lost socket never leaves it.
+      if (g.room && !g.offline) leave('disconnected');
       else forgetRequests();
     });
     on(EV.VISIBILITY, (p) => {
@@ -409,6 +424,12 @@ export function createSession(g) {
     handleMessage,
     leave,
     beginMatch,
+    /** Training begins (9.3): a room request still unanswered is cancelled, as Home's CANCEL does. */
+    cancelRequests() {
+      if (answeredRequests >= sentRequests) return;
+      ctx.net?.send(encode(C2S.LEAVE_ROOM));
+      dropUpTo = sentRequests;
+    },
     applySmokes,
     setScores,
     countdown,

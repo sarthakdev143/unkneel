@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp, SUBSYSTEMS, KNIFE_WAIT_MAX_MS, MATCH_WARM_MAX_MS } from '../client/src/app.js';
+import { TRAINING } from '../client/src/core/sessionKind.js';
 import { EV } from '../shared/events.js';
 import { PHASE } from '../shared/constants.js';
 
@@ -60,15 +61,40 @@ async function harness({ search = '', broken = null, phase = PHASE.PREROUND } = 
     onMatchEnd: () => calls.push(`${key}.end`),
     update: () => calls.push(`${key}.update`),
   });
+  let app = null;
+  let sessions = 0;
   const fakes = {
-    net: { ...record('net'), connects: 0, connect() { fakes.net.connects++; }, getPing: () => 0 },
+    net: { ...record('net'), connects: 0, status: 'idle', connect() { fakes.net.connects++; fakes.net.status = 'open'; }, getStatus: () => fakes.net.status, getPing: () => 0 },
     engine: { ...record('engine'), render: () => calls.push('engine.render'), setLighting() {}, setStaticLights() {}, getStats: () => ({ drawCalls: 0, triangles: 0, textures: 0, geometries: 0 }) },
     environment: { ...record('environment'), current: null, buildMap: async (mapDef) => (fakes.environment.current = { mapDef, dispose() {} }) },
-    game: { ...record('game'), getRoom: () => state.room, getMatch: () => state.match, getPhase: () => state.phase, getRemotePlayers: () => [], getLocalView: () => ({ active: false }) },
+    game: {
+      ...record('game'), getRoom: () => state.room, getMatch: () => state.match, getPhase: () => state.phase, getRemotePlayers: () => [], getLocalView: () => ({ active: false }),
+      // As the real one (9.3): a moment later its room, then its LIVE match; the stop leaves that room (8.6).
+      startOffline() {
+        calls.push(`game.startOffline:${app.ctx.session.kind}`);
+        setTimeout(() => {
+          if (!app.ctx.session.offline || state.room) return;
+          state.room = { code: 'LOCAL', phase: 'match', players: [] };
+          app.ctx.events.emit(EV.ROOM_JOINED, { room: state.room, you: 1 });
+          state.phase = PHASE.LIVE;
+          state.match = { matchId: -++sessions, mapId: 'testrange', mapHash: MAP.hash };
+          app.ctx.events.emit(EV.MATCH_INCOMING, { match: state.match });
+        }, 0);
+      },
+      stopOffline() {
+        calls.push(`game.stopOffline:${app.ctx.session.kind}`);
+        if (!state.room) return;
+        const was = app.isInMatch();
+        state.room = null;
+        state.match = null;
+        if (was) app.ctx.events.emit(EV.MATCH_CLOSED, {});
+        app.ctx.events.emit(EV.ROOM_LEFT, { reason: 'left' });
+      },
+    },
     hud: record('hud'),
   };
   const subsystems = Object.keys(fakes).map((key) => ({ key, factory: 'make', load: async () => ({ make: () => fakes[key] }) }));
-  const app = createApp({
+  app = createApp({
     env,
     subsystems,
     createWorld: (mapDef) => ({ of: mapDef.id }),
@@ -268,15 +294,122 @@ test('leaving mid-match goes to the menu; without a started match onMatchEnd is 
   assert.equal(h.calls.length, 0, 'MATCH_CLOSED is ignored outside a match');
 });
 
-test('practice (an offline session): leaving goes back to the menu page, retaining only the portal query', async () => {
-  const h = await harness({ search: '?offline=1&portal=poki&map=testrange&dummies=5&moving=1' });
-  h.emit(EV.UI_LEAVE_ROOM, {});
-  assert.deepEqual(h.env.assigned, ['/game/?portal=poki'], 'practice flags are removed but portal mode is retained');
-  // Online, leaving is the session's business: no page load.
-  const online = await harness();
-  online.emit(EV.UI_LEAVE_ROOM, {});
-  assert.deepEqual(online.env.assigned, []);
+test('Training opens in the page (7.1 UI_TRAINING): the session offline with TRAINING, the game\'s start, a match like any other; no page load, no address', async () => {
+  const h = await harness({ phase: PHASE.LIVE });
+  assert.equal(h.ctx.session.kind, 'online');
+  // The portal is never told of Training's room (it is the client's own; 9.14).
+  const told = [];
+  h.ctx.portal.roomJoined = (code) => told.push(`joined:${code}`);
+  h.ctx.portal.prepareInviteLink = (code) => told.push(`invite:${code}`);
+  h.emit(EV.UI_TRAINING, {});
+  assert.equal(h.ctx.session.offline, true);
+  assert.deepEqual(h.ctx.session.options, TRAINING);
+  assert.deepEqual(h.calls.filter((c) => c.startsWith('game.startOffline')), ['game.startOffline:offline'], 'the session is offline before the game starts');
+  h.emit(EV.UI_TRAINING, {});
+  assert.equal(h.calls.filter((c) => c.startsWith('game.startOffline')).length, 1, 'a second press while it opens starts nothing');
+  await settle();
+  assert.equal(h.app.getState(), 'live');
+  assert.deepEqual(h.states, ['boot>menu', 'menu>loading', 'loading>live']);
+  assert.equal(h.calls.filter((c) => c === 'hud.start:-1:testrange').length, 1, 'its world loads as a match\'s');
+  assert.deepEqual(h.env.urls, [], 'the address bar never shows Training\'s room');
+  assert.deepEqual(h.env.assigned, [], 'no page load');
+  assert.deepEqual(told, [], 'nor the portal');
+  h.emit(EV.UI_TRAINING, {});
+  assert.equal(h.calls.filter((c) => c.startsWith('game.startOffline')).length, 1, 'not from a match');
 });
+
+test('Training opens only from Home with no room, and only once a game exists', async () => {
+  const h = await harness();
+  h.state.room = { code: 'ABCDE', phase: 'lobby' };
+  h.emit(EV.UI_TRAINING, {});
+  assert.equal(h.ctx.session.offline, false, 'a room (a Quick Play\'s answer on Home) keeps the page online');
+  h.state.room = null;
+  h.emit(EV.ROOM_JOINED, { room: { code: 'ABCDE', phase: 'lobby' } });
+  assert.equal(h.app.getState(), 'lobby');
+  h.emit(EV.UI_TRAINING, {});
+  assert.equal(h.ctx.session.offline, false, 'not from the lobby');
+  assert.equal(h.calls.filter((c) => c.startsWith('game.startOffline')).length, 0);
+});
+
+test('LEAVE TRAINING closes it in the page: the session online first, then the game\'s stop; Home, connected; and again', async () => {
+  const h = await harness({ phase: PHASE.LIVE });
+  h.emit(EV.UI_TRAINING, {});
+  await settle();
+  assert.equal(h.app.getState(), 'live');
+  const seen = [];
+  h.ctx.events.on(EV.MATCH_CLOSED, () => seen.push(`closed:${h.ctx.session.kind}`));
+  h.ctx.events.on(EV.APP_STATE, (p) => seen.push(`${p.state}:${h.ctx.session.kind}`));
+  h.calls.length = 0;
+  h.emit(EV.UI_LEAVE_ROOM, {});
+  assert.equal(h.app.getState(), 'menu');
+  assert.deepEqual(seen.sort(), ['closed:online', 'menu:online'], 'everything the leave announces sees an online page');
+  assert.deepEqual(h.calls.filter((c) => c.startsWith('game.stopOffline')), ['game.stopOffline:online']);
+  assert.equal(h.calls.filter((c) => c.endsWith('.end')).length, 5, 'onMatchEnd on every subsystem');
+  assert.deepEqual(h.env.assigned, [], 'no page load');
+  assert.equal(h.fakes.net.connects, 1, 'the page\'s own socket, untouched');
+  // In again, out again.
+  h.emit(EV.UI_TRAINING, {});
+  await settle();
+  assert.equal(h.app.getState(), 'live');
+  assert.equal(h.ctx.game.getMatch().matchId, -2);
+  h.emit(EV.UI_LEAVE_ROOM, {});
+  assert.equal(h.app.getState(), 'menu');
+  assert.equal(h.ctx.session.offline, false);
+  // Online, leaving is the session's business: no page load, no stop.
+  h.calls.length = 0;
+  h.emit(EV.UI_LEAVE_ROOM, {});
+  assert.deepEqual(h.calls.filter((c) => c.startsWith('game.stopOffline')), []);
+});
+
+test('Training left while it opens (Home still up): the session online again, the game\'s start dropped', async () => {
+  const h = await harness({ phase: PHASE.LIVE });
+  h.emit(EV.UI_TRAINING, {});
+  h.emit(EV.UI_LEAVE_ROOM, {});
+  await settle();
+  assert.equal(h.ctx.session.offline, false);
+  assert.equal(h.app.getState(), 'menu', 'the fake\'s late room is refused once the session is online');
+  assert.deepEqual(h.calls.filter((c) => c.startsWith('game.')), ['game.init', 'game.startOffline:offline', 'game.stopOffline:online']);
+});
+
+test('a ?offline=1 deep link: no socket at boot; LEAVE TRAINING goes to Home in the page, connects, and the address loses the dev query (the portal kept)', async () => {
+  const h = await harness({ search: '?offline=1&portal=poki&map=testrange&dummies=5&moving=1', phase: PHASE.LIVE });
+  assert.equal(h.fakes.net.connects, 0, 'practice never connects at boot');
+  assert.equal(h.ctx.session.offline, true);
+  assert.deepEqual(h.ctx.session.options, { map: 'testrange', dummies: 5, moving: true, hostile: false, knife: false }, 'the URL\'s options');
+  // The game starts its own on the first menu (9.3); here, by hand.
+  h.ctx.game.startOffline();
+  await settle();
+  assert.equal(h.app.getState(), 'live');
+  h.emit(EV.UI_LEAVE_ROOM, {});
+  assert.equal(h.app.getState(), 'menu');
+  assert.deepEqual(h.env.assigned, [], 'no page load');
+  assert.equal(h.fakes.net.connects, 1, 'the socket opens now');
+  assert.equal(h.env.urls.at(-1), '/?portal=poki', 'Home\'s own address, the portal kept');
+  assert.equal(h.ctx.session.offline, false);
+});
+
+test('Training through a lost connection plays on; a version error ends it first (the overlay over Home, never over a running range)', async () => {
+  const h = await harness({ phase: PHASE.LIVE });
+  h.emit(EV.UI_TRAINING, {});
+  await settle();
+  h.emit(EV.NET_STATUS, { status: 'closed', attempt: 1, intentional: false });
+  assert.equal(h.app.getState(), 'live', 'a socket drop changes nothing in Training');
+  h.emit(EV.NET_STATUS, { status: 'open', attempt: 0, intentional: false });
+  assert.equal(h.app.getState(), 'live');
+  h.emit(EV.NET_ERROR, { code: 'VERSION', message: 'Reload' });
+  assert.equal(h.app.getState(), 'disconnected');
+  assert.equal(h.ctx.session.offline, false, 'Training ended first');
+  assert.equal(h.calls.filter((c) => c.startsWith('game.stopOffline')).length, 1);
+  assert.equal(h.state.room, null);
+  // Online, a lost connection in a match still disconnects.
+  const online = await harness({ phase: PHASE.LIVE });
+  online.state.room = { code: 'ABCDE', phase: 'match' };
+  await online.incoming(1);
+  assert.equal(online.app.getState(), 'live');
+  online.emit(EV.NET_STATUS, { status: 'closed', attempt: 1, intentional: false });
+  assert.equal(online.app.getState(), 'disconnected');
+});
+
 
 test('app.profile: off by default; on, it times every frame step and reports the average per frame', async () => {
   const h = await harness();

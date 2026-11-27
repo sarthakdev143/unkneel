@@ -21,6 +21,7 @@ import {
 } from '../../../../shared/playerState.js';
 import { createCmdQueue, pushCmds, planTick, shiftCmd, flushCmdQueue, TICK_IDLE } from '../../../../shared/cmdQueue.js';
 import { DEFAULT_LOADOUT } from '../../../../shared/loadouts.js';
+import { createSessionKind } from '../../core/sessionKind.js';
 import { weaponIndex, equipmentIndex, causeIndex, heldWeaponWireIndex } from '../../../../shared/weapons.js';
 import { createProjectile, launchProjectile, createProjectileOut, stepProjectile } from '../../../../shared/sim/projectiles.js';
 
@@ -76,12 +77,15 @@ export function createFakeCtx(opts = {}) {
       registerCommand(name, fn) { commands.set(name, fn); },
     },
     params: { room: null, autoplay: false, map: null, mode: null, bots: null, botplay: false, cam: null, quality: null, mute: false, nohud: false, time: null, offline: false, dummies: 0, moving: false, knife: false, debug: false, ...opts.params },
+    session: null,
     dom: {},
     net: opts.net || null,
     engine: { camera: createFakeCamera() },
     world: null,
     mapDef: null,
   };
+  // What the app makes of the URL (CONTRACT 7.2): a ?offline=1 deep link starts offline with its options.
+  ctx.session = createSessionKind(ctx.params);
   const setState = (next) => {
     if (next === state) return;
     const prev = state;
@@ -100,7 +104,13 @@ export function createFakeCtx(opts = {}) {
   events.on(EV.MATCH_END, () => { if (state === 'preround' || state === 'live') setState('postmatch'); });
   events.on(EV.PHASE_CHANGED, (p) => { if (state === 'preround' && p.phase === PHASE.LIVE) setState('live'); });
   events.on(EV.MATCH_CLOSED, () => { if (MATCH_STATES.has(state)) setState(ctx.game?.getRoom() ? 'lobby' : 'menu'); });
-  events.on(EV.NET_STATUS, (p) => { if (p.status === 'closed' && !p.intentional && state !== 'menu') setState('disconnected'); });
+  events.on(EV.NET_STATUS, (p) => { if (p.status === 'closed' && !p.intentional && state !== 'menu' && !ctx.session.offline) setState('disconnected'); });
+  // LEAVE TRAINING (7.1): the session online first, then the game's stop.
+  events.on(EV.UI_LEAVE_ROOM, () => {
+    if (!ctx.session.offline) return;
+    ctx.session.end();
+    ctx.game?.stopOffline?.();
+  });
   for (const name of Object.values(EV)) events.on(name, (payload) => log.push({ name, payload: structuredCloneSafe(payload) }));
 
   return {

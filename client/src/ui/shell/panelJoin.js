@@ -56,7 +56,7 @@ export function createJoinPanel(ctx, shell) {
     return sync();
   }
   function sync() {
-    const online = ctx.params.offline ? false : ctx.net?.getStatus?.() === 'open';
+    const online = ctx.session?.offline ? false : ctx.net?.getStatus?.() === 'open';
     const pending = performance.now() < pendingUntil;
     const key = `${online}|${pending}|${invalid}|${refusal}`;
     if (key === stateKey) return;

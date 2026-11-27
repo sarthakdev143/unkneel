@@ -250,10 +250,12 @@ test('account: UI_EQUIP / UI_SAVE_LOADOUT / UI_SET_READY / UI_PLAY_AGAIN send eq
     { t: C2S.PLAY_AGAIN, name: 'Operator-0412', loadout: LOADOUT },
   ]);
   assert.equal(a.settings.get('callsign'), 'Operator-0412', 'the callsign is saved as UI_QUICK_PLAY does');
+  // Training in a connected page: the account's own messages still go (an equip, a saved slot); never a
+  // room's (PLAY AGAIN).
   const off = setup({ offline: true });
   off.events.emit(EV.UI_EQUIP, { kind: 'camo', id: 'sand' });
   off.events.emit(EV.UI_PLAY_AGAIN, { name: 'Vik' });
-  assert.deepEqual(off.sent, [], 'nothing is sent offline');
+  assert.deepEqual(off.sent, [{ t: C2S.EQUIP, kind: 'camo', id: 'sand' }], 'the account is not Training\'s: its equip goes; no PLAY AGAIN');
 });
 
 test('account: a guest token minted while storage is blocked is what UI_SIGN_IN posts', async () => {

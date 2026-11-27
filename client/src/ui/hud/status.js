@@ -248,7 +248,7 @@ export function createStatus(hud) {
     if (!game || game.getPhase() !== PHASE.LIVE) return;
     const match = game.getMatch();
     liveShownFor = match ? match.matchId : 0;
-    if (hud.ctx.params?.offline) {
+    if (hud.ctx.session?.offline) {
       announce('join', 'Practice range', 'Your tally is under the map', '');
       return;
     }
