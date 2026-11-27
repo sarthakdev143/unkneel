@@ -301,47 +301,32 @@ export function createDecalAtlas(opts) {
      * @returns {Promise<THREE.Texture|null>|THREE.Texture|null} null without a DOM or when cancelled
      */
     render(slicer, isCancelled = () => false) {
+      if (slicer) {
+        // Off the main thread where the browser can (start: decalWorker.js, the same painting), while
+        // the build yields; anything else is painted on the page, a cell a slice.
+        const started = this.start(isCancelled);
+        if (!started) return null;
+        return started.settle(slicer).then((ok) => {
+          if (ok) return started.texture;
+          started.texture.dispose();
+          return null;
+        });
+      }
       const packed = pack();
       if (!packed) return null;
+      // In one go (a single prop's markings).
       const { list, scratchW, scratchH } = packed;
-      if (!slicer) {
-        const canvas = document.createElement('canvas');
-        canvas.width = scratchW;
-        canvas.height = scratchH;
-        const g = canvas.getContext('2d', { willReadFrequently: true });
-        if (!g) return null;
-        const data = new Uint8Array(size * size * 4);
-        for (const c of list) {
-          paintCell(g, c, painterOf(c.desc));
-          harvest(g, c, data, size);
-        }
-        return makeTexture(data);
+      const canvas = document.createElement('canvas');
+      canvas.width = scratchW;
+      canvas.height = scratchH;
+      const g = canvas.getContext('2d', { willReadFrequently: true });
+      if (!g) return null;
+      const data = new Uint8Array(size * size * 4);
+      for (const c of list) {
+        paintCell(g, c, painterOf(c.desc));
+        harvest(g, c, data, size);
       }
-      return (async () => {
-        const stage = slicer.stage;
-        // Off the main thread where the browser can (decalWorker.js: the same painting), while the
-        // build yields here; anything else is painted below, a cell a slice.
-        if (opts.worker !== false && canPaintOff()) {
-          slicer.stage = `${stage}: worker`;
-          slicer.suspend();
-          const worker = painter || spawnPainter(opts.workerStartMs);
-          painter = null;
-          const t0 = clock();
-          const painted = worker ? await worker.paint({ size, scratchW, scratchH, cells: list.map(cellMessage) }, isCancelled) : null;
-          slicer.resume();
-          if (painted === 'cancelled') return null;
-          if (painted) {
-            paintInfo = { where: 'worker', ms: { ...painted.ms, wait: Math.round(clock() - t0) } };
-            slicer.stage = stage;
-            return makeTexture(painted.data);
-          }
-        }
-        paintInfo = { where: 'page', ms: null };
-        const data = new Uint8Array(size * size * 4);
-        if (!(await paintOnPage(list, scratchW, scratchH, data, slicer))) return null;
-        slicer.stage = stage;
-        return makeTexture(data);
-      })();
+      return makeTexture(data);
     },
     /**
      * Pack and start painting, without waiting for the pixels (the build): the texture comes back at once,
