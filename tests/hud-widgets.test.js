@@ -1788,6 +1788,66 @@ test('hints: no peek & fire lock card (peek & fire is free); the cook meter stil
 });
 
 
+test('CLICK TO PLAY stands alone (firstrun-2): no hint line under the crosshair while the prompt is up; spawn protection back once the pointer is taken', opts, () => {
+  const h = harness();
+  const active = () => h.el('hud-hints').querySelectorAll('.hud-hint').filter((n) => n.classList.contains('is-active')).map((n) => n.className.match(/hud-hint--(\w+)/)[1]);
+  const s = h.game.state;
+  s.spawnProt = 1;
+  h.env.mode = 'ui';
+  h.frames(1);
+  assert.ok(h.has('hud-resume', 'is-on'), 'a fresh page (Training): the prompt is up');
+  assert.deepEqual(active(), [], 'nothing on its spot: SPAWN PROTECTION waits');
+  h.env.mode = 'game';
+  h.frames(1);
+  assert.ok(!h.has('hud-resume', 'is-on'));
+  assert.deepEqual(active(), ['protect'], 'the pointer taken: the protection line');
+  s.spawnProt = 0;
+  h.ok();
+});
+
+test('a gun that comes up empty says it reloads (firstrun-2, CONTRACT 6.4): a rise draws the primary as it was, and its magazine lines outrank the protection', opts, () => {
+  const h = harness();
+  const active = () => h.root.querySelectorAll('.hud-hint').filter((n) => n.classList.contains('is-active')).map((n) => n.className.match(/hud-hint--(\w+)/)[1]);
+  const s = h.game.state;
+  // The rise (risePlayerState): the primary drawn, its magazine as it was (empty: the drop cut its reload), the protection on.
+  s.slot = 0;
+  s.nextSlot = -1;
+  s.ammo[0] = 0;
+  s.reserve[0] = 90;
+  s.switchTimer = WEAPONS[s.weapons[0]].drawTime;
+  s.spawnProt = 0.5;
+  h.frames(1);
+  assert.deepEqual(active(), ['reloading'], 'the 0 never stands alone: RELOADING from the rise (the sim starts it as the draw ends)');
+  // The draw over, the sim's own empty reload runs: still the reload line, over the protection.
+  s.switchTimer = 0;
+  s.reloadPhase = RELOAD.MAG;
+  s.reloadEmpty = true;
+  s.reloadTimer = 0.2;
+  h.frames(1);
+  assert.deepEqual(active(), ['reloading']);
+  // No rounds left at all: NO AMMO (swap) at once, even while it comes up.
+  s.reloadPhase = RELOAD.NONE;
+  s.reserve[0] = 0;
+  s.switchTimer = 0.2;
+  h.frames(1);
+  assert.deepEqual(active(), ['empty']);
+  // Switching AWAY from an empty gun says nothing about it (the old slot is going down).
+  s.reserve[0] = 90;
+  s.nextSlot = 1;
+  s.spawnProt = 0;
+  h.frames(1);
+  assert.deepEqual(active(), []);
+  // A full gun under protection: the protection line, as ever.
+  s.nextSlot = -1;
+  s.switchTimer = 0;
+  s.ammo[0] = WEAPONS[s.weapons[0]].magSize;
+  s.spawnProt = 1;
+  h.frames(1);
+  assert.deepEqual(active(), ['protect']);
+  s.spawnProt = 0;
+  h.ok();
+});
+
 test('the shrinking header columns belong to Gun Game only', () => {
   const css = readFileSync(new URL('../client/src/ui/hud/hud.css', import.meta.url), 'utf8');
   const body = (selector) => {

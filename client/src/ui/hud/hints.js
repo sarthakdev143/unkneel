@@ -89,16 +89,19 @@ export function createHints(hud) {
 
   function pick(S) {
     const s = S.state;
-    // Only in a live round: before it, the countdown has this place and no weapon works anyway.
-    if (!S.alive || !s || S.phase !== PHASE.LIVE) return NONE;
+    // Only in a live round: before it, the countdown has this place and no weapon works anyway. Nor
+    // while CLICK TO PLAY is up: it stands on this spot, and nothing can be done before the click.
+    if (!S.alive || !s || S.phase !== PHASE.LIVE || S.resume) return NONE;
     if (s.equipPhase === EQUIP_PHASE.COOK && s.equipKind === EQUIP_KIND.LETHAL) return COOK;
+    // The magazine of the gun in the hands (none with the knife out: S.def null). An empty one comes
+    // before the protection: a gun that comes up empty (a rise draws the primary as it was, 6.4)
+    // reloads by itself once up and says so from the first frame; one with no rounds left says NO AMMO.
+    const mag = S.def && s.nextSlot < 0 ? s.ammo[s.slot] : -1;
+    if (mag >= 0 && s.reloadPhase !== RELOAD.NONE) {
+      if (s.reloadEmpty || s.spawnProt <= 0) return RELOADING;
+    } else if (mag === 0) return s.reserve[s.slot] === 0 ? NO_AMMO : s.switchTimer > 0 ? RELOADING : RELOAD_HINT;
     if (s.spawnProt > 0) return PROTECT;
-    // The rest is about the magazine of the gun in the hands: none with the knife out (S.def null).
-    if (!S.def) return NONE;
-    if (s.reloadPhase !== RELOAD.NONE) return RELOADING;
-    if (s.nextSlot >= 0 || s.switchTimer > 0) return NONE;
-    const mag = s.ammo[s.slot];
-    if (mag === 0) return s.reserve[s.slot] > 0 ? RELOAD_HINT : NO_AMMO;
+    if (mag < 0 || s.switchTimer > 0) return NONE;
     if (mag <= Math.ceil(S.def.magSize * LOW_AMMO_FRACTION) && s.reserve[s.slot] > 0) return LOW_AMMO;
     return NONE;
   }

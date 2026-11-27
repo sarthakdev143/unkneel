@@ -317,7 +317,7 @@ export function createStatus(hud) {
       // screen then, and its loadout button must take the click; the prompt is back at the respawn.
       // v4: only when the pointer really needs locking (it is free); the press of PLAY takes it by
       // itself after a quick load (core/input.js), so on a quick load the countdown stands alone.
-      setResumeOn(S.mode === 'ui' && S.device === 'kbm' && S.alive && hud.ctx.shell?.getPanel?.() == null && !S.chatOpen);
+      setResumeOn(S.resume);
       setResumeText(S.engaged ? 'Click to resume' : 'Click to play');
     },
     hidden() {

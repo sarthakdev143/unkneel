@@ -102,6 +102,8 @@ export function createHud() {
     device: 'kbm',
     /** Paused or unlocked since this match began: "Click to resume", else "Click to play". */
     engaged: false,
+    /** The click-to-play prompt is up (status.js); nothing else stands on its spot (hints.js, firstrun-2). */
+    resume: false,
     sinYaw: 0, cosYaw: 1, tanHalfFov: 0.57, focal: 600, scope: 0, chatOpen: false,
     /** The player's aim feel (shared/aimFeel.js), and how strongly the scope is drawn under it (the scope body, the top's fade). */
     feel: aimFeel(), lens: 0,
@@ -199,6 +201,9 @@ export function createHud() {
     S.scope = S.alive ? game.getScopeOverlay() : 0;
     S.lens = scopeAlpha(S.scope, S.feel);
     S.chatOpen = !!named.chat && named.chat.isOpen();
+    // Unlocked, no panel, alive: one click plays (CONTRACT 7.7). Only for keyboard and mouse: touch and a
+    // gamepad never take a lock (A1). Not while dead: the death card owns the screen (it says it itself).
+    S.resume = S.mode === 'ui' && S.device === 'kbm' && S.alive && ctx.shell?.getPanel?.() == null && !S.chatOpen;
   }
 
   function update(dt, frame) {

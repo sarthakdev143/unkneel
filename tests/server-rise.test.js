@@ -10,7 +10,7 @@ import { validateMessage } from '../server/validate.js';
 import { initMaps, defaultMapId } from '../shared/maps/index.js';
 import {
   PHASE, TEAM, HEALTH_MAX, PREROUND_MS, SPAWN_PROTECTION, RISE, ZONE, PFLAG, BUTTON, DT, MODE_IDS, MODE_NAMES, isTeamMode,
-  DEFAULT_SCORE_LIMIT, KNIFE_SLOT, REGEN_DELAY, TICK_MS, HIT_KIND,
+  DEFAULT_SCORE_LIMIT, KNIFE_SLOT, REGEN_DELAY, TICK_MS, HIT_KIND, RELOAD,
 } from '../shared/constants.js';
 import { applyRoomSettings, defaultRoomSettings, EVENT_CODES, packPlayerState, unpackPlayerState, C2S } from '../shared/protocol.js';
 import { stepPlayer, createSimOut, createInputCmd, createPlayerState, resetForSpawn, playerFlags, downPlayerState, risePlayerState } from '../shared/sim/playerSim.js';
@@ -265,6 +265,55 @@ test('a drop made from the knees rises: health, the primary, a short protection;
   wait(h, RISE.RISE_PROTECTION + 0.3);
   assert.equal(a.state.spawnProt, 0, 'over by the server clock');
   assert.ok(c);
+});
+
+test('a rise brings the primary back as it was; an empty one reloads by itself the moment it is up (firstrun-2: the 0/120 of coldeyes-4 033)', () => {
+  // The primary keeps its magazine through the down and the rise (CONTRACT 6.4): the rise is no reload.
+  // coldeyes-4's "0 / 120" after UNKNEELED was a magazine already empty at the drop (its own empty
+  // reload under way, which the drop cut: downPlayerState stops the hands). Once the draw is over
+  // the sim's empty-magazine rule (5.3 rule 6) starts its reload with no input at all.
+  const cases = [
+    ['empty before the drop', (s) => {
+      s.ammo[0] = 0;
+    }],
+    ['its empty reload under way when the drop came', (s) => {
+      s.ammo[0] = 0;
+      s.reloadPhase = RELOAD.MAG;
+      s.reloadEmpty = true;
+      s.reloadTimer = 1.2;
+    }],
+  ];
+  for (const [name, before] of cases) {
+    const h = start();
+    const { a, b } = sides(h);
+    const def = WEAPONS[a.state.weapons[0]];
+    a.state.slot = 0;
+    a.state.reserve[0] = 90;
+    before(a.state);
+    hurt(h.match, b, a, 150);
+    assert.equal(a.state.downed, true, name);
+    assert.equal(a.state.reloadPhase, RELOAD.NONE, `${name}: the drop stops the hands`);
+    hurt(h.match, a, b, 150, a.state.weapons[1]);
+    assert.equal(a.state.downed, false, `${name}: risen`);
+    assert.deepEqual([a.state.slot, a.state.ammo[0], a.state.reserve[0]], [0, 0, 90], `${name}: the primary, as it was`);
+    assert.equal(a.state.switchTimer, def.drawTime, `${name}: coming up`);
+    wait(h, def.drawTime + 3 * DT);
+    assert.notEqual(a.state.reloadPhase, RELOAD.NONE, `${name}: reloading by itself once up`);
+    assert.equal(a.state.reloadEmpty, true);
+    wait(h, def.reloadEmptyTime + 0.1);
+    assert.equal(a.state.ammo[0], def.magSize, `${name}: a full magazine ${(def.drawTime + def.reloadEmptyTime).toFixed(2)} s after the rise`);
+    assert.equal(a.state.reserve[0], 90 - def.magSize);
+  }
+  // No rounds left at all: up as it was, empty, no reload (the HUD says NO AMMO, 9.13).
+  const h = start();
+  const { a, b } = sides(h);
+  a.state.slot = 0;
+  a.state.ammo[0] = 0;
+  a.state.reserve[0] = 0;
+  hurt(h.match, b, a, 150);
+  hurt(h.match, a, b, 150, a.state.weapons[1]);
+  wait(h, WEAPONS[a.state.weapons[0]].drawTime + 0.3);
+  assert.deepEqual([a.state.slot, a.state.ammo[0], a.state.reloadPhase], [0, 0, RELOAD.NONE]);
 });
 
 test('an elimination from the knees (a headshot) rises too', () => {
