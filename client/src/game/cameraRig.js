@@ -211,7 +211,7 @@ export function createCameraRig(g) {
         }
       }
       death.backYaw = roomYaw === roomYaw ? roomYaw : bestYaw;
-      const start = Math.min(deathReach(px, py, pz, bestYaw), DEATH_START);
+      const start = Math.min(deathReach(px, py, pz, death.backYaw), DEATH_START);
       death.fromX = px + arm.x * start;
       death.fromY = py + arm.y * start;
       death.fromZ = pz + arm.z * start;

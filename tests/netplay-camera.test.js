@@ -1000,6 +1000,21 @@ test('rig: the death camera picks a clear view: never a wall a forearm from the 
     const yaw = Math.atan2(-(0 - sc.x), -(0 - sc.z));
     assert.equal(sw.sightLine(sc.x, sc.y, sc.z, Math.cos(yaw) * side, 1, -Math.sin(yaw) * side), true, `the ground ${side > 0 ? 'right' : 'left'} of the body in sight`);
   }
+  // A corridor with no clear view anywhere, a crate across it 3 m behind: straight behind has room (the
+  // choice), straight ahead the longest reach. The first frame is on the chosen line too, never on the other.
+  const hall = rigHarness((b) => {
+    b.box([-10, 0, -0.75], [10, 4, -0.55], 'concrete', { kind: 'wall' });
+    b.box([-10, 0, 0.55], [10, 4, 0.75], 'concrete', { kind: 'wall' });
+    b.box([-3.25, 0, -0.55], [-3.05, 4, 0.55], 'concrete', { kind: 'wall' });
+  });
+  hall.state.app = 'live';
+  hall.view.yaw = -Math.PI / 2; // facing east: behind is west, toward the crate
+  hall.step();
+  hall.cur.alive = false;
+  hall.step(1 / 60);
+  assert.ok(hall.camera.position.x < -0.5, `the first frame behind the body, where it is going (x ${hall.camera.position.x.toFixed(2)})`);
+  for (let i = 0; i < 90; i++) hall.step(1 / 60);
+  assert.ok(hall.camera.position.x < -2, `and it ends there (x ${hall.camera.position.x.toFixed(2)})`);
   // Boxed in on every side (no direction has that air): as before, the best reach, never inside a wall.
   const box = rigHarness((b) => {
     b.box([-1.4, 0, -1.6], [1.4, 4, -1.4], 'concrete', { kind: 'wall' });
