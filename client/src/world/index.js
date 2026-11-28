@@ -179,15 +179,16 @@ export function createEnvironment(options = {}) {
       if (object) group.add(object);
     };
     /**
-     * Have the engine prepare what the group holds so far, never waited for. On Home (`home`: the app's
-     * state is menu) its programs are compiled, linked, first-used and drawn once ahead through the program
-     * queue while the build goes on (engine.prepareWorld; the world gate holds Home's warm frames until it
-     * is done). Anywhere else (boot, a match load) they are compiled as they always were (precompile:
-     * boot's all at once): prepareWorld's one link at a time there left a match load's warm-up 15-20
-     * programs to link after the world (home-smooth).
+     * A build started on Home (`home`: the app's state was menu) has the engine prepare what the group
+     * holds so far, never waited for: its programs compiled, linked, first-used and drawn once ahead
+     * through the program queue while the build goes on (engine.prepareWorld; the world gate holds Home's
+     * warm frames until it is done). One started anywhere else (boot, a match load) is compiled as builds
+     * always were, to its end (precompile: boot's all at once): prepareWorld's one link at a time there,
+     * or Home's plan made again over parts compiled at boot, left a match load's warm-up 15-20 programs
+     * to link after the world (home-smooth).
      */
-    const onHome = () => !!ctx?.engine?.prepareWorld && ctx?.app?.getState?.() === 'menu';
-    const prepareSoFar = (home = onHome()) => {
+    const home = !!ctx?.engine?.prepareWorld && ctx?.app?.getState?.() === 'menu';
+    const prepareSoFar = () => {
       try {
         const engine = ctx?.engine;
         const pending = home ? engine.prepareWorld(group) : engine?.precompile?.(group);
@@ -539,10 +540,9 @@ export function createEnvironment(options = {}) {
       slicer.suspend();
       ctx?.engine?.scene?.add(group);
       // The rest of the group (decals, cables, fixtures, water, backdrop), prepared like the parts before
-      // it: on Home not waited for (the world gate holds its warm frames), anywhere else compiled and
-      // waited for (capped), as before.
-      const home = onHome();
-      const compiling = prepareSoFar(home);
+      // it: a build started on Home does not wait (the world gate holds its warm frames), any other waits
+      // (capped), as before.
+      const compiling = prepareSoFar();
       if (compiling && !home) await waitFor(compiling.catch(() => undefined), 4000);
       if (token !== buildToken || opts.isCancelled?.()) return null;
       phase('precompile');

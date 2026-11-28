@@ -134,34 +134,48 @@ test('on Home the build has the engine prepare each part\'s programs as it is ma
   env.dispose();
 });
 
-test('off Home (boot, a match load) the build compiles each part as it always did and waits for the last (capped): prepareWorld\'s one link at a time left a match\'s warm-up 15-20 programs to link (home-smooth)', { skip: SKIP_WORLD }, async () => {
+test('a build started off Home (boot, a match load) compiles each part as builds always did and waits for the last (capped), even once Home is up; one started on Home keeps Home\'s way after PLAY (home-smooth)', { skip: SKIP_WORLD }, async () => {
+  // prepareWorld's one link at a time off Home, or Home's plan made again over parts compiled at boot,
+  // left a match load's warm-up 15-20 programs to link after the world.
   const mapDef = await loadMap('testrange');
-  for (const state of ['boot', 'loading']) {
+  // The state at the build's start, then the state from its first part on.
+  for (const [first, then] of [['boot', 'boot'], ['loading', 'loading'], ['boot', 'menu'], ['menu', 'loading']]) {
+    const label = `${first} then ${then}`;
     const prepared = [];
     const compiled = [];
+    let state = first;
     const engine = {
       scene: { add: () => {} },
       prepareWorld: (root) => {
         prepared.push(root);
-        return Promise.resolve(true);
+        return new Promise((resolve) => setTimeout(resolve, 300));
       },
       precompile: (root) => {
         let meshes = 0;
         root.traverse((o) => (meshes += o.isMesh ? 1 : 0));
         compiled.push(meshes);
-        // Each is done 300 ms later: the build waits for the last.
+        // Each is done 300 ms later: a build off Home waits for the last.
         return new Promise((resolve) => setTimeout(resolve, 300));
       },
     };
     const env = createEnvironment();
     env.init({ world: createWorld(mapDef), mapDef, debug: { reportError() {}, registerCommand() {} }, engine, app: { getState: () => state } });
     await env.dev.ready();
-    const handle = await env.buildMap(mapDef);
-    assert.ok(handle, state);
-    assert.deepEqual(prepared, [], `${state}: nothing prepared Home's way`);
-    assert.ok(compiled.length >= 3, `${state}: compiled in parts (${compiled.join(', ')})`);
-    assert.equal(compiled[compiled.length - 1], handle.stats.meshes, `${state}: the last holds everything`);
-    assert.ok(env.dev.stats().phases.find(([n]) => n === 'precompile')[1] >= 250, `${state}: the last precompile waited for`);
+    const building = env.buildMap(mapDef);
+    state = then;
+    const handle = await building;
+    assert.ok(handle, label);
+    const waited = env.dev.stats().phases.find(([n]) => n === 'precompile')[1];
+    if (first === 'menu') {
+      assert.deepEqual(compiled, [], `${label}: Home's way throughout`);
+      assert.ok(prepared.length >= 3, label);
+      assert.ok(waited < 250, `${label}: never waited for (${waited} ms)`);
+    } else {
+      assert.deepEqual(prepared, [], `${label}: nothing prepared Home's way`);
+      assert.ok(compiled.length >= 3, `${label}: compiled in parts (${compiled.join(', ')})`);
+      assert.equal(compiled[compiled.length - 1], handle.stats.meshes, `${label}: the last holds everything`);
+      assert.ok(waited >= 250, `${label}: the last precompile waited for (${waited} ms)`);
+    }
     handle.dispose();
     env.dispose();
   }
