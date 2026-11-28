@@ -29,7 +29,7 @@ import { createGpuTimer } from './gpuTimer.js';
 import { createWorldGate } from './worldGate.js';
 import { createProgramQueue, compileAside, LINKS_IN_FLIGHT, COMPILE_BUDGET_MS, LOADING_BUDGET_MS } from './programQueue.js';
 import { createPresetSwitch, canStage } from './presetSwitch.js';
-import { drawAhead, uploadAhead } from './warmDraw.js';
+import { drawAhead, uploadAhead, uploadUnits } from './warmDraw.js';
 
 export { QUALITY };
 
@@ -148,8 +148,6 @@ export function createEngine() {
   let worldSeen = false;
   /** What prepareWorld has planned already, for the preset it planned under: a world built in parts plans each program once. */
   let worldPlanned = { preset: null, keys: new Set() };
-  /** prepareWorld batches still running: the world gate holds the warm frames until none is. */
-  let worldPreparing = 0;
   /** Objects whose buffers and textures prepareWorld has put on the GPU already. */
   let worldUploaded = new WeakSet();
   /** KHR_parallel_shader_compile: without it a program cannot be compiled behind the frame. */
@@ -880,12 +878,17 @@ export function createEngine() {
       uniforms.time.value = time;
       if (restorePending && !contextLost) restoreContext();
       frameState = frame?.state ?? null;
-      // A match load takes the world's preparation over (prepareScenes, behind the loading screen): nothing waits on Home's.
-      if (frame?.state === 'loading') worldGate.hold(false);
+      const loading = frame?.state === 'loading';
+      // A match load takes the world's preparation over (prepareScenes draws it behind the loading screen):
+      // Home's warm frames still to come are dropped, never drawn before its programs have linked.
+      if (loading) worldGate.cool();
       // A preparation held for a match load that did not end in prepareScenes (cancelled): take it up.
       if (frameState !== 'loading' && presets.paused()) presets.rescan();
-      // Behind the loading screen every program may link at once; on screen, one at a time.
-      programs.setLimit(frame?.state === 'loading' ? Infinity : LINKS_IN_FLIGHT, frame?.state === 'loading' ? LOADING_BUDGET_MS : COMPILE_BUDGET_MS);
+      // Behind the loading screen every program may link at once, and so behind an opaque screen that hides
+      // the world (Home): nothing drawn waits on them (warm frames wait: frame(busy)), and the backdrop's
+      // programs link in parallel as boot's compileAsync linked them, not one a frame (home-smooth review:
+      // 15-20 left for a match's warm-up). With the world on screen, one at a time.
+      programs.setLimit(loading || !worldGate.visible ? Infinity : LINKS_IN_FLIGHT, loading ? LOADING_BUDGET_MS : COMPILE_BUDGET_MS, loading);
       if (!contextLost) {
         lastStep = performance.now();
         programs.step();
@@ -918,7 +921,7 @@ export function createEngine() {
         }
       }
 
-      drawWorld = worldGate.frame();
+      drawWorld = worldGate.frame(programs.linking());
 
       // The camera rig has written the world camera (frame step 3): everything
       // below, and project() until the end of the frame, sees this frame's pose.
@@ -1092,6 +1095,9 @@ export function createEngine() {
      */
     prepareWorld(root) {
       if (!renderer || !root || contextLost) return Promise.resolve(false);
+      // A Home build that goes on behind a match's loading screen (PLAY mid-build): compiled as any build there
+      // (prepareScenes draws it), nothing held and no warm draws to queue beside the match's warm-up.
+      if (frameState === 'loading') return engine.precompile(root);
       if (worldPlanned.preset !== presetName) worldPlanned = { preset: presetName, keys: new Set() };
       const params = QUALITY[presetName];
       const shown = lights.visibilityFor(detail.staticLights ?? params.staticLights, detail.dynamicLights ?? params.dynamicLights, !!detail.viewLite);
@@ -1104,59 +1110,35 @@ export function createEngine() {
       addUnits(root, camera, world, presetName, list, new Set(), shadowWorld, worldPlanned.keys);
       // Then every object's buffers and textures, a few at a time (UPLOAD_UNIT_BYTES of vertex data a unit,
       // the queue's few milliseconds a frame): the warm frame that first draws the world uploads nothing.
-      let chunk = [];
-      let bytes = 0;
-      const flush = () => {
-        if (chunk.length === 0) return;
-        const objects = chunk;
-        chunk = [];
-        bytes = 0;
-        list.push(() => {
-          if (!renderer || contextLost) return [];
-          const live = objects.filter((o) => inScene(o, root));
-          if (live.length > 0) {
+      list.push(
+        ...uploadUnits(root, {
+          uploaded: worldUploaded,
+          maxBytes: UPLOAD_UNIT_BYTES,
+          live: (o) => inScene(o, root),
+          upload: (objects) => {
+            if (!renderer || contextLost) return false;
             const previous = renderer.getRenderTarget();
             const shadowDue = renderer.shadowMap.needsUpdate;
             renderer.shadowMap.needsUpdate = false;
             try {
               renderer.setRenderTarget(warmTarget('scene'));
-              uploadAhead(renderer, live, world, camera);
+              uploadAhead(renderer, objects, world, camera);
             } finally {
               renderer.setRenderTarget(previous);
               renderer.shadowMap.needsUpdate = shadowDue;
             }
-          }
-          for (const o of live) worldUploaded.add(o);
-          return [];
-        });
-      };
-      root.traverse((o) => {
-        if (!(o.isMesh || o.isPoints || o.isLine) || !o.geometry || worldUploaded.has(o)) return;
-        let size = o.geometry.index?.array?.byteLength || 0;
-        for (const a of Object.values(o.geometry.attributes)) size += a.array?.byteLength || 0;
-        if (o.isInstancedMesh) size += o.instanceMatrix.array.byteLength;
-        if (chunk.length > 0 && bytes + size > UPLOAD_UNIT_BYTES) flush();
-        chunk.push(o);
-        bytes += size;
-      });
-      flush();
+          },
+        }),
+      );
       // Last, every program the renderer has, handed to the queue as in flight so each is first used at a
       // step's start, with nothing queued in front of it: boot's compileAsync programs (fx's motes) were
       // linked long ago but first used only in the world's first frame, where three's first read of their
       // logs waited 91-102 ms behind that frame's own draws (home-smooth).
       if (list.length > 0) list.push(() => (renderer && !contextLost ? renderer.info.programs.slice() : []));
       if (list.length === 0) return Promise.resolve(true);
-      worldPreparing += 1;
-      worldGate.hold(true);
       const done = programs.run(list);
       pump();
-      return done.then(
-        (ok) => ok,
-        () => false,
-      ).finally(() => {
-        worldPreparing -= 1;
-        if (worldPreparing === 0) worldGate.hold(false);
-      });
+      return worldGate.prepare(done).catch(() => false);
     },
 
     getStats: () => stats,

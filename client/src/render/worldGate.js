@@ -18,6 +18,10 @@
 //
 // Nor while the world's programs are still being prepared (hold, engine.prepareWorld: home-smooth): Home's
 // backdrop's first warm frame compiled its shadow pass and first-used its programs in the frame, 300-400 ms.
+// Nor while any program is linking or waits for its first use (frame(busy)): a warm frame drawing it would
+// wait for the GPU process in the frame. A match load drops the warm frames still to come (cool): its
+// warm-up (prepareScenes) draws the world behind the loading screen; Home's, released there, drew it before
+// its programs had linked, 5.7 s at low and 12 s at high on the HD 4000 (home-smooth review).
 // A match's warmFrames is never held, and a shown world draws whatever is held.
 
 export const WORLD_WARM_FRAMES = 2;
@@ -31,6 +35,8 @@ export function createWorldGate() {
   const waiters = [];
   /** The world's programs are still being prepared (engine.prepareWorld): its warm frames wait for them. */
   let held = false;
+  /** Preparations still running (prepare). */
+  const preparing = new Set();
   return {
     get visible() {
       return visible;
@@ -64,6 +70,26 @@ export function createWorldGate() {
       held = !!on;
     },
     /**
+     * Hold the warm frames until `done` settles (and every other preparation has): one of the world's
+     * preparations (engine.prepareWorld). @param {Promise<any>} done @returns {Promise<any>} `done`'s
+     */
+    prepare(done) {
+      preparing.add(done);
+      held = true;
+      return done.finally(() => {
+        preparing.delete(done);
+        held = preparing.size > 0;
+      });
+    },
+    /**
+     * A match load: the warm frames still to come are dropped (not a match's warmFrames), and so is what
+     * the preparations had still to do (`drop` on a program-queue run): prepareScenes draws the world.
+     */
+    cool() {
+      if (waiters.length === 0) warmLeft = 0;
+      for (const p of preparing) p.drop?.();
+    },
+    /**
      * Draw `n` frames (behind the screen when hidden) and resolve once they are drawn: a match joined in
      * progress goes live as the loading screen goes, with no pre-round to take its first frames' links
      * and uploads (app.js, before MATCH_READY).
@@ -73,11 +99,14 @@ export function createWorldGate() {
       if (!visible) warmLeft = Math.max(warmLeft, n);
       return new Promise((resolve) => waiters.push({ left: n, resolve }));
     },
-    /** @returns {boolean} whether this frame draws the world (call once per rendered frame) */
-    frame() {
+    /**
+     * @param {boolean} [busy] a program is linking or waits for its first use: warm frames wait
+     * @returns {boolean} whether this frame draws the world (call once per rendered frame)
+     */
+    frame(busy = false) {
       let draws = visible;
       // A warmFrames call is a match's (joined in progress): never held.
-      if (!draws && warmLeft > 0 && (!held || waiters.length > 0)) {
+      if (!draws && warmLeft > 0 && ((!held && !busy) || waiters.length > 0)) {
         warmLeft -= 1;
         draws = true;
       }

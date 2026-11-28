@@ -148,7 +148,7 @@ test('engine: a world built during a match load is not warm-drawn (the app state
 
 test('engine: render() skips every pass on a hidden frame, keeps the preview and reads 0 draws', () => {
   const src = source('client/src/render/index.js');
-  assert.match(block(src, 'update(dt, frame) {'), /drawWorld = worldGate\.frame\(\);/, 'update() asks the gate once per frame');
+  assert.match(block(src, 'update(dt, frame) {'), /drawWorld = worldGate\.frame\(programs\.linking\(\)\);/, 'update() asks the gate once per frame, saying whether a program links');
   const render = block(src, 'render(dt, frame) {');
   const hidden = block(render, 'if (!drawWorld) {');
   const passes = ['renderer.setRenderTarget(', 'renderer.render(', 'post.render(', 'gpuTimer?.beginFrame('];
@@ -192,9 +192,74 @@ test('engine: the backdrop\'s programs are prepared through the program queue, a
   const src = source('client/src/render/index.js');
   const prepare = block(src, 'prepareWorld(root) {');
   assert.match(prepare, /addUnits\(root, camera, world, presetName, list, new Set\(\), shadowWorld, /, 'units of the preset in force, with the shadow pass\'s');
-  assert.match(prepare, /worldGate\.hold\(true\)/);
-  assert.match(prepare, /programs\.run\(list\)/);
-  assert.match(prepare, /uploadAhead\(renderer, live, world, camera\)/, 'and every object\'s buffers and textures, a few a unit');
+  assert.match(prepare, /const done = programs\.run\(list\);/);
+  assert.match(prepare, /return worldGate\.prepare\(done\)/, 'the gate holds the warm frames until it is done');
+  assert.match(prepare, /\.\.\.uploadUnits\(root, \{\s*uploaded: worldUploaded,\s*maxBytes: UPLOAD_UNIT_BYTES,/, 'and every object\'s buffers and textures, a few a unit');
+  assert.match(prepare, /uploadAhead\(renderer, objects, world, camera\)/);
+  assert.match(prepare, /if \(frameState === 'loading'\) return engine\.precompile\(root\);/, 'behind a match\'s loading screen, compiled as any build there');
   assert.match(prepare, /list\.push\(\(\) => \(renderer && !contextLost \? renderer\.info\.programs\.slice\(\) : \[\]\)\)/, 'and last every program, first used at a step\'s start (boot\'s ones too)');
-  assert.match(block(src, 'update(dt, frame) {'), /if \(frame\?\.state === 'loading'\) worldGate\.hold\(false\);/, 'a match load drops the hold (prepareScenes takes over)');
+  const update = block(src, 'update(dt, frame) {');
+  assert.match(update, /if \(loading\) worldGate\.cool\(\);/, 'a match load drops Home\'s warm frames and what its preparations had still to do');
+  assert.match(update, /programs\.setLimit\(loading \|\| !worldGate\.visible \? Infinity : LINKS_IN_FLIGHT, loading \? LOADING_BUDGET_MS : COMPILE_BUDGET_MS, loading\);/, 'links in parallel behind any screen hiding the world; only behind the loading screen is there no frame to protect');
+});
+
+test('world gate: prepare(done) holds the warm frames until every preparation has settled, then they come (home-smooth review)', async () => {
+  const gate = createWorldGate();
+  gate.setVisible(false);
+  gate.loaded(false);
+  let endA;
+  let endB;
+  const a = gate.prepare(new Promise((r) => (endA = r)));
+  const b = gate.prepare(new Promise((r) => (endB = r)));
+  let drawn = 0;
+  for (let i = 0; i < 10; i++) drawn += gate.frame() ? 1 : 0;
+  assert.equal(drawn, 0, 'held while both prepare');
+  endA(true);
+  await a;
+  for (let i = 0; i < 10; i++) drawn += gate.frame() ? 1 : 0;
+  assert.equal(drawn, 0, 'still held: one preparation runs');
+  endB(true);
+  assert.equal(await b, true, 'prepare passes the result on');
+  for (let i = 0; i < 10; i++) drawn += gate.frame() ? 1 : 0;
+  assert.equal(drawn, WORLD_WARM_FRAMES, 'released: the warm frames come');
+});
+
+test('world gate: warm frames wait while any program links or waits for its first use (frame(busy)); a match\'s warmFrames does not', async () => {
+  const gate = createWorldGate();
+  gate.setVisible(false);
+  gate.loaded(false);
+  let drawn = 0;
+  for (let i = 0; i < 10; i++) drawn += gate.frame(true) ? 1 : 0;
+  assert.equal(drawn, 0, 'busy: none');
+  for (let i = 0; i < 10; i++) drawn += gate.frame(false) ? 1 : 0;
+  assert.equal(drawn, WORLD_WARM_FRAMES, 'then they come');
+  const warmed = gate.warmFrames(1);
+  assert.equal(gate.frame(true), true, 'a match joined in progress gets its frame');
+  assert.equal(await warmed, true);
+  gate.setVisible(true);
+  assert.equal(gate.frame(true), true, 'a shown world always draws');
+});
+
+test('world gate: a match load (cool) drops the warm frames still to come, and drops what the preparations had still to do; a match\'s warmFrames is kept', async () => {
+  // Home's held warm frames, released when PLAY was pressed, drew the world before its programs had
+  // linked: 5.7 s at low, 12 s at high on the HD 4000 (home-smooth review).
+  const gate = createWorldGate();
+  gate.setVisible(false);
+  gate.loaded(false);
+  let dropped = 0;
+  let end;
+  const run = Object.assign(new Promise((r) => (end = r)), { drop: () => (dropped += 1) });
+  const prepared = gate.prepare(run);
+  gate.cool();
+  assert.equal(dropped, 1, 'the preparation runs nothing more');
+  end(true);
+  await prepared;
+  let drawn = 0;
+  for (let i = 0; i < 10; i++) drawn += gate.frame() ? 1 : 0;
+  assert.equal(drawn, 0, 'no warm frame after the hold goes');
+  const warmed = gate.warmFrames(2);
+  gate.cool();
+  assert.equal(gate.frame(), true, 'warmFrames survives a cool');
+  assert.equal(gate.frame(), true);
+  assert.equal(await warmed, true);
 });

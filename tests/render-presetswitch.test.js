@@ -591,3 +591,77 @@ test('program queue: after work waits while any program is linking (a unit whose
   assert.ok(drew.length === 2, `both drew (${JSON.stringify(drew)})`);
   assert.ok(drew.every(([, linked]) => linked), 'never with the program still linking');
 });
+
+test('program queue: links unlimited with a frame still to protect (the world hidden behind Home): first uses are budgeted, one a step at least, and a run resolves only once its programs are used (home-smooth review)', async () => {
+  const clock = fakeClock();
+  const used = [];
+  // Each first use costs 3 ms of the 4 ms budget: one a step.
+  const q = createProgramQueue({ now: clock.now, budgetMs: 4, warm: (p) => (used.push(p), (clock.t += 3)) });
+  q.setLimit(Infinity, 4, false);
+  const made = [];
+  const list = Array.from({ length: 6 }, () => () => {
+    const p = fakeProgram(1);
+    made.push(p);
+    return [p];
+  });
+  let done = null;
+  q.run(list).then((ok) => (done = ok));
+  q.step();
+  assert.equal(made.length, 6, 'every compile submitted in one step (no link limit)');
+  assert.equal(q.linking(), true);
+  const perStep = [];
+  for (let i = 0; i < 20 && done === null; i++) {
+    const before = used.length;
+    q.step();
+    perStep.push(used.length - before);
+    await flush();
+    if (done === null) assert.ok(used.length < 6, 'not resolved before every program was used');
+  }
+  assert.equal(done, true);
+  assert.equal(used.length, 6, 'each used once');
+  assert.ok(perStep.every((n) => n <= 2), `two first uses a step at most under a 4 ms budget (${perStep})`);
+  assert.equal(q.linking(), false);
+
+  // Behind the loading screen: all at once.
+  const q2 = createProgramQueue({ now: clock.now, budgetMs: 4, warm: (p) => (used.push(p), (clock.t += 3)) });
+  q2.setLimit(Infinity, 4, true);
+  const at = used.length;
+  q2.run(Array.from({ length: 6 }, () => () => [fakeProgram(1)]));
+  q2.step();
+  q2.step();
+  assert.equal(used.length - at, 6, 'every linked one used at the step\'s start');
+});
+
+test('program queue: a dropped run runs no more units and none of its after work, but keeps its links tracked: nothing draws while they link, and it resolves once they have linked (a match load over Home\'s preparation)', async () => {
+  const clock = fakeClock();
+  const q = createProgramQueue({ now: clock.now, budgetMs: 100 });
+  q.setLimit(Infinity, 100, false);
+  const ran = [];
+  const slow = fakeProgram(4);
+  const unit = (name, program) => () => {
+    ran.push(name);
+    const made = program ? [program] : [];
+    made.after = () => ran.push(`${name}:after`);
+    return made;
+  };
+  let done = null;
+  const run = q.run([unit('a', slow), unit('b', null)]);
+  run.then((ok) => (done = ok));
+  q.step();
+  assert.deepEqual(ran, ['a', 'b']);
+  q.run([() => [], () => []]);
+  run.drop();
+  assert.equal(q.linking(), true, 'its link is still tracked');
+  for (let i = 0; i < 10; i++) {
+    q.step();
+    await flush();
+  }
+  assert.equal(done, true, 'resolved once its link was done');
+  assert.ok(slow.linked);
+  assert.deepEqual(ran, ['a', 'b'], 'no after work after the drop');
+  const late = q.run([unit('c', null), unit('d', null)]);
+  late.drop();
+  q.step();
+  assert.ok(!ran.includes('c'), 'a dropped run runs no unit');
+  assert.equal(await late, true);
+});

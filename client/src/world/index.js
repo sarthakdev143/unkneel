@@ -432,7 +432,7 @@ export function createEnvironment(options = {}) {
       phase('finish packs (waited)');
       slicer.stage = 'props';
       const q = quality();
-      decals = createDecalLayer({ textureSize: q?.textureSize ?? 1024, anisotropy: Math.min(q?.anisotropy ?? 8, ctx?.engine?.getMaxAnisotropy?.() ?? 8), baker, world, report });
+      decals = (options.decalLayer || createDecalLayer)({ textureSize: q?.textureSize ?? 1024, anisotropy: Math.min(q?.anisotropy ?? 8, ctx?.engine?.getMaxAnisotropy?.() ?? 8), baker, world, report });
       // Its atlas's paint worker starts (and loads its face) while the props are placed.
       decals.prewarm();
       const placed = await placeProps({
@@ -461,7 +461,7 @@ export function createEnvironment(options = {}) {
       }
       // Counted before the atlas exists, so the budget below is also checked where nothing can be painted.
       const decalTriangles = decals.countTriangles();
-      const decalPart = await decals.build(slicer, gone);
+      let decalPart = await decals.build(slicer, gone);
       if (slicer.cancelled) {
         decalPart?.dispose?.();
         return null;
@@ -503,7 +503,20 @@ export function createEnvironment(options = {}) {
       // The decal atlas's pixels, painted off the thread since step 4 (or painted here where it could not).
       if (decalPart?.settle) {
         slicer.stage = 'decals: atlas';
-        if (!(await decalPart.settle(slicer))) return null;
+        let painted = false;
+        try {
+          painted = await decalPart.settle(slicer);
+        } catch (err) {
+          report('environment: decals', err);
+        }
+        if (gone()) return null;
+        if (!painted) {
+          // An atlas that could not be painted takes the decals with it, never the world (as before).
+          for (const o of decalPart.objects || []) group.remove(o);
+          const at = owned.updates.indexOf(decalPart.update);
+          if (at >= 0) owned.updates.splice(at, 1);
+          decalPart = null;
+        }
         phase('decal atlas (waited)');
       }
 

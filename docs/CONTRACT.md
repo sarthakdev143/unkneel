@@ -5302,8 +5302,11 @@ precompile(object3d) -> Promise<void>               // compile shaders off the c
      // Through the engine's program queue (programQueue.js), driven by update(): a few milliseconds of compile calls a frame
      // (COMPILE_BUDGET_MS 4; one call may run over) and one program linking at a time (LINKS_IN_FLIGHT 1; three's isReady
      // over KHR_parallel_shader_compile) while the game is on screen: thirty links at once starve a two-core laptop's frames
-     // (100-500 ms each while they finish). Behind the loading screen, or with no frame for 1 s (a timer then steps it),
-     // any number link at once, and compile calls and warm draws run within 12 ms a step (LOADING_BUDGET_MS). Before the first world is built (boot, until WORLD_LOADED) it
+     // (100-500 ms each while they finish). With the world hidden behind an opaque screen (Home) any number link at once
+     // (nothing drawn waits on them: the world gate's warm frames wait while any links or waits for its first use), each
+     // linked program's first use at a step's start within the step's budget (one at least), after work one a step and
+     // never while anything links. Behind the loading screen, or with no frame for 1 s (a timer then steps it),
+     // any number link at once, and compile calls, first uses and warm draws run within 12 ms a step (LOADING_BUDGET_MS). Before the first world is built (boot, until WORLD_LOADED) it
      // submits everything at once (three's compileAsync), as the warm-ups always did: the menu's world reuses what they make.
      // Resolves once every program is linked
 getStats() -> { drawCalls, triangles, shadowCalls, shadowTriangles, textures, geometries, programs, pixelRatio, lensCalls, lensTriangles }
@@ -5326,7 +5329,10 @@ prepareWorld(root) -> Promise<boolean>
      // renderer has, first used at a step's start (boot's compileAsync programs, fx's motes, were first used only in the
      // world's first frame, 91-102 ms behind its draws). The
      // environment calls it as the parts of a build are made (9.7) and does not wait for it; while a batch runs, the
-     // world gate holds the warm frames of a hidden world (a match load drops the hold: prepareScenes takes over), so the
+     // world gate holds the warm frames of a hidden world (worldGate.prepare; a match load drops the warm frames still
+     // to come and the units and after work the batch had not run, keeping its links tracked, run.drop: prepareScenes
+     // takes over; released at PLAY, they drew the world before its programs had linked, 5.7 s at low and 12 s at high,
+     // home-smooth review; behind the loading screen it compiles as precompile does), so the
      // backdrop's first warm frame on Home compiles, links and first-uses nothing in the frame (home-smooth: it did, the
      // shadow pass's programs and the never-used rest, 300-400 ms on an Intel HD 4000). Resolves false on a lost context.
 warmFrames(n?: number) -> Promise<boolean>
@@ -5751,7 +5757,12 @@ progress (`'Generating materials'`, `'Building geometry'`, `'Baking light'`, `'P
    was 90-230 ms per cell slice in Home's backdrop build (home-smooth). A worker that has not started
    within `PAINT_OFF_START_MS` (4 s) or has not sent the atlas `PAINT_OFF_MS` (20 s) after, or that fails,
    is let go and the page paints the atlas itself there, a cell a slice, as before; a build gone meanwhile
-   stops it and gets no atlas.
+   stops it and gets no atlas. An atlas that cannot be painted at all (`settle` throws or comes back false
+   with the build still wanted) takes the decals with it, never the world (as before); a paint worker
+   spawned ahead is let go however the build ends (`release`). The worker's pixels match the page's but for
+   the anti-aliased edge of a clipped path (184 texels of the manhole's grip pattern, at most 13/255):
+   the worker's OffscreenCanvas and the page's canvas rasterise a clip's edge apart, and painting without
+   the clip would change the art on both.
 5. **Light fixtures** for `mapDef.lights` per `fixture` (emissive; the light itself is the
    engine's). A `tube` runs along world X, or along Z when `|dir.z| > |dir.x|`.
 6. **Backdrop** per `lighting.backdrop` (`harbour`, `desert`, `range`): geometry beyond the walls
@@ -6435,7 +6446,9 @@ getSoundIds() -> string[]
   first request at once with `{started: true}`, and the bank gives it up for the main thread (a whole
   sound per slice) only when it has not started within `WORKER_START_MS` (15 s: a blocked module or a
   CSP fails at once through `onerror`; a loaded laptop's worker took 2.9-3.2 s to start), never because its first sound is slow (a loaded laptop: the main thread's fallback made 1-2.6 s
-  frames on Home, home-smooth).
+  frames on Home, home-smooth). Until then, from `WORKER_ASSIST_MS` (5 s) a worker that has not started leaves
+  the sounds somebody waits for (`whenReady`, a heavy sound asked to play) to the main thread, a sound a slice;
+  the rest of the catalogue stays the worker's (nothing waits longer than the old 5 s watchdog made it wait).
 
 | On | Plays |
 |---|---|

@@ -161,3 +161,39 @@ test('uploadAhead: objects\' buffers and textures go up behind the frame, nothin
   assert.equal(inited.length, 3);
   assert.equal(lightScene.children.length, lightsBefore, 'the stand-ins are taken out again');
 });
+
+test('uploadUnits: every mesh, points and line under the root goes up, a few at a time (at most maxBytes of vertex data a unit, a larger one alone); what went up gets no unit again; a gone object or a lost context notes nothing', async () => {
+  const { uploadUnits } = await import('../client/src/render/warmDraw.js');
+  const mk = (name, bytes, kind = 'isMesh', parent = null) => {
+    const o = { name, [kind]: true, geometry: { index: null, attributes: { position: { array: { byteLength: bytes } } } }, children: [] };
+    return o;
+  };
+  const objs = [mk('a', 600), mk('b', 600), mk('c', 1500), mk('pts', 100, 'isPoints'), mk('line', 100, 'isLine'), { name: 'group', children: [] }, { name: 'nogeo', isMesh: true }];
+  const root = { traverse: (fn) => objs.forEach(fn) };
+  const uploaded = new WeakSet();
+  const calls = [];
+  let gone = null;
+  let lost = false;
+  const units = uploadUnits(root, { uploaded, maxBytes: 1000, live: (o) => o !== gone, upload: (list) => (lost ? false : void calls.push(list.map((o) => o.name))) });
+  assert.equal(units.length, 4, 'a | b | c (1500 bytes, alone) | pts + line: at most 1000 bytes a unit');
+  // A unit makes no program.
+  for (const u of units) assert.deepEqual(u(), []);
+  assert.deepEqual(calls, [['a'], ['b'], ['c'], ['pts', 'line']]);
+  assert.deepEqual(calls.flat().sort(), ['a', 'b', 'c', 'line', 'pts'], 'every drawable object once, none without geometry');
+  for (const c of calls) {
+    const bytes = c.reduce((t, n) => t + objs.find((o) => o.name === n).geometry.attributes.position.array.byteLength, 0);
+    assert.ok(bytes <= 1000 || c.length === 1, `${c} within the unit size`);
+  }
+  for (const o of objs.filter((x) => x.geometry)) assert.ok(uploaded.has(o), `${o.name} noted`);
+  assert.equal(uploadUnits(root, { uploaded, maxBytes: 1000, live: () => true, upload: () => {} }).length, 0, 'nothing twice');
+
+  const fresh = new WeakSet();
+  gone = objs[0];
+  lost = false;
+  calls.length = 0;
+  for (const u of uploadUnits(root, { uploaded: fresh, maxBytes: 1000, live: (o) => o !== gone, upload: (list) => void calls.push(list.map((o) => o.name)) })) u();
+  assert.ok(!calls.flat().includes('a') && !fresh.has(objs[0]), 'an object no longer in the world is skipped and not noted');
+  const lostSet = new WeakSet();
+  for (const u of uploadUnits(root, { uploaded: lostSet, maxBytes: 1000, live: () => true, upload: () => false })) u();
+  assert.ok(!lostSet.has(objs[1]), 'a lost context notes nothing (it goes up again later)');
+});

@@ -63,6 +63,12 @@ function fallTimes(d) {
  * a loaded Intel HD 4000 laptop's worker took 2.9-3.2 s to start, and one never did within 5 s (home-smooth).
  */
 export const WORKER_START_MS = 15000;
+/**
+ * Until then, a worker that has not started by this (main's old watchdog) leaves only the sounds somebody
+ * waits for (the menu's music and ambience, a heavy sound asked to play) to be made here meanwhile, a sound a
+ * slice: nothing waits longer than it did, and the rest of the catalogue stays the worker's (home-smooth review).
+ */
+export const WORKER_ASSIST_MS = 5000;
 
 /** Sounds the first screens need, most urgent first; the rest follow in catalogue order. */
 const FIRST = ['ui:', 'music:menu', 'amb:', 'hit:', 'sting:countdown', 'sting:match_start', 'step:', 'shot:', 'impact:', 'crack', 'whizz', 'distant:'];
@@ -110,6 +116,9 @@ export function createBank(opts = {}) {
   let worker = null;
   let workerAlive = false;
   let watchdog = 0;
+  /** The worker is late (WORKER_ASSIST_MS): sounds somebody waits for are made here meanwhile. */
+  let assist = false;
+  let assistTimer = 0;
   /** When the worker was made, and how long it took to say it started (stats: the watchdog's margin). */
   let workerMadeAt = 0;
   let startedMs = null;
@@ -147,12 +156,16 @@ export function createBank(opts = {}) {
   }
 
   // ------------------------------------------------ background rendering --
+  /** Made here now: everything without a worker; with a late one, only what somebody waits for. */
+  const wanted = ([i]) => !worker || records[i].asked || waiting.has(records[i].id);
   function slice() {
     sliceTimer = 0;
-    if (disposed) return;
+    if (disposed || (worker && !assist)) return;
     const t0 = performance.now();
-    while (pending.length > 0 && performance.now() - t0 < 4) {
-      const [index, variant] = pending.shift();
+    while (performance.now() - t0 < 4) {
+      const k = pending.findIndex(wanted);
+      if (k < 0) break;
+      const [index, variant] = pending.splice(k, 1)[0];
       const rec = records[index];
       if (has(rec, variant)) continue;
       try {
@@ -161,12 +174,12 @@ export function createBank(opts = {}) {
         onError(err);
       }
     }
-    if (pending.length > 0) sliceTimer = setTimeout(slice, 14);
+    if (pending.some(wanted)) sliceTimer = setTimeout(slice, 14);
   }
 
   /** Without a worker, and once allowed, work through the queue in slices. */
   function kick() {
-    if (!worker && mainThread && !sliceTimer && !disposed && pending.length > 0) sliceTimer = setTimeout(slice, 0);
+    if ((!worker || assist) && mainThread && !sliceTimer && !disposed && pending.length > 0) sliceTimer = setTimeout(slice, 0);
   }
 
   function fallBack() {
@@ -180,6 +193,7 @@ export function createBank(opts = {}) {
     worker = null;
     workerAlive = false;
     clearTimeout(watchdog);
+    clearTimeout(assistTimer);
     pending = pending.filter(([i, v]) => !has(records[i], v));
     kick();
   }
@@ -197,6 +211,8 @@ export function createBank(opts = {}) {
       const m = e.data;
       workerAlive = true;
       clearTimeout(watchdog);
+      clearTimeout(assistTimer);
+      assist = false;
       // Running: its sounds follow, however long the first takes.
       if (m && m.started) {
         startedMs = Math.round(performance.now() - workerMadeAt);
@@ -215,6 +231,10 @@ export function createBank(opts = {}) {
     watchdog = setTimeout(() => {
       if (!workerAlive) fallBack();
     }, opts.workerStartMs ?? WORKER_START_MS);
+    assistTimer = setTimeout(() => {
+      assist = !workerAlive;
+      kick();
+    }, opts.workerAssistMs ?? WORKER_ASSIST_MS);
     return true;
   }
 
@@ -314,7 +334,7 @@ export function createBank(opts = {}) {
             for (let v = 0; v < rec.variants; v++) jobs.push([rec.index, v]);
             enqueue(jobs, true);
           }
-          if (!worker) {
+          if (!worker || assist) {
             mainThread = true;
             kick();
           }
@@ -430,6 +450,7 @@ export function createBank(opts = {}) {
     dispose() {
       disposed = true;
       clearTimeout(watchdog);
+      clearTimeout(assistTimer);
       clearTimeout(sliceTimer);
       if (worker) worker.terminate();
       worker = null;

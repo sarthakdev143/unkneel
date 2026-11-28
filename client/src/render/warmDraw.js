@@ -108,3 +108,40 @@ export function uploadAhead(renderer, objects, lightScene, cam) {
   }
   for (const t of textures) renderer.initTexture(t);
 }
+
+/**
+ * Program-queue units (they make no program) that put `root`'s objects' buffers and textures on the GPU a
+ * few at a time: meshes, points and lines grouped up to `maxBytes` of vertex data (a larger one alone),
+ * each unit handing those of its objects that are still `live` to `upload` and noting them in `uploaded`
+ * (no unit again). Objects already noted get none; an upload that returns false notes nothing (a lost context).
+ * @param {THREE.Object3D} root
+ * @param {{uploaded: WeakSet<any>, maxBytes: number, live: (o: any) => boolean, upload: (objects: any[]) => boolean|void}} opts
+ * @returns {Array<() => any[]>}
+ */
+export function uploadUnits(root, { uploaded, maxBytes, live, upload }) {
+  const units = [];
+  let chunk = [];
+  let bytes = 0;
+  const flush = () => {
+    if (chunk.length === 0) return;
+    const objects = chunk;
+    chunk = [];
+    bytes = 0;
+    units.push(() => {
+      const now = objects.filter(live);
+      if (now.length > 0 && upload(now) !== false) for (const o of now) uploaded.add(o);
+      return [];
+    });
+  };
+  root.traverse((o) => {
+    if (!(o.isMesh || o.isPoints || o.isLine) || !o.geometry || uploaded.has(o)) return;
+    let size = o.geometry.index?.array?.byteLength || 0;
+    for (const a of Object.values(o.geometry.attributes)) size += a.array?.byteLength || 0;
+    if (o.isInstancedMesh) size += o.instanceMatrix.array.byteLength;
+    if (chunk.length > 0 && bytes + size > maxBytes) flush();
+    chunk.push(o);
+    bytes += size;
+  });
+  flush();
+  return units;
+}

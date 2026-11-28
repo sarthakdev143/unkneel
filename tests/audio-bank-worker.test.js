@@ -86,3 +86,29 @@ test('the bank worker says it has started the moment it is first asked, before i
     globalThis.self = saved;
   }
 });
+
+test('a bank worker late to start (WORKER_ASSIST_MS): only the sounds somebody waits for are made on the main thread meanwhile; the worker keeps the rest until its watchdog (home-smooth review)', async () => {
+  // main gave a silent worker up after 5 s and made the whole catalogue here (1-2.6 s frames on Home);
+  // waiting 15 s for every sound was silence for that long.
+  const { FakeWorker, made } = fakeWorker({ starts: false });
+  await withWorker(FakeWorker, async () => {
+    const bank = createBank({ workerStartMs: 10000, workerAssistMs: 40 });
+    bank.warm(true);
+    const ids = bank.ids();
+    const want = ids[0];
+    let heard = false;
+    bank.whenReady(want, () => (heard = true));
+    await wait(20);
+    assert.equal(heard, false, 'not before the assist');
+    await wait(250);
+    assert.equal(heard, true, 'the sound waited for is made here once the worker is late');
+    assert.equal(made[0].terminated, false, 'the worker is not given up on');
+    const ready = bank.stats().ready;
+    assert.ok(ready <= bank.get(want).variants, `only its variants are made here, the rest stays the worker's (${ready} of ${ids.length})`);
+    // It starts after all: nothing more is made here.
+    made[0].onmessage({ data: { started: true } });
+    await wait(100);
+    assert.equal(bank.stats().ready, ready);
+    bank.dispose();
+  });
+});

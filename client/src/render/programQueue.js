@@ -41,6 +41,8 @@ export function createProgramQueue(opts = {}) {
   /** Steps left before units run again (hold: the frames right after a preset goes in). */
   let held = 0;
   let limit = opts.limit ?? LINKS_IN_FLIGHT;
+  /** Behind the loading screen (or no frame at all): no frame to protect (setLimit). */
+  let behind = limit === Infinity;
   /** @type {Array<{units: CompileUnit[], next: number, open: number, done: (ok: boolean) => void}>} */
   const batches = [];
   /** @type {Array<{program: ProgramLike, batch: any, rec: {left: number, after: (() => void) | null}}>} */
@@ -55,7 +57,10 @@ export function createProgramQueue(opts = {}) {
     else batch.later -= 1;
   };
 
-  /** Programs seen linked at the end of a step: their first use waits for the next step's start. */
+  /**
+   * Linked programs waiting for their first use (flight records): seen linked at the end of a step, or
+   * past a step's first-use budget. A run counts a program done once it has been used.
+   */
   const firstUse = [];
   function useNow(program) {
     if (!warm || !alive(program)) return;
@@ -65,8 +70,22 @@ export function createProgramQueue(opts = {}) {
       report(err);
     }
   }
-  function settle(atStart) {
-    if (atStart) for (const p of firstUse.splice(0)) useNow(p);
+  function use(f) {
+    useNow(f.program);
+    f.batch.open -= 1;
+    f.rec.left -= 1;
+    if (f.rec.left === 0) due(f.batch, f.rec);
+  }
+  function settle(atStart, t0 = now()) {
+    // On screen a step's first uses are budgeted (one at least): each reads a program's logs and uniform
+    // table synchronously, and many links finishing together (the world hidden behind Home: no link
+    // limit) would all be read in one frame. Behind the loading screen, all of them.
+    let used = 0;
+    const room = () => atStart && (behind || used === 0 || now() - t0 < budgetMs);
+    while (firstUse.length > 0 && room()) {
+      use(firstUse.shift());
+      used += 1;
+    }
     for (let i = flight.length - 1; i >= 0; i--) {
       const f = flight[i];
       let ready = true;
@@ -77,14 +96,15 @@ export function createProgramQueue(opts = {}) {
       }
       if (!ready) continue;
       flight.splice(i, 1);
-      f.batch.open -= 1;
-      f.rec.left -= 1;
-      if (f.rec.left === 0) due(f.batch, f.rec);
-      // Its first use, while nothing else is linking: three's first draw of a program reads its
-      // logs, status and uniform table (synchronous calls that wait for the GPU process). At the
-      // start of a step, before the next compile is submitted, they wait for nothing.
-      if (atStart) useNow(f.program);
-      else firstUse.push(f.program);
+      // Its first use: three's first draw of a program reads its logs, status and uniform table
+      // (synchronous calls that wait for the GPU process). At the start of a step, before the next
+      // compile is submitted, they wait for nothing; past the budget, at the next step's start.
+      if (firstUse.length === 0 && room()) {
+        use(f);
+        used += 1;
+      } else {
+        firstUse.push(f);
+      }
     }
     for (let i = 0; i < batches.length; ) {
       const b = batches[i];
@@ -104,7 +124,9 @@ export function createProgramQueue(opts = {}) {
      * @param {CompileUnit[]} units
      * @param {{first?: boolean}} [opts] first: ahead of every queued run (a preset the player picked goes
      *   before background warm-ups; the links already in flight finish first)
-     * @returns {Promise<boolean> & {cancel: () => void}}
+     * @returns {Promise<boolean> & {cancel: () => void, drop: () => void}} drop: run no more of its units or
+     *   after work, but keep its links (it resolves once they have linked and been used: nothing is drawn
+     *   with one still linking, as cancel would allow)
      */
     run(units, opts = {}) {
       let done = () => {};
@@ -122,7 +144,18 @@ export function createProgramQueue(opts = {}) {
           batches.splice(at, 1);
           for (let i = flight.length - 1; i >= 0; i--) if (flight[i].batch === batch) flight.splice(i, 1);
           for (let i = afters.length - 1; i >= 0; i--) if (afters[i][0] === batch) afters.splice(i, 1);
+          // Linked ones still get their first use, but no after work of a cancelled run.
+          for (const f of firstUse) if (f.batch === batch) f.rec.after = null;
           batch.done(false);
+        },
+        drop() {
+          batch.next = batch.units.length;
+          for (let i = afters.length - 1; i >= 0; i--) {
+            if (afters[i][0] !== batch) continue;
+            afters.splice(i, 1);
+            batch.later -= 1;
+          }
+          for (const f of flight.concat(firstUse)) if (f.batch === batch) f.rec.after = null;
         },
       });
     },
@@ -132,17 +165,17 @@ export function createProgramQueue(opts = {}) {
       settle(true);
       if (held > 0) {
         held -= 1;
-        // Behind the loading screen (no link limit) there is no frame on screen to protect (load-2: boot's
-        // preset hold, still counting down after Home, held a match's warm-up back 0.7 s).
-        if (limit !== Infinity) return;
+        // Behind the loading screen there is no frame on screen to protect (load-2: boot's preset hold,
+        // still counting down after Home, held a match's warm-up back 0.7 s).
+        if (!behind) return;
       }
       const t0 = now();
       // On screen one a step (each may make the GPU process build a variant); behind the loading
       // screen as many as the frame budget holds, so a match load is not one frame per unit.
-      const afterCap = limit === Infinity ? Infinity : AFTERS_PER_STEP;
-      // Never while a program is linking: a unit that made no program of its own (its program was
-      // made by an earlier unit) would draw one still linking, and wait for it in the frame.
-      for (let n = 0; n < afterCap && afters.length > 0 && flight.length === 0 && (n === 0 || now() - t0 < budgetMs); n++) {
+      const afterCap = behind ? Infinity : AFTERS_PER_STEP;
+      // Never while a program is linking or waits for its first use: a unit that made no program of its
+      // own (its program was made by an earlier unit) would draw one still linking, and wait in the frame.
+      for (let n = 0; n < afterCap && afters.length > 0 && flight.length === 0 && firstUse.length === 0 && (n === 0 || now() - t0 < budgetMs); n++) {
         const [batch, after] = afters.shift();
         try {
           after();
@@ -174,9 +207,14 @@ export function createProgramQueue(opts = {}) {
       settle();
     },
 
-    /** Programs linking at once (Infinity: no limit, behind a loading screen), and optionally the frame budget. */
-    setLimit(n, frameBudgetMs) {
+    /**
+     * Programs linking at once (Infinity: no limit), optionally the frame budget, and whether no frame is on
+     * screen to protect (`behindScreen`, a loading screen: a hold does not stop units, after work and first
+     * uses run as many as the budget holds; by default with no limit).
+     */
+    setLimit(n, frameBudgetMs, behindScreen = n === Infinity) {
       limit = n > 0 ? n : 1;
+      behind = !!behindScreen;
       if (frameBudgetMs > 0) budgetMs = frameBudgetMs;
     },
     get limit() {
@@ -190,8 +228,10 @@ export function createProgramQueue(opts = {}) {
       held = Math.max(held, steps | 0);
     },
     /** Units waiting or programs linking. */
-    busy: () => batches.length > 0 || flight.length > 0 || afters.length > 0,
+    busy: () => batches.length > 0 || flight.length > 0 || afters.length > 0 || firstUse.length > 0,
     inFlight: () => flight.length,
+    /** A program is linking or waits for its first use: a frame drawing with it would wait for the GPU process. */
+    linking: () => flight.length > 0 || firstUse.length > 0,
     /** Units run so far (stats and tests). */
     compiled: () => compiled,
     /** Drop everything (context loss, dispose): every open run resolves false. */
