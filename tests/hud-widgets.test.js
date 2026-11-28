@@ -1189,7 +1189,8 @@ test('the spawn swap prompt: "[L] CHANGE LOADOUT · 5" over the inventory while 
   assert.equal(on(), true);
   assert.equal(h.dom.textOf(line()), 'L Change loadout 5', 'the key, the words, the seconds left');
   assert.equal(line().parentElement, h.el('hud-weapon'), 'in the weapon corner');
-  assert.equal(line().parentElement.children[0], line(), 'its top line, over the inventory');
+  const kids = [...line().parentElement.children];
+  assert.ok(kids.indexOf(line()) === kids.indexOf(h.el('hud-weapon__title')) - 1 && kids.indexOf(h.el('hud-inv')) < kids.indexOf(line()), 'right over the name line, under the inventory strip (which shows only after a change of weapon)');
   const sheet = hudCss('hudVitals.css');
   assert.match(sheet, /\.hud-weapon__warn,\s*\.hud-weapon__swap\s*\{\s*background:\s*rgba\(8, 10, 12, 0\.78\)/, 'on the corner\'s chip of shade (4.5:1 over any world)');
   h.game.swap = 3200;

@@ -69,18 +69,19 @@ function invRow(parent) {
 
 export function createWeapon(hud) {
   const el = h('div', 'hud-weapon hud-plate is-hidden', hud.fade);
+  // Inventory: both weapons, always on screen, the one in hand (or coming up) lit.
+  const inv = h('div', 'hud-inv', el);
+  const rows = [invRow(inv), invRow(inv), invRow(inv)];
+  const setInvHot = flag(inv, 'is-hot');
   // The spawn swap prompt (CONTRACT 9.13): the first seconds of a life, while a loadout change still
-  // applies at once, "[L] CHANGE LOADOUT · 5", counting down; gone on the first shot or damage.
+  // applies at once, "[L] CHANGE LOADOUT · 5", counting down; gone on the first shot or damage. Right over the
+  // name line, under the inventory strip (which shows only after a change of weapon).
   const swapLine = h('div', 'hud-weapon__swap', el);
   const swapKey = h('span', 'hud-key', swapLine);
   const setSwapKey = keyCell(swapKey);
   const setSwapText = textCell(h('span', null, swapLine), 'Change loadout');
   const setSwapCount = intCell(h('span', 'hud-weapon__swapn', swapLine), 0);
   const setSwapOn = flag(swapLine, 'is-on');
-  // Inventory: both weapons, always on screen, the one in hand (or coming up) lit.
-  const inv = h('div', 'hud-inv', el);
-  const rows = [invRow(inv), invRow(inv), invRow(inv)];
-  const setInvHot = flag(inv, 'is-hot');
   // The name line: the gun's silhouette, its name, its fire mode ("[KR-7] KR-7 AUTO").
   const title = h('div', 'hud-weapon__title', el);
   const glyph = createGlyph('kr7', 'hud-weapon__glyph');

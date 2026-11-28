@@ -218,7 +218,7 @@
 .hud-weapon__warn {
   display: none;
 }
-/* The spawn swap prompt (CONTRACT 9.13): one quiet line over the inventory for the first seconds of a
+/* The spawn swap prompt (CONTRACT 9.13): one quiet line over the name line for the first seconds of a
    life, "[L] CHANGE LOADOUT · 5", on the corner's chip of shade; nothing moves but its count. */
 .hud-weapon__swap {
   display: none;
@@ -492,7 +492,7 @@
   margin: calc(var(--hud-px) * -1) calc(var(--hud-px) * -6) calc(var(--hud-px) * -1) 0;
   padding: calc(var(--hud-px) * 1) calc(var(--hud-px) * 6);
 }
-/* A breath between the prompt and the inventory under it. */
+/* A breath between the prompt and the name line under it. */
 .hud-weapon__swap {
   margin-bottom: calc(var(--hud-px) * 5);
 }

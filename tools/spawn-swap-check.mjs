@@ -1,12 +1,15 @@
 // The spawn swap in a real visible Chrome on its own in-process server (CONTRACT 4.2, 4.3, 9.12, 9.13):
-// the local player is killed through the server object and respawns; then, with the real keyboard and
-// mouse:
-//   swap    inside the window: the weapon corner's "[L] CHANGE LOADOUT · 5", L opens the board ("Applies
-//           now · 4"), a click on the Longbow: the board closes by that click, the pointer is locked
-//           again, and the Longbow is in the hands at once (the server's state and the page's agree),
-//           drawn by the swap blend (a burst of frames of the old gun going down, the new one coming up)
-//   fired   the next life fires first: the prompt goes, L does nothing, the Pause's Loadout says "Applies
-//           at next spawn", a pick waits ("Loadout saved · Next spawn"), and the life after has it
+// a private room made and started from Home as a player does (no autoplay: a mouse player's pointer lock,
+// Pause and CLICK TO RESUME), its bots standing still; the local player is killed through the server
+// object and respawns; then, with the real keyboard and mouse:
+//   swap    inside the window: L opens the board ("Applies now · 4"), a click on the Longbow: the board
+//           closes by that click, the pointer is locked again, and the Longbow is in the hands at once
+//           (the server's state and the page's agree; the pick's own work and the long tasks are printed)
+//   fired   the next life: the weapon corner's "[L] CHANGE LOADOUT · 5", then a shot first: the prompt
+//           goes, L does nothing, the Pause's Loadout says "Applies at next spawn", a pick waits (announced
+//           as next spawn), and the life after has it
+//   blend   a re-equip with nothing over the view (the server's own setLoadout): the drawn gun model and
+//           its height every frame, the old gun low before the new one shows, the new one low as it does
 //   flip    the board opened at once and left open: "Applies now · 5" flips to "Applies at next spawn"
 //           when the window runs out
 //   resume  dead with the board up until the hold's cap: the spawn comes with no gesture, CLICK TO RESUME
@@ -17,7 +20,7 @@
 import { createRequire } from 'node:module';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
 
 const require = createRequire(import.meta.url);
 const args = process.argv.slice(2);
@@ -25,6 +28,8 @@ const arg = (name, def) => (args.find((a) => a.startsWith(`--${name}=`)) || `--$
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const out = resolve(arg('out', 'C:/Users/umesh/.claude/unkneel-tools/spawn-swap'));
 mkdirSync(out, { recursive: true });
+// The frames of an earlier run would read as this one's.
+for (const f of readdirSync(out)) if (/^(swap-3-blend|blend)-d+.jpg$/.test(f)) rmSync(join(out, f));
 const port = Number(arg('port', 3187));
 if (port === 3000 || port === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');
 const distDir = resolve(arg('dist', join(root, 'dist')));
@@ -62,11 +67,29 @@ try {
       localStorage.setItem('unkneel.tips', 'skip');
     } catch {}
   });
-  await page.goto(`http://127.0.0.1:${port}/?autoplay=1&map=testrange&mode=tdm&bots=2&mute=1&quality=${quality}`);
-  await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'live', null, { timeout: 180000, polling: 250 });
-  await page.waitForFunction(() => window.__bl.ctx.game.getLocalView().alive, null, { timeout: 30000, polling: 100 });
+  await page.goto(`http://127.0.0.1:${port}/?mute=1&quality=${quality}`);
+  await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu' && window.__bl.ctx.net?.getStatus?.() === 'open', null, { timeout: 180000, polling: 250 });
+  await sleep(800);
+  const press = async (sel) => {
+    const el = page.locator(sel).first();
+    await el.waitFor({ state: 'visible', timeout: 30000 });
+    await page.bringToFront();
+    const b = await el.boundingBox();
+    await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+  };
+  // A private room from Home (Home's own way in), on the test range, started by its host.
+  await press('.sh-home__tile--private');
+  await press('.sh-room__create');
+  await page.waitForFunction(() => window.__bl.ctx.app.getState() === 'lobby', null, { timeout: 30000, polling: 100 });
   const code = await page.evaluate(() => window.__bl.ctx.game.getRoom()?.code || null);
-  const match = server.rooms.get(code)?.match;
+  const room = server.rooms.get(code);
+  if (!room) throw new Error('no room on the server');
+  room.updateSettings(room.hostId, { mapId: 'testrange', mode: 'tdm', botCount: 2 });
+  await sleep(600);
+  await press('.sh-lobby__start');
+  await page.waitForFunction(() => window.__bl.ctx.app.getState() === 'live', null, { timeout: 180000, polling: 250 });
+  await page.waitForFunction(() => window.__bl.ctx.game.getLocalView().alive, null, { timeout: 30000, polling: 100 });
+  const match = room.match;
   if (!match) throw new Error('no match on the server');
   const all = () => [...match.players.values()];
   const human = all().find((p) => !p.brain);
@@ -87,7 +110,7 @@ try {
         alive: g.getLocalView().alive, weapons: s ? [...s.weapons] : null, swap: Math.round(g.getSpawnSwap()), panel: ctx.shell.getPanel(),
         locked: !!document.pointerLockElement, chip: chip && chip.classList.contains('is-on') ? chip.textContent : '',
         note: note && note.isConnected && note.offsetParent !== null ? note.textContent : '',
-        resume: !!document.querySelector('.hud-resume.is-on'),
+        resume: !!document.querySelector('.hud-resume.is-on'), mode: ctx.input.getMode(), device: ctx.input.getDevice?.(),
         status: document.querySelector('.hud-status.is-on')?.textContent || '',
       };
     }),
@@ -104,52 +127,113 @@ try {
     const s = human.state;
     s.spawnProt = 0;
     const by = all().find((p) => p.brain);
-    applyDamage(match, human, by.id, 1000, 'kr7', ZONE.HEAD, s.x, s.y + 1.6, s.z, s.x + 4, s.y + 1.6, s.z);
+    applyDamage(match, human, by ? by.id : 0, 1000, 'kr7', ZONE.HEAD, s.x, s.y + 1.6, s.z, s.x + 4, s.y + 1.6, s.z);
     await waitPage(() => !window.__bl.ctx.game.getLocalView().alive, 5000);
     if (hold) return;
     await waitPage(() => window.__bl.ctx.game.getLocalView().alive, 15000);
   }
 
-  // The pointer, taken by a real click on CLICK TO PLAY.
+  /** The pointer, taken by a real click on CLICK TO PLAY / CLICK TO RESUME (Chrome may refuse one right after a release). */
+  async function takePointer() {
+    for (let i = 0; i < 4 && !(await page$.state()).locked; i++) {
+      // The page must be in front for a lock (another window on this desktop may have the focus).
+      await page.bringToFront();
+      await page.mouse.click(VIEW.width / 2, VIEW.height / 2);
+      await waitPage(() => !!document.pointerLockElement, 1500).catch(() => {});
+    }
+    return (await page$.state()).locked;
+  }
+  /** A key pressed as a player does it: the page in front (another window on this desktop may have the focus). */
+  const key = async (code) => {
+    await page.bringToFront();
+    await page.keyboard.press(code);
+  };
+  /** What Esc does in a real Chrome with the pointer locked: the browser drops the lock (the game opens the Pause). */
+  const esc = async () => {
+    if ((await page$.state()).locked) await page.evaluate(() => document.exitPointerLock());
+    else await key('Escape');
+  };
   await sleep(1200);
-  await page.mouse.click(VIEW.width / 2, VIEW.height / 2);
-  await waitPage(() => !!document.pointerLockElement, 5000).catch(() => {});
-  await sleep(500);
-  check('pointer locked to start', (await page$.state()).locked, {});
+  check('pointer locked to start', await takePointer(), await page$.state());
+  // The page's own clock: when the pick was clicked, when the new gun was in the local state.
+  await page.evaluate(() => {
+    const P = (window.__ss = { downAt: 0, inHandsAt: 0, want: '', long: [], emits: [], changes: [] });
+    // How long the pick's own work takes on the main thread (the board, the session, the viewmodel's
+    // build of the new guns), and every LOADOUT_CHANGED (pending: next spawn).
+    const bus = window.__bl.ctx.events;
+    const emit = bus.emit.bind(bus);
+    bus.emit = (name, payload) => {
+      if (name !== 'ui:setloadout') return emit(name, payload);
+      const t0 = performance.now();
+      const r = emit(name, payload);
+      P.emits.push([Math.round(t0 - P.downAt), Math.round(performance.now() - t0)]);
+      return r;
+    };
+    bus.on('loadout:changed', (p) => P.changes.push({ primary: p.loadout.primary, pending: p.pending }));
+    window.addEventListener('pointerdown', () => (P.downAt = performance.now()), true);
+    // Long main-thread tasks around the pick (a rig built, a shader compiled): what a hitch there would be.
+    try {
+      new PerformanceObserver((list) => {
+        for (const e of list.getEntries()) if (P.want) P.long.push([Math.round(e.startTime - P.downAt), Math.round(e.duration)]);
+      }).observe({ type: 'longtask', buffered: false });
+    } catch {}
+    const tick = () => {
+      const s = window.__bl.ctx.game.getLocalState();
+      if (P.want && !P.inHandsAt && s && s.weapons[0] === P.want) P.inHandsAt = performance.now();
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  const cdp = await context.newCDPSession(page);
+  let clip = null;
+  cdp.on('Page.screencastFrame', (f) => {
+    if (clip) clip.push(f.data);
+    cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => {});
+  });
 
   // ---- swap ------------------------------------------------------------------------------------
+  // L at once (on a loaded machine a screenshot first would eat the window): the prompt is shot in the next life.
   await dieAndRespawn();
-  await sleep(250);
+  await key('KeyL');
+  await waitPage(() => window.__bl.ctx.shell.getPanel() === 'loadout', 8000);
+  await sleep(300);
   let st = await page$.state();
-  await shot('swap-1-prompt');
-  check('the prompt is up at the respawn', /Change loadout/.test(st.chip) && st.swap > SPAWN_SWAP_MS - 1500, { chip: st.chip, swap: st.swap });
-  await page.keyboard.press('KeyL');
-  await waitPage(() => window.__bl.ctx.shell.getPanel() === 'loadout', 3000);
-  await sleep(450);
-  st = await page$.state();
   await shot('swap-2-board-now');
   check('L opens the board alive in the window, "Applies now"', st.panel === 'loadout' && /^Applies now · \d$/.test(st.note), { note: st.note, locked: st.locked });
   const box = await page.locator('.sh-card[data-id="longbow"]').boundingBox();
+  await page.evaluate(() => (window.__ss.want = 'longbow'));
+  clip = [];
+  await page.bringToFront();
+  await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 80, everyNthFrame: 1, maxWidth: VIEW.width, maxHeight: VIEW.height });
   const clickAt = Date.now();
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  const frames = [];
-  for (let i = 0; i < 7; i++) {
-    frames.push(`swap-3-blend-${i}`);
-    await shot(frames[i]);
-    await sleep(40);
-  }
-  await waitFor(() => human.state.weapons[0] === 'longbow', 2000);
-  await waitPage(() => window.__bl.ctx.game.getLocalState()?.weapons[0] === 'longbow', 3000).catch(() => {});
-  const inHands = Date.now() - clickAt;
-  await sleep(600);
+  await waitFor(() => human.state.weapons[0] === 'longbow', 2000, 2);
+  const serverMs = Date.now() - clickAt;
+  await waitPage(() => window.__ss.inHandsAt > 0, 3000).catch(() => {});
+  await sleep(900);
+  await cdp.send('Page.stopScreencast');
+  const frames = clip;
+  clip = null;
+  // The swap as it played: the board fading, the old gun going down, the new one coming up.
+  frames.slice(0, 40).forEach((data, i) => writeFileSync(join(out, `swap-3-blend-${String(i).padStart(2, '0')}.jpg`), Buffer.from(data, 'base64')));
+  const probe = await page.evaluate(() => window.__ss);
+  const inHands = Math.round(probe.inHandsAt - probe.downAt);
+  summary.swapLongTasks = probe.long;
+  summary.swapPickWork = probe.emits;
+  console.log(`the pick's own work (start ms after the click, duration ms): ${JSON.stringify(probe.emits)}`);
+  console.log(`long tasks around the pick (start ms after the click, duration ms): ${JSON.stringify(probe.long)}`);
   st = await page$.state();
   await shot('swap-4-in-hands');
-  check('the pick is in the hands at once, the board closed by the click, the pointer locked again', human.state.weapons[0] === 'longbow' && st.weapons?.[0] === 'longbow' && !st.panel && st.locked && !st.resume, {
-    server: [...human.state.weapons], page: st.weapons, panel: st.panel, locked: st.locked, resume: st.resume, ms: inHands, swapLeft: st.swap, chip: st.chip,
+  check('the pick is in the hands at once, the board closed by the click, the pointer locked again', human.state.weapons[0] === 'longbow' && st.weapons?.[0] === 'longbow' && !st.panel && st.locked && !st.resume && serverMs < 1000, {
+    server: [...human.state.weapons], page: st.weapons, panel: st.panel, locked: st.locked, resume: st.resume, ms: inHands, serverMs, swapLeft: st.swap, chip: st.chip,
   });
 
   // ---- fired: the next life shoots first --------------------------------------------------------
   await dieAndRespawn();
+  await waitPage(() => window.__bl.ctx.game.getSpawnSwap() > 0, 3000).catch(() => {});
+  st = await page$.state();
+  await shot('swap-1-prompt');
+  check('the prompt is up at the respawn', /Change loadout/.test(st.chip) && st.swap > 0, { chip: st.chip, swap: st.swap });
   await sleep(700);
   await page.mouse.down();
   await sleep(60);
@@ -158,15 +242,15 @@ try {
   st = await page$.state();
   await shot('fired-1-after-shot');
   check('the first shot closes the window: no prompt', human.shots > 0 && st.swap === 0 && st.chip === '' && human.swapUntil === 0, { shots: human.shots, swap: st.swap, chip: st.chip });
-  await page.keyboard.press('KeyL');
+  await key('KeyL');
   await sleep(300);
   check('L does nothing after the window', (await page$.state()).panel === null, {});
   // The Pause's Loadout: Esc frees the pointer and opens the Pause.
-  await page.keyboard.press('Escape');
-  await waitPage(() => window.__bl.ctx.shell.getPanel() === 'pause', 3000);
+  await esc();
+  await waitPage(() => window.__bl.ctx.shell.getPanel() === 'pause', 8000);
   await sleep(300);
   await page.locator('button.sh-pause__item', { hasText: /^Loadout$/i }).first().click();
-  await waitPage(() => window.__bl.ctx.shell.getPanel() === 'loadout', 3000);
+  await waitPage(() => window.__bl.ctx.shell.getPanel() === 'loadout', 8000);
   await sleep(450);
   st = await page$.state();
   await shot('fired-2-board-next');
@@ -176,20 +260,76 @@ try {
   await sleep(400);
   st = await page$.state();
   check('the pick waits: the board stays, the hands keep the Longbow', st.panel === 'loadout' && human.state.weapons[0] === 'longbow' && st.weapons?.[0] === 'longbow', { panel: st.panel, weapons: st.weapons });
-  await page.keyboard.press('Escape');
-  await sleep(250);
-  await page.keyboard.press('Escape');
+  await key('Escape');
+  await waitPage(() => window.__bl.ctx.shell.getPanel() === 'pause', 8000);
   await sleep(300);
-  await page.mouse.click(VIEW.width / 2, VIEW.height / 2);
-  await sleep(500);
+  // RESUME: back to the match with the pointer; the HUD's line about the pick is still up.
+  await page.bringToFront();
+  await page.locator('button.sh-pause__item').first().click();
+  await waitPage(() => window.__bl.ctx.shell.getPanel() === null, 3000).catch(() => {});
+  await sleep(150);
+  await shot('fired-3-saved-next-spawn');
+  st = await page$.state();
+  const changes = await page.evaluate(() => window.__ss.changes);
+  check('the pick is announced as waiting for the next spawn', changes.at(-1)?.primary === 'hammer' && changes.at(-1)?.pending === true, { last: changes.at(-1), status: st.status });
+  await takePointer();
   await dieAndRespawn();
   await sleep(300);
   check('the life after has it', human.state.weapons[0] === 'hammer', { server: [...human.state.weapons] });
 
+  // ---- blend: the re-equip with nothing over the view (the server's own setLoadout, as the board's pick
+  // sends it), so the swap blend itself is on the frames: the Hammer goes down, the Vesper comes up.
+  await dieAndRespawn();
+  await sleep(900);
+  clip = [];
+  await page.bringToFront();
+  await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 80, everyNthFrame: 1, maxWidth: VIEW.width, maxHeight: VIEW.height });
+  // Every frame, the gun the first-person rig draws (its model, `viewmodel-weapon:<id>`) and its height in the
+  // view's own space: which gun is in the hands, and where.
+  await page.evaluate(() => {
+    const M = (window.__mz = []);
+    const eng = window.__bl.ctx.engine;
+    const vm = (eng.viewScene || eng.viewCamera).getObjectByName('viewmodel');
+    const t0 = performance.now();
+    const tick = () => {
+      let shown = '';
+      let y = 0;
+      for (const c of vm.children) {
+        if (c.visible && c.name.startsWith('viewmodel-weapon:')) {
+          shown = c.name.slice(17);
+          y = c.position.y;
+        }
+      }
+      M.push([Math.round(performance.now() - t0), vm.visible ? shown : '', +y.toFixed(3)]);
+      if (M.length < 400) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await sleep(150);
+  room.setLoadout(human.id, { primary: 'vesper', secondary: 'p9', tactical: 'flash' });
+  await sleep(900);
+  await cdp.send('Page.stopScreencast');
+  const mz = await page.evaluate(() => window.__mz.slice());
+  summary.blendMuzzle = mz;
+  // Where the drawn gun changes, both guns must be low (the old one put away, the new one coming up): never a
+  // jump from one gun at rest to the other at rest.
+  const cut = mz.findIndex((m, i) => i > 0 && m[1] === 'vesper' && mz[i - 1][1] === 'hammer');
+  const restY = mz.length ? mz[0][2] : 0;
+  const atCut = cut > 0 ? [mz[cut - 1], mz[cut]] : null;
+  console.log(`blend: [ms, gun drawn, its height] ${JSON.stringify(mz.slice(0, 40))}`);
+  check('the swap blend: the old gun goes down before the new one comes up (no gun-to-gun pop at rest)', cut > 0 && atCut[0][2] < restY - 0.08 && atCut[1][2] < restY - 0.08, { restY, atCut, frames: mz.length });
+  const blend = clip;
+  clip = null;
+  blend.slice(0, 40).forEach((data, i) => writeFileSync(join(out, `blend-${String(i).padStart(2, '0')}.jpg`), Buffer.from(data, 'base64')));
+  check('the re-equip in the open: in the hands, frames of the blend saved', human.state.weapons[0] === 'vesper' && blend.length > 0, { frames: blend.length });
+
   // ---- flip: the board left open while the window runs out ---------------------------------------
   await dieAndRespawn();
-  await page.keyboard.press('KeyL');
-  await waitPage(() => window.__bl.ctx.shell.getPanel() === 'loadout', 3000);
+  await waitPage(() => window.__bl.ctx.game.getSpawnSwap() > 0, 2000).catch(() => {});
+  console.log(`flip: before L ${JSON.stringify(await page$.state())}`);
+  await page.bringToFront();
+  await key('KeyL');
+  await waitPage(() => window.__bl.ctx.shell.getPanel() === 'loadout', 8000);
   await sleep(300);
   const before = (await page$.state()).note;
   await shot('flip-1-board-now');
@@ -197,25 +337,25 @@ try {
   await sleep(200);
   await shot('flip-2-board-next');
   check('the line flips when the window runs out', /^Applies now · \d$/.test(before), { before, after: (await page$.state()).note });
-  await page.keyboard.press('Escape');
+  await key('Escape');
   await sleep(300);
-  await page.mouse.click(VIEW.width / 2, VIEW.height / 2);
-  await sleep(500);
+  await takePointer();
 
   // ---- resume: dead on the board until the hold's cap ------------------------------------------
   await dieAndRespawn({ hold: true });
   await sleep(300);
-  await page.keyboard.press('KeyL');
-  await waitPage(() => window.__bl.ctx.shell.getPanel() === 'loadout', 3000);
+  await key('KeyL');
+  await waitPage(() => window.__bl.ctx.shell.getPanel() === 'loadout', 8000);
   await waitPage(() => window.__bl.ctx.game.getLocalView().alive, RESPAWN_HOLD_MAX * 1000 + 3000);
   await sleep(400);
   st = await page$.state();
   await shot('resume-1-click-to-resume');
-  check('spawned at the cap: CLICK TO RESUME and the prompt side by side', st.resume && /Change loadout/.test(st.chip), { resume: st.resume, chip: st.chip, locked: st.locked });
+  check('spawned at the cap: CLICK TO RESUME and the prompt side by side', st.resume && /Change loadout/.test(st.chip), st);
 
   check('no page errors', pageErrors.length === 0, { errors: pageErrors.slice(0, 5) });
 } catch (err) {
   summary.failures.push(`error: ${err.message}`);
+  await page.screenshot({ path: join(out, 'error.png') }).catch(() => {});
   console.log(`FAIL ${err.stack}`);
 } finally {
   writeFileSync(join(out, 'summary.json'), JSON.stringify(summary, null, 2));
