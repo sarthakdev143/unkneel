@@ -303,10 +303,17 @@ export function createDecalLayer(opts) {
       slicer.resume();
       if (await slicer.pause()) return null;
       // Packed now and painted off the thread (decalAtlas.js start): the meshes are made from the cells'
-      // places and the build goes on; settle() puts the pixels in (or paints them here) before it returns.
+      // places and the build goes on; settle() puts the pixels in before it returns.
       const started = atlas.start(isCancelled);
       if (!started) return null;
       const { texture } = started;
+      // No worker for it (off Home, or a Home build a match load took over): painted here, before the meshes,
+      // where the build always painted it. Painted later, behind the build's last steps, its slices made a
+      // match load's build 0.3-0.5 s longer (PLAY at the build's start, home-salvage).
+      if (!started.offThread && !(await started.settle(slicer))) {
+        texture.dispose();
+        return null;
+      }
       if (await slicer.pause()) {
         texture.dispose();
         return null;

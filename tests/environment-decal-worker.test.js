@@ -15,6 +15,7 @@ await loadPainter();
 import { paintAtlas, painterOf, FONT } from '../client/src/world/decalPaint.js';
 import { DECAL_ART } from '../client/src/world/decalArt.js';
 import { createSlicer } from '../client/src/world/util.js';
+import { createDecalLayer } from '../client/src/world/decals.js';
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -405,5 +406,41 @@ test('a worker spawned ahead that is slow to start is not given up on before any
     assert.equal(atlas.paintInfo.where, 'worker', 'painted by the worker, not given up on');
     assert.equal(made.length, 1);
     assert.equal(log.filter((l) => l[0] === 'getImageData').length, 0);
+  });
+});
+
+test('without a worker the layer paints its atlas before it makes its meshes, where the build always painted it; with one it goes on and settle() puts the pixels in (home-salvage: painted behind the last steps of the build, the build of a match load was 0.3-0.5 s longer)', async () => {
+  const decals = [
+    { kind: 'oil_stain', pos: [0, 0, 0], normal: [0, 1, 0], rot: 0, size: [1, 1], color: -1, seed: 3 },
+    { kind: 'stencil_text', pos: [2, 1, 0], normal: [0, 0, 1], rot: 0, size: [1.2, 0.3], color: -1, text: 'BAY 4', seed: 5 },
+  ];
+  const reads = (log) => log.filter((l) => l[0] === 'getImageData').length;
+  // On the page (off Home, or a Home build a match load took over).
+  const log = [];
+  await withGlobals({ document: fakeDocument(log), Worker: undefined, OffscreenCanvas: undefined }, async () => {
+    const layer = createDecalLayer({ textureSize: 512, anisotropy: 1, baker: null, report: () => {}, worker: false });
+    layer.addMapDecals(decals);
+    const part = await layer.build(createSlicer(() => false, 1000));
+    assert.ok(part, 'built');
+    const painted = reads(log);
+    assert.ok(painted >= 2, `painted before build() returned (${painted} cells read back)`);
+    assert.ok(part.objects.length > 0);
+    assert.equal(await part.settle(createSlicer(() => false, 1000)), true);
+    assert.equal(reads(log), painted, 'settle() paints nothing more: it was painted once');
+    assert.equal(part.stats.paint.where, 'page');
+  });
+  // Off the thread: build() returns before the pixels.
+  const { FakeWorker, made } = fakeWorker({ slowMs: 60 });
+  const off = [];
+  await withGlobals({ document: fakeDocument(off), Worker: FakeWorker, OffscreenCanvas: class {} }, async () => {
+    const layer = createDecalLayer({ textureSize: 512, anisotropy: 1, baker: null, report: () => {} });
+    layer.addMapDecals(decals);
+    const part = await layer.build(createSlicer(() => false, 1000));
+    assert.ok(part);
+    assert.equal(made.length, 1);
+    assert.equal(part.objects[0].material.map.image.data.some((v) => v !== 0), false, 'blank while the worker paints');
+    assert.equal(await part.settle(createSlicer(() => false, 1000)), true);
+    assert.equal(reads(off), 0, 'the page painted nothing');
+    assert.equal(part.stats.paint.where, 'worker');
   });
 });

@@ -250,9 +250,10 @@ export function createDecalAtlas(opts) {
      * blank, with every cell's place (uv() is final), so the decal meshes are made and the build goes on
      * while the paint worker paints. settle(slicer) then waits for the pixels and puts them in the texture,
      * or paints them on the page, in slices, where the worker could not; false when the build is gone.
-     * Null without a DOM or a cell.
+     * `offThread` says a worker took the cells (false: settle paints them on the page). settle() is run once:
+     * asked again, it answers what the first asking did. Null without a DOM or a cell.
      * @param {() => boolean} [isCancelled] the build is gone: the worker is stopped
-     * @returns {{texture: THREE.Texture, settle: (slicer: ReturnType<import('./util.js').createSlicer>) => Promise<boolean>}|null}
+     * @returns {{texture: THREE.Texture, offThread: boolean, settle: (slicer: ReturnType<import('./util.js').createSlicer>) => Promise<boolean>}|null}
      */
     start(isCancelled = () => false) {
       const packed = pack();
@@ -270,23 +271,28 @@ export function createDecalAtlas(opts) {
       painter = null;
       const t0 = clock();
       const job = worker ? worker.paint({ size, scratchW, scratchH, cells: list.map(cellMessage) }, isCancelled) : null;
+      /** The pixels in: the worker's, or the page's own painting (in slices); false when the build is gone. */
+      const settle = async (slicer) => {
+        slicer.suspend();
+        const painted = job ? await job : null;
+        slicer.resume();
+        if (painted === 'cancelled') return false;
+        if (painted) {
+          texture.image.data = painted.data;
+          paintInfo = { where: 'worker', ms: { ...painted.ms, wait: Math.round(clock() - t0) } };
+        } else {
+          paintInfo = { where: 'page', ms: null };
+          if (!(await paintOnPage(list, scratchW, scratchH, texture.image.data, slicer))) return false;
+        }
+        texture.needsUpdate = true;
+        return true;
+      };
+      /** @type {Promise<boolean>|null} */
+      let settling = null;
       return {
         texture,
-        async settle(slicer) {
-          slicer.suspend();
-          const painted = job ? await job : null;
-          slicer.resume();
-          if (painted === 'cancelled') return false;
-          if (painted) {
-            texture.image.data = painted.data;
-            paintInfo = { where: 'worker', ms: { ...painted.ms, wait: Math.round(clock() - t0) } };
-          } else {
-            paintInfo = { where: 'page', ms: null };
-            if (!(await paintOnPage(list, scratchW, scratchH, texture.image.data, slicer))) return false;
-          }
-          texture.needsUpdate = true;
-          return true;
-        },
+        offThread: !!job,
+        settle: (slicer) => (settling ||= settle(slicer)),
       };
     },
   };
