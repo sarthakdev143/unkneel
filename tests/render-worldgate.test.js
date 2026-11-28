@@ -202,7 +202,7 @@ test('engine: the backdrop\'s programs are prepared through the program queue, a
   assert.match(prepare, /list\.push\(\(\) => \(renderer && !contextLost \? renderer\.info\.programs\.slice\(\) : \[\]\)\)/, 'and last every program, first used at a step\'s start (boot\'s ones too)');
   const update = block(src, 'update(dt, frame) {');
   assert.match(update, /if \(loading\) worldGate\.cool\(\);/, 'a match load drops Home\'s warm frames and what its preparations had still to do');
-  assert.match(update, /programs\.setLimit\(loading \? Infinity : LINKS_IN_FLIGHT, loading \? LOADING_BUDGET_MS : COMPILE_BUDGET_MS, loading\);/, 'one link at a time but behind the loading screen (in parallel they starved Home)');
+  assert.match(update, /programs\.setLimit\(loading \|\| !worldGate\.visible \? Infinity : LINKS_IN_FLIGHT, loading \? LOADING_BUDGET_MS : COMPILE_BUDGET_MS, loading\);/, 'links in parallel behind any screen hiding the world; only behind the loading screen is there no frame to protect');
 });
 
 test('world gate: prepare(done) holds the warm frames until every preparation has settled, then they come (home-smooth review)', async () => {
