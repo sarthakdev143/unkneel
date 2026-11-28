@@ -11,6 +11,7 @@ import { createWorld } from '../shared/sim/world.js';
 import { simStatus } from '../shared/simStatus.js';
 import { createEnvironment } from '../client/src/world/index.js';
 import { createDecalLayer } from '../client/src/world/decals.js';
+import { createEventBus, EV } from '../shared/events.js';
 
 const SKIP_WORLD = simStatus().world ? false : 'shared/sim/world.js is a placeholder';
 
@@ -110,4 +111,35 @@ test('the atlas is painted in the worker on Home\'s builds only, while they are 
     handle.dispose();
     env.dispose();
   }
+});
+
+test('PLAY pressed on Home before the atlas is packed (its match load not begun yet: the server answers later) has the page paint it; cancelled, the worker again; the next Home build forgets an old press', { skip: SKIP_WORLD }, async () => {
+  const mapDef = await loadMap('testrange');
+  const engine = { scene: { add: () => {} }, precompile: () => Promise.resolve() };
+  const events = createEventBus();
+  const seen = [];
+  const decalLayer = (opts) => {
+    const real = createDecalLayer(opts);
+    return { ...real, build: (...a) => (seen.push(opts.worker()), real.build(...a)) };
+  };
+  const env = createEnvironment({ decalLayer });
+  env.init({ world: createWorld(mapDef), mapDef, debug: { reportError() {}, registerCommand() {} }, engine, app: { getState: () => 'menu' }, events });
+  await env.dev.ready();
+  const build = async (onProps) => {
+    const handle = await env.buildMap(mapDef, { onProgress: (f, l) => l === 'Placing props' && onProps() });
+    assert.ok(handle);
+    handle.dispose();
+  };
+  // PLAY during the props: the state is still menu, the match load has not begun.
+  await build(() => events.emit(EV.UI_QUICK_PLAY, { name: 'X' }));
+  // PLAY, then its CANCEL, before the atlas.
+  await build(() => {
+    events.emit(EV.UI_QUICK_PLAY, { name: 'X' });
+    events.emit(EV.UI_CANCEL_QUICK_PLAY, {});
+  });
+  // PLAY before this build began (a match came and went): a new Home build starts afresh.
+  events.emit(EV.UI_QUICK_PLAY, { name: 'X' });
+  await build(() => {});
+  assert.deepEqual(seen, [false, true, true]);
+  env.dispose();
 });

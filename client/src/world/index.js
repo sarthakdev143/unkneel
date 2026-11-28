@@ -81,6 +81,11 @@ export function createEnvironment(options = {}) {
   let sky = null;
   /** @type {Array<() => void>} */
   const subscriptions = [];
+  /**
+   * PLAY pressed on Home (a Quick Play asked for, not cancelled): its match load takes Home's build over
+   * when the server answers (`loading`), up to seconds later. Cleared as a build starts on Home.
+   */
+  let quickPlayAsked = false;
   /** Geometries and textures of objects handed out by buildProp(). */
   const loose = [];
   /** Used when no engine provides the shared wind uniforms. */
@@ -196,14 +201,16 @@ export function createEnvironment(options = {}) {
     };
     /**
      * A build started on Home (the app's state was `menu` as it began) has its decal atlas painted in a
-     * worker (step 4) while it is still Home's (`menu` when the atlas is packed). One started anywhere else
-     * (boot, a match load), or a Home build a match load took over before its atlas (PLAY early in the build),
-     * has the page paint it, as before: no frame there to protect, and a worker starting under a match
-     * load took 2.7-3 s to start (PLAY 0.4 s later than main's) and on a busy laptop made a returning
-     * player's build 0.3-0.4 s longer (home-smooth review).
+     * worker (step 4) while it is still Home's (`menu` when the atlas is packed, and no PLAY pressed). One
+     * started anywhere else (boot, a match load), or a Home build PLAY was pressed during before its atlas
+     * (its match load takes the build over), has the page paint it, as before: no frame there to protect,
+     * and a worker painting under a match load made it 0.4 s later than main's (PLAY early in the build,
+     * home-salvage); on a busy laptop a worker's start made a returning player's build 0.3-0.4 s longer
+     * (home-smooth review).
      */
     const home = ctx?.app?.getState?.() === 'menu';
-    const homeStill = () => home && ctx?.app?.getState?.() === 'menu';
+    if (home) quickPlayAsked = false;
+    const homeStill = () => home && !quickPlayAsked && ctx?.app?.getState?.() === 'menu';
     /** The decal layer (step 3 on): a paint worker it spawned ahead is let go if the build ends without it. */
     let decals = null;
 
@@ -651,6 +658,8 @@ export function createEnvironment(options = {}) {
       if (ctx?.events?.on) {
         try {
           subscriptions.push(ctx.events.on(EV.QUALITY_CHANGED, () => access.sync()));
+          subscriptions.push(ctx.events.on(EV.UI_QUICK_PLAY, () => (quickPlayAsked = true)));
+          subscriptions.push(ctx.events.on(EV.UI_CANCEL_QUICK_PLAY, () => (quickPlayAsked = false)));
         } catch (err) {
           report('environment: subscribe', err);
         }

@@ -4767,7 +4767,7 @@ consumers that predicted them can skip.
 |---|---|---|---|---|---|
 | `UI_CREATE_ROOM` | `ui:createroom` | `{ name, settings?: Partial<RoomSettings> }` | shell; core (`?autoplay`) | game → `createRoom` | UI |
 | `UI_JOIN_ROOM` | `ui:joinroom` | `{ name, code }` | shell | game: save the `callsign` setting, → `joinRoom` (same for create / quick play) | UI |
-| `UI_QUICK_PLAY` | `ui:quickplay` | `{ name }` | shell | game → `quickPlay` | UI |
+| `UI_QUICK_PLAY` | `ui:quickplay` | `{ name }` | shell | game → `quickPlay`; environment (a Home build not yet at its decal atlas has the page paint it, 9.7 step 4) | UI |
 | `UI_LEAVE_ROOM` | `ui:leaveroom` | `{}` | shell | game → `leaveRoom`, then the leave sequence below; in an offline session core closes Training first (7.1), and no `leaveRoom` goes out for its room | UI |
 | `UI_SET_TEAM` | `ui:setteam` | `{ team: 0\|1\|2 }` | shell | game → `setTeam` | UI |
 | `UI_SET_LOADOUT` | `ui:setloadout` | `{ loadout }` | shell | game: sanitise, save setting `loadout`, send `setLoadout` when in a room, emit `LOADOUT_CHANGED`. This is the ONLY way the loadout changes | UI |
@@ -4791,7 +4791,7 @@ consumers that predicted them can skip.
 | `UI_SET_READY` | `ui:setready` | `{ ready: boolean }` | shell | game → `setReady` | UI |
 | `UI_PLAY_AGAIN` | `ui:playagain` | `{ name }` | shell (a public summary's PLAY AGAIN) | game: save the `callsign` setting, → `playAgain { name, loadout: getLoadout() }` | UI |
 | `UI_BACK_TO_ROOM` | `ui:backtoroom` | `{}` | shell (a private summary's BACK TO ROOM) | game → `backToRoom` (the summary closes on the `roomState` that says this player is back, or gives way to the room's `matchStart`) | UI |
-| `UI_CANCEL_QUICK_PLAY` | `ui:cancelquickplay` | `{}` | shell (Home's CANCEL while a match is being found) | game → `leaveRoom`. **Per request**: `game` counts the room requests it sent (`createRoom`, `joinRoom`, `quickPlay`) and the answers, in order (a first `roomState`, or an `error` with a room refusal code); every request sent before the CANCEL is cancelled, one sent after it is not. A room the Quick Play already joined is left (`ROOM_LEFT {reason: 'left'}`); the answer to a cancelled request still on its way is dropped unseen when it comes (its `roomState`, and the `matchStart` behind it, which has no room). A `roomState` from the room just left with the same `you` is a broadcast still in flight, never a join (a new join gets a new id) | UI |
+| `UI_CANCEL_QUICK_PLAY` | `ui:cancelquickplay` | `{}` | shell (Home's CANCEL while a match is being found) | environment (9.7 step 4: Home's build is Home's again); game → `leaveRoom`. **Per request**: `game` counts the room requests it sent (`createRoom`, `joinRoom`, `quickPlay`) and the answers, in order (a first `roomState`, or an `error` with a room refusal code); every request sent before the CANCEL is cancelled, one sent after it is not. A room the Quick Play already joined is left (`ROOM_LEFT {reason: 'left'}`); the answer to a cancelled request still on its way is dropped unseen when it comes (its `roomState`, and the `matchStart` behind it, which has no room). A `roomState` from the room just left with the same `you` is a broadcast still in flight, never a join (a new join gets a new id) | UI |
 
 **Leaving a room** (the local player stops being in a room: `UI_LEAVE_ROOM`, or a `kicked`
 message). `game` does, in this order: (1) clear its room and match state, so `getRoom()` and
@@ -5717,7 +5717,8 @@ progress (`'Generating materials'`, `'Building geometry'`, `'Baking light'`, `'P
    `DECAL_OFFSET.STATIC` (5 mm) along the normal, `polygonOffset(-1, -1)`, `depthWrite: false`,
    `renderOrder = RENDER_ORDER.STATIC_DECAL`. The decals, prop markings and lettering share one atlas
    (`world/decalAtlas.js`): its cells are packed on the page and, on a build started on Home and still
-   Home's when they are packed (the app's state `menu` as the build began and again at `atlas.start`),
+   Home's when they are packed (the app's state `menu` as the build began and again at `atlas.start`, and no
+   `UI_QUICK_PLAY` since the build began that a `UI_CANCEL_QUICK_PLAY` did not take back),
    **painted off the main thread** where the
    browser has `Worker` and `OffscreenCanvas` (`world/decalWorker.js`, spawned as the build starts,
    `spawnDecalPainter`, so its start and its face's load are behind it (its client on the page,
@@ -5731,8 +5732,8 @@ progress (`'Generating materials'`, `'Building geometry'`, `'Baking light'`, `'P
    behind the build's last steps instead, a match load's build was 0.3-0.5 s longer: home-salvage). A worker that has not started
    within `PAINT_OFF_START_MS` (10 s from the paint's request) or has not sent the atlas `PAINT_OFF_MS` (20 s) after, or that fails,
    is let go and the page paints the atlas itself there, a cell a slice, as before; a build gone meanwhile
-   stops it and gets no atlas. Off Home (boot, a match load), and on a Home build a match load took over
-   before `atlas.start` (PLAY early in the build), the page paints the atlas, a cell a slice, as before, and
+   stops it and gets no atlas. Off Home (boot, a match load), and on a Home build PLAY was pressed during
+   before `atlas.start` (its match load takes the build over when the server answers), the page paints the atlas, a cell a slice, as before, and
    any paint worker spawned for the build is let go (a worker starting on a busy laptop made a returning
    player's build 0.3-0.4 s longer; one starting under a match load took 2.7-3 s and put PLAY at the
    build's start 0.4 s behind main, home-salvage). An atlas
