@@ -3,15 +3,21 @@
 // server's alone (MatchPlayer.swapUntil); the client is told when it opens and when it closes, and
 // only displays it.
 
-import { SPAWN_SWAP_MS } from '../shared/constants.js';
+import { SPAWN_SWAP_MS, SPAWN_PROTECTION, PHASE } from '../shared/constants.js';
 import { S2C } from '../shared/protocol.js';
 
-/** A spawn opens its swap window, for a human with a loadout to choose (not in Gun Game), and says so to it alone. */
+/**
+ * A spawn opens its swap window, for a human with a loadout to choose (not in Gun Game), and says so to
+ * it alone. In the live round it is SPAWN_SWAP_MS; before it (the pre-round, where any change applies at
+ * once anyway, and the loading phase) only as long as the spawn's protection, so none of a pre-round
+ * spawn's window is left, unprotected, for the live round.
+ */
 export function openSwap(match, p) {
   p.swapUntil = 0;
   if (p.room.isBot || match.mode.id === 'gungame') return;
-  p.swapUntil = match.time + SPAWN_SWAP_MS;
-  p.room.conn?.sendMsg(S2C.SPAWN_SWAP, { ms: SPAWN_SWAP_MS });
+  const ms = match.phase === PHASE.LIVE ? SPAWN_SWAP_MS : Math.min(SPAWN_SWAP_MS, SPAWN_PROTECTION * 1000);
+  p.swapUntil = match.time + ms;
+  p.room.conn?.sendMsg(S2C.SPAWN_SWAP, { ms });
 }
 
 /** The spawn swap window is open for this player now (it closes by itself at swapUntil). */

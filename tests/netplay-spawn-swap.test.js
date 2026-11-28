@@ -175,3 +175,41 @@ test('Training: a spawn opens the same window (L and the prompt), it runs out an
   t.run(2);
   assert.equal(t.game.getSpawnSwap(), 0, 'dead: no window');
 });
+
+test('no phantom shot: after a pick in the window, the trigger (and the grenades) wait until the server\'s re-equip is in the prediction', { skip: needSim }, () => {
+  const c = live();
+  c.open();
+  c.run(40);
+  const sent = [];
+  const onInput = c.server.onInput;
+  c.server.onInput = (id, cmds, ack) => {
+    for (const cmd of cmds) sent.push(cmd.buttons);
+    return onInput(id, cmds, ack);
+  };
+  const fires = c.h.count(EV.LOCAL_FIRE);
+  c.h.events.emit(EV.UI_SET_LOADOUT, { loadout: LONGBOW });
+  // A click within the round trip: no shot is predicted with the old gun, none is asked of the server.
+  c.run(6, BUTTON.FIRE | BUTTON.LETHAL);
+  assert.equal(c.h.count(EV.LOCAL_FIRE), fires, 'no predicted shot with the old gun');
+  assert.ok(sent.length > 0 && sent.every((b) => (b & (BUTTON.FIRE | BUTTON.LETHAL)) === 0), 'the cmds carry no trigger, no grenade');
+  assert.ok(c.game.getSpawnSwap() > 0, 'still the window');
+  // The server's answer, then the snapshot with the re-equipped body: the trigger is the player's again.
+  c.link.push({ t: S2C.SPAWN_SWAP, ms: 3500 });
+  reequipInPlace(c.server.players.get(1).state, LONGBOW);
+  c.run(4, BUTTON.FIRE);
+  assert.deepEqual(c.game.getLocalState().weapons, ['longbow', 'judge']);
+  sent.length = 0;
+  c.run(4, BUTTON.FIRE);
+  assert.ok(sent.some((b) => (b & BUTTON.FIRE) !== 0), 'the trigger goes out again once the new gun is in the prediction');
+});
+
+test('no phantom shot, the other answer: a pick the server took for the next spawn (0) gives the trigger back at once', { skip: needSim }, () => {
+  const c = live();
+  c.open();
+  c.run(40);
+  c.h.events.emit(EV.UI_SET_LOADOUT, { loadout: LONGBOW });
+  c.open(0);
+  const fires = c.h.count(EV.LOCAL_FIRE);
+  c.run(6, BUTTON.FIRE);
+  assert.ok(c.h.count(EV.LOCAL_FIRE) > fires, 'the old gun fires: the server keeps it too');
+});

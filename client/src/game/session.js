@@ -242,6 +242,7 @@ export function createSession(g) {
     // hitch several snapshots are drained in one frame: only the newest self matters then (the
     // older ones are superseded), unless one of them carries the local player's spawn or death.
     if (snap.self && (newest || !g.local.hasEntity() || touchesLocalLife(snap))) g.local.reconcile(snap.self, snap.ack);
+    if (snap.self) g.spawnSwap.afterSnapshot();
     for (let i = 0; i < snap.events.length; i++) {
       try {
         g.handleServerEvent(snap.events[i], snap);

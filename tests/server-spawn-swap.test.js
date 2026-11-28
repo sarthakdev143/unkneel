@@ -263,6 +263,27 @@ test('the pre-round keeps its own rule: a change re-equips in place with a spawn
   assert.equal(a.events.slice(events).filter((e) => e.type === 'spawn').length, 1);
 });
 
+test('a spawn before the round is live opens a window only as long as its spawn protection: none of it is left, unprotected, into the live round', () => {
+  const h = createHarness({ humans: 1 });
+  const [a] = h.clients;
+  h.runUntil(() => h.player(a).hasEntity, 2);
+  const p = h.player(a);
+  assert.notEqual(h.match.phase, PHASE.LIVE);
+  assert.deepEqual(swaps(a), [SPAWN_PROTECTION * 1000], 'the pre-round spawn: the protection\'s length, not SPAWN_SWAP_MS');
+  assert.ok(p.swapUntil > 0 && p.swapUntil <= h.match.time + SPAWN_PROTECTION * 1000);
+  // A late loader: spawned just before the round goes live, its window ends with its protection.
+  h.runUntil(() => h.match.phase === PHASE.LIVE, PREROUND_MS / 1000 + 1);
+  const late = h.join('Late One');
+  const pl = h.player(late);
+  const opened = swaps(late).filter((ms) => ms > 0);
+  assert.deepEqual(opened, [SPAWN_SWAP_MS], 'a spawn in the live round: the whole window');
+  assert.ok(pl.swapUntil > h.match.time + SPAWN_PROTECTION * 1000, 'live: longer than the protection');
+  // The first player's pre-round window is long over in the live round: a change waits.
+  setLoadout(a, LONGBOW);
+  assert.equal(p.state.weapons[0], DEFAULT_LOADOUT.primary);
+  assert.equal(swaps(a).slice(-1)[0], 0);
+});
+
 test('a RISE match (the guided first match is one) has the same window; Gun Game has none, and bots never get one', () => {
   const rise = respawned({ mode: 'rise' });
   assert.deepEqual(swaps(rise.b).slice(-1), [SPAWN_SWAP_MS]);

@@ -7,6 +7,7 @@ import './shell.css';
 import './panels.css';
 import './brand.css';
 import { EV } from '../../../../shared/events.js';
+import { PHASE } from '../../../../shared/constants.js';
 import { worldVisibleUnder } from '../../../../shared/screens.js';
 import { h, focusEl } from './dom.js';
 import { createSounds } from './sounds.js';
@@ -121,6 +122,8 @@ export function createShell() {
   let pauseOpenedAt = -Infinity;
   /** A LOCAL_DIED since the last spawn: the next LOCAL_SPAWNED is a respawn, not a pre-round re-equip. */
   let deathSeen = false;
+  /** The loadout board has been up in the live round's spawn swap window: it closes with the window (syncSwapBoard). */
+  let boardInWindow = false;
   let blurOn = false;
   let returnFocus = null;
   let dismissedJoin = null;
@@ -329,6 +332,7 @@ export function createShell() {
     if (ctx.params.nohud && ctx.app.isInMatch()) return undefined;
     if (top() === name) return undefined;
     pendingPanel = null;
+    if (name === 'loadout') boardInWindow = false;
     if (!factoryOf(name)) return openWhenLoaded(name);
     let view = null;
     try {
@@ -432,6 +436,27 @@ export function createShell() {
   }
 
   /** @param {boolean} [byUser] a pick that closes the board (the spawn swap, 9.12): the click takes the mouse back */
+  /**
+   * The board taken up in the spawn swap window (CONTRACT 9.12) is opaque, over a living player whose spawn
+   * protection is soon gone: it lasts only as long as the window. The moment the window closes for any
+   * reason (damage taken or dealt, the end of SPAWN_SWAP_MS, the life ending) every panel closes and the
+   * pointer is asked back (where the browser refuses, the HUD's CLICK TO RESUME). Read every frame while
+   * the board is up; the pre-round's board keeps its own rule (closesOnLive).
+   */
+  function syncSwapBoard() {
+    if (!stack.includes('loadout') || !inMatch()) {
+      boardInWindow = false;
+      return;
+    }
+    const game = ctx.game;
+    if (game?.getPhase?.() !== PHASE.LIVE) return;
+    if ((game.getSpawnSwap?.() || 0) > 0) boardInWindow = true;
+    else if (boardInWindow) {
+      boardInWindow = false;
+      closeEvery(true);
+    }
+  }
+
   function closeAll(byUser = false) {
     closeEvery(byUser === true);
   }
@@ -654,6 +679,7 @@ export function createShell() {
     update(dt, frame) {
       idle?.update();
       if (!screen && stack.length === 0) return;
+      syncSwapBoard();
       screen?.update?.(dt, frame);
       const name = top();
       if (name) panels[name].update?.(dt, frame);

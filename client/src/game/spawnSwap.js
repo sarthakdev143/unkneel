@@ -4,6 +4,16 @@
 // window: it closes it early on its own shot, throw or swing and on damage, and never opens or extends it.
 
 import { EV } from '../../../shared/events.js';
+import { BUTTON } from '../../../shared/constants.js';
+
+/**
+ * What a pick in the window holds back until its re-equip is in the prediction: the trigger and the
+ * grenades. The server re-equips first (its draw then blocks them), so a press made within that round
+ * trip would be predicted with the old gun and never happen there: a phantom shot.
+ */
+const HELD = BUTTON.FIRE | BUTTON.LETHAL | BUTTON.TACTICAL;
+/** The longest the hold waits for the server's answer and its snapshot (it is reliable; a lost match, a reset). */
+const HOLD_MS = 2000;
 
 /** @param {any} g shared game state (game/index.js) */
 export function createSpawnSwap(g) {
@@ -13,6 +23,10 @@ export function createSpawnSwap(g) {
   let shut = false;
   /** A change shown as "applies now", until the server answers it. */
   let waiting = null;
+  /** The trigger held after a pick (HELD), until the snapshot after the server's answer, and how long at most. */
+  let hold = false;
+  let answered = false;
+  let holdUntil = 0;
 
   function close() {
     until = 0;
@@ -26,9 +40,13 @@ export function createSpawnSwap(g) {
       if (ms > 0) {
         if (!shut) until = until > now ? Math.min(until, now + ms) : now + ms;
         waiting = null;
+        // Re-equipped: the snapshot that carries it comes after this answer (afterSnapshot).
+        if (hold) answered = true;
         return;
       }
       close();
+      // Taken for the next spawn: the server keeps the gun in the hands, and so does the prediction.
+      hold = false;
       // A change sent as "now" that reached a closed window: it waits for the next spawn after all.
       if (waiting) {
         const loadout = waiting;
@@ -41,12 +59,27 @@ export function createSpawnSwap(g) {
     /** A change made while the window is open: shown as applying now, until the server answers. */
     pick(loadout) {
       waiting = loadout;
+      hold = true;
+      answered = false;
+      holdUntil = g.now() + HOLD_MS;
+    },
+    /** A snapshot is in the prediction: the first one after the server's re-equip ends the hold. */
+    afterSnapshot() {
+      if (hold && answered) hold = false;
+    },
+    /** BUTTON bits a cmd must not carry now (a pick's re-equip on its way), else 0. */
+    heldButtons() {
+      if (!hold) return 0;
+      if (g.now() < holdUntil) return HELD;
+      hold = false;
+      return 0;
     },
     /** A new life (or none): the last one's window and answer are forgotten. */
     reset() {
       until = 0;
       shut = false;
       waiting = null;
+      hold = false;
     },
     /** ms left of the window, 0 when closed or when the local player has no living body. */
     left() {

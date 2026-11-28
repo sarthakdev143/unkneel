@@ -9,8 +9,11 @@
 //           goes, L does nothing, the Pause's Loadout says "Applies at next spawn", a pick waits (announced
 //           as next spawn), and the life after has it
 //   blend   a re-equip with nothing over the view (the player's UI_SET_LOADOUT): the drawn gun model and
-//           its height every frame, the old gun low before the new one shows, the new one low as it does
-//   flip    the board opened at once and left open: "Applies now · 5" flips to "Applies at next spawn"
+//           its height every frame, judged by time against the blend (tools/swapVerdict.mjs)
+//   blind   the board up in the window, a hit through the server: the board and every panel gone at once,
+//           the pointer asked back (or CLICK TO RESUME), the hit on the HUD
+//   runout  the board opened at once and left open: "Applies now · 5" counts down, and the board (every
+//           panel) closes when the window runs out, the pointer asked back
 //           when the window runs out
 //   resume  dead with the board up until the hold's cap: the spawn comes with no gesture, CLICK TO RESUME
 //           is up, and the prompt shows beside it
@@ -29,7 +32,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const out = resolve(arg('out', 'C:/Users/umesh/.claude/unkneel-tools/spawn-swap'));
 mkdirSync(out, { recursive: true });
 // The frames of an earlier run would read as this one's.
-for (const f of readdirSync(out)) if (/^(swap-3-blend|blend)-d+.jpg$/.test(f)) rmSync(join(out, f));
+for (const f of readdirSync(out)) if (/^(swap-3-blend|blend)-\d+\.jpg$/.test(f)) rmSync(join(out, f));
 const port = Number(arg('port', 3187));
 if (port === 3000 || port === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');
 const distDir = resolve(arg('dist', join(root, 'dist')));
@@ -38,6 +41,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const { startServer } = await import('../server/index.js');
 const { ZONE, SPAWN_SWAP_MS, RESPAWN_HOLD_MAX } = await import('../shared/constants.js');
+const { WEAPONS } = await import('../shared/weapons.js');
+const { swapBlendVerdict } = await import('./swapVerdict.mjs');
 const { applyDamage } = await import('../server/combat.js');
 const { IDLE_BRAIN } = await import('../server/botApi.js');
 const { chromium } = require('playwright-core');
@@ -278,7 +283,8 @@ try {
   check('the life after has it', human.state.weapons[0] === 'hammer', { server: [...human.state.weapons] });
 
   // ---- blend: the re-equip with nothing over the view (the player's change as the board's pick makes it,
-  // UI_SET_LOADOUT), so the swap blend itself is on the frames: the Hammer goes down, the Vesper comes up.
+  // UI_SET_LOADOUT), so the swap blend itself is on the frames: the Hammer goes down, the Bulwark (the
+  // longest draw) comes up. Judged by time (tools/swapVerdict.mjs), so any frame rate gives one verdict.
   await dieAndRespawn();
   await sleep(900);
   clip = [];
@@ -300,45 +306,70 @@ try {
           y = c.position.y;
         }
       }
-      M.push([Math.round(performance.now() - t0), vm.visible ? shown : '', +y.toFixed(3)]);
+      const s = window.__bl.ctx.game.getLocalState();
+      M.push([Math.round(performance.now() - t0), vm.visible ? shown : '', +y.toFixed(3), s ? s.weapons[s.slot] || '' : '', s ? +s.switchTimer.toFixed(4) : 0]);
       if (M.length < 400) requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
   });
   await sleep(150);
-  await page.evaluate(() => window.__bl.ctx.events.emit('ui:setloadout', { loadout: { primary: 'vesper', secondary: 'p9', tactical: 'flash' } }));
+  await page.evaluate(() => window.__bl.ctx.events.emit('ui:setloadout', { loadout: { primary: 'bulwark', secondary: 'p9', tactical: 'flash' } }));
   await sleep(900);
   await cdp.send('Page.stopScreencast');
   const mz = await page.evaluate(() => window.__mz.slice());
   summary.blendMuzzle = mz;
-  // Where the drawn gun changes, both guns must be low (the old one put away, the new one coming up): never a
-  // jump from one gun at rest to the other at rest.
-  const cut = mz.findIndex((m, i) => i > 0 && m[1] === 'vesper' && mz[i - 1][1] === 'hammer');
-  const restY = mz.length ? mz[0][2] : 0;
-  const atCut = cut > 0 ? [mz[cut - 1], mz[cut]] : null;
-  console.log(`blend: [ms, gun drawn, its height] ${JSON.stringify(mz.slice(0, 40))}`);
-  check('the swap blend: the old gun goes down before the new one comes up (no gun-to-gun pop at rest)', cut > 0 && atCut[0][2] < restY - 0.08 && atCut[1][2] < restY - 0.08, { restY, atCut, frames: mz.length });
+  const verdict = swapBlendVerdict(mz, { from: 'hammer', to: 'bulwark', drawTime: WEAPONS.bulwark.drawTime });
+  console.log(`blend: [ms, gun drawn, its height, the sim's gun, its draw timer] ${JSON.stringify(mz.slice(0, 40))}`);
+  check('the swap blend, by time: the old gun going down, then the new one coming up (no pop at rest)', verdict.ok, { why: verdict.why, framesInDraw: verdict.during, rest: verdict.rest, bad: verdict.bad.slice(0, 3) });
   const blend = clip;
   clip = null;
   blend.slice(0, 40).forEach((data, i) => writeFileSync(join(out, `blend-${String(i).padStart(2, '0')}.jpg`), Buffer.from(data, 'base64')));
-  check('the re-equip in the open: in the hands, frames of the blend saved', human.state.weapons[0] === 'vesper' && blend.length > 0, { frames: blend.length });
+  check('the re-equip in the open: in the hands, frames of the blend saved', human.state.weapons[0] === 'bulwark' && blend.length > 0, { frames: blend.length });
 
-  // ---- flip: the board left open while the window runs out ---------------------------------------
+  // ---- blind: the board up in the window, then a hit (the window shuts): the board goes at once ------------
+  await dieAndRespawn();
+  await key('KeyL');
+  await waitPage(() => window.__bl.ctx.shell.getPanel() === 'loadout', 8000);
+  await sleep(300);
+  {
+    const s = human.state;
+    s.spawnProt = 0;
+    const by = all().find((p) => p.brain);
+    await page.evaluate(() => {
+      window.__ss.hitAt = 0;
+      window.__ss.closedAt = 0;
+      window.__bl.ctx.events.on('combat:damaged', () => (window.__ss.hitAt ||= performance.now()));
+      window.__bl.ctx.events.on('ui:panelchanged', (p) => !p?.panel && (window.__ss.closedAt ||= performance.now()));
+    });
+    applyDamage(match, human, by ? by.id : 0, 30, 'kr7', ZONE.TORSO, s.x, s.y + 1.2, s.z, s.x + 4, s.y + 1.6, s.z);
+    await waitPage(() => window.__bl.ctx.shell.getPanel() === null, 3000).catch(() => {});
+    await sleep(250);
+    const blind = await page$.state();
+    const gap = await page.evaluate(() => Math.round(window.__ss.closedAt - window.__ss.hitAt));
+    await shot('blind-1-hit-closes-board');
+    check('a hit in the window closes the board at once; the pointer is asked back (or CLICK TO RESUME)', human.state.alive && human.state.health === 70 && blind.panel === null && (blind.locked || blind.resume) && gap >= 0 && gap < 100, {
+      panel: blind.panel, locked: blind.locked, resume: blind.resume, msFromHitToClose: gap, hp: human.state.health,
+    });
+    await takePointer();
+  }
+
+  // ---- runout: the board left open while the window runs out: it closes with it ------------------------
   await dieAndRespawn();
   await waitPage(() => window.__bl.ctx.game.getSpawnSwap() > 0, 2000).catch(() => {});
-  console.log(`flip: before L ${JSON.stringify(await page$.state())}`);
+  console.log(`runout: before L ${JSON.stringify(await page$.state())}`);
   await page.bringToFront();
   await key('KeyL');
   await waitPage(() => window.__bl.ctx.shell.getPanel() === 'loadout', 8000);
   await sleep(300);
   const before = (await page$.state()).note;
-  await shot('flip-1-board-now');
-  await waitPage(() => document.querySelector('.sh-arsenal__note')?.textContent === 'Applies at next spawn', SPAWN_SWAP_MS + 1500);
-  await sleep(200);
-  await shot('flip-2-board-next');
-  check('the line flips when the window runs out', /^Applies now · \d$/.test(before), { before, after: (await page$.state()).note });
-  await key('Escape');
-  await sleep(300);
+  await shot('runout-1-board-now');
+  await waitPage(() => window.__bl.ctx.shell.getPanel() === null, SPAWN_SWAP_MS + 1500).catch(() => {});
+  await sleep(250);
+  const after = await page$.state();
+  await shot('runout-2-board-closed');
+  check('the board counts the window down and closes with it, the pointer asked back (or CLICK TO RESUME)', /^Applies now · \d$/.test(before) && after.panel === null && (after.locked || after.resume), {
+    before, panel: after.panel, locked: after.locked, resume: after.resume,
+  });
   await takePointer();
 
   // ---- resume: dead on the board until the hold's cap ------------------------------------------
