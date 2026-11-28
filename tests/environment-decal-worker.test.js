@@ -192,7 +192,7 @@ test('off the main thread the page draws nothing; with no worker, one that never
   });
   assert.equal(made.length, 0);
   assert.ok(pageLog.length > 0);
-  assert.ok(PAINT_OFF_START_MS >= 1000 && PAINT_OFF_START_MS <= 5000);
+  assert.ok(PAINT_OFF_START_MS >= 1000 && PAINT_OFF_START_MS <= 10000);
 });
 
 test('a build gone while the worker paints gets no atlas, and the worker is stopped', async () => {

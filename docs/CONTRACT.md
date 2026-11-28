@@ -5756,7 +5756,7 @@ progress (`'Generating materials'`, `'Building geometry'`, `'Baking light'`, `'P
    step 4: the decal meshes are made from the packed cells at once (`atlas.start`), the build goes on, and
    the pixels are put in before it returns (`settle`, the phase 'decal atlas (waited)'); its canvas work
    was 90-230 ms per cell slice in Home's backdrop build (home-smooth). A worker that has not started
-   within `PAINT_OFF_START_MS` (4 s) or has not sent the atlas `PAINT_OFF_MS` (20 s) after, or that fails,
+   within `PAINT_OFF_START_MS` (10 s from the paint's request) or has not sent the atlas `PAINT_OFF_MS` (20 s) after, or that fails,
    is let go and the page paints the atlas itself there, a cell a slice, as before; a build gone meanwhile
    stops it and gets no atlas. An atlas that cannot be painted at all (`settle` throws or comes back false
    with the build still wanted) takes the decals with it, never the world (as before); a paint worker

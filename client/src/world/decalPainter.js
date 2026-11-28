@@ -4,9 +4,11 @@
 
 /**
  * The paint worker (decalWorker.js) must say it has started within this long (a blocked script, a CSP:
- * the page paints the atlas itself), and send the atlas within PAINT_OFF_MS after that.
+ * the page paints the atlas itself), counted from the paint's request, and send the atlas within PAINT_OFF_MS
+ * after that. Long: a loaded laptop's worker took 4-7 s to start at high (and a silent one is rare: a blocked
+ * one fails at once), and the page's own painting is 100-300 ms slices on Home (home-smooth review).
  */
-export const PAINT_OFF_START_MS = 4000;
+export const PAINT_OFF_START_MS = 10000;
 export const PAINT_OFF_MS = 20000;
 /** The lettering face's file (ui/fonts.css): a worker loads fonts of its own. */
 const FONT_URL = new URL('../ui/fonts/barlow-condensed-latin-700-normal.woff2', import.meta.url).href;
