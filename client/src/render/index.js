@@ -150,8 +150,6 @@ export function createEngine() {
   let worldPlanned = { preset: null, keys: new Set() };
   /** prepareWorld batches still running: the world gate holds the warm frames until none is. */
   let worldPreparing = 0;
-  /** Their runs in the program queue: a match load cancels them (prepareScenes prepares the match's world). */
-  const worldRuns = new Set();
   /** Objects whose buffers and textures prepareWorld has put on the GPU already. */
   let worldUploaded = new WeakSet();
   /** KHR_parallel_shader_compile: without it a program cannot be compiled behind the frame. */
@@ -883,14 +881,7 @@ export function createEngine() {
       if (restorePending && !contextLost) restoreContext();
       frameState = frame?.state ?? null;
       // A match load takes the world's preparation over (prepareScenes, behind the loading screen): nothing waits on Home's.
-      if (frame?.state === 'loading') {
-        worldGate.hold(false);
-        // ...and what it had queued is dropped, replanned if Home prepares a world again.
-        if (worldRuns.size > 0) {
-          for (const run of [...worldRuns]) run.cancel();
-          worldPlanned = { preset: null, keys: new Set() };
-        }
-      }
+      if (frame?.state === 'loading') worldGate.hold(false);
       // A preparation held for a match load that did not end in prepareScenes (cancelled): take it up.
       if (frameState !== 'loading' && presets.paused()) presets.rescan();
       // Behind the loading screen every program may link at once; on screen, one at a time.
@@ -1101,9 +1092,6 @@ export function createEngine() {
      */
     prepareWorld(root) {
       if (!renderer || !root || contextLost) return Promise.resolve(false);
-      // Home's preparation: behind a match's loading screen prepareScenes prepares the world, and units
-      // of this one ahead of or beside it (Home's variants, its uploads) held its warm-up back 250-300 ms.
-      if (frameState === 'loading' || ctx.app?.getState?.() === 'loading') return Promise.resolve(true);
       if (worldPlanned.preset !== presetName) worldPlanned = { preset: presetName, keys: new Set() };
       const params = QUALITY[presetName];
       const shown = lights.visibilityFor(detail.staticLights ?? params.staticLights, detail.dynamicLights ?? params.dynamicLights, !!detail.viewLite);
@@ -1161,13 +1149,11 @@ export function createEngine() {
       worldPreparing += 1;
       worldGate.hold(true);
       const done = programs.run(list);
-      worldRuns.add(done);
       pump();
       return done.then(
         (ok) => ok,
         () => false,
       ).finally(() => {
-        worldRuns.delete(done);
         worldPreparing -= 1;
         if (worldPreparing === 0) worldGate.hold(false);
       });

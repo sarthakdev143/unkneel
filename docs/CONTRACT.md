@@ -5326,9 +5326,7 @@ prepareWorld(root) -> Promise<boolean>
      // renderer has, first used at a step's start (boot's compileAsync programs, fx's motes, were first used only in the
      // world's first frame, 91-102 ms behind its draws). The
      // environment calls it as the parts of a build are made (9.7) and does not wait for it; while a batch runs, the
-     // world gate holds the warm frames of a hidden world (a match load drops the hold and cancels what is queued, and
-     // nothing is planned while a match loads: prepareScenes takes over; queued beside it, Home's units held the match's
-     // warm-up back 250-300 ms), so the
+     // world gate holds the warm frames of a hidden world (a match load drops the hold: prepareScenes takes over), so the
      // backdrop's first warm frame on Home compiles, links and first-uses nothing in the frame (home-smooth: it did, the
      // shadow pass's programs and the never-used rest, 300-400 ms on an Intel HD 4000). Resolves false on a lost context.
 warmFrames(n?: number) -> Promise<boolean>
