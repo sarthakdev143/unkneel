@@ -3,7 +3,8 @@
 // the live game; never the checkout's data/). Before and after on the same tool (--dist).
 //
 //   npx vite build && node tools/firstmin-check.mjs [--port 3271] [--dist dist] [--out <dir>] [--tag after]
-//     [--size 1280x720] [--portal crazygames] [--headed] [--chrome <chrome.exe>]
+//     [--size 1280x720] [--portal crazygames] [--no-accounts] [--headed] [--chrome <chrome.exe>]
+// --no-accounts: a server without accounts, so PLAY is the ordinary Rise Quick Play (never the guided match).
 //
 // The site (no --portal): Home, then PLAY. CrazyGames (--portal crazygames, its SDK replaced by a small
 // mock through Playwright's routing, as tools/portal-qa.mjs does): no click, the launch goes by itself.
@@ -35,7 +36,8 @@ const TAG = arg('tag', 'run');
 const [W, H] = String(arg('size', '1280x720')).split('x').map(Number);
 const PORTAL = arg('portal', '');
 const CG = PORTAL === 'crazygames';
-const NAME = `${TAG}-${W}x${H}${CG ? '-cg' : ''}`;
+const ACCOUNTS = !flag('no-accounts');
+const NAME = `${TAG}-${W}x${H}${CG ? '-cg' : ''}${ACCOUNTS ? '' : '-quick'}`;
 const executablePath = arg('chrome', process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : undefined);
 const SDK_URL = 'https://sdk.crazygames.com/crazygames-sdk-v3.js';
 const CAST = resolve(OUT, `cast-${NAME}`);
@@ -111,7 +113,7 @@ const CLIPPED = () => {
 };
 
 const report = { tag: TAG, size: `${W}x${H}`, portal: PORTAL || null, dist: DIST, shots: [], clipped: {}, gaps: {} };
-const qa = await startQaServer({ port: PORT, accounts: true, distDir: DIST });
+const qa = await startQaServer({ port: PORT, accounts: ACCOUNTS, distDir: DIST });
 const browser = await chromium.launch({
   executablePath,
   headless: !flag('headed'),
