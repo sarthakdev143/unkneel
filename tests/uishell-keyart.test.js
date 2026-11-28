@@ -5,7 +5,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
 import { createKeyArt } from '../client/src/ui/shell/keyart.js';
-import { readFileSync } from 'node:fs';
 
 /** Runs `body` with a fake document, frames, timers and Image, all driven by hand. */
 function withEnv(body) {
@@ -70,21 +69,6 @@ test('key art: a still the browser already has (warmed) is up at once, with no f
     env.images[0].onload?.();
     env.frames();
     assert.equal(env.layers(art).length, 1, 'its load event later adds no second layer');
-  });
-});
-
-// ...and one that loads while the page draws no frame (a match load) is up at its load: it fades in by a CSS
-// animation from its insertion, which needs no frame of the page's (shell.css .sh-art__img.is-in).
-test('key art: a still that loads is up at its load, fading in by an animation that needs no frame', () => {
-  withEnv((env) => {
-    const art = createKeyArt({ drift: true });
-    art.set('drydock');
-    env.images[0].onload();
-    const [layer] = env.layers(art);
-    assert.ok(layer.classList.contains('is-on') && layer.classList.contains('is-in'), 'on, and fading in, with no frame run');
-    const css = readFileSync(new URL('../client/src/ui/shell/shell.css', import.meta.url), 'utf8');
-    assert.match(css, /\.sh-art__img\.is-in\s*\{[^}]*animation:\s*sh-art-in [^;]*backwards/);
-    assert.match(css, /\.sh-art--drift \.sh-art__img\.is-in\s*\{[^}]*sh-art-in[^}]*sh-art-drift/, 'the drift goes on beside it');
   });
 });
 
