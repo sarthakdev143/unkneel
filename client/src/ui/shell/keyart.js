@@ -38,12 +38,14 @@ export function createKeyArt(opts = {}) {
     setTimeout(() => old.remove(), 900);
   }
 
-  function show(src) {
+  /** @param {string} src @param {boolean} [now] the browser has it already: up at once, no fade of its own */
+  function show(src, now = false) {
     const next = document.createElement('div');
-    next.className = 'sh-art__img';
+    next.className = `sh-art__img${now ? ' is-on' : ''}`;
     next.style.backgroundImage = `url("${src}")`;
     el.append(next);
     layer = next;
+    if (now) return;
     // Two frames, so the fade runs from the new layer's transparent first paint; not if it was
     // retired in between.
     requestAnimationFrame(() =>
@@ -69,13 +71,21 @@ export function createKeyArt(opts = {}) {
       const src = BASE + url;
       const img = new Image();
       img.decoding = 'async';
+      let up = false;
       img.onload = () => {
-        if (mine === ticket) show(src);
+        if (mine === ticket && !up) show(src);
+        up = true;
       };
       img.onerror = () => {
         if (mine === ticket) want = '';
       };
       img.src = src;
+      // Already the browser's (the boot splash warms the first match's still, firstmin-1): up at once. Its fade
+      // would wait two frames, which a match load holds back for seconds; the screen's own fade carries it in.
+      if (img.complete && img.naturalWidth > 0) {
+        up = true;
+        show(src, true);
+      }
     },
   };
 }

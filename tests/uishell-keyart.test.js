@@ -42,6 +42,36 @@ function withEnv(body) {
   }
 }
 
+// firstmin-1: the first match's loading screen stood on a dark ground for seconds: the still (warmed by the
+// boot splash) was in, but its fade waited for two frames the match load held back. A still the browser
+// already has is up at once, with no frame to wait for (the loading screen's own fade carries it in).
+test('key art: a still the browser already has (warmed) is up at once, with no frame to wait for; once', () => {
+  withEnv((env) => {
+    globalThis.Image = class {
+      constructor() {
+        env.images.push(this);
+        this.complete = false;
+        this.naturalWidth = 0;
+      }
+      set src(v) {
+        this._src = v;
+        // In the document's list of available images: complete as soon as it is named.
+        this.complete = true;
+        this.naturalWidth = 1600;
+      }
+      get src() {
+        return this._src;
+      }
+    };
+    const art = createKeyArt();
+    art.set('drydock');
+    assert.equal(env.on(art).length, 1, 'up at once');
+    env.images[0].onload?.();
+    env.frames();
+    assert.equal(env.layers(art).length, 1, 'its load event later adds no second layer');
+  });
+});
+
 test('key art: nothing until the still has loaded, then it fades in', () => {
   withEnv((env) => {
     const art = createKeyArt();
