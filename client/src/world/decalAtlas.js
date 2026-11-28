@@ -220,11 +220,11 @@ export function createDecalAtlas(opts) {
     },
     /**
      * Spawn the paint worker now (the build calls it as it starts placing props): its start and its face's
-     * load are behind it when start() comes. Nothing where the browser cannot paint off the thread.
+     * load are behind it when start() comes (the build spawned one as it started: taken here). Nothing where the
+     * browser cannot paint off the thread, or before the worker's client is in (spawnDecalPainter asks for it).
      */
     prewarm() {
       if (painter || opts.worker === false || !canPaint() || !canPaintOff()) return;
-      void loadPainter();
       painter = takePainter(opts.workerStartMs);
     },
     /** Let a worker spawned ahead go unused (the build went without its atlas). */
