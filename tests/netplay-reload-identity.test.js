@@ -18,6 +18,8 @@
 //   RELOAD_GOLDEN=write node --test tests/netplay-reload-identity.test.js
 // Rewrite it only when the shared sim, the protocol or the server legitimately change: then the
 // reload's identity has to be shown again against the new main.
+// 2026-11-28 (spawn-swap): `buildId` and `protocol` only (SPAWN_SWAP_MS in BUILD_ID, PROTOCOL 18 for
+// `spawnSwap`); rewritten with RELOAD_GOLDEN=write, every stream hash and the ammo came out as before.
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

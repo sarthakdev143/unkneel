@@ -5791,8 +5791,8 @@ light, casings). All three return `false` / `null` while the viewmodel is hidden
 - **An in-place re-equip** (the spawn swap, 4.2; a pre-round change): the gun in the hands changes with no holster, the new one already
   being drawn (`switchTimer` = its `drawTime`). The rig plays its own switch instead of a pop (`view/swapBlend.js`, pure, tests/viewmodel-swap-blend):
   the old gun's holster over the first `SWAP_SPLIT` (0.35) of what is left of that draw, then the new gun's draw over the rest (the
-  cross-fade covers the cut between them as in any switch), so it is up exactly when the simulation lets it fire. Nothing else resets:
-  no `LOCAL_SPAWNED`, so the layers, the recoil and the fade keep running. A real switch (a holster first), a spawn (the rig was hidden) and
+  cross-fade covers the cut between them as in any switch), so it is up exactly when the simulation lets it fire. A spawn swap resets
+  nothing else (it has no `LOCAL_SPAWNED`): the layers, the recoil and the fade keep running. A real switch (a holster first), a spawn (the rig was hidden) and
   the knife are left as they are.
 - **Pose is a pure function of the predicted `PlayerState` wherever a timer exists**:
   `switchTimer` / `nextSlot` (holster, draw), `reloadPhase` / `reloadTimer` / `reloadEmpty`
@@ -7412,6 +7412,13 @@ second frame; and not before every contact sheet the preview opened is complete)
   `X-Forwarded-For`, the server in process with `TRUST_PROXY=1` and a fresh `DATA_DIR`) press PLAY in a row; each must land
   in a match, the first `MAX_GUIDED_ROOMS` guided, the rest in one ordinary match, nobody refused, the guided scoreboards
   without a code. PASS / FAIL lines, exit 1 on a failure.
+- `tools/spawn-swap-check.mjs` (owner `server`) — `npx vite build && node tools/spawn-swap-check.mjs [--port=3187] [--out=<dir>]
+  [--quality=low]`: the spawn swap (4.2) in a visible Chrome on its own in-process server, with the real keyboard and mouse: a
+  respawn and the weapon corner's prompt; L, the board's "Applies now · N", a click on the Longbow that closes the board by
+  that click, takes the pointer back and puts the gun in the hands at once (the server's state and the page's agree), with a
+  burst of frames of the swap blend; a life that fires first (the prompt gone, L ignored, the Pause's board "Applies at next
+  spawn", the pick waiting for the life after); the line flipping when the window runs out; a spawn at the hold's cap with
+  CLICK TO RESUME beside the prompt. PASS / FAIL lines, screenshots and summary.json, exit 1 on a failure.
 - `vite.config.js` (architect) keeps one dependency cache per dev-server port
   (`node_modules/.vite-<VITE_PORT>`): several owners run dev servers side by side, and a shared
   cache would be rewritten under a running server whenever another one discovers a new

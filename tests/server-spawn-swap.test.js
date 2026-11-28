@@ -197,14 +197,14 @@ const CLOSERS = {
     const pb = h.player(b);
     const s = pb.state;
     s.spawnProt = 0;
-    applyDamage(h.match, pb, h.player(a).id, 10, 'kr7', ZONE.CHEST, s.x, s.y + 1.2, s.z, s.x + 3, s.y + 1.6, s.z);
+    applyDamage(h.match, pb, h.player(a).id, 10, 'kr7', ZONE.TORSO, s.x, s.y + 1.2, s.z, s.x + 3, s.y + 1.6, s.z);
     assert.equal(s.health, 90);
   },
   damageDealt(h, b, a) {
     const pa = h.player(a);
     const s = pa.state;
     s.spawnProt = 0;
-    applyDamage(h.match, pa, h.player(b).id, 10, 'kr7', ZONE.CHEST, s.x, s.y + 1.2, s.z, s.x + 3, s.y + 1.6, s.z);
+    applyDamage(h.match, pa, h.player(b).id, 10, 'kr7', ZONE.TORSO, s.x, s.y + 1.2, s.z, s.x + 3, s.y + 1.6, s.z);
     assert.equal(s.health, 90);
   },
 };
