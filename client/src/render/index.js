@@ -886,9 +886,9 @@ export function createEngine() {
       if (frame?.state === 'loading') {
         worldGate.hold(false);
         // ...and what it had queued is dropped, replanned if Home prepares a world again.
-        for (const run of worldRuns) {
-          run.cancel();
-          worldPlanned.preset = null;
+        if (worldRuns.size > 0) {
+          for (const run of [...worldRuns]) run.cancel();
+          worldPlanned = { preset: null, keys: new Set() };
         }
       }
       // A preparation held for a match load that did not end in prepareScenes (cancelled): take it up.
@@ -1103,8 +1103,7 @@ export function createEngine() {
       if (!renderer || !root || contextLost) return Promise.resolve(false);
       // Home's preparation: behind a match's loading screen prepareScenes prepares the world, and units
       // of this one ahead of or beside it (Home's variants, its uploads) held its warm-up back 250-300 ms.
-      // (One asked for between the state's change and the next frame is cancelled by that frame.)
-      if (frameState === 'loading') return Promise.resolve(true);
+      if (frameState === 'loading' || ctx.app?.getState?.() === 'loading') return Promise.resolve(true);
       if (worldPlanned.preset !== presetName) worldPlanned = { preset: presetName, keys: new Set() };
       const params = QUALITY[presetName];
       const shown = lights.visibilityFor(detail.staticLights ?? params.staticLights, detail.dynamicLights ?? params.dynamicLights, !!detail.viewLite);
