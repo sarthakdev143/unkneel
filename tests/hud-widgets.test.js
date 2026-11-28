@@ -823,24 +823,27 @@ test('RISE start card: gone on its own after START_CARD_MS, or at the first inpu
   f.emit(EV.LOCAL_FIRE, { local: true });
   f.frames(2);
   assert.ok(!cardOn(f), 'a shot after it: gone');
-  // The view snapping round in one frame (the spawn at the round's start faces the player anew) is no input.
+  // The view turning (a spawn facing the player anew, the camera settling, a look round while reading) and
+  // the body moving by itself are not inputs: only the player's own presses are.
   const s = await riseStart();
   s.frames(Math.ceil(START_CARD_MIN_MS / 16));
   s.game.state.yaw += 1.4;
-  s.frames(2);
-  assert.ok(cardOn(s), 'a spawn\'s turn is not the player\'s');
   for (let i = 0; i < 10; i++) {
     s.game.state.yaw += 0.05;
+    s.game.state.vx = 3;
     s.frames(1);
   }
-  assert.ok(!cardOn(s), 'a real turn (0.5 rad over ten frames) puts it away');
+  s.game.state.vx = 0;
+  assert.ok(cardOn(s), 'a turn or a push is not a press');
   const m = await riseStart();
+  let held = '';
+  m.ctx.input.isDown = (action) => action === held;
   m.frames(Math.ceil(START_CARD_MIN_MS / 16));
-  m.game.state.vx = 3;
+  held = 'forward';
   m.frames(2);
-  assert.ok(!cardOn(m), 'moving puts it away too');
+  assert.ok(!cardOn(m), 'a movement key puts it away too');
+  held = '';
   // The next match shows it again; a match joined live too, at its start.
-  m.game.state.vx = 0;
   m.game.match = { ...m.game.match, matchId: 8 };
   m.hud.onMatchStart(m.game.match, mapDef);
   m.frames(2);
@@ -889,7 +892,13 @@ test('RISE start card CSS: where the banner was, on its band (no box, no glass),
   const css = readFileSync(new URL('../client/src/ui/hud/hudRise.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   const rule = (sel) => new RegExp(`${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(css)?.[1] || '';
   const card = rule('.hud-rcard');
-  assert.match(card, /top:\s*21%/, 'the pre-round banner\'s place');
+  // Under the top stack (it ends at 117 u), and short enough (128 u at most) to end above the crosshair in
+  // every frame CrazyGames gives (907 x 510: the HUD at 0.85; 821 x 462: 0.77): measured in a browser by
+  // tools/firstmin-check.mjs (cardClear).
+  assert.match(card, /top:\s*calc\(var\(--hud-px\) \* 128\)/, 'just under the score, the compass and the bearing');
+  const u = (sel, prop) => Number(new RegExp(`${prop}:\\s*calc\\(var\\(--hud-px\\) \\* (\\d+)\\)`).exec(rule(sel))?.[1] || NaN);
+  assert.ok(u('.hud-rcard__title', 'font-size') <= 36, 'the title a little under the banner\'s');
+  assert.match(rule('.hud-rcard__step'), /flex-direction:\s*row/, 'each step one line: its icon beside its words');
   assert.match(card, /var\(--hud-band-strong\)/, 'the banner\'s own band');
   assert.match(card, /transition:\s*opacity[^;]*transform/);
   assert.doesNotMatch(css, /backdrop-filter|border-radius/, 'no glass, no rounded plate');

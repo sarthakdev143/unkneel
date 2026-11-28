@@ -181,6 +181,14 @@ try {
     .catch(() => false);
   if (report.card) {
     report.clipped.card = await page.evaluate(CLIPPED);
+    // The card ends above the crosshair's top arm (its box: the arms at their resting gap), and under the bearing.
+    report.cardClear = await page.evaluate(() => {
+      const card = document.querySelector('.hud-rcard').getBoundingClientRect();
+      const cross = document.querySelector('.hud-cross')?.getBoundingClientRect();
+      const bearing = document.querySelector('.hud-compass')?.getBoundingClientRect();
+      const crossTop = cross && cross.height > 0 ? cross.top : innerHeight / 2 - 12;
+      return { cardTop: Math.round(card.top), cardBottom: Math.round(card.bottom), crossTop: Math.round(crossTop), compassBottom: bearing ? Math.round(bearing.bottom) : null, clear: card.bottom <= crossTop && (!bearing || card.top >= bearing.bottom - 1) };
+    });
     await shot('card');
   }
   let since = 0;
@@ -262,5 +270,5 @@ try {
   await browser.close().catch(() => {});
   await qa.close().catch(() => {});
 }
-console.log(JSON.stringify({ name: NAME, card: report.card, cardTimeline: report.cardTimeline, homeEverPressable: report.homeEverPressable, gaps: report.gaps, clipped: Object.fromEntries(Object.entries(report.clipped).map(([k, v]) => [k, (v || []).map((c) => c.text)])), firstPrompt: report.firstPrompt, ping: report.ping, errors: (report.errors || []).slice(0, 5) }, null, 1));
+console.log(JSON.stringify({ name: NAME, card: report.card, cardClear: report.cardClear, cardTimeline: report.cardTimeline, homeEverPressable: report.homeEverPressable, gaps: report.gaps, clipped: Object.fromEntries(Object.entries(report.clipped).map(([k, v]) => [k, (v || []).map((c) => c.text)])), firstPrompt: report.firstPrompt, ping: report.ping, errors: (report.errors || []).slice(0, 5) }, null, 1));
 process.exit(failed ? 1 : 0);

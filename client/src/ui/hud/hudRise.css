@@ -152,17 +152,19 @@
   opacity: 0;
 }
 
-/* The start card (firstmin-1): where the pre-round banner was, on the banner's own band (no box, no
-   glass): the gold Rise mark and RISE, a short gold rule, the three steps in one row (an icon over each,
-   the rise's in the gold, thin chevrons between them), and the goal. It rises 6 u into place and fades;
-   it leaves the same way. Type: the banner's title, then labels (the HUD's sizes, 9.13). */
+
+/* The start card (firstmin-1): the pre-round banner's place and its own band (no box, no glass), just
+   under the top stack (the score, the compass and the bearing end at 117 u), and short (about 127 u), so it
+   ends above the crosshair in every frame CrazyGames gives (907 x 510, 821 x 462). The gold Rise mark and
+   RISE, a short gold rule, the three steps in one line (an icon beside each step's words, the rise's in the
+   gold, thin chevrons between them), and the goal. It rises 6 u into place and fades; it leaves the same way. */
 .hud-rcard {
   position: absolute;
   left: 50%;
-  top: 21%;
+  top: calc(var(--hud-px) * 128);
   width: calc(var(--hud-px) * 760);
   margin-left: calc(var(--hud-px) * -380);
-  padding: calc(var(--hud-px) * 14) 0 calc(var(--hud-px) * 16);
+  padding: calc(var(--hud-px) * 12) 0;
   background: var(--hud-band-strong);
   text-align: center;
   pointer-events: none;
@@ -180,13 +182,13 @@
 .hud-rcard__title {
   display: inline-flex;
   align-items: center;
-  gap: calc(var(--hud-px) * 14);
+  gap: calc(var(--hud-px) * 12);
   font-family: var(--bl-font-display);
   font-stretch: var(--bl-width-num);
-  font-size: var(--bl-size-hud-l);
+  font-size: calc(var(--hud-px) * 36);
   font-weight: var(--bl-weight-num);
   letter-spacing: 0.2em;
-  line-height: var(--bl-leading-title);
+  line-height: 1;
   text-transform: uppercase;
   color: var(--hud-text);
   text-shadow: var(--hud-shadow);
@@ -203,27 +205,28 @@
 }
 .hud-rcard__rule {
   display: block;
-  width: calc(var(--hud-px) * 48);
+  width: calc(var(--hud-px) * 40);
   height: var(--hud-line);
-  margin: calc(var(--hud-px) * 10) auto calc(var(--hud-px) * 14);
+  margin: calc(var(--hud-px) * 9) auto calc(var(--hud-px) * 11);
   background: var(--hud-rise-gold);
   opacity: 0.8;
 }
 .hud-rcard__steps {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: center;
-  gap: calc(var(--hud-px) * 22);
+  gap: calc(var(--hud-px) * 16);
 }
 .hud-rcard__step {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
-  gap: calc(var(--hud-px) * 9);
+  gap: calc(var(--hud-px) * 8);
 }
 .hud-rcard__step svg {
-  width: calc(var(--hud-px) * 24);
-  height: calc(var(--hud-px) * 24);
+  flex: none;
+  width: calc(var(--hud-px) * 18);
+  height: calc(var(--hud-px) * 18);
   fill: var(--hud-text-2);
   filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.7));
 }
@@ -243,19 +246,18 @@
   color: var(--hud-text);
   text-shadow: var(--hud-shadow);
 }
-/* Between two steps: a thin chevron at the icons' height, in the third ink. */
+/* Between two steps: a thin chevron, in the third ink. */
 .hud-rcard__next {
   display: block;
   flex: none;
-  width: calc(var(--hud-px) * 7);
-  height: calc(var(--hud-px) * 7);
-  margin-top: calc(var(--hud-px) * 8);
+  width: calc(var(--hud-px) * 6);
+  height: calc(var(--hud-px) * 6);
   border-top: var(--hud-line) solid var(--hud-text-3);
   border-right: var(--hud-line) solid var(--hud-text-3);
   transform: rotate(45deg);
 }
 .hud-rcard__goal {
-  margin-top: calc(var(--hud-px) * 16);
+  margin-top: calc(var(--hud-px) * 10);
   margin-right: calc(var(--bl-track-label) * -1);
   font-family: var(--bl-font-display);
   font-stretch: var(--bl-width-item);

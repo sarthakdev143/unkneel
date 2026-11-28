@@ -2,7 +2,7 @@
 // (never port 3000: the live game). The server's Quick Play is held from here (the server object this
 // script owns), so FINDING MATCH stays up as long as it is measured; nothing a client can reach.
 //   npx vite build && node tools/finding-check.mjs [--port 3153] [--shots <dir>] [--headless] [--chrome <chrome.exe>] [--sizes 1366x768,844x390t]
-// (a tablet on its side, 1024x768t, is the eighth default size: TEAM DEATHMATCH there is a 44 px corner button).
+// (a tablet on its side, 1024x768t, is the eighth default size). TEAM DEATHMATCH is a 44 px row under PLAY at every size (firstmin-1).
 // For each window size (a trailing "t" is a phone: touch, a coarse pointer), Home idle, then PLAY
 // (Rise: PLAY is RISE since 2026-11-24) and TEAM DEATHMATCH (the row in PLAY's card where RISE · NEW
 // MODE was) while a match is found, at 0:07 and at 10:00 (the widest clock):
@@ -118,7 +118,7 @@ function measure() {
     cancel: r(cancel),
     rise: r(rise),
     tiles: [...document.querySelectorAll('.sh-home__tiles > button')].map((b) => ({ id: b.dataset.id, box: r(b) })),
-    texts: { label: label?.textContent || '', clock: clock?.textContent || '', sub: sub?.textContent || '', row: rise?.textContent || '' },
+    texts: { label: label?.textContent || '', clock: clock?.textContent || '', sub: sub?.textContent || '', row: rise?.textContent || '', tag: document.querySelector('.sh-home__mode')?.textContent || '' },
     riseDisabled: !!rise?.disabled,
     riseVisible: !!cs && cs.visibility === 'visible' && cs.display !== 'none',
     lines,
@@ -180,8 +180,9 @@ try {
     if (SHOTS) await page.screenshot({ path: resolve(SHOTS, `${tag}-0-idle.png`) });
     check(`${size.name} idle: nothing overlaps`, overlaps(idle).length === 0, overlaps(idle).join(', '));
     check(`${size.name} idle: TEAM DEATHMATCH shown and enabled`, !!idle.rise && idle.riseVisible && !idle.riseDisabled, JSON.stringify(idle.rise));
-    check(`${size.name} idle: PLAY's card says Rise, the row Team Deathmatch ("${idle.texts.sub}", "${idle.texts.row}")`, /^Rise\b/i.test(idle.texts.sub) && idle.texts.row === 'Team Deathmatch', JSON.stringify(idle.texts));
-    // A short window draws TEAM DEATHMATCH as a row under PLAY; otherwise it is in the card's corner.
+    // firstmin-1: PLAY's card carries its mode's tag (RISE) over "Quick match"; TEAM DEATHMATCH is the row under it.
+    check(`${size.name} idle: PLAY's card says Rise, the row Team Deathmatch ("${idle.texts.tag}" / "${idle.texts.sub}", "${idle.texts.row}")`, /^Rise$/i.test(idle.texts.tag) && /^Quick match$/i.test(idle.texts.sub) && idle.texts.row === 'Team Deathmatch', JSON.stringify(idle.texts));
+    // TEAM DEATHMATCH is a row under PLAY at every size since firstmin-1 (before, only in a short window).
     const row = !!idle.rise && idle.rise.t >= idle.play.b - 1;
 
     for (const mode of ['play', 'tdm']) {

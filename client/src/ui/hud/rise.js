@@ -12,7 +12,7 @@
 // - The start card (firstmin-1): at the start of every Rise match (its first moments on screen, a match joined
 //   in progress too), where the pre-round banner was: RISE, its three steps in one row with their icons
 //   (get downed, fight from one knee, drop one and stand back up) and the goal. It goes by itself after
-//   START_CARD_MS, or at the player's first input (a shot, aim, a reload, a move, a turn) once
+//   START_CARD_MS, or at the player's first press (a shot, aiming, a reload, a movement key) once
 //   START_CARD_MIN_MS has given it a glance; while it is up the status line and the guided prompts wait
 //   (hud.cardUp).
 // The grey, the vignette and the heartbeat are fx's and audio's (they read LocalView.downed); the
@@ -52,11 +52,8 @@ export const START_CARD_MS = 5500;
 export const START_CARD_MIN_MS = 1500;
 /** It shows only in a match's first moments on screen (ms since the HUD came up for it): never late. */
 const START_CARD_LATE_MS = 2500;
-/** A turn (radians, yaw and pitch, summed frame by frame) or a speed (m/s) that counts as the first input. */
-const CARD_TURN = 0.3;
-const CARD_SPEED = 1;
-/** A frame's turn past this is a snap (a spawn facing the player anew), not the player's (as the guide's look). */
-const CARD_SNAP = 0.35;
+/** The keys whose press counts as the first input (with a shot, aiming and a reload: rise.js's events). */
+const CARD_KEYS = Object.freeze(['forward', 'back', 'left', 'right', 'jump', 'crouch', 'sprint']);
 /**
  * Phosphor (bold, the 256 grid, MIT: licenses/phosphor.txt): caret-double-down (caret-down twice, 80 apart),
  * turned for the rise, and crosshair-simple.
@@ -243,12 +240,9 @@ export function createRise(hud, feed) {
 
   // ---- the start card --------------------------------------------------------------------------
   const card = startCard(el);
-  /** The match it came up for, when (0: down), the view last frame, the turning since, and whether the player has acted. */
+  /** The match it came up for, when (0: down), and whether the player has acted since. */
   let cardMatch = -1;
   let cardAt = 0;
-  let cardYaw = 0;
-  let cardPitch = 0;
-  let turned = 0;
   let acted = false;
   /** An input counts once the card has had its glance. */
   const act = () => {
@@ -272,27 +266,15 @@ export function createRise(hud, feed) {
       cardMatch = match.matchId;
       cardAt = S.now;
       acted = false;
-      turned = 0;
-      cardYaw = S.state ? S.state.yaw : 0;
-      cardPitch = S.state ? S.state.pitch : 0;
       card.goal.textContent = riseGoal(match);
       card.setOn(true);
       hud.cardUp = true;
       return;
     }
     const age = S.now - cardAt;
-    const s = S.state;
-    if (s) {
-      // The player's own turning, frame by frame: a frame's snap (a spawn facing the player anew) is not theirs.
-      let dy = (s.yaw - cardYaw) % (Math.PI * 2);
-      if (dy > Math.PI) dy -= Math.PI * 2;
-      else if (dy < -Math.PI) dy += Math.PI * 2;
-      const step = Math.abs(dy) + Math.abs(s.pitch - cardPitch);
-      if (step <= CARD_SNAP && age >= START_CARD_MIN_MS && S.alive) turned += step;
-      cardYaw = s.yaw;
-      cardPitch = s.pitch;
-      if (S.alive && age >= START_CARD_MIN_MS && (s.vx * s.vx + s.vz * s.vz > CARD_SPEED * CARD_SPEED || turned > CARD_TURN)) acted = true;
-    }
+    // A movement key held (the player's own press; the view turning or the body pushed is not one).
+    const input = hud.ctx.input;
+    if (age >= START_CARD_MIN_MS && typeof input?.isDown === 'function' && CARD_KEYS.some((a) => input.isDown(a))) acted = true;
     if (age >= START_CARD_MS || acted || downed || !match || match.matchId !== cardMatch) cardDown();
   }
 
