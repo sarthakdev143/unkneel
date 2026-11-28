@@ -38,21 +38,17 @@ export function createKeyArt(opts = {}) {
     setTimeout(() => old.remove(), 900);
   }
 
-  /** @param {string} src @param {boolean} [now] the browser has it already: up at once, no fade of its own */
+  /**
+   * The new layer, on at once. It fades in by a CSS animation from its insertion (shell.css `is-in`), which needs
+   * no frame of the page's (firstmin-1: a fade started two frames later waited seconds behind a match load).
+   * @param {string} src @param {boolean} [now] the browser has it already: up at once, no fade of its own
+   */
   function show(src, now = false) {
     const next = document.createElement('div');
-    next.className = `sh-art__img${now ? ' is-on' : ''}`;
+    next.className = `sh-art__img is-on${now ? '' : ' is-in'}`;
     next.style.backgroundImage = `url("${src}")`;
     el.append(next);
     layer = next;
-    if (now) return;
-    // Two frames, so the fade runs from the new layer's transparent first paint; not if it was
-    // retired in between.
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => {
-        if (layer === next) next.classList.add('is-on');
-      }),
-    );
   }
 
   return {

@@ -642,10 +642,24 @@
 .sh-art__img.is-on {
   opacity: 1;
 }
+/* A still that has just come in fades in by an animation from its insertion (firstmin-1): the browser runs it
+   with no frame of the page's to wait for (a transition needed two, which a match load held back for seconds,
+   leaving the loading screen dark). Backwards only: after it, the class's opacity rules (and a retiring fade). */
+.sh-art__img.is-in {
+  animation: sh-art-in 700ms var(--bl-ease) backwards;
+}
+@keyframes sh-art-in {
+  from {
+    opacity: 0;
+  }
+}
 /* A slow push-in, compositor only (transform). Only where nothing above re-blurs the backdrop. */
 .sh-art--drift .sh-art__img {
   animation: sh-art-drift 46s ease-in-out infinite alternate;
   will-change: transform;
+}
+.sh-art--drift .sh-art__img.is-in {
+  animation: sh-art-in 700ms var(--bl-ease) backwards, sh-art-drift 46s ease-in-out infinite alternate;
 }
 @keyframes sh-art-drift {
   from {
@@ -657,9 +671,13 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sh-art--drift .sh-art__img {
+  .sh-art--drift .sh-art__img,
+  .sh-art--drift .sh-art__img.is-in {
     animation: none;
     transform: scale(1.04);
+  }
+  .sh-art__img.is-in {
+    animation: none;
   }
   .sh-scrim,
   .sh-block {
