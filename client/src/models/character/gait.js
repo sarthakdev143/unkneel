@@ -37,9 +37,11 @@ export const SIDE_RAMP = 0.3;
  * need has stood past the band for SIDE_SWITCH_HOLD (an ADS, a reload's drop of it or a crouch shorter than
  * that changes nothing), and then over SIDE_SWITCH_TIME, linearly: lanes, hips, feet, the step round and
  * deathHold all read that one weight (stepW). The reach guard (Locomotion.guardReach) holds at every weight.
- * (The band from the drydock replay: bots backing off with a slower gun aimed hover at 0.3; with SIDE_NEED_OFF
- * 0.3 they switched 1.3-1.5 times a bot-minute moving, at 0.31 0.83. Steady, the side-step's ways of going need
- * at most 0.21, the stood-down ones at least 0.30.)
+ * (The band from the drydock replay at 60 fps: bots backing off with a slower gun aimed hover at 0.3; with
+ * SIDE_NEED_OFF 0.3 they switched 1.3-1.5 times a bot-minute moving, at 0.31 0.83, and 1.16 at uneven 20-40 fps
+ * frame times; a third of those a set-off's decision put right within SIDE_START_TIME. Steady, the side-step's
+ * ways of going need at most 0.21, the stood-down ones at least 0.30: aiming leaning out backing off needs 0.304
+ * and warden aimed 0.311, inside the band, so going into them from a walk the side-step stays on.)
  */
 export const SIDE_NEED_ON = 0.26;
 export const SIDE_NEED_OFF = 0.31;

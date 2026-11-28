@@ -6134,7 +6134,8 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   long (in the first `SIDE_START_TIME` 0.6 s of a gait at once: the stance taken setting off is the way of going), decided at once
   on the first frame of a gait after a reset or `SIDE_SWITCH_HOLD` standing (standing, nothing is decided), and the weight follows
   it at 1 / `SIDE_SWITCH_TIME` (0.4 s end to end) whatever the frame times, so an ADS, a reload's drop of it or a crouch shorter
-  than that never moves it (bots in the drydock replay: under one switch a bot-minute moving); the lanes,
+  than that never moves it (bots in the drydock replay: 0.83 switches a bot-minute moving at 60 fps, 1.16 at uneven
+  20-40 fps frame times); the lanes,
   the hips' turn, the foot yaw, the back style, the roll, the step round and `deathHold` read that one weight, and at 0 the gait is
   the one before gait-2 (its forward/backward switch, lanes, foot yaw and back style, no stepping round; the legs cross as they did):
   the slow ways of backing off diagonally (aiming the slower guns, crouched, crouched and aiming, aiming leaning out: an uncrossed
