@@ -355,11 +355,11 @@ test('spawnDecalPainter(): a worker spawned as the build starts is the one the n
     await wait(0);
     dropDecalPainter();
     assert.equal(made[1].terminated, true, 'dropped');
-    // Dropped before its client was in: none is spawned.
+    // Dropped as it is asked for: nothing is left running.
     spawnDecalPainter();
     dropDecalPainter();
     await wait(0);
-    assert.equal(made.length, 2, 'none for a spare dropped while it came in');
+    assert.ok(made.slice(2).every((w) => w.terminated), 'none left running');
   });
 });
 

@@ -86,3 +86,21 @@ export function spawnPainter(startMs = PAINT_OFF_START_MS) {
   };
 }
 
+
+/** A paint worker spawned as a build starts (spawnSpare), for the next atlas to take (takePainter). */
+let spare = null;
+/** Spawn the spare, unless one waits already. */
+export function spawnSpare() {
+  spare ||= spawnPainter();
+}
+/** Let the spare go. */
+export function dropSpare() {
+  spare?.stop();
+  spare = null;
+}
+/** The spare if there is one, else a new worker. @param {number} [startMs] */
+export function takePainter(startMs) {
+  const s = spare;
+  spare = null;
+  return s || spawnPainter(startMs);
+}

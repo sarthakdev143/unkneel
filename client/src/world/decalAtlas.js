@@ -29,38 +29,22 @@ const clock = () => (typeof performance !== 'undefined' ? performance.now() : Da
 let painterModule = null;
 let painterLoad = null;
 export const loadPainter = () => (painterLoad ||= import('./decalPainter.js').then((m) => (painterModule = m), () => null));
-/** A paint worker, where its client is in (null before: the page paints then), @param {number} [startMs] */
-const spawnPainter = (startMs) => painterModule?.spawnPainter(startMs) ?? null;
-
-/** A paint worker spawned when a build starts (spawnDecalPainter), for the next atlas to take (prewarm). */
-let spare = null;
-/** The spare if it is in, else a new worker (null while the client is not in: the page paints then). */
-function takePainter(startMs) {
-  const s = spare?.paint ? spare : null;
-  if (!s) return spawnPainter(startMs);
-  spare = null;
-  return s;
-}
+/** The build's spare paint worker, else a new one (null while the client is not in: the page paints then). */
+const takePainter = (startMs) => painterModule?.takePainter(startMs) ?? null;
 
 /**
  * Spawn a paint worker now, as a map build starts (world/index.js): it starts and loads its face while the
  * build makes its world, so neither is waited for when its atlas is painted. The next atlas's prewarm()
- * takes it. Nothing where the browser cannot paint off the thread, or one is waiting already.
+ * takes it (decalPainter.js). Nothing where the browser cannot paint off the thread, or one waits already.
  */
 export function spawnDecalPainter() {
-  if (spare || !canPaint() || !canPaintOff()) return;
-  // Until its client is in, `spare` is that load: dropped meanwhile, no worker is spawned.
-  const coming = loadPainter().then(() => {
-    if (spare === coming) spare = spawnPainter();
-  });
-  spare = coming;
+  if (!canPaint() || !canPaintOff()) return;
+  if (painterModule) painterModule.spawnSpare();
+  else loadPainter().then((m) => m?.spawnSpare());
 }
 
-/** Let a spare worker go (the environment is disposed). */
-export function dropDecalPainter() {
-  spare?.stop?.();
-  spare = null;
-}
+/** Let a spare worker go (the environment is disposed); one still coming goes as soon as it is made. */
+export const dropDecalPainter = () => (painterModule ? painterModule.dropSpare() : painterLoad?.then((m) => m?.dropSpare()));
 
 /**
  * @param {{size: number, anisotropy: number, worker?: boolean, workerStartMs?: number}} opts size of the square
