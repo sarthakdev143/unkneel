@@ -133,9 +133,9 @@ export function createDecalAtlas(opts) {
   let measure = null;
   let scale = 1;
   const size = opts.size;
-  /** The paint worker spawned ahead (prewarm), until render() takes it or release() lets it go. */
+  /** The paint worker spawned ahead (prewarm), until start() takes it or release() lets it go. */
   let painter = null;
-  /** Where the last render() painted, and how long the worker took to start, load the face, paint (environment.stats). */
+  /** Where the last atlas painted, and how long the worker took to start, load the face, paint (environment.stats). */
   let paintInfo = null;
 
   /**
@@ -275,13 +275,13 @@ export function createDecalAtlas(opts) {
     get count() {
       return cells.size;
     },
-    /** Where the last render() painted: {where: 'worker'|'page', ms}. */
+    /** Where the last atlas painted: {where: 'worker'|'page', ms}. */
     get paintInfo() {
       return paintInfo;
     },
     /**
      * Spawn the paint worker now (the build calls it as it starts placing props): its start and its face's
-     * load are behind it when render() comes. Nothing where the browser cannot paint off the thread.
+     * load are behind it when start() comes. Nothing where the browser cannot paint off the thread.
      */
     prewarm() {
       if (painter || opts.worker === false || !canPaint() || !canPaintOff()) return;
@@ -293,28 +293,15 @@ export function createDecalAtlas(opts) {
       painter?.stop();
       painter = null;
     },
-    /** [u0, vTop, u1, vBottom] of a cell after render(); `inset` pixels are kept clear of the neighbours. */
+    /** [u0, vTop, u1, vBottom] of a cell after start() or render(); `inset` pixels are kept clear of the neighbours. */
     uv(c, inset = 0.75) {
       return [(c.x + inset) / size, (c.y + inset) / size, (c.x + c.pw - inset) / size, (c.y + c.ph - inset) / size];
     },
     /**
-     * Pack, paint and upload.
-     * @param {ReturnType<import('./util.js').createSlicer>|null} slicer null = paint in one go
-     * @param {() => boolean} [isCancelled] the build is gone: a paint in the worker is dropped
-     * @returns {Promise<THREE.Texture|null>|THREE.Texture|null} null without a DOM or when cancelled
+     * Pack, paint and upload in one go (a single prop's markings; a build's atlas is start()ed and settled).
+     * @returns {THREE.Texture|null} null without a DOM or a cell
      */
-    render(slicer, isCancelled = () => false) {
-      if (slicer) {
-        // Off the main thread where the browser can (start: decalWorker.js, the same painting), while
-        // the build yields; anything else is painted on the page, a cell a slice.
-        const started = this.start(isCancelled);
-        if (!started) return null;
-        return started.settle(slicer).then((ok) => {
-          if (ok) return started.texture;
-          started.texture.dispose();
-          return null;
-        });
-      }
+    render() {
       const packed = pack();
       if (!packed) return null;
       // In one go (a single prop's markings).

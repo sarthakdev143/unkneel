@@ -116,6 +116,15 @@ function fakeWorker({ starts = true, fails = false, slowMs = 5, log = [], starts
   return { FakeWorker, made };
 }
 
+/** A build's sliced paint (decals.js): start, then settle; the texture, or null (disposed) when the build went. */
+async function sliced(atlas, slicer, isCancelled) {
+  const started = atlas.start(isCancelled);
+  if (!started) return null;
+  if (await started.settle(slicer)) return started.texture;
+  started.texture.dispose();
+  return null;
+}
+
 test('every cell kind has a painter from its plain description, and the descriptions cross a structured clone', () => {
   const atlas = createDecalAtlas({ size: 256, anisotropy: 1, worker: false });
   fill(atlas);
@@ -131,7 +140,7 @@ test('the worker paints the atlas exactly as the page does: the same drawing, in
   const page = await withGlobals({ document: fakeDocument(pageLog) }, async () => {
     const atlas = createDecalAtlas({ size: 256, anisotropy: 1, worker: false });
     fill(atlas);
-    const tex = await atlas.render(createSlicer(() => false, 1000));
+    const tex = await sliced(atlas, createSlicer(() => false, 1000));
     return { data: tex.image.data, cells: atlas };
   });
   const workerLog = [];
@@ -139,7 +148,7 @@ test('the worker paints the atlas exactly as the page does: the same drawing, in
   const off = await withGlobals({ document: fakeDocument([]), Worker: FakeWorker, OffscreenCanvas: class {} }, async () => {
     const atlas = createDecalAtlas({ size: 256, anisotropy: 1 });
     fill(atlas);
-    const tex = await atlas.render(createSlicer(() => false, 1000));
+    const tex = await sliced(atlas, createSlicer(() => false, 1000));
     return { data: tex.image.data };
   });
   assert.equal(made.length, 1, 'one worker');
@@ -162,7 +171,7 @@ test('off the main thread the page draws nothing; with no worker, one that never
     const tex = await withGlobals({ document: doc, Worker: FakeWorker, OffscreenCanvas: class {} }, async () => {
       const atlas = createDecalAtlas({ size: 128, anisotropy: 1, workerStartMs: 40 });
       fill(atlas);
-      return atlas.render(createSlicer(() => false, 1000));
+      return sliced(atlas, createSlicer(() => false, 1000));
     });
     assert.ok(tex && tex.image.data.length === 128 * 128 * 4, `${label}: an atlas`);
     assert.equal(made[0].terminated, true, `${label}: the worker is let go`);
@@ -175,7 +184,7 @@ test('off the main thread the page draws nothing; with no worker, one that never
   await withGlobals({ document: fakeDocument(pageLog), Worker: FakeWorker, OffscreenCanvas: undefined }, async () => {
     const atlas = createDecalAtlas({ size: 128, anisotropy: 1 });
     fill(atlas);
-    assert.ok(await atlas.render(createSlicer(() => false, 1000)));
+    assert.ok(await sliced(atlas, createSlicer(() => false, 1000)));
   });
   assert.equal(made.length, 0);
   assert.ok(pageLog.length > 0);
@@ -188,7 +197,7 @@ test('a build gone while the worker paints gets no atlas, and the worker is stop
   const tex = await withGlobals({ document: fakeDocument([]), Worker: FakeWorker, OffscreenCanvas: class {} }, async () => {
     const atlas = createDecalAtlas({ size: 128, anisotropy: 1 });
     fill(atlas);
-    const pending = atlas.render(createSlicer(() => gone, 1000), () => gone);
+    const pending = sliced(atlas, createSlicer(() => gone, 1000), () => gone);
     await wait(60);
     gone = true;
     return pending;
@@ -254,7 +263,7 @@ test('spawned ahead (prewarm), the worker loads the face before the atlas is ask
     assert.equal(made.length, 1, 'once');
     fill(atlas);
     await wait(10);
-    const tex = await atlas.render(createSlicer(() => false, 1000));
+    const tex = await sliced(atlas, createSlicer(() => false, 1000));
     assert.ok(tex);
     assert.equal(made.length, 1, 'the same worker painted it');
     assert.deepEqual(made[0].posted.map((m) => m.type), ['font', 'paint']);
@@ -272,7 +281,7 @@ test('spawned ahead (prewarm), the worker loads the face before the atlas is ask
     const atlas = createDecalAtlas({ size: 128, anisotropy: 1 });
     atlas.prewarm();
     fill(atlas);
-    await atlas.render(createSlicer(() => false, 1000));
+    await sliced(atlas, createSlicer(() => false, 1000));
     assert.equal(atlas.paintInfo.where, 'page');
   });
 });
@@ -282,7 +291,7 @@ test('start(): the atlas comes back at once, blank, with every cell placed, and 
   const page = await withGlobals({ document: fakeDocument([]) }, async () => {
     const atlas = createDecalAtlas({ size: 256, anisotropy: 1, worker: false });
     fill(atlas);
-    return (await atlas.render(createSlicer(() => false, 1000))).image.data;
+    return (await sliced(atlas, createSlicer(() => false, 1000))).image.data;
   });
   const { FakeWorker, made } = fakeWorker({ slowMs: 60 });
   await withGlobals({ document: fakeDocument([]), Worker: FakeWorker, OffscreenCanvas: class {} }, async () => {
@@ -334,7 +343,7 @@ test('spawnDecalPainter(): a worker spawned as the build starts is the one the n
     atlas.prewarm();
     assert.equal(made.length, 1, 'taken, not a second one');
     fill(atlas);
-    assert.ok(await atlas.render(createSlicer(() => false, 1000)));
+    assert.ok(await sliced(atlas, createSlicer(() => false, 1000)));
     assert.equal(made[0].posted.filter((m) => m.type === 'paint').length, 1, 'the spare painted it');
     spawnDecalPainter();
     dropDecalPainter();

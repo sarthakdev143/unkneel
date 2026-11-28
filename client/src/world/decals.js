@@ -335,7 +335,7 @@ export function createDecalLayer(opts) {
     buildNow() {
       if (layer.empty || !canPaint()) return null;
       if (contacts.length > 0) atlas.white();
-      const texture = /** @type {THREE.Texture|null} */ (atlas.render(null));
+      const texture = /** @type {THREE.Texture|null} */ (atlas.render());
       if (!texture) return null;
       const steps = layer.assembleSteps(texture);
       let r = steps.next();
