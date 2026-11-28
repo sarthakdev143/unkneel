@@ -11,6 +11,7 @@ import * as nodeModule from 'node:module';
 import { EV, createEventBus } from '../shared/events.js';
 import { PRIMARY_IDS, SECONDARY_IDS, TACTICAL_IDS, WEAPONS } from '../shared/weapons.js';
 import { LOADOUT_SLOT_DEFAULTS } from '../shared/loadouts.js';
+import { PHASE } from '../shared/constants.js';
 import { installDom, textOf, focusName } from './support/v3dom.js';
 
 const canStubCss = typeof nodeModule.registerHooks === 'function';
@@ -39,7 +40,7 @@ const KIT = { primary: 'kr7', secondary: 'p9', tactical: 'flash' };
  * The panel open, keys.js listening. Default: a fresh guest at level 1 on a server without sign-in
  * (the live game today), the default kit in use.
  */
-async function withBoard({ profile = { kind: 'guest', level: 1 }, config = { google: '', support: '' }, loadout: start = KIT, inMatch = false, state = 'menu', models = null, alive = true } = {}, fn) {
+async function withBoard({ profile = { kind: 'guest', level: 1 }, config = { google: '', support: '' }, loadout: start = KIT, inMatch = false, state = 'menu', models = null, alive = true, phase = PHASE.LIVE, offline = false } = {}, fn) {
   const dom = installDom();
   const events = createEventBus();
   const sent = [];
@@ -53,10 +54,13 @@ async function withBoard({ profile = { kind: 'guest', level: 1 }, config = { goo
   const sounds = [];
   events.on(EV.UI_SOUND, (p) => sounds.push(p));
   const prof = profile === null ? null : mod.fixtures.makeProfile(profile);
+  /** The spawn swap window's ms left, as game.getSpawnSwap() says it (a test moves it with `setSwap`). */
+  let swap = 0;
   const ctx = {
     events,
     settings: { get: () => undefined },
-    game: { getLoadout: () => loadout, getProfile: () => prof, getAccountConfig: () => config, getLocalView: () => ({ active: inMatch, alive }) },
+    game: { getLoadout: () => loadout, getProfile: () => prof, getAccountConfig: () => config, getLocalView: () => ({ active: inMatch, alive }), getPhase: () => (inMatch ? phase : -1), getSpawnSwap: () => swap },
+    session: { offline },
     app: { isInMatch: () => inMatch, getState: () => state },
     engine: { getQuality: () => null },
     weaponModels: models,
@@ -69,6 +73,10 @@ async function withBoard({ profile = { kind: 'guest', level: 1 }, config = { goo
     closePanel: (byUser) => {
       closed++;
       sent.push(['close', byUser]);
+    },
+    closeAll: (byUser) => {
+      closed++;
+      sent.push(['closeAll', byUser]);
     },
     loadoutSlots: slots,
   });
@@ -85,7 +93,10 @@ async function withBoard({ profile = { kind: 'guest', level: 1 }, config = { goo
       loadout = { ...l };
       events.emit(EV.LOADOUT_CHANGED, { loadout, pending: false });
     };
-    await fn({ dom, panel, sent, sounds, q, qa, events, setKit, closed: () => closed, loadout: () => loadout, profile: prof });
+    const setSwap = (ms) => {
+      swap = ms;
+    };
+    await fn({ dom, panel, sent, sounds, q, qa, events, setKit, setSwap, closed: () => closed, loadout: () => loadout, profile: prof });
   } finally {
     keys.dispose();
     panel.dispose();
@@ -394,6 +405,58 @@ test('arsenal in a match: the same board without the 3D gun and the finish strip
     assert.deepEqual(sent, [[EV.UI_SET_LOADOUT, { primary: 'vesper', secondary: 'p9', tactical: 'flash' }]]);
     assert.ok(card(q, 'vesper').classList.contains('is-on'));
   });
+});
+
+test('arsenal in the spawn swap window: "Applies now · 4" counting down; a pick closes every panel by the click (the gun is in the hands); the line flips when the window closes', opts, async () => {
+  await withBoard({ inMatch: true, state: 'live' }, async ({ dom, panel, q, sent, setSwap }) => {
+    setSwap(3400);
+    panel.show();
+    assert.equal(textOf(q('.sh-arsenal__note')), 'Applies now · 4');
+    setSwap(2900);
+    panel.update(0.016);
+    assert.equal(textOf(q('.sh-arsenal__note')), 'Applies now · 3', 'it follows the window while the board is up');
+    dom.tap(card(q, 'longbow'));
+    assert.deepEqual(sent.map(([k]) => k), [EV.UI_SET_LOADOUT, 'closeAll'], 'the pick first, then every panel closes (from the Pause too)');
+    assert.equal(sent[1][1], true, 'closed by the player: the click takes the mouse back');
+  });
+  await withBoard({ inMatch: true, state: 'live' }, async ({ dom, panel, q, sent, setSwap }) => {
+    setSwap(1200);
+    panel.show();
+    assert.equal(textOf(q('.sh-arsenal__note')), 'Applies now · 2');
+    // The window runs out (or a shot, or damage) while the board is up: the line says so, and a pick waits.
+    setSwap(0);
+    panel.update(0.016);
+    assert.equal(textOf(q('.sh-arsenal__note')), 'Applies at next spawn');
+    dom.tap(card(q, 'vesper'));
+    assert.deepEqual(sent.map(([k]) => k), [EV.UI_SET_LOADOUT], 'next life: the board stays');
+  });
+});
+
+test('arsenal over the pre-round and in Training: "Applies now" (the living player is re-equipped at once), and a pick stays on the board', opts, async () => {
+  await withBoard({ inMatch: true, state: 'preround', phase: PHASE.PREROUND }, async ({ dom, q, sent }) => {
+    assert.equal(textOf(q('.sh-arsenal__note')), 'Applies now');
+    dom.tap(card(q, 'longbow'));
+    assert.deepEqual(sent.map(([k]) => k), [EV.UI_SET_LOADOUT]);
+  });
+  await withBoard({ inMatch: true, state: 'live', offline: true }, async ({ q }) => {
+    assert.equal(textOf(q('.sh-arsenal__note')), 'Applies now');
+  });
+  await withBoard({ inMatch: true, state: 'live', alive: false }, async ({ q, setSwap, panel }) => {
+    setSwap(3000);
+    panel.update(0.016);
+    assert.equal(textOf(q('.sh-arsenal__note')), 'Pick a weapon to respawn with it', 'dead comes first');
+  });
+});
+
+test('boardPick: dead, the spawn swap window, the pre-round and Training, else the next spawn', opts, () => {
+  const at = (o) => mod.model.boardPick({ dead: false, phase: PHASE.LIVE, offline: false, swapLeft: 0, ...o });
+  assert.equal(at({ dead: true, swapLeft: 3000 }), 'dead');
+  assert.equal(at({ swapLeft: 3000 }), 'swap');
+  assert.equal(at({ swapLeft: 3000, offline: true }), 'swap');
+  assert.equal(at({}), 'next');
+  assert.equal(at({ phase: PHASE.PREROUND }), 'now');
+  assert.equal(at({ phase: PHASE.PREROUND, swapLeft: 3000 }), 'now', 'the pre-round keeps its own rule');
+  assert.equal(at({ offline: true }), 'now');
 });
 
 test('arsenal: a change made elsewhere (the server, another slot) relights the cards', opts, async () => {

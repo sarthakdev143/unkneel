@@ -15,6 +15,7 @@ import { killPlayer, logDamage } from './scoring.js';
 import { BLAST_AVOID_MS } from './spawns.js';
 import { dropsOnLethal, dropPlayer, finishDowned, riseIfDowned, inGrace } from './downs.js';
 import { weaponTally } from './matchStats.js';
+import { closeSwap } from './spawnSwap.js';
 
 const _dir = { x: 0, y: 0, z: -1 };
 const _trace = createBulletTrace();
@@ -364,6 +365,12 @@ export function applyDamage(match, victim, attackerId, amount, cause, zone, px, 
     }
   }
   victim.lastDamageAt = time;
+  // Damage taken or dealt ends the spawn swap window of both (CONTRACT 4.2 setLoadout).
+  if (victim.swapUntil !== 0) closeSwap(match, victim);
+  if (attackerId && attackerId !== victim.id) {
+    const by = match.players.get(attackerId);
+    if (by && by.swapUntil !== 0) closeSwap(match, by);
+  }
   if (attackerId && attackerId !== victim.id && !environmental) logDamage(victim, attackerId, amount, time);
   const lethal = s.health <= 0;
   const drop = lethal && match.mode.downs === true && dropsOnLethal(s, cause, zone);

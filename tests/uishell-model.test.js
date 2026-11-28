@@ -428,7 +428,7 @@ test('copy: tips are real sentences that agree with the catalogue, every setting
     assert.doesNotMatch(tip, /before the round|round (starts|begins)/i, `team deathmatch has no rounds: ${tip}`);
   }
   const loadout = TIPS.find((t) => /loadout/i.test(t));
-  assert.match(loadout, /while dead or before the match starts/, 'when L opens the loadout (the HUD\'s rule)');
+  assert.match(loadout, /while dead, before the match, or just after you spawn/, 'when L opens the loadout (the HUD\'s rule, the spawn swap window included)');
   for (const key of ['sensitivity', 'adsSensitivity', 'invertY', 'adsToggle', 'crouchToggle', 'fov', 'quality', 'showFps', 'showPing', 'hudSize', 'volMaster', 'volEffects', 'volAmbience', 'volMusic', 'volUi', 'muted', 'soundCheck',
     'crosshairPreview', 'crosshairStyle', 'crosshairColor', 'crosshairSize', 'crosshairThickness', 'crosshairGap', 'crosshairDynamic', 'crosshairOutline',
     'crosshairOutlineOpacity', 'crosshairDot', 'crosshairDotSize', 'crosshairOpacity', 'crosshairHitColor', 'crosshairCode', 'scopeSurround']) {

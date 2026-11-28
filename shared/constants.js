@@ -32,8 +32,9 @@ export const GAME_VERSION = '1.0.0';
  *     `bleedOuts`, and `weapons` (per weapon used: kills, shots, hits, headshots, damage).
  * 17: the snapshot is a binary frame, a delta against the newest frame the recipient acknowledged; input
  *     carries that acknowledgement: [1, ack, cmd, ...] (CONTRACT 4.5).
+ * 18: `spawnSwap`, the spawn swap window: a loadout change in the first SPAWN_SWAP_MS of a life applies at once (4.3).
  */
-export const PROTOCOL_VERSION = 17;
+export const PROTOCOL_VERSION = 18;
 /**
  * Bumped whenever the BEHAVIOUR of the shared simulation changes without a
  * table changing (shared/sim, the det* trigonometry, ballistics, pose). It is
@@ -265,6 +266,12 @@ export const RESPAWN_DELAY = 4;
 /** Seconds after a death past which a held respawn (a dead player on the loadout board, `holdRespawn`) is not held. */
 export const RESPAWN_HOLD_MAX = 10;
 export const SPAWN_PROTECTION = 1.5;
+/**
+ * The spawn swap window (CONTRACT 4.2 `setLoadout`, 4.3 `spawnSwap`): for this many ms after a spawn, a loadout
+ * change re-equips the living player where it stands. Closed early, for good, by its first shot, throw or knife,
+ * or by damage taken or dealt.
+ */
+export const SPAWN_SWAP_MS = 5000;
 export const CORPSE_LINGER = 10;
 /**
  * RISE (CONTRACT 6.4, Rise): lethal body, limb or blast damage drops a player to the knees instead

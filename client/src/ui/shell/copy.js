@@ -13,7 +13,7 @@ export const RISE_TIP = 'Body shots drop you to your knees. Get a kill from ther
 export const TIPS = Object.freeze([
   'Crouch while sprinting to slide through a doorway and under fire.',
   'Hold Q or E to lean out from cover without stepping into the open.',
-  'Press L while dead or before the match starts to change your loadout.',
+  'L changes your loadout while dead, before the match, or just after you spawn.',
   'Hold G to cook a frag. The 3.2 second fuse starts when the pin is out.',
   'A headshot kill adds 25 to your score on the scoreboard, not to the kill count.',
   'Assists count: 30 damage on a kill someone else finishes adds 50 to your score.',

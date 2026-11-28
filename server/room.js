@@ -12,7 +12,8 @@ import { MAX_PLAYERS, TEAM, PHASE, ERR, SUMMARY_IDLE_MS } from '../shared/consta
 import { S2C, encode, applyRoomSettings, sanitizeChat } from '../shared/protocol.js';
 import { sanitizeLoadout } from '../shared/loadouts.js';
 import { availableMapIds, getMap, isMapAvailable, selectableMaps } from '../shared/maps/index.js';
-import { resetForSpawn } from '../shared/playerState.js';
+import { resetForSpawn, reequipInPlace } from '../shared/playerState.js';
+import { swapOpen } from './spawnSwap.js';
 import { Match } from './match.js';
 import { buildMatchReport } from './matchReport.js';
 import { IdPool, BarList, JoinNotices } from './roomAccess.js';
@@ -351,6 +352,17 @@ export class Room {
       resetForSpawn(s, s.x, s.y, s.z, s.yaw, record.loadout);
       mp.spawnedAt = match.time;
       match.emitSpawn(mp);
+    } else if (mp && mp.hasEntity && mp.state.alive && match.phase === PHASE.LIVE) {
+      // The spawn swap (CONTRACT 4.2): in the first SPAWN_SWAP_MS of a life the change re-equips the
+      // body where it stands, at once (no spawn, no new protection, the window's end unmoved); after
+      // that it waits for the next spawn. The sender is told which: the time still left, or 0.
+      if (swapOpen(match, mp)) {
+        reequipInPlace(mp.state, record.loadout);
+        record.conn?.sendMsg(S2C.SPAWN_SWAP, { ms: Math.max(1, Math.ceil(mp.swapUntil - match.time)) });
+      } else {
+        mp.swapUntil = 0;
+        record.conn?.sendMsg(S2C.SPAWN_SWAP, { ms: 0 });
+      }
     }
     this.broadcastState();
     return null;

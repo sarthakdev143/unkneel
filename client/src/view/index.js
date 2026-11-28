@@ -33,6 +33,7 @@ import { createRecoil } from './recoil.js';
 import { createActions, knifeElbow, knifeBlade, knifeTrailWindow, KNIFE_CONTACT, KNIFE_PIVOT } from './actions.js';
 import { createActionPose, resetActionPose, createCrossFade } from './choreo.js';
 import { createSpentCases } from './spentCases.js';
+import { createSwapBlend } from './swapBlend.js';
 import { oldKnife, oldKnifeCode, newKnife, setNewKnife, setOldKnife } from '../core/knifeStyle.js';
 import { createKnifeTrail, TRAIL_POINTS } from './knifeTrail.js';
 import { frame, frameBlend, frameMul, quatFromYXZ, smooth, clamp01, lerp, DEG } from './mathx.js';
@@ -80,6 +81,8 @@ export function createViewmodel() {
   const actions = createActions();
   const ap = createActionPose();
   const fade = createCrossFade();
+  /** An in-place re-equip (the spawn swap) played as a switch: the old gun down, the new one up (swapBlend.js). */
+  const swapBlend = createSwapBlend();
   const gun = frame();
   const cylinder = frame();
   /** @type {ReturnType<typeof createSpentCases>|null} */
@@ -304,6 +307,20 @@ export function createViewmodel() {
     return model;
   }
 
+  /** Everything a life with `loadout` can put in the hands, built before it is needed. */
+  function prebuild(loadout) {
+    weaponRig(loadout.primary);
+    weaponRig(loadout.secondary);
+    prop('knife');
+    prop('frag');
+    prop(loadout.tactical);
+    if (WEAPONS[loadout.primary]?.reloadType === 'shell') prop('shell_12g');
+    if (WEAPONS[loadout.secondary]?.reloadStyle === 'cylinder') {
+      prop('speedloader_44');
+      cases?.prepare(weaponRig(loadout.secondary));
+    }
+  }
+
   function show(id) {
     if (cur && cur.id === id && (cur.camo === localCamo() || reloading())) return;
     if (cur) cur.model.visible = false;
@@ -312,6 +329,7 @@ export function createViewmodel() {
   }
 
   function hide() {
+    swapBlend.reset();
     if (visible) {
       layers.reset();
       recoil.reset();
@@ -661,6 +679,7 @@ export function createViewmodel() {
     layers.update(dtView, S, viewClock, S.knife ? KNIFE_TUNE.weight : S.def.weight);
     recoil.update(dt);
     if (S.knife) {
+      swapBlend.reset();
       updateKnife(dt, view);
       return;
     }
@@ -682,6 +701,7 @@ export function createViewmodel() {
       sway.y = layers.swayPitch + recoil.pitch * 0.5;
       return;
     }
+    swapBlend.apply(S);
     show(S.weaponId);
     const w = cur;
     if (!w) {
@@ -881,18 +901,8 @@ export function createViewmodel() {
       });
       on(EV.LOCAL_SPAWNED, (p) => {
         loadKnives();
-        // Everything this life can put in the hands, built before it is needed.
-        weaponRig(p.loadout.primary);
-        weaponRig(p.loadout.secondary);
+        prebuild(p.loadout);
         if (ctx.game?.getMatch?.()?.mode === 'gungame') prebuildNext(p.loadout.primary);
-        prop('knife');
-        prop('frag');
-        prop(p.loadout.tactical);
-        if (WEAPONS[p.loadout.primary]?.reloadType === 'shell') prop('shell_12g');
-        if (WEAPONS[p.loadout.secondary]?.reloadStyle === 'cylinder') {
-          prop('speedloader_44');
-          cases?.prepare(weaponRig(p.loadout.secondary));
-        }
         layers.reset();
         recoil.reset();
         fade.reset();
@@ -900,6 +910,11 @@ export function createViewmodel() {
         trail.clear();
       });
       on(EV.LOCAL_DIED, () => hide());
+      // A change that applies at once to the living player (the spawn swap, 4.3): its guns are built and
+      // compiled now, a round trip before the server's re-equip puts them in the hands.
+      on(EV.LOADOUT_CHANGED, (p) => {
+        if (p && !p.pending && p.loadout && visible) prebuild(p.loadout);
+      });
       on(EV.RESIZE, () => {
         fovDirty = true;
       });

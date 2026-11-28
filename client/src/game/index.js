@@ -3,6 +3,7 @@
 // getter. This file wires the parts together and runs the frame (7.5 step 3);
 // the rules live in the files next to it:
 //   session.js       room / match state, UI intents, the leave sequence
+//   spawnSwap.js     the spawn swap window as shown here (the server's; closed early on the player's own shot)
 //   serverEvents.js  authoritative events -> bus events
 //   localPlayer.js   view angles, cmds, prediction, the local view (aim.js, prediction.js)
 //   scopeZoom.js     the zoom step chosen per gun and aim feel (client view only)
@@ -33,6 +34,7 @@ import { createMeleeFeel } from './meleeFeel.js';
 import { createReloadFeel } from './reloadFeel.js';
 import { createServerEvents } from './serverEvents.js';
 import { createAccount } from './account.js';
+import { createSpawnSwap } from './spawnSwap.js';
 import { TRAINING_FAILED } from '../core/sessionKind.js';
 
 const CROSSHAIR_RANGE = 150;
@@ -73,6 +75,8 @@ export function createGame({ loadOffline = () => import('./offline.js') } = {}) 
     grenades: null,
     rig: null,
     authority: null,
+    /** The spawn swap window (spawnSwap.js): the server's word, shown here. */
+    spawnSwap: null,
     /** The zoom step chosen per gun and aim feel, for the page session (never on the wire). */
     scopeZoom: createScopeZoom(() => g.ctx?.settings?.get?.('aimFeel')),
     /** The player's aim feel now (shared/aimFeel.js; display only), read at use time so a change applies at once. */
@@ -351,6 +355,7 @@ export function createGame({ loadOffline = () => import('./offline.js') } = {}) 
       g.melee = createMeleeFeel(g);
       g.reloadFeel = createReloadFeel(g, (id) => WEAPONS[id] || null);
       g.local = createLocalPlayer(g);
+      g.spawnSwap = createSpawnSwap(g);
       serverEvents = createServerEvents(g);
       session = createSession(g);
       session.wire();
@@ -461,6 +466,8 @@ export function createGame({ loadOffline = () => import('./offline.js') } = {}) 
       return view.active;
     },
     getDeathInfo: () => (g.localDead ? g.deathInfo : null),
+    /** ms left of the local player's spawn swap window (a loadout change applies at once), 0 when closed (4.3). */
+    getSpawnSwap: () => g.spawnSwap?.left() || 0,
     /** RISE: the local player's down while it lasts ({ at, until, byId, byName }, server ms), else null. */
     getDownInfo: () => (g.rise && g.local.cur.alive && g.local.cur.downed ? g.rise.downInfo() : null),
     getCameraMode: () => g.rig.getMode(),

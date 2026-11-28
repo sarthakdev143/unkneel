@@ -13,7 +13,7 @@
 
 import {
   DT, PHASE, TEAM, PFLAG, ZONE, HIT_KIND, RAY, MEDAL, SCORE, MAX_PLAYERS, HEALTH_MAX, REGEN_DELAY, REGEN_RATE, RESPAWN_DELAY, RESPAWN_HOLD_MAX,
-  SPAWN_PROTECTION, KILL_PLANE_MARGIN, PROJECTILE_RADIUS, MULTIKILL_WINDOW, LONGSHOT_DISTANCE, SWEEP_EVERY_KILLS, SWEEP_DURATION, MOVE,
+  SPAWN_PROTECTION, SPAWN_SWAP_MS, KILL_PLANE_MARGIN, PROJECTILE_RADIUS, MULTIKILL_WINDOW, LONGSHOT_DISTANCE, SWEEP_EVERY_KILLS, SWEEP_DURATION, MOVE,
 } from '../../../shared/constants.js';
 import { defaultRoomSettings } from '../../../shared/protocol.js';
 import { WEAPONS, EQUIPMENT, weaponIndex, equipmentIndex, causeIndex, meleeParams } from '../../../shared/weapons.js';
@@ -181,6 +181,9 @@ export function createOfflineAuthority(g) {
     }
     g.local.resetRender();
     hurtAt = -1e9;
+    // A spawn opens the spawn swap window, as the server's does (4.3): L and the HUD's prompt for its
+    // first SPAWN_SWAP_MS. (A change applies at once here whenever the player is alive.)
+    if (!inPlace) g.spawnSwap.message(SPAWN_SWAP_MS);
     emit({ type: 'spawn', id: LOCAL_ID, x: s.x, y: s.y, z: s.z, yaw: s.yaw, w0: weaponIndex(s.weapons[0]), w1: weaponIndex(s.weapons[1]), tac: equipmentIndex(s.tactical) });
   }
 

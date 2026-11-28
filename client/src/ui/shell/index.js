@@ -431,8 +431,9 @@ export function createShell() {
     afterLastPanel(byUser);
   }
 
-  function closeAll() {
-    closeEvery(false);
+  /** @param {boolean} [byUser] a pick that closes the board (the spawn swap, 9.12): the click takes the mouse back */
+  function closeAll(byUser = false) {
+    closeEvery(byUser === true);
   }
 
   /** @param {boolean} byUser */

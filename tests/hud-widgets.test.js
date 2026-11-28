@@ -76,6 +76,7 @@ function mockGame() {
     death: null,
     /** RISE: the local down, as game.getDownInfo() gives it ({ at, until, byId, byName } server ms). */
     down: null,
+    swap: 0,
     serverTime: 500000,
     ffa: false,
   };
@@ -104,6 +105,8 @@ function mockGame() {
     getCrosshairTarget: () => g.target,
     getDeathInfo: () => g.death,
     getDownInfo: () => g.down,
+    /** ms left of the spawn swap window (game.getSpawnSwap); `swap` is what the tests poke. */
+    getSpawnSwap: () => g.swap,
     getRemotePlayers: () => g.remotes,
     getRemotePlayer: (id) => g.remotes.find((r) => r.id === id) || null,
   });
@@ -1173,6 +1176,93 @@ test('death card: killer, weapon, their health, respawn countdown; the loadout k
   h.frames(1);
   h.emit(EV.INPUT_ACTION, { action: 'loadout', down: true });
   assert.equal(panels(), 3);
+  h.ok();
+});
+
+test('the spawn swap prompt: "[L] CHANGE LOADOUT · 5" over the inventory while the window is open in the live round, counting down; gone at 0', opts, () => {
+  const h = harness();
+  const line = () => h.el('hud-weapon__swap');
+  const on = () => line().classList.contains('is-on');
+  assert.equal(on(), false, 'no window: no prompt');
+  h.game.swap = 5000;
+  h.frames(1);
+  assert.equal(on(), true);
+  assert.equal(h.dom.textOf(line()), 'L Change loadout 5', 'the key, the words, the seconds left');
+  assert.equal(line().parentElement, h.el('hud-weapon'), 'in the weapon corner');
+  assert.equal(line().parentElement.children[0], line(), 'its top line, over the inventory');
+  const sheet = hudCss('hudVitals.css');
+  assert.match(sheet, /\.hud-weapon__warn,\s*\.hud-weapon__swap\s*\{\s*background:\s*rgba\(8, 10, 12, 0\.78\)/, 'on the corner\'s chip of shade (4.5:1 over any world)');
+  h.game.swap = 3200;
+  h.frames(1);
+  assert.equal(h.text('hud-weapon__swapn'), '4');
+  h.game.swap = 900;
+  h.frames(1);
+  assert.equal(h.text('hud-weapon__swapn'), '1');
+  // The first shot or damage closes the window (game.getSpawnSwap goes to 0): the prompt goes with it.
+  h.game.swap = 0;
+  h.frames(1);
+  assert.equal(on(), false);
+  // The pre-round has its own loadout line: no prompt there.
+  h.game.swap = 4000;
+  h.game.phase = PHASE.PREROUND;
+  h.env.appState = 'preround';
+  h.frames(1);
+  assert.equal(on(), false, 'not in the pre-round');
+  h.game.phase = PHASE.LIVE;
+  h.env.appState = 'live';
+  h.frames(1);
+  assert.equal(on(), true);
+  // Dead: the weapon corner is gone, and the prompt with it.
+  h.game.view.alive = false;
+  h.frames(1);
+  assert.ok(h.has('hud-weapon', 'is-hidden'));
+  h.ok();
+});
+
+test('the spawn swap prompt follows the binding and the device; a steady window writes once a second at most', opts, () => {
+  const h = harness();
+  h.ctx.input.keyFor = (action) => (action === 'loadout' ? 'K' : '');
+  h.game.swap = 5000;
+  h.frames(1);
+  const line = h.el('hud-weapon__swap');
+  assert.equal(h.dom.textOf(line), 'K Change loadout 5');
+  h.game.swap = 0;
+  h.frames(1);
+  h.ctx.input.keyFor = () => '';
+  h.game.swap = 5000;
+  h.frames(1);
+  assert.ok(line.querySelector('.hud-key').classList.contains('is-unbound'), 'no key: no cap');
+  assert.equal(h.dom.textOf(line), 'Change loadout from the pause menu 5');
+  // Inside one second of the count nothing is written; the next second is one text write.
+  h.game.swap = 4100;
+  h.frames(1);
+  const before = { ...h.dom.writes };
+  for (const ms of [4050, 4010, 4001]) {
+    h.game.swap = ms;
+    h.frames(1);
+  }
+  assert.deepEqual(h.dom.writes, before, 'a steady count touches nothing');
+  h.ok();
+});
+
+test('L opens the board for the living only in the spawn swap window of the live round', opts, () => {
+  const h = harness();
+  const panels = () => h.emitted.filter(([name]) => name === EV.UI_OPEN_PANEL).length;
+  h.emit(EV.INPUT_ACTION, { action: 'loadout', down: true });
+  assert.equal(panels(), 0, 'alive, no window: ignored');
+  h.game.swap = 2500;
+  h.frames(1);
+  h.emit(EV.INPUT_ACTION, { action: 'loadout', down: true });
+  assert.equal(panels(), 1, 'alive in the window: the board');
+  assert.deepEqual(h.emitted.filter(([name]) => name === EV.UI_OPEN_PANEL).at(-1)[1], { panel: 'loadout' });
+  h.game.swap = 0;
+  h.frames(1);
+  h.emit(EV.INPUT_ACTION, { action: 'loadout', down: true });
+  assert.equal(panels(), 1, 'closed: ignored again');
+  h.game.swap = 2500;
+  h.game.match.mode = 'gungame';
+  h.emit(EV.INPUT_ACTION, { action: 'loadout', down: true });
+  assert.equal(panels(), 1, 'Gun Game chooses the weapon');
   h.ok();
 });
 

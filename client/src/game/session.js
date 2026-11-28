@@ -67,6 +67,7 @@ export function createSession(g) {
 
   function resetMatchState() {
     holding = false;
+    g.spawnSwap.reset();
     g.match = null;
     g.result = null;
     g.phase = -1;
@@ -304,6 +305,10 @@ export function createSession(g) {
         return bus.emit(EV.NET_ERROR, { code: msg.code, message: msg.message });
       case S2C.KICKED:
         return leave('kicked', msg.reason);
+      case S2C.SPAWN_SWAP:
+        // The spawn swap window (4.3): opened at a spawn, the answer to a change made in it, or closed (0).
+        if (g.match) g.spawnSwap.message(Number.isFinite(msg.ms) && msg.ms > 0 ? msg.ms : 0);
+        return undefined;
       case S2C.IDLE_WARNING:
         // The idle kick is IDLE_WARN_MS away (ms 0: lifted by a move). Only for a match this client is in.
         if (!g.match) return undefined;
@@ -376,7 +381,18 @@ export function createSession(g) {
       boardUp = !!p && p.panel === 'loadout';
       syncHold();
     });
-    on(EV.LOCAL_DIED, syncHold);
+    on(EV.LOCAL_DIED, () => {
+      g.spawnSwap.reset();
+      syncHold();
+    });
+    // The spawn swap window ends with the first shot, throw or swing of the life, and with damage
+    // taken or dealt (the server closes it too, and says so; here it goes without waiting for that).
+    const shut = () => g.spawnSwap.close();
+    on(EV.LOCAL_FIRE, shut);
+    on(EV.LOCAL_MELEE, (p) => p?.stage === 'start' && shut());
+    on(EV.LOCAL_EQUIP, (p) => p?.stage === 'throw' && shut());
+    on(EV.LOCAL_DAMAGED, shut);
+    on(EV.HIT_DEALT, shut);
     on(EV.LOCAL_SPAWNED, () => {
       holding = false;
       syncHold();
@@ -388,7 +404,10 @@ export function createSession(g) {
       const has = g.local.hasEntity();
       // Offline the living player is re-equipped on the spot, like a pre-round change.
       const reequip = !!g.authority && has && g.local.cur.alive;
-      const pending = !reequip && has && (!g.local.cur.alive || g.phase === PHASE.LIVE);
+      // In the spawn swap window the server re-equips the living player at once (4.2), and answers.
+      const swap = !reequip && has && g.local.cur.alive && g.phase === PHASE.LIVE && g.spawnSwap.left() > 0;
+      const pending = !reequip && !swap && has && (!g.local.cur.alive || g.phase === PHASE.LIVE);
+      if (swap) g.spawnSwap.pick(loadout);
       bus.emit(EV.LOADOUT_CHANGED, { loadout, pending });
       if (reequip) g.authority.spawnLocal(true);
     });

@@ -9,7 +9,9 @@
 // engine-baked weapon cards), then SIDEARM, TACTICAL and ALWAYS (the frag and the knife, carried by
 // everyone: plain tiles, no lock, nothing to press). A press on a card equips it and saves at once (UI_SET_LOADOUT, the only way the loadout
 // changes); nothing else changes with it. Over a match the board drops the gun and the finishes and
-// says "Applies at next spawn".
+// says when a pick applies: "Applies at next spawn", "Applies now" (the pre-round, Training), "Applies
+// now · 4" in the spawn swap window (counting down; a pick there closes the board), or, dead, "Pick a
+// weapon to respawn with it".
 //
 // The plate is opaque everywhere (over a match the HUD must not read through), so the gun is drawn
 // on the panel's own transparent stage (previewStage.js), kept by stageHost.js; over a match no stage
@@ -24,7 +26,7 @@ import { h, setText, setClass, focusEl } from './dom.js';
 import { requestSound } from './controls.js';
 import { ground } from './frame.js';
 import { reveal } from './v3.js';
-import { slotSaver, createSlotModel, PANEL_PLATES } from './model.js';
+import { slotSaver, createSlotModel, PANEL_PLATES, boardPick } from './model.js';
 import {
   ARSENAL_STATS, ARSENAL_FINISHES, CARD_NOTES, SHORT_CLASS, statBars, statNumbers, classLine, detailRows, finishView, finishCaption, tabView, spatialNext, logicalRect,
   arsenalArt, finishArt,
@@ -44,6 +46,8 @@ const DIRS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 
 /** The accent frame's draw-on (loadout.css sh-arsenal-draw: 300 ms, the sides 40 ms later), a little longer. */
 const DRAW_MS = 360;
 const MATCH_NOTE = 'Applies at next spawn';
+/** The pre-round, Training, and the spawn swap window (with its seconds): the living player is re-equipped at once. */
+const NOW_NOTE = 'Applies now';
 /** Dead (the respawn is held while the board is up, CONTRACT 9.12): a pick spawns the player with it. */
 const DEAD_NOTE = 'Pick a weapon to respawn with it';
 const sentence = (caps) => caps.charAt(0) + caps.slice(1).toLowerCase();
@@ -339,6 +343,7 @@ export function createLoadoutPanel(ctx, shell) {
   // -------------------------------------------------------------- equip ---
   function equip(slot, id) {
     const loadout = current();
+    const applies = pick();
     const card = cards.find((c) => c.id === id);
     // The pressed card keeps the focus (a tap too): the hero shows what was just equipped.
     if (card && document.activeElement !== card.el) focusEl(card.el);
@@ -350,17 +355,40 @@ export function createLoadoutPanel(ctx, shell) {
     // The item's own mechanism (audio: a charging handle, a bolt, a pin), and the accent frame drawn on.
     ctx.events.emit(EV.UI_SOUND, { id: 'equip', item: id });
     if (card) drawFrame(card);
-    if (inMatch) setText(note, matchNote());
+    if (inMatch) writeNote();
     // Dead: the respawn waits for this board; the pick is made, so the board closes and the player
-    // spawns with it (the click takes the mouse back: closed by the player).
-    if (dead()) shell.closePanel(true);
+    // spawns with it (the click takes the mouse back: closed by the player). In the spawn swap window
+    // the gun is in the hands at once: every panel closes the same way, back to the match.
+    if (applies === 'dead') shell.closePanel(true);
+    else if (applies === 'swap') shell.closeAll(true);
   }
   /** In a match with the local player dead: the respawn is held while the board is up. */
   function dead() {
     return inMatch && ctx.game?.getLocalView?.()?.alive === false;
   }
+  /** What a pick does now (model.boardPick); '' outside a match. */
+  function pick() {
+    if (!inMatch) return '';
+    const game = ctx.game;
+    return boardPick({ dead: dead(), phase: game?.getPhase?.() ?? -1, offline: !!ctx.session?.offline, swapLeft: game?.getSpawnSwap?.() || 0 });
+  }
   function matchNote() {
-    return dead() ? DEAD_NOTE : MATCH_NOTE;
+    const p = pick();
+    if (p === 'dead') return DEAD_NOTE;
+    if (p === 'swap') return `${NOW_NOTE} · ${Math.ceil((ctx.game.getSpawnSwap() || 0) / 1000)}`;
+    return p === 'now' ? NOW_NOTE : MATCH_NOTE;
+  }
+  /**
+   * The line over a match says when a pick applies (none elsewhere). It follows the window as it runs
+   * and closes while the board is up, written only when that changes: a shut tab's note stays till then.
+   */
+  let noteShown = '';
+  function writeNote() {
+    noteShown = inMatch ? matchNote() : '';
+    setText(note, noteShown);
+  }
+  function paintNote() {
+    if (matchNote() !== noteShown) writeNote();
   }
   function drawFrame(card) {
     card.frame.classList.remove('is-drawing');
@@ -424,14 +452,14 @@ export function createLoadoutPanel(ctx, shell) {
     }
     if (i === slots.index) {
       requestSound(t.el, 'tick');
-      setText(note, inMatch ? matchNote() : '');
+      writeNote();
       return;
     }
     saver.flush();
     const picked = slots.pick(i, profileOf());
     if (!picked) return;
     requestSound(t.el, 'toggle');
-    setText(note, inMatch ? matchNote() : '');
+    writeNote();
     applySaved(picked.apply);
     paintTabs();
   }
@@ -565,7 +593,7 @@ export function createLoadoutPanel(ctx, shell) {
       setClass(el, 'sh-arsenal--match', inMatch);
       viewport.hidden = inMatch;
       finish.hidden = inMatch;
-      setText(note, inMatch ? matchNote() : '');
+      writeNote();
       setText(finishNote, '');
       setDetails(false);
       // A profile the shell has not synced yet (a test, the viewer): the slot is picked now.
@@ -593,6 +621,7 @@ export function createLoadoutPanel(ctx, shell) {
     },
     update(dt) {
       if (!inMatch) stage.render(dt, spinRate());
+      else paintNote();
     },
     /** The match is over: the panel's own stage (and its WebGL context) is not needed until the panel opens again. */
     release() {

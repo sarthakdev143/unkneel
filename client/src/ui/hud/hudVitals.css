@@ -218,6 +218,41 @@
 .hud-weapon__warn {
   display: none;
 }
+/* The spawn swap prompt (CONTRACT 9.13): one quiet line over the inventory for the first seconds of a
+   life, "[L] CHANGE LOADOUT · 5", on the corner's chip of shade; nothing moves but its count. */
+.hud-weapon__swap {
+  display: none;
+  align-items: center;
+  gap: calc(var(--hud-px) * 7);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  color: var(--hud-text-2);
+  white-space: nowrap;
+}
+.hud-weapon__swap.is-on {
+  display: flex;
+}
+.hud-weapon__swap .hud-key {
+  color: var(--hud-text);
+}
+.hud-weapon__swap .hud-key.is-unbound {
+  display: none;
+}
+.hud-weapon__swapn {
+  min-width: 1ch;
+  color: var(--hud-text);
+  font-variant-numeric: tabular-nums;
+}
+.hud-weapon__swapn::before {
+  content: '·';
+  margin-right: calc(var(--hud-px) * 7);
+  color: var(--hud-text-2);
+}
 .hud-weapon__warn.is-on {
   display: flex;
   justify-content: flex-end;
@@ -446,14 +481,20 @@
 .hud-weapon__ammo,
 .hud-weapon__kit,
 .hud-inv__row,
-.hud-weapon__warn {
+.hud-weapon__warn,
+.hud-weapon__swap {
   background: rgba(8, 10, 12, 0.78);
 }
 .hud-weapon__title,
 .hud-weapon__kit,
-.hud-weapon__warn {
+.hud-weapon__warn,
+.hud-weapon__swap {
   margin: calc(var(--hud-px) * -1) calc(var(--hud-px) * -6) calc(var(--hud-px) * -1) 0;
   padding: calc(var(--hud-px) * 1) calc(var(--hud-px) * 6);
+}
+/* A breath between the prompt and the inventory under it. */
+.hud-weapon__swap {
+  margin-bottom: calc(var(--hud-px) * 5);
 }
 .hud-weapon__ammo {
   margin-right: calc(var(--hud-px) * -6);

@@ -211,6 +211,55 @@ export function resetForSpawn(s, x, y, z, yaw, loadout) {
   return s;
 }
 
+/**
+ * The spawn swap (CONTRACT 4.2 `setLoadout`): a living player's kit replaced where it stands. Only the
+ * weapon side changes: the new guns with their spawn ammo, the tactical and both grenade counts as at a
+ * spawn, every weapon action (shot, burst, cycle, reload, cook, throw, swing) stopped, the gun in the
+ * hands drawn. Position, movement, health, the spawn protection, the ADS blend and the slot in the hands
+ * stay: cmds already on their way name that slot, so changing it would start a switch back. A switch
+ * under way lands on its target; the knife, if up, stays up (the guns change in their holsters).
+ * `loadout` must already be sanitised.
+ * @param {PlayerState} s @param {Loadout} loadout @returns {PlayerState} s
+ */
+export function reequipInPlace(s, loadout) {
+  const primary = WEAPONS[loadout.primary];
+  const secondary = WEAPONS[loadout.secondary];
+  s.weapons[0] = primary.id;
+  s.weapons[1] = secondary.id;
+  s.tactical = loadout.tactical;
+  s.ammo[0] = primary.magSize;
+  s.ammo[1] = secondary.magSize;
+  s.reserve[0] = primary.reserve;
+  s.reserve[1] = secondary.reserve;
+  const switching = s.nextSlot >= 0;
+  if (switching) {
+    s.slot = s.nextSlot;
+    s.nextSlot = -1;
+  }
+  if (s.slot !== KNIFE_SLOT) s.switchTimer = WEAPONS[s.weapons[s.slot]].drawTime;
+  else if (switching) s.switchTimer = MELEE.drawTime;
+  s.fireCooldown = 0;
+  s.fireBuffer = 0;
+  s.bloom = 0;
+  s.burstShots = 0;
+  s.burstTimer = 0;
+  s.cycleTimer = 0;
+  s.reloadPhase = RELOAD.NONE;
+  s.reloadTimer = 0;
+  s.reloadEmpty = false;
+  s.reloadInserted = false;
+  s.lethalCount = EQUIPMENT[LETHAL_ID].count;
+  s.tacticalCount = EQUIPMENT[loadout.tactical].count;
+  s.equipPhase = EQUIP_PHASE.NONE;
+  s.equipKind = EQUIP_KIND.NONE;
+  s.equipTimer = 0;
+  s.cookTimer = 0;
+  s.meleeTimer = 0;
+  s.meleeKind = MELEE_KIND.QUICK;
+  s.meleeBuffer = 0;
+  return s;
+}
+
 /** Mark a player dead and stop every running action. Position is kept (corpse / death cam). */
 export function killPlayerState(s) {
   s.alive = false;

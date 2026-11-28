@@ -7,7 +7,7 @@
 import { WEAPONS, EQUIPMENT, LETHAL_ID, MELEE } from '../../../../shared/weapons.js';
 import { h, textCell, intCell, flag, scaleCell, pulse, strCache, boundKey } from './util.js';
 import { createGlyph, setGlyph } from './glyphs.js';
-import { KNIFE_SLOT } from '../../../../shared/constants.js';
+import { KNIFE_SLOT, PHASE } from '../../../../shared/constants.js';
 
 /** A magazine at or below this fraction counts as low. */
 export const LOW_AMMO_FRACTION = 0.25;
@@ -69,6 +69,14 @@ function invRow(parent) {
 
 export function createWeapon(hud) {
   const el = h('div', 'hud-weapon hud-plate is-hidden', hud.fade);
+  // The spawn swap prompt (CONTRACT 9.13): the first seconds of a life, while a loadout change still
+  // applies at once, "[L] CHANGE LOADOUT · 5", counting down; gone on the first shot or damage.
+  const swapLine = h('div', 'hud-weapon__swap', el);
+  const swapKey = h('span', 'hud-key', swapLine);
+  const setSwapKey = keyCell(swapKey);
+  const setSwapText = textCell(h('span', null, swapLine), 'Change loadout');
+  const setSwapCount = intCell(h('span', 'hud-weapon__swapn', swapLine), 0);
+  const setSwapOn = flag(swapLine, 'is-on');
   // Inventory: both weapons, always on screen, the one in hand (or coming up) lit.
   const inv = h('div', 'hud-inv', el);
   const rows = [invRow(inv), invRow(inv), invRow(inv)];
@@ -130,6 +138,14 @@ export function createWeapon(hud) {
       const show = S.alive && !!s && (!!S.def || S.knife);
       setHidden(!show);
       if (!show) return;
+      const swapLeft = S.phase === PHASE.LIVE ? S.game?.getSpawnSwap?.() || 0 : 0;
+      if (setSwapOn(swapLeft > 0)) {
+        // Read when it appears (bindings, the device), not every frame. A finger has no L key.
+        const key = S.device === 'touch' ? '' : keyOf('loadout', 'L');
+        setSwapKey(key);
+        setSwapText(key === '' ? 'Change loadout from the pause menu' : 'Change loadout');
+      }
+      if (swapLeft > 0) setSwapCount(Math.ceil(swapLeft / 1000));
       /** The gun in the hands; null with the knife out (index.js derives both from the predicted state). */
       const def = S.def;
       const id = def ? def.id : MELEE.id;

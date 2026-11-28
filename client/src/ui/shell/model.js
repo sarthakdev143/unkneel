@@ -2,7 +2,7 @@
 // unit-tested under Node (tests/uishell-model.test.js).
 
 import { TRAINING_FAILED } from '../../core/sessionKind.js';
-import { ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH, TEAM, TEAM_NAMES, MODE_NAMES, GAME_NAME, isTeamMode } from '../../../../shared/constants.js';
+import { ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH, TEAM, TEAM_NAMES, MODE_NAMES, GAME_NAME, PHASE, isTeamMode } from '../../../../shared/constants.js';
 import { UNLOCK_BY_ID, UNLOCKS, levelInfo, totalXpFor } from '../../../../shared/progression.js';
 import { causeName } from '../../../../shared/weapons.js';
 import { sanitizeName } from '../../../../shared/protocol.js';
@@ -739,6 +739,20 @@ export function slotSaver(save, { wait = 1200, timers = { setTimeout: (fn, ms) =
  * second device never overwrites the server's slot 1 with its local kit. A slot tab puts that slot's
  * saved loadout in use, or, while it is empty, its default (LOADOUT_SLOT_DEFAULTS: 2 CQB, 3 Recon).
  */
+/**
+ * What a pick on the loadout board over a match does (CONTRACT 9.12), for its line and its close:
+ * 'dead' (the respawn waits for it: it spawns the player), 'swap' (the spawn swap window, 4.3: it
+ * re-equips the living player at once, and the board closes), 'now' (the pre-round, and Training: it
+ * re-equips at once, the board stays) or 'next' (it waits for the next spawn).
+ * @param {{dead: boolean, phase: number, offline: boolean, swapLeft: number}} at
+ * @returns {'dead'|'swap'|'now'|'next'}
+ */
+export function boardPick(at) {
+  if (at.dead) return 'dead';
+  if (at.swapLeft > 0 && (at.phase === PHASE.LIVE || at.offline)) return 'swap';
+  return at.phase === PHASE.PREROUND || at.offline ? 'now' : 'next';
+}
+
 /**
  * Closing the top panel in a match (CONTRACT 9.12): the loadout board closed while the local player is
  * dead closes every panel, back to the death card (the held respawn follows), never to the Pause it

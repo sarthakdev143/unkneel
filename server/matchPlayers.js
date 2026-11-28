@@ -21,6 +21,7 @@ import { resolveShot, resolveMelee, spawnProjectile, applyDamage } from './comba
 import { clearDamageLog } from './scoring.js';
 import { weaponTally, startLife } from './matchStats.js';
 import { IDLE_INPUT } from './botApi.js';
+import { openSwap, closeSwap } from './spawnSwap.js';
 
 // How far each sound carries to a bot's ears (CONTRACT 6.6).
 const HEAR_SPRINT_STEP = 14;
@@ -80,6 +81,12 @@ export function createMatchPlayer(match, roomPlayer) {
     idleWarned: false,
     /** Server ms of the last (re)spawn or pre-round re-equip: the start of the spawn protection. */
     spawnedAt: match.time,
+    /**
+     * The spawn swap window (CONTRACT 4.2 setLoadout): server ms until which a loadout change re-equips
+     * this living player in place; 0 once closed (its first shot, throw, knife, damage taken or dealt).
+     * Set only by the spawn: a swap never moves it. Never for a bot, nor in Gun Game.
+     */
+    swapUntil: 0,
     lastDeathAt: 0,
     lastDeathX: 0,
     lastDeathY: 0,
@@ -158,6 +165,7 @@ export function spawnPlayer(match, p) {
   clearDamageLog(p);
   p.lastDamageAt = -1e9;
   emitSpawn(match, p);
+  openSwap(match, p);
 }
 
 /** The `spawn` event for a player's current state (respawn, pre-round re-equip). */
@@ -202,6 +210,8 @@ function runCmd(match, p, cmd) {
   const footstepKind = out.footstepKind;
   const landed = out.landed;
   const team = s.team;
+  // The spawn swap window ends with the first shot, throw or swing of the life (no ammo to farm).
+  if (p.swapUntil !== 0 && (out.fired || out.thrown || out.meleeStart)) closeSwap(match, p);
   // Bots shoot at what is there now; humans at what they saw (lag compensation, 6.4).
   const rewind = p.brain || cmd.rt <= 0 ? time : clamp(cmd.rt, time - LAG_COMP_MAX_MS, time);
   if (out.fired) {
