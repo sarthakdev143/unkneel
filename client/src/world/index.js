@@ -187,7 +187,8 @@ export function createEnvironment(options = {}) {
      * or Home's plan made again over parts compiled at boot, left a match load's warm-up 15-20 programs
      * to link after the world (home-smooth).
      */
-    const home = !!ctx?.engine?.prepareWorld && ctx?.app?.getState?.() === 'menu';
+    const state = () => ctx?.app?.getState?.();
+    const home = !!ctx?.engine?.prepareWorld && state() === 'menu';
     const prepareSoFar = () => {
       try {
         const engine = ctx?.engine;
@@ -557,7 +558,7 @@ export function createEnvironment(options = {}) {
       // load took over (PLAY mid-build: its warm-up then had 0.3 s more to link, home-smooth review), waits
       // (capped), as before.
       const compiling = prepareSoFar();
-      if (compiling && (!home || ctx?.app?.getState?.() === 'loading')) await waitFor(compiling.catch(() => undefined), 4000);
+      if (compiling && (!home || state() === 'loading')) await waitFor(compiling.catch(() => undefined), 4000);
       if (token !== buildToken || opts.isCancelled?.()) return null;
       phase('precompile');
 

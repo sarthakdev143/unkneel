@@ -70,6 +70,8 @@ export function createProgramQueue(opts = {}) {
       report(err);
     }
   }
+  /** A program is linking or waits for its first use: a frame drawing with it would wait for the GPU process. */
+  const linking = () => flight.length > 0 || firstUse.length > 0;
   function use(f) {
     useNow(f.program);
     f.batch.open -= 1;
@@ -175,7 +177,7 @@ export function createProgramQueue(opts = {}) {
       const afterCap = behind ? Infinity : AFTERS_PER_STEP;
       // Never while a program is linking or waits for its first use: a unit that made no program of its
       // own (its program was made by an earlier unit) would draw one still linking, and wait in the frame.
-      for (let n = 0; n < afterCap && afters.length > 0 && flight.length === 0 && firstUse.length === 0 && (n === 0 || now() - t0 < budgetMs); n++) {
+      for (let n = 0; n < afterCap && afters.length > 0 && !linking() && (n === 0 || now() - t0 < budgetMs); n++) {
         const [batch, after] = afters.shift();
         try {
           after();
@@ -228,10 +230,9 @@ export function createProgramQueue(opts = {}) {
       held = Math.max(held, steps | 0);
     },
     /** Units waiting or programs linking. */
-    busy: () => batches.length > 0 || flight.length > 0 || afters.length > 0 || firstUse.length > 0,
+    busy: () => batches.length > 0 || afters.length > 0 || linking(),
     inFlight: () => flight.length,
-    /** A program is linking or waits for its first use: a frame drawing with it would wait for the GPU process. */
-    linking: () => flight.length > 0 || firstUse.length > 0,
+    linking,
     /** Units run so far (stats and tests). */
     compiled: () => compiled,
     /** Drop everything (context loss, dispose): every open run resolves false. */
