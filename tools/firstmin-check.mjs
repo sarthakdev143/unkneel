@@ -172,7 +172,16 @@ try {
     await shot('loading-a');
     report.clipped.loading = await page.evaluate(CLIPPED);
   }
-  await sleep(1100);
+  await sleep(650);
+  // The loading screen's still a second in: is it the browser's already (a fresh Image of it complete at once), and
+  // is its layer up?
+  report.keyArt = await page.evaluate(() => {
+    const probe = new Image();
+    probe.src = 'keyart/drydock.webp';
+    const layers = [...document.querySelectorAll('.sh-loading .sh-art__img')];
+    return { state: window.__bl?.state?.(), completeAtOnce: probe.complete, width: probe.naturalWidth, layers: layers.length, on: layers.filter((l) => l.classList.contains('is-on')).length, opacity: layers.map((l) => getComputedStyle(l).opacity) };
+  });
+  await sleep(450);
   if ((await state()) === 'loading') await shot('loading-b');
   await waitState(['preround', 'live'], 120000);
   const matchAt = Date.now() - t0;
@@ -272,5 +281,5 @@ try {
   await browser.close().catch(() => {});
   await qa.close().catch(() => {});
 }
-console.log(JSON.stringify({ name: NAME, card: report.card, cardClear: report.cardClear, cardTimeline: report.cardTimeline, homeEverPressable: report.homeEverPressable, gaps: report.gaps, clipped: Object.fromEntries(Object.entries(report.clipped).map(([k, v]) => [k, (v || []).map((c) => c.text)])), firstPrompt: report.firstPrompt, ping: report.ping, errors: (report.errors || []).slice(0, 5) }, null, 1));
+console.log(JSON.stringify({ name: NAME, keyArt: report.keyArt, card: report.card, cardClear: report.cardClear, cardTimeline: report.cardTimeline, homeEverPressable: report.homeEverPressable, gaps: report.gaps, clipped: Object.fromEntries(Object.entries(report.clipped).map(([k, v]) => [k, (v || []).map((c) => c.text)])), firstPrompt: report.firstPrompt, ping: report.ping, errors: (report.errors || []).slice(0, 5) }, null, 1));
 process.exit(failed ? 1 : 0);
