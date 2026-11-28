@@ -553,10 +553,11 @@ export function createEnvironment(options = {}) {
       slicer.suspend();
       ctx?.engine?.scene?.add(group);
       // The rest of the group (decals, cables, fixtures, water, backdrop), prepared like the parts before
-      // it: a build started on Home does not wait (the world gate holds its warm frames), any other waits
+      // it: a build on Home does not wait (the world gate holds its warm frames); any other, or one a match
+      // load took over (PLAY mid-build: its warm-up then had 0.3 s more to link, home-smooth review), waits
       // (capped), as before.
       const compiling = prepareSoFar();
-      if (compiling && !home) await waitFor(compiling.catch(() => undefined), 4000);
+      if (compiling && (!home || ctx?.app?.getState?.() === 'loading')) await waitFor(compiling.catch(() => undefined), 4000);
       if (token !== buildToken || opts.isCancelled?.()) return null;
       phase('precompile');
 

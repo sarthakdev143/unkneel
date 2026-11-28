@@ -139,7 +139,7 @@ test('a build started off Home (boot, a match load) compiles each part as builds
   // left a match load's warm-up 15-20 programs to link after the world.
   const mapDef = await loadMap('testrange');
   // The state at the build's start, then the state from its first part on.
-  for (const [first, then] of [['boot', 'boot'], ['loading', 'loading'], ['boot', 'menu'], ['menu', 'loading']]) {
+  for (const [first, then] of [['boot', 'boot'], ['loading', 'loading'], ['boot', 'menu'], ['menu', 'loading'], ['menu', 'menu']]) {
     const label = `${first} then ${then}`;
     const prepared = [];
     const compiled = [];
@@ -169,7 +169,9 @@ test('a build started off Home (boot, a match load) compiles each part as builds
     if (first === 'menu') {
       assert.deepEqual(compiled, [], `${label}: Home's way throughout`);
       assert.ok(prepared.length >= 3, label);
-      assert.ok(waited < 250, `${label}: never waited for (${waited} ms)`);
+      // On Home never waited for; a match load that took the build over waits for its last, as any.
+      if (then === 'menu') assert.ok(waited < 250, `${label}: never waited for (${waited} ms)`);
+      else assert.ok(waited >= 250, `${label}: the last waited for, as main's (${waited} ms)`);
     } else {
       assert.deepEqual(prepared, [], `${label}: nothing prepared Home's way`);
       assert.ok(compiled.length >= 3, `${label}: compiled in parts (${compiled.join(', ')})`);

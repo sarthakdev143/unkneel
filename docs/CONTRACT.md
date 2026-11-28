@@ -5716,7 +5716,8 @@ progress (`'Generating materials'`, `'Building geometry'`, `'Baking light'`, `'P
    drawn ahead through the program queue, the shadow pass's too), and once more for the rest when the
    group goes into the scene; **none is waited for** (Home's warm frames wait for them through the world
    gate: home-smooth). That is for a build started on Home (the app's state was `menu` when it began,
-   whatever comes after): a build started anywhere else (boot, a match load), and any with an engine
+   whatever comes after; one a match load took over, PLAY mid-build, waits for its last part as any build,
+   or its warm-up had 0.3 s more to link): a build started anywhere else (boot, a match load), and any with an engine
    without prepareWorld, gets `precompile` for each part instead, the last one waited for at most 4 s, as
    before (prepareWorld's one link at a time there, or Home's plan made again over parts compiled at boot,
    left a match load's warm-up 15-20 programs to link after the world: home-smooth). The wait for the warm-ups at the end is capped
