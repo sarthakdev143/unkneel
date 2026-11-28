@@ -7,7 +7,11 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDecalAtlas, PAINT_OFF_START_MS, spawnDecalPainter, dropDecalPainter } from '../client/src/world/decalAtlas.js';
+import { createDecalAtlas, spawnDecalPainter, dropDecalPainter, loadPainter } from '../client/src/world/decalAtlas.js';
+import { PAINT_OFF_START_MS } from '../client/src/world/decalPainter.js';
+
+// The paint worker's client is a chunk the page asks for as a build starts: in before every test here.
+await loadPainter();
 import { paintAtlas, painterOf, FONT } from '../client/src/world/decalPaint.js';
 import { DECAL_ART } from '../client/src/world/decalArt.js';
 import { createSlicer } from '../client/src/world/util.js';
@@ -338,6 +342,8 @@ test('spawnDecalPainter(): a worker spawned as the build starts is the one the n
   await withGlobals({ document: fakeDocument([]), Worker: FakeWorker, OffscreenCanvas: class {} }, async () => {
     spawnDecalPainter();
     spawnDecalPainter();
+    // Its client (a chunk of its own) comes in first.
+    await wait(0);
     assert.equal(made.length, 1, 'one spare');
     const atlas = createDecalAtlas({ size: 128, anisotropy: 1 });
     atlas.prewarm();
@@ -346,8 +352,14 @@ test('spawnDecalPainter(): a worker spawned as the build starts is the one the n
     assert.ok(await sliced(atlas, createSlicer(() => false, 1000)));
     assert.equal(made[0].posted.filter((m) => m.type === 'paint').length, 1, 'the spare painted it');
     spawnDecalPainter();
+    await wait(0);
     dropDecalPainter();
     assert.equal(made[1].terminated, true, 'dropped');
+    // Dropped before its client was in: none is spawned.
+    spawnDecalPainter();
+    dropDecalPainter();
+    await wait(0);
+    assert.equal(made.length, 2, 'none for a spare dropped while it came in');
   });
 });
 

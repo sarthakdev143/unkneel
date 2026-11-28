@@ -610,6 +610,10 @@ test('the decal paint worker is a chunk of its own (the decal painters), within 
   const size = gzipSync(await readFile(join(DIST, 'assets', name)), { level: 9 }).length;
   assert.ok(size <= DECAL_WORKER_GZIP, `the decal paint worker is ${size} bytes gzip; budget ${DECAL_WORKER_GZIP}`);
   assert.doesNotMatch(await readFile(join(DIST, 'index.html'), 'utf8'), /decalWorker-/);
+  // Its client on the page (world/decalPainter.js) is lazy too: a chunk a build asks for as it starts.
+  const first = await reachable(DIST, { firstLoad: true });
+  assert.ok((await readdir(join(DIST, 'assets'))).some((f) => /^decalPainter-[\w-]+\.js$/.test(f)), 'the build emits the paint worker\'s client');
+  assert.equal(first.some((f) => /[\\/]decalPainter-[\w-]+\.js$/.test(f)), false, 'not a first-load chunk');
 });
 
 test('the texture worker is a chunk of its own (the surface generators and the bake), within its own gzip budget', async () => {

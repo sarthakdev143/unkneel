@@ -20,93 +20,27 @@ export async function loadDecalFont() {
   }
 }
 
-/**
- * The paint worker (decalWorker.js) must say it has started within this long (a blocked script, a CSP:
- * the page paints the atlas itself), and send the atlas within PAINT_OFF_MS after that.
- */
-export const PAINT_OFF_START_MS = 4000;
-export const PAINT_OFF_MS = 20000;
-/** The lettering face's file (ui/fonts.css): a worker loads fonts of its own. */
-const FONT_URL = new URL('../ui/fonts/barlow-condensed-latin-700-normal.woff2', import.meta.url).href;
-
 /** The browser can paint the atlas in a worker. */
 export const canPaintOff = () => typeof Worker === 'function' && typeof OffscreenCanvas === 'function';
 
 const clock = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
-/**
- * A paint worker (decalWorker.js), spawned ahead where it can be (the atlas's prewarm(), while the props
- * are placed) so that its start and its face's load are behind it when the atlas is painted. paint()
- * resolves {data, ms} (the pixels; how long the worker took to start, to load the face and to paint),
- * null when it could not (the page paints the atlas then), or 'cancelled' once the build is gone; the
- * worker is let go either way. Null when no worker can be made.
- * @param {number} [startMs]
- */
-function spawnPainter(startMs = PAINT_OFF_START_MS) {
-  /** @type {Worker} */
-  let worker;
-  try {
-    worker = new Worker(new URL('./decalWorker.js', import.meta.url), { type: 'module' });
-  } catch {
-    return null;
-  }
-  const spawned = clock();
-  let startedAt = 0;
-  let done = false;
-  /** @type {{resolve: (r: any) => void, timer: any, poll: any, size: number}|null} */
-  let waiting = null;
-  // The start's clock runs from the paint's request: a worker spawned ahead that is slow to start (a
-  // loaded laptop, its boot) is not given up on before anything was asked of it.
-  let startTimer = 0;
-  function finish(result) {
-    if (done) return;
-    done = true;
-    clearTimeout(startTimer);
-    worker.onmessage = null;
-    worker.onerror = null;
-    worker.terminate();
-    if (waiting) {
-      clearTimeout(waiting.timer);
-      clearInterval(waiting.poll);
-      waiting.resolve(result);
-      waiting = null;
-    }
-  }
-  worker.onmessage = (e) => {
-    const m = e.data || {};
-    if (m.started) {
-      startedAt = clock();
-      clearTimeout(startTimer);
-      if (waiting && !waiting.timer) waiting.timer = setTimeout(() => finish(null), PAINT_OFF_MS);
-      return;
-    }
-    const ok = waiting && m.data instanceof Uint8Array && m.data.length === waiting.size * waiting.size * 4;
-    finish(ok ? { data: m.data, ms: { start: Math.round(startedAt - spawned), ...(m.ms || {}) } } : null);
-  };
-  worker.onerror = (e) => {
-    e?.preventDefault?.();
-    finish(null);
-  };
-  worker.postMessage({ type: 'font', font: FONT_URL });
-  return {
-    /** @param {{size: number, scratchW: number, scratchH: number, cells: any[]}} msg @param {() => boolean} isCancelled */
-    paint(msg, isCancelled) {
-      if (done) return Promise.resolve(null);
-      return new Promise((resolve) => {
-        // Not started yet, it gets startMs from now to start; started, the paint gets PAINT_OFF_MS.
-        waiting = { resolve, timer: startedAt ? setTimeout(() => finish(null), PAINT_OFF_MS) : 0, poll: 0, size: msg.size };
-        if (!startedAt) startTimer = setTimeout(() => finish(null), startMs);
-        waiting.poll = setInterval(() => isCancelled() && finish('cancelled'), 50);
-        worker.postMessage({ type: 'paint', font: FONT_URL, ...msg });
-      });
-    },
-    /** Let an unused worker go (the build went without an atlas). */
-    stop: () => finish(null),
-  };
-}
+/** The paint worker's client (decalPainter.js), a chunk of its own: asked for as a build starts. */
+let painterModule = null;
+let painterLoad = null;
+export const loadPainter = () => (painterLoad ||= import('./decalPainter.js').then((m) => (painterModule = m), () => null));
+/** A paint worker, where its client is in (null before: the page paints then), @param {number} [startMs] */
+const spawnPainter = (startMs) => painterModule?.spawnPainter(startMs) ?? null;
 
 /** A paint worker spawned when a build starts (spawnDecalPainter), for the next atlas to take (prewarm). */
 let spare = null;
+/** The spare if it is in, else a new worker (null while the client is not in: the page paints then). */
+function takePainter(startMs) {
+  const s = spare?.paint ? spare : null;
+  if (!s) return spawnPainter(startMs);
+  spare = null;
+  return s;
+}
 
 /**
  * Spawn a paint worker now, as a map build starts (world/index.js): it starts and loads its face while the
@@ -114,12 +48,17 @@ let spare = null;
  * takes it. Nothing where the browser cannot paint off the thread, or one is waiting already.
  */
 export function spawnDecalPainter() {
-  if (!spare && canPaint() && canPaintOff()) spare = spawnPainter();
+  if (spare || !canPaint() || !canPaintOff()) return;
+  // Until its client is in, `spare` is that load: dropped meanwhile, no worker is spawned.
+  const coming = loadPainter().then(() => {
+    if (spare === coming) spare = spawnPainter();
+  });
+  spare = coming;
 }
 
 /** Let a spare worker go (the environment is disposed). */
 export function dropDecalPainter() {
-  spare?.stop();
+  spare?.stop?.();
   spare = null;
 }
 
@@ -285,8 +224,8 @@ export function createDecalAtlas(opts) {
      */
     prewarm() {
       if (painter || opts.worker === false || !canPaint() || !canPaintOff()) return;
-      painter = spare || spawnPainter(opts.workerStartMs);
-      spare = null;
+      void loadPainter();
+      painter = takePainter(opts.workerStartMs);
     },
     /** Let a worker spawned ahead go unused (the build went without its atlas). */
     release() {
@@ -332,7 +271,7 @@ export function createDecalAtlas(opts) {
       if (!packed) return null;
       const { list, scratchW, scratchH } = packed;
       const texture = makeTexture(new Uint8Array(size * size * 4));
-      const worker = opts.worker !== false && canPaintOff() ? painter || spawnPainter(opts.workerStartMs) : null;
+      const worker = opts.worker !== false && canPaintOff() ? painter || takePainter(opts.workerStartMs) : null;
       painter = null;
       const t0 = clock();
       const job = worker ? worker.paint({ size, scratchW, scratchH, cells: list.map(cellMessage) }, isCancelled) : null;

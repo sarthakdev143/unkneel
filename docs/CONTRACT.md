@@ -5749,7 +5749,8 @@ progress (`'Generating materials'`, `'Building geometry'`, `'Baking light'`, `'P
    `renderOrder = RENDER_ORDER.STATIC_DECAL`. The decals, prop markings and lettering share one atlas
    (`world/decalAtlas.js`): its cells are packed on the page and **painted off the main thread** where the
    browser has `Worker` and `OffscreenCanvas` (`world/decalWorker.js`, spawned as the build starts,
-   `spawnDecalPainter`, so its start and its face's load are behind it: it says `{started}` at once, loads
+   `spawnDecalPainter`, so its start and its face's load are behind it (its client on the page,
+   `world/decalPainter.js`, is a lazy chunk asked for then: no part of the first load; until it is in, the page paints): it says `{started}` at once, loads
    Barlow Condensed 700 into its own font set, paints every cell with the page's own code,
    `world/decalPaint.js`, and sends the pixels back transferred). The build does not wait for them at
    step 4: the decal meshes are made from the packed cells at once (`atlas.start`), the build goes on, and
