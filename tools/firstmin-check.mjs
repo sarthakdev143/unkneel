@@ -63,8 +63,10 @@ const MOCK_SDK = String.raw`(() => {
 // take a press (on screen, not covered by the boot splash, its layer not inert).
 const PROBE = String.raw`(() => {
   const T = () => Math.round(performance.now());
-  window.__fm = { states: [], homeUp: [], lastHome: null };
+  window.__fm = { states: [], homeUp: [], lastHome: null, card: [], lastCard: null };
   setInterval(() => {
+    const cardOn = !!document.querySelector('.hud-rcard.is-on');
+    if (cardOn !== window.__fm.lastCard) { window.__fm.card.push({ t: T(), on: cardOn }); window.__fm.lastCard = cardOn; }
     const bl = window.__bl;
     const st = bl && bl.state ? bl.state() : 'boot';
     const last = window.__fm.states.at(-1);
@@ -172,6 +174,15 @@ try {
   if ((await state()) === 'loading') await shot('loading-b');
   await waitState(['preround', 'live'], 120000);
   const matchAt = Date.now() - t0;
+  // The Rise start card, the moment it is up: what it shows, and whether any words run out of their boxes.
+  report.card = await page
+    .waitForFunction(() => !!document.querySelector('.hud-rcard.is-on'), null, { timeout: 6000, polling: 50 })
+    .then(() => true)
+    .catch(() => false);
+  if (report.card) {
+    report.clipped.card = await page.evaluate(CLIPPED);
+    await shot('card');
+  }
   let since = 0;
   for (const ms of [250, 900, 1700]) {
     await sleep(ms - since);
@@ -217,6 +228,7 @@ try {
   const fm = await page.evaluate(() => window.__fm);
   report.states = fm.states;
   report.homeUp = fm.homeUp;
+  report.cardTimeline = fm.card;
   report.homeEverPressable = CG ? fm.homeUp.some((h) => h.up) : null;
   const bootEnd = fm.states.find((s) => s.state !== 'boot')?.t ?? 0;
   const gap = (from, to) => {
@@ -238,7 +250,7 @@ try {
   report.gaps.matchLoad = gap(loadAt, matchAt);
   report.loadAt = loadAt;
   report.matchAt = matchAt;
-  for (const f of frames.filter((x) => x.t <= matchAt + 500)) writeFileSync(resolve(CAST, `${String(f.t).padStart(6, '0')}.jpg`), Buffer.from(f.data, 'base64'));
+  for (const f of frames.filter((x) => x.t <= matchAt + 7000)) writeFileSync(resolve(CAST, `${String(f.t).padStart(6, '0')}.jpg`), Buffer.from(f.data, 'base64'));
   report.errors = errors;
   await context.close();
 } catch (err) {
@@ -250,5 +262,5 @@ try {
   await browser.close().catch(() => {});
   await qa.close().catch(() => {});
 }
-console.log(JSON.stringify({ name: NAME, homeEverPressable: report.homeEverPressable, gaps: report.gaps, clipped: Object.fromEntries(Object.entries(report.clipped).map(([k, v]) => [k, (v || []).map((c) => c.text)])), firstPrompt: report.firstPrompt, ping: report.ping, errors: (report.errors || []).slice(0, 5) }, null, 1));
+console.log(JSON.stringify({ name: NAME, card: report.card, cardTimeline: report.cardTimeline, homeEverPressable: report.homeEverPressable, gaps: report.gaps, clipped: Object.fromEntries(Object.entries(report.clipped).map(([k, v]) => [k, (v || []).map((c) => c.text)])), firstPrompt: report.firstPrompt, ping: report.ping, errors: (report.errors || []).slice(0, 5) }, null, 1));
 process.exit(failed ? 1 : 0);

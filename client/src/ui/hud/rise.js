@@ -52,9 +52,11 @@ export const START_CARD_MS = 5500;
 export const START_CARD_MIN_MS = 1500;
 /** It shows only in a match's first moments on screen (ms since the HUD came up for it): never late. */
 const START_CARD_LATE_MS = 2500;
-/** A turn (radians, yaw and pitch) or a speed (m/s) that counts as the first input. */
+/** A turn (radians, yaw and pitch, summed frame by frame) or a speed (m/s) that counts as the first input. */
 const CARD_TURN = 0.3;
 const CARD_SPEED = 1;
+/** A frame's turn past this is a snap (a spawn facing the player anew), not the player's (as the guide's look). */
+const CARD_SNAP = 0.35;
 /**
  * Phosphor (bold, the 256 grid, MIT: licenses/phosphor.txt): caret-double-down (caret-down twice, 80 apart),
  * turned for the rise, and crosshair-simple.
@@ -241,11 +243,12 @@ export function createRise(hud, feed) {
 
   // ---- the start card --------------------------------------------------------------------------
   const card = startCard(el);
-  /** The match it came up for, when (0: down), the view then, and whether the player has acted since. */
+  /** The match it came up for, when (0: down), the view last frame, the turning since, and whether the player has acted. */
   let cardMatch = -1;
   let cardAt = 0;
   let cardYaw = 0;
   let cardPitch = 0;
+  let turned = 0;
   let acted = false;
   /** An input counts once the card has had its glance. */
   const act = () => {
@@ -269,6 +272,7 @@ export function createRise(hud, feed) {
       cardMatch = match.matchId;
       cardAt = S.now;
       acted = false;
+      turned = 0;
       cardYaw = S.state ? S.state.yaw : 0;
       cardPitch = S.state ? S.state.pitch : 0;
       card.goal.textContent = riseGoal(match);
@@ -278,11 +282,16 @@ export function createRise(hud, feed) {
     }
     const age = S.now - cardAt;
     const s = S.state;
-    if (s && S.alive && age >= START_CARD_MIN_MS) {
-      let turned = (s.yaw - cardYaw) % (Math.PI * 2);
-      if (turned > Math.PI) turned -= Math.PI * 2;
-      else if (turned < -Math.PI) turned += Math.PI * 2;
-      if (s.vx * s.vx + s.vz * s.vz > CARD_SPEED * CARD_SPEED || Math.abs(turned) + Math.abs(s.pitch - cardPitch) > CARD_TURN) acted = true;
+    if (s) {
+      // The player's own turning, frame by frame: a frame's snap (a spawn facing the player anew) is not theirs.
+      let dy = (s.yaw - cardYaw) % (Math.PI * 2);
+      if (dy > Math.PI) dy -= Math.PI * 2;
+      else if (dy < -Math.PI) dy += Math.PI * 2;
+      const step = Math.abs(dy) + Math.abs(s.pitch - cardPitch);
+      if (step <= CARD_SNAP && age >= START_CARD_MIN_MS && S.alive) turned += step;
+      cardYaw = s.yaw;
+      cardPitch = s.pitch;
+      if (S.alive && age >= START_CARD_MIN_MS && (s.vx * s.vx + s.vz * s.vz > CARD_SPEED * CARD_SPEED || turned > CARD_TURN)) acted = true;
     }
     if (age >= START_CARD_MS || acted || downed || !match || match.matchId !== cardMatch) cardDown();
   }

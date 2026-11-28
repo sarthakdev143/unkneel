@@ -823,6 +823,17 @@ test('RISE start card: gone on its own after START_CARD_MS, or at the first inpu
   f.emit(EV.LOCAL_FIRE, { local: true });
   f.frames(2);
   assert.ok(!cardOn(f), 'a shot after it: gone');
+  // The view snapping round in one frame (the spawn at the round's start faces the player anew) is no input.
+  const s = await riseStart();
+  s.frames(Math.ceil(START_CARD_MIN_MS / 16));
+  s.game.state.yaw += 1.4;
+  s.frames(2);
+  assert.ok(cardOn(s), 'a spawn\'s turn is not the player\'s');
+  for (let i = 0; i < 10; i++) {
+    s.game.state.yaw += 0.05;
+    s.frames(1);
+  }
+  assert.ok(!cardOn(s), 'a real turn (0.5 rad over ten frames) puts it away');
   const m = await riseStart();
   m.frames(Math.ceil(START_CARD_MIN_MS / 16));
   m.game.state.vx = 3;
@@ -836,7 +847,7 @@ test('RISE start card: gone on its own after START_CARD_MS, or at the first inpu
   assert.ok(cardOn(m), 'the next Rise match: again');
   const j = await riseStart({ phase: PHASE.LIVE });
   assert.ok(cardOn(j), 'joined in progress: at its start too');
-  for (const x of [h, l, f, m, j]) x.ok();
+  for (const x of [h, l, f, s, m, j]) x.ok();
 });
 
 test('status (firstmin-1): WAITING FOR PLAYERS is one short line (it was clipped), and never in a guided match, where nobody else is loading', opts, () => {
