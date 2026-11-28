@@ -47,8 +47,10 @@ export function spawnDecalPainter() {
 export const dropDecalPainter = () => (painterModule ? painterModule.dropSpare() : painterLoad?.then((m) => m?.dropSpare()));
 
 /**
- * @param {{size: number, anisotropy: number, worker?: boolean, workerStartMs?: number}} opts size of the square
- *   atlas in pixels; worker: false paints on the page only, workerStartMs: PAINT_OFF_START_MS (tests)
+ * @param {{size: number, anisotropy: number, worker?: boolean|(() => boolean), workerStartMs?: number}} opts size of the
+ *   square atlas in pixels; worker: false paints on the page only (a function: asked at prewarm() and again at
+ *   start(), so a build that stops being Home's before its atlas has it painted on the page), workerStartMs:
+ *   PAINT_OFF_START_MS (tests)
  */
 export function createDecalAtlas(opts) {
   /** @type {Map<string, any>} */
@@ -56,6 +58,8 @@ export function createDecalAtlas(opts) {
   let measure = null;
   let scale = 1;
   const size = opts.size;
+  /** The atlas may be painted off the thread now (opts.worker). */
+  const offWanted = () => (typeof opts.worker === 'function' ? !!opts.worker() : opts.worker !== false) && canPaintOff();
   /** The paint worker spawned ahead (prewarm), until start() takes it or release() lets it go. */
   let painter = null;
   /** Where the last atlas painted, and how long the worker took to start, load the face, paint (environment.stats). */
@@ -208,7 +212,7 @@ export function createDecalAtlas(opts) {
      * browser cannot paint off the thread, or before the worker's client is in (spawnDecalPainter asks for it).
      */
     prewarm() {
-      if (painter || opts.worker === false || !canPaint() || !canPaintOff()) return;
+      if (painter || !canPaint() || !offWanted()) return;
       painter = takePainter(opts.workerStartMs);
     },
     /** Let a worker spawned ahead go unused (the build went without its atlas). */
@@ -255,7 +259,14 @@ export function createDecalAtlas(opts) {
       if (!packed) return null;
       const { list, scratchW, scratchH } = packed;
       const texture = makeTexture(new Uint8Array(size * size * 4));
-      const worker = opts.worker !== false && canPaintOff() ? painter || takePainter(opts.workerStartMs) : null;
+      const off = offWanted();
+      if (!off) {
+        // Painted on the page (no longer Home's build: a match load took it over): a worker spawned for it
+        // is let go, the build's spare too, so neither starts under the match load (2.7-3 s to start there).
+        painter?.stop();
+        dropDecalPainter();
+      }
+      const worker = off ? painter || takePainter(opts.workerStartMs) : null;
       painter = null;
       const t0 = clock();
       const job = worker ? worker.paint({ size, scratchW, scratchH, cells: list.map(cellMessage) }, isCancelled) : null;

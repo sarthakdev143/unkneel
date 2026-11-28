@@ -195,12 +195,15 @@ export function createEnvironment(options = {}) {
       if (part.update) owned.updates.push(part.update);
     };
     /**
-     * A build started on Home (the app's state was `menu` as it began, whatever comes after) has its decal
-     * atlas painted in a worker (step 4). One started anywhere else (boot, a match load) has the page paint
-     * it, as before: no frame there to protect, and a worker starting on a busy laptop made a returning
+     * A build started on Home (the app's state was `menu` as it began) has its decal atlas painted in a
+     * worker (step 4) while it is still Home's (`menu` when the atlas is packed). One started anywhere else
+     * (boot, a match load), or a Home build a match load took over before its atlas (PLAY early in the build),
+     * has the page paint it, as before: no frame there to protect, and a worker starting under a match
+     * load took 2.7-3 s to start (PLAY 0.4 s later than main's) and on a busy laptop made a returning
      * player's build 0.3-0.4 s longer (home-smooth review).
      */
     const home = ctx?.app?.getState?.() === 'menu';
+    const homeStill = () => home && ctx?.app?.getState?.() === 'menu';
     /** The decal layer (step 3 on): a paint worker it spawned ahead is let go if the build ends without it. */
     let decals = null;
 
@@ -426,7 +429,7 @@ export function createEnvironment(options = {}) {
       phase('finish packs (waited)');
       slicer.stage = 'props';
       const q = quality();
-      decals = (options.decalLayer || createDecalLayer)({ textureSize: q?.textureSize ?? 1024, anisotropy: Math.min(q?.anisotropy ?? 8, ctx?.engine?.getMaxAnisotropy?.() ?? 8), baker, world, report, worker: home });
+      decals = (options.decalLayer || createDecalLayer)({ textureSize: q?.textureSize ?? 1024, anisotropy: Math.min(q?.anisotropy ?? 8, ctx?.engine?.getMaxAnisotropy?.() ?? 8), baker, world, report, worker: homeStill });
       // Its atlas's paint worker starts (and loads its face) while the props are placed.
       decals.prewarm();
       const placed = await placeProps({

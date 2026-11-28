@@ -363,6 +363,34 @@ test('spawnDecalPainter(): a worker spawned as the build starts is the one the n
   });
 });
 
+test('a build no longer Home\'s when its atlas is packed (worker() false at start) has the page paint it: the worker spawned ahead for it and the build\'s spare are let go, none is made', async () => {
+  const { FakeWorker, made } = fakeWorker();
+  const log = [];
+  let homeStill = true;
+  await withGlobals({ document: fakeDocument(log), Worker: FakeWorker, OffscreenCanvas: class {} }, async () => {
+    const atlas = createDecalAtlas({ size: 128, anisotropy: 1, worker: () => homeStill });
+    atlas.prewarm();
+    assert.equal(made.length, 1, 'spawned ahead while still Home\'s');
+    spawnDecalPainter();
+    await wait(0);
+    assert.equal(made.length, 2, 'and a spare');
+    // A match load takes the build over.
+    homeStill = false;
+    fill(atlas);
+    const tex = await sliced(atlas, createSlicer(() => false, 1000));
+    assert.ok(tex && tex.image.data.length === 128 * 128 * 4, 'an atlas');
+    assert.equal(made.length, 2, 'no worker made for it');
+    assert.ok(made.every((w) => w.terminated), 'both let go');
+    assert.equal(made[0].posted.filter((m) => m.type === 'paint').length, 0, 'nothing asked of them');
+    assert.equal(log.filter((l) => l[0] === 'getImageData').length, 8, 'the page painted every cell');
+    assert.equal(atlas.paintInfo.where, 'page');
+    // Taken over before its props: nothing is spawned ahead either.
+    const late = createDecalAtlas({ size: 128, anisotropy: 1, worker: () => false });
+    late.prewarm();
+    assert.equal(made.length, 2);
+  });
+});
+
 test('a worker spawned ahead that is slow to start is not given up on before anything is asked of it: its start clock runs from the paint\'s request', async () => {
   const { FakeWorker, made } = fakeWorker({ startsAfterMs: 120 });
   const log = [];

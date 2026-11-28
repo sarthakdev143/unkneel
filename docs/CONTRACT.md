@@ -5716,8 +5716,9 @@ progress (`'Generating materials'`, `'Building geometry'`, `'Baking light'`, `'P
    counter-clockwise seen from the normal side; lettering reads left to right along `u`), offset
    `DECAL_OFFSET.STATIC` (5 mm) along the normal, `polygonOffset(-1, -1)`, `depthWrite: false`,
    `renderOrder = RENDER_ORDER.STATIC_DECAL`. The decals, prop markings and lettering share one atlas
-   (`world/decalAtlas.js`): its cells are packed on the page and, on a build started on Home (the app's
-   state was `menu` as it began, whatever comes after), **painted off the main thread** where the
+   (`world/decalAtlas.js`): its cells are packed on the page and, on a build started on Home and still
+   Home's when they are packed (the app's state `menu` as the build began and again at `atlas.start`),
+   **painted off the main thread** where the
    browser has `Worker` and `OffscreenCanvas` (`world/decalWorker.js`, spawned as the build starts,
    `spawnDecalPainter`, so its start and its face's load are behind it (its client on the page,
    `world/decalPainter.js`, is a lazy chunk asked for then: no part of the first load; until it is in, the page paints): it says `{started}` at once, loads
@@ -5728,8 +5729,11 @@ progress (`'Generating materials'`, `'Building geometry'`, `'Baking light'`, `'P
    was 90-230 ms per cell slice in Home's backdrop build (home-smooth). A worker that has not started
    within `PAINT_OFF_START_MS` (10 s from the paint's request) or has not sent the atlas `PAINT_OFF_MS` (20 s) after, or that fails,
    is let go and the page paints the atlas itself there, a cell a slice, as before; a build gone meanwhile
-   stops it and gets no atlas. Off Home (boot, a match load) the page paints the atlas, a cell a slice, as
-   before (a worker starting on a busy laptop made a returning player's build 0.3-0.4 s longer). An atlas
+   stops it and gets no atlas. Off Home (boot, a match load), and on a Home build a match load took over
+   before `atlas.start` (PLAY early in the build), the page paints the atlas, a cell a slice, as before, and
+   any paint worker spawned for the build is let go (a worker starting on a busy laptop made a returning
+   player's build 0.3-0.4 s longer; one starting under a match load took 2.7-3 s and put PLAY at the
+   build's start 0.4 s behind main, home-salvage). An atlas
    that cannot be painted at all (`settle` throws or comes back false with the build still wanted) takes the
    decals with it, never the world (as before); a paint worker spawned ahead is let go however the build
    ends (`release`). The worker's pixels match the page's but for the anti-aliased edge of a clipped path

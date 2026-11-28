@@ -50,6 +50,7 @@ function tiling(r) {
  * @param {any} opts.baker lightBake's createBaker() or null: decals take the baked ambient of the surface under them
  * @param {any} [opts.world] the collision world: contact shadows are not drawn out over an edge
  * @param {(source: string, err: unknown) => void} opts.report
+ * @param {boolean|(() => boolean)} [opts.worker] the atlas may be painted off the thread (decalAtlas.js; false: on the page)
  */
 export function createDecalLayer(opts) {
   const atlas = createDecalAtlas({ size: opts.textureSize >= 1024 ? 2048 : 1024, anisotropy: opts.anisotropy, worker: opts.worker });

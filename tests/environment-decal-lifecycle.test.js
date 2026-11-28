@@ -85,21 +85,28 @@ test('an atlas that cannot be painted (settle throws or comes back false) takes 
   }
 });
 
-test('the atlas is painted in the worker on Home\'s builds only: off Home (boot, a match load) the page paints it, as it did (a worker starting on a busy laptop made a returning player\'s build 0.3-0.4 s longer)', { skip: SKIP_WORLD }, async () => {
+test('the atlas is painted in the worker on Home\'s builds only, while they are still Home\'s: off Home (boot, a match load), or once a match load took a Home build over before its atlas (PLAY early in the build), the page paints it, as it did', { skip: SKIP_WORLD }, async () => {
+  // A worker starting on a busy laptop made a returning player's build 0.3-0.4 s longer; one starting under a
+  // match load (PLAY as Home's build began) took 2.7-3 s to start and put the match 0.4 s behind main's.
   const mapDef = await loadMap('testrange');
   const engine = { scene: { add: () => {} }, precompile: () => Promise.resolve() };
-  for (const [state, want] of [['menu', true], ['boot', false], ['loading', false]]) {
+  // The state as the build starts, then from its props on (before the atlas is packed).
+  for (const [first, then, want] of [['menu', 'menu', true], ['boot', 'boot', false], ['loading', 'loading', false], ['menu', 'loading', false], ['boot', 'menu', false]]) {
+    const label = `${first} then ${then}`;
+    let state = first;
     const seen = [];
     const decalLayer = (opts) => {
-      seen.push(opts.worker);
-      return createDecalLayer(opts);
+      const real = createDecalLayer(opts);
+      const ask = () => (typeof opts.worker === 'function' ? opts.worker() : opts.worker);
+      // Asked as the atlas is packed (the layer's build, step 4).
+      return { ...real, build: (...a) => (seen.push(ask()), real.build(...a)) };
     };
     const env = createEnvironment({ decalLayer });
     env.init({ world: createWorld(mapDef), mapDef, debug: { reportError() {}, registerCommand() {} }, engine, app: { getState: () => state } });
     await env.dev.ready();
-    const handle = await env.buildMap(mapDef);
-    assert.ok(handle, state);
-    assert.deepEqual(seen, [want], `${state}: worker ${want}`);
+    const handle = await env.buildMap(mapDef, { onProgress: (f, l) => l === 'Placing props' && (state = then) });
+    assert.ok(handle, label);
+    assert.deepEqual(seen, [want], `${label}: worker ${want}`);
     handle.dispose();
     env.dispose();
   }
