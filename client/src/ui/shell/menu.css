@@ -349,7 +349,7 @@
   font-size: var(--bl-size-label);
   font-weight: var(--bl-weight-item);
   letter-spacing: var(--bl-track-label);
-  line-height: 1;
+  line-height: var(--bl-leading-title);
   text-transform: uppercase;
   pointer-events: none;
 }

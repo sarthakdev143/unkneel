@@ -185,17 +185,17 @@
   gap: calc(var(--hud-px) * 12);
   font-family: var(--bl-font-display);
   font-stretch: var(--bl-width-num);
-  font-size: calc(var(--hud-px) * 36);
+  font-size: var(--bl-size-hud-m);
   font-weight: var(--bl-weight-num);
-  letter-spacing: 0.2em;
-  line-height: 1;
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-title);
   text-transform: uppercase;
   color: var(--hud-text);
   text-shadow: var(--hud-shadow);
 }
 /* The tracking's trailing space after the last letter, given back so the word sits on the centre. */
 .hud-rcard__word {
-  margin-right: -0.2em;
+  margin-right: calc(var(--bl-track-label) * -1);
 }
 .hud-rcard__mark {
   width: 0.62em;

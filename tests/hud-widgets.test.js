@@ -936,8 +936,7 @@ test('RISE start card CSS: where the banner was, on its band (no box, no glass),
   // every frame CrazyGames gives (907 x 510: the HUD at 0.85; 821 x 462: 0.77): measured in a browser by
   // tools/firstmin-check.mjs (cardClear).
   assert.match(card, /top:\s*calc\(var\(--hud-px\) \* 128\)/, 'just under the score, the compass and the bearing');
-  const u = (sel, prop) => Number(new RegExp(`${prop}:\\s*calc\\(var\\(--hud-px\\) \\* (\\d+)\\)`).exec(rule(sel))?.[1] || NaN);
-  assert.ok(u('.hud-rcard__title', 'font-size') <= 36, 'the title a little under the banner\'s');
+  assert.match(rule('.hud-rcard__title'), /font-size:\s*var\(--bl-size-hud-m\)/, 'the title at the HUD\'s numeral size, under the banner\'s (tests/type-system: role sizes only)');
   assert.match(rule('.hud-rcard__step'), /flex-direction:\s*row/, 'each step one line: its icon beside its words');
   assert.match(card, /var\(--hud-band-strong\)/, 'the banner\'s own band');
   assert.match(card, /transition:\s*opacity[^;]*transform/);
