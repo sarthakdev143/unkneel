@@ -8,7 +8,7 @@
 //   fired   the next life: the weapon corner's "[L] CHANGE LOADOUT · 5", then a shot first: the prompt
 //           goes, L does nothing, the Pause's Loadout says "Applies at next spawn", a pick waits (announced
 //           as next spawn), and the life after has it
-//   blend   a re-equip with nothing over the view (the server's own setLoadout): the drawn gun model and
+//   blend   a re-equip with nothing over the view (the player's UI_SET_LOADOUT): the drawn gun model and
 //           its height every frame, the old gun low before the new one shows, the new one low as it does
 //   flip    the board opened at once and left open: "Applies now · 5" flips to "Applies at next spawn"
 //           when the window runs out
@@ -277,8 +277,8 @@ try {
   await sleep(300);
   check('the life after has it', human.state.weapons[0] === 'hammer', { server: [...human.state.weapons] });
 
-  // ---- blend: the re-equip with nothing over the view (the server's own setLoadout, as the board's pick
-  // sends it), so the swap blend itself is on the frames: the Hammer goes down, the Vesper comes up.
+  // ---- blend: the re-equip with nothing over the view (the player's change as the board's pick makes it,
+  // UI_SET_LOADOUT), so the swap blend itself is on the frames: the Hammer goes down, the Vesper comes up.
   await dieAndRespawn();
   await sleep(900);
   clip = [];
@@ -306,7 +306,7 @@ try {
     requestAnimationFrame(tick);
   });
   await sleep(150);
-  room.setLoadout(human.id, { primary: 'vesper', secondary: 'p9', tactical: 'flash' });
+  await page.evaluate(() => window.__bl.ctx.events.emit('ui:setloadout', { loadout: { primary: 'vesper', secondary: 'p9', tactical: 'flash' } }));
   await sleep(900);
   await cdp.send('Page.stopScreencast');
   const mz = await page.evaluate(() => window.__mz.slice());

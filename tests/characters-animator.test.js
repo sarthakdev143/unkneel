@@ -2437,3 +2437,21 @@ for (const team of [TEAM.ALPHA, TEAM.BRAVO]) {
     });
   }
 }
+
+test('a gun changed mid-life with no spawn (the spawn swap, 4.2: only the players row says so) is the gun in the soldier\'s hands on the next frame', () => {
+  const s = createSoldier(env, { team: TEAM.BRAVO, weaponId: 'kr7' });
+  const view = makeView({ weaponId: 'kr7' });
+  run(s, view, 0.5);
+  /** The gun in the right hand, by its muzzle (each gun's own length) and the object itself. */
+  const held = () => s.anchors.handR.children.find((c) => c.getObjectByName('muzzle'));
+  const muzzleZ = () => held().getObjectByName('muzzle').position.z;
+  const before = held();
+  const kr7 = muzzleZ();
+  view.weaponId = 'longbow';
+  run(s, view, DT);
+  assert.notEqual(held(), before, 'another gun object in the hands');
+  assert.equal(s.anchors.handR.children.filter((c) => c.getObjectByName('muzzle')).length, 1, 'one gun, the old one taken away');
+  const want = createWeaponRack(null).buildWeapon('longbow').anchors.muzzle.position.z;
+  assert.ok(Math.abs(muzzleZ() - want) < 1e-9 && Math.abs(muzzleZ() - kr7) > 0.05, `the Longbow (muzzle ${muzzleZ().toFixed(3)}, the KR-7's ${kr7.toFixed(3)})`);
+  s.dispose();
+});

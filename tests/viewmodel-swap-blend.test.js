@@ -4,55 +4,82 @@
 // rest, ending exactly when the simulation's draw ends. A real switch, a spawn and the knife are left alone.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createSwapBlend, SWAP_SPLIT } from '../client/src/view/swapBlend.js';
+import { createSwapBlend, SWAP_SPLIT, ARM_MS } from '../client/src/view/swapBlend.js';
 import { ACT } from '../client/src/view/sample.js';
 import { WEAPONS } from '../shared/weapons.js';
 
 const frame = (weaponId, act, switchU = 0) => ({ weaponId, def: WEAPONS[weaponId], act, switchU });
 
-test('an in-place change of gun mid-life: the old gun goes down, then the new one comes up, inside the new draw', () => {
+const NOW = 1000;
+
+test('the player\'s change, in place mid-life: the old gun goes down, then the new one comes up, inside the new draw', () => {
   const b = createSwapBlend();
-  b.apply(frame('kr7', ACT.IDLE));
-  // The server's re-equip lands a couple of steps into the longbow's draw (the replayed cmds).
+  b.apply(frame('kr7', ACT.IDLE), NOW);
+  // The pick (LOADOUT_CHANGED, applies now); the server's re-equip lands a couple of steps into the longbow's draw.
+  b.arm(NOW);
   const first = frame('longbow', ACT.DRAW, 0.1);
-  b.apply(first);
+  b.apply(first, NOW + 120);
   assert.equal(b.swappingFrom(), 'kr7');
   assert.deepEqual([first.weaponId, first.act, first.switchU, first.def.id], ['kr7', ACT.HOLSTER, 0, 'kr7'], 'it starts from the old gun at rest: no jump');
   const mid = frame('longbow', ACT.DRAW, 0.1 + 0.9 * SWAP_SPLIT * 0.5);
-  b.apply(mid);
+  b.apply(mid, NOW + 200);
   assert.equal(mid.act, ACT.HOLSTER);
   assert.ok(Math.abs(mid.switchU - 0.5) < 1e-9, 'half way down');
   const up = frame('longbow', ACT.DRAW, 0.1 + 0.9 * (SWAP_SPLIT + (1 - SWAP_SPLIT) * 0.5));
-  b.apply(up);
+  b.apply(up, NOW + 200);
   assert.deepEqual([up.weaponId, up.act], ['longbow', ACT.DRAW], 'then the new gun comes up');
   assert.ok(Math.abs(up.switchU - 0.5) < 1e-9);
   const end = frame('longbow', ACT.DRAW, 0.9999);
-  b.apply(end);
+  b.apply(end, NOW + 200);
   assert.ok(end.switchU > 0.999, 'up when the simulation\'s draw is over');
   const idle = frame('longbow', ACT.IDLE);
-  b.apply(idle);
+  b.apply(idle, NOW + 200);
   assert.equal(b.swappingFrom(), '');
   assert.deepEqual([idle.weaponId, idle.act], ['longbow', ACT.IDLE]);
 });
 
 test('a real switch (holster, then draw), a spawn after a death and the knife are not touched', () => {
   const b = createSwapBlend();
-  b.apply(frame('kr7', ACT.IDLE));
-  b.apply(frame('kr7', ACT.HOLSTER, 0.5));
+  b.arm(NOW);
+  b.apply(frame('kr7', ACT.IDLE), NOW + 200);
+  b.apply(frame('kr7', ACT.HOLSTER, 0.5), NOW + 200);
   const draw = frame('p9', ACT.DRAW, 0.05);
-  b.apply(draw);
+  b.apply(draw, NOW + 200);
   assert.deepEqual([draw.weaponId, draw.act, draw.switchU], ['p9', ACT.DRAW, 0.05], 'the switch already has its holster');
   // Dead (the rig hidden), then the new life draws another gun: nothing to put away.
   b.reset();
   const spawn = frame('hammer', ACT.DRAW, 0);
-  b.apply(spawn);
+  b.apply(spawn, NOW + 200);
   assert.deepEqual([spawn.weaponId, spawn.act], ['hammer', ACT.DRAW]);
   // A swap cut short by something else (a reload, the knife): the picture follows the simulation again.
-  b.apply(frame('hammer', ACT.IDLE));
+  b.apply(frame('hammer', ACT.IDLE), NOW + 200);
   const swap = frame('longbow', ACT.DRAW, 0);
-  b.apply(swap);
+  b.apply(swap, NOW + 200);
   assert.equal(swap.weaponId, 'hammer');
   const reload = frame('longbow', ACT.RELOAD);
-  b.apply(reload);
+  b.apply(reload, NOW + 200);
   assert.deepEqual([reload.weaponId, reload.act, b.swappingFrom()], ['longbow', ACT.RELOAD, '']);
+});
+
+test('an in-place change nobody asked for (RISE\'s drop and rise, a Gun Game promotion), or one long after the pick, is left as it was', () => {
+  const b = createSwapBlend();
+  b.apply(frame('kr7', ACT.IDLE), NOW);
+  const drop = frame('p9', ACT.DRAW, 0);
+  b.apply(drop, NOW + 16);
+  assert.deepEqual([drop.weaponId, drop.act, drop.switchU], ['p9', ACT.DRAW, 0], 'not armed: the simulation\'s picture, as on main');
+  b.apply(frame('p9', ACT.IDLE), NOW + 600);
+  b.arm(NOW + 700);
+  const late = frame('hammer', ACT.DRAW, 0);
+  b.apply(late, NOW + 700 + ARM_MS + 1);
+  assert.equal(late.weaponId, 'hammer', 'the arm ran out');
+  // One pick arms one swap.
+  b.apply(frame('hammer', ACT.IDLE), NOW + 5000);
+  b.arm(NOW + 5000);
+  const swap = frame('vesper', ACT.DRAW, 0);
+  b.apply(swap, NOW + 5100);
+  assert.equal(swap.weaponId, 'hammer', 'armed: the old gun goes down first');
+  b.apply(frame('vesper', ACT.IDLE), NOW + 5600);
+  const promo = frame('kr7', ACT.DRAW, 0);
+  b.apply(promo, NOW + 5700);
+  assert.equal(promo.weaponId, 'kr7', 'the arm was used by the swap');
 });

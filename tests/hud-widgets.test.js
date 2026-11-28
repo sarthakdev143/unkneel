@@ -1179,7 +1179,7 @@ test('death card: killer, weapon, their health, respawn countdown; the loadout k
   h.ok();
 });
 
-test('the spawn swap prompt: "[L] CHANGE LOADOUT · 5" over the inventory while the window is open in the live round, counting down; gone at 0', opts, () => {
+test('the spawn swap prompt: "[L] CHANGE LOADOUT · 5" right over the weapon name while the window is open in the live round, counting down; gone at 0', opts, () => {
   const h = harness();
   const line = () => h.el('hud-weapon__swap');
   const on = () => line().classList.contains('is-on');
@@ -1234,6 +1234,8 @@ test('the spawn swap prompt follows the binding and the device; a steady window 
   h.frames(1);
   assert.ok(line.querySelector('.hud-key').classList.contains('is-unbound'), 'no key: no cap');
   assert.equal(h.dom.textOf(line), 'Change loadout from the pause menu 5');
+  // Touch: the weapon cluster stands at the bottom centre, between the thumbs: the prompt goes there, as the pre-round line does.
+  assert.match(hudCss('hudTouch.css'), /\.hud-root\.is-touch \.hud-weapon__swap\s*\{\s*display:\s*none/);
   // Inside one second of the count nothing is written; the next second is one text write.
   h.game.swap = 4100;
   h.frames(1);

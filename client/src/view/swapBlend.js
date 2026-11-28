@@ -1,14 +1,18 @@
 // An in-place re-equip (the spawn swap, a pre-round change; CONTRACT 9.8): the gun in the hands changes
 // with no holster, the new one already being drawn. The picture plays the switch the rig already has
 // instead of a pop: the old gun goes down over the first SWAP_SPLIT of what is left of the draw, the
-// new one comes up over the rest, so it is up exactly when the simulation lets it fire. Pure: it only
-// rewrites the frame's sample (act, switchU, the gun shown), so it runs under Node.
+// new one comes up over the rest, so it is up exactly when the simulation lets it fire. Only a change the player made is played so:
+// a LOADOUT_CHANGED that applies at once arms it for ARM_MS (the server's re-equip lands a round trip
+// later); any other in-place change of gun (RISE's drop and rise, a Gun Game promotion) is left as it
+// was. Pure: it only rewrites the frame's sample (act, switchU, the gun shown), so it runs under Node.
 
 import { WEAPONS } from '../../../shared/weapons.js';
 import { ACT } from './sample.js';
 
 /** The share of the remaining draw the old gun takes to go down. */
 export const SWAP_SPLIT = 0.35;
+/** How long a change that applies at once waits for its re-equip to land (a round trip and a snapshot, with room for a slow frame). */
+export const ARM_MS = 2000;
 
 export function createSwapBlend() {
   /** The gun and the action the simulation had in the hands last frame ('' when none was drawn). */
@@ -17,6 +21,8 @@ export function createSwapBlend() {
   /** The gun going down, and the draw's progress when the change was seen. */
   let from = '';
   let u0 = 0;
+  /** A change that applies at once was made: the next in-place change of gun before this (ms) is its re-equip. */
+  let armedUntil = 0;
 
   return {
     /** Nothing drawn (dead, hidden, the knife out): a change from here is no swap. */
@@ -25,15 +31,21 @@ export function createSwapBlend() {
       lastAct = -1;
       from = '';
     },
+    /** A loadout change that applies at once (LOADOUT_CHANGED {pending: false}) at `now` (ms). */
+    arm(now) {
+      armedUntil = now + ARM_MS;
+    },
     /** The gun being put away while the new one waits, or '' (for tests and the dev viewer). */
     swappingFrom: () => from,
-    /** @param {any} S this frame's sample (sample.js), the gun path only; rewritten in place */
-    apply(S) {
+    /** @param {any} S this frame's sample (sample.js), the gun path only; rewritten in place @param {number} now ms */
+    apply(S, now) {
       const id = S.weaponId;
-      // A different gun drawing straight after another was in the hands, without a holster between.
-      if (lastId && id !== lastId && S.act === ACT.DRAW && lastAct !== ACT.HOLSTER && S.switchU < 0.999 && WEAPONS[lastId]) {
+      // A different gun drawing straight after another was in the hands, without a holster between,
+      // while a change the player made is on its way.
+      if (now < armedUntil && lastId && id !== lastId && S.act === ACT.DRAW && lastAct !== ACT.HOLSTER && S.switchU < 0.999 && WEAPONS[lastId]) {
         from = lastId;
         u0 = S.switchU;
+        armedUntil = 0;
       }
       lastId = id;
       lastAct = S.act;

@@ -701,7 +701,7 @@ export function createViewmodel() {
       sway.y = layers.swayPitch + recoil.pitch * 0.5;
       return;
     }
-    swapBlend.apply(S);
+    swapBlend.apply(S, performance.now());
     show(S.weaponId);
     const w = cur;
     if (!w) {
@@ -913,7 +913,10 @@ export function createViewmodel() {
       // A change that applies at once to the living player (the spawn swap, 4.3): its guns are built and
       // compiled now, a round trip before the server's re-equip puts them in the hands.
       on(EV.LOADOUT_CHANGED, (p) => {
-        if (p && !p.pending && p.loadout && visible) prebuild(p.loadout);
+        if (!p || p.pending || !p.loadout) return;
+        // Its re-equip is played as a switch when it lands (swapBlend.js): nothing else in-place is.
+        swapBlend.arm(performance.now());
+        if (visible) prebuild(p.loadout);
       });
       on(EV.RESIZE, () => {
         fovDirty = true;

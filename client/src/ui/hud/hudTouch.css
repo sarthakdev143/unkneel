@@ -29,6 +29,10 @@
 .hud-root.is-touch .hud-pre__hint {
   display: none;
 }
+/* So does the spawn swap prompt over the weapon's name (the pause menu's LOADOUT says "Applies now"). */
+.hud-root.is-touch .hud-weapon__swap {
+  display: none;
+}
 /* The kill feed steps under the scoreboard and pause rings (36 px, centred 20 px down) and stays
    left of the right-edge column (40 px rings centred at 96%), so no line runs over a button (A5).
    With touch it keeps three rows (feed.js), which end above the lean pills. --touch-scale is on
