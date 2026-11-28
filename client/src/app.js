@@ -100,6 +100,15 @@ export const LIVE_WARM_FRAMES = 2;
 export const LIVE_WARM_MAX_MS = 3000;
 /** The part of the match's Deploying line the world build fills; the warm-up fills the rest. */
 export const WORLD_LOAD_SHARE = 0.85;
+/**
+ * CrazyGames' launch (firstmin-1, 7.1): the boot splash holds over Home until the launch leaves it (its match's
+ * loading screen, an instant-multiplayer lobby). The boot fills BOOT_LAUNCH_SHARE of the splash's line; the
+ * rest creeps over LAUNCH_HOLD_MS while the launch goes; past LAUNCH_HOLD_MS (or on a refusal or a lost socket)
+ * it lands on Home as elsewhere. Into a loading screen it fades LAUNCH_FADE_MS after it, once that screen is in.
+ */
+export const BOOT_LAUNCH_SHARE = 0.8;
+export const LAUNCH_HOLD_MS = 15000;
+export const LAUNCH_FADE_MS = 240;
 const ERROR_REPORT_INTERVAL_MS = 1000;
 /** A frame hook that has thrown this many frames in a row is switched off. */
 const DISABLE_AFTER_FAILURES = 240;
@@ -130,11 +139,13 @@ function browserEnv() {
  * @param {ReadonlyArray<{key: string, factory: string, load: () => Promise<any>}>} [options.subsystems]
  * @param {{initMaps: Function, loadMap: Function, isMapAvailable: Function, selectableMaps: Function}} [options.maps]
  * @param {(mapDef: any) => any} [options.createWorld]
+ * @param {number} [options.launchHoldMs] tests: LAUNCH_HOLD_MS
  */
 export function createApp(options = {}) {
   const env = options.env || browserEnv();
   const subsystems = options.subsystems || SUBSYSTEMS;
   const maps = options.maps || { initMaps, loadMap, isMapAvailable, selectableMaps };
+  const launchHoldMs = options.launchHoldMs || LAUNCH_HOLD_MS;
   const doc = env.document;
 
   const params = parseParams(env.location.search);
@@ -258,9 +269,11 @@ export function createApp(options = {}) {
   function bootStep(done) {
     const frac = Math.max(bootDone, Math.min(1, Math.max(0, done / bootTotal)));
     bootDone = frac;
+    // CrazyGames' launch: the boot is BOOT_LAUNCH_SHARE of the line, the launch the rest (holdSplash).
+    const share = launching ? BOOT_LAUNCH_SHARE : 1;
     const controller = env.window?.__bootProgress;
-    if (typeof controller === 'function') controller(frac, Math.min(1, (done + 1) / bootTotal));
-    else if (bootFill && bootFill.style) bootFill.style.transform = `scaleX(${frac.toFixed(3)})`;
+    if (typeof controller === 'function') controller(frac * share, Math.min(1, (done + 1) / bootTotal) * share);
+    else if (bootFill && bootFill.style) bootFill.style.transform = `scaleX(${(frac * share).toFixed(3)})`;
   }
 
   // Start every download now, before boot(), so the chunks overlap the font
@@ -823,15 +836,12 @@ export function createApp(options = {}) {
     // The launch's frames are the game's to drain from here (Home's first frame).
     for (const off of launchOffs.splice(0)) off?.();
     setState('menu');
-    // The splash hands over: its mark glides onto Home's (index.html's controller), or it fades.
+    // The splash hands over: its mark glides onto Home's (index.html's controller), or it fades. On
+    // CrazyGames' launch it holds over Home until the launch has left it (holdSplash, firstmin-1).
     const splash = doc.getElementById('boot-splash');
     if (splash) {
-      const land = env.window?.__bootLand;
-      if (typeof land === 'function') land(doc.querySelector?.('.sh-home__logo .sh-logo__mark') || null);
-      else {
-        splash.classList?.add('is-leaving');
-        setTimeout(() => splash.remove?.(), 260);
-      }
+      if (launching) holdSplash(splash);
+      else landSplash(splash, homeMark());
     }
     startBackdrop();
     frameId = env.requestFrame(onAnimationFrame);
@@ -839,9 +849,60 @@ export function createApp(options = {}) {
     return app;
   }
 
+  /** Home's logo mark, where the splash's mark glides to (null: none on screen, a fade). */
+  const homeMark = () => doc.querySelector?.('.sh-home__logo .sh-logo__mark') || null;
+
+  /** The splash goes: onto Home's mark (index.html's controller), or a fade without it. */
+  function landSplash(splash, mark) {
+    const land = env.window?.__bootLand;
+    if (typeof land === 'function') land(mark);
+    else {
+      splash.classList?.add('is-leaving');
+      setTimeout(() => splash.remove?.(), 260);
+    }
+  }
+
+  /** Ends CrazyGames' splash hold (dispose); a no-op when none is held. */
+  let releaseHold = () => {};
+  /**
+   * CrazyGames' launch (firstmin-1, 7.1 step 3): the state is `menu` as anywhere, but the splash stays over Home
+   * (its layer inert: no press, no key) while the launch goes, its line creeping through the launch's share
+   * (BOOT_LAUNCH_SHARE to the end, over LAUNCH_HOLD_MS). The launch leaving Home (its match's loading screen, an
+   * instant-multiplayer lobby, the disconnected overlay) fades the splash LAUNCH_FADE_MS later, once that screen
+   * is in; a refusal (`NET_ERROR`), a lost socket or LAUNCH_HOLD_MS without either lands it on Home as elsewhere.
+   */
+  function holdSplash(splash) {
+    const layer = ctx.dom.shell;
+    if (layer) layer.inert = true;
+    const controller = env.window?.__bootProgress;
+    if (typeof controller === 'function') controller(BOOT_LAUNCH_SHARE, 1, launchHoldMs);
+    const offs = [];
+    let timer = null;
+    releaseHold = (toHome) => {
+      releaseHold = () => {};
+      for (const off of offs) off();
+      clearTimeout(timer);
+      if (layer) layer.inert = false;
+      if (disposed) return;
+      if (toHome) landSplash(splash, homeMark());
+      else setTimeout(() => !disposed && landSplash(splash, null), LAUNCH_FADE_MS);
+    };
+    offs.push(
+      events.on(EV.APP_STATE, (p) => {
+        if (p?.state !== 'menu') releaseHold(false);
+      }),
+      events.on(EV.NET_ERROR, () => releaseHold(true)),
+      events.on(EV.NET_STATUS, (p) => {
+        if (p?.status === 'closed' && !p.intentional) releaseHold(true);
+      }),
+    );
+    timer = setTimeout(() => releaseHold(true), launchHoldMs);
+  }
+
   function dispose() {
     if (disposed) return;
     disposed = true;
+    releaseHold(false);
     // A build held unannounced (the early world) is disposed, never announced.
     worldLoader.cancel();
     matchWorldAsked();

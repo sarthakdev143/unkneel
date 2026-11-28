@@ -176,8 +176,12 @@
   font-weight: var(--bl-weight-text);
   line-height: var(--bl-leading-text);
 }
+/* PLAY's block: the card, and TEAM DEATHMATCH's row under it (its slot is the wrapper's padding, which
+   the ✕'s place reads too). */
 .sh-home__playwrap {
   position: relative;
+  --sh-home-slot: 52px;
+  padding-bottom: var(--sh-home-slot);
 }
 .sh-home__play {
   width: 100%;
@@ -269,10 +273,10 @@
   display: none;
 }
 /* The ✕ at PLAY's right while a match is found: ink on the accent, a button of its own. TEAM
-   DEATHMATCH (.sh-home__rise: the box RISE · NEW MODE had until RISE became PLAY, 2026-11-24) is its
-   twin, in the card's top corner: its words alone; one press is a Team Deathmatch Quick Play. While a
-   match is found it is disabled and gives that side of the card to the ✕ (visibility only: nothing
-   reflows); its row under PLAY in a short window stays drawn. */
+   DEATHMATCH (.sh-home__rise: the box RISE · NEW MODE had until RISE became PLAY, 2026-11-24) is a 44 px
+   row under the card (firstmin-1: in the card's top corner it read as PLAY's mode, which is Rise), brass
+   on the dark: its words alone; one press is a Team Deathmatch Quick Play. While a match is found the row
+   stays drawn, disabled, so nothing moves. */
 .sh-home__rise,
 .sh-home__cancel {
   position: absolute;
@@ -301,17 +305,18 @@
   bottom: auto;
   transform: translateY(-50%);
 }
-.sh-menu[data-finding] .sh-home__rise {
-  visibility: hidden;
-}
 .sh-home__rise {
-  /* Top right of the card: clear of PLAY's line along the bottom. */
-  top: calc(14 * var(--u));
-  bottom: auto;
-  height: calc(34 * var(--u));
+  top: auto;
+  right: 0;
+  bottom: 0;
+  left: 0;
   width: auto;
+  height: 44px;
+  min-width: 44px;
   gap: calc(8 * var(--u));
-  padding: 0 calc(12 * var(--u));
+  padding: 0 12px;
+  color: var(--sh-accent);
+  box-shadow: inset 0 0 0 1.5px var(--sh-accent);
   font-family: var(--bl-font-display);
   font-stretch: var(--bl-width-item);
   font-size: var(--bl-size-label);
@@ -319,22 +324,58 @@
   letter-spacing: var(--bl-track-label);
   text-transform: uppercase;
 }
-/* Waiting (the server, a match being found): plainly off, no hand. */
+/* Waiting (the server, a match being found): plainly off, grey, no hand. */
 .sh-home__rise:disabled {
   opacity: 0.4;
+  filter: grayscale(1);
   cursor: default;
+}
+/* PLAY's own mode (firstmin-1), a tag in the card's top corner: the Rise mark and RISE in the card's ink,
+   inside a thin frame, clear of PLAY's line along the bottom. A press on it is a press on PLAY. While a
+   match is found it gives the corner to the ✕ (visibility only: nothing reflows); the line names the mode. */
+.sh-home__mode {
+  position: absolute;
+  top: calc(14 * var(--u));
+  right: calc(14 * var(--u));
+  display: flex;
+  align-items: center;
+  gap: calc(7 * var(--u));
+  height: calc(30 * var(--u));
+  padding: 0 calc(11 * var(--u)) 0 calc(10 * var(--u));
+  color: var(--sh-accent-ink);
+  box-shadow: inset 0 0 0 1.5px rgba(22, 17, 10, 0.5);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-label);
+  line-height: 1;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+.sh-home__mode svg {
+  width: calc(13 * var(--u));
+  height: calc(13 * var(--u));
+  fill: currentColor;
+}
+.sh-menu[data-finding] .sh-home__mode {
+  visibility: hidden;
 }
 .sh-home__cancel .sh-ui-icon {
   width: calc(20 * var(--u));
   height: calc(20 * var(--u));
 }
-.sh-home__rise:hover:not(:disabled),
-.sh-home__rise:focus,
 .sh-home__cancel:hover,
 .sh-home__cancel:focus {
   outline: none;
   background: rgba(22, 17, 10, 0.14);
   box-shadow: inset 0 0 0 2px var(--sh-accent-ink);
+}
+.sh-home__rise:hover:not(:disabled),
+.sh-home__rise:focus {
+  outline: none;
+  background: rgba(201, 166, 107, 0.14);
+  box-shadow: inset 0 0 0 2px var(--sh-accent);
 }
 
 /* ------------------------------------------------------------- the grid -- */
@@ -399,19 +440,21 @@
 
 /* -------------------------------------- on its side (a phone, a tablet): PLAY by the right thumb -- */
 @media (orientation: landscape) and (max-height: 560px), (orientation: landscape) and (pointer: coarse) {
-  /* TEAM DEATHMATCH: a thumb's target on a phone (44 px), whatever the shell's scale. */
+  /* TEAM DEATHMATCH's row: a thumb's target on a phone (44 px), whatever the shell's scale. */
   .sh-home__rise {
-    top: 8px;
-    right: 8px;
     height: 44px;
     min-width: 44px;
     padding: 0 12px;
   }
-  /* The ✕ too. */
+  /* The ✕ too; the tag keeps to the corner. */
   .sh-home__cancel {
     right: 8px;
     width: 44px;
     height: 44px;
+  }
+  .sh-home__mode {
+    top: 8px;
+    right: 8px;
   }
   .sh-home__main {
     right: var(--sh-m-edge);
@@ -467,55 +510,25 @@
   .sh-menu {
     --sh-m-edge: calc(32 * var(--u));
   }
-  /* TEAM DEATHMATCH: a 44 px row of its own under PLAY: inside a card this short it would sit on
-     PLAY's middle, where a press for PLAY lands. Brass on the dark, as the card's ink cannot be off
-     the card. The row's slot belongs to PLAY's wrapper (its padding, --sh-home-slot, which the ✕'s
-     place reads too). While a match is found the row stays in it, disabled and dimmed: nothing moves. */
-  .sh-home__playwrap {
-    --sh-home-slot: 52px;
-    padding-bottom: var(--sh-home-slot);
-  }
-  .sh-home__rise {
-    top: auto;
-    right: 0;
-    bottom: 0;
-    left: 0;
-    width: auto;
-    height: 44px;
-    min-width: 44px;
-    padding: 0 12px;
-    color: var(--sh-accent);
-    box-shadow: inset 0 0 0 1.5px var(--sh-accent);
-  }
-  /* Its row stays drawn while a match is found (disabled: dimmed and grey, no hand). */
-  .sh-menu[data-finding] .sh-home__rise {
-    visibility: visible;
-  }
-  .sh-home__rise:disabled {
-    filter: grayscale(1);
-  }
-  .sh-home__rise:hover:not(:disabled),
-  .sh-home__rise:focus {
-    background: rgba(201, 166, 107, 0.14);
-    box-shadow: inset 0 0 0 2px var(--sh-accent);
-  }
 }
 
 /* ------------------------------------------------- a phone held upright -- */
 @media (max-width: 700px) and (orientation: portrait) {
-  /* TEAM DEATHMATCH: a thumb's target on a phone (44 px), whatever the shell's scale. */
+  /* TEAM DEATHMATCH's row: a thumb's target on a phone (44 px), whatever the shell's scale. */
   .sh-home__rise {
-    top: 8px;
-    right: 8px;
     height: 44px;
     min-width: 44px;
     padding: 0 12px;
   }
-  /* The ✕ too. */
+  /* The ✕ too; the tag keeps to the corner. */
   .sh-home__cancel {
     right: 8px;
     width: 44px;
     height: 44px;
+  }
+  .sh-home__mode {
+    top: 8px;
+    right: 8px;
   }
   .sh-menu {
     --sh-m-edge: 16px;

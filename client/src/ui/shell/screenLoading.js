@@ -1,10 +1,14 @@
-// Loading, v4 "clean" (CONTRACT 9.12): the map's key art does the talking. Low on the left, three lines
-// a player reads in under two seconds: the map's name (big), one rules line ("TEAM DEATHMATCH · FIRST
-// TO 50"), and "YOU ARE CROWN" in the team's colour; when the match is already running, "MATCH IN
-// PROGRESS · CROWN 12 — 9 UNBOWED · 6:41 LEFT". Along the foot one thin line labelled "Deploying"
-// (eased, never backwards; no percentage, no stage words). One short tip (at most 80 characters) only
-// in a player's first ten matches, never in Training. Training (offline) is a practice range card: the
-// map's name and "Practice range", no rules, no side, no score. Nothing to press.
+// Loading, v4 "clean" (CONTRACT 9.12): the map's key art does the talking (an engine still of the map
+// where there is one: firstmin-1). The game's logo, small, top left. Low on the left, three lines a player
+// reads in under two seconds: the map's name (big), one rules line ("TEAM DEATHMATCH · FIRST TO 50"), and
+// "YOU ARE CROWN" in the team's colour; when the match is already running, "MATCH IN PROGRESS · CROWN 12 — 9
+// UNBOWED · 6:41 LEFT". Along the foot one thin line labelled "Deploying" (no percentage, no stage words),
+// which the browser animates (a transform transition toward the next milestone, never to it, never
+// backwards: it moves while the world's build holds the frames), with a glint running along it. One short
+// tip (at most 80 characters) only in a player's first ten matches, never in Training, and none in a Rise
+// match's first RISE_TIP_MATCHES (its rule is the HUD's start card, which stays up to be read). Training
+// (offline) is a practice range card: the map's name and "Practice range", no rules, no side, no score.
+// Nothing to press.
 
 import './loading.css';
 import './v3.css';
@@ -13,9 +17,24 @@ import { PHASE, TEAM, TEAM_NAMES, isTeamMode } from '../../../../shared/constant
 import { getMapMeta } from '../../../../shared/maps/index.js';
 import { h, setText, setClass } from './dom.js';
 import { createKeyArt } from './keyart.js';
+import { logo } from './screenMenu.js';
 import { modeName, formatClock, titleFit, nextTipIndex, matchGoal } from './model.js';
-import { TIPS, RISE_TIP } from './copy.js';
+import { TIPS } from './copy.js';
 import { countMatch, TIP_MATCHES, RISE_TIP_MATCHES } from '../matchCount.js';
+
+/** The world built is this share of the line (app.js WORLD_LOAD_SHARE, 7.1): the first milestone. */
+const WORLD_SHARE = 0.85;
+/** The line creeps this far toward the next milestone (never to it), over CREEP_MS, eased. */
+const CREEP = 0.5;
+const CREEP_MS = 6000;
+const EASE = 'cubic-bezier(0.15, 0.6, 0.3, 1)';
+
+/** Where the line heads for a share done: past it, toward the next milestone, never to it. @param {number} p */
+export function loadingGoal(p) {
+  if (p >= 1) return 1;
+  const next = p < WORLD_SHARE ? WORLD_SHARE : 1;
+  return p + (next - p) * CREEP;
+}
 
 /** The one rules line: the mode and what wins it. */
 export function loadingRules(match) {
@@ -42,17 +61,33 @@ export function createLoadingScreen(ctx) {
   // The map's still behind the briefing, drifting slowly while the world builds.
   const art = createKeyArt({ drift: true });
 
+  /** The share done reported, and where the line was last sent (it only ever goes on). */
   let target = 0;
-  let drawn = 0;
+  let goal = 0;
   let shown = false;
   let tipAt = -1;
   /** This load's place in the browser's match count (Infinity in Training): which tip, if any. */
   let loadN = Infinity;
   let clockAcc = 0;
 
-  function paintProgress(value) {
-    drawn = value;
-    fill.style.transform = `scaleX(${value.toFixed(4)})`;
+  /** The line back to empty, at once (a new load). */
+  function resetLine() {
+    target = 0;
+    goal = 0;
+    fill.style.transition = 'none';
+    fill.style.transform = 'scaleX(0)';
+  }
+  /**
+   * The line toward where the share done heads (loadingGoal), by one eased transform transition the browser
+   * runs by itself: it moves while the world's build and the shaders hold the page's frames (firstmin-1).
+   */
+  function lineTo(p) {
+    const to = loadingGoal(p);
+    if (to <= goal) return;
+    goal = to;
+    const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    fill.style.transition = reduced ? 'none' : `transform ${to >= 1 ? 300 : CREEP_MS}ms ${EASE}`;
+    fill.style.transform = `scaleX(${to.toFixed(4)})`;
   }
 
   function describe() {
@@ -78,16 +113,15 @@ export function createLoadingScreen(ctx) {
   }
 
   /**
-   * The tip line. A Rise match in a player's first RISE_TIP_MATCHES says Rise's rule (the mode a new
-   * player is put in, and the one a first down would otherwise leave unexplained); else the next
-   * rotating tip, only in the first TIP_MATCHES. `next` = a new load (rotate), not a re-describe.
+   * The tip line: the next rotating tip, only in the first TIP_MATCHES. A Rise match in a player's first
+   * RISE_TIP_MATCHES shows none: its rule is the HUD's start card (firstmin-1: here it stood about a second,
+   * too short to read). `next` = a new load (rotate), not a re-describe.
    * @param {boolean} next
    */
   function paintTip(next) {
-    const teach = loadN <= TIP_MATCHES;
-    const rise = teach && loadN <= RISE_TIP_MATCHES && ctx.game?.getMatch?.()?.mode === 'rise';
-    if (rise) setText(tip, RISE_TIP);
-    else if (teach && (next || tipAt < 0 || tip.textContent === RISE_TIP)) {
+    const rise = loadN <= RISE_TIP_MATCHES && ctx.game?.getMatch?.()?.mode === 'rise';
+    const teach = loadN <= TIP_MATCHES && !rise;
+    if (teach && (next || tipAt < 0 || !tip.textContent)) {
       tipAt = nextTipIndex(TIPS.length, tipAt);
       setText(tip, TIPS[tipAt]);
     }
@@ -96,22 +130,24 @@ export function createLoadingScreen(ctx) {
 
   const el = h('div.sh-screen.sh-loading.sh-v3', null, [
     h('div.sh-loading__bg', null, [art.el, h('div.sh-loading__veil')]),
+    logo('sh-loading__logo'),
     h('section.sh-loading__brief-block.sh-block', { style: '--sh-i: 1' }, [mapName, rules, team, live]),
     tip,
     h('div.sh-loading__build.sh-block', { style: '--sh-i: 2', role: 'progressbar', 'aria-label': 'Deploying', 'aria-valuemin': 0, 'aria-valuemax': 100 }, [
       h('span.sh-loading__label', { text: 'Deploying' }),
-      h('div.sh-loading__bar', null, [fill]),
+      h('div.sh-loading__bar', null, [fill, h('i.sh-loading__glint', { 'aria-hidden': 'true' })]),
     ]),
   ]);
 
   const offs = [
     ctx.events.on(EV.LOAD_PROGRESS, (p) => {
       target = Math.max(target, Math.min(1, Math.max(0, Number(p.progress) || 0)));
+      if (shown) lineTo(target);
     }),
     ctx.events.on(EV.MATCH_INCOMING, () => {
       if (!shown) return;
-      target = 0;
-      paintProgress(0);
+      resetLine();
+      lineTo(0);
       describe();
       paintTip(false);
     }),
@@ -123,8 +159,9 @@ export function createLoadingScreen(ctx) {
     ground: el,
     show() {
       shown = true;
-      target = 0;
-      paintProgress(0);
+      resetLine();
+      // It creeps from the first frame, toward the world being built (the first report can take a moment).
+      lineTo(0);
       describe();
       // A new match: one more on this browser's count; the first ones get one short tip.
       loadN = ctx.session?.offline ? Infinity : countMatch();
@@ -134,12 +171,7 @@ export function createLoadingScreen(ctx) {
       shown = false;
     },
     update(dt) {
-      // Ease toward the reported progress so the line never jumps and never runs backwards.
-      if (drawn < target) {
-        const next = drawn + (target - drawn) * Math.min(1, dt * 9);
-        paintProgress(Math.abs(target - next) < 0.002 ? target : next);
-      }
-      // The clock of a match in progress moves; once a second is plenty.
+      // The line is the browser's (lineTo); the clock of a match in progress moves, once a second is plenty.
       if (shown) describeClock(dt);
     },
     dispose() {

@@ -110,40 +110,59 @@ test('loading v4: the map big, one rules line, "YOU ARE CROWN" in its colour, a 
     assert.doesNotMatch(textOf(screen.el), /Deathmatch|kills|in progress|You are/);
     screen.hide();
     phase = PHASE.LOADING;
-    // Rise (PLAY's mode): its first RISE_TIP_MATCHES loads say Rise's rule; later loads rotate the tips.
+    // Rise (PLAY's mode), firstmin-1: its rule was a grey line here for about a second; it moved to the HUD's
+    // start card (rise.js), which stays up to be read. A Rise match's first RISE_TIP_MATCHES loads show no tip
+    // line; later loads rotate the tips.
     const { RISE_TIP, TIPS } = await import('../client/src/ui/shell/copy.js');
     const { RISE_TIP_MATCHES } = await import('../client/src/ui/matchCount.js');
     ctx.session.end();
     mode = 'rise';
     phase = PHASE.LOADING;
-    assert.ok(RISE_TIP.length <= 80 && /knees/.test(RISE_TIP) && /rise/.test(RISE_TIP));
     for (let i = 0; i < RISE_TIP_MATCHES; i++) {
       screen.show();
-      assert.equal(textOf(q('.sh-loading__tip')), RISE_TIP, `Rise load ${i + 1}: the rule`);
-      assert.equal(on('.sh-loading__tip'), true);
+      assert.equal(on('.sh-loading__tip'), false, `Rise load ${i + 1}: no tip line (the start card says the rule)`);
+      assert.doesNotMatch(textOf(screen.el), new RegExp(RISE_TIP.slice(0, 20)));
       screen.hide();
     }
     screen.show();
     assert.ok(TIPS.includes(textOf(q('.sh-loading__tip'))), 'after the first Rise loads: the rotating tips again');
+    assert.equal(on('.sh-loading__tip'), true);
     screen.hide();
-    // A load whose match is only known later (MATCH_INCOMING) still gets the rule.
+    // A load whose match is only known later (MATCH_INCOMING) drops the line once it turns out to be Rise.
     store['unkneel.matchesLoaded'] = '0';
     mode = 'tdm';
     screen.show();
-    assert.notEqual(textOf(q('.sh-loading__tip')), RISE_TIP);
+    assert.equal(on('.sh-loading__tip'), true);
     mode = 'rise';
     ctx.events.emit('match:incoming', {});
-    assert.equal(textOf(q('.sh-loading__tip')), RISE_TIP, 'the rule once the match turns out to be Rise');
+    assert.equal(on('.sh-loading__tip'), false, 'none once the match turns out to be Rise');
     mode = 'tdm';
     ctx.events.emit('match:incoming', {});
     assert.ok(TIPS.includes(textOf(q('.sh-loading__tip'))), 'and a rotating tip again if it is not');
-    // The line: eased, never backwards within a load.
+    assert.equal(on('.sh-loading__tip'), true);
+    // firstmin-1: the line is the browser's to animate (a transform transition, off the main thread: it moves
+    // while the world's build and the shaders hold the frames): to the share done and creeping on toward the
+    // next milestone (the world built, WORLD_LOAD_SHARE; then the end), never to it, never backwards.
+    const fill = q('.sh-loading__fill');
+    assert.match(fill.style.transition, /^transform \d{4,}ms /, `a creep from the start (${fill.style.transition})`);
+    const at = () => Number(/scaleX\(([\d.]+)\)/.exec(fill.style.transform)[1]);
+    assert.ok(at() > 0 && at() < 0.85, 'it moves before the first report, toward the world being built');
     ctx.events.emit('load:progress', { progress: 0.5 });
+    const a = at();
+    assert.ok(a > 0.5 && a < 0.85, `past the share done, short of the world built (${a})`);
     screen.update(0.5);
-    const a = q('.sh-loading__fill').style.transform;
+    assert.equal(at(), a, 'no script writes it per frame');
     ctx.events.emit('load:progress', { progress: 0.2 });
-    screen.update(0.5);
-    assert.equal(q('.sh-loading__fill').style.transform, a, 'a lower report never moves it back');
+    assert.equal(at(), a, 'a lower report never moves it back');
+    ctx.events.emit('load:progress', { progress: 0.9 });
+    assert.ok(at() > 0.9 && at() < 1, 'the warm-up: on toward the end, never to it');
+    ctx.events.emit('load:progress', { progress: 1 });
+    assert.equal(at(), 1);
+    // The brand on the loading screen too (the wordmark, firstmin-1): the identity slots, small, top left.
+    const brand = q('.sh-loading__logo');
+    assert.ok(brand, 'the logo');
+    assert.deepEqual(brand.querySelectorAll('img').map((i) => i.getAttribute('src')), ['./brand/logo-mark.svg', './brand/wordmark.svg']);
+    assert.ok(q('.sh-loading__glint'), 'a glint runs along the line');
     screen.dispose();
   } finally {
     delete globalThis.localStorage;
@@ -152,6 +171,8 @@ test('loading v4: the map big, one rules line, "YOU ARE CROWN" in its colour, a 
   const sheet = css('client/src/ui/shell/loading.css');
   assert.doesNotMatch(sheet, /backdrop-filter|--bl-color-(accent|tile|cta)\b/);
   assert.match(rule(sheet, '.sh-loading__fill'), /transform:\s*scaleX\(0\)/, 'the line fills by transform');
+  assert.match(rule(sheet, '.sh-loading__glint'), /animation:[^;]*infinite/, 'the glint never stops (a CSS animation: the browser runs it)');
+  assert.match(sheet, /@keyframes sh-loading-glint\s*\{[^}]*transform:\s*translateX/);
 });
 
 test('scoreboard v3: one even scrim over the match, the rest of the HUD steps back, your row has the one brass tick', () => {

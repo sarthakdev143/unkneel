@@ -14,12 +14,14 @@ const style = /<style>([\s\S]*?)<\/style>/.exec(html)?.[1] || '';
 const splash = /<div id="boot-splash"[\s\S]*?<\/script>/.exec(html)?.[0] || '';
 const controller = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).find((s) => s.includes('__bootLand')) || '';
 
-test('frame 0: the menu\'s picture, the logo mark inlined from its slot, one line; no words, no percentage', () => {
-  for (const id of ['boot-splash', 'boot-bg', 'boot-plate', 'boot-mark', 'boot-fill', 'boot-note', 'boot-fail', 'boot-retry']) {
+test('frame 0: the menu\'s picture, the logo mark and the wordmark inlined from their slots, one line; no words, no percentage', () => {
+  for (const id of ['boot-splash', 'boot-bg', 'boot-plate', 'boot-mark', 'boot-word', 'boot-fill', 'boot-note', 'boot-fail', 'boot-retry']) {
     assert.ok(html.includes(`id="${id}"`), `index.html declares #${id}`);
   }
   for (const gone of ['boot-stage', 'boot-pct']) assert.ok(!html.includes(gone), `no ${gone}: no stage words, no percentage`);
   assert.match(splash, /<div class="boot-mark" id="boot-mark" aria-hidden="true"><!--brand:logo-mark--><\/div>/, 'the mark comes from the logo-mark slot (tools/brandSlots.mjs inlines it)');
+  // firstmin-1: the loading screen had no game name. The wordmark under the mark, from its slot: no request, no font.
+  assert.match(splash, /<div class="boot-word" id="boot-word" aria-hidden="true"><!--brand:wordmark--><\/div>/, 'the name, from the wordmark slot');
   assert.doesNotMatch(splash, /__GAME_NAME_HEAD__/, 'the name is never typed in the UI font');
   // The placeholder: a small JPEG inline in the style, so frame 0 is the picture with no request.
   const ph = /url\("(data:image\/jpeg;base64,[^"]+)"\)/.exec(style)?.[1] || '';
@@ -104,22 +106,38 @@ function runController({ reduced = false } = {}) {
   return { window, els, tick, drawn, removed: () => removed, listeners };
 }
 
-test('the line: eased toward the share done, creeping toward the next step while one runs; it never goes back', () => {
+// firstmin-1: the line stood still for ~9 s (from ~4 s to ~13.5 s, a 3.2 s main-thread stall among them): it was
+// drawn by a script each frame, and the boot's long tasks held the frames. Now the browser animates it (a CSS
+// transition of transform, which runs off the main thread): to the share done and on toward where the next
+// step ends, never to it; and a glint runs along it all the while (a CSS animation from the first frame).
+test('the line: eased to the share done and creeping on toward the next step by a transform transition (it moves while the main thread is busy); never back', () => {
   const s = runController();
+  const fill = s.els['boot-fill'];
   s.window.__bootProgress(0.2, 0.4);
-  const seen = [];
-  for (let i = 0; i < 400; i++) {
-    s.tick(16);
-    seen.push(s.drawn());
-  }
-  for (let i = 1; i < seen.length; i++) assert.ok(seen[i] >= seen[i - 1], 'monotonic');
-  assert.ok(seen[2] < 0.2, 'eased, never a jump');
-  assert.ok(seen.at(-1) > 0.2 && seen.at(-1) < 0.4, `creeps past the step toward the next one, never to it (${seen.at(-1)})`);
-  // A smaller share (a late report) never moves it back.
-  const before = s.drawn();
+  const ms = () => Number(/^transform (\d+)ms /.exec(fill.style.transition || '')?.[1] || 0);
+  assert.ok(ms() >= 3000, `a long, eased creep the browser runs by itself (${fill.style.transition})`);
+  const v = s.drawn();
+  assert.ok(v > 0.2 && v < 0.4, `past the share done, toward the next step, never to it (${v})`);
+  for (let i = 0; i < 400; i++) s.tick(16);
+  assert.equal(s.drawn(), v, 'no script writes it per frame');
+  // A late, smaller report never moves it back; a larger one goes on from where it is.
   s.window.__bootProgress(0.1, 0.2);
-  for (let i = 0; i < 60; i++) s.tick(16);
-  assert.ok(s.drawn() >= before);
+  assert.equal(s.drawn(), v);
+  s.window.__bootProgress(0.4, 0.6);
+  assert.ok(s.drawn() > v && s.drawn() < 0.6);
+  // CrazyGames' launch hold (app.js): its own, longer creep; never full before the game is up.
+  s.window.__bootProgress(0.8, 1, 15000);
+  assert.equal(ms(), 15000);
+  assert.ok(s.drawn() < 1);
+  // The glint: a CSS animation of transform, infinite, from the first frame; none for reduced motion.
+  assert.match(splash, /<i class="boot-glint"><\/i>/);
+  assert.match(style, /#boot-splash \.boot-glint\s*\{[^}]*animation:[^;]*infinite/);
+  assert.match(style, /@keyframes boot-glint\s*\{[^}]*transform:\s*translateX/);
+  assert.match(style, /prefers-reduced-motion[\s\S]*\.boot-glint[^}]*animation:\s*none/);
+  // Reduced motion: the line steps, no transition.
+  const r = runController({ reduced: true });
+  r.window.__bootProgress(0.2, 0.4);
+  assert.equal(r.els['boot-fill'].style.transition, 'none');
 });
 
 test('slow, failed, ready: one honest line after 8 s; Couldn\'t load and RETRY; the mark glides onto Home\'s', () => {
@@ -146,9 +164,19 @@ test('slow, failed, ready: one honest line after 8 s; Couldn\'t load and RETRY; 
   assert.ok(r.els['boot-splash'].classList.contains('is-landing'));
   assert.equal(r.els['boot-mark'].style.transform, 'translate(-575px,-288px) scale(0.5)');
   assert.equal(home.style.visibility, 'hidden', 'Home\'s own mark waits under the glide');
+  assert.equal(r.els['boot-fill'].style.transform, 'scaleX(1)', 'the line fills');
   r.tick(450);
   assert.equal(home.style.visibility, '', 'and shows when it lands');
   assert.equal(r.removed(), true);
+  // The wordmark glides onto Home's too, beside the mark (or fades with the picture where Home shows none).
+  const w = runController();
+  const word = { offsetLeft: 48, offsetTop: 6, offsetWidth: 144, offsetHeight: 32, offsetParent: logo, style: {} };
+  const home2 = { ...home, style: {}, parentNode: { querySelector: (sel) => (sel === '.sh-logo__word' ? word : null) } };
+  w.window.__bootLand(home2);
+  assert.equal(w.els['boot-word'].style.transform, 'translate(-527px,-282px) scale(2)', 'onto Home\'s wordmark (its layout position)');
+  assert.equal(word.style.visibility, 'hidden');
+  w.tick(450);
+  assert.equal(word.style.visibility, '');
   // Reduced motion: a fade, no glide.
   const q = runController({ reduced: true });
   q.window.__bootLand(home);

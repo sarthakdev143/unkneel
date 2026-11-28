@@ -74,19 +74,20 @@
     <style>
       /* Only the boot splash (and the no-JavaScript notice) is styled here (literal token values):
          it must look right before any style sheet or script has loaded (CONTRACT 7.1). Frame 0 is the
-         menu's own picture (a 2 KB placeholder of art/menu.webp, sharpened by the still once it has
-         loaded) with the logo mark centred, drawn inline from the logo-mark slot (no request, no
-         font), and one thin line under it: monotonic, eased, no percentage and no words. When the
-         game is ready the mark glides to its place on Home (transform only, 420 ms) while the
-         picture hands over to Home's. After 8 s one honest line; on a failure, Couldn't load and
-         RETRY. Inline CSS only. */
+         menu's own picture (a 2 KB placeholder of art/menu.webp, an engine still of Drydock, sharpened by
+         the still once it has loaded) with the logo mark and the wordmark centred, drawn inline from their
+         slots (no request, no font), and one thin line under them: monotonic, eased by the browser (a
+         transform transition, so it moves while the boot's long tasks hold the page's frames), a glint
+         running along it, no percentage and no words. When the game is ready the mark and the wordmark
+         glide to their places on Home (transform only, 420 ms) while the picture hands over to Home's.
+         After 8 s one honest line; on a failure, Couldn't load and RETRY. Inline CSS only. */
       html, body { margin: 0; height: 100%; background: #07080a; }
       #boot-splash {
         position: fixed; inset: 0; z-index: 50; overflow: hidden; color: #eceae6;
         font-family: 'Archivo', 'Arial Narrow', sans-serif;
       }
       #boot-splash .boot-bg {
-        position: absolute; inset: 0; background: #07080a url("data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/4gHYSUNDX1BST0ZJTEUAAQEAAAHIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEAAAAAAABhY3NwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAA9tYAAQAAAADTLQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlkZXNjAAAA8AAAACRyWFlaAAABFAAAABRnWFlaAAABKAAAABRiWFlaAAABPAAAABR3dHB0AAABUAAAABRyVFJDAAABZAAAAChnVFJDAAABZAAAAChiVFJDAAABZAAAAChjcHJ0AAABjAAAADxtbHVjAAAAAAAAAAEAAAAMZW5VUwAAAAgAAAAcAHMAUgBHAEJYWVogAAAAAAAAb6IAADj1AAADkFhZWiAAAAAAAABimQAAt4UAABjaWFlaIAAAAAAAACSgAAAPhAAAts9YWVogAAAAAAAA9tYAAQAAAADTLXBhcmEAAAAAAAQAAAACZmYAAPKnAAANWQAAE9AAAApbAAAAAAAAAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAACAAAAAcAEcAbwBvAGcAbABlACAASQBuAGMALgAgADIAMAAxADb/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCAAbADADASIAAhEBAxEB/8QAGQABAQEBAQEAAAAAAAAAAAAABAUGAgMH/8QAKBAAAQMDAwMDBQAAAAAAAAAAAQIDEQAEIQUSQRMxURUigWFxkaHB/8QAFgEBAQEAAAAAAAAAAAAAAAAAAQIA/8QAFhEBAQEAAAAAAAAAAAAAAAAAAAER/9oADAMBAAIRAxEAPwD5qgDOc0hmNwoowKSypsZUSTxVRNLbYSpYUkKknIA7VrdCsbNQQq8ebZb3RKlATWfsnGiUhQlRxjzTdRtro6WVsrhAytJV3AzMfFOpxr7jQbVN3vt4UkYyKjXumtKU4hCBKTUX1bVHdKavOsVN2zohZMqBIAg+RVLR9XdVfbXhIcV3PE/ejbIZJrBCu21bTkV5iu+KFEpc4jHB8VSbceuLNy3E7SBzEgZ/lSmhDpHFULTCCYE7wJjisDrVxteis27shtL/ALgfxP7B+KRb3VratlTigSAk+3uSDmorlw8GAjqHaSTH1mgySlc+azP/2Q==") 70% 35% / cover no-repeat;
+        position: absolute; inset: 0; background: #07080a url("data:image/jpeg;base64,/9j//gAPTGF2YzYzLjEuMTAxAP/bAEMACAwMDgwOEBAQEBAQExITFBQUExMTExQUFBUVFRkZGRUVFRQUFRUYGBkZGxwbGhoZGhwcHh4eJCQiIioqKzMzPv/EAIYAAAMAAwEAAAAAAAAAAAAAAAQGBQIAAwcBAAMBAQEAAAAAAAAAAAAAAAQDAgEFABAAAQMCAwYFBAMBAAAAAAAAAQIDEQAhBDESUUEigWFx8JEUBUKx4VLRMsGhYhEAAQMCBQQBBQEBAAAAAAAAAQARAnEhMUFREgMioYFhE0Lw0eHBcrH/wAARCAAbADADARIAAhIAAxIA/9oADAMBAAIRAxEAPwA5OGlJ7H6UMn3ApGQpJ5HiaJPw+yqEC4qnfJ6Xn7STrcg2RiReNylgV0CodxcAklxJgDYqZ/yo3dQOoUH6KK26SFQbqqvR4YBgkT1H2pa9W6AlQc0JPSYk/wB9KLlzAkB6obayFhxEAlr5Ip3ZXnMEh1PClBChkbA7Dw3qf6p4I0pdASkWCUyTfKc+dFmYkzFqIQQ1QcYyi7h0Y97f8WOJwjDaVcLcpRla5A891T8TjGlAIKUKeKSNYzyzVN+4Ii9PMhtOD6oSXEwMv6fyh2k4uQNHRY5HtnT9LBPt+tCCLFbYcVG7V/FPjcKyDpDcKbfWRYqRdAgRbQpQMCmBjqT7w7JMTEYSAfI490nqFO6IILYYfeSVDjeo8cqXJJCu1dllJyquQrjnRM2oqU+R8y0LZycq44W7wnY0edc9rxH+kzPzJGvYmiWMPATq2nWhPAgAflnbZQ6FGAJt9qw4rUwLwUbEIcadJQdKr3GzPx5Vrq1F9Mn8hyitB1WkARQMwYS7pnJfwtexD4RklwqTxSIUOw38vKh8RnV7YyGi2OATBKQvjZTl4UxzHOEykJbP/Ep+hofFAaUL+RmTtjb+63ZFmIet1a3caUUr/9k=") 70% 35% / cover no-repeat;
         transition: opacity 400ms cubic-bezier(0.2, 0.7, 0.2, 1);
       }
       #boot-splash .boot-plate {
@@ -101,21 +102,32 @@
           radial-gradient(120% 90% at 50% 45%, rgba(4, 6, 9, 0.2) 40%, rgba(4, 6, 9, 0.66) 100%);
       }
       #boot-splash .boot-mark {
-        position: absolute; left: 50%; top: 50%; width: 72px; height: 72px; margin: -52px 0 0 -36px;
+        position: absolute; left: 50%; top: 50%; width: 72px; height: 72px; margin: -100px 0 0 -36px;
         transform-origin: 0 0; will-change: transform;
       }
-      #boot-splash .boot-mark svg { display: block; width: 100%; height: 100%; }
+      #boot-splash .boot-mark svg, #boot-splash .boot-word svg { display: block; width: 100%; height: 100%; }
+      #boot-splash .boot-word {
+        position: absolute; left: 50%; top: 50%; width: 216px; height: 48px; margin: -6px 0 0 -108px;
+        transform-origin: 0 0; will-change: transform; transition: opacity 400ms cubic-bezier(0.2, 0.7, 0.2, 1);
+      }
       #boot-splash .boot-rule {
-        position: absolute; left: 50%; top: 50%; width: 160px; height: 2px; margin: 44px 0 0 -80px;
+        position: absolute; left: 50%; top: 50%; width: 200px; height: 2px; margin: 70px 0 0 -100px;
         background: rgba(236, 234, 230, 0.12); overflow: hidden;
         transition: opacity 240ms cubic-bezier(0.2, 0.7, 0.2, 1);
       }
       #boot-splash .boot-fill {
         position: absolute; inset: 0; background: #c9a66b;
-        transform: scaleX(0); transform-origin: left center;
+        transform: scaleX(0); transform-origin: left center; will-change: transform;
       }
+      #boot-splash .boot-glint {
+        position: absolute; top: 0; bottom: 0; left: 0; width: 56px;
+        background: linear-gradient(90deg, rgba(255, 238, 206, 0), rgba(255, 238, 206, 0.7), rgba(255, 238, 206, 0));
+        transform: translateX(-56px); will-change: transform;
+        animation: boot-glint 1.8s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+      }
+      @keyframes boot-glint { to { transform: translateX(256px); } }
       #boot-splash .boot-note, #boot-splash .boot-fail {
-        position: absolute; left: 16px; right: 16px; top: 50%; margin: 76px 0 0; text-align: center;
+        position: absolute; left: 16px; right: 16px; top: 50%; margin: 96px 0 0; text-align: center;
       }
       #boot-splash .boot-note {
         font-size: 14px; font-weight: 400; line-height: 1.45; color: rgba(236, 234, 230, 0.72);
@@ -134,10 +146,13 @@
       #boot-splash.is-failed .boot-rule { opacity: 0; }
       #boot-splash.is-landing .boot-bg, #boot-splash.is-landing .boot-rule, #boot-splash.is-landing .boot-note { opacity: 0; }
       #boot-splash.is-landing .boot-mark { transition: transform 420ms cubic-bezier(0.2, 0.7, 0.2, 1); }
+      #boot-splash.is-landing .boot-word { transition: transform 420ms cubic-bezier(0.2, 0.7, 0.2, 1), opacity 400ms cubic-bezier(0.2, 0.7, 0.2, 1); }
+      #boot-splash.is-landing .boot-word.is-fading { opacity: 0; }
       #boot-splash.is-leaving { opacity: 0; pointer-events: none; transition: opacity 220ms cubic-bezier(0.2, 0.7, 0.2, 1); }
       #boot-splash.is-landing { pointer-events: none; }
       @media (prefers-reduced-motion: reduce) {
         #boot-splash .boot-plate, #boot-splash .boot-bg, #boot-splash .boot-rule { transition: none; }
+        #boot-splash .boot-glint { animation: none; display: none; }
       }
       /* Without JavaScript the splash would wait forever: the notice covers it. */
       .noscript {
@@ -162,7 +177,8 @@
           <div class="boot-veil"></div>
         </div>
         <div class="boot-mark" id="boot-mark" aria-hidden="true"><!--brand:logo-mark--></div>
-        <div class="boot-rule" aria-hidden="true"><i class="boot-fill" id="boot-fill"></i></div>
+        <div class="boot-word" id="boot-word" aria-hidden="true"><!--brand:wordmark--></div>
+        <div class="boot-rule" aria-hidden="true"><i class="boot-fill" id="boot-fill"></i><i class="boot-glint"></i></div>
         <p class="boot-note" id="boot-note" hidden>First visit downloads the game. After this it starts from the cache.</p>
         <div class="boot-fail" id="boot-fail" hidden>
           <p>Couldn't load __GAME_NAME__</p>
@@ -173,18 +189,24 @@
         /* The splash's controller (CONTRACT 7.1). Its one request is the menu still, page-relative (a
            leading slash would miss when the build is served from a subfolder), low priority, faded in
            over the inline placeholder once loaded; the two brand files Home shows are warmed the same
-           way. The line: window.__bootProgress(done, next) from app.js raises a target that never goes
-           down; each frame the line eases toward it, and while a step runs it creeps a little toward
-           the next one, so it never stalls and never runs backwards. window.__bootLand(mark) glides the
-           mark onto Home's (transform only) and hands the picture over; window.__bootFail() (main.js,
-           a script that cannot load, a stalled boot) shows Couldn't load and RETRY. */
+           way. The line: window.__bootProgress(done, next, ms) from app.js raises a target that never
+           goes down, and the line goes to it and creeps on toward where the next step ends (85 % of the
+           way, never to it) by one eased CSS transition of transform over `ms` (CREEP_MS): the browser
+           runs it off the main thread, so it moves while the boot's long tasks hold the frames
+           (firstmin-1: a line drawn per frame stood still for ~9 s), and never runs backwards; a glint
+           runs along the line all the while (CSS). window.__bootLand(mark) fills the line, glides the
+           mark and the wordmark onto Home's (transform only) and hands the picture over;
+           window.__bootFail() (main.js, a script that cannot load, a stalled boot) shows Couldn't load
+           and RETRY. */
         (function () {
           var splash = document.getElementById('boot-splash');
           var fill = document.getElementById('boot-fill');
           var mark = document.getElementById('boot-mark');
+          var word = document.getElementById('boot-word');
           var note = document.getElementById('boot-note');
           var plate = document.getElementById('boot-plate');
-          var target = 0, next = 0, stepAt = 0, drawn = 0, ended = false, landed = false;
+          var CREEP_MS = 6000, EASE = ' cubic-bezier(0.15, 0.6, 0.3, 1)';
+          var target = 0, next = 0, goal = 0, ended = false, landed = false;
           var now = function () { return window.performance ? performance.now() : Date.now(); };
           var reduced = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
           var still = new Image();
@@ -195,19 +217,18 @@
           };
           still.src = 'art/menu.webp';
           ['brand/logo-mark.svg', 'brand/wordmark.svg'].forEach(function (src) { var i = new Image(); i.fetchPriority = 'low'; i.src = src; });
-          function paint() {
-            if (ended) return;
-            var t = now();
-            var creep = next > target ? (next - target) * 0.85 * (1 - Math.exp(-(t - stepAt) / 2500)) : 0;
-            var goal = Math.min(1, target + creep);
-            drawn = reduced ? goal : Math.max(drawn, drawn + (goal - drawn) * 0.12);
-            fill.style.transform = 'scaleX(' + drawn.toFixed(4) + ')';
-            requestAnimationFrame(paint);
+          function ease(to, ms) {
+            to = Math.min(1, to);
+            if (to <= goal) return;
+            goal = to;
+            fill.style.transition = reduced ? 'none' : 'transform ' + Math.round(ms) + 'ms' + EASE;
+            fill.style.transform = 'scaleX(' + to.toFixed(4) + ')';
           }
-          requestAnimationFrame(paint);
-          window.__bootProgress = function (done, after) {
-            if (done > target) { target = Math.min(1, done); stepAt = now(); }
+          window.__bootProgress = function (done, after, ms) {
+            if (ended) return;
+            if (done > target) target = Math.min(1, done);
             next = Math.max(next, Math.min(1, after == null ? target : after));
+            ease(target + (next - target) * 0.85, ms > 0 ? ms : CREEP_MS);
           };
           var slow = setTimeout(function () { if (!ended) note.hidden = false; }, 8000);
           var lastTarget = -1, lastMove = now(), lastLoaded = -1;
@@ -239,6 +260,7 @@
             if (landed) return;
             landed = true;
             finish();
+            fill.style.transition = reduced ? 'none' : 'transform 300ms' + EASE;
             fill.style.transform = 'scaleX(1)';
             var remove = function () { if (splash.parentNode) splash.parentNode.removeChild(splash); };
             var box = home && home.offsetParent ? home : null;
@@ -247,16 +269,23 @@
               setTimeout(remove, 260);
               return;
             }
-            // Home's mark, where its layout puts it (its own entrance transform aside).
-            var x = 0, y = 0;
-            for (var n = box; n; n = n.offsetParent) { x += n.offsetLeft; y += n.offsetTop; }
-            var from = mark.getBoundingClientRect();
-            var s = box.offsetWidth / from.width;
-            box.style.visibility = 'hidden';
+            // Home's mark and wordmark, where its layout puts them (its own entrance transform aside).
+            var glide = function (el, to) {
+              var x = 0, y = 0;
+              for (var n = to; n; n = n.offsetParent) { x += n.offsetLeft; y += n.offsetTop; }
+              var from = el.getBoundingClientRect();
+              to.style.visibility = 'hidden';
+              el.style.transform = 'translate(' + (x - from.left) + 'px,' + (y - from.top) + 'px) scale(' + to.offsetWidth / from.width + ')';
+            };
+            var homeWord = box.parentNode && box.parentNode.querySelector ? box.parentNode.querySelector('.sh-logo__word') : null;
+            if (!homeWord || !homeWord.offsetParent) homeWord = null;
             splash.classList.add('is-landing');
-            mark.style.transform = 'translate(' + (x - from.left) + 'px,' + (y - from.top) + 'px) scale(' + s + ')';
+            glide(mark, box);
+            if (homeWord) glide(word, homeWord);
+            else word.classList.add('is-fading');
             setTimeout(function () {
               box.style.visibility = '';
+              if (homeWord) homeWord.style.visibility = '';
               remove();
             }, 440);
           };

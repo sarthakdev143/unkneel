@@ -2,7 +2,7 @@
 // error isolation (CONTRACT 7.1, 7.3, 7.5) against fake subsystems, under Node.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createApp, SUBSYSTEMS, KNIFE_WAIT_MAX_MS, MATCH_WARM_MAX_MS } from '../client/src/app.js';
+import { createApp, SUBSYSTEMS, KNIFE_WAIT_MAX_MS, MATCH_WARM_MAX_MS, BOOT_LAUNCH_SHARE, LAUNCH_HOLD_MS, LAUNCH_FADE_MS } from '../client/src/app.js';
 import { EV } from '../shared/events.js';
 import { PHASE } from '../shared/constants.js';
 
@@ -666,8 +666,13 @@ test('a match load waits for the knife\'s choreography too (the viewmodel\'s whe
  * none loads: a plain launch with no username). `mapGate[id]`: that map's module waits for the promise.
  * `guest`: the guest token the browser keeps (a returning browser by default; null: a first visit).
  */
-async function launchHarness(search = '?portal=crazygames', { hold = [], sdk = null, mapGate = null, saved = null, guest = 'g.tok' } = {}) {
+async function launchHarness(search = '?portal=crazygames', { hold = [], sdk = null, mapGate = null, saved = null, guest = 'g.tok', launchHoldMs } = {}) {
   const env = fakeEnv(search);
+  // index.html's splash controller, as the app sees it: what it is told.
+  const landed = [];
+  const progress = [];
+  env.window.__bootLand = (mark) => landed.push(mark ?? null);
+  env.window.__bootProgress = (done, next, ms) => progress.push([done, next, ms]);
   if (sdk) {
     env.window.CrazyGames = { SDK: sdk };
     env.document.head.appendChild = (script) => {
@@ -747,6 +752,7 @@ async function launchHarness(search = '?portal=crazygames', { hold = [], sdk = n
     subsystems,
     createWorld: (mapDef) => ({ of: mapDef.id }),
     maps: { initMaps: async () => [], loadMap: async (id) => (mapGate?.[id] && (await mapGate[id]), { ...MAP, id }), isMapAvailable: () => true, selectableMaps: () => [{ id: 'drydock' }, { id: 'sandhaven' }] },
+    ...(launchHoldMs ? { launchHoldMs } : {}),
   });
   app.ctx.events.on(EV.APP_STATE, (p) => calls.push(`state:${p.state}`));
   app.ctx.events.on(EV.WORLD_LOADED, (p) => calls.push(`loaded:${p.mapDef.id}`));
@@ -754,8 +760,11 @@ async function launchHarness(search = '?portal=crazygames', { hold = [], sdk = n
   const status = (s) => app.ctx.events.emit(EV.NET_STATUS, { status: s, attempt: 0, intentional: false });
   const h = {
     app,
+    env,
     calls,
     net,
+    landed,
+    progress,
     at: (name) => calls.indexOf(name),
     builds: () => calls.filter((c) => c.startsWith('build:')),
     quickPlays: () => net.sent.filter((m) => m.t === 'quickPlay'),
@@ -1000,6 +1009,57 @@ test('CrazyGames, a first visit (no guest token: a new guest, whose Quick Play i
   assert.equal(other.at('loaded:drydock'), -1, other.calls.join(' '));
   assert.ok(other.at('build:sandhaven') > 0 && other.at('loaded:sandhaven') > other.at('build:sandhaven') && other.at('ready') > other.at('loaded:sandhaven'), other.calls.join(' '));
   other.app.dispose();
+});
+
+// firstmin-1: on CrazyGames Home showed for ~2.7 s with live buttons, "Connecting to the server…", then jumped
+// into a match by itself, under the reviewer's click. The splash now holds over Home through the launch.
+test('CrazyGames (firstmin-1): the boot splash holds over Home until the launch\'s match loads, its line still creeping; Home takes no press meanwhile; then it fades over the loading screen', async () => {
+  assert.ok(BOOT_LAUNCH_SHARE > 0.5 && BOOT_LAUNCH_SHARE < 1, 'the boot leaves the line room for the launch');
+  assert.ok(LAUNCH_HOLD_MS >= 10000 && LAUNCH_HOLD_MS <= 20000);
+  const h = await launchHarness('?portal=crazygames', { guest: null });
+  await h.app.boot();
+  await h.until('state:menu');
+  assert.equal(h.app.getState(), 'menu', 'the state machine is on Home, as before');
+  assert.deepEqual(h.landed, [], 'but the splash stays up over it');
+  assert.equal(h.app.ctx.dom.shell.inert, true, 'and Home takes no press (nor a key) under it');
+  const last = h.progress.at(-1);
+  assert.ok(last[0] <= BOOT_LAUNCH_SHARE + 1e-9 && last[1] === 1, `the boot filled its share and the line creeps on toward the match (${last})`);
+  assert.ok(last[2] >= 10000, 'slowly: it never sits still nor runs out before the match comes');
+  assert.ok(h.progress.every(([done]) => done <= BOOT_LAUNCH_SHARE + 1e-9), 'no boot step fills the line');
+  await h.welcome();
+  await h.incoming(1, 'drydock');
+  assert.equal(h.app.getState(), 'loading');
+  assert.equal(h.app.ctx.dom.shell.inert, false);
+  assert.deepEqual(h.landed, [], 'not at once: the loading screen fades in first');
+  await new Promise((r) => setTimeout(r, LAUNCH_FADE_MS + 60));
+  assert.deepEqual(h.landed, [null], 'then the splash fades over it (no glide: Home is not shown)');
+  h.app.dispose();
+});
+
+test('CrazyGames (firstmin-1): a launch that cannot go (a refusal, a lost socket, no match within LAUNCH_HOLD_MS) lands the splash on Home, which takes presses again; elsewhere Home comes at once', async () => {
+  for (const end of ['refused', 'lost', 'slow']) {
+    const h = await launchHarness('?portal=crazygames', { guest: null, launchHoldMs: 120 });
+    await h.app.boot();
+    await h.until('state:menu');
+    assert.deepEqual(h.landed, [], end);
+    if (end === 'refused') h.app.ctx.events.emit(EV.NET_ERROR, { code: 'ROOM_FULL', message: 'No room' });
+    if (end === 'lost') await h.lose();
+    if (end === 'slow') await new Promise((r) => setTimeout(r, 200));
+    await settle();
+    assert.equal(h.landed.length, 1, `${end}: the splash lands on Home`);
+    assert.equal(h.app.ctx.dom.shell.inert, false, `${end}: Home takes presses`);
+    assert.equal(h.app.getState(), 'menu');
+    h.app.dispose();
+  }
+  for (const search of ['', '?portal=poki', '?portal=crazygames&autoplay=1']) {
+    const h = await launchHarness(search, { guest: null });
+    await h.app.boot();
+    await h.until('state:menu');
+    assert.equal(h.landed.length, 1, `${search || 'the site'}: Home at once, as before`);
+    assert.notEqual(h.app.ctx.dom.shell.inert, true);
+    assert.ok(h.progress.some(([done]) => done === 1), `${search || 'the site'}: the boot fills the whole line`);
+    h.app.dispose();
+  }
 });
 
 test('CrazyGames: a socket lost during the boot takes its launch Quick Play with it; the next socket\'s welcome sends it again, and the map it names supersedes the early build', async () => {

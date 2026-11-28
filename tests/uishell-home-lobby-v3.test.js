@@ -463,7 +463,7 @@ test('home v4: eight things: the logo, the chip and the gear, PLAY (the one fill
     // button inside the PLAY card where RISE · NEW MODE was, not a fill.
     assert.equal(screen.el.querySelector('[data-id="rise"]'), null, 'no RISE button of its own: PLAY is RISE');
     const tdm = item(screen, 'tdm');
-    assert.ok(tdm.parentElement === item(screen, 'play').parentElement && tdm.parentElement.classList.contains('sh-home__playwrap'), 'TEAM DEATHMATCH lives in the PLAY card');
+    assert.ok(tdm.parentElement === item(screen, 'play').parentElement && tdm.parentElement.classList.contains('sh-home__playwrap'), 'TEAM DEATHMATCH lives in PLAY\'s block (the row under it)');
     assert.ok(!tdm.classList.contains('sh-fill') && !tdm.classList.contains('sh-tile'), 'TEAM DEATHMATCH is neither a fill nor a tile');
     assert.equal(textOf(tdm), 'Team Deathmatch', 'its words alone, said plainly');
     assert.equal(tdm.querySelectorAll('img').length, 0, 'no Rise mark on it: the mark went with RISE');
@@ -471,8 +471,16 @@ test('home v4: eight things: the logo, the chip and the gear, PLAY (the one fill
     assert.ok(item(screen, 'play').classList.contains('sh-fill'), 'and it is PLAY');
     for (const id of ['loadout', 'challenges', 'private', 'training', 'profile', 'settings']) assert.ok(item(screen, id).classList.contains('sh-tile'), `${id} is a tile`);
     assert.equal(textOf(one(item(screen, 'play'), 'sh-fill__label')), 'Play');
-    assert.equal(textOf(one(item(screen, 'play'), 'sh-fill__sub')), 'Rise · Quick match', 'one line inside PLAY: PLAY is RISE');
-    assert.equal(mod.menu.PLAY_LINE, 'Rise · Quick match');
+    // firstmin-1: the corner of PLAY's card read TEAM DEATHMATCH while its line said Rise. The card's tag is
+    // the mode PLAY plays, RISE (with the Rise mark); TEAM DEATHMATCH is the row under the card.
+    const tag = one(item(screen, 'play'), 'sh-home__mode');
+    assert.ok(tag, 'PLAY carries its mode\'s tag');
+    assert.equal(textOf(tag), 'Rise');
+    assert.equal(tag.querySelectorAll('svg').length, 1, 'with the Rise mark');
+    assert.doesNotMatch(textOf(item(screen, 'play')), /deathmatch/i, 'never TEAM DEATHMATCH on PLAY');
+    assert.equal(textOf(one(item(screen, 'play'), 'sh-fill__sub')), 'Quick match', 'one line inside PLAY, under its tag');
+    assert.equal(mod.menu.PLAY_LINE, 'Quick match');
+    assert.equal(mod.menu.RISE_PLAY_LINE, 'Rise · Quick match', 'the line while a Rise match is found (the tag gives way to the ✕)');
     assert.ok(item(screen, 'cancel').classList.contains('is-hidden'), 'the ✕ only while a match is found');
     assert.equal(textOf(one(item(screen, 'profile'), 'sh-home__name')), 'Vik');
     assert.equal(textOf(one(item(screen, 'profile'), 'sh-emblem__n')), '14', 'the level emblem');
@@ -702,7 +710,7 @@ test('home v4: TEAM DEATHMATCH is one press into a Team Deathmatch Quick Play; w
     tdm.click();
     assert.equal(sent.length, asked, 'a press on TEAM DEATHMATCH while a match is found asks for nothing');
     dom.press('Enter');
-    assert.equal(sub(), 'Rise · Quick match', 'PLAY\'s own line is back');
+    assert.equal(sub(), 'Quick match', 'PLAY\'s own line is back');
     assert.equal(tdm.disabled, false);
     assert.equal(name(dom), 'tdm', 'the focus goes back to the button that started the search (Enter, Enter, Enter is never TDM, cancel, Rise)');
   });

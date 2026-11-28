@@ -111,18 +111,30 @@ test('compact windows (540 px tall or less, 760 wide or more: a portal frame suc
   assert.match(m, /\.sh-lobby__foot\s*\{[^}]*display:\s*none/, 'no key hints under the column');
 });
 
-test('compact windows: RISE · NEW MODE is a 44 px row under PLAY in a short window only; a tablet keeps the corner', () => {
+// firstmin-1: in PLAY's corner TEAM DEATHMATCH read as the mode of PLAY, which is Rise. The corner carries
+// PLAY's own mode (the tag RISE); TEAM DEATHMATCH is a 44 px row under the card at every size, as a short
+// window already drew it.
+test('TEAM DEATHMATCH is a 44 px row under PLAY at every size; PLAY\'s corner carries its own mode, RISE', () => {
   // Where PLAY lands while a match is found (it must not move) is measured in a browser: tools/portal-qa.mjs,
   // "finding a match: PLAY stays where it was and its ✕ is in its card".
   const sheet = css('menu.css');
-  const tablet = block(sheet, '@media (orientation: landscape) and (max-height: 560px), (orientation: landscape) and (pointer: coarse)');
-  assert.doesNotMatch(tablet, /\.sh-home__playwrap\s*\{[^}]*padding-bottom/, 'a coarse pointer alone reserves no row');
-  const m = block(sheet, '@media (orientation: landscape) and (max-height: 560px) {');
-  assert.match(m, /\.sh-home__playwrap\s*\{[^}]*--sh-home-slot:\s*52px[^}]*padding-bottom:\s*var\(--sh-home-slot\)/, 'the row\'s slot belongs to PLAY\'s wrapper');
-  const rise = m.match(/\.sh-home__rise\s*\{([^}]*)\}/);
-  assert.ok(rise, 'the short window moves it');
+  let top = sheet;
+  for (let at = top.indexOf('@media'); at >= 0; at = top.indexOf('@media')) top = top.slice(0, at) + top.slice(at + block(top, top.slice(at, top.indexOf('{', at))).length + 1);
+  assert.match(top, /\.sh-home__playwrap\s*\{[^}]*--sh-home-slot:\s*52px[^}]*padding-bottom:\s*var\(--sh-home-slot\)/, 'the row\'s slot belongs to PLAY\'s wrapper, at every size');
+  const rise = top.match(/\n\.sh-home__rise\s*\{([^}]*)\}/);
+  assert.ok(rise);
   assert.match(rise[1], /bottom:\s*0/, 'in the slot under PLAY');
+  assert.match(rise[1], /left:\s*0/);
   assert.match(rise[1], /height:\s*44px/);
+  assert.doesNotMatch(rise[1], /top:\s*calc/, 'never in the card\'s top corner');
+  const tag = top.match(/\n\.sh-home__mode\s*\{([^}]*)\}/);
+  assert.ok(tag, 'the mode tag');
+  assert.match(tag[1], /top:\s*calc\(14 \* var\(--u\)\)/, 'in the card\'s top corner');
+  assert.match(tag[1], /pointer-events:\s*none/, 'a press on it is a press on PLAY');
+  for (const head of ['@media (orientation: landscape) and (max-height: 560px), (orientation: landscape) and (pointer: coarse)', '@media (max-width: 700px) and (orientation: portrait)']) {
+    const b = block(sheet, head);
+    assert.doesNotMatch(b, /\.sh-home__rise\s*\{[^}]*top:\s*8px/, `${head}: no corner button`);
+  }
 });
 
 test('finding a match (the owner, 2026-11-23: "the count down overlapping with other elements"): one line in PLAY\'s title row, the ✕ centred on it, RISE\'s row kept and disabled', () => {
@@ -145,16 +157,15 @@ test('finding a match (the owner, 2026-11-23: "the count down overlapping with o
   assert.match(x, /top:\s*calc\(\(100% - var\(--sh-home-slot, 0px\)\) \/ 2 - /);
   assert.match(x, /transform:\s*translateY\(-50%\)/);
   assert.match(x, /bottom:\s*auto/);
-  // RISE in the card's corner gives the corner to the ✕ by visibility (never display: nothing reflows).
-  assert.match(rules(top, '.sh-menu[data-finding] .sh-home__rise'), /visibility:\s*hidden/);
-  // A disabled RISE reads as one: dimmed, no hand.
+  // The mode tag in the card's corner gives the corner to the ✕ by visibility (never display: nothing reflows).
+  assert.match(rules(top, '.sh-menu[data-finding] .sh-home__mode'), /visibility:\s*hidden/);
+  // A disabled TEAM DEATHMATCH reads as one: dimmed, no hand.
   const off = rules(top, '.sh-home__rise:disabled');
   assert.match(off, /opacity:\s*0\.4\b/);
   assert.match(off, /cursor:\s*default/);
-  // RISE's own row under PLAY (a short window) stays drawn while a match is found: disabled, in its place.
-  const m = block(sheet, '@media (orientation: landscape) and (max-height: 560px) {');
-  assert.match(rules(m, '  .sh-menu[data-finding] .sh-home__rise'), /visibility:\s*visible/);
-  assert.doesNotMatch(m, /\.sh-home__cancel\s*\{[^}]*bottom:/, 'the ✕ needs no second place of its own there');
+  // Its row under PLAY stays drawn while a match is found: disabled, in its place.
+  assert.doesNotMatch(rules(top, '.sh-menu[data-finding] .sh-home__rise'), /visibility:\s*hidden/);
+  assert.doesNotMatch(sheet, /\.sh-home__cancel\s*\{[^}]*bottom:\s*0/, 'the ✕ needs no second place of its own');
   // On a phone the ✕ is a thumb's target, as RISE is.
   for (const head of ['@media (orientation: landscape) and (max-height: 560px), (orientation: landscape) and (pointer: coarse) {', '@media (max-width: 700px) and (orientation: portrait) {']) {
     const x2 = rules(block(sheet, head), '  .sh-home__cancel');

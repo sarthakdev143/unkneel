@@ -137,6 +137,38 @@
   background: var(--sh-accent);
   transform: scaleX(0);
   transform-origin: left center;
+  will-change: transform;
+}
+/* A glint that runs along the line all the while (firstmin-1: a line that stood still read as frozen): a CSS
+   animation of transform, which the browser runs off the main thread, whatever the load is doing. The
+   element is the bar's width; its light is a narrow band in the middle of it. */
+.sh-loading__glint {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(255, 238, 206, 0) 44%, rgba(255, 238, 206, 0.55) 50%, rgba(255, 238, 206, 0) 56%);
+  transform: translateX(-56%);
+  will-change: transform;
+  animation: sh-loading-glint 2.4s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+}
+@keyframes sh-loading-glint {
+  to {
+    transform: translateX(56%);
+  }
+}
+
+/* The game's logo (the identity slots, as Home draws it), small, top left: the loading screen carries the
+   name too (firstmin-1). */
+.sh-loading__logo {
+  position: absolute;
+  left: var(--sh-v-edge);
+  top: calc(40 * var(--u));
+}
+.sh-loading__logo .sh-logo__mark {
+  width: calc(28 * var(--u));
+  height: calc(28 * var(--u));
+}
+.sh-loading__logo .sh-logo__word {
+  height: calc(20 * var(--u));
 }
 
 /* Short windows and phones: the block moves up a little; the tip stays one line wide. */
@@ -165,5 +197,9 @@
 @media (prefers-reduced-motion: reduce) {
   .sh-loading {
     transition-duration: 0s;
+  }
+  .sh-loading__glint {
+    display: none;
+    animation: none;
   }
 }

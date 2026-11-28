@@ -53,10 +53,20 @@ export const WORDMARK_URL = `${BASE}brand/wordmark.svg`;
 const REFRESH_SAMPLES = 90;
 const REFRESH_DELAY_MS = 6000;
 const REFRESH_HINT_KEY = 'bl.refreshHintShown';
-/** What PLAY does, in one line inside it: PLAY is RISE (CONTRACT 6.4, 9.12; the server's PLAY pool). */
-export const PLAY_LINE = 'Rise · Quick match';
 /**
- * TEAM DEATHMATCH: the small second button inside the PLAY card (no ninth element on Home), where
+ * What PLAY does, in one line inside it, under its mode's tag (MODE_TAG, the card's corner): PLAY is RISE
+ * (CONTRACT 6.4, 9.12; the server's PLAY pool). firstmin-1: the corner said TEAM DEATHMATCH while the line said
+ * Rise; the corner now names PLAY's own mode.
+ */
+export const PLAY_LINE = 'Quick match';
+/** PLAY's mode, the tag in its card's corner (with the Rise mark). */
+export const MODE_TAG = 'Rise';
+/** PLAY's line while its Rise match is being found (the tag gives its corner to the ✕). */
+export const RISE_PLAY_LINE = 'Rise · Quick match';
+/** The Rise mark (brand/logo-mark.svg), drawn in the ink of PLAY's card. */
+const RISE_MARK = 'M32 4L52 24L52 36L32 16L12 36L12 24ZM12 48L28 32L28 44L12 60ZM36 32L52 48L52 60L36 44Z';
+/**
+ * TEAM DEATHMATCH: the row under PLAY's card (no ninth element on Home: part of PLAY's block), where
  * RISE · NEW MODE was until RISE became PLAY: one click starts a Team Deathmatch Quick Play.
  */
 export const TDM_LINE = 'Team Deathmatch';
@@ -94,7 +104,16 @@ export function createMenuScreen(ctx, shell) {
   const playLabel = h('span.sh-fill__label', { text: 'Play' });
   const playClock = h('span.sh-home__clock.sh-num');
   const playSub = h('span.sh-fill__sub', { text: PLAY_LINE });
-  const quick = h('button.sh-fill.sh-home__play.sh-menu__play', { type: 'button', data: { id: 'play', sound: 'confirm' } }, [h('span.sh-home__playline', null, [playLabel, playClock]), playSub]);
+  // The mode PLAY plays, in its card's corner (menu.css): the Rise mark and RISE. Part of PLAY (a press on
+  // it is a press on PLAY), so a screen reader hears "Play, Rise, Quick match".
+  const markSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  markSvg.setAttribute('viewBox', '0 0 64 64');
+  markSvg.setAttribute('aria-hidden', 'true');
+  const markPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  markPath.setAttribute('d', RISE_MARK);
+  markSvg.append(markPath);
+  const modeTag = h('span.sh-home__mode', null, [markSvg, h('span.sh-home__modeword', { text: MODE_TAG })]);
+  const quick = h('button.sh-fill.sh-home__play.sh-menu__play', { type: 'button', data: { id: 'play', sound: 'confirm' } }, [h('span.sh-home__playline', null, [playLabel, playClock]), playSub, modeTag]);
   armClick(quick, () => play());
   // The ✕ sits at PLAY's right, on its line, while a match is being found (a button of its own, never
   // inside PLAY).
@@ -157,8 +176,9 @@ export function createMenuScreen(ctx, shell) {
     else delete el.dataset.finding;
     setText(playLabel, on ? 'Finding match' : 'Play');
     setText(playClock, on ? '0:00' : '');
-    // PLAY's line names the match being found (TEAM DEATHMATCH's search is not Rise).
-    setText(playSub, on && mode === 'tdm' ? TDM_PLAY_LINE : PLAY_LINE);
+    // PLAY's line names the match being found (TEAM DEATHMATCH's search is not Rise): the tag, in the ✕'s
+    // corner, steps aside meanwhile (menu.css).
+    setText(playSub, on ? (mode === 'tdm' ? TDM_PLAY_LINE : RISE_PLAY_LINE) : PLAY_LINE);
     setClass(quick, 'is-busy', on);
     syncEnabled(true);
     if (on) {
