@@ -17,30 +17,22 @@ export const CONTROLS_LIVE_MS = 5000;
 
 /**
  * [label, the actions whose keys it lists, their default keys (shown where there are no bindings to ask)].
- * The gear is named as the loadout names it (CONTRACT 9.12): Primary, Sidearm, Tactical, Frag, Knife.
+ * The essentials only (firstmin-1: a 9-row card read as a wall in a 2 s pre-round): sprint, jump, lean,
+ * the menu and the gear are on Settings > Controls.
  */
 const KEY_ROWS = [
   ['Move', ['forward', 'left', 'back', 'right'], ['W', 'A', 'S', 'D']],
   ['Aim', ['ads'], ['RMB']],
   ['Fire', ['fire'], ['LMB']],
   ['Reload', ['reload'], ['R']],
-  ['Sprint', ['sprint'], ['Shift']],
-  ['Crouch / slide', ['crouch'], ['C']],
-  ['Jump', ['jump'], ['Space']],
-  ['Lean', ['leanLeft', 'leanRight'], ['Q', 'E']],
-  ['Menu', ['pause'], ['Esc']],
+  ['Crouch', ['crouch'], ['C']],
 ];
 /** [the touch actions whose icons it shows, label] */
 const TOUCH_ROWS = [
   [['fire'], 'Fire'],
   [['ads'], 'Aim'],
   [['reload'], 'Reload'],
-  [['jump'], 'Jump'],
-  [['crouch'], 'Crouch / slide'],
-  [['melee'], 'Knife'],
-  [['tactical'], 'Tactical'],
-  [['lethal'], 'Frag'],
-  [['leanLeft', 'leanRight'], 'Lean'],
+  [['crouch'], 'Crouch'],
   // The pre-round loadout line is not shown on touch (it would sit on the weapon cluster): the
   // card says where the loadout is instead.
   [['pause'], 'Menu & loadout'],

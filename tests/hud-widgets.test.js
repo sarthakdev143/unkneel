@@ -21,6 +21,7 @@ import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
 import { SCOPE_SURROUND } from '../shared/scope.js';
 import { hudSizeScale } from '../shared/hudSize.js';
 import { CONTROLS_LIVE_MS } from '../client/src/ui/hud/controlsCard.js';
+import { PING_HIGH, PING_BAD, PING_SHOW_MS, PING_CLEAR_MS } from '../client/src/ui/hud/netstat.js';
 import { createSessionKind } from '../client/src/core/sessionKind.js';
 
 // index.js imports its style sheets; under Node they are empty modules.
@@ -35,6 +36,8 @@ if (canStubCss) {
 }
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 const { createHud, hudScaleFor } = canStubCss ? await import('../client/src/ui/hud/index.js') : { createHud: null, hudScaleFor: null };
+// The Rise HUD chunk (it imports its style sheet, stubbed above): the start card's words and timings.
+const { RISE_STEPS, riseGoal, START_CARD_MS, START_CARD_MIN_MS } = canStubCss ? await import('../client/src/ui/hud/rise.js') : {};
 const mapDef = await loadMap('testrange');
 
 test('the HUD keeps its drawn size in a laptop browser window and shrinks in smaller ones', opts, () => {
@@ -738,6 +741,148 @@ test('RISE: the killfeed says dropped, finished, bled out and UNKNEELED in words
   assert.equal(h.dom.textOf(rows().at(-1)), 'Marlow Okafor');
   assert.equal(box().classList.contains('is-rise') || box().classList.contains('is-drop') || box().classList.contains('is-finish'), false);
   h.ok();
+});
+
+// firstmin-1: the hook was invisible at match start: the pre-round said TEAM CROWN / FIRST TO 50 KILLS (plain
+// team deathmatch) and RISE was a one-second grey loading line. A Rise match opens on the start card instead:
+// RISE, the three steps in one row with their icons, and the goal; gone on its own or at the first input.
+/** A harness in a fresh Rise match's pre-round, its HUD chunk in. */
+async function riseStart({ phase = PHASE.PREROUND } = {}) {
+  const h = harness();
+  h.game.match.mode = 'rise';
+  h.env.appState = phase === PHASE.LIVE ? 'live' : 'preround';
+  h.game.phase = phase;
+  h.game.timeLeft = 2000;
+  h.hud.onMatchStart(h.game.match, mapDef);
+  await h.hud.loadRise();
+  h.frames(2);
+  return h;
+}
+const cardOn = (h) => h.has('hud-rcard', 'is-on');
+
+test('RISE start card (firstmin-1): a Rise match opens on RISE, its three steps in one row with icons, and the goal in Rise terms; never the deathmatch banner', opts, async () => {
+  const h = await riseStart();
+  assert.ok(cardOn(h), 'up at the start');
+  assert.equal(h.text('hud-rcard__title'), 'Rise');
+  const steps = h.el('hud-rcard__steps').querySelectorAll('.hud-rcard__step');
+  assert.deepEqual(steps.map((s) => h.dom.textOf(s)), RISE_STEPS.map((s) => s.text));
+  assert.deepEqual(RISE_STEPS.map((s) => s.text), ['Get downed', 'Fight from one knee', 'Drop one, stand back up']);
+  for (const s of steps) assert.equal(s.querySelectorAll('svg').length, 1, 'an icon per step');
+  assert.ok(steps[2].classList.contains('is-rise'), 'the last step is the rise (the gold)');
+  assert.equal(h.text('hud-rcard__goal'), 'First team to 50 kills');
+  assert.equal(riseGoal({ scoreLimit: 30 }), 'First team to 30 kills');
+  assert.equal(h.has('hud-pre__upper', 'is-on'), false, 'the card takes the banner\'s place: no TEAM CROWN / FIRST TO 50 KILLS');
+  assert.equal(h.has('hud-status', 'is-on'), false, 'and no status line beside it');
+  // A Team Deathmatch match keeps its banner, and has no card.
+  const t = harness();
+  t.env.appState = 'preround';
+  t.game.phase = PHASE.PREROUND;
+  t.game.timeLeft = 2000;
+  t.frames(2);
+  assert.ok(t.has('hud-pre__upper', 'is-on'));
+  assert.equal(t.text('hud-pre__team'), 'Team CROWN');
+  assert.equal(t.el('hud-rcard'), null, 'no card outside Rise (its chunk is not even loaded)');
+  h.ok();
+  t.ok();
+});
+
+test('RISE start card: gone on its own after START_CARD_MS, or at the first input once START_CARD_MIN_MS has passed; once per match; it holds the status line and the guide', opts, async () => {
+  assert.ok(START_CARD_MIN_MS >= 1000 && START_CARD_MIN_MS <= 2000, 'a glance first: readable in 2 s');
+  assert.ok(START_CARD_MS >= 4000 && START_CARD_MS <= 6000);
+  const h = await riseStart();
+  // News while it is up waits: one line of status at a time, and the card is that line.
+  h.emit(EV.ANNOUNCE, { code: ANNOUNCE.LEAD_TAKEN, team: 1, id: 0, relation: 'friendly' });
+  h.frames(1);
+  assert.equal(h.has('hud-status', 'is-on'), false);
+  h.frames(Math.floor((START_CARD_MS - 200) / 16));
+  assert.ok(cardOn(h), 'up just under START_CARD_MS');
+  h.frames(20);
+  assert.ok(!cardOn(h), 'then it goes by itself');
+  h.frames(40);
+  assert.ok(!cardOn(h), 'once per match');
+  // The match goes live while it is up: no "Match live" over it (the card said it).
+  const l = await riseStart();
+  l.game.phase = PHASE.LIVE;
+  l.env.appState = 'live';
+  l.emit(EV.PHASE_CHANGED, { phase: PHASE.LIVE, prev: PHASE.PREROUND, endsAt: 0 });
+  l.frames(Math.ceil(START_CARD_MIN_MS / 16));
+  l.emit(EV.LOCAL_FIRE, { local: true });
+  const after = [];
+  for (let i = 0; i < 200; i++) {
+    l.frames(1);
+    if (l.has('hud-status', 'is-on')) after.push(l.text('hud-status__title'));
+  }
+  assert.ok(!cardOn(l), 'put away by the shot');
+  assert.ok(!after.includes('Match live'), 'and no MATCH LIVE after it either (the card said the mode and the goal)');
+  // The first input: too early it is a glance, after START_CARD_MIN_MS it puts the card away.
+  const f = await riseStart();
+  f.emit(EV.LOCAL_FIRE, { local: true });
+  f.frames(2);
+  assert.ok(cardOn(f), 'a shot in its first moment: still up');
+  f.frames(Math.ceil(START_CARD_MIN_MS / 16));
+  f.emit(EV.LOCAL_FIRE, { local: true });
+  f.frames(2);
+  assert.ok(!cardOn(f), 'a shot after it: gone');
+  const m = await riseStart();
+  m.frames(Math.ceil(START_CARD_MIN_MS / 16));
+  m.game.state.vx = 3;
+  m.frames(2);
+  assert.ok(!cardOn(m), 'moving puts it away too');
+  // The next match shows it again; a match joined live too, at its start.
+  m.game.state.vx = 0;
+  m.game.match = { ...m.game.match, matchId: 8 };
+  m.hud.onMatchStart(m.game.match, mapDef);
+  m.frames(2);
+  assert.ok(cardOn(m), 'the next Rise match: again');
+  const j = await riseStart({ phase: PHASE.LIVE });
+  assert.ok(cardOn(j), 'joined in progress: at its start too');
+  for (const x of [h, l, f, m, j]) x.ok();
+});
+
+test('status (firstmin-1): WAITING FOR PLAYERS is one short line (it was clipped), and never in a guided match, where nobody else is loading', opts, () => {
+  const h = harness();
+  h.env.appState = 'preround';
+  h.game.phase = PHASE.LOADING;
+  h.game.timeLeft = 0;
+  h.frames(2);
+  assert.equal(h.text('hud-status__title'), 'Waiting for players');
+  assert.ok(h.has('hud-status', 'is-plain'), 'its title alone, no second half');
+  const g = harness();
+  g.game.match.guided = true;
+  g.env.appState = 'preround';
+  g.game.phase = PHASE.LOADING;
+  g.game.timeLeft = 0;
+  g.frames(2);
+  assert.equal(g.has('hud-status', 'is-on'), false, 'a guided first match: no waiting line');
+  h.ok();
+  g.ok();
+});
+
+test('RISE start card: the guided prompts wait while it is up', opts, async () => {
+  const storage = fakeStorage();
+  globalThis.localStorage = storage;
+  try {
+    const h = await riseStart({ phase: PHASE.LIVE });
+    h.game.getProfile = () => ({ degraded: false, stats: { matches: 0 } });
+    h.emit(EV.MATCH_INCOMING, { match: h.game.match });
+    h.frames(Math.floor(3000 / 16));
+    assert.ok(cardOn(h));
+    assert.equal(h.has('hud-guide', 'is-on'), false, 'MOVE never stands under the card');
+    h.ok();
+  } finally {
+    delete globalThis.localStorage;
+  }
+});
+
+test('RISE start card CSS: where the banner was, on its band (no box, no glass), moving by opacity and transform only', () => {
+  const css = readFileSync(new URL('../client/src/ui/hud/hudRise.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const rule = (sel) => new RegExp(`${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(css)?.[1] || '';
+  const card = rule('.hud-rcard');
+  assert.match(card, /top:\s*21%/, 'the pre-round banner\'s place');
+  assert.match(card, /var\(--hud-band-strong\)/, 'the banner\'s own band');
+  assert.match(card, /transition:\s*opacity[^;]*transform/);
+  assert.doesNotMatch(css, /backdrop-filter|border-radius/, 'no glass, no rounded plate');
+  assert.match(rule('.hud-rcard__step.is-rise svg'), /var\(--hud-rise-gold\)|var\(--hud-accent\)/, 'the rise in the gold');
 });
 
 // firstrun-1: a down or a death with no one else behind it (one's own frag, a fall) read "dropped Operator-4287";
@@ -1861,6 +2006,55 @@ test('a flashbang fades the HUD out and back; ping and FPS follow their settings
   h.ok();
 });
 
+// firstmin-1: a reviewer's first number on screen was a red 821 ms (a spike at spawn on a loaded host).
+// Off (the default) the corner shows the ping only while it stays over PING_HIGH for PING_SHOW_MS, in the
+// brass of a warning, red only past PING_BAD; it goes again once back under for PING_CLEAR_MS. On (Settings)
+// it stays up, neutral while it is good. The scoreboard keeps every player's ping either way.
+test('ping (firstmin-1): hidden by default; only a sustained high ping shows itself, in brass, red past 300 ms; it goes again', opts, () => {
+  assert.deepEqual([PING_HIGH, PING_BAD, PING_SHOW_MS, PING_CLEAR_MS], [150, 300, 5000, 5000]);
+  const ms = (n) => Math.ceil(n / 16);
+  const h = harness({ settings: { showPing: false } });
+  let ping = 40;
+  h.ctx.net.getPing = () => ping;
+  const stat = () => h.el('hud-net').querySelectorAll('.hud-net__stat')[0];
+  const shown = () => !stat().classList.contains('is-hidden');
+  h.frames(ms(2000));
+  assert.equal(shown(), false, 'a good connection: nothing in the corner');
+  for (const spike of [821, 2500, 331]) {
+    ping = spike;
+    h.frames(ms(4000));
+    assert.equal(shown(), false, `a ${spike} ms spike under 5 s: never shown`);
+    ping = 60;
+    h.frames(ms(500));
+  }
+  ping = 200;
+  h.frames(ms(4600));
+  assert.equal(shown(), false, 'not before 5 s');
+  h.frames(ms(700));
+  assert.equal(shown(), true, 'over 150 ms for 5 s: shown');
+  assert.equal(h.dom.textOf(stat()), '200 ms');
+  assert.ok(stat().classList.contains('is-warn') && !stat().classList.contains('is-bad'), 'brass, not alarm red');
+  ping = 420;
+  h.frames(ms(300));
+  assert.ok(stat().classList.contains('is-bad') && !stat().classList.contains('is-warn'), 'red past 300 ms');
+  ping = 40;
+  h.frames(ms(4500));
+  assert.equal(shown(), true, 'a good ping does not hide it at once');
+  h.frames(ms(800));
+  assert.equal(shown(), false, 'back under 150 ms for 5 s: gone');
+  // On in Settings: always up, neutral while good.
+  h.emit(EV.SETTINGS_CHANGED, { key: 'showPing', value: true, prev: false });
+  h.frames(ms(300));
+  assert.equal(shown(), true);
+  assert.ok(!stat().classList.contains('is-warn') && !stat().classList.contains('is-bad'), 'a good ping in the plain ink');
+  ping = 200;
+  h.frames(ms(300));
+  assert.ok(stat().classList.contains('is-warn'));
+  const css = hudCss('hud.css') + hudCss('hudStatus.css') + hudCss('hudVitals.css');
+  assert.match(css, /\.hud-net__stat\.is-warn[^{]*\{[^}]*var\(--hud-accent\)/, 'the warning is the brass accent');
+  h.ok();
+});
+
 test('survives a missing peer and a full match cycle without reporting an error', opts, () => {
   const h = harness();
   h.ctx.net = null;
@@ -2529,8 +2723,10 @@ test('A8 (v4): the controls card shows in the pre-round of a player\'s first thr
     assert.ok(h.has('hud-intro', 'is-on'));
     assert.ok(!h.has('hud-intro', 'is-touch'));
     const text = h.text('hud-intro__keys');
-    for (const word of ['Move', 'Aim', 'Fire', 'Reload', 'Sprint', 'Crouch / slide', 'Jump', 'Lean', 'Menu']) assert.match(text, new RegExp(word), word);
-    for (const gone of ['Frag', 'Scoreboard']) assert.doesNotMatch(text, new RegExp(gone), `small: ${gone} is left to the Controls page`);
+    // firstmin-1: the essentials only (move, aim, fire, reload, crouch); the rest is Settings > Controls.
+    const rows = h.el('hud-intro__keys').children.map((row) => h.dom.textOf(row.children[0]));
+    assert.deepEqual(rows, ['Move', 'Aim', 'Fire', 'Reload', 'Crouch']);
+    for (const gone of ['Sprint', 'Jump', 'Lean', 'Menu', 'Frag', 'Scoreboard', 'slide']) assert.doesNotMatch(text, new RegExp(gone), `small: ${gone} is left to the Controls page`);
     assert.doesNotMatch(text, /Grenade|Lethal/, 'the word the loadout uses (CONTRACT 9.12 glossary)');
     assert.match(text, /Reload T/, 'the player\'s own reload key, not the default');
     assert.match(text, /Move W A S D/);
@@ -2630,9 +2826,11 @@ test('A8: touch gets the buttons\' icons with their names; a gamepad and autopla
     h.frames(1);
     assert.ok(h.has('hud-intro', 'is-on') && h.has('hud-intro', 'is-touch'));
     const icons = h.el('hud-intro__touch').querySelectorAll('svg');
-    assert.ok(icons.length >= 9, `an icon per button (${icons.length})`);
+    assert.ok(icons.length >= 5, `an icon per button (${icons.length})`);
     const touchText = h.text('hud-intro__touch');
-    for (const word of ['Fire', 'Aim', 'Reload', 'Jump', 'Crouch', 'Knife', 'Tactical', 'Frag', 'Lean', 'Menu & loadout', 'move', 'look']) assert.match(touchText, new RegExp(word), word);
+    // firstmin-1: the essentials, and where the menu (and the loadout) is.
+    for (const word of ['Fire', 'Aim', 'Reload', 'Crouch', 'Menu & loadout', 'move', 'look']) assert.match(touchText, new RegExp(word), word);
+    for (const gone of ['Jump', 'Knife', 'Tactical', 'Frag', 'Lean']) assert.doesNotMatch(touchText, new RegExp(gone), gone);
     assert.doesNotMatch(touchText, /Grenade|Lethal/);
     device = 'gamepad';
     h.frames(1);

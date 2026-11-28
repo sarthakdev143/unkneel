@@ -40,7 +40,13 @@
 // starts when the card goes.
 const fighting = (F) => F.live && F.alive && !F.downed && !F.card;
 
-/** In the order they are taught; the first relevant one wins. @type {ReadonlyArray<Readonly<StepDef>>} */
+/**
+ * In the order they are taught; the first relevant one wins. The essentials only, then nothing (firstmin-1:
+ * seven prompts in 43 s taught keys, not the goal, and "Throw a frag" downed a newcomer with their own frag).
+ * Sprint, crouch, the sidearm, frags and the scoreboard are never prompted: Settings > Controls lists them.
+ * No CHANGE LOADOUT either: dead, the death card says it itself ([L] CHANGE LOADOUT, firstrun-1).
+ * @type {ReadonlyArray<Readonly<StepDef>>}
+ */
 export const STEPS = Object.freeze([
   { id: 'move', needs: ['move'], wait: 2, when: fighting },
   { id: 'look', needs: ['look'], wait: 2.5, when: fighting },
@@ -48,12 +54,6 @@ export const STEPS = Object.freeze([
   { id: 'ads', needs: ['ads'], wait: 1.5, when: (F, g) => fighting(F) && g.passed('fire') },
   // A partly spent magazine: the empty one has its own line under the crosshair (hints.js).
   { id: 'reload', needs: ['reload'], wait: 0.5, when: (F, g) => fighting(F) && g.passed('fire') && F.mag > 0 && F.mag <= F.magSize * 0.6 && F.reserve > 0 && !F.reloading },
-  { id: 'sprint', needs: ['sprint', 'crouch'], wait: 2, when: (F, g) => fighting(F) && g.passed('ads') },
-  { id: 'sidearm', needs: ['sidearm'], wait: 2, when: (F, g) => fighting(F) && g.passed('reload') && g.passed('sprint') },
-  { id: 'frag', needs: ['frag'], wait: 2, when: (F, g) => fighting(F) && F.lethal > 0 && g.passed('sidearm') },
-  // No CHANGE LOADOUT: dead, the death card says it itself ([L] CHANGE LOADOUT), and a second line over it
-  // said it twice (firstrun-1).
-  { id: 'scoreboard', needs: ['scoreboard'], wait: 0, when: (F, g) => fighting(F) && F.liveFor >= 40 && g.passed('fire') },
 ].map((s) => Object.freeze(s)));
 
 /** Every action a step can need: what `observe` takes and the done set holds. */
@@ -64,6 +64,8 @@ export const MAX_SHOW = 20;
 export const DONE_BEAT = 0.6;
 /** Seconds of nothing between one prompt going and the next coming. */
 export const GAP = 1.2;
+/** Seconds from one prompt's start to the next one's, at least (firstmin-1: one every ~8 s, never a drill). */
+export const SPACING = 8;
 
 /**
  * @param {{done?: Iterable<string>, skip?: Iterable<string>}} [opts] done = actions already done (kept
@@ -83,6 +85,8 @@ export function createGuide({ done = [], skip = [] } = {}) {
   let stateAt = 0;
   let lastT = 0;
   let hiddenAt = -Infinity;
+  /** When the last prompt began showing (SPACING counts from it). */
+  let shownAt = -Infinity;
   let off = false;
 
   const isDone = (id) => {
@@ -141,13 +145,14 @@ export function createGuide({ done = [], skip = [] } = {}) {
           hiddenAt = F.t;
         }
       }
-      if (!current && F.t - hiddenAt >= GAP) {
+      if (!current && F.t - hiddenAt >= GAP && F.t - shownAt >= SPACING) {
         for (const s of STEPS) {
           const from = since.get(s.id);
           if (from !== undefined && F.t - from >= s.wait) {
             current = s.id;
             state = 'show';
             stateAt = F.t;
+            shownAt = F.t;
             break;
           }
         }

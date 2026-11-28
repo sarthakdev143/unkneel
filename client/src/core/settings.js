@@ -28,8 +28,10 @@ const SAVE_DELAY_MS = 250;
  * the old default ['KeyM'] was never chosen, so it becomes []; any other list is the player's own.
  * Version 6 made Heavy the only gun feel (polish 5: the owner's A/B found Current and Heavy the same):
  * every older record gets gunFeel 'heavy' whatever it held.
+ * Version 7 hid the ping by default (firstmin-1: the HUD shows it by itself only while it is slow,
+ * hud/netstat.js): a stored showPing true is exactly the old default, never a choice, so it goes off.
  */
-export const SETTINGS_VERSION = 6;
+export const SETTINGS_VERSION = 7;
 export const DEFAULT_FOV = 103;
 const OLD_DEFAULT_FOV = 90;
 const OLD_DEFAULT_SCOPE_SURROUND = 0.55;
@@ -75,7 +77,8 @@ const SCHEMA = {
   crouchToggle: bool(false),
   leanToggle: bool(false), // peek & fire: hold to lean (default) or press to latch a side
   showFps: bool(false),
-  showPing: bool(true),
+  // Off: the HUD shows the ping only while the connection is slow (firstmin-1); on: always.
+  showPing: bool(false),
   // How large the HUD is drawn: Small, Medium (the default) or Large.
   hudSize: oneOf(HUD_SIZES, HUD_SIZE_DEFAULT),
   // Tap sprint once and keep sprinting while moving forward (the PC shooter default); false = hold.
@@ -140,6 +143,7 @@ export function createSettings({ storage = null, events = null, params = null, r
   if (storedVersion < 4) values.aimFeel = AIM_FEEL_DEFAULT;
   if (storedVersion < 5 && values.bindings.mute.join() === 'KeyM') values.bindings.mute = [];
   if (storedVersion < 6) values.gunFeel = GUN_FEEL_DEFAULT;
+  if (storedVersion < 7 && values.showPing === true) values.showPing = false;
   // An older record is written back at once with its version, so each migration runs once.
   const upgraded = !!stored && typeof stored === 'object' && storedVersion < SETTINGS_VERSION;
 

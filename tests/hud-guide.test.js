@@ -4,7 +4,7 @@
 import { createSessionKind } from '../client/src/core/sessionKind.js';
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { STEPS, ACTIONS, MAX_SHOW, DONE_BEAT, GAP, createGuide } from '../client/src/ui/hud/guideSteps.js';
+import { STEPS, ACTIONS, MAX_SHOW, DONE_BEAT, GAP, SPACING, createGuide } from '../client/src/ui/hud/guideSteps.js';
 import * as onb from '../client/src/ui/onboarding.js';
 import * as nodeModule from 'node:module';
 import { readFileSync } from 'node:fs';
@@ -35,11 +35,31 @@ function run(g, t0, t1, o = {}, onFrame = null) {
   return seen;
 }
 
-test('steps: the nine prompts, in teaching order; sprint/crouch is one prompt needing both; no CHANGE LOADOUT (the death card says it)', () => {
-  assert.deepEqual(STEPS.map((s) => s.id), ['move', 'look', 'fire', 'ads', 'reload', 'sprint', 'sidearm', 'frag', 'scoreboard']);
-  assert.deepEqual(STEPS.find((s) => s.id === 'sprint').needs, ['sprint', 'crouch']);
-  assert.ok(ACTIONS.includes('crouch') && ACTIONS.length === 10);
-  assert.equal(ACTIONS.includes('loadout'), false);
+// firstmin-1 (the first-minute review): seven prompts in 43 s taught keys, and "G Throw a frag" downed a
+// newcomer with their own frag. The first match teaches the essentials and stops: no sprint, sidearm,
+// frag or scoreboard prompt (Settings > Controls lists them); no CHANGE LOADOUT (the death card says it).
+test('steps (firstmin-1): the five essentials, in teaching order, and nothing after them; never the frag', () => {
+  assert.deepEqual(STEPS.map((s) => s.id), ['move', 'look', 'fire', 'ads', 'reload']);
+  assert.deepEqual(ACTIONS, ['move', 'look', 'fire', 'ads', 'reload']);
+  for (const gone of ['frag', 'sidearm', 'sprint', 'crouch', 'scoreboard', 'loadout']) assert.equal(ACTIONS.includes(gone), false, gone);
+});
+
+test('spacing (firstmin-1): one prompt every SPACING seconds at most, however quickly the player answers each; then nothing', () => {
+  assert.equal(SPACING, 8);
+  const g = createGuide();
+  const starts = [];
+  for (let t = 0; t <= 90; t += 1 / 30) {
+    const out = g.update(frame(t, { mag: 12 }));
+    if (out.state === 'show' && starts.at(-1)?.[0] !== out.id) starts.push([out.id, t]);
+    // A quick learner: each prompt answered 0.3 s after it shows.
+    if (out.state === 'show' && t - starts.at(-1)[1] >= 0.3) g.observe(out.id);
+  }
+  assert.deepEqual(starts.map(([id]) => id), ['move', 'look', 'fire', 'ads', 'reload']);
+  for (let i = 1; i < starts.length; i++) {
+    const gap = starts[i][1] - starts[i - 1][1];
+    assert.ok(gap >= SPACING - 1e-6, `${starts[i][0]} ${gap.toFixed(2)} s after ${starts[i - 1][0]}`);
+  }
+  assert.equal(g.pending(), false, 'the essentials done: nothing left to say');
 });
 
 test('nothing in the pre-round (the controls card has it); the first prompt comes after its wait, one at a time', () => {
@@ -74,7 +94,8 @@ test('a prompt goes the moment its action is done (a short done beat), and the n
   g.observe('move');
   assert.deepEqual(g.update(frame(2.15)), { id: 'move', state: 'done' });
   const seen = run(g, 2.2, 2.15 + DONE_BEAT + GAP + 0.2);
-  assert.deepEqual(seen, ['move:done', ':', 'look:show']);
+  assert.deepEqual(seen, ['move:done', ':'], 'gone after its beat; the next waits its turn');
+  assert.deepEqual(run(g, 3, 2 + SPACING + 0.2), [':', 'look:show'], 'SPACING after the last one began');
 });
 
 test('an action done before its prompt showed means it never shows; a player who knows the keys sees nothing', () => {
@@ -90,37 +111,27 @@ test('done is kept across matches: a guide made with the done set skips those pr
   assert.deepEqual(seen, [':', 'fire:show'], 'fire is the first prompt left');
 });
 
-test('relevance: reload only for a partly spent magazine with reserve; ads after fire; frag only with a frag; scoreboard after 40 s', () => {
+test('relevance: reload only for a partly spent magazine with reserve; ads after fire; a frag in hand teaches nothing', () => {
   const g = createGuide({ done: ['move', 'look', 'fire', 'ads'] });
-  assert.deepEqual(run(g, 0, 3, { mag: 30 }), [':', 'sprint:show'], 'a full magazine: no reload prompt; the next one comes');
+  assert.deepEqual(run(g, 0, 3, { mag: 30 }), [':'], 'a full magazine: no reload prompt, and nothing else is left');
   const h = createGuide({ done: ['move', 'look', 'fire', 'ads'] });
-  assert.deepEqual(run(h, 0, 3, { mag: 0 }), [':', 'sprint:show'], 'an empty one has its own line (hints.js): no reload prompt');
+  assert.deepEqual(run(h, 0, 3, { mag: 0 }), [':'], 'an empty one has its own line (hints.js): no reload prompt');
   const k = createGuide({ done: ['move', 'look', 'fire', 'ads'] });
   assert.deepEqual(run(k, 0, 1, { mag: 12 }), [':', 'reload:show']);
-  const f = createGuide({ done: ['move', 'look', 'fire', 'ads', 'reload', 'sprint', 'crouch', 'sidearm'] });
-  assert.deepEqual(run(f, 0, 5, { lethal: 0, liveFor: 0 }), [':'], 'no frag left: no frag prompt');
-  assert.deepEqual(run(f, 5, 9, { lethal: 1, liveFor: 0 }), [':', 'frag:show']);
-  const s = createGuide({ done: ACTIONS.filter((a) => a !== 'scoreboard') });
-  assert.deepEqual(run(s, 0, 39, (t) => ({ liveFor: t })), [':']);
-  assert.deepEqual(run(s, 39, 41, (t) => ({ liveFor: t })), [':', 'scoreboard:show']);
-});
-
-test('sprint / crouch: one prompt, done only when both were done', () => {
-  const g = createGuide({ done: ['move', 'look', 'fire', 'ads'] });
-  run(g, 0, 2.5);
-  assert.equal(g.update(frame(2.5)).id, 'sprint');
-  g.observe('sprint');
-  assert.deepEqual(g.update(frame(2.6)), { id: 'sprint', state: 'show' });
-  g.observe('crouch');
-  assert.deepEqual(g.update(frame(2.7)), { id: 'sprint', state: 'done' });
+  const r = createGuide({ done: ['move', 'look', 'fire', 'ads'] });
+  assert.deepEqual(run(r, 0, 3, { mag: 12, reserve: 0 }), [':'], 'no reserve: nothing to reload with');
+  const a = createGuide({ done: ['move', 'look'] });
+  assert.deepEqual(run(a, 0, 1.5), [':', 'fire:show'], 'fire before ads');
+  const f = createGuide({ done: ACTIONS });
+  assert.deepEqual(run(f, 0, 60, (t) => ({ lethal: 1, liveFor: t })), [':'], 'frags, a sidearm, the scoreboard: never prompted');
 });
 
 // firstrun-1: dead, the guide's "[L] CHANGE LOADOUT" stood over the death card's own "[L] CHANGE LOADOUT".
 test("dead, nothing is prompted: the death card's own loadout line is the only one", () => {
   const g = createGuide();
   assert.deepEqual(run(g, 0, 8, { alive: false }), [':']);
-  const almost = createGuide({ done: ACTIONS.filter((a) => a !== 'scoreboard') });
-  assert.deepEqual(run(almost, 0, 8, { alive: false, liveFor: 60 }), [':'], 'not even a step that is due');
+  const almost = createGuide({ done: ACTIONS.filter((a) => a !== 'reload') });
+  assert.deepEqual(run(almost, 0, 8, { alive: false, mag: 10 }), [':'], 'not even a step that is due');
 });
 
 test('RISE (the guided first match is Rise): on the knees nothing is prompted; a prompt on screen goes and comes back after the rise', () => {
@@ -149,8 +160,8 @@ test('skipAll (Pause, Skip tips): every prompt goes at once and nothing is pendi
 });
 
 test('a step that does not apply is passed over', () => {
-  const g = createGuide({ done: ACTIONS.filter((a) => a !== 'scoreboard'), skip: ['scoreboard'] });
-  assert.deepEqual(run(g, 0, 5, { liveFor: 60 }), [':']);
+  const g = createGuide({ done: ACTIONS.filter((a) => a !== 'reload'), skip: ['reload'] });
+  assert.deepEqual(run(g, 0, 5, { mag: 10 }), [':']);
   assert.equal(g.pending(), false);
 });
 
@@ -423,6 +434,8 @@ test('widget: a steady prompt writes nothing; moving puts it away (done beat, th
   assert.equal(h.on(), false, 'and goes');
   assert.deepEqual(onb.tipsDone(), ['move']);
   h.seconds(2.5);
+  assert.equal(h.on(), false, 'not yet: one prompt every SPACING seconds');
+  h.seconds(SPACING - 8 + 2);
   assert.equal(h.on(), true);
   assert.equal(h.words(), 'Mouse Look around', 'then the next one');
 });
@@ -440,8 +453,8 @@ test('widget (polish 3): a prompt flipping to done plays the UI tick, once; a st
   assert.equal(h.done(), true);
   assert.deepEqual(ticks, ['tick'], 'done: one tick');
   h.game.state.vx = 0;
-  h.seconds(4);
-  assert.equal(h.on(), true, 'the next prompt');
+  h.seconds(SPACING - 1);
+  assert.equal(h.on(), true, 'the next prompt (SPACING after the first began)');
   assert.deepEqual(ticks, ['tick'], 'its showing is silent; the done beat ticked once');
   assert.deepEqual(h.errors, []);
 });

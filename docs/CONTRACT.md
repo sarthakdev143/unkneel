@@ -1420,7 +1420,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {boolean} crouchToggle     false = hold to crouch (default)
  * @property {boolean} leanToggle       false = hold to lean (default); true = press to lean, the same key again comes back, the other key switches sides
  * @property {boolean} showFps          default false
- * @property {boolean} showPing         default true
+ * @property {boolean} showPing         default false (off: the HUD shows the ping only while it is slow)
  * @property {'small'|'medium'|'large'} hudSize  how large the HUD is drawn (shared/hudSize.js), default 'medium'
  * @property {boolean} sprintToggle     true = tap sprint once and keep sprinting while moving forward (default)
  * @property {'off'|'subtle'|'strong'} enemyHighlight  edge glow on enemy soldiers, default 'subtle'
@@ -4946,16 +4946,16 @@ Touch and gamepad sensitivity, touch-button opacity and size are validated and p
 other settings. So is the HUD size (`hudSize`: `'small' | 'medium' | 'large'`, default `'medium'`;
 `shared/hudSize.js` `HUD_SIZES`, and `HUD_SIZE_SCALE` 0.85 / 1 / 1.2 for the HUD's `--hud-size`, 9.13);
 anything else is Medium.
-The record carries its version (`_v`, `SETTINGS_VERSION` 6). A record older than 2 whose `fov` is
+The record carries its version (`_v`, `SETTINGS_VERSION` 7). A record older than 2 whose `fov` is
 still the old default 90 moves to 103; one older than 3 whose `scopeSurround` is still the old
 default 0.55 moves to `SCOPE_SURROUND.def` (0.8). A newer record keeps those values as chosen.
 A record older than 4 gets `aimFeel: 'steady'` whatever it held (the F8 A/B key saved whichever feel
 was flipped last, so a stored Classic proves no choice); a Classic picked after that is kept. A record older than 5 whose `bindings.mute` is exactly the old default `['KeyM']` gets `[]` (mute unbound, the new default); any other mute list (two keys, another key, none) is the player's own and is kept, and so is an M bound after it. A record
 older than 6 gets `gunFeel: 'heavy'` whatever it held (polish 5: Heavy is the only gun feel, 7.6), and
-the setting takes no other value (anything set or stored reads Heavy). A
+the setting takes no other value (anything set or stored reads Heavy). A record older than 7 whose `showPing` is `true` gets `false` (firstmin-1: the ping is off by default and the HUD shows it by itself only while it is slow, 9.13; a stored on was the old default, never a choice); one turned on after it is kept. A
 record of an older version (or one found under the former name) is written back at once, migrated,
 with its new `_v`, so each migration runs once; a fresh guest has nothing stored and gets the defaults.
-Defaults are the ones in the `Settings` typedef (among them `showFps: false`, `showPing: true`,
+Defaults are the ones in the `Settings` typedef (among them `showFps: false`, `showPing: false`,
 `quality: 'auto'`, hold-to-aim and hold-to-crouch). Every value is validated on the way in,
 whatever its source (UI, a peer, an old or hand-edited storage entry): numbers are clamped to
 their range, anything else invalid becomes the default.

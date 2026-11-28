@@ -147,7 +147,8 @@ export function createGuidePrompt(hud) {
     // RISE: on the knees. The kneel's stillness, crouch and sidearm are the sim's, not the player's.
     const downed = frame.alive && !!s.downed;
     frame.downed = downed;
-    frame.card = !!hud.controlsUp;
+    // The controls card, or the Rise start card (firstmin-1), has the screen.
+    frame.card = !!hud.controlsUp || !!hud.cardUp;
     if (frame.live) liveFor += S.dt;
     frame.liveFor = liveFor;
     if (!frame.alive) {

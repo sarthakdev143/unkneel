@@ -1,0 +1,254 @@
+// The first minute, looked at (firstmin-1): a newcomer's cold load to the guided first match, in a real
+// Chrome, on its own server in this process with accounts on a temporary data folder (never port 3000:
+// the live game; never the checkout's data/). Before and after on the same tool (--dist).
+//
+//   npx vite build && node tools/firstmin-check.mjs [--port 3271] [--dist dist] [--out <dir>] [--tag after]
+//     [--size 1280x720] [--portal crazygames] [--headed] [--chrome <chrome.exe>]
+//
+// The site (no --portal): Home, then PLAY. CrazyGames (--portal crazygames, its SDK replaced by a small
+// mock through Playwright's routing, as tools/portal-qa.mjs does): no click, the launch goes by itself.
+// Out (--out, default C:/Users/umesh/.claude/unkneel-tools/firstmin-1/shots): screenshots named
+// <tag>-<size>[-cg]-<what>.png (the boot splash, Home and its PLAY card, the loading screen, the pre-round
+// and the first seconds of play, the first guided prompt, the ping corner at 40, 260 and 420 ms), the
+// screencast's frames of the boot and the match load (cast-<...>/), and <tag>-<size>[-cg].json: the app
+// states over time, whether Home was ever up and pressable on a CrazyGames launch, the longest time the
+// screen did not change during the boot and during the match load (the screencast's gaps), and any
+// clipped text (an element whose words run past its box) in the pre-round, the first seconds of play and
+// the loading screen. Exits 1 only when the run itself fails; the JSON says what it saw.
+import { chromium } from 'playwright-core';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { startQaServer } from './portal-qa-server.mjs';
+
+const arg = (name, fallback) => {
+  const at = process.argv.indexOf(`--${name}`);
+  return at > 0 ? process.argv[at + 1] : fallback;
+};
+const flag = (name) => process.argv.includes(`--${name}`);
+const PORT = Number(arg('port', 3271));
+if (PORT === 3000 || PORT === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const DIST = resolve(arg('dist', resolve(ROOT, 'dist')));
+const OUT = resolve(arg('out', 'C:/Users/umesh/.claude/unkneel-tools/firstmin-1/shots'));
+const TAG = arg('tag', 'run');
+const [W, H] = String(arg('size', '1280x720')).split('x').map(Number);
+const PORTAL = arg('portal', '');
+const CG = PORTAL === 'crazygames';
+const NAME = `${TAG}-${W}x${H}${CG ? '-cg' : ''}`;
+const executablePath = arg('chrome', process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : undefined);
+const SDK_URL = 'https://sdk.crazygames.com/crazygames-sdk-v3.js';
+const CAST = resolve(OUT, `cast-${NAME}`);
+mkdirSync(CAST, { recursive: true });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// A plain launch's SDK: no user, no invite, not instant multiplayer; every call answers at once.
+const MOCK_SDK = String.raw`(() => {
+  const noop = () => {};
+  const game = {
+    settings: { disableChat: false, muteAudio: false }, isInstantMultiplayer: false, inviteParams: null,
+    getInviteParam: () => null, loadingStart: noop, loadingStop: noop, gameplayStart: noop, gameplayStop: noop,
+    happytime: noop, updateRoom: noop, leftRoom: noop, inviteLink: () => 'https://www.crazygames.com/game/unkneel',
+    addSettingsChangeListener: noop, removeSettingsChangeListener: noop, addJoinRoomListener: noop, removeJoinRoomListener: noop,
+  };
+  window.CrazyGames = { SDK: {
+    environment: 'crazygames', init: async () => {}, game,
+    user: { isUserAccountAvailable: true, systemInfo: { device: { type: 'desktop' } }, getUser: async () => null, addAuthListener: noop, showAuthPrompt: async () => null },
+    ad: { requestAd: (type, cb) => setTimeout(() => cb?.adError?.({ code: 'other' }), 0) },
+    data: { getItem: () => null, setItem: noop, removeItem: noop, clear: noop },
+  } };
+})();`;
+
+// In the page from its first script on: the app's states, and every 50 ms whether Home is up and could
+// take a press (on screen, not covered by the boot splash, its layer not inert).
+const PROBE = String.raw`(() => {
+  const T = () => Math.round(performance.now());
+  window.__fm = { states: [], homeUp: [], lastHome: null };
+  setInterval(() => {
+    const bl = window.__bl;
+    const st = bl && bl.state ? bl.state() : 'boot';
+    const last = window.__fm.states.at(-1);
+    if (!last || last.state !== st) window.__fm.states.push({ t: T(), state: st });
+    const menu = document.querySelector('.sh-menu');
+    const splash = document.getElementById('boot-splash');
+    const covered = !!splash && getComputedStyle(splash).opacity > 0.5;
+    const shell = document.getElementById('layer-shell');
+    const up = !!menu && menu.offsetParent !== null && getComputedStyle(menu).visibility !== 'hidden' && Number(getComputedStyle(menu).opacity) > 0.5 && !covered && !(shell && shell.inert);
+    if (up !== window.__fm.lastHome) { window.__fm.homeUp.push({ t: T(), up }); window.__fm.lastHome = up; }
+  }, 50);
+})();`;
+
+/** Visible elements whose words run past their box (an ellipsis, or text clipped by overflow). */
+const CLIPPED = () => {
+  const out = [];
+  for (const root of [document.getElementById('layer-hud'), document.getElementById('layer-shell')]) {
+    if (!root) continue;
+    for (const el of root.querySelectorAll('*')) {
+      if (!el.childNodes.length || ![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+      const cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+      let o = el;
+      let shown = true;
+      while (o && o !== document.body) {
+        const s = getComputedStyle(o);
+        if (s.display === 'none' || s.visibility === 'hidden' || Number(s.opacity) < 0.05) {
+          shown = false;
+          break;
+        }
+        o = o.parentElement;
+      }
+      if (!shown) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) continue;
+      const over = el.scrollWidth > el.clientWidth + 1 && (cs.textOverflow === 'ellipsis' || cs.overflow !== 'visible' || cs.overflowX !== 'visible');
+      const offscreen = r.right > innerWidth + 1 || r.left < -1;
+      if (over || offscreen) out.push({ cls: el.className && el.className.baseVal === undefined ? el.className : '', text: el.textContent.trim().slice(0, 60), over, offscreen, w: Math.round(r.width), sw: el.scrollWidth });
+    }
+  }
+  return out;
+};
+
+const report = { tag: TAG, size: `${W}x${H}`, portal: PORTAL || null, dist: DIST, shots: [], clipped: {}, gaps: {} };
+const qa = await startQaServer({ port: PORT, accounts: true, distDir: DIST });
+const browser = await chromium.launch({
+  executablePath,
+  headless: !flag('headed'),
+  args: ['--mute-audio', '--use-angle=d3d11', '--enable-gpu', `--window-size=${W + 40},${H + 160}`],
+});
+let failed = false;
+try {
+  const context = await browser.newContext({ viewport: { width: W, height: H } });
+  await context.addInitScript(PROBE);
+  if (CG) await context.route(SDK_URL, (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: MOCK_SDK }));
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  const shot = async (what, clip) => {
+    const path = resolve(OUT, `${NAME}-${what}.png`);
+    await page.screenshot({ path, ...(clip ? { clip } : {}) }).catch((e) => errors.push(`shot ${what}: ${e.message}`));
+    report.shots.push(path);
+  };
+  const state = () => page.evaluate(() => window.__bl?.state?.() || 'boot');
+  const waitState = (list, timeout = 120000) => page.waitForFunction((l) => l.includes(window.__bl?.state?.()), list, { timeout, polling: 50 });
+
+  // The screencast: every frame the compositor makes, stamped on arrival (ms after the navigation began).
+  const cdp = await context.newCDPSession(page);
+  const frames = [];
+  let t0 = 0;
+  cdp.on('Page.screencastFrame', (f) => {
+    frames.push({ t: Date.now() - t0, data: f.data });
+    cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => {});
+  });
+  await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 55, maxWidth: W, maxHeight: H, everyNthFrame: 1 });
+  t0 = Date.now();
+  await page.goto(`http://localhost:${PORT}/${CG ? '?portal=crazygames' : ''}`, { waitUntil: 'commit' });
+  // The boot splash, while it loads.
+  await sleep(1200);
+  await shot('boot-1s');
+  await sleep(1800);
+  if ((await state()) === 'boot') await shot('boot-3s');
+
+  if (!CG) {
+    await waitState(['menu'], 180000);
+    await page.waitForFunction(() => window.__bl.ctx.net?.getStatus?.() === 'open', null, { timeout: 60000 });
+    await sleep(1800);
+    await shot('home');
+    const card = await page.evaluate(() => {
+      const r = document.querySelector('.sh-home__playwrap')?.getBoundingClientRect();
+      return r ? { x: Math.max(0, r.left - 16), y: Math.max(0, r.top - 16), width: r.width + 32, height: r.height + 32 } : null;
+    });
+    if (card) await shot('play-card', card);
+    await page.evaluate(() => document.querySelector('[data-id="play"]').click());
+  }
+  await waitState(['loading', 'preround', 'live'], 120000);
+  const loadAt = Date.now() - t0;
+  await sleep(350);
+  if ((await state()) === 'loading') {
+    await shot('loading-a');
+    report.clipped.loading = await page.evaluate(CLIPPED);
+  }
+  await sleep(1100);
+  if ((await state()) === 'loading') await shot('loading-b');
+  await waitState(['preround', 'live'], 120000);
+  const matchAt = Date.now() - t0;
+  let since = 0;
+  for (const ms of [250, 900, 1700]) {
+    await sleep(ms - since);
+    since = ms;
+    await shot(`start-${ms}ms`);
+    if (ms === 250) report.clipped.preround = await page.evaluate(CLIPPED);
+  }
+  await waitState(['live'], 60000);
+  await sleep(1200);
+  await shot('live-1s');
+  report.clipped.live = await page.evaluate(CLIPPED);
+  await sleep(2500);
+  await shot('live-4s');
+  await cdp.send('Page.stopScreencast').catch(() => {});
+
+  // The first guided prompt (MOVE after two still seconds once the cards have gone).
+  const guide = await page
+    .waitForFunction(() => document.querySelector('.hud-guide.is-on')?.textContent || '', null, { timeout: 20000, polling: 100 })
+    .then((h) => h.jsonValue())
+    .catch(() => '');
+  report.firstPrompt = guide;
+  if (guide) await shot('guide');
+
+  // The ping corner: a steady 40, 260 and 420 ms for 6.5 s each (the page's own net, read by the HUD).
+  report.ping = {};
+  for (const ms of [40, 260, 420]) {
+    await page.evaluate((v) => {
+      window.__bl.ctx.net.getPing = () => v;
+    }, ms);
+    await sleep(6500);
+    const corner = await page.evaluate(() => {
+      const el = document.querySelector('.hud-net__stat');
+      if (!el) return null;
+      const cs = getComputedStyle(el);
+      return { text: el.textContent, hidden: el.classList.contains('is-hidden') || cs.display === 'none' || Number(cs.opacity) < 0.05, warn: el.classList.contains('is-warn'), bad: el.classList.contains('is-bad'), color: getComputedStyle(el.querySelector('.hud-net__num') || el).color };
+    });
+    report.ping[ms] = corner;
+    await shot(`ping-${ms}`, { x: W - 260, y: 0, width: 260, height: 90 });
+  }
+
+  // The timeline and the screen's longest stand-stills (the boot: navigation to the app's first state
+  // past boot; the match load: loading to the pre-round).
+  const fm = await page.evaluate(() => window.__fm);
+  report.states = fm.states;
+  report.homeUp = fm.homeUp;
+  report.homeEverPressable = CG ? fm.homeUp.some((h) => h.up) : null;
+  const bootEnd = fm.states.find((s) => s.state !== 'boot')?.t ?? 0;
+  const gap = (from, to) => {
+    let worst = 0;
+    let at = from;
+    const inside = frames.filter((f) => f.t >= from && f.t <= to);
+    for (let i = 1; i < inside.length; i++) {
+      const d = inside[i].t - inside[i - 1].t;
+      if (d > worst) {
+        worst = d;
+        at = inside[i - 1].t;
+      }
+    }
+    return { worstMs: worst, at, frames: inside.length };
+  };
+  // The first painted frame of the splash, to the end of the boot (page time and our time differ a little).
+  const firstFrame = frames[0]?.t ?? 0;
+  report.gaps.boot = gap(firstFrame, Math.max(firstFrame, bootEnd));
+  report.gaps.matchLoad = gap(loadAt, matchAt);
+  report.loadAt = loadAt;
+  report.matchAt = matchAt;
+  for (const f of frames.filter((x) => x.t <= matchAt + 500)) writeFileSync(resolve(CAST, `${String(f.t).padStart(6, '0')}.jpg`), Buffer.from(f.data, 'base64'));
+  report.errors = errors;
+  await context.close();
+} catch (err) {
+  failed = true;
+  report.failure = String(err && err.stack ? err.stack : err);
+  console.error(err);
+} finally {
+  writeFileSync(resolve(OUT, `${NAME}.json`), JSON.stringify(report, null, 2));
+  await browser.close().catch(() => {});
+  await qa.close().catch(() => {});
+}
+console.log(JSON.stringify({ name: NAME, homeEverPressable: report.homeEverPressable, gaps: report.gaps, clipped: Object.fromEntries(Object.entries(report.clipped).map(([k, v]) => [k, (v || []).map((c) => c.text)])), firstPrompt: report.firstPrompt, ping: report.ping, errors: (report.errors || []).slice(0, 5) }, null, 1));
+process.exit(failed ? 1 : 0);

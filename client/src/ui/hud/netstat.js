@@ -1,13 +1,22 @@
-// Ping and frame rate, top right corner. Each is shown only when its setting
-// is on; the numbers are refreshed four times a second.
+// Ping and frame rate, top right corner; the numbers are refreshed four times a second.
+// The frame rate shows only while its setting is on. The ping (firstmin-1: a red 821 ms at spawn was a
+// reviewer's first number on screen, a spike on a loaded host): with its setting off (the default) it shows
+// only while the connection is really slow (over PING_HIGH for PING_SHOW_MS on end) and goes again once it
+// has been back under for PING_CLEAR_MS; on, it stays up. Either way a slow ping is the brass of a warning,
+// red only past PING_BAD. The scoreboard keeps every player's ping.
 
 import { EV } from '../../../../shared/events.js';
 import { h, intCell, flag } from './util.js';
 
 const REFRESH_MS = 250;
-/** Round trips above these read as a warning, then as a problem. */
-const PING_WARN = 110;
-const PING_BAD = 180;
+/** A round trip over this is slow: the brass of a warning, and (setting off) what shows the ping. */
+export const PING_HIGH = 150;
+/** Over this it is a problem: red. */
+export const PING_BAD = 300;
+/** Setting off: the ping must stay over PING_HIGH this long before it shows itself (spikes never do). */
+export const PING_SHOW_MS = 5000;
+/** ...and back under for this long before it goes again. */
+export const PING_CLEAR_MS = 5000;
 
 function stat(parent, unit) {
   const el = h('span', 'hud-net__stat is-hidden', parent);
@@ -24,6 +33,11 @@ export function createNetstat(hud) {
   let showPing = !!settings?.get('showPing');
   let showFps = !!settings?.get('showFps');
   let next = 0;
+  /** Since when the ping has been over PING_HIGH (-1: it is not), and under it while shown (-1: it is not). */
+  let highSince = -1;
+  let lowSince = -1;
+  /** Setting off: the slow connection is being said. */
+  let slow = false;
 
   hud.on(EV.SETTINGS_CHANGED, (p) => {
     if (p.key === 'showPing') showPing = !!p.value;
@@ -31,24 +45,46 @@ export function createNetstat(hud) {
     next = 0;
   });
 
+  function track(ms, now) {
+    if (ms > PING_HIGH) {
+      if (highSince < 0) highSince = now;
+      lowSince = -1;
+      if (now - highSince >= PING_SHOW_MS) slow = true;
+    } else {
+      highSince = -1;
+      if (slow) {
+        if (lowSince < 0) lowSince = now;
+        if (now - lowSince >= PING_CLEAR_MS) {
+          slow = false;
+          lowSince = -1;
+        }
+      }
+    }
+  }
+
   return {
     update(S) {
       if (S.now < next) return;
       next = S.now + REFRESH_MS;
       const net = hud.ctx.net;
       const online = !!net && typeof net.getPing === 'function';
-      ping.setHidden(!(showPing && online));
-      if (showPing && online) {
-        const ms = Math.round(net.getPing() || 0);
+      const ms = online ? Math.round(net.getPing() || 0) : 0;
+      if (online) track(ms, S.now);
+      const on = online && (showPing || slow);
+      ping.setHidden(!on);
+      if (on) {
         ping.set(ms);
-        ping.setWarn(ms >= PING_WARN && ms < PING_BAD);
-        ping.setBad(ms >= PING_BAD);
+        ping.setWarn(ms > PING_HIGH && ms <= PING_BAD);
+        ping.setBad(ms > PING_BAD);
       }
       fps.setHidden(!showFps);
       if (showFps) fps.set(Math.round(hud.ctx.debug?.stats().fps || 0));
     },
     reset() {
       next = 0;
+      highSince = -1;
+      lowSince = -1;
+      slow = false;
     },
   };
 }

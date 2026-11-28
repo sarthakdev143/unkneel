@@ -85,6 +85,13 @@ export function createStatus(hud) {
     const item = { kind, title, sub: sub || '', tone: tone || '', ms: Math.min(ms, LINE_MS), at: hud.now(), priority: PRIORITY_KINDS.has(kind) };
     if (waiting) return;
     const same = queue.findIndex((q) => q.kind === kind);
+    // The Rise start card is up (firstmin-1: one line of status at a time, and the card is it): in turn.
+    if (hud.cardUp) {
+      if (same >= 0) queue[same] = item;
+      else queue.push(item);
+      trim();
+      return;
+    }
     if (lineUntil === 0 || lineKind === kind) {
       showItem(item);
       return;
@@ -219,6 +226,8 @@ export function createStatus(hud) {
     const id = match ? match.matchId : 0;
     if (id === liveShownFor) return;
     liveShownFor = id;
+    // The Rise start card is up: it names the mode and the goal; MATCH LIVE under it would be a second banner.
+    if (hud.cardUp) return;
     const sub = !match ? '' : match.mode === 'gungame' ? 'First kill with the knife wins' : match.mode === 'killconfirmed' ? `First to ${match.scoreLimit} confirms` : `First to ${match.scoreLimit} kills`;
     announce('live', 'Match live', sub, 'is-accent');
     // Muted from an earlier session (the M key, Settings): say so, or a match is silent with nothing to tell why.
@@ -271,11 +280,14 @@ export function createStatus(hud) {
         setLoadoutUnbound(key === '');
         loadoutLabel.textContent = key === '' ? 'Change loadout from the pause menu' : 'Loadout';
       }
-      // Status line: WAITING FOR PLAYERS holds while the phase is LOADING; anything else times out.
-      if (S.phase === PHASE.LOADING) {
+      // Status line: WAITING FOR PLAYERS holds while the phase is LOADING; anything else times out. Its
+      // title alone (firstmin-1: "WAITING FOR PLAYE… · STARTS WHEN EVERYONE HAS LOAD…" was clipped), and
+      // never in a guided match (nobody else is loading) nor under the Rise start card.
+      const match = S.game.getMatch();
+      if (S.phase === PHASE.LOADING && !match?.guided && !hud.cardUp) {
         if (!waiting) {
           queue.length = 0;
-          show('Waiting for players', 'Starts when everyone has loaded', '', 0, 'wait');
+          show('Waiting for players', '', '', 0, 'wait');
           waiting = true;
         }
       } else if (waiting) {
@@ -284,7 +296,16 @@ export function createStatus(hud) {
         lineKind = '';
         current = null;
         setLineOn(false);
-      } else if (lineUntil !== 0 && S.now >= lineUntil) {
+      } else if (hud.cardUp) {
+        // The card came over a timed line: the line goes (what is queued waits for the card).
+        if (lineUntil !== 0) {
+          lineUntil = 0;
+          lineKind = '';
+          current = null;
+          setLineOn(false);
+        }
+      } else if ((lineUntil !== 0 && S.now >= lineUntil) || (lineUntil === 0 && queue.length > 0)) {
+        // A line's time is up, or the card has gone with news queued behind it: the next one that is still news.
         lineUntil = 0;
         lineKind = '';
         current = null;
@@ -294,15 +315,16 @@ export function createStatus(hud) {
       }
 
       // Pre-round: the team splash and match terms above the crosshair, the countdown and the
-      // loadout hint below it. The loadout hint is also there while waiting for players.
-      const match = S.game.getMatch();
+      // loadout hint below it. The loadout hint is also there while waiting for players. A Rise match has
+      // its start card there instead (rise.js, firstmin-1): never TEAM CROWN / FIRST TO 50 KILLS.
       const preOn = S.phase === PHASE.PREROUND && !!match;
-      if (setUpperOn(preOn) && preOn) preEnter.play();
+      const upperOn = preOn && match.mode !== 'rise';
+      if (setUpperOn(upperOn) && upperOn) preEnter.play();
       const lowerOn = preOn || (S.phase === PHASE.LOADING && S.alive);
       setLowerOn(lowerOn);
       setResumePre(lowerOn);
       if (preOn) {
-        describe(S, match);
+        if (upperOn) describe(S, match);
         const left = S.game.getPhaseTimeLeft();
         const seconds = left > 0 ? Math.ceil(left / 1000) : 0;
         const counting = seconds > 0 && seconds <= 9;

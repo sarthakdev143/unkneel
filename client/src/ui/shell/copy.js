@@ -47,7 +47,7 @@ export const SETTING_NOTES = Object.freeze({
   fov: 'Wider shows more and makes distant targets smaller.',
   quality: 'Auto suits this machine. Detail changes at the next map load.',
   showFps: 'Frames per second in the corner of the screen during a match.',
-  showPing: 'Your round trip to the server, in milliseconds.',
+  showPing: 'Your round trip to the server, in milliseconds. Off, it shows by itself while the connection is slow.',
   hudSize: 'Health, ammo, score and the minimap grow or shrink together.',
   volMaster: 'Overall level of everything you hear.',
   volEffects: 'Weapons, footsteps, impacts and explosions.',

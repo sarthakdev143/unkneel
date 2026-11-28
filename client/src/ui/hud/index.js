@@ -124,6 +124,10 @@ export function createHud() {
     isShown: () => shown,
     /** Frame time for event handlers: events arrive during game.update, before this frame's hud.update. */
     now: () => (ctx.debug && ctx.debug.frame && ctx.debug.frame.now) || performance.now(),
+    /** When this match's HUD came up (frame time; -1 while hidden): the Rise start card shows only at its start. */
+    shownAt: -1,
+    /** The Rise start card is up (rise.js): the status line and the guided prompts wait for it. */
+    cardUp: false,
   };
 
   function add(name, factory) {
@@ -213,6 +217,7 @@ export function createHud() {
     const show = allowed && !!game && (state === 'preround' || state === 'live');
     if (show !== shown) {
       shown = show;
+      hud.shownAt = show ? (frame && frame.now) || performance.now() : -1;
       setHidden(!show);
       // Leaving the match (the end banner belongs to the shell): let go of everything modal.
       if (!show) {
@@ -375,6 +380,9 @@ export function createHud() {
       engaged = false;
       died = false;
       setBehind(false);
+      // A match that starts with the HUD already up (a public PLAY AGAIN's next match): its start is now.
+      if (shown) hud.shownAt = hud.now();
+      hud.cardUp = false;
       resetAll();
       sizeDirty = true;
       // Behind the loading screen: the first hold of the scoreboard key only shows it.

@@ -115,7 +115,7 @@ test('gun feel: Heavy is the only feel (polish 5: the owner heard no difference)
 });
 
 test('migration (version 6, polish 5): every older record gets gunFeel heavy whatever it held, and is written back once with the rest kept', () => {
-  assert.equal(SETTINGS_VERSION, 6);
+  assert.ok(SETTINGS_VERSION >= 6);
   for (const held of ['current', 'heavy', undefined, 'junk']) {
     const stored = { aimFeel: 'classic', sensitivity: 2.5, fov: 95, _v: 5 };
     if (held !== undefined) stored.gunFeel = held;
@@ -123,16 +123,35 @@ test('migration (version 6, polish 5): every older record gets gunFeel heavy wha
     const { settings } = make({ storage });
     assert.equal(settings.get('gunFeel'), 'heavy', String(held));
     assert.deepEqual([settings.get('aimFeel'), settings.get('sensitivity'), settings.get('fov')], ['classic', 2.5, 95], 'the rest is kept');
-    assert.deepEqual([storage.read().gunFeel, storage.read()._v], ['heavy', 6], `${held}: written back at once, migrated`);
+    assert.deepEqual([storage.read().gunFeel, storage.read()._v], ['heavy', SETTINGS_VERSION], `${held}: written back at once, migrated`);
   }
   // An up-to-date record is not rewritten on load.
-  const storage = memoryStorage({ gunFeel: 'heavy', aimFeel: 'classic', _v: 6 });
+  const storage = memoryStorage({ gunFeel: 'heavy', aimFeel: 'classic', _v: SETTINGS_VERSION });
   const before = JSON.stringify(storage.read());
   make({ storage });
   assert.equal(JSON.stringify(storage.read()), before);
   // An old record still takes the earlier migrations too.
   const old = make({ stored: { aimFeel: 'classic', gunFeel: 'current', _v: 3 } }).settings;
   assert.deepEqual([old.get('aimFeel'), old.get('gunFeel')], ['steady', 'heavy']);
+});
+
+// firstmin-1: a red 821 ms in the corner at spawn was a reviewer's first number on screen. The ping is
+// hidden by default and shows by itself only while the connection is slow (hud/netstat.js); "on" in
+// Settings keeps it up for a player who wants it.
+test('migration (version 7, firstmin-1): the ping is off by default; a stored on that is only the old default goes off; a later choice is kept', () => {
+  assert.equal(SETTINGS_VERSION, 7);
+  const { settings } = make();
+  assert.equal(settings.get('showPing'), false, 'a fresh guest: no ping in the corner');
+  assert.equal(settings.defaults.showPing, false);
+  for (const v of [6, 3, undefined]) {
+    const storage = memoryStorage({ showPing: true, showFps: true, sensitivity: 2.5, _v: v });
+    const { settings: s } = make({ storage });
+    assert.equal(s.get('showPing'), false, `a v${v} record's on was the default, never a choice`);
+    assert.deepEqual([s.get('showFps'), s.get('sensitivity')], [true, 2.5], 'the rest is kept');
+    assert.deepEqual([storage.read().showPing, storage.read()._v], [false, 7], 'written back at once');
+  }
+  assert.equal(make({ stored: { showPing: true, _v: 7 } }).settings.get('showPing'), true, 'turned on since: kept');
+  assert.equal(make({ stored: { showPing: false, _v: 6 } }).settings.get('showPing'), false);
 });
 
 test('migration (version 5, polish 3): the mute key that was only ever the default M is unbound; a player\'s own mute key is kept', () => {

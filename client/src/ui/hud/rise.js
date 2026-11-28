@@ -9,6 +9,12 @@
 //   kill marker's shape round the aim point, in place of the plain hit marker its hit started.
 // - The last BLEED_URGENT_MS of a down: the arc blinks once a second (hudRise.css, opacity only).
 // - A death clears all of it, a stamp still playing included.
+// - The start card (firstmin-1): at the start of every Rise match (its first moments on screen, a match joined
+//   in progress too), where the pre-round banner was: RISE, its three steps in one row with their icons
+//   (get downed, fight from one knee, drop one and stand back up) and the goal. It goes by itself after
+//   START_CARD_MS, or at the player's first input (a shot, aim, a reload, a move, a turn) once
+//   START_CARD_MIN_MS has given it a glance; while it is up the status line and the guided prompts wait
+//   (hud.cardUp).
 // The grey, the vignette and the heartbeat are fx's and audio's (they read LocalView.downed); the
 // drop of the camera is the game's own (localPlayer.js).
 
@@ -40,6 +46,54 @@ const KILL_FRAMES = [
 ];
 /** The Rise mark (client/public/brand/logo-mark.svg, direction A), drawn inline in the gold. */
 const RISE_MARK = 'M32 4L52 24L52 36L32 16L12 36L12 24ZM12 48L28 32L28 44L12 60ZM36 32L52 48L52 60L36 44Z';
+
+/** The start card's longest stay, and the glance it always gets before an input can put it away (ms). */
+export const START_CARD_MS = 5500;
+export const START_CARD_MIN_MS = 1500;
+/** It shows only in a match's first moments on screen (ms since the HUD came up for it): never late. */
+const START_CARD_LATE_MS = 2500;
+/** A turn (radians, yaw and pitch) or a speed (m/s) that counts as the first input. */
+const CARD_TURN = 0.3;
+const CARD_SPEED = 1;
+/**
+ * Phosphor (bold, the 256 grid, MIT: licenses/phosphor.txt): caret-double-down (caret-down twice, 80 apart),
+ * turned for the rise, and crosshair-simple.
+ */
+const ICON_DOWN =
+  'M216.49,56.49l-80,80a12,12,0,0,1-17,0l-80-80a12,12,0,0,1,17-17L128,111l71.51-71.52a12,12,0,0,1,17,17Z' +
+  'M216.49,136.49l-80,80a12,12,0,0,1-17,0l-80-80a12,12,0,0,1,17-17L128,191l71.51-71.52a12,12,0,0,1,17,17Z';
+const ICON_FIGHT =
+  'M128,20A108,108,0,1,0,236,128,108.12,108.12,0,0,0,128,20Zm12,191.13V184a12,12,0,0,0-24,0v27.13A84.18,84.18,0,0,1,44.87,140H72a12,12,0,0,0,0-24H44.87A84.18,84.18,0,0,1,116,44.87V72a12,12,0,0,0,24,0V44.87A84.18,84.18,0,0,1,211.13,116H184a12,12,0,0,0,0,24h27.13A84.18,84.18,0,0,1,140,211.13Z';
+/** The three steps, in a player's words (the brief's): what happens, what you do, how you get up. */
+export const RISE_STEPS = Object.freeze([
+  Object.freeze({ id: 'down', text: 'Get downed' }),
+  Object.freeze({ id: 'fight', text: 'Fight from one knee' }),
+  Object.freeze({ id: 'rise', text: 'Drop one, stand back up' }),
+]);
+/** The goal in Rise's own words: a finish (or a bleed-out) is a kill, a drop is not (6.4). */
+export const riseGoal = (match) => `First team to ${match?.scoreLimit ?? 0} kills`;
+
+/** The start card: built once, its goal written per match. */
+function startCard(parent) {
+  const el = h('div', 'hud-rcard', parent);
+  el.setAttribute('aria-live', 'polite');
+  const title = h('div', 'hud-rcard__title', el);
+  const mark = svg('svg', { class: 'hud-rcard__mark', viewBox: '0 0 64 64', 'aria-hidden': 'true' }, title);
+  svg('path', { d: RISE_MARK }, mark);
+  h('span', 'hud-rcard__word', title, 'Rise');
+  h('i', 'hud-rcard__rule', el);
+  const row = h('div', 'hud-rcard__steps', el);
+  RISE_STEPS.forEach((step, i) => {
+    if (i > 0) h('i', 'hud-rcard__next', row);
+    const cell = h('div', `hud-rcard__step${step.id === 'rise' ? ' is-rise' : ''}`, row);
+    const icon = svg('svg', { viewBox: '0 0 256 256', 'aria-hidden': 'true' }, cell);
+    const d = step.id === 'fight' ? ICON_FIGHT : ICON_DOWN;
+    svg('path', step.id === 'rise' ? { d, transform: 'rotate(180 128 128)' } : { d }, icon);
+    h('span', 'hud-rcard__label', cell, step.text);
+  });
+  const goal = h('div', 'hud-rcard__goal', el);
+  return { el, goal, setOn: flag(el, 'is-on') };
+}
 
 function seenHint() {
   try {
@@ -185,7 +239,57 @@ export function createRise(hud, feed) {
     stampUntil = hud.now() + STAMP_MS;
   });
 
+  // ---- the start card --------------------------------------------------------------------------
+  const card = startCard(el);
+  /** The match it came up for, when (0: down), the view then, and whether the player has acted since. */
+  let cardMatch = -1;
+  let cardAt = 0;
+  let cardYaw = 0;
+  let cardPitch = 0;
+  let acted = false;
+  /** An input counts once the card has had its glance. */
+  const act = () => {
+    if (cardAt && hud.now() - cardAt >= START_CARD_MIN_MS) acted = true;
+  };
+  hud.on(EV.LOCAL_FIRE, act);
+  hud.on(EV.LOCAL_ADS, (p) => p?.on && act());
+  hud.on(EV.LOCAL_RELOAD, (p) => p?.stage === 'start' && act());
+  function cardDown() {
+    if (!cardAt) return;
+    cardAt = 0;
+    acted = false;
+    card.setOn(false);
+    hud.cardUp = false;
+  }
+  function cardUpdate(S, downed) {
+    const match = S.game?.getMatch?.() || null;
+    if (!cardAt) {
+      const fresh = !!match && match.mode === 'rise' && match.matchId !== cardMatch && !hud.ctx.session?.offline;
+      if (!fresh || hud.shownAt < 0 || S.now - hud.shownAt > START_CARD_LATE_MS || downed) return;
+      cardMatch = match.matchId;
+      cardAt = S.now;
+      acted = false;
+      cardYaw = S.state ? S.state.yaw : 0;
+      cardPitch = S.state ? S.state.pitch : 0;
+      card.goal.textContent = riseGoal(match);
+      card.setOn(true);
+      hud.cardUp = true;
+      return;
+    }
+    const age = S.now - cardAt;
+    const s = S.state;
+    if (s && S.alive && age >= START_CARD_MIN_MS) {
+      let turned = (s.yaw - cardYaw) % (Math.PI * 2);
+      if (turned > Math.PI) turned -= Math.PI * 2;
+      else if (turned < -Math.PI) turned += Math.PI * 2;
+      if (s.vx * s.vx + s.vz * s.vz > CARD_SPEED * CARD_SPEED || Math.abs(turned) + Math.abs(s.pitch - cardPitch) > CARD_TURN) acted = true;
+    }
+    if (age >= START_CARD_MS || acted || downed || !match || match.matchId !== cardMatch) cardDown();
+  }
+
   const clear = () => {
+    cardDown();
+    cardMatch = -1;
     setRingOn(false);
     setUrgent(false);
     setDowned(false);
@@ -198,12 +302,17 @@ export function createRise(hud, feed) {
     stampIn.stop();
     dropIn.stop();
   };
-  // A death within the stamp's 1.5 s: never UNKNEELED over it.
-  hud.on(EV.LOCAL_DIED, clear);
+  // A death within the stamp's 1.5 s: never UNKNEELED over it (nor the start card: a death in its moments).
+  hud.on(EV.LOCAL_DIED, () => {
+    const shown = cardMatch;
+    clear();
+    cardMatch = shown;
+  });
 
   return {
     update(S) {
       const info = S.alive && S.game && typeof S.game.getDownInfo === 'function' ? S.game.getDownInfo() : null;
+      cardUpdate(S, !!info);
       setDowned(!!info);
       if (info) {
         const total = Math.max(1, info.until - info.at);
@@ -232,5 +341,7 @@ export function createRise(hud, feed) {
       }
     },
     reset: clear,
+    /** The HUD went (the match's end): the card with it. */
+    hidden: cardDown,
   };
 }
