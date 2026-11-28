@@ -244,8 +244,22 @@ export class Locomotion {
       f.holdY = 0;
       f.holdP = 0;
       f.lastY = NaN;
+      // gait-2: the swing's window, the reach guard's targets and shifts, the release (a healed pose starts
+      // over from these: a NaN in one stayed in the guard and broke the next frames' pose again).
+      f.win = SIDE_WINDOW;
+      f.gx = 0;
+      f.gz = 0;
+      f.gTx = 0;
+      f.gTz = 0;
+      f.needM = 0;
+      f.released = false;
+      f.relP = 0;
+      f.landW = 1;
     }
     this.snap = true;
+    this.pelvisX = 0;
+    this.fdt = 0;
+    this.dutyC = 0.5;
     this.phase = 0;
     this.gait = false;
     this.back = false;
