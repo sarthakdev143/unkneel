@@ -84,3 +84,23 @@ test('an atlas that cannot be painted (settle throws or comes back false) takes 
     env.dispose();
   }
 });
+
+test('the atlas is painted in the worker on Home\'s builds only: off Home (boot, a match load) the page paints it, as it did (a worker starting on a busy laptop made a returning player\'s build 0.3-0.4 s longer)', { skip: SKIP_WORLD }, async () => {
+  const mapDef = await loadMap('testrange');
+  const engine = { scene: { add: () => {} }, prepareWorld: () => Promise.resolve(true), precompile: () => Promise.resolve() };
+  for (const [state, want] of [['menu', true], ['boot', false], ['loading', false]]) {
+    const seen = [];
+    const decalLayer = (opts) => {
+      seen.push(opts.worker);
+      return createDecalLayer(opts);
+    };
+    const env = createEnvironment({ decalLayer });
+    env.init({ world: createWorld(mapDef), mapDef, debug: { reportError() {}, registerCommand() {} }, engine, app: { getState: () => state } });
+    await env.dev.ready();
+    const handle = await env.buildMap(mapDef);
+    assert.ok(handle, state);
+    assert.deepEqual(seen, [want], `${state}: worker ${want}`);
+    handle.dispose();
+    env.dispose();
+  }
+});

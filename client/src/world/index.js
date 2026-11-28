@@ -232,8 +232,10 @@ export function createEnvironment(options = {}) {
       const needMesher = () => getMesher().catch(() => undefined);
       // ---- 0. materials (first: the worker starts on them before anything else) --
       onProgress(0, 'Generating materials');
-      // The decal atlas's paint worker starts (and loads its face) while the world is made (step 4).
-      spawnDecalPainter();
+      // The decal atlas's paint worker starts (and loads its face) while the world is made (step 4): on Home's
+      // build only. Off Home (boot, a match load) the page paints it, as it did: no frame there to protect, and a
+      // worker starting on a busy laptop made a returning player's build 0.3-0.4 s longer (home-smooth review).
+      if (home) spawnDecalPainter();
       slicer.stage = 'trim';
       const trims = buildTrimSolids(mapDef);
       if (!assetLoad) needMesher();
@@ -433,7 +435,7 @@ export function createEnvironment(options = {}) {
       phase('finish packs (waited)');
       slicer.stage = 'props';
       const q = quality();
-      decals = (options.decalLayer || createDecalLayer)({ textureSize: q?.textureSize ?? 1024, anisotropy: Math.min(q?.anisotropy ?? 8, ctx?.engine?.getMaxAnisotropy?.() ?? 8), baker, world, report });
+      decals = (options.decalLayer || createDecalLayer)({ textureSize: q?.textureSize ?? 1024, anisotropy: Math.min(q?.anisotropy ?? 8, ctx?.engine?.getMaxAnisotropy?.() ?? 8), baker, world, report, worker: home });
       // Its atlas's paint worker starts (and loads its face) while the props are placed.
       decals.prewarm();
       const placed = await placeProps({

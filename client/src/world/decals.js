@@ -52,7 +52,7 @@ function tiling(r) {
  * @param {(source: string, err: unknown) => void} opts.report
  */
 export function createDecalLayer(opts) {
-  const atlas = createDecalAtlas({ size: opts.textureSize >= 1024 ? 2048 : 1024, anisotropy: opts.anisotropy });
+  const atlas = createDecalAtlas({ size: opts.textureSize >= 1024 ? 2048 : 1024, anisotropy: opts.anisotropy, worker: opts.worker });
   /** @type {Array<object>} */
   const requests = [];
   const contacts = [];

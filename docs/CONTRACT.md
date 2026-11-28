@@ -5759,7 +5759,9 @@ progress (`'Generating materials'`, `'Building geometry'`, `'Baking light'`, `'P
    was 90-230 ms per cell slice in Home's backdrop build (home-smooth). A worker that has not started
    within `PAINT_OFF_START_MS` (10 s from the paint's request) or has not sent the atlas `PAINT_OFF_MS` (20 s) after, or that fails,
    is let go and the page paints the atlas itself there, a cell a slice, as before; a build gone meanwhile
-   stops it and gets no atlas. An atlas that cannot be painted at all (`settle` throws or comes back false
+   stops it and gets no atlas. The worker is a build on Home's only (as for prepareWorld): off Home (boot, a
+   match load) the page paints the atlas, as before (a worker starting on a busy laptop made a returning
+   player's build 0.3-0.4 s longer). An atlas that cannot be painted at all (`settle` throws or comes back false
    with the build still wanted) takes the decals with it, never the world (as before); a paint worker
    spawned ahead is let go however the build ends (`release`). The worker's pixels match the page's but for
    the anti-aliased edge of a clipped path (184 texels of the manhole's grip pattern, at most 13/255):
