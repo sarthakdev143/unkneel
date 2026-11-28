@@ -51,7 +51,7 @@ const RISE_MARK = 'M32 4L52 24L52 36L32 16L12 36L12 24ZM12 48L28 32L28 44L12 60Z
 export const START_CARD_MS = 5500;
 export const START_CARD_MIN_MS = 1500;
 /** It shows only in a match's first moments on screen (ms since the HUD came up for it): never late. */
-const START_CARD_LATE_MS = 2500;
+const START_CARD_LATE_MS = 4000;
 /** The keys whose press counts as the first input (with a shot, aiming and a reload: rise.js's events). */
 const CARD_KEYS = Object.freeze(['forward', 'back', 'left', 'right', 'jump', 'crouch', 'sprint']);
 /**

@@ -352,6 +352,11 @@ export function createHud() {
       hud.on(EV.MATCH_END, () => {
         named.chat?.close();
       });
+      // A Rise match is incoming: its chunk is asked for now, with the whole load to arrive in (firstmin-1: asked
+      // for at onMatchStart, after the world's build, it could come after its start card's moment).
+      hud.on(EV.MATCH_INCOMING, (p) => {
+        if (p?.match?.mode === 'rise') loadRise();
+      });
       hud.on(EV.POINTER_LOCK, (p) => {
         if (p && !p.locked) engaged = true;
       });

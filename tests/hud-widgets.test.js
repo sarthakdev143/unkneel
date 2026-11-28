@@ -872,6 +872,22 @@ test('status (firstmin-1): WAITING FOR PLAYERS is one short line (it was clipped
   g.ok();
 });
 
+// firstmin-1: under load the Rise chunk, asked for only at onMatchStart (after the world's build), came after
+// the card's moment. It is asked for as the Rise match is incoming, so it has the whole load to arrive.
+test('RISE: its HUD chunk is asked for as soon as a Rise match is incoming, before the world is built', opts, async () => {
+  const h = harness();
+  assert.equal(h.el('hud-rise'), null);
+  h.emit(EV.MATCH_INCOMING, { match: { ...h.game.match, mode: 'rise' } });
+  for (let i = 0; i < 20 && !h.el('hud-rise'); i++) await new Promise((r) => setTimeout(r, 5));
+  assert.ok(h.el('hud-rise'), 'in before onMatchStart');
+  const t = harness();
+  t.emit(EV.MATCH_INCOMING, { match: { ...t.game.match, mode: 'tdm' } });
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(t.el('hud-rise'), null, 'never for another mode');
+  h.ok();
+  t.ok();
+});
+
 test('RISE start card: the guided prompts wait while it is up', opts, async () => {
   const storage = fakeStorage();
   globalThis.localStorage = storage;
