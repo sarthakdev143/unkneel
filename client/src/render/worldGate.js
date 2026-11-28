@@ -61,17 +61,10 @@ export function createWorldGate() {
       if (!matchLoading) this.warm();
     },
     /**
-     * Hold the warm frames of a hidden world (not a shown one, nor warmFrames): its programs are still
-     * being prepared through the program queue, and a warm frame now would compile, link and first-use
-     * them in the frame (home-smooth: 300-400 ms at Home's backdrop). Released, the warm frames come.
-     * @param {boolean} on
-     */
-    hold(on) {
-      held = !!on;
-    },
-    /**
-     * Hold the warm frames until `done` settles (and every other preparation has): one of the world's
-     * preparations (engine.prepareWorld). @param {Promise<any>} done @returns {Promise<any>} `done`'s
+     * Hold the warm frames of a hidden world (not a shown one, nor warmFrames) until `done` settles, and
+     * every other preparation has: its programs are still being prepared through the program queue, and a
+     * warm frame now would compile, link and first-use them in the frame (home-smooth: 300-400 ms at Home's
+     * backdrop). Released, the warm frames come. @param {Promise<any>} done @returns {Promise<any>} `done`'s
      */
     prepare(done) {
       preparing.add(done);

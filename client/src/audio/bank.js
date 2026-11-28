@@ -118,7 +118,6 @@ export function createBank(opts = {}) {
   let watchdog = 0;
   /** The worker is late (WORKER_ASSIST_MS): sounds somebody waits for are made here meanwhile. */
   let assist = false;
-  let assistTimer = 0;
   /** When the worker was made, and how long it took to say it started (stats: the watchdog's margin). */
   let workerMadeAt = 0;
   let startedMs = null;
@@ -193,7 +192,6 @@ export function createBank(opts = {}) {
     worker = null;
     workerAlive = false;
     clearTimeout(watchdog);
-    clearTimeout(assistTimer);
     pending = pending.filter(([i, v]) => !has(records[i], v));
     kick();
   }
@@ -211,7 +209,6 @@ export function createBank(opts = {}) {
       const m = e.data;
       workerAlive = true;
       clearTimeout(watchdog);
-      clearTimeout(assistTimer);
       assist = false;
       // Running: its sounds follow, however long the first takes.
       if (m && m.started) {
@@ -228,13 +225,16 @@ export function createBank(opts = {}) {
       fallBack();
     };
     // A worker that never starts (blocked module, CSP) must not leave the game silent.
+    // Late (WORKER_ASSIST_MS): what somebody waits for is made here meanwhile; still silent, given up on.
+    const startMs = opts.workerStartMs ?? WORKER_START_MS;
+    const assistMs = Math.min(startMs, opts.workerAssistMs ?? WORKER_ASSIST_MS);
     watchdog = setTimeout(() => {
-      if (!workerAlive) fallBack();
-    }, opts.workerStartMs ?? WORKER_START_MS);
-    assistTimer = setTimeout(() => {
-      assist = !workerAlive;
+      assist = true;
       kick();
-    }, opts.workerAssistMs ?? WORKER_ASSIST_MS);
+      watchdog = setTimeout(() => {
+        if (!workerAlive) fallBack();
+      }, startMs - assistMs);
+    }, assistMs);
     return true;
   }
 
@@ -450,7 +450,6 @@ export function createBank(opts = {}) {
     dispose() {
       disposed = true;
       clearTimeout(watchdog);
-      clearTimeout(assistTimer);
       clearTimeout(sliceTimer);
       if (worker) worker.terminate();
       worker = null;

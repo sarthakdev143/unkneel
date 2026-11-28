@@ -168,17 +168,19 @@ test('world gate: a world whose programs are still being prepared is not warm-dr
   // program queue and holds the warm frames until that is done.
   const gate = createWorldGate();
   gate.setVisible(false, true);
-  gate.hold(true);
+  let end;
+  const prepared = gate.prepare(new Promise((r) => (end = r)));
   gate.loaded(false);
   let drawn = 0;
   for (let i = 0; i < 30; i++) drawn += gate.frame() ? 1 : 0;
   assert.equal(drawn, 0, 'held: no warm frame');
-  gate.hold(false);
+  end(true);
+  await prepared;
   drawn = 0;
   for (let i = 0; i < 30; i++) drawn += gate.frame() ? 1 : 0;
   assert.equal(drawn, WORLD_WARM_FRAMES, 'released: its warm frames, once');
   // A match joined in progress asks for frames behind the loading screen: a hold never keeps them.
-  gate.hold(true);
+  gate.prepare(new Promise(() => {}));
   const warmed = gate.warmFrames(2);
   assert.equal(gate.frame(), true);
   assert.equal(gate.frame(), true);
