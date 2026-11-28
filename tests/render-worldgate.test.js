@@ -196,5 +196,18 @@ test('engine: the backdrop\'s programs are prepared through the program queue, a
   assert.match(prepare, /programs\.run\(list\)/);
   assert.match(prepare, /uploadAhead\(renderer, live, world, camera\)/, 'and every object\'s buffers and textures, a few a unit');
   assert.match(prepare, /list\.push\(\(\) => \(renderer && !contextLost \? renderer\.info\.programs\.slice\(\) : \[\]\)\)/, 'and last every program, first used at a step\'s start (boot\'s ones too)');
-  assert.match(block(src, 'update(dt, frame) {'), /if \(frame\?\.state === 'loading'\) worldGate\.hold\(false\);/, 'a match load drops the hold (prepareScenes takes over)');
+  const loading = block(block(src, 'update(dt, frame) {'), "if (frame?.state === 'loading') {");
+  assert.match(loading, /worldGate\.hold\(false\);/, 'a match load drops the hold (prepareScenes takes over)');
+  assert.match(loading, /for \(const run of \[\.\.\.worldRuns\]\) run\.cancel\(\);/, 'and cancels what Home\'s preparation had queued');
+  assert.match(loading, /worldPlanned = \{ preset: null, keys: new Set\(\) \};/, 'replanned if Home prepares a world again');
+  assert.match(prepare, /worldRuns\.add\(done\);/);
+  assert.match(prepare, /worldRuns\.delete\(done\);/);
+});
+
+test('engine: no preparation of Home\'s is queued behind a match\'s loading screen (it held the match\'s warm-up back 250-300 ms: home-smooth)', () => {
+  const src = source('client/src/render/index.js');
+  const prepare = block(src, 'prepareWorld(root) {');
+  const skip = prepare.indexOf("if (frameState === 'loading' || ctx.app?.getState?.() === 'loading') return Promise.resolve(true);");
+  assert.ok(skip > 0, 'a match loading: nothing is planned');
+  assert.ok(skip < prepare.indexOf('addUnits('), 'before anything is planned');
 });
