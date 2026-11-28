@@ -40,7 +40,10 @@ test('frame 0: the menu\'s picture, the logo mark and the wordmark inlined from 
 test('requests: the menu still and the two brand files Home shows, page-relative and low priority; no style sheet', () => {
   assert.match(controller, /still\.src = 'art\/menu\.webp'/);
   assert.match(controller, /\['brand\/logo-mark\.svg', 'brand\/wordmark\.svg'\]/);
-  assert.ok(!/["']\/(art|brand)\//.test(controller), 'page-relative (a subfolder build must find them)');
+  // firstmin-1: the first match's loading screen stood on a dark ground while its still downloaded. Once the
+  // splash's own still is in, the default map's (a first visit's guided match, the rotation's first map) is warmed.
+  assert.match(controller, /still\.onload = function \(\) \{[\s\S]*?warm\('keyart\/drydock\.webp'\)/, 'after the still, never beside it');
+  assert.ok(!/["']\/(art|brand|keyart)\//.test(controller), 'page-relative (a subfolder build must find them)');
   assert.equal((controller.match(/fetchPriority = 'low'/g) || []).length, 2, 'never ahead of the entry module');
   assert.ok(!/<link[^>]+rel=["']stylesheet/.test(html), 'the splash needs no style sheet request');
   const external = [...html.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)["']/gi)].map((m) => m[1]);

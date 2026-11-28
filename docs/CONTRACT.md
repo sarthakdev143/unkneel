@@ -3974,7 +3974,7 @@ Home shows none, on a phone held upright, the splash's fades) (their layout posi
 transform aside; `translate` and `scale`, 420 ms, ease-out) while the picture, the line and any note fade
 (400 ms) and Home's blocks enter from the left; Home's own mark and wordmark wait hidden under the glide
 and show when it lands (440 ms, then the splash is removed). Reduced motion, or no mark: a 220 ms fade. The controller also warms the two
-brand files Home shows (low priority). Requests before the entry module: the still and the brand
+brand files Home shows (low priority) and, once its still is in, the default map's key art (`keyart/drydock.webp`, low priority; firstmin-1: the first match's loading screen, a first visit's guided match and the rotation's first map, stood on a dark ground while it downloaded). Requests before the entry module: the still and the brand
 files; no style sheet, no `backdrop-filter`; the one static preload is the UI face, which `main.js`
 waits for (the splash itself needs none). Its head carries the search and link-preview
 metadata (title, description, canonical address, Open Graph and X card with `og-image.jpg`, a

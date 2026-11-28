@@ -211,12 +211,16 @@
           var reduced = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
           var still = new Image();
           still.fetchPriority = 'low';
+          var warm = function (src) { var i = new Image(); i.fetchPriority = 'low'; i.src = src; };
           still.onload = function () {
             plate.style.backgroundImage = 'url("' + still.src + '")';
             plate.classList.add('is-ready');
+            // The first match's loading screen (the default map's still: a first visit's guided match, the
+            // rotation's first map) then has its picture at once, never a dark ground.
+            warm('keyart/drydock.webp');
           };
           still.src = 'art/menu.webp';
-          ['brand/logo-mark.svg', 'brand/wordmark.svg'].forEach(function (src) { var i = new Image(); i.fetchPriority = 'low'; i.src = src; });
+          ['brand/logo-mark.svg', 'brand/wordmark.svg'].forEach(warm);
           function ease(to, ms) {
             to = Math.min(1, to);
             if (to <= goal) return;
