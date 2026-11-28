@@ -66,6 +66,8 @@ const PROFILE = flag('profile');
 const TRACE = arg('trace', '');
 /** --trace-kind cold|warm: which load of the first run the trace records (cold). */
 const TRACE_KIND = arg('trace-kind', 'cold');
+/** --trace-all: trace every load of that kind; its file (<trace>-<tag>-<run>.json) is kept only when a frame went over 120 ms. */
+const TRACE_ALL = flag('trace-all');
 const SHOTS = arg('shots', '');
 const JSON_OUT = arg('json', '');
 const CHROME = process.env.CHROME || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
@@ -257,8 +259,9 @@ function traceTasks(events, fromUs, toUs) {
  * here what kept the frame from being drawn.
  */
 function traceFrames(events, windows) {
-  const named = (n) => new Set(events.filter((e) => e.name === 'thread_name' && e.args?.name === n).map((e) => `${e.pid}:${e.tid}`));
-  const threads = { main: named('CrRendererMain'), gpu: named('CrGpuMain'), compositor: named('Compositor') };
+  // A name, or a prefix ending in * (CompositorTileWorker1, 2, ...).
+  const named = (n) => new Set(events.filter((e) => e.name === 'thread_name' && (n.endsWith('*') ? String(e.args?.name).startsWith(n.slice(0, -1)) : e.args?.name === n)).map((e) => `${e.pid}:${e.tid}`));
+  const threads = { main: named('CrRendererMain'), gpu: named('CrGpuMain'), compositor: named('Compositor'), raster: named('CompositorTileWorker*'), viz: named('VizCompositorThread') };
   // A task is traced as RunTask and again as ThreadControllerImpl::RunTask inside it: count one.
   const top = (e) => e.name === 'ThreadControllerImpl::RunTask' || e.name === 'ThreadPool_RunTask';
 const wrap = (e) => e.name === 'RunTask' || top(e);
@@ -274,9 +277,11 @@ const wrap = (e) => e.name === 'RunTask' || top(e);
         const d = e.args?.data || {};
         const what = d.functionName || d.url?.split('/').pop() || '';
         const key = `${e.name}${what ? `(${what})` : ''}`;
-        by.set(key, (by.get(key) || 0) + clip(e));
+        // Wall time in the window, and thread (CPU) time: a wall far over its thread time waited.
+        const was = by.get(key) || [0, 0];
+        by.set(key, [was[0] + clip(e), was[1] + (e.tdur ?? e.dur ?? 0)]);
       }
-      out[k] = `${Math.round(busy / 1000)} ms busy: ${[...by.entries()].sort((x, y) => y[1] - x[1]).slice(0, 6).map(([n, us]) => `${n} ${Math.round(us / 1000)}`).join(', ')}`;
+      out[k] = `${Math.round(busy / 1000)} ms busy: ${[...by.entries()].sort((x, y) => y[1][0] - x[1][0]).slice(0, 8).map(([n, [us, tus]]) => `${n} ${Math.round(us / 1000)}/${Math.round(tus / 1000)}cpu`).join(', ')}`;
     }
     return out;
   });
@@ -355,12 +360,12 @@ for (let run = 0; run < RUNS && !stopped; run++) {
           stopped = true;
           break;
         }
-        const tracing = TRACE && run === 0 && kind === TRACE_KIND;
+        const tracing = TRACE && (run === 0 || TRACE_ALL) && kind === TRACE_KIND;
         let traceChunks = null;
         if (tracing) {
           traceChunks = [];
           cdp.on('Tracing.dataCollected', (p) => traceChunks.push(...p.value));
-          await cdp.send('Tracing.start', { categories: 'cc,devtools.timeline,disabled-by-default-devtools.timeline,disabled-by-default-devtools.timeline.frame,toplevel,v8.execute,blink.user_timing,gpu,disabled-by-default-v8.cpu_profiler', transferMode: 'ReportEvents' });
+          await cdp.send('Tracing.start', { categories: 'cc,devtools.timeline,disabled-by-default-devtools.timeline,disabled-by-default-devtools.timeline.frame,toplevel,v8.execute,blink.user_timing,gpu,media,disabled-by-default-v8.cpu_profiler', transferMode: 'ReportEvents' });
         }
         if (PROFILE) {
           await cdp.send('Profiler.enable');
@@ -441,11 +446,13 @@ for (let run = 0; run < RUNS && !stopped; run++) {
           const done = new Promise((r) => cdp.once('Tracing.tracingComplete', r));
           await cdp.send('Tracing.end');
           await done;
-          const file = createWriteStream(TRACE);
-          file.write('{"traceEvents":[\n');
-          traceChunks.forEach((e, i) => file.write(`${i ? ',\n' : ''}${JSON.stringify(e)}`));
-          file.write('\n]}\n');
-          await new Promise((r) => file.end(r));
+          if (!TRACE_ALL || s.long.some(([, d]) => d > 120)) {
+            const file = createWriteStream(TRACE_ALL ? TRACE.replace(/\.json$/, `-${tag}-${run + 1}.json`) : TRACE);
+            file.write('{"traceEvents":[\n');
+            traceChunks.forEach((e, i) => file.write(`${i ? ',\n' : ''}${JSON.stringify(e)}`));
+            file.write('\n]}\n');
+            await new Promise((r) => file.end(r));
+          }
           // The page's clock in trace microseconds: the navigation's start is the page's 0.
           const nav = traceChunks.find((e) => e.name === 'navigationStart' && e.args?.data?.isLoadingMainFrame) || traceChunks.find((e) => e.name === 'navigationStart');
           const base = nav ? nav.ts : 0;
@@ -481,7 +488,7 @@ for (let run = 0; run < RUNS && !stopped; run++) {
         for (const l of s.loaf) console.log(`  loaf ${l.t}+${l.d} block ${l.block} render ${l.render} style ${l.style}: ${l.scripts.join(' ; ')}`);
         if (s.profile) s.long.forEach(([t, d], k) => console.log(`  profile ${t}+${d}: ${s.profile[k].join(' ; ')}`));
         if (s.trace) for (const x of s.trace) console.log(`  task ${x.at}+${x.ms}: ${x.what.join(' ; ')}`);
-        if (s.traceFrames) s.long.forEach(([t, d], k) => console.log(`  frame ${t}+${d}: main ${s.traceFrames[k].main} | gpu ${s.traceFrames[k].gpu} | compositor ${s.traceFrames[k].compositor}`));
+        if (s.traceFrames) s.long.forEach(([t, d], k) => d > 100 && console.log(`  frame ${t}+${d}: main ${s.traceFrames[k].main} | gpu ${s.traceFrames[k].gpu} | compositor ${s.traceFrames[k].compositor} | raster ${s.traceFrames[k].raster} | viz ${s.traceFrames[k].viz}`));
         if (s.errors.length) console.log(`  page errors: ${s.errors.slice(0, 4).join(' | ')}`);
       }
     } finally {
