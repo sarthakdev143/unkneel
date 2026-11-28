@@ -48,12 +48,9 @@ function takePainter(startMs) {
  * takes it. Nothing where the browser cannot paint off the thread, or one is waiting already.
  */
 export function spawnDecalPainter() {
-  if (!canPaint()) return;
-  // Asked for where the worker cannot be made too: the page's own painting of the atlas is in it.
-  const loading = loadPainter();
-  if (spare || !canPaintOff()) return;
+  if (spare || !canPaint() || !canPaintOff()) return;
   // Until its client is in, `spare` is that load: dropped meanwhile, no worker is spawned.
-  const coming = loading.then(() => {
+  const coming = loadPainter().then(() => {
     if (spare === coming) spare = spawnPainter();
   });
   spare = coming;
@@ -166,6 +163,34 @@ export function createDecalAtlas(opts) {
   /** What the paint worker needs of a packed cell. */
   const cellMessage = (c) => ({ key: c.key, desc: c.desc, x: c.x, y: c.y, w: c.w, h: c.h, pw: c.pw, ph: c.ph, seed: c.seed });
 
+  /**
+   * Paint the packed cells into `data` on the page, time-sliced: packing is one step, the scratch canvas
+   * with its first draw another; then two per cell. False when the build is gone.
+   */
+  async function paintOnPage(list, scratchW, scratchH, data, slicer) {
+    const stage = slicer.stage;
+    if (await slicer.pause()) return false;
+    slicer.stage = `${stage}: atlas canvas`;
+    const canvas = document.createElement('canvas');
+    canvas.width = scratchW;
+    canvas.height = scratchH;
+    const g = canvas.getContext('2d', { willReadFrequently: true });
+    if (!g) return false;
+    if (await slicer.pause()) return false;
+    g.clearRect(0, 0, 4, 4);
+    if (await slicer.pause()) return false;
+    for (const c of list) {
+      slicer.stage = `${stage}: paint ${c.key.split(':')[0]}`;
+      paintCell(g, c, painterOf(c.desc));
+      if (slicer.due() && (await slicer.pause())) return false;
+      slicer.stage = `${stage}: read back`;
+      harvest(g, c, data, size);
+      if (slicer.due() && (await slicer.pause())) return false;
+    }
+    slicer.stage = stage;
+    return true;
+  }
+
   return {
     cell,
     textAspect,
@@ -262,9 +287,7 @@ export function createDecalAtlas(opts) {
             paintInfo = { where: 'worker', ms: { ...painted.ms, wait: Math.round(clock() - t0) } };
           } else {
             paintInfo = { where: 'page', ms: null };
-            // Its painting on the page is in the worker's client too (no part of the first load): without it, no atlas.
-            const page = painterModule?.paintOnPage;
-            if (!page || !(await page(list, scratchW, scratchH, texture.image.data, size, slicer))) return false;
+            if (!(await paintOnPage(list, scratchW, scratchH, texture.image.data, slicer))) return false;
           }
           texture.needsUpdate = true;
           return true;

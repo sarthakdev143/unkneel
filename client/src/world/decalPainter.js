@@ -1,9 +1,6 @@
 // The decal atlas's paint worker, from the page's side (decalAtlas.js; CONTRACT 9.7, home-smooth): spawn it,
 // hand it the cells, take its pixels or give it up. A chunk of its own, asked for as a map build starts
-// (decalAtlas.js loadPainter): it is no part of the first load. And the page's own painting of the atlas,
-// where the worker could not.
-
-import { harvest, paintCell, painterOf } from './decalPaint.js';
+// (decalAtlas.js loadPainter): it is no part of the first load.
 
 /**
  * The paint worker (decalWorker.js) must say it has started within this long (a blocked script, a CSP:
@@ -89,31 +86,3 @@ export function spawnPainter(startMs = PAINT_OFF_START_MS) {
   };
 }
 
-
-/**
- * Paint the packed cells into `data` (a `size`-square atlas) on the page, time-sliced: the scratch canvas
- * with its first draw is a step or two; then two per cell. False when the build is gone (or no 2D context).
- */
-export async function paintOnPage(list, scratchW, scratchH, data, size, slicer) {
-  const stage = slicer.stage;
-  if (await slicer.pause()) return false;
-  slicer.stage = `${stage}: atlas canvas`;
-  const canvas = document.createElement('canvas');
-  canvas.width = scratchW;
-  canvas.height = scratchH;
-  const g = canvas.getContext('2d', { willReadFrequently: true });
-  if (!g) return false;
-  if (await slicer.pause()) return false;
-  g.clearRect(0, 0, 4, 4);
-  if (await slicer.pause()) return false;
-  for (const c of list) {
-    slicer.stage = `${stage}: paint ${c.key.split(':')[0]}`;
-    paintCell(g, c, painterOf(c.desc));
-    if (slicer.due() && (await slicer.pause())) return false;
-    slicer.stage = `${stage}: read back`;
-    harvest(g, c, data, size);
-    if (slicer.due() && (await slicer.pause())) return false;
-  }
-  slicer.stage = stage;
-  return true;
-}
