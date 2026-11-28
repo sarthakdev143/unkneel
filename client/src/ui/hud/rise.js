@@ -262,7 +262,11 @@ export function createRise(hud, feed) {
     const match = S.game?.getMatch?.() || null;
     if (!cardAt) {
       const fresh = !!match && match.mode === 'rise' && match.matchId !== cardMatch && !hud.ctx.session?.offline;
-      if (!fresh || hud.shownAt < 0 || S.now - hud.shownAt > START_CARD_LATE_MS || downed) return;
+      if (!fresh || hud.shownAt < 0 || S.now - hud.shownAt > START_CARD_LATE_MS || downed) {
+        // Due at the match's start (index.js) but not to come (shown already, too late, on the knees): no hold.
+        hud.cardUp = false;
+        return;
+      }
       cardMatch = match.matchId;
       cardAt = S.now;
       acted = false;

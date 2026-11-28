@@ -888,6 +888,30 @@ test('RISE: its HUD chunk is asked for as soon as a Rise match is incoming, befo
   t.ok();
 });
 
+// The status line updates before the Rise widget does: the card's hold is decided as the match starts, so no
+// line flashes on the first frame (WAITING FOR PLAYERS of a lone opener's LOADING, a live join's side line).
+test('RISE start card: no status line flashes under it on the first frame, waiting for players or joining live', opts, async () => {
+  for (const phase of [PHASE.LOADING, PHASE.LIVE]) {
+    const h = harness();
+    h.game.match.mode = 'rise';
+    h.game.match.guided = false;
+    h.env.appState = phase === PHASE.LIVE ? 'live' : 'preround';
+    h.game.phase = phase;
+    h.game.timeLeft = phase === PHASE.LIVE ? 400000 : 0;
+    h.hud.onMatchStart(h.game.match, mapDef);
+    await h.hud.loadRise();
+    if (phase === PHASE.LIVE) h.emit(EV.MATCH_READY, { match: h.game.match, mapDef });
+    const seen = [];
+    for (let i = 0; i < 30; i++) {
+      h.frames(1);
+      if (h.has('hud-status', 'is-on')) seen.push(h.text('hud-status__title'));
+    }
+    assert.deepEqual(seen, [], `${phase === PHASE.LIVE ? 'joined live' : 'waiting for players'}: no line under the card`);
+    assert.ok(cardOn(h));
+    h.ok();
+  }
+});
+
 test('RISE start card: the guided prompts wait while it is up', opts, async () => {
   const storage = fakeStorage();
   globalThis.localStorage = storage;

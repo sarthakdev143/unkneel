@@ -22,7 +22,6 @@
  * @property {number} magSize
  * @property {number} reserve
  * @property {boolean} reloading
- * @property {number} lethal     frags left
  * @property {number} liveFor    seconds this player has been in the live round
  */
 

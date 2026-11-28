@@ -46,6 +46,8 @@ export { hudScaleFor };
 /** A flashbang takes the HUD with it: this much of the HUD is gone at full intensity. */
 const FLASH_HIDE = 0.94;
 const ERROR_GAP_MS = 2000;
+/** A Rise start card due (hud.cardUp from onMatchStart) whose chunk is not in this long after the HUD came up is dropped. */
+const CARD_DUE_MS = 4500;
 
 const isDead = (S) => S.view.active && !S.view.alive;
 
@@ -233,6 +235,8 @@ export function createHud() {
     if (!show) return;
     if (sizeDirty) measure();
     sample(dt, frame);
+    // A start card due whose chunk has not come (a failed load): the line and the prompts get the screen back.
+    if (hud.cardUp && !named.rise && S.now - hud.shownAt > CARD_DUE_MS) hud.cardUp = false;
 
     // Flashbang: the HUD goes with the player's sight and returns as it clears.
     if (flashUntil !== 0) {
@@ -387,8 +391,10 @@ export function createHud() {
       setBehind(false);
       // A match that starts with the HUD already up (a public PLAY AGAIN's next match): its start is now.
       if (shown) hud.shownAt = hud.now();
-      hud.cardUp = false;
       resetAll();
+      // A Rise match's start card is due: the hold is decided now, so the status line (which updates before the
+      // Rise widget) never flashes a line on the first frame; the widget clears it if the card does not come.
+      hud.cardUp = !!match && match.mode === 'rise' && !ctx.session?.offline;
       sizeDirty = true;
       // Behind the loading screen: the first hold of the scoreboard key only shows it.
       named.scoreboard?.warm?.();

@@ -10,7 +10,6 @@
 
 import { EV } from '../../../../shared/events.js';
 import { PHASE, RELOAD } from '../../../../shared/constants.js';
-import { LETHAL_ID } from '../../../../shared/weapons.js';
 import { h, flag, boundKey } from './util.js';
 import { touchGlyph } from '../../input/touchControls.js';
 import { createGuide } from './guideSteps.js';
@@ -28,13 +27,6 @@ export const GUIDE_LINES = Object.freeze({
   fire: [{ keys: ['fire'], defaults: ['LMB'], glyph: 'fire', text: 'Fire' }],
   ads: [{ keys: ['ads'], defaults: ['RMB'], glyph: 'ads', text: 'Aim down sights' }],
   reload: [{ keys: ['reload'], defaults: ['R'], glyph: 'reload', text: 'Reload' }],
-  sprint: [
-    { keys: ['sprint'], defaults: ['Shift'], text: 'Sprint', touch: 'Push the stick out to sprint' },
-    { keys: ['crouch'], defaults: ['C'], glyph: 'crouch', text: 'Crouch' },
-  ],
-  sidearm: [{ keys: ['weapon2'], defaults: ['2'], text: 'Switch to sidearm', touch: 'Tap the weapon to swap to the sidearm' }],
-  frag: [{ keys: ['lethal'], defaults: ['G'], glyph: 'lethal', text: 'Throw a frag' }],
-  scoreboard: [{ keys: ['scoreboard'], defaults: ['Tab'], glyph: 'scoreboard', text: 'Scoreboard' }],
 });
 /** Speed (m/s) that counts as moving, and how long it must last. */
 const MOVE_SPEED = 1;
@@ -72,7 +64,7 @@ export function createGuidePrompt(hud) {
   let wasAlive = false;
   let liveFor = 0;
   let pending = null;
-  const frame = { t: 0, live: false, alive: false, downed: false, card: false, mag: -1, magSize: 1, reserve: 0, reloading: false, lethal: 0, liveFor: 0 };
+  const frame = { t: 0, live: false, alive: false, downed: false, card: false, mag: -1, magSize: 1, reserve: 0, reloading: false, liveFor: 0 };
 
   /** In this match, for this player and device, the prompts run. */
   function wanted(S) {
@@ -97,12 +89,6 @@ export function createGuidePrompt(hud) {
   });
   hud.on(EV.LOCAL_RELOAD, (p) => {
     if (p && p.stage === 'start') observe('reload');
-  });
-  hud.on(EV.LOCAL_EQUIP, (p) => {
-    if (p && p.kind === LETHAL_ID) observe('frag');
-  });
-  hud.on(EV.INPUT_ACTION, (p) => {
-    if (p && p.action === 'scoreboard' && p.down) observe('scoreboard');
   });
   hud.on(EV.SETTINGS_CHANGED, (p) => {
     if (p && p.key === 'bindings') keysDirty = true;
@@ -169,9 +155,6 @@ export function createGuidePrompt(hud) {
       if (!downed) {
         if (s.vx * s.vx + s.vz * s.vz > MOVE_SPEED * MOVE_SPEED) moveTime += S.dt;
         if (moveTime >= MOVE_SECONDS) observe('move');
-        if (s.sprinting) observe('sprint');
-        if (s.crouched || s.sliding) observe('crouch');
-        if (s.slot === 1) observe('sidearm');
       }
     }
     lastYaw = s.yaw;
@@ -181,7 +164,6 @@ export function createGuidePrompt(hud) {
     frame.magSize = def ? def.magSize : 1;
     frame.reserve = def ? s.reserve[s.slot] : 0;
     frame.reloading = s.reloadPhase !== RELOAD.NONE;
-    frame.lethal = s.lethalCount;
   }
 
   return {

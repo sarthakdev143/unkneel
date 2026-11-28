@@ -314,9 +314,12 @@ if (canStubCss) {
 }
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 const { createHud } = canStubCss ? await import('../client/src/ui/hud/index.js') : { createHud: null };
+const { START_CARD_MS } = canStubCss ? await import('../client/src/ui/hud/rise.js') : { START_CARD_MS: 0 };
 const mapDef = await loadMap('testrange');
 
-function hudHarness({ profile = { degraded: false, stats: { matches: 0 } }, params = {}, device = 'kbm', guided = true, mode = 'rise' } = {}) {
+// Team Deathmatch by default: a Rise match opens on its start card (rise.js, firstmin-1), which holds the prompts
+// until it goes; the Rise test below loads it and lets it go first.
+function hudHarness({ profile = { degraded: false, stats: { matches: 0 } }, params = {}, device = 'kbm', guided = true, mode = 'tdm' } = {}) {
   const dom = createFakeDom();
   globalThis.document = dom.document;
   globalThis.window = { innerWidth: 1280, innerHeight: 720, devicePixelRatio: 1 };
@@ -353,7 +356,7 @@ function hudHarness({ profile = { degraded: false, stats: { matches: 0 } }, para
   hud.onMatchStart(match, mapDef);
   const root = ctx.dom.hud.children[0];
   const h = {
-    dom, ctx, game, events, errors, root,
+    dom, ctx, game, events, errors, root, hud,
     frames(n = 1, ms = 1000 / 30) {
       for (let i = 0; i < n; i++) {
         ctx.debug.frame.now += ms;
@@ -395,10 +398,13 @@ test('widget: a brand-new player who pressed TEAM DEATHMATCH first plays Team De
   assert.deepEqual(h.errors, []);
 });
 
-test('widget: in the guided Rise match, going down puts the prompt away, and the kneel (crouched, the sidearm in hand) teaches nothing; firing from the knees counts', opts, () => {
+test('widget: in the guided Rise match, going down puts the prompt away, and the kneel (crouched, the sidearm in hand) teaches nothing; firing from the knees counts', opts, async () => {
   const h = hudHarness({ mode: 'rise' });
+  await h.hud.loadRise();
   h.game.phase = PHASE.LIVE;
   h.seconds(2.5);
+  assert.equal(h.on(), false, 'the start card first (firstmin-1): the prompts wait for it');
+  h.seconds(START_CARD_MS / 1000);
   assert.equal(h.on(), true);
   assert.equal(h.words(), 'W A S D Move');
   // Dropped: the sim kneels the player (CROUCH held) with the sidearm in hand.
