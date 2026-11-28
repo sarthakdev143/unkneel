@@ -884,11 +884,11 @@ export function createEngine() {
       if (loading) worldGate.cool();
       // A preparation held for a match load that did not end in prepareScenes (cancelled): take it up.
       if (frameState !== 'loading' && presets.paused()) presets.rescan();
-      // Behind the loading screen every program may link at once, and so behind an opaque screen that hides
-      // the world (Home): nothing drawn waits on them (warm frames wait: frame(busy)), and the backdrop's
-      // programs link in parallel as boot's compileAsync linked them, not one a frame (home-smooth review:
-      // 15-20 left for a match's warm-up). With the world on screen, one at a time.
-      programs.setLimit(loading || !worldGate.visible ? Infinity : LINKS_IN_FLIGHT, loading ? LOADING_BUDGET_MS : COMPILE_BUDGET_MS, loading);
+      // Behind the loading screen every program may link at once; anywhere else one at a time, Home too: links
+      // in parallel there starved Home's frames (slices of 125-500 ms wall on a few ms of CPU while the GPU
+      // process's compile threads ran, home-smooth review), though they left a PLAY right after the backdrop
+      // 1.5 s less to link.
+      programs.setLimit(loading ? Infinity : LINKS_IN_FLIGHT, loading ? LOADING_BUDGET_MS : COMPILE_BUDGET_MS, loading);
       if (!contextLost) {
         lastStep = performance.now();
         programs.step();

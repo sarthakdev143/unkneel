@@ -5302,10 +5302,10 @@ precompile(object3d) -> Promise<void>               // compile shaders off the c
      // Through the engine's program queue (programQueue.js), driven by update(): a few milliseconds of compile calls a frame
      // (COMPILE_BUDGET_MS 4; one call may run over) and one program linking at a time (LINKS_IN_FLIGHT 1; three's isReady
      // over KHR_parallel_shader_compile) while the game is on screen: thirty links at once starve a two-core laptop's frames
-     // (100-500 ms each while they finish). With the world hidden behind an opaque screen (Home) any number link at once
-     // (nothing drawn waits on them: the world gate's warm frames wait while any links or waits for its first use), each
-     // linked program's first use at a step's start within the step's budget (one at least), after work one a step and
-     // never while anything links. Behind the loading screen, or with no frame for 1 s (a timer then steps it),
+     // (100-500 ms each while they finish; Home too: in parallel there its build's slices took 125-500 ms of wall on a few
+     // ms of CPU, home-smooth review). Each linked program's first use at a step's start within the step's budget (one at
+     // least), after work one a step and never while anything links or waits for its first use (nor the world gate's warm
+     // frames: frame(busy)). Behind the loading screen, or with no frame for 1 s (a timer then steps it),
      // any number link at once, and compile calls, first uses and warm draws run within 12 ms a step (LOADING_BUDGET_MS). Before the first world is built (boot, until WORLD_LOADED) it
      // submits everything at once (three's compileAsync), as the warm-ups always did: the menu's world reuses what they make.
      // Resolves once every program is linked
