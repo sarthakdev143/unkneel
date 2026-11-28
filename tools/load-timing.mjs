@@ -5,7 +5,12 @@
 // left behind. Prints the load's timeline and the world build's own report (environment.stats).
 //
 //   npx vite build && node tools/load-timing.mjs [--port 3150] [--size 907x510] [--runs 3] [--warm]
-//       [--dist dist] [--profile] [--json out.json] [--quality auto|low|medium|high|ultra]
+//       [--dist dist[,dist2]] [--tag name[,name2]] [--play-after ms] [--profile] [--json out.json]
+//       [--quality auto|low|medium|high|ultra]
+//
+// --play-after <ms> presses PLAY that long after Home showed instead (and once it can be pressed): a
+// press while Home's backdrop world is still half built. --dist a,b times several builds, interleaved
+// run by run (a before and an after on the same machine state); each line then starts with its --tag.
 //
 // --profile records a CPU profile of the main thread from the page load to gameplay and prints the
 // heaviest functions (self time) and files. Headless Chrome with the GPU (AGENTS.md rule 8). Never
@@ -15,6 +20,7 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { writeFileSync } from 'node:fs';
 import { startServer } from '../server/index.js';
+import { waitForQuiet } from './portal-qa-server.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright-core');
@@ -32,7 +38,11 @@ const WARM = flag('warm');
 const PROFILE = flag('profile');
 const QUALITY = arg('quality', 'auto');
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const DIST = resolve(arg('dist', resolve(root, 'dist')));
+const DISTS = String(arg('dist', resolve(root, 'dist'))).split(',').map((d) => resolve(d));
+const TAGS = String(arg('tag', DISTS.map((_, i) => (DISTS.length > 1 ? `build${i + 1}` : '')).join(','))).split(',');
+if (TAGS.length !== DISTS.length) throw new Error('--tag: one name per --dist');
+/** --play-after: PLAY pressed this long after Home showed (null: the moment it can be pressed). */
+const PLAY_AFTER = arg('play-after', null) === null ? null : Number(arg('play-after'));
 const JSON_OUT = arg('json', '');
 /** The Quick Play map (the rotation's turn on a fresh server); Home's backdrop is always the first map. */
 const MAP = arg('map', 'drydock');
@@ -118,8 +128,8 @@ function profileWindow(profile, from, to, spanMs) {
   return { spanMs: Math.round(spanMs), busyMs: Math.round(total), fns: top(self, 25), files: top(files, 12) };
 }
 
-async function oneLoad(context, label) {
-  const server = await startServer({ port: PORT, distDir: DIST, quiet: true, accounts: null, host: '127.0.0.1' });
+async function oneLoad(context, label, dist = DISTS[0]) {
+  const server = await startServer({ port: PORT, distDir: dist, quiet: true, accounts: null, host: '127.0.0.1' });
   server.rooms._mapTurn = MAP_TURN;
   const page = await context.newPage();
   try {
@@ -132,6 +142,10 @@ async function oneLoad(context, label) {
     const q = QUALITY === 'auto' ? '' : `&quality=${QUALITY}`;
     await page.goto(`http://127.0.0.1:${PORT}/?mute=1${q}${EXTRA ? `&${EXTRA}` : ''}`, { waitUntil: 'commit' });
     await page.waitForFunction(() => window.__bl?.state?.() === 'menu' && window.__bl.ctx.net?.getStatus?.() === 'open' && !document.querySelector('[data-id="play"]')?.disabled, null, { timeout: 120000, polling: 20 });
+    if (PLAY_AFTER !== null) {
+      // Home showed at its menu state's mark: PLAY that long after it, once it can still be pressed.
+      await page.waitForFunction((ms) => performance.now() >= (window.__lt.marks['state:menu'] ?? 0) + ms && window.__bl.state() === 'menu' && !document.querySelector('[data-id="play"]')?.disabled, PLAY_AFTER, { timeout: 120000, polling: 20 });
+    }
     const clickAt = await page.evaluate(() => Math.round(performance.now()));
     // A DOM click: at 907x510 main's Home lays RISE over PLAY (the compact layout is another branch's).
     await page.evaluate(() => /** @type {HTMLElement} */ (document.querySelector('[data-id="play"]')).click());
@@ -195,25 +209,30 @@ async function oneLoad(context, label) {
 
 const results = [];
 for (let i = 0; i < RUNS; i++) {
-  // A browser of its own per cold load: a fresh profile, so neither the HTTP cache nor Chrome's
-  // shader cache (per browser) remembers the previous run. The warm load reuses both.
-  const browser = await chromium.launch({
-    executablePath: process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
-    headless: true,
-    args: ['--use-angle=d3d11', '--enable-gpu', '--autoplay-policy=no-user-gesture-required'],
-  });
-  try {
-    const context = await browser.newContext({ viewport: { width: W, height: H } });
-    await context.addInitScript(TIMELINE);
-    results.push(await oneLoad(context, `cold ${i + 1}`));
-    if (WARM) {
-      await sleep(1500);
-      results.push(await oneLoad(context, `warm ${i + 1}`));
+  for (const [b, dist] of DISTS.entries()) {
+    // Nobody playing on :3000 (this laptop hosts the live game): a load beside a player is no timing.
+    await waitForQuiet(3000);
+    // A browser of its own per cold load: a fresh profile, so neither the HTTP cache nor Chrome's
+    // shader cache (per browser) remembers the previous run. The warm load reuses both.
+    const browser = await chromium.launch({
+      executablePath: process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+      headless: true,
+      args: ['--use-angle=d3d11', '--enable-gpu', '--autoplay-policy=no-user-gesture-required'],
+    });
+    const tag = TAGS[b] ? `${TAGS[b]} ` : '';
+    try {
+      const context = await browser.newContext({ viewport: { width: W, height: H } });
+      await context.addInitScript(TIMELINE);
+      results.push({ tag: TAGS[b], ...(await oneLoad(context, `${tag}cold ${i + 1}`, dist)) });
+      if (WARM) {
+        await sleep(1500);
+        results.push({ tag: TAGS[b], ...(await oneLoad(context, `${tag}warm ${i + 1}`, dist)) });
+      }
+    } finally {
+      await browser.close();
     }
-  } finally {
-    await browser.close();
+    await sleep(1500);
   }
-  await sleep(1500);
 }
 
 const s = (ms) => (ms === undefined ? '   -  ' : (ms / 1000).toFixed(1).padStart(5));
@@ -242,6 +261,11 @@ for (const r of results) {
     }
   }
 }
-const live = results.map((r) => r.live);
-console.log(`live: ${live.map((v) => s(v).trim()).join(' / ')} s`);
+const med = (a) => [...a].sort((x, y) => x - y)[Math.floor((a.length - 1) / 2)];
+for (const tag of TAGS) {
+  const rs = results.filter((r) => r.tag === tag);
+  const play = rs.map((r) => r.live - r.click);
+  const when = PLAY_AFTER === null ? 'as soon as it could be pressed' : `${PLAY_AFTER} ms after Home`;
+  console.log(`${tag ? `${tag}: ` : ''}live ${rs.map((r) => s(r.live).trim()).join(' / ')} s; Home ${rs.map((r) => s(r.home).trim()).join(' / ')} s; PLAY ${when}, PLAY->live ${play.map((v) => s(v).trim()).join(' / ')} s (median ${s(med(play)).trim()}, worst ${s(Math.max(...play)).trim()})`);
+}
 if (JSON_OUT) writeFileSync(JSON_OUT, JSON.stringify(results, null, 2));

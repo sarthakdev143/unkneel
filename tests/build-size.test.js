@@ -100,6 +100,11 @@ const TEXTURE_WORKER_GZIP = 41900;
  * sheet painted off the main thread. Measured at 4,718 bytes gzip on 2026-11-26, plus 10%.
  */
 const SHEET_WORKER_GZIP = 5190;
+/**
+ * The decal atlas's paint worker (world/decalWorker.js, CONTRACT 9.7, home-smooth): the decal painters on
+ * an OffscreenCanvas. Measured at 4,832 bytes gzip on 2026-11-28, plus 10%.
+ */
+const DECAL_WORKER_GZIP = 5320;
 
 // And import(`./x.js`): the build writes a chunk's own import() with backticks, and a lazy chunk with
 // no preload map entry (the world assets' codec, the texture worker's client) is named nowhere else.
@@ -597,6 +602,18 @@ test("fx's sheet worker is a chunk of its own (the two painters), within its own
   const size = gzipSync(await readFile(join(DIST, 'assets', name)), { level: 9 }).length;
   assert.ok(size <= SHEET_WORKER_GZIP, `the sheet worker is ${size} bytes gzip; budget ${SHEET_WORKER_GZIP}`);
   assert.doesNotMatch(await readFile(join(DIST, 'index.html'), 'utf8'), /sheetWorker-/);
+});
+
+test('the decal paint worker is a chunk of its own (the decal painters), within its own gzip budget, preloaded by nothing', async () => {
+  const name = (await readdir(join(DIST, 'assets'))).find((f) => /^decalWorker-[\w-]+\.js$/.test(f));
+  assert.ok(name, 'the build emits the decal paint worker');
+  const size = gzipSync(await readFile(join(DIST, 'assets', name)), { level: 9 }).length;
+  assert.ok(size <= DECAL_WORKER_GZIP, `the decal paint worker is ${size} bytes gzip; budget ${DECAL_WORKER_GZIP}`);
+  assert.doesNotMatch(await readFile(join(DIST, 'index.html'), 'utf8'), /decalWorker-/);
+  // Its client on the page (world/decalPainter.js) is lazy too: a chunk a build asks for as it starts.
+  const first = await reachable(DIST, { firstLoad: true });
+  assert.ok((await readdir(join(DIST, 'assets'))).some((f) => /^decalPainter-[\w-]+\.js$/.test(f)), 'the build emits the paint worker\'s client');
+  assert.equal(first.some((f) => /[\\/]decalPainter-[\w-]+\.js$/.test(f)), false, 'not a first-load chunk');
 });
 
 test('the texture worker is a chunk of its own (the surface generators and the bake), within its own gzip budget', async () => {

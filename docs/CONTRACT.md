@@ -5676,9 +5676,15 @@ progress (`'Generating materials'`, `'Building geometry'`, `'Baking light'`, `'P
 
 0. **Materials**: `ctx.materials?.warmup(<the world's surfaces, the backdrop's, the base
    finishes>)` is started before anything else (label `'Generating materials'`) and runs (in the
-   texture worker, 9.5) while the steps below build. The prop models are made (sliced) while the
-   world asset below downloads, and the rest of them at the start of step 3; their surfaces and
-   finishes join the warm-up. Before the
+   texture worker, 9.5) while the steps below build. The finishes are warmed in a call of their own
+   (their detail packs are made on the main thread, a slice at a time: never queued behind the
+   worker's surfaces). The prop models are made (sliced) while the
+   world asset below downloads, and the rest of them at the start of step 3; each model's surfaces and
+   finishes join the warm-up as soon as the model is made (a call of their own, which reports no
+   progress). **No finish is asked for before its pack is made**: step 3 waits (yielding, capped by
+   `WARM_WAIT_MS`, cancellable) for every finish warm-up before it places a prop, so a pack is never
+   made inside one of the build's slices (99-213 ms a pack under Node; the browser's remaining long
+   'props' slices were collections, see step 3: home-smooth). Before the
    group goes into the scene every warm-up has finished and the finish clones are re-pointed. The
    programs of the world meshes are compiled as soon as they exist, and those of the props after
    placing them (`engine.precompile`, not awaited): the GPU process links them while the rest
@@ -5701,12 +5707,34 @@ progress (`'Generating materials'`, `'Building geometry'`, `'Baking light'`, `'P
    coincide with the collision box within **2 cm**, because bullet holes are placed on that box;
    for every other colliding prop the solid parts of the visual MUST stay inside its boxes and
    fill them as far as the silhouette allows (bodies and bullets stop at the box; `fx` shows
-   debris but no hole there).
+   debris but no hole there). The props that share a merged mesh are counted first, so each merged
+   mesh's arrays are allocated once at their size (`MeshBuilder` capacities; `environment.stats`
+   `props.mergedGrown` is 0): grown by doubling, every outgrown array was garbage, and the browser's
+   long 'props' slices on Home (130-340 ms) were mostly the collections it brought (home-smooth).
 4. **Static decals** from `mapDef.decals` (all `DECAL_KINDS`), oriented by the basis of the
    `Decal` typedef (`v` = +Y on walls, −Z on floors / ceilings; `u = cross(v, normal)`; `rot`
    counter-clockwise seen from the normal side; lettering reads left to right along `u`), offset
    `DECAL_OFFSET.STATIC` (5 mm) along the normal, `polygonOffset(-1, -1)`, `depthWrite: false`,
-   `renderOrder = RENDER_ORDER.STATIC_DECAL`.
+   `renderOrder = RENDER_ORDER.STATIC_DECAL`. The decals, prop markings and lettering share one atlas
+   (`world/decalAtlas.js`): its cells are packed on the page and, on a build started on Home (the app's
+   state was `menu` as it began, whatever comes after), **painted off the main thread** where the
+   browser has `Worker` and `OffscreenCanvas` (`world/decalWorker.js`, spawned as the build starts,
+   `spawnDecalPainter`, so its start and its face's load are behind it (its client on the page,
+   `world/decalPainter.js`, is a lazy chunk asked for then: no part of the first load; until it is in, the page paints): it says `{started}` at once, loads
+   Barlow Condensed 700 into its own font set, paints every cell with the page's own code,
+   `world/decalPaint.js`, and sends the pixels back transferred). The build does not wait for them at
+   step 4: the decal meshes are made from the packed cells at once (`atlas.start`), the build goes on, and
+   the pixels are put in before it returns (`settle`, the phase 'decal atlas (waited)'); its canvas work
+   was 90-230 ms per cell slice in Home's backdrop build (home-smooth). A worker that has not started
+   within `PAINT_OFF_START_MS` (10 s from the paint's request) or has not sent the atlas `PAINT_OFF_MS` (20 s) after, or that fails,
+   is let go and the page paints the atlas itself there, a cell a slice, as before; a build gone meanwhile
+   stops it and gets no atlas. Off Home (boot, a match load) the page paints the atlas, a cell a slice, as
+   before (a worker starting on a busy laptop made a returning player's build 0.3-0.4 s longer). An atlas
+   that cannot be painted at all (`settle` throws or comes back false with the build still wanted) takes the
+   decals with it, never the world (as before); a paint worker spawned ahead is let go however the build
+   ends (`release`). The worker's pixels match the page's but for the anti-aliased edge of a clipped path
+   (184 texels of the manhole's grip pattern, at most 13/255): the worker's OffscreenCanvas and the page's
+   canvas rasterise a clip's edge apart, and painting without the clip would change the art on both.
 5. **Light fixtures** for `mapDef.lights` per `fixture` (emissive; the light itself is the
    engine's). A `tube` runs along world X, or along Z when `|dir.z| > |dir.x|`.
 6. **Backdrop** per `lighting.backdrop` (`harbour`, `desert`, `range`): geometry beyond the walls
@@ -6385,7 +6413,14 @@ getSoundIds() -> string[]
   assets: nothing in index.html names or preloads them (tests/audio-samples: at most 512 KB in one
   format, 1.2 MB in both).
 - Everything else is synthesised, and so is every recorded id's fallback. Each weapon `soundClass`
-  is a distinct layered recipe (crack, body, thump, mechanism, tail) with per-shot variation.
+  is a distinct layered recipe (crack, body, thump, mechanism, tail) with per-shot variation. The bank
+  synthesises in a Web Worker (`audio/bankWorker.js`) from the first gesture on; the worker answers its
+  first request at once with `{started: true}`, and the bank gives it up for the main thread (a whole
+  sound per slice) only when it has not started within `WORKER_START_MS` (15 s: a blocked module or a
+  CSP fails at once through `onerror`; a loaded laptop's worker took 2.9-3.2 s to start), never because its first sound is slow (a loaded laptop: the main thread's fallback made 1-2.6 s
+  frames on Home, home-smooth). Until then, from `WORKER_ASSIST_MS` (5 s) a worker that has not started leaves
+  the sounds somebody waits for (`whenReady`, a heavy sound asked to play) to the main thread, a sound a slice;
+  the rest of the catalogue stays the worker's (nothing waits longer than the old 5 s watchdog made it wait).
 
 | On | Plays |
 |---|---|

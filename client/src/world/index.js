@@ -32,6 +32,7 @@ const loadWorldAsset = (mapDef, rays, opts) => codec().then((c) => c.loadWorldAs
 import { createPropRegistry } from './propRegistry.js';
 import { buildSingleProp, emitMarkings, placeProps } from './propPlacer.js';
 import { createDecalLayer } from './decals.js';
+import { dropDecalPainter, spawnDecalPainter } from './decalAtlas.js';
 import { buildCables } from './cables.js';
 import { buildFixtures } from './fixtures.js';
 import { buildWater } from './water.js';
@@ -54,10 +55,10 @@ const WARM_WAIT_MS = 20000;
 const CANCEL_POLL_MS = 50;
 
 /**
- * @param {{loadWorldAsset?: ((mapDef: any, rays: number, opts?: {wanted: () => boolean}) => Promise<any>)|null, warmWaitMs?: number, importMesher?: () => Promise<any>, mesherRetryMs?: number}} [options]
+ * @param {{loadWorldAsset?: ((mapDef: any, rays: number, opts?: {wanted: () => boolean}) => Promise<any>)|null, warmWaitMs?: number, importMesher?: () => Promise<any>, mesherRetryMs?: number, decalLayer?: typeof createDecalLayer}} [options]
  *   the loader of the build-time world assets (assetCodec.js; tests inject one, null turns the fast
  *   path off); the cap on the wait for the textures (WARM_WAIT_MS); the mesher chunk's import and
- *   retry delay (worldAsset.loadMesher; tests script failures)
+ *   retry delay (worldAsset.loadMesher; tests script failures); the decal layer's maker (tests wrap it)
  */
 export function createEnvironment(options = {}) {
   const worldAssets = options.loadWorldAsset === undefined ? loadWorldAsset : options.loadWorldAsset;
@@ -193,6 +194,15 @@ export function createEnvironment(options = {}) {
       owned.materials.push(...(part.materials || []));
       if (part.update) owned.updates.push(part.update);
     };
+    /**
+     * A build started on Home (the app's state was `menu` as it began, whatever comes after) has its decal
+     * atlas painted in a worker (step 4). One started anywhere else (boot, a match load) has the page paint
+     * it, as before: no frame there to protect, and a worker starting on a busy laptop made a returning
+     * player's build 0.3-0.4 s longer (home-smooth review).
+     */
+    const home = ctx?.app?.getState?.() === 'menu';
+    /** The decal layer (step 3 on): a paint worker it spawned ahead is let go if the build ends without it. */
+    let decals = null;
 
     try {
       // The build-time mesh and light of this map (worldAsset.js), fetched while the materials and the
@@ -215,6 +225,8 @@ export function createEnvironment(options = {}) {
       const needMesher = () => getMesher().catch(() => undefined);
       // ---- 0. materials (first: the worker starts on them before anything else) --
       onProgress(0, 'Generating materials');
+      // The decal atlas's paint worker starts (and loads its face) while the world is made: Home's builds only.
+      if (home) spawnDecalPainter();
       slicer.stage = 'trim';
       const trims = buildTrimSolids(mapDef);
       if (!assetLoad) needMesher();
@@ -237,23 +249,33 @@ export function createEnvironment(options = {}) {
       for (const id of backdropSurfaces(mapDef)) warm.add(id);
       /** @type {Promise<unknown>[]} */
       const warming = [];
+      /**
+       * The finishes' warm-ups. A finish's detail pack is made on the main thread, and one asked for
+       * before its pack is in makes the pack inside the slice that asked (99-213 ms a pack under Node,
+       * a 224 ms 'props' slice for Drydock: home-smooth). So finishes are warmed apart from the
+       * surfaces (never queued behind the texture worker's), and waited for before the props.
+       * @type {Promise<unknown>[]}
+       */
+      const finishWarming = [];
       let warmStage = true;
+      const warmOne = (ids, progress) =>
+        Promise.resolve()
+          // Gone, the warm-up makes nothing more here (its worker requests are dropped: finally).
+          .then(() => ctx?.materials?.warmup?.(ids, progress, { isCancelled: gone }))
+          .catch((err) => report('environment: materials.warmup', err));
       const warmup = (ids, from, span) => {
-        warming.push(
-          Promise.resolve()
-            .then(() =>
-              ctx?.materials?.warmup?.(
-              ids,
-              (f) => {
-                // Its progress is shown while the build has nothing newer to say.
-                if (warmStage) onProgress(from + span * f, 'Generating materials');
-              },
-              // Gone, the warm-up makes nothing more here (its worker requests are dropped: finally).
-              { isCancelled: gone },
-            ),
-            )
-            .catch((err) => report('environment: materials.warmup', err)),
-        );
+        const finishes = ids.filter((id) => id.startsWith('finish:'));
+        const others = ids.filter((id) => !id.startsWith('finish:'));
+        if (finishes.length > 0) {
+          const p = warmOne(finishes, null);
+          finishWarming.push(p);
+          warming.push(p);
+        }
+        if (others.length > 0) {
+          // Its progress is shown while the build has nothing newer to say (a prop model's warm-up,
+          // span 0, says nothing: the line never steps back to its start).
+          warming.push(warmOne(others, span > 0 ? (f) => warmStage && onProgress(from + span * f, 'Generating materials') : null));
+        }
       };
       warmup([...warm], 0, 0.28);
       if (await slicer.pause()) return null;
@@ -293,10 +315,17 @@ export function createEnvironment(options = {}) {
           slicer.stage = `prop models: ${u.id}`;
           const model = await registry.modelSliced(u.id, u.variant, u.shape, slicer);
           if (slicer.cancelled) return false;
+          const fresh = [];
           for (const part of model?.parts || []) {
             const id = access.warmId(part.desc);
-            if (id && !warm.has(id)) propWarm.add(id);
+            if (id && !warm.has(id) && !propWarm.has(id)) {
+              propWarm.add(id);
+              fresh.push(id);
+            }
           }
+          // What this model is drawn with is warmed now, not after the last model: its pack is made
+          // (and its surfaces sent to the texture worker) while the rest of the build goes on.
+          if (fresh.length > 0) warmup(fresh, 0, 0);
           if (slicer.due() && (await slicer.pause())) return false;
         }
         return true;
@@ -384,11 +413,22 @@ export function createEnvironment(options = {}) {
       onProgress(0.74, 'Placing props');
       slicer.stage = 'prop models';
       if (!(await buildModels(() => false))) return null;
-      if (propWarm.size > 0) warmup([...propWarm], 0, 0);
       phase('prop models');
+      // Every finish's pack in before the first step that draws with one (props, then cables and
+      // fixtures): made a slice at a time by the materials scheduler while the build yields here, never
+      // inside a slice of the build. Warmed since the build's start or since its model was made, they are
+      // usually in already. Capped like the textures' wait (step 5): a stuck one makes its pack late.
+      slicer.stage = 'materials';
+      slicer.suspend();
+      const packsIn = await waitFor(Promise.all(finishWarming), options.warmWaitMs ?? WARM_WAIT_MS);
+      slicer.resume();
+      if (packsIn === 'cancelled' || (await slicer.pause())) return null;
+      phase('finish packs (waited)');
       slicer.stage = 'props';
       const q = quality();
-      const decals = createDecalLayer({ textureSize: q?.textureSize ?? 1024, anisotropy: Math.min(q?.anisotropy ?? 8, ctx?.engine?.getMaxAnisotropy?.() ?? 8), baker, world, report });
+      decals = (options.decalLayer || createDecalLayer)({ textureSize: q?.textureSize ?? 1024, anisotropy: Math.min(q?.anisotropy ?? 8, ctx?.engine?.getMaxAnisotropy?.() ?? 8), baker, world, report, worker: home });
+      // Its atlas's paint worker starts (and loads its face) while the props are placed.
+      decals.prewarm();
       const placed = await placeProps({
         mapDef,
         registry,
@@ -415,7 +455,7 @@ export function createEnvironment(options = {}) {
       }
       // Counted before the atlas exists, so the budget below is also checked where nothing can be painted.
       const decalTriangles = decals.countTriangles();
-      const decalPart = await decals.build(slicer);
+      let decalPart = await decals.build(slicer, gone);
       if (slicer.cancelled) {
         decalPart?.dispose?.();
         return null;
@@ -453,6 +493,26 @@ export function createEnvironment(options = {}) {
       adopt(backdrop);
       phase('backdrop');
       onProgress(0.96, 'Dressing the set');
+
+      // The decal atlas's pixels, painted off the thread since step 4 (or painted here where it could not).
+      if (decalPart?.settle) {
+        slicer.stage = 'decals: atlas';
+        let painted = false;
+        try {
+          painted = await decalPart.settle(slicer);
+        } catch (err) {
+          report('environment: decals', err);
+        }
+        if (gone()) return null;
+        if (!painted) {
+          // An atlas that could not be painted takes the decals with it, never the world (as before).
+          for (const o of decalPart.objects || []) group.remove(o);
+          const at = owned.updates.indexOf(decalPart.update);
+          if (at >= 0) owned.updates.splice(at, 1);
+          decalPart = null;
+        }
+        phase('decal atlas (waited)');
+      }
 
       // ---- 5. textures in --------------------------------------------------------
       slicer.stage = 'materials';
@@ -536,6 +596,7 @@ export function createEnvironment(options = {}) {
       onProgress(1, 'Dressing the set');
       return handle;
     } finally {
+      decals?.release();
       // Cancelled, superseded or failed: nothing of this build may stay.
       if (!env.current || env.current.group !== group) {
         disposeAll();
@@ -621,6 +682,7 @@ export function createEnvironment(options = {}) {
       for (const item of loose.splice(0)) item.dispose();
       registry.dispose();
       access.dispose();
+      dropDecalPainter();
       sky = null;
     },
     /** Private to this module's preview and tests (CONTRACT I7): peers never call it. */

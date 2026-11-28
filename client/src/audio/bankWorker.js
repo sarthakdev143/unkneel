@@ -4,6 +4,7 @@
 // jobs at the FRONT of the queue (the newest request is the most urgent);
 // every finished job is posted back as { index, variant, sampleRate, loop,
 // channels } with the sample arrays transferred, or { index, variant, error }.
+// The first request is answered at once with { started: true }.
 
 import { buildCatalogue } from './synth/catalogue.js';
 
@@ -35,9 +36,16 @@ function step() {
   setTimeout(step, 0);
 }
 
+let started = false;
+
 self.onmessage = (e) => {
   const m = e.data;
   if (!m || m.type !== 'render' || !Array.isArray(m.jobs)) return;
+  // Running: the page keeps this worker however long its first sound takes (bank.js WORKER_START_MS).
+  if (!started) {
+    started = true;
+    self.postMessage({ started: true });
+  }
   queue.unshift(...m.jobs);
   if (!pumping) {
     pumping = true;

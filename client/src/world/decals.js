@@ -52,7 +52,7 @@ function tiling(r) {
  * @param {(source: string, err: unknown) => void} opts.report
  */
 export function createDecalLayer(opts) {
-  const atlas = createDecalAtlas({ size: opts.textureSize >= 1024 ? 2048 : 1024, anisotropy: opts.anisotropy });
+  const atlas = createDecalAtlas({ size: opts.textureSize >= 1024 ? 2048 : 1024, anisotropy: opts.anisotropy, worker: opts.worker });
   /** @type {Array<object>} */
   const requests = [];
   const contacts = [];
@@ -71,7 +71,7 @@ export function createDecalLayer(opts) {
     }
     const variant = seed % art.variants;
     const name = art.alias || kind;
-    const cell = atlas.cell(`${name}:${variant}`, art.w, art.h, art.paint, (variant + 1) * 7919 + name.length * 131);
+    const cell = atlas.cell(`${name}:${variant}`, art.w, art.h, { k: 'art', kind }, (variant + 1) * 7919 + name.length * 131);
     let color = colorHex >= 0 ? colorHex : art.tinted ? art.color : 0xffffff;
     if (kind === 'graffiti' && colorHex < 0) color = GRAFFITI_COLORS[(seed >>> 3) % GRAFFITI_COLORS.length];
     return { art, cell, color };
@@ -274,7 +274,7 @@ export function createDecalLayer(opts) {
         geometries,
         materials,
         textures: [texture],
-        stats: { decals: requests.length, contacts: contacts.length, cells: atlas.count, triangles: matte.triangles + wet.triangles },
+        stats: { decals: requests.length, contacts: contacts.length, cells: atlas.count, triangles: matte.triangles + wet.triangles, paint: atlas.paintInfo },
         dispose() {
           for (const g of geometries) g.dispose();
           for (const m of materials) m.dispose();
@@ -283,20 +283,29 @@ export function createDecalLayer(opts) {
       };
     },
 
+    /** Spawn the atlas's paint worker ahead (the build starts placing props): decalAtlas.js prewarm. */
+    prewarm: () => atlas.prewarm(),
+    /** Let a worker spawned ahead go (the build went without its decals). */
+    release: () => atlas.release(),
     /**
-     * Paint the atlas (time-sliced) and build the meshes.
+     * Pack the atlas, start its painting (off the thread where it can be) and build the meshes; the
+     * part's settle(slicer) puts the pixels in (or paints them on the page, time-sliced) before the build returns.
      * @param {ReturnType<import('./util.js').createSlicer>} slicer
+     * @param {() => boolean} [isCancelled] the build is gone (the atlas's paint worker is stopped)
      * @returns {Promise<any>} null when there is nothing to draw, no DOM, or the build was cancelled
      */
-    async build(slicer) {
+    async build(slicer, isCancelled) {
       if (layer.empty || !canPaint()) return null;
       if (contacts.length > 0) atlas.white();
       slicer.suspend();
       await loadDecalFont();
       slicer.resume();
       if (await slicer.pause()) return null;
-      const texture = await atlas.render(slicer);
-      if (!texture) return null;
+      // Packed now and painted off the thread (decalAtlas.js start): the meshes are made from the cells'
+      // places and the build goes on; settle() puts the pixels in (or paints them here) before it returns.
+      const started = atlas.start(isCancelled);
+      if (!started) return null;
+      const { texture } = started;
       if (await slicer.pause()) {
         texture.dispose();
         return null;
@@ -310,13 +319,24 @@ export function createDecalLayer(opts) {
         }
         r = steps.next();
       }
-      return r.value;
+      const part = r.value;
+      if (!part) {
+        texture.dispose();
+        return null;
+      }
+      /** Wait for the atlas's pixels (or paint them here, in slices): false when the build is gone. */
+      part.settle = async (s) => {
+        const ok = await started.settle(s);
+        part.stats.paint = atlas.paintInfo;
+        return ok;
+      };
+      return part;
     },
     /** The same in one go (a single prop's markings). */
     buildNow() {
       if (layer.empty || !canPaint()) return null;
       if (contacts.length > 0) atlas.white();
-      const texture = /** @type {THREE.Texture|null} */ (atlas.render(null));
+      const texture = /** @type {THREE.Texture|null} */ (atlas.render());
       if (!texture) return null;
       const steps = layer.assembleSteps(texture);
       let r = steps.next();

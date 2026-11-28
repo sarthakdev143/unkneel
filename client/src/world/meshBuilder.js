@@ -23,8 +23,11 @@ function grow(array, needed) {
 }
 
 export class MeshBuilder {
-  /** @param {MeshLayout} [layout] @param {number} [capacity] vertices reserved up front */
-  constructor(layout = {}, capacity = 256) {
+  /**
+   * @param {MeshLayout} [layout] @param {number} [capacity] vertices reserved up front
+   * @param {number} [indexCapacity] indices reserved up front (three per vertex by default)
+   */
+  constructor(layout = {}, capacity = 256, indexCapacity = capacity * 3) {
     this.layout = { uv: !!layout.uv, color: layout.color ?? 3, sample: !!layout.sample, sway: !!layout.sway, bake: !!layout.bake };
     this.count = 0;
     this.indexCount = 0;
@@ -35,7 +38,9 @@ export class MeshBuilder {
     this.sample = this.layout.sample ? new Int32Array(capacity) : null;
     this.sway = this.layout.sway ? new Float32Array(capacity) : null;
     this.bake = this.layout.bake ? new Float32Array(capacity * 2) : null;
-    this.index = new Uint32Array(capacity * 3);
+    this.index = new Uint32Array(Math.max(3, indexCapacity));
+    /** Times an array was outgrown and reallocated (its old one left as garbage): 0 when sized up front. */
+    this.grown = 0;
   }
 
   get triangles() {
@@ -47,8 +52,12 @@ export class MeshBuilder {
    * knows what is coming: growing by doubling leaves every outgrown array behind as garbage.
    */
   reserve(n, indices = 0) {
-    if (indices > 0) this.index = grow(this.index, this.indexCount + indices);
+    if (indices > 0 && this.indexCount + indices > this.index.length) {
+      this.index = grow(this.index, this.indexCount + indices);
+      this.grown++;
+    }
     const need = this.count + n;
+    if (need * 3 > this.position.length) this.grown++;
     this.position = grow(this.position, need * 3);
     this.normal = grow(this.normal, need * 3);
     if (this.color) this.color = grow(this.color, need * this.layout.color);
@@ -225,6 +234,7 @@ export class MeshBuilder {
     }
     this.count = base + n;
     const need = this.indexCount + src.indexCount;
+    if (need > this.index.length) this.grown++;
     this.index = grow(this.index, need);
     const si = src.index;
     const di = this.index;
