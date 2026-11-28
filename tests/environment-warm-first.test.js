@@ -101,7 +101,7 @@ test('the build\'s progress never steps back while prop models warm their materi
   ctx.materials.dispose();
 });
 
-test('the build has the engine prepare each part\'s programs as it is made (prepareWorld, the program queue) and never waits for them; nothing goes through compileAsync', { skip: SKIP_WORLD }, async () => {
+test('on Home the build has the engine prepare each part\'s programs as it is made (prepareWorld, the program queue) and never waits for them; nothing goes through compileAsync', { skip: SKIP_WORLD }, async () => {
   const mapDef = await loadMap('testrange');
   const prepared = [];
   const compiled = [];
@@ -120,7 +120,7 @@ test('the build has the engine prepare each part\'s programs as it is made (prep
     },
   };
   const env = createEnvironment();
-  env.init({ world: createWorld(mapDef), mapDef, debug: { reportError() {}, registerCommand() {} }, engine });
+  env.init({ world: createWorld(mapDef), mapDef, debug: { reportError() {}, registerCommand() {} }, engine, app: { getState: () => 'menu' } });
   await env.dev.ready();
   const t0 = performance.now();
   const handle = await env.buildMap(mapDef);
@@ -132,6 +132,39 @@ test('the build has the engine prepare each part\'s programs as it is made (prep
   assert.ok(env.dev.stats().phases.find(([n]) => n === 'precompile')[1] < 1000, `not waited for (${Math.round(performance.now() - t0)} ms build)`);
   handle.dispose();
   env.dispose();
+});
+
+test('off Home (boot, a match load) the build compiles each part as it always did and waits for the last (capped): prepareWorld\'s one link at a time left a match\'s warm-up 15-20 programs to link (home-smooth)', { skip: SKIP_WORLD }, async () => {
+  const mapDef = await loadMap('testrange');
+  for (const state of ['boot', 'loading']) {
+    const prepared = [];
+    const compiled = [];
+    const engine = {
+      scene: { add: () => {} },
+      prepareWorld: (root) => {
+        prepared.push(root);
+        return Promise.resolve(true);
+      },
+      precompile: (root) => {
+        let meshes = 0;
+        root.traverse((o) => (meshes += o.isMesh ? 1 : 0));
+        compiled.push(meshes);
+        // Each is done 300 ms later: the build waits for the last.
+        return new Promise((resolve) => setTimeout(resolve, 300));
+      },
+    };
+    const env = createEnvironment();
+    env.init({ world: createWorld(mapDef), mapDef, debug: { reportError() {}, registerCommand() {} }, engine, app: { getState: () => state } });
+    await env.dev.ready();
+    const handle = await env.buildMap(mapDef);
+    assert.ok(handle, state);
+    assert.deepEqual(prepared, [], `${state}: nothing prepared Home's way`);
+    assert.ok(compiled.length >= 3, `${state}: compiled in parts (${compiled.join(', ')})`);
+    assert.equal(compiled[compiled.length - 1], handle.stats.meshes, `${state}: the last holds everything`);
+    assert.ok(env.dev.stats().phases.find(([n]) => n === 'precompile')[1] >= 250, `${state}: the last precompile waited for`);
+    handle.dispose();
+    env.dispose();
+  }
 });
 
 test('merged props are built in arrays sized once for everything they hold: no array outgrown and left as garbage (the props slice\'s collections, home-smooth)', { skip: SKIP_WORLD }, async () => {

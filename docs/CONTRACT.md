@@ -5709,8 +5709,10 @@ progress (`'Generating materials'`, `'Building geometry'`, `'Baking light'`, `'P
    placing them, then the decals' (`engine.prepareWorld(group)`, 9.4: compiled, linked, first-used and
    drawn ahead through the program queue, the shadow pass's too), and once more for the rest when the
    group goes into the scene; **none is waited for** (Home's warm frames wait for them through the world
-   gate, and a match load's warm-up, prepareScenes, prepares the scenes anyway: home-smooth). An engine
-   without prepareWorld gets `precompile` instead, the last one waited for at most 4 s as before. The wait for the warm-ups at the end is capped
+   gate: home-smooth). That is on Home only (the app's state is `menu`): anywhere else (boot, a match
+   load), and with an engine without prepareWorld, each part gets `precompile` instead, the last one
+   waited for at most 4 s, as before (prepareWorld's one link at a time there left a match load's warm-up
+   15-20 programs to link after the world: home-smooth). The wait for the warm-ups at the end is capped
    (`WARM_WAIT_MS`, 20 s, reported when it runs out): a stuck warm-up never strands a load. A cancelled build
    stops waiting at once (here and at the final compile, polled every 50 ms) and has the texture workers drop what
    they still hold for it (load-2: CrazyGames' early world superseded by another map).
