@@ -72,7 +72,9 @@
   text-transform: uppercase;
   white-space: nowrap;
 }
+/* Up to two lines, never cut: "Hazard Stripe player card unlocked" (the longest) and "Crimson camo unlocked" both read whole. */
 .hud-lvl__unlock {
+  max-height: calc(var(--bl-size-label) * var(--bl-leading-line) * 2);
   overflow: hidden;
   color: var(--hud-text);
   font-family: var(--bl-font-display);
@@ -81,9 +83,8 @@
   font-weight: var(--bl-weight-label);
   letter-spacing: var(--bl-track-label);
   line-height: var(--bl-leading-line);
-  text-overflow: ellipsis;
   text-transform: uppercase;
-  white-space: nowrap;
+  text-wrap: balance;
 }
 .hud-lvl__rule {
   position: absolute;
