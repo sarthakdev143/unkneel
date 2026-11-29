@@ -214,7 +214,7 @@ try {
   await sleep(1500);
   match.phaseEndsAt = match.time + 200;
   await waitState(['postmatch'], 30000);
-  rec?.segment(6.2);
+  rec?.segment(8.6);
   await page.waitForSelector('.sh-rv', { timeout: 15000 });
   await sleep(1400);
   await shot('debrief-fill');

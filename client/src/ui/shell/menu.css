@@ -577,15 +577,12 @@
     right: calc(12 * var(--u));
     bottom: calc(10 * var(--u));
   }
+  /* A short tile: the words alone, in the bars' place (the label keeps the foot). */
   .sh-home__days {
-    top: calc(12 * var(--u));
-    right: calc(12 * var(--u));
-  }
-  .sh-home__day {
-    width: calc(18 * var(--u));
+    display: none;
   }
   .sh-home__dayline {
-    top: calc(22 * var(--u));
+    top: calc(12 * var(--u));
     right: calc(12 * var(--u));
   }
   .sh-home__logo,
