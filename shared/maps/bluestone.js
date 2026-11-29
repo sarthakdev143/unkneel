@@ -4,32 +4,42 @@
 //
 //          x -52   -40                                0                               40    52
 //   z -40  +-------+--------------------------- rock bank ---------------------------+-------+
-//          | ramp  |  THE RIM (+6.4): haul road, cabins, control hut, crane trucks    | ramp  |
+//          | ramp  |  THE RIM (+6.4): haul road, block stacks, crane trucks           | ramp  |
 //   z -26  |  up   +---------------- 6.4 m face, gantry to the crusher roof ----------+  up   |
 //          | +3.2  |  THE PIT (+0): cut-block stacks, the crusher plant (deck +3.2,   | +3.2  |
 //          | spawn |  roof +6.4), the block yard, two gantry cranes, ramps at x = +-28  | spawn |
 //   z   8  | strip +---------------- 3.2 m face, centre stairs ----------------------+ strip |
-//          |       |  BENCH 1 (+3.2): drill rig, bowser, kneel blocks                  |       |
+//          |       |  BENCH 1 (+3.2): block stacks, site plant                         |       |
 //   z  17  | ramp  +---------------- 3.2 m face, bench stairs at x = +-30 -----------+ ramp  |
-//          |  up   |  BENCH 2 (+6.4): magazine, hopper, block stacks                   |  up   |
+//          |  up   |  BENCH 2 (+6.4): the magazine, block stacks                      |  up   |
 //   z  25.5+-------+------------------- the quarry face ------------------------------+-------+
+//
+// Drawn only with photo surfaces and the Bluestone kit (maps brief 2026-11-30: no code-made dressing).
+// Rock is the ambientCG Rock030 set (`granite`), every cut block the ambientCG Granite002B set
+// (`granite_block`): dimension stone IS sawn boxes, so the stacks are the photographed stone in the
+// shape it is quarried in. Floors are Poly Haven ground_grey (`quarry_ground`); the plant is rolled
+// steel and corrugated sheet (Poly Haven metal_plate_02, corrugated_iron_02). Everything a player
+// picks out as an object (crates, drums, carts, plant, floodlights, the crane hoist, boulders) is a
+// real Poly Haven model on the kit atlas. No procedural prop, no decal, every light `fixture: 'none'`.
 //
 // RISE (CONTRACT 6.4): a downed player kneels with the eye 1.05 m up and cannot move. Every lip
 // carries a 0.45 m kerb, low enough that a downed player against it shoots down into the tier below
 // (shoot-over cover at the lip would hide the pit from the knees), under a player clip: shots and
 // sight pass over it, nobody walks off a lip or stands on its kerb, and the ways between the tiers
 // are the ramps and stairs a finisher has to climb in the open. Cover classes: kneel shoot-over
-// 0.9 m, kneel-hide 1.3 m, full 2.4 m and up. Stacks, machines and cabins are capped by a clip, so no
-// gap jump or drop puts anyone on top of one.
+// 0.8-1.0 m (crates, drums, barriers, a boulder), kneel-hide 1.2-1.4 m (carts, tall crate stacks),
+// full 2.4 m and up (cut-block stacks). Stacks, the crane, and anything up on a tier taller than a
+// jump are capped by a clip, so no gap jump or drop puts anyone on top of one.
 //
 // Sight lines: the two +6.4 tiers face each other across the pit. A gantry crane spans the pit at
-// x = +-20, riding on trucks on the rim lip and the bench 2 lip, with its beam at 7.2-9.4 m: across
+// x = +-20, riding on trucks on the rim lip and the bench 2 lip, with its girder at 7.2-9.4 m: across
 // the eye of a kneeling or standing player on a +6.4 tier, so the level lines between the high tiers
 // stop at it, and over every line that goes down into the pit. The crusher, the block yard and the
-// drill rig break the centre. Each spawn strip opens only at its ramps and onto bench 1, and a screen
-// inside each way out hides the spawns.
+// centre stacks break the middle. Each spawn strip opens only at its ramps and onto bench 1, and a
+// screen inside each way out hides the spawns.
 
 import { MapBuilder } from './builder.js';
+import { PROPS } from '../props.js';
 
 const BLURB = 'Working granite quarry under a grey highland sky. A rim road, a pit of cut-block stacks round the crusher, and benches that shoot down into it.';
 
@@ -51,16 +61,27 @@ export const BENCH2_Z = 17;
 export const FACE_Z = 25.5;
 export const STRIP_X = -40;
 const WALL_X = -50;
-/** The gantry cranes' beams: x of the west one, and its height. */
+/** The gantry cranes' girders: x of the west one, and its height. */
 export const CRANE_X = -20;
 export const CRANE_Y = [7.2, 9.4];
 
-const ROCK = 'concrete_dark';
-const BLOCK = 'concrete';
-const ROAD = 'gravel';
+/** The photo surfaces Bluestone is drawn with (CONTRACT 9.5, 13.4). */
+export const SURFACES_USED = Object.freeze(['granite', 'granite_block', 'quarry_ground', 'steel_plate', 'steel_corrugated']);
+const ROCK = 'granite';
+const BLOCK = 'granite_block';
+const GROUND = 'quarry_ground';
+const STEEL = 'steel_plate';
+const SHEET = 'steel_corrugated';
+/** Palette entries: steel_plate 2 is the cranes' yellow, 1 a cool grey; granite 1 the paler face. */
+const YELLOW = 2;
+const STEEL_GREY = 1;
 
 /** The crusher plant: footprint, deck and roof. */
 const CR = Object.freeze({ x0: -8, x1: 8, z0: -20, z1: -6, wall: 0.4, deck: T1, roof: T2, slab: 0.25 });
+
+/** Site floodlight colour (metal halide under an overcast sky). */
+const FLOOD = 0xeef2ff;
+const TUBE = 0xe4ecf6;
 
 /** @returns {import('../types.js').MapDef} */
 export function build() {
@@ -69,22 +90,22 @@ export function build() {
   b.lighting({
     timeOfDay: 'overcast',
     sunDir: [0.28, 0.78, 0.56],
-    sunColor: 0xe4e8ec,
-    sunIntensity: 3.4,
-    skyTurbidity: 9,
-    skyRayleigh: 1.1,
-    skyMie: 0.012,
-    skyMieG: 0.72,
+    sunColor: 0xdfe4ea,
+    sunIntensity: 3.3,
+    skyTurbidity: 18,
+    skyRayleigh: 0.55,
+    skyMie: 0.02,
+    skyMieG: 0.68,
     // firstmin-2, the world's look: deep enough shade, haze at fighting range, a filmic grade; cold and grey.
     ambientIntensity: 1.15,
-    interiorAmbient: 0.18,
-    fogColor: 0xa7aeb3,
+    interiorAmbient: 0.2,
+    fogColor: 0xa9afb4,
     fogDensity: 0.0082,
-    exposure: 1.05,
-    grade: { temperature: -0.12, tint: 0.0, contrast: 1.14, saturation: 0.84, splitTone: 0.58, vignette: 0.34 },
+    exposure: 1.08,
+    grade: { temperature: -0.1, tint: 0.0, contrast: 1.14, saturation: 0.84, splitTone: 0.58, vignette: 0.34 },
     windDir: [0.7, 0.71],
     windStrength: 0.45,
-    dust: 0.32,
+    dust: 0.3,
     ambience: 'range',
     backdrop: 'range',
   });
@@ -108,11 +129,11 @@ export function build() {
     zones(mb);
     lights(mb);
   });
-  b.zone('hut_c', 'CONTROL HUT', [-8, -40], [8, RIM_Z]);
+  b.zone('road_c', 'HAUL ROAD', [-8, -40], [8, RIM_Z]);
   b.zone('crusher_c', 'CRUSHER', [-8, RIM_Z], [8, -6]);
   b.zone('yard_c', 'BLOCK YARD', [-8, -6], [8, BENCH1_Z]);
-  b.zone('rig_c', 'DRILL RIG', [-8, BENCH1_Z], [8, BENCH2_Z]);
-  b.zone('hopper_c', 'HOPPER', [-8, BENCH2_Z], [8, 40]);
+  b.zone('bench1_c', 'MID BENCH', [-8, BENCH1_Z], [8, BENCH2_Z]);
+  b.zone('bench2_c', 'TOP BENCH', [-8, BENCH2_Z], [8, 40]);
 
   // Menu fly-through: round the quarry above the rim, looking down into the pit.
   b.cinematic([
@@ -128,31 +149,74 @@ export function build() {
 
 // ------------------------------------------------------------------ helpers ---
 
-/** A tier piece: rock from below the ground up to `top`, walked on. */
-function tier(b, x0, z0, x1, z1, top, surface = ROCK) {
-  b.box([x0, -1, z0], [x1, top, z1], surface, { kind: 'floor' });
+/** A tier piece: rock from below the ground, topped by the quarry floor at `top`, walked on. */
+function tier(b, x0, z0, x1, z1, top) {
+  b.box([x0, -1, z0], [x1, top - 0.12, z1], ROCK, { kind: 'floor' });
+  b.box([x0, top - 0.12, z0], [x1, top, z1], GROUND, { kind: 'floor' });
 }
 
-/** Solid box with a player clip over it to the ceiling: nobody stands on it. */
-function capped(b, min, max, surface, opts = {}) {
-  b.box(min, max, surface, { kind: opts.kind || 'block', tint: opts.tint });
-  b.clip([min[0], max[1], min[2]], [max[0], CEIL, max[2]]);
+/** Solid rock with a player clip over it to the ceiling: nobody stands on it. */
+function rock(b, min, max, opts = {}) {
+  b.box(min, max, ROCK, { kind: opts.kind || 'wall', tint: opts.tint });
+  if (opts.cap !== false) b.clip([min[0], max[1], min[2]], [max[0], CEIL, max[2]]);
+}
+
+/**
+ * A stack of sawn granite blocks on [x0, z0]..[x1, z1] from y0, `h` high: courses of about 1.5 m,
+ * blocks of about 2.3 m along the long side, the joints of alternate courses staggered, the tones of
+ * the blocks varied (faces flush: an inset would open sight lines past a stack's edge). Capped by a clip over the whole footprint: nobody stands on it.
+ */
+function stack(b, x0, z0, x1, z1, y0, h, seed = 0) {
+  const courses = Math.max(1, Math.round(h / 1.5));
+  const ch = h / courses;
+  const alongX = x1 - x0 >= z1 - z0;
+  const len = alongX ? x1 - x0 : z1 - z0;
+  const dep = alongX ? z1 - z0 : x1 - x0;
+  const nLen = Math.max(1, Math.round(len / 2.3));
+  const nDep = Math.max(1, Math.round(dep / 2.6));
+  for (let c = 0; c < courses; c++) {
+    const ya = y0 + c * ch;
+    const yb = c === courses - 1 ? y0 + h : ya + ch;
+    // Alternate courses split their blocks half a block along, so the joints stagger as a stack is laid.
+    const shift = c % 2 === 1 && nLen > 1 ? 0.5 : 0;
+    const cuts = [0];
+    for (let i = 1; i < nLen + (shift ? 1 : 0); i++) cuts.push(Math.min(1, (i - shift) / nLen));
+    cuts.push(1);
+    for (let i = 0; i + 1 < cuts.length; i++) {
+      if (cuts[i + 1] - cuts[i] < 1e-6) continue;
+      for (let j = 0; j < nDep; j++) {
+        const a0 = cuts[i] * len;
+        const a1 = cuts[i + 1] * len;
+        const d0 = (j / nDep) * dep;
+        const d1 = ((j + 1) / nDep) * dep;
+        const tint = (seed + c * 3 + i * 7 + j * 5) % 3;
+        if (alongX) b.box([x0 + a0, ya, z0 + d0], [x0 + a1, yb, z0 + d1], BLOCK, { kind: 'block', tint });
+        else b.box([x0 + d0, ya, z0 + a0], [x0 + d1, yb, z0 + a1], BLOCK, { kind: 'block', tint });
+      }
+    }
+  }
+  b.clip([x0, y0 + h, z0], [x1, CEIL, z1]);
 }
 
 /** Kerb on a lip with a player clip over it: shots and sight pass over, nobody walks off or stands on it. */
-function kerb(b, min2, max2, y) {
-  b.box([min2[0], y, min2[1]], [max2[0], y + KERB, max2[1]], BLOCK, { kind: 'block', tint: 1 });
+function kerb(b, min2, max2, y, surface = BLOCK) {
+  b.box([min2[0], y, min2[1]], [max2[0], y + KERB, max2[1]], surface, { kind: 'block', tint: surface === BLOCK ? 1 : STEEL_GREY });
   b.clip([min2[0], y + KERB, min2[1]], [max2[0], CEIL, max2[1]]);
 }
 
 /**
- * Low block: kneel shoot-over (0.9 m) or kneel-hide (1.3 m) cover, `y` the floor it stands on. A
- * kneel-hide block on the pit floor is what a mantle climbs; up on a tier it is capped, since a gap
- * jump would land on it (tests/shared-reach containment).
+ * A kit prop standing on the floor at `y`. One up on a tier that is taller than a jump gets a clip
+ * over its footprint (a gap jump would land on it, tests/shared-reach containment); on the pit floor
+ * the kneel-hide props are what a mantle climbs.
  */
-function low(b, x, y, z, w, d, h) {
-  if (h > 1 && y > T0) capped(b, [x, y, z], [x + w, y + h, z + d], BLOCK, { tint: 2 });
-  else b.box([x, y, z], [x + w, y + h, z + d], BLOCK, { kind: 'block', tint: h > 1 ? 2 : 0 });
+function kit(b, type, x, y, z, yaw = 0) {
+  b.prop(type, x, y, z, yaw);
+  const def = PROPS[type];
+  if (!def.collide || y < T0 + 0.01 || def.size[1] <= 1.0) return;
+  const quarter = Math.round(yaw / 90) % 2 !== 0;
+  const hx = (quarter ? def.size[2] : def.size[0]) / 2 + 0.02;
+  const hz = (quarter ? def.size[0] : def.size[2]) / 2 + 0.02;
+  b.clip([x - hx, y + def.size[1], z - hz], [x + hx, CEIL, z + hz]);
 }
 
 /** Rectangles left of [x0, z0, x1, z1] once the holes are cut out. */
@@ -182,12 +246,12 @@ function cut(rect, holes) {
 // -------------------------------------------------------------------- tiers ---
 
 function tiers(b) {
-  tier(b, STRIP_X, RIM_Z, -STRIP_X, BENCH1_Z, T0, ROAD);
+  b.box([STRIP_X, -1, RIM_Z], [-STRIP_X, T0, BENCH1_Z], GROUND, { kind: 'floor' });
   tier(b, STRIP_X, -40, -STRIP_X, RIM_Z, T2);
   tier(b, STRIP_X, BENCH1_Z, -STRIP_X, BENCH2_Z, T1);
   tier(b, STRIP_X, BENCH2_Z, -STRIP_X, FACE_Z, T2);
   // The quarry face behind bench 2, and the rock bank along the back of the rim road.
-  b.box([-52, -1, FACE_Z], [52, 14, 40], ROCK, { kind: 'wall' });
+  b.box([-52, -1, FACE_Z], [52, 14, 40], ROCK, { kind: 'wall', tint: 1 });
   b.box([WALL_X, T2, -40], [-WALL_X, T2 + 2, RIM_BACK], ROCK, { kind: 'wall' });
 }
 
@@ -197,7 +261,7 @@ function tierHalf(b) {
   tier(b, WALL_X, -40, STRIP_X, -31, T2);
   tier(b, WALL_X, 22, STRIP_X, FACE_Z, T2);
   // The outer quarry wall, and the rock beside each spawn ramp.
-  b.box([-52, -1, -40], [WALL_X, 12, FACE_Z], ROCK, { kind: 'wall' });
+  b.box([-52, -1, -40], [WALL_X, 12, FACE_Z], ROCK, { kind: 'wall', tint: 1 });
   b.box([-45, T1, -31], [STRIP_X, 9, -22], ROCK, { kind: 'wall' });
   b.box([-45, T1, 14], [STRIP_X, 9, 22], ROCK, { kind: 'wall' });
   // The strip's edge over the pit is unquarried rock: the strip opens only at its ramps and onto bench 1.
@@ -206,15 +270,15 @@ function tierHalf(b) {
 }
 
 function ramps(b) {
-  // Spawn strip up to the rim (north) and to bench 2 (south).
-  b.ramp({ at: [-47.5, T1, -22], dir: '-z', rise: T2 - T1, run: 9, width: 5, surface: ROCK });
-  b.ramp({ at: [-47.5, T1, 14], dir: '+z', rise: T2 - T1, run: 8, width: 5, surface: ROCK });
+  // Spawn strip up to the rim (north) and to bench 2 (south): haul ramps cut in the rock.
+  b.ramp({ at: [-47.5, T1, -22], dir: '-z', rise: T2 - T1, run: 9, width: 5, surface: GROUND });
+  b.ramp({ at: [-47.5, T1, 14], dir: '+z', rise: T2 - T1, run: 8, width: 5, surface: GROUND });
   // Spawn strip down into the pit.
-  b.ramp({ at: [-30, T0, -13], dir: '-x', rise: T1, run: 10, width: 6, surface: ROAD });
+  b.ramp({ at: [-30, T0, -13], dir: '-x', rise: T1, run: 10, width: 6, surface: GROUND });
   // The pit ramp up to bench 1.
-  b.ramp({ at: [-28, T0, -4], dir: '+z', rise: T1, run: 12, width: 4, surface: ROAD });
+  b.ramp({ at: [-28, T0, -4], dir: '+z', rise: T1, run: 12, width: 4, surface: GROUND });
   // Bench 1 up to bench 2: steel stairs against the face.
-  b.stairs({ at: [-30, T1, BENCH2_Z - 5], dir: '+z', rise: T2 - T1, run: 5, width: 2.4, surface: 'metal_plate' });
+  b.stairs({ at: [-30, T1, BENCH2_Z - 5], dir: '+z', rise: T2 - T1, run: 5, width: 2.4, surface: STEEL, tint: STEEL_GREY });
 }
 
 function kerbsHalf(b) {
@@ -222,8 +286,8 @@ function kerbsHalf(b) {
   kerb(b, [STRIP_X, BENCH1_Z], [-30, BENCH1_Z + KERB_T], T1);
   kerb(b, [-26, BENCH1_Z], [-9, BENCH1_Z + KERB_T], T1);
   kerb(b, [-6, BENCH1_Z], [-CLAND, BENCH1_Z + KERB_T], T1);
-  // Centre stairs: a flight up the bench 1 face to the landing in the middle.
-  b.stairs({ at: [-CLAND - 6, T0, (CSTAIR_Z + BENCH1_Z) / 2], dir: '+x', rise: T1, run: 6, width: BENCH1_Z - CSTAIR_Z, surface: 'metal_plate' });
+  // Centre stairs: a steel flight up the bench 1 face to the landing in the middle.
+  b.stairs({ at: [-CLAND - 6, T0, (CSTAIR_Z + BENCH1_Z) / 2], dir: '+x', rise: T1, run: 6, width: BENCH1_Z - CSTAIR_Z, surface: STEEL, tint: STEEL_GREY });
   // Bench 2 lip over bench 1, broken at the bench stairs.
   kerb(b, [-34, BENCH2_Z], [-31.2, BENCH2_Z + KERB_T], T2);
   kerb(b, [-28.8, BENCH2_Z], [TRUCK_X[0], BENCH2_Z + KERB_T], T2);
@@ -247,13 +311,13 @@ const ROOF_WELL = [-7.6, -14, -5.8, -9];
 function crusher(b) {
   const { x0, x1, z0, z1, wall, slab } = CR;
   const wallTop = CR.roof - slab;
-  // The crusher itself: a concrete housing through both floors and the roof, the plant's head frame.
-  b.box([MACHINE[0], 0, MACHINE[1]], [MACHINE[2], 11.5, MACHINE[3]], BLOCK, { kind: 'block', tint: 2 });
+  // The crusher itself: a steel housing through both floors and the roof, the plant's head frame.
+  b.box([MACHINE[0], 0, MACHINE[1]], [MACHINE[2], 11.5, MACHINE[3]], STEEL, { kind: 'block', tint: STEEL_GREY });
   // North wall, a door each side; south wall, ground doors and the deck's parapet.
   b.wall([x0, z0 + wall / 2], [x1, z0 + wall / 2], {
     height: wallTop,
     thickness: wall,
-    surface: 'metal_corrugated',
+    surface: SHEET,
     openings: [
       { at: 3, width: 1.6, head: 2.4, frame: '' },
       { at: 13, width: 1.6, head: 2.4, frame: '' },
@@ -263,22 +327,22 @@ function crusher(b) {
     height: CR.deck + 1.0,
     thickness: wall,
     topClip: CEIL - CR.deck - 1.0,
-    surface: 'metal_corrugated',
+    surface: SHEET,
     openings: [
       { at: 1.4, width: 1.6, head: 2.4, frame: '' },
       { at: 14.6, width: 1.6, head: 2.4, frame: '' },
     ],
   });
-  // The +3.2 deck: one slab round the crusher, open over the stairs.
+  // The +3.2 deck: one steel slab round the crusher, open over the stairs.
   const deckRect = [x0 + wall, z0 + wall, x1 - wall, z1 - wall];
-  for (const r of cut(deckRect, [MACHINE, STAIR_WELL, [-STAIR_WELL[2], STAIR_WELL[1], -STAIR_WELL[0], STAIR_WELL[3]]])) b.box([r[0], CR.deck - slab, r[1]], [r[2], CR.deck, r[3]], 'concrete', { kind: 'floor', tint: 1 });
+  for (const r of cut(deckRect, [MACHINE, STAIR_WELL, [-STAIR_WELL[2], STAIR_WELL[1], -STAIR_WELL[0], STAIR_WELL[3]]])) b.box([r[0], CR.deck - slab, r[1]], [r[2], CR.deck, r[3]], STEEL, { kind: 'floor' });
   // The roof at +6.4, walked on: open round the head frame and over the roof stairs.
   const eastWell = [-ROOF_WELL[2], ROOF_WELL[1], -ROOF_WELL[0], ROOF_WELL[3]];
-  for (const r of cut([x0, z0, x1, z1], [MACHINE, ROOF_WELL, eastWell])) b.box([r[0], wallTop, r[1]], [r[2], CR.roof, r[3]], 'metal_plate', { kind: 'floor', tint: 1 });
+  for (const r of cut([x0, z0, x1, z1], [MACHINE, ROOF_WELL, eastWell])) b.box([r[0], wallTop, r[1]], [r[2], CR.roof, r[3]], STEEL, { kind: 'floor', tint: STEEL_GREY });
   // Roof edge: kerbs with clips over them (6.4 m to the pit); the gantry lands in the middle of the north edge.
-  kerb(b, [x0, z1 - KERB_T], [x1, z1], CR.roof);
+  kerb(b, [x0, z1 - KERB_T], [x1, z1], CR.roof, STEEL);
   // Gantry from the rim lip to the roof.
-  b.box([-1.5, CR.roof - 0.3, RIM_Z], [1.5, CR.roof, z0], 'metal_plate', { kind: 'floor', tint: 2 });
+  b.box([-1.5, CR.roof - 0.3, RIM_Z], [1.5, CR.roof, z0], STEEL, { kind: 'floor', tint: STEEL_GREY });
   b.clip([-1.6, CR.roof, RIM_Z], [-1.5, CEIL, z0]);
   b.clip([1.5, CR.roof, RIM_Z], [1.6, CEIL, z0]);
 }
@@ -290,35 +354,40 @@ function crusherHalf(b) {
   b.wall([x0 + wall / 2, z0 + wall], [x0 + wall / 2, z1 - wall], {
     height: wallTop,
     thickness: wall,
-    surface: 'metal_corrugated',
+    surface: SHEET,
     openings: [
       { at: 2.6, width: 2, sill: CR.deck + 1.0, head: CR.deck + 2.2, frame: '', clip: true },
       { at: 6.6, width: 6, head: 2.9, frame: '' },
     ],
   });
   // Stairs: ground to deck along the south wall (its foot by the south door, met head-on), deck to roof along the west wall.
-  b.stairs({ at: [STAIR_WELL[0], 0, -7.3], dir: '+x', rise: CR.deck, run: STAIR_WELL[2] - STAIR_WELL[0], width: 1.8, surface: 'metal_plate' });
-  b.stairs({ at: [-6.7, CR.deck, -9], dir: '-z', rise: CR.roof - CR.deck, run: 5, width: 1.8, surface: 'metal_plate' });
+  b.stairs({ at: [STAIR_WELL[0], 0, -7.3], dir: '+x', rise: CR.deck, run: STAIR_WELL[2] - STAIR_WELL[0], width: 1.8, surface: STEEL, tint: STEEL_GREY });
+  b.stairs({ at: [-6.7, CR.deck, -9], dir: '-z', rise: CR.roof - CR.deck, run: 5, width: 1.8, surface: STEEL, tint: STEEL_GREY });
   // Roof edges: west and north (beside the gantry).
-  kerb(b, [x0, z0], [x0 + KERB_T, z1 - KERB_T], CR.roof);
-  kerb(b, [x0 + KERB_T, z0], [-1.5, z0 + KERB_T], CR.roof);
+  kerb(b, [x0, z0], [x0 + KERB_T, z1 - KERB_T], CR.roof, STEEL);
+  kerb(b, [x0 + KERB_T, z0], [-1.5, z0 + KERB_T], CR.roof, STEEL);
+  // The hall: the workshop's carts against the north wall; the deck's plant; drums outside the west wall.
+  kit(b, 'kit_tool_cart', -2.0, T0, -19.2, 0);
+  kit(b, 'kit_welding_cart', -7.0, T0, -18.9, 0);
+  kit(b, 'kit_generator', -4.0, CR.deck, -18.9, 0);
+  kit(b, 'kit_compressor', -4.4, CR.deck, -12.5, 0);
+  b.prop('kit_propane', -7.25, T0, -15.2, 0);
+  kit(b, 'kit_drums', -8.6, T0, -18.3, 90);
 }
 
 // ------------------------------------------------------------------- centre ---
 
 function centre(b) {
-  // The block yard south of the crusher: cut blocks stacked three high, stepped, capped. It runs up to
+  // The block yard south of the crusher: sawn blocks stacked three tiers high, capped. It runs up to
   // the centre stairs, which climb the bench 1 face from both sides to a landing in the middle.
-  capped(b, [-6, 0, -4.5], [6, 3.0, CSTAIR_Z], BLOCK, { tint: 2 });
-  capped(b, [-4.5, 3.0, -3.6], [4.5, 6.0, CSTAIR_Z], BLOCK, { tint: 0 });
-  capped(b, [-2.6, 6.0, -2.6], [2.6, 9.0, 3.6], BLOCK, { tint: 2 });
+  stack(b, -6, -4.5, 6, CSTAIR_Z, 0, 3.0, 0);
+  stack(b, -4.5, -3.6, 4.5, CSTAIR_Z, 3.0, 3.0, 1);
+  stack(b, -2.6, -2.6, 2.6, 3.6, 6.0, 3.0, 2);
   b.box([-CLAND, 0, CSTAIR_Z], [CLAND, T1, BENCH1_Z], BLOCK, { kind: 'floor', tint: 1 });
-  // Rim: the control hut.
-  capped(b, [-4, T2, -33.5], [4, T2 + 3.0, -29.5], 'plaster', { kind: 'wall' });
-  // Bench 1: the drill rig and its mast. Bench 2: the hopper.
-  capped(b, [-3, T1, 10.5], [3, T1 + 3.0, 14.5], 'painted_metal', { tint: 4 });
-  b.box([-0.5, T1 + 2.6, 12], [0.5, T1 + 9.5, 13], 'painted_metal', { kind: 'block', tint: 4 });
-  capped(b, [-3, T2, 20], [3, T2 + 4.5, 24], 'metal_rust');
+  // Rim: the block store on the haul road. Bench 1: the centre stacks. Bench 2: the top stacks.
+  stack(b, -4, -33.5, 4, -29.5, T2, 3.0, 1);
+  stack(b, -3, 10.5, 3, 14.5, T1, 3.0, 2);
+  stack(b, -3, 20, 3, 24, T2, 4.5, 0);
 }
 
 // --------------------------------------------------------------------- pit ---
@@ -330,60 +399,85 @@ const TRUCK_BENCH = [BENCH2_Z, BENCH2_Z + 3];
 
 function crane(b) {
   const [y0, y1] = CRANE_Y;
-  capped(b, [TRUCK_X[0], T2, TRUCK_RIM[0]], [TRUCK_X[1], y1, TRUCK_RIM[1]], 'painted_metal', { tint: 4 });
-  capped(b, [TRUCK_X[0], T2, TRUCK_BENCH[0]], [TRUCK_X[1], y1, TRUCK_BENCH[1]], 'painted_metal', { tint: 4 });
-  capped(b, [CRANE_X - 0.6, y0, TRUCK_RIM[1]], [CRANE_X + 0.6, y1, TRUCK_BENCH[0]], 'painted_metal', { tint: 4 });
+  const truck = (z0, z1) => {
+    b.box([TRUCK_X[0], T2, z0], [TRUCK_X[1], y1, z1], STEEL, { kind: 'block', tint: YELLOW });
+    b.clip([TRUCK_X[0], y1, z0], [TRUCK_X[1], CEIL, z1]);
+  };
+  truck(TRUCK_RIM[0], TRUCK_RIM[1]);
+  truck(TRUCK_BENCH[0], TRUCK_BENCH[1]);
+  // The girder between them: an I-section (flanges 1.2 m, web 0.4 m) of yellow-painted rolled steel.
+  const z0 = TRUCK_RIM[1];
+  const z1 = TRUCK_BENCH[0];
+  b.box([CRANE_X - 0.6, y0, z0], [CRANE_X + 0.6, y0 + 0.3, z1], STEEL, { kind: 'block', tint: YELLOW });
+  b.box([CRANE_X - 0.2, y0 + 0.3, z0], [CRANE_X + 0.2, y1 - 0.3, z1], STEEL, { kind: 'block', tint: YELLOW });
+  b.box([CRANE_X - 0.6, y1 - 0.3, z0], [CRANE_X + 0.6, y1, z1], STEEL, { kind: 'block', tint: YELLOW });
+  b.clip([CRANE_X - 0.6, y1, z0], [CRANE_X + 0.6, CEIL, z1]);
+  // The hoist trolley (Poly Haven overhead_crane's winch) under the girder over the pit, its hook hanging.
+  b.prop('kit_crane_winch', CRANE_X, y0 - 0.627, -9, 90);
 }
 
 function pit(b) {
   // An unquarried buttress in the pit's corner under the rim: with the tall stack it screens the strip's way out.
-  capped(b, [STRIP_X, 0, RIM_Z], [-34, 9, -21], ROCK, { kind: 'wall' });
+  rock(b, [STRIP_X, 0, RIM_Z], [-34, 9, -21]);
   // Cut-block stacks: full cover, capped. The tall one screens the foot of the strip ramp.
-  capped(b, [-33, 0, -22], [-29, 2.6, -19.5], BLOCK);
-  capped(b, [-25.6, 0, -19], [-22.6, 6.0, -1.5], BLOCK, { tint: 2 });
-  capped(b, [-14, 0, RIM_Z], [-10, 4.0, -17.5], BLOCK);
-  capped(b, [-12, 0, -6.5], [-9, 2.4, -1.5], BLOCK);
-  capped(b, [-15, 0, 3.5], [-12, 5.0, BENCH1_Z], BLOCK);
-  capped(b, [-34, 0, 1], [-31, 2.6, 4], BLOCK);
-  // A dumper parked by the strip wall.
-  capped(b, [-37, 0, -9], [-34, 3.0, -3], 'painted_metal', { tint: 4 });
-  // Kneel shoot-over blocks (0.9 m) and kneel-hide blocks (1.3 m: a finisher walks round them).
-  for (const [x, z] of [[-17.5, -1], [-27, -20], [-14, -15], [-27.8, -7.5], [-10, 1], [-21, 4.5]]) low(b, x, T0, z, 1.4, 1.2, 0.9);
-  for (const [x, z] of [[-19, -21], [-18, -8], [-37.5, -18.6]]) low(b, x, T0, z, 1.6, 1.4, 1.3);
+  stack(b, -33, -22, -29, -19.5, 0, 2.6, 0);
+  stack(b, -25.6, -19, -22.6, -1.5, 0, 6.0, 1);
+  stack(b, -14, RIM_Z, -10, -17.5, 0, 4.0, 2);
+  stack(b, -12, -6.5, -9, -1.5, 0, 2.4, 0);
+  stack(b, -15, 3.5, -12, BENCH1_Z, 0, 5.0, 1);
+  stack(b, -34, 1, -31, 4, 0, 2.6, 2);
+  stack(b, -37, -9, -34, -3, 0, 3.0, 1);
+  // Kneel shoot-over cover (0.83-0.97 m) and kneel-hide cover (1.18-1.38 m: a finisher walks round it).
+  kit(b, 'kit_drums', -16.8, T0, -0.4, 0);
+  kit(b, 'kit_long_crates', -26.515, T0, -19.9, 0);
+  kit(b, 'kit_ammo_crates', -13.3, T0, -14.4, 0);
+  kit(b, 'kit_quarry_barrier', -28.5, T0, -7.2, 0);
+  kit(b, 'kit_tool_cart', -9.3, T0, 1.6, 0);
+  kit(b, 'kit_boulder', -20.3, T0, 5.1, 90);
+  kit(b, 'kit_storage_cart', -18.2, T0, -20.3, 0);
+  kit(b, 'kit_ammo_crates_tall', -17.3, T0, -7.3, 0);
+  kit(b, 'kit_compressor', -36.7, T0, -17.9, 90);
+  // Odds and ends against the stacks (nothing a player trips on).
+  b.prop('kit_jerrycans', -31.0, T0, -19.3, 0);
+  b.prop('kit_tyres', -34.5, T0, -2.6, 0);
 }
 
 // --------------------------------------------------------------------- rim ---
 
 function rim(b) {
-  capped(b, [-34, T2, RIM_BACK], [-28, T2 + 2.6, -33.1], 'painted_metal', { tint: 2 });
-  capped(b, [-16, T2, -32], [-11, T2 + 2.6, -29.6], 'painted_metal', { tint: 2 });
-  capped(b, [-10, T2, -31.5], [-6, T2 + 2.6, RIM_Z - KERB_T], 'painted_metal', { tint: 0 });
-  capped(b, [-10, T2, RIM_BACK], [-7, T2 + 2.6, -32.5], BLOCK);
-  capped(b, [-22.4, T2, RIM_BACK], [-19, T2 + 2.6, -33.1], BLOCK);
-  low(b, -25, T2, -34, 1.4, 1.2, 0.9);
-  low(b, -31, T2, -31, 1.6, 1.4, 1.3);
-  // A site office on the west end of the lip: with the stack on bench 2's west lip, it keeps the spawns' view through the strip's ways out short.
-  capped(b, [STRIP_X, T2, RIM_Z - 3], [-35, T2 + 2.6, RIM_Z], 'painted_metal', { tint: 2 });
+  stack(b, -34, RIM_BACK, -28, -33.1, T2, 2.6, 0);
+  stack(b, -16, -32, -11, -29.6, T2, 2.6, 1);
+  stack(b, -10, -31.5, -6, RIM_Z - KERB_T, T2, 2.6, 2);
+  stack(b, -10, RIM_BACK, -7, -32.5, T2, 2.6, 0);
+  stack(b, -22.4, RIM_BACK, -19, -33.1, T2, 2.6, 1);
+  kit(b, 'kit_quarry_barrier', -24.3, T2, -33.4, 0);
+  kit(b, 'kit_ammo_crates_tall', -30.2, T2, -30.3, 0);
+  // A block store on the west end of the lip: with the stack on bench 2's west lip, it keeps the
+  // spawns' view through the strip's ways out short.
+  stack(b, STRIP_X, RIM_Z - 3, -35, RIM_Z, T2, 2.6, 2);
+  kit(b, 'kit_generator', -38.8, T2, -34.9, 0);
+  b.prop('kit_jerrycans', -37.7, T2, -35.25, 0);
 }
 
 // ----------------------------------------------------------------- benches ---
 
 function benches(b) {
   // Bench 1 (+3.2).
-  capped(b, [-9, T1, BENCH1_Z], [-6, T1 + 2.4, 11], 'painted_metal', { tint: 4 });
-  capped(b, [-9, T1, 13.5], [-6, T1 + 2.6, BENCH2_Z], 'metal_corrugated', { tint: 3 });
-  capped(b, [-24, T1, 13.4], [-21, T1 + 2.6, BENCH2_Z], BLOCK);
-  low(b, -27, T1, 11, 2, 2, 1.3);
-  low(b, -35, T1, 11, 1.7, 1.2, 1.3);
-  low(b, -19.4, T1, 10.6, 1.4, 1.2, 0.9);
-  low(b, -14, T1, 12.4, 1.4, 1.2, 0.9);
-  // Bench 2 (+6.4).
-  capped(b, [-28, T2, 21], [-23, T2 + 2.8, 25.5], 'concrete', { kind: 'wall', tint: 2 });
-  capped(b, [STRIP_X, T2, BENCH2_Z], [-34, T2 + 2.6, BENCH2_Z + 3], BLOCK);
-  capped(b, [-9, T2, BENCH2_Z], [-6, T2 + 2.6, 21], BLOCK);
-  capped(b, [-9, T2, 22.5], [-6, T2 + 2.6, FACE_Z], 'metal_rust');
-  low(b, -13, T2, 22, 1.4, 1.2, 0.9);
-  low(b, -33, T2, 21.5, 1.4, 1.2, 0.9);
+  stack(b, -9, BENCH1_Z, -6, 11, T1, 2.4, 1);
+  stack(b, -9, 13.5, -6, BENCH2_Z, T1, 2.6, 2);
+  stack(b, -24, 13.4, -21, BENCH2_Z, T1, 2.6, 0);
+  kit(b, 'kit_storage_cart', -26, T1, 12, 90);
+  kit(b, 'kit_ammo_crates_tall', -34.15, T1, 11.6, 0);
+  kit(b, 'kit_drums', -18.7, T1, 11.2, 0);
+  kit(b, 'kit_long_crates', -13.3, T1, 13.0, 0);
+  // Bench 2 (+6.4): the explosives magazine (a block store with its crates), stacks.
+  stack(b, -28, 21, -23, FACE_Z, T2, 2.8, 1);
+  stack(b, STRIP_X, BENCH2_Z, -34, BENCH2_Z + 3, T2, 2.6, 2);
+  stack(b, -9, BENCH2_Z, -6, 21, T2, 2.6, 0);
+  stack(b, -9, 22.5, -6, FACE_Z, T2, 2.6, 1);
+  kit(b, 'kit_ammo_crates', -12.3, T2, 22.6, 0);
+  kit(b, 'kit_quarry_barrier', -32.3, T2, 22.1, 0);
+  b.prop('kit_propane', -22.6, T2, 24.9, 0);
 }
 
 // -------------------------------------------------------------- spawn strip ---
@@ -391,9 +485,13 @@ function benches(b) {
 function strip(b) {
   // Each screens a way out (the pit ramp, bench 1) from the spawns behind it: nobody looks out of the strip.
   // Each runs from the rock beside a spawn ramp, so the way out is reached round its far end only.
-  for (const [z0, z1] of [[-22, -6], [6, 14]]) {
-    b.box([-44.5, T1, z0], [-43.5, T2, z1], 'concrete', { kind: 'wall', tint: 1 });
-  }
+  for (const [z0, z1] of [[-22, -6], [6, 14]]) stack(b, -44.5, z0, -43.5, z1, T1, T2 - T1, 2);
+  // Floodlights on the screens, lighting the spawns.
+  b.prop('kit_flood_tower', -44.0, T2, -9.0, 90);
+  b.prop('kit_flood_tower', -44.0, T2, 9.0, 90);
+  // Stores along the outer wall.
+  kit(b, 'kit_ammo_crates', -49.3, T1, -11.2, 90);
+  b.prop('kit_jerrycans', -49.7, T1, 4.6, 90);
 }
 
 function spawns(b) {
@@ -437,9 +535,14 @@ function zones(b) {
 
 function lights(b) {
   // Crusher interior: the ground hall and the deck.
-  b.light([-5.4, 2.6, -14], { color: 0xe7eef8, intensity: 16, range: 10, fixture: 'tube' });
-  b.light([-5.4, 5.6, -16], { color: 0xe7eef8, intensity: 14, range: 10, fixture: 'tube' });
-  // Strip and bench flood towers.
-  b.light([-45, T1 + 4.2, -1], { kind: 'spot', color: 0xf2f4ff, intensity: 80, range: 18, angle: 1.1, dir: [0.6, -0.8, 0], fixture: 'flood' });
-  b.light([-16.3, T1 + 5.5, 15.4], { kind: 'spot', color: 0xf2f4ff, intensity: 120, range: 24, angle: 1.1, dir: [0.1, -0.7, -0.7], fixture: 'flood' });
+  b.light([-5.4, 2.6, -14], { color: TUBE, intensity: 18, range: 10, fixture: 'none' });
+  b.light([-5.4, 5.6, -16], { color: TUBE, intensity: 14, range: 10, fixture: 'none' });
+  // The strip's floodlights on the screens, aimed at the spawns.
+  b.light([-44.0, T2 + 1.6, -9.0], { kind: 'spot', color: FLOOD, intensity: 70, range: 18, angle: 1.15, dir: [-0.55, -0.75, 0.35], fixture: 'none' });
+  b.light([-44.0, T2 + 1.6, 9.0], { kind: 'spot', color: FLOOD, intensity: 70, range: 18, angle: 1.15, dir: [-0.55, -0.75, -0.35], fixture: 'none' });
+  // The floodlights on the bench 1 centre stacks, over the bench; on the rim store, over the haul road.
+  b.prop('kit_flood_tower', -1.2, T1 + 3.0, 12.5, 90);
+  b.prop('kit_flood_tower', -1.2, T2 + 3.0, -31.5, 90);
+  b.light([-1.2, T1 + 3.0 + 1.6, 12.5], { kind: 'spot', color: FLOOD, intensity: 90, range: 22, angle: 1.1, dir: [-0.7, -0.6, -0.4], fixture: 'none' });
+  b.light([-1.2, T2 + 3.0 + 1.6, -31.5], { kind: 'spot', color: FLOOD, intensity: 70, range: 20, angle: 1.1, dir: [-0.75, -0.6, 0.3], fixture: 'none' });
 }

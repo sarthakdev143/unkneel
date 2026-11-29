@@ -396,6 +396,72 @@ const RAW = [
     desc: 'Weathered timber planter full of earth.',
   },
   { id: 'kit_fire_escape', kit: 'cordon', name: 'Fire Escape Landing', category: 'industrial', size: [4.8, 1.76, 1.39], surface: 'metal_plate', collide: false, bulletPass: true, desc: 'Steel fire-escape landing with its railing; the map builds its floor and clips.' },
+  // Bluestone's kit (tools/assets/kit/kits/bluestone.json): Poly Haven site plant and stores for a
+  // working granite quarry, on the Bluestone atlas. Boxes from `node build.mjs bluestone --boxes`.
+  { id: 'kit_flood_tower', kit: 'bluestone', name: 'Site Floodlight', category: 'industrial', size: [0.79, 1.79, 0.77], surface: 'painted_metal', collide: false, bulletPass: true, desc: 'Yellow twin-head site floodlight on a tripod stand.' },
+  {
+    id: 'kit_generator', kit: 'bluestone', name: 'Site Generator', category: 'industrial', size: [0.83, 0.58, 0.58], surface: 'painted_metal', pen: 0.8,
+    boxes: [box(-0.414, 0, -0.287, 0.414, 0.577, 0.287)],
+    desc: 'Yellow portable petrol generator in its tube frame.',
+  },
+  {
+    id: 'kit_compressor', kit: 'bluestone', name: 'Air Compressor', category: 'industrial', size: [0.61, 1.18, 1.69], surface: 'painted_metal', pen: 0.8,
+    boxes: [box(-0.304, 0, -0.843, 0.304, 1.179, 0.843)],
+    desc: 'Old wheeled air compressor: a pale tank under a rusty motor and pump.',
+  },
+  {
+    id: 'kit_storage_cart', kit: 'bluestone', name: 'Storage Cart', category: 'industrial', size: [1.62, 1.38, 1.12], surface: 'painted_metal', pen: 0.6,
+    boxes: [box(-0.807, 0, -0.556, 0.807, 1.377, 0.556)],
+    desc: 'Green steel storage cart with two shelves and a locker, kneel-hide height.',
+  },
+  {
+    id: 'kit_tool_cart', kit: 'bluestone', name: 'Tool Cart', category: 'industrial', size: [1.29, 0.97, 0.77], surface: 'painted_metal', pen: 0.6,
+    boxes: [box(-0.642, 0, -0.382, 0.642, 0.965, 0.382)],
+    desc: 'Workshop tool cart with drawers, kneel shoot-over height.',
+  },
+  {
+    id: 'kit_welding_cart', kit: 'bluestone', name: 'Welding Cart', category: 'industrial', size: [0.85, 1.57, 0.67], surface: 'painted_metal', pen: 0.6,
+    boxes: [box(-0.424, 0, -0.332, 0.424, 1.563, 0.332)],
+    desc: 'Welding trolley with two gas bottles chained upright.',
+  },
+  { id: 'kit_jerrycans', kit: 'bluestone', name: 'Jerrycans', category: 'industrial', size: [0.76, 0.5, 0.21], surface: 'painted_metal', collide: false, bulletPass: true, desc: 'Two green steel jerrycans side by side.' },
+  {
+    id: 'kit_drums', kit: 'bluestone', name: 'Oil Drums', category: 'industrial', size: [1.14, 0.9, 0.58], surface: 'metal_rust', pen: 0.7,
+    boxes: [box(-0.568, 0, -0.287, 0.568, 0.891, 0.287)],
+    desc: 'Two worn steel oil drums, kneel shoot-over height.',
+  },
+  {
+    id: 'kit_ammo_crates', kit: 'bluestone', name: 'Explosives Crates', category: 'crate', size: [1.27, 0.92, 0.58], surface: 'wood_crate', pen: 0.35,
+    boxes: [box(-0.626, 0, -0.265, 0.626, 0.455, 0.265), box(-0.635, 0.455, -0.289, 0.635, 0.92, 0.289)],
+    desc: 'Two stencilled wooden military crates, stacked: the quarry magazine\'s stores, kneel shoot-over height.',
+  },
+  {
+    id: 'kit_ammo_crates_tall', kit: 'bluestone', name: 'Tall Explosives Crates', category: 'crate', size: [1.28, 1.38, 0.6], surface: 'wood_crate', pen: 0.35,
+    boxes: [box(-0.626, 0, -0.265, 0.626, 0.455, 0.265), box(-0.635, 0.455, -0.289, 0.635, 0.91, 0.289), box(-0.637, 0.91, -0.297, 0.637, 1.375, 0.297)],
+    desc: 'Three stencilled wooden military crates, stacked, kneel-hide height.',
+  },
+  {
+    id: 'kit_long_crates', kit: 'bluestone', name: 'Long Crates', category: 'crate', size: [1.83, 0.91, 1.02], surface: 'wood_crate', pen: 0.35,
+    boxes: [box(-0.913, 0, -0.495, 0.912, 0.3, 0.491), box(-0.913, 0.3, -0.507, 0.913, 0.6, 0.507), box(-0.913, 0.6, -0.489, 0.913, 0.901, 0.493)],
+    desc: 'Three flat olive military crates, stacked, kneel shoot-over height.',
+  },
+  {
+    id: 'kit_tyres', kit: 'bluestone', name: 'Tyre Stack', category: 'industrial', size: [0.69, 0.49, 0.66], surface: 'rubber', pen: 0.9,
+    boxes: [box(-0.345, 0, -0.33, 0.345, 0.485, 0.33)],
+    desc: 'Three worn tyres lying in a loose stack.',
+  },
+  {
+    id: 'kit_quarry_barrier', kit: 'bluestone', name: 'Haul Road Barrier', category: 'barrier', size: [1.56, 0.84, 0.65], surface: 'concrete',
+    boxes: [box(-0.778, 0, -0.324, 0.778, 0.3, 0.324), box(-0.775, 0.3, -0.176, 0.776, 0.55, 0.184), box(-0.775, 0.55, -0.13, 0.773, 0.831, 0.108)],
+    desc: 'Precast concrete barrier on the haul road, kneel shoot-over height.',
+  },
+  {
+    id: 'kit_boulder', kit: 'bluestone', name: 'Boulder', category: 'nature', size: [1.29, 1.01, 1.84], surface: 'concrete',
+    boxes: [box(-0.631, 0, -0.92, 0.641, 0.5, 0.912), box(-0.641, 0.5, -0.718, 0.502, 1.004, 0.92)],
+    desc: 'A weathered boulder knocked off the face, kneel shoot-over height.',
+  },
+  { id: 'kit_propane', kit: 'bluestone', name: 'Gas Bottle', category: 'industrial', size: [0.34, 0.55, 0.34], surface: 'painted_metal', collide: false, bulletPass: true, desc: 'A small propane bottle.' },
+  { id: 'kit_crane_winch', kit: 'bluestone', name: 'Crane Hoist', category: 'industrial', size: [4.59, 4.54, 1.23], surface: 'painted_metal', collide: false, bulletPass: true, desc: 'The hoist trolley of an overhead crane, its hook hanging below; origin at the underside of the girder it rides.' },
 ];
 
 function freezeBox(b, def) {

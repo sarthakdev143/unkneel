@@ -45,6 +45,11 @@ export const SURFACE_DETAIL = Object.freeze({
   city_concrete: 'stone',
   city_pavement: 'stone',
   city_asphalt: 'granular',
+  granite: 'stone',
+  granite_block: 'stone',
+  quarry_ground: 'granular',
+  steel_plate: 'metal',
+  steel_corrugated: 'metal',
 });
 
 // One URL per file, spelled out so Vite emits each as a hashed asset (and nothing names them up front).

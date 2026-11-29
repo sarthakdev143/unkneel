@@ -44,6 +44,12 @@ const RAW = [
   ['city_asphalt', 'Road Asphalt', 'concrete', 'stone', INF, 0.38, [0x5c5b56]],
   ['city_pavement', 'Paving Slabs', 'concrete', 'stone', INF, 0.42, [0x807467]],
   ['city_concrete', 'Cast Concrete', 'concrete', 'stone', INF, 0.42, [0x8d856f]],
+  // Bluestone's (maps 2026-11-30): ambientCG Rock030 and Granite002B, Poly Haven ground_grey, metal_plate_02, corrugated_iron_02.
+  ['granite', 'Granite Face', 'concrete', 'stone', INF, 0.4, [0x514e47, 0x6b6a66, 0x5c5d5e]],
+  ['granite_block', 'Sawn Granite', 'concrete', 'stone', INF, 0.42, [0xb8b4b0, 0xa5a29e, 0x8f8c88]],
+  ['quarry_ground', 'Quarry Floor', 'gravel', 'dirt', INF, 0.22, [0x948b80, 0x7c7770, 0x8a8984]],
+  ['steel_plate', 'Rolled Steel', 'metal', 'metal', 40, 0.45, [0x54493e, 0x6a6e72, 0xc29a2e]],
+  ['steel_corrugated', 'Corrugated Sheet', 'metal', 'metal', 6, 0.45, [0x585851, 0x6b6e70, 0x4d5a50]],
 ];
 
 /** @type {ReadonlyArray<SurfaceDef>} in wire-index order */

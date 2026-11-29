@@ -250,6 +250,542 @@
     "polyhaven/wooden_military_crate/1k/wooden_military_crate_1k.gltf": "e8d8d21d112fef04c8e9fd05a62dc7c94260bc230a43d86d0e1f4b5a888a9499",
     "polyhaven/wooden_military_crate/1k/wooden_military_crate.bin": "cf6fd469a476d834f9724f8b8f762630040d8e785e8697c5d7994ae3e840e727"
   },
-  "outputs": {},
-  "props": {}
+  "outputs": {
+    "client/src/materials/photo/granite_block-1024-albedo.webp": "affa9bbd501ccf6b3d52bcacdc9bb9f056c59f94be6accb0463a9d9e3067e109",
+    "client/src/materials/photo/granite_block-1024-normal.webp": "ac71b2ee2d57b42416a82250189e54b0ede28343439f8eb418978c70cbfb8265",
+    "client/src/materials/photo/granite_block-1024-orm.webp": "cc9c15728204047a35f486162cc9d8c92fed8fc65f82d52e681fc72eb450b048",
+    "client/src/materials/photo/granite_block-512-albedo.webp": "a306b1f68ae340a595e4f56f6d280861c41924ec1498d98d53c1763da0c53858",
+    "client/src/materials/photo/granite_block-512-normal.webp": "d6f2c2f775c43c577766fc2ec396d9211825d3d8ac30d0d970e343e53e060660",
+    "client/src/materials/photo/granite_block-512-orm.webp": "efd4717100ea0b2bc64e8ab46619d17f5665cf2e24d8275d53cdc2e49a0326d1",
+    "client/src/materials/photo/granite-1024-albedo.webp": "5e1c876d05637d8b9f27ea299ab07c166f3036e023f2d9c9aba614926ac5b1f6",
+    "client/src/materials/photo/granite-1024-normal.webp": "ee064a6c3bc75aadf4a095ba3c668a59fb5e6bb7ff4372b6c162eccc7e69a4dc",
+    "client/src/materials/photo/granite-1024-orm.webp": "1e4ffb03f908162c668f79e331bde669fd88830cd3e0bcfa83c70e3f41d38125",
+    "client/src/materials/photo/granite-512-albedo.webp": "7455e6d6a0239538cefcaa057a761f3ab6779bce3b12de77d3731dd3bb92ddf3",
+    "client/src/materials/photo/granite-512-normal.webp": "6dc48bb9320a9f3c0f5d2137ac88a53ff4a5e573a5371ec8c609bd5fd69075cf",
+    "client/src/materials/photo/granite-512-orm.webp": "e57c5493ee288cb538d47990727684ce9d103862a25a327d8fc1599a83818826",
+    "client/src/materials/photo/quarry_ground-1024-albedo.webp": "b6267594e8d3c602d16cebe6978b9898bfef21a3f1e6b1c0f8bb6fecc19d7955",
+    "client/src/materials/photo/quarry_ground-1024-normal.webp": "d03c555084783c3a9f85143fdb1d0a6b4c9c0e99140fb5fce5c83786c24e9749",
+    "client/src/materials/photo/quarry_ground-1024-orm.webp": "4a53b544b643b98a759856b93ae81a621a56db413989ca29c094a0443e6c2ced",
+    "client/src/materials/photo/quarry_ground-512-albedo.webp": "5c67cc69d8fddd6e45c0fe6b165b860f12c907506086c7d8503125a555d9d28b",
+    "client/src/materials/photo/quarry_ground-512-normal.webp": "f25fd8d4f9546ac4c480f774441e1f2db526707293388556a35cd036319aa6ab",
+    "client/src/materials/photo/quarry_ground-512-orm.webp": "2f88e934b1a37e3112a8e6fea3e0a6251ccbc853025fa023bc5391c30bfe52ab",
+    "client/src/materials/photo/steel_corrugated-1024-albedo.webp": "39f9f288a586e31f0e0b1c26a6dafe5b0f3d8e7ba7fb29306d21adc637fe1dbf",
+    "client/src/materials/photo/steel_corrugated-1024-normal.webp": "5c01c675e7ef8d8234a2ef959c6d84abe0dae98ad979b6eea7b9961eea016ac5",
+    "client/src/materials/photo/steel_corrugated-1024-orm.webp": "8ea73ec513ce1dfe096e233d258accd92440a475f93068bcca504a71dd2e8863",
+    "client/src/materials/photo/steel_corrugated-512-albedo.webp": "630ce8b0c7d26aafd0034b57c4d78e9c1e9f588e1981fa6e0827cd21fc01076d",
+    "client/src/materials/photo/steel_corrugated-512-normal.webp": "6998a4716c72a815c021f821d6224dc03c3bea91b940f5a15cd53bcf4911e3c4",
+    "client/src/materials/photo/steel_corrugated-512-orm.webp": "79a4e609111319bc2d411df7ffd36b1bca3cbd1ed2f71c7dd5f6c7a7e03cf7c8",
+    "client/src/materials/photo/steel_plate-1024-albedo.webp": "2a80f6156e76d72563fcd52c72ef42c923d979aa2853827b038a0fbb9037300b",
+    "client/src/materials/photo/steel_plate-1024-normal.webp": "443dbf4fa015f15e0b753aff06ae83cd8f244e672a64ef8c61b7c0ce6c6094fc",
+    "client/src/materials/photo/steel_plate-1024-orm.webp": "1938790b5ec67754014c82f45dc58b3c1bba2672140ce2b9de39ac72bd99ca1a",
+    "client/src/materials/photo/steel_plate-512-albedo.webp": "23b09a588860e76d90b0709151ea17d3566c9a179d6b13b5bbb1380b3996907b",
+    "client/src/materials/photo/steel_plate-512-normal.webp": "5506a054f9d7851c4e14238e2996354ec945dc2d28619951f271f4b943e80bea",
+    "client/src/materials/photo/steel_plate-512-orm.webp": "111380ec062f870fe517d6b98dc9199f369e4360a6a18aa84e7068a42fe0133a",
+    "client/src/world/kits/bluestone/bluestone-color0.webp": "824687f4681acf0b375a395438ef084f8e1ae7bc2ff75a1df2525993087aa4bc",
+    "client/src/world/kits/bluestone/bluestone-color1.webp": "7c5d6d062aa211a5990237c0de952ac5ed197996ab8797991f3e9ce9b3c5d709",
+    "client/src/world/kits/bluestone/bluestone-geo0.gzbin": "7b374b28b5cbed762ae2dde5e755171bf493f92bf595a44c3a1991f3e3ed3c24",
+    "client/src/world/kits/bluestone/bluestone-geo1.gzbin": "c15b028eba84414e4af25df98a39e6a30f5625364119eee8fd20b99493bdae41",
+    "client/src/world/kits/bluestone/bluestone-normal0.webp": "95b054897fd4a88a5681f06b8dfacedffa08b979a9e97e0340cc97502d82369f",
+    "client/src/world/kits/bluestone/bluestone-normal1.webp": "3307385e20c2b345cc1e79a55729d84ddde587bdbf387ccf1ef153088e6db2e8",
+    "client/src/world/kits/bluestone/bluestone-orm0.webp": "22f0e4903479b8ccffaaddf4d4942f7eeb49f552efea43434eac5d75508339dd",
+    "client/src/world/kits/bluestone/bluestone-orm1.webp": "b6213c01ed824fd7e9dce1f964a065f3095c2eab994cfe1710679c1bc335f7a6",
+    "client/src/world/kits/bluestone/LICENSE-CC0.txt": "a3a9621915f4491945ee8762a625baefabd5ac2e3d7e425c48d4f539e24540fd"
+  },
+  "props": {
+    "kit_flood_tower": {
+      "min": [
+        -0.387,
+        0,
+        -0.381
+      ],
+      "max": [
+        0.389,
+        1.787,
+        0.381
+      ],
+      "triangles": [
+        2398,
+        948
+      ],
+      "boxes": [
+        [
+          -0.394,
+          0,
+          -0.386,
+          0.394,
+          1.788,
+          0.386
+        ]
+      ]
+    },
+    "kit_generator": {
+      "min": [
+        -0.408,
+        0,
+        -0.282
+      ],
+      "max": [
+        0.409,
+        0.577,
+        0.282
+      ],
+      "triangles": [
+        1974,
+        813
+      ],
+      "boxes": [
+        [
+          -0.414,
+          0,
+          -0.287,
+          0.414,
+          0.577,
+          0.287
+        ]
+      ]
+    },
+    "kit_compressor": {
+      "min": [
+        -0.296,
+        0.003,
+        -0.837
+      ],
+      "max": [
+        0.296,
+        1.163,
+        0.814
+      ],
+      "triangles": [
+        2356,
+        951
+      ],
+      "boxes": [
+        [
+          -0.304,
+          0,
+          -0.843,
+          0.304,
+          1.179,
+          0.843
+        ]
+      ]
+    },
+    "kit_storage_cart": {
+      "min": [
+        -0.801,
+        0,
+        -0.55
+      ],
+      "max": [
+        0.802,
+        1.377,
+        0.55
+      ],
+      "triangles": [
+        1799,
+        710
+      ],
+      "boxes": [
+        [
+          -0.807,
+          0,
+          -0.556,
+          0.807,
+          1.377,
+          0.556
+        ]
+      ]
+    },
+    "kit_tool_cart": {
+      "min": [
+        -0.637,
+        0.002,
+        -0.372
+      ],
+      "max": [
+        0.637,
+        0.965,
+        0.374
+      ],
+      "triangles": [
+        1796,
+        719
+      ],
+      "boxes": [
+        [
+          -0.642,
+          0,
+          -0.382,
+          0.642,
+          0.965,
+          0.382
+        ]
+      ]
+    },
+    "kit_welding_cart": {
+      "min": [
+        -0.418,
+        0,
+        -0.327
+      ],
+      "max": [
+        0.419,
+        1.561,
+        0.327
+      ],
+      "triangles": [
+        1781,
+        709
+      ],
+      "boxes": [
+        [
+          -0.424,
+          0,
+          -0.332,
+          0.424,
+          1.563,
+          0.332
+        ]
+      ]
+    },
+    "kit_jerrycans": {
+      "min": [
+        -0.381,
+        0,
+        -0.103
+      ],
+      "max": [
+        0.381,
+        0.5,
+        0.103
+      ],
+      "triangles": [
+        1199,
+        476
+      ],
+      "boxes": [
+        [
+          -0.386,
+          0,
+          -0.108,
+          0.386,
+          0.5,
+          0.108
+        ]
+      ]
+    },
+    "kit_drums": {
+      "min": [
+        -0.563,
+        0,
+        -0.281
+      ],
+      "max": [
+        0.563,
+        0.891,
+        0.281
+      ],
+      "triangles": [
+        1600,
+        640
+      ],
+      "boxes": [
+        [
+          -0.568,
+          0,
+          -0.287,
+          0.568,
+          0.891,
+          0.287
+        ]
+      ]
+    },
+    "kit_ammo_crates": {
+      "min": [
+        -0.63,
+        0,
+        -0.284
+      ],
+      "max": [
+        0.63,
+        0.92,
+        0.284
+      ],
+      "triangles": [
+        2368,
+        958
+      ],
+      "boxes": [
+        [
+          -0.626,
+          0,
+          -0.265,
+          0.626,
+          0.455,
+          0.265
+        ],
+        [
+          -0.635,
+          0.455,
+          -0.289,
+          0.635,
+          0.92,
+          0.289
+        ]
+      ]
+    },
+    "kit_ammo_crates_tall": {
+      "min": [
+        -0.632,
+        0,
+        -0.292
+      ],
+      "max": [
+        0.632,
+        1.375,
+        0.292
+      ],
+      "triangles": [
+        2935,
+        1168
+      ],
+      "boxes": [
+        [
+          -0.626,
+          0,
+          -0.265,
+          0.626,
+          0.455,
+          0.265
+        ],
+        [
+          -0.635,
+          0.455,
+          -0.289,
+          0.635,
+          0.91,
+          0.289
+        ],
+        [
+          -0.637,
+          0.91,
+          -0.297,
+          0.637,
+          1.375,
+          0.297
+        ]
+      ]
+    },
+    "kit_long_crates": {
+      "min": [
+        -0.908,
+        0,
+        -0.487
+      ],
+      "max": [
+        0.906,
+        0.901,
+        0.502
+      ],
+      "triangles": [
+        2385,
+        1002
+      ],
+      "boxes": [
+        [
+          -0.913,
+          0,
+          -0.495,
+          0.912,
+          0.3,
+          0.491
+        ],
+        [
+          -0.913,
+          0.3,
+          -0.507,
+          0.913,
+          0.6,
+          0.507
+        ],
+        [
+          -0.913,
+          0.6,
+          -0.489,
+          0.913,
+          0.901,
+          0.493
+        ]
+      ]
+    },
+    "kit_tyres": {
+      "min": [
+        -0.333,
+        0,
+        -0.319
+      ],
+      "max": [
+        0.334,
+        0.485,
+        0.324
+      ],
+      "triangles": [
+        1500,
+        600
+      ],
+      "boxes": [
+        [
+          -0.345,
+          0,
+          -0.33,
+          0.345,
+          0.485,
+          0.33
+        ]
+      ]
+    },
+    "kit_quarry_barrier": {
+      "min": [
+        -0.772,
+        0.001,
+        -0.319
+      ],
+      "max": [
+        0.773,
+        0.829,
+        0.319
+      ],
+      "triangles": [
+        1500,
+        594
+      ],
+      "boxes": [
+        [
+          -0.778,
+          0,
+          -0.324,
+          0.778,
+          0.3,
+          0.324
+        ],
+        [
+          -0.775,
+          0.3,
+          -0.176,
+          0.776,
+          0.55,
+          0.184
+        ],
+        [
+          -0.775,
+          0.55,
+          -0.13,
+          0.773,
+          0.831,
+          0.108
+        ]
+      ]
+    },
+    "kit_boulder": {
+      "min": [
+        -0.634,
+        0.003,
+        -0.915
+      ],
+      "max": [
+        0.634,
+        0.997,
+        0.91
+      ],
+      "triangles": [
+        1800,
+        720
+      ],
+      "boxes": [
+        [
+          -0.631,
+          0,
+          -0.92,
+          0.641,
+          0.5,
+          0.912
+        ],
+        [
+          -0.641,
+          0.5,
+          -0.718,
+          0.502,
+          1.004,
+          0.92
+        ]
+      ]
+    },
+    "kit_propane": {
+      "min": [
+        -0.165,
+        0,
+        -0.165
+      ],
+      "max": [
+        0.165,
+        0.554,
+        0.165
+      ],
+      "triangles": [
+        800,
+        318
+      ],
+      "boxes": [
+        [
+          -0.174,
+          0,
+          -0.174,
+          0.174,
+          0.554,
+          0.174
+        ]
+      ]
+    },
+    "kit_crane_winch": {
+      "min": [
+        -2.24,
+        -3.887,
+        -0.62
+      ],
+      "max": [
+        2.317,
+        0.627,
+        0.589
+      ],
+      "triangles": [
+        2968,
+        1199
+      ],
+      "boxes": [
+        [
+          -2.247,
+          0,
+          -0.638,
+          2.345,
+          0.627,
+          0.594
+        ]
+      ]
+    },
+    "surface:granite": {
+      "mean": "#514e47"
+    },
+    "surface:granite_block": {
+      "mean": "#b8b4b0"
+    },
+    "surface:quarry_ground": {
+      "mean": "#948b80"
+    },
+    "surface:steel_plate": {
+      "mean": "#54493e"
+    },
+    "surface:steel_corrugated": {
+      "mean": "#585851"
+    }
+  }
 }

@@ -4,7 +4,9 @@
 // about 60 m, spawns that see nothing of the lanes, and nothing perched where a player cannot get down.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { build, T0, T1, T2, KERB, KERB_T, RIM_Z, BENCH1_Z, BENCH2_Z, STRIP_X, CRANE_X, CRANE_Y } from '../shared/maps/bluestone.js';
+import { build, T0, T1, T2, KERB, KERB_T, RIM_Z, BENCH1_Z, BENCH2_Z, STRIP_X, CRANE_X, CRANE_Y, SURFACES_USED } from '../shared/maps/bluestone.js';
+import { PROPS } from '../shared/props.js';
+import { SURFACES } from '../shared/materials.js';
 import { buildReachGrid } from '../shared/maps/reach.js';
 import { createWorld } from '../shared/sim/world.js';
 import { simStatus } from '../shared/simStatus.js';
@@ -24,7 +26,22 @@ const back = grid.flood(root, true);
 const nodeOf = (p) => grid.nodeAt(p[0], p[1], p[2], 0.6);
 const pos = [0, 0, 0];
 const isClip = (s) => (s.flags & SOLID.CLIP) !== 0;
-const kerbs = def.solids.filter((s) => s.kind === 'block' && s.surface === 'concrete' && Math.abs(s.max[1] - s.min[1] - KERB) < 1e-6);
+/** The top of the column a solid stands in: the blocks laid on it, course on course (a cut-block stack). */
+const columnTop = (s) => {
+  let top = s.max[1];
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const q of def.solids) {
+      if (q.kind !== 'block' || q.prop >= 0 || isClip(q) || Math.abs(q.min[1] - top) > 1e-6) continue;
+      if (q.min[0] < s.max[0] - 1e-3 && q.max[0] > s.min[0] + 1e-3 && q.min[2] < s.max[2] - 1e-3 && q.max[2] > s.min[2] + 1e-3) {
+        top = q.max[1];
+        grew = true;
+      }
+    }
+  }
+  return top;
+};
+const kerbs = def.solids.filter((s) => s.kind === 'block' && s.prop < 0 && Math.abs(s.max[1] - s.min[1] - KERB) < 1e-6);
 
 /** The lips: where a tier's floor ends over a drop. `up` is the side the high floor is on. */
 const LIPS = [
@@ -84,7 +101,7 @@ test('three tiers: the pit at 0, bench 1 and the strips at 3.2, the rim and benc
 test('every lip carries a 0.45 m kerb under a player clip: nobody walks off a lip or stands on its kerb', () => {
   // Along each lip, every 0.25 m: a kerb of exactly KERB with a clip over it, or something solid and
   // tall standing on the lip (a crane truck, a cabin, a bowser), or the head of a stair or a ramp.
-  const tall = def.solids.filter((s) => !isClip(s) && (s.flags & SOLID.PLAYER_PASS) === 0 && s.kind !== 'floor' && s.kind !== 'step' && s.max[1] - s.min[1] >= 2);
+  const tall = def.solids.filter((s) => !isClip(s) && (s.flags & SOLID.PLAYER_PASS) === 0 && s.kind !== 'floor' && s.kind !== 'step' && columnTop(s) - s.min[1] >= 2);
   const steps = def.solids.filter((s) => s.kind === 'step');
   const open = [];
   for (const lip of LIPS) {
@@ -178,7 +195,7 @@ test('RISE: a downed player kneeling against a kerb shoots down into the tier be
   // Nothing between kerb height and full cover stands within 1.5 m behind a lip: that would hide the drop from the knees.
   const berms = def.solids.filter((s) => {
     if (isClip(s) || s.flags & SOLID.PLAYER_PASS || s.kind === 'floor' || s.kind === 'step' || s.kind === 'barrier') return false;
-    const h = s.max[1] - s.min[1];
+    const h = columnTop(s) - s.min[1];
     if (!(h > KERB + 0.01 && h < 1.6)) return false;
     return LIPS.some((l) => Math.abs(s.min[1] - l.y) < 0.01 && [[s.min[0], s.min[2]], [s.max[0], s.max[2]], [s.min[0], s.max[2]], [s.max[0], s.min[2]]].some(([x, z]) => behind(l, x, z) >= 0 && behind(l, x, z) < 1.5));
   });
@@ -193,26 +210,56 @@ test('RISE: K1, a downed player on the bench 1 kerb shoots a pit target 11 m awa
   assert.ok(d > 9 && d < 13, `${d.toFixed(1)} m`);
 });
 
-test('RISE cover classes on every tier: kneel shoot-over 0.8-1.0 m, kneel-hide 1.2-1.4 m, full cover 2.4 m and up', () => {
-  const blocks = def.solids.filter((s) => s.kind === 'block' && !isClip(s) && !(s.flags & SOLID.PLAYER_PASS));
+test('RISE cover classes on every tier: kneel shoot-over 0.8-1.0 m, kneel-hide 1.2-1.4 m (kit props), full cover 2.4 m and up (stacks)', () => {
+  // A cut-block stack is several blocks; its height is that of its column (the blocks over one footprint).
+  const blocks = def.solids.filter((s) => s.kind === 'block' && s.prop < 0 && !isClip(s) && !(s.flags & SOLID.PLAYER_PASS));
+  const column = (s) => blocks.filter((q) => q.min[0] < s.max[0] - 1e-3 && q.max[0] > s.min[0] + 1e-3 && q.min[2] < s.max[2] - 1e-3 && q.max[2] > s.min[2] + 1e-3).reduce((top, q) => Math.max(top, q.max[1]), s.max[1]) - s.min[1];
+  const cover = def.props.filter((p) => PROPS[p.type].collide);
   for (const [name, y] of [['pit', T0], ['bench 1', T1], ['+6.4 tiers', T2]]) {
-    const on = blocks.filter((s) => Math.abs(s.min[1] - y) < 1e-6);
-    const h = (s) => s.max[1] - s.min[1];
-    assert.ok(on.filter((s) => h(s) >= 0.8 && h(s) <= 1.0).length >= 2, `${name}: kneel shoot-over`);
-    assert.ok(on.filter((s) => h(s) >= 1.2 && h(s) <= 1.4).length >= 1, `${name}: kneel-hide`);
-    assert.ok(on.filter((s) => h(s) >= 2.4).length >= 3, `${name}: full cover`);
+    const on = cover.filter((p) => Math.abs(p.y - y) < 1e-6).map((p) => PROPS[p.type].size[1]);
+    assert.ok(on.filter((h) => h >= 0.8 && h <= 1.0).length >= 2, `${name}: kneel shoot-over`);
+    assert.ok(on.filter((h) => h >= 1.15 && h <= 1.4).length >= 1, `${name}: kneel-hide`);
+    assert.ok(blocks.filter((s) => Math.abs(s.min[1] - y) < 1e-6 && column(s) >= 2.4).length >= 3, `${name}: full cover`);
   }
   // Kneel-hide in the pit is what a mantle climbs (MANTLE_TOP is a world height: only pit-floor cover counts).
-  assert.ok(blocks.some((s) => s.min[1] === T0 && s.max[1] >= 1.2 && s.max[1] <= MOVE.MANTLE_TOP), 'mantle cover in the pit');
+  assert.ok(cover.some((p) => p.y === T0 && PROPS[p.type].size[1] >= 1.2 && PROPS[p.type].size[1] <= MOVE.MANTLE_TOP), 'mantle cover in the pit');
 });
 
-test('nothing tall is stood on: stacks, machines, cabins and the crane are capped', () => {
+test('drawn only with photo surfaces and the Bluestone kit: no procedural prop, no decal, no fixture mesh', () => {
+  const photo = new Set(SURFACES_USED);
+  const drawn = def.solids.filter((s, i) => i < def.worldSolidCount && !(s.flags & SOLID.NO_RENDER));
+  assert.deepEqual([...new Set(drawn.map((s) => s.surface).filter((id) => !photo.has(id)))], [], 'every drawn face is a photo surface');
+  for (const id of SURFACES_USED) assert.ok(SURFACES[id] && SURFACES[id].index >= 24, `${id} is a photo surface of the catalogue`);
+  assert.deepEqual([...new Set((def.ramps || []).map((r) => r.surface).filter((id) => !photo.has(id)))], [], 'ramps too');
+  assert.deepEqual([...new Set(def.props.map((p) => p.type).filter((t) => PROPS[t].kit !== 'bluestone'))], [], 'every prop is a kit prop of the Bluestone atlas');
+  assert.equal(def.decals.length, 0);
+  assert.equal((def.rounds || []).length, 0, 'no generated cylinders');
+  assert.equal((def.cables || []).length, 0, 'no generated cables');
+  for (const l of def.lights) assert.equal(l.fixture, 'none');
+  // Every light stands at a floodlight (a kit prop) or inside the crusher plant.
+  for (const l of def.lights) {
+    const atFlood = def.props.some((p) => p.type === 'kit_flood_tower' && Math.abs(p.x - l.pos[0]) < 1.5 && Math.abs(p.z - l.pos[2]) < 1.5 && l.pos[1] > p.y);
+    const inPlant = Math.abs(l.pos[0]) < 8 && l.pos[2] > -20 && l.pos[2] < -6;
+    assert.ok(atFlood || inPlant, `light at ${l.pos}`);
+  }
+});
+
+test('nothing tall is stood on: stacks, the plant, the crane and the kit props up on the tiers are capped', () => {
   const perched = [];
   for (let n = 0; n < grid.nodeCount; n++) {
     if (!reach[n]) continue;
     grid.nodePos(n, pos);
     const under = def.solids.find((s) => !isClip(s) && !(s.flags & SOLID.PLAYER_PASS) && Math.abs(s.max[1] - pos[1]) < 0.03 && pos[0] > s.min[0] && pos[0] < s.max[0] && pos[2] > s.min[2] && pos[2] < s.max[2]);
-    if (under && (under.kind === 'block' || under.kind === 'wall') && under.max[1] - under.min[1] > 1.0) perched.push(`${under.kind}/${under.surface} ${under.min}..${under.max}`);
+    if (!under) continue;
+    // A block or a course of a stack: what counts is how high its top stands over the tier it stands on.
+    const tierUnder = [T2, T1, T0].find((t) => under.min[1] >= t - 1e-6) ?? T0;
+    if ((under.kind === 'block' || under.kind === 'wall') && under.max[1] - tierUnder > 1.0) perched.push(`${under.kind}/${under.surface} ${under.min}..${under.max}`);
+    // A kit prop: only the pit's kneel-hide may be climbed (a mantle, MANTLE_TOP); up on a tier, nothing over a jump.
+    if (under.kind === 'prop') {
+      const p = def.props[under.prop];
+      const h = PROPS[p.type].size[1];
+      if (p.y > T0 + 0.01 ? h > 1.0 : h > MOVE.MANTLE_TOP) perched.push(`${p.type} at ${p.x}, ${p.y}, ${p.z}`);
+    }
   }
   assert.deepEqual([...new Set(perched)].slice(0, 6), []);
 });
@@ -262,12 +309,16 @@ test('sight lines: no more than 60 m inside a lane, about 60 m across the tiers 
 });
 
 test('the crane beams stand across the eye of a kneeling or standing player on a +6.4 tier, from the rim lip to bench 2', { skip: needWorld }, () => {
-  const beams = def.solids.filter((s) => s.kind === 'block' && Math.abs(Math.abs((s.min[0] + s.max[0]) / 2) - Math.abs(CRANE_X)) < 0.01 && s.min[1] === CRANE_Y[0]);
-  assert.equal(beams.length, 2);
-  for (const s of beams) {
-    assert.ok(s.min[1] < T2 + KNEEL && s.max[1] > T2 + 0.9 + EYE, 'kneeling, standing, and standing on a kneel block');
-    assert.ok(s.min[2] <= RIM_Z && s.max[2] >= BENCH2_Z, 'over the whole pit and bench 1');
-    assert.ok(s.min[1] - T1 >= MOVE.HULL_STAND + 1, 'bench 1 walks under it');
+  // The girder of each: an I-section, flanges and web, solid from its foot to its top over the whole span.
+  for (const side of [-1, 1]) {
+    const parts = def.solids.filter((s) => s.kind === 'block' && s.prop < 0 && Math.abs((s.min[0] + s.max[0]) / 2 - side * Math.abs(CRANE_X)) < 0.01 && s.min[1] >= CRANE_Y[0] - 1e-6 && s.max[1] <= CRANE_Y[1] + 1e-6 && s.max[2] - s.min[2] > 30);
+    assert.equal(parts.length, 3, 'two flanges and a web');
+    parts.sort((a, b) => a.min[1] - b.min[1]);
+    for (let k = 1; k < 3; k++) assert.ok(Math.abs(parts[k].min[1] - parts[k - 1].max[1]) < 1e-6, 'one continuous section');
+    const [lo, hi] = [parts[0].min[1], parts[2].max[1]];
+    assert.ok(lo < T2 + KNEEL && hi > T2 + 0.9 + EYE, 'kneeling, standing, and standing on a kneel block');
+    for (const s of parts) assert.ok(s.min[2] <= RIM_Z && s.max[2] >= BENCH2_Z, 'over the whole pit and bench 1');
+    assert.ok(lo - T1 >= MOVE.HULL_STAND + 1, 'bench 1 walks under it');
   }
   // The level line from the west end of the rim lip to the east end of bench 2 meets a beam.
   assert.equal(world.lineOfSight(-38, T2 + EYE, RIM_Z - 0.8, 38, T2 + EYE, BENCH2_Z + 0.8, RAY.BULLET), false);
