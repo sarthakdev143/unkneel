@@ -307,9 +307,9 @@ function crusherHalf(b) {
 function centre(b) {
   // The block yard south of the crusher: cut blocks stacked three high, stepped, capped. It runs up to
   // the centre stairs, which climb the bench 1 face from both sides to a landing in the middle.
-  capped(b, [-6, 0, -4.5], [6, 2.6, CSTAIR_Z], BLOCK, { tint: 2 });
-  capped(b, [-4.5, 2.6, -3.6], [4.5, 5.4, CSTAIR_Z], BLOCK, { tint: 0 });
-  capped(b, [-2.6, 5.4, -2.6], [2.6, 8.4, 3.6], BLOCK, { tint: 2 });
+  capped(b, [-6, 0, -4.5], [6, 3.0, CSTAIR_Z], BLOCK, { tint: 2 });
+  capped(b, [-4.5, 3.0, -3.6], [4.5, 6.0, CSTAIR_Z], BLOCK, { tint: 0 });
+  capped(b, [-2.6, 6.0, -2.6], [2.6, 9.0, 3.6], BLOCK, { tint: 2 });
   b.box([-CLAND, 0, CSTAIR_Z], [CLAND, T1, BENCH1_Z], BLOCK, { kind: 'floor', tint: 1 });
   // Rim: the control hut.
   capped(b, [-4, T2, -33.5], [4, T2 + 3.0, -29.5], 'plaster', { kind: 'wall' });
@@ -354,7 +354,7 @@ function pit(b) {
 
 function rim(b) {
   capped(b, [-34, T2, RIM_BACK], [-28, T2 + 2.6, -33.1], 'painted_metal', { tint: 2 });
-  capped(b, [-20, T2, -31.5], [-14, T2 + 2.6, -29.1], 'painted_metal', { tint: 2 });
+  capped(b, [-16, T2, -32], [-11, T2 + 2.6, -29.6], 'painted_metal', { tint: 2 });
   capped(b, [-10, T2, -31.5], [-6, T2 + 2.6, RIM_Z - KERB_T], 'painted_metal', { tint: 0 });
   capped(b, [-10, T2, RIM_BACK], [-7, T2 + 2.6, -32.5], BLOCK);
   capped(b, [-22.4, T2, RIM_BACK], [-19, T2 + 2.6, -33.1], BLOCK);
@@ -376,12 +376,12 @@ function benches(b) {
   low(b, -19.4, T1, 10.6, 1.4, 1.2, 0.9);
   low(b, -14, T1, 12.4, 1.4, 1.2, 0.9);
   // Bench 2 (+6.4).
-  capped(b, [-24, T2, 21], [-19, T2 + 2.8, 25.5], 'concrete', { kind: 'wall', tint: 2 });
+  capped(b, [-28, T2, 21], [-23, T2 + 2.8, 25.5], 'concrete', { kind: 'wall', tint: 2 });
   capped(b, [STRIP_X, T2, BENCH2_Z], [-34, T2 + 2.6, BENCH2_Z + 3], BLOCK);
   capped(b, [-9, T2, BENCH2_Z], [-6, T2 + 2.6, 21], BLOCK);
   capped(b, [-9, T2, 22.5], [-6, T2 + 2.6, FACE_Z], 'metal_rust');
   low(b, -13, T2, 22, 1.4, 1.2, 0.9);
-  low(b, -30, T2, 21, 1.4, 1.2, 0.9);
+  low(b, -33, T2, 21.5, 1.4, 1.2, 0.9);
 }
 
 // -------------------------------------------------------------- spawn strip ---
@@ -410,7 +410,7 @@ function spawns(b) {
   for (const [x, z, yaw] of team) b.spawn('alpha', x, T1, z, yaw);
   const ffa = [
     [-36, T2, -34.5, -170],
-    [-13, T2, -33, 180],
+    [-13, T2, -33.5, 90],
     [-26, T2, -29, 120],
     [-30, T0, -17.5, -60],
     [-17, T0, -18, -90],
