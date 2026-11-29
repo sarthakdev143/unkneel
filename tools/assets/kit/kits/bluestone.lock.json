@@ -281,14 +281,14 @@
     "client/src/materials/photo/steel_plate-512-albedo.webp": "23b09a588860e76d90b0709151ea17d3566c9a179d6b13b5bbb1380b3996907b",
     "client/src/materials/photo/steel_plate-512-normal.webp": "5506a054f9d7851c4e14238e2996354ec945dc2d28619951f271f4b943e80bea",
     "client/src/materials/photo/steel_plate-512-orm.webp": "111380ec062f870fe517d6b98dc9199f369e4360a6a18aa84e7068a42fe0133a",
-    "client/src/world/kits/bluestone/bluestone-color0.webp": "824687f4681acf0b375a395438ef084f8e1ae7bc2ff75a1df2525993087aa4bc",
-    "client/src/world/kits/bluestone/bluestone-color1.webp": "7c5d6d062aa211a5990237c0de952ac5ed197996ab8797991f3e9ce9b3c5d709",
-    "client/src/world/kits/bluestone/bluestone-geo0.gzbin": "7b374b28b5cbed762ae2dde5e755171bf493f92bf595a44c3a1991f3e3ed3c24",
-    "client/src/world/kits/bluestone/bluestone-geo1.gzbin": "c15b028eba84414e4af25df98a39e6a30f5625364119eee8fd20b99493bdae41",
-    "client/src/world/kits/bluestone/bluestone-normal0.webp": "35da88be32fdcfa388820e65e8a2a6d84af665fd52a6d3f9e95ba0acf6ba9cf6",
-    "client/src/world/kits/bluestone/bluestone-normal1.webp": "be1300252903da4a3cd7e2134c1d8ed5d8ebfc547f654c7d24c0660abda255e2",
-    "client/src/world/kits/bluestone/bluestone-orm0.webp": "22f0e4903479b8ccffaaddf4d4942f7eeb49f552efea43434eac5d75508339dd",
-    "client/src/world/kits/bluestone/bluestone-orm1.webp": "b6213c01ed824fd7e9dce1f964a065f3095c2eab994cfe1710679c1bc335f7a6",
+    "client/src/world/kits/bluestone/bluestone-color0.webp": "2f52fd996ea93b61320b61962f23fbe57dda28643b692bd0ab859d260092de0f",
+    "client/src/world/kits/bluestone/bluestone-color1.webp": "054a8d487ff5a01613afbf922504063fc12226bc6a47de39cb645ac533c365d9",
+    "client/src/world/kits/bluestone/bluestone-geo0.gzbin": "87b91e1ad5de4b02fb45492cf45c72552c05409b22a687c0431d613b37ebd251",
+    "client/src/world/kits/bluestone/bluestone-geo1.gzbin": "b9b222f67ae512c069e502dc73de504b7e96dcb3d8785d9ea4bcaeb3bac49796",
+    "client/src/world/kits/bluestone/bluestone-normal0.webp": "475e9346d45e8bcf4f2968b4dd8b54752032a8508c84255b02c8b731357cdb7e",
+    "client/src/world/kits/bluestone/bluestone-normal1.webp": "d78fbe966fe9b8f1e9ed35ee1a5905b5d9e47e90ae315518404a82d2c68b9204",
+    "client/src/world/kits/bluestone/bluestone-orm0.webp": "f02953f2123b935c879a9a739025d546307305ed2c92fe65347e532eaf65c363",
+    "client/src/world/kits/bluestone/bluestone-orm1.webp": "e3ede89b4355bd0857f84eefa206eaddddb5302a403799aeee722ab486c62d0c",
     "client/src/world/kits/bluestone/LICENSE-CC0.txt": "a3a9621915f4491945ee8762a625baefabd5ac2e3d7e425c48d4f539e24540fd"
   },
   "props": {
@@ -304,8 +304,8 @@
         0.381
       ],
       "triangles": [
-        2398,
-        948
+        1372,
+        597
       ],
       "boxes": [
         [
@@ -321,7 +321,7 @@
     "kit_generator": {
       "min": [
         -0.408,
-        0,
+        0.002,
         -0.282
       ],
       "max": [
@@ -330,8 +330,8 @@
         0.282
       ],
       "triangles": [
-        1974,
-        813
+        1193,
+        754
       ],
       "boxes": [
         [
@@ -348,16 +348,16 @@
       "min": [
         -0.296,
         0.003,
-        -0.837
+        -0.828
       ],
       "max": [
         0.296,
-        1.163,
-        0.814
+        1.154,
+        0.8
       ],
       "triangles": [
-        2356,
-        951
+        1483,
+        620
       ],
       "boxes": [
         [
@@ -374,7 +374,7 @@
       "min": [
         -0.801,
         0,
-        -0.55
+        -0.551
       ],
       "max": [
         0.802,
@@ -382,8 +382,8 @@
         0.55
       ],
       "triangles": [
-        1799,
-        710
+        1288,
+        584
       ],
       "boxes": [
         [
@@ -398,8 +398,8 @@
     },
     "kit_tool_cart": {
       "min": [
-        -0.637,
-        0.002,
+        -0.634,
+        0.006,
         -0.372
       ],
       "max": [
@@ -408,8 +408,8 @@
         0.374
       ],
       "triangles": [
-        1796,
-        719
+        1172,
+        516
       ],
       "boxes": [
         [
@@ -430,12 +430,12 @@
       ],
       "max": [
         0.419,
-        1.561,
+        1.557,
         0.327
       ],
       "triangles": [
-        1781,
-        709
+        1177,
+        492
       ],
       "boxes": [
         [
@@ -460,8 +460,8 @@
         0.103
       ],
       "triangles": [
-        1199,
-        476
+        697,
+        288
       ],
       "boxes": [
         [
@@ -486,8 +486,8 @@
         0.281
       ],
       "triangles": [
-        1600,
-        640
+        1099,
+        479
       ],
       "boxes": [
         [
@@ -512,8 +512,8 @@
         0.284
       ],
       "triangles": [
-        2368,
-        958
+        1388,
+        649
       ],
       "boxes": [
         [
@@ -546,8 +546,8 @@
         0.292
       ],
       "triangles": [
-        2935,
-        1168
+        1696,
+        890
       ],
       "boxes": [
         [
@@ -578,18 +578,18 @@
     },
     "kit_long_crates": {
       "min": [
-        -0.908,
+        -0.907,
         0,
         -0.487
       ],
       "max": [
-        0.906,
+        0.907,
         0.901,
-        0.502
+        0.482
       ],
       "triangles": [
-        2385,
-        1002
+        1381,
+        1007
       ],
       "boxes": [
         [
@@ -620,18 +620,18 @@
     },
     "kit_tyres": {
       "min": [
-        -0.333,
+        -0.329,
         0,
         -0.319
       ],
       "max": [
         0.334,
-        0.485,
+        0.483,
         0.324
       ],
       "triangles": [
-        1500,
-        600
+        900,
+        390
       ],
       "boxes": [
         [
@@ -656,8 +656,8 @@
         0.319
       ],
       "triangles": [
-        1500,
-        594
+        1100,
+        478
       ],
       "boxes": [
         [
@@ -689,7 +689,7 @@
     "kit_boulder": {
       "min": [
         -0.634,
-        0.003,
+        0.001,
         -0.915
       ],
       "max": [
@@ -698,8 +698,8 @@
         0.91
       ],
       "triangles": [
-        1800,
-        720
+        1400,
+        710
       ],
       "boxes": [
         [
@@ -732,8 +732,8 @@
         0.165
       ],
       "triangles": [
-        800,
-        318
+        499,
+        220
       ],
       "boxes": [
         [
@@ -749,8 +749,8 @@
     "kit_crane_winch": {
       "min": [
         -2.24,
-        -3.887,
-        -0.62
+        -3.868,
+        -0.592
       ],
       "max": [
         2.317,
@@ -758,8 +758,8 @@
         0.589
       ],
       "triangles": [
-        2968,
-        1199
+        1994,
+        846
       ],
       "boxes": [
         [
