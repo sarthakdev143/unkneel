@@ -1,7 +1,7 @@
 // The level stamp (CONTRACT 9.13, progression 2026-11-29): the XP this match is sure to pay reached a
-// new level (EV.LEVEL_UP, the server's `challenge { level }`). A chunk of its own: the HUD import()s it
-// on the first LEVEL_UP and the stamp shows the level that came meanwhile (`hud.levelDue`), so the
-// first screen never carries it.
+// new level (EV.LEVEL_UP, the server's `challenge { level }`). Part of the lane chunk (lane.js): the HUD
+// import()s it with the first tick or level of a session and the stamp shows the level that came meanwhile
+// (`hud.levelDue`), so the first screen never carries it.
 //
 // In the progression lane under the minimap (the challenge toast's place: medals stand over the
 // crosshair, the score lines under it, RISE's UNKNEELED across the middle, so nothing here ever

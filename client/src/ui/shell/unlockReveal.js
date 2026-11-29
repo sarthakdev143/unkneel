@@ -17,7 +17,7 @@ import { EV } from '../../../../shared/events.js';
 import { ERR } from '../../../../shared/constants.js';
 import { UNLOCK_BY_ID } from '../../../../shared/progression.js';
 import { sanitizeLoadout } from '../../../../shared/loadouts.js';
-import { h, setText, setClass } from './dom.js';
+import { h, setText, setClass, focusEl } from './dom.js';
 import { uiIcon } from './phosphor.js';
 import { levelBadge } from './progressKit.js';
 
@@ -68,6 +68,10 @@ export function createUnlockReveal({ ctx, openPanel, base = './', now = () => pe
   const label = h('span.sh-rv__label');
   const button = h('button.sh-rv__equip', { type: 'button', data: { sound: 'confirm' } }, [label]);
   button.addEventListener('click', () => press());
+  // The pointer moves the focus with it, as on the Debrief's other buttons (one selection for the mouse, the keys and a pad).
+  button.addEventListener('pointermove', () => {
+    if (!button.disabled && document.activeElement !== button) focusEl(button);
+  });
   const el = h('section.sh-rv', { 'aria-label': 'Unlocked' }, [
     h('div.sh-rv__pic', null, [art, sweep]),
     h('div.sh-rv__text', null, [kicker, name, more, note]),

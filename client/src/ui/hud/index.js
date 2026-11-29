@@ -16,7 +16,7 @@ import { WEAPONS, MELEE } from '../../../../shared/weapons.js';
 import { heldGunDef } from '../../../../shared/playerState.js';
 import { hudSizeScale, hudScaleFor } from '../../../../shared/hudSize.js';
 import { aimFeel, scopeAlpha } from '../../../../shared/aimFeel.js';
-import { h, flag, opacityCell, pulse, textCell } from './util.js';
+import { h, flag, opacityCell, pulse, textCell, scaleCell } from './util.js';
 import { createScope } from './scope.js';
 import { createDamage } from './damage.js';
 import { createCrosshair } from './crosshair.js';
@@ -34,7 +34,6 @@ import { createWeapon } from './weapon.js';
 import { createChat } from './chat.js';
 import { createDeathCard } from './deathCard.js';
 import { createScoreboard } from './scoreboard.js';
-import { createProgressToast } from './progressToast.js';
 import { createControlsCard } from './controlsCard.js';
 import { createGuidePrompt } from './guide.js';
 import { registerHudCommands } from './commands.js';
@@ -88,17 +87,24 @@ export function createHud() {
     );
     return riseLoad;
   }
-  /** The level stamp (levelStamp.js): a chunk of its own, loaded with the first LEVEL_UP (progression). */
-  let levelLoad = null;
-  function loadLevel() {
-    levelLoad ||= import('./levelStamp.js').then(
-      (m) => add('level', (hh) => m.createLevelStamp(hh, { h, flag, textCell, pulse })),
+  /**
+   * The progression lane (lane.js: the challenge toast and the level stamp): a chunk of its own, loaded with
+   * the first CHALLENGE_TICK or LEVEL_UP (progression); what came meanwhile waits in hud.ticksDue / hud.levelDue.
+   */
+  let laneLoad = null;
+  function loadLane() {
+    laneLoad ||= import('./lane.js').then(
+      (m) => {
+        const kit = { h, flag, scaleCell, textCell, pulse };
+        add('progressToast', (hh) => m.createProgressToast(hh, kit));
+        add('level', (hh) => m.createLevelStamp(hh, kit));
+      },
       (err) => {
-        levelLoad = null;
-        ctx.debug?.reportError('hud.level', err);
+        laneLoad = null;
+        ctx.debug?.reportError('hud.lane', err);
       },
     );
-    return levelLoad;
+    return laneLoad;
   }
 
   /** The per-frame sample: filled once in update(), read by every widget. */
@@ -146,6 +152,8 @@ export function createHud() {
     laneUntil: 0,
     /** A level told (LEVEL_UP) that the level stamp has not shown yet: it may come before its chunk. */
     levelDue: 0,
+    /** Challenge ticks (CHALLENGE_TICK) the toast has not taken yet: they may come before its chunk. */
+    ticksDue: [],
   };
 
   function add(name, factory) {
@@ -188,6 +196,8 @@ export function createHud() {
   }
 
   function resetAll() {
+    hud.ticksDue.length = 0;
+    hud.levelDue = 0;
     for (const entry of widgets) {
       try {
         entry.widget.reset?.();
@@ -323,7 +333,6 @@ export function createHud() {
       add('chat', createChat);
       add('deathCard', createDeathCard);
       add('scoreboard', createScoreboard);
-      add('progressToast', createProgressToast);
       add('controlsCard', createControlsCard);
       add('guide', createGuidePrompt);
       add('touchControls', createTouchControls);
@@ -379,10 +388,13 @@ export function createHud() {
       });
       // The live level (6.7): the stamp's chunk comes with the first one; the level waits for it.
       hud.on(EV.LEVEL_UP, (p) => {
-        const level = p && Number.isInteger(p.level) ? p.level : 0;
-        if (level <= 1) return;
-        hud.levelDue = Math.max(hud.levelDue, level);
-        loadLevel();
+        hud.levelDue = Math.max(hud.levelDue, p.level);
+        loadLane();
+      });
+      hud.on(EV.CHALLENGE_TICK, (p) => {
+        if (!p || !p.tick) return;
+        hud.ticksDue.push({ ...p.tick });
+        loadLane();
       });
       hud.on(EV.POINTER_LOCK, (p) => {
         if (p && !p.locked) engaged = true;
@@ -429,8 +441,8 @@ export function createHud() {
     },
     /** Private (tests, dev): the Rise HUD, loaded now; resolves once it is in. */
     loadRise,
-    /** Private (tests, dev): the level stamp, loaded now; resolves once it is in. */
-    loadLevel,
+    /** Private (tests, dev): the progression lane (the toast and the level stamp), loaded now; resolves once it is in. */
+    loadLane,
     setVisible(visible) {
       allowed = !!visible;
     },

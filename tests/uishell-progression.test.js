@@ -8,7 +8,7 @@ import * as nodeModule from 'node:module';
 import { EV, createEventBus } from '../shared/events.js';
 import { ERR } from '../shared/constants.js';
 import { totalXpFor, DAILY_SET_XP, UNLOCK_BY_ID } from '../shared/progression.js';
-import { unlockPull, dailyTile, dailySet } from '../client/src/ui/shell/model.js';
+import { unlockPull, dailyTile } from '../client/src/ui/shell/model.js';
 import { installDom, textOf } from './support/v3dom.js';
 
 const canStubCss = typeof nodeModule.registerHooks === 'function';
@@ -22,6 +22,7 @@ if (canStubCss) {
 }
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 const reveal = canStubCss ? await import('../client/src/ui/shell/unlockReveal.js') : null;
+const { dailySet } = canStubCss ? await import('../client/src/ui/shell/panelChallenges.js') : {};
 
 const HOUR = 3600e3;
 const NOW = Date.UTC(2026, 10, 29, 14, 48);
@@ -66,7 +67,7 @@ test('dailyTile: one bar per daily (its progress), how many are left and the tim
   assert.equal(dailyTile({ challenges: [] }, NOW), null);
 });
 
-test('dailySet: the bonus all three pay, and whether today\'s is done', () => {
+test('dailySet: the bonus all three pay, and whether today\'s is done', opts, () => {
   assert.deepEqual(dailySet({ challenges: [day('a', 1, 25), day('b', 2, 2), day('c', 0, 8)] }), { xp: DAILY_SET_XP, done: false, left: 2 });
   assert.deepEqual(dailySet({ challenges: [day('a', 25, 25), day('b', 2, 2), day('c', 8, 8)] }), { xp: DAILY_SET_XP, done: true, left: 0 });
   assert.equal(dailySet(null), null);

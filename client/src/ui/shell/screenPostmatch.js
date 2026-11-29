@@ -313,10 +313,6 @@ export function createPostmatchScreen(ctx, shell) {
       .then((m) => {
         if (disposed) return null;
         rv = m.createUnlockReveal({ ctx, openPanel: (p) => shell.openPanel?.(p), base: BASE });
-        rv.el.addEventListener('pointermove', (e) => {
-          const b = e.target instanceof Element ? e.target.closest('button') : null;
-          if (b && !b.disabled && document.activeElement !== b) focusEl(b);
-        });
         revealSlot.append(rv.el);
         return rv;
       })

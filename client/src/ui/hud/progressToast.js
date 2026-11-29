@@ -8,11 +8,11 @@
 // done plays the Daily set beat after its own toast: "Daily set complete",
 // +DAILY_SET_XP, one unlock sting, once a match. Waits while the level stamp
 // holds the lane (`hud.laneUntil`); hidden while the scoreboard is held;
-// writes nothing when nothing changes.
+// writes nothing when nothing changes. Part of the lane chunk (lane.js): the HUD import()s it with the
+// first tick of a session, and the ticks that came meanwhile wait in `hud.ticksDue`.
 
 import { EV } from '../../../../shared/events.js';
 import { DAILY_SET_XP } from '../../../../shared/progression.js';
-import { h, flag, scaleCell, textCell } from './util.js';
 
 export const TOAST_MS = 2400;
 /** The Daily set beat stays a little longer. */
@@ -23,8 +23,8 @@ export const STEP_EVERY_MAX = 10;
 const QUEUE_MAX = 2;
 const SET_ID = '__dailySet';
 
-/** 1,000 */
-const thousands = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+/** "+1,000 XP" */
+const SET_XP = `+${DAILY_SET_XP.toLocaleString('en-US')} XP`;
 
 /**
  * Is a tick worth a toast (never noisy)? Done always; a weekly step never; a daily of at most
@@ -40,8 +40,11 @@ export function toastWorthy(tick, last) {
   return Math.floor(tick.progress / step) > Math.floor(Math.max(0, last) / step);
 }
 
-/** @param {any} hud */
-export function createProgressToast(hud) {
+/**
+ * @param {any} hud its ticks come through hud.ticksDue (index.js keeps them while this chunk loads)
+ * @param {{h: Function, flag: Function, scaleCell: Function, textCell: Function}} kit the HUD's DOM helpers (util.js), from index.js
+ */
+export function createProgressToast(hud, { h, flag, scaleCell, textCell }) {
   const el = h('div', 'hud-ptoast', hud.fade);
   const title = h('div', 'hud-ptoast__title', el);
   const setTitle = textCell(title, 'Challenge');
@@ -70,9 +73,6 @@ export function createProgressToast(hud) {
   const doneToday = new Set();
   let setPlayed = false;
 
-  hud.on(EV.CHALLENGE_TICK, (p) => {
-    if (p && p.tick) incoming.push({ ...p.tick });
-  });
   hud.on(EV.INPUT_ACTION, (p) => {
     if (p.action === 'scoreboard') held = !!p.down;
   });
@@ -92,7 +92,7 @@ export function createProgressToast(hud) {
     if (tick.set) {
       setTitle('Daily set complete');
       setLabel('All three done');
-      setCount(`+${thousands(DAILY_SET_XP)} XP`);
+      setCount(SET_XP);
       setFill(1);
     } else {
       setTitle(tick.done ? 'Challenge complete' : 'Challenge');
@@ -119,6 +119,7 @@ export function createProgressToast(hud) {
 
   return {
     update(S) {
+      if (hud.ticksDue.length > 0) incoming.push(...hud.ticksDue.splice(0));
       if (incoming.length > 0) {
         for (const tick of incoming) {
           const last = seen.has(tick.id) ? seen.get(tick.id) : tick.progress - 1;

@@ -3,7 +3,7 @@
 
 import { TRAINING_FAILED } from '../../core/sessionKind.js';
 import { ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH, TEAM, TEAM_NAMES, MODE_NAMES, GAME_NAME, PHASE, isTeamMode } from '../../../../shared/constants.js';
-import { UNLOCK_BY_ID, UNLOCKS, levelInfo, totalXpFor, DAILY_SET_XP } from '../../../../shared/progression.js';
+import { UNLOCK_BY_ID, UNLOCKS, levelInfo, totalXpFor } from '../../../../shared/progression.js';
 import { causeName } from '../../../../shared/weapons.js';
 import { sanitizeName } from '../../../../shared/protocol.js';
 import { sanitizeLoadout, loadoutsEqual, LOADOUT_SLOT_DEFAULTS } from '../../../../shared/loadouts.js';
@@ -944,14 +944,6 @@ export function dailyTile(profile, now) {
     line: `${left > 0 ? `${left} left` : 'All done'} · ${clock}`,
     aria: left > 0 ? `Challenges: ${left} of ${days.length} left today, new ones in ${clock}` : `Challenges: all done today, new ones in ${clock}`,
   };
-}
-
-/** The daily set row (the Challenges panel): what all three pay (DAILY_SET_XP), whether today's is done, how many are left. @param {any} profile */
-export function dailySet(profile) {
-  const days = profile && Array.isArray(profile.challenges) ? profile.challenges.filter((c) => c.period === 'daily') : [];
-  if (!days.length) return null;
-  const left = days.filter((c) => !c.done).length;
-  return { xp: DAILY_SET_XP, done: left === 0, left };
 }
 
 /** "Crimson camo · 3,400 XP" @param {ReturnType<typeof nextUnlock>} next */

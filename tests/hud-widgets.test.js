@@ -2221,12 +2221,15 @@ test('survives a missing peer and a full match cycle without reporting an error'
 
 // ------------------------------------------------------------- accounts ---
 
-test('progress toast: a tick shows label and 4/10 with the bar at 0.4; a second tick of the same id updates in place; a different id waits; done says Challenge complete; 2400 ms later it hides; steady state writes nothing', opts, () => {
+test('progress toast: a tick shows label and 4/10 with the bar at 0.4; a second tick of the same id updates in place; a different id waits; done says Challenge complete; 2400 ms later it hides; steady state writes nothing', opts, async () => {
   const h = harness();
   const shown = () => h.has('hud-ptoast', 'is-active');
   const tick = (id, label, progress, target, done = false) => h.emit(EV.CHALLENGE_TICK, { tick: { id, label, progress, target, done } });
-  assert.equal(shown(), false);
+  assert.equal(h.el('hud-ptoast'), null, 'progression: the toast is in the lane chunk, not on the first screen');
   tick('d_kills', 'Get 10 kills', 4, 10);
+  // The first tick alone brings the lane's chunk (lane.js); the tick waited for it.
+  for (let i = 0; i < 200 && !h.el('hud-ptoast'); i++) await new Promise((r) => setTimeout(r, 5));
+  assert.equal(shown(), false);
   h.frames(1);
   assert.equal(shown(), true);
   assert.equal(h.text('hud-ptoast__label'), 'Get 10 kills');
@@ -2268,8 +2271,9 @@ test('progress toast: a tick shows label and 4/10 with the bar at 0.4; a second 
   h.ok();
 });
 
-test('progress toast (progression): never noisy: a weekly shows only when done, a long daily at each fifth, a short one every step', opts, () => {
+test('progress toast (progression): never noisy: a weekly shows only when done, a long daily at each fifth, a short one every step', opts, async () => {
   const h = harness();
+  await h.hud.loadLane();
   const shown = () => h.has('hud-ptoast', 'is-active');
   const tick = (id, progress, target, period = 'daily', done = progress >= target) => h.emit(EV.CHALLENGE_TICK, { tick: { id, label: id, progress, target, done, period } });
   const wait = () => h.frames(Math.ceil(2400 / 16) + 4);
@@ -2302,8 +2306,9 @@ test('progress toast (progression): never noisy: a weekly shows only when done, 
   h.ok();
 });
 
-test('progress toast (progression): the third daily done plays the Daily set beat after its own toast: +1,000 XP and one unlock sting', opts, () => {
+test('progress toast (progression): the third daily done plays the Daily set beat after its own toast: +1,000 XP and one unlock sting', opts, async () => {
   const h = harness();
+  await h.hud.loadLane();
   h.game.getProfile = () => ({ challenges: [
     { id: 'd_a', period: 'daily', done: true }, { id: 'd_b', period: 'daily', done: false }, { id: 'd_c', period: 'daily', done: false }, { id: 'w_x', period: 'weekly', done: false },
   ] });
@@ -2332,11 +2337,13 @@ test('progress toast (progression): the third daily done plays the Daily set bea
   h.ok();
 });
 
-test('level stamp (progression): LEVEL_UP brings the lazy stamp into the left lane: "Level up", the level, what it unlocks, the levelup sting once; it holds the toast lane, leaves on its own, and a steady state writes nothing', opts, async () => {
+test('level stamp (progression): LEVEL_UP brings the lazy lane (lane.js), whose stamp stands in the left lane: "Level up", the level, what it unlocks, the levelup sting once; it holds the toast lane, leaves on its own, and a steady state writes nothing', opts, async () => {
   const h = harness();
   const sounds = (id) => h.emitted.filter(([name, p]) => name === EV.UI_SOUND && p.id === id).length;
   h.emit(EV.LEVEL_UP, { level: 5 });
-  await h.hud.loadLevel();
+  // The level alone brings the lane's chunk (nothing else asks for it here).
+  for (let i = 0; i < 200 && !h.el('hud-lvl'); i++) await new Promise((r) => setTimeout(r, 5));
+  assert.ok(h.el('hud-lvl'), 'the lane came with the level');
   h.frames(1);
   assert.ok(h.has('hud-lvl', 'is-active'));
   assert.equal(h.text('hud-lvl__kicker'), 'Level up');

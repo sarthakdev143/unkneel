@@ -123,9 +123,6 @@
   text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
   pointer-events: none;
 }
-.sh-home__pull.is-hidden {
-  display: none;
-}
 .sh-home__pulltext {
   max-width: 100%;
   overflow: hidden;
@@ -514,11 +511,6 @@
   line-height: var(--bl-leading-line);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-.sh-home__days.is-hidden,
-.sh-home__dayline.is-hidden,
-.sh-home__day.is-hidden {
-  display: none;
 }
 
 /* The blocks enter from the left (12 u), one after another. */

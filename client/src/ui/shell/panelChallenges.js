@@ -11,7 +11,16 @@ import { EV } from '../../../../shared/events.js';
 import { h, setClass } from './dom.js';
 import { dialog } from './frame.js';
 import { uiIcon } from './phosphor.js';
-import { challengeGroups, dailySet, formatXp } from './model.js';
+import { DAILY_SET_XP } from '../../../../shared/progression.js';
+import { challengeGroups, formatXp } from './model.js';
+
+/** The daily set row: what all three pay (DAILY_SET_XP), whether today's is done, how many are left. @param {any} profile */
+export function dailySet(profile) {
+  const days = profile && Array.isArray(profile.challenges) ? profile.challenges.filter((c) => c.period === 'daily') : [];
+  if (!days.length) return null;
+  const left = days.filter((c) => !c.done).length;
+  return { xp: DAILY_SET_XP, done: left === 0, left };
+}
 
 const EMPTY = 'Challenges show up once the server answers.';
 
