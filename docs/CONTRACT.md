@@ -3526,8 +3526,8 @@ not a long wait. Its finisher holds its fire `NEWCOMER_FINISH_WAIT_MS` (0.5 s) f
 finishes as it would anyone, except that once the newcomer has shot back at it from its knees (shot at, or firing in
 view, after its grace: a shot from the knees ends the grace at once, and a hit from before the drop has aged out of
 `FINISH_HURT_MS` by then) its sights keep `NEWCOMER_FINISH_SLOP` (1.5) of its tier's slop on the body (not
-`FINISH_SLOP`) and it taps `NEWCOMER_FINISH_BURST` (1) round at a time for as long as it fights it there: a duel it
-can win (`Bot.foughtId`, brain.js). A newcomer who freezes is finished as anyone is. Anyone else is finished as before.
+`FINISH_SLOP`) and it taps `NEWCOMER_FINISH_BURST` (1) round at a time for the rest of that down: a duel it can
+win (`Bot.foughtId`, which brain.js ends with the down). A newcomer who freezes is finished as anyone is. Anyone else is finished as before.
 Measured with `tools/rise-rate.mjs --guided` (guided matches on Drydock; a recruit bot stands in for the newcomer,
 each match stopped once its first down has ended; `--passive`: the stand-in does nothing once down, a lost
 first-timer), main → this, seeds 1 / 2: a newcomer who fights back (100 matches) rose 36% / 20% → 45% / 47% (bled

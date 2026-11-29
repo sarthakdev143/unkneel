@@ -101,7 +101,7 @@ export class Bot {
     /** RISE: when the finisher last got somewhere (fired, or came nearer), and the nearest it has come. */
     this.closeOkAt = 0;
     this.closeBest = 0;
-    /** RISE: the guided newcomer on its knees that has shot back at this bot while it fights it (0: none; fight.js). */
+    /** RISE: the guided newcomer that has shot back at this bot from its knees, for the rest of that down (0: none; fight.js). */
     this.foughtId = 0;
     this.lostAt = -1e9;
     this.peekNode = -1;
@@ -227,6 +227,7 @@ export class Bot {
     this.cover.active = false;
     this.targetId = 0;
     this.fightId = 0;
+    this.foughtId = 0;
     this.throwPhase = 0;
     this.fleeUntil = 0;
     this.scanUntil = 0;
@@ -316,6 +317,11 @@ export class Bot {
     const blind = api.flashedUntil(this.id) > now;
     this.senses.update(me, now, tick, aim.yaw, aim.pitch, blind, this.targetId);
     if (this.side) this.side.tick(now);
+    // RISE: a newcomer's duel (fight.js) is over with its down: risen, finished, bled out or gone.
+    if (this.foughtId !== 0) {
+      const f = this._view(this.foughtId);
+      if (f === null || !f.alive || !f.downed) this.foughtId = 0;
+    }
 
     if (now >= this.retargetAt || (this.targetId !== 0 && !this.senses.noticed[this.targetId])) {
       this.retargetAt = now + 160;

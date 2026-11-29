@@ -646,7 +646,9 @@ test('firstmin-2: a guided match flags its human as the newcomer (never a bot, n
  * the down before any event says so); its sights' slop at that shot; `late`, the slops of its shots from 1.5 s
  * after the kneeling one's last press (none of it in the air, FINISH_HURT_MS gone); `bursts`, the burst it was
  * told to fire (Gun.fight's) at each of its shots. `hitFirst`: the human shoots the bot while still on its feet,
- * in the last half second before the drop (`hitsBefore`: how many of its rounds hit).
+ * in the last half second before the drop (`hitsBefore`: how many of its rounds hit). `fought`: the newcomer the bot
+ * knows has shot back (Bot.foughtId) at the end, and `foughtAfter` once the down is over (finished: dead, so the
+ * bot fights it no more).
  */
 function newcomerFinish(newcomer, { dist = 12, fireUntil = 0, hitFirst = false } = {}) {
   const { h, bot } = botRoom(1, 'recruit');
@@ -719,7 +721,13 @@ function newcomerFinish(newcomer, { dist = 12, fireUntil = 0, hitFirst = false }
     if (!human.state.downed || !human.state.alive) break;
     human.state.health = 1e6;
   }
-  return { arrived, firstShot, slop, bursts: [...bursts], late, humanShots, hitsBefore };
+  const fought = brain.foughtId;
+  if (human.state.alive) {
+    human.state.health = 1;
+    applyDamage(h.match, human, bot.id, 150, 'kr7', ZONE.TORSO, human.state.x, 1, human.state.z, bot.state.x, 1.6, bot.state.z);
+  }
+  h.tick();
+  return { arrived, firstShot, slop, bursts: [...bursts], late, humanShots, hitsBefore, fought, foughtAfter: brain.foughtId, id: human.id };
 }
 
 test('firstmin-2 review: a newcomer who never shoots back from its knees gets its grace (RISE.GRACE, then NEWCOMER_FINISH_WAIT_MS), then is finished as anyone is', () => {
@@ -762,6 +770,9 @@ test('firstmin-2 review: a newcomer who shoots back from its knees gets a duel i
   assert.ok(duel.late.every((x) => x === NEWCOMER_FINISH_SLOP), `and kept the whole slop (${[...new Set(duel.late)]})`);
   // (Its first answers, before it takes the finish up, are a fight's: no burst.)
   assert.deepEqual(duel.bursts.filter((b) => b > 0), [NEWCOMER_FINISH_BURST], 'taps once finishing');
+  // For that down only: over once it is (here a finish), so a later down starts with no duel.
+  assert.equal(duel.fought, duel.id, 'the duel was on to the end of the down');
+  assert.equal(duel.foughtAfter, 0, 'and over with it');
   const plain = newcomerFinish(false, { dist: 12, fireUntil: 1300 });
   assert.equal(plain.slop, FINISH_SLOP, 'anyone else: FINISH_SLOP');
   assert.ok(plain.late.every((x) => x === FINISH_SLOP));

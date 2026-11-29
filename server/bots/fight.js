@@ -66,8 +66,8 @@ export const FINISH_SLOP = 0.35;
  * not a long wait. Its finisher holds its fire NEWCOMER_FINISH_WAIT_MS from taking the finish up (the grace,
  * RISE.GRACE, holds everyone's before that: 2 s from the drop in all) unless the kneeling one shoots first. Then
  * it finishes as it would anyone, except that once the newcomer has shot back at it from its knees, its sights
- * keep NEWCOMER_FINISH_SLOP of the tier's slop and it taps NEWCOMER_FINISH_BURST round at a time for as long as
- * it fights it there: a duel it can win. A newcomer who freezes is finished as anyone is (the review: a 2 s wait
+ * keep NEWCOMER_FINISH_SLOP of the tier's slop and it taps NEWCOMER_FINISH_BURST round at a time for the rest of
+ * that down (Bot.foughtId; brain.js ends it with the down): a duel it can win. A newcomer who freezes is finished as anyone is (the review: a 2 s wait
  * in reach and gentle sights for every newcomer left a frozen one kneeling a median 9 s, most bleeding out).
  */
 export const NEWCOMER_FINISH_WAIT_MS = 500;
@@ -338,10 +338,9 @@ export function fight(bot, me, target, now, dt) {
   // Shot at by the kneeling one: hit lately, or firing in view (a miss counts: it gets no free first shot).
   const shotAt = (senses.attackerId === id && now - senses.hurtAt < FINISH_HURT_MS) || (sees && target.firing === true);
   // A newcomer that has shot back from its knees at this bot gets a duel it can win (NEWCOMER_FINISH_SLOP, _BURST)
-  // for as long as this bot fights it on its knees; one that never does is finished as anyone is. Only once its
-  // grace is over: a shot from the knees ends the grace at once (matchPlayers.js), and a hit from before the drop
-  // has aged out of shotAt by then (FINISH_HURT_MS <= RISE.GRACE).
-  if (bot.foughtId !== 0 && (bot.foughtId !== id || target.downed !== true)) bot.foughtId = 0;
+  // for the rest of that down (brain.js ends it with the down); one that never does is finished as anyone is. Only
+  // once its grace is over: a shot from the knees ends the grace at once (matchPlayers.js), and a hit from before
+  // the drop has aged out of shotAt by then (FINISH_HURT_MS <= RISE.GRACE).
   if (target.downed === true && target.newcomer === true && shotAt && !target.protected) bot.foughtId = id;
   const duel = target.downed === true && target.newcomer === true && bot.foughtId === id;
   // A kneeling body does not move: the sights settle on it (FINISH_SLOP).
