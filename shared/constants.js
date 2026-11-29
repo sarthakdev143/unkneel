@@ -309,12 +309,12 @@ export const QUICK_DRAW_WINDOW = 1;
 export const REVENGE_WINDOW = 20;
 /** SAVIOR: the victim damaged one of the killer's teammates within this many seconds. */
 export const SAVIOR_WINDOW = 2;
-/** BLINDSIDE: the cosine between the victim's horizontal look and the way to its killer is below this (killer > 120° off its view). */
-export const BLINDSIDE_FACING = -0.5;
+/** BLINDSIDE: the cosine between the victim's horizontal look and the way to its killer is below this (the killer more than 135° off its view: cos 135°). */
+export const BLINDSIDE_FACING = -0.7071;
 /** NO-SCOPE: a sniper kill with the sights raised less than this far (PlayerState.adsProgress). */
 export const NO_SCOPE_ADS = 0.5;
 /** COMEBACK: the first kill after this many deaths in a row. */
-export const COMEBACK_DEATHS = 3;
+export const COMEBACK_DEATHS = 4;
 /** BUZZER BEATER: a kill in the last this many seconds of a timed match. */
 export const BUZZER_BEATER_WINDOW = 5;
 /** SHUTDOWN: ending a victim's life streak of at least this many kills. */

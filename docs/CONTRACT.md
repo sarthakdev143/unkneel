@@ -3386,7 +3386,7 @@ Budget: `Match.step` ≤ 2 ms for 12 players (bots included) on a mid-range CPU.
     min(LONGSHOT_DISTANCE, rangeNear × LONGSHOT_RANGE_MUL)`; `QUICK_DRAW` a gun still in the hands that a chosen draw
     finished drawing at most `QUICK_DRAW_WINDOW` ago; `BOOM` a frag.
   - Skill: `FIRST_BLOOD` the match's first kill; `REVENGE` the victim was the killer's last killer, at most
-    `REVENGE_WINDOW` after that death (taken once; in bot matches 20 s took it from 16 to 4 per 100 kills, 30 s left 7);
+    `REVENGE_WINDOW` after that death (taken once; in bot matches 20 s took it from 16 to 4 per 100 kills, 30 s left 7; the skill tier is held at about 4-6 each: `tools/medal-rate.mjs`, 27 matches, COMEBACK 4.0 at 4 deaths (8.6 at 3), BLINDSIDE 5.7 at 135° (9.2 at 120°), SAVIOR 4.1);
     `SAVIOR` (team modes); `BLINDSIDE` a gun or the knife on a victim that is blind or faces away (look · way to the
     killer `< BLINDSIDE_FACING`); `NO_SCOPE` a sniper with `adsProgress < NO_SCOPE_ADS`; `HUMILIATION` the knife;
     `COMEBACK` the killer's first kill after `COMEBACK_DEATHS` or more deaths in a row; `BUZZER_BEATER` a kill in the
@@ -7760,9 +7760,9 @@ LONGSHOT_DISTANCE = 40         // or rangeNear x LONGSHOT_RANGE_MUL when that is
 LONGSHOT_RANGE_MUL = 1.5
 QUICK_DRAW_WINDOW = 1
 SAVIOR_WINDOW = 2
-BLINDSIDE_FACING = -0.5
+BLINDSIDE_FACING = -0.7071       // cos 135°: the killer more than 135° off the victim's view
 NO_SCOPE_ADS = 0.5
-COMEBACK_DEATHS = 3
+COMEBACK_DEATHS = 4
 BUZZER_BEATER_WINDOW = 5
 SHUTDOWN_STREAK = 5
 MEDAL_XP = {common: 5, skill: 15, rare: 40}
@@ -8209,7 +8209,7 @@ its own, rare a big stamp, a powerful stinger and (voiced) the announcer.
 | `buzzer_beater` | 65536 | BUZZER BEATER | skill | no | A kill in the last 5 s of the match |
 | `no_scope` | 8192 | NO-SCOPE | skill | no | A sniper kill from the hip |
 | `savior` | 2048 | SAVIOR | skill | no | Killed an enemy who had just hurt a teammate |
-| `comeback` | 32768 | COMEBACK | skill | no | A kill after 3 deaths in a row |
+| `comeback` | 32768 | COMEBACK | skill | no | A kill after 4 deaths in a row |
 | `humiliation` | 16384 | HUMILIATION | skill | no | A knife kill |
 | `blindside` | 4096 | BLINDSIDE | skill | no | Killed an enemy who was flashed or facing away |
 | `revenge` | 32 | REVENGE | skill | no | Killed the player who last killed you, within 20 s |

@@ -106,7 +106,7 @@ export const MEDAL_DESC = Object.freeze({
   buzzer_beater: 'A kill in the last 5 s of the match',
   no_scope: 'A sniper kill from the hip',
   savior: 'Killed an enemy who had just hurt a teammate',
-  comeback: 'A kill after 3 deaths in a row',
+  comeback: 'A kill after 4 deaths in a row',
   humiliation: 'A knife kill',
   blindside: 'Killed an enemy who was flashed or facing away',
   revenge: 'Killed the player who last killed you, within 20 s',

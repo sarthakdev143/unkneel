@@ -9,7 +9,7 @@ import { applyDamage, spawnProjectile } from '../server/combat.js';
 import { initMaps } from '../shared/maps/index.js';
 import {
   PHASE, ZONE, MEDAL, PREROUND_MS, SPAWN_PROTECTION, HEALTH_MAX, MULTIKILL_WINDOW, SAVIOR_WINDOW, RISE,
-  QUICK_DRAW_WINDOW, TICK_MS, BUZZER_BEATER_WINDOW, REVENGE_WINDOW,
+  QUICK_DRAW_WINDOW, TICK_MS, BUZZER_BEATER_WINDOW, REVENGE_WINDOW, COMEBACK_DEATHS, BLINDSIDE_FACING,
 } from '../shared/constants.js';
 import { WEAPONS, MELEE } from '../shared/weapons.js';
 import { streakStep } from '../shared/medals.js';
@@ -150,20 +150,38 @@ test('REVENGE, FIRST BLOOD and COMEBACK: who did what to whom before', () => {
   revive(b);
   match.time += 6000;
   assert.ok(!has(kill(match, a, c), MEDAL.FIRST_BLOOD), 'first blood is taken once a match');
-  // b died to a once; c kills b twice more: three deaths in a row.
-  for (let i = 0; i < 2; i++) {
+  // b died to a once; c kills b three times more: four deaths in a row.
+  for (let i = 0; i < 3; i++) {
     match.time += 6000;
     kill(match, c, b);
   }
-  assert.equal(b.deathsInRow, 3);
+  assert.equal(b.deathsInRow, 4);
   revive(b);
   match.time += 6000;
   const comeback = kill(match, b, c);
-  assert.ok(has(comeback, MEDAL.COMEBACK), 'a kill after three deaths in a row');
+  assert.ok(has(comeback, MEDAL.COMEBACK), 'a kill after four deaths in a row');
   assert.ok(has(comeback, MEDAL.REVENGE), 'c killed b last');
   assert.equal(b.deathsInRow, 0, 'a kill ends the run of deaths');
   match.time += 6000;
   assert.ok(!has(kill(match, b, a), MEDAL.COMEBACK), 'only the first kill after it');
+});
+
+test('COMEBACK: four deaths in a row earn it, three do not', () => {
+  const { match, players } = ffa(4);
+  const [a, b, c] = players;
+  const die = (n) => {
+    for (let i = 0; i < n; i++) {
+      match.time += 6000;
+      kill(match, c, a);
+    }
+    revive(a);
+    match.time += 30000; // no revenge in the way
+  };
+  die(COMEBACK_DEATHS - 1);
+  assert.ok(!has(kill(match, a, b), MEDAL.COMEBACK), `${COMEBACK_DEATHS - 1} deaths in a row`);
+  die(COMEBACK_DEATHS);
+  assert.ok(has(kill(match, a, b), MEDAL.COMEBACK), `${COMEBACK_DEATHS} deaths in a row`);
+  assert.equal(COMEBACK_DEATHS, 4);
 });
 
 test('REVENGE: only while it still stings (within REVENGE_WINDOW of that death), and once', () => {
@@ -251,6 +269,14 @@ test('BLINDSIDE: a victim facing away, or flashed (worked out on the server for 
   along(v2, 10, toKiller + Math.PI / 2);
   match.time += 6000;
   assert.ok(!has(kill(match, k, v2), MEDAL.BLINDSIDE), 'side on is not away');
+  // "away" is more than 135 degrees off the killer: 125 is not, 145 is
+  along(v2, 10, toKiller + (125 * Math.PI) / 180);
+  match.time += 6000;
+  assert.ok(!has(kill(match, k, v2), MEDAL.BLINDSIDE), '125 degrees off');
+  along(v2, 10, toKiller - (145 * Math.PI) / 180);
+  match.time += 6000;
+  assert.ok(has(kill(match, k, v2), MEDAL.BLINDSIDE), '145 degrees off');
+  assert.ok(Math.abs(BLINDSIDE_FACING - Math.cos((135 * Math.PI) / 180)) < 1e-3, 'the line is at 135 degrees');
   // A flash 2 m in v3's face: blind for a while, so a kill from the front is a blindside too.
   along(v3, 10, toKiller);
   spawnProjectile(match, k, { kind: 'flash', ox: lane.x + lane.dx * 8, oy: lane.y + 1.6, oz: lane.z + lane.dz * 8, vx: 0, vy: 0, vz: 0, fuse: 0.001 });
