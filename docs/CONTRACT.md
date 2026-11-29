@@ -6530,7 +6530,9 @@ Flyovers (`shell/livingPlate.js`): behind the menu and the lobby, a drone flyove
 a seamless video loop over the screen's still: one lap of the map's menu flight (7.6) rendered in
 the engine by `tools/flyover` (`FLYOVERS`: `client/public/art/flyover/<mapId>.mp4`, Drydock and
 Railyard; H.264, faststart, 1600 x 900, 30 fps, at most `FLYOVER_MAX_BYTES` 8 MiB each; Sandhaven and
-Test Range keep their stills until their flights are clean). The files are public assets fetched
+Test Range keep their stills until their flights are clean). Drydock's loop was re-rendered by firstmin-2 in the
+world's new look (7.4 MiB; its frame 0 is Home's still again, so the first visit's crossfade does not change the
+light); Railyard's keeps the look it was rendered in. The files are public assets fetched
 only when a loop starts: none is imported, preloaded or named by index.html (tests/build-size). The
 menu flies a different map each visit (`menuFlyover`: the next of `MENU_FLYOVER_MAPS`, the maps with
 a flyover, after the one in `localStorage` `unkneel.menuFlyover`; the first when storage is
