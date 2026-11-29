@@ -10,6 +10,8 @@ export const LICENSES = Object.freeze([
   { name: 'Barlow Condensed', licence: 'SIL Open Font License 1.1', file: 'barlow-condensed-OFL.txt', source: 'client/src/ui/fonts/OFL-barlow-condensed.txt' },
   // The close-range detail textures of walls, floors and containers (client/src/materials/detail.js).
   { name: 'ambientCG textures (Concrete040, Asphalt031, PaintedMetal004)', licence: 'CC0 1.0 Universal', file: 'textures-CC0.txt', source: 'client/src/materials/detail/LICENSE-CC0.txt' },
+  // Cordon's kit: Poly Haven models and texture sets (client/src/world/kits/cordon/, client/src/materials/photo/).
+  { name: 'Poly Haven models and textures (the Cordon kit)', licence: 'CC0 1.0 Universal', file: 'polyhaven-cordon-CC0.txt', source: 'client/src/world/kits/cordon/LICENSE-CC0.txt' },
 ]);
 
 /** Settings' link: page-relative, since a portal serves the game under a path. */

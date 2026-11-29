@@ -1,0 +1,464 @@
+{
+  "kit": "cordon",
+  "modelRes": "1k",
+  "lods": [
+    {
+      "res": 2048,
+      "normal": 1024,
+      "orm": 512,
+      "padding": 6,
+      "quality": [
+        80,
+        82,
+        80
+      ],
+      "texelsPerMetre": 51.5
+    },
+    {
+      "res": 1024,
+      "normal": 512,
+      "orm": 256,
+      "padding": 3,
+      "quality": [
+        78,
+        80,
+        78
+      ],
+      "texelsPerMetre": 33.3
+    }
+  ],
+  "props": [
+    {
+      "id": "kit_barrier",
+      "source": "concrete_road_barrier",
+      "tris": [
+        1500,
+        600
+      ],
+      "bands": [
+        0.3,
+        0.55
+      ]
+    },
+    {
+      "id": "kit_barrier_tall",
+      "source": "concrete_road_barrier_02",
+      "tris": [
+        1500,
+        600
+      ],
+      "bands": [
+        0.35,
+        0.75
+      ]
+    },
+    {
+      "id": "kit_car",
+      "source": "covered_car",
+      "tris": [
+        4000,
+        1600
+      ],
+      "bands": [
+        0.62,
+        1
+      ]
+    },
+    {
+      "id": "kit_utility_box",
+      "source": "utility_box_02",
+      "tris": [
+        1500,
+        600
+      ]
+    },
+    {
+      "id": "kit_trash_can",
+      "source": "metal_trash_can",
+      "nodes": "^metal_trash_can_rust(_handle_left|_handle_right)?$",
+      "tris": [
+        1500,
+        600
+      ]
+    },
+    {
+      "id": "kit_aircon",
+      "source": "exterior_aircon_unit",
+      "nodes": "^exterior_aircon_unit_rusted$",
+      "anchor": "wall",
+      "tris": [
+        1500,
+        600
+      ]
+    },
+    {
+      "id": "kit_shutter_door",
+      "source": "rollershutter_door",
+      "nodes": "^rollershutter_door$",
+      "yaw": 180,
+      "anchor": "wall",
+      "tris": [
+        600,
+        600
+      ]
+    },
+    {
+      "id": "kit_shutter_wide",
+      "source": "rollershutter_window_01",
+      "nodes": "^rollershutter_window_01$",
+      "yaw": 180,
+      "anchor": "wall",
+      "tris": [
+        600,
+        600
+      ]
+    },
+    {
+      "id": "kit_shutter_low",
+      "source": "rollershutter_window_02",
+      "nodes": "^rollershutter_window_02 ?$",
+      "yaw": 180,
+      "anchor": "wall",
+      "tris": [
+        600,
+        600
+      ]
+    },
+    {
+      "id": "kit_street_lamp",
+      "source": "street_lamp_01",
+      "tris": [
+        1500,
+        600
+      ],
+      "bands": [
+        2.6
+      ]
+    },
+    {
+      "id": "kit_security_light",
+      "source": "security_light",
+      "yaw": 180,
+      "anchor": "wall",
+      "tris": [
+        800,
+        320
+      ]
+    },
+    {
+      "id": "kit_wall_lamp",
+      "source": "industrial_wall_lamp",
+      "yaw": 180,
+      "anchor": "wall",
+      "tris": [
+        600,
+        300
+      ]
+    },
+    {
+      "id": "kit_hydrant",
+      "source": "fire_hydrant",
+      "nodes": "aged",
+      "tris": [
+        1500,
+        600
+      ]
+    },
+    {
+      "id": "kit_sandbags",
+      "parts": [
+        {
+          "source": "cement_bag",
+          "at": [
+            -0.7,
+            0,
+            -0.015
+          ],
+          "yaw": 93
+        },
+        {
+          "source": "cement_bag",
+          "at": [
+            0,
+            0,
+            0.015
+          ],
+          "yaw": 86
+        },
+        {
+          "source": "cement_bag",
+          "at": [
+            0.7,
+            0,
+            -0.015
+          ],
+          "yaw": 92
+        },
+        {
+          "source": "cement_bag",
+          "at": [
+            -0.35,
+            0.165,
+            0.015
+          ],
+          "yaw": 88
+        },
+        {
+          "source": "cement_bag",
+          "at": [
+            0.35,
+            0.165,
+            -0.015
+          ],
+          "yaw": 94
+        },
+        {
+          "source": "cement_bag",
+          "at": [
+            -0.7,
+            0.33,
+            0.015
+          ],
+          "yaw": 87
+        },
+        {
+          "source": "cement_bag",
+          "at": [
+            0,
+            0.33,
+            -0.015
+          ],
+          "yaw": 91
+        },
+        {
+          "source": "cement_bag",
+          "at": [
+            0.7,
+            0.33,
+            0.015
+          ],
+          "yaw": 89
+        },
+        {
+          "source": "cement_bag",
+          "at": [
+            -0.35,
+            0.495,
+            -0.015
+          ],
+          "yaw": 93
+        },
+        {
+          "source": "cement_bag",
+          "at": [
+            0.35,
+            0.495,
+            0.015
+          ],
+          "yaw": 86
+        },
+        {
+          "source": "cement_bag",
+          "at": [
+            -0.7,
+            0.66,
+            -0.015
+          ],
+          "yaw": 92
+        },
+        {
+          "source": "cement_bag",
+          "at": [
+            0,
+            0.66,
+            0.015
+          ],
+          "yaw": 87
+        },
+        {
+          "source": "cement_bag",
+          "at": [
+            0.7,
+            0.66,
+            -0.015
+          ],
+          "yaw": 91
+        }
+      ],
+      "tris": [
+        2400,
+        960
+      ],
+      "bands": [
+        0.3,
+        0.6
+      ]
+    },
+    {
+      "id": "kit_trash_bags",
+      "parts": [
+        {
+          "source": "trashbag",
+          "at": [
+            -0.3,
+            0,
+            0.05
+          ],
+          "yaw": 0
+        },
+        {
+          "source": "trashbag",
+          "at": [
+            0.28,
+            0,
+            -0.08
+          ],
+          "yaw": 140
+        },
+        {
+          "source": "trashbag",
+          "at": [
+            0.02,
+            0,
+            0.36
+          ],
+          "yaw": 260
+        }
+      ],
+      "tris": [
+        1500,
+        600
+      ]
+    },
+    {
+      "id": "kit_barrel",
+      "source": "barrel_03",
+      "tris": [
+        1200,
+        500
+      ]
+    },
+    {
+      "id": "kit_crates",
+      "parts": [
+        {
+          "source": "wooden_military_crate",
+          "at": [
+            0,
+            0,
+            0
+          ],
+          "yaw": 0
+        },
+        {
+          "source": "wooden_military_crate",
+          "at": [
+            0,
+            0.455,
+            0
+          ],
+          "yaw": 4
+        }
+      ],
+      "tris": [
+        2400,
+        960
+      ],
+      "bands": [
+        0.455
+      ]
+    },
+    {
+      "id": "kit_crates_tall",
+      "parts": [
+        {
+          "source": "wooden_military_crate",
+          "at": [
+            0,
+            0,
+            0
+          ],
+          "yaw": 0
+        },
+        {
+          "source": "wooden_military_crate",
+          "at": [
+            0,
+            0.455,
+            0
+          ],
+          "yaw": -3
+        },
+        {
+          "source": "wooden_military_crate",
+          "at": [
+            0,
+            0.91,
+            0
+          ],
+          "yaw": 5
+        }
+      ],
+      "tris": [
+        3000,
+        1200
+      ],
+      "bands": [
+        0.455,
+        0.91
+      ]
+    },
+    {
+      "id": "kit_planter",
+      "source": "planter_box_03",
+      "tris": [
+        1500,
+        600
+      ]
+    },
+    {
+      "id": "kit_fire_escape",
+      "parts": [
+        {
+          "source": "modular_fire_escape",
+          "nodes": "^modular_fire_escape_platform_middle$"
+        },
+        {
+          "source": "modular_fire_escape",
+          "nodes": "^modular_fire_escape_railing_middle$",
+          "at": [
+            0,
+            -1,
+            0
+          ]
+        }
+      ],
+      "tris": [
+        2500,
+        1000
+      ]
+    }
+  ],
+  "surfaces": [
+    {
+      "id": "city_brick",
+      "source": "brick_wall_006",
+      "metres": 3
+    },
+    {
+      "id": "city_asphalt",
+      "source": "asphalt_02",
+      "metres": 3
+    },
+    {
+      "id": "city_pavement",
+      "source": "concrete_pavement",
+      "metres": 1.8
+    },
+    {
+      "id": "city_concrete",
+      "source": "concrete_wall_008",
+      "metres": 2.71
+    }
+  ]
+}

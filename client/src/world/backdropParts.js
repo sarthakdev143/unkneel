@@ -276,7 +276,7 @@ export function freighter(f, rng) {
 }
 
 /** A far-shore city block: a huddle of buildings of different heights, sometimes with a stack. */
-export function skyline(f, rng) {
+export function skyline(f, rng, surface = 'concrete') {
   const n = 4 + Math.floor(rng() * 4);
   for (let i = 0; i < n; i++) {
     const sx = 10 + rng() * 16;
@@ -286,13 +286,69 @@ export function skyline(f, rng) {
     const bz = (rng() - 0.5) * 50;
     const tone = scaleHex(rng.pick([0x7a8088, 0x8a8478, 0x6c747c, 0x90887c]), 0.85 + rng() * 0.3);
     const yaw = rng() * 0.6;
-    f.box('concrete', bx, 0, bz, sx, h, sz, tone, { faces: `${SIDES} py`, yaw });
-    if (h > 26) f.box('concrete', bx, h, bz, sx * 0.55, 4 + rng() * 5, sz * 0.55, scaleHex(tone, 0.85), { faces: `${SIDES} py`, yaw });
+    f.box(surface, bx, 0, bz, sx, h, sz, tone, { faces: `${SIDES} py`, yaw });
+    if (h > 26) f.box(surface, bx, h, bz, sx * 0.55, 4 + rng() * 5, sz * 0.55, scaleHex(tone, 0.85), { faces: `${SIDES} py`, yaw });
   }
   if (rng() < 0.45) {
     const h = 48 + rng() * 26;
-    f.lathe('concrete', (rng() - 0.5) * 40, 0, (rng() - 0.5) * 30, [[2.4, 0], [1.5, h]], 0xa49c90, { segs: 8 });
+    f.lathe(surface, (rng() - 0.5) * 40, 0, (rng() - 0.5) * 30, [[2.4, 0], [1.5, h]], 0xa49c90, { segs: 8 });
   }
+}
+
+/** Brick of the city's tenements (around the photo's own mean, city_brick palette 0) and its stone trim. */
+const BRICKS = [0xaf7858, 0x9a6a50, 0xa27a64, 0x8c6a5a, 0xb08870];
+const STONES = [0x8d856f, 0x9a9282, 0x837d70];
+
+/**
+ * A city block beyond the cordon (Cordon, maps 2026-11-30): a brick tenement of five to nine storeys on
+ * the photo brick and concrete surfaces, a stone plinth and cornice, a grid of dark windows (some boarded),
+ * rooftop tank or plant. `near` blocks are deeper in detail; far ones are taller and plainer.
+ * @param {Frame} f @param {any} rng @param {boolean} near
+ */
+export function cityBlock(f, rng, near) {
+  const sx = 10 + rng() * 14;
+  const sz = 9 + rng() * 10;
+  const storeys = near ? 4 + Math.floor(rng() * 4) : 5 + Math.floor(rng() * 6);
+  const sh = 3.1;
+  const h = storeys * sh + 0.8;
+  const brick = scaleHex(rng.pick(BRICKS), 0.86 + rng() * 0.2);
+  const stone = scaleHex(rng.pick(STONES), 0.9 + rng() * 0.15);
+  const k = near ? 1 : 2.4;
+  f.box('city_brick', 0, -SINK, 0, sx, h + SINK, sz, brick, { faces: SIDES });
+  f.box('city_concrete', 0, h - 0.06, 0, sx - 0.4, 0.06, sz - 0.4, scaleHex(stone, 0.6), { faces: 'py', light: 0.8 });
+  for (const s of [-1, 1]) {
+    f.box('city_concrete', 0, h, s * (sz / 2 - 0.12), sx + 0.3, 0.5, 0.5, stone, { faces: 'py pz nz' });
+    f.box('city_concrete', s * (sx / 2 - 0.12), h, 0, 0.5, 0.5, sz - 0.4, stone, { faces: 'py px nx' });
+  }
+  const dims = [sx, sz, sx, sz];
+  const dist = [sz / 2, sx / 2, sz / 2, sx / 2];
+  for (let side = 0; side < 4; side++) {
+    const n = SIDE_NORMAL[side];
+    if (n[0] * f.toward[0] + n[1] * f.toward[1] < 0.12) continue;
+    const L = dims[side];
+    const d = dist[side];
+    // Ground-floor plinth in concrete, a string course over it.
+    f.plate('city_concrete', side, d, 0, 0, L + 0.1, 3.0, 0.08 * k, stone, { faces: 'pz py' });
+    if (near) f.plate('city_concrete', side, d, 0, 3.0, L + 0.14, 0.22, 0.12, scaleHex(stone, 1.05), { faces: 'pz py ny' });
+    const bays = Math.max(2, Math.round(L / 2.6));
+    for (let fl = 1; fl < storeys; fl++) {
+      for (let i = 0; i < bays; i++) {
+        if (rng() < 0.06) continue;
+        const along = -L / 2 + ((i + 0.5) * L) / bays;
+        const y = fl * sh + 0.9;
+        const boarded = rng() < 0.12;
+        f.plate('painted_metal', side, d, along, y, 1.1, 1.6, 0.04 * k, boarded ? scaleHex(0x6f6250, 0.8 + rng() * 0.3) : scaleHex(0x1a1d20, 0.7 + rng() * 0.6), { faces: 'pz', light: boarded ? 0.8 : 0.35 });
+        if (near) f.plate('city_concrete', side, d, along, y - 0.12, 1.3, 0.12, 0.1, stone, { faces: 'pz py' });
+      }
+    }
+  }
+  const rx = (rng() - 0.5) * sx * 0.4;
+  const rz = (rng() - 0.5) * sz * 0.4;
+  const pick = rng();
+  if (pick < 0.4) {
+    for (const [lx, lz] of [[-0.6, -0.6], [0.6, -0.6], [0.6, 0.6], [-0.6, 0.6]]) f.beam('painted_metal', [rx + lx, h, rz + lz], [rx + lx, h + 1.6, rz + lz], 0.1, 0x4c4f52, { faces: SIDES });
+    f.lathe('painted_metal', rx, h + 1.6, rz, [[1.0, 0], [1.0, 1.8], [0.4, 2.1]], 0x3a3530, { segs: 8, capTop: true });
+  } else if (pick < 0.75) f.box('city_concrete', rx, h, rz, 3.2, 2.6, 2.4, scaleHex(stone, 0.9), { faces: `${SIDES} py` });
 }
 
 /** Red and white lattice mast. */

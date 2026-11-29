@@ -597,6 +597,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {boolean} sway          has wind-animated parts
  * @property {boolean} decals        at least one box takes bullet-hole decals (see PropBox.decals)
  * @property {string} desc           one-line visual description (the visual brief)
+ * @property {string|null} kit       the map kit whose pack draws it (CONTRACT 9.7, Kit packs); null: a procedural builder in client/src/world/props/
  */
 /** @typedef {'floor'|'wall'|'roof'|'block'|'step'|'trim'|'barrier'|'prop'} SolidKind */
 /**
@@ -2827,11 +2828,16 @@ less) a lean round a corner is rare, and the stab and slash keep their simple ax
 with the catalogue id / name, authors the map and returns `b.finish()`. Nothing else is required;
 the registry finds the file by id. `build()` MUST be deterministic and side-effect free.
 
-**Registry** (`shared/maps/index.js`): known ids are `drydock`, `sandhaven`, `railyard`, `bluestone`
-(dev-only while it is a blockout), `testrange` (dev-only), in that lobby order. Files are loaded lazily inside `try/catch`, so a missing or broken map file just
+**Registry** (`shared/maps/index.js`): known ids are `drydock`, `sandhaven`, `railyard`, `cordon`,
+`bluestone` (dev-only while it is a blockout), `testrange` (dev-only), in that lobby order. Files are loaded lazily inside `try/catch`, so a missing or broken map file just
 leaves that map unavailable. Under Vite the
-loader is an `import.meta.glob` over the literal file names (one lazy chunk per map file
-that exists, no request and no 404 for one that does not); the list must name every catalogue id. Under Node and esbuild it is a
+loader is an `import.meta.glob` over the literal file names, one per catalogue id (one lazy chunk per map file
+that exists, no request and no 404 for one that does not); the list must name every catalogue id.
+The build keeps each map file in that chunk of its own (`vite.config.js`, `isMapFile`: every
+`shared/maps/<id>.js` but the machinery, `builder`, `index`, `plan`, `reach`, `shapes`,
+`validate`), never in the boot `shared` chunk: until 2026-11-30 the four map files shipped in the
+first load (33 KB gzip). `tests/build-size` checks every map is a chunk of its own, in the total and
+not in the first load. Under Node and esbuild it is a
 variable dynamic import. `loadMap(id)` may be called at any time, also while `initMaps()` is
 still running: concurrent callers share one import. A map file added while a Vite dev server is
 running is picked up on the next page load (restart the dev server if it is not).
@@ -5569,6 +5575,18 @@ listSurfaces() -> string[] ;  listFinishes() -> string[]
   space), at the preset's anisotropy capped by the GPU's; a loaded one is re-filtered by the sliced
   anisotropy job below with every other texture, never on the way to low. A file that fails is
   reported once and not retried.
+- **Photo surfaces** (maps 2026-11-30): `city_brick`, `city_asphalt`, `city_pavement`, `city_concrete`
+  (13.4, appended) are photographed CC0 texture sets (Poly Haven or ambientCG, `client/src/world/kits/<kit>/LICENSE-CC0.txt`),
+  not generated: their surface file's `meta.photo` names, per preset size (512, 1024), a colour WebP at that
+  size, the normal map at half and occlusion / roughness at a quarter (`client/src/materials/photo/`, made by
+  `tools/assets/kit`; the tile is the photo's own size). The colour is tint-ready: each channel divided by its
+  own mean in linear light and scaled to 0.5, the gain is 2 and palette 0 is the photo's mean, so the default
+  tint gives the photo back. `warmup()` loads the set for the preset on the main thread (fetch,
+  `createImageBitmap`, read back), flips the rows (the library's row 0 is v = 0), keeps the channels of a
+  generated surface (colour RGBA, normal and ORM RG), so both kinds share their programs, and swaps them in
+  place like any regenerated surface; a photo surface never goes to the texture worker. Where the files
+  cannot load (Node, a failed request: reported once) the surface file's flat `generate()` stands in.
+  `tests/materials-photo`.
 - **Identity and timing.** `getMaterial` / `getFinish` are synchronous and always return **the
   same cached object** for the same key for the life of the app. If its textures were not warmed
   up they are generated synchronously on that first call (a hitch of up to 120 ms per surface:
@@ -5775,7 +5793,7 @@ progress (`'Generating materials'`, `'Building geometry'`, `'Baking light'`, `'P
    `renderOrder = RENDER_ORDER.STATIC_DECAL`.
 5. **Light fixtures** for `mapDef.lights` per `fixture` (emissive; the light itself is the
    engine's). A `tube` runs along world X, or along Z when `|dir.z| > |dir.x|`.
-6. **Backdrop** per `lighting.backdrop` (`harbour`, `desert`, `range`): geometry beyond the walls
+6. **Backdrop** per `lighting.backdrop` (`harbour`, `desert`, `range`, `city`: the brick and concrete blocks round Cordon on its photo surfaces, generated geometry kept beyond the walls and in the haze): geometry beyond the walls
    out to the fog so no void is ever visible from any reachable point, plus distant life (smoke
    plumes, haze).
 
@@ -5820,6 +5838,30 @@ compares every world mesh attribute bit for bit. The build caches the files by a
 source they depend on (`node_modules/.cache/unkneel-world/`); `UNKNEEL_WORLD_ASSETS=0` builds
 without them. Bytes (gzip): drydock mesh 594 KB, light 198–219 KB; sandhaven 914 / 337–374 KB;
 railyard 649 / 228–276 KB; testrange 86 / 33–36 KB. A first match downloads one mesh and one light.
+Budgets (`tests/build-size`, re-baselined for Cordon and Bluestone 2026-11-30): a first match's mesh
+and light at most 1,375 KB; one map's mesh and all its light files at most 2,600 KB; every map's files
+together at most 10,900 KB.
+
+**Kit packs** (`world/kits/`, `tools/assets/kit/`, maps 2026-11-30). A prop whose `PropDef.kit` names a
+kit has no builder file: it is a real CC0 model (Poly Haven), fetched and pinned by SHA-256 into a cache
+outside the repo, set in the prop's frame, welded and simplified (meshoptimizer) to LOD 0 (at most 6,000
+triangles) and LOD 1 (at most half), unwrapped with every other prop of the kit onto ONE atlas per LOD
+(xatlas, one uniform texel density), and its colour, normal map and ORM baked from the full source by a
+ray per texel (`node tools/assets/kit/build.mjs <kit>`; `--check` rebuilds and compares, `--boxes` prints
+the collision bands `shared/props.js` is written from). The pack per LOD: `<kit>-geo<lod>.gzbin` (the
+container of `kits/codec.js`: quantised positions, normals, atlas UVs and indices, with lossless
+delta filters, gzipped) and `<kit>-color<lod>.webp` (sRGB), `-normal<lod>.webp` (tangent space: x along
++u, y along +v, flipY false), `-orm<lod>.webp` (glTF: occlusion, roughness, metalness), lossy WebP
+(sharp): LOD 0 on a 2048 atlas (normal 1024, ORM 512), LOD 1 on 1024 (512, 256). The tool's lock (`kits/<kit>.lock.json`) holds every source's hash and credit and
+every output's hash; `tests/environment-kits` checks the committed files against it. `buildMap` asks
+for the packs of the kits its map's props name (`kitsOf`) at its start, LOD 1 on the low preset and
+LOD 0 otherwise (`kitLodFor`; the lazy chunk `kits/pack.js` with the kit's file list `kits/<kit>.js`),
+waits for them (at most `KIT_WAIT_MS`, 20 s: then stand-ins, reported) before it makes any prop model,
+and uploads their atlases before the world goes into the scene; packs the next build does not use are
+disposed. Every prop of a pack is one slot on the pack's one material (a `MeshStandardMaterial` on the
+atlas, vertex colour = the placer's per-instance tone, indirect light scaled by the baked ambient), so it
+instances like any prop: one draw call per prop type. Collision stays the PropDef's boxes; the fit rules
+of step 3 hold for every LOD.
 
 ### 9.8 viewmodel — `ctx.viewmodel`
 
@@ -7983,6 +8025,16 @@ SMG / pistol / shotgun); concrete, brick, sandstone, sandbags never.
 | 17 | `fabric` | Fabric | soft | soft | 0.3 | 0.08 | `#6b6f4e` `#a58e63` `#7a2e2a` `#3e5870` `#d8d0bc` |
 | 18 | `sandbag` | Sandbag | soft | soft | ∞ | 0.06 | `#9c8a66` `#86785a` `#77805a` |
 | 19 | `painted_metal` | Painted Steel | metal | metal | 8 | 0.44 | `#4f6a4a` `#2e4a66` `#b8b8b0` `#8a2f28` `#c29a2e` `#3a3c3e` `#b5622a` |
+| 20 | `city_brick` | Brick Facade | concrete | stone | ∞ | 0.4 | `#af7858` `#9a6a50` `#8c8079` |
+| 21 | `city_asphalt` | Road Asphalt | concrete | stone | ∞ | 0.38 | `#5c5b56` |
+| 22 | `city_pavement` | Paving Slabs | concrete | stone | ∞ | 0.42 | `#807467` |
+| 23 | `city_concrete` | Cast Concrete | concrete | stone | ∞ | 0.42 | `#8d856f` |
+
+Rows 20 to 23 are photo surfaces (9.5): palette 0 is the photo's own mean colour.
+
+Footstep classes: `concrete`, `dirt`, `sand`, `gravel`, `metal`, `wood`, `tile`, `soft`. Impact classes: `stone`, `plaster`, `dirt`, `sand`, `metal`, `wood`, `glass`, `rubber`, `soft`, `flesh` (`flesh` is used for player hits only).
+
+Footstep classes: `concrete`, `dirt`, `sand`, `gravel`, `metal`, `wood`, `tile`, `soft`. Impact classes: `stone`, `plaster`, `dirt`, `sand`, `metal`, `wood`, `glass`, `rubber`, `soft`, `flesh` (`flesh` is used for player hits only).
 
 Footstep classes: `concrete`, `dirt`, `sand`, `gravel`, `metal`, `wood`, `tile`, `soft`. Impact classes: `stone`, `plaster`, `dirt`, `sand`, `metal`, `wood`, `glass`, `rubber`, `soft`, `flesh` (`flesh` is used for player hits only).
 
@@ -8036,7 +8088,7 @@ Every other prop that draws more than its bullet-stopping boxes is seen through,
 parts 6 m up), `pipe_run` (on a wall face), `traffic_cone` (below the knee), `sedan`, `pickup`,
 `table`, `desk` (small trim and odds and ends).
 
-55 props.
+75 props.
 
 **container**
 
@@ -8133,6 +8185,31 @@ parts 6 m up), `pipe_run` (on a wall face), `traffic_cone` (below the knee), `se
 | `rubble_pile` | 2.4 × 0.7 × 2 | yes | no | no | [-1.2, 0, -1] → [1.2, 0.35, 1] concrete<br>[-0.7, 0.35, -0.6] → [0.7, 0.7, 0.6] concrete | — | Mound of broken masonry, bent rebar and dust. Two walkable tiers (0.35 m steps). |
 | `burning_barrel` | 0.6 × 0.9 × 0.6 | yes | no | yes | [-0.3, 0, -0.3] → [0.3, 0.9, 0.3] metal_rust pen 0.7 | emitter: fire; light: `#ff9a4a` ×14, 9 m | Scorched, perforated oil drum with a low flame, embers and heat shimmer above the rim. |
 
+**kit** (real CC0 Poly Haven models of a map's kit pack, 9.7; no builder file, no decals; wall fixtures reach toward -Z from the wall at their origin)
+
+| id | size x × y × z | collide | bulletPass | penetrable | collision boxes (local) + surface + pen | kit | visual description |
+|---|---|---|---|---|---|---|---|
+| `kit_barrier` | 1.56 × 0.84 × 0.65 | yes | no | no | [-0.778, 0, -0.324] → [0.778, 0.3, 0.324] concrete<br>[-0.776, 0.3, -0.18] → [0.776, 0.55, 0.185] concrete<br>[-0.775, 0.55, -0.13] → [0.775, 0.831, 0.11] concrete | cordon | Weathered precast concrete road barrier, striped, kneel shoot-over height. |
+| `kit_barrier_tall` | 1.58 × 1.12 × 0.46 | yes | no | no | [-0.788, 0, -0.226] → [0.788, 0.35, 0.226] concrete<br>[-0.785, 0.35, -0.165] → [0.785, 0.75, 0.205] concrete<br>[-0.788, 0.75, -0.08] → [0.788, 1.112, 0.17] concrete | cordon | Tall concrete traffic barrier with a sloped face. |
+| `kit_car` | 1.8 × 1.42 × 4.4 | yes | no | no | [-0.899, 0, -2.195] → [0.899, 0.62, 2.195] fabric<br>[-0.892, 0.62, -2.175] → [0.892, 1, 2.105] fabric<br>[-0.772, 1, -1.895] → [0.772, 1.411, 0.935] fabric | cordon | Parked car under a dusty fitted cover, kneel-hide height. |
+| `kit_utility_box` | 0.92 × 1.12 × 0.43 | yes | no | no | [-0.46, 0, -0.215] → [0.46, 1.12, 0.215] painted_metal | cordon | Green street utility cabinet with warning labels. |
+| `kit_trash_can` | 0.66 × 0.91 × 0.56 | yes | no | yes | [-0.328, 0, -0.279] → [0.328, 0.906, 0.279] metal_rust pen 0.6 | cordon | Rusted galvanised dustbin with side handles. |
+| `kit_aircon` | 0.8 × 0.93 × 0.38 | no | yes | no | — | cordon | Rusted outdoor AC condenser on a wall bracket; origin at the wall, reaching -Z. |
+| `kit_shutter_door` | 1.08 × 2.4 × 0.3 | no | yes | no | — | cordon | Closed steel roller shutter with its box; origin at the wall, reaching -Z. |
+| `kit_shutter_wide` | 2.1 × 1.85 × 0.3 | no | yes | no | — | cordon | Wide shop-front roller shutter; origin at the wall, reaching -Z. |
+| `kit_shutter_low` | 1.6 × 1.56 × 0.17 | no | yes | no | — | cordon | Window roller shutter; origin at the wall, reaching -Z. |
+| `kit_street_lamp` | 0.72 × 3.88 × 0.4 | yes | no | no | [-0.155, 0, -0.155] → [0.155, 2.6, 0.155] metal_plate<br>[-0.357, 2.6, -0.198] → [0.357, 3.871, 0.198] metal_plate | cordon | Old cast-iron street lamp with a lantern head. |
+| `kit_security_light` | 0.32 × 0.53 × 0.42 | no | yes | no | — | cordon | Wall-mounted security floodlight; origin at the wall, reaching -Z. |
+| `kit_wall_lamp` | 0.27 × 0.43 × 0.14 | no | yes | no | — | cordon | Caged industrial wall lamp; origin at the wall, reaching -Z. |
+| `kit_hydrant` | 0.29 × 0.8 × 0.33 | yes | no | no | [-0.142, 0, -0.164] → [0.142, 0.799, 0.164] painted_metal | cordon | Aged cast-iron fire hydrant with chained caps. |
+| `kit_sandbags` | 2.12 × 0.84 × 0.54 | yes | no | no | [-1.059, 0, -0.266] → [1.059, 0.84, 0.266] sandbag | cordon | Low wall of stacked cement sacks, kneel shoot-over height. |
+| `kit_trash_bags` | 1.08 × 0.58 × 0.94 | no | yes | no | — | cordon | Three tied black rubbish bags. |
+| `kit_barrel` | 0.65 × 0.93 × 0.65 | yes | no | yes | [-0.322, 0, -0.324] → [0.322, 0.93, 0.324] painted_metal pen 0.7 | cordon | Worn, dented steel oil drum. |
+| `kit_crates` | 1.28 × 0.92 × 0.6 | yes | no | yes | [-0.626, 0, -0.265] → [0.626, 0.455, 0.265] wood_crate pen 0.35<br>[-0.637, 0.455, -0.297] → [0.637, 0.92, 0.297] wood_crate pen 0.35 | cordon | Two stacked wooden military crates, kneel shoot-over height. |
+| `kit_crates_tall` | 1.28 × 1.38 × 0.61 | yes | no | yes | [-0.626, 0, -0.265] → [0.626, 0.455, 0.265] wood_crate pen 0.35<br>[-0.635, 0.455, -0.289] → [0.635, 0.91, 0.289] wood_crate pen 0.35<br>[-0.64, 0.91, -0.305] → [0.64, 1.375, 0.305] wood_crate pen 0.35 | cordon | Three stacked wooden military crates, kneel-hide height. |
+| `kit_planter` | 0.93 × 0.86 × 0.67 | yes | no | no | [-0.462, 0, -0.333] → [0.462, 0.855, 0.333] wood_planks | cordon | Weathered timber planter full of earth. |
+| `kit_fire_escape` | 4.8 × 1.76 × 1.39 | no | yes | no | — | cordon | Steel fire-escape landing with its railing; the map builds its floor and clips. |
+
 ### 13.6 Medals, room settings, maps
 
 **Medals** (display priority order)
@@ -8167,10 +8244,13 @@ parts 6 m up), `pipe_run` (on a wall face), `traffic_cone` (below the knee), `se
 | `drydock` | Drydock | no | `shared/maps/drydock.js` | Container port at golden hour. A long quay sight line, a tight container maze and a warehouse interior. |
 | `sandhaven` | Sandhaven | no | `shared/maps/sandhaven.js` | Sun-bleached desert town. A market square, narrow alleys, rooftops and a walled courtyard. |
 | `railyard` | Railyard | no | `shared/maps/railyard.js` | Freight yard at dusk. Wagon sight lines, a two-floor switch tower and an engine house of pits and catwalks. |
+| `cordon` | Cordon | no | `shared/maps/cordon.js` | Quarantined city block on a cold morning. A shuttered alley with a fire escape, a checkpoint street and a walled car park. |
 | `bluestone` | Bluestone | yes (blockout; it joins the rotation once dressed) | `shared/maps/bluestone.js` | Working granite quarry under a grey highland sky. A rim road, a pit of cut-block stacks round the crusher, and benches that shoot down into it. |
 | `testrange` | Proving Ground | yes | `shared/maps/testrange.js` | Compact training yard with a two-storey office, cover lanes and a vehicle ramp. |
 
-Lighting presets carry `ambience` and `backdrop` ids: `harbour` (Drydock, and Railyard at dusk), `desert` (Sandhaven), `range` (Proving Ground, and the Bluestone blockout). `DEFAULT_LIGHTING` in `shared/maps/builder.js` lists every field with a neutral value.
+Cordon (92 × 72 m, mirrored about x = 0) is drawn only with photo surfaces (`city_*`) and the Cordon kit (`kit_*`): no procedural prop, no decal, and every light `fixture: 'none'` (no generated fixture mesh; its sodium lights stand at `kit_street_lamp` posts) (`tests/map-cordon-design`). Its three lanes (alley 8 m, street 18 m, courtyard 16 m) hold no open standing sight line over 60 m, and its cover keeps the RISE heights (kneel shoot-over 0.8–1.0 m, kneel-hide 1.2–1.42 m, full from 1.6 m).
+
+Lighting presets carry `ambience` and `backdrop` ids: `harbour` (Drydock, Railyard at dusk, and Cordon's ambience), `desert` (Sandhaven), `range` (Proving Ground, and the Bluestone blockout), and the `city` backdrop (Cordon). `DEFAULT_LIGHTING` in `shared/maps/builder.js` lists every field with a neutral value.
 
 **Bluestone** (blockout, 2026-11-30; `tests/map-bluestone-*` pin it): three tiers, the pit at 0 m, bench 1 and the spawn strips at 3.2 m, the rim and bench 2 at 6.4 m. Every lip carries a 0.45 m kerb under a player clip: nobody walks off a lip or stands on its kerb, and a downed player kneeling against it shoots down over it (nothing between 0.5 and 1.6 m tall stands within 1.5 m of a lip). Stacks, machines, cabins and the kneel-hide blocks up on the tiers are capped by a clip (no gap jump lands on them). A gantry crane at x = ±20 spans the pit from the rim lip to bench 2 with its beam at 7.2-9.4 m, across a kneeling or standing eye on a +6.4 tier, so the level lines between the two high tiers stop at it while every line down into the pit passes under it. Open lines (standing eyes, sampled every 2 m): at most 60 m inside a lane, 62 m across the tiers. Each spawn strip opens only at its ramps and onto bench 1, behind screens: no spawn sees 30 m into a lane.
 
@@ -8178,7 +8258,7 @@ Lighting presets carry `ambience` and `backdrop` ids: `harbour` (Drydock, and Ra
 35 bushes (some on planters, which hide a crouched player whole), 26 awnings, 12 washing lines, 5
 market stall canopies, 10 palm crowns and 4 sign boards; Drydock 9 sign boards, 2 awnings and the
 canopies over the warehouse's two side doors (trims marked `sight`); Railyard 7 sign boards;
-Proving Ground 2 bushes, an awning, a sign board, a market stall and a palm. Railyard's flatcar
+Cordon none (no kit prop has sight boxes); Proving Ground 2 bushes, an awning, a sign board, a market stall and a palm. Railyard's flatcar
 loads (a container, a timber stack, steel coils) are no concealment but cover: each drawn box is
 also a solid (`NO_RENDER`, decals on its faces), so a load stops bullets and sight as it looks;
 their clips already kept players off them, so movement and routes are unchanged.

@@ -28,6 +28,15 @@ const SEE_THROUGH = {
   desk: 'a monitor and keyboard on top',
   antenna: 'an open lattice mast and a small dish, on a roof',
   dead_tree: 'bare branches',
+  // Kit props (Cordon): wall fixtures over a wall that stops what they would, and low soft dressing.
+  kit_aircon: 'a condenser on a wall, 2.5 m up',
+  kit_shutter_door: 'a shutter on a wall face',
+  kit_shutter_wide: 'a shutter on a wall face',
+  kit_shutter_low: 'a shutter on a wall face',
+  kit_security_light: 'a lamp on a wall',
+  kit_wall_lamp: 'a lamp on a wall',
+  kit_trash_bags: 'soft rubbish bags below the knee (0.57 m)',
+  kit_fire_escape: 'open steel grating and rails; the map floors and clips it',
 };
 /** Props whose drawn-only parts hide what is behind them. */
 const SIGHT = ['sign_board', 'market_stall', 'awning', 'clothesline', 'bush', 'palm_tree'];
@@ -45,6 +54,8 @@ async function make() {
   const env = createEnvironment();
   env.init({ debug: { reportError: (source, err) => assert.fail(`${source}: ${(err && err.message) || err}`), registerCommand() {} } });
   await env.dev.ready();
+  // Kit props are their packs' meshes (CONTRACT 9.7): checked as drawn, not as stand-ins.
+  await env.dev.kits(['cordon']);
   return env;
 }
 

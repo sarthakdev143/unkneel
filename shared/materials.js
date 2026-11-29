@@ -38,6 +38,12 @@ const RAW = [
   ['fabric', 'Fabric', 'soft', 'soft', 0.3, 0.08, [0x6b6f4e, 0xa58e63, 0x7a2e2a, 0x3e5870, 0xd8d0bc]],
   ['sandbag', 'Sandbag', 'soft', 'soft', INF, 0.06, [0x9c8a66, 0x86785a, 0x77805a]],
   ['painted_metal', 'Painted Steel', 'metal', 'metal', 8, 0.44, [0x4f6a4a, 0x2e4a66, 0xb8b8b0, 0x8a2f28, 0xc29a2e, 0x3a3c3e, 0xb5622a]],
+  // Photo surfaces (maps 2026-11-30, CONTRACT 9.5): CC0 Poly Haven texture sets, not generated. Palette 0
+  // is the photo's own mean colour, so the default tint shows the photo as it was taken.
+  ['city_brick', 'Brick Facade', 'concrete', 'stone', INF, 0.4, [0xaf7858, 0x9a6a50, 0x8c8079]],
+  ['city_asphalt', 'Road Asphalt', 'concrete', 'stone', INF, 0.38, [0x5c5b56]],
+  ['city_pavement', 'Paving Slabs', 'concrete', 'stone', INF, 0.42, [0x807467]],
+  ['city_concrete', 'Cast Concrete', 'concrete', 'stone', INF, 0.42, [0x8d856f]],
 ];
 
 /** @type {ReadonlyArray<SurfaceDef>} in wire-index order */
