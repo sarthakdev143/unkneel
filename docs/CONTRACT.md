@@ -284,7 +284,7 @@ What the skeletons do **not** do yet (so you know what a peer can show you today
 
 | Clock | Unit | Source | Used for |
 |---|---|---|---|
-| **Server time** | integer ms, monotonic from process start | ONE process-wide clock: `serverNow()` in `server/clock.js` = `Math.round(performance.now())`. `pong.serverTime`, `welcome.serverTime`, `MatchInfo.serverTime` are `serverNow()`; `Match.time` (the `time` of every snapshot) is driven by the same clock and never lags it by more than 2 ticks (6.1) | `rt` in cmds, `until` / `phaseEndsAt` stamps, interpolation, event times |
+| **Server time** | integer ms, monotonic from process start | ONE process-wide clock: `serverNow()` in `server/clock.js` = `Math.round(performance.now())` (a tool may drive it instead through `setServerClock(fn)`, never the game: tools/killcam-check.mjs steps an in-process server and its page in lockstep). `pong.serverTime`, `welcome.serverTime`, `MatchInfo.serverTime` are `serverNow()`; `Match.time` (the `time` of every snapshot) is driven by the same clock and never lags it by more than 2 ticks (6.1) | `rt` in cmds, `until` / `phaseEndsAt` stamps, interpolation, event times |
 | **Tick** | integer per match, +1 per simulated step (60 per second; a stalled server skips time, never ticks) | `Match.tick` | snapshot ordering, event `age` |
 | **Client frame time** | `performance.now()` ms | `FrameInfo.now` | local timing only; never sent except in `ping` |
 | **Estimated server time** | ms | `ctx.net.serverNow()` = `performance.now() + offset` (min-RTT filtered) | converting server stamps to "seconds from now", `renderTime` |
@@ -1421,6 +1421,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {boolean} leanToggle       false = hold to lean (default); true = press to lean, the same key again comes back, the other key switches sides
  * @property {boolean} showFps          default false
  * @property {boolean} showPing         default false (off: the HUD shows the ping only while it is slow)
+ * @property {boolean} killcam          default true (a death replays from the killer's eyes, 7.5 "Killcam")
  * @property {'small'|'medium'|'large'} hudSize  how large the HUD is drawn (shared/hudSize.js), default 'medium'
  * @property {boolean} sprintToggle     true = tap sprint once and keep sprinting while moving forward (default)
  * @property {'off'|'subtle'|'strong'} enemyHighlight  edge glow on enemy soldiers, default 'subtle'

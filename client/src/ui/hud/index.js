@@ -88,6 +88,14 @@ export function createHud() {
     );
     return riseLoad;
   }
+  /** The killcam's frame (7.5): a chunk of its own, asked for with the first online match. */
+  let killcamLoad = null;
+  function loadKillcam() {
+    killcamLoad ||= import('./killcam.js').then(
+      (m) => add('killcam', m.createKillcam),
+      (err) => ctx.debug?.reportError('hud.killcam', err),
+    );
+  }
 
   /** The per-frame sample: filled once in update(), read by every widget. */
   const S = {
@@ -204,7 +212,8 @@ export function createHud() {
     S.cosYaw = Math.cos(view.yaw);
     S.tanHalfFov = Math.tan((view.fov || 60) * 0.5 * DEG2RAD);
     S.focal = S.h / 2 / S.tanHalfFov;
-    S.scope = S.alive ? game.getScopeOverlay() : 0;
+    // The killcam's subject through its scope too (7.5): getScopeOverlay answers for it while the replay plays.
+    S.scope = S.alive || game.getReplay?.() ? game.getScopeOverlay() : 0;
     S.lens = scopeAlpha(S.scope, S.feel);
     S.chatOpen = !!named.chat && named.chat.isOpen();
     // Unlocked, no panel, alive: one click plays (CONTRACT 7.7). Only for keyboard and mouse: touch and a
@@ -360,6 +369,7 @@ export function createHud() {
       // for at onMatchStart, after the world's build, it could come after its start card's moment).
       hud.on(EV.MATCH_INCOMING, (p) => {
         if (p?.match?.mode === 'rise') loadRise();
+        if (!ctx.session?.offline) loadKillcam();
       });
       hud.on(EV.POINTER_LOCK, (p) => {
         if (p && !p.locked) engaged = true;

@@ -1,0 +1,169 @@
+// ctx.characters during a killcam (CONTRACT 9.9, 7.5 "Killcam"): a second roster draws the replay's views
+// (game.getReplayViews) with the live soldiers borrowed by id, so the cut builds no soldier; the live
+// roster is suspended (its handlers find no soldier to pose); a live death during the replay is a corpse
+// of its own, posed from the live view, never the borrowed body; corpses, tags and dog tags are hidden;
+// the replay's events reach the replay's bodies; at the end every body goes back, posed live again.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { EV, createEventBus } from '../shared/events.js';
+import { PFLAG, TEAM } from '../shared/constants.js';
+import { MapBuilder } from '../shared/maps/builder.js';
+import { createWorld } from '../shared/sim/world.js';
+import { createCharacters } from '../client/src/entities/index.js';
+
+const DT = 1 / 60;
+const BASE = PFLAG.ALIVE | PFLAG.ON_GROUND;
+const YOU = 1;
+
+function pad() {
+  const b = new MapBuilder({ id: 'killcam_pad', name: 'Pad', blurb: 'Flat pad for the killcam roster tests.' });
+  b.bounds([-60, -0.5, -60], [60, 12, 60]);
+  b.ground('concrete');
+  b.seal();
+  return b.finish({ minTeamSpawns: 0, minFfaSpawns: 0 });
+}
+const view = (id, over = {}) => ({ id, name: `Player ${id}`, team: id % 2 ? TEAM.ALPHA : TEAM.BRAVO, isBot: true, enemy: id % 2 === 0, alive: true, x: id * 2, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, flags: BASE, weaponId: 'kr7', health: 100, lean: 0, ...over });
+
+async function setup() {
+  const events = createEventBus();
+  const errors = [];
+  const scene = new THREE.Scene();
+  const state = { live: [view(2), view(4), view(6)], replay: [], mode: 'death', projectiles: [] };
+  const game = {
+    getRemotePlayers: () => state.live,
+    getRemotePlayer: (id) => state.live.find((v) => v.id === id) || null,
+    getReplayViews: () => state.replay,
+    getProjectiles: () => state.projectiles,
+    getCrosshairTarget: () => null,
+    getPlayerName: (id) => `Player ${id}`,
+    getPlayer: () => null,
+    getLocalId: () => YOU,
+    getTeamOf: () => TEAM.ALPHA,
+    getLocalState: () => ({ x: 9, y: 0, z: 9, vx: 0, vy: 0, vz: 0, crouchT: 0, onGround: true, sliding: false }),
+    getLocalView: () => ({ active: true, alive: false, yaw: 0, pitch: 0, weaponId: 'kr7' }),
+    getCameraMode: () => state.mode,
+  };
+  const ctx = {
+    events, game,
+    engine: { scene, camera: { position: new THREE.Vector3(0, 1.6, 12), quaternion: new THREE.Quaternion(), fov: 70 }, getQuality: () => ({ preset: 'high' }) },
+    world: createWorld(pad()),
+    debug: { reportError: (source, err) => errors.push(err) },
+  };
+  const characters = createCharacters();
+  await characters.init(ctx);
+  const frame = (n = 1) => {
+    for (let i = 0; i < n; i++) characters.update(DT);
+  };
+  return { ctx, characters, events, scene, state, errors, frame };
+}
+
+const soldiers = (scene) => scene.children.filter((o) => o.name === 'soldier');
+const at = (scene, x) => soldiers(scene).filter((o) => o.visible && Math.abs(o.position.x - x) < 0.01);
+function start(t, replay) {
+  t.state.replay = replay;
+  t.state.mode = 'replay';
+  t.events.emit(EV.REPLAY_STATE, { active: true, phase: 'play', kind: 'killcam', subjectId: 4, victimId: YOU, label: 'killed', shot: 0, shots: 1, reason: '', weapons: [], camo: 'stock', team: 0 });
+}
+function stop(t) {
+  t.state.replay = [];
+  t.state.mode = 'death';
+  t.events.emit(EV.REPLAY_STATE, { active: false, phase: 'end', kind: 'killcam', subjectId: 4, victimId: YOU, label: 'killed', shot: 0, shots: 1, reason: 'done', weapons: [], camo: 'stock', team: 0 });
+}
+
+test('the replay borrows the live soldiers by id: the cut builds none for them, only for the victim', async () => {
+  const t = await setup();
+  t.frame(3);
+  const live2 = t.characters._dev.liveSoldier(2);
+  assert.ok(live2);
+  const before = soldiers(t.scene).length;
+  // The subject (4) is not drawn; 2 and 6 at the replay's places; the victim (you) from its own rows.
+  start(t, [view(2, { x: 20 }), view(6, { x: 30 }), view(YOU, { x: 40, enemy: true })]);
+  t.frame(2);
+  assert.equal(t.characters._dev.replaySoldier(2), live2, 'the same body');
+  assert.equal(at(t.scene, 20).length, 1);
+  assert.equal(at(t.scene, 30).length, 1);
+  assert.equal(at(t.scene, 40).length, 1, 'the victim drawn');
+  assert.equal(at(t.scene, 4 * 2).length, 0, 'the live roster is hidden (4 is the subject)');
+  assert.equal(soldiers(t.scene).length, before + 1, 'one soldier more: the victim\'s');
+  assert.deepEqual(t.errors, []);
+});
+
+test('suspended live handlers: a live shot poses nothing; the replay\'s shot reaches the replay\'s body', async () => {
+  const t = await setup();
+  t.frame(2);
+  start(t, [view(2, { x: 20 })]);
+  t.frame(1);
+  const s2 = t.characters._dev.replaySoldier(2);
+  let fired = 0;
+  const real = s2.animator.fire;
+  s2.animator.fire = (...a) => {
+    fired++;
+    return real.apply(s2.animator, a);
+  };
+  t.events.emit(EV.REMOTE_FIRE, { playerId: 2, weaponId: 'kr7', pelletCount: 0, pellets: [] });
+  assert.equal(fired, 0, 'the live timeline never poses a borrowed body');
+  t.events.emit(EV.REPLAY_EVENT, { type: 'fire', subject: false, playerId: 2, weaponId: 'kr7', shot: { playerId: 2, weaponId: 'kr7', pelletCount: 0, pellets: [] } });
+  assert.equal(fired, 1);
+});
+
+test('a live death during the replay: its corpse is a body of its own, at the live place; the borrowed one plays on', async () => {
+  const t = await setup();
+  t.frame(2);
+  start(t, [view(2, { x: 20 })]);
+  t.frame(1);
+  const s2 = t.characters._dev.replaySoldier(2);
+  t.state.live[0].alive = false;
+  t.events.emit(EV.PLAYER_DIED, { playerId: 2, local: false, killerId: 6, cause: 'kr7', headshot: false, x: 4, y: 0, z: 0, dx: 0, dz: 1 });
+  t.frame(2);
+  assert.equal(t.characters._dev.replaySoldier(2), s2, 'still the replay\'s');
+  assert.equal(at(t.scene, 20).length, 1);
+  const corpse = t.characters._dev.corpses().find((c) => c !== s2);
+  assert.ok(corpse, 'a corpse of its own');
+  assert.ok(Math.abs(corpse.object.position.x - 4) < 0.01, 'posed from the live view');
+  assert.equal(corpse.object.visible, false, 'hidden while the replay plays');
+  stop(t);
+  t.frame(2);
+  assert.equal(corpse.object.visible, true, 'shown again after it');
+  assert.deepEqual(t.errors, []);
+});
+
+test('the local corpse, the tags and the dog tags are hidden during the replay', async () => {
+  const t = await setup();
+  t.frame(2);
+  t.events.emit(EV.PLAYER_DIED, { playerId: YOU, local: true, killerId: 4, cause: 'kr7', headshot: false, x: 9, y: 0, z: 9, dx: 0, dz: 1 });
+  t.frame(1);
+  const mine = t.characters._dev.corpses()[0];
+  assert.equal(mine.object.visible, true);
+  const sprites = () => t.scene.children.filter((o) => o.isSprite).length;
+  const before = sprites();
+  start(t, [view(2, { x: 20 }), view(YOU, { x: 40 }), view(8, { x: 44 })]);
+  t.frame(1);
+  assert.equal(mine.object.visible, false);
+  assert.equal(sprites(), before, 'no name tag on the replay bodies');
+  const tags = t.scene.children.filter((o) => o.isSprite && o.visible && o.name !== 'warm-name-tag');
+  assert.equal(tags.length, 0, 'no name tag drawn in the replay');
+});
+
+test('the end: borrowed bodies go back and are posed live again; the victim\'s goes to the pool', async () => {
+  const t = await setup();
+  t.frame(2);
+  const live2 = t.characters._dev.liveSoldier(2);
+  start(t, [view(2, { x: 20 }), view(YOU, { x: 40 })]);
+  t.frame(2);
+  const victim = t.characters._dev.replaySoldier(YOU);
+  stop(t);
+  t.frame(2);
+  assert.equal(t.characters._dev.liveSoldier(2), live2, 'back with its owner');
+  assert.equal(at(t.scene, 4).length, 1, 'posed at its live place');
+  assert.equal(at(t.scene, 20).length, 0);
+  assert.equal(at(t.scene, 40).length, 0);
+  assert.equal(victim.object.parent, null, 'the victim\'s replay body left the scene (pooled)');
+  // Another replay borrows again.
+  start(t, [view(2, { x: 25 })]);
+  t.frame(1);
+  assert.equal(t.characters._dev.replaySoldier(2), live2);
+  stop(t);
+  t.frame(1);
+  assert.deepEqual(t.errors, []);
+});

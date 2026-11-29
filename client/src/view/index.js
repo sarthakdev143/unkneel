@@ -21,7 +21,7 @@
 import * as THREE from 'three';
 import { EV } from '../../../shared/events.js';
 import { HIT_KIND, MELEE_KIND } from '../../../shared/constants.js';
-import { WEAPONS, meleeParams } from '../../../shared/weapons.js';
+import { WEAPONS, meleeParams, heldWeaponFromWire } from '../../../shared/weapons.js';
 import { gunGameWeapon, rungOfWeapon } from '../../../shared/gungame.js';
 import { aimFeel } from '../../../shared/aimFeel.js';
 import { isHeavy, HEAVY_STIFF } from '../../../shared/gunFeel.js';
@@ -69,6 +69,15 @@ export function createViewmodel() {
   const props = new Map();
   /** @type {ReturnType<typeof createWeaponRig>|null} */
   let cur = null;
+  /**
+   * The killcam's subject (game.getViewSubject: { id, view, state, team, camo }) whose hands are drawn this
+   * frame, else null (the local player's). Its guns are their own rigs, by weapon and camo (a killer with
+   * your gun in another camo never rebuilds yours), the last few kept.
+   */
+  let subjectNow = null;
+  let subjectId = 0;
+  /** @type {Map<string, ReturnType<typeof createWeaponRig>>} */
+  const subjectRigs = new Map();
   let visible = false;
   let clock = 0;
   let sky = -1;
@@ -254,6 +263,31 @@ export function createViewmodel() {
   /** A reload is in progress: the gun in the hands is not swapped under it. */
   const reloading = () => ctx.game?.getLocalState?.()?.reloadPhase > 0;
 
+  /** The killcam subject's gun in its camo, built (and compiled) once; the local player's own when it is the same. */
+  function subjectRig(id, camo) {
+    const own = rigs.get(id);
+    if (own && own.camo === camo) return own;
+    const key = `${id}|${camo}`;
+    let w = subjectRigs.get(key);
+    if (!w && WEAPONS[id]) {
+      w = createWeaponRig(ctx, id, camo);
+      w.camo = camo;
+      w.model.visible = false;
+      rig.add(w.model);
+      subjectRigs.set(key, w);
+      ctx.engine?.precompile?.(w.model)?.catch?.(() => {});
+      // The last four kept: the oldest goes (never the one in the hands).
+      for (const [k, old] of subjectRigs) {
+        if (subjectRigs.size <= 4) break;
+        if (old === cur || old === w) continue;
+        rig.remove(old.model);
+        old.dispose();
+        subjectRigs.delete(k);
+      }
+    }
+    return w || null;
+  }
+
   function weaponRig(id) {
     let w = rigs.get(id);
     // A new camo rebuilds the gun on its next draw, never in the middle of a reload.
@@ -322,9 +356,10 @@ export function createViewmodel() {
   }
 
   function show(id) {
-    if (cur && cur.id === id && (cur.camo === localCamo() || reloading())) return;
+    const camo = subjectNow ? subjectNow.camo : localCamo();
+    if (cur && cur.id === id && (cur.camo === camo || (!subjectNow && reloading()))) return;
     if (cur) cur.model.visible = false;
-    cur = weaponRig(id);
+    cur = subjectNow ? subjectRig(id, camo) : weaponRig(id);
     if (cur) cur.model.visible = true;
   }
 
@@ -656,12 +691,19 @@ export function createViewmodel() {
 
   function update(dt, frameInfo) {
     const game = ctx.game;
-    const view = game?.getLocalView?.();
+    // The killcam (7.5): its subject's hands, from its ghost state (its timers are at the drawn instant already).
+    const subject = game?.getViewSubject?.() || null;
+    if (subject !== subjectNow || (subject && subject.id !== subjectId)) {
+      subjectNow = subject;
+      subjectId = subject ? subject.id : 0;
+      if (visible) hide();
+    }
+    const view = subject ? subject.view : game?.getLocalView?.();
     if (!arms || !view || !view.active || !view.firstPerson || view.alive === false) {
       hide();
       return;
     }
-    sampleState(S, game.getLocalState?.() || null, view, frameInfo ? frameInfo.alpha : 1);
+    sampleState(S, subject ? subject.state : game.getLocalState?.() || null, view, subject ? 1 : frameInfo ? frameInfo.alpha : 1);
     S.frame = (S.frame + 1) | 0;
     if (!S.valid) {
       hide();
@@ -854,6 +896,30 @@ export function createViewmodel() {
         if (w) recoil.fire(w.def, w.tune.kick, shot, S.ads, aimFeel(ctx.settings?.get?.('aimFeel')).gunAds, isHeavy(ctx.settings?.get?.('gunFeel')) ? HEAVY_STIFF[shot.weaponId] : undefined);
       });
       on(EV.LOCAL_DRY_FIRE, () => recoil.dry());
+      // The killcam: its subject's gun built during the death's beat; its shots kick it; its strikes hold the knife.
+      on(EV.REPLAY_STATE, (p) => {
+        if (p.phase !== 'lead') return;
+        for (const w of p.weapons || []) {
+          const id = heldWeaponFromWire(w);
+          if (WEAPONS[id]) subjectRig(id, p.camo || 'stock');
+        }
+        prop('knife');
+        prop('frag');
+      });
+      on(EV.REPLAY_EVENT, (p) => {
+        if (!subjectNow || !p.subject) return;
+        if (p.type === 'fire') {
+          const w = subjectRig(p.weaponId, subjectNow.camo);
+          if (w) recoil.fire(w.def, w.tune.kick, p.shot, S.ads, aimFeel(ctx.settings?.get?.('aimFeel')).gunAds, isHeavy(ctx.settings?.get?.('gunFeel')) ? HEAVY_STIFF[p.weaponId] : undefined);
+        } else if (p.type === 'melee' && p.hit !== HIT_KIND.NONE) {
+          // The server's answer about the swing on show: its hold, and a kill's finisher.
+          newSwing();
+          struck = true;
+          answer.pending = true;
+          answer.kind = p.kind;
+          answer.kill = p.kill === true;
+        }
+      });
       on(EV.JUMP, (p) => {
         if (p.local) layers.onJump();
       });
@@ -999,6 +1065,8 @@ export function createViewmodel() {
       offs.length = 0;
       for (const w of rigs.values()) w.dispose();
       rigs.clear();
+      for (const w of subjectRigs.values()) w.dispose();
+      subjectRigs.clear();
       for (const model of props.values()) model?.removeFromParent();
       props.clear();
       cases?.dispose();

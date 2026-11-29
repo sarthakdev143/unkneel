@@ -108,6 +108,7 @@ export const SETTING_ROWS = Object.freeze({
   hudSize: choice('HUD size', opts(HUD_SIZES)),
   showFps: choice('Frame rate counter', OFF_ON),
   showPing: choice('Latency read-out', OFF_ON),
+  killcam: choice('Killcam', OFF_ON),
   scopeSurround: pct('Scope surround', 0, 0.8, 0.05),
   enemyHighlight: choice('Enemy highlight', opts(['off', 'subtle', 'strong'])),
   enemyColor: choice('Highlight colour', opts(['red', 'yellow', 'magenta'])),
@@ -129,7 +130,7 @@ export const SETTINGS_CATEGORIES = Object.freeze([
     essentials: ['crosshairStyle', 'crosshairColor'],
     rows: ['crosshairStyle', 'crosshairColor', 'crosshairSize', 'crosshairThickness', 'crosshairGap', 'crosshairDynamic', 'crosshairOpacity', 'crosshairOutline', 'crosshairOutlineOpacity', 'crosshairDot', 'crosshairDotSize', 'crosshairHitColor', 'crosshairCode'],
   },
-  { id: 'hud', label: 'HUD', essentials: ['hudSize'], rows: ['hudSize', 'showFps', 'showPing', 'scopeSurround'] },
+  { id: 'hud', label: 'HUD', essentials: ['hudSize'], rows: ['hudSize', 'showFps', 'showPing', 'killcam', 'scopeSurround'] },
   { id: 'access', label: 'Accessibility', essentials: ['enemyHighlight', 'enemyColor'], rows: ['enemyHighlight', 'enemyColor'] },
 ].map((c) => Object.freeze(c)));
 

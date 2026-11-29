@@ -79,6 +79,8 @@ const SCHEMA = {
   showFps: bool(false),
   // Off: the HUD shows the ping only while the connection is slow (firstmin-1); on: always.
   showPing: bool(false),
+  // The killcam (7.5): a death replays from the killer's eyes until the respawn; off, the death camera alone.
+  killcam: bool(true),
   // How large the HUD is drawn: Small, Medium (the default) or Large.
   hudSize: oneOf(HUD_SIZES, HUD_SIZE_DEFAULT),
   // Tap sprint once and keep sprinting while moving forward (the PC shooter default); false = hold.
