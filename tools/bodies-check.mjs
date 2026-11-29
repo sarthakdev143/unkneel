@@ -14,6 +14,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { chromePath, glArgs } from './lib/chrome.mjs';
 
 const arg = (name, fallback) => {
   const at = process.argv.indexOf(`--${name}`);
@@ -43,10 +44,10 @@ const dataDir = mkdtempSync(join(tmpdir(), 'unkneel-bodies-'));
 const accounts = await createAccountsFromEnv({ env: { DATA_DIR: dataDir }, dataDir });
 const server = await startServer({ port: PORT, distDir: DIST, quiet: true, accounts, host: '127.0.0.1' });
 const browser = await chromium.launch({
-  executablePath: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+  executablePath: chromePath(),
   headless: !HEADED,
   args: [
-    ...(HEADED ? [] : ['--headless=new']), '--use-angle=d3d11', '--enable-gpu', '--mute-audio', `--window-size=${VIEW.width + 16},${VIEW.height + 120}`,
+    ...(HEADED ? [] : ['--headless=new']), ...glArgs(), '--mute-audio', `--window-size=${VIEW.width + 16},${VIEW.height + 120}`,
     '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
   ],
 });

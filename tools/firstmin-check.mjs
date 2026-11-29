@@ -21,6 +21,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startQaServer } from './portal-qa-server.mjs';
+import { chromePath, glArgs } from './lib/chrome.mjs';
 
 const arg = (name, fallback) => {
   const at = process.argv.indexOf(`--${name}`);
@@ -38,7 +39,7 @@ const PORTAL = arg('portal', '');
 const CG = PORTAL === 'crazygames';
 const ACCOUNTS = !flag('no-accounts');
 const NAME = `${TAG}-${W}x${H}${CG ? '-cg' : ''}${ACCOUNTS ? '' : '-quick'}`;
-const executablePath = arg('chrome', process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : undefined);
+const executablePath = arg('chrome', chromePath());
 const SDK_URL = 'https://sdk.crazygames.com/crazygames-sdk-v3.js';
 const CAST = resolve(OUT, `cast-${NAME}`);
 mkdirSync(CAST, { recursive: true });
@@ -117,7 +118,7 @@ const qa = await startQaServer({ port: PORT, accounts: ACCOUNTS, distDir: DIST }
 const browser = await chromium.launch({
   executablePath,
   headless: !flag('headed'),
-  args: ['--mute-audio', '--use-angle=d3d11', '--enable-gpu', `--window-size=${W + 40},${H + 160}`],
+  args: ['--mute-audio', ...glArgs(), `--window-size=${W + 40},${H + 160}`],
 });
 let failed = false;
 try {

@@ -24,6 +24,7 @@ import { fileURLToPath } from 'node:url';
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { roseInPhase } from './riseVerdict.mjs';
+import { glArgs } from './lib/chrome.mjs';
 
 const require = createRequire(import.meta.url);
 const args = process.argv.slice(2);
@@ -47,7 +48,7 @@ const server = await startServer({ port, distDir, quiet: true, accounts: null, h
 const browser = await chromium.launch({
   executablePath: process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
   headless: false,
-  args: ['--use-angle=d3d11', '--enable-gpu', '--window-size=1300,790', '--autoplay-policy=no-user-gesture-required'],
+  args: [...glArgs(), '--window-size=1300,790', '--autoplay-policy=no-user-gesture-required'],
 });
 const [VIEW_W, VIEW_H] = arg('view', '1280x720').split('x').map(Number);
 const VIEW = { width: VIEW_W, height: VIEW_H };
