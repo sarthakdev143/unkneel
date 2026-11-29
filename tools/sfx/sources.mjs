@@ -25,6 +25,16 @@ const kenney = (pack, packTitle, name) => ({
   note: '',
 });
 
+/** A Piper voice model (its lines are synthesised into the sources folder by tools/sfx/voices.py, never downloaded as audio). */
+const piper = (name, quality, title, note) => ({
+  file: '',
+  url: `https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/${name}/${quality}`,
+  title: `Piper voice en_US-${name}-${quality}: ${title}, synthesised offline`,
+  author: 'Bryce Beattie (voice model); LibriVox readers (recordings)',
+  licence: 'Public domain (the model card: dataset licence public domain; the Piper voices repository MIT)',
+  note,
+});
+
 /** @type {Record<string, {file: string, url: string, title: string, author: string, licence: string, note: string}>} */
 export const SOURCES = {
   // ---- guns: one firearm per weapon, each recorded by the person who fired it ----
@@ -88,4 +98,13 @@ export const SOURCES = {
   uiError3: kenney('interface-sounds', 'Interface Sounds', 'error_003.ogg'),
   uiToggle1: kenney('interface-sounds', 'Interface Sounds', 'toggle_001.ogg'),
   uiToggle2: kenney('interface-sounds', 'Interface Sounds', 'toggle_002.ogg'),
+  // ---- the voices (streaks, 2026-11-29): synthesised offline by Piper (tools/sfx/voices.py) ----
+  // Each model card read on its page: the dataset's licence "public domain", recorded for LibriVox (or
+  // LJ Speech, itself LibriVox readings); kristin "Trained from scratch", john "Finetuned from Kristin",
+  // ljspeech "Trained from scratch"; the voices' author (brycebeattie.com/files/tts/): "public domain ...
+  // Feel free to use these for any legal and ethical purpose". No voice fine-tuned from lessac (its
+  // Blizzard 2013 licence is research only) or trained on a non-commercial corpus is used.
+  piperKristin: piper('kristin', 'medium', 'Kristin (US English, female)', 'the announcer: every voiced medal and streak word'),
+  piperJohn: piper('john', 'medium', 'John (US English, male)', 'barks, voice a (over the radio)'),
+  piperLJSpeech: piper('ljspeech', 'high', 'LJ Speech (US English, female)', 'barks, voice b (over the radio)'),
 };

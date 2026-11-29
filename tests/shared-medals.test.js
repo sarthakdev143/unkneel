@@ -179,6 +179,7 @@ test('medalInfo, tiers, XP and the announcer find bit medals and ladder steps al
   assert.equal(medalInfo('headshot').name, 'HEADSHOT');
   assert.equal(medalInfo('streak_5').name, 'UNSTOPPABLE');
   assert.equal(medalInfo('nope'), null);
+  for (const id of [...MEDALS.map((m) => m.id), ...STREAKS.map((s) => s.id)]) assert.ok(medalInfo(id).desc.length > 8, `${id} says what earns it`);
   assert.equal(medalTier('headshot'), 'common');
   assert.equal(medalTier('revenge'), 'skill');
   assert.equal(medalTier('unkneeled'), 'rare');

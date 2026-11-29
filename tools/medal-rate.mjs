@@ -43,7 +43,7 @@ const mapIds = (arg('maps', '') || 'drydock,sandhaven,railyard').split(',').filt
 if (mapIds.length === 0) throw new Error('no maps');
 const { Match } = await import('../server/match.js');
 
-const blank = () => ({ kills: 0, minutes: 0, playerMinutes: 0, rises: 0, unkneeled: 0, medals: {}, steps: {}, perKill: { none: 0, some: 0 }, tiers: { common: 0, skill: 0, rare: 0 }, errors: 0 });
+const blank = () => ({ kills: 0, minutes: 0, playerMinutes: 0, rises: 0, unkneeled: 0, medals: {}, steps: {}, perKill: { none: 0, some: 0 }, tiers: { common: 0, skill: 0, rare: 0 }, rareKills: 0, topRare: 0, topMinutes: 0, errors: 0 });
 
 /** One whole match: its tallies. */
 async function playOne(mode, mapId, tier, seed) {
@@ -60,6 +60,8 @@ async function playOne(mode, mapId, tier, seed) {
   }
   ensureNav(match.world, mapDef);
   const t = blank();
+  /** Rare medals and steps per killer: the top scorer's rate is what the best player of a lobby hears. */
+  const rareBy = new Map();
   const emit = match.emit.bind(match);
   match.emit = (ev) => {
     if (ev.type === 'rise') t.rises++;
@@ -69,6 +71,8 @@ async function playOne(mode, mapId, tier, seed) {
       const step = streakStep(ev.streak);
       if (step) ids.push(step.id);
       t.perKill[ids.length ? 'some' : 'none']++;
+      if (ids.some((id) => medalTier(id) === 'rare')) t.rareKills++;
+      rareBy.set(ev.killer, (rareBy.get(ev.killer) || 0) + ids.filter((id) => medalTier(id) === 'rare').length);
       for (const id of ids) {
         const bag = id.startsWith('streak_') ? t.steps : t.medals;
         bag[id] = (bag[id] || 0) + 1;
@@ -92,13 +96,17 @@ async function playOne(mode, mapId, tier, seed) {
   }
   t.minutes = (liveTicks * TICK_MS) / 60000;
   t.playerMinutes = t.minutes * BOTS;
+  let top = null;
+  for (const p of match.players.values()) if (!top || p.score.score > top.score.score) top = p;
+  t.topRare = top ? rareBy.get(top.id) || 0 : 0;
+  t.topMinutes = t.minutes;
   t.reason = match.result ? match.result.reason : 'unfinished';
   match.dispose();
   return t;
 }
 
 const add = (into, t) => {
-  for (const k of ['kills', 'minutes', 'playerMinutes', 'rises', 'unkneeled', 'errors']) into[k] += t[k];
+  for (const k of ['kills', 'minutes', 'playerMinutes', 'rises', 'unkneeled', 'errors', 'rareKills', 'topRare', 'topMinutes']) into[k] += t[k];
   for (const k of Object.keys(t.medals)) into.medals[k] = (into.medals[k] || 0) + t.medals[k];
   for (const k of Object.keys(t.steps)) into.steps[k] = (into.steps[k] || 0) + t.steps[k];
   for (const k of Object.keys(t.tiers)) into.tiers[k] += t.tiers[k];
@@ -132,6 +140,7 @@ function report(name, s) {
   for (const st of STREAKS) lines.push(`  ${String(st.streak).padStart(2)} ${st.name.padEnd(11)} ${st.tier.padEnd(6)} ${per100(s.steps[st.id] || 0, s.kills).toFixed(2).padStart(6)} /100 kills  (${s.steps[st.id] || 0})`);
   const all = s.tiers.common + s.tiers.skill + s.tiers.rare;
   lines.push(`  kills with any medal or step: ${(100 * s.perKill.some / Math.max(1, s.kills)).toFixed(0)}%`);
+  lines.push(`  kills with a rare medal or step: ${(100 * s.rareKills / Math.max(1, s.kills)).toFixed(0)}%; the top scorer hears ${(s.topRare / Math.max(1e-9, s.topMinutes)).toFixed(2)} rare per minute`);
   lines.push(`  per player-minute: ${(all / Math.max(1e-9, s.playerMinutes)).toFixed(2)} medals (common ${(s.tiers.common / s.playerMinutes).toFixed(2)}, skill ${(s.tiers.skill / s.playerMinutes).toFixed(2)}, rare ${(s.tiers.rare / s.playerMinutes).toFixed(2)})`);
   if (s.rises) lines.push(`  rises ${s.rises}, of them by an UNKNEELED kill ${s.unkneeled} (${(100 * s.unkneeled / s.rises).toFixed(0)}%)`);
   console.log(lines.join('\n'));

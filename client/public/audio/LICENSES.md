@@ -1,9 +1,12 @@
 # Recorded sounds: sources and licences
 
-Every recorded sound in this folder is built by `tools/sfx/build.mjs` from the recordings below.
-Each licence was checked on the source page itself. All are **CC0 1.0** (public domain dedication):
-free for any use, commercial included, with no attribution required. They are credited here anyway.
-The freesound files used are the site's high-quality previews of the CC0 originals.
+Every recorded sound in this folder (and in `../audio-medals/`) is built by `tools/sfx/build.mjs` from the
+sources below. Each licence was checked on the source page itself. Every recording is **CC0 1.0** (public
+domain dedication): free for any use, commercial included, with no attribution required. They are credited
+here anyway. The freesound files used are the site's high-quality previews of the CC0 originals.
+The voices (the announcer and the barks) are synthesised offline, on this machine, by the open-source Piper
+engine (`tools/sfx/voices.py`) from voices whose model cards say they were trained on public-domain LibriVox
+or LJ Speech recordings, never on a research-only corpus: no cloud service, no account, no payment.
 
 | Key | Recording | Author | Source | Licence | Used for |
 |---|---|---|---|---|---|
@@ -62,6 +65,9 @@ The freesound files used are the site's high-quality previews of the CC0 origina
 | uiError3 | Interface Sounds: error_003.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | - |
 | uiToggle1 | Interface Sounds: toggle_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | - |
 | uiToggle2 | Interface Sounds: toggle_002.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | - |
+| piperKristin | Piper voice en_US-kristin-medium: Kristin (US English, female), synthesised offline | Bryce Beattie (voice model); LibriVox readers (recordings) | https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/kristin/medium | Public domain (the model card: dataset licence public domain; the Piper voices repository MIT) | the announcer: every voiced medal and streak word |
+| piperJohn | Piper voice en_US-john-medium: John (US English, male), synthesised offline | Bryce Beattie (voice model); LibriVox readers (recordings) | https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/john/medium | Public domain (the model card: dataset licence public domain; the Piper voices repository MIT) | barks, voice a (over the radio) |
+| piperLJSpeech | Piper voice en_US-ljspeech-high: LJ Speech (US English, female), synthesised offline | Bryce Beattie (voice model); LibriVox readers (recordings) | https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/ljspeech/high | Public domain (the model card: dataset licence public domain; the Piper voices repository MIT) | barks, voice b (over the radio) |
 
 ## Files
 
@@ -102,6 +108,63 @@ The freesound files used are the site's high-quality previews of the CC0 origina
 | `ui:error` | ui-error-1, ui-error-2 | uiError4, uiError3 |
 | `ui:toggle` | ui-toggle-1, ui-toggle-2 | uiToggle1, uiToggle2 |
 | `ui:tick` | ui-tick-1 | uiTick1 |
+| `medal:headshot` | ../audio-medals/medal-headshot-1 | anvil1, anvil2, glock |
+| `medal:point_blank` | ../audio-medals/medal-point-blank-1 | anvil1, anvil2, glock |
+| `medal:longshot` | ../audio-medals/medal-longshot-1 | anvil1, anvil2, glock |
+| `medal:quick_draw` | ../audio-medals/medal-quick-draw-1 | anvil1, anvil2, glock |
+| `medal:boom` | ../audio-medals/medal-boom-1 | anvil1, anvil2, glock |
+| `medal:first_blood` | ../audio-medals/medal-first-blood-1 | anvil1, anvil2, glock |
+| `medal:revenge` | ../audio-medals/medal-revenge-1 | anvil1, anvil2, glock |
+| `medal:savior` | ../audio-medals/medal-savior-1 | anvil1, anvil2, glock |
+| `medal:blindside` | ../audio-medals/medal-blindside-1 | anvil1, anvil2, glock, cableSwoosh |
+| `medal:no_scope` | ../audio-medals/medal-no-scope-1 | anvil1, anvil2, glock |
+| `medal:humiliation` | ../audio-medals/medal-humiliation-1 | anvil1, anvil2, glock, schwing |
+| `medal:comeback` | ../audio-medals/medal-comeback-1 | anvil1, anvil2, glock |
+| `medal:buzzer_beater` | ../audio-medals/medal-buzzer-beater-1 | anvil1, anvil2, glock |
+| `medal:streak_2` | ../audio-medals/medal-streak-2-1 | anvil1, anvil2, glock |
+| `medal:streak_3` | ../audio-medals/medal-streak-3-1 | anvil1, anvil2, glock |
+| `medal:streak_4` | ../audio-medals/medal-streak-4-1 | anvil1, anvil2, glock |
+| `medal:double_kill` | ../audio-medals/medal-double-kill-1 | anvil1, anvil2, glock, hardHit |
+| `medal:triple_kill` | ../audio-medals/medal-triple-kill-1 | anvil1, anvil2, glock, hardHit |
+| `medal:quad_kill` | ../audio-medals/medal-quad-kill-1 | anvil1, anvil2, glock, hardHit, braam |
+| `medal:massacre` | ../audio-medals/medal-massacre-1 | anvil1, anvil2, glock, dramaticHit, braam, hardHit |
+| `medal:shutdown` | ../audio-medals/medal-shutdown-1 | anvil1, anvil2, glock, lowImpact |
+| `medal:unkneeled` | ../audio-medals/medal-unkneeled-1 | anvil1, anvil2, glock, dramaticHit |
+| `medal:streak_5` | ../audio-medals/medal-streak-5-1 | anvil1, anvil2, glock, hardHit |
+| `medal:streak_6` | ../audio-medals/medal-streak-6-1 | anvil1, anvil2, glock, hardHit, braam |
+| `medal:streak_7` | ../audio-medals/medal-streak-7-1 | anvil1, anvil2, glock, hardHit |
+| `medal:streak_8` | ../audio-medals/medal-streak-8-1 | anvil1, anvil2, glock, riser, hardHit |
+| `medal:streak_9` | ../audio-medals/medal-streak-9-1 | anvil1, anvil2, glock, hardHit |
+| `medal:streak_10` | ../audio-medals/medal-streak-10-1 | anvil1, anvil2, glock, dramaticHit, braam |
+| `medal:streak_15` | ../audio-medals/medal-streak-15-1 | anvil1, anvil2, glock, dramaticHit, lowImpact, braam |
+| `medal:streak_20` | ../audio-medals/medal-streak-20-1 | anvil1, anvil2, glock, riser, dramaticHit, hardHit, braam |
+| `medal:streak_25` | ../audio-medals/medal-streak-25-1 | anvil1, anvil2, glock, dramaticHit, lowImpact, braam |
+| `voice:unkneeled` | ../audio-medals/voice-unkneeled-1 | piperKristin |
+| `voice:shutdown` | ../audio-medals/voice-shutdown-1 | piperKristin |
+| `voice:triple_kill` | ../audio-medals/voice-triple-kill-1 | piperKristin |
+| `voice:quad_kill` | ../audio-medals/voice-quad-kill-1 | piperKristin |
+| `voice:massacre` | ../audio-medals/voice-massacre-1 | piperKristin |
+| `voice:first_blood` | ../audio-medals/voice-first-blood-1 | piperKristin |
+| `voice:streak_5` | ../audio-medals/voice-streak-5-1 | piperKristin |
+| `voice:streak_6` | ../audio-medals/voice-streak-6-1 | piperKristin |
+| `voice:streak_7` | ../audio-medals/voice-streak-7-1 | piperKristin |
+| `voice:streak_8` | ../audio-medals/voice-streak-8-1 | piperKristin |
+| `voice:streak_9` | ../audio-medals/voice-streak-9-1 | piperKristin |
+| `voice:streak_10` | ../audio-medals/voice-streak-10-1 | piperKristin |
+| `voice:streak_15` | ../audio-medals/voice-streak-15-1 | piperKristin |
+| `voice:streak_20` | ../audio-medals/voice-streak-20-1 | piperKristin |
+| `voice:streak_25` | ../audio-medals/voice-streak-25-1 | piperKristin |
+| `bark:reload:a` | ../audio-medals/bark-reload-a-1 | piperJohn |
+| `bark:frag:a` | ../audio-medals/bark-frag-a-1 | piperJohn |
+| `bark:down:a` | ../audio-medals/bark-down-a-1 | piperJohn |
+| `bark:rise:a` | ../audio-medals/bark-rise-a-1 | piperJohn |
+| `bark:kill:a` | ../audio-medals/bark-kill-a-1 | piperJohn |
+| `bark:reload:b` | ../audio-medals/bark-reload-b-1 | piperLJSpeech |
+| `bark:frag:b` | ../audio-medals/bark-frag-b-1 | piperLJSpeech |
+| `bark:down:b` | ../audio-medals/bark-down-b-1 | piperLJSpeech |
+| `bark:rise:b` | ../audio-medals/bark-rise-b-1 | piperLJSpeech |
+| `bark:kill:b` | ../audio-medals/bark-kill-b-1 | piperLJSpeech |
 
-Layers marked as synthesised in `tools/sfx/recipes.mjs` (gun mechanisms, low thumps, pads) are made
-by the game's own synthesiser (`client/src/audio/synth/`).
+Layers marked as synthesised in `tools/sfx/recipes.mjs` and `tools/sfx/medalRecipes.mjs` (gun mechanisms,
+low thumps, subs, pads, the medals' power-down sweep) are made by the game's own synthesiser
+(`client/src/audio/synth/`).

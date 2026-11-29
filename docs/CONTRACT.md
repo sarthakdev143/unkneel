@@ -2967,7 +2967,7 @@ spacing and sight lines before any 3D exists (recipe P in section 12).
 | Module | Exports |
 |---|---|
 | `shared/constants.js` | every constant and enum (digest in 13.1) + `medalIds(bits)` |
-| `shared/medals.js` | `createKillFacts()`, `decideMedals(facts) -> MEDAL bits`, `multiKillBit(chain)`, `streakStep(n) -> STREAKS entry \| null`, `medalInfo(id)`, `medalTier(id)`, `medalVoiced(id)`, `medalXp(id)`, `bestMedal(ids, streak)` (6.4 Medals; never in the simulation) |
+| `shared/medals.js` | `createKillFacts()`, `decideMedals(facts) -> MEDAL bits`, `multiKillBit(chain)`, `streakStep(n) -> STREAKS entry \| null`, `MEDAL_DESC`, `medalInfo(id)`, `medalTier(id)`, `medalVoiced(id)`, `medalXp(id)`, `bestMedal(ids, streak)` (6.4 Medals; never in the simulation) |
 | `shared/events.js` | `EV`, `EVENT_NAMES`, `isEventName(name)`, `createEventBus({ onError? })` (section 8) |
 | `shared/simEvents.js` | `createSimEventEmitter(emit) -> { emitStep(out, prev, state, world), shotEvent }`, `createShotEvent()`, `createPelletTrace()`, `fillLocalShot(ev, shot, state, world)`, `fillRemoteShot(ev, fireEvent, world, ads, delay)`, `MAX_PELLETS` — THE translation of a `SimOut` into the events of 8.4 and of a server `fire` into a `ShotEvent`; `game` and the viewer's `mockGame` MUST use it |
 | `shared/simStatus.js` | `simStatus()` (see the top of this section) |
@@ -6507,6 +6507,23 @@ getSoundIds() -> string[]
   `audio.voices` names the sound on each sounding strip (`id`). The files are public
   assets: nothing in index.html names or preloads them (tests/audio-samples: at most 512 KB in one
   format, 1.2 MB in both).
+- **The medal family** (streaks, 6.4 Medals). `client/src/audio/medalFiles.js` (`MEDAL_FILES`, written by
+  `tools/sfx/build.mjs --set medals` from `tools/sfx/medalRecipes.mjs`, files in `client/public/audio-medals/`)
+  lists one stinger per medal and per life streak step (`medal:<id>`, every `MEDALS` and `STREAKS` id, its
+  `tier`), the announcer's words (`voice:<id>`, exactly the ids `medalVoiced` names) and the barks
+  (`bark:<line>:<a|b>`: `reload`, `frag`, `down`, `rise`, `kill`, in two voices). One sonic DNA: every stinger
+  opens on the same struck-brass tink (a recorded anvil, its body cut away) answered by glockenspiel bells in
+  D; common is that and one or two bells, mono, about 0.3–0.5 s, at -19 LUFS (momentary); skill a motif of
+  its own over a punch of low end and a small room, mono, 0.6–1.1 s, -13.5; rare a recorded cinematic hit
+  (the biggest add a braam, a riser, a second hit) under a chord and a longer motif, a sub and a hall,
+  stereo, 1.2–2.4 s, -11.5, UNKNEELED -10.5. Each streak and multi-kill step has its own count of strikes
+  and notes, its own rhythm and layers (never one sound pitched up), checked blind by `tools/sfx/abx.mjs`. The
+  voices are synthesised offline by Piper (`tools/sfx/voices.py`) from public-domain voices (sources.mjs:
+  the announcer Kristin, the barks John and LJ Speech), each line's take chosen by an offline speech
+  recogniser that must tell it from every other line; the announcer is compressed with body, presence and a
+  little room (-12 LUFS), the barks go through a radio (300 Hz–3.1 kHz, driven, a squelch keying in and
+  out, -16). Nothing in the first load imports the table: only the match's lazily loaded medal audio does
+  (tests/audio-medals: at most 448 KB in one format; about 400 KB).
 - Everything else is synthesised, and so is every recorded id's fallback. Each weapon `soundClass`
   is a distinct layered recipe (crack, body, thump, mechanism, tail) with per-shot variation.
 
@@ -8174,7 +8191,8 @@ parts 6 m up), `pipe_run` (on a wall face), `traffic_cone` (below the knee), `se
 
 ### 13.6 Medals, room settings, maps
 
-**Medals** (`MEDALS`, display priority order: the rare tier, then skill, then common; the rules in 6.4 Medals). The tier
+**Medals** (`MEDALS`, display priority order: the rare tier, then skill, then common; the rules in 6.4 Medals; the
+sentences are `MEDAL_DESC` of `shared/medals.js`, out of the first load). The tier
 decides the stamp, the stinger and the announcer: common a small stamp and a short tick, skill a bigger stamp and a stinger of
 its own, rare a big stamp, a powerful stinger and (voiced) the announcer.
 

@@ -95,13 +95,48 @@ export function streakStep(n) {
   return n > TOP_STEP.streak && n % 5 === 0 ? TOP_STEP : null;
 }
 
-const TIER_RANK = Object.freeze({ rare: 0, skill: 1, common: 2 });
-/** @type {Map<string, {id: string, name: string, tier: string, voice: boolean, rank: number}>} */
-const INFO = new Map();
-MEDALS.forEach((m, i) => INFO.set(m.id, { id: m.id, name: m.name, tier: m.tier, voice: m.voice, rank: TIER_RANK[m.tier] * 100 + i }));
-STREAKS.forEach((s) => INFO.set(s.id, { id: s.id, name: s.name, tier: s.tier, voice: s.voice, rank: TIER_RANK[s.tier] * 100 + 50 + s.streak / 100 }));
+/** What earns each medal, in a sentence (the reel, CONTRACT 13.6): here, not in the first load's constants. */
+export const MEDAL_DESC = Object.freeze({
+  unkneeled: 'An elimination from your knees that rose you',
+  massacre: 'Five or more kills, each within 4 s of the last',
+  quad_kill: 'Four kills, each within 4 s of the last',
+  shutdown: 'Ended an enemy\'s streak of 5 or more',
+  triple_kill: 'Three kills, each within 4 s of the last',
+  double_kill: 'Two kills within 4 s',
+  buzzer_beater: 'A kill in the last 5 s of the match',
+  no_scope: 'A sniper kill from the hip',
+  savior: 'Killed an enemy who had just hurt a teammate',
+  comeback: 'A kill after 3 deaths in a row',
+  humiliation: 'A knife kill',
+  blindside: 'Killed an enemy who was flashed or facing away',
+  revenge: 'Killed the player who last killed you',
+  first_blood: 'First kill of the match',
+  quick_draw: 'A kill within 1 s of switching weapon',
+  boom: 'A frag grenade kill',
+  longshot: 'A kill from beyond 40 m, or well past the gun\'s range',
+  point_blank: 'A gun kill from under 3 m',
+  headshot: 'Killing blow to the head',
+  streak_2: 'Two kills without dying',
+  streak_3: 'Three kills without dying',
+  streak_4: 'Four kills without dying',
+  streak_5: 'Five kills without dying',
+  streak_6: 'Six kills without dying',
+  streak_7: 'Seven kills without dying',
+  streak_8: 'Eight kills without dying',
+  streak_9: 'Nine kills without dying',
+  streak_10: 'Ten kills without dying',
+  streak_15: 'Fifteen kills without dying',
+  streak_20: 'Twenty kills without dying',
+  streak_25: 'Twenty-five kills without dying, and every fifth after',
+});
 
-/** @param {string} id a medal or streak step id @returns {{id: string, name: string, tier: string, voice: boolean, rank: number} | null} lower rank = better */
+const TIER_RANK = Object.freeze({ rare: 0, skill: 1, common: 2 });
+/** @type {Map<string, {id: string, name: string, tier: string, voice: boolean, rank: number, desc: string}>} */
+const INFO = new Map();
+MEDALS.forEach((m, i) => INFO.set(m.id, { id: m.id, name: m.name, tier: m.tier, voice: m.voice, rank: TIER_RANK[m.tier] * 100 + i, desc: MEDAL_DESC[m.id] }));
+STREAKS.forEach((s) => INFO.set(s.id, { id: s.id, name: s.name, tier: s.tier, voice: s.voice, rank: TIER_RANK[s.tier] * 100 + 50 + s.streak / 100, desc: MEDAL_DESC[s.id] }));
+
+/** @param {string} id a medal or streak step id @returns {{id: string, name: string, tier: string, voice: boolean, rank: number, desc: string} | null} lower rank = better */
 export function medalInfo(id) {
   return INFO.get(id) || null;
 }

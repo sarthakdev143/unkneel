@@ -3,7 +3,12 @@
 // the table the game loads them from (client/src/audio/sampleFiles.js) and the licence list
 // (client/public/audio/LICENSES.md).
 //
-//   node tools/sfx/build.mjs --sources <dir> [--wav <dir>] [--only id,id] [--dry]
+//   node tools/sfx/build.mjs --sources <dir> [--set samples|medals] [--wav <dir>] [--only id,id] [--dry]
+//
+// Two sets, each with its own output folder and table: `samples` (the default: recipes.mjs into
+// client/public/audio/ and sampleFiles.js, loaded from the menu on) and `medals` (medalRecipes.mjs:
+// the medal stingers, the announcer and the barks into client/public/audio-medals/ and medalFiles.js,
+// a table only the match's lazily loaded medal audio imports). LICENSES.md covers both.
 //
 // <dir> holds the downloads named in sources.mjs. It stays outside the repo: downloads are
 // untrusted data; only the processed outputs are committed. Needs ffmpeg with libopus and
@@ -17,13 +22,17 @@ import { tmpdir } from 'node:os';
 import { buildCatalogue } from '../../client/src/audio/synth/catalogue.js';
 import { SOURCES } from './sources.mjs';
 import { RECIPES, REFERENCE_LUFS } from './recipes.mjs';
+import { MEDAL_RECIPES } from './medalRecipes.mjs';
 import { describe } from '../../client/src/audio/synth/analysis.js';
 import { biquad } from '../../client/src/audio/synth/dsp.js';
 import { SR, decode, encode, writeWav, momentaryMax, toLoudness, resample, peakOf } from './lib.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const OUT = join(ROOT, 'client', 'public', 'audio');
-const TABLE = join(ROOT, 'client', 'src', 'audio', 'sampleFiles.js');
+const AUDIO = join(ROOT, 'client', 'public', 'audio');
+const SETS = {
+  samples: { recipes: RECIPES, out: AUDIO, table: join(ROOT, 'client', 'src', 'audio', 'sampleFiles.js'), name: 'SAMPLE_FILES', dir: '' },
+  medals: { recipes: MEDAL_RECIPES, out: join(ROOT, 'client', 'public', 'audio-medals'), table: join(ROOT, 'client', 'src', 'audio', 'medalFiles.js'), name: 'MEDAL_FILES', dir: '../audio-medals/' },
+};
 /** Sample peak of every file: -1 dBFS, which leaves room for the lossy codecs' overshoot. */
 const CEILING = 0.89;
 /** Silence before every file's content (endOnZero). */
@@ -39,9 +48,13 @@ const WAV = opt('--wav');
 /** --dry: build and measure only (no encoding, no table, no licence file). */
 const DRY = args.includes('--dry');
 if (!SRC) {
-  console.error('usage: node tools/sfx/build.mjs --sources <dir> [--wav <dir>] [--only id,id] [--dry]');
+  console.error('usage: node tools/sfx/build.mjs --sources <dir> [--set samples|medals] [--wav <dir>] [--only id,id] [--dry]');
   process.exit(2);
 }
+const SET = SETS[opt('--set') || 'samples'];
+if (!SET) throw new Error(`unknown --set ${opt('--set')}`);
+const OUT = SET.out;
+const TABLE = SET.table;
 
 // ------------------------------------------------------------------ helpers --
 const cache = new Map();
@@ -60,6 +73,8 @@ const h = {
   sec,
   ms: (m) => Math.round((m / 1000) * SR),
   mono: (key) => load(key, 1)[0],
+  /** A file of the sources folder that no SOURCES key names (the voices' synthesised lines: tools/sfx/voices.py). */
+  monoFile: (rel) => decode(join(SRC, rel), 1)[0],
   stereo: (key) => load(key, 2),
   /** A copy of `x` from `preMs` before sample `on`, `len` seconds after it. */
   take: (x, on, preMs, len) => x.slice(Math.max(0, on - Math.round((preMs / 1000) * SR)), on + sec(len)),
@@ -201,14 +216,15 @@ if (WAV) mkdirSync(WAV, { recursive: true });
 
 const previous = existsSync(TABLE) ? readFileSync(TABLE, 'utf8') : '';
 const rows = [];
-for (const r of RECIPES) {
+for (const r of SET.recipes) {
   if (only && !only.has(r.id)) {
     const m = previous.match(new RegExp(`'${r.id.replace(':', ':')}': (Object\\.freeze\\(\\{.*\\}\\))`));
     if (!m) throw new Error(`--only: ${r.id} has never been built`);
     rows.push({ r, line: m[1] });
     continue;
   }
-  const target = referenceLoudness(r.ref || r.id) + (r.lift || 0);
+  // A medal recipe names its own momentary loudness (its tier's); a sample takes the synthesised sound's.
+  const target = r.lufs !== undefined ? r.lufs : referenceLoudness(r.ref || r.id) + (r.lift || 0);
   const hash = createHash('sha1');
   const files = [];
   let bytes = 0;
@@ -216,6 +232,8 @@ for (const r of RECIPES) {
   for (let v = 0; v < r.variants; v++) {
     let chans = r.build(v, h);
     if (chans.length !== r.channels) throw new Error(`${r.id}: built ${chans.length} channels, wants ${r.channels}`);
+    if (chans.some((c) => c.length !== chans[0].length)) throw new Error(`${r.id}: its channels differ in length`);
+    if (chans.some((c) => c.some((s) => !Number.isFinite(s)))) throw new Error(`${r.id}: a sample is not a number`);
     const ceiling = r.ceiling || CEILING;
     chans = toLoudness(chans, target, ceiling);
     const p = peakOf(chans);
@@ -248,7 +266,7 @@ for (const r of RECIPES) {
     files.push(name);
     console.log(`${r.id.padEnd(20)} ${name.padEnd(20)} ${(chans[0].length / SR).toFixed(2)} s  ${momentaryMax(chans).toFixed(1)} LUFS(M) (target ${target.toFixed(1)})  peak ${(20 * Math.log10(p)).toFixed(1)} dBFS${v === 0 ? `  ${info.ms} ms to -40 dB, centroid ${info.hz} Hz, ${info.hp200} dB under 200 Hz` : ''}`);
   }
-  const line = `Object.freeze({ files: Object.freeze(${JSON.stringify(files).replace(/"/g, "'").replace(/,/g, ', ')}), v: '${hash.digest('hex').slice(0, 10)}', bytes: ${bytes}, ms: ${info.ms}, hz: ${info.hz}, hp200: ${info.hp200}, sources: Object.freeze(${JSON.stringify(r.sources).replace(/"/g, "'").replace(/,/g, ', ')}) })`;
+  const line = `Object.freeze({ files: Object.freeze(${JSON.stringify(files).replace(/"/g, "'").replace(/,/g, ', ')}), v: '${hash.digest('hex').slice(0, 10)}', bytes: ${bytes}, ms: ${info.ms}, hz: ${info.hz}, hp200: ${info.hp200}${r.tier ? `, tier: '${r.tier}'` : ''}, sources: Object.freeze(${JSON.stringify(r.sources).replace(/"/g, "'").replace(/,/g, ', ')}) })`;
   rows.push({ r, line });
 }
 rmSync(tmp, { recursive: true, force: true });
@@ -261,15 +279,25 @@ for (const f of readdirSync(OUT)) {
   if (m && !made.has(m[1])) rmSync(join(OUT, f));
 }
 
+const head = SET.name === 'SAMPLE_FILES'
+  ? [
+    '// Generated by tools/sfx/build.mjs from tools/sfx/recipes.mjs: do not edit by hand.',
+    '// Recorded sounds that take over catalogue ids (CONTRACT 9.11): per id, the files in',
+    '// client/public/audio/ (one per variant, each as .webm (Opus) and .mp3), a version stamp of',
+  ]
+  : [
+    '// Generated by tools/sfx/build.mjs --set medals from tools/sfx/medalRecipes.mjs: do not edit by hand.',
+    '// The medal family (CONTRACT 6.4 Medals, 9.11): each medal\'s and streak step\'s stinger, the announcer\'s',
+    '// words and the barks. Per id, its files in client/public/audio-medals/ (each as .webm (Opus) and .mp3),',
+    '// its tier, a version stamp of',
+  ];
 const table = [
-  '// Generated by tools/sfx/build.mjs from tools/sfx/recipes.mjs: do not edit by hand.',
-  '// Recorded sounds that take over catalogue ids (CONTRACT 9.11): per id, the files in',
-  '// client/public/audio/ (one per variant, each as .webm (Opus) and .mp3), a version stamp of',
+  ...head,
   '// their bytes, their total size on disk, the first variant\'s length to -40 dB (`ms`), spectral',
   '// centroid (`hz`) and the loudness (dB) a 200 Hz high-pass takes from it (`hp200`: what a',
   '// laptop speaker loses), as measured by the build, and the source keys named in LICENSES.md.',
   '',
-  'export const SAMPLE_FILES = Object.freeze({',
+  `export const ${SET.name} = Object.freeze({`,
   ...rows.map(({ r, line }) => `  '${r.id}': ${line},`),
   '});',
   '',
@@ -277,14 +305,25 @@ const table = [
 writeFileSync(TABLE, table);
 
 // ------------------------------------------------------------- licences --
-const used = [...new Set(RECIPES.flatMap((r) => r.sources))];
+// Both sets: this one's rows as just built, the other's as its table on disk says.
+const used = [...new Set([...RECIPES, ...MEDAL_RECIPES].flatMap((r) => r.sources))];
+const setRows = (def) => {
+  if (def === SET) return rows.map(({ r, line }) => ({ id: r.id, line }));
+  if (!existsSync(def.table)) return [];
+  return [...readFileSync(def.table, 'utf8').matchAll(/^ {2}'([^']+)': (Object\.freeze\(.*\)),$/gm)].map((m) => ({ id: m[1], line: m[2] }));
+};
+const fileRows = Object.values(SETS).flatMap((def) =>
+  setRows(def).map((row) => ({ ...row, dir: def.dir, sources: (def.recipes.find((r) => r.id === row.id) || { sources: [] }).sources })));
 const md = [
   '# Recorded sounds: sources and licences',
   '',
-  'Every recorded sound in this folder is built by `tools/sfx/build.mjs` from the recordings below.',
-  'Each licence was checked on the source page itself. All are **CC0 1.0** (public domain dedication):',
-  'free for any use, commercial included, with no attribution required. They are credited here anyway.',
-  'The freesound files used are the site\'s high-quality previews of the CC0 originals.',
+  'Every recorded sound in this folder (and in `../audio-medals/`) is built by `tools/sfx/build.mjs` from the',
+  'sources below. Each licence was checked on the source page itself. Every recording is **CC0 1.0** (public',
+  'domain dedication): free for any use, commercial included, with no attribution required. They are credited',
+  'here anyway. The freesound files used are the site\'s high-quality previews of the CC0 originals.',
+  'The voices (the announcer and the barks) are synthesised offline, on this machine, by the open-source Piper',
+  'engine (`tools/sfx/voices.py`) from voices whose model cards say they were trained on public-domain LibriVox',
+  'or LJ Speech recordings, never on a research-only corpus: no cloud service, no account, no payment.',
   '',
   '| Key | Recording | Author | Source | Licence | Used for |',
   '|---|---|---|---|---|---|',
@@ -297,14 +336,15 @@ const md = [
   '',
   '| Sound id | Files (`.webm` Opus and `.mp3`) | Made from |',
   '|---|---|---|',
-  ...rows.map(({ r, line }) => {
-    const files = [...line.matchAll(/'([a-z0-9-]+-\d+)'/g)].map((m) => m[1]);
-    return `| \`${r.id}\` | ${files.join(', ')} | ${r.sources.join(', ')} |`;
+  ...fileRows.map(({ id, line, dir, sources }) => {
+    const files = [...line.matchAll(/'([a-z0-9-]+-\d+)'/g)].map((m) => dir + m[1]);
+    return `| \`${id}\` | ${files.join(', ')} | ${sources.join(', ')} |`;
   }),
   '',
-  'Layers marked as synthesised in `tools/sfx/recipes.mjs` (gun mechanisms, low thumps, pads) are made',
-  'by the game\'s own synthesiser (`client/src/audio/synth/`).',
+  'Layers marked as synthesised in `tools/sfx/recipes.mjs` and `tools/sfx/medalRecipes.mjs` (gun mechanisms,',
+  'low thumps, subs, pads, the medals\' power-down sweep) are made by the game\'s own synthesiser',
+  '(`client/src/audio/synth/`).',
   '',
 ];
-writeFileSync(join(OUT, 'LICENSES.md'), md.join('\n'));
+writeFileSync(join(AUDIO, 'LICENSES.md'), md.join('\n'));
 console.log(`\n${rows.length} sounds; table ${TABLE}`);
