@@ -27,8 +27,8 @@
 // (shoot-over cover at the lip would hide the pit from the knees), under a player clip: shots and
 // sight pass over it, nobody walks off a lip or stands on its kerb, and the ways between the tiers
 // are the ramps and stairs a finisher has to climb in the open. Cover classes: kneel shoot-over
-// 0.8-1.0 m (crates, drums, barriers, a boulder), kneel-hide 1.2-1.4 m (carts, tall crate stacks),
-// full 2.4 m and up (cut-block stacks). Stacks, the crane, and anything up on a tier taller than a
+// 0.8-1.0 m (sawn blocks, crates, drums, barriers, a boulder), kneel-hide 1.2-1.4 m (sawn blocks,
+// carts, tall crate stacks), full 2.4 m and up (cut-block stacks). Stacks, the crane, and anything up on a tier taller than a
 // jump are capped by a clip, so no gap jump or drop puts anyone on top of one.
 //
 // Sight lines: the two +6.4 tiers face each other across the pit. A gantry crane spans the pit at
@@ -204,6 +204,16 @@ function stack(b, x0, z0, x1, z1, y0, h, seed = 0) {
 function kerb(b, min2, max2, y, surface = BLOCK) {
   b.box([min2[0], y, min2[1]], [max2[0], y + KERB, max2[1]], surface, { kind: 'block', tint: surface === BLOCK ? 1 : STEEL_GREY });
   b.clip([min2[0], y + KERB, min2[1]], [max2[0], CEIL, max2[1]]);
+}
+
+/**
+ * One sawn granite block as low cover: kneel shoot-over (0.9 m) or kneel-hide (1.3 m), `y` the floor it
+ * stands on (a dimension-stone block is 1.2-1.5 m on a side). A kneel-hide block on the pit floor is what a
+ * mantle climbs; up on a tier it is capped, since a gap jump would land on it (tests/shared-reach).
+ */
+function low(b, x, y, z, w, d, h) {
+  b.box([x, y, z], [x + w, y + h, z + d], BLOCK, { kind: 'block', tint: h > 1 ? 2 : 0 });
+  if (h > 1 && y > T0) b.clip([x, y + h, z], [x + w, CEIL, z + d]);
 }
 
 /**
@@ -429,15 +439,18 @@ function pit(b) {
   stack(b, -15, 3.5, -12, BENCH1_Z, 0, 5.0, 1);
   stack(b, -34, 1, -31, 4, 0, 2.6, 2);
   stack(b, -37, -9, -34, -3, 0, 3.0, 1);
-  // Kneel shoot-over cover (0.83-0.97 m) and kneel-hide cover (1.18-1.38 m: a finisher walks round it).
-  kit(b, 'kit_drums', -16.8, T0, -0.4, 0);
+  // Kneel shoot-over cover (0.83-0.97 m) and kneel-hide cover (1.18-1.38 m: a finisher walks round it):
+  // single sawn blocks and the kit's crates, drums, carts, barriers and a boulder.
+  for (const [x, z] of [[-17.5, -1], [-14, -15], [-27.8, -7.5], [-10, 1]]) low(b, x, T0, z, 1.4, 1.2, 0.9);
+  low(b, -18, T0, -8, 1.6, 1.4, 1.3);
+  kit(b, 'kit_drums', -30.5, T0, -24.5, 0);
   kit(b, 'kit_long_crates', -26.515, T0, -19.9, 0);
-  kit(b, 'kit_ammo_crates', -13.3, T0, -14.4, 0);
-  kit(b, 'kit_quarry_barrier', -28.5, T0, -7.2, 0);
-  kit(b, 'kit_tool_cart', -9.3, T0, 1.6, 0);
+  kit(b, 'kit_ammo_crates', -6.0, T0, -22.5, 0);
+  kit(b, 'kit_quarry_barrier', -21.5, T0, -24.0, 0);
+  kit(b, 'kit_tool_cart', -6.645, T0, -3.6, 0);
   kit(b, 'kit_boulder', -20.3, T0, 5.1, 90);
   kit(b, 'kit_storage_cart', -18.2, T0, -20.3, 0);
-  kit(b, 'kit_ammo_crates_tall', -17.3, T0, -7.3, 0);
+  kit(b, 'kit_ammo_crates_tall', -32.5, T0, 6.0, 0);
   kit(b, 'kit_compressor', -36.7, T0, -17.9, 90);
   // Odds and ends against the stacks (nothing a player trips on).
   b.prop('kit_jerrycans', -31.0, T0, -19.3, 0);
@@ -453,7 +466,8 @@ function rim(b) {
   stack(b, -10, RIM_BACK, -7, -32.5, T2, 2.6, 0);
   stack(b, -22.4, RIM_BACK, -19, -33.1, T2, 2.6, 1);
   kit(b, 'kit_quarry_barrier', -24.3, T2, -33.4, 0);
-  kit(b, 'kit_ammo_crates_tall', -30.2, T2, -30.3, 0);
+  low(b, -31, T2, -31, 1.6, 1.4, 1.3);
+  kit(b, 'kit_ammo_crates_tall', -17.2, T2, -34.9, 0);
   // A block store on the west end of the lip: with the stack on bench 2's west lip, it keeps the
   // spawns' view through the strip's ways out short.
   stack(b, STRIP_X, RIM_Z - 3, -35, RIM_Z, T2, 2.6, 2);
@@ -468,17 +482,23 @@ function benches(b) {
   stack(b, -9, BENCH1_Z, -6, 11, T1, 2.4, 1);
   stack(b, -9, 13.5, -6, BENCH2_Z, T1, 2.6, 2);
   stack(b, -24, 13.4, -21, BENCH2_Z, T1, 2.6, 0);
-  kit(b, 'kit_storage_cart', -26, T1, 12, 90);
-  kit(b, 'kit_ammo_crates_tall', -34.15, T1, 11.6, 0);
-  kit(b, 'kit_drums', -18.7, T1, 11.2, 0);
-  kit(b, 'kit_long_crates', -13.3, T1, 13.0, 0);
+  low(b, -27, T1, 11, 2, 2, 1.3);
+  low(b, -35, T1, 11, 1.7, 1.2, 1.3);
+  low(b, -19.4, T1, 10.6, 1.4, 1.2, 0.9);
+  low(b, -14, T1, 12.4, 1.4, 1.2, 0.9);
+  kit(b, 'kit_storage_cart', -17.0, T1, 16.44, 0);
+  kit(b, 'kit_ammo_crates_tall', -37.3, T1, 16.4, 0);
+  kit(b, 'kit_drums', -9.57, T1, 10.2, 0);
+  kit(b, 'kit_long_crates', -22.5, T1, 10.3, 0);
   // Bench 2 (+6.4): the explosives magazine (a block store with its crates), stacks.
   stack(b, -28, 21, -23, FACE_Z, T2, 2.8, 1);
   stack(b, STRIP_X, BENCH2_Z, -34, BENCH2_Z + 3, T2, 2.6, 2);
   stack(b, -9, BENCH2_Z, -6, 21, T2, 2.6, 0);
   stack(b, -9, 22.5, -6, FACE_Z, T2, 2.6, 1);
-  kit(b, 'kit_ammo_crates', -12.3, T2, 22.6, 0);
-  kit(b, 'kit_quarry_barrier', -32.3, T2, 22.1, 0);
+  low(b, -13, T2, 22, 1.4, 1.2, 0.9);
+  low(b, -33, T2, 21.5, 1.4, 1.2, 0.9);
+  kit(b, 'kit_ammo_crates', -16.5, T2, 24.9, 0);
+  kit(b, 'kit_quarry_barrier', -26.0, T2, 19.6, 0);
   b.prop('kit_propane', -22.6, T2, 24.9, 0);
 }
 

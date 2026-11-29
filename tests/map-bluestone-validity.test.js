@@ -33,6 +33,8 @@ test('bluestone builds, validates and is registered under its catalogue entry', 
   const f = def.lighting.fogColor;
   assert.ok(Math.abs(((f >> 16) & 255) - (f & 255)) <= 16, `a grey haze (#${f.toString(16)})`);
   assert.ok(def.lighting.grade.temperature < 0, 'a cold grade');
+  assert.ok(def.lighting.skyClouds > 0.5, 'a deck of cloud');
+  assert.equal(def.lighting.backdrop, 'quarry', 'highland round the quarry beyond the walls');
 });
 
 test('the map is 104 x 80 m and the file is clean, deterministic shared data', () => {

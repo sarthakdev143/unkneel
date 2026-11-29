@@ -74,7 +74,7 @@ test('three tiers: the pit at 0, bench 1 and the strips at 3.2, the rim and benc
     'crusher roof': [-5, T2, -18],
     'bench 1 west': [-34, T1, 14],
     'centre stairs landing': [0, T1, 7.2],
-    'bench 2 west': [-26, T2, 20],
+    'bench 2 west': [-31, T2, 19.5],
     'bench 2 centre': [0, T2, 18.6],
   };
   for (const [name, p] of Object.entries(spots)) {
