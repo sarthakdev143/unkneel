@@ -1037,9 +1037,17 @@ test('firstmin-2, the world\'s look: every map is graded (contrast, split tone, 
   for (const id of ['drydock', 'sandhaven', 'railyard', 'testrange']) {
     assert.ok(availableMapIds().includes(id), id);
     const L = (await loadMap(id)).lighting;
-    // Haze you can see at fighting range: at least 10% of the fog's colour at 40 m (FogExp2).
+    // Haze you can see at fighting range: 7-16% of the fog's colour at 40 m (FogExp2); Railyard's no more than main's.
     const at40 = 1 - Math.exp(-((L.fogDensity * 40) ** 2));
-    assert.ok(at40 >= 0.07 && at40 <= 0.16, `${id}: ${(100 * at40).toFixed(1)}% haze at 40 m`);
+    assert.ok(at40 >= (id === 'railyard' ? 0.03 : 0.07) && at40 <= 0.16, `${id}: ${(100 * at40).toFixed(1)}% haze at 40 m`);
+    if (id === 'railyard') {
+      // The owner (firstmin-2 review): less orange, and the distance reads (main's haze, 3.9% at 40 m: more of it lost
+      // the enemy at 40 m, tools/readability.mjs); moody by its grade, nearer the others' strength.
+      assert.ok(L.grade.temperature <= 0.3, `railyard: temperature ${L.grade.temperature}`);
+      assert.ok(at40 <= 0.04, `railyard: ${(100 * at40).toFixed(1)}% haze at 40 m`);
+      const f = L.fogColor;
+      assert.ok(((f >> 16) & 255) - (f & 255) <= 64, `railyard: a dusk haze, not an orange one (#${f.toString(16)})`);
+    }
     assert.ok(L.grade.contrast >= 1.12, `${id}: contrast ${L.grade.contrast}`);
     assert.ok(L.grade.splitTone >= 0.55, `${id}: split tone ${L.grade.splitTone}`);
     assert.ok(L.grade.vignette >= 0.32, `${id}: vignette ${L.grade.vignette}`);

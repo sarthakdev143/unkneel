@@ -5410,7 +5410,13 @@ removed `PCFSoftShadowMap`, which now only warns and falls back; frustum ≈ 70 
 yard, flat light, no haze, no grade): every map's `LightingPreset` is a filmic grade in the final pass's own curve
 (contrast ≥ 1.12, split tone ≥ 0.55, warm lights over cool shade, vignette ≥ 0.32, saturation ≤ 0.92), haze you can
 see at fighting range (its `FogExp2` 7–16% of the fog's colour at 40 m) and shade that reads as shade (sky fill
-`ambientIntensity` at most 0.36 of `sunIntensity`), pinned by tests/engine-render; and **sun glare** on every
+`ambientIntensity` at most 0.36 of `sunIntensity`), pinned by tests/engine-render. Railyard is toned down at the
+owner's word (the firstmin-2 review: too orange, and the distance lost in haze): a dusk haze, not an orange one (fog
+`0xb4927a`, temperature at most 0.3; were `0xc4845c` and 0.42), and main's haze, at most 4% at 40 m (`fogDensity`
+0.005; the first cut's 0.0082, +64%, lost the enemy at 40 m). By `tools/readability.mjs` (11 dummies at 15 and
+40 m) the share of an enemy's pixels lost in its background was 0.195 on main, 0.219 with the first cut and is 0.202
+now (four runs, 0.199 to 0.207; the orange tone read better, so the rest of the gap is the price of less orange).
+Moody by its grade and shade. And **sun glare** on every
 preset (no texture tap: arithmetic in the final pass): `look.placeSun` puts the sun on screen each frame (u, v,
 strength `SUN_GLARE` 0.5, fading out over 0.3 of the frame past its edge, none behind the camera, and none
 under a roof: × smoothstep of the baked sky visibility at the camera from 0.25 to 0.7, since indoors the eye

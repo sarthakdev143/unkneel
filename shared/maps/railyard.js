@@ -56,10 +56,12 @@ export function build() {
     ambientIntensity: 1.15,
     // Baked fill under the engine-house roof. Outdoor samples still see the sky, so the yard stays dusk.
     interiorAmbient: 0.2,
-    fogColor: 0xc4845c,
-    fogDensity: 0.0082,
+    // The owner (firstmin-2 review): less orange, and main's haze again so the distance reads (more of it lost the
+    // enemy at 40 m); still dusk, by the grade.
+    fogColor: 0xb4927a,
+    fogDensity: 0.005,
     exposure: 1.16,
-    grade: { temperature: 0.42, tint: 0.05, contrast: 1.12, saturation: 0.92, splitTone: 0.72, vignette: 0.36 },
+    grade: { temperature: 0.28, tint: 0.03, contrast: 1.12, saturation: 0.9, splitTone: 0.6, vignette: 0.34 },
     windDir: [0.35, -0.94],
     windStrength: 0.22,
     dust: 0.12,
