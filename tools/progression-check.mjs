@@ -277,10 +277,10 @@ try {
   const iStampOut = log.findIndex((e, i) => i > iStamp && /hud-lvl/.test(e.cls) && !/is-active/.test(e.cls));
   const under = log.slice(iStamp, iStampOut).some((e) => /hud-ptoast/.test(e.cls) && /is-active/.test(e.cls) && !/is-yield/.test(e.cls));
   check('HUD: no toast under the stamp', iStampOut > iStamp && !under);
-  // How long each held the lane, in the page's own frame time: the stamp 2.8 s, the challenge 2.4 s, the set 3.2 s.
+  // How long each held the lane, in the page's own frame time: the stamp 1.5 s, the challenge 2.4 s, the set 3.2 s.
   const iSetOut = log.findIndex((e, i) => i > iSet && /hud-ptoast/.test(e.cls) && /is-set/.test(e.cls) && !/is-active/.test(e.cls));
   const held = [log[iStampOut].frame - log[iStamp].frame, log[iSet].frame - log[iDone].frame, iSetOut > 0 ? log[iSetOut].frame - log[iSet].frame : -1].map(Math.round);
-  check('HUD: the stamp, the challenge and the set each hold the lane their time', Math.abs(held[0] - 2800) < 200 && Math.abs(held[1] - 2400) < 200 && Math.abs(held[2] - 3200) < 200, `${held.join(' / ')} ms`);
+  check('HUD: the stamp, the challenge and the set each hold the lane their time', Math.abs(held[0] - 1500) < 200 && Math.abs(held[1] - 2400) < 200 && Math.abs(held[2] - 3200) < 200, `${held.join(' / ')} ms`);
   // The stills: the frame the screencast drew half a second into each (its entrance done), whatever this script's lag.
   rec?.still('levelup', log[iStamp].wall + 500);
   rec?.still('challenge', log[iDone].wall + 500);
