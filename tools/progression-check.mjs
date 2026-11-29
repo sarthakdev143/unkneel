@@ -89,7 +89,27 @@ await page.addInitScript((t) => {
   } catch {
     // no storage
   }
+  // The app's own timeline (ms since load), printed if the walk fails: states, the socket, the room, toasts.
+  window.__steps = [];
+  const watch = setInterval(() => {
+    const events = window.__bl?.ctx?.events;
+    if (!events) return;
+    clearInterval(watch);
+    const at = (name, detail) => window.__steps.push(`${Math.round(performance.now())} ${name}${detail === undefined ? '' : ` ${detail}`}`);
+    events.on('app:state', (p) => at('state', p?.state));
+    events.on('net:status', (p) => at('net', p?.status));
+    events.on('ui:quickplay', () => at('quickplay'));
+    events.on('room:joined', (p) => at('room:joined', p?.room?.code));
+    events.on('room:left', (p) => at('room:left', JSON.stringify(p || null).slice(0, 120)));
+    events.on('match:incoming', () => at('match:incoming'));
+    events.on('match:closed', () => at('match:closed'));
+    events.on('ui:toast', (p) => at('toast', JSON.stringify(p || null).slice(0, 160)));
+  }, 20);
 }, token);
+const consoleLines = [];
+page.on('console', (m) => {
+  if (m.type() === 'error' || m.type() === 'warning') consoleLines.push(`${m.type()}: ${m.text().slice(0, 200)}`);
+});
 
 /** The page's own frames (CDP screencast), cut into segments at the end. */
 async function recorder() {
@@ -106,7 +126,7 @@ async function recorder() {
     times.push(fr.metadata.timestamp);
     cdp.send('Page.screencastFrameAck', { sessionId: fr.sessionId }).catch(() => {});
   });
-  await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 85, maxWidth: W, maxHeight: H, everyNthFrame: 1 });
+  await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 85, maxWidth: W, maxHeight: H, everyNthFrame: Number(process.env.SCREENCAST_EVERY) || 1 });
   /** Stills to cut from the frames at the end: [name, wall seconds]. */
   const stills = [];
   return {
@@ -315,8 +335,10 @@ try {
 } catch (err) {
   check('the walk ran', false, err && err.stack ? err.stack : String(err));
   // What the lane did, and whether the page was starved of frames meanwhile.
-  const diag = await page.evaluate(() => ({ lane: window.__lane || null, stall: window.__stall ?? null })).catch(() => null);
+  const diag = await page.evaluate(() => ({ lane: window.__lane || null, stall: window.__stall ?? null, steps: window.__steps || [] })).catch(() => null);
+  if (consoleLines.length) console.log(`  console:\n    ${consoleLines.slice(-12).join('\n    ')}`);
   if (diag) {
+    console.log(`  steps:\n    ${diag.steps.join('\n    ')}`);
     console.log(`  lane log: ${JSON.stringify(diag.lane)}`);
     if (diag.stall > 700) console.log(`INVALID  the page made no frame for ${Math.round(diag.stall)} ms: a starved run, not evidence`);
   }
