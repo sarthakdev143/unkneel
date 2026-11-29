@@ -22,17 +22,17 @@ for i in $(seq 1 90); do curl -sf http://127.0.0.1:5199/ >/dev/null && break; sl
 node tools/anim-proto/capture.mjs "$OUT/frames" | tee "$KEEP/capture.log"
 cp "$OUT"/frames/*.json "$OUT/frames/console.log" "$KEEP/"
 ENC="-c:v libx264 -preset slow -crf 18 -pix_fmt yuv420p -movflags +faststart"
-ffmpeg -loglevel error -y -framerate 30 -i "$OUT/frames/f%04d.png" $ENC "$KEEP/candidates.mp4"
+ffmpeg -nostdin -loglevel error -y -framerate 30 -i "$OUT/frames/f%04d.png" $ENC "$KEEP/candidates.mp4"
 # every frame, numbered, 4x6 tiles of 320x180
 FONT=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
-ffmpeg -loglevel error -y -framerate 30 -i "$OUT/frames/f%04d.png" -vf "scale=320:180,drawtext=fontfile=$FONT:text='%{eif\:n\:d}':x=4:y=4:fontsize=16:fontcolor=yellow:box=1:boxcolor=black@0.6,tile=4x6" "$KEEP/sheets/full_%02d.png"
+ffmpeg -nostdin -loglevel error -y -framerate 30 -i "$OUT/frames/f%04d.png" -vf "scale=320:180,drawtext=fontfile=$FONT:text='%{eif\:n\:d}':x=4:y=4:fontsize=16:fontcolor=yellow:box=1:boxcolor=black@0.6,tile=4x6" "$KEEP/sheets/full_%02d.png"
 # feet, every frame, 2x8 tiles of 640x165 (bottom of the frame)
-ffmpeg -loglevel error -y -framerate 30 -i "$OUT/frames/f%04d.png" -vf "crop=1280:330:0:390,scale=640:165,drawtext=fontfile=$FONT:text='%{eif\:n\:d}':x=4:y=4:fontsize=16:fontcolor=yellow:box=1:boxcolor=black@0.6,tile=2x8" "$KEEP/sheets/feet_%02d.png"
+ffmpeg -nostdin -loglevel error -y -framerate 30 -i "$OUT/frames/f%04d.png" -vf "crop=1280:330:0:390,scale=640:165,drawtext=fontfile=$FONT:text='%{eif\:n\:d}':x=4:y=4:fontsize=16:fontcolor=yellow:box=1:boxcolor=black@0.6,tile=2x8" "$KEEP/sheets/feet_%02d.png"
 # one clip per segment, same encoder settings (they concatenate with -c copy)
 node -e '
 const { segs } = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
 segs.forEach((s, i) => console.log(i, Math.round(s.t0 * 30), Math.round(s.dur * 30)));
 ' "$OUT/frames/metrics.json" | while read -r i start count; do
-  ffmpeg -loglevel error -y -start_number "$start" -framerate 30 -i "$OUT/frames/f%04d.png" -frames:v "$count" $ENC "$KEEP/segments/seg_$i.mp4"
+  ffmpeg -nostdin -loglevel error -y -start_number "$start" -framerate 30 -i "$OUT/frames/f%04d.png" -frames:v "$count" $ENC "$KEEP/segments/seg_$i.mp4" < /dev/null
 done
 ls -la "$KEEP" "$KEEP/segments" | head -40

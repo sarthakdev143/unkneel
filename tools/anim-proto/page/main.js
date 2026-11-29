@@ -295,8 +295,10 @@ function footLock(pose, root, dt, enabled) {
         F.w = 1;
       } else F.w = Math.max(0, F.w - dt / 0.15);
     }
-    const T = A.clone().add(new THREE.Vector3(F.cx * F.w, F.cy * F.w, F.cz * F.w));
-    return { th, kn, sh, ft, F, Mth, Msh, Mft, H, K, A, T };
+    // a swinging foot that would pass through the floor is lifted onto it
+    const lift = !F.on && enabled && !kneeling && low < 0 ? -low : 0;
+    const T = A.clone().add(new THREE.Vector3(F.cx * F.w, F.cy * F.w + lift, F.cz * F.w));
+    return { th, kn, sh, ft, F, Mth, Msh, Mft, H, K, A, T, lift };
   });
   // the pelvis comes down (filtered) when a pinned foot is out of reach, so the leg is never locked straight
   let need = 0;
@@ -309,13 +311,13 @@ function footLock(pose, root, dt, enabled) {
       pl.H.y -= pelvisDrop;
       pl.K.y -= pelvisDrop;
       pl.A.y -= pelvisDrop;
-      if (pl.F.w <= 0) pl.T.y -= pelvisDrop; // a free foot just rides down with the body
+      if (pl.F.w <= 0 && pl.lift <= 0) pl.T.y -= pelvisDrop; // a free foot just rides down with the body
     }
   }
   // pass 2: two-bone solve
   for (const pl of plans) {
-    const { th, kn, sh, ft, F, Mth, Msh, Mft, H, K, A, T } = pl;
-    if (F.w <= 0) continue;
+    const { th, kn, sh, ft, F, Mth, Msh, Mft, H, K, A, T, lift } = pl;
+    if (F.w <= 0 && lift <= 0) continue;
     const Mp = pose.q[0];
     const HT = T.clone().sub(H);
     const d = Math.min(Math.max(HT.length(), 0.05), (LEN1 + LEN2) * 0.9995);
@@ -341,7 +343,9 @@ function footLock(pose, root, dt, enabled) {
 }
 
 // ---------------------------------------------------------------- composition
-const LOWER = [B.PELVIS, B.SPINE1, B.SPINE2, B.THIGH_L, B.KNEE_L, B.SHIN_L, B.FOOT_L, B.THIGH_R, B.KNEE_R, B.SHIN_R, B.FOOT_R];
+// Pelvis and legs from the clip. From spine1 up the body keeps the animator's model-space orientation, so the
+// head and the gun stay where the animator puts them (only carried by the clip's pelvis position).
+const LOWER = [B.PELVIS, B.THIGH_L, B.KNEE_L, B.SHIN_L, B.FOOT_L, B.THIGH_R, B.KNEE_R, B.SHIN_R, B.FOOT_R];
 const proc = makePose();
 const lastOut = makePose();
 const _p = new THREE.Vector3();
@@ -370,10 +374,10 @@ function applyLayered(soldier, m, full) {
     return;
   }
   // chest (spine3) model-space rotation of the procedural pose
-  mp3.copy(proc.q[0]).multiply(proc.q[1]).multiply(proc.q[2]).multiply(proc.q[3]);
+  mp3.copy(proc.q[0]).multiply(proc.q[1]); // spine1's model-space rotation in the animator's pose
   for (const b of LOWER) proc.q[b].copy(m.q[b]);
-  m2.copy(proc.q[0]).multiply(proc.q[1]).multiply(proc.q[2]);
-  proc.q[3].copy(m2).invert().multiply(mp3);
+  m2.copy(proc.q[0]).invert();
+  proc.q[1].copy(m2).multiply(mp3);
   proc.p.copy(m.p);
   footLock(proc, soldier.object.position, lastDt, true);
   for (let i = 0; i < 24; i++) bones[i].matrix.compose(i === 0 ? proc.p : _p.set(REST[i * 3], REST[i * 3 + 1], REST[i * 3 + 2]), proc.q[i], ONE);
@@ -454,8 +458,10 @@ const _h1 = new THREE.Vector3();
 const _h2 = new THREE.Vector3();
 const _g1 = new THREE.Vector3();
 const _g2 = new THREE.Vector3();
-function compareAim(name, crouchT) {
-  const st = (aimStats[name] ||= { headDeltaMax: 0, gunDeltaMax: 0, headSphereMaxL: 0, headSphereMaxR: 0, n: 0 });
+let crouchT = 0;
+function compareAim(name, crouched, tInSeg) {
+  crouchT += Math.max(-lastDt / 0.16, Math.min(lastDt / 0.16, (crouched ? 1 : 0) - crouchT));
+  const st = (aimStats[name] ||= { headDeltaMax: 0, gunDeltaMax: 0, headSphereMaxL: 0, headSphereMaxR: 0, n: 0, dL: [], dR: [], settledL: 0, settledR: 0 });
   left.anchors.head.getWorldPosition(_h1);
   right.anchors.head.getWorldPosition(_h2);
   const gl = left.anchors.handR.children[0];
@@ -468,8 +474,16 @@ function compareAim(name, crouchT) {
   st.headDeltaMax = Math.max(st.headDeltaMax, _h1.distanceTo(_h2));
   const headY = 1.64 + (1.04 - 1.64) * crouchT;
   const root = left.object.position;
-  st.headSphereMaxL = Math.max(st.headSphereMaxL, Math.hypot(_h1.x - root.x, _h1.y - (root.y + headY), _h1.z - root.z));
-  st.headSphereMaxR = Math.max(st.headSphereMaxR, Math.hypot(_h2.x - root.x, _h2.y - (root.y + headY), _h2.z - root.z));
+  const dL = Math.hypot(_h1.x - root.x, _h1.y - (root.y + headY), _h1.z - root.z);
+  const dR = Math.hypot(_h2.x - root.x, _h2.y - (root.y + headY), _h2.z - root.z);
+  st.headSphereMaxL = Math.max(st.headSphereMaxL, dL);
+  st.headSphereMaxR = Math.max(st.headSphereMaxR, dR);
+  st.dL.push(dL);
+  st.dR.push(dR);
+  if (tInSeg > 0.5) {
+    st.settledL = Math.max(st.settledL, dL);
+    st.settledR = Math.max(st.settledR, dR);
+  }
   st.n++;
 }
 
@@ -544,7 +558,7 @@ function substep(dt) {
   const name = seg.label;
   measure(left, meters.left, name, !dead);
   measure(right, meters.right, name, !dead);
-  if (!dead) compareAim(name, seg.downed || seg.crouch ? 1 : 0);
+  if (!dead) compareAim(name, !!(seg.downed || seg.crouch), time - seg.t0);
 
   // camera: follow the root (shared), critically damped
   const root = left.object.position;
@@ -602,7 +616,8 @@ window.metrics = () => {
   return out;
 };
 window.trace = () => ({ left: meters.left.trace, right: meters.right.trace, popsLeft: meters.left.popBone, popsRight: meters.right.popBone });
-window.aim = () => Object.fromEntries(Object.entries(aimStats).map(([k, v]) => [k, { headDeltaCm: +(v.headDeltaMax * 100).toFixed(1), gunDeltaCm: +(v.gunDeltaMax * 100).toFixed(1), headToSphereTodayCm: +(v.headSphereMaxL * 100).toFixed(1), headToSphereMocapCm: +(v.headSphereMaxR * 100).toFixed(1) }]));
+const p95 = (a) => { const s = a.slice().sort((x, y) => x - y); return s.length ? s[Math.floor(s.length * 0.95)] : 0; };
+window.aim = () => Object.fromEntries(Object.entries(aimStats).map(([k, v]) => [k, { headDeltaCm: +(v.headDeltaMax * 100).toFixed(1), gunDeltaCm: +(v.gunDeltaMax * 100).toFixed(1), headToSphereTodayCm: { max: +(v.headSphereMaxL * 100).toFixed(1), p95: +(p95(v.dL) * 100).toFixed(1), settledMax: +(v.settledL * 100).toFixed(1) }, headToSphereMocapCm: { max: +(v.headSphereMaxR * 100).toFixed(1), p95: +(p95(v.dR) * 100).toFixed(1), settledMax: +(v.settledR * 100).toFixed(1) } }]));
 window.ikLocks = () => ik.locks;
 // Frame grab without page.screenshot: the GL canvas plus the labels drawn on a 2D canvas.
 const grabCanvas = document.createElement('canvas');
@@ -626,7 +641,7 @@ window.grab = () => {
   text('TODAY: procedural animator (live code)', 14, 28, 15, 600);
   text('same scan soldier, same velocity and flags', 14, 46, 12, 500);
   text('MOCAP retargeted (prototype)', 654, 28, 15, 600);
-  text('legs/pelvis/spine from clip + foot-lock IK; aim + arms procedural', 654, 46, 12, 500);
+  text('pelvis + legs from clip, foot-lock IK; upper body + aim procedural', 654, 46, 12, 500);
   text(document.getElementById('segL').textContent, 14, 676, 12, 500);
   text(document.getElementById('segR').textContent, 654, 676, 12, 500);
   text(document.getElementById('seg').textContent, 640, 708, 20, 600, 'center');

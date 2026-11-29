@@ -26,6 +26,9 @@ try {
   const logs = [];
   page.on('console', (m) => logs.push(`[${m.type()}] ${m.text()}`));
   page.on('pageerror', (e) => logs.push(`[pageerror] ${e.message}`));
+  page.on('response', (r) => {
+    if (r.status() >= 400) logs.push(`[http ${r.status()}] ${r.url()}`);
+  });
   await page.goto(flag('url', 'http://127.0.0.1:5199/'), { waitUntil: 'load', timeout: 600000 });
   await page.waitForFunction(() => window.ready === true, null, { timeout: 900000, polling: 500 }).catch((e) => {
     console.log(logs.join('\n'));
