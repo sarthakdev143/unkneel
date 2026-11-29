@@ -12,7 +12,7 @@
 // CI (software WebGL: seconds a look, where this laptop takes a fraction of one):
 //   --still   every bot stands where it is and the local player stands too, never kicked as idle: a moving
 //             target has gone from where the camera was put by the time its look is drawn, and a slow
-//             section outlasts the server's idle kick (IDLE_KICK_MS)
+//             section outlasts the server's idle kick (IDLE_KICK_MS) and the match's clock (its time limit is held off)
 //   --strict  a section that looked at no body fails (never a pass on nothing looked at)
 import { chromium } from 'playwright-core';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -40,6 +40,7 @@ const { createAccountsFromEnv } = await import(pathToFileURL(resolve(ROOT, 'serv
 const { killPlayer } = await import(pathToFileURL(resolve(ROOT, 'server/scoring.js')).href);
 const { dropPlayer, risePlayer } = await import(pathToFileURL(resolve(ROOT, 'server/downs.js')).href);
 const { IDLE_BRAIN } = await import(pathToFileURL(resolve(ROOT, 'server/botApi.js')).href);
+const { PHASE } = await import(pathToFileURL(resolve(ROOT, 'shared/constants.js')).href);
 /** A downed soldier's head (the bone, above its feet) is lower than this; a standing one's is about 1.6 m. */
 const KNEEL_HEAD_MAX = 1.25;
 
@@ -269,8 +270,8 @@ const INSPECT = async (aim) => {
 let failures = 0;
 
 /**
- * --still: every bot of the match idle (it stands where it is) and every human's input fresh (never kicked
- * as idle), until the returned stop. Without --still, nothing.
+ * --still: every bot of the match idle (it stands where it is), every human's input fresh (never kicked as
+ * idle) and the live match's end at least 5 minutes off, until the returned stop. Without --still, nothing.
  * @param {any} match @param {import('playwright-core').Page} page
  */
 async function holdStill(match, page) {
@@ -281,6 +282,7 @@ async function holdStill(match, page) {
       if (mp.room?.isBot) mp.brain = IDLE_BRAIN;
       else mp.lastInputChangeAt = match.time;
     }
+    if (match.phase === PHASE.LIVE) match.phaseEndsAt = Math.max(match.phaseEndsAt, match.time + 300000);
   };
   hold();
   const timer = setInterval(hold, 500);

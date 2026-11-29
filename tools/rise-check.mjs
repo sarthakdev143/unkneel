@@ -16,7 +16,7 @@
 // Out (--out, default C:/Users/umesh/.claude/unkneel-tools/rise): one MP4 per phase and the whole run,
 // screenshots (first person on the knees, the stamp, the third-person kneels), events.json and
 // summary.json (what the server and the page saw: down, rise, finish, bleed-out).
-//   npx vite build && node tools/rise-check.mjs --port=3163 [--dist=dist] [--out=<dir>] [--quality=medium] [--view=821x462]
+//   npx vite build && node tools/rise-check.mjs --port=3163 [--dist=dist] [--out=<dir>] [--quality=medium] [--view=821x462] [--slow=4]
 // Never port 3000 (the live game) or 3100 (the owner's preview). One visible window, about a minute.
 import { createRequire } from 'node:module';
 import { resolve, dirname, join } from 'node:path';
@@ -36,6 +36,9 @@ const port = Number(arg('port', 3163));
 if (port === 3000 || port === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');
 const distDir = resolve(arg('dist', join(root, 'dist')));
 const quality = arg('quality', 'medium');
+// --slow=<n> (CI: software WebGL, a frame or two a second): the aim-driver's windows (the page aims and fires, a
+// frame at a time) are n times as long. The verdicts are the same.
+const SLOW = Math.max(1, Number(arg('slow', 1)) || 1);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const { startServer } = await import('../server/index.js');
@@ -326,7 +329,7 @@ try {
     e1.player.state.health = 25;
     e1.player.state.spawnProt = 0;
     await setAim({ id: e1.player.id, h: 1.2, fire: true });
-    await waitFor(() => !human.state.downed || !human.state.alive, 3500, 10);
+    await waitFor(() => !human.state.downed || !human.state.alive, 3500 * SLOW, 10);
     await setAim(null);
     // e1, dropped by the rise, is held on its knees for the finish phase: a slow screenshot on a loaded
     // laptop (one took 7 s) must not let it bleed out first and fail the finish.
@@ -345,7 +348,7 @@ try {
     e1.player.bleedAt = match.time + 20000;
     await sleep(Math.max(0, RISE.GRACE * 1000 - 300));
     await setAim({ id: e1.player.id, h: 0.75, fire: true });
-    await waitFor(() => !e1.player.state.alive, 3500, 10);
+    await waitFor(() => !e1.player.state.alive, 3500 * SLOW, 10);
     await setAim(null);
     summary.checks.finish = { e1Dead: !e1.player.state.alive };
     await sleep(1500);

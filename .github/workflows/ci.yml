@@ -60,10 +60,10 @@ jobs:
             group: firstmin
             run: node tools/firstmin-check.mjs --out ci-out --tag ci --strict
           # Headed only (a visible window, as on the owner's laptop): under a virtual X display. Its aim and
-          # fire windows are wall-clock, so it draws less (low quality, CrazyGames' smallest frame).
+          # fire windows are wall-clock: it draws less (low quality, CrazyGames' smallest frame) and waits 4x.
           - check: rise
             group: rise
-            run: xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" node tools/rise-check.mjs --out=ci-out --quality=low --view=821x462
+            run: xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" node tools/rise-check.mjs --out=ci-out --quality=low --view=821x462 --slow=4
     name: browser (${{ matrix.check }})
     defaults:
       run:
