@@ -111,6 +111,8 @@ const SIZE_EXCEPTIONS = new Map([
   ['client/src/ui/shell/postmatch.css .sh-post__n', 'var(--bl-size-hud-m)'],
   // The Match report's K / D / A, counting up at that same numeral size (9.12).
   ['client/src/ui/shell/report.css .sh-rp__big', 'var(--bl-size-hud-m)'],
+  // Its MEDALS tab's rare medals at that numeral size too, in the brass (streaks: the reel's last, rarest words).
+  ['client/src/ui/shell/report.css .sh-rp__medal.is-rare', 'var(--bl-size-hud-m)'],
 ]);
 const FAMILIES = new Set(['var(--bl-font-display)', 'var(--bl-font-body)', 'inherit']);
 /** Google's own button keeps Google's face (its branding rules). */

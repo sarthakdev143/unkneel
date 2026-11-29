@@ -32,13 +32,15 @@
   white-space: nowrap;
   color: var(--hud-text);
   text-shadow: var(--hud-shadow);
-  font-size: calc(var(--hud-px) * 16);
+  font-size: var(--bl-size-text);
 }
 .hud-stamp.is-skill .hud-stamp__name {
   font-size: var(--bl-size-hud-m);
+  font-stretch: var(--bl-width-num);
 }
 .hud-stamp.is-rare .hud-stamp__name {
   font-size: var(--bl-size-hud-l);
+  font-stretch: var(--bl-width-num);
   color: var(--hud-accent);
   background: var(--hud-band);
   padding: 0 calc(var(--hud-px) * 48);

@@ -309,6 +309,21 @@ test('the Match report is lazy: its code and its sheet are a chunk of their own,
   assert.doesNotMatch(html, /href="[^"]*\/matchReport-[\w-]+\.(?:js|css)"/, 'index.html preloads neither');
 });
 
+test('the medal family is lazy (streaks): its sounds, its stamp and its sheet are chunks the audio and the HUD import() with the match, in the total, not in the first load', async () => {
+  // audio/medals.js (with medalMix.js and medalFiles.js), ui/hud/medals.js (with hudMedals.css) and the
+  // shared/medals.js they share with Training and the report: rollup names each chunk after its module.
+  const medalChunks = (files, ext) => files.filter((f) => new RegExp(`[\\\\/]medals-[\\w-]+\\.${ext}$`).test(f));
+  const first = await reachable(DIST, { firstLoad: true });
+  const all = await initialAssets();
+  for (const ext of ['js', 'css']) assert.deepEqual(medalChunks(first, ext), [], `medals .${ext}: not in the first load`);
+  assert.ok(medalChunks(all, 'js').length >= 2, 'the medal sounds and the medal stamp: chunks in the total');
+  assert.equal(medalChunks(all, 'css').length, 1, 'the stamp\'s sheet: a chunk in the total');
+  const texts = await Promise.all(medalChunks(all, 'js').map((f) => readFile(f, 'utf8')));
+  assert.ok(texts.some((t) => t.includes('audio-medals/')),'the chunk with the medal family\'s files is one of them');
+  const html = await readFile(join(DIST, 'index.html'), 'utf8');
+  assert.doesNotMatch(html, /href="[^"]*\/medals-[\w-]+\.(?:js|css)"/, 'index.html preloads none of them');
+});
+
 test('Profile is lazy: its code is a chunk of its own, in the total, not in the first load; its sheets stay in the first load', async () => {
   // The shell import()s panelProfile.js (with progressKit.js) the first time Profile is asked for, and while a match loads
   // (CONTRACT 9.12). profile.css (Sign in uses it too) and progress.css (shell-wide tokens) stay in the shell's sheet.

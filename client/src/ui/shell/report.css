@@ -270,6 +270,7 @@
 }
 .sh-rp__medal.is-rare {
   font-size: var(--bl-size-hud-m);
+  font-stretch: var(--bl-width-num);
   color: var(--sh-rp-brass);
 }
 .sh-rp__mcount {

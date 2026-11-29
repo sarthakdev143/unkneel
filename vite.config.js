@@ -224,7 +224,9 @@ export default defineConfig({
         codeSplitting: {
           groups: [
             { name: 'three', test: /node_modules[\\/]three[\\/]/, priority: 30, includeDependenciesRecursively: false },
-            { name: 'shared', test: /[\\/]shared[\\/]/, priority: 20, includeDependenciesRecursively: false },
+            // shared/medals.js (the medal rules, their words, the reel's order) is only for chunks that load later (the
+            // medal sounds and stamp, Training, the match report): out of the boot chunk (streaks).
+            { name: 'shared', test: (id) => /[\\/]shared[\\/]/.test(id) && !/[\\/]shared[\\/]medals\.js$/.test(id), priority: 20, includeDependenciesRecursively: false },
             { name: 'materials', test: inFolder('/client/src/materials/', '/client/src/materials/dev/', '/client/src/materials/genClient.js'), priority: 10, includeDependenciesRecursively: false },
             { name: 'weapon-models', test: inFolder('/client/src/models/weapons/'), priority: 10, includeDependenciesRecursively: false },
             // The world assets' container is loaded with the files, and the mesher (with its sample table) only
