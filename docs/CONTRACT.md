@@ -6203,8 +6203,10 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   mix(0.8, 0.58, far), 1 − facing)`, in the highlight colour to the emitted light, and no fill: the body
   keeps its own colours (the old soft rim `1.6 × (1 − facing)^mix(3.5, 2, far)` with a fill `mix(0.035,
   0.16, far)` was picked against it with screenshots at 15 and 40 m on every map at low, `tools/readability.mjs`:
-  it read as a red blob far away and lost ground on Railyard's new haze; the contour's mean dL went
-  20.8 / 27.6 / 26.3 / 24.5 on main to 25.5 / 32.5 / 27.1 / 27.5, Drydock / Sandhaven / Railyard / Test Range;
+  it read as a red blob far away and lost ground on Railyard's new haze; with 11 dummies, 15 and 40 m, the
+  mean dL went 30.9 / 27.8 / 29.6 / 25.0 on main to 32.0 / 30.8 / 29.9 / 26.4, Drydock / Sandhaven / Railyard /
+  Test Range, and at 40 m 12.9 → 17.3 (Drydock), 30.1 → 30.4 (Railyard), 14.2 → 16.8 (Test Range); Sandhaven
+  has no clear 40 m sight line from its spawns;
   far away, where a soldier is a few pixels tall, the band widens; in the material, so depth-tested: never
   through a wall); and a lift of the body's own colours, `1.2 × albedo × (1 − smoothstep(0, 0.12, luma of
   the lit colour))`, added to the lit colour before it is written: dark kit in shade no longer sinks
