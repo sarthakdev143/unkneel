@@ -310,6 +310,9 @@ try {
     await waitFor(() => human.state.downed || !human.state.alive, 4000, 10);
     clearInterval(keepAiming);
     e1.want.buttons = 0;
+    // Held on the knees until the rise phase: on a loaded laptop the screenshots below have stalled long
+    // enough for the player to bleed out before it (the bleed phase drops it afresh, with its own clock).
+    if (human.state.downed) human.bleedAt = match.time + 30000;
     summary.checks.dropped = { downed: human.state.downed, alive: human.state.alive, ms: Date.now() - t0 };
     // On the knees: the camera has dropped, the grey and the arc are up, the sidearm comes up.
     await sleep(900);
