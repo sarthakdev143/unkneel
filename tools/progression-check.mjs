@@ -145,6 +145,8 @@ try {
   await page.goto(`http://127.0.0.1:${PORT}/`);
   await waitState(['menu'], 180000);
   await page.waitForFunction(() => (window.__bl?.ctx?.game?.getProfile?.()?.challenges || []).length > 0, null, { timeout: 30000 });
+  // A headless page left in the background may stop producing frames (and with them the HUD's updates).
+  await page.bringToFront();
   rec = await recorder();
   await sleep(2200);
   rec?.segment(3);
