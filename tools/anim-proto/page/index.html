@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>anim spike: procedural vs mocap</title>
+    <style>
+      html, body { margin: 0; background: #111; overflow: hidden; }
+      canvas { display: block; }
+      .lab { position: absolute; font: 600 15px/1.25 system-ui, Segoe UI, Arial, sans-serif; color: #fff; text-shadow: 0 1px 3px #000, 0 0 8px #000; pointer-events: none; }
+      #l { left: 14px; top: 10px; }
+      #r { left: 654px; top: 10px; }
+      #seg { left: 0; right: 0; bottom: 12px; text-align: center; font-size: 20px; letter-spacing: 0.04em; }
+      #segL { left: 14px; bottom: 44px; font-size: 12px; font-weight: 500; opacity: 0.9; }
+      #segR { left: 654px; bottom: 44px; font-size: 12px; font-weight: 500; opacity: 0.9; }
+      #div { position: absolute; left: 639px; top: 0; width: 2px; height: 720px; background: #000; }
+      .sub { font-weight: 500; font-size: 12px; opacity: 0.85; }
+    </style>
+  </head>
+  <body>
+    <canvas id="gl" width="1280" height="720"></canvas>
+    <div id="div"></div>
+    <div class="lab" id="l">TODAY: procedural animator (live code)<br /><span class="sub">same scan soldier, same speeds</span></div>
+    <div class="lab" id="r">MOCAP retargeted (prototype)<br /><span class="sub">legs/pelvis/spine from mocap + foot-lock IK, aim + arms procedural</span></div>
+    <div class="lab" id="segL"></div>
+    <div class="lab" id="segR"></div>
+    <div class="lab" id="seg"></div>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>
