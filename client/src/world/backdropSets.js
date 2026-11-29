@@ -8,14 +8,17 @@
 //            few towers), palms and scrub, water towers, masts
 //   range    woodland (single trees in front of three belts of tree line),
 //            sheds, a range tower, a water tower, lattice masts
+//   city     the rest of a cold city round Cordon: brick tenements and concrete
+//            blocks on photo surfaces, rooftop tanks, masts, a high-rise skyline
 
-import { containerBlock, freighter, latticeMast, quayCrane, rangeTower, shed, skyline, tankFarm, townBlock, townTower, waterTower } from './backdropParts.js';
+import { cityBlock, containerBlock, freighter, latticeMast, quayCrane, rangeTower, shed, skyline, tankFarm, townBlock, townTower, waterTower } from './backdropParts.js';
 
 /** World surfaces the structures of a theme are built from: at most three, one draw call each. */
 export const SET_SURFACES = Object.freeze({
   harbour: ['metal_corrugated', 'painted_metal', 'concrete'],
   desert: ['plaster', 'wood_planks', 'painted_metal'],
   range: ['metal_corrugated', 'painted_metal', 'concrete'],
+  city: ['city_brick', 'city_concrete', 'painted_metal'],
 });
 
 /** Tree portraits a theme plants (backdropCards.js paints only these). */
@@ -23,6 +26,7 @@ export const SET_CARDS = Object.freeze({
   harbour: [],
   desert: ['palm', 'scrub', 'dead'],
   range: ['conifer', 'broadleaf', 'dead', 'scrub', 'treeline'],
+  city: [],
 });
 
 /**
@@ -92,6 +96,16 @@ export async function buildSet(site) {
       [5, 30, 110, (p) => waterTower(site.frame(p, rng() * 1.5), rng), { phase: 0.6 }],
       [6, 25, 120, (p, a) => townTower(site.frame(p, turn(a, 0.8)), rng), { phase: 0.8 }],
       [7, 60, 200, (p) => latticeMast(site.frame(p, rng() * 1.5), 22 + rng() * 10, 0x9a9488), { phase: 1.1 }],
+    ];
+  } else if (theme === 'city') {
+    // Blocks of five to nine storeys hard against the cordon, taller and plainer further out, a
+    // high-rise skyline in the haze. Nothing nearer than 8 m: the map's own facades are the near wall.
+    plan = [
+      [26, 8, 40, (p, a) => cityBlock(site.frame(p, site.facing(a)), rng, true)],
+      [30, 40, 120, (p, a) => cityBlock(site.frame(p, turn(a, 0.3)), rng, false), { phase: 0.35 }],
+      [16, 220, 400, (p) => skyline(site.frame({ x: p.x, y: 0, z: p.z }, 0), rng, 'city_concrete'), { phase: 0.1 }],
+      [4, 50, 160, (p) => latticeMast(site.frame(p, rng() * 1.5), 26 + rng() * 12, 0x8a8c8e), { phase: 0.8 }],
+      [3, 30, 90, (p) => waterTower(site.frame(p, rng() * 1.5), rng), { phase: 1.9 }],
     ];
   } else {
     plan = [

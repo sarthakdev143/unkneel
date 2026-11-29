@@ -2828,10 +2828,10 @@ less) a lean round a corner is rare, and the stab and slash keep their simple ax
 with the catalogue id / name, authors the map and returns `b.finish()`. Nothing else is required;
 the registry finds the file by id. `build()` MUST be deterministic and side-effect free.
 
-**Registry** (`shared/maps/index.js`): known ids are `drydock`, `sandhaven`, `railyard`, `testrange`
-(dev-only), in that lobby order. Files are loaded lazily inside `try/catch`, so a missing or broken map file just
+**Registry** (`shared/maps/index.js`): known ids are `drydock`, `sandhaven`, `railyard`, `cordon`,
+`testrange` (dev-only), in that lobby order. Files are loaded lazily inside `try/catch`, so a missing or broken map file just
 leaves that map unavailable. Under Vite the
-loader is an `import.meta.glob` over the four literal file names (one lazy chunk per map file
+loader is an `import.meta.glob` over the literal file names, one per catalogue id (one lazy chunk per map file
 that exists, no request and no 404 for one that does not); the list must name every catalogue id.
 The build keeps each map file in that chunk of its own (`vite.config.js`, `isMapFile`: every
 `shared/maps/<id>.js` but the machinery, `builder`, `index`, `plan`, `reach`, `shapes`,
@@ -5793,7 +5793,7 @@ progress (`'Generating materials'`, `'Building geometry'`, `'Baking light'`, `'P
    `renderOrder = RENDER_ORDER.STATIC_DECAL`.
 5. **Light fixtures** for `mapDef.lights` per `fixture` (emissive; the light itself is the
    engine's). A `tube` runs along world X, or along Z when `|dir.z| > |dir.x|`.
-6. **Backdrop** per `lighting.backdrop` (`harbour`, `desert`, `range`): geometry beyond the walls
+6. **Backdrop** per `lighting.backdrop` (`harbour`, `desert`, `range`, `city`: the brick and concrete blocks round Cordon on its photo surfaces, generated geometry kept beyond the walls and in the haze): geometry beyond the walls
    out to the fog so no void is ever visible from any reachable point, plus distant life (smoke
    plumes, haze).
 
@@ -8032,8 +8032,6 @@ Footstep classes: `concrete`, `dirt`, `sand`, `gravel`, `metal`, `wood`, `tile`,
 
 Footstep classes: `concrete`, `dirt`, `sand`, `gravel`, `metal`, `wood`, `tile`, `soft`. Impact classes: `stone`, `plaster`, `dirt`, `sand`, `metal`, `wood`, `glass`, `rubber`, `soft`, `flesh` (`flesh` is used for player hits only).
 
-Footstep classes: `concrete`, `dirt`, `sand`, `gravel`, `metal`, `wood`, `tile`, `soft`. Impact classes: `stone`, `plaster`, `dirt`, `sand`, `metal`, `wood`, `glass`, `rubber`, `soft`, `flesh` (`flesh` is used for player hits only).
-
 ### 13.5 Props (`shared/props.js`)
 
 Local space: origin = centre of the footprint at ground level; elongated props run along X;
@@ -8240,15 +8238,18 @@ parts 6 m up), `pipe_run` (on a wall face), `traffic_cone` (below the knee), `se
 | `drydock` | Drydock | no | `shared/maps/drydock.js` | Container port at golden hour. A long quay sight line, a tight container maze and a warehouse interior. |
 | `sandhaven` | Sandhaven | no | `shared/maps/sandhaven.js` | Sun-bleached desert town. A market square, narrow alleys, rooftops and a walled courtyard. |
 | `railyard` | Railyard | no | `shared/maps/railyard.js` | Freight yard at dusk. Wagon sight lines, a two-floor switch tower and an engine house of pits and catwalks. |
+| `cordon` | Cordon | no | `shared/maps/cordon.js` | Quarantined city block on a cold morning. A shuttered alley with a fire escape, a checkpoint street and a walled car park. |
 | `testrange` | Proving Ground | yes | `shared/maps/testrange.js` | Compact training yard with a two-storey office, cover lanes and a vehicle ramp. |
 
-Lighting presets carry `ambience` and `backdrop` ids: `harbour` (Drydock, and Railyard at dusk), `desert` (Sandhaven), `range` (Proving Ground). `DEFAULT_LIGHTING` in `shared/maps/builder.js` lists every field with a neutral value.
+Cordon (92 × 72 m, mirrored about x = 0) is drawn only with photo surfaces (`city_*`) and the Cordon kit (`kit_*`): no procedural prop, no decal, and every light `fixture: 'none'` (no generated fixture mesh; its sodium lights stand at `kit_street_lamp` posts) (`tests/map-cordon-design`). Its three lanes (alley 8 m, street 18 m, courtyard 16 m) hold no open standing sight line over 60 m, and its cover keeps the RISE heights (kneel shoot-over 0.8–1.0 m, kneel-hide 1.2–1.42 m, full from 1.6 m).
+
+Lighting presets carry `ambience` and `backdrop` ids: `harbour` (Drydock, Railyard at dusk, and Cordon's ambience), `desert` (Sandhaven), `range` (Proving Ground), and the `city` backdrop (Cordon). `DEFAULT_LIGHTING` in `shared/maps/builder.js` lists every field with a neutral value.
 
 **Concealment per map** (sight blockers, 5.1 / 5.6; `tests/map-sight` pins the counts): Sandhaven
 35 bushes (some on planters, which hide a crouched player whole), 26 awnings, 12 washing lines, 5
 market stall canopies, 10 palm crowns and 4 sign boards; Drydock 9 sign boards, 2 awnings and the
 canopies over the warehouse's two side doors (trims marked `sight`); Railyard 7 sign boards;
-Proving Ground 2 bushes, an awning, a sign board, a market stall and a palm. Railyard's flatcar
+Cordon none (no kit prop has sight boxes); Proving Ground 2 bushes, an awning, a sign board, a market stall and a palm. Railyard's flatcar
 loads (a container, a timber stack, steel coils) are no concealment but cover: each drawn box is
 also a solid (`NO_RENDER`, decals on its faces), so a load stops bullets and sight as it looks;
 their clips already kept players off them, so movement and routes are unchanged.
