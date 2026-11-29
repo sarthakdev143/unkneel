@@ -95,6 +95,12 @@ export const CATEGORY = Object.freeze({
   feedback: { bus: 'ui', gain: 1, ref: 1, max: 1, rolloff: 1, send: 0, prio: 10, pitchVar: 0.02, gainVar: 0.04, air: 0 },
   // gameplay information (countdown, announcements, recon sweep, medals): interface volume, not music
   alert: { bus: 'ui', gain: 0.78, ref: 1, max: 1, rolloff: 1, send: 0, prio: 9, pitchVar: 0, gainVar: 0, air: 0 },
+  // the medal family (streaks, audio/medals.js): the stingers and the announcer as information (the
+  // interface bus: never muffled, never ducked by gunfire), the announcer above everything but the hit;
+  // the barks in the world (positional, muffled like it), a step under the gunfight's own priority
+  medal: { bus: 'ui', gain: 0.78, ref: 1, max: 1, rolloff: 1, send: 0, prio: 9, pitchVar: 0, gainVar: 0, air: 0 },
+  announcer: { bus: 'ui', gain: 0.85, ref: 1, max: 1, rolloff: 1, send: 0, prio: 10, pitchVar: 0, gainVar: 0, air: 0 },
+  bark: { bus: 'foley', gain: 0.9, ref: 3, max: 45, rolloff: 0.9, send: 0.08, prio: 6, pitchVar: 0.02, gainVar: 0.05, air: 0.6 },
   // mood (match start, victory, defeat, death): music volume
   sting: { bus: 'music', gain: 1, ref: 1, max: 1, rolloff: 1, send: 0, prio: 9, pitchVar: 0, gainVar: 0, air: 0 },
   music: { bus: 'music', gain: 0.55, ref: 1, max: 1, rolloff: 1, send: 0, prio: 10, pitchVar: 0, gainVar: 0, air: 0 },

@@ -132,11 +132,25 @@ export function createGraph(ac, opts = {}) {
   for (const name of [...BUSES, 'body']) busGain[name] = 1;
   /** @type {Record<string, GainNode>} */
   const buses = {};
+  // The duck (streaks, 9.11): the music and the ambience pass a gain of their own after their bus
+  // volume, which the medal stingers, the announcer and the barks pull down for a moment. The weapons
+  // bus has none: a medal never ducks the gunfight.
+  /** @type {Record<string, GainNode>} */
+  const duckNodes = {};
   for (const name of ['weapons', 'ambience', 'music']) {
     const g = ac.createGain();
-    g.connect(UNMUFFLED_BUSES.includes(name) ? pre : world);
+    let to = UNMUFFLED_BUSES.includes(name) ? pre : world;
+    if (name !== 'weapons') {
+      const d = ac.createGain();
+      d.connect(to);
+      duckNodes[name] = d;
+      to = d;
+    }
+    g.connect(to);
     buses[name] = g;
   }
+  let duckLevel = 1;
+  let duckUntil = 0;
 
   // ---- reverb: two generated impulse responses, cross-faded by cover ----
   const reverbIn = ac.createGain();
@@ -305,6 +319,30 @@ export function createGraph(ac, opts = {}) {
         if (v.startTime > t) setAt(v.to[path].gain, gain, v.startTime);
         else v.to[path].gain.setTargetAtTime(gain, t, 0.03);
       }
+    },
+
+    /**
+     * Hold the music and the ambience at `level` (a gain) for `hold` seconds, then let them back over
+     * `release`. A duck already holding deeper or longer keeps its depth and its end: overlapping cues
+     * never pump the bed up and down.
+     * @param {number} level 0..1 @param {number} hold seconds @param {number} [attack] @param {number} [release]
+     */
+    duck(level, hold, attack = 0.05, release = 0.45) {
+      const t = ac.currentTime;
+      const active = t < duckUntil;
+      const lv = active ? Math.min(level, duckLevel) : level;
+      const until = Math.max(active ? duckUntil : 0, t + hold);
+      duckLevel = lv;
+      duckUntil = until;
+      for (const d of Object.values(duckNodes)) {
+        d.gain.cancelScheduledValues(t);
+        d.gain.setTargetAtTime(lv, t, Math.max(0.005, attack / 3));
+        d.gain.setTargetAtTime(1, until, Math.max(0.01, release / 3));
+      }
+    },
+    /** The duck now: its depth and its end (audio clock), for the tests and the debug commands. */
+    duckState() {
+      return { level: ac.currentTime < duckUntil ? duckLevel : 1, until: duckUntil, buses: Object.keys(duckNodes) };
     },
 
     /** Master muffle cutoff, eased with time constant `tc` seconds. */

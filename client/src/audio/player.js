@@ -126,11 +126,13 @@ export function createPlayer(deps) {
    * @param {string|null} bus bus override
    * @param {number} [send] multiplier on the category's reverb send
    * @param {{sub: AudioBuffer, body: number}|null} [low] the Heavy gun feel's low end (a local shot, never queued)
+   * @param {boolean} [exact] scheduled on the audio clock now whatever its delay, never through the queue (which
+   *   drops a cue the frame loop reaches late): a layer that must land exactly on another sound (UNKNEELED on the rise)
    * @returns {number} voice index, -2 when queued, -1 when dropped
    */
-  function emit(rec, spatial, x, y, z, gain, rate, delay, group, reach, occ, bus, send = 1, low = null) {
+  function emit(rec, spatial, x, y, z, gain, rate, delay, group, reach, occ, bus, send = 1, low = null, exact = false) {
     if (!rec || !deps.isRunning()) return -1;
-    if (delay > DIRECT_MAX) {
+    if (delay > DIRECT_MAX && !exact) {
       if (qCount >= QUEUE) return -1;
       const i = qCount++;
       qRec[i] = rec;
@@ -189,6 +191,10 @@ export function createPlayer(deps) {
     /** Positional at x, y, z. */
     at(rec, x, y, z, gain = 1, rate = 1, delay = 0, group = 0, reach = 1, occ = -1) {
       return emit(rec, true, x, y, z, gain, rate, delay, group, reach, occ, null);
+    },
+    /** Non-positional, `delay` ahead on the audio clock itself (never queued): it lands exactly then. */
+    flatExact(rec, gain = 1, rate = 1, delay = 0, group = 0, bus = null) {
+      return emit(rec, false, 0, 0, 0, gain, rate, delay, group, 1, 0, bus, 1, null, true);
     },
     flatId(id, gain = 1, rate = 1, delay = 0, group = 0) {
       return emit(bank.get(id), false, 0, 0, 0, gain, rate, delay, group, 1, 0, null);

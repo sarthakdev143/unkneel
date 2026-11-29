@@ -55,6 +55,8 @@ export const SETTING_NOTES = Object.freeze({
   volMusic: 'Menu music and the match start, victory and defeat themes.',
   soundCheck: 'Play the feedback sounds at your current levels.',
   volUi: 'Menu and interface sounds.',
+  volVoice: 'The soldiers calling out: reloading, frag out, down, back up.',
+  volAnnouncer: 'The voice that calls your medals and streaks.',
   muted: 'Silences the game. M toggles this at any time.',
   crosshairPreview: 'Your crosshair at the centre of the screen. Auto follows the weapon.',
   crosshairStyle: 'Auto: a different figure for each weapon class.',

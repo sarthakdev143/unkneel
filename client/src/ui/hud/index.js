@@ -88,6 +88,15 @@ export function createHud() {
     );
     return riseLoad;
   }
+  /** The medal stamp and the killfeed's medal words (6.4 Medals): a chunk of their own, loaded with the first match of any mode. */
+  let medalsLoad = null;
+  function loadMedals() {
+    medalsLoad ||= import('./medals.js').then(
+      (m) => add('medals', (h) => m.createMedals(h, named.feed)),
+      (err) => ctx.debug?.reportError('hud.medals', err),
+    );
+    return medalsLoad;
+  }
 
   /** The per-frame sample: filled once in update(), read by every widget. */
   const S = {
@@ -360,6 +369,7 @@ export function createHud() {
       // for at onMatchStart, after the world's build, it could come after its start card's moment).
       hud.on(EV.MATCH_INCOMING, (p) => {
         if (p?.match?.mode === 'rise') loadRise();
+        loadMedals();
       });
       hud.on(EV.POINTER_LOCK, (p) => {
         if (p && !p.locked) engaged = true;
@@ -386,6 +396,7 @@ export function createHud() {
     },
     onMatchStart(match) {
       if (match && match.mode === 'rise') loadRise();
+      if (match) loadMedals();
       engaged = false;
       died = false;
       setBehind(false);
@@ -406,6 +417,8 @@ export function createHud() {
     },
     /** Private (tests, dev): the Rise HUD, loaded now; resolves once it is in. */
     loadRise,
+    /** Private (tests, dev): the medal stamp, loaded now; resolves once it is in. */
+    loadMedals,
     setVisible(visible) {
       allowed = !!visible;
     },

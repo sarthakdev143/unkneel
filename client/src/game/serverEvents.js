@@ -204,7 +204,10 @@ export function createServerEvents(g) {
         }
         if (ev.killer === you && !local) {
           const ids = medalIds(ev.medals);
-          bus.emit(EV.SCORE_POPUP, { points: ev.score, label: ev.headshot ? 'HEADSHOT' : 'KILL', medals: ids });
+          // The popup stacks (streaks): the kill's points, then the headshot's on a line of its own.
+          const head = ev.headshot ? Math.min(SCORE.HEADSHOT, ev.score) : 0;
+          bus.emit(EV.SCORE_POPUP, { points: ev.score - head, label: 'KILL', medals: ids });
+          if (head > 0) bus.emit(EV.SCORE_POPUP, { points: head, label: 'HEADSHOT', medals: [] });
           for (const id of ids) bus.emit(EV.MEDAL, { id, name: MEDAL_NAMES[id] || id.toUpperCase() });
         }
         if (ev.assists.includes(you)) bus.emit(EV.SCORE_POPUP, { points: SCORE.ASSIST, label: 'ASSIST', medals: [] });

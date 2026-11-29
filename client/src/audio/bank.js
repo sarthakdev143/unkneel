@@ -254,7 +254,7 @@ export function createBank(opts = {}) {
       const jobs = [];
       for (const id of ids) {
         const r = byId.get(id);
-        if (r) for (let v = 0; v < r.variants; v++) jobs.push([r.index, v]);
+        if (r && r.render) for (let v = 0; v < r.variants; v++) jobs.push([r.index, v]);
       }
       enqueue(jobs, true);
     },
@@ -284,6 +284,8 @@ export function createBank(opts = {}) {
     buffer(rec, variant, ac, force = false) {
       const have = rec.buffers[variant];
       if (have) return have;
+      // a registered file-only sound (register): nothing to render, silent until its file is installed
+      if (!rec.render) return null;
       let d = rec.data[variant];
       if (!d) {
         if (rec.heavy && !force) {
@@ -346,10 +348,33 @@ export function createBank(opts = {}) {
       return true;
     },
 
+    /**
+     * A sound that is only ever its recorded files (the medal family, medalFiles.js): no recipe, silent
+     * (`buffer` null) until samples.js installs its files. Idempotent; a catalogue id is returned as it is.
+     * @param {string} id @param {string} catName a mix.js CATEGORY
+     * @returns {SoundRecord}
+     */
+    register(id, catName) {
+      const have = byId.get(id);
+      if (have) return have;
+      /** @type {SoundRecord} */
+      const rec = {
+        id, index: -1, cat: CATEGORY[catName] || CATEGORY.alert, catName, variants: 1, heavy: true, render: null,
+        data: [null], buffers: [null], fall: [null], last: -1, asked: true, deferred: true, sampled: false,
+      };
+      byId.set(id, rec);
+      return rec;
+    },
+
     /** The recorded files of `id` could not be had: its recipe is rendered after all. */
     release(id) {
       const rec = byId.get(id);
       if (!rec || !rec.deferred) return;
+      // a registered file-only sound has no recipe to fall back on: it stays silent
+      if (!rec.render) {
+        rec.deferred = false;
+        return;
+      }
       rec.deferred = false;
       // the siblings its first render left out: queued now if anything has asked for this id
       if (!warmStarted && !rec.asked) return;

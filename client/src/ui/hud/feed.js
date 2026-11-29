@@ -4,6 +4,8 @@
 // the same list as quiet notes. A row may carry words in place of the weapon (`verb`, its look
 // `kind`): RISE's lines, written by its own module (rise.js) through push() and decorate. Your own kill
 // (`mine`) carries a brass hairline under its row, drawn in with scaleX as the row comes in, once.
+// A kill that earned a rare medal carries its word after the victim, in brass, for everyone (`tag`:
+// "SHUTDOWN", "MASSACRE", "UNSTOPPABLE"), written by the medal HUD (medals.js) through addDecorator.
 
 import { EV } from '../../../../shared/events.js';
 import { h, textCell, flag, variant, pulse } from './util.js';
@@ -25,7 +27,7 @@ export function createFeed(hud) {
     life: LIFE_MS,
     insert: 'end',
     rowVar: 'var(--hud-feed-row)',
-    createItem: () => ({ note: '', killer: '', victim: '', cause: 'world', headshot: false, killerTone: '', victimTone: '', verb: '', kind: '', mine: false, drawn: true }),
+    createItem: () => ({ note: '', killer: '', victim: '', cause: 'world', headshot: false, killerTone: '', victimTone: '', verb: '', kind: '', mine: false, drawn: true, tag: '' }),
     createCells(row) {
       const box = h('div', 'hud-feed__box', row);
       const killer = h('span', 'hud-feed__name', box);
@@ -35,6 +37,7 @@ export function createFeed(hud) {
       box.append(head);
       const verb = h('span', 'hud-feed__verb', box);
       const victim = h('span', 'hud-feed__name', box);
+      const tag = h('span', 'hud-feed__tag', box);
       const line = h('i', 'hud-feed__line', box);
       return {
         draw: pulse(line, [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: 320 }),
@@ -51,6 +54,8 @@ export function createFeed(hud) {
         setNoKiller: flag(killer, 'is-hidden'),
         setHead: flag(head, 'is-on'),
         setNote: flag(box, 'is-note'),
+        setTag: textCell(tag),
+        setTagOn: flag(tag, 'is-on'),
       };
     },
     render(c, item) {
@@ -65,6 +70,8 @@ export function createFeed(hud) {
       c.setVerb(note ? '' : item.verb);
       c.setKind(note ? '' : item.kind);
       c.setHead(!note && !item.verb && item.headshot);
+      c.setTag(note ? '' : item.tag);
+      c.setTagOn(!note && item.tag !== '');
       setGlyph(c.glyph, item.cause);
       c.setMine(item.mine);
       // Drawn in once, as the row comes in: a shift moves it to another row already drawn, and a row
@@ -83,6 +90,8 @@ export function createFeed(hud) {
 
   // Payloads are pooled by their producer: copy the fields inside the fill callback, synchronously.
   let pending = null;
+  /** More writers of a kill's row, after `decorate` (RISE's): the medal HUD's tag. */
+  const decorators = [];
   const fillKill = (item) => {
     const p = pending;
     // A death without a killer (fall, kill plane) or by one's own grenade: the name, then the cause.
@@ -98,11 +107,19 @@ export function createFeed(hud) {
     item.kind = '';
     item.mine = p.killerRelation === 'self' && !solo;
     item.drawn = false;
+    item.tag = '';
     if (api.decorate) api.decorate(item, p);
+    for (let i = 0; i < decorators.length; i++) decorators[i](item, p);
+  };
+  let pushFill = null;
+  const fillOther = (item) => {
+    item.tag = '';
+    pushFill(item);
   };
   let noteText = '';
   const fillNote = (item) => {
     item.note = noteText;
+    item.tag = '';
     item.killer = '';
     item.victim = '';
     item.cause = 'world';
@@ -134,9 +151,16 @@ export function createFeed(hud) {
     reset() {
       list.clear();
     },
+    /** Another writer of every kill row, after `decorate`: `fn(item, killPayload)` (the medal HUD's tag). */
+    addDecorator(fn) {
+      decorators.push(fn);
+    },
     /** A row of another module's (RISE): `fill(item)` writes it, synchronously. */
     push(fill) {
-      list.push(fill, hud.now());
+      // a pooled row may still hold a kill's tag: another module's row starts without one
+      pushFill = fill;
+      list.push(fillOther, hud.now());
+      pushFill = null;
     },
     /** @type {((item: any, kill: any) => void)|null} rewrites a kill row (RISE: a finish, a bleed-out) */
     decorate: null,

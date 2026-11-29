@@ -24,7 +24,7 @@ function make(opts = {}) {
 test('defaults cover every key of the Settings typedef', () => {
   const { settings } = make();
   assert.deepEqual(SETTING_KEYS, [
-    'callsign', 'loadout', 'sensitivity', 'adsSensitivity', 'invertY', 'touchSensitivity', 'touchButtonOpacity', 'touchButtonSize', 'gamepadSensitivity', 'fov', 'volMaster', 'volEffects', 'volAmbience', 'volMusic', 'volUi',
+    'callsign', 'loadout', 'sensitivity', 'adsSensitivity', 'invertY', 'touchSensitivity', 'touchButtonOpacity', 'touchButtonSize', 'gamepadSensitivity', 'fov', 'volMaster', 'volEffects', 'volAmbience', 'volMusic', 'volUi', 'volVoice', 'volAnnouncer',
     'muted', 'quality', 'adsToggle', 'crouchToggle', 'leanToggle', 'showFps', 'showPing', 'hudSize', 'sprintToggle', 'enemyHighlight', 'enemyColor',
     'crosshairStyle', 'crosshairColor', 'crosshairSize', 'crosshairThickness', 'crosshairGap', 'crosshairOutline',
     'crosshairOutlineOpacity', 'crosshairDot', 'crosshairDotSize', 'crosshairOpacity', 'crosshairDynamic', 'crosshairHitColor',

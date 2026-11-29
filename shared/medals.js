@@ -6,7 +6,7 @@
 // The life streak ladder (STREAKS) is not medal bits: the `kill` event's `streak` names its step.
 
 import {
-  MEDAL, MEDALS, STREAKS, MEDAL_XP, POINT_BLANK_DISTANCE, LONGSHOT_DISTANCE, LONGSHOT_RANGE_MUL, QUICK_DRAW_WINDOW,
+  MEDAL, MEDALS, STREAKS, MEDAL_XP, medalIds, POINT_BLANK_DISTANCE, LONGSHOT_DISTANCE, LONGSHOT_RANGE_MUL, QUICK_DRAW_WINDOW,
   BLINDSIDE_FACING, NO_SCOPE_ADS, COMEBACK_DEATHS, BUZZER_BEATER_WINDOW, SHUTDOWN_STREAK,
 } from './constants.js';
 import { WEAPONS } from './weapons.js';
@@ -179,4 +179,54 @@ export function bestMedal(ids, streak) {
   const step = streakStep(streak);
   if (step && INFO.get(step.id).rank < rank) best = step.id;
   return best;
+}
+
+/**
+ * What one kill earns on screen and in sound (the HUD's stamp, audio/medals.js's stinger and announcer).
+ * @param {number} bits the kill event's MEDAL bits @param {number} streak its life streak
+ * @returns {{ids: string[], best: string|null, tier: string, voice: string|null, unkneeled: boolean}}
+ *   ids: the medals in display order, then the streak step; best: the one stamped big and played;
+ *   voice: the best voiced id, if any (the announcer's word)
+ */
+export function killMedals(bits, streak) {
+  const ids = medalIds(bits);
+  const step = streakStep(streak);
+  if (step) ids.push(step.id);
+  const best = bestOf(ids);
+  const voiced = ids.filter((id) => medalVoiced(id));
+  return { ids, best, tier: best ? medalTier(best) : '', voice: voiced.length ? bestOf(voiced) : null, unkneeled: ids.includes('unkneeled') };
+}
+
+/** The best (lowest rank) of a list of medal and step ids. */
+export function bestOf(ids) {
+  let best = null;
+  let rank = Infinity;
+  for (const id of ids) {
+    const m = medalInfo(id);
+    if (m && m.rank < rank) {
+      best = id;
+      rank = m.rank;
+    }
+  }
+  return best;
+}
+
+/** The reel lands every medal within this (s), each at most REEL_STEP apart; the last rings out. */
+export const REEL_SPAN = 5;
+export const REEL_STEP = 0.55;
+
+/**
+ * The medal reel (the match report's MEDALS, 9.12): every medal and streak step the player earned, the
+ * commonest first and the rarest last, each landing on its own beat; all of them within REEL_SPAN.
+ * @param {Record<string, number>} medals ResultRow.medals @returns {Array<{id: string, name: string, tier: string, count: number, at: number}>}
+ */
+export function reelPlan(medals) {
+  const rows = [];
+  for (const [id, count] of Object.entries(medals || {})) {
+    const m = medalInfo(id);
+    if (m && count > 0) rows.push({ id, name: m.name, tier: m.tier, count, rank: m.rank });
+  }
+  rows.sort((a, b) => b.rank - a.rank);
+  const step = rows.length > 1 ? Math.min(REEL_STEP, REEL_SPAN / (rows.length - 1)) : 0;
+  return rows.map((r, i) => ({ id: r.id, name: r.name, tier: r.tier, count: r.count, at: Math.round(i * step * 1000) / 1000 }));
 }

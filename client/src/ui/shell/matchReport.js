@@ -1,5 +1,8 @@
-// The Match report's view (CONTRACT 9.12, 2026-11-23; the model is reportModel.js): three tabs,
-// SUMMARY · WEAPONS · SCOREBOARD, SUMMARY first. Its own chunk: screenPostmatch import()s this when a
+// The Match report's view (CONTRACT 9.12, 2026-11-23; the model is reportModel.js): four tabs,
+// SUMMARY · MEDALS · WEAPONS · SCOREBOARD, SUMMARY first. MEDALS (streaks) is the medal reel: opened, your
+// medals land one at a time, the commonest first and the rarest last, each with its sound (the audio
+// plays the same plan on its own clock: opts.reel), all within REEL_SPAN; a fresh input or another tab
+// lands them all at once and lets the sound go (opts.stopReel). Under reduced motion they simply stand. Its own chunk: screenPostmatch import()s this when a
 // match starts loading (and again on show, should that have failed), so none of it is in the first load.
 //
 // Never empty and never moving on: the report stays until the player leaves the screen. SUMMARY comes
@@ -13,7 +16,7 @@ import { TEAM, TEAM_NAMES, isTeamMode } from '../../../../shared/constants.js';
 import { getMapMeta } from '../../../../shared/maps/index.js';
 import { h, setText, setClass } from './dom.js';
 import { reasonLabel, modeName, formatClock } from './model.js';
-import { REPORT_TABS, stepTab, reportSummary, reportWeapons, boardColumns, summaryPlan, summarySample, summarySounds } from './reportModel.js';
+import { REPORT_TABS, stepTab, reportSummary, reportMedals, reportWeapons, boardColumns, summaryPlan, summarySample, summarySounds } from './reportModel.js';
 
 /** One team's (or everyone's) final table: a head, then a hairline row a player. */
 function board(rows, opts) {
@@ -38,7 +41,8 @@ function board(rows, opts) {
 }
 
 /**
- * @param {{sound: (id: string) => void, base?: string}} opts the shell's UI sounds; the public folder's base
+ * @param {{sound: (id: string) => void, base?: string, reel?: (medals: Record<string, number>) => void, stopReel?: () => void}} opts
+ *   the shell's UI sounds; the public folder's base; the medal reel's sound (ctx.audio.playMedalReel) and its stop
  */
 export function createMatchReport(opts) {
   const base = opts.base || './';
@@ -66,8 +70,10 @@ export function createMatchReport(opts) {
   const weapons = panel('weapons', [weaponList]);
   const boards = h('div.sh-rp__boards');
   const boardPanel = panel('board', [boards]);
-  const panels = { summary, weapons, board: boardPanel };
-  const el = h('div.sh-rp', { 'aria-label': 'Match report' }, [head, summary, weapons, boardPanel]);
+  const medalList = h('div.sh-rp__mlist');
+  const medalsPanel = panel('medals', [medalList]);
+  const panels = { summary, medals: medalsPanel, weapons, board: boardPanel };
+  const el = h('div.sh-rp', { 'aria-label': 'Match report' }, [head, summary, medalsPanel, weapons, boardPanel]);
 
   // ---------------------------------------------------------------- state ---
   let tab = 'summary';
@@ -81,11 +87,63 @@ export function createMatchReport(opts) {
   /** @type {Array<{el: HTMLElement, value: number, text: string}>} */
   let counters = [];
 
+  // ---------------------------------------------------------------- MEDALS ---
+  /** The reel: its plan, its elements in landing order, its clock; it plays once a result, on its first opening. */
+  let reel = { plan: [], medals: {}, items: [], startAt: 0, playing: false, played: false };
+  let motion = true;
+  let clock = 0;
+  function renderMedals(result, me) {
+    const m = reportMedals(result, me);
+    const items = m.plan.map((p) =>
+      h(`div.sh-rp__medal.is-${p.tier}`, { data: { medal: p.id } }, [
+        h('span.sh-rp__mname', { text: p.name }),
+        p.count > 1 ? h('b.sh-rp__mcount.sh-num', { text: `×${p.count}` }) : null,
+      ]),
+    );
+    medalList.replaceChildren(...(items.length ? items : [h('p.sh-pb__empty', { text: 'No medals this match. The next one is yours.' })]));
+    reel = { plan: m.plan, medals: m.medals, items, startAt: 0, playing: false, played: false };
+  }
+  function startReel(now) {
+    if (reel.played) return;
+    reel.played = true;
+    if (!motion || reel.items.length === 0) {
+      for (const it of reel.items) setClass(it, 'is-in', true);
+      return;
+    }
+    reel.playing = true;
+    reel.startAt = now;
+    for (const it of reel.items) setClass(it, 'is-in', false);
+    setClass(medalList, 'is-playing', true);
+    opts.reel?.(reel.medals);
+    paintReel(now);
+  }
+  function paintReel(now) {
+    if (!reel.playing) return;
+    const t = (now - reel.startAt) / 1000;
+    let all = true;
+    reel.plan.forEach((p, i) => {
+      const on = t >= p.at;
+      if (!on) all = false;
+      if (reel.items[i].classList.contains('is-in') !== on) setClass(reel.items[i], 'is-in', on);
+    });
+    if (all) endReel(false);
+  }
+  /** Every medal landed; `cut`: the sound let go too (a skip, another tab). */
+  function endReel(cut) {
+    if (!reel.playing) return;
+    reel.playing = false;
+    for (const it of reel.items) setClass(it, 'is-in', true);
+    setClass(medalList, 'is-playing', false);
+    if (cut) opts.stopReel?.();
+  }
+
   function setTab(id, quiet = true) {
     if (!panels[id]) return;
     // Away from SUMMARY its entrance is over: back on it, everything stands.
     if (id !== 'summary') finish();
+    if (id !== 'medals') endReel(true);
     tab = id;
+    if (id === 'medals') startReel(clock);
     for (const b of tabs) {
       const on = b.dataset.tab === id;
       setClass(b, 'is-active', on);
@@ -196,6 +254,9 @@ export function createMatchReport(opts) {
      */
     render(result, me, how) {
       const fresh = !!how.fresh;
+      motion = !!how.motion;
+      clock = how.now;
+      if (fresh) renderMedals(result, me);
       // Why it ended, where, what, how long: over every tab.
       setText(meta, `${reasonLabel(result.reason, result.mode)} · ${getMapMeta(result.mapId)?.name || result.mapId} · ${modeName(result.mode)} · ${formatClock(result.durationMs)}`);
       renderWeapons(result, me);
@@ -226,10 +287,15 @@ export function createMatchReport(opts) {
     },
     /** Every frame: SUMMARY's entrance (the beats that are up, the count, a sound per beat passed). */
     update(now, silent = false) {
+      clock = now;
       paint(now, silent);
+      paintReel(now);
     },
-    /** The entrance to its end at once (a fresh input). */
-    skip: finish,
+    /** The entrance (and the medal reel) to its end at once (a fresh input). */
+    skip() {
+      finish();
+      endReel(true);
+    },
     /** The tab shown ('summary', 'weapons', 'board'). */
     tab: () => tab,
     /** Shows tab `id`. @param {string} id @param {boolean} [quiet] no sound (a click plays its own) */
@@ -238,8 +304,8 @@ export function createMatchReport(opts) {
     step(dir) {
       setTab(stepTab(tab, dir), false);
     },
-    /** Whether SUMMARY's entrance is still running. */
-    playing: () => playing,
+    /** Whether SUMMARY's entrance, or the medal reel, is still running. */
+    playing: () => playing || reel.playing,
   };
 
   function paint(now, silent) {

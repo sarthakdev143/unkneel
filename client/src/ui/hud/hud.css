@@ -733,6 +733,17 @@
 .hud-feed__verb {
   display: none;
 }
+/* A rare medal's word after the victim (streaks: the medal HUD writes it), in the brass, for everyone:
+   the moment read by the whole lobby. Small tracked capitals, a weight up, no box. */
+.hud-feed__tag {
+  display: none;
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-label);
+  color: var(--hud-accent);
+}
+.hud-feed__tag.is-on {
+  display: inline;
+}
 /* Your own kill (feed.js, `mine`): a 1 px brass hairline under the row, drawn in from the right with
    scaleX as the row comes in (a WAAPI pulse), standing after it. */
 .hud-feed__line {

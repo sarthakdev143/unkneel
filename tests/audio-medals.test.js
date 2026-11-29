@@ -116,7 +116,7 @@ test('medal sounds: only the match\'s lazily loaded medal audio imports the tabl
     for (const f of readdirSync(dir, { withFileTypes: true })) {
       const p = join(dir, f.name);
       if (f.isDirectory()) walk(p);
-      else if (/\.(m?js)$/.test(f.name) && /medalFiles\.js/.test(readFileSync(p, 'utf8'))) importers.push(p.slice(ROOT.length + 1).replace(/\\/g, '/'));
+      else if (/\.(m?js)$/.test(f.name) && /(?:from\s*|import\s*\()\s*['"][^'"]*medalFiles\.js['"]/.test(readFileSync(p, 'utf8'))) importers.push(p.slice(ROOT.length + 1).replace(/\\/g, '/'));
     }
   };
   walk(join(ROOT, 'client', 'src'));

@@ -13,10 +13,10 @@ const LIFE_MS = 1500;
  * Geometry in a 300 unit box around the aim point, drawn 400 px wide on the canvas
  * scale (--hud-px0, not the HUD size), so the ring sits 112 px out (118 with the
  * heavy hit's second stroke): outside any hip-fire spread and the hint line (52 to
- * 74 out), inside the medal line (152 out, above) and the score popup (126 out,
- * below). The popup and the medal are placed at those offsets in --hud-px0 or
- * --hud-px, whichever is further out, so a large HUD moves them out and a small one
- * never pulls them onto the ring (hudCombat.css; tests/hud-widgets pins it).
+ * 74 out), inside the score popup (126 out, below) and the medal stamp (214 out,
+ * below it: hudMedals.css). Both are placed at those offsets in --hud-px0 or --hud-px,
+ * whichever is further out, so a large HUD moves them out and a small one never pulls
+ * them onto the ring (hudCombat.css; tests/hud-widgets pins it).
  */
 const R_OUT = 84;
 const R_SECOND = R_OUT + 4.4;

@@ -3,7 +3,7 @@
 // record they need is resolved once, here, at creation.
 
 import { EV } from '../../../shared/events.js';
-import { ANNOUNCE, HIT_KIND, MELEE_KIND, MOVE, MULTIKILL_WINDOW, RELOAD } from '../../../shared/constants.js';
+import { ANNOUNCE, HIT_KIND, MELEE_KIND, MOVE, RELOAD } from '../../../shared/constants.js';
 import { MELEE, WEAPON_LIST, meleeParams } from '../../../shared/weapons.js';
 import { heldGunDef } from '../../../shared/playerState.js';
 import { FOOTSTEP_CLASSES, IMPACT_CLASSES, SURFACE_LIST } from '../../../shared/materials.js';
@@ -15,13 +15,14 @@ import {
 import { GROUP } from './player.js';
 import { isHeavy } from '../../../shared/gunFeel.js';
 
-const BIG_MEDALS = new Set(['triple_kill', 'streak_10', 'streak_5']);
 /**
- * The kill's tone (`hit:confirm`) rises a step for each kill of a multi-kill: kills 1..5 within
- * MULTIKILL_WINDOW of the last one (the medals' rule), in semitones. A death or the window
- * running out starts it again.
+ * The kill's tone (`hit:confirm`) rises a step with every kill of the LIFE streak (streaks: the life
+ * streak is the progression, 6.4 Medals): kill 1 of a life is the bottom step, kill 8 and on the top, in
+ * semitones. Only the player's own death (or a new match) starts it again; time between kills never does.
  */
-export const KILL_STEPS = Object.freeze([0, 2, 4, 7, 9]);
+export const KILL_STEPS = Object.freeze([0, 2, 4, 5, 7, 9, 11, 12]);
+/** @param {number} streak the life streak this kill makes (1 = the life's first) @returns {number} semitones */
+export const killStep = (streak) => KILL_STEPS[Math.min(KILL_STEPS.length, Math.max(1, streak | 0)) - 1];
 /** Seconds after the kill's body that its tone is heard (after the headshot's ring on a headshot kill). */
 export const CONFIRM_DELAY = 0.025;
 export const HEAD_KILL_DELAY = 0.03;
@@ -144,7 +145,8 @@ export function createWiring(deps) {
 
   let lastShellAt = 0;
   let lastKillAt = -10;
-  let chain = 0; // kills of the current multi-kill (KILL_STEPS)
+  /** The local player's life streak as the kill tone knows it: predicted on a fatal hit, set by each KILL (its `streak`). */
+  let lifeStreak = 0;
   let startHeard = false; // the match-start stinger has played for the match the player is in
   let swingAt = -10; // when the local player's last swing started (deps.now())
   // The local strike's guess of what the blade met (LOCAL_MELEE 'strike'), waiting for its answer:
@@ -152,7 +154,6 @@ export function createWiring(deps) {
   let guessHit = NO_GUESS;
   let guessSurface = '';
   let guessKind = -1;
-  let nextMedalAt = 0;
   let localStepCount = 0;
   let insertAt = 0; // seconds into the local reload at which the ammo went in
   let wasShellEnd = false;
@@ -466,20 +467,20 @@ export function createWiring(deps) {
 
   // ------------------------------------------------------------ combat ----
   /**
-   * A kill by the local player: the body going down, then its tone, a step higher for each kill
-   * of a multi-kill. Never the body hit's sound.
+   * A kill by the local player: the body going down, then its tone, a step higher for each kill of the
+   * life streak (`streak`: the kill's own when its KILL is in hand, else the one it is about to make: a
+   * fatal hit comes just before its KILL). Never the body hit's sound.
    */
-  function confirmKill(at) {
-    const t = deps.now();
-    chain = t - lastKillAt <= MULTIKILL_WINDOW && chain > 0 ? Math.min(KILL_STEPS.length, chain + 1) : 1;
-    lastKillAt = t;
+  function confirmKill(at, streak) {
+    lastKillAt = deps.now();
     player.flat(sounds.kill, 1, 1, at);
-    player.flat(sounds.confirm, 1, Math.pow(2, KILL_STEPS[chain - 1] / 12), at + CONFIRM_DELAY);
+    player.flat(sounds.confirm, 1, Math.pow(2, killStep(streak) / 12), at + CONFIRM_DELAY);
   }
   on(EV.HIT_DEALT, (ev) => {
     if (ev.fatal) {
       if (ev.headshot) player.flat(sounds.head);
-      confirmKill(ev.headshot ? HEAD_KILL_DELAY : 0);
+      confirmKill(ev.headshot ? HEAD_KILL_DELAY : 0, lifeStreak + 1);
+      lifeStreak += 1;
     } else {
       player.flat(ev.headshot ? sounds.head : sounds.marker);
     }
@@ -487,7 +488,10 @@ export function createWiring(deps) {
   on(EV.LOCAL_DAMAGED, (ev) => player.flat(sounds.taken, Math.min(1.2, 0.55 + (ev.damage || 0) / 90)));
   on(EV.KILL, (ev) => {
     // kills that produced no hit event for us (the tick it lands on, a cooked frag)
-    if (ev.killerRelation === 'self' && ev.victimRelation !== 'self' && deps.now() - lastKillAt > 0.3) confirmKill(0);
+    if (ev.killerRelation !== 'self' || ev.victimRelation === 'self') return;
+    if (deps.now() - lastKillAt > 0.3) confirmKill(0, ev.streak > 0 ? ev.streak : lifeStreak + 1);
+    // the server's count wins (a grenade landing after the thrower's death adds nothing: streak 0)
+    lifeStreak = ev.streak | 0;
   });
   on(EV.PLAYER_DIED, (ev) => {
     if (!ev.local) player.at(sounds.bodyFall, ev.x, ev.y + 0.3, ev.z);
@@ -501,8 +505,24 @@ export function createWiring(deps) {
   on(EV.MATCH_INCOMING, (p) => {
     if (p?.match?.mode === 'rise') rise ||= import('./rise.js').then((m) => m.wireRise({ on, player, vitals, bodyFall: sounds.bodyFall, sting: sting('rise'), confirm: sounds.confirm }), (err) => ctx.debug?.reportError('audio.rise', err));
   });
+  // The medal family (6.4 Medals): its stingers, the announcer and the barks are medals.js's, a chunk
+  // loaded with the first match of any mode (Training's included) and its files after that match starts.
+  let medals = null;
+  function loadMedals() {
+    medals ||= import('./medals.js').then(
+      (m) => m.wireMedals({
+        on, ctx, ac: deps.ac || null, bank, player, graph, now: deps.now, settings: () => deps.settings?.() || {},
+        fallback: { common: sting('score'), skill: sting('medal'), rare: sting('medal_big') }, fetchImpl: deps.fetchImpl, canPlayType: deps.canPlayType,
+        onError: (err) => ctx.debug?.reportError('audio.medals', err),
+      }),
+      (err) => ctx.debug?.reportError('audio.medals', err),
+    );
+    return medals;
+  }
+  on(EV.MATCH_INCOMING, loadMedals);
+  on(EV.LOCAL_SPAWNED, loadMedals);
   on(EV.LOCAL_DIED, () => {
-    chain = 0;
+    lifeStreak = 0;
     player.cancelGroup(GROUP.RELOAD_LOCAL, 0.05);
     player.cancelGroup(GROUP.SLIDE, 0.1);
     player.cancelGroup(GROUP.MELEE_LOCAL, 0.05);
@@ -519,13 +539,6 @@ export function createWiring(deps) {
   });
 
   // -------------------------------------------------------- match flow ----
-  on(EV.MEDAL, (ev) => {
-    // medals earned on one kill are heard one after another, not as a chord
-    const t = deps.now();
-    const delay = Math.max(0.25, nextMedalAt - t);
-    nextMedalAt = t + delay + 0.42;
-    player.flat(sting(BIG_MEDALS.has(ev.id) ? 'medal_big' : 'medal'), 1, 1, delay);
-  });
   on(EV.SCORE_POPUP, (ev) => {
     if (ev.label === 'ASSIST' || ev.label === 'KILL CONFIRMED' || ev.label === 'KILL DENIED') player.flat(sting('score'));
   });
@@ -549,7 +562,7 @@ export function createWiring(deps) {
       }
     } else if (ev.state !== 'preround') {
       startHeard = false;
-      chain = 0;
+      lifeStreak = 0;
     }
   });
   on(EV.MATCH_END, (ev) => {
@@ -600,6 +613,19 @@ export function createWiring(deps) {
       }
       wasShellEnd = shellEnd;
     },
+    /**
+     * The match report's medal reel (9.12): every medal of `medals` (ResultRow.medals) lands on its own
+     * beat, the rarest last; the chunk is loaded with the match, so it is here by then (else loaded now).
+     * @param {Record<string, number>} m @returns {Promise<number>} seconds until the last lands
+     */
+    playReel(m) {
+      return loadMedals().then((x) => (x ? x.playReel(m) : 0), () => 0);
+    },
+    stopReel() {
+      if (medals) medals.then((x) => x && x.stopReel(), () => {});
+    },
+    /** The medal chunk's api once loaded (tests, debug). */
+    medals: () => medals,
     dispose() {
       for (const off of offs) off();
       offs.length = 0;

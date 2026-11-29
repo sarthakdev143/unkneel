@@ -1,0 +1,142 @@
+// The medal stamp (CONTRACT 6.4 Medals, 9.13 "Medals"): a chunk of its own, loaded with the first match
+// (index.js loadMedals), never on the first screen. A kill of yours that earned anything stamps it under
+// the crosshair, below the score lines: ONE stamp at a time, the best of the kill's medals and its life
+// streak step in big Archivo capitals (by tier: common small and white, skill bigger, rare big and in the
+// brass), the rest of them as small chips in one row under it ("HEADSHOT · LONGSHOT · REVENGE"). It snaps
+// in (130 ms) and out (180 ms) on transform and opacity alone; under reduced motion it only fades.
+// - A stamp of a higher tier replaces the one standing; a lower one joins its chips instead.
+// - UNKNEELED waits for the rise's beat to end (RISE_BEAT_MS: firstmin-2's RISEN stamp, flash and duck
+//   are the rise's): no second stamp over RISEN.
+// - The killfeed: a kill that earned a rare medal (or a streak word from 5 up) carries its word after
+//   the victim, in the brass, for everyone (feed.addDecorator). UNKNEELED gets none: RISE's own line
+//   "B UNKNEELED" already says it.
+// - A death clears the stamp.
+
+import './hudMedals.css';
+import { EV } from '../../../../shared/events.js';
+import { RISE_BEAT_MS } from '../../../../shared/riseBeat.js';
+import { killMedals, medalInfo, medalTier } from '../../../../shared/medals.js';
+import { h, textCell, flag, variant, pulse } from './util.js';
+
+/** How long a stamp stands by its tier (ms), its way in and out. */
+export const STAMP_MS = Object.freeze({ common: 1100, skill: 1500, rare: 2000 });
+export const STAMP_IN_MS = 130;
+export const STAMP_OUT_MS = 180;
+/** Chips under the stamp at most (the rest are dropped: the stamp stays one read). */
+export const MAX_CHIPS = 3;
+const RANK = Object.freeze({ common: 1, skill: 2, rare: 3 });
+const TIER_CLASS = Object.freeze({ common: 'is-common', skill: 'is-skill', rare: 'is-rare' });
+
+/** The killfeed word of a kill: its best rare medal or rare streak step, never UNKNEELED (RISE's line says it). */
+export function feedTag(bits, streak) {
+  const k = killMedals(bits, streak);
+  const rare = k.ids.filter((id) => id !== 'unkneeled' && medalTier(id) === 'rare');
+  let best = null;
+  for (const id of rare) if (!best || medalInfo(id).rank < medalInfo(best).rank) best = id;
+  return best ? medalInfo(best).name : '';
+}
+
+/** @param {any} hud @param {any} [feed] the killfeed widget (addDecorator) */
+export function createMedals(hud, feed) {
+  const el = h('div', 'hud-stamp', hud.fade);
+  const name = h('div', 'hud-stamp__name', el);
+  const chips = h('div', 'hud-stamp__chips', el);
+  const setName = textCell(name);
+  const setChips = textCell(chips);
+  const setOn = flag(el, 'is-on');
+  const setTier = variant(el);
+  const enter = pulse(el, [{ opacity: 0, transform: 'scale(1.35)' }, { opacity: 1, transform: 'scale(1)' }], { duration: STAMP_IN_MS });
+  const leave = pulse(el, [{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(0.94)' }], { duration: STAMP_OUT_MS, fill: 'forwards' });
+
+  /** The stamp standing: its tier, its best id and chips; 0 = nothing. */
+  let rank = 0;
+  let until = 0;
+  let leaving = 0;
+  let bestId = '';
+  const chipIds = [];
+  /** A stamp waiting (UNKNEELED during the rise's beat): its kill's medals and when it is due. */
+  let due = null;
+
+  function chipText() {
+    let s = '';
+    for (let i = 0; i < chipIds.length && i < MAX_CHIPS; i++) s += (i ? ' · ' : '') + medalInfo(chipIds[i]).name;
+    return s;
+  }
+
+  function show(k, now) {
+    const r = RANK[k.tier] || 0;
+    if (rank > 0 && now < until && r < rank) {
+      // a lower stamp joins the chips of the one standing
+      for (const id of k.ids) if (!chipIds.includes(id)) chipIds.push(id);
+      setChips(chipText());
+      return;
+    }
+    chipIds.length = 0;
+    for (const id of k.ids) if (id !== k.best) chipIds.push(id);
+    bestId = k.best;
+    setName(medalInfo(k.best).name);
+    setChips(chipText());
+    setTier(TIER_CLASS[k.tier] || '');
+    setOn(true);
+    leave.stop();
+    enter.play();
+    rank = r;
+    until = now + STAMP_MS[k.tier];
+    leaving = 0;
+  }
+
+  function clear() {
+    rank = 0;
+    until = 0;
+    leaving = 0;
+    bestId = '';
+    due = null;
+    chipIds.length = 0;
+    enter.stop();
+    leave.stop();
+    setOn(false);
+  }
+
+  hud.on(EV.KILL, (p) => {
+    if (p.killerRelation !== 'self' || p.victimRelation === 'self') return;
+    const k = killMedals(p.medals | 0, p.streak | 0);
+    if (!k.best) return;
+    const now = hud.now();
+    if (k.unkneeled) {
+      due = { k, at: now + RISE_BEAT_MS };
+      return;
+    }
+    show(k, now);
+  });
+  hud.on(EV.LOCAL_DIED, clear);
+
+  if (feed && typeof feed.addDecorator === 'function') {
+    feed.addDecorator((item, p) => {
+      if (!p.killerId || p.killerId === p.victimId) return;
+      item.tag = feedTag(p.medals | 0, p.streak | 0);
+    });
+  }
+
+  return {
+    update(S) {
+      const now = S.now;
+      if (due && now >= due.at) {
+        const k = due.k;
+        due = null;
+        show(k, now);
+      }
+      if (rank > 0 && now >= until && leaving === 0) {
+        leaving = now + STAMP_OUT_MS;
+        leave.play();
+      }
+      if (leaving > 0 && now >= leaving) {
+        rank = 0;
+        leaving = 0;
+        setOn(false);
+      }
+    },
+    reset: clear,
+    /** The standing stamp's id ('' when none), for the tests and the HUD preview. */
+    shown: () => (rank > 0 ? bestId : ''),
+  };
+}

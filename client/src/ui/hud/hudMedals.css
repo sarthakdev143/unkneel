@@ -1,0 +1,60 @@
+/* The medal stamp (medals.js; CONTRACT 9.13 "Medals"): under the crosshair, below the score lines (they
+   end 208 out: 126 + the total + four rows), one stamp at a time. The Archivo system: condensed 600
+   capitals, tracked; the tier sets the size and the ink (common the label size in white, skill the HUD's
+   numeral size, rare the large size in the brass over the band). Transform and opacity only. */
+.hud-stamp {
+  position: absolute;
+  left: 50%;
+  top: calc(50% + max(var(--hud-px0) * 214, var(--hud-px) * 214));
+  width: calc(var(--hud-px) * 560);
+  margin-left: calc(var(--hud-px) * -280);
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform-origin: 50% 40%;
+}
+.hud-stamp.is-on {
+  opacity: 1;
+  visibility: visible;
+}
+/* Dead: the death card owns the lower centre. */
+.hud-root.is-dead .hud-stamp {
+  visibility: hidden;
+}
+.hud-stamp__name {
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-title);
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--hud-text);
+  text-shadow: var(--hud-shadow);
+  font-size: calc(var(--hud-px) * 16);
+}
+.hud-stamp.is-skill .hud-stamp__name {
+  font-size: var(--bl-size-hud-m);
+}
+.hud-stamp.is-rare .hud-stamp__name {
+  font-size: var(--bl-size-hud-l);
+  color: var(--hud-accent);
+  background: var(--hud-band);
+  padding: 0 calc(var(--hud-px) * 48);
+}
+/* The kill's other medals, in one row: small tracked capitals at the second ink. */
+.hud-stamp__chips {
+  margin-top: calc(var(--hud-px) * 4);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--hud-text-2);
+  text-shadow: var(--hud-shadow);
+  min-height: 1em;
+}

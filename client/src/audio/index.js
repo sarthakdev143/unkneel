@@ -24,7 +24,8 @@ import { createVitals } from './vitals.js';
 import { createWiring } from './wiring.js';
 
 const UI_IDS = new Set(['hover', 'click', 'back', 'confirm', 'error', 'toggle', 'tick', 'xp', 'levelup', 'unlock', 'complete']);
-const VOLUME_KEYS = ['volMaster', 'volEffects', 'volAmbience', 'volMusic', 'volUi', 'muted'];
+/** The volumes this module reads. volVoice (the barks) and volAnnouncer (the medal announcer) scale those sounds as they start (audio/medals.js). */
+const VOLUME_KEYS = ['volMaster', 'volEffects', 'volAmbience', 'volMusic', 'volUi', 'volVoice', 'volAnnouncer', 'muted'];
 const NO_OPTS = Object.freeze({});
 /** The recorded sounds start loading after this long on the menu without a gesture. */
 const MENU_IDLE_MS = 3000;
@@ -59,7 +60,7 @@ export function createAudio(opts = {}) {
   /** @type {string[]|null} */
   let idCache = null;
   const offs = [];
-  const settings = { volMaster: 0.8, volEffects: 1, volAmbience: 0.7, volMusic: 0.7, volUi: 0.8, muted: false };
+  const settings = { volMaster: 0.8, volEffects: 1, volAmbience: 0.7, volMusic: 0.7, volUi: 0.8, volVoice: 0.8, volAnnouncer: 0.8, muted: false };
   let unlocked = false;
   let transientMuted = false;
   let hidden = false;
@@ -204,7 +205,12 @@ export function createAudio(opts = {}) {
       player = createPlayer(deps);
       scene = createScene({ ...deps, player, music });
       vitals = createVitals({ ...deps, player });
-      wiring = createWiring({ ctx, bank, player, vitals, graph, music, playUi: (id) => api.playUi(id), now: () => clock });
+      const canPlay = opts.canPlayType || (typeof Audio !== 'undefined' ? (t) => new Audio().canPlayType(t) : null);
+      wiring = createWiring({
+        ctx, bank, player, vitals, graph, music, playUi: (id) => api.playUi(id), now: () => clock,
+        // the medal family's files (audio/medals.js) come the same way as the recorded sounds, after the match starts
+        ac: files ? ac : null, settings: () => settings, fetchImpl: opts.fetchImpl, canPlayType: canPlay,
+      });
       applyVolumes();
 
       const on = (name, fn) => offs.push(ctx.events.on(name, fn));
@@ -328,6 +334,17 @@ export function createAudio(opts = {}) {
     },
 
     /** @param {'hover'|'click'|'back'|'confirm'|'error'|'toggle'|'tick'|'xp'|'levelup'|'unlock'|'complete'} id */
+    /**
+     * The match report's medal reel (9.12): ResultRow.medals, each landing on its beat, the rarest last.
+     * @param {Record<string, number>} medals @returns {Promise<number>} seconds until the last has landed
+     */
+    playMedalReel(medals) {
+      if (!wiring || !isRunning()) return Promise.resolve(0);
+      return wiring.playReel(medals);
+    },
+    stopMedalReel() {
+      wiring?.stopReel();
+    },
     playUi(id) {
       if (!player || !UI_IDS.has(id)) return;
       if (id === 'hover' || id === 'tick' || id === 'xp') {

@@ -71,6 +71,8 @@ const SCHEMA = {
   volAmbience: num(0, 1, 0.7),
   volMusic: num(0, 1, 0.7),
   volUi: num(0, 1, 0.8),
+  volVoice: num(0, 1, 0.8),
+  volAnnouncer: num(0, 1, 0.8),
   muted: bool(false),
   quality: oneOf(['auto', 'low', 'medium', 'high', 'ultra'], 'auto'),
   adsToggle: bool(false),

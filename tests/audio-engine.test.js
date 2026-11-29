@@ -935,7 +935,7 @@ test('wiring: victory and defeat start on the audio clock at once, never through
   }
 });
 
-test('wiring: the hit, the headshot and the kill are three different sounds; the kill rises with a multi-kill', () => {
+test('wiring: the hit, the headshot and the kill are three different sounds; the kill rises with the life streak', () => {
   const w = wire();
   const t0 = w.graph.ac.currentTime;
   let n = 0;
@@ -954,18 +954,19 @@ test('wiring: the hit, the headshot and the kill are three different sounds; the
   assert.deepEqual(since(), [['hit:kill', 1, 0], ['hit:confirm', step(0), CONFIRM_DELAY]], 'a kill: the body and its tone, never the hit');
   w.tick(1.5);
   dealt(false, true);
-  assert.deepEqual(since().at(-1), ['hit:confirm', step(1), CONFIRM_DELAY], 'a second kill within the window: a step up');
+  assert.deepEqual(since().at(-1), ['hit:confirm', step(1), CONFIRM_DELAY], 'the second kill of the life: a step up');
   w.tick(1.5);
   dealt(true, true);
   assert.deepEqual(since(), [['hit:head', 1, 0], ['hit:kill', 1, HEAD_KILL_DELAY], ['hit:confirm', step(2), +(HEAD_KILL_DELAY + CONFIRM_DELAY).toFixed(4)]], 'a headshot kill: the ring, then the kill');
-  for (const k of [3, 4, 4]) {
+  for (const k of [3, 4, 5]) {
     w.tick(1);
     dealt(false, true);
     assert.deepEqual(since().at(-1)[1], step(k), `kill ${k + 1}`);
   }
+  // streaks (the owner's bug): time between kills never starts it again; the life streak goes on
   w.tick(4.5);
   dealt(false, true);
-  assert.equal(since().at(-1)[1], step(0), 'the window ran out: from the bottom again');
+  assert.equal(since().at(-1)[1], step(6), 'a slow kill still climbs');
   w.tick(1);
   w.events.emit(EV.KILL, { killerId: 1, victimId: 3, killerRelation: 'self', victimRelation: 'hostile' });
   assert.deepEqual(since().map((x) => x[0]), ['hit:kill', 'hit:confirm'], 'a kill with no hit event (a cooked frag) is confirmed the same way');
@@ -973,7 +974,7 @@ test('wiring: the hit, the headshot and the kill are three different sounds; the
   w.events.emit(EV.LOCAL_DIED, { killerId: 3, killerName: 'X', cause: 'kr7', headshot: false, killerHp: 100, respawnAt: 0 });
   since();
   dealt(false, true);
-  assert.equal(since().find((x) => x[0] === 'hit:confirm')[1], step(0), 'a death ends the multi-kill');
+  assert.equal(since().find((x) => x[0] === 'hit:confirm')[1], step(0), 'a death ends the life streak');
 });
 
 test('ctx.audio keeps its public surface without Web Audio and never throws', () => {

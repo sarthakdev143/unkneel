@@ -31,8 +31,12 @@ const RATE = Object.freeze({
 // ------------------------------------------------------------------ parts --
 /** The glockenspiel take (sources.mjs glock) sounds F7 at its own rate (sting:rise: 0.63 is A6). */
 const GLOCK_MIDI = 101;
-/** Where sting:rise lands its hit (recipes.mjs: its riser leads 0.3 s into it): UNKNEELED lands on it. */
-const RISE_HIT = 0.3;
+/**
+ * UNKNEELED opens on its hit (no lead of silence: samples.js trims any lead over 10 ms). The game starts it
+ * on sting:rise's hit, 0.3 s into the rise stinger (its riser leads into it: recipes.mjs), on the audio
+ * clock (client/src/audio/medalMix.js MEDAL_RISE_LAG).
+ */
+const RISE_HIT = 0;
 const D = { A4: 69, B4: 71, C5: 72, D5: 74, E5: 76, F5: 77, Fs5: 78, G5: 79, A5: 81, Bb5: 82, C6: 84, D6: 86, E6: 88, F6: 89, Fs6: 90, G6: 91, A6: 93, Bb6: 94, C7: 96, D7: 98, E7: 100, F7: 101, Fs7: 102, A7: 105 };
 
 /** One bell at midi note `m`, `len` seconds, ringing out with `tau`. */
@@ -331,8 +335,8 @@ const RARE = [
     ...bells(h, [[D.F6, 0.44, 0.45, 0.7, 0.25], [D.D6, 0.6, 0.5, 1, 0.4]]),
   ], { sources: ['lowImpact'], wet: 0.3, size: 1.2 }),
   // UNKNEELED: the signature, built ON the rise (firstmin-2's sting:rise: its riser leads 0.3 s into its
-  // hard hit, then two bells). Played at the same instant as the rise stinger (the kill and the rise share a
-  // tick), this is the layer that makes that rise a medal: on the rise's hit (0.3 s) the dramatic hit widens
+  // hard hit, then two bells). Started on the rise stinger's hit (the kill and the rise share a tick: the
+  // game plays it MEDAL_RISE_LAG after it), this is the layer that makes that rise a medal: the dramatic hit widens
   // it, a sub and a burst of bright air under it, and the major triad climbs to the octave in bells over the
   // rise's own two. No riser or hard hit of its own: the rise has them, so nothing flams.
   rare('unkneeled', 2.4, (h, rnd) => [
