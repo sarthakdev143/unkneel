@@ -89,23 +89,27 @@ export function build() {
   b.bounds([-52, -1, -40], [52, CEIL, 40]);
   b.lighting({
     timeOfDay: 'overcast',
-    sunDir: [0.28, 0.78, 0.56],
+    // A white sun high in the south, along the lanes' cross axis, so both teams see their faces lit alike
+    // (2026-11-30, the runner stills: a sun from the east left every west face near black for one team).
+    sunDir: [0, 0.8, 0.6],
     sunColor: 0xdfe4ea,
-    sunIntensity: 2.5,
-    // Overcast: a pale, hazy sky (high turbidity, little Rayleigh blue) under a grey deck of cloud.
+    sunIntensity: 3.0,
+    // Overcast: a pale, hazy sky (high turbidity, little Rayleigh blue) under a grey deck of cloud. The
+    // haze scatters almost evenly (Mie g 0.1, not a clear day's 0.86, whose glow round the sun left the
+    // sky facing away from it dark): the shade of a wall facing away from the sun still reads.
     skyTurbidity: 18,
     skyRayleigh: 0.35,
     skyMie: 0.03,
-    skyMieG: 0.86,
+    skyMieG: 0.1,
     skyClouds: 0.8,
-    // Most of the light is sky fill under cloud, so the shade stays readable (the first runner stills:
-    // a strong sun and a weak fill left every face out of the sun near black); haze at fighting range.
-    ambientIntensity: 2.3,
+    // firstmin-2, the world's look: deep enough shade (sky fill 0.36 of the sun), haze at fighting range,
+    // a filmic grade; cold and grey.
+    ambientIntensity: 1.07,
     interiorAmbient: 0.2,
     fogColor: 0xa9afb4,
     fogDensity: 0.0082,
-    exposure: 1.26,
-    grade: { temperature: -0.12, tint: 0.0, contrast: 1.1, saturation: 0.84, splitTone: 0.22, vignette: 0.3 },
+    exposure: 1.5,
+    grade: { temperature: -0.12, tint: 0.0, contrast: 1.12, saturation: 0.8, splitTone: 0.55, vignette: 0.32 },
     windDir: [0.7, 0.71],
     windStrength: 0.45,
     dust: 0.3,
