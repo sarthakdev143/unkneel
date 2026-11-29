@@ -116,8 +116,8 @@ function hitHead(rnd) {
 }
 
 /**
- * Kill confirmed: the body going down, low and with a short room; nothing bright (the tone over
- * it is `hit:confirm`). It shares no layer with the body hit.
+ * Kill confirmed, the fallback until its recorded muted triangle (tools/sfx) is in: the body going
+ * down, low and with a short room. It shares no layer with the body hit.
  */
 function hitKill(rnd) {
   const x = assemble(0.7, [
@@ -129,7 +129,7 @@ function hitKill(rnd) {
   return x;
 }
 
-/** The kill's tone: one bell, raised a step for each kill of a life (wiring.js KILL_STEPS). */
+/** The glockenspiel tone's fallback: one bell (RISE's drop confirm, rise.js; the kill's tone until killsound). */
 function hitConfirm() {
   const x = assemble(0.6, [[glass(len(0.5), midi(89), 0.16, SR, 0.6), 0, 1]]);
   hp1(x, 500);

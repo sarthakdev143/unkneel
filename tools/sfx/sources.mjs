@@ -41,7 +41,18 @@ export const SOURCES = {
   anvil1: fs(270589, 'michorvath', 'Anvil Hit 1', 'headshot ring'),
   anvil2: fs(270588, 'michorvath', 'Anvil Hit 2', 'headshot ring'),
   bulletPing: fs(351371, 'wilhellboy', 'HeavyBulletPing.mp3', 'headshot ring (pots struck to sound like a round off armour)'),
-  glock: fs(348924, 'cabled_mess', 'Glockenspiel_46_f4_04', 'kill confirm tone, level-up and stinger bells'),
+  glock: fs(348924, 'cabled_mess', 'Glockenspiel_46_f4_04', 'RISE drop confirm tone, level-up and stinger bells'),
+  // The kill (killsound, 2026-11-30: the owner's pick). VSCO-2 CE's repository LICENSE (read
+  // 2026-11-30) is the CC0 1.0 Universal deed; its Readme.txt asks for credit and that the samples
+  // are not sold as they are: requests, not conditions, under CC0.
+  vscoTriangle: {
+    file: 'vsco2ce/Percussion/Triangle6-HitFM_v2_rr1_Sum.wav',
+    url: 'https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/Triangle6-HitFM_v2_rr1_Sum.wav',
+    title: 'VSCO 2: Community Edition, Triangle6-HitFM_v2_rr1_Sum.wav',
+    author: 'Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell)',
+    licence: `${CC0}: the repository's LICENSE is "CC0 1.0 Universal"`,
+    note: 'the kill: a triangle, fully muted, hit hard (VSCO 2: CE, http://vis.versilstudios.net/vsco-community.html)',
+  },
   punchMed0: kenney('impact-sounds', 'Impact Sounds', 'impactPunch_medium_000.ogg'),
   punchMed1: kenney('impact-sounds', 'Impact Sounds', 'impactPunch_medium_001.ogg'),
   punchMed2: kenney('impact-sounds', 'Impact Sounds', 'impactPunch_medium_002.ogg'),
