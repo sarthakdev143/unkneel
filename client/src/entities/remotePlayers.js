@@ -448,29 +448,5 @@ export function createRemotePlayers(env, { views: viewsOf = null, tags: tagsOn =
     },
     count: () => entries.size,
     list,
-    /** The killcam borrows `id`'s living soldier (its entry poses nothing until it is back), else null. */
-    lend(id) {
-      const e = entries.get(id);
-      if (!e || !e.soldier) return null;
-      const soldier = e.soldier;
-      e.soldier = null;
-      e.shown = false;
-      e.tag.hide();
-      return soldier;
-    },
-    /** A borrowed soldier back to `id`'s entry (posed afresh on its next frame); false when the entry is gone or has one. */
-    restore(id, soldier) {
-      const e = entries.get(id);
-      if (!e || e.soldier) return false;
-      e.soldier = soldier;
-      e.shown = false;
-      soldier.object.visible = false;
-      soldier.animator.setCamo?.(camoOf(id));
-      return true;
-    },
-    /** Every soldier and tag out of sight (the killcam's replay has the screen). */
-    hideAll() {
-      for (let i = 0; i < list.length; i++) hide(list[i]);
-    },
   };
 }

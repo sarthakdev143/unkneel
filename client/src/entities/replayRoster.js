@@ -21,7 +21,7 @@ export function createReplayRoster({ ctx, env, players, pool, createRemotePlayer
     ...env,
     pool: {
       acquire(team, weaponId, lod, id) {
-        const soldier = players.lend(id);
+        const soldier = lend(id);
         if (!soldier) return pool.acquire(team, weaponId, lod);
         lent.set(id, soldier);
         soldier.setTeam(team);
@@ -32,12 +32,41 @@ export function createReplayRoster({ ctx, env, players, pool, createRemotePlayer
       release(soldier, id) {
         if (lent.get(id) === soldier) {
           lent.delete(id);
-          if (!players.restore(id, soldier)) pool.release(soldier);
+          if (!restore(id, soldier)) pool.release(soldier);
         } else pool.release(soldier);
       },
     },
   }, { views: () => ctx.game?.getReplayViews?.() || [], tags: false });
   const soldierOf = (id) => roster.get(id)?.soldier || null;
+
+  /** `id`'s living soldier from the live roster (its entry poses nothing until it is back), else null. */
+  function lend(id) {
+    const e = players.get(id);
+    if (!e || !e.soldier) return null;
+    const soldier = e.soldier;
+    e.soldier = null;
+    e.shown = false;
+    e.tag.hide();
+    return soldier;
+  }
+  /** A borrowed soldier back to `id`'s live entry (posed afresh on its next frame); false when the entry is gone or has one. */
+  function restore(id, soldier) {
+    const e = players.get(id);
+    if (!e || e.soldier) return false;
+    e.soldier = soldier;
+    e.shown = false;
+    soldier.object.visible = false;
+    soldier.animator.setCamo?.(ctx.game?.getPlayer?.(id)?.camo || 'stock');
+    return true;
+  }
+  /** Every live soldier and tag out of sight (the replay has the screen). */
+  function hideLive() {
+    for (const e of players.list) {
+      if (e.soldier) e.soldier.object.visible = false;
+      e.shown = false;
+      e.tag.hide();
+    }
+  }
 
   /** The killcam's clock rate (slowed into the moment, 0 on the freeze): the replay's bodies move with it. */
   function rate() {
@@ -49,7 +78,7 @@ export function createReplayRoster({ ctx, env, players, pool, createRemotePlayer
     if (!active) return;
     active = false;
     roster.clear();
-    for (const [id, soldier] of lent) if (!players.restore(id, soldier)) pool.release(soldier);
+    for (const [id, soldier] of lent) if (!restore(id, soldier)) pool.release(soldier);
     lent.clear();
   }
 
@@ -62,7 +91,7 @@ export function createReplayRoster({ ctx, env, players, pool, createRemotePlayer
     state(p) {
       if (p.phase === 'lead') warmSpare = 2;
       else if (p.active) {
-        if (!active) players.hideAll();
+        if (!active) hideLive();
         active = true;
       } else end();
     },

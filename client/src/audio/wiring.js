@@ -3,7 +3,7 @@
 // record they need is resolved once, here, at creation.
 
 import { EV } from '../../../shared/events.js';
-import { ANNOUNCE, HIT_KIND, MELEE_KIND, MOVE, MULTIKILL_WINDOW, RELOAD, ZONE } from '../../../shared/constants.js';
+import { ANNOUNCE, HIT_KIND, MELEE_KIND, MOVE, MULTIKILL_WINDOW, RELOAD } from '../../../shared/constants.js';
 import { MELEE, WEAPON_LIST, meleeParams } from '../../../shared/weapons.js';
 import { heldGunDef } from '../../../shared/playerState.js';
 import { FOOTSTEP_CLASSES, IMPACT_CLASSES, SURFACE_LIST } from '../../../shared/materials.js';
@@ -25,9 +25,6 @@ export const KILL_STEPS = Object.freeze([0, 2, 4, 7, 9]);
 /** Seconds after the kill's body that its tone is heard (after the headshot's ring on a headshot kill). */
 export const CONFIRM_DELAY = 0.025;
 export const HEAD_KILL_DELAY = 0.03;
-/** The killcam (7.5): the death's muffle it closes back to once its replay ends; the subject's hit ticks, a little under the player's own. */
-export const KILLCAM_MUFFLE = 0.6;
-export const KILLCAM_MARKER_GAIN = 0.8;
 /**
  * The end-of-match stingers start this soon after MATCH_END: on the graph at once (never through
  * the cue queue, which drops a cue the frame loop reaches late, as it may while the results screen
@@ -516,43 +513,10 @@ export function createWiring(deps) {
     player.flat(sting('death'));
     vitals.setMuffle(0.75, 3);
   });
-  // The killcam (7.5): the death's muffle opens while its replay plays and closes again after it. Its
-  // sounds: the subject's own shots close and dry from its ear (its gun's), its hits ticking as it heard
-  // them, everyone else's where they are drawn (the listener is the replay's camera).
-  on(EV.REPLAY_STATE, (p) => {
-    if (p.phase === 'lead') return;
-    vitals.setMuffle(p.active ? 0 : KILLCAM_MUFFLE, p.active ? 0.12 : 0.6);
-  });
-  on(EV.REPLAY_EVENT, (ev) => {
-    switch (ev.type) {
-      case 'fire': {
-        if (!ev.subject) {
-          remoteShot(ev.shot);
-          return;
-        }
-        const h = handling[ev.weaponId];
-        if (!h) return;
-        player.shotLocal(ev.weaponId, 0, isHeavy(ctx.settings?.get?.('gunFeel')));
-        impacts(ev.shot);
-        if (h.cycle) player.flat(h.cycle, 1, 1, h.def.cycleDelay);
-        return;
-      }
-      case 'hit':
-        if (!ev.subject || ev.victimSubject) return;
-        if (ev.fatal) confirmKill(ev.zone === ZONE.HEAD ? HEAD_KILL_DELAY : 0);
-        else player.flat(ev.zone === ZONE.HEAD ? sounds.head : sounds.marker, KILLCAM_MARKER_GAIN);
-        return;
-      case 'reload':
-        remoteReload(ev);
-        return;
-      case 'explode':
-        blast(ev);
-        return;
-      case 'throw':
-        player.at(sounds.throw, ev.x, ev.y, ev.z);
-        return;
-      default:
-    }
+  // The killcam (7.5): its sounds are killcam.js's, a chunk loaded with the first online match.
+  let killcam = null;
+  on(EV.MATCH_INCOMING, () => {
+    if (!ctx.session?.offline) killcam ||= import('./killcam.js').then((m) => m.wireKillcam({ on, ctx, player, vitals, handling, sounds, impacts, remoteShot, remoteReload, blast, confirmKill, headKillDelay: HEAD_KILL_DELAY }), (err) => ctx.debug?.reportError('audio.killcam', err));
   });
   on(EV.LOCAL_SPAWNED, () => {
     vitals.reset();
