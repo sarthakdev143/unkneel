@@ -43,7 +43,10 @@ minutes of one core (a ray per atlas texel): run it through heavy.mjs on the hos
   several placements (`at`, `yaw`, `tilt`) of source nodes assembled into one prop.
 - The prop's frame (CONTRACT 13.5): turned by `yaw` (degrees), then `anchor` `ground` (default: footprint
   centred, bottom at y = 0), `wall` (centred in x, back face at z = 0, reaching toward -Z), or `none`.
-- `tris`: LOD 0 and LOD 1 triangle targets (LOD 0 at most 6,000; LOD 1 about 40 %).
+- `tris`: LOD 0 and LOD 1 triangle targets (LOD 0 at most 6,000; LOD 1 about 40 %). Mind the map: a prop placed
+  177 times at 560 triangles is 99k of the map's 450k budget.
+- `texel`: the prop's weight on the atlas (default 1): more for the cover players hug, less for fixtures
+  overhead. `lods[i].texelsPerMetre` pins the density a search found (skips the search).
 - `bands`: heights where the collision boxes step (`node build.mjs <kit> --boxes` prints the boxes and
   sizes to copy into `shared/props.js`; every LOD must lie within 3 cm of them).
 - `surfaces`: a Poly Haven texture set (`Diffuse`, `nor_gl`, `arm` at 2k), or an ambientCG one with

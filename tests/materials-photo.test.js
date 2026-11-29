@@ -89,20 +89,50 @@ test('photo surfaces: a set that cannot load falls back to the generated stand-i
   await m.warmup(['city_asphalt']);
   assert.equal(errors.length, 1, errors.join());
   assert.match(errors[0], /photo surface city_asphalt/);
-  assert.ok(mat.map && mat.map.image.width === 512, 'the generated stand-in at the preset size');
+  assert.ok(mat.map && mat.map.image.width === 128, 'the generated stand-in, at a quarter of the preset size (meta.res)');
   await m.warmup(['city_asphalt']);
   assert.equal(errors.length, 1, 'not tried again');
 });
 
-test('photo surfaces: Node has no decoder, so the surfaces generate their flat stand-in silently', async () => {
+test('photo surfaces: Node has no decoder, so the surfaces generate their stand-in silently', async () => {
   const { m, errors } = await make(512, null);
   const mat = m.getMaterial('city_concrete', { vertexColors: true, world: true });
   await m.warmup(['city_concrete']);
   assert.deepEqual(errors, []);
-  assert.equal(mat.map.image.width, 512);
+  assert.equal(mat.map.image.width, 128);
 });
 
 test('photo surfaces: the licence of the sets ships (the Cordon kit licence names each one)', () => {
   const text = readFileSync(new URL('../client/src/world/kits/cordon/LICENSE-CC0.txt', import.meta.url), 'utf8');
   for (const src of ['brick_wall_006', 'asphalt_02', 'concrete_pavement', 'concrete_wall_008']) assert.ok(text.includes(`(${src})`), src);
+});
+
+test('photo surfaces: the browser decoder reads each file through createImageBitmap and a 2D canvas, sized before the bitmap is closed', async () => {
+  // A browser stand-in: fetch answers every url, a bitmap reports 0 x 0 once closed (as Chrome's does),
+  // an OffscreenCanvas reads back what was drawn at the size it was made.
+  const saved = { fetch: globalThis.fetch, createImageBitmap: globalThis.createImageBitmap, OffscreenCanvas: globalThis.OffscreenCanvas };
+  const sizeOf = (url) => (/-1024-albedo/.test(url) ? 1024 : /-1024-normal|-512-albedo/.test(url) ? 512 : /-1024-orm|-512-normal/.test(url) ? 256 : 128);
+  globalThis.fetch = async (url) => ({ ok: true, status: 200, blob: async () => ({ size: sizeOf(String(url)) }) });
+  globalThis.createImageBitmap = async (blob) => ({ width: blob.size, height: blob.size, close() { this.width = 0; this.height = 0; } });
+  globalThis.OffscreenCanvas = class {
+    constructor(w, h) { this.w = w; this.h = h; }
+    getContext() {
+      return {
+        drawImage: () => undefined,
+        getImageData: (x, y, w, h) => {
+          if (!(w > 0 && h > 0)) throw new Error('The source width is 0.');
+          return { width: w, height: h, data: new Uint8ClampedArray(w * h * 4).fill(200) };
+        },
+      };
+    }
+  };
+  try {
+    const { m, errors } = await make(1024, undefined);
+    const mat = m.getMaterial('city_pavement', { vertexColors: true, world: true });
+    await m.warmup(['city_pavement']);
+    assert.deepEqual(errors, []);
+    assert.equal(mat.map.image.width, 1024, 'the photo, not the fallback');
+  } finally {
+    Object.assign(globalThis, saved);
+  }
 });

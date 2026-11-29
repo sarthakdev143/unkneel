@@ -21,6 +21,8 @@
 // main's before the feel pass (what the feel pass is held to differ from).
 // 2026-11-28 (spawn-swap): `buildId` only, for the new shared constant SPAWN_SWAP_MS (BUILD_ID hashes
 // the constants); rewritten with KNIFE_GOLDEN=write, every stream hash came out as before.
+// 2026-11-30 (maps): `buildId` only, for the Cordon kit's props and the photo surfaces (BUILD_ID hashes the
+// prop and surface catalogues); every stream hash as before.
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

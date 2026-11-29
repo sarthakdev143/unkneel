@@ -65,10 +65,12 @@ function browserImageDecoder() {
     const res = await fetch(url);
     if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
     const bitmap = await createImageBitmap(await res.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
-    const g = /** @type {any} */ (canvasFor(bitmap.width, bitmap.height)).getContext('2d', { willReadFrequently: true });
+    // Its size is read first: a closed bitmap reports 0 x 0.
+    const { width, height } = bitmap;
+    const g = /** @type {any} */ (canvasFor(width, height)).getContext('2d', { willReadFrequently: true });
     g.drawImage(bitmap, 0, 0);
     bitmap.close?.();
-    return g.getImageData(0, 0, bitmap.width, bitmap.height);
+    return g.getImageData(0, 0, width, height);
   };
 }
 
