@@ -105,7 +105,7 @@ export function createUnlockReveal({ ctx, openPanel, base = './', now = () => pe
     note.hidden = !text;
   }
 
-  /** The picture of the unlock itself. */
+  /** The picture of the thing unlocked. */
   function picture(u) {
     if (u.kind === 'camo') {
       const l = sanitizeLoadout(ctx.game?.getLoadout?.() || ctx.settings?.get?.('loadout'));
