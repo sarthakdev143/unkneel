@@ -17,6 +17,8 @@
 //   - two shots for the two-shot, their labels DROPPED then FINISHED.
 // Screenshots of each death's beats, and with --video a clip (two killcams, one a two-shot).
 //
+// CI: tools/lib/chrome.mjs picks the Chrome and its WebGL (UNKNEEL_GL=swiftshader on a runner); the lockstep makes
+// software WebGL's slow frames harmless, and only the frame-cost comparison is reported there instead of failed.
 //   npx vite build && node tools/killcam-check.mjs [--port 3173] [--dist dist] [--quality low] [--shots <dir>]
 //        [--only gun,knife,...] [--video <file.mp4>] [--headed]
 import { chromium } from 'playwright-core';
@@ -25,6 +27,7 @@ import { tmpdir } from 'node:os';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
+import { chromePath, glArgs } from './lib/chrome.mjs';
 
 const arg = (name, fallback) => {
   const at = process.argv.indexOf(`--${name}`);
@@ -39,6 +42,8 @@ const QUALITY = arg('quality', 'low');
 const SHOTS = resolve(arg('shots', 'C:\\Users\\umesh\\.claude\\unkneel-tools\\killcam\\shots'));
 const ONLY = arg('only', '') ? new Set(arg('only', '').split(',')) : null;
 const VIDEO = arg('video', '');
+/** Software WebGL (CI's SwiftShader): frame costs are a runner's, not a player's. */
+const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
 const imp = (p) => import(pathToFileURL(resolve(ROOT, p)).href);
 const { startServer } = await imp('server/index.js');
 const { setServerClock } = await imp('server/clock.js');
@@ -65,9 +70,9 @@ const dataDir = mkdtempSync(join(tmpdir(), 'unkneel-killcam-'));
 const accounts = await createAccountsFromEnv({ env: { DATA_DIR: dataDir }, dataDir });
 const server = await startServer({ port: PORT, distDir: DIST, quiet: true, accounts, host: '127.0.0.1' });
 const browser = await chromium.launch({
-  executablePath: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+  executablePath: chromePath(),
   headless: !HEADED,
-  args: [...(HEADED ? [] : ['--headless=new']), '--use-angle=d3d11', '--enable-gpu', '--mute-audio', '--ignore-gpu-blocklist', `--window-size=${VIEW.width + 16},${VIEW.height + 120}`,
+  args: [...(HEADED ? [] : ['--headless=new']), ...glArgs(), '--mute-audio', '--ignore-gpu-blocklist', `--window-size=${VIEW.width + 16},${VIEW.height + 120}`,
     '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'],
 });
 
@@ -161,7 +166,7 @@ let failures = 0;
 const report = [];
 const fail = (why) => {
   failures++;
-  console.log(`   FAIL ${why}`);
+  console.log(`FAIL ${why}`);
 };
 
 /** One frame (or n) of both: the server ticks to the new time, its frames reach the page, the page draws. */
@@ -567,7 +572,11 @@ try {
       console.log(`   programs ${before.length} -> ${after.length}${made.length ? ` (new: ${made.join(', ')})` : ''}; frame cost by camera mode ${JSON.stringify(c)}`);
       // The killer's gun may link through the engine's program queue in the death's beat (engine.precompile, the
       // rule): a program linked on a replay frame is the failure (followDeath), these are listed for the record.
-      if (c.replay && c.first && c.replay.mean > c.first.mean * 1.1 + 0.5) fail(`replay frames ${c.replay.mean} ms against ${c.first.mean} ms alive`);
+      // Frame costs say something only on a real GPU (the owner's HD 4000): in software WebGL (CI) they are reported, never failed.
+      if (c.replay && c.first && c.replay.mean > c.first.mean * 1.1 + 0.5) {
+        if (SOFTWARE) console.log(`INFO replay frames ${c.replay.mean} ms against ${c.first.mean} ms alive (software WebGL: timing reported only)`);
+        else fail(`replay frames ${c.replay.mean} ms against ${c.first.mean} ms alive`);
+      }
       report.push({ name: `tdm-${QUALITY}`, programs: [before.length, after.length], made, costs: c });
       await m.context.close();
     }
@@ -592,7 +601,7 @@ try {
   await server.close?.();
   rmSync(dataDir, { recursive: true, force: true });
 }
-console.log(failures ? `killcam-check: ${failures} failure(s)` : 'killcam-check: all good');
+console.log(failures ? `killcam-check: ${failures} failure(s)` : 'killcam-check: all good\nPASS');
 process.exit(failures ? 1 : 0);
 
 /** The owner's clip: a headshot killcam, a knife one and a RISE two-shot, each with the moments before it, at 30 fps. */

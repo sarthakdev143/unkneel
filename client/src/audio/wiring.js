@@ -521,7 +521,7 @@ export function createWiring(deps) {
   // The killcam (7.5): its sounds are killcam.js's, a chunk loaded with the first online match.
   let killcam = null;
   on(EV.MATCH_INCOMING, () => {
-    if (!ctx.session?.offline) killcam ||= import('./killcam.js').then((m) => m.wireKillcam({ on, player, vitals, handling, sounds, impacts, remoteShot, remoteReload, blast, confirmKill, headKillDelay: HEAD_KILL_DELAY, heavy: () => isHeavy(ctx.settings?.get?.('gunFeel')) }), (err) => ctx.debug?.reportError('audio.killcam', err));
+    if (!ctx.session?.offline) killcam ||= import('./killcam.js').then((m) => m.wireKillcam({ on, player, vitals, handling, sounds, impacts, remoteShot, remoteReload, blast, headKillDelay: HEAD_KILL_DELAY, heavy: () => isHeavy(ctx.settings?.get?.('gunFeel')) }), (err) => ctx.debug?.reportError('audio.killcam', err));
   });
   on(EV.LOCAL_SPAWNED, () => {
     vitals.reset();
