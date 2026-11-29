@@ -174,6 +174,8 @@ export function createPlayer(deps) {
     const idx = graph.start(buffer, bus || cat.bus, ac.currentTime + (delay > 0 ? delay : 0), g, r, lpHz, cat.send * send, cat.prio, spatial, x, y, z, group, rec.fall[variant], low);
     const v = idx >= 0 && graph.voices ? graph.voices[idx] : null;
     if (v) v.id = rec.id; // for the debug command audio.voices (a reference: nothing allocated)
+    // The debug command audio.trace (a preview's sound track): what started, with what it sounds like.
+    if (idx >= 0 && deps.onVoice) deps.onVoice(rec.id, buffer, delay > 0 ? delay : 0, g, r, bus || cat.bus);
     return idx;
   }
 

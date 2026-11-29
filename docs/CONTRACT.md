@@ -6513,7 +6513,9 @@ getSoundIds() -> string[]
   in the background (the siblings wait), so a gun is never silent: a light id renders on demand, and
   `pickVariant` repeats the one ready variant rather than pick one that is not. A file that neither
   format can give in time hands the id back to its recipe (`bank.release`: the siblings render too). Without a document (Node) everything stays synthesised. The debug command
-  `audio.voices` names the sound on each sounding strip (`id`). The files are public
+  `audio.voices` names the sound on each sounding strip (`id`); `audio.trace on` starts a list of every
+  voice started (id, buffer, the page time it is heard, gain, rate, bus) and `audio.trace off` hands it back
+  (a preview clip's sound track: tools/progression-check.mjs --preview). The files are public
   assets: nothing in index.html names or preloads them (tests/audio-samples: at most 512 KB in one
   format, 1.2 MB in both).
 - Everything else is synthesised, and so is every recorded id's fallback. Each weapon `soundClass`

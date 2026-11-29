@@ -200,7 +200,12 @@ export function createAudio(opts = {}) {
         const canPlayType = opts.canPlayType || (typeof Audio !== 'undefined' ? (t) => new Audio().canPlayType(t) : null);
         samples = createSamples({ ac, bank, fetchImpl: opts.fetchImpl, canPlayType, timeoutMs: opts.timeoutMs, onError: report });
       }
-      const deps = { graph, bank, isRunning, getWorld: () => ctx.world };
+      // audio.trace on|off: every voice started while on, with its buffer and the page time it is heard (a preview's sound track).
+      let trace = null;
+      const onVoice = (id, buffer, delay, gain, rate, bus) => {
+        if (trace) trace.push({ id, buffer, at: performance.now() + delay * 1000, gain, rate, bus });
+      };
+      const deps = { graph, bank, isRunning, getWorld: () => ctx.world, onVoice };
       player = createPlayer(deps);
       scene = createScene({ ...deps, player, music });
       vitals = createVitals({ ...deps, player });
@@ -249,6 +254,12 @@ export function createAudio(opts = {}) {
       if (reg) {
         reg('audio.play', (id, x, y, z) => api.play(String(id), x === undefined ? undefined : { x: Number(x), y: Number(y), z: Number(z) }));
         reg('audio.ids', () => api.getSoundIds());
+        reg('audio.trace', (cmd) => {
+          const was = trace;
+          if (cmd === 'on') trace = [];
+          else if (cmd === 'off') trace = null;
+          return was;
+        });
         reg('audio.unlock', () => unlock());
         reg('audio.voices', () => graph.voices.filter((v) => v.active).map((v) => ({ id: v.id, bus: v.bus, spatial: v.spatial, prio: v.prio, group: v.group, start: v.startTime, end: v.endTime })));
         reg('audio.stats', () => ({

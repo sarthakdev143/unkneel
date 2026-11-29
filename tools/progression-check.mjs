@@ -10,6 +10,9 @@
 //   npx vite build && node tools/progression-check.mjs [--port 3291] [--size 1280x720|907x510]
 //     [--shots <dir>] [--video <dir>] [--chrome <chrome.exe>] [--headed] [--slow 3]   (--video needs ffmpeg)
 // CHROME and UNKNEEL_GL=swiftshader (tools/lib/chrome.mjs) as on a CI runner; --slow multiplies the short waits.
+// --preview <clip.mp4>: the owner's preview instead of the film: the kill that levels up with the stamp in and
+// out, cut to the Debrief (XP fill, LEVEL UP, the reveal, EQUIP to Equipped), at the page's real frame timing,
+// with the sounds the engine started mixed in at their moments (tools/lib/previewClip.mjs).
 // Exits 1 on any failed check.
 import { chromium } from 'playwright-core';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -28,6 +31,7 @@ import { IDLE_BRAIN } from '../server/botApi.js';
 import { totalXpFor } from '../shared/progression.js';
 import { PHASE } from '../shared/constants.js';
 import { chromePath, glArgs } from './lib/chrome.mjs';
+import { STRIP, injectTimeStrip, buildPreview } from './lib/previewClip.mjs';
 
 const arg = (name, fallback) => {
   const at = process.argv.indexOf(`--${name}`);
@@ -37,7 +41,8 @@ const PORT = Number(arg('port', 3291));
 if (PORT === 3000 || PORT === 3160) throw new Error('never port 3000 (the live game) nor 3160 (the owner\'s preview)');
 const [W, H] = arg('size', '1280x720').split('x').map(Number);
 const SHOTS = arg('shots', '');
-const VIDEO = arg('video', '');
+const PREVIEW = arg('preview', '');
+const VIDEO = arg('video', PREVIEW ? resolve(dirname(resolve(PREVIEW)), 'preview-frames') : '');
 const HEADED = process.argv.includes('--headed');
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const executablePath = arg('chrome', chromePath());
@@ -79,9 +84,9 @@ const token = signGuest(secret, guestId);
 const browser = await chromium.launch({
   executablePath,
   headless: !HEADED,
-  args: HEADED ? ['--mute-audio'] : ['--headless=new', ...glArgs(), '--mute-audio'],
+  args: [...(HEADED ? [] : ['--headless=new', ...glArgs()]), '--mute-audio', '--autoplay-policy=no-user-gesture-required'],
 });
-const context = await browser.newContext({ viewport: { width: W, height: H } });
+const context = await browser.newContext({ viewport: { width: W, height: H + (PREVIEW ? STRIP : 0) } });
 const page = await context.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
@@ -101,6 +106,10 @@ await page.addInitScript((t) => {
     clearInterval(watch);
     const at = (name, detail) => window.__steps.push(`${Math.round(performance.now())} ${name}${detail === undefined ? '' : ` ${detail}`}`);
     events.on('app:state', (p) => at('state', p?.state));
+    window.__stateAt = {};
+    events.on('app:state', (p) => {
+      window.__stateAt[p?.state] = performance.now();
+    });
     events.on('net:status', (p) => at('net', p?.status));
     events.on('ui:quickplay', () => at('quickplay'));
     events.on('room:joined', (p) => at('room:joined', p?.room?.code));
@@ -130,10 +139,14 @@ async function recorder() {
     times.push(fr.metadata.timestamp);
     cdp.send('Page.screencastFrameAck', { sessionId: fr.sessionId }).catch(() => {});
   });
-  await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 85, maxWidth: W, maxHeight: H, everyNthFrame: Number(process.env.SCREENCAST_EVERY) || 1 });
+  await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 85, maxWidth: W, maxHeight: H + (PREVIEW ? STRIP : 0), everyNthFrame: Number(process.env.SCREENCAST_EVERY) || 1 });
+  if (PREVIEW) await injectTimeStrip(page, W, H);
+  /** The preview's segments (page ms) and its sound track. */
+  const preview = { segs: [], trace: null };
   /** Stills to cut from the frames at the end: [name, wall seconds]. */
   const stills = [];
   return {
+    preview,
     /** A segment of the film: from now for `secs` seconds (wall clock: the frames' own). */
     segment: (secs) => segs.push([Date.now() / 1000, Date.now() / 1000 + secs]),
     /** A still of the frame drawn at wall time `ms` (the page's Date.now()), cut when the film is. */
@@ -150,6 +163,13 @@ async function recorder() {
       stopped = true;
       await cdp.send('Page.stopScreencast').catch(() => {});
       const ff = process.env.FFMPEG || 'ffmpeg';
+      if (PREVIEW) {
+        const made = buildPreview({ framesDir: frames, W, H, segs: preview.segs, trace: preview.trace || { events: [], bufs: [] }, out: resolve(PREVIEW) });
+        console.log(`preview: ${resolve(PREVIEW)}  ${made.seconds.toFixed(1)} s, ${made.frames} frames (${made.unread} unread)`);
+        writeFileSync(`${resolve(PREVIEW)}.json`, JSON.stringify({ segs: preview.segs, ...made }, null, 1));
+        for (const x of made.sounds) console.log(`  sound ${x.at.toFixed(2)} s  ${x.id}  x${x.gain}`);
+        return resolve(PREVIEW);
+      }
       // Each still: the first frame drawn at or after its moment.
       for (const [name, t] of stills) {
         const i = times.findIndex((x) => x >= t);
@@ -168,7 +188,7 @@ async function recorder() {
       }
       if (last < 0) return '';
       writeFileSync(join(VIDEO, `frames-${tag}.txt`), `${lines.join('\n')}\nfile 'frames-${tag}/f${String(last).padStart(5, '0')}.jpg'\n`);
-      const film = join(VIDEO, `progression-${tag}.mp4`);
+      const film = resolve(VIDEO, `progression-${tag}.mp4`);
       execFileSync(ff, ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', `frames-${tag}.txt`, '-vf', 'pad=ceil(iw/2)*2:ceil(ih/2)*2,fps=30', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-crf', '22', film], { cwd: VIDEO });
       rmSync(frames, { recursive: true, force: true });
       rmSync(join(VIDEO, `frames-${tag}.txt`), { force: true });
@@ -231,7 +251,7 @@ try {
     window.__lane = [];
     const note = (el) => {
       if (!(el instanceof Element) || !el.matches('.hud-lvl, .hud-ptoast')) return;
-      window.__lane.push({ cls: el.className, title: el.querySelector('.hud-ptoast__title, .hud-lvl__n')?.textContent || '', frame: window.__bl.ctx.debug.frame.now, wall: Date.now() });
+      window.__lane.push({ cls: el.className, title: el.querySelector('.hud-ptoast__title, .hud-lvl__n')?.textContent || '', frame: window.__bl.ctx.debug.frame.now, wall: Date.now(), pt: performance.now() });
     };
     new MutationObserver((list) => {
       for (const m of list) {
@@ -273,6 +293,7 @@ try {
   };
   kill();
   await sleep(1200);
+  if (PREVIEW) await page.evaluate(() => window.__bl.exec('audio.trace', 'on'));
   const closeHud = rec?.open();
   kill();
   await laneHas('hud-lvl.*is-active', '18');
@@ -306,6 +327,7 @@ try {
   const held = [log[iStampOut].frame - log[iStamp].frame, log[iSet].frame - log[iDone].frame, iSetOut > 0 ? log[iSetOut].frame - log[iSet].frame : -1].map(Math.round);
   check('HUD: the stamp, the challenge and the set each hold the lane their time', Math.abs(held[0] - 1500) < 200 && Math.abs(held[1] - 2400) < 200 && Math.abs(held[2] - 3200) < 200, `${held.join(' / ')} ms`);
   // The stills: the frame the screencast drew half a second into each (its entrance done), whatever this script's lag.
+  if (rec && PREVIEW) rec.preview.segs.push([log[iStamp].pt - 1300, log[iStampOut].pt + 450]);
   rec?.still('levelup', log[iStamp].wall + 500);
   rec?.still('challenge', log[iDone].wall + 500);
   rec?.still('daily-set', log[iSet].wall + 600);
@@ -331,6 +353,37 @@ try {
   await shot('debrief');
   await page.click('.sh-rv__equip');
   await page.waitForFunction(() => document.querySelector('.sh-rv__equip')?.textContent === 'Equipped', null, { timeout: 8000 * SLOW });
+  if (rec && PREVIEW) {
+    const [postAt, eqAt] = await page.evaluate(() => [window.__stateAt.postmatch, performance.now()]);
+    await sleep(1600);
+    rec.preview.segs.push([postAt + 150, eqAt + 1200]);
+    rec.preview.trace = await page.evaluate(() => {
+      const tr = window.__bl.exec('audio.trace', 'off') || [];
+      const bufs = [];
+      const index = new Map();
+      const events = tr.map((e) => {
+        let k = index.get(e.buffer);
+        if (k === undefined) {
+          k = bufs.length;
+          index.set(e.buffer, k);
+          const b = e.buffer;
+          const ch = b.numberOfChannels;
+          const data = Array.from({ length: ch }, (_, c) => b.getChannelData(c));
+          const pcm = new Int16Array(b.length * ch);
+          for (let i = 0; i < b.length; i++) for (let c = 0; c < ch; c++) {
+            const v = Math.max(-1, Math.min(1, data[c][i]));
+            pcm[i * ch + c] = v < 0 ? v * 0x8000 : v * 0x7fff;
+          }
+          const bytes = new Uint8Array(pcm.buffer);
+          let str = '';
+          for (let i = 0; i < bytes.length; i += 0x8000) str += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+          bufs.push({ sr: b.sampleRate, ch, b64: btoa(str) });
+        }
+        return { id: e.id, at: e.at, gain: e.gain, rate: e.rate, bus: e.bus, buf: k };
+      });
+      return { events, bufs };
+    });
+  }
   await sleep(500);
   check('EQUIP: the server wears it for the next match', JSON.parse(JSON.stringify(store.getProfile(row.id).equipped)).camo === 'crimson');
   await shot('debrief-equipped');

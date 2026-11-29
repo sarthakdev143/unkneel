@@ -99,6 +99,26 @@ test('player: nothing plays while the context is locked or muted', () => {
   assert.equal(player.queued(), 0);
 });
 
+test('player: onVoice hears every voice it starts, with its buffer, delay, gain, rate and bus (audio.trace, a preview\'s sound track)', () => {
+  const graph = fakeGraph();
+  const bank = createBank({ useWorker: false });
+  const heard = [];
+  const player = createPlayer({ graph, bank, isRunning: () => true, getWorld: () => null, random: steady, force: true, onVoice: (...a) => heard.push(a) });
+  player.flat(bank.get('ui:click'));
+  assert.equal(heard.length, 1);
+  const [id, buffer, delay, gain, rate, bus] = heard[0];
+  const s = graph.started[0];
+  assert.deepEqual([id, buffer, delay, gain, rate, bus], ['ui:click', s.buffer, 0, s.gain, s.rate, s.bus]);
+  // A sound due a moment later (inside the direct window) says when: the trace places it where it is heard.
+  player.flat(bank.get('ui:confirm'), 1, 1, 0.05);
+  assert.equal(heard[1][0], 'ui:confirm');
+  assert.equal(heard[1][2], 0.05);
+  // Nothing started, nothing heard: a locked context stays silent in the trace too.
+  const quiet = createPlayer({ graph: fakeGraph(), bank, isRunning: () => false, getWorld: () => null, random: steady, force: true, onVoice: (...a) => heard.push(a) });
+  quiet.flat(bank.get('ui:click'));
+  assert.equal(heard.length, 2);
+});
+
 test('player: positional sounds get distance gain, air absorption and occlusion from the mix table', () => {
   const blocked = { lineOfSight: () => false };
   const open = { lineOfSight: () => true };
