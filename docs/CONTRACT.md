@@ -2831,7 +2831,12 @@ the registry finds the file by id. `build()` MUST be deterministic and side-effe
 (dev-only), in that lobby order. Files are loaded lazily inside `try/catch`, so a missing or broken map file just
 leaves that map unavailable. Under Vite the
 loader is an `import.meta.glob` over the four literal file names (one lazy chunk per map file
-that exists, no request and no 404 for one that does not); the list must name every catalogue id. Under Node and esbuild it is a
+that exists, no request and no 404 for one that does not); the list must name every catalogue id.
+The build keeps each map file in that chunk of its own (`vite.config.js`, `isMapFile`: every
+`shared/maps/<id>.js` but the machinery, `builder`, `index`, `plan`, `reach`, `shapes`,
+`validate`), never in the boot `shared` chunk: until 2026-11-30 the four map files shipped in the
+first load (33 KB gzip). `tests/build-size` checks every map is a chunk of its own, in the total and
+not in the first load. Under Node and esbuild it is a
 variable dynamic import. `loadMap(id)` may be called at any time, also while `initMaps()` is
 still running: concurrent callers share one import. A map file added while a Vite dev server is
 running is picked up on the next page load (restart the dev server if it is not).
@@ -5820,6 +5825,9 @@ compares every world mesh attribute bit for bit. The build caches the files by a
 source they depend on (`node_modules/.cache/unkneel-world/`); `UNKNEEL_WORLD_ASSETS=0` builds
 without them. Bytes (gzip): drydock mesh 594 KB, light 198–219 KB; sandhaven 914 / 337–374 KB;
 railyard 649 / 228–276 KB; testrange 86 / 33–36 KB. A first match downloads one mesh and one light.
+Budgets (`tests/build-size`, re-baselined for Cordon and Bluestone 2026-11-30): a first match's mesh
+and light at most 1,375 KB; one map's mesh and all its light files at most 2,600 KB; every map's files
+together at most 10,900 KB.
 
 ### 9.8 viewmodel — `ctx.viewmodel`
 

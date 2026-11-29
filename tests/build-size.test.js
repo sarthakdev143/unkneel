@@ -86,9 +86,14 @@ const TOTAL_GZIP = 861194;
  * They are gzip already, so the bytes on disk are the bytes sent. A first match downloads one mesh
  * and one light file; the whole set is every map at every preset's ray count. Measured at 1,250 KB
  * (sandhaven, the largest map, at 8 rays) and 5,680 KB, plus 10%.
+ * Re-baselined for the two new maps (maps 2026-11-30, Cordon and Bluestone): each map's files (its
+ * mesh and every light file) stay within WORLD_MAP_BYTES (Sandhaven, the largest today, is 2,349 KB),
+ * and the whole set within the four maps of 2026-11-23 (5,679 KB) plus two maps at that cap. A
+ * player still downloads one mesh and one light: WORLD_FIRST_MATCH_BYTES does not move.
  */
 const WORLD_FIRST_MATCH_BYTES = 1375000;
-const WORLD_TOTAL_BYTES = 6250000;
+const WORLD_MAP_BYTES = 2600000;
+const WORLD_TOTAL_BYTES = 10900000;
 /**
  * The texture worker (materials/genWorker.js, CONTRACT 9.5): a module worker is named in its chunk
  * by a template literal, which the reachability scan above does not follow, so the total does not
@@ -570,6 +575,9 @@ test('world assets: every playable map has its mesh and a light file per preset 
     const entry = manifest.maps[m.id];
     assert.ok(entry, `${m.id}: no world asset`);
     const mesh = await size(entry.mesh);
+    let mapBytes = mesh;
+    for (const r of rays) mapBytes += await size(entry.light[r]);
+    assert.ok(mapBytes <= WORLD_MAP_BYTES, `${m.id}: mesh and light files ${mapBytes} bytes; the cap per map is ${WORLD_MAP_BYTES}`);
     for (const r of rays) {
       assert.ok(entry.light[r], `${m.id}: no light file for ${r} rays`);
       const first = mesh + (await size(entry.light[r]));
@@ -623,4 +631,31 @@ test('the world build\'s optional parts are lazy: the mesher (only when the worl
   assert.equal(chunk(first, 'assetCodec'), true, 'assetCodec: in the first load');
   const html = await readFile(join(DIST, 'index.html'), 'utf8');
   assert.match(html, /<link[^>]*rel="modulepreload"[^>]*href="\/assets\/assetCodec-[\w-]+\.js"/, 'index.html preloads the codec');
+});
+
+test('every map file is lazy (maps 2026-11-30): a chunk of its own in the total, never in the first load, and no first-load file carries a map\'s zone names', async () => {
+  // The spike found the four map files in the boot `shared` chunk (33 KB gzip); a new map would have
+  // added its whole file to every player's first load.
+  const chunk = (files, name) => files.some((f) => new RegExp(`[\\\\/]${name}-[\\w-]+\\.js$`).test(f));
+  const first = await reachable(DIST, { firstLoad: true });
+  const all = await initialAssets();
+  const { MAP_IDS, loadMap } = await import('../shared/maps/index.js');
+  for (const id of MAP_IDS) {
+    let def;
+    try {
+      def = await loadMap(id);
+    } catch {
+      continue; // a catalogue id whose file is not written yet ships nothing
+    }
+    assert.equal(chunk(first, id), false, `${id}: not in the first load`);
+    assert.equal(chunk(all, id), true, `${id}: a chunk of its own, in the total`);
+    // The names are the map's own text: a copy of the file in a boot chunk would carry them.
+    const names = def.zones.map((z) => z.name).filter((n) => n.length >= 8 && / /.test(n));
+    assert.ok(names.length > 0, `${id}: has zone names to look for`);
+    for (const file of first) {
+      if (!file.endsWith('.js')) continue;
+      const text = await readFile(file, 'utf8');
+      for (const n of names) assert.equal(text.includes(n), false, `${id}: zone "${n}" is in the first-load file ${relative(DIST, file)}`);
+    }
+  }
 });

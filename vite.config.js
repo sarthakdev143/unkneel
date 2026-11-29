@@ -53,6 +53,18 @@ function inFolder(part, ...skips) {
 }
 
 /**
+ * The map files (shared/maps/<id>.js, CONTRACT 5.6): each a lazy chunk of its own, which the
+ * registry's glob import()s when a match on that map loads. In the `shared` group they shipped in
+ * the boot chunk (33 KB gzip for four maps, maps spike 2026-11-29). The map machinery beside them
+ * (builder, registry, reach, plan) stays shared.
+ */
+const MAP_MACHINERY = new Set(['builder', 'index', 'plan', 'reach', 'shapes', 'validate']);
+function isMapFile(id) {
+  const m = /[\\/]shared[\\/]maps[\\/]([\w-]+)\.js$/.exec(id);
+  return !!m && !MAP_MACHINERY.has(m[1]);
+}
+
+/**
  * modulepreload the large chunks boot imports (the entry's own import()s: app.js), and the large chunks
  * those import (three, with render). A chunk only a subsystem imports later (Training's offline
  * authority, game/offline.js) is left to load when it is wanted.
@@ -224,7 +236,7 @@ export default defineConfig({
         codeSplitting: {
           groups: [
             { name: 'three', test: /node_modules[\\/]three[\\/]/, priority: 30, includeDependenciesRecursively: false },
-            { name: 'shared', test: /[\\/]shared[\\/]/, priority: 20, includeDependenciesRecursively: false },
+            { name: 'shared', test: (id) => /[\\/]shared[\\/]/.test(id) && !isMapFile(id), priority: 20, includeDependenciesRecursively: false },
             { name: 'materials', test: inFolder('/client/src/materials/', '/client/src/materials/dev/', '/client/src/materials/genClient.js'), priority: 10, includeDependenciesRecursively: false },
             { name: 'weapon-models', test: inFolder('/client/src/models/weapons/'), priority: 10, includeDependenciesRecursively: false },
             // The world assets' container is loaded with the files, and the mesher (with its sample table) only
