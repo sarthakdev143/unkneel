@@ -1242,6 +1242,7 @@
  * @property {boolean} protected  spawn protection, or a downed player's grace (RISE), is active: immune to every damage except fall / world, and bullets pass through
  * @property {boolean} firing     fired within FIRING_FLAG_MS
  * @property {boolean} downed     RISE: on its knees (PlayerState.downed)
+ * @property {boolean} newcomer   RISE: the human of a newcomer's guided match (MatchPlayer.newcomer), finished gently (6.6)
  */
 /**
  * @typedef {Object} HeardSound

@@ -1612,6 +1612,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {boolean} protected  spawn protection, or a downed player's grace (RISE), is active: immune to every damage except fall / world, and bullets pass through
  * @property {boolean} firing     fired within FIRING_FLAG_MS
  * @property {boolean} downed     RISE: on its knees (PlayerState.downed)
+ * @property {boolean} newcomer   RISE: the human of a newcomer's guided match (MatchPlayer.newcomer), finished gently (6.6)
  */
 /**
  * @typedef {Object} HeardSound
@@ -3517,7 +3518,17 @@ beyond its spread), the knife in the hands or nothing left to shoot means closin
 finishes standing, in bursts of at most `FINISH_BURST` (3) rounds, and a kneeling body does not move, so the
 part of the aim's unsteadiness that is a distance at the target (`slop`, aim.js) is `FINISH_SLOP` (0.35) of the
 tier's on any downed target. While finishing a hurt bot does not turn its back on the downed enemy to run for
-cover, nor start a cover search, nor throw (`finishing`, `runsForCover` in `fight.js`). Measured with
+cover, nor start a cover search, nor throw (`finishing`, `runsForCover` in `fight.js`). **A newcomer's first downs** (firstmin-2: the
+first down is the moment the game is about, and recruits finished it more often than not): in a guided match its
+human (`MatchPlayer.newcomer`, `!isBot && match.guided`; `BotPlayerView.newcomer`) on its knees is finished gently.
+The finisher walks up as to anyone, then waits `NEWCOMER_FINISH_WAIT_MS` (2 s) more within its `finishFrom`, close
+and in view, before its first shot (not if the kneeling one shoots first); once it shoots it keeps
+`NEWCOMER_FINISH_SLOP` (1.5) of its tier's slop on the body (not `FINISH_SLOP`) and taps `NEWCOMER_FINISH_BURST`
+(1) round at a time. Anyone else is finished as before. Measured with `tools/rise-rate.mjs --guided` (100 guided
+matches on Drydock, seed 1; a recruit bot stands in for the newcomer, each match stopped once its first down has
+ended): that first down rose 36% → 53% (finished 54 → 28, bled out 10 → 19); the overall rate (12 matches, seed 1,
+not guided) stays in its band, 31.9% → 29.7% and 31.2% (the tool is not exact from run to run: main twice gave
+867 and 887 downs). Measured with
 `tools/bot-audit.mjs` (the audit's seeds) and `tools/rise-rate.mjs` (30 matches, seed 1), all of bots-2 in: in
 recruit Rise matches a down that bled out while an enemy shot at it for 3 s or more went from 0.146 to 0.030 a
 bot-minute (22.7% → 3.1% of downs; downs a bot-minute rose by 50%), a finish from 13 shots to 5, finishes with

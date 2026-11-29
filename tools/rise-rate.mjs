@@ -7,6 +7,14 @@
 //
 //   node tools/rise-rate.mjs [--matches 30] [--maps drydock,sandhaven,railyard]
 //        [--tiers recruit,regular,veteran] [--bots 8] [--seed 1] [--json out.json] [--quiet]
+//   node tools/rise-rate.mjs --guided [--matches 60] [--newcomer recruit] [--seed 1] [--json out.json]
+//
+// --guided (firstmin-2): a newcomer's guided first match instead (Match guided and matchmade: every bot a
+// recruit, on the default map, Drydock), whose player 1 (Alpha) stands in for the newcomer: a bot brain of
+// the --newcomer tier, flagged as the match's human newcomer (MatchPlayer.newcomer, as a guided match flags
+// its human). Each match stops once that player's first down has ended (rose, finished or bled out): one
+// sample a match, its first-down rise rate reported with n. A stand-in, not a person: read it as a
+// before / after on the same seeds, not as what a newcomer will see.
 //
 // The RISE values are shared/constants.js's own (tune there, then run this). Runs at the lowest CPU
 // priority: the live game may share the machine.
@@ -30,6 +38,8 @@ const SEED = Number(arg('seed', 1));
 const QUIET = process.argv.includes('--quiet');
 const JSON_OUT = arg('json', '');
 const TIERS = arg('tiers', 'recruit,regular,veteran').split(',').filter(Boolean);
+const GUIDED = process.argv.includes('--guided');
+const NEWCOMER = arg('newcomer', 'recruit');
 try {
   setPriority(19);
 } catch {
@@ -39,10 +49,69 @@ try {
 const tuned = { ...constants.RISE };
 
 await initMaps({ build: true });
-const mapIds = (arg('maps', '') || 'drydock,sandhaven,railyard').split(',').filter((id) => availableMapIds().includes(id));
+const mapIds = (arg('maps', '') || (GUIDED ? 'drydock' : 'drydock,sandhaven,railyard')).split(',').filter((id) => availableMapIds().includes(id));
 if (mapIds.length === 0) throw new Error('no maps');
 
 const { Match } = await import('../server/match.js');
+
+/** --guided: one guided match until the stand-in's first down has ended. @returns {Promise<{outcome: string, downAt: number, endAt: number, by: string}>} */
+async function playGuided(mapId, seed) {
+  const mapDef = await loadMap(mapId);
+  const settings = { mapId, mode: 'rise', scoreLimit: constants.DEFAULT_SCORE_LIMIT.rise, timeLimit: constants.DEFAULT_TIME_LIMIT, botCount: BOTS, botDifficulty: 'recruit', isPublic: false };
+  let time = 1000;
+  const match = new Match(null, { mapDef, settings, seed, startTime: time, bots, matchmade: true, guided: true });
+  for (let i = 1; i <= BOTS; i++) {
+    const p = match.addPlayer({ id: i, name: bots.BOT_NAMES[i - 1], team: i % 2 === 1 ? TEAM.ALPHA : TEAM.BRAVO, isBot: true, loadout: botLoadout(i), conn: null, loaded: true });
+    if (i === 1) {
+      p.newcomer = true;
+      if (NEWCOMER !== p.botDifficulty) {
+        p.botDifficulty = NEWCOMER;
+        p.brain = bots.createBotBrain(match.api, p.id, NEWCOMER);
+      }
+    }
+  }
+  ensureNav(match.world, mapDef);
+  const r = { outcome: 'none', downAt: 0, endAt: 0, by: '' };
+  let down = false;
+  const emit = match.emit.bind(match);
+  match.emit = (ev) => {
+    if (r.outcome === 'none') {
+      if (ev.type === 'down' && ev.id === 1 && !down) {
+        down = true;
+        r.downAt = match.time;
+        r.by = ev.by === 1 ? 'self' : 'enemy';
+      } else if (down && ev.type === 'rise' && ev.id === 1) r.outcome = 'rose';
+      else if (down && ev.type === 'finish' && ev.id === 1) r.outcome = ev.bleed ? 'bled' : 'finished';
+      if (r.outcome !== 'none') r.endAt = match.time;
+    }
+    emit(ev);
+  };
+  let guard = Math.round(((settings.timeLimit + 1) * 60000 + 20000) / TICK_MS);
+  while (!match.ended && match.phase !== PHASE.POST && r.outcome === 'none' && guard-- > 0) {
+    time += TICK_MS;
+    match.step(time);
+  }
+  match.dispose();
+  return r;
+}
+
+if (GUIDED) {
+  const rows = [];
+  const wall0 = Date.now();
+  for (let m = 0; m < MATCHES; m++) {
+    const mapId = mapIds[m % mapIds.length];
+    const seed = (SEED * 7919 + m * 104729) >>> 0;
+    const r = await playGuided(mapId, seed);
+    rows.push({ match: m + 1, map: mapId, seed, ...r });
+    if (!QUIET) console.log(`#${String(m + 1).padStart(2)} ${mapId.padEnd(9)} seed ${seed}  first down at ${((r.downAt - 1000) / 1000).toFixed(0).padStart(4)} s by ${r.by.padEnd(5)}  ${r.outcome}${r.endAt ? ` after ${((r.endAt - r.downAt) / 1000).toFixed(1)} s` : ''}`);
+  }
+  const done = rows.filter((r) => r.outcome !== 'none');
+  const count = (o) => done.filter((r) => r.outcome === o).length;
+  const summary = { guided: true, newcomer: NEWCOMER, matches: MATCHES, maps: mapIds, seed: SEED, resolved: done.length, rose: count('rose'), finished: count('finished'), bled: count('bled'), riseRate: done.length ? count('rose') / done.length : 0, wallSeconds: (Date.now() - wall0) / 1000 };
+  console.log(`\nguided first downs (stand-in: ${NEWCOMER}): ${done.length} of ${MATCHES} ended: rose ${summary.rose} (${(100 * summary.riseRate).toFixed(1)}%)  finished ${summary.finished}  bled out ${summary.bled}  wall ${summary.wallSeconds.toFixed(0)} s`);
+  if (JSON_OUT) writeFileSync(JSON_OUT, JSON.stringify({ summary, rows }, null, 2));
+  process.exit(0);
+}
 
 /** One whole match: returns its tallies. */
 async function playOne(mapId, tier, seed) {

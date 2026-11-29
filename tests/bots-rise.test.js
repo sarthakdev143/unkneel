@@ -7,7 +7,8 @@ import { BUTTON, DT, RISE, PHASE, PREROUND_MS, SPAWN_PROTECTION, ZONE } from '..
 import { createPlayerState, resetForSpawn, downPlayerState } from '../shared/playerState.js';
 import { WEAPONS, MELEE, weaponIndex } from '../shared/weapons.js';
 import { Gun, DOWNED_TAP } from '../server/bots/gun.js';
-import { isFinish, runsForCover, FINISH_SLOP, FINISH_BURST, FINISH_STUCK_MS } from '../server/bots/fight.js';
+import { isFinish, runsForCover, FINISH_SLOP, FINISH_BURST, FINISH_STUCK_MS, NEWCOMER_FINISH_WAIT_MS, NEWCOMER_FINISH_SLOP, NEWCOMER_FINISH_BURST } from '../server/bots/fight.js';
+import { createMatchPlayer } from '../server/matchPlayers.js';
 import { Aim } from '../server/bots/aim.js';
 import { mulberry32 } from '../shared/math.js';
 import { FINISH_REACH, FINISH_HURT_MS, FINISH_WALK_HEALTH, Senses } from '../server/bots/senses.js';
@@ -621,4 +622,96 @@ test('a downed enemy a team-mate is finishing is a target again the moment it fi
   views[1].yaw = Math.PI / 2;
   views[1].firing = false;
   assert.equal(s.pickTarget(me, 0, 1300, side), 0, 'quiet: still the team-mate\'s');
+});
+
+test('firstmin-2: a guided match flags its human as the newcomer (never a bot, never an ordinary match), and the bots see the flag', () => {
+  assert.equal(createMatchPlayer({ time: 0, guided: true }, { id: 1, isBot: false }).newcomer, true, 'the guided match’s human');
+  assert.equal(createMatchPlayer({ time: 0, guided: true }, { id: 2, isBot: true }).newcomer, false, 'a bot is no newcomer');
+  assert.equal(createMatchPlayer({ time: 0, guided: false }, { id: 1, isBot: false }).newcomer, false, 'an ordinary match has none');
+  const { h, bot } = botRoom(1, 'recruit');
+  const human = h.player(h.clients[0]);
+  assert.equal(human.newcomer, false, 'a private room is no guided match');
+  const view = (id) => h.match.api.players().find((v) => v.id === id);
+  assert.equal(view(human.id).newcomer, false);
+  human.newcomer = true;
+  assert.equal(view(human.id).newcomer, true, 'what the bots see');
+  assert.equal(view(bot.id).newcomer, false);
+});
+
+/** A recruit finisher 12 m from a downed human; the bot's first shot, and when it first came within its finishFrom. */
+function newcomerFinish(newcomer) {
+  const { h, bot } = botRoom(1, 'recruit');
+  const { finishFrom } = getSkill('recruit');
+  const human = h.player(h.clients[0]);
+  human.newcomer = newcomer;
+  plant(bot, -16, -6, -Math.PI / 2);
+  plant(human, -4, -6, Math.PI / 2);
+  human.state.health = 1e6;
+  human.state.spawnProt = 0;
+  bot.state.spawnProt = 0;
+  bot.state.health = 1e6;
+  for (let i = 0; i < 90; i++) {
+    plant(bot, -16, -6, bot.state.yaw);
+    plant(human, -4, -6, human.state.yaw);
+    if (!bot.brain.bot.senses.noticed[human.id]) bot.brain.bot.aim.reset(-Math.PI / 2, 0);
+    h.tick();
+  }
+  human.state.health = 100;
+  applyDamage(h.match, human, bot.id, 150, 'kr7', ZONE.TORSO, human.state.x, 1, human.state.z, bot.state.x, 1.6, bot.state.z);
+  assert.equal(human.state.downed, true);
+  for (const c of h.clients) c.events.length = 0;
+  let arrived = -1;
+  let firstShot = -1;
+  let run = 0;
+  let longest = 0;
+  let slop = -1;
+  for (let i = 0; i < Math.round((RISE.BLEED_OUT - 0.5) / DT); i++) {
+    h.tick();
+    const d = Math.hypot(bot.state.x - human.state.x, bot.state.z - human.state.z);
+    if (arrived < 0 && d <= finishFrom) arrived = h.match.time;
+    let fired = false;
+    for (const e of h.clients[0].events) if (e.type === 'fire' && e.id === bot.id) fired = true;
+    h.clients[0].events.length = 0;
+    if (fired) {
+      if (firstShot < 0) {
+        firstShot = h.match.time;
+        slop = bot.brain.bot.aim.slopScale;
+      }
+      run++;
+    } else if (run > 0 && (bot.buttons & BUTTON.FIRE) === 0) run = 0;
+    longest = Math.max(longest, run);
+    if (!human.state.downed || !human.state.alive) break;
+    human.state.health = Math.max(human.state.health, 1);
+  }
+  return { arrived, firstShot, slop, longest };
+}
+
+test('firstmin-2: the newcomer on its knees is finished gently: the finisher waits NEWCOMER_FINISH_WAIT_MS where it stands, then keeps its whole slop and taps; anyone else as before', () => {
+  assert.ok(NEWCOMER_FINISH_WAIT_MS >= 1000 && NEWCOMER_FINISH_SLOP > FINISH_SLOP && NEWCOMER_FINISH_BURST < FINISH_BURST);
+  const gentle = newcomerFinish(true);
+  assert.ok(gentle.arrived > 0 && gentle.firstShot > 0, 'it walked up and fired');
+  assert.ok(gentle.firstShot - gentle.arrived >= NEWCOMER_FINISH_WAIT_MS - 150, `a wait within reach before the first shot (${gentle.firstShot - gentle.arrived} ms)`);
+  assert.equal(gentle.slop, NEWCOMER_FINISH_SLOP, 'the whole slop on the newcomer');
+  const plain = newcomerFinish(false);
+  assert.ok(plain.firstShot - plain.arrived < NEWCOMER_FINISH_WAIT_MS - 300, `anyone else: fired soon after it came in reach (${plain.firstShot - plain.arrived} ms)`);
+  assert.equal(plain.slop, FINISH_SLOP, 'and with FINISH_SLOP');
+});
+
+test('firstmin-2: a finisher taps NEWCOMER_FINISH_BURST round at a time on the newcomer', () => {
+  const gun = new Gun({ random: () => 0.99 }, getSkill('recruit'));
+  const state = resetForSpawn(createPlayerState(1), 0, 0, 0, 0, { primary: 'kr7', secondary: 'p9', tactical: 'smoke' });
+  state.onGround = true;
+  state.switchTimer = 0;
+  let run = 0;
+  let longest = 0;
+  for (let t = 0; t < 240; t++) {
+    const now = 10000 + t * 1000 * DT;
+    const b = gun.fight(state, 4, 0, true, true, now, DT, NEWCOMER_FINISH_BURST);
+    if (b & BUTTON.FIRE) {
+      run++;
+      gun.onShot(now, 4);
+    } else run = 0;
+    longest = Math.max(longest, run);
+  }
+  assert.equal(longest, NEWCOMER_FINISH_BURST);
 });

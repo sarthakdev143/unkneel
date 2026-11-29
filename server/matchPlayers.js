@@ -60,6 +60,8 @@ export function createMatchPlayer(match, roomPlayer) {
     brain: null,
     /** A bot's tier ('recruit' | 'regular' | 'veteran', Match.botDifficultyFor); '' for a human. */
     botDifficulty: '',
+    /** RISE (firstmin-2): the human of a newcomer's guided match, whose first downs its bots finish gently (6.6). */
+    newcomer: !isBot && !!match.guided,
     respawnAt: 0,
     /** Dead and on the loadout board: the respawn waits (room.holdRespawn), up to RESPAWN_HOLD_MAX after the death. */
     holdRespawn: false,
