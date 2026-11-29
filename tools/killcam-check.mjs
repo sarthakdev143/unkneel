@@ -431,6 +431,21 @@ async function openMatch(mode) {
   const live = liveMatch(room);
   held = live.match;
   hold();
+  // The page's socket: a server-side drop is said (its reason); in software WebGL the server's wall-clock ping
+  // heartbeat (2 s, 15 misses) is not applied to it: a runner's frame can starve the browser for seconds while
+  // the lockstep keeps every game message flowing. The game's own liveness (the client's silence timeout) stays.
+  for (const rec of room.players.values()) {
+    const conn = rec.conn;
+    if (!conn || conn.__watched) continue;
+    conn.__watched = true;
+    const terminate = conn.terminate.bind(conn);
+    conn.terminate = (...args) => {
+      console.log(`INFO server dropped the page's socket: ${conn.dropReason || 'no reason'}`);
+      return terminate(...args);
+    };
+    conn.ws?.on?.('close', (code) => console.log(`INFO the page's socket closed (${code}) at server ms ${Math.round(vt)}`));
+    if (SOFTWARE) conn.heartbeat = () => true;
+  }
   for (const b of live.bots) b.brain = IDLE_BRAIN;
   // The local player stands still (its input is the autoplay's: replaced).
   await page.evaluate(() => window.__bl.ctx.input.setOverride(() => ({ buttons: 0, dx: 0, dy: 0, slot: 0 })));
