@@ -293,7 +293,11 @@ export function createLocalPlayer(g) {
     // (RISE) game/rise.js eases the drop.
     view.downed = cur.alive && cur.downed;
     let eye = smoothstep(0, 1, crouchT);
-    if (g.rise) eye = g.rise.kneelEye(view.downed, eye, dt);
+    if (g.rise) {
+      eye = g.rise.kneelEye(view.downed, eye, dt);
+      // The rise's beat punches the field of view in and eases it back out (1 outside it).
+      render.worldFov *= g.rise.fov;
+    }
     view.y = render.feetY + eyeHeight(eye) - (g.rise ? g.rise.dip : 0) + stepOffset + lerp(_leanA.y, _leanB.y, a);
     view.z = render.feetZ + lerp(_leanA.z, _leanB.z, a);
     view.fov = render.worldFov;

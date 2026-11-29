@@ -4,6 +4,7 @@
 
 import { EV } from '../../../shared/events.js';
 import { HIT_KIND, RAY, PFLAG } from '../../../shared/constants.js';
+import { RISE_BEAT_MS } from '../../../shared/riseBeat.js';
 import { WEAPONS, MELEE } from '../../../shared/weapons.js';
 import { getSurface, getSurfaceByIndex } from '../../../shared/materials.js';
 import { createRayHit } from '../../../shared/sim/world.js';
@@ -21,8 +22,15 @@ const LOW_HEALTH = 40;
  * RISE: on the knees the world goes nearly grey and the rim closes in, whatever the down health
  * (LocalView.downed); a rise lets go of it at once (screenFx follows its target in ~0.12 s).
  */
-export const DOWNED_DESAT = 0.95;
+export const DOWNED_DESAT = 0.82;
 export const DOWNED_RIM = 0.62;
+/**
+ * RISE (firstmin-2): on the knees the rim throbs with the heart (audio's DOWNED_BEAT); the local rise
+ * flashes a soft white with the kneeling frame burned in behind it (screenFx.flash's afterimage), gone
+ * inside the rise's beat.
+ */
+export const DOWNED_PULSE = Object.freeze({ every: 0.82, amount: 0.14 });
+export const RISE_FLASH = Object.freeze({ intensity: 0.22, seconds: (RISE_BEAT_MS / 1000) * 0.85 });
 const PENDING = 12;
 const SLIDE_PUFF_SECONDS = 0.07;
 const clamp01 = (v) => (v > 0 ? (v < 1 ? v : 1) : 0);
@@ -82,6 +90,8 @@ export function wireEvents(ctx, fx, parts) {
   let clock = 0;
   let lastDesat = -1;
   let slideTimer = 0;
+  /** Seconds to the next heartbeat throb of the rim on the knees (0: the first comes at once). */
+  let beatTimer = 0;
   const on = (name, fn) => offs.push(ctx.events.on(name, fn));
   const near = (x, y, z, range) => {
     const dx = x - eye.x;
@@ -218,6 +228,9 @@ export function wireEvents(ctx, fx, parts) {
   });
   on(EV.FLASHED, (ev) => screen.flash(ev.intensity, ev.duration));
   on(EV.LOCAL_DAMAGED, (ev) => screen.pulseDamage(clamp01(ev.damage / 50)));
+  on(EV.PLAYER_ROSE, (ev) => {
+    if (ev.local) screen.flash(RISE_FLASH.intensity, RISE_FLASH.seconds);
+  });
   on(EV.SMOKE_START, (ev) => fx.addSmoke(ev.id, ev.x, ev.y, ev.z, ev.radius, ev.until, ev.age));
   on(EV.SMOKE_END, (ev) => fx.removeSmoke(ev.id));
 
@@ -329,6 +342,14 @@ export function wireEvents(ctx, fx, parts) {
       const hp = living ? view.health : LOW_HEALTH;
       // On the knees (RISE) the level is past any health's: 2 marks it apart from a full 1.
       const level = living && view.downed ? 2 : clamp01((LOW_HEALTH - hp) / LOW_HEALTH);
+      if (level === 2) {
+        beatTimer -= dt;
+        if (beatTimer <= 0) {
+          beatTimer += DOWNED_PULSE.every;
+          if (beatTimer <= 0) beatTimer = DOWNED_PULSE.every;
+          screen.pulseDamage(DOWNED_PULSE.amount);
+        }
+      } else beatTimer = 0;
       if (Math.abs(level - lastDesat) > 0.004) {
         lastDesat = level;
         if (level === 2) {

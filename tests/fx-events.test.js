@@ -502,3 +502,28 @@ test('a peer that throws costs one detail and one report, never the effect', { s
   assert.ok(sources.every((s) => s.startsWith('fx.')), sources.join(', '));
   fx.dispose();
 });
+
+test('firstmin-2, RISE: on the knees the rim throbs with the heart; the local rise flashes inside the beat, another player\'s does not', async () => {
+  const { DOWNED_PULSE, RISE_FLASH, DOWNED_DESAT } = await import('../client/src/fx/events.js');
+  const { DOWNED_BEAT } = await import('../client/src/audio/vitals.js');
+  const { RISE_BEAT_MS } = await import('../shared/riseBeat.js');
+  assert.equal(DOWNED_PULSE.every, DOWNED_BEAT.interval, 'the throb is the heartbeat\'s');
+  assert.ok(DOWNED_DESAT < 0.9, 'grey, not gone: the target keeps some colour');
+  const { ctx, step, named, view } = await makeCtx();
+  step(0.5);
+  assert.equal(named('pulseDamage').length, 0, 'standing at full health: no throb');
+  view.downed = true;
+  step(DOWNED_PULSE.every * 2.5);
+  const throbs = named('pulseDamage');
+  assert.equal(throbs.length, 3, 'one at once, then one a beat');
+  assert.ok(throbs.every((c) => c[1] === DOWNED_PULSE.amount));
+  assert.equal(named('setDesaturation').at(-1)[1], DOWNED_DESAT);
+  view.downed = false;
+  step(2);
+  assert.equal(named('pulseDamage').length, 3, 'on the feet: no more');
+  ctx.events.emit(EV.PLAYER_ROSE, { playerId: 4, local: false, byId: 1, hp: 50, name: 'Rook', relation: 'hostile' });
+  assert.equal(named('flash').length, 0, 'another player\'s rise');
+  ctx.events.emit(EV.PLAYER_ROSE, { playerId: 1, local: true, byId: 4, hp: 50, name: 'Vik', relation: 'self' });
+  assert.deepEqual(named('flash'), [['flash', RISE_FLASH.intensity, RISE_FLASH.seconds]]);
+  assert.ok(RISE_FLASH.seconds * 1000 <= RISE_BEAT_MS && RISE_FLASH.intensity <= 0.3, 'soft, and gone inside the beat');
+});

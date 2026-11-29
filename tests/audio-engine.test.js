@@ -1036,7 +1036,7 @@ test("wiring: the local knife's body hit and kill are feedback, as loud as the c
   assert.ok(remote.spatial, 'where it struck');
 });
 
-test('RISE: a Rise match loads its sounds; a drop thuds, the local rise plays the rise stinger and opens the world', async () => {
+test('RISE: a Rise match loads its sounds; a drop thuds, the local rise plays the rise stinger over the world ducked and opening', async () => {
   const w = wire();
   w.bank.buffer(w.bank.get('sting:rise'), 0, w.graph.ac, true);
   const before = w.graph.started.length;
@@ -1052,7 +1052,11 @@ test('RISE: a Rise match loads its sounds; a drop thuds, the local rise plays th
   assert.ok(w.calls.muffle.some(([a]) => a > 0.4), 'the world closes in');
   w.events.emit(EV.PLAYER_ROSE, { playerId: 1, local: true, byId: 4, hp: 50, name: 'Vik', relation: 'self' });
   assert.equal(idOf(w.bank, w.graph.started.at(-1)), 'sting:rise', 'the rise stinger');
-  assert.deepEqual(w.calls.muffle.at(-1), [0, 0.15], 'and it opens up again');
+  // firstmin-2: the beat's duck: the world held under, opening by the end of the rise's beat.
+  const { RISE_DUCK } = await import('../client/src/audio/rise.js');
+  const { RISE_BEAT_MS } = await import('../shared/riseBeat.js');
+  assert.ok(RISE_DUCK >= 0.5, 'a duck you hear');
+  assert.deepEqual(w.calls.muffle.at(-1), [RISE_DUCK, RISE_BEAT_MS / 1000], 'held under, then open by the end of the beat');
   const n = w.graph.started.length;
   w.events.emit(EV.PLAYER_ROSE, { playerId: 4, local: false, byId: 1, hp: 50, name: 'Rook', relation: 'hostile' });
   assert.equal(w.graph.started.length, n, 'another player\'s rise has no stinger');

@@ -9,6 +9,7 @@ import * as nodeModule from 'node:module';
 import { readFileSync } from 'node:fs';
 import { EV, createEventBus } from '../shared/events.js';
 import { PHASE, TEAM, TEAM_NAMES, ANNOUNCE, RELOAD, EQUIP_PHASE, EQUIP_KIND, MEDALS, MINIMAP_FIRE_PING, RESPAWN_DELAY, SCORE, KNIFE_SLOT, HIT_KIND, MELEE_KIND } from '../shared/constants.js';
+import { RISE_BEAT_MS } from '../shared/riseBeat.js';
 import { WEAPONS, CAUSE_IDS, causeName, MELEE } from '../shared/weapons.js';
 import { DEFAULT_LOADOUT } from '../shared/loadouts.js';
 import { createPlayerState, resetForSpawn } from '../shared/playerState.js';
@@ -1075,53 +1076,74 @@ test("RISE: a drop by one's own frag reads the name, then the frag (never 'dropp
   h.ok();
 });
 
-test('RISE: on the knees a gold arc runs out round the aim point; the first down says how to rise, once; a rise stamps UNKNEELED', opts, async () => {
-  try {
-    globalThis.localStorage = { store: {}, getItem(k) { return this.store[k] ?? null; }, setItem(k, v) { this.store[k] = String(v); } };
-    const h = harness();
-    assert.equal(h.root.querySelectorAll('.hud-rise').length, 0, 'not in Team Deathmatch: the Rise HUD is not even loaded');
-    h.game.match.mode = 'rise';
-    // A Rise match's start loads it by itself.
-    h.hud.onMatchStart(h.game.match, mapDef);
-    for (let i = 0; i < 50 && h.root.querySelectorAll('.hud-rise').length === 0; i++) await new Promise((r) => setTimeout(r, 20));
-    assert.equal(h.root.querySelectorAll('.hud-rise').length, 1, 'the Rise HUD is in');
-    const ring = h.el('hud-rise__ring');
-    const arc = h.dom.byClass(ring, 'hud-rise__arc');
-    assert.equal(ring.classList.contains('is-on'), false, 'standing: no arc');
+test('RISE (firstmin-2): on the knees a bold gold ring runs out round the aim point with a heartbeat, the bleed-out takes the health number\'s place, "Drop one to rise" on every down; a rise stamps RISEN inside the beat', opts, async () => {
+  const h = harness();
+  assert.equal(h.root.querySelectorAll('.hud-rise').length, 0, 'not in Team Deathmatch: the Rise HUD is not even loaded');
+  h.game.match.mode = 'rise';
+  // A Rise match's start loads it by itself.
+  h.hud.onMatchStart(h.game.match, mapDef);
+  for (let i = 0; i < 50 && h.root.querySelectorAll('.hud-rise').length === 0; i++) await new Promise((r) => setTimeout(r, 20));
+  assert.equal(h.root.querySelectorAll('.hud-rise').length, 1, 'the Rise HUD is in');
+  const { RING_R, RISE_LINE } = await import('../client/src/ui/hud/rise.js');
+  assert.ok(RING_R >= 40, `a bold ring, not a thin arc by the crosshair (radius ${RING_R})`);
+  assert.equal(RISE_LINE, 'Drop one to rise');
+  const ring = h.el('hud-rise__ring');
+  const arc = h.dom.byClass(ring, 'hud-rise__arc');
+  const bleed = h.el('hud-rise__bleed');
+  assert.equal(ring.classList.contains('is-on'), false, 'standing: no ring');
+  assert.equal(bleed.classList.contains('is-on'), false, 'standing: the health number');
+  const down = () => {
     h.game.down = { at: h.game.serverTime, until: h.game.serverTime + 4000, byId: 4, byName: 'Marlow' };
     h.emit(EV.PLAYER_DOWNED, { playerId: 1, local: true, byId: 4, cause: 'kr7', until: h.game.down.until, ms: 4000, name: 'Vasquez', byName: 'Marlow', relation: 'self', byRelation: 'hostile', x: 0, y: 0, z: 0 });
     h.frames(1);
-    assert.ok(ring.classList.contains('is-on'), 'down: the arc');
-    const full = Number(arc.getAttribute('stroke-dashoffset'));
-    assert.ok(full < 2, `full at the start (offset ${full})`);
-    assert.ok(h.has('hud-rise__hint', 'is-on'), 'the one-time line');
-    assert.equal(h.text('hud-rise__hint'), 'Down, not out. Get a kill to rise.');
-    h.frames(125); // 2 s
-    const half = Number(arc.getAttribute('stroke-dashoffset'));
-    const circ = 2 * Math.PI * 30;
-    assert.ok(Math.abs(half - circ / 2) < circ * 0.03, `half gone after half the time (${half.toFixed(1)} of ${circ.toFixed(1)})`);
-    // The rise: the arc goes, the stamp comes, the line goes.
-    h.game.down = null;
-    h.emit(EV.PLAYER_ROSE, { playerId: 1, local: true, byId: 4, hp: 50, name: 'Vasquez', relation: 'self' });
-    h.frames(1);
-    assert.equal(ring.classList.contains('is-on'), false);
-    assert.ok(h.has('hud-rise__stamp', 'is-on'), 'UNKNEELED');
-    assert.equal(h.text('hud-rise__word'), 'UNKNEELED');
-    assert.equal(h.has('hud-rise__hint', 'is-on'), false);
-    h.frames(120);
-    assert.equal(h.has('hud-rise__stamp', 'is-on'), false, 'the stamp lifts away');
-    // A second down: the arc, but never the line again.
-    h.game.down = { at: h.game.serverTime, until: h.game.serverTime + 4000, byId: 4, byName: 'Marlow' };
-    h.emit(EV.PLAYER_DOWNED, { playerId: 1, local: true, byId: 4, cause: 'kr7', until: h.game.down.until, ms: 4000, name: 'Vasquez', byName: 'Marlow', relation: 'self', byRelation: 'hostile', x: 0, y: 0, z: 0 });
-    h.frames(1);
-    assert.ok(ring.classList.contains('is-on'));
-    assert.equal(h.has('hud-rise__hint', 'is-on'), false, 'the line is shown once');
-    // Steady on the knees between arc steps: nothing written.
-    h.frames(1);
-    h.ok();
-  } finally {
-    delete globalThis.localStorage;
-  }
+  };
+  down();
+  assert.ok(ring.classList.contains('is-on'), 'down: the ring');
+  const full = Number(arc.getAttribute('stroke-dashoffset'));
+  assert.ok(full < 2, `full at the start (offset ${full})`);
+  assert.ok(h.has('hud-rise__hint', 'is-on'), 'the line');
+  assert.equal(h.text('hud-rise__hint'), RISE_LINE);
+  // The stale health number gives way to the bleed-out: its seconds, in words.
+  assert.ok(h.has('hud-fade', 'is-downed'));
+  assert.ok(bleed.classList.contains('is-on'), 'the bleed-out in the health number\'s place');
+  assert.equal(h.text('hud-rise__secs'), '4');
+  assert.equal(h.text('hud-rise__what'), 'Bleeding out');
+  h.frames(125); // 2 s
+  const half = Number(arc.getAttribute('stroke-dashoffset'));
+  const circ = 2 * Math.PI * RING_R;
+  assert.ok(Math.abs(half - circ / 2) < circ * 0.03, `half gone after half the time (${half.toFixed(1)} of ${circ.toFixed(1)})`);
+  assert.equal(h.text('hud-rise__secs'), '2');
+  // The rise: the ring, the line and the bleed-out go; RISEN stamps, and is gone by the end of the beat.
+  h.game.down = null;
+  h.emit(EV.PLAYER_ROSE, { playerId: 1, local: true, byId: 4, hp: 50, name: 'Vasquez', relation: 'self' });
+  h.frames(1);
+  assert.equal(ring.classList.contains('is-on'), false);
+  assert.equal(bleed.classList.contains('is-on'), false, 'the health number is back');
+  assert.ok(h.has('hud-rise__stamp', 'is-on'), 'RISEN');
+  assert.equal(h.text('hud-rise__word'), 'RISEN');
+  assert.equal(h.has('hud-rise__hint', 'is-on'), false);
+  const stamp = h.el('hud-rise__stamp');
+  assert.ok(stamp._anims.every((x) => x.options.duration <= RISE_BEAT_MS), 'the stamp plays inside the beat');
+  h.frames(Math.ceil(RISE_BEAT_MS / 16) + 1);
+  assert.equal(h.has('hud-rise__stamp', 'is-on'), false, 'the stamp is gone by the end of the beat');
+  // A second down: the ring and the line again (every down, not once per browser).
+  down();
+  assert.ok(ring.classList.contains('is-on'));
+  assert.ok(h.has('hud-rise__hint', 'is-on'), 'the line on every down');
+  // Steady on the knees between arc steps: nothing written.
+  h.frames(1);
+  h.ok();
+  // The CSS: the vitals step aside on the knees; a bold arc; a heartbeat on the ring at the pulse's own beat.
+  const css = readFileSync(new URL('../client/src/ui/hud/hudRise.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.match(css, /\.hud-fade\.is-downed \.hud-vitals\s*\{[^}]*visibility:\s*hidden/, 'the health number is hidden on the knees');
+  const arcRule = css.match(/\.hud-rise__arc\s*\{([^}]*)\}/);
+  assert.ok(arcRule && Number(/stroke-width:\s*([\d.]+)/.exec(arcRule[1])[1]) >= 3, 'a bold arc');
+  const { DOWNED_BEAT } = await import('../client/src/audio/vitals.js');
+  const beat = css.match(/\.hud-rise__ring\.is-on\s*\{([^}]*)\}/);
+  assert.ok(beat && new RegExp(`animation:\\s*hud-rise-beat ${DOWNED_BEAT.interval}s\\b[^;]*infinite`).test(beat[1]), 'the ring beats with the heart (audio DOWNED_BEAT)');
+  const keys = css.match(/@keyframes hud-rise-beat\s*\{([\s\S]*?\})\s*\}/);
+  assert.ok(keys, 'its keyframes');
+  for (const d of keys[1].matchAll(/([\w-]+)\s*:/g)) assert.ok(['transform', 'opacity'].includes(d[1]), `the beat is transform and opacity alone (${d[1]})`);
 });
 
 test('score popups add up within a flurry; medals take the line one after another', opts, () => {
@@ -3430,7 +3452,7 @@ test('polish 3, RISE: a death within the stamp\'s 1.5 s clears UNKNEELED and its
   h.frames(20);
   h.game.view.alive = false;
   h.emit(EV.LOCAL_DIED, died);
-  assert.equal(h.has('hud-rise__stamp', 'is-on'), false, 'no UNKNEELED over a death');
+  assert.equal(h.has('hud-rise__stamp', 'is-on'), false, 'no RISEN over a death');
   assert.equal(h.has('hud-fade', 'is-rising'), false, 'and the protection line is not held aside');
   assert.equal(h.el('hud-rise__stamp').getAnimations().length, 0, 'the stamp\'s motion stopped');
   h.frames(1);

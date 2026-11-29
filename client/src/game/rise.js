@@ -1,10 +1,12 @@
 // RISE on the client's game side (CONTRACT 6.4, 8.5): the `down`, `finish` and `rise` events into
 // the bus, the local player's down (getDownInfo) and the camera's drop to the knees. A chunk of its
 // own: serverEvents.js loads it with the first Rise match (g.rise), so nothing of it is on the first
-// screen; until then a Rise event is simply not presented.
+// screen; until then a Rise event is simply not presented. The rise's beat (firstmin-2): the camera's
+// lift off the knee and its field-of-view punch, inside RISE_BEAT_MS, presentation only.
 
 import { EV } from '../../../shared/events.js';
 import { CAUSE_IDS } from '../../../shared/weapons.js';
+import { RISE_BEAT_MS } from '../../../shared/riseBeat.js';
 
 /**
  * The camera's drop to the knees takes this long (an ease-out from wherever the eye was), with a
@@ -13,6 +15,15 @@ import { CAUSE_IDS } from '../../../shared/weapons.js';
  */
 export const KNEEL_DROP_TIME = 0.25;
 export const KNEEL_DIP = 0.045;
+/**
+ * The rise's beat (firstmin-2), presentation only: the sim stands at its own pace and nothing waits.
+ * The eye lifts off the knee over RISE_LIFT of RISE_BEAT_MS on an ease-in-out (slow, then quick: slow
+ * motion felt, not made), and the field of view punches in by RISE_FOV_PUNCH at the rise and eases back
+ * out over the whole beat (the screen's centre stays where the shots go: cameraFeel.js's aim rule).
+ */
+export const RISE_LIFT = 0.6;
+export const RISE_FOV_PUNCH = 0.06;
+const BEAT_S = RISE_BEAT_MS / 1000;
 
 /** @param {any} g shared game state (game/index.js) */
 export function createRiseGame(g) {
@@ -24,11 +35,19 @@ export function createRiseGame(g) {
   /** Seconds since the drop to the knees (-1: not down), and the eye's crouch amount at the drop. */
   let kneelAge = -1;
   let kneelFrom = 0;
+  /** The rise's lift: a local `rise` arms it, the first frame off the knees starts it (seconds; -1: none). */
+  let armed = false;
+  let liftAge = -1;
+  let liftFrom = 0;
+  /** The eye's crouch amount the last frame showed. */
+  let eyeNow = 0;
   const relation = (id) => (id === g.you ? 'self' : g.isEnemy(id) ? 'hostile' : 'friendly');
 
   const rise = {
     /** The give of the knee this frame (metres under the eye), set by kneelEye. */
     dip: 0,
+    /** The rise beat's multiplier of the world's field of view this frame (1 outside it), set by kneelEye. */
+    fov: 1,
 
     /**
      * A Rise event of a snapshot (serverEvents.js): state always, bus events unless `emit` is false.
@@ -66,6 +85,7 @@ export function createRiseGame(g) {
         const local = ev.id === you;
         if (local) {
           down = null;
+          armed = true;
           // On the feet with the primary in the hands (the server drew it): a slot pressed on the knees is forgotten.
           ctx.input?.resetSlots();
         }
@@ -89,6 +109,9 @@ export function createRiseGame(g) {
     clear() {
       down = null;
       finishes.clear();
+      armed = false;
+      liftAge = -1;
+      rise.fov = 1;
     },
 
     /**
@@ -98,10 +121,24 @@ export function createRiseGame(g) {
      */
     kneelEye(downed, crouchEye, dt) {
       rise.dip = 0;
+      rise.fov = 1;
       if (!downed) {
+        // Off the knees by a rise (not a death: clear() disarms it): the beat starts where the eye was.
+        if (kneelAge >= 0 && armed) {
+          liftAge = 0;
+          liftFrom = eyeNow;
+        } else if (liftAge >= 0) liftAge += dt;
         kneelAge = -1;
-        return crouchEye;
+        armed = false;
+        if (liftAge < 0) return (eyeNow = crouchEye);
+        const k = Math.min(1, liftAge / BEAT_S);
+        rise.fov = 1 - RISE_FOV_PUNCH * (1 - k) * (1 - k) * (1 - k);
+        const u = Math.min(1, liftAge / (BEAT_S * RISE_LIFT));
+        const e = u * u * u * (u * (u * 6 - 15) + 10);
+        if (k >= 1) liftAge = -1;
+        return (eyeNow = liftFrom + (crouchEye - liftFrom) * e);
       }
+      liftAge = -1;
       if (kneelAge < 0) {
         kneelAge = 0;
         kneelFrom = crouchEye;
@@ -109,7 +146,7 @@ export function createRiseGame(g) {
       const k = Math.min(1, kneelAge / KNEEL_DROP_TIME);
       const ease = 1 - (1 - k) * (1 - k) * (1 - k);
       rise.dip = KNEEL_DIP * Math.sin(Math.PI * k) * (1 - kneelFrom);
-      return kneelFrom + (1 - kneelFrom) * ease;
+      return (eyeNow = kneelFrom + (1 - kneelFrom) * ease);
     },
   };
   return rise;

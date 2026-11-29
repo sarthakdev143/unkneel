@@ -5,7 +5,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EV, createEventBus } from '../shared/events.js';
 import { createServerEvents } from '../client/src/game/serverEvents.js';
-import { KNEEL_DROP_TIME, KNEEL_DIP } from '../client/src/game/rise.js';
+import { KNEEL_DROP_TIME, KNEEL_DIP, RISE_LIFT, RISE_FOV_PUNCH } from '../client/src/game/rise.js';
+import { RISE_BEAT_MS } from '../shared/riseBeat.js';
 
 function stubGame() {
   const events = createEventBus();
@@ -144,5 +145,60 @@ test('the camera drops to the knees over KNEEL_DROP_TIME with a give at its midd
   assert.equal(eye, 1, 'on the knees at KNEEL_DROP_TIME');
   assert.ok(maxDip > KNEEL_DIP * 0.95 && maxDip <= KNEEL_DIP, 'the give of the knee');
   assert.ok(r.dip < 1e-9, 'and none once down');
-  assert.equal(r.kneelEye(false, 0.3, dt), 0.3, 'the rise: the eye follows the stance again');
+  assert.equal(r.kneelEye(false, 0.3, dt), 0.3, 'off the knees without a rise (a death): the eye follows the stance again');
+});
+
+test('firstmin-2: the rise\'s beat lifts the eye off the knee on an ease-in-out and punches the FOV in, both at rest by RISE_BEAT_MS; a death does neither', async () => {
+  assert.ok(RISE_BEAT_MS > 0 && RISE_BEAT_MS < 800, `the beat is under 0.8 s (${RISE_BEAT_MS} ms)`);
+  const { g, events } = stubGame();
+  createServerEvents(g);
+  events.emit(EV.MATCH_INCOMING, { match: { mode: 'rise' } });
+  await g.riseLoad;
+  const r = g.rise;
+  const dt = 1 / 60;
+  const kneel = () => {
+    for (let i = 0; i < 30; i++) r.kneelEye(true, 1, dt);
+    assert.equal(r.fov, 1, 'no punch on the knees');
+  };
+  kneel();
+  r.handle({ type: 'rise', id: 1, by: 4, hp: 50, time: 5000 }, snap, true);
+  // The sim stands at its own pace (here at once): the picture lifts from the knee.
+  let eye = r.kneelEye(false, 0, dt);
+  assert.equal(eye, 1, 'the first frame starts on the knee');
+  assert.ok(Math.abs(r.fov - (1 - RISE_FOV_PUNCH)) < 1e-9, `the punch in (${r.fov})`);
+  const steps = [];
+  let fov = r.fov;
+  const frames = Math.ceil(RISE_BEAT_MS / 1000 / dt);
+  for (let i = 1; i <= frames; i++) {
+    const next = r.kneelEye(false, 0, dt);
+    assert.ok(next <= eye + 1e-12, 'only up');
+    assert.ok(r.fov >= fov - 1e-12, 'the punch only eases out');
+    steps.push(eye - next);
+    eye = next;
+    fov = r.fov;
+  }
+  assert.equal(eye, 0, 'standing by the end of the beat');
+  assert.equal(r.fov, 1, 'the field of view at rest by the end of the beat');
+  // Ease-in-out: slow off the knee, quick in the middle, slow into the stance.
+  const liftFrames = Math.round((RISE_LIFT * RISE_BEAT_MS) / 1000 / dt);
+  const mid = steps[Math.floor(liftFrames / 2)];
+  assert.ok(steps[0] < mid / 4 && steps[liftFrames - 2] < mid / 2, `slow, quick, slow (${steps[0].toFixed(4)} / ${mid.toFixed(4)} / ${steps[liftFrames - 2].toFixed(4)})`);
+  assert.equal(r.kneelEye(false, 0.2, dt), 0.2, 'after the beat the eye is the stance\'s');
+  // A death off the knees: no lift, no punch.
+  kneel();
+  r.clear();
+  assert.equal(r.kneelEye(false, 0, dt), 0);
+  assert.equal(r.fov, 1);
+  // A rise, then a death inside the beat: everything at rest at once.
+  kneel();
+  r.handle({ type: 'rise', id: 1, by: 4, hp: 50, time: 5000 }, snap, true);
+  r.kneelEye(false, 0, dt);
+  r.kneelEye(false, 0, dt);
+  r.clear();
+  assert.equal(r.kneelEye(false, 0, dt), 0);
+  assert.equal(r.fov, 1);
+  // Another player's rise is not the local camera's.
+  kneel();
+  r.handle({ type: 'rise', id: 4, by: 1, hp: 50, time: 5000 }, snap, true);
+  assert.equal(r.kneelEye(true, 1, dt), 1);
 });

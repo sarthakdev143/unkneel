@@ -878,3 +878,23 @@ test('gun game: a demotion respawn at 10+10 ticks shows only the lower gun', { s
   assert.equal(heldWeaponId(run.server), lower);
   assert.equal(heldWeaponId(run.pred.cur), lower);
 });
+
+test('firstmin-2: the rise beat’s field-of-view multiplier (g.rise.fov) reaches the drawn world FOV, and only that', { skip: needSim }, () => {
+  const hands = localHands();
+  hands.g.rig.getMode = () => 'first';
+  hands.g.ctx.settings = { get: (k) => (k === 'fov' ? 90 : 0) };
+  hands.local.adopt(spawned());
+  const frame = { state: 'live', renderTime: 0, now: 0, alpha: 1 };
+  hands.local.updateView(DT, frame);
+  const base = hands.local.view.fov;
+  const scope = hands.local.view.scopeFov;
+  assert.ok(base > 0, `a FOV (${base}, active ${hands.local.view.active})`);
+  hands.g.rise = { kneelEye: (downed, eye) => eye, dip: 0, fov: 0.94 };
+  hands.local.updateView(DT, frame);
+  assert.ok(Math.abs(hands.local.view.fov - base * 0.94) < 1e-9, `the world is drawn punched in (${hands.local.view.fov} of ${base})`);
+  assert.ok(Math.abs(hands.local.render.worldFov - base * 0.94) < 1e-9, 'the rig draws what the view reports');
+  assert.equal(hands.local.view.scopeFov, scope, 'the aim maths and a scope lens are untouched');
+  hands.g.rise.fov = 1;
+  hands.local.updateView(DT, frame);
+  assert.equal(hands.local.view.fov, base, 'at rest: the setting’s own FOV');
+});

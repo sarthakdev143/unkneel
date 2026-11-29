@@ -1,10 +1,12 @@
 // RISE on the HUD (CONTRACT 6.4, 9.13 "Rise"): what the local player sees on its knees and when it
 // gets up, and RISE's killfeed lines. A chunk of its own: index.js loads it with the first Rise match
 // (loadRise), so nothing of it is on the first screen.
-// - On the knees: a thin arc round the aim point, the time left before the bleed-out, emptying
-//   clockwise (game.getDownInfo(): server ms). It is written only when it has moved a step.
-// - The first time this browser goes down: one line under it, "Down, not out. Get a kill to rise."
-// - A rise: "UNKNEELED" stamps across the screen with the gold Rise mark, then lifts away.
+// - On the knees (firstmin-2: the down read as a status effect): a bold gold ring round the aim point,
+//   the time left before the bleed-out, emptying clockwise (game.getDownInfo(): server ms), beating
+//   with the heart; it is written only when it has moved a step. Under it, on every down, one line:
+//   "Drop one to rise". The health number (stale on the knees) gives way to the bleed-out's seconds.
+// - A rise: "RISEN" stamps across the screen with the gold Rise mark and is gone inside the rise's
+//   beat (RISE_BEAT_MS: the flash, the camera and the duck are fx's, game's and audio's).
 // - The drop confirm (polish 3): a drop the local player made standing plays a white marker in the
 //   kill marker's shape round the aim point, in place of the plain hit marker its hit started.
 // - The last BLEED_URGENT_MS of a down: the arc blinks once a second (hudRise.css, opacity only).
@@ -21,20 +23,20 @@
 import './hudRise.css';
 import { EV } from '../../../../shared/events.js';
 import { GAME_NAME } from '../../../../shared/constants.js';
-import { h, svg, flag, pulse } from './util.js';
+import { RISE_BEAT_MS } from '../../../../shared/riseBeat.js';
+import { h, svg, flag, pulse, scaleCell } from './util.js';
 import { GLYPHS } from './glyphs.js';
 
-/** The ring: radius and stroke in px at the 1366 x 768 scale (times --hud-px in CSS). */
-const RING_R = 30;
+/** The ring: radius in px at the 1366 x 768 scale (times --hud-px in CSS; the svg's box is RING_BOX). */
+export const RING_R = 44;
+const RING_BOX = 52;
 /** Steps of the arc: it is written at most this many times over a whole down. */
 const ARC_STEPS = 240;
-/** The one-time line, and how long it stays. */
-export const RISE_HINT = 'Down, not out. Get a kill to rise.';
-const HINT_MS = 4200;
-const HINT_KEY = 'unkneel.riseHintSeen';
-/** The stamp's word and its timing. */
-export const RISE_STAMP = `${GAME_NAME}ED`;
-const STAMP_MS = 1500;
+/** The line under the ring, on every down. */
+export const RISE_LINE = 'Drop one to rise';
+/** The stamp's word (the brief's), and the killfeed's (the game's name). */
+export const RISE_STAMP = 'RISEN';
+const FEED_RISE = `${GAME_NAME}ED`;
 /** The bleed-out's last stretch, in server ms: the arc blinks (is-urgent). */
 export const BLEED_URGENT_MS = 3000;
 /** The drop confirm: the kill marker's pulse (crosshair.js killPulse), on a white marker of its shape. */
@@ -98,25 +100,10 @@ function startCard(parent) {
   return { el, goal, setOn: flag(el, 'is-on') };
 }
 
-function seenHint() {
-  try {
-    return globalThis.localStorage?.getItem(HINT_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-function markHintSeen() {
-  try {
-    globalThis.localStorage?.setItem(HINT_KEY, '1');
-  } catch {
-    // Storage refused: the line may come back next visit.
-  }
-}
-
 const TONE = { self: 'is-self', friendly: 'is-friendly', hostile: 'is-hostile' };
 /** RISE's killfeed words: "A dropped B" (quiet), "A finished B", "B bled out", "B UNKNEELED" (gold). A drop by
  * B's own frag or a fall has no words: "B", then the cause (quiet, `is-selfdrop`). */
-export const FEED_VERBS = Object.freeze({ drop: 'dropped', finish: 'finished', bleed: 'bled out', rise: RISE_STAMP });
+export const FEED_VERBS = Object.freeze({ drop: 'dropped', finish: 'finished', bleed: 'bled out', rise: FEED_RISE });
 
 /**
  * RISE's lines in the killfeed (feed.js): a drop and a rise are rows of their own; a finish and a
@@ -173,7 +160,7 @@ export function createRise(hud, feed) {
   const el = h('div', 'hud-rise', hud.fade);
 
   // ---- the down timer ---------------------------------------------------------------------------
-  const ring = svg('svg', { class: 'hud-rise__ring', viewBox: '-36 -36 72 72', 'aria-hidden': 'true' }, el);
+  const ring = svg('svg', { class: 'hud-rise__ring', viewBox: `-${RING_BOX} -${RING_BOX} ${2 * RING_BOX} ${2 * RING_BOX}`, 'aria-hidden': 'true' }, el);
   svg('circle', { class: 'hud-rise__track', r: RING_R, cx: 0, cy: 0 }, ring);
   const arc = svg('circle', { class: 'hud-rise__arc', r: RING_R, cx: 0, cy: 0, transform: 'rotate(-90)' }, ring);
   const CIRC = 2 * Math.PI * RING_R;
@@ -189,11 +176,17 @@ export function createRise(hud, feed) {
   for (const dir of ['r', 'd', 'l', 'u']) h('i', null, h('b', `hud-hit__arm hud-hit__arm--${dir}`, drop));
   const dropIn = pulse(drop, KILL_FRAMES, { duration: 480, easing: 'linear' });
 
-  // ---- the one-time line ------------------------------------------------------------------------
-  const hint = h('div', 'hud-rise__hint', el, RISE_HINT);
+  // ---- the line, and the bleed-out in the health number's place ---------------------------------
+  const hint = h('div', 'hud-rise__hint', el, RISE_LINE);
   const setHintOn = flag(hint, 'is-on');
-  let hintUntil = 0;
-  let hintShown = seenHint();
+  const bleed = h('div', 'hud-rise__bleed', el);
+  const row = h('div', 'hud-rise__row', bleed);
+  const secs = h('span', 'hud-rise__secs', row);
+  h('span', 'hud-rise__what', row, 'Bleeding out');
+  const drain = h('i', 'hud-rise__drain', h('div', 'hud-bar hud-rise__bar', bleed));
+  const setBleedOn = flag(bleed, 'is-on');
+  const setDrain = scaleCell(drain);
+  let lastSecs = -1;
 
   // ---- the stamp --------------------------------------------------------------------------------
   const stamp = h('div', 'hud-rise__stamp', el);
@@ -206,13 +199,14 @@ export function createRise(hud, feed) {
   const setRising = flag(hud.fade, 'is-rising');
   // On the knees no swap is possible: the no-ammo line says "No ammo" alone (hudRise.css).
   const setDowned = flag(hud.fade, 'is-downed');
+  // In hard and settled within a fifth of the beat, held, then lifted away by its end.
   const stampIn = pulse(stamp, [
-    { opacity: 0, transform: 'translate3d(0, 6%, 0) scale(1.32)' },
-    { opacity: 1, transform: 'translate3d(0, 0, 0) scale(0.97)', offset: 0.14 },
-    { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)', offset: 0.24 },
-    { opacity: 1, transform: 'translate3d(0, -2%, 0) scale(1)', offset: 0.78 },
-    { opacity: 0, transform: 'translate3d(0, -10%, 0) scale(1.02)' },
-  ], { duration: STAMP_MS, easing: 'linear' });
+    { opacity: 0, transform: 'translate3d(0, 4%, 0) scale(1.22)' },
+    { opacity: 1, transform: 'translate3d(0, 0, 0) scale(0.98)', offset: 0.12 },
+    { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)', offset: 0.22 },
+    { opacity: 1, transform: 'translate3d(0, -1%, 0) scale(1)', offset: 0.7 },
+    { opacity: 0, transform: 'translate3d(0, -7%, 0) scale(1.01)' },
+  ], { duration: RISE_BEAT_MS, easing: 'linear' });
   let stampUntil = 0;
 
   hud.on(EV.PLAYER_DOWNED, (p) => {
@@ -225,21 +219,13 @@ export function createRise(hud, feed) {
       }
       return;
     }
-    if (!hintShown) {
-      hintShown = true;
-      markHintSeen();
-      hintUntil = hud.now() + HINT_MS;
-      setHintOn(true);
-    }
   });
   hud.on(EV.PLAYER_ROSE, (p) => {
     if (!p.local) return;
-    hintUntil = 0;
-    setHintOn(false);
     setStampOn(true);
     setRising(true);
     stampIn.play();
-    stampUntil = hud.now() + STAMP_MS;
+    stampUntil = hud.now() + RISE_BEAT_MS;
   });
 
   // ---- the start card --------------------------------------------------------------------------
@@ -296,15 +282,16 @@ export function createRise(hud, feed) {
     setUrgent(false);
     setDowned(false);
     lastStep = -1;
-    hintUntil = 0;
+    lastSecs = -1;
     setHintOn(false);
+    setBleedOn(false);
     stampUntil = 0;
     setStampOn(false);
     setRising(false);
     stampIn.stop();
     dropIn.stop();
   };
-  // A death within the stamp's 1.5 s: never UNKNEELED over it (nor the start card: a death in its moments).
+  // A death within the stamp: never RISEN over it (nor the start card: a death in its moments).
   hud.on(EV.LOCAL_DIED, () => {
     const shown = cardMatch;
     clear();
@@ -324,17 +311,24 @@ export function createRise(hud, feed) {
         if (step !== lastStep) {
           lastStep = step;
           arc.setAttribute('stroke-dashoffset', (CIRC * (1 - step / ARC_STEPS)).toFixed(2));
+          setDrain(step / ARC_STEPS);
+        }
+        const whole = Math.max(0, Math.ceil(ms / 1000));
+        if (whole !== lastSecs) {
+          lastSecs = whole;
+          secs.textContent = String(whole);
         }
         setRingOn(true);
+        setHintOn(true);
+        setBleedOn(true);
         setUrgent(ms <= BLEED_URGENT_MS);
       } else if (lastStep !== -1) {
         lastStep = -1;
+        lastSecs = -1;
         setRingOn(false);
-        setUrgent(false);
-      }
-      if (hintUntil !== 0 && (S.now >= hintUntil || !info)) {
-        hintUntil = 0;
         setHintOn(false);
+        setBleedOn(false);
+        setUrgent(false);
       }
       if (stampUntil !== 0 && S.now >= stampUntil) {
         stampUntil = 0;
