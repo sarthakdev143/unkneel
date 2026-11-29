@@ -83,8 +83,9 @@ export function dropPlayer(match, victim, byId, cause, sx, sy, sz) {
   victim.downSx = sx;
   victim.downSy = sy;
   victim.downSz = sz;
+  victim.downLag = match.hitLag | 0;
   victim.downs += 1;
-  match.emit({ type: 'down', id: victim.id, by: byId, cause: causeIndex(cause), ms: Math.round(RISE.BLEED_OUT * 1000) });
+  match.emit({ type: 'down', id: victim.id, by: byId, cause: causeIndex(cause), ms: Math.round(RISE.BLEED_OUT * 1000), lag: victim.downLag });
   const by = byId && byId !== victim.id ? match.players.get(byId) || null : null;
   if (by) by.drops += 1;
   riseIfDowned(match, by, victim.id);
@@ -107,7 +108,11 @@ export function finishDowned(match, victim, attackerId, cause, headshot, sx, sy,
   if (credit && enemyHand) credit.finishes += 1;
   if (bleed) victim.bleedOuts += 1;
   match.emit({ type: 'finish', id: victim.id, by: credit ? credit.id : creditId === victim.id ? victim.id : 0, bleed: !!bleed });
+  // A bleed-out's killcam replays its down: the kill carries the down's rewind.
+  const lag = match.hitLag;
+  if (bleed) match.hitLag = victim.downLag;
   killPlayer(match, victim, creditId, enemyHand ? cause : victim.downCause, enemyHand && headshot, sx, sy, sz);
+  match.hitLag = lag;
   // Only what is done on the knees rises: a finish by hand does, a credit for an earlier drop does not.
   if (enemyHand) riseIfDowned(match, credit, victim.id);
 }

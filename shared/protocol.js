@@ -347,7 +347,7 @@ export function unpackScoreRow(a) {
 const EVENT_DEFS = [
   ['fire', 1, [['id', 'i'], ['w', 'i'], ['seq', 'i'], ['ox', 'p'], ['oy', 'p'], ['oz', 'p'], ['ends', 'E']]],
   ['hit', 2, [['victim', 'i'], ['attacker', 'i'], ['dmg', 'i'], ['zone', 'i'], ['x', 'p'], ['y', 'p'], ['z', 'p'], ['hp', 'i'], ['fatal', 'b'], ['cause', 'i'], ['sx', 'p'], ['sy', 'p'], ['sz', 'p']]],
-  ['kill', 3, [['killer', 'i'], ['victim', 'i'], ['cause', 'i'], ['headshot', 'b'], ['assists', 'a'], ['dist', 'd'], ['medals', 'i'], ['streak', 'i'], ['score', 'i'], ['killerHp', 'i'], ['x', 'p'], ['y', 'p'], ['z', 'p'], ['dx', 'u'], ['dz', 'u']]],
+  ['kill', 3, [['killer', 'i'], ['victim', 'i'], ['cause', 'i'], ['headshot', 'b'], ['assists', 'a'], ['dist', 'd'], ['medals', 'i'], ['streak', 'i'], ['score', 'i'], ['killerHp', 'i'], ['x', 'p'], ['y', 'p'], ['z', 'p'], ['dx', 'u'], ['dz', 'u'], ['lag', 'i']]],
   ['spawn', 4, [['id', 'i'], ['x', 'p'], ['y', 'p'], ['z', 'p'], ['yaw', 'r'], ['w0', 'i'], ['w1', 'i'], ['tac', 'i']]],
   ['throw', 5, [['id', 'i'], ['kind', 'i'], ['projId', 'i'], ['x', 'p'], ['y', 'p'], ['z', 'p'], ['vx', 'u'], ['vy', 'u'], ['vz', 'u'], ['fuse', 'u']]],
   ['explode', 6, [['kind', 'i'], ['x', 'p'], ['y', 'p'], ['z', 'p'], ['owner', 'i'], ['projId', 'i']]],
@@ -360,7 +360,7 @@ const EVENT_DEFS = [
   ['tag', 13, [['id', 'i'], ['x', 'p'], ['y', 'p'], ['z', 'p'], ['team', 'i']]],
   ['tagtake', 14, [['id', 'i'], ['by', 'i'], ['confirm', 'b']]],
   ['tagend', 15, [['id', 'i']]],
-  ['down', 16, [['id', 'i'], ['by', 'i'], ['cause', 'i'], ['ms', 'i']]],
+  ['down', 16, [['id', 'i'], ['by', 'i'], ['cause', 'i'], ['ms', 'i'], ['lag', 'i']]],
   ['finish', 17, [['id', 'i'], ['by', 'i'], ['bleed', 'b']]],
   ['rise', 18, [['id', 'i'], ['by', 'i'], ['hp', 'i']]],
 ];

@@ -198,7 +198,7 @@ export function killPlayer(match, victim, killerId, cause, headshot, sx, sy, sz)
   match.emit({
     type: 'kill', killer: killer ? killer.id : suicide ? victim.id : 0, victim: victim.id, cause: causeIndex(cause), headshot,
     assists: assists || [], dist, medals, streak: inLife ? killer.score.streak : 0, score: points,
-    killerHp: killer ? Math.ceil(Math.max(killer.state.health, 0)) : 0, x: s.x, y: s.y, z: s.z, dx, dz,
+    killerHp: killer ? Math.ceil(Math.max(killer.state.health, 0)) : 0, x: s.x, y: s.y, z: s.z, dx, dz, lag: match.hitLag | 0,
   });
   if (inLife && killer.score.streak % SWEEP_EVERY_KILLS === 0) grantSweep(match, killer);
   // Live challenge ticks for the humans this kill moved (accounts, 6.7).
