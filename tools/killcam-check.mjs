@@ -12,7 +12,7 @@
 //     hidden), and the killer's crosshair is within 30 px of its chest (bots fire at what is there: lag 0;
 //     a knife at arm's length: within 120 px, the chest is a third of the screen there);
 //   - no frame of the replay costs more than the alive frames do (app.frame + gl.finish, ms, A/B in this
-//     run) by more than its margin, and no shader program is made by a killcam;
+//     run) by more than its margin, and no shader program links on a frame of the replay;
 //   - two shots for the two-shot, their labels DROPPED then FINISHED.
 // Screenshots of each death's beats, and with --video a clip (two killcams, one a two-shot).
 //
@@ -99,6 +99,7 @@ const TAKE_OVER = () => {
       const r = ctx.game.getReplay?.();
       last = { mode: ctx.game.getCameraMode(), app: ctx.app.getState(), dead: !!ctx.game.getDeathInfo(), ms, replay: r ? { phase: r.phase, label: r.label, shot: r.shot, shots: r.shots, progress: r.progress, held: r.held, killer: r.killerName, dropper: r.dropperName } : null };
       if (ms > 30) last.slow = made;
+      last.linked = made.programs;
       window.__costs.push([last.mode, ms]);
     }
     return last;
@@ -241,6 +242,7 @@ async function followDeath(page, name, { expectKillcam = true, shots = 1, onLead
       if (rec.firstReplay < 0) rec.firstReplay = t;
       rec.lastReplay = t;
       rec.replayMs.push(f.ms);
+      if (f.linked > 0) rec.linked = (rec.linked || 0) + f.linked;
       if (!rec.worst || f.ms > rec.worst.ms) rec.worst = { at: +(t - rec.firstReplay).toFixed(3), ms: +f.ms.toFixed(1), made: f.slow || null, phase: f.replay?.label };
     } else if (f.mode === 'first') rec.ms.push(f.ms);
     if (f.replay && f.replay.label !== lastLabel) {
@@ -295,6 +297,7 @@ async function followDeath(page, name, { expectKillcam = true, shots = 1, onLead
   if (rec.respawn < 0) fail(`${name}: no respawn within 7 s`);
   const wantLabels = shots > 1 ? ['dropped', 'finished'] : null;
   if (wantLabels && rec.labels.join() !== wantLabels.join()) fail(`${name}: labels ${rec.labels.join()} (want ${wantLabels.join()})`);
+  if (rec.linked) fail(`${name}: ${rec.linked} shader program(s) linked on a frame of the replay`);
   if (!rec.pixels) fail(`${name}: never reached the moment`);
   else if (rec.pixels.body < 80) fail(`${name}: the victim's body drew ${rec.pixels.body} px at the moment`);
   else if (rec.pixels.off > maxOff) fail(`${name}: the crosshair ${rec.pixels.off} px off the victim (at most ${maxOff})`);
@@ -500,7 +503,8 @@ try {
       const c = await costs(m.page);
       const made = after.filter((p) => !before.includes(p));
       console.log(`   programs ${before.length} -> ${after.length}${made.length ? ` (new: ${made.join(', ')})` : ''}; frame cost by camera mode ${JSON.stringify(c)}`);
-      if (made.length) fail(`${made.length} shader programs made during the deaths`);
+      // The killer's gun may link through the engine's program queue in the death's beat (engine.precompile, the
+      // rule): a program linked on a replay frame is the failure (followDeath), these are listed for the record.
       if (c.replay && c.first && c.replay.mean > c.first.mean * 1.1 + 0.5) fail(`replay frames ${c.replay.mean} ms against ${c.first.mean} ms alive`);
       report.push({ name: `tdm-${QUALITY}`, programs: [before.length, after.length], made, costs: c });
       await m.context.close();
@@ -557,9 +561,11 @@ async function recordVideo() {
     place(killer, at);
     aimBrain(killer, me, { buttons: 0 });
     await step(page, 120);
-    // The player turns slowly toward where the shots come from.
-    await look(page, 1.2);
-    await film(page, 1.5);
+    // A few seconds of the life before it: the player looks round, slowly.
+    await look(page, 1.4);
+    await film(page, 2.2);
+    await look(page, -0.8);
+    await film(page, 1.4);
     await look(page, 0);
     me.state.spawnProt = 0;
     killer.state.spawnProt = 0;
@@ -588,7 +594,7 @@ async function recordVideo() {
     await film(page, 6, (f) => {
       if (!f.dead && respawned < 0) respawned = 0;
       if (respawned >= 0) respawned++;
-      return respawned > 30;
+      return respawned > 60;
     });
     await m.context.close();
   }
