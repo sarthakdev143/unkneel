@@ -240,7 +240,8 @@ const MACHINE = [-3, -16, 3, -10];
 /** Centre stairs: the landing's half width, and the face of the yard they climb beside. */
 const CLAND = 2.5;
 const CSTAIR_Z = 6.4;
-const STAIR_WELL = [-5, -8.2, 5, CR.z1 - CR.wall];
+/** The wells of the two flights from the hall to the deck: each rises from its foot by a south door to the middle. */
+const STAIR_WELL = [-5.6, -8.2, -1, CR.z1 - CR.wall];
 const ROOF_WELL = [-7.6, -14, -5.8, -9];
 
 function crusher(b) {
@@ -270,7 +271,7 @@ function crusher(b) {
   });
   // The +3.2 deck: one slab round the crusher, open over the stairs.
   const deckRect = [x0 + wall, z0 + wall, x1 - wall, z1 - wall];
-  for (const r of cut(deckRect, [MACHINE, STAIR_WELL])) b.box([r[0], CR.deck - slab, r[1]], [r[2], CR.deck, r[3]], 'concrete', { kind: 'floor', tint: 1 });
+  for (const r of cut(deckRect, [MACHINE, STAIR_WELL, [-STAIR_WELL[2], STAIR_WELL[1], -STAIR_WELL[0], STAIR_WELL[3]]])) b.box([r[0], CR.deck - slab, r[1]], [r[2], CR.deck, r[3]], 'concrete', { kind: 'floor', tint: 1 });
   // The roof at +6.4, walked on: open round the head frame and over the roof stairs.
   const eastWell = [-ROOF_WELL[2], ROOF_WELL[1], -ROOF_WELL[0], ROOF_WELL[3]];
   for (const r of cut([x0, z0, x1, z1], [MACHINE, ROOF_WELL, eastWell])) b.box([r[0], wallTop, r[1]], [r[2], CR.roof, r[3]], 'metal_plate', { kind: 'floor', tint: 1 });
@@ -295,8 +296,8 @@ function crusherHalf(b) {
       { at: 6.6, width: 6, head: 2.9, frame: '' },
     ],
   });
-  // Stairs: ground to deck along the south wall, deck to roof along the west wall.
-  b.stairs({ at: [0, 0, -7.3], dir: '-x', rise: CR.deck, run: 5, width: 1.8, surface: 'metal_plate' });
+  // Stairs: ground to deck along the south wall (its foot by the south door, met head-on), deck to roof along the west wall.
+  b.stairs({ at: [STAIR_WELL[0], 0, -7.3], dir: '+x', rise: CR.deck, run: STAIR_WELL[2] - STAIR_WELL[0], width: 1.8, surface: 'metal_plate' });
   b.stairs({ at: [-6.7, CR.deck, -9], dir: '-z', rise: CR.roof - CR.deck, run: 5, width: 1.8, surface: 'metal_plate' });
   // Roof edges: west and north (beside the gantry).
   kerb(b, [x0, z0], [x0 + KERB_T, z1 - KERB_T], CR.roof);
