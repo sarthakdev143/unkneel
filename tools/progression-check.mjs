@@ -285,7 +285,7 @@ try {
   await shot('debrief-fill');
   await page.waitForFunction(() => document.querySelector('.sh-post')?.dataset.phase === 'rest', null, { timeout: 8000 });
   await sleep(900);
-  check('Debrief: the reveal shows the Crimson camo on the gun', (await text('.sh-rv__name')) === 'Crimson' && (await text('.sh-rv__kicker')) === 'Unlocked · Camo');
+  check('Debrief: the reveal shows the Crimson camo on the gun', (await text('.sh-rv__name')) === 'Crimson' && (await text('.sh-rv__more')) === 'Camo');
   check('Debrief: LEVEL UP', await page.evaluate(() => document.querySelector('.sh-post').classList.contains('is-levelup')));
   await shot('debrief');
   await page.click('.sh-rv__equip');

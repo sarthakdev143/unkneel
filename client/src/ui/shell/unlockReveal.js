@@ -1,6 +1,6 @@
 // The unlock reveal (CONTRACT 9.12, progression 2026-11-29): when a match's levels unlock something,
 // the Debrief shows it, in the column where the one unlock line stood, as the reward it is: the
-// picture of the thing itself, "UNLOCKED · CAMO", its name, "+N more" for the rest, and one button
+// picture of the thing itself, "UNLOCKED" over its name and its kind ("Camo · +1 more"), and one button
 // that puts it to use for the next match: EQUIP (a camo, a player card, a title: UI_EQUIP, one press),
 // SET UP for a loadout slot (opens Loadout), nothing for a badge (the level shows it). A camo is drawn
 // on the gun the player uses: the engine's render of that weapon (art/arsenal/<id>.webp) under the
@@ -188,10 +188,10 @@ export function createUnlockReveal({ ctx, openPanel, base = './', now = () => pe
       state = action === 'equip' && wears(ctx.game?.getProfile?.()) ? 'done' : 'idle';
       el.dataset.kind = unlock.kind;
       art.replaceChildren(picture(unlock));
-      setText(kicker, `Unlocked · ${revealKind(unlock)}`);
+      // Three short lines, so the words never reach the button in the column's 380 u.
+      setText(kicker, 'Unlocked');
       setText(name, unlock.name);
-      setText(more, pick.more > 0 ? `+${pick.more} more` : '');
-      more.hidden = pick.more === 0;
+      setText(more, `${revealKind(unlock)}${pick.more > 0 ? ` · +${pick.more} more` : ''}`);
       setNote('');
       setClass(el, 'is-in', false);
       paint();

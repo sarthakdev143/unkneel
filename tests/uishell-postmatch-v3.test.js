@@ -424,8 +424,9 @@ test('debrief progression: "N XP to <next unlock>" on its small bar moves with t
     const want = mod.model.unlockPull(after);
     assert.equal(pull, want.text, 'the reward after the match\'s XP');
     assert.equal(q('.sh-post__pullfill').style.transform, `scaleX(${want.fraction.toFixed(3)})`);
-    assert.equal(textOf(q('.sh-rv__kicker')), 'Unlocked · Player card');
+    assert.equal(textOf(q('.sh-rv__kicker')), 'Unlocked');
     assert.equal(textOf(q('.sh-rv__name')), 'Dusk');
+    assert.equal(textOf(q('.sh-rv__more')), `Player card · +${prog.unlocked.length - 1} more`);
     const sent = [];
     events.on(EV.UI_EQUIP, (p) => sent.push(p));
     dom.tap(q('.sh-rv__equip'));

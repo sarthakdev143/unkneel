@@ -119,9 +119,9 @@ test('reveal: a camo shows on the gun in use (its engine render under the finish
   try {
     const f = revealFixture();
     const el = f.r.el;
-    assert.equal(textOf(el.querySelector('.sh-rv__kicker')), 'Unlocked · Camo');
+    assert.equal(textOf(el.querySelector('.sh-rv__kicker')), 'Unlocked');
     assert.equal(textOf(el.querySelector('.sh-rv__name')), 'Olive Drab');
-    assert.equal(textOf(el.querySelector('.sh-rv__more')), '+1 more');
+    assert.equal(textOf(el.querySelector('.sh-rv__more')), 'Camo · +1 more', 'its kind, and what else came');
     const gun = el.querySelector('.sh-rv__gun');
     assert.ok(gun, 'the gun');
     assert.equal(gun.querySelector('img').getAttribute('src'), './art/arsenal/warden.webp', 'the gun in use, as the engine renders it');

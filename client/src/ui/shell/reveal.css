@@ -40,8 +40,8 @@
 }
 .sh-rv__pic {
   position: relative;
-  width: calc(156 * var(--u));
-  height: calc(62 * var(--u));
+  width: calc(140 * var(--u));
+  height: calc(58 * var(--u));
   overflow: hidden;
 }
 .sh-rv__art {
@@ -133,6 +133,8 @@
 .sh-rv__kicker,
 .sh-rv__more,
 .sh-rv__note {
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-family: var(--bl-font-display);
   font-stretch: var(--bl-width-item);
   font-size: var(--bl-size-label);
@@ -166,9 +168,9 @@
    worn it reads EQUIPPED in the quiet ink. */
 .sh-rv__equip {
   --sh-notch: calc(6 * var(--u));
-  min-width: calc(92 * var(--u));
+  min-width: calc(86 * var(--u));
   height: calc(36 * var(--u));
-  padding: 0 calc(14 * var(--u));
+  padding: 0 calc(12 * var(--u));
   border: 0;
   color: var(--bl-color-text);
   background: transparent;
