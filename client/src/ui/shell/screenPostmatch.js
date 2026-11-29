@@ -251,9 +251,8 @@ export function createPostmatchScreen(ctx, shell) {
   /** @type {Promise<any>|null} */
   let revealLoad = null;
   let revealFor = null;
-  /** The chunk's module (its dailyDoneLine), and the progress whose daily line shows. */
+  /** The chunk's module (its dailyDoneLine). */
   let rvMod = null;
-  let dailyFor = null;
   let disposed = false;
   const submitAgain = createPlayAgainSender({
     commercialBreak: () => (ctx.portal?.name ? ctx.portal.commercialBreak() : null),
@@ -342,7 +341,6 @@ export function createPostmatchScreen(ctx, shell) {
     const line = rvMod.dailyDoneLine(progress);
     setText(daily, line);
     show(daily, !!line);
-    dailyFor = line ? progress : null;
   }
 
   // ---------------------------------------------------------- the report ---
@@ -518,7 +516,6 @@ export function createPostmatchScreen(ctx, shell) {
     show(unlock, (progress.unlocked || []).length > 0);
     revealFor = null;
     show(revealSlot, false);
-    dailyFor = null;
     show(daily, false);
     pullKey = '';
     loadReveal(progress);
@@ -536,11 +533,9 @@ export function createPostmatchScreen(ctx, shell) {
       // The unlock line (or the reveal in its place) comes in as the sequence rests (postmatch.css), with
       // one "unlock": silent, as the sting, on a skip, under reduced motion and on a seek (CONTRACT 9.12, polish 4).
       if (phase === 'rest' && revealFor) rv.reveal(!skipped && !seek && !reduced);
-      // One sound at the rest: the unlock's, else a finished challenge's "complete".
-      if (phase === 'rest' && !skipped && !seek) {
-        if (!unlock.hidden || revealFor) shell.sound('unlock');
-        else if (dailyFor) shell.sound('complete');
-      }
+      // The unlock line's one "unlock" at the rest (main's). The reveal and the daily line in its place play
+      // nothing: only recorded sounds, and none is picked for them yet (2026-11-30).
+      if (phase === 'rest' && !unlock.hidden && !revealFor && !skipped && !seek) shell.sound('unlock');
     }
     paintPull(s.xp);
     const key = `${s.total}|${s.level}|${s.fraction.toFixed(4)}|${s.levelUp}`;
@@ -697,7 +692,6 @@ export function createPostmatchScreen(ctx, shell) {
       show(revealSlot, false);
       revealFor = null;
       show(daily, false);
-      dailyFor = null;
       show(pull, false);
       pullKey = '';
       show(xp, false);

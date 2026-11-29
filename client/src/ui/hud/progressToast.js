@@ -99,8 +99,9 @@ export function createProgressToast(hud, { h, flag, scaleCell, textCell }) {
     setActive(true);
     // A toast the level stamp set aside comes back quietly: its sound was played.
     if (tick.quiet) return;
-    if (tick.set) hud.emit(EV.UI_SOUND, { id: 'unlock' });
-    else if (tick.done && !wasDone) hud.emit(EV.UI_SOUND, { id: 'complete' });
+    // The Daily set beat plays no sound: only recorded sounds, and none is picked for it yet (2026-11-30).
+    if (tick.set) return;
+    if (tick.done && !wasDone) hud.emit(EV.UI_SOUND, { id: 'complete' });
   }
 
   function enqueue(tick) {

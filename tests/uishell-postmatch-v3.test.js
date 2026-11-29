@@ -376,16 +376,16 @@ test('debrief polish 4: the unlock line waits for the rest, then comes in with o
     assert.deepEqual(sounds.filter((s) => s === 'unlock'), [], 'not yet');
     run(2600);
     assert.equal(screen.phase(), 'rest');
-    assert.deepEqual(sounds.filter((s) => s === 'unlock'), ['unlock'], 'at the rest, once');
+    assert.deepEqual(sounds.filter((s) => s === 'unlock'), [], 'the reveal comes in silent: no synthesised sound (recorded only, 2026-11-30)');
     assert.ok(q('.sh-rv').classList.contains('is-in') && q('.sh-rv').classList.contains('is-playing'), 'the reveal comes in, played');
     run(1000);
-    assert.deepEqual(sounds.filter((s) => s === 'unlock'), ['unlock'], 'and never again');
-    assert.ok(sounds.indexOf('levelup') < sounds.indexOf('unlock'), 'after the sting');
+    assert.deepEqual(sounds.filter((s) => s === 'unlock'), [], 'and never after');
+    assert.deepEqual(sounds.filter((s) => s === 'levelup'), ['levelup'], 'the recorded level-up sting, once');
   });
-  await withPost({ progress: {} }, ({ screen, run, sounds }) => {
+  await withPost({ progress: {} }, ({ q, screen, run, sounds }) => {
     run(3000);
     assert.equal(screen.phase(), 'rest');
-    assert.equal(sounds.includes('unlock'), mod.fixtures.makeProgress({}).unlocked.length > 0, 'only when something was unlocked');
+    assert.equal(sounds.includes('unlock'), q('.sh-post__unlock').hidden === false, "only main's unlock line (no reveal) keeps its unlock");
   });
   await withPost({ progress: { level: 20, frac: 0.1, kills: 2 } }, ({ q, screen, run, sounds }) => {
     run(3000);
@@ -481,7 +481,7 @@ test('debrief progression: a daily done in the match gets one line at rest ("Dai
     assert.equal(screen.phase(), 'rest');
     assert.equal(textOf(q('.sh-post__daily')), `Daily done · ${done.label} · +${done.xp} XP`);
     assert.equal(q('.sh-post__daily').hidden, false);
-    // The report's honours chirp too (SUMMARY): the daily line adds exactly one.
+    // The report's honours chirp too (SUMMARY): the daily line adds none (no synthesised sound, 2026-11-30).
     dailyCompletes = sounds.filter((s) => s === 'complete').length;
   });
   // The set beats a single challenge; with an unlock too, the reveal's sound is the rest's one sound.
@@ -493,7 +493,7 @@ test('debrief progression: a daily done in the match gets one line at rest ("Dai
     await screen.ready();
     run(3200);
     assert.equal(textOf(q('.sh-post__daily')), 'Daily set complete · +1,000 XP');
-    assert.equal(sounds.filter((s) => s === 'unlock').length, 1, "the unlock: the rest's one sound");
+    assert.equal(sounds.filter((s) => s === 'unlock').length, 0, 'the reveal: silent');
     setCompletes = sounds.filter((s) => s === 'complete').length;
   });
   // Nothing finished: no line.
@@ -502,7 +502,7 @@ test('debrief progression: a daily done in the match gets one line at rest ("Dai
     run(3000);
     assert.equal(q('.sh-post__daily').hidden, true);
     const base = sounds.filter((s) => s === 'complete').length;
-    assert.equal(dailyCompletes, base + 1, 'the daily line: one complete at the rest');
-    assert.equal(setCompletes, base, 'with an unlock, no complete of its own');
+    assert.equal(dailyCompletes, base, 'the daily line: no synthesised complete of its own');
+    assert.equal(setCompletes, base, 'the set line: none either');
   });
 });

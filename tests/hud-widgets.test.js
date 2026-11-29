@@ -2306,7 +2306,7 @@ test('progress toast (progression): never noisy: a weekly shows only when done, 
   h.ok();
 });
 
-test('progress toast (progression): the Daily set beat is the server\'s (setComplete), after the challenge\'s own toast: +1,000 XP and one unlock sting, once a match', opts, async () => {
+test('progress toast (progression): the Daily set beat is the server\'s (setComplete), after the challenge\'s own toast: +1,000 XP, once a match, and no synthesised sound (recorded only, 2026-11-30)', opts, async () => {
   const h = harness();
   await h.hud.loadLane();
   const sounds = (id) => h.emitted.filter(([name, p]) => name === EV.UI_SOUND && p.id === id).length;
@@ -2319,14 +2319,15 @@ test('progress toast (progression): the Daily set beat is the server\'s (setComp
   assert.equal(h.text('hud-ptoast__title'), 'Daily set complete');
   assert.equal(h.text('hud-ptoast__count'), '+1,000 XP');
   assert.ok(h.has('hud-ptoast', 'is-set'));
-  assert.equal(sounds('unlock'), 1, 'one sting for the set');
-  assert.equal(sounds('complete'), 1);
+  assert.equal(sounds('unlock'), 0, 'the set beat plays no synthesised sting');
+  assert.equal(sounds('complete'), 1, 'the challenge\'s own toast keeps main\'s chirp');
   h.frames(Math.ceil(3200 / 16) + 4);
   assert.equal(h.has('hud-ptoast', 'is-active'), false);
   // Said once a match.
   h.emit(EV.CHALLENGE_TICK, { setComplete: true });
   h.frames(Math.ceil(3200 / 16) + 4);
-  assert.equal(sounds('unlock'), 1);
+  assert.equal(sounds('unlock'), 0);
+  assert.equal(sounds('complete'), 1);
   h.ok();
 });
 
