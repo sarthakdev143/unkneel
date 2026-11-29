@@ -585,9 +585,9 @@ test('perimeter() builds visible walls on the bounds and seals the map', () => {
 });
 
 test('map registry tolerates missing map files and falls back to the dev map', async () => {
-  assert.deepEqual(MAP_IDS, ['drydock', 'sandhaven', 'railyard', 'testrange']);
+  assert.deepEqual(MAP_IDS, ['drydock', 'sandhaven', 'railyard', 'bluestone', 'testrange']);
   const metas = await initMaps({ build: true });
-  assert.deepEqual(metas.map((m) => m.id), ['drydock', 'sandhaven', 'railyard', 'testrange']);
+  assert.deepEqual(metas.map((m) => m.id), ['drydock', 'sandhaven', 'railyard', 'bluestone', 'testrange']);
   assert.equal(isMapAvailable('testrange'), true);
   assert.equal(isMapId('drydock'), true);
   assert.equal(isMapId('nope'), false);
@@ -636,7 +636,7 @@ test('map registry: concurrent loads share one import, and the Vite glob names e
   const src = readFileSync(new URL('../shared/maps/index.js', import.meta.url), 'utf8');
   const glob = src.slice(src.indexOf('import.meta.glob(['), src.indexOf('])', src.indexOf('import.meta.glob([')));
   assert.ok(glob.length > 0);
-  for (const id of ['drydock', 'sandhaven', 'railyard', 'testrange']) {
+  for (const id of ['drydock', 'sandhaven', 'railyard', 'bluestone', 'testrange']) {
     assert.ok(MAP_IDS.includes(id));
     assert.ok(glob.includes(`'./${id}.js'`), `import.meta.glob in shared/maps/index.js must list ./${id}.js`);
   }

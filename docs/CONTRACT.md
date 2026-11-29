@@ -2827,10 +2827,10 @@ less) a lean round a corner is rare, and the stab and slash keep their simple ax
 with the catalogue id / name, authors the map and returns `b.finish()`. Nothing else is required;
 the registry finds the file by id. `build()` MUST be deterministic and side-effect free.
 
-**Registry** (`shared/maps/index.js`): known ids are `drydock`, `sandhaven`, `railyard`, `testrange`
-(dev-only), in that lobby order. Files are loaded lazily inside `try/catch`, so a missing or broken map file just
+**Registry** (`shared/maps/index.js`): known ids are `drydock`, `sandhaven`, `railyard`, `bluestone`
+(dev-only while it is a blockout), `testrange` (dev-only), in that lobby order. Files are loaded lazily inside `try/catch`, so a missing or broken map file just
 leaves that map unavailable. Under Vite the
-loader is an `import.meta.glob` over the four literal file names (one lazy chunk per map file
+loader is an `import.meta.glob` over the literal file names (one lazy chunk per map file
 that exists, no request and no 404 for one that does not); the list must name every catalogue id. Under Node and esbuild it is a
 variable dynamic import. `loadMap(id)` may be called at any time, also while `initMaps()` is
 still running: concurrent callers share one import. A map file added while a Vite dev server is
@@ -8161,9 +8161,12 @@ parts 6 m up), `pipe_run` (on a wall face), `traffic_cone` (below the knee), `se
 | `drydock` | Drydock | no | `shared/maps/drydock.js` | Container port at golden hour. A long quay sight line, a tight container maze and a warehouse interior. |
 | `sandhaven` | Sandhaven | no | `shared/maps/sandhaven.js` | Sun-bleached desert town. A market square, narrow alleys, rooftops and a walled courtyard. |
 | `railyard` | Railyard | no | `shared/maps/railyard.js` | Freight yard at dusk. Wagon sight lines, a two-floor switch tower and an engine house of pits and catwalks. |
+| `bluestone` | Bluestone | yes (blockout; it joins the rotation once dressed) | `shared/maps/bluestone.js` | Working granite quarry under a grey highland sky. A rim road, a pit of cut-block stacks round the crusher, and benches that shoot down into it. |
 | `testrange` | Proving Ground | yes | `shared/maps/testrange.js` | Compact training yard with a two-storey office, cover lanes and a vehicle ramp. |
 
-Lighting presets carry `ambience` and `backdrop` ids: `harbour` (Drydock, and Railyard at dusk), `desert` (Sandhaven), `range` (Proving Ground). `DEFAULT_LIGHTING` in `shared/maps/builder.js` lists every field with a neutral value.
+Lighting presets carry `ambience` and `backdrop` ids: `harbour` (Drydock, and Railyard at dusk), `desert` (Sandhaven), `range` (Proving Ground, and the Bluestone blockout). `DEFAULT_LIGHTING` in `shared/maps/builder.js` lists every field with a neutral value.
+
+**Bluestone** (blockout, 2026-11-30; `tests/map-bluestone-*` pin it): three tiers, the pit at 0 m, bench 1 and the spawn strips at 3.2 m, the rim and bench 2 at 6.4 m. Every lip carries a 0.45 m kerb under a player clip: nobody walks off a lip or stands on its kerb, and a downed player kneeling against it shoots down over it (nothing between 0.5 and 1.6 m tall stands within 1.5 m of a lip). Stacks, machines, cabins and the kneel-hide blocks up on the tiers are capped by a clip (no gap jump lands on them). A gantry crane at x = ±20 spans the pit from the rim lip to bench 2 with its beam at 7.2-9.4 m, across a kneeling or standing eye on a +6.4 tier, so the level lines between the two high tiers stop at it while every line down into the pit passes under it. Open lines (standing eyes, sampled every 2 m): at most 60 m inside a lane, 62 m across the tiers. Each spawn strip opens only at its ramps and onto bench 1, behind screens: no spawn sees 30 m into a lane.
 
 **Concealment per map** (sight blockers, 5.1 / 5.6; `tests/map-sight` pins the counts): Sandhaven
 35 bushes (some on planters, which hide a crouched player whole), 26 awnings, 12 washing lines, 5
