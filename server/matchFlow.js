@@ -98,6 +98,8 @@ function buildResult(match, reason, draw, winnerTeam, winnerId) {
       // The match report (PROTOCOL 16): damage, time alive, RISE's downs, drops and bleed-outs, the weapons used.
       damage: p.damage, damageTaken: p.damageTaken, aliveMs: Math.round(aliveMsOf(match, p)),
       downs: p.downs, drops: p.drops, bleedOuts: p.bleedOuts, weapons: weaponRows(p),
+      // Medals (PROTOCOL 19): each medal and streak step id earned, with its count (the medal reel, 9.12).
+      medals: { ...p.medals },
     });
   }
   rows.sort((a, b) => b.score - a.score || b.kills - a.kills || a.deaths - b.deaths || a.id - b.id);

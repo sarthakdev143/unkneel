@@ -3,11 +3,13 @@
 // combat.js applyDamage, which calls killPlayer when a hit is fatal.
 
 import {
-  MEDAL, SCORE, RESPAWN_DELAY, ASSIST_MIN_DAMAGE, ASSIST_WINDOW, MULTIKILL_WINDOW, LONGSHOT_DISTANCE, SWEEP_EVERY_KILLS,
-  SWEEP_DURATION,
+  SCORE, RESPAWN_DELAY, ASSIST_MIN_DAMAGE, ASSIST_WINDOW, MULTIKILL_WINDOW, SWEEP_EVERY_KILLS, SWEEP_DURATION, SAVIOR_WINDOW, PHASE,
+  medalIds,
 } from '../shared/constants.js';
-import { WEAPONS, causeIndex } from '../shared/weapons.js';
-import { killPlayerState } from '../shared/playerState.js';
+import { causeIndex } from '../shared/weapons.js';
+import { killPlayerState, heldWeaponId } from '../shared/playerState.js';
+import { dirFromAngles } from '../shared/math.js';
+import { createKillFacts, decideMedals, streakStep } from '../shared/medals.js';
 import { tickChallenges } from './accounts/live.js';
 import { weaponTally, endLife } from './matchStats.js';
 
@@ -72,34 +74,71 @@ function awardAssists(match, victim, killer) {
   return assists;
 }
 
-/**
- * Every medal this kill earns the killer (MEDAL bits); also advances the killer's chain.
- * @param {boolean} inLife false for a kill scored after the killer's own death (no streak medals)
- */
-function awardMedals(match, killer, victim, cause, headshot, dist, inLife) {
-  const time = match.time;
-  let medals = 0;
-  if (!match.firstBlood) {
-    match.firstBlood = true;
-    medals |= MEDAL.FIRST_BLOOD;
+const _facts = createKillFacts();
+const _look = { x: 0, y: 0, z: -1 };
+
+/** Did `attacker` damage any teammate of `killer` (not the killer) in the last SAVIOR_WINDOW? Teams only. */
+function hurtAllyRecently(match, killer, attacker) {
+  if (!match.mode.hasTeams) return false;
+  const since = match.time - SAVIOR_WINDOW * 1000;
+  const team = killer.state.team;
+  for (const mate of match.players.values()) {
+    if (mate === killer || mate === attacker || !mate.hasEntity || !mate.state.alive || mate.state.team !== team) continue;
+    const log = mate.damageLog;
+    for (let i = 0; i < log.length; i++) if (log[i].attacker === attacker.id && log[i].time >= since && log[i].amount > 0) return true;
   }
-  if (headshot) medals |= MEDAL.HEADSHOT;
-  // Kills chained within the window: the second is a double, the third a triple, then the chain starts over.
+  return false;
+}
+
+/**
+ * Every medal this kill earns the killer (MEDAL bits, shared/medals.js decideMedals, CONTRACT 6.4
+ * Medals): gathers the facts, advances the killer's multi-kill chain (never restarted mid-chain) and
+ * keeps the killer's medal tally (its ResultRow's `medals`, the streak steps included).
+ * @param {number} victimStreak the victim's life streak before this death
+ * @param {boolean} inLife false for a kill scored after the killer's own death (no streak step)
+ * @param {boolean} byHand false for a bleed-out credited to the dropper (no medal about the blow)
+ */
+function awardMedals(match, killer, victim, cause, headshot, dist, victimStreak, inLife, byHand) {
+  const time = match.time;
+  const k = killer.state;
+  const v = victim.state;
+  const f = _facts;
+  f.first = !match.firstBlood;
+  match.firstBlood = true;
+  f.headshot = headshot;
+  f.cause = cause;
+  f.byHand = byHand;
+  f.dist = dist;
+  f.ads = k.adsProgress;
+  // A chosen draw (runCmd stamps drawnAt) of the weapon still in the hands.
+  f.drawnAgo = inLife && killer.drawnAt > 0 && heldWeaponId(k) === cause ? (time - killer.drawnAt) / 1000 : Infinity;
+  // RISE: a downed killer's own elimination rises it (applyDamage / finishDowned, after this).
+  f.downed = inLife && k.downed === true && match.mode.downs === true;
+  f.revenge = killer.lastKilledBy === victim.id;
+  f.savior = hurtAllyRecently(match, killer, victim);
+  f.blind = victim.blindUntil > time;
+  // The victim's horizontal look against the way to its killer.
+  dirFromAngles(_look, v.yaw, 0);
+  const tx = k.x - v.x;
+  const tz = k.z - v.z;
+  const tl = Math.sqrt(tx * tx + tz * tz);
+  f.facing = tl > 1e-4 ? (_look.x * tx + _look.z * tz) / tl : 1;
+  f.deathsInRow = killer.deathsInRow;
+  const left = (match.phaseEndsAt - time) / 1000;
+  f.timeLeft = match.phase === PHASE.LIVE && match.phaseEndsAt > 0 && left >= 0 ? left : Infinity;
+  f.victimStreak = victimStreak;
+  // Kills chained within the window: double, triple, quad, then a massacre at every kill from the fifth.
   killer.chainKills = time - killer.lastKillAt <= MULTIKILL_WINDOW * 1000 ? killer.chainKills + 1 : 1;
   killer.lastKillAt = time;
-  if (killer.chainKills === 2) {
-    medals |= MEDAL.DOUBLE_KILL;
-  } else if (killer.chainKills >= 3) {
-    medals |= MEDAL.TRIPLE_KILL;
-    killer.chainKills = 0;
-  }
-  if (WEAPONS[cause] && dist > LONGSHOT_DISTANCE) medals |= MEDAL.LONGSHOT;
-  if (killer.lastKilledBy === victim.id) {
-    medals |= MEDAL.REVENGE;
-    killer.lastKilledBy = 0;
-  }
-  if (inLife && killer.score.streak === 5) medals |= MEDAL.STREAK_5;
-  if (inLife && killer.score.streak === 10) medals |= MEDAL.STREAK_10;
+  f.chain = killer.chainKills;
+  const medals = decideMedals(f);
+  if (f.revenge) killer.lastKilledBy = 0;
+  killer.deathsInRow = 0;
+  const tally = killer.medals;
+  const ids = medalIds(medals);
+  for (let i = 0; i < ids.length; i++) tally[ids[i]] = (tally[ids[i]] || 0) + 1;
+  const step = inLife ? streakStep(killer.score.streak) : null;
+  if (step) tally[step.id] = (tally[step.id] || 0) + 1;
   return medals;
 }
 
@@ -131,8 +170,9 @@ function grantSweep(match, killer) {
  * @param {boolean} headshot
  * @param {number} sx source of the killing force (shooter eye, blast centre)
  * @param {number} sy @param {number} sz
+ * @param {boolean} [byHand] false: the kill is a credit for an earlier blow (a RISE bleed-out), not the killer's own hand now
  */
-export function killPlayer(match, victim, killerId, cause, headshot, sx, sy, sz) {
+export function killPlayer(match, victim, killerId, cause, headshot, sx, sy, sz, byHand = true) {
   const s = victim.state;
   const time = match.time;
   const suicide = killerId === victim.id;
@@ -157,8 +197,12 @@ export function killPlayer(match, victim, killerId, cause, headshot, sx, sy, sz)
   victim.lastDeathY = s.y;
   victim.lastDeathZ = s.z;
   victim.score.deaths += 1;
+  const victimStreak = victim.score.streak;
   victim.score.streak = 0;
   victim.chainKills = 0;
+  victim.deathsInRow += 1;
+  // A switch under way dies with the body: its draw is not stamped after the respawn.
+  victim.drawTo = -1;
   victim.lastKilledBy = killer ? killer.id : 0;
 
   let assists = null;
@@ -189,10 +233,12 @@ export function killPlayer(match, victim, killerId, cause, headshot, sx, sy, sz)
       if (headshot) w.headshots += 1;
     }
     assists = awardAssists(match, victim, killer);
-    medals = awardMedals(match, killer, victim, cause, headshot, dist, inLife);
+    medals = awardMedals(match, killer, victim, cause, headshot, dist, victimStreak, inLife, byHand);
     match.mode.onKill(match, killer, victim, cause);
   }
   match.mode.onDeath?.(match, killer, victim);
+  // The flash dies with the body (after the medals read it: a flashed victim is a BLINDSIDE).
+  victim.blindUntil = 0;
   clearDamageLog(victim);
   match.scoresDirty = true;
   match.emit({

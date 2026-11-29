@@ -21,6 +21,9 @@
 // main's before the feel pass (what the feel pass is held to differ from).
 // 2026-11-28 (spawn-swap): `buildId` only, for the new shared constant SPAWN_SWAP_MS (BUILD_ID hashes
 // the constants); rewritten with KNIFE_GOLDEN=write, every stream hash came out as before.
+// 2026-11-29 (streaks): `buildId`, and the three knife kills' `medals` (the new catalogue of PROTOCOL 19:
+// HUMILIATION on each, BLINDSIDE on the back-stab), so the serverEvents and local digests that hash them;
+// rewritten with KNIFE_GOLDEN=write and the drawn camera kept main's, every other stream hash came out as before.
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

@@ -1110,6 +1110,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} drops        RISE: enemies the player dropped to their knees
  * @property {number} bleedOuts    RISE: times the player bled out on its knees
  * @property {WeaponStat[]} weapons  one per weapon used (a gun, `knife`, `frag`), most kills first, then the most damage
+ * @property {Record<string, number>} medals  medal and streak step ids the player earned (MEDALS, STREAKS), each with its count; none = {}
  */
 /**
  * @typedef {Object} WeaponStat  one weapon of a ResultRow (the server's own count, PROTOCOL 16)
@@ -1664,6 +1665,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} shots      trigger pulls
  * @property {number} hits       shots that damaged anyone (a shotgun blast is one)
  * @property {Record<CauseId, number>} killsBy  kills per cause
+ * @property {Record<string, number>} medals  medal and streak step id -> times earned (ResultRow.medals; shared/medals.js medalXp prices each)
  * @property {number} confirms   Kill Confirmed tags taken from the enemy
  * @property {number} denies     Kill Confirmed tags denied for a teammate
  * @property {boolean} won
@@ -1843,7 +1845,9 @@ endpoint with the account left out (`/accounts/…/…`).
   (finite numbers, wrapped / clamped angles, `slot` 0, 1 or `KNIFE_SLOT` (2) with anything else
   read as 0, `seq` an integer 1..`MAX_SEQ`) and no input message carries more than
   `MAX_CMDS_PER_MESSAGE` cmds.
-- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **18**: `spawnSwap` (4.3), the spawn swap window, in which a
+- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **19**: medals (6.4 Medals), i.e. the `kill` event's `medals` bits name
+  the new catalogue (13.6: `STREAK_5` and `STREAK_10` are gone, the `streak` names the life streak's step; `QUAD_KILL`,
+  `MASSACRE`, `POINT_BLANK` ... `SHUTDOWN` are new) and every `ResultRow` carries `medals`; 18 was `spawnSwap` (4.3), the spawn swap window, in which a
   loadout change re-equips a living player at once (4.2 `setLoadout`); 17 was the snapshot as a binary frame, a delta
   against the newest frame the recipient acknowledged, and every `input` carries that acknowledgement
   (`[1, ack, cmd, ...]`, 4.5); 16 was the match report (9.12), i.e. every
@@ -2963,6 +2967,7 @@ spacing and sight lines before any 3D exists (recipe P in section 12).
 | Module | Exports |
 |---|---|
 | `shared/constants.js` | every constant and enum (digest in 13.1) + `medalIds(bits)` |
+| `shared/medals.js` | `createKillFacts()`, `decideMedals(facts) -> MEDAL bits`, `multiKillBit(chain)`, `streakStep(n) -> STREAKS entry \| null`, `medalInfo(id)`, `medalTier(id)`, `medalVoiced(id)`, `medalXp(id)`, `bestMedal(ids, streak)` (6.4 Medals; never in the simulation) |
 | `shared/events.js` | `EV`, `EVENT_NAMES`, `isEventName(name)`, `createEventBus({ onError? })` (section 8) |
 | `shared/simEvents.js` | `createSimEventEmitter(emit) -> { emitStep(out, prev, state, world), shotEvent }`, `createShotEvent()`, `createPelletTrace()`, `fillLocalShot(ev, shot, state, world)`, `fillRemoteShot(ev, fireEvent, world, ads, delay)`, `MAX_PELLETS` — THE translation of a `SimOut` into the events of 8.4 and of a server `fire` into a `ShotEvent`; `game` and the viewer's `mockGame` MUST use it |
 | `shared/simStatus.js` | `simStatus()` (see the top of this section) |
@@ -3364,10 +3369,41 @@ Budget: `Match.step` ≤ 2 ms for 12 players (bots included) on a mid-range CPU.
   victim `deaths + 1`, streak 0; assists = other attackers with ≥ `ASSIST_MIN_DAMAGE` within
   `ASSIST_WINDOW` → `assists + 1`, `score += SCORE.ASSIST`. Suicide / fall / world: no kill
   credit, `killer = 0` (suicide by own frag: `killer = victim`), team score unchanged. TDM team
-  score = kills by that team. Medals (`MEDAL` bits in the `kill` event): `FIRST_BLOOD` first kill
-  of the match; `HEADSHOT`; `DOUBLE_KILL` / `TRIPLE_KILL` second / third kill each within
-  `MULTIKILL_WINDOW` of the previous; `LONGSHOT` `dist > LONGSHOT_DISTANCE`; `REVENGE` victim was
-  the killer's last killer; `STREAK_5` / `STREAK_10` on reaching 5 / 10.
+  score = kills by that team. Medals: below.
+- **Medals** (`MEDAL` bits in the `kill` event's `medals`; the catalogue and its tiers in 13.6). `server/scoring.js`
+  `awardMedals` gathers the facts of the kill (`KillFacts` of `shared/medals.js`) and `decideMedals` turns them into bits; the
+  offline authority (9.3) asks the same function for its dummies. The facts, all the server's own: killer and victim,
+  `dist` (killer to victim, 3-D, feet), the cause, the head zone, the killer's `adsProgress`, the time since its last
+  chosen draw (`MatchPlayer.drawnAt`: `runCmd` stamps the `switchEnd` of a switch whose `switchStart` it saw for that slot,
+  so a spawn's, a drop's or a rise's forced draw never stamps it, nor does Gun Game's ladder), whether it is on its knees,
+  the victim's life streak before this death, its look (`yaw`) against the way to the killer, whether a flash blinds it
+  (`MatchPlayer.blindUntil`: `flashEffect` worked out on the server for every player; bots' AI keeps its own
+  `flashedUntil`), whether it damaged a teammate of the killer in the last `SAVIOR_WINDOW` (the teammates' damage logs), the
+  killer's deaths since its last kill, and the clock. `byHand` is false for a kill `killPlayer` credits for an earlier blow
+  (a RISE bleed-out, a downed player's fall or own grenade): such a kill earns nothing judged on the blow (POINT BLANK,
+  LONGSHOT, QUICK DRAW, NO-SCOPE, BOOM, HUMILIATION, BLINDSIDE, UNKNEELED).
+  - Common: `HEADSHOT` the head zone; `POINT_BLANK` a gun, `dist < POINT_BLANK_DISTANCE`; `LONGSHOT` a gun, `dist >
+    min(LONGSHOT_DISTANCE, rangeNear × LONGSHOT_RANGE_MUL)`; `QUICK_DRAW` a gun still in the hands that a chosen draw
+    finished drawing at most `QUICK_DRAW_WINDOW` ago; `BOOM` a frag.
+  - Skill: `FIRST_BLOOD` the match's first kill; `REVENGE` the victim was the killer's last killer (taken once);
+    `SAVIOR` (team modes); `BLINDSIDE` a gun or the knife on a victim that is blind or faces away (look · way to the
+    killer `< BLINDSIDE_FACING`); `NO_SCOPE` a sniper with `adsProgress < NO_SCOPE_ADS`; `HUMILIATION` the knife;
+    `COMEBACK` the killer's first kill after `COMEBACK_DEATHS` or more deaths in a row; `BUZZER_BEATER` a kill in the
+    live phase at most `BUZZER_BEATER_WINDOW` before `phaseEndsAt` (only a timed ending can earn it).
+  - Rare: `UNKNEELED` (RISE) an elimination by the killer's own hand while it is on its knees, the one that rises it (a
+    drop from the knees rises too but is no kill, so it carries no medal; a bleed-out credited to a downed dropper rises
+    nothing and earns nothing); `SHUTDOWN` the victim's life streak was `SHUTDOWN_STREAK` or more; the multi-kills: each kill
+    within `MULTIKILL_WINDOW` of the killer's previous one extends its chain (`chainKills`), which only a gap or the
+    killer's death restarts, never a medal: `DOUBLE_KILL` at 2, `TRIPLE_KILL` 3, `QUAD_KILL` 4, `MASSACRE` 5 and every
+    kill after it.
+  - Not awarded: COLLATERAL (two with one bullet): `resolveShot` stops each pellet at the nearest body.
+  - **The life streak** (`score.streak`, the `kill` event's `streak`) is the progression: every kill of one life
+    advances it and only the player's own death (or the match's end) ends it; a kill landed after the killer's death
+    advances nothing (`streak` 0). Its named step is `streakStep(streak)` (`STREAKS`, 13.6: one at every kill from 2 to
+    10, then every 5th; past the top step every 5th repeats it); the steps are not bits.
+  - Every medal and step the killer earns is counted in `MatchPlayer.medals` (id → count), which goes out as
+    `ResultRow.medals` and into the accounts' `MatchTally.medals`; `medalXp(id)` (`MEDAL_XP` by tier) prices one for the
+    progression, which decides what to pay.
 - **Recon Sweep**: when a killer's streak reaches a multiple of `SWEEP_EVERY_KILLS` emit `streak`
   with `sweepUntil = time + SWEEP_DURATION·1000` (FFA: `team = 0`, only that player benefits).
   Other streak milestones emit nothing.
@@ -7642,7 +7678,7 @@ Generated from `shared/`. If a number here ever differs from the code, the code 
 
 ```js
 GAME_VERSION = '1.0.0'          // BUILD_ID (shared/build.js) = GAME_VERSION + '+' + RULES_HASH
-PROTOCOL_VERSION = 18
+PROTOCOL_VERSION = 19
 SIM_REVISION = 5                // bump when simulation behaviour changes without a table change (4.1)
 TICK_RATE = 60
 SNAPSHOT_RATE = 30
@@ -7700,11 +7736,21 @@ SCORE = {KILL: 100, HEADSHOT: 25, ASSIST: 50, CONFIRM: 100, DENY: 50}
 ASSIST_MIN_DAMAGE = 30
 ASSIST_WINDOW = 8
 MULTIKILL_WINDOW = 4
-LONGSHOT_DISTANCE = 45
+POINT_BLANK_DISTANCE = 3
+LONGSHOT_DISTANCE = 40         // or rangeNear x LONGSHOT_RANGE_MUL when that is nearer
+LONGSHOT_RANGE_MUL = 1.5
+QUICK_DRAW_WINDOW = 1
+SAVIOR_WINDOW = 2
+BLINDSIDE_FACING = -0.5
+NO_SCOPE_ADS = 0.5
+COMEBACK_DEATHS = 3
+BUZZER_BEATER_WINDOW = 5
+SHUTDOWN_STREAK = 5
+MEDAL_XP = {common: 5, skill: 15, rare: 40}
 SWEEP_EVERY_KILLS = 3
 SWEEP_DURATION = 15
 MINIMAP_FIRE_PING = 2
-MEDAL = {FIRST_BLOOD: 1, HEADSHOT: 2, DOUBLE_KILL: 4, TRIPLE_KILL: 8, LONGSHOT: 16, REVENGE: 32, STREAK_5: 64, STREAK_10: 128}
+MEDAL = {FIRST_BLOOD: 1, HEADSHOT: 2, DOUBLE_KILL: 4, TRIPLE_KILL: 8, LONGSHOT: 16, REVENGE: 32, QUAD_KILL: 64, MASSACRE: 128, POINT_BLANK: 256, QUICK_DRAW: 512, BOOM: 1024, SAVIOR: 2048, BLINDSIDE: 4096, NO_SCOPE: 8192, HUMILIATION: 16384, COMEBACK: 32768, BUZZER_BEATER: 65536, UNKNEELED: 131072, SHUTDOWN: 262144}
 PHASE = {LOADING: 0, PREROUND: 1, LIVE: 2, POST: 3}
 PHASE_NAMES = ['loading', 'preround', 'live', 'post']
 LOAD_WAIT_MS = 10000
@@ -8128,18 +8174,49 @@ parts 6 m up), `pipe_run` (on a wall face), `traffic_cone` (below the knee), `se
 
 ### 13.6 Medals, room settings, maps
 
-**Medals** (display priority order)
+**Medals** (`MEDALS`, display priority order: the rare tier, then skill, then common; the rules in 6.4 Medals). The tier
+decides the stamp, the stinger and the announcer: common a small stamp and a short tick, skill a bigger stamp and a stinger of
+its own, rare a big stamp, a powerful stinger and (voiced) the announcer.
 
-| medal id | bit | name | awarded when |
-|---|---|---|---|
-| `first_blood` | 1 | FIRST BLOOD | First kill of the match |
-| `triple_kill` | 8 | TRIPLE KILL | Three kills within 4 s of each other |
-| `double_kill` | 4 | DOUBLE KILL | Two kills within 4 s |
-| `streak_10` | 128 | STREAK x10 | Ten kills without dying |
-| `streak_5` | 64 | STREAK x5 | Five kills without dying |
-| `revenge` | 32 | REVENGE | Killed the player who last killed you |
-| `longshot` | 16 | LONGSHOT | Kill from beyond 45 m |
-| `headshot` | 2 | HEADSHOT | Killing blow to the head |
+| medal id | bit | name | tier | voiced | awarded when |
+|---|---|---|---|---|---|
+| `unkneeled` | 131072 | UNKNEELED | rare | yes | An elimination from your knees that rose you |
+| `massacre` | 128 | MASSACRE | rare | yes | Five or more kills, each within 4 s of the last |
+| `quad_kill` | 64 | QUAD KILL | rare | yes | Four kills, each within 4 s of the last |
+| `shutdown` | 262144 | SHUTDOWN | rare | yes | Ended an enemy's streak of 5 or more |
+| `triple_kill` | 8 | TRIPLE KILL | rare | yes | Three kills, each within 4 s of the last |
+| `double_kill` | 4 | DOUBLE KILL | rare | no | Two kills within 4 s |
+| `buzzer_beater` | 65536 | BUZZER BEATER | skill | no | A kill in the last 5 s of the match |
+| `no_scope` | 8192 | NO-SCOPE | skill | no | A sniper kill from the hip |
+| `savior` | 2048 | SAVIOR | skill | no | Killed an enemy who had just hurt a teammate |
+| `comeback` | 32768 | COMEBACK | skill | no | A kill after 3 deaths in a row |
+| `humiliation` | 16384 | HUMILIATION | skill | no | A knife kill |
+| `blindside` | 4096 | BLINDSIDE | skill | no | Killed an enemy who was flashed or facing away |
+| `revenge` | 32 | REVENGE | skill | no | Killed the player who last killed you |
+| `first_blood` | 1 | FIRST BLOOD | skill | yes | First kill of the match |
+| `quick_draw` | 512 | QUICK DRAW | common | no | A kill within 1 s of switching weapon |
+| `boom` | 1024 | BOOM | common | no | A frag grenade kill |
+| `longshot` | 16 | LONGSHOT | common | no | A kill from beyond 40 m, or well past the gun's range |
+| `point_blank` | 256 | POINT BLANK | common | no | A gun kill from under 3 m |
+| `headshot` | 2 | HEADSHOT | common | no | Killing blow to the head |
+
+**The life streak ladder** (`STREAKS`, `streakStep(n)`: the step the kill that makes the streak `n` reaches; 11–14, 16–19 and
+so on have none; past 25 every 5th kill is MYTHIC again)
+
+| step id | streak | name | tier | voiced |
+|---|---|---|---|---|
+| `streak_2` | 2 | BACK TO BACK | skill | no |
+| `streak_3` | 3 | ON A ROLL | skill | no |
+| `streak_4` | 4 | HEATING UP | skill | no |
+| `streak_5` | 5 | UNSTOPPABLE | rare | yes |
+| `streak_6` | 6 | DOMINATING | rare | yes |
+| `streak_7` | 7 | RELENTLESS | rare | yes |
+| `streak_8` | 8 | UNKNEELABLE | rare | yes |
+| `streak_9` | 9 | UNTOUCHABLE | rare | yes |
+| `streak_10` | 10 | LEGENDARY | rare | yes |
+| `streak_15` | 15 | GODLIKE | rare | yes |
+| `streak_20` | 20 | IMMORTAL | rare | yes |
+| `streak_25` | 25 | MYTHIC | rare | yes |
 
 **Room settings**
 

@@ -54,7 +54,7 @@ const setLoadout = (c, loadout) => c.send(C2S.SET_LOADOUT, { loadout });
 test('the wire: spawnSwap is a server message of its own, protocol 18, and the window is a shared constant (BUILD_ID)', () => {
   assert.equal(S2C.SPAWN_SWAP, 'spawnSwap');
   assert.deepEqual(decode(encode(S2C.SPAWN_SWAP, { ms: 5000 })), { t: 'spawnSwap', ms: 5000 });
-  assert.equal(PROTOCOL_VERSION, 18);
+  assert.ok(PROTOCOL_VERSION >= 18, 'spawnSwap came with 18');
   assert.equal(SPAWN_SWAP_MS, 5000);
 });
 

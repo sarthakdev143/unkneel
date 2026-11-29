@@ -12,9 +12,10 @@
 // ctx.session.options as it starts, and a disposed one (LEAVE TRAINING) never fabricates its room.
 
 import {
-  DT, PHASE, TEAM, PFLAG, ZONE, HIT_KIND, RAY, MEDAL, SCORE, MAX_PLAYERS, HEALTH_MAX, REGEN_DELAY, REGEN_RATE, RESPAWN_DELAY, RESPAWN_HOLD_MAX,
-  SPAWN_PROTECTION, SPAWN_SWAP_MS, KILL_PLANE_MARGIN, PROJECTILE_RADIUS, MULTIKILL_WINDOW, LONGSHOT_DISTANCE, SWEEP_EVERY_KILLS, SWEEP_DURATION, MOVE,
+  DT, PHASE, TEAM, PFLAG, ZONE, HIT_KIND, RAY, SCORE, MAX_PLAYERS, HEALTH_MAX, REGEN_DELAY, REGEN_RATE, RESPAWN_DELAY, RESPAWN_HOLD_MAX,
+  SPAWN_PROTECTION, SPAWN_SWAP_MS, KILL_PLANE_MARGIN, PROJECTILE_RADIUS, MULTIKILL_WINDOW, SWEEP_EVERY_KILLS, SWEEP_DURATION, MOVE,
 } from '../../../shared/constants.js';
+import { createKillFacts, decideMedals } from '../../../shared/medals.js';
 import { defaultRoomSettings } from '../../../shared/protocol.js';
 import { WEAPONS, EQUIPMENT, weaponIndex, equipmentIndex, causeIndex, meleeParams } from '../../../shared/weapons.js';
 import { computeDamage, explosionDamage, meleeDamage, meleeTarget } from '../../../shared/ballistics.js';
@@ -73,6 +74,12 @@ export function createOfflineAuthority(g) {
   let firstBlood = false;
   let lastKillAt = -1e9;
   let chain = 0;
+  /** The dummy that killed the local player last (REVENGE), and the local deaths since its last kill (COMEBACK). */
+  let lastKilledBy = 0;
+  let deathsInRow = 0;
+  /** The facts of a kill the offline authority makes (shared/medals.js, as the server's). */
+  const facts = createKillFacts();
+  const look = { x: 0, y: 0, z: -1 };
   /** The knife lab's targets still to be put down in the world (it exists from the first tick). */
   let pitPending = false;
   /** Training's knife lab (knifeLab.js, imported when the match starts); null until then. Keys come from the page, none in a test. */
@@ -225,18 +232,25 @@ export function createOfflineAuthority(g) {
     row.streak += 1;
     rows.get(d.id).deaths += 1;
     const dist = Math.hypot(s.x - d.x, s.y - d.y, s.z - d.z);
-    let medals = headshot ? MEDAL.HEADSHOT : 0;
-    if (!firstBlood) {
-      firstBlood = true;
-      medals |= MEDAL.FIRST_BLOOD;
-    }
+    // The medals as the server decides them (CONTRACT 6.4 Medals), from what a dummy can say (no
+    // dummy keeps a streak, draws, flashes or hurts a teammate, and there is no clock).
     chain = time - lastKillAt <= MULTIKILL_WINDOW * 1000 ? chain + 1 : 1;
     lastKillAt = time;
-    if (chain === 2) medals |= MEDAL.DOUBLE_KILL;
-    else if (chain >= 3) medals |= MEDAL.TRIPLE_KILL;
-    if (dist > LONGSHOT_DISTANCE) medals |= MEDAL.LONGSHOT;
-    if (row.streak === 5) medals |= MEDAL.STREAK_5;
-    if (row.streak === 10) medals |= MEDAL.STREAK_10;
+    facts.first = !firstBlood;
+    firstBlood = true;
+    facts.headshot = headshot;
+    facts.cause = cause;
+    facts.dist = dist;
+    facts.ads = s.adsProgress;
+    facts.revenge = lastKilledBy === d.id;
+    dirFromAngles(look, d.yaw, 0);
+    const tl = Math.hypot(s.x - d.x, s.z - d.z);
+    facts.facing = tl > 1e-4 ? (look.x * (s.x - d.x) + look.z * (s.z - d.z)) / tl : 1;
+    facts.deathsInRow = deathsInRow;
+    facts.chain = chain;
+    const medals = decideMedals(facts);
+    if (facts.revenge) lastKilledBy = 0;
+    deathsInRow = 0;
     killVector(d.x, d.z, sx, sz, cause);
     emit({
       type: 'kill', killer: LOCAL_ID, victim: d.id, cause: causeIndex(cause), headshot, assists: [], dist, medals, streak: row.streak, score: points,
@@ -269,6 +283,8 @@ export function createOfflineAuthority(g) {
     row.deaths += 1;
     row.streak = 0;
     chain = 0;
+    deathsInRow += 1;
+    lastKilledBy = environmental ? 0 : attacker;
     emit({
       type: 'kill', killer: environmental ? 0 : attacker, victim: LOCAL_ID, cause: causeIndex(cause), headshot: false, assists: [], dist: 0, medals: 0, streak: 0,
       score: 0, killerHp: 0, x: s.x, y: s.y, z: s.z, dx: dir.x, dz: dir.z,

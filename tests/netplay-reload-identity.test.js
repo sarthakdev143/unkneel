@@ -20,6 +20,8 @@
 // reload's identity has to be shown again against the new main.
 // 2026-11-28 (spawn-swap): `buildId` and `protocol` only (SPAWN_SWAP_MS in BUILD_ID, PROTOCOL 18 for
 // `spawnSwap`); rewritten with RELOAD_GOLDEN=write, every stream hash and the ammo came out as before.
+// 2026-11-29 (streaks): `buildId` and `protocol` only (the medal constants in BUILD_ID, PROTOCOL 19 for the
+// medals); every stream hash, the ammo and the drawn camera are as before.
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

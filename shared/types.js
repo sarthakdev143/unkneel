@@ -740,6 +740,7 @@
  * @property {number} drops        RISE: enemies the player dropped to their knees
  * @property {number} bleedOuts    RISE: times the player bled out on its knees
  * @property {WeaponStat[]} weapons  one per weapon used (a gun, `knife`, `frag`), most kills first, then the most damage
+ * @property {Record<string, number>} medals  medal and streak step ids the player earned (MEDALS, STREAKS), each with its count; none = {}
  */
 /**
  * @typedef {Object} WeaponStat  one weapon of a ResultRow (the server's own count, PROTOCOL 16)
@@ -1294,6 +1295,7 @@
  * @property {number} shots      trigger pulls
  * @property {number} hits       shots that damaged anyone (a shotgun blast is one)
  * @property {Record<CauseId, number>} killsBy  kills per cause
+ * @property {Record<string, number>} medals  medal and streak step id -> times earned (ResultRow.medals; shared/medals.js medalXp prices each)
  * @property {number} confirms   Kill Confirmed tags taken from the enemy
  * @property {number} denies     Kill Confirmed tags denied for a teammate
  * @property {boolean} won
