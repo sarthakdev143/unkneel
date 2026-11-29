@@ -51,7 +51,7 @@ const { createAccountsFromEnv } = await imp('server/accounts/index.js');
 const { spawnProjectile, applyDamage } = await imp('server/combat.js');
 const { dropPlayer } = await imp('server/downs.js');
 const { IDLE_BRAIN } = await imp('server/botApi.js');
-const { BUTTON, KNIFE_SLOT, RAY, ZONE, TICK_MS } = await imp('shared/constants.js');
+const { BUTTON, KNIFE_SLOT, RAY, ZONE, TICK_MS, PHASE } = await imp('shared/constants.js');
 const { eyeHeight, chestHeight, headHeight } = await imp('shared/pose.js');
 const { yawFromDir, pitchFromDir } = await imp('shared/math.js');
 const { WEAPONS } = await imp('shared/weapons.js');
@@ -166,16 +166,32 @@ const PIXELS = () => {
 
 let failures = 0;
 const report = [];
+/** The page's console errors (the game reports every caught error there), newest last, deduplicated. */
+const consoleErrors = [];
 const fail = (why) => {
   failures++;
   console.log(`FAIL ${why}`);
 };
+
+/**
+ * The match being checked, held still for a slow renderer (software WebGL takes seconds a frame): its humans'
+ * input always fresh (never kicked as idle: their input is this script's override) and its end at least five
+ * minutes off. Kept in real time while the page loads, and at every stepped frame.
+ */
+let held = null;
+function hold() {
+  if (!held) return;
+  for (const mp of held.players.values()) if (!mp.room?.isBot) mp.lastInputChangeAt = held.time;
+  if (held.phase === PHASE.LIVE) held.phaseEndsAt = Math.max(held.phaseEndsAt, held.time + 300000);
+}
+const holdTimer = setInterval(hold, 250);
 
 /** One frame (or n) of both: the server ticks to the new time, its frames reach the page, the page draws. */
 async function step(page, n = 1) {
   let last = null;
   for (let i = 0; i < n; i++) {
     vt += DT;
+    hold();
     server.rooms.pump();
     await sleep(2);
     last = await page.evaluate(([dt]) => window.__step(1, dt), [DT]);
@@ -368,11 +384,18 @@ async function followDeath(page, name, { expectKillcam = true, shots = 1, onLead
 
 /** Wait (stepping) until the local player is alive, spawned and out of its protection. */
 async function untilAlive(page, me) {
+  let f = null;
   for (let i = 0; i < 60 * 8; i++) {
-    const f = await step(page);
+    f = await step(page);
     if (!f.dead && me.state.alive && me.state.spawnProt <= 0 && f.mode === 'first') return;
   }
-  throw new Error('the local player never came back');
+  await shot(page, 'stuck-respawn');
+  const client = await page.evaluate(() => {
+    const g = window.__bl.ctx.game;
+    const s = g.getLocalState();
+    return { alive: s ? s.alive : null, replay: !!g.getReplay(), room: !!g.getRoom(), app: window.__bl.ctx.app.getState() };
+  });
+  throw new Error(`the local player never came back (${JSON.stringify({ app: f.app, mode: f.mode, dead: f.dead, alive: me.state.alive, prot: me.state.spawnProt, inMatch: !!held?.players.get(me.id), client, errors: consoleErrors.slice(-3) })})`);
 }
 async function untilDead(page, limit = 6) {
   for (let i = 0; i < 60 * limit; i++) {
@@ -394,11 +417,20 @@ async function openMatch(mode) {
   const context = await browser.newContext({ viewport: VIEW });
   const page = await context.newPage();
   page.on('pageerror', (e) => console.log('[pageerror]', e.message));
+  page.on('console', (msg) => {
+    if (msg.type() !== 'error') return;
+    const text = msg.text().slice(0, 300);
+    if (consoleErrors.includes(text)) return;
+    consoleErrors.push(text);
+    console.log(`INFO page console error: ${text}`);
+  });
   stepped = false;
   await page.goto(`http://127.0.0.1:${PORT}/?mute=1&autoplay=1&map=drydock&bots=3${mode === 'rise' ? '&mode=rise' : ''}&quality=${QUALITY}`);
   await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'live', null, { timeout: 240000, polling: 250 });
   const room = server.rooms.get(await page.evaluate(() => window.__bl.ctx.game.getRoom()?.code || null));
   const live = liveMatch(room);
+  held = live.match;
+  hold();
   for (const b of live.bots) b.brain = IDLE_BRAIN;
   // The local player stands still (its input is the autoplay's: replaced).
   await page.evaluate(() => window.__bl.ctx.input.setOverride(() => ({ buttons: 0, dx: 0, dy: 0, slot: 0 })));
@@ -612,6 +644,7 @@ try {
   failures++;
 } finally {
   writeFileSync(join(SHOTS, `report-${QUALITY}${VIDEO ? '-video' : ''}.json`), JSON.stringify(report, null, 1));
+  clearInterval(holdTimer);
   await browser.close();
   stepped = false;
   await server.close?.();
