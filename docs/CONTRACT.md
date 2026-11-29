@@ -5406,9 +5406,11 @@ yard, flat light, no haze, no grade): every map's `LightingPreset` is a filmic g
 see at fighting range (its `FogExp2` 7–16% of the fog's colour at 40 m) and shade that reads as shade (sky fill
 `ambientIntensity` at most 0.36 of `sunIntensity`), pinned by tests/engine-render; and **sun glare** on every
 preset (no texture tap: arithmetic in the final pass): `look.placeSun` puts the sun on screen each frame (u, v,
-strength `SUN_GLARE` 0.5, fading out over 0.3 of the frame past its edge, none behind the camera) and the pass
-adds a two-lobe halo in the sun's colour in scene light, on bright pixels only (a dark wall or a body in front of
-the sun stays dark). The world holds 1 sun + a pool of 6 static + 3
+strength `SUN_GLARE` 0.5, fading out over 0.3 of the frame past its edge, none behind the camera, and none
+under a roof: × smoothstep of the baked sky visibility at the camera from 0.25 to 0.7, since indoors the eye
+opens up and a brightness gate alone would light the wall you face) and the pass adds a two-lobe halo in the
+sun's colour in scene light, on bright pixels only (smoothstep 0.3 to 0.95 of the exposed luma: a dark wall or a
+body in front of the sun stays dark). The world holds 1 sun + a pool of 6 static + 3
 dynamic spot lights; the light count changes only with the preset (`lights.setLimits` hides the
 slots above `staticLights` + `dynamicLights`, unused visible ones sit at intensity 0), so shaders
 never recompile mid-match. Low has 1 static + 1 dynamic = 2 spot lights, under the lite-path
@@ -6345,6 +6347,8 @@ effects directly; normal gameplay needs no calls):
 | `FLASHED` | `screenFx.flash(intensity, duration)` |
 | `LOCAL_DAMAGED` | `screenFx.pulseDamage(clamp01(damage / 50))` |
 | every frame | `screenFx.setDesaturation` and `setDamage` from `LocalView.health` (start below 40 hp); 0 when dead or no entity |
+| every frame, on the knees (RISE, `LocalView.downed`) | `setDesaturation(DOWNED_DESAT)` 0.82 and `setDamage(DOWNED_RIM)` 0.62, and the rim throbs with the heart: `pulseDamage(DOWNED_PULSE.amount)` 0.14 at once and every `DOWNED_PULSE.every` 0.82 s (audio's `DOWNED_BEAT`; firstmin-2) |
+| `PLAYER_ROSE` (the local player's) | the rise's flash: `screenFx.flash(RISE_FLASH.intensity, RISE_FLASH.seconds)`, 0.22 over 0.85 of `RISE_BEAT_MS` (a soft white with the kneeling frame burned in behind it; firstmin-2) |
 | `SMOKE_START` / `SMOKE_END` | `addSmoke` / `removeSmoke` |
 | `FOOTSTEP`, `LAND`, `SLIDE` | dust on `dirt`, `sand`, `gravel` footstep classes (stronger for `hard` landings and slides), within 30 m |
 | `NEAR_MISS` | when `impact` is true and the impact point `ix, iy, iz` is within 6 m of the camera: a sharp dust / debris kick there (SPEC "near-miss dust kick"), in addition to the normal impact effect of that pellet |

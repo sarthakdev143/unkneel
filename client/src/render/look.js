@@ -28,10 +28,14 @@ const DEFAULT_GRADE = Object.freeze({ temperature: 0, tint: 0, contrast: 1.05, s
  * Sun glare (firstmin-2: no preset below medium had any light round the sun): a soft halo the final pass
  * adds round the sun's place on screen, in scene light, on bright pixels only (the sky by the sun, a lit wall;
  * a dark wall in front of it stays dark). Its strength in display terms; it fades out over GLARE_EDGE of the
- * frame past the edge, and is off with the sun behind the camera. No texture tap: arithmetic on every preset.
+ * frame past the edge, and is off with the sun behind the camera. Under a roof it goes (the baked sky
+ * visibility at the camera, GLARE_SKY: the sun is behind the roof, and the eye has opened up there, so a gate
+ * on brightness alone would light the wall you face). No texture tap: arithmetic on every preset.
  */
 export const SUN_GLARE = 0.5;
 const GLARE_EDGE = 0.3;
+/** Sky visibility at the camera below which there is no glare, and above which it is whole. */
+const GLARE_SKY = Object.freeze([0.25, 0.7]);
 const _toSun = new THREE.Vector3();
 
 /**
@@ -61,6 +65,8 @@ export function createLook() {
   const values = { exposure: EXPOSURE_CALIBRATION, balance: new THREE.Vector3(1, 1, 1), contrast: 1.05, saturation: 1, splitTone: 0.25, vignette: 0.3, sun: new THREE.Vector4(0.5, 0.5, 0, 1), sunTint: new THREE.Vector3(1, 1, 1) };
   let base = EXPOSURE_CALIBRATION;
   let adaptation = 1;
+  /** The glare's share from the sky the camera sees (1 until update says otherwise). */
+  let open = 1;
 
   return {
     values,
@@ -92,6 +98,7 @@ export function createLook() {
     /** The sun's place on screen this frame (placeSun), for the final pass. @param {THREE.PerspectiveCamera} camera @param {THREE.Vector3} dir */
     placeSun(camera, dir) {
       placeSun(values.sun, camera, dir);
+      values.sun.z *= open;
     },
 
     /**
@@ -100,6 +107,8 @@ export function createLook() {
      */
     update(dt, visibility) {
       const closed = 1 - clamp(visibility, 0, 1);
+      const sky = clamp((clamp(visibility, 0, 1) - GLARE_SKY[0]) / (GLARE_SKY[1] - GLARE_SKY[0]), 0, 1);
+      open = sky * sky * (3 - 2 * sky);
       const target = 1 + (ADAPT_MAX - 1) * closed * closed * (3 - 2 * closed);
       // Eyes take longer to open up in the dark than to stop down in the light.
       const seconds = target > adaptation ? ADAPT_OPEN_SECONDS : ADAPT_CLOSE_SECONDS;

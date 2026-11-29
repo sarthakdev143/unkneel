@@ -404,7 +404,7 @@ void main() {
     vec2 sd = ( uv - uSun.xy ) * vec2( uSun.w, 1.0 );
     float sr = dot( sd, sd );
     float halo = exp( - sr * 4.0 ) * 0.55 + exp( - sr * 40.0 ) * 0.45;
-    col += uSunTint * ( uSun.z * halo * smoothstep( 0.1, 0.8, luma( col ) * uExposure ) / max( uExposure, 0.05 ) );
+    col += uSunTint * ( uSun.z * halo * smoothstep( 0.3, 0.95, luma( col ) * uExposure ) / max( uExposure, 0.05 ) );
   }
 
   if ( uFxA.w > 0.002 ) {

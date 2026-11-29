@@ -1012,7 +1012,18 @@ test('firstmin-2, sun glare: the sun\'s place on screen and a strength that fade
   const t = look.values.sunTint;
   assert.ok(Math.abs(Math.max(t.x, t.y, t.z) - 1) < 1e-9 && t.x > t.z, 'warm, normalised');
   look.placeSun(camera, new THREE.Vector3(0, 0, -1));
-  assert.equal(look.values.sun.z, SUN_GLARE);
+  assert.equal(look.values.sun.z, SUN_GLARE, 'in the open (no sky visibility known yet: outdoors)');
+  // Under a roof the sun is behind it: no glare on the wall you face (the eye opens up there, so a gate on
+  // brightness alone would let it through).
+  look.update(1 / 60, 0.05);
+  look.placeSun(camera, new THREE.Vector3(0, 0, -1));
+  assert.equal(look.values.sun.z, 0, 'indoors: none');
+  look.update(1 / 60, 0.5);
+  look.placeSun(camera, new THREE.Vector3(0, 0, -1));
+  assert.ok(look.values.sun.z > 0 && look.values.sun.z < SUN_GLARE, `in a doorway: some (${look.values.sun.z})`);
+  look.update(1 / 60, 1);
+  look.placeSun(camera, new THREE.Vector3(0, 0, -1));
+  assert.equal(look.values.sun.z, SUN_GLARE, 'outdoors again: full');
   // The final pass adds it in scene light, on bright pixels only (a dark wall in front of the sun stays dark).
   assert.match(FINAL_FRAGMENT, /uniform vec4 uSun;/);
   const glare = FINAL_FRAGMENT.match(/if \( uSun\.z > 0\.0 \) \{([^}]*)\}/);
