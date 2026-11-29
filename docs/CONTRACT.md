@@ -5451,7 +5451,7 @@ order 1000 (after every other opaque object, before the sky dome) on every prese
   blows everything out and turns every shadow navy. `setLighting(preset)` therefore builds two
   things from the preset's `skyTurbidity`, `skyRayleigh`, `skyMie`, `skyMieG` and `sunDir`:
   1. the **visible sky** (dome or background): the addon as it is, with `cloudCoverage` the preset's
-     `skyClouds` (0 on every map but Cordon's overcast, 2026-11-30: r187 draws clouds by default);
+     `skyClouds` (0 on every map but the overcast of Cordon and Bluestone, 2026-11-30: r187 draws clouds by default);
   2. the **lighting sky**, a second `Sky` instance captured into the PMREM, with
      `cloudCoverage = 0`, `showSunDisc = 0` (the `DirectionalLight` is the sun; the disc would
      count it twice) and its output desaturated to 30%:
@@ -5794,7 +5794,7 @@ progress (`'Generating materials'`, `'Building geometry'`, `'Baking light'`, `'P
    `renderOrder = RENDER_ORDER.STATIC_DECAL`.
 5. **Light fixtures** for `mapDef.lights` per `fixture` (emissive; the light itself is the
    engine's). A `tube` runs along world X, or along Z when `|dir.z| > |dir.x|`.
-6. **Backdrop** per `lighting.backdrop` (`harbour`, `desert`, `range`, `city`: the brick and concrete blocks round Cordon on its photo surfaces, generated geometry kept beyond the walls and in the haze): geometry beyond the walls
+6. **Backdrop** per `lighting.backdrop` (`harbour`, `desert`, `range`, `city`: the brick and concrete blocks round Cordon on its photo surfaces, generated geometry kept beyond the walls and in the haze; `quarry`: Bluestone's highland, hills of the photo `quarry_ground` and conifer plantation, no buildings): geometry beyond the walls
    out to the fog so no void is ever visible from any reachable point, plus distant life (smoke
    plumes, haze).
 

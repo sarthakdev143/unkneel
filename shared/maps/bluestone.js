@@ -92,10 +92,12 @@ export function build() {
     sunDir: [0.28, 0.78, 0.56],
     sunColor: 0xdfe4ea,
     sunIntensity: 3.3,
+    // Overcast: a pale, hazy sky (high turbidity, little Rayleigh blue) under a grey deck of cloud.
     skyTurbidity: 18,
-    skyRayleigh: 0.55,
-    skyMie: 0.02,
-    skyMieG: 0.68,
+    skyRayleigh: 0.35,
+    skyMie: 0.03,
+    skyMieG: 0.86,
+    skyClouds: 0.8,
     // firstmin-2, the world's look: deep enough shade, haze at fighting range, a filmic grade; cold and grey.
     ambientIntensity: 1.15,
     interiorAmbient: 0.2,
@@ -107,7 +109,7 @@ export function build() {
     windStrength: 0.45,
     dust: 0.3,
     ambience: 'range',
-    backdrop: 'range',
+    backdrop: 'quarry',
   });
   b.seal();
 

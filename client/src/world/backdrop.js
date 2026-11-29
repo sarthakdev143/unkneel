@@ -33,10 +33,12 @@ const THEMES = {
   range: { near: 0x5c5546, far: 0x4c5038, relief: 2.0, hills: 22, berm: 3.6, seabed: 0x2a3028, foliage: 0xc8ccb8 },
   // Cordon (maps 2026-11-30): the rest of a cold city, flat streets of photo asphalt out to the haze.
   city: { near: 0x6a6a68, far: 0x5e6064, relief: 0.15, hills: 4, berm: 0, seabed: 0x2a2c30, foliage: 0xb8bcb4 },
+  // Bluestone (maps 2026-11-30): highland round a granite quarry, grey ground and dark conifers up the hills.
+  quarry: { near: 0x66645e, far: 0x4e544c, relief: 3.4, hills: 38, berm: 2.4, seabed: 0x2a3028, foliage: 0xbcc2b6 },
 };
 
 const themeOf = (mapDef) => (THEMES[mapDef.lighting?.backdrop] ? mapDef.lighting.backdrop : 'range');
-const terrainSurface = (themeId) => (themeId === 'desert' ? 'sand' : themeId === 'harbour' ? 'concrete' : themeId === 'city' ? 'city_asphalt' : 'dirt');
+const terrainSurface = (themeId) => (themeId === 'desert' ? 'sand' : themeId === 'harbour' ? 'concrete' : themeId === 'city' ? 'city_asphalt' : themeId === 'quarry' ? 'quarry_ground' : 'dirt');
 
 /**
  * Surface ids the backdrop of a map draws with, so the build can warm them up
