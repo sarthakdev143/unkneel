@@ -12,10 +12,12 @@
 //   reel       the match ends: the Debrief, its MEDALS tab, the reel landing with its sound
 // The page's audio is tapped where it leaves the graph (every connection to the destination is also
 // fed to a MediaStreamAudioDestinationNode) and recorded with a MediaRecorder; the video is the CDP
-// screencast; ffmpeg muxes them on the browser's own clock (both stamped with its Date.now). A gunshot
-// checks the sync: its LOCAL_FIRE time against the first loud onset of the recorded sound after it.
+// screencast, each frame timed by the clock strip the page draws in its bottom 8 px (its Date.now in
+// binary; the screencast's own stamps fell up to a second behind under load), cropped off the clips; ffmpeg
+// muxes them on the page's clock. A gunshot checks the sync: its LOCAL_FIRE time against the first loud
+// onset of the recorded sound after it (the recorder's start is stamped late by about that much).
 // Out (--out, default C:/Users/umesh/.claude/unkneel-tools/streaks): preview-full.mp4 (the whole run),
-// preview.mp4 (the phases, cut to 30-45 s), stills, events.json and summary.json.
+// preview.mp4 (the phases cut to 30-45 s, 40 ms sound fades at the joins), events.json and summary.json.
 //   npx vite build && node tools/medals-check.mjs --port=3164 [--dist=dist] [--out=<dir>] [--quality=medium]
 // Never port 3000 (the live game) or 3100 (the owner's preview).
 import { createRequire } from 'node:module';
@@ -74,6 +76,31 @@ function tapAudio() {
   };
 }
 
+/** The page's clock strip: two sync cells (white, black), then the page's Date.now() in ms, low CLOCK.BITS bits, one cell a bit. */
+const CLOCK = Object.freeze({ BITS: 22, CELLS: 24, W: 12, H: 8 });
+function frameClock(C) {
+  const start = () => {
+    const c = document.createElement('canvas');
+    c.width = C.CELLS * C.W;
+    c.height = C.H;
+    c.style.cssText = `position:fixed;left:0;bottom:0;width:${c.width}px;height:${c.height}px;z-index:2147483647;pointer-events:none;image-rendering:pixelated`;
+    document.documentElement.appendChild(c);
+    const g = c.getContext('2d');
+    const draw = () => {
+      const t = Date.now();
+      for (let i = 0; i < C.CELLS; i++) {
+        const on = i === 0 ? true : i === 1 ? false : ((t / 2 ** (i - 2)) & 1) === 1;
+        g.fillStyle = on ? '#fff' : '#000';
+        g.fillRect(i * C.W, 0, C.W, C.H);
+      }
+      requestAnimationFrame(draw);
+    };
+    requestAnimationFrame(draw);
+  };
+  if (document.documentElement) start();
+  else document.addEventListener('DOMContentLoaded', start);
+}
+
 /** In the page: the event log and the aim-driver (rise-check's). */
 function instrument() {
   const L = (window.__rc = { events: [], buttons: 0, slot: 0, phase: 'setup', aim: null, onTarget: false });
@@ -120,6 +147,7 @@ const page = await context.newPage();
 page.on('pageerror', (e) => pageErrors.push(e.message));
 try {
   await page.addInitScript(tapAudio);
+  await page.addInitScript(frameClock, CLOCK);
   await page.addInitScript(() => {
     try {
       localStorage.setItem('unkneel.settings.v1', JSON.stringify({ loadout: { primary: 'kr7', secondary: 'p9', tactical: 'flash' }, fov: 90, volMaster: 0.9, volMusic: 0.5, _v: 4 }));
@@ -190,7 +218,6 @@ try {
     return cond();
   };
   const setAim = (aim) => page.evaluate((a) => (window.__rc.aim = a), aim);
-  const shot = (name) => page.screenshot({ path: join(out, `${name}.png`) });
   /**
    * Kill `b` with a headshot: health 40 (a body hit of the KR-7, 30, does not drop it; one in the head, 45,
    * eliminates), sights up, aim at the head sphere (HITBOX.STAND.headY), fire until it is gone; should a
@@ -299,11 +326,7 @@ try {
     await waitFor(() => !human.state.downed || !e2.player.state.alive, 4000, 10);
     await setAim(null);
     summary.checks.unkneeled = { rose: !human.state.downed, e2Dead: !e2.player.state.alive };
-    await sleep(500);
-    await shot('unkneeled-beat');
-    await sleep(900);
-    await shot('unkneeled-stamp');
-    await sleep(2200);
+    await sleep(3600);
   });
   await phase('reel', async () => {
     const team = human.state.team;
@@ -313,11 +336,7 @@ try {
     await sleep(1200);
     summary.reelClickAt = Date.now();
     await page.click('.sh-rp__tab[data-tab="medals"]');
-    await sleep(2500);
-    await shot('reel-landing');
-    await sleep(3500);
-    await shot('reel-done');
-    await sleep(800);
+    await sleep(8800);
   });
 
   await cdp.send('Page.stopScreencast').catch(() => {});
@@ -349,9 +368,47 @@ try {
   };
 
   // ---- the clips ----
+  // Every frame's page time, read from the clock strip the page draws in its bottom 8 px (frameClock):
+  // the screencast's own stamps fell up to a second behind the page on this laptop, which put the sound
+  // a second ahead of the picture late in the run.
   const tmp = join(out, '_frames');
   rmSync(tmp, { recursive: true, force: true });
   mkdirSync(tmp, { recursive: true });
+  const frameDir = join(tmp, 'all');
+  mkdirSync(frameDir, { recursive: true });
+  pics.forEach((f, i) => writeFileSync(join(frameDir, `${String(i).padStart(5, '0')}.jpg`), Buffer.from(f.data, 'base64')));
+  const strips = execFileSync('ffmpeg', ['-loglevel', 'error', '-i', join(frameDir, '%05d.jpg'), '-vf', `crop=${CLOCK.CELLS * CLOCK.W}:${CLOCK.H}:0:ih-${CLOCK.H},scale=${CLOCK.CELLS}:1:flags=area,format=gray`, '-f', 'rawvideo', '-'], { maxBuffer: 64 << 20 });
+  const WRAP = 2 ** CLOCK.BITS;
+  let decoded = 0;
+  pics.forEach((f, i) => {
+    const v = strips.subarray(i * CLOCK.CELLS, (i + 1) * CLOCK.CELLS);
+    f.page = null;
+    if (v.length < CLOCK.CELLS || v[0] < 160 || v[1] > 95) return;
+    let code = 0;
+    for (let b = 0; b < CLOCK.BITS; b++) {
+      const x = v[2 + b];
+      if (x > 95 && x < 160) return; // a cell caught mid-change: no reading
+      if (x >= 160) code |= 1 << b;
+    }
+    // the page time nearest the screencast's own stamp with these low bits
+    const k = Math.round((f.wall - code) / WRAP);
+    f.page = k * WRAP + code;
+    decoded++;
+  });
+  // A frame with no reading takes its neighbours' offset from the screencast's stamp.
+  for (let i = 0; i < pics.length; i++) {
+    if (pics[i].page !== null) continue;
+    let j = i - 1;
+    while (j >= 0 && pics[j].page === null) j--;
+    let n = i + 1;
+    while (n < pics.length && pics[n].page === null) n++;
+    const ref = j >= 0 ? pics[j] : n < pics.length ? pics[n] : null;
+    pics[i].page = ref ? pics[i].wall + (ref.page - ref.wall) : pics[i].wall;
+  }
+  for (let i = 1; i < pics.length; i++) if (pics[i].page <= pics[i - 1].page) pics[i].page = pics[i - 1].page + 1;
+  const lagOf = pics.filter((f) => f.page !== null).map((f) => f.wall - f.page);
+  summary.frameClock = { frames: pics.length, decoded, stampLagMs: { first: Math.round(lagOf[0] || 0), last: Math.round(lagOf.at(-1) || 0), max: Math.round(Math.max(...lagOf)) } };
+
   const audioFile = join(out, 'preview-audio.webm');
   const wavFile = join(out, 'preview-audio.wav');
   if (audio) {
@@ -385,64 +442,76 @@ try {
     }
     summary.syncLagsMs = lags;
   }
-  // The recorder's clock runs behind the page's by about the measured lag (its start is stamped when its
-  // onstart fires); the picture shows a shot a frame after its LOCAL_FIRE. Shift the sound to the picture.
+  // The recorder's start is stamped when its onstart fires, after it began: its sound runs the measured
+  // lag behind the page. Shift it onto the page's clock, which the frames now carry too.
   const sorted = [...(summary.syncLagsMs || [])].sort((a, b) => a - b);
-  summary.avShiftMs = sorted.length ? Math.max(0, Math.min(250, sorted[sorted.length >> 1] - 17)) : 0;
-  /** Frames between two browser times into one mp4, with the recorded sound cut to the same span. */
-  function encode(frames, file, from, to) {
-    const dir = join(tmp, file);
-    mkdirSync(dir, { recursive: true });
-    let list = '';
-    frames.forEach((f, i) => {
-      const p = join(dir, `${String(i).padStart(5, '0')}.jpg`);
-      writeFileSync(p, Buffer.from(f.data, 'base64'));
-      const next = frames[i + 1];
-      const dur = next ? Math.max(0.001, (next.wall - f.wall) / 1000) : 0.033;
-      list += `file '${p.replace(/\\/g, '/')}'\nduration ${dur.toFixed(4)}\n`;
-    });
-    list += `file '${join(dir, `${String(frames.length - 1).padStart(5, '0')}.jpg`).replace(/\\/g, '/')}'\n`;
-    writeFileSync(join(dir, 'list.txt'), list);
-    const vid = join(dir, 'video.mp4');
-    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', join(dir, 'list.txt'), '-vf', 'fps=30,scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p', '-c:v', 'libx264', '-crf', '20', vid]);
-    const mp4 = join(out, `${file}.mp4`);
-    if (!audio) return vid;
-    // the sound's span: from the first frame's time, as far as the last
-    const offset = (frames[0].wall - audio.start + summary.avShiftMs) / 1000;
-    const span = (frames.at(-1).wall - frames[0].wall) / 1000 + 0.04;
+  summary.avShiftMs = sorted.length ? Math.max(0, Math.min(250, sorted[sorted.length >> 1])) : 0;
+
+  // The whole run: frames at their page times (the clock strip cropped off), the sound on the same clock.
+  const t0 = pics[0].page;
+  let list = '';
+  pics.forEach((f, i) => {
+    const next = pics[i + 1];
+    const dur = next ? Math.max(0.001, (next.page - f.page) / 1000) : 0.033;
+    list += `file '${join(frameDir, `${String(i).padStart(5, '0')}.jpg`).replace(/\\/g, '/')}'\nduration ${dur.toFixed(4)}\n`;
+  });
+  list += `file '${join(frameDir, `${String(pics.length - 1).padStart(5, '0')}.jpg`).replace(/\\/g, '/')}'\n`;
+  writeFileSync(join(tmp, 'list.txt'), list);
+  const vid = join(tmp, 'video.mp4');
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', join(tmp, 'list.txt'), '-vf', `crop=iw:ih-${CLOCK.H}:0:0,fps=30,scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p`, '-c:v', 'libx264', '-crf', '18', vid]);
+  const full = join(out, 'preview-full.mp4');
+  if (audio) {
+    const offset = (t0 - audio.start + summary.avShiftMs) / 1000;
+    const span = (pics.at(-1).page - t0) / 1000 + 0.04;
     execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', vid, '-ss', String(Math.max(0, offset)), '-t', span.toFixed(3), '-i', wavFile,
       '-filter_complex', offset < 0 ? `[1:a]adelay=${Math.round(-offset * 1000)}|${Math.round(-offset * 1000)}[a]` : '[1:a]anull[a]',
-      '-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-shortest', mp4]);
-    return mp4;
+      '-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'pcm_s16le', join(tmp, 'full.mkv')]);
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', join(tmp, 'full.mkv'), '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', full]);
+  } else {
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', vid, '-c', 'copy', full]);
   }
-  summary.clipFull = encode(pics, 'preview-full', pics[0]?.wall, pics.at(-1)?.wall);
-  // The cut: every phase, trimmed of its waiting, joined.
-  const parts = [];
-  summary.cut = [];
-  for (const m of marks) {
+  summary.clipFull = full;
+
+  // The cut: around the kills of each phase, the reel from its click to the last stinger's ring-out; each
+  // piece's sound fades in and out over 40 ms (no click at a join); one pass, from the synced whole.
+  const segs = [];
+  marks.forEach((m, mi) => {
+    // a phase's kills may borrow the quiet between phases, never the next phase's own time
+    const lo = mi > 0 ? marks[mi - 1].to : 0;
+    const hi = mi + 1 < marks.length ? marks[mi + 1].from : Infinity;
     let from = m.from;
     let to = m.to;
     const mine = summary.server.filter((e) => e.phase === m.name && (e.type === 'down' ? e.id === human.id : e.type === 'kill' && e.killer === human.id));
     if (m.name === 'reel') {
       from = (summary.reelClickAt || m.from) - 900;
-      to = Math.min(m.to, from + 900 + 6300);
+      to = Math.min(m.to, from + 900 + 7400);
     } else if (mine.length) {
-      from = Math.max(m.from, mine[0].at - (m.name === 'unkneeled' ? 1200 : 1900));
-      to = Math.min(m.to, mine.at(-1).at + (m.name === 'unkneeled' ? 3600 : 2700));
+      from = Math.max(lo, mine[0].at - (m.name === 'unkneeled' ? 1500 : 2400));
+      to = Math.min(hi, mine.at(-1).at + (m.name === 'unkneeled' ? 3900 : 3200));
     }
-    summary.cut.push({ name: m.name, ms: to - from });
-    const frames = pics.filter((p) => p.wall >= from && p.wall <= to);
-    if (frames.length > 5) parts.push(encode(frames, `part-${m.name}`, from, to));
-  }
-  const concat = join(tmp, 'parts.txt');
-  writeFileSync(concat, parts.map((p) => `file '${p.replace(/\\/g, '/')}'`).join('\n'));
+    segs.push({ name: m.name, a: (from - t0) / 1000, b: (to - t0) / 1000 });
+  });
+  summary.cut = segs.map((s) => ({ name: s.name, from: +s.a.toFixed(2), s: +(s.b - s.a).toFixed(2) }));
+  const fc = [];
+  segs.forEach((s, i) => {
+    const d = s.b - s.a;
+    fc.push(`[0:v]trim=start=${s.a.toFixed(3)}:end=${s.b.toFixed(3)},setpts=PTS-STARTPTS[v${i}]`);
+    fc.push(`[0:a]atrim=start=${s.a.toFixed(3)}:end=${s.b.toFixed(3)},asetpts=PTS-STARTPTS,afade=t=in:d=0.04,afade=t=out:st=${(d - 0.04).toFixed(3)}:d=0.04[a${i}]`);
+  });
+  fc.push(`${segs.map((_, i) => `[v${i}][a${i}]`).join('')}concat=n=${segs.length}:v=1:a=1[v][a]`);
   const preview = join(out, 'preview.mp4');
-  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', concat, '-c:v', 'libx264', '-crf', '20', '-c:a', 'aac', '-b:a', '192k', preview]);
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', full, '-filter_complex', fc.join(';'), '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-crf', '20', '-c:a', 'aac', '-b:a', '192k', preview]);
   summary.preview = preview;
-  for (const p of parts) rmSync(p, { force: true });
+  // where each phase's kills fall in the cut (for a look at the stamp against its kill)
+  let acc = 0;
+  summary.cutKills = [];
+  for (const s of segs) {
+    for (const e of summary.server.filter((x) => x.phase === s.name && x.type === 'kill' && x.killer === human.id)) summary.cutKills.push({ phase: s.name, at: +(acc + (e.at - t0) / 1000 - s.a).toFixed(2), medals: e.medals, streak: e.streak });
+    acc += s.b - s.a;
+  }
   rmSync(tmp, { recursive: true, force: true });
   summary.audioStart = audio?.start;
-  summary.firstFrame = pics[0]?.wall;
+  summary.firstFrame = pics[0]?.page;
   summary.marks = marks;
   delete summary.phaseNow;
   writeFileSync(join(out, 'summary.json'), JSON.stringify(summary, null, 2));
