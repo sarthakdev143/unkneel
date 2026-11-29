@@ -609,9 +609,9 @@ test('world assets: every playable map has its mesh and a light file per preset 
  * and the photo surfaces its world uses at the preset's size. Budgets per kit for a first match on
  * the low preset (LOD 1, 512 px surfaces) and the high one (LOD 0, 1024 px), and for every file.
  */
-const KIT_LOW_BYTES = 1300000;
-const KIT_HIGH_BYTES = 3400000;
-const KIT_ALL_BYTES = 4600000;
+const KIT_LOW_BYTES = 1000000;
+const KIT_HIGH_BYTES = 3200000;
+const KIT_ALL_BYTES = 4150000;
 /** Every kit of tools/assets/kit/kits/ (Cordon's, Bluestone's): the same caps for each. */
 const KIT_BUDGETS = Object.fromEntries(
   readdirSync(fileURLToPath(new URL('../tools/assets/kit/kits/', import.meta.url)))
