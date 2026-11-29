@@ -261,6 +261,11 @@ def cut(x, c, mt):
     start = c.get('start')
     if start is None or start == 'onset':
         start = max(0.0, mt['onset_s'] - 0.004)
+    elif start == 'attack':
+        # the main strike: the first 5 ms frame within 12 dB of the loudest (skips a grace note or pre-noise)
+        e, n = env_db(x.mean(axis=1))
+        first = int(np.nonzero(e > e.max() - 12)[0][0])
+        start = max(0.0, first * n / SR - 0.006)
     end = c.get('end')
     if end is None or end == 'auto':
         # the sound's own tail to -50 dB below its peak (plus a breath), capped by max

@@ -707,6 +707,34 @@
    "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Percussion/Timpani/Timpani1_Hit_v1_rr1_Sum.wav",
    "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/Timpani/Timpani1_Hit_v1_rr1_Sum.wav"
   },
+  "v_glock_fx_up_chromatic_med_01": {
+   "group": "sting",
+   "kind": "vsco",
+   "path": "Miscellania Raw/Misc 2/glock_glisses/glock_fx_up_chromatic_med_01.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Miscellania%20Raw/Misc%202/glock_glisses/glock_fx_up_chromatic_med_01.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Miscellania%20Raw/Misc%202/glock_glisses/glock_fx_up_chromatic_med_01.wav"
+  },
+  "v_glock_medium_G5": {
+   "group": "sting",
+   "kind": "vsco",
+   "path": "Percussion/Glock/glock_medium_G5.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Percussion/Glock/glock_medium_G5.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/Glock/glock_medium_G5.wav"
+  },
+  "v_susvib_A2_v1_1": {
+   "group": "sting",
+   "kind": "vsco",
+   "path": "Strings/Cello Section/susvib/susvib_A2_v1_1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Strings/Cello%20Section/susvib/susvib_A2_v1_1.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Strings/Cello%20Section/susvib/susvib_A2_v1_1.wav"
+  },
+  "v_KSHarp_A6_mf": {
+   "group": "sting",
+   "kind": "vsco",
+   "path": "Strings/Harp/KSHarp_A6_mf.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Strings/Harp/KSHarp_A6_mf.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Strings/Harp/KSHarp_A6_mf.wav"
+  },
   "v_susvib_D2_v3_1": {
    "group": "sting",
    "kind": "vsco",
