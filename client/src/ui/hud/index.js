@@ -88,6 +88,18 @@ export function createHud() {
     );
     return riseLoad;
   }
+  /** The level stamp (levelStamp.js): a chunk of its own, loaded with the first LEVEL_UP (progression). */
+  let levelLoad = null;
+  function loadLevel() {
+    levelLoad ||= import('./levelStamp.js').then(
+      (m) => add('level', m.createLevelStamp),
+      (err) => {
+        levelLoad = null;
+        ctx.debug?.reportError('hud.level', err);
+      },
+    );
+    return levelLoad;
+  }
 
   /** The per-frame sample: filled once in update(), read by every widget. */
   const S = {
@@ -130,6 +142,10 @@ export function createHud() {
     shownAt: -1,
     /** The Rise start card is up (rise.js): the status line and the guided prompts wait for it. */
     cardUp: false,
+    /** The level stamp holds the progression lane until then (frame time): the challenge toast waits. */
+    laneUntil: 0,
+    /** A level told (LEVEL_UP) that the level stamp has not shown yet: it may come before its chunk. */
+    levelDue: 0,
   };
 
   function add(name, factory) {
@@ -361,6 +377,13 @@ export function createHud() {
       hud.on(EV.MATCH_INCOMING, (p) => {
         if (p?.match?.mode === 'rise') loadRise();
       });
+      // The live level (6.7): the stamp's chunk comes with the first one; the level waits for it.
+      hud.on(EV.LEVEL_UP, (p) => {
+        const level = p && Number.isInteger(p.level) ? p.level : 0;
+        if (level <= 1) return;
+        hud.levelDue = Math.max(hud.levelDue, level);
+        loadLevel();
+      });
       hud.on(EV.POINTER_LOCK, (p) => {
         if (p && !p.locked) engaged = true;
       });
@@ -406,6 +429,8 @@ export function createHud() {
     },
     /** Private (tests, dev): the Rise HUD, loaded now; resolves once it is in. */
     loadRise,
+    /** Private (tests, dev): the level stamp, loaded now; resolves once it is in. */
+    loadLevel,
     setVisible(visible) {
       allowed = !!visible;
     },

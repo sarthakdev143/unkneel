@@ -187,6 +187,8 @@ export function createAccount(g, opts = {}) {
         return true;
       case S2C.CHALLENGE:
         if (msg.tick) bus.emit(EV.CHALLENGE_TICK, { tick: msg.tick });
+        // The live level (6.7): the XP this match is sure to pay so far reached a new level.
+        if (Number.isInteger(msg.level) && msg.level > 1) bus.emit(EV.LEVEL_UP, { level: msg.level });
         return true;
       default:
         return false;
