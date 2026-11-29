@@ -130,6 +130,9 @@ export function createPostmatchScreen(ctx, shell) {
   // The unlock reveal (unlockReveal.js) once its chunk is in: in the unlock line's place.
   const revealSlot = h('div.sh-post__reveal');
   revealSlot.hidden = true;
+  // A challenge or the daily set this match finished: one line at the rest (the reveal's chunk words it).
+  const daily = h('p.sh-post__daily');
+  daily.hidden = true;
   /** The first Debrief of a counted guided match: one line by its result, once ever. */
   const ready = h('p.sh-post__ready', { text: READY_LINE });
   ready.hidden = true;
@@ -165,7 +168,7 @@ export function createPostmatchScreen(ctx, shell) {
     });
   }
 
-  const col = h('section.sh-post__col', null, [banner, scoreLine, figs, xp, pull, ready, unlock, revealSlot, guest, quiet, updateLine.el, menu]);
+  const col = h('section.sh-post__col', null, [banner, scoreLine, figs, xp, pull, ready, unlock, revealSlot, daily, guest, quiet, updateLine.el, menu]);
 
   // ------------------------------------------------------ the right side ---
   // The Match report's place (the report itself comes with its chunk): never hidden by this screen.
@@ -248,6 +251,9 @@ export function createPostmatchScreen(ctx, shell) {
   /** @type {Promise<any>|null} */
   let revealLoad = null;
   let revealFor = null;
+  /** The chunk's module (its dailyDoneLine), and the progress whose daily line shows. */
+  let rvMod = null;
+  let dailyFor = null;
   let disposed = false;
   const submitAgain = createPlayAgainSender({
     commercialBreak: () => (ctx.portal?.name ? ctx.portal.commercialBreak() : null),
@@ -302,9 +308,9 @@ export function createPostmatchScreen(ctx, shell) {
   }
 
   // ----------------------------------------------------------- the reveal ---
-  /** A progress that unlocked something: the reveal's chunk, then the reveal in the unlock line's place. */
+  /** A progress that unlocked something or finished a challenge: the reveal's chunk, then the reveal and the daily line. */
   function loadReveal(progress) {
-    if (!(progress.unlocked || []).length) return;
+    if (!(progress.unlocked || []).length && !(progress.lines || []).some((l) => l.key === 'challenge' || l.key === 'dailySet')) return;
     if (rv) {
       mountReveal(progress);
       return;
@@ -312,6 +318,7 @@ export function createPostmatchScreen(ctx, shell) {
     revealLoad ||= import('./unlockReveal.js')
       .then((m) => {
         if (disposed) return null;
+        rvMod = m;
         rv = m.createUnlockReveal({ ctx, openPanel: (p) => shell.openPanel?.(p), base: BASE });
         revealSlot.append(rv.el);
         return rv;
@@ -324,12 +331,18 @@ export function createPostmatchScreen(ctx, shell) {
     revealLoad.then(() => mountReveal(progress));
   }
   function mountReveal(progress) {
-    if (!rv || fillFor !== progress || !rv.set(progress)) return;
-    revealFor = progress;
-    show(revealSlot, true);
-    show(unlock, false);
-    // In after the rest (a late chunk): it simply stands.
-    if (el.dataset.phase === 'rest') rv.reveal(false);
+    if (!rv || fillFor !== progress) return;
+    if (rv.set(progress)) {
+      revealFor = progress;
+      show(revealSlot, true);
+      show(unlock, false);
+      // In after the rest (a late chunk): it simply stands.
+      if (el.dataset.phase === 'rest') rv.reveal(false);
+    }
+    const line = rvMod.dailyDoneLine(progress);
+    setText(daily, line);
+    show(daily, !!line);
+    dailyFor = line ? progress : null;
   }
 
   // ---------------------------------------------------------- the report ---
@@ -505,6 +518,8 @@ export function createPostmatchScreen(ctx, shell) {
     show(unlock, (progress.unlocked || []).length > 0);
     revealFor = null;
     show(revealSlot, false);
+    dailyFor = null;
+    show(daily, false);
     pullKey = '';
     loadReveal(progress);
     if (!reduced && !seek) shell.sound('xp');
@@ -521,7 +536,11 @@ export function createPostmatchScreen(ctx, shell) {
       // The unlock line (or the reveal in its place) comes in as the sequence rests (postmatch.css), with
       // one "unlock": silent, as the sting, on a skip, under reduced motion and on a seek (CONTRACT 9.12, polish 4).
       if (phase === 'rest' && revealFor) rv.reveal(!skipped && !seek && !reduced);
-      if (phase === 'rest' && (!unlock.hidden || revealFor) && !skipped && !seek) shell.sound('unlock');
+      // One sound at the rest: the unlock's, else a finished challenge's "complete".
+      if (phase === 'rest' && !skipped && !seek) {
+        if (!unlock.hidden || revealFor) shell.sound('unlock');
+        else if (dailyFor) shell.sound('complete');
+      }
     }
     paintPull(s.xp);
     const key = `${s.total}|${s.level}|${s.fraction.toFixed(4)}|${s.levelUp}`;
@@ -680,6 +699,8 @@ export function createPostmatchScreen(ctx, shell) {
       show(unlock, false);
       show(revealSlot, false);
       revealFor = null;
+      show(daily, false);
+      dailyFor = null;
       show(pull, false);
       pullKey = '';
       show(xp, false);

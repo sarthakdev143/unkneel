@@ -12,6 +12,21 @@
 .sh-post:not([data-phase='rest']) .sh-post__reveal {
   opacity: 0;
 }
+/* The Debrief's daily line (screenPostmatch.js): the unlock line's brass caps, clear until the rest. */
+.sh-post__daily {
+  margin: calc(12 * var(--u)) 0 0;
+  color: var(--sh-accent);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  transition: opacity 250ms linear;
+}
+.sh-post:not([data-phase='rest']) .sh-post__daily {
+  opacity: 0;
+}
 .sh-rv {
   position: relative;
   display: grid;
@@ -237,7 +252,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sh-post__reveal {
+  .sh-post__reveal,
+  .sh-post__daily {
     transition-duration: 0s;
   }
   .sh-rv.is-in.is-playing,

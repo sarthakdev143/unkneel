@@ -465,3 +465,47 @@ test('debrief progression: the level-up beat runs one flash along the XP bar as 
     assert.equal(q('.sh-post__bar').classList.contains('is-flash'), false, 'a skip: no flash');
   });
 });
+
+// progression: a challenge the match finished (a win or a match played: those never tick live) and the
+// daily set say so on the surface, once the sequence rests, with one "complete" (silent on a skip).
+test('debrief progression: a daily done in the match gets one line at rest ("Daily set complete" first), with one complete', opts, async () => {
+  let dailyCompletes = -1;
+  let setCompletes = -1;
+  const daily = (o) => {
+    const p = mod.fixtures.makeProgress({ level: 20, frac: 0.1, kills: 4, ...o });
+    return p;
+  };
+  // A daily finished in this match (no unlock): its line, and the chirp at the rest.
+  await withPost({ progress: { level: 20, frac: 0.1, kills: 4, challenges: [[1, 7, 8]] } }, async ({ q, screen, run, sounds, prog }) => {
+    await screen.ready();
+    assert.equal(prog.unlocked.length, 0);
+    const done = prog.challenges.find((c) => c.done && c.before < c.target);
+    run(3000);
+    assert.equal(screen.phase(), 'rest');
+    assert.equal(textOf(q('.sh-post__daily')), `Daily done · ${done.label} · +${done.xp} XP`);
+    assert.equal(q('.sh-post__daily').hidden, false);
+    // The report's honours chirp too (SUMMARY): the daily line adds exactly one.
+    dailyCompletes = sounds.filter((s) => s === 'complete').length;
+  });
+  // The set beats a single challenge; with an unlock too, the reveal's sound is the rest's one sound.
+  await withPost({ progress: null }, async ({ q, screen, run, sounds, setProgress }) => {
+    const p = daily({ level: 4, frac: 0.9, kills: 60, challenges: [[1, 7, 8]] });
+    p.lines.push({ key: 'dailySet', label: 'Daily set complete', count: 1, xp: 1000, held: false });
+    setProgress(p);
+    screen.update();
+    await screen.ready();
+    run(3200);
+    assert.equal(textOf(q('.sh-post__daily')), 'Daily set complete · +1,000 XP');
+    assert.equal(sounds.filter((s) => s === 'unlock').length, 1, "the unlock: the rest's one sound");
+    setCompletes = sounds.filter((s) => s === 'complete').length;
+  });
+  // Nothing finished: no line.
+  await withPost({ progress: { level: 20, frac: 0.1, kills: 4, challenges: [[0, 3, 5]] } }, async ({ q, screen, run, sounds }) => {
+    await screen.ready();
+    run(3000);
+    assert.equal(q('.sh-post__daily').hidden, true);
+    const base = sounds.filter((s) => s === 'complete').length;
+    assert.equal(dailyCompletes, base + 1, 'the daily line: one complete at the rest');
+    assert.equal(setCompletes, base, 'with an unlock, no complete of its own');
+  });
+});

@@ -20,6 +20,7 @@ import { sanitizeLoadout } from '../../../../shared/loadouts.js';
 import { h, setText, setClass, focusEl } from './dom.js';
 import { uiIcon } from './phosphor.js';
 import { levelBadge } from './progressKit.js';
+import { formatXp } from './model.js';
 
 /** An EQUIP the server has not answered in this long gives the button back. */
 export const REVEAL_EQUIP_MS = 5000;
@@ -40,6 +41,23 @@ export function revealPick(ids) {
   if (!list.length) return null;
   const lead = list.slice().sort((a, b) => (ORDER[a.kind] ?? 9) - (ORDER[b.kind] ?? 9) || a.level - b.level)[0];
   return { unlock: lead, more: list.length - 1 };
+}
+
+/**
+ * The Debrief's one "daily done" line (progression): the match finished the daily set ("Daily set complete ·
+ * +1,000 XP"), else a challenge ("Daily done · Win 2 matches · +800 XP", a daily before a weekly, "+N more"
+ * for the rest); '' for none. A win or a match played never ticks live, so this is where they are said.
+ * @param {any} progress
+ */
+export function dailyDoneLine(progress) {
+  if (!progress) return '';
+  const set = (progress.lines || []).find((l) => l.key === 'dailySet');
+  if (set) return `Daily set complete · +${formatXp(set.xp)} XP`;
+  const done = (progress.challenges || []).filter((c) => c.done && c.before < c.target);
+  if (!done.length) return '';
+  const c = done.find((x) => x.period === 'daily') || done[0];
+  const more = done.length - 1;
+  return `${c.period === 'weekly' ? 'Weekly' : 'Daily'} done · ${c.label} · +${formatXp(c.xp)} XP${more > 0 ? ` +${more} more` : ''}`;
 }
 
 /** What the reveal's button does: 'equip' (camo, card, title), 'loadout' (a slot: set it up), '' (a badge). */
