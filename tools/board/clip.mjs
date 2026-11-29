@@ -180,8 +180,18 @@ async function overlay() {
     page.on('pageerror', (e) => console.log('[pageerror]', name, e.message));
     page.on('console', (m) => { if (m.type() === 'error') console.log('[console]', name, m.text()); });
     await page.goto(pathToFileURL(join(HERE, 'overlay', 'stage.html')).href + `?t=${name}`);
+    // The game's own type (Archivo, OFL 1.1, the woff2 the client ships) and the game-icons.net glyphs
+    // (CC BY 3.0, fetched by run.sh), handed to the page as data: no file:// font or fetch rules apply.
+    const font = readFileSync(resolve('client/src/ui/fonts/archivo-latin-wdth-wght-normal.woff2')).toString('base64');
+    await page.addStyleTag({ content: `@font-face { font-family: 'ArchivoBoard'; src: url(data:font/woff2;base64,${font}) format('woff2'); font-weight: 100 900; font-stretch: 62% 125%; }` });
+    const iconDir = join(HERE, 'overlay', 'icons');
+    const icons = existsSync(iconDir) ? Object.fromEntries(readdirSync(iconDir).filter((f) => f.endsWith('.svg')).map((f) => [f.replace(/\.svg$/, ''), readFileSync(join(iconDir, f), 'utf8')])) : {};
     await page.addScriptTag({ path: join(HERE, 'overlay', `${name}.js`) });
-    await page.evaluate(async (tl) => { await document.fonts.ready; await window.__treatment.init(tl); }, TIMELINE);
+    await page.evaluate(async ([tl, icons]) => {
+      await window.__treatment.init(tl, { icons });
+      await document.fonts.load("600 20px 'ArchivoBoard'");
+      await document.fonts.ready;
+    }, [TIMELINE, icons]);
     const frames = Math.round(TIMELINE.duration * FPS);
     for (let f = 0; f < frames; f++) {
       await page.evaluate((t) => window.__treatment.render(t), f / FPS);

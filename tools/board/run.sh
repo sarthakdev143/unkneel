@@ -32,8 +32,9 @@ case "${1:-}" in
     rm -rf board-out/ov
     ;;
   audio-survey|audio-build)
-    python3 -m pip install -q --disable-pip-version-check numpy pillow
-    python3 -I tools/board/audio.py "${1#audio-}" tools/board/sources.json board-out
+    python3 -m venv /tmp/boardenv
+    /tmp/boardenv/bin/pip install -q --disable-pip-version-check numpy pillow
+    /tmp/boardenv/bin/python -I tools/board/audio.py "${1#audio-}" tools/board/sources.json board-out
     ;;
   *) echo "usage: run.sh clips-test|clips|audio-survey|audio-build"; exit 2 ;;
 esac
