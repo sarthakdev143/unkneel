@@ -54,19 +54,19 @@ test('scoreMatch: the period is the end time: a row whose lastMatchDay is yester
   assert.ok(r.lines.some((l) => l.key === 'firstOfDay'));
 });
 
-test('scoreMatch: a guest completing d_kills (24 → 25) gets a held challenge line: heldGain 600, xpGain excludes it', () => {
+test('scoreMatch: a guest completing d_kills (24 → 25) is paid as an account is (progression, 2026-11-29: nothing is held any more)', () => {
   const today = utcDay(NOV14_NOON);
   const def = byId('d_kills');
   const r = scoreMatch({
     row: row({ kind: 'guest', lastMatchDay: today }), tally: tally({ kills: 3 }), wallMs: NOV14_NOON,
-    challenges: [{ def, periodKey: 'd2026-11-14', progress: 24, done: false }],
+    challenges: [{ def, periodKey: 'd2026-11-14', progress: 24, done: false }, { def: byId('d_knife'), periodKey: 'd2026-11-14', progress: 0, done: false }],
   });
   const line = r.lines.find((l) => l.key === 'challenge');
-  assert.deepEqual(line, { key: 'challenge', label: 'Get 25 kills', count: 1, xp: 600, held: true });
-  assert.equal(r.heldGain, 600);
-  assert.equal(r.xpGain, 300 + 250);
-  assert.deepEqual(r.challengeUpdates.map((u) => [u.def.id, u.before, u.after, u.done, u.completedNow]), [['d_kills', 24, 25, true, true]]);
-  const acct = scoreMatch({ row: row({ lastMatchDay: today }), tally: tally({ kills: 3 }), wallMs: NOV14_NOON, challenges: [{ def, periodKey: 'd2026-11-14', progress: 24, done: false }] });
+  assert.deepEqual(line, { key: 'challenge', label: 'Get 25 kills', count: 1, xp: 600, held: false });
+  assert.equal(r.heldGain, 0);
+  assert.equal(r.xpGain, 300 + 250 + 600);
+  assert.deepEqual(r.challengeUpdates.map((u) => [u.def.id, u.before, u.after, u.done, u.completedNow]), [['d_kills', 24, 25, true, true], ['d_knife', 0, 0, false, false]]);
+  const acct = scoreMatch({ row: row({ lastMatchDay: today }), tally: tally({ kills: 3 }), wallMs: NOV14_NOON, challenges: [{ def, periodKey: 'd2026-11-14', progress: 24, done: false }, { def: byId('d_knife'), periodKey: 'd2026-11-14', progress: 0, done: false }] });
   assert.equal(acct.heldGain, 0);
   assert.equal(acct.xpGain, 300 + 250 + 600, 'an account banks the challenge XP');
   const already = scoreMatch({ row: row({ lastMatchDay: today }), tally: tally({ kills: 3 }), wallMs: NOV14_NOON, challenges: [{ def, periodKey: 'd2026-11-14', progress: 25, done: true }] });
@@ -106,7 +106,7 @@ test('scoreMatch: a player\'s first BOTS_ONLY_EXEMPT_MATCHES counted matches lif
   const def = byId('d_kills');
   const play = (matches, counted = true) => scoreMatch({
     row: row({ lastMatchDay: today - 1, matches }), tally: tally({ kills: 12, assists: 3, won: true, botsOnly: true, counted }), wallMs: NOV14_NOON,
-    challenges: [{ def, periodKey: 'd2026-11-14', progress: 24, done: false }],
+    challenges: [{ def, periodKey: 'd2026-11-14', progress: 24, done: false }, { def: byId('d_knife'), periodKey: 'd2026-11-14', progress: 0, done: false }],
   });
   for (const matches of [0, 1, 2]) {
     const r = play(matches);
@@ -115,7 +115,7 @@ test('scoreMatch: a player\'s first BOTS_ONLY_EXEMPT_MATCHES counted matches lif
     assert.deepEqual(r.lines.map((l) => [l.key, l.xp]), [['kills', 1200], ['assists', 120], ['win', 500], ['complete', 250], ['firstOfDay', 750], ['challenge', 600]]);
     assert.equal(r.firstOfDay, true);
     assert.equal(r.lastMatchDay, today);
-    assert.deepEqual(r.challengeUpdates.map((u) => [u.after, u.completedNow]), [[25, true]]);
+    assert.deepEqual(r.challengeUpdates.map((u) => [u.after, u.completedNow]), [[25, true], [0, false]]);
   }
   const fourth = play(3);
   assert.equal(fourth.xpFactor, 0.25, 'the 4th counted match pays x0.25');
@@ -144,7 +144,7 @@ test('drawChallenges: 3 distinct dailies and 2 distinct weeklies, identical for 
   for (let p = 2; p <= 11; p++) if (key(drawChallenges(p, 'd2026-11-14', 'daily')) !== key(d)) different++;
   assert.ok(different >= 8, `${different} of 10 differ`);
   assert.notEqual(key(drawChallenges(1, 'd2026-11-15', 'daily')) + key(drawChallenges(1, 'd2026-11-16', 'daily')), key(d) + key(d), 'the next days draw again');
-  assert.equal(CHALLENGES.filter((c) => c.period === 'daily').length, 12);
+  assert.equal(CHALLENGES.filter((c) => c.period === 'daily').length, 15);
   assert.equal(CHALLENGES.filter((c) => c.period === 'weekly').length, 7);
   assert.equal(new Set(CHALLENGES.map((c) => c.id)).size, CHALLENGES.length);
 });

@@ -5,6 +5,7 @@
 
 import { mulberry32, hashString } from '../../shared/math.js';
 import { WEAPONS } from '../../shared/weapons.js';
+import { DAILY_SET_XP } from '../../shared/progression.js';
 
 /** @typedef {import('../../shared/types.js').MatchTally} MatchTally */
 /** @typedef {import('../../shared/types.js').XpLine} XpLine */
@@ -17,9 +18,32 @@ import { WEAPONS } from '../../shared/weapons.js';
  * @property {number} target
  * @property {number} xp
  * @property {'sum'|'max'} mode sum adds each match's value; max keeps the best single match
+ * @property {'core'|'style'} [group] a daily's draw group: a day draws two core challenges (any day of play
+ *   finishes them) and one style challenge (a weapon class, the knife, a frag)
  */
 
-export const XP = Object.freeze({ KILL: 100, ASSIST: 40, WIN: 500, COMPLETE: 250, FIRST_OF_DAY: 750, STREAK_STEP: 100, STREAK_MAX_STEPS: 6, CONFIRM: 100, DENY: 50 });
+export const XP = Object.freeze({
+  KILL: 100, ASSIST: 40, WIN: 500, COMPLETE: 250, FIRST_OF_DAY: 750, STREAK_STEP: 100, STREAK_MAX_STEPS: 6, CONFIRM: 100, DENY: 50,
+  /** All three of the day's challenges done: once, in the match that finishes the set (shared/progression.js). */
+  DAILY_SET: DAILY_SET_XP,
+});
+
+/**
+ * XP one kill pays (CONTRACT 6.7): the one place a kill is priced. The live level-up and the match
+ * record both add up what this said for each kill as it happened (MatchPlayer.killXp, then
+ * MatchTally.killXp). Medal XP plugs in here, from the `kill` event's `medals` mask (server/scoring.js);
+ * today every kill pays XP.KILL.
+ * @param {{cause?: number, headshot?: boolean, medals?: number}|null} _kill the match's `kill` event (null when it is not at hand)
+ * @returns {number}
+ */
+export function xpForKill(_kill) {
+  return XP.KILL;
+}
+
+/** XP for a tally's kills: what xpForKill credited each one (`killXp`), else XP.KILL each (an older tally). @param {MatchTally} t */
+export function killsXp(t) {
+  return Number.isFinite(t.killXp) && t.killXp >= 0 ? t.killXp : t.kills * XP.KILL;
+}
 /** Live play a player must have been present for, for the match to count (win, completion, first-of-day). */
 export const COUNTED_MATCH_MIN_MS = 120000;
 /**
@@ -74,23 +98,28 @@ export function streakBonus(streakDays) {
   return XP.STREAK_STEP * Math.min(Math.max(streakDays - 1, 0), XP.STREAK_MAX_STEPS);
 }
 
-const daily = (id, label, metric, target, xp, mode = 'sum') => Object.freeze({ id, period: 'daily', label, metric, target, xp, mode });
+const daily = (group) => (id, label, metric, target, xp, mode = 'sum') => Object.freeze({ id, period: 'daily', label, metric, target, xp, mode, group });
+const core = daily('core');
+const style = daily('style');
 const weekly = (id, label, metric, target, xp, mode = 'sum') => Object.freeze({ id, period: 'weekly', label, metric, target, xp, mode });
 
 /** @type {ReadonlyArray<Readonly<ChallengeDef>>} */
 export const CHALLENGES = Object.freeze([
-  daily('d_kills', 'Get 25 kills', 'kills', 25, 600),
-  daily('d_headshots', 'Get 8 headshot kills', 'headshots', 8, 700),
-  daily('d_knife', 'Get 2 knife kills', 'knife', 2, 700),
-  daily('d_wins', 'Win 2 matches', 'wins', 2, 800),
-  daily('d_ar', 'Get 15 kills with assault rifles', 'class:ar', 15, 600),
-  daily('d_smg', 'Get 15 kills with SMGs', 'class:smg', 15, 600),
-  daily('d_br', 'Get 12 kills with battle rifles', 'class:br', 12, 600),
-  daily('d_shotgun', 'Get 10 kills with shotguns', 'class:shotgun', 10, 650),
-  daily('d_sniper', 'Get 6 kills with sniper rifles', 'class:sniper', 6, 700),
-  daily('d_sidearm', 'Get 6 kills with sidearms', 'sidearm', 6, 650),
-  daily('d_assists', 'Get 8 assists', 'assists', 8, 550),
-  daily('d_frag', 'Get 2 frag grenade kills', 'frag', 2, 650),
+  core('d_kills', 'Get 25 kills', 'kills', 25, 600),
+  core('d_headshots', 'Get 8 headshot kills', 'headshots', 8, 700),
+  core('d_wins', 'Win 2 matches', 'wins', 2, 800),
+  core('d_assists', 'Get 8 assists', 'assists', 8, 550),
+  core('d_rise', 'Rise 3 times', 'rises', 3, 700),
+  core('d_matches', 'Play 3 matches', 'matches', 3, 500),
+  core('d_streak', 'Get a 5-kill streak', 'streak', 5, 600, 'max'),
+  style('d_knife', 'Get 2 knife kills', 'knife', 2, 700),
+  style('d_ar', 'Get 15 kills with assault rifles', 'class:ar', 15, 600),
+  style('d_smg', 'Get 15 kills with SMGs', 'class:smg', 15, 600),
+  style('d_br', 'Get 12 kills with battle rifles', 'class:br', 12, 600),
+  style('d_shotgun', 'Get 10 kills with shotguns', 'class:shotgun', 10, 650),
+  style('d_sniper', 'Get 6 kills with sniper rifles', 'class:sniper', 6, 700),
+  style('d_sidearm', 'Get 6 kills with sidearms', 'sidearm', 6, 650),
+  style('d_frag', 'Get 2 frag grenade kills', 'frag', 2, 650),
   weekly('w_kills', 'Get 150 kills', 'kills', 150, 3000),
   weekly('w_wins', 'Win 10 matches', 'wins', 10, 3500),
   weekly('w_headshots', 'Get 40 headshot kills', 'headshots', 40, 3000),
@@ -101,26 +130,37 @@ export const CHALLENGES = Object.freeze([
 ]);
 
 export const CHALLENGE_BY_ID = Object.freeze(Object.fromEntries(CHALLENGES.map((c) => [c.id, c])));
-const DRAW_COUNT = { daily: 3, weekly: 2 };
+/** What a period draws, pool by pool: a day two core challenges and one style challenge; a week two of its own. */
+const DRAW = Object.freeze({ daily: [['core', 2], ['style', 1]], weekly: [[null, 2]] });
 
-/**
- * This player's challenges for one period: distinct, drawn by a generator
- * seeded with the profile and the period, so the same inputs always give the
- * same draw and nothing needs to be stored before the first progress.
- * @param {number} profileId @param {string} periodKey @param {'daily'|'weekly'} period
- * @returns {ChallengeDef[]}
- */
-export function drawChallenges(profileId, periodKey, period) {
-  const pool = CHALLENGES.filter((c) => c.period === period);
-  const rng = mulberry32(hashString(`${profileId}|${periodKey}`));
-  const n = Math.min(DRAW_COUNT[period] || 0, pool.length);
-  for (let i = 0; i < n; i++) {
+/** The first `n` of `pool` after a partial Fisher-Yates shuffle by `rng` (in place). */
+function take(pool, n, rng) {
+  const k = Math.min(n, pool.length);
+  for (let i = 0; i < k; i++) {
     const j = i + Math.floor(rng() * (pool.length - i));
     const t = pool[i];
     pool[i] = pool[j];
     pool[j] = t;
   }
-  return pool.slice(0, n);
+  return pool.slice(0, k);
+}
+
+/**
+ * This player's challenges for one period: distinct, drawn by a generator
+ * seeded with the profile and the period, so the same inputs always give the
+ * same draw and nothing needs to be stored before the first progress. A day
+ * is two core challenges then one style challenge; a week two of its pool.
+ * A new period key (00:00 UTC; a week at Monday 00:00 UTC) draws again.
+ * @param {number|string} profileId a profile id, or a guest's id (seedOf) @param {string} periodKey @param {'daily'|'weekly'} period
+ * @returns {ChallengeDef[]}
+ */
+export function drawChallenges(profileId, periodKey, period) {
+  const rng = mulberry32(hashString(`${profileId}|${periodKey}`));
+  const out = [];
+  for (const [group, n] of DRAW[period] || []) {
+    out.push(...take(CHALLENGES.filter((c) => c.period === period && (group === null || c.group === group)), n, rng));
+  }
+  return out;
 }
 
 function classKills(killsBy, cls) {
@@ -153,6 +193,8 @@ export function metricValue(metric, t) {
       return t.counted ? 1 : 0;
     case 'streak':
       return t.bestStreak;
+    case 'rises':
+      return t.rises || 0;
     default:
       return metric.startsWith('class:') ? classKills(t.killsBy, metric.slice(6)) : 0;
   }
@@ -161,6 +203,57 @@ export function metricValue(metric, t) {
 /** Challenge progress after one more match's value. @param {ChallengeDef} def @param {number} before @param {number} value */
 export function advance(def, before, value) {
   return def.mode === 'max' ? Math.min(def.target, Math.max(before, value)) : Math.min(def.target, before + value);
+}
+
+/**
+ * The lines a match pays as it is played (kills, assists, Kill Confirmed's confirms and denies) at
+ * a factor, each rounded on its own: [key, label, count, xp]. scoreMatch and liveXp share it, so the
+ * live level-up adds up exactly what the record will.
+ * @param {MatchTally} t @param {number} factor
+ * @returns {Array<[XpLine['key'], string, number, number]>}
+ */
+function playLines(t, factor) {
+  const scale = (xp) => (factor === 1 ? xp : Math.round(xp * factor));
+  const confirms = t.confirms || 0;
+  const denies = t.denies || 0;
+  return [
+    ['kills', 'Kills', t.kills, scale(killsXp(t))],
+    ['assists', 'Assists', t.assists, scale(t.assists * XP.ASSIST)],
+    ['confirms', 'Confirms', confirms, scale(confirms * XP.CONFIRM)],
+    ['denies', 'Denies', denies, scale(denies * XP.DENY)],
+  ];
+}
+
+/**
+ * What the record is sure to pay for the play so far, at `factor` (CONTRACT 6.7, the live level):
+ * the kill, assist, confirm and deny lines. The end adds only more (a win, the completion, the
+ * first of the day, challenges), never less, as long as `factor` is the guaranteed one.
+ * @param {MatchTally} t the match so far @param {number} factor guaranteedFactor
+ */
+export function liveXp(t, factor) {
+  let n = 0;
+  for (const l of playLines(t, factor)) n += l[3];
+  return n;
+}
+
+/**
+ * The XP factor the match's record cannot fall below, whatever happens before its end (provided the
+ * player stays: a leaver is not recorded). 1 when either is already certain:
+ *   - company (ruling A5): bots only means other people were there for less than half of the player's
+ *     live time; even if everyone else left now, `companyMs` already covers half of `liveMs` plus all
+ *     the live time still to come;
+ *   - the first-3 exemption (A4): a player with fewer than BOTS_ONLY_EXEMPT_MATCHES counted matches whose
+ *     match is sure to count (COUNTED_MATCH_MIN_MS of live play already in).
+ * Else BOTS_ONLY_XP_FACTOR. With no presence sample yet the record falls back to who is there at its end,
+ * so nothing is sure.
+ * @param {{companyMs: number, liveMs: number, remainingMs: number, matches: number, playedMs: number}} s
+ *   remainingMs = the most live time still to come (the time left, plus one presence sample)
+ * @returns {number}
+ */
+export function guaranteedFactor({ companyMs, liveMs, remainingMs, matches, playedMs }) {
+  if (liveMs > 0 && companyMs * 2 >= liveMs + remainingMs) return 1;
+  if ((matches || 0) < BOTS_ONLY_EXEMPT_MATCHES && playedMs >= COUNTED_MATCH_MIN_MS) return 1;
+  return BOTS_ONLY_XP_FACTOR;
 }
 
 /**
@@ -180,18 +273,12 @@ export function scoreMatch({ row, tally, wallMs, challenges }) {
   const excluded = botsOnly && !exempt;
   const xpFactor = excluded ? BOTS_ONLY_XP_FACTOR : 1;
   const scale = (xp) => (xpFactor === 1 ? xp : Math.round(xp * xpFactor));
-  const guest = row.kind === 'guest';
   /** @type {XpLine[]} */
   const lines = [];
   const add = (key, label, count, xp, held = false) => {
     if (xp > 0) lines.push({ key, label, count, xp, held });
   };
-  add('kills', 'Kills', tally.kills, scale(tally.kills * XP.KILL));
-  add('assists', 'Assists', tally.assists, scale(tally.assists * XP.ASSIST));
-  const confirms = tally.confirms || 0;
-  const denies = tally.denies || 0;
-  add('confirms', 'Confirms', confirms, scale(confirms * XP.CONFIRM));
-  add('denies', 'Denies', denies, scale(denies * XP.DENY));
+  for (const [key, label, count, xp] of playLines(tally, xpFactor)) add(key, label, count, xp);
   if (tally.counted && tally.won) add('win', 'Victory', 1, scale(XP.WIN));
   if (tally.counted) add('complete', 'Match complete', 1, scale(XP.COMPLETE));
   const firstOfDay = tally.counted && !excluded && row.lastMatchDay !== today;
@@ -207,8 +294,14 @@ export function scoreMatch({ row, tally, wallMs, challenges }) {
       const done = c.done || after >= c.def.target;
       const completedNow = done && !c.done;
       challengeUpdates.push({ def: c.def, periodKey: c.periodKey, before, after, done, completedNow });
-      if (completedNow) add('challenge', c.def.label, 1, c.def.xp, guest);
+      // A guest's challenge XP is paid as an account's (progression, 2026-11-29): CrazyGames has no
+      // sign-in to bank held XP with, and neither has a server without GOOGLE_CLIENT_ID.
+      if (completedNow) add('challenge', c.def.label, 1, c.def.xp);
     }
+    // The daily set: every one of the day's challenges done, the last of them in this match. A challenge
+    // completes once, so the set does too: paid once a day, with nothing stored for it.
+    const days = challengeUpdates.filter((u) => u.def.period === 'daily');
+    if (days.length > 0 && days.every((u) => u.done) && days.some((u) => u.completedNow)) add('dailySet', 'Daily set complete', 1, XP.DAILY_SET);
   }
   let xpGain = 0;
   let heldGain = 0;

@@ -20,6 +20,7 @@ import { RISE, ZONE, SPAWN_PROTECTION, TICK_MS, PHASE } from '../shared/constant
 import { causeIndex } from '../shared/weapons.js';
 import { downPlayerState, risePlayerState } from '../shared/playerState.js';
 import { killPlayer, clearDamageLog } from './scoring.js';
+import { tickChallenges } from './accounts/live.js';
 
 /**
  * Does lethal damage drop this player rather than eliminate it?
@@ -65,6 +66,8 @@ export function risePlayer(match, p, victimId) {
   // A fresh start: what was dealt before the drop earns nobody an assist on a later death.
   clearDamageLog(p);
   match.emit({ type: 'rise', id: p.id, by: victimId, hp: RISE.RISE_HEALTH });
+  // A rise moves the rise challenge (6.7): its live tick, as a kill's.
+  tickChallenges(match, p);
 }
 
 /**

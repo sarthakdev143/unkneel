@@ -894,11 +894,30 @@ export function createAccounts({
           for (const def of drawChallenges(seed, key, period)) {
             const s = stored.find((x) => x.periodKey === key && x.challengeId === def.id);
             if (s && s.doneAt > 0) continue;
-            out.push({ id: def.id, label: def.label, metric: def.metric, mode: def.mode, target: def.target, base: s ? Math.min(s.progress, def.target) : 0 });
+            out.push({ id: def.id, label: def.label, metric: def.metric, mode: def.mode, target: def.target, period, base: s ? Math.min(s.progress, def.target) : 0 });
           }
         }
         return out;
       }, []);
+    },
+
+    /**
+     * Where a human's XP stands as a match starts, for its live level (live.js): the row's XP, its
+     * counted matches (the first-3 rule) and its level (`said`: the highest level told so far). A
+     * row-less guest starts at 0; null when nothing can be known (no identity, no store, a failing one).
+     * @param {Identity|null|undefined} identity
+     * @returns {{profileId: number, xp: number, matches: number, said: number}|null}
+     */
+    liveXp(identity) {
+      if (!identity || !store) return null;
+      const id = identity.profileId > 0 ? identity.profileId : 0;
+      if (!id && !(identity.kind === 'guest' && identity.guestId)) return null;
+      return guard('live xp', () => {
+        const row = id ? store.getProfile(id) : null;
+        if (id && !row) return null;
+        const xp = row ? row.xp : 0;
+        return { profileId: id, xp, matches: row ? row.matches : 0, said: levelInfo(xp).level };
+      }, null);
     },
 
     /**

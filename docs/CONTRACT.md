@@ -1666,6 +1666,8 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {Record<CauseId, number>} killsBy  kills per cause
  * @property {number} confirms   Kill Confirmed tags taken from the enemy
  * @property {number} denies     Kill Confirmed tags denied for a teammate
+ * @property {number} [rises]    RISE: times the player rose from its knees (the rise challenge)
+ * @property {number} [killXp]   what its kills earned, each priced by xpForKill as it happened (server/accounts/rules.js); absent = XP.KILL a kill
  * @property {boolean} won
  * @property {boolean} counted   had a body, is in the final rows, present >= COUNTED_MATCH_MIN_MS of live play
  * @property {boolean} botsOnly  other humans were present for less than half of the player's own live time (ruling A5): XP x0.25, no first-of-day or challenges, except in its first 3 counted matches (A4)
@@ -1673,11 +1675,11 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
 /**
  * One line of the post-match XP breakdown.
  * @typedef {Object} XpLine
- * @property {'kills'|'assists'|'win'|'complete'|'firstOfDay'|'streak'|'challenge'|'confirms'|'denies'} key
+ * @property {'kills'|'assists'|'win'|'complete'|'firstOfDay'|'streak'|'challenge'|'dailySet'|'confirms'|'denies'} key
  * @property {string} label
  * @property {number} count
  * @property {number} xp
- * @property {boolean} held   a guest's challenge XP: kept for them, banked when they sign in
+ * @property {boolean} held   held XP, banked at sign-in; false on every line since 2026-11-29 (a guest's challenge XP is paid as an account's)
  */
 /**
  * @typedef {Object} ChallengeView
@@ -1743,8 +1745,8 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} levelAfter
  * @property {string[]} unlocked  unlocksBetween(levelBefore, levelAfter)
  * @property {Array<{id: string, label: string, period: 'daily'|'weekly', before: number, after: number, target: number, done: boolean, xp: number}>} challenges
- * @property {boolean} held       the player is a guest (its challenge XP waits for sign-in; its unlocks are its own, by level)
- * @property {number} heldXp      the guest's held XP after this match
+ * @property {boolean} held       the player is a guest (paid as an account is; its unlocks are its own, by level)
+ * @property {number} heldXp      the guest's held XP after this match (only XP held before 2026-11-29; banked at sign-in)
  */
 /**
  * A live challenge tick during a match.
@@ -1754,6 +1756,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} progress
  * @property {number} target
  * @property {boolean} done
+ * @property {'daily'|'weekly'} [period] its period (optional, additive: the toast shows weeklies only when done)
  */
 /**
  * What the server's accounts can do (in `welcome`).
@@ -1941,7 +1944,7 @@ endpoint with the account left out (`/accounts/…/…`).
 | `welcome` (`S2C.WELCOME`) | `v`, `build` (the server's `BUILD_ID`), `serverTime` (`serverNow()`), `tickRate: 60`, `snapshotRate: 30`, `maxPlayers: 12`, `maps: Array<{id, name, blurb}>` (the lobby picker: `selectableMaps()`), `defaultMapId`, `accounts: AccountConfig` (all empty / false / 0 on a server without the accounts service), `guestToken?: string` (only when the server minted a new guest: the client stores it and sends it in every later `hello`), `client?: string` (the client bundle the server serves: the file name of the hashed entry script its `dist/index.html` loads, e.g. `main-CXNt22gP.js`, read when it starts, `server/clientBuild.js`; absent without a build. Optional and additive, so `PROTOCOL` is unchanged: `BUILD_ID` hashes the gameplay tables only, and a ship of the client alone leaves it as it was. A page that runs another bundle takes it as a trigger: it fetches its own `index.html` afresh (`cache: 'no-store'`, once per bundle named) and offers "Update available · Refresh" on Home and the Debrief, 9.12, only if that page names another entry, so a copy hosted elsewhere or a dist rebuilt under a running server never shows a prompt a refresh cannot clear; `shared/clientBuild.js`, `updateLine.js`) | Reply to `hello`. |
 | `profile` (`S2C.PROFILE`) | `profile: ProfileView` | Right after `welcome`, and on every change of 6.7 (sign-in rebind, a recorded match, an equip, a donation). Never sent by a server without the accounts service. |
 | `progress` (`S2C.PROGRESS`) | `progress: MatchProgress` | Once per human per match, after `matchEnd`, when the server has recorded what the match earned (6.7); followed by a `profile`. |
-| `challenge` (`S2C.CHALLENGE`) | `tick: ChallengeTick` | During a match, when a kill or an assist moved one of the recipient's active challenges (6.7). |
+| `challenge` (`S2C.CHALLENGE`) | `tick: ChallengeTick`, or `level: number` | During a match: `tick` when a kill, an assist or a rise moved one of the recipient's active challenges; `level` (progression, 2026-11-29) when the XP the match is sure to pay so far reaches a new level, once per level (6.7 "The live level"). One of the two per message. Optional and additive, so `PROTOCOL` is unchanged: a client that reads only `tick` ignores a `level` message, and `ChallengeTick.period` is new and optional too. |
 | `roomState` | `room: RoomState`, `you: number` (recipient's player id) | To every human in the room on EVERY lobby change: join, leave, team, loadout, settings, host change, bot roster, phase change (`lobby` ↔ `match`), `loaded` flags, `ready` flags, a lobby card that changed (sign-in, equip). Also sent during a match. Each `LobbyPlayer` carries its lobby card: `level`, `title`, `card`, `camo`, `supporter`, `guest` (the accounts cache it as `conn.cosmetics`, refreshed at bind, sign-in, every profile push and equip, so a broadcast reads no store) and `ready`. `LobbyPlayer.ping` is the server-measured `Connection.rtt` (6.1); pings are refreshed every 2 s without forcing a broadcast more often than that. |
 | `matchStart` | `match: MatchInfo` (with `mapHash`) | To every human back in the room when a match starts (never to a player on their summary); to a joiner right after their `roomState` when a match is running and not yet in `PHASE.POST`; to a player who joins the running match from their summary (`backToRoom`, `playAgain`). |
 | `snapshot` (hot) | see 4.5 | Every `SNAPSHOT_EVERY` (2) ticks to every human in the match, from `matchStart` until the match enters `PHASE.POST` (including while the recipient is still loading: `self` is then `0`). One extra snapshot is forced on the tick the match enters `PHASE.POST` (6.3); it is the last: a finished match is never stepped again. |
@@ -3598,9 +3601,9 @@ its own files. No npm package: `node:sqlite`, `node:crypto` and the global `fetc
 | `server/accounts/tokens.js` | `loadSecret`, `newGuestId`, `signGuest` / `verifyGuest` (`g.<32 hex>.<HMAC-SHA256 base64url>`), `signSession` / `verifySession` (`s.<profileId>.<epoch>.<iatSec>.<sig>`, 180 days, at most a day ahead), `parseCookies`, `sessionCookie`, `clearSessionCookie`, `refCookie` |
 | `server/accounts/google.js` | `createGoogleVerifier({ clientId, fetch, now }) -> { verify(idToken) }`, `AuthError` (`reason`: `malformed alg kid signature aud iss exp email jwks`), `JWKS_URL` |
 | `server/accounts/rating.js` | the hidden skill rating, pure: `RATING`, `BOT_RATING`, `BOT_EDGE`, `expectedScore`, `playerPerformance`, `rateMatch`, `inflateRd`, `mergeRatings`, `botMix`, `botDifficulty`, `meanRating`, `pickMatch` ("Skill rating" below) |
-| `server/accounts/rules.js` | `XP`, `COUNTED_MATCH_MIN_MS`, `BOTS_ONLY_XP_FACTOR`, `utcDay`, `periods`, `touchStreak`, `streakBonus`, `CHALLENGES`, `drawChallenges`, `metricValue`, `scoreMatch` |
+| `server/accounts/rules.js` | `XP`, `COUNTED_MATCH_MIN_MS`, `BOTS_ONLY_XP_FACTOR`, `utcDay`, `periods`, `touchStreak`, `streakBonus`, `CHALLENGES`, `drawChallenges`, `metricValue`, `scoreMatch`, `xpForKill` (the one place a kill is priced: the medal hook), `killsXp`, `liveXp`, `guaranteedFactor` |
 | `server/accounts/index.js` | `createAccounts(opts)`, `createAccountsFromEnv({ env, dataDir, log })`, the `Identity` typedef |
-| `server/accounts/live.js` | `tickChallenges(match, matchPlayer)`, `hasHumanCompany(match, matchPlayer)` |
+| `server/accounts/live.js` | `tickChallenges(match, matchPlayer)` (the live step after a kill, an assist or a rise: prices new kills, ticks challenges, says a new level), `creditedKillXp(matchPlayer)`, `hasHumanCompany(match, matchPlayer)`, `qualifiesNow(match, matchPlayer)` |
 | `server/accounts/funnel.js` | `FUNNEL` (the metric names), `FUNNEL_METRICS`, `PORTAL_PREFIX` (`'cg:'`), `portalMetric(metric)`, `PORTAL_METRICS`, `fromPortal(conn)`, `createFunnel({ store, wallNow, log }) -> { bump(metric, day, n), started(conn), players(n, portal) }` ("Funnel counters" below) |
 | `server/accounts/support.js` | `BMC` (`HEADERS`, `GRANT_TYPES`), `verifyBmcSignature(rawBody, headers, secret)`, `parseBmcEvent(json)`, `describeDelivery(headers, json)` |
 | `server/accounts/referrals.js` | `REFERRAL_CODE_LENGTH` (6), `isReferralCode(s)`, `newReferralCode(random, taken)` |
@@ -3664,7 +3667,7 @@ machine and everyone behind an untrusted local proxy share one bucket) (429). JS
 
 **Recording a match.** On the POST tick `buildMatchReport(match, wallNow())` freezes, for every
 human still in the match: the tally (`MatchTally`: kills, deaths, assists, headshots, confirms, denies, best streak,
-shots, hits, kills by cause), `won` (a team mode: not a draw and its team won; FFA and Gun Game: it is the winner),
+shots, hits, kills by cause, RISE's rises, and `killXp`: what `xpForKill` priced each kill at as it happened), `won` (a team mode: not a draw and its team won; FFA and Gun Game: it is the winner),
 `counted` (it had a body and `endTime − max(joinedAt, liveStartedAt) ≥ COUNTED_MATCH_MIN_MS`, 120 s
 of live play) and `botsOnly` (other people had a body for less than half of this player's own
 `liveMs`, ruling A5; two tabs of one guest are one person; with no sample yet, whether anyone else
@@ -3680,12 +3683,13 @@ before the end is not in the report and gets nothing.
 
 | XP line | XP | When |
 |---|---|---|
-| `kills` / `assists` | 100 / 40 each | always |
+| `kills` / `assists` | `killXp` (`xpForKill` per kill: 100 today) / 40 each | always |
 | `win` | 500 | counted and won |
 | `complete` | 250 | counted |
 | `firstOfDay` | 750 | counted, not bots-only, and the player's first such match of the UTC day of the **end** time |
 | `streak` | `100 × min(streakDays − 1, 6)` | with `firstOfDay` |
-| `challenge` | the challenge's XP | a challenge this match completed; a guest's is **held** (`heldXp`, banked when it signs in) |
+| `challenge` | the challenge's XP | a challenge this match completed; a guest's is paid as an account's (2026-11-29: it was **held** until sign-in, and CrazyGames, which has no sign-in, and a server without `GOOGLE_CLIENT_ID` could never bank it; `heldXp` held before then is still banked at sign-in) |
+| `dailySet` | `XP.DAILY_SET` (`DAILY_SET_XP`, 1000, `shared/progression.js`) | the match that finishes the last of the day's three challenges (every daily of the draw done, one of them in this match): once a day by construction, since a challenge completes once; nothing stored for it |
 | `confirms` / `denies` | 100 / 50 each | a Kill Confirmed confirm or deny (`XP.CONFIRM`, `XP.DENY`); a zero count adds no line |
 
 **Bots only (rulings A1, A4, A5).** A bots-only match (other people with the player for less than
@@ -3736,13 +3740,28 @@ meets better bots, and closer players, as they get better. **It is never sent to
   match, contextual one-line prompts instead of a tutorial level, and a hidden rating with uncertainty.
 
 **Challenges.** Three daily and two weekly per player, drawn from `CHALLENGES` by a generator seeded
-with `<profileId>|<periodKey>` (`d<YYYY-MM-DD>`, `w<Monday's date>`), so nothing is stored before the
-first progress. `sum` challenges add each match's value, `max` ones keep the best single match;
-progress stops at the target. During a match, a kill or an assist that moves one of a human's
+with `<profileId>|<periodKey>` (`d<YYYY-MM-DD>`, `w<Monday's date>`; a guest's guest id for its profile id), so nothing is stored before the
+first progress. A day turns at 00:00 UTC and draws **two `core` and then one `style`** daily (2026-11-29: a day anyone's play
+finishes, plus one that asks for a way of playing): core = 25 kills, 8 headshot kills, 2 wins, 8 assists, **rise 3 times**
+(RISE's UNKNEELED, metric `rises`), **play 3 matches**, **a 5-kill streak** (max); style = 2 knife kills, a weapon class (AR 15,
+SMG 15, BR 12, shotgun 10, sniper 6), 6 sidearm kills, 2 frag kills; each pays its XP, and all three done pays `dailySet`. A
+week draws two of its seven. `sum` challenges add each match's value, `max` ones keep the best single match;
+progress stops at the target. During a match, a kill, an assist or a rise (`downs.js risePlayer`) that moves one of a human's
 active challenges sends it `challenge { tick }` (`server/accounts/live.js`; display only, nothing is
 stored before the end), but only while the match so far qualifies under A5 (`qualifiesNow`: other
 humans had a body for at least half of the player's live time so far; before the first sample,
 whether one has a body now). A match that is bots-only from the start shows no toast.
+
+**The live level** (progression, 2026-11-29; `live.js`). At its `addPlayer` a human's match player takes `accounts.liveXp(identity)`:
+its row's XP, counted matches and level (a row-less guest: 0, 0, 1). After each kill, assist or rise of that human, the XP the
+match is **sure** to pay so far is `liveXp(tally, guaranteedFactor(...))`: the kill, assist, confirm and deny lines exactly as
+`scoreMatch` rounds them, at the factor the record cannot fall below: 1 once company already covers half of the player's
+live time plus all the live time still to come (the time left plus one presence sample: everyone leaving now could not make
+it bots-only, A5), or once a first-3 player's match is sure to count (120 s of live play in, A4); else 0.25. When base XP
+plus that reaches a level above the highest told, the player gets `challenge { level }`, once per level. So a level told
+mid-match is never above the record's `levelAfter` for a player who stays to the end (a leaver is not recorded); the end
+adds the win, the completion, the first of the day and challenges on top. A socket whose identity changes mid-match (a
+sign-in) is told no more levels that match. Display only: nothing is stored before the end.
 
 **Peek & fire is free.** Every player leans in every match, guest or account, bot or human: nothing
 asks the accounts, `runCmd` never masks `LEAN_BUTTONS`, and `roomState` carries no lean flag (6.3,

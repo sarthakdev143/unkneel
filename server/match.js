@@ -170,8 +170,9 @@ export class Match {
     this.players.set(p.id, p);
     const accounts = this.room?.manager?.accounts;
     if (accounts && !roomPlayer.isBot && roomPlayer.conn) {
-      // A human's active challenges, for the live ticks of this match (6.7).
+      // A human's active challenges and its XP, for the live ticks and the live level of this match (6.7).
       p.live = accounts.liveChallenges(roomPlayer.conn.identity);
+      p.liveXp = accounts.liveXp?.(roomPlayer.conn.identity) || null;
     }
     if (roomPlayer.isBot) {
       p.botDifficulty = this.botDifficultyFor(p.id);
