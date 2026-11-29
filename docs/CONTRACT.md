@@ -1843,7 +1843,9 @@ endpoint with the account left out (`/accounts/…/…`).
   (finite numbers, wrapped / clamped angles, `slot` 0, 1 or `KNIFE_SLOT` (2) with anything else
   read as 0, `seq` an integer 1..`MAX_SEQ`) and no input message carries more than
   `MAX_CMDS_PER_MESSAGE` cmds.
-- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **18**: `spawnSwap` (4.3), the spawn swap window, in which a
+- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **20**: `lag` at the end of `kill` and `down` (4.5), the ms
+  the strike that made them was rewound (6.4), from which the victim's killcam draws everyone as the killer saw them (7.5
+  "Killcam"); 19 is the medals' (streaks); 18 was `spawnSwap` (4.3), the spawn swap window, in which a
   loadout change re-equips a living player at once (4.2 `setLoadout`); 17 was the snapshot as a binary frame, a delta
   against the newest frame the recipient acknowledged, and every `input` carries that acknowledgement
   (`[1, ack, cmd, ...]`, 4.5); 16 was the match report (9.12), i.e. every
@@ -2169,7 +2171,7 @@ pellet with positions in cm). The table lists the fields after `age`:
 |---|---|---|
 | `fire` | 1 | `id:i` `w:i` `seq:i` `ox:p` `oy:p` `oz:p` `ends:E` |
 | `hit` | 2 | `victim:i` `attacker:i` `dmg:i` `zone:i` `x:p` `y:p` `z:p` `hp:i` `fatal:b` `cause:i` `sx:p` `sy:p` `sz:p` |
-| `kill` | 3 | `killer:i` `victim:i` `cause:i` `headshot:b` `assists:a` `dist:d` `medals:i` `streak:i` `score:i` `killerHp:i` `x:p` `y:p` `z:p` `dx:u` `dz:u` |
+| `kill` | 3 | `killer:i` `victim:i` `cause:i` `headshot:b` `assists:a` `dist:d` `medals:i` `streak:i` `score:i` `killerHp:i` `x:p` `y:p` `z:p` `dx:u` `dz:u` `lag:i` |
 | `spawn` | 4 | `id:i` `x:p` `y:p` `z:p` `yaw:r` `w0:i` `w1:i` `tac:i` |
 | `throw` | 5 | `id:i` `kind:i` `projId:i` `x:p` `y:p` `z:p` `vx:u` `vy:u` `vz:u` `fuse:u` |
 | `explode` | 6 | `kind:i` `x:p` `y:p` `z:p` `owner:i` `projId:i` |
@@ -2182,7 +2184,7 @@ pellet with positions in cm). The table lists the fields after `age`:
 | `tag` | 13 | `id:i` `x:p` `y:p` `z:p` `team:i` |
 | `tagtake` | 14 | `id:i` `by:i` `confirm:b` |
 | `tagend` | 15 | `id:i` |
-| `down` | 16 | `id:i` `by:i` `cause:i` `ms:i` |
+| `down` | 16 | `id:i` `by:i` `cause:i` `ms:i` `lag:i` |
 | `finish` | 17 | `id:i` `by:i` `bleed:b` |
 | `rise` | 18 | `id:i` `by:i` `hp:i` |
 
@@ -3277,7 +3279,9 @@ Budget: `Match.step` ≤ 2 ms for 12 players (bots included) on a mid-range CPU.
   the facing the knife's back-stab reads, `yaw` the short way round, and the `lean`, linearly), and
   `rayVsPlayer(…, out, yaw, lean)` sees the body as it was, leaned or not (5.5). The shooter's own
   origin is the un-rewound `out.shot.o*` (its leaned eye, 5.3). Favour the shooter: no further
-  validation. Bot sight (`canSee`, `sightMask`: the head, chest and legs points) and bot aim (a
+  validation. The killcam's `lag` (4.5, PROTOCOL 20): a `kill` or `down` made by that shot or strike carries
+  `time - rewind` in ms (`match.hitLag`, set by `runCmd` around the strike and 0 outside one), so 0 for a bot, a blast,
+  a fall and the world; a bleed-out's `kill` carries its `down`'s (`MatchPlayer.downLag`). Bot sight (`canSee`, `sightMask`: the head, chest and legs points) and bot aim (a
   zone in this tick's `sightMask` only)
   use `zoneCenter(…, zone, target.yaw, target.lean)`, so bots see and aim at a leaned head where
   it is. Frag exposure aims at the same leaned chest and head (6.3 step 4; `?offline=1` likewise). The
@@ -7642,7 +7646,7 @@ Generated from `shared/`. If a number here ever differs from the code, the code 
 
 ```js
 GAME_VERSION = '1.0.0'          // BUILD_ID (shared/build.js) = GAME_VERSION + '+' + RULES_HASH
-PROTOCOL_VERSION = 18
+PROTOCOL_VERSION = 20
 SIM_REVISION = 5                // bump when simulation behaviour changes without a table change (4.1)
 TICK_RATE = 60
 SNAPSHOT_RATE = 30

@@ -34,7 +34,7 @@ export const GAME_VERSION = '1.0.0';
  *     carries that acknowledgement: [1, ack, cmd, ...] (CONTRACT 4.5).
  * 18: `spawnSwap`, the spawn swap window: a loadout change in the first SPAWN_SWAP_MS of a life applies at once (4.3).
  */
-export const PROTOCOL_VERSION = 18;
+export const PROTOCOL_VERSION = 20;
 /**
  * Bumped whenever the BEHAVIOUR of the shared simulation changes without a
  * table changing (shared/sim, the det* trigonometry, ballistics, pose). It is
