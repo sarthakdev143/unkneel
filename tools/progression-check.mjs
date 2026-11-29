@@ -183,6 +183,40 @@ try {
   }, 100);
   // After the Rise start card.
   await sleep(6500);
+  // The lane's log, kept by the page itself: every class change of the stamp and the toast with its title and
+  // the frame clock, so a moment the script polls late is still seen in order.
+  await page.evaluate(() => {
+    window.__lane = [];
+    const note = (el) => {
+      if (!(el instanceof Element) || !el.matches('.hud-lvl, .hud-ptoast')) return;
+      window.__lane.push({ cls: el.className, title: el.querySelector('.hud-ptoast__title, .hud-lvl__n')?.textContent || '', frame: window.__bl.ctx.debug.frame.now });
+    };
+    new MutationObserver((list) => {
+      for (const m of list) {
+        if (m.type === 'attributes') note(m.target);
+        else for (const n of m.addedNodes) if (n instanceof Element) [n, ...n.querySelectorAll('.hud-lvl, .hud-ptoast')].forEach(note);
+      }
+    }).observe(document.getElementById('layer-hud'), { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+  });
+  /** The page's frame clock moved this much in `ms` of wall time: a starved run (no frames) is not evidence. */
+  const frameRate = async (ms) => {
+    const a = await page.evaluate(() => window.__bl.ctx.debug.frame.now);
+    await sleep(ms);
+    const b = await page.evaluate(() => window.__bl.ctx.debug.frame.now);
+    return (b - a) / ms;
+  };
+  const fed = await frameRate(1000);
+  if (fed < 0.5) {
+    console.log(`INVALID  the page made frames for ${Math.round(fed * 100)}% of a second: a starved run, not evidence`);
+    process.exitCode = 2;
+  }
+  const lane = () => page.evaluate(() => window.__lane);
+  const laneHas = (re, title) => page.waitForFunction(([r, t]) => window.__lane.some((e) => new RegExp(r).test(e.cls) && (!t || e.title === t)), [re, title], { timeout: 12000 });
+  /** The element's computed opacity now (the entrance done, nothing laid over it). */
+  const opacity = (sel) => page.evaluate((q) => {
+    const el = document.querySelector(q);
+    return el ? Number(getComputedStyle(el).opacity) : -1;
+  }, sel);
   const target = () => [...match.players.values()].find((p) => p.brain && p.hasEntity && p.state.alive);
   const kill = () => {
     const v = target();
@@ -192,9 +226,12 @@ try {
   await sleep(1200);
   rec?.segment(9.6);
   kill();
-  await page.waitForSelector('.hud-lvl.is-active', { timeout: 5000 });
-  await sleep(450);
-  check('HUD: the level stamp says the level and what it unlocks', (await text('.hud-lvl__n')) === '18' && (await text('.hud-lvl__unlock')) === 'Crimson camo unlocked', `${await text('.hud-lvl__n')} / ${await text('.hud-lvl__unlock')}`);
+  await laneHas('hud-lvl.*is-active', '18');
+  await sleep(500);
+  const stampOn = await page.evaluate(() => document.querySelector('.hud-lvl')?.classList.contains('is-active'));
+  const stampOpacity = await opacity('.hud-lvl');
+  check('HUD: the level stamp says the level and what it unlocks, on screen as the shot is taken', stampOn && stampOpacity > 0.9 && (await text('.hud-lvl__n')) === '18' && (await text('.hud-lvl__unlock')) === 'Crimson camo unlocked', `active ${stampOn}, opacity ${stampOpacity}, ${await text('.hud-lvl__n')} / ${await text('.hud-lvl__unlock')}`);
+  check('HUD: the toast waits while the stamp holds the lane', !(await page.evaluate(() => document.querySelector('.hud-ptoast')?.classList.contains('is-active'))));
   const box = await page.evaluate(() => {
     const r = document.querySelector('.hud-lvl').getBoundingClientRect();
     return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, w: innerWidth, h: innerHeight };
@@ -203,13 +240,22 @@ try {
   const cy = box.h / 2;
   check('HUD: the stamp is clear of the crosshair', !(box.left <= cx && box.right >= cx && box.top <= cy && box.bottom >= cy), JSON.stringify(box));
   await shot('levelup');
-  await page.waitForFunction(() => document.querySelector('.hud-ptoast.is-active .hud-ptoast__title')?.textContent === 'Challenge complete', null, { timeout: 8000 });
+  await laneHas('hud-ptoast.*is-active', 'Challenge complete');
   await sleep(400);
+  const toastShot = await page.evaluate(() => document.querySelector('.hud-ptoast.is-active .hud-ptoast__title')?.textContent || '');
+  check('HUD: then "Challenge complete", on screen as the shot is taken', toastShot === 'Challenge complete' && (await opacity('.hud-ptoast')) > 0.9, toastShot);
   await shot('challenge');
-  await page.waitForFunction(() => document.querySelector('.hud-ptoast.is-set.is-active'), null, { timeout: 8000 });
+  await laneHas('hud-ptoast.*is-set.*is-active|hud-ptoast.*is-active.*is-set');
   await sleep(500);
-  check('HUD: the Daily set beat', (await text('.hud-ptoast__count')) === '+1,000 XP');
+  check('HUD: then the Daily set beat, on screen as the shot is taken', (await text('.hud-ptoast__count')) === '+1,000 XP' && (await opacity('.hud-ptoast')) > 0.9);
   await shot('daily-set');
+  // In order, from the page's own log: the stamp, then the challenge, then the set; never the toast under the stamp.
+  const log = await lane();
+  const at = (pred) => log.findIndex(pred);
+  const iStamp = at((e) => /hud-lvl/.test(e.cls) && /is-active/.test(e.cls));
+  const iDone = at((e) => /hud-ptoast/.test(e.cls) && /is-active/.test(e.cls) && e.title === 'Challenge complete');
+  const iSet = at((e) => /hud-ptoast/.test(e.cls) && /is-set/.test(e.cls) && /is-active/.test(e.cls));
+  check('HUD: the lane in order: stamp, then the challenge, then the set', iStamp >= 0 && iStamp < iDone && iDone < iSet, `${iStamp} < ${iDone} < ${iSet}`);
   clearInterval(heal);
 
   // ------------------------------------------------------------ the Debrief ---
@@ -245,4 +291,4 @@ try {
 }
 const failed = results.filter((r) => !r).length;
 console.log(`${results.length - failed}/${results.length} checks passed`);
-process.exit(failed ? 1 : 0);
+process.exit(failed ? 1 : process.exitCode || 0);
