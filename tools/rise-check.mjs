@@ -6,9 +6,9 @@
 // one clip each:
 //   dropped  an enemy in front fires at the player (its health set low, so the burst drops it):
 //            the camera drops to the knees, the world greys, the sidearm comes up, the timer arc runs,
-//            the one-time line "Down, not out. Get a kill to rise."
+//            the bleed-out in the health number's place and "Drop one to rise" (firstmin-2)
 //   rise     from the knees the aim-driver puts the sidearm on that enemy (its health low) and fires:
-//            the enemy drops, the player rises: UNKNEELED, the gold mark, the primary back up
+//            the enemy drops, the player rises: the beat, RISEN with the gold mark, the primary back up
 //   finish   the risen player waits out the dropped enemy's grace and finishes it on its knees
 //   third    two bots, one of each team, dropped side by side in front of the camera: the third-person
 //            kneel near (lod 0) and far (lod 1), then they rise
@@ -16,7 +16,7 @@
 // Out (--out, default C:/Users/umesh/.claude/unkneel-tools/rise): one MP4 per phase and the whole run,
 // screenshots (first person on the knees, the stamp, the third-person kneels), events.json and
 // summary.json (what the server and the page saw: down, rise, finish, bleed-out).
-//   npx vite build && node tools/rise-check.mjs --port=3163 [--dist=dist] [--out=<dir>] [--quality=medium]
+//   npx vite build && node tools/rise-check.mjs --port=3163 [--dist=dist] [--out=<dir>] [--quality=medium] [--view=821x462]
 // Never port 3000 (the live game) or 3100 (the owner's preview). One visible window, about a minute.
 import { createRequire } from 'node:module';
 import { resolve, dirname, join } from 'node:path';
@@ -49,7 +49,8 @@ const browser = await chromium.launch({
   headless: false,
   args: ['--use-angle=d3d11', '--enable-gpu', '--window-size=1300,790', '--autoplay-policy=no-user-gesture-required'],
 });
-const VIEW = { width: 1280, height: 720 };
+const [VIEW_W, VIEW_H] = arg('view', '1280x720').split('x').map(Number);
+const VIEW = { width: VIEW_W, height: VIEW_H };
 const summary = { port, quality, phases: {}, server: [], checks: {} };
 
 /** A bot brain that stands where it is put and does what `want` says. */
@@ -135,7 +136,11 @@ async function homeEntry() {
     await homeCtx.close().catch(() => {});
   }
 }
-/** Home on a phone, upright and on its side: a screenshot each and the TEAM DEATHMATCH button's size (a tap target is 44 px). */
+/**
+ * Home on a phone, upright and on its side: a screenshot each and the TEAM DEATHMATCH button: a tap target
+ * (44 px), on the screen, and a row of its own under PLAY's card (firstmin-1: it read as PLAY's mode in the
+ * card's corner; this check still wanted it inside the card and failed on main since).
+ */
 async function phoneHome() {
   const out2 = [];
   for (const [w, hgt] of [[390, 844], [844, 390]]) {
@@ -150,9 +155,10 @@ async function phoneHome() {
       const r = await p.evaluate(() => {
         const b = document.querySelector('[data-id="tdm"]').getBoundingClientRect();
         const play = document.querySelector('[data-id="play"]').getBoundingClientRect();
-        return { w: Math.round(b.width), h: Math.round(b.height), inside: b.left >= play.left && b.right <= play.right && b.top >= play.top && b.bottom <= play.bottom };
+        const onScreen = b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight;
+        return { w: Math.round(b.width), h: Math.round(b.height), onScreen, underPlay: b.top >= play.bottom - 1 };
       });
-      out2.push({ viewport: `${w}x${hgt}`, ...r, ok: r.w >= 44 && r.h >= 44 && r.inside });
+      out2.push({ viewport: `${w}x${hgt}`, ...r, ok: r.w >= 44 && r.h >= 44 && r.onScreen && r.underPlay });
     } finally {
       await ctxPhone.close().catch(() => {});
     }
@@ -318,6 +324,9 @@ try {
     await setAim({ id: e1.player.id, h: 1.2, fire: true });
     await waitFor(() => !human.state.downed || !human.state.alive, 3500, 10);
     await setAim(null);
+    // e1, dropped by the rise, is held on its knees for the finish phase: a slow screenshot on a loaded
+    // laptop (one took 7 s) must not let it bleed out first and fail the finish.
+    if (e1.player.state.downed) e1.player.bleedAt = match.time + 20000;
     // A rise is the server's rise of the player in this phase, or the rise's health on the same life:
     // never alive-and-standing, which a respawn after a bleed-out is too (riseVerdict.mjs).
     summary.checks.rise = { rose: roseInPhase(summary.server, human.id, 'rise', human.state), e1Downed: e1.player.state.downed, slot: human.state.slot, health: human.state.health };
@@ -452,7 +461,7 @@ try {
     list += `file '${join(dir, `${String(frames.length - 1).padStart(4, '0')}.jpg`).replace(/\\/g, '/')}'\n`;
     writeFileSync(join(dir, 'list.txt'), list);
     const mp4 = join(out, `${file}.mp4`);
-    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', join(dir, 'list.txt'), '-vf', 'fps=30,format=yuv420p', '-c:v', 'libx264', '-crf', '20', mp4]);
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', join(dir, 'list.txt'), '-vf', 'fps=30,scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p', '-c:v', 'libx264', '-crf', '20', mp4]);
     return mp4;
   };
   for (const m of marks) summary.phases[m.name] = { ms: m.to - m.from, clip: encode(pics.filter((p) => p.wall >= m.from && p.wall <= m.to), `clip-${m.name}`) };
