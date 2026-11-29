@@ -6219,7 +6219,8 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   it read as a red blob far away and lost ground on Railyard's new haze; with 11 dummies, 15 and 40 m, the
   mean dL went 30.9 / 27.8 / 29.6 / 25.0 on main to 32.0 / 30.8 / 29.9 / 26.4, Drydock / Sandhaven / Railyard /
   Test Range, and at 40 m 12.9 → 17.3 (Drydock), 30.1 → 30.4 (Railyard), 14.2 → 16.8 (Test Range); Sandhaven
-  has no clear 40 m sight line from its spawns;
+  has no clear 40 m sight line from its spawns; Railyard, toned down in the review (9.4, the world's look: main's haze
+  again), 35.0 and at 40 m 38.2 (four runs);
   far away, where a soldier is a few pixels tall, the band widens; in the material, so depth-tested: never
   through a wall); and a lift of the body's own colours, `1.2 × albedo × (1 − smoothstep(0, 0.12, luma of
   the lit colour))`, added to the lit colour before it is written: dark kit in shade no longer sinks
