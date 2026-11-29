@@ -3,6 +3,15 @@
    slot), "UNLOCKED · CAMO" over its name, and one outlined button at the right: EQUIP / SET UP. A brass
    wash fading to the right on a hairline, never a panel or a filled slab. It comes in as the sequence
    rests: the card rises, the picture settles, one light sweep crosses it. Transform and opacity only. */
+/* Its slot in the Debrief's column (screenPostmatch.js): in the unlock line's place from the start, clear
+   until the sequence rests, as the line is (here, not in postmatch.css: the slot shows only once this sheet is in). */
+.sh-post__reveal {
+  margin: calc(16 * var(--u)) 0 0;
+  transition: opacity 250ms linear;
+}
+.sh-post:not([data-phase='rest']) .sh-post__reveal {
+  opacity: 0;
+}
 .sh-rv {
   position: relative;
   display: grid;
@@ -155,7 +164,7 @@
   font-size: var(--bl-size-label);
   font-weight: var(--bl-weight-label);
   letter-spacing: var(--bl-track-label);
-  line-height: 1;
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
   cursor: pointer;
   transition: background-color 160ms var(--sh-ease), color 160ms var(--sh-ease);
@@ -228,6 +237,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .sh-post__reveal {
+    transition-duration: 0s;
+  }
   .sh-rv.is-in.is-playing,
   .sh-rv.is-in.is-playing .sh-rv__art,
   .sh-rv.is-in.is-playing .sh-rv__sweep {

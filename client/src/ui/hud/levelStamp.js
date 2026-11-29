@@ -14,7 +14,6 @@
 import './hudLevel.css';
 import { EV } from '../../../../shared/events.js';
 import { unlocksBetween, UNLOCK_BY_ID } from '../../../../shared/progression.js';
-import { h, flag, textCell, pulse } from './util.js';
 
 export const STAMP_MS = 2800;
 /** Which unlock of a level the stamp names: the picture worth having first (model.js nextUnlock's order). */
@@ -35,8 +34,12 @@ export function levelUnlockLine(level) {
   return `${u.name}${noun ? ` ${noun}` : ''} unlocked`;
 }
 
-/** @param {any} hud */
-export function createLevelStamp(hud) {
+/**
+ * @param {any} hud
+ * @param {{h: Function, flag: Function, textCell: Function, pulse: Function}} kit the HUD's own DOM helpers (util.js), handed in by
+ *   index.js: imported here, util.js would be split out of the HUD's first-load chunk into one of its own
+ */
+export function createLevelStamp(hud, { h, flag, textCell, pulse }) {
   const el = h('div', 'hud-lvl', hud.fade);
   el.setAttribute('role', 'status');
   const frame = h('div', 'hud-lvl__frame', el);

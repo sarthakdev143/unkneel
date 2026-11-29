@@ -16,7 +16,7 @@ import { WEAPONS, MELEE } from '../../../../shared/weapons.js';
 import { heldGunDef } from '../../../../shared/playerState.js';
 import { hudSizeScale, hudScaleFor } from '../../../../shared/hudSize.js';
 import { aimFeel, scopeAlpha } from '../../../../shared/aimFeel.js';
-import { h, flag, opacityCell, pulse } from './util.js';
+import { h, flag, opacityCell, pulse, textCell } from './util.js';
 import { createScope } from './scope.js';
 import { createDamage } from './damage.js';
 import { createCrosshair } from './crosshair.js';
@@ -92,7 +92,7 @@ export function createHud() {
   let levelLoad = null;
   function loadLevel() {
     levelLoad ||= import('./levelStamp.js').then(
-      (m) => add('level', m.createLevelStamp),
+      (m) => add('level', (hh) => m.createLevelStamp(hh, { h, flag, textCell, pulse })),
       (err) => {
         levelLoad = null;
         ctx.debug?.reportError('hud.level', err);

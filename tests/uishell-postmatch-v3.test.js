@@ -450,3 +450,18 @@ test('debrief progression: "N XP to <next unlock>" on its small bar moves with t
     assert.equal(q('.sh-rv').classList.contains('is-playing'), false, 'a skip: it simply stands');
   });
 });
+
+test('debrief progression: the level-up beat runs one flash along the XP bar as it crosses; none on a skip', opts, async () => {
+  await withPost({ progress: { level: 4, frac: 0.9, kills: 60 } }, ({ q, run, screen }) => {
+    run(3000);
+    assert.ok(screen.el.classList.contains('is-levelup'));
+    assert.ok(q('.sh-post__bar').classList.contains('is-flash'), 'the flash with the sting');
+  });
+  await withPost({ progress: { level: 4, frac: 0.9, kills: 60 } }, ({ q, run, dom, screen }) => {
+    run(150);
+    dom.key('x', { code: 'KeyX' });
+    run(400);
+    assert.ok(screen.el.classList.contains('is-levelup'));
+    assert.equal(q('.sh-post__bar').classList.contains('is-flash'), false, 'a skip: no flash');
+  });
+});

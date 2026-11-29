@@ -333,6 +333,31 @@
   transform: scaleX(0);
   transform-origin: 0 50%;
 }
+/* The level-up beat on the bar (progression): one light runs along it as it crosses into a new level. */
+.sh-post__bar::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 30%;
+  background: linear-gradient(to right, rgba(255, 238, 205, 0), rgba(255, 238, 205, 0.95), rgba(255, 238, 205, 0));
+  opacity: 0;
+  transform: translate3d(-100%, 0, 0);
+}
+.sh-post__bar.is-flash::after {
+  animation: sh-post-flash 760ms var(--sh-ease) 1;
+}
+@keyframes sh-post-flash {
+  0% {
+    opacity: 1;
+    transform: translate3d(-100%, 0, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(340%, 0, 0);
+  }
+}
 .sh-post__details {
   display: flex;
   align-items: center;
@@ -394,16 +419,6 @@
   transform: scaleX(0);
   transform-origin: 0 50%;
 }
-/* The unlock reveal (unlockReveal.js, reveal.css) stands in the unlock line's place from the start, clear
-   until the sequence rests, as the line does. */
-.sh-post__reveal {
-  margin: calc(16 * var(--u)) 0 0;
-  transition: opacity 250ms linear;
-}
-.sh-post:not([data-phase='rest']) .sh-post__reveal {
-  opacity: 0;
-}
-
 /* At most one unlock line; a guest's sign-in line; a degraded store's quiet line. */
 /* The first Debrief of a guided first match says it in the unlock line's voice (onboarding.js). */
 .sh-post__ready,
@@ -720,8 +735,7 @@
   .sh-post__plate {
     transition-duration: 0s;
   }
-  .sh-post__unlock,
-  .sh-post__reveal {
+  .sh-post__unlock {
     transition-duration: 0s;
   }
 }

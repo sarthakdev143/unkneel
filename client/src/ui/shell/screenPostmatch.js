@@ -539,6 +539,8 @@ export function createPostmatchScreen(ctx, shell) {
       levelled = true;
       setClass(el, 'is-levelup', true);
       setClass(emblem, 'is-turning', !reduced && !seek && !skipped);
+      // progression: one brass flash runs along the bar as it crosses (never on a skip, a seek or under reduced motion).
+      setClass(xpBar, 'is-flash', !reduced && !seek && !skipped);
       if (!reduced && !seek && !skipped) shell.sound('levelup');
     }
   }
@@ -678,6 +680,7 @@ export function createPostmatchScreen(ctx, shell) {
       el.dataset.phase = 'enter';
       setClass(el, 'is-levelup', false);
       setClass(emblem, 'is-turning', false);
+      setClass(xpBar, 'is-flash', false);
       show(unlock, false);
       show(revealSlot, false);
       revealFor = null;
