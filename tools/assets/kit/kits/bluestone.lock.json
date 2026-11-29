@@ -281,14 +281,14 @@
     "client/src/materials/photo/steel_plate-512-albedo.webp": "23b09a588860e76d90b0709151ea17d3566c9a179d6b13b5bbb1380b3996907b",
     "client/src/materials/photo/steel_plate-512-normal.webp": "5506a054f9d7851c4e14238e2996354ec945dc2d28619951f271f4b943e80bea",
     "client/src/materials/photo/steel_plate-512-orm.webp": "111380ec062f870fe517d6b98dc9199f369e4360a6a18aa84e7068a42fe0133a",
-    "client/src/world/kits/bluestone/bluestone-color0.webp": "2f52fd996ea93b61320b61962f23fbe57dda28643b692bd0ab859d260092de0f",
-    "client/src/world/kits/bluestone/bluestone-color1.webp": "054a8d487ff5a01613afbf922504063fc12226bc6a47de39cb645ac533c365d9",
-    "client/src/world/kits/bluestone/bluestone-geo0.gzbin": "87b91e1ad5de4b02fb45492cf45c72552c05409b22a687c0431d613b37ebd251",
-    "client/src/world/kits/bluestone/bluestone-geo1.gzbin": "b9b222f67ae512c069e502dc73de504b7e96dcb3d8785d9ea4bcaeb3bac49796",
-    "client/src/world/kits/bluestone/bluestone-normal0.webp": "475e9346d45e8bcf4f2968b4dd8b54752032a8508c84255b02c8b731357cdb7e",
-    "client/src/world/kits/bluestone/bluestone-normal1.webp": "d78fbe966fe9b8f1e9ed35ee1a5905b5d9e47e90ae315518404a82d2c68b9204",
-    "client/src/world/kits/bluestone/bluestone-orm0.webp": "f02953f2123b935c879a9a739025d546307305ed2c92fe65347e532eaf65c363",
-    "client/src/world/kits/bluestone/bluestone-orm1.webp": "e3ede89b4355bd0857f84eefa206eaddddb5302a403799aeee722ab486c62d0c",
+    "client/src/world/kits/bluestone/bluestone-color0.webp": "190b9fbe0622f5c420f86e573f20a863df6abc7500423be842dd06cc1146344c",
+    "client/src/world/kits/bluestone/bluestone-color1.webp": "240390ab1a18e1cab0097df082255ca978e4d182117ca2dd72e4229410e3663f",
+    "client/src/world/kits/bluestone/bluestone-geo0.gzbin": "8e3a79c94abcf678793dfa4b3497663fc7821026992cee64a25bb35febb77d1c",
+    "client/src/world/kits/bluestone/bluestone-geo1.gzbin": "e01f0b9ac62763eb73c42966a3c9df952da6ff4c63cf380ca8ba53d9f7cef67c",
+    "client/src/world/kits/bluestone/bluestone-normal0.webp": "d747c19b7ed5fc1d4687bfd5ccae0b1acdbf3a08188b698bd1f9450fc060f9f4",
+    "client/src/world/kits/bluestone/bluestone-normal1.webp": "37f9541b2ada229874fbfac5bd50005a3a145efc765bd4a42f62bef5d4c017d0",
+    "client/src/world/kits/bluestone/bluestone-orm0.webp": "534b2f35be8fb42b4140949c62a9fa0714e81d6760aedb67b30c0ce63249ea09",
+    "client/src/world/kits/bluestone/bluestone-orm1.webp": "43b8ea6993ce64e8328e7e53631cf8db8a5c73280e3874bed06b49bd1a76af80",
     "client/src/world/kits/bluestone/LICENSE-CC0.txt": "a3a9621915f4491945ee8762a625baefabd5ac2e3d7e425c48d4f539e24540fd"
   },
   "props": {
@@ -321,7 +321,7 @@
     "kit_generator": {
       "min": [
         -0.408,
-        0.002,
+        0,
         -0.282
       ],
       "max": [
@@ -330,7 +330,7 @@
         0.282
       ],
       "triangles": [
-        1193,
+        1398,
         754
       ],
       "boxes": [
@@ -585,11 +585,11 @@
       "max": [
         0.907,
         0.901,
-        0.482
+        0.484
       ],
       "triangles": [
-        1381,
-        1007
+        1873,
+        1008
       ],
       "boxes": [
         [

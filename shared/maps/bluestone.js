@@ -91,20 +91,21 @@ export function build() {
     timeOfDay: 'overcast',
     sunDir: [0.28, 0.78, 0.56],
     sunColor: 0xdfe4ea,
-    sunIntensity: 3.3,
+    sunIntensity: 2.5,
     // Overcast: a pale, hazy sky (high turbidity, little Rayleigh blue) under a grey deck of cloud.
     skyTurbidity: 18,
     skyRayleigh: 0.35,
     skyMie: 0.03,
     skyMieG: 0.86,
     skyClouds: 0.8,
-    // firstmin-2, the world's look: deep enough shade, haze at fighting range, a filmic grade; cold and grey.
-    ambientIntensity: 1.15,
+    // Most of the light is sky fill under cloud, so the shade stays readable (the first runner stills:
+    // a strong sun and a weak fill left every face out of the sun near black); haze at fighting range.
+    ambientIntensity: 2.3,
     interiorAmbient: 0.2,
     fogColor: 0xa9afb4,
     fogDensity: 0.0082,
-    exposure: 1.08,
-    grade: { temperature: -0.1, tint: 0.0, contrast: 1.14, saturation: 0.84, splitTone: 0.58, vignette: 0.34 },
+    exposure: 1.26,
+    grade: { temperature: -0.12, tint: 0.0, contrast: 1.1, saturation: 0.84, splitTone: 0.22, vignette: 0.3 },
     windDir: [0.7, 0.71],
     windStrength: 0.45,
     dust: 0.3,
@@ -153,13 +154,13 @@ export function build() {
 
 /** A tier piece: rock from below the ground, topped by the quarry floor at `top`, walked on. */
 function tier(b, x0, z0, x1, z1, top) {
-  b.box([x0, -1, z0], [x1, top - 0.12, z1], ROCK, { kind: 'floor' });
+  b.box([x0, -1, z0], [x1, top - 0.12, z1], ROCK, { kind: 'floor', tint: 2 });
   b.box([x0, top - 0.12, z0], [x1, top, z1], GROUND, { kind: 'floor' });
 }
 
-/** Solid rock with a player clip over it to the ceiling: nobody stands on it. */
+/** Solid rock (the pale weathered face unless a tint is given) with a player clip over it to the ceiling: nobody stands on it. */
 function rock(b, min, max, opts = {}) {
-  b.box(min, max, ROCK, { kind: opts.kind || 'wall', tint: opts.tint });
+  b.box(min, max, ROCK, { kind: opts.kind || 'wall', tint: opts.tint ?? 1 });
   if (opts.cap !== false) b.clip([min[0], max[1], min[2]], [max[0], CEIL, max[2]]);
 }
 
