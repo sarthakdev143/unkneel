@@ -422,3 +422,37 @@ test('server: a first-3 player alone with bots (the guided first matches, whose 
   b.h.drain();
   assert.deepEqual(c.ticks, []);
 });
+
+test('server: the daily set is paid once, by the match that finishes it, with nothing new stored (no migration: the challenge rows are the record)', async () => {
+  const { t, h } = await setup();
+  const [a, b] = h.clients;
+  const id = t.accounts.ensureProfile(a.conn);
+  const day = periods(t.clock.now).daily.key;
+  const draw = drawChallenges(a.conn.identity.guestId, day, 'daily');
+  // Two of today's three done; the first (core) one step short.
+  for (const c of draw.slice(1)) t.store.setChallenge(id, day, c.id, c.target, t.clock.now);
+  t.store.setChallenge(id, day, draw[0].id, draw[0].target - 1, 0);
+  for (let i = 0; i < 6; i++) {
+    kill(h, a, b, 'kr7');
+    h.run(4);
+  }
+  const pa = h.player(a);
+  pa.headshots += 6;
+  pa.bestStreak = 6;
+  pa.rises += 3;
+  pa.score.assists += 6;
+  h.match.liveStartedAt -= 130000;
+  for (const p of h.match.players.values()) p.joinedAt -= 130000;
+  await finish(h);
+  const set = a.progress.lines.filter((l) => l.key === 'dailySet');
+  assert.deepEqual(set.map((l) => l.xp), [DAILY_SET_XP], 'the set, once');
+  const rows = t.store.getChallenges(id, [day]);
+  assert.equal(rows.length, 3, 'only the three challenge rows: nothing else is stored for the set');
+  assert.ok(rows.every((r) => r.doneAt > 0));
+  // The next match that day finds the set done: nothing more.
+  const scored = scoreMatch({
+    row: { ...t.store.getProfile(id), kind: 'guest' }, tally: tally({ kills: 2 }), wallMs: t.clock.now,
+    challenges: draw.map((def) => ({ def, periodKey: day, progress: def.target, done: true })),
+  });
+  assert.ok(!scored.lines.some((l) => l.key === 'dailySet'));
+});
