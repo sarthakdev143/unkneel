@@ -102,7 +102,7 @@ const TEXTURE_WORKER_GZIP = 41900;
 const SHEET_WORKER_GZIP = 5190;
 
 // And import(`./x.js`): the build writes a chunk's own import() with backticks, and a lazy chunk with
-// no preload map entry (the world assets' codec, the texture worker's client) is named nowhere else.
+// no preload map entry (the texture worker's client; the world assets' codec is preloaded by index.html too) is named nowhere else.
 // Module workers (`new URL(\`...\`)`) are not followed: each has a budget of its own below.
 const ASSET = /["']([^"']+\.(?:js|css))(?:\?[^"']*)?["']|import\(`([^`$]+\.js)`\)/g;
 /** A static import or re-export in a built chunk: `import{a}from"./x.js"`, `import"./x.js"`, `export{a}from"./x.js"`; never `import("./x.js")`. */
@@ -609,13 +609,18 @@ test('the texture worker is a chunk of its own (the surface generators and the b
   assert.doesNotMatch(html, /genWorker-/);
 });
 
-test('the world build\'s optional parts are lazy: the mesher (only when the world assets cannot be used), their codec and the texture worker\'s client', async () => {
+test('the world build\'s optional parts are lazy: the mesher (only when the world assets cannot be used) and the texture worker\'s client; the assets\' codec is preloaded (firstmin-2 review)', async () => {
   // Vite names a chunk after the module it starts from (CONTRACT 9.5, 9.7).
   const chunk = (files, name) => files.some((f) => new RegExp(`[\\\\/]${name}-[\\w-]+\\.js$`).test(f));
   const first = await reachable(DIST, { firstLoad: true });
   const all = await initialAssets();
-  for (const name of ['staticWorld', 'assetCodec', 'genClient']) {
+  for (const name of ['staticWorld', 'genClient']) {
     assert.equal(chunk(first, name), false, `${name}: not in the first load`);
     assert.equal(chunk(all, name), true, `${name}: a chunk of its own, in the total`);
   }
+  // The codec decodes every match's world: a chunk of its own, preloaded by index.html, so it never arrives
+  // behind the asset downloads it decodes (it once came 3.9 s late).
+  assert.equal(chunk(first, 'assetCodec'), true, 'assetCodec: in the first load');
+  const html = await readFile(join(DIST, 'index.html'), 'utf8');
+  assert.match(html, /<link[^>]*rel="modulepreload"[^>]*href="\/assets\/assetCodec-[\w-]+\.js"/, 'index.html preloads the codec');
 });

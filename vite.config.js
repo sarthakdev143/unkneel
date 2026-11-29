@@ -75,6 +75,16 @@ function bootPreloads() {
         /** @type {import('vite').HtmlTagDescriptor[]} */
         const tags = [];
         const seen = new Set();
+        // The world assets' codec (CONTRACT 9.7): small, but every match's world waits for it to decode, and
+        // asked for at the environment's init it queued behind the asset downloads (firstmin-2 review: up to
+        // 3.9 s late). Preloaded with the boot chunks.
+        for (const chunk of chunks) {
+          if (!/[\\/]client[\\/]src[\\/]world[\\/]assetCodec\.js$/.test(chunk.facadeModuleId || '')) continue;
+          const href = `/${chunk.fileName}`;
+          if (seen.has(href) || html.includes(`href="${href}"`)) continue;
+          seen.add(href);
+          tags.push({ tag: 'link', injectTo: 'head', attrs: { rel: 'modulepreload', crossorigin: true, href } });
+        }
         for (const name of dynamic) {
           const chunk = byName.get(name);
           if (!want(chunk)) continue;

@@ -5784,8 +5784,9 @@ per bake sample), as content-hashed `assets/world-<map>-<kind>-<hash>.gzbin` (an
 nobody compresses again: neither precompress nor the server's on-the-fly compression), named in index.html by
 `<meta name="unkneel-world" content="{format, maps: {<id>: {mesh, light: {<rays>: url}}}}">`.
 The files are gzip streams (an edge serves an unknown binary type as it is; `DecompressionStream`
-undoes it; the container and its decoding are a chunk of their own, `assetCodec.js`, asked for at
-the environment's `init`; the downloads are not in it and never wait for it: `fetchWorldAsset` in
+undoes it; the container and its decoding are a chunk of their own, `assetCodec.js`, preloaded by index.html
+(`<link rel="modulepreload">`, the build's boot preloads: asked for only at the environment's `init` it queued behind the
+asset downloads and arrived up to 3.9 s late, the firstmin-2 review) and asked for again at `init`; the downloads are not in it and never wait for it: `fetchWorldAsset` in
 `worldAsset.js` sends both requests in the task `buildMap` starts in, and only the decoding waits for
 the chunk, firstmin-2) of a small container whose filters are lossless (float planes with shuffled bytes,
 delta + zigzag integers), so decoding gives back the bits the mesher wrote. `buildMap` starts
