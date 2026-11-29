@@ -541,7 +541,7 @@ try {
 console.log(failures ? `killcam-check: ${failures} failure(s)` : 'killcam-check: all good');
 process.exit(failures ? 1 : 0);
 
-/** The owner's clip: a gun killcam and a RISE two-shot, each with the moments before it, at 30 fps. */
+/** The owner's clip: a headshot killcam, a knife one and a RISE two-shot, each with the moments before it, at 30 fps. */
 async function recordVideo() {
   const frames = join(SHOTS, 'video-frames');
   rmSync(frames, { recursive: true, force: true });
@@ -559,15 +559,15 @@ async function recordVideo() {
     }
   };
   const look = (page, dx) => page.evaluate((d) => window.__bl.ctx.input.setOverride(() => ({ buttons: 0, dx: d, dy: 0, slot: 0 })), dx);
-  for (const mode of ['tdm', 'rise']) {
+  for (const [mode, kind] of [['tdm', 'head'], ['tdm', 'knife'], ['rise', 'two']]) {
     const m = await openMatch(mode);
     const { page, me, bots, match } = m;
     await untilAlive(page, me);
     const enemies = bots.filter((b) => b.state.team !== me.state.team);
     const killer = enemies[0];
-    const at = spotNear(match, me, mode === 'rise' ? 9 : 12);
+    const at = spotNear(match, me, kind === 'knife' ? 1.4 : mode === 'rise' ? 9 : 12);
     place(killer, at);
-    aimBrain(killer, me, { buttons: 0 });
+    aimBrain(killer, me, { buttons: 0, slot: kind === 'knife' ? KNIFE_SLOT : 0 });
     await step(page, 120);
     // A few seconds of the life before it: the player looks round, slowly.
     await look(page, 1.4);
@@ -577,7 +577,11 @@ async function recordVideo() {
     await look(page, 0);
     me.state.spawnProt = 0;
     killer.state.spawnProt = 0;
-    if (mode === 'tdm') {
+    if (kind === 'knife') {
+      me.state.health = 40;
+      aimBrain(killer, me, { slot: KNIFE_SLOT });
+      await film(page, 4, (f) => f.dead);
+    } else if (mode === 'tdm') {
       me.state.health = 55;
       aimBrain(killer, me, { zone: 'head' });
       await film(page, 4, (f) => f.dead);
