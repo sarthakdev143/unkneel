@@ -889,8 +889,17 @@ test('firstmin-2: the rise beat’s field-of-view multiplier (g.rise.fov) reache
   const base = hands.local.view.fov;
   const scope = hands.local.view.scopeFov;
   assert.ok(base > 0, `a FOV (${base}, active ${hands.local.view.active})`);
-  hands.g.rise = { kneelEye: (downed, eye) => eye, dip: 0, fov: 0.94 };
+  let simCrouch = -1;
+  hands.g.rise = {
+    kneelEye: (downed, eye, dt, sim) => {
+      simCrouch = sim;
+      return eye;
+    },
+    dip: 0,
+    fov: 0.94,
+  };
   hands.local.updateView(DT, frame);
+  assert.equal(simCrouch, hands.local.view.crouchT, 'the rise\'s lift is given the sim\'s own crouch (its eye never trails the shots\' by more than RISE_EYE_LAG)');
   assert.ok(Math.abs(hands.local.view.fov - base * 0.94) < 1e-9, `the world is drawn punched in (${hands.local.view.fov} of ${base})`);
   assert.ok(Math.abs(hands.local.render.worldFov - base * 0.94) < 1e-9, 'the rig draws what the view reports');
   assert.equal(hands.local.view.scopeFov, scope, 'the aim maths and a scope lens are untouched');

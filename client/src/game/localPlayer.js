@@ -294,7 +294,7 @@ export function createLocalPlayer(g) {
     view.downed = cur.alive && cur.downed;
     let eye = smoothstep(0, 1, crouchT);
     if (g.rise) {
-      eye = g.rise.kneelEye(view.downed, eye, dt);
+      eye = g.rise.kneelEye(view.downed, eye, dt, crouchT);
       // The rise's beat punches the field of view in and eases it back out (1 outside it).
       render.worldFov *= g.rise.fov;
     }

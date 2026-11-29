@@ -7,6 +7,7 @@
 import { EV } from '../../../shared/events.js';
 import { CAUSE_IDS } from '../../../shared/weapons.js';
 import { RISE_BEAT_MS } from '../../../shared/riseBeat.js';
+import { MOVE } from '../../../shared/constants.js';
 
 /**
  * The camera's drop to the knees takes this long (an ease-out from wherever the eye was), with a
@@ -17,13 +18,18 @@ export const KNEEL_DROP_TIME = 0.25;
 export const KNEEL_DIP = 0.045;
 /**
  * The rise's beat (firstmin-2), presentation only: the sim stands at its own pace and nothing waits.
- * The eye lifts off the knee over RISE_LIFT of RISE_BEAT_MS on an ease-in-out (slow, then quick: slow
- * motion felt, not made), and the field of view punches in by RISE_FOV_PUNCH at the rise and eases back
- * out over the whole beat (the screen's centre stays where the shots go: cameraFeel.js's aim rule).
+ * The eye lifts off the knee over RISE_LIFT of RISE_BEAT_MS on an ease-in-out, and the field of view punches
+ * in by RISE_FOV_PUNCH at the rise and eases back out over the whole beat (the screen's centre stays where
+ * the shots go: cameraFeel.js's aim rule). Shots leave from the sim's eye, so the drawn eye never trails it
+ * by more than RISE_EYE_LAG, main's own crouch easing (the review: a 0.42 s lift trailed the sim's 0.16 s
+ * stand by up to 43 cm, and the first shot after a rise landed 10-35 cm over the crosshair).
  */
-export const RISE_LIFT = 0.6;
+export const RISE_LIFT = 0.28;
 export const RISE_FOV_PUNCH = 0.06;
+export const RISE_EYE_LAG = 0.055;
 const BEAT_S = RISE_BEAT_MS / 1000;
+/** RISE_EYE_LAG in crouch amount (eyeHeight is linear in it). */
+const LAG_CROUCH = RISE_EYE_LAG / (MOVE.EYE_STAND - MOVE.EYE_CROUCH);
 
 /** @param {any} g shared game state (game/index.js) */
 export function createRiseGame(g) {
@@ -118,8 +124,10 @@ export function createRiseGame(g) {
      * The crouch amount the camera's eye shows this frame (localPlayer.updateView): on the knees the
      * drop eases over KNEEL_DROP_TIME from wherever the eye was, with its give (`dip`).
      * @param {boolean} downed @param {number} crouchEye the eye's crouch amount otherwise @param {number} dt
+     * @param {number} [simCrouch] the sim's own crouch amount (the shots' eye): the lift never trails it by more
+     *   than RISE_EYE_LAG
      */
-    kneelEye(downed, crouchEye, dt) {
+    kneelEye(downed, crouchEye, dt, simCrouch = crouchEye) {
       rise.dip = 0;
       rise.fov = 1;
       if (!downed) {
@@ -136,7 +144,7 @@ export function createRiseGame(g) {
         const u = Math.min(1, liftAge / (BEAT_S * RISE_LIFT));
         const e = u * u * u * (u * (u * 6 - 15) + 10);
         if (k >= 1) liftAge = -1;
-        return (eyeNow = liftFrom + (crouchEye - liftFrom) * e);
+        return (eyeNow = Math.min(liftFrom + (crouchEye - liftFrom) * e, Math.max(crouchEye, simCrouch + LAG_CROUCH)));
       }
       liftAge = -1;
       if (kneelAge < 0) {
