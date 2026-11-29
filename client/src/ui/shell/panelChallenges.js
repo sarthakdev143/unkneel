@@ -6,7 +6,6 @@
 // what finishing the set pays (DAILY_SET_XP). Nothing to press but the ✕ (Esc, a pad's B).
 
 import './challenges.css';
-import './challengesSet.css';
 import { EV } from '../../../../shared/events.js';
 import { h, setClass } from './dom.js';
 import { dialog } from './frame.js';
