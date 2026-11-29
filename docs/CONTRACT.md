@@ -1844,9 +1844,9 @@ endpoint with the account left out (`/accounts/…/…`).
   (finite numbers, wrapped / clamped angles, `slot` 0, 1 or `KNIFE_SLOT` (2) with anything else
   read as 0, `seq` an integer 1..`MAX_SEQ`) and no input message carries more than
   `MAX_CMDS_PER_MESSAGE` cmds.
-- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **20**: `lag` at the end of `kill` and `down` (4.5), the ms
+- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **19**: `lag` at the end of `kill` and `down` (4.5), the ms
   the strike that made them was rewound (6.4), from which the victim's killcam draws everyone as the killer saw them (7.5
-  "Killcam"); 19 is the medals' (streaks); 18 was `spawnSwap` (4.3), the spawn swap window, in which a
+  "Killcam"); 18 was `spawnSwap` (4.3), the spawn swap window, in which a
   loadout change re-equips a living player at once (4.2 `setLoadout`); 17 was the snapshot as a binary frame, a delta
   against the newest frame the recipient acknowledged, and every `input` carries that acknowledgement
   (`[1, ack, cmd, ...]`, 4.5); 16 was the match report (9.12), i.e. every
@@ -3280,7 +3280,7 @@ Budget: `Match.step` ≤ 2 ms for 12 players (bots included) on a mid-range CPU.
   the facing the knife's back-stab reads, `yaw` the short way round, and the `lean`, linearly), and
   `rayVsPlayer(…, out, yaw, lean)` sees the body as it was, leaned or not (5.5). The shooter's own
   origin is the un-rewound `out.shot.o*` (its leaned eye, 5.3). Favour the shooter: no further
-  validation. The killcam's `lag` (4.5, PROTOCOL 20): a `kill` or `down` made by that shot or strike carries
+  validation. The killcam's `lag` (4.5, PROTOCOL 19): a `kill` or `down` made by that shot or strike carries
   `time - rewind` in ms (`match.hitLag`, set by `runCmd` around the strike and 0 outside one), so 0 for a bot, a blast,
   a fall and the world; a bleed-out's `kill` carries its `down`'s (`MatchPlayer.downLag`). Bot sight (`canSee`, `sightMask`: the head, chest and legs points) and bot aim (a
   zone in this tick's `sightMask` only)
@@ -6576,7 +6576,7 @@ getSoundIds() -> string[]
 | `FOOTSTEP`, `JUMP`, `LAND`, `SLIDE` | per surface footstep class and kind; the local player's at 50% volume, non-positional. A local `LAND` faster than 4 m/s also plays `land_thud` (the body), flat, at `min(1, 0.4 + (speed − 4) / 8)`; a remote one never does |
 | `HIT_DEALT`, `LOCAL_DAMAGED`, `KILL`, `LOCAL_DIED`, `LOCAL_SPAWNED` | three sounds that share no layer: a body hit plays `hit:marker` (a dry low-mid thwack), a headshot `hit:head` (a bright metal ring), a kill (`fatal`, or a `KILL` by the local player with no hit event in the last 0.3 s) one sound, `hit:kill` (the muted triangle; killsound, 2026-11-30: no glockenspiel tone over it, no body thud under it), raised `KILL_STEPS` (0, 1, 2, 3, 4 semitones: gentle, 4 in all, so the top step is still the same recorded triangle) for kills 1–5 of the local player's life and held at the top after that, however far apart the kills are (the life's count is the `KILL` event's `streak`, which the fatal hit just before it counts on by one: a kill scored after the player's own death has `streak` 0), from the bottom again only after a `LOCAL_DIED` or in a new match; a headshot kill plays `hit:head`, then the kill `HEAD_KILL_DELAY` (30 ms) later; never `hit:marker` on a kill. Hit-taken thud, death and respawn cues |
 | `PLAYER_DOWNED`, `PLAYER_ROSE` (RISE, 6.4: `audio/rise.js`, a chunk `MATCH_INCOMING` of the first Rise match loads) | a drop: the knee meeting the ground (`body_fall`), flat for the local player with the world muffled, at the feet for another; **the drop confirm** (polish 3): a drop the local player made standing (`byRelation` `self`, not `local`, not `fromKnees`: a drop made from the knees belongs to the rise) plays the glockenspiel tone `hit:confirm` (the kill's tone until killsound) a fourth lower (`DROP_CONFIRM_RATE` 2^(−5/12)) at `DROP_CONFIRM_GAIN` 0.7, `DROP_CONFIRM_DELAY` (25 ms) after the hit's own sound (a drop's `hit` is not `fatal`: `hit:marker` or `hit:head`). The local rise: the rise stinger over the world held under `RISE_DUCK` 0.62 (`vitals.setMuffle`), open again by the end of the rise's beat (`RISE_BEAT_MS`, firstmin-2) |
-| `REPLAY_STATE`, `REPLAY_EVENT` (the killcam, 7.5: `audio/killcam.js`, a chunk `MATCH_INCOMING` of the first online match loads) | the death's muffle opens while its replay plays (`setMuffle(0, 0.12)`) and closes to `KILLCAM_MUFFLE` 0.6 after it; the subject's own shots close and dry from its ear (`shotLocal`, its bolt or pump), its hits ticking (`hit:marker`, `hit:head` at `KILLCAM_MARKER_GAIN` 0.8; the killing one the kill's confirm); everyone else's shots, reloads, throws and blasts where they are drawn (the listener is the replay's camera). No live sound plays under it (7.5) |
+| `REPLAY_STATE`, `REPLAY_EVENT` (the killcam, 7.5: `audio/killcam.js`, a chunk `MATCH_INCOMING` of the first online match loads) | the death's muffle opens while its replay plays (`setMuffle(0, 0.12)`) and closes to `KILLCAM_MUFFLE` 0.6 after it; the subject's own shots close and dry from its ear (`shotLocal`, its bolt or pump), its hits ticking (`hit:marker`, `hit:head` at `KILLCAM_MARKER_GAIN` 0.8; the killing one the kill's own sound `hit:kill` at its first step, never through the player's kill streak); everyone else's shots, reloads, throws and blasts where they are drawn (the listener is the replay's camera). No live sound plays under it (7.5) |
 | `MEDAL`, `SCORE_POPUP`, `SWEEP`, `ANNOUNCE`, `COUNTDOWN` | stings and beeps |
 | `APP_STATE` `live` | `sting:match_start`, once per match, when the player enters play: the preround running out in front of them, or a match already live when its load finished (Quick Play into a running match, or a load that outlasted the preround, whose `PHASE_CHANGED` the loading screen never sees); armed again by any state but `preround` and `live` |
 | `MATCH_END` | `sting:victory` / `sting:defeat` / `sting:draw` by `outcome`, started on the audio clock `OUTCOME_STING_DELAY` (60 ms) ahead, never through the cue queue (which drops a cue the frame loop reaches late, as it may while the results screen builds); a drop-in `victory` / `defeat` track replaces it |
@@ -7732,7 +7732,7 @@ Generated from `shared/`. If a number here ever differs from the code, the code 
 
 ```js
 GAME_VERSION = '1.0.0'          // BUILD_ID (shared/build.js) = GAME_VERSION + '+' + RULES_HASH
-PROTOCOL_VERSION = 20
+PROTOCOL_VERSION = 19
 SIM_REVISION = 5                // bump when simulation behaviour changes without a table change (4.1)
 TICK_RATE = 60
 SNAPSHOT_RATE = 30
