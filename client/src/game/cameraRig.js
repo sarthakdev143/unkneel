@@ -1,7 +1,8 @@
-// The only writer of the world camera (CONTRACT 7.6). Four modes: the menu
+// The only writer of the world camera (CONTRACT 7.6). Five modes: the menu
 // cinematic (a spline through the map's shots), first person (the eye plus the
 // cosmetic layers of cameraFeel.js), the death camera (eases out of the body
-// to a third-person view, then turns to the killer) and the fixed free camera.
+// to a third-person view, then turns to the killer), the killcam's replay (the
+// killer's eye, game/killcam.js; a sub-mode of the death) and the fixed free camera.
 
 import { RAY, SOLID, PITCH_LIMIT } from '../../../shared/constants.js';
 import { lerp, clamp, smoothstep, dampAngle, damp, wrapAngle, yawFromDir, pitchFromDir, forwardFromYaw } from '../../../shared/math.js';
@@ -67,7 +68,7 @@ export function createCameraRig(g) {
   const pose = { x: 0, y: 2, z: 0, yaw: 0, pitch: 0, roll: 0, fov: CINEMATIC_FOV, valid: false };
   /** @type {{x:number, y:number, z:number, yaw:number, pitch:number}|null} */
   let free = null;
-  /** @type {'cinematic'|'first'|'death'|'free'} */
+  /** @type {'cinematic'|'first'|'death'|'replay'|'free'} */
   let mode = 'cinematic';
   let path = null;
   let pathMap = null;
@@ -80,6 +81,7 @@ export function createCameraRig(g) {
     if (free) return 'free';
     const state = ctx.app.getState();
     const local = g.local;
+    if ((state === 'preround' || state === 'live') && g.killcam?.viewing()) return 'replay';
     if ((state === 'preround' || state === 'live') && local.hasEntity()) return local.cur.alive ? 'first' : 'death';
     return 'cinematic';
   }
@@ -88,7 +90,8 @@ export function createCameraRig(g) {
   function decide() {
     const next = decideMode();
     if (next === mode) return mode;
-    if (next === 'death') {
+    // Back from the replay the death camera goes on where it was (a hard cut, never an ease out of the killer's eye).
+    if (next === 'death' && mode !== 'replay') {
       death.time = 0;
       death.fromX = pose.x;
       death.fromY = pose.y;
@@ -304,6 +307,8 @@ export function createCameraRig(g) {
       firstPerson(dt, frame);
     } else if (mode === 'death') {
       deathCamera(dt, frame);
+    } else if (mode === 'replay') {
+      g.killcam.cameraPose(pose);
     } else {
       ok = cinematic(frame);
     }
