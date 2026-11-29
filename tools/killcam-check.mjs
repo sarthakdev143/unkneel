@@ -20,7 +20,7 @@
 // CI: tools/lib/chrome.mjs picks the Chrome and its WebGL (UNKNEEL_GL=swiftshader on a runner); the lockstep makes
 // software WebGL's slow frames harmless, and only the frame-cost comparison is reported there instead of failed.
 //   npx vite build && node tools/killcam-check.mjs [--port 3173] [--dist dist] [--quality low] [--shots <dir>]
-//        [--only gun,knife,...] [--video <file.mp4>] [--headed]
+//        [--only gun,knife,...] [--view 1280x720] [--video <file.mp4>] [--headed]
 import { chromium } from 'playwright-core';
 import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -56,7 +56,9 @@ const { eyeHeight, chestHeight, headHeight } = await imp('shared/pose.js');
 const { yawFromDir, pitchFromDir } = await imp('shared/math.js');
 const { WEAPONS } = await imp('shared/weapons.js');
 
-const VIEW = { width: 1280, height: 720 };
+/** The page's size (`--view 821x462` on CI, CrazyGames' smallest frame: software WebGL pays per pixel). */
+const [VIEW_W, VIEW_H] = String(arg('view', '1280x720')).split('x').map(Number);
+const VIEW = { width: VIEW_W || 1280, height: VIEW_H || 720 };
 const DT = 1000 / 60;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 mkdirSync(SHOTS, { recursive: true });
@@ -180,8 +182,22 @@ async function step(page, n = 1) {
   }
   return last;
 }
+/**
+ * A beat's screenshot: evidence for the eye, never a verdict (the pixel checks read the GL buffer themselves).
+ * Software WebGL (CI) can take a minute to composite a frame: a generous timeout, tried twice, and a second
+ * failure is reported without stopping the run.
+ */
 async function shot(page, name) {
-  await page.screenshot({ path: join(SHOTS, `${name}.png`) });
+  const path = join(SHOTS, `${name}.png`);
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      await page.screenshot({ path, timeout: SOFTWARE ? 240000 : 60000 });
+      return true;
+    } catch (err) {
+      console.log(`INFO screenshot ${name}, try ${attempt}: ${String(err.message || err).split('\n')[0]}`);
+    }
+  }
+  return false;
 }
 
 function liveMatch(room) {

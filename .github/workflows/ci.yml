@@ -68,7 +68,9 @@ jobs:
           # software frame's seconds change nothing; the rendered-pixel checks fail it, frame costs are reported only.
           - check: killcam
             group: killcam
-            run: node tools/killcam-check.mjs --quality low --shots ci-out
+            # A software frame takes seconds: a smaller page and the deaths that cover every path (a gun, the knife, the
+            # real jump and L keys, a fall, RISE's two-shot); the owner's laptop runs them all on its GPU.
+            run: node tools/killcam-check.mjs --quality low --view 821x462 --only gun,knife,skip,board,fall,twoshot --shots ci-out
     name: browser (${{ matrix.check }})
     defaults:
       run:
