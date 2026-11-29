@@ -5,7 +5,7 @@
 // the map flyovers (client/public/art/flyover), each within FLYOVER_MAX_BYTES, and they load lazily:
 // nothing in index.html or the initial JS and CSS carries or preloads one. The recorded sounds
 // (audio/*.webm, Opus) are audio, not video: exactly the files sampleFiles.js lists, named by nothing
-// up front. The build runs here, into
+// up front; so are the medal family's (audio-medals/*.webm: exactly medalFiles.js's). The build runs here, into
 // a temp directory, the way server-static and server-seo serve a directory they made
 // themselves: a checkout with no dist/, or a stale one, must not decide the result.
 // Precompress is off for this build. It does not change the JS or CSS bytes, and brotli-11
@@ -21,6 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { loadScanSoldier, clearScanSoldier } from '../client/src/models/character/scanSoldier.js';
 import { FLYOVERS, FLYOVER_MAX_BYTES } from '../client/src/ui/shell/livingPlate.js';
 import { SAMPLE_FILES } from '../client/src/audio/sampleFiles.js';
+import { MEDAL_FILES } from '../client/src/audio/medalFiles.js';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 /** @type {string} */
@@ -388,13 +389,22 @@ async function walk(dir, rel = '') {
  * files sampleFiles.js lists, so no video can hide among them.
  */
 const SOUND_FILES = new Set(Object.values(SAMPLE_FILES).flatMap((e) => e.files.map((f) => `audio/${f}.webm`)));
-const isVideo = (p) => /\.(mp4|webm|mov|m4v)$/i.test(p) && !SOUND_FILES.has(p);
+/** The medal family (CONTRACT 9.11, streaks): Opus in WebM under audio-medals/, fetched only by the match's medal audio. */
+const MEDAL_SOUND_FILES = new Set(Object.values(MEDAL_FILES).flatMap((e) => e.files.map((f) => `audio-medals/${f}.webm`)));
+const isVideo = (p) => /\.(mp4|webm|mov|m4v)$/i.test(p) && !SOUND_FILES.has(p) && !MEDAL_SOUND_FILES.has(p);
 
 test('the recorded sounds are the only WebM files under audio/, and nothing names them up front', async () => {
   const webm = (await walk(DIST)).filter((p) => p.startsWith('audio/') && /\.webm$/i.test(p)).sort();
   assert.deepEqual(webm, [...SOUND_FILES].sort());
   const html = await readFile(join(DIST, 'index.html'), 'utf8');
   assert.doesNotMatch(html, /audio\/[a-z0-9-]+\.(?:webm|mp3)/i, 'index.html neither preloads nor names a sound file');
+});
+
+test('the medal sounds are the only WebM files under audio-medals/, and nothing names them up front', async () => {
+  const webm = (await walk(DIST)).filter((p) => p.startsWith('audio-medals/') && /\.webm$/i.test(p)).sort();
+  assert.deepEqual(webm, [...MEDAL_SOUND_FILES].sort());
+  const html = await readFile(join(DIST, 'index.html'), 'utf8');
+  assert.doesNotMatch(html, /audio-medals\//i, 'index.html neither preloads nor names a medal sound');
 });
 
 test('the build ships only the map flyovers as video, each within its budget', async () => {
