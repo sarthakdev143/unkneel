@@ -5,7 +5,7 @@
 // script's: server/clock.js setServerClock; the page's performance.now and its frames are this script's
 // too), so every frame is the frame the game would draw at 60 fps, whatever the capture costs.
 //
-// Each death: gunfire, a headshot, the knife, a frag, RISE's DROPPED / FINISHED two-shot, a bleed-out,
+// Each death: gunfire, a headshot, the knife, a frag, a scoped Longbow kill, RISE's DROPPED / FINISHED two-shot, a bleed-out,
 // a fall (no killcam: the death card's short card), a killer who leaves during the beat. Asserted:
 //   - the camera goes to 'replay' 0.55 to 0.7 s after the death, and is back before (or at) the respawn;
 //   - RENDERED PIXELS: at the moment the victim's body is drawn (it changes pixels round its chest when
@@ -48,6 +48,7 @@ const { IDLE_BRAIN } = await imp('server/botApi.js');
 const { BUTTON, KNIFE_SLOT, RAY, ZONE, TICK_MS } = await imp('shared/constants.js');
 const { eyeHeight, chestHeight, headHeight } = await imp('shared/pose.js');
 const { yawFromDir, pitchFromDir } = await imp('shared/math.js');
+const { WEAPONS } = await imp('shared/weapons.js');
 
 const VIEW = { width: 1280, height: 720 };
 const DT = 1000 / 60;
@@ -350,7 +351,7 @@ async function openMatch(mode) {
 }
 
 /** Stage a death: the killer placed `dist` m off with its brain, my health set; then follow it. */
-async function gunDeath(m, name, { dist = 11, zone = 'chest', health = 45, slot = 0, buttons = BUTTON.FIRE, leave = false, maxOff = 30 } = {}) {
+async function gunDeath(m, name, { dist = 11, zone = 'chest', health = 45, slot = 0, buttons = BUTTON.FIRE, leave = false, maxOff = 30, weapon = '' } = {}) {
   const { page, me, bots, room } = m;
   await untilAlive(page, me);
   const killer = bots.find((b) => b.state.team !== me.state.team && b.state.alive) || bots[0];
@@ -360,7 +361,13 @@ async function gunDeath(m, name, { dist = 11, zone = 'chest', health = 45, slot 
     return null;
   }
   place(killer, at);
-  aimBrain(killer, me, { buttons: 0, slot });
+  // A gun of its own (a scoped kill: the Longbow, aimed down its scope before the shot).
+  if (weapon) {
+    killer.state.weapons[0] = weapon;
+    killer.state.ammo[0] = WEAPONS[weapon].magSize;
+    killer.state.slot = 0;
+  }
+  aimBrain(killer, me, { buttons: buttons & BUTTON.ADS, slot });
   // In place for the whole window before the shots.
   await step(page, 150);
   me.state.health = health;
@@ -487,7 +494,7 @@ try {
   if (VIDEO) {
     await recordVideo();
   } else {
-    if (['gun', 'headshot', 'knife', 'frag', 'fall', 'left'].some(want)) {
+    if (['gun', 'headshot', 'knife', 'frag', 'scoped', 'fall', 'left'].some(want)) {
       console.log(`TDM at ${QUALITY}`);
       const m = await openMatch('tdm');
       await untilAlive(m.page, m.me);
@@ -497,6 +504,7 @@ try {
       if (want('headshot')) report.push(await gunDeath(m, `headshot-${QUALITY}`, { zone: 'head', health: 30 }));
       if (want('knife')) report.push(await gunDeath(m, `knife-${QUALITY}`, { dist: 1.3, health: 40, slot: KNIFE_SLOT, maxOff: 120 }));
       if (want('frag')) report.push(await fragDeath(m, `frag-${QUALITY}`));
+      if (want('scoped')) report.push(await gunDeath(m, `scoped-${QUALITY}`, { dist: 16, health: 40, weapon: 'longbow', buttons: BUTTON.FIRE | BUTTON.ADS }));
       if (want('left')) report.push(await gunDeath(m, `left-${QUALITY}`, { leave: true }));
       if (want('fall')) report.push(await fallDeath(m, `fall-${QUALITY}`));
       const after = await programs(m.page);
