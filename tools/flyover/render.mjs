@@ -10,7 +10,8 @@
 //   --start <phase>  where on the path the loop starts (0..1; default the map's entry in START)
 //   --preroll <s>    3: the dissolve that closes the loop (see below)
 //   --warm <s>       6: frames run before the first one kept (exposure, lights and fires settle)
-//   --scale <n>      2: rendered at n x 1600 x 900 and averaged down (anti-aliasing on top of SMAA)
+//   --scale <n>      2: rendered at n x the output size and averaged down (anti-aliasing on top of SMAA)
+//   --size <WxH>     1600x900: the output size
 //   --blur <n>       3: sub-frames per frame, spread over --shutter (0.5) of the frame interval (motion blur)
 //   --quality <q>    ultra
 //   --pilot <phase>:<s>  render only that stretch (no dissolve) to judge pace and bitrate
@@ -60,9 +61,9 @@ if (!map || map.startsWith('--')) {
 }
 
 /** Where each map's loop starts: a strong establishing view (the video always fades in on frame 0). */
-const START = { drydock: 0, sandhaven: 0, railyard: 0, testrange: 0 };
-const W = 1600;
-const H = 900;
+const START = { drydock: 0, sandhaven: 0, railyard: 0, testrange: 0, cordon: 0 };
+// --size WxH: the output size (1600 x 900 by default; the maps brief's owner checkpoint is 1280 x 720).
+const [W, H] = String(opt('size', '1600x900')).split('x').map(Number);
 const fps = Number(opt('fps', 30));
 const scale = Number(opt('scale', 2));
 const quality = opt('quality', 'ultra');
