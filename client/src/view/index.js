@@ -79,6 +79,8 @@ export function createViewmodel() {
   /** The killcam's guns made in the death's beat, drawn once as specks so the cut uploads nothing (their buffers, their maps). */
   const warmList = [];
   let warmFrames = 0;
+  /** The death's beat the warm draw belongs to: a new beat, its cut or its end makes an older link's warm stale. */
+  let warmBeat = 0;
   /** @type {Map<string, ReturnType<typeof createWeaponRig>>} */
   const subjectRigs = new Map();
   let visible = false;
@@ -696,27 +698,41 @@ export function createViewmodel() {
   /** One frame of the beat: the killcam's guns drawn a speck in the view (a thousandth of their size), the arms not. */
   function warmDraw() {
     warmFrames--;
+    if (warmFrames <= 0) {
+      endWarm();
+      rig.visible = false;
+      return;
+    }
     rig.visible = true;
     if (arms) arms.object.visible = false;
     if (cur) cur.model.visible = false;
     for (const w of warmList) {
-      w.model.visible = warmFrames > 0;
+      w.model.visible = true;
       w.model.position.set(0, 0, -1);
-      w.model.scale.setScalar(warmFrames > 0 ? 1e-3 : 1);
+      w.model.scale.setScalar(1e-3);
     }
-    if (warmFrames > 0) rig.updateMatrixWorld(true);
-    else {
-      warmList.length = 0;
-      if (arms) arms.object.visible = true;
-      rig.visible = false;
+    rig.updateMatrixWorld(true);
+  }
+  /** The warm draw over, whenever it stops: every gun at its size and hidden, the arms back. */
+  function endWarm() {
+    warmFrames = 0;
+    for (const w of warmList) {
+      w.model.scale.setScalar(1);
+      w.model.visible = false;
     }
+    warmList.length = 0;
+    if (arms) arms.object.visible = true;
   }
 
   function update(dt, frameInfo) {
     const game = ctx.game;
-    if (warmFrames > 0 && !game?.getViewSubject?.()) {
-      warmDraw();
-      return;
+    if (warmFrames > 0) {
+      // The cut came in the middle of it: over at once (the killcam draws its hands whole).
+      if (game?.getViewSubject?.()) endWarm();
+      else {
+        warmDraw();
+        return;
+      }
     }
     // The killcam (7.5): its subject's hands, from its ghost state (its timers are at the drawn instant already).
     const subject = game?.getViewSubject?.() || null;
@@ -925,7 +941,13 @@ export function createViewmodel() {
       on(EV.LOCAL_DRY_FIRE, () => recoil.dry());
       // The killcam: its subject's gun built during the death's beat; its shots kick it; its strikes hold the knife.
       on(EV.REPLAY_STATE, (p) => {
-        if (p.phase !== 'lead') return;
+        if (p.phase !== 'lead') {
+          // Its cut or its end: the beat is over, and a link still to come warms nothing.
+          warmBeat++;
+          if (warmFrames > 0) endWarm();
+          return;
+        }
+        const beat = ++warmBeat;
         const built = [];
         for (const w of p.weapons || []) {
           const id = heldWeaponFromWire(w);
@@ -935,7 +957,7 @@ export function createViewmodel() {
         // Drawn once their programs are linked (never before: that would link them on the frame), for a few frames
         // (the last puts them back), if the beat is still on.
         Promise.all(built.map((b) => b.ready)).then(() => {
-          if (subjectNow || built.length === 0) return;
+          if (beat !== warmBeat || subjectNow || built.length === 0) return;
           warmList.length = 0;
           warmList.push(...built);
           warmFrames = 3;
