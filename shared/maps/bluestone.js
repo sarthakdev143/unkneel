@@ -4,7 +4,7 @@
 //
 //          x -52   -40                                0                               40    52
 //   z -40  +-------+--------------------------- rock bank ---------------------------+-------+
-//          | ramp  |  THE RIM (+6.4): haul road, cabins, control hut, a lip kerb       | ramp  |
+//          | ramp  |  THE RIM (+6.4): haul road, cabins, control hut, crane trucks    | ramp  |
 //   z -26  |  up   +---------------- 6.4 m face, gantry to the crusher roof ----------+  up   |
 //          | +3.2  |  THE PIT (+0): cut-block stacks, the crusher plant (deck +3.2,   | +3.2  |
 //          | spawn |  roof +6.4), the block yard, two gantry cranes, ramps at x = +-28  | spawn |
@@ -12,21 +12,22 @@
 //          |       |  BENCH 1 (+3.2): drill rig, bowser, kneel blocks                  |       |
 //   z  17  | ramp  +---------------- 3.2 m face, bench stairs at x = +-30 -----------+ ramp  |
 //          |  up   |  BENCH 2 (+6.4): magazine, hopper, block stacks                   |  up   |
-//   z  27  +-------+------------------- the quarry face ------------------------------+-------+
+//   z  25.5+-------+------------------- the quarry face ------------------------------+-------+
 //
 // RISE (CONTRACT 6.4): a downed player kneels with the eye 1.05 m up and cannot move. Every lip
-// carries a 0.45 m kerb, low enough that a downed player on it shoots down into the tier below
-// (shoot-over cover at the lip would hide the pit from the knees). The 6.4 m lips (the rim, the
-// crusher roof and the gantry) carry a player clip over the kerb: shots and sight pass, nobody walks
-// off a fall that hurts. The 3.2 m lips stay open: dropping off a bench is a way down. Cover
-// classes: kneel shoot-over 0.9 m, kneel-hide 1.3 m, full 2.4 m and up. Stacks and machines are
-// capped by a clip, so no gap jump or drop puts anyone on top of one.
+// carries a 0.45 m kerb, low enough that a downed player against it shoots down into the tier below
+// (shoot-over cover at the lip would hide the pit from the knees), under a player clip: shots and
+// sight pass over it, nobody walks off a lip or stands on its kerb, and the ways between the tiers
+// are the ramps and stairs a finisher has to climb in the open. Cover classes: kneel shoot-over
+// 0.9 m, kneel-hide 1.3 m, full 2.4 m and up. Stacks, machines and cabins are capped by a clip, so no
+// gap jump or drop puts anyone on top of one.
 //
 // Sight lines: the two +6.4 tiers face each other across the pit. A gantry crane spans the pit at
-// x = +-20 with its beam at 7.2-8.8 m, under every standing or kneeling eye on a +6.4 tier and over
-// every line that goes down into the pit, so the level lines between the high tiers stop at it; the
-// crusher, the block yard and the drill rig break the centre. The spawn strips open only at their
-// ramps and onto bench 1, and a screen inside each way out hides the spawns.
+// x = +-20, riding on trucks on the rim lip and the bench 2 lip, with its beam at 7.2-9.4 m: across
+// the eye of a kneeling or standing player on a +6.4 tier, so the level lines between the high tiers
+// stop at it, and over every line that goes down into the pit. The crusher, the block yard and the
+// drill rig break the centre. Each spawn strip opens only at its ramps and onto bench 1, and a screen
+// inside each way out hides the spawns.
 
 import { MapBuilder } from './builder.js';
 
@@ -119,8 +120,8 @@ export function build() {
     { pos: [6, 14, -38], look: [-14, 1, 4] },
     { pos: [-30, 15, -30], look: [6, 2, 2] },
     { pos: [-36, 13, 4], look: [10, 3, -12] },
-    { pos: [-14, 14, 24], look: [6, 2, -14] },
-    { pos: [24, 15, 22], look: [-6, 2, -10] },
+    { pos: [-14, 14, 20], look: [6, 2, -14] },
+    { pos: [24, 15, 20], look: [-6, 2, -10] },
   ]);
   return b.finish();
 }
