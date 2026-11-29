@@ -40,8 +40,8 @@
       "id": "kit_generator",
       "source": "portable_generator",
       "tris": [
-        1200,
-        520
+        1400,
+        600
       ]
     },
     {
@@ -238,8 +238,8 @@
         }
       ],
       "tris": [
-        1400,
-        600
+        1900,
+        760
       ],
       "bands": [
         0.3,
