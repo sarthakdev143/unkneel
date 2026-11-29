@@ -348,6 +348,9 @@ export function createCharacters() {
       env?.tags.setPractice(!!ctx?.session?.offline);
       const loadout = ctx.settings?.get?.('loadout');
       warmSoldier(loadout && WEAPONS[loadout.primary] ? loadout.primary : 'kr7');
+      // A down in your killcam (7.5) puts your sidearm in your replay body's hands: its model is made now, behind the
+      // loading screen (made at that frame it was a 100-500 ms stall on the HD 4000).
+      if (loadout && WEAPONS[loadout.secondary]) env?.weapons.buildWeapon(loadout.secondary, ctx.game?.getPlayer?.(ctx.game.getLocalId?.())?.camo || 'stock');
       const tags = match && match.tags;
       if (dogtags && Array.isArray(tags)) {
         for (let i = 0; i < tags.length; i++) dogtags.spawn(tags[i]);

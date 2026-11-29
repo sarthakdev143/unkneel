@@ -174,3 +174,12 @@ test('the end: borrowed bodies go back and are posed live again; the victim\'s g
   t.frame(1);
   assert.deepEqual(t.errors, []);
 });
+
+test('a match load makes your sidearm\'s third-person model: a down in your killcam puts it in your replay body\'s hands', async () => {
+  const t = await setup();
+  const built = [];
+  t.ctx.weaponModels = { buildWeaponModel: (id, opts) => (built.push(`${id}:${opts.lod}`), null), buildEquipmentModel: () => null };
+  t.ctx.settings = { get: (k) => (k === 'loadout' ? { primary: 'kr7', secondary: 'p9', tactical: 'flash' } : undefined) };
+  t.characters.onMatchStart({});
+  assert.ok(built.includes('p9:1'), `built: ${built.join(', ')}`);
+});

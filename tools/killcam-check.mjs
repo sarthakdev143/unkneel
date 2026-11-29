@@ -190,7 +190,7 @@ function free(world, x, y, z) {
 }
 /** A spot `dist` m from the local player, on its floor, in clear sight of its eye. */
 function spotNear(match, me, want) {
-  for (const d of [want, want * 0.8, want * 0.6, want * 1.3]) {
+  for (const d of [want, want * 0.8, want * 0.6, want * 1.3, want * 0.45, want * 1.6]) {
     const at = spotAt(match, me, d);
     if (at) return at;
   }
@@ -213,7 +213,7 @@ function spotAt(match, me, dist) {
       const px = p.state.x - s.x;
       const pz = p.state.z - s.z;
       const along = px * Math.sin(a) + pz * Math.cos(a);
-      if (along > 0.5 && along < dist - 0.5 && Math.abs(px * Math.cos(a) - pz * Math.sin(a)) < 1.2) clear = false;
+      if (along > 0.5 && along < dist - 0.5 && Math.abs(px * Math.cos(a) - pz * Math.sin(a)) < 0.9) clear = false;
     }
     if (clear) return { x, y: s.y, z };
   }
