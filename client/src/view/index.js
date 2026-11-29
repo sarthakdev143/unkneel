@@ -76,6 +76,9 @@ export function createViewmodel() {
    */
   let subjectNow = null;
   let subjectId = 0;
+  /** The killcam's guns made in the death's beat, drawn once as specks so the cut uploads nothing (their buffers, their maps). */
+  const warmList = [];
+  let warmFrames = 0;
   /** @type {Map<string, ReturnType<typeof createWeaponRig>>} */
   const subjectRigs = new Map();
   let visible = false;
@@ -689,8 +692,31 @@ export function createViewmodel() {
     finishFrame(view, HIP_FOV, dt);
   }
 
+  /** One frame of the beat: the killcam's guns drawn a speck in the view (a thousandth of their size), the arms not. */
+  function warmDraw() {
+    warmFrames--;
+    rig.visible = true;
+    if (arms) arms.object.visible = false;
+    if (cur) cur.model.visible = false;
+    for (const w of warmList) {
+      w.model.visible = warmFrames > 0;
+      w.model.position.set(0, 0, -1);
+      w.model.scale.setScalar(warmFrames > 0 ? 1e-3 : 1);
+    }
+    if (warmFrames > 0) rig.updateMatrixWorld(true);
+    else {
+      warmList.length = 0;
+      if (arms) arms.object.visible = true;
+      rig.visible = false;
+    }
+  }
+
   function update(dt, frameInfo) {
     const game = ctx.game;
+    if (warmFrames > 0 && !game?.getViewSubject?.()) {
+      warmDraw();
+      return;
+    }
     // The killcam (7.5): its subject's hands, from its ghost state (its timers are at the drawn instant already).
     const subject = game?.getViewSubject?.() || null;
     if (subject !== subjectNow || (subject && subject.id !== subjectId)) {
@@ -901,8 +927,11 @@ export function createViewmodel() {
         if (p.phase !== 'lead') return;
         for (const w of p.weapons || []) {
           const id = heldWeaponFromWire(w);
-          if (WEAPONS[id]) subjectRig(id, p.camo || 'stock');
+          const built = WEAPONS[id] ? subjectRig(id, p.camo || 'stock') : null;
+          if (built && !warmList.includes(built)) warmList.push(built);
         }
+        // Drawn in the next frames (the last one puts them back): the beat is 0.55 s.
+        if (warmList.length > 0) warmFrames = 3;
         prop('knife');
         prop('frag');
       });

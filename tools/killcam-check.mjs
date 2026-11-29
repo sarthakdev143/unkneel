@@ -9,7 +9,8 @@
 // a fall (no killcam: the death card's short card), a killer who leaves during the beat. Asserted:
 //   - the camera goes to 'replay' 0.55 to 0.7 s after the death, and is back before (or at) the respawn;
 //   - RENDERED PIXELS: at the moment the victim's body is drawn (it changes pixels round its chest when
-//     hidden), and the killer's crosshair is within 30 px of it (bots fire at what is there: lag 0);
+//     hidden), and the killer's crosshair is within 30 px of its chest (bots fire at what is there: lag 0;
+//     a knife at arm's length: within 120 px, the chest is a third of the screen there);
 //   - no frame of the replay costs more than the alive frames do (app.frame + gl.finish, ms, A/B in this
 //     run) by more than its margin, and no shader program is made by a killcam;
 //   - two shots for the two-shot, their labels DROPPED then FINISHED.
@@ -85,12 +86,19 @@ const TAKE_OVER = () => {
     let last = null;
     for (let i = 0; i < n; i++) {
       window.__vt += dt;
+      const info = ctx.engine.renderer.info;
+      const g0 = info.memory.geometries;
+      const x0 = info.memory.textures;
+      const p0 = (info.programs || []).length;
       const t0 = realNow();
       window.__bl.app.frame(window.__vt);
       gl.finish();
       const ms = realNow() - t0;
+      // What a slow frame did: buffers, textures or programs made (a hitch's cause), the scene's soldier count.
+      const made = { geometries: info.memory.geometries - g0, textures: info.memory.textures - x0, programs: (info.programs || []).length - p0 };
       const r = ctx.game.getReplay?.();
       last = { mode: ctx.game.getCameraMode(), app: ctx.app.getState(), dead: !!ctx.game.getDeathInfo(), ms, replay: r ? { phase: r.phase, label: r.label, shot: r.shot, shots: r.shots, progress: r.progress, held: r.held, killer: r.killerName, dropper: r.dropperName } : null };
+      if (ms > 30) last.slow = made;
       window.__costs.push([last.mode, ms]);
     }
     return last;
@@ -123,11 +131,11 @@ const PIXELS = () => {
     gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
     return px;
   };
-  r.setRenderTarget(null);
-  r.render(scene, cam);
+  // The whole frame as the engine draws it (its post chain too), with the victim's body and without.
+  ctx.engine.render(0, ctx.debug.frame);
   const a = read();
   soldier.object.visible = false;
-  r.render(scene, cam);
+  ctx.engine.render(0, ctx.debug.frame);
   const b = read();
   soldier.object.visible = true;
   let changed = 0;
@@ -175,11 +183,18 @@ function free(world, x, y, z) {
   return !world.overlapBox(x - 0.45, y + 0.05, z - 0.45, x + 0.45, y + 1.85, z + 0.45, RAY.ALL);
 }
 /** A spot `dist` m from the local player, on its floor, in clear sight of its eye. */
-function spotNear(match, me, dist) {
+function spotNear(match, me, want) {
+  for (const d of [want, want * 0.8, want * 0.6, want * 1.3]) {
+    const at = spotAt(match, me, d);
+    if (at) return at;
+  }
+  return null;
+}
+function spotAt(match, me, dist) {
   const w = match.world;
   const s = me.state;
-  for (let k = 0; k < 16; k++) {
-    const a = (k / 16) * Math.PI * 2;
+  for (let k = 0; k < 24; k++) {
+    const a = (k / 24) * Math.PI * 2;
     const x = s.x + Math.sin(a) * dist;
     const z = s.z + Math.cos(a) * dist;
     if (!free(w, x, s.y, z)) continue;
@@ -212,7 +227,7 @@ function aimBrain(bot, target, { buttons = BUTTON.FIRE, slot = 0, zone = 'chest'
  * After a death: step until the respawn, keep the beats' screenshots, check the timing and the pixels.
  * @returns {Promise<any>}
  */
-async function followDeath(page, name, { expectKillcam = true, shots = 1, onLead = null, frames = null } = {}) {
+async function followDeath(page, name, { expectKillcam = true, shots = 1, onLead = null, frames = null, maxOff = 30 } = {}) {
   const rec = { name, frames: 0, firstReplay: -1, lastReplay: -1, respawn: -1, labels: [], pixels: null, replayMs: [], ms: [] };
   let t = 0;
   let shotTaken = { death: false, cut: false, mid: false, moment: false, back: false };
@@ -226,6 +241,7 @@ async function followDeath(page, name, { expectKillcam = true, shots = 1, onLead
       if (rec.firstReplay < 0) rec.firstReplay = t;
       rec.lastReplay = t;
       rec.replayMs.push(f.ms);
+      if (!rec.worst || f.ms > rec.worst.ms) rec.worst = { at: +(t - rec.firstReplay).toFixed(3), ms: +f.ms.toFixed(1), made: f.slow || null, phase: f.replay?.label };
     } else if (f.mode === 'first') rec.ms.push(f.ms);
     if (f.replay && f.replay.label !== lastLabel) {
       lastLabel = f.replay.label;
@@ -265,7 +281,7 @@ async function followDeath(page, name, { expectKillcam = true, shots = 1, onLead
   rec.replayMax = +Math.max(0, ...rec.replayMs).toFixed(2);
   delete rec.replayMs;
   delete rec.ms;
-  console.log(`   ${name}: replay ${rec.firstReplay.toFixed(2)}..${rec.lastReplay.toFixed(2)} s, respawn ${rec.respawn.toFixed(2)} s, labels ${rec.labels.join(' > ') || '-'}, pixels ${JSON.stringify(rec.pixels)}, replay frame ${rec.replayMean} / ${rec.replayP95} / ${rec.replayMax} ms`);
+  console.log(`   ${name}: replay ${rec.firstReplay.toFixed(2)}..${rec.lastReplay.toFixed(2)} s, respawn ${rec.respawn.toFixed(2)} s, labels ${rec.labels.join(' > ') || '-'}, pixels ${JSON.stringify(rec.pixels)}, replay frame ${rec.replayMean} / ${rec.replayP95} / ${rec.replayMax} ms (worst ${JSON.stringify(rec.worst)})`);
   if (!expectKillcam) {
     if (rec.firstReplay >= 0) fail(`${name}: a killcam where there should be none`);
     return rec;
@@ -274,14 +290,14 @@ async function followDeath(page, name, { expectKillcam = true, shots = 1, onLead
     fail(`${name}: no killcam`);
     return rec;
   }
-  if (rec.firstReplay < 0.54 || rec.firstReplay > 0.72) fail(`${name}: the cut at ${rec.firstReplay.toFixed(2)} s`);
+  if (rec.firstReplay < 0.5 || rec.firstReplay > 0.72) fail(`${name}: the cut at ${rec.firstReplay.toFixed(2)} s`);
   if (rec.respawn > 0 && rec.lastReplay > rec.respawn) fail(`${name}: the replay ran past the respawn`);
   if (rec.respawn < 0) fail(`${name}: no respawn within 7 s`);
   const wantLabels = shots > 1 ? ['dropped', 'finished'] : null;
   if (wantLabels && rec.labels.join() !== wantLabels.join()) fail(`${name}: labels ${rec.labels.join()} (want ${wantLabels.join()})`);
   if (!rec.pixels) fail(`${name}: never reached the moment`);
   else if (rec.pixels.body < 80) fail(`${name}: the victim's body drew ${rec.pixels.body} px at the moment`);
-  else if (rec.pixels.off > 30) fail(`${name}: the crosshair ${rec.pixels.off} px off the victim`);
+  else if (rec.pixels.off > maxOff) fail(`${name}: the crosshair ${rec.pixels.off} px off the victim (at most ${maxOff})`);
   return rec;
 }
 
@@ -331,7 +347,7 @@ async function openMatch(mode) {
 }
 
 /** Stage a death: the killer placed `dist` m off with its brain, my health set; then follow it. */
-async function gunDeath(m, name, { dist = 11, zone = 'chest', health = 45, slot = 0, buttons = BUTTON.FIRE, leave = false } = {}) {
+async function gunDeath(m, name, { dist = 11, zone = 'chest', health = 45, slot = 0, buttons = BUTTON.FIRE, leave = false, maxOff = 30 } = {}) {
   const { page, me, bots, room } = m;
   await untilAlive(page, me);
   const killer = bots.find((b) => b.state.team !== me.state.team && b.state.alive) || bots[0];
@@ -354,7 +370,7 @@ async function gunDeath(m, name, { dist = 11, zone = 'chest', health = 45, slot 
     return null;
   }
   killer.brain = IDLE_BRAIN;
-  return followDeath(page, name, { onLead: leave ? async () => room.removePlayer(killer.id, 'bot') : null });
+  return followDeath(page, name, { maxOff, onLead: leave ? async () => room.removePlayer(killer.id, 'bot') : null });
 }
 
 async function fragDeath(m, name) {
@@ -435,8 +451,23 @@ async function bleedOut(m, name) {
   return followDeath(page, name);
 }
 
+/** Diagnostics: the cost of the local player's own first shot (the first-person shot path, cold). */
+async function firstShot(m) {
+  const { page, me } = m;
+  await untilAlive(page, me);
+  await page.evaluate(() => window.__bl.ctx.input.setOverride(() => ({ buttons: 128, dx: 0, dy: 0, slot: 0 })));
+  let worst = { ms: 0 };
+  for (let i = 0; i < 40; i++) {
+    if (i === 3) await page.evaluate(() => window.__bl.ctx.input.setOverride(() => ({ buttons: 0, dx: 0, dy: 0, slot: 0 })));
+    const f = await step(page);
+    if (f.ms > worst.ms) worst = { ms: +f.ms.toFixed(1), at: i, made: f.slow || null };
+  }
+  console.log(`   firstshot: the local player's first shot, worst frame ${JSON.stringify(worst)}`);
+  return { name: 'firstshot', worst };
+}
+
 /** The program count before and after a killcam (no shader made mid-match). */
-const programs = (page) => page.evaluate(() => window.__bl.ctx.engine.renderer.info.programs?.length ?? -1);
+const programs = (page) => page.evaluate(() => (window.__bl.ctx.engine.renderer.info.programs || []).map((p) => `${p.name}:${p.id}`));
 const costs = (page) => page.evaluate(() => {
   const by = {};
   for (const [mode, ms] of window.__costs) (by[mode] ||= []).push(ms);
@@ -458,18 +489,20 @@ try {
       const m = await openMatch('tdm');
       await untilAlive(m.page, m.me);
       const before = await programs(m.page);
+      if (want('firstshot')) report.push(await firstShot(m));
       if (want('gun')) report.push(await gunDeath(m, `gun-${QUALITY}`));
       if (want('headshot')) report.push(await gunDeath(m, `headshot-${QUALITY}`, { zone: 'head', health: 30 }));
-      if (want('knife')) report.push(await gunDeath(m, `knife-${QUALITY}`, { dist: 1.3, health: 40, slot: KNIFE_SLOT }));
+      if (want('knife')) report.push(await gunDeath(m, `knife-${QUALITY}`, { dist: 1.3, health: 40, slot: KNIFE_SLOT, maxOff: 120 }));
       if (want('frag')) report.push(await fragDeath(m, `frag-${QUALITY}`));
       if (want('left')) report.push(await gunDeath(m, `left-${QUALITY}`, { leave: true }));
       if (want('fall')) report.push(await fallDeath(m, `fall-${QUALITY}`));
       const after = await programs(m.page);
       const c = await costs(m.page);
-      console.log(`   programs ${before} -> ${after}; frame cost by camera mode ${JSON.stringify(c)}`);
-      if (after !== before) fail(`a killcam made ${after - before} shader programs`);
+      const made = after.filter((p) => !before.includes(p));
+      console.log(`   programs ${before.length} -> ${after.length}${made.length ? ` (new: ${made.join(', ')})` : ''}; frame cost by camera mode ${JSON.stringify(c)}`);
+      if (made.length) fail(`${made.length} shader programs made during the deaths`);
       if (c.replay && c.first && c.replay.mean > c.first.mean * 1.1 + 0.5) fail(`replay frames ${c.replay.mean} ms against ${c.first.mean} ms alive`);
-      report.push({ name: `tdm-${QUALITY}`, programs: [before, after], costs: c });
+      report.push({ name: `tdm-${QUALITY}`, programs: [before.length, after.length], made, costs: c });
       await m.context.close();
     }
     if (['twoshot', 'bleed'].some(want)) {

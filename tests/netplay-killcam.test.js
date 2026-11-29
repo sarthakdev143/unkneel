@@ -339,3 +339,16 @@ test('the dev replay (game.killcam) plays the last clip again from its frozen co
   s.kc.cameraPose(cam);
   assert.ok(Math.abs(cam.z - 10) < 1e-6, 'from the frozen clip, not the ring');
 });
+
+test('a second death starts clean: its cut shows none of the last killcam (its progress, its moment)', () => {
+  const s = stub();
+  run(s, fight());
+  const firsts = [];
+  run(s, fight({ T: 30_000, t0: 26_000 }), {
+    onFrame: () => {
+      if (s.kc.viewing() && firsts.length < 3) firsts.push({ progress: s.kc.hud.progress, phase: s.kc.hud.phase });
+    },
+  });
+  assert.ok(firsts.length === 3);
+  for (const f of firsts) assert.ok(f.progress < 0.05, `the cut at progress ${f.progress}`);
+});
