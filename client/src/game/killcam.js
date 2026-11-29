@@ -198,6 +198,11 @@ export function createKillcam(g) {
     who.you = g.you;
     hud.active = true;
     hud.phase = 'cut';
+    // Nothing of the last killcam on its first frame (its progress, its moment, its lens).
+    hud.progress = 0;
+    hud.held = true;
+    hud.rate = 0;
+    hud.scoped = false;
     hud.shot = 0;
     hud.label = shots[0].label;
     hud.subjectId = shots[0].subject;

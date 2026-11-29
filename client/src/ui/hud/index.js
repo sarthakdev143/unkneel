@@ -16,7 +16,7 @@ import { WEAPONS, MELEE } from '../../../../shared/weapons.js';
 import { heldGunDef } from '../../../../shared/playerState.js';
 import { hudSizeScale, hudScaleFor } from '../../../../shared/hudSize.js';
 import { aimFeel, scopeAlpha } from '../../../../shared/aimFeel.js';
-import { h, flag, opacityCell, pulse } from './util.js';
+import { h, flag, opacityCell, pulse, textCell, scaleCell, boundKey } from './util.js';
 import { createScope } from './scope.js';
 import { createDamage } from './damage.js';
 import { createCrosshair } from './crosshair.js';
@@ -92,7 +92,7 @@ export function createHud() {
   let killcamLoad = null;
   function loadKillcam() {
     killcamLoad ||= import('./killcam.js').then(
-      (m) => add('killcam', m.createKillcam),
+      (m) => add('killcam', (host) => m.createKillcam(host, { h, flag, textCell, scaleCell, pulse, boundKey })),
       (err) => ctx.debug?.reportError('hud.killcam', err),
     );
   }

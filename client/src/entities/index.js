@@ -75,18 +75,9 @@ export function createCharacters() {
   let env = null;
   /** @type {ReturnType<typeof createRemotePlayers>|null} */
   let players = null;
-  /**
-   * The killcam's roster (7.5): the replay's views (game.getReplayViews), drawn with the live soldiers
-   * borrowed by id (`lent`), a pool soldier only for one that is a corpse now (or the victim, you).
-   * While it plays the live roster is suspended: nothing poses or updates it.
-   * @type {ReturnType<typeof createRemotePlayers>|null}
-   */
+  /** The killcam's roster (replayRoster.js, a chunk loaded with an online match), and its load. @type {any} */
   let replay = null;
-  let replaying = false;
-  /** @type {Map<number, any>} */
-  const lent = new Map();
-  /** Spare soldiers to have in the pool before the cut (built one a frame during the death's beat). */
-  let warmSpare = 0;
+  let replayLoad = null;
   /** @type {ReturnType<typeof createCorpses>|null} */
   let corpses = null;
   /** @type {ReturnType<typeof createGrenades>|null} */
@@ -205,7 +196,7 @@ export function createCharacters() {
   }
 
   function clearWorld() {
-    endReplay();
+    replay?.end();
     players?.clear();
     corpses?.clear();
     grenades?.clear();
@@ -217,12 +208,6 @@ export function createCharacters() {
     if (!dogtags) return;
     if (ev.action === 'spawn') dogtags.spawn(ev);
     else dogtags.remove(ev.id);
-  }
-
-  /** The killcam's clock rate (slowed into the moment, 0 on the freeze): the replay's bodies move with it. */
-  function replayRate() {
-    const r = ctx.game?.getReplay?.()?.rate;
-    return Number.isFinite(r) ? Math.max(0, Math.min(1, r)) : 1;
   }
 
   /** PLAYER_DIED: the soldier becomes the corpse; the local player gets one built from the predicted state. */
@@ -267,51 +252,19 @@ export function createCharacters() {
     corpses.add(soldier, p.dx || 0, p.dz || 0, !!p.headshot);
   }
 
-  /** The killcam's replay ends: every borrowed soldier back to its owner, the rest to the pool. */
-  function endReplay() {
-    if (!replaying) return;
-    replaying = false;
-    replay?.clear();
-    for (const [id, soldier] of lent) if (!players?.restore(id, soldier)) pool.release(soldier);
-    lent.clear();
-    if (dogtags) dogtags.object.visible = true;
-  }
-  /** REPLAY_STATE: `lead` gets spare soldiers ready; `play` suspends the live roster; `end` gives it all back. */
-  function onReplayState(p) {
-    if (p.phase === 'lead') warmSpare = 2;
-    else if (p.active) {
-      if (!replaying) players?.hideAll();
-      replaying = true;
-    } else endReplay();
-  }
-  const replaySoldierOf = (id) => replay?.get(id)?.soldier || null;
-  /** A replay event to the replay's bodies (7.5): the live handlers find no borrowed soldier. */
-  function onReplayEvent(p) {
-    if (!replaying) return;
-    switch (p.type) {
-      case 'fire':
-        replaySoldierOf(p.playerId)?.animator.fire();
-        return;
-      case 'reload':
-        replaySoldierOf(p.playerId)?.animator.reload(!!p.empty);
-        return;
-      case 'melee':
-        replaySoldierOf(p.playerId)?.animator.melee(p.kind);
-        return;
-      case 'throw':
-        replaySoldierOf(p.playerId)?.animator.throwEquip(p.kind);
-        return;
-      case 'hit':
-        if (!p.fatal && !p.victimSubject) replaySoldierOf(p.victimId)?.animator.flinch(p.x - p.sx, p.z - p.sz, p.cause === 'knife' ? KNIFE_FLINCH : 1);
-        // The subject's hit: its confirmation on the body, as it saw it.
-        if (p.subject) replay?.flash(p.victimId);
-        return;
-      default:
-    }
+  /** The killcam's roster (replayRoster.js), a chunk asked for with an online match. */
+  function loadReplay() {
+    replayLoad ||= import('./replayRoster.js').then(
+      (m) => {
+        replay = m.createReplayRoster({ ctx, env, players, pool, createRemotePlayers, createSoldier, knifeFlinch: KNIFE_FLINCH });
+      },
+      (err) => ctx?.debug?.reportError?.('characters', err),
+    );
+    return replayLoad;
   }
 
   function anchorWorld(playerId, which, out) {
-    const e = (replaying ? replay : players)?.get(playerId);
+    const e = (replay?.active() ? replay : players)?.get(playerId);
     if (!e || !e.soldier || !e.shown) return null;
     const node = which === 'muzzle' ? e.soldier.animator.getMuzzle() : e.soldier.anchors.head;
     node.updateWorldMatrix(true, false);
@@ -328,26 +281,6 @@ export function createCharacters() {
       // Training (an offline session: every soldier a practice target) draws its tags small and calm (9.9).
       env = { ctx, materials: createKitMaterials(ctx), weapons: createWeaponRack(ctx), pool, tags: createNameTags({ practice: !!ctx?.session?.offline }) };
       players = createRemotePlayers(env);
-      replay = createRemotePlayers({
-        ...env,
-        pool: {
-          acquire(team, weaponId, lod, id) {
-            const soldier = players?.lend(id) || null;
-            if (!soldier) return pool.acquire(team, weaponId, lod);
-            lent.set(id, soldier);
-            soldier.setTeam(team);
-            soldier.setLod(lod);
-            soldier.animator.setWeapon(weaponId || '');
-            return soldier;
-          },
-          release(soldier, id) {
-            if (lent.get(id) === soldier) {
-              lent.delete(id);
-              if (!players?.restore(id, soldier)) pool.release(soldier);
-            } else pool.release(soldier);
-          },
-        },
-      }, { views: () => ctx.game?.getReplayViews?.() || [], tags: false });
       corpses = createCorpses(env);
       grenades = createGrenades(env);
       const on = (name, fn) => offs.push(ctx.events.on(name, fn));
@@ -376,8 +309,8 @@ export function createCharacters() {
         if (p.attackerLocal && !p.victimLocal && !p.fatal) players?.flash(p.victimId);
       });
       on(EV.PLAYER_DIED, onDied);
-      on(EV.REPLAY_STATE, onReplayState);
-      on(EV.REPLAY_EVENT, onReplayEvent);
+      on(EV.REPLAY_STATE, (p) => replay?.state(p));
+      on(EV.REPLAY_EVENT, (p) => replay?.event(p));
       on(EV.PLAYER_SPAWNED, (p) => {
         if (!p.local) players?.respawn(p.playerId, p.primary);
       });
@@ -407,6 +340,7 @@ export function createCharacters() {
       warmed = true;
     },
     onMatchStart(match) {
+      if (!ctx?.session?.offline) loadReplay();
       players?.clear();
       corpses?.clear();
       grenades?.clear();
@@ -426,21 +360,16 @@ export function createCharacters() {
     update(dt) {
       if (!players) return;
       lodBudget.budget = lodMax;
-      // The killcam: its roster instead of the live one (its clock's rate: slowed, held), the corpses hidden.
-      if (replaying) replay.update(dt * replayRate(), lodBudget);
-      else players.update(dt, lodBudget);
+      // The killcam: its roster instead of the live one while it plays, the corpses hidden.
+      const replaying = !!replay?.update(dt, lodBudget);
+      if (!replaying) players.update(dt, lodBudget);
       corpses.update(dt);
-      if (warmSpare > 0) {
-        warmSpare--;
-        if (pool.size() < 2) pool.release(createSoldier(env, { team: 0, lod: 0, weaponId: 'kr7' }));
-      }
       const cam = ctx.engine?.camera?.position;
       const cull = !!cam && ctx.game?.getCameraMode?.() === 'death';
       // Corpses are shown here every frame; a living soldier hidden here keeps its place in the game (its
       // anchors, its events), its name tag goes with it.
       const dead = corpses.list;
       for (let i = 0; i < dead.length; i++) dead[i].soldier.object.visible = !replaying && (!cull || !nearLens(dead[i].soldier, cam));
-      if (dogtags) dogtags.object.visible = !replaying;
       const live = players.list;
       for (let i = 0; cull && i < live.length; i++) {
         const e = live[i];
@@ -451,12 +380,17 @@ export function createCharacters() {
       }
       grenades.update(dt);
       const you = ctx.game?.getLocalId?.() || 0;
-      dogtags?.update(dt, ctx.game?.getTeamOf?.(you) || 0);
+      // Dog tags are the live match's: out of the replay.
+      if (replaying) {
+        if (dogtags) dogtags.object.visible = false;
+      } else dogtags?.update(dt, ctx.game?.getTeamOf?.(you) || 0);
     },
     /** Dev and tests: the soldiers of the live and the replay roster, the corpses. */
     _dev: {
       liveSoldier: (id) => players?.get(id)?.soldier || null,
-      replaySoldier: (id) => replaySoldierOf(id),
+      replaySoldier: (id) => replay?.soldierOf(id) || null,
+      /** The killcam's roster chunk, loaded (onMatchStart asks for it online). */
+      replayReady: () => loadReplay(),
       corpses: () => (corpses ? corpses.list.map((c) => c.soldier) : []),
     },
     getMuzzleWorld: (playerId, out) => anchorWorld(playerId, 'muzzle', out),

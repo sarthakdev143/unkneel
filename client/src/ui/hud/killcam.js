@@ -4,10 +4,9 @@
 // medals they earned on you held for the moment, a 2 px progress hairline, the keys (skip, loadout), the
 // killer's own small reticle and its hit ticks. Everything else of the HUD steps aside while it plays
 // (the kill feed and the chat stay). All from game.getReplay(); writes only on change; motion is
-// transform and opacity.
+// transform and opacity. The HUD's DOM helpers (util.js) come from index.js: this chunk imports none of the HUD's.
 
 import './hudKillcam.css';
-import { h, flag, textCell, scaleCell, pulse, boundKey } from './util.js';
 
 /** The tag's word and the plate's kicker per shot. */
 const WORD = Object.freeze({ killed: '', dropped: 'Dropped', finished: 'Finished', bled: 'Dropped' });
@@ -33,7 +32,9 @@ export function plateName(r) {
   return r.label === 'dropped' || r.label === 'bled' ? r.dropperName || r.killerName : r.killerName;
 }
 
-export function createKillcam(hud) {
+/** @param {any} hud @param {any} u util.js's h, flag, textCell, scaleCell, pulse, boundKey */
+export function createKillcam(hud, u) {
+  const { h, flag, textCell, scaleCell, pulse, boundKey } = u;
   const ctx = hud.ctx;
   const el = h('div', 'hud-kc', hud.root);
   h('div', 'hud-kc__bar hud-kc__bar--top', el);

@@ -52,6 +52,9 @@ async function setup() {
   };
   const characters = createCharacters();
   await characters.init(ctx);
+  // The killcam's roster is a chunk an online match asks for (onMatchStart).
+  characters.onMatchStart({});
+  await characters._dev.replayReady();
   const frame = (n = 1) => {
     for (let i = 0; i < n; i++) characters.update(DT);
   };
@@ -143,6 +146,10 @@ test('the local corpse, the tags and the dog tags are hidden during the replay',
   assert.equal(sprites(), before, 'no name tag on the replay bodies');
   const tags = t.scene.children.filter((o) => o.isSprite && o.visible && o.name !== 'warm-name-tag');
   assert.equal(tags.length, 0, 'no name tag drawn in the replay');
+  t.events.emit(EV.DOG_TAG, { action: 'spawn', id: 77, x: 0, y: 0, z: 0, team: TEAM.ALPHA });
+  t.frame(1);
+  const plates = t.scene.children.find((o) => o.name === 'dogtags');
+  assert.equal(plates.visible, false, 'the dog tags belong to the live match');
 });
 
 test('the end: borrowed bodies go back and are posed live again; the victim\'s goes to the pool', async () => {
