@@ -473,7 +473,7 @@
   line-height: var(--bl-leading-line);
 }
 /* Challenges (progression): today's three as short bars, top right (each its progress, brass when done),
-   and "2 left · 9h 12m" bottom right, where LOADOUT names its gun. */
+   and "2 left · 9h 12m" right under them (the label keeps the foot of the tile to itself). */
 .sh-home__days {
   position: absolute;
   top: calc(18 * var(--u));
@@ -501,8 +501,8 @@
 }
 .sh-home__dayline {
   position: absolute;
+  top: calc(30 * var(--u));
   right: calc(16 * var(--u));
-  bottom: calc(16 * var(--u));
   color: var(--sh-m-ink-3);
   font-stretch: var(--bl-width-item);
   font-size: var(--bl-size-label);
@@ -585,8 +585,8 @@
     width: calc(18 * var(--u));
   }
   .sh-home__dayline {
+    top: calc(22 * var(--u));
     right: calc(12 * var(--u));
-    bottom: calc(10 * var(--u));
   }
   .sh-home__logo,
   .sh-home__corner {

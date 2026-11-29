@@ -96,8 +96,10 @@ export function createHud() {
     laneLoad ||= import('./lane.js').then(
       (m) => {
         const kit = { h, flag, scaleCell, textCell, pulse };
-        add('progressToast', (hh) => m.createProgressToast(hh, kit));
+        // The stamp first: on a frame that brings both a level and a tick, it takes the lane before the toast
+        // would show (the toast then waits, its sound with it).
         add('level', (hh) => m.createLevelStamp(hh, kit));
+        add('progressToast', (hh) => m.createProgressToast(hh, kit));
       },
       (err) => {
         laneLoad = null;

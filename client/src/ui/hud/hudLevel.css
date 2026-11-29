@@ -101,6 +101,24 @@
   transform-origin: left center;
 }
 
+/* The challenge toast steps aside at once while the stamp holds the lane (progressToast.js is-yield): never under it. */
+.hud-ptoast.is-yield {
+  opacity: 0;
+  visibility: hidden;
+  transition: none;
+}
+/* The Daily set beat (progressToast.js is-set): the toast in brass, the day's reward. */
+.hud-ptoast.is-set {
+  background: linear-gradient(to right, rgba(201, 166, 107, 0.36), rgba(201, 166, 107, 0.14) 70%, rgba(201, 166, 107, 0));
+}
+.hud-ptoast.is-set .hud-ptoast__title,
+.hud-ptoast.is-set .hud-ptoast__count {
+  color: var(--hud-accent);
+}
+.hud-ptoast.is-set .hud-ptoast__fill {
+  background: var(--hud-accent);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .hud-lvl,
   .hud-lvl.is-active {

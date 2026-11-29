@@ -99,7 +99,9 @@ async function recorder() {
   const cdp = await context.newCDPSession(page);
   const times = [];
   const segs = [];
+  let stopped = false;
   cdp.on('Page.screencastFrame', (fr) => {
+    if (stopped) return;
     writeFileSync(join(frames, `f${String(times.length).padStart(5, '0')}.jpg`), Buffer.from(fr.data, 'base64'));
     times.push(fr.metadata.timestamp);
     cdp.send('Page.screencastFrameAck', { sessionId: fr.sessionId }).catch(() => {});
@@ -109,6 +111,7 @@ async function recorder() {
     /** A segment of the film: from now for `secs` seconds (wall clock: the frames' own). */
     segment: (secs) => segs.push([Date.now() / 1000, Date.now() / 1000 + secs]),
     async stop() {
+      stopped = true;
       await cdp.send('Page.stopScreencast').catch(() => {});
       const ff = process.env.FFMPEG || 'ffmpeg';
       const lines = [];

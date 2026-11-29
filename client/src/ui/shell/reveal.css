@@ -25,8 +25,8 @@
 }
 .sh-rv__pic {
   position: relative;
-  width: calc(132 * var(--u));
-  height: calc(56 * var(--u));
+  width: calc(156 * var(--u));
+  height: calc(62 * var(--u));
   overflow: hidden;
 }
 .sh-rv__art {
@@ -49,7 +49,7 @@
   inset: 0;
   z-index: 0;
   background-repeat: repeat;
-  background-size: calc(36 * var(--u)) calc(36 * var(--u));
+  background-size: calc(30 * var(--u)) calc(30 * var(--u));
   -webkit-mask: var(--sh-rv-mask) center / contain no-repeat;
   mask: var(--sh-rv-mask) center / contain no-repeat;
 }

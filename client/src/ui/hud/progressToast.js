@@ -57,6 +57,8 @@ export function createProgressToast(hud, { h, flag, scaleCell, textCell }) {
   const setDone = flag(el, 'is-done');
   const setSet = flag(el, 'is-set');
   const setHeld = flag(el, 'is-held');
+  /** The level stamp holds the lane: a toast it set aside is gone at once (hudLevel.css), never under it. */
+  const setYield = flag(el, 'is-yield');
 
   /** @typedef {{id: string, label: string, progress: number, target: number, done: boolean, period?: string, set?: boolean, quiet?: boolean}} Tick */
   /** @type {Tick[]} */
@@ -147,6 +149,7 @@ export function createProgressToast(hud, { h, flag, scaleCell, textCell }) {
         current = null;
         setActive(false);
       }
+      setYield(lane);
       if (!current && !lane && queue.length > 0) show(queue.shift(), S.now);
       setHeld(held);
     },
@@ -160,6 +163,7 @@ export function createProgressToast(hud, { h, flag, scaleCell, textCell }) {
       setPlayed = false;
       setActive(false);
       setHeld(false);
+      setYield(false);
     },
   };
 }

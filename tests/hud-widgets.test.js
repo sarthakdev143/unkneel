@@ -2377,6 +2377,32 @@ test('level stamp (progression): LEVEL_UP brings the lazy lane (lane.js), whose 
   h.ok();
 });
 
+test('progression lane: a level and a done tick on one frame: the stamp first, then the toast with its own chirp; never one under the other', opts, async () => {
+  const h = harness();
+  await h.hud.loadLane();
+  const sounds = (id) => h.emitted.filter(([name, p]) => name === EV.UI_SOUND && p.id === id).length;
+  h.emit(EV.LEVEL_UP, { level: 18 });
+  h.emit(EV.CHALLENGE_TICK, { tick: { id: 'd_kills', label: 'Get 25 kills', progress: 25, target: 25, done: true, period: 'daily' } });
+  h.frames(1);
+  assert.ok(h.has('hud-lvl', 'is-active'));
+  assert.equal(h.has('hud-ptoast', 'is-active'), false, 'the toast waits');
+  assert.equal(sounds('complete'), 0, 'and its chirp with it');
+  assert.equal(sounds('levelup'), 1);
+  h.frames(Math.ceil(2800 / 16) + 4);
+  assert.equal(h.has('hud-lvl', 'is-active'), false);
+  assert.ok(h.has('hud-ptoast', 'is-active'), 'then the toast');
+  assert.equal(sounds('complete'), 1, 'with its chirp');
+  // A stamp over a toast already up: the toast is gone at once (is-yield), and back after it, quietly.
+  h.frames(Math.ceil(2400 / 16) + 4);
+  h.emit(EV.CHALLENGE_TICK, { tick: { id: 'd_headshots', label: 'Get 8 headshot kills', progress: 3, target: 8, done: false, period: 'daily' } });
+  h.frames(2);
+  assert.ok(h.has('hud-ptoast', 'is-active'));
+  h.emit(EV.LEVEL_UP, { level: 19 });
+  h.frames(2);
+  assert.ok(h.has('hud-ptoast', 'is-yield'), 'stepped aside at once');
+  h.ok();
+});
+
 test('hints: no peek & fire lock card (peek & fire is free); the cook meter still outranks spawn protection', opts, () => {
   const h = harness();
   const kinds = h.el('hud-hints').querySelectorAll('.hud-hint').map((n) => n.className.match(/hud-hint--(\w+)/)[1]);
