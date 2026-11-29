@@ -18,7 +18,8 @@
 // flag is the rise: the stance comes back up through the same filters.
 
 import * as THREE from 'three';
-import { PFLAG, MELEE_KIND } from '../../../../shared/constants.js';
+import { PFLAG, MELEE_KIND, MOVE } from '../../../../shared/constants.js';
+import { headHeight, leanAmount } from '../../../../shared/pose.js';
 import { WEAPONS, MELEE } from '../../../../shared/weapons.js';
 import { createRayHit } from '../../../../shared/sim/world.js';
 import { B } from './rig.js';
@@ -37,6 +38,10 @@ const AIM_HOLD = 1.1; // seconds the weapon stays up after the last shot
  * the line (updateDead), so nothing pops on the first dead frame.
  */
 export const DEATH_BLEND = 0.24;
+/** The `head` anchor in the head bone's frame (rig.js ANCHORS): the point the hit test is held to. */
+const HEAD_ANCHOR_Y = 0.085;
+const HEAD_ANCHOR_Z = -0.008;
+const _head = new THREE.Vector3();
 /**
  * Seconds a soldier keeps its weapon's reload split (lod 1's magazine as a mesh of its own,
  * weaponRack.js) after a reload ends: a reload straight after does not swap the meshes back and
@@ -305,11 +310,13 @@ export function createAnimator(soldier) {
       const vel = Math.exp(-VELOCITY_RATE * dt);
       S.mvx = tx + (S.mvx - tx) * vel;
       S.mvz = tz + (S.mvz - tz) * vel;
-      // Stance changes pass through two filters: they ease in as well as out (a body has inertia).
+      // hitbox-sync: the stance follows the sim's crouchT exactly (movement.js blendCrouch: 1 / CROUCH_TIME
+      // per second toward the flag), so the drawn body goes down and up with the server's hit zones.
       const stage = Math.exp(-24 * dt);
       const crouch = flags & (PFLAG.CROUCHED | PFLAG.SLIDING) ? 1 : 0;
-      S.crouchIn = crouch + (S.crouchIn - crouch) * stage;
-      S.crouch = S.crouchIn + (S.crouch - S.crouchIn) * stage;
+      const ramp = dt / MOVE.CROUCH_TIME;
+      S.crouch = crouch > S.crouch ? (S.crouch + ramp < crouch ? S.crouch + ramp : crouch) : S.crouch - ramp > crouch ? S.crouch - ramp : crouch;
+      S.crouchIn = S.crouch;
       const sprint = flags & PFLAG.SPRINTING ? 1 : 0;
       S.sprint = sprint + (S.sprint - sprint) * Math.exp(-9 * dt);
       const slide = sliding ? 1 : 0;
@@ -335,6 +342,18 @@ export function createAnimator(soldier) {
     gestureFlags.melee = (flags & PFLAG.MELEE) !== 0;
   }
 
+  /**
+   * hitbox-sync: where the drawn head is against the server's head sphere (HITBOX, on the feet axis at
+   * headHeight(crouchT), moved by the lean's offset), in the soldier's frame; locomotion moves the pelvis
+   * by what is over its tolerance on the next frame (locomotion.js HEAD_TOL).
+   */
+  function headToHitbox() {
+    _head.set(0, HEAD_ANCHOR_Y, HEAD_ANCHOR_Z).applyQuaternion(pose.mq[B.HEAD]).add(pose.mp[B.HEAD]);
+    const a = leanAmount(S.lean || 0);
+    loco.headErrY = _head.y - (headHeight(S.crouch) - MOVE.LEAN_DROP * (a < 0 ? -a : a));
+    loco.headErrZ = _head.z;
+  }
+
   function updateAlive(dt) {
     smoothInputs(dt);
     if (fresh) {
@@ -344,6 +363,7 @@ export function createAnimator(soldier) {
     g.advance(dt, gestureFlags);
     loco.update(dt, S, pose);
     upper.update(dt, S, pose, loco, g, weapon);
+    headToHitbox();
     applyParts();
     updateSplit(dt);
     applyAttachments();
