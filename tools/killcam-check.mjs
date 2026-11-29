@@ -1,0 +1,566 @@
+#!/usr/bin/env node
+// The killcam in a real browser on the real GPU (CONTRACT 7.5 "Killcam", 12): every kind of death, staged
+// through the server object this script owns (its own server in this process, a fresh DATA_DIR, never
+// port 3000), the page and the server stepped in LOCKSTEP a frame at a time (the server's clock is this
+// script's: server/clock.js setServerClock; the page's performance.now and its frames are this script's
+// too), so every frame is the frame the game would draw at 60 fps, whatever the capture costs.
+//
+// Each death: gunfire, a headshot, the knife, a frag, RISE's DROPPED / FINISHED two-shot, a bleed-out,
+// a fall (no killcam: the death card's short card), a killer who leaves during the beat. Asserted:
+//   - the camera goes to 'replay' 0.55 to 0.7 s after the death, and is back before (or at) the respawn;
+//   - RENDERED PIXELS: at the moment the victim's body is drawn (it changes pixels round its chest when
+//     hidden), and the killer's crosshair is within 30 px of it (bots fire at what is there: lag 0);
+//   - no frame of the replay costs more than the alive frames do (app.frame + gl.finish, ms, A/B in this
+//     run) by more than its margin, and no shader program is made by a killcam;
+//   - two shots for the two-shot, their labels DROPPED then FINISHED.
+// Screenshots of each death's beats, and with --video a clip (two killcams, one a two-shot).
+//
+//   npx vite build && node tools/killcam-check.mjs [--port 3173] [--dist dist] [--quality low] [--shots <dir>]
+//        [--only gun,knife,...] [--video <file.mp4>] [--headed]
+import { chromium } from 'playwright-core';
+import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { resolve, dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { execFileSync } from 'node:child_process';
+
+const arg = (name, fallback) => {
+  const at = process.argv.indexOf(`--${name}`);
+  return at > 0 ? process.argv[at + 1] : fallback;
+};
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const PORT = Number(arg('port', 3173));
+if (PORT === 3000 || PORT === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');
+const DIST = resolve(ROOT, arg('dist', 'dist'));
+const HEADED = process.argv.includes('--headed');
+const QUALITY = arg('quality', 'low');
+const SHOTS = resolve(arg('shots', 'C:\\Users\\umesh\\.claude\\unkneel-tools\\killcam\\shots'));
+const ONLY = arg('only', '') ? new Set(arg('only', '').split(',')) : null;
+const VIDEO = arg('video', '');
+const imp = (p) => import(pathToFileURL(resolve(ROOT, p)).href);
+const { startServer } = await imp('server/index.js');
+const { setServerClock } = await imp('server/clock.js');
+const { createAccountsFromEnv } = await imp('server/accounts/index.js');
+const { spawnProjectile, applyDamage } = await imp('server/combat.js');
+const { dropPlayer } = await imp('server/downs.js');
+const { IDLE_BRAIN } = await imp('server/botApi.js');
+const { BUTTON, KNIFE_SLOT, RAY, ZONE, TICK_MS } = await imp('shared/constants.js');
+const { eyeHeight, chestHeight, headHeight } = await imp('shared/pose.js');
+const { yawFromDir, pitchFromDir } = await imp('shared/math.js');
+
+const VIEW = { width: 1280, height: 720 };
+const DT = 1000 / 60;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+mkdirSync(SHOTS, { recursive: true });
+
+// ---- the shared timeline: real until the page is in its match, then stepped by this script ----
+let vt = 0;
+let stepped = false;
+setServerClock(() => (stepped ? vt : performance.now()));
+
+const dataDir = mkdtempSync(join(tmpdir(), 'unkneel-killcam-'));
+const accounts = await createAccountsFromEnv({ env: { DATA_DIR: dataDir }, dataDir });
+const server = await startServer({ port: PORT, distDir: DIST, quiet: true, accounts, host: '127.0.0.1' });
+const browser = await chromium.launch({
+  executablePath: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+  headless: !HEADED,
+  args: [...(HEADED ? [] : ['--headless=new']), '--use-angle=d3d11', '--enable-gpu', '--mute-audio', '--ignore-gpu-blocklist', `--window-size=${VIEW.width + 16},${VIEW.height + 120}`,
+    '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'],
+});
+
+/** In the page: take over its clock and its frames (fpclip's way), and keep the frame costs. */
+const TAKE_OVER = () => {
+  const realNow = performance.now.bind(performance);
+  window.__vt = realNow();
+  performance.now = () => window.__vt;
+  window.__queued = [];
+  window.requestAnimationFrame = (fn) => {
+    window.__queued.push(fn);
+    return 1;
+  };
+  const ctx = window.__bl.ctx;
+  const gl = ctx.engine.renderer.getContext();
+  window.__costs = [];
+  window.__step = (n, dt) => {
+    let last = null;
+    for (let i = 0; i < n; i++) {
+      window.__vt += dt;
+      const t0 = realNow();
+      window.__bl.app.frame(window.__vt);
+      gl.finish();
+      const ms = realNow() - t0;
+      const r = ctx.game.getReplay?.();
+      last = { mode: ctx.game.getCameraMode(), app: ctx.app.getState(), dead: !!ctx.game.getDeathInfo(), ms, replay: r ? { phase: r.phase, label: r.label, shot: r.shot, shots: r.shots, progress: r.progress, held: r.held, killer: r.killerName, dropper: r.dropperName } : null };
+      window.__costs.push([last.mode, ms]);
+    }
+    return last;
+  };
+  return realNow();
+};
+
+/** In the page, at the moment: is the victim's replay body drawn, and where is it from the crosshair? */
+const PIXELS = () => {
+  const ctx = window.__bl.ctx;
+  const id = ctx.game.getLocalId();
+  const soldier = ctx.characters._dev.replaySoldier(id);
+  if (!soldier) return { body: -1, off: -1, why: 'no replay body for the victim' };
+  const r = ctx.engine.renderer;
+  const cam = ctx.engine.camera;
+  const scene = ctx.engine.scene;
+  const gl = r.getContext();
+  const chest = soldier.anchors.chest || soldier.anchors.head;
+  chest.updateWorldMatrix(true, false);
+  const p = chest.getWorldPosition(chest.position.clone());
+  const ndc = p.clone().project(cam);
+  const w = gl.drawingBufferWidth;
+  const h = gl.drawingBufferHeight;
+  const sx = ((ndc.x + 1) / 2) * w;
+  const sy = ((1 - ndc.y) / 2) * h;
+  const css = w / window.innerWidth;
+  const off = Math.hypot(sx - w / 2, sy - h / 2) / css;
+  const read = () => {
+    const px = new Uint8Array(w * h * 4);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    return px;
+  };
+  r.setRenderTarget(null);
+  r.render(scene, cam);
+  const a = read();
+  soldier.object.visible = false;
+  r.render(scene, cam);
+  const b = read();
+  soldier.object.visible = true;
+  let changed = 0;
+  const bw = Math.round(90 * css);
+  const bh = Math.round(160 * css);
+  const gy = h - Math.round(sy);
+  for (let y = Math.max(0, gy - bh); y < Math.min(h, gy + bh); y++) {
+    for (let x = Math.max(0, Math.round(sx) - bw); x < Math.min(w, Math.round(sx) + bw); x++) {
+      const i = (y * w + x) * 4;
+      if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 18) changed++;
+    }
+  }
+  return { body: Math.round(changed / (css * css)), off: Math.round(off), inFront: ndc.z < 1 };
+};
+
+let failures = 0;
+const report = [];
+const fail = (why) => {
+  failures++;
+  console.log(`   FAIL ${why}`);
+};
+
+/** One frame (or n) of both: the server ticks to the new time, its frames reach the page, the page draws. */
+async function step(page, n = 1) {
+  let last = null;
+  for (let i = 0; i < n; i++) {
+    vt += DT;
+    server.rooms.pump();
+    await sleep(2);
+    last = await page.evaluate(([dt]) => window.__step(1, dt), [DT]);
+  }
+  return last;
+}
+async function shot(page, name) {
+  await page.screenshot({ path: join(SHOTS, `${name}.png`) });
+}
+
+function liveMatch(room) {
+  const match = room.match;
+  const me = [...match.players.values()].find((p) => !p.room?.isBot);
+  const bots = [...match.players.values()].filter((p) => p.room?.isBot);
+  return { match, me, bots };
+}
+function free(world, x, y, z) {
+  return !world.overlapBox(x - 0.45, y + 0.05, z - 0.45, x + 0.45, y + 1.85, z + 0.45, RAY.ALL);
+}
+/** A spot `dist` m from the local player, on its floor, in clear sight of its eye. */
+function spotNear(match, me, dist) {
+  const w = match.world;
+  const s = me.state;
+  for (let k = 0; k < 16; k++) {
+    const a = (k / 16) * Math.PI * 2;
+    const x = s.x + Math.sin(a) * dist;
+    const z = s.z + Math.cos(a) * dist;
+    if (!free(w, x, s.y, z)) continue;
+    if (!w.lineOfSight(s.x, s.y + 1.6, s.z, x, s.y + 1.6, z, RAY.ALL) || !w.lineOfSight(s.x, s.y + 1.0, s.z, x, s.y + 1.0, z, RAY.ALL)) continue;
+    let clear = true;
+    for (let d = 0.5; d < dist && clear; d += 0.5) clear = free(w, s.x + Math.sin(a) * d, s.y, s.z + Math.cos(a) * d);
+    if (clear) return { x, y: s.y, z };
+  }
+  return null;
+}
+function place(p, at) {
+  Object.assign(p.state, { x: at.x, y: at.y, z: at.z, vx: 0, vy: 0, vz: 0, spawnProt: 0 });
+}
+/** A brain that faces `target` and holds `buttons` (with `slot`), aiming at its chest or its head. */
+function aimBrain(bot, target, { buttons = BUTTON.FIRE, slot = 0, zone = 'chest' } = {}) {
+  bot.brain = {
+    think() {
+      const s = bot.state;
+      const t = target.state;
+      const ey = s.y + eyeHeight(s.crouchT);
+      const ty = t.y + (zone === 'head' ? headHeight(t.crouchT) : chestHeight(t.crouchT));
+      return { buttons: target.state.alive ? buttons : 0, yaw: yawFromDir(t.x - s.x, t.z - s.z), pitch: pitchFromDir(t.x - s.x, ty - ey, t.z - s.z), slot };
+    },
+    onEvent() {},
+    dispose() {},
+  };
+}
+
+/**
+ * After a death: step until the respawn, keep the beats' screenshots, check the timing and the pixels.
+ * @returns {Promise<any>}
+ */
+async function followDeath(page, name, { expectKillcam = true, shots = 1, onLead = null, frames = null } = {}) {
+  const rec = { name, frames: 0, firstReplay: -1, lastReplay: -1, respawn: -1, labels: [], pixels: null, replayMs: [], ms: [] };
+  let t = 0;
+  let shotTaken = { death: false, cut: false, mid: false, moment: false, back: false };
+  let lastLabel = '';
+  for (let i = 0; i < 60 * 7; i++) {
+    const f = await step(page);
+    t = (i + 1) / 60;
+    rec.frames++;
+    frames?.(f, i);
+    if (f.mode === 'replay') {
+      if (rec.firstReplay < 0) rec.firstReplay = t;
+      rec.lastReplay = t;
+      rec.replayMs.push(f.ms);
+    } else if (f.mode === 'first') rec.ms.push(f.ms);
+    if (f.replay && f.replay.label !== lastLabel) {
+      lastLabel = f.replay.label;
+      rec.labels.push(lastLabel);
+    }
+    if (i === 10 && onLead) await onLead();
+    if (!shotTaken.death && t > 0.3) {
+      shotTaken.death = true;
+      await shot(page, `${name}-1-death`);
+    }
+    if (!shotTaken.cut && f.mode === 'replay' && f.replay && f.replay.progress > 0.02) {
+      shotTaken.cut = true;
+      await shot(page, `${name}-2-cut`);
+    }
+    if (!shotTaken.mid && f.replay && f.replay.progress > 0.45) {
+      shotTaken.mid = true;
+      await shot(page, `${name}-3-mid`);
+    }
+    if (!shotTaken.moment && f.replay && f.replay.held && f.replay.progress > 0.9) {
+      shotTaken.moment = true;
+      await shot(page, `${name}-4-moment`);
+      rec.pixels = await page.evaluate(PIXELS);
+    }
+    if (!shotTaken.back && rec.firstReplay > 0 && f.mode === 'death') {
+      shotTaken.back = true;
+      await shot(page, `${name}-5-back`);
+    }
+    if (!f.dead && rec.frames > 30) {
+      rec.respawn = t;
+      break;
+    }
+  }
+  const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
+  const p95 = (a) => (a.length ? [...a].sort((x, y) => x - y)[Math.floor(a.length * 0.95)] : 0);
+  rec.replayMean = +mean(rec.replayMs).toFixed(2);
+  rec.replayP95 = +p95(rec.replayMs).toFixed(2);
+  rec.replayMax = +Math.max(0, ...rec.replayMs).toFixed(2);
+  delete rec.replayMs;
+  delete rec.ms;
+  console.log(`   ${name}: replay ${rec.firstReplay.toFixed(2)}..${rec.lastReplay.toFixed(2)} s, respawn ${rec.respawn.toFixed(2)} s, labels ${rec.labels.join(' > ') || '-'}, pixels ${JSON.stringify(rec.pixels)}, replay frame ${rec.replayMean} / ${rec.replayP95} / ${rec.replayMax} ms`);
+  if (!expectKillcam) {
+    if (rec.firstReplay >= 0) fail(`${name}: a killcam where there should be none`);
+    return rec;
+  }
+  if (rec.firstReplay < 0) {
+    fail(`${name}: no killcam`);
+    return rec;
+  }
+  if (rec.firstReplay < 0.54 || rec.firstReplay > 0.72) fail(`${name}: the cut at ${rec.firstReplay.toFixed(2)} s`);
+  if (rec.respawn > 0 && rec.lastReplay > rec.respawn) fail(`${name}: the replay ran past the respawn`);
+  if (rec.respawn < 0) fail(`${name}: no respawn within 7 s`);
+  const wantLabels = shots > 1 ? ['dropped', 'finished'] : null;
+  if (wantLabels && rec.labels.join() !== wantLabels.join()) fail(`${name}: labels ${rec.labels.join()} (want ${wantLabels.join()})`);
+  if (!rec.pixels) fail(`${name}: never reached the moment`);
+  else if (rec.pixels.body < 80) fail(`${name}: the victim's body drew ${rec.pixels.body} px at the moment`);
+  else if (rec.pixels.off > 30) fail(`${name}: the crosshair ${rec.pixels.off} px off the victim`);
+  return rec;
+}
+
+/** Wait (stepping) until the local player is alive, spawned and out of its protection. */
+async function untilAlive(page, me) {
+  for (let i = 0; i < 60 * 8; i++) {
+    const f = await step(page);
+    if (!f.dead && me.state.alive && me.state.spawnProt <= 0 && f.mode === 'first') return;
+  }
+  throw new Error('the local player never came back');
+}
+async function untilDead(page, limit = 6) {
+  for (let i = 0; i < 60 * limit; i++) {
+    const f = await step(page);
+    if (f.dead) return true;
+  }
+  return false;
+}
+async function untilDowned(page, me, limit = 6) {
+  for (let i = 0; i < 60 * limit; i++) {
+    await step(page);
+    if (me.state.downed) return true;
+  }
+  return false;
+}
+
+/** A page in a match of `mode`, the bots idle, the clocks taken over. */
+async function openMatch(mode) {
+  const context = await browser.newContext({ viewport: VIEW });
+  const page = await context.newPage();
+  page.on('pageerror', (e) => console.log('[pageerror]', e.message));
+  stepped = false;
+  await page.goto(`http://127.0.0.1:${PORT}/?mute=1&autoplay=1&map=drydock&bots=3${mode === 'rise' ? '&mode=rise' : ''}&quality=${QUALITY}`);
+  await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'live', null, { timeout: 240000, polling: 250 });
+  const room = server.rooms.get(await page.evaluate(() => window.__bl.ctx.game.getRoom()?.code || null));
+  const live = liveMatch(room);
+  for (const b of live.bots) b.brain = IDLE_BRAIN;
+  // The local player stands still (its input is the autoplay's: replaced).
+  await page.evaluate(() => window.__bl.ctx.input.setOverride(() => ({ buttons: 0, dx: 0, dy: 0, slot: 0 })));
+  await sleep(1500);
+  // From here on one timeline, stepped: the server's from now, the page's from its now.
+  vt = performance.now();
+  stepped = true;
+  await page.evaluate(TAKE_OVER);
+  await step(page, 30);
+  return { context, page, room, ...live };
+}
+
+/** Stage a death: the killer placed `dist` m off with its brain, my health set; then follow it. */
+async function gunDeath(m, name, { dist = 11, zone = 'chest', health = 45, slot = 0, buttons = BUTTON.FIRE, leave = false } = {}) {
+  const { page, me, bots, room } = m;
+  await untilAlive(page, me);
+  const killer = bots.find((b) => b.state.team !== me.state.team && b.state.alive) || bots[0];
+  const at = spotNear(m.match, me, dist);
+  if (!at) {
+    fail(`${name}: no clear spot ${dist} m from the player`);
+    return null;
+  }
+  place(killer, at);
+  aimBrain(killer, me, { buttons: 0, slot });
+  // In place for the whole window before the shots.
+  await step(page, 150);
+  me.state.health = health;
+  me.state.spawnProt = 0;
+  killer.state.spawnProt = 0;
+  aimBrain(killer, me, { buttons, slot, zone });
+  if (!(await untilDead(page))) {
+    fail(`${name}: the player was not killed`);
+    killer.brain = IDLE_BRAIN;
+    return null;
+  }
+  killer.brain = IDLE_BRAIN;
+  return followDeath(page, name, { onLead: leave ? async () => room.removePlayer(killer.id, 'bot') : null });
+}
+
+async function fragDeath(m, name) {
+  const { page, me, bots, match } = m;
+  await untilAlive(page, me);
+  const killer = bots.find((b) => b.state.team !== me.state.team && b.state.alive) || bots[0];
+  const at = spotNear(match, me, 7);
+  if (!at) return fail(`${name}: no spot`);
+  place(killer, at);
+  aimBrain(killer, me, { buttons: 0 });
+  await step(page, 150);
+  me.state.health = 25;
+  me.state.spawnProt = 0;
+  const s = killer.state;
+  const t = me.state;
+  const T = 0.9;
+  const oy = s.y + 1.5;
+  spawnProjectile(match, killer, { kind: 'frag', ox: s.x, oy, oz: s.z, vx: (t.x - s.x) / T, vy: (t.y + 0.4 - oy + 0.5 * 9.81 * T * T) / T, vz: (t.z - s.z) / T, fuse: 1.3 });
+  if (!(await untilDead(page))) return fail(`${name}: the frag did not kill`);
+  killer.brain = IDLE_BRAIN;
+  return followDeath(page, name);
+}
+
+async function fallDeath(m, name) {
+  const { page, me, match } = m;
+  await untilAlive(page, me);
+  const s = me.state;
+  applyDamage(match, me, 0, 1000, 'fall', ZONE.NONE, s.x, s.y, s.z, s.x, s.y, s.z);
+  if (!(await untilDead(page))) return fail(`${name}: no death`);
+  return followDeath(page, name, { expectKillcam: false });
+}
+
+/** RISE: dropped by one, finished a while later by another (or the same). */
+async function twoShot(m, name) {
+  const { page, me, bots, match } = m;
+  await untilAlive(page, me);
+  const enemies = bots.filter((b) => b.state.team !== me.state.team);
+  const dropper = enemies[0];
+  const finisher = enemies[1] || enemies[0];
+  const a = spotNear(match, me, 10);
+  const b = spotNear(match, me, 6) || a;
+  place(dropper, a);
+  if (finisher !== dropper) place(finisher, { x: b.x + 0.01, y: b.y, z: b.z });
+  aimBrain(dropper, me, { buttons: 0 });
+  aimBrain(finisher, me, { buttons: 0 });
+  await step(page, 150);
+  me.state.health = 20;
+  me.state.spawnProt = 0;
+  for (const p of [dropper, finisher]) p.state.spawnProt = 0;
+  aimBrain(dropper, me);
+  if (!(await untilDowned(page, me))) return fail(`${name}: never dropped`);
+  dropper.brain = IDLE_BRAIN;
+  aimBrain(dropper, me, { buttons: 0 });
+  // A couple of seconds on the knees, past the grace.
+  await step(page, 125);
+  me.downGraceUntil = 0;
+  aimBrain(finisher, me, { zone: 'chest' });
+  if (!(await untilDead(page))) return fail(`${name}: never finished`);
+  finisher.brain = IDLE_BRAIN;
+  dropper.brain = IDLE_BRAIN;
+  return followDeath(page, name, { shots: 2 });
+}
+
+async function bleedOut(m, name) {
+  const { page, me, bots, match } = m;
+  await untilAlive(page, me);
+  const dropper = bots.find((b) => b.state.team !== me.state.team);
+  place(dropper, spotNear(match, me, 9));
+  aimBrain(dropper, me, { buttons: 0 });
+  await step(page, 150);
+  me.state.health = 20;
+  me.state.spawnProt = 0;
+  dropper.state.spawnProt = 0;
+  aimBrain(dropper, me);
+  if (!(await untilDowned(page, me))) return fail(`${name}: never dropped`);
+  dropper.brain = IDLE_BRAIN;
+  if (!(await untilDead(page, 11))) return fail(`${name}: never bled out`);
+  return followDeath(page, name);
+}
+
+/** The program count before and after a killcam (no shader made mid-match). */
+const programs = (page) => page.evaluate(() => window.__bl.ctx.engine.renderer.info.programs?.length ?? -1);
+const costs = (page) => page.evaluate(() => {
+  const by = {};
+  for (const [mode, ms] of window.__costs) (by[mode] ||= []).push(ms);
+  const out = {};
+  for (const [mode, list] of Object.entries(by)) {
+    list.sort((a, b) => a - b);
+    out[mode] = { n: list.length, mean: +(list.reduce((a, b) => a + b, 0) / list.length).toFixed(2), p95: +list[Math.floor(list.length * 0.95)].toFixed(2), max: +list[list.length - 1].toFixed(2) };
+  }
+  return out;
+});
+
+const want = (name) => !ONLY || ONLY.has(name);
+try {
+  if (VIDEO) {
+    await recordVideo();
+  } else {
+    if (['gun', 'headshot', 'knife', 'frag', 'fall', 'left'].some(want)) {
+      console.log(`TDM at ${QUALITY}`);
+      const m = await openMatch('tdm');
+      await untilAlive(m.page, m.me);
+      const before = await programs(m.page);
+      if (want('gun')) report.push(await gunDeath(m, `gun-${QUALITY}`));
+      if (want('headshot')) report.push(await gunDeath(m, `headshot-${QUALITY}`, { zone: 'head', health: 30 }));
+      if (want('knife')) report.push(await gunDeath(m, `knife-${QUALITY}`, { dist: 1.3, health: 40, slot: KNIFE_SLOT }));
+      if (want('frag')) report.push(await fragDeath(m, `frag-${QUALITY}`));
+      if (want('left')) report.push(await gunDeath(m, `left-${QUALITY}`, { leave: true }));
+      if (want('fall')) report.push(await fallDeath(m, `fall-${QUALITY}`));
+      const after = await programs(m.page);
+      const c = await costs(m.page);
+      console.log(`   programs ${before} -> ${after}; frame cost by camera mode ${JSON.stringify(c)}`);
+      if (after !== before) fail(`a killcam made ${after - before} shader programs`);
+      if (c.replay && c.first && c.replay.mean > c.first.mean * 1.1 + 0.5) fail(`replay frames ${c.replay.mean} ms against ${c.first.mean} ms alive`);
+      report.push({ name: `tdm-${QUALITY}`, programs: [before, after], costs: c });
+      await m.context.close();
+    }
+    if (['twoshot', 'bleed'].some(want)) {
+      console.log(`RISE at ${QUALITY}`);
+      const m = await openMatch('rise');
+      if (want('twoshot')) report.push(await twoShot(m, `twoshot-${QUALITY}`));
+      if (want('bleed')) report.push(await bleedOut(m, `bleed-${QUALITY}`));
+      const c = await costs(m.page);
+      console.log(`   frame cost by camera mode ${JSON.stringify(c)}`);
+      report.push({ name: `rise-${QUALITY}`, costs: c });
+      await m.context.close();
+    }
+  }
+} catch (err) {
+  console.log('ERROR', err.stack || err.message);
+  failures++;
+} finally {
+  writeFileSync(join(SHOTS, `report-${QUALITY}${VIDEO ? '-video' : ''}.json`), JSON.stringify(report, null, 1));
+  await browser.close();
+  stepped = false;
+  await server.close?.();
+  rmSync(dataDir, { recursive: true, force: true });
+}
+console.log(failures ? `killcam-check: ${failures} failure(s)` : 'killcam-check: all good');
+process.exit(failures ? 1 : 0);
+
+/** The owner's clip: a gun killcam and a RISE two-shot, each with the moments before it, at 30 fps. */
+async function recordVideo() {
+  const frames = join(SHOTS, 'video-frames');
+  rmSync(frames, { recursive: true, force: true });
+  mkdirSync(frames, { recursive: true });
+  let n = 0;
+  const grab = async (page) => {
+    await page.screenshot({ path: join(frames, `f${String(n++).padStart(5, '0')}.jpg`), type: 'jpeg', quality: 92 });
+  };
+  // A clip runs on every other frame of the 60 fps timeline: step 2, grab 1.
+  const film = async (page, seconds, each) => {
+    for (let i = 0; i < seconds * 30; i++) {
+      const f = await step(page, 2);
+      await grab(page);
+      if (each && each(f)) break;
+    }
+  };
+  const look = (page, dx) => page.evaluate((d) => window.__bl.ctx.input.setOverride(() => ({ buttons: 0, dx: d, dy: 0, slot: 0 })), dx);
+  for (const mode of ['tdm', 'rise']) {
+    const m = await openMatch(mode);
+    const { page, me, bots, match } = m;
+    await untilAlive(page, me);
+    const enemies = bots.filter((b) => b.state.team !== me.state.team);
+    const killer = enemies[0];
+    const at = spotNear(match, me, mode === 'rise' ? 9 : 12);
+    place(killer, at);
+    aimBrain(killer, me, { buttons: 0 });
+    await step(page, 120);
+    // The player turns slowly toward where the shots come from.
+    await look(page, 1.2);
+    await film(page, 1.5);
+    await look(page, 0);
+    me.state.spawnProt = 0;
+    killer.state.spawnProt = 0;
+    if (mode === 'tdm') {
+      me.state.health = 55;
+      aimBrain(killer, me, { zone: 'head' });
+      await film(page, 4, (f) => f.dead);
+    } else {
+      const finisher = enemies[1] || killer;
+      if (finisher !== killer) place(finisher, spotNear(match, me, 6));
+      aimBrain(finisher, me, { buttons: 0 });
+      me.state.health = 20;
+      aimBrain(killer, me);
+      await film(page, 4, () => me.state.downed);
+      killer.brain = IDLE_BRAIN;
+      aimBrain(killer, me, { buttons: 0 });
+      await film(page, 2.1);
+      me.downGraceUntil = 0;
+      aimBrain(finisher, me);
+      await film(page, 4, (f) => f.dead);
+      finisher.brain = IDLE_BRAIN;
+    }
+    killer.brain = IDLE_BRAIN;
+    // The death, the beat, the killcam, back, the respawn and a second of the new life.
+    let respawned = -1;
+    await film(page, 6, (f) => {
+      if (!f.dead && respawned < 0) respawned = 0;
+      if (respawned >= 0) respawned++;
+      return respawned > 30;
+    });
+    await m.context.close();
+  }
+  const out = resolve(VIDEO);
+  execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-framerate', '30', '-i', join(frames, 'f%05d.jpg'), '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '18', '-movflags', '+faststart', out]);
+  console.log(`video: ${n} frames (${(n / 30).toFixed(1)} s) -> ${out}`);
+  report.push({ name: 'video', frames: n, seconds: +(n / 30).toFixed(1), out });
+}

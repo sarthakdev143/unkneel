@@ -3,7 +3,7 @@
 // record they need is resolved once, here, at creation.
 
 import { EV } from '../../../shared/events.js';
-import { ANNOUNCE, HIT_KIND, MELEE_KIND, MOVE, RELOAD } from '../../../shared/constants.js';
+import { ANNOUNCE, HIT_KIND, MELEE_KIND, MOVE, RELOAD, ZONE } from '../../../shared/constants.js';
 import { MELEE, WEAPON_LIST, meleeParams } from '../../../shared/weapons.js';
 import { heldGunDef } from '../../../shared/playerState.js';
 import { FOOTSTEP_CLASSES, IMPACT_CLASSES, SURFACE_LIST } from '../../../shared/materials.js';
@@ -26,6 +26,9 @@ const BIG_MEDALS = new Set(['triple_kill', 'streak_10', 'streak_5']);
 export const KILL_STEPS = Object.freeze([0, 1, 2, 3, 4]);
 /** Seconds after a headshot kill's ring (`hit:head`) that its kill is heard. */
 export const HEAD_KILL_DELAY = 0.03;
+/** The killcam (7.5): the death's muffle it closes back to once its replay ends; the subject's hit ticks, a little under the player's own. */
+export const KILLCAM_MUFFLE = 0.6;
+export const KILLCAM_MARKER_GAIN = 0.8;
 /**
  * The end-of-match stingers start this soon after MATCH_END: on the graph at once (never through
  * the cue queue, which drops a cue the frame loop reaches late, as it may while the results screen
@@ -220,7 +223,8 @@ export function createWiring(deps) {
     if (h.def.ejectOn === 'fire') casing(h, ev.ox, ev.oy, ev.oz, ev.delay + shellDelay(rnd()), true);
   });
 
-  on(EV.REMOTE_FIRE, (ev) => {
+  on(EV.REMOTE_FIRE, remoteShot);
+  function remoteShot(ev) {
     const h = handling[ev.weaponId];
     if (!h) return;
     player.shotRemote(ev.weaponId, ev.playerId, ev.ox, ev.oy, ev.oz, ev.delay);
@@ -239,7 +243,7 @@ export function createWiring(deps) {
         if (h.def.ejectOn === 'cycle') casing(h, ev.ox, ev.oy, ev.oz, ev.delay + h.def.cycleDelay + shellDelay(rnd()), false);
       }
     }
-  });
+  }
 
   on(EV.NEAR_MISS, (ev) => {
     const supersonic = player.weapons[ev.weaponId]?.mix.supersonic;
@@ -288,14 +292,15 @@ export function createWiring(deps) {
     }
   });
 
-  on(EV.REMOTE_RELOAD, (ev) => {
+  on(EV.REMOTE_RELOAD, remoteReload);
+  function remoteReload(ev) {
     const h = handling[ev.weaponId];
     if (!h) return;
     const group = GROUP.RELOAD_REMOTE + (ev.playerId & 255);
     player.cancelGroup(group, 0.05);
     const cues = ev.empty ? h.reloadEmpty : h.reload;
     for (const c of cues) player.emit(c.rec, true, ev.x, ev.y + 1.2, ev.z, c.gain, 1, c.t, group, 1, -1, null);
-  });
+  }
 
   // ---------------------------------------------------------- handling ----
   on(EV.LOCAL_SWITCH, (ev) => {
@@ -394,7 +399,8 @@ export function createWiring(deps) {
     player.at(bounce[groundKindOfSurface(ev.surface)] || bounce.hard, ev.x, ev.y, ev.z, g, ev.kind === 'frag' ? 1 : 1.12);
   });
 
-  on(EV.EXPLOSION, (ev) => {
+  on(EV.EXPLOSION, blast);
+  function blast(ev) {
     const dx = ev.x - L.x;
     const dy = ev.y - L.y;
     const dz = ev.z - L.z;
@@ -417,7 +423,7 @@ export function createWiring(deps) {
     } else {
       player.emit(sounds.smoke, true, ev.x, y, ev.z, 1, 1, late, 0, 1, -1, null);
     }
-  });
+  }
 
   on(EV.FLASHED, (ev) => {
     const k = Math.min(1, Math.max(0, ev.intensity || 0));
@@ -514,6 +520,44 @@ export function createWiring(deps) {
     player.flat(sounds.bodyFall, 0.9, 1, 0.1);
     player.flat(sting('death'));
     vitals.setMuffle(0.75, 3);
+  });
+  // The killcam (7.5): the death's muffle opens while its replay plays and closes again after it. Its
+  // sounds: the subject's own shots close and dry from its ear (its gun's), its hits ticking as it heard
+  // them, everyone else's where they are drawn (the listener is the replay's camera).
+  on(EV.REPLAY_STATE, (p) => {
+    if (p.phase === 'lead') return;
+    vitals.setMuffle(p.active ? 0 : KILLCAM_MUFFLE, p.active ? 0.12 : 0.6);
+  });
+  on(EV.REPLAY_EVENT, (ev) => {
+    switch (ev.type) {
+      case 'fire': {
+        if (!ev.subject) {
+          remoteShot(ev.shot);
+          return;
+        }
+        const h = handling[ev.weaponId];
+        if (!h) return;
+        player.shotLocal(ev.weaponId, 0, isHeavy(ctx.settings?.get?.('gunFeel')));
+        impacts(ev.shot);
+        if (h.cycle) player.flat(h.cycle, 1, 1, h.def.cycleDelay);
+        return;
+      }
+      case 'hit':
+        if (!ev.subject || ev.victimSubject) return;
+        if (ev.fatal) confirmKill(ev.zone === ZONE.HEAD ? HEAD_KILL_DELAY : 0);
+        else player.flat(ev.zone === ZONE.HEAD ? sounds.head : sounds.marker, KILLCAM_MARKER_GAIN);
+        return;
+      case 'reload':
+        remoteReload(ev);
+        return;
+      case 'explode':
+        blast(ev);
+        return;
+      case 'throw':
+        player.at(sounds.throw, ev.x, ev.y, ev.z);
+        return;
+      default:
+    }
   });
   on(EV.LOCAL_SPAWNED, () => {
     vitals.reset();

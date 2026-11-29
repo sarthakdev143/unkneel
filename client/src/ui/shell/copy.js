@@ -48,6 +48,7 @@ export const SETTING_NOTES = Object.freeze({
   quality: 'Auto suits this machine. Detail changes at the next map load.',
   showFps: 'Frames per second in the corner of the screen during a match.',
   showPing: 'Your round trip to the server. Off, it shows only when slow.',
+  killcam: 'After a death, see it again from the eyes of who got you.',
   hudSize: 'Health, ammo, score and the minimap grow or shrink together.',
   volMaster: 'Overall level of everything you hear.',
   volEffects: 'Weapons, footsteps, impacts and explosions.',
