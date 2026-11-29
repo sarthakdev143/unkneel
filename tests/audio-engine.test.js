@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EV, createEventBus } from '../shared/events.js';
-import { HIT_KIND, KNIFE_SLOT, MELEE_KIND, PHASE } from '../shared/constants.js';
+import { HIT_KIND, KNIFE_SLOT, MELEE_KIND, MULTIKILL_WINDOW, PHASE } from '../shared/constants.js';
 import { MELEE, WEAPONS, meleeParams } from '../shared/weapons.js';
 import { IMPACT_CLASSES, SURFACES, SURFACE_IDS } from '../shared/materials.js';
 import { createShotEvent } from '../shared/simEvents.js';
@@ -935,7 +935,7 @@ test('wiring: victory and defeat start on the audio clock at once, never through
   }
 });
 
-test('wiring: the hit, the headshot and the kill are three different sounds; the kill rises with a multi-kill', () => {
+test('wiring: the hit, the headshot and the kill are three different sounds; the kill rises with the life streak', () => {
   const w = wire();
   const t0 = w.graph.ac.currentTime;
   let n = 0;
@@ -963,17 +963,89 @@ test('wiring: the hit, the headshot and the kill are three different sounds; the
     dealt(false, true);
     assert.deepEqual(since().at(-1)[1], step(k), `kill ${k + 1}`);
   }
-  w.tick(4.5);
+  w.tick(MULTIKILL_WINDOW + 0.5);
   dealt(false, true);
-  assert.equal(since().at(-1)[1], step(0), 'the window ran out: from the bottom again');
+  assert.equal(since().at(-1)[1], step(4), 'the multi-kill window ran out: the life goes on, so the tone stays at the top');
   w.tick(1);
   w.events.emit(EV.KILL, { killerId: 1, victimId: 3, killerRelation: 'self', victimRelation: 'hostile' });
-  assert.deepEqual(since().map((x) => x[0]), ['hit:kill', 'hit:confirm'], 'a kill with no hit event (a cooked frag) is confirmed the same way');
+  const frag = since();
+  assert.deepEqual(frag.map((x) => x[0]), ['hit:kill', 'hit:confirm'], 'a kill with no hit event (a cooked frag) is confirmed the same way');
+  assert.ok(Number.isFinite(frag[1][1]) && frag[1][1] > 0, 'a kill event without a streak still plays a real tone');
   w.tick(1);
   w.events.emit(EV.LOCAL_DIED, { killerId: 3, killerName: 'X', cause: 'kr7', headshot: false, killerHp: 100, respawnAt: 0 });
   since();
   dealt(false, true);
-  assert.equal(since().find((x) => x[0] === 'hit:confirm')[1], step(0), 'a death ends the multi-kill');
+  assert.equal(since().find((x) => x[0] === 'hit:confirm')[1], step(0), 'a death ends the streak');
+});
+
+test("wiring: the kill's tone counts the life's streak (the kill event's), kills far apart too, until the local player dies", () => {
+  const w = wire();
+  const step = (k) => +Math.pow(2, KILL_STEPS[k] / 12).toFixed(5);
+  const tone = () => +w.graph.started.filter((x) => idOf(w.bank, x) === 'hit:confirm').at(-1).rate.toFixed(5);
+  const tones = () => w.graph.started.filter((x) => idOf(w.bank, x) === 'hit:confirm').length;
+  let streak = 0;
+  // As the server sends it: the fatal `hit`, then the `kill` with the killer's streak after it.
+  const kill = (n = ++streak) => {
+    w.events.emit(EV.HIT_DEALT, { victimId: 2, damage: 30, zone: 1, headshot: false, fatal: true, x: 0, y: 0, z: 0 });
+    w.events.emit(EV.KILL, { killerId: 1, victimId: 2, killerRelation: 'self', victimRelation: 'hostile', streak: n });
+  };
+  const slow = MULTIKILL_WINDOW + 3;
+  for (const k of [0, 1, 2, 3, 4, 4, 4]) {
+    w.tick(slow);
+    const before = tones();
+    kill();
+    assert.equal(tones(), before + 1, 'one tone a kill');
+    assert.equal(tone(), step(k), `kill ${streak} of the life, ${slow} s after the last: KILL_STEPS[${k}]`);
+  }
+  // Someone else's death, a teammate's kill, being hurt: the life and its count go on.
+  w.events.emit(EV.PLAYER_DIED, { playerId: 5, local: false, killerId: 6, cause: 'kr7', headshot: false, x: 3, y: 0, z: 3, dx: 0, dz: 0 });
+  w.events.emit(EV.KILL, { killerId: 6, victimId: 5, killerRelation: 'friendly', victimRelation: 'hostile', streak: 2 });
+  w.events.emit(EV.LOCAL_DAMAGED, { attackerId: 3, damage: 40, health: 60, cause: 'kr7', zone: 1, sx: 5, sy: 1.5, sz: 0 });
+  w.tick(30);
+  kill();
+  assert.equal(tone(), step(4), 'still the top step, half a minute later');
+
+  // Only the local player's own death starts it again.
+  w.events.emit(EV.LOCAL_DIED, { killerId: 3, killerName: 'X', cause: 'kr7', headshot: false, killerHp: 100, respawnAt: 0 });
+  w.events.emit(EV.LOCAL_SPAWNED, { x: 0, y: 0, z: 0, yaw: 0, loadout: {} });
+  streak = 0;
+  w.tick(1);
+  kill();
+  assert.equal(tone(), step(0), 'the first kill of the next life: the bottom step');
+  w.tick(slow);
+  kill();
+  assert.equal(tone(), step(1), 'its second, however late');
+
+  // A frag that lands after its thrower died is in no life (the server's streak 0): the next life
+  // still starts at the bottom.
+  w.events.emit(EV.LOCAL_DIED, { killerId: 3, killerName: 'X', cause: 'kr7', headshot: false, killerHp: 100, respawnAt: 0 });
+  w.tick(0.5);
+  kill(0);
+  assert.equal(tone(), step(0), 'a kill after the death: the bottom step');
+  w.events.emit(EV.LOCAL_SPAWNED, { x: 0, y: 0, z: 0, yaw: 0, loadout: {} });
+  streak = 0;
+  w.tick(2);
+  kill();
+  assert.equal(tone(), step(0), 'the kill after the death counted in no life');
+
+  // The server's count is the truth: a kill heard with no hit event plays the kill's own streak.
+  w.tick(2);
+  w.events.emit(EV.KILL, { killerId: 1, victimId: 4, killerRelation: 'self', victimRelation: 'hostile', streak: 4 });
+  assert.equal(tone(), step(3), 'a kill with no hit event: its streak (4)');
+  streak = 4;
+  w.tick(slow);
+  kill();
+  assert.equal(tone(), step(4), 'and the count goes on from it');
+
+  // A new match starts it again, with no death.
+  w.events.emit(EV.APP_STATE, { state: 'postmatch', prev: 'live' });
+  w.events.emit(EV.APP_STATE, { state: 'loading', prev: 'postmatch' });
+  w.events.emit(EV.APP_STATE, { state: 'preround', prev: 'loading' });
+  w.events.emit(EV.APP_STATE, { state: 'live', prev: 'preround' });
+  streak = 0;
+  w.tick(1);
+  kill();
+  assert.equal(tone(), step(0), 'the first kill of the next match: the bottom step');
 });
 
 test('ctx.audio keeps its public surface without Web Audio and never throws', () => {

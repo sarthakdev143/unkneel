@@ -129,7 +129,7 @@ function hitKill(rnd) {
   return x;
 }
 
-/** The kill's tone: one bell, raised a step for each kill of a multi-kill (wiring.js KILL_STEPS). */
+/** The kill's tone: one bell, raised a step for each kill of a life (wiring.js KILL_STEPS). */
 function hitConfirm() {
   const x = assemble(0.6, [[glass(len(0.5), midi(89), 0.16, SR, 0.6), 0, 1]]);
   hp1(x, 500);

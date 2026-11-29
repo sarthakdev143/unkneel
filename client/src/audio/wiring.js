@@ -3,7 +3,7 @@
 // record they need is resolved once, here, at creation.
 
 import { EV } from '../../../shared/events.js';
-import { ANNOUNCE, HIT_KIND, MELEE_KIND, MOVE, MULTIKILL_WINDOW, RELOAD } from '../../../shared/constants.js';
+import { ANNOUNCE, HIT_KIND, MELEE_KIND, MOVE, RELOAD } from '../../../shared/constants.js';
 import { MELEE, WEAPON_LIST, meleeParams } from '../../../shared/weapons.js';
 import { heldGunDef } from '../../../shared/playerState.js';
 import { FOOTSTEP_CLASSES, IMPACT_CLASSES, SURFACE_LIST } from '../../../shared/materials.js';
@@ -17,9 +17,9 @@ import { isHeavy } from '../../../shared/gunFeel.js';
 
 const BIG_MEDALS = new Set(['triple_kill', 'streak_10', 'streak_5']);
 /**
- * The kill's tone (`hit:confirm`) rises a step for each kill of a multi-kill: kills 1..5 within
- * MULTIKILL_WINDOW of the last one (the medals' rule), in semitones. A death or the window
- * running out starts it again.
+ * The kill's tone (`hit:confirm`) rises a step for each kill of the local player's life (the kill
+ * event's `streak`), in semitones: kills 1..5, the top step from then on, however far apart they
+ * are. Only the player's own death (or a new match) starts it again.
  */
 export const KILL_STEPS = Object.freeze([0, 2, 4, 7, 9]);
 /** Seconds after the kill's body that its tone is heard (after the headshot's ring on a headshot kill). */
@@ -144,7 +144,7 @@ export function createWiring(deps) {
 
   let lastShellAt = 0;
   let lastKillAt = -10;
-  let chain = 0; // kills of the current multi-kill (KILL_STEPS)
+  let lifeKills = 0; // the local player's kills in this life (KILL_STEPS): the kill event's `streak`
   let startHeard = false; // the match-start stinger has played for the match the player is in
   let swingAt = -10; // when the local player's last swing started (deps.now())
   // The local strike's guess of what the blade met (LOCAL_MELEE 'strike'), waiting for its answer:
@@ -467,27 +467,32 @@ export function createWiring(deps) {
   // ------------------------------------------------------------ combat ----
   /**
    * A kill by the local player: the body going down, then its tone, a step higher for each kill
-   * of a multi-kill. Never the body hit's sound.
+   * of the life (`streak`: this kill's count in it). Never the body hit's sound.
    */
-  function confirmKill(at) {
-    const t = deps.now();
-    chain = t - lastKillAt <= MULTIKILL_WINDOW && chain > 0 ? Math.min(KILL_STEPS.length, chain + 1) : 1;
-    lastKillAt = t;
+  function confirmKill(at, streak) {
+    lastKillAt = deps.now();
+    lifeKills = streak;
+    const step = KILL_STEPS[Math.min(KILL_STEPS.length, Math.max(1, streak)) - 1];
     player.flat(sounds.kill, 1, 1, at);
-    player.flat(sounds.confirm, 1, Math.pow(2, KILL_STEPS[chain - 1] / 12), at + CONFIRM_DELAY);
+    player.flat(sounds.confirm, 1, Math.pow(2, step / 12), at + CONFIRM_DELAY);
   }
   on(EV.HIT_DEALT, (ev) => {
     if (ev.fatal) {
       if (ev.headshot) player.flat(sounds.head);
-      confirmKill(ev.headshot ? HEAD_KILL_DELAY : 0);
+      // The fatal hit comes just before its kill event: the life's next kill.
+      confirmKill(ev.headshot ? HEAD_KILL_DELAY : 0, lifeKills + 1);
     } else {
       player.flat(ev.headshot ? sounds.head : sounds.marker);
     }
   });
   on(EV.LOCAL_DAMAGED, (ev) => player.flat(sounds.taken, Math.min(1.2, 0.55 + (ev.damage || 0) / 90)));
   on(EV.KILL, (ev) => {
+    if (ev.killerRelation !== 'self' || ev.victimRelation === 'self') return;
+    // The server's count of the life is the truth: 0 for a kill scored after the player's own death.
+    const known = Number.isInteger(ev.streak);
     // kills that produced no hit event for us (the tick it lands on, a cooked frag)
-    if (ev.killerRelation === 'self' && ev.victimRelation !== 'self' && deps.now() - lastKillAt > 0.3) confirmKill(0);
+    if (deps.now() - lastKillAt > 0.3) confirmKill(0, known ? ev.streak : lifeKills + 1);
+    else if (known) lifeKills = ev.streak;
   });
   on(EV.PLAYER_DIED, (ev) => {
     if (!ev.local) player.at(sounds.bodyFall, ev.x, ev.y + 0.3, ev.z);
@@ -502,7 +507,7 @@ export function createWiring(deps) {
     if (p?.match?.mode === 'rise') rise ||= import('./rise.js').then((m) => m.wireRise({ on, player, vitals, bodyFall: sounds.bodyFall, sting: sting('rise'), confirm: sounds.confirm }), (err) => ctx.debug?.reportError('audio.rise', err));
   });
   on(EV.LOCAL_DIED, () => {
-    chain = 0;
+    lifeKills = 0;
     player.cancelGroup(GROUP.RELOAD_LOCAL, 0.05);
     player.cancelGroup(GROUP.SLIDE, 0.1);
     player.cancelGroup(GROUP.MELEE_LOCAL, 0.05);
@@ -549,7 +554,7 @@ export function createWiring(deps) {
       }
     } else if (ev.state !== 'preround') {
       startHeard = false;
-      chain = 0;
+      lifeKills = 0;
     }
   });
   on(EV.MATCH_END, (ev) => {

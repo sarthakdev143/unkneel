@@ -84,14 +84,14 @@ function awardMedals(match, killer, victim, cause, headshot, dist, inLife) {
     medals |= MEDAL.FIRST_BLOOD;
   }
   if (headshot) medals |= MEDAL.HEADSHOT;
-  // Kills chained within the window: the second is a double, the third a triple, then the chain starts over.
+  // Kills chained within the window: the second is a double, the third and every one after it a
+  // triple; the chain ends when the window runs out or the killer dies.
   killer.chainKills = time - killer.lastKillAt <= MULTIKILL_WINDOW * 1000 ? killer.chainKills + 1 : 1;
   killer.lastKillAt = time;
   if (killer.chainKills === 2) {
     medals |= MEDAL.DOUBLE_KILL;
   } else if (killer.chainKills >= 3) {
     medals |= MEDAL.TRIPLE_KILL;
-    killer.chainKills = 0;
   }
   if (WEAPONS[cause] && dist > LONGSHOT_DISTANCE) medals |= MEDAL.LONGSHOT;
   if (killer.lastKilledBy === victim.id) {

@@ -100,9 +100,9 @@ test('medals: first blood, double and triple kill, revenge, longshot, streaks', 
   const third = kill(k, victims[2]);
   assert.ok(has(third, MEDAL.TRIPLE_KILL) && !has(third, MEDAL.DOUBLE_KILL));
   const fourth = kill(k, victims[3]);
-  assert.ok(!has(fourth, MEDAL.DOUBLE_KILL) && !has(fourth, MEDAL.TRIPLE_KILL), 'after a triple the chain starts over');
+  assert.ok(has(fourth, MEDAL.TRIPLE_KILL) && !has(fourth, MEDAL.DOUBLE_KILL), 'a fourth kill within the window is a triple again: the chain goes on');
   const fifth = kill(k, victims[4]);
-  assert.ok(has(fifth, MEDAL.DOUBLE_KILL));
+  assert.ok(has(fifth, MEDAL.TRIPLE_KILL) && !has(fifth, MEDAL.DOUBLE_KILL), 'and so is a fifth');
   assert.ok(has(fifth, MEDAL.STREAK_5), 'five kills without dying');
   assert.equal(fifth.streak, 5);
 
