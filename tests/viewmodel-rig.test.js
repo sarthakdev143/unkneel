@@ -1121,3 +1121,67 @@ test('the smear never draws the knife going to the wound: a kill\'s finisher add
   for (let i = from + 1; i < kill.length; i++) if (kill[i].on && kill[i - 1].on && kill[i].head.distanceTo(kill[i - 1].head) > 1e-6) moved++;
   assert.equal(moved, 0, `the smear followed the finisher for ${moved} frames`);
 }));
+
+/** A stage whose game can hand the viewmodel a killcam subject, and the subject's P9 (CONTRACT 7.5). */
+function killcamStage() {
+  const st = stage('kr7', 'idle');
+  const { driver } = st;
+  let release;
+  const linked = new Promise((r) => (release = r));
+  driver.ctx.engine.precompile = () => linked;
+  const box = { subject: null };
+  driver.ctx.game.getViewSubject = () => box.subject;
+  driver.ctx.game.getPlayer = () => null;
+  driver.ctx.game.getLocalId = () => 1;
+  const view = { ...driver.view, weaponId: 'p9', active: true, alive: true, firstPerson: true, adsProgress: 0, lean: 0 };
+  const state = { ...driver.state, weapons: ['p9', 'p9'], slot: 0, reloadPhase: 0, reloadTimer: 0, switchTimer: 0, nextSlot: -1, meleeTimer: 0, equipPhase: 0, cycleTimer: 0, team: 2 };
+  const replay = (phase, active) => driver.ctx.events.emit(EV.REPLAY_STATE, { active, phase, kind: 'killcam', subjectId: 5, victimId: 1, label: 'killed', shot: 0, shots: 1, reason: '', weapons: phase === 'lead' ? [WEAPONS.p9.index] : [], camo: 'stock', team: 2 });
+  const sized = () => st.rig.children.filter((c) => c.name.startsWith('viewmodel-weapon:')).every((c) => Math.abs(c.scale.x - 1) < 1e-9);
+  const armsShown = () => st.rig.getObjectByName('viewmodel-arms')?.visible !== false;
+  return { ...st, release, box, view, state, replay, sized, armsShown, settle: () => new Promise((r) => setTimeout(r, 0)) };
+}
+
+test('the killcam beat warm draw never strands the hands: a cut in the middle of it draws arms and a full-size gun', { skip }, async () => {
+  const k = killcamStage();
+  k.driver.stepTo(0.2, (dt, fr) => k.vm.update(dt, fr));
+  k.replay('lead', false);
+  // Not drawn before its program has linked (a draw would link it on that frame).
+  k.vm.update(DT, k.driver.frame);
+  await k.settle();
+  k.vm.update(DT, k.driver.frame);
+  assert.ok(k.sized(), 'no warm draw before the link');
+  k.release();
+  await k.settle();
+  k.vm.update(DT, k.driver.frame);
+  assert.ok(!k.sized(), 'linked: the warm draw runs');
+  // The cut, one frame into the warm draw.
+  k.box.subject = { id: 5, view: k.view, state: k.state, team: 2, camo: 'stock' };
+  k.replay('play', true);
+  k.vm.update(DT, k.driver.frame);
+  const gun = k.rig.children.find((c) => c.name === 'viewmodel-weapon:p9' && c.visible);
+  assert.ok(gun, 'the P9 of the killer drawn');
+  assert.ok(k.sized(), 'every gun at its size');
+  assert.ok(k.armsShown(), 'the arms drawn');
+  k.vm.dispose();
+});
+
+test('the killcam beat warm draw never runs on the living: a link that comes after the killcam warms nothing', { skip }, async () => {
+  const k = killcamStage();
+  k.driver.stepTo(0.2, (dt, fr) => k.vm.update(dt, fr));
+  k.replay('lead', false);
+  k.box.subject = { id: 5, view: k.view, state: k.state, team: 2, camo: 'stock' };
+  k.replay('play', true);
+  k.vm.update(DT, k.driver.frame);
+  k.box.subject = null;
+  k.replay('end', false);
+  k.vm.update(DT, k.driver.frame);
+  // Linked only now, back in the player's own hands.
+  k.release();
+  await k.settle();
+  for (let i = 0; i < 3; i++) {
+    k.vm.update(DT, k.driver.frame);
+    assert.ok(k.sized(), `frame ${i}: every gun at its size`);
+    assert.ok(k.armsShown(), `frame ${i}: the arms drawn`);
+  }
+  k.vm.dispose();
+});
