@@ -9,8 +9,9 @@ import { loadMap } from '../shared/maps/index.js';
 import { createEnvironment } from '../client/src/world/index.js';
 import { buildTrimSolids } from '../client/src/world/worldTrim.js';
 import { createSlicer } from '../client/src/world/util.js';
-import { decodeWorldLight, decodeWorldMesh, encodeWorldLight, encodeWorldMesh, lightKey, loadWorldAsset, meshKey, readManifest } from '../client/src/world/assetCodec.js';
-import { meshWorld, worldSurfaces } from '../client/src/world/worldAsset.js';
+import { decodeWorldLight, decodeWorldMesh, encodeWorldLight, encodeWorldMesh, lightKey, loadWorldAsset, meshKey } from '../client/src/world/assetCodec.js';
+import { meshWorld, readManifest, worldSurfaces } from '../client/src/world/worldAsset.js';
+import { worldAssetLoader } from '../client/src/world/index.js';
 import { buildWorldAssets, libraryTileSize, presetRays, sourceFiles, sourceHash } from '../tools/worldAssets.mjs';
 import { cpSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -220,6 +221,40 @@ test('the browser loader decodes nothing once the build has dropped the files', 
   const used = await loadWorldAsset({ id: 'testrange' }, 8, { manifest, fetchBytes, wanted: () => true });
   assert.ok(used && used.mesh.batches.size > 0 && typeof used.decodeMs === 'number');
   assert.equal(await loadWorldAsset({ id: 'testrange' }, 8, { manifest, fetchBytes, wanted: () => false }), null);
+});
+
+test('the world asset downloads start at once: they never wait for the codec chunk, only the decoding does (firstmin-2)', async () => {
+  // A slow codec chunk (2.7 s once) held the request back and nearly cost a match load its 1.5 s window.
+  const [asset] = await buildWorldAssets({ maps: ['testrange'], rays: [8], cacheDir: null });
+  const manifest = { format: 1, maps: { testrange: { mesh: '/m', light: { 8: '/l' } } } };
+  const fetched = [];
+  const fetchBytes = async (url) => {
+    fetched.push(url);
+    return gunzipSync(url === '/m' ? asset.mesh : asset.light[8]);
+  };
+  let codecAsked = 0;
+  let codecArrives = () => {};
+  const codecChunk = new Promise((resolve) => (codecArrives = resolve));
+  const load = worldAssetLoader(() => {
+    codecAsked++;
+    return codecChunk;
+  });
+  const result = load({ id: 'testrange' }, 8, { manifest, fetchBytes, wanted: () => true });
+  // Both requests are out in the same task as the call, the codec chunk still on its way.
+  assert.deepEqual(fetched.sort(), ['/l', '/m']);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(codecAsked, 1, 'the codec is asked for once the files are in');
+  codecArrives(await import('../client/src/world/assetCodec.js'));
+  const used = await result;
+  assert.ok(used && used.mesh.batches.size > 0 && used.light.count === used.mesh.samples.count, 'decoded once the codec came');
+  assert.equal(typeof used.fetchMs, 'number');
+  assert.equal(typeof used.decodeMs, 'number');
+  // No files for this map: no request, and no codec needed.
+  fetched.length = 0;
+  codecAsked = 0;
+  assert.equal(await load({ id: 'drydock' }, 8, { manifest, fetchBytes }), null);
+  assert.deepEqual(fetched, []);
+  assert.equal(codecAsked, 0);
 });
 
 /** An environment whose mesher chunk import is scripted: `fails` failures, then the real module. */

@@ -1,10 +1,10 @@
 // The container of the world assets (CONTRACT 9.7, worldAsset.js): encoding (the build's tool,
 // tools/worldAssets.mjs) and decoding (the browser, when its map's files arrive). Its own chunk,
-// loaded with the files: the first load carries only the keys and the loader.
+// loaded beside the files: the first load carries only the downloads (worldAsset.js).
 
 import { MeshBuilder } from './meshBuilder.js';
 import { nextTask } from './util.js';
-import { WORLD_ASSET_FORMAT, WORLD_ASSET_META, worldSurfaces } from './worldAsset.js';
+import { WORLD_ASSET_FORMAT, fetchWorldAsset, worldSurfaces } from './worldAsset.js';
 import { BAKE_VERSION } from './lightBake.js';
 
 const MAGIC = 0x41574b55; // 'UKWA'
@@ -226,67 +226,37 @@ export function decodeWorldLight(bytes) {
 // --------------------------------------------------------------- loading ---
 
 /**
- * The manifest the build put in index.html: {format, maps: {[id]: {mesh: url, light: {[rays]: url}}}},
- * or null (the dev server, Node, a page without it).
+ * Decode a map's files (worldAsset.fetchWorldAsset's): the mesh a batch per task, then the light.
+ * Resolves null whenever the code path must run instead (it never rejects).
+ * @param {{mesh: Uint8Array, light: Uint8Array, fetchMs: number}|null} files
+ * @param {{wanted?: () => boolean}} [deps] wanted: false once the build has gone on without these files
+ *   (late): nothing is decoded then
+ * @returns {Promise<{mesh: ReturnType<typeof decodeWorldMesh>, light: ReturnType<typeof decodeWorldLight>, fetchMs: number, decodeMs: number}|null>}
  */
-export function readManifest(doc = /** @type {any} */ (globalThis).document) {
+export async function decodeWorldAsset(files, deps = {}) {
+  if (!files) return null;
+  const started = performance.now();
   try {
-    const el = doc?.querySelector?.(`meta[name="${WORLD_ASSET_META}"]`);
-    const m = el ? JSON.parse(el.getAttribute('content') || 'null') : null;
-    return m && m.format === WORLD_ASSET_FORMAT && m.maps ? m : null;
+    if (deps.wanted && !deps.wanted()) return null;
+    const mesh = await decodeWorldMeshSliced(files.mesh, deps.wanted);
+    if (!mesh) return null;
+    const light = decodeWorldLight(files.light);
+    if (light.count !== mesh.samples.count) return null;
+    return { mesh, light, fetchMs: files.fetchMs, decodeMs: Math.round(performance.now() - started) };
   } catch {
     return null;
   }
-}
-
-/** `?worldbake=0` forces the code path (a dev switch, and the reference of the screenshot check). */
-export function assetsDisabled(search = /** @type {any} */ (globalThis).location?.search) {
-  try {
-    return new URLSearchParams(search || '').get('worldbake') === '0';
-  } catch {
-    return false;
-  }
-}
-
-async function fetchGunzipped(url) {
-  const res = await fetch(url);
-  if (!res.ok || !res.body) throw new Error(`${url}: HTTP ${res.status}`);
-  const stream = res.body.pipeThrough(new DecompressionStream('gzip'));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
 /**
- * The browser's loader: fetch, gunzip and decode a map's mesh and its light for `rays`, both or
- * nothing. Resolves null whenever the code path must run instead (it never rejects).
+ * Fetch and decode in one (Node, tests): the browser's buildMap starts the downloads itself and asks
+ * for this chunk beside them (world/index.js worldAssetLoader).
  * @param {{id: string}} mapDef @param {number} rays
- * @param {{manifest?: any, fetchBytes?: (url: string) => Promise<Uint8Array>, wanted?: () => boolean}} [deps] wanted:
- *   false once the build has gone on without these files (late): nothing is decoded then
- * @returns {Promise<{mesh: ReturnType<typeof decodeWorldMesh>, light: ReturnType<typeof decodeWorldLight>, fetchMs: number, decodeMs: number}|null>}
+ * @param {{manifest?: any, fetchBytes?: (url: string) => Promise<Uint8Array>, wanted?: () => boolean}} [deps]
  */
 export async function loadWorldAsset(mapDef, rays, deps = {}) {
-  const now = () => (typeof performance !== 'undefined' ? performance.now() : 0);
-  const started = now();
-  if (deps.manifest === undefined && assetsDisabled()) return null;
-  const manifest = deps.manifest !== undefined ? deps.manifest : readManifest();
-  const entry = manifest?.maps?.[mapDef.id];
-  const lightUrl = entry?.light?.[rays];
-  if (!entry?.mesh || !lightUrl) return null;
-  const fetchBytes = deps.fetchBytes || (typeof DecompressionStream !== 'undefined' && typeof fetch !== 'undefined' ? fetchGunzipped : null);
-  if (!fetchBytes) return null;
-  try {
-    const [meshBytes, lightBytes] = await Promise.all([fetchBytes(entry.mesh), fetchBytes(lightUrl)]);
-    const fetched = now();
-    if (deps.wanted && !deps.wanted()) return null;
-    const mesh = await decodeWorldMeshSliced(meshBytes, deps.wanted);
-    if (!mesh) return null;
-    const light = decodeWorldLight(lightBytes);
-    if (light.count !== mesh.samples.count) return null;
-    return { mesh, light, fetchMs: Math.round(fetched - started), decodeMs: Math.round(now() - fetched) };
-  } catch {
-    return null;
-  }
+  return decodeWorldAsset(await fetchWorldAsset(mapDef, rays, deps), deps);
 }
-
 
 /**
  * buildMap's decision when its mesher is due (CONTRACT 9.7): wait at most `waitMs` more for the

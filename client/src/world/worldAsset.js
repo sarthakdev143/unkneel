@@ -13,8 +13,9 @@
 // streams are delta + zigzag coded. Decoding gives back the very bits the mesher wrote
 // (tests/environment-worldasset.test.js builds both ways and compares).
 //
-// The keys, the container (encoding, decoding) and the loader are assetCodec.js, a chunk of its own
-// the environment asks for at init: boot carries only the mesher's glue below.
+// The keys, the container (encoding, decoding) and the decoding are assetCodec.js, a chunk of its own
+// the environment asks for at init: boot carries only the mesher's glue and the downloads below,
+// which start without that chunk (firstmin-2: a slow codec chunk once held the request 2.7 s).
 
 import { meshRamps, meshRounds } from './worldTrim.js';
 
@@ -81,3 +82,60 @@ export function worldSurfaces(mapDef, trims) {
   return [...set].sort();
 }
 
+
+// ------------------------------------------------------------- downloads ---
+
+/**
+ * The manifest the build put in index.html: {format, maps: {[id]: {mesh: url, light: {[rays]: url}}}},
+ * or null (the dev server, Node, a page without it).
+ */
+export function readManifest(doc = /** @type {any} */ (globalThis).document) {
+  try {
+    const el = doc?.querySelector?.(`meta[name="${WORLD_ASSET_META}"]`);
+    const m = el ? JSON.parse(el.getAttribute('content') || 'null') : null;
+    return m && m.format === WORLD_ASSET_FORMAT && m.maps ? m : null;
+  } catch {
+    return null;
+  }
+}
+
+/** `?worldbake=0` forces the code path (a dev switch, and the reference of the screenshot check). */
+export function assetsDisabled(search = /** @type {any} */ (globalThis).location?.search) {
+  try {
+    return new URLSearchParams(search || '').get('worldbake') === '0';
+  } catch {
+    return false;
+  }
+}
+
+async function fetchGunzipped(url) {
+  const res = await fetch(url);
+  if (!res.ok || !res.body) throw new Error(`${url}: HTTP ${res.status}`);
+  const stream = res.body.pipeThrough(new DecompressionStream('gzip'));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+/**
+ * Both of a map's files for `rays`, gunzipped: the requests go out in the calling task, or nothing
+ * (resolves null, never rejects) when there are none to fetch or one fails.
+ * @param {{id: string}} mapDef @param {number} rays
+ * @param {{manifest?: any, fetchBytes?: (url: string) => Promise<Uint8Array>}} [deps]
+ * @returns {Promise<{mesh: Uint8Array, light: Uint8Array, fetchMs: number}|null>}
+ */
+export function fetchWorldAsset(mapDef, rays, deps = {}) {
+  const started = performance.now();
+  if (deps.manifest === undefined && assetsDisabled()) return Promise.resolve(null);
+  const manifest = deps.manifest !== undefined ? deps.manifest : readManifest();
+  const entry = manifest?.maps?.[mapDef.id];
+  const lightUrl = entry?.light?.[rays];
+  const fetchBytes = deps.fetchBytes || (typeof DecompressionStream !== 'undefined' && typeof fetch !== 'undefined' ? fetchGunzipped : null);
+  if (!entry?.mesh || !lightUrl || !fetchBytes) return Promise.resolve(null);
+  try {
+    return Promise.all([fetchBytes(entry.mesh), fetchBytes(lightUrl)]).then(
+      ([mesh, light]) => ({ mesh, light, fetchMs: Math.round(performance.now() - started) }),
+      () => null,
+    );
+  } catch {
+    return Promise.resolve(null);
+  }
+}

@@ -22,13 +22,21 @@ import { createSlicer } from './util.js';
 import { createMaterialAccess } from './materialAccess.js';
 import { buildTrimSolids } from './worldTrim.js';
 import { bakeSamples, createBaker, createSkyField } from './lightBake.js';
-import { ASSET_WAIT_MS, indoorAmbient, loadMesher, meshWorld, worldSurfaces } from './worldAsset.js';
+import { ASSET_WAIT_MS, fetchWorldAsset, indoorAmbient, loadMesher, meshWorld, worldSurfaces } from './worldAsset.js';
 
 /** The world assets' chunk (assetCodec.js), asked for at init so a build never waits on it. */
 let codecLoad = null;
 const codec = () => (codecLoad ||= import('./assetCodec.js'));
-/** The browser's loader of the world assets, in that chunk. */
-const loadWorldAsset = (mapDef, rays, opts) => codec().then((c) => c.loadWorldAsset(mapDef, rays, opts));
+/**
+ * A loader of the world assets: both downloads start in the calling task, and only their decoding
+ * waits for the codec chunk (firstmin-2: that 2 KB chunk once arrived 2.7 s late and held the
+ * request with it, 274 ms short of a 7 s code-path build).
+ * @param {() => Promise<any>} importCodec
+ */
+export const worldAssetLoader = (importCodec) => (mapDef, rays, opts) =>
+  fetchWorldAsset(mapDef, rays, opts).then((files) => files && importCodec().then((c) => c.decodeWorldAsset(files, opts)));
+/** The browser's loader. */
+const loadWorldAsset = worldAssetLoader(codec);
 import { createPropRegistry } from './propRegistry.js';
 import { buildSingleProp, emitMarkings, placeProps } from './propPlacer.js';
 import { createDecalLayer } from './decals.js';
