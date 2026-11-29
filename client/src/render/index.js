@@ -1022,6 +1022,7 @@ export function createEngine() {
       }
 
       gpuTimer?.mark('post');
+      look.placeSun(camera, shadowRig.direction);
       post.render(camera, look.values, fx.out, frame ? frame.time : 0);
       gpuTimer?.mark('other');
       preview.render(ctx.dom.canvas, width, height, pixelRatio, frame ? frame.time : 0);

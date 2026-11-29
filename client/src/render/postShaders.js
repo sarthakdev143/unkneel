@@ -242,6 +242,8 @@ uniform float uAo;
 uniform vec4 uFxA;
 uniform vec4 uFxB;
 uniform float uSharpen;
+uniform vec4 uSun;
+uniform vec3 uSunTint;
 varying vec2 vUv;
 
 vec3 fetch( vec2 uv ) { return textureLod( tScene, uv, 0.0 ).rgb; }
@@ -396,6 +398,14 @@ void main() {
   #ifdef USE_BLOOM
     col += textureLod( tBloom, uv, 0.0 ).rgb * uBloom;
   #endif
+
+  // Sun glare (look.js placeSun): a soft halo round the sun on screen, in scene light, on bright pixels only.
+  if ( uSun.z > 0.0 ) {
+    vec2 sd = ( uv - uSun.xy ) * vec2( uSun.w, 1.0 );
+    float sr = dot( sd, sd );
+    float halo = exp( - sr * 4.0 ) * 0.55 + exp( - sr * 40.0 ) * 0.45;
+    col += uSunTint * ( uSun.z * halo * smoothstep( 0.1, 0.8, luma( col ) * uExposure ) / max( uExposure, 0.05 ) );
+  }
 
   if ( uFxA.w > 0.002 ) {
     // Flash afterimage: the frame the flash went off in, burned in, bleached and soft.

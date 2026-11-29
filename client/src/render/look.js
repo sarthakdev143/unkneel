@@ -24,9 +24,41 @@ const ADAPT_CLOSE_SECONDS = 0.45;
 
 const DEFAULT_GRADE = Object.freeze({ temperature: 0, tint: 0, contrast: 1.05, saturation: 1, splitTone: 0.25, vignette: 0.3 });
 
+/**
+ * Sun glare (firstmin-2: no preset below medium had any light round the sun): a soft halo the final pass
+ * adds round the sun's place on screen, in scene light, on bright pixels only (the sky by the sun, a lit wall;
+ * a dark wall in front of it stays dark). Its strength in display terms; it fades out over GLARE_EDGE of the
+ * frame past the edge, and is off with the sun behind the camera. No texture tap: arithmetic on every preset.
+ */
+export const SUN_GLARE = 0.5;
+const GLARE_EDGE = 0.3;
+const _toSun = new THREE.Vector3();
+
+/**
+ * The sun on screen for the final pass: out = (u, v, strength, aspect), u and v the frame's own 0..1
+ * (v up), strength SUN_GLARE in the frame, fading past it, 0 behind the camera.
+ * @param {THREE.Vector4} out @param {THREE.PerspectiveCamera} camera @param {THREE.Vector3} dir toward the sun
+ */
+export function placeSun(out, camera, dir) {
+  const v = _toSun.copy(dir).transformDirection(camera.matrixWorldInverse);
+  out.w = camera.aspect || 1;
+  if (v.z > -1e-4) {
+    out.set(0.5, 0.5, 0, out.w);
+    return out;
+  }
+  // A point 1 m along it, projected: inside the near and far planes whatever they are.
+  v.applyMatrix4(camera.projectionMatrix);
+  const u = 0.5 + 0.5 * v.x;
+  const t = 0.5 + 0.5 * v.y;
+  const past = Math.max(Math.abs(u - 0.5) - 0.5, Math.abs(t - 0.5) - 0.5, 0);
+  const k = Math.min(1, past / GLARE_EDGE);
+  out.set(u, t, SUN_GLARE * (1 - k * k * (3 - 2 * k)), out.w);
+  return out;
+}
+
 export function createLook() {
   /** Read by post.render every frame. */
-  const values = { exposure: EXPOSURE_CALIBRATION, balance: new THREE.Vector3(1, 1, 1), contrast: 1.05, saturation: 1, splitTone: 0.25, vignette: 0.3 };
+  const values = { exposure: EXPOSURE_CALIBRATION, balance: new THREE.Vector3(1, 1, 1), contrast: 1.05, saturation: 1, splitTone: 0.25, vignette: 0.3, sun: new THREE.Vector4(0.5, 0.5, 0, 1), sunTint: new THREE.Vector3(1, 1, 1) };
   let base = EXPOSURE_CALIBRATION;
   let adaptation = 1;
 
@@ -51,6 +83,15 @@ export function createLook() {
       values.splitTone = clamp(Number(g.splitTone) || 0, 0, 1);
       values.vignette = clamp(Number(g.vignette) || 0, 0, 1);
       values.exposure = base * adaptation;
+      // The glare takes the sun's colour, its brightest channel at 1.
+      const sun = new THREE.Color(Number.isFinite(preset.sunColor) ? preset.sunColor : 0xffffff);
+      const top = Math.max(sun.r, sun.g, sun.b, 1e-6);
+      values.sunTint.set(sun.r / top, sun.g / top, sun.b / top);
+    },
+
+    /** The sun's place on screen this frame (placeSun), for the final pass. @param {THREE.PerspectiveCamera} camera @param {THREE.Vector3} dir */
+    placeSun(camera, dir) {
+      placeSun(values.sun, camera, dir);
     },
 
     /**

@@ -52,13 +52,14 @@ export function build() {
     skyRayleigh: 2.2,
     skyMie: 0.009,
     skyMieG: 0.84,
-    ambientIntensity: 1.5,
+    // firstmin-2, the world's look: deeper shade (less sky fill), haze you can see at fighting range, a filmic grade.
+    ambientIntensity: 1.15,
     // Baked fill under the engine-house roof. Outdoor samples still see the sky, so the yard stays dusk.
     interiorAmbient: 0.2,
     fogColor: 0xc4845c,
-    fogDensity: 0.005,
+    fogDensity: 0.0082,
     exposure: 1.16,
-    grade: { temperature: 0.42, tint: 0.05, contrast: 1.02, saturation: 0.94, splitTone: 0.48, vignette: 0.28 },
+    grade: { temperature: 0.42, tint: 0.05, contrast: 1.12, saturation: 0.92, splitTone: 0.72, vignette: 0.36 },
     windDir: [0.35, -0.94],
     windStrength: 0.22,
     dust: 0.12,

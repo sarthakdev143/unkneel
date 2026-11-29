@@ -981,3 +981,59 @@ test('post: a preset\'s warm draws never draw the final pass into a target unles
   assert.ok(drawn.some(([m, t]) => /^engine-final-s/.test(m) && t === warm), JSON.stringify(drawn));
   post.dispose();
 });
+
+test('firstmin-2, sun glare: the sun\'s place on screen and a strength that fades past the frame\'s edge; none behind the camera; tinted by the sun', async () => {
+  const { createLook, SUN_GLARE, placeSun } = await import('../client/src/render/look.js');
+  const { FINAL_FRAGMENT } = await import('../client/src/render/postShaders.js');
+  const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.05, 800);
+  camera.position.set(3, 1.7, -2);
+  camera.lookAt(3, 1.7, -12);
+  camera.updateMatrixWorld();
+  const out = new THREE.Vector4();
+  // Dead ahead: the middle of the frame, at full strength, with the frame's aspect for a round halo.
+  placeSun(out, camera, new THREE.Vector3(0, 0, -1));
+  assert.ok(Math.abs(out.x - 0.5) < 1e-6 && Math.abs(out.y - 0.5) < 1e-6, `centre (${out.x}, ${out.y})`);
+  assert.ok(Math.abs(out.z - SUN_GLARE) < 1e-9 && SUN_GLARE > 0 && SUN_GLARE <= 0.5, 'full and soft');
+  assert.ok(Math.abs(out.w - 16 / 9) < 1e-9, 'the aspect');
+  // Up and to the right inside the frame: uv grows up and right.
+  placeSun(out, camera, new THREE.Vector3(0.2, 0.15, -1).normalize());
+  assert.ok(out.x > 0.5 && out.y > 0.5 && out.z === SUN_GLARE);
+  // Behind the camera: nothing, wherever it would project.
+  placeSun(out, camera, new THREE.Vector3(0, 0.1, 1).normalize());
+  assert.equal(out.z, 0, 'behind');
+  // Just past the edge: fading; far to the side: gone.
+  placeSun(out, camera, new THREE.Vector3(1.3, 0, -1).normalize());
+  assert.ok(out.x > 1 && out.z > 0 && out.z < SUN_GLARE, `fading past the edge (${out.x.toFixed(2)}, ${out.z.toFixed(3)})`);
+  placeSun(out, camera, new THREE.Vector3(1, 0, -0.1).normalize());
+  assert.equal(out.z, 0, 'far off to the side');
+  // The look carries it for the final pass, tinted by the preset's sun (its brightest channel 1).
+  const look = createLook();
+  look.setPreset({ exposure: 1, sunColor: 0xff8a45, grade: {} });
+  const t = look.values.sunTint;
+  assert.ok(Math.abs(Math.max(t.x, t.y, t.z) - 1) < 1e-9 && t.x > t.z, 'warm, normalised');
+  look.placeSun(camera, new THREE.Vector3(0, 0, -1));
+  assert.equal(look.values.sun.z, SUN_GLARE);
+  // The final pass adds it in scene light, on bright pixels only (a dark wall in front of the sun stays dark).
+  assert.match(FINAL_FRAGMENT, /uniform vec4 uSun;/);
+  const glare = FINAL_FRAGMENT.match(/if \( uSun\.z > 0\.0 \) \{([^}]*)\}/);
+  assert.ok(glare, 'the glare block');
+  assert.match(glare[1], /smoothstep\( [\d.]+, [\d.]+, luma\( col \) \* uExposure \)/, 'gated by the pixel\'s brightness');
+});
+
+test('firstmin-2, the world\'s look: every map is graded (contrast, split tone, vignette) and hazed with depth, its shade no flat wash of sky light', async () => {
+  const { initMaps, loadMap, availableMapIds } = await import('../shared/maps/index.js');
+  await initMaps({ build: true });
+  for (const id of ['drydock', 'sandhaven', 'railyard', 'testrange']) {
+    assert.ok(availableMapIds().includes(id), id);
+    const L = (await loadMap(id)).lighting;
+    // Haze you can see at fighting range: at least 10% of the fog's colour at 40 m (FogExp2).
+    const at40 = 1 - Math.exp(-((L.fogDensity * 40) ** 2));
+    assert.ok(at40 >= 0.07 && at40 <= 0.16, `${id}: ${(100 * at40).toFixed(1)}% haze at 40 m`);
+    assert.ok(L.grade.contrast >= 1.12, `${id}: contrast ${L.grade.contrast}`);
+    assert.ok(L.grade.splitTone >= 0.55, `${id}: split tone ${L.grade.splitTone}`);
+    assert.ok(L.grade.vignette >= 0.32, `${id}: vignette ${L.grade.vignette}`);
+    assert.ok(L.grade.saturation <= 0.92, `${id}: saturation ${L.grade.saturation}`);
+    // The sky's fill no more than 0.36 of the sun: the shade side reads as shade.
+    assert.ok(L.ambientIntensity / L.sunIntensity <= 0.36, `${id}: sky ${L.ambientIntensity} to sun ${L.sunIntensity}`);
+  }
+});

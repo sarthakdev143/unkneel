@@ -113,6 +113,8 @@ export function createPost(renderer) {
     uFxA: { value: new THREE.Vector4(0, 0, 0, 0) },
     uFxB: { value: new THREE.Vector4(0, 0, 0, 0) },
     uSharpen: { value: 0 },
+    uSun: { value: new THREE.Vector4(0.5, 0.5, 0, 1) },
+    uSunTint: { value: new THREE.Vector3(1, 1, 1) },
   };
   const aoUniforms = {
     tDepth: u.tDepth,
@@ -421,6 +423,9 @@ export function createPost(renderer) {
       u.uExposure.value = look.exposure;
       u.uBalance.value.copy(look.balance);
       u.uGrade.value.set((look.contrast - 1) * 2, look.saturation, look.splitTone, look.vignette);
+      if (look.sun) u.uSun.value.copy(look.sun);
+      else u.uSun.value.z = 0;
+      if (look.sunTint) u.uSunTint.value.copy(look.sunTint);
       // Two decorrelated offsets per frame; a pinned ?time= freezes the grain for reproducible shots.
       const t = time * 59.0;
       u.uNoise.value.x = (t * 12.9898) % 289;

@@ -5398,8 +5398,16 @@ Rendering contract: sRGB output, ACES filmic, `physicallyCorrectLights` semantic
 default), one shadow-casting sun (`renderer.shadowMap.type = THREE.PCFShadowMap`: three r187
 removed `PCFSoftShadowMap`, which now only warns and falls back; frustum ≈ 70 m, follows
 `camera` with texel snapping), `scene.environment` = PMREM of the lighting sky below (so every
-`MeshStandardMaterial` gets IBL for free), exponential fog. Post chain: world pass → first-person pass → scope lens (world only, composited as a circle) → GTAO → bloom → grade
-(+ screenFx, vignette, grain, CA) → AA → output. The world holds 1 sun + a pool of 6 static + 3
+`MeshStandardMaterial` gets IBL for free), exponential fog. Post chain: world pass → first-person pass → scope lens (world only, composited as a circle) → GTAO → bloom → sun glare → grade
+(+ screenFx, vignette, grain, CA) → AA → output. **The world's look** (firstmin-2: the low preset read as an asset-store
+yard, flat light, no haze, no grade): every map's `LightingPreset` is a filmic grade in the final pass's own curve
+(contrast ≥ 1.12, split tone ≥ 0.55, warm lights over cool shade, vignette ≥ 0.32, saturation ≤ 0.92), haze you can
+see at fighting range (its `FogExp2` 7–16% of the fog's colour at 40 m) and shade that reads as shade (sky fill
+`ambientIntensity` at most 0.36 of `sunIntensity`), pinned by tests/engine-render; and **sun glare** on every
+preset (no texture tap: arithmetic in the final pass): `look.placeSun` puts the sun on screen each frame (u, v,
+strength `SUN_GLARE` 0.5, fading out over 0.3 of the frame past its edge, none behind the camera) and the pass
+adds a two-lobe halo in the sun's colour in scene light, on bright pixels only (a dark wall or a body in front of
+the sun stays dark). The world holds 1 sun + a pool of 6 static + 3
 dynamic spot lights; the light count changes only with the preset (`lights.setLimits` hides the
 slots above `staticLights` + `dynamicLights`, unused visible ones sit at intensity 0), so shaders
 never recompile mid-match. Low has 1 static + 1 dynamic = 2 spot lights, under the lite-path
