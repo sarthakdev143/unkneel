@@ -235,6 +235,12 @@
             ease(target + (next - target) * 0.85, ms > 0 ? ms : CREEP_MS);
           };
           var slow = setTimeout(function () { if (!ended) note.hidden = false; }, 8000);
+          // CrazyGames' hold (app.js): what the launch waits on, in the note's place (never once the splash has gone).
+          window.__bootSay = function (text) {
+            if (ended) return;
+            note.textContent = text;
+            note.hidden = false;
+          };
           var lastTarget = -1, lastMove = now(), lastLoaded = -1;
           var loaded = function () { try { return performance.getEntriesByType('resource').length; } catch (e) { return 0; } };
           var watch = setInterval(function () {

@@ -175,6 +175,40 @@ test('loading v4: the map big, one rules line, "YOU ARE CROWN" in its colour, a 
   assert.match(sheet, /@keyframes sh-loading-glint\s*\{[^}]*transform:\s*translateX/);
 });
 
+// firstmin-1 review: the line went from 0 to its first goal with no style flush between, so a fresh screen had no
+// transition (it stood at 0.425 for 2.8 s), and a newer match's reset would have run it backwards. The reset is
+// committed (a forced reflow) before the line is sent on: it moves from the first frame, and only ever forward.
+test('loading line: the reset is committed before the line is sent on (it moves at once, never backwards)', opts, async () => {
+  const dom = installDom();
+  globalThis.localStorage = { getItem: () => null, setItem() {} };
+  try {
+    const { createLoadingScreen } = await import('../client/src/ui/shell/screenLoading.js');
+    const { TEAM, PHASE } = await import('../shared/constants.js');
+    const game = { getMatch: () => ({ mapId: 'drydock', mode: 'rise', scoreLimit: 50, timeLimitMs: 600000 }), getLocalId: () => 1, getTeamOf: () => TEAM.ALPHA, getPhase: () => PHASE.LOADING, getTeamScores: () => [0, 0], getPhaseTimeLeft: () => 0 };
+    const ctx = { events: createEventBus(), params: {}, session: createSessionKind({}), game };
+    const screen = createLoadingScreen(ctx);
+    const fill = screen.el.querySelector('.sh-loading__fill');
+    const flushes = [];
+    Object.defineProperty(fill, 'offsetWidth', { get: () => (flushes.push({ transform: fill.style.transform, transition: fill.style.transition }), 100) });
+    const at = () => Number(/scaleX\(([\d.]+)\)/.exec(fill.style.transform)[1]);
+    screen.show();
+    assert.deepEqual(flushes.at(-1), { transform: 'scaleX(0)', transition: 'none' }, 'the empty line is committed first');
+    assert.ok(at() > 0 && /^transform \d+ms /.test(fill.style.transition), 'then sent on: a transition from 0, from the first frame');
+    ctx.events.emit('load:progress', { progress: 0.9 });
+    assert.ok(at() > 0.9);
+    // A newer match while it shows: back to empty at once (committed, no transition), never animated backwards.
+    const before = flushes.length;
+    ctx.events.emit('match:incoming', {});
+    assert.ok(flushes.length > before, 'the reset is committed');
+    assert.deepEqual(flushes.at(-1), { transform: 'scaleX(0)', transition: 'none' });
+    assert.ok(at() > 0 && at() < 0.85);
+    screen.dispose();
+  } finally {
+    delete globalThis.localStorage;
+    dom.restore();
+  }
+});
+
 test('scoreboard v3: one even scrim over the match, the rest of the HUD steps back, your row has the one brass tick', () => {
   const sheet = css('client/src/ui/hud/hudBoard.css');
   assert.match(rule(sheet, '.hud-board'), /background:\s*rgba\(7, 8, 9, 0\.74\)/);

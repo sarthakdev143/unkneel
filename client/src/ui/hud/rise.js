@@ -50,7 +50,11 @@ const RISE_MARK = 'M32 4L52 24L52 36L32 16L12 36L12 24ZM12 48L28 32L28 44L12 60Z
 /** The start card's longest stay, and the glance it always gets before an input can put it away (ms). */
 export const START_CARD_MS = 5500;
 export const START_CARD_MIN_MS = 1500;
-/** It shows only in a match's first moments on screen (ms since the HUD came up for it): never late. */
+/**
+ * A card after the page's first shows only in a match's first moments on screen (ms since the HUD came up for it).
+ * The page's first always shows, however late its chunk (review: a slow machine's came 4.07 s in, and the first
+ * Rise match had none).
+ */
 const START_CARD_LATE_MS = 4000;
 /** The keys whose press counts as the first input (with a shot, aiming and a reload: rise.js's events). */
 const CARD_KEYS = Object.freeze(['forward', 'back', 'left', 'right', 'jump', 'crouch', 'sprint']);
@@ -242,6 +246,8 @@ export function createRise(hud, feed) {
   const card = startCard(el);
   /** The match it came up for, when (0: down), and whether the player has acted since. */
   let cardMatch = -1;
+  /** A card has shown in this page: later ones keep the START_CARD_LATE_MS window. */
+  let shownOnce = false;
   let cardAt = 0;
   let acted = false;
   /** An input counts once the card has had its glance. */
@@ -262,12 +268,13 @@ export function createRise(hud, feed) {
     const match = S.game?.getMatch?.() || null;
     if (!cardAt) {
       const fresh = !!match && match.mode === 'rise' && match.matchId !== cardMatch && !hud.ctx.session?.offline;
-      if (!fresh || hud.shownAt < 0 || S.now - hud.shownAt > START_CARD_LATE_MS || downed) {
+      if (!fresh || hud.shownAt < 0 || (shownOnce && S.now - hud.shownAt > START_CARD_LATE_MS) || downed) {
         // Due at the match's start (index.js) but not to come (shown already, too late, on the knees): no hold.
         hud.cardUp = false;
         return;
       }
       cardMatch = match.matchId;
+      shownOnce = true;
       cardAt = S.now;
       acted = false;
       card.goal.textContent = riseGoal(match);

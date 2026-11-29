@@ -70,12 +70,17 @@ export function createLoadingScreen(ctx) {
   let loadN = Infinity;
   let clockAcc = 0;
 
-  /** The line back to empty, at once (a new load). */
+  /**
+   * The line back to empty, at once (a new load), committed by a forced reflow (review: without it the reset and
+   * the goal that follows were one style change: a fresh screen had no transition and stood still, and a newer
+   * match's reset would have run the line backwards).
+   */
   function resetLine() {
     target = 0;
     goal = 0;
     fill.style.transition = 'none';
     fill.style.transform = 'scaleX(0)';
+    void fill.offsetWidth;
   }
   /**
    * The line toward where the share done heads (loadingGoal), by one eased transform transition the browser

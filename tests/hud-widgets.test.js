@@ -912,6 +912,62 @@ test('RISE start card: no status line flashes under it on the first frame, waiti
   }
 });
 
+// Review: news that comes while the card is up waits for it and shows when it goes, however long it was held
+// (the card's 5.5 s is past STALE_MS); a muted player still hears that the sound is off.
+test('RISE start card: what came under it shows when it goes (a lead, a live join\'s side, the sound off), never lost', opts, async () => {
+  const run = (h, n = 600) => {
+    const seen = [];
+    for (let i = 0; i < n; i++) {
+      h.frames(1);
+      const t = h.has('hud-status', 'is-on') ? h.text('hud-status__title') : '';
+      if (t && seen.at(-1) !== t) seen.push(t);
+    }
+    return seen;
+  };
+  const a = await riseStart();
+  a.emit(EV.ANNOUNCE, { code: ANNOUNCE.LEAD_TAKEN, team: 1, id: 0, relation: 'friendly' });
+  assert.ok(run(a).includes('Your team has taken the lead'), 'a lead taken under the card is said after it');
+  // Joined live: the side line, held through the whole card.
+  const j = harness();
+  j.game.match.mode = 'rise';
+  j.hud.onMatchStart(j.game.match, mapDef);
+  await j.hud.loadRise();
+  j.emit(EV.MATCH_READY, { match: j.game.match, mapDef });
+  assert.ok(run(j).includes('Team CROWN'), 'Team CROWN · Match in progress, after the card');
+  // Muted from an earlier session: going live under the card, the sound line still comes.
+  const m = harness({ settings: { muted: true } });
+  m.game.match.mode = 'rise';
+  m.env.appState = 'preround';
+  m.game.phase = PHASE.PREROUND;
+  m.hud.onMatchStart(m.game.match, mapDef);
+  await m.hud.loadRise();
+  m.frames(2);
+  m.game.phase = PHASE.LIVE;
+  m.env.appState = 'live';
+  m.emit(EV.PHASE_CHANGED, { phase: PHASE.LIVE, prev: PHASE.PREROUND, endsAt: 0 });
+  const said = run(m);
+  assert.ok(said.includes('Sound off'), `the sound line after the card (${said.join(', ')})`);
+  assert.ok(!said.includes('Match live'), 'and still no MATCH LIVE');
+  for (const x of [a, j, m]) x.ok();
+});
+
+// Review: on a slow machine the Rise chunk came 4.07 s after the HUD, past the card's moment, and the first
+// Rise match had no card. The first card of a page always shows (however late its chunk); later ones keep the
+// window (START_CARD_LATE_MS), since a player who has seen it once needs no card deep into a match.
+test('RISE start card: the page\'s first card always shows, however late its chunk comes', opts, async () => {
+  const h = harness();
+  h.game.match.mode = 'rise';
+  h.hud.onMatchStart(h.game.match, mapDef);
+  h.frames(Math.ceil(10000 / 16));
+  assert.equal(h.el('hud-rcard'), null, 'the chunk is not in yet (ten seconds of a slow machine)');
+  await h.hud.loadRise();
+  h.frames(2);
+  assert.ok(cardOn(h), 'the first card still shows');
+  h.frames(Math.ceil((START_CARD_MS + 200) / 16));
+  assert.ok(!cardOn(h));
+  h.ok();
+});
+
 test('RISE start card: the guided prompts wait while it is up', opts, async () => {
   const storage = fakeStorage();
   globalThis.localStorage = storage;

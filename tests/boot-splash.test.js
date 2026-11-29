@@ -187,6 +187,20 @@ test('slow, failed, ready: one honest line after 8 s; Couldn\'t load and RETRY; 
   assert.equal(q.els['boot-mark'].style.transform, undefined);
 });
 
+// Review: CrazyGames' hold (app.js) says what it waits on, on the splash's one line, in place of the slow note.
+test('the hold\'s line: __bootSay puts one calm line on the splash (over the slow note); never after it has gone', () => {
+  const s = runController();
+  s.window.__bootSay('Finding a match…');
+  assert.equal(s.els['boot-note'].hidden, false);
+  assert.equal(s.els['boot-note'].textContent, 'Finding a match…');
+  s.tick(9000);
+  assert.equal(s.els['boot-note'].textContent, 'Finding a match…', 'the slow note does not take it back');
+  const page = { offsetLeft: 0, offsetTop: 0, offsetParent: null };
+  s.window.__bootLand({ offsetLeft: 72, offsetTop: 44, offsetWidth: 36, offsetHeight: 36, offsetParent: page, style: {} });
+  s.window.__bootSay('Connecting to the server…');
+  assert.equal(s.els['boot-note'].textContent, 'Finding a match…', 'landed: nothing more is said');
+});
+
 test('without JavaScript the notice still covers the splash', () => {
   assert.ok(html.includes('<noscript>'), 'the noscript notice is kept');
 });

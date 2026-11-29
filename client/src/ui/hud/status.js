@@ -58,6 +58,8 @@ export function createStatus(hud) {
   const queue = [];
   let lastKeyPhase = -1;
   let lastKeyDevice = '';
+  /** The Rise start card has held the line since its last frame (index.js hud.cardUp). */
+  let heldByCard = false;
 
   function show(title, sub, tone, ms, kind = '') {
     setTitle(title);
@@ -227,10 +229,12 @@ export function createStatus(hud) {
     if (id === liveShownFor) return;
     liveShownFor = id;
     // The Rise start card is up: it names the mode and the goal; MATCH LIVE under it would be a second banner.
-    if (hud.cardUp) return;
-    const sub = !match ? '' : match.mode === 'gungame' ? 'First kill with the knife wins' : match.mode === 'killconfirmed' ? `First to ${match.scoreLimit} confirms` : `First to ${match.scoreLimit} kills`;
-    announce('live', 'Match live', sub, 'is-accent');
-    // Muted from an earlier session (the M key, Settings): say so, or a match is silent with nothing to tell why.
+    if (!hud.cardUp) {
+      const sub = !match ? '' : match.mode === 'gungame' ? 'First kill with the knife wins' : match.mode === 'killconfirmed' ? `First to ${match.scoreLimit} confirms` : `First to ${match.scoreLimit} kills`;
+      announce('live', 'Match live', sub, 'is-accent');
+    }
+    // Muted from an earlier session (the M key, Settings): say so, or a match is silent with nothing to tell why
+    // (under the card it waits for it, review).
     if (hud.ctx.settings?.get?.('muted')) announceSound(true);
   }
   /**
@@ -298,12 +302,21 @@ export function createStatus(hud) {
         setLineOn(false);
       } else if (hud.cardUp) {
         // The card came over a timed line: the line goes (what is queued waits for the card).
+        heldByCard = true;
         if (lineUntil !== 0) {
           lineUntil = 0;
           lineKind = '';
           current = null;
           setLineOn(false);
         }
+      } else if (heldByCard) {
+        // The card has gone: what it held is news from now (review: the card outlasts STALE_MS, so a side line
+        // or the sound line queued under it was dropped as stale), and the first of it shows.
+        heldByCard = false;
+        for (const q of queue) q.at = S.now;
+        lineUntil = 0;
+        const next = nextLine(S.now);
+        if (next) showItem(next);
       } else if ((lineUntil !== 0 && S.now >= lineUntil) || (lineUntil === 0 && queue.length > 0)) {
         // A line's time is up, or the card has gone with news queued behind it: the next one that is still news.
         lineUntil = 0;
@@ -353,6 +366,7 @@ export function createStatus(hud) {
       queue.length = 0;
       waiting = false;
       preMatch = -1;
+      heldByCard = false;
       setCount(-1);
       setResumeOn(false);
     },

@@ -2,7 +2,7 @@
 // error isolation (CONTRACT 7.1, 7.3, 7.5) against fake subsystems, under Node.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createApp, SUBSYSTEMS, KNIFE_WAIT_MAX_MS, MATCH_WARM_MAX_MS, BOOT_LAUNCH_SHARE, LAUNCH_HOLD_MS, LAUNCH_FADE_MS } from '../client/src/app.js';
+import { createApp, SUBSYSTEMS, KNIFE_WAIT_MAX_MS, MATCH_WARM_MAX_MS, BOOT_LAUNCH_SHARE, LAUNCH_HOLD_MS, LAUNCH_FADE_MS, LAUNCH_SAY_MS } from '../client/src/app.js';
 import { EV } from '../shared/events.js';
 import { PHASE } from '../shared/constants.js';
 
@@ -666,13 +666,15 @@ test('a match load waits for the knife\'s choreography too (the viewmodel\'s whe
  * none loads: a plain launch with no username). `mapGate[id]`: that map's module waits for the promise.
  * `guest`: the guest token the browser keeps (a returning browser by default; null: a first visit).
  */
-async function launchHarness(search = '?portal=crazygames', { hold = [], sdk = null, mapGate = null, saved = null, guest = 'g.tok', launchHoldMs } = {}) {
+async function launchHarness(search = '?portal=crazygames', { hold = [], sdk = null, mapGate = null, saved = null, guest = 'g.tok', launchHoldMs, launchSayMs } = {}) {
   const env = fakeEnv(search);
   // index.html's splash controller, as the app sees it: what it is told.
   const landed = [];
   const progress = [];
   env.window.__bootLand = (mark) => landed.push(mark ?? null);
   env.window.__bootProgress = (done, next, ms) => progress.push([done, next, ms]);
+  const said = [];
+  env.window.__bootSay = (text) => said.push(text);
   if (sdk) {
     env.window.CrazyGames = { SDK: sdk };
     env.document.head.appendChild = (script) => {
@@ -753,6 +755,7 @@ async function launchHarness(search = '?portal=crazygames', { hold = [], sdk = n
     createWorld: (mapDef) => ({ of: mapDef.id }),
     maps: { initMaps: async () => [], loadMap: async (id) => (mapGate?.[id] && (await mapGate[id]), { ...MAP, id }), isMapAvailable: () => true, selectableMaps: () => [{ id: 'drydock' }, { id: 'sandhaven' }] },
     ...(launchHoldMs ? { launchHoldMs } : {}),
+    ...(launchSayMs ? { launchSayMs } : {}),
   });
   app.ctx.events.on(EV.APP_STATE, (p) => calls.push(`state:${p.state}`));
   app.ctx.events.on(EV.WORLD_LOADED, (p) => calls.push(`loaded:${p.mapDef.id}`));
@@ -765,6 +768,7 @@ async function launchHarness(search = '?portal=crazygames', { hold = [], sdk = n
     net,
     landed,
     progress,
+    said,
     at: (name) => calls.indexOf(name),
     builds: () => calls.filter((c) => c.startsWith('build:')),
     quickPlays: () => net.sent.filter((m) => m.t === 'quickPlay'),
@@ -1034,6 +1038,31 @@ test('CrazyGames (firstmin-1): the boot splash holds over Home until the launch\
   await new Promise((r) => setTimeout(r, LAUNCH_FADE_MS + 60));
   assert.deepEqual(h.landed, [null], 'then the splash fades over it (no glide: Home is not shown)');
   h.app.dispose();
+});
+
+// Review: a Quick Play with no answer held the splash 15.4 s with nothing said, then showed an idle Home. After
+// LAUNCH_SAY_MS of the hold one calm line says what it waits on, so it never looks frozen.
+test('CrazyGames (firstmin-1): a hold past LAUNCH_SAY_MS says what it waits on, connecting or finding a match; a quick launch says nothing', async () => {
+  assert.ok(LAUNCH_SAY_MS >= 3000 && LAUNCH_SAY_MS <= 6000);
+  const h = await launchHarness('?portal=crazygames', { guest: null, launchSayMs: 40 });
+  await h.app.boot();
+  await h.until('state:menu');
+  await new Promise((r) => setTimeout(r, 80));
+  assert.deepEqual(h.said, ['Connecting to the server…'], 'the socket not open yet');
+  await h.welcome();
+  assert.deepEqual(h.said, ['Connecting to the server…', 'Finding a match…'], 'then, open, the match');
+  await h.incoming(1, 'drydock');
+  await new Promise((r) => setTimeout(r, 80));
+  assert.equal(h.said.length, 2, 'nothing more once the match loads');
+  h.app.dispose();
+  const q = await launchHarness('?portal=crazygames', { guest: null });
+  await q.app.boot();
+  await q.until('state:menu');
+  await q.welcome();
+  await q.incoming(1, 'drydock');
+  await new Promise((r) => setTimeout(r, 300));
+  assert.deepEqual(q.said, [], 'a quick launch: no line');
+  q.app.dispose();
 });
 
 test('CrazyGames (firstmin-1): a launch that cannot go (a refusal, a lost socket, no match within LAUNCH_HOLD_MS) lands the splash on Home, which takes presses again; elsewhere Home comes at once', async () => {

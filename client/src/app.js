@@ -109,6 +109,9 @@ export const WORLD_LOAD_SHARE = 0.85;
 export const BOOT_LAUNCH_SHARE = 0.8;
 export const LAUNCH_HOLD_MS = 15000;
 export const LAUNCH_FADE_MS = 240;
+/** A hold this long says what it waits on, on the splash (review: 15 s of nothing said looked frozen). */
+export const LAUNCH_SAY_MS = 5000;
+export const LAUNCH_LINES = Object.freeze({ connecting: 'Connecting to the server…', finding: 'Finding a match…' });
 const ERROR_REPORT_INTERVAL_MS = 1000;
 /** A frame hook that has thrown this many frames in a row is switched off. */
 const DISABLE_AFTER_FAILURES = 240;
@@ -140,12 +143,14 @@ function browserEnv() {
  * @param {{initMaps: Function, loadMap: Function, isMapAvailable: Function, selectableMaps: Function}} [options.maps]
  * @param {(mapDef: any) => any} [options.createWorld]
  * @param {number} [options.launchHoldMs] tests: LAUNCH_HOLD_MS
+ * @param {number} [options.launchSayMs] tests: LAUNCH_SAY_MS
  */
 export function createApp(options = {}) {
   const env = options.env || browserEnv();
   const subsystems = options.subsystems || SUBSYSTEMS;
   const maps = options.maps || { initMaps, loadMap, isMapAvailable, selectableMaps };
   const launchHoldMs = options.launchHoldMs || LAUNCH_HOLD_MS;
+  const launchSayMs = options.launchSayMs || LAUNCH_SAY_MS;
   const doc = env.document;
 
   const params = parseParams(env.location.search);
@@ -878,10 +883,20 @@ export function createApp(options = {}) {
     if (typeof controller === 'function') controller(BOOT_LAUNCH_SHARE, 1, launchHoldMs);
     const offs = [];
     let timer = null;
+    /** Past LAUNCH_SAY_MS one calm line on the splash: what the launch waits on (and again when that changes). */
+    let saying = false;
+    const say = () => {
+      const line = ctx.net?.getStatus?.() === 'open' ? LAUNCH_LINES.finding : LAUNCH_LINES.connecting;
+      if (saying === line) return;
+      saying = line;
+      env.window?.__bootSay?.(line);
+    };
+    const sayTimer = setTimeout(say, launchSayMs);
     releaseHold = (toHome) => {
       releaseHold = () => {};
       for (const off of offs) off();
       clearTimeout(timer);
+      clearTimeout(sayTimer);
       if (layer) layer.inert = false;
       if (disposed) return;
       if (toHome) landSplash(splash, homeMark());
@@ -894,6 +909,7 @@ export function createApp(options = {}) {
       events.on(EV.NET_ERROR, () => releaseHold(true)),
       events.on(EV.NET_STATUS, (p) => {
         if (p?.status === 'closed' && !p.intentional) releaseHold(true);
+        else if (saying) say();
       }),
     );
     timer = setTimeout(() => releaseHold(true), launchHoldMs);
