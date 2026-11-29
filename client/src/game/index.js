@@ -9,6 +9,7 @@
 //   scopeZoom.js     the zoom step chosen per gun and aim feel (client view only)
 //   interp.js        snapshot buffer, adaptive delay, remote views
 //   grenades.js      grenades in flight, including the predicted own one
+//   killcam.js       the killcam: the recorder and the replay of a death from the killer's eyes (a chunk, g.killcam)
 //   cameraRig.js     the world camera (cameraFeel.js, cinematicPath.js)
 //   offline.js       an offline session (Training, ?offline=1): the client as its own authority (a chunk of its own, imported only then)
 //   account.js       profile / progress / challenge, sign-in and the account intents
@@ -39,6 +40,7 @@ import { TRAINING_FAILED } from '../core/sessionKind.js';
 
 const CROSSHAIR_RANGE = 150;
 const NO_SCORES = Object.freeze([0, 0]);
+const NO_VIEWS = Object.freeze([]);
 
 /**
  * @param {{loadOffline?: () => Promise<any>}} [opts] loadOffline: the authority's chunk (tests refuse it)
@@ -203,6 +205,8 @@ export function createGame({ loadOffline = () => import('./offline.js') } = {}) 
     // c, d) fixed steps, one input message, alpha
     g.local.step(dt, frame);
     session.countdown();
+    // The killcam's clock (7.5), before the rig picks its mode.
+    g.killcam?.update(dt);
     // e) the local render state and the grenades
     g.rig.decide();
     g.local.updateView(dt, frame);
@@ -216,6 +220,14 @@ export function createGame({ loadOffline = () => import('./offline.js') } = {}) 
     const views = g.remotes.views;
     for (let i = 0; i < views.length; i++) if (views[i].id === id) return views[i];
     return g.remotes.get(id) || (g.authority && g.match ? g.authority.getDummy(id) : null);
+  }
+
+  /** The killcam's subject's scope (overlay amount, or with `zoom` its zoom step). */
+  function replayScope(zoom) {
+    const s = g.killcam?.getSubject();
+    const def = s ? WEAPONS[s.view.weaponId] || null : null;
+    if (!def) return 0;
+    return zoom ? g.scopeZoom.zoomFor(def) : scopeOverlayFor(def, s.view.adsProgress, g.feel());
   }
 
   /** The gun in the local player's hands as drawn; null without an entity, while dead, or with the knife. */
@@ -289,6 +301,8 @@ export function createGame({ loadOffline = () => import('./offline.js') } = {}) 
     const reg = (name, fn) => ctx.debug.registerCommand?.(name, fn);
     reg('game.netstats', netstats);
     reg('game.cam', () => ({ mode: g.rig.getMode(), ...g.rig.pose }));
+    // The last killcam again (screenshots, clips): `game.killcam`.
+    reg('game.killcam', () => !!g.killcam?.replayLast());
     // Manual checks of the camera layers: game.shake 0.8, game.explode frag 4, game.flinch 40 1
     reg('game.shake', (amount = 0.6) => g.rig.feel.shake.add(Number(amount) || 0));
     reg('game.explode', (kind = 'frag', distance = 4) => g.rig.feel.onExplosion(String(kind), Number(distance) || 0));
@@ -441,9 +455,15 @@ export function createGame({ loadOffline = () => import('./offline.js') } = {}) 
     getLocalState: () => (g.local.hasEntity() ? g.local.cur : null),
     getLocalView: () => g.local.view,
     getSpread: () => g.local.getSpread(),
-    // Only the first-person rig arms the scope lens (7.6), so no other camera shows the scope picture.
-    getScopeOverlay: () => (g.rig.getMode() === 'first' ? scopeOverlayFor(heldGun(), g.local.view.adsProgress, g.feel()) : 0),
+    // Only the first-person rig arms the scope lens (7.6), so no other camera shows the scope picture; the
+    // killcam's replay (7.5) answers for its subject.
+    getScopeOverlay() {
+      const mode = g.rig.getMode();
+      if (mode === 'replay') return replayScope(false);
+      return mode === 'first' ? scopeOverlayFor(heldGun(), g.local.view.adsProgress, g.feel()) : 0;
+    },
     getScopeZoom() {
+      if (g.rig.getMode() === 'replay') return replayScope(true);
       const def = heldGun();
       return def ? g.scopeZoom.zoomFor(def) : 0;
     },
@@ -471,11 +491,17 @@ export function createGame({ loadOffline = () => import('./offline.js') } = {}) 
     /** RISE: the local player's down while it lasts ({ at, until, byId, byName }, server ms), else null. */
     getDownInfo: () => (g.rise && g.local.cur.alive && g.local.cur.downed ? g.rise.downInfo() : null),
     getCameraMode: () => g.rig.getMode(),
+    /** The killcam while it plays (7.5): the HUD's record of it, else null. */
+    getReplay: () => (g.killcam?.hud.active ? g.killcam.hud : null),
+    /** The killcam's views of everyone but its subject (characters' replay roster); empty when none plays. */
+    getReplayViews: () => g.killcam?.getViews() || NO_VIEWS,
+    /** Whose hands the viewmodel draws while the killcam plays ({ id, view, state, team, camo }), else null: the local player's. */
+    getViewSubject: () => g.killcam?.getSubject() || null,
 
     // remote entities
     getRemotePlayers: () => g.remotes.views,
     getRemotePlayer: getRemoteView,
-    getProjectiles: () => g.grenades.views,
+    getProjectiles: () => (g.killcam?.viewing() ? g.killcam.getProjectiles() : g.grenades.views),
     getSmokes: () => g.smokes,
     getInterpDelay: () => g.remotes.getDelay(),
 
