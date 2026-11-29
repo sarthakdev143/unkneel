@@ -197,6 +197,18 @@ try {
         else for (const n of m.addedNodes) if (n instanceof Element) [n, ...n.querySelectorAll('.hud-lvl, .hud-ptoast')].forEach(note);
       }
     }).observe(document.getElementById('layer-hud'), { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+    // The longest wall-clock stretch with no new frame, from here on: the HUD times its lane by frames.
+    window.__stall = 0;
+    let lastFrame = window.__bl.ctx.debug.frame.now;
+    let lastAt = performance.now();
+    setInterval(() => {
+      const f = window.__bl.ctx.debug.frame.now;
+      const t = performance.now();
+      if (f !== lastFrame) {
+        lastFrame = f;
+        lastAt = t;
+      } else window.__stall = Math.max(window.__stall, t - lastAt);
+    }, 50);
   });
   /** The page's frame clock moved this much in `ms` of wall time: a starved run (no frames) is not evidence. */
   const frameRate = async (ms) => {
@@ -256,6 +268,11 @@ try {
   const iDone = at((e) => /hud-ptoast/.test(e.cls) && /is-active/.test(e.cls) && e.title === 'Challenge complete');
   const iSet = at((e) => /hud-ptoast/.test(e.cls) && /is-set/.test(e.cls) && /is-active/.test(e.cls));
   check('HUD: the lane in order: stamp, then the challenge, then the set', iStamp >= 0 && iStamp < iDone && iDone < iSet, `${iStamp} < ${iDone} < ${iSet}`);
+  const stall = await page.evaluate(() => window.__stall);
+  if (stall > 700) {
+    console.log(`INVALID  the page made no frame for ${Math.round(stall)} ms during the lane: a starved run, not evidence`);
+    process.exitCode = 2;
+  }
   clearInterval(heal);
 
   // ------------------------------------------------------------ the Debrief ---
@@ -280,6 +297,12 @@ try {
   check('no page errors', errors.length === 0, errors.join(' | '));
 } catch (err) {
   check('the walk ran', false, err && err.stack ? err.stack : String(err));
+  // What the lane did, and whether the page was starved of frames meanwhile.
+  const diag = await page.evaluate(() => ({ lane: window.__lane || null, stall: window.__stall ?? null })).catch(() => null);
+  if (diag) {
+    console.log(`  lane log: ${JSON.stringify(diag.lane)}`);
+    if (diag.stall > 700) console.log(`INVALID  the page made no frame for ${Math.round(diag.stall)} ms: a starved run, not evidence`);
+  }
   await shot('failure').catch(() => {});
 } finally {
   const film = rec ? await rec.stop().catch((e) => `(video failed: ${e.message})`) : '';
