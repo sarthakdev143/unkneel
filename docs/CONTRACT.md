@@ -5857,7 +5857,7 @@ delta filters, gzipped) and `<kit>-color<lod>.webp` (sRGB), `-normal<lod>.webp` 
 every output's hash; `tests/environment-kits` checks the committed files against it. `buildMap` asks
 for the packs of the kits its map's props name (`kitsOf`) at its start, LOD 1 on the low preset and
 LOD 0 otherwise (`kitLodFor`; the lazy chunk `kits/pack.js` with the kit's file list `kits/<kit>.js`),
-waits for them (at most `KIT_WAIT_MS`, 20 s: then stand-ins, reported) before it makes any prop model,
+waits for them (at most `KIT_WAIT_MS`, 60 s: then stand-ins, reported) before it makes any prop model,
 and uploads their atlases before the world goes into the scene; packs the next build does not use are
 disposed. Every prop of a pack is one slot on the pack's one material (a `MeshStandardMaterial` on the
 atlas, vertex colour = the placer's per-instance tone, indirect light scaled by the baked ambient), so it

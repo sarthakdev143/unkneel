@@ -40,8 +40,11 @@ const loadWorldAsset = worldAssetLoader(codec);
 /** Kit packs (kits/pack.js, CONTRACT 9.7): a lazy chunk, asked for by a build whose map has kit props. */
 let packModule = null;
 const kitPackModule = () => (packModule ||= import('./kits/pack.js'));
-/** The longest a build waits for its kit packs before it places stand-ins (reported). */
-const KIT_WAIT_MS = 20000;
+/**
+ * The longest a build waits for its kit packs before it places stand-ins (reported): long, since a
+ * stand-in is no prop at all (a starved laptop took over 20 s to decode Cordon's atlas, 2026-11-30).
+ */
+const KIT_WAIT_MS = 60000;
 /** The kits a map's props come from. */
 export const kitsOf = (mapDef) => [...new Set(mapDef.props.map((p) => PROPS[p.type]?.kit).filter(Boolean))].sort();
 /** The pack LOD of a preset: the half-size atlas and lighter meshes on low. */
