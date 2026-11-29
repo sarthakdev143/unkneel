@@ -107,17 +107,24 @@ const FRAG_MAIN = /* glsl */ `
 /**
  * The enemy highlight's numbers (FRAG_RIM, enemyGlow). With `far` = kitRimFar (0 up close, 1 from
  * about 40 m, remotePlayers.rimFar):
- * - edge: a view-angle rim, 1 − facing to the power mix(edgePow[0], edgePow[1], far), times `edge`.
- *   A soldier a few pixels tall has almost no silhouette edge, so far away the rim widens;
- * - fill: the rim colour over the whole body, mix(fill[0], fill[1], far): a whisper up close, a
- *   tint far away;
+ * - edge: a thin contour where the body turns away from the camera: smoothstep(lo, hi, 1 − facing),
+ *   lo and hi mixed from band[0] (near) to band[1] (far), times `edge`. A soldier a few pixels tall
+ *   has almost no silhouette edge, so far away the band widens. No fill (firstmin-2: the old soft rim
+ *   and fill, picked against this contour with screenshots at 15 and 40 m on every map, read as a red
+ *   blob far away and lost ground on Railyard's new haze; the contour leaves the body its own colours);
  * - lift: the body's own colours, `lift` × its albedo, added to the lit colour where that is dark:
  *   in full × below nothing, fading out by `shade` (linear luma of the lit colour, before
  *   exposure). Dark kit in shade sinks into a dark wall; a sunlit body keeps the darkness it reads
  *   by against a bright one.
- * All three are × the strength (kitRim.a: the setting, the hit flash); 0 turns the glow off.
+ * Both are × the strength (kitRim.a: the setting, the hit flash); 0 turns the glow off. In the
+ * material, so depth-tested like the body: never seen through a wall.
  */
-export const ENEMY_GLOW = Object.freeze({ edge: 1.6, edgePow: Object.freeze([3.5, 2]), fill: Object.freeze([0.035, 0.16]), lift: 1.2, shade: 0.12 });
+export const ENEMY_GLOW = Object.freeze({
+  edge: 2.2,
+  band: Object.freeze([Object.freeze([0.6, 0.8]), Object.freeze([0.4, 0.58])]),
+  lift: 1.2,
+  shade: 0.12,
+});
 
 /**
  * The glow of FRAG_RIM and FRAG_LIFT in JS (tests, tools): the rim weight (× the rim colour) and
@@ -128,25 +135,26 @@ export const ENEMY_GLOW = Object.freeze({ edge: 1.6, edgePow: Object.freeze([3.5
 export function enemyGlow(facing, strength, far, lit = 0) {
   if (!(strength > 0)) return { rim: 0, lift: 0 };
   const t = Math.min(1, Math.max(0, far));
-  const p = ENEMY_GLOW.edgePow[0] + (ENEMY_GLOW.edgePow[1] - ENEMY_GLOW.edgePow[0]) * t;
-  const fill = ENEMY_GLOW.fill[0] + (ENEMY_GLOW.fill[1] - ENEMY_GLOW.fill[0]) * t;
-  const edge = Math.pow(1 - Math.min(1, Math.max(0, facing)), p);
+  const [[lo0, hi0], [lo1, hi1]] = ENEMY_GLOW.band;
+  const lo = lo0 + (lo1 - lo0) * t;
+  const hi = hi0 + (hi1 - hi0) * t;
+  const x = Math.min(1, Math.max(0, (1 - Math.min(1, Math.max(0, facing)) - lo) / (hi - lo)));
   const u = Math.min(1, Math.max(0, lit / ENEMY_GLOW.shade));
-  return { rim: strength * (fill + ENEMY_GLOW.edge * edge), lift: strength * ENEMY_GLOW.lift * (1 - u * u * (3 - 2 * u)) };
+  return { rim: strength * ENEMY_GLOW.edge * x * x * (3 - 2 * x), lift: strength * ENEMY_GLOW.lift * (1 - u * u * (3 - 2 * u)) };
 }
 
 const g = (n) => (Number.isInteger(n) ? `${n}.0` : `${n}`);
 /**
- * Enemy highlight: an edge glow (view-angle rim) and a fill added to the emitted light, so an
- * enemy's silhouette reads against a busy or shaded background at any resolution (ENEMY_GLOW).
+ * Enemy highlight: a thin contour (a view-angle band) added to the emitted light, so an enemy's
+ * silhouette reads against a busy or shaded background at any resolution (ENEMY_GLOW).
  * kitRim = (rgb, strength), kitRimFar = the distance shape; a strength of 0 (team mates, the
  * setting off) costs one branch.
  */
 const FRAG_RIM = /* glsl */ `
 if ( kitRim.a > 0.0 ) {
 	float kitFacing = clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 );
-	float kitEdge = pow( 1.0 - kitFacing, mix( ${g(ENEMY_GLOW.edgePow[0])}, ${g(ENEMY_GLOW.edgePow[1])}, kitRimFar ) );
-	totalEmissiveRadiance += kitRim.rgb * ( kitRim.a * ( mix( ${g(ENEMY_GLOW.fill[0])}, ${g(ENEMY_GLOW.fill[1])}, kitRimFar ) + ${g(ENEMY_GLOW.edge)} * kitEdge ) );
+	float kitEdge = smoothstep( mix( ${g(ENEMY_GLOW.band[0][0])}, ${g(ENEMY_GLOW.band[1][0])}, kitRimFar ), mix( ${g(ENEMY_GLOW.band[0][1])}, ${g(ENEMY_GLOW.band[1][1])}, kitRimFar ), 1.0 - kitFacing );
+	totalEmissiveRadiance += kitRim.rgb * ( kitRim.a * ${g(ENEMY_GLOW.edge)} * kitEdge );
 }
 `;
 

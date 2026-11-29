@@ -482,12 +482,17 @@ test("the first-person sleeves wear the third person's uniform: BRAVO's kit fabr
   assert.ok(got.r > got.g && got.g > got.b, `BRAVO fabric #${hex(got)} is a tan`);
 });
 
-test('enemy highlight: one glow on both soldiers, wider and fuller far away, with the body lifted out of the shade', () => {
-  // The JS mirror of the shader's numbers.
+test('enemy highlight (firstmin-2): a thin contour on both soldiers, no fill (the body keeps its own colours), wider far away, with the body lifted out of the shade', () => {
+  // The JS mirror of the shader's numbers. Facing the camera: nothing (the old fill read as a red blob at 40 m).
+  assert.equal(enemyGlow(1, 0.5, 0).rim, 0, 'no fill up close');
+  assert.equal(enemyGlow(1, 0.5, 1).rim, 0, 'no fill far away');
   const near = enemyGlow(1, 0.5, 0);
-  const far = enemyGlow(1, 0.5, 1);
-  assert.ok(far.rim >= 4 * near.rim, `facing the camera, the far fill (${far.rim}) is several times the near one (${near.rim})`);
-  assert.ok(enemyGlow(0.5, 0.5, 1).rim > 2 * enemyGlow(0.5, 0.5, 0).rim, 'the edge widens with distance');
+  // At the silhouette: the contour, full.
+  assert.ok(Math.abs(enemyGlow(0, 0.5, 0).rim - 0.5 * ENEMY_GLOW.edge) < 1e-12, 'the contour at the silhouette');
+  // A thin band: half way round the body (facing 0.5) nothing up close; far away the band widens to it.
+  assert.equal(enemyGlow(0.5, 0.5, 0).rim, 0, 'thin up close');
+  assert.ok(enemyGlow(0.5, 0.5, 1).rim > 0.25 * ENEMY_GLOW.edge, 'wider far away, where a soldier is a few pixels tall');
+  assert.ok(enemyGlow(0.3, 0.5, 0).rim > 0 && enemyGlow(0.3, 0.5, 0).rim < 0.5 * ENEMY_GLOW.edge, 'its inner edge soft, not a hard line');
   assert.equal(enemyGlow(0.2, 0, 1).rim, 0, 'strength 0: no glow');
   assert.equal(enemyGlow(0.2, 0, 1).lift, 0, 'strength 0: no lift');
   assert.ok(near.lift > 0 && Math.abs(enemyGlow(1, 1, 0).lift - 2 * near.lift) < 1e-12, 'the lift scales with the strength');
@@ -495,8 +500,10 @@ test('enemy highlight: one glow on both soldiers, wider and fuller far away, wit
   assert.equal(enemyGlow(1, 0.5, 0, ENEMY_GLOW.shade).lift, 0, 'lit at the shade limit: no lift');
   assert.ok(enemyGlow(1, 0.5, 0, ENEMY_GLOW.shade / 2).lift < near.lift / 1.5, 'half lit: less lift');
   const f = (n) => (Number.isInteger(n) ? `${n}.0` : `${n}`);
-  const pieces = [`mix( ${f(ENEMY_GLOW.edgePow[0])}, ${f(ENEMY_GLOW.edgePow[1])}, kitRimFar )`, `mix( ${f(ENEMY_GLOW.fill[0])}, ${f(ENEMY_GLOW.fill[1])}, kitRimFar )`];
-  for (const piece of pieces) assert.ok(KIT_RIM_GLSL.includes(piece), `the glow has ${piece}`);
+  const pieces = [`mix( ${f(ENEMY_GLOW.band[0][0])}, ${f(ENEMY_GLOW.band[1][0])}, kitRimFar )`, `mix( ${f(ENEMY_GLOW.band[0][1])}, ${f(ENEMY_GLOW.band[1][1])}, kitRimFar )`, `${f(ENEMY_GLOW.edge)} * kitEdge`];
+  for (const piece of pieces) assert.ok(KIT_RIM_GLSL.includes(piece), `the contour has ${piece}`);
+  assert.ok(KIT_RIM_GLSL.includes(`totalEmissiveRadiance += kitRim.rgb * ( kitRim.a * ${f(ENEMY_GLOW.edge)} * kitEdge );`), 'the contour alone: no fill');
+  assert.ok(!/location/.test(KIT_RIM_GLSL), 'no dev switch');
   const lift = `outgoingLight += diffuseColor.rgb * ( kitRim.a * ${f(ENEMY_GLOW.lift)} * ( 1.0 - smoothstep( 0.0, ${f(ENEMY_GLOW.shade)}, kitLit ) ) );`;
   assert.ok(KIT_LIFT_GLSL.includes(lift), `the lift is ${lift}`);
   // Both materials declare and bind the distance uniform, per soldier.

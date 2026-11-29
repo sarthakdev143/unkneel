@@ -38,9 +38,8 @@ export const HIGHLIGHT_STRENGTH = Object.freeze({ off: 0, subtle: 0.5, strong: 1
 export const RIM_NEAR = 8;
 export const RIM_FAR = 40;
 /**
- * The enemy highlight's distance shape, 0 up to RIM_NEAR, 1 from RIM_FAR on: the glow widens and
- * fills (kitMaterial.js ENEMY_GLOW) and its strength rises by half, where a silhouette is a few
- * pixels tall. @param {number} dist metres from the camera
+ * The enemy highlight's distance shape, 0 up to RIM_NEAR, 1 from RIM_FAR on: the contour widens
+ * (kitMaterial.js ENEMY_GLOW) and its strength rises by half, where a silhouette is a few pixels tall. @param {number} dist metres from the camera
  */
 export function rimFar(dist) {
   const t = (dist - RIM_NEAR) / (RIM_FAR - RIM_NEAR);

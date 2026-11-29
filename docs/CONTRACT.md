@@ -6195,11 +6195,15 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   `settings.enemyColor`; team mates never): the strength is × (0.7 + 0.5 × `far`) with `far =
   rimFar(dist)` (`remotePlayers.js`: 0 up to 8 m from the camera, 1 from 40 m), and both go to the
   soldier's material (`kitRim` = colour and strength, `kitRimFar` = `far`, per soldier). The shader
-  (`kitMaterial.js` `ENEMY_GLOW`, the same on the scan and the procedural soldier) adds three
-  things, all × the strength: a view-angle rim, `1.6 × (1 − facing)^mix(3.5, 2, far)`, and a fill,
-  `mix(0.035, 0.16, far)`, in the highlight colour to the emitted light (far away, where a soldier
-  is a few pixels tall and has almost no silhouette edge, the rim widens and the whole body takes a
-  tint); and a lift of the body's own colours, `1.2 × albedo × (1 − smoothstep(0, 0.12, luma of
+  (`kitMaterial.js` `ENEMY_GLOW`, the same on the scan and the procedural soldier) adds two
+  things, both × the strength: **a thin contour** (firstmin-2), `2.2 × smoothstep(mix(0.6, 0.4, far),
+  mix(0.8, 0.58, far), 1 − facing)`, in the highlight colour to the emitted light, and no fill: the body
+  keeps its own colours (the old soft rim `1.6 × (1 − facing)^mix(3.5, 2, far)` with a fill `mix(0.035,
+  0.16, far)` was picked against it with screenshots at 15 and 40 m on every map at low, `tools/readability.mjs`:
+  it read as a red blob far away and lost ground on Railyard's new haze; the contour's mean dL went
+  20.8 / 27.6 / 26.3 / 24.5 on main to 25.5 / 32.5 / 27.1 / 27.5, Drydock / Sandhaven / Railyard / Test Range;
+  far away, where a soldier is a few pixels tall, the band widens; in the material, so depth-tested: never
+  through a wall); and a lift of the body's own colours, `1.2 × albedo × (1 − smoothstep(0, 0.12, luma of
   the lit colour))`, added to the lit colour before it is written: dark kit in shade no longer sinks
   into a dark wall, and a sunlit body keeps the darkness it reads by against a bright one. A hit by
   the local player flashes it white at up to 1.6 for a tenth of a second. A corpse has none
