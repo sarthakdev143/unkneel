@@ -5,7 +5,8 @@
 // script's: server/clock.js setServerClock; the page's performance.now and its frames are this script's
 // too), so every frame is the frame the game would draw at 60 fps, whatever the capture costs.
 //
-// Each death: gunfire, a headshot, the knife, a frag, a scoped Longbow kill, RISE's DROPPED / FINISHED two-shot, a bleed-out,
+// Each death: gunfire, a headshot, the knife, a frag, a kill aimed down the sights, a scoped Longbow kill,
+// the real jump key skipping one and the real L key ending one with the loadout board, RISE's DROPPED / FINISHED two-shot, a bleed-out,
 // a fall (no killcam: the death card's short card), a killer who leaves during the beat. Asserted:
 //   - the camera goes to 'replay' 0.55 to 0.7 s after the death, and is back before (or at) the respawn;
 //   - RENDERED PIXELS: at the moment the victim's body is drawn (it changes pixels round its chest when
@@ -83,6 +84,8 @@ const TAKE_OVER = () => {
   const ctx = window.__bl.ctx;
   const gl = ctx.engine.renderer.getContext();
   window.__costs = [];
+  /** The worst frame of each camera mode, and what it made (buffers, maps, programs). */
+  window.__worst = {};
   window.__step = (n, dt) => {
     let last = null;
     for (let i = 0; i < n; i++) {
@@ -102,6 +105,7 @@ const TAKE_OVER = () => {
       if (ms > 30) last.slow = made;
       last.linked = made.programs;
       window.__costs.push([last.mode, ms]);
+      if (!window.__worst[last.mode] || ms > window.__worst[last.mode].ms) window.__worst[last.mode] = { ms: +ms.toFixed(1), made, frame: window.__costs.length };
     }
     return last;
   };
@@ -203,6 +207,14 @@ function spotAt(match, me, dist) {
     if (!w.lineOfSight(s.x, s.y + 1.6, s.z, x, s.y + 1.6, z, RAY.ALL) || !w.lineOfSight(s.x, s.y + 1.0, s.z, x, s.y + 1.0, z, RAY.ALL)) continue;
     let clear = true;
     for (let d = 0.5; d < dist && clear; d += 0.5) clear = free(w, s.x + Math.sin(a) * d, s.y, s.z + Math.cos(a) * d);
+    // Nobody else in the line of fire (a teammate standing between would take the shots).
+    for (const p of match.players.values()) {
+      if (!clear || p === me || !p.state.alive) continue;
+      const px = p.state.x - s.x;
+      const pz = p.state.z - s.z;
+      const along = px * Math.sin(a) + pz * Math.cos(a);
+      if (along > 0.5 && along < dist - 0.5 && Math.abs(px * Math.cos(a) - pz * Math.sin(a)) < 1.2) clear = false;
+    }
     if (clear) return { x, y: s.y, z };
   }
   return null;
@@ -229,7 +241,7 @@ function aimBrain(bot, target, { buttons = BUTTON.FIRE, slot = 0, zone = 'chest'
  * After a death: step until the respawn, keep the beats' screenshots, check the timing and the pixels.
  * @returns {Promise<any>}
  */
-async function followDeath(page, name, { expectKillcam = true, shots = 1, onLead = null, frames = null, maxOff = 30 } = {}) {
+async function followDeath(page, name, { expectKillcam = true, shots = 1, onLead = null, frames = null, maxOff = 30, key = '' } = {}) {
   const rec = { name, frames: 0, firstReplay: -1, lastReplay: -1, respawn: -1, labels: [], pixels: null, replayMs: [], ms: [] };
   let t = 0;
   let shotTaken = { death: false, cut: false, mid: false, moment: false, back: false };
@@ -251,6 +263,28 @@ async function followDeath(page, name, { expectKillcam = true, shots = 1, onLead
       rec.labels.push(lastLabel);
     }
     if (i === 10 && onLead) await onLead();
+    // A real key in the page, mid-replay: the device's own key, the autoplay page's input in game mode (no override).
+    if (key && !rec.keyAt && f.replay && f.replay.progress > 0.35) {
+      rec.keyAt = t;
+      await shot(page, `${name}-3-before-key`);
+      await page.evaluate(() => window.__bl.ctx.input.setOverride(null));
+      await page.keyboard.down(key);
+      let ended = -1;
+      for (let k = 0; k < 12; k++) {
+        const g = await step(page);
+        rec.frames++;
+        if (g.mode !== 'replay' && ended < 0) ended = k + 1;
+      }
+      await page.keyboard.up(key);
+      rec.keyEnded = ended;
+      rec.panel = await page.evaluate(() => window.__bl.ctx.shell?.getPanel?.() || null);
+      await shot(page, `${name}-4-after-key`);
+      await page.evaluate(() => {
+        window.__bl.ctx.shell?.closeAll?.();
+        window.__bl.ctx.input.setOverride(() => ({ buttons: 0, dx: 0, dy: 0, slot: 0 }));
+      });
+      console.log(`   ${name}: ${key} at ${t.toFixed(2)} s into the death: the replay ended ${ended} frame(s) later; panel ${rec.panel}`);
+    }
     if (!shotTaken.death && t > 0.3) {
       shotTaken.death = true;
       await shot(page, `${name}-1-death`);
@@ -263,7 +297,8 @@ async function followDeath(page, name, { expectKillcam = true, shots = 1, onLead
       shotTaken.mid = true;
       await shot(page, `${name}-3-mid`);
     }
-    if (!shotTaken.moment && f.replay && f.replay.held && f.replay.progress > 0.9) {
+    // The moment: the held kill, or a bleed-out's down (not held: it plays on 0.4 s after it, at 86% of its clip).
+    if (!shotTaken.moment && f.replay && ((f.replay.held && f.replay.progress > 0.9) || (f.replay.label === 'bled' && f.replay.progress >= 0.86))) {
       shotTaken.moment = true;
       await shot(page, `${name}-4-moment`);
       rec.pixels = await page.evaluate(PIXELS);
@@ -299,6 +334,11 @@ async function followDeath(page, name, { expectKillcam = true, shots = 1, onLead
   const wantLabels = shots > 1 ? ['dropped', 'finished'] : null;
   if (wantLabels && rec.labels.join() !== wantLabels.join()) fail(`${name}: labels ${rec.labels.join()} (want ${wantLabels.join()})`);
   if (rec.linked) fail(`${name}: ${rec.linked} shader program(s) linked on a frame of the replay`);
+  if (key) {
+    if (!(rec.keyEnded > 0 && rec.keyEnded <= 3)) fail(`${name}: ${key} did not end the replay (${rec.keyEnded})`);
+    if (key === 'KeyL' && rec.panel !== 'loadout') fail(`${name}: L opened ${rec.panel}, not the loadout board`);
+    return rec;
+  }
   if (!rec.pixels) fail(`${name}: never reached the moment`);
   else if (rec.pixels.body < 80) fail(`${name}: the victim's body drew ${rec.pixels.body} px at the moment`);
   else if (rec.pixels.off > maxOff) fail(`${name}: the crosshair ${rec.pixels.off} px off the victim (at most ${maxOff})`);
@@ -351,7 +391,7 @@ async function openMatch(mode) {
 }
 
 /** Stage a death: the killer placed `dist` m off with its brain, my health set; then follow it. */
-async function gunDeath(m, name, { dist = 11, zone = 'chest', health = 45, slot = 0, buttons = BUTTON.FIRE, leave = false, maxOff = 30, weapon = '' } = {}) {
+async function gunDeath(m, name, { dist = 11, zone = 'chest', health = 45, slot = 0, buttons = BUTTON.FIRE, leave = false, maxOff = 30, weapon = '', key = '' } = {}) {
   const { page, me, bots, room } = m;
   await untilAlive(page, me);
   const killer = bots.find((b) => b.state.team !== me.state.team && b.state.alive) || bots[0];
@@ -381,7 +421,7 @@ async function gunDeath(m, name, { dist = 11, zone = 'chest', health = 45, slot 
     return null;
   }
   killer.brain = IDLE_BRAIN;
-  const rec = await followDeath(page, name, { maxOff, onLead: leave ? async () => room.removePlayer(killer.id, 'bot') : null });
+  const rec = await followDeath(page, name, { maxOff, key, onLead: leave ? async () => room.removePlayer(killer.id, 'bot') : null });
   // Its own gun back (the next death is staged with the same bot: a bolt gun held on FIRE fires once).
   if (weapon) {
     killer.state.weapons[0] = kept.weapon;
@@ -429,6 +469,7 @@ async function twoShot(m, name) {
   const finisher = enemies[1] || enemies[0];
   const a = spotNear(match, me, 10);
   const b = spotNear(match, me, 6) || a;
+  if (!a) return fail(`${name}: no clear spot near the player`);
   place(dropper, a);
   if (finisher !== dropper) place(finisher, { x: b.x + 0.01, y: b.y, z: b.z });
   aimBrain(dropper, me, { buttons: 0 });
@@ -455,7 +496,9 @@ async function bleedOut(m, name) {
   const { page, me, bots, match } = m;
   await untilAlive(page, me);
   const dropper = bots.find((b) => b.state.team !== me.state.team);
-  place(dropper, spotNear(match, me, 9));
+  const at = spotNear(match, me, 9);
+  if (!at) return fail(`${name}: no clear spot near the player`);
+  place(dropper, at);
   aimBrain(dropper, me, { buttons: 0 });
   await step(page, 150);
   me.state.health = 20;
@@ -493,6 +536,7 @@ const costs = (page) => page.evaluate(() => {
     list.sort((a, b) => a - b);
     out[mode] = { n: list.length, mean: +(list.reduce((a, b) => a + b, 0) / list.length).toFixed(2), p95: +list[Math.floor(list.length * 0.95)].toFixed(2), max: +list[list.length - 1].toFixed(2) };
   }
+  out.worst = window.__worst;
   return out;
 });
 
@@ -501,7 +545,7 @@ try {
   if (VIDEO) {
     await recordVideo();
   } else {
-    if (['gun', 'headshot', 'knife', 'frag', 'scoped', 'fall', 'left'].some(want)) {
+    if (['gun', 'headshot', 'knife', 'frag', 'ads', 'skip', 'board', 'scoped', 'fall', 'left'].some(want)) {
       console.log(`TDM at ${QUALITY}`);
       const m = await openMatch('tdm');
       await untilAlive(m.page, m.me);
@@ -511,6 +555,9 @@ try {
       if (want('headshot')) report.push(await gunDeath(m, `headshot-${QUALITY}`, { zone: 'head', health: 30 }));
       if (want('knife')) report.push(await gunDeath(m, `knife-${QUALITY}`, { dist: 1.3, health: 40, slot: KNIFE_SLOT, maxOff: 120 }));
       if (want('frag')) report.push(await fragDeath(m, `frag-${QUALITY}`));
+      if (want('ads')) report.push(await gunDeath(m, `ads-${QUALITY}`, { buttons: BUTTON.FIRE | BUTTON.ADS }));
+      if (want('skip')) report.push(await gunDeath(m, `skip-${QUALITY}`, { key: 'Space' }));
+      if (want('board')) report.push(await gunDeath(m, `board-${QUALITY}`, { key: 'KeyL' }));
       if (want('scoped')) report.push(await gunDeath(m, `scoped-${QUALITY}`, { dist: 16, health: 40, weapon: 'longbow', buttons: BUTTON.FIRE | BUTTON.ADS }));
       if (want('left')) report.push(await gunDeath(m, `left-${QUALITY}`, { leave: true }));
       if (want('fall')) report.push(await fallDeath(m, `fall-${QUALITY}`));
