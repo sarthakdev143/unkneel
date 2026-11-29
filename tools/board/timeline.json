@@ -1,0 +1,9 @@
+{
+  "duration": 4.0,
+  "burst": 0.2,
+  "kills": [
+    { "t": 0.35, "streak": 2, "word": "TWO DOWN", "medals": [] },
+    { "t": 1.2, "streak": 3, "word": "ON A ROLL", "medals": [] },
+    { "t": 2.15, "streak": 5, "word": "UNSTOPPABLE", "medals": ["HEADSHOT"] }
+  ]
+}
