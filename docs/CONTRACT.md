@@ -3530,11 +3530,11 @@ view, after its grace: a shot from the knees ends the grace at once, and a hit f
 win (`Bot.foughtId`, which brain.js ends with the down). A newcomer who freezes is finished as anyone is. Anyone else is finished as before.
 Measured with `tools/rise-rate.mjs --guided` (guided matches on Drydock; a recruit bot stands in for the newcomer,
 each match stopped once its first down has ended; `--passive`: the stand-in does nothing once down, a lost
-first-timer), main → this, seeds 1 / 2: a newcomer who fights back (100 matches) rose 36% / 20% → 45% / 47% (bled
-out 10% / 14% → 19% / 21%: a duel takes longer); a passive one (60 matches) bled out 21.7% / 20.0% → 20.0% / 21.7%,
-on its knees before dying a median 4.72 / 4.37 s → 4.72 / 4.50 s. (The first cut, a 2 s wait within `finishFrom` and
+first-timer), main → this, seeds 1 / 2: a newcomer who fights back (100 matches) rose 36% / 20% → 44% / 46% (bled
+out 10% / 14% → 19% / 22%: a duel takes longer); a passive one (60 matches) bled out 21.7% / 20.0% → 21.7% / 20.0%,
+on its knees before dying a median 4.72 / 4.37 s → 4.73 / 4.37 s. (The first cut, a 2 s wait within `finishFrom` and
 the gentle sights and taps on every newcomer, rose 53% / 52% but left a passive newcomer kneeling a median 9 s, 55% /
-70% bleeding out: the review.) The overall rate (12 matches, seed 1, not guided) stays in its band: 31.9% → 31.2%.
+70% bleeding out: the review.) The overall rate (12 matches, seed 1, not guided) stays in its band: 31.9% → 32.8% (31.2% in another run).
 Measured with `tools/bot-audit.mjs` (the audit's seeds) and `tools/rise-rate.mjs` (30 matches, seed 1), all of bots-2 in: in
 recruit Rise matches a down that bled out while an enemy shot at it for 3 s or more went from 0.146 to 0.030 a
 bot-minute (22.7% → 3.1% of downs; downs a bot-minute rose by 50%), a finish from 13 shots to 5, finishes with
