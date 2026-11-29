@@ -56,7 +56,7 @@ jobs:
             run: node tools/portal-qa.mjs --headless --timing-info --shots ci-out
           - check: firstmin
             group: firstmin
-            run: node tools/firstmin-check.mjs --out ci-out --tag ci
+            run: node tools/firstmin-check.mjs --out ci-out --tag ci --strict
           # Headed only (a visible window, as on the owner's laptop): under a virtual X display. Its aim and
           # fire windows are wall-clock, so it draws less (low quality, CrazyGames' smallest frame).
           - check: rise
@@ -137,7 +137,8 @@ jobs:
           took=$((SECONDS - start))
           {
             echo "### $CHECK: $([ "$code" = 0 ] && echo pass || echo "FAIL (exit $code)") in ${took} s"
-            grep -E '^(FAIL|INFO)|checks passed|^PASS$|^FAIL \(|bodies not drawn|time to gameplay' "ci-out/$CHECK.log" | head -40 | sed 's/^/    /'
+            # (A log with none of these lines is no failure: grep's own status never decides the step.)
+            { grep -E '^(FAIL|INFO)|checks passed|^PASS$|^== |bodies not drawn|"(home|dropped|rose|killFromKnees|finished|thirdPerson|bledOut|feedRise|feedFinish|feedBleed)": ' "ci-out/$CHECK.log" | head -40 | sed 's/^/    /'; } || true
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$code"
       - name: Upload screenshots and logs

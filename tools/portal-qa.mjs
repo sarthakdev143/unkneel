@@ -600,13 +600,38 @@ try {
     }
     check('pointer lock is granted inside the cross-origin frame', await locked(A.frame));
     check('keyboard focus is in the frame', await A.frame.evaluate(() => document.hasFocus()));
-    const before = await A.frame.evaluate(() => { const s = window.__bl.ctx.game.getLocalState(); return s ? { x: s.x, z: s.z, alive: s.alive } : null; });
+    const where = () => A.frame.evaluate(() => { const s = window.__bl.ctx.game.getLocalState(); return s ? { x: s.x, z: s.z, alive: s.alive } : null; });
+    const before = await where();
+    // The frames drawn while W is held: the sim steps at most MAX_STEPS_PER_FRAME a frame, so a machine
+    // drawing a few frames a second (software WebGL on a CI runner) walks a fraction of the way in 1.2 s.
+    await A.frame.evaluate(() => {
+      window.__qaHold = { frames: 0, on: true };
+      const tick = () => {
+        if (!window.__qaHold.on) return;
+        window.__qaHold.frames++;
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    const holdFrom = Date.now();
     await A.page.keyboard.down('KeyW');
     await sleep(1200);
+    // Short of 0.5 m by then (a slow machine only: elsewhere it is metres past it), W stays down up to
+    // 15 s more: the check is that keys reach the game, not how fast this machine draws.
+    const movedSoFar = async () => {
+      const at = await where();
+      return before && at ? Math.hypot(at.x - before.x, at.z - before.z) : 0;
+    };
+    while (Date.now() - holdFrom < 16200 && before?.alive && (await movedSoFar()) <= 0.5) await sleep(250);
     await A.page.keyboard.up('KeyW');
-    const after = await A.frame.evaluate(() => { const s = window.__bl.ctx.game.getLocalState(); return s ? { x: s.x, z: s.z, alive: s.alive } : null; });
+    const holdMs = Date.now() - holdFrom;
+    const holdFrames = await A.frame.evaluate(() => {
+      window.__qaHold.on = false;
+      return window.__qaHold.frames;
+    });
+    const after = await where();
     const moved = before && after ? Math.hypot(after.x - before.x, after.z - before.z) : 0;
-    check('keys reach the game in the frame: W moves the player', moved > 0.5 || (before && !before.alive), `${moved.toFixed(2)} m`);
+    check('keys reach the game in the frame: W moves the player', moved > 0.5 || (before && !before.alive), `${moved.toFixed(2)} m, W held ${holdMs} ms over ${holdFrames} frames`);
     await shot(A.page, '02-live');
 
     // Pause, then resume at once: the resume falls inside the SDK's 1 s throttle of the last start.
