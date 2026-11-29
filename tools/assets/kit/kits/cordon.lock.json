@@ -322,14 +322,14 @@
     "client/src/materials/photo/city_pavement-512-albedo.webp": "300ab818027980c2eddd5a438919c752be7188ed7786ac0b52e0783e6649809f",
     "client/src/materials/photo/city_pavement-512-normal.webp": "80e6472862688cb20170e0bc9719ee5088682059510cde34346f8f39d5f0370a",
     "client/src/materials/photo/city_pavement-512-orm.webp": "b486a8712047b3e8dbe93df0e3f353b331344bb8dbc66b70f63efab6f81f5521",
-    "client/src/world/kits/cordon/cordon-color0.webp": "e0afe368ae6350c30c49733fbbbbfa95259624d7ddf1ed7d1cdee99258e43c44",
-    "client/src/world/kits/cordon/cordon-color1.webp": "f6b5dd86fe9bd6c7bfaba3e4357fe32df2655774534e7fffc93d47bd020aa9aa",
-    "client/src/world/kits/cordon/cordon-geo0.gzbin": "91a287f2aa337a158d39771bf9d90a57c12561aa5845884054448087d588a0ee",
-    "client/src/world/kits/cordon/cordon-geo1.gzbin": "a5954df0f0d5b31d1bd1bec4a3c6eb24f546a9e89b3b2c69830f2b85f9ec5820",
-    "client/src/world/kits/cordon/cordon-normal0.webp": "6b3d0ce4c82c8c26614da02e9c1970ac06d51f6abd8a0ff910b42449ff1dd947",
-    "client/src/world/kits/cordon/cordon-normal1.webp": "db5f420d2930ad8b5b4aa86f49fc0251bbe330f2c33f39e9380c1230ab5f99bd",
-    "client/src/world/kits/cordon/cordon-orm0.webp": "e357a2ac43d9733989021efd8b9eabb6feba083a7aceebce6c50b8da9c9d7500",
-    "client/src/world/kits/cordon/cordon-orm1.webp": "ec1fa26aa7a33405794b27657e1ec75070a6ba213cf673dba53354c7f3fec0a5",
+    "client/src/world/kits/cordon/cordon-color0.webp": "cf07f881faaa9b35693678ee40f09b511b50c38ffd8fd2fd92fbbd8b4997515d",
+    "client/src/world/kits/cordon/cordon-color1.webp": "8c81163fce3bb0b27898f81272cc2287f526cf372bfc2ed78d529b51a5f8e343",
+    "client/src/world/kits/cordon/cordon-geo0.gzbin": "bdc4c9a578b0a929034dc7d202ac3c449a601073d88c5acb62a5472a6dab3443",
+    "client/src/world/kits/cordon/cordon-geo1.gzbin": "5f5ed939573c9bc2e9a53db18305ab6692ded596862f6f385a1f0c7c32be4890",
+    "client/src/world/kits/cordon/cordon-normal0.webp": "e72789303a6495176c82f346a59b26eaf90b70c05b2507dbc77bd5342494df2a",
+    "client/src/world/kits/cordon/cordon-normal1.webp": "57419899729ec7e4fd60852e35df83dd7f0e911f933101dc1641fcb95f73253e",
+    "client/src/world/kits/cordon/cordon-orm0.webp": "d66e85a3139a3a33c57286488cf468243b2edc15248d0adaf337c3533bf5fcaa",
+    "client/src/world/kits/cordon/cordon-orm1.webp": "6fdf53f198b07449cbee1ecb6fd5f852bd714146e6115d84516c5a55a8591e3c",
     "client/src/world/kits/cordon/LICENSE-CC0.txt": "6709e0ca69985879bbdf0dee206217054718dd22897e1647d5322c50bb2857e0"
   },
   "props": {
@@ -492,13 +492,13 @@
         -0.274
       ],
       "max": [
-        0.32,
+        0.321,
         0.906,
         0.272
       ],
       "triangles": [
-        900,
-        358
+        1500,
+        588
       ],
       "boxes": [
         [
@@ -513,18 +513,18 @@
     },
     "kit_aircon": {
       "min": [
-        -0.392,
-        0.001,
+        -0.398,
+        0,
         -0.374
       ],
       "max": [
-        0.395,
+        0.398,
         0.928,
         0
       ],
       "triangles": [
-        803,
-        354
+        1493,
+        595
       ],
       "boxes": [
         [
@@ -549,8 +549,8 @@
         0
       ],
       "triangles": [
-        300,
-        159
+        552,
+        552
       ],
       "boxes": [
         [
@@ -575,8 +575,8 @@
         0
       ],
       "triangles": [
-        299,
-        160
+        552,
+        552
       ],
       "boxes": [
         [
@@ -601,8 +601,8 @@
         0
       ],
       "triangles": [
-        200,
-        120
+        560,
+        560
       ],
       "boxes": [
         [
@@ -653,16 +653,16 @@
       "min": [
         -0.162,
         0,
-        -0.411
+        -0.417
       ],
       "max": [
-        0.156,
+        0.162,
         0.531,
-        -0.015
+        -0.003
       ],
       "triangles": [
-        397,
-        180
+        800,
+        314
       ],
       "boxes": [
         [
@@ -677,18 +677,18 @@
     },
     "kit_wall_lamp": {
       "min": [
-        -0.131,
-        0.006,
+        -0.137,
+        0,
         -0.139
       ],
       "max": [
-        0.127,
-        0.428,
+        0.137,
+        0.43,
         0
       ],
       "triangles": [
-        282,
-        138
+        600,
+        282
       ],
       "boxes": [
         [
@@ -703,7 +703,7 @@
     },
     "kit_hydrant": {
       "min": [
-        -0.128,
+        -0.137,
         0,
         -0.159
       ],
@@ -713,8 +713,8 @@
         0.158
       ],
       "triangles": [
-        798,
-        414
+        1492,
+        592
       ],
       "boxes": [
         [
@@ -729,18 +729,18 @@
     },
     "kit_sandbags": {
       "min": [
-        -1.053,
+        -1.052,
         0,
         -0.258
       ],
       "max": [
         1.054,
-        0.837,
+        0.84,
         0.259
       ],
       "triangles": [
-        2000,
-        800
+        2400,
+        960
       ],
       "boxes": [
         [
@@ -773,16 +773,16 @@
       "min": [
         -0.535,
         0,
-        -0.46
+        -0.465
       ],
       "max": [
-        0.528,
-        0.566,
+        0.54,
+        0.573,
         0.461
       ],
       "triangles": [
-        800,
-        320
+        1500,
+        600
       ],
       "boxes": [
         [
@@ -797,18 +797,18 @@
     },
     "kit_barrel": {
       "min": [
-        -0.313,
+        -0.317,
         0,
-        -0.315
+        -0.319
       ],
       "max": [
-        0.313,
-        0.928,
-        0.315
+        0.317,
+        0.93,
+        0.319
       ],
       "triangles": [
-        800,
-        318
+        1199,
+        499
       ],
       "boxes": [
         [
@@ -833,8 +833,8 @@
         0.292
       ],
       "triangles": [
-        1390,
-        670
+        2364,
+        924
       ],
       "boxes": [
         [
@@ -867,8 +867,8 @@
         0.3
       ],
       "triangles": [
-        1715,
-        915
+        2950,
+        1167
       ],
       "boxes": [
         [
@@ -900,17 +900,17 @@
     "kit_planter": {
       "min": [
         -0.454,
-        0.003,
+        0,
         -0.325
       ],
       "max": [
         0.457,
-        0.852,
+        0.855,
         0.324
       ],
       "triangles": [
-        700,
-        490
+        1500,
+        600
       ],
       "boxes": [
         [

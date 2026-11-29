@@ -595,7 +595,9 @@ function bake(lows, highs, res) {
           hb.crossVectors(hn, ht).multiplyScalar(HT[ja * 4 + 3] < 0 ? -1 : 1);
           if (mat.normal) {
             sample(mat.normal, u, v, tmp);
-            tsn.set(tmp[0] / 127.5 - 1, tmp[1] / 127.5 - 1, tmp[2] / 127.5 - 1).normalize();
+            // Poly Haven's glTF normal maps put green toward the image's top, which is -v in glTF's UVs
+            // (three's GLTFLoader flips normalScale.y for the same reason); hb runs along +v.
+            tsn.set(tmp[0] / 127.5 - 1, -(tmp[1] / 127.5 - 1), tmp[2] / 127.5 - 1).normalize();
           } else tsn.set(0, 0, 1);
           obj.set(0, 0, 0).addScaledVector(ht, tsn.x).addScaledVector(hb, tsn.y).addScaledVector(hn, tsn.z).normalize();
           const nx = obj.dot(tg);

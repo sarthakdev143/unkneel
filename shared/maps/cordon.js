@@ -116,12 +116,14 @@ export function build() {
     skyRayleigh: 0.35,
     skyMie: 0.03,
     skyMieG: 0.86,
+    // A grey deck of cloud over the pale sky (the three Sky addon's clouds, visible sky only).
+    skyClouds: 0.85,
     // Most of the light is sky fill, and the shade stays readable.
-    ambientIntensity: 1.9,
+    ambientIntensity: 2.3,
     interiorAmbient: 0.26,
     fogColor: 0xa9aeb3,
     fogDensity: 0.006,
-    exposure: 1.25,
+    exposure: 1.32,
     grade: { temperature: -0.14, tint: 0, contrast: 1.08, saturation: 0.82, splitTone: 0.2, vignette: 0.3 },
     windDir: [0.6, 0.8],
     windStrength: 0.25,
