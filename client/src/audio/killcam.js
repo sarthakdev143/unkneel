@@ -6,14 +6,13 @@
 
 import { EV } from '../../../shared/events.js';
 import { ZONE } from '../../../shared/constants.js';
-import { isHeavy } from '../../../shared/gunFeel.js';
 
 /** The death's muffle it closes back to once its replay ends; the subject's hit ticks, a little under the player's own. */
 export const KILLCAM_MUFFLE = 0.6;
 export const KILLCAM_MARKER_GAIN = 0.8;
 
-/** @param {any} d wiring.js's: on, ctx, player, vitals, handling, sounds, impacts, remoteShot, remoteReload, blast, confirmKill, headKillDelay (no import of it: its chunk stays whole) */
-export function wireKillcam({ on, ctx, player, vitals, handling, sounds, impacts, remoteShot, remoteReload, blast, confirmKill, headKillDelay }) {
+/** @param {any} d wiring.js's: on, player, vitals, handling, sounds, impacts, remoteShot, remoteReload, blast, confirmKill, headKillDelay (no import of it: its chunk stays whole), heavy() (the gun feel, read where the audio reads it) */
+export function wireKillcam({ on, player, vitals, handling, sounds, impacts, remoteShot, remoteReload, blast, confirmKill, headKillDelay, heavy }) {
   on(EV.REPLAY_STATE, (p) => {
     if (p.phase === 'lead') return;
     vitals.setMuffle(p.active ? 0 : KILLCAM_MUFFLE, p.active ? 0.12 : 0.6);
@@ -27,7 +26,7 @@ export function wireKillcam({ on, ctx, player, vitals, handling, sounds, impacts
         }
         const h = handling[ev.weaponId];
         if (!h) return;
-        player.shotLocal(ev.weaponId, 0, isHeavy(ctx.settings?.get?.('gunFeel')));
+        player.shotLocal(ev.weaponId, 0, heavy());
         impacts(ev.shot);
         if (h.cycle) player.flat(h.cycle, 1, 1, h.def.cycleDelay);
         return;
