@@ -54,7 +54,15 @@ async function withServer(fn) {
 
 async function openGame(browser, base, { map, extra = '' }) {
   const page = await browser.newPage({ viewport: { width: W, height: H } });
+  page.setDefaultTimeout(180000);
   page.on('pageerror', (e) => console.log('[pageerror]', e.message));
+  // The app's frame loop runs until the world is up; then it is held (its callback re-queued on every real
+  // frame, so the compositor keeps ticking and screenshots complete) and frames are stepped by hand.
+  await page.addInitScript(() => {
+    window.__hold = false;
+    const raf = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (fn) => raf((t) => (window.__hold ? window.requestAnimationFrame(fn) : fn(t)));
+  });
   const url = `${base}/?offline=1&map=${map}&dummies=4&mute=1&quality=${QUALITY}${extra}`;
   console.log('open', url);
   await page.goto(url);
@@ -75,8 +83,7 @@ async function openGame(browser, base, { map, extra = '' }) {
   await page.waitForTimeout(3000);
   // Stop the page's own loop; from here frames are stepped.
   await page.evaluate(() => {
-    window.__queued = [];
-    window.requestAnimationFrame = (fn) => { window.__queued.push(fn); return 1; };
+    window.__hold = true;
     window.__vt = performance.now() + 50;
   });
   await page.waitForTimeout(200);

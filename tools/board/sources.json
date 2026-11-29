@@ -1,0 +1,808 @@
+{
+ "sources": {
+  "v_Triangle6-Hit_v1_rr1_Sum": {
+   "group": "streak",
+   "kind": "vsco",
+   "path": "Percussion/temp/Triangle6-Hit_v1_rr1_Sum.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Percussion/temp/Triangle6-Hit_v1_rr1_Sum.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/temp/Triangle6-Hit_v1_rr1_Sum.wav"
+  },
+  "v_Triangle6-Hit_v2_rr1_Sum": {
+   "group": "streak",
+   "kind": "vsco",
+   "path": "Percussion/temp/Triangle6-Hit_v2_rr1_Sum.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Percussion/temp/Triangle6-Hit_v2_rr1_Sum.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/temp/Triangle6-Hit_v2_rr1_Sum.wav"
+  },
+  "v_Triangle3-Hit_v2_rr1_Sum": {
+   "group": "streak",
+   "kind": "vsco",
+   "path": "Percussion/temp/Triangle3-Hit_v2_rr1_Sum.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Percussion/temp/Triangle3-Hit_v2_rr1_Sum.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/temp/Triangle3-Hit_v2_rr1_Sum.wav"
+  },
+  "v_susCymb1-hit-bell_pp": {
+   "group": "streak",
+   "kind": "vsco",
+   "path": "Percussion/susCymb1-hit-bell_pp.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Percussion/susCymb1-hit-bell_pp.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/susCymb1-hit-bell_pp.wav"
+  },
+  "v_susCymb1-hit-bell_mf": {
+   "group": "streak",
+   "kind": "vsco",
+   "path": "Percussion/susCymb1-hit-bell_mf.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Percussion/susCymb1-hit-bell_mf.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/susCymb1-hit-bell_mf.wav"
+  },
+  "v_susCymb1-hit-bell_fff": {
+   "group": "streak",
+   "kind": "vsco",
+   "path": "Percussion/susCymb1-hit-bell_fff.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Percussion/susCymb1-hit-bell_fff.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/susCymb1-hit-bell_fff.wav"
+  },
+  "v_TB_hit_C4_v4_rr1": {
+   "group": "streak",
+   "kind": "vsco",
+   "path": "Percussion/TB_hit_C4_v4_rr1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Percussion/TB_hit_C4_v4_rr1.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/TB_hit_C4_v4_rr1.wav"
+  },
+  "v_TB_hit_G4_v4_rr1": {
+   "group": "streak",
+   "kind": "vsco",
+   "path": "Percussion/TB_hit_G4_v4_rr1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Percussion/TB_hit_G4_v4_rr1.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/TB_hit_G4_v4_rr1.wav"
+  },
+  "v_TB_hit_C5_v4_rr1": {
+   "group": "streak",
+   "kind": "vsco",
+   "path": "Percussion/TB_hit_C5_v4_rr1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Percussion/TB_hit_C5_v4_rr1.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/TB_hit_C5_v4_rr1.wav"
+  },
+  "v_TB_hit_F5_v3_rr1": {
+   "group": "streak",
+   "kind": "vsco",
+   "path": "Percussion/TB_hit_F5_v3_rr1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Percussion/TB_hit_F5_v3_rr1.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/TB_hit_F5_v3_rr1.wav"
+  },
+  "v_gongHit_mf": {
+   "group": "streak",
+   "kind": "vsco",
+   "path": "Percussion/gongHit_mf.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Percussion/gongHit_mf.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/gongHit_mf.wav"
+  },
+  "v_gongHit_fff": {
+   "group": "streak",
+   "kind": "vsco",
+   "path": "Percussion/gongHit_fff.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Percussion/gongHit_fff.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/gongHit_fff.wav"
+  },
+  "v_gong_hit_ff": {
+   "group": "streak",
+   "kind": "vsco",
+   "path": "VSCO 1 Percussion/varMetal/Gong/gong_hit_ff.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/VSCO%201%20Percussion/varMetal/Gong/gong_hit_ff.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/varMetal/Gong/gong_hit_ff.wav"
+  },
+  "v_gong_smack_1": {
+   "group": "streak",
+   "kind": "vsco",
+   "path": "VSCO 1 Percussion/varMetal/Gong/gong_smack_1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/VSCO%201%20Percussion/varMetal/Gong/gong_smack_1.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/varMetal/Gong/gong_smack_1.wav"
+  },
+  "v_gong_smack_low_1": {
+   "group": "streak",
+   "kind": "vsco",
+   "path": "VSCO 1 Percussion/varMetal/Gong/gong_smack_low_1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/VSCO%201%20Percussion/varMetal/Gong/gong_smack_low_1.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/varMetal/Gong/gong_smack_low_1.wav"
+  },
+  "v_cymb_gong": {
+   "group": "streak",
+   "kind": "vsco",
+   "path": "Miscellania Raw/Misc 1/cymb_gong.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Miscellania%20Raw/Misc%201/cymb_gong.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Miscellania%20Raw/Misc%201/cymb_gong.wav"
+  },
+  "v_cymb_gong2": {
+   "group": "streak",
+   "kind": "vsco",
+   "path": "Miscellania Raw/Misc 1/cymb_gong2.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Miscellania%20Raw/Misc%201/cymb_gong2.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Miscellania%20Raw/Misc%201/cymb_gong2.wav"
+  },
+  "v_cymbgong_pp": {
+   "group": "streak",
+   "kind": "vsco",
+   "path": "Miscellania Raw/Misc 1/cymbgong_pp.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Miscellania%20Raw/Misc%201/cymbgong_pp.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Miscellania%20Raw/Misc%201/cymbgong_pp.wav"
+  },
+  "v_cymb_timp": {
+   "group": "streak",
+   "kind": "vsco",
+   "path": "Miscellania Raw/Misc 1/cymb_timp.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Miscellania%20Raw/Misc%201/cymb_timp.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Miscellania%20Raw/Misc%201/cymb_timp.wav"
+  },
+  "v_cymb_timp2": {
+   "group": "streak",
+   "kind": "vsco",
+   "path": "Miscellania Raw/Misc 1/cymb_timp2.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Miscellania%20Raw/Misc%201/cymb_timp2.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Miscellania%20Raw/Misc%201/cymb_timp2.wav"
+  },
+  "v_timpsnare_pp": {
+   "group": "streak",
+   "kind": "vsco",
+   "path": "Miscellania Raw/Misc 1/timpsnare_pp.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Miscellania%20Raw/Misc%201/timpsnare_pp.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Miscellania%20Raw/Misc%201/timpsnare_pp.wav"
+  },
+  "v_timpsnare_mf": {
+   "group": "streak",
+   "kind": "vsco",
+   "path": "Miscellania Raw/Misc 1/timpsnare_mf.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Miscellania%20Raw/Misc%201/timpsnare_mf.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Miscellania%20Raw/Misc%201/timpsnare_mf.wav"
+  },
+  "v_timp_snare_f": {
+   "group": "streak",
+   "kind": "vsco",
+   "path": "Miscellania Raw/Misc 1/timp_snare_f.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Miscellania%20Raw/Misc%201/timp_snare_f.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Miscellania%20Raw/Misc%201/timp_snare_f.wav"
+  },
+  "v_timpsnare_fff": {
+   "group": "streak",
+   "kind": "vsco",
+   "path": "Miscellania Raw/Misc 1/timpsnare_fff.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Miscellania%20Raw/Misc%201/timpsnare_fff.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Miscellania%20Raw/Misc%201/timpsnare_fff.wav"
+  },
+  "v_timpsnare_tenor_ff": {
+   "group": "streak",
+   "kind": "vsco",
+   "path": "Miscellania Raw/Misc 1/timpsnare_tenor_ff.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Miscellania%20Raw/Misc%201/timpsnare_tenor_ff.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Miscellania%20Raw/Misc%201/timpsnare_tenor_ff.wav"
+  },
+  "v_timpsnare_tenor_fff": {
+   "group": "streak",
+   "kind": "vsco",
+   "path": "Miscellania Raw/Misc 1/timpsnare_tenor_fff.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Miscellania%20Raw/Misc%201/timpsnare_tenor_fff.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Miscellania%20Raw/Misc%201/timpsnare_tenor_fff.wav"
+  },
+  "v_Timpani2_Hit_v3_rr1_Sum": {
+   "group": "streak",
+   "kind": "vsco",
+   "path": "Percussion/Timpani/Timpani2_Hit_v3_rr1_Sum.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Percussion/Timpani/Timpani2_Hit_v3_rr1_Sum.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/Timpani/Timpani2_Hit_v3_rr1_Sum.wav"
+  },
+  "v_Timpani4_Hit_v4_rr1_Sum": {
+   "group": "streak",
+   "kind": "vsco",
+   "path": "Percussion/Timpani/Timpani4_Hit_v4_rr1_Sum.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Percussion/Timpani/Timpani4_Hit_v4_rr1_Sum.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/Timpani/Timpani4_Hit_v4_rr1_Sum.wav"
+  },
+  "v_BDrumNewhit_v5_rr1_Sum": {
+   "group": "streak",
+   "kind": "vsco",
+   "path": "Percussion/BDrumNewhit_v5_rr1_Sum.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Percussion/BDrumNewhit_v5_rr1_Sum.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/BDrumNewhit_v5_rr1_Sum.wav"
+  },
+  "v_bdrum_fff_1": {
+   "group": "streak",
+   "kind": "vsco",
+   "path": "VSCO 1 Percussion/drums/bass/bdrum_fff_1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/VSCO%201%20Percussion/drums/bass/bdrum_fff_1.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/drums/bass/bdrum_fff_1.wav"
+  },
+  "v_bdrum_ff_1": {
+   "group": "streak",
+   "kind": "vsco",
+   "path": "VSCO 1 Percussion/drums/bass/bdrum_ff_1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/VSCO%201%20Percussion/drums/bass/bdrum_ff_1.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/drums/bass/bdrum_ff_1.wav"
+  },
+  "v_rtomtom_frame": {
+   "group": "streak",
+   "kind": "vsco",
+   "path": "Miscellania Raw/Misc 2/rtomtom_frame.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Miscellania%20Raw/Misc%202/rtomtom_frame.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Miscellania%20Raw/Misc%202/rtomtom_frame.wav"
+  },
+  "v_rtomtom_frame2": {
+   "group": "streak",
+   "kind": "vsco",
+   "path": "Miscellania Raw/Misc 2/rtomtom_frame2.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Miscellania%20Raw/Misc%202/rtomtom_frame2.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Miscellania%20Raw/Misc%202/rtomtom_frame2.wav"
+  },
+  "v_Anvil_Hit1_v2_Sum": {
+   "group": "streak",
+   "kind": "vsco",
+   "path": "Percussion/Anvil_Hit1_v2_Sum.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Percussion/Anvil_Hit1_v2_Sum.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/Anvil_Hit1_v2_Sum.wav"
+  },
+  "v_BrakeDrum1_Hammer_v2_Sum": {
+   "group": "streak",
+   "kind": "vsco",
+   "path": "Percussion/BrakeDrum1_Hammer_v2_Sum.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Percussion/BrakeDrum1_Hammer_v2_Sum.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/BrakeDrum1_Hammer_v2_Sum.wav"
+  },
+  "v_metal_hit1": {
+   "group": "streak",
+   "kind": "vsco",
+   "path": "Miscellania Raw/Misc 1/metal_hit1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Miscellania%20Raw/Misc%201/metal_hit1.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Miscellania%20Raw/Misc%201/metal_hit1.wav"
+  },
+  "v_metal_hit5": {
+   "group": "streak",
+   "kind": "vsco",
+   "path": "Miscellania Raw/Misc 1/metal_hit5.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Miscellania%20Raw/Misc%201/metal_hit5.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Miscellania%20Raw/Misc%201/metal_hit5.wav"
+  },
+  "v_metal_hit9": {
+   "group": "streak",
+   "kind": "vsco",
+   "path": "Miscellania Raw/Misc 1/metal_hit9.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Miscellania%20Raw/Misc%201/metal_hit9.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Miscellania%20Raw/Misc%201/metal_hit9.wav"
+  },
+  "v_metal_hit13": {
+   "group": "streak",
+   "kind": "vsco",
+   "path": "Miscellania Raw/Misc 1/metal_hit13.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Miscellania%20Raw/Misc%201/metal_hit13.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Miscellania%20Raw/Misc%201/metal_hit13.wav"
+  },
+  "v_fx1_short_r07_main": {
+   "group": "streak",
+   "kind": "vsco",
+   "path": "Miscellania Raw/Misc 2/NepaleseBells/fx1_short_r07_main.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Miscellania%20Raw/Misc%202/NepaleseBells/fx1_short_r07_main.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Miscellania%20Raw/Misc%202/NepaleseBells/fx1_short_r07_main.wav"
+  },
+  "v_fx2_short_r01_main": {
+   "group": "streak",
+   "kind": "vsco",
+   "path": "Miscellania Raw/Misc 2/NepaleseBells/fx2_short_r01_main.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Miscellania%20Raw/Misc%202/NepaleseBells/fx2_short_r01_main.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Miscellania%20Raw/Misc%202/NepaleseBells/fx2_short_r01_main.wav"
+  },
+  "v_fx3_short_r01_main": {
+   "group": "streak",
+   "kind": "vsco",
+   "path": "Miscellania Raw/Misc 2/NepaleseBells/fx3_short_r01_main.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Miscellania%20Raw/Misc%202/NepaleseBells/fx3_short_r01_main.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Miscellania%20Raw/Misc%202/NepaleseBells/fx3_short_r01_main.wav"
+  },
+  "v_fx_med_main": {
+   "group": "streak",
+   "kind": "vsco",
+   "path": "Miscellania Raw/Misc 2/NepaleseBells/fx_med_main.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Miscellania%20Raw/Misc%202/NepaleseBells/fx_med_main.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Miscellania%20Raw/Misc%202/NepaleseBells/fx_med_main.wav"
+  },
+  "v_crash_hit_ff_tight": {
+   "group": "streak",
+   "kind": "vsco",
+   "path": "VSCO 1 Percussion/varMetal/Cymbals/clash/crash_hit_ff_tight.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/VSCO%201%20Percussion/varMetal/Cymbals/clash/crash_hit_ff_tight.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/varMetal/Cymbals/clash/crash_hit_ff_tight.wav"
+  },
+  "v_crash_hit_mp_loose": {
+   "group": "streak",
+   "kind": "vsco",
+   "path": "VSCO 1 Percussion/varMetal/Cymbals/clash/crash_hit_mp_loose.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/VSCO%201%20Percussion/varMetal/Cymbals/clash/crash_hit_mp_loose.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/varMetal/Cymbals/clash/crash_hit_mp_loose.wav"
+  },
+  "v_glock_medium_C7": {
+   "group": "medal",
+   "kind": "vsco",
+   "path": "Percussion/Glock/glock_medium_C7.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Percussion/Glock/glock_medium_C7.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/Glock/glock_medium_C7.wav"
+  },
+  "v_Fing_Cymb": {
+   "group": "medal",
+   "kind": "vsco",
+   "path": "VSCO 1 Percussion/varMetal/various/Fing_Cymb.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/VSCO%201%20Percussion/varMetal/various/Fing_Cymb.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/varMetal/various/Fing_Cymb.wav"
+  },
+  "v_Xylo_Medium_C7_ff_01_far": {
+   "group": "medal",
+   "kind": "vsco",
+   "path": "Percussion/Xylo/Xylo_Medium_C7_ff_01_far.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Percussion/Xylo/Xylo_Medium_C7_ff_01_far.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/Xylo/Xylo_Medium_C7_ff_01_far.wav"
+  },
+  "v_triangle1_hit_mp_muted1": {
+   "group": "medal",
+   "kind": "vsco",
+   "path": "VSCO 1 Percussion/varMetal/triangle/1/triangle1_hit_mp_muted1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/VSCO%201%20Percussion/varMetal/triangle/1/triangle1_hit_mp_muted1.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/varMetal/triangle/1/triangle1_hit_mp_muted1.wav"
+  },
+  "v_vibraring_v1_rr1": {
+   "group": "medal",
+   "kind": "vsco",
+   "path": "Percussion/vibraring_v1_rr1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Percussion/vibraring_v1_rr1.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/vibraring_v1_rr1.wav"
+  },
+  "v_susCymb1-bow-1": {
+   "group": "medal",
+   "kind": "vsco",
+   "path": "Percussion/susCymb1-bow-1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Percussion/susCymb1-bow-1.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/susCymb1-bow-1.wav"
+  },
+  "v_KSHarp_D6_mf": {
+   "group": "medal",
+   "kind": "vsco",
+   "path": "Strings/Harp/KSHarp_D6_mf.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Strings/Harp/KSHarp_D6_mf.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Strings/Harp/KSHarp_D6_mf.wav"
+  },
+  "v_Xylo_Medium_C6_ff_01_far": {
+   "group": "medal",
+   "kind": "vsco",
+   "path": "Percussion/Xylo/Xylo_Medium_C6_ff_01_far.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Percussion/Xylo/Xylo_Medium_C6_ff_01_far.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/Xylo/Xylo_Medium_C6_ff_01_far.wav"
+  },
+  "v_fx1_short_r01_main": {
+   "group": "medal",
+   "kind": "vsco",
+   "path": "Miscellania Raw/Misc 2/NepaleseBells/fx1_short_r01_main.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Miscellania%20Raw/Misc%202/NepaleseBells/fx1_short_r01_main.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Miscellania%20Raw/Misc%202/NepaleseBells/fx1_short_r01_main.wav"
+  },
+  "v_Timpani1_Hit_v3_rr1_Sum": {
+   "group": "medal",
+   "kind": "vsco",
+   "path": "Percussion/Timpani/Timpani1_Hit_v3_rr1_Sum.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Percussion/Timpani/Timpani1_Hit_v3_rr1_Sum.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/Timpani/Timpani1_Hit_v3_rr1_Sum.wav"
+  },
+  "v_bassdrum_rub1_v1": {
+   "group": "medal",
+   "kind": "vsco",
+   "path": "Percussion/bassdrum_rub1_v1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Percussion/bassdrum_rub1_v1.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/bassdrum_rub1_v1.wav"
+  },
+  "v_susCymb1-cresc-Short_v1": {
+   "group": "medal",
+   "kind": "vsco",
+   "path": "Percussion/susCymb1-cresc-Short_v1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Percussion/susCymb1-cresc-Short_v1.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/susCymb1-cresc-Short_v1.wav"
+  },
+  "v_susp_hit_softmall_roll2_cresc": {
+   "group": "medal",
+   "kind": "vsco",
+   "path": "VSCO 1 Percussion/varMetal/Cymbals/susp/susp_hit_softmall_roll2_cresc.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/VSCO%201%20Percussion/varMetal/Cymbals/susp/susp_hit_softmall_roll2_cresc.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/varMetal/Cymbals/susp/susp_hit_softmall_roll2_cresc.wav"
+  },
+  "v_gong_roll_medium_f": {
+   "group": "medal",
+   "kind": "vsco",
+   "path": "VSCO 1 Percussion/varMetal/Gong/gong_roll_medium_f.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/VSCO%201%20Percussion/varMetal/Gong/gong_roll_medium_f.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/varMetal/Gong/gong_roll_medium_f.wav"
+  },
+  "v_Timpani2_Roll_v5_rr1_Sum": {
+   "group": "medal",
+   "kind": "vsco",
+   "path": "Percussion/Timpani/Rolls/Timpani2_Roll_v5_rr1_Sum.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Percussion/Timpani/Rolls/Timpani2_Roll_v5_rr1_Sum.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/Timpani/Rolls/Timpani2_Roll_v5_rr1_Sum.wav"
+  },
+  "v_bdrum_roll_short_1": {
+   "group": "medal",
+   "kind": "vsco",
+   "path": "VSCO 1 Percussion/drums/bass/bdrum_roll_short_1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/VSCO%201%20Percussion/drums/bass/bdrum_roll_short_1.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/drums/bass/bdrum_roll_short_1.wav"
+  },
+  "v_susp_hit_woodmall_roll_cresc": {
+   "group": "medal",
+   "kind": "vsco",
+   "path": "VSCO 1 Percussion/varMetal/Cymbals/susp/susp_hit_woodmall_roll_cresc.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/VSCO%201%20Percussion/varMetal/Cymbals/susp/susp_hit_woodmall_roll_cresc.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/varMetal/Cymbals/susp/susp_hit_woodmall_roll_cresc.wav"
+  },
+  "v_bdrum_muted_fff_1": {
+   "group": "medal",
+   "kind": "vsco",
+   "path": "VSCO 1 Percussion/drums/bass/bdrum_muted_fff_1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/VSCO%201%20Percussion/drums/bass/bdrum_muted_fff_1.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/drums/bass/bdrum_muted_fff_1.wav"
+  },
+  "v_EthnicLargeMallet_hit_ff_1": {
+   "group": "medal",
+   "kind": "vsco",
+   "path": "VSCO 1 Percussion/drums/other/ethnic/giant/mallet/EthnicLargeMallet_hit_ff_1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/VSCO%201%20Percussion/drums/other/ethnic/giant/mallet/EthnicLargeMallet_hit_ff_1.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/drums/other/ethnic/giant/mallet/EthnicLargeMallet_hit_ff_1.wav"
+  },
+  "v_Timpani5_Hit_v4_rr1_Sum": {
+   "group": "medal",
+   "kind": "vsco",
+   "path": "Percussion/Timpani/Timpani5_Hit_v4_rr1_Sum.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Percussion/Timpani/Timpani5_Hit_v4_rr1_Sum.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/Timpani/Timpani5_Hit_v4_rr1_Sum.wav"
+  },
+  "v_BKCtbss_Pizz_D1_v1_rr1": {
+   "group": "medal",
+   "kind": "vsco",
+   "path": "Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_D1_v1_rr1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Strings/Solo%20Contrabass/Pizz/BKCtbss_Pizz_D1_v1_rr1.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Strings/Solo%20Contrabass/Pizz/BKCtbss_Pizz_D1_v1_rr1.wav"
+  },
+  "v_pizzT_D2_v2_RR1": {
+   "group": "medal",
+   "kind": "vsco",
+   "path": "Strings/Cello Section/pizzT/pizzT_D2_v2_RR1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Strings/Cello%20Section/pizzT/pizzT_D2_v2_RR1.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Strings/Cello%20Section/pizzT/pizzT_D2_v2_RR1.wav"
+  },
+  "v_Tuba3_stac_D2_v2_rr1_Sum": {
+   "group": "medal",
+   "kind": "vsco",
+   "path": "Brass/Tuba/stac/Tuba3_stac_D2_v2_rr1_Sum.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Brass/Tuba/stac/Tuba3_stac_D2_v2_rr1_Sum.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Brass/Tuba/stac/Tuba3_stac_D2_v2_rr1_Sum.wav"
+  },
+  "v_EthnicLargeHand_hit_ff_1": {
+   "group": "medal",
+   "kind": "vsco",
+   "path": "VSCO 1 Percussion/drums/other/ethnic/giant/hand/EthnicLargeHand_hit_ff_1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/VSCO%201%20Percussion/drums/other/ethnic/giant/hand/EthnicLargeHand_hit_ff_1.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/drums/other/ethnic/giant/hand/EthnicLargeHand_hit_ff_1.wav"
+  },
+  "v_LogDrumLo_MedM_v1_rr1_Sum": {
+   "group": "medal",
+   "kind": "vsco",
+   "path": "Percussion/LogDrumLo_MedM_v1_rr1_Sum.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Percussion/LogDrumLo_MedM_v1_rr1_Sum.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/LogDrumLo_MedM_v1_rr1_Sum.wav"
+  },
+  "v_gong_hit_mf": {
+   "group": "medal",
+   "kind": "vsco",
+   "path": "VSCO 1 Percussion/varMetal/Gong/gong_hit_mf.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/VSCO%201%20Percussion/varMetal/Gong/gong_hit_mf.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/varMetal/Gong/gong_hit_mf.wav"
+  },
+  "v_Marimba_hit_Outrigger_C6_loud_01": {
+   "group": "ui",
+   "kind": "vsco",
+   "path": "Percussion/Marimba/Marimba_hit_Outrigger_C6_loud_01.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Percussion/Marimba/Marimba_hit_Outrigger_C6_loud_01.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/Marimba/Marimba_hit_Outrigger_C6_loud_01.wav"
+  },
+  "v_wood_click2_mp": {
+   "group": "ui",
+   "kind": "vsco",
+   "path": "VSCO 1 Percussion/varWood/wood_click2_mp.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/VSCO%201%20Percussion/varWood/wood_click2_mp.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/varWood/wood_click2_mp.wav"
+  },
+  "v_claves_pp1": {
+   "group": "ui",
+   "kind": "vsco",
+   "path": "VSCO 1 Percussion/varWood/claves_pp1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/VSCO%201%20Percussion/varWood/claves_pp1.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/varWood/claves_pp1.wav"
+  },
+  "v_glock_fx_up_pentatonic_med_01": {
+   "group": "ui",
+   "kind": "vsco",
+   "path": "Miscellania Raw/Misc 2/glock_glisses/glock_fx_up_pentatonic_med_01.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Miscellania%20Raw/Misc%202/glock_glisses/glock_fx_up_pentatonic_med_01.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Miscellania%20Raw/Misc%202/glock_glisses/glock_fx_up_pentatonic_med_01.wav"
+  },
+  "v_glock_fx_up_chromatic_fast_01": {
+   "group": "ui",
+   "kind": "vsco",
+   "path": "Miscellania Raw/Misc 2/glock_glisses/glock_fx_up_chromatic_fast_01.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Miscellania%20Raw/Misc%202/glock_glisses/glock_fx_up_chromatic_fast_01.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Miscellania%20Raw/Misc%202/glock_glisses/glock_fx_up_chromatic_fast_01.wav"
+  },
+  "v_fx1_short_r04_main": {
+   "group": "ui",
+   "kind": "vsco",
+   "path": "Miscellania Raw/Misc 2/NepaleseBells/fx1_short_r04_main.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Miscellania%20Raw/Misc%202/NepaleseBells/fx1_short_r04_main.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Miscellania%20Raw/Misc%202/NepaleseBells/fx1_short_r04_main.wav"
+  },
+  "v_Marimba_hit_Outrigger_G4_loud_01": {
+   "group": "sting",
+   "kind": "vsco",
+   "path": "Percussion/Marimba/Marimba_hit_Outrigger_G4_loud_01.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Percussion/Marimba/Marimba_hit_Outrigger_G4_loud_01.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/Marimba/Marimba_hit_Outrigger_G4_loud_01.wav"
+  },
+  "v_LogDrumHi_MedM_v1_rr1_Sum": {
+   "group": "sting",
+   "kind": "vsco",
+   "path": "Percussion/LogDrumHi_MedM_v1_rr1_Sum.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Percussion/LogDrumHi_MedM_v1_rr1_Sum.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/LogDrumHi_MedM_v1_rr1_Sum.wav"
+  },
+  "v_Xylo_Medium_G5_ff_01_far": {
+   "group": "sting",
+   "kind": "vsco",
+   "path": "Percussion/Xylo/Xylo_Medium_G5_ff_01_far.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Percussion/Xylo/Xylo_Medium_G5_ff_01_far.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/Xylo/Xylo_Medium_G5_ff_01_far.wav"
+  },
+  "v_claves_mf": {
+   "group": "sting",
+   "kind": "vsco",
+   "path": "VSCO 1 Percussion/varWood/claves_mf.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/VSCO%201%20Percussion/varWood/claves_mf.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/varWood/claves_mf.wav"
+  },
+  "v_wood_click_f": {
+   "group": "sting",
+   "kind": "vsco",
+   "path": "VSCO 1 Percussion/varWood/wood_click_f.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/VSCO%201%20Percussion/varWood/wood_click_f.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/varWood/wood_click_f.wav"
+  },
+  "v_Xylo_Medium_G4_ff_01_far": {
+   "group": "sting",
+   "kind": "vsco",
+   "path": "Percussion/Xylo/Xylo_Medium_G4_ff_01_far.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Percussion/Xylo/Xylo_Medium_G4_ff_01_far.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/Xylo/Xylo_Medium_G4_ff_01_far.wav"
+  },
+  "v_claves_ff": {
+   "group": "sting",
+   "kind": "vsco",
+   "path": "VSCO 1 Percussion/varWood/claves_ff.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/VSCO%201%20Percussion/varWood/claves_ff.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/varWood/claves_ff.wav"
+  },
+  "v_wood_click3_loud": {
+   "group": "sting",
+   "kind": "vsco",
+   "path": "VSCO 1 Percussion/varWood/wood_click3_loud.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/VSCO%201%20Percussion/varWood/wood_click3_loud.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/varWood/wood_click3_loud.wav"
+  },
+  "v_BrakeDrum1_Hammer_v1_Sum": {
+   "group": "sting",
+   "kind": "vsco",
+   "path": "Percussion/BrakeDrum1_Hammer_v1_Sum.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Percussion/BrakeDrum1_Hammer_v1_Sum.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/BrakeDrum1_Hammer_v1_Sum.wav"
+  },
+  "v_agogoBell2_mf_1": {
+   "group": "sting",
+   "kind": "vsco",
+   "path": "VSCO 1 Percussion/varMetal/various/agogoBell2_mf_1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/VSCO%201%20Percussion/varMetal/various/agogoBell2_mf_1.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/varMetal/various/agogoBell2_mf_1.wav"
+  },
+  "v_susCymb1-bow-2": {
+   "group": "sting",
+   "kind": "vsco",
+   "path": "Percussion/susCymb1-bow-2.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Percussion/susCymb1-bow-2.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/susCymb1-bow-2.wav"
+  },
+  "v_bell_tree_metalscrape1": {
+   "group": "sting",
+   "kind": "vsco",
+   "path": "VSCO 1 Percussion/varMetal/various/bell_tree_metalscrape1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/VSCO%201%20Percussion/varMetal/various/bell_tree_metalscrape1.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/varMetal/various/bell_tree_metalscrape1.wav"
+  },
+  "v_susp_FX_scrape_1": {
+   "group": "sting",
+   "kind": "vsco",
+   "path": "VSCO 1 Percussion/varMetal/Cymbals/susp/susp_FX_scrape_1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/VSCO%201%20Percussion/varMetal/Cymbals/susp/susp_FX_scrape_1.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/varMetal/Cymbals/susp/susp_FX_scrape_1.wav"
+  },
+  "v_gongscrape_pp": {
+   "group": "sting",
+   "kind": "vsco",
+   "path": "Percussion/gongscrape_pp.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Percussion/gongscrape_pp.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/gongscrape_pp.wav"
+  },
+  "v_gong_scrape_1": {
+   "group": "sting",
+   "kind": "vsco",
+   "path": "VSCO 1 Percussion/varMetal/Gong/gong_scrape_1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/VSCO%201%20Percussion/varMetal/Gong/gong_scrape_1.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/varMetal/Gong/gong_scrape_1.wav"
+  },
+  "v_bassdrum_rub2_v1": {
+   "group": "sting",
+   "kind": "vsco",
+   "path": "Percussion/bassdrum_rub2_v1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Percussion/bassdrum_rub2_v1.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/bassdrum_rub2_v1.wav"
+  },
+  "v_gong_hit_p": {
+   "group": "sting",
+   "kind": "vsco",
+   "path": "VSCO 1 Percussion/varMetal/Gong/gong_hit_p.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/VSCO%201%20Percussion/varMetal/Gong/gong_hit_p.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/varMetal/Gong/gong_hit_p.wav"
+  },
+  "v_gong_hit_p_2": {
+   "group": "sting",
+   "kind": "vsco",
+   "path": "VSCO 1 Percussion/varMetal/Gong/gong_hit_p_2.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/VSCO%201%20Percussion/varMetal/Gong/gong_hit_p_2.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/varMetal/Gong/gong_hit_p_2.wav"
+  },
+  "v_gong_hit_pp": {
+   "group": "sting",
+   "kind": "vsco",
+   "path": "VSCO 1 Percussion/varMetal/Gong/gong_hit_pp.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/VSCO%201%20Percussion/varMetal/Gong/gong_hit_pp.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/varMetal/Gong/gong_hit_pp.wav"
+  },
+  "v_gong_hit_pppp": {
+   "group": "sting",
+   "kind": "vsco",
+   "path": "VSCO 1 Percussion/varMetal/Gong/gong_hit_pppp.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/VSCO%201%20Percussion/varMetal/Gong/gong_hit_pppp.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/varMetal/Gong/gong_hit_pppp.wav"
+  },
+  "v_glock_fx_up_pentatonic_med_02": {
+   "group": "sting",
+   "kind": "vsco",
+   "path": "Miscellania Raw/Misc 2/glock_glisses/glock_fx_up_pentatonic_med_02.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Miscellania%20Raw/Misc%202/glock_glisses/glock_fx_up_pentatonic_med_02.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Miscellania%20Raw/Misc%202/glock_glisses/glock_fx_up_pentatonic_med_02.wav"
+  },
+  "v_glock_fx_down_chromatic_slow_01": {
+   "group": "sting",
+   "kind": "vsco",
+   "path": "Miscellania Raw/Misc 2/glock_glisses/glock_fx_down_chromatic_slow_01.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Miscellania%20Raw/Misc%202/glock_glisses/glock_fx_down_chromatic_slow_01.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Miscellania%20Raw/Misc%202/glock_glisses/glock_fx_down_chromatic_slow_01.wav"
+  },
+  "v_glock_fx_down_pentatonic_med_01": {
+   "group": "sting",
+   "kind": "vsco",
+   "path": "Miscellania Raw/Misc 2/glock_glisses/glock_fx_down_pentatonic_med_01.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Miscellania%20Raw/Misc%202/glock_glisses/glock_fx_down_pentatonic_med_01.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Miscellania%20Raw/Misc%202/glock_glisses/glock_fx_down_pentatonic_med_01.wav"
+  },
+  "v_Timpani1_Hit_v1_rr1_Sum": {
+   "group": "sting",
+   "kind": "vsco",
+   "path": "Percussion/Timpani/Timpani1_Hit_v1_rr1_Sum.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Percussion/Timpani/Timpani1_Hit_v1_rr1_Sum.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/Timpani/Timpani1_Hit_v1_rr1_Sum.wav"
+  },
+  "v_susvib_D2_v3_1": {
+   "group": "sting",
+   "kind": "vsco",
+   "path": "Strings/Cello Section/susvib/susvib_D2_v3_1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Strings/Cello%20Section/susvib/susvib_D2_v3_1.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Strings/Cello%20Section/susvib/susvib_D2_v3_1.wav"
+  },
+  "v_trem_D2_v2_1": {
+   "group": "sting",
+   "kind": "vsco",
+   "path": "Strings/Cello Section/trem/trem_D2_v2_1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Strings/Cello%20Section/trem/trem_D2_v2_1.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Strings/Cello%20Section/trem/trem_D2_v2_1.wav"
+  },
+  "v_BKCtbss_Trem_E1_v2_rr1": {
+   "group": "sting",
+   "kind": "vsco",
+   "path": "Strings/Solo Contrabass/Trem/BKCtbss_Trem_E1_v2_rr1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Strings/Solo%20Contrabass/Trem/BKCtbss_Trem_E1_v2_rr1.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Strings/Solo%20Contrabass/Trem/BKCtbss_Trem_E1_v2_rr1.wav"
+  },
+  "v_Sum_SHTrumpet_stac_C5_v3_rr1": {
+   "group": "sting",
+   "kind": "vsco",
+   "path": "Brass/Trumpet/stac/Sum_SHTrumpet_stac_C5_v3_rr1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Brass/Trumpet/stac/Sum_SHTrumpet_stac_C5_v3_rr1.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Brass/Trumpet/stac/Sum_SHTrumpet_stac_C5_v3_rr1.wav"
+  },
+  "v_MOHorn_stac_D4_v3_rr1": {
+   "group": "sting",
+   "kind": "vsco",
+   "path": "Brass/F Horn/stac/MOHorn_stac_D4_v3_rr1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Brass/F%20Horn/stac/MOHorn_stac_D4_v3_rr1.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Brass/F%20Horn/stac/MOHorn_stac_D4_v3_rr1.wav"
+  },
+  "v_bdrum_muted_mp_1": {
+   "group": "sting",
+   "kind": "vsco",
+   "path": "VSCO 1 Percussion/drums/bass/bdrum_muted_mp_1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/VSCO%201%20Percussion/drums/bass/bdrum_muted_mp_1.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/drums/bass/bdrum_muted_mp_1.wav"
+  },
+  "v_bassdrum_rub3_v1": {
+   "group": "sting",
+   "kind": "vsco",
+   "path": "Percussion/bassdrum_rub3_v1.wav",
+   "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Percussion/bassdrum_rub3_v1.wav",
+   "page": "https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/bassdrum_rub3_v1.wav"
+  },
+  "fs_219024": {
+   "group": "medal",
+   "kind": "freesound",
+   "title": "Metal Ping 192kHz.wav",
+   "author": "JarredGibb",
+   "url": "https://cdn.freesound.org/previews/219/219024_4056007-hq.mp3",
+   "page": "https://freesound.org/people/JarredGibb/sounds/219024/"
+  },
+  "fs_435792": {
+   "group": "medal",
+   "kind": "freesound",
+   "title": "ting_1.wav",
+   "author": "1urker",
+   "url": "https://cdn.freesound.org/previews/435/435792_4961063-hq.mp3",
+   "page": "https://freesound.org/people/1urker/sounds/435792/"
+  },
+  "fs_435074": {
+   "group": "medal",
+   "kind": "freesound",
+   "title": "Tingsha Cymbal",
+   "author": "steffcaffrey",
+   "url": "https://cdn.freesound.org/previews/435/435074_1844073-hq.mp3",
+   "page": "https://freesound.org/people/steffcaffrey/sounds/435074/"
+  },
+  "fs_536414": {
+   "group": "ui",
+   "kind": "freesound",
+   "title": "Small Padlock Opening",
+   "author": "Rudmer_Rotteveel",
+   "url": "https://cdn.freesound.org/previews/536/536414_4921277-hq.mp3",
+   "page": "https://freesound.org/people/Rudmer_Rotteveel/sounds/536414/"
+  },
+  "fs_632489": {
+   "group": "ui",
+   "kind": "freesound",
+   "title": "Opening a steel padlock shackle (Take C)",
+   "author": "ani_music",
+   "url": "https://cdn.freesound.org/previews/632/632489_3008343-hq.mp3",
+   "page": "https://freesound.org/people/ani_music/sounds/632489/"
+  },
+  "fs_381854": {
+   "group": "ui",
+   "kind": "freesound",
+   "title": "suitcase_click_open_sqeeeek.wav",
+   "author": "sqeeeek",
+   "url": "https://cdn.freesound.org/previews/381/381854_4277312-hq.mp3",
+   "page": "https://freesound.org/people/sqeeeek/sounds/381854/"
+  }
+ }
+}
