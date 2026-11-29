@@ -1,0 +1,27 @@
+# CI for UNKNEEL: the full test suite and the production build run on GitHub's runners instead of the
+# owner's laptop (which also hosts the live game and has little RAM). Every push to a work branch runs it;
+# main is shipped by hand after review, so it is not re-run on push. Builders read the result with
+#   gh run watch   or   gh run list --branch <branch> --limit 1
+name: ci
+on:
+  push:
+    branches-ignore: [main]
+  workflow_dispatch:
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Production build
+        run: npx vite build
+      - name: Full test suite
+        run: node --test --test-concurrency=2 tests/*.test.js
