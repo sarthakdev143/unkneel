@@ -17,7 +17,7 @@ async function make(errors = []) {
   env.init({ debug: { reportError: (source, err) => errors.push(`${source}: ${(err && err.message) || err}`), registerCommand() {} } });
   await env.dev.ready();
   // Kit props are their packs' meshes (CONTRACT 9.7): fitted as drawn, not as stand-ins.
-  await env.dev.kits(['cordon']);
+  await env.dev.kits(['cordon', 'bluestone']);
   return env;
 }
 

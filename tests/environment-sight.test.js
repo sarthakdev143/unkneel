@@ -37,6 +37,11 @@ const SEE_THROUGH = {
   kit_wall_lamp: 'a lamp on a wall',
   kit_trash_bags: 'soft rubbish bags below the knee (0.57 m)',
   kit_fire_escape: 'open steel grating and rails; the map floors and clips it',
+  // Kit props (Bluestone): an open tripod light, low cans and bottles, a hoist overhead.
+  kit_flood_tower: 'an open tripod with two lamp heads',
+  kit_jerrycans: 'two cans below the knee (0.5 m)',
+  kit_propane: 'a gas bottle below the knee (0.55 m)',
+  kit_crane_winch: 'a hoist under the crane girder, its hook 2.6 m up and more',
 };
 /** Props whose drawn-only parts hide what is behind them. */
 const SIGHT = ['sign_board', 'market_stall', 'awning', 'clothesline', 'bush', 'palm_tree'];
@@ -55,7 +60,7 @@ async function make() {
   env.init({ debug: { reportError: (source, err) => assert.fail(`${source}: ${(err && err.message) || err}`), registerCommand() {} } });
   await env.dev.ready();
   // Kit props are their packs' meshes (CONTRACT 9.7): checked as drawn, not as stand-ins.
-  await env.dev.kits(['cordon']);
+  await env.dev.kits(['cordon', 'bluestone']);
   return env;
 }
 
