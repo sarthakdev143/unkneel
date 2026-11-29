@@ -35,6 +35,8 @@
 // --sdk-delay <ms> makes the mock SDK's init that slow (50 ms). --load-wait <ms> makes the server wait that
 // long (not LOAD_WAIT_MS, nor a lone opener's QUICK_LOAD_WAIT_MS) for the browser's load before its room's
 // pre-round begins without it.
+// --timing-info (CI) reports the full run's 20 s time-to-gameplay line without failing on it (software
+// WebGL on a runner is not a player's machine); every other check still fails the run.
 // --sdk real loads CrazyGames' own script instead (its `local` environment on localhost: calls are
 // logged by the SDK itself, ads are a text overlay) for one Home-to-match smoke run.
 // The server runs in this process on --port (never 3000: the live game), with no accounts and no
@@ -51,6 +53,7 @@ import { execFileSync } from 'node:child_process';
 import WebSocket from 'ws';
 import { C2S, S2C, encode, decode, PROTOCOL_VERSION } from '../shared/protocol.js';
 import { BUILD_ID } from '../shared/build.js';
+import { chromePath, glArgs, glChosen } from './lib/chrome.mjs';
 
 const arg = (name, fallback) => {
   const at = process.argv.indexOf(`--${name}`);
@@ -71,7 +74,7 @@ const RETURNING = flag('returning');
 if (RETURNING && !ACCOUNTS) throw new Error('--returning needs --accounts');
 // --dist <dir>: another build (a before-and-after on the same tool).
 const DIST = resolve(arg('dist', resolve(ROOT, 'dist')));
-const executablePath = arg('chrome', process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : undefined);
+const executablePath = arg('chrome', chromePath());
 const SDK_URL = 'https://sdk.crazygames.com/crazygames-sdk-v3.js';
 // --sdk-delay <ms>: the mock SDK's init answers after this long (50 ms by default): a slow SDK, as a real page may have.
 const SDK_DELAY_MS = Math.max(0, Number(arg('sdk-delay', 50)) || 0);
@@ -84,6 +87,11 @@ const results = [];
 const check = (name, ok, detail = '') => {
   results.push({ name, ok: !!ok, detail });
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
+};
+/** A line reported but never failed (--timing-info): `met` says whether it would have passed. */
+const info = (name, met, detail = '') => {
+  results.push({ name, ok: true, informational: true, met: !!met, detail });
+  console.log(`INFO  ${name}${detail ? `  (${detail})` : ''}${met ? '' : '  [over target: informational]'}`);
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -316,7 +324,7 @@ const launchBrowser = () =>
   chromium.launch({
     executablePath,
     headless: HEADLESS,
-    args: ['--mute-audio', `--window-size=${Math.max(1400, FRAME_W + 480)},${Math.max(860, FRAME_H + 200)}`, ...(HEADLESS ? ['--use-angle=d3d11', '--enable-gpu'] : [])],
+    args: ['--mute-audio', `--window-size=${Math.max(1400, FRAME_W + 480)},${Math.max(860, FRAME_H + 200)}`, ...(HEADLESS || glChosen() ? glArgs() : [])],
   });
 let browser = flag('timing') ? null : await launchBrowser();
 const errors = [];
@@ -576,7 +584,8 @@ try {
     const firstStart = log.find((c) => c.method === 'gameplayStart');
     const timeline = await A.frame.evaluate(() => window.__cg.timeline.slice());
     check('a plain launch goes into a match by itself: gameplayStart once it is live', !!firstStart && !timeline.some((e) => e.name === 'state' && e.detail === 'lobby'), firstStart ? `${firstStart.t} ms after the frame loaded` : 'none');
-    check('time to gameplay (frame load to the first gameplayStart, no click) under CrazyGames\' 20 s', firstStart && firstStart.t < 20000, firstStart ? `${(firstStart.t / 1000).toFixed(1)} s on this laptop` : '');
+    // --timing-info (CI): the number is reported, never judged: a runner's speed (software WebGL) is not a player's.
+    (flag('timing-info') ? info : check)('time to gameplay (frame load to the first gameplayStart, no click) under CrazyGames\' 20 s', firstStart && firstStart.t < 20000, firstStart ? `${(firstStart.t / 1000).toFixed(1)} s on this ${flag('timing-info') ? 'runner' : 'laptop'}` : '');
     console.log(`  timeline: ${timelineLine(timeline)}`);
     report.timeToGameplay = { firstGameplayMs: firstStart?.t ?? null, timeline };
     const firstRoom = log.find((c) => c.method === 'updateRoom');
@@ -591,13 +600,38 @@ try {
     }
     check('pointer lock is granted inside the cross-origin frame', await locked(A.frame));
     check('keyboard focus is in the frame', await A.frame.evaluate(() => document.hasFocus()));
-    const before = await A.frame.evaluate(() => { const s = window.__bl.ctx.game.getLocalState(); return s ? { x: s.x, z: s.z, alive: s.alive } : null; });
+    const where = () => A.frame.evaluate(() => { const s = window.__bl.ctx.game.getLocalState(); return s ? { x: s.x, z: s.z, alive: s.alive } : null; });
+    const before = await where();
+    // The frames drawn while W is held: the sim steps at most MAX_STEPS_PER_FRAME a frame, so a machine
+    // drawing a few frames a second (software WebGL on a CI runner) walks a fraction of the way in 1.2 s.
+    await A.frame.evaluate(() => {
+      window.__qaHold = { frames: 0, on: true };
+      const tick = () => {
+        if (!window.__qaHold.on) return;
+        window.__qaHold.frames++;
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    const holdFrom = Date.now();
     await A.page.keyboard.down('KeyW');
     await sleep(1200);
+    // Short of 0.5 m by then (a slow machine only: elsewhere it is metres past it), W stays down up to
+    // 15 s more: the check is that keys reach the game, not how fast this machine draws.
+    const movedSoFar = async () => {
+      const at = await where();
+      return before && at ? Math.hypot(at.x - before.x, at.z - before.z) : 0;
+    };
+    while (Date.now() - holdFrom < 16200 && before?.alive && (await movedSoFar()) <= 0.5) await sleep(250);
     await A.page.keyboard.up('KeyW');
-    const after = await A.frame.evaluate(() => { const s = window.__bl.ctx.game.getLocalState(); return s ? { x: s.x, z: s.z, alive: s.alive } : null; });
+    const holdMs = Date.now() - holdFrom;
+    const holdFrames = await A.frame.evaluate(() => {
+      window.__qaHold.on = false;
+      return window.__qaHold.frames;
+    });
+    const after = await where();
     const moved = before && after ? Math.hypot(after.x - before.x, after.z - before.z) : 0;
-    check('keys reach the game in the frame: W moves the player', moved > 0.5 || (before && !before.alive), `${moved.toFixed(2)} m`);
+    check('keys reach the game in the frame: W moves the player', moved > 0.5 || (before && !before.alive), `${moved.toFixed(2)} m, W held ${holdMs} ms over ${holdFrames} frames`);
     await shot(A.page, '02-live');
 
     // Pause, then resume at once: the resume falls inside the SDK's 1 s throttle of the last start.

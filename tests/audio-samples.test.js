@@ -19,7 +19,6 @@ import { SOURCES } from '../tools/sfx/sources.mjs';
 import { EV, createEventBus } from '../shared/events.js';
 import { FakeAudioContext } from '../client/src/audio/dev/fakeContext.mjs';
 import { createAudio } from '../client/src/audio/index.js';
-import { CONFIRM_DELAY } from '../client/src/audio/wiring.js';
 import { SOUND_CHECK } from '../client/src/ui/shell/settingsModel.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -87,7 +86,7 @@ test('samples: LICENSES.md names every source with its page, author and a CC0 li
   for (const key of used) {
     const s = SOURCES[key];
     assert.ok(s, `source ${key} is described in tools/sfx/sources.mjs`);
-    assert.match(s.url, /^https:\/\/(freesound\.org\/people\/[^/]+\/sounds\/\d+\/|kenney\.nl\/assets\/[a-z-]+)$/, key);
+    assert.match(s.url, /^https:\/\/(freesound\.org\/people\/[^/]+\/sounds\/\d+\/|kenney\.nl\/assets\/[a-z-]+|github\.com\/sgossner\/VSCO-2-CE\/blob\/master\/[A-Za-z0-9/_-]+\.wav)$/, key);
     assert.match(s.licence, /^CC0 1\.0 /, `${key}: CC0 only`);
     const row = md.split('\n').find((l) => l.startsWith(`| ${key} |`));
     assert.ok(row, `${key} has a row`);
@@ -100,7 +99,7 @@ test('samples: LICENSES.md names every source with its page, author and a CC0 li
   assert.doesNotMatch(md, /CC[- ]BY|Attribution 3|Attribution 4|NonCommercial/i, 'nothing that needs attribution or forbids commercial use');
 });
 
-test('samples: the hit, the headshot and the kill meet their targets (docs: sound-targets)', () => {
+test('samples: the hit, the headshot and the kill meet their targets (docs: sound-targets); the kill is the owner\'s muted triangle', () => {
   const body = SAMPLE_FILES['hit:marker'];
   const head = SAMPLE_FILES['hit:head'];
   const kill = SAMPLE_FILES['hit:kill'];
@@ -109,9 +108,14 @@ test('samples: the hit, the headshot and the kill meet their targets (docs: soun
   assert.ok(body.hz >= 900 && body.hz <= 2600, `body hit centroid ${body.hz} Hz: low-mid`);
   assert.ok(head.ms >= 120 && head.ms <= 450, `headshot ${head.ms} ms: a ring`);
   assert.ok(head.hz >= 3500 && head.hz >= body.hz * 1.6, `headshot centroid ${head.hz} Hz: the brightest`);
-  assert.ok(kill.ms >= 350 && kill.ms <= 1000, `kill ${kill.ms} ms: with a tail`);
-  assert.ok(kill.hz <= 1500 && kill.hz < body.hz, `kill centroid ${kill.hz} Hz: deeper than the hit`);
-  assert.ok(tone.ms >= 350, `the kill's tone rings ${tone.ms} ms`);
+  // The kill (killsound, 2026-11-30): the owner's pick, one take of a fully muted triangle (VSCO 2: CE),
+  // short: down 40 dB within 250 ms (the table's `ms` counts from the file's start, 3 ms before the strike).
+  assert.deepEqual([...kill.sources], ['vscoTriangle'], 'the kill is the VSCO 2: CE triangle');
+  assert.deepEqual([...kill.files], ['hit-kill-1'], 'one recorded take');
+  assert.ok(kill.ms <= 250, `kill ${kill.ms} ms to -40 dB: 250 at most`);
+  assert.ok(kill.hz > body.hz, `kill centroid ${kill.hz} Hz: metal, brighter than the body hit`);
+  assert.ok(!kill.sources.includes('glock') && tone.sources.includes('glock'), 'no glockenspiel in the kill; the tone (RISE\'s drop confirm) keeps it');
+  assert.ok(tone.ms >= 350, `the glockenspiel tone rings ${tone.ms} ms`);
   // no shared layer: the three are made from different recordings
   const [b, hd, k] = [body, head, kill].map((e) => new Set(e.sources));
   for (const s of b) assert.ok(!hd.has(s) && !k.has(s), `${s} is in the body hit only`);
@@ -484,9 +488,9 @@ test('engine: with every request stalled, a gun still plays its recipe, and the 
   }
 });
 
-test('Sound check plays the kill as a match does: its body, then its tone', () => {
+test('Sound check plays the kill as a match does: its one sound', () => {
   const kill = SOUND_CHECK.find((x) => x.label === 'Kill');
   assert.equal(kill.id, 'hit:kill');
-  assert.deepEqual(kill.then, [['hit:confirm', CONFIRM_DELAY]], 'the shell cannot import audio: the delay is copied, and must match');
+  assert.equal((kill.then || []).length, 0, 'nothing after it: a kill is one sound');
   for (const x of SOUND_CHECK) for (const [id] of x.then || []) assert.ok(buildCatalogue().some((e) => e.id === id), id);
 });

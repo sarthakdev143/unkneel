@@ -1,0 +1,47 @@
+# Run one heavy command on a GitHub runner instead of the owner's laptop (which hosts the live game).
+# For builders: bot sims (tools/rise-rate.mjs, tools/bot-audit.mjs), asset bakes, long local-only checks.
+# Start it with:
+#   gh workflow run job --ref <branch> -f command="node tools/rise-rate.mjs --matches 12" -f artifacts="out/**"
+# then: gh run watch <id>   and   gh run download <id> -n job-artifacts
+# Only people with write access to the repo can start a workflow_dispatch run.
+name: job
+on:
+  workflow_dispatch:
+    inputs:
+      command:
+        description: 'Shell command to run from the repo root (after npm ci)'
+        required: true
+        type: string
+      artifacts:
+        description: 'Glob of files to upload when it finishes (optional)'
+        required: false
+        type: string
+        default: ''
+      build:
+        description: 'Run npx vite build first'
+        required: false
+        type: boolean
+        default: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - if: ${{ inputs.build }}
+        run: npx vite build
+      - name: Command
+        env:
+          JOB_COMMAND: ${{ inputs.command }}
+        run: bash -c "$JOB_COMMAND"
+      - if: ${{ always() && inputs.artifacts != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: job-artifacts
+          path: ${{ inputs.artifacts }}
+          if-no-files-found: warn
