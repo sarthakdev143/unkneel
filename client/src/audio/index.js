@@ -345,6 +345,10 @@ export function createAudio(opts = {}) {
     stopMedalReel() {
       wiring?.stopReel();
     },
+    /** What the medal family's barks did (audio/medals.js stats; tools/bark-rate.mjs), or null before it loads. */
+    medalStats() {
+      return Promise.resolve(wiring?.medals?.()).then((m) => m?.stats?.() ?? null);
+    },
     playUi(id) {
       if (!player || !UI_IDS.has(id)) return;
       if (id === 'hover' || id === 'tick' || id === 'xp') {

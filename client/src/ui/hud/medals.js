@@ -5,8 +5,9 @@
 // brass), the rest of them as small chips in one row under it ("HEADSHOT · LONGSHOT · REVENGE"). It snaps
 // in (130 ms) and out (180 ms) on transform and opacity alone; under reduced motion it only fades.
 // - A stamp of a higher tier replaces the one standing; a lower one joins its chips instead.
-// - UNKNEELED waits for the rise's beat to end (RISE_BEAT_MS: firstmin-2's RISEN stamp, flash and duck
-//   are the rise's): no second stamp over RISEN.
+// - UNKNEELED takes over from RISEN in the rise's one beat: it lands as RISEN starts lifting away
+//   (RISE_HANDOFF_MS, RISE_LIFT of RISE_BEAT_MS), below it, so RISEN goes up as UNKNEELED comes down,
+//   with no dead air and no flash of its own (the flash and the duck are the rise's).
 // - The killfeed: a kill that earned a rare medal (or a streak word from 5 up) carries its word after
 //   the victim, in the brass, for everyone (feed.addDecorator). UNKNEELED gets none: RISE's own line
 //   "B UNKNEELED" already says it.
@@ -14,7 +15,7 @@
 
 import './hudMedals.css';
 import { EV } from '../../../../shared/events.js';
-import { RISE_BEAT_MS } from '../../../../shared/riseBeat.js';
+import { RISE_BEAT_MS, RISE_LIFT } from '../../../../shared/riseBeat.js';
 import { killMedals, medalInfo, medalTier } from '../../../../shared/medals.js';
 import { h, textCell, flag, variant, pulse } from './util.js';
 
@@ -24,6 +25,8 @@ export const STAMP_IN_MS = 130;
 export const STAMP_OUT_MS = 180;
 /** Chips under the stamp at most (the rest are dropped: the stamp stays one read). */
 export const MAX_CHIPS = 3;
+/** UNKNEELED lands this long after its kill: as RISEN lifts away (shared/riseBeat.js RISE_LIFT). */
+export const RISE_HANDOFF_MS = Math.round(RISE_BEAT_MS * RISE_LIFT);
 const RANK = Object.freeze({ common: 1, skill: 2, rare: 3 });
 const TIER_CLASS = Object.freeze({ common: 'is-common', skill: 'is-skill', rare: 'is-rare' });
 
@@ -103,7 +106,7 @@ export function createMedals(hud, feed) {
     if (!k.best) return;
     const now = hud.now();
     if (k.unkneeled) {
-      due = { k, at: now + RISE_BEAT_MS };
+      due = { k, at: now + RISE_HANDOFF_MS };
       return;
     }
     show(k, now);

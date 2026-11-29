@@ -536,14 +536,14 @@ test('the respawn hold: the board up while dead sends holdRespawn on, its close 
   assert.deepEqual(holds(), [true, false, true, true]);
 });
 
-test('the popup stacks (streaks): a headshot kill is its kill points named, then the headshot points on a line of their own', { skip: needSim }, () => {
+test('the popup stacks (streaks): a headshot kill sends the headshot points first, then the kill points, named (newest on top: the kill over its bonus)', { skip: needSim }, () => {
   const c = connectClient({ createGame, world, mapDef, up: 20, down: 20 });
   const s = c.server.players.get(2).state;
   c.server.emit({ type: 'kill', killer: 1, victim: 2, cause: 0, headshot: true, assists: [], dist: 12, medals: MEDAL.HEADSHOT, streak: 1, score: SCORE.KILL + SCORE.HEADSHOT, killerHp: 80, x: s.x, y: s.y, z: s.z, dx: -1, dz: 0 });
   c.run(8);
   const pops = c.h.log.filter((e) => e.name === EV.SCORE_POPUP).map((e) => e.payload);
-  assert.deepEqual(pops.map((p) => [p.label, p.points]), [['KILL', SCORE.KILL], ['HEADSHOT', SCORE.HEADSHOT]]);
-  assert.deepEqual(pops[0].medals, ['headshot'], 'the kill line carries the medals');
+  assert.deepEqual(pops.map((p) => [p.label, p.points]), [['HEADSHOT', SCORE.HEADSHOT], ['KILL', SCORE.KILL]]);
+  assert.deepEqual(pops[1].medals, ['headshot'], 'the kill line carries the medals');
   // a body kill: one line, all its points
   c.server.emit({ type: 'kill', killer: 1, victim: 2, cause: 0, headshot: false, assists: [], dist: 12, medals: 0, streak: 2, score: SCORE.KILL, killerHp: 80, x: s.x, y: s.y, z: s.z, dx: -1, dz: 0 });
   c.run(8);

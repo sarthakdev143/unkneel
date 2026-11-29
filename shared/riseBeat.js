@@ -6,3 +6,10 @@
 
 /** How long the rise's beat lasts, milliseconds (under 0.8 s). */
 export const RISE_BEAT_MS = 700;
+
+/**
+ * Where in the beat (a fraction of RISE_BEAT_MS) the RISEN stamp starts lifting away: the medal stamp's
+ * UNKNEELED lands from here (streaks), so the two hand over in one beat, RISEN going up as UNKNEELED
+ * comes down under it, with no dead air between them and no second flash.
+ */
+export const RISE_LIFT = 0.7;

@@ -226,6 +226,8 @@ test('barks: your side hears every line, an enemy only a frag or a reload within
   assert.equal(barks().at(-1), 'bark:reload:a');
   assert.equal(r.graph.started.at(-1).spatial, false);
   assert.ok(r.graph.ducks.some((d) => d.level === DUCK.bark.level));
+  // the tally (tools/bark-rate.mjs): what played, by line and by whose, and why the rest did not
+  assert.deepEqual(r.medals.stats(), { barks: { down: 1, reload: 2, frag: 1 }, by: { self: 1, friendly: 2, hostile: 1 }, hushed: 0, gap: 1, unheard: 2 });
 });
 
 test('the announcer beats the barks: none starts while it speaks', () => {

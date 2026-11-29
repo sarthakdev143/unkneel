@@ -1,6 +1,6 @@
 // Score popups. The lines that earned points stack under the crosshair, newest on top, each with its
-// points ("+100  Eliminated Brandt", then "+25  Headshot": streaks), below a running total for the
-// current flurry. A kill of yours names the player it took: KILL arrives just before its SCORE_POPUP.
+// points ("+100  Eliminated Brandt" over "+25  Headshot": streaks; the game sends a kill's bonus first),
+// below a running total for the current flurry. A kill of yours names the player it took: KILL arrives just before its SCORE_POPUP.
 // The medals are the medal HUD's stamp (medals.js, a chunk loaded with the match), not this module's.
 
 import { EV } from '../../../../shared/events.js';

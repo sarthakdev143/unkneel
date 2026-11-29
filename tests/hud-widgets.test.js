@@ -9,7 +9,7 @@ import * as nodeModule from 'node:module';
 import { readFileSync } from 'node:fs';
 import { EV, createEventBus } from '../shared/events.js';
 import { PHASE, TEAM, TEAM_NAMES, ANNOUNCE, RELOAD, EQUIP_PHASE, EQUIP_KIND, MEDALS, MINIMAP_FIRE_PING, RESPAWN_DELAY, SCORE, KNIFE_SLOT, HIT_KIND, MELEE_KIND } from '../shared/constants.js';
-import { RISE_BEAT_MS } from '../shared/riseBeat.js';
+import { RISE_BEAT_MS, RISE_LIFT } from '../shared/riseBeat.js';
 import { WEAPONS, CAUSE_IDS, causeName, MELEE } from '../shared/weapons.js';
 import { DEFAULT_LOADOUT } from '../shared/loadouts.js';
 import { createPlayerState, resetForSpawn } from '../shared/playerState.js';
@@ -1124,6 +1124,7 @@ test('RISE (firstmin-2): on the knees a bold gold ring runs out round the aim po
   assert.equal(h.has('hud-rise__hint', 'is-on'), false);
   const stamp = h.el('hud-rise__stamp');
   assert.ok(stamp._anims.every((x) => x.options.duration <= RISE_BEAT_MS), 'the stamp plays inside the beat');
+  assert.ok(stamp._anims.some((x) => x.frames.some((k) => k.offset === RISE_LIFT && k.opacity === 1)), 'RISEN starts lifting at RISE_LIFT: where the medal stamp lands UNKNEELED');
   h.frames(Math.ceil(RISE_BEAT_MS / 16) + 1);
   assert.equal(h.has('hud-rise__stamp', 'is-on'), false, 'the stamp is gone by the end of the beat');
   // A second down: the ring and the line again (every down, not once per browser).
@@ -1146,17 +1147,21 @@ test('RISE (firstmin-2): on the knees a bold gold ring runs out round the aim po
   for (const d of keys[1].matchAll(/([\w-]+)\s*:/g)) assert.ok(['transform', 'opacity'].includes(d[1]), `the beat is transform and opacity alone (${d[1]})`);
 });
 
-test('score popups stack: each line its points under the flurry total ("+100", then "+25 HEADSHOT")', opts, () => {
+test('score popups stack: the flurry total on top, then "+100 ELIMINATED NAME", then its "+25 HEADSHOT" under it', opts, () => {
   const h = harness();
   h.emit(EV.KILL, kill({ killerId: 1, killerName: 'Vasquez', killerRelation: 'self', victimName: 'Okafor', victimRelation: 'hostile', headshot: true }));
-  h.emit(EV.SCORE_POPUP, { points: SCORE.KILL, label: 'KILL', medals: ['headshot'] });
+  // as the game sends a headshot kill (serverEvents): its bonus first, so the kill's line lands over it
   h.emit(EV.SCORE_POPUP, { points: SCORE.HEADSHOT, label: 'HEADSHOT', medals: [] });
+  h.emit(EV.SCORE_POPUP, { points: SCORE.KILL, label: 'KILL', medals: ['headshot'] });
+  h.frames(1);
+  const live = () => h.el('hud-poplist').querySelectorAll('.hud-poplist__row').filter((r) => !r.classList.contains('is-free'));
+  assert.equal(h.text('hud-pop__total'), `+ ${SCORE.KILL + SCORE.HEADSHOT}`);
+  assert.deepEqual(live().map((r) => h.dom.textOf(r)), [`+${SCORE.KILL} Eliminated Okafor`, `+${SCORE.HEADSHOT} Headshot`], 'the kill first, its bonus under it');
+  assert.equal(h.dom.textOf(h.dom.byClass(live()[0], 'hud-pop__pts')), `+${SCORE.KILL}`);
   h.emit(EV.SCORE_POPUP, { points: SCORE.ASSIST, label: 'ASSIST', medals: [] });
   h.frames(1);
   assert.equal(h.text('hud-pop__total'), `+ ${SCORE.KILL + SCORE.HEADSHOT + SCORE.ASSIST}`);
-  const live = h.el('hud-poplist').querySelectorAll('.hud-poplist__row').filter((r) => !r.classList.contains('is-free'));
-  assert.deepEqual(live.map((r) => h.dom.textOf(r)), [`+${SCORE.ASSIST} Assist`, `+${SCORE.HEADSHOT} Headshot`, `+${SCORE.KILL} Eliminated Okafor`], 'newest on top, each with its points');
-  assert.equal(h.dom.textOf(h.dom.byClass(live[2], 'hud-pop__pts')), `+${SCORE.KILL}`);
+  assert.deepEqual(live().map((r) => h.dom.textOf(r)), [`+${SCORE.ASSIST} Assist`, `+${SCORE.KILL} Eliminated Okafor`, `+${SCORE.HEADSHOT} Headshot`], 'a later line comes in on top');
   assert.equal(h.root.querySelectorAll('.hud-medal').length, 0, 'the old one-medal line is gone: the stamp belongs to the medal HUD');
   h.ok();
 });
@@ -1201,16 +1206,21 @@ test('the medal stamp: one at a time, the best big and the rest as chips; a high
   h.ok();
 });
 
-test('UNKNEELED: no second stamp over RISEN: the medal stamps once the beat of the rise is over; no killfeed tag (the RISE line says it)', opts, async () => {
+test('UNKNEELED takes over from RISEN in one beat: it lands as RISEN lifts away (no dead air, no second stamp over the word); no killfeed tag (the RISE line says it)', opts, async () => {
   const { MEDAL } = await import('../shared/constants.js');
+  const { RISE_HANDOFF_MS, STAMP_IN_MS } = await import('../client/src/ui/hud/medals.js');
+  assert.equal(RISE_HANDOFF_MS, Math.round(RISE_BEAT_MS * RISE_LIFT), 'where RISEN starts to lift');
+  assert.ok(RISE_HANDOFF_MS >= RISE_BEAT_MS * 0.5 && RISE_HANDOFF_MS + STAMP_IN_MS <= RISE_BEAT_MS, 'after RISEN has stood, and in before it has gone');
   const h = harness();
   await h.hud.loadMedals();
   const stamp = h.el('hud-stamp');
   h.emit(EV.KILL, kill({ killerId: 1, killerName: 'Vasquez', killerRelation: 'self', victimRelation: 'hostile', medals: MEDAL.UNKNEELED | MEDAL.HEADSHOT, streak: 1 }));
   h.frames(1);
-  assert.ok(!stamp.classList.contains('is-on'), 'during the beat: nothing of ours');
-  h.frames(Math.ceil(RISE_BEAT_MS / 16) + 1);
-  assert.ok(stamp.classList.contains('is-on'));
+  assert.ok(!stamp.classList.contains('is-on'), 'while RISEN stands: nothing of ours');
+  h.frames(Math.floor(RISE_HANDOFF_MS / 16) - 2);
+  assert.ok(!stamp.classList.contains('is-on'), 'not before RISEN starts to lift');
+  h.frames(3);
+  assert.ok(stamp.classList.contains('is-on'), 'in as RISEN lifts away, inside the beat');
   assert.equal(h.text('hud-stamp__name'), 'UNKNEELED');
   const rows = h.el('hud-feed').querySelectorAll('.hud-feed__row').filter((r) => !r.classList.contains('is-free'));
   assert.equal(h.dom.byClass(rows.at(-1), 'hud-feed__tag').classList.contains('is-on'), false, 'no UNKNEELED tag on the kill line');
@@ -3104,12 +3114,12 @@ test('score popup: a kill of yours reads "Eliminated NAME" under the total', opt
   assert.equal(h.dom.textOf(rows()[0]), `+${SCORE.KILL} Eliminated Brandt`);
   assert.equal(h.text('hud-pop__total'), `+ ${SCORE.KILL}`);
   h.emit(EV.KILL, kill({ killerId: 1, killerName: 'Vasquez', killerRelation: 'self', victimId: 5, victimName: 'Quill', victimRelation: 'hostile', headshot: true }));
-  // the game sends a headshot kill as two lines (streaks): the kill, named, then the headshot's own points
-  h.emit(EV.SCORE_POPUP, { points: SCORE.KILL, label: 'KILL', medals: ['headshot'] });
+  // the game sends a headshot kill as two lines (streaks): the headshot's own points, then the kill, named, over it
   h.emit(EV.SCORE_POPUP, { points: SCORE.HEADSHOT, label: 'HEADSHOT', medals: [] });
+  h.emit(EV.SCORE_POPUP, { points: SCORE.KILL, label: 'KILL', medals: ['headshot'] });
   h.frames(1);
-  assert.equal(h.dom.textOf(rows()[1]), `+${SCORE.KILL} Eliminated Quill`);
-  assert.equal(h.dom.textOf(rows()[0]), `+${SCORE.HEADSHOT} Headshot`);
+  assert.equal(h.dom.textOf(rows()[0]), `+${SCORE.KILL} Eliminated Quill`);
+  assert.equal(h.dom.textOf(rows()[1]), `+${SCORE.HEADSHOT} Headshot`);
   // A name is used once: a popup with no kill of yours before it says what it is.
   h.emit(EV.SCORE_POPUP, { points: SCORE.KILL, label: 'KILL', medals: [] });
   h.frames(1);

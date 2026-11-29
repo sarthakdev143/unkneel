@@ -113,6 +113,8 @@ export function wireMedals(deps) {
   /** Server-time-free rate limit: the local clock of each player's last bark. */
   const lastBark = new Map();
   let barkHushUntil = 0;
+  /** What the barks did this page (tools/bark-rate.mjs): played, by line and by whose; and why others were not. */
+  const tally = { barks: {}, by: { self: 0, friendly: 0, hostile: 0 }, hushed: 0, gap: 0, unheard: 0 };
   /** Kills per killer this match (the deterministic "Got one!"). */
   const kills = new Map();
   function where(playerId) {
@@ -126,8 +128,8 @@ export function wireMedals(deps) {
   }
   function bark(playerId, line, pos) {
     const t = now();
-    if (t < barkHushUntil) return false;
-    if (t - (lastBark.get(playerId) ?? -Infinity) < BARK_GAP) return false;
+    if (t < barkHushUntil) return tally.hushed++, false;
+    if (t - (lastBark.get(playerId) ?? -Infinity) < BARK_GAP) return tally.gap++, false;
     const game = ctx.game;
     const self = playerId === game?.getLocalId?.();
     const relation = self ? 'self' : game?.isEnemy?.(playerId) ? 'hostile' : 'friendly';
@@ -135,10 +137,12 @@ export function wireMedals(deps) {
     if (!p) return false;
     const L = graph.listenerPos || { x: 0, y: 0, z: 0 };
     const dist = self ? 0 : Math.hypot(p.x - L.x, p.y - L.y, p.z - L.z);
-    if (!barkHeard(line, relation, dist)) return false;
+    if (!barkHeard(line, relation, dist)) return tally.unheard++, false;
     const rec = bank.get(`bark:${line}:${barkVoice(playerId)}`);
     if (!rec || !rec.sampled) return false;
     lastBark.set(playerId, t);
+    tally.barks[line] = (tally.barks[line] || 0) + 1;
+    tally.by[relation]++;
     const g = vol('volVoice');
     if (self) player.flat(rec, g * 0.8, 1, 0, MEDAL_GROUP.BARK, 'foley');
     else player.at(rec, p.x, p.y, p.z, g);
@@ -190,5 +194,5 @@ export function wireMedals(deps) {
   }
 
   if (ctx.game?.getMatch?.()) load();
-  return { load, playReel, stopReel, stinger, announce, bark, samples };
+  return { load, playReel, stopReel, stinger, announce, bark, samples, stats: () => JSON.parse(JSON.stringify(tally)) };
 }
