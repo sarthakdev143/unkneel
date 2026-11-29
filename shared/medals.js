@@ -109,7 +109,7 @@ export const MEDAL_DESC = Object.freeze({
   comeback: 'A kill after 3 deaths in a row',
   humiliation: 'A knife kill',
   blindside: 'Killed an enemy who was flashed or facing away',
-  revenge: 'Killed the player who last killed you, within 30 s',
+  revenge: 'Killed the player who last killed you, within 20 s',
   first_blood: 'First kill of the match',
   quick_draw: 'A kill within 1 s of switching weapon',
   boom: 'A frag grenade kill',

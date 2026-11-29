@@ -306,7 +306,7 @@ export const LONGSHOT_RANGE_MUL = 1.5;
 /** QUICK DRAW: a gun kill within this many seconds of a chosen weapon switch finishing its draw. */
 export const QUICK_DRAW_WINDOW = 1;
 /** REVENGE: killing your last killer within this many seconds of the death it dealt you (while it still stings). */
-export const REVENGE_WINDOW = 30;
+export const REVENGE_WINDOW = 20;
 /** SAVIOR: the victim damaged one of the killer's teammates within this many seconds. */
 export const SAVIOR_WINDOW = 2;
 /** BLINDSIDE: the cosine between the victim's horizontal look and the way to its killer is below this (killer > 120° off its view). */
