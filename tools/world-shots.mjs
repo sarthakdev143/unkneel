@@ -101,6 +101,9 @@ async function shoot(overrides = {}) {
         const info = await page.evaluate(() => window.__bl.ctx.engine.getStats?.() ?? null).catch(() => null);
         console.log(`SHOT ${file} ${JSON.stringify(info)}`);
       }
+      // What went wrong in the page (a texture that failed, a pack that timed out): the shots alone hide it.
+      const pageErrors = await page.evaluate(() => (window.__bl.errors || []).map((e) => `${e.source || ''}: ${e.message || e}`).slice(0, 12)).catch(() => []);
+      if (pageErrors.length) console.log(`ERRORS ${map}: ${JSON.stringify(pageErrors)}`);
       hashes[map] = { hash, asset: stats?.asset ?? null };
       console.log(`${map}: world hash ${hash}, ${shots.length} shots${stats ? `, build ${stats.buildMs} ms${stats.asset ? ` (asset ${stats.asset})` : ''}` : ''}${errors.length ? `, page errors: ${errors.join(' | ')}` : ''}`);
       await page.close();
