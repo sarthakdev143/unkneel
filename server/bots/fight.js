@@ -62,12 +62,15 @@ export const FINISH_STUCK_MS = 1000;
 export const FINISH_SLOP = 0.35;
 /**
  * RISE, a newcomer's guided first match (firstmin-2: the first down is the moment the game is about, and a
- * recruit finished it more often than not): its human on the knees (BotPlayerView.newcomer) is finished
- * gently. The finisher walks up as to anyone, then waits NEWCOMER_FINISH_WAIT_MS more where it stands, close
- * and in view, before its first shot (unless the kneeling one shoots first); once it shoots, its sights keep
- * NEWCOMER_FINISH_SLOP of the tier's slop (not FINISH_SLOP) and it taps NEWCOMER_FINISH_BURST round at a time.
+ * recruit finished it more often than not): its human on the knees (BotPlayerView.newcomer) gets a fair chance,
+ * not a long wait. Its finisher holds its fire NEWCOMER_FINISH_WAIT_MS from taking the finish up (the grace,
+ * RISE.GRACE, holds everyone's before that: 2 s from the drop in all) unless the kneeling one shoots first. Then
+ * it finishes as it would anyone, except that once the newcomer has shot back at it from its knees, its sights
+ * keep NEWCOMER_FINISH_SLOP of the tier's slop and it taps NEWCOMER_FINISH_BURST round at a time for as long as
+ * it fights it there: a duel it can win. A newcomer who freezes is finished as anyone is (the review: a 2 s wait
+ * in reach and gentle sights for every newcomer left a frozen one kneeling a median 9 s, most bleeding out).
  */
-export const NEWCOMER_FINISH_WAIT_MS = 2000;
+export const NEWCOMER_FINISH_WAIT_MS = 500;
 export const NEWCOMER_FINISH_SLOP = 1.5;
 export const NEWCOMER_FINISH_BURST = 1;
 
@@ -332,8 +335,17 @@ export function fight(bot, me, target, now, dt) {
   bot.aimZone = zone;
   zoneCenter(_aimAt, seen.x, seen.y, seen.z, seen.crouchT, zone, seen.yaw, seen.lean);
   const speed = Math.sqrt(me.vx * me.vx + me.vz * me.vz);
+  // Shot at by the kneeling one: hit lately, or firing in view (a miss counts: it gets no free first shot).
+  const shotAt = (senses.attackerId === id && now - senses.hurtAt < FINISH_HURT_MS) || (sees && target.firing === true);
+  // A newcomer that has shot back from its knees at this bot gets a duel it can win (NEWCOMER_FINISH_SLOP, _BURST)
+  // for as long as this bot fights it on its knees; one that never does is finished as anyone is. Only once its
+  // grace is over: a shot from the knees ends the grace at once (matchPlayers.js), and a hit from before the drop
+  // has aged out of shotAt by then (FINISH_HURT_MS <= RISE.GRACE).
+  if (bot.foughtId !== 0 && (bot.foughtId !== id || target.downed !== true)) bot.foughtId = 0;
+  if (target.downed === true && target.newcomer === true && shotAt && !target.protected) bot.foughtId = id;
+  const duel = target.downed === true && target.newcomer === true && bot.foughtId === id;
   // A kneeling body does not move: the sights settle on it (FINISH_SLOP).
-  aim.slopScale = target.downed ? (target.newcomer ? NEWCOMER_FINISH_SLOP : FINISH_SLOP) : 1;
+  aim.slopScale = target.downed ? (duel ? NEWCOMER_FINISH_SLOP : FINISH_SLOP) : 1;
   // A recruit's stray shots go low on a man on his feet (a headshot there skips the RISE down); on a kneeling
   // body a head hit only finishes it.
   aim.lowMiss = target.downed ? 0 : skill.lowMiss;
@@ -344,8 +356,6 @@ export function fight(bot, me, target, now, dt) {
   // shot at either, unless it is shooting at this bot.
   let hold = false;
   let walkUp = false;
-  // Shot at by the kneeling one: hit lately, or firing in view (a miss counts: it gets no free first shot).
-  const shotAt = (senses.attackerId === id && now - senses.hurtAt < FINISH_HURT_MS) || (sees && target.firing === true);
   if (fin) {
     const fit = me.health >= FINISH_WALK_HEALTH;
     if (bot.closeId !== id) {
@@ -353,7 +363,6 @@ export function fight(bot, me, target, now, dt) {
       bot.closeSince = now;
       bot.closeOkAt = now;
       bot.closeBest = dist;
-      bot.closeInAt = 0;
       // The finish is the errand now: whatever the bot was walking to (a vantage, a hunt) is dropped, so that
       // its route is free for the walk up and nothing is taken up again at the kneeling body's feet. Cover is
       // never left for it.
@@ -361,15 +370,14 @@ export function fight(bot, me, target, now, dt) {
     }
     bot.closeLate = now - bot.closeSince > FINISH_CLOSE_MS;
     walkUp = fit && !shotAt && !bot.closeLate && bot.errand !== ERRAND.COVER && !bot.cover.active;
-    if (dist <= skill.finishFrom && bot.closeInAt === 0) bot.closeInAt = now;
-    // The newcomer's first down: a wait in reach before the first shot (NEWCOMER_FINISH_WAIT_MS).
-    const waiting = target.newcomer === true && (bot.closeInAt === 0 || now - bot.closeInAt < NEWCOMER_FINISH_WAIT_MS);
+    // A newcomer's down: NEWCOMER_FINISH_WAIT_MS from taking the finish up before the first shot.
+    const waiting = target.newcomer === true && now - bot.closeSince < NEWCOMER_FINISH_WAIT_MS;
     hold = walkUp && (dist > skill.finishFrom || waiting);
   } else {
     bot.closeId = 0;
     hold = target.downed && !me.downed && !shotAt && isFinish(me, target);
   }
-  bot.buttons |= bot.gun.fight(me, dist, aim.error, sees, !target.protected && !hold, now, dt, fin ? (target.newcomer ? NEWCOMER_FINISH_BURST : FINISH_BURST) : 0, target.downed ? 0 : aim.errorUp);
+  bot.buttons |= bot.gun.fight(me, dist, aim.error, sees, !target.protected && !hold, now, dt, fin ? (duel ? NEWCOMER_FINISH_BURST : FINISH_BURST) : 0, target.downed ? 0 : aim.errorUp);
   bot.fightDist = dist;
   if (fin) {
     // Getting somewhere: firing (or about to: aiming, between taps, reloading, switching), holding on purpose, or

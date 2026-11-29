@@ -14,7 +14,9 @@
 // the --newcomer tier, flagged as the match's human newcomer (MatchPlayer.newcomer, as a guided match flags
 // its human). Each match stops once that player's first down has ended (rose, finished or bled out): one
 // sample a match, its first-down rise rate reported with n. A stand-in, not a person: read it as a
-// before / after on the same seeds, not as what a newcomer will see.
+// before / after on the same seeds, not as what a newcomer will see. --passive: the stand-in freezes once
+// down (no brain from its first down: a lost first-timer who never shoots back); the summary gives how long
+// a first down that ended in a death was spent on the knees (mean and median).
 //
 // The RISE values are shared/constants.js's own (tune there, then run this). Runs at the lowest CPU
 // priority: the live game may share the machine.
@@ -40,6 +42,7 @@ const JSON_OUT = arg('json', '');
 const TIERS = arg('tiers', 'recruit,regular,veteran').split(',').filter(Boolean);
 const GUIDED = process.argv.includes('--guided');
 const NEWCOMER = arg('newcomer', 'recruit');
+const PASSIVE = process.argv.includes('--passive');
 try {
   setPriority(19);
 } catch {
@@ -53,6 +56,7 @@ const mapIds = (arg('maps', '') || (GUIDED ? 'drydock' : 'drydock,sandhaven,rail
 if (mapIds.length === 0) throw new Error('no maps');
 
 const { Match } = await import('../server/match.js');
+const { IDLE_BRAIN } = await import('../server/botApi.js');
 
 /** --guided: one guided match until the stand-in's first down has ended. @returns {Promise<{outcome: string, downAt: number, endAt: number, by: string}>} */
 async function playGuided(mapId, seed) {
@@ -73,6 +77,7 @@ async function playGuided(mapId, seed) {
   ensureNav(match.world, mapDef);
   const r = { outcome: 'none', downAt: 0, endAt: 0, by: '' };
   let down = false;
+  const standIn = match.players.get(1);
   const emit = match.emit.bind(match);
   match.emit = (ev) => {
     if (r.outcome === 'none') {
@@ -80,6 +85,7 @@ async function playGuided(mapId, seed) {
         down = true;
         r.downAt = match.time;
         r.by = ev.by === 1 ? 'self' : 'enemy';
+        if (PASSIVE) standIn.brain = IDLE_BRAIN;
       } else if (down && ev.type === 'rise' && ev.id === 1) r.outcome = 'rose';
       else if (down && ev.type === 'finish' && ev.id === 1) r.outcome = ev.bleed ? 'bled' : 'finished';
       if (r.outcome !== 'none') r.endAt = match.time;
@@ -107,8 +113,11 @@ if (GUIDED) {
   }
   const done = rows.filter((r) => r.outcome !== 'none');
   const count = (o) => done.filter((r) => r.outcome === o).length;
-  const summary = { guided: true, newcomer: NEWCOMER, matches: MATCHES, maps: mapIds, seed: SEED, resolved: done.length, rose: count('rose'), finished: count('finished'), bled: count('bled'), riseRate: done.length ? count('rose') / done.length : 0, wallSeconds: (Date.now() - wall0) / 1000 };
-  console.log(`\nguided first downs (stand-in: ${NEWCOMER}): ${done.length} of ${MATCHES} ended: rose ${summary.rose} (${(100 * summary.riseRate).toFixed(1)}%)  finished ${summary.finished}  bled out ${summary.bled}  wall ${summary.wallSeconds.toFixed(0)} s`);
+  const died = done.filter((r) => r.outcome !== 'rose').map((r) => (r.endAt - r.downAt) / 1000).sort((a, b) => a - b);
+  const kneesMean = died.length ? died.reduce((a, b) => a + b, 0) / died.length : 0;
+  const kneesMedian = died.length ? died[Math.floor(died.length / 2)] : 0;
+  const summary = { guided: true, passive: PASSIVE, kneesMean, kneesMedian, newcomer: NEWCOMER, matches: MATCHES, maps: mapIds, seed: SEED, resolved: done.length, rose: count('rose'), finished: count('finished'), bled: count('bled'), riseRate: done.length ? count('rose') / done.length : 0, wallSeconds: (Date.now() - wall0) / 1000 };
+  console.log(`\nguided first downs (stand-in: ${NEWCOMER}${PASSIVE ? ', passive once down' : ''}): ${done.length} of ${MATCHES} ended: rose ${summary.rose} (${(100 * summary.riseRate).toFixed(1)}%)  finished ${summary.finished}  bled out ${summary.bled} (${((100 * summary.bled) / Math.max(1, done.length)).toFixed(1)}%)  on the knees before dying: mean ${kneesMean.toFixed(2)} s, median ${kneesMedian.toFixed(2)} s  wall ${summary.wallSeconds.toFixed(0)} s`);
   if (JSON_OUT) writeFileSync(JSON_OUT, JSON.stringify({ summary, rows }, null, 2));
   process.exit(0);
 }

@@ -101,8 +101,8 @@ export class Bot {
     /** RISE: when the finisher last got somewhere (fired, or came nearer), and the nearest it has come. */
     this.closeOkAt = 0;
     this.closeBest = 0;
-    /** RISE: when the finisher first came within its finishFrom of it (0: not yet), for a newcomer's wait (fight.js). */
-    this.closeInAt = 0;
+    /** RISE: the guided newcomer on its knees that has shot back at this bot while it fights it (0: none; fight.js). */
+    this.foughtId = 0;
     this.lostAt = -1e9;
     this.peekNode = -1;
     this.coverRetryAt = 0;

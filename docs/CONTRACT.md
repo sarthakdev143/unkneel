@@ -3520,16 +3520,22 @@ part of the aim's unsteadiness that is a distance at the target (`slop`, aim.js)
 tier's on any downed target. While finishing a hurt bot does not turn its back on the downed enemy to run for
 cover, nor start a cover search, nor throw (`finishing`, `runsForCover` in `fight.js`). **A newcomer's first downs** (firstmin-2: the
 first down is the moment the game is about, and recruits finished it more often than not): in a guided match its
-human (`MatchPlayer.newcomer`, `!isBot && match.guided`; `BotPlayerView.newcomer`) on its knees is finished gently.
-The finisher walks up as to anyone, then waits `NEWCOMER_FINISH_WAIT_MS` (2 s) more within its `finishFrom`, close
-and in view, before its first shot (not if the kneeling one shoots first); once it shoots it keeps
-`NEWCOMER_FINISH_SLOP` (1.5) of its tier's slop on the body (not `FINISH_SLOP`) and taps `NEWCOMER_FINISH_BURST`
-(1) round at a time. Anyone else is finished as before. Measured with `tools/rise-rate.mjs --guided` (100 guided
-matches on Drydock, seed 1; a recruit bot stands in for the newcomer, each match stopped once its first down has
-ended): that first down rose 36% → 53% (finished 54 → 28, bled out 10 → 19); the overall rate (12 matches, seed 1,
-not guided) stays in its band, 31.9% → 29.7% and 31.2% (the tool is not exact from run to run: main twice gave
-867 and 887 downs). Measured with
-`tools/bot-audit.mjs` (the audit's seeds) and `tools/rise-rate.mjs` (30 matches, seed 1), all of bots-2 in: in
+human (`MatchPlayer.newcomer`, `!isBot && match.guided`; `BotPlayerView.newcomer`) on its knees gets a fair chance,
+not a long wait. Its finisher holds its fire `NEWCOMER_FINISH_WAIT_MS` (0.5 s) from taking the finish up (the grace,
+`RISE.GRACE`, holds everyone's before that: 2 s from the drop in all), not if the kneeling one shoots first; then it
+finishes as it would anyone, except that once the newcomer has shot back at it from its knees (shot at, or firing in
+view, after its grace: a shot from the knees ends the grace at once, and a hit from before the drop has aged out of
+`FINISH_HURT_MS` by then) its sights keep `NEWCOMER_FINISH_SLOP` (1.5) of its tier's slop on the body (not
+`FINISH_SLOP`) and it taps `NEWCOMER_FINISH_BURST` (1) round at a time for as long as it fights it there: a duel it
+can win (`Bot.foughtId`, brain.js). A newcomer who freezes is finished as anyone is. Anyone else is finished as before.
+Measured with `tools/rise-rate.mjs --guided` (guided matches on Drydock; a recruit bot stands in for the newcomer,
+each match stopped once its first down has ended; `--passive`: the stand-in does nothing once down, a lost
+first-timer), main → this, seeds 1 / 2: a newcomer who fights back (100 matches) rose 36% / 20% → 45% / 47% (bled
+out 10% / 14% → 19% / 21%: a duel takes longer); a passive one (60 matches) bled out 21.7% / 20.0% → 20.0% / 21.7%,
+on its knees before dying a median 4.72 / 4.37 s → 4.72 / 4.50 s. (The first cut, a 2 s wait within `finishFrom` and
+the gentle sights and taps on every newcomer, rose 53% / 52% but left a passive newcomer kneeling a median 9 s, 55% /
+70% bleeding out: the review.) The overall rate (12 matches, seed 1, not guided) stays in its band: 31.9% → 31.2%.
+Measured with `tools/bot-audit.mjs` (the audit's seeds) and `tools/rise-rate.mjs` (30 matches, seed 1), all of bots-2 in: in
 recruit Rise matches a down that bled out while an enemy shot at it for 3 s or more went from 0.146 to 0.030 a
 bot-minute (22.7% → 3.1% of downs; downs a bot-minute rose by 50%), a finish from 13 shots to 5, finishes with
 three or more shooters from 28.6% to 4.4%, third-party drops while finishing from 0.068 to 0.025 a bot-minute;
@@ -7402,6 +7408,9 @@ second frame; and not before every contact sheet the preview opened is complete)
   CPU priority; how the downs ended (rose, finished by hand, bled out; a down open at the end is left out),
   the per-match spread, and how many downs fired back. The `RISE` numbers are tuned with it to about
   25–35% risen.
+  `--guided [--passive] [--newcomer recruit]`: guided matches instead, a bot standing in for the newcomer, each
+  stopped once its first down has ended; `--passive`, the stand-in does nothing once down; the summary gives how
+  long a first down that ended in a death was spent on the knees (6.6, a newcomer's first downs).
 - `tools/bot-audit.mjs` (bots) — `node tools/bot-audit.mjs <map> <mode> <tier> <seed> <minutes> [none|proxy|idle|mid]
   [--out=dir]` or `--grid [--shift=n] [--probe=p] [--mode=m] [--tier=t] [--resume] [--out=dir]` (the audit's 30 cells and a frozen newcomer
   at its spawn, one child process each, in turn, at the lowest CPU priority; `--shift` adds n to every seed for more

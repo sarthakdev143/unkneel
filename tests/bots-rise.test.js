@@ -638,63 +638,134 @@ test('firstmin-2: a guided match flags its human as the newcomer (never a bot, n
   assert.equal(view(bot.id).newcomer, false);
 });
 
-/** A recruit finisher 12 m from a downed human; the bot's first shot, and when it first came within its finishFrom. */
-function newcomerFinish(newcomer) {
+/**
+ * A recruit finisher `dist` m from a downed human (`newcomer` or not), the kneeling one kept on its knees until it
+ * bleeds. `fireUntil` > 0: the kneeling one shoots back with its sidearm, 9 degrees wide (every shot misses), a press
+ * every 9 ticks from 0.3 s to `fireUntil` ms after the drop. Times are ms after the drop: when the bot first came
+ * within its finishFrom and its first shot (a round gone from its magazine: a first hit on a kneeling body ends
+ * the down before any event says so); its sights' slop at that shot; `late`, the slops of its shots from 1.5 s
+ * after the kneeling one's last press (none of it in the air, FINISH_HURT_MS gone); `bursts`, the burst it was
+ * told to fire (Gun.fight's) at each of its shots. `hitFirst`: the human shoots the bot while still on its feet,
+ * in the last half second before the drop (`hitsBefore`: how many of its rounds hit).
+ */
+function newcomerFinish(newcomer, { dist = 12, fireUntil = 0, hitFirst = false } = {}) {
   const { h, bot } = botRoom(1, 'recruit');
   const { finishFrom } = getSkill('recruit');
   const human = h.player(h.clients[0]);
+  const c = h.clients[0];
   human.newcomer = newcomer;
-  plant(bot, -16, -6, -Math.PI / 2);
+  plant(bot, -4 - dist, -6, -Math.PI / 2);
   plant(human, -4, -6, Math.PI / 2);
   human.state.health = 1e6;
   human.state.spawnProt = 0;
   bot.state.spawnProt = 0;
   bot.state.health = 1e6;
+  let hitsBefore = 0;
   for (let i = 0; i < 90; i++) {
-    plant(bot, -16, -6, bot.state.yaw);
+    plant(bot, -4 - dist, -6, bot.state.yaw);
     plant(human, -4, -6, human.state.yaw);
     if (!bot.brain.bot.senses.noticed[human.id]) bot.brain.bot.aim.reset(-Math.PI / 2, 0);
+    if (hitFirst) {
+      c.yaw = Math.atan2(bot.state.x - human.state.x, bot.state.z - human.state.z) + Math.PI;
+      c.pitch = -0.03;
+      c.buttons = i >= 60 && i % 6 === 0 ? BUTTON.FIRE : 0;
+    }
     h.tick();
+    for (const e of c.events) if (e.type === 'hit' && e.attacker === human.id && e.victim === bot.id) hitsBefore++;
+    c.events.length = 0;
   }
+  c.buttons = 0;
   human.state.health = 100;
   applyDamage(h.match, human, bot.id, 150, 'kr7', ZONE.TORSO, human.state.x, 1, human.state.z, bot.state.x, 1.6, bot.state.z);
   assert.equal(human.state.downed, true);
-  for (const c of h.clients) c.events.length = 0;
+  for (const cl of h.clients) cl.events.length = 0;
+  c.slot = 1;
+  const brain = bot.brain.bot;
+  const fight = brain.gun.fight;
+  let burst = -1;
+  brain.gun.fight = function (...a) {
+    burst = a[7];
+    return fight.apply(this, a);
+  };
+  const rounds = () => bot.state.ammo.reduce((a, b) => a + b, 0);
+  const t0 = h.match.time;
   let arrived = -1;
   let firstShot = -1;
-  let run = 0;
-  let longest = 0;
   let slop = -1;
+  const bursts = new Set();
+  let humanShots = 0;
+  const late = [];
   for (let i = 0; i < Math.round((RISE.BLEED_OUT - 0.5) / DT); i++) {
+    const now = h.match.time - t0;
+    const dx = bot.state.x - human.state.x;
+    const dz = bot.state.z - human.state.z;
+    c.yaw = Math.atan2(-dx, -dz) + 0.16;
+    c.pitch = 0;
+    c.buttons = fireUntil > 0 && now >= 300 && now <= fireUntil && i % 9 === 0 ? BUTTON.ADS | BUTTON.FIRE : 0;
+    const before = rounds();
     h.tick();
     const d = Math.hypot(bot.state.x - human.state.x, bot.state.z - human.state.z);
-    if (arrived < 0 && d <= finishFrom) arrived = h.match.time;
-    let fired = false;
-    for (const e of h.clients[0].events) if (e.type === 'fire' && e.id === bot.id) fired = true;
-    h.clients[0].events.length = 0;
-    if (fired) {
+    if (arrived < 0 && d <= finishFrom) arrived = now;
+    for (const e of c.events) if (e.type === 'fire' && e.id === human.id) humanShots++;
+    c.events.length = 0;
+    if (rounds() < before) {
       if (firstShot < 0) {
-        firstShot = h.match.time;
-        slop = bot.brain.bot.aim.slopScale;
+        firstShot = now;
+        slop = brain.aim.slopScale;
       }
-      run++;
-    } else if (run > 0 && (bot.buttons & BUTTON.FIRE) === 0) run = 0;
-    longest = Math.max(longest, run);
+      if (fireUntil > 0 && now > fireUntil + 1500) late.push(brain.aim.slopScale);
+      bursts.add(burst);
+    }
     if (!human.state.downed || !human.state.alive) break;
-    human.state.health = Math.max(human.state.health, 1);
+    human.state.health = 1e6;
   }
-  return { arrived, firstShot, slop, longest };
+  return { arrived, firstShot, slop, bursts: [...bursts], late, humanShots, hitsBefore };
 }
 
-test('firstmin-2: the newcomer on its knees is finished gently: the finisher waits NEWCOMER_FINISH_WAIT_MS where it stands, then keeps its whole slop and taps; anyone else as before', () => {
-  assert.ok(NEWCOMER_FINISH_WAIT_MS >= 1000 && NEWCOMER_FINISH_SLOP > FINISH_SLOP && NEWCOMER_FINISH_BURST < FINISH_BURST);
-  const gentle = newcomerFinish(true);
-  assert.ok(gentle.arrived > 0 && gentle.firstShot > 0, 'it walked up and fired');
-  assert.ok(gentle.firstShot - gentle.arrived >= NEWCOMER_FINISH_WAIT_MS - 150, `a wait within reach before the first shot (${gentle.firstShot - gentle.arrived} ms)`);
-  assert.equal(gentle.slop, NEWCOMER_FINISH_SLOP, 'the whole slop on the newcomer');
-  const plain = newcomerFinish(false);
-  assert.ok(plain.firstShot - plain.arrived < NEWCOMER_FINISH_WAIT_MS - 300, `anyone else: fired soon after it came in reach (${plain.firstShot - plain.arrived} ms)`);
-  assert.equal(plain.slop, FINISH_SLOP, 'and with FINISH_SLOP');
+test('firstmin-2 review: a newcomer who never shoots back from its knees gets its grace (RISE.GRACE, then NEWCOMER_FINISH_WAIT_MS), then is finished as anyone is', () => {
+  const grace = RISE.GRACE * 1000 + NEWCOMER_FINISH_WAIT_MS;
+  assert.ok(grace >= 1900 && grace <= 2100, `about 2 s from the drop (${grace} ms)`);
+  // Already in reach at the drop: the grace is all that holds the first shot.
+  const gentle = newcomerFinish(true, { dist: 4 });
+  const plain = newcomerFinish(false, { dist: 4 });
+  assert.ok(gentle.firstShot >= grace - 50, `the newcomer: no shot for ${gentle.firstShot} ms`);
+  assert.ok(plain.firstShot > 0 && plain.firstShot < gentle.firstShot, `anyone else: sooner (${plain.firstShot} ms)`);
+  // Then nothing gentle: FINISH_SLOP and FINISH_BURST, as anyone else.
+  assert.equal(gentle.slop, FINISH_SLOP, 'FINISH_SLOP');
+  assert.equal(plain.slop, FINISH_SLOP);
+  assert.deepEqual(gentle.bursts, [FINISH_BURST], 'FINISH_BURST');
+  assert.deepEqual(plain.bursts, [FINISH_BURST]);
+  // Walking up from 12 m the grace is long over on arrival: no wait in reach (the review: a frozen newcomer was
+  // left kneeling 9 s and bled out more often than not).
+  const far = newcomerFinish(true, { dist: 12 });
+  const farPlain = newcomerFinish(false, { dist: 12 });
+  assert.ok(far.arrived > 0 && far.firstShot > 0, 'it walked up and fired');
+  assert.ok(far.firstShot - far.arrived <= farPlain.firstShot - farPlain.arrived + 100, `fired once in reach (${far.firstShot - far.arrived} ms; anyone else ${farPlain.firstShot - farPlain.arrived} ms)`);
+  assert.equal(far.slop, FINISH_SLOP);
+  // Hits from before the drop are no shooting back: they age out (FINISH_HURT_MS) by the time the grace is over.
+  assert.ok(FINISH_HURT_MS <= RISE.GRACE * 1000);
+  const fought = newcomerFinish(true, { dist: 12, hitFirst: true });
+  assert.ok(fought.hitsBefore > 0, 'it hit the bot on its feet');
+  assert.equal(fought.humanShots, 0, 'and froze on its knees');
+  assert.equal(fought.slop, FINISH_SLOP, 'FINISH_SLOP all the same');
+  assert.deepEqual(fought.bursts.filter((b) => b > 0), [FINISH_BURST]);
+});
+
+test('firstmin-2 review: a newcomer who shoots back from its knees gets a duel it can win while the bot fights it there, if it stops too (NEWCOMER_FINISH_SLOP, NEWCOMER_FINISH_BURST); anyone else as before', () => {
+  assert.ok(NEWCOMER_FINISH_SLOP > FINISH_SLOP && NEWCOMER_FINISH_BURST < FINISH_BURST);
+  // It shoots back for a second, then stops: the duel stays gentle.
+  const duel = newcomerFinish(true, { dist: 12, fireUntil: 1300 });
+  assert.ok(duel.humanShots > 0 && duel.firstShot > 0, 'both fired');
+  assert.ok(duel.firstShot < RISE.GRACE * 1000 + NEWCOMER_FINISH_WAIT_MS, `no grace for a newcomer shooting back (${duel.firstShot} ms)`);
+  assert.equal(duel.slop, NEWCOMER_FINISH_SLOP, 'the whole slop');
+  assert.ok(duel.late.length > 0, 'it kept shooting after the newcomer stopped');
+  assert.ok(duel.late.every((x) => x === NEWCOMER_FINISH_SLOP), `and kept the whole slop (${[...new Set(duel.late)]})`);
+  // (Its first answers, before it takes the finish up, are a fight's: no burst.)
+  assert.deepEqual(duel.bursts.filter((b) => b > 0), [NEWCOMER_FINISH_BURST], 'taps once finishing');
+  const plain = newcomerFinish(false, { dist: 12, fireUntil: 1300 });
+  assert.equal(plain.slop, FINISH_SLOP, 'anyone else: FINISH_SLOP');
+  assert.ok(plain.late.every((x) => x === FINISH_SLOP));
+  assert.deepEqual(plain.bursts.filter((b) => b > 0), [FINISH_BURST], 'and bursts');
 });
 
 test('firstmin-2: a finisher taps NEWCOMER_FINISH_BURST round at a time on the newcomer', () => {
