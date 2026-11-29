@@ -831,6 +831,114 @@
    "author": "sqeeeek",
    "url": "https://cdn.freesound.org/previews/381/381854_4277312-hq.mp3",
    "page": "https://freesound.org/people/sqeeeek/sounds/381854/"
+  },
+  "m_stay_the_course": {
+   "group": "music",
+   "kind": "music",
+   "title": "Stay the Course",
+   "author": "Kevin MacLeod",
+   "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Stay%20the%20Course.mp3",
+   "page": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1900018",
+   "licence": "CC BY 4.0"
+  },
+  "m_controlled_chaos_noperc": {
+   "group": "music",
+   "kind": "music",
+   "title": "Controlled Chaos - no percussion",
+   "author": "Kevin MacLeod",
+   "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Controlled%20Chaos%20-%20no%20percussion.mp3",
+   "page": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1200060",
+   "licence": "CC BY 4.0"
+  },
+  "m_satiate_strings": {
+   "group": "music",
+   "kind": "music",
+   "title": "Satiate - only strings",
+   "author": "Kevin MacLeod",
+   "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Satiate%20Strings.mp3",
+   "page": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1200056",
+   "licence": "CC BY 4.0"
+  },
+  "m_controlled_chaos": {
+   "group": "music",
+   "kind": "music",
+   "title": "Controlled Chaos",
+   "author": "Kevin MacLeod",
+   "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Controlled%20Chaos.mp3",
+   "page": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1200059",
+   "licence": "CC BY 4.0"
+  },
+  "m_satiate": {
+   "group": "music",
+   "kind": "music",
+   "title": "Satiate",
+   "author": "Kevin MacLeod",
+   "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Satiate.mp3",
+   "page": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1200055",
+   "licence": "CC BY 4.0"
+  },
+  "m_stormfront": {
+   "group": "music",
+   "kind": "music",
+   "title": "Stormfront",
+   "author": "Kevin MacLeod",
+   "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Stormfront.mp3",
+   "page": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1200043",
+   "licence": "CC BY 4.0"
+  },
+  "m_escalation": {
+   "group": "music",
+   "kind": "music",
+   "title": "The Escalation",
+   "author": "Kevin MacLeod",
+   "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/The%20Escalation.mp3",
+   "page": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400041",
+   "licence": "CC BY 4.0"
+  },
+  "m_complex": {
+   "group": "music",
+   "kind": "music",
+   "title": "The Complex",
+   "author": "Kevin MacLeod",
+   "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/The%20Complex.mp3",
+   "page": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1300025",
+   "licence": "CC BY 4.0"
+  },
+  "m_long_time_coming": {
+   "group": "music",
+   "kind": "music",
+   "title": "Long Time Coming",
+   "author": "Kevin MacLeod",
+   "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Long%20Time%20Coming.mp3",
+   "page": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100173",
+   "licence": "CC BY 4.0"
+  },
+  "m_dark_fog": {
+   "group": "music",
+   "kind": "music",
+   "title": "Dark Fog",
+   "author": "Kevin MacLeod",
+   "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Dark%20Fog.mp3",
+   "page": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1300031",
+   "licence": "CC BY 4.0"
+  },
+  "m_floating_cities": {
+   "group": "music",
+   "kind": "music",
+   "title": "Floating Cities",
+   "author": "Kevin MacLeod",
+   "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Floating%20Cities.mp3",
+   "page": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1600018",
+   "licence": "CC BY 4.0"
+  },
+  "m_rebel_base": {
+   "group": "music",
+   "kind": "music",
+   "title": "Rebel Base (loop), Background Drones Vol. 1",
+   "author": "Tsorthan Grove",
+   "url": "https://opengameart.org/sites/default/files/rebel_base_loop.flac",
+   "page": "https://opengameart.org/content/background-drones-vol-1",
+   "licence": "CC0"
   }
  }
 }

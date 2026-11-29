@@ -10,7 +10,8 @@
    "fade_out_ms": 240,
    "note": "Bell metal: open triangle, hard: the kill tone's own instrument, let ring",
    "file": "streak-2-A.mp3",
-   "start": "attack"
+   "start": "attack",
+   "fade_frac": 0.65
   },
   {
    "slot": "streak:3",
@@ -22,7 +23,8 @@
    "fade_out_ms": 320,
    "note": "Bell metal: anvil: a heavier steel ring",
    "file": "streak-3-A.mp3",
-   "start": "attack"
+   "start": "attack",
+   "fade_frac": 0.65
   },
   {
    "slot": "streak:4",
@@ -34,7 +36,8 @@
    "fade_out_ms": 400,
    "note": "Bell metal: suspended cymbal, struck on the bell, fff",
    "file": "streak-4-A.mp3",
-   "start": "attack"
+   "start": "attack",
+   "fade_frac": 0.65
   },
   {
    "slot": "streak:5",
@@ -43,10 +46,11 @@
    "kind": "sfx",
    "target": -18,
    "max": 1.4,
-   "fade_out_ms": 400,
+   "fade_out_ms": 840,
    "note": "Bell metal: tubular bell, G4: a big bell",
    "file": "streak-5-A.mp3",
-   "start": "attack"
+   "start": "attack",
+   "fade_frac": 0.65
   },
   {
    "slot": "streak:7",
@@ -54,11 +58,12 @@
    "src": "v_gongHit_fff",
    "kind": "sfx",
    "target": -17,
-   "max": 1.9,
-   "fade_out_ms": 400,
+   "max": 2.8,
+   "fade_out_ms": 1680,
    "note": "Bell metal: orchestral gong, fff",
    "file": "streak-7-A.mp3",
-   "start": "attack"
+   "start": "attack",
+   "fade_frac": 0.65
   },
   {
    "slot": "streak:2",
@@ -70,31 +75,34 @@
    "fade_out_ms": 320,
    "note": "Drums: timpani + snare struck together, mf",
    "file": "streak-2-B.mp3",
-   "start": "attack"
+   "start": "attack",
+   "fade_frac": 0.65
   },
   {
    "slot": "streak:3",
    "letter": "B",
-   "src": "v_timpsnare_fff",
+   "src": "v_timp_snare_f",
    "kind": "sfx",
    "target": -20,
-   "max": 1.0,
-   "fade_out_ms": 400,
-   "note": "Drums: timpani + snare, fff",
+   "max": 0.9,
+   "fade_out_ms": 360,
+   "note": "Drums: timpani + snare, f",
    "file": "streak-3-B.mp3",
-   "start": "attack"
+   "start": "attack",
+   "fade_frac": 0.65
   },
   {
    "slot": "streak:4",
    "letter": "B",
-   "src": "v_timpsnare_tenor_ff",
+   "src": "v_timpsnare_fff",
    "kind": "sfx",
    "target": -19,
    "max": 1.0,
    "fade_out_ms": 400,
-   "note": "Drums: timpani + snare + tenor drum, ff",
+   "note": "Drums: timpani + snare, fff",
    "file": "streak-4-B.mp3",
-   "start": "attack"
+   "start": "attack",
+   "fade_frac": 0.65
   },
   {
    "slot": "streak:5",
@@ -103,10 +111,11 @@
    "kind": "sfx",
    "target": -18,
    "max": 1.1,
-   "fade_out_ms": 400,
+   "fade_out_ms": 440,
    "note": "Drums: timpani + snare + tenor drum, fff",
    "file": "streak-5-B.mp3",
-   "start": "attack"
+   "start": "attack",
+   "fade_frac": 0.65
   },
   {
    "slot": "streak:7",
@@ -115,10 +124,11 @@
    "kind": "sfx",
    "target": -17,
    "max": 1.6,
-   "fade_out_ms": 400,
+   "fade_out_ms": 960,
    "note": "Drums: concert bass drum, fff",
    "file": "streak-7-B.mp3",
-   "start": "attack"
+   "start": "attack",
+   "fade_frac": 0.65
   },
   {
    "slot": "streak:2",
@@ -130,7 +140,8 @@
    "fade_out_ms": 240,
    "note": "Struck steel: brake drum struck with a hammer",
    "file": "streak-2-C.mp3",
-   "start": "attack"
+   "start": "attack",
+   "fade_frac": 0.65
   },
   {
    "slot": "streak:3",
@@ -142,31 +153,34 @@
    "fade_out_ms": 320,
    "note": "Struck steel: struck steel, light",
    "file": "streak-3-C.mp3",
-   "start": "attack"
+   "start": "attack",
+   "fade_frac": 0.65
   },
   {
    "slot": "streak:4",
    "letter": "C",
-   "src": "v_metal_hit9",
+   "src": "v_metal_hit13",
    "kind": "sfx",
    "target": -19,
-   "max": 1.0,
-   "fade_out_ms": 400,
-   "note": "Struck steel: struck steel, heavier, more low end",
+   "max": 1.2,
+   "fade_out_ms": 480,
+   "note": "Struck steel: struck steel, full force, bright",
    "file": "streak-4-C.mp3",
-   "start": "attack"
+   "start": "attack",
+   "fade_frac": 0.65
   },
   {
    "slot": "streak:5",
    "letter": "C",
-   "src": "v_metal_hit13",
+   "src": "v_metal_hit9",
    "kind": "sfx",
    "target": -18,
-   "max": 1.2,
+   "max": 1.0,
    "fade_out_ms": 400,
-   "note": "Struck steel: struck steel, full force",
+   "note": "Struck steel: struck steel, the heaviest, most low end",
    "file": "streak-5-C.mp3",
-   "start": "attack"
+   "start": "attack",
+   "fade_frac": 0.65
   },
   {
    "slot": "streak:7",
@@ -174,11 +188,12 @@
    "src": "v_gong_hit_ff",
    "kind": "sfx",
    "target": -17,
-   "max": 1.9,
-   "fade_out_ms": 400,
+   "max": 2.8,
+   "fade_out_ms": 1680,
    "note": "Struck steel: large gong, ff",
    "file": "streak-7-C.mp3",
-   "start": "attack"
+   "start": "attack",
+   "fade_frac": 0.65
   },
   {
    "slot": "medal:headshot",
@@ -211,7 +226,8 @@
    "max": 0.8,
    "fade_out_ms": 300,
    "note": "glockenspiel, top C: the highest, purest ping",
-   "file": "medal-headshot-C.mp3"
+   "file": "medal-headshot-C.mp3",
+   "hp": 300
   },
   {
    "slot": "medal:longshot",
@@ -315,13 +331,14 @@
   {
    "slot": "medal:rise",
    "letter": "A",
-   "src": "v_gong_roll_medium_f",
+   "src": "v_susp_hit_woodmall_roll_cresc",
    "kind": "sfx",
    "target": -17,
-   "max": 3.2,
-   "fade_out_ms": 1100,
-   "note": "a gong roll that swells and blooms: rising, then open",
-   "file": "medal-rise-A.mp3"
+   "max": 2.6,
+   "fade_out_ms": 1000,
+   "note": "a suspended cymbal rolled with wooden mallets, swelling to a crest: rising, then open",
+   "file": "medal-rise-A.mp3",
+   "fade_frac": 0.5
   },
   {
    "slot": "medal:rise",
@@ -442,7 +459,8 @@
    "max": 1.6,
    "fade_out_ms": 700,
    "note": "a fast upward glockenspiel run, then its ring",
-   "file": "ui-unlock-C.mp3"
+   "file": "ui-unlock-C.mp3",
+   "hp": 300
   },
   {
    "slot": "ui:complete",
@@ -626,8 +644,8 @@
    "src": "v_gong_scrape_1",
    "kind": "sfx",
    "target": -20,
-   "max": 2.0,
-   "fade_out_ms": 800,
+   "max": 1.1,
+   "fade_out_ms": 500,
    "note": "a gong scraped: metal, uneasy",
    "file": "sting-sweep_enemy-B.mp3"
   },
@@ -674,7 +692,8 @@
    "max": 1.0,
    "fade_out_ms": 500,
    "note": "glockenspiel, G5: one clean tone",
-   "file": "sting-announce-C.mp3"
+   "file": "sting-announce-C.mp3",
+   "hp": 300
   },
   {
    "slot": "sting:announce_good",
@@ -685,7 +704,8 @@
    "max": 1.6,
    "fade_out_ms": 700,
    "note": "glockenspiel run upward (pairs with bad A, which falls)",
-   "file": "sting-announce_good-A.mp3"
+   "file": "sting-announce_good-A.mp3",
+   "hp": 300
   },
   {
    "slot": "sting:announce_good",
@@ -718,7 +738,8 @@
    "max": 1.8,
    "fade_out_ms": 700,
    "note": "glockenspiel run downward",
-   "file": "sting-announce_bad-A.mp3"
+   "file": "sting-announce_bad-A.mp3",
+   "hp": 300
   },
   {
    "slot": "sting:announce_bad",
@@ -746,13 +767,16 @@
   {
    "slot": "sting:draw",
    "letter": "A",
-   "src": "v_gong_hit_p",
+   "src": "v_Timpani2_Roll_v5_rr1_Sum",
    "kind": "sfx",
    "target": -19,
-   "max": 2.6,
-   "fade_out_ms": 1200,
-   "note": "gong, soft: an open, unresolved end",
-   "file": "sting-draw-A.mp3"
+   "max": 2.2,
+   "fade_out_ms": 900,
+   "note": "a soft timpani roll: held, unresolved",
+   "file": "sting-draw-A.mp3",
+   "start": 0.3,
+   "fade_in_ms": 250,
+   "fade_frac": 0.5
   },
   {
    "slot": "sting:draw",
@@ -792,14 +816,13 @@
   {
    "slot": "sting:death",
    "letter": "B",
-   "src": "v_bassdrum_rub3_v1",
+   "src": "v_LogDrumLo_MedM_v1_rr1_Sum",
    "kind": "sfx",
    "target": -20,
-   "max": 2.4,
-   "fade_out_ms": 900,
-   "note": "a bass drum head rubbed: a low swell, then gone",
-   "file": "sting-death-B.mp3",
-   "start": 0.0
+   "max": 0.8,
+   "fade_out_ms": 300,
+   "note": "log drum, low: a hollow, dull knock",
+   "file": "sting-death-B.mp3"
   },
   {
    "slot": "sting:death",

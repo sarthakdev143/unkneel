@@ -38,9 +38,9 @@ def fetch(url, path):
     os.replace(path + '.part', path)
 
 
-def decode(path, channels=None):
-    """float32 [n, ch] at 48 kHz"""
-    args = ['ffmpeg', '-nostdin', '-loglevel', 'error', '-i', path, '-f', 'f32le', '-acodec', 'pcm_f32le', '-ar', str(SR)]
+def decode(path, channels=None, af=None):
+    """float32 [n, ch] at 48 kHz (af: an optional ffmpeg EQ filter, e.g. a high-pass)"""
+    args = ['ffmpeg', '-nostdin', '-loglevel', 'error', '-i', path] + (['-af', af] if af else []) + ['-f', 'f32le', '-acodec', 'pcm_f32le', '-ar', str(SR)]
     if channels:
         args += ['-ac', str(channels)]
     probe = sh(['ffprobe', '-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=channels', '-of', 'csv=p=0', path]).stdout.decode().strip()
@@ -222,7 +222,10 @@ def cache_path(out, sid, src):
 def survey(spec, out):
     os.makedirs(os.path.join(out, 'cache'), exist_ok=True)
     res, groups = {}, {}
+    only = os.environ.get('BOARD_GROUP')
     for sid, src in spec['sources'].items():
+        if only and src.get('group') != only:
+            continue
         p = cache_path(out, sid, src)
         try:
             fetch(src['url'], p)
@@ -244,7 +247,7 @@ def survey(spec, out):
             mt['mmax'], mt['lufs_i'], mt['tp'] = ebur(x)
         res[sid] = mt
         title = src.get('title') or src.get('path', '').split('/')[-1]
-        groups.setdefault(src.get('group', 'misc'), []).append(card(sid, title, x, mt, secs=min(mt['dur'], 240) if long else None))
+        groups.setdefault(src.get('group', 'misc'), []).append(card(sid, title, x, mt, secs=min(mt['dur'], 400) if long else None))
         print(f"{sid:44} {mt['dur']:7.2f}s pk {mt['peak_db']:6.1f} M {mt['mmax']:6.1f} t40 {mt['tail40_s']:5.2f} c {mt['centroid_hz']:5d} low {mt['low_frac']:.2f} hrsh {mt['harsh_frac']:.2f}")
     for g, cs in groups.items():
         sheets(cs, os.path.join(out, 'sheets'), g)
@@ -279,18 +282,45 @@ def cut(x, c, mt):
     fi = int(c.get('fade_in_ms', 2) * SR / 1000)
     if fi > 1:
         y[:fi] *= np.linspace(0, 1, fi)[:, None]
-    fo = int(min(c.get('fade_out_ms', 120) * SR / 1000, len(y) * 0.4))
+    fo = int(min(c.get('fade_out_ms', 120) * SR / 1000, len(y) * c.get('fade_frac', 0.4)))
     if fo > 1:
         y[-fo:] *= fade_curve(fo)[:, None]
     return y, start, end
 
 
+def onset_near(x, t, win):
+    """the strongest onset (10 ms energy rise) within +-win s of t: a downbeat to start a loop on"""
+    m = x.mean(axis=1)
+    hop = int(0.01 * SR)
+    a, b = max(0, int((t - win) * SR)), min(len(m), int((t + win) * SR))
+    seg = m[a:b]
+    k = len(seg) // hop
+    if k < 3:
+        return t
+    e = np.log1p(1000 * np.sqrt((seg[: k * hop].reshape(k, hop) ** 2).mean(axis=1)))
+    rise = np.diff(e)
+    i = int(np.argmax(rise)) + 1
+    return (a + i * hop) / SR - 0.005
+
+
 def loop_cut(x, c):
-    """a loop region [a, b) with the seam crossfaded: the tail past b is mixed into the head"""
+    """a loop region [a, b) with the seam crossfaded: the tail past b is mixed into the head.
+    With bpm + bars + near: a starts on the strongest onset near `near`, b = a + bars of 4 beats."""
+    if 'bpm' in c:
+        beat = 60.0 / c['bpm']
+        a = onset_near(x, c['near'], beat / 2)
+        b = a + c['bars'] * 4 * beat
+        c['loop'] = [round(a, 3), round(b, 3)]
     a, b = c['loop'][0], c['loop'][1]
     xf = int(c.get('xfade_ms', 40) * SR / 1000)
     A, B = int(a * SR), int(b * SR)
     y = x[A:B].copy()
+    if c.get('once'):
+        # an excerpt heard once (the final-minute build): faded in and out, no seam
+        fi, fo = int(c.get('fade_in_ms', 400) * SR / 1000), int(c.get('fade_out_ms', 2500) * SR / 1000)
+        y[:fi] *= (1 - fade_curve(fi))[:, None]
+        y[-fo:] *= fade_curve(fo)[:, None]
+        return y
     if B + xf <= len(x) and xf > 0:
         t = np.linspace(0, 1, xf)[:, None]
         y[:xf] = y[:xf] * np.sqrt(t) + x[B:B + xf] * np.sqrt(1 - t)
@@ -326,7 +356,7 @@ def build(spec, board, out):
         src = spec['sources'][c['src']]
         p = cache_path(out, c['src'], src)
         fetch(src['url'], p)
-        x = decode(p)
+        x = decode(p, af=f"highpass=f={c['hp']}:poles=2" if c.get('hp') else None)
         kind = c.get('kind', 'sfx')
         if kind == 'music':
             y = loop_cut(x, c)
