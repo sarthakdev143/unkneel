@@ -14,6 +14,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises';
+import { readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { gzipSync } from 'node:zlib';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
@@ -523,9 +524,9 @@ test('soldier preload hrefs in the built index.html are the urls the loader requ
   assert.equal(soldierPreloadHrefs(html, '?classicsoldier=1').length, 0, '?classicsoldier=1 preloads nothing');
 });
 
-test('the build ships the licences of what it bundles, each once (Phosphor, MIT; Archivo and Barlow Condensed, OFL; the ambientCG detail textures, CC0) under licenses/, with a page that links them', async () => {
+test('the build ships the licences of what it bundles, each once (Phosphor, MIT; Archivo and Barlow Condensed, OFL; the ambientCG detail textures and the Poly Haven kit, CC0) under licenses/, with a page that links them', async () => {
   const { LICENSES } = await import('../client/src/ui/shell/licenses.js');
-  assert.deepEqual(LICENSES.map((l) => l.file).sort(), ['archivo-OFL.txt', 'barlow-condensed-OFL.txt', 'phosphor.txt', 'textures-CC0.txt']);
+  assert.deepEqual(LICENSES.map((l) => l.file).sort(), ['archivo-OFL.txt', 'barlow-condensed-OFL.txt', 'phosphor.txt', 'polyhaven-cordon-CC0.txt', 'textures-CC0.txt']);
   const index = await readFile(join(DIST, 'licenses', 'index.html'), 'utf8');
   for (const l of LICENSES) {
     const shipped = await readFile(join(DIST, 'licenses', l.file), 'utf8');
@@ -540,7 +541,10 @@ test('the build ships the licences of what it bundles, each once (Phosphor, MIT;
   const textures = await readFile(join(DIST, 'licenses', 'textures-CC0.txt'), 'utf8');
   assert.match(textures, /CC0 1\.0 Universal/);
   for (const asset of ['Concrete040', 'Asphalt031', 'PaintedMetal004']) assert.ok(textures.includes(`https://ambientcg.com/a/${asset}`), `names ${asset} with its page`);
-  assert.deepEqual((await readdir(join(DIST, 'licenses'))).filter((n) => !/\.(br|gz)$/.test(n)).sort(), ['archivo-OFL.txt', 'barlow-condensed-OFL.txt', 'index.html', 'phosphor.txt', 'textures-CC0.txt'], 'nothing twice');
+  const kit = await readFile(join(DIST, 'licenses', 'polyhaven-cordon-CC0.txt'), 'utf8');
+  assert.match(kit, /CC0 1\.0 Universal/);
+  assert.match(kit, /https:\/\/polyhaven\.com\/a\/covered_car/);
+  assert.deepEqual((await readdir(join(DIST, 'licenses'))).filter((n) => !/\.(br|gz)$/.test(n)).sort(), ['archivo-OFL.txt', 'barlow-condensed-OFL.txt', 'index.html', 'phosphor.txt', 'polyhaven-cordon-CC0.txt', 'textures-CC0.txt'], 'nothing twice');
 });
 
 test('the close-range detail textures ship as hashed JPEG assets, one per class and size, within their budget, and nothing names them up front', async () => {
@@ -597,6 +601,57 @@ test('world assets: every playable map has its mesh and a light file per preset 
   const { edgeRoute } = await import('../tools/pages-assets.mjs');
   assert.equal(COMPRESSIBLE_EXTENSIONS.has('.gzbin'), false);
   for (const url of named) assert.equal(edgeRoute(url), 'immutable');
+});
+
+/**
+ * Kit packs and photo surfaces (CONTRACT 9.5, 9.7; maps 2026-11-30): not JS, gzip or JPEG already, and
+ * lazy: a match on a map with kit props downloads its kit's geometry and atlas for the preset's LOD
+ * and the photo surfaces its world uses at the preset's size. Budgets per kit for a first match on
+ * the low preset (LOD 1, 512 px surfaces) and the high one (LOD 0, 1024 px), and for every file.
+ */
+const KIT_LOW_BYTES = 1300000;
+const KIT_HIGH_BYTES = 3400000;
+const KIT_ALL_BYTES = 4600000;
+/** Every kit of tools/assets/kit/kits/ (Cordon's, Bluestone's): the same caps for each. */
+const KIT_BUDGETS = Object.fromEntries(
+  readdirSync(fileURLToPath(new URL('../tools/assets/kit/kits/', import.meta.url)))
+    .filter((f) => /^[a-z]+\.json$/.test(f))
+    .map((f) => [f.slice(0, -5), { low: KIT_LOW_BYTES, high: KIT_HIGH_BYTES, all: KIT_ALL_BYTES }]),
+);
+
+test('kit packs and photo surfaces ship as hashed assets that nothing names up front, each kit within its first-match budgets (low and high)', async () => {
+  const assets = await readdir(join(DIST, 'assets'));
+  const html = await readFile(join(DIST, 'index.html'), 'utf8');
+  const size = async (f) => (await stat(join(DIST, 'assets', f))).size;
+  for (const [kit, budget] of Object.entries(KIT_BUDGETS)) {
+    const files = assets.filter((f) => f.startsWith(`${kit}-`) && /\.(gzbin|webp)$/.test(f));
+    const pick = (re) => files.filter((f) => re.test(f));
+    assert.equal(files.length, 8, `${kit}: geometry, colour, normal and ORM of two LODs (${files.join(', ')})`);
+    // The photo surfaces a kit's map uses: every surface file that names photos of this kit's sets.
+    const manifest = JSON.parse(await readFile(fileURLToPath(new URL(`../tools/assets/kit/kits/${kit}.json`, import.meta.url)), 'utf8'));
+    const photo = (px) => assets.filter((f) => manifest.surfaces.some((s) => f.startsWith(`${s.id}-${px}-`)) && f.endsWith('.webp'));
+    assert.equal(photo(512).length, manifest.surfaces.length * 3);
+    assert.equal(photo(1024).length, manifest.surfaces.length * 3);
+    let low = 0;
+    let high = 0;
+    let all = 0;
+    for (const f of pick(/-(geo|color|normal|orm)1-/)) low += await size(f);
+    for (const f of photo(512)) low += await size(f);
+    for (const f of pick(/-(geo|color|normal|orm)0-/)) high += await size(f);
+    for (const f of photo(1024)) high += await size(f);
+    for (const f of [...files, ...photo(512), ...photo(1024)]) all += await size(f);
+    assert.ok(low <= budget.low, `${kit}: a first match on low downloads ${low} bytes of kit and photo surfaces; budget ${budget.low}`);
+    assert.ok(high <= budget.high, `${kit}: a first match on high downloads ${high} bytes; budget ${budget.high}`);
+    assert.ok(all <= budget.all, `${kit}: every kit and photo file ${all} bytes; budget ${budget.all}`);
+    for (const f of [...files, ...photo(512)]) assert.ok(!html.includes(f), `index.html names ${f}`);
+    // Hashed names: the edge keeps them for good.
+    const { edgeRoute } = await import('../tools/pages-assets.mjs');
+    for (const f of files) assert.equal(edgeRoute(`/assets/${f}`), 'immutable', f);
+  }
+  // The pack's code is a lazy chunk, never the first load.
+  const first = await reachable(DIST, { firstLoad: true });
+  assert.equal(first.some((f) => /[\/]pack-[\w-]+\.js$/.test(f)), false, 'kits/pack.js is not in the first load');
+  assert.equal((await initialAssets()).some((f) => /[\/]pack-[\w-]+\.js$/.test(f)), true, 'kits/pack.js is a chunk of its own');
 });
 
 test("fx's sheet worker is a chunk of its own (the two painters), within its own gzip budget, preloaded by nothing", async () => {

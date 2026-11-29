@@ -31,6 +31,11 @@ export const SURFACE_DEFAULTS = Object.freeze({
   fabric: { tile: 1, res: 0.5, kind: 'cloth' },
   sandbag: { tile: 1, res: 0.5, kind: 'cloth' },
   painted_metal: { tile: 2, res: 0.5, kind: 'smooth' },
+  // Photo surfaces: their files' meta sets the tile (the photo's own size); this is the fallback's.
+  city_brick: { tile: 3, res: 1, kind: 'mineral' },
+  city_asphalt: { tile: 3, res: 1, kind: 'granular' },
+  city_pavement: { tile: 1.8, res: 1, kind: 'mineral' },
+  city_concrete: { tile: 2.71, res: 1, kind: 'mineral' },
 });
 
 const FALLBACK = SURFACE_DEFAULTS.concrete;

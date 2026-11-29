@@ -597,6 +597,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {boolean} sway          has wind-animated parts
  * @property {boolean} decals        at least one box takes bullet-hole decals (see PropBox.decals)
  * @property {string} desc           one-line visual description (the visual brief)
+ * @property {string|null} kit       the map kit whose pack draws it (CONTRACT 9.7, Kit packs); null: a procedural builder in client/src/world/props/
  */
 /** @typedef {'floor'|'wall'|'roof'|'block'|'step'|'trim'|'barrier'|'prop'} SolidKind */
 /**
@@ -5574,6 +5575,18 @@ listSurfaces() -> string[] ;  listFinishes() -> string[]
   space), at the preset's anisotropy capped by the GPU's; a loaded one is re-filtered by the sliced
   anisotropy job below with every other texture, never on the way to low. A file that fails is
   reported once and not retried.
+- **Photo surfaces** (maps 2026-11-30): `city_brick`, `city_asphalt`, `city_pavement`, `city_concrete`
+  (13.4, appended) are photographed CC0 texture sets (Poly Haven or ambientCG, `client/src/world/kits/<kit>/LICENSE-CC0.txt`),
+  not generated: their surface file's `meta.photo` names, per preset size (512, 1024), a colour WebP at that
+  size, the normal map at half and occlusion / roughness at a quarter (`client/src/materials/photo/`, made by
+  `tools/assets/kit`; the tile is the photo's own size). The colour is tint-ready: each channel divided by its
+  own mean in linear light and scaled to 0.5, the gain is 2 and palette 0 is the photo's mean, so the default
+  tint gives the photo back. `warmup()` loads the set for the preset on the main thread (fetch,
+  `createImageBitmap`, read back), flips the rows (the library's row 0 is v = 0), keeps the channels of a
+  generated surface (colour RGBA, normal and ORM RG), so both kinds share their programs, and swaps them in
+  place like any regenerated surface; a photo surface never goes to the texture worker. Where the files
+  cannot load (Node, a failed request: reported once) the surface file's flat `generate()` stands in.
+  `tests/materials-photo`.
 - **Identity and timing.** `getMaterial` / `getFinish` are synchronous and always return **the
   same cached object** for the same key for the life of the app. If its textures were not warmed
   up they are generated synchronously on that first call (a hitch of up to 120 ms per surface:
@@ -5828,6 +5841,27 @@ railyard 649 / 228–276 KB; testrange 86 / 33–36 KB. A first match downloads 
 Budgets (`tests/build-size`, re-baselined for Cordon and Bluestone 2026-11-30): a first match's mesh
 and light at most 1,375 KB; one map's mesh and all its light files at most 2,600 KB; every map's files
 together at most 10,900 KB.
+
+**Kit packs** (`world/kits/`, `tools/assets/kit/`, maps 2026-11-30). A prop whose `PropDef.kit` names a
+kit has no builder file: it is a real CC0 model (Poly Haven), fetched and pinned by SHA-256 into a cache
+outside the repo, set in the prop's frame, welded and simplified (meshoptimizer) to LOD 0 (at most 6,000
+triangles) and LOD 1 (at most half), unwrapped with every other prop of the kit onto ONE atlas per LOD
+(xatlas, one uniform texel density), and its colour, normal map and ORM baked from the full source by a
+ray per texel (`node tools/assets/kit/build.mjs <kit>`; `--check` rebuilds and compares, `--boxes` prints
+the collision bands `shared/props.js` is written from). The pack per LOD: `<kit>-geo<lod>.gzbin` (the
+container of `kits/codec.js`: quantised positions, normals, atlas UVs and indices, with lossless
+delta filters, gzipped) and `<kit>-color<lod>.webp` (sRGB), `-normal<lod>.webp` (tangent space: x along
++u, y along +v, flipY false), `-orm<lod>.webp` (glTF: occlusion, roughness, metalness), lossy WebP
+(sharp): LOD 0 on a 2048 atlas (normal 1024, ORM 512), LOD 1 on 1024 (512, 256). The tool's lock (`kits/<kit>.lock.json`) holds every source's hash and credit and
+every output's hash; `tests/environment-kits` checks the committed files against it. `buildMap` asks
+for the packs of the kits its map's props name (`kitsOf`) at its start, LOD 1 on the low preset and
+LOD 0 otherwise (`kitLodFor`; the lazy chunk `kits/pack.js` with the kit's file list `kits/<kit>.js`),
+waits for them (at most `KIT_WAIT_MS`, 20 s: then stand-ins, reported) before it makes any prop model,
+and uploads their atlases before the world goes into the scene; packs the next build does not use are
+disposed. Every prop of a pack is one slot on the pack's one material (a `MeshStandardMaterial` on the
+atlas, vertex colour = the placer's per-instance tone, indirect light scaled by the baked ambient), so it
+instances like any prop: one draw call per prop type. Collision stays the PropDef's boxes; the fit rules
+of step 3 hold for every LOD.
 
 ### 9.8 viewmodel — `ctx.viewmodel`
 
@@ -7985,6 +8019,18 @@ SMG / pistol / shotgun); concrete, brick, sandstone, sandbags never.
 | 17 | `fabric` | Fabric | soft | soft | 0.3 | 0.08 | `#6b6f4e` `#a58e63` `#7a2e2a` `#3e5870` `#d8d0bc` |
 | 18 | `sandbag` | Sandbag | soft | soft | ∞ | 0.06 | `#9c8a66` `#86785a` `#77805a` |
 | 19 | `painted_metal` | Painted Steel | metal | metal | 8 | 0.44 | `#4f6a4a` `#2e4a66` `#b8b8b0` `#8a2f28` `#c29a2e` `#3a3c3e` `#b5622a` |
+| 20 | `city_brick` | Brick Facade | concrete | stone | ∞ | 0.4 | `#af7858` `#9a6a50` `#8c8079` |
+| 21 | `city_asphalt` | Road Asphalt | concrete | stone | ∞ | 0.38 | `#5c5b56` |
+| 22 | `city_pavement` | Paving Slabs | concrete | stone | ∞ | 0.42 | `#807467` |
+| 23 | `city_concrete` | Cast Concrete | concrete | stone | ∞ | 0.42 | `#8d856f` |
+
+Rows 20 to 23 are photo surfaces (9.5): palette 0 is the photo's own mean colour.
+
+Footstep classes: `concrete`, `dirt`, `sand`, `gravel`, `metal`, `wood`, `tile`, `soft`. Impact classes: `stone`, `plaster`, `dirt`, `sand`, `metal`, `wood`, `glass`, `rubber`, `soft`, `flesh` (`flesh` is used for player hits only).
+
+Footstep classes: `concrete`, `dirt`, `sand`, `gravel`, `metal`, `wood`, `tile`, `soft`. Impact classes: `stone`, `plaster`, `dirt`, `sand`, `metal`, `wood`, `glass`, `rubber`, `soft`, `flesh` (`flesh` is used for player hits only).
+
+Footstep classes: `concrete`, `dirt`, `sand`, `gravel`, `metal`, `wood`, `tile`, `soft`. Impact classes: `stone`, `plaster`, `dirt`, `sand`, `metal`, `wood`, `glass`, `rubber`, `soft`, `flesh` (`flesh` is used for player hits only).
 
 Footstep classes: `concrete`, `dirt`, `sand`, `gravel`, `metal`, `wood`, `tile`, `soft`. Impact classes: `stone`, `plaster`, `dirt`, `sand`, `metal`, `wood`, `glass`, `rubber`, `soft`, `flesh` (`flesh` is used for player hits only).
 
@@ -8038,7 +8084,7 @@ Every other prop that draws more than its bullet-stopping boxes is seen through,
 parts 6 m up), `pipe_run` (on a wall face), `traffic_cone` (below the knee), `sedan`, `pickup`,
 `table`, `desk` (small trim and odds and ends).
 
-55 props.
+75 props.
 
 **container**
 
@@ -8134,6 +8180,31 @@ parts 6 m up), `pipe_run` (on a wall face), `traffic_cone` (below the knee), `se
 | `dead_tree` | 0.5 × 3 × 0.5 | yes | no | no | [-0.25, 0, -0.25] → [0.25, 3, 0.25] wood_planks<br>[-0.25, 3, -0.25] → [0.25, 5, 0.25] clip | — | Leafless grey tree, forked bare branches reaching to about 5 m. Only the lower trunk collides. |
 | `rubble_pile` | 2.4 × 0.7 × 2 | yes | no | no | [-1.2, 0, -1] → [1.2, 0.35, 1] concrete<br>[-0.7, 0.35, -0.6] → [0.7, 0.7, 0.6] concrete | — | Mound of broken masonry, bent rebar and dust. Two walkable tiers (0.35 m steps). |
 | `burning_barrel` | 0.6 × 0.9 × 0.6 | yes | no | yes | [-0.3, 0, -0.3] → [0.3, 0.9, 0.3] metal_rust pen 0.7 | emitter: fire; light: `#ff9a4a` ×14, 9 m | Scorched, perforated oil drum with a low flame, embers and heat shimmer above the rim. |
+
+**kit** (real CC0 Poly Haven models of a map's kit pack, 9.7; no builder file, no decals; wall fixtures reach toward -Z from the wall at their origin)
+
+| id | size x × y × z | collide | bulletPass | penetrable | collision boxes (local) + surface + pen | kit | visual description |
+|---|---|---|---|---|---|---|---|
+| `kit_barrier` | 1.56 × 0.84 × 0.65 | yes | no | no | [-0.778, 0, -0.324] → [0.778, 0.3, 0.324] concrete<br>[-0.776, 0.3, -0.18] → [0.776, 0.55, 0.185] concrete<br>[-0.775, 0.55, -0.13] → [0.775, 0.831, 0.11] concrete | cordon | Weathered precast concrete road barrier, striped, kneel shoot-over height. |
+| `kit_barrier_tall` | 1.58 × 1.12 × 0.46 | yes | no | no | [-0.788, 0, -0.226] → [0.788, 0.35, 0.226] concrete<br>[-0.785, 0.35, -0.165] → [0.785, 0.75, 0.205] concrete<br>[-0.788, 0.75, -0.08] → [0.788, 1.112, 0.17] concrete | cordon | Tall concrete traffic barrier with a sloped face. |
+| `kit_car` | 1.8 × 1.42 × 4.4 | yes | no | no | [-0.899, 0, -2.195] → [0.899, 0.62, 2.195] fabric<br>[-0.892, 0.62, -2.175] → [0.892, 1, 2.105] fabric<br>[-0.772, 1, -1.895] → [0.772, 1.411, 0.935] fabric | cordon | Parked car under a dusty fitted cover, kneel-hide height. |
+| `kit_utility_box` | 0.92 × 1.12 × 0.43 | yes | no | no | [-0.46, 0, -0.215] → [0.46, 1.12, 0.215] painted_metal | cordon | Green street utility cabinet with warning labels. |
+| `kit_trash_can` | 0.66 × 0.91 × 0.56 | yes | no | yes | [-0.328, 0, -0.279] → [0.328, 0.906, 0.279] metal_rust pen 0.6 | cordon | Rusted galvanised dustbin with side handles. |
+| `kit_aircon` | 0.8 × 0.93 × 0.38 | no | yes | no | — | cordon | Rusted outdoor AC condenser on a wall bracket; origin at the wall, reaching -Z. |
+| `kit_shutter_door` | 1.08 × 2.4 × 0.3 | no | yes | no | — | cordon | Closed steel roller shutter with its box; origin at the wall, reaching -Z. |
+| `kit_shutter_wide` | 2.1 × 1.85 × 0.3 | no | yes | no | — | cordon | Wide shop-front roller shutter; origin at the wall, reaching -Z. |
+| `kit_shutter_low` | 1.6 × 1.56 × 0.17 | no | yes | no | — | cordon | Window roller shutter; origin at the wall, reaching -Z. |
+| `kit_street_lamp` | 0.72 × 3.88 × 0.4 | yes | no | no | [-0.155, 0, -0.155] → [0.155, 2.6, 0.155] metal_plate<br>[-0.357, 2.6, -0.198] → [0.357, 3.871, 0.198] metal_plate | cordon | Old cast-iron street lamp with a lantern head. |
+| `kit_security_light` | 0.32 × 0.53 × 0.42 | no | yes | no | — | cordon | Wall-mounted security floodlight; origin at the wall, reaching -Z. |
+| `kit_wall_lamp` | 0.27 × 0.43 × 0.14 | no | yes | no | — | cordon | Caged industrial wall lamp; origin at the wall, reaching -Z. |
+| `kit_hydrant` | 0.29 × 0.8 × 0.33 | yes | no | no | [-0.142, 0, -0.164] → [0.142, 0.799, 0.164] painted_metal | cordon | Aged cast-iron fire hydrant with chained caps. |
+| `kit_sandbags` | 2.12 × 0.84 × 0.54 | yes | no | no | [-1.059, 0, -0.266] → [1.059, 0.84, 0.266] sandbag | cordon | Low wall of stacked cement sacks, kneel shoot-over height. |
+| `kit_trash_bags` | 1.08 × 0.58 × 0.94 | no | yes | no | — | cordon | Three tied black rubbish bags. |
+| `kit_barrel` | 0.65 × 0.93 × 0.65 | yes | no | yes | [-0.322, 0, -0.324] → [0.322, 0.93, 0.324] painted_metal pen 0.7 | cordon | Worn, dented steel oil drum. |
+| `kit_crates` | 1.28 × 0.92 × 0.6 | yes | no | yes | [-0.626, 0, -0.265] → [0.626, 0.455, 0.265] wood_crate pen 0.35<br>[-0.637, 0.455, -0.297] → [0.637, 0.92, 0.297] wood_crate pen 0.35 | cordon | Two stacked wooden military crates, kneel shoot-over height. |
+| `kit_crates_tall` | 1.28 × 1.38 × 0.61 | yes | no | yes | [-0.626, 0, -0.265] → [0.626, 0.455, 0.265] wood_crate pen 0.35<br>[-0.635, 0.455, -0.289] → [0.635, 0.91, 0.289] wood_crate pen 0.35<br>[-0.64, 0.91, -0.305] → [0.64, 1.375, 0.305] wood_crate pen 0.35 | cordon | Three stacked wooden military crates, kneel-hide height. |
+| `kit_planter` | 0.93 × 0.86 × 0.67 | yes | no | no | [-0.462, 0, -0.333] → [0.462, 0.855, 0.333] wood_planks | cordon | Weathered timber planter full of earth. |
+| `kit_fire_escape` | 4.8 × 1.76 × 1.39 | no | yes | no | — | cordon | Steel fire-escape landing with its railing; the map builds its floor and clips. |
 
 ### 13.6 Medals, room settings, maps
 

@@ -227,6 +227,7 @@
  * @property {boolean} sway          has wind-animated parts
  * @property {boolean} decals        at least one box takes bullet-hole decals (see PropBox.decals)
  * @property {string} desc           one-line visual description (the visual brief)
+ * @property {string|null} kit       the map kit whose pack draws it (CONTRACT 9.7, Kit packs); null: a procedural builder in client/src/world/props/
  */
 /** @typedef {'floor'|'wall'|'roof'|'block'|'step'|'trim'|'barrier'|'prop'} SolidKind */
 /**

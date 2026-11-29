@@ -241,7 +241,8 @@ export default defineConfig({
             { name: 'weapon-models', test: inFolder('/client/src/models/weapons/'), priority: 10, includeDependenciesRecursively: false },
             // The world assets' container is loaded with the files, and the mesher (with its sample table) only
             // when the build-time assets cannot be used (CONTRACT 9.7): neither is in the boot chunk.
-            { name: 'world', test: inFolder('/client/src/world/', '/client/src/world/dev/', '/client/src/world/assetCodec.js', '/client/src/world/staticWorld.js', '/client/src/world/sampleTable.js'), priority: 10, includeDependenciesRecursively: false },
+            // Kit packs (kits/pack.js, its codec, one file list per kit): lazy chunks a build with kit props asks for.
+            { name: 'world', test: inFolder('/client/src/world/', '/client/src/world/dev/', '/client/src/world/assetCodec.js', '/client/src/world/staticWorld.js', '/client/src/world/sampleTable.js', '/client/src/world/kits/'), priority: 10, includeDependenciesRecursively: false },
           ],
         },
       },

@@ -37,6 +37,15 @@ export const worldAssetLoader = (importCodec) => (mapDef, rays, opts) =>
   fetchWorldAsset(mapDef, rays, opts).then((files) => files && importCodec().then((c) => c.decodeWorldAsset(files, opts)));
 /** The browser's loader. */
 const loadWorldAsset = worldAssetLoader(codec);
+/** Kit packs (kits/pack.js, CONTRACT 9.7): a lazy chunk, asked for by a build whose map has kit props. */
+let packModule = null;
+const kitPackModule = () => (packModule ||= import('./kits/pack.js'));
+/** The longest a build waits for its kit packs before it places stand-ins (reported). */
+const KIT_WAIT_MS = 20000;
+/** The kits a map's props come from. */
+export const kitsOf = (mapDef) => [...new Set(mapDef.props.map((p) => PROPS[p.type]?.kit).filter(Boolean))].sort();
+/** The pack LOD of a preset: the half-size atlas and lighter meshes on low. */
+export const kitLodFor = (preset) => (preset === 'low' ? 1 : 0);
 import { createPropRegistry } from './propRegistry.js';
 import { buildSingleProp, emitMarkings, placeProps } from './propPlacer.js';
 import { createDecalLayer } from './decals.js';
@@ -101,11 +110,40 @@ export function createEnvironment(options = {}) {
     else console.error(source, err);
   };
   const access = createMaterialAccess(() => ctx);
+  /** Kit packs loaded or loading, by `kit:lod`; a build lets go of those it does not use. */
+  /** @type {Map<string, Promise<any>>} */
+  const packs = new Map();
+  const packFor = (kit, lod) => {
+    const key = `${kit}:${lod}`;
+    let p = packs.get(key);
+    if (!p) {
+      const anisotropy = Math.min(quality()?.anisotropy ?? 4, ctx?.engine?.getMaxAnisotropy?.() ?? 4);
+      p = (options.loadKitPack ? Promise.resolve(options.loadKitPack) : kitPackModule().then((m) => m.loadKitPack)).then((load) => load(kit, lod, { anisotropy }));
+      packs.set(key, p);
+      p.catch(() => packs.get(key) === p && packs.delete(key));
+    }
+    return p;
+  };
+  const releasePacks = (keep) => {
+    for (const [key, p] of [...packs]) {
+      if (keep.has(key)) continue;
+      packs.delete(key);
+      p.then((pack) => pack.dispose(), () => undefined);
+    }
+  };
   const registry = createPropRegistry({ report, tileSize: access.tileSize, uniforms });
   /** @type {Promise<void>} resolves when every prop builder file has been tried */
   let propsReady = Promise.resolve();
   let lastBuild = null;
 
+  /** The preset in force ('low' | 'medium' | ...), '' without an engine. */
+  const presetName = () => {
+    try {
+      return ctx?.engine?.getQuality?.()?.preset || '';
+    } catch {
+      return '';
+    }
+  };
   const quality = () => {
     try {
       return ctx?.engine?.getQuality?.()?.params || null;
@@ -216,6 +254,21 @@ export function createEnvironment(options = {}) {
               .then(() => worldAssets(mapDef, assetRays, { wanted }))
               .catch(() => null)
           : null;
+      // The kit packs of this map's props (kits/pack.js), fetched while everything else is made.
+      const kitIds = kitsOf(mapDef);
+      const kitLod = kitLodFor(presetName());
+      releasePacks(new Set(kitIds.map((k) => `${k}:${kitLod}`)));
+      /** @type {any[]|null} */
+      let kitPacksIn = null;
+      const kitReady = kitIds.length
+        ? Promise.all(kitIds.map((k) => packFor(k, kitLod))).then(
+            (v) => (kitPacksIn = v),
+            (err) => {
+              report('environment: kit pack', err);
+              kitPacksIn = [];
+            },
+          )
+        : null;
       // The code path will need the mesher: ask for its chunk now, not when the mesher is due. One
       // request (with its one retry) per build: a failure here is this build's answer.
       let buildMesher = null;
@@ -293,6 +346,17 @@ export function createEnvironment(options = {}) {
       }
       const models = [...used.values()];
       const propWarm = new Set();
+      if (kitReady) {
+        // A kit prop's model is its pack's mesh: the packs are in before any model is made.
+        slicer.stage = 'kit packs';
+        slicer.suspend();
+        const r = await waitFor(kitReady, options.kitWaitMs ?? KIT_WAIT_MS);
+        slicer.resume();
+        if (r === 'cancelled' || (await slicer.pause())) return null;
+        if (r === 'timeout') report('environment: kit pack', new Error(`not in after ${options.kitWaitMs ?? KIT_WAIT_MS} ms: stand-ins`));
+        registry.useKits(kitPacksIn || []);
+        phase('kit packs');
+      }
       let nextModel = 0;
       /** Build models until `stop()` or none is left. @returns {Promise<boolean>} false when cancelled */
       const buildModels = async (stop) => {
@@ -472,6 +536,18 @@ export function createEnvironment(options = {}) {
       if (warmed === 'cancelled') return null;
       access.sync();
       if (await slicer.pause()) return null;
+      // The kit atlases go to the GPU here, one per slice, not in the first frame that draws them.
+      const renderer = ctx?.engine?.renderer;
+      for (const pack of kitPacksIn || []) {
+        for (const tex of pack.textures || []) {
+          try {
+            renderer?.initTexture?.(tex);
+          } catch {
+            // The first draw uploads it instead.
+          }
+          if (await slicer.pause()) return null;
+        }
+      }
       phase('materials (waited)');
 
       // ---- in the scene ----------------------------------------------------------
@@ -634,6 +710,8 @@ export function createEnvironment(options = {}) {
     /** Private to this module's preview and tests (CONTRACT I7): peers never call it. */
     dev: {
       ready: () => propsReady,
+      /** Load these kits' packs for the preset in force and draw their props from them (viewer, buildProp). */
+      kits: async (ids) => registry.useKits(await Promise.all(ids.map((k) => packFor(k, kitLodFor(presetName()))))),
       registry,
       stats: () => lastBuild,
     },

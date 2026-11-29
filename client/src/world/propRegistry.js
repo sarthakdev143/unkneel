@@ -74,7 +74,27 @@ export function createPropRegistry(env) {
 
   const STANDIN = { build: buildStandin, meta: {}, prepare: null, source: 'standin' };
 
+  /** The kit packs in use, per kit id (kits/pack.js, CONTRACT 9.7): a kit prop is its pack's mesh. */
+  /** @type {Map<string, import('./kits/pack.js').KitPack>} */
+  const kitPacks = new Map();
+
+  /** A kit prop's builder: its pack's geometry on the pack's atlas material, the atlas UVs as they are. */
+  function kitEntry(id) {
+    const pack = kitPacks.get(PROPS[id].kit);
+    const geometry = pack?.geometries.get(id);
+    if (!geometry) return null;
+    return {
+      build: (kit) => {
+        kit.mesh(kit.custom(pack.material, `kit:${pack.kit}:${pack.lod}`), geometry, { uvShift: [0, 0] });
+      },
+      meta: {},
+      prepare: null,
+      source: 'kit',
+    };
+  }
+
   function entry(id) {
+    if (PROPS[id]?.kit) return kitEntry(id) || STANDIN;
     return builders.get(id) || STANDIN;
   }
 
@@ -135,7 +155,20 @@ export function createPropRegistry(env) {
     preload(ids = PROP_IDS) {
       return Promise.all(ids.filter((id) => PROPS[id]).map(load)).then(() => undefined);
     },
-    /** 'file' | 'standin' for a known id (after preload), null for an unknown one. */
+    /**
+     * Draw the props of these kits from these packs (kits/pack.js). Models made from another pack of
+     * the same kit (another LOD) are dropped, so the next model() makes them again.
+     * @param {Array<import('./kits/pack.js').KitPack>} packs
+     */
+    useKits(packs) {
+      for (const pack of packs) {
+        if (kitPacks.get(pack.kit) === pack) continue;
+        kitPacks.set(pack.kit, pack);
+        for (const key of [...models.keys()]) if (PROPS[key.slice(0, key.indexOf('|'))]?.kit === pack.kit) models.delete(key);
+        for (const id of [...fits.keys()]) if (PROPS[id]?.kit === pack.kit) fits.delete(id);
+      }
+    },
+    /** 'file' | 'kit' | 'standin' for a known id (after preload), null for an unknown one. */
     source: (id) => (PROPS[id] ? entry(id).source : null),
     meta: (id) => entry(id).meta,
     hasBuilder: (id) => !!PROPS[id],
