@@ -362,6 +362,7 @@ async function gunDeath(m, name, { dist = 11, zone = 'chest', health = 45, slot 
   }
   place(killer, at);
   // A gun of its own (a scoped kill: the Longbow, aimed down its scope before the shot).
+  const kept = { weapon: killer.state.weapons[0], ammo: killer.state.ammo[0] };
   if (weapon) {
     killer.state.weapons[0] = weapon;
     killer.state.ammo[0] = WEAPONS[weapon].magSize;
@@ -380,7 +381,13 @@ async function gunDeath(m, name, { dist = 11, zone = 'chest', health = 45, slot 
     return null;
   }
   killer.brain = IDLE_BRAIN;
-  return followDeath(page, name, { maxOff, onLead: leave ? async () => room.removePlayer(killer.id, 'bot') : null });
+  const rec = await followDeath(page, name, { maxOff, onLead: leave ? async () => room.removePlayer(killer.id, 'bot') : null });
+  // Its own gun back (the next death is staged with the same bot: a bolt gun held on FIRE fires once).
+  if (weapon) {
+    killer.state.weapons[0] = kept.weapon;
+    killer.state.ammo[0] = kept.ammo;
+  }
+  return rec;
 }
 
 async function fragDeath(m, name) {
