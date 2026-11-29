@@ -33,7 +33,7 @@ export const DOWNED_PULSE = Object.freeze({ every: 0.82, amount: 0.14 });
 export const RISE_FLASH = Object.freeze({ intensity: 0.22, seconds: (RISE_BEAT_MS / 1000) * 0.85 });
 /** The killcam (7.5): its replay a little drained of colour, the cut into it and out of it a short soft flash. */
 export const KILLCAM_GRADE = Object.freeze({ desaturation: 0.2, vignette: 0 });
-export const KILLCAM_CUT = Object.freeze({ intensity: 0.42, seconds: 0.24 });
+export const KILLCAM_CUT = Object.freeze({ intensity: 0.24, seconds: 0.2 });
 const PENDING = 12;
 const SLIDE_PUFF_SECONDS = 0.07;
 const clamp01 = (v) => (v > 0 ? (v < 1 ? v : 1) : 0);
