@@ -131,7 +131,8 @@ export function createSurfaceStore(env) {
    */
   function photoSizeFor(meta) {
     const sizes = Object.keys(meta.photo).map(Number).sort((a, b) => a - b);
-    const want = wantedSize(meta);
+    // The preset's texture size, not meta.res (that sizes only the generated fallback).
+    const want = pow2(env.textureSize());
     return sizes.filter((n) => n <= want).pop() || sizes[0];
   }
   /** A surface drawn from photographs that have not failed to load. */

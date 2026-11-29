@@ -110,7 +110,8 @@ function fingerprint(model) {
 }
 
 test('shapes generated after build() are the shapes an immediate kit makes, for every prop', async () => {
-  for (const id of PROP_IDS) {
+  // A kit prop (CONTRACT 9.7, Kit packs) has no builder: it is its pack's mesh.
+  for (const id of PROP_IDS.filter((p) => !PROPS[p].kit)) {
     const mod = await import(`../client/src/world/props/${id}.js`);
     const def = PROPS[id];
     const shapes = Math.max(1, (mod.meta && mod.meta.shapes) | 0);

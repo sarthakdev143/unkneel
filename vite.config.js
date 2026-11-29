@@ -230,6 +230,9 @@ export default defineConfig({
     emptyOutDir: true,
     target: 'es2022',
     chunkSizeWarningLimit: 2500,
+    // Kit packs and photo surfaces (CONTRACT 9.5, 9.7) are always files, never data: URIs: a tiny ORM
+    // map inlined would land in the boot materials chunk and the texture worker.
+    assetsInlineLimit: (file) => (/[\\/]client[\\/]src[\\/](world[\\/]kits|materials[\\/]photo)[\\/]/.test(file) ? false : undefined),
     rollupOptions: {
       input: { main: resolve(import.meta.dirname, 'client/index.html') },
       output: {

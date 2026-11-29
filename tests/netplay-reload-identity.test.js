@@ -20,6 +20,8 @@
 // reload's identity has to be shown again against the new main.
 // 2026-11-28 (spawn-swap): `buildId` and `protocol` only (SPAWN_SWAP_MS in BUILD_ID, PROTOCOL 18 for
 // `spawnSwap`); rewritten with RELOAD_GOLDEN=write, every stream hash and the ammo came out as before.
+// 2026-11-30 (maps): `buildId` only, for the Cordon kit's props and the photo surfaces (BUILD_ID hashes the
+// prop and surface catalogues); every stream hash as before.
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

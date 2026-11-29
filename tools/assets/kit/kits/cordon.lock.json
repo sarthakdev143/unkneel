@@ -298,38 +298,38 @@
     "polyhaven/wooden_military_crate/1k/wooden_military_crate.bin": "cf6fd469a476d834f9724f8b8f762630040d8e785e8697c5d7994ae3e840e727"
   },
   "outputs": {
-    "client/src/materials/photo/city_asphalt-1024-albedo.jpg": "e5c28d2fbbb24b4803311031aa61830d2332fb9063c6d1463a4ec01f6fb4b6e2",
-    "client/src/materials/photo/city_asphalt-1024-normal.jpg": "ceb038ff039d6acc586719de0e6ddeb9fc8b04d9a950d6c0547bd578f548cb2c",
-    "client/src/materials/photo/city_asphalt-1024-orm.jpg": "4f03cdebf5ad1a8f818f51eaf2dbb61903fda46d1d654cbf54c6579e058ebfad",
-    "client/src/materials/photo/city_asphalt-512-albedo.jpg": "4965aeecc79be7030eb54332ea7fe722874b42a729876066d8021dfbbac33629",
-    "client/src/materials/photo/city_asphalt-512-normal.jpg": "c33ace922a729e947962d9b0cf50f119564f106735f18226e1855dce3ddc4e45",
-    "client/src/materials/photo/city_asphalt-512-orm.jpg": "5e1e7146d557603600530ddc9a07eff04c281b2c07565a738e80fd0adbf0c0b9",
-    "client/src/materials/photo/city_brick-1024-albedo.jpg": "6ddc06ea7ae5b34637b9528c8b20208485628a0698cff864170b4beb53154dc5",
-    "client/src/materials/photo/city_brick-1024-normal.jpg": "43952ed947b91350f7ce081c9394d799c227fcc8b27c8b7cdc970beffc6e1276",
-    "client/src/materials/photo/city_brick-1024-orm.jpg": "a86220af5a2090e57ed8c85b9a93d14954b1fc1a344310a8b11b03271d0dada0",
-    "client/src/materials/photo/city_brick-512-albedo.jpg": "1f04eb888a11ca37a940fb4e491f0a700c81171a360c4b3646fce6a334b8c5cc",
-    "client/src/materials/photo/city_brick-512-normal.jpg": "6893045f4108f871fe5132841688001641f1720bd0aa43c71d39d2d336448112",
-    "client/src/materials/photo/city_brick-512-orm.jpg": "a579f77d4b32589251da1bae7b30e8afe2cc9cac547c73a24d49cd5ad40cff02",
-    "client/src/materials/photo/city_concrete-1024-albedo.jpg": "f214420155ca94deafe32a4d5791c0a27c023b648129324a06578304a6381466",
-    "client/src/materials/photo/city_concrete-1024-normal.jpg": "0058848a1ea65b9e0fde119ab15f8c40ad2dbb8f144558b0a1bf2c253abb8fae",
-    "client/src/materials/photo/city_concrete-1024-orm.jpg": "861ba04cdc17bc83ee09ffb8f36b7a712ddab0337d9c6e4f8593e6652fcf949c",
-    "client/src/materials/photo/city_concrete-512-albedo.jpg": "f4bec63485c9feec71e2919212ed466ab81fe8b1d0886a2fe58067176f506e4d",
-    "client/src/materials/photo/city_concrete-512-normal.jpg": "3cf29482fbeab4622b7e97482939bde11959b11d8a773861ad56134a3609662e",
-    "client/src/materials/photo/city_concrete-512-orm.jpg": "cc61ffdc1f9472b560f9e222fe497dc70d0a8ac677203094f796ff040501b1f1",
-    "client/src/materials/photo/city_pavement-1024-albedo.jpg": "8df47b16d578bc21bb916915d149fb0a3e7fe1a798bce7774d833ef79f6a8c98",
-    "client/src/materials/photo/city_pavement-1024-normal.jpg": "d6620889ece82699c7ff1c26f7fae172e9abc58d47dc006053be11e51e8245ba",
-    "client/src/materials/photo/city_pavement-1024-orm.jpg": "5232e87ef6f541f9012cb4b5539ed9d6baff51c0e57dab576777da3fef713434",
-    "client/src/materials/photo/city_pavement-512-albedo.jpg": "95565e685effc47dae58adb4780ab5bb17730414a3d1d5e424b974063dedb52b",
-    "client/src/materials/photo/city_pavement-512-normal.jpg": "0e5e30f8346fe4dedf168ba30f329494c53acb5cc9b7d3469afde06cb640cef7",
-    "client/src/materials/photo/city_pavement-512-orm.jpg": "ee2e3c4a40813465ee58c732cb669cfbca27672e982a6778aa75e66074a62d2e",
-    "client/src/world/kits/cordon/cordon-color0.jpg": "eb441cb4bd48e3c8aed352db0b4c73935d8f5518275dc6463b582601e8ae83df",
-    "client/src/world/kits/cordon/cordon-color1.jpg": "f68f34cbd5ff2cb152c5a134655e5b819b352cca40d49a2032b65cdc4dd462c5",
-    "client/src/world/kits/cordon/cordon-geo0.gzbin": "64d2fc479a9aeb4dcfe24c36811258c04ac236e4466a67adbea41907c707ec2c",
-    "client/src/world/kits/cordon/cordon-geo1.gzbin": "a624dda5b71c8f14dcd0042975a859b94a9437261e54cd7be9604e8104c7cc28",
-    "client/src/world/kits/cordon/cordon-normal0.jpg": "f1776f1bf02336bc1453c966a0640ddf773473f0786b91fa03aaf7ec8b777d27",
-    "client/src/world/kits/cordon/cordon-normal1.jpg": "61ac8bf86b8529e2a1ab09be0232be1ba80bf26c67e7ed8cdf948c439893bba8",
-    "client/src/world/kits/cordon/cordon-orm0.jpg": "455ce365b8ee43f78edaf8bdc545eb3f4196ab404aa767719c9d01703c6e73d9",
-    "client/src/world/kits/cordon/cordon-orm1.jpg": "e0b0d15b5f247305677ad4aa9608d42fe524f20a8e2f78e0ab93b719cb04a64d",
+    "client/src/materials/photo/city_asphalt-1024-albedo.webp": "baac4e4c91a886cd6a4fe7aed2c5064c65a7de472497f0c63dd0134777f65efd",
+    "client/src/materials/photo/city_asphalt-1024-normal.webp": "3a0d8402857701bccd55838afce719cc8d7f695d1649491209e946d11b1aa3cf",
+    "client/src/materials/photo/city_asphalt-1024-orm.webp": "d334d62dbef4c019051b3bd9740d11ee6481d952744a30fd153395a064a82df2",
+    "client/src/materials/photo/city_asphalt-512-albedo.webp": "2bf6c26bdd07714dc247297fc269ae5a3a6036860ecd94e1faec8a64378e6cfd",
+    "client/src/materials/photo/city_asphalt-512-normal.webp": "d8ad27f253cebb6b049252ad9b752adf19ce8abacc38cfd8b3af91628249281a",
+    "client/src/materials/photo/city_asphalt-512-orm.webp": "5c8c44389367990f53cf8adbf18f17d12d1e7428114dc29e001ec6260290cb1d",
+    "client/src/materials/photo/city_brick-1024-albedo.webp": "c23e012ada02fafbfef3d67152cf8599e6cdbb8c45d35495e44e31ac4ade966a",
+    "client/src/materials/photo/city_brick-1024-normal.webp": "a436bfc5878339f192e078e34f3fc66a189ede7ac853c106b7f502f7ebaf631a",
+    "client/src/materials/photo/city_brick-1024-orm.webp": "4ad37fe669268bc612be9c4fe76bf5bce878f4597f9619b1be544b8bb0459122",
+    "client/src/materials/photo/city_brick-512-albedo.webp": "bff3ac5d2acd2550d2a5952ee025ee95e78d2f22b2b47e581dc4b1cea8e87105",
+    "client/src/materials/photo/city_brick-512-normal.webp": "34f365c693420b7f18da54b5da00ef624c34a823c21a81950829dd0911881dc3",
+    "client/src/materials/photo/city_brick-512-orm.webp": "4395b4eaccae8d12b9e696db6ad424221c650961daf740cc699d0705abfcfa68",
+    "client/src/materials/photo/city_concrete-1024-albedo.webp": "0949279830c7f33b4ba2772f1056515e6c438344729b45cd512c09d4481ce4d6",
+    "client/src/materials/photo/city_concrete-1024-normal.webp": "2fabaf1fa8010bd7d526a1f19aa4591a4da0242bd061c9965b5f9cd9a0ec9218",
+    "client/src/materials/photo/city_concrete-1024-orm.webp": "6a2edae62d43a43282ebcf97a25a0bf01fa6f3a3d52ca80bd72d8f7c7003dc95",
+    "client/src/materials/photo/city_concrete-512-albedo.webp": "7bc5f5254e96c65366a90ec416e561907385858055ba98d3338c7987036b6528",
+    "client/src/materials/photo/city_concrete-512-normal.webp": "7e5018ab2d3ada820a33020317b6d1eb24ec3a6eecf637938f0557ddd7832453",
+    "client/src/materials/photo/city_concrete-512-orm.webp": "04898c3891c583592fb81cc7d5d7597eec4ab940b26cbb285c7ca8d362200439",
+    "client/src/materials/photo/city_pavement-1024-albedo.webp": "8dfb8f72f77a7026b0a082bb8dbc531ef70d3e9be6d1f80f19e7c480787f84a0",
+    "client/src/materials/photo/city_pavement-1024-normal.webp": "6a41a4b1ba15cb195572bea46ae8d053a840b02b1a3209d18e7d09c4cc0a4dda",
+    "client/src/materials/photo/city_pavement-1024-orm.webp": "7dee72643c9dd5a055a4183ea8efef6173957bb3477e0e6bcda96c3349e56941",
+    "client/src/materials/photo/city_pavement-512-albedo.webp": "300ab818027980c2eddd5a438919c752be7188ed7786ac0b52e0783e6649809f",
+    "client/src/materials/photo/city_pavement-512-normal.webp": "80e6472862688cb20170e0bc9719ee5088682059510cde34346f8f39d5f0370a",
+    "client/src/materials/photo/city_pavement-512-orm.webp": "b486a8712047b3e8dbe93df0e3f353b331344bb8dbc66b70f63efab6f81f5521",
+    "client/src/world/kits/cordon/cordon-color0.webp": "e0afe368ae6350c30c49733fbbbbfa95259624d7ddf1ed7d1cdee99258e43c44",
+    "client/src/world/kits/cordon/cordon-color1.webp": "04b0373097c63a96d58575bac6ff86d3e55a8daeedef3fa7b497e8b785a3d824",
+    "client/src/world/kits/cordon/cordon-geo0.gzbin": "91a287f2aa337a158d39771bf9d90a57c12561aa5845884054448087d588a0ee",
+    "client/src/world/kits/cordon/cordon-geo1.gzbin": "f3828e65dc7287e5ce20059a35e807a581befdce5a62993c0628812e4803e4d9",
+    "client/src/world/kits/cordon/cordon-normal0.webp": "9ac2ea7fee3c1661319d80c9f66faaef24f6777ff6d56653dc98cf25d57d984e",
+    "client/src/world/kits/cordon/cordon-normal1.webp": "4626807acbc3aa74fa56c77cb57511ad808a647bf18795be934991b036cd8cdf",
+    "client/src/world/kits/cordon/cordon-orm0.webp": "e357a2ac43d9733989021efd8b9eabb6feba083a7aceebce6c50b8da9c9d7500",
+    "client/src/world/kits/cordon/cordon-orm1.webp": "fe64e09bfe47e4921a3a7b00bc1d27bef9ed381ddfd72408f7f3faf7a78cb5ac",
     "client/src/world/kits/cordon/LICENSE-CC0.txt": "6709e0ca69985879bbdf0dee206217054718dd22897e1647d5322c50bb2857e0"
   },
   "props": {
@@ -492,13 +492,13 @@
         -0.274
       ],
       "max": [
-        0.321,
+        0.32,
         0.906,
         0.272
       ],
       "triangles": [
-        1500,
-        588
+        900,
+        358
       ],
       "boxes": [
         [
@@ -513,18 +513,18 @@
     },
     "kit_aircon": {
       "min": [
-        -0.398,
-        0,
+        -0.392,
+        0.001,
         -0.374
       ],
       "max": [
-        0.398,
+        0.395,
         0.928,
         0
       ],
       "triangles": [
-        1493,
-        595
+        803,
+        354
       ],
       "boxes": [
         [
@@ -549,8 +549,8 @@
         0
       ],
       "triangles": [
-        552,
-        552
+        300,
+        159
       ],
       "boxes": [
         [
@@ -575,8 +575,8 @@
         0
       ],
       "triangles": [
-        552,
-        552
+        299,
+        160
       ],
       "boxes": [
         [
@@ -601,8 +601,8 @@
         0
       ],
       "triangles": [
-        560,
-        560
+        200,
+        120
       ],
       "boxes": [
         [
@@ -653,16 +653,16 @@
       "min": [
         -0.162,
         0,
-        -0.417
+        -0.411
       ],
       "max": [
-        0.162,
+        0.156,
         0.531,
-        -0.003
+        -0.015
       ],
       "triangles": [
-        800,
-        314
+        397,
+        180
       ],
       "boxes": [
         [
@@ -677,18 +677,18 @@
     },
     "kit_wall_lamp": {
       "min": [
-        -0.137,
-        0,
+        -0.131,
+        0.006,
         -0.139
       ],
       "max": [
-        0.137,
-        0.43,
+        0.127,
+        0.428,
         0
       ],
       "triangles": [
-        600,
-        282
+        282,
+        138
       ],
       "boxes": [
         [
@@ -703,7 +703,7 @@
     },
     "kit_hydrant": {
       "min": [
-        -0.137,
+        -0.128,
         0,
         -0.159
       ],
@@ -713,8 +713,8 @@
         0.158
       ],
       "triangles": [
-        1492,
-        592
+        798,
+        414
       ],
       "boxes": [
         [
@@ -729,18 +729,18 @@
     },
     "kit_sandbags": {
       "min": [
-        -1.052,
+        -1.053,
         0,
         -0.258
       ],
       "max": [
         1.054,
-        0.84,
+        0.837,
         0.259
       ],
       "triangles": [
-        2400,
-        960
+        2000,
+        800
       ],
       "boxes": [
         [
@@ -773,16 +773,16 @@
       "min": [
         -0.535,
         0,
-        -0.465
+        -0.46
       ],
       "max": [
-        0.54,
-        0.573,
+        0.528,
+        0.566,
         0.461
       ],
       "triangles": [
-        1500,
-        600
+        800,
+        320
       ],
       "boxes": [
         [
@@ -797,18 +797,18 @@
     },
     "kit_barrel": {
       "min": [
-        -0.317,
+        -0.313,
         0,
-        -0.319
+        -0.315
       ],
       "max": [
-        0.317,
-        0.93,
-        0.319
+        0.313,
+        0.928,
+        0.315
       ],
       "triangles": [
-        1199,
-        499
+        800,
+        318
       ],
       "boxes": [
         [
@@ -833,8 +833,8 @@
         0.292
       ],
       "triangles": [
-        2364,
-        924
+        1390,
+        674
       ],
       "boxes": [
         [
@@ -867,8 +867,8 @@
         0.3
       ],
       "triangles": [
-        2950,
-        1167
+        1715,
+        915
       ],
       "boxes": [
         [
@@ -900,17 +900,17 @@
     "kit_planter": {
       "min": [
         -0.454,
-        0,
+        0.003,
         -0.325
       ],
       "max": [
         0.457,
-        0.855,
+        0.852,
         0.324
       ],
       "triangles": [
-        1500,
-        600
+        700,
+        490
       ],
       "boxes": [
         [

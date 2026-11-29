@@ -106,21 +106,25 @@ export function build() {
   b.bounds([-46, -0.5, -36], [46, CEIL, 36]);
   b.lighting({
     timeOfDay: 'overcast morning',
-    // A low sun behind thin cloud, from the south so neither gate is favoured.
-    sunDir: [0.08, 0.42, 0.9],
-    sunColor: 0xdde4ec,
-    sunIntensity: 1.7,
-    skyTurbidity: 9,
-    skyRayleigh: 0.9,
-    skyMie: 0.012,
-    skyMieG: 0.7,
-    // Overcast: most of the light is sky fill, and the shade stays readable.
-    ambientIntensity: 1.35,
-    interiorAmbient: 0.24,
-    fogColor: 0xa7afb6,
+    // A white sun high behind thin cloud, from the south so neither gate is favoured (2026-11-30, the
+    // first stills: a low dim sun left the streets near black under a deep blue sky).
+    sunDir: [0.08, 0.58, 0.81],
+    sunColor: 0xe6e9ee,
+    sunIntensity: 2.4,
+    // Overcast: a hazy, pale sky (high turbidity, little Rayleigh blue).
+    skyTurbidity: 18,
+    skyRayleigh: 0.35,
+    skyMie: 0.03,
+    skyMieG: 0.86,
+    // A grey deck of cloud over the pale sky (the three Sky addon's clouds, visible sky only).
+    skyClouds: 0.85,
+    // Most of the light is sky fill, and the shade stays readable.
+    ambientIntensity: 2.3,
+    interiorAmbient: 0.26,
+    fogColor: 0xa9aeb3,
     fogDensity: 0.006,
-    exposure: 1.08,
-    grade: { temperature: -0.18, tint: 0, contrast: 1.06, saturation: 0.85, splitTone: 0.2, vignette: 0.3 },
+    exposure: 1.32,
+    grade: { temperature: -0.14, tint: 0, contrast: 1.08, saturation: 0.82, splitTone: 0.2, vignette: 0.3 },
     windDir: [0.6, 0.8],
     windStrength: 0.25,
     dust: 0.06,

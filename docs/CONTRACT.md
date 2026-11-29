@@ -736,6 +736,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} skyRayleigh
  * @property {number} skyMie         mieCoefficient
  * @property {number} skyMieG        mieDirectionalG
+ * @property {number} skyClouds      cloud cover of the visible sky, 0..1 (the Sky addon's cloudCoverage; 0 = clear)
  * @property {number} ambientIntensity  image-based lighting multiplier
  * @property {number} interiorAmbient  0..1 extra ambient the baker adds under roofs (0 = none)
  * @property {number} fogColor       sRGB 0xRRGGBB
@@ -5449,8 +5450,8 @@ order 1000 (after every other opaque object, before the sky dome) on every prese
   its irradiance is 0.19 : 0.47 : 1 in linear RGB (real skylight is near 0.6 : 0.75 : 1), which
   blows everything out and turns every shadow navy. `setLighting(preset)` therefore builds two
   things from the preset's `skyTurbidity`, `skyRayleigh`, `skyMie`, `skyMieG` and `sunDir`:
-  1. the **visible sky** (dome or background): the addon as it is, with `cloudCoverage = 0`
-     (r187 draws clouds by default and `LightingPreset` has no cloud fields);
+  1. the **visible sky** (dome or background): the addon as it is, with `cloudCoverage` the preset's
+     `skyClouds` (0 on every map but Cordon's overcast, 2026-11-30: r187 draws clouds by default);
   2. the **lighting sky**, a second `Sky` instance captured into the PMREM, with
      `cloudCoverage = 0`, `showSunDisc = 0` (the `DirectionalLight` is the sun; the disc would
      count it twice) and its output desaturated to 30%:
@@ -5845,7 +5846,7 @@ together at most 10,900 KB.
 **Kit packs** (`world/kits/`, `tools/assets/kit/`, maps 2026-11-30). A prop whose `PropDef.kit` names a
 kit has no builder file: it is a real CC0 model (Poly Haven), fetched and pinned by SHA-256 into a cache
 outside the repo, set in the prop's frame, welded and simplified (meshoptimizer) to LOD 0 (at most 6,000
-triangles) and LOD 1 (at most half), unwrapped with every other prop of the kit onto ONE atlas per LOD
+triangles) and LOD 1 (about 40 %, at most 55 %), unwrapped with every other prop of the kit onto ONE atlas per LOD
 (xatlas, one uniform texel density), and its colour, normal map and ORM baked from the full source by a
 ray per texel (`node tools/assets/kit/build.mjs <kit>`; `--check` rebuilds and compares, `--boxes` prints
 the collision bands `shared/props.js` is written from). The pack per LOD: `<kit>-geo<lod>.gzbin` (the

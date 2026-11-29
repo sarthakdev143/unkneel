@@ -381,7 +381,8 @@ async function xatlas() {
 async function unwrap(lows, res, padding, fixedTpu = 0) {
   const xa = await xatlas();
   xa.createAtlas();
-  for (const low of lows) xa.addMesh(new Uint16Array(low.index), low.pos, low.nrm, null, low.id, true, false, 1);
+  // `texel` (manifest, default 1) weights a prop's share of the atlas: xatlas sees it scaled, the mesh stays as is.
+  for (const low of lows) xa.addMesh(new Uint16Array(low.index), low.pos, low.nrm, null, low.id, true, false, low.texel || 1);
   // One page that grows to whatever the charts need (resolution 0), at a uniform density searched so
   // that the page is at most res x res: every prop of the kit at the same texels per metre.
   const pack = (tpu) => {
@@ -594,7 +595,9 @@ function bake(lows, highs, res) {
           hb.crossVectors(hn, ht).multiplyScalar(HT[ja * 4 + 3] < 0 ? -1 : 1);
           if (mat.normal) {
             sample(mat.normal, u, v, tmp);
-            tsn.set(tmp[0] / 127.5 - 1, tmp[1] / 127.5 - 1, tmp[2] / 127.5 - 1).normalize();
+            // Poly Haven's glTF normal maps put green toward the image's top, which is -v in glTF's UVs
+            // (three's GLTFLoader flips normalScale.y for the same reason); hb runs along +v.
+            tsn.set(tmp[0] / 127.5 - 1, -(tmp[1] / 127.5 - 1), tmp[2] / 127.5 - 1).normalize();
           } else tsn.set(0, 0, 1);
           obj.set(0, 0, 0).addScaledVector(ht, tsn.x).addScaledVector(hb, tsn.y).addScaledVector(hn, tsn.z).normalize();
           const nx = obj.dot(tg);
@@ -844,7 +847,7 @@ export async function buildKit(name, { check = false } = {}) {
       const target = entry.tris[lod];
       const s = simplify(highs[k], target);
       const c = crease(s.pos, s.index, entry.crease ?? 50);
-      return { id: entry.id, ...c, error: s.error };
+      return { id: entry.id, ...c, error: s.error, texel: entry.texel || 1 };
     });
     const t0 = performance.now();
     const atlas = await unwrap(lows, cfg.res, cfg.padding, cfg.texelsPerMetre || 0);

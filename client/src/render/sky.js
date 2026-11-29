@@ -57,8 +57,9 @@ function configure(sky, preset, sunDir, sunDisc) {
   u.mieCoefficient.value = preset.skyMie;
   u.mieDirectionalG.value = preset.skyMieG;
   u.sunPosition.value.copy(sunDir);
-  // r187 draws clouds by default; LightingPreset has no cloud fields.
-  if (u.cloudCoverage) u.cloudCoverage.value = 0;
+  // r187 draws clouds by default: the visible sky takes the preset's cover (skyClouds, an overcast);
+  // the lighting sky none (it is desaturated and measured; a cloud deck would only move its level).
+  if (u.cloudCoverage) u.cloudCoverage.value = sunDisc ? Number(preset.skyClouds) || 0 : 0;
   if (u.showSunDisc) u.showSunDisc.value = sunDisc ? 1 : 0;
 }
 
