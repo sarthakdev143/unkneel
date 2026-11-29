@@ -2357,8 +2357,9 @@ test('level stamp (progression): LEVEL_UP brings the lazy lane (lane.js), whose 
   assert.equal(h.text('hud-lvl__kicker'), 'Level up');
   assert.equal(h.text('hud-lvl__n'), '5');
   assert.equal(h.text('hud-lvl__unlock'), 'Loadout slot 2 unlocked');
-  assert.equal(sounds('rankup'), 1, 'its own stinger');
-  assert.equal(sounds('levelup'), 0);
+  assert.equal(sounds('levelup'), 1, 'the recorded sting');
+  assert.equal(sounds('rankup'), 0, 'no synthesized stinger');
+  assert.equal(h.el('hud-lvl__flare'), null, 'no flare');
   // A tick meanwhile waits for the lane.
   h.emit(EV.CHALLENGE_TICK, { tick: { id: 'd_headshots', label: 'Get 8 headshot kills', progress: 3, target: 8, done: false, period: 'daily' } });
   h.frames(2);
@@ -2373,7 +2374,7 @@ test('level stamp (progression): LEVEL_UP brings the lazy lane (lane.js), whose 
   h.frames(1);
   assert.equal(h.text('hud-lvl__n'), '11');
   assert.equal(h.el('hud-lvl__unlock').hidden, true);
-  assert.equal(sounds('rankup'), 2);
+  assert.equal(sounds('levelup'), 2);
   // Held scoreboard: stepped aside, as the toast.
   h.emit(EV.INPUT_ACTION, { action: 'scoreboard', down: true });
   h.frames(1);
@@ -2396,7 +2397,7 @@ test('progression lane: a level and a done tick on one frame: the stamp first, t
   assert.ok(h.has('hud-lvl', 'is-active'));
   assert.equal(h.has('hud-ptoast', 'is-active'), false, 'the toast waits');
   assert.equal(sounds('complete'), 0, 'and its chirp with it');
-  assert.equal(sounds('rankup'), 1);
+  assert.equal(sounds('levelup'), 1);
   h.frames(Math.ceil(1500 / 16) + 4);
   assert.equal(h.has('hud-lvl', 'is-active'), false);
   assert.ok(h.has('hud-ptoast', 'is-active'), 'then the toast');

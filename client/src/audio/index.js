@@ -23,7 +23,7 @@ import { createScene } from './scene.js';
 import { createVitals } from './vitals.js';
 import { createWiring } from './wiring.js';
 
-const UI_IDS = new Set(['hover', 'click', 'back', 'confirm', 'error', 'toggle', 'tick', 'xp', 'levelup', 'unlock', 'complete', 'rankup']);
+const UI_IDS = new Set(['hover', 'click', 'back', 'confirm', 'error', 'toggle', 'tick', 'xp', 'levelup', 'unlock', 'complete']);
 const VOLUME_KEYS = ['volMaster', 'volEffects', 'volAmbience', 'volMusic', 'volUi', 'muted'];
 const NO_OPTS = Object.freeze({});
 /** The recorded sounds start loading after this long on the menu without a gesture. */
@@ -327,7 +327,7 @@ export function createAudio(opts = {}) {
       player.emit(rec, spatial, spatial ? o.x : 0, spatial ? o.y : 0, spatial ? o.z : 0, volume, pitch, delay, 0, 1, spatial ? -1 : 0, bus);
     },
 
-    /** @param {'hover'|'click'|'back'|'confirm'|'error'|'toggle'|'tick'|'xp'|'levelup'|'unlock'|'complete'|'rankup'} id rankup: the level-up stinger */
+    /** @param {'hover'|'click'|'back'|'confirm'|'error'|'toggle'|'tick'|'xp'|'levelup'|'unlock'|'complete'} id */
     playUi(id) {
       if (!player || !UI_IDS.has(id)) return;
       if (id === 'hover' || id === 'tick' || id === 'xp') {

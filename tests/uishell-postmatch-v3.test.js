@@ -150,9 +150,8 @@ test('debrief timing: everything is up at once; the XP fills by 3 s; LEVEL UP on
     run(2600);
     assert.equal(screen.phase(), 'rest', 'done within 3 s of the screen showing');
     assert.ok(screen.el.classList.contains('is-levelup'), 'LEVEL UP');
-    // progression review: the level-up's own stinger (rankup), as the HUD's stamp.
-    assert.equal(sounds.filter((s) => s === 'rankup').length, 1, 'one stinger, however many levels');
-    assert.equal(sounds.filter((s) => s === 'levelup').length, 0);
+    assert.equal(sounds.filter((s) => s === 'levelup').length, 1, 'one sting, however many levels');
+    assert.equal(sounds.filter((s) => s === 'rankup').length, 0, 'no synthesized stinger');
     assert.equal(q('.sh-post__fill').style.transform, `scaleX(${(() => {
       const info = mod.progression.levelInfo(mod.fixtures.makeProgress({ level: 4, frac: 0.9, kills: 60 }).xpAfter);
       return (info.into / info.need).toFixed(4);
@@ -381,7 +380,7 @@ test('debrief polish 4: the unlock line waits for the rest, then comes in with o
     assert.ok(q('.sh-rv').classList.contains('is-in') && q('.sh-rv').classList.contains('is-playing'), 'the reveal comes in, played');
     run(1000);
     assert.deepEqual(sounds.filter((s) => s === 'unlock'), ['unlock'], 'and never again');
-    assert.ok(sounds.indexOf('rankup') >= 0 && sounds.indexOf('rankup') < sounds.indexOf('unlock'), 'after the stinger');
+    assert.ok(sounds.indexOf('levelup') < sounds.indexOf('unlock'), 'after the sting');
   });
   await withPost({ progress: {} }, ({ screen, run, sounds }) => {
     run(3000);
@@ -454,20 +453,13 @@ test('debrief progression: "N XP to <next unlock>" on its small bar moves with t
   });
 });
 
-test('debrief progression: the level-up beat runs one flash along the XP bar as it crosses; none on a skip', opts, async () => {
-  await withPost({ progress: { level: 4, frac: 0.9, kills: 60 } }, ({ q, run, screen }) => {
+test('debrief progression: the level-up beat stays clean: no flash along the bar, no landing, the recorded sting', opts, async () => {
+  await withPost({ progress: { level: 4, frac: 0.9, kills: 60 } }, ({ q, run, screen, sounds }) => {
     run(3000);
     assert.ok(screen.el.classList.contains('is-levelup'));
-    assert.ok(q('.sh-post__bar').classList.contains('is-flash'), 'the flash with the sting');
-    assert.ok(screen.el.classList.contains('is-rankup'), 'the emblem and the word land with weight');
-  });
-  await withPost({ progress: { level: 4, frac: 0.9, kills: 60 } }, ({ q, run, dom, screen }) => {
-    run(150);
-    dom.key('x', { code: 'KeyX' });
-    run(400);
-    assert.ok(screen.el.classList.contains('is-levelup'));
-    assert.equal(q('.sh-post__bar').classList.contains('is-flash'), false, 'a skip: no flash');
-    assert.equal(screen.el.classList.contains('is-rankup'), false, 'nor the landing');
+    assert.equal(q('.sh-post__bar').classList.contains('is-flash'), false);
+    assert.equal(screen.el.classList.contains('is-rankup'), false);
+    assert.equal(sounds.filter((s) => s === 'levelup').length, 1);
   });
 });
 

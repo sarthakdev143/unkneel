@@ -1,7 +1,7 @@
 /* The level stamp (levelStamp.js, CONTRACT 9.13): in the progression lane under the minimap, where the
    challenge toast stands (it waits meanwhile). The new level in the emblem's notched frame, LEVEL UP
    over what it unlocks, a brass rule under both; on the HUD's lane scrim, never a panel. Motion is
-   transform and opacity only (the entrance, the numeral settling, one light sweep, the rule drawing). */
+   transform and opacity only (the entrance, the numeral settling, the rule drawing). */
 .hud-lvl {
   --hud-lvl-notch: calc(var(--hud-px) * 10);
   position: absolute;
@@ -54,27 +54,7 @@
   transform: scale(1.5);
   text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6);
 }
-/* The brass flare: one band of light across the whole lane as the level lands. */
-.hud-lvl__flare {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 70%;
-  background: linear-gradient(to right, rgba(201, 166, 107, 0), rgba(232, 196, 128, 0.5), rgba(201, 166, 107, 0));
-  opacity: 0;
-  pointer-events: none;
-}
-/* One light band across the frame as the level lands. */
-.hud-lvl__sweep {
-  position: absolute;
-  top: -20%;
-  left: 0;
-  width: 38%;
-  height: 140%;
-  background: linear-gradient(to right, rgba(255, 236, 200, 0), rgba(255, 236, 200, 0.42), rgba(255, 236, 200, 0));
-  transform: translate3d(-120%, 0, 0) skewX(-18deg);
-}
+
 .hud-lvl__words {
   min-width: 0;
   display: flex;
@@ -138,8 +118,7 @@
   .hud-lvl.is-active {
     transition: none;
   }
-  .hud-lvl__sweep,
-  .hud-lvl__flare {
-    display: none;
+  .hud-lvl__rule {
+    transform: none;
   }
 }

@@ -7,12 +7,12 @@
 // crosshair, the score lines under it, RISE's UNKNEELED across the middle, so nothing here ever
 // covers the aim or another stamp), for STAMP_MS: the new level in the emblem's notched frame, "LEVEL
 // UP" over what it unlocks ("Crimson camo unlocked", the lead unlock of that level), a brass rule
-// drawing across and one light sweep over the frame; the levelup sting once. It holds the lane
+// drawing across; the levelup sting once. It holds the lane
 // (`hud.laneUntil`): the challenge toast waits. Transform and opacity only, no layout per frame;
 // hidden while the scoreboard is held; writes nothing when nothing changes.
-// Review (2026-11-29, the owner: the level-up must feel big): brief and bold, STAMP_MS 1500: the numeral a
-// size up in a larger frame, a brass flare sweeping the whole lane once, and its own stinger (`rankup`,
-// synthesized: audio/synth/ui.js). It waits while the Rise start card is up (`hud.cardUp`: their boxes meet).
+// Brief and clean (2026-11-29): STAMP_MS 1500, the numeral a size up in a larger frame, the recorded levelup
+// sting; no flare and no new sound until a recorded one is approved by ear (the owner's ruling). It waits while
+// the Rise start card is up (`hud.cardUp`: their boxes meet).
 
 import './hudLevel.css';
 import { EV } from '../../../../shared/events.js';
@@ -47,9 +47,7 @@ export function createLevelStamp(hud, { h, flag, textCell, pulse }) {
   el.setAttribute('role', 'status');
   const frame = h('div', 'hud-lvl__frame', el);
   const setN = textCell(h('b', 'hud-lvl__n', frame), '');
-  const sweep = h('i', 'hud-lvl__sweep', frame);
-  // The brass flare across the whole lane, once.
-  const flare = h('i', 'hud-lvl__flare', el);
+
   const words = h('div', 'hud-lvl__words', el);
   h('div', 'hud-lvl__kicker', words, 'Level up');
   const unlock = h('div', 'hud-lvl__unlock', words);
@@ -61,9 +59,7 @@ export function createLevelStamp(hud, { h, flag, textCell, pulse }) {
     { opacity: 0, transform: 'translate3d(-24px, 0, 0)' },
     { opacity: 1, transform: 'none' },
   ], { duration: 260 });
-  const numIn = pulse(frame, [{ transform: 'scale(1.6)' }, { transform: 'scale(0.94)', offset: 0.55 }, { transform: 'none' }], { duration: 420 });
-  const sweepRun = pulse(sweep, [{ transform: 'translate3d(-120%, 0, 0) skewX(-18deg)' }, { transform: 'translate3d(260%, 0, 0) skewX(-18deg)' }], { duration: 560, delay: 120, easing: 'ease-in-out' });
-  const flareRun = pulse(flare, [{ opacity: 0, transform: 'translate3d(-60%, 0, 0)' }, { opacity: 1, offset: 0.35 }, { opacity: 0, transform: 'translate3d(160%, 0, 0)' }], { duration: 700, delay: 60, easing: 'ease-out' });
+  const numIn = pulse(frame, [{ transform: 'scale(1.15)' }, { transform: 'none' }], { duration: 300 });
   const ruleIn = pulse(rule, [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: 420, delay: 80 });
   let until = 0;
   let shownLevel = 0;
@@ -93,9 +89,7 @@ export function createLevelStamp(hud, { h, flag, textCell, pulse }) {
       ruleIn.play();
     }
     numIn.play();
-    sweepRun.play();
-    flareRun.play();
-    hud.emit(EV.UI_SOUND, { id: 'rankup' });
+    hud.emit(EV.UI_SOUND, { id: 'levelup' });
   }
 
   return {
