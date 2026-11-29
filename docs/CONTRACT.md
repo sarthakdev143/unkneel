@@ -5846,7 +5846,7 @@ together at most 10,900 KB.
 **Kit packs** (`world/kits/`, `tools/assets/kit/`, maps 2026-11-30). A prop whose `PropDef.kit` names a
 kit has no builder file: it is a real CC0 model (Poly Haven), fetched and pinned by SHA-256 into a cache
 outside the repo, set in the prop's frame, welded and simplified (meshoptimizer) to LOD 0 (at most 6,000
-triangles) and LOD 1 (at most half), unwrapped with every other prop of the kit onto ONE atlas per LOD
+triangles) and LOD 1 (about 40 %, at most 55 %), unwrapped with every other prop of the kit onto ONE atlas per LOD
 (xatlas, one uniform texel density), and its colour, normal map and ORM baked from the full source by a
 ray per texel (`node tools/assets/kit/build.mjs <kit>`; `--check` rebuilds and compares, `--boxes` prints
 the collision bands `shared/props.js` is written from). The pack per LOD: `<kit>-geo<lod>.gzbin` (the
