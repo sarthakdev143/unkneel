@@ -95,7 +95,9 @@ export function createWeaponModels(options = {}) {
    * draws a finish shared by several meshes as one skinned mesh, a program of its own). Built from
    * the finishes, not from a gun, so it holds whatever guns are or are not loaded. Hidden; the caller
    * compiles it in its scene and drops it (the finishes and the shapes stay owned here).
-   * @param {{skinned?: boolean}} [opts]
+   * With `lens`, the scope glass too (plain and skinned): a killcam (7.5) can put a scoped gun in the hands of a
+   * player who never held one, and its glass would otherwise link on the frame it is first drawn.
+   * @param {{skinned?: boolean, lens?: boolean}} [opts]
    * @returns {THREE.Group}
    */
   function buildCamoWarmup(opts = {}) {
@@ -119,6 +121,18 @@ export function createWeaponModels(options = {}) {
       const bone = new THREE.Bone();
       const skin = new THREE.SkinnedMesh(warmShapes.skinned, material);
       skin.name = `camo-warmup:${camo}:skinned`;
+      skin.add(bone);
+      skin.bind(new THREE.Skeleton([bone]));
+      group.add(skin);
+    }
+    if (opts.lens) {
+      const glass = finishes.get('glass_lens');
+      const mesh = new THREE.Mesh(warmShapes.plain, glass);
+      mesh.name = 'camo-warmup:glass_lens';
+      group.add(mesh);
+      const bone = new THREE.Bone();
+      const skin = new THREE.SkinnedMesh(warmShapes.skinned, glass);
+      skin.name = 'camo-warmup:glass_lens:skinned';
       skin.add(bone);
       skin.bind(new THREE.Skeleton([bone]));
       group.add(skin);

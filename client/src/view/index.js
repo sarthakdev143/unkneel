@@ -278,7 +278,8 @@ export function createViewmodel() {
       w.model.visible = false;
       rig.add(w.model);
       subjectRigs.set(key, w);
-      ctx.engine?.precompile?.(w.model)?.catch?.(() => {});
+      // Linked through the engine's queue; the beat's warm draw waits for it (a draw before would link it then).
+      w.ready = Promise.resolve(ctx.engine?.precompile?.(w.model)).catch(() => {});
       // The last four kept: the oldest goes (never the one in the hands).
       for (const [k, old] of subjectRigs) {
         if (subjectRigs.size <= 4) break;
@@ -886,7 +887,7 @@ export function createViewmodel() {
         // (weaponModels.buildCamoWarmup; a rig draws a finish shared by several meshes skinned),
         // compiled hidden in the first-person scene and dropped. The engine's lighting, environment
         // and the five view lights exist from its init on, so these are the match's programs.
-        const camos = ctx.weaponModels?.buildCamoWarmup?.({ skinned: true }) || null;
+        const camos = ctx.weaponModels?.buildCamoWarmup?.({ skinned: true, lens: true }) || null;
         if (camos && engine.precompile) {
           rig.add(camos);
           const drop = () => camos.removeFromParent();
@@ -909,7 +910,7 @@ export function createViewmodel() {
         const low = payload?.preset === 'low';
         if (low === camoProgramsLow || !engine?.precompile) return;
         camoProgramsLow = low;
-        const next = ctx.weaponModels?.buildCamoWarmup?.({ skinned: true }) || null;
+        const next = ctx.weaponModels?.buildCamoWarmup?.({ skinned: true, lens: true }) || null;
         if (!next) return;
         rig.add(next);
         const drop = () => next.removeFromParent();
@@ -925,13 +926,20 @@ export function createViewmodel() {
       // The killcam: its subject's gun built during the death's beat; its shots kick it; its strikes hold the knife.
       on(EV.REPLAY_STATE, (p) => {
         if (p.phase !== 'lead') return;
+        const built = [];
         for (const w of p.weapons || []) {
           const id = heldWeaponFromWire(w);
-          const built = WEAPONS[id] ? subjectRig(id, p.camo || 'stock') : null;
-          if (built && !warmList.includes(built)) warmList.push(built);
+          const rigOf = WEAPONS[id] ? subjectRig(id, p.camo || 'stock') : null;
+          if (rigOf && !built.includes(rigOf)) built.push(rigOf);
         }
-        // Drawn in the next frames (the last one puts them back): the beat is 0.55 s.
-        if (warmList.length > 0) warmFrames = 3;
+        // Drawn once their programs are linked (never before: that would link them on the frame), for a few frames
+        // (the last puts them back), if the beat is still on.
+        Promise.all(built.map((b) => b.ready)).then(() => {
+          if (subjectNow || built.length === 0) return;
+          warmList.length = 0;
+          warmList.push(...built);
+          warmFrames = 3;
+        });
         prop('knife');
         prop('frag');
       });

@@ -1033,7 +1033,7 @@ test('camo programs: at its init the view compiles the camo warm-up (weaponModel
   await new Promise((resolve) => setTimeout(resolve, 0));
   const warm = compiled.filter((c) => c.name === 'camo-warmup');
   assert.equal(warm.length, 1, 'compiled at init, before any gun');
-  assert.deepEqual(asked, [{ skinned: true }], 'plain and skinned meshes: a rig draws shared finishes skinned');
+  assert.deepEqual(asked, [{ skinned: true, lens: true }], 'plain and skinned meshes (a rig draws shared finishes skinned), and the scope glass (a killcam can put a Longbow in the hands of a player who never held one)');
   assert.ok(warm[0].inView, 'in the first-person scene');
   assert.equal(warm[0].visible, false, 'never drawn');
   release();
@@ -1070,6 +1070,11 @@ test('camo programs (I1): the warm-up holds every (pattern kind program, plain o
   const have = pairs(warm);
   for (const p of needed) assert.ok(have.has(p), `the warm-up misses ${p}`);
   assert.equal(warm.visible, false);
+  const lens = [];
+  models.buildCamoWarmup({ skinned: true, lens: true }).traverse((o) => {
+    if (o.isMesh && /glass_lens/.test(o.material?.name || o.name)) lens.push(o.isSkinnedMesh ? 'skinned' : 'plain');
+  });
+  assert.deepEqual(lens.sort(), ['plain', 'skinned'], 'with `lens`: the scope glass, plain and skinned');
   const plainOnly = pairs(models.buildCamoWarmup());
   assert.ok([...plainOnly].every((p) => p.endsWith('|plain')) && plainOnly.size === CAMO_WARMUP.length, 'the world warm-up: one plain mesh per kind');
   models.dispose();
