@@ -52,7 +52,7 @@ function createClient(manager, name) {
   const c = {
     conn, name, seq: 0, ack: 0, self: null, players: [], events: [], order: [], snapshots: 0, time: 0, tick: 0, phase: -1,
     scores: null, teamScores: [0, 0], smokes: [], projectiles: [], room: null, match: null, result: null, chat: [], kicked: null,
-    progress: null, profile: null, ticks: [], levels: [],
+    progress: null, profile: null, ticks: [], levels: [], sets: 0,
     /** Every idleWarning's `ms`, in order (0: lifted). */
     idle: [],
     buttons: 0, yaw: 0, pitch: 0, slot: 0, sending: true,
@@ -113,6 +113,7 @@ function createClient(manager, name) {
           case S2C.CHALLENGE:
             if (msg.tick) c.ticks.push(msg.tick);
             if (msg.level) c.levels.push(msg.level);
+            if (msg.setComplete) c.sets += 1;
             break;
           default:
         }

@@ -10,12 +10,15 @@
 // drawing across and one light sweep over the frame; the levelup sting once. It holds the lane
 // (`hud.laneUntil`): the challenge toast waits. Transform and opacity only, no layout per frame;
 // hidden while the scoreboard is held; writes nothing when nothing changes.
+// Review (2026-11-29, the owner: the level-up must feel big): brief and bold, STAMP_MS 1500: the numeral a
+// size up in a larger frame, a brass flare sweeping the whole lane once, and its own stinger (`rankup`,
+// synthesized: audio/synth/ui.js). It waits while the Rise start card is up (`hud.cardUp`: their boxes meet).
 
 import './hudLevel.css';
 import { EV } from '../../../../shared/events.js';
 import { unlocksBetween, UNLOCK_BY_ID } from '../../../../shared/progression.js';
 
-export const STAMP_MS = 2800;
+export const STAMP_MS = 1500;
 /** Which unlock of a level the stamp names: the picture worth having first (model.js nextUnlock's order). */
 const ORDER = { camo: 0, card: 1, slot: 2, title: 3, badge: 4 };
 const NOUN = { camo: 'camo', card: 'player card', title: 'title', badge: 'badge', slot: '' };
@@ -45,6 +48,8 @@ export function createLevelStamp(hud, { h, flag, textCell, pulse }) {
   const frame = h('div', 'hud-lvl__frame', el);
   const setN = textCell(h('b', 'hud-lvl__n', frame), '');
   const sweep = h('i', 'hud-lvl__sweep', frame);
+  // The brass flare across the whole lane, once.
+  const flare = h('i', 'hud-lvl__flare', el);
   const words = h('div', 'hud-lvl__words', el);
   h('div', 'hud-lvl__kicker', words, 'Level up');
   const unlock = h('div', 'hud-lvl__unlock', words);
@@ -53,12 +58,13 @@ export function createLevelStamp(hud, { h, flag, textCell, pulse }) {
   const setActive = flag(el, 'is-active');
   const setHeld = flag(el, 'is-held');
   const enter = pulse(el, [
-    { opacity: 0, transform: 'translate3d(-18px, 0, 0)' },
+    { opacity: 0, transform: 'translate3d(-24px, 0, 0)' },
     { opacity: 1, transform: 'none' },
-  ], { duration: 420 });
-  const numIn = pulse(frame, [{ transform: 'scale(1.28)' }, { transform: 'scale(0.96)', offset: 0.7 }, { transform: 'none' }], { duration: 520 });
-  const sweepRun = pulse(sweep, [{ transform: 'translate3d(-120%, 0, 0) skewX(-18deg)' }, { transform: 'translate3d(260%, 0, 0) skewX(-18deg)' }], { duration: 900, delay: 220, easing: 'ease-in-out' });
-  const ruleIn = pulse(rule, [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: 640, delay: 120 });
+  ], { duration: 260 });
+  const numIn = pulse(frame, [{ transform: 'scale(1.6)' }, { transform: 'scale(0.94)', offset: 0.55 }, { transform: 'none' }], { duration: 420 });
+  const sweepRun = pulse(sweep, [{ transform: 'translate3d(-120%, 0, 0) skewX(-18deg)' }, { transform: 'translate3d(260%, 0, 0) skewX(-18deg)' }], { duration: 560, delay: 120, easing: 'ease-in-out' });
+  const flareRun = pulse(flare, [{ opacity: 0, transform: 'translate3d(-60%, 0, 0)' }, { opacity: 1, offset: 0.35 }, { opacity: 0, transform: 'translate3d(160%, 0, 0)' }], { duration: 700, delay: 60, easing: 'ease-out' });
+  const ruleIn = pulse(rule, [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: 420, delay: 80 });
   let until = 0;
   let shownLevel = 0;
   let held = false;
@@ -88,13 +94,15 @@ export function createLevelStamp(hud, { h, flag, textCell, pulse }) {
     }
     numIn.play();
     sweepRun.play();
-    hud.emit(EV.UI_SOUND, { id: 'levelup' });
+    flareRun.play();
+    hud.emit(EV.UI_SOUND, { id: 'rankup' });
   }
 
   return {
     update(S) {
       const due = hud.levelDue || 0;
-      if (due > 0) {
+      // Never over the Rise start card: the level waits for it.
+      if (due > 0 && !hud.cardUp) {
         hud.levelDue = 0;
         if (due > shownLevel || S.now >= until) show(due, S.now);
       }

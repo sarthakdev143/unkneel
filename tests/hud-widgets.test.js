@@ -2306,20 +2306,13 @@ test('progress toast (progression): never noisy: a weekly shows only when done, 
   h.ok();
 });
 
-test('progress toast (progression): the third daily done plays the Daily set beat after its own toast: +1,000 XP and one unlock sting', opts, async () => {
+test('progress toast (progression): the Daily set beat is the server\'s (setComplete), after the challenge\'s own toast: +1,000 XP and one unlock sting, once a match', opts, async () => {
   const h = harness();
   await h.hud.loadLane();
-  h.game.getProfile = () => ({ challenges: [
-    { id: 'd_a', period: 'daily', done: true }, { id: 'd_b', period: 'daily', done: false }, { id: 'd_c', period: 'daily', done: false }, { id: 'w_x', period: 'weekly', done: false },
-  ] });
   const sounds = (id) => h.emitted.filter(([name, p]) => name === EV.UI_SOUND && p.id === id).length;
   const tick = (id, progress, target) => h.emit(EV.CHALLENGE_TICK, { tick: { id, label: id, progress, target, done: progress >= target, period: 'daily' } });
-  tick('d_b', 2, 2);
-  h.frames(1);
-  assert.equal(h.text('hud-ptoast__title'), 'Challenge complete');
-  h.frames(Math.ceil(2400 / 16) + 4);
-  assert.equal(h.has('hud-ptoast', 'is-set'), false, 'two of three: no set yet');
   tick('d_c', 3, 3);
+  h.emit(EV.CHALLENGE_TICK, { setComplete: true });
   h.frames(1);
   assert.equal(h.text('hud-ptoast__title'), 'Challenge complete');
   h.frames(Math.ceil(2400 / 16) + 2);
@@ -2327,13 +2320,28 @@ test('progress toast (progression): the third daily done plays the Daily set bea
   assert.equal(h.text('hud-ptoast__count'), '+1,000 XP');
   assert.ok(h.has('hud-ptoast', 'is-set'));
   assert.equal(sounds('unlock'), 1, 'one sting for the set');
-  assert.equal(sounds('complete'), 2, 'one chirp per challenge');
+  assert.equal(sounds('complete'), 1);
   h.frames(Math.ceil(3200 / 16) + 4);
   assert.equal(h.has('hud-ptoast', 'is-active'), false);
   // Said once a match.
-  tick('d_c', 3, 3);
-  h.frames(Math.ceil(2400 / 16) + 4);
+  h.emit(EV.CHALLENGE_TICK, { setComplete: true });
+  h.frames(Math.ceil(3200 / 16) + 4);
   assert.equal(sounds('unlock'), 1);
+  h.ok();
+});
+
+test('progress toast (review): never a set beat the server did not say: a stale profile with every daily done, and today\'s last daily done live', opts, async () => {
+  const h = harness();
+  await h.hud.loadLane();
+  // Yesterday's draw, all done, still in the profile the page holds; today's other daily completes.
+  h.game.getProfile = () => ({ challenges: [
+    { id: 'd_a', period: 'daily', done: true }, { id: 'd_b', period: 'daily', done: true }, { id: 'd_c', period: 'daily', done: true },
+  ] });
+  h.emit(EV.CHALLENGE_TICK, { tick: { id: 'd_x', label: 'd_x', progress: 2, target: 2, done: true, period: 'daily' } });
+  h.frames(Math.ceil(2400 / 16) + 4);
+  h.frames(Math.ceil(3200 / 16) + 4);
+  assert.equal(h.has('hud-ptoast', 'is-set'), false, 'no Daily set complete');
+  assert.equal(h.emitted.filter(([name, p]) => name === EV.UI_SOUND && p.id === 'unlock').length, 0);
   h.ok();
 });
 
@@ -2349,12 +2357,13 @@ test('level stamp (progression): LEVEL_UP brings the lazy lane (lane.js), whose 
   assert.equal(h.text('hud-lvl__kicker'), 'Level up');
   assert.equal(h.text('hud-lvl__n'), '5');
   assert.equal(h.text('hud-lvl__unlock'), 'Loadout slot 2 unlocked');
-  assert.equal(sounds('levelup'), 1);
+  assert.equal(sounds('rankup'), 1, 'its own stinger');
+  assert.equal(sounds('levelup'), 0);
   // A tick meanwhile waits for the lane.
   h.emit(EV.CHALLENGE_TICK, { tick: { id: 'd_headshots', label: 'Get 8 headshot kills', progress: 3, target: 8, done: false, period: 'daily' } });
   h.frames(2);
   assert.equal(h.has('hud-ptoast', 'is-active'), false, 'the toast waits while the stamp holds the lane');
-  h.frames(Math.ceil(2800 / 16) + 4);
+  h.frames(Math.ceil(1500 / 16) + 4);
   assert.equal(h.has('hud-lvl', 'is-active'), false, 'the stamp leaves by itself');
   h.frames(2);
   assert.equal(h.has('hud-ptoast', 'is-active'), true, 'then the toast has the lane');
@@ -2364,13 +2373,13 @@ test('level stamp (progression): LEVEL_UP brings the lazy lane (lane.js), whose 
   h.frames(1);
   assert.equal(h.text('hud-lvl__n'), '11');
   assert.equal(h.el('hud-lvl__unlock').hidden, true);
-  assert.equal(sounds('levelup'), 2);
+  assert.equal(sounds('rankup'), 2);
   // Held scoreboard: stepped aside, as the toast.
   h.emit(EV.INPUT_ACTION, { action: 'scoreboard', down: true });
   h.frames(1);
   assert.ok(h.has('hud-lvl', 'is-held'));
   h.emit(EV.INPUT_ACTION, { action: 'scoreboard', down: false });
-  h.frames(Math.ceil(2800 / 16) + 4);
+  h.frames(Math.ceil(1500 / 16) + 4);
   const before = { ...h.dom.writes };
   h.frames(240);
   assert.deepEqual(h.dom.writes, before, 'a steady state writes nothing');
@@ -2387,8 +2396,8 @@ test('progression lane: a level and a done tick on one frame: the stamp first, t
   assert.ok(h.has('hud-lvl', 'is-active'));
   assert.equal(h.has('hud-ptoast', 'is-active'), false, 'the toast waits');
   assert.equal(sounds('complete'), 0, 'and its chirp with it');
-  assert.equal(sounds('levelup'), 1);
-  h.frames(Math.ceil(2800 / 16) + 4);
+  assert.equal(sounds('rankup'), 1);
+  h.frames(Math.ceil(1500 / 16) + 4);
   assert.equal(h.has('hud-lvl', 'is-active'), false);
   assert.ok(h.has('hud-ptoast', 'is-active'), 'then the toast');
   assert.equal(sounds('complete'), 1, 'with its chirp');
@@ -2400,6 +2409,20 @@ test('progression lane: a level and a done tick on one frame: the stamp first, t
   h.emit(EV.LEVEL_UP, { level: 19 });
   h.frames(2);
   assert.ok(h.has('hud-ptoast', 'is-yield'), 'stepped aside at once');
+  h.ok();
+});
+
+test('level stamp (review): it waits while the Rise start card is up (their boxes meet), then plays in full', opts, async () => {
+  const h = await riseStart();
+  await h.hud.loadLane();
+  assert.ok(cardOn(h), 'the start card is up');
+  h.emit(EV.LEVEL_UP, { level: 7 });
+  h.frames(30);
+  assert.equal(h.has('hud-lvl', 'is-active'), false, 'not over the start card');
+  h.frames(Math.ceil(START_CARD_MS / 16) + 4);
+  assert.ok(!cardOn(h), 'the card has gone');
+  assert.ok(h.has('hud-lvl', 'is-active'), 'then the stamp, in full');
+  assert.equal(h.text('hud-lvl__n'), '7');
   h.ok();
 });
 

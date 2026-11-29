@@ -394,8 +394,9 @@ export function createHud() {
         loadLane();
       });
       hud.on(EV.CHALLENGE_TICK, (p) => {
-        if (!p || !p.tick) return;
-        hud.ticksDue.push({ ...p.tick });
+        if (!p || (!p.tick && !p.setComplete)) return;
+        // The set beat is the server's (setComplete): the toast queues it after the tick that finished it.
+        hud.ticksDue.push(p.tick ? { ...p.tick } : { id: '__set', label: '', progress: 1, target: 1, done: true, set: true });
         loadLane();
       });
       hud.on(EV.POINTER_LOCK, (p) => {

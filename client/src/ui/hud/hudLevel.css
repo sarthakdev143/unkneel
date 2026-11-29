@@ -33,8 +33,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: calc(var(--hud-px) * 58);
-  height: calc(var(--hud-px) * 58);
+  width: calc(var(--hud-px) * 78);
+  height: calc(var(--hud-px) * 78);
   overflow: hidden;
   color: var(--hud-text);
   background:
@@ -50,6 +50,20 @@
   font-weight: var(--bl-weight-title);
   font-variant-numeric: tabular-nums;
   line-height: var(--bl-leading-title);
+  /* A size up from the HUD's largest figure (a static scale: the frame's own transform is the animation). */
+  transform: scale(1.5);
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6);
+}
+/* The brass flare: one band of light across the whole lane as the level lands. */
+.hud-lvl__flare {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 70%;
+  background: linear-gradient(to right, rgba(201, 166, 107, 0), rgba(232, 196, 128, 0.5), rgba(201, 166, 107, 0));
+  opacity: 0;
+  pointer-events: none;
 }
 /* One light band across the frame as the level lands. */
 .hud-lvl__sweep {
@@ -124,7 +138,8 @@
   .hud-lvl.is-active {
     transition: none;
   }
-  .hud-lvl__sweep {
+  .hud-lvl__sweep,
+  .hud-lvl__flare {
     display: none;
   }
 }

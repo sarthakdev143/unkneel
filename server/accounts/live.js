@@ -1,7 +1,9 @@
 // Live progress during a match (CONTRACT 6.7): when a kill, an assist or a rise moves one of a
 // human's active challenges, that human gets a small `challenge { tick }` for the HUD toast; when the
 // XP the match is sure to pay so far crosses a level, it gets `challenge { level }` for the HUD's
-// level stamp. Display only: what counts is recorded from the MatchReport at the end. Called from
+// level stamp; when the day's last daily is done and the record is sure to pay the set (the same
+// guarantee, the same UTC day, not paid today), `challenge { setComplete: true }`, once. Past 00:00 UTC
+// a running match shows no tick of the old day's draw. Display only: what counts is recorded from the MatchReport at the end. Called from
 // killPlayer (server/scoring.js) and risePlayer (server/downs.js), so it costs nothing for bots.
 // Each kill is priced here as it happens (rules.js xpForKill, the one place medal XP plugs in) and
 // banked on the match player; the report carries the sum (MatchTally.killXp).
@@ -103,23 +105,38 @@ function liveTally(p) {
  * its base XP is no longer this person's.
  * @param {import('../match.js').Match} match @param {any} p MatchPlayer @param {any} conn @param {any} tally liveTally(p)
  */
-function tickLevel(match, p, conn, tally) {
+function tickLevel(match, p, conn, tally, factor) {
   const lx = p.liveXp;
-  if (!lx) return;
-  const identity = conn.identity;
-  if (!identity || (identity.profileId || 0) !== lx.profileId) {
-    p.liveXp = null;
-    return;
-  }
-  const remaining = match.phaseEndsAt > 0 ? Math.max(0, match.phaseEndsAt - match.time) + SAMPLE_SLACK_MS : Infinity;
-  const factor = guaranteedFactor({
-    companyMs: p.companyMs, liveMs: p.liveMs, remainingMs: remaining, matches: lx.matches,
-    playedMs: playedMs(match, p),
-  });
   const level = levelInfo(lx.xp + liveXp(tally, factor)).level;
   if (level <= lx.said) return;
   lx.said = level;
   conn.sendMsg(S2C.CHALLENGE, { level });
+}
+
+/** The most live time still to come: the time left, plus one presence sample; unbounded with no end set. */
+const remainingOf = (match) => (match.phaseEndsAt > 0 ? Math.max(0, match.phaseEndsAt - match.time) + SAMPLE_SLACK_MS : Infinity);
+
+/** The wall clock now, read through the match clock from the moment the live state was taken (liveXp). */
+const wallOf = (match, lx) => (lx.wallAt || 0) + (match.time - (lx.timeAt ?? match.time));
+
+/**
+ * The daily set, said by the server alone (`challenge { setComplete }`, once): every daily of the draw the
+ * match began in is done (before it, or by this match's progress), none was paid today, the record is sure
+ * to pay in full (`factor` 1: not bots only, A5/A4), and the match ends before the day does (the record
+ * credits the day of its end).
+ */
+function tickSet(match, p, conn, tally, factor) {
+  const lx = p.liveXp;
+  if (lx.setSaid || lx.setPaid || factor !== 1 || !Array.isArray(lx.dailies) || lx.dailies.length === 0) return;
+  if (!(wallOf(match, lx) + remainingOf(match) < lx.dayEndsAt)) return;
+  const live = p.live || [];
+  for (const id of lx.dailies) {
+    if ((lx.dailiesDone || []).includes(id)) continue;
+    const c = live.find((x) => x.id === id);
+    if (!c || advance(c, c.base, metricValue(c.metric, tally)) < c.target) return;
+  }
+  lx.setSaid = true;
+  conn.sendMsg(S2C.CHALLENGE, { setComplete: true });
 }
 
 /**
@@ -135,8 +152,24 @@ export function tickChallenges(match, p) {
   const live = p.live;
   if (!live && !p.liveXp) return;
   const tally = liveTally(p);
-  tickLevel(match, p, conn, tally);
-  // Ticks show while the match qualifies (A5), or for a first-3 player once its match is sure to count (A4).
+  const lx = p.liveXp;
+  // A socket that became someone else (a sign-in mid-match): its base XP and its draw are not this person's.
+  if (lx && (!conn.identity || (conn.identity.profileId || 0) !== lx.profileId)) p.liveXp = null;
+  if (p.liveXp) {
+    const factor = guaranteedFactor({ companyMs: p.companyMs, liveMs: p.liveMs, remainingMs: remainingOf(match), matches: lx.matches, playedMs: playedMs(match, p) });
+    tickLevel(match, p, conn, tally, factor);
+    // Past 00:00 UTC the draw the match began with is yesterday's: the record credits the new day.
+    if (lx.dayEndsAt > 0 && wallOf(match, lx) >= lx.dayEndsAt) return;
+    tickChallengeList(match, p, conn, tally);
+    tickSet(match, p, conn, tally, factor);
+    return;
+  }
+  tickChallengeList(match, p, conn, tally);
+}
+
+/** The ticks of the active challenges this step moved, while the match qualifies (A5) or a first-3 player's is sure to count (A4). */
+function tickChallengeList(match, p, conn, tally) {
+  const live = p.live;
   if (!live || live.length === 0 || !(qualifiesNow(match, p) || exemptSure(match, p))) return;
   for (let i = 0; i < live.length; i++) {
     const c = live[i];

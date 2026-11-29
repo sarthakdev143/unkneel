@@ -556,3 +556,27 @@ test('the knife: a draw, a stab, three surfaces and a miss, short and never abov
   assert.ok(d['knife:miss'].at < d.swing.at * 0.5, `the miss is loudest at ${(d['knife:miss'].at * 1000).toFixed(0)} ms, the swing at ${(d.swing.at * 1000).toFixed(0)}`);
   assert.ok(mean(takes('knife:miss'), loudness) < swingLoud - 2, 'a tail sits under the swing');
 });
+
+// progression review (2026-11-29): the level-up's own stinger, for the HUD's stamp and the Debrief's beat:
+// synthesized as every UI sound is, short (the stamp lasts 1.5 s), weighty (a low hit under the bells), and
+// last in the catalogue (a render's seed is its place: nothing before it changed).
+test('catalogue: ui:rankup, the level-up stinger: last in the list, under 1.5 s, with weight below its bells', async () => {
+  assert.ok(byId.has('ui:rankup'));
+  const { uiSounds } = await import('../client/src/audio/synth/ui.js');
+  assert.equal(uiSounds().at(-1).id, 'ui:rankup', 'appended to its list: every other sound keeps its seed');
+  const r = byId.get('ui:rankup').render(0);
+  const secs = r.channels[0].length / r.sampleRate;
+  assert.ok(secs <= 1.5 && secs >= 0.6, `${secs.toFixed(2)} s`);
+  // Energy below 150 Hz in its first 0.25 s: a one-pole low-pass of the head, against the whole head.
+  const head = r.channels[0].subarray(0, Math.floor(0.25 * r.sampleRate));
+  let lp = 0;
+  let low = 0;
+  let all = 0;
+  const a = 1 - Math.exp((-2 * Math.PI * 150) / r.sampleRate);
+  for (const x of head) {
+    lp += a * (x - lp);
+    low += lp * lp;
+    all += x * x;
+  }
+  assert.ok(low / all > 0.15, `a low hit under it (${(low / all).toFixed(2)} of the head's energy below 150 Hz)`);
+});

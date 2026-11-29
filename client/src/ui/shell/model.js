@@ -934,7 +934,8 @@ export function unlockPull(xp) {
  */
 export function dailyTile(profile, now) {
   const days = profile && Array.isArray(profile.challenges) ? profile.challenges.filter((c) => c.period === 'daily').slice(0, 3) : [];
-  if (!days.length) return null;
+  // Past 00:00 UTC these are yesterday's: nothing until the new day's profile (pushed at the turn), never "now".
+  if (!days.length || !(days[0].endsAt > now)) return null;
   const left = days.filter((c) => !c.done).length;
   const clock = timeLeftLabel(days[0].endsAt - now);
   return {
@@ -992,7 +993,8 @@ export function challengeGroups(profile, now) {
   const out = [];
   for (const [period, title, verb, max] of [['daily', 'Today', 'Resets in', 3], ['weekly', 'This week', 'Ends in', 3]]) {
     const rows = all.filter((c) => c.period === period).slice(0, max);
-    if (!rows.length) continue;
+    // An ended period (past 00:00 UTC, past Monday's): gone until the server's new profile, never "Resets in now".
+    if (!rows.length || !(rows[0].endsAt > now)) continue;
     out.push({ period, title, resets: `${verb} ${timeLeftLabel(rows[0].endsAt - now)}`, rows });
   }
   return out;

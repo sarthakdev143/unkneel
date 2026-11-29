@@ -109,9 +109,10 @@ export const CHALLENGES = Object.freeze([
   core('d_headshots', 'Get 8 headshot kills', 'headshots', 8, 700),
   core('d_wins', 'Win 2 matches', 'wins', 2, 800),
   core('d_assists', 'Get 8 assists', 'assists', 8, 550),
-  core('d_rise', 'Rise 3 times', 'rises', 3, 700),
   core('d_matches', 'Play 3 matches', 'matches', 3, 500),
   core('d_streak', 'Get a 5-kill streak', 'streak', 5, 600, 'max'),
+  // Rises happen only in Rise: a style daily, so every core one moves in any default (PLAY) match.
+  style('d_rise', 'Rise 3 times', 'rises', 3, 700),
   style('d_knife', 'Get 2 knife kills', 'knife', 2, 700),
   style('d_ar', 'Get 15 kills with assault rifles', 'class:ar', 15, 600),
   style('d_smg', 'Get 15 kills with SMGs', 'class:smg', 15, 600),
@@ -130,6 +131,16 @@ export const CHALLENGES = Object.freeze([
 ]);
 
 export const CHALLENGE_BY_ID = Object.freeze(Object.fromEntries(CHALLENGES.map((c) => [c.id, c])));
+
+/**
+ * The challenge row that marks a day's set as paid (the challenges table, period key of the day): one set
+ * bonus a person a day, whatever happens to the draw, across rooms and the guest-to-account merge. No
+ * challenge has this id, so no draw ever holds it.
+ */
+export const SET_ID = 'daily_set';
+
+/** The daily pool as the rules before 2026-11-29 drew it (one uniform draw of three), in its table order. */
+const LEGACY_DAILY = Object.freeze(['d_kills', 'd_headshots', 'd_knife', 'd_wins', 'd_ar', 'd_smg', 'd_br', 'd_shotgun', 'd_sniper', 'd_sidearm', 'd_assists', 'd_frag']);
 /** What a period draws, pool by pool: a day two core challenges and one style challenge; a week two of its own. */
 const DRAW = Object.freeze({ daily: [['core', 2], ['style', 1]], weekly: [[null, 2]] });
 
@@ -200,6 +211,32 @@ export function metricValue(metric, t) {
   }
 }
 
+/**
+ * A day's draw under the rules before 2026-11-29, id for id: three of LEGACY_DAILY by the same seeded
+ * generator. Only drawFor asks for it, for a day already in progress under it.
+ * @param {number|string} seed @param {string} periodKey
+ */
+export function legacyDailyDraw(seed, periodKey) {
+  return take(LEGACY_DAILY.map((id) => CHALLENGE_BY_ID[id]), 3, mulberry32(hashString(`${seed}|${periodKey}`)));
+}
+
+/**
+ * The draw a profile plays for a period, given the challenge ids it has stored for it: the draw of today's
+ * rules, unless the day already has progress under the rules before them (a ship in the middle of a UTC
+ * day), when that day keeps its old draw until 00:00 UTC: nothing in progress is lost. A week is never
+ * redrawn (its rules did not change).
+ * @param {number|string} seed @param {string} periodKey @param {'daily'|'weekly'} period @param {string[]} storedIds
+ * @returns {ChallengeDef[]}
+ */
+export function drawFor(seed, periodKey, period, storedIds = []) {
+  const now = drawChallenges(seed, periodKey, period);
+  if (period !== 'daily') return now;
+  const ids = storedIds.filter((id) => id !== SET_ID);
+  if (!ids.length || ids.every((id) => now.some((c) => c.id === id))) return now;
+  const legacy = legacyDailyDraw(seed, periodKey);
+  return ids.every((id) => legacy.some((c) => c.id === id)) ? legacy : now;
+}
+
 /** Challenge progress after one more match's value. @param {ChallengeDef} def @param {number} before @param {number} value */
 export function advance(def, before, value) {
   return def.mode === 'max' ? Math.min(def.target, Math.max(before, value)) : Math.min(def.target, before + value);
@@ -259,12 +296,12 @@ export function guaranteedFactor({ companyMs, liveMs, remainingMs, matches, play
 /**
  * Everything one match earns one player.
  * @param {{row: {kind: string, lastMatchDay: number, streakDays: number, matches?: number}, tally: MatchTally, wallMs: number,
- *   challenges: Array<{def: ChallengeDef, periodKey: string, progress: number, done: boolean}>}} input
- *   wallMs = the END of the match: it picks the day and the challenge periods
+ *   challenges: Array<{def: ChallengeDef, periodKey: string, progress: number, done: boolean}>, setPaid?: boolean}} input
+ *   wallMs = the END of the match: it picks the day and the challenge periods; setPaid = the day's set was paid already (SET_ID)
  * @returns {{lines: XpLine[], xpGain: number, heldGain: number, xpFactor: number, exempt: boolean, firstOfDay: boolean, lastMatchDay: number,
  *   challengeUpdates: Array<{def: ChallengeDef, periodKey: string, before: number, after: number, done: boolean, completedNow: boolean}>}}
  */
-export function scoreMatch({ row, tally, wallMs, challenges }) {
+export function scoreMatch({ row, tally, wallMs, challenges, setPaid = false }) {
   const today = utcDay(wallMs);
   const botsOnly = !!tally.botsOnly;
   // Ruling A4: the first counted matches pay in full, bots only or not.
@@ -298,10 +335,10 @@ export function scoreMatch({ row, tally, wallMs, challenges }) {
       // sign-in to bank held XP with, and neither has a server without GOOGLE_CLIENT_ID.
       if (completedNow) add('challenge', c.def.label, 1, c.def.xp);
     }
-    // The daily set: every one of the day's challenges done, the last of them in this match. A challenge
-    // completes once, so the set does too: paid once a day, with nothing stored for it.
+    // The daily set: every one of the day's challenges done, the last of them in this match, and no set paid
+    // that day yet (the SET_ID row the record writes with it): once a person a day.
     const days = challengeUpdates.filter((u) => u.def.period === 'daily');
-    if (days.length > 0 && days.every((u) => u.done) && days.some((u) => u.completedNow)) add('dailySet', 'Daily set complete', 1, XP.DAILY_SET);
+    if (!setPaid && days.length > 0 && days.every((u) => u.done) && days.some((u) => u.completedNow)) add('dailySet', 'Daily set complete', 1, XP.DAILY_SET);
   }
   let xpGain = 0;
   let heldGain = 0;

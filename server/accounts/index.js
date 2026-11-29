@@ -22,7 +22,7 @@ import {
 import { createGoogleVerifier } from './google.js';
 import { isReferralCode, newReferralCode } from './referrals.js';
 import { BMC, verifyBmcSignature, parseBmcEvent, describeDelivery } from './support.js';
-import { drawChallenges, periods, touchStreak, streakBonus, utcDay, scoreMatch } from './rules.js';
+import { drawFor, periods, touchStreak, streakBonus, utcDay, scoreMatch, SET_ID } from './rules.js';
 import { RATING, BOT_RATING, playerPerformance, rateMatch, inflateRd, mergeRatings } from './rating.js';
 import { createFunnel, FUNNEL, portalMetric, fromPortal } from './funnel.js';
 
@@ -116,6 +116,17 @@ export function createAccounts({
   let pushScheduled = false;
   /** @type {ReturnType<typeof setInterval>|null} */
   let maintenanceTimer = null;
+  /** @type {ReturnType<typeof setTimeout>|null} the next 00:00 UTC (dayTurn) */
+  let dayTimer = null;
+  /** The profile push at each 00:00 UTC, two seconds past it (a wall clock may run a little behind). */
+  function scheduleDayTurn() {
+    const now = wallNow();
+    dayTimer = setTimeout(() => {
+      accounts.dayTurn();
+      scheduleDayTurn();
+    }, (utcDay(now) + 1) * DAY_MS - now + 2000);
+    dayTimer.unref?.();
+  }
   /** The anonymous daily counters (funnel.js): never a cause of a failed bind or record. */
   const funnel = createFunnel({ store, wallNow, log });
 
@@ -157,7 +168,7 @@ export function createAccounts({
     const stored = row.id > 0 ? store.getChallenges(row.id, [p.daily.key, p.weekly.key]) : [];
     const out = [];
     for (const [period, info] of /** @type {const} */ ([['daily', p.daily], ['weekly', p.weekly]])) {
-      for (const def of drawChallenges(seedOf(row), info.key, period)) {
+      for (const def of drawFor(seedOf(row), info.key, period, storedIds(stored, info.key))) {
         const s = stored.find((x) => x.periodKey === info.key && x.challengeId === def.id);
         out.push({
           id: def.id, period, label: def.label, progress: s ? Math.min(s.progress, def.target) : 0, target: def.target, xp: def.xp, done: !!(s && s.doneAt > 0), endsAt: info.endsAt,
@@ -165,6 +176,11 @@ export function createAccounts({
       }
     }
     return out;
+  }
+
+  /** The challenge ids a profile has stored for one period key (drawFor keeps a day begun under the old draw). */
+  function storedIds(stored, key) {
+    return stored.filter((x) => x.periodKey === key).map((x) => x.challengeId);
   }
 
   /**
@@ -220,12 +236,14 @@ export function createAccounts({
       const stored = dry ? [] : store.getChallenges(row.id, [per.daily.key, per.weekly.key]);
       const challenges = [];
       for (const [period, key] of /** @type {const} */ ([['daily', per.daily.key], ['weekly', per.weekly.key]])) {
-        for (const def of drawChallenges(seedOf(row), key, period)) {
+        for (const def of drawFor(seedOf(row), key, period, storedIds(stored, key))) {
           const s = stored.find((x) => x.periodKey === key && x.challengeId === def.id);
           challenges.push({ def, periodKey: key, progress: s ? s.progress : 0, done: !!(s && s.doneAt > 0) });
         }
       }
-      const score = scoreMatch({ row, tally, wallMs: report.wallMs, challenges });
+      // One set bonus a person a day: its marker row says whether today's was paid (another room, a merged guest).
+      const setPaid = stored.some((x) => x.periodKey === per.daily.key && x.challengeId === SET_ID);
+      const score = scoreMatch({ row, tally, wallMs: report.wallMs, challenges, setPaid });
       const counted = !!tally.counted;
       // humanMatches counts counted matches with other people: a bots-only match is not one (ruling A1),
       // except among a player's first counted matches (A4, widened).
@@ -253,6 +271,7 @@ export function createAccounts({
         if (dry || (u.after === u.before && !u.completedNow)) continue;
         store.setChallenge(row.id, u.periodKey, u.def.id, u.after, u.done ? report.wallMs : 0);
       }
+      if (!dry && score.lines.some((l) => l.key === 'dailySet')) store.setChallenge(row.id, per.daily.key, SET_ID, 1, report.wallMs);
       const levelBefore = levelInfo(row.xp).level;
       const levelAfter = levelInfo(xpAfter).level;
       return {
@@ -655,6 +674,15 @@ export function createAccounts({
       accounts.maintain();
       maintenanceTimer = setInterval(() => accounts.maintain(), MAINTENANCE_EVERY_MS);
       maintenanceTimer.unref?.();
+      scheduleDayTurn();
+    },
+
+    /**
+     * 00:00 UTC (progression): a new day draws new dailies, so every live socket gets its profile again, and
+     * Home shows the new three and their reset at once, never yesterday's with "now".
+     */
+    dayTurn() {
+      for (const c of conns) if (c.identity) accounts.sendProfile(c);
     },
 
     detach(conn) {
@@ -855,6 +883,10 @@ export function createAccounts({
         const kills = {};
         for (const r of store.weaponKills(g.id)) kills[r.weapon] = r.kills;
         store.addWeaponKills(accountId, kills);
+        // A set the guest was paid today stays paid for the account: one set bonus a person a day.
+        for (const x of store.getChallenges(g.id, [periods(wallNow()).daily.key])) {
+          if (x.challengeId === SET_ID) store.setChallenge(accountId, x.periodKey, SET_ID, 1, x.doneAt || wallNow());
+        }
         store.deleteChallenges(g.id);
         store.updateProfile(g.id, { mergedInto: accountId });
         return moved;
@@ -891,7 +923,7 @@ export function createAccounts({
         const seed = identity.kind === 'guest' && identity.guestId ? identity.guestId : id;
         const out = [];
         for (const [period, key] of /** @type {const} */ ([['daily', p.daily.key], ['weekly', p.weekly.key]])) {
-          for (const def of drawChallenges(seed, key, period)) {
+          for (const def of drawFor(seed, key, period, storedIds(stored, key))) {
             const s = stored.find((x) => x.periodKey === key && x.challengeId === def.id);
             if (s && s.doneAt > 0) continue;
             out.push({ id: def.id, label: def.label, metric: def.metric, mode: def.mode, target: def.target, period, base: s ? Math.min(s.progress, def.target) : 0 });
@@ -916,7 +948,19 @@ export function createAccounts({
         const row = id ? store.getProfile(id) : null;
         if (id && !row) return null;
         const xp = row ? row.xp : 0;
-        return { profileId: id, xp, matches: row ? row.matches : 0, said: levelInfo(xp).level };
+        // Today's draw for the set beat (live.js): its dailies, those already done, whether today's set was
+        // paid, when the day ends, and the wall clock now (the live step reads the match clock from here).
+        const wallAt = wallNow();
+        const day = periods(wallAt).daily;
+        const stored = id ? store.getChallenges(id, [day.key]) : [];
+        const seed = identity.kind === 'guest' && identity.guestId ? identity.guestId : id;
+        const dailies = drawFor(seed, day.key, 'daily', storedIds(stored, day.key)).map((d) => d.id);
+        return {
+          profileId: id, xp, matches: row ? row.matches : 0, said: levelInfo(xp).level,
+          wallAt, dayEndsAt: day.endsAt, dailies,
+          dailiesDone: dailies.filter((d) => stored.some((x) => x.challengeId === d && x.doneAt > 0)),
+          setPaid: stored.some((x) => x.challengeId === SET_ID),
+        };
       }, null);
     },
 
@@ -1039,6 +1083,8 @@ export function createAccounts({
     close() {
       if (maintenanceTimer) clearInterval(maintenanceTimer);
       maintenanceTimer = null;
+      if (dayTimer) clearTimeout(dayTimer);
+      dayTimer = null;
       try {
         store?.close();
       } catch {

@@ -4,9 +4,11 @@
 // shown challenge updates it in place; others wait their turn. Done reads
 // "Challenge complete" with the complete chirp. Never noisy (progression,
 // 2026-11-29: `toastWorthy`): a weekly shows only when done, a long daily at
-// each fifth of the way, a short one every step. The day's third challenge
-// done plays the Daily set beat after its own toast: "Daily set complete",
-// +DAILY_SET_XP, one unlock sting, once a match. Waits while the level stamp
+// each fifth of the way, a short one every step. The Daily set beat ("Daily
+// set complete", +DAILY_SET_XP, one unlock sting) plays when the server says
+// so (`challenge { setComplete }`, after the tick that finished the set: the
+// record is sure to pay it), once a match; never inferred from the profile,
+// whose draw may be a past day's. Waits while the level stamp
 // holds the lane (`hud.laneUntil`); hidden while the scoreboard is held;
 // writes nothing when nothing changes. Part of the lane chunk (lane.js): the HUD import()s it with the
 // first tick of a session, and the ticks that came meanwhile wait in `hud.ticksDue`.
@@ -21,7 +23,6 @@ export const SET_MS = 3200;
 export const STEP_EVERY_MAX = 10;
 /** Non-done ticks waiting their turn at most: a burst of kills never builds a line of toasts. */
 const QUEUE_MAX = 2;
-const SET_ID = '__dailySet';
 
 /** "+1,000 XP" */
 const SET_XP = `+${DAILY_SET_XP.toLocaleString('en-US')} XP`;
@@ -71,21 +72,12 @@ export function createProgressToast(hud, { h, flag, scaleCell, textCell }) {
   let held = false;
   /** challenge id -> the progress last shown (or seen) this match */
   const seen = new Map();
-  /** Daily challenges done this match (ticks), for the set beat; and whether it played. */
-  const doneToday = new Set();
+  /** The set beat played this match (the server says it once; a repeat is ignored). */
   let setPlayed = false;
 
   hud.on(EV.INPUT_ACTION, (p) => {
     if (p.action === 'scoreboard') held = !!p.down;
   });
-
-  /** Every daily of today's draw done (the profile's, plus this match's ticks): the set. */
-  function setComplete() {
-    const all = hud.ctx?.game?.getProfile?.()?.challenges;
-    if (!Array.isArray(all)) return false;
-    const days = all.filter((c) => c.period === 'daily');
-    return days.length > 0 && days.every((c) => c.done || doneToday.has(c.id));
-  }
 
   function show(tick, now) {
     const wasDone = current && current.id === tick.id && current.done;
@@ -124,17 +116,16 @@ export function createProgressToast(hud, { h, flag, scaleCell, textCell }) {
       if (hud.ticksDue.length > 0) incoming.push(...hud.ticksDue.splice(0));
       if (incoming.length > 0) {
         for (const tick of incoming) {
+          if (tick.set) {
+            if (!setPlayed) queue.push(tick);
+            setPlayed = true;
+            continue;
+          }
           const last = seen.has(tick.id) ? seen.get(tick.id) : tick.progress - 1;
-          const worthy = toastWorthy(tick, last);
-          if (tick.done && tick.period !== 'weekly') doneToday.add(tick.id);
-          if (!worthy) continue;
+          if (!toastWorthy(tick, last)) continue;
           seen.set(tick.id, tick.progress);
           if (current && current.id === tick.id && S.now < until) show(tick, S.now);
           else enqueue(tick);
-          if (tick.done && tick.period !== 'weekly' && !setPlayed && setComplete()) {
-            setPlayed = true;
-            queue.push({ id: SET_ID, label: '', progress: 1, target: 1, done: true, set: true });
-          }
         }
         incoming = [];
       }
@@ -159,7 +150,6 @@ export function createProgressToast(hud, { h, flag, scaleCell, textCell }) {
       current = null;
       held = false;
       seen.clear();
-      doneToday.clear();
       setPlayed = false;
       setActive(false);
       setHeld(false);

@@ -121,6 +121,9 @@ test('account: a level message (the live level, 6.7) emits LEVEL_UP with the lev
   a.account.handleMessage({ t: S2C.CHALLENGE, tick: { id: 'd_kills', label: 'Get 25 kills', progress: 1, target: 25, done: false } });
   for (const level of [0, 1, -3, 2.5, '6', null]) a.account.handleMessage({ t: S2C.CHALLENGE, level });
   assert.deepEqual(a.of(EV.LEVEL_UP), [{ level: 5 }]);
+  // The set beat is the server's (review): setComplete rides the challenge event, alone.
+  a.account.handleMessage({ t: S2C.CHALLENGE, setComplete: true });
+  assert.deepEqual(a.of(EV.CHALLENGE_TICK).at(-1), { setComplete: true });
 });
 
 test('account on CrazyGames (9.14): no Google sign-in and no donation link; the normal site keeps both', () => {

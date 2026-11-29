@@ -64,6 +64,9 @@ test('dailyTile: one bar per daily (its progress), how many are left and the tim
   assert.equal(all.line, 'All done · 9h 12m');
   assert.equal(all.left, 0);
   assert.equal(dailyTile(null, NOW), null, 'nothing before the server answers');
+  // Past 00:00 UTC the profile's three are yesterday's: nothing (the server pushes the new day), never "now".
+  assert.equal(dailyTile(p, MIDNIGHT), null);
+  assert.equal(dailyTile(p, MIDNIGHT + 60000), null);
   assert.equal(dailyTile({ challenges: [] }, NOW), null);
 });
 

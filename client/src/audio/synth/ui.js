@@ -163,6 +163,20 @@ function bells(x, list, bright = 0.7) {
   for (const [m, at, tau, gain] of list) mixInto(x, glass(len(tau * 7 + 0.05), midi(m), tau, SR, bright), gain, at);
 }
 
+/**
+ * The level-up stinger (progression review, 2026-11-29: the owner wants the level-up to feel big): the HUD's
+ * level stamp and the Debrief's level-up beat. A clean low hit for weight, a struck D major chord on the FM
+ * key, and four glass bells rising D-F#-A-D over it, in the stings' hall; about 1.4 s, nothing honking.
+ */
+function rankup(rnd) {
+  const x = new Float32Array(len(1.25));
+  mixInto(x, sub(len(0.7), 55, 0.2), 0.5, 0);
+  mixInto(x, air(len(0.3), rnd, 3600, 0.05), 0.18, 0);
+  stab(x, [62, 66, 69, 74], 0, 0.16, 0.36, 1.6);
+  bells(x, [[81, 0.04, 0.26, 0.2], [85, 0.1, 0.28, 0.2], [88, 0.16, 0.32, 0.21], [93, 0.22, 0.45, 0.24]], 0.65);
+  return hall(x, 0.24, 1.05, 21);
+}
+
 /** Chords as MIDI notes; everything here sits in D. */
 const STING = {
   /** LIVE: a clean low hit under a bright D(add9) stab and two rising bells. */
@@ -326,5 +340,7 @@ export function uiSounds() {
   add('hit:confirm', 'feedback', 1, 0.6, hitConfirm);
   // After it, for the same reason: RISE's rise, whose fallback is the big medal's bells.
   add('sting:rise', 'alert', 1, 0.6, STING.medal_big, true);
+  // After that, for the same reason: the level-up stinger (progression review).
+  add('ui:rankup', 'ui', 1, 0.62, rankup, true);
   return list;
 }

@@ -67,6 +67,8 @@ test('dailyLeft and challengeGroups: today\'s unfinished count; today\'s three a
     ['weekly', 'This week', 'Ends in 3d 4h', 1],
   ]);
   assert.deepEqual(challengeGroups(null, NOW), []);
+  // A group whose period has ended is gone (the server pushes the new one at 00:00 UTC): never "Resets in now".
+  assert.deepEqual(challengeGroups(PROFILE, NOW + DAY / 2).map((g) => g.period), ['weekly']);
   assert.deepEqual(challengeGroups({ ...PROFILE, challenges: PROFILE.challenges.slice(0, 1) }, NOW).map((g) => g.period), ['daily'], 'no weeklies: one group');
 });
 
