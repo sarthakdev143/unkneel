@@ -8,7 +8,7 @@
 
 import { S2C } from '../../shared/protocol.js';
 import { levelInfo } from '../../shared/progression.js';
-import { metricValue, advance, xpForKill, liveXp, guaranteedFactor, XP } from './rules.js';
+import { metricValue, advance, xpForKill, liveXp, guaranteedFactor, XP, BOTS_ONLY_EXEMPT_MATCHES, COUNTED_MATCH_MIN_MS } from './rules.js';
 
 /** One presence sample (matchFlow.js samples live time once a second): the most it can add past the time left. */
 const SAMPLE_SLACK_MS = 1000;
@@ -42,6 +42,17 @@ export function hasHumanCompany(match, p) {
  */
 export function qualifiesNow(match, p) {
   return p.liveMs > 0 ? p.companyMs * 2 >= p.liveMs : hasHumanCompany(match, p);
+}
+
+/** Live play since the later of the join and the live start, as buildMatchReport counts it (COUNTED_MATCH_MIN_MS). */
+const playedMs = (match, p) => match.time - Math.max(p.joinedAt, match.liveStartedAt);
+
+/**
+ * A first-3 player (ruling A4) whose match is sure to count: its challenges move even with bots only,
+ * so its ticks show (the guided first matches are bots only).
+ */
+function exemptSure(match, p) {
+  return !!p.liveXp && p.liveXp.matches < BOTS_ONLY_EXEMPT_MATCHES && playedMs(match, p) >= COUNTED_MATCH_MIN_MS;
 }
 
 /** The kill event this player just made: the newest `kill` of this tick naming it (killPlayer emits it before it calls here). */
@@ -103,8 +114,7 @@ function tickLevel(match, p, conn, tally) {
   const remaining = match.phaseEndsAt > 0 ? Math.max(0, match.phaseEndsAt - match.time) + SAMPLE_SLACK_MS : Infinity;
   const factor = guaranteedFactor({
     companyMs: p.companyMs, liveMs: p.liveMs, remainingMs: remaining, matches: lx.matches,
-    // As buildMatchReport counts it (COUNTED_MATCH_MIN_MS): live play since the later of the join and the live start.
-    playedMs: match.time - Math.max(p.joinedAt, match.liveStartedAt),
+    playedMs: playedMs(match, p),
   });
   const level = levelInfo(lx.xp + liveXp(tally, factor)).level;
   if (level <= lx.said) return;
@@ -126,7 +136,8 @@ export function tickChallenges(match, p) {
   if (!live && !p.liveXp) return;
   const tally = liveTally(p);
   tickLevel(match, p, conn, tally);
-  if (!live || live.length === 0 || !qualifiesNow(match, p)) return;
+  // Ticks show while the match qualifies (A5), or for a first-3 player once its match is sure to count (A4).
+  if (!live || live.length === 0 || !(qualifiesNow(match, p) || exemptSure(match, p))) return;
   for (let i = 0; i < live.length; i++) {
     const c = live[i];
     const progress = advance(c, c.base, metricValue(c.metric, tally));

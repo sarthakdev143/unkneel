@@ -103,7 +103,8 @@ test('Challenges dialog: today\'s three and this week\'s, each a row with its pr
       const groups = panel.el.querySelectorAll('.sh-chl__group');
       assert.equal(groups.length, 2);
       assert.equal(textOf(groups[0].querySelector('.sh-chl__head')), 'TodayResets in 12h 0m');
-      const rows = groups[0].querySelectorAll('.sh-chl__row');
+      // The challenges (the daily set row under them: its own test).
+      const rows = groups[0].querySelectorAll('.sh-chl__row:not(.sh-chl__set)');
       assert.deepEqual(rows.map((r) => textOf(r.querySelector('.sh-chl__name'))), ['Get 25 kills', 'Win 2 matches', 'Get 8 headshots']);
       assert.equal(textOf(rows[0].querySelector('.sh-chl__count')), '17 / 25');
       assert.equal(textOf(rows[0].querySelector('.sh-chl__xp')), '+600 XP');
@@ -260,5 +261,32 @@ test('one tile: only brand.css styles the .sh-tile primitive (Home, the dialogs,
   for (const file of readdirSync(dir).filter((f) => f.endsWith('.css') && f !== 'brand.css')) {
     const sheet = readFileSync(new URL(file, dir), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     assert.doesNotMatch(sheet, /\.sh-tile(?![\w-])|\.sh-tile__/, `${file} styles .sh-tile (the brand primitive)`);
+  }
+});
+
+// progression (2026-11-29): under today's three, the daily set: what all three pay, and done once they are.
+test('Challenges dialog: the daily set row: "All three" and its +1,000 XP under today\'s; done when all three are', opts, async () => {
+  const { createChallengesPanel } = await import('../client/src/ui/shell/panelChallenges.js');
+  const realNow = Date.now;
+  Date.now = () => NOW;
+  try {
+    await withPanel(createChallengesPanel, {}, ({ panel }) => {
+      const today = panel.el.querySelectorAll('.sh-chl__group')[0];
+      const set = today.querySelector('.sh-chl__set');
+      assert.ok(set, 'the set row in today\'s group');
+      assert.equal(textOf(set.querySelector('.sh-chl__name')), 'All three');
+      assert.equal(textOf(set.querySelector('.sh-chl__count')), '2 to go');
+      assert.equal(textOf(set.querySelector('.sh-chl__xp')), '+1,000 XP');
+      assert.equal(set.classList.contains('is-done'), false);
+      assert.equal(panel.el.querySelectorAll('.sh-chl__group')[1].querySelector('.sh-chl__set'), null, 'never in the week\'s');
+    });
+    const all = { ...PROFILE, challenges: PROFILE.challenges.map((c) => (c.period === 'daily' ? { ...c, done: true, progress: c.target } : c)) };
+    await withPanel(createChallengesPanel, { profile: all }, ({ panel }) => {
+      const set = panel.el.querySelector('.sh-chl__set');
+      assert.ok(set.classList.contains('is-done'));
+      assert.equal(textOf(set.querySelector('.sh-chl__count')), 'Done');
+    });
+  } finally {
+    Date.now = realNow;
   }
 });

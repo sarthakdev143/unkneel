@@ -3750,7 +3750,9 @@ progress stops at the target. During a match, a kill, an assist or a rise (`down
 active challenges sends it `challenge { tick }` (`server/accounts/live.js`; display only, nothing is
 stored before the end), but only while the match so far qualifies under A5 (`qualifiesNow`: other
 humans had a body for at least half of the player's live time so far; before the first sample,
-whether one has a body now). A match that is bots-only from the start shows no toast.
+whether one has a body now), or, for a first-3 player (A4: its challenges move even with bots only, and the guided
+first matches are bots only), once its match is sure to count (`COUNTED_MATCH_MIN_MS` of live play in; progression,
+2026-11-29). Otherwise a match that is bots-only from the start shows no toast.
 
 **The live level** (progression, 2026-11-29; `live.js`). At its `addPlayer` a human's match player takes `accounts.liveXp(identity)`:
 its row's XP, counted matches and level (a row-less guest: 0, 0, 1). After each kill, assist or rise of that human, the XP the

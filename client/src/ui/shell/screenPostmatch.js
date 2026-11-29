@@ -4,7 +4,10 @@
 //   - your match: three big numbers, KILLS · DEATHS · SCORE, and MVP when you are;
 //   - one XP bar: "+5,740 XP", the level emblem, "Details ›" (a press opens the breakdown); LEVEL UP
 //     once when the bar crosses a level;
-//   - at most one "Unlocked: …" line; for a guest where sign-in is set up, one line to sign in;
+//   - the next unlock pull under it, "1,240 XP to Crimson camo" on a small bar (progression);
+//   - the unlock reveal (unlockReveal.js, its own chunk) when the match unlocked something: the thing
+//     itself (a camo on the gun in use), its name and EQUIP; the one "Unlocked: …" line stands in its
+//     place until the chunk is in (and should it not come); for a guest where sign-in is set up, one line to sign in;
 //   - after a new player's guided first match (once it counted), one line by its result (ui/onboarding.js
 //     readyLine): "You're ready. Matches now include other players." after a kill, "Next match has other
 //     players. Warm up in Training." after none, "Next match has other players." after a rough one
@@ -30,7 +33,7 @@ import { levelInfo } from '../../../../shared/progression.js';
 import { h, setText, setClass, focusEl } from './dom.js';
 import { keepInView, reveal } from './v3.js';
 import { uiIcon } from './phosphor.js';
-import { outcomeOf, formatXp, nextUnlock, unlockLine, debriefScore, OUTCOME_PLATES } from './model.js';
+import { outcomeOf, formatXp, nextUnlock, unlockLine, unlockPull, debriefScore, OUTCOME_PLATES } from './model.js';
 import { DEBRIEF, debriefSample, rewardsState, createAgainButton, createPlayAgainSender, againWords, factorNote, createSkipGate } from './rewardTimeline.js';
 import { mountGoogleButton } from './googleButton.js';
 import { firstDebrief, readyLine, landedHits, READY_LINE } from '../onboarding.js';
@@ -116,8 +119,17 @@ export function createPostmatchScreen(ctx, shell) {
     h('span.sh-post__xprow', null, [xpBar, details]),
   ]);
   xp.addEventListener('click', () => toggleBreakdown());
+  // The next unlock pull (progression): "1,240 XP to Crimson camo" on a small bar, moving with the fill.
+  const pullText = h('span.sh-post__pulltext');
+  const pullFill = h('i.sh-post__pullfill');
+  const pull = h('p.sh-post__pull', null, [pullText, h('span.sh-post__pullbar', { 'aria-hidden': 'true' }, [pullFill])]);
+  pull.hidden = true;
+  let pullKey = '';
   const unlock = h('p.sh-post__unlock');
   unlock.hidden = true;
+  // The unlock reveal (unlockReveal.js) once its chunk is in: in the unlock line's place.
+  const revealSlot = h('div.sh-post__reveal');
+  revealSlot.hidden = true;
   /** The first Debrief of a counted guided match: one line by its result, once ever. */
   const ready = h('p.sh-post__ready', { text: READY_LINE });
   ready.hidden = true;
@@ -153,7 +165,7 @@ export function createPostmatchScreen(ctx, shell) {
     });
   }
 
-  const col = h('section.sh-post__col', null, [banner, scoreLine, figs, xp, ready, unlock, guest, quiet, updateLine.el, menu]);
+  const col = h('section.sh-post__col', null, [banner, scoreLine, figs, xp, pull, ready, unlock, revealSlot, guest, quiet, updateLine.el, menu]);
 
   // ------------------------------------------------------ the right side ---
   // The Match report's place (the report itself comes with its chunk): never hidden by this screen.
@@ -230,6 +242,12 @@ export function createPostmatchScreen(ctx, shell) {
   let reportAt = 0;
   /** A tab asked for before the report was in (SCOREBOARD on the first frame). */
   let wantTab = '';
+  /** The unlock reveal (unlockReveal.js) once its chunk is in; the import on its way; the progress it shows. */
+  /** @type {any} */
+  let rv = null;
+  /** @type {Promise<any>|null} */
+  let revealLoad = null;
+  let revealFor = null;
   let disposed = false;
   const submitAgain = createPlayAgainSender({
     commercialBreak: () => (ctx.portal?.name ? ctx.portal.commercialBreak() : null),
@@ -281,6 +299,41 @@ export function createPostmatchScreen(ctx, shell) {
     }
     show(figs, !!mine);
     renderReport();
+  }
+
+  // ----------------------------------------------------------- the reveal ---
+  /** A progress that unlocked something: the reveal's chunk, then the reveal in the unlock line's place. */
+  function loadReveal(progress) {
+    if (!(progress.unlocked || []).length) return;
+    if (rv) {
+      mountReveal(progress);
+      return;
+    }
+    revealLoad ||= import('./unlockReveal.js')
+      .then((m) => {
+        if (disposed) return null;
+        rv = m.createUnlockReveal({ ctx, openPanel: (p) => shell.openPanel?.(p), base: BASE });
+        rv.el.addEventListener('pointermove', (e) => {
+          const b = e.target instanceof Element ? e.target.closest('button') : null;
+          if (b && !b.disabled && document.activeElement !== b) focusEl(b);
+        });
+        revealSlot.append(rv.el);
+        return rv;
+      })
+      .catch(() => {
+        // Offline, a hitch: the unlock line stays; the next progress tries again.
+        revealLoad = null;
+        return null;
+      });
+    revealLoad.then(() => mountReveal(progress));
+  }
+  function mountReveal(progress) {
+    if (!rv || fillFor !== progress || !rv.set(progress)) return;
+    revealFor = progress;
+    show(revealSlot, true);
+    show(unlock, false);
+    // In after the rest (a late chunk): it simply stands.
+    if (el.dataset.phase === 'rest') rv.reveal(false);
   }
 
   // ---------------------------------------------------------- the report ---
@@ -454,6 +507,10 @@ export function createPostmatchScreen(ctx, shell) {
     buildBreakdown(progress);
     setText(unlock, unlockLine(progress.unlocked));
     show(unlock, (progress.unlocked || []).length > 0);
+    revealFor = null;
+    show(revealSlot, false);
+    pullKey = '';
+    loadReveal(progress);
     if (!reduced && !seek) shell.sound('xp');
   }
 
@@ -465,10 +522,12 @@ export function createPostmatchScreen(ctx, shell) {
     const phase = s.finished ? 'rest' : 'xp';
     if (el.dataset.phase !== phase) {
       el.dataset.phase = phase;
-      // The unlock line fades in as the sequence rests (postmatch.css), with one "unlock": silent, as the
-      // sting, on a skip, under reduced motion and on a seek (CONTRACT 9.12, polish 4).
-      if (phase === 'rest' && !unlock.hidden && !skipped && !seek) shell.sound('unlock');
+      // The unlock line (or the reveal in its place) comes in as the sequence rests (postmatch.css), with
+      // one "unlock": silent, as the sting, on a skip, under reduced motion and on a seek (CONTRACT 9.12, polish 4).
+      if (phase === 'rest' && revealFor) rv.reveal(!skipped && !seek && !reduced);
+      if (phase === 'rest' && (!unlock.hidden || revealFor) && !skipped && !seek) shell.sound('unlock');
     }
+    paintPull(s.xp);
     const key = `${s.total}|${s.level}|${s.fraction.toFixed(4)}|${s.levelUp}`;
     if (key === xpKey) return;
     xpKey = key;
@@ -482,6 +541,18 @@ export function createPostmatchScreen(ctx, shell) {
       setClass(emblem, 'is-turning', !reduced && !seek && !skipped);
       if (!reduced && !seek && !skipped) shell.sound('levelup');
     }
+  }
+
+  /** The next unlock pull at this XP (the fill's): its words and its bar, written only when they change. */
+  function paintPull(xpNow) {
+    const p = unlockPull(Math.floor(xpNow));
+    const key = p ? `${p.text}|${p.fraction.toFixed(3)}` : '';
+    if (key === pullKey) return;
+    pullKey = key;
+    show(pull, !!p);
+    if (!p) return;
+    setText(pullText, p.text);
+    pullFill.style.transform = `scaleX(${p.fraction.toFixed(3)})`;
   }
 
   function updateRewards() {
@@ -502,6 +573,7 @@ export function createPostmatchScreen(ctx, shell) {
       }
     }
     show(xp, !!fillFor);
+    if (!fillFor) show(pull, false);
     if (fillFor) paintXp();
     else if (st !== 'pending') el.dataset.phase = 'rest';
     // A guest where sign-in is set up: one line to keep the progress.
@@ -607,6 +679,10 @@ export function createPostmatchScreen(ctx, shell) {
       setClass(el, 'is-levelup', false);
       setClass(emblem, 'is-turning', false);
       show(unlock, false);
+      show(revealSlot, false);
+      revealFor = null;
+      show(pull, false);
+      pullKey = '';
       show(xp, false);
       show(ready, false);
       readyAsked = false;
@@ -630,6 +706,7 @@ export function createPostmatchScreen(ctx, shell) {
       updateLine.sync();
       // A report chunk that failed to come: asked for again, every few seconds, never every frame.
       if (!report && !reportLoad && performance.now() - reportTriedAt >= REPORT_RETRY_MS) loadReport();
+      rv?.update();
       const r = ctx.game?.getResult?.();
       if (!r) return;
       // A client that finished loading after the match ended gets its result a moment later.
@@ -640,14 +717,15 @@ export function createPostmatchScreen(ctx, shell) {
     },
     /** For tests and the viewer: where the sequence is. */
     phase: () => el.dataset.phase,
-    /** For tests and the viewer: the report once its chunk is in (it resolves to null if that failed). */
-    ready: () => loadReport(),
+    /** For tests and the viewer: the report once its chunk is in (it resolves to null if that failed), and the reveal's when one is coming. */
+    ready: () => Promise.all([loadReport(), revealLoad]).then(([r]) => r),
     /** For tests and the viewer: the report's tab ('summary', 'weapons', 'board'), '' before it is in. */
     tab: () => (report ? report.tab() : ''),
     dispose() {
       disposed = true;
       generation++;
       unmountGoogle?.();
+      rv?.dispose();
       for (const off of offs) off();
     },
   };

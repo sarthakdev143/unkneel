@@ -392,3 +392,33 @@ test('server: a sign-in that changes who is on the socket mid-match stops the li
   assert.deepEqual(a.levels, []);
   void tickChallenges;
 });
+
+test('server: a first-3 player alone with bots (the guided first matches, whose challenges count) sees its challenge ticks once the match is sure to count', async () => {
+  const { t, h } = await setup({ humans: 1, settings: { botCount: 2, mode: 'ffa' } });
+  const [a] = h.clients;
+  nearLevel(t, h, a, 30, 5000, { matches: 1 });
+  const def = CHALLENGE_BY_ID.d_kills;
+  h.player(a).live = [{ id: def.id, label: def.label, metric: def.metric, mode: def.mode, target: def.target, period: 'daily', base: 3 }];
+  h.match.phaseEndsAt = h.match.time + 600000;
+  const bots = [...h.match.players.values()].filter((p) => p.brain);
+  killPlayer(h.match, bots[0], a.id, 'kr7', false, 0, 0, 0);
+  h.drain();
+  assert.deepEqual(a.ticks, [], 'under 120 s the match may not count: no tick');
+  h.match.liveStartedAt -= COUNTED_MATCH_MIN_MS;
+  for (const p of h.match.players.values()) p.joinedAt -= COUNTED_MATCH_MIN_MS;
+  h.run(4);
+  killPlayer(h.match, bots[1], a.id, 'kr7', false, 0, 0, 0);
+  h.drain();
+  assert.deepEqual(a.ticks.map((x) => [x.id, x.progress, x.period]), [['d_kills', 5, 'daily']], 'counted for sure: its challenges move, and say so');
+  // Past the first three, a bots-only match moves nothing and ticks nothing (A1).
+  const b = await setup({ humans: 1, settings: { botCount: 2, mode: 'ffa' } });
+  const [c] = b.h.clients;
+  nearLevel(b.t, b.h, c, 30, 5000, { matches: 3 });
+  b.h.player(c).live = [{ id: def.id, label: def.label, metric: def.metric, mode: def.mode, target: def.target, period: 'daily', base: 3 }];
+  b.h.match.liveStartedAt -= COUNTED_MATCH_MIN_MS;
+  for (const p of b.h.match.players.values()) p.joinedAt -= COUNTED_MATCH_MIN_MS;
+  const bot = [...b.h.match.players.values()].find((p) => p.brain);
+  killPlayer(b.h.match, bot, c.id, 'kr7', false, 0, 0, 0);
+  b.h.drain();
+  assert.deepEqual(c.ticks, []);
+});

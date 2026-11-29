@@ -29,6 +29,7 @@ const mod = canStubCss
       timeline: await import('../client/src/ui/shell/rewardTimeline.js'),
       fixtures: await import('../client/src/ui/shell/dev/fixtures.js'),
       progression: await import('../shared/progression.js'),
+      model: await import('../client/src/ui/shell/model.js'),
     }
   : null;
 const css = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
@@ -242,11 +243,12 @@ test('debrief keys and pad: Up / Down walk the XP bar and the buttons, PLAY AGAI
     run(3000);
     assert.equal(focusName(dom), 'Play again');
     const walk = [];
-    for (const k of ['ArrowDown', 'ArrowDown', 'ArrowUp', 'ArrowUp', 'ArrowUp']) {
+    for (const k of ['ArrowDown', 'ArrowDown', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp']) {
       dom.pad(k);
       walk.push(focusName(dom));
     }
-    assert.deepEqual(walk, ['Scoreboard', 'Main menu', 'Scoreboard', 'Play again', 'xp']);
+    // progression: the match unlocked the Dusk card, so its reveal's EQUIP stands between the XP bar and the buttons.
+    assert.deepEqual(walk, ['Scoreboard', 'Main menu', 'Scoreboard', 'Play again', 'Equip Dusk', 'xp']);
   });
 });
 
@@ -367,11 +369,14 @@ test('debrief polish 4: the unlock line waits for the rest, then comes in with o
   await withPost({ progress: unlocking }, ({ q, screen, run, sounds }) => {
     run(400);
     assert.equal(screen.phase(), 'xp');
-    assert.equal(q('.sh-post__unlock').hidden, false, 'in its place from the start (nothing moves when it shows)');
+    assert.equal(q('.sh-post__reveal').hidden, false, 'the reveal in its place from the start (nothing moves when it shows)');
+    assert.equal(q('.sh-post__unlock').hidden, true, 'the line it stands in for steps aside');
+    assert.equal(q('.sh-rv').classList.contains('is-in'), false, 'not in yet');
     assert.deepEqual(sounds.filter((s) => s === 'unlock'), [], 'not yet');
     run(2600);
     assert.equal(screen.phase(), 'rest');
     assert.deepEqual(sounds.filter((s) => s === 'unlock'), ['unlock'], 'at the rest, once');
+    assert.ok(q('.sh-rv').classList.contains('is-in') && q('.sh-rv').classList.contains('is-playing'), 'the reveal comes in, played');
     run(1000);
     assert.deepEqual(sounds.filter((s) => s === 'unlock'), ['unlock'], 'and never again');
     assert.ok(sounds.indexOf('levelup') < sounds.indexOf('unlock'), 'after the sting');
@@ -385,6 +390,7 @@ test('debrief polish 4: the unlock line waits for the rest, then comes in with o
     run(3000);
     assert.equal(screen.phase(), 'rest');
     assert.equal(q('.sh-post__unlock').hidden, true, 'nothing unlocked: no line');
+    assert.equal(q('.sh-post__reveal').hidden, true, 'and no reveal');
     assert.deepEqual(sounds.filter((s) => s === 'unlock'), [], 'and no sound');
   });
   await withPost({ progress: unlocking }, ({ screen, run, sounds, dom }) => {
@@ -404,5 +410,43 @@ test('debrief polish 4: the unlock line waits for the rest, then comes in with o
     run(100);
     assert.equal(screen.phase(), 'rest');
     assert.deepEqual(sounds.filter((s) => s === 'unlock'), [], 'a viewer seek: silent');
+  });
+});
+
+// progression (2026-11-29): the next unlock pull under the XP bar, and the unlock reveal in the unlock
+// line's place: the thing itself, its name, EQUIP (one press for the next match); PLAY AGAIN untouched.
+test('debrief progression: "N XP to <next unlock>" on its small bar moves with the fill; the reveal names the unlock and EQUIP sends it once', opts, async () => {
+  await withPost({}, ({ q, run, prog, events, dom }) => {
+    run(3000);
+    const pull = textOf(q('.sh-post__pulltext'));
+    assert.match(pull, /^[\d,]+ XP to .+$/);
+    const after = Math.max(prog.xpBefore, prog.xpAfter);
+    const want = mod.model.unlockPull(after);
+    assert.equal(pull, want.text, 'the reward after the match\'s XP');
+    assert.equal(q('.sh-post__pullfill').style.transform, `scaleX(${want.fraction.toFixed(3)})`);
+    assert.equal(textOf(q('.sh-rv__kicker')), 'Unlocked · Player card');
+    assert.equal(textOf(q('.sh-rv__name')), 'Dusk');
+    const sent = [];
+    events.on(EV.UI_EQUIP, (p) => sent.push(p));
+    dom.tap(q('.sh-rv__equip'));
+    dom.tap(q('.sh-rv__equip'));
+    assert.deepEqual(sent, [{ kind: 'card', id: 'card_dusk' }]);
+    assert.equal(textOf(q('.sh-post__again .sh-fill__label')), 'Play again', 'PLAY AGAIN is untouched');
+  });
+  // Mid-fill the pull counts with the bar.
+  await withPost({ progress: { level: 4, frac: 0.2, kills: 30 } }, ({ q, run }) => {
+    run(500);
+    const early = textOf(q('.sh-post__pulltext'));
+    run(2600);
+    assert.notEqual(textOf(q('.sh-post__pulltext')), early, 'the XP to go moves as the bar fills');
+  });
+  // A skip: the reveal stands, never played.
+  await withPost({ progress: { level: 4, frac: 0.9, kills: 60 } }, ({ q, screen, run, dom }) => {
+    run(600);
+    dom.key('x', { code: 'KeyX' });
+    run(50);
+    assert.equal(screen.phase(), 'rest');
+    assert.ok(q('.sh-rv').classList.contains('is-in'));
+    assert.equal(q('.sh-rv').classList.contains('is-playing'), false, 'a skip: it simply stands');
   });
 });
