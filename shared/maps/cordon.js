@@ -215,6 +215,18 @@ function carve(b, min, max, surface, voids, kind = 'wall') {
     boxes = next;
   }
   for (const q of boxes) b.box(q.min, q.max, q.surface, { kind });
+  roofCap(b, min, max);
+}
+
+/** Roof tone: weathered dark concrete over the brick masses (first stills: brick roofs read wrong from the drone). */
+const ROOF_TINT = 0x6f6a62;
+/**
+ * A building mass's roof: a thin cast-concrete deck laid over its top (a trim: nothing collides with it;
+ * the lids keep players off roofs). Only for masses tall enough to be buildings.
+ */
+function roofCap(b, min, max) {
+  if (max[1] < 4.5) return;
+  b.trim([min[0], max[1], min[2]], [max[0], max[1] + 0.04, max[2]], CONC, { tint: ROOF_TINT });
 }
 
 /** A void [x0, y0, z0] .. [x1, y1, z1] for carve(). */
@@ -465,6 +477,7 @@ function northRow(b) {
   {
     const [x0, z0, x1, z1, h] = MASS_A;
     b.box([x0, 0, z0], [x1, h, z1], BRICK, { kind: 'wall' });
+    roofCap(b, [x0, 0, z0], [x1, h, z1]);
   }
   {
     const [x0, z0, x1, z1, h] = PASS;
@@ -583,6 +596,7 @@ function southRow(b) {
   {
     const [x0, z0, x1, z1, h] = WASH_MASS;
     b.box([x0, 0, z0], [x1, h, z1], BRICK, { kind: 'wall' });
+    roofCap(b, [x0, 0, z0], [x1, h, z1]);
   }
   // Laundromat (ground) with the stair up to the clinic (+3.2) along its street wall, and the
   // clinic over the street with one window (0.9 m sill above its floor, clipped).
@@ -658,6 +672,7 @@ function courtyard(b) {
 function housing(b) {
   const [x0, z0, x1, z1, h] = HOUSING;
   b.box([x0, 0, z0], [x1, h, z1], BRICK, { kind: 'wall' });
+  roofCap(b, [x0, 0, z0], [x1, h, z1]);
   facade(b, {
     axis: 'z', face: z0, dir: -1, a0: x0, a1: -1, top: h,
     holes: [[-9, -5.5, 0, 3.2]],
