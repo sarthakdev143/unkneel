@@ -8,7 +8,8 @@
 // makes it count (as tests/server-progression does), so its XP and its challenges are sure, and two
 // kills of the player are made through the server's own killPlayer (the same path as a shot's).
 //   npx vite build && node tools/progression-check.mjs [--port 3291] [--size 1280x720|907x510]
-//     [--shots <dir>] [--video <dir>] [--chrome <chrome.exe>] [--headed]   (--video needs ffmpeg)
+//     [--shots <dir>] [--video <dir>] [--chrome <chrome.exe>] [--headed] [--slow 3]   (--video needs ffmpeg)
+// CHROME and UNKNEEL_GL=swiftshader (tools/lib/chrome.mjs) as on a CI runner; --slow multiplies the short waits.
 // Exits 1 on any failed check.
 import { chromium } from 'playwright-core';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -26,6 +27,7 @@ import { killPlayer } from '../server/scoring.js';
 import { IDLE_BRAIN } from '../server/botApi.js';
 import { totalXpFor } from '../shared/progression.js';
 import { PHASE } from '../shared/constants.js';
+import { chromePath, glArgs } from './lib/chrome.mjs';
 
 const arg = (name, fallback) => {
   const at = process.argv.indexOf(`--${name}`);
@@ -38,7 +40,9 @@ const SHOTS = arg('shots', '');
 const VIDEO = arg('video', '');
 const HEADED = process.argv.includes('--headed');
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const executablePath = arg('chrome', process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : undefined);
+const executablePath = arg('chrome', chromePath());
+/** A slow machine (software WebGL on a runner): the short waits, times this. */
+const SLOW = Number(arg('slow', '1')) || 1;
 const tag = `${W}x${H}`;
 for (const dir of [SHOTS, VIDEO]) if (dir) mkdirSync(dir, { recursive: true });
 
@@ -75,7 +79,7 @@ const token = signGuest(secret, guestId);
 const browser = await chromium.launch({
   executablePath,
   headless: !HEADED,
-  args: HEADED ? ['--mute-audio'] : ['--headless=new', '--use-angle=d3d11', '--enable-gpu', '--mute-audio'],
+  args: HEADED ? ['--mute-audio'] : ['--headless=new', ...glArgs(), '--mute-audio'],
 });
 const context = await browser.newContext({ viewport: { width: W, height: H } });
 const page = await context.newPage();
@@ -182,7 +186,7 @@ let rec = null;
 try {
   await page.goto(`http://127.0.0.1:${PORT}/`);
   await waitState(['menu'], 180000);
-  await page.waitForFunction(() => (window.__bl?.ctx?.game?.getProfile?.()?.challenges || []).length > 0, null, { timeout: 30000 });
+  await page.waitForFunction(() => (window.__bl?.ctx?.game?.getProfile?.()?.challenges || []).length > 0, null, { timeout: 30000 * SLOW });
   // A headless page left in the background may stop producing frames (and with them the HUD's updates).
   await page.bringToFront();
   rec = await recorder();
@@ -195,7 +199,7 @@ try {
   await shot('home');
   await sleep(3000);
   await page.click('[data-id="challenges"]');
-  await page.waitForSelector('.sh-chl__set', { timeout: 15000 });
+  await page.waitForSelector('.sh-chl__set', { timeout: 15000 * SLOW });
   await sleep(500);
   check('Challenges: the daily set row', (await text('.sh-chl__set .sh-chl__xp')) === '+1,000 XP');
   await shot('challenges');
@@ -261,7 +265,7 @@ try {
     process.exitCode = 2;
   }
   const lane = () => page.evaluate(() => window.__lane);
-  const laneHas = (re, title) => page.waitForFunction(([r, t]) => window.__lane.some((e) => new RegExp(r).test(e.cls) && (!t || e.title === t)), [re, title], { timeout: 12000 });
+  const laneHas = (re, title) => page.waitForFunction(([r, t]) => window.__lane.some((e) => new RegExp(r).test(e.cls) && (!t || e.title === t)), [re, title], { timeout: 12000 * SLOW });
   const target = () => [...match.players.values()].find((p) => p.brain && p.hasEntity && p.state.alive);
   const kill = () => {
     const v = target();
@@ -284,7 +288,7 @@ try {
   await laneHas('hud-ptoast.*is-set.*is-active|hud-ptoast.*is-active.*is-set');
   check('HUD: the Daily set beat says the bonus', (await text('.hud-ptoast__count')) === '+1,000 XP');
   // Until the set beat has left the lane.
-  await page.waitForFunction(() => window.__lane.some((e) => /hud-ptoast/.test(e.cls) && /is-set/.test(e.cls) && !/is-active/.test(e.cls)), null, { timeout: 12000 });
+  await page.waitForFunction(() => window.__lane.some((e) => /hud-ptoast/.test(e.cls) && /is-set/.test(e.cls) && !/is-active/.test(e.cls)), null, { timeout: 12000 * SLOW });
   closeHud?.(0.2);
   // In order, from the page's own log: the stamp, then the challenge, then the set; never the toast under the stamp.
   const log = await lane();
@@ -317,16 +321,16 @@ try {
   match.phaseEndsAt = match.time + 200;
   await waitState(['postmatch'], 30000);
   rec?.segment(8.6);
-  await page.waitForSelector('.sh-rv', { timeout: 15000 });
+  await page.waitForSelector('.sh-rv', { timeout: 15000 * SLOW });
   await sleep(1400);
   await shot('debrief-fill');
-  await page.waitForFunction(() => document.querySelector('.sh-post')?.dataset.phase === 'rest', null, { timeout: 8000 });
+  await page.waitForFunction(() => document.querySelector('.sh-post')?.dataset.phase === 'rest', null, { timeout: 8000 * SLOW });
   await sleep(900);
   check('Debrief: the reveal shows the Crimson camo on the gun', (await text('.sh-rv__name')) === 'Crimson' && (await text('.sh-rv__more')) === 'Camo');
   check('Debrief: LEVEL UP', await page.evaluate(() => document.querySelector('.sh-post').classList.contains('is-levelup')));
   await shot('debrief');
   await page.click('.sh-rv__equip');
-  await page.waitForFunction(() => document.querySelector('.sh-rv__equip')?.textContent === 'Equipped', null, { timeout: 8000 });
+  await page.waitForFunction(() => document.querySelector('.sh-rv__equip')?.textContent === 'Equipped', null, { timeout: 8000 * SLOW });
   await sleep(500);
   check('EQUIP: the server wears it for the next match', JSON.parse(JSON.stringify(store.getProfile(row.id).equipped)).camo === 'crimson');
   await shot('debrief-equipped');
