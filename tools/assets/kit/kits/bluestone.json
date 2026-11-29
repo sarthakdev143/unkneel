@@ -1,0 +1,362 @@
+{
+  "kit": "bluestone",
+  "modelRes": "1k",
+  "lods": [
+    {
+      "res": 2048,
+      "normal": 1024,
+      "orm": 512,
+      "padding": 6,
+      "quality": [
+        80,
+        82,
+        80
+      ],
+      "texelsPerMetre": 51.5
+    },
+    {
+      "res": 1024,
+      "normal": 512,
+      "orm": 256,
+      "padding": 3,
+      "quality": [
+        78,
+        80,
+        78
+      ],
+      "texelsPerMetre": 33.3
+    }
+  ],
+  "props": [
+    {
+      "id": "kit_flood_tower",
+      "source": "flood_lights",
+      "tris": [
+        2400,
+        960
+      ],
+      "nodes": "^flood_lights_standing_double_a_(bar|handle_0[12]|light_0[12]|stand|support_0[12])$"
+    },
+    {
+      "id": "kit_generator",
+      "source": "portable_generator",
+      "tris": [
+        2000,
+        800
+      ]
+    },
+    {
+      "id": "kit_compressor",
+      "source": "old_military_compressor",
+      "tris": [
+        2400,
+        960
+      ]
+    },
+    {
+      "id": "kit_storage_cart",
+      "source": "industrial_storage_cart",
+      "tris": [
+        1800,
+        720
+      ]
+    },
+    {
+      "id": "kit_tool_cart",
+      "source": "tool_cart",
+      "tris": [
+        1800,
+        720
+      ]
+    },
+    {
+      "id": "kit_welding_cart",
+      "source": "portable_welding_cart",
+      "tris": [
+        1800,
+        720
+      ]
+    },
+    {
+      "id": "kit_jerrycans",
+      "parts": [
+        {
+          "source": "metal_jerrycan_green",
+          "at": [
+            -0.2,
+            0,
+            0
+          ],
+          "yaw": 2
+        },
+        {
+          "source": "metal_jerrycan_green",
+          "at": [
+            0.2,
+            0,
+            0.02
+          ],
+          "yaw": -4
+        }
+      ],
+      "tris": [
+        1200,
+        480
+      ]
+    },
+    {
+      "id": "kit_drums",
+      "parts": [
+        {
+          "source": "Barrel_01",
+          "at": [
+            -0.3,
+            0,
+            0
+          ],
+          "yaw": 0
+        },
+        {
+          "source": "Barrel_02",
+          "at": [
+            0.3,
+            0,
+            0.02
+          ],
+          "yaw": 40
+        }
+      ],
+      "tris": [
+        1600,
+        640
+      ]
+    },
+    {
+      "id": "kit_ammo_crates",
+      "parts": [
+        {
+          "source": "wooden_military_crate",
+          "at": [
+            0,
+            0,
+            0
+          ],
+          "yaw": 0
+        },
+        {
+          "source": "wooden_military_crate",
+          "at": [
+            0,
+            0.455,
+            0
+          ],
+          "yaw": 3
+        }
+      ],
+      "tris": [
+        2400,
+        960
+      ],
+      "bands": [
+        0.455
+      ]
+    },
+    {
+      "id": "kit_ammo_crates_tall",
+      "parts": [
+        {
+          "source": "wooden_military_crate",
+          "at": [
+            0,
+            0,
+            0
+          ],
+          "yaw": 0
+        },
+        {
+          "source": "wooden_military_crate",
+          "at": [
+            0,
+            0.455,
+            0
+          ],
+          "yaw": -3
+        },
+        {
+          "source": "wooden_military_crate",
+          "at": [
+            0,
+            0.91,
+            0
+          ],
+          "yaw": 4
+        }
+      ],
+      "tris": [
+        3000,
+        1200
+      ],
+      "bands": [
+        0.455,
+        0.91
+      ]
+    },
+    {
+      "id": "kit_long_crates",
+      "parts": [
+        {
+          "source": "old_military_crate",
+          "at": [
+            0,
+            0,
+            0
+          ],
+          "yaw": 0
+        },
+        {
+          "source": "old_military_crate",
+          "at": [
+            0,
+            0.3,
+            0
+          ],
+          "yaw": 1
+        },
+        {
+          "source": "old_military_crate",
+          "at": [
+            0,
+            0.6,
+            0
+          ],
+          "yaw": -1
+        }
+      ],
+      "tris": [
+        2400,
+        960
+      ],
+      "bands": [
+        0.3,
+        0.6
+      ]
+    },
+    {
+      "id": "kit_tyres",
+      "parts": [
+        {
+          "source": "old_tyre",
+          "at": [
+            0,
+            0.08,
+            0
+          ],
+          "tilt": [
+            90,
+            0
+          ]
+        },
+        {
+          "source": "old_tyre",
+          "at": [
+            0.05,
+            0.24,
+            0.03
+          ],
+          "tilt": [
+            90,
+            0
+          ]
+        },
+        {
+          "source": "old_tyre",
+          "at": [
+            -0.03,
+            0.4,
+            -0.02
+          ],
+          "tilt": [
+            90,
+            0
+          ]
+        }
+      ],
+      "tris": [
+        1500,
+        600
+      ]
+    },
+    {
+      "id": "kit_quarry_barrier",
+      "source": "concrete_road_barrier",
+      "tris": [
+        1500,
+        600
+      ],
+      "bands": [
+        0.3,
+        0.55
+      ]
+    },
+    {
+      "id": "kit_boulder",
+      "source": "boulder_01",
+      "tris": [
+        1800,
+        720
+      ],
+      "bands": [
+        0.5
+      ]
+    },
+    {
+      "id": "kit_propane",
+      "source": "propane_tank",
+      "tris": [
+        800,
+        320
+      ]
+    },
+    {
+      "id": "kit_crane_winch",
+      "source": "overhead_crane",
+      "nodes": "^overhead_crane_winch$",
+      "anchor": "none",
+      "tris": [
+        3000,
+        1200
+      ]
+    }
+  ],
+  "surfaces": [
+    {
+      "id": "granite",
+      "source": "Rock030",
+      "from": "ambientcg",
+      "res": "2K-JPG",
+      "metres": 3
+    },
+    {
+      "id": "granite_block",
+      "source": "Granite002B",
+      "from": "ambientcg",
+      "res": "2K-JPG",
+      "metres": 2
+    },
+    {
+      "id": "quarry_ground",
+      "source": "ground_grey",
+      "metres": 2.5
+    },
+    {
+      "id": "steel_plate",
+      "source": "metal_plate_02",
+      "metres": 2
+    },
+    {
+      "id": "steel_corrugated",
+      "source": "corrugated_iron_02",
+      "metres": 2.7
+    }
+  ]
+}
