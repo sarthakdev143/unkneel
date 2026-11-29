@@ -157,15 +157,18 @@ export function build() {
   b.zone('arch_c', 'ARCH', [-7, 6], [7, 16]);
   b.zone('court_c', 'COURTYARD', [-7, 16], [7, 36]);
 
-  // Menu fly-through: one slow turn above the roofs, always looking in. It opens over the west mouth
-  // looking down the street, crosses the alley, comes down the east side and back over the courtyard.
+  // Menu fly-through (and the owner checkpoint's drone loop): one slow turn just above the roofs,
+  // always over a lane and looking ALONG it (2026-11-30: the first loop looked across the rows' flat
+  // roofs half the time). It opens over the west mouth looking down the street, runs the alley east,
+  // comes down the east side and back west along the car park. Lower or longer loops break the
+  // menu's pace (tests/netplay-camera: under 3.3 m/s, a loop of at most 100 s).
   b.cinematic([
     { pos: [-28, 12.5, -3], look: [0, 1.5, -4] },
-    { pos: [-14, 13, -26], look: [0, 1.5, -10] },
-    { pos: [14, 13, -26], look: [4, 1.5, -4] },
-    { pos: [28, 12.5, -1], look: [4, 1.5, 6] },
-    { pos: [14, 12.5, 24], look: [0, 1.5, 12] },
-    { pos: [-14, 12.5, 24], look: [-6, 1.5, 4] },
+    { pos: [-14, 12, -29], look: [10, 1.5, -29] },
+    { pos: [14, 12, -29], look: [30, 1.5, -10] },
+    { pos: [28, 12.5, -1], look: [8, 1.5, 10] },
+    { pos: [14, 12, 26], look: [-10, 1.5, 26] },
+    { pos: [-14, 12, 26], look: [-28, 1.5, 6] },
   ]);
   return b.finish();
 }
@@ -408,6 +411,7 @@ function centre(b) {
   // The arch: a roofed passage from the street to the courtyard under the south row.
   b.box([-3, 4.2, 6], [3, 4.5, 16], CONC, { kind: 'wall' });
   b.box([-3, 4.5, 6], [3, 7.2, 16], BRICK, { kind: 'wall' });
+  roofCap(b, [-3, 4.5, 6], [3, 7.2, 16]);
   facade(b, { axis: 'z', face: 6, dir: -1, a0: -3, a1: 3, top: 7.2, holes: [[-3, 3, 0, 4.2]], windows: [[0, 5.0]] });
   facade(b, { axis: 'z', face: 16, dir: 1, a0: -3, a1: 3, top: 7.2, holes: [[-3, 3, 0, 4.2]], windows: [[0, 5.0]] });
   fix(b, 'kit_wall_lamp', -3, 2.6, 9, 'e');
