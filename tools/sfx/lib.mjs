@@ -113,6 +113,21 @@ export function momentaryMax(chans) {
 }
 
 /**
+ * Mean loudness after BS.1770-4 K-weighting at 48 kHz over the whole sound, ungated: the level of a
+ * bed or an emitter, whose loudest 400 ms says little about how loud it sits under a minute of play.
+ */
+export function meanLoudness(chans) {
+  let z = 0;
+  for (const c of chans) {
+    const k = biquadRun(biquadRun(c, 1.53512485958697, -2.69169618940638, 1.19839281085285, -1.69065929318241, 0.73248077421585), 1, -2, 1, -1.99004745483398, 0.99007225036621);
+    let a = 0;
+    for (let i = 0; i < k.length; i++) a += k[i] * k[i];
+    z += a / Math.max(1, k.length);
+  }
+  return -0.691 + 10 * Math.log10(z + 1e-12);
+}
+
+/**
  * Look-ahead peak limiter: the gain falls ahead of a peak (over `look` seconds) and recovers with
  * `release`, so nothing passes `ceiling` and no sample is clipped. In place on all channels.
  */

@@ -6467,18 +6467,29 @@ getSoundIds() -> string[]
   decoder's leading silence (over 10 ms: MP3 priming; the build's own 3 ms stays) and installs the files as that id's variants in
   the bank (`bank.install`). Everything starts loading at the first gesture, or after `MENU_IDLE_MS`
   (3 s) on the menu without one (only fetched and decoded: nothing plays), in `sampleOrder`: the
-  loadout's two guns, then everything but the guns, then the other guns; `LOAD_CONCURRENCY` (3) ids at
-  a time, each id's files together, each request (fetch, body, decode) abandoned and aborted after
+  loadout's two guns, then everything but the guns and the world's ids, then the other guns, then the
+  world's sounds of a fight (`AFTER_GUNS`, `client/src/audio/recordedOnly.js`); the sounds of a place
+  (`PER_MAP`: its beds, the room tone, its emitters and far one-shots) load only for the map that is
+  loaded (`scene.wantedIds()`, at `WORLD_LOADED` once loading has begun), after the rest;
+  `LOAD_CONCURRENCY` (3) ids at a time, each id's files together, each request (fetch, body, decode) abandoned and aborted after
   `REQUEST_TIMEOUT_MS` (8 s). A match load (`APP_STATE` `loading`, again at `onMatchStart`) moves the
   guns, the loadout's first, ahead of whatever still waits (`load(ids, {urgent})`); nothing is fetched
   twice. While an id's files are on their way (`deferred`) its recipe still renders its first variant
   in the background (the siblings wait), so a gun is never silent: a light id renders on demand, and
   `pickVariant` repeats the one ready variant rather than pick one that is not. A file that neither
-  format can give in time hands the id back to its recipe (`bank.release`: the siblings render too). Without a document (Node) everything stays synthesised. The debug command
+  format can give in time hands the id back to its recipe (`bank.release`: the siblings render too).
+  **Recorded only** (`RECORDED_ONLY`, recordedOnly.js: the world, impacts, distant fire, explosions, the
+  body and the ambience): where the files can be fetched these recipes are never rendered (the bank's
+  `silent` ids: not on demand, not in the background, not after a release), so such an id is silent
+  until its file is decoded and stays silent when the file cannot be had; an id with no recording good
+  enough (`CUT_IDS`, each with its reason) is silent for good. None of their synthesised sounds is heard
+  in a match. A recorded loop (a bed, the room tone, an emitter) names its loop points in the table
+  (`loop`, seconds): its file holds a margin of the loop's own sound either side, so the codecs' padding
+  never reaches the seam; `loops.js` loops between them and starts each visit somewhere inside. Without a document (Node) everything stays synthesised. The debug command
   `audio.voices` names the sound on each sounding strip (`id`). The files are public
   assets: nothing in index.html names or preloads them (tests/audio-samples: at most 512 KB in one
   format, 1.2 MB in both).
-- Everything else is synthesised, and so is every recorded id's fallback. Each weapon `soundClass`
+- Everything else is synthesised, and so is every recorded id's fallback but a recorded-only one's. Each weapon `soundClass`
   is a distinct layered recipe (crack, body, thump, mechanism, tail) with per-shot variation.
 
 | On | Plays |
