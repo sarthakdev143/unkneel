@@ -17,13 +17,14 @@ import { isHeavy } from '../../../shared/gunFeel.js';
 
 const BIG_MEDALS = new Set(['triple_kill', 'streak_10', 'streak_5']);
 /**
- * The kill's tone (`hit:confirm`) rises a step for each kill of the local player's life (the kill
- * event's `streak`), in semitones: kills 1..5, the top step from then on, however far apart they
- * are. Only the player's own death (or a new match) starts it again.
+ * The kill (`hit:kill`: one recorded hit of a muted triangle, the only sound a kill plays) rises a
+ * step for each kill of the local player's life (the kill event's `streak`), in semitones: kills
+ * 1..5, the top step from then on, however far apart they are. Only the player's own death (or a new
+ * match) starts it again. Gentle (killsound, 2026-11-30): 4 semitones in all, so the top step is still
+ * the same recorded triangle, never a chipmunk.
  */
-export const KILL_STEPS = Object.freeze([0, 2, 4, 7, 9]);
-/** Seconds after the kill's body that its tone is heard (after the headshot's ring on a headshot kill). */
-export const CONFIRM_DELAY = 0.025;
+export const KILL_STEPS = Object.freeze([0, 1, 2, 3, 4]);
+/** Seconds after a headshot kill's ring (`hit:head`) that its kill is heard. */
 export const HEAD_KILL_DELAY = 0.03;
 /**
  * The end-of-match stingers start this soon after MATCH_END: on the graph at once (never through
@@ -466,15 +467,14 @@ export function createWiring(deps) {
 
   // ------------------------------------------------------------ combat ----
   /**
-   * A kill by the local player: the body going down, then its tone, a step higher for each kill
-   * of the life (`streak`: this kill's count in it). Never the body hit's sound.
+   * A kill by the local player: its one sound, a step higher for each kill of the life (`streak`:
+   * this kill's count in it). Never the body hit's sound, and no tone over it.
    */
   function confirmKill(at, streak) {
     lastKillAt = deps.now();
     lifeKills = streak;
     const step = KILL_STEPS[Math.min(KILL_STEPS.length, Math.max(1, streak)) - 1];
-    player.flat(sounds.kill, 1, 1, at);
-    player.flat(sounds.confirm, 1, Math.pow(2, step / 12), at + CONFIRM_DELAY);
+    player.flat(sounds.kill, 1, Math.pow(2, step / 12), at);
   }
   on(EV.HIT_DEALT, (ev) => {
     if (ev.fatal) {

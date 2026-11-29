@@ -16,7 +16,7 @@
 // Out (--out, default C:/Users/umesh/.claude/unkneel-tools/rise): one MP4 per phase and the whole run,
 // screenshots (first person on the knees, the stamp, the third-person kneels), events.json and
 // summary.json (what the server and the page saw: down, rise, finish, bleed-out).
-//   npx vite build && node tools/rise-check.mjs --port=3163 [--dist=dist] [--out=<dir>] [--quality=medium] [--view=821x462]
+//   npx vite build && node tools/rise-check.mjs --port=3163 [--dist=dist] [--out=<dir>] [--quality=medium] [--view=821x462] [--slow=4]
 // Never port 3000 (the live game) or 3100 (the owner's preview). One visible window, about a minute.
 import { createRequire } from 'node:module';
 import { resolve, dirname, join } from 'node:path';
@@ -24,6 +24,7 @@ import { fileURLToPath } from 'node:url';
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { roseInPhase } from './riseVerdict.mjs';
+import { glArgs } from './lib/chrome.mjs';
 
 const require = createRequire(import.meta.url);
 const args = process.argv.slice(2);
@@ -35,6 +36,9 @@ const port = Number(arg('port', 3163));
 if (port === 3000 || port === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');
 const distDir = resolve(arg('dist', join(root, 'dist')));
 const quality = arg('quality', 'medium');
+// --slow=<n> (CI: software WebGL, a frame or two a second): the aim-driver's windows (the page aims and fires, a
+// frame at a time) are n times as long, and it pulls the trigger every other frame. The verdicts are the same.
+const SLOW = Math.max(1, Number(arg('slow', 1)) || 1);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const { startServer } = await import('../server/index.js');
@@ -47,7 +51,7 @@ const server = await startServer({ port, distDir, quiet: true, accounts: null, h
 const browser = await chromium.launch({
   executablePath: process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
   headless: false,
-  args: ['--use-angle=d3d11', '--enable-gpu', '--window-size=1300,790', '--autoplay-policy=no-user-gesture-required'],
+  args: [...glArgs(), '--window-size=1300,790', '--autoplay-policy=no-user-gesture-required'],
 });
 const [VIEW_W, VIEW_H] = arg('view', '1280x720').split('x').map(Number);
 const VIEW = { width: VIEW_W, height: VIEW_H };
@@ -104,7 +108,11 @@ function instrument() {
         L.onTarget = Math.abs(ey) < 0.012 && Math.abs(ep) < 0.012;
       }
     }
-    const fire = L.aim && L.aim.fire && L.onTarget ? (Math.floor(performance.now() / 110) % 2 === 0 ? BUTTON_FIRE : 0) : 0;
+    // The trigger pressed and released every 110 ms; with --slow (a frame a second or slower) every other frame
+    // instead: a steady slow frame sampling the 110 ms clock can land on "pressed" every time, and the
+    // semi-automatic sidearm then fires once and never again.
+    const pulse = window.RISE_SLOW ? (L.flip = !L.flip) : Math.floor(performance.now() / 110) % 2 === 0;
+    const fire = L.aim && L.aim.fire && L.onTarget ? (pulse ? BUTTON_FIRE : 0) : 0;
     return { buttons: L.buttons | fire, dx, dy, slot: L.slot };
   });
 }
@@ -191,7 +199,7 @@ try {
   await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'live', null, { timeout: 180000, polling: 250 });
   await page.waitForFunction(() => window.__bl.ctx.game.getLocalView().alive, null, { timeout: 30000, polling: 100 });
   await sleep(1500);
-  await page.evaluate(`window.BUTTON_FIRE = ${BUTTON.FIRE};`);
+  await page.evaluate(`window.BUTTON_FIRE = ${BUTTON.FIRE}; window.RISE_SLOW = ${SLOW > 1};`);
   await page.evaluate(instrument);
   await page.mouse.move(VIEW.width / 2, VIEW.height / 2);
 
@@ -325,7 +333,7 @@ try {
     e1.player.state.health = 25;
     e1.player.state.spawnProt = 0;
     await setAim({ id: e1.player.id, h: 1.2, fire: true });
-    await waitFor(() => !human.state.downed || !human.state.alive, 3500, 10);
+    await waitFor(() => !human.state.downed || !human.state.alive, 3500 * SLOW, 10);
     await setAim(null);
     // e1, dropped by the rise, is held on its knees for the finish phase: a slow screenshot on a loaded
     // laptop (one took 7 s) must not let it bleed out first and fail the finish.
@@ -344,7 +352,7 @@ try {
     e1.player.bleedAt = match.time + 20000;
     await sleep(Math.max(0, RISE.GRACE * 1000 - 300));
     await setAim({ id: e1.player.id, h: 0.75, fire: true });
-    await waitFor(() => !e1.player.state.alive, 3500, 10);
+    await waitFor(() => !e1.player.state.alive, 3500 * SLOW, 10);
     await setAim(null);
     summary.checks.finish = { e1Dead: !e1.player.state.alive };
     await sleep(1500);

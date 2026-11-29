@@ -25,11 +25,8 @@ The freesound files used are the site's high-quality previews of the CC0 origina
 | bulletPing | HeavyBulletPing.mp3 | wilhellboy | https://freesound.org/people/wilhellboy/sounds/351371/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | headshot ring (pots struck to sound like a round off armour) |
 | metalLight0 | Impact Sounds: impactMetal_light_000.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | - |
 | metalLight1 | Impact Sounds: impactMetal_light_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | - |
-| punchHeavy0 | Impact Sounds: impactPunch_heavy_000.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | - |
-| punchHeavy1 | Impact Sounds: impactPunch_heavy_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | - |
-| softHeavy0 | Impact Sounds: impactSoft_heavy_000.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | - |
-| softHeavy1 | Impact Sounds: impactSoft_heavy_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | - |
-| glock | Glockenspiel_46_f4_04 | cabled_mess | https://freesound.org/people/cabled_mess/sounds/348924/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | kill confirm tone, level-up and stinger bells |
+| vscoTriangle | VSCO 2: Community Edition, Triangle6-HitFM_v2_rr1_Sum.wav | Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell) | https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/Triangle6-HitFM_v2_rr1_Sum.wav | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): the repository's LICENSE is "CC0 1.0 Universal" | the kill: a triangle, fully muted, hit hard (VSCO 2: CE, http://vis.versilstudios.net/vsco-community.html) |
+| glock | Glockenspiel_46_f4_04 | cabled_mess | https://freesound.org/people/cabled_mess/sounds/348924/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | RISE drop confirm tone, level-up and stinger bells |
 | cableSwoosh | Clean fast Swoosh.aiff | Danjocross | https://freesound.org/people/Danjocross/sounds/507466/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | knife swing and miss (a cable swung past the microphone) |
 | whipWoosh | Swing Woosh | Jofae | https://freesound.org/people/Jofae/sounds/389590/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | knife swing and miss (a bullwhip swung through the air) |
 | bambooSwosh | swosh swinging sword 37.flac | qubodup | https://freesound.org/people/qubodup/sounds/60024/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | knife swing and miss (a bamboo stick swung) |
@@ -77,7 +74,7 @@ The freesound files used are the site's high-quality previews of the CC0 origina
 | `shot:judge` | shot-judge-1, shot-judge-2, shot-judge-3 | mag357 |
 | `hit:marker` | hit-body-1, hit-body-2, hit-body-3, hit-body-4 | punchMed0, punchMed1, punchMed2, punchMed3 |
 | `hit:head` | hit-head-1, hit-head-2, hit-head-3 | anvil2, anvil1, bulletPing, metalLight0, metalLight1 |
-| `hit:kill` | hit-kill-1, hit-kill-2 | punchHeavy0, punchHeavy1, softHeavy0, softHeavy1 |
+| `hit:kill` | hit-kill-1 | vscoTriangle |
 | `hit:confirm` | hit-confirm-1 | glock |
 | `knife:swing` | knife-swing-1, knife-swing-2, knife-swing-3 | cableSwoosh, whipWoosh, bambooSwosh |
 | `knife:miss` | knife-miss-1, knife-miss-2, knife-miss-3 | cableSwoosh, whipWoosh, bambooSwosh |

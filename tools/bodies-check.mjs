@@ -9,11 +9,17 @@
 // For each living remote player in view: its soldier in the scene, the body (the skinned mesh) and the
 // held gun submitted to the main pass in the last frames (onBeforeRender), the fade uniform, NaN bones.
 // A gun drawn without its body is the "floating gun" bug. Exits 1 on any missing body.
+// CI (software WebGL: seconds a look, where this laptop takes a fraction of one):
+//   --still   every bot stands where it is and the local player stands too, never kicked as idle: a moving
+//             target has gone from where the camera was put by the time its look is drawn, and a slow
+//             section outlasts the server's idle kick (IDLE_KICK_MS) and the match's clock (its time limit is held off)
+//   --strict  a section that looked at no body fails (never a pass on nothing looked at)
 import { chromium } from 'playwright-core';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { chromePath, glArgs } from './lib/chrome.mjs';
 
 const arg = (name, fallback) => {
   const at = process.argv.indexOf(`--${name}`);
@@ -27,11 +33,14 @@ const HEADED = process.argv.includes('--headed');
 const QUALITY = arg('quality', '');
 const SHOTS = arg('shots', 'C:\\Users\\umesh\\.claude\\unkneel-tools\\invisible-bodies');
 const RESPAWNS = Number(arg('respawns', 0));
+const STILL = process.argv.includes('--still');
+const STRICT = process.argv.includes('--strict');
 const { startServer } = await import(pathToFileURL(resolve(ROOT, 'server/index.js')).href);
 const { createAccountsFromEnv } = await import(pathToFileURL(resolve(ROOT, 'server/accounts/index.js')).href);
 const { killPlayer } = await import(pathToFileURL(resolve(ROOT, 'server/scoring.js')).href);
 const { dropPlayer, risePlayer } = await import(pathToFileURL(resolve(ROOT, 'server/downs.js')).href);
 const { IDLE_BRAIN } = await import(pathToFileURL(resolve(ROOT, 'server/botApi.js')).href);
+const { PHASE } = await import(pathToFileURL(resolve(ROOT, 'shared/constants.js')).href);
 /** A downed soldier's head (the bone, above its feet) is lower than this; a standing one's is about 1.6 m. */
 const KNEEL_HEAD_MAX = 1.25;
 
@@ -43,10 +52,10 @@ const dataDir = mkdtempSync(join(tmpdir(), 'unkneel-bodies-'));
 const accounts = await createAccountsFromEnv({ env: { DATA_DIR: dataDir }, dataDir });
 const server = await startServer({ port: PORT, distDir: DIST, quiet: true, accounts, host: '127.0.0.1' });
 const browser = await chromium.launch({
-  executablePath: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+  executablePath: chromePath(),
   headless: !HEADED,
   args: [
-    ...(HEADED ? [] : ['--headless=new']), '--use-angle=d3d11', '--enable-gpu', '--mute-audio', `--window-size=${VIEW.width + 16},${VIEW.height + 120}`,
+    ...(HEADED ? [] : ['--headless=new']), ...glArgs(), '--mute-audio', `--window-size=${VIEW.width + 16},${VIEW.height + 120}`,
     '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
   ],
 });
@@ -259,6 +268,27 @@ const INSPECT = async (aim) => {
 };
 
 let failures = 0;
+
+/**
+ * --still: every bot of the match idle (it stands where it is), every human's input fresh (never kicked as
+ * idle) and the live match's end at least 5 minutes off, until the returned stop. Without --still, nothing.
+ * @param {any} match @param {import('playwright-core').Page} page
+ */
+async function holdStill(match, page) {
+  if (!STILL || !match) return () => {};
+  await page.evaluate(() => window.__bl.ctx.input.setOverride(() => ({ buttons: 0, dx: 0, dy: 0, slot: 0 })));
+  const hold = () => {
+    for (const mp of match.players.values()) {
+      if (mp.room?.isBot) mp.brain = IDLE_BRAIN;
+      else mp.lastInputChangeAt = match.time;
+    }
+    if (match.phase === PHASE.LIVE) match.phaseEndsAt = Math.max(match.phaseEndsAt, match.time + 300000);
+  };
+  hold();
+  const timer = setInterval(hold, 500);
+  return () => clearInterval(timer);
+}
+
 /** @param {boolean} [kneeling] RISE: every inspected body must be downed and on its knees */
 async function runMatch(page, label, kneeling = false) {
   await sleep(1500);
@@ -315,6 +345,11 @@ async function runMatch(page, label, kneeling = false) {
   console.log(`   bodies not drawn: ${missing}; floating guns: ${floating}; broken vertex arrays seen: ${brokenVaos}; skipped: ${skipped}${kneeling ? `; not kneeling: ${standing}` : ''}`);
   if (skipped > r.views.length) failures++;
   if (missing > 0 || floating > 0 || brokenVaos > 0 || standing > 0) failures++;
+  const looked = r.views.length * 2 - skipped;
+  if (STRICT && looked <= 0) {
+    console.log('   FAIL (--strict): no body was looked at');
+    failures++;
+  }
   if (kneeling) writeFileSync(resolve(SHOTS, `${label}.json`), JSON.stringify(kneels, null, 2));
   return r;
 }
@@ -344,8 +379,10 @@ try {
     const code = await page.evaluate(() => window.__bl.ctx.game.getRoom()?.code || null);
     const room = server.rooms.get(code);
     console.log(`guided: ${!!room?.match?.guided}, players ${room?.match?.players.size}`);
+    const release = await holdStill(room?.match, page);
     await runMatch(page, `guided-spawn${QUALITY ? `-${QUALITY}` : ''}`);
     await respawns(page, room, 'guided');
+    release();
     await context.close();
   }
   if (!process.argv.includes('--guided-only') && !process.argv.includes('--downed-only')) {
@@ -356,8 +393,10 @@ try {
     await page.waitForFunction(() => ['preround', 'live'].includes(window.__bl?.ctx?.app?.getState?.()), null, { timeout: 180000, polling: 200 });
     const room = server.rooms.get(await page.evaluate(() => window.__bl.ctx.game.getRoom()?.code || null));
     console.log(`normal: guided ${!!room?.match?.guided}, mode ${room?.match?.mode}, players ${room?.match?.players.size}`);
+    const release = await holdStill(room?.match, page);
     await runMatch(page, `normal-spawn${QUALITY ? `-${QUALITY}` : ''}`);
     await respawns(page, room, 'normal');
+    release();
     await context.close();
   }
   if (!process.argv.includes('--no-downed') && !process.argv.includes('--guided-only') && !process.argv.includes('--normal-only')) {
@@ -374,6 +413,8 @@ try {
     await page.evaluate(() => window.__bl.ctx.input.setOverride(() => ({ buttons: 0, dx: 0, dy: 0, slot: 0 })));
     const bots = [...match.players.values()].filter((mp) => mp.room?.isBot);
     for (const mp of bots) mp.brain = IDLE_BRAIN;
+    // --still: the local player is not kicked as idle while a slow renderer looks.
+    const release = await holdStill(match, page);
     const dropAll = () => {
       for (const mp of bots) {
         if (!mp.state.alive) continue;
@@ -394,6 +435,7 @@ try {
     for (const mp of bots) if (mp.state.alive && mp.state.downed) risePlayer(match, mp, 0);
     await sleep(1200);
     await runMatch(page, `risen${QUALITY ? `-${QUALITY}` : ''}`);
+    release();
     await context.close();
   }
 } catch (err) {

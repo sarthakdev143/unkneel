@@ -3,7 +3,7 @@
 // the live game; never the checkout's data/). Before and after on the same tool (--dist).
 //
 //   npx vite build && node tools/firstmin-check.mjs [--port 3271] [--dist dist] [--out <dir>] [--tag after]
-//     [--size 1280x720] [--portal crazygames] [--no-accounts] [--headed] [--chrome <chrome.exe>]
+//     [--size 1280x720] [--portal crazygames] [--no-accounts] [--headed] [--chrome <chrome.exe>] [--strict]
 // --no-accounts: a server without accounts, so PLAY is the ordinary Rise Quick Play (never the guided match).
 //
 // The site (no --portal): Home, then PLAY. CrazyGames (--portal crazygames, its SDK replaced by a small
@@ -16,11 +16,14 @@
 // screen did not change during the boot and during the match load (the screencast's gaps), and any
 // clipped text (an element whose words run past its box) in the pre-round, the first seconds of play and
 // the loading screen. Exits 1 only when the run itself fails; the JSON says what it saw.
+// --strict (CI) also exits 1 on what is wrong at any machine speed: a page error, or words that run out of
+// their box; the timings (the screencast's gaps, the card's moment, the first prompt) stay reported only.
 import { chromium } from 'playwright-core';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startQaServer } from './portal-qa-server.mjs';
+import { chromePath, glArgs } from './lib/chrome.mjs';
 
 const arg = (name, fallback) => {
   const at = process.argv.indexOf(`--${name}`);
@@ -38,7 +41,7 @@ const PORTAL = arg('portal', '');
 const CG = PORTAL === 'crazygames';
 const ACCOUNTS = !flag('no-accounts');
 const NAME = `${TAG}-${W}x${H}${CG ? '-cg' : ''}${ACCOUNTS ? '' : '-quick'}`;
-const executablePath = arg('chrome', process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : undefined);
+const executablePath = arg('chrome', chromePath());
 const SDK_URL = 'https://sdk.crazygames.com/crazygames-sdk-v3.js';
 const CAST = resolve(OUT, `cast-${NAME}`);
 mkdirSync(CAST, { recursive: true });
@@ -117,7 +120,7 @@ const qa = await startQaServer({ port: PORT, accounts: ACCOUNTS, distDir: DIST }
 const browser = await chromium.launch({
   executablePath,
   headless: !flag('headed'),
-  args: ['--mute-audio', '--use-angle=d3d11', '--enable-gpu', `--window-size=${W + 40},${H + 160}`],
+  args: ['--mute-audio', ...glArgs(), `--window-size=${W + 40},${H + 160}`],
 });
 let failed = false;
 try {
@@ -282,4 +285,8 @@ try {
   await qa.close().catch(() => {});
 }
 console.log(JSON.stringify({ name: NAME, keyArt: report.keyArt, card: report.card, cardClear: report.cardClear, cardTimeline: report.cardTimeline, homeEverPressable: report.homeEverPressable, gaps: report.gaps, clipped: Object.fromEntries(Object.entries(report.clipped).map(([k, v]) => [k, (v || []).map((c) => c.text)])), firstPrompt: report.firstPrompt, ping: report.ping, errors: (report.errors || []).slice(0, 5) }, null, 1));
-process.exit(failed ? 1 : 0);
+// --strict: the page's errors and clipped words fail the run too.
+const wrong = flag('strict') && !failed ? [...(report.errors || []).map((e) => `page error: ${e}`), ...Object.entries(report.clipped).flatMap(([at, list]) => (list || []).map((c) => `clipped in ${at}: "${c.text}"`))] : [];
+for (const w of wrong) console.log(`FAIL  ${w}`);
+if (flag('strict')) console.log(failed || wrong.length ? `\nFAIL (${failed ? 'the run failed' : wrong.length})` : '\nPASS');
+process.exit(failed || wrong.length ? 1 : 0);

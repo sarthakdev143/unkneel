@@ -694,7 +694,7 @@ export function createSettingsPanel(ctx, shell) {
     const name = h('span.sh-gentle__opt.sh-gentle__opt--sound.is-pick', { text: SOUND_CHECK[0].label });
     const { el, reset } = rowShell(def, key, [name, h('i.sh-gentle__chev.sh-gentle__chev--r', { 'aria-hidden': 'true' })], { sound: 'none', reset: false });
     let cur = 0;
-    // Heard as in a match: the Kill's tone follows its body (SOUND_CHECK `then`).
+    // Heard as in a match: with what a match plays after it (SOUND_CHECK `then`).
     const play = () => {
       ctx.audio?.play?.(SOUND_CHECK[cur].id);
       for (const [id, delay] of SOUND_CHECK[cur].then || []) ctx.audio?.play?.(id, { delay });

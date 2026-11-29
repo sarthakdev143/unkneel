@@ -2,11 +2,22 @@
 # owner's laptop (which also hosts the live game and has little RAM). Every push to a work branch runs it;
 # main is shipped by hand after review, so it is not re-run on push. Builders read the result with
 #   gh run watch   or   gh run list --branch <branch> --limit 1
+#
+# The `browser` job then runs the in-browser checks (tools/*-check.mjs, tools/portal-qa.mjs), one runner
+# each, in the runner's Google Chrome with WebGL drawn in software (SwiftShader: a runner has no GPU).
+# Correctness and pixel checks fail the job; pure timing lines are reported only (a runner's speed is not
+# a player's). Screenshots, clips and logs are each leg's artifact (browser-<check>). Run some by hand:
+#   gh workflow run ci --ref <branch> -f checks="bodies portal-qa"
 name: ci
 on:
   push:
     branches-ignore: [main]
   workflow_dispatch:
+    inputs:
+      checks:
+        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, firstmin, rise (commas or spaces)'
+        required: false
+        default: all
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -25,3 +36,118 @@ jobs:
         run: npx vite build
       - name: Full test suite
         run: node --test --test-concurrency=2 tests/*.test.js
+
+  browser:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # A look takes seconds in software WebGL: the bots stand still (a moving one has gone from the
+          # camera by then) and the local player is never kicked as idle; a section that looked at nobody fails.
+          - check: bodies-low
+            group: bodies
+            run: node tools/bodies-check.mjs --quality low --still --strict --shots ci-out
+          - check: bodies-high
+            group: bodies
+            run: node tools/bodies-check.mjs --quality high --still --strict --shots ci-out
+          - check: portal-qa
+            group: portal-qa
+            run: node tools/portal-qa.mjs --headless --timing-info --shots ci-out
+          - check: firstmin
+            group: firstmin
+            run: node tools/firstmin-check.mjs --out ci-out --tag ci --strict
+          # Headed only (a visible window, as on the owner's laptop): under a virtual X display. Its aim and
+          # fire windows are wall-clock: it draws less (low quality, CrazyGames' smallest frame) and waits 4x.
+          - check: rise
+            group: rise
+            run: xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" node tools/rise-check.mjs --out=ci-out --quality=low --view=821x462 --slow=4
+    name: browser (${{ matrix.check }})
+    defaults:
+      run:
+        shell: bash
+    env:
+      CHROME: /usr/bin/google-chrome
+      UNKNEEL_GL: swiftshader
+    steps:
+      - name: Selected?
+        id: pick
+        env:
+          WANT: ${{ github.event_name == 'workflow_dispatch' && inputs.checks || 'all' }}
+          CHECK: ${{ matrix.check }}
+          GROUP: ${{ matrix.group }}
+        run: |
+          run=false
+          for w in $(echo "$WANT" | tr ',' ' '); do
+            case "$w" in all|"$CHECK"|"$GROUP") run=true ;; esac
+          done
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "$CHECK selected: $run (asked: $WANT)"
+      - uses: actions/checkout@v4
+        if: steps.pick.outputs.run == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.pick.outputs.run == 'true'
+        with:
+          node-version: 24
+          cache: npm
+      - if: steps.pick.outputs.run == 'true'
+        run: npm ci
+      - name: Production build
+        if: steps.pick.outputs.run == 'true'
+        run: npx vite build
+      - name: Display and encoder (rise)
+        if: steps.pick.outputs.run == 'true' && matrix.check == 'rise'
+        run: |
+          need=""
+          command -v xvfb-run >/dev/null || need="$need xvfb"
+          command -v ffmpeg >/dev/null || need="$need ffmpeg"
+          if [ -n "$need" ]; then sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends $need; fi
+          ffmpeg -version | head -1
+      - name: Chrome and its WebGL
+        if: steps.pick.outputs.run == 'true'
+        run: |
+          "$CHROME" --version
+          node --input-type=module -e "
+            import { chromium } from 'playwright-core';
+            import { chromePath, glArgs } from './tools/lib/chrome.mjs';
+            const browser = await chromium.launch({ executablePath: chromePath(), args: glArgs() });
+            const page = await browser.newPage();
+            const gl = await page.evaluate(() => {
+              const c = document.createElement('canvas').getContext('webgl2');
+              if (!c) return null;
+              const i = c.getExtension('WEBGL_debug_renderer_info');
+              return c.getParameter(i ? i.UNMASKED_RENDERER_WEBGL : c.RENDERER);
+            });
+            console.log('browser', browser.version(), '| WebGL2:', gl);
+            await browser.close();
+            if (!gl) process.exit(1);
+          "
+      - name: Check ${{ matrix.check }}
+        if: steps.pick.outputs.run == 'true'
+        env:
+          RUN: ${{ matrix.run }}
+          CHECK: ${{ matrix.check }}
+        run: |
+          mkdir -p ci-out
+          start=$SECONDS
+          set +e
+          eval "$RUN" 2>&1 | tee "ci-out/$CHECK.log"
+          code=${PIPESTATUS[0]}
+          set -e
+          took=$((SECONDS - start))
+          {
+            echo "### $CHECK: $([ "$code" = 0 ] && echo pass || echo "FAIL (exit $code)") in ${took} s"
+            # (A log with none of these lines is no failure: grep's own status never decides the step.)
+            { grep -E '^(FAIL|INFO)|checks passed|^PASS$|^== |bodies not drawn|"(home|dropped|rose|killFromKnees|finished|thirdPerson|bledOut|feedRise|feedFinish|feedBleed)": ' "ci-out/$CHECK.log" | head -40 | sed 's/^/    /'; } || true
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"
+      - name: Upload screenshots and logs
+        if: always() && steps.pick.outputs.run == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-${{ matrix.check }}
+          path: ci-out/
+          retention-days: 14
+          if-no-files-found: warn

@@ -297,37 +297,41 @@ export const RECIPES = [
     },
   },
   {
-    // Kill: the body going down. Two recorded heavy hits, pitched down, a low sine and a short room:
-    // deeper and longer than the hit, nothing bright in it (the tone above it is `hit:confirm`).
-    id: 'hit:kill', file: 'hit-kill', variants: 2, channels: 1, rate: RATE.mono, sources: ['punchHeavy0', 'punchHeavy1', 'softHeavy0', 'softHeavy1'], lift: 0,
+    // The kill (killsound, 2026-11-30: the owner's pick, "B" of the listening clip): one recorded hit
+    // of a fully muted triangle, struck hard (VSCO 2: CE), the one sound a kill plays. Cut as the clip
+    // cut it and nothing more: from 3 ms before its onset (the first sample of either channel at a
+    // quarter of the loudest), 250 ms long, a 2 ms fade in, an 80 ms raised-cosine fade out; stereo as
+    // recorded (its two microphones barely correlate: a mono sum would not be the sound picked).
+    // Its level is the clip's (`lift`): in the engine, at the default volumes, its peak 4 dB under the
+    // local KR-7's (Heavy, variant 1) and its loudness about 13.5 LU under that shot's. wiring.js raises
+    // it a step for each kill of the life (KILL_STEPS). Its energy lies between 4 and 20 kHz, which the
+    // stereo rates code loosely (Opus 96: correlation 0.94 with the cut; MP3 128 drops all of 16-20 kHz,
+    // 2 dB of it): Opus 160 and MP3 256 keep every band within 0.2 dB (correlation 0.99).
+    id: 'hit:kill', file: 'hit-kill', variants: 1, channels: 2, rate: { webm: 160, mp3: 256 }, sources: ['vscoTriangle'], lift: -10.2,
     build(v, h) {
-      const p = h.mono(v ? 'punchHeavy1' : 'punchHeavy0');
-      const s = h.mono(v ? 'softHeavy1' : 'softHeavy0');
-      const pon = h.onset(p, 0, 0.1);
-      const son = h.onset(s, 0, 0.1);
-      const punch = h.resample(h.envelope(h.take(p, pon, 1, 0.4), { pre: 0.001, hold: 0.05, tau: 0.1 }), 0.82);
-      const soft = h.resample(h.envelope(h.take(s, son, 1, 0.7), { pre: 0.001, hold: 0.1, tau: 0.26 }), 0.9);
-      let y = h.mix(h.norm(punch), h.norm(soft), 0.95, 0.012);
-      // the body landing a beat later: the other take of the soft hit, a little higher
-      const o = h.mono(v ? 'softHeavy0' : 'softHeavy1');
-      const oon = h.onset(o, 0, 0.1);
-      const land = h.resample(h.envelope(h.take(o, oon, 1, 0.5), { pre: 0.001, hold: 0.05, tau: 0.16 }), 1.12);
-      y = h.mix(y, h.norm(land), 0.55, 0.13);
-      y = h.mix(y, sub(h.sec(0.5), 62, 0.1), 0.18, 0.002);
-      biquad(y, 'hp', 70, 0.7);
-      biquad(y, 'loshelf', 180, 0.7, -9);
-      biquad(y, 'peak', 480, 0.9, 9);
-      biquad(y, 'peak', 1100, 1.2, 3);
-      biquad(y, 'lp', 3600, 0.7);
-      y = h.norm(y);
-      const tail = h.pad(y, 0.35);
-      h.mixInPlace(tail, reverb(tail, { size: 0.6, decay: 0.82, damp: 0.55, seed: 31 + v }), 0.5);
-      return [h.endOnZero(h.trimQuiet(tail, -60))];
+      const [l, r] = h.stereo('vscoTriangle');
+      let pk = 0;
+      for (let i = 0; i < l.length; i++) pk = Math.max(pk, Math.abs(l[i]), Math.abs(r[i]));
+      let on = 0;
+      while (on < l.length && Math.abs(l[on]) < pk * 0.25 && Math.abs(r[on]) < pk * 0.25) on++;
+      const start = Math.max(0, on - h.ms(3));
+      const n = h.sec(0.25);
+      const fi = h.ms(2);
+      const fo = h.ms(80);
+      return [l, r].map((x) => {
+        const y = x.slice(start, start + n);
+        for (let i = 0; i < y.length; i++) {
+          let g = i < fi ? i / fi : 1;
+          if (i >= n - fo) g *= 0.5 - 0.5 * Math.cos((Math.PI * (n - i)) / fo);
+          y[i] *= g;
+        }
+        return h.endOnZero(y);
+      });
     },
   },
   {
-    // The kill's tone: one glockenspiel note (F6), heard over the body and pitched up a step for each
-    // kill of a multi-kill (wiring.js KILL_STEPS).
+    // The glockenspiel tone (F6): the kill's tone until killsound (2026-11-30), now RISE's drop confirm
+    // alone (rise.js, a fourth lower). Not rebuilt since: its level stays where it was.
     id: 'hit:confirm', file: 'hit-confirm', variants: 1, channels: 1, rate: RATE.mono, sources: ['glock'], ref: 'hit:kill', lift: -5,
     build(v, h) {
       const y = bell(h, 0.5, 0.55, 0.16);
