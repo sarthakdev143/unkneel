@@ -37,7 +37,7 @@ if (port === 3000 || port === 3100) throw new Error('never 3000 (the live game) 
 const distDir = resolve(arg('dist', join(root, 'dist')));
 const quality = arg('quality', 'medium');
 // --slow=<n> (CI: software WebGL, a frame or two a second): the aim-driver's windows (the page aims and fires, a
-// frame at a time) are n times as long. The verdicts are the same.
+// frame at a time) are n times as long, and it pulls the trigger every other frame. The verdicts are the same.
 const SLOW = Math.max(1, Number(arg('slow', 1)) || 1);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -108,7 +108,11 @@ function instrument() {
         L.onTarget = Math.abs(ey) < 0.012 && Math.abs(ep) < 0.012;
       }
     }
-    const fire = L.aim && L.aim.fire && L.onTarget ? (Math.floor(performance.now() / 110) % 2 === 0 ? BUTTON_FIRE : 0) : 0;
+    // The trigger pressed and released every 110 ms; with --slow (a frame a second or slower) every other frame
+    // instead: a steady slow frame sampling the 110 ms clock can land on "pressed" every time, and the
+    // semi-automatic sidearm then fires once and never again.
+    const pulse = window.RISE_SLOW ? (L.flip = !L.flip) : Math.floor(performance.now() / 110) % 2 === 0;
+    const fire = L.aim && L.aim.fire && L.onTarget ? (pulse ? BUTTON_FIRE : 0) : 0;
     return { buttons: L.buttons | fire, dx, dy, slot: L.slot };
   });
 }
@@ -195,7 +199,7 @@ try {
   await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'live', null, { timeout: 180000, polling: 250 });
   await page.waitForFunction(() => window.__bl.ctx.game.getLocalView().alive, null, { timeout: 30000, polling: 100 });
   await sleep(1500);
-  await page.evaluate(`window.BUTTON_FIRE = ${BUTTON.FIRE};`);
+  await page.evaluate(`window.BUTTON_FIRE = ${BUTTON.FIRE}; window.RISE_SLOW = ${SLOW > 1};`);
   await page.evaluate(instrument);
   await page.mouse.move(VIEW.width / 2, VIEW.height / 2);
 
