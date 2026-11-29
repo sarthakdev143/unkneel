@@ -25,13 +25,16 @@ const kenney = (pack, packTitle, name) => ({
   note: '',
 });
 
-/** A Piper voice model (its lines are synthesised into the sources folder by tools/sfx/voices.py, never downloaded as audio). */
-const piper = (name, quality, title, note) => ({
+/**
+ * A Piper voice model (its lines are synthesised into the sources folder by tools/sfx/voices.py, never
+ * downloaded as audio). `trained` quotes the model card's training line, read on its page (2026-11-29).
+ */
+const piper = (name, quality, title, trained, note) => ({
   file: '',
   url: `https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/${name}/${quality}`,
   title: `Piper voice en_US-${name}-${quality}: ${title}, synthesised offline`,
   author: 'Bryce Beattie (voice model); LibriVox readers (recordings)',
-  licence: 'Public domain (the model card: dataset licence public domain; the Piper voices repository MIT)',
+  licence: `Public domain. Its model card: "License: public domain" (the dataset) and "${trained}"; the voices' own page (https://brycebeattie.com/files/tts/): "Feel free to use these for any legal and ethical purpose." The piper-voices repository: MIT`,
   note,
 });
 
@@ -104,7 +107,7 @@ export const SOURCES = {
   // ljspeech "Trained from scratch"; the voices' author (brycebeattie.com/files/tts/): "public domain ...
   // Feel free to use these for any legal and ethical purpose". No voice fine-tuned from lessac (its
   // Blizzard 2013 licence is research only) or trained on a non-commercial corpus is used.
-  piperKristin: piper('kristin', 'medium', 'Kristin (US English, female)', 'the announcer: every voiced medal and streak word'),
-  piperJohn: piper('john', 'medium', 'John (US English, male)', 'barks, voice a (over the radio)'),
-  piperLJSpeech: piper('ljspeech', 'high', 'LJ Speech (US English, female)', 'barks, voice b (over the radio)'),
+  piperKristin: piper('kristin', 'medium', 'Kristin (US English, female)', 'Trained from scratch on medium quality settings for 2000 epochs ... All recordings came from LibriVox.org.', 'the announcer: every voiced medal and streak word'),
+  piperJohn: piper('john', 'medium', 'John (US English, male)', 'Finetuned from Kristin (above) on medium quality settings for an additional 600 epochs ... All recordings came from LibriVox.org.', 'barks, voice a (over the radio)'),
+  piperLJSpeech: piper('ljspeech', 'high', 'LJ Speech (US English, female)', 'Trained from scratch for 1000 epochs on medium quality settings using the LJ Speech dataset', 'barks, voice b (over the radio); the LJ Speech page (https://keithito.com/LJ-Speech-Dataset/): "This dataset is in the public domain in the US ... There are no restrictions on its use."'),
 };

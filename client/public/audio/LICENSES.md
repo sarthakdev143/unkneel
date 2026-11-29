@@ -65,9 +65,9 @@ or LJ Speech recordings, never on a research-only corpus: no cloud service, no a
 | uiError3 | Interface Sounds: error_003.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | - |
 | uiToggle1 | Interface Sounds: toggle_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | - |
 | uiToggle2 | Interface Sounds: toggle_002.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | - |
-| piperKristin | Piper voice en_US-kristin-medium: Kristin (US English, female), synthesised offline | Bryce Beattie (voice model); LibriVox readers (recordings) | https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/kristin/medium | Public domain (the model card: dataset licence public domain; the Piper voices repository MIT) | the announcer: every voiced medal and streak word |
-| piperJohn | Piper voice en_US-john-medium: John (US English, male), synthesised offline | Bryce Beattie (voice model); LibriVox readers (recordings) | https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/john/medium | Public domain (the model card: dataset licence public domain; the Piper voices repository MIT) | barks, voice a (over the radio) |
-| piperLJSpeech | Piper voice en_US-ljspeech-high: LJ Speech (US English, female), synthesised offline | Bryce Beattie (voice model); LibriVox readers (recordings) | https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/ljspeech/high | Public domain (the model card: dataset licence public domain; the Piper voices repository MIT) | barks, voice b (over the radio) |
+| piperKristin | Piper voice en_US-kristin-medium: Kristin (US English, female), synthesised offline | Bryce Beattie (voice model); LibriVox readers (recordings) | https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/kristin/medium | Public domain. Its model card: "License: public domain" (the dataset) and "Trained from scratch on medium quality settings for 2000 epochs ... All recordings came from LibriVox.org."; the voices' own page (https://brycebeattie.com/files/tts/): "Feel free to use these for any legal and ethical purpose." The piper-voices repository: MIT | the announcer: every voiced medal and streak word |
+| piperJohn | Piper voice en_US-john-medium: John (US English, male), synthesised offline | Bryce Beattie (voice model); LibriVox readers (recordings) | https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/john/medium | Public domain. Its model card: "License: public domain" (the dataset) and "Finetuned from Kristin (above) on medium quality settings for an additional 600 epochs ... All recordings came from LibriVox.org."; the voices' own page (https://brycebeattie.com/files/tts/): "Feel free to use these for any legal and ethical purpose." The piper-voices repository: MIT | barks, voice a (over the radio) |
+| piperLJSpeech | Piper voice en_US-ljspeech-high: LJ Speech (US English, female), synthesised offline | Bryce Beattie (voice model); LibriVox readers (recordings) | https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/ljspeech/high | Public domain. Its model card: "License: public domain" (the dataset) and "Trained from scratch for 1000 epochs on medium quality settings using the LJ Speech dataset"; the voices' own page (https://brycebeattie.com/files/tts/): "Feel free to use these for any legal and ethical purpose." The piper-voices repository: MIT | barks, voice b (over the radio); the LJ Speech page (https://keithito.com/LJ-Speech-Dataset/): "This dataset is in the public domain in the US ... There are no restrictions on its use." |
 
 ## Files
 
@@ -164,6 +164,22 @@ or LJ Speech recordings, never on a research-only corpus: no cloud service, no a
 | `bark:down:b` | ../audio-medals/bark-down-b-1 | piperLJSpeech |
 | `bark:rise:b` | ../audio-medals/bark-rise-b-1 | piperLJSpeech |
 | `bark:kill:b` | ../audio-medals/bark-kill-b-1 | piperLJSpeech |
+
+## Rebuilding the medal family
+
+Nothing here needs the files it was built from to stay anywhere: they can be made again.
+
+1. The recordings: `node tools/sfx/fetch.mjs --sources <dir> --set medals` (each page's licence is read
+   as it is fetched; anything but CC0 1.0 stops it).
+2. The voices, offline: `python -m venv venv && venv/Scripts/python -m pip install piper-tts==1.8.0 vosk==0.3.45`;
+   the Piper voices `en_US-kristin-medium`, `en_US-john-medium` and `en_US-ljspeech-high` (`.onnx` and
+   `.onnx.json` from https://huggingface.co/rhasspy/piper-voices, `en/en_US/<name>/<quality>/`) into <models>,
+   the speech recogniser `vosk-model-small-en-us-0.15` (https://alphacephei.com/vosk/models, Apache 2.0, used
+   only to choose takes) into <asr>; then `venv/Scripts/python tools/sfx/voices.py --sources <dir> --models
+   <models> --asr <asr>`. The lines are `voices.py`'s own (the same as `medalRecipes.mjs`). Piper's takes are
+   random, so a rebuild speaks the same words in a fresh take, each chosen blind by the same recogniser.
+3. `node tools/sfx/build.mjs --sources <dir> --set medals`, then the blind checks: `node tools/sfx/abx.mjs` and
+   `venv/Scripts/python tools/sfx/voices.py --asr <asr> --check client/public/audio-medals`.
 
 Layers marked as synthesised in `tools/sfx/recipes.mjs` and `tools/sfx/medalRecipes.mjs` (gun mechanisms,
 low thumps, subs, pads, the medals' power-down sweep) are made by the game's own synthesiser

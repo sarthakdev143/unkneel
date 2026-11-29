@@ -9,7 +9,7 @@ import { applyDamage, spawnProjectile } from '../server/combat.js';
 import { initMaps } from '../shared/maps/index.js';
 import {
   PHASE, ZONE, MEDAL, PREROUND_MS, SPAWN_PROTECTION, HEALTH_MAX, MULTIKILL_WINDOW, SAVIOR_WINDOW, RISE,
-  QUICK_DRAW_WINDOW, TICK_MS, BUZZER_BEATER_WINDOW,
+  QUICK_DRAW_WINDOW, TICK_MS, BUZZER_BEATER_WINDOW, REVENGE_WINDOW,
 } from '../shared/constants.js';
 import { WEAPONS, MELEE } from '../shared/weapons.js';
 import { streakStep } from '../shared/medals.js';
@@ -164,6 +164,22 @@ test('REVENGE, FIRST BLOOD and COMEBACK: who did what to whom before', () => {
   assert.equal(b.deathsInRow, 0, 'a kill ends the run of deaths');
   match.time += 6000;
   assert.ok(!has(kill(match, b, a), MEDAL.COMEBACK), 'only the first kill after it');
+});
+
+test('REVENGE: only while it still stings (within REVENGE_WINDOW of that death), and once', () => {
+  const { match, players } = ffa(4);
+  const [a, b] = players;
+  match.time += 6000;
+  kill(match, a, b); // a kills b
+  revive(b);
+  match.time += (REVENGE_WINDOW - 2) * 1000;
+  assert.ok(has(kill(match, b, a), MEDAL.REVENGE), 'paid back inside the window');
+  revive(a);
+  match.time += 1000;
+  kill(match, b, a); // b kills a again: a's debt is fresh
+  revive(a);
+  match.time += (REVENGE_WINDOW + 2) * 1000;
+  assert.ok(!has(kill(match, a, b), MEDAL.REVENGE), 'too long after: just a kill');
 });
 
 test('POINT BLANK, LONGSHOT, HEADSHOT, HUMILIATION, BOOM, NO-SCOPE from the kill itself', () => {

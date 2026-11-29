@@ -3,7 +3,7 @@
 // combat.js applyDamage, which calls killPlayer when a hit is fatal.
 
 import {
-  SCORE, RESPAWN_DELAY, ASSIST_MIN_DAMAGE, ASSIST_WINDOW, MULTIKILL_WINDOW, SWEEP_EVERY_KILLS, SWEEP_DURATION, SAVIOR_WINDOW, PHASE,
+  SCORE, RESPAWN_DELAY, ASSIST_MIN_DAMAGE, ASSIST_WINDOW, MULTIKILL_WINDOW, SWEEP_EVERY_KILLS, SWEEP_DURATION, SAVIOR_WINDOW, REVENGE_WINDOW, PHASE,
   medalIds,
 } from '../shared/constants.js';
 import { causeIndex } from '../shared/weapons.js';
@@ -114,7 +114,8 @@ function awardMedals(match, killer, victim, cause, headshot, dist, victimStreak,
   f.drawnAgo = inLife && killer.drawnAt > 0 && heldWeaponId(k) === cause ? (time - killer.drawnAt) / 1000 : Infinity;
   // RISE: a downed killer's own elimination rises it (applyDamage / finishDowned, after this).
   f.downed = inLife && k.downed === true && match.mode.downs === true;
-  f.revenge = killer.lastKilledBy === victim.id;
+  // REVENGE while it still stings: within REVENGE_WINDOW of the death that victim dealt the killer.
+  f.revenge = killer.lastKilledBy === victim.id && time - killer.lastDeathAt <= REVENGE_WINDOW * 1000;
   f.savior = hurtAllyRecently(match, killer, victim);
   f.blind = victim.blindUntil > time;
   // The victim's horizontal look against the way to its killer.

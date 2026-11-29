@@ -13,7 +13,7 @@
 
 import {
   DT, PHASE, TEAM, PFLAG, ZONE, HIT_KIND, RAY, SCORE, MAX_PLAYERS, HEALTH_MAX, REGEN_DELAY, REGEN_RATE, RESPAWN_DELAY, RESPAWN_HOLD_MAX,
-  SPAWN_PROTECTION, SPAWN_SWAP_MS, KILL_PLANE_MARGIN, PROJECTILE_RADIUS, MULTIKILL_WINDOW, SWEEP_EVERY_KILLS, SWEEP_DURATION, MOVE,
+  SPAWN_PROTECTION, SPAWN_SWAP_MS, KILL_PLANE_MARGIN, PROJECTILE_RADIUS, MULTIKILL_WINDOW, REVENGE_WINDOW, SWEEP_EVERY_KILLS, SWEEP_DURATION, MOVE,
 } from '../../../shared/constants.js';
 import { createKillFacts, decideMedals } from '../../../shared/medals.js';
 import { defaultRoomSettings } from '../../../shared/protocol.js';
@@ -242,7 +242,7 @@ export function createOfflineAuthority(g) {
     facts.cause = cause;
     facts.dist = dist;
     facts.ads = s.adsProgress;
-    facts.revenge = lastKilledBy === d.id;
+    facts.revenge = lastKilledBy === d.id && time - diedAt <= REVENGE_WINDOW * 1000;
     dirFromAngles(look, d.yaw, 0);
     const tl = Math.hypot(s.x - d.x, s.z - d.z);
     facts.facing = tl > 1e-4 ? (look.x * (s.x - d.x) + look.z * (s.z - d.z)) / tl : 1;

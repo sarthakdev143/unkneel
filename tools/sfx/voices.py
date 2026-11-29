@@ -3,7 +3,7 @@
 # service, no account, no payment. tools/sfx/build.mjs --set medals then processes them (the
 # announcer clean and powerful with a little plate, the barks over a radio).
 #
-#   python -m venv venv && venv/Scripts/python -m pip install piper-tts vosk
+#   python -m venv venv && venv/Scripts/python -m pip install piper-tts==1.8.0 vosk==0.3.45
 #   venv/Scripts/python tools/sfx/voices.py --sources <dir> --models <dir> --asr <dir>
 #   venv/Scripts/python tools/sfx/voices.py --asr <dir> --check client/public/audio-medals   (the shipped files)
 #
