@@ -39,7 +39,7 @@ if (PORT === 3000 || PORT === 3100) throw new Error('never 3000 (the live game) 
 const DIST = resolve(ROOT, arg('dist', 'dist'));
 const HEADED = process.argv.includes('--headed');
 const QUALITY = arg('quality', 'low');
-const SHOTS = resolve(arg('shots', 'C:\\Users\\umesh\\.claude\\unkneel-tools\\killcam\\shots'));
+const SHOTS = resolve(arg('shots', '.shots/killcam'));
 const ONLY = arg('only', '') ? new Set(arg('only', '').split(',')) : null;
 const VIDEO = arg('video', '');
 /** Software WebGL (CI's SwiftShader): frame costs are a runner's, not a player's. */
