@@ -40,17 +40,19 @@ jobs:
   browser:
     needs: test
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         include:
+          # A look takes seconds in software WebGL: the bots stand still (a moving one has gone from the
+          # camera by then) and the local player is never kicked as idle; a section that looked at nobody fails.
           - check: bodies-low
             group: bodies
-            run: node tools/bodies-check.mjs --quality low --shots ci-out
+            run: node tools/bodies-check.mjs --quality low --still --strict --shots ci-out
           - check: bodies-high
             group: bodies
-            run: node tools/bodies-check.mjs --quality high --shots ci-out
+            run: node tools/bodies-check.mjs --quality high --still --strict --shots ci-out
           - check: portal-qa
             group: portal-qa
             run: node tools/portal-qa.mjs --headless --timing-info --shots ci-out
