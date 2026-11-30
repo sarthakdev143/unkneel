@@ -7,7 +7,7 @@ The freesound files used are the site's high-quality previews of the CC0 origina
 
 | Key | Recording | Author | Source | Licence | Used for |
 |---|---|---|---|---|---|
-| ar15 | AR15 M4 Gun Hardware Magazine Movement Sounds | jackthemurray | https://freesound.org/people/jackthemurray/sounds/393732/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | rifle magazine out and in, charging handle, bolt release; the bolt gun's magazine out; the SMG's and the machine gun's charging handles at other tape speeds (an AR-15 handled, no shots) |
+| ar15 | AR15 M4 Gun Hardware Magazine Movement Sounds | jackthemurray | https://freesound.org/people/jackthemurray/sounds/393732/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | rifle magazine out and in, charging handle, bolt release; stand-ins: the bolt gun's magazine out and in (slowed), the SMG's and the machine gun's charging handles (other tape speeds) (an AR-15 handled, no shots) |
 | saiga308 | Izhmash Saiga MK-106.wav | areniporgen | https://freesound.org/people/areniporgen/sounds/696023/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | Warden-H battle rifle (.308, recorded close, outdoors) |
 | mp5 | MP5 submachine gun down the street.aif | Franki-01234 | https://freesound.org/people/Franki-01234/sounds/201671/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | Vesper-9 sub-machine gun (live blanks, recorded for a film) |
 | mossberg | Mossberg 500A - 1 shot and pump | AnthonyChan0 | https://freesound.org/people/AnthonyChan0/sounds/159710/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | Hammer-12 shotgun (12 gauge, woodland) |
@@ -78,14 +78,13 @@ The freesound files used are the site's high-quality previews of the CC0 origina
 | drawPistol | Pistol Draw Unholster | nioczkus | https://freesound.org/people/nioczkus/sounds/377145/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | pistol draw |
 | r870Trigger | Remington870_Trigger | Stoniac | https://freesound.org/people/Stoniac/sounds/842738/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | rifle dry fire (a Remington 870's trigger) |
 | g17Trigger | Glock17_Trigger | Stoniac | https://freesound.org/people/Stoniac/sounds/842732/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | pistol dry fire (a Glock 17's trigger) |
-| g17Mag2 | Glock17_Magazine.1 | Stoniac | https://freesound.org/people/Stoniac/sounds/842728/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | SMG magazine out and in (a Glock 17's 9 mm magazine: a pistol-calibre SMG's) |
-| boxMag300 | Putting .300 Winchester Magnum Box Magazine into Sniper Rifle | qubodup | https://freesound.org/people/qubodup/sounds/855601/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the bolt gun's magazine in (from US National Guard footage, a public domain work) |
+| g17Mag2 | Glock17_Magazine.1 | Stoniac | https://freesound.org/people/Stoniac/sounds/842728/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | SMG magazine out and in (a stand-in: a Glock 17's 9 mm magazine, the size of a pistol-calibre SMG's) |
 | g17Slide2 | Glock17_Slide.1 | Stoniac | https://freesound.org/people/Stoniac/sounds/842730/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | pistol slide racked (its pull and its slam) |
 | m98k | Mauser 98k - bolt-action mechanism sound | Walking.With.Microphones | https://freesound.org/people/Walking.With.Microphones/sounds/802673/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the bolt gun's bolt: lifted, drawn back, pushed home, locked (RODE NT5 pair, NTG3) |
 | r870Pump | Remington870_Pump | Stoniac | https://freesound.org/people/Stoniac/sounds/842736/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | shotgun pump: each rack's back stroke and forward slam |
-| r870Handling | Remington870_Handling | Stoniac | https://freesound.org/people/Stoniac/sounds/842735/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | shotgun shells pushed into the tube |
-| ammoBox | Ammo Box, Open-Close, Moving Handle.wav | DanielPickens | https://freesound.org/people/DanielPickens/sounds/586544/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the machine gun's feed cover opened and slammed, its box off and on (an old steel ammunition box) |
-| snapCaps | 223 SnapCaps into Metal Mag Handling | loganzsound | https://freesound.org/people/loganzsound/sounds/870997/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the belt laid on the feed tray (.223 rounds rattling in a steel magazine, AKG C414) |
+| shotgunLoading | Loading Shotgun.wav | Dentrabert | https://freesound.org/people/Dentrabert/sounds/673317/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | shotgun shells pushed into the tube (the handling rumble under 350 Hz taken off) |
+| ammoBox | Ammo Box, Open-Close, Moving Handle.wav | DanielPickens | https://freesound.org/people/DanielPickens/sounds/586544/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the machine gun's feed cover opened and slammed, its box off and on (a stand-in: an old steel ammunition box's lid, latch and handle) |
+| snapCaps | 223 SnapCaps into Metal Mag Handling | loganzsound | https://freesound.org/people/loganzsound/sounds/870997/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the belt laid on the feed tray (a stand-in: .223 rounds rattling in a steel magazine, AKG C414) |
 | grenadePin | Grenade with Pin Handling | loganzsound | https://freesound.org/people/loganzsound/sounds/876008/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the pin pulled (a dummy grenade's pin and ring, AKG C414) |
 | flickSpring | Metal Flick Spring | WasabiWielder | https://freesound.org/people/WasabiWielder/sounds/323372/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the grenade's lever springing off |
 | throwSwish | throw swish x12 HZA 07-03-2019.wav | hz37 | https://freesound.org/people/hz37/sounds/463763/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | grenade throw; the knife stab's thrust |
@@ -167,7 +166,7 @@ The freesound files used are the site's high-quality previews of the CC0 origina
 | `mag_out:smg` | smg-mag-out-1, smg-mag-out-2 | g17Mag2 |
 | `mag_in:smg` | smg-mag-in-1, smg-mag-in-2 | g17Mag2 |
 | `mag_out:bolt` | bolt-mag-out-1, bolt-mag-out-2 | ar15 |
-| `mag_in:bolt` | bolt-mag-in-1, bolt-mag-in-2 | boxMag300, ar15 |
+| `mag_in:bolt` | bolt-mag-in-1, bolt-mag-in-2 | ar15 |
 | `charge:rifle` | rifle-charge-1, rifle-charge-2 | ar15 |
 | `charge:smg` | smg-charge-1, smg-charge-2 | ar15 |
 | `charge:pistol` | pistol-charge-1, pistol-charge-2 | g17Slide2 |
@@ -177,7 +176,7 @@ The freesound files used are the site's high-quality previews of the CC0 origina
 | `bolt:close` | bolt-close-1, bolt-close-2 | m98k |
 | `cycle:bolt_manual` | bolt-cycle-1, bolt-cycle-2 | m98k |
 | `cycle:pump` | pump-1, pump-2, pump-3 | r870Pump |
-| `shell_insert` | shell-insert-1, shell-insert-2, shell-insert-3, shell-insert-4 | r870Handling |
+| `shell_insert` | shell-insert-1, shell-insert-2, shell-insert-3, shell-insert-4 | shotgunLoading |
 | `belt:open` | belt-open-1, belt-open-2 | ammoBox |
 | `belt:close` | belt-close-1, belt-close-2 | ammoBox |
 | `belt:box_off` | belt-box-off-1, belt-box-off-2 | ammoBox |

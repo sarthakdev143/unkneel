@@ -7,8 +7,16 @@
 // Timing: a reload cue starts `accentOf(id)` (synth/mech.js) before its first-person beat, so each
 // file's loudest point (its hit) is put there, 3 ms of build padding included. A cycle (pump,
 // manual bolt) has its strokes put on the view's own curves (view/actions.js PUMP, BOLT_*).
-// Footsteps: the variants of a surface are consecutive steps of one walk, so even and odd ones are
-// the two feet (bank.foot, wiring.js).
+// Footsteps: the variants of a surface are six steps of one walk (consecutive where the walk allows),
+// so even and odd ones are the two feet (bank.foot, wiring.js).
+//
+// Stand-ins (no CC0 recording of the real part was found; each is a real recording of something
+// close): the SMG's and the machine gun's charging handles are the AR-15's at other tape speeds; the
+// SMG's magazines are a Glock 17's 9 mm magazine; the bolt gun's magazine is the AR-15's, slowed; the
+// machine gun's feed cover, box and belt are a steel ammunition box and .223 rounds in a magazine.
+// The AR-15 take is one long handling session: which of its events is a magazine, the charging handle
+// or the bolt release was told from their shape (the release's click before a slam, the buffer
+// spring's ring after a charge), not from a label.
 
 import { biquad, hp1, lp1 } from '../../client/src/audio/synth/dspCore.js';
 import { FOOTSTEP_CLASSES } from '../../shared/materials.js';
@@ -41,17 +49,16 @@ export const FOLEY_SOURCES = {
   dirtSteps: fs(353799, 'monte32', 'Footsteps_6_Dirt_shoe.wav', 'dirt steps and landings (six steps on gravel and dirt, RME UCX, NT55)'),
   wetSand: fs(564893, 'Nox_Sound', 'Footsteps_Mountain_Boots_Wet_Sand_Sequence_Mono.wav', 'sand steps, the sand landings (its jumps), the push-off of a jump (its scuffs)'),
   // ---- real firearms, handled ----
-  ar15: fs(393732, 'jackthemurray', 'AR15 M4 Gun Hardware Magazine Movement Sounds', 'rifle magazine out and in, charging handle, bolt release; the bolt gun\'s magazine out; the SMG\'s and the machine gun\'s charging handles at other tape speeds (an AR-15 handled, no shots)'),
+  ar15: fs(393732, 'jackthemurray', 'AR15 M4 Gun Hardware Magazine Movement Sounds', 'rifle magazine out and in, charging handle, bolt release; stand-ins: the bolt gun\'s magazine out and in (slowed), the SMG\'s and the machine gun\'s charging handles (other tape speeds) (an AR-15 handled, no shots)'),
   r870Trigger: fs(842738, 'Stoniac', 'Remington870_Trigger', 'rifle dry fire (a Remington 870\'s trigger)'),
   g17Trigger: fs(842732, 'Stoniac', 'Glock17_Trigger', 'pistol dry fire (a Glock 17\'s trigger)'),
-  g17Mag2: fs(842728, 'Stoniac', 'Glock17_Magazine.1', 'SMG magazine out and in (a Glock 17\'s 9 mm magazine: a pistol-calibre SMG\'s)'),
+  g17Mag2: fs(842728, 'Stoniac', 'Glock17_Magazine.1', 'SMG magazine out and in (a stand-in: a Glock 17\'s 9 mm magazine, the size of a pistol-calibre SMG\'s)'),
   g17Slide2: fs(842730, 'Stoniac', 'Glock17_Slide.1', 'pistol slide racked (its pull and its slam)'),
   r870Pump: fs(842736, 'Stoniac', 'Remington870_Pump', 'shotgun pump: each rack\'s back stroke and forward slam'),
-  r870Handling: fs(842735, 'Stoniac', 'Remington870_Handling', 'shotgun shells pushed into the tube'),
+  shotgunLoading: fs(673317, 'Dentrabert', 'Loading Shotgun.wav', 'shotgun shells pushed into the tube (the handling rumble under 350 Hz taken off)'),
   m98k: fs(802673, 'Walking.With.Microphones', 'Mauser 98k - bolt-action mechanism sound', 'the bolt gun\'s bolt: lifted, drawn back, pushed home, locked (RODE NT5 pair, NTG3)'),
-  boxMag300: fs(855601, 'qubodup', 'Putting .300 Winchester Magnum Box Magazine into Sniper Rifle', 'the bolt gun\'s magazine in (from US National Guard footage, a public domain work)'),
-  ammoBox: fs(586544, 'DanielPickens', 'Ammo Box, Open-Close, Moving Handle.wav', 'the machine gun\'s feed cover opened and slammed, its box off and on (an old steel ammunition box)'),
-  snapCaps: fs(870997, 'loganzsound', '223 SnapCaps into Metal Mag Handling', 'the belt laid on the feed tray (.223 rounds rattling in a steel magazine, AKG C414)'),
+  ammoBox: fs(586544, 'DanielPickens', 'Ammo Box, Open-Close, Moving Handle.wav', 'the machine gun\'s feed cover opened and slammed, its box off and on (a stand-in: an old steel ammunition box\'s lid, latch and handle)'),
+  snapCaps: fs(870997, 'loganzsound', '223 SnapCaps into Metal Mag Handling', 'the belt laid on the feed tray (a stand-in: .223 rounds rattling in a steel magazine, AKG C414)'),
   // ---- holsters, kit, cloth ----
   holsterPistol: fs(388819, 'nioczkus', 'Holster Pistol', 'holster'),
   drawPistol: fs(377145, 'nioczkus', 'Pistol Draw Unholster', 'pistol draw'),
@@ -192,7 +199,7 @@ function timeline(h, len, parts, { hp = 90, lp = 0, eq = [], fade = 0.004, tail 
 }
 
 /** A recorded-only recipe: `make(v, h)` returns the mono signal of variant `v`. */
-function rec(id, file, sources, variants, make, { trim = -48, lift = 0 } = {}) {
+function rec(id, file, sources, variants, make, { trim = -48, lift = 0, maxPeakDb } = {}) {
   return {
     id,
     file,
@@ -204,6 +211,7 @@ function rec(id, file, sources, variants, make, { trim = -48, lift = 0 } = {}) {
     lift,
     // a transient is levelled under its target rather than limited by more than 1.5 dB
     maxLimit: 1.5,
+    maxPeakDb,
     build(v, h) {
       return finish(h, make(v, h), trim);
     },
@@ -230,7 +238,7 @@ const WALKS = {
   // hiking boots on stone: six crisp heel-and-toe steps, dry
   concrete: { src: 'stoneBoots', steps: [0.1, 0.695, 1.26, 1.81, 2.4, 3.015], len: 0.26, tau: 0.06, hp: 90, eq: [['peak', 2500, 0.9, 2]], land: [0.1, 2.4] },
   // tiles indoors: a harder, brighter click and a short room
-  tile: { src: 'tiles', steps: [2.93, 3.33, 3.695, 4.075, 4.43, 4.73], len: 0.24, tau: 0.045, hp: 110, eq: [['peak', 3200, 0.9, 2]], land: [3.33, 3.695] },
+  tile: { src: 'tiles', steps: [2.93, 3.33, 3.695, 5.635, 4.43, 4.73], len: 0.24, tau: 0.045, hp: 110, eq: [['peak', 3200, 0.9, 2]], land: [3.33, 3.695] },
   // a metal plate: the ring of the plate under the heel
   metal: { src: 'metalPlate', steps: [12.52, 13.3, 14.105, 14.9, 15.685, 16.46], len: 0.3, tau: 0.09, hp: 110, eq: [['peak', 1800, 0.9, 2]], land: [11.69, 14.9] },
   // hollow wooden boards: the knock of the board (its cleanest steps; the rattling ones left out)
@@ -245,23 +253,31 @@ const WALKS = {
   soft: { src: 'grassBoots', steps: [0.11, 0.81, 1.495, 2.28, 3.06, 3.8], len: 0.26, tau: 0.06, hp: 100, eq: [['peak', 1200, 0.8, 2], ['hishelf', 6000, 0.7, -3]], land: [2.28, 3.06] },
 };
 
+/**
+ * The heel's peak: a sprinting enemy's step, at the step and sprint gains (0.3 x 1.15), peaks at least
+ * 1 dB under the quietest shot from the same spot (the P9's, -14.4 dBFS at its gains, decoded): -6.5
+ * dBFS. A jump's landing (0.72 of a hard one, at the land gain 0.35) likewise: -4 dBFS.
+ */
+export const STEP_PEAK_DB = -6.5;
+export const LAND_PEAK_DB = -4;
+
 /** The sand landings: the jumps of the wet sand walk. */
 const SAND_JUMPS = [39.325, 41.975, 47.205];
 
 function stepRecipe(cls) {
   const w = WALKS[cls];
-  return rec(`step:${cls}`, `step-${cls}`, [w.src], w.steps.length, (v, h) => cut(h, w.src, w.steps[v], { len: w.len, hold: 0.05, tau: w.tau, hp: w.hp, eq: w.eq }));
+  return rec(`step:${cls}`, `step-${cls}`, [w.src], w.steps.length, (v, h) => cut(h, w.src, w.steps[v], { len: w.len, hold: 0.05, tau: w.tau, hp: w.hp, eq: w.eq }), { maxPeakDb: STEP_PEAK_DB });
 }
 
 function landRecipe(cls) {
   const w = WALKS[cls];
   // the jumps' crunch builds: the loudest of it put 30 ms in, its lead faded
-  if (cls === 'sand') return rec('land:sand', 'land-sand', [w.src], SAND_JUMPS.length, (v, h) => timeline(h, 0.45, [[w.src, SAND_JUMPS[v] - 0.06, SAND_JUMPS[v] + 0.5, SAND_JUMPS[v] - 0.03, SAND_JUMPS[v] + 0.2, 0.03]], { hp: w.hp }));
+  if (cls === 'sand') return rec('land:sand', 'land-sand', [w.src], SAND_JUMPS.length, (v, h) => timeline(h, 0.45, [[w.src, SAND_JUMPS[v] - 0.06, SAND_JUMPS[v] + 0.5, SAND_JUMPS[v] - 0.03, SAND_JUMPS[v] + 0.2, 0.03]], { hp: w.hp }), { maxPeakDb: LAND_PEAK_DB });
   return rec(`land:${cls}`, `land-${cls}`, [w.src], 2, (v, h) => {
-    const o = { len: w.len + 0.12, hold: 0.07, tau: w.tau * 1.5, hp: w.hp, eq: w.eq };
+    const o = { len: w.len + (cls === 'wood' ? 0.04 : 0.12), hold: 0.07, tau: w.tau * 1.5, hp: w.hp, eq: w.eq };
     const [a, b] = v === 0 ? w.land : [w.land[1], w.land[0]];
     return boots(h, cut(h, w.src, a, o), cut(h, w.src, b, o), v === 0 ? 0.028 : 0.036);
-  });
+  }, { maxPeakDb: LAND_PEAK_DB });
 }
 
 // ------------------------------------------------------------ handling --
@@ -341,24 +357,23 @@ export const FOLEY_RECIPES = [
   rec('mag_out:smg', 'smg-mag-out', ['g17Mag2'], 2, (v, h) => hit('g17Mag2', [18.07, 31.915][v], { len: 0.28, tau: 0.07, hp: 160, rate: 0.95, eq: [['loshelf', 400, 0.7, 2]] })(h)),
   rec('mag_in:smg', 'smg-mag-in', ['g17Mag2'], 2, (v, h) => hit('g17Mag2', [27.7, 45.665][v], { lead: 0.02, len: 0.26, tau: 0.06, hp: 160, rate: 0.95, eq: [['loshelf', 400, 0.7, 2]] })(h)),
   rec('mag_out:bolt', 'bolt-mag-out', ['ar15'], 2, (v, h) => hit('ar15', [3.07, 4.99][v], { len: 0.32, tau: 0.09, hp: 110, rate: 0.9 })(h)),
-  rec('mag_in:bolt', 'bolt-mag-in', ['boxMag300', 'ar15'], 2, (v, h) => (v === 0
-    ? hit('boxMag300', 0.385, { lead: 0.02, len: 0.32, tau: 0.08, hp: 140, win: [0.05, 0.05] })(h)
-    : hit('ar15', 6.95, { lead: 0.02, len: 0.32, tau: 0.08, hp: 110, rate: 0.9 })(h))),
+  // (a .300 Win Mag box magazine from field footage was tried: its wind was too loud under it)
+  rec('mag_in:bolt', 'bolt-mag-in', ['ar15'], 2, (v, h) => hit('ar15', [5.535, 6.95][v], { lead: 0.02, len: [0.25, 0.2][v], tau: 0.08, hp: 110, rate: 0.9 })(h)),
 
   // charging handles: pulled back, let go, home on the beat
   rec('charge:rifle', 'rifle-charge', ['ar15'], 2, (v, h) => (v === 0
-    ? timeline(h, 0.5, [['ar15', 0.98, 1.17, 1.05, 1.15, 0.085], ['ar15', 1.36, 1.62, 1.37, 1.42, 0.205]], { hp: 110 })
+    ? timeline(h, 0.5, [['ar15', 0.98, 1.17, 1.05, 1.15, 0.085], ['ar15', 1.36, 1.58, 1.37, 1.42, 0.205]], { hp: 110 })
     : timeline(h, 0.5, [['ar15', 15.98, 16.25, 16.1, 16.22, 0.085], ['ar15', 16.6, 17.0, 16.61, 16.68, 0.205]], { hp: 110 }))),
   rec('charge:smg', 'smg-charge', ['ar15'], 2, (v, h) => (v === 0
     ? timeline(h, 0.45, [['ar15', 15.98, 16.25, 16.1, 16.22, 0.065, 1, 1.06], ['ar15', 16.6, 17.0, 16.61, 16.68, 0.178, 1, 1.06]], { hp: 150 })
-    : timeline(h, 0.45, [['ar15', 0.98, 1.17, 1.05, 1.15, 0.065, 1, 1.08], ['ar15', 1.36, 1.62, 1.37, 1.42, 0.178, 1, 1.08]], { hp: 150 }))),
+    : timeline(h, 0.45, [['ar15', 0.98, 1.17, 1.05, 1.15, 0.065, 1, 1.08], ['ar15', 1.36, 1.58, 1.37, 1.42, 0.178, 1, 1.08]], { hp: 150 }))),
   rec('charge:pistol', 'pistol-charge', ['g17Slide2'], 2, (v, h) => (v === 0
     ? timeline(h, 0.4, [['g17Slide2', 3.7, 3.9, 3.78, 3.88, 0.06], ['g17Slide2', 5.08, 5.4, 5.1, 5.15, 0.151]], { hp: 200 })
     : timeline(h, 0.4, [['g17Slide2', 8.94, 9.15, 9.0, 9.12, 0.06], ['g17Slide2', 10.9, 11.2, 10.92, 10.96, 0.151]], { hp: 200 }))),
   // the machine gun's handle: the AR-15's two charging takes at a heavier tape speed (a Barrett
   // recording from field footage was tried: its wind and crowd were too loud under it)
   rec('charge:lmg', 'lmg-charge', ['ar15'], 2, (v, h) => (v === 0
-    ? timeline(h, 0.6, [['ar15', 0.98, 1.17, 1.05, 1.15, 0.12, 1, 0.84], ['ar15', 1.36, 1.62, 1.37, 1.42, 0.259, 1, 0.84]], { hp: 90 })
+    ? timeline(h, 0.6, [['ar15', 0.98, 1.17, 1.05, 1.15, 0.12, 1, 0.84], ['ar15', 1.36, 1.58, 1.37, 1.42, 0.259, 1, 0.84]], { hp: 90 })
     : timeline(h, 0.6, [['ar15', 15.98, 16.25, 16.1, 16.22, 0.12, 0.7, 0.84], ['ar15', 16.6, 17.0, 16.61, 16.68, 0.259, 1, 0.84]], { hp: 90 }))),
   rec('release:rifle', 'rifle-release', ['ar15'], 2, (v, h) => (v === 0
     ? timeline(h, 0.4, [['ar15', 9.15, 9.55, 9.17, 9.22, 0.036]], { hp: 110 })
@@ -382,9 +397,10 @@ export const FOLEY_RECIPES = [
   // the pump: view/actions.js PUMP over the Hammer's cycleTime: the back stroke's stop at 0.3 of it, home at 0.7
   rec('cycle:pump', 'pump', ['r870Pump'], 3, (v, h) => {
     const [b, f] = [[12.53, 12.665], [62.67, 62.805], [71.23, 71.355]][v];
-    return timeline(h, 0.65, [['r870Pump', b - 0.08, b + 0.09, b - 0.01, b + 0.08, 0.3 * PUMP_CYCLE, 0.55], ['r870Pump', f - 0.03, f + 0.18, f - 0.01, f + 0.04, 0.7 * PUMP_CYCLE]], { hp: 120 });
+    return timeline(h, 0.65, [['r870Pump', b - 0.08, b + 0.09, b - 0.01, b + 0.08, 0.3 * PUMP_CYCLE, 0.55], ['r870Pump', f - 0.03, f + 0.12, f - 0.01, f + 0.04, 0.7 * PUMP_CYCLE]], { hp: 120 });
   }),
-  rec('shell_insert', 'shell-insert', ['r870Handling'], 4, (v, h) => hit('r870Handling', [111.995, 114.325, 117.92, 122.99][v], { lead: 0.03, len: 0.2, tau: 0.05, hp: 160, win: [0.02, 0.03] })(h)),
+  // (the Remington 870 handling take's paired clicks were its safety and action lock, not shells: left out)
+  rec('shell_insert', 'shell-insert', ['shotgunLoading'], 4, (v, h) => hit('shotgunLoading', [4.385, 6.64, 7.08, 7.245][v], { lead: 0.02, len: 0.18, tau: 0.05, hp: 350, win: [0.02, 0.06] })(h)),
 
   // the machine gun's belt box (a steel ammunition box): the cover, the box, the belt
   rec('belt:open', 'belt-open', ['ammoBox'], 2, (v, h) => timeline(h, 0.5, [['ammoBox', [3.9, 9.25][v], [4.7, 10.0][v], [4.13, 9.48][v], [4.2, 9.54][v], 0.15]], { hp: 110 })),
@@ -395,8 +411,9 @@ export const FOLEY_RECIPES = [
 
   // the frag: the pin and ring pulled, the lever springing off; the throw
   rec('pin_pull', 'pin-pull', ['grenadePin', 'flickSpring'], 2, (v, h) => timeline(h, 0.4, [
-    ['grenadePin', [3.4, 0.06][v], [3.6, 0.3][v], [3.44, 0.09][v], [3.5, 0.14][v], 0.04],
-    ['flickSpring', 0.28, 0.5, 0.3, 0.36, 0.19, 0.6],
+    // the same tug of the ring, the second a hair slower and its lever later (another clink overshot the codec by 3 dB)
+    ['grenadePin', 3.4, 3.6, 3.44, 3.5, 0.04, 1, [1, 0.96][v]],
+    ['flickSpring', 0.28, 0.5, 0.3, 0.36, [0.19, 0.22][v], 0.6, [1, 0.97][v]],
   ], { hp: 300 })),
   rec('throw', 'throw', ['throwSwish'], 3, (v, h) => {
     const t = [0.39, 4.69, 7.13][v];

@@ -10,12 +10,12 @@ import { fileURLToPath } from 'node:url';
 import { SAMPLE_FILES } from '../client/src/audio/sampleFiles.js';
 import { createSamples } from '../client/src/audio/samples.js';
 import { createBank } from '../client/src/audio/bank.js';
-import { CATEGORY, STEP_KIND, WEAPON_LEVEL, KNIFE_STAB_THRUST } from '../client/src/audio/mix.js';
+import { CATEGORY, STEP_KIND, WEAPON_LEVEL, KNIFE_STAB_THRUST, HEARD_FLOOR, distanceGain } from '../client/src/audio/mix.js';
 import { accentOf } from '../client/src/audio/synth/mech.js';
 import { buildCatalogue } from '../client/src/audio/synth/catalogue.js';
 import { WEAPONS, WEAPON_LIST } from '../shared/weapons.js';
 import { FOOTSTEP_CLASSES } from '../shared/materials.js';
-import { FOLEY_SCOPE, FOLEY_NOT_COVERED, FOLEY_SOURCES, FOLEY_RECIPES, FOLEY_REFERENCE_LUFS, FOLEY_RATE } from '../tools/sfx/foley.mjs';
+import { FOLEY_SCOPE, FOLEY_NOT_COVERED, FOLEY_SOURCES, FOLEY_RECIPES, FOLEY_REFERENCE_LUFS, FOLEY_RATE, STEP_PEAK_DB, LAND_PEAK_DB } from '../tools/sfx/foley.mjs';
 import { REFERENCE_LUFS } from '../tools/sfx/recipes.mjs';
 import { SOURCES } from '../tools/sfx/sources.mjs';
 import { EV, createEventBus } from '../shared/events.js';
@@ -112,7 +112,10 @@ test('foley: levelled to the frozen targets; a sprinting step, even a hard landi
     for (const [i, v] of m.variants.entries()) {
       // at the target, or under it where reaching it would take more than 1.5 dB of limiting (a sharp click)
       assert.ok(v.lufs <= m.target + 0.5 && v.lufs >= m.target - 8, `${id} v${i}: ${v.lufs} LUFS against ${m.target}`);
-      if (v.lufs < m.target - 0.6) assert.ok(v.limited >= 1.4, `${id} v${i}: under its target only to spare its transient`);
+      // under it only where a cap held it: the limiter's 1.5 dB, a step's or landing's peak cap, or a lossy copy at -0.3 dBFS decoded
+      const recipe = FOLEY_RECIPES.find((r) => r.id === id);
+      const capped = v.limited >= 1.4 || (recipe.maxPeakDb !== undefined && v.peakDb >= recipe.maxPeakDb - 0.1) || v.decodeTrimDb < 0;
+      if (v.lufs < m.target - 0.6) assert.ok(capped, `${id} v${i}: under its target only where a cap held it`);
       assert.ok(v.limited <= 1.55, `${id} v${i}: limited ${v.limited} dB`);
     }
   }
@@ -128,6 +131,34 @@ test('foley: levelled to the frozen targets; a sprinting step, even a hard landi
     // a jump's landing (about 0.72 of a hard one) at full level, a hard landing at its most (1.25 x 1.2)
     const typical = Math.max(...land.variants.map((v) => v.lufs)) + db(CATEGORY.land.gain * 0.72);
     assert.ok(typical <= shot, `a landing on ${c} (${typical.toFixed(1)}) under the quietest shot (${shot.toFixed(1)})`);
+  }
+});
+
+test('foley: by peak too, a sprinting step and a jump\'s landing stay under the quietest shot; every file decodes under -0.3 dBFS', () => {
+  // the P9's shot at its class level and the shot category's gain, decoded from its files (2026-11-30)
+  const QUIETEST_SHOT_PEAK_DB = -14.4;
+  const db = (g) => 20 * Math.log10(g);
+  for (const c of FOOTSTEP_CLASSES) {
+    const step = Math.max(...MEASURED[`step:${c}`].variants.map((v) => v.peakDb));
+    assert.ok(step <= STEP_PEAK_DB + 0.05, `step:${c} peaks at ${step} dBFS`);
+    const sprint = step + db(CATEGORY.step.gain * STEP_KIND.sprint.gain);
+    assert.ok(sprint <= QUIETEST_SHOT_PEAK_DB - 1, `a sprint step on ${c} peaks at ${sprint.toFixed(1)}, the quietest shot at ${QUIETEST_SHOT_PEAK_DB}`);
+    const land = Math.max(...MEASURED[`land:${c}`].variants.map((v) => v.peakDb));
+    assert.ok(land <= LAND_PEAK_DB + 0.05 && land + db(CATEGORY.land.gain * 0.72) <= QUIETEST_SHOT_PEAK_DB - 1, `land:${c} peaks at ${land} dBFS`);
+  }
+  for (const id of covered) {
+    for (const [i, v] of MEASURED[id].variants.entries()) assert.ok(v.decodedDb <= -0.3, `${id} v${i} decodes to ${v.decodedDb} dBFS`);
+  }
+});
+
+test('foley: an enemy walking 18 m away is still heard on every surface (direction and distance read from the steps)', () => {
+  const cat = CATEGORY.step;
+  const g = cat.gain * STEP_KIND.walk.gain * distanceGain(18, cat.ref, cat.max, cat.rolloff);
+  assert.ok(g >= 0.004, `the player starts the voice (its gain ${g.toFixed(4)})`);
+  for (const c of FOOTSTEP_CLASSES) {
+    const quietest = Math.min(...MEASURED[`step:${c}`].variants.map((v) => v.peakDb));
+    const heard = g * 10 ** (quietest / 20);
+    assert.ok(heard >= HEARD_FLOOR * 4, `step:${c} at 18 m peaks at ${(20 * Math.log10(heard)).toFixed(1)} dBFS, 12 dB over the floor of hearing`);
   }
 });
 

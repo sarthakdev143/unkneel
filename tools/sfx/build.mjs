@@ -28,6 +28,8 @@ const TABLE = join(ROOT, 'client', 'src', 'audio', 'sampleFiles.js');
 const MEASURED = join(ROOT, 'tools', 'sfx', 'measured.json');
 /** Sample peak of every file: -1 dBFS, which leaves room for the lossy codecs' overshoot. */
 const CEILING = 0.89;
+/** Every file decodes, from either format, under -0.3 dBFS (a copy that overshoots is made again quieter). */
+const DECODED_MAX = 0.966;
 /** Silence before every file's content (endOnZero). */
 const PRE_PAD = 0.003;
 
@@ -230,8 +232,36 @@ for (const r of RECIPES) {
     const cap = r.maxLimit ?? Infinity;
     const vTarget = over > cap ? target - (over - cap) : target;
     chans = toLoudness(chans, vTarget, ceiling);
+    // `maxPeakDb`: a peak cap under the ceiling (a footstep's heel never peaks over a shot's)
+    if (r.maxPeakDb !== undefined) {
+      const k = Math.min(1, 10 ** (r.maxPeakDb / 20) / peakOf(chans));
+      for (const c of chans) for (let i = 0; i < c.length; i++) c[i] *= k;
+    }
+    if (peakOf(chans) > ceiling + 1e-4) throw new Error(`${r.id} v${v}: peak ${peakOf(chans)}`);
+    const name = `${r.file}-${v + 1}`;
+    const wav = join(tmp, `${name}.wav`);
+    // encoded, then decoded: a lossy copy that overshoots -0.3 dBFS (a sharp click at a low bit rate)
+    // is made again a little quieter, until both formats decode under it
+    const outs = [];
+    let decodedPeak = 0;
+    let decodeTrim = 1;
+    for (let pass = 0; pass < 5; pass++) {
+      writeWav(wav, chans);
+      outs.length = 0;
+      let decoded = 0;
+      for (const [kind, kbps] of DRY ? [] : [['webm', r.rate.webm], ['mp3', r.rate.mp3]]) {
+        const out = join(OUT, `${name}.${kind}`);
+        encode(wav, out, kind, kbps);
+        outs.push(out);
+        decoded = Math.max(decoded, peakOf(decode(out, r.channels)));
+      }
+      decodedPeak = decoded;
+      if (decoded <= DECODED_MAX) break;
+      const k = (DECODED_MAX / decoded) * 0.985;
+      decodeTrim *= k;
+      for (const c of chans) for (let i = 0; i < c.length; i++) c[i] *= k;
+    }
     const p = peakOf(chans);
-    if (p > ceiling + 1e-4) throw new Error(`${r.id} v${v}: peak ${p}`);
     // where the file is loudest (ms from its first sample: the hit a reload cue is timed by), its
     // loudness and length (measured.json: the tests read them, the game does not)
     let at = 0;
@@ -242,7 +272,7 @@ for (const r of RECIPES) {
         if (on < 0 && Math.abs(c[i]) >= p * 0.25) on = i;
       }
     }
-    each.push({ onsetMs: Math.round((on / SR) * 10000) / 10, peakMs: Math.round((at / SR) * 10000) / 10, lufs: Math.round(momentaryMax(chans) * 10) / 10, lenMs: Math.round((chans[0].length / SR) * 1000), limited: Math.max(0, Math.round(Math.min(over, cap) * 10) / 10) });
+    each.push({ onsetMs: Math.round((on / SR) * 10000) / 10, peakMs: Math.round((at / SR) * 10000) / 10, lufs: Math.round(momentaryMax(chans) * 10) / 10, peakDb: Math.round(20 * Math.log10(p) * 10) / 10, decodedDb: Math.round(20 * Math.log10(Math.max(1e-9, decodedPeak)) * 100) / 100, decodeTrimDb: Math.round(20 * Math.log10(decodeTrim) * 10) / 10, lenMs: Math.round((chans[0].length / SR) * 1000), limited: Math.max(0, Math.round(Math.min(over, cap) * 10) / 10) });
     if (v === 0) {
       // what the tests check against the targets: the length to -40 dB and the spectral centroid
       const mono = new Float32Array(chans[0].length);
@@ -257,13 +287,8 @@ for (const r of RECIPES) {
       });
       info = { ms: Math.round(d.peakAtMs + d.t40Ms), hz: Math.round(d.centroidHz), hp200: Math.round((momentaryMax(chans) - momentaryMax(thin)) * 10) / 10 };
     }
-    const name = `${r.file}-${v + 1}`;
-    const wav = join(tmp, `${name}.wav`);
-    writeWav(wav, chans);
     if (WAV) writeWav(join(WAV, `${name}.wav`), chans);
-    for (const [kind, kbps] of DRY ? [] : [['webm', r.rate.webm], ['mp3', r.rate.mp3]]) {
-      const out = join(OUT, `${name}.${kind}`);
-      encode(wav, out, kind, kbps);
+    for (const out of outs) {
       const buf = readFileSync(out);
       hash.update(buf);
       bytes += buf.length;

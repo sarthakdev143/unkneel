@@ -6484,21 +6484,29 @@ getSoundIds() -> string[]
   `charge:*`, `cycle:pump`, `cycle:bolt_manual`, `shell_insert`, `belt:*`, `holster`, `draw:*`, `ads:*`,
   `release:rifle`, `bolt:open` / `bolt:close`, `pin_pull`, `throw`, `knife:world` / `draw` / `stab` /
   `metal` / `wood` / `concrete`, `step:*`, `land:*`, `jump`, `vault`, `slide`, `gear`, `body_fall`,
-  `respawn`) play CC0 recordings of the real thing (real firearms handled, boots on each surface, kit,
-  holsters, a blade on steel, wood and cinderblock) and nothing else: no synthesised layer (cuts,
-  fades, filters, tape-speed changes and splices of one take only). Their table entries carry
+  `respawn`) play CC0 recordings (real firearms handled: an AR-15, a Glock 17, a Remington 870, a
+  Mauser 98k; boots on each surface, kit, holsters, a blade on steel, wood and cinderblock) and
+  nothing else: no synthesised layer (cuts, fades, filters, tape-speed changes and splices of one take
+  only). Where no CC0 recording of the real part was found a close one stands in (`foley.mjs` names
+  each): the SMG's and the machine gun's charging handles are the AR-15's at other tape speeds, the
+  SMG's magazines a Glock 17's, the bolt gun's magazine the AR-15's slowed, the machine gun's feed
+  cover, box and belt a steel ammunition box and rounds in a magazine. Their table entries carry
   `synth: false`: the bank never renders nor plays their recipes (`recordedOnly`), so each is silent
   until its files are installed and silent for good if they fail (the recipe stays for Node and the
   viewer). They load after the loadout's guns and the interface at low fetch priority, and while a
   match loads (`APP_STATE` `loading`) none of them starts a request (`samples.pause`): they never take
   bandwidth from the match's assets. Each is levelled to the synthesised sound it replaces
   (`FOLEY_REFERENCE_LUFS`), except the footsteps and landings, set so every surface reads alike and a
-  sprinting step stays 2 LU under the quietest shot at the same spot; a sharp click is levelled under
+  sprinting step stays 2 LU under the quietest shot at the same spot and its heel peaks 1 dB under that
+  shot's peak (`STEP_PEAK_DB`, `LAND_PEAK_DB` for a jump's landing; the synthesised steps had sat up to
+  9 LU louder, a sprint on sand over a pistol shot), and an enemy's walk is still clearly heard at
+  18 m; a file whose lossy copy would decode over -0.3 dBFS is made again a little quieter (the
+  build decodes both); a sharp click is levelled under
   its target rather than limited by more than 1.5 dB (`maxLimit`). Each reload sound's loudest point
   is its `accentOf` (3 ms of padding before it), so it lands on its first-person beat; the pump's back
   stroke stops at 0.3 and its slam lands at 0.7 of `cycleTime` from `LOCAL_CYCLE`, the manual bolt is
   back at 0.27, home at 0.53 and locked at 0.63 (the view's own curves). Opus 48 kbps and MP3 64 kbps,
-  mono. A surface's footsteps are 6 consecutive steps of one walk, and each player's steps alternate
+  mono. A surface's footsteps are six steps of one walk (consecutive where the walk allows), and each player's steps alternate
   the even and the odd takes (`bank.foot`: the two feet), never the take played last.
 - Everything else is synthesised, and so is every other recorded id's fallback. Each weapon `soundClass`
   is a distinct layered recipe (crack, body, thump, mechanism, tail) with per-shot variation.

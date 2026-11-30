@@ -84,9 +84,9 @@ function steps(surface) {
   const run = MOVE.STRIDE_SPRINT / MOVE.SPRINT_SPEED;
   const out = [];
   let t = 0;
-  for (let i = 0; i < 4; i++, t += walk) out.push({ t, id: `step:${surface}`, gain: STEP_KIND.walk.gain, rate: STEP_KIND.walk.rate, v: i });
-  t += 0.25;
-  for (let i = 0; i < 5; i++, t += run) out.push({ t, id: `step:${surface}`, gain: STEP_KIND.sprint.gain, rate: STEP_KIND.sprint.rate, v: 4 + i });
+  for (let i = 0; i < 3; i++, t += walk) out.push({ t, id: `step:${surface}`, gain: STEP_KIND.walk.gain, rate: STEP_KIND.walk.rate, v: i });
+  t += 0.15;
+  for (let i = 0; i < 4; i++, t += run) out.push({ t, id: `step:${surface}`, gain: STEP_KIND.sprint.gain, rate: STEP_KIND.sprint.rate, v: 3 + i });
   return out;
 }
 
@@ -98,11 +98,11 @@ const GROUPS = [
   { title: 'SMG reload (Vesper, empty)', cues: reload('vesper', true) },
   { title: 'Bolt rifle reload (Longbow, empty)', cues: squeeze(reload('longbow', true), 1.0, 0.6) },
   { title: 'Machine gun reload (Bulwark; the waits shortened)', cues: squeeze(reload('bulwark', false), 1.3, 1.6) },
-  { title: 'Shotgun: three shells, then the pump (Hammer)', cues: squeeze(reload('hammer', true, 3), 0, 0.7).filter((c) => c.t >= 0) },
-  { title: 'Footsteps on concrete: walk, then run', cues: steps('concrete') },
-  { title: 'Footsteps on metal: walk, then run', cues: steps('metal') },
-  { title: 'Footsteps on wood: walk, then run', cues: steps('wood') },
-  { title: 'Footsteps on gravel: walk, then run', cues: steps('gravel') },
+  { title: 'Shotgun: three shells, then the pump (Hammer)', cues: squeeze(reload('hammer', true, 3), 0, 0.7).filter((c) => c.t >= 0), note: 'Both on the pump timing of this branch (the slam on the view\'s rack).' },
+  { title: 'Footsteps on concrete: walk, then run', cues: steps('concrete'), note: 'An enemy 3 m away. The recorded steps sit lower on purpose: the synthesised ones were louder than a pistol shot.' },
+  { title: 'Footsteps on metal: walk, then run', cues: steps('metal'), note: 'An enemy 3 m away. The recorded steps sit lower on purpose: the synthesised ones were louder than a pistol shot.' },
+  { title: 'Footsteps on wood: walk, then run', cues: steps('wood'), note: 'An enemy 3 m away. The recorded steps sit lower on purpose: the synthesised ones were louder than a pistol shot.' },
+  { title: 'Footsteps on gravel: walk, then run', cues: steps('gravel'), note: 'An enemy 3 m away. The recorded steps sit lower on purpose: the synthesised ones were louder than a pistol shot.' },
   {
     title: 'Jump and landing (concrete)',
     cues: [{ t: 0, id: 'jump', gain: 0.5 }, { t: 0.55, id: 'land:concrete', gain: 0.72 * 0.5 }],
@@ -114,18 +114,18 @@ const GROUPS = [
   { title: 'Frag: the pin, then the throw', cues: [{ t: 0, id: 'pin_pull' }, { t: 0.75, id: 'throw' }] },
 ];
 
-const CARD = 0.9;
-const GAP = 0.55;
-const TAIL = 0.6;
+const CARD = 0.6;
+const GAP = 0.35;
+const TAIL = 0.35;
 const segs = [];
 const parts = [];
 let t = 0.3;
 for (const g of GROUPS) {
   const card = t;
   t += CARD;
-  const span = Math.max(...g.cues.map((c) => c.t)) + 0.7;
+  const span = Math.max(...g.cues.map((c) => c.t)) + 0.55;
   for (const [kind, get] of [['before', synth], ['after', recorded]]) {
-    segs.push({ title: g.title, kind, from: t, to: t + span, card });
+    segs.push({ title: g.title, note: g.note || '', kind, from: t, to: t + span, card });
     const seen = {};
     for (const c of g.cues) {
       const v = c.v ?? (seen[c.id] = (seen[c.id] ?? -1) + 1);
@@ -162,8 +162,11 @@ if (video) {
     `drawtext=fontfile='${font}':text='UNKNEEL  -  weapon handling and movement foley':x=60:y=40:fontsize=26:fontcolor=0x8a9099`,
   ];
   const titles = new Map();
-  for (const s of segs) titles.set(s.title, { from: s.card, to: Math.max(titles.get(s.title)?.to ?? 0, s.to) });
-  for (const [title, w] of titles) draws.push(`drawtext=fontfile='${font}':text='${esc(title)}':x=60:y=200:fontsize=48:fontcolor=white:enable='between(t,${w.from.toFixed(2)},${(w.to + 0.3).toFixed(2)})'`);
+  for (const s of segs) titles.set(s.title, { from: s.card, to: Math.max(titles.get(s.title)?.to ?? 0, s.to), note: s.note });
+  for (const [title, w] of titles) {
+    draws.push(`drawtext=fontfile='${font}':text='${esc(title)}':x=60:y=200:fontsize=48:fontcolor=white:enable='between(t,${w.from.toFixed(2)},${(w.to + 0.3).toFixed(2)})'`);
+    if (w.note) draws.push(`drawtext=fontfile='${font}':text='${esc(w.note)}':x=60:y=360:fontsize=22:fontcolor=0x8a9099:enable='between(t,${w.from.toFixed(2)},${(w.to + 0.3).toFixed(2)})'`);
+  }
   for (const s of segs) {
     const label = s.kind === 'before' ? 'BEFORE  -  synthesised (what the game played)' : 'AFTER  -  recorded (CC0 recordings, this branch)';
     const color = s.kind === 'before' ? '0xc98b6b' : '0x7fd1a8';
