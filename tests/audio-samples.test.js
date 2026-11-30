@@ -1,7 +1,7 @@
 // audio: the recorded sounds (CONTRACT 9.11). The shipped files and their table
 // (client/src/audio/sampleFiles.js, written by tools/sfx/build.mjs), their licences, the
 // targets of the hit, headshot and kill sounds, and the loader that fetches, decodes and installs
-// them into the sound bank with the synthesised recipe as the fallback.
+// them into the sound bank: recorded or silent (the game holds no recipe; the tests and tools still do).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -22,6 +22,7 @@ import { createAudio } from '../client/src/audio/index.js';
 import { SOUND_CHECK } from '../client/src/ui/shell/settingsModel.js';
 import { RECORDED_ONLY, PER_MAP } from '../client/src/audio/recordedOnly.js';
 import { afterGunSampleIds } from '../client/src/audio/samples.js';
+import { SOUND_INDEX } from '../client/src/audio/soundIndex.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const AUDIO = join(ROOT, 'client', 'public', 'audio');
@@ -41,7 +42,7 @@ test('samples: every gun, the hit feedback, the stingers and the interface have 
     assert.ok(SAMPLE_FILES[id], id);
   }
   const ids = new Set(buildCatalogue().map((e) => e.id));
-  for (const id of Object.keys(SAMPLE_FILES)) assert.ok(ids.has(id), `${id} keeps a synthesised fallback`);
+  for (const id of Object.keys(SAMPLE_FILES)) assert.ok(ids.has(id), `${id} is a sound id of the game`);
   // eight different firearms: no two guns share a source recording for their report
   const reports = GUNS.map((w) => SAMPLE_FILES[`shot:${w.id}`].sources[0]);
   assert.equal(new Set(reports).size, 8, 'one recording per gun');
@@ -485,20 +486,29 @@ test('engine: a few seconds idle on the menu start the loading without a gesture
   }
 });
 
-test('engine: with every request stalled, nothing sounds (the game has no recipe), and the requests are late, not abandoned', { timeout: 30000 }, async () => {
-  const stalled = (url, init) => new Promise((resolve, reject) => init?.signal?.addEventListener?.('abort', () => reject(new Error('aborted'))));
+test('engine: with every request stalled, no id sounds (the game has no recipe), and the requests are late, not abandoned', { timeout: 30000 }, async () => {
+  // every download hangs but the loadout's first gun's (asked for first): it is the proof that a played id does sound
+  const stalled = (url, init) => (url.startsWith('audio/shot-longbow-')
+    ? Promise.resolve({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) })
+    : new Promise((resolve, reject) => init?.signal?.addEventListener?.('abort', () => reject(new Error('aborted')))));
   const e = engineWithFiles(stalled, { timeoutMs: 80 });
   try {
     e.events.emit(EV.FIRST_GESTURE, {});
-    const n = e.ac.sources.length;
-    for (let i = 0; i < 20; i++) {
-      e.audio.play('shot:kr7');
-      e.audio.play('ui:click');
-      await settle(25);
+    for (let i = 0; i < 40 && e.commands['audio.stats']().samples.ready < 1; i++) await settle(10);
+    e.ac.state = 'running';
+    const ids = SOUND_INDEX.map((x) => x.id).filter((id) => id !== 'shot:longbow');
+    assert.ok(ids.length > 100, `every id of the game (${ids.length})`);
+    const at = { x: 1, y: 1, z: -3 };
+    for (let round = 0; round < 3; round++) {
+      const n = e.ac.sources.length;
+      for (const id of ids) e.audio.play(id, at);
+      assert.equal(e.ac.sources.length, n, `no id sounds without its file (round ${round + 1})`);
+      e.audio.play('shot:longbow', at);
+      assert.equal(e.ac.sources.length, n + 1, 'the gun whose files came does');
+      await settle(40);
     }
-    assert.equal(e.ac.sources.length, n, 'no shot and no click without their files');
     const stats = e.commands['audio.stats']().samples;
-    assert.ok(stats.late > 0 && stats.failed === 0 && stats.ready === 0, `late, still coming: ${JSON.stringify(stats)}`);
+    assert.ok(stats.late > 0 && stats.failed === 0 && stats.ready === 1, `late, still coming: ${JSON.stringify(stats)}`);
   } finally {
     e.restore();
   }
