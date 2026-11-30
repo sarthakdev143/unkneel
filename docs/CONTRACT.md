@@ -5871,9 +5871,9 @@ and uploads their atlases before the world goes into the scene; packs the next b
 disposed. Every prop of a pack is one slot on the pack's one material (a `MeshStandardMaterial` on the
 atlas, vertex colour = the placer's per-instance tone, indirect light scaled by the baked ambient), so it
 instances like any prop: one draw call per prop type. Collision stays the PropDef's boxes; the fit rules
-of step 3 hold for every LOD. Cordon's first match (2026-11-30), world + kit + photo surfaces: low
-1,260 KB (422 + 544 + 294), high 3,257 KB (431 + 1,465 + 1,361); `tests/build-size` caps every kit's
-kit and photo files at 1,000 KB (low), 3,200 KB (high) and 4,150 KB (all).
+of step 3 hold for every LOD. Cordon's first match (2026-11-30, dressed), world + kit + photo surfaces +
+photo decals: low 1,572 KB (552 + 637 + 294 + 89), high 3,675 KB (567 + 1,658 + 1,361 + 89);
+`tests/build-size` caps every kit's kit and photo files at 1,000 KB (low), 3,200 KB (high) and 4,150 KB (all).
 
 ### 9.8 viewmodel — `ctx.viewmodel`
 
@@ -8271,10 +8271,10 @@ parts 6 m up), `pipe_run` (on a wall face), `traffic_cone` (below the knee), `se
 | `drydock` | Drydock | no | `shared/maps/drydock.js` | Container port at golden hour. A long quay sight line, a tight container maze and a warehouse interior. |
 | `sandhaven` | Sandhaven | no | `shared/maps/sandhaven.js` | Sun-bleached desert town. A market square, narrow alleys, rooftops and a walled courtyard. |
 | `railyard` | Railyard | no | `shared/maps/railyard.js` | Freight yard at dusk. Wagon sight lines, a two-floor switch tower and an engine house of pits and catwalks. |
-| `cordon` | Cordon | no | `shared/maps/cordon.js` | Quarantined city block on a cold morning. A shuttered alley with a fire escape, a checkpoint street and a walled car park. |
+| `cordon` | Cordon | yes (until the owner signs it off) | `shared/maps/cordon.js` | Quarantined city block on a cold morning. A shuttered alley with a fire escape, a checkpoint street and a walled car park. |
 | `testrange` | Proving Ground | yes | `shared/maps/testrange.js` | Compact training yard with a two-storey office, cover lanes and a vehicle ramp. |
 
-Cordon (92 × 72 m, mirrored about x = 0) is drawn only with photo surfaces (`city_*`) and the Cordon kit (`kit_*`): no procedural prop, no decal, and every light `fixture: 'none'` (no generated fixture mesh; its sodium lights stand at `kit_street_lamp` posts) (`tests/map-cordon-design`). Its three lanes (alley 8 m, street 18 m, courtyard 16 m) hold no open standing sight line over 60 m, and its cover keeps the RISE heights (kneel shoot-over 0.8–1.0 m, kneel-hide 1.2–1.42 m, full from 1.6 m).
+Cordon (92 × 72 m, mirrored about x = 0) is drawn only with photo surfaces (`city_*`), the Cordon kit (`kit_*`) and CC0 photo decals (`photo_*`, 9.7): no procedural prop, no painted decal (its overhead wires, thin catenaries, are the one modelled exception), and every light `fixture: 'none'` (no generated fixture mesh; its sodium lights stand at `kit_street_lamp` posts) (`tests/map-cordon-design`). Its three lanes (alley 8 m, street 18 m, courtyard 16 m) hold no open standing sight line over 60 m, and its cover keeps the RISE heights (kneel shoot-over 0.8–1.0 m, kneel-hide 1.2–1.42 m, full from 1.6 m).
 
 Lighting presets carry `ambience` and `backdrop` ids: `harbour` (Drydock, Railyard at dusk, and Cordon's ambience), `desert` (Sandhaven), `range` (Proving Ground), and the `city` backdrop (Cordon). `DEFAULT_LIGHTING` in `shared/maps/builder.js` lists every field with a neutral value.
 

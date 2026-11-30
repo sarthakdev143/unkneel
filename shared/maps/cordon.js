@@ -14,11 +14,20 @@
 //   +-------+------------------- HOUSING ----------------------+-------+
 //
 // Every visible thing is architecture on the photo surfaces (city_brick, city_asphalt, city_pavement,
-// city_concrete) or a real CC0 kit prop (kit_*): no procedural props and no decals. Cover keeps the RISE
+// city_concrete), a real CC0 kit prop (kit_*) or a CC0 photo decal (photo_*): no procedural props and no
+// painted decals; the overhead wires are the one modelled exception. Cover keeps the RISE
 // heights (CONTRACT 5.4 / 6.4): kneel shoot-over 0.8-1.0 m (Jersey barriers, sandbags, crates,
 // planters, the shop counter), kneel-hide 1.2-1.4 m (covered cars, tall crates, a cabinet on its plinth,
 // a tall barrier on its kerb) and full cover from 1.6 m (T-walls, kiosks, the checkpoint hut). The two
 // raised places (the alley fire escape and the clinic over the street) stand at +3.2.
+//
+// Known bot limitation (2026-11-30, the lead accepted it; the geometry is laid out for people, not
+// bent for bots): bots play this as a two-lane map. Over 300 bot-only matches (tools/rise-rate,
+// --occupancy) they spend about 4% of their time in Shutter Alley and take about 1% of the downs there
+// (the street and the arch about 65% and 14%), and veterans rise from 35.4% of their downs (recruits
+// 29.1%, regulars 29.3%; Railyard and Drydock 30.8%), because they fight from cover and hold vantages
+// where the contact is. Nine variants (spawns, chicane, a second pass, a wider mouth, lane-weighted
+// pushes, lane vantages) moved the alley by at most a point. People are expected to use its flank.
 
 import { MapBuilder } from './builder.js';
 import { SOLID } from '../constants.js';
