@@ -6446,7 +6446,10 @@ getSoundIds() -> string[]
   as does `setTransientMute(true)` without changing settings.
   Drop-in tracks (`client/public/music/<menu|match|victory|defeat>.<ext>`, listed by the build in
   `music/manifest.json`, see docs/MUSIC.md) stream through the music bus in place of the synthesised
-  menu theme and end-of-match stings. 3D sources use
+  menu theme and end-of-match stings. The synthesised catalogue renders in the bank's worker from the first gesture (or a
+  page that already had one) in priority order, the menu theme second, except when the page is not on its way to Home
+  (CrazyGames' boot, whose launch goes into a match, or a match): then it is last of the first takes (coldstart: its
+  2 s of rendering ran through the match load) and Home asks for it when it shows. 3D sources use
   HRTF panners (≤ 12, the rest equal-power), distance low-pass (air absorption), and for gunfire
   beyond 60 m a delayed (distance / 343 s), duller "distant report". Reverb send to one of two
   generated impulse responses: outdoor slap or interior room, chosen by

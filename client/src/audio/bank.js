@@ -226,8 +226,11 @@ export function createBank(opts = {}) {
      * available: pass false while muted, call again with true when sound is
      * wanted.
      * @param {boolean} [onMainThread]
+     * @param {{menuLast?: boolean}} [opts] menuLast: the page is not on its way to Home (CrazyGames' launch, a
+     *   match): the menu theme (about 2 s of rendering on the HD 4000 laptop) goes after every other first take
+     *   instead of second, so it no longer renders through the match load (coldstart); Home asks for it when it shows
      */
-    warm(onMainThread = true) {
+    warm(onMainThread = true, opts = {}) {
       if (disposed) return;
       if (onMainThread) mainThread = true;
       if (warmStarted) {
@@ -236,6 +239,7 @@ export function createBank(opts = {}) {
       }
       warmStarted = true;
       const rank = (id) => {
+        if (opts.menuLast && id === 'music:menu') return FIRST.length + 1;
         const i = FIRST.findIndex((p) => id.startsWith(p));
         return i < 0 ? FIRST.length : i;
       };
