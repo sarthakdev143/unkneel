@@ -1,0 +1,222 @@
+{
+  "kit": "quarry",
+  "modelRes": "1k",
+  "lods": [
+    {
+      "res": 2048,
+      "normal": 1024,
+      "orm": 512,
+      "padding": 6,
+      "quality": [
+        80,
+        82,
+        80
+      ]
+    },
+    {
+      "res": 1024,
+      "normal": 512,
+      "orm": 256,
+      "padding": 3,
+      "quality": [
+        78,
+        80,
+        78
+      ]
+    }
+  ],
+  "props": [
+    {
+      "id": "kit_cliff_big",
+      "parts": [
+        {
+          "source": "namaqualand_cliff_02",
+          "yaw": 180,
+          "scale": [
+            0.5,
+            0.75,
+            0.25
+          ],
+          "at": [
+            0.218,
+            0.12,
+            0.547
+          ],
+          "grade": {
+            "saturation": 0.18,
+            "gain": [
+              1,
+              1,
+              1.03
+            ]
+          }
+        }
+      ],
+      "anchor": "none",
+      "tris": [
+        4000,
+        1600
+      ]
+    },
+    {
+      "id": "kit_cliff",
+      "parts": [
+        {
+          "source": "namaqualand_cliff_01",
+          "yaw": 180,
+          "scale": [
+            0.9,
+            0.9,
+            0.3
+          ],
+          "at": [
+            0.243,
+            0.378,
+            0.234
+          ],
+          "grade": {
+            "saturation": 0.18,
+            "gain": [
+              1,
+              1,
+              1.03
+            ]
+          }
+        }
+      ],
+      "anchor": "none",
+      "tris": [
+        3000,
+        1200
+      ]
+    },
+    {
+      "id": "kit_rockface",
+      "parts": [
+        {
+          "source": "rock_face_01",
+          "yaw": 180,
+          "scale": [
+            1,
+            0.9,
+            0.3
+          ],
+          "at": [
+            0.345,
+            0.027,
+            0.108
+          ],
+          "grade": {
+            "saturation": 0.18,
+            "gain": [
+              1,
+              1,
+              1.03
+            ]
+          }
+        }
+      ],
+      "anchor": "none",
+      "tris": [
+        2000,
+        800
+      ]
+    },
+    {
+      "id": "kit_rockface_small",
+      "parts": [
+        {
+          "source": "rock_face_02",
+          "yaw": 180,
+          "scale": [
+            1.2,
+            1,
+            0.35
+          ],
+          "at": [
+            -1.086,
+            0.14,
+            0.329
+          ],
+          "grade": {
+            "saturation": 0.18,
+            "gain": [
+              1,
+              1,
+              1.03
+            ]
+          }
+        }
+      ],
+      "anchor": "none",
+      "tris": [
+        1500,
+        600
+      ]
+    },
+    {
+      "id": "kit_talus",
+      "anchor": "ground",
+      "tris": [
+        2000,
+        800
+      ],
+      "parts": [
+        {
+          "source": "namaqualand_rocks_01",
+          "scale": 3,
+          "at": [
+            0,
+            0,
+            0
+          ],
+          "grade": {
+            "saturation": 0.18,
+            "gain": [
+              1,
+              1,
+              1.03
+            ]
+          }
+        },
+        {
+          "source": "namaqualand_stones_01",
+          "scale": 3,
+          "at": [
+            0.4,
+            0,
+            0.45
+          ],
+          "yaw": 12,
+          "grade": {
+            "saturation": 0.18,
+            "gain": [
+              1,
+              1,
+              1.03
+            ]
+          }
+        },
+        {
+          "source": "namaqualand_rocks_01",
+          "scale": 2.2,
+          "at": [
+            -0.6,
+            0,
+            0.7
+          ],
+          "yaw": 170,
+          "grade": {
+            "saturation": 0.18,
+            "gain": [
+              1,
+              1,
+              1.03
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "surfaces": []
+}

@@ -166,7 +166,8 @@ async function gather(entry) {
     const place = new THREE.Matrix4().compose(
       new THREE.Vector3(...(part.at || [0, 0, 0])),
       new THREE.Quaternion().setFromEuler(new THREE.Euler((part.tilt || [0, 0])[0] * DEG, (part.yaw || 0) * DEG, (part.tilt || [0, 0])[1] * DEG, 'YXZ')),
-      new THREE.Vector3(1, 1, 1),
+      // `scale`: a number or [x, y, z] (a rock scan sized to a face; normals follow the normal matrix).
+      new THREE.Vector3(...(Array.isArray(part.scale) ? part.scale : [part.scale ?? 1, part.scale ?? 1, part.scale ?? 1])),
     );
     let any = false;
     for (const { name, mesh, matrix } of meshNodes(doc)) {
@@ -176,13 +177,16 @@ async function gather(entry) {
       n3.getNormalMatrix(m4);
       for (const prim of mesh.listPrimitives()) {
         const mat = prim.getMaterial();
-        const key = `${part.source}/${mat.getName()}`;
+        // `grade` (the part's, else the prop's): the colour pulled toward its luminance and scaled, so a
+        // brown scan matches the map's grey stone. Part of the key: one source graded two ways is two materials.
+        const grade = part.grade || entry.grade || null;
+        const key = `${part.source}/${mat.getName()}${grade ? JSON.stringify(grade) : ''}`;
         let mi = matIndex.get(key);
         if (mi === undefined) {
           mi = mats.length;
           matIndex.set(key, mi);
           const tex = (t) => (t ? decodeJpeg(textureFile(part.source, t)) : null);
-          mats.push({ key, color: tex(mat.getBaseColorTexture()), normal: tex(mat.getNormalTexture()), orm: tex(mat.getMetallicRoughnessTexture()), factor: mat.getBaseColorFactor() });
+          mats.push({ key, color: tex(mat.getBaseColorTexture()), normal: tex(mat.getNormalTexture()), orm: tex(mat.getMetallicRoughnessTexture()), factor: mat.getBaseColorFactor(), grade });
         }
         const pos = prim.getAttribute('POSITION').getArray();
         const nor = prim.getAttribute('NORMAL')?.getArray();
@@ -570,6 +574,14 @@ function bake(lows, highs, res) {
           color[o] = tmp[0] * f[0];
           color[o + 1] = tmp[1] * f[1];
           color[o + 2] = tmp[2] * f[2];
+          if (mat.grade) {
+            // saturation 0..1 (0: grey), gain [r, g, b] (default 1): in the image's own (sRGB) values.
+            const g = mat.grade;
+            const l = 0.2126 * color[o] + 0.7152 * color[o + 1] + 0.0722 * color[o + 2];
+            const sat = g.saturation ?? 1;
+            const gain = g.gain || [1, 1, 1];
+            for (let c = 0; c < 3; c++) color[o + c] = Math.min(255, (l + (color[o + c] - l) * sat) * gain[c]);
+          }
           if (mat.orm) {
             sample(mat.orm, u, v, tmp);
             orm[o] = tmp[0];
