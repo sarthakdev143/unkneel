@@ -263,9 +263,9 @@ const IMPACTS = [
     [['metalFoley', 0.1, { len: 0.34, hold: 0.01, tau: 0.09, hp: 400 }], [k('Plate1'), 0.05, { len: 0.2, tau: 0.06, hp: 800, gain: 0.4 }]],
   ]),
   oneShot('impact:wood', 'imp-wood', [
-    [['rockWood1', 0.17, { len: 0.26, hold: 0.025, tau: 0.1, hp: 150 }], ['woodCrack', 0.06, { len: 0.15, tau: 0.05, hp: 1500, gain: 0.35, delay: 0.004 }]],
-    [['rockWood2', 0.09, { len: 0.26, hold: 0.025, tau: 0.1, hp: 150 }], [k('Wood1'), 0.05, { len: 0.2, tau: 0.06, hp: 300, gain: 0.5 }]],
-    [['rockWood4', 0.07, { len: 0.26, hold: 0.025, tau: 0.1, hp: 150 }], [k('Plank1'), 0.05, { len: 0.2, tau: 0.06, hp: 300, gain: 0.5 }]],
+    [['rockWood1', 0.17, { len: 0.26, hold: 0.025, tau: 0.1, hp: 150 }], ['woodCrack', 0.06, { len: 0.2, tau: 0.08, hp: 900, gain: 0.6, delay: 0.004 }], [k('Wood1'), 0.05, { len: 0.25, tau: 0.1, hp: 250, gain: 0.7, delay: 0.002 }]],
+    [['rockWood2', 0.09, { len: 0.26, hold: 0.025, tau: 0.1, hp: 150 }], [k('Wood1'), 0.05, { len: 0.25, tau: 0.1, hp: 250, gain: 0.8 }]],
+    [['rockWood4', 0.07, { len: 0.26, hold: 0.025, tau: 0.1, hp: 150 }], [k('Plank1'), 0.05, { len: 0.25, tau: 0.1, hp: 250, gain: 0.8 }]],
   ]),
   oneShot('impact:glass', 'imp-glass', [
     [['glassBreak', 0.4, { len: 0.4, hold: 0.03, tau: 0.12, hp: 900 }]],
@@ -291,7 +291,7 @@ const IMPACTS = [
 
 // Casings: brass and plastic hulls on the ground under the shooter. A pistol's case is a rifle's take played
 // quicker (smaller brass rings higher). On soft ground a case makes no sound worth a voice: cut (recordedOnly.js).
-const brass = (src, at, o = {}) => [src, at, { len: 0.38, hold: 0.01, tau: 0.09, hp: 900, lp: 13000, eq: [['peak', 4200, 0.8, 4]], ...o }];
+const brass = (src, at, o = {}) => [src, at, { len: 0.38, hold: 0.01, tau: 0.09, hp: 900, lp: 10500, eq: [['lp', 10500, 0.7], ['peak', 4200, 0.8, 4]], ...o }];
 const SHELLS = [
   oneShot('shell:rifle:hard', 'shell-rifle-hard', [
     [brass('casingsConcrete2', 0.07)], [brass('casingsConcrete2', 3.28)], [brass('brassConcrete', 4.0, { win: 0.2 })],
@@ -420,7 +420,7 @@ const AMBIENCE = [
   loop('amb:harbour', 'bed-harbour', 'wharfWater', { from: 25, len: 32, rate: RATE.bed, hp: 50 }),
   loop('amb:desert', 'bed-desert', 'desertGrass', { from: 97, len: 32, rate: RATE.bed, hp: 45 }),
   loop('amb:range', 'bed-range', 'windGrass', { from: 66, len: 32, rate: RATE.bed, hp: 45 }),
-  loop('amb:room', 'bed-room', 'hallTone', { from: 186, len: 32, rate: RATE.bed, hp: 30 }),
+  loop('amb:room', 'bed-room', 'hallTone', { from: 186, len: 32, rate: RATE.bed, hp: 75, eq: [['peak', 420, 0.8, 2]] }),
   loop('emit:generator', 'emit-generator', 'dieselGen', { from: 40, len: 12, xfade: 0.6, channels: 1, rate: RATE.emitter, hp: 110, eq: [['peak', 500, 0.8, 4], ['peak', 1600, 0.8, 3]], align: 0.05 }),
   loop('emit:ac', 'emit-ac', 'acUnit', { from: 18, len: 10, xfade: 0.6, channels: 1, rate: RATE.emitter, hp: 50, align: 0.05 }),
   loop('emit:fire', 'emit-fire', 'fireAmb', { from: 4, len: 16, xfade: 0.8, channels: 1, rate: RATE.emitter, hp: 60, ceiling: 0.56 }),
