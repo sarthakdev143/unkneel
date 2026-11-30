@@ -77,13 +77,13 @@ function instrument() {
 }
 
 /** In the page: the marker's pixels (the frame drawn with it, then without it), its state, the HUD's words. */
-async function look() {
-  return page.evaluate(async () => {
+async function look(pixels = true) {
+  return page.evaluate(async (pixels) => {
     const ctx = window.__bl.ctx;
     const marker = await ctx.characters.loadBountyMarker();
     const state = marker ? marker.state() : null;
     let px = -1;
-    if (marker && marker.sprite.visible) {
+    if (pixels && marker && marker.sprite.visible) {
       const R = ctx.engine.renderer;
       const gl = R.getContext();
       const w = gl.drawingBufferWidth;
@@ -107,15 +107,18 @@ async function look() {
     const text = (sel) => [...document.querySelectorAll(sel)].map((n) => [...n.children].map((c) => c.textContent.trim()).filter(Boolean).join(' ')).filter(Boolean);
     // The minimap's brass (the holder's blip and ping, --hud-accent #c9a66b) in its canvas.
     let mapBrass = 0;
+    let dial = null;
     const mc = document.querySelector('.hud-map__canvas');
     const mg = mc && mc.getContext('2d');
     if (mg && mc.width > 0) {
       const d = mg.getImageData(0, 0, mc.width, mc.height).data;
       for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 128 && Math.abs(d[i] - 201) < 28 && Math.abs(d[i + 1] - 166) < 28 && Math.abs(d[i + 2] - 107) < 32 && d[i] > d[i + 2] + 50) mapBrass++;
+      // The dial as drawn now (a slow renderer's next frame may already have let a ping go before a screenshot).
+      if (mapBrass > 0) dial = mc.toDataURL('image/png');
     }
     const line = document.querySelector('.hud-wanted');
     return {
-      holder: ctx.game.getMostWanted(), you: ctx.game.getLocalId(), marker: state, markerPx: px, mapBrass,
+      holder: ctx.game.getMostWanted(), you: ctx.game.getLocalId(), marker: state, markerPx: px, mapBrass, dial,
       hud: window.__bl.commands().includes('hud.bounty') ? window.__bl.exec('hud.bounty') : null,
       view: (() => {
         const v = ctx.game.getRemotePlayer(ctx.game.getMostWanted());
@@ -124,7 +127,7 @@ async function look() {
       times: { server: Math.round(ctx.game.getServerTime()), frame: Math.round(ctx.debug.frame.now), perf: Math.round(performance.now()) },
       feed: text('.hud-feed__row:not(.is-free) .hud-feed__box'), wantedLine: line ? { on: line.classList.contains('is-on'), text: line.textContent.trim() } : null,
     };
-  });
+  }, pixels);
 }
 
 async function shot(name) {
@@ -209,6 +212,7 @@ try {
     await page.setViewportSize({ width: w, height: h });
     await sleep(3500);
     const seen = await look();
+    seen.dial = !!seen.dial;
     const file = await shot('marker');
     summary.checks[`marker ${w}x${h}`] = { file, ...seen };
     if (!seen.marker?.visible || !(seen.markerPx > 12)) fail.push(`marker ${w}x${h}: not drawn (${JSON.stringify(seen.marker)}, ${seen.markerPx} px)`);
@@ -249,7 +253,7 @@ try {
   }
   // ---- 4. an enemy holder out of sight, far off: the minimap's brass ping ----
   placeAt(e2, 6, 10);
-  const before = (await look()).mapBrass;
+  const before = (await look(false)).mapBrass;
   summary.checks.mapBrassBefore = before;
   crown(e2.player, 9);
   await holderIs(e2.player.id);
@@ -258,12 +262,19 @@ try {
     await page.setViewportSize({ width: w, height: h });
     // A ping lasts 2 s of the 4: wait until the brass is on the dial (a slow renderer draws a few frames a second).
     let seen = null;
-    const end = Date.now() + 20000;
+    // Cheap polls (no 3D re-render): a ping is on the dial for one frame of a slow renderer.
+    const end = Date.now() + 40000;
     do {
-      seen = await look();
+      seen = await look(false);
       if (seen.mapBrass > before + 5) break;
       await sleep(150);
     } while (Date.now() < end);
+    if (seen.dial) {
+      const dialFile = `minimap-dial-${w}x${h}.png`;
+      writeFileSync(join(out, dialFile), Buffer.from(seen.dial.split(',')[1], 'base64'));
+      summary.shots.push(dialFile);
+    }
+    seen.dial = !!seen.dial;
     summary.checks[`minimap ${w}x${h}`] = { file: await shot('minimap-ping'), ...seen };
     if (!(seen.mapBrass > before + 5)) fail.push(`minimap ${w}x${h}: no brass ping drawn (${seen.mapBrass} px, ${before} before)`);
   }
@@ -272,6 +283,7 @@ try {
 } finally {
   clearInterval(keep);
   summary.fail = fail;
+  for (const c of Object.values(summary.checks)) if (c && typeof c.dial === 'string') c.dial = true;
   writeFileSync(join(out, 'bounty-summary.json'), JSON.stringify(summary, null, 2));
   console.log(JSON.stringify({ shots: summary.shots, fail, pageErrors }, null, 2));
   await browser.close().catch(() => {});
