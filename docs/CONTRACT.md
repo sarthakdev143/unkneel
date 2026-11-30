@@ -8096,7 +8096,7 @@ Every other prop that draws more than its bullet-stopping boxes is seen through,
 parts 6 m up), `pipe_run` (on a wall face), `traffic_cone` (below the knee), `sedan`, `pickup`,
 `table`, `desk` (small trim and odds and ends).
 
-103 props.
+99 props.
 
 **container**
 
@@ -8223,28 +8223,24 @@ parts 6 m up), `pipe_run` (on a wall face), `traffic_cone` (below the knee), `se
 | `kit_storage_cart` | 1.62 × 1.38 × 1.12 | yes | no | yes | [-0.807, 0, -0.556] → [0.807, 1.377, 0.556] painted_metal pen 0.6 | bluestone | Green steel storage cart with two shelves and a locker, kneel-hide height. |
 | `kit_tool_cart` | 1.29 × 0.97 × 0.77 | yes | no | yes | [-0.642, 0, -0.382] → [0.642, 0.965, 0.382] painted_metal pen 0.6 | bluestone | Workshop tool cart with drawers, kneel shoot-over height. |
 | `kit_welding_cart` | 0.85 × 1.57 × 0.67 | yes | no | yes | [-0.424, 0, -0.332] → [0.424, 1.563, 0.332] painted_metal pen 0.6 | bluestone | Welding trolley with two gas bottles chained upright. |
-| `kit_jerrycans` | 0.76 × 0.5 × 0.21 | no | yes | no | — | bluestone | Two green steel jerrycans side by side. |
 | `kit_drums` | 1.14 × 0.9 × 0.58 | yes | no | yes | [-0.568, 0, -0.287] → [0.568, 0.891, 0.287] metal_rust pen 0.7 | bluestone | Two worn steel oil drums, kneel shoot-over height. |
 | `kit_ammo_crates` | 1.27 × 0.92 × 0.58 | yes | no | yes | [-0.626, 0, -0.265] → [0.626, 0.455, 0.265] wood_crate pen 0.35<br>[-0.635, 0.455, -0.289] → [0.635, 0.92, 0.289] wood_crate pen 0.35 | bluestone | Two stencilled wooden military crates, stacked: the quarry magazine's stores, kneel shoot-over height. |
 | `kit_ammo_crates_tall` | 1.28 × 1.38 × 0.6 | yes | no | yes | [-0.626, 0, -0.265] → [0.626, 0.455, 0.265] wood_crate pen 0.35<br>[-0.635, 0.455, -0.289] → [0.635, 0.91, 0.289] wood_crate pen 0.35<br>[-0.637, 0.91, -0.297] → [0.637, 1.375, 0.297] wood_crate pen 0.35 | bluestone | Three stencilled wooden military crates, stacked, kneel-hide height. |
 | `kit_long_crates` | 1.83 × 0.91 × 1.02 | yes | no | yes | [-0.913, 0, -0.495] → [0.912, 0.3, 0.491] wood_crate pen 0.35<br>[-0.913, 0.3, -0.507] → [0.913, 0.6, 0.507] wood_crate pen 0.35<br>[-0.913, 0.6, -0.489] → [0.913, 0.901, 0.493] wood_crate pen 0.35 | bluestone | Three flat olive military crates, stacked, kneel shoot-over height. |
-| `kit_tyres` | 0.69 × 0.49 × 0.66 | yes | no | yes | [-0.345, 0, -0.33] → [0.345, 0.485, 0.33] rubber pen 0.9 | bluestone | Three worn tyres lying in a loose stack. |
 | `kit_quarry_barrier` | 1.56 × 0.84 × 0.65 | yes | no | no | [-0.778, 0, -0.324] → [0.778, 0.3, 0.324] concrete<br>[-0.775, 0.3, -0.176] → [0.776, 0.55, 0.184] concrete<br>[-0.775, 0.55, -0.13] → [0.773, 0.831, 0.108] concrete | bluestone | Precast concrete barrier on the haul road, kneel shoot-over height. |
 | `kit_boulder` | 1.29 × 1.01 × 1.84 | yes | no | no | [-0.631, 0, -0.92] → [0.641, 0.5, 0.912] concrete<br>[-0.641, 0.5, -0.718] → [0.502, 1.004, 0.92] concrete | bluestone | A weathered boulder knocked off the face, kneel shoot-over height. |
-| `kit_propane` | 0.34 × 0.55 × 0.34 | no | yes | no | — | bluestone | A small propane bottle. |
 | `kit_crane_winch` | 4.59 × 4.54 × 1.23 | no | yes | no | — | bluestone | The hoist trolley of an overhead crane, its hook hanging below; origin at the underside of the girder it rides. |
-| `kit_cliff_big` | 10.12 × 5.39 × 1.66 | no | yes | no | — | quarry | Scanned cliff face, graded to the grey of the quarry, skinning a tall face. |
-| `kit_cliff` | 7.46 × 4.47 × 1.33 | no | yes | no | — | quarry | Scanned boulder cliff, graded grey, skinning a quarry face. |
-| `kit_rockface` | 4.97 × 3.21 × 1.16 | no | yes | no | — | quarry | Scanned rock face, graded grey, skinning a bench face. |
-| `kit_rockface_small` | 3.27 × 2.48 × 0.76 | no | yes | no | — | quarry | Small scanned rock face, graded grey, for a low face or a gap. |
-| `kit_talus` | 6.4 × 0.47 × 1.76 | no | yes | no | — | quarry | A low line of scanned rubble at the foot of a quarry face. |
-| `kit_rubble` | 3.7 × 0.22 × 2.13 | no | yes | no | — | quarry | Broken stone scattered on the floor, ankle high. |
-| `kit_cement_bags` | 1.43 × 0.36 × 0.73 | no | yes | no | — | quarry | Five paper sacks of cement, two layers on the ground. |
-| `kit_wood_crates` | 1.73 × 0.35 × 0.49 | no | yes | no | — | quarry | Two small wooden tool crates on the ground. |
-| `kit_ladder` | 0.67 × 2.14 × 0.11 | no | yes | no | — | quarry | An aluminium section ladder standing against a face. |
-| `kit_power_box` | 0.47 × 0.51 × 0.41 | no | yes | no | — | quarry | A site distribution box on a wall, its door ajar. |
-| `kit_pipes` | 1.42 × 1.96 × 0.32 | no | yes | no | — | quarry | Flanged steel pipes and a valve on a plant wall. |
-| `kit_rack` | 0.93 × 1.9 × 0.62 | yes | yes | no | [-0.463, 0, -0.305] → [0.463, 1.9, 0.305] metal_plate | quarry | A worn steel shelving rack against a wall: it stops a player, not a bullet or the eye. |
+| `kit_cliff_big` | 10.12 × 5.39 × 1.66 | no | yes | no | — | bluestone | Scanned cliff face, graded to the grey of the quarry, skinning a tall face. |
+| `kit_cliff` | 7.46 × 4.47 × 1.33 | no | yes | no | — | bluestone | Scanned boulder cliff, graded grey, skinning a quarry face. |
+| `kit_rockface` | 4.97 × 3.21 × 1.16 | no | yes | no | — | bluestone | Scanned rock face, graded grey, skinning a bench face. |
+| `kit_rockface_small` | 3.27 × 2.48 × 0.76 | no | yes | no | — | bluestone | Small scanned rock face, graded grey, for a low face or a gap. |
+| `kit_talus` | 6.4 × 0.47 × 1.76 | no | yes | no | — | bluestone | A low line of scanned rubble at the foot of a quarry face. |
+| `kit_rubble` | 3.7 × 0.22 × 2.13 | no | yes | no | — | bluestone | Broken stone scattered on the floor, ankle high. |
+| `kit_cement_bags` | 1.43 × 0.36 × 0.73 | no | yes | no | — | bluestone | Five paper sacks of cement, two layers on the ground. |
+| `kit_wood_crates` | 1.73 × 0.35 × 0.49 | no | yes | no | — | bluestone | Two small wooden tool crates on the ground. |
+| `kit_power_box` | 0.47 × 0.51 × 0.41 | no | yes | no | — | bluestone | A site distribution box on a wall, its door ajar. |
+| `kit_pipes` | 1.42 × 1.96 × 0.32 | no | yes | no | — | bluestone | Flanged steel pipes and a valve on a plant wall. |
+| `kit_rack` | 0.93 × 1.9 × 0.62 | yes | yes | no | [-0.463, 0, -0.305] → [0.463, 1.9, 0.305] metal_plate | bluestone | A worn steel shelving rack against a wall: it stops a player, not a bullet or the eye. |
 
 ### 13.6 Medals, room settings, maps
 

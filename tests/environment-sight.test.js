@@ -39,10 +39,8 @@ const SEE_THROUGH = {
   kit_fire_escape: 'open steel grating and rails; the map floors and clips it',
   // Kit props (Bluestone): an open tripod light, low cans and bottles, a hoist overhead.
   kit_flood_tower: 'an open tripod with two lamp heads',
-  kit_jerrycans: 'two cans below the knee (0.5 m)',
-  kit_propane: 'a gas bottle below the knee (0.55 m)',
   kit_crane_winch: 'a hoist under the crane girder, its hook 2.6 m up and more',
-  // Kit props (Bluestone's quarry kit): rock skins on the quarry faces, whose boxes stop what they would; talus below the knee.
+  // Kit props (Bluestone): rock skins on the quarry faces, whose boxes stop what they would; talus, rubble and stores below the knee.
   kit_cliff_big: 'a rock skin on a quarry face',
   kit_cliff: 'a rock skin on a quarry face',
   kit_rockface: 'a rock skin on a quarry face',
@@ -51,7 +49,6 @@ const SEE_THROUGH = {
   kit_rubble: 'stones ankle high (0.22 m)',
   kit_cement_bags: 'sacks below the knee (0.36 m)',
   kit_wood_crates: 'crates below the knee (0.35 m)',
-  kit_ladder: 'open rungs against a face',
   kit_power_box: 'a box on a wall',
   kit_pipes: 'pipes on a wall face',
   kit_rack: 'open steel shelves against a wall',

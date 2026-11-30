@@ -225,13 +225,13 @@ test('RISE cover classes on every tier: kneel shoot-over 0.8-1.0 m, kneel-hide 1
   assert.ok(cover.some((p) => p.y === T0 && PROPS[p.type].size[1] >= 1.2 && PROPS[p.type].size[1] <= MOVE.MANTLE_TOP), 'mantle cover in the pit');
 });
 
-test('drawn only with photo surfaces and the Bluestone and quarry kits: no procedural prop, no decal, no fixture mesh', () => {
+test('drawn only with photo surfaces and the Bluestone kit: no procedural prop, no decal, no fixture mesh', () => {
   const photo = new Set(SURFACES_USED);
   const drawn = def.solids.filter((s, i) => i < def.worldSolidCount && !(s.flags & SOLID.NO_RENDER));
   assert.deepEqual([...new Set(drawn.map((s) => s.surface).filter((id) => !photo.has(id)))], [], 'every drawn face is a photo surface');
   for (const id of SURFACES_USED) assert.ok(SURFACES[id] && SURFACES[id].index >= 24, `${id} is a photo surface of the catalogue`);
   assert.deepEqual([...new Set((def.ramps || []).map((r) => r.surface).filter((id) => !photo.has(id)))], [], 'ramps too');
-  assert.deepEqual([...new Set(def.props.map((p) => p.type).filter((t) => !['bluestone', 'quarry'].includes(PROPS[t].kit)))], [], 'every prop is a kit prop of the Bluestone or quarry atlas');
+  assert.deepEqual([...new Set(def.props.map((p) => p.type).filter((t) => PROPS[t].kit !== 'bluestone'))], [], 'every prop is a kit prop of the Bluestone atlas');
   assert.equal(def.decals.length, 0);
   assert.equal((def.rounds || []).length, 0, 'no generated cylinders');
   assert.equal((def.cables || []).length, 0, 'no generated cables');

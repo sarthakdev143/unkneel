@@ -14,8 +14,6 @@ export const LICENSES = Object.freeze([
   { name: 'Poly Haven models and textures (the Cordon kit)', licence: 'CC0 1.0 Universal', file: 'polyhaven-cordon-CC0.txt', source: 'client/src/world/kits/cordon/LICENSE-CC0.txt' },
   // Bluestone's kit: Poly Haven models and texture sets, ambientCG texture sets (client/src/world/kits/bluestone/, client/src/materials/photo/).
   { name: 'Poly Haven models and textures, ambientCG textures (the Bluestone kit)', licence: 'CC0 1.0 Universal', file: 'polyhaven-bluestone-CC0.txt', source: 'client/src/world/kits/bluestone/LICENSE-CC0.txt' },
-  // Bluestone's quarry kit: Poly Haven rock and cliff scans (client/src/world/kits/quarry/).
-  { name: 'Poly Haven rock and cliff scans (the Bluestone quarry kit)', licence: 'CC0 1.0 Universal', file: 'polyhaven-quarry-CC0.txt', source: 'client/src/world/kits/quarry/LICENSE-CC0.txt' },
 ]);
 
 /** Settings' link: page-relative, since a portal serves the game under a path. */

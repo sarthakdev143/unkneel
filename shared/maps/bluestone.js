@@ -360,7 +360,6 @@ function clusters(b) {
   b.clip([CR.x0 - 0.65, 1.9, -7.43], [CR.x0, CEIL, -6.47]);
   b.prop('kit_cement_bags', -19.0, T0, -10.8, 20);
   b.prop('kit_wood_crates', -24.5, T0, -9.5, 0);
-  b.prop('kit_ladder', -15.3, T1, BENCH2_Z - 0.07, 0);
   b.prop('kit_cement_bags', -24.6, T1, 15.9, 0);
   b.prop('kit_wood_crates', -33.2, T1, 15.7, 0);
 }
@@ -494,7 +493,6 @@ function crusherHalf(b) {
   kit(b, 'kit_welding_cart', -7.0, T0, -18.9, 0);
   kit(b, 'kit_generator', -4.0, CR.deck, -18.9, 0);
   kit(b, 'kit_compressor', -4.4, CR.deck, -12.5, 0);
-  b.prop('kit_propane', -7.25, T0, -15.2, 0);
   kit(b, 'kit_drums', -8.6, T0, -18.3, 90);
 }
 
@@ -577,8 +575,6 @@ function pit(b) {
   kit(b, 'kit_ammo_crates_tall', -32.5, T0, 6.0, 0);
   kit(b, 'kit_compressor', -36.7, T0, -17.9, 90);
   // Odds and ends against the stacks (nothing a player trips on).
-  b.prop('kit_jerrycans', -31.0, T0, -19.3, 0);
-  b.prop('kit_tyres', -34.5, T0, -2.6, 0);
 }
 
 // --------------------------------------------------------------------- rim ---
@@ -596,7 +592,6 @@ function rim(b) {
   // spawns' view through the strip's ways out short.
   stack(b, STRIP_X, RIM_Z - 3, -35, RIM_Z, T2, 2.6, 2);
   kit(b, 'kit_generator', -38.8, T2, -34.6, 0);
-  b.prop('kit_jerrycans', -37.7, T2, -34.95, 0);
 }
 
 // ----------------------------------------------------------------- benches ---
@@ -623,7 +618,6 @@ function benches(b) {
   low(b, -33, T2, 21.5, 1.4, 1.2, 0.9);
   kit(b, 'kit_ammo_crates', -16.5, T2, 24.6, 0);
   kit(b, 'kit_quarry_barrier', -26.0, T2, 19.6, 0);
-  b.prop('kit_propane', -22.6, T2, 24.6, 0);
 }
 
 // -------------------------------------------------------------- spawn strip ---
@@ -637,7 +631,6 @@ function strip(b) {
   b.prop('kit_flood_tower', -44.0, T2, 9.0, 90);
   // Stores along the outer wall.
   kit(b, 'kit_ammo_crates', -49.3, T1, -11.2, 90);
-  b.prop('kit_jerrycans', -49.7, T1, 4.6, 90);
 }
 
 function spawns(b) {
