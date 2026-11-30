@@ -48,7 +48,7 @@ const SEE_THROUGH = {
   kit_shutter_graffiti: 'a shutter on a wall face',
   kit_manhole: 'a cover flat in the road (4 cm)',
   kit_tyres: 'dumped tyres below the knee (0.6 m)',
-  kit_crates_plastic: 'plastic crates below the knee (0.5 m)',
+  kit_crates_plastic: 'a plastic crate below the knee (0.25 m)',
   kit_boxes: 'cardboard boxes (0.68 m): a kneeling head stays above them',
 };
 /** Props whose drawn-only parts hide what is behind them. */

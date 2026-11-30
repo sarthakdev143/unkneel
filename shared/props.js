@@ -409,7 +409,7 @@ const RAW = [
     desc: 'Timber utility pole with its fittings and cross-arm (out of reach overhead).',
   },
   { id: 'kit_tyres', kit: 'cordon', name: 'Old Tyres', category: 'street', size: [1.05, 0.6, 0.75], surface: 'rubber', collide: false, bulletPass: true, anyYaw: true, desc: 'Three dumped tyres and one leaning on them.' },
-  { id: 'kit_crates_plastic', kit: 'cordon', name: 'Plastic Crates', category: 'street', size: [0.51, 0.5, 0.42], surface: 'rubber', collide: false, bulletPass: true, anyYaw: true, desc: 'Two stacked plastic delivery crates.' },
+  { id: 'kit_crates_plastic', kit: 'cordon', name: 'Plastic Crate', category: 'street', size: [0.51, 0.25, 0.41], surface: 'rubber', collide: false, bulletPass: true, anyYaw: true, desc: 'A plastic delivery crate left out.' },
   { id: 'kit_boxes', kit: 'cordon', name: 'Cardboard Boxes', category: 'street', size: [0.88, 0.68, 0.58], surface: 'fabric', collide: false, bulletPass: true, anyYaw: true, desc: 'Three cardboard boxes left out.' },
   { id: 'kit_manhole', kit: 'cordon', name: 'Manhole Cover', category: 'street', size: [0.69, 0.07, 0.69], surface: 'metal_plate', collide: false, bulletPass: true, anyYaw: true, desc: 'Cast-iron cover in its frame, 4 cm proud of the ground (origin at ground level).' },
   { id: 'kit_camera', kit: 'cordon', name: 'Security Camera', category: 'street', size: [0.14, 0.21, 0.39], surface: 'painted_metal', collide: false, bulletPass: true, desc: 'Wall-mounted CCTV camera; origin at the wall, reaching -Z.' },

@@ -903,17 +903,17 @@ function dress(b) {
   for (const x of [-33.1, -28.5, -22.1, -17.5]) b.decal('photo_line', [x, 0, 18.4], { size: [4.4, 0.12], rot: 90, opacity: 0.75 });
 
   // Utility poles down the street's north pavement, their wires along it and across to the flats.
-  const poles = [-33.6, -21.0, -6.5];
+  const poles = [-33.2, -21.0, -6.5];
   for (const x of poles) b.prop('kit_pole', x, 0, -10.3, 90);
   for (let i = 0; i + 1 < poles.length; i++) {
     for (const dz of [-0.5, 0.5]) wire(b, [poles[i], 5.78, -10.3 + dz], [poles[i + 1], 5.78, -10.3 + dz], { sag: 0.45, thickness: 0.022 });
     wire(b, [poles[i], 4.7, -10.2], [poles[i + 1], 4.7, -10.2], { sag: 0.6, thickness: 0.03 });
   }
-  wire(b, [-33.6, 5.6, -9.8], [-33.0, 5.3, 6], { sag: 0.7, thickness: 0.02 });
+  wire(b, [-33.2, 5.6, -9.8], [-33.0, 5.3, 6], { sag: 0.7, thickness: 0.02 });
   wire(b, [-21.0, 5.6, -9.8], [-21.75, 5.2, 6], { sag: 0.8, thickness: 0.02 });
   wire(b, [-6.5, 5.6, -9.8], [-6.2, 5.6, 6], { sag: 0.6, thickness: 0.02 });
   wire(b, [-21.0, 5.6, -10.8], [-21.2, 6.6, -12], { sag: 0.1, thickness: 0.02 });
-  wire(b, [-33.6, 5.6, -10.8], [-33.0, 6.6, -12], { sag: 0.1, thickness: 0.02 });
+  wire(b, [-33.2, 5.6, -10.8], [-33.0, 6.6, -12], { sag: 0.1, thickness: 0.02 });
   // Wires across the alley, factory to flats, and across the car park.
   wire(b, [-29.0, 7.5, -31], [-28.4, 6.6, -23], { sag: 0.5, thickness: 0.022 });
   wire(b, [-16.5, 7.5, -31], [-15.5, 6.6, -23], { sag: 0.55, thickness: 0.022 });

@@ -8229,7 +8229,7 @@ parts 6 m up), `pipe_run` (on a wall face), `traffic_cone` (below the knee), `se
 | `kit_pipe_head` | 0.34 × 0.37 × 0.34 | no | yes | no | — | cordon | The hopper at the top of a downpipe; origin on the wall, reaching -Z. |
 | `kit_pole` | 1.2 × 6.13 × 0.85 | yes | no | no | [-0.082, 0, -0.082] → [0.082, 3.6, 0.082] wood_planks<br>[-0.355, 3.6, -0.431] → [0.355, 5.2, 0.431] wood_planks<br>[-0.605, 5.2, -0.431] → [0.605, 6.13, 0.431] wood_planks | cordon | Timber utility pole with its fittings and cross-arm (out of reach overhead). |
 | `kit_tyres` | 1.05 × 0.6 × 0.75 | no | yes | no | — | cordon | Three dumped tyres and one leaning on them. |
-| `kit_crates_plastic` | 0.51 × 0.5 × 0.42 | no | yes | no | — | cordon | Two stacked plastic delivery crates. |
+| `kit_crates_plastic` | 0.51 × 0.25 × 0.41 | no | yes | no | — | cordon | A plastic delivery crate left out. |
 | `kit_boxes` | 0.88 × 0.68 × 0.58 | no | yes | no | — | cordon | Three cardboard boxes left out. |
 | `kit_manhole` | 0.69 × 0.07 × 0.69 | no | yes | no | — | cordon | Cast-iron cover in its frame, 4 cm proud of the ground (origin at ground level). |
 | `kit_camera` | 0.14 × 0.21 × 0.39 | no | yes | no | — | cordon | Wall-mounted CCTV camera; origin at the wall, reaching -Z. |
