@@ -166,13 +166,18 @@ export function createAudio(opts = {}) {
   let matchLoading = false;
   /**
    * The match's own foley (samples.js matchFoleyIds: its map's footsteps and landings, the loadout's
-   * handling) while it loads, urgent (the hold on the rest of the foley does not keep it back), behind
-   * the guns: so the first step of the match is a recording, never a silent one.
+   * handling) while it loads, urgent (the hold on the rest of the foley does not keep it back): behind
+   * the loadout's own guns, ahead of the others (they have their recipes; a step is silent without its
+   * files), so the first step of the match is a recording.
    */
   function loadMatchFoley(mapDef) {
     if (!samples || !mapDef) return;
+    const guns = gunSampleIds(loadoutWeapons(), table);
+    const own = loadoutWeapons().map((w) => `shot:${w}`).filter((id) => guns.includes(id));
+    // urgent ids go ahead of everything waiting: asked for last to first
+    samples.load(guns.filter((id) => !own.includes(id)), { urgent: true });
     samples.load(matchFoleyIds(mapDef, loadoutWeapons(), table), { urgent: true });
-    loadGuns();
+    samples.load(own, { urgent: true });
   }
 
   /** Start loading after a few seconds idle on the menu (nothing plays: only fetch and decode). */

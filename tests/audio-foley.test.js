@@ -551,19 +551,26 @@ async function firstStepOfAMatch(path) {
     return Promise.resolve(b);
   };
   // a real network takes a little while for each file
-  const fetchImpl = (url) => new Promise((resolve) => setTimeout(() => resolve({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) }), 15));
+  const served = [];
+  const fetchImpl = (url) => new Promise((resolve) => setTimeout(() => {
+    served.push(url);
+    resolve({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) });
+  }, 15));
   const events = createEventBus({ onError: (err) => { throw err; } });
   let state = 'menu';
+  const cmds = {};
   const ctx = {
     events,
     settings: { get: () => undefined },
-    debug: { registerCommand: () => {}, reportError: () => {} },
+    debug: { registerCommand: (name, fn) => { cmds[name] = fn; }, reportError: () => {} },
     app: { getState: () => state, getLoadedMapId: () => null },
     game: { getLoadout: () => ({ primary: 'kr7', secondary: 'p9' }), getLocalView: () => null, getLocalState: () => null },
     engine: null, world: null, mapDef: null,
   };
   const audio = createAudio({ fetchImpl, canPlayType: () => 'probably', idleMs: 60000 });
   audio.init(ctx);
+  // this engine's context (another test's leftovers may make one later)
+  const ac = FakeAudioContext.last;
   try {
     // PLAY: the first click starts everything loading, and the match load begins at once
     events.emit(EV.FIRST_GESTURE, {});
@@ -572,14 +579,19 @@ async function firstStepOfAMatch(path) {
     const mapDef = { id: 'drydock', solids: [{ surface: 'concrete' }, { surface: 'metal_plate' }], lighting: { ambience: 'harbour' }, props: [] };
     if (path === 'world') events.emit(EV.WORLD_LOADED, { mapDef });
     else audio.onMatchStart({ matchId: 1 }, mapDef);
-    await new Promise((r) => setTimeout(r, 400));
+    // the match goes on loading (its warm-up: a second or more) while the files come; held back, as
+    // the rest of the foley is while a match loads, the walk on concrete would never come in it
+    const walk = SAMPLE_FILES['step:concrete'].files.length;
+    for (let t = 0; t < 4000 && served.filter((u) => u.includes('/step-concrete-')).length < walk; t += 20) await new Promise((r) => setTimeout(r, 20));
+    await new Promise((r) => setTimeout(r, 50));
     state = 'live';
     events.emit(EV.APP_STATE, { state: 'live', prev: 'loading' });
-    const ac = FakeAudioContext.last;
     const n = ac.sources.length;
     events.emit(EV.FOOTSTEP, { playerId: 0, local: true, x: 0, y: 0, z: 0, surface: 'concrete', kind: 'walk' });
     const step = ac.sources.slice(n);
-    assert.equal(step.length, 1, 'the very first step sounds');
+    const stats = cmds['audio.stats'] ? cmds['audio.stats']() : {};
+    const why = `${path}: walk served ${served.filter((u) => u.includes('/step-concrete-')).length}, all ${served.length}, running ${stats.running}, samples ${JSON.stringify(stats.samples)}, own context ${FakeAudioContext.last === ac}`;
+    assert.equal(step.length, 1, `the very first step sounds (${why})`);
     assert.equal(step[0].buffer.length, 4801, 'and it is the recording');
   } finally {
     audio.dispose();
