@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { createBountyMarker, MARKER_SHARE, MARKER_LOW, MARKER_HIGH } from '../client/src/entities/bountyMarker.js';
+import { createBountyMarker, MARKER_SHARE, MARKER_GAP, MARKER_HIGH } from '../client/src/entities/bountyMarker.js';
 import { RENDER_ORDER } from '../shared/constants.js';
 
 function setup() {
@@ -29,13 +29,14 @@ test('one sprite in the scene, depth-tested, drawn with the name tags', () => {
   assert.equal(marker.sprite.visible, false);
 });
 
-test('an enemy holder in sight: it fades in over the helmet, a third of a tag tall; out of sight it fades out', () => {
+test('an enemy holder in sight: it fades in on the helmet, MARKER_SHARE of a tag tall; out of sight it fades out', () => {
   const { marker, players, tag, sight } = setup();
   frames(marker, players, 4);
   assert.equal(marker.sprite.visible, true);
   assert.ok(marker.sprite.material.opacity > 0.95);
   assert.ok(Math.abs(marker.sprite.scale.y - tag.wh * MARKER_SHARE) < 1e-9);
-  assert.ok(Math.abs(marker.sprite.position.y - (tag.wy + tag.wh * MARKER_LOW)) < 1e-6, 'just over the helmet');
+  assert.ok(Math.abs(marker.sprite.position.y - (tag.y + MARKER_GAP)) < 1e-6, 'just on the helmet');
+  assert.ok(MARKER_SHARE >= 0.5, 'readable: about 14 px at 1280 x 720 (a third of a tag was a 7 px dot)');
   assert.ok(sight.calls < 30, 'the sight line a few times a second, not every frame');
   sight.clear = false;
   frames(marker, players, 4, 60);

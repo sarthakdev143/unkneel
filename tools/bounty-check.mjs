@@ -103,10 +103,19 @@ async function look() {
       px = 0;
       for (let i = 0; i < A.length; i += 4) if (Math.abs(A[i] - B[i]) + Math.abs(A[i + 1] - B[i + 1]) + Math.abs(A[i + 2] - B[i + 2]) > 24) px++;
     }
-    const text = (sel) => [...document.querySelectorAll(sel)].map((n) => n.textContent.trim()).filter(Boolean);
+    // A row's words as read: its cells apart (the flex gap is the space).
+    const text = (sel) => [...document.querySelectorAll(sel)].map((n) => [...n.children].map((c) => c.textContent.trim()).filter(Boolean).join(' ')).filter(Boolean);
+    // The minimap's brass (the holder's blip and ping, --hud-accent #c9a66b) in its canvas.
+    let mapBrass = 0;
+    const mc = document.querySelector('.hud-map__canvas');
+    const mg = mc && mc.getContext('2d');
+    if (mg && mc.width > 0) {
+      const d = mg.getImageData(0, 0, mc.width, mc.height).data;
+      for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 128 && Math.abs(d[i] - 201) < 28 && Math.abs(d[i + 1] - 166) < 28 && Math.abs(d[i + 2] - 107) < 32 && d[i] > d[i + 2] + 50) mapBrass++;
+    }
     const line = document.querySelector('.hud-wanted');
     return {
-      holder: ctx.game.getMostWanted(), you: ctx.game.getLocalId(), marker: state, markerPx: px,
+      holder: ctx.game.getMostWanted(), you: ctx.game.getLocalId(), marker: state, markerPx: px, mapBrass,
       feed: text('.hud-feed__row:not(.is-free) .hud-feed__box'), wantedLine: line ? { on: line.classList.contains('is-on'), text: line.textContent.trim() } : null,
     };
   });
@@ -176,7 +185,13 @@ try {
   await setAim({ id: e1.player.id, h: 1.2, off: 0.12 });
   crown(e1.player, 6);
   await holderIs(e1.player.id);
-  await sleep(4000);
+  await sleep(1500);
+  {
+    const seen = await look();
+    if (!seen.feed.some((t) => /is MOST WANTED/.test(t))) fail.push(`no "is MOST WANTED" line (${seen.feed.join(' | ')})`);
+    summary.checks.feedWanted = seen.feed;
+  }
+  await sleep(2500);
   for (const [w, h] of views) {
     await page.setViewportSize({ width: w, height: h });
     await sleep(3500);
@@ -184,7 +199,6 @@ try {
     const file = await shot('marker');
     summary.checks[`marker ${w}x${h}`] = { file, ...seen };
     if (!seen.marker?.visible || !(seen.markerPx > 12)) fail.push(`marker ${w}x${h}: not drawn (${JSON.stringify(seen.marker)}, ${seen.markerPx} px)`);
-    if (!seen.feed.some((t) => /is MOST WANTED/.test(t))) fail.push(`marker ${w}x${h}: no "is MOST WANTED" line (${seen.feed.join(' | ')})`);
   }
   await setAim({ id: e1.player.id, h: 1.2, off: 0 });
   for (const [w, h] of views) {
@@ -197,12 +211,17 @@ try {
   // ---- 2. the local player ends it: the killfeed's line and the popup ----
   killPlayer(match, e1.player, human.id, 'kr7', false, human.state.x, human.state.y + 1.6, human.state.z);
   await holderIs(0);
+  await sleep(1200);
+  {
+    const seen = await look();
+    if (!seen.feed.some((t) => /ended .*bounty/i.test(t))) fail.push(`no "ended ... bounty" line (${seen.feed.join(' | ')})`);
+    summary.checks.feedEnded = seen.feed;
+  }
   for (const [w, h] of views) {
     await page.setViewportSize({ width: w, height: h });
     await sleep(2500);
     const seen = await look();
     summary.checks[`ended ${w}x${h}`] = { file: await shot('feed-ended'), ...seen };
-    if (!seen.feed.some((t) => /ended .*bounty/i.test(t))) fail.push(`ended ${w}x${h}: no "ended ... bounty" line (${seen.feed.join(' | ')})`);
   }
   // ---- 3. the local player holds it: its own quiet line ----
   await setAim({ id: e2.player.id, h: 1.2, off: 0.5 });
@@ -217,16 +236,23 @@ try {
   }
   // ---- 4. an enemy holder out of sight, far off: the minimap's brass ping ----
   placeAt(e2, 6, 10);
+  const before = (await look()).mapBrass;
+  summary.checks.mapBrassBefore = before;
   crown(e2.player, 9);
   await holderIs(e2.player.id);
   await setAim({ id: e2.player.id, h: 1.2, off: Math.PI / 2 });
   for (const [w, h] of views) {
     await page.setViewportSize({ width: w, height: h });
-    // A ping lasts 2 s of the 4: shoot inside one.
-    await page.waitForFunction(() => (window.__bl.ctx.game.getServerTime() % 4000) < 900, null, { timeout: 15000, polling: 50 });
-    await sleep(300);
-    const seen = await look();
+    // A ping lasts 2 s of the 4: wait until the brass is on the dial (a slow renderer draws a few frames a second).
+    let seen = null;
+    const end = Date.now() + 20000;
+    do {
+      seen = await look();
+      if (seen.mapBrass > before + 5) break;
+      await sleep(150);
+    } while (Date.now() < end);
     summary.checks[`minimap ${w}x${h}`] = { file: await shot('minimap-ping'), ...seen };
+    if (!(seen.mapBrass > before + 5)) fail.push(`minimap ${w}x${h}: no brass ping drawn (${seen.mapBrass} px, ${before} before)`);
   }
 } catch (err) {
   fail.push(`error: ${err && err.stack ? err.stack : err}`);

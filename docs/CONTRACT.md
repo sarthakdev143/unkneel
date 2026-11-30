@@ -6328,9 +6328,10 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   head of the bounty's holder (`game.getMostWanted()`), **for its enemies only**, never a beacon: depth-tested, and shown
   only while the holder's head is in sight from the camera (`world.sightLine` to the head every 4th frame, as a
   teammate's tag), fading in and out; the holder's name tag is its stand (`remotePlayers.placedTag(id)`: a drawn soldier
-  whose tag was placed this frame, within its range), its height `MARKER_SHARE` (0.34) of the tag's (so the tag's one
-  readable angle and the lens's zoom carry over), standing `MARKER_LOW` (0.12) of a tag over the helmet, eased to
-  `MARKER_HIGH` (0.72), over the letters, while the enemy's own tag shows (under the crosshair): the two never overlap.
+  whose tag was placed this frame, within its range), its height `MARKER_SHARE` (0.6) of the tag's (so the tag's one
+  readable angle and the lens's zoom carry over: a diamond about 14 px tall at 1280 x 720; the first stills' third of a
+  tag was a 7 px dot), sitting `MARKER_GAP` (4 cm) over the top of the head, eased to `MARKER_HIGH` (0.72 of a tag over
+  its anchor), over the letters, while the enemy's own tag shows (under the crosshair): the two never overlap.
   A downed holder keeps it (RISE). One draw call; the name tags' sprite program (warmed with them), its 64 px texture
   uploaded when the chunk loads.
 - **Name tags** (sprites in the world scene, `renderOrder = RENDER_ORDER.NAME_TAG`): teammates

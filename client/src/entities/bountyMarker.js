@@ -3,8 +3,9 @@
 // loads it with the first online match). It is not a beacon:
 // - depth-tested, and shown only while the holder's head is in sight from the camera (a sight line a few times
 //   a second, as a teammate's tag checks its own), fading in and out: no wall gives it away;
-// - its size is its name tag's (nameTags.js: one readable angle on any screen, the lens's zoom divided out), a
-//   third of a tag's height; it stands just over the helmet, and over the name when the enemy's tag shows
+// - its size follows its name tag's (nameTags.js: one readable angle on any screen, the lens's zoom divided out),
+//   MARKER_SHARE of a tag's height (a diamond about 14 px tall at 1280 x 720: the first stills' third of a tag
+//   was a 7 px dot nobody would read); it sits just on the helmet, and over the name when the enemy's tag shows
 //   (under the crosshair), so the two never overlap;
 // - a downed holder keeps it (RISE: the bounty is there to finish; its minimap ping pauses, hud/bounty.js).
 // One draw call, the name tags' sprite program (warmed with them at a match's load).
@@ -12,14 +13,16 @@
 import * as THREE from 'three';
 import { RENDER_ORDER } from '../../../shared/constants.js';
 
-/** The marker's height as a share of its tag's full height (the tag's letters are about a third of it). */
-export const MARKER_SHARE = 0.34;
-/** Where it stands over the tag's anchor, in tag heights: the helmet's top alone, or over the enemy's name. */
-export const MARKER_LOW = 0.12;
+/** The marker's height as a share of its tag's full height (the diamond is about 0.74 of the sprite). */
+export const MARKER_SHARE = 0.6;
+/** Alone it stands this far (metres) over the top of the head (the tag's `y`)... */
+export const MARKER_GAP = 0.04;
+/** ...and over the enemy's name while it shows: this share of a tag's height over the tag's anchor (the letters' top). */
 export const MARKER_HIGH = 0.72;
-/** The brass (the HUD's accent, --hud-accent) and its dark keyline. */
+/** The brass (the HUD's accent, --hud-accent), its dark keyline (light ground) and a light inner edge (dark ground). */
 export const MARKER_FILL = '#c9a66b';
-const MARKER_EDGE = 'rgba(6, 8, 10, 0.85)';
+const MARKER_EDGE = 'rgba(6, 8, 10, 0.9)';
+const MARKER_LIGHT = 'rgba(255, 240, 214, 0.55)';
 const SIZE = 64;
 /** The head is checked for a wall in between once every this many frames. */
 const SIGHT_EVERY = 4;
@@ -43,11 +46,22 @@ function drawMarker() {
   g.lineTo(c - r, c);
   g.closePath();
   g.lineJoin = 'round';
-  g.lineWidth = 7;
+  g.lineWidth = 8;
   g.strokeStyle = MARKER_EDGE;
   g.stroke();
   g.fillStyle = MARKER_FILL;
   g.fill();
+  // A thin light edge just inside the keyline: on a dark wall the brass still has a rim.
+  const k = r - 5;
+  g.beginPath();
+  g.moveTo(c, c - k);
+  g.lineTo(c + k, c);
+  g.lineTo(c, c + k);
+  g.lineTo(c - k, c);
+  g.closePath();
+  g.lineWidth = 2;
+  g.strokeStyle = MARKER_LIGHT;
+  g.stroke();
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.generateMipmaps = true;
@@ -124,7 +138,9 @@ export function createBountyMarker(ctx, opts = {}) {
       const h = tag.wh * MARKER_SHARE;
       sprite.visible = true;
       sprite.scale.set(h, h, 1);
-      sprite.position.set(tag.x, tag.wy + tag.wh * (MARKER_LOW + (MARKER_HIGH - MARKER_LOW) * st.lift), tag.z);
+      const low = tag.y + MARKER_GAP;
+      const high = tag.wy + tag.wh * MARKER_HIGH;
+      sprite.position.set(tag.x, low + (high - low) * st.lift, tag.z);
       material.opacity = st.shown;
     },
     hide,
