@@ -107,12 +107,14 @@ const stopServer = () => {
 };
 
 // ------------------------------------------------------------ browser ---
+// The system Chrome on the GPU (Windows), or what tools/lib/chrome.mjs says (CHROME, UNKNEEL_GL=swiftshader
+// on a GitHub runner: slower per frame, but frames are stepped by hand, so the loop is the same).
+const { chromePath, glArgs, glChosen } = await import('../lib/chrome.mjs');
 const browser = await chromium.launch({
-  executablePath: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+  executablePath: chromePath(),
   args: [
     '--headless=new',
-    '--use-angle=d3d11',
-    '--enable-gpu',
+    ...glArgs(),
     '--ignore-gpu-blocklist',
     '--mute-audio',
     '--autoplay-policy=no-user-gesture-required',
@@ -218,7 +220,8 @@ const setup = await page.evaluate(
 const { lap: pathLap, info, canvas } = setup;
 console.log(`${map}: gpu ${info.gpu}`);
 console.log(`  preset ${info.preset} (auto ${info.auto}), pixel ratio ${info.pixelRatio}, canvas ${canvas.join('x')}, post ${info.post?.passes?.join(' | ')} grain ${info.post?.grain}`);
-if (/swiftshader|llvmpipe|software/i.test(info.gpu || '')) throw new Error('software rendering: no GPU');
+// Software rendering by accident is refused; asked for (UNKNEEL_GL=swiftshader on a runner) it only takes longer.
+if (!glChosen() && /swiftshader|llvmpipe|software/i.test(info.gpu || '')) throw new Error('software rendering: no GPU');
 if (info.preset !== quality || info.auto) throw new Error(`preset is ${info.preset} (auto ${info.auto}), wanted ${quality}`);
 if (!pathLap || pathLap.cuts !== 0) console.warn('  the path has cuts:', pathLap);
 const lapS = Number(opt('lap', Math.min(45, pathLap.duration)));

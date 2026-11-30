@@ -5838,7 +5838,7 @@ build, retried once after `MESHER_RETRY_MS` (400 ms); a second failure rejects t
 compares every world mesh attribute bit for bit. The build caches the files by a hash of every
 source they depend on (`node_modules/.cache/unkneel-world/`); `UNKNEEL_WORLD_ASSETS=0` builds
 without them. Bytes (gzip): drydock mesh 594 KB, light 198–219 KB; sandhaven 914 / 337–374 KB;
-railyard 649 / 228–276 KB; testrange 86 / 33–36 KB. A first match downloads one mesh and one light.
+railyard 649 / 228–276 KB; cordon 322 / 99–114 KB; testrange 86 / 33–36 KB. A first match downloads one mesh and one light.
 Budgets (`tests/build-size`, re-baselined for Cordon and Bluestone 2026-11-30): a first match's mesh
 and light at most 1,375 KB; one map's mesh and all its light files at most 2,600 KB; every map's files
 together at most 10,900 KB.
@@ -5857,12 +5857,14 @@ delta filters, gzipped) and `<kit>-color<lod>.webp` (sRGB), `-normal<lod>.webp` 
 every output's hash; `tests/environment-kits` checks the committed files against it. `buildMap` asks
 for the packs of the kits its map's props name (`kitsOf`) at its start, LOD 1 on the low preset and
 LOD 0 otherwise (`kitLodFor`; the lazy chunk `kits/pack.js` with the kit's file list `kits/<kit>.js`),
-waits for them (at most `KIT_WAIT_MS`, 20 s: then stand-ins, reported) before it makes any prop model,
+waits for them (at most `KIT_WAIT_MS`, 60 s: then stand-ins, reported) before it makes any prop model,
 and uploads their atlases before the world goes into the scene; packs the next build does not use are
 disposed. Every prop of a pack is one slot on the pack's one material (a `MeshStandardMaterial` on the
 atlas, vertex colour = the placer's per-instance tone, indirect light scaled by the baked ambient), so it
 instances like any prop: one draw call per prop type. Collision stays the PropDef's boxes; the fit rules
-of step 3 hold for every LOD.
+of step 3 hold for every LOD. Cordon's first match (2026-11-30), world + kit + photo surfaces: low
+1,260 KB (422 + 544 + 294), high 3,257 KB (431 + 1,465 + 1,361); `tests/build-size` caps every kit's
+kit and photo files at 1,000 KB (low), 3,200 KB (high) and 4,150 KB (all).
 
 ### 9.8 viewmodel — `ctx.viewmodel`
 
