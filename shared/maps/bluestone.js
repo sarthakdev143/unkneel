@@ -101,10 +101,10 @@ export function build() {
   b.bounds([-52, -1, -40], [52, CEIL, 40]);
   b.lighting({
     timeOfDay: 'late afternoon',
-    // A low warm sun (21 degrees) from the north, along the lanes' cross axis so both teams are lit alike:
+    // A low warm sun (25 degrees) from the north, along the lanes' cross axis so both teams are lit alike:
     // long shadows down the benches, the bench faces and the stacks' north sides in its light (2026-11-30
     // review: flat grey noon read as no place at all).
-    sunDir: [0, 0.36, -0.93],
+    sunDir: [0, 0.42, -0.91],
     sunColor: 0xffcf9e,
     sunIntensity: 3.2,
     // A hazy sky (high turbidity, little Rayleigh blue) under broken cloud. The haze scatters almost evenly
@@ -121,7 +121,7 @@ export function build() {
     interiorAmbient: 0.2,
     fogColor: 0xb9b3aa,
     fogDensity: 0.0082,
-    exposure: 1.5,
+    exposure: 1.6,
     grade: { temperature: 0.06, tint: 0.0, contrast: 1.14, saturation: 0.86, splitTone: 0.6, vignette: 0.34 },
     windDir: [0.7, 0.71],
     windStrength: 0.45,
@@ -185,7 +185,7 @@ function tier(b, x0, z0, x1, z1, top, roads = []) {
 function floor(b, rect, y0, y1, roads) {
   const inside = roads.map((r) => [Math.max(r[0], rect[0]), Math.max(r[1], rect[1]), Math.min(r[2], rect[2]), Math.min(r[3], rect[3])]).filter((r) => r[2] - r[0] > 0.01 && r[3] - r[1] > 0.01);
   for (const r of cut(rect, inside)) b.box([r[0], y0, r[1]], [r[2], y1, r[3]], GROUND, { kind: 'floor' });
-  for (const r of inside) b.box([r[0], y0, r[1]], [r[2], y1, r[3]], GRAVEL, { kind: 'floor' });
+  for (const r of inside) b.box([r[0], y0, r[1]], [r[2], y1, r[3]], GRAVEL, { kind: 'floor', tint: 0x7d7c74 });
 }
 
 /** Solid rock (the pale weathered face unless a tint is given) with a player clip over it to the ceiling: nobody stands on it. */
