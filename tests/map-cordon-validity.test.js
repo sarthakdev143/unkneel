@@ -44,7 +44,6 @@ test('an overcast, cold morning: low sun, high sky fill, cool grey haze, a desat
   assert.ok(l.sunIntensity < 4, `sun ${l.sunIntensity}`);
   // 45 degrees up at most (2026-11-30: lower, the lanes' floors and the sunny side's lower floors stayed in shadow).
   assert.ok(l.sunDir[1] > 0.2 && l.sunDir[1] < 0.75, 'a morning sun, neither noon nor dusk');
-  assert.ok(l.sunBounce > 0.3 && l.sunBounce < 0.8, 'the sunny side of a lane lights the shady side');
   assert.ok(Math.abs(l.sunDir[0]) < 0.15, 'from the south: neither gate looks into it');
   assert.ok(l.ambientIntensity >= 1.2, 'the sky does most of the lighting');
   assert.ok(l.fogDensity >= 0.004 && l.fogDensity <= 0.008, `fog ${l.fogDensity}`);

@@ -124,9 +124,6 @@ export function build() {
     // Most of the light is sky fill, and the shade stays readable.
     ambientIntensity: 1.28,
     interiorAmbient: 0.26,
-    // The sunny side of each lane lights the shady side across it (the bake's sun bounce): in streets
-    // this narrow the sky alone leaves the shade near black.
-    sunBounce: 0.55,
     fogColor: 0xa9aeb3,
     // 7-8% haze at 40 m (firstmin-2): the distance reads, and the generated blocks outside the walls soften.
     fogDensity: 0.0071,

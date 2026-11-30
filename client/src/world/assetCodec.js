@@ -20,9 +20,9 @@ export function meshKey(mapDef, surfaces, tileSize) {
   return `m${WORLD_ASSET_FORMAT}:${mapDef.id}:${mapDef.hash >>> 0}:${surfaces.map((s) => `${s}=${tileSize(s)}`).join(',')}`;
 }
 
-/** The light additionally depends on the bake's version, the ray count, the map's indoor ambient and its sun bounce. */
-export function lightKey(mesh, rays, indoor, bounce = 0) {
-  return `${mesh}|l${BAKE_VERSION}:${rays}:${indoor}${bounce > 0 ? `:b${bounce}` : ''}`;
+/** The light additionally depends on the bake's version, the ray count and the map's indoor ambient. */
+export function lightKey(mesh, rays, indoor) {
+  return `${mesh}|l${BAKE_VERSION}:${rays}:${indoor}`;
 }
 
 
@@ -31,9 +31,9 @@ export function lightKey(mesh, rays, indoor, bounce = 0) {
  * @param {{mesh: {key: string}, light: {key: string, rays: number}}} arrived
  * @param {any} mapDef @param {any[]} trims @param {(id: string) => number} tileSize @param {number} rays @param {number} indoor
  */
-export function assetMatches(arrived, mapDef, trims, tileSize, rays, indoor, bounce = 0) {
+export function assetMatches(arrived, mapDef, trims, tileSize, rays, indoor) {
   const mesh = meshKey(mapDef, worldSurfaces(mapDef, trims), tileSize);
-  return arrived.mesh.key === mesh && arrived.light.rays === rays && arrived.light.key === lightKey(mesh, rays, indoor, bounce);
+  return arrived.mesh.key === mesh && arrived.light.rays === rays && arrived.light.key === lightKey(mesh, rays, indoor);
 }
 
 // --------------------------------------------------------------- filters ---
@@ -264,7 +264,7 @@ export async function loadWorldAsset(mapDef, rays, deps = {}) {
  * whose keys differ from this build's leave the code path on.
  * @param {Promise<any>} load the loader's promise (null when nothing came)
  * @param {number} waitMs
- * @param {[any, any[], (id: string) => number, number, number, number]} build mapDef, trims, tileSize, rays, indoor, bounce
+ * @param {[any, any[], (id: string) => number, number, number]} build mapDef, trims, tileSize, rays, indoor
  * @param {() => void} drop
  * @returns {Promise<{asset: any, use: 'used'|'late'|'unavailable'|'stale'}>}
  */

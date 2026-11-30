@@ -69,8 +69,6 @@ export async function meshWorld(mapDef, trims, tileSize, slicer, onProgress, mes
 
 /** The ambient a map's bake lifts closed ceilings toward (createBaker's indoorAmbient). */
 export const indoorAmbient = (mapDef) => Number(mapDef.lighting && mapDef.lighting.interiorAmbient) || 0;
-/** The share of the sun a map's bake bounces off sunlit surfaces (createBaker's sunBounce). */
-export const sunBounce = (mapDef) => Number(mapDef.lighting && mapDef.lighting.sunBounce) || 0;
 
 // ------------------------------------------------------------------ keys ---
 

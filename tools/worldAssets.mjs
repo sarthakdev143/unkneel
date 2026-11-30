@@ -140,12 +140,11 @@ export async function buildWorldAssets(opts = {}) {
     const key = C.meshKey(mapDef, W.worldSurfaces(mapDef, trims), tileSize);
     const entry = { id, samples: mesh.samples.count, mesh: gz(C.encodeWorldMesh(mesh, key)), light: {} };
     const indoor = W.indoorAmbient(mapDef);
-    const bounce = W.sunBounce(mapDef);
     for (const r of rays) {
       // A sky field of its own per bake, as a browser session has one per collision world.
-      const baker = createBaker(world, createSkyField(world), r, indoor, bounce, mapDef.lighting.sunDir);
+      const baker = createBaker(world, createSkyField(world), r, indoor);
       const bake = await bakeSamples({ baker, samples: mesh.samples, mapHash: mapDef.hash, slicer });
-      entry.light[r] = gz(C.encodeWorldLight(bake.values, mesh.samples.count, r, C.lightKey(key, r, indoor, bounce)));
+      entry.light[r] = gz(C.encodeWorldLight(bake.values, mesh.samples.count, r, C.lightKey(key, r, indoor)));
     }
     log(`world assets: ${id} in ${Math.round(performance.now() - t0)} ms (mesh ${entry.mesh.length} B, light ${rays.map((r) => entry.light[r].length).join('/')} B)`);
     out.push(entry);

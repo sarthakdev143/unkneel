@@ -7,10 +7,6 @@
 //   surface lit by ITS sky (the sky-visibility field at the hit point, times a
 //   bounce albedo). So open ground is 1, a wall base about 0.6, an alley floor
 //   0.2 - 0.3, and a room is dark except where rays reach a door or window.
-//   A map may add the sun's bounce (LightingPreset.sunBounce): a ray that hits a
-//   surface the sun reaches adds sunBounce times that surface's cosine to the sun,
-//   so a wall in shade across a street from a sunlit one is lifted by it (0: off,
-//   the model above unchanged).
 // The same fixed ray set is used for every sample with the same normal, which
 // trades noise for smooth gradients (16 rays per vertex would otherwise speckle).
 
@@ -164,31 +160,12 @@ function fingerprint(position, normal, count) {
  *   0 leaves every map on the outdoor model. A closed ceiling is clamped up
  *   toward this value so a shed reads as dim rather than black; open ground
  *   is untouched because its upward ray misses.
- * @param {number} [sunBounce] the sun's bounce off sunlit surfaces (LightingPreset.sunBounce); 0: none
- * @param {number[]} [sunDir] toward the sun (LightingPreset.sunDir), wanted with a sunBounce
  */
-export function createBaker(world, sky, rayCount, indoorAmbient = 0, sunBounce = 0, sunDir = null) {
+export function createBaker(world, sky, rayCount, indoorAmbient = 0) {
   const rays = Math.max(4, Math.min(64, Math.round(rayCount || 16)));
   const indoor = indoorAmbient > 0 ? indoorAmbient : 0;
   const dirs = hemisphere(rays, 0.35);
   const hit = createRayHit();
-  const shadowHit = createRayHit();
-  let sun = null;
-  if (sunBounce > 0 && sunDir) {
-    const l = Math.sqrt(sunDir[0] * sunDir[0] + sunDir[1] * sunDir[1] + sunDir[2] * sunDir[2]);
-    if (l > 0 && sunDir[1] > 0) sun = [sunDir[0] / l, sunDir[1] / l, sunDir[2] / l];
-  }
-  /** The sun's bounce off a hit surface: its cosine to the sun when nothing stands between them. */
-  const sunlit = (h) => {
-    const c = h.nx * sun[0] + h.ny * sun[1] + h.nz * sun[2];
-    if (c <= 0) return 0;
-    const sx = h.x + h.nx * 0.05;
-    const sy = h.y + h.ny * 0.05;
-    const sz = h.z + h.nz * 0.05;
-    const reach = Math.min(SKY_RANGE, (top - sy) / sun[1]);
-    baker.cast += 1;
-    return reach > 0 && world.raycast(sx, sy, sz, sun[0], sun[1], sun[2], reach, RAY.BULLET, shadowHit) ? 0 : c;
-  };
   const top = ceilingOf(world);
   const NUDGE = 0.03;
   const free = (x, y, z) => !world.overlapBox(x - 0.004, y - 0.004, z - 0.004, x + 0.004, y + 0.004, z + 0.004, RAY.BULLET);
@@ -262,8 +239,8 @@ export function createBaker(world, sky, rayCount, indoorAmbient = 0, sunBounce =
         // An upward ray only has to clear the tallest thing on the map.
         const reach = dy > 0.03 ? Math.min(SKY_RANGE, (top - oy) / dy) : RAY_RANGE;
         if (reach <= 0 || !world.raycast(ox, oy, oz, dx, dy, dz, reach, RAY.BULLET, hit)) {
-          // Below the horizon nothing is sky: far ground is lit ground (and sunlit, with a bounce).
-          light += dy >= -0.02 ? 1 : BOUNCE + (sun ? sunBounce * sun[1] : 0);
+          // Below the horizon nothing is sky: far ground is lit ground.
+          light += dy >= -0.02 ? 1 : BOUNCE;
           open += 1;
           skyHits += 1;
           continue;
@@ -271,7 +248,6 @@ export function createBaker(world, sky, rayCount, indoorAmbient = 0, sunBounce =
         const t = hit.t;
         open += t >= 1.2 ? 1 : t / 1.2;
         light += BOUNCE * sky.at(hit.x + hit.nx * 0.45, hit.y + hit.ny * 0.45, hit.z + hit.nz * 0.45);
-        if (sun) light += sunBounce * sunlit(hit);
       }
       baker.cast += rays;
       const ambient = light / rays;
