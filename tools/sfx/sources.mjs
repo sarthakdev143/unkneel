@@ -25,7 +25,25 @@ const kenney = (pack, packTitle, name) => ({
   note: '',
 });
 
-/** @type {Record<string, {file: string, url: string, title: string, author: string, licence: string, note: string}>} */
+// ---- rec-world: the world, impacts, body and ambience (tools/sfx/world.mjs) ----
+/** The licence line every freesound page of the rec-world block shows under "Creative Commons 0" (each read 2026-11-30). */
+const FS_CC0_QUOTE = 'You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author.';
+/** Kenney's Impact Sounds License.txt, under "License: (Creative Commons Zero, CC0)" (read 2026-11-30). */
+const KENNEY_CC0_QUOTE = 'This content is free to use in personal, educational and commercial projects.';
+/**
+ * A freesound recording of the rec-world block: its page, its licence quoted from the page, and `get`, the
+ * site's HQ preview that tools/sfx/fetch.mjs downloads (`uid`: the uploader's number in that address).
+ */
+const wfs = (id, user, uid, title, note) => ({
+  ...fs(id, user, title, note),
+  quote: FS_CC0_QUOTE,
+  get: `https://cdn.freesound.org/previews/${Math.floor(id / 1000)}/${id}_${uid}-hq.ogg`,
+});
+/** A file of Kenney's Impact Sounds (fetch.mjs downloads the pack). */
+const wkenney = (name, note) => ({ ...kenney('impact-sounds', 'Impact Sounds', name), note, quote: KENNEY_CC0_QUOTE, get: 'kenney:impact-sounds' });
+// ---- end rec-world ----
+
+/** @type {Record<string, {file: string, url: string, title: string, author: string, licence: string, note: string, quote?: string, get?: string}>} */
 export const SOURCES = {
   // ---- guns: one firearm per weapon, each recorded by the person who fired it ----
   ar15: fs(427596, 'michorvath', 'AR15 rifle shot', 'KR-7 assault rifle'),
@@ -99,4 +117,104 @@ export const SOURCES = {
   uiError3: kenney('interface-sounds', 'Interface Sounds', 'error_003.ogg'),
   uiToggle1: kenney('interface-sounds', 'Interface Sounds', 'toggle_001.ogg'),
   uiToggle2: kenney('interface-sounds', 'Interface Sounds', 'toggle_002.ogg'),
+  // ---- rec-world: the world, impacts, body and ambience (each page read 2026-11-30: CC0 1.0 and nothing else) ----
+  acUnit: wfs(192240, 'Ligidium', 3276562, 'Air Conditioning Unit 2.wav', 'emit:ac: an outdoor air-conditioning unit'),
+  bagWall: wfs(235451, 'jcdecha', 3843719, 'Body_Hit_Coat_Against_Wall.wav', 'hit:taken: a body or cloth bag hitting a wall'),
+  brassConcrete: wfs(210102, 'GrayJoy', 3278936, 'Brass bullet shell casing drop onto concrete, multiple takes', 'shell:*:hard: brass casings dropped onto concrete, many takes'),
+  breathRun: wfs(456037, 'florianreichelt', 6253486, 'heavy breathing while running', 'breath: heavy breathing while running'),
+  buoyBell: wfs(822501, 'KM10', 14077510, 'Surf with buoy bell', 'amb:buoy: a buoy bell ringing off in the distance, surf'),
+  casing30Desk: wfs(205126, 'Danwardvs', 3310361, '.30 Shell Bouncing', 'shell:*:wood: a .30 carbine case dropped onto a wooden desk'),
+  casing30Range: wfs(460859, 'MPierluissi', 4986614, 'BLLTShel_30CAL BULLET DROP_MP.wav', 'shell:*:metal: a .30 calibre case dropped at a range, ringing'),
+  casingsConcrete2: wfs(834236, 'barryshamir', 14047045, 'Bullet casings falling', 'shell:*:hard: empty casings dropped on a concrete floor'),
+  cherryBomb: wfs(870713, 'CHallSmith', 18412227, 'Cherry Bomb Explodes, Normal Speed', 'explosion:flash: a cherry bomb set off in an empty street'),
+  clothThud: wfs(496187, 'JonasTisell', 3910073, 'Light Body thud (on clothing)', 'impact:flesh: a light body thud on clothing'),
+  crowField: wfs(75162, 'nigelcoop', 1088850, 'crow.wav', 'amb:crow: a crow cawing as it flies off'),
+  crowHooded: wfs(741366, 'Mish7913', 16104671, 'Hooded Crow: Cawing', 'amb:crow: a hooded crow cawing'),
+  crowsCawing: wfs(386768, 'ken788', 5768130, 'Crows.wav', 'amb:crow: crows cawing'),
+  desertGrass: wfs(146436, 'felix.blume', 1661766, 'Dry grass rustling in the wind, in the desert of Chile.', 'amb:desert: dry grass rustling in the wind, Atacama desert'),
+  dieselGen: wfs(606933, 'Garuda1982', 2061858, 'large diesel emergency generator is running', 'emit:generator: a large diesel emergency generator running'),
+  dist9mm: wfs(377789, 'johanwestling', 4817223, 'gun_9mm_15m_in_front_m10.wav', 'distant:vesper, p9 and judge: a 9 mm pistol on an outdoor range, 15 m from the recorder'),
+  distAr15: wfs(427597, 'michorvath', 3094998, 'AR15 rifle shot from 50 yards away', 'distant:kr7: an AR-15 fired and recorded about 50 yards away'),
+  distHunt: wfs(842326, 'iainmccurdy', 3655844, 'Distant Gunfire', 'distant:longbow: two shots of distant gunfire, a boar hunt in Provence'),
+  distM110: wfs(815476, 'qubodup', 71257, 'Sniper Shot Echoey', 'distant:warden: an M110 (7.62 NATO) at a sniper competition, its echo (US Army footage, public domain)'),
+  distM240: wfs(854635, 'qubodup', 71257, 'Distant Machine Gun Firing', 'distant:bulwark: a machine gun (probably M240) firing far off (US Army footage, public domain)'),
+  distShotguns: wfs(435411, 'moosegravy', 6138164, 'Side by side multiple shooters.wav', 'distant:hammer: shotguns at a pheasant shoot, from various shooters at varying distances'),
+  dockCreak: wfs(426310, 'MTJohnson', 8522109, 'DOCK CREAK.wav', 'amb:creak: a dock creaking under a person\'s weight'),
+  dogEcho: wfs(453433, 'kyles', 612689, 'dog barks far echo.flac', 'amb:dog: dog barks far off, with echo'),
+  dogFar: wfs(440865, 'v23', 1751509, 'Angry big dog barking - Far [d15].wav', 'amb:dog: a big dog barking, 30-40 m away'),
+  dynamiteFar: wfs(251401, 'felix.blume', 1661766, 'Dynamite explosion in the mountain', 'explosion:frag_far: dynamite blasting rock on a mountain road, its echoes'),
+  fieldCrop: wfs(579557, 'BrodieSound', 1166611, 'Wind blowing cereal crop.flac', 'amb:range: wind across a field of barley'),
+  fireAmb: wfs(508110, 'ahriik', 6657854, 'fire ambience, flames, crackles, pops, burning', 'emit:fire: a fire burning, crackles and pops'),
+  firecrackerCity: wfs(609588, 'unfa', 1038806, 'Firecracker Explosion', 'explosion:flash: a firecracker in a concrete city street'),
+  flagHighWind: wfs(451958, 'kyles', 612689, 'flag flaps back and forth between 2 flags in high wind on mountain good crisp fabric detail.flac', 'amb:flap: flags flapping in high wind on a mountain'),
+  flagVillage: wfs(154794, 'felix.blume', 1661766, 'A flag flapping in the wind, at the small village of Assem Souk, in the High Atlas (Morocco).', 'amb:flap: a flag flapping in the wind, a village in the High Atlas'),
+  flagWireMast: wfs(146272, 'felix.blume', 1661766, 'A flag flapping in the wind, the wire is knocking the metal mast, on the top of the chilean cliff.', 'amb:halyard: a flag\'s wire knocking a metal mast in the wind'),
+  gaspRun: wfs(249925, 'launemax', 389377, 'gasp after a run', 'gasp: gasping into the microphone after a heavy run'),
+  glassBreak: wfs(164462, 'martinimeniscus', 2320755, 'Glass Hit FF221.aif', 'impact:glass: a small glass hit and shattering'),
+  glassClatter: wfs(828101, 'Wigglesworth', 6775466, 'Clatter of glass falling onto glass from a short distance, no shatter', 'impact:glass: glass falling onto glass'),
+  gravelThrow: wfs(787857, 'Zeinel-2-and-Hope-sounds-3', 16746666, 'Gravel Throwing', 'impact:dirt and sand: gravel thrown on the ground'),
+  gullCall: wfs(73497, 'nigelcoop', 1088850, 'Gull.wav', 'amb:gull: a single herring gull call'),
+  gullPass: wfs(744592, 'genghisattenborough', 205108, 'Herring Gull passing over roof', 'amb:gull: a herring gull passing over a roof at night'),
+  gullRoof: wfs(538016, 'Canardo55', 11982267, 'Herring Gull 1.wav', 'amb:gull: a herring gull calling from a rooftop'),
+  gustCorridor: wfs(352421, 'joseph.larralde', 269279, 'wind_gust.aif', 'amb:gust: a wind gust from a corridor in a storm'),
+  hallTone: wfs(399168, 'detringer', 5642097, 'Room tone: hall: empy space: elevator: heavy air.WAV', 'amb:room: room tone of an empty hall'),
+  halyardClang: wfs(585388, 'Tomkin90', 11198131, 'Halyard', 'amb:halyard: halyards clanging on sailboats in the wind'),
+  halyardsPort: wfs(538010, 'bruno.auzet', 11519060, 'halyards clattering port.wav', 'amb:halyard: halyards clattering on masts in a river port'),
+  heartbeat: wfs(273150, 'michorvath', 3094998, 'Heart Beating', 'heartbeat: a steady heartbeat'),
+  hull12Concrete: wfs(436070, 'rammbostein', 4174990, '12 Gauge Shell drop', 'shell:shotgun: an empty 12 gauge hull dropped on concrete'),
+  hull12Garage: wfs(773860, 'MrGungus', 15468302, '12 guage shotgun shell drop', 'shell:shotgun: a 12 gauge hull dropped on a garage floor'),
+  hull12Wood: wfs(620929, 'Metrolynn', 6493174, 'empty shotgun shells/casings hitting ground bouncing', 'shell:shotgun:wood: two empty shotgun hulls bouncing on a wood floor'),
+  kImpGeneric1: wkenney('impactGeneric_light_001.ogg', 'impact:plaster: a light generic knock'),
+  kImpGlass1: wkenney('impactGlass_light_001.ogg', 'impact:glass: glass struck lightly'),
+  kImpGlass3: wkenney('impactGlass_light_003.ogg', 'impact:glass: glass struck lightly'),
+  kImpMetalH1: wkenney('impactMetal_heavy_001.ogg', 'bounce:metal: heavy metal struck'),
+  kImpMining0: wkenney('impactMining_000.ogg', 'impact:stone: a pick into rock'),
+  kImpMining2: wkenney('impactMining_002.ogg', 'impact:stone: a pick into rock'),
+  kImpMining4: wkenney('impactMining_004.ogg', 'impact:stone: a pick into rock'),
+  kImpPlank1: wkenney('impactPlank_medium_001.ogg', 'impact:wood: a plank struck'),
+  kImpPlate1: wkenney('impactPlate_light_001.ogg', 'impact:metal: a metal plate struck lightly'),
+  kImpPunchH2: wkenney('impactPunch_heavy_002.ogg', 'impact:flesh: a heavy punch'),
+  kImpPunchH3: wkenney('impactPunch_heavy_003.ogg', 'impact:flesh: a heavy punch'),
+  kImpPunchH4: wkenney('impactPunch_heavy_004.ogg', 'impact:flesh: a heavy punch'),
+  kImpSoft0: wkenney('impactSoft_medium_000.ogg', 'impact:soft: something soft struck'),
+  kImpSoft1: wkenney('impactSoft_medium_001.ogg', 'impact:soft: something soft struck'),
+  kImpSoftH0: wkenney('impactSoft_heavy_000.ogg', 'impact:soft: something soft struck hard'),
+  kImpTin0: wkenney('impactTin_medium_000.ogg', 'shell:shotgun:metal: a tin struck'),
+  kImpTin1: wkenney('impactTin_medium_001.ogg', 'shell:shotgun:metal: a tin struck'),
+  kImpTin2: wkenney('impactTin_medium_002.ogg', 'shell:shotgun:metal: a tin struck'),
+  kImpWood1: wkenney('impactWood_light_001.ogg', 'impact:wood: wood struck lightly'),
+  landJump: wfs(572459, 'nhill2003', 7139862, 'jump_land.wav', 'land_thud: landing on the ground after a jump'),
+  landSticks: wfs(364690, 'alegemaate', 2531187, 'Human Impact on Ground', 'land_thud: landing on the ground after a jump onto sticks'),
+  marinaWind: wfs(360633, 'Pfannkuchn', 627541, 'Stronger wind at a marina, rattling at masts and rigging of the yachts.', 'amb:wind: stronger wind at a marina, masts and rigging rattling'),
+  metalDirt: wfs(640204, '7of9Designs', 12131847, 'Heavy Metal Thud on Ground', 'bounce:soft: a heavy metal object hitting dirt'),
+  metalFoley: wfs(182263, 'martian', 84709, 'Foley bullet hit metal 02.wav', 'impact:metal: foley of bullets hitting metal'),
+  metalGarage: wfs(874472, 'loganzsound', 16682330, 'Metal Drop in Garage', 'bounce:metal: metal dropped in a garage, bouncing and rolling'),
+  mooringRope: wfs(145721, 'Rmutt', 981371, 'Mooring Rope.wav', 'amb:creak: a ferry\'s mooring rope creaking on its cleat, San Francisco Bay'),
+  pebbles: wfs(734669, 'Vrymaa', 13973196, 'Stone - Throwing pebbles', 'impact:stone: little stones thrown on pebbles'),
+  plateHammer: wfs(784157, 'loganzsound', 16682330, 'Metal Plate Hit 6', 'impact:metal: a thick metal plate struck with a small hammer'),
+  ricoDesert: wfs(523404, 'C-V', 8956746, '22 caliber gunfire with ricochet.wav', 'whizz: a .22 semi-automatic with ricochets, recorded in the desert (the bullets\' whine)'),
+  ricoSet: wfs(148840, 'cedarstudios', 2676248, 'ricochet.mp3', 'ricochet: .22 ricochets, separated from the shots'),
+  roadFlare: wfs(348766, 'frankelmedico', 299928, 'ROAD FLARE.wav', 'explosion:smoke: a road flare igniting and burning'),
+  rockDirt1: wfs(319222, 'worthahep88', 3443504, 'Single Rock hit Dirt.wav', 'impact:dirt: a rock hitting dirt'),
+  rockDirt2: wfs(319229, 'worthahep88', 3443504, 'Single Rock hit dirt 2.wav', 'impact:dirt and sand: a rock hitting dirt'),
+  rockWood1: wfs(319226, 'worthahep88', 3443504, 'Single rock hitting wood.wav', 'impact:wood: a rock hitting wood'),
+  rockWood2: wfs(319228, 'worthahep88', 3443504, 'Single Rock hitting wood 2.wav', 'impact:wood: a rock hitting wood'),
+  rockWood4: wfs(319227, 'worthahep88', 3443504, 'Single Rock hitting wood 4.wav', 'impact:wood: a rock hitting wood'),
+  sandWall: wfs(340307, 'The_Sean_', 4724636, 'OsVaDuThDustThrowThud.wav', 'impact:plaster and sand: sand thrown at a wall'),
+  shutterWind: wfs(468209, 'markdmurray', 9931663, 'Wind Howling and whistling and banging louder.wav', 'amb:shutter: a window shutter banging in a howling wind'),
+  slingFlyby: wfs(394208, 'saturdaysoundguy', 7280678, 'Slingshot flyby.wav', 'whizz: a washer shot past the microphone from a slingshot'),
+  snapper: wfs(161001, 'deleted_user_1371021', 1371021, 'Whipper Snappers/Bullet Hits.wav', 'impact:stone and plaster: the snap of a whipper-snapper firecracker on concrete'),
+  steelHammer: wfs(386130, 'ldezem', 1655965, 'Anvil - Lokomo 125 kg - Hammer on 6mm steel 1 time short', 'impact:metal: a 6 mm steel plate struck with a hammer on an anvil'),
+  tanneriteNear: wfs(530162, 'wyskoj', 8338966, 'Light explosion near in forest.flac', 'explosion:frag: Tannerite strapped to a tree, set off by a rifle shot, near'),
+  tanneriteTree: wfs(530163, 'wyskoj', 8338966, 'Heavy explosion in forest debris tree falling.flac', 'explosion:frag: Tannerite inside a hollow tree, its debris'),
+  toolboxDrops: wfs(556648, 'Nox_Sound', 9250976, 'Foley_Object_Toolbox_Metal_Drop_Mono.wav', 'bounce:*: a steel toolbox dropped on concrete, wood, gravel and grass'),
+  tuningForks: wfs(19308, 'martian', 84709, 'tim ring tone sharp.wav', 'tinnitus: very large tuning forks ringing'),
+  tyreBike: wfs(267921, 'ChemiCatz', 59530, 'tire_thump.wav', 'impact:rubber: bicycle tyre hits'),
+  tyrePunch: wfs(445781, 'DDT197', 8292592, 'Punching rubber tire.WAV', 'impact:rubber: a rubber tyre punched (a see-saw\'s shock absorber)'),
+  wharfWater: wfs(332268, 'Travesia_Sonora', 5838800, 'Hollow Wharf', 'amb:harbour: water sloshing under a wharf, Auckland harbour'),
+  whipChain: wfs(791469, 'modusmogulus', 15956618, 'Real Steel Chain-whip  (Multiple cracks)', 'crack: a steel chain-whip cracking (a whip\'s crack is a sonic boom, like a passing round\'s)'),
+  whipCracks: wfs(118068, 'G.Lamont', 2110106, 'Whip Cracks.WAV', 'crack: a whip cracked again and again'),
+  windAnatolia: wfs(167684, 'felix.blume', 1661766, 'Strong wind blowing in the plain in Anatolia (Turkey)', 'amb:gust: strong wind on a plain in Anatolia'),
+  woodCrack: wfs(567053, 'Sheyvan', 3248005, 'Woodcrack (1)', 'impact:wood: wood cracking'),
+  // ---- end rec-world ----
 };

@@ -11,6 +11,9 @@ import { ACTIONS } from '../../client/src/audio/synth/weaponAction.js';
 import { makeRng, biquad, hp1, lp1, reverb } from '../../client/src/audio/synth/dsp.js';
 import { sub, pad, midi } from '../../client/src/audio/synth/tonal.js';
 import { click, thunk } from '../../client/src/audio/synth/parts.js';
+// ---- rec-world ----
+import { WORLD_RECIPES } from './world.mjs';
+// ---- end rec-world ----
 
 /**
  * The momentary loudness (LUFS, BS.1770 400 ms) of variant 0 of each synthesised sound on main
@@ -615,4 +618,8 @@ export const RECIPES = [
   ui('ui:error', 'ui-error', ['uiError4', 'uiError3']),
   ui('ui:toggle', 'ui-toggle', ['uiToggle1', 'uiToggle2']),
   ui('ui:tick', 'ui-tick', ['uiTick1']),
+
+  // ---- rec-world: the world, impacts, body and ambience, recorded only (world.mjs, its own sorted block) ----
+  ...WORLD_RECIPES,
+  // ---- end rec-world ----
 ];

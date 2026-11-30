@@ -3,7 +3,7 @@
 // the table the game loads them from (client/src/audio/sampleFiles.js) and the licence list
 // (client/public/audio/LICENSES.md).
 //
-//   node tools/sfx/build.mjs --sources <dir> [--wav <dir>] [--only id,id] [--dry]
+//   node tools/sfx/build.mjs --sources <dir> [--wav <dir>] [--only id,id | --group world] [--dry]
 //
 // <dir> holds the downloads named in sources.mjs. It stays outside the repo: downloads are
 // untrusted data; only the processed outputs are committed. Needs ffmpeg with libopus and
@@ -19,7 +19,7 @@ import { SOURCES } from './sources.mjs';
 import { RECIPES, REFERENCE_LUFS } from './recipes.mjs';
 import { describe } from '../../client/src/audio/synth/analysis.js';
 import { biquad } from '../../client/src/audio/synth/dsp.js';
-import { SR, decode, encode, writeWav, momentaryMax, toLoudness, resample, peakOf } from './lib.mjs';
+import { SR, decode, encode, writeWav, momentaryMax, meanLoudness, toLoudness, toMeanLoudness, padLoop, resample, peakOf } from './lib.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const OUT = join(ROOT, 'client', 'public', 'audio');
@@ -28,6 +28,10 @@ const TABLE = join(ROOT, 'client', 'src', 'audio', 'sampleFiles.js');
 const CEILING = 0.89;
 /** Silence before every file's content (endOnZero). */
 const PRE_PAD = 0.003;
+/** Groups of recipes (recipe.group), each its own block in the table and in the licence list. */
+const GROUPS = {
+  world: { tag: 'rec-world', title: 'the world, impacts, body and ambience (tools/sfx/world.mjs)', heading: 'The world, impacts, body and ambience (rec-world)' },
+};
 
 const args = process.argv.slice(2);
 const opt = (name) => {
@@ -193,7 +197,8 @@ function referenceLoudness(id) {
 }
 
 // ------------------------------------------------------------------ build --
-const only = opt('--only') ? new Set(opt('--only').split(',')) : null;
+// --only id,id: build these and keep every other id's files; --group g: every recipe of that group
+const only = opt('--only') ? new Set(opt('--only').split(',')) : opt('--group') ? new Set(RECIPES.filter((r) => r.group === opt('--group')).map((r) => r.id)) : null;
 const tmp = join(tmpdir(), `unkneel-sfx-${process.pid}`);
 mkdirSync(tmp, { recursive: true });
 mkdirSync(OUT, { recursive: true });
@@ -204,22 +209,36 @@ const rows = [];
 for (const r of RECIPES) {
   if (only && !only.has(r.id)) {
     const m = previous.match(new RegExp(`'${r.id.replace(':', ':')}': (Object\\.freeze\\(\\{.*\\}\\))`));
-    if (!m) throw new Error(`--only: ${r.id} has never been built`);
-    rows.push({ r, line: m[1] });
+    if (!m && !r.group) throw new Error(`--only: ${r.id} has never been built`);
+    // a group's recipe not built yet stays out of the table (its id keeps its recipe, or its silence)
+    if (m) rows.push({ r, line: m[1] });
+    else console.log(`${r.id.padEnd(20)} not built yet: left out`);
     continue;
   }
-  const target = referenceLoudness(r.ref || r.id) + (r.lift || 0);
+  // `lufs`: the loudness of the sound it replaces, pinned in the recipe (world.mjs WORLD_REFERENCE)
+  const target = (typeof r.lufs === 'number' ? r.lufs : referenceLoudness(r.ref || r.id)) + (r.lift || 0);
+  const mean = r.level === 'mean';
   const hash = createHash('sha1');
   const files = [];
   let bytes = 0;
   let info = null;
+  let loop = null;
   for (let v = 0; v < r.variants; v++) {
     let chans = r.build(v, h);
     if (chans.length !== r.channels) throw new Error(`${r.id}: built ${chans.length} channels, wants ${r.channels}`);
     const ceiling = r.ceiling || CEILING;
-    chans = toLoudness(chans, target, ceiling);
+    // a bed or an emitter by its mean loudness (its loudest 400 ms say little about a minute of it)
+    chans = mean ? toMeanLoudness(chans, target, ceiling) : toLoudness(chans, target, ceiling);
     const p = peakOf(chans);
     if (p > ceiling + 1e-4) throw new Error(`${r.id} v${v}: peak ${p}`);
+    const level = mean ? meanLoudness(chans) : momentaryMax(chans);
+    if (r.loopPad) {
+      // a seamless loop (lib.circularBody) with a margin of itself either side: its loop points go in the table
+      if (r.variants !== 1) throw new Error(`${r.id}: a loop has one variant`);
+      const pl = padLoop(chans, h.sec(r.loopPad));
+      chans = pl.chans;
+      loop = pl.loop;
+    }
     if (v === 0) {
       // what the tests check against the targets: the length to -40 dB and the spectral centroid
       const mono = new Float32Array(chans[0].length);
@@ -246,9 +265,9 @@ for (const r of RECIPES) {
       bytes += buf.length;
     }
     files.push(name);
-    console.log(`${r.id.padEnd(20)} ${name.padEnd(20)} ${(chans[0].length / SR).toFixed(2)} s  ${momentaryMax(chans).toFixed(1)} LUFS(M) (target ${target.toFixed(1)})  peak ${(20 * Math.log10(p)).toFixed(1)} dBFS${v === 0 ? `  ${info.ms} ms to -40 dB, centroid ${info.hz} Hz, ${info.hp200} dB under 200 Hz` : ''}`);
+    console.log(`${r.id.padEnd(20)} ${name.padEnd(20)} ${(chans[0].length / SR).toFixed(2)} s  ${level.toFixed(1)} LUFS(${mean ? 'mean' : 'M'}) (target ${target.toFixed(1)})  peak ${(20 * Math.log10(p)).toFixed(1)} dBFS${v === 0 ? `  ${info.ms} ms to -40 dB, centroid ${info.hz} Hz, ${info.hp200} dB under 200 Hz` : ''}`);
   }
-  const line = `Object.freeze({ files: Object.freeze(${JSON.stringify(files).replace(/"/g, "'").replace(/,/g, ', ')}), v: '${hash.digest('hex').slice(0, 10)}', bytes: ${bytes}, ms: ${info.ms}, hz: ${info.hz}, hp200: ${info.hp200}, sources: Object.freeze(${JSON.stringify(r.sources).replace(/"/g, "'").replace(/,/g, ', ')}) })`;
+  const line = `Object.freeze({ files: Object.freeze(${JSON.stringify(files).replace(/"/g, "'").replace(/,/g, ', ')}), v: '${hash.digest('hex').slice(0, 10)}', bytes: ${bytes}, ms: ${info.ms}, hz: ${info.hz}, hp200: ${info.hp200}${loop ? `, loop: Object.freeze([${loop.map((t) => +t.toFixed(4)).join(', ')}])` : ''}, sources: Object.freeze(${JSON.stringify(r.sources).replace(/"/g, "'").replace(/,/g, ', ')}) })`;
   rows.push({ r, line });
 }
 rmSync(tmp, { recursive: true, force: true });
@@ -261,6 +280,9 @@ for (const f of readdirSync(OUT)) {
   if (m && !made.has(m[1])) rmSync(join(OUT, f));
 }
 
+/** A group's rows, sorted by id: its own block (merges between branches stay trivial). */
+const groupRows = (g) => rows.filter(({ r }) => r.group === g).sort((a, b) => (a.r.id < b.r.id ? -1 : 1));
+const filesOf = (line) => [...line.matchAll(/'([a-z0-9-]+-\d+)'/g)].map((m) => m[1]);
 const table = [
   '// Generated by tools/sfx/build.mjs from tools/sfx/recipes.mjs: do not edit by hand.',
   '// Recorded sounds that take over catalogue ids (CONTRACT 9.11): per id, the files in',
@@ -270,14 +292,18 @@ const table = [
   '// laptop speaker loses), as measured by the build, and the source keys named in LICENSES.md.',
   '',
   'export const SAMPLE_FILES = Object.freeze({',
-  ...rows.map(({ r, line }) => `  '${r.id}': ${line},`),
+  ...rows.filter(({ r }) => !r.group).map(({ r, line }) => `  '${r.id}': ${line},`),
+  ...Object.entries(GROUPS).flatMap(([g, { tag, title }]) => {
+    const mine = groupRows(g);
+    return mine.length ? [`  // ---- ${tag}: ${title} ----`, ...mine.map(({ r, line }) => `  '${r.id}': ${line},`), `  // ---- end ${tag} ----`] : [];
+  }),
   '});',
   '',
 ].join('\n');
 writeFileSync(TABLE, table);
 
 // ------------------------------------------------------------- licences --
-const used = [...new Set(RECIPES.flatMap((r) => r.sources))];
+const used = [...new Set(RECIPES.filter((r) => !r.group).flatMap((r) => r.sources))];
 const md = [
   '# Recorded sounds: sources and licences',
   '',
@@ -297,11 +323,32 @@ const md = [
   '',
   '| Sound id | Files (`.webm` Opus and `.mp3`) | Made from |',
   '|---|---|---|',
-  ...rows.map(({ r, line }) => {
-    const files = [...line.matchAll(/'([a-z0-9-]+-\d+)'/g)].map((m) => m[1]);
-    return `| \`${r.id}\` | ${files.join(', ')} | ${r.sources.join(', ')} |`;
-  }),
+  ...rows.filter(({ r }) => !r.group).map(({ r, line }) => `| \`${r.id}\` | ${filesOf(line).join(', ')} | ${r.sources.join(', ')} |`),
   '',
+  ...Object.entries(GROUPS).flatMap(([g, { heading }]) => {
+    const mine = groupRows(g);
+    if (!mine.length) return [];
+    const keys = [...new Set(mine.flatMap(({ r }) => r.sources))].sort();
+    return [
+      `## ${heading}`,
+      '',
+      'Each a field or studio recording, its licence quoted from its source page; cut, faded, filtered, resampled and',
+      'loudness-matched, never synthesised (`tools/sfx/world.mjs`). An id with no recording good enough is silent:',
+      '`client/src/audio/recordedOnly.js` (`WORLD_CUT`) says why.',
+      '',
+      '| Key | Recording | Author | Source | Licence (quoted from the page) | Used for |',
+      '|---|---|---|---|---|---|',
+      ...keys.map((k) => {
+        const s = SOURCES[k];
+        return `| ${k} | ${s.title.replace(/\|/g, '/')} | ${s.author} | ${s.url} | ${s.licence}${s.quote ? `: "${s.quote}"` : ''} | ${(s.note || '-').replace(/\|/g, '/')} |`;
+      }),
+      '',
+      '| Sound id | Files (`.webm` Opus and `.mp3`) | Made from |',
+      '|---|---|---|',
+      ...mine.map(({ r, line }) => `| \`${r.id}\` | ${filesOf(line).join(', ')} | ${r.sources.join(', ')} |`),
+      '',
+    ];
+  }),
   'Layers marked as synthesised in `tools/sfx/recipes.mjs` (gun mechanisms, low thumps, pads) are made',
   'by the game\'s own synthesiser (`client/src/audio/synth/`).',
   '',

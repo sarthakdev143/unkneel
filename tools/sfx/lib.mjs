@@ -167,6 +167,51 @@ export function toLoudness(chans, lufs, ceiling = 0.94) {
   return chans;
 }
 
+/** Scale channels so their mean loudness (meanLoudness) is `lufs`, then limit to `ceiling`; repeated until both hold. */
+export function toMeanLoudness(chans, lufs, ceiling = 0.94) {
+  for (let pass = 0; pass < 6; pass++) {
+    const g = dbToGain(lufs - meanLoudness(chans));
+    for (const c of chans) for (let i = 0; i < c.length; i++) c[i] *= g;
+    if (peakOf(chans) > ceiling) limit(chans, ceiling);
+    if (Math.abs(meanLoudness(chans) - lufs) < 0.15 && peakOf(chans) <= ceiling + 1e-6) break;
+  }
+  return chans;
+}
+
+/**
+ * A seamless loop of `len` samples cut from each channel at `start`: its first `xfade` samples are
+ * an equal-power crossfade from the recording just after the cut (`start + len` on) into the
+ * recording at `start`, so the loop's last sample runs on into its first as the recording ran on.
+ * Equal power: the recordings it is made for (wind, water, room tone, engines) are noise-like, and
+ * two uncorrelated halves sum without a dip. Needs `start + len + xfade` samples.
+ */
+export function circularBody(chans, start, len, xfade) {
+  return chans.map((x) => {
+    if (start + len + xfade > x.length) throw new Error(`circularBody: ${start + len + xfade} samples wanted, ${x.length} there`);
+    const y = x.slice(start, start + len);
+    for (let i = 0; i < xfade; i++) {
+      const t = (i + 0.5) / xfade;
+      y[i] = x[start + i] * Math.sin((Math.PI / 2) * t) + x[start + len + i] * Math.cos((Math.PI / 2) * t);
+    }
+    return y;
+  });
+}
+
+/**
+ * A loop's file: the loop with `pad` samples of itself either side (its end before it, its start
+ * after it), so a decoder's priming or padding, or a resampler's edge, never reaches the seam.
+ * Returns the channels and the loop points in seconds.
+ */
+export function padLoop(chans, pad) {
+  const len = chans[0].length;
+  const out = chans.map((y) => {
+    const z = new Float32Array(len + 2 * pad);
+    for (let i = 0; i < z.length; i++) z[i] = y[(((i - pad) % len) + len) % len];
+    return z;
+  });
+  return { chans: out, loop: [pad / SR, (pad + len) / SR] };
+}
+
 /** Play `x` at `rate` (cubic interpolation): pitch and length change together, like a tape. */
 export function resample(x, rate) {
   if (rate === 1) return Float32Array.from(x);

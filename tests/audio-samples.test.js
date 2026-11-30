@@ -20,11 +20,13 @@ import { EV, createEventBus } from '../shared/events.js';
 import { FakeAudioContext } from '../client/src/audio/dev/fakeContext.mjs';
 import { createAudio } from '../client/src/audio/index.js';
 import { SOUND_CHECK } from '../client/src/ui/shell/settingsModel.js';
+import { RECORDED_ONLY, PER_MAP } from '../client/src/audio/recordedOnly.js';
+import { afterGunSampleIds } from '../client/src/audio/samples.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const AUDIO = join(ROOT, 'client', 'public', 'audio');
 const GUNS = WEAPON_LIST.filter((w) => w.soundClass);
-/** Both formats together, and what one browser downloads (one format). */
+/** Both formats together, and what one browser downloads (one format); the world block has its own (audio-world). */
 const BUDGET_ALL = 1.2 * 1024 * 1024;
 const BUDGET_ONE = 512 * 1024;
 
@@ -60,7 +62,7 @@ test('samples: every listed file ships in both formats, stamped by its bytes, wi
         hash.update(buf);
         bytes += buf.length;
         if (ext === 'webm') {
-          webm += buf.length;
+          if (!RECORDED_ONLY.has(id)) webm += buf.length;
           assert.equal(buf.readUInt32BE(0), 0x1a45dfa3, `${f}.webm is a WebM (EBML) file`);
         } else {
           assert.ok(buf.toString('latin1', 0, 3) === 'ID3' || (buf[0] === 0xff && (buf[1] & 0xe0) === 0xe0), `${f}.mp3 is an MP3`);
@@ -70,6 +72,7 @@ test('samples: every listed file ships in both formats, stamped by its bytes, wi
     }
     assert.equal(bytes, e.bytes, `${id}: the table's size is the files' size`);
     assert.equal(hash.digest('hex').slice(0, 10), e.v, `${id}: its version stamp matches its bytes (rebuild with tools/sfx/build.mjs)`);
+    if (RECORDED_ONLY.has(id)) continue;
     all += bytes;
   }
   for (const f of readdirSync(AUDIO)) {
@@ -173,8 +176,9 @@ test('samples: the loading order: the loadout\'s guns, then the interface, hits 
   const order = sampleOrder(['bulwark', 'judge']);
   assert.deepEqual(order.slice(0, 2), ['shot:bulwark', 'shot:judge']);
   assert.deepEqual(order.slice(2, 2 + front.length), front);
-  assert.deepEqual(order.slice(2 + front.length), guns.slice(2));
-  assert.equal(new Set(order).size, Object.keys(SAMPLE_FILES).length, 'every id, once');
+  assert.deepEqual(order.slice(2 + front.length, 2 + front.length + 6), guns.slice(2));
+  assert.deepEqual(order.slice(2 + front.length + 6), afterGunSampleIds(), "then the world's sounds of a fight");
+  assert.equal(new Set(order).size, Object.keys(SAMPLE_FILES).filter((id) => !PER_MAP.has(id)).length, "every id but a place's, once");
   assert.ok(REQUEST_TIMEOUT_MS >= 3000 && REQUEST_TIMEOUT_MS <= 15000, 'a stalled request gives up in seconds');
   assert.ok(LOAD_CONCURRENCY >= 2 && LOAD_CONCURRENCY <= 4, 'a few at a time');
 });
@@ -419,9 +423,11 @@ function engineWithFiles(fetchImpl, extra = {}) {
   return { audio, events, commands, errors, ac: FakeAudioContext.last, restore };
 }
 const settle = (ms = 30) => new Promise((r) => setTimeout(r, ms));
-const ALL_FILES = Object.values(SAMPLE_FILES).reduce((n, x) => n + x.files.length, 0);
+/** Every file but a place's (PER_MAP: those load with their map) and every such id. */
+const LOADED = Object.keys(SAMPLE_FILES).filter((id) => !PER_MAP.has(id));
+const ALL_FILES = LOADED.reduce((n, id) => n + SAMPLE_FILES[id].files.length, 0);
 
-test('engine: everything loads from the first gesture: the loadout\'s guns first, then the interface, hits and stingers, then the other guns', async () => {
+test('engine: everything loads from the first gesture: the loadout\'s guns first, then the interface, hits and stingers, then the other guns, then the world\'s fight sounds (a place\'s wait for its map)', async () => {
   const urls = [];
   const e = engineWithFiles(async (u) => {
     urls.push(u);
@@ -433,14 +439,14 @@ test('engine: everything loads from the first gesture: the loadout\'s guns first
     e.events.emit(EV.FIRST_GESTURE, {});
     const first = ['longbow-1', 'longbow-2', 'longbow-3', 'judge-1', 'judge-2', 'judge-3'].map((f) => `audio/shot-${f}.webm`);
     assert.deepEqual(urls.slice(0, 6).map((u) => u.split('?')[0]), first, 'the loadout first, at once');
-    for (let i = 0; i < 40 && e.commands['audio.stats']().samples.ready < Object.keys(SAMPLE_FILES).length; i++) await settle(10);
+    for (let i = 0; i < 60 && e.commands['audio.stats']().samples.ready < LOADED.length; i++) await settle(10);
     assert.ok(urls.every((u) => /^audio\/[a-z0-9-]+\.webm\?v=[0-9a-f]{10}$/.test(u)));
     assert.equal(urls.length, ALL_FILES, 'every file, each once');
     e.events.emit(EV.APP_STATE, { state: 'loading', prev: 'menu' });
     await settle();
     assert.equal(urls.length, ALL_FILES, 'a match load asks again: nothing is fetched twice');
     const stats = e.commands['audio.stats']().samples;
-    assert.equal(stats.ready, Object.keys(SAMPLE_FILES).length);
+    assert.equal(stats.ready, LOADED.length);
     assert.equal(stats.failed, 0);
     e.audio.play('shot:longbow');
     assert.equal(e.ac.sources.at(-1).buffer.length, 4800, 'the decoded file, not the recipe');
