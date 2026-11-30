@@ -11,6 +11,7 @@ import {
 } from '../shared/protocol.js';
 import { ByteWriter } from '../shared/wire.js';
 import { playerFlags } from '../shared/playerState.js';
+import { stepPosture, resetPosture } from '../shared/sim/posture.js';
 
 /** Scores travel when a row changed and at least this often (ping refresh). */
 const SCORES_EVERY_TICKS = TICK_RATE;
@@ -134,6 +135,24 @@ function baselineFor(p, seq) {
  * Build one snapshot frame per human and send it, then clear the event list.
  * @param {import('./match.js').Match} match
  */
+/**
+ * hitbox-pose: step every body's posture on the row a snapshot carries this tick (whether anyone is listening),
+ * exactly as each client steps it on the row it receives (shared/sim/posture.js).
+ * @param {import('./match.js').Match} match
+ */
+export function stepPostures(match) {
+  const time = match.time;
+  for (const p of match.players.values()) {
+    if (!p.posture) continue;
+    if (!p.hasEntity) {
+      resetPosture(p.posture);
+      continue;
+    }
+    const row = packPublicFromState(p.state, playerFlags(p.state, time < p.firingUntil));
+    stepPosture(p.posture, match.tick, row[1], row[2], row[4], row[5]);
+  }
+}
+
 export function sendSnapshots(match) {
   const time = match.time;
   const order = match.order;

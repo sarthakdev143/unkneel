@@ -6,8 +6,8 @@
 // crouch-walk and its stop, a down and the rise, the same way.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { PFLAG, MOVE, TEAM, HITBOX } from '../../../shared/constants.js';
-import { headHeight } from '../../../shared/pose.js';
+import { PFLAG, MOVE, TEAM, HITBOX, ZONE } from '../../../shared/constants.js';
+import { zoneCenter } from '../../../shared/pose.js';
 import { createSoldier } from '../../../client/src/models/character/soldier.js';
 import { loadScanSoldier, prepareScanTextures } from '../../../client/src/models/character/scanSoldier.js';
 import { createKitMaterials } from '../../../client/src/models/character/kitMaterial.js';
@@ -56,7 +56,19 @@ dot.renderOrder = 11;
 scene.add(sphere, dot);
 
 const MODE = new URLSearchParams(location.search).get('mode');
-const V2 = MODE === 'v2' || MODE === 'v3';
+const V2 = MODE === 'v2' || MODE === 'v3' || MODE === 'v4';
+const V4 = MODE === 'v4';
+// v4 (hitbox-pose): the head sphere where the hit test has it, zoneCenter(HEAD) with the posture offset
+// (shared/sim/posture.js, stepped on every other tick from cm positions as the server steps it). A checkout
+// without it (main) draws today's sphere: the module is loaded by URL so the page builds either way.
+let posture = null;
+if (V4) {
+  try {
+    posture = await import(/* @vite-ignore */ new URL('../../../shared/sim/posture.js', import.meta.url).href);
+  } catch {
+    posture = null;
+  }
+}
 const camSide = new THREE.PerspectiveCamera(V2 ? 12 : 30, 640 / 720, 0.1, 100);
 camSide.position.set(3.4, 1.25, 0.2);
 camSide.lookAt(0, 0.95, 0);
@@ -70,13 +82,26 @@ function follow() {
   camSide.lookAt(view.x, 0.75, view.z);
   camFront.position.set(view.x + 0.6, 1.6, view.z - 10);
   camFront.lookAt(view.x, 0.75, view.z);
-  sphere.visible = false;
-  dot.visible = false;
+  sphere.visible = V4;
+  dot.visible = V4;
 }
 
 const DT = 1 / 60;
 const BASE = PFLAG.ALIVE | PFLAG.ON_GROUND;
 // [label, seconds, crouched, downed, forward speed m/s]
+// v4: [label, seconds, flags, speed m/s (-1: a slide's), direction deg]
+const PHASES4 = [
+  ['stand', 0.4, 0, 0, 0],
+  ['crouch', 0.6, PFLAG.CROUCHED, 0, 0],
+  ['crouch-walk starts', 1.4, PFLAG.CROUCHED, MOVE.CROUCH_SPEED, 0],
+  ['crouch-walk stops', 1.2, PFLAG.CROUCHED, 0, 0],
+  ['crouch-walk right', 1.0, PFLAG.CROUCHED, MOVE.CROUCH_SPEED, 90],
+  ['stops', 0.8, PFLAG.CROUCHED, 0, 0],
+  ['stand', 0.4, 0, 0, 0],
+  ['sprint', 0.8, PFLAG.SPRINTING, MOVE.SPRINT_SPEED, 0],
+  ['slide', MOVE.SLIDE_TIME, PFLAG.SLIDING | PFLAG.CROUCHED, -1, 0],
+  ['slide ends in a crouch', 1.0, PFLAG.CROUCHED, 0, 0],
+];
 const PHASES = MODE === 'v3'
   ? [
       ['stand', 0.4, false, false, 0],
@@ -106,26 +131,70 @@ let crouchT = 0;
 let step = 0;
 const plan = [];
 let acc = 0;
-for (const [label, secs, crouched, downed, speed] of PHASES) {
-  const n = Math.round(secs / DT);
-  for (let k = 0; k < n; k++) plan.push({ label, k, t0: acc, crouched, downed, speed });
-  acc += secs;
+if (V4) {
+  for (const [label, secs, flags, speed, deg] of PHASES4) {
+    const n = Math.round(secs / DT);
+    for (let k = 0; k < n; k++) plan.push({ label, k, n, t0: acc, flags, speed, deg, crouched: (flags & PFLAG.CROUCHED) !== 0, downed: false });
+    acc += secs;
+  }
+} else {
+  for (const [label, secs, crouched, downed, speed] of PHASES) {
+    const n = Math.round(secs / DT);
+    for (let k = 0; k < n; k++) plan.push({ label, k, t0: acc, crouched, downed, speed });
+    acc += secs;
+  }
 }
+const pp = posture ? posture.createPosture() : null;
+const po = { x: 0, y: 0, z: 0 };
+const zc = { x: 0, y: 0, z: 0 };
 const head = new THREE.Vector3();
 let last = { label: '', k: 0, d: 0 };
 function substep() {
   const p = plan[Math.min(step, plan.length - 1)];
   step++;
-  view.flags = BASE | (p.crouched ? PFLAG.CROUCHED : 0) | (p.downed ? PFLAG.DOWNED : 0);
+  if (V4) {
+    view.flags = BASE | p.flags;
+    if (p.speed < 0) {
+      view.vx = 0;
+      view.vz = -(MOVE.SLIDE_SPEED + (MOVE.SLIDE_END_SPEED - MOVE.SLIDE_SPEED) * (p.k / p.n));
+    } else {
+      const a = (p.deg * Math.PI) / 180;
+      const tx = Math.sin(a) * p.speed;
+      const tz = -Math.cos(a) * p.speed;
+      const dx = tx - view.vx;
+      const dz = tz - view.vz;
+      const d = Math.hypot(dx, dz);
+      const st = MOVE.ACCEL_GROUND * DT;
+      if (d <= st) {
+        view.vx = tx;
+        view.vz = tz;
+      } else {
+        view.vx += (dx / d) * st;
+        view.vz += (dz / d) * st;
+      }
+    }
+    view.x += view.vx * DT;
+    view.z += view.vz * DT;
+    if (pp && step % 2 === 0) posture.stepPosture(pp, step, view.flags, Math.round(view.x * 100), Math.round(view.z * 100), 0);
+    if (pp) {
+      view.poseAhead = pp.ahead;
+      view.poseRight = pp.right;
+      view.poseUp = pp.up;
+    }
+  } else {
+    view.flags = BASE | (p.crouched ? PFLAG.CROUCHED : 0) | (p.downed ? PFLAG.DOWNED : 0);
+    view.vz = -p.speed;
+    view.z += view.vz * DT;
+  }
   view.weaponId = p.downed ? 'p9' : 'kr7';
-  view.vz = -p.speed;
-  view.z += view.vz * DT;
   crouchT = p.crouched ? Math.min(1, crouchT + DT / MOVE.CROUCH_TIME) : Math.max(0, crouchT - DT / MOVE.CROUCH_TIME);
   soldier.animator.setPose(view);
   soldier.animator.update(DT);
   soldier.object.updateMatrixWorld(true);
   soldier.anchors.head.getWorldPosition(head);
-  sphere.position.set(view.x, view.y + headHeight(crouchT), view.z);
+  if (pp) posture.postureOffset(po, pp.ahead, pp.right, pp.up, 0);
+  zoneCenter(zc, view.x, view.y, view.z, crouchT, ZONE.HEAD, 0, 0, po.x, po.y, po.z);
+  sphere.position.set(zc.x, zc.y, zc.z);
   dot.position.copy(head);
   last = { label: p.label, k: p.k, d: head.distanceTo(sphere.position), crouchT };
   follow();
@@ -165,7 +234,7 @@ window.grab = (title) => {
   text(title, 14, 30, 22);
   text(`${last.label}  +${((last.k + 1) * DT).toFixed(3)} s  crouchT ${last.crouchT.toFixed(2)}`, 14, 60, 18);
   text(`drawn head to hit sphere: ${(last.d * 100).toFixed(1)} cm`, 14, 88, 18, last.d > 0.08 ? '#ff6a6a' : '#7dff8f');
-  text(V2 ? 'side-on and head-on from 10 m, eye height 1.6 m' : 'red: server head sphere   green: drawn head', 14, 700, 15);
+  text(V4 ? 'red: head hit sphere (zoneCenter HEAD)   green: drawn head   10 m, eye height 1.6 m' : V2 ? 'side-on and head-on from 10 m, eye height 1.6 m' : 'red: server head sphere   green: drawn head', 14, 700, 15);
   return grabCanvas.toDataURL('image/png');
 };
 window.FRAMES = plan.length;

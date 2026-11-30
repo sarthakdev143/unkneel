@@ -75,7 +75,7 @@ export const NEWCOMER_FINISH_SLOP = 1.5;
 export const NEWCOMER_FINISH_BURST = 1;
 
 /** The enemy as the bot knows it this tick: the real thing while in sight, the memory of it otherwise. */
-const _seen = { id: 0, x: 0, y: 0, z: 0, vx: 0, vz: 0, crouchT: 0, yaw: 0, lean: 0, protected: false };
+const _seen = { id: 0, x: 0, y: 0, z: 0, vx: 0, vz: 0, crouchT: 0, yaw: 0, lean: 0, hx: 0, hy: 0, hz: 0, protected: false };
 /** The aim point: a hit zone's centre on the seen (possibly leaned) body. */
 const _aimAt = { x: 0, y: 0, z: 0 };
 
@@ -310,6 +310,9 @@ export function fight(bot, me, target, now, dt) {
     seen.crouchT = target.crouchT;
     seen.yaw = target.yaw;
     seen.lean = target.lean;
+    seen.hx = target.hx || 0;
+    seen.hy = target.hy || 0;
+    seen.hz = target.hz || 0;
     // The bot has turned to keep it in sight: what it knows is fresh, cone or no cone.
     senses.lastX[id] = target.x;
     senses.lastY[id] = target.y;
@@ -325,6 +328,9 @@ export function fight(bot, me, target, now, dt) {
     seen.crouchT = 0;
     seen.yaw = 0;
     seen.lean = 0;
+    seen.hx = 0;
+    seen.hy = 0;
+    seen.hz = 0;
   }
 
   // Aim point: only ever a part in sight this tick. The chest, the head for those who try, the
@@ -333,7 +339,7 @@ export function fight(bot, me, target, now, dt) {
   if (sees) bot.chestClear = (mask & (1 << ZONE.TORSO)) !== 0;
   const zone = sees ? aimZone(mask, bot.aimHead) : ZONE.TORSO;
   bot.aimZone = zone;
-  zoneCenter(_aimAt, seen.x, seen.y, seen.z, seen.crouchT, zone, seen.yaw, seen.lean);
+  zoneCenter(_aimAt, seen.x, seen.y, seen.z, seen.crouchT, zone, seen.yaw, seen.lean, seen.hx, seen.hy, seen.hz);
   const speed = Math.sqrt(me.vx * me.vx + me.vz * me.vz);
   // Shot at by the kneeling one: hit lately, or firing in view (a miss counts: it gets no free first shot).
   const shotAt = (senses.attackerId === id && now - senses.hurtAt < FINISH_HURT_MS) || (sees && target.firing === true);

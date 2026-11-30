@@ -1479,6 +1479,9 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} lean       −1 left .. 1 right: interpolated between snapshots, held while coasting or starved, 0 in a fresh record
  * @property {number} [flagsAge] seconds the drawn moment is past the snapshot `flags` came from
  * @property {number} [flagsNext] the flags of the snapshot after it (= flags when there is none): with flagsAge, where the sim's stance ramp is (hitbox-sync)
+ * @property {number} [poseAhead] hitbox-pose: the head's posture offset (shared/sim/posture.js), body frame, m: ahead
+ * @property {number} [poseRight] ... right
+ * @property {number} [poseUp] ... up
  */
 /**
  * The local camera / player as rendered this frame.
@@ -2798,7 +2801,7 @@ protection)`: `downed` false, the primary drawn in slot 0, `spawnProt = protecti
 ### 5.5 `shared/sim/hitboxes.js`
 
 ```js
-export function rayVsPlayer(ox, oy, oz, dx, dy, dz, maxDist, px, py, pz, crouchT, out: PlayerHit, yaw = 0, lean = 0) -> boolean   // .length 12
+export function rayVsPlayer(ox, oy, oz, dx, dy, dz, maxDist, px, py, pz, crouchT, out: PlayerHit, yaw = 0, lean = 0, hx = 0, hy = 0, hz = 0) -> boolean   // .length 12
 export function rayNearPlayer(ox, oy, oz, dx, dy, dz, maxDist, px, py, pz, radius = 1.0) -> boolean
 export function createPlayerHit() -> PlayerHit
 ```
@@ -2820,7 +2823,21 @@ unchanged. **Lean 0 is the old body**, on the old code path (one torso cylinder)
 is at most 0.54 m from the axis, so `rayNearPlayer`'s default radius (1.0) stays a sound broad
 phase. `zoneCenter(out, x, y, z, crouchT, zone, yaw = 0, lean = 0)` (`shared/pose.js`) follows
 the same body: `HEAD` adds `(hx, hy, hz)`, `TORSO` adds `(hx/2, 0, hz/2)` (its chest point lies
-above `mid`), `LIMB` adds nothing. The knife (`meleeTarget`, `shared/ballistics.js`, 5.7 and 6.4) aims at the unleaned body axis: at its reach (2 m or
+above `mid`), `LIMB` adds nothing.
+
+**A posed head** (hitbox-pose, `shared/sim/posture.js`; `hx, hy, hz` = `postureOffset(ahead, right, up, yaw)` of the
+body's posture). A crouch-walk carries the head ahead of the axis and over the crouched head height (17 to 30 cm
+ahead, 8 to 11 cm up, sideways when strafing: the walk's own lean), a slide sits it 32 cm behind and 18 cm under:
+the head sphere's centre moves by the whole offset (on top of a lean's), `zoneCenter(…, yaw, lean, hx, hy, hz)`
+`HEAD` adds it, the legs and torso stay on the axis. The posture is one state per body (`createPosture`,
+`stepPosture(p, tick, flags, qx, qz, qyaw, seed)`), stepped only on snapshot ticks from exactly what a snapshot row
+carries (the PFLAG bits, the position in whole cm, the facing in mrad; the velocity the difference from the last
+step): the server on the rows it sends (`Match.step`, `stepPostures`, every snapshot tick whoever listens), a client
+on the rows it receives (`interp.js` push), so both reach the same numbers (the WebSocket delivers every row in
+order); a client that starts watching mid-life seeds it from its first two rows. The offset moves toward its
+target at `POSTURE_RATE_IN` 0.6 / `POSTURE_RATE_OUT` 0.3 m/s (a slide's at 2, then `POSTURE_RATE_AFTER` 0.6 after a
+`POSTURE_SLIDE_HOLD` of 0.4 s). Plain arithmetic, `Math.sqrt` and `detSinCos` only. The offset is at most 0.37 m,
+so `rayNearPlayer`'s default radius stays sound. The knife (`meleeTarget`, `shared/ballistics.js`, 5.7 and 6.4) aims at the unleaned body axis: at its reach (2 m or
 less) a lean round a corner is rare, and the stab and slash keep their simple axis rule.
 
 ### 5.6 `shared/maps/` — builder and registry
@@ -2977,7 +2994,7 @@ spacing and sight lines before any 3D exists (recipe P in section 12).
 | `shared/ui/tokens.css`, `shared/ui/layers.css` | design tokens and the page skeleton (10.2, 10.3) |
 | `shared/math.js` | `clamp clamp01 lerp invLerp remap smoothstep damp approach sign roundTo detSinCos detSin detCos detTan wrapAngle angleDiff lerpAngle dampAngle deg dirFromAngles rightFromYaw forwardFromYaw yawFromDir pitchFromDir v3 v3set v3copy v3add v3sub v3scale v3addScaled v3dot v3cross v3lenSq v3len v3distSq v3dist v3normalize v3lerp dist3 distPointSegment mulberry32 hash32 hash2 hash3 hashToUnit hashString randRange randInt randPick` and `PI TAU DEG2RAD RAD2DEG EPS` |
 | `shared/ballistics.js` | `shotSeed(playerId, seq)`, `computeSpread(def, adsProgress, speedFrac, onGround, crouched, bloom)`, `spreadDirection(out, yaw, pitch, spread, seed, pellet)`, `damageAtDistance(def, dist)`, `zoneMultiplier(def, zone)`, `computeDamage(def, dist, zone, penMul)`, `meleeAxisPoint(out, ex, ey, ez, dx, dy, dz, x, z, bottom, top)`, `meleeTarget(out, world, kind, ex, ey, ez, dx, dy, dz, xs, ys, zs, crouchTs, count)`, `isBackstab(ax, az, vx, vz, victimYaw)`, `meleeDamage(kind, ax, az, vx, vz, victimYaw)` (6.4), `penetrationCost(surface, pathLength, solidPen)`, `penetrationDamageMul(powerLeft, penPower)`, `recoilKick(out, def, burstIndex, seed, adsProgress, crouched)`, `verticalFov(hFovDeg)`, `zoomedFov(vFovDeg, zoom)`, `adsFov(vFovDeg, def, adsProgress, zoom = def.adsZoom)` (`zoom`: the lens step chosen on the client, 9.3 `getScopeZoom`), `nextZoomStep(def, zoom, dir)` (the step nearest `zoom`, a tie to the lower, moved by `sign(dir)` and held at the ends; `def.adsZoom` without steps), `zoomSensitivityScale(vFovDeg, currentFovDeg)`, `throwVelocity(out, yaw, pitch, eq, pvx, pvz)`, `throwOrigin(out, ex, ey, ez, yaw)`, `explosionDamage(eq, dist, exposure)`, `flashEffect(out, eq, dist, facing, lineOfSight)`, `smokeRadiusAt(eq, age)`, `smokeAge(smoke, serverTimeMs)`, `smokeRadiusNow(smoke, serverTimeMs)`, `segmentBlockedBySmoke(ax, ay, az, bx, by, bz, smokes, serverTimeMs)`, `moveSpeed(def, sprinting, crouched, adsProgress)`, `fallDamage(height)`, `isHardLanding(speed)` (5.2 rule 7) |
-| `shared/pose.js` | `eyeHeight(crouchT)`, `hullHeight(crouched)`, `getEyePos(out, state)` (the leaned eye), `hitboxLayout(out, crouchT)`, `chestHeight(crouchT)`, `headHeight(crouchT)`, `zoneCenter(out, x, y, z, crouchT, zone, yaw = 0, lean = 0)`, `leanAmount(lean)`, `leanOffset(out, yaw, lean)`, `leanRoll(lean)` (5.2 rule 14, 5.5) |
+| `shared/pose.js` | `eyeHeight(crouchT)`, `hullHeight(crouched)`, `getEyePos(out, state)` (the leaned eye), `hitboxLayout(out, crouchT)`, `chestHeight(crouchT)`, `headHeight(crouchT)`, `zoneCenter(out, x, y, z, crouchT, zone, yaw = 0, lean = 0, hx = 0, hy = 0, hz = 0)`, `leanAmount(lean)`, `leanOffset(out, yaw, lean)`, `leanRoll(lean)` (5.2 rule 14, 5.5) |
 | `shared/weapons.js` | `WEAPON_LIST WEAPON_IDS WEAPONS WEAPON_ANCHORS PRIMARY_IDS SECONDARY_IDS getWeapon getWeaponByIndex weaponIndex EQUIPMENT_LIST EQUIPMENT_IDS EQUIPMENT LETHAL_ID TACTICAL_IDS getEquipment getEquipmentByIndex equipmentIndex MELEE meleeParams meleeBaseParams setMeleeOverride KNIFE_WIRE_INDEX heldWeaponWireIndex heldWeaponFromWire CAUSE_IDS causeIndex causeName` |
 | `shared/loadouts.js` | `LOADOUT_PRESETS DEFAULT_LOADOUT validateLoadout sanitizeLoadout loadoutsEqual matchPreset getPreset loadoutLabel botLoadout` |
 | `shared/materials.js` | `SURFACE_LIST SURFACE_IDS SURFACES FOOTSTEP_CLASSES IMPACT_CLASSES getSurface getSurfaceByIndex surfaceIndex isSurfaceId resolveTint DEFAULT_SURFACE_ID` |
@@ -3276,8 +3293,10 @@ Budget: `Match.step` ≤ 2 ms for 12 players (bots included) on a mid-range CPU.
   (`rt <= 0` = unknown → `time`); for a bot `rewind = time`. `cmd` is the cmd whose step produced
   the shot or the melee strike. Each candidate target is tested at
   `history.sample(target, rewind)` (linear interpolation between recorded ticks: position, stance,
-  the facing the knife's back-stab reads, `yaw` the short way round, and the `lean`, linearly), and
-  `rayVsPlayer(…, out, yaw, lean)` sees the body as it was, leaned or not (5.5). The shooter's own
+  the facing the knife's back-stab reads, `yaw` the short way round, the `lean`, linearly, and the posture's head
+  offset in the body frame, the tick between two snapshot ticks holding their mean: `History.patchPosture`), and
+  `rayVsPlayer(…, out, yaw, lean, hx, hy, hz)` sees the body as it was, leaned or not, its head where its posture
+  had it (5.5); a body not in the history is tested live, with its posture now. The shooter's own
   origin is the un-rewound `out.shot.o*` (its leaned eye, 5.3). Favour the shooter: no further
   validation. Bot sight (`canSee`, `sightMask`: the head, chest and legs points) and bot aim (a
   zone in this tick's `sightMask` only)
