@@ -48,6 +48,12 @@ const GUIDED = process.argv.includes('--guided');
 const NEWCOMER = arg('newcomer', 'recruit');
 const PASSIVE = process.argv.includes('--passive');
 const DOWNS_OUT = arg('downs', '');
+// --occupancy: where the living bots are, sampled each second of play, as shares of 4 m x 4 m cells
+// (written into the --json summary as occupancy: {["x,z"]: share}) and, for Cordon, its lanes.
+const OCCUPANCY = process.argv.includes('--occupancy');
+/** --occupancy: samples per 4 m cell, keyed "cx,cz" (the cell's west / north edge). */
+const occupancy = new Map();
+let occupancySamples = 0;
 /** --downs: every down of the run, see the header. */
 const downLog = [];
 try {
@@ -198,6 +204,14 @@ async function playOne(mapId, tier, seed) {
     time += TICK_MS;
     match.step(time);
     if (match.phase === PHASE.LIVE) liveTicks++;
+    if (OCCUPANCY && match.phase === PHASE.LIVE && liveTicks % Math.round(1000 / TICK_MS) === 0) {
+      for (const p of match.players.values()) {
+        if (!p.hasEntity || !p.state.alive) continue;
+        const key = `${Math.floor(p.state.x / 4) * 4},${Math.floor(p.state.z / 4) * 4}`;
+        occupancy.set(key, (occupancy.get(key) || 0) + 1);
+        occupancySamples++;
+      }
+    }
   }
   t.open = downedNow.size;
   t.minutes = (liveTicks * TICK_MS) / 60000;
@@ -268,5 +282,20 @@ for (const r of rows) {
 }
 summary.byTier = Object.fromEntries(Object.entries(tiers).map(([k, t]) => [k, t.resolved ? t.rises / t.resolved : 0]));
 console.log(`by tier: ${Object.entries(summary.byTier).map(([k, v]) => `${k} ${(100 * v).toFixed(1)}%`).join('  ')}`);
+if (OCCUPANCY && occupancySamples > 0) {
+  summary.occupancy = Object.fromEntries([...occupancy].map(([k, n]) => [k, Math.round((n / occupancySamples) * 1e5) / 1e5]));
+  if (mapIds.length === 1 && mapIds[0] === 'cordon') {
+    // Cordon's lanes by z (CONTRACT maps: alley -31..-23, street -12..6, car park 16..32), the gate yards by x.
+    const lane = (x, z) => (Math.abs(x) >= 37 ? 'gates' : z < -23 ? 'alley' : z < -12 ? 'north row' : z < 6 ? 'street' : z < 16 ? 'south row' : 'car park');
+    const share = {};
+    for (const [k, n] of occupancy) {
+      const [x, z] = k.split(',').map(Number);
+      const l = lane(x + 2, z + 2);
+      share[l] = (share[l] || 0) + n / occupancySamples;
+    }
+    summary.lanes = share;
+    console.log(`occupancy: ${Object.entries(share).map(([k, v]) => `${k} ${(100 * v).toFixed(1)}%`).join('  ')}`);
+  }
+}
 if (JSON_OUT) writeFileSync(JSON_OUT, JSON.stringify({ summary, rows }, null, 2));
 if (DOWNS_OUT) writeFileSync(DOWNS_OUT, JSON.stringify(downLog));
