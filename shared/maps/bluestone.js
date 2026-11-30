@@ -364,7 +364,7 @@ function clusters(b) {
   b.prop('kit_power_box', CR.x0, 1.3, -16.9, 90);
   kit(b, 'kit_rack', CR.x0 - 0.33, T0, -6.95, 90);
   b.clip([CR.x0 - 0.65, 1.9, -7.43], [CR.x0, CEIL, -6.47]);
-  b.prop('kit_cement_bags', -20.5, T0, -12.2, 20);
+  b.prop('kit_cement_bags', -19.0, T0, -10.8, 20);
   b.prop('kit_wood_crates', -24.5, T0, -9.5, 0);
   b.prop('kit_ladder', -15.3, T1, BENCH2_Z - 0.07, 0);
   b.prop('kit_cement_bags', -24.6, T1, 15.9, 0);
