@@ -136,7 +136,7 @@ function oneShot(id, file, variants, { rate = RATE.sharp, post = {}, lift = 0, c
  */
 function loop(id, file, src, { from, len, xfade = 1.5, channels = 2, rate, gain = 1, align = 0, ...o }) {
   return {
-    id, file, group: 'world', variants: 1, channels, rate, sources: [src], lufs: WORLD_REFERENCE[id], lift: o.lift || 0, level: 'mean', loopPad: LOOP_PAD,
+    id, file, group: 'world', variants: 1, channels, rate, sources: [src], lufs: WORLD_REFERENCE[id], lift: o.lift || 0, level: 'mean', loopPad: LOOP_PAD, ceiling: o.ceiling || 0.79,
     build(v, h) {
       const raw = channels === 2 ? h.stereo(src) : [h.mono(src)];
       const a = h.sec(Math.max(0, from - 1));
@@ -180,18 +180,20 @@ const DISTANT = [
   ], { rate: RATE.tail }),
   // Hammer-12 (12 gauge): shotguns at a pheasant shoot, at their varying distances
   oneShot('distant:hammer', 'dist-hammer', [
-    [['distShotguns', 0.19, { len: 1.0, hold: 0.05, tau: 0.3, hp: 90, eq: [['peak', 450, 0.9, 2]] }]],
-    [['distShotguns', 1.37, { len: 1.0, hold: 0.05, tau: 0.3, hp: 90, eq: [['peak', 450, 0.9, 2]] }]],
+    [['distShotguns', 2.42, { len: 1.0, hold: 0.05, tau: 0.3, hp: 90, eq: [['peak', 450, 0.9, 2]] }]],
+    [['distShotguns', 4.17, { len: 0.72, hold: 0.05, tau: 0.25, hp: 90, eq: [['peak', 450, 0.9, 2]] }]],
   ], { rate: RATE.tail }),
   // Longbow (.338): a hunting rifle in Provence, heard across the valley
   oneShot('distant:longbow', 'dist-longbow', [
     [['distHunt', 0.02, { len: 1.6, hold: 0.08, tau: 0.5, hp: 60, eq: [['peak', 1200, 0.8, 4]] }]],
     [['distHunt', 2.66, { len: 1.6, hold: 0.08, tau: 0.5, hp: 60, eq: [['peak', 1200, 0.8, 4]] }]],
   ], { rate: RATE.tail }),
-  // Bulwark (5.56 LMG): an M240 firing far off (US Army footage, public domain); single rounds of the burst
+  // Bulwark (5.56 LMG): the same cartridge as the KR-7, so the same far AR-15, heavier and shorter (a burst's
+  // rounds tread on each other's tails); the cadence says machine gun. (A far M240 recording was tried: its
+  // rounds are 0.18 s apart, and no single round's tail can be cut free.)
   oneShot('distant:bulwark', 'dist-bulwark', [
-    [['distM240', 0.97, { len: 0.75, hold: 0.04, tau: 0.22, hp: 120 }]],
-    [['distM240', 0.62, { len: 0.75, hold: 0.04, tau: 0.22, hp: 120 }]],
+    [['distAr15', 0.6, { len: 0.8, hold: 0.04, tau: 0.2, hp: 110, rate: 0.93, eq: [['peak', 900, 0.8, 3]] }]],
+    [['distAr15', 0.6, { len: 0.8, hold: 0.04, tau: 0.2, hp: 110, rate: 0.9, eq: [['peak', 800, 0.8, 3]] }]],
   ], { rate: RATE.tail }),
   // P9 (9 mm pistol): the 9 mm range takes, thinner
   oneShot('distant:p9', 'dist-p9', [
@@ -261,9 +263,9 @@ const IMPACTS = [
     [['metalFoley', 0.1, { len: 0.34, hold: 0.01, tau: 0.09, hp: 400 }], [k('Plate1'), 0.05, { len: 0.2, tau: 0.06, hp: 800, gain: 0.4 }]],
   ]),
   oneShot('impact:wood', 'imp-wood', [
-    [['rockWood1', 0.17, { len: 0.22, hold: 0.01, tau: 0.06, hp: 150 }], ['woodCrack', 0.06, { len: 0.15, tau: 0.05, hp: 1500, gain: 0.35, delay: 0.004 }]],
-    [['rockWood2', 0.09, { len: 0.22, hold: 0.01, tau: 0.06, hp: 150 }], [k('Wood1'), 0.05, { len: 0.2, tau: 0.06, hp: 300, gain: 0.5 }]],
-    [['rockWood4', 0.07, { len: 0.22, hold: 0.01, tau: 0.06, hp: 150 }], [k('Plank1'), 0.05, { len: 0.2, tau: 0.06, hp: 300, gain: 0.5 }]],
+    [['rockWood1', 0.17, { len: 0.26, hold: 0.025, tau: 0.1, hp: 150 }], ['woodCrack', 0.06, { len: 0.15, tau: 0.05, hp: 1500, gain: 0.35, delay: 0.004 }]],
+    [['rockWood2', 0.09, { len: 0.26, hold: 0.025, tau: 0.1, hp: 150 }], [k('Wood1'), 0.05, { len: 0.2, tau: 0.06, hp: 300, gain: 0.5 }]],
+    [['rockWood4', 0.07, { len: 0.26, hold: 0.025, tau: 0.1, hp: 150 }], [k('Plank1'), 0.05, { len: 0.2, tau: 0.06, hp: 300, gain: 0.5 }]],
   ]),
   oneShot('impact:glass', 'imp-glass', [
     [['glassBreak', 0.4, { len: 0.4, hold: 0.03, tau: 0.12, hp: 900 }]],
@@ -271,14 +273,14 @@ const IMPACTS = [
     [[k('Glass3'), 0.05, { len: 0.35, hold: 0.02, tau: 0.1, hp: 800 }], ['glassClatter', 5.78, { len: 0.3, tau: 0.1, hp: 1500, gain: 0.5, delay: 0.02 }]],
   ]),
   oneShot('impact:rubber', 'imp-rubber', [
-    [['tyrePunch', 0.76, { len: 0.22, hold: 0.015, tau: 0.05, hp: 90, lp: 5000 }]],
-    [['tyreBike', 0.22, { len: 0.22, hold: 0.015, tau: 0.05, hp: 90, lp: 5000 }]],
-    [['tyrePunch', 3.5, { len: 0.22, hold: 0.015, tau: 0.05, hp: 90, lp: 5000 }]],
+    [['tyrePunch', 0.76, { len: 0.26, hold: 0.03, tau: 0.08, hp: 90, lp: 5000 }]],
+    [['tyreBike', 0.22, { len: 0.26, hold: 0.03, tau: 0.08, hp: 90, lp: 5000 }]],
+    [['tyrePunch', 3.5, { len: 0.26, hold: 0.03, tau: 0.08, hp: 90, lp: 5000 }]],
   ]),
   oneShot('impact:soft', 'imp-soft', [
-    [[k('Soft0'), 0.05, { len: 0.25, hold: 0.015, tau: 0.06, hp: 120 }]],
-    [[k('Soft1'), 0.05, { len: 0.25, hold: 0.015, tau: 0.06, hp: 120 }]],
-    [[k('SoftH0'), 0.05, { len: 0.25, hold: 0.015, tau: 0.06, hp: 120 }]],
+    [[k('Soft0'), 0.05, { len: 0.25, hold: 0.015, tau: 0.06, hp: 220, eq: [['peak', 900, 0.8, 4]] }]],
+    [[k('Soft1'), 0.05, { len: 0.25, hold: 0.015, tau: 0.06, hp: 220, eq: [['peak', 900, 0.8, 4]] }]],
+    [[k('SoftH0'), 0.05, { len: 0.25, hold: 0.015, tau: 0.06, hp: 220, eq: [['peak', 900, 0.8, 4]] }]],
   ]),
   oneShot('impact:flesh', 'imp-flesh', [
     [[k('PunchH2'), 0.05, { len: 0.24, hold: 0.015, tau: 0.05, hp: 120, lp: 6000 }], ['clothThud', 0.07, { len: 0.2, tau: 0.05, hp: 200, gain: 0.5 }]],
@@ -289,7 +291,7 @@ const IMPACTS = [
 
 // Casings: brass and plastic hulls on the ground under the shooter. A pistol's case is a rifle's take played
 // quicker (smaller brass rings higher). On soft ground a case makes no sound worth a voice: cut (recordedOnly.js).
-const brass = (src, at, o = {}) => [src, at, { len: 0.38, hold: 0.01, tau: 0.09, hp: 900, ...o }];
+const brass = (src, at, o = {}) => [src, at, { len: 0.38, hold: 0.01, tau: 0.09, hp: 900, lp: 13000, eq: [['peak', 4200, 0.8, 4]], ...o }];
 const SHELLS = [
   oneShot('shell:rifle:hard', 'shell-rifle-hard', [
     [brass('casingsConcrete2', 0.07)], [brass('casingsConcrete2', 3.28)], [brass('brassConcrete', 4.0, { win: 0.2 })],
@@ -301,13 +303,13 @@ const SHELLS = [
     [brass('casing30Desk', 0.46, { hp: 400 })], [brass('casing30Desk', 2.89, { hp: 400 })], [brass('casing30Desk', 5.18, { hp: 400 })],
   ]),
   oneShot('shell:pistol:hard', 'shell-pistol-hard', [
-    [brass('casingsConcrete2', 12.0, { rate: 1.18 })], [brass('casingsConcrete2', 12.53, { rate: 1.18 })], [brass('brassConcrete', 9.85, { win: 0.15, rate: 1.15 })],
+    [brass('casingsConcrete2', 12.0, { rate: 1.06 })], [brass('casingsConcrete2', 12.53, { rate: 1.06 })], [brass('brassConcrete', 9.85, { win: 0.15, rate: 1.05 })],
   ]),
   oneShot('shell:pistol:metal', 'shell-pistol-metal', [
-    [brass('casing30Range', 0.28, { len: 0.45, tau: 0.12, rate: 1.2 })], [brass('casing30Range', 3.36, { len: 0.45, tau: 0.12, rate: 1.2 })], [brass('casing30Range', 6.11, { len: 0.45, tau: 0.12, rate: 1.2 })],
+    [brass('casing30Range', 0.28, { len: 0.45, tau: 0.12, rate: 1.07 })], [brass('casing30Range', 3.36, { len: 0.45, tau: 0.12, rate: 1.07 })], [brass('casing30Range', 6.11, { len: 0.45, tau: 0.12, rate: 1.07 })],
   ]),
   oneShot('shell:pistol:wood', 'shell-pistol-wood', [
-    [brass('casing30Desk', 7.08, { hp: 500, rate: 1.18 })], [brass('casing30Desk', 8.88, { hp: 500, rate: 1.18 })], [brass('casing30Desk', 0.46, { hp: 500, rate: 1.2 })],
+    [brass('casing30Desk', 7.08, { hp: 500, rate: 1.06 })], [brass('casing30Desk', 8.88, { hp: 500, rate: 1.06 })], [brass('casing30Desk', 0.46, { hp: 500, rate: 1.07 })],
   ]),
   oneShot('shell:shotgun:hard', 'shell-shotgun-hard', [
     [brass('hull12Concrete', 1.62, { hp: 300, len: 0.4 })], [brass('hull12Garage', 0.01, { hp: 300, len: 0.4 })], [brass('hull12Garage', 0.26, { hp: 300, len: 0.4 })],
@@ -378,18 +380,18 @@ const BODY = [
     [['bagWall', 2.38, { len: 0.32, hold: 0.02, tau: 0.08, hp: 70, lp: 3500, eq: [['peak', 180, 0.8, 3]] }]],
   ]),
   oneShot('breath', 'breath', [
-    [['breathRun', 5.71, { len: 0.95, hold: 0.5, tau: 0.15, hp: 120, pre: 0.25, fade: 0.2 }]],
-    [['breathRun', 24.81, { len: 0.95, hold: 0.5, tau: 0.15, hp: 120, pre: 0.25, fade: 0.2 }]],
-    [['breathRun', 31.94, { len: 0.95, hold: 0.5, tau: 0.15, hp: 120, pre: 0.25, fade: 0.2 }]],
-    [['breathRun', 42.45, { len: 0.95, hold: 0.5, tau: 0.15, hp: 120, pre: 0.25, fade: 0.2 }]],
+    [['breathRun', 5.71, { len: 0.62, hold: 0.32, tau: 0.12, hp: 120, pre: 0.18, fade: 0.15 }]],
+    [['breathRun', 24.81, { len: 0.62, hold: 0.32, tau: 0.12, hp: 120, pre: 0.18, fade: 0.15 }]],
+    [['breathRun', 31.94, { len: 0.62, hold: 0.32, tau: 0.12, hp: 120, pre: 0.18, fade: 0.15 }]],
+    [['breathRun', 42.45, { len: 0.62, hold: 0.32, tau: 0.12, hp: 120, pre: 0.18, fade: 0.15 }]],
   ], { rate: RATE.tail }),
   oneShot('gasp', 'gasp', [
     [['gaspRun', 1.84, { len: 0.6, hold: 0.25, tau: 0.12, hp: 150, pre: 0.08, fade: 0.15 }]],
     [['gaspRun', 13.65, { len: 0.6, hold: 0.25, tau: 0.12, hp: 150, pre: 0.08, fade: 0.15 }]],
   ], { rate: RATE.tail }),
   oneShot('land_thud', 'land-thud', [
-    [['landSticks', 0.15, { len: 0.3, hold: 0.02, tau: 0.07, hp: 60, eq: [['peak', 160, 0.8, 3]] }]],
-    [['landJump', 0.19, { len: 0.3, hold: 0.02, tau: 0.07, hp: 60, eq: [['peak', 160, 0.8, 3]] }]],
+    [['landSticks', 0.15, { len: 0.3, hold: 0.02, tau: 0.07, hp: 130, eq: [['peak', 260, 0.8, 5]] }]],
+    [['landJump', 0.19, { len: 0.3, hold: 0.02, tau: 0.07, hp: 130, eq: [['peak', 260, 0.8, 5]] }]],
   ]),
   {
     // Tinnitus: a very large tuning fork struck and left ringing (a recording), its strongest partial
@@ -414,21 +416,21 @@ const BODY = [
 // The place. Beds: 32 s loops (no repeat inside 30 s), stereo, from long field recordings. Emitters: mono
 // loops at their props. One-shots: far-off calls and knocks the scene plays at 70-160 m.
 const AMBIENCE = [
-  loop('amb:wind', 'bed-wind', 'marinaWind', { from: 62, len: 32, rate: RATE.bed, hp: 40 }),
-  loop('amb:harbour', 'bed-harbour', 'wharfWater', { from: 22, len: 32, rate: RATE.bed, hp: 50 }),
-  loop('amb:desert', 'bed-desert', 'desertGrass', { from: 56, len: 32, rate: RATE.bed, hp: 45 }),
-  loop('amb:range', 'bed-range', 'fieldCrop', { from: 36, len: 32, rate: RATE.bed, hp: 45 }),
-  loop('amb:room', 'bed-room', 'hallTone', { from: 90, len: 30.5, xfade: 1.2, rate: RATE.bed, hp: 30 }),
-  loop('emit:generator', 'emit-generator', 'dieselGen', { from: 6, len: 12, xfade: 0.6, channels: 1, rate: RATE.emitter, hp: 35, align: 0.05 }),
-  loop('emit:ac', 'emit-ac', 'acUnit', { from: 14, len: 10, xfade: 0.6, channels: 1, rate: RATE.emitter, hp: 50, align: 0.05 }),
-  loop('emit:fire', 'emit-fire', 'fireAmb', { from: 4, len: 16, xfade: 0.8, channels: 1, rate: RATE.emitter, hp: 60 }),
+  loop('amb:wind', 'bed-wind', 'marinaWind', { from: 72, len: 32, rate: RATE.bed, hp: 40 }),
+  loop('amb:harbour', 'bed-harbour', 'wharfWater', { from: 25, len: 32, rate: RATE.bed, hp: 50 }),
+  loop('amb:desert', 'bed-desert', 'desertGrass', { from: 97, len: 32, rate: RATE.bed, hp: 45 }),
+  loop('amb:range', 'bed-range', 'windGrass', { from: 66, len: 32, rate: RATE.bed, hp: 45 }),
+  loop('amb:room', 'bed-room', 'hallTone', { from: 186, len: 32, rate: RATE.bed, hp: 30 }),
+  loop('emit:generator', 'emit-generator', 'dieselGen', { from: 40, len: 12, xfade: 0.6, channels: 1, rate: RATE.emitter, hp: 110, eq: [['peak', 500, 0.8, 4], ['peak', 1600, 0.8, 3]], align: 0.05 }),
+  loop('emit:ac', 'emit-ac', 'acUnit', { from: 18, len: 10, xfade: 0.6, channels: 1, rate: RATE.emitter, hp: 50, align: 0.05 }),
+  loop('emit:fire', 'emit-fire', 'fireAmb', { from: 4, len: 16, xfade: 0.8, channels: 1, rate: RATE.emitter, hp: 60, ceiling: 0.56 }),
   oneShot('amb:gull', 'amb-gull', [
     [['gullCall', 0.43, { len: 1.2, hold: 0.8, tau: 0.25, hp: 400, pre: 0.05, win: 0.2 }]],
     [['gullPass', 6.29, { len: 1.6, hold: 1.0, tau: 0.3, hp: 400, pre: 0.05, win: 0.3 }]],
     [['gullRoof', 14.86, { len: 1.4, hold: 0.9, tau: 0.3, hp: 400, pre: 0.05, win: 0.3 }]],
   ], { rate: RATE.far, post: { lp: 7000 } }),
   oneShot('amb:creak', 'amb-creak', [
-    [['dockCreak', 0.61, { len: 1.3, hold: 0.8, tau: 0.3, hp: 120, pre: 0.1, win: 0.2 }]],
+    [['mooringRope', 15, { len: 1.5, hold: 0.9, tau: 0.3, hp: 120, pre: 0.1, win: 8 }]],
     [['mooringRope', 33.06, { len: 1.5, hold: 0.9, tau: 0.3, hp: 120, pre: 0.1, win: 0.4 }]],
     [['mooringRope', 56.49, { len: 1.5, hold: 0.9, tau: 0.3, hp: 120, pre: 0.1, win: 0.4 }]],
   ], { rate: RATE.far, post: { lp: 6000 } }),
@@ -450,14 +452,14 @@ const AMBIENCE = [
     [['flagVillage', 29.96, { len: 1.8, hold: 1.2, tau: 0.3, hp: 150, pre: 0.2, win: 0.2 }]],
   ], { rate: RATE.far }),
   oneShot('amb:shutter', 'amb-shutter', [
-    [['shutterWind', 7.06, { len: 0.9, hold: 0.2, tau: 0.25, hp: 120, pre: 0.02, win: 0.1 }]],
-    [['shutterWind', 4.8, { len: 0.9, hold: 0.2, tau: 0.25, hp: 120, pre: 0.02, win: 1.2 }]],
-    [['shutterWind', 7.06, { len: 0.9, hold: 0.2, tau: 0.25, hp: 120, pre: 0.02, win: 0.1, rate: 0.9 }]],
+    [['shutterWind', 7.06, { len: 0.7, hold: 0.08, tau: 0.16, hp: 220, pre: 0.02, win: 0.1 }]],
+    [['shutterWind', 4.8, { len: 0.7, hold: 0.08, tau: 0.16, hp: 220, pre: 0.02, win: 1.2 }]],
+    [['shutterWind', 7.06, { len: 0.7, hold: 0.08, tau: 0.16, hp: 220, pre: 0.02, win: 0.1, rate: 0.9 }]],
   ], { rate: RATE.far }),
   oneShot('amb:crow', 'amb-crow', [
-    [['crowField', 0.25, { len: 1.5, hold: 1.0, tau: 0.25, hp: 300, pre: 0.05, win: 0.05 }]],
     [['crowHooded', 0.34, { len: 1.3, hold: 0.8, tau: 0.25, hp: 300, pre: 0.05, win: 0.05 }]],
     [['crowHooded', 1.91, { len: 1.3, hold: 0.8, tau: 0.25, hp: 300, pre: 0.05, win: 0.05 }]],
+    [['crowHooded', 2.97, { len: 1.3, hold: 0.8, tau: 0.25, hp: 300, pre: 0.05, win: 0.05, rate: 0.95 }]],
   ], { rate: RATE.far }),
   oneShot('amb:halyard', 'amb-halyard', [
     [['halyardsPort', 40, { len: 1.4, hold: 0.6, tau: 0.35, hp: 400, pre: 0.02, win: 10 }]],
