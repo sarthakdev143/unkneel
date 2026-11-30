@@ -342,14 +342,14 @@
   "surfaces": [
     {
       "id": "granite",
-      "source": "Rock030",
+      "source": "Rock023",
       "from": "ambientcg",
       "res": "2K-JPG",
       "metres": 3
     },
     {
       "id": "granite_block",
-      "source": "Granite002B",
+      "source": "Granite003B",
       "from": "ambientcg",
       "res": "2K-JPG",
       "metres": 2
