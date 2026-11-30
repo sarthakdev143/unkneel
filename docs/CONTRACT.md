@@ -6453,7 +6453,18 @@ getSoundIds() -> string[]
   under it), `release:pistol` (the slide's run and slam, a thump under it; also the P9's equip
   sound), the Judge's `cyl:open`, `cyl:eject` (the ejector rod, then the brass falling),
   `cyl:load` and `cyl:close` (a thump under the latch), the stingers (`sting:match_start`, `sting:victory`, `sting:defeat`, `ui:levelup`)
-  and the interface clicks (`ui:hover`, `click`, `back`, `confirm`, `error`, `toggle`, `tick`).
+  and the interface clicks (`ui:hover`, `click`, `back`, `confirm`, `error`, `toggle`, `tick`), and
+  **the world** (rec-world, `tools/sfx/world.mjs`, recorded only): the distant reports by weapon class
+  (real shots heard from far off: an AR-15 at 50 yards, an M110 and an M240 on ranges, a 9 mm at 15 m,
+  a pheasant shoot's shotguns, a boar hunt's rifle), the impacts by material (a snap, a knock or a strike
+  and what the material does after it: grit, splinters, a ring, a shatter, dust), the ricochet (a .22's,
+  recorded 30 m from the gun), the near miss (`crack`: whip cracks, a whip's crack being the same sonic
+  boom a passing round makes; `whizz`: a .22 bullet's whine off a ricochet over a slingshot washer's rush
+  past the microphone), the casings and the frag's bounces by surface, the explosions (Tannerite in a
+  forest, dynamite across a valley, firecrackers in concrete streets, a road flare's hiss), the body
+  (`heartbeat`, `hit:taken`, `breath`, `gasp`, `land_thud`; `tinnitus`: a large tuning fork's one partial
+  at 3.8 kHz), the beds (32 s loops from long field recordings, stereo), the emitters (mono loops) and the
+  far one-shots; on soft ground a casing is silent (`CUT_IDS`).
   `tools/sfx/build.mjs` makes them from CC0 recordings (`tools/sfx/sources.mjs`; each licence read on
   its source page, listed in `client/public/audio/LICENSES.md`), normalised to the momentary loudness
   of the synthesised sound each replaces (so `WEAPON_LEVEL` alone keeps the balance between guns),
@@ -6488,7 +6499,8 @@ getSoundIds() -> string[]
   never reaches the seam; `loops.js` loops between them and starts each visit somewhere inside. Without a document (Node) everything stays synthesised. The debug command
   `audio.voices` names the sound on each sounding strip (`id`). The files are public
   assets: nothing in index.html names or preloads them (tests/audio-samples: at most 512 KB in one
-  format, 1.2 MB in both).
+  format, 1.2 MB in both; the world block its own, tests/audio-world: at most 1.8 MB of Opus, a map's
+  place at most 700 KB).
 - Everything else is synthesised, and so is every recorded id's fallback but a recorded-only one's. Each weapon `soundClass`
   is a distinct layered recipe (crack, body, thump, mechanism, tail) with per-shot variation.
 

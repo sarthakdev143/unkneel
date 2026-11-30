@@ -1,0 +1,136 @@
+// The rec-world listening reel: each scene of client/src/audio/dev/reel.js rendered through the real engine
+// twice, today's sounds (the world synthesised) then the world's recordings, one after the other with a title
+// card, into one video. Both halves pass through the same graph at the default volumes; the whole reel gets
+// one gain (to -16 LUFS integrated, ffmpeg loudnorm measured once), never a half on its own.
+//
+//   node tools/sfx/reel.mjs --out <dir> [--port 4219]
+//
+// Starts a Vite dev server on --port (never 3000), drives the audio harness in Chrome ($CHROME, or the
+// system Chrome on Windows), writes <dir>/reel.wav, <dir>/reel.mp4 and the halves as WAVs. Needs ffmpeg.
+
+import { spawn, spawnSync } from 'node:child_process';
+import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
+import { join, resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright-core';
+import { chromePath } from '../lib/chrome.mjs';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const args = process.argv.slice(2);
+const opt = (name, d) => {
+  const i = args.indexOf(name);
+  return i >= 0 ? args[i + 1] : d;
+};
+const OUT = resolve(opt('--out', 'out/reel'));
+const PORT = Number(opt('--port', 4219));
+if (PORT === 3000) throw new Error('port 3000 is the live game');
+mkdirSync(OUT, { recursive: true });
+
+/** [scene, title]: in the order the reel plays them. */
+const SEGMENTS = [
+  ['impacts', 'IMPACTS: stone, metal, wood, glass, dirt'],
+  ['nearmiss', 'NEAR MISS: crack and whizz, then the report'],
+  ['frags', 'FRAG: 10 m, then 250 m'],
+  ['distant', 'DISTANT FIRE: rifle burst 160 m, shotgun 150 m, sniper 230 m'],
+  ['harbour', 'AMBIENCE: the harbour (Drydock, Railyard)'],
+  ['desert', 'AMBIENCE: the desert (Sandhaven)'],
+  ['lowhealth', 'LOW HEALTH: heartbeat, breath, gasp'],
+];
+const GAP = 0.5;
+const SR = 48000;
+
+async function waitFor(url, ms) {
+  const t0 = Date.now();
+  for (;;) {
+    try {
+      const r = await fetch(url);
+      if (r.ok) return;
+    } catch {
+      // not up yet
+    }
+    if (Date.now() - t0 > ms) throw new Error(`${url} did not answer`);
+    await new Promise((r) => setTimeout(r, 500));
+  }
+}
+
+const vite = spawn(process.execPath, [join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js'), '--port', String(PORT), '--strictPort'], { cwd: ROOT, stdio: 'ignore' });
+let browser = null;
+try {
+  const base = `http://localhost:${PORT}`;
+  await waitFor(`${base}/src/audio/dev/harness.html`, 90000);
+  browser = await chromium.launch({ executablePath: chromePath(), headless: true, args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required', '--mute-audio', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'] });
+  const page = await browser.newPage();
+  page.on('pageerror', (e) => console.log(`[pageerror] ${e.message}`));
+  await page.goto(`${base}/src/audio/dev/harness.html`, { waitUntil: 'load', timeout: 90000 });
+  await page.waitForFunction('window.__audio && window.__audio.ready', null, { timeout: 90000 });
+  /** @type {Array<{title: string, label: string, chans: Float32Array[]}>} */
+  const parts = [];
+  for (const [scene, title] of SEGMENTS) {
+    for (const recorded of [false, true]) {
+      const r = await page.evaluate(([s, rec]) => window.__audio.reel(s, { recorded: rec }), [scene, recorded]);
+      const raw = Buffer.from(r.b64, 'base64');
+      const inter = new Float32Array(raw.buffer, raw.byteOffset, r.frames * r.channels);
+      const chans = [0, 1].map((c) => {
+        const x = new Float32Array(r.frames);
+        for (let i = 0; i < r.frames; i++) x[i] = inter[i * r.channels + Math.min(c, r.channels - 1)];
+        return x;
+      });
+      parts.push({ title, label: recorded ? 'B   RECORDED (this branch)' : 'A   TODAY (synthesised)', chans });
+      console.log(`${scene.padEnd(10)} ${recorded ? 'recorded' : 'today   '} ${(r.frames / SR).toFixed(2)} s peak ${(20 * Math.log10(Math.max(r.peak, 1e-9))).toFixed(1)} dBFS`);
+    }
+  }
+  // one track: the parts with a gap between them, and the card times
+  const gap = Math.round(GAP * SR);
+  const total = parts.reduce((n, p) => n + p.chans[0].length + gap, gap);
+  const L = new Float32Array(total);
+  const R = new Float32Array(total);
+  const cards = [];
+  let at = gap;
+  for (const p of parts) {
+    L.set(p.chans[0], at);
+    R.set(p.chans[1], at);
+    cards.push({ from: (at - gap / 2) / SR, to: (at + p.chans[0].length + gap / 2) / SR, title: p.title, label: p.label });
+    at += p.chans[0].length + gap;
+  }
+  const wav = join(OUT, 'reel-raw.wav');
+  const buf = Buffer.alloc(44 + total * 4);
+  buf.write('RIFF', 0);
+  buf.writeUInt32LE(36 + total * 4, 4);
+  buf.write('WAVEfmt ', 8);
+  buf.writeUInt32LE(16, 16);
+  buf.writeUInt16LE(1, 20);
+  buf.writeUInt16LE(2, 22);
+  buf.writeUInt32LE(SR, 24);
+  buf.writeUInt32LE(SR * 4, 28);
+  buf.writeUInt16LE(4, 32);
+  buf.writeUInt16LE(16, 34);
+  buf.write('data', 36);
+  buf.writeUInt32LE(total * 4, 40);
+  for (let i = 0; i < total; i++) {
+    buf.writeInt16LE(Math.max(-32767, Math.min(32767, Math.round(L[i] * 32767))), 44 + i * 4);
+    buf.writeInt16LE(Math.max(-32767, Math.min(32767, Math.round(R[i] * 32767))), 46 + i * 4);
+  }
+  writeFileSync(wav, buf);
+  // one gain for the whole reel: measure, then apply (no dynamics)
+  const m = spawnSync('ffmpeg', ['-hide_banner', '-i', wav, '-af', 'loudnorm=I=-16:TP=-1.5:print_format=json', '-f', 'null', '-'], { encoding: 'utf8' });
+  const json = JSON.parse(m.stderr.slice(m.stderr.lastIndexOf('{'), m.stderr.lastIndexOf('}') + 1));
+  const gain = Math.min(-16 - Number(json.input_i), -1.5 - Number(json.input_tp));
+  console.log(`reel ${(total / SR).toFixed(1)} s, integrated ${json.input_i} LUFS, true peak ${json.input_tp} dBTP: gain ${gain.toFixed(1)} dB`);
+  const font = process.platform === 'win32' ? 'C\\:/Windows/Fonts/arialbd.ttf' : '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf';
+  const esc = (s) => s.replace(/\\/g, '\\\\').replace(/:/g, '\\:').replace(/'/g, '\u2019').replace(/,/g, '\\,');
+  const draw = cards.flatMap((c) => [
+    `drawtext=fontfile='${font}':text='${esc(c.title)}':fontcolor=0xE8E6E1:fontsize=34:x=(w-text_w)/2:y=h/2-60:enable='between(t,${c.from.toFixed(3)},${c.to.toFixed(3)})'`,
+    `drawtext=fontfile='${font}':text='${esc(c.label)}':fontcolor=${c.label.startsWith('B') ? '0xC9A66B' : '0x8FA3B0'}:fontsize=46:x=(w-text_w)/2:y=h/2+10:enable='between(t,${c.from.toFixed(3)},${c.to.toFixed(3)})'`,
+  ]);
+  draw.push(`drawtext=fontfile='${font}':text='UNKNEEL  rec-world  A/B':fontcolor=0x5A6470:fontsize=22:x=40:y=h-50`);
+  const mp4 = join(OUT, 'reel.mp4');
+  const v = spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', `color=c=0x0D0F12:s=1280x720:r=24:d=${(total / SR).toFixed(3)}`, '-i', wav,
+    '-vf', draw.join(','), '-af', `volume=${gain.toFixed(2)}dB`, '-c:v', 'libx264', '-preset', 'medium', '-tune', 'stillimage', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-shortest', mp4], { encoding: 'utf8' });
+  if (v.status !== 0) throw new Error(v.stderr);
+  spawnSync('ffmpeg', ['-v', 'error', '-y', '-i', wav, '-af', `volume=${gain.toFixed(2)}dB`, join(OUT, 'reel.wav')]);
+  writeFileSync(join(OUT, 'reel.json'), JSON.stringify({ seconds: total / SR, gainDb: gain, loudness: json, cards }, null, 1));
+  console.log(`${mp4} ${existsSync(mp4) ? 'written' : 'MISSING'}`);
+} finally {
+  if (browser) await browser.close();
+  vite.kill();
+}

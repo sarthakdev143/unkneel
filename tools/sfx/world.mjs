@@ -209,10 +209,12 @@ const NEAR_MISS = [
     [['whipChain', 6.14, { len: 0.12, hold: 0.004, tau: 0.018, hp: 1400, pre: 0.001 }]],
     [['whipCracks', 3.55, { len: 0.12, hold: 0.004, tau: 0.02, hp: 1600, pre: 0.001 }]],
   ]),
+  // the whines (found by their partial: 2.6 to 2.2 kHz at 0.76 s, 2.9 to 2.0 kHz at 1.24 s, 2.6 to 1.6 kHz at
+  // 2.1 s) kept to their band, the washer's rush of air under each
   oneShot('whizz', 'whizz', [
-    [['ricoDesert', 0.95, { win: 0, len: 0.28, hold: 0.06, tau: 0.08, hp: 1500, pre: 0.04 }]],
-    [['ricoDesert', 1.7, { win: 0, len: 0.28, hold: 0.06, tau: 0.08, hp: 1500, pre: 0.04 }]],
-    [['slingFlyby', 0.1, { len: 0.2, hold: 0.05, tau: 0.06, hp: 300, pre: 0.06, eq: [['peak', 2500, 0.8, 6]] }]],
+    [['ricoDesert', 0.74, { win: 0, len: 0.22, hold: 0.05, tau: 0.07, hp: 1700, lp: 3800, pre: 0.025 }], ['slingFlyby', 0.1, { len: 0.18, tau: 0.05, hp: 300, gain: 0.45 }]],
+    [['ricoDesert', 1.22, { win: 0, len: 0.2, hold: 0.04, tau: 0.07, hp: 1700, lp: 3800, pre: 0.025 }], ['slingFlyby', 0.1, { len: 0.18, tau: 0.05, hp: 300, gain: 0.45, rate: 1.1 }]],
+    [['ricoDesert', 2.07, { win: 0, len: 0.22, hold: 0.05, tau: 0.07, hp: 1500, lp: 3600, pre: 0.025 }], ['slingFlyby', 0.1, { len: 0.18, tau: 0.05, hp: 300, gain: 0.45, rate: 0.92 }]],
   ]),
   // A round off stone or steel: a .22's ricochets recorded 30 m from the gun, the report cut away
   oneShot('ricochet', 'ricochet', [
