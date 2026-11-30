@@ -27,7 +27,8 @@ import { CATEGORY, FALL_STEPS, FALL_STEP_DB } from './mix.js';
  * @property {boolean} asked      a play already found it missing and moved it to the front of the queue
  * @property {boolean} deferred   a recorded sound is on its way (samples.js): only the first variant of its recipe is rendered meanwhile
  * @property {boolean} sampled    its variants are recorded files, installed by samples.js
- * @property {boolean} recordedOnly its recipe never renders nor plays (sampleFiles.js `synth: false`): silent until its files are installed, and for good when they fail
+ * @property {boolean} silent     a recorded-only id (recordedOnly.js): its recipe is never rendered, so it is silent until its files are installed
+ * @property {number[]|null} loop  loop points (seconds) of an installed looping file, else null: the whole buffer loops
  * @property {number} foot       the parity the next pickVariant takes (a footstep's foot: a recorded walk's variants alternate feet), -1 for none
  */
 
@@ -68,16 +69,16 @@ function fallOfBuffer(buf) {
 }
 
 /**
- * @param {{useWorker?: boolean, onError?: (err: any) => void, deferred?: Iterable<string>, recordedOnly?: Iterable<string>}} [opts]
+ * @param {{useWorker?: boolean, onError?: (err: any) => void, deferred?: Iterable<string>, silent?: Iterable<string>}} [opts]
  *   `deferred`: ids whose recorded files samples.js is loading; only the first variant of their
  *   recipes is rendered in the background (so they play meanwhile), the rest once `release(id)` says
- *   the files failed. `recordedOnly`: ids whose recipes never render nor play (no synthesised sound
- *   in a match): silent until their files are installed, and silent for good when the files fail.
+ *   the files failed. `silent`: ids that play a recording or nothing (recordedOnly.js): their recipes
+ *   are never rendered, on demand, in the background or after a release; installed files play.
  */
 export function createBank(opts = {}) {
   const onError = opts.onError || (() => {});
   const deferredIds = new Set(opts.deferred || []);
-  const recordedOnlyIds = new Set(opts.recordedOnly || []);
+  const silentIds = new Set(opts.silent || []);
   /** @type {SoundRecord[]} */
   const records = buildCatalogue().map((e, index) => ({
     id: e.id,
@@ -94,7 +95,8 @@ export function createBank(opts = {}) {
     asked: false,
     deferred: deferredIds.has(e.id),
     sampled: false,
-    recordedOnly: recordedOnlyIds.has(e.id),
+    silent: silentIds.has(e.id),
+    loop: null,
     foot: -1,
   }));
   /** @type {Map<string, SoundRecord>} */
@@ -134,8 +136,9 @@ export function createBank(opts = {}) {
     return !!(rec.buffers[variant] || rec.data[variant]);
   }
 
-  /** Render one variant now, on this thread. */
+  /** Render one variant now, on this thread (never a silent id's recipe). */
   function renderNow(rec, variant) {
+    if (rec.silent) return null;
     if (!has(rec, variant)) store(rec, variant, rec.render(variant));
     return rec.data[variant];
   }
@@ -208,7 +211,7 @@ export function createBank(opts = {}) {
 
   function enqueue(jobs, urgent) {
     // a deferred id still gets its first variant (it plays until its file is decoded), not the siblings
-    const fresh = jobs.filter(([i, v]) => !has(records[i], v) && !records[i].sampled && !records[i].recordedOnly && !(records[i].deferred && v > 0));
+    const fresh = jobs.filter(([i, v]) => !has(records[i], v) && !records[i].sampled && !records[i].silent && !(records[i].deferred && v > 0));
     if (fresh.length === 0) return;
     if (worker) {
       worker.postMessage({ type: 'render', jobs: fresh });
@@ -290,10 +293,10 @@ export function createBank(opts = {}) {
     buffer(rec, variant, ac, force = false) {
       const have = rec.buffers[variant];
       if (have) return have;
-      // recorded only: nothing but its own files ever plays (silence until they are installed)
-      if (rec.recordedOnly) return null;
       let d = rec.data[variant];
       if (!d) {
+        // a recorded-only id whose files are not in: silence, never its recipe
+        if (rec.silent) return null;
         if (rec.heavy && !force) {
           // Somebody wants to hear it: move it to the front of the queue, and
           // if there is no worker let the queue run here in slices, whether
@@ -329,11 +332,14 @@ export function createBank(opts = {}) {
      * A recorded sound takes over an id (samples.js): its decoded files become the variants, in
      * place of whatever the recipe rendered. Callers waiting for the id are told.
      * @param {string} id @param {AudioBuffer[]} buffers
+     * @param {{loop?: number[]}} [meta] `loop`: a looping file's loop points in seconds (loops.js)
      */
-    install(id, buffers) {
+    install(id, buffers, meta) {
       const rec = byId.get(id);
       if (!rec || !buffers || buffers.length === 0 || disposed) return false;
       rec.sampled = true;
+      rec.silent = false;
+      rec.loop = meta && Array.isArray(meta.loop) && meta.loop.length === 2 ? [meta.loop[0], meta.loop[1]] : null;
       rec.deferred = false;
       rec.variants = buffers.length;
       rec.buffers = buffers.slice();
@@ -354,7 +360,7 @@ export function createBank(opts = {}) {
       return true;
     },
 
-    /** The recorded files of `id` could not be had: its recipe is rendered after all. */
+    /** The recorded files of `id` could not be had: its recipe is rendered after all (a silent id's never is: enqueue). */
     release(id) {
       const rec = byId.get(id);
       if (!rec || !rec.deferred) return;

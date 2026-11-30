@@ -12,6 +12,9 @@ import { makeRng, biquad, hp1, lp1, reverb } from '../../client/src/audio/synth/
 import { sub, pad, midi } from '../../client/src/audio/synth/tonal.js';
 import { click, thunk } from '../../client/src/audio/synth/parts.js';
 import { FOLEY_RECIPES, FOLEY_REFERENCE_LUFS } from './foley.mjs';
+// ---- rec-world ----
+import { WORLD_RECIPES } from './world.mjs';
+// ---- end rec-world ----
 
 /**
  * The momentary loudness (LUFS, BS.1770 400 ms) of variant 0 of each synthesised sound on main
@@ -621,4 +624,7 @@ export const RECIPES = [
 
   // ---- the weapon handling and movement foley: recordings only (foley.mjs) ----
   ...FOLEY_RECIPES,
+  // ---- rec-world: the world, impacts, body and ambience, recorded only (world.mjs, its own sorted block) ----
+  ...WORLD_RECIPES,
+  // ---- end rec-world ----
 ];

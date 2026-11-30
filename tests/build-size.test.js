@@ -535,11 +535,11 @@ test('the build ships the licences of what it bundles, each once (Phosphor, MIT;
   const textures = await readFile(join(DIST, 'licenses', 'textures-CC0.txt'), 'utf8');
   assert.match(textures, /CC0 1\.0 Universal/);
   for (const asset of ['Concrete040', 'Asphalt031', 'PaintedMetal004']) assert.ok(textures.includes(`https://ambientcg.com/a/${asset}`), `names ${asset} with its page`);
-  // every recorded sound's source, author and page (client/public/audio/LICENSES.md)
-  const sounds = await readFile(join(DIST, 'licenses', 'sounds-CC0.txt'), 'utf8');
-  assert.match(sounds, /CC0 1\.0/);
-  assert.ok(sounds.includes('https://freesound.org/people/jackthemurray/sounds/393732/'), 'names the recordings with their pages');
   assert.deepEqual((await readdir(join(DIST, 'licenses'))).filter((n) => !/\.(br|gz)$/.test(n)).sort(), ['archivo-OFL.txt', 'barlow-condensed-OFL.txt', 'index.html', 'phosphor.txt', 'sounds-CC0.txt', 'textures-CC0.txt'], 'nothing twice');
+  const sounds = await readFile(join(DIST, 'licenses', 'sounds-CC0.txt'), 'utf8');
+  assert.match(sounds, /https:\/\/freesound\.org\/people\//, "the recorded sounds' credits: each recording's page");
+  assert.match(sounds, /The world, impacts, body and ambience/, 'the world block among them');
+  assert.ok(sounds.includes('https://freesound.org/people/jackthemurray/sounds/393732/'), 'and the foley\'s recordings');
 });
 
 test('the close-range detail textures ship as hashed JPEG assets, one per class and size, within their budget, and nothing names them up front', async () => {

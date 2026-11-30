@@ -74,6 +74,10 @@ class FakeSource extends FakeNode {
     super(ctx, 'source');
     this.buffer = null;
     this.loop = false;
+    this.loopStart = 0;
+    this.loopEnd = 0;
+    /** @type {number} the offset into the buffer it was started at */
+    this.offset = 0;
     this.playbackRate = new FakeParam(1);
     this.onended = null;
     /** @type {number|null} */
@@ -82,8 +86,9 @@ class FakeSource extends FakeNode {
     this.stoppedAt = null;
   }
 
-  start(when = 0) {
+  start(when = 0, offset = 0) {
     this.startedAt = when;
+    this.offset = offset;
   }
 
   stop(when = 0) {

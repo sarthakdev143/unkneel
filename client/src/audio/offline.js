@@ -44,8 +44,10 @@ export const DEFAULT_VOLUMES = Object.freeze({ volMaster: 0.8, volEffects: 1, vo
  *   seed?: number,
  *   world?: any,
  *   bed?: string,
+ *   beds?: Array<[string, string, number]>,
  * }} o  `script` registers every event with `at(seconds, fn)`; nothing is played outside one.
- *   `bed`: an ambience bed id that plays under the scene at its level in a match (a match is never silent)
+ *   `bed`: an ambience bed id that plays under the scene at its level in a match (a match is never silent);
+ *   `beds`: [loop slot, id, gain] of several (a place's bed and its wind)
  * @returns {Promise<{sampleRate: number, channels: Float32Array[], voices: VoiceStats}>}
  */
 export async function renderOffline(o) {
@@ -53,7 +55,7 @@ export async function renderOffline(o) {
   if (!OAC) throw new Error('OfflineAudioContext is not available');
   const sampleRate = 48000;
   // a bed needs a second to fade in before the scene starts
-  const preRoll = o.bed ? 1 : PRE_ROLL;
+  const preRoll = o.bed || o.beds ? 1 : PRE_ROLL;
   const lead = Math.round(preRoll * sampleRate);
   const oac = new OAC(2, lead + Math.ceil(o.seconds * sampleRate), sampleRate);
   const graph = createGraph(oac);
@@ -65,6 +67,10 @@ export async function renderOffline(o) {
   graph.setListener(l.x, l.y, l.z, 0, 0, -1, 0, 1, 0); // facing north (-Z)
   const bedRec = o.bed ? o.bank.get(o.bed) : null;
   if (bedRec) graph.setLoop('bed', bedRec, o.bank.buffer(bedRec, 0, oac, true), bedRec.cat.gain, 0.3);
+  for (const [slot, id, gain] of o.beds || []) {
+    const r = o.bank.get(id);
+    if (r) graph.setLoop(slot, r, o.bank.buffer(r, 0, oac, true), r.cat.gain * gain, 0.3);
+  }
 
   // count what the voice allocator does with the scene
   /** @type {VoiceStats} */

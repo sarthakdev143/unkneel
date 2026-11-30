@@ -3,12 +3,15 @@
 // id's files are fetched and decoded (decodeAudioData decodes off the main thread) and installed
 // into the sound bank as that id's variants. Until then the synthesised recipe plays (its first
 // variant at least: a gun is never silent), and for good when a file can neither be fetched nor
-// decoded in time. Everything starts loading at the first gesture, or when the menu has been idle
-// a few seconds: the player's loadout guns first, then the interface, hits and stingers, then the
-// other guns, a few ids at a time, each request with a timeout; a match load moves the guns to the
-// front of whatever is still waiting.
+// decoded in time; an id of recordedOnly.js plays nothing instead. Everything starts loading at the
+// first gesture, or when the menu has been idle a few seconds: the player's loadout guns first, then
+// the interface, hits and stingers, then the other guns, then the world's sounds of a fight, a few
+// ids at a time, each request with a timeout; a match load moves the guns to the front of whatever
+// is still waiting, and a loaded map adds the sounds of its place (its beds, emitters and far
+// one-shots) at the end.
 
 import { SAMPLE_FILES } from './sampleFiles.js';
+import { AFTER_GUNS, PER_MAP, FOREGROUND_LATER } from './recordedOnly.js';
 
 /** Opus in WebM where the browser plays it, else the MP3 copy. */
 export const SAMPLE_FORMATS = Object.freeze(['webm', 'mp3']);
@@ -24,9 +27,21 @@ export const LOAD_CONCURRENCY = 3;
 /** A request (fetch, body and decode) that takes longer than this is abandoned (and aborted). */
 export const REQUEST_TIMEOUT_MS = 8000;
 
+const LATER = new Set(AFTER_GUNS);
+
 /** Ids that every screen may need: the interface, the hit feedback and the stingers. */
 export function frontSampleIds(table = SAMPLE_FILES) {
-  return Object.keys(table).filter((id) => !id.startsWith('shot:'));
+  return Object.keys(table).filter((id) => !id.startsWith('shot:') && !LATER.has(id) && !PER_MAP.has(id));
+}
+
+/** The world's sounds of a fight (recordedOnly.js AFTER_GUNS) that have files, in that order. */
+export function afterGunSampleIds(table = SAMPLE_FILES) {
+  return AFTER_GUNS.filter((id) => table[id]);
+}
+
+/** What a loaded map wants of the per-map ids (scene.js wantedIds) that has files, each once. */
+export function mapSampleIds(wanted, table = SAMPLE_FILES) {
+  return [...new Set(wanted)].filter((id) => table[id]);
 }
 
 /** The guns, the given weapons first. */
@@ -36,11 +51,14 @@ export function gunSampleIds(first = [], table = SAMPLE_FILES) {
   return [...lead, ...all.filter((id) => !lead.includes(id))];
 }
 
-/** Everything, in loading order: the loadout's guns, then the front ids, then the other guns. */
+/**
+ * Everything but the per-map ids, in loading order: the loadout's guns, then the front ids, then the
+ * other guns, then the world's sounds of a fight. The place (PER_MAP) loads with its map.
+ */
 export function sampleOrder(loadout = [], table = SAMPLE_FILES) {
   const guns = gunSampleIds(loadout, table);
   const own = loadout.map((w) => `shot:${w}`).filter((id) => guns.includes(id));
-  return [...own, ...frontSampleIds(table), ...guns.filter((id) => !own.includes(id))];
+  return [...own, ...frontSampleIds(table), ...guns.filter((id) => !own.includes(id)), ...afterGunSampleIds(table)];
 }
 
 /**
@@ -100,7 +118,7 @@ export function trimLead(ac, buf, lead = 0) {
  * @param {{
  *   ac: BaseAudioContext,
  *   bank: ReturnType<typeof import('./bank.js').createBank>,
- *   table?: Record<string, {files: readonly string[], v: string}>,
+ *   table?: Record<string, {files: readonly string[], v: string, loop?: readonly number[]}>,
  *   base?: string,
  *   fetchImpl?: (url: string) => Promise<any>,
  *   canPlayType?: ((type: string) => string)|null,
@@ -130,8 +148,8 @@ export function createSamples(deps) {
   let paused = false;
   /** ids asked for as urgent: they start even while paused */
   const urgentIds = new Set();
-  /** Recorded-only ids (no synthesised fallback): they wait while a match loads, and ask for their files at low priority. */
-  const background = (id) => table[id]?.synth === false;
+  /** The foley (recordedOnly.js FOREGROUND_LATER): it waits while a match loads, and asks for its files at low priority. */
+  const background = (id) => FOREGROUND_LATER.has(id) || table[id]?.synth === false;
 
   /** Fetch, read and decode one file, abandoned (the request aborted) after timeoutMs. */
   function fetchDecode(file, ext, v, low = false, lead = 0) {
@@ -166,7 +184,7 @@ export function createSamples(deps) {
         // a file that starts after silence of its own (`leads`, seconds) keeps it: its hit is timed from its start
         const buffers = await Promise.all(entry.files.map((f, i) => fetchDecode(f, ext, entry.v, low, entry.leads ? entry.leads[i] : 0)));
         if (disposed) return false;
-        bank.install(id, buffers);
+        bank.install(id, buffers, entry.loop ? { loop: [entry.loop[0], entry.loop[1]] } : undefined);
         state.set(id, 'ready');
         return true;
       } catch (err) {

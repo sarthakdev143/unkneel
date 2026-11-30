@@ -6454,7 +6454,19 @@ getSoundIds() -> string[]
   under it), `release:pistol` (the slide's run and slam, a thump under it; also the P9's equip
   sound), the Judge's `cyl:open`, `cyl:eject` (the ejector rod, then the brass falling),
   `cyl:load` and `cyl:close` (a thump under the latch), the stingers (`sting:match_start`, `sting:victory`, `sting:defeat`, `ui:levelup`)
-  and the interface clicks (`ui:hover`, `click`, `back`, `confirm`, `error`, `toggle`, `tick`).
+  and the interface clicks (`ui:hover`, `click`, `back`, `confirm`, `error`, `toggle`, `tick`), and
+  **the world** (rec-world, `tools/sfx/world.mjs`, recorded only): the distant reports by weapon class
+  (real shots heard from far off: an AR-15 at 50 yards (the KR-7, and slowed the Bulwark), an M110 on a
+  range, a 9 mm at 15 m (the Vesper and P9, and slowed the Judge), a pheasant shoot's shotguns, a boar
+  hunt's rifle), the impacts by material (a snap, a knock or a strike
+  and what the material does after it: grit, splinters, a ring, a shatter, dust), the ricochet (a .22's,
+  recorded 30 m from the gun), the near miss (`crack`: whip cracks, a whip's crack being the same sonic
+  boom a passing round makes; `whizz`: a .22 bullet's whine off a ricochet over a slingshot washer's rush
+  past the microphone), the casings and the frag's bounces by surface, the explosions (Tannerite in a
+  forest, dynamite across a valley, firecrackers in concrete streets, a road flare's hiss), the body
+  (`heartbeat`, `hit:taken`, `breath`, `gasp`, `land_thud`; `tinnitus`: a large tuning fork's one partial
+  at 3.8 kHz), the beds (32 s loops from long field recordings, stereo), the emitters (mono loops) and the
+  far one-shots; on soft ground a casing is silent (`CUT_IDS`).
   `tools/sfx/build.mjs` makes them from CC0 recordings (`tools/sfx/sources.mjs`; each licence read on
   its source page, listed in `client/public/audio/LICENSES.md`), normalised to the momentary loudness
   of the synthesised sound each replaces (so `WEAPON_LEVEL` alone keeps the balance between guns),
@@ -6468,17 +6480,29 @@ getSoundIds() -> string[]
   decoder's leading silence (over 10 ms: MP3 priming; the build's own 3 ms stays, and so does a file's own silent lead, the table's `leads`: a reload sound whose first stroke comes after silence, so that its hit stays on its beat) and installs the files as that id's variants in
   the bank (`bank.install`). Everything starts loading at the first gesture, or after `MENU_IDLE_MS`
   (3 s) on the menu without one (only fetched and decoded: nothing plays), in `sampleOrder`: the
-  loadout's two guns, then everything but the guns, then the other guns; `LOAD_CONCURRENCY` (3) ids at
-  a time, each id's files together, each request (fetch, body, decode) abandoned and aborted after
+  loadout's two guns, then everything but the guns and the world's ids, then the other guns, then the
+  world's sounds of a fight (`AFTER_GUNS`, `client/src/audio/recordedOnly.js`); the sounds of a place
+  (`PER_MAP`: its beds, the room tone, its emitters and far one-shots) load only for the map that is
+  loaded (`scene.wantedIds()`, at `WORLD_LOADED` once loading has begun), after the rest;
+  `LOAD_CONCURRENCY` (3) ids at a time, each id's files together, each request (fetch, body, decode) abandoned and aborted after
   `REQUEST_TIMEOUT_MS` (8 s). A match load (`APP_STATE` `loading`, again at `onMatchStart`) moves the
   guns, the loadout's first, ahead of whatever still waits (`load(ids, {urgent})`); nothing is fetched
   twice. While an id's files are on their way (`deferred`) its recipe still renders its first variant
   in the background (the siblings wait), so a gun is never silent: a light id renders on demand, and
   `pickVariant` repeats the one ready variant rather than pick one that is not. A file that neither
-  format can give in time hands the id back to its recipe (`bank.release`: the siblings render too). Without a document (Node) everything stays synthesised. The debug command
+  format can give in time hands the id back to its recipe (`bank.release`: the siblings render too).
+  **Recorded only** (`RECORDED_ONLY`, recordedOnly.js: the world, impacts, distant fire, explosions, the
+  body and the ambience, and the weapon handling and movement foley below): where the files can be fetched these recipes are never rendered (the bank's
+  `silent` ids: not on demand, not in the background, not after a release), so such an id is silent
+  until its file is decoded and stays silent when the file cannot be had; an id with no recording good
+  enough (`CUT_IDS`, each with its reason) is silent for good. None of their synthesised sounds is heard
+  in a match. A recorded loop (a bed, the room tone, an emitter) names its loop points in the table
+  (`loop`, seconds): its file holds a margin of the loop's own sound either side, so the codecs' padding
+  never reaches the seam; `loops.js` loops between them and starts each visit somewhere inside. Without a document (Node) everything stays synthesised. The debug command
   `audio.voices` names the sound on each sounding strip (`id`). The files are public
-  assets: nothing in index.html names or preloads them (tests/audio-samples: at most 1,080 KB in one
-  format, 2.4 MB in both, the foley's own share at most 560 KB and 1.2 MB).
+  assets: nothing in index.html names or preloads them (tests/audio-samples: at most 512 KB in one
+  format, 1.2 MB in both; the world block its own, tests/audio-world: at most 1.8 MB of Opus, a map's
+  place at most 700 KB; the foley its own, tests/audio-foley: at most 560 KB of Opus, 1.2 MB in both).
 - **Recorded-only foley** (rec-foley, 2026-11-30: `tools/sfx/foley.mjs`, tests/audio-foley). The 58
   weapon handling and movement ids (`dry:*`, `mag_out:*` / `mag_in:*` of the rifle, SMG and bolt gun,
   `charge:*`, `cycle:pump`, `cycle:bolt_manual`, `shell_insert`, `belt:*`, `holster`, `draw:*`, `ads:*`,
@@ -6490,10 +6514,11 @@ getSoundIds() -> string[]
   only). Where no CC0 recording of the real part was found a close one stands in (`foley.mjs` names
   each): the SMG's and the machine gun's charging handles are the AR-15's at other tape speeds, the
   SMG's magazines a Glock 17's, the bolt gun's magazine the AR-15's slowed, the machine gun's feed
-  cover, box and belt a steel ammunition box and rounds in a magazine. Their table entries carry
-  `synth: false`: the bank never renders nor plays their recipes (`recordedOnly`), so each is silent
-  until its files are installed and silent for good if they fail (the recipe stays for Node and the
-  viewer). They load after the loadout's guns and the interface at low fetch priority, and while a
+  cover, box and belt a steel ammunition box and rounds in a magazine. They are recorded
+  only, through the one gate (recordedOnly.js `recordedOnlyIds`: the world's block, the foley's
+  `FOLEY_IDS`, both cut lists, and any table row marked `synth: false`, as the foley's are): the bank's
+  `silent` ids never render nor play their recipes, so each is silent until its files are installed
+  and silent for good if they fail (the recipe stays for Node and the viewer). They load with the interface (`FOREGROUND_LATER`), at low fetch priority, and while a
   match loads (`APP_STATE` `loading`) none of them starts a request (`samples.pause`): they never take
   bandwidth from the match's assets. Each is levelled to the synthesised sound it replaces
   (`FOLEY_REFERENCE_LUFS`), except the footsteps and landings, set so every surface reads alike and a
@@ -6508,7 +6533,7 @@ getSoundIds() -> string[]
   back at 0.27, home at 0.53 and locked at 0.63 (the view's own curves). Opus 48 kbps and MP3 64 kbps,
   mono. A surface's footsteps are six steps of one walk (consecutive where the walk allows), and each player's steps alternate
   the even and the odd takes (`bank.foot`: the two feet), never the take played last.
-- Everything else is synthesised, and so is every other recorded id's fallback. Each weapon `soundClass`
+- Everything else is synthesised, and so is every recorded id's fallback but a recorded-only one's. Each weapon `soundClass`
   is a distinct layered recipe (crack, body, thump, mechanism, tail) with per-shot variation.
 
 | On | Plays |

@@ -1,7 +1,9 @@
 // ctx.audio (CONTRACT 9.11): the Web Audio engine. The guns, the hit feedback,
-// the match stingers and the interface clicks are recorded sounds, fetched and
-// decoded from client/public/audio/ (samples.js); everything else, and the
-// fallback for any file that cannot be had, is synthesised at run time (synth/).
+// the match stingers, the interface clicks and the world (impacts, distant fire,
+// explosions, the body, the ambience) are recorded sounds, fetched and decoded
+// from client/public/audio/ (samples.js); everything else, and the fallback for
+// any file that cannot be had, is synthesised at run time (synth/), except the
+// ids of recordedOnly.js, which play their recording or nothing.
 // All of it is mixed through buses into a compressor and
 // a limiter (graph.js), placed with HRTF panners, distance attenuation, air
 // absorption and occlusion (player.js, mix.js), and driven by the event bus
@@ -17,7 +19,8 @@ import { createBank } from './bank.js';
 import { createGraph } from './graph.js';
 import { createMusicFiles } from './musicFiles.js';
 import { SAMPLE_FILES } from './sampleFiles.js';
-import { createSamples, gunSampleIds, sampleOrder } from './samples.js';
+import { createSamples, gunSampleIds, sampleOrder, mapSampleIds } from './samples.js';
+import { recordedOnlyIds } from './recordedOnly.js';
 import { createPlayer } from './player.js';
 import { createScene } from './scene.js';
 import { createVitals } from './vitals.js';
@@ -30,10 +33,10 @@ const NO_OPTS = Object.freeze({});
 const MENU_IDLE_MS = 3000;
 
 /**
- * @param {{fetchImpl?: (url: string, init?: any) => Promise<any>, canPlayType?: (type: string) => string, timeoutMs?: number, idleMs?: number}} [opts]
+ * @param {{fetchImpl?: (url: string, init?: any) => Promise<any>, canPlayType?: (type: string) => string, timeoutMs?: number, idleMs?: number, table?: Record<string, any>}} [opts]
  *   for tests: how recorded files are fetched and which formats play (in a browser: fetch and an
  *   audio element; without a document, and without these, everything stays synthesised), the
- *   per-request timeout and the menu idle time before loading starts
+ *   per-request timeout, the menu idle time before loading starts and the table of files
  */
 export function createAudio(opts = {}) {
   /** @type {any} */
@@ -68,6 +71,9 @@ export function createAudio(opts = {}) {
   let clock = 0; // seconds, for rate limits
   let resumeAskedAt = -1e9; // wall-clock ms of the last resume() request
   let idleTimer = 0;
+  /** The recorded files have started loading (a gesture, or the menu went idle). */
+  let loadingStarted = false;
+  const table = opts.table || SAMPLE_FILES;
 
   const wallMs = () => (typeof performance !== 'undefined' ? performance.now() : 0);
   /**
@@ -137,15 +143,23 @@ export function createAudio(opts = {}) {
     return l ? [l.primary, l.secondary].filter(Boolean) : [];
   }
 
-  /** Every recorded sound, from the first gesture or a few idle seconds on the menu: the loadout's guns first. */
+  /** Every recorded sound, from the first gesture or a few idle seconds on the menu: the loadout's guns first, the loaded map's place last. */
   function loadAll() {
     clearTimeout(idleTimer);
-    if (samples) samples.load(sampleOrder(loadoutWeapons()));
+    if (!samples) return;
+    loadingStarted = true;
+    samples.load(sampleOrder(loadoutWeapons(), table));
+    loadMap();
+  }
+
+  /** The sounds of the loaded map's place (its beds, emitters and far one-shots), once loading has begun. */
+  function loadMap() {
+    if (samples && loadingStarted && scene) samples.load(mapSampleIds(scene.wantedIds(), table));
   }
 
   /** A match is loading: its guns (the loadout's first) go ahead of whatever still waits. */
   function loadGuns() {
-    if (samples) samples.load(gunSampleIds(loadoutWeapons()), { urgent: true });
+    if (samples) samples.load(gunSampleIds(loadoutWeapons(), table), { urgent: true });
   }
 
   /** Start loading after a few seconds idle on the menu (nothing plays: only fetch and decode). */
@@ -185,13 +199,10 @@ export function createAudio(opts = {}) {
       ctx = c;
       const AC = typeof window !== 'undefined' ? window.AudioContext || window.webkitAudioContext : null;
       const files = !!AC && (!!opts.fetchImpl || (typeof document !== 'undefined' && typeof fetch === 'function'));
-      // ids with recorded files wait for them instead of rendering their recipes in the background
-      // and the recorded-only ones (`synth: false`: the foley) never play their recipes in a match
-      bank = createBank({
-        onError: report,
-        deferred: files ? Object.keys(SAMPLE_FILES) : [],
-        recordedOnly: files ? Object.keys(SAMPLE_FILES).filter((id) => SAMPLE_FILES[id].synth === false) : [],
-      });
+      // ids with recorded files wait for them instead of rendering their recipes in the background;
+      // the recorded-only ids (one gate: both builders' blocks, their cut ids, and any row marked
+      // `synth: false`) never render theirs where the files can be fetched
+      bank = createBank({ onError: report, deferred: files ? Object.keys(table) : [], silent: files ? recordedOnlyIds(table) : [] });
       readSettings();
       if (!AC) return; // no Web Audio: the API stays, silently
       ac = new AC({ latencyHint: 'interactive' });
@@ -203,7 +214,7 @@ export function createAudio(opts = {}) {
       }
       if (files) {
         const canPlayType = opts.canPlayType || (typeof Audio !== 'undefined' ? (t) => new Audio().canPlayType(t) : null);
-        samples = createSamples({ ac, bank, fetchImpl: opts.fetchImpl, canPlayType, timeoutMs: opts.timeoutMs, onError: report });
+        samples = createSamples({ ac, bank, table, fetchImpl: opts.fetchImpl, canPlayType, timeoutMs: opts.timeoutMs, onError: report });
       }
       const deps = { graph, bank, isRunning, getWorld: () => ctx.world };
       player = createPlayer(deps);
@@ -239,7 +250,10 @@ export function createAudio(opts = {}) {
         }
       });
       on(EV.MATCH_END, (e) => scene.setOutcome(e.outcome));
-      on(EV.WORLD_LOADED, (e) => scene.setWorld(e.mapDef || ctx.mapDef || null));
+      on(EV.WORLD_LOADED, (e) => {
+        scene.setWorld(e.mapDef || ctx.mapDef || null);
+        loadMap();
+      });
       on(EV.WORLD_UNLOADED, () => {
         scene.setWorld(null);
         player.clear();

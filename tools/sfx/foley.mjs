@@ -49,7 +49,7 @@ export const FOLEY_SOURCES = {
   dirtSteps: fs(353799, 'monte32', 'Footsteps_6_Dirt_shoe.wav', 'dirt steps and landings (six steps on gravel and dirt, RME UCX, NT55)'),
   wetSand: fs(564893, 'Nox_Sound', 'Footsteps_Mountain_Boots_Wet_Sand_Sequence_Mono.wav', 'sand steps, the sand landings (its jumps), the push-off of a jump (its scuffs)'),
   // ---- real firearms, handled ----
-  ar15: fs(393732, 'jackthemurray', 'AR15 M4 Gun Hardware Magazine Movement Sounds', 'rifle magazine out and in, charging handle, bolt release; stand-ins: the bolt gun\'s magazine out and in (slowed), the SMG\'s and the machine gun\'s charging handles (other tape speeds) (an AR-15 handled, no shots)'),
+  ar15Handling: fs(393732, 'jackthemurray', 'AR15 M4 Gun Hardware Magazine Movement Sounds', 'rifle magazine out and in, charging handle, bolt release; stand-ins: the bolt gun\'s magazine out and in (slowed), the SMG\'s and the machine gun\'s charging handles (other tape speeds) (an AR-15 handled, no shots)'),
   r870Trigger: fs(842738, 'Stoniac', 'Remington870_Trigger', 'rifle dry fire (a Remington 870\'s trigger)'),
   g17Trigger: fs(842732, 'Stoniac', 'Glock17_Trigger', 'pistol dry fire (a Glock 17\'s trigger)'),
   g17Mag2: fs(842728, 'Stoniac', 'Glock17_Magazine.1', 'SMG magazine out and in (a stand-in: a Glock 17\'s 9 mm magazine, the size of a pistol-calibre SMG\'s)'),
@@ -333,9 +333,9 @@ export const FOLEY_RECIPES = [
   rec('draw:pistol', 'draw-pistol', ['drawPistol', 'leatherHolster'], 2, (v, h) => (v === 0
     ? timeline(h, 0.45, [['drawPistol', 0.0, 0.6, 0.25, 0.35, 0.26]], { hp: 120 })
     : timeline(h, 0.45, [['leatherHolster', 11.8, 12.4, 12.0, 12.15, 0.26]], { hp: 120 }))),
-  rec('draw:rifle', 'draw-rifle', ['jacket', 'ar15', 'harness'], 2, (v, h) => timeline(h, 0.45, [
+  rec('draw:rifle', 'draw-rifle', ['jacket', 'ar15Handling', 'harness'], 2, (v, h) => timeline(h, 0.45, [
     ['jacket', [1.8, 4.6][v], [2.2, 5.0][v], [1.95, 4.72][v], [2.05, 4.85][v], 0.06, 0.8],
-    ['ar15', [0.95, 8.15][v], [1.25, 8.45][v], [0.98, 8.2][v], [1.05, 8.3][v], 0.2, 0.7],
+    ['ar15Handling', [0.95, 8.15][v], [1.25, 8.45][v], [0.98, 8.2][v], [1.05, 8.3][v], 0.2, 0.7],
     ['harness', [6.8, 9.47][v], [7.0, 9.6][v], [6.82, 9.48][v], [6.86, 9.52][v], 0.27, 0.5],
   ], { hp: 140 })),
   rec('ads:in', 'ads-in', ['jacket', 'harness'], 3, (v, h) => timeline(h, 0.26, [
@@ -352,32 +352,32 @@ export const FOLEY_RECIPES = [
   rec('dry:pistol', 'dry-pistol', ['g17Trigger'], 3, (v, h) => hit('g17Trigger', [5.56, 13.435, 1.565][v], { len: 0.12, tau: 0.025, hp: 400 })(h)),
 
   // magazines (the release, or the seat, is the sound's start)
-  rec('mag_out:rifle', 'rifle-mag-out', ['ar15'], 2, (v, h) => hit('ar15', [4.99, 3.07][v], { len: 0.3, tau: 0.08, hp: 140 })(h)),
-  rec('mag_in:rifle', 'rifle-mag-in', ['ar15'], 3, (v, h) => hit('ar15', [5.535, 6.95, 18.105][v], { lead: 0.025, len: 0.2, tau: 0.07, hp: 120 })(h)),
+  rec('mag_out:rifle', 'rifle-mag-out', ['ar15Handling'], 2, (v, h) => hit('ar15Handling', [4.99, 3.07][v], { len: 0.3, tau: 0.08, hp: 140 })(h)),
+  rec('mag_in:rifle', 'rifle-mag-in', ['ar15Handling'], 3, (v, h) => hit('ar15Handling', [5.535, 6.95, 18.105][v], { lead: 0.025, len: 0.2, tau: 0.07, hp: 120 })(h)),
   rec('mag_out:smg', 'smg-mag-out', ['g17Mag2'], 2, (v, h) => hit('g17Mag2', [18.07, 31.915][v], { len: 0.28, tau: 0.07, hp: 160, rate: 0.95, eq: [['loshelf', 400, 0.7, 2]] })(h)),
   rec('mag_in:smg', 'smg-mag-in', ['g17Mag2'], 2, (v, h) => hit('g17Mag2', [27.7, 45.665][v], { lead: 0.02, len: 0.26, tau: 0.06, hp: 160, rate: 0.95, eq: [['loshelf', 400, 0.7, 2]] })(h)),
-  rec('mag_out:bolt', 'bolt-mag-out', ['ar15'], 2, (v, h) => hit('ar15', [3.07, 4.99][v], { len: 0.32, tau: 0.09, hp: 110, rate: 0.9 })(h)),
+  rec('mag_out:bolt', 'bolt-mag-out', ['ar15Handling'], 2, (v, h) => hit('ar15Handling', [3.07, 4.99][v], { len: 0.32, tau: 0.09, hp: 110, rate: 0.9 })(h)),
   // (a .300 Win Mag box magazine from field footage was tried: its wind was too loud under it)
-  rec('mag_in:bolt', 'bolt-mag-in', ['ar15'], 2, (v, h) => hit('ar15', [5.535, 6.95][v], { lead: 0.02, len: [0.25, 0.2][v], tau: 0.08, hp: 110, rate: 0.9 })(h)),
+  rec('mag_in:bolt', 'bolt-mag-in', ['ar15Handling'], 2, (v, h) => hit('ar15Handling', [5.535, 6.95][v], { lead: 0.02, len: [0.25, 0.2][v], tau: 0.08, hp: 110, rate: 0.9 })(h)),
 
   // charging handles: pulled back, let go, home on the beat
-  rec('charge:rifle', 'rifle-charge', ['ar15'], 2, (v, h) => (v === 0
-    ? timeline(h, 0.5, [['ar15', 0.98, 1.17, 1.05, 1.15, 0.085], ['ar15', 1.36, 1.58, 1.37, 1.42, 0.205]], { hp: 110 })
-    : timeline(h, 0.5, [['ar15', 15.98, 16.25, 16.1, 16.22, 0.085], ['ar15', 16.6, 17.0, 16.61, 16.68, 0.205]], { hp: 110 }))),
-  rec('charge:smg', 'smg-charge', ['ar15'], 2, (v, h) => (v === 0
-    ? timeline(h, 0.45, [['ar15', 15.98, 16.25, 16.1, 16.22, 0.065, 1, 1.06], ['ar15', 16.6, 17.0, 16.61, 16.68, 0.178, 1, 1.06]], { hp: 150 })
-    : timeline(h, 0.45, [['ar15', 0.98, 1.17, 1.05, 1.15, 0.065, 1, 1.08], ['ar15', 1.36, 1.58, 1.37, 1.42, 0.178, 1, 1.08]], { hp: 150 }))),
+  rec('charge:rifle', 'rifle-charge', ['ar15Handling'], 2, (v, h) => (v === 0
+    ? timeline(h, 0.5, [['ar15Handling', 0.98, 1.17, 1.05, 1.15, 0.085], ['ar15Handling', 1.36, 1.58, 1.37, 1.42, 0.205]], { hp: 110 })
+    : timeline(h, 0.5, [['ar15Handling', 15.98, 16.25, 16.1, 16.22, 0.085], ['ar15Handling', 16.6, 17.0, 16.61, 16.68, 0.205]], { hp: 110 }))),
+  rec('charge:smg', 'smg-charge', ['ar15Handling'], 2, (v, h) => (v === 0
+    ? timeline(h, 0.45, [['ar15Handling', 15.98, 16.25, 16.1, 16.22, 0.065, 1, 1.06], ['ar15Handling', 16.6, 17.0, 16.61, 16.68, 0.178, 1, 1.06]], { hp: 150 })
+    : timeline(h, 0.45, [['ar15Handling', 0.98, 1.17, 1.05, 1.15, 0.065, 1, 1.08], ['ar15Handling', 1.36, 1.58, 1.37, 1.42, 0.178, 1, 1.08]], { hp: 150 }))),
   rec('charge:pistol', 'pistol-charge', ['g17Slide2'], 2, (v, h) => (v === 0
     ? timeline(h, 0.4, [['g17Slide2', 3.7, 3.9, 3.78, 3.88, 0.06], ['g17Slide2', 5.08, 5.4, 5.1, 5.15, 0.151]], { hp: 200 })
     : timeline(h, 0.4, [['g17Slide2', 8.94, 9.15, 9.0, 9.12, 0.06], ['g17Slide2', 10.9, 11.2, 10.92, 10.96, 0.151]], { hp: 200 }))),
   // the machine gun's handle: the AR-15's two charging takes at a heavier tape speed (a Barrett
   // recording from field footage was tried: its wind and crowd were too loud under it)
-  rec('charge:lmg', 'lmg-charge', ['ar15'], 2, (v, h) => (v === 0
-    ? timeline(h, 0.6, [['ar15', 0.98, 1.17, 1.05, 1.15, 0.12, 1, 0.84], ['ar15', 1.36, 1.58, 1.37, 1.42, 0.259, 1, 0.84]], { hp: 90 })
-    : timeline(h, 0.6, [['ar15', 15.98, 16.25, 16.1, 16.22, 0.12, 0.7, 0.84], ['ar15', 16.6, 17.0, 16.61, 16.68, 0.259, 1, 0.84]], { hp: 90 }))),
-  rec('release:rifle', 'rifle-release', ['ar15'], 2, (v, h) => (v === 0
-    ? timeline(h, 0.4, [['ar15', 9.15, 9.55, 9.17, 9.22, 0.036]], { hp: 110 })
-    : timeline(h, 0.4, [['ar15', 16.62, 16.9, 16.62, 16.68, 0.036, 1, 1.03]], { hp: 110 }))),
+  rec('charge:lmg', 'lmg-charge', ['ar15Handling'], 2, (v, h) => (v === 0
+    ? timeline(h, 0.6, [['ar15Handling', 0.98, 1.17, 1.05, 1.15, 0.12, 1, 0.84], ['ar15Handling', 1.36, 1.58, 1.37, 1.42, 0.259, 1, 0.84]], { hp: 90 })
+    : timeline(h, 0.6, [['ar15Handling', 15.98, 16.25, 16.1, 16.22, 0.12, 0.7, 0.84], ['ar15Handling', 16.6, 17.0, 16.61, 16.68, 0.259, 1, 0.84]], { hp: 90 }))),
+  rec('release:rifle', 'rifle-release', ['ar15Handling'], 2, (v, h) => (v === 0
+    ? timeline(h, 0.4, [['ar15Handling', 9.15, 9.55, 9.17, 9.22, 0.036]], { hp: 110 })
+    : timeline(h, 0.4, [['ar15Handling', 16.62, 16.9, 16.62, 16.68, 0.036, 1, 1.03]], { hp: 110 }))),
 
   // the bolt gun's bolt (one Mauser 98k cycle, cut at its quiet points and put on the view's beats)
   // the bolt hits its rear stop (0.23 s into the take) and bounces (0.27 s, a hair louder): the bounce is taken down a little so the stop is the beat

@@ -213,7 +213,7 @@ test('foley: each reload, cycle and knife sound is loudest where its beat is (ac
 // ------------------------------------------------------------ the engine --
 
 test('bank: a recorded-only id never renders nor plays its recipe: silent until its files come, and for good when they fail', async () => {
-  const bank = createBank({ useWorker: false, deferred: ['step:concrete', 'ui:click'], recordedOnly: ['step:concrete'] });
+  const bank = createBank({ useWorker: false, deferred: ['step:concrete', 'ui:click'], silent: ['step:concrete'] });
   const ac = new FakeAudioContext();
   const step = bank.get('step:concrete');
   assert.equal(bank.buffer(step, 0, ac), null, 'no recipe on demand');
@@ -239,7 +239,7 @@ test('bank: a recorded-only id never renders nor plays its recipe: silent until 
 });
 
 test('bank: footsteps alternate feet: a foot picks only that parity of a recorded walk, never the take played last', () => {
-  const bank = createBank({ useWorker: false, deferred: ['step:wood'], recordedOnly: ['step:wood'] });
+  const bank = createBank({ useWorker: false, deferred: ['step:wood'], silent: ['step:wood'] });
   const ac = new FakeAudioContext();
   const rec = bank.get('step:wood');
   bank.install('step:wood', [0, 1, 2, 3, 4, 5].map(() => ac.createBuffer(1, 10, 48000)));
@@ -287,7 +287,7 @@ test('samples: while a match loads, no foley request starts (urgent ones aside);
     calls.push({ url, priority: init?.priority });
     return { ok: true, arrayBuffer: async () => new ArrayBuffer(8) };
   };
-  const bank = createBank({ useWorker: false, deferred: Object.keys(table), recordedOnly: ['step:concrete', 'land:concrete'] });
+  const bank = createBank({ useWorker: false, deferred: Object.keys(table), silent: ['step:concrete', 'land:concrete'] });
   const s = createSamples({ ac: quickAc(), bank, table, fetchImpl, canPlayType: () => 'probably' });
   s.pause(true);
   const all = s.load(['step:concrete', 'ui:click', 'land:concrete']);
@@ -421,11 +421,64 @@ test('samples: the loader hands each file its own lead from the table (an MP3 co
       return Promise.resolve(b);
     },
   };
-  const bank = createBank({ useWorker: false, deferred: ['cycle:pump'], recordedOnly: ['cycle:pump'] });
+  const bank = createBank({ useWorker: false, deferred: ['cycle:pump'], silent: ['cycle:pump'] });
   const s = createSamples({ ac, bank, table, fetchImpl: async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) }), canPlayType: () => '' });
   await s.load(['cycle:pump']);
   const buf = bank.get('cycle:pump').buffers[0];
   const data = buf.getChannelData(0);
   assert.equal(data.findIndex((v) => v > 0.003), Math.round(LEAD * 48000), 'the stroke still comes 0.147 s in, so the slam lands on the rack');
   bank.dispose();
+});
+
+test('gate: one list for both builders: the foley block is FOLEY_SCOPE, its cuts are FOLEY_NOT_COVERED, and no foley source key shadows another', async () => {
+  const { FOLEY_IDS, FOLEY_CUT, RECORDED_ONLY } = await import('../client/src/audio/recordedOnly.js');
+  assert.deepEqual([...FOLEY_IDS].sort(), [...FOLEY_SCOPE].sort());
+  assert.deepEqual(Object.keys(FOLEY_CUT).sort(), Object.keys(FOLEY_NOT_COVERED).sort());
+  for (const id of FOLEY_SCOPE) assert.ok(RECORDED_ONLY.has(id), id);
+  // sources.mjs spreads FOLEY_SOURCES into SOURCES: a key defined there too would take over its credit
+  const text = readFileSync(join(ROOT, 'tools', 'sfx', 'sources.mjs'), 'utf8');
+  const own = [...text.matchAll(/^ {2}([A-Za-z0-9]+): /gm)].map((m) => m[1]);
+  for (const key of Object.keys(FOLEY_SOURCES)) assert.ok(!own.includes(key), `${key} is defined once`);
+  for (const key of own) if (SOURCES[key] && !FOLEY_SOURCES[key]) assert.ok(SOURCES[key].url, key);
+});
+
+test('gate: no id of either recorded-only scope (the world, the foley, every cut) renders through its synth in the browser', async () => {
+  const { recordedOnlyIds, CUT_IDS } = await import('../client/src/audio/recordedOnly.js');
+  const scope = recordedOnlyIds(SAMPLE_FILES);
+  for (const id of [...FOLEY_SCOPE, ...Object.keys(CUT_IDS)]) assert.ok(scope.has(id), `${id} is behind the gate`);
+  const had = Object.prototype.hasOwnProperty.call(globalThis, 'window');
+  const before = globalThis.window;
+  globalThis.window = { AudioContext: FakeAudioContext };
+  // every file request hangs: nothing recorded ever arrives
+  const fetchImpl = (url, init) => new Promise((resolve, reject) => init?.signal?.addEventListener?.('abort', () => reject(new Error('aborted'))));
+  const events = createEventBus({ onError: (err) => { throw err; } });
+  const ctx = {
+    events,
+    settings: { get: () => undefined },
+    debug: { registerCommand: () => {}, reportError: () => {} },
+    app: { getState: () => 'menu', getLoadedMapId: () => null },
+    game: { getLoadout: () => ({ primary: 'kr7', secondary: 'p9' }), getLocalView: () => null, getLocalState: () => null },
+    engine: null, world: null, mapDef: null,
+  };
+  const audio = createAudio({ fetchImpl, canPlayType: () => 'probably', idleMs: 60000, timeoutMs: 200 });
+  audio.init(ctx);
+  try {
+    events.emit(EV.FIRST_GESTURE, {});
+    const ac = FakeAudioContext.last;
+    const n = ac.sources.length;
+    // ask for each twice: at once (a light recipe would render on demand), and after the files have
+    // timed out (a failed id's recipe would be released to render)
+    for (const id of scope) audio.play(id);
+    await new Promise((r) => setTimeout(r, 600));
+    for (const id of scope) audio.play(id);
+    const started = ac.sources.slice(n).length;
+    assert.equal(started, 0, `${started} recorded-only sounds played their synth`);
+    // the control: an id with a fallback still plays its recipe under the same conditions
+    audio.play('ui:click');
+    assert.ok(ac.sources.length > n, 'a fallback id plays its recipe (the harness can hear a synth)');
+  } finally {
+    audio.dispose();
+    if (had) globalThis.window = before;
+    else delete globalThis.window;
+  }
 });
