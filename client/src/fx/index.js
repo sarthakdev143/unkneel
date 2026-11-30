@@ -141,7 +141,9 @@ export function prepare(ctx) {
   if (!ctx?.engine || typeof Worker === 'undefined') return;
   const size = sheetSize(ctx.engine);
   if (ahead.has(size)) return;
-  const painting = paintInWorker(size);
+  // Its start is given longer than init's own (SHEET_WORKER_MS): it is asked for at the boot's busiest, seconds
+  // before init would wait on it, and a worker that has not said it started by then is painted for again on this thread.
+  const painting = paintInWorker(size, 2 * SHEET_WORKER_MS);
   painting.catch(() => {});
   ahead.set(size, painting);
 }
