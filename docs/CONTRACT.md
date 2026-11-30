@@ -739,6 +739,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} skyClouds      cloud cover of the visible sky, 0..1 (the Sky addon's cloudCoverage; 0 = clear)
  * @property {number} ambientIntensity  image-based lighting multiplier
  * @property {number} interiorAmbient  0..1 extra ambient the baker adds under roofs (0 = none)
+ * @property {{color: number, intensity: number}} groundBounce  warm light off the ground and sunlit walls into the shade: a hemisphere light's ground half (sRGB colour; intensity 0 = none), occluded by the bake like the sky
  * @property {number} fogColor       sRGB 0xRRGGBB
  * @property {number} fogDensity     exponential fog density
  * @property {number} exposure       tone mapping exposure

@@ -118,7 +118,7 @@ export function build() {
     // A white sun high behind thin cloud, from the south so neither gate is favoured (2026-11-30, the
     // first stills: a low dim sun left the streets near black under a deep blue sky; then 45 degrees up,
     // so the lanes' floors and the lower floors of the sunny side take it).
-    sunDir: [0.08, 0.7, 0.71],
+    sunDir: [0, 0.74, 0.67],
     sunColor: 0xe6e9ee,
     // firstmin-2's look holds on every map: the sky's fill at most 0.36 of the sun, so the shade side reads as
     // shade (tests/engine-render); the overcast is in the pale, clouded sky and the cool grade.
@@ -131,8 +131,12 @@ export function build() {
     // A grey deck of cloud over the pale sky (the three Sky addon's clouds, visible sky only).
     skyClouds: 0.85,
     // Most of the light is sky fill, and the shade stays readable.
-    ambientIntensity: 1.28,
+    // A shade floor instead of firstmin-2's sky-fill cap (tests/engine-render SHADE_FLOOR; the lead,
+    // 2026-11-30): in lanes this narrow half the frame is a wall facing away from the sun, and capped it
+    // went near black. More sky, and the warm light off the asphalt and the sunlit brick (groundBounce).
+    ambientIntensity: 2.0,
     interiorAmbient: 0.26,
+    groundBounce: { color: 0x9a7a62, intensity: 2.0 },
     fogColor: 0xa9aeb3,
     // 7-8% haze at 40 m (firstmin-2): the distance reads, and the generated blocks outside the walls soften.
     fogDensity: 0.0071,
@@ -865,6 +869,11 @@ function lights(b) {
   // Sodium lamps: just off the lantern on its lane side, outside the post's collision box.
   b.light([-13, 3.35, -10.35], { color: SODIUM, intensity: 40, range: 13, fixture: 'none' });
   b.light([-15, 3.35, 30.05], { color: SODIUM, intensity: 40, range: 13, fixture: 'none' });
+  // Door lamps on the shaded faces: the flats' glazed door on the street (lit: the map's last pair of the
+  // 16 lights), the back door in the alley (its lamp only).
+  fix(b, 'kit_wall_lamp', -25.0, 3.1, 6, 'n');
+  b.light([-25.0, 2.95, 5.45], { color: WARM, intensity: 28, range: 9, fixture: 'none' });
+  fix(b, 'kit_wall_lamp', -12.5, 2.55, -23, 'n');
 }
 
 // -------------------------------------------------------------- dressing ---
