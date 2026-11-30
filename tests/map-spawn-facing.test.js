@@ -70,7 +70,7 @@ const RIVALS = { alpha: ['bravo', 'ffa'], bravo: ['alpha', 'ffa'], ffa: ['alpha'
 const PLAYED = MAP_IDS.filter((id) => !getMapMeta(id).devOnly);
 
 test('spawn-on-spawn: every map players meet on is checked (all but the dev map)', () => {
-  assert.deepEqual([...PLAYED].sort(), ['cordon', 'drydock', 'railyard', 'sandhaven']);
+  assert.deepEqual([...PLAYED].sort(), ['bluestone', 'cordon', 'drydock', 'railyard', 'sandhaven']);
 });
 
 for (const name of PLAYED) {
