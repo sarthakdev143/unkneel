@@ -29,7 +29,7 @@ export const WORLD_AMBIENCE_IDS = Object.freeze([
   'amb:gull', 'amb:creak', 'amb:buoy', 'amb:dog', 'amb:flap', 'amb:shutter', 'amb:crow', 'amb:halyard', 'amb:gust',
 ]);
 /** Ids of this block with no recording good enough: silent, and why. */
-const SOFT_CASING = 'a case landing in dirt, sand or grass makes no sound a player hears over the shot that threw it; CONTRACT 9.11 allows nothing there, and no recording of one read as more than a faint rustle';
+const SOFT_CASING = 'a case landing in dirt, sand or grass makes no sound a player hears over the shot that threw it, and CONTRACT 9.11 allows nothing there; no recording of one was looked for';
 export const WORLD_CUT = Object.freeze({
   'shell:pistol:soft': SOFT_CASING,
   'shell:rifle:soft': SOFT_CASING,

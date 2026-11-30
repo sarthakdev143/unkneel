@@ -218,18 +218,18 @@ const NEAR_MISS = [
     [['whipCracks', 3.55, { len: 0.12, hold: 0.004, tau: 0.02, hp: 1600, pre: 0.001 }]],
   ]),
   // the whines (found by their partial: 2.6 to 2.2 kHz at 0.76 s, 2.9 to 2.0 kHz at 1.24 s, 2.6 to 1.6 kHz at
-  // 2.1 s) kept to their band, the washer's rush of air under each
+  // 2.1 s) kept to their band and cut before the next shot, the washer's rush of air under each
   oneShot('whizz', 'whizz', [
-    [['ricoDesert', 0.74, { win: 0, len: 0.22, hold: 0.05, tau: 0.07, hp: 1700, lp: 3800, pre: 0.025 }], ['slingFlyby', 0.1, { len: 0.18, tau: 0.05, hp: 300, gain: 0.45 }]],
+    [['ricoDesert', 0.74, { win: 0, len: 0.16, hold: 0.05, tau: 0.07, hp: 1700, lp: 3800, pre: 0.025 }], ['slingFlyby', 0.1, { len: 0.18, tau: 0.05, hp: 300, gain: 0.45 }]],
     [['ricoDesert', 1.22, { win: 0, len: 0.2, hold: 0.04, tau: 0.07, hp: 1700, lp: 3800, pre: 0.025 }], ['slingFlyby', 0.1, { len: 0.18, tau: 0.05, hp: 300, gain: 0.45, rate: 1.1 }]],
     [['ricoDesert', 2.07, { win: 0, len: 0.22, hold: 0.05, tau: 0.07, hp: 1500, lp: 3600, pre: 0.025 }], ['slingFlyby', 0.1, { len: 0.18, tau: 0.05, hp: 300, gain: 0.45, rate: 0.92 }]],
   ]),
   // A round off stone or steel: a .22's ricochets recorded 30 m from the gun, the report cut away
   oneShot('ricochet', 'ricochet', [
-    [['ricoSet', 0.03, { len: 0.42, hold: 0.05, tau: 0.12, hp: 500 }]],
-    [['ricoSet', 0.44, { len: 0.42, hold: 0.05, tau: 0.12, hp: 500 }]],
-    [['ricoSet', 0.87, { len: 0.42, hold: 0.05, tau: 0.12, hp: 500 }]],
-    [['ricoSet', 1.43, { len: 0.34, hold: 0.05, tau: 0.1, hp: 500 }]],
+    [['ricoSet', 0.03, { len: 0.3, hold: 0.05, tau: 0.09, hp: 500 }]],
+    [['ricoSet', 0.44, { len: 0.3, hold: 0.05, tau: 0.09, hp: 500 }]],
+    [['ricoSet', 0.87, { len: 0.3, hold: 0.05, tau: 0.09, hp: 500 }]],
+    [['ricoSet', 1.43, { len: 0.28, hold: 0.05, tau: 0.09, hp: 500 }]],
   ]),
 ];
 
@@ -380,10 +380,11 @@ const BODY = [
     [['bagWall', 2.38, { len: 0.32, hold: 0.02, tau: 0.08, hp: 70, lp: 3500, eq: [['peak', 180, 0.8, 3]] }]],
   ]),
   oneShot('breath', 'breath', [
-    [['breathRun', 5.71, { len: 0.62, hold: 0.32, tau: 0.12, hp: 120, pre: 0.18, fade: 0.15 }]],
-    [['breathRun', 24.81, { len: 0.62, hold: 0.32, tau: 0.12, hp: 120, pre: 0.18, fade: 0.15 }]],
-    [['breathRun', 31.94, { len: 0.62, hold: 0.32, tau: 0.12, hp: 120, pre: 0.18, fade: 0.15 }]],
-    [['breathRun', 42.45, { len: 0.62, hold: 0.32, tau: 0.12, hp: 120, pre: 0.18, fade: 0.15 }]],
+    // the exhales of a close, clean recording after sport (the running take had footfalls in it)
+    [['breathSport', 1.37, { win: 0, len: 0.78, hold: 0.5, tau: 0.1, hp: 120, pre: 0.02, fade: 0.12 }]],
+    [['breathSport', 2.79, { win: 0, len: 0.78, hold: 0.5, tau: 0.1, hp: 120, pre: 0.02, fade: 0.12 }]],
+    [['breathSport', 4.24, { win: 0, len: 0.78, hold: 0.5, tau: 0.1, hp: 120, pre: 0.02, fade: 0.12 }]],
+    [['breathSport', 5.68, { win: 0, len: 0.78, hold: 0.5, tau: 0.1, hp: 120, pre: 0.02, fade: 0.12 }]],
   ], { rate: RATE.tail }),
   oneShot('gasp', 'gasp', [
     [['gaspRun', 1.84, { len: 0.6, hold: 0.25, tau: 0.12, hp: 150, pre: 0.08, fade: 0.15 }]],
@@ -457,9 +458,9 @@ const AMBIENCE = [
     [['shutterWind', 7.06, { len: 0.7, hold: 0.08, tau: 0.16, hp: 220, pre: 0.02, win: 0.1, rate: 0.9 }]],
   ], { rate: RATE.far }),
   oneShot('amb:crow', 'amb-crow', [
-    [['crowHooded', 0.34, { len: 1.3, hold: 0.8, tau: 0.25, hp: 300, pre: 0.05, win: 0.05 }]],
-    [['crowHooded', 1.91, { len: 1.3, hold: 0.8, tau: 0.25, hp: 300, pre: 0.05, win: 0.05 }]],
-    [['crowHooded', 2.97, { len: 1.3, hold: 0.8, tau: 0.25, hp: 300, pre: 0.05, win: 0.05, rate: 0.95 }]],
+    [['crowHooded', 0.34, { len: 1.1, hold: 0.7, tau: 0.2, hp: 300, pre: 0.05, win: 0.05 }]],
+    [['crowHooded', 1.91, { len: 1.1, hold: 0.7, tau: 0.2, hp: 300, pre: 0.05, win: 0.05 }]],
+    [['crowHooded', 2.97, { len: 1.1, hold: 0.7, tau: 0.2, hp: 300, pre: 0.05, win: 0.05, rate: 0.95 }]],
   ], { rate: RATE.far }),
   oneShot('amb:halyard', 'amb-halyard', [
     [['halyardsPort', 40, { len: 1.4, hold: 0.6, tau: 0.35, hp: 400, pre: 0.02, win: 10 }]],

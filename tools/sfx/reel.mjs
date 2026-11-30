@@ -1,7 +1,8 @@
 // The rec-world listening reel: each scene of client/src/audio/dev/reel.js rendered through the real engine
 // twice, today's sounds (the world synthesised) then the world's recordings, one after the other with a title
-// card, into one video. Both halves pass through the same graph at the default volumes; the whole reel gets
-// one gain (to -16 LUFS integrated, ffmpeg loudnorm measured once), never a half on its own.
+// card, into one video. Both halves pass through the same graph at the default volumes; each scene's pair
+// gets one gain (to -18 LUFS integrated over both halves, ffmpeg loudnorm measured, under -1.5 dBTP), the same
+// for A and B, so a quiet scene (far fire, a bed) is heard and the comparison stays fair.
 //
 //   node tools/sfx/reel.mjs --out <dir> [--port 4219]
 //
@@ -79,6 +80,50 @@ try {
       console.log(`${scene.padEnd(10)} ${recorded ? 'recorded' : 'today   '} ${(r.frames / SR).toFixed(2)} s peak ${(20 * Math.log10(Math.max(r.peak, 1e-9))).toFixed(1)} dBFS`);
     }
   }
+  // one gain per scene pair, the same for its A and its B
+  const writeWav16 = (file, L, R) => {
+    const n = L.length;
+    const b = Buffer.alloc(44 + n * 4);
+    b.write('RIFF', 0);
+    b.writeUInt32LE(36 + n * 4, 4);
+    b.write('WAVEfmt ', 8);
+    b.writeUInt32LE(16, 16);
+    b.writeUInt16LE(1, 20);
+    b.writeUInt16LE(2, 22);
+    b.writeUInt32LE(SR, 24);
+    b.writeUInt32LE(SR * 4, 28);
+    b.writeUInt16LE(4, 32);
+    b.writeUInt16LE(16, 34);
+    b.write('data', 36);
+    b.writeUInt32LE(n * 4, 40);
+    for (let i = 0; i < n; i++) {
+      b.writeInt16LE(Math.max(-32767, Math.min(32767, Math.round(L[i] * 32767))), 44 + i * 4);
+      b.writeInt16LE(Math.max(-32767, Math.min(32767, Math.round(R[i] * 32767))), 46 + i * 4);
+    }
+    writeFileSync(file, b);
+  };
+  const measure = (file) => {
+    const m = spawnSync('ffmpeg', ['-hide_banner', '-i', file, '-af', 'loudnorm=I=-18:TP=-1.5:print_format=json', '-f', 'null', '-'], { encoding: 'utf8' });
+    return JSON.parse(m.stderr.slice(m.stderr.lastIndexOf('{'), m.stderr.lastIndexOf('}') + 1));
+  };
+  const pairGains = [];
+  for (let k = 0; k < parts.length; k += 2) {
+    const [a, b] = [parts[k], parts[k + 1]];
+    const L2 = new Float32Array(a.chans[0].length + b.chans[0].length);
+    const R2 = new Float32Array(L2.length);
+    L2.set(a.chans[0], 0);
+    L2.set(b.chans[0], a.chans[0].length);
+    R2.set(a.chans[1], 0);
+    R2.set(b.chans[1], a.chans[0].length);
+    const tmpWav = join(OUT, `pair-${k / 2}.wav`);
+    writeWav16(tmpWav, L2, R2);
+    const j = measure(tmpWav);
+    const g = Math.min(-18 - Number(j.input_i), -1.5 - Number(j.input_tp));
+    const lin = 10 ** (g / 20);
+    for (const p of [a, b]) for (const c of p.chans) for (let i = 0; i < c.length; i++) c[i] *= lin;
+    pairGains.push({ scene: a.title, gainDb: +g.toFixed(2), integrated: j.input_i, truePeak: j.input_tp });
+    console.log(`${a.title.slice(0, 40).padEnd(40)} pair gain ${g.toFixed(1)} dB (integrated ${j.input_i} LUFS, true peak ${j.input_tp} dBTP)`);
+  }
   // one track: the parts with a gap between them, and the card times
   const gap = Math.round(GAP * SR);
   const total = parts.reduce((n, p) => n + p.chans[0].length + gap, gap);
@@ -93,29 +138,11 @@ try {
     at += p.chans[0].length + gap;
   }
   const wav = join(OUT, 'reel-raw.wav');
-  const buf = Buffer.alloc(44 + total * 4);
-  buf.write('RIFF', 0);
-  buf.writeUInt32LE(36 + total * 4, 4);
-  buf.write('WAVEfmt ', 8);
-  buf.writeUInt32LE(16, 16);
-  buf.writeUInt16LE(1, 20);
-  buf.writeUInt16LE(2, 22);
-  buf.writeUInt32LE(SR, 24);
-  buf.writeUInt32LE(SR * 4, 28);
-  buf.writeUInt16LE(4, 32);
-  buf.writeUInt16LE(16, 34);
-  buf.write('data', 36);
-  buf.writeUInt32LE(total * 4, 40);
-  for (let i = 0; i < total; i++) {
-    buf.writeInt16LE(Math.max(-32767, Math.min(32767, Math.round(L[i] * 32767))), 44 + i * 4);
-    buf.writeInt16LE(Math.max(-32767, Math.min(32767, Math.round(R[i] * 32767))), 46 + i * 4);
-  }
-  writeFileSync(wav, buf);
-  // one gain for the whole reel: measure, then apply (no dynamics)
-  const m = spawnSync('ffmpeg', ['-hide_banner', '-i', wav, '-af', 'loudnorm=I=-16:TP=-1.5:print_format=json', '-f', 'null', '-'], { encoding: 'utf8' });
-  const json = JSON.parse(m.stderr.slice(m.stderr.lastIndexOf('{'), m.stderr.lastIndexOf('}') + 1));
-  const gain = Math.min(-16 - Number(json.input_i), -1.5 - Number(json.input_tp));
-  console.log(`reel ${(total / SR).toFixed(1)} s, integrated ${json.input_i} LUFS, true peak ${json.input_tp} dBTP: gain ${gain.toFixed(1)} dB`);
+  writeWav16(wav, L, R);
+  // the pairs carry their gains: the reel itself is left as it is
+  const json = measure(wav);
+  const gain = 0;
+  console.log(`reel ${(total / SR).toFixed(1)} s, integrated ${json.input_i} LUFS, true peak ${json.input_tp} dBTP`);
   const font = process.platform === 'win32' ? 'C\\:/Windows/Fonts/arialbd.ttf' : '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf';
   // the cards' words go through text files: no filtergraph escaping to get wrong
   const cardFile = (name, text) => {
@@ -136,7 +163,7 @@ try {
     '-vf', draw.join(','), '-af', `volume=${gain.toFixed(2)}dB`, '-c:v', 'libx264', '-preset', 'medium', '-tune', 'stillimage', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-shortest', mp4], { encoding: 'utf8' });
   if (v.status !== 0) throw new Error(v.stderr);
   spawnSync('ffmpeg', ['-v', 'error', '-y', '-i', wav, '-af', `volume=${gain.toFixed(2)}dB`, join(OUT, 'reel.wav')]);
-  writeFileSync(join(OUT, 'reel.json'), JSON.stringify({ seconds: total / SR, gainDb: gain, loudness: json, cards }, null, 1));
+  writeFileSync(join(OUT, 'reel.json'), JSON.stringify({ seconds: total / SR, pairGains, loudness: json, cards }, null, 1));
   console.log(`${mp4} ${existsSync(mp4) ? 'written' : 'MISSING'}`);
 } finally {
   if (browser) await browser.close();

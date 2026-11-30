@@ -26,6 +26,8 @@ const OUT = join(ROOT, 'client', 'public', 'audio');
 const TABLE = join(ROOT, 'client', 'src', 'audio', 'sampleFiles.js');
 /** Sample peak of every file: -1 dBFS, which leaves room for the lossy codecs' overshoot. */
 const CEILING = 0.89;
+/** A decoded Opus or MP3 file of a group stays under -0.3 dBFS (CONTRACT 9.11): the codecs overshoot a little. */
+const DECODED_MAX = 0.966;
 /** Silence before every file's content (endOnZero). */
 const PRE_PAD = 0.003;
 /** Groups of recipes (recipe.group), each its own block in the table and in the licence list. */
@@ -224,9 +226,10 @@ for (const r of RECIPES) {
   let info = null;
   let loop = null;
   for (let v = 0; v < r.variants; v++) {
+   // a group's file is decoded after encoding: one that overshoots DECODED_MAX is built again 1 dB lower
+   for (let attempt = 0, ceiling = r.ceiling || CEILING; ; attempt++, ceiling *= 0.89) {
     let chans = r.build(v, h);
     if (chans.length !== r.channels) throw new Error(`${r.id}: built ${chans.length} channels, wants ${r.channels}`);
-    const ceiling = r.ceiling || CEILING;
     // a bed or an emitter by its mean loudness (its loudest 400 ms say little about a minute of it)
     chans = mean ? toMeanLoudness(chans, target, ceiling) : toLoudness(chans, target, ceiling);
     const p = peakOf(chans);
@@ -257,15 +260,27 @@ for (const r of RECIPES) {
     const wav = join(tmp, `${name}.wav`);
     writeWav(wav, chans);
     if (WAV) writeWav(join(WAV, `${name}.wav`), chans);
+    const outs = [];
     for (const [kind, kbps] of DRY ? [] : [['webm', r.rate.webm], ['mp3', r.rate.mp3]]) {
       const out = join(OUT, `${name}.${kind}`);
       encode(wav, out, kind, kbps);
+      outs.push(out);
+    }
+    const over = r.group ? outs.map((o) => [o, peakOf(decode(o, r.channels))]).filter(([, q]) => q > DECODED_MAX) : [];
+    if (over.length && attempt < 5) {
+      console.log(`${r.id.padEnd(20)} ${name.padEnd(20)} decoded ${over.map(([o, q]) => `${o.split('.').pop()} ${(20 * Math.log10(q)).toFixed(2)} dBFS`).join(', ')}: again, 1 dB lower`);
+      continue;
+    }
+    if (over.length) throw new Error(`${r.id} v${v}: decoded over ${DECODED_MAX}`);
+    for (const out of outs) {
       const buf = readFileSync(out);
       hash.update(buf);
       bytes += buf.length;
     }
     files.push(name);
     console.log(`${r.id.padEnd(20)} ${name.padEnd(20)} ${(chans[0].length / SR).toFixed(2)} s  ${level.toFixed(1)} LUFS(${mean ? 'mean' : 'M'}) (target ${target.toFixed(1)})  peak ${(20 * Math.log10(p)).toFixed(1)} dBFS${v === 0 ? `  ${info.ms} ms to -40 dB, centroid ${info.hz} Hz, ${info.hp200} dB under 200 Hz` : ''}`);
+    break;
+   }
   }
   const line = `Object.freeze({ files: Object.freeze(${JSON.stringify(files).replace(/"/g, "'").replace(/,/g, ', ')}), v: '${hash.digest('hex').slice(0, 10)}', bytes: ${bytes}, ms: ${info.ms}, hz: ${info.hz}, hp200: ${info.hp200}${loop ? `, loop: Object.freeze([${loop.map((t) => +t.toFixed(4)).join(', ')}])` : ''}, sources: Object.freeze(${JSON.stringify(r.sources).replace(/"/g, "'").replace(/,/g, ', ')}) })`;
   rows.push({ r, line });

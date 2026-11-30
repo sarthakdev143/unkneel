@@ -6455,8 +6455,9 @@ getSoundIds() -> string[]
   `cyl:load` and `cyl:close` (a thump under the latch), the stingers (`sting:match_start`, `sting:victory`, `sting:defeat`, `ui:levelup`)
   and the interface clicks (`ui:hover`, `click`, `back`, `confirm`, `error`, `toggle`, `tick`), and
   **the world** (rec-world, `tools/sfx/world.mjs`, recorded only): the distant reports by weapon class
-  (real shots heard from far off: an AR-15 at 50 yards, an M110 and an M240 on ranges, a 9 mm at 15 m,
-  a pheasant shoot's shotguns, a boar hunt's rifle), the impacts by material (a snap, a knock or a strike
+  (real shots heard from far off: an AR-15 at 50 yards (the KR-7, and slowed the Bulwark), an M110 on a
+  range, a 9 mm at 15 m (the Vesper and P9, and slowed the Judge), a pheasant shoot's shotguns, a boar
+  hunt's rifle), the impacts by material (a snap, a knock or a strike
   and what the material does after it: grit, splinters, a ring, a shatter, dust), the ricochet (a .22's,
   recorded 30 m from the gun), the near miss (`crack`: whip cracks, a whip's crack being the same sonic
   boom a passing round makes; `whizz`: a .22 bullet's whine off a ricochet over a slingshot washer's rush
