@@ -92,6 +92,11 @@ export const MATCH_WARM_MAX_MS = 8000;
  */
 export const KNIFE_WAIT_MAX_MS = 3000;
 /**
+ * fx sets itself up beside the boot (its sheets painted in a worker: coldstart, CONTRACT 9.10): a match load waits
+ * for it this long at most before its warm-up, so fx's batches are in the scene when the warm-up is planned.
+ */
+export const FX_WAIT_MAX_MS = 8000;
+/**
  * A match joined in progress is live the moment the loading screen goes, with no pre-round to take its
  * first frames: the engine draws this many frames of it behind the loading screen first (their links,
  * first-draw variants and uploads), waited for at most LIVE_WARM_MAX_MS (load-2 review).
@@ -521,6 +526,9 @@ export function createApp(options = {}) {
     const deploying = (f) => {
       if (!stale()) events.emit(EV.LOAD_PROGRESS, { progress: WORLD_LOAD_SHARE + (1 - WORLD_LOAD_SHARE) * Math.min(1, Math.max(0, f)), label: 'Deploying' });
     };
+    // fx first (FX_WAIT_MAX_MS at most): its batches go in the scene before the warm-up is planned.
+    await Promise.race([Promise.resolve(ctx.fx?.whenReady?.(FX_WAIT_MAX_MS)).catch(() => false), new Promise((r) => setTimeout(r, FX_WAIT_MAX_MS))]);
+    if (stale()) return;
     // The knife's choreography is waited for alongside (KNIFE_WAIT_MAX_MS at most): never a swing without it.
     const knife = Promise.resolve(ctx.viewmodel?.whenKnifeReady?.(KNIFE_WAIT_MAX_MS)).catch(() => false);
     const warm = Promise.resolve(ctx.engine?.prepareScenes?.(deploying)).catch(() => false);

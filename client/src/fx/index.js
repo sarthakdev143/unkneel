@@ -128,26 +128,6 @@ function sheetSize(engine) {
   return quality && quality.textureSize <= 512 ? 512 : 1024;
 }
 
-/** Sheets asked for ahead of init (prepare), by size; init takes them once. */
-const ahead = new Map();
-
-/**
- * The app's call ahead of init, once the engine is up (CONTRACT 7.3 `prepare`, coldstart): the sheet worker
- * starts now, beside the boot's other subsystems, instead of when fx's own init comes (about 5 s into a cold
- * boot on an Intel HD 4000 laptop, which then waited on it). Init takes the painting if its size still holds.
- * @param {any} ctx
- */
-export function prepare(ctx) {
-  if (!ctx?.engine || typeof Worker === 'undefined') return;
-  const size = sheetSize(ctx.engine);
-  if (ahead.has(size)) return;
-  // Its start is given longer than init's own (SHEET_WORKER_MS): it is asked for at the boot's busiest, seconds
-  // before init would wait on it, and a worker that has not said it started by then is painted for again on this thread.
-  const painting = paintInWorker(size, 2 * SHEET_WORKER_MS);
-  painting.catch(() => {});
-  ahead.set(size, painting);
-}
-
 /** @param {{sheetWorkerMs?: number}} [opts] sheetWorkerMs: how long the boot waits for the sheet worker (tests) */
 export function createFx(opts = {}) {
   /** @type {any} */
@@ -179,6 +159,8 @@ export function createFx(opts = {}) {
   let lastMs = 0;
   /** dispose() ran (possibly while init was still painting). */
   let disposed = false;
+  /** The setup init began (the sheets, then every pool and program): settles when fx is ready, or failed. */
+  let setting = null;
 
   const eye = new THREE.Vector3();
   const fwd = new THREE.Vector3(0, 0, -1);
@@ -211,74 +193,95 @@ export function createFx(opts = {}) {
     return Math.hypot(x - eye.x, y - eye.y, z - eye.z);
   }
 
+  /** init's work: the sheets, then every pool, its place in the scenes and its programs. */
+  async function setup() {
+    const engine = ctx.engine;
+    const quality = engine?.getQuality?.()?.params || null;
+    const size = sheetSize(engine);
+    const anisotropy = Math.min(4, engine?.getMaxAnisotropy?.() || 1);
+    // The two sheets are painted per pixel: in a worker, else here in slices, so the boot never stalls on them.
+    let atlas;
+    let decalAtlas;
+    try {
+      const painted = await paintInWorker(size, opts.sheetWorkerMs ?? SHEET_WORKER_MS);
+      atlas = painted.atlas;
+      decalAtlas = painted.decal;
+      sheets = 'worker';
+    } catch {
+      atlas = createSpriteAtlas(size, true);
+      decalAtlas = createDecalAtlas(size, true);
+      await runInSlices(atlas.jobs, decalAtlas.jobs);
+      sheets = 'main';
+    }
+    if (disposed) return;
+    // Streaks are long and a few pixels wide: without anisotropic filtering their mip level washes them out.
+    texture = createAtlasTexture(atlas, Math.min(8, engine?.getMaxAnisotropy?.() || 1));
+    sprites = createSpriteBatch({ capacity: PARTICLE_CAPACITY, texture, cells: atlas.cells, renderOrder: RENDER_ORDER.PARTICLES, minPx: 2.5, name: 'fx-particles' });
+    smokeBatch = createSpriteBatch({ capacity: MAX_CLOUDS * CLOUD_SPRITES + 1, texture, cells: atlas.cells, renderOrder: RENDER_ORDER.SMOKE, nearFade: [0.3, 1.5], groundBand: SMOKE_GROUND_BAND, solidDepth: true, name: 'fx-smoke' });
+    tracerBatch = createSpriteBatch({ capacity: TRACER_CAPACITY, texture, cells: atlas.cells, renderOrder: RENDER_ORDER.PARTICLES, sorted: false, minPx: 7, name: 'fx-tracers' });
+    flashBatch = createSpriteBatch({ capacity: VIEW_FLASH_SPRITES, texture, cells: atlas.cells, renderOrder: RENDER_ORDER.VIEW_FLASH, sorted: false, name: 'fx-view-flash' });
+    P = createParticles(sprites, PARTICLE_CAPACITY);
+    P.registerKinds(KIND);
+    peers = createPeers(ctx);
+    env = createEnv(ctx, peers);
+    emit = createEmitters(P, env, getScale);
+    blasts = createBlasts(P, env, getScale);
+    decals = createDecals(decalAtlas, DECAL_CAPACITY, anisotropy);
+    tracers = createTracers(tracerBatch, TRACER_CAPACITY);
+    shells = createShells(ctx, SHELL_CAPACITY);
+    smoke = createSmoke(ctx, smokeBatch, env);
+    viewFlash = createViewFlash(peers, flashBatch);
+    ambient = createAmbient(ctx, peers, P, env, getScale);
+    ready = true;
+    applyQuality(quality || { particleScale: 1, decalMax: 256 });
+
+    if (engine?.scene) {
+      engine.scene.add(decals.mesh, sprites.mesh, tracerBatch.mesh, smokeBatch.mesh, smokeBatch.depthMesh, ambient.object, ...shells.meshes);
+      engine.viewScene?.add(flashBatch.mesh);
+      // Compile every program now, not on the first shot of the match.
+      const objects = [decals.mesh, sprites.mesh, tracerBatch.mesh, smokeBatch.mesh, smokeBatch.depthMesh, ambient.object, flashBatch.mesh, ...shells.meshes];
+      for (const object of objects) {
+        const was = object.visible;
+        object.visible = true;
+        try {
+          const pending = engine.precompile?.(object);
+          if (pending && typeof pending.catch === 'function') pending.catch((err) => ctx.debug?.reportError?.('fx.precompile', err));
+        } catch (err) {
+          ctx.debug?.reportError?.('fx.precompile', err);
+        }
+        object.visible = was;
+      }
+    }
+    events = wireEvents(ctx, fx, { peers, applyQuality, ambient, eye });
+    if (ctx.mapDef) ambient.setMap(ctx.mapDef);
+    registerFxCommands(ctx, fx, () => ({ particles: P.count, decals: decals.count, tracers: tracers.count, shells: shells.count, smokes: smoke.count, fires: ambient.fireCount, scale, sheets }));
+  }
+
   const fx = {
-    /** Resolves when the sprite sheets are painted and every pool exists; until then every call is a no-op. */
-    async init(context) {
+    /**
+     * Starts the setup and returns at once (coldstart, CONTRACT 9.10): the sheets are painted (a worker, else this
+     * thread in slices), then every pool exists and its programs are asked for; until then every call is a no-op.
+     * The boot waited 2-4 s here for the painting on the HD 4000 laptop (the sheet worker beside the world build and
+     * the texture workers); the match load waits for it instead (whenReady), before its warm-up.
+     */
+    init(context) {
       ctx = context;
       disposed = false;
-      const engine = ctx.engine;
-      const quality = engine?.getQuality?.()?.params || null;
-      const size = sheetSize(engine);
-      const anisotropy = Math.min(4, engine?.getMaxAnisotropy?.() || 1);
-      // The two sheets are painted per pixel: in a worker, else here in slices, so the boot never stalls on them.
-      // Started ahead (prepare) when the app could: taken, once.
-      const prepared = ahead.get(size);
-      ahead.clear();
-      let atlas;
-      let decalAtlas;
-      try {
-        const painted = await (prepared || paintInWorker(size, opts.sheetWorkerMs ?? SHEET_WORKER_MS));
-        atlas = painted.atlas;
-        decalAtlas = painted.decal;
-        sheets = 'worker';
-      } catch {
-        atlas = createSpriteAtlas(size, true);
-        decalAtlas = createDecalAtlas(size, true);
-        await runInSlices(atlas.jobs, decalAtlas.jobs);
-        sheets = 'main';
-      }
-      if (disposed) return;
-      // Streaks are long and a few pixels wide: without anisotropic filtering their mip level washes them out.
-      texture = createAtlasTexture(atlas, Math.min(8, engine?.getMaxAnisotropy?.() || 1));
-      sprites = createSpriteBatch({ capacity: PARTICLE_CAPACITY, texture, cells: atlas.cells, renderOrder: RENDER_ORDER.PARTICLES, minPx: 2.5, name: 'fx-particles' });
-      smokeBatch = createSpriteBatch({ capacity: MAX_CLOUDS * CLOUD_SPRITES + 1, texture, cells: atlas.cells, renderOrder: RENDER_ORDER.SMOKE, nearFade: [0.3, 1.5], groundBand: SMOKE_GROUND_BAND, solidDepth: true, name: 'fx-smoke' });
-      tracerBatch = createSpriteBatch({ capacity: TRACER_CAPACITY, texture, cells: atlas.cells, renderOrder: RENDER_ORDER.PARTICLES, sorted: false, minPx: 7, name: 'fx-tracers' });
-      flashBatch = createSpriteBatch({ capacity: VIEW_FLASH_SPRITES, texture, cells: atlas.cells, renderOrder: RENDER_ORDER.VIEW_FLASH, sorted: false, name: 'fx-view-flash' });
-      P = createParticles(sprites, PARTICLE_CAPACITY);
-      P.registerKinds(KIND);
-      peers = createPeers(ctx);
-      env = createEnv(ctx, peers);
-      emit = createEmitters(P, env, getScale);
-      blasts = createBlasts(P, env, getScale);
-      decals = createDecals(decalAtlas, DECAL_CAPACITY, anisotropy);
-      tracers = createTracers(tracerBatch, TRACER_CAPACITY);
-      shells = createShells(ctx, SHELL_CAPACITY);
-      smoke = createSmoke(ctx, smokeBatch, env);
-      viewFlash = createViewFlash(peers, flashBatch);
-      ambient = createAmbient(ctx, peers, P, env, getScale);
-      ready = true;
-      applyQuality(quality || { particleScale: 1, decalMax: 256 });
+      ready = false;
+      setting = setup().catch((err) => ctx?.debug?.reportError?.('fx.init', err));
+    },
 
-      if (engine?.scene) {
-        engine.scene.add(decals.mesh, sprites.mesh, tracerBatch.mesh, smokeBatch.mesh, smokeBatch.depthMesh, ambient.object, ...shells.meshes);
-        engine.viewScene?.add(flashBatch.mesh);
-        // Compile every program now, not on the first shot of the match.
-        const objects = [decals.mesh, sprites.mesh, tracerBatch.mesh, smokeBatch.mesh, smokeBatch.depthMesh, ambient.object, flashBatch.mesh, ...shells.meshes];
-        for (const object of objects) {
-          const was = object.visible;
-          object.visible = true;
-          try {
-            const pending = engine.precompile?.(object);
-            if (pending && typeof pending.catch === 'function') pending.catch((err) => ctx.debug?.reportError?.('fx.precompile', err));
-          } catch (err) {
-            ctx.debug?.reportError?.('fx.precompile', err);
-          }
-          object.visible = was;
-        }
-      }
-      events = wireEvents(ctx, fx, { peers, applyQuality, ambient, eye });
-      if (ctx.mapDef) ambient.setMap(ctx.mapDef);
-      registerFxCommands(ctx, fx, () => ({ particles: P.count, decals: decals.count, tracers: tracers.count, shells: shells.count, smokes: smoke.count, fires: ambient.fireCount, scale, sheets }));
+    /**
+     * Resolves true once fx is set up, or false after `maxMs` (or when its setup failed): the match load's wait
+     * (app.js, before the warm-up: fx's batches are in the scene when it is planned).
+     * @param {number} [maxMs]
+     * @returns {Promise<boolean>}
+     */
+    whenReady(maxMs = Infinity) {
+      if (ready || !setting) return Promise.resolve(ready);
+      const done = setting.then(() => ready);
+      if (!(maxMs < Infinity)) return done;
+      return Promise.race([done, new Promise((resolve) => setTimeout(() => resolve(ready), maxMs))]);
     },
 
     onMatchStart() {

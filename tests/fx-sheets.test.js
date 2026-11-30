@@ -10,7 +10,7 @@ import { createEventBus } from '../shared/events.js';
 import { createSpriteAtlas } from '../client/src/fx/atlas.js';
 import { createDecalAtlas } from '../client/src/fx/decalAtlas.js';
 import { paintSheets } from '../client/src/fx/sheetWorker.js';
-import { createFx, prepare, SHEET_WORKER_MS } from '../client/src/fx/index.js';
+import { createFx, SHEET_WORKER_MS } from '../client/src/fx/index.js';
 
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
@@ -77,7 +77,8 @@ function fxCtx(textureSize = 512) {
 async function initFx(opts, ctx = fxCtx()) {
   const { commands, errors } = ctx;
   const fx = createFx(opts);
-  await fx.init(ctx);
+  fx.init(ctx);
+  await fx.whenReady();
   return { fx, stats: () => commands['fx.stats'](), errors };
 }
 
@@ -156,53 +157,22 @@ test('the worker says it has started before it paints (so a slow machine is told
   }
 });
 
-test('prepare(ctx) (the app calls it once the engine is up, before the init of fx: coldstart) starts the sheets; init takes them: one worker, one painting', async () => {
+test('coldstart: init returns at once (the boot does not wait for the painting); whenReady resolves once fx is set up, or false after its cap', async () => {
   const saved = globalThis.Worker;
-  const { FakeWorker, made } = fakeWorker({ slowMs: 30 });
+  const { FakeWorker } = fakeWorker({ slowMs: 120 });
   globalThis.Worker = FakeWorker;
   try {
     const ctx = fxCtx(512);
-    prepare(ctx);
-    assert.equal(made.length, 1, 'the worker is made by prepare, before init');
-    assert.deepEqual(made[0].posted, [{ size: 512 }], 'asked for the size of the preset');
-    const { stats, errors } = await initFx(undefined, ctx);
-    assert.equal(made.length, 1, 'init made no second worker');
-    assert.equal(stats().sheets, 'worker');
-    assert.deepEqual(errors, []);
-    // Taken once: a later fx (a new instance) paints its own.
-    await initFx(undefined, fxCtx(512));
-    assert.equal(made.length, 2);
-  } finally {
-    globalThis.Worker = saved;
-  }
-});
-
-test('sheets prepared at another size are not used (the preset changed before init): init paints its own size; a prepared worker that fails falls back to the main thread', async () => {
-  const saved = globalThis.Worker;
-  try {
-    const { FakeWorker, made } = fakeWorker({ slowMs: 5 });
-    globalThis.Worker = FakeWorker;
-    prepare(fxCtx(1024));
-    const { stats } = await initFx(undefined, fxCtx(512));
-    assert.equal(made.length, 2, 'a second worker, at 512 px');
-    assert.deepEqual(made[1].posted, [{ size: 512 }]);
-    assert.equal(stats().sheets, 'worker');
-    const failing = fakeWorker({ fail: true });
-    globalThis.Worker = failing.FakeWorker;
-    prepare(fxCtx(512));
-    assert.equal((await initFx(undefined, fxCtx(512))).stats().sheets, 'main');
-  } finally {
-    globalThis.Worker = saved;
-  }
-});
-
-test('prepare without an engine, or without workers, does nothing (init paints as before)', async () => {
-  const saved = globalThis.Worker;
-  try {
-    delete globalThis.Worker;
-    prepare({});
-    prepare(fxCtx(512));
-    assert.equal((await initFx()).stats().sheets, 'main');
+    const fx = createFx();
+    const back = fx.init(ctx);
+    assert.equal(back, undefined, 'nothing to await');
+    assert.equal(await fx.whenReady(10), false, 'not set up within 10 ms (the painting takes 120)');
+    fx.clear();
+    fx.update(0.016, null);
+    assert.equal(await fx.whenReady(), true);
+    assert.equal(ctx.commands['fx.stats']().sheets, 'worker');
+    assert.equal(await fx.whenReady(1), true, 'ready: at once');
+    assert.equal(await createFx().whenReady(5), false, 'never inited: false at once');
   } finally {
     globalThis.Worker = saved;
   }

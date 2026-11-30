@@ -2,7 +2,7 @@
 // error isolation (CONTRACT 7.1, 7.3, 7.5) against fake subsystems, under Node.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createApp, SUBSYSTEMS, KNIFE_WAIT_MAX_MS, MATCH_WARM_MAX_MS, BOOT_LAUNCH_SHARE, LAUNCH_HOLD_MS, LAUNCH_FADE_MS, LAUNCH_SAY_MS } from '../client/src/app.js';
+import { createApp, SUBSYSTEMS, KNIFE_WAIT_MAX_MS, FX_WAIT_MAX_MS, MATCH_WARM_MAX_MS, BOOT_LAUNCH_SHARE, LAUNCH_HOLD_MS, LAUNCH_FADE_MS, LAUNCH_SAY_MS } from '../client/src/app.js';
 import { EV } from '../shared/events.js';
 import { PHASE } from '../shared/constants.js';
 
@@ -1245,4 +1245,21 @@ test('coldstart: the boot gives the page a task between one subsystem\'s init an
   await settle();
   assert.deepEqual(calls, ['net', 'task', 'engine', 'task', 'hud', 'task', 'shell', 'task']);
   assert.equal(app.getState(), 'menu');
+});
+
+test('coldstart: a match load waits for fx to be set up (its init returns at once) before the warm-up is planned, at most FX_WAIT_MAX_MS', async () => {
+  assert.ok(FX_WAIT_MAX_MS >= 4000 && FX_WAIT_MAX_MS <= 10000, String(FX_WAIT_MAX_MS));
+  const h = await harness();
+  let fxReady = null;
+  const order = [];
+  h.app.ctx.fx = { whenReady: (maxMs) => (order.push(`fx wait ${maxMs}`), new Promise((r) => (fxReady = r))) };
+  h.fakes.engine.prepareScenes = () => (order.push('prepare'), Promise.resolve(true));
+  h.ctx.events.on(EV.MATCH_READY, () => order.push('ready'));
+  h.state.room = { code: 'ABCDE' };
+  h.emit(EV.ROOM_JOINED, { room: h.state.room, you: 1 });
+  await h.incoming(5);
+  assert.deepEqual(order, [`fx wait ${FX_WAIT_MAX_MS}`], 'the warm-up is not planned before fx is in');
+  fxReady(true);
+  await settle();
+  assert.deepEqual(order, [`fx wait ${FX_WAIT_MAX_MS}`, 'prepare', 'ready']);
 });

@@ -4019,7 +4019,8 @@ differs):
    characters hides a soldier per team (0, 1, 2) and level of detail (0, 1), holding the player's
    primary, and a name tag in the world until MATCH_READY; the soldiers then go into the pool, so the
    players who spawn take them already built and drawn once.
-4. `await ctx.engine.prepareScenes(onProgress)` (9.4), at most `MATCH_WARM_MAX_MS` (8000): every
+4. First `await ctx.fx.whenReady(FX_WAIT_MAX_MS)` (8000; coldstart: fx sets itself up beside the boot, 9.10), so its
+   batches are in the scene when the warm-up is planned. Then `await ctx.engine.prepareScenes(onProgress)` (9.4), at most `MATCH_WARM_MAX_MS` (8000): every
    program the match draws with is compiled, linked and drawn once behind the loading screen, so its
    first frame builds no shader (0.8-1.2 s of it on an Intel HD 4000 before). The world build of step 2
    fills `WORLD_LOAD_SHARE` (0.85) of the Deploying line (`loadWorld(mapDef, onProgress, {share})`,
@@ -4102,7 +4103,7 @@ Every object returned by a `create<Name>()` factory implements (all optional exc
 
 `app` starts every subsystem download together when the app is created (`entry.load()`, rule I6), so the chunks fetch during the font wait in `main.js`. It then initialises each, in the order above, inside `try/catch`: `ctx[key] = mod.create<Name>(); await ctx[key].init(ctx)`. Between one subsystem's `init` and the next it yields a task (a `MessageChannel` message; coldstart: inits that return at once ran back to back in one task, 2 s on the HD 4000 laptop, and the world build's slices, the world asset's download and the workers' answers waited behind it). On failure (the file is missing, the import throws, `init` throws or rejects) `ctx[key] = null`, the error goes to `ctx.debug.reportError` as `${key}.init`, and boot continues. After `init`, any module may use any peer through `ctx` at any time (guarded).
 
-**`prepare(ctx)`** (optional, a module export beside the factory; coldstart, 2026-11-30): once the `engine`'s `init` has returned, `app` calls the `prepare` of every later subsystem's module as that module arrives and before that subsystem's own `init` begins (never once it has, never awaited, a throw only reported as `${key}.prepare`). It may only start work that needs `ctx.engine` and nothing of its own instance, so it runs beside the boot instead of when its `init` comes. Today: `fx` starts its sheet worker (9.10), and `game` asks for CrazyGames' chunk on a CrazyGames page (9.14: its init's `import()` is the same module, so the launch's Quick Play from Home never waits on that download).
+**`prepare(ctx)`** (optional, a module export beside the factory; coldstart, 2026-11-30): once the `engine`'s `init` has returned, `app` calls the `prepare` of every later subsystem's module as that module arrives and before that subsystem's own `init` begins (never once it has, never awaited, a throw only reported as `${key}.prepare`). It may only start work that needs `ctx.engine` and nothing of its own instance, so it runs beside the boot instead of when its `init` comes. Today: `game` asks for CrazyGames' chunk on a CrazyGames page (9.14: its init's `import()` is the same module, so the launch's Quick Play from Home never waits on that download).
 
 World-scoped work (ambience, prop audio emitters, minimap bake, decal reset) keys off
 `EV.WORLD_LOADED {mapDef}` / `EV.WORLD_UNLOADED`, which fire for the menu backdrop as well as for
@@ -6419,12 +6420,13 @@ exactly what `segmentBlockedBySmoke` treats as opaque for bots, the crosshair an
 The two procedural sheets (the sprite atlas, `fx/atlas.js`, and the bullet-hole sheet, `fx/decalAtlas.js`, 512 px on low
 and medium, else 1024) are painted in a module worker (`fx/sheetWorker.js`, load-2: about a second of the boot's main
 thread on the HD 4000 laptop), byte for byte what the main thread paints (tests/fx-sheets); without a worker, or when it
-fails or has not said it started (`{started: true}`, its first message) within `SHEET_WORKER_MS` (4 s: the boot waits on it),
+fails or has not said it started (`{started: true}`, its first message) within `SHEET_WORKER_MS` (4 s),
 or has not finished `SHEET_PAINT_MS` (20 s) after starting (a slow machine's worker is waited for: a second painting would
-only cost it more), `init` paints them itself in slices as before. `fx.stats` says which (`sheets`). The worker starts at the
-module's `prepare(ctx)` (7.3: once the engine is up, its size from the engine's preset), not at `init` (about 5 s into a cold boot on the
-HD 4000 laptop, which then waited on it), its start allowed twice `SHEET_WORKER_MS` (it is asked for at the boot's busiest);
-`init` takes that painting once if its size still holds, else asks for its own.
+only cost it more), fx paints them itself in slices as before. `fx.stats` says which (`sheets`). **`init` returns at once**
+(coldstart): the painting and then every pool, its place in the scenes and its programs go on beside the boot (the boot
+waited 2-4 s for the painting on the HD 4000 laptop), every call a no-op until then; `whenReady(maxMs)` resolves true once
+set up, false after `maxMs`; a match load awaits it (`FX_WAIT_MAX_MS`, 8 s, 7.1) before its warm-up is planned. (A worker
+started earlier, from `prepare`, was measured and dropped: beside the world build and the texture workers it slowed both.)
 
 Everything is pooled and preallocated in `init`; counts scale with `QualityParams.particleScale`
 and `decalMax` (`QUALITY_CHANGED`). Budgets: ≤ 8 draw calls for all particles, ≤ 2 for decals,
