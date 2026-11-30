@@ -21,7 +21,7 @@ import { SCORE } from '../shared/constants.js';
  * @param {import('./match.js').Match} match @param {any} p MatchPlayer
  */
 export function noteStreak(match, p) {
-  match.streakSeq += 1;
+  match.streakSeq = (match.streakSeq || 0) + 1;
   p.streakSeq = match.streakSeq;
 }
 
@@ -68,7 +68,9 @@ function setWanted(match, id, on) {
  * @param {import('./match.js').Match} match @param {any} victim MatchPlayer @param {any} killer MatchPlayer or null
  */
 export function bountyAfterKill(match, victim, killer) {
-  const holder = match.bounty;
+  // A match-like stand-in without a bounty (a test's, a tool's: no threshold) does nothing here.
+  if (!(match.bountyStreak > 0) && !match.bounty) return;
+  const holder = match.bounty || 0;
   if (holder !== 0 && holder === victim.id) {
     let by = 0;
     let bonus = 0;
@@ -92,7 +94,7 @@ export function bountyAfterKill(match, victim, killer) {
  * @param {import('./match.js').Match} match
  */
 export function refreshBounty(match) {
-  const holder = match.bounty;
+  const holder = match.bounty || 0;
   const next = candidate(match, holder);
   if (next !== holder) emitChange(match, next, holder, 0, 0);
 }

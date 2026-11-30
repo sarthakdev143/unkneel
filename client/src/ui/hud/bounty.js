@@ -28,21 +28,23 @@ export function possessive(name) {
 }
 
 /**
- * The killfeed row a `bounty` change writes, or null for a quiet change.
+ * The killfeed rows a `bounty` change writes, in order: the end of one by an elimination, then the new holder;
+ * none for a quiet change (an unpaid end, a leave, the match's end; being overtaken writes the new holder only).
  * @param {any} p the EV.BOUNTY payload
- * @returns {{killer: string, killerTone: string, verb: string, victim: string, victimTone: string, tail: string, mine: boolean}|null}
+ * @returns {Array<{killer: string, killerTone: string, verb: string, victim: string, victimTone: string, tail: string, mine: boolean}>}
  */
-export function feedRow(p) {
+export function feedRows(p) {
+  const rows = [];
   if (p.prevId && p.byId) {
-    return {
+    rows.push({
       killer: p.byName, killerTone: TONE[p.byRelation] || '', verb: FEED_WORDS.ended, victim: possessive(p.prevName), victimTone: TONE[p.prevRelation] || '',
       tail: FEED_WORDS.bounty, mine: p.byRelation === 'self',
-    };
+    });
   }
   if (p.playerId && p.playerId !== p.prevId) {
-    return { killer: p.name, killerTone: TONE[p.relation] || '', verb: FEED_WORDS.is, victim: '', victimTone: '', tail: FEED_WORDS.wanted, mine: false };
+    rows.push({ killer: p.name, killerTone: TONE[p.relation] || '', verb: FEED_WORDS.is, victim: '', victimTone: '', tail: FEED_WORDS.wanted, mine: false });
   }
-  return null;
+  return rows;
 }
 
 /**
@@ -50,7 +52,7 @@ export function feedRow(p) {
  */
 export function createBounty(hud, feed, minimap) {
   // ---- the killfeed -------------------------------------------------------------------------------
-  /** @type {ReturnType<typeof feedRow>} */
+  /** @type {any} the row being written */
   let row = null;
   const fill = (item) => {
     item.note = '';
@@ -67,9 +69,11 @@ export function createBounty(hud, feed, minimap) {
     item.drawn = false;
   };
   hud.on(EV.BOUNTY, (p) => {
-    row = feedRow(p);
-    // A takeover by a higher streak says both: the new holder's line only (the old one was not ended).
-    if (row && feed) feed.push(fill);
+    if (!feed) return;
+    for (const r of feedRows(p)) {
+      row = r;
+      feed.push(fill);
+    }
     row = null;
   });
 

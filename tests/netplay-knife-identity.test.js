@@ -21,6 +21,8 @@
 // main's before the feel pass (what the feel pass is held to differ from).
 // 2026-11-28 (spawn-swap): `buildId` only, for the new shared constant SPAWN_SWAP_MS (BUILD_ID hashes
 // the constants); rewritten with KNIFE_GOLDEN=write, every stream hash came out as before.
+// 2026-11-30 (bounty): `buildId` only (BOUNTY and SCORE.BOUNTY, PROTOCOL 20); written with KNIFE_GOLDEN=write on main
+// and on the branch, the two came out the same but for it.
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

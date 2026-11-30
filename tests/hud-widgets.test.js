@@ -3662,6 +3662,10 @@ test("MOST WANTED: the killfeed says 'NAME is MOST WANTED' and 'BY ended NAME's 
   h.emit(EV.BOUNTY, bountyEv({ playerId: 0, prevId: 5, prevName: 'Lindqvist', prevRelation: 'hostile' }));
   h.frames(1);
   assert.equal(rows().length, n, 'no line');
+  // An elimination with a successor: both lines, the end first.
+  h.emit(EV.BOUNTY, bountyEv({ playerId: 5, prevId: 6, byId: 4, score: SCORE.BOUNTY, name: 'Lindqvist', relation: 'hostile', prevName: 'Tanaka', prevRelation: 'hostile', byName: 'Marlow', byRelation: 'hostile' }));
+  h.frames(1);
+  assert.deepEqual(rows().slice(-2).map((r) => h.dom.textOf(r)), ["Marlow ended Tanaka's bounty", 'Lindqvist is MOST WANTED']);
   // Overtaken: only the new holder's line.
   h.emit(EV.BOUNTY, bountyEv({ playerId: 6, prevId: 5, name: 'Tanaka', relation: 'hostile', prevName: 'Lindqvist' }));
   h.frames(1);

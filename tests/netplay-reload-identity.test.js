@@ -20,6 +20,8 @@
 // reload's identity has to be shown again against the new main.
 // 2026-11-28 (spawn-swap): `buildId` and `protocol` only (SPAWN_SWAP_MS in BUILD_ID, PROTOCOL 18 for
 // `spawnSwap`); rewritten with RELOAD_GOLDEN=write, every stream hash and the ammo came out as before.
+// 2026-11-30 (bounty): `buildId` and `protocol` only (BOUNTY and SCORE.BOUNTY in BUILD_ID, PROTOCOL 20); written with
+// RELOAD_GOLDEN=write on main and on the branch, the two came out the same but for them.
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

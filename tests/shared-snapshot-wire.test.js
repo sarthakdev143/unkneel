@@ -105,6 +105,8 @@ const EVENT_SAMPLES = [
   { type: 'down', id: 5, by: 3, cause: 4, ms: 9000 },
   { type: 'finish', id: 5, by: 3, bleed: true },
   { type: 'rise', id: 3, by: 6, hp: 50 },
+  // MOST WANTED (6.4 "Bounty"): a holder's bounty ended by an elimination, a successor taking it.
+  { type: 'bounty', id: 4, prev: 3, by: 6, score: 150 },
 ];
 
 /**
