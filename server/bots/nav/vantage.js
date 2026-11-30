@@ -14,6 +14,23 @@ const EYE = 1.5;
 /** A vantage must see at least this far down its best sector. */
 const MIN_VIEW = 14;
 const MAX_VANTAGES = 56;
+/** Vantages a map's bot lane is sure of (MapDef.botLanes), and how close to the lane's line they lie. */
+const LANE_VANTAGES = 8;
+const LANE_BAND = 5;
+/** Within LANE_BAND metres of the polyline `points` ([x, z] each). */
+function nearLane(points, x, z) {
+  for (let i = 0; i + 1 < points.length; i++) {
+    const [ax, az] = points[i];
+    const [bx, bz] = points[i + 1];
+    const dx = bx - ax;
+    const dz = bz - az;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+    const px = ax + dx * t - x;
+    const pz = az + dz * t - z;
+    if (px * px + pz * pz <= LANE_BAND * LANE_BAND) return true;
+  }
+  return false;
+}
 /** About this many clusters are scanned for vantage quality. */
 const CANDIDATES = 420;
 
@@ -92,14 +109,24 @@ export function buildVantageStage(builder) {
   const list = [...sub.best.values()].sort((a, b) => b.score - a.score || a.node - b.node);
   // Keep vantages apart so a team spreads over them.
   const kept = [];
-  for (const v of list) {
-    if (kept.length >= MAX_VANTAGES) break;
-    let close = false;
+  const add = (v) => {
+    if (kept.length >= MAX_VANTAGES || kept.includes(v)) return false;
     for (const k of kept) {
-      if (k.storey === v.storey && (k.x - v.x) ** 2 + (k.z - v.z) ** 2 < (ZONE_SIZE * 0.7) ** 2) close = true;
+      if (k.storey === v.storey && (k.x - v.x) ** 2 + (k.z - v.z) ** 2 < (ZONE_SIZE * 0.7) ** 2) return false;
     }
-    if (!close) kept.push(v);
+    kept.push(v);
+    return true;
+  };
+  // A map's lanes (MapDef.botLanes) each get their best few first: a narrow lane's views score low
+  // and would lose every place to the wide ones, and a lane nobody holds is a lane nobody plays.
+  for (const lane of (builder.mapDef && builder.mapDef.botLanes) || []) {
+    let n = 0;
+    for (const v of list) {
+      if (n >= LANE_VANTAGES) break;
+      if (nearLane(lane.points, v.x, v.z) && add(v)) n++;
+    }
   }
+  for (const v of list) add(v);
   grid.vantages = kept;
   // The fewer high places a map has, the more each of them is worth holding.
   let up = 0;
