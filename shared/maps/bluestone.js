@@ -91,6 +91,9 @@ const STEEL_GREY = 1;
 /** The crusher plant: footprint, deck and roof. */
 const CR = Object.freeze({ x0: -8, x1: 8, z0: -20, z1: -6, wall: 0.4, deck: T1, roof: T2, slab: 0.25 });
 
+/** Footprints [x0, z0, x1, z1, y] of everything solid the west half stands (stacks, blocks, kit cover, rock): what the ground scatter keeps off and gathers round. */
+const FOOT = [];
+
 /** Site floodlight colour (metal halide under an overcast sky). */
 const FLOOD = 0xeef2ff;
 const TUBE = 0xe4ecf6;
@@ -120,9 +123,9 @@ export function build() {
     ambientIntensity: 1.12,
     interiorAmbient: 0.2,
     fogColor: 0xb9b3aa,
-    fogDensity: 0.0082,
-    exposure: 1.6,
-    grade: { temperature: 0.06, tint: 0.0, contrast: 1.14, saturation: 0.86, splitTone: 0.6, vignette: 0.34 },
+    fogDensity: 0.0094,
+    exposure: 1.3,
+    grade: { temperature: 0.1, tint: 0.0, contrast: 1.2, saturation: 0.86, splitTone: 0.6, vignette: 0.34 },
     windDir: [0.7, 0.71],
     windStrength: 0.45,
     dust: 0.3,
@@ -131,6 +134,7 @@ export function build() {
   });
   b.seal();
 
+  FOOT.length = 0;
   tiers(b);
   crusher(b);
   centre(b);
@@ -147,6 +151,7 @@ export function build() {
     rim(mb);
     benches(mb);
     strip(mb);
+    scatter(mb);
     spawns(mb);
     zones(mb);
     lights(mb);
@@ -190,6 +195,7 @@ function floor(b, rect, y0, y1, roads) {
 
 /** Solid rock (the pale weathered face unless a tint is given) with a player clip over it to the ceiling: nobody stands on it. */
 function rock(b, min, max, opts = {}) {
+  FOOT.push([min[0], min[2], max[0], max[2], min[1]]);
   b.box(min, max, ROCK, { kind: opts.kind || 'wall', tint: opts.tint ?? 1, bevel: BEVEL_ROCK });
   if (opts.cap !== false) b.clip([min[0], max[1], min[2]], [max[0], CEIL, max[2]]);
 }
@@ -200,6 +206,7 @@ function rock(b, min, max, opts = {}) {
  * the blocks varied (faces flush: an inset would open sight lines past a stack's edge). Capped by a clip over the whole footprint: nobody stands on it.
  */
 function stack(b, x0, z0, x1, z1, y0, h, seed = 0) {
+  FOOT.push([x0, z0, x1, z1, y0]);
   const courses = Math.max(1, Math.round(h / 1.5));
   const ch = h / courses;
   const alongX = x1 - x0 >= z1 - z0;
@@ -244,6 +251,7 @@ function kerb(b, min2, max2, y, surface = BLOCK) {
  * mantle climbs; up on a tier it is capped, since a gap jump would land on it (tests/shared-reach).
  */
 function low(b, x, y, z, w, d, h) {
+  FOOT.push([x, z, x + w, z + d, y]);
   b.box([x, y, z], [x + w, y + h, z + d], BLOCK, { kind: 'block', tint: shade(Math.round(x * 3 + z * 7)), bevel: BEVEL_BLOCK });
   if (h > 1 && y > T0) b.clip([x, y + h, z], [x + w, CEIL, z + d]);
 }
@@ -256,6 +264,12 @@ function low(b, x, y, z, w, d, h) {
 function kit(b, type, x, y, z, yaw = 0) {
   b.prop(type, x, y, z, yaw);
   const def = PROPS[type];
+  {
+    const turned = Math.round(yaw / 90) % 2 !== 0;
+    const fx = (turned ? def.size[2] : def.size[0]) / 2;
+    const fz = (turned ? def.size[0] : def.size[2]) / 2;
+    FOOT.push([x - fx, z - fz, x + fx, z + fz, y]);
+  }
   if (!def.collide || y < T0 + 0.01 || def.size[1] <= 1.0) return;
   const quarter = Math.round(yaw / 90) % 2 !== 0;
   const hx = (quarter ? def.size[2] : def.size[0]) / 2 + 0.02;
@@ -643,6 +657,81 @@ function strip(b) {
   b.prop('kit_flood_tower', -44.0, T2, 9.0, 90);
   // Stores along the outer wall.
   kit(b, 'kit_ammo_crates', -49.3, T1, -11.2, 90);
+}
+
+// ---------------------------------------------------------- ground scatter ---
+
+/**
+ * Where the working floors carry loose stone and spilled stores: per tier, a z band of the west half and how
+ * many pieces. The bands keep a metre and a half off every lip.
+ */
+const SCATTER = [
+  { y: T0, z0: -25.2, z1: 7.2, n: 30 },
+  { y: T1, z0: 8.9, z1: 16.3, n: 8 },
+  { y: T2, z0: 17.9, z1: 24.7, n: 8 },
+  { y: T2, z0: -34.8, z1: -26.9, n: 10 },
+];
+/** What lies about, by weight: broken stone mostly, a few split sacks and loose crate boards. */
+const SCATTER_KINDS = ['kit_rubble', 'kit_rubble', 'kit_rubble', 'kit_rubble', 'kit_rubble', 'kit_cement_bags', 'kit_cement_bags', 'kit_wood_crates', 'kit_wood_crates'];
+
+/** mulberry32: a small seeded generator, so the same map comes out of every build. */
+function seeded(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * Loose stone and spilled stores on the floors (kit rubble, cement bags and crate boards: all below the knee,
+ * not collidable, so nothing about the cover, the lanes or the nav changes). Seven in ten lie at the foot of a
+ * stack or block, where a working quarry's debris gathers; the rest across the open floor, evenly spaced.
+ * Kept off the ramps, the stairs, the plant and the crane's trucks.
+ */
+function scatter(b) {
+  const keepOff = [
+    [-30.6, -4.6, -25.4, 8.6],
+    [-40.5, -16.5, -29.5, -9.5],
+    [-32, 11.5, -28, 17.5],
+    [-9, 6, -2, 8.5],
+    [-8.6, -20.6, 8.6, -5.4],
+    [TRUCK_X[0] - 0.5, TRUCK_RIM[0] - 0.5, TRUCK_X[1] + 0.5, TRUCK_RIM[1] + 0.5],
+    [TRUCK_X[0] - 0.5, TRUCK_BENCH[0] - 0.5, TRUCK_X[1] + 0.5, TRUCK_BENCH[1] + 0.5],
+  ];
+  const inside = (r, x, z, pad) => x > r[0] - pad && x < r[2] + pad && z > r[1] - pad && z < r[3] + pad;
+  SCATTER.forEach((band, bi) => {
+    const rnd = seeded(0xb1e57 + bi * 7919);
+    const near = FOOT.filter((f) => Math.abs(f[4] - band.y) < 0.01 && f[0] >= -40 && f[2] <= 0 && f[3] > band.z0 - 2.5 && f[1] < band.z1 + 2.5);
+    const placed = [];
+    for (let tries = 0; placed.length < band.n && tries < band.n * 60; tries++) {
+      let x;
+      let z;
+      if (near.length && rnd() < 0.7) {
+        const f = near[Math.floor(rnd() * near.length)];
+        const off = 0.55 + rnd() * 1.1;
+        const along = rnd();
+        const side = Math.floor(rnd() * 4);
+        if (side === 0) [x, z] = [f[0] - off, f[1] + (f[3] - f[1]) * along];
+        else if (side === 1) [x, z] = [f[2] + off, f[1] + (f[3] - f[1]) * along];
+        else if (side === 2) [x, z] = [f[0] + (f[2] - f[0]) * along, f[1] - off];
+        else [x, z] = [f[0] + (f[2] - f[0]) * along, f[3] + off];
+      } else {
+        x = -38.5 + rnd() * 37;
+        z = band.z0 + rnd() * (band.z1 - band.z0);
+      }
+      if (x < -39 || x > -1 || z < band.z0 || z > band.z1) continue;
+      if (FOOT.some((f) => inside(f, x, z, 0.35))) continue;
+      if (keepOff.some((r) => inside(r, x, z, 0))) continue;
+      if (placed.some((p) => (p[0] - x) * (p[0] - x) + (p[1] - z) * (p[1] - z) < 2.2 * 2.2)) continue;
+      placed.push([x, z]);
+      const kind = SCATTER_KINDS[Math.floor(rnd() * SCATTER_KINDS.length)];
+      b.prop(kind, Math.round(x * 100) / 100, band.y, Math.round(z * 100) / 100, Math.round(rnd() * 360));
+    }
+  });
 }
 
 function spawns(b) {
