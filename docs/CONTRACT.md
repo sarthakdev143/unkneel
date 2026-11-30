@@ -5466,6 +5466,14 @@ order 1000 (after every other opaque object, before the sky dome) on every prese
   Both captures, this sky's and the first-person studio's (below), go through one `PMREMGenerator` per renderer
   (`render/pmrem.js` `pmremFor`, coldstart), kept for the context's life: its GGX and integration programs link once,
   not twice per `setLighting`; a lost context drops it, the sky's `dispose` frees it.
+  **The boot's capture is put off** (coldstart): `init` runs `setLighting(DEFAULT_LIGHTING)` for everything but the
+  sky's capture, and both scenes' environment is a stand-in (`sky.standIn`: a target the shared generator allocates
+  as a capture does, same size, mip levels and mapping, never drawn into), so every program compiled before the
+  first capture is the one the captured environment uses; meanwhile `sky.warmCapture` asks for every program a
+  capture draws with (the lighting sky, the GGX and integration passes, the studio) without waiting for a link.
+  The next `setLighting` (the first world's) captures; a frame that draws the world, `prepareScenes` and
+  `warmFrames` capture first if none has come (`ensureCapture`). The boot's capture had the main thread wait about
+  1.2 s on those links on the HD 4000 laptop, before any later subsystem's `init`.
 - **First-person layer.** `viewScene` is in world coordinates (7.6) and holds a non-shadow-casting
   directional light with the sun's direction and colour (re-set by `setLighting`). Its
   `environment` is its own **studio** (`render/viewProbe.js`), not the world's sky: the lighting
@@ -5805,8 +5813,12 @@ The files are gzip streams (an edge serves an unknown binary type as it is; `Dec
 undoes it; the container and its decoding are a chunk of their own, `assetCodec.js`, preloaded by index.html
 (`<link rel="modulepreload">`, the build's boot preloads: asked for only at the environment's `init` it queued behind the
 asset downloads and arrived up to 3.9 s late, the firstmin-2 review) and asked for again at `init`; the downloads are not in it and never wait for it: `fetchWorldAsset` in
-`worldAsset.js` sends both requests in the task `buildMap` starts in, and only the decoding waits for
-the chunk, firstmin-2) of a small container whose filters are lossless (float planes with shuffled bytes,
+`worldAsset.js` sends both requests at once, and only the decoding waits for
+the chunk, firstmin-2; coldstart: both are fetched and gunzipped in a download worker of their own, a `blob:` worker, so
+no chunk and no request comes before them, its bytes handed back without a copy, because on the page the body streamed
+through `DecompressionStream` needs dozens of the main thread's turns and the build's slices took most of them: a
+cached pair took 3-4 s on the HD 4000 laptop and ran past `ASSET_WAIT_MS`; without a worker, or when it fails, on the
+page as before, in the task `buildMap` starts in) of a small container whose filters are lossless (float planes with shuffled bytes,
 delta + zigzag integers), so decoding gives back the bits the mesher wrote. `buildMap` starts
 fetching its map's mesh and its preset's light at its start; when the mesher is due it waits at
 most `ASSET_WAIT_MS` (1.5 s) more, and uses the files only if the mesh's key (format, map id and

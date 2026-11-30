@@ -225,6 +225,8 @@ export function createEngine() {
   const lensView = { heightCss: 1, pixelRatio: 1, bufferWidth: 1, bufferHeight: 1, scale: 1, depthFirst: false };
   const look = createLook();
   let lighting = DEFAULT_LIGHTING;
+  /** The boot's capture was put off (init: setLighting(DEFAULT_LIGHTING, true)): made before anything draws the world. */
+  let capturePending = false;
   let sunBase = 4.2;
   let envBase = 0.09;
   let viewSunAmount = 1;
@@ -624,8 +626,13 @@ export function createEngine() {
     return list;
   }
 
-  /** @param {import('../../../shared/types.js').LightingPreset} preset */
-  function setLighting(preset) {
+  /**
+   * @param {import('../../../shared/types.js').LightingPreset} preset
+   * @param {boolean} [later] init only (coldstart): everything but the sky's capture, whose stand-in (same programs) is
+   *   the environment until the next setLighting, or ensureCapture before the world is first drawn; its programs
+   *   are asked for now and link meanwhile
+   */
+  function setLighting(preset, later = false) {
     const p = preset || DEFAULT_LIGHTING;
     lighting = p;
     fogColor.setHex(p.fogColor);
@@ -645,7 +652,9 @@ export function createEngine() {
 
     if (renderer && sky && !contextLost) {
       renderer.toneMappingExposure = look.values.exposure;
-      const env = sky.apply(p, fogColor, sun.color);
+      const env = later ? sky.standIn(p) : sky.apply(p, fogColor, sun.color);
+      capturePending = later;
+      if (later) sky.warmCapture();
       scene.environment = env.texture;
       scene.environmentIntensity = env.intensity;
       // The first-person layer's own studio, levelled from the same sky (viewProbe.js).
@@ -655,6 +664,11 @@ export function createEngine() {
     }
     applyViewLight();
     governor.pause(GOVERNOR_GRACE_SECONDS);
+  }
+
+  /** The boot's capture, if it was put off and no setLighting has come since: now, before a draw of the world needs it. */
+  function ensureCapture() {
+    if (capturePending && renderer && sky && !contextLost) setLighting(lighting);
   }
 
   /** Baked sky visibility at the camera: 1 outdoors, and whenever no map can say otherwise. */
@@ -782,8 +796,10 @@ export function createEngine() {
 
       setQuality(ctx.settings?.get?.('quality') ?? 'auto');
       // An environment map and a fog exist from the first frame on, so no
-      // material ever compiles for a state the match will not use.
-      setLighting(DEFAULT_LIGHTING);
+      // material ever compiles for a state the match will not use. The sky's capture itself waits (coldstart):
+      // its stand-in has the captured environment's shape, and the world's own setLighting (or ensureCapture,
+      // before a first draw of the world) captures with the programs that linked meanwhile.
+      setLighting(DEFAULT_LIGHTING, true);
       // (The lens compiled with the preset, in setQuality above.)
       post.precompile();
       registerEngineCommands(ctx, { engine, fx, lights, shadowRig, getPost: () => post, getSky: () => sky, getGpu: () => gpuName, getLook: () => look.values, getGovernor: () => governor, getGpuTimer: () => gpuTimer, pinPixelRatio, tuneDetail });
@@ -829,6 +845,7 @@ export function createEngine() {
      */
     prepareScenes(onProgress) {
       if (!renderer || contextLost) return Promise.resolve(false);
+      ensureCapture();
       // A preparation still running for another preset waits: its links would hold up this warm-up and
       // the match's first frames. It takes up again, replanned on the finished scene, when this is done.
       presets.pause();
@@ -938,6 +955,7 @@ export function createEngine() {
       // Taken by every render, drawn or not: a lens armed before a lost frame is never drawn late.
       const armed = lensArm.take();
       if (!renderer || contextLost || gl.isContextLost()) return;
+      if (drawWorld) ensureCapture();
       if (!drawWorld) {
         // Covered by an opaque screen: no shadow map, world, first-person layer, lens or post.
         // The canvas keeps its last picture under the screen (it is not presented again).
@@ -1093,6 +1111,7 @@ export function createEngine() {
      */
     warmFrames(n) {
       if (!renderer || contextLost) return Promise.resolve(false);
+      ensureCapture();
       return worldGate.warmFrames(n);
     },
 

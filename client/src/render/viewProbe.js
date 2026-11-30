@@ -158,6 +158,13 @@ export function createViewProbe(renderer) {
       target = next;
       return next.texture;
     },
+    /**
+     * Compile the studio's program for a capture (the caller has set a render target), without waiting for its
+     * link (coldstart: sky.warmCapture). @returns {Promise<void>}
+     */
+    compile() {
+      return renderer.compileAsync(scene, new THREE.PerspectiveCamera(90, 1, 1, 20));
+    },
     /** After a context loss the capture no longer exists on the GPU: drop it without deleting. */
     forget() {
       target = null;
