@@ -232,3 +232,17 @@ test('the engine with a BPM: the switch waits for the bar line', async () => {
   assert.equal(made[1].src, 'l');
   r.dispose();
 });
+
+test('the dev hook plays any file as a slot\'s track and holds its state; a bad slot is refused', async () => {
+  const { ac, made, createElement } = fakeAudio();
+  const ctx = fakeCtx({ phase: -1, streak: 0, left: 0, scores: [0, 0], wanted: 0 });
+  const r = createReactiveMusic({ ac, bus: {}, ctx, tracks: {}, createElement });
+  const st = await r.tryTrack('lift', 'blob:local-take', 96);
+  assert.deepEqual([st.active, st.forced], [true, 'lift']);
+  r.update();
+  assert.equal(made.at(-1).src, 'blob:local-take', 'outside a match too');
+  assert.equal(r.state().state, 'lift');
+  await assert.rejects(r.tryTrack('boss', 'x.ogg'));
+  r.force(null);
+  r.dispose();
+});

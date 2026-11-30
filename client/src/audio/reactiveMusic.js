@@ -15,6 +15,25 @@ import { MUSIC_FILE_GAIN } from './musicFiles.js';
 import { createIntensity, createDuck, switchPlan, crossfadeCurves, trackFor, DUCK_FIRE_M } from './musicIntensity.js';
 
 const [CURVE_UP, CURVE_DOWN] = crossfadeCurves(32);
+
+/** Dev: a button over the page that opens the file picker (a click is the gesture it needs); a local file's object URL. */
+function pickFile() {
+  return new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'audio/*';
+    const button = document.createElement('button');
+    button.textContent = 'Choose a music file';
+    button.style.cssText = 'position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:99999;padding:8px 14px;font:600 13px sans-serif';
+    button.onclick = () => input.click();
+    input.onchange = () => {
+      button.remove();
+      const file = input.files && input.files[0];
+      resolve(file ? URL.createObjectURL(file) : null);
+    };
+    document.body.append(button);
+  });
+}
 const DUCK_ATTACK_TC = 0.02;
 const DUCK_RELEASE_TC = 0.12;
 
@@ -254,6 +273,22 @@ export function createReactiveMusic(deps) {
         stopCurrent(0.3);
         target = null;
       }
+    },
+    /**
+     * Dev (audio.musictry, ?debug=1): play a file as `slot`'s track now and hold that state (outside a match too).
+     * @param {string} slot @param {string|Blob|null} src a URL, a File or Blob, or nothing: a picker for a local file
+     * @param {number} [bpm]
+     */
+    async tryTrack(slot, src, bpm = 0) {
+      if (!['calm', 'lift', 'final'].includes(slot)) throw new Error('slot: calm, lift or final');
+      let url = typeof src === 'string' ? src : null;
+      if (!url && src && typeof Blob !== 'undefined' && src instanceof Blob) url = URL.createObjectURL(src);
+      if (!url && typeof document !== 'undefined') url = await pickFile();
+      if (!url) return null;
+      api.setTrack(slot, url, bpm);
+      api.setActive(true);
+      api.force(slot);
+      return api.state();
     },
     /** Dev: hold a state ('calm' | 'lift' | 'final'), or null to let the match decide again. */
     force(state) {

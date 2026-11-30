@@ -209,41 +209,6 @@ export function createAudio(opts = {}) {
     }
   }
 
-  /** Dev (audio.musictry): play a file as a reactive slot's track, now (forced on, outside a match too). */
-  async function tryMusic(slot, src, bpm) {
-    if (!['calm', 'lift', 'final'].includes(slot)) throw new Error('slot: calm, lift or final');
-    let url = typeof src === 'string' ? src : null;
-    if (!url && src && typeof Blob !== 'undefined' && src instanceof Blob) url = URL.createObjectURL(src);
-    if (!url) url = await pickFile();
-    if (!url) return null;
-    unlock();
-    const r = await loadReactive();
-    if (!r) return null;
-    r.setTrack(slot, url, bpm);
-    reactiveWanted = true;
-    r.setActive(true);
-    r.force(slot);
-    return r.state();
-  }
-  /** Dev: a button over the page that opens the file picker (a click is the gesture it needs). */
-  function pickFile() {
-    return new Promise((resolve) => {
-      const input = document.createElement('input');
-      input.type = 'file';
-      input.accept = 'audio/*';
-      const button = document.createElement('button');
-      button.textContent = 'Choose a music file';
-      button.style.cssText = 'position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:99999;padding:8px 14px;font:600 13px sans-serif';
-      button.onclick = () => input.click();
-      input.onchange = () => {
-        button.remove();
-        const file = input.files && input.files[0];
-        resolve(file ? URL.createObjectURL(file) : null);
-      };
-      document.body.append(button);
-    });
-  }
-
   const api = {
     /** @param {any} c */
     init(c) {
@@ -319,7 +284,10 @@ export function createAudio(opts = {}) {
         // Dev only (?debug=1): try a local music file in the reactive engine before any track is chosen (9.11). A URL, a
         // File or Blob (made an object URL), or nothing: a file picker opens over the page for one.
         if (ctx.params?.debug) {
-          reg('audio.musictry', (slot = 'calm', src = null, bpm = 0) => tryMusic(String(slot), src, Number(bpm) || 0));
+          reg('audio.musictry', (slot = 'calm', src = null, bpm = 0) => {
+            unlock();
+            return loadReactive().then((r) => (r ? r.tryTrack(String(slot), src, Number(bpm) || 0) : null));
+          });
           reg('audio.musicstate', (state = null) => loadReactive().then((r) => (r ? (r.force(state), r.state()) : null)));
         }
         reg('audio.stats', () => ({
