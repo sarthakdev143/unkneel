@@ -162,15 +162,6 @@ export function build() {
   b.zone('arch_c', 'ARCH', [-7, 6], [7, 16]);
   b.zone('court_c', 'COURTYARD', [-7, 16], [7, 36]);
 
-  // Three lanes, and the bots play all three: with no enemy to go after they push down one of them,
-  // the alley as often as the street (2026-11-30: left to the push toward the enemy's spawns, which
-  // sit off the street, they put 75% of the downs in the street and arch and 1% in the alley).
-  b.botLanes([
-    { weight: 0.34, points: [[-30, -27], [0, -29.5], [30, -27]] },
-    { weight: 0.33, points: [[-30, -2], [30, -2]] },
-    { weight: 0.33, points: [[-30, 24], [30, 24]] },
-  ]);
-
   // Menu fly-through (and the owner checkpoint's drone loop): a drone down the alley and back up the
   // street at 7-7.5 m (over the street's service wires, under the eaves), turning through both gate
   // yards (no roof hop: across the roofs it is flat grey). Under the menu's pace (tests/netplay-camera:

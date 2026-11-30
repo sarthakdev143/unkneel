@@ -771,7 +771,6 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {Round[]} rounds          visual cylinders (MapBuilder.cylinder); not collision
  * @property {{y:number, min:Vec2Tuple, max:Vec2Tuple}|null} water  water plane (level y) or null
  * @property {CameraShot[]} cinematic       at least 2 shots
- * @property {Array<{weight: number, points: number[][]}>} botLanes  lanes bots push down without a lead (MapBuilder.botLanes); [] = toward the enemy's spawns
  * @property {number} hash                  uint32 of the collision data and spawns; the server sends it as MatchInfo.mapHash and the client refuses to play on a mismatch
  */
 /**
@@ -2891,7 +2890,6 @@ palette index 0..15 or a `0xRRGGBB` colour (13.4).
 | `lighting(partialPreset)` | Merged over `DEFAULT_LIGHTING`. |
 | `minimap(minX, minZ, maxX, maxZ)` | Defaults to the bounds. |
 | `cinematic([{pos, look}, ...])` | Menu / loading camera path (auto-generated if omitted). |
-| `botLanes([{weight, points: [[x, z], ...]}, ...])` | Lanes bots push down when they have no enemy to go after (`MapDef.botLanes`, 6.6): a bot picks one by weight and walks to its point nearest the enemy's spawns. Omitted: they push toward the enemy's spawns, as before. |
 | `mirror(mode, fn(b, mirrored), {cx = 0, cz = 0, swapTeams = true})` | Runs `fn` twice, the second time reflected: `'point'` (180° rotation, exact for every prop — prefer it), `'x'`, `'z'`. alpha / bravo spawns swap in the mirrored pass. |
 | `finish({minTeamSpawns, minFfaSpawns, sealed})` → `MapDef` | Expands prop collision (a prop's clip box is cut along the authored solids that reach into it, each piece ending under the ones over it and dropped when none fits: never a pillar in the room above, nor a thin clip under open sky beside a canopy), validates, throws an `Error` listing every problem. |
 

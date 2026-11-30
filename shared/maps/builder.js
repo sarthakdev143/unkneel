@@ -153,7 +153,6 @@ export class MapBuilder {
     /** Indices into _solids of the trims that also stop the eye (trim(..., {sight: true})). */
     this._sightTrims = [];
     this._cinematic = [];
-    this._botLanes = [];
     this._bounds = null;
     this._minimap = null;
     this._water = null;
@@ -805,17 +804,6 @@ export class MapBuilder {
     return this;
   }
 
-  /**
-   * The lanes bots push down when they have no enemy to go after (MapDef.botLanes): each a weight
-   * and points along it, [x, z]; a bot picks one by weight and walks to its point nearest the enemy's
-   * spawns. A map without them leaves the bots' push to the enemy's spawns (CONTRACT 6.6).
-   * @param {Array<{weight: number, points: number[][]}>} lanes
-   */
-  botLanes(lanes) {
-    this._botLanes = lanes.map((l) => ({ weight: l.weight, points: l.points.map((p) => [r3(this._st(p[0], 'x')), r3(this._st(p[1], 'z'))]) }));
-    return this;
-  }
-
   _needBounds(who) {
     if (!this._bounds) throw new Error(`MapBuilder.${who}: call bounds() first`);
     return this._bounds;
@@ -913,7 +901,6 @@ export class MapBuilder {
       rounds: this._rounds,
       water: this._water,
       cinematic,
-      botLanes: this._botLanes,
       hash: 0,
     };
     def.hash = computeMapHash(def);
