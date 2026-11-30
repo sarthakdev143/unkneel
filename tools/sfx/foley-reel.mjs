@@ -5,7 +5,7 @@
 // and mix.js), with a title card. Rendered offline in Node: the "before" from the synth catalogue,
 // the "after" from the shipped Opus files decoded by ffmpeg.
 //
-//   node tools/sfx/foley-reel.mjs --out <dir> [--video <file.mp4>] [--font <ttf>]
+//   node tools/sfx/foley-reel.mjs --out <dir> [--video <file.mp4>] [--font <ttf>] [--seconds <n>: a short test clip]
 //
 // Writes <dir>/reel.wav and <dir>/reel.json (the segments); with --video, a 1280x720 H.264 clip with
 // the titles burnt in (ffmpeg drawtext; needs a TrueType font).
@@ -157,26 +157,32 @@ console.log(`reel ${(out.length / SR).toFixed(1)} s, ${segs.length} segments, ma
 const video = opt('--video');
 if (video) {
   const font = (opt('--font') || 'C:/Windows/Fonts/arial.ttf').replace(/:/g, '\\:');
-  const esc = (s) => s.replace(/[\\':,%]/g, (c) => `\\${c}`);
+  // each text from a file of its own (drawtext textfile): no quoting of apostrophes, colons or commas
+  let nText = 0;
+  const esc = (s) => {
+    const f = join(OUT, `text-${nText++}.txt`);
+    writeFileSync(f, s);
+    return `${f.replace(/\\/g, '/').replace(/:/g, '\\:')}`;
+  };
   const draws = [
-    `drawtext=fontfile='${font}':text='UNKNEEL  -  weapon handling and movement foley':x=60:y=40:fontsize=26:fontcolor=0x8a9099`,
+    `drawtext=fontfile='${font}':textfile='${esc('UNKNEEL  -  weapon handling and movement foley')}':x=60:y=40:fontsize=26:fontcolor=0x8a9099`,
   ];
   const titles = new Map();
   for (const s of segs) titles.set(s.title, { from: s.card, to: Math.max(titles.get(s.title)?.to ?? 0, s.to), note: s.note });
   for (const [title, w] of titles) {
-    draws.push(`drawtext=fontfile='${font}':text='${esc(title)}':x=60:y=200:fontsize=48:fontcolor=white:enable='between(t,${w.from.toFixed(2)},${(w.to + 0.3).toFixed(2)})'`);
-    if (w.note) draws.push(`drawtext=fontfile='${font}':text='${esc(w.note)}':x=60:y=360:fontsize=22:fontcolor=0x8a9099:enable='between(t,${w.from.toFixed(2)},${(w.to + 0.3).toFixed(2)})'`);
+    draws.push(`drawtext=fontfile='${font}':textfile='${esc(title)}':x=60:y=200:fontsize=48:fontcolor=white:enable='between(t,${w.from.toFixed(2)},${(w.to + 0.3).toFixed(2)})'`);
+    if (w.note) draws.push(`drawtext=fontfile='${font}':textfile='${esc(w.note)}':x=60:y=360:fontsize=22:fontcolor=0x8a9099:enable='between(t,${w.from.toFixed(2)},${(w.to + 0.3).toFixed(2)})'`);
   }
   for (const s of segs) {
     const label = s.kind === 'before' ? 'BEFORE  -  synthesised (what the game played)' : 'AFTER  -  recorded (CC0 recordings, this branch)';
     const color = s.kind === 'before' ? '0xc98b6b' : '0x7fd1a8';
-    draws.push(`drawtext=fontfile='${font}':text='${esc(label)}':x=60:y=290:fontsize=34:fontcolor=${color}:enable='between(t,${s.from.toFixed(2)},${s.to.toFixed(2)})'`);
+    draws.push(`drawtext=fontfile='${font}':textfile='${esc(label)}':x=60:y=290:fontsize=34:fontcolor=${color}:enable='between(t,${s.from.toFixed(2)},${s.to.toFixed(2)})'`);
   }
   const dur = (out.length / SR).toFixed(2);
   const filter = `[1:a]asplit=2[a0][a1];[a1]showwaves=s=1160x220:mode=cline:colors=0x9fb3c8:scale=sqrt[w];[0:v][w]overlay=60:420,${draws.join(',')}[v]`;
   const r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', `color=c=0x0d1117:s=1280x720:r=30:d=${dur}`, '-i', join(OUT, 'reel.wav'),
     '-filter_complex', filter, '-map', '[v]', '-map', '[a0]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '26', '-pix_fmt', 'yuv420p',
-    '-c:a', 'aac', '-b:a', '192k', '-shortest', video]);
+    '-c:a', 'aac', '-b:a', '192k', '-shortest', ...(opt('--seconds') ? ['-t', opt('--seconds')] : []), video]);
   if (r.status !== 0) {
     console.error(String(r.stderr));
     process.exit(1);
