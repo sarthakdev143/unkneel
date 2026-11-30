@@ -896,7 +896,7 @@ function dress(b) {
 
   // Worn patches in the lanes' asphalt, the street's lines and the car park's bays (CC0 photo decals).
   const patches = [[-31, -27.6, 2.2, 20], [-16.5, -25.4, 1.6, 75], [-27, -6.5, 2.6, 10], [-12.5, 1.2, 2.0, 40], [-34, -1.5, 1.8, 65], [-24, 21, 2.4, 5], [-14.5, 28.8, 1.8, 50], [-31.5, 27.4, 2.0, 30]];
-  for (const [x, z, sz, rot] of patches) b.decal('photo_patch', [x + (m ? 0.6 : 0), 0, z], { size: [sz, sz * 0.82], rot: m ? rot + 90 : rot, opacity: 0.85 });
+  for (const [x, z, sz, rot] of patches) b.decal('photo_patch', [x + (m ? 0.6 : 0), 0, z], { size: [sz, sz * 0.82], rot: m ? rot + 90 : rot, opacity: 0.6, color: 0x8c8c8c });
   b.decal('photo_line', [-19.5, 0, -9.3], { size: [35, 0.12], opacity: 0.85 });
   b.decal('photo_line', [-19.5, 0, 3.3], { size: [35, 0.12], opacity: 0.85 });
   b.decal('photo_dash', [-19.5, 0, -3], { size: [35, 0.12], opacity: 0.8 });

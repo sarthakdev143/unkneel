@@ -54,6 +54,10 @@ const OCCUPANCY = process.argv.includes('--occupancy');
 /** --occupancy: samples per 4 m cell, keyed "cx,cz" (the cell's west / north edge). */
 const occupancy = new Map();
 let occupancySamples = 0;
+/** --occupancy: what the bots are doing (errand) and where their goal is (Cordon's lanes), per sample. */
+const errandGoals = new Map();
+const ERRANDS = ['none', 'push', 'patrol', 'hold', 'hunt', 'check', 'cover', 'peek', 'tag'];
+const cordonLane = (x, z) => (Math.abs(x) >= 37 ? 'gates' : z < -23 ? 'alley' : z < -12 ? 'north row' : z < 6 ? 'street' : z < 16 ? 'south row' : 'car park');
 /** --downs: every down of the run, see the header. */
 const downLog = [];
 try {
@@ -210,6 +214,11 @@ async function playOne(mapId, tier, seed) {
         const key = `${Math.floor(p.state.x / 4) * 4},${Math.floor(p.state.z / 4) * 4}`;
         occupancy.set(key, (occupancy.get(key) || 0) + 1);
         occupancySamples++;
+        const bot = p.brain && p.brain.bot;
+        if (bot && mapId === 'cordon') {
+          const k = `${ERRANDS[bot.errand] || bot.errand} -> ${bot.goalNode >= 0 ? cordonLane(bot.goalX, bot.goalZ) : 'none'}`;
+          errandGoals.set(k, (errandGoals.get(k) || 0) + 1);
+        }
       }
     }
   }
@@ -295,6 +304,8 @@ if (OCCUPANCY && occupancySamples > 0) {
     }
     summary.lanes = share;
     console.log(`occupancy: ${Object.entries(share).map(([k, v]) => `${k} ${(100 * v).toFixed(1)}%`).join('  ')}`);
+    const eg = [...errandGoals].sort((a, b) => b[1] - a[1]).slice(0, 24);
+    console.log(`errand -> goal lane: ${eg.map(([k, n]) => `${k} ${((100 * n) / occupancySamples).toFixed(1)}%`).join(' | ')}`);
   }
 }
 if (JSON_OUT) writeFileSync(JSON_OUT, JSON.stringify({ summary, rows }, null, 2));
