@@ -1,7 +1,7 @@
 // Treatment B, "Ledger" (the CoD / Battlefield score feed): small type right of the crosshair, no plate.
 // Each kill writes one line, "+100  TWO DOWN"; a medal adds its own line under it, "+50  HEADSHOT", in
 // the game's accent. A new line slides 8 px in from the left and fades in (140 ms); older lines step
-// down and dim. The running total sits on top in the condensed numerals. Everything leaves together
+// down and dim. The running total sits on top in the condensed numerals; at most three lines show. Everything leaves together
 // 1.6 s after the last kill (220 ms fade). Nothing scales, nothing flashes.
 (() => {
   const fx = window.__fx;
@@ -51,7 +51,7 @@
         let slot = 0;
         for (let j = 0; j < i; j++) slot += fx.out3((t - order[j].t) / 0.16);
         const dim = i === 0 ? 1 : Math.max(0.35, 1 - 0.22 * slot);
-        const gone = slot > 3.6 ? 1 - fx.clamp(slot - 3.6, 0, 0.4) / 0.4 : 1;
+        const gone = slot > 2.6 ? 1 - fx.clamp(slot - 2.6, 0, 0.4) / 0.4 : 1;
         r.node.style.opacity = (enter * dim * gone * vout).toFixed(3);
         r.node.style.transform = `translate(${(-8 * (1 - enter)).toFixed(2)}px, ${(slot * LINE).toFixed(2)}px)`;
       });

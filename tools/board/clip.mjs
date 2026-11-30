@@ -157,6 +157,7 @@ async function bg() {
       const s = await step(page, 60 / FPS);
       await page.screenshot({ path: join(dir, `f${String(f).padStart(4, '0')}.jpg`), type: 'jpeg', quality: 92 });
       log.push({ f, t: +t.toFixed(3), firing, ...s });
+      if (f % 10 === 0) console.log(new Date().toISOString(), 'bg frame', f, '/', frames);
     }
     writeFileSync(join(dir, 'log.json'), JSON.stringify(log, null, 1));
     await browser.close();
@@ -193,6 +194,7 @@ async function overlay() {
       await document.fonts.ready;
     }, [TIMELINE, icons]);
     const frames = Math.round(TIMELINE.duration * FPS);
+    console.log(new Date().toISOString(), 'overlay', name);
     for (let f = 0; f < frames; f++) {
       await page.evaluate((t) => window.__treatment.render(t), f / FPS);
       await page.screenshot({ path: join(dir, `o${String(f).padStart(4, '0')}.png`), omitBackground: true });

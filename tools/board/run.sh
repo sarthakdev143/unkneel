@@ -27,8 +27,8 @@ case "${1:-}" in
     ;;
   clips)
     icons
-    node tools/board/clip.mjs bg --out=board-out --map="${BOARD_MAP:-drydock}" --name=bg ${BOARD_POSE:+--pose=$BOARD_POSE} ${BOARD_EXTRA:+--extra=$BOARD_EXTRA}
-    node tools/board/clip.mjs overlay --out=board-out --bg=bg --treatments="${BOARD_TREATMENTS:-a,b,c}"
+    timeout 50m node tools/board/clip.mjs bg --out=board-out --map="${BOARD_MAP:-drydock}" --name=bg --quality="${BOARD_QUALITY:-high}" ${BOARD_POSE:+--pose=$BOARD_POSE} ${BOARD_EXTRA:+--extra=$BOARD_EXTRA}
+    timeout 20m node tools/board/clip.mjs overlay --out=board-out --bg=bg --treatments="${BOARD_TREATMENTS:-a,b,c}"
     rm -rf board-out/ov
     ;;
   audio-survey|audio-build)
