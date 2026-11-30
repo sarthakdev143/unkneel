@@ -73,8 +73,8 @@ function play(each, { mutate = false } = {}) {
       if (snapTick) {
         // Match.step: the posture on the row a snapshot carries, then the record, then the patch
         row = packPublicFromState(s, ALIVE | flags);
-        if (mutate) stepPosture(mp.posture, tick, row[1], s.x * 100, s.z * 100, row[5]);
-        else stepPosture(mp.posture, tick, row[1], row[2], row[4], row[5]);
+        if (mutate) stepPosture(mp.posture, tick, row[1], s.x * 100, s.z * 100, row[5], true);
+        else stepPosture(mp.posture, tick, row[1], row[2], row[4], row[5], true);
       }
       history.record(time, players);
       if (snapTick) {

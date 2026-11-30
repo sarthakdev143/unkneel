@@ -480,10 +480,12 @@ export class Locomotion {
     const lean = notWalk ? 0 : S.crouch * (1 - this.kneelDown);
     const held = this.walkW < lean ? this.walkW : lean;
     this.walkW = gaitW > held ? gaitW : held;
-    const gate = 1 - this.walkW;
+    // a posed view holds the head on its sphere through a crouch-walk (its lean is in the target), coming in as the
+    // body crouches out of a run, eased like the rest
+    const gate = S.posed ? 1 - this.walkW * (1 - S.crouch * S.crouch) : 1 - this.walkW;
     const ease = WALK_EASE * dt;
     // (a view with the posture offset holds the head on its sphere through the walk too: the lean is in the target)
-    this.walkG = notWalk || S.posed ? 1 : gate > this.walkG + ease ? this.walkG + ease : gate < this.walkG - ease ? this.walkG - ease : gate;
+    this.walkG = notWalk ? 1 : gate > this.walkG + ease ? this.walkG + ease : gate < this.walkG - ease ? this.walkG - ease : gate;
     w = this.headW * (1 - S.slideIn);
     // This frame's head before any offset: last frame's head on the pelvis, on this frame's pelvis (with last frame's
     // reach drop). The offset relaxes, then takes whatever of that is past the tolerance, held inside the stance

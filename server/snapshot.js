@@ -149,7 +149,8 @@ export function stepPostures(match) {
       continue;
     }
     const row = packPublicFromState(p.state, playerFlags(p.state, time < p.firingUntil));
-    stepPosture(p.posture, match.tick, row[1], row[2], row[4], row[5]);
+    // seeded on its first two rows after a (re)spawn, as a client is
+    stepPosture(p.posture, match.tick, row[1], row[2], row[4], row[5], true);
   }
 }
 
