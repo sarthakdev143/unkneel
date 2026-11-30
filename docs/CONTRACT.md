@@ -4398,6 +4398,10 @@ event stream** (the server packs every event once for every recipient, 4.5), wit
 - **Audio**: no sound of its own (no sting: the owner picks one later): the live world under the beat and the card, then
   the replay's own recorded game audio as a killcam's (the world's muffle open), and `MATCH_END`'s outcome sting with the
   Debrief, after it.
+- **Check**: `tools/killcam-check.mjs --only potm` (a bot's triple ends a TDM match on its score limit: the card, the
+  replay from its eyes, the last victim's body drawn and the crosshair on it, no program linked on a frame of it, the app
+  `live` until it is over, then the Debrief; its CI leg `potm`) and `--only potm-rise` (RISE's comeback: dropped, it drops
+  its dropper from its knees, drops another, finishes the first); `--video` films either with the page's own audio.
 
 ### 7.6 Camera ownership
 

@@ -542,7 +542,15 @@ async function openMatch(mode, { bots = 3, audio = false } = {}) {
   });
   stepped = false;
   await page.goto(`http://127.0.0.1:${PORT}/?${audio ? '' : 'mute=1&'}autoplay=1&map=drydock&bots=${bots}${mode === 'rise' ? '&mode=rise' : ''}&quality=${QUALITY}`);
-  await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'live', null, { timeout: 240000, polling: 250 });
+  try {
+    await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'live', null, { timeout: 240000, polling: 250 });
+  } catch (err) {
+    const where = await page.evaluate(() => ({ app: window.__bl?.ctx?.app?.getState?.(), room: window.__bl?.ctx?.game?.getRoom?.()?.code || null, phase: window.__bl?.ctx?.game?.getPhase?.(), panel: window.__bl?.ctx?.shell?.getPanel?.() || null })).catch(() => null);
+    await shot(page, `never-live-${mode}`);
+    console.log(`INFO the page never went live: ${JSON.stringify(where)}; console errors ${JSON.stringify(consoleErrors.slice(-3))}`);
+    await context.close();
+    throw err;
+  }
   const code = await page.evaluate(() => window.__bl.ctx.game.getRoom()?.code || null);
   let room = server.rooms.get(code);
   if (!room) {
@@ -1070,12 +1078,6 @@ try {
       report.push({ name: `tdm-${QUALITY}`, programs: [before.length, after.length], made, costs: c });
       await m.context.close();
     }
-    if (want('potm-rise')) {
-      console.log(`Play of the Match, RISE, at ${QUALITY}`);
-      const m = await openMatch('rise', { bots: 5 });
-      report.push(await potmRise(m, `potm-rise-${QUALITY}`));
-      await m.context.close();
-    }
     if (want('potm')) {
       console.log(`Play of the Match at ${QUALITY}`);
       const m = await openMatch('tdm', { bots: 5 });
@@ -1091,6 +1093,16 @@ try {
       }
       report.push({ name: `potm-${QUALITY}-costs`, programs: [before.length, after.length], made, costs: c });
       await m.context.close();
+    }
+    if (want('potm-rise')) {
+      console.log(`Play of the Match, RISE, at ${QUALITY}`);
+      try {
+        const m = await openMatch('rise', { bots: 5 });
+        report.push(await potmRise(m, `potm-rise-${QUALITY}`));
+        await m.context.close();
+      } catch (err) {
+        fail(`potm-rise: ${String(err.message || err).split('\n')[0]}`);
+      }
     }
     if (['twoshot', 'bleed'].some(want)) {
       console.log(`RISE at ${QUALITY}`);
@@ -1214,8 +1226,12 @@ async function recordPotmVideo() {
       if (!started) {
         started = true;
         if (AUDIO) {
-          await pg.evaluate((dt) => window.__audioStart(dt), DT);
-          audioOn = true;
+          try {
+            await pg.evaluate((dt) => window.__audioStart(dt), DT);
+            audioOn = true;
+          } catch (err) {
+            console.log(`INFO the clip's sound did not start (${String(err.message || err).split('\n')[0]}): the video alone`);
+          }
         }
       }
       const f = await step(pg, 2);
@@ -1232,7 +1248,7 @@ async function recordPotmVideo() {
   report.push(rec);
   const out = resolve(VIDEO);
   const args = ['-loglevel', 'error', '-y', '-framerate', '30', '-i', join(frames, 'f%05d.jpg')];
-  if (AUDIO) {
+  if (AUDIO && audioOn) {
     // Video frame k shows the world after its two steps: the sound of those steps belongs to it, a frame earlier.
     const wav = await page.evaluate(([a, b]) => window.__audioFinish(a, b), [1 / 30, (n + 1) / 30]);
     audioOn = false;
