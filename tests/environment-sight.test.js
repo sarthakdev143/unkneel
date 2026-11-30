@@ -9,7 +9,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PROPS, PROP_IDS } from '../shared/props.js';
-import { createEnvironment } from '../client/src/world/index.js';
+import { createEnvironment, kitsOf } from '../client/src/world/index.js';
 
 /** Props that draw parts no bullet-stopping box covers, which a player sees through. */
 const SEE_THROUGH = {
@@ -54,8 +54,8 @@ async function make() {
   const env = createEnvironment();
   env.init({ debug: { reportError: (source, err) => assert.fail(`${source}: ${(err && err.message) || err}`), registerCommand() {} } });
   await env.dev.ready();
-  // Kit props are their packs' meshes (CONTRACT 9.7): checked as drawn, not as stand-ins.
-  await env.dev.kits(['cordon']);
+  // Kit props are their packs' meshes (CONTRACT 9.7): every kit's, checked as drawn, not as stand-ins.
+  await env.dev.kits(kitsOf({ props: PROP_IDS.map((type) => ({ type })) }));
   return env;
 }
 

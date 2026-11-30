@@ -110,7 +110,9 @@ export function build() {
     // first stills: a low dim sun left the streets near black under a deep blue sky).
     sunDir: [0.08, 0.58, 0.81],
     sunColor: 0xe6e9ee,
-    sunIntensity: 2.4,
+    // firstmin-2's look holds on every map: the sky's fill at most 0.36 of the sun, so the shade side reads as
+    // shade (tests/engine-render); the overcast is in the pale, clouded sky and the cool grade.
+    sunIntensity: 3.6,
     // Overcast: a hazy, pale sky (high turbidity, little Rayleigh blue).
     skyTurbidity: 18,
     skyRayleigh: 0.35,
@@ -119,12 +121,13 @@ export function build() {
     // A grey deck of cloud over the pale sky (the three Sky addon's clouds, visible sky only).
     skyClouds: 0.85,
     // Most of the light is sky fill, and the shade stays readable.
-    ambientIntensity: 2.3,
+    ambientIntensity: 1.28,
     interiorAmbient: 0.26,
     fogColor: 0xa9aeb3,
-    fogDensity: 0.006,
+    // 7-8% haze at 40 m (firstmin-2): the distance reads, and the generated blocks outside the walls soften.
+    fogDensity: 0.0071,
     exposure: 1.32,
-    grade: { temperature: -0.14, tint: 0, contrast: 1.08, saturation: 0.82, splitTone: 0.2, vignette: 0.3 },
+    grade: { temperature: -0.14, tint: 0, contrast: 1.12, saturation: 0.82, splitTone: 0.55, vignette: 0.34 },
     windDir: [0.6, 0.8],
     windStrength: 0.25,
     dust: 0.06,

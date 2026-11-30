@@ -39,7 +39,8 @@ test('an overcast, cold morning: low sun, high sky fill, cool grey haze, a desat
   assert.equal(l.backdrop, 'city');
   assert.equal(l.ambience, 'harbour');
   assert.match(l.timeOfDay, /overcast/);
-  assert.ok(l.sunIntensity < 2.5, `sun ${l.sunIntensity}`);
+  // A softer sun than the clear maps' 4.2, but firstmin-2 keeps the sky's fill under 0.36 of it (tests/engine-render).
+  assert.ok(l.sunIntensity < 4, `sun ${l.sunIntensity}`);
   assert.ok(l.sunDir[1] > 0.2 && l.sunDir[1] < 0.6, 'a morning sun, neither noon nor dusk');
   assert.ok(Math.abs(l.sunDir[0]) < 0.15, 'from the south: neither gate looks into it');
   assert.ok(l.ambientIntensity >= 1.2, 'the sky does most of the lighting');
