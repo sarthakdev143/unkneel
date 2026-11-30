@@ -165,18 +165,19 @@ export function build() {
   b.zone('arch_c', 'ARCH', [-7, 6], [7, 16]);
   b.zone('court_c', 'COURTYARD', [-7, 16], [7, 36]);
 
-  // Menu fly-through (and the owner checkpoint's drone loop): low through the lanes, not over the roofs
-  // (2026-11-30: a loop just above the roofs spent most of its time looking across them). It runs east
-  // down Checkpoint Street at 6.5-7 m, climbs over the east gate's corner into Shutter Alley, runs the
-  // alley west at about 9 m and comes back over the west gate's corner. A loop through all three
-  // lanes breaks the menu's pace (tests/netplay-camera: under 3.3 m/s, at most 100 s).
+  // Menu fly-through (and the owner checkpoint's drone loop): a drone down the alley and back up the
+  // street at 7-7.5 m (over the street's service wires), over the wires and under the eaves, turning through the east gate yard, then
+  // up over the north row's west end and down into the alley again. Under the menu's pace
+  // (tests/netplay-camera: 3.3 m/s, at most 100 s).
   b.cinematic([
-    { pos: [-30, 6.5, -3], look: [10, 2, -3] },
-    { pos: [10, 7, -3], look: [40, 2, -12] },
-    { pos: [39, 7.5, -15], look: [28, 2, -29] },
-    { pos: [26, 7.5, -29], look: [-10, 2, -29] },
-    { pos: [-22, 7.5, -29], look: [-42, 2, -18] },
-    { pos: [-40, 7, -14], look: [-28, 2, -2] },
+    { pos: [-28, 7.5, -27], look: [5, 4, -27] },
+    { pos: [24, 7.5, -27], look: [42, 5, -20] },
+    { pos: [40.5, 7.5, -23], look: [40, 5, -6] },
+    { pos: [40, 7.5, -8], look: [28, 4, -2] },
+    { pos: [26, 7.5, -1.5], look: [0, 3, -1.5] },
+    { pos: [-24, 7.5, -1.5], look: [-40, 8, -14] },
+    { pos: [-36, 14, -12], look: [-30, 6, -27] },
+    { pos: [-37, 10, -24], look: [-10, 5, -27] },
   ]);
   return b.finish();
 }
@@ -308,9 +309,10 @@ const wire = (b, a, c, opts) => WEAR && b.cable(a, c, opts);
  * (kit_window in brick jambs under a concrete lintel, on a concrete sill) or shuttered (kit_shutter_low
  * over a sill), about one in four shuttered unless `kind` says. fronts: [[a, kind], ...] FRONTS at the
  * ground floor. pipes: [a, ...] downpipes from the ground to a hopper under the coping. courses: false
- * for the upper wall a block shows over a lower neighbour (the coping only).
+ * for the upper wall a block shows over a lower neighbour (the coping only). coping: false for a small
+ * building whose roof slab is its coping (kiosk()).
  */
-function facade(b, { axis, face, dir, a0, a1, top, holes = [], windows = [], fronts = [], pipes = [], courses = true }) {
+function facade(b, { axis, face, dir, a0, a1, top, holes = [], windows = [], fronts = [], pipes = [], courses = true, coping = true }) {
   const off = 0.006;
   const put = (u0, u1, y0, y1, proud, surface = CONC) => {
     const f0 = dir > 0 ? face + off : face - off - proud;
@@ -328,7 +330,7 @@ function facade(b, { axis, face, dir, a0, a1, top, holes = [], windows = [], fro
   };
   if (courses) course(0, 0.42, 0.03);
   if (courses && top > 4.5) course(3.55, 3.7, 0.05);
-  put(a0, a1, top - 0.24, top + 0.04, 0.08);
+  if (coping) put(a0, a1, top - 0.24, top + 0.04, 0.08);
   const side = axis === 'z' ? (dir > 0 ? 's' : 'n') : dir > 0 ? 'e' : 'w';
   const at = (type, a, y) => (axis === 'z' ? fix(b, type, a, y, face, side) : fix(b, type, face, y, a, side));
   const wall = (kind, a, y, w, h, opacity) => {
@@ -470,6 +472,7 @@ function centre(b) {
   // The annexe off the shop's back wall closes the middle of the alley (the spike's box truck). It
   // stands 4.6 m, so the fire escapes (eye at 4.8 m) watch their own half of the alley, not the far gate.
   kiosk(b, -3, -28, 3, -23, 4.6);
+  facade(b, { axis: 'z', face: -28, dir: -1, a0: -3, a1: 3, top: 4.6, windows: [[0, 2.45, 'glass']], courses: false, coping: false });
   fix(b, 'kit_shutter_wide', 0, 0, -28, 'n');
   fix(b, 'kit_aircon', 2.0, 1.75, -28, 'n');
   fix(b, 'kit_security_light', -2.0, 2.3, -28, 'n');
@@ -483,10 +486,9 @@ function centre(b) {
   b.box([-1.5, 0, -7.5], [1.5, 2.9, 6], CONC, { kind: 'block' });
   b.box([-1.6, 2.9, -7.6], [1.6, 3.06, 6], CONC, { kind: 'block' });
   lid(b, -1.6, 3.06, -7.6, 1.6, 6);
-  for (const z of [-4.5, 1.5]) {
-    fix(b, 'kit_shutter_low', -1.5, 0.95, z, 'w');
-    fix(b, 'kit_shutter_low', 1.5, 0.95, z, 'e');
-  }
+  // The guards' windows down both long sides (one west, one east still shuttered), a door on each.
+  facade(b, { axis: 'x', face: -1.5, dir: -1, a0: -7.5, a1: 6, top: 2.9, windows: [[-4.5, 0.85, 'glass'], [-0.5, 0.85, 'shutter']], fronts: [[3.0, 'door']], courses: false, coping: false });
+  facade(b, { axis: 'x', face: 1.5, dir: 1, a0: -7.5, a1: 6, top: 2.9, windows: [[-4.5, 0.85, 'shutter'], [-0.5, 0.85, 'glass']], fronts: [[3.0, 'door']], courses: false, coping: false });
   fix(b, 'kit_aircon', 0.6, 1.4, -7.5, 'n');
   fix(b, 'kit_security_light', -0.7, 2.4, -7.5, 'n');
   fix(b, 'kit_wall_lamp', 0, 2.3, 6, 's');
@@ -673,7 +675,9 @@ function street(b) {
   // A concrete guard booth where the spike parked its van (full cover, the van's footprint), and a
   // T-wall run off the west mouth.
   kiosk(b, -22, -9, -17.6, -7.1, 2.6, CONC);
-  fix(b, 'kit_shutter_low', -19.8, 0.9, -7.1, 's');
+  facade(b, { axis: 'z', face: -7.1, dir: 1, a0: -22, a1: -17.6, top: 2.6, windows: [[-19.8, 0.62, b.isMirrored ? 'shutter' : 'glass']], courses: false, coping: false });
+  facade(b, { axis: 'x', face: -22, dir: -1, a0: -9, a1: -7.1, top: 2.6, fronts: [[-8.05, 'door']], courses: false, coping: false });
+  fix(b, 'kit_camera', -17.6, 2.25, -7.35, 'e');
   fix(b, 'kit_aircon', -17.6, 1.2, -8.05, 'e');
   tWall(b, 'z', -31.2, -6.5, -1.0, 3.0);
   b.prop('kit_car', -28.8, 0, 2.0, 90);
@@ -772,6 +776,7 @@ function courtyard(b) {
   fix(b, 'kit_shutter_door', -9, 0, 28.6, 'w');
   b.box([-10.12, 0, 26.0], [-9.0, 0.12, 27.0], CONC, { kind: 'block' });
   b.prop('kit_utility_box', -9.43, 0.12, 26.5, 90);
+  fix(b, 'kit_power_box', -9, 1.35, 30.9, 'w');
   kiosk(b, -7, 16.2, -4, 19.0, 2.6);
   fix(b, 'kit_shutter_wide', -7, 0.3, 17.6, 'w');
   b.prop('kit_street_lamp', -15, 0, 30.4, 0);
