@@ -22,17 +22,16 @@ AFTER_TITLE="AFTER ($(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo branch
 node tools/hitbox-stills/capture.mjs "$OUT/after" "$AFTER_TITLE" "$MODE" | tee "$KEEP/after.log"
 git fetch -q --depth=1 origin main
 if [ "$MODE" = v4 ]; then
-  # before: a whole checkout of main (its shared hit test and animator), the stills tool copied in
-  kill $VITE 2>/dev/null || true
-  sleep 1
+  # before: a whole checkout of main (its shared hit test and animator), the stills tool copied in, served on its
+  # own port (the branch's server may still hold 5198)
   ROOT="$PWD"
   git worktree add -q ../before-main FETCH_HEAD
   cp -r tools/hitbox-stills ../before-main/tools/
   ln -s "$ROOT/node_modules" ../before-main/node_modules
-  (cd ../before-main && npx vite --config tools/hitbox-stills/vite.config.mjs > "$ROOT/$KEEP/vite-before.log" 2>&1) &
-  VITE=$!
-  for i in $(seq 1 90); do curl -sf http://127.0.0.1:5198/ >/dev/null && break; sleep 1; done
-  node tools/hitbox-stills/capture.mjs "$OUT/before" "BEFORE (main)" "$MODE" | tee "$KEEP/before.log"
+  (cd ../before-main && npx vite --config tools/hitbox-stills/vite.config.mjs --port 5199 > "$ROOT/$KEEP/vite-before.log" 2>&1) &
+  for i in $(seq 1 90); do curl -sf http://127.0.0.1:5199/ >/dev/null && break; sleep 1; done
+  (cd ../before-main && git log --oneline -1) | tee "$KEEP/before-commit.txt"
+  HITBOX_PORT=5199 node tools/hitbox-stills/capture.mjs "$OUT/before" "BEFORE (main)" "$MODE" | tee "$KEEP/before.log"
 else
   # before: main's animator and locomotion (the only two files the fix changes)
   for f in client/src/models/character/animator.js client/src/models/character/locomotion.js; do git show "FETCH_HEAD:$f" > "$f"; done

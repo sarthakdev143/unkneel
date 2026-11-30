@@ -22,7 +22,7 @@ try {
   page.on('response', (r) => {
     if (r.status() >= 400) logs.push(`[http ${r.status()}] ${r.url()}`);
   });
-  await page.goto(`http://127.0.0.1:5198/${mode ? `?mode=${mode}` : ''}`, { waitUntil: 'load', timeout: 600000 });
+  await page.goto(`http://127.0.0.1:${process.env.HITBOX_PORT || 5198}/${mode ? `?mode=${mode}` : ''}`, { waitUntil: 'load', timeout: 600000 });
   await page.waitForFunction(() => window.ready === true, null, { timeout: 900000, polling: 500 }).catch((e) => {
     console.log(logs.join('\n'));
     throw e;
