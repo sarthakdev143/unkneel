@@ -1,5 +1,6 @@
 // The sound catalogue: every sound id the engine can play, with the recipe
-// that renders it. Pure data and pure functions (Node and browser).
+// that renders it. Pure data and pure functions (Node and browser). For the tests, the tools and the
+// dev pages only (synth/recipes.js): the game holds no recipe (bank.js), only soundIndex.js.
 //
 // Ids: `shot:<weapon>` (the shot; its tail is the engine's reverb),
 // `distant:<weapon>` (the far report), and the ids of the mechanism, foley,
@@ -39,6 +40,8 @@ export function buildCatalogue() {
   for (const group of [mechSounds(), foleySounds(), impactSounds(), explosionSounds(), uiSounds(), ambienceSounds(), bodySounds()]) {
     for (const e of group) list.push({ id: e.id, cat: e.cat, variants: e.variants, heavy: !!e.heavy, render: e.render });
   }
+  // (this message is also how tests/build-size.test.js finds the recipes in a built file: never in the game's)
+  if (list.length === 0) throw new Error('synth catalogue: no recipes');
   return list;
 }
 

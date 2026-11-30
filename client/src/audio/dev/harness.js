@@ -9,7 +9,7 @@
 // b64 is the interleaved 32-bit float PCM and voices what the voice allocator
 // did (requested, started, dropped, stolen, peak in use).
 
-import { createBank } from '../bank.js';
+import { createRecipeBank as createBank } from '../synth/recipes.js';
 import { renderSound, renderScene, renderOffline } from '../offline.js';
 import { SAMPLE_FILES } from '../sampleFiles.js';
 import { RECORDED_ONLY } from '../recordedOnly.js';
@@ -17,7 +17,7 @@ import { createSamples } from '../samples.js';
 import { REEL_SCENES } from './reel.js';
 
 const log = document.getElementById('log');
-const bank = createBank({ useWorker: false });
+const bank = createBank();
 
 function pack(r) {
   const nch = r.channels.length;
@@ -43,7 +43,7 @@ function pack(r) {
 /** A bank with the recorded files installed: every one, or all but the world's (today's live sounds). */
 async function recordedBank(withWorld) {
   const ids = Object.keys(SAMPLE_FILES).filter((id) => withWorld || !RECORDED_ONLY.has(id));
-  const bank = createBank({ useWorker: false, deferred: ids });
+  const bank = createBank({ deferred: ids });
   const ac = new OfflineAudioContext(2, 4800, 48000);
   const samples = createSamples({ ac, bank, base: '/audio/', canPlayType: (t) => new Audio().canPlayType(t) });
   await samples.load(ids);

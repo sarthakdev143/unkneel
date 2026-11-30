@@ -11,9 +11,9 @@ import { fileURLToPath } from 'node:url';
 import { WEAPON_LIST } from '../shared/weapons.js';
 import { SAMPLE_FILES } from '../client/src/audio/sampleFiles.js';
 import {
-  createSamples, frontSampleIds, gunSampleIds, sampleOrder, pickFormat, trimLead, LEAD_TRIM_SECONDS, LOAD_CONCURRENCY, REQUEST_TIMEOUT_MS,
+  createSamples, frontSampleIds, gunSampleIds, sampleOrder, pickFormat, trimLead, LEAD_TRIM_SECONDS, LOAD_CONCURRENCY, REQUEST_TIMEOUT_MS, MAX_ATTEMPTS,
 } from '../client/src/audio/samples.js';
-import { createBank } from '../client/src/audio/bank.js';
+import { createRecipeBank, recipes } from '../client/src/audio/synth/recipes.js';
 import { buildCatalogue } from '../client/src/audio/synth/catalogue.js';
 import { SOURCES } from '../tools/sfx/sources.mjs';
 import { EV, createEventBus } from '../shared/events.js';
@@ -235,7 +235,7 @@ function fakeFetch({ lead = 0, missing = [] } = {}) {
 
 test('samples: files are fetched with their stamp, decoded and installed as the id\'s variants', async () => {
   const { ac } = fakeAc();
-  const bank = createBank({ useWorker: false, deferred: Object.keys(TABLE) });
+  const bank = createRecipeBank({ deferred: Object.keys(TABLE) });
   const f = fakeFetch();
   const s = createSamples({ ac, bank, table: TABLE, fetchImpl: f.fn, canPlayType: () => 'probably' });
   assert.equal(s.format, 'webm');
@@ -252,26 +252,30 @@ test('samples: files are fetched with their stamp, decoded and installed as the 
   assert.equal(s.state('shot:kr7'), 'ready');
   await s.load(['shot:kr7']);
   assert.equal(f.urls.length, 5, 'loaded once');
-  assert.deepEqual(s.stats(), { ready: 2, loading: 0, failed: 0, total: 2, format: 'webm' });
+  assert.deepEqual(s.stats(), { ready: 2, loading: 0, late: 0, failed: 0, total: 2, format: 'webm' });
 });
 
-test('samples: a file Opus cannot give falls back to the MP3; with neither, the recipe takes over', async () => {
+test('samples: a file Opus cannot give falls back to the MP3; with neither, it is asked for again (MAX_ATTEMPTS in all), silent meanwhile (a bank with recipes renders its recipe)', async () => {
   const { ac } = fakeAc({ failExt: ['webm'] });
-  const bank = createBank({ useWorker: false, deferred: Object.keys(TABLE) });
+  const bank = createRecipeBank({ deferred: Object.keys(TABLE) });
   const errors = [];
   const f = fakeFetch({ missing: ['ui-click-2.mp3'] });
-  const s = createSamples({ ac, bank, table: TABLE, fetchImpl: f.fn, canPlayType: () => 'probably', onError: (e) => errors.push(e) });
+  const s = createSamples({ ac, bank, table: TABLE, fetchImpl: f.fn, canPlayType: () => 'probably', onError: (e) => errors.push(e), retryMs: 5 });
   await s.load(['shot:kr7', 'ui:click']);
   assert.equal(s.state('shot:kr7'), 'ready', 'the MP3 copies decoded');
   assert.ok(f.urls.includes('audio/shot-kr7-1.mp3?v=bbb'));
   assert.equal(s.state('ui:click'), 'failed');
   const click = bank.get('ui:click');
   assert.equal(click.sampled, false);
-  assert.equal(click.deferred, false, 'released: the synthesised click is rendered again');
-  assert.equal(errors.length, 1, 'one report for the id that has nothing');
+  assert.equal(click.deferred, false, 'released: a bank with recipes renders the click\'s');
+  for (let i = 0; i < 40 && f.urls.filter((u) => u.startsWith('audio/ui-click-2.mp3')).length < MAX_ATTEMPTS; i++) await new Promise((r) => setTimeout(r, 10));
+  await new Promise((r) => setTimeout(r, 60));
+  assert.equal(f.urls.filter((u) => u.startsWith('audio/ui-click-2.mp3')).length, MAX_ATTEMPTS, 'asked for again, a bounded number of times');
+  assert.equal(errors.length, MAX_ATTEMPTS, 'one report per attempt');
+  s.dispose();
   // a browser that never plays WebM fetches only the MP3s
   const g = fakeFetch();
-  const bank2 = createBank({ useWorker: false, deferred: Object.keys(TABLE) });
+  const bank2 = createRecipeBank({ deferred: Object.keys(TABLE) });
   const s2 = createSamples({ ac: fakeAc().ac, bank: bank2, table: TABLE, fetchImpl: g.fn, canPlayType: () => '' });
   await s2.load(['ui:click']);
   assert.deepEqual(g.urls, ['audio/ui-click-1.mp3?v=aaa', 'audio/ui-click-2.mp3?v=aaa']);
@@ -313,7 +317,7 @@ const BIG = Object.freeze({
 
 test('samples: on a slow network the files come in parallel (a few ids at a time), and an urgent id jumps the queue', async () => {
   const { ac } = fakeAc();
-  const bank = createBank({ useWorker: false, deferred: Object.keys(BIG) });
+  const bank = createRecipeBank({ deferred: Object.keys(BIG) });
   const f = slowFetch(30);
   const installed = [];
   const install = bank.install.bind(bank);
@@ -332,20 +336,28 @@ test('samples: on a slow network the files come in parallel (a few ids at a time
   assert.equal(s.stats().ready, 5);
 });
 
-test('samples: a request that never answers gives up after the timeout, the recipe takes over, and the others still load', { timeout: 20000 }, async () => {
+test('samples: a request that never answers holds its place only for its patience: the others still load; it is never abandoned before GIVE_UP_MS (a late file is installed when it lands)', { timeout: 20000 }, async () => {
   const { ac } = fakeAc();
-  const bank = createBank({ useWorker: false, deferred: Object.keys(BIG) });
+  const bank = createRecipeBank({ deferred: Object.keys(BIG) });
   const f = slowFetch(5, { stall: ['k2.'] });
   const errors = [];
-  const s = createSamples({ ac, bank, table: BIG, fetchImpl: f.fn, canPlayType: () => 'probably', timeoutMs: 60, onError: (e) => errors.push(e) });
-  const t0 = Date.now();
-  await s.load(['shot:kr7', 'shot:warden', 'shot:vesper', 'shot:hammer', 'shot:judge']);
-  assert.ok(Date.now() - t0 < 2000, 'settled in time, not hung');
-  assert.equal(s.state('shot:kr7'), 'failed', 'both copies of one of its files stalled');
-  assert.equal(bank.get('shot:kr7').deferred, false, 'released: its recipe renders all its variants again');
+  // one id at a time: the others can only load once the stalled one has given its place up
+  const s = createSamples({ ac, bank, table: BIG, fetchImpl: f.fn, canPlayType: () => 'probably', timeoutMs: 60, giveUpMs: 400, concurrency: 1, onError: (e) => errors.push(e) });
+  s.load(['shot:kr7', 'shot:warden', 'shot:vesper', 'shot:hammer', 'shot:judge']);
+  for (let i = 0; i < 100 && s.stats().ready < 4; i++) await new Promise((r) => setTimeout(r, 10));
   for (const id of ['shot:warden', 'shot:vesper', 'shot:hammer', 'shot:judge']) assert.equal(s.state(id), 'ready', `${id} was not held up`);
-  assert.equal(errors.length, 1);
-  assert.equal(f.inFlight, 0, 'the stalled requests were aborted');
+  assert.equal(s.state('shot:kr7'), 'late', 'past its patience, still on its way');
+  assert.equal(f.inFlight, 1, 'its stalled request is still open');
+  assert.equal(bank.get('shot:kr7').deferred, true, 'nothing given up');
+  assert.equal(errors.length, 0);
+  // a dead connection: given up (aborted) after GIVE_UP_MS, and counted a failure
+  for (let i = 0; i < 200 && errors.length === 0; i++) await new Promise((r) => setTimeout(r, 10));
+  assert.equal(errors.length, 1, 'both copies given up: one failure reported');
+  assert.equal(s.state('shot:kr7'), 'failed');
+  assert.ok(f.urls.some((u) => u.includes('k2.mp3')), 'given up on the WebM copy, the MP3 was asked for');
+  s.dispose();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(f.inFlight, 0, 'disposing aborts what is still open');
 });
 
 test('samples: a decoder\'s leading silence (MP3 priming) is cut; a file that starts on time is left alone', () => {
@@ -370,7 +382,7 @@ test('samples: a decoder\'s leading silence (MP3 priming) is cut; a file that st
 });
 
 test('bank: a deferred id still renders its first variant (a gun is never silent); its siblings wait for the file', async () => {
-  const bank = createBank({ useWorker: false, deferred: ['shot:kr7', 'ui:click'] });
+  const bank = createRecipeBank({ deferred: ['shot:kr7', 'ui:click'] });
   const ac = fakeAc().ac;
   const kr7 = bank.get('shot:kr7');
   const has = (v) => !!(kr7.buffers[v] || kr7.data[v]);
@@ -473,22 +485,20 @@ test('engine: a few seconds idle on the menu start the loading without a gesture
   }
 });
 
-test('engine: with every request stalled, a gun still plays its recipe, and the files give up after the timeout', { timeout: 30000 }, async () => {
+test('engine: with every request stalled, nothing sounds (the game has no recipe), and the requests are late, not abandoned', { timeout: 30000 }, async () => {
   const stalled = (url, init) => new Promise((resolve, reject) => init?.signal?.addEventListener?.('abort', () => reject(new Error('aborted'))));
   const e = engineWithFiles(stalled, { timeoutMs: 80 });
   try {
     e.events.emit(EV.FIRST_GESTURE, {});
     const n = e.ac.sources.length;
-    e.audio.play('shot:kr7'); // heavy: never rendered inside a frame; asked for, it renders in the background
-    for (let i = 0; i < 160 && e.ac.sources.length === n; i++) {
-      await settle(25);
+    for (let i = 0; i < 20; i++) {
       e.audio.play('shot:kr7');
+      e.audio.play('ui:click');
+      await settle(25);
     }
-    assert.ok(e.ac.sources.length > n, 'the shot sounded while its file never came');
-    assert.notEqual(e.ac.sources.at(-1).buffer.length, 4800, 'from the recipe');
-    for (let i = 0; i < 120 && e.commands['audio.stats']().samples.loading > 0; i++) await settle(25);
+    assert.equal(e.ac.sources.length, n, 'no shot and no click without their files');
     const stats = e.commands['audio.stats']().samples;
-    assert.ok(stats.failed > 0 && stats.ready === 0, `given up: ${JSON.stringify(stats)}`);
+    assert.ok(stats.late > 0 && stats.failed === 0 && stats.ready === 0, `late, still coming: ${JSON.stringify(stats)}`);
   } finally {
     e.restore();
   }

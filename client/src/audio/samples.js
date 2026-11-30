@@ -26,8 +26,21 @@ const SILENT = 0.003; // -50 dBFS
 
 /** Ids loaded at once (each id's files together). */
 export const LOAD_CONCURRENCY = 3;
-/** A request (fetch, body and decode) that takes longer than this is abandoned (and aborted). */
+/**
+ * How long a request (fetch, body and decode) holds its place among the LOAD_CONCURRENCY at most.
+ * After it the next id starts, but the late one is never abandoned: its file is installed, and plays,
+ * the moment it lands (a sound is its recording or silence: there is nothing to fall back to).
+ */
 export const REQUEST_TIMEOUT_MS = 8000;
+/** The same for a critical id (`load(ids, {critical: true})`: the loadout's shots, the hit feedback, the map's footsteps while a match loads). */
+export const CRITICAL_TIMEOUT_MS = 30000;
+/** Requests in flight at most, late ones included (a slow network keeps them all coming). */
+export const MAX_IN_FLIGHT = 12;
+/** A request still unanswered after this is aborted and counts as failed (a dead connection). */
+export const GIVE_UP_MS = 90000;
+/** A failed id (an HTTP or network error, or given up) is asked for again after this, MAX_ATTEMPTS in all; a later load() asks too. */
+export const RETRY_MS = 4000;
+export const MAX_ATTEMPTS = 3;
 
 const LATER = new Set(AFTER_GUNS);
 
@@ -153,6 +166,9 @@ export function trimLead(ac, buf, lead = 0) {
  *   canPlayType?: ((type: string) => string)|null,
  *   onError?: (err: any) => void,
  *   timeoutMs?: number,
+ *   criticalMs?: number,
+ *   giveUpMs?: number,
+ *   retryMs?: number,
  *   concurrency?: number,
  * }} deps
  */
@@ -165,14 +181,26 @@ export function createSamples(deps) {
   const first = pickFormat(deps.canPlayType ?? null);
   const formats = first === 'webm' ? SAMPLE_FORMATS : ['mp3'];
   const timeoutMs = deps.timeoutMs ?? REQUEST_TIMEOUT_MS;
+  const criticalMs = deps.criticalMs ?? CRITICAL_TIMEOUT_MS;
+  const giveUpMs = deps.giveUpMs ?? GIVE_UP_MS;
+  const retryMs = deps.retryMs ?? RETRY_MS;
   const concurrency = deps.concurrency ?? LOAD_CONCURRENCY;
   /** @type {Map<string, {promise: Promise<boolean>, resolve: (ok: boolean) => void}>} */
   const jobs = new Map();
-  /** @type {Map<string, 'loading'|'ready'|'failed'>} */
+  /** @type {Map<string, 'loading'|'late'|'ready'|'failed'>} 'late': past its patience, still coming */
   const state = new Map();
   /** @type {string[]} ids waiting for a slot, the next first */
   const waiting = [];
+  /** requests holding a slot (at most `concurrency`), and all in flight (late ones too) */
   let running = 0;
+  let inFlight = 0;
+  /** ids asked for as critical: they hold their slot for criticalMs */
+  const criticalIds = new Set();
+  /** @type {Map<string, number>} requests made per id */
+  const attempts = new Map();
+  /** @type {Set<AbortController>} */
+  const controllers = new Set();
+  const retries = new Set();
   let disposed = false;
   let paused = false;
   /** ids asked for as urgent: they start even while paused */
@@ -180,9 +208,10 @@ export function createSamples(deps) {
   /** The foley (recordedOnly.js FOREGROUND_LATER): it waits while a match loads, and asks for its files at low priority. */
   const background = (id) => FOREGROUND_LATER.has(id) || table[id]?.synth === false;
 
-  /** Fetch, read and decode one file, abandoned (the request aborted) after timeoutMs. */
+  /** Fetch, read and decode one file; aborted only when unanswered after giveUpMs (or on dispose). */
   function fetchDecode(file, ext, v, low = false, lead = 0) {
     const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    if (ctl) controllers.add(ctl);
     const work = (async () => {
       // the foley asks at low priority (fetch priority hints: the browser serves the match's assets first)
       const init = ctl ? (low ? { signal: ctl.signal, priority: 'low' } : { signal: ctl.signal }) : low ? { priority: 'low' } : undefined;
@@ -191,21 +220,24 @@ export function createSamples(deps) {
       const data = await res.arrayBuffer();
       return trimLead(ac, await decodeWith(ac, data), lead);
     })();
-    work.catch(() => {}); // settles after the timeout won: not an unhandled rejection
+    work.catch(() => {}); // settles after giving up: not an unhandled rejection
     let timer = 0;
-    const late = new Promise((_, reject) => {
+    const gone = new Promise((_, reject) => {
       timer = setTimeout(() => {
         if (ctl) ctl.abort();
-        reject(new Error(`audio file ${file}.${ext}: no answer in ${timeoutMs} ms`));
-      }, timeoutMs);
+        reject(new Error(`audio file ${file}.${ext}: no answer in ${giveUpMs} ms`));
+      }, giveUpMs);
     });
-    return Promise.race([work, late]).finally(() => clearTimeout(timer));
+    return Promise.race([work, gone]).finally(() => {
+      clearTimeout(timer);
+      if (ctl) controllers.delete(ctl);
+    });
   }
 
-  async function loadOne(id) {
+  /** One id's files, both formats in turn; installed the moment they are decoded, however late. */
+  async function fetchId(id) {
     const entry = table[id];
     if (!entry || !doFetch) return false;
-    state.set(id, 'loading');
     for (const ext of formats) {
       try {
         // an id's files together (three or four small requests)
@@ -222,10 +254,44 @@ export function createSamples(deps) {
         if (ext === formats[formats.length - 1]) onError(err);
       }
     }
-    // neither format: the synthesised recipe takes over for good
+    // neither format: silent (a bank with recipes, in the tests and the tools, renders the recipe)
     state.set(id, 'failed');
     bank.release(id);
     return false;
+  }
+
+  /**
+   * Start one id: `work` settles when its files are installed (or failed), `slot` when it gives its
+   * place up: then, or once it is late (its patience, longer for a critical id, is over).
+   */
+  function loadOne(id) {
+    state.set(id, 'loading');
+    attempts.set(id, (attempts.get(id) || 0) + 1);
+    const work = fetchId(id).catch(() => false);
+    let timer = 0;
+    const slot = new Promise((resolve) => {
+      timer = setTimeout(() => {
+        if (state.get(id) === 'loading') state.set(id, 'late');
+        resolve();
+      }, criticalIds.has(id) ? criticalMs : timeoutMs);
+      work.then(resolve);
+    }).finally(() => clearTimeout(timer));
+    return { work, slot };
+  }
+
+  /** An id's request has settled: its waiters are told; a failed one is asked for again later (bounded). */
+  function settle(id, ok) {
+    const job = jobs.get(id);
+    if (!ok && !disposed && (attempts.get(id) || 0) < MAX_ATTEMPTS) {
+      // a later load() (the next match's) asks again, and so does a timer
+      jobs.delete(id);
+      const t = setTimeout(() => {
+        retries.delete(t);
+        if (!disposed && !jobs.has(id)) api.load([id], { urgent: criticalIds.has(id), critical: criticalIds.has(id) });
+      }, retryMs);
+      retries.add(t);
+    }
+    if (job) job.resolve(ok);
   }
 
   /** The next id that may start: while paused (a match loading), none of the recorded-only ids but an urgent one. */
@@ -236,31 +302,36 @@ export function createSamples(deps) {
   }
 
   function pump() {
-    while (!disposed && running < concurrency) {
+    while (!disposed && running < concurrency && inFlight < MAX_IN_FLIGHT) {
       const i = nextIndex();
       if (i < 0) break;
       const id = waiting.splice(i, 1)[0];
       running++;
-      loadOne(id)
-        .catch(() => false)
-        .then((ok) => {
-          running--;
-          jobs.get(id).resolve(ok);
-          pump();
-        });
+      inFlight++;
+      const { work, slot } = loadOne(id);
+      slot.then(() => {
+        running--;
+        pump();
+      });
+      work.then((ok) => {
+        inFlight--;
+        settle(id, ok);
+        pump();
+      });
     }
   }
 
-  return {
+  const api = {
     format: first,
     /**
      * Load these ids, once each, in this order, `concurrency` ids at a time. `urgent`: ahead of
-     * every id still waiting (those of them already waiting move up too). Resolves when all have
-     * settled (loaded, or handed back to their recipes).
-     * @param {string[]} ids @param {{urgent?: boolean}} [o]
+     * every id still waiting (those of them already waiting move up too). `critical`: each holds its
+     * place for CRITICAL_TIMEOUT_MS. Resolves when all have settled (installed, or failed).
+     * @param {string[]} ids @param {{urgent?: boolean, critical?: boolean}} [o]
      */
     load(ids, o = {}) {
       const list = ids.filter((id) => table[id]);
+      if (o.critical) for (const id of list) criticalIds.add(id);
       const add = [];
       for (const id of list) {
         if (!jobs.has(id)) {
@@ -282,7 +353,7 @@ export function createSamples(deps) {
       pump();
       return Promise.all(list.map((id) => jobs.get(id).promise)).then(() => undefined);
     },
-    /** 'loading' | 'ready' | 'failed' | undefined (never asked for). */
+    /** 'loading' | 'late' (past its patience, still coming) | 'ready' | 'failed' | undefined (never asked for). */
     state: (id) => state.get(id),
     /**
      * While a match loads (`on`), the recorded-only ids (their table entry's `synth: false`: the
@@ -295,13 +366,18 @@ export function createSamples(deps) {
       if (!paused) pump();
     },
     stats() {
-      const out = { ready: 0, loading: 0, failed: 0, total: Object.keys(table).length, format: first };
+      const out = { ready: 0, loading: 0, late: 0, failed: 0, total: Object.keys(table).length, format: first };
       for (const s of state.values()) out[s]++;
       return out;
     },
     dispose() {
       disposed = true;
       waiting.length = 0;
+      for (const t of retries) clearTimeout(t);
+      retries.clear();
+      for (const ctl of controllers) ctl.abort();
+      controllers.clear();
     },
   };
+  return api;
 }

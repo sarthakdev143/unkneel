@@ -628,3 +628,12 @@ test('the world build\'s optional parts are lazy: the mesher (only when the worl
   const html = await readFile(join(DIST, 'index.html'), 'utf8');
   assert.match(html, /<link[^>]*rel="modulepreload"[^>]*href="\/assets\/assetCodec-[\w-]+\.js"/, 'index.html preloads the codec');
 });
+
+test('no recipe reaches the game: no built script holds the synth catalogue, and no bank worker is built (a sound is its recording or silence, CONTRACT 9.11)', async () => {
+  const names = await readdir(join(DIST, 'assets'));
+  assert.ok(!names.some((n) => /bankWorker/.test(n)), 'no bank worker is built');
+  for (const name of names.filter((n) => n.endsWith('.js'))) {
+    const text = await readFile(join(DIST, 'assets', name), 'utf8');
+    assert.ok(!text.includes('synth catalogue'), `${name} holds the recipes (synth/catalogue.js)`);
+  }
+});

@@ -7,7 +7,7 @@
 import { getSurface, getSurfaceByIndex, isSurfaceId } from '../../../shared/materials.js';
 import { WEAPONS } from '../../../shared/weapons.js';
 // (mech.js reads KNIFE_STAB_THRUST from this module only inside its builders, so the cycle is safe.)
-import { accentOf } from './synth/mech.js';
+import { accentOf } from './beats.js';
 
 export const SPEED_OF_SOUND = 343;
 /** Beyond this, gunfire is heard as a delayed, dull report (CONTRACT 9.11). */

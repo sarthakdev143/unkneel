@@ -8,7 +8,7 @@ import { HIT_KIND, KNIFE_SLOT, MELEE_KIND, MULTIKILL_WINDOW, PHASE } from '../sh
 import { MELEE, WEAPONS, meleeParams } from '../shared/weapons.js';
 import { IMPACT_CLASSES, SURFACES, SURFACE_IDS } from '../shared/materials.js';
 import { createShotEvent } from '../shared/simEvents.js';
-import { createBank } from '../client/src/audio/bank.js';
+import { createRecipeBank, recipes } from '../client/src/audio/synth/recipes.js';
 import { createPlayer, GROUP } from '../client/src/audio/player.js';
 import { createWiring, KILL_STEPS, HEAD_KILL_DELAY, OUTCOME_STING_DELAY, KNIFE_FLESH_GAIN, KNIFE_KILL_GAIN, STANCE_FOLEY_GAIN, STANCE_FOLEY_GAP } from '../client/src/audio/wiring.js';
 import { createVitals, DOWNED_BEAT } from '../client/src/audio/vitals.js';
@@ -51,7 +51,7 @@ const steady = () => 0.5; // no jitter: gains are exactly the mix table's
 
 function rig(extra = {}) {
   const graph = fakeGraph();
-  const bank = createBank({ useWorker: false });
+  const bank = createRecipeBank();
   let running = true;
   const clock = { wall: 0 };
   // force: gunshots are rendered in the background in the game; here they are rendered when asked for
@@ -60,7 +60,7 @@ function rig(extra = {}) {
 }
 
 test('bank: lookups, variants never repeat back to back, heavy sounds are never rendered inside a frame', () => {
-  const bank = createBank({ useWorker: false });
+  const bank = createRecipeBank();
   assert.ok(bank.ids().length > 150);
   assert.equal(bank.get('nope'), undefined);
   const rec = bank.get('shot:kr7');
@@ -1059,7 +1059,7 @@ test("wiring: the kill's pitch counts the life's streak (the kill event's), kill
 });
 
 test('ctx.audio keeps its public surface without Web Audio and never throws', () => {
-  const audio = createAudio();
+  const audio = createAudio({ recipes: recipes() });
   for (const m of ['init', 'update', 'play', 'playUi', 'setMuffle', 'isUnlocked', 'getSoundIds', 'dispose']) assert.equal(typeof audio[m], 'function', m);
   assert.equal(audio.isUnlocked(), false);
   const ids = audio.getSoundIds();

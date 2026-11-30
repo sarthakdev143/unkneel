@@ -5,6 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBank } from '../client/src/audio/bank.js';
+import { createRecipeBank, recipes } from '../client/src/audio/synth/recipes.js';
 import { createSamples, frontSampleIds, sampleOrder, mapSampleIds } from '../client/src/audio/samples.js';
 import { RECORDED_ONLY, AFTER_GUNS, PER_MAP, CUT_IDS, WORLD_COMBAT_IDS, WORLD_AMBIENCE_IDS, FOLEY_IDS } from '../client/src/audio/recordedOnly.js';
 import { buildCatalogue } from '../client/src/audio/synth/catalogue.js';
@@ -43,7 +44,7 @@ test('recorded-only: the world block names its 64 ids once each, every one a cat
 
 test('bank: a silent id never renders its recipe, on demand, forced, queued or released; installed files play', async () => {
   const ac = fakeAc();
-  const bank = createBank({ useWorker: false, deferred: ['impact:metal', 'amb:wind'], silent: ['impact:metal', 'amb:wind', 'tinnitus'] });
+  const bank = createRecipeBank({ deferred: ['impact:metal', 'amb:wind'], silent: ['impact:metal', 'amb:wind', 'tinnitus'] });
   const metal = bank.get('impact:metal');
   const wind = bank.get('amb:wind');
   const tinnitus = bank.get('tinnitus');
@@ -73,7 +74,7 @@ test('bank: a silent id never renders its recipe, on demand, forced, queued or r
 
 test('bank: without a silent list every recipe still plays (Node, a browser that cannot fetch)', () => {
   const ac = fakeAc();
-  const bank = createBank({ useWorker: false });
+  const bank = createRecipeBank();
   assert.ok(bank.buffer(bank.get('impact:metal'), 0, ac), 'the synthesised impact');
   bank.dispose();
 });
@@ -102,7 +103,7 @@ test('samples: the loading tiers: the loadout\'s guns, the interface and hits, t
 test('samples: a file\'s loop points reach the bank', async () => {
   const ac = fakeAc();
   ac.decodeAudioData = () => Promise.resolve(buf(ac, 48000 * 33));
-  const bank = createBank({ useWorker: false, deferred: ['amb:wind'], silent: ['amb:wind'] });
+  const bank = createRecipeBank({ deferred: ['amb:wind'], silent: ['amb:wind'] });
   const s = createSamples({ ac, bank, table: TABLE, fetchImpl: async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) }), canPlayType: () => 'probably' });
   await s.load(['amb:wind']);
   assert.deepEqual(bank.get('amb:wind').loop, [0.1, 31.1]);
@@ -127,7 +128,7 @@ function engine(fetchImpl, { table = TABLE, files = true } = {}) {
     game: { getLoadout: () => ({ primary: 'kr7', secondary: 'p9' }), getLocalView: () => null, getLocalState: () => null },
     engine: null, world: null, mapDef: null,
   };
-  const audio = createAudio(files ? { fetchImpl, canPlayType: () => 'probably', idleMs: 60000, table } : {});
+  const audio = createAudio(files ? { fetchImpl, canPlayType: () => 'probably', idleMs: 60000, table } : { recipes: recipes() });
   audio.init(ctx);
   const ac = FakeAudioContext.last;
   const restore = () => {
@@ -140,7 +141,7 @@ function engine(fetchImpl, { table = TABLE, files = true } = {}) {
 }
 const harbourMap = { lighting: { ambience: 'harbour' }, props: [] };
 
-test('engine: a recorded-only id is silent until its file is decoded, and silent for good when it never comes; a gun still plays its recipe', { timeout: 20000 }, async () => {
+test('engine: every id is silent until its file is decoded (a recorded-only one, a gun, a click alike), and one without a file for good', { timeout: 20000 }, async () => {
   /** @type {Array<() => void>} */
   const held = [];
   const urls = [];
@@ -162,17 +163,18 @@ test('engine: a recorded-only id is silent until its file is decoded, and silent
     e.audio.play('tinnitus');
     assert.equal(e.ac.sources.length, before, 'nothing synthesised sounded for them');
     e.audio.play('ui:click');
-    assert.equal(e.ac.sources.length, before + 1, 'an id with a recipe fallback still plays it meanwhile');
+    e.audio.play('shot:kr7');
+    assert.equal(e.ac.sources.length, before, 'nor did a click or a shot: the game has no recipe to fall back to');
     while (held.length) held.shift()();
     for (let i = 0; i < 40 && e.commands['audio.stats']().samples.loading > 0; i++) {
       await settle(10);
       while (held.length) held.shift()();
     }
     e.audio.play('impact:metal', { x: 1, y: 1, z: -3 });
-    assert.equal(e.ac.sources.length, before + 2, 'the recording plays once decoded');
+    assert.equal(e.ac.sources.length, before + 1, 'the recording plays once decoded');
     assert.equal(e.ac.sources.at(-1).buffer.length, 48000 * 33);
     e.audio.play('tinnitus');
-    assert.equal(e.ac.sources.length, before + 2, 'an id without a file (a cut, or not built) never sounds');
+    assert.equal(e.ac.sources.length, before + 1, 'an id without a file (a cut, or not built) never sounds');
     assert.deepEqual(e.errors, []);
   } finally {
     e.restore();
