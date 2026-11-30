@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { PROPS, PROP_IDS } from '../shared/props.js';
-import { createEnvironment } from '../client/src/world/index.js';
+import { createEnvironment, kitsOf } from '../client/src/world/index.js';
 
 /** The props the environment owner builds; every other id may still be a stand-in. */
 const LEAD = ['container_20', 'container_40', 'container_20_open', 'crate_wood_s', 'crate_wood_m', 'crate_wood_l', 'barrel', 'jersey_barrier', 'sandbag_wall', 'pallet', 'pallet_stack'];
@@ -16,8 +16,8 @@ async function make(errors = []) {
   const env = createEnvironment();
   env.init({ debug: { reportError: (source, err) => errors.push(`${source}: ${(err && err.message) || err}`), registerCommand() {} } });
   await env.dev.ready();
-  // Kit props are their packs' meshes (CONTRACT 9.7): fitted as drawn, not as stand-ins.
-  await env.dev.kits(['cordon', 'bluestone']);
+  // Kit props are their packs' meshes (CONTRACT 9.7): every kit's, fitted as drawn, not as stand-ins.
+  await env.dev.kits(kitsOf({ props: PROP_IDS.map((type) => ({ type })) }));
   return env;
 }
 
@@ -58,6 +58,8 @@ test('every prop visual fits its collision boxes', async () => {
   for (const id of PROP_IDS) env.buildProp(id, { variant: PROPS[id].variants[0] });
   const reports = env.dev.registry.fitReport();
   assert.equal(reports.length, PROP_IDS.length);
+  // A kit prop is fitted as its pack draws it, never as a stand-in (a missing pack must fail here).
+  for (const id of PROP_IDS) if (PROPS[id].kit) assert.equal(env.dev.registry.source(id), 'kit', `${id}: its kit pack's mesh`);
   for (const r of reports) assert.ok(r.ok, `${r.id} (${r.source}): ${r.problems.join('; ')}`);
   env.dispose();
 });
