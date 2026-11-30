@@ -6518,6 +6518,10 @@ getSoundIds() -> string[]
   (a preview clip's sound track: tools/progression-check.mjs --preview). The files are public
   assets: nothing in index.html names or preloads them (tests/audio-samples: at most 512 KB in one
   format, 1.2 MB in both).
+- **Recorded or silent** (`RECORDED_OR_SILENT` in `audio/index.js`; the owner, 2026-11-30: silence beats synth): `ui:xp`, `ui:unlock` and
+  `ui:complete` have no recorded file yet, and their recipes never play: `playUi` stays silent for them until a
+  recorded file is in `SAMPLE_FILES` and installed (`sampled`; a one-line manifest change), and if its files cannot be had.
+  tests/audio-graph fails if a UI id with no recorded file is left out of the set.
 - Everything else is synthesised, and so is every recorded id's fallback. Each weapon `soundClass`
   is a distinct layered recipe (crack, body, thump, mechanism, tail) with per-shot variation.
 

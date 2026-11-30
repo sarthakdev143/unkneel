@@ -23,7 +23,13 @@ import { createScene } from './scene.js';
 import { createVitals } from './vitals.js';
 import { createWiring } from './wiring.js';
 
-const UI_IDS = new Set(['hover', 'click', 'back', 'confirm', 'error', 'toggle', 'tick', 'xp', 'levelup', 'unlock', 'complete']);
+export const UI_IDS = new Set(['hover', 'click', 'back', 'confirm', 'error', 'toggle', 'tick', 'xp', 'levelup', 'unlock', 'complete']);
+/**
+ * Recorded or silent (the owner, 2026-11-30: silence beats synth): UI sounds with no recorded file yet. Their
+ * recipes never play: each is heard once its files are in SAMPLE_FILES and installed (`sampled`, a one-line
+ * manifest change), and nothing until then, nor if its files cannot be had.
+ */
+export const RECORDED_OR_SILENT = new Set(['ui:xp', 'ui:unlock', 'ui:complete']);
 const VOLUME_KEYS = ['volMaster', 'volEffects', 'volAmbience', 'volMusic', 'volUi', 'muted'];
 const NO_OPTS = Object.freeze({});
 /** The recorded sounds start loading after this long on the menu without a gesture. */
@@ -341,6 +347,7 @@ export function createAudio(opts = {}) {
     /** @param {'hover'|'click'|'back'|'confirm'|'error'|'toggle'|'tick'|'xp'|'levelup'|'unlock'|'complete'} id */
     playUi(id) {
       if (!player || !UI_IDS.has(id)) return;
+      if (RECORDED_OR_SILENT.has(`ui:${id}`) && !bank.get(`ui:${id}`)?.sampled) return;
       if (id === 'hover' || id === 'tick' || id === 'xp') {
         // a pointer raking across a list must not machine-gun the hover tick
         const t = typeof performance !== 'undefined' ? performance.now() : 0;
