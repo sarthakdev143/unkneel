@@ -27,6 +27,8 @@ import { CATEGORY, FALL_STEPS, FALL_STEP_DB } from './mix.js';
  * @property {boolean} asked      a play already found it missing and moved it to the front of the queue
  * @property {boolean} deferred   a recorded sound is on its way (samples.js): only the first variant of its recipe is rendered meanwhile
  * @property {boolean} sampled    its variants are recorded files, installed by samples.js
+ * @property {boolean} recordedOnly its recipe never renders nor plays (sampleFiles.js `synth: false`): silent until its files are installed, and for good when they fail
+ * @property {number} foot       the parity the next pickVariant takes (a footstep's foot: a recorded walk's variants alternate feet), -1 for none
  */
 
 /**
@@ -66,14 +68,16 @@ function fallOfBuffer(buf) {
 }
 
 /**
- * @param {{useWorker?: boolean, onError?: (err: any) => void, deferred?: Iterable<string>}} [opts]
+ * @param {{useWorker?: boolean, onError?: (err: any) => void, deferred?: Iterable<string>, recordedOnly?: Iterable<string>}} [opts]
  *   `deferred`: ids whose recorded files samples.js is loading; only the first variant of their
  *   recipes is rendered in the background (so they play meanwhile), the rest once `release(id)` says
- *   the files failed.
+ *   the files failed. `recordedOnly`: ids whose recipes never render nor play (no synthesised sound
+ *   in a match): silent until their files are installed, and silent for good when the files fail.
  */
 export function createBank(opts = {}) {
   const onError = opts.onError || (() => {});
   const deferredIds = new Set(opts.deferred || []);
+  const recordedOnlyIds = new Set(opts.recordedOnly || []);
   /** @type {SoundRecord[]} */
   const records = buildCatalogue().map((e, index) => ({
     id: e.id,
@@ -90,6 +94,8 @@ export function createBank(opts = {}) {
     asked: false,
     deferred: deferredIds.has(e.id),
     sampled: false,
+    recordedOnly: recordedOnlyIds.has(e.id),
+    foot: -1,
   }));
   /** @type {Map<string, SoundRecord>} */
   const byId = new Map(records.map((r) => [r.id, r]));
@@ -202,7 +208,7 @@ export function createBank(opts = {}) {
 
   function enqueue(jobs, urgent) {
     // a deferred id still gets its first variant (it plays until its file is decoded), not the siblings
-    const fresh = jobs.filter(([i, v]) => !has(records[i], v) && !records[i].sampled && !(records[i].deferred && v > 0));
+    const fresh = jobs.filter(([i, v]) => !has(records[i], v) && !records[i].sampled && !records[i].recordedOnly && !(records[i].deferred && v > 0));
     if (fresh.length === 0) return;
     if (worker) {
       worker.postMessage({ type: 'render', jobs: fresh });
@@ -284,6 +290,8 @@ export function createBank(opts = {}) {
     buffer(rec, variant, ac, force = false) {
       const have = rec.buffers[variant];
       if (have) return have;
+      // recorded only: nothing but its own files ever plays (silence until they are installed)
+      if (rec.recordedOnly) return null;
       let d = rec.data[variant];
       if (!d) {
         if (rec.heavy && !force) {
@@ -358,6 +366,16 @@ export function createBank(opts = {}) {
       enqueue(jobs, true);
     },
 
+    /**
+     * The next pickVariant of `rec` takes a variant of this parity (0 or 1): a footstep's foot; -1
+     * clears it. Only a recorded walk is split by foot (its variants are consecutive steps); a recipe
+     * ignores it.
+     * @param {SoundRecord|undefined} rec @param {number} parity
+     */
+    foot(rec, parity) {
+      if (rec) rec.foot = parity < 0 ? -1 : parity & 1;
+    },
+
     /** Any variant that is ready right now, else -1. */
     readyVariant(rec) {
       for (let v = 0; v < rec.variants; v++) if (has(rec, v)) return v;
@@ -371,7 +389,19 @@ export function createBank(opts = {}) {
      */
     pickVariant(rec, r) {
       const n = rec.variants;
+      const foot = rec.foot;
+      rec.foot = -1;
       if (n <= 1) return 0;
+      if (foot >= 0 && rec.sampled && n >= 4) {
+        // that foot's takes (even or odd: consecutive steps of one walk), never the one played last
+        const half = (n - foot + 1) >> 1;
+        let k = Math.floor(r * half);
+        if (k >= half) k = half - 1;
+        let v = foot + 2 * k;
+        if (v === rec.last && half > 1) v = foot + 2 * ((k + 1) % half);
+        rec.last = v;
+        return v;
+      }
       let v = Math.floor(r * (n - 1));
       if (v >= rec.last && rec.last >= 0) v++;
       if (v >= n) v = n - 1;

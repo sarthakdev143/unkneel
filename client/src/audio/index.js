@@ -186,7 +186,12 @@ export function createAudio(opts = {}) {
       const AC = typeof window !== 'undefined' ? window.AudioContext || window.webkitAudioContext : null;
       const files = !!AC && (!!opts.fetchImpl || (typeof document !== 'undefined' && typeof fetch === 'function'));
       // ids with recorded files wait for them instead of rendering their recipes in the background
-      bank = createBank({ onError: report, deferred: files ? Object.keys(SAMPLE_FILES) : [] });
+      // and the recorded-only ones (`synth: false`: the foley) never play their recipes in a match
+      bank = createBank({
+        onError: report,
+        deferred: files ? Object.keys(SAMPLE_FILES) : [],
+        recordedOnly: files ? Object.keys(SAMPLE_FILES).filter((id) => SAMPLE_FILES[id].synth === false) : [],
+      });
       readSettings();
       if (!AC) return; // no Web Audio: the API stays, silently
       ac = new AC({ latencyHint: 'interactive' });
@@ -220,6 +225,8 @@ export function createAudio(opts = {}) {
         if (e.key === 'muted') syncRunState();
       });
       on(EV.APP_STATE, (e) => {
+        // a match loading: its guns first, and no foley request takes bandwidth from its assets
+        samples?.pause(e.state === 'loading');
         if (e.state === 'loading') loadGuns();
         else if (e.state === 'menu' && !unlocked) armIdle();
         scene.setMenu(e.state === 'menu' || e.state === 'lobby');

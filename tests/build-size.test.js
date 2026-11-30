@@ -518,9 +518,9 @@ test('soldier preload hrefs in the built index.html are the urls the loader requ
   assert.equal(soldierPreloadHrefs(html, '?classicsoldier=1').length, 0, '?classicsoldier=1 preloads nothing');
 });
 
-test('the build ships the licences of what it bundles, each once (Phosphor, MIT; Archivo and Barlow Condensed, OFL; the ambientCG detail textures, CC0) under licenses/, with a page that links them', async () => {
+test('the build ships the licences of what it bundles, each once (Phosphor, MIT; Archivo and Barlow Condensed, OFL; the ambientCG detail textures and the recorded sounds, CC0) under licenses/, with a page that links them', async () => {
   const { LICENSES } = await import('../client/src/ui/shell/licenses.js');
-  assert.deepEqual(LICENSES.map((l) => l.file).sort(), ['archivo-OFL.txt', 'barlow-condensed-OFL.txt', 'phosphor.txt', 'textures-CC0.txt']);
+  assert.deepEqual(LICENSES.map((l) => l.file).sort(), ['archivo-OFL.txt', 'barlow-condensed-OFL.txt', 'phosphor.txt', 'sounds-CC0.txt', 'textures-CC0.txt']);
   const index = await readFile(join(DIST, 'licenses', 'index.html'), 'utf8');
   for (const l of LICENSES) {
     const shipped = await readFile(join(DIST, 'licenses', l.file), 'utf8');
@@ -535,7 +535,11 @@ test('the build ships the licences of what it bundles, each once (Phosphor, MIT;
   const textures = await readFile(join(DIST, 'licenses', 'textures-CC0.txt'), 'utf8');
   assert.match(textures, /CC0 1\.0 Universal/);
   for (const asset of ['Concrete040', 'Asphalt031', 'PaintedMetal004']) assert.ok(textures.includes(`https://ambientcg.com/a/${asset}`), `names ${asset} with its page`);
-  assert.deepEqual((await readdir(join(DIST, 'licenses'))).filter((n) => !/\.(br|gz)$/.test(n)).sort(), ['archivo-OFL.txt', 'barlow-condensed-OFL.txt', 'index.html', 'phosphor.txt', 'textures-CC0.txt'], 'nothing twice');
+  // every recorded sound's source, author and page (client/public/audio/LICENSES.md)
+  const sounds = await readFile(join(DIST, 'licenses', 'sounds-CC0.txt'), 'utf8');
+  assert.match(sounds, /CC0 1\.0/);
+  assert.ok(sounds.includes('https://freesound.org/people/jackthemurray/sounds/393732/'), 'names the recordings with their pages');
+  assert.deepEqual((await readdir(join(DIST, 'licenses'))).filter((n) => !/\.(br|gz)$/.test(n)).sort(), ['archivo-OFL.txt', 'barlow-condensed-OFL.txt', 'index.html', 'phosphor.txt', 'sounds-CC0.txt', 'textures-CC0.txt'], 'nothing twice');
 });
 
 test('the close-range detail textures ship as hashed JPEG assets, one per class and size, within their budget, and nothing names them up front', async () => {

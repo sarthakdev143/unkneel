@@ -24,9 +24,13 @@ import { SOUND_CHECK } from '../client/src/ui/shell/settingsModel.js';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const AUDIO = join(ROOT, 'client', 'public', 'audio');
 const GUNS = WEAPON_LIST.filter((w) => w.soundClass);
-/** Both formats together, and what one browser downloads (one format). */
-const BUDGET_ALL = 1.2 * 1024 * 1024;
-const BUDGET_ONE = 512 * 1024;
+/**
+ * Both formats together, and what one browser downloads (one format): 1.2 MB and 512 KB for the guns,
+ * hits, knife, sidearm reloads, stingers and interface, plus the recorded-only foley's own 1.2 MB and
+ * 560 KB (rec-foley, tests/audio-foley).
+ */
+const BUDGET_ALL = 2.4 * 1024 * 1024;
+const BUDGET_ONE = 1080 * 1024;
 
 test('samples: every gun, the hit feedback, the stingers and the interface have recorded files', () => {
   assert.equal(GUNS.length, 8);

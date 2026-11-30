@@ -124,12 +124,19 @@ export function createSamples(deps) {
   const waiting = [];
   let running = 0;
   let disposed = false;
+  let paused = false;
+  /** ids asked for as urgent: they start even while paused */
+  const urgentIds = new Set();
+  /** Recorded-only ids (no synthesised fallback): they wait while a match loads, and ask for their files at low priority. */
+  const background = (id) => table[id]?.synth === false;
 
   /** Fetch, read and decode one file, abandoned (the request aborted) after timeoutMs. */
-  function fetchDecode(file, ext, v) {
+  function fetchDecode(file, ext, v, low = false) {
     const ctl = typeof AbortController === 'function' ? new AbortController() : null;
     const work = (async () => {
-      const res = await doFetch(`${base}${file}.${ext}?v=${v}`, ctl ? { signal: ctl.signal } : undefined);
+      // the foley asks at low priority (fetch priority hints: the browser serves the match's assets first)
+      const init = ctl ? (low ? { signal: ctl.signal, priority: 'low' } : { signal: ctl.signal }) : low ? { priority: 'low' } : undefined;
+      const res = await doFetch(`${base}${file}.${ext}?v=${v}`, init);
       if (!res || !res.ok) throw new Error(`audio file ${file}.${ext}: HTTP ${res ? res.status : 'none'}`);
       const data = await res.arrayBuffer();
       return trimLead(ac, await decodeWith(ac, data));
@@ -152,7 +159,8 @@ export function createSamples(deps) {
     for (const ext of formats) {
       try {
         // an id's files together (three or four small requests)
-        const buffers = await Promise.all(entry.files.map((f) => fetchDecode(f, ext, entry.v)));
+        const low = background(id) && !urgentIds.has(id);
+        const buffers = await Promise.all(entry.files.map((f) => fetchDecode(f, ext, entry.v, low)));
         if (disposed) return false;
         bank.install(id, buffers);
         state.set(id, 'ready');
@@ -168,9 +176,18 @@ export function createSamples(deps) {
     return false;
   }
 
+  /** The next id that may start: while paused (a match loading), none of the recorded-only ids but an urgent one. */
+  function nextIndex() {
+    if (!paused) return waiting.length > 0 ? 0 : -1;
+    for (let i = 0; i < waiting.length; i++) if (!background(waiting[i]) || urgentIds.has(waiting[i])) return i;
+    return -1;
+  }
+
   function pump() {
-    while (!disposed && running < concurrency && waiting.length > 0) {
-      const id = waiting.shift();
+    while (!disposed && running < concurrency) {
+      const i = nextIndex();
+      if (i < 0) break;
+      const id = waiting.splice(i, 1)[0];
       running++;
       loadOne(id)
         .catch(() => false)
@@ -206,13 +223,25 @@ export function createSamples(deps) {
           add.push(id);
         }
       }
-      if (o.urgent) waiting.unshift(...add);
-      else waiting.push(...add);
+      if (o.urgent) {
+        waiting.unshift(...add);
+        for (const id of add) urgentIds.add(id);
+      } else waiting.push(...add);
       pump();
       return Promise.all(list.map((id) => jobs.get(id).promise)).then(() => undefined);
     },
     /** 'loading' | 'ready' | 'failed' | undefined (never asked for). */
     state: (id) => state.get(id),
+    /**
+     * While a match loads (`on`), the recorded-only ids (their table entry's `synth: false`: the
+     * foley, which is silent until its files come) start no request unless asked for as urgent, so
+     * they never take bandwidth from the match's own assets; they go on when it is over.
+     * @param {boolean} on
+     */
+    pause(on) {
+      paused = !!on;
+      if (!paused) pump();
+    },
     stats() {
       const out = { ready: 0, loading: 0, failed: 0, total: Object.keys(table).length, format: first };
       for (const s of state.values()) out[s]++;

@@ -33,6 +33,8 @@ export const HEAD_KILL_DELAY = 0.03;
  */
 export const OUTCOME_STING_DELAY = 0.06;
 const MAX_IMPACTS_PER_SHOT = 3;
+/** The local player's slot in the footstep foot table (the others: their id's low byte). */
+const FEET_LOCAL = 256;
 const EYE_TO_FEET = 1.55;
 /** The local stab's strike: its thrust is held through the wind-up so that its peak meets it. */
 const stabStrike = () => meleeParams(MELEE_KIND.STAB).strikeDelay;
@@ -155,6 +157,8 @@ export function createWiring(deps) {
   let guessKind = -1;
   let nextMedalAt = 0;
   let localStepCount = 0;
+  /** The foot each player lands next (0 / 1), by player id's low byte; the local player's at FEET_LOCAL. */
+  const feet = new Uint8Array(FEET_LOCAL + 1);
   let insertAt = 0; // seconds into the local reload at which the ammo went in
   let wasShellEnd = false;
   // The stance last seen (crouched, the lean's side), and whether a living, standing player was seen.
@@ -429,6 +433,10 @@ export function createWiring(deps) {
   on(EV.FOOTSTEP, (ev) => {
     const r = step[footstepClass(ev.surface)] || step.concrete;
     const k = STEP_KIND[ev.kind] || STEP_KIND.walk;
+    // left, right, left: each player's steps take the other foot's takes of a recorded walk
+    const slot = ev.local ? FEET_LOCAL : ev.playerId & 255;
+    bank.foot(r, feet[slot]);
+    feet[slot] ^= 1;
     if (ev.local) {
       // the player's own steps: half level, not positional
       player.emit(r, false, 0, 0, 0, k.gain * 0.5, k.rate, 0, 0, 1, 0, null);
@@ -437,6 +445,7 @@ export function createWiring(deps) {
       player.emit(r, true, ev.x, ev.y + 0.1, ev.z, k.gain, k.rate, 0, 0, 1, -1, null);
       if (ev.kind === 'sprint' && rnd() < 0.5) player.emit(gear, true, ev.x, ev.y + 1, ev.z, 1.6, 1, 0.04, 0, 1, 0, null);
     }
+    bank.foot(r, -1); // a step too far away to be heard never picked: its foot must not stick to the next
   });
   on(EV.JUMP, (ev) => {
     const s = ev.mantle ? sounds.vault : sounds.jump;

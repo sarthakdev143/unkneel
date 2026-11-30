@@ -24,6 +24,8 @@ import { SR, decode, encode, writeWav, momentaryMax, toLoudness, resample, peakO
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const OUT = join(ROOT, 'client', 'public', 'audio');
 const TABLE = join(ROOT, 'client', 'src', 'audio', 'sampleFiles.js');
+/** What the build measured of each file (tools-side: the game never loads it). */
+const MEASURED = join(ROOT, 'tools', 'sfx', 'measured.json');
 /** Sample peak of every file: -1 dBFS, which leaves room for the lossy codecs' overshoot. */
 const CEILING = 0.89;
 /** Silence before every file's content (endOnZero). */
@@ -201,6 +203,9 @@ if (WAV) mkdirSync(WAV, { recursive: true });
 
 const previous = existsSync(TABLE) ? readFileSync(TABLE, 'utf8') : '';
 const rows = [];
+/** Per id built: its loudness target and, per variant, where it peaks, its loudness and length (merged with earlier builds). */
+const measured = existsSync(MEASURED) ? JSON.parse(readFileSync(MEASURED, 'utf8')) : {};
+for (const id of Object.keys(measured)) if (!RECIPES.some((r) => r.id === id)) delete measured[id];
 for (const r of RECIPES) {
   if (only && !only.has(r.id)) {
     const m = previous.match(new RegExp(`'${r.id.replace(':', ':')}': (Object\\.freeze\\(\\{.*\\}\\))`));
@@ -213,13 +218,31 @@ for (const r of RECIPES) {
   const files = [];
   let bytes = 0;
   let info = null;
+  const each = [];
   for (let v = 0; v < r.variants; v++) {
     let chans = r.build(v, h);
     if (chans.length !== r.channels) throw new Error(`${r.id}: built ${chans.length} channels, wants ${r.channels}`);
     const ceiling = r.ceiling || CEILING;
-    chans = toLoudness(chans, target, ceiling);
+    // how far over the ceiling the peak would go at the target: what the limiter has to take off
+    const over = 20 * Math.log10(peakOf(chans)) - momentaryMax(chans) + target - 20 * Math.log10(ceiling);
+    // `maxLimit`: a sharp transient (a click, a seat) is levelled under its target rather than
+    // squashed by more than this many dB of limiting
+    const cap = r.maxLimit ?? Infinity;
+    const vTarget = over > cap ? target - (over - cap) : target;
+    chans = toLoudness(chans, vTarget, ceiling);
     const p = peakOf(chans);
     if (p > ceiling + 1e-4) throw new Error(`${r.id} v${v}: peak ${p}`);
+    // where the file is loudest (ms from its first sample: the hit a reload cue is timed by), its
+    // loudness and length (measured.json: the tests read them, the game does not)
+    let at = 0;
+    let on = -1;
+    for (const c of chans) {
+      for (let i = 0; i < c.length; i++) {
+        if (Math.abs(c[i]) >= p - 1e-9) at = at || i;
+        if (on < 0 && Math.abs(c[i]) >= p * 0.25) on = i;
+      }
+    }
+    each.push({ onsetMs: Math.round((on / SR) * 10000) / 10, peakMs: Math.round((at / SR) * 10000) / 10, lufs: Math.round(momentaryMax(chans) * 10) / 10, lenMs: Math.round((chans[0].length / SR) * 1000), limited: Math.max(0, Math.round(Math.min(over, cap) * 10) / 10) });
     if (v === 0) {
       // what the tests check against the targets: the length to -40 dB and the spectral centroid
       const mono = new Float32Array(chans[0].length);
@@ -246,13 +269,16 @@ for (const r of RECIPES) {
       bytes += buf.length;
     }
     files.push(name);
-    console.log(`${r.id.padEnd(20)} ${name.padEnd(20)} ${(chans[0].length / SR).toFixed(2)} s  ${momentaryMax(chans).toFixed(1)} LUFS(M) (target ${target.toFixed(1)})  peak ${(20 * Math.log10(p)).toFixed(1)} dBFS${v === 0 ? `  ${info.ms} ms to -40 dB, centroid ${info.hz} Hz, ${info.hp200} dB under 200 Hz` : ''}`);
+    console.log(`${r.id.padEnd(20)} ${name.padEnd(20)} ${(chans[0].length / SR).toFixed(2)} s  ${momentaryMax(chans).toFixed(1)} LUFS(M) (target ${target.toFixed(1)})  peak ${(20 * Math.log10(p)).toFixed(1)} dBFS${over > 0 ? `  limited ${Math.min(over, cap).toFixed(1)} dB${over > cap ? ` (target ${vTarget.toFixed(1)})` : ""}` : ""}${v === 0 ? `  ${info.ms} ms to -40 dB, centroid ${info.hz} Hz, ${info.hp200} dB under 200 Hz` : ''}`);
   }
-  const line = `Object.freeze({ files: Object.freeze(${JSON.stringify(files).replace(/"/g, "'").replace(/,/g, ', ')}), v: '${hash.digest('hex').slice(0, 10)}', bytes: ${bytes}, ms: ${info.ms}, hz: ${info.hz}, hp200: ${info.hp200}, sources: Object.freeze(${JSON.stringify(r.sources).replace(/"/g, "'").replace(/,/g, ', ')}) })`;
+  // `synth: false`: a recorded-only id (the foley) never plays its recipe; silent until its files come
+  const line = `Object.freeze({ files: Object.freeze(${JSON.stringify(files).replace(/"/g, "'").replace(/,/g, ', ')}), v: '${hash.digest('hex').slice(0, 10)}', bytes: ${bytes}, ms: ${info.ms}, hz: ${info.hz}, hp200: ${info.hp200}, sources: Object.freeze(${JSON.stringify(r.sources).replace(/"/g, "'").replace(/,/g, ', ')})${r.recordedOnly ? ', synth: false' : ''} })`;
   rows.push({ r, line });
+  measured[r.id] = { target: Math.round(target * 10) / 10, variants: each };
 }
 rmSync(tmp, { recursive: true, force: true });
 if (DRY) process.exit(0);
+writeFileSync(MEASURED, `${JSON.stringify(Object.fromEntries(Object.entries(measured).sort(([a], [b]) => (a < b ? -1 : 1))), null, 1)}\n`);
 
 // remove outputs no recipe makes any more
 const made = new Set(rows.flatMap(({ line }) => [...line.matchAll(/'([a-z0-9-]+-\d+)'/g)].map((m) => m[1])));
@@ -304,6 +330,8 @@ const md = [
   '',
   'Layers marked as synthesised in `tools/sfx/recipes.mjs` (gun mechanisms, low thumps, pads) are made',
   'by the game\'s own synthesiser (`client/src/audio/synth/`).',
+  'The weapon handling and movement foley (`tools/sfx/foley.mjs`; `synth: false` in the table) has no',
+  'synthesised layer at all: each file is cut, faded, filtered and levelled from the recordings named.',
   '',
 ];
 writeFileSync(join(OUT, 'LICENSES.md'), md.join('\n'));

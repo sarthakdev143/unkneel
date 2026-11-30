@@ -1,0 +1,1433 @@
+{
+ "ads:in": {
+  "target": -29.6,
+  "variants": [
+   {
+    "onsetMs": 98.7,
+    "peakMs": 100,
+    "lufs": -29.6,
+    "lenMs": 254,
+    "limited": 0
+   },
+   {
+    "onsetMs": 96.7,
+    "peakMs": 100,
+    "lufs": -29.6,
+    "lenMs": 229,
+    "limited": 0
+   },
+   {
+    "onsetMs": 33.5,
+    "peakMs": 100,
+    "lufs": -29.6,
+    "lenMs": 237,
+    "limited": 0
+   }
+  ]
+ },
+ "ads:out": {
+  "target": -31.4,
+  "variants": [
+   {
+    "onsetMs": 23,
+    "peakMs": 38.5,
+    "lufs": -31.4,
+    "lenMs": 196,
+    "limited": 0
+   },
+   {
+    "onsetMs": 7.8,
+    "peakMs": 98.5,
+    "lufs": -31.4,
+    "lenMs": 189,
+    "limited": 0
+   },
+   {
+    "onsetMs": 4.7,
+    "peakMs": 50,
+    "lufs": -31.4,
+    "lenMs": 229,
+    "limited": 0
+   }
+  ]
+ },
+ "belt:box_off": {
+  "target": -18.6,
+  "variants": [
+   {
+    "onsetMs": 6.9,
+    "peakMs": 7,
+    "lufs": -21.1,
+    "lenMs": 129,
+    "limited": 1.5
+   },
+   {
+    "onsetMs": 6,
+    "peakMs": 12.2,
+    "lufs": -18.6,
+    "lenMs": 333,
+    "limited": 0
+   }
+  ]
+ },
+ "belt:box_on": {
+  "target": -21.9,
+  "variants": [
+   {
+    "onsetMs": 6.8,
+    "peakMs": 9,
+    "lufs": -21.9,
+    "lenMs": 173,
+    "limited": 0
+   },
+   {
+    "onsetMs": 6.3,
+    "peakMs": 12.5,
+    "lufs": -21.9,
+    "lenMs": 463,
+    "limited": 0
+   }
+  ]
+ },
+ "belt:close": {
+  "target": -23.6,
+  "variants": [
+   {
+    "onsetMs": 65.8,
+    "peakMs": 81.6,
+    "lufs": -23.6,
+    "lenMs": 435,
+    "limited": 0
+   },
+   {
+    "onsetMs": 69.4,
+    "peakMs": 71.1,
+    "lufs": -23.6,
+    "lenMs": 356,
+    "limited": 0
+   }
+  ]
+ },
+ "belt:lay": {
+  "target": -24.4,
+  "variants": [
+   {
+    "onsetMs": 29.5,
+    "peakMs": 195,
+    "lufs": -24.4,
+    "lenMs": 327,
+    "limited": 0
+   },
+   {
+    "onsetMs": 29.7,
+    "peakMs": 30,
+    "lufs": -25.7,
+    "lenMs": 432,
+    "limited": 1.5
+   }
+  ]
+ },
+ "belt:open": {
+  "target": -24.5,
+  "variants": [
+   {
+    "onsetMs": 107.5,
+    "peakMs": 149.8,
+    "lufs": -24.5,
+    "lenMs": 271,
+    "limited": 0
+   },
+   {
+    "onsetMs": 147.2,
+    "peakMs": 147.3,
+    "lufs": -24.6,
+    "lenMs": 503,
+    "limited": 1
+   }
+  ]
+ },
+ "body_fall": {
+  "target": -17.6,
+  "variants": [
+   {
+    "onsetMs": 48.7,
+    "peakMs": 71.4,
+    "lufs": -21.3,
+    "lenMs": 913,
+    "limited": 1.5
+   },
+   {
+    "onsetMs": 146.4,
+    "peakMs": 159.4,
+    "lufs": -17.6,
+    "lenMs": 913,
+    "limited": 0
+   }
+  ]
+ },
+ "bolt:close": {
+  "target": -20.5,
+  "variants": [
+   {
+    "onsetMs": 163.9,
+    "peakMs": 169.2,
+    "lufs": -23.5,
+    "lenMs": 315,
+    "limited": 1.5
+   },
+   {
+    "onsetMs": 163.7,
+    "peakMs": 169.1,
+    "lufs": -23,
+    "lenMs": 321,
+    "limited": 1.5
+   }
+  ]
+ },
+ "bolt:open": {
+  "target": -20.7,
+  "variants": [
+   {
+    "onsetMs": 125.6,
+    "peakMs": 258,
+    "lufs": -20.8,
+    "lenMs": 362,
+    "limited": 1.5
+   },
+   {
+    "onsetMs": 121.5,
+    "peakMs": 257.9,
+    "lufs": -20.8,
+    "lenMs": 365,
+    "limited": 1.5
+   }
+  ]
+ },
+ "charge:lmg": {
+  "target": -19.3,
+  "variants": [
+   {
+    "onsetMs": 47.3,
+    "peakMs": 259,
+    "lufs": -19.4,
+    "lenMs": 535,
+    "limited": 0.2
+   },
+   {
+    "onsetMs": 190.3,
+    "peakMs": 259,
+    "lufs": -19.4,
+    "lenMs": 448,
+    "limited": 1.5
+   }
+  ]
+ },
+ "charge:pistol": {
+  "target": -22.4,
+  "variants": [
+   {
+    "onsetMs": 34.2,
+    "peakMs": 151.5,
+    "lufs": -22.4,
+    "lenMs": 209,
+    "limited": 0
+   },
+   {
+    "onsetMs": 50.5,
+    "peakMs": 151.2,
+    "lufs": -22.4,
+    "lenMs": 204,
+    "limited": 0
+   }
+  ]
+ },
+ "charge:rifle": {
+  "target": -20.8,
+  "variants": [
+   {
+    "onsetMs": 23.9,
+    "peakMs": 205,
+    "lufs": -20.8,
+    "lenMs": 440,
+    "limited": 0
+   },
+   {
+    "onsetMs": 144.1,
+    "peakMs": 205,
+    "lufs": -20.9,
+    "lenMs": 366,
+    "limited": 0.1
+   }
+  ]
+ },
+ "charge:smg": {
+  "target": -21.9,
+  "variants": [
+   {
+    "onsetMs": 120.7,
+    "peakMs": 178,
+    "lufs": -21.9,
+    "lenMs": 332,
+    "limited": 0
+   },
+   {
+    "onsetMs": 8.4,
+    "peakMs": 182.6,
+    "lufs": -21.9,
+    "lenMs": 397,
+    "limited": 0
+   }
+  ]
+ },
+ "cycle:bolt_manual": {
+  "target": -18.4,
+  "variants": [
+   {
+    "onsetMs": 177,
+    "peakMs": 296.6,
+    "lufs": -20.8,
+    "lenMs": 748,
+    "limited": 1.5
+   },
+   {
+    "onsetMs": 172.9,
+    "peakMs": 294.9,
+    "lufs": -20.3,
+    "lenMs": 754,
+    "limited": 1.5
+   }
+  ]
+ },
+ "cycle:pump": {
+  "target": -17.7,
+  "variants": [
+   {
+    "onsetMs": 183.9,
+    "peakMs": 431.3,
+    "lufs": -19.8,
+    "lenMs": 503,
+    "limited": 1.5
+   },
+   {
+    "onsetMs": 169.4,
+    "peakMs": 429.9,
+    "lufs": -21.1,
+    "lenMs": 623,
+    "limited": 1.5
+   },
+   {
+    "onsetMs": 171.1,
+    "peakMs": 428.8,
+    "lufs": -22.2,
+    "lenMs": 625,
+    "limited": 1.5
+   }
+  ]
+ },
+ "draw:pistol": {
+  "target": -25,
+  "variants": [
+   {
+    "onsetMs": 154.3,
+    "peakMs": 264.9,
+    "lufs": -25,
+    "lenMs": 462,
+    "limited": 0
+   },
+   {
+    "onsetMs": 259.4,
+    "peakMs": 260,
+    "lufs": -25.3,
+    "lenMs": 459,
+    "limited": 1.2
+   }
+  ]
+ },
+ "draw:rifle": {
+  "target": -21.8,
+  "variants": [
+   {
+    "onsetMs": 199.5,
+    "peakMs": 260,
+    "lufs": -22.8,
+    "lenMs": 420,
+    "limited": 1.5
+   },
+   {
+    "onsetMs": 55,
+    "peakMs": 340.2,
+    "lufs": -21.8,
+    "lenMs": 385,
+    "limited": 0
+   }
+  ]
+ },
+ "dry:pistol": {
+  "target": -30.1,
+  "variants": [
+   {
+    "onsetMs": 6.1,
+    "peakMs": 7,
+    "lufs": -30.1,
+    "lenMs": 72,
+    "limited": 0
+   },
+   {
+    "onsetMs": 5.6,
+    "peakMs": 6.6,
+    "lufs": -30.1,
+    "lenMs": 84,
+    "limited": 0
+   },
+   {
+    "onsetMs": 5.2,
+    "peakMs": 7,
+    "lufs": -30.1,
+    "lenMs": 133,
+    "limited": 0
+   }
+  ]
+ },
+ "dry:rifle": {
+  "target": -30.4,
+  "variants": [
+   {
+    "onsetMs": 5.2,
+    "peakMs": 5.8,
+    "lufs": -30.4,
+    "lenMs": 62,
+    "limited": 0
+   },
+   {
+    "onsetMs": 5.6,
+    "peakMs": 6.2,
+    "lufs": -30.4,
+    "lenMs": 80,
+    "limited": 0
+   },
+   {
+    "onsetMs": 5.5,
+    "peakMs": 7,
+    "lufs": -30.4,
+    "lenMs": 67,
+    "limited": 0
+   }
+  ]
+ },
+ "gear": {
+  "target": -28.2,
+  "variants": [
+   {
+    "onsetMs": 58.9,
+    "peakMs": 60,
+    "lufs": -28.2,
+    "lenMs": 310,
+    "limited": 0
+   },
+   {
+    "onsetMs": 48.2,
+    "peakMs": 58.9,
+    "lufs": -28.2,
+    "lenMs": 312,
+    "limited": 0
+   },
+   {
+    "onsetMs": 11.8,
+    "peakMs": 60,
+    "lufs": -28.2,
+    "lenMs": 288,
+    "limited": 0
+   },
+   {
+    "onsetMs": 59.8,
+    "peakMs": 130,
+    "lufs": -28.2,
+    "lenMs": 310,
+    "limited": 0
+   }
+  ]
+ },
+ "holster": {
+  "target": -24.2,
+  "variants": [
+   {
+    "onsetMs": 148,
+    "peakMs": 220,
+    "lufs": -24.3,
+    "lenMs": 507,
+    "limited": 0.3
+   },
+   {
+    "onsetMs": 219.4,
+    "peakMs": 220,
+    "lufs": -24.5,
+    "lenMs": 495,
+    "limited": 0.9
+   }
+  ]
+ },
+ "jump": {
+  "target": -22.6,
+  "variants": [
+   {
+    "onsetMs": 5.5,
+    "peakMs": 12,
+    "lufs": -22.7,
+    "lenMs": 317,
+    "limited": 0.3
+   },
+   {
+    "onsetMs": 8.7,
+    "peakMs": 78.7,
+    "lufs": -22.6,
+    "lenMs": 292,
+    "limited": 0
+   }
+  ]
+ },
+ "knife:concrete": {
+  "target": -23.2,
+  "variants": [
+   {
+    "onsetMs": 4.5,
+    "peakMs": 7,
+    "lufs": -23.2,
+    "lenMs": 140,
+    "limited": 0
+   },
+   {
+    "onsetMs": 3.9,
+    "peakMs": 7,
+    "lufs": -23.2,
+    "lenMs": 190,
+    "limited": 0
+   },
+   {
+    "onsetMs": 4.1,
+    "peakMs": 8.4,
+    "lufs": -23.2,
+    "lenMs": 207,
+    "limited": 0
+   }
+  ]
+ },
+ "knife:draw": {
+  "target": -21.1,
+  "variants": [
+   {
+    "onsetMs": 119.2,
+    "peakMs": 130,
+    "lufs": -21.1,
+    "lenMs": 313,
+    "limited": 0
+   },
+   {
+    "onsetMs": 116.5,
+    "peakMs": 130,
+    "lufs": -21.1,
+    "lenMs": 313,
+    "limited": 0
+   }
+  ]
+ },
+ "knife:metal": {
+  "target": -23.9,
+  "variants": [
+   {
+    "onsetMs": 4,
+    "peakMs": 7,
+    "lufs": -23.9,
+    "lenMs": 254,
+    "limited": 0
+   },
+   {
+    "onsetMs": 4,
+    "peakMs": 7,
+    "lufs": -23.9,
+    "lenMs": 314,
+    "limited": 0
+   },
+   {
+    "onsetMs": 4.2,
+    "peakMs": 7,
+    "lufs": -23.9,
+    "lenMs": 332,
+    "limited": 0
+   }
+  ]
+ },
+ "knife:stab": {
+  "target": -21.5,
+  "variants": [
+   {
+    "onsetMs": 57.6,
+    "peakMs": 72.7,
+    "lufs": -21.5,
+    "lenMs": 212,
+    "limited": 0
+   },
+   {
+    "onsetMs": 48.5,
+    "peakMs": 75.9,
+    "lufs": -21.5,
+    "lenMs": 313,
+    "limited": 0
+   },
+   {
+    "onsetMs": 19.3,
+    "peakMs": 75.7,
+    "lufs": -21.5,
+    "lenMs": 313,
+    "limited": 0
+   }
+  ]
+ },
+ "knife:wood": {
+  "target": -23.7,
+  "variants": [
+   {
+    "onsetMs": 4.5,
+    "peakMs": 7.4,
+    "lufs": -23.7,
+    "lenMs": 228,
+    "limited": 0
+   },
+   {
+    "onsetMs": 5.4,
+    "peakMs": 7,
+    "lufs": -23.7,
+    "lenMs": 225,
+    "limited": 0
+   },
+   {
+    "onsetMs": 4,
+    "peakMs": 6.1,
+    "lufs": -23.8,
+    "lenMs": 215,
+    "limited": 0.6
+   }
+  ]
+ },
+ "knife:world": {
+  "target": -22.9,
+  "variants": [
+   {
+    "onsetMs": 4.3,
+    "peakMs": 7.2,
+    "lufs": -22.9,
+    "lenMs": 309,
+    "limited": 0
+   },
+   {
+    "onsetMs": 6.7,
+    "peakMs": 7,
+    "lufs": -22.9,
+    "lenMs": 301,
+    "limited": 0
+   }
+  ]
+ },
+ "land:concrete": {
+  "target": -21,
+  "variants": [
+   {
+    "onsetMs": 7,
+    "peakMs": 8.5,
+    "lufs": -22.7,
+    "lenMs": 175,
+    "limited": 1.5
+   },
+   {
+    "onsetMs": 7,
+    "peakMs": 7.2,
+    "lufs": -23,
+    "lenMs": 176,
+    "limited": 1.5
+   }
+  ]
+ },
+ "land:dirt": {
+  "target": -21.5,
+  "variants": [
+   {
+    "onsetMs": 7.1,
+    "peakMs": 9,
+    "lufs": -21.5,
+    "lenMs": 439,
+    "limited": 0
+   },
+   {
+    "onsetMs": 7,
+    "peakMs": 14,
+    "lufs": -21.5,
+    "lenMs": 420,
+    "limited": 0
+   }
+  ]
+ },
+ "land:gravel": {
+  "target": -20.5,
+  "variants": [
+   {
+    "onsetMs": 6.6,
+    "peakMs": 15,
+    "lufs": -20.6,
+    "lenMs": 461,
+    "limited": 0.8
+   },
+   {
+    "onsetMs": 7,
+    "peakMs": 19.2,
+    "lufs": -20.6,
+    "lenMs": 469,
+    "limited": 0.4
+   }
+  ]
+ },
+ "land:metal": {
+  "target": -20.5,
+  "variants": [
+   {
+    "onsetMs": 7,
+    "peakMs": 13.7,
+    "lufs": -20.5,
+    "lenMs": 253,
+    "limited": 0.1
+   },
+   {
+    "onsetMs": 6.9,
+    "peakMs": 13.2,
+    "lufs": -20.6,
+    "lenMs": 289,
+    "limited": 1.1
+   }
+  ]
+ },
+ "land:sand": {
+  "target": -22,
+  "variants": [
+   {
+    "onsetMs": 4.5,
+    "peakMs": 30.9,
+    "lufs": -22,
+    "lenMs": 446,
+    "limited": 0
+   },
+   {
+    "onsetMs": 8.1,
+    "peakMs": 30,
+    "lufs": -26.3,
+    "lenMs": 451,
+    "limited": 1.5
+   },
+   {
+    "onsetMs": 8.9,
+    "peakMs": 30,
+    "lufs": -22.2,
+    "lenMs": 442,
+    "limited": 1.5
+   }
+  ]
+ },
+ "land:soft": {
+  "target": -23.5,
+  "variants": [
+   {
+    "onsetMs": 7.2,
+    "peakMs": 14,
+    "lufs": -23.5,
+    "lenMs": 255,
+    "limited": 0
+   },
+   {
+    "onsetMs": 8,
+    "peakMs": 12.6,
+    "lufs": -23.5,
+    "lenMs": 239,
+    "limited": 0
+   }
+  ]
+ },
+ "land:tile": {
+  "target": -21.5,
+  "variants": [
+   {
+    "onsetMs": 7,
+    "peakMs": 7.6,
+    "lufs": -23.1,
+    "lenMs": 236,
+    "limited": 1.5
+   },
+   {
+    "onsetMs": 7,
+    "peakMs": 7.8,
+    "lufs": -23.4,
+    "lenMs": 232,
+    "limited": 1.5
+   }
+  ]
+ },
+ "land:wood": {
+  "target": -21,
+  "variants": [
+   {
+    "onsetMs": 6.6,
+    "peakMs": 8.6,
+    "lufs": -21,
+    "lenMs": 360,
+    "limited": 0
+   },
+   {
+    "onsetMs": 7,
+    "peakMs": 8.3,
+    "lufs": -21,
+    "lenMs": 389,
+    "limited": 0
+   }
+  ]
+ },
+ "mag_in:bolt": {
+  "target": -23.7,
+  "variants": [
+   {
+    "onsetMs": 21.5,
+    "peakMs": 23,
+    "lufs": -24.1,
+    "lenMs": 333,
+    "limited": 1.5
+   },
+   {
+    "onsetMs": 22,
+    "peakMs": 22.4,
+    "lufs": -24.7,
+    "lenMs": 320,
+    "limited": 1.5
+   }
+  ]
+ },
+ "mag_in:rifle": {
+  "target": -24.2,
+  "variants": [
+   {
+    "onsetMs": 27.3,
+    "peakMs": 27.5,
+    "lufs": -26.6,
+    "lenMs": 160,
+    "limited": 1.5
+   },
+   {
+    "onsetMs": 27.1,
+    "peakMs": 27.4,
+    "lufs": -25.2,
+    "lenMs": 183,
+    "limited": 1.5
+   },
+   {
+    "onsetMs": 25.9,
+    "peakMs": 26.2,
+    "lufs": -26.1,
+    "lenMs": 194,
+    "limited": 1.5
+   }
+  ]
+ },
+ "mag_in:smg": {
+  "target": -25.4,
+  "variants": [
+   {
+    "onsetMs": 22.8,
+    "peakMs": 22.9,
+    "lufs": -27.8,
+    "lenMs": 272,
+    "limited": 1.5
+   },
+   {
+    "onsetMs": 5,
+    "peakMs": 20.3,
+    "lufs": -25.5,
+    "lenMs": 157,
+    "limited": 1.5
+   }
+  ]
+ },
+ "mag_out:bolt": {
+  "target": -22.9,
+  "variants": [
+   {
+    "onsetMs": 4.6,
+    "peakMs": 7,
+    "lufs": -26.1,
+    "lenMs": 128,
+    "limited": 1.5
+   },
+   {
+    "onsetMs": 4.9,
+    "peakMs": 5.1,
+    "lufs": -23.9,
+    "lenMs": 163,
+    "limited": 1.5
+   }
+  ]
+ },
+ "mag_out:rifle": {
+  "target": -24.2,
+  "variants": [
+   {
+    "onsetMs": 5.2,
+    "peakMs": 5.3,
+    "lufs": -24.6,
+    "lenMs": 149,
+    "limited": 0.6
+   },
+   {
+    "onsetMs": 4.9,
+    "peakMs": 7,
+    "lufs": -26.2,
+    "lenMs": 121,
+    "limited": 1.5
+   }
+  ]
+ },
+ "mag_out:smg": {
+  "target": -25,
+  "variants": [
+   {
+    "onsetMs": 6.7,
+    "peakMs": 7,
+    "lufs": -27.7,
+    "lenMs": 272,
+    "limited": 1.5
+   },
+   {
+    "onsetMs": 5.9,
+    "peakMs": 6.2,
+    "lufs": -25,
+    "lenMs": 139,
+    "limited": 0
+   }
+  ]
+ },
+ "pin_pull": {
+  "target": -21.9,
+  "variants": [
+   {
+    "onsetMs": 39.5,
+    "peakMs": 39.7,
+    "lufs": -22.1,
+    "lenMs": 313,
+    "limited": 1.4
+   },
+   {
+    "onsetMs": 39.1,
+    "peakMs": 40,
+    "lufs": -26.7,
+    "lenMs": 286,
+    "limited": 1.5
+   }
+  ]
+ },
+ "release:rifle": {
+  "target": -23.6,
+  "variants": [
+   {
+    "onsetMs": 35.5,
+    "peakMs": 36,
+    "lufs": -23.7,
+    "lenMs": 201,
+    "limited": 0.1
+   },
+   {
+    "onsetMs": 34.7,
+    "peakMs": 39.9,
+    "lufs": -23.6,
+    "lenMs": 194,
+    "limited": 0
+   }
+  ]
+ },
+ "respawn": {
+  "target": -20.1,
+  "variants": [
+   {
+    "onsetMs": 229.6,
+    "peakMs": 300.4,
+    "lufs": -20.1,
+    "lenMs": 665,
+    "limited": 0
+   }
+  ]
+ },
+ "shell_insert": {
+  "target": -25,
+  "variants": [
+   {
+    "onsetMs": 32.3,
+    "peakMs": 33,
+    "lufs": -29.1,
+    "lenMs": 112,
+    "limited": 1.5
+   },
+   {
+    "onsetMs": 32.6,
+    "peakMs": 32.7,
+    "lufs": -30.1,
+    "lenMs": 213,
+    "limited": 1.5
+   },
+   {
+    "onsetMs": 32.6,
+    "peakMs": 33,
+    "lufs": -30.4,
+    "lenMs": 200,
+    "limited": 1.5
+   },
+   {
+    "onsetMs": 32.3,
+    "peakMs": 32.6,
+    "lufs": -29.3,
+    "lenMs": 210,
+    "limited": 1.5
+   }
+  ]
+ },
+ "slide": {
+  "target": -13.4,
+  "variants": [
+   {
+    "onsetMs": 21,
+    "peakMs": 248.1,
+    "lufs": -17.5,
+    "lenMs": 963,
+    "limited": 1.5
+   },
+   {
+    "onsetMs": 19.5,
+    "peakMs": 263.7,
+    "lufs": -17.6,
+    "lenMs": 963,
+    "limited": 1.5
+   }
+  ]
+ },
+ "step:concrete": {
+  "target": -25.5,
+  "variants": [
+   {
+    "onsetMs": 7,
+    "peakMs": 8.5,
+    "lufs": -25.6,
+    "lenMs": 131,
+    "limited": 0.5
+   },
+   {
+    "onsetMs": 7,
+    "peakMs": 22.5,
+    "lufs": -25.5,
+    "lenMs": 121,
+    "limited": 0
+   },
+   {
+    "onsetMs": 7,
+    "peakMs": 8.9,
+    "lufs": -25.5,
+    "lenMs": 120,
+    "limited": 0
+   },
+   {
+    "onsetMs": 7,
+    "peakMs": 7.2,
+    "lufs": -25.6,
+    "lenMs": 137,
+    "limited": 0.6
+   },
+   {
+    "onsetMs": 7,
+    "peakMs": 7.2,
+    "lufs": -26.3,
+    "lenMs": 147,
+    "limited": 1.4
+   },
+   {
+    "onsetMs": 6.9,
+    "peakMs": 7.2,
+    "lufs": -25.6,
+    "lenMs": 175,
+    "limited": 0.9
+   }
+  ]
+ },
+ "step:dirt": {
+  "target": -26,
+  "variants": [
+   {
+    "onsetMs": 9.2,
+    "peakMs": 30,
+    "lufs": -26,
+    "lenMs": 313,
+    "limited": 0
+   },
+   {
+    "onsetMs": 6.5,
+    "peakMs": 71.3,
+    "lufs": -26,
+    "lenMs": 313,
+    "limited": 0
+   },
+   {
+    "onsetMs": 7.1,
+    "peakMs": 9,
+    "lufs": -26,
+    "lenMs": 313,
+    "limited": 0
+   },
+   {
+    "onsetMs": 7,
+    "peakMs": 11.6,
+    "lufs": -26,
+    "lenMs": 313,
+    "limited": 0
+   },
+   {
+    "onsetMs": 7,
+    "peakMs": 14,
+    "lufs": -26,
+    "lenMs": 313,
+    "limited": 0
+   },
+   {
+    "onsetMs": 7,
+    "peakMs": 21.1,
+    "lufs": -26,
+    "lenMs": 313,
+    "limited": 0
+   }
+  ]
+ },
+ "step:gravel": {
+  "target": -25,
+  "variants": [
+   {
+    "onsetMs": 6.6,
+    "peakMs": 15,
+    "lufs": -25,
+    "lenMs": 294,
+    "limited": 0
+   },
+   {
+    "onsetMs": 7.4,
+    "peakMs": 14.9,
+    "lufs": -25,
+    "lenMs": 313,
+    "limited": 0
+   },
+   {
+    "onsetMs": 10.2,
+    "peakMs": 89,
+    "lufs": -25.1,
+    "lenMs": 281,
+    "limited": 1.3
+   },
+   {
+    "onsetMs": 7,
+    "peakMs": 19.2,
+    "lufs": -25,
+    "lenMs": 313,
+    "limited": 0
+   },
+   {
+    "onsetMs": 7,
+    "peakMs": 19.1,
+    "lufs": -25,
+    "lenMs": 313,
+    "limited": 0
+   },
+   {
+    "onsetMs": 6.9,
+    "peakMs": 20.1,
+    "lufs": -25,
+    "lenMs": 275,
+    "limited": 0
+   }
+  ]
+ },
+ "step:metal": {
+  "target": -25,
+  "variants": [
+   {
+    "onsetMs": 7.3,
+    "peakMs": 13.2,
+    "lufs": -25,
+    "lenMs": 178,
+    "limited": 0
+   },
+   {
+    "onsetMs": 8.3,
+    "peakMs": 16.5,
+    "lufs": -25,
+    "lenMs": 175,
+    "limited": 0
+   },
+   {
+    "onsetMs": 6.5,
+    "peakMs": 26.8,
+    "lufs": -25,
+    "lenMs": 187,
+    "limited": 0
+   },
+   {
+    "onsetMs": 7,
+    "peakMs": 14.2,
+    "lufs": -25,
+    "lenMs": 161,
+    "limited": 0
+   },
+   {
+    "onsetMs": 8.4,
+    "peakMs": 16.4,
+    "lufs": -25,
+    "lenMs": 159,
+    "limited": 0
+   },
+   {
+    "onsetMs": 7,
+    "peakMs": 15.9,
+    "lufs": -25,
+    "lenMs": 170,
+    "limited": 0
+   }
+  ]
+ },
+ "step:sand": {
+  "target": -26.5,
+  "variants": [
+   {
+    "onsetMs": 13.3,
+    "peakMs": 34.7,
+    "lufs": -26.5,
+    "lenMs": 333,
+    "limited": 0
+   },
+   {
+    "onsetMs": 15.3,
+    "peakMs": 45.4,
+    "lufs": -26.5,
+    "lenMs": 333,
+    "limited": 0
+   },
+   {
+    "onsetMs": 7.4,
+    "peakMs": 38.6,
+    "lufs": -26.5,
+    "lenMs": 333,
+    "limited": 0
+   },
+   {
+    "onsetMs": 7.8,
+    "peakMs": 41.1,
+    "lufs": -26.5,
+    "lenMs": 331,
+    "limited": 0
+   },
+   {
+    "onsetMs": 7,
+    "peakMs": 18.9,
+    "lufs": -26.5,
+    "lenMs": 330,
+    "limited": 0
+   },
+   {
+    "onsetMs": 7,
+    "peakMs": 25,
+    "lufs": -26.5,
+    "lenMs": 333,
+    "limited": 0
+   }
+  ]
+ },
+ "step:soft": {
+  "target": -28,
+  "variants": [
+   {
+    "onsetMs": 7.3,
+    "peakMs": 11.4,
+    "lufs": -28,
+    "lenMs": 191,
+    "limited": 0
+   },
+   {
+    "onsetMs": 7,
+    "peakMs": 14.1,
+    "lufs": -28,
+    "lenMs": 162,
+    "limited": 0
+   },
+   {
+    "onsetMs": 8.2,
+    "peakMs": 24.8,
+    "lufs": -28,
+    "lenMs": 182,
+    "limited": 0
+   },
+   {
+    "onsetMs": 7.2,
+    "peakMs": 14,
+    "lufs": -28,
+    "lenMs": 185,
+    "limited": 0
+   },
+   {
+    "onsetMs": 8,
+    "peakMs": 12.6,
+    "lufs": -28,
+    "lenMs": 204,
+    "limited": 0
+   },
+   {
+    "onsetMs": 7,
+    "peakMs": 15.6,
+    "lufs": -28,
+    "lenMs": 180,
+    "limited": 0
+   }
+  ]
+ },
+ "step:tile": {
+  "target": -26,
+  "variants": [
+   {
+    "onsetMs": 7,
+    "peakMs": 8.5,
+    "lufs": -26,
+    "lenMs": 194,
+    "limited": 0
+   },
+   {
+    "onsetMs": 7,
+    "peakMs": 7.6,
+    "lufs": -26.2,
+    "lenMs": 185,
+    "limited": 0.6
+   },
+   {
+    "onsetMs": 7,
+    "peakMs": 7.8,
+    "lufs": -26.4,
+    "lenMs": 167,
+    "limited": 1.2
+   },
+   {
+    "onsetMs": 7,
+    "peakMs": 7.5,
+    "lufs": -28.7,
+    "lenMs": 160,
+    "limited": 1.5
+   },
+   {
+    "onsetMs": 7,
+    "peakMs": 14.7,
+    "lufs": -26,
+    "lenMs": 186,
+    "limited": 0
+   },
+   {
+    "onsetMs": 7,
+    "peakMs": 10.5,
+    "lufs": -26,
+    "lenMs": 253,
+    "limited": 0
+   }
+  ]
+ },
+ "step:wood": {
+  "target": -25.5,
+  "variants": [
+   {
+    "onsetMs": 7,
+    "peakMs": 36.5,
+    "lufs": -25.5,
+    "lenMs": 251,
+    "limited": 0
+   },
+   {
+    "onsetMs": 6.3,
+    "peakMs": 11.1,
+    "lufs": -25.7,
+    "lenMs": 123,
+    "limited": 0.8
+   },
+   {
+    "onsetMs": 6.6,
+    "peakMs": 8.6,
+    "lufs": -25.5,
+    "lenMs": 210,
+    "limited": 0
+   },
+   {
+    "onsetMs": 7,
+    "peakMs": 7.9,
+    "lufs": -25.5,
+    "lenMs": 179,
+    "limited": 0
+   },
+   {
+    "onsetMs": 7,
+    "peakMs": 34.7,
+    "lufs": -25.5,
+    "lenMs": 145,
+    "limited": 0
+   },
+   {
+    "onsetMs": 7,
+    "peakMs": 9.6,
+    "lufs": -25.5,
+    "lenMs": 232,
+    "limited": 0
+   }
+  ]
+ },
+ "throw": {
+  "target": -19.6,
+  "variants": [
+   {
+    "onsetMs": 106.6,
+    "peakMs": 160.4,
+    "lufs": -19.6,
+    "lenMs": 410,
+    "limited": 0
+   },
+   {
+    "onsetMs": 115.4,
+    "peakMs": 160.5,
+    "lufs": -19.6,
+    "lenMs": 420,
+    "limited": 0
+   },
+   {
+    "onsetMs": 102.8,
+    "peakMs": 174.1,
+    "lufs": -19.6,
+    "lenMs": 408,
+    "limited": 0
+   }
+  ]
+ },
+ "vault": {
+  "target": -19.5,
+  "variants": [
+   {
+    "onsetMs": 11.9,
+    "peakMs": 12,
+    "lufs": -22.6,
+    "lenMs": 633,
+    "limited": 1.5
+   },
+   {
+    "onsetMs": 11.9,
+    "peakMs": 12,
+    "lufs": -22.6,
+    "lenMs": 633,
+    "limited": 1.5
+   }
+  ]
+ }
+}

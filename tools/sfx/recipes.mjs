@@ -11,6 +11,7 @@ import { ACTIONS } from '../../client/src/audio/synth/weaponAction.js';
 import { makeRng, biquad, hp1, lp1, reverb } from '../../client/src/audio/synth/dsp.js';
 import { sub, pad, midi } from '../../client/src/audio/synth/tonal.js';
 import { click, thunk } from '../../client/src/audio/synth/parts.js';
+import { FOLEY_RECIPES, FOLEY_REFERENCE_LUFS } from './foley.mjs';
 
 /**
  * The momentary loudness (LUFS, BS.1770 400 ms) of variant 0 of each synthesised sound on main
@@ -29,6 +30,8 @@ export const REFERENCE_LUFS = Object.freeze({
   // the sidearms' reloads (main 7919bd8, 2026-11-22)
   'mag_out:pistol': -27.1, 'mag_in:pistol': -26.4, 'release:pistol': -27.0,
   'cyl:open': -24.5, 'cyl:eject': -22.3, 'cyl:load': -21.6, 'cyl:close': -23.3,
+  // the weapon handling and movement foley (foley.mjs)
+  ...FOLEY_REFERENCE_LUFS,
 });
 
 /** Seconds into the knife's swing sound at which the whoosh peaks (mix.js KNIFE_SWING_CUT: the cut). */
@@ -615,4 +618,7 @@ export const RECIPES = [
   ui('ui:error', 'ui-error', ['uiError4', 'uiError3']),
   ui('ui:toggle', 'ui-toggle', ['uiToggle1', 'uiToggle2']),
   ui('ui:tick', 'ui-tick', ['uiTick1']),
+
+  // ---- the weapon handling and movement foley: recordings only (foley.mjs) ----
+  ...FOLEY_RECIPES,
 ];

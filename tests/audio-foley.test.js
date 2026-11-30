@@ -1,0 +1,347 @@
+// audio: the recorded weapon handling and movement foley (rec-foley, CONTRACT 9.11). Every id in its
+// scope plays recordings only (the table's `synth: false`): never its synthesised recipe in a match,
+// silent until its files are in; the footsteps alternate feet; the files are CC0, within their own
+// size budget, timed to the first-person beats, and levelled so a footstep never outdoes a shot.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { SAMPLE_FILES } from '../client/src/audio/sampleFiles.js';
+import { createSamples } from '../client/src/audio/samples.js';
+import { createBank } from '../client/src/audio/bank.js';
+import { CATEGORY, STEP_KIND, WEAPON_LEVEL, KNIFE_STAB_THRUST } from '../client/src/audio/mix.js';
+import { accentOf } from '../client/src/audio/synth/mech.js';
+import { buildCatalogue } from '../client/src/audio/synth/catalogue.js';
+import { WEAPONS, WEAPON_LIST } from '../shared/weapons.js';
+import { FOOTSTEP_CLASSES } from '../shared/materials.js';
+import { FOLEY_SCOPE, FOLEY_NOT_COVERED, FOLEY_SOURCES, FOLEY_RECIPES, FOLEY_REFERENCE_LUFS, FOLEY_RATE } from '../tools/sfx/foley.mjs';
+import { REFERENCE_LUFS } from '../tools/sfx/recipes.mjs';
+import { SOURCES } from '../tools/sfx/sources.mjs';
+import { EV, createEventBus } from '../shared/events.js';
+import { FakeAudioContext } from '../client/src/audio/dev/fakeContext.mjs';
+import { createAudio } from '../client/src/audio/index.js';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const MEASURED = JSON.parse(readFileSync(join(ROOT, 'tools', 'sfx', 'measured.json'), 'utf8'));
+/** The foley's own budget: both formats together, and what one browser downloads (Opus in WebM). */
+const FOLEY_BUDGET_ALL = 1.2 * 1024 * 1024;
+const FOLEY_BUDGET_WEBM = 560 * 1024;
+const covered = FOLEY_SCOPE.filter((id) => !(id in FOLEY_NOT_COVERED));
+
+test('foley: the scope is the 58 ids that were synthesised; each has recorded files or a stated reason, never both', () => {
+  assert.equal(FOLEY_SCOPE.length, 58);
+  assert.equal(new Set(FOLEY_SCOPE).size, 58);
+  const ids = new Set(buildCatalogue().map((e) => e.id));
+  for (const id of FOLEY_SCOPE) assert.ok(ids.has(id), `${id} is a catalogue id`);
+  for (const [id, why] of Object.entries(FOLEY_NOT_COVERED)) {
+    assert.ok(FOLEY_SCOPE.includes(id), `${id} is in scope`);
+    assert.ok(typeof why === 'string' && why.length > 20, `${id}: a reason`);
+    assert.equal(SAMPLE_FILES[id], undefined, `${id}: no file shipped for it`);
+  }
+  for (const id of covered) {
+    const e = SAMPLE_FILES[id];
+    assert.ok(e, `${id} has recorded files`);
+    assert.equal(e.synth, false, `${id} plays its recordings only`);
+    assert.ok(FOLEY_RECIPES.some((r) => r.id === id && r.recordedOnly), `${id}: its recipe is recorded-only`);
+  }
+  // nothing else is recorded-only: the guns, hits and the rest keep their fallbacks
+  for (const [id, e] of Object.entries(SAMPLE_FILES)) if (e.synth === false) assert.ok(FOLEY_SCOPE.includes(id), `${id} is foley`);
+});
+
+test('foley: footsteps have 4-6 takes per surface (consecutive steps: even and odd are the two feet), and two kinds of a landing', () => {
+  for (const c of FOOTSTEP_CLASSES) {
+    const step = SAMPLE_FILES[`step:${c}`];
+    assert.ok(step.files.length >= 4 && step.files.length <= 6 && step.files.length % 2 === 0, `step:${c}: ${step.files.length} takes, an even count`);
+    assert.ok(SAMPLE_FILES[`land:${c}`].files.length >= 2, `land:${c}: at least two takes`);
+  }
+  const handling = covered.filter((id) => !/^(step|land):/.test(id));
+  const single = handling.filter((id) => SAMPLE_FILES[id].files.length < 2);
+  assert.ok(single.length <= 6, `few handling sounds have one take only: ${single.join(', ')}`);
+});
+
+test('foley: every source is a CC0 recording with its page and author, credited in LICENSES.md', () => {
+  const md = readFileSync(join(ROOT, 'client', 'public', 'audio', 'LICENSES.md'), 'utf8');
+  for (const [key, s] of Object.entries(FOLEY_SOURCES)) {
+    assert.match(s.url, /^https:\/\/freesound\.org\/people\/[^/]+\/sounds\/\d+\/$/, key);
+    assert.match(s.licence, /^CC0 1\.0 /, `${key}: CC0`);
+    assert.ok(s.author && s.title && s.note, key);
+  }
+  for (const id of covered) {
+    for (const key of SAMPLE_FILES[id].sources) {
+      // the foley's own recordings, or the knife swing's whooshes (the stab's thrust): CC0 either way
+      const s = FOLEY_SOURCES[key] || SOURCES[key];
+      assert.ok(s && /^CC0 1\.0 /.test(s.licence), `${id}: ${key} is a CC0 source`);
+      const row = md.split('\n').find((l) => l.startsWith(`| ${key} |`));
+      assert.ok(row && row.includes(s.url) && row.includes(s.author), `${key} is credited`);
+    }
+    assert.ok(md.includes(`\`${id}\``), `${id} is listed`);
+  }
+});
+
+test('foley: no synthesised layer: the recipes import filters only, never a generator', () => {
+  const src = readFileSync(join(ROOT, 'tools', 'sfx', 'foley.mjs'), 'utf8');
+  const imports = [...src.matchAll(/^import .* from '([^']+)';$/gm)].map((m) => m[1]);
+  assert.deepEqual(imports.sort(), ['../../client/src/audio/synth/dspCore.js', '../../shared/materials.js', '../../shared/weapons.js'].sort());
+  const names = /import \{([^}]+)\} from '..\/..\/client\/src\/audio\/synth\/dspCore.js'/.exec(src)[1].split(',').map((s) => s.trim());
+  for (const n of names) assert.ok(['biquad', 'hp1', 'lp1'].includes(n), `${n}: a filter`);
+  for (const r of FOLEY_RECIPES) assert.ok(r.sources.length > 0 && r.sources.every((k) => SOURCES[k]), r.id);
+  // every foley recording is used, and only recordings are (the knife swing's whooshes besides)
+  const used = new Set(FOLEY_RECIPES.flatMap((r) => r.sources));
+  for (const key of Object.keys(FOLEY_SOURCES)) assert.ok(used.has(key), `${key} is used`);
+  for (const key of used) assert.ok(FOLEY_SOURCES[key] || ['whipWoosh', 'cableSwoosh'].includes(key), key);
+});
+
+test('foley: within its size budget, at the foley bit rates', () => {
+  let all = 0;
+  let webm = 0;
+  for (const id of covered) all += SAMPLE_FILES[id].bytes;
+  for (const id of covered) {
+    for (const f of SAMPLE_FILES[id].files) webm += readFileSync(join(ROOT, 'client', 'public', 'audio', `${f}.webm`)).length;
+  }
+  assert.ok(all <= FOLEY_BUDGET_ALL, `foley ${all} B in both formats, within ${FOLEY_BUDGET_ALL}`);
+  assert.ok(webm <= FOLEY_BUDGET_WEBM, `foley ${webm} B of Opus, within ${FOLEY_BUDGET_WEBM}`);
+  assert.deepEqual({ ...FOLEY_RATE }, { webm: 48, mp3: 64 });
+});
+
+test('foley: levelled to the frozen targets; a sprinting step, even a hard landing, stays under the quietest shot', () => {
+  for (const id of covered) {
+    const m = MEASURED[id];
+    assert.ok(m, `${id} was measured by the build`);
+    assert.equal(m.target, REFERENCE_LUFS[id] ?? FOLEY_REFERENCE_LUFS[id], `${id}: the frozen target`);
+    for (const [i, v] of m.variants.entries()) {
+      // at the target, or under it where reaching it would take more than 1.5 dB of limiting (a sharp click)
+      assert.ok(v.lufs <= m.target + 0.5 && v.lufs >= m.target - 8, `${id} v${i}: ${v.lufs} LUFS against ${m.target}`);
+      if (v.lufs < m.target - 0.6) assert.ok(v.limited >= 1.4, `${id} v${i}: under its target only to spare its transient`);
+      assert.ok(v.limited <= 1.55, `${id} v${i}: limited ${v.limited} dB`);
+    }
+  }
+  // the quietest shot at its own position: its file's loudness, its class level, the category's
+  const db = (g) => 20 * Math.log10(g);
+  const shot = Math.min(...WEAPON_LIST.filter((w) => w.soundClass).map((w) => REFERENCE_LUFS[`shot:${w.id}`] + db(WEAPON_LEVEL[w.soundClass] * CATEGORY.shot.gain)));
+  for (const c of FOOTSTEP_CLASSES) {
+    const step = MEASURED[`step:${c}`];
+    if (!step) continue;
+    const sprint = Math.max(...step.variants.map((v) => v.lufs)) + db(CATEGORY.step.gain * STEP_KIND.sprint.gain);
+    assert.ok(sprint <= shot - 2, `a sprint step on ${c} (${sprint.toFixed(1)}) is 2 LU under the quietest shot (${shot.toFixed(1)})`);
+    const land = MEASURED[`land:${c}`];
+    // a jump's landing (about 0.72 of a hard one) at full level, a hard landing at its most (1.25 x 1.2)
+    const typical = Math.max(...land.variants.map((v) => v.lufs)) + db(CATEGORY.land.gain * 0.72);
+    assert.ok(typical <= shot, `a landing on ${c} (${typical.toFixed(1)}) under the quietest shot (${shot.toFixed(1)})`);
+  }
+});
+
+test('foley: each reload, cycle and knife sound is loudest where its beat is (accentOf, 3 ms of padding)', () => {
+  const ACCENTED = ['charge:rifle', 'charge:smg', 'charge:pistol', 'charge:lmg', 'release:rifle', 'bolt:open', 'bolt:close', 'cycle:pump', 'belt:open', 'belt:close'];
+  for (const id of covered) {
+    const m = MEASURED[id];
+    const want = id === 'knife:stab' ? KNIFE_STAB_THRUST * 1000 + 3 : ACCENTED.includes(id) ? accentOf(id) * 1000 + 3 : null;
+    if (want !== null) {
+      // the bolt closing has two hits on the view's beats: pushed home (0.17 s) and locked (accentOf, 0.26 s)
+      const also = id === 'bolt:close' ? 170 + 3 : want;
+      for (const [i, v] of m.variants.entries()) assert.ok(Math.abs(v.peakMs - want) <= 15 || Math.abs(v.peakMs - also) <= 15, `${id} v${i}: loudest at ${v.peakMs} ms, its beat at ${want.toFixed(0)}`);
+    } else if (/^(mag_in|mag_out|shell_insert|dry|belt:box|knife:(metal|wood|concrete|world))/.test(id)) {
+      // the hit is the sound's start: the seat, the release, the click, the blade meeting the world
+      for (const [i, v] of m.variants.entries()) assert.ok(v.peakMs <= 40, `${id} v${i}: loudest at ${v.peakMs} ms, at its start`);
+    } else if (/^(step|land):/.test(id)) {
+      // the heel lands as the step event comes: the sound starts at once (its crunch may peak later)
+      for (const [i, v] of m.variants.entries()) assert.ok(v.onsetMs <= 30, `${id} v${i}: starts at ${v.onsetMs} ms`);
+    }
+  }
+  // the pump's strokes are the view's (view/actions.js PUMP: back at 0.3, home at 0.7 of the cycle)
+  assert.ok(Math.abs(accentOf('cycle:pump') - 0.7 * WEAPONS.hammer.cycleTime) < 1e-9);
+});
+
+// ------------------------------------------------------------ the engine --
+
+test('bank: a recorded-only id never renders nor plays its recipe: silent until its files come, and for good when they fail', async () => {
+  const bank = createBank({ useWorker: false, deferred: ['step:concrete', 'ui:click'], recordedOnly: ['step:concrete'] });
+  const ac = new FakeAudioContext();
+  const step = bank.get('step:concrete');
+  assert.equal(bank.buffer(step, 0, ac), null, 'no recipe on demand');
+  assert.ok(bank.buffer(bank.get('ui:click'), 0, ac), 'an id with a fallback still renders it');
+  bank.warm(true);
+  bank.prioritise(['step:concrete', 'jump']);
+  // the background queue runs (on this thread, in slices): the other ids render, this one never does
+  for (let i = 0; i < 60 && bank.readyVariant(bank.get('jump')) < 0; i++) await new Promise((r) => setTimeout(r, 15));
+  assert.ok(bank.readyVariant(bank.get('jump')) >= 0, 'the queue ran');
+  assert.equal(bank.readyVariant(step), -1, 'nothing rendered in the background either');
+  bank.release('step:concrete');
+  await new Promise((r) => setTimeout(r, 60));
+  assert.equal(bank.readyVariant(step), -1, 'released (its files failed): still nothing rendered');
+  assert.equal(bank.buffer(step, 0, ac, true), null, 'files failed: still silent, even forced');
+  const bufs = [0, 1, 2, 3, 4, 5].map((i) => {
+    const b = ac.createBuffer(1, 100 + i, 48000);
+    b.getChannelData(0).fill(0.1);
+    return b;
+  });
+  bank.install('step:concrete', bufs);
+  assert.equal(bank.buffer(step, 3, ac), bufs[3], 'its files play once installed');
+  bank.dispose();
+});
+
+test('bank: footsteps alternate feet: a foot picks only that parity of a recorded walk, never the take played last', () => {
+  const bank = createBank({ useWorker: false, deferred: ['step:wood'], recordedOnly: ['step:wood'] });
+  const ac = new FakeAudioContext();
+  const rec = bank.get('step:wood');
+  bank.install('step:wood', [0, 1, 2, 3, 4, 5].map(() => ac.createBuffer(1, 10, 48000)));
+  let last = -1;
+  for (let i = 0; i < 60; i++) {
+    const foot = i & 1;
+    bank.foot(rec, foot);
+    const v = bank.pickVariant(rec, (i * 0.618) % 1);
+    assert.equal(v % 2, foot, `step ${i}: foot ${foot} took take ${v}`);
+    assert.notEqual(v, last);
+    last = v;
+  }
+  bank.foot(rec, 1);
+  bank.foot(rec, -1);
+  const seen = new Set();
+  for (let i = 0; i < 40; i++) seen.add(bank.pickVariant(rec, (i * 0.37) % 1) % 2);
+  assert.equal(seen.size, 2, 'with no foot asked, either parity');
+  bank.dispose();
+});
+
+/** A context that decodes anything into a short buffer. */
+function quickAc() {
+  return {
+    sampleRate: 48000,
+    createBuffer(channels, length, sampleRate) {
+      const data = Array.from({ length: channels }, () => new Float32Array(length));
+      return { numberOfChannels: channels, length, sampleRate, duration: length / sampleRate, getChannelData: (c) => data[c], copyToChannel: (s, c) => data[c].set(s.subarray(0, length)) };
+    },
+    decodeAudioData(data) {
+      const b = this.createBuffer(1, 480, 48000);
+      b.getChannelData(0).fill(0.2);
+      return Promise.resolve(b);
+    },
+  };
+}
+
+test('samples: while a match loads, no foley request starts (urgent ones aside); they go on after, at low priority', async () => {
+  const table = Object.freeze({
+    'ui:click': { files: ['ui-click-1'], v: 'a' },
+    'step:concrete': { files: ['step-concrete-1', 'step-concrete-2'], v: 'b', synth: false },
+    'land:concrete': { files: ['land-concrete-1'], v: 'c', synth: false },
+  });
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    calls.push({ url, priority: init?.priority });
+    return { ok: true, arrayBuffer: async () => new ArrayBuffer(8) };
+  };
+  const bank = createBank({ useWorker: false, deferred: Object.keys(table), recordedOnly: ['step:concrete', 'land:concrete'] });
+  const s = createSamples({ ac: quickAc(), bank, table, fetchImpl, canPlayType: () => 'probably' });
+  s.pause(true);
+  const all = s.load(['step:concrete', 'ui:click', 'land:concrete']);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual(calls.map((c) => c.url.split('?')[0]), ['audio/ui-click-1.webm'], 'the foley waits while the match loads');
+  await s.load(['land:concrete'], { urgent: true });
+  assert.ok(calls.some((c) => c.url.startsWith('audio/land-concrete-1')), 'an urgent one goes anyway');
+  assert.equal(s.state('step:concrete'), undefined);
+  s.pause(false);
+  await all;
+  assert.equal(s.state('step:concrete'), 'ready');
+  assert.deepEqual(calls.filter((c) => c.url.startsWith('audio/step-')).map((c) => c.priority), ['low', 'low'], 'the foley asks at low priority');
+  assert.equal(calls.find((c) => c.url.startsWith('audio/ui-')).priority, undefined, 'the rest as before');
+  bank.dispose();
+});
+
+test('engine: a footstep while its files are on their way is silent (never the synth), then plays the recording, the feet taking turns', async () => {
+  const had = Object.prototype.hasOwnProperty.call(globalThis, 'window');
+  const before = globalThis.window;
+  globalThis.window = { AudioContext: FakeAudioContext };
+  // a decoded file is 4800 samples and its take's number more (step-concrete-3: 4803), so the take played can be told
+  FakeAudioContext.prototype.decodeAudioData = function decodeAudioData(data) {
+    const b = this.createBuffer(1, 4800 + new Uint8Array(data)[0], 48000);
+    b.getChannelData(0).fill(0.3);
+    return Promise.resolve(b);
+  };
+  let release = null;
+  const gate = new Promise((r) => (release = r));
+  const fetchImpl = async (url) => {
+    if (url.startsWith('audio/step-')) await gate;
+    const take = Number(/-(\d+)\.webm/.exec(url)?.[1] || 0);
+    return { ok: true, arrayBuffer: async () => new Uint8Array([take, 0, 0, 0]).buffer };
+  };
+  const events = createEventBus({ onError: (err) => { throw err; } });
+  const ctx = {
+    events,
+    settings: { get: () => undefined },
+    debug: { registerCommand: () => {}, reportError: () => {} },
+    app: { getState: () => 'menu', getLoadedMapId: () => null },
+    game: { getLoadout: () => ({ primary: 'kr7', secondary: 'p9' }), getLocalView: () => null, getLocalState: () => null },
+    engine: null, world: null, mapDef: null,
+  };
+  const audio = createAudio({ fetchImpl, canPlayType: () => 'probably', idleMs: 60000 });
+  audio.init(ctx);
+  try {
+    events.emit(EV.FIRST_GESTURE, {});
+    const ac = FakeAudioContext.last;
+    await new Promise((r) => setTimeout(r, 30));
+    const n = ac.sources.length;
+    events.emit(EV.FOOTSTEP, { playerId: 3, local: false, x: 1, y: 0, z: 1, surface: 'concrete', kind: 'sprint' });
+    events.emit(EV.FOOTSTEP, { playerId: 0, local: true, x: 0, y: 0, z: 0, surface: 'concrete', kind: 'walk' });
+    const steps = ac.sources.slice(n).filter((src) => src.buffer && src.buffer.length < 4800);
+    assert.equal(steps.length, 0, 'no synthesised step');
+    release();
+    for (let i = 0; i < 100 && !(audio.getSoundIds() && FakeAudioContext.last.sources.length > n); i++) {
+      await new Promise((r) => setTimeout(r, 10));
+      events.emit(EV.FOOTSTEP, { playerId: 0, local: true, x: 0, y: 0, z: 0, surface: 'concrete', kind: 'walk' });
+    }
+    const after = ac.sources.slice(n);
+    assert.ok(after.length > 0, 'the step sounds once its files are in');
+    assert.ok(after.every((src) => src.buffer.length > 4800), 'from the recording');
+    // a walk: each step the other foot's take (step-concrete-1, 3, 5 one foot; 2, 4, 6 the other)
+    const m = ac.sources.length;
+    for (let i = 0; i < 8; i++) events.emit(EV.FOOTSTEP, { playerId: 0, local: true, x: 0, y: 0, z: 0, surface: 'concrete', kind: 'walk' });
+    const takes = ac.sources.slice(m).map((src) => src.buffer.length - 4800);
+    assert.equal(takes.length, 8);
+    for (let i = 1; i < takes.length; i++) assert.notEqual(takes[i] % 2, takes[i - 1] % 2, `the feet take turns: ${takes.join(' ')}`);
+  } finally {
+    audio.dispose();
+    delete FakeAudioContext.prototype.decodeAudioData;
+    if (had) globalThis.window = before;
+    else delete globalThis.window;
+  }
+});
+
+test('engine: a match loading holds every foley request (the guns go first); they start once it is live', async () => {
+  const had = Object.prototype.hasOwnProperty.call(globalThis, 'window');
+  const before = globalThis.window;
+  globalThis.window = { AudioContext: FakeAudioContext };
+  FakeAudioContext.prototype.decodeAudioData = function decodeAudioData() {
+    return Promise.resolve(this.createBuffer(1, 480, 48000));
+  };
+  const urls = [];
+  const fetchImpl = async (url) => {
+    urls.push(url.split('?')[0]);
+    return { ok: true, arrayBuffer: async () => new ArrayBuffer(8) };
+  };
+  const events = createEventBus({ onError: (err) => { throw err; } });
+  const ctx = {
+    events,
+    settings: { get: () => undefined },
+    debug: { registerCommand: () => {}, reportError: () => {} },
+    app: { getState: () => 'loading', getLoadedMapId: () => null },
+    game: { getLoadout: () => ({ primary: 'kr7', secondary: 'p9' }), getLocalView: () => null, getLocalState: () => null },
+    engine: null, world: null, mapDef: null,
+  };
+  const audio = createAudio({ fetchImpl, canPlayType: () => 'probably', idleMs: 60000 });
+  audio.init(ctx);
+  const foley = (u) => covered.some((id) => SAMPLE_FILES[id].files.some((f) => u === `audio/${f}.webm`));
+  try {
+    events.emit(EV.APP_STATE, { state: 'loading', prev: 'menu' });
+    events.emit(EV.FIRST_GESTURE, {});
+    for (let i = 0; i < 60 && urls.filter((u) => u.startsWith('audio/shot-')).length < 24; i++) await new Promise((r) => setTimeout(r, 10));
+    assert.ok(urls.some((u) => u.startsWith('audio/shot-kr7')), 'the guns load');
+    assert.equal(urls.filter(foley).length, 0, 'no foley request while the match loads');
+    events.emit(EV.APP_STATE, { state: 'live', prev: 'loading' });
+    for (let i = 0; i < 100 && urls.filter(foley).length === 0; i++) await new Promise((r) => setTimeout(r, 10));
+    assert.ok(urls.filter(foley).length > 0, 'they start once the match is live');
+  } finally {
+    audio.dispose();
+    delete FakeAudioContext.prototype.decodeAudioData;
+    if (had) globalThis.window = before;
+    else delete globalThis.window;
+  }
+});

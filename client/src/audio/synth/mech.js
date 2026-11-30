@@ -45,8 +45,13 @@ const releaseHome = (f) => 0.022 + 0.014 * f.weight;
 const BOLT_OPEN_BACK = 0.26;
 const BOLT_CLOSE_PUSHED = 0.17;
 const BOLT_CLOSE_LOCK = 0.26;
-/** The pump's forward slam, as a share of the hammer's cycle time. */
-const PUMP_FWD = 0.58;
+/**
+ * The pump's back stroke stopping and its forward slam, as shares of the hammer's cycle time: the
+ * view's (view/actions.js PUMP, from LOCAL_CYCLE, which comes once cycleDelay is over), and the
+ * recorded pump's (tools/sfx/foley.mjs).
+ */
+const PUMP_BACK = 0.3;
+const PUMP_FWD = 0.7;
 /** The belt box's feed cover hits its stop open, and is slammed shut. */
 const BELT_HIT = Object.freeze({ open: 0.15, close: 0.07 });
 /** The cylinder's crane hits its stop, the ejector rod bottoms, the cylinder latches. */
@@ -133,7 +138,7 @@ function boltClose(rnd) {
 /** Pump action over the weapon's own cycle time: back (shuck), forward (clack). */
 function pump(rnd) {
   const total = WEAPONS.hammer?.cycleTime || 0.62;
-  const back = total * 0.2;
+  const back = total * PUMP_BACK;
   const fwd = total * PUMP_FWD;
   return assemble(total + 0.2, [
     [scrape(rnd, 0.1, 900, 1700, 1.3, 0.8), back - 0.1, 0.75],

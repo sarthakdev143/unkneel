@@ -7,6 +7,8 @@
 // `file` is relative to the sources directory given to build.mjs (kept outside the repo:
 // downloads are untrusted data, and only processed outputs are committed).
 
+import { FOLEY_SOURCES } from './foley.mjs';
+
 const CC0 = 'CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)';
 const fs = (id, user, title, note) => ({
   file: `fs-${id}/preview-hq.ogg`,
@@ -99,4 +101,6 @@ export const SOURCES = {
   uiError3: kenney('interface-sounds', 'Interface Sounds', 'error_003.ogg'),
   uiToggle1: kenney('interface-sounds', 'Interface Sounds', 'toggle_001.ogg'),
   uiToggle2: kenney('interface-sounds', 'Interface Sounds', 'toggle_002.ogg'),
+  // ---- the weapon handling and movement foley (foley.mjs, rec-foley 2026-11-30) ----
+  ...FOLEY_SOURCES,
 };
