@@ -21,6 +21,13 @@
       ],
       "url": "https://polyhaven.com/a/brick_wall_006"
     },
+    "cardboard_box_01": {
+      "name": "Cardboard Box 01",
+      "authors": [
+        "Rahul Chaudhary"
+      ],
+      "url": "https://polyhaven.com/a/cardboard_box_01"
+    },
     "cement_bag": {
       "name": "Cement Bag",
       "authors": [
@@ -92,6 +99,20 @@
       ],
       "url": "https://polyhaven.com/a/metal_trash_can"
     },
+    "modular_electricity_poles": {
+      "name": "Modular Electricity Poles",
+      "authors": [
+        "James Ray Cock"
+      ],
+      "url": "https://polyhaven.com/a/modular_electricity_poles"
+    },
+    "modular_factory_facade": {
+      "name": "Modular Factory Facade",
+      "authors": [
+        "James Ray Cock"
+      ],
+      "url": "https://polyhaven.com/a/modular_factory_facade"
+    },
     "modular_fire_escape": {
       "name": "Modular Fire Escape",
       "authors": [
@@ -99,12 +120,55 @@
       ],
       "url": "https://polyhaven.com/a/modular_fire_escape"
     },
+    "modular_metal_gutter": {
+      "name": "Modular Metal Gutter",
+      "authors": [
+        "Maxim Domnin"
+      ],
+      "url": "https://polyhaven.com/a/modular_metal_gutter"
+    },
+    "modular_urban_apartments_facade": {
+      "name": "Modular Urban Apartments Facade",
+      "authors": [
+        "James Ray Cock"
+      ],
+      "url": "https://polyhaven.com/a/modular_urban_apartments_facade"
+    },
+    "old_tyre": {
+      "name": "Old Tyre",
+      "authors": [
+        "MP"
+      ],
+      "url": "https://polyhaven.com/a/old_tyre"
+    },
     "planter_box_03": {
       "name": "Planter Box 03",
       "authors": [
         "James Ray Cock"
       ],
       "url": "https://polyhaven.com/a/planter_box_03"
+    },
+    "plastic_crate_01": {
+      "name": "Plastic Crate 01",
+      "authors": [
+        "PierreB3D"
+      ],
+      "url": "https://polyhaven.com/a/plastic_crate_01"
+    },
+    "plastic_crate_02": {
+      "name": "Plastic Crate 02",
+      "authors": [
+        "Fabi_G"
+      ],
+      "url": "https://polyhaven.com/a/plastic_crate_02"
+    },
+    "power_box_01": {
+      "name": "Power Box 01",
+      "authors": [
+        "Rico Cilliers",
+        "Yann Kervran"
+      ],
+      "url": "https://polyhaven.com/a/power_box_01"
     },
     "rollershutter_door": {
       "name": "Rollershutter Door",
@@ -127,12 +191,34 @@
       ],
       "url": "https://polyhaven.com/a/rollershutter_window_02"
     },
+    "rollershutter_window_03": {
+      "name": "Rollershutter Window 03",
+      "authors": [
+        "MP"
+      ],
+      "url": "https://polyhaven.com/a/rollershutter_window_03"
+    },
+    "security_camera_02": {
+      "name": "Security Camera 02",
+      "authors": [
+        "Garrison Gager",
+        "Yann Kervran"
+      ],
+      "url": "https://polyhaven.com/a/security_camera_02"
+    },
     "security_light": {
       "name": "Security Light",
       "authors": [
         "Maximilian Schuster"
       ],
       "url": "https://polyhaven.com/a/security_light"
+    },
+    "standing_chalkboard_01": {
+      "name": "Standing Chalkboard 01",
+      "authors": [
+        "ParzivalCG"
+      ],
+      "url": "https://polyhaven.com/a/standing_chalkboard_01"
     },
     "street_lamp_01": {
       "name": "Street Lamp 01",
@@ -155,6 +241,13 @@
       ],
       "url": "https://polyhaven.com/a/utility_box_02"
     },
+    "water_manhole_cover": {
+      "name": "Water Manhole Cover",
+      "authors": [
+        "Raunox"
+      ],
+      "url": "https://polyhaven.com/a/water_manhole_cover"
+    },
     "wooden_military_crate": {
       "name": "Wooden Military Crate",
       "authors": [
@@ -175,6 +268,11 @@
     "polyhaven/brick_wall_006/2k/brick_wall_006_arm_2k.jpg": "dc313e13bd12687bd8827b5e439c1ea2b56fbc883d935f26132b44781a21be14",
     "polyhaven/brick_wall_006/2k/brick_wall_006_diff_2k.jpg": "6b5e1102e30d38c8b7c9885013bbb063817575567487fbdcf2671ebba5256a4b",
     "polyhaven/brick_wall_006/2k/brick_wall_006_nor_gl_2k.jpg": "229b2263753614807f5acd72370e00c47b411088c2bd100a65d62ed17ba67be9",
+    "polyhaven/cardboard_box_01/1k/cardboard_box_01_1k.gltf": "6038bcc5bba5a08a5f6643a265977e37e3d14553e62981e144c33a89f10b78e1",
+    "polyhaven/cardboard_box_01/1k/cardboard_box_01.bin": "7212d43b4cb56459e46d31ab34dc7c310fcfbe170f4a588416dea07ae5628a4b",
+    "polyhaven/cardboard_box_01/1k/textures/cardboard_box_01_arm_1k.jpg": "5db63828d0f904c6a8d9c83afc912260b2a27261c15a28d06360519384574d2b",
+    "polyhaven/cardboard_box_01/1k/textures/cardboard_box_01_diff_1k.jpg": "122c7ba8c5935e289804a730b480677a4bffdf74a45c91970cba682df92e171c",
+    "polyhaven/cardboard_box_01/1k/textures/cardboard_box_01_nor_gl_1k.jpg": "d2d1f529a851966b65411b5094510dd9eba03cd5c0a89921f79325c377a8e8eb",
     "polyhaven/cement_bag/1k/cement_bag_1k.gltf": "60749af5830f8df1bc1388b177763b1ab09b9f40de3577d21a8c88659f6562a7",
     "polyhaven/cement_bag/1k/cement_bag.bin": "6f5bb09b0a706d330b208c5a820b23b03d1ddf535fea8c459de398b55bb9e3b0",
     "polyhaven/cement_bag/1k/textures/cement_bag_arm_1k.jpg": "ab39330e5c00b8d8c3febc58076717394d261daea50faba1c9fa90d8c51f06a4",
@@ -240,6 +338,31 @@
     "polyhaven/metal_trash_can/1k/textures/metal_trash_can_rust_arm_1k.jpg": "31a6269e98a3a8b2a2d6db8f58724e0151d5312b5137e6d59b5a2ba873989159",
     "polyhaven/metal_trash_can/1k/textures/metal_trash_can_rust_diff_1k.jpg": "51c44248305b111d978f7e0cbfe4a71ab7f49549968ce37c54b635d74c2cfba1",
     "polyhaven/metal_trash_can/1k/textures/metal_trash_can_rust_nor_gl_1k.jpg": "a5497588e00e5e56db72e701457fc8a46d3a1fa7d9dd7bf9d79e02cada09e84b",
+    "polyhaven/modular_electricity_poles/1k/modular_electricity_poles_1k.gltf": "2032fb781809021258ceeb22f163bd9ddca2a9186173ed99ee61130dbb808c62",
+    "polyhaven/modular_electricity_poles/1k/modular_electricity_poles.bin": "143bc8cd007674c74a6bac784a24fd4181234c07498b3a2bbdbf6abcd8a5897f",
+    "polyhaven/modular_electricity_poles/1k/textures/modular_electricity_poles_arm_1k.jpg": "4765dd2e76a1191b271b2fb1c93354fe3b9cb12a323bafd7f1661effe88fc441",
+    "polyhaven/modular_electricity_poles/1k/textures/modular_electricity_poles_diff_1k.jpg": "da86d0fc97683a99fc2670f8b889b9632dd6da05e9c042c40cc7bf9e4d0b0104",
+    "polyhaven/modular_electricity_poles/1k/textures/modular_electricity_poles_nor_gl_1k.jpg": "7c77d694c898139a82a66543e33748b4ab7b1f7cf456cdd453d5509810ae238a",
+    "polyhaven/modular_electricity_poles/1k/textures/modular_electricity_poles_pieces_arm_1k.jpg": "4648fab787b80889e54ea90e79fcb3de4c644729c16b8616ae79707b3e5515dd",
+    "polyhaven/modular_electricity_poles/1k/textures/modular_electricity_poles_pieces_diff_1k.jpg": "c681efa29ce6b28eb3377cfcdb35d1c88a9265189920e9979419d2d5b4086c1d",
+    "polyhaven/modular_electricity_poles/1k/textures/modular_electricity_poles_pieces_nor_gl_1k.jpg": "c78ec7efc67caebc9d43c1c29e5d3972c23bf17e865267cc3acb793774125caa",
+    "polyhaven/modular_factory_facade/1k/modular_factory_facade_1k.gltf": "41ff58b722f9cb3e9db8bcacae3163946603ae99a1d42bb6f9045d7c4ec0f179",
+    "polyhaven/modular_factory_facade/1k/modular_factory_facade.bin": "12702fb065a838695e0621e1aac3947af92d32c439fb965c8b0563ad691fed70",
+    "polyhaven/modular_factory_facade/1k/textures/modular_factory_facade_brick_arm_1k.jpg": "322cba4e6b03e39fa2a57335deddfbda6d819f8b29b108b9000790ded99b0d95",
+    "polyhaven/modular_factory_facade/1k/textures/modular_factory_facade_brick_diff_1k.jpg": "852b01c61efc07fd8e60e59767657ef51112bf65f5eaf184f02c27ea5170582d",
+    "polyhaven/modular_factory_facade/1k/textures/modular_factory_facade_brick_nor_gl_1k.jpg": "1168796e949c5ce3957142e86bce1d09531466aaea90dc46cbc3f3225cbdd78e",
+    "polyhaven/modular_factory_facade/1k/textures/modular_factory_facade_doors_arm_1k.jpg": "794b16de5bd2aae6431fd8aee7b10b3b1095bbe89b233a158a1e031e0a27c4e3",
+    "polyhaven/modular_factory_facade/1k/textures/modular_factory_facade_doors_diff_1k.jpg": "157b59b9d1c929e51e2747f4f9481389743acba539308cecbb98c17294b6c7e1",
+    "polyhaven/modular_factory_facade/1k/textures/modular_factory_facade_doors_nor_gl_1k.jpg": "1e3bdff6d4b30cb26e901d6d14e42d398aeacfb46767900404eb38ec5ba016dc",
+    "polyhaven/modular_factory_facade/1k/textures/modular_factory_facade_garage_arm_1k.jpg": "a72cfa9020a0a7aad2476b2ceb3c60dc21ac69d4e9026dcddc82710e6784b40f",
+    "polyhaven/modular_factory_facade/1k/textures/modular_factory_facade_garage_diff_1k.jpg": "d1cf6239c7364900b02279600937a4c9bf0a21d315efabf18f16d5637020e39f",
+    "polyhaven/modular_factory_facade/1k/textures/modular_factory_facade_garage_nor_gl_1k.jpg": "e8ac6265622fb8c8df454ae02a75746bc37ded0d4533dbe65fa275d0e40f28ba",
+    "polyhaven/modular_factory_facade/1k/textures/modular_factory_facade_trim_01_arm_1k.jpg": "0ab1657c75a9b5beb3d5552adfafccdd5174c391f20ccd6c0b41939c1a8bfe3f",
+    "polyhaven/modular_factory_facade/1k/textures/modular_factory_facade_trim_01_diff_1k.jpg": "beff49832938c5493a4b5bbb82eeabd138c29c6523e5228e006f702859bbc87f",
+    "polyhaven/modular_factory_facade/1k/textures/modular_factory_facade_trim_01_nor_gl_1k.jpg": "05441cf545c9d5f6786cd191e9b3b627668b1176e155d1fae7fbe28f6a8d3802",
+    "polyhaven/modular_factory_facade/1k/textures/modular_factory_facade_windows_arm_1k.jpg": "7bfc0d579188dd88bb2d8962ae81402e6ccabff244709e68ba3be4cc5d500d0d",
+    "polyhaven/modular_factory_facade/1k/textures/modular_factory_facade_windows_diff_1k.jpg": "d361dacbd23095dacf1d82eb5a509a305c44b007f8adfb221dc2e5efe56180e0",
+    "polyhaven/modular_factory_facade/1k/textures/modular_factory_facade_windows_nor_gl_1k.jpg": "4dc9e4a6b97d5384849faeebca87eae9f6736664971c6c10a41fc19bd01fc106",
     "polyhaven/modular_fire_escape/1k/modular_fire_escape_1k.gltf": "3a28e24cf2b6fc32c86f4fd378a372f9c3babfb9c2206036c6276d5bb47df2fd",
     "polyhaven/modular_fire_escape/1k/modular_fire_escape.bin": "5173033f47b33cbfe47fb38fb18ad99e6d78070ab7e1faf6fcc5a002afe98728",
     "polyhaven/modular_fire_escape/1k/textures/modular_fire_escape_01_arm_1k.jpg": "ca4ada942209b9b880b180f0646e1bf7c86f46b7599b12ff56b4ef6ad533c44d",
@@ -248,11 +371,50 @@
     "polyhaven/modular_fire_escape/1k/textures/modular_fire_escape_02_arm_1k.jpg": "b4b65ebcd05e6c4502240a46eebd6535e9f83c0c65e0baaebaf25dae207c7c95",
     "polyhaven/modular_fire_escape/1k/textures/modular_fire_escape_02_diff_1k.jpg": "9e969f5912b61aee6a6aa6dac3d98a4be3a4c92bf3b8f71e80fedc068493aa18",
     "polyhaven/modular_fire_escape/1k/textures/modular_fire_escape_02_nor_gl_1k.jpg": "d9024407844f8baf514d005354ea4a729aff3659753e36cbab92fb09d0df3565",
+    "polyhaven/modular_metal_gutter/1k/modular_metal_gutter_1k.gltf": "882a6a1a6c4c86f4c7394c8577697159939b532f7403db30d54ba908be4d8087",
+    "polyhaven/modular_metal_gutter/1k/modular_metal_gutter.bin": "f0b31f937f4295182e0b0920c43d1f925d411461aa53a85d125c1c770d2eca05",
+    "polyhaven/modular_metal_gutter/1k/textures/modular_metal_gutter_arm_1k.jpg": "8501be1fc4f6092caed475fc08a31f69699f44fb28760734fd69ae2df2818277",
+    "polyhaven/modular_metal_gutter/1k/textures/modular_metal_gutter_diff_1k.jpg": "458152e55e2256477b62088515e40fa17e5cc7dd050e99f959535943b9ba2b58",
+    "polyhaven/modular_metal_gutter/1k/textures/modular_metal_gutter_nor_gl_1k.jpg": "83bd6f51d1ed46991f4cfffae0e7f73b683b3f49daf1456831b7f2d47e637c19",
+    "polyhaven/modular_urban_apartments_facade/1k/modular_urban_apartments_facade_1k.gltf": "1a5a17dffd27fb9e1236dea7e51c4e0393a9d88ed0885a0621e67a37f80b27eb",
+    "polyhaven/modular_urban_apartments_facade/1k/modular_urban_apartments_facade.bin": "f041e71b6bd31864f20dd64d3a82519454a603c300686161e0349ff44f838bf2",
+    "polyhaven/modular_urban_apartments_facade/1k/textures/modular_urban_apartments_facade_objects_arm_1k.jpg": "16c23388d22461b5fc8f2a879e5549bc1591d99e0da4f0c057fe2a49c458da38",
+    "polyhaven/modular_urban_apartments_facade/1k/textures/modular_urban_apartments_facade_objects_diff_1k.jpg": "038083f96e63d92e6a30685f1a7f5b5b01a6448118dfecd6ed364d31088db7df",
+    "polyhaven/modular_urban_apartments_facade/1k/textures/modular_urban_apartments_facade_objects_nor_gl_1k.jpg": "e5bac0355cbacb09d4400398f7e5f159624fb0519d5c007b639da75e59137030",
+    "polyhaven/modular_urban_apartments_facade/1k/textures/modular_urban_apartments_facade_plaster_arm_1k.jpg": "71c2ab6cfe97411f0111e99658b88cd22946abc96a3ed67051e06dab8dde5cb8",
+    "polyhaven/modular_urban_apartments_facade/1k/textures/modular_urban_apartments_facade_plaster_diff_1k.jpg": "aac6cb79d9a3f73ad360077a439e1b81b1e919d6ace658a27225b20858bcad3c",
+    "polyhaven/modular_urban_apartments_facade/1k/textures/modular_urban_apartments_facade_plaster_nor_gl_1k.jpg": "79cebca9b98dcb62efc5474a2d236c98a34b7260b58a65db24e501acf60de66c",
+    "polyhaven/modular_urban_apartments_facade/1k/textures/modular_urban_apartments_facade_trim_01_arm_1k.jpg": "b3fe0aa9389d827afa4a29e15842209a6d8dadb86eca9a0b462c2c9fe4f58987",
+    "polyhaven/modular_urban_apartments_facade/1k/textures/modular_urban_apartments_facade_trim_01_diff_1k.jpg": "62510c9e167363da1ff101b03d0c7705c74cb0e20bb02fc7bc0596f9da26ac8c",
+    "polyhaven/modular_urban_apartments_facade/1k/textures/modular_urban_apartments_facade_trim_01_nor_gl_1k.jpg": "65cf274a67914590329b67eb6d926377d5aa45fa326afb91caa8781a30c99160",
+    "polyhaven/modular_urban_apartments_facade/1k/textures/modular_urban_apartments_facade_trim_02_arm_1k.jpg": "45a49a17b19b7d579237ec343b56ebee79ce1b06cb9d1179af8609d64ee1c27f",
+    "polyhaven/modular_urban_apartments_facade/1k/textures/modular_urban_apartments_facade_trim_02_diff_1k.jpg": "10097392fa107eb3723fff229f1f9522dedd2f91e4bdc3eaac884325d42ddf8e",
+    "polyhaven/modular_urban_apartments_facade/1k/textures/modular_urban_apartments_facade_trim_02_nor_gl_1k.jpg": "8a87d143725ec32951061b55935ffcef426755b0d11236d93e8b18cf94612498",
+    "polyhaven/old_tyre/1k/old_tyre_1k.gltf": "ba7b417eb3dc747c356ac3cd1f125754755684eb664737a9f1fc9e490c0b766e",
+    "polyhaven/old_tyre/1k/old_tyre.bin": "659e7982c2de92ca1d13194c97bf112b6dec22d91daecc88e3912d37ce1b7252",
+    "polyhaven/old_tyre/1k/textures/old_tyre_arm_1k.jpg": "3bcf192f5b99a7a574f9e21e75927043e6726c601a5da15e3210a31db05e12d4",
+    "polyhaven/old_tyre/1k/textures/old_tyre_diff_1k.jpg": "0e34ce658c0844c0c94022233226d495930d514c917a5fa15ffee4760567439e",
+    "polyhaven/old_tyre/1k/textures/old_tyre_nor_gl_1k.jpg": "34b716e140408985ddbab7d4bf1d8d430edf834cd2fd4639d82b14cb393fa73e",
     "polyhaven/planter_box_03/1k/planter_box_03_1k.gltf": "56a1a36abdfcbdec20e379392c0c3d5d9ba0fff1003cf8f3858fdb58ef9ba9e5",
     "polyhaven/planter_box_03/1k/planter_box_03.bin": "ef816549229850ba3015ca8df20c8df6a076c594575d4dc4d952e71e518fd70d",
     "polyhaven/planter_box_03/1k/textures/planter_box_03_arm_1k.jpg": "dcb2eb57ee82838bcd9c65227b2780dbdc1d1f33aa7ec00a198130344334385d",
     "polyhaven/planter_box_03/1k/textures/planter_box_03_diff_1k.jpg": "0cb9ed4e292860bce7f1fcb65820f8292d331d5b654ac09904028c149b5bb4a0",
     "polyhaven/planter_box_03/1k/textures/planter_box_03_nor_gl_1k.jpg": "1c27f3533f68d6680d756e2a02fb01e052219d47a299b86d2c71be8f3443ac68",
+    "polyhaven/plastic_crate_01/1k/plastic_crate_01_1k.gltf": "42556fc8e39e5834ebf474dff79d4c0524fd3074be6c86c0c6704a10be8b3756",
+    "polyhaven/plastic_crate_01/1k/plastic_crate_01.bin": "59b307238a27f304739aeef0b1c9622d1e4efb31a96d805d2cfc0c461f9bb06d",
+    "polyhaven/plastic_crate_01/1k/textures/plastic_crate_01_arm_1k.jpg": "9a4af28d6fe8d5459a3c1a8706c0f8877221873ac9b83de580e6cfa63c3ecaa0",
+    "polyhaven/plastic_crate_01/1k/textures/plastic_crate_01_diff_1k.jpg": "d9109a42e397e39bbd7f42976d93122dbd5ccdef8ff64bce353571e1c1b994f6",
+    "polyhaven/plastic_crate_01/1k/textures/plastic_crate_01_nor_gl_1k.jpg": "6f0c44778216d50672d6a23660b22dec8b96bb6e71518d699c24630c34cf9217",
+    "polyhaven/plastic_crate_02/1k/plastic_crate_02_1k.gltf": "531f7ba7d4b501759b04fb704db1948bcaab34d8342e71e3f5877d9f0340dba7",
+    "polyhaven/plastic_crate_02/1k/plastic_crate_02.bin": "f51696aa04643b5c1948da88be8ce1d4e92596ae4908b0132cd690f8fb8e0b63",
+    "polyhaven/plastic_crate_02/1k/textures/plastic_crate_02_arm_1k.jpg": "f0c667358c7afd46be37b40c30435b63ae3dba8432b45c507f3298fc6f163418",
+    "polyhaven/plastic_crate_02/1k/textures/plastic_crate_02_diff_1k.jpg": "f153478d5f44f39ab27a967850caac27b35ee8f04185d0d4eaf7ad501742fb15",
+    "polyhaven/plastic_crate_02/1k/textures/plastic_crate_02_nor_gl_1k.jpg": "492b4cb03b043fb30a21b5de1cdf91dfbcd9bb7d080957af69a333d622050f30",
+    "polyhaven/power_box_01/1k/power_box_01_1k.gltf": "edb54e68fb1229e9f59906459d782c2ddc576f6bd1141cf09ad864f48d7cb93b",
+    "polyhaven/power_box_01/1k/power_box_01.bin": "b46efdf668ec2d4e04ff51604b5f1486caf20df632f442aab62601718058db05",
+    "polyhaven/power_box_01/1k/textures/power_box_01_arm_1k.jpg": "4601e901e2f7c1584ab5ecf65e0e192a99a4be86da505527f1622658e1b1e527",
+    "polyhaven/power_box_01/1k/textures/power_box_01_diff_1k.jpg": "845c425ebc0ded263a7d49909e2c26710dd6160da11c0ca44aebd723f4f6f168",
+    "polyhaven/power_box_01/1k/textures/power_box_01_nor_gl_1k.jpg": "199b6fe93776aa0934f7bc36d8c82f1b4db9be9243e82e0cb3727bbcf25d85f1",
     "polyhaven/rollershutter_door/1k/rollershutter_door_1k.gltf": "913b2689f88f99cb75f8a6575e315ee90437e59976a2a3ce0b260d5636a14d30",
     "polyhaven/rollershutter_door/1k/rollershutter_door.bin": "155cd44e199d4edd19769503c7ed22b0b4007869166d0193a7e2d5e3134dc38d",
     "polyhaven/rollershutter_door/1k/textures/rollershutter_door_arm_1k.jpg": "0a45cf8585a339ae542ef891f3aa697258079b98f1755b2d6716ea542d3de14a",
@@ -271,11 +433,30 @@
     "polyhaven/rollershutter_window_02/1k/textures/rollershutter_window_02_diff_1k.jpg": "438cb8b4de91e7feb432494f457d62c81aa45073da4d0aa8def23620839a7c30",
     "polyhaven/rollershutter_window_02/1k/textures/rollershutter_window_02_graffiti_diff_1k.jpg": "1211e055caa3149d34d1f495bd44f3afa3ddc3f650ec2cf3291746cbf75aa03e",
     "polyhaven/rollershutter_window_02/1k/textures/rollershutter_window_02_nor_gl_1k.jpg": "d81b6878b5c73da1e2ff454cddccdd822e687f44f58f0ea519d88ee64be25a79",
+    "polyhaven/rollershutter_window_03/1k/rollershutter_window_03_1k.gltf": "fe535ae92674b69d333b398888a2296bd4435ade730977a6b0c9fbe76fa47ed0",
+    "polyhaven/rollershutter_window_03/1k/rollershutter_window_03.bin": "1fc1fa40be768a333a10172e0e95480b05064f3e71dd0cff92fb5850c7210a00",
+    "polyhaven/rollershutter_window_03/1k/textures/rollershutter_window_03_arm_1k.jpg": "7c32432cb7208250e8196410a35d791e69aaedd0784d49dc2cd8e2b521c79409",
+    "polyhaven/rollershutter_window_03/1k/textures/rollershutter_window_03_diff_1k.jpg": "1c2e778c96ae91d68a33ce1f0a10a0cf069225dc3ba1b89d8217626d90106a91",
+    "polyhaven/rollershutter_window_03/1k/textures/rollershutter_window_03_graffiti_diff_1k.jpg": "4dd93b4320b5b03847efe3533d1dc2be3c5822e382562759b77cfb542886bef2",
+    "polyhaven/rollershutter_window_03/1k/textures/rollershutter_window_03_nor_gl_1k.jpg": "e60a7651a8091c46b9e346220c1a5c7de7b94609aba5d1c9f88be56b9251a7c8",
+    "polyhaven/security_camera_02/1k/security_camera_02_1k.gltf": "912c8e01a7a3f3edc52ac39cc6f357bef9a967e5a1ded270c634c621f74d0b51",
+    "polyhaven/security_camera_02/1k/security_camera_02.bin": "15512a4c0add24cd6ec38386e7707b02587f6bb873d9a0620ca6bbc548f1dc7b",
+    "polyhaven/security_camera_02/1k/textures/security_camera_02_arm_1k.jpg": "dd55c2295a8c2265c97e7730d3dad436032413f2ca0b1a976f2e4314ac1efcbf",
+    "polyhaven/security_camera_02/1k/textures/security_camera_02_diff_1k.jpg": "619756fa57b0972248d0f0100e99ca62d7cd95daa80c7439bb49ff8254eb7d12",
+    "polyhaven/security_camera_02/1k/textures/security_camera_02_nor_gl_1k.jpg": "87e70382709059a3c0b85ff803c3e68aec622f13062debe103c2069a78b71fef",
     "polyhaven/security_light/1k/security_light_1k.gltf": "d82d2191df1e30a75c2f2ce07a8abefcd52b0e8eabc819e2ac854da0f16fba18",
     "polyhaven/security_light/1k/security_light.bin": "3d45d473d7ad4ace4ce93790db96dd7d6decbd0180b59a7a2774c690594e70e2",
     "polyhaven/security_light/1k/textures/security_light_arm_1k.jpg": "4f8fe251eb31144de0eff820a7aef205d306b3b5dd4a19aff0ad4e87ca50a767",
     "polyhaven/security_light/1k/textures/security_light_diff_1k.jpg": "2e7064d89f03ef51bffda6f78c86baac1edba3346f82f243aa0c33b20fa8b0e5",
     "polyhaven/security_light/1k/textures/security_light_nor_gl_1k.jpg": "7d14ecdf5f6c70152ca6fdfc290c72a28553248f0e5a79e7b77c8f601b00ddc2",
+    "polyhaven/standing_chalkboard_01/1k/standing_chalkboard_01_1k.gltf": "95e3a825067d6a96adf1e732ff088485bc8edc1f87e79f707c97a44702be0574",
+    "polyhaven/standing_chalkboard_01/1k/standing_chalkboard_01.bin": "5d848d6ed6dd5c69a99620bbddc7516b2175cbc4b1fdefc02538c27dd8ddeb69",
+    "polyhaven/standing_chalkboard_01/1k/textures/standing_chalkboard_01_board_arm_1k.jpg": "090e2f7e70170e2d22c710ff19fb368a78c1c010cf59a51bde9b8647d6cf3b4d",
+    "polyhaven/standing_chalkboard_01/1k/textures/standing_chalkboard_01_board_diff_1k.jpg": "27a77bb4472385470469a2dcc25c2dc4e3ce303d46ba2fb60f5e6b1f6242fc4f",
+    "polyhaven/standing_chalkboard_01/1k/textures/standing_chalkboard_01_board_nor_gl_1k.jpg": "3ac29c09203e61c4d96eded3f90c4247a0178214913a94cffb7dfd55a5f4b9f3",
+    "polyhaven/standing_chalkboard_01/1k/textures/standing_chalkboard_01_frame_arm_1k.jpg": "a2922087465730645fbf32724fa4c44a276d91d339e5c97ff421826de171ec4a",
+    "polyhaven/standing_chalkboard_01/1k/textures/standing_chalkboard_01_frame_diff_1k.jpg": "37bb9789728b29eb30d02f82ad96d8a123d7dda14438314f40d2721ce8ab7617",
+    "polyhaven/standing_chalkboard_01/1k/textures/standing_chalkboard_01_frame_nor_gl_1k.jpg": "941c640d2d9aa63fe78302569868ceb1277bdd85a503faf5ac5a14fef6c85ef7",
     "polyhaven/street_lamp_01/1k/street_lamp_01_1k.gltf": "5d0358ede168b5e04547780b99d8e6d651cbe644e468e67cb505019047cbd5c8",
     "polyhaven/street_lamp_01/1k/street_lamp_01.bin": "c283db9b6d95835d9e8fc1692829acadcb21a0623b2daaa7231cec1440488401",
     "polyhaven/street_lamp_01/1k/textures/street_lamp_01_arm_1k.jpg": "4b5487a6c7ee300c3cf5449629e01c35409e5c7ac1695edb9fe69d4821853c7c",
@@ -291,6 +472,11 @@
     "polyhaven/utility_box_02/1k/textures/utility_box_02_nor_gl_1k.jpg": "e7c85b37fa5420591b6fa5dcef7875c927c8dc51f38c39c5844d53284ef37c74",
     "polyhaven/utility_box_02/1k/utility_box_02_1k.gltf": "d3f87ce0852709498602f6a096be99a9e13f0ac2619f99edcebad9e89f9faf00",
     "polyhaven/utility_box_02/1k/utility_box_02.bin": "0f0a3f8ecc0358e36e97120aa752c2456a78bf922671e6f77e402b0aa58ecfce",
+    "polyhaven/water_manhole_cover/1k/textures/water_manhole_cover_arm_1k.jpg": "6d5856a467c9286fc993f2bd80bb5c30464fd8a127c8418fc8fc6c34bc54231d",
+    "polyhaven/water_manhole_cover/1k/textures/water_manhole_cover_diff_1k.jpg": "cb78919f60c929125317f19f9ecbba9f21089b7c0d6e0428c68f6fa401e6e720",
+    "polyhaven/water_manhole_cover/1k/textures/water_manhole_cover_nor_gl_1k.jpg": "e2c1eac759b8c7430ffc8c59a45f4db98f890f9a22c3d968605a81e99e92bf43",
+    "polyhaven/water_manhole_cover/1k/water_manhole_cover_1k.gltf": "9d692740cb6e70cee977a6ccb54a270271b81250b47468e9ef6387bd58215cf9",
+    "polyhaven/water_manhole_cover/1k/water_manhole_cover.bin": "ada713d1f6f879164d3475e2ee18d69b4c4ecc8f100126e3921b7b3ea42c9267",
     "polyhaven/wooden_military_crate/1k/textures/wooden_military_crate_arm_1k.jpg": "fe27fa628a9134f81958413c1a11deea8074fe40424c1a8a48ec459f2dde7955",
     "polyhaven/wooden_military_crate/1k/textures/wooden_military_crate_diff_1k.jpg": "aa6ace45bef9947586c07283cd11a2d737fe0783a18df69a76f77f59d4fb776d",
     "polyhaven/wooden_military_crate/1k/textures/wooden_military_crate_nor_gl_1k.jpg": "89cc5ad94dd7ce425f2b9b04f37f2266778923369c77d8945101456f47579cf3",

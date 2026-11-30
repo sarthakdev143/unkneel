@@ -182,7 +182,10 @@ async function gather(entry) {
           mi = mats.length;
           matIndex.set(key, mi);
           const tex = (t) => (t ? decodeJpeg(textureFile(part.source, t)) : null);
-          mats.push({ key, color: tex(mat.getBaseColorTexture()), normal: tex(mat.getNormalTexture()), orm: tex(mat.getMetallicRoughnessTexture()), factor: mat.getBaseColorFactor() });
+          // `materials`: a source material re-dressed, e.g. glass the source blends (the bake is opaque):
+          // its colour times `tint`, its ORM a flat [occlusion, roughness, metalness] (0-255).
+          const over = (entry.materials || []).find((o) => new RegExp(o.match).test(mat.getName()));
+          mats.push({ key, color: tex(mat.getBaseColorTexture()), normal: tex(mat.getNormalTexture()), orm: over?.orm ? null : tex(mat.getMetallicRoughnessTexture()), factor: mat.getBaseColorFactor(), tint: over?.tint || null, flatOrm: over?.orm || null });
         }
         const pos = prim.getAttribute('POSITION').getArray();
         const nor = prim.getAttribute('NORMAL')?.getArray();
@@ -567,10 +570,15 @@ function bake(lows, highs, res) {
           if (mat.color) sample(mat.color, u, v, tmp);
           else tmp[0] = tmp[1] = tmp[2] = 200;
           const f = mat.factor || [1, 1, 1, 1];
-          color[o] = tmp[0] * f[0];
-          color[o + 1] = tmp[1] * f[1];
-          color[o + 2] = tmp[2] * f[2];
-          if (mat.orm) {
+          const k = mat.tint || [1, 1, 1];
+          color[o] = tmp[0] * f[0] * k[0];
+          color[o + 1] = tmp[1] * f[1] * k[1];
+          color[o + 2] = tmp[2] * f[2] * k[2];
+          if (mat.flatOrm) {
+            orm[o] = mat.flatOrm[0];
+            orm[o + 1] = mat.flatOrm[1];
+            orm[o + 2] = mat.flatOrm[2];
+          } else if (mat.orm) {
             sample(mat.orm, u, v, tmp);
             orm[o] = tmp[0];
             orm[o + 1] = tmp[1];

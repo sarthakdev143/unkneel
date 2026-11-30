@@ -396,6 +396,26 @@ const RAW = [
     desc: 'Weathered timber planter full of earth.',
   },
   { id: 'kit_fire_escape', kit: 'cordon', name: 'Fire Escape Landing', category: 'industrial', size: [4.8, 1.76, 1.39], surface: 'metal_plate', collide: false, bulletPass: true, desc: 'Steel fire-escape landing with its railing; the map builds its floor and clips.' },
+  // Facade and street dressing (2026-11-30): nothing here collides; the walls and the cover do.
+  { id: 'kit_window', kit: 'cordon', name: 'Steel Window', category: 'street', size: [1.56, 1.75, 0.22], surface: 'glass', collide: false, bulletPass: true, desc: 'Steel-framed factory window, glazed; origin at the wall, reaching -Z.' },
+  { id: 'kit_shopfront', kit: 'cordon', name: 'Shop Window', category: 'street', size: [2.84, 2.02, 0.27], surface: 'glass', collide: false, bulletPass: true, desc: 'Wide glazed shop window with its sill; origin at the wall, reaching -Z.' },
+  { id: 'kit_door', kit: 'cordon', name: 'Door', category: 'street', size: [1.12, 2.26, 0.23], surface: 'wood_planks', collide: false, bulletPass: true, desc: 'Panelled street door in its frame; origin at the wall, reaching -Z.' },
+  { id: 'kit_door_glass', kit: 'cordon', name: 'Glazed Door', category: 'street', size: [1.48, 2.81, 0.44], surface: 'glass', collide: false, bulletPass: true, desc: 'Glazed entrance door with a fanlight; origin at the wall, reaching -Z.' },
+  { id: 'kit_pipe', kit: 'cordon', name: 'Downpipe', category: 'industrial', size: [0.16, 1.0, 0.16], surface: 'metal_plate', collide: false, bulletPass: true, desc: 'One metre of galvanised downpipe, 11 cm off the wall (origin on the wall, reaching -Z); stacked by the map.' },
+  { id: 'kit_pipe_head', kit: 'cordon', name: 'Downpipe Head', category: 'industrial', size: [0.34, 0.37, 0.34], surface: 'metal_plate', collide: false, bulletPass: true, desc: 'The hopper at the top of a downpipe; origin on the wall, reaching -Z.' },
+  {
+    id: 'kit_pole', kit: 'cordon', name: 'Utility Pole', category: 'street', size: [1.2, 6.13, 0.85], surface: 'wood_planks',
+    boxes: [box(-0.09, 0, -0.09, 0.09, 6.0, 0.09)],
+    desc: 'Timber utility pole with its cross-arm and insulators; only the post collides.',
+  },
+  { id: 'kit_tyres', kit: 'cordon', name: 'Old Tyres', category: 'street', size: [1.05, 0.6, 0.75], surface: 'rubber', collide: false, bulletPass: true, desc: 'Three dumped tyres and one leaning on them.' },
+  { id: 'kit_crates_plastic', kit: 'cordon', name: 'Plastic Crates', category: 'street', size: [1.02, 0.5, 0.43], surface: 'rubber', collide: false, bulletPass: true, desc: 'Stacked plastic delivery crates.' },
+  { id: 'kit_boxes', kit: 'cordon', name: 'Cardboard Boxes', category: 'street', size: [0.88, 0.68, 0.58], surface: 'fabric', collide: false, bulletPass: true, desc: 'Three cardboard boxes left out.' },
+  { id: 'kit_manhole', kit: 'cordon', name: 'Manhole Cover', category: 'street', size: [0.69, 0.07, 0.69], surface: 'metal_plate', collide: false, bulletPass: true, desc: 'Cast-iron cover in its frame, 4 cm proud of the ground (origin at ground level).' },
+  { id: 'kit_camera', kit: 'cordon', name: 'Security Camera', category: 'street', size: [0.14, 0.21, 0.39], surface: 'painted_metal', collide: false, bulletPass: true, desc: 'Wall-mounted CCTV camera; origin at the wall, reaching -Z.' },
+  { id: 'kit_power_box', kit: 'cordon', name: 'Fuse Box', category: 'industrial', size: [0.46, 0.5, 0.4], surface: 'painted_metal', collide: false, bulletPass: true, desc: 'Wall fuse box with its door hanging open; origin at the wall, reaching -Z.' },
+  { id: 'kit_shutter_graffiti', kit: 'cordon', name: 'Tagged Shutter', category: 'street', size: [0.98, 1.55, 0.15], surface: 'metal_corrugated', collide: false, bulletPass: true, desc: 'Narrow roller shutter covered in graffiti; origin at the wall, reaching -Z.' },
+  { id: 'kit_chalkboard', kit: 'cordon', name: 'Pavement Sign', category: 'street', size: [0.92, 1.51, 0.76], surface: 'wood_planks', collide: false, bulletPass: true, desc: 'A-frame chalkboard sign outside a shop.' },
 ];
 
 function freezeBox(b, def) {

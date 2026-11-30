@@ -47,6 +47,9 @@ minutes of one core (a ray per atlas texel): run it through heavy.mjs on the hos
   177 times at 560 triangles is 99k of the map's 450k budget.
 - `texel`: the prop's weight on the atlas (default 1): more for the cover players hug, less for fixtures
   overhead. `lods[i].texelsPerMetre` pins the density a search found (skips the search).
+- `materials`: source materials re-dressed for the opaque bake, `[{ "match": "<regex on the material name>",
+  "tint": [r, g, b], "orm": [occlusion, roughness, metalness] }]`: the colour times `tint` (0-1), the ORM flat
+  (0-255). Glass a source blends is baked dark and smooth, so the sky's reflection does the rest.
 - `bands`: heights where the collision boxes step (`node build.mjs <kit> --boxes` prints the boxes and
   sizes to copy into `shared/props.js`; every LOD must lie within 3 cm of them).
 - `surfaces`: a Poly Haven texture set (`Diffuse`, `nor_gl`, `arm` at 2k), or an ambientCG one with
