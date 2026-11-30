@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SAMPLE_FILES } from '../client/src/audio/sampleFiles.js';
-import { createSamples } from '../client/src/audio/samples.js';
+import { createSamples, trimLead } from '../client/src/audio/samples.js';
 import { createBank } from '../client/src/audio/bank.js';
 import { CATEGORY, STEP_KIND, WEAPON_LEVEL, KNIFE_STAB_THRUST, HEARD_FLOOR, distanceGain } from '../client/src/audio/mix.js';
 import { accentOf } from '../client/src/audio/synth/mech.js';
@@ -149,6 +149,33 @@ test('foley: by peak too, a sprinting step and a jump\'s landing stay under the 
   for (const id of covered) {
     for (const [i, v] of MEASURED[id].variants.entries()) assert.ok(v.decodedDb <= -0.3, `${id} v${i} decodes to ${v.decodedDb} dBFS`);
   }
+});
+
+test('foley: a sound that starts after silence of its own keeps it (its hit lands on its beat); only a decoder\'s priming is cut', () => {
+  const ac = new FakeAudioContext();
+  const mk = (silence) => {
+    const b = ac.createBuffer(1, silence + 4800, 48000);
+    b.getChannelData(0).fill(0.4, silence);
+    return b;
+  };
+  const LEAD = 0.147; // the pump: its back stroke 0.147 s in, its slam on the view's rack
+  const own = mk(Math.round(LEAD * 48000));
+  assert.equal(trimLead(ac, own, LEAD), own, 'an Opus copy (no priming): left alone');
+  const primed = mk(Math.round(LEAD * 48000) + 1105);
+  const cut = trimLead(ac, primed, LEAD);
+  assert.equal(cut.length, 4800 + Math.round(LEAD * 48000), 'an MP3 copy: only the priming is cut');
+  assert.ok(Math.abs(cut.getChannelData(0)[Math.round(LEAD * 48000)] - 0.4) < 1e-6);
+  assert.equal(cut.getChannelData(0)[Math.round(LEAD * 48000) - 1], 0);
+  assert.ok(trimLead(ac, own).length < own.length, 'without its lead the old rule would have cut it (the bug this fixes)');
+  // the table carries each file's lead where it is over the 10 ms the loader trims
+  for (const id of covered) {
+    const e = SAMPLE_FILES[id];
+    MEASURED[id].variants.forEach((v, i) => {
+      if (v.leadMs > 10) assert.ok(e.leads && Math.abs(e.leads[i] * 1000 - v.leadMs) <= 1, `${id} v${i}: its ${v.leadMs} ms lead is in the table`);
+      else if (e.leads) assert.ok(e.leads[i] <= 0.0105, `${id} v${i}`);
+    });
+  }
+  assert.ok(SAMPLE_FILES['cycle:pump'].leads, 'the pump has its leads');
 });
 
 test('foley: an enemy walking 18 m away is still heard on every surface (direction and distance read from the steps)', () => {
@@ -375,4 +402,30 @@ test('engine: a match loading holds every foley request (the guns go first); the
     if (had) globalThis.window = before;
     else delete globalThis.window;
   }
+});
+
+test('samples: the loader hands each file its own lead from the table (an MP3 copy loses only its priming)', async () => {
+  const LEAD = 0.147;
+  const table = Object.freeze({ 'cycle:pump': { files: ['pump-1'], v: 'p', synth: false, leads: [LEAD] } });
+  const ac = {
+    sampleRate: 48000,
+    createBuffer(channels, length, sampleRate) {
+      const data = Array.from({ length: channels }, () => new Float32Array(length));
+      return { numberOfChannels: channels, length, sampleRate, duration: length / sampleRate, getChannelData: (c) => data[c], copyToChannel: (s, c) => data[c].set(s.subarray(0, length)) };
+    },
+    decodeAudioData() {
+      // what a decoder that does not drop MP3 priming gives: 1105 samples of it, then the file's own lead
+      const silence = 1105 + Math.round(LEAD * 48000);
+      const b = this.createBuffer(1, silence + 480, 48000);
+      b.getChannelData(0).fill(0.3, silence);
+      return Promise.resolve(b);
+    },
+  };
+  const bank = createBank({ useWorker: false, deferred: ['cycle:pump'], recordedOnly: ['cycle:pump'] });
+  const s = createSamples({ ac, bank, table, fetchImpl: async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) }), canPlayType: () => '' });
+  await s.load(['cycle:pump']);
+  const buf = bank.get('cycle:pump').buffers[0];
+  const data = buf.getChannelData(0);
+  assert.equal(data.findIndex((v) => v > 0.003), Math.round(LEAD * 48000), 'the stroke still comes 0.147 s in, so the slam lands on the rack');
+  bank.dispose();
 });

@@ -70,10 +70,12 @@ function decodeWith(ac, data) {
 
 /**
  * Drop the leading silence a decoder adds (MP3 priming): the buffer starts 1 ms before the first
- * sample above -50 dBFS when that is later than LEAD_TRIM_SECONDS.
- * @param {BaseAudioContext} ac @param {AudioBuffer} buf
+ * sample above -50 dBFS when that is later than LEAD_TRIM_SECONDS. A file whose own content starts
+ * `lead` seconds in (a reload sound whose first stroke comes after silence, so its hit lands on its
+ * beat: the table's `leads`) keeps that much silence: only what the decoder added beyond it is cut.
+ * @param {BaseAudioContext} ac @param {AudioBuffer} buf @param {number} [lead]
  */
-export function trimLead(ac, buf) {
+export function trimLead(ac, buf, lead = 0) {
   const n = buf.length;
   const chans = [];
   for (let c = 0; c < buf.numberOfChannels; c++) chans.push(buf.getChannelData(c));
@@ -86,8 +88,9 @@ export function trimLead(ac, buf) {
       }
     }
   }
-  const from = first - Math.round(0.001 * buf.sampleRate);
-  if (first >= n || first <= Math.round(LEAD_TRIM_SECONDS * buf.sampleRate)) return buf;
+  const keep = Math.max(Math.round(0.001 * buf.sampleRate), Math.round(lead * buf.sampleRate));
+  const from = first - keep;
+  if (first >= n || first <= Math.round((LEAD_TRIM_SECONDS + lead) * buf.sampleRate)) return buf;
   const out = ac.createBuffer(chans.length, n - from, buf.sampleRate);
   for (let c = 0; c < chans.length; c++) out.copyToChannel(chans[c].subarray(from), c);
   return out;
@@ -131,7 +134,7 @@ export function createSamples(deps) {
   const background = (id) => table[id]?.synth === false;
 
   /** Fetch, read and decode one file, abandoned (the request aborted) after timeoutMs. */
-  function fetchDecode(file, ext, v, low = false) {
+  function fetchDecode(file, ext, v, low = false, lead = 0) {
     const ctl = typeof AbortController === 'function' ? new AbortController() : null;
     const work = (async () => {
       // the foley asks at low priority (fetch priority hints: the browser serves the match's assets first)
@@ -139,7 +142,7 @@ export function createSamples(deps) {
       const res = await doFetch(`${base}${file}.${ext}?v=${v}`, init);
       if (!res || !res.ok) throw new Error(`audio file ${file}.${ext}: HTTP ${res ? res.status : 'none'}`);
       const data = await res.arrayBuffer();
-      return trimLead(ac, await decodeWith(ac, data));
+      return trimLead(ac, await decodeWith(ac, data), lead);
     })();
     work.catch(() => {}); // settles after the timeout won: not an unhandled rejection
     let timer = 0;
@@ -160,7 +163,8 @@ export function createSamples(deps) {
       try {
         // an id's files together (three or four small requests)
         const low = background(id) && !urgentIds.has(id);
-        const buffers = await Promise.all(entry.files.map((f) => fetchDecode(f, ext, entry.v, low)));
+        // a file that starts after silence of its own (`leads`, seconds) keeps it: its hit is timed from its start
+        const buffers = await Promise.all(entry.files.map((f, i) => fetchDecode(f, ext, entry.v, low, entry.leads ? entry.leads[i] : 0)));
         if (disposed) return false;
         bank.install(id, buffers);
         state.set(id, 'ready');

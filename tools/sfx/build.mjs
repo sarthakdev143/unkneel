@@ -221,6 +221,8 @@ for (const r of RECIPES) {
   let bytes = 0;
   let info = null;
   const each = [];
+  /** Per variant: seconds of silence before its first sample over -50 dBFS (samples.js SILENT). */
+  const leads = [];
   for (let v = 0; v < r.variants; v++) {
     let chans = r.build(v, h);
     if (chans.length !== r.channels) throw new Error(`${r.id}: built ${chans.length} channels, wants ${r.channels}`);
@@ -272,7 +274,10 @@ for (const r of RECIPES) {
         if (on < 0 && Math.abs(c[i]) >= p * 0.25) on = i;
       }
     }
-    each.push({ onsetMs: Math.round((on / SR) * 10000) / 10, peakMs: Math.round((at / SR) * 10000) / 10, lufs: Math.round(momentaryMax(chans) * 10) / 10, peakDb: Math.round(20 * Math.log10(p) * 10) / 10, decodedDb: Math.round(20 * Math.log10(Math.max(1e-9, decodedPeak)) * 100) / 100, decodeTrimDb: Math.round(20 * Math.log10(decodeTrim) * 10) / 10, lenMs: Math.round((chans[0].length / SR) * 1000), limited: Math.max(0, Math.round(Math.min(over, cap) * 10) / 10) });
+    let lead = chans[0].length;
+    for (const c of chans) for (let i = 0; i < Math.min(lead, c.length); i++) if (Math.abs(c[i]) > 0.003) { lead = i; break; }
+    leads.push(Math.round((lead / SR) * 1000) / 1000);
+    each.push({ leadMs: Math.round((lead / SR) * 10000) / 10, onsetMs: Math.round((on / SR) * 10000) / 10, peakMs: Math.round((at / SR) * 10000) / 10, lufs: Math.round(momentaryMax(chans) * 10) / 10, peakDb: Math.round(20 * Math.log10(p) * 10) / 10, decodedDb: Math.round(20 * Math.log10(Math.max(1e-9, decodedPeak)) * 100) / 100, decodeTrimDb: Math.round(20 * Math.log10(decodeTrim) * 10) / 10, lenMs: Math.round((chans[0].length / SR) * 1000), limited: Math.max(0, Math.round(Math.min(over, cap) * 10) / 10) });
     if (v === 0) {
       // what the tests check against the targets: the length to -40 dB and the spectral centroid
       const mono = new Float32Array(chans[0].length);
@@ -297,7 +302,7 @@ for (const r of RECIPES) {
     console.log(`${r.id.padEnd(20)} ${name.padEnd(20)} ${(chans[0].length / SR).toFixed(2)} s  ${momentaryMax(chans).toFixed(1)} LUFS(M) (target ${target.toFixed(1)})  peak ${(20 * Math.log10(p)).toFixed(1)} dBFS${over > 0 ? `  limited ${Math.min(over, cap).toFixed(1)} dB${over > cap ? ` (target ${vTarget.toFixed(1)})` : ""}` : ""}${v === 0 ? `  ${info.ms} ms to -40 dB, centroid ${info.hz} Hz, ${info.hp200} dB under 200 Hz` : ''}`);
   }
   // `synth: false`: a recorded-only id (the foley) never plays its recipe; silent until its files come
-  const line = `Object.freeze({ files: Object.freeze(${JSON.stringify(files).replace(/"/g, "'").replace(/,/g, ', ')}), v: '${hash.digest('hex').slice(0, 10)}', bytes: ${bytes}, ms: ${info.ms}, hz: ${info.hz}, hp200: ${info.hp200}, sources: Object.freeze(${JSON.stringify(r.sources).replace(/"/g, "'").replace(/,/g, ', ')})${r.recordedOnly ? ', synth: false' : ''} })`;
+  const line = `Object.freeze({ files: Object.freeze(${JSON.stringify(files).replace(/"/g, "'").replace(/,/g, ', ')}), v: '${hash.digest('hex').slice(0, 10)}', bytes: ${bytes}, ms: ${info.ms}, hz: ${info.hz}, hp200: ${info.hp200}, sources: Object.freeze(${JSON.stringify(r.sources).replace(/"/g, "'").replace(/,/g, ', ')})${r.recordedOnly ? ', synth: false' : ''}${leads.some((x) => x > 0.01) ? `, leads: Object.freeze([${leads.join(', ')}])` : ''} })`;
   rows.push({ r, line });
   measured[r.id] = { target: Math.round(target * 10) / 10, variants: each };
 }

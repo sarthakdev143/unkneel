@@ -242,7 +242,7 @@ const WALKS = {
   // a metal plate: the ring of the plate under the heel
   metal: { src: 'metalPlate', steps: [12.52, 13.3, 14.105, 14.9, 15.685, 16.46], len: 0.3, tau: 0.09, hp: 110, eq: [['peak', 1800, 0.9, 2]], land: [11.69, 14.9] },
   // hollow wooden boards: the knock of the board (its cleanest steps; the rattling ones left out)
-  wood: { src: 'hollowWood', steps: [0.945, 1.465, 6.33, 6.84, 16.345, 18.305], len: 0.26, tau: 0.06, hp: 120, eq: [['peak', 1600, 0.9, 3], ['loshelf', 180, 0.7, -3]], land: [6.33, 12.15] },
+  wood: { src: 'hollowWood', steps: [0.945, 1.465, 6.33, 6.84, 16.345, 18.305], len: 0.18, tau: 0.06, hp: 120, eq: [['peak', 1600, 0.9, 3], ['loshelf', 180, 0.7, -3]], land: [6.33, 12.15] },
   // boots on gritty gravel: the crunch (run takes); its boom under 150 Hz taken off
   gravel: { src: 'gravelBoots', steps: [6.35, 7.36, 8.395, 9.41, 10.39, 2.145], len: 0.3, tau: 0.08, hp: 150, eq: [['peak', 2400, 0.8, 3]], land: [6.35, 9.41] },
   // packed dirt with a little grit
@@ -403,10 +403,10 @@ export const FOLEY_RECIPES = [
   rec('shell_insert', 'shell-insert', ['shotgunLoading'], 4, (v, h) => hit('shotgunLoading', [4.385, 6.64, 7.08, 7.245][v], { lead: 0.02, len: 0.18, tau: 0.05, hp: 350, win: [0.02, 0.06] })(h)),
 
   // the machine gun's belt box (a steel ammunition box): the cover, the box, the belt
-  rec('belt:open', 'belt-open', ['ammoBox'], 2, (v, h) => timeline(h, 0.5, [['ammoBox', [3.9, 9.25][v], [4.7, 10.0][v], [4.13, 9.48][v], [4.2, 9.54][v], 0.15]], { hp: 110 })),
+  rec('belt:open', 'belt-open', ['ammoBox'], 2, (v, h) => timeline(h, 0.5, [['ammoBox', [3.9, 9.25][v], [4.7, 9.7][v], [4.13, 9.48][v], [4.2, 9.54][v], 0.15]], { hp: 110 })),
   rec('belt:close', 'belt-close', ['ammoBox'], 2, (v, h) => timeline(h, 0.5, [['ammoBox', [28.38, 51.95][v], [29.0, 52.6][v], [28.44, 52.02][v], [28.52, 52.1][v], 0.07]], { hp: 100 })),
   rec('belt:box_off', 'belt-box-off', ['ammoBox'], 2, (v, h) => hit('ammoBox', [36.92, 19.125][v], { len: 0.45, tau: 0.12, hp: 100 })(h)),
-  rec('belt:box_on', 'belt-box-on', ['ammoBox'], 2, (v, h) => hit('ammoBox', [40.025, 40.21][v], { len: [0.16, 0.45][v], tau: 0.12, hp: 100, win: [0.02, 0.05] })(h)),
+  rec('belt:box_on', 'belt-box-on', ['ammoBox'], 2, (v, h) => hit('ammoBox', [40.025, 40.21][v], { len: [0.16, 0.3][v], tau: 0.12, hp: 100, win: [0.02, 0.05] })(h)),
   rec('belt:lay', 'belt-lay', ['snapCaps'], 2, (v, h) => timeline(h, 0.42, [['snapCaps', [0.7, 0.15][v], [1.15, 0.6][v], [0.75, 0.17][v], [0.9, 0.22][v], 0.03]], { hp: 300 })),
 
   // the frag: the pin and ring pulled, the lever springing off; the throw

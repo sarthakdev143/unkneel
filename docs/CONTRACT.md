@@ -6465,7 +6465,7 @@ getSoundIds() -> string[]
   to -40 dB (`ms`), centroid (`hz`) and the loudness a 200 Hz high-pass takes from it (`hp200`, at
   most 6 dB: nothing that matters lives only where laptop speakers stop). `samples.js` fetches WebM where the browser plays it
   (`canPlayType`), else the MP3, decodes with `decodeAudioData` (off the main thread), cuts a
-  decoder's leading silence (over 10 ms: MP3 priming; the build's own 3 ms stays) and installs the files as that id's variants in
+  decoder's leading silence (over 10 ms: MP3 priming; the build's own 3 ms stays, and so does a file's own silent lead, the table's `leads`: a reload sound whose first stroke comes after silence, so that its hit stays on its beat) and installs the files as that id's variants in
   the bank (`bank.install`). Everything starts loading at the first gesture, or after `MENU_IDLE_MS`
   (3 s) on the menu without one (only fetched and decoded: nothing plays), in `sampleOrder`: the
   loadout's two guns, then everything but the guns, then the other guns; `LOAD_CONCURRENCY` (3) ids at
