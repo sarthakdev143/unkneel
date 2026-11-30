@@ -531,6 +531,10 @@ function crane(b) {
   const truck = (z0, z1) => {
     b.box([TRUCK_X[0], T2, z0], [TRUCK_X[1], y1, z1], STEEL, { kind: 'block', tint: YELLOW });
     b.clip([TRUCK_X[0], y1, z0], [TRUCK_X[1], CEIL, z1]);
+    // An end truck's detail (visual): wheel housings at its foot, a stiffening band, a capping plate.
+    for (const x of [TRUCK_X[0] - 0.05, TRUCK_X[1]]) for (const zc of [z0 + 0.7, z1 - 0.7]) b.trim([x, T2, zc - 0.45], [x + 0.05, T2 + 0.75, zc + 0.45], STEEL, { tint: STEEL_GREY });
+    b.trim([TRUCK_X[0] - 0.04, T2 + 1.6, z0 - 0.04], [TRUCK_X[1] + 0.04, T2 + 1.75, z1 + 0.04], STEEL, { tint: YELLOW });
+    b.trim([TRUCK_X[0] - 0.05, y1 - 0.12, z0 - 0.05], [TRUCK_X[1] + 0.05, y1 - 0.02, z1 + 0.05], STEEL, { tint: STEEL_GREY });
   };
   truck(TRUCK_RIM[0], TRUCK_RIM[1]);
   truck(TRUCK_BENCH[0], TRUCK_BENCH[1]);
