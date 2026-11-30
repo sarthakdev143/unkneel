@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { createViewProbe, viewProbeLevels } from './viewProbe.js';
+import { pmremFor, releasePmrem } from './pmrem.js';
 
 /** Clear-sky fill relative to direct sun on a horizontal surface (about 1 : 5 outdoors). */
 export const SKY_TO_SUN = 0.19;
@@ -255,9 +256,8 @@ export function createSky(renderer) {
         capUniform.value = median * LIGHT_CAP_MEDIANS;
         measured = measureSkyIrradiance(renderer, lightScene);
       }
-      const pmrem = new THREE.PMREMGenerator(renderer);
-      const next = pmrem.fromScene(lightScene, 0, 1, DOME_SIZE * 2);
-      pmrem.dispose();
+      // The renderer's one generator (pmrem.js): its programs stay linked from one capture to the next.
+      const next = pmremFor(renderer).fromScene(lightScene, 0, 1, DOME_SIZE * 2);
       const irradiance = measured > 1e-3 ? measured : SKY_IRRADIANCE_DEFAULT;
       // With ambientIntensity 1 the sky lights an upward surface with 19% of the sun's irradiance.
       const physical = (SKY_TO_SUN * preset.sunIntensity) / irradiance;
@@ -289,6 +289,7 @@ export function createSky(renderer) {
     forget() {
       envTarget = null;
       viewProbe.forget();
+      releasePmrem(renderer);
     },
 
     /** Keep the dome centred on the eye (its shader pins depth to the far plane). */
@@ -302,6 +303,7 @@ export function createSky(renderer) {
       envTarget?.dispose();
       envTarget = null;
       viewProbe.dispose();
+      releasePmrem(renderer, true);
       dome.geometry.dispose();
       dome.material.dispose();
       lightSky.geometry.dispose();

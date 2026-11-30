@@ -19,6 +19,7 @@
 // arms are lit about as bright as the wall beside them, only with more shape.
 
 import * as THREE from 'three';
+import { pmremFor } from './pmrem.js';
 
 /** The studio's shape: multiples of the sky's mean radiance (see viewProbeLevels). */
 export const VIEW_PROBE = Object.freeze({
@@ -151,9 +152,8 @@ export function createViewProbe(renderer) {
         const name = `u${key[0].toUpperCase()}${key.slice(1)}`;
         uniforms[name].value.fromArray(levels[key]);
       }
-      const pmrem = new THREE.PMREMGenerator(renderer);
-      const next = pmrem.fromScene(scene, 0, 1, 20);
-      pmrem.dispose();
+      // Same size as the sky's capture: the same generator and programs (pmrem.js).
+      const next = pmremFor(renderer).fromScene(scene, 0, 1, 20);
       target?.dispose();
       target = next;
       return next.texture;

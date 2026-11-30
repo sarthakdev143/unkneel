@@ -122,6 +122,30 @@ function paintInWorker(size, waitMs = SHEET_WORKER_MS) {
   });
 }
 
+/** The sheets' edge for the engine's preset: 512 px up to a 512 px texture size, else 1024. */
+function sheetSize(engine) {
+  const quality = engine?.getQuality?.()?.params || null;
+  return quality && quality.textureSize <= 512 ? 512 : 1024;
+}
+
+/** Sheets asked for ahead of init (prepare), by size; init takes them once. */
+const ahead = new Map();
+
+/**
+ * The app's call ahead of init, once the engine is up (CONTRACT 7.3 `prepare`, coldstart): the sheet worker
+ * starts now, beside the boot's other subsystems, instead of when fx's own init comes (about 5 s into a cold
+ * boot on an Intel HD 4000 laptop, which then waited on it). Init takes the painting if its size still holds.
+ * @param {any} ctx
+ */
+export function prepare(ctx) {
+  if (!ctx?.engine || typeof Worker === 'undefined') return;
+  const size = sheetSize(ctx.engine);
+  if (ahead.has(size)) return;
+  const painting = paintInWorker(size);
+  painting.catch(() => {});
+  ahead.set(size, painting);
+}
+
 /** @param {{sheetWorkerMs?: number}} [opts] sheetWorkerMs: how long the boot waits for the sheet worker (tests) */
 export function createFx(opts = {}) {
   /** @type {any} */
@@ -192,13 +216,16 @@ export function createFx(opts = {}) {
       disposed = false;
       const engine = ctx.engine;
       const quality = engine?.getQuality?.()?.params || null;
-      const size = quality && quality.textureSize <= 512 ? 512 : 1024;
+      const size = sheetSize(engine);
       const anisotropy = Math.min(4, engine?.getMaxAnisotropy?.() || 1);
       // The two sheets are painted per pixel: in a worker, else here in slices, so the boot never stalls on them.
+      // Started ahead (prepare) when the app could: taken, once.
+      const prepared = ahead.get(size);
+      ahead.clear();
       let atlas;
       let decalAtlas;
       try {
-        const painted = await paintInWorker(size, opts.sheetWorkerMs ?? SHEET_WORKER_MS);
+        const painted = await (prepared || paintInWorker(size, opts.sheetWorkerMs ?? SHEET_WORKER_MS));
         atlas = painted.atlas;
         decalAtlas = painted.decal;
         sheets = 'worker';

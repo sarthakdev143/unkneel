@@ -815,14 +815,16 @@ async function launchHarness(search = '?portal=crazygames', { hold = [], sdk = n
 
 const ACCOUNTS = { google: '', dev: false, support: '' };
 
-test('CrazyGames, a returning browser (a guest token kept): the socket opens right after net\'s init, before any other subsystem\'s; a first visit and elsewhere at the end of the boot', async () => {
-  const h = await launchHarness();
-  await h.app.boot();
-  await settle();
-  assert.ok(h.at('connect') > h.at('net.init') && h.at('connect') < h.at('engine.init'), h.calls.join(' '));
-  assert.equal(h.calls.filter((c) => c === 'connect').length, 1, 'the end of the boot connects no second socket (connect is a no-op while connecting)');
-  h.app.dispose();
-  for (const [search, guest] of [['?portal=crazygames', null], ['', 'g.tok'], ['?portal=poki', 'g.tok'], ['?portal=crazygames&autoplay=1', 'g.tok']]) {
+test('CrazyGames: the socket opens right after net\'s init, before any other subsystem\'s, for a returning browser (a guest token kept) and a first visit alike (coldstart: its handshake no longer waits for the boot); elsewhere at the end of the boot', async () => {
+  for (const guest of ['g.tok', null]) {
+    const h = await launchHarness('?portal=crazygames', { guest });
+    await h.app.boot();
+    await settle();
+    assert.ok(h.at('connect') > h.at('net.init') && h.at('connect') < h.at('engine.init'), `${guest ? 'returning' : 'first visit'}: ${h.calls.join(' ')}`);
+    assert.equal(h.calls.filter((c) => c === 'connect').length, 1, 'the end of the boot connects no second socket (connect is a no-op while connecting)');
+    h.app.dispose();
+  }
+  for (const [search, guest] of [['', 'g.tok'], ['?portal=poki', 'g.tok'], ['?portal=crazygames&autoplay=1', 'g.tok']]) {
     const o = await launchHarness(search, { guest });
     await o.app.boot();
     await settle();
@@ -1182,4 +1184,33 @@ test('a match joined in progress (live at load: no pre-round) waits for the engi
       assert.deepEqual(order, ['ready']);
     }
   }
+});
+
+test('coldstart: once the engine is up, each later subsystem module\'s prepare(ctx) runs before that subsystem\'s init (fx starts its sheets beside the boot); never one before the engine, never once its init began, a throwing one only reported', async () => {
+  const env = fakeEnv();
+  const calls = [];
+  const sub = (key, extra = {}) => ({
+    key,
+    factory: 'make',
+    load: async () => ({
+      make: () => ({ init: () => calls.push(`${key}.init`) }),
+      ...extra,
+    }),
+  });
+  const errors = [];
+  const subsystems = [
+    sub('net', { prepare: () => calls.push('net.prepare') }),
+    sub('engine'),
+    sub('materials'),
+    sub('fx', { prepare: (ctx) => calls.push(`fx.prepare:${!!ctx.engine}`) }),
+    sub('audio', { prepare: () => { throw new Error('nope'); } }),
+    sub('hud'),
+  ];
+  const app = createApp({ env, subsystems, createWorld: () => ({}), maps: { initMaps: async () => [], loadMap: async (id) => ({ ...MAP, id }), isMapAvailable: () => true, selectableMaps: () => [] } });
+  app.ctx.debug.reportError = (source, err) => errors.push(`${source}: ${err.message}`);
+  await app.boot();
+  await settle();
+  assert.deepEqual(calls, ['net.init', 'engine.init', 'fx.prepare:true', 'materials.init', 'fx.init', 'audio.init', 'hud.init']);
+  assert.deepEqual(errors.filter((e) => /prepare/.test(e)), ['audio.prepare: nope']);
+  assert.equal(app.getState(), 'menu');
 });

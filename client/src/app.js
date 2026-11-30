@@ -413,7 +413,14 @@ export function createApp(options = {}) {
     const net = ctx.net;
     // No token: the server makes a new guest, whose Quick Play is the guided match on the default map (6.1).
     early = launching && !!net?.getGuestToken?.();
-    if (!early) return;
+    if (!launching) return;
+    // A first visit's socket opens now too (coldstart): its connect, hello and welcome (about 0.7 s through the
+    // public tunnel) go on beside the boot, and Home's Quick Play goes out the moment Home is up. Only its match
+    // waits for the boot (the guided match's load clock, 6.3).
+    if (!early) {
+      guard('net.connect', () => net?.connect?.());
+      return;
+    }
     if (net.watch) {
       launchOffs.push(
         net.watch(S2C.MATCH_START, (m) => {
@@ -821,6 +828,7 @@ export function createApp(options = {}) {
         debug.reportError(`${entry.key}.init`, err);
       }
       if (disposed) return app;
+      if (entry.key === 'engine' && ctx.engine) prepareAhead(i);
       if (entry.key === 'net') watchLaunch();
       if (entry.key === 'environment') {
         environmentUp = true;
@@ -852,6 +860,23 @@ export function createApp(options = {}) {
     frameId = env.requestFrame(onAnimationFrame);
     if (doc.hidden) onVisibility();
     return app;
+  }
+
+  /**
+   * Once the engine is up (CONTRACT 7.3, coldstart): every later subsystem whose module exports `prepare(ctx)`
+   * is told, before its own init, so work that needs only the engine starts beside the boot instead of
+   * when its init comes (fx's sheets). Each as its module arrives (the boot never waits for it); a module whose
+   * init has begun is past it; a throw is only reported.
+   * @param {number} at the engine's index in the init order
+   */
+  function prepareAhead(at) {
+    for (const entry of subsystems.slice(at + 1)) {
+      void pendingLoads.get(entry).then((loaded) => {
+        const prepare = loaded?.mod?.prepare;
+        if (disposed || ctx[entry.key] || typeof prepare !== 'function') return;
+        guard(`${entry.key}.prepare`, () => prepare(ctx));
+      });
+    }
   }
 
   /** Home's logo mark, where the splash's mark glides to (null: none on screen, a fade). */

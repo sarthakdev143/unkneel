@@ -3919,7 +3919,7 @@ its backdrop builds.
      always on the default map (6.1). As soon as the `environment` subsystem's `init` has returned (step 2,
      the subsystems after it still to come), `loadWorld(selectableMaps()[0], undefined, {share:
      WORLD_LOAD_SHARE, announceAfter: <its match load asking for its world>})` starts, unawaited (load-2); the
-     socket opens at step 3 and the Quick Play goes out from Home (9.14). The match's load takes the build
+     socket opens right after the `net` subsystem's `init`, as a returning browser's (coldstart, 2026-11-30: its connect, `hello` and `welcome`, about 0.7 s through the public tunnel, no longer follow the boot), and the Quick Play still goes out from Home (9.14), at once when the `welcome` is already in. The match's load takes the build
      over (7.4: the same map in flight is the same build); another map (no guided room free) supersedes it.
      Its match is created only when the boot is over, so the server's load clock (`LOAD_WAIT_MS`, 6.3: a guided
      match keeps 10 s) is never spent on the boot.
@@ -4101,6 +4101,8 @@ Every object returned by a `create<Name>()` factory implements (all optional exc
 `net, engine, materials, weaponModels, environment, characters, viewmodel, fx, audio, game, hud, shell`.
 
 `app` starts every subsystem download together when the app is created (`entry.load()`, rule I6), so the chunks fetch during the font wait in `main.js`. It then initialises each, in the order above, inside `try/catch`: `ctx[key] = mod.create<Name>(); await ctx[key].init(ctx)`. On failure (the file is missing, the import throws, `init` throws or rejects) `ctx[key] = null`, the error goes to `ctx.debug.reportError` as `${key}.init`, and boot continues. After `init`, any module may use any peer through `ctx` at any time (guarded).
+
+**`prepare(ctx)`** (optional, a module export beside the factory; coldstart, 2026-11-30): once the `engine`'s `init` has returned, `app` calls the `prepare` of every later subsystem's module as that module arrives and before that subsystem's own `init` begins (never once it has, never awaited, a throw only reported as `${key}.prepare`). It may only start work that needs `ctx.engine` and nothing of its own instance, so it runs beside the boot instead of when its `init` comes. Today: `fx` starts its sheet worker (9.10).
 
 World-scoped work (ambience, prop audio emitters, minimap bake, decal reset) keys off
 `EV.WORLD_LOADED {mapDef}` / `EV.WORLD_UNLOADED`, which fire for the menu backdrop as well as for
@@ -5461,6 +5463,9 @@ order 1000 (after every other opaque object, before the sky dome) on every prese
   implementation is `client/dev/stage.js` (`desaturateSky`, `measureSkyIrradiance`): the viewer
   stage of 11.3 is this recipe for `DEFAULT_LIGHTING`, so an asset tuned in the viewer looks the
   same in the game. The engine owner ports those functions (modules cannot import each other).
+  Both captures, this sky's and the first-person studio's (below), go through one `PMREMGenerator` per renderer
+  (`render/pmrem.js` `pmremFor`, coldstart), kept for the context's life: its GGX and integration programs link once,
+  not twice per `setLighting`; a lost context drops it, the sky's `dispose` frees it.
 - **First-person layer.** `viewScene` is in world coordinates (7.6) and holds a non-shadow-casting
   directional light with the sun's direction and colour (re-set by `setLighting`). Its
   `environment` is its own **studio** (`render/viewProbe.js`), not the world's sky: the lighting
@@ -6402,7 +6407,9 @@ and medium, else 1024) are painted in a module worker (`fx/sheetWorker.js`, load
 thread on the HD 4000 laptop), byte for byte what the main thread paints (tests/fx-sheets); without a worker, or when it
 fails or has not said it started (`{started: true}`, its first message) within `SHEET_WORKER_MS` (4 s: the boot waits on it),
 or has not finished `SHEET_PAINT_MS` (20 s) after starting (a slow machine's worker is waited for: a second painting would
-only cost it more), `init` paints them itself in slices as before. `fx.stats` says which (`sheets`).
+only cost it more), `init` paints them itself in slices as before. `fx.stats` says which (`sheets`). The worker starts at the
+module's `prepare(ctx)` (7.3: once the engine is up, its size from the engine's preset), not at `init` (about 5 s into a cold boot on the
+HD 4000 laptop, which then waited on it); `init` takes that painting once if its size still holds, else asks for its own.
 
 Everything is pooled and preallocated in `init`; counts scale with `QualityParams.particleScale`
 and `decalMax` (`QUALITY_CHANGED`). Budgets: ≤ 8 draw calls for all particles, ≤ 2 for decals,
