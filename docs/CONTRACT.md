@@ -5872,7 +5872,7 @@ disposed. Every prop of a pack is one slot on the pack's one material (a `MeshSt
 atlas, vertex colour = the placer's per-instance tone, indirect light scaled by the baked ambient), so it
 instances like any prop: one draw call per prop type. Collision stays the PropDef's boxes; the fit rules
 of step 3 hold for every LOD. Cordon's first match (2026-11-30, dressed), world + kit + photo surfaces +
-photo decals: low 1,572 KB (552 + 637 + 294 + 89), high 3,675 KB (567 + 1,658 + 1,361 + 89);
+photo decals: low 1,565 KB (553 + 629 + 294 + 89), high 3,673 KB (568 + 1,655 + 1,361 + 89);
 `tests/build-size` caps every kit's kit and photo files at 1,000 KB (low), 3,200 KB (high) and 4,150 KB (all).
 
 ### 9.8 viewmodel — `ctx.viewmodel`
