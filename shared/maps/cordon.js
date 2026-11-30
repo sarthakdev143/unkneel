@@ -172,18 +172,18 @@ export function build() {
   ]);
 
   // Menu fly-through (and the owner checkpoint's drone loop): a drone down the alley and back up the
-  // street at 7-7.5 m (over the street's service wires), over the wires and under the eaves, turning through the east gate yard, then
-  // up over the north row's west end and down into the alley again. Under the menu's pace
-  // (tests/netplay-camera: 3.3 m/s, at most 100 s).
+  // street at 7-7.5 m (over the street's service wires, under the eaves), turning through both gate
+  // yards (no roof hop: across the roofs it is flat grey). Under the menu's pace (tests/netplay-camera:
+  // 3.3 m/s, at most 100 s).
   b.cinematic([
     { pos: [-28, 7.5, -27], look: [5, 4, -27] },
     { pos: [24, 7.5, -27], look: [42, 5, -20] },
     { pos: [40.5, 7.5, -23], look: [40, 5, -6] },
     { pos: [40, 7.5, -8], look: [28, 4, -2] },
     { pos: [26, 7.5, -1.5], look: [0, 3, -1.5] },
-    { pos: [-24, 7.5, -1.5], look: [-40, 8, -14] },
-    { pos: [-36, 14, -12], look: [-30, 6, -27] },
-    { pos: [-37, 10, -24], look: [-10, 5, -27] },
+    { pos: [-24, 7.5, -1.5], look: [-42, 5, -8] },
+    { pos: [-40.5, 7.5, -8], look: [-40, 5, -24] },
+    { pos: [-40, 7.5, -22], look: [-28, 4, -27] },
   ]);
   return b.finish();
 }
