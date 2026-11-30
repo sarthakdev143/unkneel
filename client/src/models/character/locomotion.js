@@ -481,8 +481,8 @@ export class Locomotion {
     const held = this.walkW < lean ? this.walkW : lean;
     this.walkW = gaitW > held ? gaitW : held;
     // a posed view holds the head on its sphere through a crouch-walk (its lean is in the target), coming in as the
-    // body crouches out of a run, eased like the rest
-    const gate = S.posed ? 1 - this.walkW * (1 - S.crouch * S.crouch) : 1 - this.walkW;
+    // body crouches out of a run (and only while it is heading into a crouch), eased like the rest
+    const gate = S.posed ? 1 - this.walkW * (1 - (S.crouchTo === 1 ? S.crouch * S.crouch : 0)) : 1 - this.walkW;
     const ease = WALK_EASE * dt;
     // (a view with the posture offset holds the head on its sphere through the walk too: the lean is in the target)
     this.walkG = notWalk ? 1 : gate > this.walkG + ease ? this.walkG + ease : gate < this.walkG - ease ? this.walkG - ease : gate;

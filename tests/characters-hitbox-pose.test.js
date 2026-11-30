@@ -354,8 +354,7 @@ test("hitbox-pose: a steady crouch-walk keeps today's look (the hips within 2.5 
 const SEAMS = [
   { name: 'crouched A/D stutter', from: 0.9, main: [24.1, 1.72], phases: [[0.4, 0, 0], [0.5, C, 0], ...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => [0.22, C, CW, i % 2 ? 270 : 90]), [0.8, C, 0]] },
   { name: 'crouch spam, still', from: 0.4, main: [9.0, 6.16], phases: [[0.4, 0, 0], ...[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => [0.14, i % 2 ? 0 : C, 0]), [0.8, C, 0]] },
-  // open: 19.8 degrees here against 19.7 (the right leg at a gait change, 19.4 drawn without the offset too)
-  { name: 'crouch spam, moving', from: 0.6, main: [18.7, 6.79], todo: true, phases: [[0.6, 0, MOVE.WALK_SPEED], ...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => [0.18, i % 2 ? 0 : C, i % 2 ? MOVE.WALK_SPEED : CW]), [0.6, C, CW]] },
+  { name: 'crouch spam, moving', from: 0.6, main: [18.7, 6.79], phases: [[0.6, 0, MOVE.WALK_SPEED], ...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => [0.18, i % 2 ? 0 : C, i % 2 ? MOVE.WALK_SPEED : CW]), [0.6, C, CW]] },
   { name: 'run into a crouch-walk', from: 1.0, main: [15.3, 5.33], phases: [[1.0, 0, MOVE.WALK_SPEED], [1.2, C, CW]] },
   { name: 'crouch-walk, stop', from: 2.0, main: [8.3, 1.74], phases: [[0.4, 0, 0], [0.4, C, 0], [1.2, C, CW], [1.4, C, 0]] },
   { name: 'crouch, stand, down, rise (still)', from: 1.0, main: [28.2, 8.5], phases: SCEN[19].phases },
@@ -363,8 +362,7 @@ const SEAMS = [
 ];
 test('hitbox-pose: no seam pops harder than on main (bone turn max(main, 15) + 1 degree, hip jump + 0.5 cm)', () => {
   const worse = [];
-  for (const { name, from, phases, main, todo } of SEAMS) {
-    if (todo) continue;
+  for (const { name, from, phases, main } of SEAMS) {
     const [turn, jump] = pops(phases, from);
     if (turn > Math.max(main[0], 15) + 1 || jump > main[1] + 0.5) worse.push(`${name}: ${turn.toFixed(1)} deg, ${jump.toFixed(2)} cm (main ${main[0]}, ${main[1]})`);
   }
@@ -391,10 +389,4 @@ test('hitbox-pose: 2% of rows lost (a gap test: the WebSocket delivers every row
     }, { drop: 0.02, seed: 5 });
   }
   assert.ok(over / n <= 0.01, `${over}/${n} frames over 8 cm`);
-});
-
-test("hitbox-pose: crouch spam on the move pops no harder than on main (open: 19.8 degrees against main's 18.7 + 1)", { todo: true }, () => {
-  const { from, phases, main } = SEAMS.find((x) => x.todo);
-  const [turn, jump] = pops(phases, from);
-  assert.ok(turn <= Math.max(main[0], 15) + 1 && jump <= main[1] + 0.5, `${turn.toFixed(1)} deg, ${jump.toFixed(2)} cm`);
 });

@@ -2838,7 +2838,11 @@ order); a client that starts watching mid-life seeds it from its first two rows.
 target at `POSTURE_RATE_IN` 0.6 / `POSTURE_RATE_OUT` 0.3 m/s; into a slide's at 2 m/s; out of it (after holding the first
 step, as the drawn body leaves the slide a snapshot later) at 5 m/s to the crouch a slide comes up into
 (`POSTURE_SETTLE`, 22 cm ahead and 9 cm up, for `POSTURE_SLIDE_HOLD` 8 steps), then `POSTURE_RATE_AFTER` 0.5 m/s. Plain arithmetic, `Math.sqrt` and `detSinCos` only. The offset is at most 0.37 m,
-so `rayNearPlayer`'s default radius stays sound. The knife (`meleeTarget`, `shared/ballistics.js`, 5.7 and 6.4) aims at the unleaned body axis: at its reach (2 m or
+so `rayNearPlayer`'s default radius stays sound. The legs and torso zones do not follow a posture: a shot from in
+front (or diagonally) at a slider's head, sat back behind the axis, still meets the upright torso cylinder first and
+scores TORSO (decided: no balance change to the torso), from the side or behind it scores HEAD. Recruit and regular
+bots aim at and look for the head at today's point (no posture offset, `server/bots/fight.js`, `botApi.js`
+`posedEye`): a newcomer facing them sees no change; veterans use the posed point. The knife (`meleeTarget`, `shared/ballistics.js`, 5.7 and 6.4) aims at the unleaned body axis: at its reach (2 m or
 less) a lean round a corner is rare, and the stab and slash keep their simple axis rule.
 
 ### 5.6 `shared/maps/` — builder and registry

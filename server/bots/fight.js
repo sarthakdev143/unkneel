@@ -14,7 +14,7 @@ import { BUTTON, RELOAD, ZONE, KNIFE_SLOT, MOVE } from '../../shared/constants.j
 import { WEAPONS, MELEE } from '../../shared/weapons.js';
 import { heldGunDef } from '../../shared/playerState.js';
 import { eyeHeight, zoneCenter } from '../../shared/pose.js';
-import { getRole } from './skill.js';
+import { getRole, SKILLS } from './skill.js';
 import { ROUTE } from './nav/route.js';
 import { NODE } from './nav/grid.js';
 import { ERRAND, COVER, endErrand } from './errands.js';
@@ -310,9 +310,12 @@ export function fight(bot, me, target, now, dt) {
     seen.crouchT = target.crouchT;
     seen.yaw = target.yaw;
     seen.lean = target.lean;
-    seen.hx = target.hx || 0;
-    seen.hy = target.hy || 0;
-    seen.hz = target.hz || 0;
+    // hitbox-pose: only a veteran aims at the head where its posture has it; recruits and regulars keep today's
+    // point (a newcomer facing them sees no change)
+    const posed = bot.skill === SKILLS.veteran;
+    seen.hx = posed ? target.hx || 0 : 0;
+    seen.hy = posed ? target.hy || 0 : 0;
+    seen.hz = posed ? target.hz || 0 : 0;
     // The bot has turned to keep it in sight: what it knows is fresh, cone or no cone.
     senses.lastX[id] = target.x;
     senses.lastY[id] = target.y;

@@ -7,6 +7,7 @@ import { ZONE } from '../shared/constants.js';
 import { segmentBlockedBySmoke } from '../shared/ballistics.js';
 import { getEyePos, zoneCenter } from '../shared/pose.js';
 import { postureOffset } from '../shared/sim/posture.js';
+import { SKILLS } from './bots/skill.js';
 import { heldWeaponId } from '../shared/playerState.js';
 
 /** What a brain that has nothing to say returns. */
@@ -100,6 +101,8 @@ export function createBotApi(match) {
     else _po.x = _po.y = _po.z = 0;
     return _po;
   };
+  /** hitbox-pose: does this viewer see heads where their posture has them (a veteran bot, or not a bot)? */
+  const posedEye = (a) => !a.brain || a.brain.skill === undefined || a.brain.skill === SKILLS.veteran;
   const seesZone = (t, zone, p) => {
     const h = zone === ZONE.HEAD && p ? headOffsetOf(p) : null;
     zoneCenter(_aimPt, t.x, t.y, t.z, t.crouchT, zone, t.yaw, t.lean, h ? h.x : 0, h ? h.y : 0, h ? h.z : 0);
@@ -167,7 +170,7 @@ export function createBotApi(match) {
       const t = b.state;
       // The leaned body: its head, chest and legs where the hit zones are (CONTRACT 5.5).
       // Any one of them in view is enough: partial cover is cover only for the part it hides.
-      return seesZone(t, ZONE.HEAD, b) || seesZone(t, ZONE.TORSO) || seesZone(t, ZONE.LIMB);
+      return seesZone(t, ZONE.HEAD, posedEye(a) ? b : null) || seesZone(t, ZONE.TORSO) || seesZone(t, ZONE.LIMB);
     },
 
     sightMask(fromId, toId) {
@@ -176,7 +179,7 @@ export function createBotApi(match) {
       if (!a || !b || !a.hasEntity || !b.hasEntity) return 0;
       getEyePos(_eye, a.state);
       const t = b.state;
-      return (seesZone(t, ZONE.HEAD, b) ? 1 << ZONE.HEAD : 0) | (seesZone(t, ZONE.TORSO) ? 1 << ZONE.TORSO : 0) | (seesZone(t, ZONE.LIMB) ? 1 << ZONE.LIMB : 0);
+      return (seesZone(t, ZONE.HEAD, posedEye(a) ? b : null) ? 1 << ZONE.HEAD : 0) | (seesZone(t, ZONE.TORSO) ? 1 << ZONE.TORSO : 0) | (seesZone(t, ZONE.LIMB) ? 1 << ZONE.LIMB : 0);
     },
 
     heard(id) {
