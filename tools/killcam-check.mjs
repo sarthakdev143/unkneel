@@ -119,6 +119,7 @@ const TAKE_OVER = () => {
       last = { mode: ctx.game.getCameraMode(), app: ctx.app.getState(), dead: !!ctx.game.getDeathInfo(), ms, replay: r ? { kind: r.kind, subject: r.subjectId, phase: r.phase, label: r.label, shot: r.shot, shots: r.shots, progress: r.progress, held: r.held, killer: r.killerName, dropper: r.dropperName } : null };
       if (ms > 30) last.slow = made;
       last.linked = made.programs;
+      last.made = made.geometries + made.textures;
       window.__costs.push([last.mode, ms]);
       if (!window.__worst[last.mode] || ms > window.__worst[last.mode].ms) window.__worst[last.mode] = { ms: +ms.toFixed(1), made, frame: window.__costs.length };
     }
@@ -484,6 +485,7 @@ async function followDeath(page, name, { expectKillcam = true, shots = 1, onLead
   const wantLabels = shots > 1 ? ['dropped', 'finished'] : null;
   if (wantLabels && rec.labels.join() !== wantLabels.join()) fail(`${name}: labels ${rec.labels.join()} (want ${wantLabels.join()})`);
   if (rec.linked) fail(`${name}: ${rec.linked} shader program(s) linked on a frame of the replay`);
+  if (rec.uploads) console.log(`INFO ${name}: buffers or maps uploaded on frames of the visible replay at ${rec.uploads.join(', ')} s`);
   if (key) {
     if (!(rec.keyEnded > 0 && rec.keyEnded <= 3)) fail(`${name}: ${key} did not end the replay (${rec.keyEnded})`);
     if (key === 'KeyL' && rec.panel !== 'loadout') fail(`${name}: L opened ${rec.panel}, not the loadout board`);
@@ -879,9 +881,13 @@ async function potmRise(m, name, { film = null } = {}) {
   const frame = film ? () => film.frame(page) : () => step(page);
   // The enemy in the middle drops the star (its chest: a drop, never a head's kill), then holds its fire.
   aimBrain(a, star);
-  for (let i = 0; i < 240 && !star.state.downed; i++) await frame();
+  const say = (p) => ({ id: p.id, alive: p.state.alive, downed: p.state.downed, hp: Math.round(p.state.health), prot: +(p.state.spawnProt || 0).toFixed(2), w: p.state.weapons?.[p.state.slot] || p.state.slot, ammo: p.state.ammo?.[p.state.slot], reload: p.state.reloadPhase });
+  for (let i = 0; i < 240 && !star.state.downed; i++) {
+    await frame();
+    if (i % 60 === 59) console.log(`   ${name}: dropping the star: ${JSON.stringify([say(star), say(a)])}`);
+  }
   if (!star.state.downed) {
-    fail(`${name}: the star was never dropped`);
+    fail(`${name}: the star was never dropped (${JSON.stringify([say(star), say(a)])})`);
     return null;
   }
   aimBrain(a, star, { buttons: 0 });
@@ -936,6 +942,8 @@ async function followPotm(m, name, { film = null, star, victim, done, rose = fal
       rec.replayMs.push(f.ms);
       if (f.linked > 0) rec.linked += f.linked;
       if (f.app !== 'live') rec.notLive = f.app;
+      // Buffers or maps uploaded on a frame the player sees (after the card): a hitch the warm missed.
+      if (f.made > 0 && r && r.phase === 'play') (rec.uploads ||= []).push(+(t - rec.firstReplay).toFixed(2));
       if (!rec.worst || f.ms > rec.worst.ms) rec.worst = { at: +(t - rec.firstReplay).toFixed(3), ms: +f.ms.toFixed(1), made: f.slow || null };
       if (!film && !shots.cut && r && r.progress > 0.03) {
         shots.cut = true;

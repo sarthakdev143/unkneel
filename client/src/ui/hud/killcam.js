@@ -144,8 +144,9 @@ export function createKillcam(hud, u) {
           setCardWords(potmLine(r));
         }
       }
-      // Play of the Match: its card until the cut, then the frame; the black at the end of its hold.
-      const title = isPotm && r.phase === 'title';
+      // Play of the Match: its card until the cut is over (the replay's first frame, its uploads, drawn under it), then
+      // the frame; the black at the end of its hold.
+      const title = isPotm && (r.phase === 'title' || r.phase === 'cut');
       setCard(title);
       setPlaying(!title);
       setBlack(isPotm && !!r.outro);

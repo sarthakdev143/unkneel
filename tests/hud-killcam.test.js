@@ -85,10 +85,13 @@ test('Play of the Match: its card, then its frame (its title in the top bar, the
   // Before the replay plays a key is no skip.
   keys[0]({ code: 'Space', target: null, preventDefault() {} });
   assert.equal(skips.length, 0);
+  r.phase = 'cut';
+  kc.update(S);
+  assert.ok(card.classList.contains('is-on'), 'the card holds through the cut (its first frame drawn under it)');
   r.phase = 'play';
   r.progress = 0.4;
   kc.update(S);
-  assert.equal(card.classList.contains('is-on'), false, 'the card goes at the cut');
+  assert.equal(card.classList.contains('is-on'), false, 'the card goes once the replay plays');
   assert.equal(dom.textOf(dom.byClass(root, 'hud-kc__tagmain')), POTM_TITLE);
   assert.equal(dom.textOf(dom.byClass(root, 'hud-kc__name')), 'Brandt');
   const [, , boardKey, boardLabel] = dom.byClass(root, 'hud-kc__keys').children;

@@ -170,9 +170,9 @@ export function createKillcam(g) {
 
   /** The local player was killed (its `kill` drained): choose the clip, start the beat. */
   function onLocalKill(ev, snap) {
-    end('');
     // Play of the Match has the screen (no kill comes after the match's end; a dev replay of one only).
-    if (kind === 'potm') return;
+    if (kind === 'potm' && phase !== 'idle') return;
+    end('');
     if (!setting() || g.offline) return;
     // A panel up at the death (the spawn swap's board, the Pause): the player is in it, and a killcam would
     // play unseen behind it (only a panel opened later says so: UI_PANEL_CHANGED).
