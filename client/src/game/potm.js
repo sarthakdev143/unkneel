@@ -32,6 +32,11 @@ export const POTM_SHOW = Object.freeze({
   /** The moment held at the end; its last OUTRO seconds fade to black. */
   HOLD: 0.85,
   OUTRO: 0.35,
+  /**
+   * The most wall-clock time it may take, from the match's end to the Debrief: on a machine that draws a few frames a
+   * second (its frame time clamped, the replay's clock runs slow) it ends there, never holding the Debrief back longer.
+   */
+  MAX_WALL: 11,
 });
 
 /** Server ms of frames and events kept past the moment (the interpolation margin; KILLCAM.POST_ROLL_MS). */

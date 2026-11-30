@@ -323,3 +323,21 @@ test('timings: the card is a short beat and the whole of it stays in the owner\'
     assert.ok(wall >= 5 && wall <= 7.5, `a ${span} s moment plays ${wall.toFixed(2)} s`);
   }
 });
+
+test('a machine too slow to play it in time: the Debrief at MAX_WALL on the wall clock, whatever the replay\'s clock says', () => {
+  const s = stub();
+  let wall = 0;
+  s.g.wallNow = () => wall;
+  const m = match();
+  for (const snap of m.snaps) s.kc.record(snap);
+  assert.equal(s.kc.matchEnd(m.result, () => s.events.emit(EV.MATCH_END, {})), true);
+  // Two frames a second, each clamped to 0.1 s of game time: the replay would take a minute.
+  for (let i = 0; i < 40 && s.ends.length === 0; i++) {
+    wall += 500;
+    s.kc.update(0.1);
+  }
+  assert.equal(s.ends.length, 1);
+  assert.equal(s.kc.hud.reason, 'late');
+  assert.ok(wall > POTM_SHOW.MAX_WALL * 1000 && wall <= POTM_SHOW.MAX_WALL * 1000 + 500, `the Debrief at ${wall} ms`);
+  assert.ok(POTM_SHOW.MAX_WALL >= POTM_SHOW.BEAT + POTM_SHOW.TITLE_IN + POTM_SHOW.WARM_MAX + POTM_SHOW.MAX_SPAN + 1.4, 'never on a machine that keeps up');
+});

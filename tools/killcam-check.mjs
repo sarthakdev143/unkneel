@@ -181,7 +181,7 @@ let audioOn = false;
  */
 const AUDIO_CAPTURE = () => {
   const SR = 48000;
-  const SECONDS = 60;
+  const SECONDS = 90;
   const OAC = window.OfflineAudioContext;
   const cap = { on: false, oac: null, t: 0, rendering: null, played: [] };
   window.__audioCap = cap;
@@ -541,7 +541,15 @@ async function openMatch(mode, { bots = 3, audio = false } = {}) {
   stepped = false;
   await page.goto(`http://127.0.0.1:${PORT}/?${audio ? '' : 'mute=1&'}autoplay=1&map=drydock&bots=${bots}${mode === 'rise' ? '&mode=rise' : ''}&quality=${QUALITY}`);
   await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'live', null, { timeout: 240000, polling: 250 });
-  const room = server.rooms.get(await page.evaluate(() => window.__bl.ctx.game.getRoom()?.code || null));
+  const code = await page.evaluate(() => window.__bl.ctx.game.getRoom()?.code || null);
+  let room = server.rooms.get(code);
+  if (!room) {
+    // Say what the page and the server hold, then take the server's one room with a match (this script's own server).
+    const page0 = await page.evaluate(() => ({ app: window.__bl.ctx.app.getState(), room: window.__bl.ctx.game.getRoom(), match: !!window.__bl.ctx.game.getMatch?.() }));
+    const all = [...(server.rooms.rooms?.values?.() || [])];
+    console.log(`INFO no room for code ${code}: page ${JSON.stringify(page0).slice(0, 300)}; server rooms ${all.map((r) => `${r.code}:${r.match ? 'match' : 'lobby'}`).join(', ')}`);
+    room = all.find((r) => r.match) || null;
+  }
   const live = liveMatch(room);
   held = live.match;
   hold();
@@ -757,20 +765,35 @@ async function stagePotm(m) {
   const star = bots.find((b) => b.state.team === me.state.team);
   const foes = bots.filter((b) => b.state.team !== me.state.team).slice(0, 3);
   if (!star || foes.length < 3) return null;
-  // The way the local player faces (spotAt's angle), then the first open way round from it.
-  const ahead = Math.atan2(-Math.sin(me.state.yaw), -Math.cos(me.state.yaw));
-  for (let k = 0; k < 16; k++) {
-    const a = ahead + (k % 2 ? -1 : 1) * Math.ceil(k / 2) * (Math.PI / 8);
-    const starAt = spotToward(match, me, a + 0.5, 2.2, 0.3);
-    if (!starAt) continue;
-    place(star, starAt);
-    const spots = [];
-    for (const [off, d] of [[-0.42, 12], [0.06, 14.5], [0.46, 11]]) {
-      const at = spotToward(match, star, a + off, d, 0.18);
-      if (!at) break;
-      spots.push(at);
+  // An open arena: from the map's spawn points (the local player's own spot first), the first way round with three
+  // clear spots in a fan 10-14 m off. The live part is filmed from a spectator's pose behind the star (the free camera).
+  const spawns = match.mapDef.spawns;
+  const starts = [{ x: me.state.x, y: me.state.y, z: me.state.z }, ...spawns.ffa, ...spawns.alpha, ...spawns.bravo];
+  const probe = { state: { x: 0, y: 0, z: 0 } };
+  for (const at0 of starts) {
+    Object.assign(probe.state, { x: at0.x, y: at0.y, z: at0.z });
+    if (!free(match.world, at0.x, at0.y, at0.z)) continue;
+    for (let k = 0; k < 16; k++) {
+      const a = (k / 16) * Math.PI * 2;
+      const spots = [];
+      for (const [off, d] of [[-0.42, 12], [0.06, 13.5], [0.46, 10.5]]) {
+        const at = spotToward(match, probe, a + off, d, 0.22);
+        if (!at) break;
+        spots.push(at);
+      }
+      if (spots.length < 3) continue;
+      // The spectator: 3.2 m behind and 1 m to the side of the star, a little above its eye.
+      const cam = spotToward(match, probe, a + Math.PI + 0.3, 3.2, 0.4);
+      if (!cam) continue;
+      place(star, { x: at0.x, y: at0.y, z: at0.z });
+      star.__arena = { a, cam: { x: cam.x, y: cam.y + 2.05, z: cam.z, yaw: yawFromDir(Math.sin(a) * 12 + at0.x - cam.x, Math.cos(a) * 12 + at0.z - cam.z), pitch: -0.08 } };
+      return finishStage(match, star, foes, spots, a);
     }
-    if (spots.length < 3) continue;
+  }
+  return null;
+}
+function finishStage(match, star, foes, spots, a) {
+  {
     foes.forEach((f, i) => place(f, spots[i]));
     for (const f of foes) aimBrain(f, star, { buttons: 0 });
     // The star faces the fan's middle, still: the sweep turns it from there.
@@ -781,8 +804,9 @@ async function stagePotm(m) {
     if (match.teamScores[idx] < Math.max(match.teamScores[0], match.teamScores[1])) match.settings.scoreLimit = match.teamScores[idx] + 3;
     return { star, foes, a };
   }
-  return null;
 }
+/** The live part seen from the arena's spectator pose (the free camera), until Play of the Match's card is up. */
+const spectate = (page, pose) => page.evaluate((p) => window.__bl.ctx.game.setFreeCamera(p), pose);
 
 /** Play of the Match: the triple, the match's end on it, the title card, the replay from the star's eyes, the Debrief. */
 async function potmStage(m, name, { film = null } = {}) {
@@ -793,11 +817,93 @@ async function potmStage(m, name, { film = null } = {}) {
     return null;
   }
   const { star, foes } = set;
+  await spectate(page, star.__arena.cam);
   if (film) await film.run(page, 1.6);
   else await step(page, 90);
   for (const p of [star, ...foes]) p.state.spawnProt = 0;
   for (const f of foes) f.state.health = 60;
   sweepBrain(star, foes);
+  return followPotm(m, name, { film, star, victim: foes[2], done: () => foes.every((x) => !x.state.alive) });
+}
+
+/**
+ * A brain that takes its targets in turn, each `until` it is downed or dead, turning at a human's rate (RISE's Play of
+ * the Match: drop one, drop another, finish the first).
+ */
+function chainBrain(bot, steps, { rate = 4.5, within = 0.03 } = {}) {
+  let i = 0;
+  const done = (s) => (s.until === 'down' ? s.target.state.downed || !s.target.state.alive : !s.target.state.alive);
+  bot.brain = {
+    think(dt) {
+      const s = bot.state;
+      while (i < steps.length && done(steps[i])) i++;
+      const step = steps[i];
+      if (!step) return { buttons: 0, yaw: s.yaw, pitch: s.pitch, slot: 0 };
+      const t = step.target.state;
+      const ey = s.y + eyeHeight(s.crouchT);
+      const ty = t.y + chestHeight(t.crouchT);
+      const wantYaw = yawFromDir(t.x - s.x, t.z - s.z);
+      const wantPitch = pitchFromDir(t.x - s.x, ty - ey, t.z - s.z);
+      const turn = rate * (dt > 0 && dt < 1 ? dt : DT / 1000);
+      const yaw = s.yaw + Math.max(-turn, Math.min(turn, wrapPi(wantYaw - s.yaw)));
+      const pitch = s.pitch + Math.max(-turn, Math.min(turn, wantPitch - s.pitch));
+      const on = Math.abs(wrapPi(wantYaw - yaw)) < within && Math.abs(wantPitch - pitch) < within;
+      return { buttons: on ? BUTTON.FIRE : 0, yaw, pitch, slot: s.slot };
+    },
+    onEvent() {},
+    dispose() {},
+  };
+}
+
+/**
+ * RISE's Play of the Match: the star is dropped by the enemy in the middle, drops it back from its knees (it rises),
+ * drops a second enemy and finishes the first: that finish is its team's last kill (the score limit). Its chain: two
+ * takedowns, a rise, the deciding kill.
+ */
+async function potmRise(m, name, { film = null } = {}) {
+  const { page, match } = m;
+  const set = await stagePotm(m);
+  if (!set) {
+    fail(`${name}: no room for the moment`);
+    return null;
+  }
+  const { star, foes } = set;
+  const [b, a] = foes;
+  await spectate(page, star.__arena.cam);
+  if (film) await film.run(page, 1.2);
+  else await step(page, 60);
+  for (const p of [star, ...foes]) p.state.spawnProt = 0;
+  star.state.health = 30;
+  a.state.health = 40;
+  b.state.health = 40;
+  const frame = film ? () => film.frame(page) : () => step(page);
+  // The enemy in the middle drops the star (its chest: a drop, never a head's kill), then holds its fire.
+  aimBrain(a, star);
+  for (let i = 0; i < 240 && !star.state.downed; i++) await frame();
+  if (!star.state.downed) {
+    fail(`${name}: the star was never dropped`);
+    return null;
+  }
+  aimBrain(a, star, { buttons: 0 });
+  for (let i = 0; i < (film ? 12 : 24); i++) await frame();
+  // From its knees: the dropper, then the one on the left, then the dropper finished (its grace gone).
+  match.settings.scoreLimit = match.teamScores[star.state.team - 1] + 1;
+  chainBrain(star, [{ target: a, until: 'down' }, { target: b, until: 'down' }, { target: a, until: 'dead' }]);
+  a.brain = IDLE_BRAIN;
+  const graceOff = setInterval(() => {
+    if (a.state.downed) a.downGraceUntil = 0;
+    if (b.state.downed) b.downGraceUntil = 0;
+  }, 20);
+  try {
+    return await followPotm(m, name, { film, star, victim: a, done: () => !a.state.alive, rose: true });
+  } finally {
+    clearInterval(graceOff);
+  }
+}
+
+/** After the staged moment: its end (`done`), the card, the replay, the Debrief; checked, the beats kept. */
+async function followPotm(m, name, { film = null, star, victim, done, rose = false }) {
+  const { page } = m;
   const rec = { name, star: star.id, frames: 0, killedAt: -1, titleAt: -1, firstReplay: -1, lastReplay: -1, postmatch: -1, pixels: null, replayMs: [], linked: 0 };
   let t = 0;
   const shots = { title: false, cut: false, mid: false, moment: false };
@@ -805,13 +911,18 @@ async function potmStage(m, name, { film = null } = {}) {
     const f = film ? await film.frame(page) : await step(page);
     t += film ? 2 / 60 : 1 / 60;
     rec.frames++;
-    if (rec.killedAt < 0 && foes.every((p) => !p.state.alive)) {
+    if (rec.killedAt < 0 && done()) {
       rec.killedAt = t;
       star.brain = IDLE_BRAIN;
     }
     const r = f.replay;
     if (r && r.kind === 'potm') {
       if (r.phase === 'title' && rec.titleAt < 0) rec.titleAt = t;
+      // The spectator's camera goes under the card (it would hold the replay off the screen: 'free' first).
+      if (r.phase === 'title' && t - rec.titleAt > 0.15 && !rec.unspectated) {
+        rec.unspectated = true;
+        await spectate(page, null);
+      }
       if (!film && r.phase === 'title' && !shots.title && t - rec.titleAt > 0.3) {
         shots.title = true;
         await shot(page, `${name}-1-title`);
@@ -837,7 +948,8 @@ async function potmStage(m, name, { film = null } = {}) {
       if (!shots.moment && r && r.held && r.progress > 0.86) {
         shots.moment = true;
         if (!film) await shot(page, `${name}-4-moment`);
-        rec.pixels = await page.evaluate(PIXELS, foes[2].id);
+        rec.pixels = await page.evaluate(PIXELS, victim.id);
+        rec.words = await page.evaluate(() => [...(window.__bl.ctx.game.getReplay()?.words || [])]);
       }
     }
     if (f.app === 'postmatch' && rec.postmatch < 0) rec.postmatch = t;
@@ -851,8 +963,9 @@ async function potmStage(m, name, { film = null } = {}) {
   rec.replayMax = +Math.max(0, ...rec.replayMs).toFixed(2);
   delete rec.replayMs;
   console.log(`   ${name}: triple done at ${rec.killedAt.toFixed(2)} s, card at ${rec.titleAt.toFixed(2)} s ("${rec.card || ''}"), replay ${rec.firstReplay.toFixed(2)}..${rec.lastReplay.toFixed(2)} s, Debrief at ${rec.postmatch.toFixed(2)} s, pixels ${JSON.stringify(rec.pixels)}, replay frame ${rec.replayMean} / ${rec.replayMax} ms (worst ${JSON.stringify(rec.worst)})`);
+  if (rose && !(rec.words || []).includes('Risen')) fail(`${name}: the moment's words ${JSON.stringify(rec.words)} do not say Risen`);
   if (rec.killedAt < 0) {
-    fail(`${name}: the triple never finished`);
+    fail(`${name}: the moment never finished`);
     return rec;
   }
   if (rec.subject !== undefined && rec.subject !== star.id) fail(`${name}: the replay is ${rec.subject}'s, not the star's (${star.id})`);
@@ -903,7 +1016,7 @@ const costs = (page) => page.evaluate(() => {
 
 const want = (name) => !ONLY || ONLY.has(name);
 try {
-  if (VIDEO && ONLY && ONLY.has('potm')) {
+  if (VIDEO && ONLY && (ONLY.has('potm') || ONLY.has('potm-rise'))) {
     await recordPotmVideo();
   } else if (VIDEO) {
     await recordVideo();
@@ -936,6 +1049,12 @@ try {
         else fail(`replay frames ${c.replay.mean} ms against ${c.first.mean} ms alive`);
       }
       report.push({ name: `tdm-${QUALITY}`, programs: [before.length, after.length], made, costs: c });
+      await m.context.close();
+    }
+    if (want('potm-rise')) {
+      console.log(`Play of the Match, RISE, at ${QUALITY}`);
+      const m = await openMatch('rise', { bots: 5 });
+      report.push(await potmRise(m, `potm-rise-${QUALITY}`));
       await m.context.close();
     }
     if (want('potm')) {
@@ -1063,12 +1182,14 @@ async function recordPotmVideo() {
   rmSync(frames, { recursive: true, force: true });
   mkdirSync(frames, { recursive: true });
   let n = 0;
-  const m = await openMatch('tdm', { bots: 5, audio: AUDIO });
+  const rise = ONLY.has('potm-rise');
+  const m = await openMatch(rise ? 'rise' : 'tdm', { bots: 5, audio: AUDIO });
   const { page } = m;
   const grab = async () => {
     await page.screenshot({ path: join(frames, `f${String(n++).padStart(5, '0')}.jpg`), type: 'jpeg', quality: 92 });
   };
   let started = false;
+  const heard = new Set();
   const film = {
     async frame(pg) {
       if (!started) {
@@ -1080,13 +1201,15 @@ async function recordPotmVideo() {
       }
       const f = await step(pg, 2);
       await grab();
+      // Which sounds play (the engine's voices), to say which are recorded files and which the bank's recipes.
+      if (AUDIO) for (const id of await pg.evaluate(() => (window.__bl.ctx.debug.exec('audio.voices') || []).map((v) => v.id))) heard.add(id);
       return f;
     },
     async run(pg, seconds) {
       for (let i = 0; i < seconds * 30; i++) await film.frame(pg);
     },
   };
-  const rec = await potmStage(m, `potm-video-${QUALITY}`, { film });
+  const rec = rise ? await potmRise(m, `potm-rise-video-${QUALITY}`, { film }) : await potmStage(m, `potm-video-${QUALITY}`, { film });
   report.push(rec);
   const out = resolve(VIDEO);
   const args = ['-loglevel', 'error', '-y', '-framerate', '30', '-i', join(frames, 'f%05d.jpg')];
@@ -1099,6 +1222,12 @@ async function recordPotmVideo() {
     console.log(`audio: ${wav.played} sounds started, peak ${wav.peak.toFixed(3)} -> ${wavPath}`);
     report.push({ name: 'audio', played: wav.played, peak: wav.peak, out: wavPath });
     if (!(wav.peak > 0.01)) fail('the clip\'s sound is silent');
+    const { SAMPLE_FILES } = await imp('client/src/audio/sampleFiles.js');
+    const ids = [...heard].filter(Boolean).sort();
+    const recorded = ids.filter((id) => SAMPLE_FILES[id]);
+    const recipes = ids.filter((id) => !SAMPLE_FILES[id]);
+    console.log(`audio: recorded files ${recorded.join(', ') || '-'}; the bank's recipes ${recipes.join(', ') || '-'}`);
+    report.push({ name: 'audio-ids', recorded, recipes });
     args.push('-i', wavPath, '-c:a', 'aac', '-b:a', '192k', '-shortest');
   }
   args.push('-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '18', '-movflags', '+faststart', out);

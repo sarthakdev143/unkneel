@@ -103,6 +103,9 @@ export function createKillcam(g) {
   let warmFrames = 0;
   let titleAt = 0;
   let cutAt = 0;
+  /** Play of the Match's start on the wall clock (performance.now ms; a tool's lockstep drives that clock too). */
+  let wallStart = 0;
+  const wallNow = () => (g.wallNow ? g.wallNow() : performance.now());
   /** idle | lead | cut | play; Play of the Match: beat | title | cut | play */
   let phase = 'idle';
   let since = 0;
@@ -439,6 +442,11 @@ export function createKillcam(g) {
         end('abort');
         return;
       }
+      // A machine too slow to play it in time: the Debrief at MAX_WALL whatever the replay's clock says.
+      if (!forced && wallNow() - wallStart > POTM_SHOW.MAX_WALL * 1000) {
+        end('late');
+        return;
+      }
     } else if (!forced && (!g.match || !g.localDead)) {
       end(g.match ? 'spawn' : 'abort');
       return;
@@ -588,6 +596,7 @@ export function createKillcam(g) {
     hud.held = true;
     hud.outro = false;
     phase = 'beat';
+    wallStart = wallNow();
     since = 0;
     forced = false;
     leadSent = false;
