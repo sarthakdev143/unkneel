@@ -117,12 +117,20 @@ try {
   const gain = Math.min(-16 - Number(json.input_i), -1.5 - Number(json.input_tp));
   console.log(`reel ${(total / SR).toFixed(1)} s, integrated ${json.input_i} LUFS, true peak ${json.input_tp} dBTP: gain ${gain.toFixed(1)} dB`);
   const font = process.platform === 'win32' ? 'C\\:/Windows/Fonts/arialbd.ttf' : '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf';
-  const esc = (s) => s.replace(/\\/g, '\\\\').replace(/:/g, '\\:').replace(/'/g, '\u2019').replace(/,/g, '\\,');
-  const draw = cards.flatMap((c) => [
-    `drawtext=fontfile='${font}':text='${esc(c.title)}':fontcolor=0xE8E6E1:fontsize=34:x=(w-text_w)/2:y=h/2-60:enable='between(t,${c.from.toFixed(3)},${c.to.toFixed(3)})'`,
-    `drawtext=fontfile='${font}':text='${esc(c.label)}':fontcolor=${c.label.startsWith('B') ? '0xC9A66B' : '0x8FA3B0'}:fontsize=46:x=(w-text_w)/2:y=h/2+10:enable='between(t,${c.from.toFixed(3)},${c.to.toFixed(3)})'`,
-  ]);
-  draw.push(`drawtext=fontfile='${font}':text='UNKNEEL  rec-world  A/B':fontcolor=0x5A6470:fontsize=22:x=40:y=h-50`);
+  // the cards' words go through text files: no filtergraph escaping to get wrong
+  const cardFile = (name, text) => {
+    const f = join(OUT, `card-${name}.txt`);
+    writeFileSync(f, text);
+    return f.replace(/\\/g, '/').replace(/^([A-Za-z]):/, '$1\\:');
+  };
+  const draw = cards.flatMap((c, i) => {
+    const when = `enable='between(t,${c.from.toFixed(3)},${c.to.toFixed(3)})'`;
+    return [
+      `drawtext=fontfile='${font}':textfile='${cardFile(`${i}a`, c.title)}':fontcolor=0xE8E6E1:fontsize=34:x=(w-text_w)/2:y=h/2-60:${when}`,
+      `drawtext=fontfile='${font}':textfile='${cardFile(`${i}b`, c.label)}':fontcolor=${c.label.startsWith('B') ? '0xC9A66B' : '0x8FA3B0'}:fontsize=46:x=(w-text_w)/2:y=h/2+10:${when}`,
+    ];
+  });
+  draw.push(`drawtext=fontfile='${font}':textfile='${cardFile('foot', 'UNKNEEL  rec-world  A/B: A today, B recorded')}':fontcolor=0x5A6470:fontsize=22:x=40:y=h-50`);
   const mp4 = join(OUT, 'reel.mp4');
   const v = spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', `color=c=0x0D0F12:s=1280x720:r=24:d=${(total / SR).toFixed(3)}`, '-i', wav,
     '-vf', draw.join(','), '-af', `volume=${gain.toFixed(2)}dB`, '-c:v', 'libx264', '-preset', 'medium', '-tune', 'stillimage', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-shortest', mp4], { encoding: 'utf8' });
