@@ -2,16 +2,14 @@
 // every online match (loadBounty), so nothing of it is on the first screen.
 // - The killfeed: "NAME is MOST WANTED" when a player takes the bounty, "BY ended NAME's bounty" when an
 //   elimination ends it (the quiet ends, an unpaid death, a leave, being overtaken, the match's end, say nothing).
-// - The minimap: every BOUNTY.PING_EVERY seconds of server time (the same instant on every screen) an enemy
-//   holder is pinged where it stands (minimap.pingWanted: a brass diamond, a double ring); not while it is on its
-//   knees (RISE: the map never leads a hunt to a kneeling player; its marker over the head stays).
 // - The holder's own screen: one quiet line under the minimap, "YOU ARE MOST WANTED", whose mark blinks once at
-//   each of those pings (it has just been shown on the enemies' maps), while it is alive.
+//   each of the enemies' minimap pings (every BOUNTY.PING_EVERY seconds of server time, the same instant on every
+//   screen: minimap.js pings an enemy holder itself, never one on its knees), while it is alive.
 // The marker over the holder's head is the characters' (entities/bountyMarker.js).
 
 import './hudBounty.css';
 import { EV } from '../../../../shared/events.js';
-import { BOUNTY, PFLAG } from '../../../../shared/constants.js';
+import { BOUNTY } from '../../../../shared/constants.js';
 import { h, flag, pulse } from './util.js';
 
 /** The holder's own line (the brief's words). */
@@ -48,7 +46,7 @@ export function feedRows(p) {
 }
 
 /**
- * @param {any} hud @param {any} feed the killfeed (push) @param {any} minimap the minimap (pingWanted)
+ * @param {any} hud @param {any} feed the killfeed (push) @param {any} [minimap] the minimap (its ping count, for hud.bounty)
  */
 export function createBounty(hud, feed, minimap) {
   // ---- the killfeed -------------------------------------------------------------------------------
@@ -93,8 +91,7 @@ export function createBounty(hud, feed, minimap) {
   let pinged = 0;
   let on = false;
   /** Dev (hud.bounty): pings made, and why the last slot made none. */
-  const dev = { pings: 0, last: '', at: 0 };
-  hud.ctx.debug?.registerCommand?.('hud.bounty', () => ({ holder: pinged, slot, line: on, ...dev }));
+  hud.ctx.debug?.registerCommand?.('hud.bounty', () => ({ holder: pinged, slot, line: on, pings: minimap?.wantedPings?.() ?? -1 }));
 
   return {
     update(S) {
@@ -117,25 +114,7 @@ export function createBounty(hud, feed, minimap) {
       if (at === slot) return;
       const first = slot === -1;
       slot = at;
-      dev.at = now;
-      if (mine) {
-        dev.last = 'mine';
-        if (on && !first && !S.view?.downed) blink.play();
-        return;
-      }
-      if (!game.isEnemy?.(holder)) {
-        dev.last = 'teammate';
-        return;
-      }
-      const v = game.getRemotePlayer?.(holder);
-      // On its knees no ping (its marker stays): RISE's comeback is not a hunt.
-      if (!v || !v.alive || (v.flags & PFLAG.DOWNED) !== 0) {
-        dev.last = !v ? 'no view' : !v.alive ? 'dead' : 'downed';
-        return;
-      }
-      dev.last = minimap ? 'pinged' : 'no minimap';
-      if (minimap) dev.pings++;
-      minimap?.pingWanted(holder, v.x, v.z);
+      if (mine && on && !first && !S.view?.downed) blink.play();
     },
     reset() {
       slot = -1;

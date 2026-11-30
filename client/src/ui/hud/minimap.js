@@ -4,11 +4,13 @@
 // while nothing moved.
 // Teammates are always shown; enemies for MINIMAP_FIRE_PING seconds at the
 // spot they fired from, or live while a Recon Sweep reveals them. The MOST WANTED
-// enemy (6.4 "Bounty") is a brass diamond, a little larger, its ping a double ring
-// (bounty.js pings it every BOUNTY.PING_EVERY seconds through pingWanted).
+// enemy (6.4 "Bounty") is a brass diamond, a little larger, pinged where it stands every
+// BOUNTY.PING_EVERY seconds of server time (the same instant on every screen; a new holder at once;
+// never on its knees, RISE), its ping a double ring. The ping is set in the frame that draws it, so a
+// frame slower than the ping (a software renderer) never loses it.
 
 import { EV } from '../../../../shared/events.js';
-import { MINIMAP_FIRE_PING } from '../../../../shared/constants.js';
+import { MINIMAP_FIRE_PING, BOUNTY, PFLAG } from '../../../../shared/constants.js';
 import { h, textCell, flag, cssVar } from './util.js';
 import { bakeMap } from './minimapBake.js';
 
@@ -23,6 +25,7 @@ const RANGE_M = 30;
 const FOOT = 22;
 const TAU = Math.PI * 2;
 const PING_MS = MINIMAP_FIRE_PING * 1000;
+const WANTED_EVERY_MS = BOUNTY.PING_EVERY * 1000;
 /** The dial is redrawn at most this often (ms): a turn at 144 Hz does not need 144 blits. */
 const MIN_REDRAW_MS = 14;
 /** Fallbacks only: the colours and the face are read from the HUD's style sheet when the dial is sized. */
@@ -57,6 +60,10 @@ export function createMinimap(hud) {
   const pingUntil = new Float64Array(256);
   const pingX = new Float32Array(256);
   const pingZ = new Float32Array(256);
+  /** MOST WANTED: the holder the ping slots are of, and the server-time slot of its last ping. */
+  let wantedOf = 0;
+  let wantedSlot = -1;
+  let wantedPings = 0;
 
   function drawNorth() {
     const r = Math.round(7 * unit);
@@ -299,6 +306,24 @@ export function createMinimap(hud) {
       const sweep = S.game.isSweepActive();
       setSweep(sweep);
       const wanted = S.game.getMostWanted?.() || 0;
+      if (wanted !== wantedOf) {
+        wantedOf = wanted;
+        wantedSlot = -1;
+      }
+      // An enemy holder, every WANTED_EVERY_MS of server time (a new one at once), unless it is on its knees.
+      if (wanted !== 0 && S.game.isEnemy?.(wanted)) {
+        const slot = Math.floor((S.game.getServerTime?.() || 0) / WANTED_EVERY_MS);
+        if (slot !== wantedSlot) {
+          wantedSlot = slot;
+          const v = S.game.getRemotePlayer?.(wanted);
+          if (v && v.alive && (v.flags & PFLAG.DOWNED) === 0) {
+            pingUntil[wanted & 255] = S.now + PING_MS;
+            pingX[wanted & 255] = v.x;
+            pingZ[wanted & 255] = v.z;
+            wantedPings++;
+          }
+        }
+      }
 
       // Redraw only when something on the dial can have changed.
       let sig = Math.imul(Math.round(view.x * 16), 73856093) ^ Math.imul(Math.round(view.z * 16), 19349663) ^ Math.imul(Math.round(view.yaw * 400), 83492791);
@@ -330,15 +355,13 @@ export function createMinimap(hud) {
     },
     reset() {
       pingUntil.fill(0);
+      wantedOf = 0;
+      wantedSlot = -1;
       lastSig = NaN;
       lastDrawAt = 0;
     },
-    /** MOST WANTED (bounty.js): the holder seen at (x, z) now, for a ping's while. */
-    pingWanted(id, x, z) {
-      pingUntil[id & 255] = hud.now() + PING_MS;
-      pingX[id & 255] = x;
-      pingZ[id & 255] = z;
-    },
+    /** Dev (hud.bounty): the MOST WANTED pings drawn so far. */
+    wantedPings: () => wantedPings,
     /** Dev: drop a firing ping for player `id` at (x, z). */
     ping(id, x, z) {
       pingUntil[id & 255] = hud.now() + PING_MS;

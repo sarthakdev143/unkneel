@@ -15,8 +15,11 @@ import { RENDER_ORDER } from '../../../shared/constants.js';
 
 /** The marker's height as a share of its tag's full height (the diamond is about 0.74 of the sprite). */
 export const MARKER_SHARE = 0.6;
-/** Alone it stands this far (metres) over the top of the head (the tag's `y`)... */
-export const MARKER_GAP = 0.04;
+/**
+ * Alone its foot stands this far (metres) from the tag's `y`, which is about 16 cm over the helmet (remotePlayers.js:
+ * the head's centre 28 cm under it): so the diamond sits a few pixels over the helmet (the stills: +4 cm floated 18 px)...
+ */
+export const MARKER_GAP = -0.1;
 /** ...and over the enemy's name while it shows: this share of a tag's height over the tag's anchor (the letters' top). */
 export const MARKER_HIGH = 0.72;
 /** The brass (the HUD's accent, --hud-accent), its dark keyline (light ground) and a light inner edge (dark ground). */
