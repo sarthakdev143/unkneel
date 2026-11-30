@@ -358,6 +358,8 @@ export function createHud() {
         const dead = view.active && !view.alive;
         // Gun Game equips the ladder. The loadout panel answers NOT_ALLOWED, so the key stays shut.
         if (game.getMatch()?.mode === 'gungame') return;
+        // Play of the Match (7.5): the match is over, its Debrief comes next.
+        if (game.getReplay?.()?.kind === 'potm') return;
         // Alive in the live round only in the spawn swap window (4.3), while a change still applies at once.
         const swap = view.active && view.alive && (game.getSpawnSwap?.() || 0) > 0;
         if (dead || swap || phase === PHASE.LOADING || phase === PHASE.PREROUND) ctx.events.emit(EV.UI_OPEN_PANEL, { panel: 'loadout' });

@@ -34,6 +34,8 @@ export const RISE_FLASH = Object.freeze({ intensity: 0.22, seconds: (RISE_BEAT_M
 /** The killcam (7.5): its replay a little drained of colour, the cut into it and out of it a short soft flash. */
 export const KILLCAM_GRADE = Object.freeze({ desaturation: 0.2, vignette: 0 });
 export const KILLCAM_CUT = Object.freeze({ intensity: 0.24, seconds: 0.2 });
+/** Play of the Match (7.5): a lighter grade (a celebration, not a death); its end goes to black (the HUD's), no flash. */
+export const POTM_GRADE = Object.freeze({ desaturation: 0.08, vignette: 0 });
 const PENDING = 12;
 const SLIDE_PUFF_SECONDS = 0.07;
 const clamp01 = (v) => (v > 0 ? (v < 1 ? v : 1) : 0);
@@ -130,10 +132,13 @@ export function wireEvents(ctx, fx, parts) {
 
   /** The killcam's grade (7.5): a slight drain of colour while its replay plays; the cut in and out is a flash. */
   let replaying = false;
+  let grade = KILLCAM_GRADE;
   on(EV.REPLAY_STATE, (p) => {
     if (p.phase === 'lead') return;
     replaying = !!p.active;
+    grade = p.kind === 'potm' ? POTM_GRADE : KILLCAM_GRADE;
     lastDesat = -1;
+    if (!p.active && p.kind === 'potm') return;
     screen.flash(p.active ? KILLCAM_CUT.intensity : KILLCAM_CUT.intensity * 0.7, KILLCAM_CUT.seconds);
   });
   // The replay's shots, hits, blasts and strikes: the subject's own as the local player's (its muzzle is the
@@ -381,8 +386,8 @@ export function wireEvents(ctx, fx, parts) {
       if (Math.abs(level - lastDesat) > 0.004) {
         lastDesat = level;
         if (level === 3) {
-          screen.setDesaturation(KILLCAM_GRADE.desaturation);
-          screen.setDamage(KILLCAM_GRADE.vignette);
+          screen.setDesaturation(grade.desaturation);
+          screen.setDamage(grade.vignette);
         } else if (level === 2) {
           screen.setDesaturation(DOWNED_DESAT);
           screen.setDamage(DOWNED_RIM);

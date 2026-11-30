@@ -48,7 +48,8 @@ const NO_HAND = new Set(['fall', 'world']);
  * @property {number} lag      ms everyone but the subject is drawn behind (the subject's rewind, kill.lag)
  * @property {boolean} slow    slow motion into the moment
  * @property {boolean} freeze  held on the moment at the end
- * @property {'killed'|'dropped'|'finished'|'bled'} label
+ * @property {number} [hold]   how long (s) it is held, when not KILLCAM.FREEZE (Play of the Match: POTM_SHOW.HOLD)
+ * @property {'killed'|'dropped'|'finished'|'bled'|'potm'} label
  */
 
 /**
@@ -143,7 +144,7 @@ export function buildTimeline(shots) {
     const slowFrom = s.slow ? Math.max(s.from, s.moment - K.SLOW_SPAN * 1000) : s.moment;
     add(i, s.from, slowFrom, 1);
     if (s.slow) add(i, slowFrom, s.moment, K.SLOW);
-    if (s.freeze) add(i, s.moment, s.moment, 1, K.FREEZE);
+    if (s.freeze) add(i, s.moment, s.moment, 1, s.hold > 0 ? s.hold : K.FREEZE);
     else add(i, s.moment, s.to, 1);
   }
   return { segments, duration: w };

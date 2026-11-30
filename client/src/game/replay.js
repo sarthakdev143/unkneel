@@ -89,14 +89,14 @@ export function sampleRow(track, id, t, out) {
 }
 
 /**
- * One shot of a clip, frozen: its frames copied out of the recorder's ring, its events, and the subject's
- * eased crouch and ADS per frame (with the time its rows show each weapon change, the reloads, swings and
+ * One shot of a clip, frozen (`frames` long: a killcam's SHOT_FRAMES, Play of the Match's POTM_FRAMES): its frames
+ * copied out of the recorder's ring (or Play of the Match's saved slot), its events, and the subject's eased crouch and ADS per frame (with the time its rows show each weapon change, the reloads, swings and
  * throws the ghost is rebuilt from).
  */
-export function createShotStore() {
-  const track = createTrack(SHOT_FRAMES);
-  const crouch = new Float32Array(SHOT_FRAMES);
-  const ads = new Float32Array(SHOT_FRAMES);
+export function createShotStore(frames = SHOT_FRAMES) {
+  const track = createTrack(frames);
+  const crouch = new Float32Array(frames);
+  const ads = new Float32Array(frames);
   return {
     track,
     crouch,
@@ -109,6 +109,12 @@ export function createShotStore() {
     fires: [],
     /** The subject's weapon changes as its rows show them: [{t, from, to}] (wire indices). */
     swaps: [],
+    /**
+     * The deaths of the shot by their `kill` (not by the rows, which flip `lag` later for the subject's own): [{id, at, until}],
+     * `at` the replay's time it shows the kill (shownAt), `until` the server ms of the next spawn (Infinity). A body the
+     * replay drew alive becomes a corpse at `at` (REPLAY_EVENT `kill`) and is drawn dead from then.
+     */
+    deaths: [],
   };
 }
 
@@ -125,7 +131,14 @@ export function freezeShot(store, shot, rec, postRoll) {
   rec.eventsBetween(shot.from - shot.lag - 400, shot.to + postRoll, store.events);
   store.fires.length = 0;
   store.swaps.length = 0;
-  for (const ev of store.events) if (ev.type === 'fire' && ev.id === shot.subject) store.fires.push(ev.time);
+  store.deaths.length = 0;
+  for (const ev of store.events) {
+    if (ev.type === 'fire' && ev.id === shot.subject) store.fires.push(ev.time);
+    else if (ev.type === 'kill' && ev.victim !== shot.subject) store.deaths.push({ id: ev.victim, at: shownAt(ev, shot), time: ev.time, until: Infinity });
+    else if (ev.type === 'spawn') {
+      for (const d of store.deaths) if (d.id === ev.id && d.until === Infinity && ev.time > d.time) d.until = ev.time;
+    }
+  }
   const r = track.rows;
   let c = -1;
   let a = -1;
@@ -484,6 +497,8 @@ export function otherViews(store, t, who, views, pool) {
     if (!sampleRow(track, id, at, _c)) continue;
     let alive = (_c.flags & ALIVE) !== 0;
     if (!alive && id === who.you && heldAlive(track, id, at, _c)) alive = true;
+    // Dead from the moment the replay shows its kill (its corpse falls then), until its next spawn; the held victim never.
+    else if (alive && id !== who.you && diedBy(store, id, t, at)) alive = false;
     const v = pool[views.length] || (pool[views.length] = { id: 0, name: '', team: 0, isBot: false, enemy: false, alive: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, flags: 0, weaponId: '', health: 0, lean: 0 });
     const info = who.info(id);
     v.id = id;
@@ -507,6 +522,16 @@ export function otherViews(store, t, who, views, pool) {
     views.push(v);
   }
   return views;
+}
+
+/** Has the replay shown `id`'s kill by `t` (and its rows at `at` not yet its next life)? */
+function diedBy(store, id, t, at) {
+  const list = store.deaths;
+  for (let i = 0; i < list.length; i++) {
+    const d = list[i];
+    if (d.id === id && t >= d.at && at < d.until) return true;
+  }
+  return false;
 }
 
 /** The victim's last living row before `at` (it is drawn there through the freeze). */
@@ -589,6 +614,8 @@ export function shownAt(ev, shot) {
       return ev.id === shot.subject ? ev.time : ev.time + shot.lag;
     case 'hit':
       return ev.attacker === shot.subject ? ev.time : ev.time + shot.lag;
+    case 'kill':
+      return ev.killer === shot.subject ? ev.time : ev.time + shot.lag;
     case 'explode':
     case 'bounce':
       return ev.time;

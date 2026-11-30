@@ -256,7 +256,7 @@ export function createCharacters() {
   function loadReplay() {
     replayLoad ||= import('./replayRoster.js').then(
       (m) => {
-        replay = m.createReplayRoster({ ctx, env, players, pool, createRemotePlayers, createSoldier, knifeFlinch: KNIFE_FLINCH });
+        replay = m.createReplayRoster({ ctx, env, players, pool, createRemotePlayers, createSoldier, knifeFlinch: KNIFE_FLINCH, createCorpses });
       },
       (err) => ctx?.debug?.reportError?.('characters', err),
     );

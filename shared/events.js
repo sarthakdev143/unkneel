@@ -101,6 +101,7 @@ export const EV = Object.freeze({
   UI_RESET_SETTINGS: 'ui:resetsettings',
   UI_OPEN_PANEL: 'ui:openpanel',
   UI_PANEL_CHANGED: 'ui:panelchanged',
+  UI_SKIP_REPLAY: 'ui:skipreplay',
   UI_REQUEST_POINTER_LOCK: 'ui:pointerlock',
   UI_RETURN_TO_MENU: 'ui:returntomenu',
   UI_TRAINING: 'ui:training',
