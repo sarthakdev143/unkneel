@@ -231,12 +231,17 @@ try {
   // moment its words are on screen and not fading (cheap DOM polls, no 3D re-render), then checked still there.
   killPlayer(match, e1.player, human.id, 'kr7', false, human.state.x, human.state.y + 1.6, human.state.z);
   await holderIs(0);
-  /** The visible rows' words and the popups' (a row fading out does not count). */
+  /**
+   * The visible rows' words and the popups' (a row fading out does not count, nor one whose entrance is still
+   * running: a slow renderer's still caught a row at the start of its 180 ms fade, its words in the DOM, unseen).
+   */
   const words = () => page.evaluate(() => {
-    const rows = [...document.querySelectorAll('.hud-feed__row:not(.is-free):not(.is-leaving) .hud-feed__box')];
+    const settled = (el) => !!el && el.getAnimations({ subtree: true }).every((a) => a.playState !== 'running' && a.playState !== 'pending') && getComputedStyle(el).opacity === '1';
+    const rows = [...document.querySelectorAll('.hud-feed__row:not(.is-free):not(.is-leaving)')].filter(settled);
+    const pop = document.querySelector('.hud-pop');
     return {
-      feed: rows.map((n) => [...n.children].map((c) => c.textContent.trim()).filter(Boolean).join(' ')),
-      pop: (document.querySelector('.hud-pop')?.textContent || '').replace(/s+/g, ' ').trim(),
+      feed: rows.map((r) => [...r.querySelector('.hud-feed__box').children].map((c) => c.textContent.trim()).filter(Boolean).join(' ')),
+      pop: settled(pop) ? (pop.textContent || '').replace(/s+/g, ' ').trim() : '',
     };
   });
   /** Poll until `ok(words)` (at most `ms`); then the still at once, then the words again: both must hold. */
