@@ -5813,12 +5813,8 @@ The files are gzip streams (an edge serves an unknown binary type as it is; `Dec
 undoes it; the container and its decoding are a chunk of their own, `assetCodec.js`, preloaded by index.html
 (`<link rel="modulepreload">`, the build's boot preloads: asked for only at the environment's `init` it queued behind the
 asset downloads and arrived up to 3.9 s late, the firstmin-2 review) and asked for again at `init`; the downloads are not in it and never wait for it: `fetchWorldAsset` in
-`worldAsset.js` sends both requests at once, and only the decoding waits for
-the chunk, firstmin-2; coldstart: both are fetched and gunzipped in a download worker of their own, a `blob:` worker, so
-no chunk and no request comes before them, its bytes handed back without a copy, because on the page the body streamed
-through `DecompressionStream` needs dozens of the main thread's turns and the build's slices took most of them: a
-cached pair took 3-4 s on the HD 4000 laptop and ran past `ASSET_WAIT_MS`; without a worker, or when it fails, on the
-page as before, in the task `buildMap` starts in) of a small container whose filters are lossless (float planes with shuffled bytes,
+`worldAsset.js` sends both requests in the task `buildMap` starts in, and only the decoding waits for
+the chunk, firstmin-2) of a small container whose filters are lossless (float planes with shuffled bytes,
 delta + zigzag integers), so decoding gives back the bits the mesher wrote. `buildMap` starts
 fetching its map's mesh and its preset's light at its start; when the mesher is due it waits at
 most `ASSET_WAIT_MS` (1.5 s) more, and uses the files only if the mesh's key (format, map id and

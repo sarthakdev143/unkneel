@@ -116,82 +116,10 @@ async function fetchGunzipped(url) {
 }
 
 /**
- * The download worker's whole program (a blob: worker, so it needs no chunk of its own and no request
- * before the downloads): fetch each absolute URL, gunzip it, hand the bytes back without a copy.
- */
-const WORKER_SOURCE = `self.onmessage = async (e) => {
-  const urls = e.data && e.data.urls;
-  try {
-    const out = await Promise.all(urls.map(async (url) => {
-      const res = await fetch(url);
-      if (!res.ok || !res.body) throw new Error(url + ': HTTP ' + res.status);
-      return new Uint8Array(await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
-    }));
-    self.postMessage({ out }, out.map((b) => b.buffer));
-  } catch (err) {
-    self.postMessage({ error: String((err && err.message) || err) });
-  }
-};`;
-
-/**
- * Both files fetched and gunzipped in a worker of their own (coldstart, 2026-11-30). On the page a body streamed
- * through DecompressionStream needs dozens of the main thread's turns, and the world build's slices (and the
- * boot's long tasks) take most of them: a cached 0.8 MB pair took 3-4 s on the HD 4000 laptop, past
- * ASSET_WAIT_MS, so the mesher and the bake ran instead (about 8 s more). Rejects when there is no worker or
- * it fails; the caller then fetches on the page as before.
- * @param {string[]} urls page-relative or absolute
- * @param {{Worker?: any, makeUrl?: (source: string) => string, base?: string}} [deps]
- * @returns {Promise<Uint8Array[]>}
- */
-export function fetchInWorker(urls, deps = {}) {
-  return new Promise((resolve, reject) => {
-    const W = deps.Worker || /** @type {any} */ (globalThis).Worker;
-    const makeUrl = deps.makeUrl || ((source) => URL.createObjectURL(new Blob([source], { type: 'text/javascript' })));
-    if (typeof W !== 'function') {
-      reject(new Error('no Worker'));
-      return;
-    }
-    let worker;
-    let url = '';
-    try {
-      const base = deps.base || /** @type {any} */ (globalThis).location?.href;
-      const absolute = urls.map((u) => new URL(u, base).href);
-      url = makeUrl(WORKER_SOURCE);
-      worker = new W(url);
-      worker.postMessage({ urls: absolute });
-    } catch (err) {
-      reject(err);
-      return;
-    }
-    const done = (fn, value) => {
-      worker.onmessage = null;
-      worker.onerror = null;
-      try {
-        worker.terminate();
-      } catch {
-        // gone already
-      }
-      if (url.startsWith('blob:')) URL.revokeObjectURL(url);
-      fn(value);
-    };
-    worker.onmessage = (e) => {
-      const m = e.data || {};
-      if (Array.isArray(m.out) && m.out.length === urls.length) done(resolve, m.out);
-      else done(reject, new Error(m.error || 'the download worker answered nothing'));
-    };
-    worker.onerror = (e) => {
-      e?.preventDefault?.();
-      done(reject, new Error(e?.message || 'the download worker failed'));
-    };
-  });
-}
-
-/**
- * Both of a map's files for `rays`, gunzipped: the requests go out at once (in a download worker, else in the
- * calling task), or nothing (resolves null, never rejects) when there are none to fetch or one fails.
+ * Both of a map's files for `rays`, gunzipped: the requests go out in the calling task, or nothing
+ * (resolves null, never rejects) when there are none to fetch or one fails.
  * @param {{id: string}} mapDef @param {number} rays
- * @param {{manifest?: any, fetchBytes?: (url: string) => Promise<Uint8Array>, inWorker?: (urls: string[]) => Promise<Uint8Array[]>}} [deps]
- *   fetchBytes: one file on this thread (tests; the fallback); inWorker: both in a worker (tests: a stand-in)
+ * @param {{manifest?: any, fetchBytes?: (url: string) => Promise<Uint8Array>}} [deps]
  * @returns {Promise<{mesh: Uint8Array, light: Uint8Array, fetchMs: number}|null>}
  */
 export function fetchWorldAsset(mapDef, rays, deps = {}) {
@@ -202,12 +130,8 @@ export function fetchWorldAsset(mapDef, rays, deps = {}) {
   const lightUrl = entry?.light?.[rays];
   const fetchBytes = deps.fetchBytes || (typeof DecompressionStream !== 'undefined' && typeof fetch !== 'undefined' ? fetchGunzipped : null);
   if (!entry?.mesh || !lightUrl || !fetchBytes) return Promise.resolve(null);
-  // In a worker when the page has one (a test's fetchBytes alone means this thread); on this thread if that fails.
-  const inWorker = deps.inWorker || (deps.fetchBytes ? null : fetchInWorker);
-  const onPage = () => Promise.all([fetchBytes(entry.mesh), fetchBytes(lightUrl)]);
   try {
-    const both = inWorker ? inWorker([entry.mesh, lightUrl]).catch(onPage) : onPage();
-    return both.then(
+    return Promise.all([fetchBytes(entry.mesh), fetchBytes(lightUrl)]).then(
       ([mesh, light]) => ({ mesh, light, fetchMs: Math.round(performance.now() - started) }),
       () => null,
     );

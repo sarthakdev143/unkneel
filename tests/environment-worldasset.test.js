@@ -10,7 +10,7 @@ import { createEnvironment } from '../client/src/world/index.js';
 import { buildTrimSolids } from '../client/src/world/worldTrim.js';
 import { createSlicer } from '../client/src/world/util.js';
 import { decodeWorldLight, decodeWorldMesh, encodeWorldLight, encodeWorldMesh, lightKey, loadWorldAsset, meshKey } from '../client/src/world/assetCodec.js';
-import { fetchInWorker, fetchWorldAsset, meshWorld, readManifest, worldSurfaces } from '../client/src/world/worldAsset.js';
+import { meshWorld, readManifest, worldSurfaces } from '../client/src/world/worldAsset.js';
 import { worldAssetLoader } from '../client/src/world/index.js';
 import { buildWorldAssets, libraryTileSize, presetRays, sourceFiles, sourceHash } from '../tools/worldAssets.mjs';
 import { cpSync, mkdtempSync, rmSync } from 'node:fs';
@@ -356,50 +356,4 @@ test('a cancelled build stops waiting for its textures and its final compile at 
     assert.ok(cancelledAt > 0 && waited < 1000, `${stage}: ${Math.round(waited)} ms from the cancel to the end`);
     env.dispose();
   }
-});
-
-test('coldstart: the files are fetched and gunzipped in a download worker of their own (absolute URLs, the bytes handed back, the worker let go); on the page only when that fails', async () => {
-  const made = [];
-  class FakeWorker {
-    constructor(url) {
-      this.url = url;
-      this.terminated = false;
-      made.push(this);
-    }
-    postMessage(msg) {
-      this.posted = msg;
-      setTimeout(() => this.onmessage?.({ data: this.fail ? { error: 'HTTP 404' } : { out: msg.urls.map((u) => new Uint8Array([u.length])) } }), 1);
-    }
-    terminate() {
-      this.terminated = true;
-    }
-  }
-  const out = await fetchInWorker(['/assets/m.gzbin', '/assets/l.gzbin'], { Worker: FakeWorker, makeUrl: () => 'w.js', base: 'https://game.example/x/?portal=crazygames' });
-  assert.equal(made.length, 1);
-  assert.deepEqual(made[0].posted.urls, ['https://game.example/assets/m.gzbin', 'https://game.example/assets/l.gzbin'], 'a blob worker resolves nothing itself');
-  assert.deepEqual(out.map((b) => b[0]), [35, 35], 'the bytes the worker handed back');
-  assert.equal(made[0].terminated, true);
-  // An answer with an error, a worker that throws, or none at all: rejected (the caller fetches on the page).
-  class Failing extends FakeWorker {
-    constructor(url) {
-      super(url);
-      this.fail = true;
-    }
-  }
-  await assert.rejects(fetchInWorker(['/m'], { Worker: Failing, makeUrl: () => 'w.js', base: 'https://game.example/' }), /HTTP 404/);
-  await assert.rejects(fetchInWorker(['/m'], { Worker: undefined, base: 'https://game.example/' }));
-
-  // fetchWorldAsset: the worker's files when it answers, never a fetch on the page; the page's when it fails.
-  const manifest = { format: 1, maps: { testrange: { mesh: '/m', light: { 8: '/l' } } } };
-  const onPage = [];
-  const fetchBytes = async (url) => {
-    onPage.push(url);
-    return new Uint8Array([9]);
-  };
-  const viaWorker = await fetchWorldAsset({ id: 'testrange' }, 8, { manifest, fetchBytes, inWorker: async (urls) => urls.map(() => new Uint8Array([7])) });
-  assert.deepEqual([viaWorker.mesh[0], viaWorker.light[0]], [7, 7]);
-  assert.deepEqual(onPage, []);
-  const fellBack = await fetchWorldAsset({ id: 'testrange' }, 8, { manifest, fetchBytes, inWorker: async () => Promise.reject(new Error('no worker')) });
-  assert.deepEqual([fellBack.mesh[0], fellBack.light[0]], [9, 9]);
-  assert.deepEqual(onPage.sort(), ['/l', '/m']);
 });
