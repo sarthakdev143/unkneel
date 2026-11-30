@@ -22,7 +22,7 @@ import { createSlicer } from './util.js';
 import { createMaterialAccess } from './materialAccess.js';
 import { buildTrimSolids } from './worldTrim.js';
 import { bakeSamples, createBaker, createSkyField } from './lightBake.js';
-import { ASSET_WAIT_MS, fetchWorldAsset, indoorAmbient, loadMesher, meshWorld, worldSurfaces } from './worldAsset.js';
+import { ASSET_WAIT_MS, fetchWorldAsset, indoorAmbient, loadMesher, meshWorld, sunBounce, worldSurfaces } from './worldAsset.js';
 
 /** The world assets' chunk (assetCodec.js), asked for at init so a build never waits on it. */
 let codecLoad = null;
@@ -287,7 +287,7 @@ export function createEnvironment(options = {}) {
         assetLoad.then(async (a) => {
           if (!a) return needMesher();
           const c = await codec().catch(() => null);
-          if (!c || !c.assetMatches(a, mapDef, trims, (id) => access.tileSize(id), assetRays, indoorAmbient(mapDef))) needMesher();
+          if (!c || !c.assetMatches(a, mapDef, trims, (id) => access.tileSize(id), assetRays, indoorAmbient(mapDef), sunBounce(mapDef))) needMesher();
           return undefined;
         });
       }
@@ -391,13 +391,14 @@ export function createEnvironment(options = {}) {
       // The ray count of the preset in force: the light asset must have been baked with it.
       const rays = quality()?.aoBakeSamples ?? DEFAULT_BAKE_RAYS;
       const indoor = indoorAmbient(mapDef);
+      const bounce = sunBounce(mapDef);
       /** What became of the world asset (the build report): used, or why the code path ran. */
       let assetUse = 'none';
       let asset = null;
       if (assetLoad) {
         slicer.suspend();
         ({ asset, use: assetUse } = await codec()
-          .then((c) => c.settleAsset(assetLoad, ASSET_WAIT_MS, [mapDef, trims, tileSize, rays, indoor], () => (assetWanted = false)))
+          .then((c) => c.settleAsset(assetLoad, ASSET_WAIT_MS, [mapDef, trims, tileSize, rays, indoor, bounce], () => (assetWanted = false)))
           .catch(() => ({ asset: null, use: 'unavailable' })));
         slicer.resume();
         if (await slicer.pause()) return null;
@@ -411,7 +412,7 @@ export function createEnvironment(options = {}) {
       onProgress(0.42, 'Baking light');
       slicer.stage = 'bake';
       // The baker is wanted with a baked world too: props, decals and fixtures are lit through it.
-      const baker = world ? createBaker(world, /** @type {any} */ (skyFor(world)), rays, indoor) : null;
+      const baker = world ? createBaker(world, /** @type {any} */ (skyFor(world)), rays, indoor, bounce, mapDef.lighting && mapDef.lighting.sunDir) : null;
       let bake = null;
       const bakeStart = performance.now();
       if (baker && asset) bake = { values: asset.light.values, cached: false, rays: 0 };

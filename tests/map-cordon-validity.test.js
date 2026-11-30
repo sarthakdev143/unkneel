@@ -27,7 +27,8 @@ test('cordon builds, validates and is registered under its catalogue entry', asy
   assert.equal(def.id, 'cordon');
   assert.equal(def.name, 'Cordon');
   const meta = getMapMeta('cordon');
-  assert.equal(meta.devOnly, false);
+  // Dev-only until the owner signs it off (2026-11-30): the lobby does not offer it; ?map=cordon plays it.
+  assert.equal(meta.devOnly, true);
   assert.equal(def.blurb, meta.blurb);
   assert.match(def.blurb, /city/i);
   const loaded = await loadMap('cordon');
@@ -41,7 +42,9 @@ test('an overcast, cold morning: low sun, high sky fill, cool grey haze, a desat
   assert.match(l.timeOfDay, /overcast/);
   // A softer sun than the clear maps' 4.2, but firstmin-2 keeps the sky's fill under 0.36 of it (tests/engine-render).
   assert.ok(l.sunIntensity < 4, `sun ${l.sunIntensity}`);
-  assert.ok(l.sunDir[1] > 0.2 && l.sunDir[1] < 0.6, 'a morning sun, neither noon nor dusk');
+  // 45 degrees up at most (2026-11-30: lower, the lanes' floors and the sunny side's lower floors stayed in shadow).
+  assert.ok(l.sunDir[1] > 0.2 && l.sunDir[1] < 0.75, 'a morning sun, neither noon nor dusk');
+  assert.ok(l.sunBounce > 0.3 && l.sunBounce < 0.8, 'the sunny side of a lane lights the shady side');
   assert.ok(Math.abs(l.sunDir[0]) < 0.15, 'from the south: neither gate looks into it');
   assert.ok(l.ambientIntensity >= 1.2, 'the sky does most of the lighting');
   assert.ok(l.fogDensity >= 0.004 && l.fogDensity <= 0.008, `fog ${l.fogDensity}`);

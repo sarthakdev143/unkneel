@@ -19,7 +19,7 @@ const CATALOGUE = [
   { id: 'drydock', name: 'Drydock', blurb: 'Container port at golden hour. A long quay sight line, an open crossing between the stacks and a warehouse interior.', devOnly: false },
   { id: 'sandhaven', name: 'Sandhaven', blurb: 'Sun-bleached desert town. An open market square, narrow alleys, rooftops and a walled courtyard.', devOnly: false },
   { id: 'railyard', name: 'Railyard', blurb: 'Freight yard at dusk. Wagon sight lines, a two-floor switch tower and an engine house of pits and catwalks.', devOnly: false },
-  { id: 'cordon', name: 'Cordon', blurb: 'Quarantined city block on a cold morning. A shuttered alley with a fire escape, a checkpoint street and a walled car park.', devOnly: false },
+  { id: 'cordon', name: 'Cordon', blurb: 'Quarantined city block on a cold morning. A shuttered alley with a fire escape, a checkpoint street and a walled car park.', devOnly: true },
   { id: 'testrange', name: 'Proving Ground', blurb: 'Compact training yard with a two-storey office, cover lanes and a vehicle ramp.', devOnly: true },
 ];
 

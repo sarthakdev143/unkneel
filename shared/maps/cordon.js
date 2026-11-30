@@ -107,8 +107,9 @@ export function build() {
   b.lighting({
     timeOfDay: 'overcast morning',
     // A white sun high behind thin cloud, from the south so neither gate is favoured (2026-11-30, the
-    // first stills: a low dim sun left the streets near black under a deep blue sky).
-    sunDir: [0.08, 0.58, 0.81],
+    // first stills: a low dim sun left the streets near black under a deep blue sky; then 45 degrees up,
+    // so the lanes' floors and the lower floors of the sunny side take it).
+    sunDir: [0.08, 0.7, 0.71],
     sunColor: 0xe6e9ee,
     // firstmin-2's look holds on every map: the sky's fill at most 0.36 of the sun, so the shade side reads as
     // shade (tests/engine-render); the overcast is in the pale, clouded sky and the cool grade.
@@ -123,6 +124,9 @@ export function build() {
     // Most of the light is sky fill, and the shade stays readable.
     ambientIntensity: 1.28,
     interiorAmbient: 0.26,
+    // The sunny side of each lane lights the shady side across it (the bake's sun bounce): in streets
+    // this narrow the sky alone leaves the shade near black.
+    sunBounce: 0.55,
     fogColor: 0xa9aeb3,
     // 7-8% haze at 40 m (firstmin-2): the distance reads, and the generated blocks outside the walls soften.
     fogDensity: 0.0071,

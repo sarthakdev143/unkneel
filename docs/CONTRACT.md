@@ -739,6 +739,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} skyClouds      cloud cover of the visible sky, 0..1 (the Sky addon's cloudCoverage; 0 = clear)
  * @property {number} ambientIntensity  image-based lighting multiplier
  * @property {number} interiorAmbient  0..1 extra ambient the baker adds under roofs (0 = none)
+ * @property {number} sunBounce      0..1 the sun the baker bounces off sunlit surfaces into the shade (0 = none)
  * @property {number} fogColor       sRGB 0xRRGGBB
  * @property {number} fogDensity     exponential fog density
  * @property {number} exposure       tone mapping exposure
@@ -8091,7 +8092,7 @@ Every other prop that draws more than its bullet-stopping boxes is seen through,
 parts 6 m up), `pipe_run` (on a wall face), `traffic_cone` (below the knee), `sedan`, `pickup`,
 `table`, `desk` (small trim and odds and ends).
 
-75 props.
+90 props.
 
 **container**
 
@@ -8212,6 +8213,21 @@ parts 6 m up), `pipe_run` (on a wall face), `traffic_cone` (below the knee), `se
 | `kit_crates_tall` | 1.28 × 1.38 × 0.61 | yes | no | yes | [-0.626, 0, -0.265] → [0.626, 0.455, 0.265] wood_crate pen 0.35<br>[-0.635, 0.455, -0.289] → [0.635, 0.91, 0.289] wood_crate pen 0.35<br>[-0.64, 0.91, -0.305] → [0.64, 1.375, 0.305] wood_crate pen 0.35 | cordon | Three stacked wooden military crates, kneel-hide height. |
 | `kit_planter` | 0.93 × 0.86 × 0.67 | yes | no | no | [-0.462, 0, -0.333] → [0.462, 0.855, 0.333] wood_planks | cordon | Weathered timber planter full of earth. |
 | `kit_fire_escape` | 4.8 × 1.76 × 1.39 | no | yes | no | — | cordon | Steel fire-escape landing with its railing; the map builds its floor and clips. |
+| `kit_window` | 1.56 × 1.75 × 0.22 | no | yes | no | — | cordon | Steel-framed factory window, glazed; origin at the wall, reaching -Z. |
+| `kit_shopfront` | 2.84 × 2.02 × 0.27 | no | yes | no | — | cordon | Wide glazed shop window with its sill; origin at the wall, reaching -Z. |
+| `kit_door` | 1.12 × 2.26 × 0.23 | no | yes | no | — | cordon | Panelled street door in its frame; origin at the wall, reaching -Z. |
+| `kit_door_glass` | 1.48 × 2.81 × 0.44 | no | yes | no | — | cordon | Glazed entrance door with a fanlight; origin at the wall, reaching -Z. |
+| `kit_pipe` | 0.16 × 3 × 0.16 | no | yes | no | — | cordon | Three metres of galvanised downpipe, 11 cm off the wall (origin on the wall, reaching -Z); stacked by the map. |
+| `kit_pipe_head` | 0.34 × 0.37 × 0.34 | no | yes | no | — | cordon | The hopper at the top of a downpipe; origin on the wall, reaching -Z. |
+| `kit_pole` | 1.2 × 6.13 × 0.85 | yes | no | no | [-0.09, 0, -0.09] → [0.09, 6, 0.09] wood_planks | cordon | Timber utility pole with its cross-arm and insulators; only the post collides. |
+| `kit_tyres` | 1.05 × 0.6 × 0.75 | no | yes | no | — | cordon | Three dumped tyres and one leaning on them. |
+| `kit_crates_plastic` | 1.02 × 0.5 × 0.43 | no | yes | no | — | cordon | Stacked plastic delivery crates. |
+| `kit_boxes` | 0.88 × 0.68 × 0.58 | no | yes | no | — | cordon | Three cardboard boxes left out. |
+| `kit_manhole` | 0.69 × 0.07 × 0.69 | no | yes | no | — | cordon | Cast-iron cover in its frame, 4 cm proud of the ground (origin at ground level). |
+| `kit_camera` | 0.14 × 0.21 × 0.39 | no | yes | no | — | cordon | Wall-mounted CCTV camera; origin at the wall, reaching -Z. |
+| `kit_power_box` | 0.46 × 0.5 × 0.4 | no | yes | no | — | cordon | Wall fuse box with its door hanging open; origin at the wall, reaching -Z. |
+| `kit_shutter_graffiti` | 0.98 × 1.55 × 0.15 | no | yes | no | — | cordon | Narrow roller shutter covered in graffiti; origin at the wall, reaching -Z. |
+| `kit_chalkboard` | 0.92 × 1.51 × 0.76 | no | yes | no | — | cordon | A-frame chalkboard sign outside a shop. |
 
 ### 13.6 Medals, room settings, maps
 
