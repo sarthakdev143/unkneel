@@ -91,16 +91,19 @@ test('warmCapture asks for the lighting sky\'s, the studio\'s and the PMREM\'s t
   }
 });
 
-test('engine wiring: init captures later (the stand-in), any setLighting captures now, and the put-off capture is made before the world is first drawn (a frame that draws it, the match warm-up, warm frames)', () => {
+test('engine wiring: every setLighting puts the capture off (the stand-in at first), and ensureCapture makes it before the world is first drawn (a frame that draws it, the match warm-up, warm frames)', () => {
   const engine = source('../client/src/render/index.js');
   const init = body(engine, '    init(context) {', '\n    setLighting,\n');
-  assert.match(init, /setLighting\(DEFAULT_LIGHTING, true\);/);
-  assert.doesNotMatch(init, /setLighting\(DEFAULT_LIGHTING\);/);
-  const setLighting = body(engine, 'function setLighting(preset, later = false) {', '\n  }\n');
+  assert.match(init, /setLighting\(DEFAULT_LIGHTING\);/);
+  // Every setLighting puts the capture off (a world's load: its build no longer waits on the capture, nor on its
+  // links at a warm boot); only ensureCapture, before the world is first drawn, captures.
+  const setLighting = body(engine, 'function setLighting(preset, later = true) {', '\n  }\n');
   assert.match(setLighting, /const env = later \? sky\.standIn\(p\) : sky\.apply\(p, fogColor, sun\.color\);/);
   assert.match(setLighting, /capturePending = later;/);
   assert.match(setLighting, /if \(later\) sky\.warmCapture\(\);/);
-  assert.match(body(engine, 'function ensureCapture() {', '\n  }\n'), /if \(capturePending && renderer && sky && !contextLost\) setLighting\(lighting\);/);
+  const ensure = body(engine, 'function ensureCapture() {', '\n  }\n');
+  assert.match(ensure, /if \(capturePending && renderer && sky && !contextLost\) setLighting\(lighting, false\);/);
+  assert.doesNotMatch(engine.replace(ensure, ''), /setLighting\([^)]*, false\)/, 'no other caller captures at once');
   const render = body(engine, '    render(dt, frame) {', 'renderer.render(scene, camera);');
   assert.ok(render.indexOf('if (drawWorld) ensureCapture();') >= 0 && render.indexOf('if (drawWorld) ensureCapture();') < render.indexOf('renderer.setRenderTarget(post.sceneTarget);'), 'before the frame draws the world');
   assert.match(body(engine, '    prepareScenes(onProgress) {', 'presets.pause();'), /ensureCapture\(\);/);

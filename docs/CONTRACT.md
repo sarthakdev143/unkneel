@@ -5466,14 +5466,15 @@ order 1000 (after every other opaque object, before the sky dome) on every prese
   Both captures, this sky's and the first-person studio's (below), go through one `PMREMGenerator` per renderer
   (`render/pmrem.js` `pmremFor`, coldstart), kept for the context's life: its GGX and integration programs link once,
   not twice per `setLighting`; a lost context drops it, the sky's `dispose` frees it.
-  **The boot's capture is put off** (coldstart): `init` runs `setLighting(DEFAULT_LIGHTING)` for everything but the
-  sky's capture, and both scenes' environment is a stand-in (`sky.standIn`: a target the shared generator allocates
+  **The capture is put off** (coldstart): every `setLighting` (`init`'s `DEFAULT_LIGHTING`, a world's load, a context
+  restored) does everything but the sky's capture, and until the first capture both scenes' environment is a stand-in (`sky.standIn`: a target the shared generator allocates
   as a capture does, same size, mip levels and mapping, never drawn into), so every program compiled before the
   first capture is the one the captured environment uses; meanwhile `sky.warmCapture` asks for every program a
   capture draws with (the lighting sky, the GGX and integration passes, the studio) without waiting for a link.
-  The next `setLighting` (the first world's) captures; a frame that draws the world, `prepareScenes` and
-  `warmFrames` capture first if none has come (`ensureCapture`). The boot's capture had the main thread wait about
-  1.2 s on those links on the HD 4000 laptop, before any later subsystem's `init`.
+  The capture is made just before the world is first drawn: a frame that draws it, `prepareScenes`, `warmFrames`
+  (`ensureCapture`). The boot's capture had the main thread wait about 1.2 s on those links on the HD 4000 laptop,
+  before any later subsystem's `init`; a world's, at its build's start, held its downloads back (about 1 s at a
+  warm boot, the links still running).
 - **First-person layer.** `viewScene` is in world coordinates (7.6) and holds a non-shadow-casting
   directional light with the sun's direction and colour (re-set by `setLighting`). Its
   `environment` is its own **studio** (`render/viewProbe.js`), not the world's sky: the lighting
