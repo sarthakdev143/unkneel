@@ -185,7 +185,7 @@ async function bg() {
     writeFileSync(join(dir, 'log.json'), JSON.stringify(log, null, 1));
     await browser.close();
   });
-  execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-framerate', String(FPS), '-i', join(dir, 'f%04d.jpg'), '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '20', join(dir, 'bg.mp4')]);
+  execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-framerate', String(FPS), '-i', join(dir, 'f%04d.jpg'), '-vf', 'pad=ceil(iw/2)*2:ceil(ih/2)*2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '20', join(dir, 'bg.mp4')]);
   console.log('bg', name, '->', join(dir, 'bg.mp4'));
 }
 
@@ -273,7 +273,7 @@ async function overlay() {
     for (const i of issues.slice(0, 8)) console.log('  ISSUE', name, i.f, i.kind, JSON.stringify(i.b || i.boxes).slice(0, 160));
     const out = join(clipDir, `${name}.mp4`);
     execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-framerate', String(FPS), '-i', join(bgDir, 'f%04d.jpg'), '-framerate', String(FPS), '-i', join(dir, 'o%04d.png'),
-      '-filter_complex', '[0:v][1:v]overlay=0:0:format=auto,format=yuv420p', '-c:v', 'libx264', '-profile:v', 'high', '-crf', '21', '-preset', 'slow', '-movflags', '+faststart', out]);
+      '-filter_complex', '[0:v][1:v]overlay=0:0:format=auto,pad=ceil(iw/2)*2:ceil(ih/2)*2,format=yuv420p', '-c:v', 'libx264', '-profile:v', 'high', '-crf', '21', '-preset', 'slow', '-movflags', '+faststart', out]);
     // a contact sheet of every frame around each kill (motion is judged at frame rate, not from stills)
     for (const [i, k] of TIMELINE.kills.entries()) {
       const f0 = Math.max(0, Math.round((k.t - 0.1) * FPS));
