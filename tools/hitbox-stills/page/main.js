@@ -2,7 +2,8 @@
 // down -> rise, the server's head hit sphere drawn where the hit test has it (HITBOX r 0.16 at
 // headHeight(crouchT), crouchT as movement.js moves it), the drawn head anchor marked. Two views: side and front.
 // ?mode=v2: the look of a still crouch and a crouch-walk (1.0 and 2.4 m/s), no markers, side-on and head-on from
-// about 10 m at a standing player's eye height, the cameras following the soldier.
+// about 10 m at a standing player's eye height, the cameras following the soldier. ?mode=v3: a still crouch, a
+// crouch-walk and its stop, a down and the rise, the same way.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { PFLAG, MOVE, TEAM, HITBOX } from '../../../shared/constants.js';
@@ -54,7 +55,8 @@ const dot = new THREE.Mesh(new THREE.SphereGeometry(0.018, 12, 8), new THREE.Mes
 dot.renderOrder = 11;
 scene.add(sphere, dot);
 
-const V2 = new URLSearchParams(location.search).get('mode') === 'v2';
+const MODE = new URLSearchParams(location.search).get('mode');
+const V2 = MODE === 'v2' || MODE === 'v3';
 const camSide = new THREE.PerspectiveCamera(V2 ? 12 : 30, 640 / 720, 0.1, 100);
 camSide.position.set(3.4, 1.25, 0.2);
 camSide.lookAt(0, 0.95, 0);
@@ -75,7 +77,17 @@ function follow() {
 const DT = 1 / 60;
 const BASE = PFLAG.ALIVE | PFLAG.ON_GROUND;
 // [label, seconds, crouched, downed, forward speed m/s]
-const PHASES = V2
+const PHASES = MODE === 'v3'
+  ? [
+      ['stand', 0.4, false, false, 0],
+      ['still crouch', 1.2, true, false, 0],
+      ['crouch-walk 2.4 m/s', 1.4, true, false, MOVE.CROUCH_SPEED],
+      ['crouch-walk stops', 0.8, true, false, 0],
+      ['stand', 0.4, false, false, 0],
+      ['down', 1.2, true, true, 0],
+      ['rise', 0.6, false, false, 0],
+    ]
+  : V2
   ? [
       ['stand', 0.4, false, false, 0],
       ['still crouch', 1.2, true, false, 0],

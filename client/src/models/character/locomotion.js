@@ -43,6 +43,8 @@ export const HEAD_TOL = 0.02;
 export const HEAD_LEAK = 3;
 export const KNEE_MIN = 0.06;
 export const KNEE_MIN_STEP = 0.03;
+export const WALK_EASE = 2;
+export const SLIDE_SETTLE = 0.4;
 /** Pelvis offset range at full stance weight (m): down / up, and back (+z) / forward. */
 const HEAD_FIX_Y = [-0.25, 0.3];
 const HEAD_FIX_Z = [-0.15, 0.32];
@@ -134,6 +136,12 @@ export class Locomotion {
     this.headRelY = NaN;
     this.headRelZ = NaN;
     this.headW = 0;
+    /** 0..1: how much of the drawn pose is the crouch-walk's (its lean): the correction gives way to it. */
+    this.walkW = 0;
+    /** The share of the offset let in: 1 − walkW, eased at WALK_EASE /s. */
+    this.walkG = 1;
+    /** Seconds since the SLIDING flag. */
+    this.sinceSlide = 9;
     /** (loco) reads loco.probeX / probeZ and writes loco.ground; set by the animator. */
     this.probe = null;
     this.probeX = 0;
@@ -201,6 +209,9 @@ export class Locomotion {
     this.headRelY = NaN;
     this.headRelZ = NaN;
     this.headW = kneeling ? 1 : 0;
+    this.walkW = 0;
+    this.walkG = 1;
+    this.sinceSlide = 9;
     this.reachDrop = 0;
     this.idleStepCool = 0;
     this.hasRoot = false;
@@ -445,12 +456,27 @@ export class Locomotion {
     // hitbox-sync: the stance weight (crouched, downed, or still on the way up or down) gates the correction.
     let w = S.crouch > S.down ? S.crouch : S.down;
     // from the first frame of a crouch or a down (the hit zones start moving on that tick)
-    if ((S.flags & (PFLAG.CROUCHED | PFLAG.DOWNED)) !== 0 && (S.flags & PFLAG.SLIDING) === 0) w = 1;
+    // (or the animator has started the ramp toward the next snapshot's crouch: S.crouchTo; not into a slide)
+    if (((S.flags & (PFLAG.CROUCHED | PFLAG.DOWNED)) !== 0 || S.crouchTo === 1) && ((S.flags | S.flagsNext) & PFLAG.SLIDING) === 0) w = 1;
     if (this.kneel > w) w = this.kneel;
     if (this.kneelDown > w) w = this.kneelDown;
     // it comes in at once and lets go slowly, so the lean and hips that ease out after a stand-up stay held
     this.headW = w >= this.headW ? w : w + (this.headW - w) * decay(3, dt);
-    // a slide has its own pose (sat back on the hip, far under the crouched head sphere): no correction
+    // A slide has its own pose (sat back on the hip, far under the crouched head sphere), and so has the crouch-walk
+    // (its lean carries the head 17 to 30 cm ahead of the sphere, as on main: a known mismatch, CONTRACT 9.9): no
+    // correction. The walk's weight comes in with the gait and goes out only as its lean does, with the kneel coming
+    // back (S.crouch × (1 − kneelDown), up to 0.9 s after a stop); the offset is let in or out with it no faster than
+    // WALK_EASE /s, so the hips never lurch on a start, a stop or a reversal. A down or a slide is never a walk.
+    const notWalk = ((S.flags | S.flagsNext) & (PFLAG.DOWNED | PFLAG.SLIDING)) !== 0;
+    // (nor is the gait a slide's last speed starts: a walk only SLIDE_SETTLE s after the slide)
+    this.sinceSlide = (S.flags & PFLAG.SLIDING) !== 0 ? 0 : this.sinceSlide + dt;
+    const gaitW = notWalk || this.sinceSlide < SLIDE_SETTLE ? 0 : this.run;
+    const lean = notWalk ? 0 : S.crouch * (1 - this.kneelDown);
+    const held = this.walkW < lean ? this.walkW : lean;
+    this.walkW = gaitW > held ? gaitW : held;
+    const gate = 1 - this.walkW;
+    const ease = WALK_EASE * dt;
+    this.walkG = notWalk ? 1 : gate > this.walkG + ease ? this.walkG + ease : gate < this.walkG - ease ? this.walkG - ease : gate;
     w = this.headW * (1 - S.slideIn);
     // This frame's head before any offset: last frame's head on the pelvis, on this frame's pelvis (with last frame's
     // reach drop). The offset relaxes, then takes whatever of that is past the tolerance, held inside the stance
@@ -466,11 +492,12 @@ export class Locomotion {
       fz -= ez > HEAD_TOL ? ez - HEAD_TOL : ez < -HEAD_TOL ? ez + HEAD_TOL : 0;
     }
     const loY = HEAD_FIX_Y[0] * w;
-    const hiY = HEAD_FIX_Y[1] * w;
+    // never up past the standing hips (a leg near full stretch turns fast for a centimetre of hip)
+    const hiY = HEAD_FIX_Y[1] * w * S.crouch;
     const loZ = HEAD_FIX_Z[0] * w;
     const hiZ = HEAD_FIX_Z[1] * w;
-    this.headFixY = fy < loY ? loY : fy > hiY ? hiY : fy;
-    this.headFixZ = fz < loZ ? loZ : fz > hiZ ? hiZ : fz;
+    this.headFixY = (fy < loY ? loY : fy > hiY ? hiY : fy) * this.walkG;
+    this.headFixZ = (fz < loZ ? loZ : fz > hiZ ? hiZ : fz) * this.walkG;
     pose.pelvis.y = this.height + this.headFixY;
     pose.pelvis.z = this.hipZ + this.headFixZ;
     // Sliding: sat back on the right hip.
