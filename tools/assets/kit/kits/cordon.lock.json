@@ -564,7 +564,13 @@
     "client/src/world/kits/cordon/cordon-normal1.webp": "37056338bd96cb87b34107bbd15cfdf36a784d33b9c5e133af85a2f56659cfe4",
     "client/src/world/kits/cordon/cordon-orm0.webp": "be5c0f66aa5e05e6d1fc74d18decf82b0f7844fa28b7a168abcc3f348a2f673f",
     "client/src/world/kits/cordon/cordon-orm1.webp": "9f88a2dece2c5a00215d60e50fd1a7031f7a615daf5cc3a9e72696558f7c50a9",
-    "client/src/world/kits/cordon/LICENSE-CC0.txt": "909a900cf49c00bb420c6058f8cafbddc6cbfa2fe047cccd252159a0fc06d1cd"
+    "client/src/world/kits/cordon/decal-photo_line-0.webp": "bc04e75a47048b06eb300087c7df0a91e86cb48bc8512e47821d96c8835e43f6",
+    "client/src/world/kits/cordon/decal-photo_patch-0.webp": "3fefccd1fc7b7e210b3ca2a1f5b41f815de2087cd3e22d747f806c994a13268f",
+    "client/src/world/kits/cordon/decal-photo_streak-0.webp": "36c4e043c529832190a22be53079b29239820b106b8ec086e797bdad527d4651",
+    "client/src/world/kits/cordon/decal-photo_streaks-0.webp": "224a457179d07778787531fd0441806806d1afa30b2d1d0ea9e28d4fabb3127e",
+    "client/src/world/kits/cordon/decal-photo_streaks-1.webp": "f391c3f02dd3c65cbe239e903121e99ecbfa8dccc154a96d4d45883bb08fd0fb",
+    "client/src/world/kits/cordon/decal-photo_streaks-2.webp": "108700aeac6ace1c50a170c975ad39add5cdd86c8fc49a7017eacb54ef91ff2a",
+    "client/src/world/kits/cordon/LICENSE-CC0.txt": "4f5a20e56b4dc386a484b6c92e2249e9f047c684d7188a84e393233b1431cb99"
   },
   "props": {
     "kit_barrier": {

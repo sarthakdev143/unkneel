@@ -1,6 +1,6 @@
 UNKNEEL: the cordon kit (client/src/world/kits/cordon/, client/src/materials/photo/)
 
-Every model and texture below is from Poly Haven (https://polyhaven.com), released under CC0. The
+Every model and texture below is from Poly Haven (https://polyhaven.com) or ambientCG (https://ambientcg.com), released under CC0. The
 props were decimated and their maps re-baked onto one atlas by tools/assets/kit; the texture sets
 were resampled and their colour divided by its mean (kits/cordon.json says how).
 
@@ -9,10 +9,18 @@ Licence checked at the source on 2026-11-30, https://polyhaven.com/license:
   do not support the Public Domain." "You can use our assets for any purpose, including commercial
   work." "You do not need to give credit or attribution when using them (although it is appreciated)."
 
-Sources (name, Poly Haven id, authors, page, what the game made of it):
+ambientCG (https://ambientcg.com) texture sets, checked at the source on 2026-11-30,
+https://docs.ambientcg.com/license/: "All ambientCG assets are provided under the Creative Commons
+CC0 1.0 Universal License." "You can copy, modify, distribute and perform the assets, even for
+commercial purposes, all without asking permission."
+
+Sources (name, source id, authors, page, what the game made of it):
   Asphalt 02 (asphalt_02), by Rob Tuytel
     https://polyhaven.com/a/asphalt_02
     -> surface city_asphalt
+  AsphaltDamage001 (AsphaltDamage001), by ambientCG (Lennart Demes)
+    https://ambientcg.com/a/AsphaltDamage001
+    -> decal photo_patch
   Barrel 03 (barrel_03), by Serhii Khromov
     https://polyhaven.com/a/barrel_03
     -> kit_barrel
@@ -49,6 +57,18 @@ Sources (name, Poly Haven id, authors, page, what the game made of it):
   Industrial Wall Lamp (industrial_wall_lamp), by Kuutti Siitonen
     https://polyhaven.com/a/industrial_wall_lamp
     -> kit_wall_lamp
+  Leaking001 (Leaking001), by ambientCG (Lennart Demes)
+    https://ambientcg.com/a/Leaking001
+    -> decal photo_streaks
+  Leaking002 (Leaking002), by ambientCG (Lennart Demes)
+    https://ambientcg.com/a/Leaking002
+    -> decal photo_streaks
+  Leaking004 (Leaking004), by ambientCG (Lennart Demes)
+    https://ambientcg.com/a/Leaking004
+    -> decal photo_streaks
+  Leaking006 (Leaking006), by ambientCG (Lennart Demes)
+    https://ambientcg.com/a/Leaking006
+    -> decal photo_streak
   Metal Trash Can (metal_trash_can), by GurJas Studios
     https://polyhaven.com/a/metal_trash_can
     -> kit_trash_can
@@ -82,6 +102,9 @@ Sources (name, Poly Haven id, authors, page, what the game made of it):
   Power Box 01 (power_box_01), by Rico Cilliers, Yann Kervran
     https://polyhaven.com/a/power_box_01
     -> kit_power_box
+  RoadLines003 (RoadLines003), by ambientCG (Lennart Demes)
+    https://ambientcg.com/a/RoadLines003
+    -> decal photo_line
   Rollershutter Door (rollershutter_door), by MP
     https://polyhaven.com/a/rollershutter_door
     -> kit_shutter_door
