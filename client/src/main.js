@@ -6,6 +6,7 @@ import './ui/fonts.css';
 import '../../shared/ui/tokens.css';
 import '../../shared/ui/layers.css';
 import { createApp } from './app.js';
+import { openAudioContext } from './core/audioContext.js';
 
 /**
  * The faces of CONTRACT 10.3 the first frames use. Archivo is one variable file per subset, so these
@@ -33,6 +34,8 @@ function loadFonts() {
 }
 
 async function main() {
+  // Before the boot keeps every core busy: opening it waits on the browser's audio service (core/audioContext.js).
+  openAudioContext();
   const app = createApp();
   // The splash's first step: the fonts and sheets this file awaits (the app reports the rest).
   app.bootStep(0);

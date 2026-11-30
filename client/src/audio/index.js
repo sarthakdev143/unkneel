@@ -22,6 +22,7 @@ import { createPlayer } from './player.js';
 import { createScene } from './scene.js';
 import { createVitals } from './vitals.js';
 import { createWiring } from './wiring.js';
+import { takeAudioContext } from '../core/audioContext.js';
 
 const UI_IDS = new Set(['hover', 'click', 'back', 'confirm', 'error', 'toggle', 'tick', 'xp', 'levelup', 'unlock', 'complete']);
 const VOLUME_KEYS = ['volMaster', 'volEffects', 'volAmbience', 'volMusic', 'volUi', 'muted'];
@@ -189,7 +190,8 @@ export function createAudio(opts = {}) {
       bank = createBank({ onError: report, deferred: files ? Object.keys(SAMPLE_FILES) : [] });
       readSettings();
       if (!AC) return; // no Web Audio: the API stays, silently
-      ac = new AC({ latencyHint: 'interactive' });
+      // The one main.js opened as the page started, when there is one (coldstart: core/audioContext.js).
+      ac = takeAudioContext() || new AC({ latencyHint: 'interactive' });
       // Created suspended: nothing runs before a user gesture.
       if (ac.state === 'running') ac.suspend().catch(() => {});
       graph = createGraph(ac);

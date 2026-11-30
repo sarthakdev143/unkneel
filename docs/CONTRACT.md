@@ -6452,7 +6452,9 @@ getSoundIds() -> string[]
   generated impulse responses: outdoor slap or interior room, chosen by
   `ctx.world?.isCovered(listener)`.
 - Listener = `ctx.engine.camera` every frame. The context is created suspended and resumed on
-  `FIRST_GESTURE`. `VISIBILITY {hidden}` ducks the master.
+  `FIRST_GESTURE`. It is opened as the page starts (`main.js`, before the app: `core/audioContext.js`, coldstart) and
+  taken by `init` (which makes its own without it): `new AudioContext()` waits synchronously on the browser's audio
+  service, about 60 ms on the idle HD 4000 laptop but 1.3 s at `init` in a cold boot, every core busy. `VISIBILITY {hidden}` ducks the master.
 - **Recorded sounds.** The ids in `client/src/audio/sampleFiles.js` play recorded, processed files
   from `client/public/audio/`: every gun's shot (`shot:<weapon>`: one firearm per weapon, 2–3 takes
   or variants each, the gun's synthesised mechanism and a low thump layered in, a short tail: the
