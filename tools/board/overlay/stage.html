@@ -6,9 +6,9 @@
 <!-- A transparent 1280x720 page: one treatment is drawn here per frame (tools/board/clip.mjs overlay) and
      laid over the in-engine background frames. ?bg=<image> previews it over a still instead. -->
 <style>
-  html, body { margin: 0; width: 1280px; height: 720px; overflow: hidden; background: transparent; }
+  html, body { margin: 0; width: 100vw; height: 100vh; overflow: hidden; background: transparent; }
   body.preview { background: #222 center / cover no-repeat; }
-  #root { position: absolute; inset: 0; font-family: 'ArchivoBoard', 'Arial Narrow', sans-serif; color: #eceae6;
+  #root { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0; font-family: 'ArchivoBoard', 'Arial Narrow', sans-serif; color: #eceae6;
     -webkit-font-smoothing: antialiased; text-rendering: geometricPrecision; }
   .abs { position: absolute; }
   .icon svg { width: 100%; height: 100%; display: block; }
@@ -34,6 +34,8 @@
       return String(svg || '').replace(/<path d="M0 0h512v512H0z"\s*\/?>(<\/path>)?/, '').replace(/fill="#fff"/g, '');
     },
   };
+  // the treatments are laid out on a 1280x720 stage, scaled to the frame (907x510 and so on)
+  document.getElementById('root').style.transform = `scale(${innerWidth / 1280})`;
   const q = new URLSearchParams(location.search);
   if (q.get('bg')) { document.body.classList.add('preview'); document.body.style.backgroundImage = `url(${q.get('bg')})`; }
 </script>

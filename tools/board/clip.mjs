@@ -26,8 +26,10 @@ const flags = Object.fromEntries(process.argv.slice(3).filter((a) => a.startsWit
 const OUT = resolve(String(flags.out || 'board-out'));
 const PORT = Number(flags.port || 4317);
 if (PORT === 3000 || PORT === 3100) throw new Error('never 3000 or 3100');
-const W = 1280;
-const H = 720;
+// The clip size: 1280x720, or e.g. 907x510 (a portal's smaller frame). Treatments are laid out on a 1280x720
+// stage scaled to the frame, as the HUD's own layout is checked against them frame by frame.
+const W = Number(flags.w || 1280);
+const H = Number(flags.h || 720);
 const FPS = 30;
 const QUALITY = String(flags.quality || 'high');
 // The shared timeline (seconds): the kills of a 2 -> 3 -> 5 streak, the last one a headshot.
@@ -147,6 +149,27 @@ async function bg() {
     const page = await openGame(browser, base, { map, extra });
     if (pose) await page.evaluate((p) => window.__bl.teleport(...p), pose);
     await step(page, 30);
+    // The HUD's own boxes (every visible element over the canvas, plus the killfeed even when empty), for the
+    // overlay check: a treatment must never sit on them.
+    const hud = await page.evaluate(() => {
+      const out = [];
+      const vw = innerWidth, vh = innerHeight;
+      for (const el of document.querySelectorAll('body *')) {
+        if (el.tagName === 'CANVAS' || el.tagName === 'SCRIPT' || el.tagName === 'STYLE') continue;
+        const r = el.getBoundingClientRect();
+        if (r.width < 2 || r.height < 2 || r.width * r.height > vw * vh * 0.3) continue;
+        const cs = getComputedStyle(el);
+        if (cs.visibility === 'hidden' || cs.display === 'none') continue;
+        let op = 1;
+        for (let n = el; n && n.nodeType === 1; n = n.parentElement) op *= Number(getComputedStyle(n).opacity);
+        const feed = /feed|kill/i.test(`${el.id} ${el.className}`);
+        const own = (el.childElementCount === 0 && (el.textContent || '').trim()) || cs.backgroundImage !== 'none' || (cs.backgroundColor && !/rgba\(.*, 0\)|transparent/.test(cs.backgroundColor)) || el.tagName === 'svg' || el.tagName === 'IMG';
+        if ((op > 0.05 && own) || feed) out.push({ tag: el.tagName, cls: String(el.className && el.className.baseVal !== undefined ? el.className.baseVal : el.className).slice(0, 60), id: el.id, feed, x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), text: (el.textContent || '').trim().slice(0, 24) });
+      }
+      return out;
+    });
+    writeFileSync(join(dir, 'hud.json'), JSON.stringify(hud, null, 1));
+    console.log('hud boxes', hud.length, 'feed boxes', hud.filter((b) => b.feed).length);
     const frames = Math.round(TIMELINE.duration * FPS);
     const log = [];
     for (let f = 0; f < frames; f++) {
@@ -172,7 +195,10 @@ async function overlay() {
   const bgDir = join(OUT, 'bg', bgName);
   if (!existsSync(join(bgDir, 'f0000.jpg'))) throw new Error(`no background frames in ${bgDir}`);
   const browser = await launch();
-  mkdirSync(join(OUT, 'clips'), { recursive: true });
+  const clipDir = join(OUT, `clips-${W}`);
+  mkdirSync(clipDir, { recursive: true });
+  const hud = existsSync(join(bgDir, 'hud.json')) ? JSON.parse(readFileSync(join(bgDir, 'hud.json'), 'utf8')) : [];
+  const report = {};
   for (const name of names) {
     const dir = join(OUT, 'ov', name);
     rmSync(dir, { recursive: true, force: true });
@@ -195,22 +221,68 @@ async function overlay() {
     }, [TIMELINE, icons]);
     const frames = Math.round(TIMELINE.duration * FPS);
     console.log(new Date().toISOString(), 'overlay', name);
+    const issues = [];
+    let firstVisible = null;
+    let lastVisible = null;
     for (let f = 0; f < frames; f++) {
       await page.evaluate((t) => window.__treatment.render(t), f / FPS);
       await page.screenshot({ path: join(dir, `o${String(f).padStart(4, '0')}.png`), omitBackground: true });
+      // every frame: the boxes of what is visible (opacity through its ancestors, a wiped-out clip counts as hidden)
+      const boxes = await page.evaluate(() => {
+        const out = [];
+        for (const el of document.querySelectorAll('#root *')) {
+          // text is measured by its ink (a Range), not by a full-width container
+          let r = el.getBoundingClientRect();
+          if (el.childElementCount === 0 && (el.textContent || '').trim()) {
+            const rg = document.createRange();
+            rg.selectNodeContents(el);
+            r = rg.getBoundingClientRect();
+          }
+          if (r.width < 1 || r.height < 1) continue;
+          if (el.childElementCount > 0 && !(el.tagName === 'svg')) continue;
+          let op = 1;
+          let clipped = false;
+          for (let n = el; n && n.id !== 'root'; n = n.parentElement) {
+            const cs = getComputedStyle(n);
+            op *= Number(cs.opacity);
+            const m = /inset\(([-\d.]+)(?:px|%)? ([-\d.]+)(?:px|%)? ([-\d.]+)(?:px|%)? ([-\d.]+)(?:px|%)?\)/.exec(cs.clipPath || '');
+            if (m && Number(m[2]) + Number(m[4]) >= 99.5) clipped = true;
+          }
+          if (op < 0.03 || clipped) continue;
+          const text = (el.textContent || '').trim();
+          const isLine = el.tagName === 'DIV' && !text && r.height <= 2;
+          if (!text && el.tagName !== 'path' && el.tagName !== 'circle' && el.tagName !== 'svg' && !isLine) continue;
+          out.push({ x: r.left, y: r.top, w: r.width, h: r.height, op: Math.round(op * 100) / 100, what: text.slice(0, 20) || el.tagName });
+        }
+        return out;
+      });
+      const t = f / FPS;
+      if (boxes.length) { if (firstVisible === null) firstVisible = f; lastVisible = f; }
+      const cx = W / 2, cy = H / 2, ch = Math.round(48 * W / 1280);
+      for (const b of boxes) {
+        const hit = (r) => b.x < r.x + r.w && b.x + b.w > r.x && b.y < r.y + r.h && b.y + b.h > r.y;
+        if (b.x < 0 || b.y < 0 || b.x + b.w > W || b.y + b.h > H) issues.push({ f, t, kind: 'outside frame', b });
+        if (hit({ x: cx - ch, y: cy - ch, w: 2 * ch, h: 2 * ch })) issues.push({ f, t, kind: 'crosshair zone', b });
+        for (const r of hud) if (hit(r)) issues.push({ f, t, kind: `hud ${r.feed ? 'killfeed ' : ''}${r.tag}.${r.cls} "${r.text}"`, b, r });
+      }
+      if (f === frames - 1 && boxes.length) issues.push({ f, t, kind: 'still visible on the last frame (the loop would pop)', boxes });
     }
     await page.close();
-    const out = join(OUT, 'clips', `${name}.mp4`);
+    report[name] = { firstVisible, lastVisible, issues: issues.length, sample: issues.slice(0, 12) };
+    console.log('check', name, JSON.stringify({ firstVisible, lastVisible, issues: issues.length }));
+    for (const i of issues.slice(0, 8)) console.log('  ISSUE', name, i.f, i.kind, JSON.stringify(i.b || i.boxes).slice(0, 160));
+    const out = join(clipDir, `${name}.mp4`);
     execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-framerate', String(FPS), '-i', join(bgDir, 'f%04d.jpg'), '-framerate', String(FPS), '-i', join(dir, 'o%04d.png'),
       '-filter_complex', '[0:v][1:v]overlay=0:0:format=auto,format=yuv420p', '-c:v', 'libx264', '-profile:v', 'high', '-crf', '21', '-preset', 'slow', '-movflags', '+faststart', out]);
     // a contact sheet of every frame around each kill (motion is judged at frame rate, not from stills)
     for (const [i, k] of TIMELINE.kills.entries()) {
       const f0 = Math.max(0, Math.round((k.t - 0.1) * FPS));
       execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-start_number', String(f0), '-i', join(dir, 'o%04d.png'), '-start_number', String(f0), '-i', join(bgDir, 'f%04d.jpg'),
-        '-filter_complex', '[1:v][0:v]overlay=0:0,scale=426:240,tile=6x3', '-frames:v', '1', join(OUT, 'clips', `${name}-sheet${i + 1}.png`)]);
+        '-filter_complex', '[1:v][0:v]overlay=0:0,scale=426:240,tile=6x3', '-frames:v', '1', join(clipDir, `${name}-sheet${i + 1}.png`)]);
     }
     console.log('clip', name, '->', out);
   }
+  writeFileSync(join(clipDir, 'check.json'), JSON.stringify({ size: [W, H], hud, report }, null, 1));
   await browser.close();
 }
 
