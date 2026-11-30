@@ -148,6 +148,9 @@ const INSPECT = async (aim) => {
       if (m.name === 'soldier-body') body = m;
       else if (m.isMesh && m !== body) guns.push(m);
     });
+    // A dissolving corpse (its screen-space fade) is not a player's body: it stands where a body is
+    // looked at, and its few dithered pixels would be read as "the body is missing". Only the living.
+    if (body && (body.material?.userData?.kitFade?.value ?? 1) < 0.99) continue;
     const p = s.position;
     let who = null;
     let best = 1e9;
