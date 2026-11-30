@@ -160,18 +160,18 @@ export function build() {
   b.zone('arch_c', 'ARCH', [-7, 6], [7, 16]);
   b.zone('court_c', 'COURTYARD', [-7, 16], [7, 36]);
 
-  // Menu fly-through (and the owner checkpoint's drone loop): one slow turn just above the roofs,
-  // always over a lane and looking ALONG it (2026-11-30: the first loop looked across the rows' flat
-  // roofs half the time). It opens over the west mouth looking down the street, runs the alley east,
-  // comes down the east side and back west along the car park. Lower or longer loops break the
-  // menu's pace (tests/netplay-camera: under 3.3 m/s, a loop of at most 100 s).
+  // Menu fly-through (and the owner checkpoint's drone loop): low through the lanes, not over the roofs
+  // (2026-11-30: a loop just above the roofs spent most of its time looking across them). It runs east
+  // down Checkpoint Street at 6.5-7 m, climbs over the east gate's corner into Shutter Alley, runs the
+  // alley west at about 9 m and comes back over the west gate's corner. A loop through all three
+  // lanes breaks the menu's pace (tests/netplay-camera: under 3.3 m/s, at most 100 s).
   b.cinematic([
-    { pos: [-28, 12.5, -3], look: [0, 1.5, -4] },
-    { pos: [-14, 12, -29], look: [10, 1.5, -29] },
-    { pos: [14, 12, -29], look: [30, 1.5, -10] },
-    { pos: [28, 12.5, -1], look: [8, 1.5, 10] },
-    { pos: [14, 12, 26], look: [-10, 1.5, 26] },
-    { pos: [-14, 12, 26], look: [-28, 1.5, 6] },
+    { pos: [-30, 6.5, -3], look: [10, 2, -3] },
+    { pos: [10, 7, -3], look: [40, 2, -12] },
+    { pos: [39, 7.5, -15], look: [28, 2, -29] },
+    { pos: [26, 7.5, -29], look: [-10, 2, -29] },
+    { pos: [-22, 7.5, -29], look: [-42, 2, -18] },
+    { pos: [-40, 7, -14], look: [-28, 2, -2] },
   ]);
   return b.finish();
 }
