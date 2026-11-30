@@ -6521,16 +6521,17 @@ getSoundIds() -> string[]
   and silent for good if they fail (the recipe stays for Node and the viewer). They load with the interface (`FOREGROUND_LATER`), always at low fetch priority, and while a
   match loads (`APP_STATE` `loading`) none of them starts a request (`samples.pause`) but the match's
   own: `matchFoleyIds` (the footsteps and landings of every footstep class its map's solids are made
-  of, the jump and the kit, the loadout's draws, dry fire, manual cycle and reload steps), asked for as
-  urgent when its world is loaded and again at `onMatchStart`, behind the guns, so that the first step
-  of a match is a recording. Each is levelled to the synthesised sound it replaces
+  of, the spawn, jump, vault, slide and kit, the knife's draw, the loadout's draws, dry fire, manual
+  cycle and reload steps), asked for as urgent when its world is loaded and again at `onMatchStart`,
+  behind the loadout's guns and ahead of the others, so that the first step of a match is a recording. Each is levelled to the synthesised sound it replaces
   (`FOLEY_REFERENCE_LUFS`); the footsteps and landings to today's loudness exactly (each surface's mean
   over its synthesised variants: an enemy's steps at 5, 15 and 30 m within 1.5 LU of today's through
   the distance and air chain, measured by the build, `chain`; behind a wall, `chainBlocked`, never
   quieter and up to 4.5 LU louder, as a recorded step's weight is under the wall's 1.7 kHz low-pass where
   a synthesised one's click was over it), both copies of a step decoding to -2.5 dBFS at most (`STEP_PEAK_DB`:
   the step's ceiling and its `decodedMax`, a copy that overshoots built again 1 dB harder) so that an
-  enemy sprinting 5 m away or further never out-peaks the quietest shot from there, which takes up to
+  enemy sprinting 5 m away or further never out-peaks the quietest shot from there (nominally: each
+  play's level jitter, a step's 14% and a shot's 7%, can put a step 1.1 dB over it at 5 m), which takes up to
   7 dB of limiting (`STEP_MAX_LIMIT`, with more passes to settle; a landing up to 10, `LAND_MAX_LIMIT`;
   within 3 m a sprinting step can out-peak a pistol, as today's synthesised one did), and the player's
   own steps at half that (wiring.js); a file whose lossy copy would decode over -0.3 dBFS is made again

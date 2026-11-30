@@ -261,7 +261,8 @@ const WALKS = {
 /**
  * The heel's peak, decoded. An enemy sprinting 5 m away (the step category's level, the sprint's gain
  * and the distance gain: -12.6 dB) never out-peaks the quietest gun's shot from the same spot (the
- * P9's, -14.4 dBFS decoded at its gains, -14.8 at 5 m by its own reach): both of a step's copies decode
+ * P9's, -14.4 dBFS decoded at its gains, still inside its reference distance at 5 m, 6 m by its reach;
+ * nominal: each play's own level jitter, a step's 14% and a shot's 7%, is not counted): both of a step's copies decode
  * to -2.5 dBFS at most (its ceiling, and `decodedMax`: one that overshoots is limited 1 dB harder and
  * encoded again). To keep today's loudness under it a step may be limited by up to 7 dB (a footstep's
  * crest is 20-24 dB, the synthesised ones' 6-8). A jump's landing (0.72 of a hard one) has room to the

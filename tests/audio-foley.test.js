@@ -530,7 +530,7 @@ test('gate: no id of either recorded-only scope (the world, the foley, every cut
 test('samples: a match asks for its map\'s footsteps and landings and its loadout\'s handling, nothing else', async () => {
   const { matchFoleyIds } = await import('../client/src/audio/samples.js');
   const ids = matchFoleyIds({ solids: [{ surface: 'concrete' }, { surface: 'asphalt' }, { surface: 'metal_plate' }, { surface: 'sandbag' }] }, ['longbow', 'p9']);
-  for (const id of ['step:concrete', 'step:metal', 'step:soft', 'land:concrete', 'land:metal', 'land:soft', 'jump', 'gear', 'draw:rifle', 'draw:pistol', 'dry:rifle', 'dry:pistol', 'cycle:bolt_manual', 'bolt:open', 'bolt:close', 'mag_out:bolt', 'mag_in:bolt', 'mag_out:pistol', 'mag_in:pistol', 'release:pistol']) {
+  for (const id of ['step:concrete', 'step:metal', 'step:soft', 'land:concrete', 'land:metal', 'land:soft', 'respawn', 'jump', 'vault', 'slide', 'knife:draw', 'gear', 'draw:rifle', 'draw:pistol', 'dry:rifle', 'dry:pistol', 'cycle:bolt_manual', 'bolt:open', 'bolt:close', 'mag_out:bolt', 'mag_in:bolt', 'mag_out:pistol', 'mag_in:pistol', 'release:pistol']) {
     assert.ok(ids.includes(id), id);
   }
   for (const id of ['step:sand', 'step:wood', 'cycle:pump', 'belt:open', 'mag_in:rifle']) assert.ok(!ids.includes(id), `${id}: not this map's or loadout's`);
