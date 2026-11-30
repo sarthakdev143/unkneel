@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { SAMPLE_FILES } from '../client/src/audio/sampleFiles.js';
 import { createSamples, trimLead } from '../client/src/audio/samples.js';
 import { createBank } from '../client/src/audio/bank.js';
-import { CATEGORY, STEP_KIND, KNIFE_STAB_THRUST, HEARD_FLOOR, distanceGain, airAbsorptionHz } from '../client/src/audio/mix.js';
+import { CATEGORY, STEP_KIND, KNIFE_STAB_THRUST, HEARD_FLOOR, OCCLUSION_GAIN, OCCLUSION_HZ, distanceGain, airAbsorptionHz } from '../client/src/audio/mix.js';
 import { biquad } from '../client/src/audio/synth/dspCore.js';
 import { momentaryMax } from '../tools/sfx/lib.mjs';
 import { accentOf } from '../client/src/audio/synth/mech.js';
@@ -122,30 +122,49 @@ test('foley: levelled to the frozen targets (under one only where a cap held it)
   }
 });
 
-/** Today's (main's) synthesised footsteps and landings at the listener, `d` m away: the same chain the build measures the recordings through. */
-function synthAt(id, cat, gain, d) {
+/**
+ * Today's (main's) synthesised footsteps and landings at the listener, `d` m away, in the open or behind
+ * a wall: the chain the build measures the recordings through (player.js: the category's level, the
+ * cue's gain, the distance gain, the occlusion's gain; graph.js: the air's or the wall's low-pass, Q 0.5
+ * read in dB).
+ */
+function synthAt(id, cat, gain, d, blocked) {
   const e = buildCatalogue().find((x) => x.id === id);
   const c = CATEGORY[cat];
-  const g = c.gain * gain * distanceGain(d, c.ref, c.max, c.rolloff);
+  const g = c.gain * gain * distanceGain(d, c.ref, c.max, c.rolloff) * (blocked ? OCCLUSION_GAIN : 1);
   let sum = 0;
   for (let v = 0; v < e.variants; v++) {
     const y = Float32Array.from(e.render(v).channels[0], (x) => x * g);
-    biquad(y, 'lp', Math.min(20000, airAbsorptionHz(d, c.air)), 0.707);
+    biquad(y, 'lp', Math.min(airAbsorptionHz(d, c.air), blocked ? OCCLUSION_HZ : Infinity, 20000), 10 ** (0.5 / 20));
     sum += momentaryMax([y]);
   }
   return sum / e.variants;
 }
 
-test('foley: an enemy\'s footsteps at 5, 15 and 30 m are as loud as today\'s (within 1.5 LU, through the distance and air chain); landings close', () => {
+/**
+ * Behind a wall a recorded step keeps more of itself than today's did: its weight is under 1.7 kHz
+ * (the wall's low-pass), where a synthesised step's click was over it. No EQ short of making it
+ * click like one closes that (a 12 dB shelf moves it 1.3 LU), so it is bounded, never quieter.
+ */
+const WALLED_OVER_TODAY = 5;
+
+test('foley: an enemy\'s footsteps at 5, 15 and 30 m are as loud as today\'s in the open (within 1.5 LU), never quieter behind a wall; landings close', () => {
+  const mean = (id, key, d) => MEASURED[id].variants.reduce((s, v) => s + v[key][d], 0) / MEASURED[id].variants.length;
   for (const c of FOOTSTEP_CLASSES) {
     for (const d of [5, 15, 30]) {
-      const rec = MEASURED[`step:${c}`].variants.reduce((s, v) => s + v.chain[d], 0) / MEASURED[`step:${c}`].variants.length;
-      const today = synthAt(`step:${c}`, 'step', STEP_KIND.walk.gain, d);
-      assert.ok(Math.abs(rec - today) <= 1.5, `step:${c} at ${d} m: ${rec.toFixed(1)} LUFS, today ${today.toFixed(1)}`);
-      const land = MEASURED[`land:${c}`].variants.reduce((s, v) => s + v.chain[d], 0) / MEASURED[`land:${c}`].variants.length;
-      const landToday = synthAt(`land:${c}`, 'land', 0.72, d);
+      const open = mean(`step:${c}`, 'chain', d);
+      const today = synthAt(`step:${c}`, 'step', STEP_KIND.walk.gain, d, false);
+      assert.ok(Math.abs(open - today) <= 1.5, `step:${c} at ${d} m: ${open.toFixed(1)} LUFS, today ${today.toFixed(1)}`);
+      const walled = mean(`step:${c}`, 'chainBlocked', d);
+      const walledToday = synthAt(`step:${c}`, 'step', STEP_KIND.walk.gain, d, true);
+      assert.ok(walled >= walledToday - 1.5 && walled <= walledToday + WALLED_OVER_TODAY, `step:${c} at ${d} m behind a wall: ${walled.toFixed(1)} LUFS, today ${walledToday.toFixed(1)}`);
       // a landing's recorded crunch is peakier than the synthesised thud: at most 4 LU under it, never over
+      const land = mean(`land:${c}`, 'chain', d);
+      const landToday = synthAt(`land:${c}`, 'land', 0.72, d, false);
       assert.ok(land <= landToday + 1.5 && land >= landToday - 4, `land:${c} at ${d} m: ${land.toFixed(1)} LUFS, today ${landToday.toFixed(1)}`);
+      const landWalled = mean(`land:${c}`, 'chainBlocked', d);
+      const landWalledToday = synthAt(`land:${c}`, 'land', 0.72, d, true);
+      assert.ok(landWalled >= landWalledToday - 4 && landWalled <= landWalledToday + WALLED_OVER_TODAY, `land:${c} at ${d} m behind a wall: ${landWalled.toFixed(1)} LUFS, today ${landWalledToday.toFixed(1)}`);
     }
   }
 });
@@ -518,7 +537,11 @@ test('samples: a match asks for its map\'s footsteps and landings and its loadou
   assert.ok(ids.every((id) => SAMPLE_FILES[id]), 'only ids with files');
 });
 
-test('engine: the first footstep of a fresh match (PLAY the first click) plays its recording', async () => {
+/**
+ * A fresh match from PLAY (the first click), its world announced while it loads (`world`) or already up
+ * (a menu backdrop, the same map again: only the match load's `onMatchStart`); then its first step.
+ */
+async function firstStepOfAMatch(path) {
   const had = Object.prototype.hasOwnProperty.call(globalThis, 'window');
   const before = globalThis.window;
   globalThis.window = { AudioContext: FakeAudioContext };
@@ -547,7 +570,8 @@ test('engine: the first footstep of a fresh match (PLAY the first click) plays i
     state = 'loading';
     events.emit(EV.APP_STATE, { state: 'loading', prev: 'menu' });
     const mapDef = { id: 'drydock', solids: [{ surface: 'concrete' }, { surface: 'metal_plate' }], lighting: { ambience: 'harbour' }, props: [] };
-    events.emit(EV.WORLD_LOADED, { mapDef });
+    if (path === 'world') events.emit(EV.WORLD_LOADED, { mapDef });
+    else audio.onMatchStart({ matchId: 1 }, mapDef);
     await new Promise((r) => setTimeout(r, 400));
     state = 'live';
     events.emit(EV.APP_STATE, { state: 'live', prev: 'loading' });
@@ -563,4 +587,9 @@ test('engine: the first footstep of a fresh match (PLAY the first click) plays i
     if (had) globalThis.window = before;
     else delete globalThis.window;
   }
+}
+
+test('engine: the first footstep of a fresh match (PLAY the first click) plays its recording, its world announced while it loads or already up', async () => {
+  await firstStepOfAMatch('world');
+  await firstStepOfAMatch('matchStart');
 });

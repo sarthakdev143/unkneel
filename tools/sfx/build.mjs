@@ -19,7 +19,10 @@ import { SOURCES } from './sources.mjs';
 import { RECIPES, REFERENCE_LUFS } from './recipes.mjs';
 import { describe } from '../../client/src/audio/synth/analysis.js';
 import { biquad } from '../../client/src/audio/synth/dsp.js';
-import { CATEGORY, distanceGain, airAbsorptionHz } from '../../client/src/audio/mix.js';
+import { CATEGORY, OCCLUSION_GAIN, OCCLUSION_HZ, distanceGain, airAbsorptionHz } from '../../client/src/audio/mix.js';
+
+/** The voice's low-pass Q (graph.js: 0.5, which a Web Audio low-pass reads in dB), as a plain Q. */
+const VOICE_LP_Q = 10 ** (0.5 / 20);
 import { SR, decode, encode, writeWav, momentaryMax, meanLoudness, toLoudness, toMeanLoudness, padLoop, resample, peakOf } from './lib.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -328,20 +331,25 @@ for (const r of RECIPES) {
     for (const c of chans) for (let i = 0; i < Math.min(lead, c.length); i++) if (Math.abs(c[i]) > 0.003) { lead = i; break; }
     leads.push(Math.round((lead / SR) * 1000) / 1000);
     each.push({ leadMs: Math.round((lead / SR) * 10000) / 10, onsetMs: Math.round((on / SR) * 10000) / 10, peakMs: Math.round((at / SR) * 10000) / 10, lufs: Math.round(level * 10) / 10, peakDb: Math.round(20 * Math.log10(p) * 10) / 10, decodedDb: Math.round(20 * Math.log10(Math.max(1e-9, decodedPeak)) * 100) / 100, decodeTrimDb: Math.round(20 * Math.log10(decodeTrim) * 10) / 10, lenMs: Math.round((chans[0].length / SR) * 1000), limited: Math.max(0, Math.round(Math.min(over, cap) * 10) / 10) });
-    // `chain`: its loudness at the listener 5, 15 and 30 m away (the category's level, the cue's gain,
-    // the distance gain and the air's low-pass, as player.js and graph.js apply them)
+    // `chain`: its loudness at the listener 5, 15 and 30 m away, in the open and behind a wall
+    // (`chainBlocked`): the category's level, the cue's gain, the distance gain, the occlusion's gain
+    // and the air's (or the wall's) low-pass, as player.js and graph.js apply them
     if (r.chain) {
       const c = CATEGORY[r.chain.cat];
       const e = each[each.length - 1];
       e.chain = {};
-      for (const d of [5, 15, 30]) {
-        const g = c.gain * r.chain.gain * distanceGain(d, c.ref, c.max, c.rolloff);
-        const ys = chans.map((ch) => {
-          const y = Float32Array.from(ch, (x) => x * g);
-          biquad(y, 'lp', Math.min(20000, airAbsorptionHz(d, c.air)), 0.707);
-          return y;
-        });
-        e.chain[d] = Math.round(momentaryMax(ys) * 10) / 10;
+      e.chainBlocked = {};
+      for (const blocked of [false, true]) {
+        for (const d of [5, 15, 30]) {
+          const g = c.gain * r.chain.gain * distanceGain(d, c.ref, c.max, c.rolloff) * (blocked ? OCCLUSION_GAIN : 1);
+          const hz = Math.min(airAbsorptionHz(d, c.air), blocked ? OCCLUSION_HZ : Infinity, 20000);
+          const ys = chans.map((ch) => {
+            const y = Float32Array.from(ch, (x) => x * g);
+            biquad(y, 'lp', hz, VOICE_LP_Q);
+            return y;
+          });
+          (blocked ? e.chainBlocked : e.chain)[d] = Math.round(momentaryMax(ys) * 10) / 10;
+        }
       }
     }
     if (WAV) writeWav(join(WAV, `${name}.wav`), chans);

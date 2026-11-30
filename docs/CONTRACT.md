@@ -6526,7 +6526,9 @@ getSoundIds() -> string[]
   of a match is a recording. Each is levelled to the synthesised sound it replaces
   (`FOLEY_REFERENCE_LUFS`); the footsteps and landings to today's loudness exactly (each surface's mean
   over its synthesised variants: an enemy's steps at 5, 15 and 30 m within 1.5 LU of today's through
-  the distance and air chain, measured by the build), both copies of a step decoding to -2.5 dBFS at most (`STEP_PEAK_DB`:
+  the distance and air chain, measured by the build, `chain`; behind a wall, `chainBlocked`, never
+  quieter and up to 4.5 LU louder, as a recorded step's weight is under the wall's 1.7 kHz low-pass where
+  a synthesised one's click was over it), both copies of a step decoding to -2.5 dBFS at most (`STEP_PEAK_DB`:
   the step's ceiling and its `decodedMax`, a copy that overshoots built again 1 dB harder) so that an
   enemy sprinting 5 m away or further never out-peaks the quietest shot from there, which takes up to
   7 dB of limiting (`STEP_MAX_LIMIT`, with more passes to settle; a landing up to 10, `LAND_MAX_LIMIT`;
