@@ -6,7 +6,7 @@ import { MOVE, MEDAL, MEDALS, medalIds, BUTTON, BUTTON_MASK, LEAN_BUTTONS, PFLAG
 import { eyeHeight, hullHeight, getEyePos, hitboxLayout, chestHeight, headHeight, zoneCenter, leanAmount, leanOffset, leanRoll } from '../shared/pose.js';
 
 test('surface catalogue has the 20 spec surfaces, then the photo surfaces of Cordon (4) and Bluestone (5) (maps 2026-11-30), with complete data', () => {
-  assert.deepEqual(SURFACE_IDS, ['concrete', 'concrete_dark', 'asphalt', 'dirt', 'sand', 'gravel', 'brick', 'plaster', 'sandstone', 'metal_plate', 'metal_corrugated', 'metal_rust', 'wood_planks', 'wood_crate', 'tile', 'glass', 'rubber', 'fabric', 'sandbag', 'painted_metal', 'city_brick', 'city_asphalt', 'city_pavement', 'city_concrete', 'granite', 'granite_block', 'quarry_ground', 'steel_plate', 'steel_corrugated']);
+  assert.deepEqual(SURFACE_IDS, ['concrete', 'concrete_dark', 'asphalt', 'dirt', 'sand', 'gravel', 'brick', 'plaster', 'sandstone', 'metal_plate', 'metal_corrugated', 'metal_rust', 'wood_planks', 'wood_crate', 'tile', 'glass', 'rubber', 'fabric', 'sandbag', 'painted_metal', 'city_brick', 'city_asphalt', 'city_pavement', 'city_concrete', 'granite', 'granite_block', 'quarry_ground', 'steel_plate', 'steel_corrugated', 'quarry_gravel']);
   SURFACE_LIST.forEach((s, i) => {
     assert.equal(s.index, i);
     assert.equal(surfaceIndex(s.id), i);

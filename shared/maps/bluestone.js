@@ -66,10 +66,12 @@ export const CRANE_X = -20;
 export const CRANE_Y = [7.2, 9.4];
 
 /** The photo surfaces Bluestone is drawn with (CONTRACT 9.5, 13.4). */
-export const SURFACES_USED = Object.freeze(['granite', 'granite_block', 'quarry_ground', 'steel_plate', 'steel_corrugated']);
+export const SURFACES_USED = Object.freeze(['granite', 'granite_block', 'quarry_ground', 'steel_plate', 'steel_corrugated', 'quarry_gravel']);
 const ROCK = 'granite';
 const BLOCK = 'granite_block';
 const GROUND = 'quarry_ground';
+/** The haul roads' compacted gravel (ambientCG Gravel040): bands let into the floors, flush with them. */
+const GRAVEL = 'quarry_gravel';
 const STEEL = 'steel_plate';
 const SHEET = 'steel_corrugated';
 /** Palette entries: steel_plate 2 is the cranes' yellow, 1 a cool grey; granite 1 the paler face. */
@@ -170,10 +172,20 @@ export function build() {
 
 // ------------------------------------------------------------------ helpers ---
 
-/** A tier piece: rock from below the ground, topped by the quarry floor at `top`, walked on. */
-function tier(b, x0, z0, x1, z1, top) {
+/**
+ * A tier piece: rock from below the ground, topped by the quarry floor at `top`, walked on. `roads`: rects
+ * [x0, z0, x1, z1] of haul road (gravel) in that floor, flush with it.
+ */
+function tier(b, x0, z0, x1, z1, top, roads = []) {
   b.box([x0, -1, z0], [x1, top - 0.12, z1], ROCK, { kind: 'floor', tint: 2 });
-  b.box([x0, top - 0.12, z0], [x1, top, z1], GROUND, { kind: 'floor' });
+  floor(b, [x0, z0, x1, z1], top - 0.12, top, roads);
+}
+
+/** A floor slab over [x0, z0, x1, z1] from y0 to y1: quarry ground, with the haul roads' gravel let into it. */
+function floor(b, rect, y0, y1, roads) {
+  const inside = roads.map((r) => [Math.max(r[0], rect[0]), Math.max(r[1], rect[1]), Math.min(r[2], rect[2]), Math.min(r[3], rect[3])]).filter((r) => r[2] - r[0] > 0.01 && r[3] - r[1] > 0.01);
+  for (const r of cut(rect, inside)) b.box([r[0], y0, r[1]], [r[2], y1, r[3]], GROUND, { kind: 'floor' });
+  for (const r of inside) b.box([r[0], y0, r[1]], [r[2], y1, r[3]], GRAVEL, { kind: 'floor' });
 }
 
 /** Solid rock (the pale weathered face unless a tint is given) with a player clip over it to the ceiling: nobody stands on it. */
@@ -290,9 +302,9 @@ function cut(rect, holes) {
 // -------------------------------------------------------------------- tiers ---
 
 function tiers(b) {
-  b.box([STRIP_X, -1, RIM_Z], [-STRIP_X, T0, BENCH1_Z], GROUND, { kind: 'floor' });
-  tier(b, STRIP_X, -40, -STRIP_X, RIM_Z, T2);
-  tier(b, STRIP_X, BENCH1_Z, -STRIP_X, BENCH2_Z, T1);
+  floor(b, [STRIP_X, RIM_Z, -STRIP_X, BENCH1_Z], -1, T0, [[STRIP_X, -15, -CR.x1 + 0.0, -11], [CR.x1, -15, -STRIP_X, -11], [-29.5, -11, -26.5, BENCH1_Z], [26.5, -11, 29.5, BENCH1_Z]]);
+  tier(b, STRIP_X, -40, -STRIP_X, RIM_Z, T2, [[STRIP_X, -33.5, -STRIP_X, -29]]);
+  tier(b, STRIP_X, BENCH1_Z, -STRIP_X, BENCH2_Z, T1, [[STRIP_X, 12.4, -STRIP_X, 14.6]]);
   tier(b, STRIP_X, BENCH2_Z, -STRIP_X, FACE_Z, T2);
   // The quarry face behind bench 2, and the rock bank along the back of the rim road.
   b.box([-52, -1, FACE_Z], [52, 14, 40], ROCK, { kind: 'wall', tint: 1 });
@@ -366,7 +378,7 @@ function clusters(b) {
 
 function tierHalf(b) {
   // The spawn strip at +3.2 runs under both spawn ramps; the landings at their tops are +6.4.
-  tier(b, WALL_X, -31, STRIP_X, 22, T1);
+  tier(b, WALL_X, -31, STRIP_X, 22, T1, [[-48, -31, -46, 22]]);
   tier(b, WALL_X, -40, STRIP_X, -31, T2);
   tier(b, WALL_X, 22, STRIP_X, FACE_Z, T2);
   // The outer quarry wall, and the rock beside each spawn ramp.

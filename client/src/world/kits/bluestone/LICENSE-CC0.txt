@@ -24,6 +24,9 @@ Sources (name, source id, authors, page, what the game made of it):
   Boulder 01 (boulder_01), by Rico Cilliers
     https://polyhaven.com/a/boulder_01
     -> kit_boulder
+  Cement Bag (cement_bag), by PierreB3D
+    https://polyhaven.com/a/cement_bag
+    -> kit_cement_bags
   Concrete Road Barrier (concrete_road_barrier), by Amal Kumar
     https://polyhaven.com/a/concrete_road_barrier
     -> kit_quarry_barrier
@@ -36,27 +39,39 @@ Sources (name, source id, authors, page, what the game made of it):
   Granite003B (Granite003B), by ambientCG (Lennart Demes)
     https://ambientcg.com/a/Granite003B
     -> surface granite_block
+  Gravel040 (Gravel040), by ambientCG (Lennart Demes)
+    https://ambientcg.com/a/Gravel040
+    -> surface quarry_gravel
   Ground Grey (ground_grey), by Rob Tuytel
     https://polyhaven.com/a/ground_grey
     -> surface quarry_ground
   Industrial Storage Cart (industrial_storage_cart), by Jule Bielitz
     https://polyhaven.com/a/industrial_storage_cart
     -> kit_storage_cart
-  Metal Jerrycan Green (metal_jerrycan_green), by Ulan Cabanilla
-    https://polyhaven.com/a/metal_jerrycan_green
-    -> kit_jerrycans
   Metal Plate 02 (metal_plate_02), by Rob Tuytel
     https://polyhaven.com/a/metal_plate_02
     -> surface steel_plate
+  Modular Industrial Pipes 01 (modular_industrial_pipes_01), by Jorge Camacho
+    https://polyhaven.com/a/modular_industrial_pipes_01
+    -> kit_pipes
+  Namaqualand Cliff 01 (namaqualand_cliff_01), by Jenelle van Heerden, Rico Cilliers
+    https://polyhaven.com/a/namaqualand_cliff_01
+    -> kit_cliff
+  Namaqualand Cliff 02 (namaqualand_cliff_02), by Dario Barresi, Rico Cilliers
+    https://polyhaven.com/a/namaqualand_cliff_02
+    -> kit_cliff_big
+  Namaqualand Rocks 01 (namaqualand_rocks_01), by Greg Zaal, Jenelle van Heerden
+    https://polyhaven.com/a/namaqualand_rocks_01
+    -> kit_talus, kit_rubble
+  Namaqualand Stones 01 (namaqualand_stones_01), by Greg Zaal, Jenelle van Heerden
+    https://polyhaven.com/a/namaqualand_stones_01
+    -> kit_talus, kit_rubble
   Old Military Compressor (old_military_compressor), by Brian Speight
     https://polyhaven.com/a/old_military_compressor
     -> kit_compressor
   Old Military Crate (old_military_crate), by Jack Mava
     https://polyhaven.com/a/old_military_crate
     -> kit_long_crates
-  Old Tyre (old_tyre), by MP
-    https://polyhaven.com/a/old_tyre
-    -> kit_tyres
   Overhead Crane (overhead_crane), by Timothy3D
     https://polyhaven.com/a/overhead_crane
     -> kit_crane_winch
@@ -66,18 +81,30 @@ Sources (name, source id, authors, page, what the game made of it):
   Portable Welding Cart (portable_welding_cart), by Georgii Gorbunov
     https://polyhaven.com/a/portable_welding_cart
     -> kit_welding_cart
-  Propane Tank (propane_tank), by Slinc
-    https://polyhaven.com/a/propane_tank
-    -> kit_propane
+  Power Box 01 (power_box_01), by Rico Cilliers, Yann Kervran
+    https://polyhaven.com/a/power_box_01
+    -> kit_power_box
+  Rock Face 01 (rock_face_01), by Dario Barresi
+    https://polyhaven.com/a/rock_face_01
+    -> kit_rockface
+  Rock Face 02 (rock_face_02), by Dario Barresi, Rico Cilliers
+    https://polyhaven.com/a/rock_face_02
+    -> kit_rockface_small
   Rock023 (Rock023), by ambientCG (Lennart Demes)
     https://ambientcg.com/a/Rock023
     -> surface granite
   Tool Cart (tool_cart), by Savva Zakharov
     https://polyhaven.com/a/tool_cart
     -> kit_tool_cart
+  Wooden Crate 01 (wooden_crate_01), by James Ray Cock
+    https://polyhaven.com/a/wooden_crate_01
+    -> kit_wood_crates
   Wooden Military Crate (wooden_military_crate), by Prabhjinder Singh
     https://polyhaven.com/a/wooden_military_crate
     -> kit_ammo_crates, kit_ammo_crates_tall
+  Worn Metal Rack (worn_metal_rack), by Luca B
+    https://polyhaven.com/a/worn_metal_rack
+    -> kit_rack
 
 The licence (https://creativecommons.org/publicdomain/zero/1.0/legalcode.txt):
 

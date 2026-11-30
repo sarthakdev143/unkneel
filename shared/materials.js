@@ -50,6 +50,7 @@ const RAW = [
   ['quarry_ground', 'Quarry Floor', 'gravel', 'dirt', INF, 0.22, [0x948b80, 0x7c7770, 0x8a8984]],
   ['steel_plate', 'Rolled Steel', 'metal', 'metal', 40, 0.45, [0x54493e, 0x6a6e72, 0xc29a2e]],
   ['steel_corrugated', 'Corrugated Sheet', 'metal', 'metal', 6, 0.45, [0x585851, 0x6b6e70, 0x4d5a50]],
+  ['quarry_gravel', 'Quarry Gravel', 'gravel', 'dirt', INF, 0.22, [0x65655d, 0x707068, 0x5c5b55]],
 ];
 
 /** @type {ReadonlyArray<SurfaceDef>} in wire-index order */

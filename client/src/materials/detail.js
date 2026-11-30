@@ -48,6 +48,7 @@ export const SURFACE_DETAIL = Object.freeze({
   granite: 'stone',
   granite_block: 'stone',
   quarry_ground: 'granular',
+  quarry_gravel: 'granular',
   steel_plate: 'metal',
   steel_corrugated: 'metal',
 });

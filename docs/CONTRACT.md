@@ -612,6 +612,8 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} pen            -1: cost derived from surface and path length; >= 0: fixed cost (Infinity = never)
  * @property {SolidKind} kind
  * @property {number} prop           index into MapDef.props for kind 'prop', else -1
+ * @property {number} [bevel]        drawn with its visible edges rounded off by this many metres (a cut block: 0.03-0.05;
+ *                                   collision stays the box; client/src/world/staticWorld.js)
  */
 /**
  * Axis-aligned box that stops the eye and nothing else: a bush, cloth, a sign panel, a canopy
@@ -5576,7 +5578,7 @@ listSurfaces() -> string[] ;  listFinishes() -> string[]
   space), at the preset's anisotropy capped by the GPU's; a loaded one is re-filtered by the sliced
   anisotropy job below with every other texture, never on the way to low. A file that fails is
   reported once and not retried.
-- **Photo surfaces** (maps 2026-11-30): `city_brick`, `city_asphalt`, `city_pavement`, `city_concrete` (Cordon), `granite`, `granite_block`, `quarry_ground`, `steel_plate`, `steel_corrugated` (Bluestone)
+- **Photo surfaces** (maps 2026-11-30): `city_brick`, `city_asphalt`, `city_pavement`, `city_concrete` (Cordon), `granite`, `granite_block`, `quarry_ground`, `steel_plate`, `steel_corrugated`, `quarry_gravel` (Bluestone)
   (13.4, appended) are photographed CC0 texture sets (Poly Haven or ambientCG, `client/src/world/kits/<kit>/LICENSE-CC0.txt`),
   not generated: their surface file's `meta.photo` names, per preset size (512, 1024), a colour WebP at that
   size, the normal map at half and occlusion / roughness at a quarter (`client/src/materials/photo/`, made by
@@ -8037,8 +8039,9 @@ SMG / pistol / shotgun); concrete, brick, sandstone, sandbags never.
 | 26 | `quarry_ground` | Quarry Floor | gravel | dirt | ∞ | 0.22 | `#948b80` `#7c7770` `#8a8984` |
 | 27 | `steel_plate` | Rolled Steel | metal | metal | 40 | 0.45 | `#54493e` `#6a6e72` `#c29a2e` |
 | 28 | `steel_corrugated` | Corrugated Sheet | metal | metal | 6 | 0.45 | `#585851` `#6b6e70` `#4d5a50` |
+| 29 | `quarry_gravel` | Quarry Gravel | gravel | dirt | ∞ | 0.22 | `#65655d` `#707068` `#5c5b55` |
 
-Rows 20 to 28 are photo surfaces (9.5): palette 0 is the photo's own mean colour (20 to 23 Cordon's, 24 to 28 Bluestone's).
+Rows 20 to 29 are photo surfaces (9.5): palette 0 is the photo's own mean colour (20 to 23 Cordon's, 24 to 29 Bluestone's).
 
 Footstep classes: `concrete`, `dirt`, `sand`, `gravel`, `metal`, `wood`, `tile`, `soft`. Impact classes: `stone`, `plaster`, `dirt`, `sand`, `metal`, `wood`, `glass`, `rubber`, `soft`, `flesh` (`flesh` is used for player hits only).
 

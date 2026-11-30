@@ -39,6 +39,7 @@ export const SURFACE_DEFAULTS = Object.freeze({
   granite: { tile: 3, res: 1, kind: 'mineral' },
   granite_block: { tile: 2, res: 1, kind: 'mineral' },
   quarry_ground: { tile: 2.5, res: 1, kind: 'granular' },
+  quarry_gravel: { tile: 2.2, res: 1, kind: 'granular' },
   steel_plate: { tile: 2, res: 1, kind: 'metal', metal: true },
   steel_corrugated: { tile: 2.7, res: 1, kind: 'metal', metal: true },
 });
