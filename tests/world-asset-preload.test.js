@@ -65,7 +65,8 @@ test('the build writes it after the manifest, with the default map and every pre
   const vite = readFileSync(fileURLToPath(new URL('../vite.config.js', import.meta.url)), 'utf8');
   assert.match(vite, /<meta name="\$\{WORLD_ASSET_META\}" content="\$\{content\}">\n  <script>\$\{assetPreloadScript\(WORLD_ASSET_META, made\.defaultMap, rays\)\}<\/script>/);
   assert.match(vite, /const rays = Object\.fromEntries\(Object\.entries\(QUALITY\)\.map\(\(\[name, q\]\) => \[name, q\.aoBakeSamples\]\)\);/);
-  // The config's own maps module, initialised as the client's boot does (a build once preloaded testrange: that
-  // instance had not been initialised, so its first selectable map was a dev map).
+  // The maps module itself (an absolute URL: the config's bundler inlined a relative import, a copy whose map imports
+  // did not resolve, so the first builds preloaded testrange), initialised as the client's boot does.
+  assert.match(vite, /const mapsModule = await import\(pathToFileURL\(resolve\(import\.meta\.dirname, 'shared\/maps\/index\.js'\)\)\.href\);/);
   assert.match(vite, /await mapsModule\.initMaps\(\);\s+made = \{ files, manifest: \{ format: WORLD_ASSET_FORMAT, maps \}, defaultMap: mapsModule\.defaultMapId\(\) \};/);
 });

@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import { resolve } from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { musicManifest } from './tools/music.mjs';
 import { fillTokens } from './shared/siteTokens.js';
 import { writePrecompressed } from './server/precompress.js';
@@ -165,9 +166,10 @@ function worldAssets() {
         }
         maps[a.id] = { mesh: `/${mesh}`, light };
       }
-      // The default map as the client's boot finds it (initMaps, then the first selectable map): this config's own
-      // instance of the maps module, which buildWorldAssets's (a separate import) has not initialised.
-      const mapsModule = await import('./shared/maps/index.js');
+      // The default map as the client's boot finds it (initMaps, then the first selectable map), from the maps module
+      // itself: an absolute URL, so the config's bundler cannot inline a copy whose map imports would not resolve (a
+      // build once preloaded testrange: that copy found no map available).
+      const mapsModule = await import(pathToFileURL(resolve(import.meta.dirname, 'shared/maps/index.js')).href);
       await mapsModule.initMaps();
       made = { files, manifest: { format: WORLD_ASSET_FORMAT, maps }, defaultMap: mapsModule.defaultMapId() };
     },
