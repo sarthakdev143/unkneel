@@ -252,7 +252,7 @@ loudness-matched, never synthesised (`tools/sfx/world.mjs`). An id with no recor
 | `impact:sand` | imp-sand-1, imp-sand-2, imp-sand-3 | sandWall, gravelThrow, rockDirt2 |
 | `impact:soft` | imp-soft-1, imp-soft-2, imp-soft-3 | kImpSoft0, kImpSoft1, kImpSoftH0 |
 | `impact:stone` | imp-stone-1, imp-stone-2, imp-stone-3 | snapper, kImpMining0, pebbles, kImpMining2, kImpMining4 |
-| `impact:wood` | imp-wood-1, imp-wood-2, imp-wood-3 | rockWood1, woodCrack, rockWood2, kImpWood1, rockWood4, kImpPlank1 |
+| `impact:wood` | imp-wood-1, imp-wood-2, imp-wood-3 | rockWood1, woodCrack, kImpWood1, rockWood2, rockWood4, kImpPlank1 |
 | `land_thud` | land-thud-1, land-thud-2 | landSticks, landJump |
 | `ricochet` | ricochet-1, ricochet-2, ricochet-3, ricochet-4 | ricoSet |
 | `shell:pistol:hard` | shell-pistol-hard-1, shell-pistol-hard-2, shell-pistol-hard-3 | casingsConcrete2, brassConcrete |
