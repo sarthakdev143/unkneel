@@ -3,7 +3,9 @@
 // frame is one rotated blit plus a handful of blips, and nothing is redrawn
 // while nothing moved.
 // Teammates are always shown; enemies for MINIMAP_FIRE_PING seconds at the
-// spot they fired from, or live while a Recon Sweep reveals them.
+// spot they fired from, or live while a Recon Sweep reveals them. The MOST WANTED
+// enemy (6.4 "Bounty") is a brass diamond, a little larger, its ping a double ring
+// (bounty.js pings it every BOUNTY.PING_EVERY seconds through pingWanted).
 
 import { EV } from '../../../../shared/events.js';
 import { MINIMAP_FIRE_PING } from '../../../../shared/constants.js';
@@ -24,7 +26,7 @@ const PING_MS = MINIMAP_FIRE_PING * 1000;
 /** The dial is redrawn at most this often (ms): a turn at 144 Hz does not need 144 blits. */
 const MIN_REDRAW_MS = 14;
 /** Fallbacks only: the colours and the face are read from the HUD's style sheet when the dial is sized. */
-const COLORS = { friendly: '#9fb6cc', hostile: '#d8574a', text: '#eceae6', font: '"Archivo", "Arial Narrow", sans-serif' };
+const COLORS = { friendly: '#9fb6cc', hostile: '#d8574a', wanted: '#c9a66b', text: '#eceae6', font: '"Archivo", "Arial Narrow", sans-serif' };
 const INK = 'rgba(6, 8, 10, 0.85)';
 
 export function createMinimap(hud) {
@@ -39,6 +41,7 @@ export function createMinimap(hud) {
   // --hud-friend, --hud-foe-hit, --hud-text and the capitals face (hud.css), read once per resize.
   let friendly = COLORS.friendly;
   let hostile = COLORS.hostile;
+  let wantedInk = COLORS.wanted;
   let text = COLORS.text;
   let font = COLORS.font;
 
@@ -77,6 +80,7 @@ export function createMinimap(hud) {
     unit = S.u * S.dpr;
     friendly = cssVar(hud.root, '--hud-friend', COLORS.friendly);
     hostile = cssVar(hud.root, '--hud-foe-hit', COLORS.hostile);
+    wantedInk = cssVar(hud.root, '--hud-accent', COLORS.wanted);
     text = cssVar(hud.root, '--hud-text', COLORS.text);
     font = cssVar(hud.root, '--bl-font-display', COLORS.font);
     canvas.width = canvas.height = px;
@@ -153,7 +157,7 @@ export function createMinimap(hud) {
     }
   }
 
-  function draw(S, remotes, sweep) {
+  function draw(S, remotes, sweep, wanted) {
     // The circle's centre: the middle of the square above the foot.
     const c = px / 2;
     const cy = (px - FOOT * unit) / 2;
@@ -235,14 +239,19 @@ export function createMinimap(hud) {
       const x = c + u;
       const y = cy + v;
       if (r.enemy) {
-        diamond(x, y, (far ? 2.6 : 3.6) * unit, hostile, alpha);
+        const most = r.id === wanted;
+        const ink = most ? wantedInk : hostile;
+        diamond(x, y, (far ? 2.6 : 3.6) * unit * (most ? 1.2 : 1), ink, alpha);
         if (fresh > 0) {
           g.globalAlpha = fresh * 0.8;
-          g.beginPath();
-          g.arc(x, y, (4 + (1 - fresh) * 9) * unit, 0, TAU);
-          g.strokeStyle = hostile;
+          g.strokeStyle = ink;
           g.lineWidth = 1.2 * unit;
-          g.stroke();
+          // The bounty's ping: a second ring inside the first, so it never reads as a shot.
+          for (let ring = most ? 2 : 1; ring > 0; ring--) {
+            g.beginPath();
+            g.arc(x, y, (4 + (1 - fresh) * 9 * (ring === 2 ? 1 : most ? 0.55 : 1)) * unit, 0, TAU);
+            g.stroke();
+          }
         }
       } else {
         dot(x, y, (far ? 2.2 : 3.2) * unit, friendly, far ? 0.75 : 1);
@@ -289,10 +298,12 @@ export function createMinimap(hud) {
       const remotes = S.game.getRemotePlayers();
       const sweep = S.game.isSweepActive();
       setSweep(sweep);
+      const wanted = S.game.getMostWanted?.() || 0;
 
       // Redraw only when something on the dial can have changed.
       let sig = Math.imul(Math.round(view.x * 16), 73856093) ^ Math.imul(Math.round(view.z * 16), 19349663) ^ Math.imul(Math.round(view.yaw * 400), 83492791);
       sig ^= S.alive ? 0 : 1;
+      sig = (Math.imul(sig, 31) + wanted) | 0;
       let animating = sweep;
       for (let i = 0; i < remotes.length; i++) {
         const r = remotes[i];
@@ -307,7 +318,7 @@ export function createMinimap(hud) {
       }
       if ((animating || sig !== lastSig) && S.now - lastDrawAt >= MIN_REDRAW_MS) {
         lastDrawAt = S.now;
-        draw(S, remotes, sweep);
+        draw(S, remotes, sweep, wanted);
         // One more frame after the last animated one clears a faded ping.
         lastSig = animating ? NaN : sig;
       }
@@ -321,6 +332,12 @@ export function createMinimap(hud) {
       pingUntil.fill(0);
       lastSig = NaN;
       lastDrawAt = 0;
+    },
+    /** MOST WANTED (bounty.js): the holder seen at (x, z) now, for a ping's while. */
+    pingWanted(id, x, z) {
+      pingUntil[id & 255] = hud.now() + PING_MS;
+      pingX[id & 255] = x;
+      pingZ[id & 255] = z;
     },
     /** Dev: drop a firing ping for player `id` at (x, z). */
     ping(id, x, z) {

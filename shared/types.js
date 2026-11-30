@@ -716,6 +716,7 @@
  * @property {SweepInfo[]} sweeps
  * @property {Array<{id:number, x:number, y:number, z:number, team:number}>} tags  dog tags on the ground when the message is sent; empty outside Kill Confirmed
  * @property {boolean} guided      a newcomer's guided first match (6.1): recruit bots, nobody else seated; the client hides the room code and its Debrief says the ready line
+ * @property {number} bounty      MOST WANTED: who holds the bounty when the message is built, 0 = nobody (6.4 "Bounty")
  */
 /**
  * @typedef {Object} ResultRow  final scoreboard row (self-contained: survives players leaving)
@@ -1022,7 +1023,18 @@
  * @property {number} by     the enemy whose drop or elimination earned it
  * @property {number} hp     health after the rise
  */
-/** @typedef {(FireEvent|HitEvent|KillEvent|SpawnEvent|ThrowEvent|ExplodeEvent|MeleeEvent|ReloadEvent|AnnounceEvent|StreakEvent|BounceEvent|RungEvent|TagEvent|TagTakeEvent|TagEndEvent|DownEvent|FinishEvent|RiseEvent) & EventStamp} GameEvent */
+/**
+ * MOST WANTED (6.4 "Bounty"): who holds the bounty changed. One holder at a time: the highest life streak of at
+ * least BOUNTY.STREAK, the earliest to reach it on a tie. `prev`'s bounty ended: `by` eliminated it and was paid
+ * `score` (SCORE.BOUNTY), or `by` is 0 (it died with nobody credited, left, was overtaken, or the match ended).
+ * @typedef {Object} BountyEvent
+ * @property {'bounty'} type
+ * @property {number} id     the holder now, 0 = nobody
+ * @property {number} prev   the holder before, 0 = nobody (a first holder)
+ * @property {number} by     who ended prev's bounty by eliminating it (the kill's credit), 0 = nobody
+ * @property {number} score  the bonus paid to `by` (0 when by is 0)
+ */
+/** @typedef {(FireEvent|HitEvent|KillEvent|SpawnEvent|ThrowEvent|ExplodeEvent|MeleeEvent|ReloadEvent|AnnounceEvent|StreakEvent|BounceEvent|RungEvent|TagEvent|TagTakeEvent|TagEndEvent|DownEvent|FinishEvent|RiseEvent|BountyEvent) & EventStamp} GameEvent */
 
 // ================================================================= client ===
 
@@ -1042,7 +1054,7 @@
  * @property {number} volMaster         0..1, default 0.8
  * @property {number} volEffects        0..1, default 1
  * @property {number} volAmbience       0..1 ambience (wind, machinery, room tone), default 0.7
- * @property {number} volMusic          0..1 menu music and match stings, default 0.7
+ * @property {number} volMusic          0..1 every music: the menu, the match's own (reactive, 9.11) and the stings, default 0.35
  * @property {number} volUi             0..1, default 0.8
  * @property {boolean} muted            default false
  * @property {'auto'|'low'|'medium'|'high'|'ultra'} quality  default 'auto'
@@ -1243,6 +1255,7 @@
  * @property {boolean} firing     fired within FIRING_FLAG_MS
  * @property {boolean} downed     RISE: on its knees (PlayerState.downed)
  * @property {boolean} newcomer   RISE: the human of a newcomer's guided match (MatchPlayer.newcomer), finished gently (6.6)
+ * @property {boolean} wanted     MOST WANTED: it holds the bounty (6.4 "Bounty"); a bot fights it first when the choice is close (6.6)
  */
 /**
  * @typedef {Object} HeardSound
@@ -1296,6 +1309,7 @@
  * @property {Record<CauseId, number>} killsBy  kills per cause
  * @property {number} confirms   Kill Confirmed tags taken from the enemy
  * @property {number} denies     Kill Confirmed tags denied for a teammate
+ * @property {number} bounties   MOST WANTED bounties this player ended (6.4 "Bounty")
  * @property {boolean} won
  * @property {boolean} counted   had a body, is in the final rows, present >= COUNTED_MATCH_MIN_MS of live play
  * @property {boolean} botsOnly  other humans were present for less than half of the player's own live time (ruling A5): XP x0.25, no first-of-day or challenges, except in its first 3 counted matches (A4)
@@ -1303,7 +1317,7 @@
 /**
  * One line of the post-match XP breakdown.
  * @typedef {Object} XpLine
- * @property {'kills'|'assists'|'win'|'complete'|'firstOfDay'|'streak'|'challenge'|'confirms'|'denies'} key
+ * @property {'kills'|'assists'|'win'|'complete'|'firstOfDay'|'streak'|'challenge'|'confirms'|'denies'|'bounty'} key
  * @property {string} label
  * @property {number} count
  * @property {number} xp

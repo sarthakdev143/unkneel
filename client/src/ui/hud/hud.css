@@ -729,8 +729,10 @@
 .hud-feed__box.is-note .hud-feed__glyph {
   display: none;
 }
-/* Words in place of the weapon (RISE's lines: hudRise.css shows them). */
-.hud-feed__verb {
+/* Words in place of the weapon (RISE's lines: hudRise.css shows them), and the words after the second
+   name (MOST WANTED's lines: hudBounty.css shows them). */
+.hud-feed__verb,
+.hud-feed__tail {
   display: none;
 }
 /* Your own kill (feed.js, `mine`): a 1 px brass hairline under the row, drawn in from the right with

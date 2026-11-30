@@ -52,7 +52,7 @@ export const SETTING_NOTES = Object.freeze({
   volMaster: 'Overall level of everything you hear.',
   volEffects: 'Weapons, footsteps, impacts and explosions.',
   volAmbience: 'Wind, water, machinery and room tone.',
-  volMusic: 'Menu music and the match start, victory and defeat themes.',
+  volMusic: 'All music: the menu, the match and its start, victory and defeat themes.',
   soundCheck: 'Play the feedback sounds at your current levels.',
   volUi: 'Menu and interface sounds.',
   muted: 'Silences the game. M toggles this at any time.',

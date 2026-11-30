@@ -30,8 +30,11 @@ const SAVE_DELAY_MS = 250;
  * every older record gets gunFeel 'heavy' whatever it held.
  * Version 7 hid the ping by default (firstmin-1: the HUD shows it by itself only while it is slow,
  * hud/netstat.js): a stored showPing true is exactly the old default, never a choice, so it goes off.
+ * Version 8 moved the default Music volume from 0.7 to 0.35 (the reactive in-match music, 9.11, plays under the
+ * gunfire by default): a stored volMusic that is still exactly the old default follows.
  */
-export const SETTINGS_VERSION = 7;
+export const SETTINGS_VERSION = 8;
+const OLD_DEFAULT_MUSIC = 0.7;
 export const DEFAULT_FOV = 103;
 const OLD_DEFAULT_FOV = 90;
 const OLD_DEFAULT_SCOPE_SURROUND = 0.55;
@@ -69,7 +72,7 @@ const SCHEMA = {
   volMaster: num(0, 1, 0.8),
   volEffects: num(0, 1, 1),
   volAmbience: num(0, 1, 0.7),
-  volMusic: num(0, 1, 0.7),
+  volMusic: num(0, 1, 0.35),
   volUi: num(0, 1, 0.8),
   muted: bool(false),
   quality: oneOf(['auto', 'low', 'medium', 'high', 'ultra'], 'auto'),
@@ -144,6 +147,7 @@ export function createSettings({ storage = null, events = null, params = null, r
   if (storedVersion < 5 && values.bindings.mute.join() === 'KeyM') values.bindings.mute = [];
   if (storedVersion < 6) values.gunFeel = GUN_FEEL_DEFAULT;
   if (storedVersion < 7 && values.showPing === true) values.showPing = false;
+  if (storedVersion < 8 && values.volMusic === OLD_DEFAULT_MUSIC) values.volMusic = SCHEMA.volMusic.def;
   // An older record is written back at once with its version, so each migration runs once.
   const upgraded = !!stored && typeof stored === 'object' && storedVersion < SETTINGS_VERSION;
 

@@ -9,6 +9,7 @@
 //   grenades.js          pooled equipment models along getProjectiles()
 //   nameTags.js          sprites, rasterised once per name
 //   tagLayout.js         the tags on screen: clear of the crosshair, no overlaps (polish 2)
+//   bountyMarker.js      MOST WANTED: the brass diamond over the bounty's holder (a chunk, online matches)
 
 import * as THREE from 'three';
 import { WEAPONS, causeIndex } from '../../../shared/weapons.js';
@@ -80,6 +81,19 @@ export function createCharacters() {
   let grenades = null;
   /** @type {ReturnType<typeof createDogTags>|null} */
   let dogtags = null;
+  /** MOST WANTED (6.4 "Bounty"): the marker, a chunk loaded with the first online match. @type {any} */
+  let marker = null;
+  /** @type {Promise<void>|null} */
+  let markerLoad = null;
+  function loadMarker() {
+    markerLoad ||= import('./bountyMarker.js').then(
+      (m) => {
+        if (ctx && !marker) marker = m.createBountyMarker(ctx);
+      },
+      (err) => ctx?.debug?.reportError?.('characters.bounty', err),
+    );
+    return markerLoad;
+  }
   const offs = [];
   const lodBudget = { budget: 6 };
   let lodMax = 6;
@@ -192,6 +206,7 @@ export function createCharacters() {
   }
 
   function clearWorld() {
+    marker?.hide();
     players?.clear();
     corpses?.clear();
     grenades?.clear();
@@ -277,6 +292,9 @@ export function createCharacters() {
       on(EV.MATCH_READY, dropWarmSoldier);
       on(EV.MATCH_CLOSED, dropWarmSoldier);
       on(EV.DOG_TAG, onDogTag);
+      on(EV.MATCH_INCOMING, (p) => {
+        if (p?.match && !ctx.session?.offline) loadMarker();
+      });
       on(EV.WORLD_LOADED, () => env.materials.sync());
       on(EV.QUALITY_CHANGED, onQualityChanged);
       on(EV.REMOTE_FIRE, (p) => soldierOf(p.playerId)?.animator.fire());
@@ -357,10 +375,13 @@ export function createCharacters() {
           e.tag.hide();
         }
       }
+      marker?.update(dt, players, ctx.game?.getMostWanted?.() || 0);
       grenades.update(dt);
       const you = ctx.game?.getLocalId?.() || 0;
       dogtags?.update(dt, ctx.game?.getTeamOf?.(you) || 0);
     },
+    /** Private (tests, checks): the MOST WANTED marker, loaded now; resolves to it. */
+    loadBountyMarker: () => loadMarker().then(() => marker),
     getMuzzleWorld: (playerId, out) => anchorWorld(playerId, 'muzzle', out),
     getHeadWorld: (playerId, out) => anchorWorld(playerId, 'head', out),
     /**
@@ -378,6 +399,8 @@ export function createCharacters() {
       offs.length = 0;
       clearWorld();
       grenades?.dispose();
+      marker?.dispose();
+      marker = null;
       if (dogtags) {
         dogtags.object.removeFromParent();
         dogtags.dispose();

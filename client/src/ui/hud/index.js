@@ -88,6 +88,15 @@ export function createHud() {
     );
     return riseLoad;
   }
+  /** MOST WANTED (6.4 "Bounty"): its HUD is a chunk too, loaded with the first online match (Training has no bounty). */
+  let bountyLoad = null;
+  function loadBounty() {
+    bountyLoad ||= import('./bounty.js').then(
+      (m) => add('bounty', (h) => m.createBounty(h, named.feed, named.minimap)),
+      (err) => ctx.debug?.reportError('hud.bounty', err),
+    );
+    return bountyLoad;
+  }
 
   /** The per-frame sample: filled once in update(), read by every widget. */
   const S = {
@@ -360,6 +369,7 @@ export function createHud() {
       // for at onMatchStart, after the world's build, it could come after its start card's moment).
       hud.on(EV.MATCH_INCOMING, (p) => {
         if (p?.match?.mode === 'rise') loadRise();
+        if (p?.match && !ctx.session?.offline) loadBounty();
       });
       hud.on(EV.POINTER_LOCK, (p) => {
         if (p && !p.locked) engaged = true;
@@ -386,6 +396,7 @@ export function createHud() {
     },
     onMatchStart(match) {
       if (match && match.mode === 'rise') loadRise();
+      if (match && !ctx.session?.offline) loadBounty();
       engaged = false;
       died = false;
       setBehind(false);
@@ -406,6 +417,8 @@ export function createHud() {
     },
     /** Private (tests, dev): the Rise HUD, loaded now; resolves once it is in. */
     loadRise,
+    /** Private (tests, dev): the MOST WANTED HUD, loaded now; resolves once it is in. */
+    loadBounty,
     setVisible(visible) {
       allowed = !!visible;
     },

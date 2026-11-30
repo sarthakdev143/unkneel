@@ -73,6 +73,10 @@ export function createMatchPlayer(match, roomPlayer) {
     confirms: 0,
     denies: 0,
     bestStreak: 0,
+    /** MOST WANTED (bounty.js): when the streak last rose, in the match's kill order (the tie rule); holds the bounty; bounties ended. */
+    streakSeq: 0,
+    wanted: false,
+    bounties: 0,
     firingUntil: 0,
     lastKillAt: -1e9,
     chainKills: 0,

@@ -54,12 +54,17 @@ export function createAudio(opts = {}) {
   let wiring = null;
   /** @type {ReturnType<typeof createMusicFiles>|null} drop-in music files (browser only) */
   let music = null;
+  /** The reactive in-match music (9.11): a chunk, loaded only when the manifest lists a reactive slot or the dev hook asks. @type {any} */
+  let reactive = null;
+  /** @type {Promise<any>|null} */
+  let reactiveLoad = null;
+  let reactiveWanted = false;
   /** @type {ReturnType<typeof createSamples>|null} recorded sounds (browser only) */
   let samples = null;
   /** @type {string[]|null} */
   let idCache = null;
   const offs = [];
-  const settings = { volMaster: 0.8, volEffects: 1, volAmbience: 0.7, volMusic: 0.7, volUi: 0.8, muted: false };
+  const settings = { volMaster: 0.8, volEffects: 1, volAmbience: 0.7, volMusic: 0.35, volUi: 0.8, muted: false };
   let unlocked = false;
   let transientMuted = false;
   let hidden = false;
@@ -155,6 +160,29 @@ export function createAudio(opts = {}) {
     idleTimer = setTimeout(loadAll, opts.idleMs ?? MENU_IDLE_MS);
   }
 
+  /** The reactive engine, made once (its chunk fetched the first time a match wants it, or the dev hook does). */
+  function loadReactive() {
+    reactiveLoad ||= import('./reactiveMusic.js').then(
+      (m) => {
+        if (!graph?.buses?.music) return null;
+        reactive = m.createReactiveMusic({ ac, bus: graph.buses.music, ctx, tracks: music ? music.reactiveTracks() : {}, onError: report });
+        reactive.setActive(reactiveWanted);
+        return reactive;
+      },
+      (err) => {
+        report(err);
+        return null;
+      },
+    );
+    return reactiveLoad;
+  }
+  /** scene.js: the match's music is the reactive engine's (on) or not. */
+  function setReactive(on, fade) {
+    reactiveWanted = on;
+    if (reactive) reactive.setActive(on, fade);
+    else if (on) loadReactive();
+  }
+
   /** Listener pose from the world camera (or the local view when there is no engine). */
   function updateListener() {
     const cam = ctx.engine?.camera;
@@ -177,6 +205,41 @@ export function createAudio(opts = {}) {
       const cp = Math.cos(v.pitch);
       graph.setListener(v.x, v.y, v.z, -Math.sin(v.yaw) * cp, Math.sin(v.pitch), -Math.cos(v.yaw) * cp, 0, 1, 0);
     }
+  }
+
+  /** Dev (audio.musictry): play a file as a reactive slot's track, now (forced on, outside a match too). */
+  async function tryMusic(slot, src, bpm) {
+    if (!['calm', 'lift', 'final'].includes(slot)) throw new Error('slot: calm, lift or final');
+    let url = typeof src === 'string' ? src : null;
+    if (!url && src && typeof Blob !== 'undefined' && src instanceof Blob) url = URL.createObjectURL(src);
+    if (!url) url = await pickFile();
+    if (!url) return null;
+    unlock();
+    const r = await loadReactive();
+    if (!r) return null;
+    r.setTrack(slot, url, bpm);
+    reactiveWanted = true;
+    r.setActive(true);
+    r.force(slot);
+    return r.state();
+  }
+  /** Dev: a button over the page that opens the file picker (a click is the gesture it needs). */
+  function pickFile() {
+    return new Promise((resolve) => {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'audio/*';
+      const button = document.createElement('button');
+      button.textContent = 'Choose a music file';
+      button.style.cssText = 'position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:99999;padding:8px 14px;font:600 13px sans-serif';
+      button.onclick = () => input.click();
+      input.onchange = () => {
+        button.remove();
+        const file = input.files && input.files[0];
+        resolve(file ? URL.createObjectURL(file) : null);
+      };
+      document.body.append(button);
+    });
   }
 
   const api = {
@@ -202,7 +265,7 @@ export function createAudio(opts = {}) {
       }
       const deps = { graph, bank, isRunning, getWorld: () => ctx.world };
       player = createPlayer(deps);
-      scene = createScene({ ...deps, player, music });
+      scene = createScene({ ...deps, player, music, reactive: setReactive });
       vitals = createVitals({ ...deps, player });
       wiring = createWiring({ ctx, bank, player, vitals, graph, music, playUi: (id) => api.playUi(id), now: () => clock });
       applyVolumes();
@@ -251,6 +314,12 @@ export function createAudio(opts = {}) {
         reg('audio.ids', () => api.getSoundIds());
         reg('audio.unlock', () => unlock());
         reg('audio.voices', () => graph.voices.filter((v) => v.active).map((v) => ({ id: v.id, bus: v.bus, spatial: v.spatial, prio: v.prio, group: v.group, start: v.startTime, end: v.endTime })));
+        // Dev only (?debug=1): try a local music file in the reactive engine before any track is chosen (9.11). A URL, a
+        // File or Blob (made an object URL), or nothing: a file picker opens over the page for one.
+        if (ctx.params?.debug) {
+          reg('audio.musictry', (slot = 'calm', src = null, bpm = 0) => tryMusic(String(slot), src, Number(bpm) || 0));
+          reg('audio.musicstate', (state = null) => loadReactive().then((r) => (r ? (r.force(state), r.state()) : null)));
+        }
         reg('audio.stats', () => ({
           unlocked,
           running: isRunning(),
@@ -263,6 +332,7 @@ export function createAudio(opts = {}) {
           muffle: vitals.muffle(),
           loops: Object.fromEntries(Object.values(graph.loops).filter((l) => l.rec).map((l) => [l.slot, `${l.rec.id} @ ${l.gain.toFixed(3)}`])),
           musicFile: music ? music.playing() : null,
+          reactive: reactive ? reactive.state() : null,
           samples: samples ? samples.stats() : null,
         }));
       }
@@ -293,6 +363,7 @@ export function createAudio(opts = {}) {
 
     /** @param {number} dt @param {any} frame */
     update(dt, frame) {
+      if (reactive && isRunning()) reactive.update();
       if (!graph) return;
       // wall-clock seconds (FrameInfo.time can be pinned by ?time= for screenshots)
       clock = frame && typeof frame.now === 'number' ? frame.now / 1000 : clock + dt;
