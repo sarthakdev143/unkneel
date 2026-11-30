@@ -400,13 +400,13 @@
     "client/src/materials/photo/steel_plate-512-albedo.webp": "26ababe73bde72da57995f9d3d884e9bc305b9ff61f7522143a17abefb2c17f7",
     "client/src/materials/photo/steel_plate-512-normal.webp": "6c5599453b22e4fd1ebf7377c7b4ba778948be645b6d23b9dc0b38bd8c1a71ae",
     "client/src/materials/photo/steel_plate-512-orm.webp": "daca9f9ecf12be9452ab8ddb71f1a004cf1291abfa87590c67d4bf77b54dac48",
-    "client/src/world/kits/bluestone/bluestone-color0.webp": "611da1ead0c6b6971decb8ab674459796cfdcfaec5b0bdc857fe9ffd508c5bd4",
+    "client/src/world/kits/bluestone/bluestone-color0.webp": "d5c909a75fc045d8b6315cc2b38c049d73cb98daa630d470e471e70975efc00a",
     "client/src/world/kits/bluestone/bluestone-color1.webp": "a3bf52dc1718da4d3313848112decdcb82d3faa0e0957ffb84b633fb70d8141c",
-    "client/src/world/kits/bluestone/bluestone-geo0.gzbin": "902e66367e334544889cf0619f360fce279dc8fe625662156fef4995fd2eb745",
+    "client/src/world/kits/bluestone/bluestone-geo0.gzbin": "5564dcd4eeb2bedb3fdad6598652c4635f705ccb36667a19e2fb92842461c2d2",
     "client/src/world/kits/bluestone/bluestone-geo1.gzbin": "8aeb1afcc8d1843f096cedcba8a26af3317e491405b7253a0fc036b80df4d719",
-    "client/src/world/kits/bluestone/bluestone-normal0.webp": "9cd2c4bce719397a581af475aa487bacb18e6a787c9e9a842d73c5aba1e4ef85",
+    "client/src/world/kits/bluestone/bluestone-normal0.webp": "0a1eefb48c671dbe7a22f8fe21d6c4b6fdaa2cd432b92c3b01b7fc887661770d",
     "client/src/world/kits/bluestone/bluestone-normal1.webp": "b50c61d03e0b931e8cbea019a33ae833e6f1c50a22e2600b03bc166f92bc803e",
-    "client/src/world/kits/bluestone/bluestone-orm0.webp": "855f69b3a43353a63ea61905f2d9c98c7236e2bea9f85510a8f5219d3e59d4a4",
+    "client/src/world/kits/bluestone/bluestone-orm0.webp": "cc0a28de58df8740f67d98e91960fc12feeb7c88ae962650b7a3efb834a5eb9b",
     "client/src/world/kits/bluestone/bluestone-orm1.webp": "db64a7a2c9892ea4df11135f28735d197b17f317ee6659907c3129ea5b1fddde",
     "client/src/world/kits/bluestone/LICENSE-CC0.txt": "1f2e2be303d7253e6268bc3b114adccb51de7f5e0ed17f1b8ede1ef187ad0b55"
   },
@@ -639,7 +639,7 @@
         0.292
       ],
       "triangles": [
-        1446,
+        1664,
         901
       ],
       "boxes": [
@@ -755,17 +755,17 @@
     },
     "kit_boulder": {
       "min": [
-        -0.629,
+        -0.634,
         0.001,
         -0.891
       ],
       "max": [
         0.634,
-        0.995,
-        0.898
+        0.98,
+        0.899
       ],
       "triangles": [
-        1200,
+        1300,
         706
       ],
       "boxes": [
