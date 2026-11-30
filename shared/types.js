@@ -1054,7 +1054,7 @@
  * @property {number} volMaster         0..1, default 0.8
  * @property {number} volEffects        0..1, default 1
  * @property {number} volAmbience       0..1 ambience (wind, machinery, room tone), default 0.7
- * @property {number} volMusic          0..1 every music: the menu, the match's own (reactive, 9.11) and the stings, default 0.35
+ * @property {number} volMusic          0..1 music only: the menu and the match's (reactive, 9.11); the stings follow volEffects; default 0.35
  * @property {number} volUi             0..1, default 0.8
  * @property {boolean} muted            default false
  * @property {'auto'|'low'|'medium'|'high'|'ultra'} quality  default 'auto'

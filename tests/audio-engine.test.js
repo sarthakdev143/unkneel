@@ -892,7 +892,7 @@ test('wiring: movement, hits, grenades and match flow', () => {
   w.bank.buffer(w.bank.get('sting:match_start'), 0, w.graph.ac, true); // long stings are rendered in the background
   w.events.emit(EV.APP_STATE, { state: 'live', prev: 'preround' });
   assert.equal(idOf(w.bank, last()), 'sting:match_start');
-  assert.equal(last().bus, 'music', 'mood stays with the music volume');
+  assert.equal(last().bus, 'stings', 'a mood sting is a recorded effect on its own bus (never the Music slider)');
   w.wiring.dispose();
   const m = w.graph.started.length;
   w.events.emit(EV.COUNTDOWN, { seconds: 2, final: false });
@@ -918,7 +918,7 @@ test('wiring: the match-start stinger plays when the player enters play, once pe
   w.events.emit(EV.PHASE_CHANGED, { phase: PHASE.LIVE, prev: PHASE.PREROUND, endsAt: 0 });
   w.events.emit(EV.APP_STATE, { state: 'live', prev: 'preround' });
   assert.equal(starts(), 2, 'the preround ran out: the next match begins');
-  assert.equal(w.graph.started.at(-1).bus, 'music');
+  assert.equal(w.graph.started.at(-1).bus, 'stings');
 });
 
 test('wiring: victory and defeat start on the audio clock at once, never through the cue queue', () => {
@@ -932,7 +932,7 @@ test('wiring: victory and defeat start on the audio clock at once, never through
     const s = w.graph.started.at(-1);
     assert.equal(idOf(w.bank, s), `sting:${outcome}`);
     assert.ok(Math.abs(s.when - (w.graph.ac.currentTime + OUTCOME_STING_DELAY)) < 1e-9, 'scheduled on the audio clock');
-    assert.equal(s.bus, 'music');
+    assert.equal(s.bus, 'stings');
   }
 });
 

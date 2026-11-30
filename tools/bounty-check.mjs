@@ -225,20 +225,55 @@ try {
     summary.checks[`named ${w}x${h}`] = { file: await shot('marker-named'), ...seen };
     if (!seen.marker?.visible) fail.push(`named ${w}x${h}: the marker went under the crosshair`);
   }
-  // ---- 2. the local player ends it: the killfeed's line and the popup ----
+  // ---- 2. the killfeed's lines and the popup, event-timed at each size ----
+  // A feed line lives 6.5 s and a popup 2.6 s of frame time, and a software renderer draws a frame every second or
+  // more: at each size a fresh holder is crowned, then the local player ends its bounty, and each still is taken the
+  // moment its words are on screen and not fading (cheap DOM polls, no 3D re-render), then checked still there.
   killPlayer(match, e1.player, human.id, 'kr7', false, human.state.x, human.state.y + 1.6, human.state.z);
   await holderIs(0);
-  await sleep(1200);
-  {
-    const seen = await look();
-    if (!seen.feed.some((t) => /ended .*bounty/i.test(t))) fail.push(`no "ended ... bounty" line (${seen.feed.join(' | ')})`);
-    summary.checks.feedEnded = seen.feed;
+  /** The visible rows' words and the popups' (a row fading out does not count). */
+  const words = () => page.evaluate(() => {
+    const rows = [...document.querySelectorAll('.hud-feed__row:not(.is-free):not(.is-leaving) .hud-feed__box')];
+    return {
+      feed: rows.map((n) => [...n.children].map((c) => c.textContent.trim()).filter(Boolean).join(' ')),
+      pop: (document.querySelector('.hud-pop')?.textContent || '').replace(/s+/g, ' ').trim(),
+    };
+  });
+  /** Poll until `ok(words)` (at most `ms`); then the still at once, then the words again: both must hold. */
+  async function eventShot(name, ok, ms = 30000) {
+    let w = null;
+    for (const end = Date.now() + ms; Date.now() < end; await sleep(100)) {
+      w = await words();
+      if (ok(w)) break;
+    }
+    const before = w && ok(w);
+    const file = before ? await shot(name) : null;
+    const after = await words();
+    return { file, before, after: ok(after), words: after };
   }
-  for (const [w, h] of views) {
+  const reviveAt = async (b, x, z) => {
+    if (!b.player.state.alive) b.player.respawnAt = match.time;
+    for (const end = Date.now() + 20000; !b.player.state.alive && Date.now() < end; ) await sleep(200);
+    await sleep(800);
+    placeAt(b, x, z);
+  };
+  for (let i = 0; i < views.length; i++) {
+    const [w, h] = views[i];
     await page.setViewportSize({ width: w, height: h });
+    await reviveAt(e1, -8, -6.4);
+    await setAim({ id: e1.player.id, h: 1.2, off: 0.12 });
     await sleep(2500);
-    const seen = await look();
-    summary.checks[`ended ${w}x${h}`] = { file: await shot('feed-ended'), ...seen };
+    const name = e1.player.room.name;
+    crown(e1.player, 6);
+    await holderIs(e1.player.id);
+    const wanted = await eventShot('feed-wanted', (x) => x.feed.some((t) => t === `${name} is MOST WANTED`));
+    summary.checks[`feed wanted ${w}x${h}`] = wanted;
+    if (!wanted.before || !wanted.after) fail.push(`feed wanted ${w}x${h}: the line was not on screen with its still (${JSON.stringify(wanted.words)})`);
+    killPlayer(match, e1.player, human.id, 'kr7', false, human.state.x, human.state.y + 1.6, human.state.z);
+    await holderIs(0);
+    const ended = await eventShot('feed-ended', (x) => x.feed.some((t) => /ended .*'s? bounty$/i.test(t)) && /Bounty/.test(x.pop));
+    summary.checks[`feed ended ${w}x${h}`] = ended;
+    if (!ended.before || !ended.after) fail.push(`feed ended ${w}x${h}: the line and the popup were not on screen with its still (${JSON.stringify(ended.words)})`);
   }
   // ---- 3. the local player holds it: its own quiet line ----
   await setAim({ id: e2.player.id, h: 1.2, off: 0.5 });

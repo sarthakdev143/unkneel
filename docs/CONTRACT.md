@@ -1424,7 +1424,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} volMaster         0..1, default 0.8
  * @property {number} volEffects        0..1, default 1
  * @property {number} volAmbience       0..1 ambience (wind, machinery, room tone), default 0.7
- * @property {number} volMusic          0..1 every music: the menu, the match's own (reactive, 9.11) and the stings, default 0.35
+ * @property {number} volMusic          0..1 music only: the menu and the match's (reactive, 9.11); the stings follow volEffects; default 0.35
  * @property {number} volUi             0..1, default 0.8
  * @property {boolean} muted            default false
  * @property {'auto'|'low'|'medium'|'high'|'ultra'} quality  default 'auto'
@@ -6478,13 +6478,16 @@ isUnlocked() -> boolean
 getSoundIds() -> string[]
 ```
 
-- Graph: sources → bus (`weapons`, `foley`, `impacts`, `ambience`, `ui`, `music`) → compressor /
-  limiter → master. Volumes: `volMaster` × (`volEffects` for weapons / foley / impacts,
+- Graph: sources → bus (`weapons`, `foley`, `impacts`, `ambience`, `ui`, `music`, `stings`) → compressor /
+  limiter → master. Volumes: `volMaster` × (`volEffects` for weapons / foley / impacts and the stings,
   `volAmbience` for ambience, `volMusic` for music, `volUi` for ui); `muted` silences the master,
   as does `setTransientMute(true)` without changing settings. **Music is 35 % by default** (bounty, 2026-11-30:
-  settings version 8 moves a stored 0.7, the old default, to 0.35); it is the one music control (Settings → Sound,
-  "Music"): the menu, the reactive match music, and the stings on the music bus (match start, victory, defeat, death,
-  the rise), which sit 12 dB under where they were at the old default (the slider's square law).
+  settings version 8 moves a stored 0.7, the old default, to 0.35) and moves **music only**: the menu theme, the
+  drop-in tracks and the reactive match music. **The mood stings** (`sting` category: match start, victory, defeat,
+  draw, death; recorded effects) left the music bus for a bus of their own, `stings` (into the dynamics like music,
+  never muffled), at the Effects volume, their category gain 0.49: what the music bus gave them at its old default
+  (0.7²), so at the default sliders every sting is exactly as loud as before (tests/audio-mix: each sting's effective
+  default gain equals main's). The alert stings (the rise, medals, announcements, the countdown) stay on `ui`.
 - **Reactive music** (`audio/reactiveMusic.js`, a chunk; the decisions in `audio/musicIntensity.js`, pure; bounty,
   2026-11-30). **Nothing ships**: no track and nothing synthesised; the owner picks recorded tracks. The manifest's
   reactive slots `calm`, `lift`, `final` (files `client/public/music/<slot>.<ext>`, their tempo from
