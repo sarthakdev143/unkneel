@@ -157,15 +157,15 @@
     "polyhaven/worn_metal_rack/1k/worn_metal_rack.bin": "b8cfa4138b7c0e0e69738c6f24dec7fecdc2f336f524312db48167816776fd13"
   },
   "outputs": {
-    "client/src/world/kits/quarry/LICENSE-CC0.txt": "6d422e961304a8146ad390077a7d7cd3751f077789cdfd02353ddb5b50d9a639",
-    "client/src/world/kits/quarry/quarry-color0.webp": "f38d17d037b09b2d522e6b238fd0cf9f8921c64288c45ea46011dcd7a9f9274f",
-    "client/src/world/kits/quarry/quarry-color1.webp": "1cb7f565c2f8b51c05a4bd4417430feca8a37df6edae7ca038bfff0c64b30a2f",
-    "client/src/world/kits/quarry/quarry-geo0.gzbin": "b34727472219f7084f52b0672839c8fd252888648782c311a8017b0aad68c1ca",
-    "client/src/world/kits/quarry/quarry-geo1.gzbin": "f26708884c7ea0d5f0430d3e014ab667ec80ebb3a1cd4e9343d9631ed75de873",
-    "client/src/world/kits/quarry/quarry-normal0.webp": "520e2aed39dba40e9a47b59c6f93541c661196f9be6ffa49a73632b0cdae0072",
-    "client/src/world/kits/quarry/quarry-normal1.webp": "52310f1ea3808219f0d6b7fe3e8f1fdfef0b8db9e60be2b015a19116b1140bd1",
-    "client/src/world/kits/quarry/quarry-orm0.webp": "28d2aefc1e44067da79e75587e6cb4a4aa04174acd5a8bc33168600d99d88dea",
-    "client/src/world/kits/quarry/quarry-orm1.webp": "68616ab6c30848301f35afed8444d22d649c7a3bb3f4ab863c0d062452efa9e2"
+    "client/src/world/kits/quarry/LICENSE-CC0.txt": "5aa511f16d6f2fe7914dbebe6f05a92aa8695c38bf02eaf4b1711f9caac027f3",
+    "client/src/world/kits/quarry/quarry-color0.webp": "def2345107beebcfb7275eef9fce0019b868861ff266e51d37d428a2b0e171fb",
+    "client/src/world/kits/quarry/quarry-color1.webp": "ef3f6a898ddeea7254d1d9dd74373f339fcd4eb68f29684dbe647e1a0bba8afd",
+    "client/src/world/kits/quarry/quarry-geo0.gzbin": "9187296f1635c4b3898e915e45e0b988ee59dfa1c5d5e2b5a15b268a35e29e67",
+    "client/src/world/kits/quarry/quarry-geo1.gzbin": "e9d9aff7c0544d61c8e3b50327a396518ed5de44c0b3d58b3df727f7ce8c5336",
+    "client/src/world/kits/quarry/quarry-normal0.webp": "0f1b655e1f7a4300c9bf5f415f6b5fbd340ed591b7ef1de67e180dee3af2576b",
+    "client/src/world/kits/quarry/quarry-normal1.webp": "b03b8ec36f861fa45a0054deee85c4c9b1688a5b81252694a0384f924b239ff6",
+    "client/src/world/kits/quarry/quarry-orm0.webp": "1138a513f6e164c8d8b498fb3a571d4dd9eaae7cd88d70a31aade3b8a9ad759f",
+    "client/src/world/kits/quarry/quarry-orm1.webp": "a103ac0a5b1b6d717d3f50f7d05a0a9b5adb26443b8b18182fa3878a26a142fa"
   },
   "props": {
     "kit_cliff_big": {
@@ -295,6 +295,32 @@
           3.196,
           0.461,
           0.876
+        ]
+      ]
+    },
+    "kit_rubble": {
+      "min": [
+        -1.839,
+        0.002,
+        -1.051
+      ],
+      "max": [
+        1.837,
+        0.202,
+        1.052
+      ],
+      "triangles": [
+        1200,
+        480
+      ],
+      "boxes": [
+        [
+          -1.849,
+          0,
+          -1.064,
+          1.849,
+          0.217,
+          1.064
         ]
       ]
     },

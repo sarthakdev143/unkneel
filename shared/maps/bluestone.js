@@ -357,6 +357,8 @@ function faces(b) {
  */
 function clusters(b) {
   b.prop('kit_cement_bags', -33.5, T2, -33.9, 0);
+  // Broken stone round the stacks' feet and the cutting floor, ankle high.
+  for (const [x, y, z, yaw] of [[-31, T0, -18.3, 0], [-27.6, T0, -6, 90], [-12, T0, -16.2, 0], [-10.5, T0, -7.7, 0], [-35.4, T0, 2.5, 90], [-35.5, T0, -10.3, 0], [-20.5, T0, -14.2, 30], [-43, T2, -33.6, 0], [-21, T1, 14.6, 0]]) b.prop('kit_rubble', x, y, z, yaw);
   b.prop('kit_wood_crates', -28.5, T2, -34.0, 0);
   b.prop('kit_pipes', CR.x0, 0.4, -8.6, 90);
   b.prop('kit_power_box', CR.x0, 1.3, -16.9, 90);
@@ -455,6 +457,14 @@ function crusher(b) {
   for (const r of cut([x0, z0, x1, z1], [MACHINE, ROOF_WELL, eastWell])) b.box([r[0], wallTop, r[1]], [r[2], CR.roof, r[3]], STEEL, { kind: 'floor', tint: STEEL_GREY });
   // Roof edge: kerbs with clips over them (6.4 m to the pit); the gantry lands in the middle of the north edge.
   kerb(b, [x0, z1 - KERB_T], [x1, z1], CR.roof, STEEL);
+  // The plant's steel: a fascia round the roof edge and bands round the crusher housing above the roof (visual).
+  const fy = [wallTop - 0.4, CR.roof - 0.02];
+  b.trim([x0 - 0.06, fy[0], z0 - 0.06], [x1 + 0.06, fy[1], z0 + 0.06], STEEL, { tint: STEEL_GREY });
+  b.trim([x0 - 0.06, fy[0], z1 - 0.06], [x1 + 0.06, fy[1], z1 + 0.06], STEEL, { tint: STEEL_GREY });
+  b.trim([x0 - 0.06, fy[0], z0 + 0.06], [x0 + 0.06, fy[1], z1 - 0.06], STEEL, { tint: STEEL_GREY });
+  b.trim([x1 - 0.06, fy[0], z0 + 0.06], [x1 + 0.06, fy[1], z1 - 0.06], STEEL, { tint: STEEL_GREY });
+  for (let y = CR.roof + 0.9; y < 11.2; y += 1.4) b.trim([MACHINE[0] - 0.05, y, MACHINE[1] - 0.05], [MACHINE[2] + 0.05, y + 0.14, MACHINE[3] + 0.05], STEEL, { tint: STEEL_GREY });
+  b.trim([MACHINE[0] - 0.08, 11.3, MACHINE[1] - 0.08], [MACHINE[2] + 0.08, 11.6, MACHINE[3] + 0.08], STEEL, { tint: STEEL_GREY });
   // Gantry from the rim lip to the roof.
   b.box([-1.5, CR.roof - 0.3, RIM_Z], [1.5, CR.roof, z0], STEEL, { kind: 'floor', tint: STEEL_GREY });
   b.clip([-1.6, CR.roof, RIM_Z], [-1.5, CEIL, z0]);
@@ -474,6 +484,11 @@ function crusherHalf(b) {
       { at: 6.6, width: 6, head: 2.9, frame: STEEL },
     ],
   });
+  // Steel columns at the corners and either side of the ground opening, outside the cladding.
+  const col = (xa, za, xb, zb) => b.box([xa, 0, za], [xb, wallTop, zb], STEEL, { kind: 'block', tint: STEEL_GREY });
+  col(x0 - 0.15, z0 - 0.15, x0 + 0.1, z0 + 0.1);
+  col(x0 - 0.15, z1 - 0.1, x0 + 0.1, z1 + 0.15);
+  for (const z of [-16.13, -9.87]) col(x0 - 0.15, z - 0.12, x0, z + 0.12);
   // Stairs: ground to deck along the south wall (its foot by the south door, met head-on), deck to roof along the west wall.
   b.stairs({ at: [STAIR_WELL[0], 0, -7.3], dir: '+x', rise: CR.deck, run: STAIR_WELL[2] - STAIR_WELL[0], width: 1.8, surface: STEEL, tint: STEEL_GREY });
   b.stairs({ at: [-6.7, CR.deck, -9], dir: '-z', rise: CR.roof - CR.deck, run: 5, width: 1.8, surface: STEEL, tint: STEEL_GREY });

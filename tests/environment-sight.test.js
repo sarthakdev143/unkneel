@@ -48,6 +48,7 @@ const SEE_THROUGH = {
   kit_rockface: 'a rock skin on a quarry face',
   kit_rockface_small: 'a rock skin on a quarry face',
   kit_talus: 'rubble below the knee (0.46 m) against a face',
+  kit_rubble: 'stones ankle high (0.22 m)',
   kit_cement_bags: 'sacks below the knee (0.36 m)',
   kit_wood_crates: 'crates below the knee (0.35 m)',
   kit_ladder: 'open rungs against a face',

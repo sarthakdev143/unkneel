@@ -27,10 +27,10 @@ Sources (name, Poly Haven id, authors, page, what the game made of it):
     -> kit_cliff_big
   Namaqualand Rocks 01 (namaqualand_rocks_01), by Greg Zaal, Jenelle van Heerden
     https://polyhaven.com/a/namaqualand_rocks_01
-    -> kit_talus
+    -> kit_talus, kit_rubble
   Namaqualand Stones 01 (namaqualand_stones_01), by Greg Zaal, Jenelle van Heerden
     https://polyhaven.com/a/namaqualand_stones_01
-    -> kit_talus
+    -> kit_talus, kit_rubble
   Power Box 01 (power_box_01), by Rico Cilliers, Yann Kervran
     https://polyhaven.com/a/power_box_01
     -> kit_power_box
