@@ -36,6 +36,13 @@ case "${1:-}" in
     /tmp/boardenv/bin/pip install -q --disable-pip-version-check numpy pillow
     /tmp/boardenv/bin/python -I tools/board/audio.py "${1#audio-}" tools/board/sources.json board-out
     ;;
-  *) echo "usage: run.sh clips-test|clips|audio-survey|audio-build"; exit 2 ;;
+  voice)
+    command -v 7z >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends p7zip-full; }
+    python3 -m venv /tmp/boardenv
+    /tmp/boardenv/bin/pip install -q --disable-pip-version-check numpy pillow faster-whisper
+    /tmp/boardenv/bin/python -I tools/board/voice.py tools/board/voice.json board-out
+    rm -rf board-out/voice-src board-out/_seg.wav
+    ;;
+  *) echo "usage: run.sh clips-test|clips|audio-survey|audio-build|voice"; exit 2 ;;
 esac
 ls -la board-out

@@ -1,0 +1,33 @@
+{
+ "sources": {
+  "arkhados": {
+   "url": "https://opengameart.org/sites/default/files/announcer.7z",
+   "page": "https://opengameart.org/content/announcer-kill-sounds",
+   "title": "Announcer kill sounds (Arkhados deathmatch)", "author": "recorded by Antti Saari, edited by TripleSnail", "licence": "CC BY 3.0"
+  },
+  "timrockk": {
+   "url": "https://opengameart.org/sites/default/files/all_game_voice_audio_files_0.zip",
+   "page": "https://opengameart.org/content/game-voice",
+   "title": "game voice", "author": "tim-rockk", "licence": "CC0"
+  },
+  "jkerman": {
+   "url": "https://cdn.freesound.org/previews/718/718360_8407562-hq.mp3", "compilation": true,
+   "page": "https://freesound.org/people/jkerman/sounds/718360/",
+   "title": "Old-school arena FPS announcer voice lines", "author": "jkerman", "licence": "CC BY 4.0"
+  },
+  "qubodup": {
+   "url": "https://cdn.freesound.org/previews/221/221871_71257-hq.mp3", "compilation": true,
+   "page": "https://freesound.org/people/qubodup/sounds/221871/",
+   "title": "FPS Announcer", "author": "qubodup (Iwan Gabovitch)", "licence": "CC BY 4.0"
+  }
+ },
+ "takes": [
+  { "line": "streak5", "letter": "A", "src": "arkhados", "file_in": "KillingSpree.wav", "say": "killing spree", "file": "voice-streak5-A.mp3" },
+  { "line": "streak5", "letter": "B", "src": "arkhados", "file_in": "Dominating.wav", "say": "dominating", "file": "voice-streak5-B.mp3" },
+  { "line": "streak5", "letter": "C", "src": "jkerman", "near": 42.0, "say": "unstoppable", "file": "voice-streak5-C.mp3" },
+  { "line": "streak10", "letter": "A", "src": "arkhados", "file_in": "Godlike.wav", "say": "godlike", "file": "voice-streak10-A.mp3" },
+  { "line": "streak10", "letter": "B", "src": "jkerman", "near": 39.0, "say": "godlike", "file": "voice-streak10-B.mp3" },
+  { "line": "final", "letter": "A", "src": "qubodup", "say": "one minute remaining", "file": "voice-final-A.mp3" },
+  { "line": "final", "letter": "C", "src": "timrockk", "file_in": "G THE CLOCK IS TICKING.wav", "say": "the clock is ticking", "file": "voice-final-C.mp3" }
+ ]
+}
