@@ -544,21 +544,21 @@
     "client/src/materials/photo/city_pavement-512-albedo.webp": "300ab818027980c2eddd5a438919c752be7188ed7786ac0b52e0783e6649809f",
     "client/src/materials/photo/city_pavement-512-normal.webp": "80e6472862688cb20170e0bc9719ee5088682059510cde34346f8f39d5f0370a",
     "client/src/materials/photo/city_pavement-512-orm.webp": "b486a8712047b3e8dbe93df0e3f353b331344bb8dbc66b70f63efab6f81f5521",
-    "client/src/world/kits/cordon/cordon-color0.webp": "344bfc8021e7b72aeec5587e293eb40feedcc23379b61a59bf8020a56ef5f643",
-    "client/src/world/kits/cordon/cordon-color1.webp": "dbb27bcb4f6774730d786b162b2175560ad7e63299be620e428e1ea0079067ff",
-    "client/src/world/kits/cordon/cordon-geo0.gzbin": "e7d564e946e73e76bd2f2a535b4fb0189f42e57fdb9cd1a36b2acd05064bfe08",
-    "client/src/world/kits/cordon/cordon-geo1.gzbin": "8b2e5c2a82cd56037bf78a6ed36b4f13c53ef1880ae90fd21a122e19548b2e00",
-    "client/src/world/kits/cordon/cordon-normal0.webp": "459d68ab04877d6ccf96fa6d838486c3d6ea01677d967fb3dd03a61715bf51a2",
-    "client/src/world/kits/cordon/cordon-normal1.webp": "37056338bd96cb87b34107bbd15cfdf36a784d33b9c5e133af85a2f56659cfe4",
-    "client/src/world/kits/cordon/cordon-orm0.webp": "be5c0f66aa5e05e6d1fc74d18decf82b0f7844fa28b7a168abcc3f348a2f673f",
-    "client/src/world/kits/cordon/cordon-orm1.webp": "9f88a2dece2c5a00215d60e50fd1a7031f7a615daf5cc3a9e72696558f7c50a9",
+    "client/src/world/kits/cordon/cordon-color0.webp": "be658926e12ce10421d8e572b1d81481443ee8f4b7a87bed411e2b26386abaff",
+    "client/src/world/kits/cordon/cordon-color1.webp": "9d55f6e11acadf93410a280e0ae45183628fa4766076f5e0be4fcee69be91d67",
+    "client/src/world/kits/cordon/cordon-geo0.gzbin": "80b1fa35fe96257298dc463b6f482506f288ec5c37ec69b3342966df506df008",
+    "client/src/world/kits/cordon/cordon-geo1.gzbin": "08bb08082aeb1181d74171a7b9b1b05313dd5cb394b5a636ba9c1c334b530228",
+    "client/src/world/kits/cordon/cordon-normal0.webp": "88daa92a0ce29849214a6448b78149f626ca1e040b77f84e45a846aa702dbdef",
+    "client/src/world/kits/cordon/cordon-normal1.webp": "b39110b0c05c9bb9d13959738e3becea9253f098e92ded224d9646c92af3533a",
+    "client/src/world/kits/cordon/cordon-orm0.webp": "6a27a485d6b77dd783593c690ea27d96350e3fcd3026925d4ba309e57c2573b7",
+    "client/src/world/kits/cordon/cordon-orm1.webp": "6e672b52ea9d220807217f83b32bd03a3ff42b4fb7d0eebcf534f9b8b2bc2f2b",
     "client/src/world/kits/cordon/decal-photo_line-0.webp": "bc04e75a47048b06eb300087c7df0a91e86cb48bc8512e47821d96c8835e43f6",
     "client/src/world/kits/cordon/decal-photo_patch-0.webp": "3fefccd1fc7b7e210b3ca2a1f5b41f815de2087cd3e22d747f806c994a13268f",
     "client/src/world/kits/cordon/decal-photo_streak-0.webp": "36c4e043c529832190a22be53079b29239820b106b8ec086e797bdad527d4651",
     "client/src/world/kits/cordon/decal-photo_streaks-0.webp": "224a457179d07778787531fd0441806806d1afa30b2d1d0ea9e28d4fabb3127e",
     "client/src/world/kits/cordon/decal-photo_streaks-1.webp": "f391c3f02dd3c65cbe239e903121e99ecbfa8dccc154a96d4d45883bb08fd0fb",
     "client/src/world/kits/cordon/decal-photo_streaks-2.webp": "108700aeac6ace1c50a170c975ad39add5cdd86c8fc49a7017eacb54ef91ff2a",
-    "client/src/world/kits/cordon/LICENSE-CC0.txt": "4f5a20e56b4dc386a484b6c92e2249e9f047c684d7188a84e393233b1431cb99"
+    "client/src/world/kits/cordon/LICENSE-CC0.txt": "64aa9770b19d9a9c043f080045fff1edaa6f390fa323e3f34f167b1a94c4fb44"
   },
   "props": {
     "kit_barrier": {
@@ -1350,8 +1350,24 @@
       ],
       "boxes": [
         [
-          -0.605,
+          -0.082,
           0,
+          -0.082,
+          0.082,
+          3.6,
+          0.082
+        ],
+        [
+          -0.355,
+          3.6,
+          -0.431,
+          0.355,
+          5.2,
+          0.431
+        ],
+        [
+          -0.605,
+          5.2,
           -0.431,
           0.605,
           6.13,
@@ -1387,27 +1403,27 @@
     },
     "kit_crates_plastic": {
       "min": [
-        -0.51,
+        -0.508,
         0,
-        -0.217
+        -0.253
       ],
       "max": [
-        0.509,
+        0.508,
         0.504,
-        0.217
+        0.253
       ],
       "triangles": [
-        867,
-        875
+        786,
+        752
       ],
       "boxes": [
         [
-          -0.515,
+          -0.513,
           0,
-          -0.222,
-          0.515,
+          -0.258,
+          0.513,
           0.504,
-          0.222
+          0.258
         ]
       ]
     },

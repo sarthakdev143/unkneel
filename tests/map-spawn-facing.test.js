@@ -8,7 +8,7 @@
 // facing is the server's to send (the `spawn` event's yaw), so this is the whole of the rule.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MAP_IDS, getMapMeta } from '../shared/maps/index.js';
+import { MAP_IDS } from '../shared/maps/index.js';
 import { createWorld, createRayHit } from '../shared/sim/world.js';
 import { simStatus } from '../shared/simStatus.js';
 import { RAY } from '../shared/constants.js';

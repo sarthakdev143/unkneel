@@ -8227,15 +8227,15 @@ parts 6 m up), `pipe_run` (on a wall face), `traffic_cone` (below the knee), `se
 | `kit_door_glass` | 1.48 × 2.81 × 0.44 | no | yes | no | — | cordon | Glazed entrance door with a fanlight; origin at the wall, reaching -Z. |
 | `kit_pipe` | 0.16 × 3 × 0.16 | no | yes | no | — | cordon | Three metres of galvanised downpipe, 11 cm off the wall (origin on the wall, reaching -Z); stacked by the map. |
 | `kit_pipe_head` | 0.34 × 0.37 × 0.34 | no | yes | no | — | cordon | The hopper at the top of a downpipe; origin on the wall, reaching -Z. |
-| `kit_pole` | 1.2 × 6.13 × 0.85 | yes | no | no | [-0.09, 0, -0.09] → [0.09, 6, 0.09] wood_planks | cordon | Timber utility pole with its cross-arm and insulators; only the post collides. |
+| `kit_pole` | 1.2 × 6.13 × 0.85 | yes | no | no | [-0.082, 0, -0.082] → [0.082, 3.6, 0.082] wood_planks<br>[-0.355, 3.6, -0.431] → [0.355, 5.2, 0.431] wood_planks<br>[-0.605, 5.2, -0.431] → [0.605, 6.13, 0.431] wood_planks | cordon | Timber utility pole with its fittings and cross-arm (out of reach overhead). |
 | `kit_tyres` | 1.05 × 0.6 × 0.75 | no | yes | no | — | cordon | Three dumped tyres and one leaning on them. |
-| `kit_crates_plastic` | 1.02 × 0.5 × 0.43 | no | yes | no | — | cordon | Stacked plastic delivery crates. |
+| `kit_crates_plastic` | 0.51 × 0.5 × 0.42 | no | yes | no | — | cordon | Two stacked plastic delivery crates. |
 | `kit_boxes` | 0.88 × 0.68 × 0.58 | no | yes | no | — | cordon | Three cardboard boxes left out. |
 | `kit_manhole` | 0.69 × 0.07 × 0.69 | no | yes | no | — | cordon | Cast-iron cover in its frame, 4 cm proud of the ground (origin at ground level). |
 | `kit_camera` | 0.14 × 0.21 × 0.39 | no | yes | no | — | cordon | Wall-mounted CCTV camera; origin at the wall, reaching -Z. |
 | `kit_power_box` | 0.46 × 0.5 × 0.4 | no | yes | no | — | cordon | Wall fuse box with its door hanging open; origin at the wall, reaching -Z. |
 | `kit_shutter_graffiti` | 0.98 × 1.55 × 0.15 | no | yes | no | — | cordon | Narrow roller shutter covered in graffiti; origin at the wall, reaching -Z. |
-| `kit_chalkboard` | 0.92 × 1.51 × 0.76 | no | yes | no | — | cordon | A-frame chalkboard sign outside a shop. |
+| `kit_chalkboard` | 0.92 × 1.51 × 0.76 | no | yes | no | — | cordon | A-frame chalkboard sign outside a shop (its boards a sight box). |
 
 ### 13.6 Medals, room settings, maps
 

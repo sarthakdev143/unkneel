@@ -93,9 +93,6 @@ Sources (name, source id, authors, page, what the game made of it):
   Planter Box 03 (planter_box_03), by James Ray Cock
     https://polyhaven.com/a/planter_box_03
     -> kit_planter
-  Plastic Crate 01 (plastic_crate_01), by PierreB3D
-    https://polyhaven.com/a/plastic_crate_01
-    -> kit_crates_plastic
   Plastic Crate 02 (plastic_crate_02), by Fabi_G
     https://polyhaven.com/a/plastic_crate_02
     -> kit_crates_plastic
