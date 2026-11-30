@@ -5779,7 +5779,12 @@ progress (`'Generating materials'`, `'Building geometry'`, `'Baking light'`, `'P
    table: world UVs, `color` = the solid's linear tint, `bake.x` = sky visibility / AO
    (hemisphere rays against `ctx.world` with `RAY.BULLET`, `QualityParams.aoBakeSamples` rays per
    vertex, read once at the start of the build), `bake.y` = height above the nearest walkable
-   surface below (`ctx.world.groundAt`, clamped to 0..4).
+   surface below (`ctx.world.groundAt`, clamped to 0..4). A solid with `bevel` (metres, 2026-11-30)
+   is drawn with its edges rounded off (two segments, a sphere patch at each corner where three
+   rounded edges meet): a face covered by a square solid is hidden, one partly covered is drawn
+   square-edged, one against another bevelled solid is rounded too (two cut blocks make a V joint),
+   and a rounded edge that runs into a covered face is closed by a cap in that face's plane. The
+   collision stays the box (`tests/environment-bevel`).
 2. **Ramps** from `mapDef.ramps` as wedges; **opening trim** from `mapDef.openings` (frames,
    sills, lintels in the `frame` surface; no glass); **cables**; **water**.
 3. **Props**: one visual per `PropInstance` (`buildProp`), instanced per type + variant where
