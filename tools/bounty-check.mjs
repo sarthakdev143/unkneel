@@ -116,6 +116,12 @@ async function look() {
     const line = document.querySelector('.hud-wanted');
     return {
       holder: ctx.game.getMostWanted(), you: ctx.game.getLocalId(), marker: state, markerPx: px, mapBrass,
+      hud: window.__bl.commands().includes('hud.bounty') ? window.__bl.exec('hud.bounty') : null,
+      view: (() => {
+        const v = ctx.game.getRemotePlayer(ctx.game.getMostWanted());
+        return v ? { alive: v.alive, enemy: v.enemy, flags: v.flags, x: Math.round(v.x), z: Math.round(v.z) } : null;
+      })(),
+      times: { server: Math.round(ctx.game.getServerTime()), frame: Math.round(ctx.debug.frame.now), perf: Math.round(performance.now()) },
       feed: text('.hud-feed__row:not(.is-free) .hud-feed__box'), wantedLine: line ? { on: line.classList.contains('is-on'), text: line.textContent.trim() } : null,
     };
   });

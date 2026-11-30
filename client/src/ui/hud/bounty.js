@@ -92,6 +92,9 @@ export function createBounty(hud, feed, minimap) {
   /** The holder those slots are of: a new holder is pinged at once. */
   let pinged = 0;
   let on = false;
+  /** Dev (hud.bounty): pings made, and why the last slot made none. */
+  const dev = { pings: 0, last: '', at: 0 };
+  hud.ctx.debug?.registerCommand?.('hud.bounty', () => ({ holder: pinged, slot, line: on, ...dev }));
 
   return {
     update(S) {
@@ -114,14 +117,24 @@ export function createBounty(hud, feed, minimap) {
       if (at === slot) return;
       const first = slot === -1;
       slot = at;
+      dev.at = now;
       if (mine) {
+        dev.last = 'mine';
         if (on && !first && !S.view?.downed) blink.play();
         return;
       }
-      if (!game.isEnemy?.(holder)) return;
+      if (!game.isEnemy?.(holder)) {
+        dev.last = 'teammate';
+        return;
+      }
       const v = game.getRemotePlayer?.(holder);
       // On its knees no ping (its marker stays): RISE's comeback is not a hunt.
-      if (!v || !v.alive || (v.flags & PFLAG.DOWNED) !== 0) return;
+      if (!v || !v.alive || (v.flags & PFLAG.DOWNED) !== 0) {
+        dev.last = !v ? 'no view' : !v.alive ? 'dead' : 'downed';
+        return;
+      }
+      dev.last = minimap ? 'pinged' : 'no minimap';
+      if (minimap) dev.pings++;
       minimap?.pingWanted(holder, v.x, v.z);
     },
     reset() {
