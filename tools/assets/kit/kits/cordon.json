@@ -474,10 +474,10 @@
         }
       ],
       "tris": [
-        500,
-        200
+        360,
+        150
       ],
-      "texel": 0.6
+      "texel": 0.45
     },
     {
       "id": "kit_shopfront",
@@ -501,10 +501,10 @@
         }
       ],
       "tris": [
-        700,
-        280
+        500,
+        200
       ],
-      "texel": 0.8
+      "texel": 0.6
     },
     {
       "id": "kit_door",
@@ -513,10 +513,10 @@
       "yaw": 180,
       "anchor": "wall",
       "tris": [
-        400,
-        160
+        300,
+        120
       ],
-      "texel": 0.8
+      "texel": 0.6
     },
     {
       "id": "kit_door_glass",
@@ -540,10 +540,10 @@
         }
       ],
       "tris": [
-        600,
-        240
+        450,
+        180
       ],
-      "texel": 0.8
+      "texel": 0.6
     },
     {
       "id": "kit_pipe",
@@ -556,14 +556,32 @@
             0,
             0
           ]
+        },
+        {
+          "source": "modular_metal_gutter",
+          "nodes": "^modular_metal_gutter_section$",
+          "at": [
+            0.35,
+            1,
+            0
+          ]
+        },
+        {
+          "source": "modular_metal_gutter",
+          "nodes": "^modular_metal_gutter_section$",
+          "at": [
+            0.35,
+            2,
+            0
+          ]
         }
       ],
       "anchor": "none",
       "tris": [
-        120,
-        48
+        150,
+        60
       ],
-      "texel": 0.5
+      "texel": 0.35
     },
     {
       "id": "kit_pipe_head",
@@ -580,20 +598,20 @@
       ],
       "anchor": "none",
       "tris": [
-        400,
-        160
+        200,
+        80
       ],
-      "texel": 0.5
+      "texel": 0.35
     },
     {
       "id": "kit_pole",
       "source": "modular_electricity_poles",
       "nodes": "^preset_02_",
       "tris": [
-        1200,
-        480
+        900,
+        360
       ],
-      "texel": 0.5
+      "texel": 0.35
     },
     {
       "id": "kit_tyres",
@@ -651,10 +669,10 @@
         }
       ],
       "tris": [
-        1000,
-        400
+        700,
+        280
       ],
-      "texel": 1
+      "texel": 0.8
     },
     {
       "id": "kit_crates_plastic",
@@ -687,10 +705,10 @@
         }
       ],
       "tris": [
-        800,
-        320
+        600,
+        240
       ],
-      "texel": 1
+      "texel": 0.8
     },
     {
       "id": "kit_boxes",
@@ -723,20 +741,20 @@
         }
       ],
       "tris": [
-        600,
-        240
+        400,
+        160
       ],
-      "texel": 1
+      "texel": 0.8
     },
     {
       "id": "kit_manhole",
       "source": "water_manhole_cover",
       "anchor": "none",
       "tris": [
-        160,
-        64
+        120,
+        48
       ],
-      "texel": 0.8
+      "texel": 0.6
     },
     {
       "id": "kit_camera",
@@ -759,10 +777,10 @@
         }
       ],
       "tris": [
-        400,
-        160
+        300,
+        120
       ],
-      "texel": 0.5
+      "texel": 0.4
     },
     {
       "id": "kit_power_box",
@@ -770,10 +788,10 @@
       "yaw": 180,
       "anchor": "wall",
       "tris": [
-        400,
-        160
+        300,
+        120
       ],
-      "texel": 0.7
+      "texel": 0.5
     },
     {
       "id": "kit_shutter_graffiti",
@@ -782,19 +800,19 @@
       "yaw": 180,
       "anchor": "wall",
       "tris": [
-        200,
-        100
+        160,
+        80
       ],
-      "texel": 1
+      "texel": 0.9
     },
     {
       "id": "kit_chalkboard",
       "source": "standing_chalkboard_01",
       "tris": [
-        300,
-        120
+        240,
+        100
       ],
-      "texel": 0.8
+      "texel": 0.7
     }
   ],
   "surfaces": [

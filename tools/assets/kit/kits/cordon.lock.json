@@ -508,15 +508,15 @@
     "client/src/materials/photo/city_pavement-512-albedo.webp": "300ab818027980c2eddd5a438919c752be7188ed7786ac0b52e0783e6649809f",
     "client/src/materials/photo/city_pavement-512-normal.webp": "80e6472862688cb20170e0bc9719ee5088682059510cde34346f8f39d5f0370a",
     "client/src/materials/photo/city_pavement-512-orm.webp": "b486a8712047b3e8dbe93df0e3f353b331344bb8dbc66b70f63efab6f81f5521",
-    "client/src/world/kits/cordon/cordon-color0.webp": "e0afe368ae6350c30c49733fbbbbfa95259624d7ddf1ed7d1cdee99258e43c44",
-    "client/src/world/kits/cordon/cordon-color1.webp": "04b0373097c63a96d58575bac6ff86d3e55a8daeedef3fa7b497e8b785a3d824",
-    "client/src/world/kits/cordon/cordon-geo0.gzbin": "91a287f2aa337a158d39771bf9d90a57c12561aa5845884054448087d588a0ee",
-    "client/src/world/kits/cordon/cordon-geo1.gzbin": "f3828e65dc7287e5ce20059a35e807a581befdce5a62993c0628812e4803e4d9",
-    "client/src/world/kits/cordon/cordon-normal0.webp": "9ac2ea7fee3c1661319d80c9f66faaef24f6777ff6d56653dc98cf25d57d984e",
-    "client/src/world/kits/cordon/cordon-normal1.webp": "4626807acbc3aa74fa56c77cb57511ad808a647bf18795be934991b036cd8cdf",
-    "client/src/world/kits/cordon/cordon-orm0.webp": "e357a2ac43d9733989021efd8b9eabb6feba083a7aceebce6c50b8da9c9d7500",
-    "client/src/world/kits/cordon/cordon-orm1.webp": "fe64e09bfe47e4921a3a7b00bc1d27bef9ed381ddfd72408f7f3faf7a78cb5ac",
-    "client/src/world/kits/cordon/LICENSE-CC0.txt": "6709e0ca69985879bbdf0dee206217054718dd22897e1647d5322c50bb2857e0"
+    "client/src/world/kits/cordon/cordon-color0.webp": "85fa3174226dde4e53dedc12810f6aff37193875f0c636643e035bec7f28304c",
+    "client/src/world/kits/cordon/cordon-color1.webp": "585acac6cc78be5184999273403a1b4617d7a0c61bc5048ec96ea171259d610e",
+    "client/src/world/kits/cordon/cordon-geo0.gzbin": "ca5d87cae6aa03813d7336b7bca0110fae05dd546af203fdb202cf67fbf9a2d2",
+    "client/src/world/kits/cordon/cordon-geo1.gzbin": "01635f83ae507935bac8684fb23acd5a1181c01a9871186da79bb1f1d8390804",
+    "client/src/world/kits/cordon/cordon-normal0.webp": "74bc46b0801a3b232e0cb5d1c9fc38c1245021a50e32be5a8da598a7692911c4",
+    "client/src/world/kits/cordon/cordon-normal1.webp": "dba0af84dfe37d614acf4ea9846a6f2c5fcc4e81f9d3848be8d169c628afbd21",
+    "client/src/world/kits/cordon/cordon-orm0.webp": "4defa012644b0c2e2d1ee5ec8eefa078f5d5922b6ef63ff6b3a206c6d8d912c2",
+    "client/src/world/kits/cordon/cordon-orm1.webp": "392311bc1dd4834810518bf17e9939c0a0c8f50baa4f7e8b3c2d3fafe4b8d744",
+    "client/src/world/kits/cordon/LICENSE-CC0.txt": "909a900cf49c00bb420c6058f8cafbddc6cbfa2fe047cccd252159a0fc06d1cd"
   },
   "props": {
     "kit_barrier": {
@@ -1132,6 +1132,396 @@
           2.402,
           1.757,
           0.698
+        ]
+      ]
+    },
+    "kit_window": {
+      "min": [
+        -0.78,
+        0,
+        -0.217
+      ],
+      "max": [
+        0.78,
+        1.745,
+        0
+      ],
+      "triangles": [
+        500,
+        200
+      ],
+      "boxes": [
+        [
+          -0.785,
+          0,
+          -0.222,
+          0.785,
+          1.745,
+          0.005
+        ]
+      ]
+    },
+    "kit_shopfront": {
+      "min": [
+        -1.418,
+        0,
+        -0.268
+      ],
+      "max": [
+        1.418,
+        2.02,
+        0
+      ],
+      "triangles": [
+        699,
+        279
+      ],
+      "boxes": [
+        [
+          -1.423,
+          0,
+          -0.273,
+          1.423,
+          2.02,
+          0.005
+        ]
+      ]
+    },
+    "kit_door": {
+      "min": [
+        -0.56,
+        0,
+        -0.23
+      ],
+      "max": [
+        0.56,
+        2.26,
+        0
+      ],
+      "triangles": [
+        399,
+        156
+      ],
+      "boxes": [
+        [
+          -0.565,
+          0,
+          -0.235,
+          0.565,
+          2.26,
+          0.005
+        ]
+      ]
+    },
+    "kit_door_glass": {
+      "min": [
+        -0.74,
+        0,
+        -0.44
+      ],
+      "max": [
+        0.74,
+        2.81,
+        0
+      ],
+      "triangles": [
+        599,
+        239
+      ],
+      "boxes": [
+        [
+          -0.745,
+          0,
+          -0.445,
+          0.745,
+          2.81,
+          0.005
+        ]
+      ]
+    },
+    "kit_pipe": {
+      "min": [
+        -0.078,
+        0.004,
+        -0.269
+      ],
+      "max": [
+        0.076,
+        1.004,
+        -0.108
+      ],
+      "triangles": [
+        120,
+        48
+      ],
+      "boxes": [
+        [
+          -0.085,
+          0,
+          -0.274,
+          0.083,
+          1.004,
+          -0.103
+        ]
+      ]
+    },
+    "kit_pipe_head": {
+      "min": [
+        -0.164,
+        0.003,
+        -0.359
+      ],
+      "max": [
+        0.175,
+        0.366,
+        -0.022
+      ],
+      "triangles": [
+        400,
+        194
+      ],
+      "boxes": [
+        [
+          -0.171,
+          0,
+          -0.366,
+          0.182,
+          0.366,
+          -0.012
+        ]
+      ]
+    },
+    "kit_pole": {
+      "min": [
+        -0.6,
+        0,
+        -0.426
+      ],
+      "max": [
+        0.6,
+        6.13,
+        0.397
+      ],
+      "triangles": [
+        1197,
+        473
+      ],
+      "boxes": [
+        [
+          -0.605,
+          0,
+          -0.431,
+          0.605,
+          6.13,
+          0.431
+        ]
+      ]
+    },
+    "kit_tyres": {
+      "min": [
+        -0.517,
+        0,
+        -0.365
+      ],
+      "max": [
+        0.526,
+        0.597,
+        0.373
+      ],
+      "triangles": [
+        1000,
+        400
+      ],
+      "boxes": [
+        [
+          -0.532,
+          0,
+          -0.378,
+          0.532,
+          0.602,
+          0.378
+        ]
+      ]
+    },
+    "kit_crates_plastic": {
+      "min": [
+        -0.51,
+        0,
+        -0.217
+      ],
+      "max": [
+        0.509,
+        0.504,
+        0.217
+      ],
+      "triangles": [
+        874,
+        879
+      ],
+      "boxes": [
+        [
+          -0.515,
+          0,
+          -0.222,
+          0.515,
+          0.504,
+          0.222
+        ]
+      ]
+    },
+    "kit_boxes": {
+      "min": [
+        -0.433,
+        0.001,
+        -0.287
+      ],
+      "max": [
+        0.436,
+        0.682,
+        0.289
+      ],
+      "triangles": [
+        600,
+        240
+      ],
+      "boxes": [
+        [
+          -0.442,
+          0,
+          -0.294,
+          0.442,
+          0.682,
+          0.294
+        ]
+      ]
+    },
+    "kit_manhole": {
+      "min": [
+        -0.345,
+        -0.029,
+        -0.345
+      ],
+      "max": [
+        0.345,
+        0.039,
+        0.345
+      ],
+      "triangles": [
+        233,
+        244
+      ],
+      "boxes": [
+        [
+          -0.35,
+          0,
+          -0.35,
+          0.35,
+          0.039,
+          0.35
+        ]
+      ]
+    },
+    "kit_camera": {
+      "min": [
+        -0.07,
+        0.001,
+        -0.394
+      ],
+      "max": [
+        0.07,
+        0.209,
+        0
+      ],
+      "triangles": [
+        399,
+        237
+      ],
+      "boxes": [
+        [
+          -0.075,
+          0,
+          -0.399,
+          0.075,
+          0.209,
+          0.005
+        ]
+      ]
+    },
+    "kit_power_box": {
+      "min": [
+        -0.226,
+        0,
+        -0.399
+      ],
+      "max": [
+        0.231,
+        0.503,
+        0
+      ],
+      "triangles": [
+        400,
+        297
+      ],
+      "boxes": [
+        [
+          -0.236,
+          0,
+          -0.404,
+          0.236,
+          0.503,
+          0.005
+        ]
+      ]
+    },
+    "kit_shutter_graffiti": {
+      "min": [
+        -0.488,
+        0,
+        -0.153
+      ],
+      "max": [
+        0.488,
+        1.546,
+        0
+      ],
+      "triangles": [
+        200,
+        100
+      ],
+      "boxes": [
+        [
+          -0.493,
+          0,
+          -0.158,
+          0.493,
+          1.546,
+          0.005
+        ]
+      ]
+    },
+    "kit_chalkboard": {
+      "min": [
+        -0.46,
+        0,
+        -0.379
+      ],
+      "max": [
+        0.46,
+        1.509,
+        0.379
+      ],
+      "triangles": [
+        300,
+        120
+      ],
+      "boxes": [
+        [
+          -0.465,
+          0,
+          -0.384,
+          0.465,
+          1.509,
+          0.384
         ]
       ]
     },

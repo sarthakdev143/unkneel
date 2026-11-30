@@ -19,6 +19,9 @@ Sources (name, Poly Haven id, authors, page, what the game made of it):
   Brick Wall 006 (brick_wall_006), by Jan Burghardt
     https://polyhaven.com/a/brick_wall_006
     -> surface city_brick
+  Cardboard Box 01 (cardboard_box_01), by Rahul Chaudhary
+    https://polyhaven.com/a/cardboard_box_01
+    -> kit_boxes
   Cement Bag (cement_bag), by PierreB3D
     https://polyhaven.com/a/cement_bag
     -> kit_sandbags
@@ -49,12 +52,36 @@ Sources (name, Poly Haven id, authors, page, what the game made of it):
   Metal Trash Can (metal_trash_can), by GurJas Studios
     https://polyhaven.com/a/metal_trash_can
     -> kit_trash_can
+  Modular Electricity Poles (modular_electricity_poles), by James Ray Cock
+    https://polyhaven.com/a/modular_electricity_poles
+    -> kit_pole
+  Modular Factory Facade (modular_factory_facade), by James Ray Cock
+    https://polyhaven.com/a/modular_factory_facade
+    -> kit_window, kit_shopfront
   Modular Fire Escape (modular_fire_escape), by Juniix
     https://polyhaven.com/a/modular_fire_escape
     -> kit_fire_escape
+  Modular Metal Gutter (modular_metal_gutter), by Maxim Domnin
+    https://polyhaven.com/a/modular_metal_gutter
+    -> kit_pipe, kit_pipe_head
+  Modular Urban Apartments Facade (modular_urban_apartments_facade), by James Ray Cock
+    https://polyhaven.com/a/modular_urban_apartments_facade
+    -> kit_door, kit_door_glass
+  Old Tyre (old_tyre), by MP
+    https://polyhaven.com/a/old_tyre
+    -> kit_tyres
   Planter Box 03 (planter_box_03), by James Ray Cock
     https://polyhaven.com/a/planter_box_03
     -> kit_planter
+  Plastic Crate 01 (plastic_crate_01), by PierreB3D
+    https://polyhaven.com/a/plastic_crate_01
+    -> kit_crates_plastic
+  Plastic Crate 02 (plastic_crate_02), by Fabi_G
+    https://polyhaven.com/a/plastic_crate_02
+    -> kit_crates_plastic
+  Power Box 01 (power_box_01), by Rico Cilliers, Yann Kervran
+    https://polyhaven.com/a/power_box_01
+    -> kit_power_box
   Rollershutter Door (rollershutter_door), by MP
     https://polyhaven.com/a/rollershutter_door
     -> kit_shutter_door
@@ -64,9 +91,18 @@ Sources (name, Poly Haven id, authors, page, what the game made of it):
   Rollershutter Window 02 (rollershutter_window_02), by MP
     https://polyhaven.com/a/rollershutter_window_02
     -> kit_shutter_low
+  Rollershutter Window 03 (rollershutter_window_03), by MP
+    https://polyhaven.com/a/rollershutter_window_03
+    -> kit_shutter_graffiti
+  Security Camera 02 (security_camera_02), by Garrison Gager, Yann Kervran
+    https://polyhaven.com/a/security_camera_02
+    -> kit_camera
   Security Light (security_light), by Maximilian Schuster
     https://polyhaven.com/a/security_light
     -> kit_security_light
+  Standing Chalkboard 01 (standing_chalkboard_01), by ParzivalCG
+    https://polyhaven.com/a/standing_chalkboard_01
+    -> kit_chalkboard
   Street Lamp 01 (street_lamp_01), by Josh Dean
     https://polyhaven.com/a/street_lamp_01
     -> kit_street_lamp
@@ -76,6 +112,9 @@ Sources (name, Poly Haven id, authors, page, what the game made of it):
   Utility Box 02 (utility_box_02), by James Ray Cock
     https://polyhaven.com/a/utility_box_02
     -> kit_utility_box
+  Water Manhole Cover (water_manhole_cover), by Raunox
+    https://polyhaven.com/a/water_manhole_cover
+    -> kit_manhole
   Wooden Military Crate (wooden_military_crate), by Prabhjinder Singh
     https://polyhaven.com/a/wooden_military_crate
     -> kit_crates, kit_crates_tall

@@ -152,6 +152,7 @@ export function build() {
     spawns(mb);
     zones(mb);
     lights(mb);
+    dress(mb);
   });
 
   b.zone('alley_c', 'SHUTTER ALLEY', [-7, -36], [7, -23]);
@@ -267,34 +268,104 @@ function spans(a0, a1, holes) {
   return out;
 }
 
+/** What a facade front is: [kit prop, width, height, sill]. tag: a narrow tagged shutter over the plinth. */
+const FRONTS = Object.freeze({
+  door: ['kit_door', 1.12, 2.26, 0],
+  glass: ['kit_door_glass', 1.48, 2.81, 0],
+  shop: ['kit_shopfront', 2.84, 2.02, 0.45],
+  tag: ['kit_shutter_graffiti', 0.98, 1.55, 0.45],
+});
+
+/** A fixed pseudo-random 0..1 per window, integer maths only (the two halves differ: the mirror does not repeat them). */
+function pick(b, a, y, face) {
+  let h = (Math.round(a * 100) * 73856093) ^ (Math.round(y * 100) * 19349663) ^ (Math.round(face * 100) * 83492791) ^ (b.isMirrored ? 0x5bd1e995 : 0);
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+  h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
+  h ^= h >>> 15;
+  return (h >>> 0) / 4294967296;
+}
+
+/**
+ * The engine's generated dressing (decals and cables are drawn by code, not CC0 assets) is kept to
+ * wear and paint on the ground and walls and thin overhead wires, behind this one switch: false
+ * strips it all. The owner's rule is real assets; on 2026-11-30 the lead asked for ground wear and
+ * overhead wires, and the report flags them to the owner as generated.
+ */
+const WEAR = true;
+const paint = (b, kind, pos, opts) => WEAR && b.decal(kind, pos, opts);
+const wire = (b, a, c, opts) => WEAR && b.cable(a, c, opts);
+
 /**
  * Dressing on one facade: a concrete plinth course, a string course over the ground floor, a
- * coping at the top, and shuttered windows (kit_shutter_low over a concrete sill) in rows.
- * axis 'z': the face is the plane z = face, running along x from a0 to a1; axis 'x': the plane
+ * coping at the top, windows in rows, street fronts, downpipes, and grime where the wall meets the
+ * ground. axis 'z': the face is the plane z = face, running along x from a0 to a1; axis 'x': the plane
  * x = face, running along z. dir: the side the face looks to (+1 or -1). holes: [a0, a1, y0, y1]
- * openings the courses stop at. windows: [[a, y], ...] bottom centre of each shutter. courses: false
+ * openings the courses stop at. windows: [[a, y, kind?], ...] bottom centre of each window: glazed
+ * (kit_window in brick jambs under a concrete lintel, on a concrete sill) or shuttered (kit_shutter_low
+ * over a sill), about one in four shuttered unless `kind` says. fronts: [[a, kind], ...] FRONTS at the
+ * ground floor. pipes: [a, ...] downpipes from the ground to a hopper under the coping. courses: false
  * for the upper wall a block shows over a lower neighbour (the coping only).
  */
-function facade(b, { axis, face, dir, a0, a1, top, holes = [], windows = [], courses = true }) {
+function facade(b, { axis, face, dir, a0, a1, top, holes = [], windows = [], fronts = [], pipes = [], courses = true }) {
   const off = 0.006;
-  const put = (u0, u1, y0, y1, proud) => {
+  const put = (u0, u1, y0, y1, proud, surface = CONC) => {
     const f0 = dir > 0 ? face + off : face - off - proud;
     const f1 = dir > 0 ? face + off + proud : face - off;
-    if (axis === 'z') b.trim([u0, y0, f0], [u1, y1, f1], CONC);
-    else b.trim([f0, y0, u0], [f1, y1, u1], CONC);
+    if (axis === 'z') b.trim([u0, y0, f0], [u1, y1, f1], surface);
+    else b.trim([f0, y0, u0], [f1, y1, u1], surface);
   };
+  const cuts = holes.concat(fronts.map(([a, kind]) => {
+    const [, w, h, sill] = FRONTS[kind];
+    return [a - w / 2 - 0.14, a + w / 2 + 0.14, sill, sill + h + 0.22];
+  }));
   const course = (y0, y1, proud) => {
-    const cuts = holes.filter((h) => h[3] > y0 && h[2] < y1).map((h) => [h[0], h[1]]);
-    for (const [u0, u1] of spans(a0, a1, cuts)) put(u0, u1, y0, y1, proud);
+    const at = cuts.filter((h) => h[3] > y0 && h[2] < y1).map((h) => [h[0], h[1]]);
+    for (const [u0, u1] of spans(a0, a1, at)) put(u0, u1, y0, y1, proud);
   };
   if (courses) course(0, 0.42, 0.03);
   if (courses && top > 4.5) course(3.55, 3.7, 0.05);
   put(a0, a1, top - 0.24, top + 0.04, 0.08);
   const side = axis === 'z' ? (dir > 0 ? 's' : 'n') : dir > 0 ? 'e' : 'w';
-  for (const [a, y] of windows) {
-    if (axis === 'z') fix(b, 'kit_shutter_low', a, y, face, side);
-    else fix(b, 'kit_shutter_low', face, y, a, side);
-    put(a - 0.9, a + 0.9, y - 0.1, y - 0.02, 0.12);
+  const at = (type, a, y) => (axis === 'z' ? fix(b, type, a, y, face, side) : fix(b, type, face, y, a, side));
+  const wall = (kind, a, y, w, h, opacity) => {
+    const pos = axis === 'z' ? [a, y, face] : [face, y, a];
+    paint(b, kind, pos, { normal: axis === 'z' ? [0, 0, dir] : [dir, 0, 0], size: [w, h], opacity });
+  };
+  // A reveal: brick jambs flush with the frame's lip, a concrete lintel over it.
+  const reveal = (a, y, w, h, depth) => {
+    put(a - w / 2 - 0.12, a - w / 2, y, y + h, depth, BRICK);
+    put(a + w / 2, a + w / 2 + 0.12, y, y + h, depth, BRICK);
+    put(a - w / 2 - 0.16, a + w / 2 + 0.16, y + h, y + h + 0.2, depth + 0.02);
+  };
+  for (const [a, y, kind] of windows) {
+    const r = pick(b, a, y, face);
+    if ((kind || (r < 0.26 ? 'shutter' : 'glass')) === 'shutter') {
+      at('kit_shutter_low', a, y);
+      put(a - 0.9, a + 0.9, y - 0.1, y - 0.02, 0.12);
+    } else {
+      at('kit_window', a, y);
+      reveal(a, y, 1.56, 1.745, 0.22);
+      put(a - 0.94, a + 0.94, y - 0.09, y, 0.3);
+    }
+    // Rain off the sills streaks the brick under some of them.
+    if (r > 0.7) wall('water_stain', a + (r - 0.85) * 2, y - 0.75, 0.9, 1.2, 0.3 + (r - 0.7));
+  }
+  for (const [a, kind] of fronts) {
+    const [type, w, h, sill] = FRONTS[kind];
+    at(type, a, sill);
+    if (kind !== 'tag') reveal(a, sill, w, h, kind === 'glass' ? 0.26 : 0.24);
+  }
+  // Downpipes: three metres of pipe at a time from the ground, the hopper under the coping.
+  for (const a of pipes) {
+    const head = top - 0.62;
+    for (let y = 0; y + 3 <= head + 1e-6; y += 3) at('kit_pipe', a, y);
+    if (head % 3 > 0.02) at('kit_pipe', a, head - 3);
+    at('kit_pipe_head', a, head);
+    wall('water_stain', a, 0.9, 0.7, 1.6, 0.32);
+  }
+  if (courses) {
+    const low = cuts.filter((h) => h[2] < 0.5).map((h) => [h[0], h[1]]);
+    for (const [u0, u1] of spans(a0, a1, low)) wall('grime', (u0 + u1) / 2, 0.72, u1 - u0, 0.62, 0.36);
   }
 }
 
@@ -383,9 +454,14 @@ function centre(b) {
     b.clip([x0, 2.4, -20], [x1, 3.6, -19.6]);
   }
   b.light([0, 3.3, -17.5], { color: WARM, intensity: 30, range: 11, fixture: 'none' });
-  facade(b, { axis: 'z', face: -23, dir: -1, a0: -7, a1: 7, top: 9.6, holes: [[-5.2, -3.6, 0, 2.3], [3.6, 5.2, 0, 2.3]], windows: grid([-5, 0, 5], [4.2, 7.2]) });
-  facade(b, { axis: 'z', face: -12, dir: 1, a0: -7, a1: 7, top: 9.6, holes: [[-6, 6, 0, 2.3]], windows: grid([-5, 0, 5], [4.2, 7.2]) });
+  facade(b, { axis: 'z', face: -23, dir: -1, a0: -7, a1: 7, top: 9.6, holes: [[-5.2, -3.6, 0, 2.3], [3.6, 5.2, 0, 2.3]], windows: grid([-5, 0, 5], [4.2, 7.2]), pipes: [-6.6] });
+  facade(b, { axis: 'z', face: -12, dir: 1, a0: -7, a1: 7, top: 9.6, holes: [[-6, 6, 0, 2.3]], windows: grid([-5, 0, 5], [4.2, 7.2]), pipes: [6.6] });
   fix(b, 'kit_wall_lamp', -1.7, 2.3, -12, 's');
+  // The corner shop is still trading: its sign, the morning's delivery, a camera over the door.
+  b.prop('kit_chalkboard', 1.9, 0, -11.15, 14);
+  b.prop('kit_boxes', -6.3, 0, -11.45, 6);
+  b.prop('kit_crates_plastic', 6.35, 0, -11.55, 0);
+  fix(b, 'kit_camera', 1.6, 2.55, -12, 's');
 
   // The annexe off the shop's back wall closes the middle of the alley (the spike's box truck). It
   // stands 4.6 m, so the fire escapes (eye at 4.8 m) watch their own half of the alley, not the far gate.
@@ -410,6 +486,11 @@ function centre(b) {
   fix(b, 'kit_aircon', 0.6, 1.4, -7.5, 'n');
   fix(b, 'kit_security_light', -0.7, 2.4, -7.5, 'n');
   fix(b, 'kit_wall_lamp', 0, 2.3, 6, 's');
+  // The checkpoint: hazard stripes along its foot, a camera watching each approach.
+  for (const x of [-1.5, 1.5]) {
+    paint(b, 'hazard_stripes', [x * 1.002, 0.32, -0.75], { normal: [x < 0 ? -1 : 1, 0, 0], size: [12.8, 0.42], opacity: 0.8 });
+    fix(b, 'kit_camera', x, 2.6, -7.1, x < 0 ? 'w' : 'e');
+  }
 
   // The arch: a roofed passage from the street to the courtyard under the south row.
   b.box([-3, 4.2, 6], [3, 4.5, 16], CONC, { kind: 'wall' });
@@ -426,6 +507,10 @@ function centre(b) {
   tWall(b, 'z', 0, 18, 28, 3.0);
   b.prop('kit_sandbags', 0, 0, 17.55, 0);
   b.prop('kit_sandbags', 0, 0, 28.45, 0);
+
+  // The street's wires across the middle span (dress() hangs the rest).
+  for (const dz of [-0.5, 0.5]) wire(b, [-6.5, 5.78, -10.3 + dz], [6.5, 5.78, -10.3 + dz], { sag: 0.45, thickness: 0.022 });
+  wire(b, [-6.5, 4.7, -10.2], [6.5, 4.7, -10.2], { sag: 0.6, thickness: 0.03 });
 
   // Centre-line spawns, authored once so the mirror does not double them.
   b.spawn('ffa', 0, 0, -14.6, 180);
@@ -473,8 +558,11 @@ function factory(b) {
     axis: 'z', face: z1, dir: 1, a0: x0, a1: -1, top: h,
     holes: bays.map(([a, c]) => [a, c, 0, 3.75]),
     windows: grid([-43, -39, -35, -31, -27, -23.75, -19, -15, -11.75, -7, -3], [5.2]),
+    fronts: [[-33, 'tag'], [-17.75, 'door'], [-29, 'tag']],
+    pipes: [-37.2, -20.5],
   });
   fix(b, 'kit_security_light', -41.5, 4.15, z1, 's');
+  fix(b, 'kit_camera', -20.9, 4.0, z1, 's');
 }
 
 // ------------------------------------------------------------- north row ---
@@ -507,13 +595,17 @@ function northRow(b) {
     axis: 'z', face: -23, dir: -1, a0: -37, a1: -7, top: 9.6,
     holes: [[-27, -24, 0, 3.6], [-22.0, -20.8, 0, 2.3], [-19.0, -14.2, 2.4, 5.4]],
     windows: grid(north, [4.2, 7.2], deck),
+    fronts: [[-33, 'tag'], [-12.5, 'door']],
+    pipes: [-33.9, -8.0],
   });
   facade(b, {
     axis: 'z', face: -12, dir: 1, a0: -37, a1: -7, top: 9.6,
     holes: [[-27, -24, 0, 3.6], [-30, -28, 0, 3.0]],
     windows: grid(north, [4.2, 7.2]),
+    fronts: [[-34.8, 'door'], [-22.3, 'door'], [-19.5, 'shop'], [-15.5, 'glass'], [-10.0, 'shop']],
+    pipes: [-23.5, -7.5],
   });
-  facade(b, { axis: 'x', face: -37, dir: -1, a0: -23, a1: -12, top: 11.2, windows: grid([-20, -15], [4.2, 7.2]) });
+  facade(b, { axis: 'x', face: -37, dir: -1, a0: -23, a1: -12, top: 11.2, windows: grid([-20, -15], [4.2, 7.2]), fronts: [[-17.5, 'door']], pipes: [-22.5] });
   // Mass A stands 1.6 m over its neighbours: its upper east wall shows.
   facade(b, { axis: 'x', face: -27, dir: 1, a0: -23, a1: -12, top: 11.2, courses: false });
   fix(b, 'kit_wall_lamp', -22.6, 2.4, -23, 'n');
@@ -521,6 +613,8 @@ function northRow(b) {
   fix(b, 'kit_aircon', -12, 2.6, -12, 's');
   fix(b, 'kit_aircon', -33.5, 2.7, -12, 's');
   fix(b, 'kit_wall_lamp', -24, 2.5, -17.5, 'w');
+  fix(b, 'kit_power_box', -27.6, 1.25, -23, 'n');
+  fix(b, 'kit_power_box', -31.2, 1.25, -12, 's');
   // Kneel-hide cover inside the pass: a finisher coming through it has to round the stack.
   b.prop('kit_crates_tall', -26.4, 0, -17.5, 90);
 }
@@ -632,13 +726,17 @@ function southRow(b) {
     axis: 'z', face: 6, dir: -1, a0: -37, a1: -3, top: 7.2,
     holes: [[-20.4, -18.6, 0, 2.4], [-9.5, -6.5, 4.1, 5.2]],
     windows: grid([-35, -31, -27, -23.5, -20, -16, -4.6], [4.3]),
+    fronts: [[-33.4, 'door'], [-25.0, 'glass'], [-12.6, 'shop'], [-9.0, 'tag'], [-5.0, 'door']],
+    pipes: [-32.3, -18.0],
   });
   facade(b, {
     axis: 'z', face: 16, dir: 1, a0: -37, a1: -3, top: 7.2,
     holes: [[-15, -13, 0, 2.4]],
     windows: grid([-35, -31, -27, -23.5, -19, -10, -6], [4.3]),
+    fronts: [[-33.0, 'door'], [-21.3, 'glass'], [-12.0, 'tag']],
+    pipes: [-29.0, -16.8],
   });
-  facade(b, { axis: 'x', face: -37, dir: -1, a0: 6, a1: 16, top: 8.0, windows: grid([8.5, 13.5], [4.3]) });
+  facade(b, { axis: 'x', face: -37, dir: -1, a0: 6, a1: 16, top: 8.0, windows: grid([8.5, 13.5], [4.3]), fronts: [[11.0, 'door']], pipes: [6.5] });
   facade(b, { axis: 'x', face: -22, dir: 1, a0: 6, a1: 16, top: 8.0, courses: false });
   fix(b, 'kit_shutter_wide', -15.6, 0.3, 6, 'n');
   fix(b, 'kit_wall_lamp', -21.0, 2.5, 6, 'n');
@@ -646,6 +744,8 @@ function southRow(b) {
   fix(b, 'kit_aircon', -29, 2.7, 6, 'n');
   fix(b, 'kit_aircon', -25, 2.7, 16, 's');
   fix(b, 'kit_aircon', -8, 2.7, 16, 's');
+  paint(b, 'rust_streak', [-29, 2.1, 5.996], { normal: [0, 0, -1], size: [0.5, 1.3], opacity: 0.5 });
+  paint(b, 'rust_streak', [-25, 2.1, 16.004], { normal: [0, 0, 1], size: [0.5, 1.3], opacity: 0.5 });
 }
 
 // ------------------------------------------------------------- courtyard ---
@@ -684,6 +784,8 @@ function housing(b) {
     axis: 'z', face: z0, dir: -1, a0: x0, a1: -1, top: h,
     holes: [[-9, -5.5, 0, 3.2]],
     windows: grid([-35, -31, -27, -23, -19, -15, -11, -7, -3], [4.2, 7.4]),
+    fronts: [[-27, 'glass'], [-17.5, 'door'], [-12.6, 'glass']],
+    pipes: [-29.0, -5.0],
   });
   facade(b, { axis: 'x', face: x0, dir: -1, a0: z0, a1: z1, top: h, windows: [[34, 4.2], [34, 7.4]] });
   fix(b, 'kit_shutter_door', -33, 0, z0, 'n');
@@ -743,4 +845,77 @@ function lights(b) {
   // Sodium lamps: just off the lantern on its lane side, outside the post's collision box.
   b.light([-13, 3.35, -10.35], { color: SODIUM, intensity: 40, range: 13, fixture: 'none' });
   b.light([-15, 3.35, 30.05], { color: SODIUM, intensity: 40, range: 13, fixture: 'none' });
+}
+
+// -------------------------------------------------------------- dressing ---
+
+const CREAM = 0xe8e2cf;
+const KERB_YELLOW = 0xd8b24a;
+
+/**
+ * Street life nothing collides with but the utility poles' posts: debris against the walls,
+ * manholes, the overhead wires, and the paint and wear on the ground. Each lane its own story: the
+ * alley the factory's and the shops' back yard, the street a checkpoint thrown across a shopping
+ * street, the car park the flats' (2026-11-30). The two halves differ where it does not matter.
+ */
+function dress(b) {
+  const m = b.isMirrored;
+  // Shutter Alley.
+  b.prop(m ? 'kit_boxes' : 'kit_tyres', -35.7, 0, -30.45, m ? 12 : 20);
+  b.prop('kit_crates_plastic', -24.4, 0, -30.7, m ? 8 : -6);
+  b.prop(m ? 'kit_tyres' : 'kit_boxes', -12.7, 0, -30.5, 30);
+  b.prop('kit_manhole', -15.6, 0, -26.8, 0);
+  // Checkpoint Street.
+  b.prop('kit_tyres', -36.3, 0, -10.9, m ? 160 : 70);
+  b.prop('kit_crates_plastic', -7.3, 0, 5.5, m ? 3 : -4);
+  b.prop('kit_manhole', -24.5, 0, -1.4, 0);
+  b.prop('kit_manhole', -10.8, 0, 2.4, 0);
+  // The car park.
+  b.prop('kit_tyres', -36.0, 0, 30.9, -30);
+  b.prop('kit_crates_plastic', -26.5, 0, 16.45, m ? -5 : 0);
+  b.prop(m ? 'kit_crates_plastic' : 'kit_boxes', -12.0, 0, 31.45, 15);
+  b.prop('kit_manhole', -26.5, 0, 21.4, 0);
+  b.prop('kit_manhole', -14.0, 0, 26.0, 0);
+
+  // Utility poles down the street's north pavement, their wires along it and across to the flats.
+  const poles = [-33.6, -21.0, -6.5];
+  for (const x of poles) b.prop('kit_pole', x, 0, -10.3, 90);
+  for (let i = 0; i + 1 < poles.length; i++) {
+    for (const dz of [-0.5, 0.5]) wire(b, [poles[i], 5.78, -10.3 + dz], [poles[i + 1], 5.78, -10.3 + dz], { sag: 0.45, thickness: 0.022 });
+    wire(b, [poles[i], 4.7, -10.2], [poles[i + 1], 4.7, -10.2], { sag: 0.6, thickness: 0.03 });
+  }
+  wire(b, [-33.6, 5.6, -9.8], [-33.0, 5.3, 6], { sag: 0.7, thickness: 0.02 });
+  wire(b, [-21.0, 5.6, -9.8], [-21.75, 5.2, 6], { sag: 0.8, thickness: 0.02 });
+  wire(b, [-6.5, 5.6, -9.8], [-6.2, 5.6, 6], { sag: 0.6, thickness: 0.02 });
+  wire(b, [-21.0, 5.6, -10.8], [-21.2, 6.6, -12], { sag: 0.1, thickness: 0.02 });
+  wire(b, [-33.6, 5.6, -10.8], [-33.0, 6.6, -12], { sag: 0.1, thickness: 0.02 });
+  // Wires across the alley, factory to flats, and across the car park.
+  wire(b, [-29.0, 7.5, -31], [-28.4, 6.6, -23], { sag: 0.5, thickness: 0.022 });
+  wire(b, [-16.5, 7.5, -31], [-15.5, 6.6, -23], { sag: 0.55, thickness: 0.022 });
+  wire(b, [-24.5, 6.4, 16], [-25.0, 6.4, 32], { sag: 0.9, thickness: 0.022 });
+  wire(b, [-32.8, 6.5, 16], [-33.0, 6.3, 32], { sag: 0.8, thickness: 0.022 });
+
+  // Road paint: the centre line, the kerbs' yellow, the stop line short of the checkpoint.
+  paint(b, 'road_dash', [-19.5, 0, -3], { size: [35, 0.12], opacity: 0.6, color: CREAM });
+  paint(b, 'road_line', [-19.5, 0, -9.32], { size: [35, 0.1], opacity: 0.65, color: KERB_YELLOW });
+  paint(b, 'road_line', [-19.5, 0, 3.32], { size: [35, 0.1], opacity: 0.65, color: KERB_YELLOW });
+  paint(b, 'road_line', [-6.4, 0, -6.3], { size: [0.3, 6.2], opacity: 0.7, color: CREAM });
+  // Parking bays either side of the courtyard's two cars.
+  for (const x of [-33.1, -28.5, -22.1, -17.5]) paint(b, 'road_line', [x, 0, 18.4], { size: [0.12, 4.4], opacity: 0.55, color: CREAM });
+
+  // Wear on the three lanes: oil, cracks, patches, skid marks and standing water.
+  const kinds = ['oil_stain', 'crack', 'patch', 'tyre_marks', 'puddle'];
+  const rows = [[-28.6, -25.4], [-7.0, -1.0, 2.0], [20.6, 26.8, 30.0]];
+  let i = m ? 2 : 0;
+  for (const zs of rows) {
+    for (const z of zs) {
+      for (let x = -35; x <= -8; x += 5.4) {
+        const kind = kinds[i % kinds.length];
+        const w = 1.1 + (i % 5) * 0.28;
+        const h = 0.7 + (i % 4) * 0.22;
+        paint(b, kind, [x + (i % 3) * 0.7, 0, z + ((i * 7) % 5) * 0.2 - 0.4], { size: [w, h], rot: (i % 8) * 15, opacity: 0.3 + (i % 5) * 0.08 });
+        i += 1;
+      }
+    }
+  }
 }
