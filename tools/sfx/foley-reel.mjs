@@ -99,10 +99,10 @@ const GROUPS = [
   { title: 'Bolt rifle reload (Longbow, empty)', cues: squeeze(reload('longbow', true), 1.0, 0.6) },
   { title: 'Machine gun reload (Bulwark; the waits shortened)', cues: squeeze(reload('bulwark', false), 1.3, 1.6) },
   { title: 'Shotgun: three shells, then the pump (Hammer)', cues: squeeze(reload('hammer', true, 3), 0, 0.7).filter((c) => c.t >= 0), note: 'Both on the pump timing of this branch (the slam on the view\'s rack).' },
-  { title: 'Footsteps on concrete: walk, then run', cues: steps('concrete'), note: 'An enemy 3 m away. The recorded steps sit lower on purpose: the synthesised ones were louder than a pistol shot.' },
-  { title: 'Footsteps on metal: walk, then run', cues: steps('metal'), note: 'An enemy 3 m away. The recorded steps sit lower on purpose: the synthesised ones were louder than a pistol shot.' },
-  { title: 'Footsteps on wood: walk, then run', cues: steps('wood'), note: 'An enemy 3 m away. The recorded steps sit lower on purpose: the synthesised ones were louder than a pistol shot.' },
-  { title: 'Footsteps on gravel: walk, then run', cues: steps('gravel'), note: 'An enemy 3 m away. The recorded steps sit lower on purpose: the synthesised ones were louder than a pistol shot.' },
+  { title: 'Footsteps on concrete: walk, then run', cues: steps('concrete'), note: 'An enemy 3 m away. Quieter on purpose: the synthesised steps outdid a pistol shot.' },
+  { title: 'Footsteps on metal: walk, then run', cues: steps('metal'), note: 'An enemy 3 m away. Quieter on purpose: the synthesised steps outdid a pistol shot.' },
+  { title: 'Footsteps on wood: walk, then run', cues: steps('wood'), note: 'An enemy 3 m away. Quieter on purpose: the synthesised steps outdid a pistol shot.' },
+  { title: 'Footsteps on gravel: walk, then run', cues: steps('gravel'), note: 'An enemy 3 m away. Quieter on purpose: the synthesised steps outdid a pistol shot.' },
   {
     title: 'Jump and landing (concrete)',
     cues: [{ t: 0, id: 'jump', gain: 0.5 }, { t: 0.55, id: 'land:concrete', gain: 0.72 * 0.5 }],
@@ -171,7 +171,7 @@ if (video) {
   for (const s of segs) titles.set(s.title, { from: s.card, to: Math.max(titles.get(s.title)?.to ?? 0, s.to), note: s.note });
   for (const [title, w] of titles) {
     draws.push(`drawtext=fontfile='${font}':textfile='${esc(title)}':x=60:y=200:fontsize=48:fontcolor=white:enable='between(t,${w.from.toFixed(2)},${(w.to + 0.3).toFixed(2)})'`);
-    if (w.note) draws.push(`drawtext=fontfile='${font}':textfile='${esc(w.note)}':x=60:y=360:fontsize=22:fontcolor=0x8a9099:enable='between(t,${w.from.toFixed(2)},${(w.to + 0.3).toFixed(2)})'`);
+    if (w.note) draws.push(`drawtext=fontfile='${font}':textfile='${esc(w.note)}':x=60:y=360:fontsize=20:fontcolor=0x8a9099:enable='between(t,${w.from.toFixed(2)},${(w.to + 0.3).toFixed(2)})'`);
   }
   for (const s of segs) {
     const label = s.kind === 'before' ? 'BEFORE  -  synthesised (what the game played)' : 'AFTER  -  recorded (CC0 recordings, this branch)';
