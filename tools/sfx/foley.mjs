@@ -81,12 +81,11 @@ export const FOLEY_SOURCES = {
 };
 
 /**
- * The momentary loudness each id is levelled to (LUFS, 400 ms). The weapon handling keeps the level
- * of the synthesised sound it replaces (main dca75b0), so the mix stays where it was. The footsteps
- * do not: the synthesised ones sat 7 dB apart by surface (sand -17.2, tile -25.4) and a sprinting
- * step on sand came out louder than a pistol shot at the same distance; these are set so that every
- * surface reads alike (hard ones a touch brighter, soft ones a touch quieter) and a sprint step stays
- * under the quietest shot (tests/audio-foley.test.js).
+ * The momentary loudness each id is levelled to (LUFS, 400 ms): the synthesised sound it replaces
+ * (main dca75b0), so the mix stays where it was. Hearing an enemy's steps is the game, so the footsteps
+ * and landings keep today's loudness exactly: each surface's mean over its synthesised variants (the
+ * listener hears them through the same distance, air and occlusion chain, so matching here matches
+ * at 5, 15 and 30 m: tests/audio-foley.test.js).
  */
 export const FOLEY_REFERENCE_LUFS = Object.freeze({
   // the synthesised sounds' own, measured on main dca75b0
@@ -97,11 +96,11 @@ export const FOLEY_REFERENCE_LUFS = Object.freeze({
   'release:rifle': -23.6, 'bolt:open': -20.7, 'bolt:close': -20.5, 'pin_pull': -21.9, 'throw': -19.6, 'knife:world': -22.9,
   'knife:draw': -21.1, 'knife:stab': -21.5, 'knife:metal': -23.9, 'knife:wood': -23.7, 'knife:concrete': -23.2,
   'jump': -22.6, 'vault': -19.5, 'slide': -13.4, 'gear': -28.2, 'body_fall': -17.6, 'respawn': -20.1,
-  // the footsteps and landings: set (below the synthesised ones' -17.2 .. -25.4)
-  'step:concrete': -25.5, 'step:tile': -26, 'step:metal': -25, 'step:wood': -25.5,
-  'step:gravel': -25, 'step:dirt': -26, 'step:sand': -26.5, 'step:soft': -28,
-  'land:concrete': -21, 'land:tile': -21.5, 'land:metal': -20.5, 'land:wood': -21,
-  'land:gravel': -20.5, 'land:dirt': -21.5, 'land:sand': -22, 'land:soft': -23.5,
+  // the footsteps and landings: the mean of each surface's synthesised variants
+  'step:concrete': -23.7, 'step:tile': -25.9, 'step:metal': -21.1, 'step:wood': -21.3,
+  'step:gravel': -18.5, 'step:dirt': -22.8, 'step:sand': -16.5, 'step:soft': -23.7,
+  'land:concrete': -17.8, 'land:tile': -19.0, 'land:metal': -14.8, 'land:wood': -16.2,
+  'land:gravel': -12.8, 'land:dirt': -16.0, 'land:sand': -12.2, 'land:soft': -17.2,
 });
 
 /** Opus and MP3 bit rates of the foley (mono): short, unpitched sounds; 48 kbps Opus keeps them whole. */
@@ -199,7 +198,7 @@ function timeline(h, len, parts, { hp = 90, lp = 0, eq = [], fade = 0.004, tail 
 }
 
 /** A recorded-only recipe: `make(v, h)` returns the mono signal of variant `v`. */
-function rec(id, file, sources, variants, make, { trim = -48, lift = 0, maxPeakDb } = {}) {
+function rec(id, file, sources, variants, make, { trim = -48, lift = 0, maxPeakDb, ceiling, decodedMax, maxLimit = 1.5, passes, chain } = {}) {
   return {
     id,
     file,
@@ -209,9 +208,15 @@ function rec(id, file, sources, variants, make, { trim = -48, lift = 0, maxPeakD
     sources,
     recordedOnly: true,
     lift,
-    // a transient is levelled under its target rather than limited by more than 1.5 dB
-    maxLimit: 1.5,
+    // a transient is levelled under its target rather than limited by more than this (1.5 dB; a step 7)
+    maxLimit,
     maxPeakDb,
+    ceiling,
+    decodedMax,
+    // a heavily limited step takes more passes of level-then-limit to settle on its target
+    passes,
+    // footsteps and landings: measured through the game's chain at 5, 15 and 30 m (measured.json)
+    chain,
     build(v, h) {
       return finish(h, make(v, h), trim);
     },
@@ -254,30 +259,41 @@ const WALKS = {
 };
 
 /**
- * The heel's peak: a sprinting enemy's step, at the step and sprint gains (0.3 x 1.15), peaks at least
- * 1 dB under the quietest shot from the same spot (the P9's, -14.4 dBFS at its gains, decoded): -6.5
- * dBFS. A jump's landing (0.72 of a hard one, at the land gain 0.35) likewise: -4 dBFS.
+ * The heel's peak, decoded. An enemy sprinting 5 m away (the step category's level, the sprint's gain
+ * and the distance gain: -12.6 dB) never out-peaks the quietest gun's shot from the same spot (the
+ * P9's, -14.4 dBFS decoded at its gains, -14.8 at 5 m by its own reach): both of a step's copies decode
+ * to -2.5 dBFS at most (its ceiling, and `decodedMax`: one that overshoots is limited 1 dB harder and
+ * encoded again). To keep today's loudness under it a step may be limited by up to 7 dB (a footstep's
+ * crest is 20-24 dB, the synthesised ones' 6-8). A jump's landing (0.72 of a hard one) has room to the
+ * usual -1 dBFS.
  */
-export const STEP_PEAK_DB = -6.5;
-export const LAND_PEAK_DB = -4;
+export const STEP_PEAK_DB = -2.5;
+export const LAND_PEAK_DB = -1;
+/** How much limiting a step or a landing may take to reach today's loudness under its peak. */
+export const STEP_MAX_LIMIT = 7;
+export const LAND_MAX_LIMIT = 10;
+
+/** How a step and a landing are levelled: today's loudness, under their peak, measured through the chain (walking; a jump's landing). */
+const STEP_LEVEL = Object.freeze({ ceiling: 10 ** (STEP_PEAK_DB / 20), decodedMax: 10 ** (STEP_PEAK_DB / 20), maxLimit: STEP_MAX_LIMIT, passes: 24, chain: Object.freeze({ cat: 'step', gain: 0.8 }) });
+const LAND_LEVEL = Object.freeze({ ceiling: 0.89, maxLimit: LAND_MAX_LIMIT, passes: 24, chain: Object.freeze({ cat: 'land', gain: 0.72 }) });
 
 /** The sand landings: the jumps of the wet sand walk. */
 const SAND_JUMPS = [39.325, 41.975, 47.205];
 
 function stepRecipe(cls) {
   const w = WALKS[cls];
-  return rec(`step:${cls}`, `step-${cls}`, [w.src], w.steps.length, (v, h) => cut(h, w.src, w.steps[v], { len: w.len, hold: 0.05, tau: w.tau, hp: w.hp, eq: w.eq }), { maxPeakDb: STEP_PEAK_DB });
+  return rec(`step:${cls}`, `step-${cls}`, [w.src], w.steps.length, (v, h) => cut(h, w.src, w.steps[v], { len: w.len, hold: 0.05, tau: w.tau, hp: w.hp, eq: w.eq }), STEP_LEVEL);
 }
 
 function landRecipe(cls) {
   const w = WALKS[cls];
   // the jumps' crunch builds: the loudest of it put 30 ms in, its lead faded
-  if (cls === 'sand') return rec('land:sand', 'land-sand', [w.src], SAND_JUMPS.length, (v, h) => timeline(h, 0.45, [[w.src, SAND_JUMPS[v] - 0.06, SAND_JUMPS[v] + 0.5, SAND_JUMPS[v] - 0.03, SAND_JUMPS[v] + 0.2, 0.03]], { hp: w.hp }), { maxPeakDb: LAND_PEAK_DB });
+  if (cls === 'sand') return rec('land:sand', 'land-sand', [w.src], SAND_JUMPS.length, (v, h) => timeline(h, 0.45, [[w.src, SAND_JUMPS[v] - 0.06, SAND_JUMPS[v] + 0.5, SAND_JUMPS[v] - 0.03, SAND_JUMPS[v] + 0.2, 0.03]], { hp: w.hp }), LAND_LEVEL);
   return rec(`land:${cls}`, `land-${cls}`, [w.src], 2, (v, h) => {
     const o = { len: w.len + (cls === 'wood' ? 0.04 : 0.12), hold: 0.07, tau: w.tau * 1.5, hp: w.hp, eq: w.eq };
     const [a, b] = v === 0 ? w.land : [w.land[1], w.land[0]];
     return boots(h, cut(h, w.src, a, o), cut(h, w.src, b, o), v === 0 ? 0.028 : 0.036);
-  }, { maxPeakDb: LAND_PEAK_DB });
+  }, LAND_LEVEL);
 }
 
 // ------------------------------------------------------------ handling --

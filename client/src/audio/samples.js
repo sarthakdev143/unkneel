@@ -12,6 +12,8 @@
 
 import { SAMPLE_FILES } from './sampleFiles.js';
 import { AFTER_GUNS, PER_MAP, FOREGROUND_LATER } from './recordedOnly.js';
+import { footstepClass, handlingFamily, reloadTimeline } from './mix.js';
+import { WEAPONS } from '../../../shared/weapons.js';
 
 /** Opus in WebM where the browser plays it, else the MP3 copy. */
 export const SAMPLE_FORMATS = Object.freeze(['webm', 'mp3']);
@@ -49,6 +51,33 @@ export function gunSampleIds(first = [], table = SAMPLE_FILES) {
   const all = Object.keys(table).filter((id) => id.startsWith('shot:'));
   const lead = first.map((w) => `shot:${w}`).filter((id) => all.includes(id));
   return [...lead, ...all.filter((id) => !lead.includes(id))];
+}
+
+/**
+ * The foley a match needs from its first second, asked for while it loads (ahead of the hold on the
+ * rest of the foley): the steps and landings of every footstep class its map is built of (its
+ * solids' surfaces), the jump and the kit, and the handling of the loadout's guns (draw, dry fire,
+ * the manual cycle, every reload step). Only ids with files.
+ * @param {{solids?: ArrayLike<{surface: string}>}|null} mapDef @param {string[]} loadout weapon ids
+ * @param {Record<string, any>} [table]
+ */
+export function matchFoleyIds(mapDef, loadout = [], table = SAMPLE_FILES) {
+  const ids = [];
+  const classes = new Set();
+  const solids = mapDef && mapDef.solids ? mapDef.solids : [];
+  for (let i = 0; i < solids.length; i++) classes.add(footstepClass(solids[i].surface));
+  for (const c of classes) ids.push(`step:${c}`);
+  for (const c of classes) ids.push(`land:${c}`);
+  ids.push('jump', 'gear', 'holster', 'ads:in', 'ads:out');
+  for (const w of loadout) {
+    const def = WEAPONS[w];
+    if (!def) continue;
+    const fam = handlingFamily(def);
+    ids.push(`draw:${fam}`, `dry:${fam}`);
+    if (def.cycleTime > 0) ids.push(`cycle:${def.action}`);
+    for (const empty of [false, true]) for (const c of reloadTimeline(def, empty)) ids.push(c.id);
+  }
+  return [...new Set(ids)].filter((id) => table[id]);
 }
 
 /**
@@ -180,7 +209,8 @@ export function createSamples(deps) {
     for (const ext of formats) {
       try {
         // an id's files together (three or four small requests)
-        const low = background(id) && !urgentIds.has(id);
+        // the foley always asks at low priority, even when a match asks for it while it loads
+        const low = background(id);
         // a file that starts after silence of its own (`leads`, seconds) keeps it: its hit is timed from its start
         const buffers = await Promise.all(entry.files.map((f, i) => fetchDecode(f, ext, entry.v, low, entry.leads ? entry.leads[i] : 0)));
         if (disposed) return false;

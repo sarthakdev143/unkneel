@@ -19,7 +19,7 @@ import { createBank } from './bank.js';
 import { createGraph } from './graph.js';
 import { createMusicFiles } from './musicFiles.js';
 import { SAMPLE_FILES } from './sampleFiles.js';
-import { createSamples, gunSampleIds, sampleOrder, mapSampleIds } from './samples.js';
+import { createSamples, gunSampleIds, sampleOrder, mapSampleIds, matchFoleyIds } from './samples.js';
 import { recordedOnlyIds } from './recordedOnly.js';
 import { createPlayer } from './player.js';
 import { createScene } from './scene.js';
@@ -162,6 +162,19 @@ export function createAudio(opts = {}) {
     if (samples) samples.load(gunSampleIds(loadoutWeapons(), table), { urgent: true });
   }
 
+  /** A match is loading. */
+  let matchLoading = false;
+  /**
+   * The match's own foley (samples.js matchFoleyIds: its map's footsteps and landings, the loadout's
+   * handling) while it loads, urgent (the hold on the rest of the foley does not keep it back), behind
+   * the guns: so the first step of the match is a recording, never a silent one.
+   */
+  function loadMatchFoley(mapDef) {
+    if (!samples || !mapDef) return;
+    samples.load(matchFoleyIds(mapDef, loadoutWeapons(), table), { urgent: true });
+    loadGuns();
+  }
+
   /** Start loading after a few seconds idle on the menu (nothing plays: only fetch and decode). */
   function armIdle() {
     if (!samples) return;
@@ -238,6 +251,7 @@ export function createAudio(opts = {}) {
       on(EV.APP_STATE, (e) => {
         // a match loading: its guns first, and no foley request takes bandwidth from its assets
         samples?.pause(e.state === 'loading');
+        matchLoading = e.state === 'loading';
         if (e.state === 'loading') loadGuns();
         else if (e.state === 'menu' && !unlocked) armIdle();
         scene.setMenu(e.state === 'menu' || e.state === 'lobby');
@@ -253,6 +267,7 @@ export function createAudio(opts = {}) {
       on(EV.WORLD_LOADED, (e) => {
         scene.setWorld(e.mapDef || ctx.mapDef || null);
         loadMap();
+        if (matchLoading) loadMatchFoley(e.mapDef || ctx.mapDef || null);
       });
       on(EV.WORLD_UNLOADED, () => {
         scene.setWorld(null);
@@ -293,10 +308,11 @@ export function createAudio(opts = {}) {
     onMatchStart(matchInfo, mapDef) {
       if (!player) return;
       void matchInfo;
-      void mapDef;
       player.clear();
       vitals.reset();
       vitals.setMuffle(0, 0.2);
+      // the match's map and loadout: its footsteps and handling (nothing fetched twice), the guns ahead
+      loadMatchFoley(mapDef || ctx.mapDef || null);
       loadGuns();
       const l = ctx.game?.getLoadout?.();
       if (l && bank) {

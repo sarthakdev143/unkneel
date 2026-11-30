@@ -156,8 +156,8 @@ export function limit(chans, ceiling = 0.94, look = 0.0015, release = 0.04) {
 }
 
 /** Scale channels so their momentary loudness is `lufs`, then limit to `ceiling`; repeated until both hold. */
-export function toLoudness(chans, lufs, ceiling = 0.94) {
-  for (let pass = 0; pass < 6; pass++) {
+export function toLoudness(chans, lufs, ceiling = 0.94, passes = 6) {
+  for (let pass = 0; pass < passes; pass++) {
     const now = momentaryMax(chans);
     const g = dbToGain(lufs - now);
     for (const c of chans) for (let i = 0; i < c.length; i++) c[i] *= g;

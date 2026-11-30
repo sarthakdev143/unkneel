@@ -19,6 +19,7 @@ import { SOURCES } from './sources.mjs';
 import { RECIPES, REFERENCE_LUFS } from './recipes.mjs';
 import { describe } from '../../client/src/audio/synth/analysis.js';
 import { biquad } from '../../client/src/audio/synth/dsp.js';
+import { CATEGORY, distanceGain, airAbsorptionHz } from '../../client/src/audio/mix.js';
 import { SR, decode, encode, writeWav, momentaryMax, meanLoudness, toLoudness, toMeanLoudness, padLoop, resample, peakOf } from './lib.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -246,7 +247,7 @@ for (const r of RECIPES) {
     const cap = r.maxLimit ?? Infinity;
     const vTarget = !mean && over > cap ? target - (over - cap) : target;
     // a bed or an emitter by its mean loudness (its loudest 400 ms say little about a minute of it)
-    chans = mean ? toMeanLoudness(chans, target, ceiling) : toLoudness(chans, vTarget, ceiling);
+    chans = mean ? toMeanLoudness(chans, target, ceiling) : toLoudness(chans, vTarget, ceiling, r.passes);
     // `maxPeakDb`: a peak cap under the ceiling (a footstep's heel never peaks over a shot's)
     if (r.maxPeakDb !== undefined) {
       const k = Math.min(1, 10 ** (r.maxPeakDb / 20) / peakOf(chans));
@@ -299,6 +300,13 @@ for (const r of RECIPES) {
       decodeTrim *= k;
       for (const c of chans) for (let i = 0; i < c.length; i++) c[i] *= k;
     }
+    // `decodedMax`: a cap of its own on what its copies decode to (a footstep's heel): built again with
+    // a ceiling 1 dB lower (limited harder, as loud)
+    if (r.decodedMax && decodedPeak > r.decodedMax + 1e-4 && attempt < 6) {
+      console.log(`${r.id.padEnd(20)} ${name.padEnd(20)} decoded ${(20 * Math.log10(decodedPeak)).toFixed(2)} dBFS: again, 1 dB harder`);
+      continue;
+    }
+    if (r.decodedMax && decodedPeak > r.decodedMax + 1e-4) throw new Error(`${r.id} v${v}: decoded ${decodedPeak} over ${r.decodedMax}`);
     if (groupOver.length && attempt < 5) {
       console.log(`${r.id.padEnd(20)} ${name.padEnd(20)} decoded ${groupOver.map(([o, q]) => `${o.split('.').pop()} ${(20 * Math.log10(q)).toFixed(2)} dBFS`).join(', ')}: again, 1 dB lower`);
       continue;
@@ -320,6 +328,22 @@ for (const r of RECIPES) {
     for (const c of chans) for (let i = 0; i < Math.min(lead, c.length); i++) if (Math.abs(c[i]) > 0.003) { lead = i; break; }
     leads.push(Math.round((lead / SR) * 1000) / 1000);
     each.push({ leadMs: Math.round((lead / SR) * 10000) / 10, onsetMs: Math.round((on / SR) * 10000) / 10, peakMs: Math.round((at / SR) * 10000) / 10, lufs: Math.round(level * 10) / 10, peakDb: Math.round(20 * Math.log10(p) * 10) / 10, decodedDb: Math.round(20 * Math.log10(Math.max(1e-9, decodedPeak)) * 100) / 100, decodeTrimDb: Math.round(20 * Math.log10(decodeTrim) * 10) / 10, lenMs: Math.round((chans[0].length / SR) * 1000), limited: Math.max(0, Math.round(Math.min(over, cap) * 10) / 10) });
+    // `chain`: its loudness at the listener 5, 15 and 30 m away (the category's level, the cue's gain,
+    // the distance gain and the air's low-pass, as player.js and graph.js apply them)
+    if (r.chain) {
+      const c = CATEGORY[r.chain.cat];
+      const e = each[each.length - 1];
+      e.chain = {};
+      for (const d of [5, 15, 30]) {
+        const g = c.gain * r.chain.gain * distanceGain(d, c.ref, c.max, c.rolloff);
+        const ys = chans.map((ch) => {
+          const y = Float32Array.from(ch, (x) => x * g);
+          biquad(y, 'lp', Math.min(20000, airAbsorptionHz(d, c.air)), 0.707);
+          return y;
+        });
+        e.chain[d] = Math.round(momentaryMax(ys) * 10) / 10;
+      }
+    }
     if (WAV) writeWav(join(WAV, `${name}.wav`), chans);
     for (const out of outs) {
       const buf = readFileSync(out);

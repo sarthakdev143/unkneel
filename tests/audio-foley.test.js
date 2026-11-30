@@ -10,10 +10,12 @@ import { fileURLToPath } from 'node:url';
 import { SAMPLE_FILES } from '../client/src/audio/sampleFiles.js';
 import { createSamples, trimLead } from '../client/src/audio/samples.js';
 import { createBank } from '../client/src/audio/bank.js';
-import { CATEGORY, STEP_KIND, WEAPON_LEVEL, KNIFE_STAB_THRUST, HEARD_FLOOR, distanceGain } from '../client/src/audio/mix.js';
+import { CATEGORY, STEP_KIND, KNIFE_STAB_THRUST, HEARD_FLOOR, distanceGain, airAbsorptionHz } from '../client/src/audio/mix.js';
+import { biquad } from '../client/src/audio/synth/dspCore.js';
+import { momentaryMax } from '../tools/sfx/lib.mjs';
 import { accentOf } from '../client/src/audio/synth/mech.js';
 import { buildCatalogue } from '../client/src/audio/synth/catalogue.js';
-import { WEAPONS, WEAPON_LIST } from '../shared/weapons.js';
+import { WEAPONS } from '../shared/weapons.js';
 import { FOOTSTEP_CLASSES } from '../shared/materials.js';
 import { FOLEY_SCOPE, FOLEY_NOT_COVERED, FOLEY_SOURCES, FOLEY_RECIPES, FOLEY_REFERENCE_LUFS, FOLEY_RATE, STEP_PEAK_DB, LAND_PEAK_DB } from '../tools/sfx/foley.mjs';
 import { REFERENCE_LUFS } from '../tools/sfx/recipes.mjs';
@@ -104,47 +106,70 @@ test('foley: within its size budget, at the foley bit rates', () => {
   assert.deepEqual({ ...FOLEY_RATE }, { webm: 48, mp3: 64 });
 });
 
-test('foley: levelled to the frozen targets; a sprinting step, even a hard landing, stays under the quietest shot', () => {
+test('foley: levelled to the frozen targets (under one only where a cap held it)', () => {
   for (const id of covered) {
     const m = MEASURED[id];
     assert.ok(m, `${id} was measured by the build`);
     assert.equal(m.target, REFERENCE_LUFS[id] ?? FOLEY_REFERENCE_LUFS[id], `${id}: the frozen target`);
+    const recipe = FOLEY_RECIPES.find((r) => r.id === id);
     for (const [i, v] of m.variants.entries()) {
-      // at the target, or under it where reaching it would take more than 1.5 dB of limiting (a sharp click)
       assert.ok(v.lufs <= m.target + 0.5 && v.lufs >= m.target - 8, `${id} v${i}: ${v.lufs} LUFS against ${m.target}`);
-      // under it only where a cap held it: the limiter's 1.5 dB, a step's or landing's peak cap, or a lossy copy at -0.3 dBFS decoded
-      const recipe = FOLEY_RECIPES.find((r) => r.id === id);
-      const capped = v.limited >= 1.4 || (recipe.maxPeakDb !== undefined && v.peakDb >= recipe.maxPeakDb - 0.1) || v.decodeTrimDb < 0;
+      // under it only where a cap held it: the limiter's cap, a peak cap, or a lossy copy at -0.3 dBFS decoded
+      const capped = v.limited >= recipe.maxLimit - 0.1 || (recipe.maxPeakDb !== undefined && v.peakDb >= recipe.maxPeakDb - 0.1) || v.decodeTrimDb < 0;
       if (v.lufs < m.target - 0.6) assert.ok(capped, `${id} v${i}: under its target only where a cap held it`);
-      assert.ok(v.limited <= 1.55, `${id} v${i}: limited ${v.limited} dB`);
+      assert.ok(v.limited <= recipe.maxLimit + 0.05, `${id} v${i}: limited ${v.limited} dB`);
     }
-  }
-  // the quietest shot at its own position: its file's loudness, its class level, the category's
-  const db = (g) => 20 * Math.log10(g);
-  const shot = Math.min(...WEAPON_LIST.filter((w) => w.soundClass).map((w) => REFERENCE_LUFS[`shot:${w.id}`] + db(WEAPON_LEVEL[w.soundClass] * CATEGORY.shot.gain)));
-  for (const c of FOOTSTEP_CLASSES) {
-    const step = MEASURED[`step:${c}`];
-    if (!step) continue;
-    const sprint = Math.max(...step.variants.map((v) => v.lufs)) + db(CATEGORY.step.gain * STEP_KIND.sprint.gain);
-    assert.ok(sprint <= shot - 2, `a sprint step on ${c} (${sprint.toFixed(1)}) is 2 LU under the quietest shot (${shot.toFixed(1)})`);
-    const land = MEASURED[`land:${c}`];
-    // a jump's landing (about 0.72 of a hard one) at full level, a hard landing at its most (1.25 x 1.2)
-    const typical = Math.max(...land.variants.map((v) => v.lufs)) + db(CATEGORY.land.gain * 0.72);
-    assert.ok(typical <= shot, `a landing on ${c} (${typical.toFixed(1)}) under the quietest shot (${shot.toFixed(1)})`);
   }
 });
 
-test('foley: by peak too, a sprinting step and a jump\'s landing stay under the quietest shot; every file decodes under -0.3 dBFS', () => {
-  // the P9's shot at its class level and the shot category's gain, decoded from its files (2026-11-30)
-  const QUIETEST_SHOT_PEAK_DB = -14.4;
-  const db = (g) => 20 * Math.log10(g);
+/** Today's (main's) synthesised footsteps and landings at the listener, `d` m away: the same chain the build measures the recordings through. */
+function synthAt(id, cat, gain, d) {
+  const e = buildCatalogue().find((x) => x.id === id);
+  const c = CATEGORY[cat];
+  const g = c.gain * gain * distanceGain(d, c.ref, c.max, c.rolloff);
+  let sum = 0;
+  for (let v = 0; v < e.variants; v++) {
+    const y = Float32Array.from(e.render(v).channels[0], (x) => x * g);
+    biquad(y, 'lp', Math.min(20000, airAbsorptionHz(d, c.air)), 0.707);
+    sum += momentaryMax([y]);
+  }
+  return sum / e.variants;
+}
+
+test('foley: an enemy\'s footsteps at 5, 15 and 30 m are as loud as today\'s (within 1.5 LU, through the distance and air chain); landings close', () => {
   for (const c of FOOTSTEP_CLASSES) {
-    const step = Math.max(...MEASURED[`step:${c}`].variants.map((v) => v.peakDb));
-    assert.ok(step <= STEP_PEAK_DB + 0.05, `step:${c} peaks at ${step} dBFS`);
-    const sprint = step + db(CATEGORY.step.gain * STEP_KIND.sprint.gain);
-    assert.ok(sprint <= QUIETEST_SHOT_PEAK_DB - 1, `a sprint step on ${c} peaks at ${sprint.toFixed(1)}, the quietest shot at ${QUIETEST_SHOT_PEAK_DB}`);
-    const land = Math.max(...MEASURED[`land:${c}`].variants.map((v) => v.peakDb));
-    assert.ok(land <= LAND_PEAK_DB + 0.05 && land + db(CATEGORY.land.gain * 0.72) <= QUIETEST_SHOT_PEAK_DB - 1, `land:${c} peaks at ${land} dBFS`);
+    for (const d of [5, 15, 30]) {
+      const rec = MEASURED[`step:${c}`].variants.reduce((s, v) => s + v.chain[d], 0) / MEASURED[`step:${c}`].variants.length;
+      const today = synthAt(`step:${c}`, 'step', STEP_KIND.walk.gain, d);
+      assert.ok(Math.abs(rec - today) <= 1.5, `step:${c} at ${d} m: ${rec.toFixed(1)} LUFS, today ${today.toFixed(1)}`);
+      const land = MEASURED[`land:${c}`].variants.reduce((s, v) => s + v.chain[d], 0) / MEASURED[`land:${c}`].variants.length;
+      const landToday = synthAt(`land:${c}`, 'land', 0.72, d);
+      // a landing's recorded crunch is peakier than the synthesised thud: at most 4 LU under it, never over
+      assert.ok(land <= landToday + 1.5 && land >= landToday - 4, `land:${c} at ${d} m: ${land.toFixed(1)} LUFS, today ${landToday.toFixed(1)}`);
+    }
+  }
+});
+
+test('foley: by peak, an enemy\'s sprinting step and a jump\'s landing never out-peak the quietest shot from the same distance; every file decodes under -0.3 dBFS', () => {
+  // the P9's shot at its class level and the shot category's gain, decoded from its files (2026-11-30),
+  // carried by its own reach (WEAPON_REACH: the pistol's 0.75)
+  const PISTOL_PEAK_DB = -14.4;
+  const PISTOL_REACH = 0.75;
+  const db = (g) => 20 * Math.log10(g);
+  const shot = CATEGORY.shot;
+  for (const c of FOOTSTEP_CLASSES) {
+    // what the player hears: the louder of each file's decoded copies
+    const step = Math.max(...MEASURED[`step:${c}`].variants.map((v) => v.decodedDb));
+    const land = Math.max(...MEASURED[`land:${c}`].variants.map((v) => v.decodedDb));
+    assert.ok(step <= STEP_PEAK_DB + 0.01, `step:${c} decodes to ${step} dBFS`);
+    assert.ok(Math.max(...MEASURED[`land:${c}`].variants.map((v) => v.peakDb)) <= LAND_PEAK_DB + 0.05, `land:${c} peaks at ${land} dBFS`);
+    for (const d of [5, 15, 30]) {
+      const pistol = PISTOL_PEAK_DB + db(distanceGain(d, shot.ref * PISTOL_REACH, shot.max * PISTOL_REACH, shot.rolloff));
+      const sprint = step + db(CATEGORY.step.gain * STEP_KIND.sprint.gain * distanceGain(d, CATEGORY.step.ref, CATEGORY.step.max, CATEGORY.step.rolloff));
+      assert.ok(sprint <= pistol, `a sprint step on ${c} at ${d} m peaks at ${sprint.toFixed(1)}, the pistol at ${pistol.toFixed(1)}`);
+      const landing = land + db(CATEGORY.land.gain * 0.72 * distanceGain(d, CATEGORY.land.ref, CATEGORY.land.max, CATEGORY.land.rolloff));
+      assert.ok(landing <= pistol, `a landing on ${c} at ${d} m peaks at ${landing.toFixed(1)}, the pistol at ${pistol.toFixed(1)}`);
+    }
   }
   for (const id of covered) {
     for (const [i, v] of MEASURED[id].variants.entries()) assert.ok(v.decodedDb <= -0.3, `${id} v${i} decodes to ${v.decodedDb} dBFS`);
@@ -363,7 +388,7 @@ test('engine: a footstep while its files are on their way is silent (never the s
   }
 });
 
-test('engine: a match loading holds every foley request (the guns go first); they start once it is live', async () => {
+test('engine: a match loading holds every foley request it has not asked for (the guns go first); they start once it is live', async () => {
   const had = Object.prototype.hasOwnProperty.call(globalThis, 'window');
   const before = globalThis.window;
   globalThis.window = { AudioContext: FakeAudioContext };
@@ -478,6 +503,63 @@ test('gate: no id of either recorded-only scope (the world, the foley, every cut
     assert.ok(ac.sources.length > n, 'a fallback id plays its recipe (the harness can hear a synth)');
   } finally {
     audio.dispose();
+    if (had) globalThis.window = before;
+    else delete globalThis.window;
+  }
+});
+
+test('samples: a match asks for its map\'s footsteps and landings and its loadout\'s handling, nothing else', async () => {
+  const { matchFoleyIds } = await import('../client/src/audio/samples.js');
+  const ids = matchFoleyIds({ solids: [{ surface: 'concrete' }, { surface: 'asphalt' }, { surface: 'metal_plate' }, { surface: 'sandbag' }] }, ['longbow', 'p9']);
+  for (const id of ['step:concrete', 'step:metal', 'step:soft', 'land:concrete', 'land:metal', 'land:soft', 'jump', 'gear', 'draw:rifle', 'draw:pistol', 'dry:rifle', 'dry:pistol', 'cycle:bolt_manual', 'bolt:open', 'bolt:close', 'mag_out:bolt', 'mag_in:bolt', 'mag_out:pistol', 'mag_in:pistol', 'release:pistol']) {
+    assert.ok(ids.includes(id), id);
+  }
+  for (const id of ['step:sand', 'step:wood', 'cycle:pump', 'belt:open', 'mag_in:rifle']) assert.ok(!ids.includes(id), `${id}: not this map's or loadout's`);
+  assert.ok(ids.every((id) => SAMPLE_FILES[id]), 'only ids with files');
+});
+
+test('engine: the first footstep of a fresh match (PLAY the first click) plays its recording', async () => {
+  const had = Object.prototype.hasOwnProperty.call(globalThis, 'window');
+  const before = globalThis.window;
+  globalThis.window = { AudioContext: FakeAudioContext };
+  FakeAudioContext.prototype.decodeAudioData = function decodeAudioData() {
+    const b = this.createBuffer(1, 4801, 48000);
+    b.getChannelData(0).fill(0.3);
+    return Promise.resolve(b);
+  };
+  // a real network takes a little while for each file
+  const fetchImpl = (url) => new Promise((resolve) => setTimeout(() => resolve({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) }), 15));
+  const events = createEventBus({ onError: (err) => { throw err; } });
+  let state = 'menu';
+  const ctx = {
+    events,
+    settings: { get: () => undefined },
+    debug: { registerCommand: () => {}, reportError: () => {} },
+    app: { getState: () => state, getLoadedMapId: () => null },
+    game: { getLoadout: () => ({ primary: 'kr7', secondary: 'p9' }), getLocalView: () => null, getLocalState: () => null },
+    engine: null, world: null, mapDef: null,
+  };
+  const audio = createAudio({ fetchImpl, canPlayType: () => 'probably', idleMs: 60000 });
+  audio.init(ctx);
+  try {
+    // PLAY: the first click starts everything loading, and the match load begins at once
+    events.emit(EV.FIRST_GESTURE, {});
+    state = 'loading';
+    events.emit(EV.APP_STATE, { state: 'loading', prev: 'menu' });
+    const mapDef = { id: 'drydock', solids: [{ surface: 'concrete' }, { surface: 'metal_plate' }], lighting: { ambience: 'harbour' }, props: [] };
+    events.emit(EV.WORLD_LOADED, { mapDef });
+    await new Promise((r) => setTimeout(r, 400));
+    state = 'live';
+    events.emit(EV.APP_STATE, { state: 'live', prev: 'loading' });
+    const ac = FakeAudioContext.last;
+    const n = ac.sources.length;
+    events.emit(EV.FOOTSTEP, { playerId: 0, local: true, x: 0, y: 0, z: 0, surface: 'concrete', kind: 'walk' });
+    const step = ac.sources.slice(n);
+    assert.equal(step.length, 1, 'the very first step sounds');
+    assert.equal(step[0].buffer.length, 4801, 'and it is the recording');
+  } finally {
+    audio.dispose();
+    delete FakeAudioContext.prototype.decodeAudioData;
     if (had) globalThis.window = before;
     else delete globalThis.window;
   }
