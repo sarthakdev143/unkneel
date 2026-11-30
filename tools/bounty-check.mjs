@@ -174,6 +174,13 @@ try {
     b.want.yaw = yawTo(human.state.x - x, human.state.z - z);
     s.yaw = b.want.yaw;
   };
+  // The bots fought until they became puppets: a human killed meanwhile respawns first (then it is staged).
+  for (const end = Date.now() + 30000; !(human.hasEntity && human.state.alive) && Date.now() < end; ) await sleep(200);
+  await page.waitForFunction(() => window.__bl.ctx.game.getLocalView().alive, null, { timeout: 30000, polling: 200 });
+  for (const b of puppets.values()) {
+    if (!b.player.state.alive) b.player.respawnAt = match.time;
+  }
+  await sleep(500);
   for (const b of puppets.values()) placeAt(b, -21, 8 + b.player.id * 1.5);
   Object.assign(human.state, { x: PLAYER_AT.x, y: 0, z: PLAYER_AT.z, vx: 0, vy: 0, vz: 0, onGround: true, fallPeakY: 0, pitch: 0 });
   await sleep(1500);
