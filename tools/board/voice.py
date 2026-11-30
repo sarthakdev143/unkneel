@@ -45,7 +45,10 @@ def main(spec_path, out):
     model = WhisperModel('base.en', device='cpu', compute_type='int8')
 
     def hear(path):
-        segs, _ = model.transcribe(path, beam_size=5, language='en', vad_filter=False)
+        # decoded here (16 kHz mono float) and handed over as samples: newer PyAV builds break faster-whisper's own decoder
+        raw = subprocess.run(['ffmpeg', '-nostdin', '-loglevel', 'error', '-i', path, '-f', 'f32le', '-ac', '1', '-ar', '16000', '-'], check=True, capture_output=True).stdout
+        pcm = np.frombuffer(raw, dtype=np.float32)
+        segs, _ = model.transcribe(pcm, beam_size=5, language='en', vad_filter=False)
         return ' '.join(s.text.strip() for s in segs).strip()
 
     src_dir = os.path.join(out, 'voice-src')
