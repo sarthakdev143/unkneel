@@ -165,9 +165,11 @@ function worldAssets() {
         }
         maps[a.id] = { mesh: `/${mesh}`, light };
       }
-      // (buildWorldAssets has initialised the maps: the default map is the first selectable one.)
-      const { defaultMapId } = await import('./shared/maps/index.js');
-      made = { files, manifest: { format: WORLD_ASSET_FORMAT, maps }, defaultMap: defaultMapId() };
+      // The default map as the client's boot finds it (initMaps, then the first selectable map): this config's own
+      // instance of the maps module, which buildWorldAssets's (a separate import) has not initialised.
+      const mapsModule = await import('./shared/maps/index.js');
+      await mapsModule.initMaps();
+      made = { files, manifest: { format: WORLD_ASSET_FORMAT, maps }, defaultMap: mapsModule.defaultMapId() };
     },
     transformIndexHtml: {
       order: 'post',
