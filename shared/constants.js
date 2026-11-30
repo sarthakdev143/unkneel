@@ -518,6 +518,12 @@ export const DECAL_KINDS = Object.freeze([
   'graffiti', // abstract spray scribble (no real-world symbols), walls
   'patch', // rectangular repair patch of different-toned material
   'puddle', // glossy dark water film, ground
+  // Photo decals (CONTRACT 9.7): CC0 ambientCG photos, not painted (client/src/world/decalPhotos.js).
+  'photo_streaks', // rain and moss streaks hanging from a wall's top edge, walls; wide (2:1)
+  'photo_streak', // one leak streak down from a hole or a pipe, walls; tall (1:4)
+  'photo_patch', // a patch of different, worn asphalt, ground
+  'photo_line', // a worn white road line, ground; repeats along size[0]
+  'photo_dash', // the same line dashed (1.5 m on, 1.5 m off) along size[0]
 ]);
 
 // ------------------------------------------------------ room settings -----

@@ -36,6 +36,9 @@ export function sourceList(kit) {
       if (!out.has(key)) out.set(key, { type: 'model', id: part.source, res: kit.modelRes || '1k' });
     }
   }
+  for (const d of kit.decals || []) {
+    for (const id of d.sources) out.set(`acg:${id}`, { type: 'texture', from: 'ambientcg', id, res: d.res || '1K-JPG' });
+  }
   for (const s of kit.surfaces || []) {
     if (s.from === 'ambientcg') out.set(`acg:${s.source}`, { type: 'texture', from: 'ambientcg', id: s.source, res: s.res || '2K-JPG' });
     else out.set(`tex:${s.source}`, { type: 'texture', from: 'polyhaven', id: s.source, res: s.res || '2k', maps: ['Diffuse', 'nor_gl', 'arm'] });

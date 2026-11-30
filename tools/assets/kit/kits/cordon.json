@@ -836,5 +836,66 @@
       "source": "concrete_wall_008",
       "metres": 2.71
     }
+  ],
+  "decals": [
+    {
+      "id": "photo_streaks",
+      "sources": [
+        "Leaking001",
+        "Leaking004",
+        "Leaking002"
+      ],
+      "res": "1K-JPG",
+      "size": [
+        256,
+        128
+      ]
+    },
+    {
+      "id": "photo_streak",
+      "sources": [
+        "Leaking006"
+      ],
+      "res": "1K-JPG",
+      "size": [
+        64,
+        256
+      ],
+      "crop": [
+        0.12,
+        0,
+        0.88,
+        1
+      ]
+    },
+    {
+      "id": "photo_patch",
+      "sources": [
+        "AsphaltDamage001"
+      ],
+      "res": "1K-JPG",
+      "size": [
+        256,
+        256
+      ]
+    },
+    {
+      "id": "photo_line",
+      "sources": [
+        "RoadLines003"
+      ],
+      "res": "1K-JPG",
+      "size": [
+        256,
+        32
+      ],
+      "crop": [
+        0.27,
+        0,
+        0.75,
+        1
+      ],
+      "rotate": 90
+    }
   ]
 }

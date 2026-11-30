@@ -293,7 +293,8 @@ test('the asset rule: kit props and photo surfaces only, nothing generated is dr
   for (const r of def.ramps) if (!PHOTO.has(r.surface)) bad.add(`ramp ${r.surface}`);
   for (const r of def.rounds) if (!PHOTO.has(r.surface)) bad.add(`round ${r.surface}`);
   assert.deepEqual([...bad], []);
-  assert.equal(def.decals.length, 0, 'no generated decals');
+  // Decals: CC0 photos only (the photo_* kinds), never the engine's painted ones.
+  assert.deepEqual([...new Set(def.decals.map((d) => d.kind).filter((k) => !k.startsWith('photo_')))], [], 'no generated decals');
   // One narrow exception (the lead, 2026-11-30): overhead wires, thin catenaries hung well over the
   // street, are modelling like the walls, not generated art.
   for (const c of def.cables) {

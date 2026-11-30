@@ -401,6 +401,7 @@
  * @property {Round[]} rounds          visual cylinders (MapBuilder.cylinder); not collision
  * @property {{y:number, min:Vec2Tuple, max:Vec2Tuple}|null} water  water plane (level y) or null
  * @property {CameraShot[]} cinematic       at least 2 shots
+ * @property {Array<{weight: number, points: number[][]}>} botLanes  lanes bots push down without a lead (MapBuilder.botLanes); [] = toward the enemy's spawns
  * @property {number} hash                  uint32 of the collision data and spawns; the server sends it as MatchInfo.mapHash and the client refuses to play on a mismatch
  */
 /**

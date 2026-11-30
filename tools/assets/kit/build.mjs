@@ -649,6 +649,47 @@ function dilate(images, filled, res) {
   }
 }
 
+// --------------------------------------------------------- photo decals ----
+/**
+ * A photo decal (CONTRACT 9.7, Photo decals): each source, an ambientCG decal set, as its colour with
+ * its opacity for alpha, cropped (`crop`: [x0, y0, x1, y1] fractions), turned (`rotate`: 90) and
+ * fitted into `size`, lossy WebP with alpha. @returns {Promise<Record<string, Buffer>>} by file name
+ */
+export async function buildDecal(d) {
+  const files = {};
+  const [w, h] = d.size;
+  for (let i = 0; i < d.sources.length; i++) {
+    const dir = join(cacheDir(), 'ambientcg', d.sources[i], d.res || '1K-JPG');
+    const pick = (suffix) => {
+      const f = readdirSync(dir).find((n) => n.endsWith(suffix));
+      if (!f) throw new Error(`${d.sources[i]}: no ${suffix} in the cache`);
+      return join(dir, f);
+    };
+    const prep = async (file, channels) => {
+      let img = sharp(file);
+      const meta = await img.metadata();
+      if (d.crop) {
+        const [x0, y0, x1, y1] = d.crop;
+        img = img.extract({ left: Math.round(x0 * meta.width), top: Math.round(y0 * meta.height), width: Math.round((x1 - x0) * meta.width), height: Math.round((y1 - y0) * meta.height) });
+      }
+      if (d.rotate) img = sharp(await img.rotate(d.rotate).toBuffer());
+      img = img.resize(w, h, { fit: 'fill', kernel: 'lanczos3' });
+      return channels === 1 ? img.toColourspace('b-w').extractChannel(0).raw().toBuffer() : img.removeAlpha().toColourspace('srgb').raw().toBuffer();
+    };
+    const rgb = await prep(pick('_Color.jpg'), 3);
+    const a = await prep(pick('_Opacity.jpg'), 1);
+    const rgba = Buffer.alloc(w * h * 4);
+    for (let p = 0; p < w * h; p++) {
+      rgba[p * 4] = rgb[p * 3];
+      rgba[p * 4 + 1] = rgb[p * 3 + 1];
+      rgba[p * 4 + 2] = rgb[p * 3 + 2];
+      rgba[p * 4 + 3] = a[p];
+    }
+    files[`decal-${d.id}-${i}.webp`] = await sharp(rgba, { raw: { width: w, height: h, channels: 4 } }).webp({ quality: d.quality ?? 82, alphaQuality: 90, effort: 6 }).toBuffer();
+  }
+  return files;
+}
+
 // ------------------------------------------------------------- surfaces ----
 const srgbToLinear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 const linearToSrgb = (c) => (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055);
@@ -778,6 +819,7 @@ function licenceText(name, kit, lock) {
   const uses = new Map();
   for (const p of kit.props) for (const part of p.parts || [{ source: p.source }]) uses.set(part.source, [...new Set([...(uses.get(part.source) || []), p.id])]);
   for (const sf of kit.surfaces || []) uses.set(sf.source, [...(uses.get(sf.source) || []), `surface ${sf.id}`]);
+  for (const d of kit.decals || []) for (const id of d.sources) uses.set(id, [...(uses.get(id) || []), `decal ${d.id}`]);
   const rows = [...uses].sort(([a], [b]) => a.localeCompare(b)).map(([id, used]) => {
     const c = lock.credits?.[id] || { name: id, authors: [], url: `https://polyhaven.com/a/${id}` };
     return [`  ${c.name} (${id}), by ${c.authors.join(', ') || 'Poly Haven'}`, `    ${c.url}`, `    -> ${used.join(', ')}`].join('\n');
@@ -785,7 +827,7 @@ function licenceText(name, kit, lock) {
   const legal = readFileSync(join(REPO, 'client/src/materials/detail/LICENSE-CC0.txt'), 'utf8');
   const code = legal.slice(legal.indexOf('Creative Commons Legal Code'));
   // A kit with ambientCG texture sets (Bluestone's grey rock) says so and quotes that licence too.
-  const acg = (kit.surfaces || []).some((sf) => sf.from === 'ambientcg');
+  const acg = (kit.surfaces || []).some((sf) => sf.from === 'ambientcg') || (kit.decals || []).length > 0;
   const acgText = acg
     ? `
 ambientCG (https://ambientcg.com) texture sets, checked at the source on 2026-11-30,
@@ -895,6 +937,11 @@ export async function buildKit(name, { check = false } = {}) {
     log(`surface ${s.id} (${s.source}): mean ${mean}`);
     report[`surface:${s.id}`] = { mean };
     for (const [file, bytes] of Object.entries(files)) outputs[`client/src/materials/photo/${file}`] = bytes;
+  }
+  for (const d of kit.decals || []) {
+    const files = await buildDecal(d);
+    log(`decal ${d.id}: ${d.sources.join(', ')}`);
+    for (const [file, bytes] of Object.entries(files)) outputs[`client/src/world/kits/${name}/${file}`] = bytes;
   }
   outputs[`client/src/world/kits/${name}/LICENSE-CC0.txt`] = Buffer.from(licenceText(name, kit, lock));
   const hashes = Object.fromEntries(Object.entries(outputs).map(([p, b]) => [p, sha256(b)]).sort(([a], [b]) => a.localeCompare(b)));

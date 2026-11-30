@@ -771,6 +771,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {Round[]} rounds          visual cylinders (MapBuilder.cylinder); not collision
  * @property {{y:number, min:Vec2Tuple, max:Vec2Tuple}|null} water  water plane (level y) or null
  * @property {CameraShot[]} cinematic       at least 2 shots
+ * @property {Array<{weight: number, points: number[][]}>} botLanes  lanes bots push down without a lead (MapBuilder.botLanes); [] = toward the enemy's spawns
  * @property {number} hash                  uint32 of the collision data and spawns; the server sends it as MatchInfo.mapHash and the client refuses to play on a mismatch
  */
 /**
@@ -2890,6 +2891,7 @@ palette index 0..15 or a `0xRRGGBB` colour (13.4).
 | `lighting(partialPreset)` | Merged over `DEFAULT_LIGHTING`. |
 | `minimap(minX, minZ, maxX, maxZ)` | Defaults to the bounds. |
 | `cinematic([{pos, look}, ...])` | Menu / loading camera path (auto-generated if omitted). |
+| `botLanes([{weight, points: [[x, z], ...]}, ...])` | Lanes bots push down when they have no enemy to go after (`MapDef.botLanes`, 6.6): a bot picks one by weight and walks to its point nearest the enemy's spawns. Omitted: they push toward the enemy's spawns, as before. |
 | `mirror(mode, fn(b, mirrored), {cx = 0, cz = 0, swapTeams = true})` | Runs `fn` twice, the second time reflected: `'point'` (180° rotation, exact for every prop — prefer it), `'x'`, `'z'`. alpha / bravo spawns swap in the mirrored pass. |
 | `finish({minTeamSpawns, minFfaSpawns, sealed})` → `MapDef` | Expands prop collision (a prop's clip box is cut along the authored solids that reach into it, each piece ending under the ones over it and dropped when none fits: never a pillar in the room above, nor a thin clip under open sky beside a canopy), validates, throws an `Error` listing every problem. |
 
@@ -5843,6 +5845,15 @@ Budgets (`tests/build-size`, re-baselined for Cordon and Bluestone 2026-11-30): 
 and light at most 1,375 KB; one map's mesh and all its light files at most 2,600 KB; every map's files
 together at most 10,900 KB.
 
+**Photo decals** (`world/decalPhotos.js`, maps 2026-11-30). The `photo_*` decal kinds draw CC0
+photos instead of painted art: ambientCG decal sets (colour, with the set's opacity for alpha), cut,
+turned and fitted by `tools/assets/kit` (a kit manifest's `decals`) into small WebP files in that
+kit's folder, credited in its licence file. A decal of a photo kind takes one of its kind's photos
+by its seed into the decal atlas, untinted unless it names a `color`; `photo_line` repeats along
+its width like `road_line` and `photo_dash` dashes it like `road_dash`. The photos are fetched by a
+build that uses the kind (with the lettering face, before the atlas is painted); one that fails is
+reported and its decals stay blank. Without a DOM nothing is painted, as for every decal.
+
 **Kit packs** (`world/kits/`, `tools/assets/kit/`, maps 2026-11-30). A prop whose `PropDef.kit` names a
 kit has no builder file: it is a real CC0 model (Poly Haven), fetched and pinned by SHA-256 into a cache
 outside the repo, set in the prop's frame, welded and simplified (meshoptimizer) to LOD 0 (at most 6,000
@@ -7811,7 +7822,7 @@ PITCH_LIMIT = 1.55334   // 89 degrees
 DT = 1 / 60;  TICK_MS = 1000 / 60
 ```
 
-`DECAL_KINDS`: `oil_stain`, `crack`, `tyre_marks`, `road_line`, `road_dash`, `arrow`, `hazard_stripes`, `stencil_text`, `water_stain`, `grime`, `rust_streak`, `scorch`, `manhole`, `drain`, `sand_drift`, `poster`, `graffiti`, `patch`, `puddle`.
+`DECAL_KINDS`: `oil_stain`, `crack`, `tyre_marks`, `road_line`, `road_dash`, `arrow`, `hazard_stripes`, `stencil_text`, `water_stain`, `grime`, `rust_streak`, `scorch`, `manhole`, `drain`, `sand_drift`, `poster`, `graffiti`, `patch`, `puddle`, and the photo kinds `photo_streaks`, `photo_streak`, `photo_patch`, `photo_line`, `photo_dash` (9.7, Photo decals).
 
 `ERR` codes: `VERSION`, `BAD_MESSAGE`, `RATE_LIMIT`, `NAME_INVALID`, `NOT_IN_ROOM`, `ALREADY_IN_ROOM`, `ROOM_NOT_FOUND`, `ROOM_FULL`, `NOT_HOST`, `BAD_SETTINGS`, `MAP_UNAVAILABLE`, `NOT_ALLOWED`, `SERVER_FULL`.
 

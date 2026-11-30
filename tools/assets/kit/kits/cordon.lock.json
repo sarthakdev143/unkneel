@@ -7,6 +7,13 @@
       ],
       "url": "https://polyhaven.com/a/asphalt_02"
     },
+    "AsphaltDamage001": {
+      "name": "AsphaltDamage001",
+      "authors": [
+        "ambientCG (Lennart Demes)"
+      ],
+      "url": "https://ambientcg.com/a/AsphaltDamage001"
+    },
     "barrel_03": {
       "name": "Barrel 03",
       "authors": [
@@ -92,6 +99,34 @@
       ],
       "url": "https://polyhaven.com/a/industrial_wall_lamp"
     },
+    "Leaking001": {
+      "name": "Leaking001",
+      "authors": [
+        "ambientCG (Lennart Demes)"
+      ],
+      "url": "https://ambientcg.com/a/Leaking001"
+    },
+    "Leaking002": {
+      "name": "Leaking002",
+      "authors": [
+        "ambientCG (Lennart Demes)"
+      ],
+      "url": "https://ambientcg.com/a/Leaking002"
+    },
+    "Leaking004": {
+      "name": "Leaking004",
+      "authors": [
+        "ambientCG (Lennart Demes)"
+      ],
+      "url": "https://ambientcg.com/a/Leaking004"
+    },
+    "Leaking006": {
+      "name": "Leaking006",
+      "authors": [
+        "ambientCG (Lennart Demes)"
+      ],
+      "url": "https://ambientcg.com/a/Leaking006"
+    },
     "metal_trash_can": {
       "name": "Metal Trash Can",
       "authors": [
@@ -169,6 +204,13 @@
         "Yann Kervran"
       ],
       "url": "https://polyhaven.com/a/power_box_01"
+    },
+    "RoadLines003": {
+      "name": "RoadLines003",
+      "authors": [
+        "ambientCG (Lennart Demes)"
+      ],
+      "url": "https://ambientcg.com/a/RoadLines003"
     },
     "rollershutter_door": {
       "name": "Rollershutter Door",
@@ -257,6 +299,12 @@
     }
   },
   "sources": {
+    "ambientcg/AsphaltDamage001/1K-JPG/AsphaltDamage001_1K-JPG.zip": "140618eaa563803d9d291253dd2a945d03ad01659818a61f2b2785c73e57a765",
+    "ambientcg/Leaking001/1K-JPG/Leaking001_1K-JPG.zip": "9b85f082b31107f52143dadb16849bcbeb908c16c2886a6e1689840484c49862",
+    "ambientcg/Leaking002/1K-JPG/Leaking002_1K-JPG.zip": "9f2e98168543b61babef4833362dbe6e1226a948f6ff28c87f7955a32e9fb323",
+    "ambientcg/Leaking004/1K-JPG/Leaking004_1K-JPG.zip": "cdbf711742d3852119d623ef7bc5a9dd64e532b93419a4c65c45cbb3e5a19906",
+    "ambientcg/Leaking006/1K-JPG/Leaking006_1K-JPG.zip": "9f08ba94f7b881addc0925a73aa20f02a404ac9e2bd118c8b5666eb8a883791d",
+    "ambientcg/RoadLines003/1K-JPG/RoadLines003_1K-JPG.zip": "b8f013717b629ba922b04b00cb5b03e48b4326cec95f6d51f46067affa0de8a0",
     "polyhaven/asphalt_02/2k/asphalt_02_arm_2k.jpg": "ed70e88640e4ed51cf1c3e57cb20db26983599b20b867c2526439e3a2c849fea",
     "polyhaven/asphalt_02/2k/asphalt_02_diff_2k.jpg": "28f5ba8690553f192c0e5e1a5ff40f34765b4b93f4cc7059b1a3e9c795b6c28c",
     "polyhaven/asphalt_02/2k/asphalt_02_nor_gl_2k.jpg": "ffe49db71a0fd34c1e259625df66a302a237597d6ef655307987ec4e45bc6f21",

@@ -162,6 +162,15 @@ export function build() {
   b.zone('arch_c', 'ARCH', [-7, 6], [7, 16]);
   b.zone('court_c', 'COURTYARD', [-7, 16], [7, 36]);
 
+  // Three lanes, and the bots play all three: with no enemy to go after they push down one of them,
+  // the alley as often as the street (2026-11-30: left to the push toward the enemy's spawns, which
+  // sit off the street, they put 75% of the downs in the street and arch and 1% in the alley).
+  b.botLanes([
+    { weight: 0.34, points: [[-30, -27], [0, -29.5], [30, -27]] },
+    { weight: 0.33, points: [[-30, -2], [30, -2]] },
+    { weight: 0.33, points: [[-30, 24], [30, 24]] },
+  ]);
+
   // Menu fly-through (and the owner checkpoint's drone loop): a drone down the alley and back up the
   // street at 7-7.5 m (over the street's service wires), over the wires and under the eaves, turning through the east gate yard, then
   // up over the north row's west end and down into the alley again. Under the menu's pace
@@ -289,7 +298,8 @@ function pick(b, a, y, face) {
 
 /**
  * Overhead wires: thin catenaries between poles and walls (modelling, like the walls; the lead,
- * 2026-11-30). The engine's drawn decals are not used: the owner rejects generated presentation.
+ * 2026-11-30). Decals are CC0 photos only (the photo_* kinds, CONTRACT 9.7): the engine's painted
+ * ones are generated art, which the owner rejects.
  */
 const wire = (b, a, c, opts) => b.cable(a, c, opts);
 
@@ -326,6 +336,10 @@ function facade(b, { axis, face, dir, a0, a1, top, holes = [], windows = [], fro
   if (coping) put(a0, a1, top - 0.24, top + 0.04, 0.08);
   const side = axis === 'z' ? (dir > 0 ? 's' : 'n') : dir > 0 ? 'e' : 'w';
   const at = (type, a, y) => (axis === 'z' ? fix(b, type, a, y, face, side) : fix(b, type, face, y, a, side));
+  const wall = (kind, a, y, w, h, opacity) => {
+    const pos = axis === 'z' ? [a, y, face] : [face, y, a];
+    b.decal(kind, pos, { normal: axis === 'z' ? [0, 0, dir] : [dir, 0, 0], size: [w, h], opacity });
+  };
   // A reveal: brick jambs flush with the frame's lip, a concrete lintel over it.
   const reveal = (a, y, w, h, depth) => {
     put(a - w / 2 - 0.12, a - w / 2, y, y + h, depth, BRICK);
@@ -341,6 +355,8 @@ function facade(b, { axis, face, dir, a0, a1, top, holes = [], windows = [], fro
       at('kit_window', a, y);
       reveal(a, y, 1.56, 1.745, 0.22);
       put(a - 0.94, a + 0.94, y - 0.09, y, 0.3);
+      // A leak off some of the sills.
+      if (r > 0.74) wall('photo_streak', a + (r - 0.87) * 1.4, y - 0.78, 0.34, 1.3, 0.7);
     }
   }
   for (const [a, kind] of fronts) {
@@ -354,6 +370,15 @@ function facade(b, { axis, face, dir, a0, a1, top, holes = [], windows = [], fro
     for (let y = 0; y + 3 <= head + 1e-6; y += 3) at('kit_pipe', a, y);
     if (head % 3 > 0.02) at('kit_pipe', a, head - 3);
     at('kit_pipe_head', a, head);
+  }
+  // Rain and moss streaks hanging off the coping.
+  if (coping && courses && top > 4.5) {
+    for (let a = a0 + 2.5; a < a1 - 2; a += 7.5) {
+      const r = pick(b, a, top, face + 1);
+      if (r < 0.3) continue;
+      const w = 3.4 + r * 1.8;
+      wall('photo_streaks', Math.min(a1 - w / 2, a + (r - 0.5) * 3), top - 0.24 - 1.0, w, 2.0, 0.55 + r * 0.3);
+    }
   }
 }
 
@@ -859,6 +884,14 @@ function dress(b) {
   b.prop(m ? 'kit_crates_plastic' : 'kit_boxes', -12.0, 0, 31.45, 15);
   b.prop('kit_manhole', -26.5, 0, 21.4, 0);
   b.prop('kit_manhole', -14.0, 0, 26.0, 0);
+
+  // Worn patches in the lanes' asphalt, the street's lines and the car park's bays (CC0 photo decals).
+  const patches = [[-31, -27.6, 2.2, 20], [-16.5, -25.4, 1.6, 75], [-27, -6.5, 2.6, 10], [-12.5, 1.2, 2.0, 40], [-34, -1.5, 1.8, 65], [-24, 21, 2.4, 5], [-14.5, 28.8, 1.8, 50], [-31.5, 27.4, 2.0, 30]];
+  for (const [x, z, sz, rot] of patches) b.decal('photo_patch', [x + (m ? 0.6 : 0), 0, z], { size: [sz, sz * 0.82], rot: m ? rot + 90 : rot, opacity: 0.85 });
+  b.decal('photo_line', [-19.5, 0, -9.3], { size: [35, 0.12], opacity: 0.85 });
+  b.decal('photo_line', [-19.5, 0, 3.3], { size: [35, 0.12], opacity: 0.85 });
+  b.decal('photo_dash', [-19.5, 0, -3], { size: [35, 0.12], opacity: 0.8 });
+  for (const x of [-33.1, -28.5, -22.1, -17.5]) b.decal('photo_line', [x, 0, 18.4], { size: [4.4, 0.12], rot: 90, opacity: 0.75 });
 
   // Utility poles down the street's north pavement, their wires along it and across to the flats.
   const poles = [-33.6, -21.0, -6.5];

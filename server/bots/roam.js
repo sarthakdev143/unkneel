@@ -30,6 +30,37 @@ const _pt = { x: 0, y: 0, z: 0 };
 const NEAR_LEAD = 26;
 
 /**
+ * A map's bot lanes (MapDef.botLanes): one picked by weight, and its point nearest `home`; null on a
+ * map without lanes (the random number is not drawn then, so such maps play as before).
+ * @returns {number[]|null} [x, z]
+ */
+function pickLane(mapDef, home, rnd) {
+  const lanes = mapDef && mapDef.botLanes;
+  if (!lanes || lanes.length === 0) return null;
+  let total = 0;
+  for (const l of lanes) total += l.weight;
+  let pick = rnd() * total;
+  let lane = lanes[lanes.length - 1];
+  for (const l of lanes) {
+    pick -= l.weight;
+    if (pick <= 0) {
+      lane = l;
+      break;
+    }
+  }
+  let best = null;
+  let bestD = Infinity;
+  for (const p of lane.points) {
+    const d = (p[0] - home.x) * (p[0] - home.x) + (p[1] - home.z) * (p[1] - home.z);
+    if (d < bestD) {
+      bestD = d;
+      best = p;
+    }
+  }
+  return best;
+}
+
+/**
  * Pick what to do next and start on it.
  * @returns {boolean} false when there is nothing to start (no grid, nowhere to go)
  */
@@ -87,7 +118,9 @@ function chooseErrand(bot, me, now) {
     } else if (teams && roll < holdChance + role.push) {
       const home = spawnCentre(api, me.team === 1 ? 2 : 1, _pt);
       if (home) {
-        const node = sampleNear(bot, home.x + (rnd() - 0.5) * 16, home.z + (rnd() - 0.5) * 16, 0, 10);
+        // Down one of the map's lanes, picked by weight, to its end nearest the enemy's spawns.
+        const lane = pickLane(api.mapDef, home, rnd);
+        const node = lane ? sampleNear(bot, lane[0] + (rnd() - 0.5) * 6, lane[1] + (rnd() - 0.5) * 6, 0, 10) : sampleNear(bot, home.x + (rnd() - 0.5) * 16, home.z + (rnd() - 0.5) * 16, 0, 10);
         if (setErrand(bot, me, ERRAND.PUSH, node, now, true)) return true;
       }
     }
