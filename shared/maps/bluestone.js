@@ -614,11 +614,10 @@ function benches(b) {
   stack(b, -9, 13.5, -6, BENCH2_Z, T1, 2.6, 2);
   stack(b, -24, 13.4, -21, BENCH2_Z, T1, 2.6, 0);
   low(b, -24.6, T1, 11.6, 2, 2, 1.3);
-  low(b, -35, T1, 11, 1.7, 1.2, 1.3);
   low(b, -19.4, T1, 10.6, 1.4, 1.2, 0.9);
   low(b, -14, T1, 12.4, 1.4, 1.2, 0.9);
   kit(b, 'kit_storage_cart', -17.0, T1, 16.44, 0);
-  kit(b, 'kit_ammo_crates_tall', -37.3, T1, 16.4, 0);
+  kit(b, 'kit_ammo_crates_tall', -34.15, T1, 11.6, 0);
   kit(b, 'kit_drums', -9.57, T1, 10.2, 0);
   kit(b, 'kit_long_crates', -22.5, T1, 10.3, 0);
   // Bench 2 (+6.4): the explosives magazine (a block store with its crates), stacks.
