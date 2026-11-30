@@ -6,7 +6,7 @@
 // the denominator.
 //
 //   node tools/rise-rate.mjs [--matches 30] [--maps drydock,sandhaven,railyard]
-//        [--tiers recruit,regular,veteran] [--bots 8] [--seed 1] [--json out.json] [--quiet]
+//        [--tiers recruit,regular,veteran] [--bots 8] [--seed 1] [--json out.json] [--quiet] [--downs downs.json]
 //   node tools/rise-rate.mjs --guided [--matches 60] [--newcomer recruit] [--seed 1] [--json out.json]
 //
 // --guided (firstmin-2): a newcomer's guided first match instead (Match guided and matchmade: every bot a
@@ -17,6 +17,10 @@
 // before / after on the same seeds, not as what a newcomer will see. --passive: the stand-in freezes once
 // down (no brain from its first down: a lost first-timer who never shoots back); the summary gives how long
 // a first down that ended in a death was spent on the knees (mean and median).
+//
+// --downs: every resolved down of the run as JSON ({map, tier, x, z, by: [x, z] of whoever dropped it,
+// outcome rose|finished|bled, and for a rise the [x, z] of the player the downed one dropped to rise}),
+// for a heat map of where a map's downs end each way.
 //
 // The RISE values are shared/constants.js's own (tune there, then run this). Runs at the lowest CPU
 // priority: the live game may share the machine.
@@ -43,6 +47,9 @@ const TIERS = arg('tiers', 'recruit,regular,veteran').split(',').filter(Boolean)
 const GUIDED = process.argv.includes('--guided');
 const NEWCOMER = arg('newcomer', 'recruit');
 const PASSIVE = process.argv.includes('--passive');
+const DOWNS_OUT = arg('downs', '');
+/** --downs: every down of the run, see the header. */
+const downLog = [];
 try {
   setPriority(19);
 } catch {
@@ -135,12 +142,29 @@ async function playOne(mapId, tier, seed) {
   const t = { downs: 0, rises: 0, finishes: 0, bleeds: 0, kills: 0, errors: 0, minutes: 0, scores: [0, 0], open: 0, downedShots: 0, downsThatFired: 0, downedHits: 0 };
   const downedNow = new Set();
   const firedThisDown = new Set();
+  /** --downs: the open down of each player id. */
+  const openDown = new Map();
+  const at = (id) => {
+    const p = match.players.get(id);
+    return p && p.state ? [Math.round(p.state.x * 10) / 10, Math.round(p.state.z * 10) / 10] : null;
+  };
   const emit = match.emit.bind(match);
   match.emit = (ev) => {
+    if (DOWNS_OUT && (ev.type === 'rise' || ev.type === 'finish') && openDown.has(ev.id)) {
+      const d = openDown.get(ev.id);
+      openDown.delete(ev.id);
+      d.outcome = ev.type === 'rise' ? 'rose' : ev.bleed ? 'bled' : 'finished';
+      if (ev.type === 'rise') d.target = at(ev.by);
+      downLog.push(d);
+    }
     if (ev.type === 'down') {
       t.downs++;
       downedNow.add(ev.id);
       firedThisDown.delete(ev.id);
+      if (DOWNS_OUT) {
+        const p = at(ev.id);
+        if (p) openDown.set(ev.id, { map: mapId, tier, x: p[0], z: p[1], by: ev.by && ev.by !== ev.id ? at(ev.by) : null });
+      }
     } else if (ev.type === 'fire') {
       if (downedNow.has(ev.id)) {
         t.downedShots++;
@@ -245,3 +269,4 @@ for (const r of rows) {
 summary.byTier = Object.fromEntries(Object.entries(tiers).map(([k, t]) => [k, t.resolved ? t.rises / t.resolved : 0]));
 console.log(`by tier: ${Object.entries(summary.byTier).map(([k, v]) => `${k} ${(100 * v).toFixed(1)}%`).join('  ')}`);
 if (JSON_OUT) writeFileSync(JSON_OUT, JSON.stringify({ summary, rows }, null, 2));
+if (DOWNS_OUT) writeFileSync(DOWNS_OUT, JSON.stringify(downLog));
