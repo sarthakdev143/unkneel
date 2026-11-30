@@ -1226,3 +1226,23 @@ test('coldstart: the game module prepares CrazyGames\' chunk once the engine is 
   game.prepare({});
   game.prepare({ portal: { name: 'poki', install() {} } });
 });
+
+test('coldstart: the boot gives the page a task between one subsystem\'s init and the next (the world build, downloads and worker answers run there, not after the whole boot)', async () => {
+  const env = fakeEnv();
+  const calls = [];
+  const sub = (key) => ({ key, factory: 'make', load: async () => ({ make: () => ({ init: () => calls.push(key) }) }) });
+  const app = createApp({
+    env,
+    subsystems: [sub('net'), sub('engine'), sub('hud'), sub('shell')],
+    createWorld: () => ({}),
+    maps: { initMaps: async () => [], loadMap: async (id) => ({ ...MAP, id }), isMapAvailable: () => true, selectableMaps: () => [] },
+    yieldTask: () => {
+      calls.push('task');
+      return new Promise((resolve) => setTimeout(resolve, 0));
+    },
+  });
+  await app.boot();
+  await settle();
+  assert.deepEqual(calls, ['net', 'task', 'engine', 'task', 'hud', 'task', 'shell', 'task']);
+  assert.equal(app.getState(), 'menu');
+});

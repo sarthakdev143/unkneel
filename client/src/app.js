@@ -117,6 +117,21 @@ const ERROR_REPORT_INTERVAL_MS = 1000;
 const DISABLE_AFTER_FAILURES = 240;
 const MATCH_STATES = new Set(['loading', 'preround', 'live', 'postmatch']);
 
+/** Resolve in a fresh task: a MessageChannel message, unclamped (setTimeout without one). */
+let taskChannel = null;
+const taskWaiters = [];
+function nextTask() {
+  if (typeof MessageChannel !== 'function' || typeof window === 'undefined') return new Promise((resolve) => setTimeout(resolve, 0));
+  if (!taskChannel) {
+    taskChannel = new MessageChannel();
+    taskChannel.port1.onmessage = () => taskWaiters.shift()?.();
+  }
+  return new Promise((resolve) => {
+    taskWaiters.push(resolve);
+    taskChannel.port2.postMessage(0);
+  });
+}
+
 function browserEnv() {
   return {
     window,
@@ -144,6 +159,7 @@ function browserEnv() {
  * @param {(mapDef: any) => any} [options.createWorld]
  * @param {number} [options.launchHoldMs] tests: LAUNCH_HOLD_MS
  * @param {number} [options.launchSayMs] tests: LAUNCH_SAY_MS
+ * @param {() => Promise<void>} [options.yieldTask] tests: the boot's yield between two inits (nextTask)
  */
 export function createApp(options = {}) {
   const env = options.env || browserEnv();
@@ -151,6 +167,7 @@ export function createApp(options = {}) {
   const maps = options.maps || { initMaps, loadMap, isMapAvailable, selectableMaps };
   const launchHoldMs = options.launchHoldMs || LAUNCH_HOLD_MS;
   const launchSayMs = options.launchSayMs || LAUNCH_SAY_MS;
+  const yieldTask = options.yieldTask || nextTask;
   const doc = env.document;
 
   const params = parseParams(env.location.search);
@@ -834,6 +851,11 @@ export function createApp(options = {}) {
         environmentUp = true;
         startEarlyWorld();
       }
+      // A task of the page's own before the next init (coldstart): inits that return at once ran back to back in one
+      // task (2 s on the HD 4000 laptop: viewmodel to shell), and the world build's slices, the world asset's download
+      // and the workers' answers waited behind it.
+      await yieldTask();
+      if (disposed) return app;
     }
     bootStep(bootTotal);
     // The platform may have asked for silence before the audio existed.
