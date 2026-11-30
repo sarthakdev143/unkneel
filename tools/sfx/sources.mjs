@@ -130,7 +130,6 @@ export const SOURCES = {
   clothThud: wfs(496187, 'JonasTisell', 3910073, 'Light Body thud (on clothing)', 'impact:flesh: a light body thud on clothing'),
   crowField: wfs(75162, 'nigelcoop', 1088850, 'crow.wav', 'amb:crow: a crow cawing as it flies off'),
   crowHooded: wfs(741366, 'Mish7913', 16104671, 'Hooded Crow: Cawing', 'amb:crow: a hooded crow cawing'),
-  crowsCawing: wfs(386768, 'ken788', 5768130, 'Crows.wav', 'amb:crow: crows cawing'),
   desertGrass: wfs(146436, 'felix.blume', 1661766, 'Dry grass rustling in the wind, in the desert of Chile.', 'amb:desert: dry grass rustling in the wind, Atacama desert'),
   dieselGen: wfs(606933, 'Garuda1982', 2061858, 'large diesel emergency generator is running', 'emit:generator: a large diesel emergency generator running'),
   dist9mm: wfs(377789, 'johanwestling', 4817223, 'gun_9mm_15m_in_front_m10.wav', 'distant:vesper, p9 and judge: a 9 mm pistol on an outdoor range, 15 m from the recorder'),
