@@ -8269,7 +8269,7 @@ parts 6 m up), `pipe_run` (on a wall face), `traffic_cone` (below the knee), `se
 | `sandhaven` | Sandhaven | no | `shared/maps/sandhaven.js` | Sun-bleached desert town. A market square, narrow alleys, rooftops and a walled courtyard. |
 | `railyard` | Railyard | no | `shared/maps/railyard.js` | Freight yard at dusk. Wagon sight lines, a two-floor switch tower and an engine house of pits and catwalks. |
 | `cordon` | Cordon | no | `shared/maps/cordon.js` | Quarantined city block on a cold morning. A shuttered alley with a fire escape, a checkpoint street and a walled car park. |
-| `bluestone` | Bluestone | no | `shared/maps/bluestone.js` | Working granite quarry under a grey highland sky. A rim road, a pit of cut-block stacks round the crusher, and benches that shoot down into it. |
+| `bluestone` | Bluestone | yes (until the owner approves its look) | `shared/maps/bluestone.js` | Working granite quarry under a grey highland sky. A rim road, a pit of cut-block stacks round the crusher, and benches that shoot down into it. |
 | `testrange` | Proving Ground | yes | `shared/maps/testrange.js` | Compact training yard with a two-storey office, cover lanes and a vehicle ramp. |
 
 Cordon (92 × 72 m, mirrored about x = 0) is drawn only with photo surfaces (`city_*`) and the Cordon kit (`kit_*`): no procedural prop, no decal, and every light `fixture: 'none'` (no generated fixture mesh; its sodium lights stand at `kit_street_lamp` posts) (`tests/map-cordon-design`). Its three lanes (alley 8 m, street 18 m, courtyard 16 m) hold no open standing sight line over 60 m, and its cover keeps the RISE heights (kneel shoot-over 0.8–1.0 m, kneel-hide 1.2–1.42 m, full from 1.6 m).

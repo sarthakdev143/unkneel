@@ -592,7 +592,7 @@ test('map registry tolerates missing map files and falls back to the dev map', a
   assert.equal(isMapId('drydock'), true);
   assert.equal(isMapId('nope'), false);
   assert.equal(isMapAvailable('nope'), false);
-  assert.deepEqual(listMaps().map((m) => m.id), ['drydock', 'sandhaven', 'railyard', 'cordon', 'bluestone'], 'dev maps are hidden by default');
+  assert.deepEqual(listMaps().map((m) => m.id), ['drydock', 'sandhaven', 'railyard', 'cordon'], 'dev maps are hidden by default');
   assert.equal(getMapMeta('testrange').devOnly, true);
   assert.equal(getMapMeta('nope'), null);
   const selectable = selectableMaps();
