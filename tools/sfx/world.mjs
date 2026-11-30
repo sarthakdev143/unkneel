@@ -433,9 +433,11 @@ const AMBIENCE = [
     [['mooringRope', 56.49, { len: 1.5, hold: 0.9, tau: 0.3, hp: 120, pre: 0.1, win: 0.4 }]],
   ], { rate: RATE.far, post: { lp: 6000 } }),
   oneShot('amb:buoy', 'amb-buoy', [
-    [['buoyBell', 3.06, { len: 2.4, hold: 0.3, tau: 0.9, hp: 300, pre: 0.02 }]],
-    [['buoyBell', 8.39, { len: 2.4, hold: 0.3, tau: 0.9, hp: 300, pre: 0.02 }]],
-    [['buoyBell', 7.27, { len: 2.4, hold: 0.3, tau: 0.9, hp: 300, pre: 0.02 }]],
+    // a ship's bell rung once (no clean far buoy bell was found: the surf recordings bury theirs), its
+    // top rolled off and its strike softened for the distance; the buoy rocks, so it rings harder or softer
+    [['shipBell', 0.14, { len: 2.6, hold: 0.4, tau: 1.0, hp: 350, lp: 2800, pre: 0.01, win: 0.1 }]],
+    [['shipBell', 0.14, { len: 2.6, hold: 0.4, tau: 0.9, hp: 350, lp: 2400, pre: 0.01, win: 0.1, rate: 0.94 }]],
+    [['shipBell', 0.14, { len: 2.6, hold: 0.4, tau: 0.9, hp: 350, lp: 3000, pre: 0.01, win: 0.1, rate: 1.05 }]],
   ], { rate: RATE.far }),
   oneShot('amb:dog', 'amb-dog', [
     [['dogFar', 1.0, { len: 1.6, hold: 1.0, tau: 0.3, hp: 200, pre: 0.05, win: 1.0 }]],
