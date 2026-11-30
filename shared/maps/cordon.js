@@ -401,6 +401,15 @@ function tWall(b, axis, c, a0, a1, h = 3.0) {
   for (let i = 0; i < n; i++) at(a0 + i * step, a0 + (i + 1) * step, c - 0.18, c + 0.18, 0.3, h + (i % 2) * 0.12);
   if (axis === 'x') lid(b, a0, h, c - 0.5, a1, c + 0.5);
   else lid(b, c - 0.5, h, a0, c + 0.5, a1);
+  // Rain streaks down both faces (CC0 photo decals): a precast run that has stood out a winter or two.
+  const mid = (a0 + a1) / 2;
+  const w = Math.min(a1 - a0 - 0.2, 4.2);
+  for (const side of [-1, 1]) {
+    const f = c + side * 0.18;
+    const pos = axis === 'x' ? [mid, h - 0.75, f] : [f, h - 0.75, mid];
+    const normal = axis === 'x' ? [0, 0, side] : [side, 0, 0];
+    b.decal('photo_streaks', pos, { normal, size: [w, 1.4], opacity: 0.7 });
+  }
 }
 
 /** A small brick (or concrete) building: kiosk, bin store, substation, annexe; a concrete roof slab, lidded. */
