@@ -18,8 +18,7 @@
 // flag is the rise: the stance comes back up through the same filters.
 
 import * as THREE from 'three';
-import { PFLAG, MELEE_KIND, MOVE } from '../../../../shared/constants.js';
-import { headHeight, leanAmount } from '../../../../shared/pose.js';
+import { PFLAG, MELEE_KIND, MOVE, DT, SNAPSHOT_EVERY } from '../../../../shared/constants.js';
 import { WEAPONS, MELEE } from '../../../../shared/weapons.js';
 import { createRayHit } from '../../../../shared/sim/world.js';
 import { B } from './rig.js';
@@ -42,6 +41,10 @@ export const DEATH_BLEND = 0.24;
 const HEAD_ANCHOR_Y = 0.085;
 const HEAD_ANCHOR_Z = -0.008;
 const _head = new THREE.Vector3();
+/** hitbox-sync: ticks of crouchT the sim has done, on average, at the snapshot that first shows a new stance. */
+export const STANCE_LEAD = (1 + SNAPSHOT_EVERY) / 2;
+/** hitbox-sync: seconds past a snapshot at which the sim, on average, has started toward the next one's stance. */
+export const STANCE_EARLY = ((SNAPSHOT_EVERY - 1) / 2) * DT;
 /**
  * Seconds a soldier keeps its weapon's reload split (lod 1's magazine as a mesh of its own,
  * weaponRack.js) after a reload ends: a reload straight after does not swap the meshes back and
@@ -78,7 +81,7 @@ export function createAnimator(soldier) {
     x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vx: 0, vy: 0, vz: 0, flags: PFLAG.ALIVE | PFLAG.ON_GROUND,
     // Peek & fire: the view's lean (already interpolated), -1 left .. 1 right.
     lean: 0,
-    time: 0, mvx: 0, mvz: 0, speed: 0, dyaw: 0, crouch: 0, crouchIn: 0, sprint: 0, slide: 0, slideIn: 0, sliding: false, air: 0, airborne: false, aim: 0, switching: false,
+    time: 0, mvx: 0, mvz: 0, speed: 0, dyaw: 0, crouch: 0, crouchIn: 0, crouchTo: 0, flagsAge: /** @type {number|undefined} */ (undefined), flagsNext: 0, sprint: 0, slide: 0, slideIn: 0, sliding: false, air: 0, airborne: false, aim: 0, switching: false,
     /** RISE: 0..1, on the knees (PFLAG.DOWNED), smoothed. */
     down: 0,
     /** This update's time was cut to 0.1 s (a hitch): locomotion.rootStep. */
@@ -297,6 +300,7 @@ export function createAnimator(soldier) {
       S.mvz = tz;
       S.crouch = flags & (PFLAG.CROUCHED | PFLAG.SLIDING) ? 1 : 0;
       S.crouchIn = S.crouch;
+      S.crouchTo = S.crouch;
       S.sprint = flags & PFLAG.SPRINTING ? 1 : 0;
       S.slide = sliding ? 1 : 0;
       S.slideIn = S.slide;
@@ -313,8 +317,22 @@ export function createAnimator(soldier) {
       // hitbox-sync: the stance follows the sim's crouchT exactly (movement.js blendCrouch: 1 / CROUCH_TIME
       // per second toward the flag), so the drawn body goes down and up with the server's hit zones.
       const stage = Math.exp(-24 * dt);
-      const crouch = flags & (PFLAG.CROUCHED | PFLAG.SLIDING) ? 1 : 0;
-      const ramp = dt / MOVE.CROUCH_TIME;
+      // The sim's crouchT starts moving on the tick the stance changes, somewhere in the SNAPSHOT_EVERY ticks before
+      // the snapshot that first shows it. Drawn from the older snapshot of the pair, the stance would start 1 to 2
+      // ticks late; so once the drawn moment is STANCE_EARLY past the older snapshot and the next one shows another
+      // stance, the ramp starts toward it from where the sim is on average (flagsAge - STANCE_EARLY along). A flip
+      // seen only in `flags` (no next snapshot) starts STANCE_LEAD ticks along (the sim's average by then). A view
+      // without snapshot timing (the preview, the local body: no hit spheres to meet) ramps from its flip, no lead.
+      const now = flags & (PFLAG.CROUCHED | PFLAG.SLIDING) ? 1 : 0;
+      const next = S.flagsNext & (PFLAG.CROUCHED | PFLAG.SLIDING) ? 1 : 0;
+      const timed = S.flagsAge !== undefined;
+      const age = !timed ? 0 : S.flagsAge < SNAPSHOT_EVERY * DT ? S.flagsAge : SNAPSHOT_EVERY * DT;
+      const ahead = timed && next !== now && age > STANCE_EARLY;
+      const crouch = ahead ? next : now;
+      let step = dt;
+      if (timed && crouch !== S.crouchTo) step = ahead ? age - STANCE_EARLY : STANCE_LEAD * DT + age;
+      const ramp = step / MOVE.CROUCH_TIME;
+      S.crouchTo = crouch;
       S.crouch = crouch > S.crouch ? (S.crouch + ramp < crouch ? S.crouch + ramp : crouch) : S.crouch - ramp > crouch ? S.crouch - ramp : crouch;
       S.crouchIn = S.crouch;
       const sprint = flags & PFLAG.SPRINTING ? 1 : 0;
@@ -343,15 +361,13 @@ export function createAnimator(soldier) {
   }
 
   /**
-   * hitbox-sync: where the drawn head is against the server's head sphere (HITBOX, on the feet axis at
-   * headHeight(crouchT), moved by the lean's offset), in the soldier's frame; locomotion moves the pelvis
-   * by what is over its tolerance on the next frame (locomotion.js HEAD_TOL).
+   * hitbox-sync: where the drawn head (the `head` anchor) sits on the pelvis this frame; next frame locomotion
+   * puts it on the server's head sphere from there (locomotion.js HEAD_TOL).
    */
   function headToHitbox() {
     _head.set(0, HEAD_ANCHOR_Y, HEAD_ANCHOR_Z).applyQuaternion(pose.mq[B.HEAD]).add(pose.mp[B.HEAD]);
-    const a = leanAmount(S.lean || 0);
-    loco.headErrY = _head.y - (headHeight(S.crouch) - MOVE.LEAN_DROP * (a < 0 ? -a : a));
-    loco.headErrZ = _head.z;
+    loco.headRelY = _head.y - pose.mp[B.PELVIS].y;
+    loco.headRelZ = _head.z - pose.mp[B.PELVIS].z;
   }
 
   function updateAlive(dt) {
@@ -457,6 +473,8 @@ export function createAnimator(soldier) {
       S.vy = view.vy || 0;
       S.vz = view.vz || 0;
       S.lean = view.lean || 0;
+      S.flagsAge = view.flagsAge;
+      S.flagsNext = view.flagsNext === undefined ? S.flags : view.flagsNext;
       S.flags = view.flags === undefined ? PFLAG.ALIVE | PFLAG.ON_GROUND : view.flags;
       if (view.weaponId && view.weaponId !== weaponId) setWeapon(view.weaponId);
       if (death.active) return;

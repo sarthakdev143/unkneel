@@ -1,6 +1,8 @@
 // hitbox-sync stills: one remote soldier (the scan, the game's animator) through stand -> crouch -> stand ->
 // down -> rise, the server's head hit sphere drawn where the hit test has it (HITBOX r 0.16 at
 // headHeight(crouchT), crouchT as movement.js moves it), the drawn head anchor marked. Two views: side and front.
+// ?mode=v2: the look of a still crouch and a crouch-walk (1.0 and 2.4 m/s), no markers, side-on and head-on from
+// about 10 m at a standing player's eye height, the cameras following the soldier.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { PFLAG, MOVE, TEAM, HITBOX } from '../../../shared/constants.js';
@@ -52,30 +54,49 @@ const dot = new THREE.Mesh(new THREE.SphereGeometry(0.018, 12, 8), new THREE.Mes
 dot.renderOrder = 11;
 scene.add(sphere, dot);
 
-const camSide = new THREE.PerspectiveCamera(30, 640 / 720, 0.1, 100);
+const V2 = new URLSearchParams(location.search).get('mode') === 'v2';
+const camSide = new THREE.PerspectiveCamera(V2 ? 12 : 30, 640 / 720, 0.1, 100);
 camSide.position.set(3.4, 1.25, 0.2);
 camSide.lookAt(0, 0.95, 0);
-const camFront = new THREE.PerspectiveCamera(30, 640 / 720, 0.1, 100);
+const camFront = new THREE.PerspectiveCamera(V2 ? 12 : 30, 640 / 720, 0.1, 100);
 camFront.position.set(0.4, 1.3, -3.6);
 camFront.lookAt(0, 0.95, 0);
+/** v2: side-on 10 m to the soldier's right, head-on 10 m in front (it faces and walks -z), at 1.6 m. */
+function follow() {
+  if (!V2) return;
+  camSide.position.set(view.x + 10, 1.6, view.z);
+  camSide.lookAt(view.x, 0.75, view.z);
+  camFront.position.set(view.x + 0.6, 1.6, view.z - 10);
+  camFront.lookAt(view.x, 0.75, view.z);
+  sphere.visible = false;
+  dot.visible = false;
+}
 
 const DT = 1 / 60;
 const BASE = PFLAG.ALIVE | PFLAG.ON_GROUND;
-const PHASES = [
-  ['stand', 0.5, false, false],
-  ['crouch', 0.7, true, false],
-  ['stand up', 0.7, false, false],
-  ['down', 0.8, true, true],
-  ['rise', 0.7, false, false],
-];
+// [label, seconds, crouched, downed, forward speed m/s]
+const PHASES = V2
+  ? [
+      ['stand', 0.4, false, false, 0],
+      ['still crouch', 1.2, true, false, 0],
+      ['crouch-walk 1.0 m/s', 1.4, true, false, 1.0],
+      ['crouch-walk 2.4 m/s', 1.4, true, false, MOVE.CROUCH_SPEED],
+    ]
+  : [
+      ['stand', 0.5, false, false, 0],
+      ['crouch', 0.7, true, false, 0],
+      ['stand up', 0.7, false, false, 0],
+      ['down', 0.8, true, true, 0],
+      ['rise', 0.7, false, false, 0],
+    ];
 const view = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vx: 0, vy: 0, vz: 0, flags: BASE, weaponId: 'kr7', lean: 0 };
 let crouchT = 0;
 let step = 0;
 const plan = [];
 let acc = 0;
-for (const [label, secs, crouched, downed] of PHASES) {
+for (const [label, secs, crouched, downed, speed] of PHASES) {
   const n = Math.round(secs / DT);
-  for (let k = 0; k < n; k++) plan.push({ label, k, t0: acc, crouched, downed });
+  for (let k = 0; k < n; k++) plan.push({ label, k, t0: acc, crouched, downed, speed });
   acc += secs;
 }
 const head = new THREE.Vector3();
@@ -85,6 +106,8 @@ function substep() {
   step++;
   view.flags = BASE | (p.crouched ? PFLAG.CROUCHED : 0) | (p.downed ? PFLAG.DOWNED : 0);
   view.weaponId = p.downed ? 'p9' : 'kr7';
+  view.vz = -p.speed;
+  view.z += view.vz * DT;
   crouchT = p.crouched ? Math.min(1, crouchT + DT / MOVE.CROUCH_TIME) : Math.max(0, crouchT - DT / MOVE.CROUCH_TIME);
   soldier.animator.setPose(view);
   soldier.animator.update(DT);
@@ -93,6 +116,7 @@ function substep() {
   sphere.position.set(view.x, view.y + headHeight(crouchT), view.z);
   dot.position.copy(head);
   last = { label: p.label, k: p.k, d: head.distanceTo(sphere.position), crouchT };
+  follow();
 }
 function render() {
   renderer.setScissorTest(true);
@@ -129,7 +153,7 @@ window.grab = (title) => {
   text(title, 14, 30, 22);
   text(`${last.label}  +${((last.k + 1) * DT).toFixed(3)} s  crouchT ${last.crouchT.toFixed(2)}`, 14, 60, 18);
   text(`drawn head to hit sphere: ${(last.d * 100).toFixed(1)} cm`, 14, 88, 18, last.d > 0.08 ? '#ff6a6a' : '#7dff8f');
-  text('red: server head sphere   green: drawn head', 14, 700, 15);
+  text(V2 ? 'side-on and head-on from 10 m, eye height 1.6 m' : 'red: server head sphere   green: drawn head', 14, 700, 15);
   return grabCanvas.toDataURL('image/png');
 };
 window.FRAMES = plan.length;

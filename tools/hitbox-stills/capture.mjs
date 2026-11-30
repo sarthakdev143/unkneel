@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // Render the hitbox-sync stills page, every 1/30 s of the stance sequence, to PNGs + data.json.
-//   node tools/hitbox-stills/capture.mjs <outDir> <title>
+//   node tools/hitbox-stills/capture.mjs <outDir> <title> [mode]
 import { chromium } from 'playwright-core';
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromePath, glArgs } from '../lib/chrome.mjs';
 
-const [outDir, title = ''] = process.argv.slice(2);
+const [outDir, title = '', mode = ''] = process.argv.slice(2);
 fs.mkdirSync(outDir, { recursive: true });
 const browser = await chromium.launch({
   executablePath: chromePath(),
@@ -22,7 +22,7 @@ try {
   page.on('response', (r) => {
     if (r.status() >= 400) logs.push(`[http ${r.status()}] ${r.url()}`);
   });
-  await page.goto('http://127.0.0.1:5198/', { waitUntil: 'load', timeout: 600000 });
+  await page.goto(`http://127.0.0.1:5198/${mode ? `?mode=${mode}` : ''}`, { waitUntil: 'load', timeout: 600000 });
   await page.waitForFunction(() => window.ready === true, null, { timeout: 900000, polling: 500 }).catch((e) => {
     console.log(logs.join('\n'));
     throw e;

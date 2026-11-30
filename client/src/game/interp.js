@@ -91,7 +91,7 @@ export function createInterpolation({ isEnemy, getPlayerInfo }) {
     if (!r) {
       r = {
         /** @type {RemotePlayerView} */
-        view: { id, name: '', team: 0, isBot: false, enemy: true, alive: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, flags: 0, weaponId: WEAPON_IDS[0], health: 0, lean: 0 },
+        view: { id, name: '', team: 0, isBot: false, enemy: true, alive: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, flags: 0, weaponId: WEAPON_IDS[0], health: 0, lean: 0, flagsAge: 0, flagsNext: 0 },
         dead: false,
         spawnAt: 0,
         minTime: 0,
@@ -282,12 +282,20 @@ export function createInterpolation({ isEnemy, getPlayerInfo }) {
       // Never interpolate across a respawn teleport: only snapshots at or after the spawn count.
       let pa = a.time >= r.minTime ? findById(a.players, id) : null;
       let pb = b && b.time >= r.minTime ? findById(b.players, id) : null;
+      // the time of the snapshot pa comes from (flagsAge)
+      let paTime = a.time;
       if (!pa && !pb) {
-        for (let k = 0; k < count && !pa; k++) if (snaps[k].time >= r.minTime && snaps[k].time >= a.time) pa = findById(snaps[k].players, id);
+        for (let k = 0; k < count && !pa; k++) {
+          if (snaps[k].time >= r.minTime && snaps[k].time >= a.time) {
+            pa = findById(snaps[k].players, id);
+            paTime = snaps[k].time;
+          }
+        }
         if (!pa) continue;
       } else if (!pa) {
         pa = pb;
         pb = null;
+        paTime = b ? b.time : a.time;
       }
       const lastX = v.x;
       const lastY = v.y;
@@ -355,6 +363,8 @@ export function createInterpolation({ isEnemy, getPlayerInfo }) {
       v.y = y + r.offY;
       v.z = z + r.offZ;
       v.flags = pa.flags;
+      v.flagsAge = rt > paTime ? (rt - paTime) / 1000 : 0;
+      v.flagsNext = pb ? pb.flags : pa.flags;
       v.alive = (pa.flags & PFLAG.ALIVE) !== 0;
       v.weaponId = heldWeaponFromWire(pa.weapon);
       v.health = pa.health;

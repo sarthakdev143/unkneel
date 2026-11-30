@@ -2,7 +2,9 @@
 # Runner job (.github/workflows/job.yml): stills of a remote soldier crouching, standing, going down and rising,
 # with the server's head hit sphere drawn, for this branch (after) and for main's animator (before).
 #   gh workflow run job --ref hitbox-sync -f command="bash tools/hitbox-stills/run.sh" -f artifacts="hitbox-out/keep/**"
+# MODE=v2 (bash tools/hitbox-stills/run.sh v2): the still crouch and the crouch-walk, side-on and head-on from 10 m.
 set -euo pipefail
+MODE="${1:-}"
 cd "$(dirname "$0")/../.."
 OUT=hitbox-out
 KEEP=$OUT/keep
@@ -14,12 +16,12 @@ npx vite --config tools/hitbox-stills/vite.config.mjs > "$KEEP/vite.log" 2>&1 &
 VITE=$!
 trap 'kill $VITE 2>/dev/null || true' EXIT
 for i in $(seq 1 90); do curl -sf http://127.0.0.1:5198/ >/dev/null && break; sleep 1; done
-node tools/hitbox-stills/capture.mjs "$OUT/after" "AFTER (hitbox-sync)" | tee "$KEEP/after.log"
+node tools/hitbox-stills/capture.mjs "$OUT/after" "AFTER (hitbox-sync)" "$MODE" | tee "$KEEP/after.log"
 # before: main's animator and locomotion (the only two files the fix changes)
 git fetch -q --depth=1 origin main
 for f in client/src/models/character/animator.js client/src/models/character/locomotion.js; do git show "FETCH_HEAD:$f" > "$f"; done
 sleep 2
-node tools/hitbox-stills/capture.mjs "$OUT/before" "BEFORE (main)" | tee "$KEEP/before.log"
+node tools/hitbox-stills/capture.mjs "$OUT/before" "BEFORE (main)" "$MODE" | tee "$KEEP/before.log"
 git checkout -- client/src/models/character/animator.js client/src/models/character/locomotion.js
 cp "$OUT/after/data.json" "$KEEP/after.json"
 cp "$OUT/before/data.json" "$KEEP/before.json"
@@ -29,3 +31,10 @@ ffmpeg -nostdin -loglevel error -y -framerate 30 -i "$OUT/before/f%04d.png" -fra
 # every frame as contact sheets: before and after side by side per tile
 ffmpeg -nostdin -loglevel error -y -framerate 30 -i "$OUT/before/f%04d.png" -framerate 30 -i "$OUT/after/f%04d.png" -filter_complex "[0:v]scale=480:270[a];[1:v]scale=480:270[b];[a][b]hstack,tile=2x6" "$KEEP/sheet_%02d.png"
 ls -la "$KEEP"
+if [ "$MODE" = v2 ]; then
+  # full-size before (top) / after (bottom) pairs: the settled still crouch, then the crouch-walk at several stride phases
+  for f in 0044 0060 0065 0070 0075 0080 0100 0104 0108 0112 0116 0120; do
+    ffmpeg -nostdin -loglevel error -y -i "$OUT/before/f$f.png" -i "$OUT/after/f$f.png" -filter_complex "[0:v][1:v]vstack" "$KEEP/pair_$f.png" < /dev/null
+  done
+  ls -la "$KEEP"
+fi
