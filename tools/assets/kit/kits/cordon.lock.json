@@ -544,14 +544,14 @@
     "client/src/materials/photo/city_pavement-512-albedo.webp": "300ab818027980c2eddd5a438919c752be7188ed7786ac0b52e0783e6649809f",
     "client/src/materials/photo/city_pavement-512-normal.webp": "80e6472862688cb20170e0bc9719ee5088682059510cde34346f8f39d5f0370a",
     "client/src/materials/photo/city_pavement-512-orm.webp": "b486a8712047b3e8dbe93df0e3f353b331344bb8dbc66b70f63efab6f81f5521",
-    "client/src/world/kits/cordon/cordon-color0.webp": "36cc3aeb09835482f637195433a54ca02c0d128c94e8a91bcb10afbf18f033cc",
-    "client/src/world/kits/cordon/cordon-color1.webp": "36620179dfdabbcd2261ae3c95950fc7f890b9dc95b9cd602e1ccb7a2cbe3e73",
-    "client/src/world/kits/cordon/cordon-geo0.gzbin": "69bc03bdf50bb2e62a88168e57b36a2f76734e68bcca6b77099ecf4dc7906ef0",
-    "client/src/world/kits/cordon/cordon-geo1.gzbin": "f0c33ccbc3923648c89568545292e3dfb2db782f1b86a5ad827a6a587f9c3454",
-    "client/src/world/kits/cordon/cordon-normal0.webp": "c3a5a9ace65db178d9d2d47470222b88a26d2ad5cb62c17f048bb4e6fefbde02",
-    "client/src/world/kits/cordon/cordon-normal1.webp": "3071d0376eeefcec3297eaff41a47d880f652350793123977a54d531de5ff213",
-    "client/src/world/kits/cordon/cordon-orm0.webp": "1850f2a64430558368ab83b2c148b1869fc0e181d2c1678318eb97d17b3b1914",
-    "client/src/world/kits/cordon/cordon-orm1.webp": "b8a3ca138dde344f8f5e65ed3208255a8777bee17b2b5338bb835d61d36c520c",
+    "client/src/world/kits/cordon/cordon-color0.webp": "18f22962d104b1acb6d2802d59f088de5ba9ead102494971438748f9ef7cc4b3",
+    "client/src/world/kits/cordon/cordon-color1.webp": "42f36d3cfe3e6d989f2bfe743e829c4b2fac338f515eacfb994d542c88bfd51d",
+    "client/src/world/kits/cordon/cordon-geo0.gzbin": "3c1223ab166f0f3562ecbca46dfc183cbc1d44bba0fadb2e8c0820a806f1ba1e",
+    "client/src/world/kits/cordon/cordon-geo1.gzbin": "5115d207c24b296f9e74af38dec4197549eeb9f64b06bdf77429544b718c313c",
+    "client/src/world/kits/cordon/cordon-normal0.webp": "baa8bc1ab6b0f1d07be151855e792ea6a5a1b07d1eae5e48645d491d441598b4",
+    "client/src/world/kits/cordon/cordon-normal1.webp": "4f94b1461bb10e2dfa154a148c0dba689f66486685416df14d754f3428d4811d",
+    "client/src/world/kits/cordon/cordon-orm0.webp": "0ffb100f3adee070f3d7be59e9b2354d198142cbe40d07c185834bf867d6d136",
+    "client/src/world/kits/cordon/cordon-orm1.webp": "8780c26cc100b7c3b218c54cf5391961b58e469267829c099add207194aef0c2",
     "client/src/world/kits/cordon/decal-photo_line-0.webp": "bc04e75a47048b06eb300087c7df0a91e86cb48bc8512e47821d96c8835e43f6",
     "client/src/world/kits/cordon/decal-photo_patch-0.webp": "3fefccd1fc7b7e210b3ca2a1f5b41f815de2087cd3e22d747f806c994a13268f",
     "client/src/world/kits/cordon/decal-photo_streak-0.webp": "36c4e043c529832190a22be53079b29239820b106b8ec086e797bdad527d4651",
@@ -1465,8 +1465,8 @@
         0.345
       ],
       "triangles": [
-        233,
-        246
+        298,
+        249
       ],
       "boxes": [
         [
