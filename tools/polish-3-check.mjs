@@ -29,7 +29,7 @@ const PORT = Number(arg('port', 3176));
 if (PORT === 3000 || PORT === 3100) throw new Error("never 3000 (the live game) or 3100 (the owner's preview)");
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = resolve(arg('dist', resolve(ROOT, 'dist')));
-const OUT = resolve(arg('out', 'C:/Users/umesh/.claude/unkneel-tools/polish-3'));
+const OUT = resolve(arg('out', '.shots/polish-3'));
 const QUALITY = arg('quality', 'low');
 const VIEW = { width: 1280, height: 720 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

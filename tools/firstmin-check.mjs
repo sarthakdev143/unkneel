@@ -8,7 +8,7 @@
 //
 // The site (no --portal): Home, then PLAY. CrazyGames (--portal crazygames, its SDK replaced by a small
 // mock through Playwright's routing, as tools/portal-qa.mjs does): no click, the launch goes by itself.
-// Out (--out, default C:/Users/umesh/.claude/unkneel-tools/firstmin-1/shots): screenshots named
+// Out (--out, default .shots/firstmin-1): screenshots named
 // <tag>-<size>[-cg]-<what>.png (the boot splash, Home and its PLAY card, the loading screen, the pre-round
 // and the first seconds of play, the first guided prompt, the ping corner at 40, 260 and 420 ms), the
 // screencast's frames of the boot and the match load (cast-<...>/), and <tag>-<size>[-cg].json: the app
@@ -34,7 +34,7 @@ const PORT = Number(arg('port', 3271));
 if (PORT === 3000 || PORT === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = resolve(arg('dist', resolve(ROOT, 'dist')));
-const OUT = resolve(arg('out', 'C:/Users/umesh/.claude/unkneel-tools/firstmin-1/shots'));
+const OUT = resolve(arg('out', '.shots/firstmin-1'));
 const TAG = arg('tag', 'run');
 const [W, H] = String(arg('size', '1280x720')).split('x').map(Number);
 const PORTAL = arg('portal', '');

@@ -2,7 +2,7 @@
 
 I walked through the whole game as a first-time player, screen by screen, on the build with main and the living backgrounds (`ux-audit`). Each pain point below says where it happened, what goes wrong for the player, and the fix.
 
-**Captures.** Every step was screenshotted. The screenshots are in `C:\Users\umesh\.claude\jobs\4b71f52f\tmp\ux\` (not committed):
+**Captures.** Every step was screenshotted. The screenshots were kept outside the repository (not committed):
 - `1366/` holds the shell walk at 1366×768 (boot, menu, panels, join, private lobby, match start, Esc);
 - `match/` holds a quick-play bot match from PLAY to post-match;
 - `phone/` holds a phone at 390×844, and the match turned to 844×390.

@@ -13,7 +13,7 @@
 //   third    two bots, one of each team, dropped side by side in front of the camera: the third-person
 //            kneel near (lod 0) and far (lod 1), then they rise
 //   bleed    another enemy drops the player and holds fire; nobody finishes it: the bleed-out
-// Out (--out, default C:/Users/umesh/.claude/unkneel-tools/rise): one MP4 per phase and the whole run,
+// Out (--out, default .shots/rise): one MP4 per phase and the whole run,
 // screenshots (first person on the knees, the stamp, the third-person kneels), events.json and
 // summary.json (what the server and the page saw: down, rise, finish, bleed-out).
 //   npx vite build && node tools/rise-check.mjs --port=3163 [--dist=dist] [--out=<dir>] [--quality=medium] [--view=821x462] [--slow=4]
@@ -30,7 +30,7 @@ const require = createRequire(import.meta.url);
 const args = process.argv.slice(2);
 const arg = (name, def) => (args.find((a) => a.startsWith(`--${name}=`)) || `--${name}=${def}`).slice(name.length + 3);
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const out = resolve(arg('out', 'C:/Users/umesh/.claude/unkneel-tools/rise'));
+const out = resolve(arg('out', '.shots/rise'));
 mkdirSync(out, { recursive: true });
 const port = Number(arg('port', 3163));
 if (port === 3000 || port === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');

@@ -22,7 +22,7 @@ const PORT = Number(arg('port', 3161));
 if (PORT === 3000 || PORT === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');
 const HEADLESS = process.argv.includes('--headless');
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const SHOTS = arg('shots', 'C:\\Users\\umesh\\.claude\\unkneel-tools\\onboarding');
+const SHOTS = arg('shots', '.shots/onboarding');
 const executablePath = arg('chrome', process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : undefined);
 const WIFI = '203.0.113.7';
 const PLAYERS = 5;

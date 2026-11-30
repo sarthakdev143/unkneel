@@ -31,7 +31,7 @@ if (PORT === 3000 || PORT === 3100) throw new Error('never 3000 (the live game) 
 const DIST = resolve(ROOT, arg('dist', 'dist'));
 const HEADED = process.argv.includes('--headed');
 const QUALITY = arg('quality', '');
-const SHOTS = arg('shots', 'C:\\Users\\umesh\\.claude\\unkneel-tools\\invisible-bodies');
+const SHOTS = arg('shots', '.shots/bodies');
 const RESPAWNS = Number(arg('respawns', 0));
 const STILL = process.argv.includes('--still');
 const STRICT = process.argv.includes('--strict');

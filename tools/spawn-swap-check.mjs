@@ -17,7 +17,7 @@
 //           when the window runs out
 //   resume  dead with the board up until the hold's cap: the spawn comes with no gesture, CLICK TO RESUME
 //           is up, and the prompt shows beside it
-// Out (--out, default C:/Users/umesh/.claude/unkneel-tools/spawn-swap): screenshots and summary.json.
+// Out (--out, default .shots/spawn-swap): screenshots and summary.json.
 //   npx vite build && node tools/spawn-swap-check.mjs --port=3187 [--dist=dist] [--out=<dir>] [--quality=low]
 // Never port 3000 (the live game) or 3100 (the owner's preview). One visible window, about a minute.
 import { createRequire } from 'node:module';
@@ -29,7 +29,7 @@ const require = createRequire(import.meta.url);
 const args = process.argv.slice(2);
 const arg = (name, def) => (args.find((a) => a.startsWith(`--${name}=`)) || `--${name}=${def}`).slice(name.length + 3);
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const out = resolve(arg('out', 'C:/Users/umesh/.claude/unkneel-tools/spawn-swap'));
+const out = resolve(arg('out', '.shots/spawn-swap'));
 mkdirSync(out, { recursive: true });
 // The frames of an earlier run would read as this one's.
 for (const f of readdirSync(out)) if (/^(swap-3-blend|blend)-\d+\.jpg$/.test(f)) rmSync(join(out, f));
