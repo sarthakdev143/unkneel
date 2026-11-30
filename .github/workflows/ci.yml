@@ -77,6 +77,11 @@ jobs:
           - check: potm
             group: potm
             run: node tools/killcam-check.mjs --quality low --view 821x462 --only potm --shots ci-out
+          # The same moment in RISE (the star is dropped, rises, drops another and finishes the first): its own
+          # runner, so the two legs run at once. It is the one the owner's clip shows, and it was never in CI.
+          - check: potm-rise
+            group: potm
+            run: node tools/killcam-check.mjs --quality low --view 821x462 --only potm-rise --shots ci-out
     name: browser (${{ matrix.check }})
     defaults:
       run:

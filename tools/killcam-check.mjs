@@ -63,6 +63,7 @@ const { BUTTON, KNIFE_SLOT, RAY, ZONE, TICK_MS, PHASE } = await imp('shared/cons
 const { eyeHeight, chestHeight, headHeight } = await imp('shared/pose.js');
 const { yawFromDir, pitchFromDir } = await imp('shared/math.js');
 const { WEAPONS } = await imp('shared/weapons.js');
+const { heldGunDef } = await imp('shared/playerState.js');
 
 /** The page's size (`--view 821x462` on CI, CrazyGames' smallest frame: software WebGL pays per pixel). */
 const [VIEW_W, VIEW_H] = String(arg('view', '1280x720')).split('x').map(Number);
@@ -228,6 +229,12 @@ const AUDIO_CAPTURE = () => {
   /** One frame on: rendered up to the next frame's time (a quantum's rounding). */
   window.__audioAdvance = async (dt) => {
     if (!cap.on) return;
+    // Past the context's end there is no more sound to render: the clip is longer than the window.
+    if (cap.t + dt >= cap.oac.length / SR) {
+      cap.on = false;
+      console.warn(`the clip is longer than the audio window (${SECONDS} s): the sound stops there`);
+      return;
+    }
     const next = q(cap.t + dt);
     if (next <= cap.oac.currentTime) {
       cap.t += dt;
@@ -308,7 +315,8 @@ async function step(page, n = 1) {
     server.rooms.pump();
     await sleep(2);
     last = await page.evaluate(([dt]) => window.__step(1, dt), [DT]);
-    if (audioOn) await page.evaluate(([dt]) => window.__audioAdvance(dt), [DT]);
+    // The audio capture's clock is in seconds (the OfflineAudioContext's); DT is the step's milliseconds.
+    if (audioOn) await page.evaluate(([dt]) => window.__audioAdvance(dt), [DT / 1000]);
   }
   return last;
 }
@@ -373,15 +381,59 @@ function spotAt(match, me, dist) {
 function place(p, at) {
   Object.assign(p.state, { x: at.x, y: at.y, z: at.z, vx: 0, vy: 0, vz: 0, spawnProt: 0 });
 }
+/** A brain that holds its pose and does nothing: a bot out of the staged moment stands still. */
+function stillBrain(bot) {
+  bot.brain = {
+    think() {
+      const s = bot.state;
+      return { buttons: 0, yaw: s.yaw, pitch: s.pitch, slot: s.slot };
+    },
+    onEvent() {},
+    dispose() {},
+  };
+}
+
+/**
+ * The trigger of a gun that fires on a press (semi, pump, bolt): held down, it fires once and never
+ * again. The press is made fresh every other tick, and never while the weapon is still coming up: a
+ * press made during a draw is remembered for FIRE_BUFFER (0.1 s) only, and the sidearm that comes up
+ * on the knees (RISE) takes longer than that to draw.
+ * @returns {(s: any, want: number, buttons: number) => number} the buttons for this tick
+ */function pressTrigger() {
+  let up = true;
+  return (s, want, buttons) => {
+    if (!want || !buttons) {
+      up = true;
+      return 0;
+    }
+    const def = heldGunDef(s);
+    if (def && def.fireMode !== 'auto') {
+      if (s.switchTimer > 0) {
+        up = true;
+        return 0;
+      }
+      if (up) {
+        up = false;
+        return buttons;
+      }
+      up = true;
+      return 0;
+    }
+    return buttons;
+  };
+}
+
 /** A brain that faces `target` and holds `buttons` (with `slot`), aiming at its chest or its head. */
 function aimBrain(bot, target, { buttons = BUTTON.FIRE, slot = 0, zone = 'chest' } = {}) {
+  const trigger = pressTrigger();
   bot.brain = {
     think() {
       const s = bot.state;
       const t = target.state;
       const ey = s.y + eyeHeight(s.crouchT);
       const ty = t.y + (zone === 'head' ? headHeight(t.crouchT) : chestHeight(t.crouchT));
-      return { buttons: target.state.alive ? buttons : 0, yaw: yawFromDir(t.x - s.x, t.z - s.z), pitch: pitchFromDir(t.x - s.x, ty - ey, t.z - s.z), slot };
+      const want = t.alive ? buttons : 0;
+      return { buttons: trigger(s, want, buttons), yaw: yawFromDir(t.x - s.x, t.z - s.z), pitch: pitchFromDir(t.x - s.x, ty - ey, t.z - s.z), slot };
     },
     onEvent() {},
     dispose() {},
@@ -743,6 +795,7 @@ const wrapPi = (v) => Math.atan2(Math.sin(v), Math.cos(v));
  */
 function sweepBrain(bot, targets, { rate = 4.5, within = 0.03 } = {}) {
   let i = 0;
+  const trigger = pressTrigger();
   bot.brain = {
     think(dt) {
       const s = bot.state;
@@ -758,7 +811,7 @@ function sweepBrain(bot, targets, { rate = 4.5, within = 0.03 } = {}) {
       const yaw = s.yaw + Math.max(-step, Math.min(step, dy));
       const pitch = s.pitch + Math.max(-step, Math.min(step, wantPitch - s.pitch));
       const on = Math.abs(wrapPi(wantYaw - yaw)) < within && Math.abs(wantPitch - pitch) < within;
-      return { buttons: on ? BUTTON.FIRE : 0, yaw, pitch, slot: 0 };
+      return { buttons: trigger(s, on ? BUTTON.FIRE : 0, BUTTON.FIRE), yaw, pitch, slot: 0 };
     },
     onEvent() {},
     dispose() {},
@@ -838,13 +891,19 @@ async function potmStage(m, name, { film = null } = {}) {
     return null;
   }
   const { star, foes } = set;
+  // Only the star fights: the bots out of the staged moment stand still, so the match ends on its
+  // triple and not on a kill another bot made (the score limit is three kills away).
+  for (const other of m.bots) if (other !== star && !foes.includes(other)) stillBrain(other);
   await spectate(page, star.__arena.cam);
   if (film) await film.run(page, 1.6);
   else await step(page, 90);
   for (const p of [star, ...foes]) p.state.spawnProt = 0;
   for (const f of foes) f.state.health = 60;
   sweepBrain(star, foes);
-  return followPotm(m, name, { film, star, victim: foes[2], done: () => foes.every((x) => !x.state.alive) });
+  // The moment is the star's three kills, not the three foes lying still: a killed bot respawns, and
+  // by the time the third kill lands the first one is back on its feet.
+  const kills = star.score.kills;
+  return followPotm(m, name, { film, star, victim: foes[2], done: () => star.score.kills - kills >= 3 });
 }
 
 /**
@@ -854,6 +913,7 @@ async function potmStage(m, name, { film = null } = {}) {
 function chainBrain(bot, steps, { rate = 4.5, within = 0.03 } = {}) {
   let i = 0;
   const done = (s) => (s.until === 'down' ? s.target.state.downed || !s.target.state.alive : !s.target.state.alive);
+  const trigger = pressTrigger();
   bot.brain = {
     think(dt) {
       const s = bot.state;
@@ -869,7 +929,7 @@ function chainBrain(bot, steps, { rate = 4.5, within = 0.03 } = {}) {
       const yaw = s.yaw + Math.max(-turn, Math.min(turn, wrapPi(wantYaw - s.yaw)));
       const pitch = s.pitch + Math.max(-turn, Math.min(turn, wantPitch - s.pitch));
       const on = Math.abs(wrapPi(wantYaw - yaw)) < within && Math.abs(wantPitch - pitch) < within;
-      return { buttons: on ? BUTTON.FIRE : 0, yaw, pitch, slot: s.slot };
+      return { buttons: trigger(s, on ? BUTTON.FIRE : 0, BUTTON.FIRE), yaw, pitch, slot: s.slot };
     },
     onEvent() {},
     dispose() {},
@@ -897,6 +957,9 @@ async function potmRise(m, name, { film = null } = {}) {
   star.state.health = 30;
   a.state.health = 40;
   b.state.health = 40;
+  // Only the star fights: every other bot stands still, so no other kill can end the match before the
+  // moment does (the score limit is one kill away, and the match ends on whoever reaches it).
+  for (const other of m.bots) if (other !== star && other !== a) stillBrain(other);
   const frame = film ? () => film.frame(page) : () => step(page);
   // The enemy in the middle drops the star (its chest: a drop, never a head's kill), then holds its fire.
   aimBrain(a, star);
@@ -914,13 +977,16 @@ async function potmRise(m, name, { film = null } = {}) {
   // From its knees: the dropper, then the one on the left, then the dropper finished (its grace gone).
   match.settings.scoreLimit = match.teamScores[star.state.team - 1] + 1;
   chainBrain(star, [{ target: a, until: 'down' }, { target: b, until: 'down' }, { target: a, until: 'dead' }]);
-  a.brain = IDLE_BRAIN;
+  stillBrain(a);
   const graceOff = setInterval(() => {
     if (a.state.downed) a.downGraceUntil = 0;
     if (b.state.downed) b.downGraceUntil = 0;
   }, 20);
   try {
-    return await followPotm(m, name, { film, star, victim: a, done: () => !a.state.alive, rose: true });
+    // The moment ends with the star's own elimination (the finish of the dropper): a killed bot
+    // respawns, so "the dropper is down" stops being true before the card is up.
+    const kills = star.score.kills;
+    return await followPotm(m, name, { film, star, victim: a, done: () => star.score.kills - kills >= 1, rose: true });
   } finally {
     clearInterval(graceOff);
   }
@@ -1227,7 +1293,7 @@ async function recordPotmVideo() {
         started = true;
         if (AUDIO) {
           try {
-            await pg.evaluate((dt) => window.__audioStart(dt), DT);
+            await pg.evaluate((dt) => window.__audioStart(dt), DT / 1000);
             audioOn = true;
           } catch (err) {
             console.log(`INFO the clip's sound did not start (${String(err.message || err).split('\n')[0]}): the video alone`);
