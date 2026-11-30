@@ -2835,8 +2835,9 @@ carries (the PFLAG bits, the position in whole cm, the facing in mrad; the veloc
 step): the server on the rows it sends (`Match.step`, `stepPostures`, every snapshot tick whoever listens), a client
 on the rows it receives (`interp.js` push), so both reach the same numbers (the WebSocket delivers every row in
 order); a client that starts watching mid-life seeds it from its first two rows. The offset moves toward its
-target at `POSTURE_RATE_IN` 0.6 / `POSTURE_RATE_OUT` 0.3 m/s (a slide's at 2, then `POSTURE_RATE_AFTER` 0.6 after a
-`POSTURE_SLIDE_HOLD` of 0.4 s). Plain arithmetic, `Math.sqrt` and `detSinCos` only. The offset is at most 0.37 m,
+target at `POSTURE_RATE_IN` 0.6 / `POSTURE_RATE_OUT` 0.3 m/s; into a slide's at 2 m/s; out of it (after holding the first
+step, as the drawn body leaves the slide a snapshot later) at 5 m/s to the crouch a slide comes up into
+(`POSTURE_SETTLE`, 22 cm ahead and 9 cm up, for `POSTURE_SLIDE_HOLD` 8 steps), then `POSTURE_RATE_AFTER` 0.5 m/s. Plain arithmetic, `Math.sqrt` and `detSinCos` only. The offset is at most 0.37 m,
 so `rayNearPlayer`'s default radius stays sound. The knife (`meleeTarget`, `shared/ballistics.js`, 5.7 and 6.4) aims at the unleaned body axis: at its reach (2 m or
 less) a lean round a corner is rare, and the stab and slash keep their simple axis rule.
 

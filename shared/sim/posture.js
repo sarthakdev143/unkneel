@@ -22,13 +22,19 @@ import { detSinCos } from '../math.js';
  */
 export const POSTURE_RATE_IN = 0.6;
 export const POSTURE_RATE_OUT = 0.3;
-/** ...into or out of a slide's pose (the drawn slide blends in and out over ~0.15 s). */
+/** ...into a slide's pose (the drawn slide blends in over ~0.15 s), and out of it (the body is up in ~0.1 s). */
 export const POSTURE_RATE_SLIDE = 2.0;
-/** Steps after a slide (30 Hz) in which the offset comes out of the slide's pose at the slide's rate, then eases
- * into a crouch-walk's lean at POSTURE_RATE_AFTER (the animation takes ~0.8 s to lean in out of a slide). */
+export const POSTURE_RATE_SLIDE_OUT = 5.0;
+/**
+ * Steps after a slide (30 Hz): the offset comes out of the slide's pose at POSTURE_RATE_SLIDE_OUT to the crouch the
+ * body comes up into, leaning over its feet with no kneel yet (POSTURE_SETTLE, for POSTURE_SLIDE_HOLD steps), then
+ * goes where the stance and speed take it at POSTURE_RATE_AFTER.
+ */
 export const POSTURE_SLIDE_STEPS = 30;
-export const POSTURE_RATE_AFTER = 0.6;
-export const POSTURE_SLIDE_HOLD = 12;
+export const POSTURE_RATE_AFTER = 0.5;
+export const POSTURE_SLIDE_HOLD = 8;
+/** The crouch a slide comes up into, leaning over its feet (main: ~22 cm ahead and 9 cm up, 0.15 to 0.3 s after). */
+export const POSTURE_SETTLE = Object.freeze([0.22, 0.01, 0.09]);
 /** Speeds (m/s) over which the crouch-walk's lean comes in (smoothstep). */
 export const POSTURE_V0 = 0.3;
 export const POSTURE_V1 = 0.9;
@@ -130,8 +136,12 @@ export function stepPosture(p, tick, flags, qx, qz, qyaw, seed = false) {
   const vf = -_sc[0] * vx - _sc[1] * vz;
   const vr = _sc[1] * vx - _sc[0] * vz;
   target(flags, vf, vr);
-  // out of a slide the body comes up first: no lean for the first POSTURE_SLIDE_HOLD steps
-  if ((flags & PFLAG.SLIDING) === 0 && p.slid > POSTURE_SLIDE_STEPS - POSTURE_SLIDE_HOLD) _t[0] = _t[1] = _t[2] = 0;
+  // out of a slide the body comes up into a crouch leaning over its feet (no kneel yet) for POSTURE_SLIDE_HOLD steps
+  if ((flags & PFLAG.SLIDING) === 0 && p.slid > POSTURE_SLIDE_STEPS - POSTURE_SLIDE_HOLD && (flags & PFLAG.CROUCHED) !== 0 && (flags & PFLAG.DOWNED) === 0) {
+    _t[0] = POSTURE_SETTLE[0];
+    _t[1] = POSTURE_SETTLE[1];
+    _t[2] = POSTURE_SETTLE[2];
+  }
   if ((flags & PFLAG.SLIDING) !== 0) p.slid = POSTURE_SLIDE_STEPS;
   if (seed && p.rows === 1) {
     p.ahead = _t[0];
@@ -143,14 +153,17 @@ export function stepPosture(p, tick, flags, qx, qz, qyaw, seed = false) {
     const du = _t[2] - p.up;
     const len = Math.sqrt(da * da + dr * dr + du * du);
     let rate;
-    if ((flags & PFLAG.SLIDING) !== 0 || (p.slid > 0 && p.up < -0.02)) rate = POSTURE_RATE_SLIDE;
+    if ((flags & PFLAG.SLIDING) !== 0) rate = POSTURE_RATE_SLIDE;
+    else if (p.slid > 0 && p.up < -0.02) rate = POSTURE_RATE_SLIDE_OUT;
     else if (p.slid > 0) rate = POSTURE_RATE_AFTER;
     else {
       const tl = _t[0] * _t[0] + _t[1] * _t[1] + _t[2] * _t[2];
       const ol = p.ahead * p.ahead + p.right * p.right + p.up * p.up;
       rate = tl >= ol ? POSTURE_RATE_IN : POSTURE_RATE_OUT;
     }
-    const k = len > rate * dt ? (rate * dt) / len : 1;
+    // the first step out of a slide holds (the drawn body leaves the slide's pose a snapshot after the sim does)
+    const first = (flags & PFLAG.SLIDING) === 0 && p.slid === POSTURE_SLIDE_STEPS;
+    const k = first ? 0 : len > rate * dt ? (rate * dt) / len : 1;
     p.ahead += da * k;
     p.right += dr * k;
     p.up += du * k;
