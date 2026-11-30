@@ -418,7 +418,7 @@ const AMBIENCE = [
   loop('amb:harbour', 'bed-harbour', 'wharfWater', { from: 22, len: 32, rate: RATE.bed, hp: 50 }),
   loop('amb:desert', 'bed-desert', 'desertGrass', { from: 56, len: 32, rate: RATE.bed, hp: 45 }),
   loop('amb:range', 'bed-range', 'fieldCrop', { from: 36, len: 32, rate: RATE.bed, hp: 45 }),
-  loop('amb:room', 'bed-room', 'hallTone', { from: 24, len: 32, rate: RATE.bed, hp: 30 }),
+  loop('amb:room', 'bed-room', 'hallTone', { from: 90, len: 30.5, xfade: 1.2, rate: RATE.bed, hp: 30 }),
   loop('emit:generator', 'emit-generator', 'dieselGen', { from: 6, len: 12, xfade: 0.6, channels: 1, rate: RATE.emitter, hp: 35, align: 0.05 }),
   loop('emit:ac', 'emit-ac', 'acUnit', { from: 14, len: 10, xfade: 0.6, channels: 1, rate: RATE.emitter, hp: 50, align: 0.05 }),
   loop('emit:fire', 'emit-fire', 'fireAmb', { from: 4, len: 16, xfade: 0.8, channels: 1, rate: RATE.emitter, hp: 60 }),
