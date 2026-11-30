@@ -293,11 +293,13 @@ test('the asset rule: kit props and photo surfaces only, nothing generated is dr
   for (const r of def.ramps) if (!PHOTO.has(r.surface)) bad.add(`ramp ${r.surface}`);
   for (const r of def.rounds) if (!PHOTO.has(r.surface)) bad.add(`round ${r.surface}`);
   assert.deepEqual([...bad], []);
-  // The engine's generated dressing is held to wear and paint (no drawn art: no graffiti, posters,
-  // lettering, arrows) and thin wires, behind cordon.js's WEAR switch, flagged to the owner.
-  const WEAR = new Set(['grime', 'water_stain', 'rust_streak', 'oil_stain', 'crack', 'patch', 'tyre_marks', 'puddle', 'road_line', 'road_dash', 'hazard_stripes']);
-  assert.deepEqual([...new Set(def.decals.map((d) => d.kind).filter((k) => !WEAR.has(k)))], [], 'decals are wear and paint only');
-  for (const c of def.cables) assert.ok(c.thickness <= 0.03, `a cable ${c.thickness} m thick`);
+  assert.equal(def.decals.length, 0, 'no generated decals');
+  // One narrow exception (the lead, 2026-11-30): overhead wires, thin catenaries hung well over the
+  // street, are modelling like the walls, not generated art.
+  for (const c of def.cables) {
+    assert.ok(c.thickness <= 0.03, `a wire ${c.thickness} m thick`);
+    assert.ok(Math.min(c.a[1], c.b[1]) >= 4.5 && c.sag <= 1, `a wire hung at ${c.a[1]} / ${c.b[1]} m, sag ${c.sag}`);
+  }
   assert.equal(def.water, null);
   // Every kind of the Cordon kit is used somewhere.
   const used = new Set(def.props.map((p) => p.type));

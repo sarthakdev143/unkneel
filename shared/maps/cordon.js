@@ -288,14 +288,10 @@ function pick(b, a, y, face) {
 }
 
 /**
- * The engine's generated dressing (decals and cables are drawn by code, not CC0 assets) is kept to
- * wear and paint on the ground and walls and thin overhead wires, behind this one switch: false
- * strips it all. The owner's rule is real assets; on 2026-11-30 the lead asked for ground wear and
- * overhead wires, and the report flags them to the owner as generated.
+ * Overhead wires: thin catenaries between poles and walls (modelling, like the walls; the lead,
+ * 2026-11-30). The engine's drawn decals are not used: the owner rejects generated presentation.
  */
-const WEAR = true;
-const paint = (b, kind, pos, opts) => WEAR && b.decal(kind, pos, opts);
-const wire = (b, a, c, opts) => WEAR && b.cable(a, c, opts);
+const wire = (b, a, c, opts) => b.cable(a, c, opts);
 
 /**
  * Dressing on one facade: a concrete plinth course, a string course over the ground floor, a
@@ -330,10 +326,6 @@ function facade(b, { axis, face, dir, a0, a1, top, holes = [], windows = [], fro
   if (coping) put(a0, a1, top - 0.24, top + 0.04, 0.08);
   const side = axis === 'z' ? (dir > 0 ? 's' : 'n') : dir > 0 ? 'e' : 'w';
   const at = (type, a, y) => (axis === 'z' ? fix(b, type, a, y, face, side) : fix(b, type, face, y, a, side));
-  const wall = (kind, a, y, w, h, opacity) => {
-    const pos = axis === 'z' ? [a, y, face] : [face, y, a];
-    paint(b, kind, pos, { normal: axis === 'z' ? [0, 0, dir] : [dir, 0, 0], size: [w, h], opacity });
-  };
   // A reveal: brick jambs flush with the frame's lip, a concrete lintel over it.
   const reveal = (a, y, w, h, depth) => {
     put(a - w / 2 - 0.12, a - w / 2, y, y + h, depth, BRICK);
@@ -350,8 +342,6 @@ function facade(b, { axis, face, dir, a0, a1, top, holes = [], windows = [], fro
       reveal(a, y, 1.56, 1.745, 0.22);
       put(a - 0.94, a + 0.94, y - 0.09, y, 0.3);
     }
-    // Rain off the sills streaks the brick under some of them.
-    if (r > 0.7) wall('water_stain', a + (r - 0.85) * 2, y - 0.75, 0.9, 1.2, 0.3 + (r - 0.7));
   }
   for (const [a, kind] of fronts) {
     const [type, w, h, sill] = FRONTS[kind];
@@ -364,11 +354,6 @@ function facade(b, { axis, face, dir, a0, a1, top, holes = [], windows = [], fro
     for (let y = 0; y + 3 <= head + 1e-6; y += 3) at('kit_pipe', a, y);
     if (head % 3 > 0.02) at('kit_pipe', a, head - 3);
     at('kit_pipe_head', a, head);
-    wall('water_stain', a, 0.9, 0.7, 1.6, 0.32);
-  }
-  if (courses) {
-    const low = cuts.filter((h) => h[2] < 0.5).map((h) => [h[0], h[1]]);
-    for (const [u0, u1] of spans(a0, a1, low)) wall('grime', (u0 + u1) / 2, 0.72, u1 - u0, 0.62, 0.36);
   }
 }
 
@@ -489,11 +474,8 @@ function centre(b) {
   fix(b, 'kit_aircon', 0.6, 1.4, -7.5, 'n');
   fix(b, 'kit_security_light', -0.7, 2.4, -7.5, 'n');
   fix(b, 'kit_wall_lamp', 0, 2.3, 6, 's');
-  // The checkpoint: hazard stripes along its foot, a camera watching each approach.
-  for (const x of [-1.5, 1.5]) {
-    paint(b, 'hazard_stripes', [x * 1.002, 0.32, -0.75], { normal: [x < 0 ? -1 : 1, 0, 0], size: [12.8, 0.42], opacity: 0.8 });
-    fix(b, 'kit_camera', x, 2.6, -7.1, x < 0 ? 'w' : 'e');
-  }
+  // The checkpoint: a camera watching each approach.
+  for (const x of [-1.5, 1.5]) fix(b, 'kit_camera', x, 2.6, -7.1, x < 0 ? 'w' : 'e');
 
   // The arch: a roofed passage from the street to the courtyard under the south row.
   b.box([-3, 4.2, 6], [3, 4.5, 16], CONC, { kind: 'wall' });
@@ -749,8 +731,6 @@ function southRow(b) {
   fix(b, 'kit_aircon', -29, 2.7, 6, 'n');
   fix(b, 'kit_aircon', -25, 2.7, 16, 's');
   fix(b, 'kit_aircon', -8, 2.7, 16, 's');
-  paint(b, 'rust_streak', [-29, 2.1, 5.996], { normal: [0, 0, -1], size: [0.5, 1.3], opacity: 0.5 });
-  paint(b, 'rust_streak', [-25, 2.1, 16.004], { normal: [0, 0, 1], size: [0.5, 1.3], opacity: 0.5 });
 }
 
 // ------------------------------------------------------------- courtyard ---
@@ -855,12 +835,9 @@ function lights(b) {
 
 // -------------------------------------------------------------- dressing ---
 
-const CREAM = 0xe8e2cf;
-const KERB_YELLOW = 0xd8b24a;
-
 /**
  * Street life nothing collides with but the utility poles' posts: debris against the walls,
- * manholes, the overhead wires, and the paint and wear on the ground. Each lane its own story: the
+ * manholes and the overhead wires. Each lane its own story: the
  * alley the factory's and the shops' back yard, the street a checkpoint thrown across a shopping
  * street, the car park the flats' (2026-11-30). The two halves differ where it does not matter.
  */
@@ -900,28 +877,4 @@ function dress(b) {
   wire(b, [-16.5, 7.5, -31], [-15.5, 6.6, -23], { sag: 0.55, thickness: 0.022 });
   wire(b, [-24.5, 6.4, 16], [-25.0, 6.4, 32], { sag: 0.9, thickness: 0.022 });
   wire(b, [-32.8, 6.5, 16], [-33.0, 6.3, 32], { sag: 0.8, thickness: 0.022 });
-
-  // Road paint: the centre line, the kerbs' yellow, the stop line short of the checkpoint.
-  paint(b, 'road_dash', [-19.5, 0, -3], { size: [35, 0.12], opacity: 0.6, color: CREAM });
-  paint(b, 'road_line', [-19.5, 0, -9.32], { size: [35, 0.1], opacity: 0.65, color: KERB_YELLOW });
-  paint(b, 'road_line', [-19.5, 0, 3.32], { size: [35, 0.1], opacity: 0.65, color: KERB_YELLOW });
-  paint(b, 'road_line', [-6.4, 0, -6.3], { size: [0.3, 6.2], opacity: 0.7, color: CREAM });
-  // Parking bays either side of the courtyard's two cars.
-  for (const x of [-33.1, -28.5, -22.1, -17.5]) paint(b, 'road_line', [x, 0, 18.4], { size: [0.12, 4.4], opacity: 0.55, color: CREAM });
-
-  // Wear on the three lanes: oil, cracks, patches, skid marks and standing water.
-  const kinds = ['oil_stain', 'crack', 'patch', 'tyre_marks', 'puddle'];
-  const rows = [[-28.6, -25.4], [-7.0, -1.0, 2.0], [20.6, 26.8, 30.0]];
-  let i = m ? 2 : 0;
-  for (const zs of rows) {
-    for (const z of zs) {
-      for (let x = -35; x <= -8; x += 5.4) {
-        const kind = kinds[i % kinds.length];
-        const w = 1.1 + (i % 5) * 0.28;
-        const h = 0.7 + (i % 4) * 0.22;
-        paint(b, kind, [x + (i % 3) * 0.7, 0, z + ((i * 7) % 5) * 0.2 - 0.4], { size: [w, h], rot: (i % 8) * 15, opacity: 0.3 + (i % 5) * 0.08 });
-        i += 1;
-      }
-    }
-  }
 }
