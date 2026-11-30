@@ -204,7 +204,8 @@ const text = (sel) => page.evaluate((s) => document.querySelector(s)?.textConten
 
 let rec = null;
 try {
-  await page.goto(`http://127.0.0.1:${PORT}/`);
+  // The DOM is enough: the app says when it is ready (menu); a loaded laptop can take its time over the assets.
+  await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'domcontentloaded', timeout: 60000 * SLOW });
   await waitState(['menu'], 180000);
   await page.waitForFunction(() => (window.__bl?.ctx?.game?.getProfile?.()?.challenges || []).length > 0, null, { timeout: 30000 * SLOW });
   // A headless page left in the background may stop producing frames (and with them the HUD's updates).
