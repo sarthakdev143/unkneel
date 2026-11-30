@@ -183,13 +183,6 @@
       ],
       "url": "https://polyhaven.com/a/planter_box_03"
     },
-    "plastic_crate_01": {
-      "name": "Plastic Crate 01",
-      "authors": [
-        "PierreB3D"
-      ],
-      "url": "https://polyhaven.com/a/plastic_crate_01"
-    },
     "plastic_crate_02": {
       "name": "Plastic Crate 02",
       "authors": [
@@ -448,11 +441,6 @@
     "polyhaven/planter_box_03/1k/textures/planter_box_03_arm_1k.jpg": "dcb2eb57ee82838bcd9c65227b2780dbdc1d1f33aa7ec00a198130344334385d",
     "polyhaven/planter_box_03/1k/textures/planter_box_03_diff_1k.jpg": "0cb9ed4e292860bce7f1fcb65820f8292d331d5b654ac09904028c149b5bb4a0",
     "polyhaven/planter_box_03/1k/textures/planter_box_03_nor_gl_1k.jpg": "1c27f3533f68d6680d756e2a02fb01e052219d47a299b86d2c71be8f3443ac68",
-    "polyhaven/plastic_crate_01/1k/plastic_crate_01_1k.gltf": "42556fc8e39e5834ebf474dff79d4c0524fd3074be6c86c0c6704a10be8b3756",
-    "polyhaven/plastic_crate_01/1k/plastic_crate_01.bin": "59b307238a27f304739aeef0b1c9622d1e4efb31a96d805d2cfc0c461f9bb06d",
-    "polyhaven/plastic_crate_01/1k/textures/plastic_crate_01_arm_1k.jpg": "9a4af28d6fe8d5459a3c1a8706c0f8877221873ac9b83de580e6cfa63c3ecaa0",
-    "polyhaven/plastic_crate_01/1k/textures/plastic_crate_01_diff_1k.jpg": "d9109a42e397e39bbd7f42976d93122dbd5ccdef8ff64bce353571e1c1b994f6",
-    "polyhaven/plastic_crate_01/1k/textures/plastic_crate_01_nor_gl_1k.jpg": "6f0c44778216d50672d6a23660b22dec8b96bb6e71518d699c24630c34cf9217",
     "polyhaven/plastic_crate_02/1k/plastic_crate_02_1k.gltf": "531f7ba7d4b501759b04fb704db1948bcaab34d8342e71e3f5877d9f0340dba7",
     "polyhaven/plastic_crate_02/1k/plastic_crate_02.bin": "f51696aa04643b5c1948da88be8ce1d4e92596ae4908b0132cd690f8fb8e0b63",
     "polyhaven/plastic_crate_02/1k/textures/plastic_crate_02_arm_1k.jpg": "f0c667358c7afd46be37b40c30435b63ae3dba8432b45c507f3298fc6f163418",

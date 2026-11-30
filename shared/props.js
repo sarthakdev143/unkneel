@@ -415,7 +415,12 @@ const RAW = [
   { id: 'kit_camera', kit: 'cordon', name: 'Security Camera', category: 'street', size: [0.14, 0.21, 0.39], surface: 'painted_metal', collide: false, bulletPass: true, desc: 'Wall-mounted CCTV camera; origin at the wall, reaching -Z.' },
   { id: 'kit_power_box', kit: 'cordon', name: 'Fuse Box', category: 'industrial', size: [0.46, 0.5, 0.4], surface: 'painted_metal', collide: false, bulletPass: true, desc: 'Wall fuse box with its door hanging open; origin at the wall, reaching -Z.' },
   { id: 'kit_shutter_graffiti', kit: 'cordon', name: 'Tagged Shutter', category: 'street', size: [0.98, 1.55, 0.15], surface: 'metal_corrugated', collide: false, bulletPass: true, desc: 'Narrow roller shutter covered in graffiti; origin at the wall, reaching -Z.' },
-  { id: 'kit_chalkboard', kit: 'cordon', name: 'Pavement Sign', category: 'street', size: [0.92, 1.51, 0.76], surface: 'wood_planks', collide: false, bulletPass: true, anyYaw: true, desc: 'A-frame chalkboard sign outside a shop.' },
+  {
+    id: 'kit_chalkboard', kit: 'cordon', name: 'Pavement Sign', category: 'street', size: [0.92, 1.51, 0.76], surface: 'wood_planks', collide: false, bulletPass: true,
+    // The two boards of the A-frame hide what is behind them. Quarter turns only (an axis-aligned box).
+    sight: [box(-0.44, 0.12, -0.3, 0.44, 1.45, 0.3)],
+    desc: 'A-frame chalkboard sign outside a shop.',
+  },
 ];
 
 function freezeBox(b, def) {

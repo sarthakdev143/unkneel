@@ -611,7 +611,11 @@
         900,
         360
       ],
-      "texel": 0.35
+      "texel": 0.35,
+      "bands": [
+        3.6,
+        5.2
+      ]
     },
     {
       "id": "kit_tyres",
@@ -695,13 +699,13 @@
           "yaw": 4
         },
         {
-          "source": "plastic_crate_01",
+          "source": "plastic_crate_02",
           "at": [
             0.56,
             0,
             0.03
           ],
-          "yaw": 88
+          "yaw": 90
         }
       ],
       "tris": [

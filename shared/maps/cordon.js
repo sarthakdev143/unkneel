@@ -480,7 +480,7 @@ function centre(b) {
   facade(b, { axis: 'z', face: -12, dir: 1, a0: -7, a1: 7, top: 9.6, holes: [[-6, 6, 0, 2.3]], windows: grid([-5, 0, 5], [4.2, 7.2]), pipes: [6.6] });
   fix(b, 'kit_wall_lamp', -1.7, 2.3, -12, 's');
   // The corner shop is still trading: its sign, the morning's delivery, a camera over the door.
-  b.prop('kit_chalkboard', 1.9, 0, -11.15, 14);
+  b.prop('kit_chalkboard', 1.9, 0, -11.15, 0);
   b.prop('kit_boxes', -6.3, 0, -11.45, 6);
   b.prop('kit_crates_plastic', 6.35, 0, -11.55, 0);
   fix(b, 'kit_camera', 1.6, 2.55, -12, 's');

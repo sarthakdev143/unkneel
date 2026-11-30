@@ -37,9 +37,22 @@ const SEE_THROUGH = {
   kit_wall_lamp: 'a lamp on a wall',
   kit_trash_bags: 'soft rubbish bags below the knee (0.57 m)',
   kit_fire_escape: 'open steel grating and rails; the map floors and clips it',
+  kit_window: 'a glazed window on a wall face',
+  kit_shopfront: 'a shop window on a wall face',
+  kit_door: 'a door on a wall face',
+  kit_door_glass: 'a door on a wall face',
+  kit_pipe: 'a downpipe on a wall',
+  kit_pipe_head: 'a downpipe hopper on a wall, under the eaves',
+  kit_camera: 'a camera on a wall, 2.2 m up',
+  kit_power_box: 'a fuse box on a wall',
+  kit_shutter_graffiti: 'a shutter on a wall face',
+  kit_manhole: 'a cover flat in the road (4 cm)',
+  kit_tyres: 'dumped tyres below the knee (0.6 m)',
+  kit_crates_plastic: 'plastic crates below the knee (0.5 m)',
+  kit_boxes: 'cardboard boxes (0.68 m): a kneeling head stays above them',
 };
 /** Props whose drawn-only parts hide what is behind them. */
-const SIGHT = ['sign_board', 'market_stall', 'awning', 'clothesline', 'bush', 'palm_tree'];
+const SIGHT = ['sign_board', 'market_stall', 'awning', 'clothesline', 'bush', 'palm_tree', 'kit_chalkboard'];
 
 /**
  * Share of rays through a sight box that must meet the model inside it, along its thinnest axis
