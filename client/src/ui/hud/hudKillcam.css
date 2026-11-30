@@ -183,6 +183,10 @@
 .hud-kc__keylabel + .hud-kc__key {
   margin-left: calc(var(--hud-px) * 18);
 }
+.hud-kc__key.is-off,
+.hud-kc__keylabel.is-off {
+  display: none;
+}
 
 /* The killer's reticle: four short ticks round the aim point, keylined; its hit ticks a small X. */
 .hud-kc__reticle,

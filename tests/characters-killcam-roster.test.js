@@ -183,3 +183,26 @@ test('a match load makes your sidearm\'s third-person model: a down in your kill
   t.characters.onMatchStart({});
   assert.ok(built.includes('p9:1'), `built: ${built.join(', ')}`);
 });
+
+test('a borrowed body\'s player leaves mid-replay: the replay draws it to the end, then it goes to the pool (no error, no stray body)', async () => {
+  const t = await setup();
+  t.frame(2);
+  const before = soldiers(t.scene).length;
+  start(t, [view(2, { x: 20 }), view(6, { x: 30 })]);
+  t.frame(2);
+  const s2 = t.characters._dev.replaySoldier(2);
+  assert.ok(s2);
+  // 2 leaves the match: gone from the live list (and its room entry) while the replay plays.
+  t.state.live = t.state.live.filter((v) => v.id !== 2);
+  t.events.emit(EV.PLAYER_LEFT, { playerId: 2 });
+  t.frame(3);
+  assert.equal(t.characters._dev.replaySoldier(2), s2, 'still the replay\'s');
+  assert.equal(at(t.scene, 20).length, 1, 'drawn at its replay place');
+  stop(t);
+  t.frame(3);
+  assert.equal(t.characters._dev.liveSoldier(2), null, 'no live body for a player who left');
+  assert.equal(at(t.scene, 20).length, 0);
+  assert.equal(at(t.scene, 4).length, 0, 'nor at its old live place');
+  assert.ok(soldiers(t.scene).filter((o) => o.visible).length <= before - 1, 'no stray body');
+  assert.deepEqual(t.errors, []);
+});

@@ -490,7 +490,8 @@ export function createWiring(deps) {
   });
   on(EV.LOCAL_DAMAGED, (ev) => player.flat(sounds.taken, Math.min(1.2, 0.55 + (ev.damage || 0) / 90)));
   on(EV.KILL, (ev) => {
-    if (ev.killerRelation !== 'self' || ev.victimRelation === 'self') return;
+    // A kill scored after the death (a frag in the air) is not heard over the killcam (7.5).
+    if (ev.killerRelation !== 'self' || ev.victimRelation === 'self' || ctx.game?.getReplay?.()) return;
     // The server's count of the life is the truth: 0 for a kill scored after the player's own death.
     const known = Number.isInteger(ev.streak);
     // kills that produced no hit event for us (the tick it lands on, a cooked frag)

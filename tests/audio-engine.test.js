@@ -1238,3 +1238,18 @@ test('RISE vitals: on the knees a soft, steady heartbeat and a muffle, whatever 
   assert.ok(beats.every(([, gain]) => gain === DOWNED_BEAT.gain), 'soft and steady');
   assert.ok(muffles.length > 0, 'and the world is muffled');
 });
+
+test("wiring: a kill scored after the death (the player's frag in the air) is not heard over the killcam; without one it is", () => {
+  const w = wire();
+  let replay = { active: true };
+  w.ctx.game.getReplay = () => replay;
+  const kill = () => {
+    w.graph.started.length = 0;
+    w.events.emit(EV.KILL, { killerId: 1, victimId: 2, killerRelation: 'self', victimRelation: 'hostile', streak: 0 });
+    return w.graph.started.map((s) => idOf(w.bank, s));
+  };
+  assert.deepEqual(kill(), [], 'nothing over the replay');
+  replay = null;
+  w.tick(1);
+  assert.deepEqual(kill(), ['hit:kill'], 'heard without a killcam');
+});

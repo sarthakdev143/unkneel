@@ -44,7 +44,10 @@ export function createKillcam(hud, u) {
   h('span', 'hud-kc__keylabel', keys, 'Skip');
   const boardKey = h('span', 'hud-kc__key', keys);
   const setBoardKey = textCell(boardKey, 'L');
-  h('span', 'hud-kc__keylabel', keys, 'Loadout');
+  const boardLabel = h('span', 'hud-kc__keylabel', keys, 'Loadout');
+  // Gun Game equips the ladder: its loadout key does nothing (index.js), so it is not offered.
+  const setBoardKeyOff = flag(boardKey, 'is-off');
+  const setBoardLabelOff = flag(boardLabel, 'is-off');
 
   const reticle = h('div', 'hud-kc__reticle', el);
   for (let i = 0; i < 4; i++) h('i', `hud-kc__tick hud-kc__tick--${i}`, reticle);
@@ -76,6 +79,9 @@ export function createKillcam(hud, u) {
         shot = -1;
         setSkipKey(boundKey(ctx, 'jump', 'Space') || 'Space');
         setBoardKey(boundKey(ctx, 'loadout', 'L') || 'L');
+        const ladder = S.game?.getMatch?.()?.mode === 'gungame';
+        setBoardKeyOff(ladder);
+        setBoardLabelOff(ladder);
       }
       if (r.shot !== shot) {
         shot = r.shot;

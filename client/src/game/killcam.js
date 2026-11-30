@@ -66,7 +66,7 @@ export function createKillcam(g) {
     dropperId: 0, dropperName: '', cause: '', weapon: '', headshot: false, killerHp: 0, medals: NONE, progress: 0, held: false, rate: 1, scoped: false,
     hits: 0, reason: '',
   };
-  const stateEv = { active: false, phase: 'idle', kind: 'killcam', subjectId: 0, victimId: 0, label: '', shot: 0, shots: 0, reason: '', weapons: NONE, camo: 'stock', team: 0 };
+  const stateEv = { active: false, phase: 'idle', kind: 'killcam', subjectId: 0, victimId: 0, label: '', shot: 0, shots: 0, reason: '', weapons: NONE, camos: NONE, team: 0 };
 
   /** idle | lead | cut | play */
   let phase = 'idle';
@@ -131,6 +131,12 @@ export function createKillcam(g) {
   function onLocalKill(ev, snap) {
     end('');
     if (!setting() || g.offline) return;
+    // A panel up at the death (the spawn swap's board, the Pause): the player is in it, and a killcam would
+    // play unseen behind it (only a panel opened later says so: UI_PANEL_CHANGED).
+    if (ctx.shell?.getPanel?.()) {
+      hud.reason = 'panel';
+      return;
+    }
     let fin = 0;
     for (const e of snap.events) if (e.type === 'finish' && e.id === g.you) fin = e.bleed ? 2 : 1;
     const cause = CAUSE_IDS[ev.cause] || 'world';
@@ -164,17 +170,27 @@ export function createKillcam(g) {
     phase = 'lead';
     since = 0;
     forced = false;
-    // The guns the subjects hold in the clip, built (and their camo) during the beat (viewmodel, characters).
-    const held = new Set();
+    // The guns the subjects hold in the clip, each in its holder's camo (a two-shot's dropper and finisher
+    // can differ), built during the beat (viewmodel, characters): `weapons[i]` in `camos[i]`.
+    const weapons = [];
+    const camos = [];
     for (const s of picked.shots) {
+      const camo = info.get(s.subject)?.camo || 'stock';
       const i = rec.ring.indexAt(s.moment);
       for (let k = Math.max(0, rec.ring.indexAt(s.from)); k <= i && k >= 0; k++) {
         const o = rec.ring.rowOf(k, s.subject);
-        if (o >= 0) held.add(rec.ring.rows[o + 7]);
+        if (o < 0) continue;
+        const w = rec.ring.rows[o + 7];
+        let seen = false;
+        for (let j = 0; j < weapons.length && !seen; j++) seen = weapons[j] === w && camos[j] === camo;
+        if (!seen) {
+          weapons.push(w);
+          camos.push(camo);
+        }
       }
     }
-    stateEv.weapons = [...held];
-    stateEv.camo = info.get(last.subject)?.camo || 'stock';
+    stateEv.weapons = weapons;
+    stateEv.camos = camos;
     stateEv.team = info.get(last.subject)?.team || 0;
     emitState('lead');
   }
@@ -388,7 +404,7 @@ export function createKillcam(g) {
   });
   on(EV.ROOM_LEFT, () => end('abort'));
 
-  return {
+  const api = {
     recorder: rec,
     hud,
     /** One snapshot (session.onSnapshot, before its events are handled). */
@@ -427,5 +443,8 @@ export function createKillcam(g) {
       offs.length = 0;
     },
   };
+  // The last killcam again (screenshots, clips): `game.killcam`, registered by this chunk when it loads.
+  ctx.debug?.registerCommand?.('game.killcam', () => api.replayLast());
+  return api;
 }
 

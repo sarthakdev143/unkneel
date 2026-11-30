@@ -282,15 +282,16 @@ export function createViewmodel() {
       subjectRigs.set(key, w);
       // Linked through the engine's queue; the beat's warm draw waits for it (a draw before would link it then).
       w.ready = Promise.resolve(ctx.engine?.precompile?.(w.model)).catch(() => {});
-      // The last four kept: the oldest goes (never the one in the hands).
+      // The last six kept: the oldest goes (never the one in the hands, nor one this beat asked for).
       for (const [k, old] of subjectRigs) {
-        if (subjectRigs.size <= 4) break;
-        if (old === cur || old === w) continue;
+        if (subjectRigs.size <= 6) break;
+        if (old === cur || old === w || old.beat === warmBeat) continue;
         rig.remove(old.model);
         old.dispose();
         subjectRigs.delete(k);
       }
     }
+    if (w) w.beat = warmBeat;
     return w || null;
   }
 
@@ -949,9 +950,11 @@ export function createViewmodel() {
         }
         const beat = ++warmBeat;
         const built = [];
-        for (const w of p.weapons || []) {
-          const id = heldWeaponFromWire(w);
-          const rigOf = WEAPONS[id] ? subjectRig(id, p.camo || 'stock') : null;
+        const list = p.weapons || [];
+        for (let i = 0; i < list.length; i++) {
+          // Each gun in its holder's camo: a two-shot's dropper and finisher can differ.
+          const id = heldWeaponFromWire(list[i]);
+          const rigOf = WEAPONS[id] ? subjectRig(id, p.camos?.[i] || 'stock') : null;
           if (rigOf && !built.includes(rigOf)) built.push(rigOf);
         }
         // Drawn once their programs are linked (never before: that would link them on the frame), for a few frames

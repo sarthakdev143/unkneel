@@ -301,8 +301,6 @@ export function createGame({ loadOffline = () => import('./offline.js') } = {}) 
     const reg = (name, fn) => ctx.debug.registerCommand?.(name, fn);
     reg('game.netstats', netstats);
     reg('game.cam', () => ({ mode: g.rig.getMode(), ...g.rig.pose }));
-    // The last killcam again (screenshots, clips): `game.killcam`.
-    reg('game.killcam', () => !!g.killcam?.replayLast());
     // Manual checks of the camera layers: game.shake 0.8, game.explode frag 4, game.flinch 40 1
     reg('game.shake', (amount = 0.6) => g.rig.feel.shake.add(Number(amount) || 0));
     reg('game.explode', (kind = 'frag', distance = 4) => g.rig.feel.onExplosion(String(kind), Number(distance) || 0));

@@ -1165,6 +1165,36 @@ test('the killcam beat warm draw never strands the hands: a cut in the middle of
   k.vm.dispose();
 });
 
+test("a two-shot's guns are warmed each in its holder's camo: neither cut builds a gun (the dropper in Crimson, the finisher stock)", { skip }, async () => {
+  const k = killcamStage();
+  const made = [];
+  k.driver.ctx.engine.precompile = (model) => {
+    made.push(model.name);
+    return Promise.resolve();
+  };
+  k.driver.stepTo(0.2, (dt, fr) => k.vm.update(dt, fr));
+  const emit = (phase, active, shot, label) =>
+    k.driver.ctx.events.emit(EV.REPLAY_STATE, { active, phase, kind: 'killcam', subjectId: 5, victimId: 1, label, shot, shots: 2, reason: '', weapons: [WEAPONS.vesper.index, WEAPONS.warden.index], camos: ['crimson', 'stock'], team: 2 });
+  emit('lead', false, 0, 'dropped');
+  await k.settle();
+  for (let i = 0; i < 4; i++) k.vm.update(DT, k.driver.frame);
+  const warmed = made.length;
+  assert.ok(warmed >= 2, `the beat built both guns: ${made.join(', ')}`);
+  // DROPPED: the dropper's Vesper in Crimson.
+  k.box.subject = { id: 7, view: { ...k.view, weaponId: 'vesper' }, state: { ...k.state, weapons: ['vesper', 'p9'] }, team: 2, camo: 'crimson' };
+  emit('play', true, 0, 'dropped');
+  k.vm.update(DT, k.driver.frame);
+  assert.ok(k.rig.children.find((c) => c.name === 'viewmodel-weapon:vesper' && c.visible), 'the Vesper drawn');
+  assert.deepEqual(made.slice(warmed), [], 'nothing built on the cut into the dropper');
+  // FINISHED: the finisher's stock Warden.
+  k.box.subject = { id: 5, view: { ...k.view, weaponId: 'warden' }, state: { ...k.state, weapons: ['warden', 'p9'] }, team: 2, camo: 'stock' };
+  emit('play', true, 1, 'finished');
+  k.vm.update(DT, k.driver.frame);
+  assert.ok(k.rig.children.find((c) => c.name === 'viewmodel-weapon:warden' && c.visible), 'the Warden drawn');
+  assert.deepEqual(made.slice(warmed), [], 'nothing built on the cut into the finisher');
+  k.vm.dispose();
+});
+
 test('the killcam beat warm draw never runs on the living: a link that comes after the killcam warms nothing', { skip }, async () => {
   const k = killcamStage();
   k.driver.stepTo(0.2, (dt, fr) => k.vm.update(dt, fr));

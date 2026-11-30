@@ -19,8 +19,11 @@ export const MAX_PROJ = 8;
 export const PROJ = 6;
 /** Frames the ring keeps: 13.3 s at 30 Hz (a bleed-out's down is 9 s before its kill, plus its window and the lead-in). */
 export const RING_FRAMES = 400;
-/** Events the ring keeps (by reference). */
-export const RING_EVENTS = 1024;
+/**
+ * Events the ring keeps (by reference): the whole of the frames' 13.3 s at a full room's worst. Twelve
+ * players firing 920 rpm SMGs with every shot a hit is ~370 events a second; eight rifles at 720 rpm, ~190.
+ */
+export const RING_EVENTS = 4096;
 /** The event types a replay uses. */
 const KEPT = new Set(['fire', 'hit', 'kill', 'reload', 'melee', 'throw', 'explode', 'bounce', 'spawn', 'down', 'finish', 'rise']);
 

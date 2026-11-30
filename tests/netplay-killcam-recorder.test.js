@@ -4,7 +4,7 @@
 // the ring that survives the frames recorded after it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createRecorder, createTrack, RING_FRAMES, ROW, MAX_ROWS } from '../client/src/game/replayRecorder.js';
+import { createRecorder, createTrack, RING_FRAMES, RING_EVENTS, ROW, MAX_ROWS } from '../client/src/game/replayRecorder.js';
 import { createPlayerState } from '../shared/playerState.js';
 import { PFLAG } from '../shared/constants.js';
 import { heldWeaponWireIndex } from '../shared/weapons.js';
@@ -62,8 +62,34 @@ test('the ring wraps at its capacity without growing: the same typed arrays, the
   assert.equal(rec.ring.rows.length, RING_FRAMES * MAX_ROWS * ROW);
   // Events too: only the newest RING_EVENTS, in order.
   const list = rec.eventsBetween(0, Infinity, []);
-  assert.ok(list.length <= 1024 && list.length > 0);
+  assert.ok(list.length <= RING_EVENTS && list.length > 0);
   for (let i = 1; i < list.length; i++) assert.ok(list[i].time >= list[i - 1].time);
+});
+
+test("the events outlast the frames: eight rifles firing (720 rpm, every shot a hit) for the ring's whole 13.3 s, the oldest frame's shots kept", () => {
+  const rec = createRecorder();
+  rec.setLocalId(YOU);
+  const shooters = [2, 3, 4, 5, 6, 7, 8, 9];
+  const per = 1000 / 30;
+  const cycle = 60_000 / 720;
+  const next = new Map(shooters.map((id, k) => [id, 10_000 + k * 7]));
+  for (let i = 0; i < 600; i++) {
+    const t = 10_000 + i * per;
+    const events = [];
+    for (const id of shooters) {
+      while (next.get(id) <= t) {
+        events.push({ type: 'fire', id, time: next.get(id) }, { type: 'hit', attacker: id, victim: 1 + (id % 3), time: next.get(id) });
+        next.set(id, next.get(id) + cycle);
+      }
+    }
+    rec.record({ ...snapAt(i, { players: shooters.map((id) => row(id, id)) }), events: events.map((e) => ({ tick: 0, ...e })) });
+  }
+  const from = rec.ring.oldest();
+  const list = rec.eventsBetween(from, rec.ring.newest(), []);
+  // A DROPPED shot from the ring's first frames still has its dropper's fire: tracers and sound.
+  const early = list.filter((e) => e.type === 'fire' && e.id === 2 && e.time <= from + 500);
+  assert.ok(early.length >= 5, `the dropper's shots in the first half second of the frames: ${early.length}`);
+  assert.ok(list[0].time <= from + 100, `the oldest kept event at ${list[0].time - from} ms into the frames`);
 });
 
 test('a new timeline (time going back) starts the recording over', () => {

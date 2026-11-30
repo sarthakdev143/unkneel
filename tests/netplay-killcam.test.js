@@ -139,7 +139,7 @@ test('a death: the death camera\'s beat, the cut into the killer\'s eyes, the re
   assert.deepEqual(s.seen.map((e) => e.phase), ['lead', 'play', 'end']);
   assert.equal(s.seen[0].subjectId, KILLER);
   assert.deepEqual(s.seen[0].weapons, [KR7], 'the killer\'s gun, to build during the beat');
-  assert.equal(s.seen[0].camo, 'crimson');
+  assert.deepEqual(s.seen[0].camos, ['crimson'], "in the killer's camo");
   assert.equal(s.seen[2].reason, 'done');
   const lead = (firstView - killAt) / 1000;
   assert.ok(Math.abs(lead - KILLCAM.LEAD) < 0.03, `the cut ${lead} s after the death`);
@@ -251,6 +251,21 @@ test('[L]: the loadout board opening ends it at once (the board takes the screen
   assert.equal(s.seen.at(-1).reason, 'loadout');
 });
 
+test("no killcam when a panel is up at the death (the spawn swap's board): it would play unseen behind it", () => {
+  const s = stub();
+  s.g.ctx.shell = { getPanel: () => 'loadout' };
+  let viewed = false;
+  run(s, fight(), { onFrame: () => (viewed ||= s.kc.viewing()) });
+  assert.equal(viewed, false);
+  assert.deepEqual(s.seen.map((e) => e.phase), [], 'no beat, no cut');
+  assert.equal(s.kc.hud.reason, 'panel');
+  // The panel closed: the next death has its killcam.
+  const t = stub();
+  t.g.ctx.shell = { getPanel: () => null };
+  run(t, fight());
+  assert.deepEqual(t.seen.map((e) => e.phase), ['lead', 'play', 'end']);
+});
+
 test('no killcam for a fall or with the setting off; the match ending aborts one', () => {
   const s = stub();
   const f = fight();
@@ -312,6 +327,11 @@ test('RISE two-shot: DROPPED from the dropper\'s eyes, the cut, FINISHED from th
   });
   assert.deepEqual(subjects, [DROPPER, KILLER]);
   assert.deepEqual(s.seen.map((e) => `${e.phase}:${e.label}`), ['lead:dropped', 'play:dropped', 'play:finished', 'end:finished']);
+  // The beat builds each subject's gun in its own camo (the dropper's stock KR-7, the finisher's Crimson one):
+  // the cut into the dropper builds nothing (a gun built and uploaded on that frame: an HD 4000 stall).
+  const lead = s.seen[0];
+  const pairs = lead.weapons.map((w, i) => `${w}|${lead.camos[i]}`);
+  assert.deepEqual(pairs.sort(), [`${KR7}|crimson`, `${KR7}|stock`]);
   assert.equal(s.kc.hud.dropperName, 'Marlow');
   assert.equal(s.kc.hud.killerName, 'Brandt');
 });
@@ -351,4 +371,33 @@ test('a second death starts clean: its cut shows none of the last killcam (its p
   });
   assert.ok(firsts.length === 3);
   for (const f of firsts) assert.ok(f.progress < 0.05, `the cut at progress ${f.progress}`);
+});
+
+test("the killer leaves mid-replay (its rows gone from the snapshots, its name from the room): the replay plays out from its frozen copy, from its eyes, named", () => {
+  const s = stub();
+  const f = fight();
+  // Gone from the server 0.3 s after the kill: no row of it in the snapshots after that.
+  for (const snap of f.snaps) if (snap.time > f.T + 300) snap.players = snap.players.filter((p) => p.id !== KILLER);
+  let left = false;
+  const eyes = [];
+  run(s, f, {
+    onFrame: () => {
+      if (!s.kc.viewing()) return;
+      if (!left && s.kc.hud.progress > 0.3) {
+        left = true;
+        s.g.room.players = s.g.room.players.filter((p) => p.id !== KILLER);
+      }
+      const subj = s.kc.getSubject();
+      eyes.push([subj.id, subj.view.z, s.kc.hud.killerName]);
+    },
+  });
+  assert.ok(left, 'it left while the replay played');
+  assert.deepEqual(s.seen.map((e) => e.phase), ['lead', 'play', 'end']);
+  assert.equal(s.seen.at(-1).reason, 'done', 'played out');
+  assert.ok(eyes.length > 100);
+  for (const [id, z, name] of eyes) {
+    assert.equal(id, KILLER);
+    assert.ok(Math.abs(z - 10) < 1e-6, 'from its recorded eyes');
+    assert.equal(name, 'Brandt');
+  }
 });

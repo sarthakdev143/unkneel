@@ -138,27 +138,14 @@ export function wireEvents(ctx, fx, parts) {
   });
   // The replay's shots, hits, blasts and strikes: the subject's own as the local player's (its muzzle is the
   // viewmodel's), everyone else's as a remote player's.
-  on(EV.REPLAY_EVENT, (ev) => {
-    switch (ev.type) {
-      case 'fire':
-        if (ev.subject) ownShot(ev.shot, false);
-        else remoteShot(ev.shot);
-        return;
-      case 'hit':
-        blood(ev, false);
-        return;
-      case 'explode':
-        blast(ev);
-        return;
-      case 'melee':
-        strikeDust(ev);
-        return;
-      case 'bounce':
-        bounceDust(ev);
-        return;
-      default:
-    }
-  });
+  const replayFx = {
+    fire: (ev) => (ev.subject ? ownShot(ev.shot, false) : remoteShot(ev.shot)),
+    hit: (ev) => blood(ev, false),
+    explode: blast,
+    melee: strikeDust,
+    bounce: bounceDust,
+  };
+  on(EV.REPLAY_EVENT, (ev) => replayFx[ev.type]?.(ev));
 
   on(EV.LOCAL_FIRE, (shot) => ownShot(shot, isHeavy(ctx.settings?.get?.('gunFeel'))));
   function ownShot(shot, heavy) {
