@@ -63,3 +63,7 @@
 .hud-fade.is-wanted .hud-ptoast {
   top: calc(var(--hud-px) * 206);
 }
+/* With touch the practice tally's place under the minimap moves down (hudTouch.css): the line goes with it. */
+.hud-root.is-touch .hud-wanted {
+  top: calc(var(--hud-m) + var(--hud-px) * 268);
+}

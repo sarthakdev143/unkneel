@@ -119,6 +119,8 @@ export function createAudio(opts = {}) {
       // nothing is left to finish (or to start) when sound comes back.
       player.stopAll(0.05);
       if (music) music.stop(0.05);
+      // The reactive tracks stop streaming too; the scene's refresh hands the match back to them with the sound.
+      if (reactive) reactive.setActive(false, 0.05);
       if (ac.state === 'running') {
         // let the fades finish, then stop pulling audio frames at all
         suspendTimer = setTimeout(() => {
