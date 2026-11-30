@@ -142,14 +142,15 @@ export function build() {
   b.zone('bench1_c', 'MID BENCH', [-8, BENCH1_Z], [8, BENCH2_Z]);
   b.zone('bench2_c', 'TOP BENCH', [-8, BENCH2_Z], [8, 40]);
 
-  // Menu fly-through: round the quarry above the rim, looking down into the pit.
+  // Menu fly-through: round the quarry high over the rim, looking down into the pit; high enough to look
+  // over the crane girders rather than along them (2026-11-30, the first runner stills).
   b.cinematic([
     { pos: [34, 16, -36], look: [-6, 2, -6] },
-    { pos: [6, 14, -38], look: [-14, 1, 4] },
-    { pos: [-30, 15, -30], look: [6, 2, 2] },
-    { pos: [-36, 13, 4], look: [10, 3, -12] },
-    { pos: [-14, 14, 20], look: [6, 2, -14] },
-    { pos: [24, 15, 20], look: [-6, 2, -10] },
+    { pos: [6, 15, -38], look: [-14, 1, 4] },
+    { pos: [-30, 17.5, -32], look: [6, 2, 2] },
+    { pos: [-38, 18, 6], look: [10, 3, -12] },
+    { pos: [-14, 16.5, 22], look: [6, 2, -14] },
+    { pos: [26, 18, 24], look: [-6, 2, -10] },
   ]);
   return b.finish();
 }
