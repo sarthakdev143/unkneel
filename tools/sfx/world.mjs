@@ -10,7 +10,7 @@
 // where a sound is meant to sit differently.
 
 import { biquad, hp1 } from '../../client/src/audio/synth/dspCore.js';
-import { circularBody } from './lib.mjs';
+import { circularBody, alignedLength } from './lib.mjs';
 
 /** The synthesised sounds' loudness (LUFS): momentary maximum, or for loops (`level: 'mean'`) the mean. */
 export const WORLD_REFERENCE = Object.freeze({
@@ -130,10 +130,10 @@ function oneShot(id, file, variants, { rate = RATE.sharp, post = {}, lift = 0, c
 /**
  * A loop (a bed, the room tone, an emitter): `len` seconds of `src` from `from`, filtered as a longer
  * stretch (no filter edge inside the loop), made seamless (lib.circularBody: its first `xfade` seconds
- * crossfade from what followed the cut) and stereo or mono. build.mjs normalises it by its mean loudness
+ * crossfade from what followed the cut; `align`: an engine's loop length is nudged to join its hum in phase) and stereo or mono. build.mjs normalises it by its mean loudness
  * and pads it with itself (LOOP_PAD) for the loop points.
  */
-function loop(id, file, src, { from, len, xfade = 1.5, channels = 2, rate, gain = 1, ...o }) {
+function loop(id, file, src, { from, len, xfade = 1.5, channels = 2, rate, gain = 1, align = 0, ...o }) {
   return {
     id, file, group: 'world', variants: 1, channels, rate, sources: [src], lufs: WORLD_REFERENCE[id], lift: o.lift || 0, level: 'mean', loopPad: LOOP_PAD,
     build(v, h) {
@@ -147,6 +147,11 @@ function loop(id, file, src, { from, len, xfade = 1.5, channels = 2, rate, gain 
         if (gain !== 1) for (let i = 0; i < y.length; i++) y[i] *= gain;
         return y;
       });
+      // an engine's hum: the length nudged (within `align` s) to join it in phase, then an equal-gain crossfade
+      if (align > 0) {
+        const [L, r] = alignedLength(seg, h.sec(from) - a, h.sec(len), h.sec(xfade), h.sec(align));
+        return circularBody(seg, h.sec(from) - a, L, h.sec(xfade), r > 0.5);
+      }
       return circularBody(seg, h.sec(from) - a, h.sec(len), h.sec(xfade));
     },
   };
@@ -413,8 +418,8 @@ const AMBIENCE = [
   loop('amb:desert', 'bed-desert', 'desertGrass', { from: 56, len: 32, rate: RATE.bed, hp: 45 }),
   loop('amb:range', 'bed-range', 'fieldCrop', { from: 36, len: 32, rate: RATE.bed, hp: 45 }),
   loop('amb:room', 'bed-room', 'hallTone', { from: 24, len: 32, rate: RATE.bed, hp: 30 }),
-  loop('emit:generator', 'emit-generator', 'dieselGen', { from: 6, len: 12, xfade: 0.6, channels: 1, rate: RATE.emitter, hp: 35 }),
-  loop('emit:ac', 'emit-ac', 'acUnit', { from: 14, len: 10, xfade: 0.6, channels: 1, rate: RATE.emitter, hp: 50 }),
+  loop('emit:generator', 'emit-generator', 'dieselGen', { from: 6, len: 12, xfade: 0.6, channels: 1, rate: RATE.emitter, hp: 35, align: 0.05 }),
+  loop('emit:ac', 'emit-ac', 'acUnit', { from: 14, len: 10, xfade: 0.6, channels: 1, rate: RATE.emitter, hp: 50, align: 0.05 }),
   loop('emit:fire', 'emit-fire', 'fireAmb', { from: 4, len: 16, xfade: 0.8, channels: 1, rate: RATE.emitter, hp: 60 }),
   oneShot('amb:gull', 'amb-gull', [
     [['gullCall', 0.43, { len: 1.2, hold: 0.8, tau: 0.25, hp: 400, pre: 0.05, win: 0.2 }]],

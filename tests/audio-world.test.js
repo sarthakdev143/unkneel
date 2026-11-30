@@ -91,7 +91,7 @@ test('world: a loop is seamless: its last sample runs on into its first as the r
 test('world: the recipes synthesise nothing: world.mjs imports filters and cut helpers only', () => {
   const src = readFileSync(join(ROOT, 'tools', 'sfx', 'world.mjs'), 'utf8');
   const imports = [...src.matchAll(/^import\s+\{([^}]*)\}\s+from\s+'([^']+)';/gm)].map((m) => [m[2], m[1].split(',').map((n) => n.trim()).filter(Boolean)]);
-  const allowed = { '../../client/src/audio/synth/dspCore.js': ['biquad', 'hp1', 'lp1'], './lib.mjs': ['circularBody'] };
+  const allowed = { '../../client/src/audio/synth/dspCore.js': ['biquad', 'hp1', 'lp1'], './lib.mjs': ['circularBody', 'alignedLength'] };
   assert.equal(imports.length, (src.match(/^import\s/gm) || []).length, 'every import is a named one');
   for (const [from, names] of imports) {
     assert.ok(allowed[from], `world.mjs imports ${from}`);

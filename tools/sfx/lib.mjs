@@ -182,19 +182,55 @@ export function toMeanLoudness(chans, lufs, ceiling = 0.94) {
  * A seamless loop of `len` samples cut from each channel at `start`: its first `xfade` samples are
  * an equal-power crossfade from the recording just after the cut (`start + len` on) into the
  * recording at `start`, so the loop's last sample runs on into its first as the recording ran on.
- * Equal power: the recordings it is made for (wind, water, room tone, engines) are noise-like, and
- * two uncorrelated halves sum without a dip. Needs `start + len + xfade` samples.
+ * Equal power for noise-like recordings (wind, water, room tone), whose two halves are uncorrelated and
+ * sum without a dip; `linear` (equal gain) for a hum whose halves are in phase (alignedLength).
+ * Needs `start + len + xfade` samples.
  */
-export function circularBody(chans, start, len, xfade) {
+export function circularBody(chans, start, len, xfade, linear = false) {
   return chans.map((x) => {
     if (start + len + xfade > x.length) throw new Error(`circularBody: ${start + len + xfade} samples wanted, ${x.length} there`);
     const y = x.slice(start, start + len);
     for (let i = 0; i < xfade; i++) {
       const t = (i + 0.5) / xfade;
-      y[i] = x[start + i] * Math.sin((Math.PI / 2) * t) + x[start + len + i] * Math.cos((Math.PI / 2) * t);
+      const a = linear ? t : Math.sin((Math.PI / 2) * t);
+      const b = linear ? 1 - t : Math.cos((Math.PI / 2) * t);
+      y[i] = x[start + i] * a + x[start + len + i] * b;
     }
     return y;
   });
+}
+
+/**
+ * For an engine's hum: the loop length within `search` samples of `len` at which the recording after the
+ * cut (`start + len` on) best matches the recording at `start` over `xfade` samples (normalised
+ * correlation of the mono sum), so the crossfade joins two halves in phase. Returns [length, correlation].
+ */
+export function alignedLength(chans, start, len, xfade, search) {
+  const n = chans[0].length;
+  const mono = new Float32Array(n);
+  for (const c of chans) for (let i = 0; i < n; i++) mono[i] += c[i];
+  let best = len;
+  let bestR = -2;
+  const step = Math.max(1, Math.floor(xfade / 2000));
+  for (let L = len - search; L <= len + search; L++) {
+    if (start + L + xfade > n) break;
+    let ab = 0;
+    let aa = 0;
+    let bb = 0;
+    for (let i = 0; i < xfade; i += step) {
+      const a = mono[start + i];
+      const b = mono[start + L + i];
+      ab += a * b;
+      aa += a * a;
+      bb += b * b;
+    }
+    const r = ab / Math.sqrt(aa * bb + 1e-12);
+    if (r > bestR) {
+      bestR = r;
+      best = L;
+    }
+  }
+  return [best, bestR];
 }
 
 /**
