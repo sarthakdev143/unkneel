@@ -110,6 +110,13 @@ function chooseErrand(bot, me, now) {
     if (lead && (teams || rnd() < 0.7)) {
       let node = grid.nodeAt(lead.x, lead.y, lead.z, 1.2, 4, true);
       if (node < 0 || (grid.flags[node] & NODE.MAIN) === 0) node = sampleNear(bot, lead.x, lead.z, 0, 14);
+      // A far lead on a map with lanes (MapDef.botLanes): half the time come at it down a lane, picked
+      // by weight, to the lane's point nearest the lead, instead of the straight way there.
+      if (api.mapDef && api.mapDef.botLanes && api.mapDef.botLanes.length > 0 && dist2(lead.x, lead.z, me.x, me.z) > 30 * 30 && rnd() < 0.5) {
+        const p = pickLane(api.mapDef, lead, rnd);
+        const via = p ? sampleNear(bot, p[0] + (rnd() - 0.5) * 6, p[1] + (rnd() - 0.5) * 6, 0, 10) : -1;
+        if (via >= 0) node = via;
+      }
       if (setErrand(bot, me, ERRAND.PUSH, node, now, true)) {
         bot.respondingTo = lead.id;
         bot.side.responders[lead.id]++;
