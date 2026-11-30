@@ -1,0 +1,226 @@
+{
+  "credits": {
+    "namaqualand_cliff_01": {
+      "name": "Namaqualand Cliff 01",
+      "authors": [
+        "Jenelle van Heerden",
+        "Rico Cilliers"
+      ],
+      "url": "https://polyhaven.com/a/namaqualand_cliff_01"
+    },
+    "namaqualand_cliff_02": {
+      "name": "Namaqualand Cliff 02",
+      "authors": [
+        "Dario Barresi",
+        "Rico Cilliers"
+      ],
+      "url": "https://polyhaven.com/a/namaqualand_cliff_02"
+    },
+    "namaqualand_rocks_01": {
+      "name": "Namaqualand Rocks 01",
+      "authors": [
+        "Greg Zaal",
+        "Jenelle van Heerden"
+      ],
+      "url": "https://polyhaven.com/a/namaqualand_rocks_01"
+    },
+    "namaqualand_stones_01": {
+      "name": "Namaqualand Stones 01",
+      "authors": [
+        "Greg Zaal",
+        "Jenelle van Heerden"
+      ],
+      "url": "https://polyhaven.com/a/namaqualand_stones_01"
+    },
+    "rock_face_01": {
+      "name": "Rock Face 01",
+      "authors": [
+        "Dario Barresi"
+      ],
+      "url": "https://polyhaven.com/a/rock_face_01"
+    },
+    "rock_face_02": {
+      "name": "Rock Face 02",
+      "authors": [
+        "Dario Barresi",
+        "Rico Cilliers"
+      ],
+      "url": "https://polyhaven.com/a/rock_face_02"
+    }
+  },
+  "sources": {
+    "polyhaven/namaqualand_cliff_01/1k/namaqualand_cliff_01_1k.gltf": "cd225f3d1e088bd358fe5c426963d335eda9d8b78f084c555abf809b32b8cc85",
+    "polyhaven/namaqualand_cliff_01/1k/namaqualand_cliff_01.bin": "401ecb3bcd3cdb655fa971a3db3a460055911fb35a3b18eaaeae0d860358ddda",
+    "polyhaven/namaqualand_cliff_01/1k/textures/namaqualand_cliff_01_arm_1k.jpg": "42accffb1ad7d9a4faa8caada34427220ed3d90bf65eafcdd1bbed420d8dae2a",
+    "polyhaven/namaqualand_cliff_01/1k/textures/namaqualand_cliff_01_diff_1k.jpg": "188303dfc45530c2ed4d73be4b3c4fb3257c5fdbae9bc32a60af3688bf58162d",
+    "polyhaven/namaqualand_cliff_01/1k/textures/namaqualand_cliff_01_nor_gl_1k.jpg": "0a7f41c277c963a4300a83fe63adf2f7b74642e6285ea7c7db159b8e9a184a4d",
+    "polyhaven/namaqualand_cliff_02/1k/namaqualand_cliff_02_1k.gltf": "025d245c7bbd0dfeb061c95a03a79699b5e39c9b3b04e7f0c8f729d2b99830cf",
+    "polyhaven/namaqualand_cliff_02/1k/namaqualand_cliff_02.bin": "da05a038b3a1f3b46cd8cf074d20b8d3e2b2148d30806e1feb0309e941200595",
+    "polyhaven/namaqualand_cliff_02/1k/textures/namaqualand_cliff_02_arm_1k.jpg": "c48be80f40db3c64500b9289c92fd2492e51069270f9e041e540aaa0af207667",
+    "polyhaven/namaqualand_cliff_02/1k/textures/namaqualand_cliff_02_diff_1k.jpg": "872afb18d20b90da0fb24946f2fe6b55a09fffae3fe803ae86bb153fcd3aacd7",
+    "polyhaven/namaqualand_cliff_02/1k/textures/namaqualand_cliff_02_nor_gl_1k.jpg": "bb4ead8fcfea7063d64df2cb08d655498d6730d46ea7381f5a55bf510cb10f74",
+    "polyhaven/namaqualand_rocks_01/1k/namaqualand_rocks_01_1k.gltf": "b13a569b72c9f2131d4a27e7b7861d8bd207f6caf3552998fd39f6c0cc69feb2",
+    "polyhaven/namaqualand_rocks_01/1k/namaqualand_rocks_01.bin": "3369a32902e3c59ac92475f5ed08a64b3a993322e0f8649ddda462bdbe4a0cab",
+    "polyhaven/namaqualand_rocks_01/1k/textures/namaqualand_rocks_01_arm_1k.jpg": "4d9428905302184548cb1033d5543351d60fed4d07a446676d273c144d687895",
+    "polyhaven/namaqualand_rocks_01/1k/textures/namaqualand_rocks_01_diff_1k.jpg": "56826f8bd1e5a78065ecb88f0c0b207d4636224433992b9639a0e8977fbcf65b",
+    "polyhaven/namaqualand_rocks_01/1k/textures/namaqualand_rocks_01_nor_gl_1k.jpg": "d3d7d72b93b5364f1ab60dc1508147046f6150ae54add573f0076a3b4a5b6a76",
+    "polyhaven/namaqualand_stones_01/1k/namaqualand_stones_01_1k.gltf": "680f5de5895379682d5c08b4e768c91b8225ffc88ddbb979c052df4b452889cd",
+    "polyhaven/namaqualand_stones_01/1k/namaqualand_stones_01.bin": "435e06e2dbe6f9d1a7eceffb2f95abd24f330714bcc9cc7502519ac592881e77",
+    "polyhaven/namaqualand_stones_01/1k/textures/namaqualand_stones_01_arm_1k.jpg": "03fe5cc74dd04f81ba52dc0b0be236bd825d9f811b20c0622ec71296e33ffca7",
+    "polyhaven/namaqualand_stones_01/1k/textures/namaqualand_stones_01_diff_1k.jpg": "d7e5de69810c991fd71df0edd0d2c40408b906ab72a7263ca02ea8118d75ce74",
+    "polyhaven/namaqualand_stones_01/1k/textures/namaqualand_stones_01_nor_gl_1k.jpg": "94dd39818d510b6db680866eec82ffb1afafb4058c521b2722e906042576f842",
+    "polyhaven/rock_face_01/1k/rock_face_01_1k.gltf": "96c332c01d173a2431115f3bac29be101fba341e5500e2a08e384f4edd17299e",
+    "polyhaven/rock_face_01/1k/rock_face_01.bin": "873eac0319333e92bc96ddeedf8ebf69dc3c68ff1dfe32d8c14ddc165cdb20ac",
+    "polyhaven/rock_face_01/1k/textures/rock_face_01_arm_1k.jpg": "59128c79d207a50a69a38002986135ade3b19642d26158cec141eca41578c9ca",
+    "polyhaven/rock_face_01/1k/textures/rock_face_01_diff_1k.jpg": "41bd26ed2db1332b1ebb4b1326fd8af4d21f0f0eb57b8ea385033115c722cfdb",
+    "polyhaven/rock_face_01/1k/textures/rock_face_01_nor_gl_1k.jpg": "9a9d85b9a01f4e24fc9ceec8baf96c019f552bca69591ff544c7a725e28b1d97",
+    "polyhaven/rock_face_02/1k/rock_face_02_1k.gltf": "ebeab82d463c89eb5f894b85807da111280a73b552d694257118f3f2d47bf760",
+    "polyhaven/rock_face_02/1k/rock_face_02.bin": "cfa3dea8f0f91525b5dfe93d889acacf961d20f7174aae100eae2c6e101edf31",
+    "polyhaven/rock_face_02/1k/textures/rock_face_02_arm_1k.jpg": "0f3f64b9f56e3c5cecbb99e45d8fa0d4cbf025d4455439d1c5f6672a408365ee",
+    "polyhaven/rock_face_02/1k/textures/rock_face_02_diff_1k.jpg": "d777f2c9b598773c2143751c34913cf5eef0ae392af31fb73c28b98afab6fb7b",
+    "polyhaven/rock_face_02/1k/textures/rock_face_02_nor_gl_1k.jpg": "a9dc200810f5488395fdc928b5a9441c007c33047d0375d946f33dcd2ff1c853"
+  },
+  "outputs": {
+    "client/src/world/kits/quarry/LICENSE-CC0.txt": "2a8f4989371dac3efdbf7dfcb623e729d3f6228180421a485c7a0a35450ea206",
+    "client/src/world/kits/quarry/quarry-color0.webp": "47dd6605ebf6165c232bf4ff2faffbcdadc179cc1177529b6686d89d01254bbf",
+    "client/src/world/kits/quarry/quarry-color1.webp": "d75b71f28318940c1bf5437c65bf9e93f283d6f0e2606704ea6fc2a2dbf94a7a",
+    "client/src/world/kits/quarry/quarry-geo0.gzbin": "055dec5058177fb11ebb8acb6ffcee057df873f3d44191c35a4cbda5f43a247e",
+    "client/src/world/kits/quarry/quarry-geo1.gzbin": "cab9a253d8cb31d2d7be5611d22c2cdb49aa07f244f83ee79e0c97020119ca2b",
+    "client/src/world/kits/quarry/quarry-normal0.webp": "9f7288f3e40cb25ac343520946e326d05f32a2a95394530bd696925620ac3c18",
+    "client/src/world/kits/quarry/quarry-normal1.webp": "0e41b67084c8600ada8986d3ba0e9991a4de736172898d4f15ae907362913d83",
+    "client/src/world/kits/quarry/quarry-orm0.webp": "985861cc93f80b0d1a0d65e4f4ee335350ee3739bc294eefddd8d1f889a42af0",
+    "client/src/world/kits/quarry/quarry-orm1.webp": "5cd1026a12468972b186ad1a15328fd952bb836bd74eb277d51f852374a41471"
+  },
+  "props": {
+    "kit_cliff_big": {
+      "min": [
+        -5.033,
+        0.006,
+        0.009
+      ],
+      "max": [
+        5.059,
+        5.361,
+        1.647
+      ],
+      "triangles": [
+        4000,
+        1598
+      ],
+      "boxes": [
+        [
+          -5.06,
+          0,
+          -0.007,
+          5.064,
+          5.388,
+          1.652
+        ]
+      ]
+    },
+    "kit_cliff": {
+      "min": [
+        -3.716,
+        0.03,
+        0.001
+      ],
+      "max": [
+        3.719,
+        4.462,
+        1.317
+      ],
+      "triangles": [
+        2997,
+        1200
+      ],
+      "boxes": [
+        [
+          -3.728,
+          0,
+          -0.005,
+          3.733,
+          4.466,
+          1.322
+        ]
+      ]
+    },
+    "kit_rockface": {
+      "min": [
+        -2.456,
+        -0.003,
+        0.008
+      ],
+      "max": [
+        2.479,
+        3.204,
+        1.146
+      ],
+      "triangles": [
+        2000,
+        800
+      ],
+      "boxes": [
+        [
+          -2.48,
+          0,
+          -0.005,
+          2.484,
+          3.204,
+          1.153
+        ]
+      ]
+    },
+    "kit_rockface_small": {
+      "min": [
+        -1.626,
+        0,
+        0.001
+      ],
+      "max": [
+        1.625,
+        2.471,
+        0.745
+      ],
+      "triangles": [
+        1495,
+        600
+      ],
+      "boxes": [
+        [
+          -1.631,
+          0,
+          -0.004,
+          1.632,
+          2.472,
+          0.75
+        ]
+      ]
+    },
+    "kit_talus": {
+      "min": [
+        -3.191,
+        0.003,
+        -0.862
+      ],
+      "max": [
+        3.184,
+        0.46,
+        0.861
+      ],
+      "triangles": [
+        2000,
+        800
+      ],
+      "boxes": [
+        [
+          -3.196,
+          0,
+          -0.876,
+          3.196,
+          0.461,
+          0.876
+        ]
+      ]
+    }
+  }
+}

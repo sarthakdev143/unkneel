@@ -15,7 +15,7 @@
 //   z  25.5+-------+------------------- the quarry face ------------------------------+-------+
 //
 // Drawn only with photo surfaces and the Bluestone kit (maps brief 2026-11-30: no code-made dressing).
-// Rock is the ambientCG Rock030 set (`granite`), every cut block the ambientCG Granite002B set
+// Rock is the ambientCG Rock023 set (`granite`), every cut block the ambientCG Granite003B set
 // (`granite_block`): dimension stone IS sawn boxes, so the stacks are the photographed stone in the
 // shape it is quarried in. Floors are Poly Haven ground_grey (`quarry_ground`); the plant is rolled
 // steel and corrugated sheet (Poly Haven metal_plate_02, corrugated_iron_02). Everything a player
@@ -74,6 +74,12 @@ const STEEL = 'steel_plate';
 const SHEET = 'steel_corrugated';
 /** Palette entries: steel_plate 2 is the cranes' yellow, 1 a cool grey; granite 1 the paler face. */
 const YELLOW = 2;
+/**
+ * Sawn granite, block by block: shades within a few per cent of the photo's mean (2026-11-30 review: the
+ * palette's three far-apart tints read as a checkerboard). Explicit colours, so the catalogue stays as it is.
+ */
+const BLOCK_SHADES = [0xb8b4b0, 0xb2aeaa, 0xbcb8b4, 0xb5b1ad, 0xafaba7];
+const shade = (k) => BLOCK_SHADES[((k % BLOCK_SHADES.length) + BLOCK_SHADES.length) % BLOCK_SHADES.length];
 const STEEL_GREY = 1;
 
 /** The crusher plant: footprint, deck and roof. */
@@ -124,6 +130,7 @@ export function build() {
 
   b.mirror('x', (mb) => {
     tierHalf(mb);
+    faces(mb);
     ramps(mb);
     kerbsHalf(mb);
     crusherHalf(mb);
@@ -197,7 +204,7 @@ function stack(b, x0, z0, x1, z1, y0, h, seed = 0) {
         const a1 = cuts[i + 1] * len;
         const d0 = (j / nDep) * dep;
         const d1 = ((j + 1) / nDep) * dep;
-        const tint = (seed + c * 3 + i * 7 + j * 5) % 3;
+        const tint = shade(seed + c * 3 + i * 7 + j * 5);
         if (alongX) b.box([x0 + a0, ya, z0 + d0], [x0 + a1, yb, z0 + d1], BLOCK, { kind: 'block', tint });
         else b.box([x0 + d0, ya, z0 + a0], [x0 + d1, yb, z0 + a1], BLOCK, { kind: 'block', tint });
       }
@@ -208,7 +215,7 @@ function stack(b, x0, z0, x1, z1, y0, h, seed = 0) {
 
 /** Kerb on a lip with a player clip over it: shots and sight pass over, nobody walks off or stands on it. */
 function kerb(b, min2, max2, y, surface = BLOCK) {
-  b.box([min2[0], y, min2[1]], [max2[0], y + KERB, max2[1]], surface, { kind: 'block', tint: surface === BLOCK ? 1 : STEEL_GREY });
+  b.box([min2[0], y, min2[1]], [max2[0], y + KERB, max2[1]], surface, { kind: 'block', tint: surface === BLOCK ? 0xaeaaa6 : STEEL_GREY });
   b.clip([min2[0], y + KERB, min2[1]], [max2[0], CEIL, max2[1]]);
 }
 
@@ -218,7 +225,7 @@ function kerb(b, min2, max2, y, surface = BLOCK) {
  * mantle climbs; up on a tier it is capped, since a gap jump would land on it (tests/shared-reach).
  */
 function low(b, x, y, z, w, d, h) {
-  b.box([x, y, z], [x + w, y + h, z + d], BLOCK, { kind: 'block', tint: h > 1 ? 2 : 0 });
+  b.box([x, y, z], [x + w, y + h, z + d], BLOCK, { kind: 'block', tint: shade(Math.round(x * 3 + z * 7)) });
   if (h > 1 && y > T0) b.clip([x, y + h, z], [x + w, CEIL, z + d]);
 }
 
@@ -235,6 +242,18 @@ function kit(b, type, x, y, z, yaw = 0) {
   const hx = (quarter ? def.size[2] : def.size[0]) / 2 + 0.02;
   const hz = (quarter ? def.size[0] : def.size[2]) / 2 + 0.02;
   b.clip([x - hx, y + def.size[1], z - hz], [x + hx, CEIL, z + hz]);
+}
+
+/**
+ * Scanned rock over a quarry face (quarry kit): its front `out` metres proud of the face, its body back in the
+ * rock. The face stays the collision. `face` is the face's outward normal ('x+', 'x-', 'z+', 'z-'), `plane` its
+ * coordinate, `u` the skin's centre along it and `y` its foot.
+ */
+function skin(b, type, face, plane, u, y, out) {
+  const yaw = { 'x+': -90, 'x-': 90, 'z+': 180, 'z-': 0 }[face];
+  const at = plane + (face[1] === '+' ? out : -out);
+  if (face[0] === 'x') b.prop(type, at, y, u, yaw);
+  else b.prop(type, u, y, at, yaw);
 }
 
 /** Rectangles left of [x0, z0, x1, z1] once the holes are cut out. */
@@ -271,6 +290,25 @@ function tiers(b) {
   // The quarry face behind bench 2, and the rock bank along the back of the rim road.
   b.box([-52, -1, FACE_Z], [52, 14, 40], ROCK, { kind: 'wall', tint: 1 });
   b.box([WALL_X, T2, -40], [-WALL_X, T2 + 2, RIM_BACK], ROCK, { kind: 'wall' });
+}
+
+/**
+ * The quarry faces in scanned rock (quarry kit, 2026-11-30 review: flat walls read as a grey box). High on a
+ * face, out of reach, the skin stands well proud of it; at eye height it keeps close (0.3 m); under a lip the
+ * top 0.7 m stays the bare face, so nothing hides a kneeling player at the kerb.
+ */
+function faces(b) {
+  // The outer wall over the spawn strip: boulder rock at eye height, a wide cliff above it.
+  for (let z = -29; z <= 20.5; z += 4.5) skin(b, 'kit_rockface', 'x+', WALL_X, z, T1, 0.3);
+  for (let z = -27; z <= 19; z += 9) skin(b, 'kit_cliff_big', 'x+', WALL_X, z, T1 + 2.3, 0.8);
+  // The rock beside each spawn ramp and the strip's edge over the pit, on the strip side.
+  skin(b, 'kit_cliff', 'x-', -45, -26.5, T1, 0.3);
+  skin(b, 'kit_cliff', 'x-', -45, 18, T1, 0.3);
+  skin(b, 'kit_rockface', 'x-', STRIP_X - 1, -19, T1, 0.3);
+  for (const z of [-7.5, -2.7, 2.1, 5.6]) skin(b, 'kit_rockface', 'x-', STRIP_X - 1, z, T1, 0.3);
+  // Bench 1's face over the pit (its lip 3.2 m up): low rock, talus at its foot.
+  for (const x of [-38.4, -35.3, -32.2, -23.8, -20.7, -17.6, -14.5, -11.4]) skin(b, 'kit_rockface_small', 'z-', BENCH1_Z, x, T0, 0.25);
+  for (const x of [-36, -19]) b.prop('kit_talus', x, T0, BENCH1_Z - 0.95, 0);
 }
 
 function tierHalf(b) {
@@ -401,7 +439,7 @@ function centre(b) {
   stack(b, -6, -4.5, 6, CSTAIR_Z, 0, 3.0, 0);
   stack(b, -4.5, -3.6, 4.5, CSTAIR_Z, 3.0, 3.0, 1);
   stack(b, -2.6, -2.6, 2.6, 3.6, 6.0, 3.0, 2);
-  b.box([-CLAND, 0, CSTAIR_Z], [CLAND, T1, BENCH1_Z], BLOCK, { kind: 'floor', tint: 1 });
+  b.box([-CLAND, 0, CSTAIR_Z], [CLAND, T1, BENCH1_Z], BLOCK, { kind: 'floor', tint: 0xb1ada9 });
   // Rim: the block store on the haul road. Bench 1: the centre stacks. Bench 2: the top stacks.
   stack(b, -4, -33.5, 4, -29.5, T2, 3.0, 1);
   stack(b, -3, 10.5, 3, 14.5, T1, 3.0, 2);

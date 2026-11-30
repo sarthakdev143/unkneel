@@ -42,6 +42,12 @@ const SEE_THROUGH = {
   kit_jerrycans: 'two cans below the knee (0.5 m)',
   kit_propane: 'a gas bottle below the knee (0.55 m)',
   kit_crane_winch: 'a hoist under the crane girder, its hook 2.6 m up and more',
+  // Kit props (Bluestone's quarry kit): rock skins on the quarry faces, whose boxes stop what they would; talus below the knee.
+  kit_cliff_big: 'a rock skin on a quarry face',
+  kit_cliff: 'a rock skin on a quarry face',
+  kit_rockface: 'a rock skin on a quarry face',
+  kit_rockface_small: 'a rock skin on a quarry face',
+  kit_talus: 'rubble below the knee (0.46 m) against a face',
 };
 /** Props whose drawn-only parts hide what is behind them. */
 const SIGHT = ['sign_board', 'market_stall', 'awning', 'clothesline', 'bush', 'palm_tree'];

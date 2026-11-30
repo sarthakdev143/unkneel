@@ -1,5 +1,5 @@
-// Sawn granite: a PHOTO surface (CONTRACT 9.5, maps 2026-11-30). Its maps are the CC0 ambientCG texture set "Granite002B"
-// (https://ambientcg.com/a/Granite002B, licence: CC0 1.0, docs.ambientcg.com/license), a 2 m tile, resampled by tools/assets/kit (kits/bluestone.json) to one set per
+// Sawn granite: a PHOTO surface (CONTRACT 9.5, maps 2026-11-30). Its maps are the CC0 ambientCG texture set "Granite003B"
+// (https://ambientcg.com/a/Granite003B, licence: CC0 1.0, docs.ambientcg.com/license), a 2 m tile, resampled by tools/assets/kit (kits/bluestone.json) to one set per
 // preset size: colour (tint-ready: each channel over its own mean, so palette 0, the photo's mean, gives it
 // back), the normal map at half that size and occlusion / roughness at a quarter. The library loads them in
 // warmup() (library.js loadPhoto); generate() below is only the fallback where they cannot load (Node, a

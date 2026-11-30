@@ -43,12 +43,12 @@
       ],
       "url": "https://polyhaven.com/a/flood_lights"
     },
-    "Granite002B": {
-      "name": "Granite002B",
+    "Granite003B": {
+      "name": "Granite003B",
       "authors": [
         "ambientCG (Lennart Demes)"
       ],
-      "url": "https://ambientcg.com/a/Granite002B"
+      "url": "https://ambientcg.com/a/Granite003B"
     },
     "ground_grey": {
       "name": "Ground Grey",
@@ -127,12 +127,12 @@
       ],
       "url": "https://polyhaven.com/a/propane_tank"
     },
-    "Rock030": {
-      "name": "Rock030",
+    "Rock023": {
+      "name": "Rock023",
       "authors": [
         "ambientCG (Lennart Demes)"
       ],
-      "url": "https://ambientcg.com/a/Rock030"
+      "url": "https://ambientcg.com/a/Rock023"
     },
     "tool_cart": {
       "name": "Tool Cart",
@@ -150,8 +150,8 @@
     }
   },
   "sources": {
-    "ambientcg/Granite002B/2K-JPG/Granite002B_2K-JPG.zip": "ddc47b47100d8216da15b75bd4abfc3fa19a91eca4fcca32506d940dc7068a42",
-    "ambientcg/Rock030/2K-JPG/Rock030_2K-JPG.zip": "18992ddc09f8f0cc60eceb875243c0c2449666c662ab7fedbd8bdea4b3d15a99",
+    "ambientcg/Granite003B/2K-JPG/Granite003B_2K-JPG.zip": "4bccb823c34080546ef6920e48e78f8faee261a0eb4b7413b594fd2c56282052",
+    "ambientcg/Rock023/2K-JPG/Rock023_2K-JPG.zip": "00fccc07eda464a2c22cf7d8b684272f3127e56ae97fb44868d7cea866ea9d09",
     "polyhaven/Barrel_01/1k/Barrel_01_1k.gltf": "e084945dedd6a3379c6f3e97842cac89df7169797707e123a5e5b42c135d6888",
     "polyhaven/Barrel_01/1k/Barrel_01.bin": "fe8369c1ac796059b62a091c0db7367dc420aa2cee212672e48f991f4208da98",
     "polyhaven/Barrel_01/1k/textures/Barrel_01_explosive_arm_1k.jpg": "eab507df7719f0e7a3615bd22bb7bc0c09fed83bfc44e72a51451f8069c2d374",
@@ -251,18 +251,18 @@
     "polyhaven/wooden_military_crate/1k/wooden_military_crate.bin": "cf6fd469a476d834f9724f8b8f762630040d8e785e8697c5d7994ae3e840e727"
   },
   "outputs": {
-    "client/src/materials/photo/granite_block-1024-albedo.webp": "affa9bbd501ccf6b3d52bcacdc9bb9f056c59f94be6accb0463a9d9e3067e109",
-    "client/src/materials/photo/granite_block-1024-normal.webp": "ac71b2ee2d57b42416a82250189e54b0ede28343439f8eb418978c70cbfb8265",
-    "client/src/materials/photo/granite_block-1024-orm.webp": "cc9c15728204047a35f486162cc9d8c92fed8fc65f82d52e681fc72eb450b048",
-    "client/src/materials/photo/granite_block-512-albedo.webp": "a306b1f68ae340a595e4f56f6d280861c41924ec1498d98d53c1763da0c53858",
-    "client/src/materials/photo/granite_block-512-normal.webp": "d6f2c2f775c43c577766fc2ec396d9211825d3d8ac30d0d970e343e53e060660",
-    "client/src/materials/photo/granite_block-512-orm.webp": "efd4717100ea0b2bc64e8ab46619d17f5665cf2e24d8275d53cdc2e49a0326d1",
-    "client/src/materials/photo/granite-1024-albedo.webp": "5e1c876d05637d8b9f27ea299ab07c166f3036e023f2d9c9aba614926ac5b1f6",
-    "client/src/materials/photo/granite-1024-normal.webp": "ee064a6c3bc75aadf4a095ba3c668a59fb5e6bb7ff4372b6c162eccc7e69a4dc",
-    "client/src/materials/photo/granite-1024-orm.webp": "1e4ffb03f908162c668f79e331bde669fd88830cd3e0bcfa83c70e3f41d38125",
-    "client/src/materials/photo/granite-512-albedo.webp": "7455e6d6a0239538cefcaa057a761f3ab6779bce3b12de77d3731dd3bb92ddf3",
-    "client/src/materials/photo/granite-512-normal.webp": "6dc48bb9320a9f3c0f5d2137ac88a53ff4a5e573a5371ec8c609bd5fd69075cf",
-    "client/src/materials/photo/granite-512-orm.webp": "e57c5493ee288cb538d47990727684ce9d103862a25a327d8fc1599a83818826",
+    "client/src/materials/photo/granite_block-1024-albedo.webp": "f9393293d93e282cd4ef05c69e7d856a0652f1575dd26fae14a0106d371ad7d4",
+    "client/src/materials/photo/granite_block-1024-normal.webp": "52afe17711c5015a788e41dd3d1b567ccad61fb0c27cea26188aff5fc07d9994",
+    "client/src/materials/photo/granite_block-1024-orm.webp": "b677ac366be9b171131c6f1fbb722c9e3c1b41da3b7fb7211f2b5f36183d97ef",
+    "client/src/materials/photo/granite_block-512-albedo.webp": "75fb2787bc70bd56785b78d641c922a05275c775f98c236550896ff746485a7d",
+    "client/src/materials/photo/granite_block-512-normal.webp": "7064a3b8efa796e82652dbda21974fad9054beac9ca26df0320047915aad1ff5",
+    "client/src/materials/photo/granite_block-512-orm.webp": "a8efe99f5331b6ca56761fa32954089258a2f2ead3d09f5afb4a3c08375198b0",
+    "client/src/materials/photo/granite-1024-albedo.webp": "c6b7d716f47cf53a8d5d9b2d641bb53e93c9fb773935e326a1658485204d10a2",
+    "client/src/materials/photo/granite-1024-normal.webp": "865b1503e2dcb4af7d7f15b25268b24c1c30c73b7a22a273bcd5cd8ad81ba149",
+    "client/src/materials/photo/granite-1024-orm.webp": "e14322f2272739441ddd572f48669326b48ad9fdcf84d63f49cee7c6f75d550a",
+    "client/src/materials/photo/granite-512-albedo.webp": "3f9a346f132d0eb6704c2d0d996d29101afb6c80ca1d33d89b46bb8dce110fc2",
+    "client/src/materials/photo/granite-512-normal.webp": "ec007cc13b6718802ad133cda9f3c9d85a65ab42a8425077a381798e421f752a",
+    "client/src/materials/photo/granite-512-orm.webp": "330467edba96293b3b349e0a59ee33d1608625bf1da5a6321c31015d2c0099fd",
     "client/src/materials/photo/quarry_ground-1024-albedo.webp": "b6267594e8d3c602d16cebe6978b9898bfef21a3f1e6b1c0f8bb6fecc19d7955",
     "client/src/materials/photo/quarry_ground-1024-normal.webp": "d03c555084783c3a9f85143fdb1d0a6b4c9c0e99140fb5fce5c83786c24e9749",
     "client/src/materials/photo/quarry_ground-1024-orm.webp": "4a53b544b643b98a759856b93ae81a621a56db413989ca29c094a0443e6c2ced",
@@ -289,7 +289,7 @@
     "client/src/world/kits/bluestone/bluestone-normal1.webp": "37f9541b2ada229874fbfac5bd50005a3a145efc765bd4a42f62bef5d4c017d0",
     "client/src/world/kits/bluestone/bluestone-orm0.webp": "534b2f35be8fb42b4140949c62a9fa0714e81d6760aedb67b30c0ce63249ea09",
     "client/src/world/kits/bluestone/bluestone-orm1.webp": "43b8ea6993ce64e8328e7e53631cf8db8a5c73280e3874bed06b49bd1a76af80",
-    "client/src/world/kits/bluestone/LICENSE-CC0.txt": "a3a9621915f4491945ee8762a625baefabd5ac2e3d7e425c48d4f539e24540fd"
+    "client/src/world/kits/bluestone/LICENSE-CC0.txt": "2c3676dbec842e28b724d427cc5f8c5f2d0d0cc558a604083da62e4bb32bff5c"
   },
   "props": {
     "kit_flood_tower": {
@@ -773,10 +773,10 @@
       ]
     },
     "surface:granite": {
-      "mean": "#514e47"
+      "mean": "#8e8d8a"
     },
     "surface:granite_block": {
-      "mean": "#b8b4b0"
+      "mean": "#a4a0a0"
     },
     "surface:quarry_ground": {
       "mean": "#948b80"

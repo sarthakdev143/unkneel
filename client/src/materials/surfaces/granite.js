@@ -1,5 +1,5 @@
-// Granite face: a PHOTO surface (CONTRACT 9.5, maps 2026-11-30). Its maps are the CC0 ambientCG texture set "Rock030"
-// (https://ambientcg.com/a/Rock030, licence: CC0 1.0, docs.ambientcg.com/license), a 3 m tile, resampled by tools/assets/kit (kits/bluestone.json) to one set per
+// Granite face: a PHOTO surface (CONTRACT 9.5, maps 2026-11-30). Its maps are the CC0 ambientCG texture set "Rock023"
+// (https://ambientcg.com/a/Rock023, licence: CC0 1.0, docs.ambientcg.com/license), a 3 m tile, resampled by tools/assets/kit (kits/bluestone.json) to one set per
 // preset size: colour (tint-ready: each channel over its own mean, so palette 0, the photo's mean, gives it
 // back), the normal map at half that size and occlusion / roughness at a quarter. The library loads them in
 // warmup() (library.js loadPhoto); generate() below is only the fallback where they cannot load (Node, a

@@ -461,6 +461,12 @@ const RAW = [
     desc: 'A weathered boulder knocked off the face, kneel shoot-over height.',
   },
   { id: 'kit_propane', kit: 'bluestone', name: 'Gas Bottle', category: 'industrial', size: [0.34, 0.55, 0.34], surface: 'painted_metal', collide: false, bulletPass: true, desc: 'A small propane bottle.' },
+  // Bluestone's quarry kit: scanned rock skins over its quarry faces (the face behind is the collision) and talus at their feet.
+  { id: 'kit_cliff_big', kit: 'quarry', name: 'Cliff Face (wide)', category: 'nature', size: [10.12, 5.39, 1.66], surface: 'concrete', collide: false, bulletPass: true, anyYaw: true, desc: 'Scanned cliff face, graded to the grey of the quarry, skinning a tall face.' },
+  { id: 'kit_cliff', kit: 'quarry', name: 'Cliff Face', category: 'nature', size: [7.46, 4.47, 1.33], surface: 'concrete', collide: false, bulletPass: true, anyYaw: true, desc: 'Scanned boulder cliff, graded grey, skinning a quarry face.' },
+  { id: 'kit_rockface', kit: 'quarry', name: 'Rock Face', category: 'nature', size: [4.97, 3.21, 1.16], surface: 'concrete', collide: false, bulletPass: true, anyYaw: true, desc: 'Scanned rock face, graded grey, skinning a bench face.' },
+  { id: 'kit_rockface_small', kit: 'quarry', name: 'Rock Face (small)', category: 'nature', size: [3.27, 2.48, 0.76], surface: 'concrete', collide: false, bulletPass: true, anyYaw: true, desc: 'Small scanned rock face, graded grey, for a low face or a gap.' },
+  { id: 'kit_talus', kit: 'quarry', name: 'Talus', category: 'nature', size: [6.4, 0.47, 1.76], surface: 'concrete', collide: false, bulletPass: true, anyYaw: true, desc: 'A low line of scanned rubble at the foot of a quarry face.' },
   { id: 'kit_crane_winch', kit: 'bluestone', name: 'Crane Hoist', category: 'industrial', size: [4.59, 4.54, 1.23], surface: 'painted_metal', collide: false, bulletPass: true, desc: 'The hoist trolley of an overhead crane, its hook hanging below; origin at the underside of the girder it rides.' },
 ];
 

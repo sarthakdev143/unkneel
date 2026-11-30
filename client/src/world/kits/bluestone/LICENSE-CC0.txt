@@ -33,8 +33,8 @@ Sources (name, source id, authors, page, what the game made of it):
   Flood Lights (flood_lights), by James Ray Cock
     https://polyhaven.com/a/flood_lights
     -> kit_flood_tower
-  Granite002B (Granite002B), by ambientCG (Lennart Demes)
-    https://ambientcg.com/a/Granite002B
+  Granite003B (Granite003B), by ambientCG (Lennart Demes)
+    https://ambientcg.com/a/Granite003B
     -> surface granite_block
   Ground Grey (ground_grey), by Rob Tuytel
     https://polyhaven.com/a/ground_grey
@@ -69,8 +69,8 @@ Sources (name, source id, authors, page, what the game made of it):
   Propane Tank (propane_tank), by Slinc
     https://polyhaven.com/a/propane_tank
     -> kit_propane
-  Rock030 (Rock030), by ambientCG (Lennart Demes)
-    https://ambientcg.com/a/Rock030
+  Rock023 (Rock023), by ambientCG (Lennart Demes)
+    https://ambientcg.com/a/Rock023
     -> surface granite
   Tool Cart (tool_cart), by Savva Zakharov
     https://polyhaven.com/a/tool_cart

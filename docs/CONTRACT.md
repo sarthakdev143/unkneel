@@ -8032,8 +8032,8 @@ SMG / pistol / shotgun); concrete, brick, sandstone, sandbags never.
 | 21 | `city_asphalt` | Road Asphalt | concrete | stone | ∞ | 0.38 | `#5c5b56` |
 | 22 | `city_pavement` | Paving Slabs | concrete | stone | ∞ | 0.42 | `#807467` |
 | 23 | `city_concrete` | Cast Concrete | concrete | stone | ∞ | 0.42 | `#8d856f` |
-| 24 | `granite` | Granite Face | concrete | stone | ∞ | 0.4 | `#514e47` `#8e8c87` `#7d7e80` |
-| 25 | `granite_block` | Sawn Granite | concrete | stone | ∞ | 0.42 | `#b8b4b0` `#a5a29e` `#8f8c88` |
+| 24 | `granite` | Granite Face | concrete | stone | ∞ | 0.4 | `#8e8d8a` `#9a9995` `#84837f` |
+| 25 | `granite_block` | Sawn Granite | concrete | stone | ∞ | 0.42 | `#a4a0a0` `#aeaaa8` `#9a9796` |
 | 26 | `quarry_ground` | Quarry Floor | gravel | dirt | ∞ | 0.22 | `#948b80` `#7c7770` `#8a8984` |
 | 27 | `steel_plate` | Rolled Steel | metal | metal | 40 | 0.45 | `#54493e` `#6a6e72` `#c29a2e` |
 | 28 | `steel_corrugated` | Corrugated Sheet | metal | metal | 6 | 0.45 | `#585851` `#6b6e70` `#4d5a50` |
