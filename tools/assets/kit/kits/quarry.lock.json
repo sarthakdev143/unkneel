@@ -158,30 +158,30 @@
   },
   "outputs": {
     "client/src/world/kits/quarry/LICENSE-CC0.txt": "5aa511f16d6f2fe7914dbebe6f05a92aa8695c38bf02eaf4b1711f9caac027f3",
-    "client/src/world/kits/quarry/quarry-color0.webp": "def2345107beebcfb7275eef9fce0019b868861ff266e51d37d428a2b0e171fb",
-    "client/src/world/kits/quarry/quarry-color1.webp": "ef3f6a898ddeea7254d1d9dd74373f339fcd4eb68f29684dbe647e1a0bba8afd",
-    "client/src/world/kits/quarry/quarry-geo0.gzbin": "9187296f1635c4b3898e915e45e0b988ee59dfa1c5d5e2b5a15b268a35e29e67",
-    "client/src/world/kits/quarry/quarry-geo1.gzbin": "e9d9aff7c0544d61c8e3b50327a396518ed5de44c0b3d58b3df727f7ce8c5336",
-    "client/src/world/kits/quarry/quarry-normal0.webp": "0f1b655e1f7a4300c9bf5f415f6b5fbd340ed591b7ef1de67e180dee3af2576b",
-    "client/src/world/kits/quarry/quarry-normal1.webp": "b03b8ec36f861fa45a0054deee85c4c9b1688a5b81252694a0384f924b239ff6",
-    "client/src/world/kits/quarry/quarry-orm0.webp": "1138a513f6e164c8d8b498fb3a571d4dd9eaae7cd88d70a31aade3b8a9ad759f",
-    "client/src/world/kits/quarry/quarry-orm1.webp": "a103ac0a5b1b6d717d3f50f7d05a0a9b5adb26443b8b18182fa3878a26a142fa"
+    "client/src/world/kits/quarry/quarry-color0.webp": "731ae63875811f61260ae287f570c6933372407bcfa46d5032306c0a3e42ccad",
+    "client/src/world/kits/quarry/quarry-color1.webp": "311400e34e27a3f12e4b4076eeb8a0af861a1e5c47e5259bbe78cbe43f0abe67",
+    "client/src/world/kits/quarry/quarry-geo0.gzbin": "1d770975bc6d54f348d43dfc4eb2c9c16441ac6855eb0a476a5e1b80cf82acaa",
+    "client/src/world/kits/quarry/quarry-geo1.gzbin": "92dace81ed0fdc2ec9375f5cbbc9fa0e4398abc801174ff28509f16d61c5ee0c",
+    "client/src/world/kits/quarry/quarry-normal0.webp": "2b9fc08bde09004e6652ec34ebe99a11d1e8f23213f790ab970387a677921fbd",
+    "client/src/world/kits/quarry/quarry-normal1.webp": "24d46c7159ac54d7d1c1746dd93e0854dd9243e2cb04ff2ce6ba018d1bf09d12",
+    "client/src/world/kits/quarry/quarry-orm0.webp": "e93c173129e2b7ab20fec371cdc9ebd8275e5d044288e8799426842b7c2071ce",
+    "client/src/world/kits/quarry/quarry-orm1.webp": "a67a77be154c19de2e412a57e48c7c29062e8bf3b1a1eaa4949d5b7c9bff4350"
   },
   "props": {
     "kit_cliff_big": {
       "min": [
-        -5.033,
+        -5.041,
         0.006,
-        0.009
+        0.011
       ],
       "max": [
-        5.059,
+        4.978,
         5.361,
-        1.647
+        1.616
       ],
       "triangles": [
-        4000,
-        1598
+        2399,
+        1000
       ],
       "boxes": [
         [
@@ -198,16 +198,16 @@
       "min": [
         -3.716,
         0.03,
-        0.001
+        0.002
       ],
       "max": [
         3.719,
-        4.462,
+        4.446,
         1.317
       ],
       "triangles": [
-        2997,
-        1200
+        1697,
+        720
       ],
       "boxes": [
         [
@@ -223,17 +223,17 @@
     "kit_rockface": {
       "min": [
         -2.456,
-        -0.003,
+        0,
         0.008
       ],
       "max": [
-        2.479,
-        3.204,
-        1.146
+        2.459,
+        3.201,
+        1.141
       ],
       "triangles": [
-        2000,
-        800
+        1099,
+        459
       ],
       "boxes": [
         [
@@ -258,8 +258,8 @@
         0.745
       ],
       "triangles": [
-        1495,
-        600
+        846,
+        359
       ],
       "boxes": [
         [
@@ -274,18 +274,18 @@
     },
     "kit_talus": {
       "min": [
-        -3.191,
-        0.003,
+        -3.156,
+        0.007,
         -0.862
       ],
       "max": [
-        3.184,
-        0.46,
-        0.861
+        3.164,
+        0.405,
+        0.855
       ],
       "triangles": [
-        2000,
-        800
+        1000,
+        420
       ],
       "boxes": [
         [
@@ -300,18 +300,18 @@
     },
     "kit_rubble": {
       "min": [
-        -1.839,
+        -1.832,
         0.002,
-        -1.051
+        -1.042
       ],
       "max": [
-        1.837,
+        1.839,
         0.202,
-        1.052
+        1.046
       ],
       "triangles": [
-        1200,
-        480
+        600,
+        260
       ],
       "boxes": [
         [

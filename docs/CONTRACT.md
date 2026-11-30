@@ -8096,7 +8096,7 @@ Every other prop that draws more than its bullet-stopping boxes is seen through,
 parts 6 m up), `pipe_run` (on a wall face), `traffic_cone` (below the knee), `sedan`, `pickup`,
 `table`, `desk` (small trim and odds and ends).
 
-91 props.
+103 props.
 
 **container**
 
@@ -8233,6 +8233,18 @@ parts 6 m up), `pipe_run` (on a wall face), `traffic_cone` (below the knee), `se
 | `kit_boulder` | 1.29 × 1.01 × 1.84 | yes | no | no | [-0.631, 0, -0.92] → [0.641, 0.5, 0.912] concrete<br>[-0.641, 0.5, -0.718] → [0.502, 1.004, 0.92] concrete | bluestone | A weathered boulder knocked off the face, kneel shoot-over height. |
 | `kit_propane` | 0.34 × 0.55 × 0.34 | no | yes | no | — | bluestone | A small propane bottle. |
 | `kit_crane_winch` | 4.59 × 4.54 × 1.23 | no | yes | no | — | bluestone | The hoist trolley of an overhead crane, its hook hanging below; origin at the underside of the girder it rides. |
+| `kit_cliff_big` | 10.12 × 5.39 × 1.66 | no | yes | no | — | quarry | Scanned cliff face, graded to the grey of the quarry, skinning a tall face. |
+| `kit_cliff` | 7.46 × 4.47 × 1.33 | no | yes | no | — | quarry | Scanned boulder cliff, graded grey, skinning a quarry face. |
+| `kit_rockface` | 4.97 × 3.21 × 1.16 | no | yes | no | — | quarry | Scanned rock face, graded grey, skinning a bench face. |
+| `kit_rockface_small` | 3.27 × 2.48 × 0.76 | no | yes | no | — | quarry | Small scanned rock face, graded grey, for a low face or a gap. |
+| `kit_talus` | 6.4 × 0.47 × 1.76 | no | yes | no | — | quarry | A low line of scanned rubble at the foot of a quarry face. |
+| `kit_rubble` | 3.7 × 0.22 × 2.13 | no | yes | no | — | quarry | Broken stone scattered on the floor, ankle high. |
+| `kit_cement_bags` | 1.43 × 0.36 × 0.73 | no | yes | no | — | quarry | Five paper sacks of cement, two layers on the ground. |
+| `kit_wood_crates` | 1.73 × 0.35 × 0.49 | no | yes | no | — | quarry | Two small wooden tool crates on the ground. |
+| `kit_ladder` | 0.67 × 2.14 × 0.11 | no | yes | no | — | quarry | An aluminium section ladder standing against a face. |
+| `kit_power_box` | 0.47 × 0.51 × 0.41 | no | yes | no | — | quarry | A site distribution box on a wall, its door ajar. |
+| `kit_pipes` | 1.42 × 1.96 × 0.32 | no | yes | no | — | quarry | Flanged steel pipes and a valve on a plant wall. |
+| `kit_rack` | 0.93 × 1.9 × 0.62 | yes | yes | no | [-0.463, 0, -0.305] → [0.463, 1.9, 0.305] metal_plate | quarry | A worn steel shelving rack against a wall: it stops a player, not a bullet or the eye. |
 
 ### 13.6 Medals, room settings, maps
 
