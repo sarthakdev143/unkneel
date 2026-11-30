@@ -6,6 +6,10 @@ import assert from 'node:assert/strict';
 import { EV, createEventBus } from '../shared/events.js';
 import { createServerEvents } from '../client/src/game/serverEvents.js';
 import { SCORE } from '../shared/constants.js';
+import { createGame } from '../client/src/game/index.js';
+import { connectClient, S2C } from '../client/src/game/dev/harness.js';
+import { loadMap } from '../shared/maps/index.js';
+import { createWorld } from '../shared/sim/world.js';
 
 function stubGame() {
   const events = createEventBus();
@@ -64,4 +68,19 @@ test('while the app loads the holder is kept, the news is not presented', () => 
   se.handle({ type: 'bounty', id: 5, prev: 0, by: 0, score: 0 }, snap, false);
   assert.equal(g.bounty, 5);
   assert.equal(seen.length, 0);
+});
+
+test('a match joined late knows its holder from MatchInfo.bounty; a new match without one has none', async () => {
+  const mapDef = await loadMap('testrange');
+  const c = connectClient({ createGame, world: createWorld(mapDef), mapDef, settleFrames: 10 });
+  assert.equal(c.game.getMostWanted(), 0);
+  const start = c.server.matchStart();
+  c.link.push({ ...start, match: { ...start.match, matchId: start.match.matchId + 1, bounty: 2 } });
+  c.run(5);
+  assert.equal(c.game.getMatch().matchId, start.match.matchId + 1);
+  assert.equal(c.game.getMostWanted(), 2, 'the holder from the message');
+  c.link.push({ ...start, match: { ...start.match, matchId: start.match.matchId + 2 } });
+  c.run(5);
+  assert.equal(c.game.getMostWanted(), 0, 'an older server, or nobody: none');
+  void S2C;
 });

@@ -6,7 +6,7 @@
 //
 // - Ending it: the holder is eliminated. Whoever the kill credits (the killer; in RISE the finisher, or the
 //   dropper on a bleed-out) is paid SCORE.BOUNTY on its own score (never the team score: kills decide
-//   matches) and one `bounties` (XP, 6.7). A death nobody is credited with (a fall, the kill plane, its own
+//   matches) and one `bounties` (XP, 6.7), when that player is an enemy of the holder. A death nobody is credited with (a fall, the kill plane, its own
 //   grenade) ends it unpaid, as do a leave, being overtaken and the match's end.
 // - RISE: a drop is not a death, so a downed holder keeps the bounty (and its marker; the minimaps' pings
 //   pause while it is on its knees, client side); a rise keeps the streak, so it keeps the bounty too.
@@ -74,7 +74,8 @@ export function bountyAfterKill(match, victim, killer) {
   if (holder !== 0 && holder === victim.id) {
     let by = 0;
     let bonus = 0;
-    if (killer && killer.id !== victim.id) {
+    // Paid to an enemy (a teammate is never credited with a kill today: frags spare teammates; this keeps it so).
+    if (killer && killer.id !== victim.id && match.mode?.isEnemy?.(killer.state, victim.state) !== false) {
       by = killer.id;
       bonus = SCORE.BOUNTY;
       killer.score.score += bonus;

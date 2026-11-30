@@ -2,7 +2,8 @@
 // brass diamond over the head of the bounty's holder, seen by its enemies only. A chunk of its own (index.js
 // loads it with the first online match). It is not a beacon:
 // - depth-tested, and shown only while the holder's head is in sight from the camera (a sight line a few times
-//   a second, as a teammate's tag checks its own), fading in and out: no wall gives it away;
+//   a second, as a teammate's tag checks its own, and the one smoke test the crosshair and the bots use), fading
+//   in and out: no wall and no smoke cloud gives it away;
 // - its size follows its name tag's (nameTags.js: one readable angle on any screen, the lens's zoom divided out),
 //   MARKER_SHARE of a tag's height (a diamond about 14 px tall at 1280 x 720: the first stills' third of a tag
 //   was a 7 px dot nobody would read); it sits just on the helmet, and over the name when the enemy's tag shows
@@ -12,6 +13,7 @@
 
 import * as THREE from 'three';
 import { RENDER_ORDER } from '../../../shared/constants.js';
+import { segmentBlockedBySmoke } from '../../../shared/ballistics.js';
 
 /** The marker's height as a share of its tag's full height (the diamond is about 0.74 of the sprite). */
 export const MARKER_SHARE = 0.6;
@@ -124,7 +126,10 @@ export function createBountyMarker(ctx, opts = {}) {
       const world = ctx.world;
       if (cam && world && (st.sightAt === 0 || st.frame - st.sightAt >= SIGHT_EVERY)) {
         st.sightAt = st.frame;
-        st.inSight = world.sightLine(cam.x, cam.y, cam.z, tag.x, tag.y - HEAD_BELOW, tag.z);
+        const hy = tag.y - HEAD_BELOW;
+        const smokes = ctx.game?.getSmokes?.();
+        st.inSight = world.sightLine(cam.x, cam.y, cam.z, tag.x, hy, tag.z) &&
+          !(smokes && smokes.length > 0 && segmentBlockedBySmoke(cam.x, cam.y, cam.z, tag.x, hy, tag.z, smokes, ctx.game.getServerTime?.() || 0));
       }
       const want = st.inSight ? 1 : 0;
       const rate = dt * (want > st.shown ? FADE_IN : FADE_OUT);

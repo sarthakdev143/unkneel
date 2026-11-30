@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createBountyMarker, MARKER_SHARE, MARKER_GAP, MARKER_HIGH } from '../client/src/entities/bountyMarker.js';
 import { RENDER_ORDER } from '../shared/constants.js';
+import { EQUIPMENT } from '../shared/weapons.js';
+import { segmentBlockedBySmoke } from '../shared/ballistics.js';
 
 function setup() {
   const scene = new THREE.Scene();
@@ -67,4 +69,20 @@ test('nobody, a teammate, or a holder not drawn this frame: no marker', () => {
   marker.hide();
   assert.equal(marker.sprite.visible, false);
   marker.dispose();
+});
+
+test('never through smoke: a cloud between the camera and the head hides it, as it hides a name tag and the crosshair target', () => {
+  const { ctx, marker, players, tag } = setup();
+  const T = 100000;
+  ctx.engine.camera.position.set(0, 1.6, -5);
+  // Half-way between the camera and the head, at its full size.
+  const smoke = { id: 1, x: 5, y: 1.7, z: -5, radius: EQUIPMENT.smoke.radius, until: T + 8000 };
+  ctx.game = { getSmokes: () => [], getServerTime: () => T };
+  frames(marker, players, 4);
+  assert.equal(marker.sprite.visible, true, 'clear air: shown');
+  assert.ok(segmentBlockedBySmoke(0, 1.6, -5, tag.x, tag.y - 0.28, tag.z, [smoke], T), 'the cloud does stand between');
+  ctx.game.getSmokes = () => [smoke];
+  frames(marker, players, 4, 60);
+  assert.equal(marker.sprite.visible, false, 'behind smoke: gone');
+  assert.equal(marker.state().inSight, false);
 });

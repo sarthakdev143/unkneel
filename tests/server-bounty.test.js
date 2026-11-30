@@ -339,3 +339,17 @@ test('bots see the holder (BotPlayerView.wanted) and fight it first when the cho
   assert.equal(sense.pickTarget(me, 1, 1000), 1, 'sticking with the current target outweighs the pull');
   assert.ok(WANTED_PULL < 7);
 });
+
+test('only an enemy of the holder is paid: a teammate credited with the kill (no path does that today) ends it unpaid', async () => {
+  const { killPlayer } = await import('../server/scoring.js');
+  const h = live();
+  const { a, foes, mates } = roster(h);
+  const m = h.match;
+  streak(m, a, foes[0], BOUNTY.STREAK);
+  const mate = mates[0];
+  const score = mate.score.score;
+  const evs = bounties(m, () => killPlayer(m, a, mate.id, 'frag', false, a.state.x, a.state.y, a.state.z));
+  assert.deepEqual(evs.map((e) => [e.id, e.prev, e.by, e.score]), [[0, a.id, 0, 0]]);
+  assert.equal(mate.bounties, 0);
+  assert.equal(mate.score.score - score, SCORE.KILL, 'the kill only');
+});

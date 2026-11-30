@@ -3398,7 +3398,8 @@ Budget: `Match.step` ≤ 2 ms for 12 players (bots included) on a mid-range CPU.
   streak takes it). Every change is one `bounty` event (`id` the holder now, `prev` the one before, `by`, `score`),
   emitted in `killPlayer` after the kill's own `kill` (the killfeed's order); `MatchInfo.bounty` tells a joiner. It is
   checked only at a kill, a leave and the match's end (never per tick).
-  - **Ending it.** The holder's elimination ends it and pays **whoever the kill credits** `SCORE.BOUNTY` (150) on its own
+  - **Ending it.** The holder's elimination ends it and pays **whoever the kill credits** (an enemy of the holder: no
+    teammate is ever credited with a kill, frags spare teammates, and the payout checks `mode.isEnemy` too) `SCORE.BOUNTY` (150) on its own
     `score.score` (never the team score: kills decide matches) and one `bounties` (`XP.BOUNTY`, 6.7): `by` = that
     player, `score` = 150. A death nobody is credited with (a fall, the kill plane, its own grenade) ends it unpaid
     (`by` 0), as do leaving the match (`Match.removePlayer`), being overtaken by a higher streak (`prev` → `id`, `by` 0)
@@ -6327,7 +6328,8 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   6.4 "Bounty"): one sprite, a small brass diamond (`MARKER_FILL` `#c9a66b`, the HUD's accent, a dark keyline) over the
   head of the bounty's holder (`game.getMostWanted()`), **for its enemies only**, never a beacon: depth-tested, and shown
   only while the holder's head is in sight from the camera (`world.sightLine` to the head every 4th frame, as a
-  teammate's tag), fading in and out; the holder's name tag is its stand (`remotePlayers.placedTag(id)`: a drawn soldier
+  teammate's tag, and not through smoke: `segmentBlockedBySmoke` with `getSmokes()`, the crosshair's and the bots' one
+  smoke test), fading in and out; the holder's name tag is its stand (`remotePlayers.placedTag(id)`: a drawn soldier
   whose tag was placed this frame, within its range), its height `MARKER_SHARE` (0.6) of the tag's (so the tag's one
   readable angle and the lens's zoom carry over: a diamond about 14 px tall at 1280 x 720; the first stills' third of a
   tag was a 7 px dot), its foot `MARKER_GAP` (−10 cm) from the tag's `y` (which stands about 16 cm over the helmet: the diamond a few pixels over it), eased to `MARKER_HIGH` (0.72 of a tag over
@@ -6491,8 +6493,8 @@ getSoundIds() -> string[]
   lists none, the chunk is never fetched and nothing plays (`scene.js` hands the match to it only when
   `music.reactive()`). **States**: `calm` (normal play, the pre-round), `lift` (the local player's life streak
   `LIFT_STREAK` 3+, from its score row, or it holds the bounty), `final` (`LIVE` only: the last `FINAL_MS` 60 s of a
-  timed match, or either side within `FINAL_KILLS` 5 of the score limit (FFA: the leader; Gun Game: `FINAL_RUNGS` 2 from
-  the knife); once final, final to the match's end); lift goes back to calm `LIFT_HOLD_MS` (4 s) after its reason went.
+  timed match, or either side within `FINAL_KILLS` 5 of the score limit (FFA: the leader; Gun Game: the leader's kills,
+  `scoreAlpha`, within `FINAL_RUNGS` 2 of the ladder's 9, about two rungs from the knife since a promotion is a kill); once final, final to the match's end); lift goes back to calm `LIFT_HOLD_MS` (4 s) after its reason went.
   A state without its own track plays the one under it (final → lift → calm; calm has none: silence). **Switches** are
   equal-power crossfades: from the playing track's next bar line (its `currentTime`; one closer than `BAR_LEAD_S`
   0.12 s is the next) and one bar long (held to 0.75–4 s) when it has a BPM, an incoming track of the same BPM picking up

@@ -4,7 +4,8 @@
 //   calm   normal play (the pre-round too)
 //   lift   the local player is on a life streak of LIFT_STREAK or more, or holds the MOST WANTED bounty
 //   final  the match's last FINAL_MS, or either side within FINAL_KILLS of the score limit (Gun Game: the
-//          leader within FINAL_RUNGS of the knife); only while LIVE, and it stays for the rest of the match
+//          leader's kills, the snapshot's scoreAlpha, within FINAL_RUNGS of the ladder's length: about two rungs
+//          from the knife, since a promotion is a kill); only while LIVE, and it stays for the rest of the match
 //
 // Going up is at once (on the next bar line); coming down from lift waits LIFT_HOLD_MS after its reason went,
 // so a death or a lost bounty never snaps the music. Switches are crossfades: bar-aligned when the playing
