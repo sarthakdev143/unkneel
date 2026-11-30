@@ -5,9 +5,9 @@
 // 1.45 s after the last kill (220 ms fade). Nothing scales, nothing flashes.
 (() => {
   const fx = window.__fx;
-  const X = 640 + 58;
-  const Y = 360 + 18;
-  const LINE = 21;
+  const X = 640 + 70;
+  const Y = 360 - 16;
+  const LINE = 19;
   const HOLD = 1.45;
   const OUT = 0.22;
   const SCORE = { kill: 100, HEADSHOT: 50 };
