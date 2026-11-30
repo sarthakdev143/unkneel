@@ -19,7 +19,7 @@
       tl = timeline;
       const root = document.getElementById('root');
       root.innerHTML = tl.kills.map((k, i) => `<div class="abs c-word" data-i="${i}" style="left:0;width:1280px;top:${CY - 30}px;text-align:center;white-space:nowrap;
-            font-weight:600;font-stretch:62%;font-size:23px;letter-spacing:0.42em;text-indent:0.42em;line-height:28px;
+            font-weight:600;font-stretch:62%;font-size:21px;letter-spacing:0.34em;text-indent:0.34em;line-height:28px;
             color:${k.streak >= 5 ? '#e2c27e' : '#eceae6'};text-shadow:0 1px 4px rgba(0,0,0,.65);clip-path:inset(0 100% 0 0)">${k.word}</div>`).join('') +
         `<div class="abs" id="c-line" style="left:640px;top:${CY + 4}px;width:0;height:1px;background:rgba(236,234,230,0.55)"></div>
          <div class="abs" id="c-sub" style="left:0;width:1280px;top:${CY + 12}px;display:flex;justify-content:center;align-items:center;gap:16px;opacity:0;
@@ -51,7 +51,7 @@
       const w = words[i];
       if (outP > 0) w.style.clipPath = `inset(0 0 0 ${(outP * 100).toFixed(2)}%)`;
       else w.style.clipPath = `inset(0 ${((1 - inP) * 100).toFixed(2)}% 0 0)`;
-      w.style.letterSpacing = `${(0.42 + 0.1 * (1 - inP)).toFixed(3)}em`;
+      w.style.letterSpacing = `${(0.34 + 0.06 * (1 - inP)).toFixed(3)}em`;
       // the hairline: draws out from the centre on the first kill, widens a step with the streak
       const width = 120 + 14 * Math.min(6, k.streak);
       const lineIn = first ? fx.out3(since / 0.32) : 1;
