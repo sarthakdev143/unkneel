@@ -27,12 +27,15 @@ test('bluestone builds, validates and is registered under its catalogue entry', 
   assert.match(def.blurb, /quarry/i);
   const loaded = await loadMap('bluestone');
   assert.equal(loaded.hash, def.hash);
-  // An overcast highland: a high, weak, cold sun, grey haze.
-  assert.equal(def.lighting.timeOfDay, 'overcast');
-  assert.ok(def.lighting.sunDir[1] > 0.6, 'the sun stands high behind the cloud');
-  const f = def.lighting.fogColor;
-  assert.ok(Math.abs(((f >> 16) & 255) - (f & 255)) <= 16, `a grey haze (#${f.toString(16)})`);
-  assert.ok(def.lighting.grade.temperature < 0, 'a cold grade');
+  // A highland late afternoon: a low warm sun along the lanes' cross axis (both teams lit alike), a warm haze.
+  assert.equal(def.lighting.timeOfDay, 'late afternoon');
+  const [sx, sy, sz] = def.lighting.sunDir;
+  const elevation = (Math.atan2(sy, Math.hypot(sx, sz)) * 180) / Math.PI;
+  assert.ok(elevation >= 18 && elevation <= 25, `the sun 18-25 degrees up (${elevation.toFixed(1)})`);
+  assert.equal(sx, 0, 'no team faces the sun more than the other');
+  const sc = def.lighting.sunColor;
+  assert.ok(((sc >> 16) & 255) > (sc & 255) + 40, 'a warm key');
+  assert.ok(def.lighting.ambientIntensity / def.lighting.sunIntensity <= 0.36, "the sky fill under firstmin-2's ratio");
   assert.ok(def.lighting.skyClouds > 0.5, 'a deck of cloud');
   assert.equal(def.lighting.backdrop, 'quarry', 'highland round the quarry beyond the walls');
 });

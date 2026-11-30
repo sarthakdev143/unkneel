@@ -80,10 +80,10 @@ const YELLOW = 2;
  */
 const BLOCK_SHADES = [0xb8b4b0, 0xb2aeaa, 0xbcb8b4, 0xb5b1ad, 0xafaba7];
 const shade = (k) => BLOCK_SHADES[((k % BLOCK_SHADES.length) + BLOCK_SHADES.length) % BLOCK_SHADES.length];
-/** The shadowed joint between two sawn blocks: a dark band 5 cm wide, 1.2 cm proud of the faces (visual only). */
-const JOINT = 0x5e5b59;
-const J = 0.025;
-const JP = 0.012;
+/** Rounded drawn edges (Solid.bevel, staticWorld.js): sawn granite, the quarry's rock, rolled steel. */
+const BEVEL_BLOCK = 0.04;
+const BEVEL_ROCK = 0.05;
+const BEVEL_STEEL = 0.02;
 const STEEL_GREY = 1;
 
 /** The crusher plant: footprint, deck and roof. */
@@ -98,28 +98,29 @@ export function build() {
   const b = new MapBuilder({ id: 'bluestone', name: 'Bluestone', blurb: BLURB });
   b.bounds([-52, -1, -40], [52, CEIL, 40]);
   b.lighting({
-    timeOfDay: 'overcast',
-    // A white sun high in the south, along the lanes' cross axis, so both teams see their faces lit alike
-    // (2026-11-30, the runner stills: a sun from the east left every west face near black for one team).
-    sunDir: [0, 0.8, 0.6],
-    sunColor: 0xf2e6d4,
-    sunIntensity: 3.0,
-    // Overcast: a pale, hazy sky (high turbidity, little Rayleigh blue) under a grey deck of cloud. The
-    // haze scatters almost evenly (Mie g 0.1, not a clear day's 0.86, whose glow round the sun left the
-    // sky facing away from it dark): the shade of a wall facing away from the sun still reads.
+    timeOfDay: 'late afternoon',
+    // A low warm sun (21 degrees) from the north, along the lanes' cross axis so both teams are lit alike:
+    // long shadows down the benches, the bench faces and the stacks' north sides in its light (2026-11-30
+    // review: flat grey noon read as no place at all).
+    sunDir: [0, 0.36, -0.93],
+    sunColor: 0xffcf9e,
+    sunIntensity: 3.2,
+    // A hazy sky (high turbidity, little Rayleigh blue) under broken cloud. The haze scatters almost evenly
+    // (Mie g 0.1, not a clear day's 0.86, whose glow round the sun left the sky facing away from it dark):
+    // the shade of a wall facing away from the sun still reads.
     skyTurbidity: 18,
     skyRayleigh: 0.35,
     skyMie: 0.03,
     skyMieG: 0.1,
     skyClouds: 0.8,
-    // firstmin-2, the world's look: deep enough shade (sky fill 0.36 of the sun), haze at fighting range,
-    // a filmic grade; cold and grey.
-    ambientIntensity: 1.07,
+    // firstmin-2, the world's look: deep enough shade (cool sky fill 0.35 of the warm sun), haze at
+    // fighting range, a filmic grade.
+    ambientIntensity: 1.12,
     interiorAmbient: 0.2,
-    fogColor: 0xa9afb4,
+    fogColor: 0xb9b3aa,
     fogDensity: 0.0082,
     exposure: 1.5,
-    grade: { temperature: -0.12, tint: 0.0, contrast: 1.12, saturation: 0.8, splitTone: 0.55, vignette: 0.32 },
+    grade: { temperature: 0.06, tint: 0.0, contrast: 1.14, saturation: 0.86, splitTone: 0.6, vignette: 0.34 },
     windDir: [0.7, 0.71],
     windStrength: 0.45,
     dust: 0.3,
@@ -177,7 +178,7 @@ function tier(b, x0, z0, x1, z1, top) {
 
 /** Solid rock (the pale weathered face unless a tint is given) with a player clip over it to the ceiling: nobody stands on it. */
 function rock(b, min, max, opts = {}) {
-  b.box(min, max, ROCK, { kind: opts.kind || 'wall', tint: opts.tint ?? 1 });
+  b.box(min, max, ROCK, { kind: opts.kind || 'wall', tint: opts.tint ?? 1, bevel: BEVEL_ROCK });
   if (opts.cap !== false) b.clip([min[0], max[1], min[2]], [max[0], CEIL, max[2]]);
 }
 
@@ -210,25 +211,18 @@ function stack(b, x0, z0, x1, z1, y0, h, seed = 0) {
         const d0 = (j / nDep) * dep;
         const d1 = ((j + 1) / nDep) * dep;
         const tint = shade(seed + c * 3 + i * 7 + j * 5);
-        if (alongX) b.box([x0 + a0, ya, z0 + d0], [x0 + a1, yb, z0 + d1], BLOCK, { kind: 'block', tint });
-        else b.box([x0 + d0, ya, z0 + a0], [x0 + d1, yb, z0 + a1], BLOCK, { kind: 'block', tint });
-      }
-      // The joint where this block meets the next along the course, on both long faces.
-      if (i + 2 < cuts.length && cuts[i + 1] < 1 - 1e-6) {
-        const a = x0 + cuts[i + 1] * len - x0;
-        if (alongX) b.trim([x0 + a - J, ya + J, z0 - JP], [x0 + a + J, yb - J, z1 + JP], BLOCK, { tint: JOINT });
-        else b.trim([x0 - JP, ya + J, z0 + a - J], [x1 + JP, yb - J, z0 + a + J], BLOCK, { tint: JOINT });
+        // Each block rounded on every edge: where two meet, their roundings make the V of a joint.
+        if (alongX) b.box([x0 + a0, ya, z0 + d0], [x0 + a1, yb, z0 + d1], BLOCK, { kind: 'block', tint, bevel: BEVEL_BLOCK });
+        else b.box([x0 + d0, ya, z0 + a0], [x0 + d1, yb, z0 + a1], BLOCK, { kind: 'block', tint, bevel: BEVEL_BLOCK });
       }
     }
-    // The bed joint under every course but the first, round the whole stack.
-    if (c > 0) b.trim([x0 - JP, ya - J, z0 - JP], [x1 + JP, ya + J, z1 + JP], BLOCK, { tint: JOINT });
   }
   b.clip([x0, y0 + h, z0], [x1, CEIL, z1]);
 }
 
 /** Kerb on a lip with a player clip over it: shots and sight pass over, nobody walks off or stands on it. */
 function kerb(b, min2, max2, y, surface = BLOCK) {
-  b.box([min2[0], y, min2[1]], [max2[0], y + KERB, max2[1]], surface, { kind: 'block', tint: surface === BLOCK ? 0xaeaaa6 : STEEL_GREY });
+  b.box([min2[0], y, min2[1]], [max2[0], y + KERB, max2[1]], surface, { kind: 'block', tint: surface === BLOCK ? 0xaeaaa6 : STEEL_GREY, bevel: surface === BLOCK ? BEVEL_BLOCK : BEVEL_STEEL });
   b.clip([min2[0], y + KERB, min2[1]], [max2[0], CEIL, max2[1]]);
 }
 
@@ -238,7 +232,7 @@ function kerb(b, min2, max2, y, surface = BLOCK) {
  * mantle climbs; up on a tier it is capped, since a gap jump would land on it (tests/shared-reach).
  */
 function low(b, x, y, z, w, d, h) {
-  b.box([x, y, z], [x + w, y + h, z + d], BLOCK, { kind: 'block', tint: shade(Math.round(x * 3 + z * 7)) });
+  b.box([x, y, z], [x + w, y + h, z + d], BLOCK, { kind: 'block', tint: shade(Math.round(x * 3 + z * 7)), bevel: BEVEL_BLOCK });
   if (h > 1 && y > T0) b.clip([x, y + h, z], [x + w, CEIL, z + d]);
 }
 
@@ -302,7 +296,7 @@ function tiers(b) {
   tier(b, STRIP_X, BENCH2_Z, -STRIP_X, FACE_Z, T2);
   // The quarry face behind bench 2, and the rock bank along the back of the rim road.
   b.box([-52, -1, FACE_Z], [52, 14, 40], ROCK, { kind: 'wall', tint: 1 });
-  b.box([WALL_X, T2, -40], [-WALL_X, T2 + 2, RIM_BACK], ROCK, { kind: 'wall' });
+  b.box([WALL_X, T2, -40], [-WALL_X, T2 + 2, RIM_BACK], ROCK, { kind: 'wall', bevel: BEVEL_ROCK });
 }
 
 /**
@@ -378,11 +372,11 @@ function tierHalf(b) {
   tier(b, WALL_X, 22, STRIP_X, FACE_Z, T2);
   // The outer quarry wall, and the rock beside each spawn ramp.
   b.box([-52, -1, -40], [WALL_X, 12, FACE_Z], ROCK, { kind: 'wall', tint: 1 });
-  b.box([-45, T1, -31], [STRIP_X, 9, -22], ROCK, { kind: 'wall' });
-  b.box([-45, T1, 14], [STRIP_X, 9, 22], ROCK, { kind: 'wall' });
+  b.box([-45, T1, -31], [STRIP_X, 9, -22], ROCK, { kind: 'wall', bevel: BEVEL_ROCK });
+  b.box([-45, T1, 14], [STRIP_X, 9, 22], ROCK, { kind: 'wall', bevel: BEVEL_ROCK });
   // The strip's edge over the pit is unquarried rock: the strip opens only at its ramps and onto bench 1.
-  b.box([STRIP_X - 1, T1, -22], [STRIP_X, 9, -16], ROCK, { kind: 'wall' });
-  b.box([STRIP_X - 1, T1, -10], [STRIP_X, 9, BENCH1_Z], ROCK, { kind: 'wall' });
+  b.box([STRIP_X - 1, T1, -22], [STRIP_X, 9, -16], ROCK, { kind: 'wall', bevel: BEVEL_ROCK });
+  b.box([STRIP_X - 1, T1, -10], [STRIP_X, 9, BENCH1_Z], ROCK, { kind: 'wall', bevel: BEVEL_ROCK });
 }
 
 function ramps(b) {
@@ -428,7 +422,7 @@ function crusher(b) {
   const { x0, x1, z0, z1, wall, slab } = CR;
   const wallTop = CR.roof - slab;
   // The crusher itself: a steel housing through both floors and the roof, the plant's head frame.
-  b.box([MACHINE[0], 0, MACHINE[1]], [MACHINE[2], 11.5, MACHINE[3]], STEEL, { kind: 'block', tint: STEEL_GREY });
+  b.box([MACHINE[0], 0, MACHINE[1]], [MACHINE[2], 11.5, MACHINE[3]], STEEL, { kind: 'block', tint: STEEL_GREY, bevel: BEVEL_STEEL });
   // North wall, a door each side; south wall, ground doors and the deck's parapet.
   b.wall([x0, z0 + wall / 2], [x1, z0 + wall / 2], {
     height: wallTop,
@@ -485,7 +479,7 @@ function crusherHalf(b) {
     ],
   });
   // Steel columns at the corners and either side of the ground opening, outside the cladding.
-  const col = (xa, za, xb, zb) => b.box([xa, 0, za], [xb, wallTop, zb], STEEL, { kind: 'block', tint: STEEL_GREY });
+  const col = (xa, za, xb, zb) => b.box([xa, 0, za], [xb, wallTop, zb], STEEL, { kind: 'block', tint: STEEL_GREY, bevel: BEVEL_STEEL });
   col(x0 - 0.15, z0 - 0.15, x0 + 0.1, z0 + 0.1);
   col(x0 - 0.15, z1 - 0.1, x0 + 0.1, z1 + 0.15);
   for (const z of [-16.13, -9.87]) col(x0 - 0.15, z - 0.12, x0, z + 0.12);
@@ -512,7 +506,7 @@ function centre(b) {
   stack(b, -6, -4.5, 6, CSTAIR_Z, 0, 3.0, 0);
   stack(b, -4.5, -3.6, 4.5, CSTAIR_Z, 3.0, 3.0, 1);
   stack(b, -2.6, -2.6, 2.6, 3.6, 6.0, 3.0, 2);
-  b.box([-CLAND, 0, CSTAIR_Z], [CLAND, T1, BENCH1_Z], BLOCK, { kind: 'floor', tint: 0xb1ada9 });
+  b.box([-CLAND, 0, CSTAIR_Z], [CLAND, T1, BENCH1_Z], BLOCK, { kind: 'floor', tint: 0xb1ada9, bevel: BEVEL_BLOCK });
   // Rim: the block store on the haul road. Bench 1: the centre stacks. Bench 2: the top stacks.
   stack(b, -4, -33.5, 4, -29.5, T2, 3.0, 1);
   stack(b, -3, 10.5, 3, 14.5, T1, 3.0, 2);
@@ -529,7 +523,7 @@ const TRUCK_BENCH = [BENCH2_Z, BENCH2_Z + 3];
 function crane(b) {
   const [y0, y1] = CRANE_Y;
   const truck = (z0, z1) => {
-    b.box([TRUCK_X[0], T2, z0], [TRUCK_X[1], y1, z1], STEEL, { kind: 'block', tint: YELLOW });
+    b.box([TRUCK_X[0], T2, z0], [TRUCK_X[1], y1, z1], STEEL, { kind: 'block', tint: YELLOW, bevel: BEVEL_STEEL });
     b.clip([TRUCK_X[0], y1, z0], [TRUCK_X[1], CEIL, z1]);
     // An end truck's detail (visual): wheel housings at its foot, a stiffening band, a capping plate.
     for (const x of [TRUCK_X[0] - 0.05, TRUCK_X[1]]) for (const zc of [z0 + 0.7, z1 - 0.7]) b.trim([x, T2, zc - 0.45], [x + 0.05, T2 + 0.75, zc + 0.45], STEEL, { tint: STEEL_GREY });
@@ -541,9 +535,9 @@ function crane(b) {
   // The girder between them: an I-section (flanges 1.2 m, web 0.4 m) of yellow-painted rolled steel.
   const z0 = TRUCK_RIM[1];
   const z1 = TRUCK_BENCH[0];
-  b.box([CRANE_X - 0.6, y0, z0], [CRANE_X + 0.6, y0 + 0.3, z1], STEEL, { kind: 'block', tint: YELLOW });
-  b.box([CRANE_X - 0.2, y0 + 0.3, z0], [CRANE_X + 0.2, y1 - 0.3, z1], STEEL, { kind: 'block', tint: YELLOW });
-  b.box([CRANE_X - 0.6, y1 - 0.3, z0], [CRANE_X + 0.6, y1, z1], STEEL, { kind: 'block', tint: YELLOW });
+  b.box([CRANE_X - 0.6, y0, z0], [CRANE_X + 0.6, y0 + 0.3, z1], STEEL, { kind: 'block', tint: YELLOW, bevel: BEVEL_STEEL });
+  b.box([CRANE_X - 0.2, y0 + 0.3, z0], [CRANE_X + 0.2, y1 - 0.3, z1], STEEL, { kind: 'block', tint: YELLOW, bevel: BEVEL_STEEL });
+  b.box([CRANE_X - 0.6, y1 - 0.3, z0], [CRANE_X + 0.6, y1, z1], STEEL, { kind: 'block', tint: YELLOW, bevel: BEVEL_STEEL });
   b.clip([CRANE_X - 0.6, y1, z0], [CRANE_X + 0.6, CEIL, z1]);
   // A rolled girder's detail (visual only): web stiffeners every 1.75 m, bolted splice plates at the thirds, the
   // trolley's rail on the top flange.

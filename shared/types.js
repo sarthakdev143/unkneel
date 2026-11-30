@@ -242,6 +242,8 @@
  * @property {number} pen            -1: cost derived from surface and path length; >= 0: fixed cost (Infinity = never)
  * @property {SolidKind} kind
  * @property {number} prop           index into MapDef.props for kind 'prop', else -1
+ * @property {number} [bevel]        drawn with its visible edges rounded off by this many metres (a cut block: 0.03-0.05;
+ *                                   collision stays the box; client/src/world/staticWorld.js)
  */
 /**
  * Axis-aligned box that stops the eye and nothing else: a bush, cloth, a sign panel, a canopy
