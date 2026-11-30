@@ -1214,3 +1214,15 @@ test('coldstart: once the engine is up, each later subsystem module\'s prepare(c
   assert.deepEqual(errors.filter((e) => /prepare/.test(e)), ['audio.prepare: nope']);
   assert.equal(app.getState(), 'menu');
 });
+
+test('coldstart: the game module prepares CrazyGames\' chunk once the engine is up (only on CrazyGames), the same import its init installs', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../client/src/game/index.js', import.meta.url), 'utf8');
+  const prep = src.slice(src.indexOf('export function prepare(ctx) {'), src.indexOf('export function createGame('));
+  assert.match(prep, /if \(ctx\?\.portal\?\.name === 'crazygames' && typeof ctx\.portal\.install === 'function'\) import\('\.\.\/platform\/crazygames\.js'\)/);
+  assert.match(src, /import\('\.\.\/platform\/crazygames\.js'\)\s*\.then\(\(mod\) => \{\s*if \(!disposed\) ctx\.portal\.install\(mod, ctx\);/);
+  const game = await import('../client/src/game/index.js');
+  assert.equal(typeof game.prepare, 'function');
+  game.prepare({});
+  game.prepare({ portal: { name: 'poki', install() {} } });
+});
