@@ -737,8 +737,8 @@
       "source": "water_manhole_cover",
       "anchor": "none",
       "tris": [
-        120,
-        48
+        300,
+        250
       ],
       "texel": 0.6
     },

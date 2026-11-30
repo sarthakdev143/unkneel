@@ -404,7 +404,7 @@ const RAW = [
   { id: 'kit_pipe', kit: 'cordon', name: 'Downpipe', category: 'industrial', size: [0.16, 3.0, 0.16], surface: 'metal_plate', collide: false, bulletPass: true, desc: 'Three metres of galvanised downpipe, 11 cm off the wall (origin on the wall, reaching -Z); stacked by the map.' },
   { id: 'kit_pipe_head', kit: 'cordon', name: 'Downpipe Head', category: 'industrial', size: [0.34, 0.37, 0.34], surface: 'metal_plate', collide: false, bulletPass: true, desc: 'The hopper at the top of a downpipe; origin on the wall, reaching -Z.' },
   {
-    id: 'kit_pole', kit: 'cordon', name: 'Utility Pole', category: 'street', size: [1.2, 6.13, 0.85], surface: 'wood_planks',
+    id: 'kit_pole', kit: 'cordon', name: 'Utility Pole', category: 'street', size: [1.21, 6.13, 0.87], surface: 'wood_planks',
     boxes: [box(-0.082, 0, -0.082, 0.082, 3.6, 0.082), box(-0.355, 3.6, -0.431, 0.355, 5.2, 0.431), box(-0.605, 5.2, -0.431, 0.605, 6.13, 0.431)],
     desc: 'Timber utility pole with its fittings and cross-arm (out of reach overhead).',
   },
