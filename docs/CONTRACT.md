@@ -5816,7 +5816,12 @@ asset downloads and arrived up to 3.9 s late, the firstmin-2 review) and asked f
 `worldAsset.js` sends both requests in the task `buildMap` starts in, and only the decoding waits for
 the chunk, firstmin-2) of a small container whose filters are lossless (float planes with shuffled bytes,
 delta + zigzag integers), so decoding gives back the bits the mesher wrote. `buildMap` starts
-fetching its map's mesh and its preset's light at its start; when the mesher is due it waits at
+fetching its map's mesh and its preset's light at its start (the first world's are already on their way: an inline script
+the build writes after the manifest, `world/assetPreload.js`, preloads them as the page starts, with the request that
+fetch makes, `as=fetch` and CORS anonymous; only a map sure to be built first, the backdrop's or a CrazyGames first visit's
+guided default map, never a returning CrazyGames browser's, Training's or a dev run's; the light only for a preset it can
+know, CrazyGames' low for a player who never chose, else the URL's or the saved one; coldstart: fetched at the build's
+start, in a busy boot, their answer came 2-3 s late on the HD 4000 laptop); when the mesher is due it waits at
 most `ASSET_WAIT_MS` (1.5 s) more, and uses the files only if the mesh's key (format, map id and
 hash, every world surface's tile size) and the light's key (that, `BAKE_VERSION`, the ray count,
 the map's indoor ambient) equal the ones it computes itself; then it skips the mesher and the bake
