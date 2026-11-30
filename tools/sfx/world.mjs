@@ -130,8 +130,9 @@ function oneShot(id, file, variants, { rate = RATE.sharp, post = {}, lift = 0, c
 /**
  * A loop (a bed, the room tone, an emitter): `len` seconds of `src` from `from`, filtered as a longer
  * stretch (no filter edge inside the loop), made seamless (lib.circularBody: its first `xfade` seconds
- * crossfade from what followed the cut; `align`: an engine's loop length is nudged to join its hum in phase) and stereo or mono. build.mjs normalises it by its mean loudness
- * and pads it with itself (LOOP_PAD) for the loop points.
+ * crossfade from what followed the cut; `align`: an engine's loop length is nudged to join its hum in
+ * phase), stereo or mono. build.mjs normalises it by its mean loudness and pads it with itself (LOOP_PAD)
+ * for the loop points.
  */
 function loop(id, file, src, { from, len, xfade = 1.5, channels = 2, rate, gain = 1, align = 0, ...o }) {
   return {
