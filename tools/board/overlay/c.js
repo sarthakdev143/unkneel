@@ -1,11 +1,11 @@
 // Treatment C, "Title" (a film title card, the Apex banner's calm): one line of widely tracked condensed
-// capitals low in the centre, revealed by a wipe, over a hairline that draws out from the middle. Under
+// capitals high in the centre (above the crosshair, clear of the weapon), revealed by a wipe, over a hairline that draws out from the middle. Under
 // the hairline, small: the kill count, and a medal with its glyph. The rare tier (5 and up) turns the
 // word and the hairline brass, nothing else. A new kill wipes the old word off to the right as the new one
 // wipes in; out is the same wipe, 240 ms. No scale, no glow, no shake.
 (() => {
   const fx = window.__fx;
-  const CY = 498;
+  const CY = 236;
   const HOLD = 1.5;
   const OUT = 0.24;
   const SWAP = 0.12;
