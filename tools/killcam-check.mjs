@@ -770,7 +770,18 @@ async function stagePotm(m) {
   // An open arena: from the map's spawn points (the local player's own spot first), the first way round with three
   // clear spots in a fan 10-14 m off. The live part is filmed from a spectator's pose behind the star (the free camera).
   const spawns = match.mapDef.spawns;
-  const starts = [{ x: me.state.x, y: me.state.y, z: me.state.z }, ...spawns.ffa, ...spawns.alpha, ...spawns.bravo];
+  // Never the local player's own spot (its body would stand in the star's eye in the replay), nor a fan it stands in.
+  const others = [...match.players.values()].filter((p) => p !== star && !foes.includes(p) && p.state.alive);
+  const clearOf = (from, to) => others.every((p) => {
+    const dx = to.x - from.x;
+    const dz = to.z - from.z;
+    const len = Math.hypot(dx, dz) || 1;
+    const px = p.state.x - from.x;
+    const pz = p.state.z - from.z;
+    const along = (px * dx + pz * dz) / len;
+    return Math.hypot(px, pz) > 3 && (along < -1 || along > len + 1 || Math.abs(px * dz - pz * dx) / len > 2);
+  });
+  const starts = [...spawns.ffa, ...spawns.alpha, ...spawns.bravo].filter((p) => Math.hypot(p.x - me.state.x, p.z - me.state.z) > 6);
   const probe = { state: { x: 0, y: 0, z: 0 } };
   for (const at0 of starts) {
     Object.assign(probe.state, { x: at0.x, y: at0.y, z: at0.z });
@@ -780,7 +791,7 @@ async function stagePotm(m) {
       const spots = [];
       for (const [off, d] of [[-0.42, 12], [0.06, 13.5], [0.46, 10.5]]) {
         const at = spotToward(match, probe, a + off, d, 0.22);
-        if (!at) break;
+        if (!at || !clearOf(probe.state, at)) break;
         spots.push(at);
       }
       if (spots.length < 3) continue;
