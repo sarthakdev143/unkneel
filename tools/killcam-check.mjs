@@ -431,9 +431,11 @@ async function openMatch(mode) {
   const live = liveMatch(room);
   held = live.match;
   hold();
-  // The page's socket: a server-side drop is said (its reason); in software WebGL the server's wall-clock ping
-  // heartbeat (2 s, 15 misses) is not applied to it: a runner's frame can starve the browser for seconds while
-  // the lockstep keeps every game message flowing. The game's own liveness (the client's silence timeout) stays.
+  // The page's socket in the lockstep: the server's clock is this script's (a frame's 16.7 ms), but the browser's
+  // pings and the ws heartbeat run on the wall clock. A slow frame (seconds in software WebGL) packs many real
+  // seconds of them into one tick, which the rate limits read as a flood: CI's 4008 (abuse) close mid-killcam.
+  // So its socket is exempt from the per-time rules and the wall-clock heartbeat (tested elsewhere:
+  // server-abuse, server-hardening); a server-side drop is still said, with its reason.
   for (const rec of room.players.values()) {
     const conn = rec.conn;
     if (!conn || conn.__watched) continue;
@@ -444,7 +446,8 @@ async function openMatch(mode) {
       return terminate(...args);
     };
     conn.ws?.on?.('close', (code) => console.log(`INFO the page's socket closed (${code}) at server ms ${Math.round(vt)}`));
-    if (SOFTWARE) conn.heartbeat = () => true;
+    conn.allow = () => true;
+    conn.heartbeat = () => true;
   }
   for (const b of live.bots) b.brain = IDLE_BRAIN;
   // The local player stands still (its input is the autoplay's: replaced).
