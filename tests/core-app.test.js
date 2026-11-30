@@ -1263,3 +1263,13 @@ test('coldstart: a match load waits for fx to be set up (its init returns at onc
   await settle();
   assert.deepEqual(order, [`fx wait ${FX_WAIT_MAX_MS}`, 'prepare', 'ready']);
 });
+
+test('coldstart: the viewmodel module prepares both knives\' chunks once the engine is up (its init imports the same modules)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../client/src/view/index.js', import.meta.url), 'utf8');
+  const prep = src.slice(src.indexOf('export function prepare() {'), src.indexOf('export function createViewmodel('));
+  assert.match(prep, /import\('\.\/knifeOld\.js'\)/);
+  assert.match(prep, /import\('\.\/knifeArc\.js'\)/);
+  assert.match(src, /\(\) => import\('\.\/knifeOld\.js'\),/);
+  assert.match(src, /\(\) => import\('\.\/knifeArc\.js'\),/);
+});
