@@ -2,13 +2,13 @@
 // Each kill writes one line, "+100  TWO DOWN"; a medal adds its own line under it, "+50  HEADSHOT", in
 // the game's accent. A new line slides 8 px in from the left and fades in (140 ms); older lines step
 // down and dim. The running total sits on top in the condensed numerals; at most three lines show. Everything leaves together
-// 1.6 s after the last kill (220 ms fade). Nothing scales, nothing flashes.
+// 1.45 s after the last kill (220 ms fade). Nothing scales, nothing flashes.
 (() => {
   const fx = window.__fx;
   const X = 640 + 46;
   const Y = 360 + 18;
   const LINE = 21;
-  const HOLD = 1.6;
+  const HOLD = 1.45;
   const OUT = 0.22;
   const SCORE = { kill: 100, HEADSHOT: 50 };
   let tl;

@@ -885,11 +885,12 @@
    "target": -20.0,
    "kbps": 112,
    "xfade_ms": 60,
-   "note": "Kevin MacLeod, \"Controlled Chaos\" (80 BPM): tension B plus soundtrack percussion, cut at the same bars so they layer",
+   "note": "Kevin MacLeod, \"Controlled Chaos\" (80 BPM): tension B plus soundtrack percussion, cut at the same point so they layer",
    "file": "music-lift-A.mp3",
    "bpm": 80,
    "bars": 12,
-   "near": 60.0
+   "near": 60.0,
+   "align_to": "m_controlled_chaos_noperc"
   },
   {
    "slot": "music:lift",
@@ -899,11 +900,12 @@
    "target": -20.0,
    "kbps": 112,
    "xfade_ms": 60,
-   "note": "Kevin MacLeod, \"Satiate\" (90 BPM): tension C plus percussion, same bars",
+   "note": "Kevin MacLeod, \"Satiate\" (90 BPM): tension C plus percussion, cut at the same point so they layer",
    "file": "music-lift-B.mp3",
    "bpm": 90,
    "bars": 14,
-   "near": 40.0
+   "near": 40.0,
+   "align_to": "m_satiate_strings"
   },
   {
    "slot": "music:lift",

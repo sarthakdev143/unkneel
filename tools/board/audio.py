@@ -327,6 +327,26 @@ def loop_cut(x, c):
     return y
 
 
+def align_lag(xr, x, a, b, search=2.0):
+    """seconds to add to [a, b) in x so it lines up with [a, b) in xr (log-energy envelopes, 10 ms hops)"""
+    hop = int(0.01 * SR)
+
+    def env(z, t0, t1):
+        m = z.mean(axis=1)[max(0, int(t0 * SR)): int(t1 * SR)]
+        k = len(m) // hop
+        e = np.log1p(1000 * np.sqrt((m[: k * hop].reshape(k, hop) ** 2).mean(axis=1)))
+        return (e - e.mean()) / (e.std() + 1e-9)
+    r = env(xr, a, b)
+    s = env(x, a - search, b + search)
+    n = len(r)
+    best, lag = -9, 0.0
+    for i in range(0, len(s) - n + 1):
+        v = float(np.dot(r, s[i:i + n]) / n)
+        if v > best:
+            best, lag = v, (i * hop) / SR - search
+    return round(lag, 3), round(best, 3)
+
+
 def gain_to(y, target, by, ceiling=-1.0):
     mmax, integ, tp = ebur(y, 0.45 if by == 'M' else 0)
     cur = mmax if by == 'M' else (integ if integ is not None else mmax)
@@ -352,15 +372,26 @@ def build(spec, board, out):
     os.makedirs(dst, exist_ok=True)
     os.makedirs(os.path.join(out, 'cache'), exist_ok=True)
     results, cards = [], {}
+    loops, decoded = {}, {}
     for c in board['candidates']:
         src = spec['sources'][c['src']]
         p = cache_path(out, c['src'], src)
         fetch(src['url'], p)
         x = decode(p, af=f"highpass=f={c['hp']}:poles=2" if c.get('hp') else None)
         kind = c.get('kind', 'sfx')
+        align = None
         if kind == 'music':
+            if c.get('align_to') in loops:
+                # the same piece with another layer: start at the reference take's loop, shifted by the measured lag
+                ra, rb = loops[c['align_to']]
+                lag, corr = align_lag(decoded[c['align_to']], x, ra, rb)
+                c.pop('bpm', None)
+                c['loop'] = [round(ra + lag, 3), round(rb + lag, 3)]
+                align = {'to': c['align_to'], 'lag_s': lag, 'corr': corr}
             y = loop_cut(x, c)
             st, en = c['loop']
+            loops[c['src']] = c['loop']
+            decoded[c['src']] = x
         else:
             y, st, en = cut(x, c, metrics(x))
         if c.get('mono'):
@@ -375,7 +406,7 @@ def build(spec, board, out):
         r = {'file': name, 'slot': c['slot'], 'letter': c['letter'], 'src': c['src'], 'kind': kind,
              'in_s': round(float(st), 3), 'out_s': round(float(en), 3), 'target': target, 'by': 'LUFS-M max' if by == 'M' else 'LUFS-I', **lv,
              'dur': mt['dur'], 'tail40_s': mt['tail40_s'], 'centroid_hz': mt['centroid_hz'], 'low_frac': mt['low_frac'], 'harsh_frac': mt['harsh_frac'],
-             'bytes': os.path.getsize(os.path.join(dst, name))}
+             'bytes': os.path.getsize(os.path.join(dst, name)), 'align': align}
         results.append(r)
         cards.setdefault(c['slot'].split(':')[0], []).append(card(f"{c['slot']} {c['letter']}", c['src'], y, {**mt, 'mmax': lv['mmax'], 'lufs_i': lv['lufs_i']},
                                                                      secs=min(mt['dur'], 60) if kind == 'music' else None))
