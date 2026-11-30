@@ -4359,7 +4359,7 @@ event stream** (the server packs every event once for every recipient, 4.5), wit
   RISE's comeback), `BOUNTY` per MOST WANTED bounty ended (a `bounty` event with `by` and `prev`, once that event exists:
   the scorer is a table by event type and the recorder keeps `bounty` already), `CLUTCH` once for a kill with
   `killerHp` at most `CLUTCH_HP`, `DECIDER` for the chain holding the match's last `kill` when it won the match on its
-  score limit (`MatchResult.reason` `'score'`, the killer on the winning side), `REVENGE` per kill with that medal.
+  score limit (`MatchResult.reason` `'score'`, the killer on the winning side; never in Kill Confirmed, whose score is its confirms), `REVENGE` per kill with that medal.
   **The best** is the highest score, then the earlier moment (its last takedown's `tick`), then the lower id: a total
   order. A chain is scored when it closes (by the stream's own time: a snapshot past its window, its player's death, or the
   match's end, which closes every open chain after giving the deciding kill its bonus).

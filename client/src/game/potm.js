@@ -373,7 +373,9 @@ export function createPotmTracker({ frames = POTM_FRAMES, events: eventCap = POT
    *   (its tally is not the server's), 'none' (no takedown), 'missing' (the best moment's frames are not held)
    */
   function finish(result, rec, infoNow) {
-    if (result?.reason === 'score' && lastKill && lastKill.chain && lastKill.chain.open && won(lastKill.killer, result)) lastKill.chain.decider = true;
+    // The deciding kill: where kills are the score (Kill Confirmed's is its confirms: no kill decides it).
+    const killsScore = result?.mode !== 'killconfirmed';
+    if (killsScore && result?.reason === 'score' && lastKill && lastKill.chain && lastKill.chain.open && won(lastKill.killer, result)) lastKill.chain.decider = true;
     for (const c of [...open.values()]) close(c, rec, infoNow);
     if (!sawStart || gap) return { pick: null, reason: 'incomplete' };
     if (!reconciles(result)) return { pick: null, reason: 'mismatch' };

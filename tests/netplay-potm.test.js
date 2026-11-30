@@ -197,6 +197,10 @@ test('a clutch, the knife, and the deciding kill of a score-limit win (closed at
   assert.equal(got.pick.chain.score, POTM.TAKEDOWN + POTM.KNIFE + POTM.DECIDER);
   assert.ok(got.pick.track.newest() >= got.pick.to, 'saved from the ring at the end, frames up to the kill');
   assert.deepEqual(momentWords(got.pick.chain, (c) => (c === KNIFE ? 'Knife' : 'KR-7')), ['Match winner', 'Knife']);
+  // Kill Confirmed's score is its confirms: no kill decides it.
+  const kc = client(1, stream({ events, seconds: 14.05 }));
+  got = kc.potm.finish(result(events, { reason: 'score', winnerTeam: 1, mode: 'killconfirmed' }), kc.rec, kc.info);
+  assert.equal(got.pick.chain.decider, false);
 });
 
 test('determinism: clients with different local players (their own rows from `self`) choose the same moment and save the same window', () => {
