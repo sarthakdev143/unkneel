@@ -1037,7 +1037,8 @@ test('firstmin-2, sun glare: the sun\'s place on screen and a strength that fade
  * eye level measured against the sunlit one on the map's HD 4000 stills, and the most sky fill allowed.
  */
 const SHADE_FLOOR = {
-  // Cordon: the alley's shaded wall at eye level 0.31 of its sunlit one (was 0.03 under the cap), runner stills 2026-11-30.
+  // Cordon: the alley's shaded wall at eye level 0.32 of its sunlit one on high, 0.25 on low (HD 4000 stills,
+  // 2026-11-30; 0.03 and 0.01 under the cap), the two gates' views within 2 of each other in mean brightness.
   cordon: { maxSky: 0.75 },
 };
 
