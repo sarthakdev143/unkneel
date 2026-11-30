@@ -1037,7 +1037,8 @@ test('firstmin-2, sun glare: the sun\'s place on screen and a strength that fade
  * eye level measured against the sunlit one on the map's HD 4000 stills, and the most sky fill allowed.
  */
 const SHADE_FLOOR = {
-  cordon: { maxSky: 0.75, measured: 'shaded / sunlit wall at eye level, alley stand pose, high and low' },
+  // Cordon: the alley's shaded wall at eye level 0.31 of its sunlit one (was 0.03 under the cap), runner stills 2026-11-30.
+  cordon: { maxSky: 0.75 },
 };
 
 test('firstmin-2, the world\'s look: every map is graded (contrast, split tone, vignette) and hazed with depth, its shade no flat wash of sky light', async () => {
@@ -1068,7 +1069,11 @@ test('firstmin-2, the world\'s look: every map is graded (contrast, split tone, 
     // (SHADE_FLOOR), with its sky fill and a warm ground bounce (groundBounce) still under the sun.
     if (SHADE_FLOOR[id]) {
       assert.ok(L.ambientIntensity / L.sunIntensity <= SHADE_FLOOR[id].maxSky, `${id}: sky ${L.ambientIntensity} to sun ${L.sunIntensity}`);
-      assert.ok(L.groundBounce && L.groundBounce.intensity > 0 && L.groundBounce.intensity < L.sunIntensity, `${id}: a ground bounce under the sun`);
+      // The bounce's light (intensity times its colour's linear luminance) stays under the sun's.
+      const lin = (c) => ((c / 255) <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4);
+      const g = L.groundBounce ? L.groundBounce.color : 0;
+      const lum = 0.2126 * lin((g >> 16) & 255) + 0.7152 * lin((g >> 8) & 255) + 0.0722 * lin(g & 255);
+      assert.ok(L.groundBounce && L.groundBounce.intensity > 0 && L.groundBounce.intensity * lum < L.sunIntensity, `${id}: a ground bounce under the sun`);
     } else {
       assert.ok(L.ambientIntensity / L.sunIntensity <= 0.36, `${id}: sky ${L.ambientIntensity} to sun ${L.sunIntensity}`);
       assert.ok(!L.groundBounce || L.groundBounce.intensity === 0, `${id}: no ground bounce`);

@@ -134,9 +134,9 @@ export function build() {
     // A shade floor instead of firstmin-2's sky-fill cap (tests/engine-render SHADE_FLOOR; the lead,
     // 2026-11-30): in lanes this narrow half the frame is a wall facing away from the sun, and capped it
     // went near black. More sky, and the warm light off the asphalt and the sunlit brick (groundBounce).
-    ambientIntensity: 2.0,
+    ambientIntensity: 2.6,
     interiorAmbient: 0.26,
-    groundBounce: { color: 0x9a7a62, intensity: 2.0 },
+    groundBounce: { color: 0x9a7a62, intensity: 10 },
     fogColor: 0xa9aeb3,
     // 7-8% haze at 40 m (firstmin-2): the distance reads, and the generated blocks outside the walls soften.
     fogDensity: 0.0071,
