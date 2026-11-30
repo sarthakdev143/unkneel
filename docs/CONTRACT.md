@@ -6421,7 +6421,8 @@ fails or has not said it started (`{started: true}`, its first message) within `
 or has not finished `SHEET_PAINT_MS` (20 s) after starting (a slow machine's worker is waited for: a second painting would
 only cost it more), `init` paints them itself in slices as before. `fx.stats` says which (`sheets`). The worker starts at the
 module's `prepare(ctx)` (7.3: once the engine is up, its size from the engine's preset), not at `init` (about 5 s into a cold boot on the
-HD 4000 laptop, which then waited on it); `init` takes that painting once if its size still holds, else asks for its own.
+HD 4000 laptop, which then waited on it), its start allowed twice `SHEET_WORKER_MS` (it is asked for at the boot's busiest);
+`init` takes that painting once if its size still holds, else asks for its own.
 
 Everything is pooled and preallocated in `init`; counts scale with `QualityParams.particleScale`
 and `decalMax` (`QUALITY_CHANGED`). Budgets: ≤ 8 draw calls for all particles, ≤ 2 for decals,
