@@ -235,15 +235,16 @@ try {
    * The visible rows' words and the popups' (a row fading out does not count, nor one whose entrance is still
    * running: a slow renderer's still caught a row at the start of its 180 ms fade, its words in the DOM, unseen).
    */
-  const words = () => page.evaluate(() => {
-    const settled = (el) => !!el && el.getAnimations({ subtree: true }).every((a) => a.playState !== 'running' && a.playState !== 'pending') && getComputedStyle(el).opacity === '1';
+  const words = (strict = true) => page.evaluate((strict) => {
+    // After the still a new row or the popup's bump may animate: then only "still there, not fading out" is asked.
+    const settled = (el) => !!el && (!strict || (el.getAnimations({ subtree: true }).every((a) => a.playState !== 'running' && a.playState !== 'pending') && getComputedStyle(el).opacity === '1'));
     const rows = [...document.querySelectorAll('.hud-feed__row:not(.is-free):not(.is-leaving)')].filter(settled);
     const pop = document.querySelector('.hud-pop');
     return {
       feed: rows.map((r) => [...r.querySelector('.hud-feed__box').children].map((c) => c.textContent.trim()).filter(Boolean).join(' ')),
       pop: settled(pop) ? (pop.textContent || '').replace(/s+/g, ' ').trim() : '',
     };
-  });
+  }, strict);
   /** Poll until `ok(words)` (at most `ms`); then the still at once, then the words again: both must hold. */
   async function eventShot(name, ok, ms = 30000) {
     let w = null;
@@ -253,7 +254,7 @@ try {
     }
     const before = w && ok(w);
     const file = before ? await shot(name) : null;
-    const after = await words();
+    const after = await words(false);
     return { file, before, after: ok(after), words: after };
   }
   const reviveAt = async (b, x, z) => {
