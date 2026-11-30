@@ -57,15 +57,18 @@ def main(spec_path, out):
         d = os.path.join(src_dir, sid)
         os.makedirs(d, exist_ok=True)
         p = os.path.join(d, os.path.basename(s['url'].split('?')[0]).replace('%20', ' '))
-        A.fetch(s['url'], p)
-        if p.endswith('.7z') or p.endswith('.zip'):
-            subprocess.run(['7z', 'x', '-y', f'-o{d}/x', p], check=True, capture_output=True)
-        files[sid] = d
+        try:
+            A.fetch(s['url'], p)
+            if p.endswith('.7z') or p.endswith('.zip'):
+                subprocess.run(['7z', 'x', '-y', f'-o{d}/x', p], check=True, capture_output=True)
+            files[sid] = d
+        except Exception as e:  # one bad source must not sink the others
+            print('SOURCE FAIL', sid, repr(e))
     report = {'segments': {}, 'takes': []}
     # compilations: cut into segments and transcribe each, so a line is found by what is said in it
     comp = {}
     for sid, s in spec['sources'].items():
-        if s.get('compilation'):
+        if s.get('compilation') and sid in files:
             p = glob.glob(os.path.join(files[sid], '*.mp3'))[0]
             x = A.decode(p)
             dur = len(x) / SR
@@ -80,6 +83,7 @@ def main(spec_path, out):
             for r in rows:
                 print(f"{sid} {r['i']:2d} {r['a']:7.2f}-{r['b']:7.2f} {r['text']}")
     for t in spec['takes']:
+      try:
         s = spec['sources'][t['src']]
         if s.get('compilation'):
             p, x, rows = comp[t['src']]
@@ -106,6 +110,8 @@ def main(spec_path, out):
         r = {**t, 'heard': heard, 'match': round(ok, 2), 'dur': round(len(y) / SR, 2), **lv, 'bytes': os.path.getsize(f)}
         report['takes'].append(r)
         print(f"{t['file']:28} say '{t['say']}' heard '{heard}' match {ok:.2f} {r['dur']}s M {lv['mmax']}")
+      except Exception as e:
+        print('TAKE FAIL', t['file'], repr(e))
     json.dump(report, open(os.path.join(out, 'voice.json'), 'w'), indent=1)
 
 
