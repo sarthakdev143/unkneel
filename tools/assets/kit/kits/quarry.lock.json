@@ -1,5 +1,26 @@
 {
   "credits": {
+    "cement_bag": {
+      "name": "Cement Bag",
+      "authors": [
+        "PierreB3D"
+      ],
+      "url": "https://polyhaven.com/a/cement_bag"
+    },
+    "ladder_sectioned_01": {
+      "name": "Ladder Sectioned 01",
+      "authors": [
+        "MP"
+      ],
+      "url": "https://polyhaven.com/a/ladder_sectioned_01"
+    },
+    "modular_industrial_pipes_01": {
+      "name": "Modular Industrial Pipes 01",
+      "authors": [
+        "Jorge Camacho"
+      ],
+      "url": "https://polyhaven.com/a/modular_industrial_pipes_01"
+    },
     "namaqualand_cliff_01": {
       "name": "Namaqualand Cliff 01",
       "authors": [
@@ -32,6 +53,14 @@
       ],
       "url": "https://polyhaven.com/a/namaqualand_stones_01"
     },
+    "power_box_01": {
+      "name": "Power Box 01",
+      "authors": [
+        "Rico Cilliers",
+        "Yann Kervran"
+      ],
+      "url": "https://polyhaven.com/a/power_box_01"
+    },
     "rock_face_01": {
       "name": "Rock Face 01",
       "authors": [
@@ -46,9 +75,41 @@
         "Rico Cilliers"
       ],
       "url": "https://polyhaven.com/a/rock_face_02"
+    },
+    "wooden_crate_01": {
+      "name": "Wooden Crate 01",
+      "authors": [
+        "James Ray Cock"
+      ],
+      "url": "https://polyhaven.com/a/wooden_crate_01"
+    },
+    "worn_metal_rack": {
+      "name": "Worn Metal Rack",
+      "authors": [
+        "Luca B"
+      ],
+      "url": "https://polyhaven.com/a/worn_metal_rack"
     }
   },
   "sources": {
+    "polyhaven/cement_bag/1k/cement_bag_1k.gltf": "60749af5830f8df1bc1388b177763b1ab09b9f40de3577d21a8c88659f6562a7",
+    "polyhaven/cement_bag/1k/cement_bag.bin": "6f5bb09b0a706d330b208c5a820b23b03d1ddf535fea8c459de398b55bb9e3b0",
+    "polyhaven/cement_bag/1k/textures/cement_bag_arm_1k.jpg": "ab39330e5c00b8d8c3febc58076717394d261daea50faba1c9fa90d8c51f06a4",
+    "polyhaven/cement_bag/1k/textures/cement_bag_diff_1k.jpg": "0f1a45ba37e569b744325976b0a4514bc9e0b073bc12f1adb4d3232f6e90ed3e",
+    "polyhaven/cement_bag/1k/textures/cement_bag_nor_gl_1k.jpg": "4f9b5ff34b029b47744dca27b864d35c167472792073a2141a5f69fc4cb39ddd",
+    "polyhaven/ladder_sectioned_01/1k/ladder_sectioned_01_1k.gltf": "68df434461bc1ed2dff4ec10bd34c14a3b319706da512a520f4291abe6fb5132",
+    "polyhaven/ladder_sectioned_01/1k/ladder_sectioned_01.bin": "e5d5265fa87cec63bb60a5ec54b787235d257b4e6c45ab7edcc68e7cbb515206",
+    "polyhaven/ladder_sectioned_01/1k/textures/ladder_sectioned_01_arm_1k.jpg": "40cd96307107f0fc068b174c496d2f5611495160f915a4c293f55e2109235b13",
+    "polyhaven/ladder_sectioned_01/1k/textures/ladder_sectioned_01_diff_1k.jpg": "3154595e9a43befafb994f7faf60f084cb929bbdf4b29be24d7d3cee62fa6a34",
+    "polyhaven/ladder_sectioned_01/1k/textures/ladder_sectioned_01_nor_gl_1k.jpg": "e8dc89873db016f78d585747aa7f2bb253ce4f620269ad4aeac2eba42d9e4ebd",
+    "polyhaven/modular_industrial_pipes_01/1k/modular_industrial_pipes_01_1k.gltf": "455d3a0fe95b7900a08cbebb23cfb2c341672fcb67ae7355d776e53cfa3d0688",
+    "polyhaven/modular_industrial_pipes_01/1k/modular_industrial_pipes_01.bin": "2e11e1a7dabd56b1e158364f48b0b388bf316fcab61a01274740db75dbafa448",
+    "polyhaven/modular_industrial_pipes_01/1k/textures/modular_industrial_pipes_01_group01_arm_1k.jpg": "7fff7d4604491eeb7531ad5f7520517015c72ec7316d1e865d62f23f976dfed6",
+    "polyhaven/modular_industrial_pipes_01/1k/textures/modular_industrial_pipes_01_group01_diff_1k.jpg": "c0233f66b18e3374dfbbb8c8078a41f6571a0809d3eb14dd9d3c332265cfde7b",
+    "polyhaven/modular_industrial_pipes_01/1k/textures/modular_industrial_pipes_01_group01_nor_gl_1k.jpg": "ed4728fde567efe420e3a6e1bdc4238b26c2782218737c7e2de88eeca1e91fb2",
+    "polyhaven/modular_industrial_pipes_01/1k/textures/modular_industrial_pipes_01_group02_arm_1k.jpg": "4c65dcb651a3d345517fa93ad7c6e48f2388f4e8bb347446f70317c16049867b",
+    "polyhaven/modular_industrial_pipes_01/1k/textures/modular_industrial_pipes_01_group02_diff_1k.jpg": "ef8a75c402a8871903dcaa147b023d57c640d0de4c7a8acdfdee822861656a92",
+    "polyhaven/modular_industrial_pipes_01/1k/textures/modular_industrial_pipes_01_group02_nor_gl_1k.jpg": "84a43ca11a4f1ac84f7fc8336a4e9b7b333d30c13e540f3ff42e662dc6f91b53",
     "polyhaven/namaqualand_cliff_01/1k/namaqualand_cliff_01_1k.gltf": "cd225f3d1e088bd358fe5c426963d335eda9d8b78f084c555abf809b32b8cc85",
     "polyhaven/namaqualand_cliff_01/1k/namaqualand_cliff_01.bin": "401ecb3bcd3cdb655fa971a3db3a460055911fb35a3b18eaaeae0d860358ddda",
     "polyhaven/namaqualand_cliff_01/1k/textures/namaqualand_cliff_01_arm_1k.jpg": "42accffb1ad7d9a4faa8caada34427220ed3d90bf65eafcdd1bbed420d8dae2a",
@@ -69,6 +130,11 @@
     "polyhaven/namaqualand_stones_01/1k/textures/namaqualand_stones_01_arm_1k.jpg": "03fe5cc74dd04f81ba52dc0b0be236bd825d9f811b20c0622ec71296e33ffca7",
     "polyhaven/namaqualand_stones_01/1k/textures/namaqualand_stones_01_diff_1k.jpg": "d7e5de69810c991fd71df0edd0d2c40408b906ab72a7263ca02ea8118d75ce74",
     "polyhaven/namaqualand_stones_01/1k/textures/namaqualand_stones_01_nor_gl_1k.jpg": "94dd39818d510b6db680866eec82ffb1afafb4058c521b2722e906042576f842",
+    "polyhaven/power_box_01/1k/power_box_01_1k.gltf": "edb54e68fb1229e9f59906459d782c2ddc576f6bd1141cf09ad864f48d7cb93b",
+    "polyhaven/power_box_01/1k/power_box_01.bin": "b46efdf668ec2d4e04ff51604b5f1486caf20df632f442aab62601718058db05",
+    "polyhaven/power_box_01/1k/textures/power_box_01_arm_1k.jpg": "4601e901e2f7c1584ab5ecf65e0e192a99a4be86da505527f1622658e1b1e527",
+    "polyhaven/power_box_01/1k/textures/power_box_01_diff_1k.jpg": "845c425ebc0ded263a7d49909e2c26710dd6160da11c0ca44aebd723f4f6f168",
+    "polyhaven/power_box_01/1k/textures/power_box_01_nor_gl_1k.jpg": "199b6fe93776aa0934f7bc36d8c82f1b4db9be9243e82e0cb3727bbcf25d85f1",
     "polyhaven/rock_face_01/1k/rock_face_01_1k.gltf": "96c332c01d173a2431115f3bac29be101fba341e5500e2a08e384f4edd17299e",
     "polyhaven/rock_face_01/1k/rock_face_01.bin": "873eac0319333e92bc96ddeedf8ebf69dc3c68ff1dfe32d8c14ddc165cdb20ac",
     "polyhaven/rock_face_01/1k/textures/rock_face_01_arm_1k.jpg": "59128c79d207a50a69a38002986135ade3b19642d26158cec141eca41578c9ca",
@@ -78,18 +144,28 @@
     "polyhaven/rock_face_02/1k/rock_face_02.bin": "cfa3dea8f0f91525b5dfe93d889acacf961d20f7174aae100eae2c6e101edf31",
     "polyhaven/rock_face_02/1k/textures/rock_face_02_arm_1k.jpg": "0f3f64b9f56e3c5cecbb99e45d8fa0d4cbf025d4455439d1c5f6672a408365ee",
     "polyhaven/rock_face_02/1k/textures/rock_face_02_diff_1k.jpg": "d777f2c9b598773c2143751c34913cf5eef0ae392af31fb73c28b98afab6fb7b",
-    "polyhaven/rock_face_02/1k/textures/rock_face_02_nor_gl_1k.jpg": "a9dc200810f5488395fdc928b5a9441c007c33047d0375d946f33dcd2ff1c853"
+    "polyhaven/rock_face_02/1k/textures/rock_face_02_nor_gl_1k.jpg": "a9dc200810f5488395fdc928b5a9441c007c33047d0375d946f33dcd2ff1c853",
+    "polyhaven/wooden_crate_01/1k/textures/wooden_crate_01_arm_1k.jpg": "cd0b031c3924905e16ffd78ead062c2cc274148c4104d09635310097738b4679",
+    "polyhaven/wooden_crate_01/1k/textures/wooden_crate_01_diff_1k.jpg": "16653f4abaf4c1d9bca94bde3bd8c54d0ea9a5298d1648abcf57de1f7ecc34cc",
+    "polyhaven/wooden_crate_01/1k/textures/wooden_crate_01_nor_gl_1k.jpg": "f4ea44c7dc1686123d337039cb713d74e8a2dbc6d1bd2beeac276d06f5df3fab",
+    "polyhaven/wooden_crate_01/1k/wooden_crate_01_1k.gltf": "fd9c6073acfc671e12b64666053f2805ae33aff5d3dbbcfe5c97c08c06644927",
+    "polyhaven/wooden_crate_01/1k/wooden_crate_01.bin": "85f381f8035f7a6f2f3b848640894c6d3333b261946dd8a338c0fe19e0bea21e",
+    "polyhaven/worn_metal_rack/1k/textures/worn_metal_rack_arm_1k.jpg": "b3523f947b3ebd960d508361bb323cec5a959d0b7043a8a7118ffab781925a65",
+    "polyhaven/worn_metal_rack/1k/textures/worn_metal_rack_diff_1k.jpg": "295c2d48ad55289fed76b7438513520cadd94516639ab8ffd8790ffe7c903dbb",
+    "polyhaven/worn_metal_rack/1k/textures/worn_metal_rack_nor_gl_1k.jpg": "3222c47e6fac0d103afec06b8a53476828777f5282d6703266010ecf587ad49e",
+    "polyhaven/worn_metal_rack/1k/worn_metal_rack_1k.gltf": "e757448bd448460ecb6c7218e7857c8d071f271e3cdc2bd013ca63d824c0c308",
+    "polyhaven/worn_metal_rack/1k/worn_metal_rack.bin": "b8cfa4138b7c0e0e69738c6f24dec7fecdc2f336f524312db48167816776fd13"
   },
   "outputs": {
-    "client/src/world/kits/quarry/LICENSE-CC0.txt": "2a8f4989371dac3efdbf7dfcb623e729d3f6228180421a485c7a0a35450ea206",
-    "client/src/world/kits/quarry/quarry-color0.webp": "47dd6605ebf6165c232bf4ff2faffbcdadc179cc1177529b6686d89d01254bbf",
-    "client/src/world/kits/quarry/quarry-color1.webp": "d75b71f28318940c1bf5437c65bf9e93f283d6f0e2606704ea6fc2a2dbf94a7a",
-    "client/src/world/kits/quarry/quarry-geo0.gzbin": "055dec5058177fb11ebb8acb6ffcee057df873f3d44191c35a4cbda5f43a247e",
-    "client/src/world/kits/quarry/quarry-geo1.gzbin": "cab9a253d8cb31d2d7be5611d22c2cdb49aa07f244f83ee79e0c97020119ca2b",
-    "client/src/world/kits/quarry/quarry-normal0.webp": "9f7288f3e40cb25ac343520946e326d05f32a2a95394530bd696925620ac3c18",
-    "client/src/world/kits/quarry/quarry-normal1.webp": "0e41b67084c8600ada8986d3ba0e9991a4de736172898d4f15ae907362913d83",
-    "client/src/world/kits/quarry/quarry-orm0.webp": "985861cc93f80b0d1a0d65e4f4ee335350ee3739bc294eefddd8d1f889a42af0",
-    "client/src/world/kits/quarry/quarry-orm1.webp": "5cd1026a12468972b186ad1a15328fd952bb836bd74eb277d51f852374a41471"
+    "client/src/world/kits/quarry/LICENSE-CC0.txt": "6d422e961304a8146ad390077a7d7cd3751f077789cdfd02353ddb5b50d9a639",
+    "client/src/world/kits/quarry/quarry-color0.webp": "f38d17d037b09b2d522e6b238fd0cf9f8921c64288c45ea46011dcd7a9f9274f",
+    "client/src/world/kits/quarry/quarry-color1.webp": "1cb7f565c2f8b51c05a4bd4417430feca8a37df6edae7ca038bfff0c64b30a2f",
+    "client/src/world/kits/quarry/quarry-geo0.gzbin": "b34727472219f7084f52b0672839c8fd252888648782c311a8017b0aad68c1ca",
+    "client/src/world/kits/quarry/quarry-geo1.gzbin": "f26708884c7ea0d5f0430d3e014ab667ec80ebb3a1cd4e9343d9631ed75de873",
+    "client/src/world/kits/quarry/quarry-normal0.webp": "520e2aed39dba40e9a47b59c6f93541c661196f9be6ffa49a73632b0cdae0072",
+    "client/src/world/kits/quarry/quarry-normal1.webp": "52310f1ea3808219f0d6b7fe3e8f1fdfef0b8db9e60be2b015a19116b1140bd1",
+    "client/src/world/kits/quarry/quarry-orm0.webp": "28d2aefc1e44067da79e75587e6cb4a4aa04174acd5a8bc33168600d99d88dea",
+    "client/src/world/kits/quarry/quarry-orm1.webp": "68616ab6c30848301f35afed8444d22d649c7a3bb3f4ab863c0d062452efa9e2"
   },
   "props": {
     "kit_cliff_big": {
@@ -219,6 +295,162 @@
           3.196,
           0.461,
           0.876
+        ]
+      ]
+    },
+    "kit_cement_bags": {
+      "min": [
+        -0.715,
+        0,
+        -0.359
+      ],
+      "max": [
+        0.714,
+        0.36,
+        0.362
+      ],
+      "triangles": [
+        1400,
+        560
+      ],
+      "boxes": [
+        [
+          -0.72,
+          0,
+          -0.368,
+          0.72,
+          0.36,
+          0.368
+        ]
+      ]
+    },
+    "kit_wood_crates": {
+      "min": [
+        -0.86,
+        0,
+        -0.241
+      ],
+      "max": [
+        0.861,
+        0.343,
+        0.241
+      ],
+      "triangles": [
+        1186,
+        478
+      ],
+      "boxes": [
+        [
+          -0.869,
+          0,
+          -0.246,
+          0.869,
+          0.35,
+          0.246
+        ]
+      ]
+    },
+    "kit_ladder": {
+      "min": [
+        -0.331,
+        0,
+        -0.049
+      ],
+      "max": [
+        0.331,
+        2.135,
+        0.049
+      ],
+      "triangles": [
+        889,
+        345
+      ],
+      "boxes": [
+        [
+          -0.336,
+          0,
+          -0.054,
+          0.336,
+          2.135,
+          0.054
+        ]
+      ]
+    },
+    "kit_power_box": {
+      "min": [
+        -0.226,
+        0,
+        -0.399
+      ],
+      "max": [
+        0.231,
+        0.503,
+        0
+      ],
+      "triangles": [
+        660,
+        317
+      ],
+      "boxes": [
+        [
+          -0.236,
+          0,
+          -0.404,
+          0.236,
+          0.503,
+          0.005
+        ]
+      ]
+    },
+    "kit_pipes": {
+      "min": [
+        -0.698,
+        0,
+        -0.308
+      ],
+      "max": [
+        0.698,
+        1.955,
+        0
+      ],
+      "triangles": [
+        1595,
+        625
+      ],
+      "boxes": [
+        [
+          -0.706,
+          0,
+          -0.313,
+          0.706,
+          1.955,
+          0.005
+        ]
+      ]
+    },
+    "kit_rack": {
+      "min": [
+        -0.458,
+        0,
+        -0.3
+      ],
+      "max": [
+        0.458,
+        1.9,
+        0.3
+      ],
+      "triangles": [
+        900,
+        354
+      ],
+      "boxes": [
+        [
+          -0.463,
+          0,
+          -0.305,
+          0.463,
+          1.9,
+          0.305
         ]
       ]
     }

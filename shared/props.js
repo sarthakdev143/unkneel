@@ -467,6 +467,16 @@ const RAW = [
   { id: 'kit_rockface', kit: 'quarry', name: 'Rock Face', category: 'nature', size: [4.97, 3.21, 1.16], surface: 'concrete', collide: false, bulletPass: true, anyYaw: true, desc: 'Scanned rock face, graded grey, skinning a bench face.' },
   { id: 'kit_rockface_small', kit: 'quarry', name: 'Rock Face (small)', category: 'nature', size: [3.27, 2.48, 0.76], surface: 'concrete', collide: false, bulletPass: true, anyYaw: true, desc: 'Small scanned rock face, graded grey, for a low face or a gap.' },
   { id: 'kit_talus', kit: 'quarry', name: 'Talus', category: 'nature', size: [6.4, 0.47, 1.76], surface: 'concrete', collide: false, bulletPass: true, anyYaw: true, desc: 'A low line of scanned rubble at the foot of a quarry face.' },
+  { id: 'kit_cement_bags', kit: 'quarry', name: 'Cement Bags', category: 'industrial', size: [1.43, 0.36, 0.73], surface: 'fabric', collide: false, bulletPass: true, anyYaw: true, desc: 'Five paper sacks of cement, two layers on the ground.' },
+  { id: 'kit_wood_crates', kit: 'quarry', name: 'Wooden Crates', category: 'crate', size: [1.73, 0.35, 0.49], surface: 'wood_planks', collide: false, bulletPass: true, anyYaw: true, desc: 'Two small wooden tool crates on the ground.' },
+  { id: 'kit_ladder', kit: 'quarry', name: 'Ladder', category: 'industrial', size: [0.67, 2.14, 0.11], surface: 'metal_plate', collide: false, bulletPass: true, desc: 'An aluminium section ladder standing against a face.' },
+  { id: 'kit_power_box', kit: 'quarry', name: 'Power Box', category: 'industrial', size: [0.47, 0.51, 0.41], surface: 'metal_plate', collide: false, bulletPass: true, desc: 'A site distribution box on a wall, its door ajar.' },
+  { id: 'kit_pipes', kit: 'quarry', name: 'Pipe Run', category: 'industrial', size: [1.42, 1.96, 0.32], surface: 'metal_plate', collide: false, bulletPass: true, desc: 'Flanged steel pipes and a valve on a plant wall.' },
+  {
+    id: 'kit_rack', kit: 'quarry', name: 'Steel Rack', category: 'industrial', size: [0.93, 1.9, 0.62], surface: 'metal_plate', bulletPass: true,
+    boxes: [box(-0.463, 0, -0.305, 0.463, 1.9, 0.305)],
+    desc: 'A worn steel shelving rack against a wall: it stops a player, not a bullet or the eye.',
+  },
   { id: 'kit_crane_winch', kit: 'bluestone', name: 'Crane Hoist', category: 'industrial', size: [4.59, 4.54, 1.23], surface: 'painted_metal', collide: false, bulletPass: true, desc: 'The hoist trolley of an overhead crane, its hook hanging below; origin at the underside of the girder it rides.' },
 ];
 

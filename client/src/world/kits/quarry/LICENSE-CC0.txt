@@ -10,6 +10,15 @@ Licence checked at the source on 2026-11-30, https://polyhaven.com/license:
   work." "You do not need to give credit or attribution when using them (although it is appreciated)."
 
 Sources (name, Poly Haven id, authors, page, what the game made of it):
+  Cement Bag (cement_bag), by PierreB3D
+    https://polyhaven.com/a/cement_bag
+    -> kit_cement_bags
+  Ladder Sectioned 01 (ladder_sectioned_01), by MP
+    https://polyhaven.com/a/ladder_sectioned_01
+    -> kit_ladder
+  Modular Industrial Pipes 01 (modular_industrial_pipes_01), by Jorge Camacho
+    https://polyhaven.com/a/modular_industrial_pipes_01
+    -> kit_pipes
   Namaqualand Cliff 01 (namaqualand_cliff_01), by Jenelle van Heerden, Rico Cilliers
     https://polyhaven.com/a/namaqualand_cliff_01
     -> kit_cliff
@@ -22,12 +31,21 @@ Sources (name, Poly Haven id, authors, page, what the game made of it):
   Namaqualand Stones 01 (namaqualand_stones_01), by Greg Zaal, Jenelle van Heerden
     https://polyhaven.com/a/namaqualand_stones_01
     -> kit_talus
+  Power Box 01 (power_box_01), by Rico Cilliers, Yann Kervran
+    https://polyhaven.com/a/power_box_01
+    -> kit_power_box
   Rock Face 01 (rock_face_01), by Dario Barresi
     https://polyhaven.com/a/rock_face_01
     -> kit_rockface
   Rock Face 02 (rock_face_02), by Dario Barresi, Rico Cilliers
     https://polyhaven.com/a/rock_face_02
     -> kit_rockface_small
+  Wooden Crate 01 (wooden_crate_01), by James Ray Cock
+    https://polyhaven.com/a/wooden_crate_01
+    -> kit_wood_crates
+  Worn Metal Rack (worn_metal_rack), by Luca B
+    https://polyhaven.com/a/worn_metal_rack
+    -> kit_rack
 
 The licence (https://creativecommons.org/publicdomain/zero/1.0/legalcode.txt):
 
