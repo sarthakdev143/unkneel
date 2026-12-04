@@ -215,7 +215,7 @@ test('the stab reaches 2.4 m and the slash does not', needsSim, () => {
   assert.equal(target.state.health, HEALTH_MAX);
 
   const stab = strike(match, attacker, STAB);
-  assert.deepEqual(stab.map((e) => e.type), ['melee', 'hit', 'kill']);
+  assert.deepEqual(stab.map((e) => e.type), ['melee', 'hit', 'ammo', 'kill']);
   assert.equal(stab[0].hit, HIT_KIND.PLAYER);
   assert.equal(stab[0].victim, target.id);
   assert.equal(stab[1].dmg, 150);

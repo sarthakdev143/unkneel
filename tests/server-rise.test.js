@@ -153,13 +153,13 @@ test('damage past the down health finishes: finish, then the kill, credited to t
   hurt(h.match, a, b, 150);
   wait(h, RISE.GRACE + 0.05);
   const evs = hurt(h.match, c, b, RISE.DOWN_HEALTH + 5);
-  assert.deepEqual(types(evs), ['hit', 'finish', 'kill']);
+  assert.deepEqual(types(evs), ['hit', 'finish', 'ammo', 'kill']);
   assert.equal(evs[0].fatal, true);
-  const finish = evs[1];
+  const finish = evs.find((e) => e.type === 'finish');
   assert.equal(finish.id, b.id);
   assert.equal(finish.by, c.id);
   assert.equal(finish.bleed, false);
-  const kill = evs[2];
+  const kill = evs.find((e) => e.type === 'kill');
   assert.equal(kill.killer, c.id);
   assert.deepEqual(kill.assists, [a.id], 'the drop earns the dropper the assist');
   assert.equal(c.score.kills, 1);
@@ -177,8 +177,8 @@ test('any headshot finishes a downed player, whatever its damage', () => {
   hurt(h.match, a, b, 150);
   wait(h, RISE.GRACE + 0.05);
   const evs = hurt(h.match, a, b, 5, 'p9', ZONE.HEAD);
-  assert.deepEqual(types(evs), ['hit', 'finish', 'kill']);
-  assert.equal(evs[2].headshot, true);
+  assert.deepEqual(types(evs), ['hit', 'finish', 'ammo', 'kill']);
+  assert.equal(evs.find((e) => e.type === 'kill').headshot, true);
   assert.equal(a.score.kills, 1);
 });
 
@@ -321,7 +321,7 @@ test('an elimination from the knees (a headshot) rises too', () => {
   const { a, b } = sides(h);
   hurt(h.match, b, a, 150);
   const evs = hurt(h.match, a, b, 150, 'p9', ZONE.HEAD);
-  assert.deepEqual(types(evs), ['hit', 'kill', 'rise']);
+  assert.deepEqual(types(evs), ['hit', 'ammo', 'kill', 'rise']);
   assert.equal(a.score.kills, 1);
   assert.equal(a.state.downed, false);
   assert.equal(a.rises, 1);

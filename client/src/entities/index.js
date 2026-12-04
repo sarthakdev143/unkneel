@@ -25,6 +25,7 @@ import { createCorpses } from './corpses.js';
 import { createGrenades } from './grenades.js';
 import { createNameTags } from './nameTags.js';
 import { createDogTags } from './dogtags.js';
+import { createAmmoDrops } from './ammodrops.js';
 
 /**
  * A knife hit that does not kill lands with weight (2026-11-24): the victim's flinch (its eased pitch and
@@ -80,6 +81,8 @@ export function createCharacters() {
   let grenades = null;
   /** @type {ReturnType<typeof createDogTags>|null} */
   let dogtags = null;
+  /** @type {ReturnType<typeof createAmmoDrops>|null} */
+  let ammoDrops = null;
   const offs = [];
   const lodBudget = { budget: 6 };
   let lodMax = 6;
@@ -196,6 +199,7 @@ export function createCharacters() {
     corpses?.clear();
     grenades?.clear();
     dogtags?.clear();
+    ammoDrops?.clear();
   }
 
   /** A dog tag appeared, was taken, or expired. Take and end both drop the plate. */
@@ -203,6 +207,13 @@ export function createCharacters() {
     if (!dogtags) return;
     if (ev.action === 'spawn') dogtags.spawn(ev);
     else dogtags.remove(ev.id);
+  }
+
+  /** An ammo box appeared, was taken, or expired. Take and end both drop the can. */
+  function onAmmoDrop(ev) {
+    if (!ammoDrops) return;
+    if (ev.action === 'spawn') ammoDrops.spawn(ev);
+    else ammoDrops.remove(ev.id);
   }
 
   /** PLAYER_DIED: the soldier becomes the corpse; the local player gets one built from the predicted state. */
@@ -277,6 +288,7 @@ export function createCharacters() {
       on(EV.MATCH_READY, dropWarmSoldier);
       on(EV.MATCH_CLOSED, dropWarmSoldier);
       on(EV.DOG_TAG, onDogTag);
+      on(EV.AMMO_DROP, onAmmoDrop);
       on(EV.WORLD_LOADED, () => env.materials.sync());
       on(EV.QUALITY_CHANGED, onQualityChanged);
       on(EV.REMOTE_FIRE, (p) => soldierOf(p.playerId)?.animator.fire());
@@ -319,6 +331,16 @@ export function createCharacters() {
         ctx.debug?.reportError?.('characters', err);
       }
       dogtags.clear();
+      // One ammo can: compiled now, hidden until a kill leaves one.
+      ammoDrops = createAmmoDrops();
+      if (ctx.engine?.scene) ctx.engine.scene.add(ammoDrops.object);
+      ammoDrops.prime();
+      try {
+        await ctx.engine?.precompile?.(ammoDrops.object);
+      } catch (err) {
+        ctx.debug?.reportError?.('characters', err);
+      }
+      ammoDrops.clear();
       warmed = true;
     },
     onMatchStart(match) {
@@ -332,6 +354,10 @@ export function createCharacters() {
       const tags = match && match.tags;
       if (dogtags && Array.isArray(tags)) {
         for (let i = 0; i < tags.length; i++) dogtags.spawn(tags[i]);
+      }
+      const boxes = match && match.ammoDrops;
+      if (ammoDrops && Array.isArray(boxes)) {
+        for (let i = 0; i < boxes.length; i++) ammoDrops.spawn(boxes[i]);
       }
       applyQuality();
     },
@@ -360,6 +386,7 @@ export function createCharacters() {
       grenades.update(dt);
       const you = ctx.game?.getLocalId?.() || 0;
       dogtags?.update(dt, ctx.game?.getTeamOf?.(you) || 0);
+      ammoDrops?.update(dt);
     },
     getMuzzleWorld: (playerId, out) => anchorWorld(playerId, 'muzzle', out),
     getHeadWorld: (playerId, out) => anchorWorld(playerId, 'head', out),
@@ -382,6 +409,11 @@ export function createCharacters() {
         dogtags.object.removeFromParent();
         dogtags.dispose();
         dogtags = null;
+      }
+      if (ammoDrops) {
+        ammoDrops.object.removeFromParent();
+        ammoDrops.dispose();
+        ammoDrops = null;
       }
       pool.dispose();
       env?.tags.dispose();

@@ -33,8 +33,9 @@ export const GAME_VERSION = '1.0.0';
  * 17: the snapshot is a binary frame, a delta against the newest frame the recipient acknowledged; input
  *     carries that acknowledgement: [1, ack, cmd, ...] (CONTRACT 4.5).
  * 18: `spawnSwap`, the spawn swap window: a loadout change in the first SPAWN_SWAP_MS of a life applies at once (4.3).
+ * 19: ammo drops from a kill (`ammo`, `ammotake`, `ammoend`) and the live boxes on `matchStart`.
  */
-export const PROTOCOL_VERSION = 18;
+export const PROTOCOL_VERSION = 19;
 /**
  * Bumped whenever the BEHAVIOUR of the shared simulation changes without a
  * table changing (shared/sim, the det* trigonometry, ballistics, pose). It is
@@ -532,6 +533,14 @@ export const SCORE_LIMITS = Object.freeze({
   rise: Object.freeze([25, 50, 75, 100]),
 });
 export const DEFAULT_SCORE_LIMIT = Object.freeze({ tdm: 50, ffa: 25, gungame: 9, killconfirmed: 50, rise: 50 });
+
+/** Ammo drops from a kill (TDM, FFA, Kill Confirmed and RISE). Server-owned; the sim does not see them. */
+export const AMMO_DROP_RADIUS = 1.2;
+export const AMMO_DROP_LIFE_MS = 30000;
+/** A flat can resting on the floor: this far above the surface its centre sits. */
+export const AMMO_DROP_LIFT = 0.12;
+/** Boxes kept at once; the oldest goes when another would be over it. */
+export const AMMO_DROP_CAP = 16;
 
 /** Kill Confirmed dog tags. Server-owned; the sim does not see them. */
 export const TAG_RADIUS = 1.2;

@@ -715,6 +715,7 @@
  * @property {ScoreRow[]} scores
  * @property {SweepInfo[]} sweeps
  * @property {Array<{id:number, x:number, y:number, z:number, team:number}>} tags  dog tags on the ground when the message is sent; empty outside Kill Confirmed
+ * @property {Array<{id:number, x:number, y:number, z:number}>} ammoDrops  ammo boxes on the ground when the message is sent; empty outside the modes that drop them (6.4a)
  * @property {boolean} guided      a newcomer's guided first match (6.1): recruit bots, nobody else seated; the client hides the room code and its Debrief says the ready line
  */
 /**
@@ -1022,7 +1023,31 @@
  * @property {number} by     the enemy whose drop or elimination earned it
  * @property {number} hp     health after the rise
  */
-/** @typedef {(FireEvent|HitEvent|KillEvent|SpawnEvent|ThrowEvent|ExplodeEvent|MeleeEvent|ReloadEvent|AnnounceEvent|StreakEvent|BounceEvent|RungEvent|TagEvent|TagTakeEvent|TagEndEvent|DownEvent|FinishEvent|RiseEvent) & EventStamp} GameEvent */
+/**
+ * Ammo dropped where a player was killed by another.
+ * @typedef {Object} AmmoEvent
+ * @property {'ammo'} type
+ * @property {number} id
+ * @property {number} x
+ * @property {number} y
+ * @property {number} z
+ */
+/**
+ * Somebody took an ammo box: one magazine of reserve for the gun in its hands.
+ * @typedef {Object} AmmoTakeEvent
+ * @property {'ammotake'} type
+ * @property {number} id
+ * @property {number} by    the player who took it
+ * @property {number} slot  the gun slot topped up (0 or 1)
+ * @property {number} rounds  reserve rounds added
+ */
+/**
+ * An ammo box expired, or went when the cap made room for a newer one.
+ * @typedef {Object} AmmoEndEvent
+ * @property {'ammoend'} type
+ * @property {number} id
+ */
+/** @typedef {(FireEvent|HitEvent|KillEvent|SpawnEvent|ThrowEvent|ExplodeEvent|MeleeEvent|ReloadEvent|AnnounceEvent|StreakEvent|BounceEvent|RungEvent|TagEvent|TagTakeEvent|TagEndEvent|DownEvent|FinishEvent|RiseEvent|AmmoEvent|AmmoTakeEvent|AmmoEndEvent) & EventStamp} GameEvent */
 
 // ================================================================= client ===
 

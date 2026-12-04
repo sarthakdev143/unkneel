@@ -259,15 +259,16 @@ test('a head shot is a head shot, pellets add up, teammates and protected player
 
   const head = shotAt(shooter, target.state.x, lane.y + headHeight(0), target.state.z, 'longbow');
   const events = capture(match, () => resolveShot(match, shooter, head, match.time));
-  assert.deepEqual(events.map((e) => e.type), ['fire', 'hit', 'kill']);
+  assert.deepEqual(events.map((e) => e.type), ['fire', 'hit', 'ammo', 'kill']);
   assert.equal(events[1].victim, target.id, 'the bullet passed the friend and the protected enemy');
   assert.equal(events[1].zone, ZONE.HEAD);
   assert.equal(events[1].fatal, true);
-  assert.equal(events[2].headshot, true);
-  assert.ok((events[2].medals & MEDAL.HEADSHOT) !== 0 && (events[2].medals & MEDAL.FIRST_BLOOD) !== 0);
-  assert.equal(events[2].score, SCORE.KILL + SCORE.HEADSHOT);
-  assert.ok(Math.abs(events[2].dist - 6) < 0.01);
-  assert.ok(Math.abs(events[2].dx - lane.dx) < 0.05 && Math.abs(events[2].dz - lane.dz) < 0.05, 'the body is thrown away from the shooter');
+  const kill = events.find((e) => e.type === 'kill');
+  assert.equal(kill.headshot, true);
+  assert.ok((kill.medals & MEDAL.HEADSHOT) !== 0 && (kill.medals & MEDAL.FIRST_BLOOD) !== 0);
+  assert.equal(kill.score, SCORE.KILL + SCORE.HEADSHOT);
+  assert.ok(Math.abs(kill.dist - 6) < 0.01);
+  assert.ok(Math.abs(kill.dx - lane.dx) < 0.05 && Math.abs(kill.dz - lane.dz) < 0.05, 'the body is thrown away from the shooter');
   assert.equal(mate.state.health, HEALTH_MAX);
   assert.equal(other.state.health, HEALTH_MAX);
   assert.equal(target.state.alive, false);
@@ -315,7 +316,7 @@ test('melee uses the same rewind: the knife hits who was in reach when the attac
   assert.ok(Math.abs(Math.hypot(late[0].x - lane.x, late[0].z - lane.z) - MELEE.reach) < 0.05, 'a miss ends at the reach');
 
   const hit = capture(match, () => resolveMelee(match, attacker, t0 + 100));
-  assert.deepEqual(hit.map((e) => e.type), ['melee', 'hit', 'kill']);
+  assert.deepEqual(hit.map((e) => e.type), ['melee', 'hit', 'ammo', 'kill']);
   assert.equal(hit[0].hit, HIT_KIND.PLAYER);
   assert.equal(hit[0].victim, target.id);
   assert.equal(CAUSE_IDS[hit[1].cause], 'knife');

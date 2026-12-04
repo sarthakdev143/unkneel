@@ -363,6 +363,9 @@ const EVENT_DEFS = [
   ['down', 16, [['id', 'i'], ['by', 'i'], ['cause', 'i'], ['ms', 'i']]],
   ['finish', 17, [['id', 'i'], ['by', 'i'], ['bleed', 'b']]],
   ['rise', 18, [['id', 'i'], ['by', 'i'], ['hp', 'i']]],
+  ['ammo', 19, [['id', 'i'], ['x', 'p'], ['y', 'p'], ['z', 'p']]],
+  ['ammotake', 20, [['id', 'i'], ['by', 'i'], ['slot', 'i'], ['rounds', 'i']]],
+  ['ammoend', 21, [['id', 'i']]],
 ];
 const EVENT_BY_TYPE = new Map(EVENT_DEFS.map((d) => [d[0], d]));
 const EVENT_BY_CODE = new Map(EVENT_DEFS.map((d) => [d[1], d]));

@@ -1085,6 +1085,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {ScoreRow[]} scores
  * @property {SweepInfo[]} sweeps
  * @property {Array<{id:number, x:number, y:number, z:number, team:number}>} tags  dog tags on the ground when the message is sent; empty outside Kill Confirmed
+ * @property {Array<{id:number, x:number, y:number, z:number}>} ammoDrops  ammo boxes on the ground when the message is sent; empty outside the modes that drop them (6.4a)
  * @property {boolean} guided      a newcomer's guided first match (6.1): recruit bots, nobody else seated; the client hides the room code and its Debrief says the ready line
  */
 /**
@@ -1392,7 +1393,31 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} by     the enemy whose drop or elimination earned it
  * @property {number} hp     health after the rise
  */
-/** @typedef {(FireEvent|HitEvent|KillEvent|SpawnEvent|ThrowEvent|ExplodeEvent|MeleeEvent|ReloadEvent|AnnounceEvent|StreakEvent|BounceEvent|RungEvent|TagEvent|TagTakeEvent|TagEndEvent|DownEvent|FinishEvent|RiseEvent) & EventStamp} GameEvent */
+/**
+ * Ammo dropped where a player was killed by another.
+ * @typedef {Object} AmmoEvent
+ * @property {'ammo'} type
+ * @property {number} id
+ * @property {number} x
+ * @property {number} y
+ * @property {number} z
+ */
+/**
+ * Somebody took an ammo box: one magazine of reserve for the gun in its hands.
+ * @typedef {Object} AmmoTakeEvent
+ * @property {'ammotake'} type
+ * @property {number} id
+ * @property {number} by    the player who took it
+ * @property {number} slot  the gun slot topped up (0 or 1)
+ * @property {number} rounds  reserve rounds added
+ */
+/**
+ * An ammo box expired, or went when the cap made room for a newer one.
+ * @typedef {Object} AmmoEndEvent
+ * @property {'ammoend'} type
+ * @property {number} id
+ */
+/** @typedef {(FireEvent|HitEvent|KillEvent|SpawnEvent|ThrowEvent|ExplodeEvent|MeleeEvent|ReloadEvent|AnnounceEvent|StreakEvent|BounceEvent|RungEvent|TagEvent|TagTakeEvent|TagEndEvent|DownEvent|FinishEvent|RiseEvent|AmmoEvent|AmmoTakeEvent|AmmoEndEvent) & EventStamp} GameEvent */
 
 // ================================================================= client ===
 
@@ -1843,7 +1868,8 @@ endpoint with the account left out (`/accounts/…/…`).
   (finite numbers, wrapped / clamped angles, `slot` 0, 1 or `KNIFE_SLOT` (2) with anything else
   read as 0, `seq` an integer 1..`MAX_SEQ`) and no input message carries more than
   `MAX_CMDS_PER_MESSAGE` cmds.
-- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **18**: `spawnSwap` (4.3), the spawn swap window, in which a
+- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **19**: ammo drops from a kill (6.4a), the events
+  `ammo` (19), `ammotake` (20) and `ammoend` (21), and the live boxes on `matchStart`; 18 was `spawnSwap` (4.3), the spawn swap window, in which a
   loadout change re-equips a living player at once (4.2 `setLoadout`); 17 was the snapshot as a binary frame, a delta
   against the newest frame the recipient acknowledged, and every `input` carries that acknowledgement
   (`[1, ack, cmd, ...]`, 4.5); 16 was the match report (9.12), i.e. every
@@ -2185,6 +2211,9 @@ pellet with positions in cm). The table lists the fields after `age`:
 | `down` | 16 | `id:i` `by:i` `cause:i` `ms:i` |
 | `finish` | 17 | `id:i` `by:i` `bleed:b` |
 | `rise` | 18 | `id:i` `by:i` `hp:i` |
+| `ammo` | 19 | `id:i` `x:p` `y:p` `z:p` |
+| `ammotake` | 20 | `id:i` `by:i` `slot:i` `rounds:i` |
+| `ammoend` | 21 | `id:i` |
 
 ### 4.6 `shared/protocol.js` API
 
@@ -3064,6 +3093,8 @@ Node ≥ 20, one process. `PORT` env (default 3000). `npm start` = `node server/
 | `server/matchReport.js` | `buildMatchReport(match, wallMs) -> MatchReport` (`{ matchId, endedAt, wallMs, players: [{ id, conn, identity, team, tally: MatchTally }] }`): what each human did, frozen on the POST tick (6.3, 6.7) |
 | `server/matchStats.js` | `weaponTally(p, id)`, `startLife(match, p)`, `endLife(match, p)`, `aliveMsOf(match, p)`, `weaponRows(p) -> WeaponStat[]`: the Match report's counters (time alive in the live phase; per weapon kills, shots, hits, headshots, damage), moved on events only (6.3, PROTOCOL 16) |
 | `server/combat.js` | `resolveShot(match, shooter, shot, rewindTime)`, `resolveMelee(match, attacker, rewindTime)`, `spawnProjectile(match, thrower, throwAction)` (`launchProjectile`), `stepProjectiles(match, dt)` (`stepProjectile` of 5.8 for each, then the outcomes of 6.3 step 4), `applyDamage(match, victim, attackerId, amount, cause, zone, px, py, pz, sx, sy, sz)` |
+| `server/deathDrop.js` | `deathDropHeight(match, state, lift) -> number`: where a server-owned drop rests after a death (the ledge-safe rule of 6.4a, shared by the dog tags and the ammo boxes) |
+| `server/ammoDrops.js` | `ammoDropsFor(modeId) -> [] \| null`, `dropAmmo(match, victim)`, `stepAmmoDrops(match)`, `ammoDropsInfo(match) -> Array<{id, x, y, z}>`: the ammo boxes of 6.4a (drop list, walk-over pickup, expiry) |
 | `server/history.js` | `class History { record(time, players), sample(playerId, time, out: {x, y, z, crouchT, yaw, lean, alive}) -> boolean }` — ring of `HISTORY_MS` (60 ticks); `yaw` is interpolated the short way round (`lerpAngle`), `lean` linearly |
 | `server/spawns.js` | `pickSpawn(match, player) -> Spawn` — maximise distance to the nearest living enemy, reject spawns an enemy can see (`world.sightLine` from its eye to the spawn's eye or chest: a sight blocker hides a spawn as a wall does) or that are within 8 m of one, in TDM use the player's team list, never reuse a spawn used in the last 2 s, deterministic via `match.random()` |
 | `server/modes/rise.js` | `export const rise` = `tdm` with `id: 'rise'` and `downs: true`: Team Deathmatch whose lethal damage may drop instead of kill (6.4 Rise). |
@@ -3102,13 +3133,14 @@ class Match {
   projectiles; smokes;      // arrays
   teamScores;               // [alpha, bravo]
   tags; nextTagId;          // dog tags in Kill Confirmed (else tags is null); ids start at 1
+  ammoDrops; nextAmmoDropId; // ammo boxes from a kill (6.4a; null in Gun Game); ids start at 1
   // lifecycle
   step(time)                // one tick at server time `time` (order in 6.3); called only by RoomManager.pump
   addPlayer(roomPlayer)     // human or bot; humans get an entity only after onLoaded
   removePlayer(id)
   onInput(id, cmds) -> boolean   // pushCmds(player.cmdQueue, cmds); false = sequence gap (the caller counts a rate-limit violation)
   onLoaded(id) -> boolean   // gives the player its body; false = nothing changed (not in this match, e.g. still on their summary, or already loaded): the room re-sends roomState only on true
-  getInfo() -> MatchInfo    // includes mapHash = mapDef.hash, serverTime = room.now() (the RoomManager clock: serverNow() unless a test injected one), and tags (a copy of the live dog tags as id, x, y, z, team; an empty list outside Kill Confirmed)
+  getInfo() -> MatchInfo    // includes mapHash = mapDef.hash, serverTime = room.now() (the RoomManager clock: serverNow() unless a test injected one), and tags (a copy of the live dog tags as id, x, y, z, team; an empty list outside Kill Confirmed) and ammoDrops (a copy of the live ammo boxes as id, x, y, z; an empty list in Gun Game)
   emit(ev: GameEvent)       // stamp ev.tick = this.tick, append to this snapshot interval's event list, forward to bot brains
   random() -> number        // mulberry32(seed)
   dispose()
@@ -3251,7 +3283,7 @@ nor start a life, the finish or the bleed-out ends it (`killPlayer`);
    Then, in a mode with `downs` (RISE) and only while the phase is `LIVE`, the **downs step** (`stepDowns`, `server/downs.js`): for every downed
    living player the idle clock stands still (`lastInputChangeAt += TICK_MS`, capped at `time`), and one whose
    `bleedAt` has come bleeds out (`finish` with `bleed: true`, then `kill` credited to its dropper, 6.4).
-   Then `mode.step(match)` when the mode defines one. Kill Confirmed uses it, and only while the phase is still `LIVE`: collect dog tags (a death earlier in this tick can be confirmed on the same tick), then drop any tag whose age is at least `TAG_LIFE_MS`. A confirm that reaches the score limit is noticed on the next tick, because step 2 already ran `getWinner`.
+   Then `mode.step(match)` when the mode defines one. Kill Confirmed uses it, and only while the phase is still `LIVE`: collect dog tags (a death earlier in this tick can be confirmed on the same tick), then drop any tag whose age is at least `TAG_LIFE_MS`. A confirm that reaches the score limit is noticed on the next tick, because step 2 already ran `getWinner`. Then the **ammo-drop step** (`stepAmmoDrops`, 6.4a), in every mode whose kills leave a box and only while the phase is still `LIVE`: walk-over pickups (a death earlier in this tick can be taken on the same tick), then the boxes past `AMMO_DROP_LIFE_MS`.
 5. **Smokes** past `until` are removed.
 6. **Regeneration**: living and not downed (RISE: nothing heals on the knees), `time - lastDamageAt ≥ REGEN_DELAY·1000` → `health += REGEN_RATE·DT`
    (cap `HEALTH_MAX`).
@@ -3413,6 +3445,33 @@ Budget: `Match.step` ≤ 2 ms for 12 players (bots included) on a mid-range CPU.
   - `ResultRow.rises` / `finishes` carry the tallies, and since PROTOCOL 16 `downs` (times downed), `drops` (enemies
     dropped) and `bleedOuts` (times bled out) too (0 in every other mode); the Match report's SUMMARY shows the
     times downed, the finishes and the rises in Rise only (9.12).
+
+#### 6.4a Ammo drops
+
+**PROTOCOL 19.** A kill by another player leaves an ammo box where the body fell, and the first
+living player in reach takes one magazine of reserve for the gun in its hands. Server-owned, like
+the Kill Confirmed dog tags; the simulation never sees a box.
+
+- **Which kills.** `killPlayer` (6.4) calls `dropAmmo` when it has a `killer` (another player: no
+  suicide, no `fall`, no `world`, no grenade whose owner left the match) and the mode owns a box
+  list (`match.ammoDrops`, set by `ammoDropsFor(mode.id)`): Team Deathmatch, FFA, Kill Confirmed and
+  RISE. Gun Game has no list: its ladder already hands out full ammo at every rung.
+- **Where.** The victim's death position, at `deathDropHeight(match, state, AMMO_DROP_LIFT)` (0.12 m
+  above the surface; `server/deathDrop.js`, the ledge-safe height rule the dog tags use). A death
+  beyond `AMMO_DROP_CAP` (16) live boxes drops the oldest first, with its `ammoend`.
+- **Collecting.** Once a tick, after the mode's own step and only while `phase === LIVE` (as the dog
+  tags): a living player with an entity within `AMMO_DROP_RADIUS` (1.2 m) of the box centre,
+  measured in 3D from a body point 0.9 m above the feet, takes it. The lowest id in range wins, and
+  one box is taken once. The gun in the hands is the slot; the knife tops up slot 0 (the primary).
+  The payout is `min(magSize, weapon.reserve − reserve[slot])` **reserve rounds** (never into the
+  magazine), capped at the gun's spawn reserve. A full reserve adds nothing and leaves the box for
+  someone else, so a box is consumed only when it would add rounds.
+- **Expiry.** A box older than `AMMO_DROP_LIFE_MS` (30 s) is removed with `ammoend`. A mid-match
+  joiner receives the live boxes in `matchStart.ammoDrops` (id, x, y, z).
+- **Wire.** `ammo` (19) on the drop, `ammotake` (20) with the collector, gun slot and rounds, and
+  `ammoend` (21) on expiry or when the cap makes room. The client's `AMMO_DROP` event carries the
+  same three actions for the instanced can (9.9); `RESUPPLY` (8) reaches the local collector alone
+  and drives the HUD's ammo pulse and the kit's foley.
 
 ### 6.5 Bots: lifecycle on the server
 
@@ -4737,6 +4796,7 @@ modules read the current state from the getters in their `onMatchStart`.
 | `ANNOUNCE` | `match:announce` | `{ code (ANNOUNCE.*), team, id, relation: 'friendly'\|'hostile'\|'neutral' }` | game | hud (status line), audio | FLOW |
 | `GUN_RUNG` | `match:rung` | `{ playerId, rung, up: boolean, weaponId }` a Gun Game promotion (`up: true`) or demotion. `weaponId` is the ladder weapon for `rung` | game | hud (the local player's rung line), viewmodel (prebuilds the next rung's rig) | FLOW |
 | `DOG_TAG` | `world:dogtag` | `{ action: 'spawn'\|'take'\|'end', id, x?, y?, z?, team?, by?, confirm? }` a Kill Confirmed dog tag appeared, was taken, or expired. `team` is the victim's team on spawn | game | characters (the plates) | SRV |
+| `AMMO_DROP` | `world:ammodrop` | `{ action: 'spawn'\|'take'\|'end', id, x?, y?, z? }` an ammo box dropped by a kill appeared, was taken, or expired (6.4a) | game | characters (the cans) | SRV |
 | `SWEEP` | `match:sweep` | `{ playerId, team, until, friendly: boolean }` a Recon Sweep started | game | hud (minimap + banner), audio | FLOW |
 | `IDLE_WARNING` | `match:idle` | `{ ms: number }` the server's `idleWarning` (4.3): the idle kick is `ms` away; `ms: 0` lifts it (the player moved). Only for the match this client is in | game | shell (the countdown over every panel) | FLOW |
 
@@ -4797,6 +4857,7 @@ a `LOCAL_MELEE` is: `state.meleeKind` (5.3 rule 3).
 | `SMOKE_START` | `smoke:start` | `{ id, x, y, z, radius, until, age }` age = seconds already elapsed (late join) | game | fx | SRV |
 | `SMOKE_END` | `smoke:end` | `{ id }` | game | fx | SRV |
 | `NEAR_MISS` | `combat:nearmiss` | `{ x, y, z, distance, weaponId, shooterId, ix, iy, iz, impact: boolean }` an enemy pellet passed within 2.5 m of the camera; `x, y, z` = the closest point on its path, `ix, iy, iz` = where that pellet hit the world (valid when `impact`) | game | audio (crack), fx (dust kick at the impact) | SRV |
+| `RESUPPLY` | `combat:resupply` | `{ local: true, slot, rounds }` the local player took an ammo box: `slot` is the gun topped up and `rounds` the reserve rounds it gained (6.4a) | game | hud (one ammo-cluster pulse), audio (the kit's foley) | SRV |
 
 World impacts are not separate events: they are `ShotEvent.pellets[i].impacts[0..count-1]` of
 `LOCAL_FIRE` / `REMOTE_FIRE`; `fx` and `audio` iterate them. Remote weapon switches have no event:
@@ -6249,7 +6310,7 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   soldier's last rendered pose and thrown along `dx, dz`; **also for the local player**, built
   from `getLocalView()` / `getLocalState()`, so the death camera has a body), `PLAYER_SPAWNED`
   (reset the animator, set the loadout weapons), `PLAYER_LEFT`, `WORLD_UNLOADED`, `MATCH_CLOSED`,
-  `DOG_TAG`, `QUALITY_CHANGED`. Corpses linger `CORPSE_LINGER` (10 s) then fade.
+  `DOG_TAG`, `AMMO_DROP`, `QUALITY_CHANGED`. Corpses linger `CORPSE_LINGER` (10 s) then fade.
 - **A corpse's legs** (`death.js` groundLeg), through the whole fall and at rest:
   - each knee bends to the front of the hips (down to the floor on its face, up on its back) or out
     to its own side, up to 70° (`KNEE_OUT`), never inward or back. The keyed knee picks the angle
@@ -6332,6 +6393,13 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   them. `onMatchStart` does not clear them: it shows every entry of `match.tags` (a joiner's
   match info, and any tag event applied while the world was loading). `WORLD_UNLOADED`,
   `MATCH_CLOSED` and `onMatchEnd` clear them. At most 2 draws.
+- **Ammo boxes** (6.4a, PROTOCOL 19): one shared `BoxGeometry` (0.34 × 0.2 × 0.24 m) and one
+  `InstancedMesh` (`MeshBasicMaterial`, unlit olive `#9a8f57`, no shadow, at most 16 instances).
+  They spin and bob together. Empty counts stay at 0 and the group is hidden, so a match with no
+  boxes draws nothing, and the program is compiled at `characters.init` through `engine.precompile`
+  before the first drop. `AMMO_DROP` spawns, takes and ends them. `onMatchStart` shows every entry
+  of `match.ammoDrops` (a joiner's match info, and any box event applied while the world was
+  loading); `WORLD_UNLOADED`, `MATCH_CLOSED` and `onMatchEnd` clear them. At most 1 draw.
 - Reads: `ctx.game` getters above, `ctx.world`, `ctx.weaponModels`, `ctx.materials`, `ctx.engine`.
 - Budget: ≤ 4 draw calls and ≤ 0.15 ms per visible soldier, + 1 while it reloads (its split
   magazine, 9.6); 11 remote players ≤ 50 draw calls, + 1 per reloading soldier (a test counts the
@@ -6496,6 +6564,7 @@ getSoundIds() -> string[]
 | `HIT_DEALT`, `LOCAL_DAMAGED`, `KILL`, `LOCAL_DIED`, `LOCAL_SPAWNED` | three sounds that share no layer: a body hit plays `hit:marker` (a dry low-mid thwack), a headshot `hit:head` (a bright metal ring), a kill (`fatal`, or a `KILL` by the local player with no hit event in the last 0.3 s) one sound, `hit:kill` (the muted triangle; killsound, 2026-11-30: no glockenspiel tone over it, no body thud under it), raised `KILL_STEPS` (0, 1, 2, 3, 4 semitones: gentle, 4 in all, so the top step is still the same recorded triangle) for kills 1–5 of the local player's life and held at the top after that, however far apart the kills are (the life's count is the `KILL` event's `streak`, which the fatal hit just before it counts on by one: a kill scored after the player's own death has `streak` 0), from the bottom again only after a `LOCAL_DIED` or in a new match; a headshot kill plays `hit:head`, then the kill `HEAD_KILL_DELAY` (30 ms) later; never `hit:marker` on a kill. Hit-taken thud, death and respawn cues |
 | `PLAYER_DOWNED`, `PLAYER_ROSE` (RISE, 6.4: `audio/rise.js`, a chunk `MATCH_INCOMING` of the first Rise match loads) | a drop: the knee meeting the ground (`body_fall`), flat for the local player with the world muffled, at the feet for another; **the drop confirm** (polish 3): a drop the local player made standing (`byRelation` `self`, not `local`, not `fromKnees`: a drop made from the knees belongs to the rise) plays the glockenspiel tone `hit:confirm` (the kill's tone until killsound) a fourth lower (`DROP_CONFIRM_RATE` 2^(−5/12)) at `DROP_CONFIRM_GAIN` 0.7, `DROP_CONFIRM_DELAY` (25 ms) after the hit's own sound (a drop's `hit` is not `fatal`: `hit:marker` or `hit:head`). The local rise: the rise stinger over the world held under `RISE_DUCK` 0.62 (`vitals.setMuffle`), open again by the end of the rise's beat (`RISE_BEAT_MS`, firstmin-2) |
 | `MEDAL`, `SCORE_POPUP`, `SWEEP`, `ANNOUNCE`, `COUNTDOWN` | stings and beeps |
+| `RESUPPLY` | the local player took an ammo box (6.4a): the kit's own `gear` foley, flat, at gain 1.6 |
 | `APP_STATE` `live` | `sting:match_start`, once per match, when the player enters play: the preround running out in front of them, or a match already live when its load finished (Quick Play into a running match, or a load that outlasted the preround, whose `PHASE_CHANGED` the loading screen never sees); armed again by any state but `preround` and `live` |
 | `MATCH_END` | `sting:victory` / `sting:defeat` / `sting:draw` by `outcome`, started on the audio clock `OUTCOME_STING_DELAY` (60 ms) ahead, never through the cue queue (which drops a cue the frame loop reaches late, as it may while the results screen builds); a drop-in `victory` / `defeat` track replaces it |
 | `UI_SOUND` | `playUi(id)` |
@@ -6791,7 +6860,7 @@ steps back: `.hud-root.is-behind`, an opacity fade like `is-hidden`, cleared whe
 | Scope overlay (first child of the layer; no opacity of its own). A body at `scopeAlpha(getScopeOverlay(), aim feel)` opacity (`S.lens`: the overlay itself in Classic; the top cluster fades by `1 − S.lens`) holds, in order: a **veil** (clear inside the lens, `rgba(0,0,0,--hud-veil)` outside; `--hud-veil` is `scopeSurround`, clamped to `SCOPE_SURROUND`, default 0.8 (`SCOPE_SURROUND.def`, the darkest: around the lens the world is unzoomed), written at init and on its `SETTINGS_CHANGED`), the **vignette** (the eye-box shadow, solid black from the lens edge, clipped to the lens so nothing shows beyond; it stays dark under sway), a **housing ring** on the lens edge (3 px × `--hud-k` dark outside, a 1 px glint inside), the **reticle** (clipped to the lens) and the **zoom readout** `${zoom}×` by the ring's lower right; a full-screen black **blink** sits over the body. The veil hole and the ring are fixed and concentric with the engine's scope lens: radius `round(canvasHeight × SCOPE_LENS)` (the same rounding as `lensRadius`), so they meet it exactly at every size. **Reticle**: always at the exact centre of the canvas, never offset (the bullet leaves along the cmd angles, i.e. through the screen centre, and the Longbow has no ADS spread). Veil, ring and reticle never move (but a lean turns the reticle about the centre by the camera roll `leanRoll(LocalView.lean)`, so its wires stay on the rolled lens picture; written in tenths of a degree, only when that changes; veil, ring and vignette are circles about the lens centre and need no turn); only the **vignette** sways, translated by `px = tan(sway) / tan(LocalView.scopeFov / 2) × canvasHeight / 2` per axis (the sway is seen at the lens picture's FOV), clamped to ±4% of the canvas height. The **blink** is `scopeBlink(overlay, aim feel)`: in Classic `0.9 × (1 − |2 × overlay − 1|)`, peaking at overlay 0.5, where the viewmodel hides its rig, so the swap from the 3D rifle to the lens never pops; Steady has none (its lens is opaque by then, 7.6). The **readout** shows at full opacity for 1.2 s, then fades over 0.25 s; it re-arms when the overlay rises from 0 and on every zoom change while scoped, and stays hidden at zoom 0 | `getScopeOverlay()` and setting `aimFeel` (body opacity, blink); `getScopeZoom()` (readout); `LocalView.lean` (reticle roll); setting `scopeSurround` (veil); `ctx.viewmodel?.getSway()` (radians) and `LocalView.scopeFov` (else `LocalView.fov`) for the vignette offset |
 | Health bar + damage flash | `LocalView.health`, `LOCAL_DAMAGED` |
 | Stamina bar under health, shown only when not full (fades out 450 ms after the pool fills; amber while winded; hidden while dead) | `getLocalState()` (`stamina`, `winded`) |
-| Ammo `mag / reserve`, weapon name, fire mode. **The corner reads over any world** (firstrun-2, polish 7: "KR-7 AUTO", "1 [G] 2 [F]" and the weapon list faded into Sandhaven's sand): its name line, ammo line, grenade line, the weapon list's rows and the LOW AMMO / NO AMMO caps over the counter each stand on a small sharp chip of shade that hugs them, the score names' (`rgba(8, 10, 12, 0.78)`, static, its padding given back by its margin), and its quiet words (the fire mode, `/ reserve`, the other weapons, the grenade keys) take the second ink `--hud-text-2`, never the third. Every label in the first and second inks and the brass caps is at least 4.5:1 over any world, white included (computed in tests/hud-widgets: the second ink 5.4:1 over white, the brass 4.5:1; over the brightest noon sand measured in coldeyes-4 051, `201, 183, 147`, 6.5:1 and 5.7:1); measured per pixel on Training at 1280 × 720 and 907 × 510 (harness hudcheck: Sandhaven's West Yard looking down, 7.1:1 at worst, was 1.7; Drydock looking up, 8.1:1, was 3.0; both duller than noon sand). Not raised: the red of an empty magazine, a state colour (2.7:1 over white, 3.4:1 over noon sand; the 0 is large type), and a spent grenade, dimmed as disabled. **Low ammo** and **no ammo** are small tracked caps directly above that counter (not under the crosshair); the no-ammo words use the brass `--hud-accent`. With the knife out they are off, like the other ammo hints. The counter's refill pulse (a 200 ms scale from 1.08, transform only) also plays once when the low state turns on (polish 3), never again while it stays on | `getLocalState()` (`ammo`, `reserve`, `weapons`, `slot`), `heldGunDef(state)` → `name / fireModeLabel`. With the knife out (`slot === KNIFE_SLOT`) the cluster stays (carried guns, equipment) with `MELEE.name`, no fire mode and no counts, and the ammo hints (reloading, `RELOAD`, no ammo, low ammo) are off; the cook meter and spawn protection still show |
+| Ammo `mag / reserve`, weapon name, fire mode. **The corner reads over any world** (firstrun-2, polish 7: "KR-7 AUTO", "1 [G] 2 [F]" and the weapon list faded into Sandhaven's sand): its name line, ammo line, grenade line, the weapon list's rows and the LOW AMMO / NO AMMO caps over the counter each stand on a small sharp chip of shade that hugs them, the score names' (`rgba(8, 10, 12, 0.78)`, static, its padding given back by its margin), and its quiet words (the fire mode, `/ reserve`, the other weapons, the grenade keys) take the second ink `--hud-text-2`, never the third. Every label in the first and second inks and the brass caps is at least 4.5:1 over any world, white included (computed in tests/hud-widgets: the second ink 5.4:1 over white, the brass 4.5:1; over the brightest noon sand measured in coldeyes-4 051, `201, 183, 147`, 6.5:1 and 5.7:1); measured per pixel on Training at 1280 × 720 and 907 × 510 (harness hudcheck: Sandhaven's West Yard looking down, 7.1:1 at worst, was 1.7; Drydock looking up, 8.1:1, was 3.0; both duller than noon sand). Not raised: the red of an empty magazine, a state colour (2.7:1 over white, 3.4:1 over noon sand; the 0 is large type), and a spent grenade, dimmed as disabled. **Low ammo** and **no ammo** are small tracked caps directly above that counter (not under the crosshair); the no-ammo words use the brass `--hud-accent`. With the knife out they are off, like the other ammo hints. The counter's refill pulse (a 200 ms scale from 1.08, transform only) also plays once when the low state turns on (polish 3), never again while it stays on, and once when `RESUPPLY` says the local player took an ammo box (6.4a) | `getLocalState()` (`ammo`, `reserve`, `weapons`, `slot`), `heldGunDef(state)` → `name / fireModeLabel`. With the knife out (`slot === KNIFE_SLOT`) the cluster stays (carried guns, equipment) with `MELEE.name`, no fire mode and no counts, and the ammo hints (reloading, `RELOAD`, no ammo, low ammo) are off; the cook meter and spawn protection still show |
 | Equipment counts | `lethalCount`, `tacticalCount`, `tactical` |
 | Crosshair (figure from `crosshairStyle`, Auto = per weapon class, and the other `crosshair*` settings; dynamic gap = projected spread, else the base gap `crosshairGap`; the knife is always a centre dot in the player's colour; hidden while aiming, sprinting, dead, or scoped; red on an enemy, the knife dot included). It is the shared `.bl-xhair` component, styled from `crosshairVars`; the vars are written only at init and on a `SETTINGS_CHANGED` for a `crosshair*` key | `getSpread()` → pixels via `tan(spread) / tan(vfov / 2) × canvasHeight / 2`, `LocalView.adsProgress`, `getCrosshairTarget()`, settings `crosshair*` (`shared/crosshair.js`) |
 | Hitmarker (colour from `crosshairHitColor`; red when `fatal`; distinct for `headshot`) | `HIT_DEALT`, setting `crosshairHitColor` |
@@ -7649,7 +7718,7 @@ Generated from `shared/`. If a number here ever differs from the code, the code 
 
 ```js
 GAME_VERSION = '1.0.0'          // BUILD_ID (shared/build.js) = GAME_VERSION + '+' + RULES_HASH
-PROTOCOL_VERSION = 18
+PROTOCOL_VERSION = 19
 SIM_REVISION = 5                // bump when simulation behaviour changes without a table change (4.1)
 TICK_RATE = 60
 SNAPSHOT_RATE = 30
@@ -7758,6 +7827,10 @@ TAG_RADIUS = 1.2
 TAG_LIFE_MS = 30000
 TAG_LIFT = 0.55
 TAG_SEEK = 15
+AMMO_DROP_RADIUS = 1.2
+AMMO_DROP_LIFE_MS = 30000
+AMMO_DROP_LIFT = 0.12
+AMMO_DROP_CAP = 16
 TIME_LIMITS = [5, 10, 15, 20]
 DEFAULT_TIME_LIMIT = 10
 DEFAULT_BOT_COUNT = 5

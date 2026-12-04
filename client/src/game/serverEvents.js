@@ -86,6 +86,25 @@ export function createServerEvents(g) {
     const i = list.findIndex((t) => t.id === id);
     if (i >= 0) list.splice(i, 1);
   };
+  /** The live ammo boxes on the match, kept current the same way. */
+  const ammoList = () => {
+    const match = g.match;
+    if (!match) return null;
+    if (!Array.isArray(match.ammoDrops)) match.ammoDrops = [];
+    return match.ammoDrops;
+  };
+  const rememberAmmo = (ev) => {
+    const list = ammoList();
+    if (!list) return;
+    for (let i = 0; i < list.length; i++) if (list[i].id === ev.id) return;
+    list.push({ id: ev.id, x: ev.x, y: ev.y, z: ev.z });
+  };
+  const forgetAmmo = (id) => {
+    const list = g.match && g.match.ammoDrops;
+    if (!Array.isArray(list)) return;
+    const i = list.findIndex((b) => b.id === id);
+    if (i >= 0) list.splice(i, 1);
+  };
   const surfaceId = (index) => (index >= 0 ? getSurfaceByIndex(index)?.id || '' : '');
   const firstPersonAlive = () => g.local.hasEntity() && g.local.cur.alive && g.rig.getMode() === 'first';
 
@@ -283,6 +302,19 @@ export function createServerEvents(g) {
       case 'tagend':
         forgetTag(ev.id);
         bus.emit(EV.DOG_TAG, { action: 'end', id: ev.id });
+        return;
+      case 'ammo':
+        rememberAmmo(ev);
+        bus.emit(EV.AMMO_DROP, { action: 'spawn', id: ev.id, x: ev.x, y: ev.y, z: ev.z });
+        return;
+      case 'ammotake':
+        forgetAmmo(ev.id);
+        bus.emit(EV.AMMO_DROP, { action: 'take', id: ev.id });
+        if (emit && ev.by === you) bus.emit(EV.RESUPPLY, { local: true, slot: ev.slot, rounds: ev.rounds });
+        return;
+      case 'ammoend':
+        forgetAmmo(ev.id);
+        bus.emit(EV.AMMO_DROP, { action: 'end', id: ev.id });
         return;
       case 'announce': {
         if (!emit) return;

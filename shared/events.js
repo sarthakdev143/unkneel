@@ -47,6 +47,7 @@ export const EV = Object.freeze({
   IDLE_WARNING: 'match:idle',
   GUN_RUNG: 'match:rung',
   DOG_TAG: 'world:dogtag',
+  AMMO_DROP: 'world:ammodrop',
   // ---- 8.4 local player, predicted -----------------------------------------
   LOCAL_FIRE: 'local:fire',
   LOCAL_DRY_FIRE: 'local:dryfire',
@@ -83,6 +84,7 @@ export const EV = Object.freeze({
   SMOKE_START: 'smoke:start',
   SMOKE_END: 'smoke:end',
   NEAR_MISS: 'combat:nearmiss',
+  RESUPPLY: 'combat:resupply',
   // ---- 8.6 UI intents -------------------------------------------------------
   UI_CREATE_ROOM: 'ui:createroom',
   UI_JOIN_ROOM: 'ui:joinroom',

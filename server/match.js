@@ -12,6 +12,7 @@ import { serverNow } from './clock.js';
 import { History } from './history.js';
 import { stepProjectiles } from './combat.js';
 import { createBotApi, hearSound, IDLE_BRAIN } from './botApi.js';
+import { ammoDropsFor, ammoDropsInfo, stepAmmoDrops } from './ammoDrops.js';
 import { createFlowState, preroundOnLoad, stepPhase } from './matchFlow.js';
 import { createMatchPlayer, createEntity, emitSpawn, stepPlayers, stepRegenAndRespawn } from './matchPlayers.js';
 import { sendSnapshots, scoreRows } from './snapshot.js';
@@ -102,6 +103,9 @@ export class Match {
     /** Dog tags. Null outside Kill Confirmed, so other modes cannot grow one by accident. */
     this.tags = this.mode.id === 'killconfirmed' ? [] : null;
     this.nextTagId = 1;
+    /** Ammo drops from a kill (6.4a). Null in Gun Game, which already hands out ammo. */
+    this.ammoDrops = ammoDropsFor(this.mode.id);
+    this.nextAmmoDropId = 1;
     /** @type {GameEvent[]} events since the last snapshot */
     this.events = [];
     this.history = new History();
@@ -282,6 +286,7 @@ export class Match {
       scores: scoreRows(this),
       sweeps: this.sweeps.map((s) => ({ team: s.team, id: s.id, until: Math.round(s.until) })),
       tags: this.tags ? this.tags.map((t) => ({ id: t.id, x: t.x, y: t.y, z: t.z, team: t.team })) : [],
+      ammoDrops: ammoDropsInfo(this),
       guided: this.guided,
     };
   }
@@ -322,6 +327,7 @@ export class Match {
     stepProjectiles(this, DT);
     if (this.mode.downs) stepDowns(this);
     this.mode.step?.(this);
+    stepAmmoDrops(this);
     this._expire(time);
     stepRegenAndRespawn(this);
     this.history.record(time, this.players);

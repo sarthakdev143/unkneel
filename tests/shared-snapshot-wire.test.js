@@ -105,6 +105,9 @@ const EVENT_SAMPLES = [
   { type: 'down', id: 5, by: 3, cause: 4, ms: 9000 },
   { type: 'finish', id: 5, by: 3, bleed: true },
   { type: 'rise', id: 3, by: 6, hp: 50 },
+  { type: 'ammo', id: 7, x: 1.25, y: 0.12, z: -3.5 },
+  { type: 'ammotake', id: 7, by: 3, slot: 0, rounds: 30 },
+  { type: 'ammoend', id: 8 },
 ];
 
 /**

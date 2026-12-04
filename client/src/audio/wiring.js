@@ -534,6 +534,9 @@ export function createWiring(deps) {
   on(EV.SCORE_POPUP, (ev) => {
     if (ev.label === 'ASSIST' || ev.label === 'KILL CONFIRMED' || ev.label === 'KILL DENIED') player.flat(sting('score'));
   });
+  // A kill's ammo box, taken: the kit's own foley (the same gear rustle the stance uses), flat on the
+  // local bus. No new sample and no new bank entry.
+  on(EV.RESUPPLY, () => player.flat(gear, 1.6));
   on(EV.SWEEP, (ev) => player.flat(sting(ev.friendly ? 'sweep' : 'sweep_enemy')));
   on(EV.ANNOUNCE, (ev) => {
     const ours = ev.relation === 'friendly';

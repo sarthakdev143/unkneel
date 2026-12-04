@@ -8,6 +8,7 @@ import { WEAPONS, EQUIPMENT, LETHAL_ID, MELEE } from '../../../../shared/weapons
 import { h, textCell, intCell, flag, scaleCell, pulse, strCache, boundKey } from './util.js';
 import { createGlyph, setGlyph } from './glyphs.js';
 import { KNIFE_SLOT, PHASE } from '../../../../shared/constants.js';
+import { EV } from '../../../../shared/events.js';
 
 /** A magazine at or below this fraction counts as low. */
 export const LOW_AMMO_FRACTION = 0.25;
@@ -125,6 +126,8 @@ export function createWeapon(hud) {
   const setGauge = scaleCell(gaugeFill);
   const shotTick = pulse(magEl, [{ transform: 'translate3d(0,2px,0)' }, { transform: 'translate3d(0,0,0)' }], { duration: 90 });
   const refill = pulse(ammo, [{ transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 200 });
+  // A kill's ammo box topped this player up: the counter pulses once, as a reload's refill does.
+  hud.on(EV.RESUPPLY, () => refill.play());
   const swap = pulse(title, [{ opacity: 0, transform: 'translate3d(8px,0,0)' }, { opacity: 1, transform: 'translate3d(0,0,0)' }], { duration: 180 });
 
   let weaponId = '';

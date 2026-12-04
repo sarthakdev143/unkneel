@@ -3,7 +3,7 @@
 // scores. Team scores are confirms, not kills. Tags are server-owned.
 
 import { TEAM, PHASE, SCORE, TAG_RADIUS, TAG_LIFE_MS, TAG_LIFT } from '../../shared/constants.js';
-import { createRayHit } from '../../shared/sim/world.js';
+import { deathDropHeight } from '../deathDrop.js';
 
 /** Reused by getWinner (called every live tick): read it, never keep it. */
 const _winner = { done: false, reason: 'time', draw: false, winnerTeam: TEAM.NONE, winnerId: 0 };
@@ -11,21 +11,6 @@ const _winner = { done: false, reason: 'time', draw: false, winnerTeam: TEAM.NON
 const RADIUS2 = TAG_RADIUS * TAG_RADIUS;
 /** Body point a pickup is measured from: about the chest, so a player standing on the tag is inside it. */
 const BODY = 0.9;
-/** How far below a death the floor search looks. */
-const DROP = 64;
-const _ground = createRayHit();
-
-/**
- * Where the tag rests. A body on the ground keeps it TAG_LIFT above the feet,
- * on the surface it stood on: the centre of a hull on a ledge edge can hang
- * over the gap, and a ray from there would drop the tag out of reach. A body
- * in the air takes the floor under it, or its own height when nothing is below.
- */
-function tagHeight(match, s) {
-  if (s.onGround) return s.y + TAG_LIFT;
-  if (match.world && match.world.groundAt(s.x, s.y + 0.3, s.z, DROP + 0.3, _ground)) return _ground.y + TAG_LIFT;
-  return s.y + TAG_LIFT;
-}
 
 function dropTag(match, killer, victim) {
   const s = victim.state;
@@ -33,7 +18,7 @@ function dropTag(match, killer, victim) {
   const tag = {
     id: match.nextTagId++,
     x: s.x,
-    y: tagHeight(match, s),
+    y: deathDropHeight(match, s, TAG_LIFT),
     z: s.z,
     team: s.team,
     victim: victim.id,

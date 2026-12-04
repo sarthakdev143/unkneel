@@ -8,6 +8,7 @@ import {
 } from '../shared/constants.js';
 import { WEAPONS, causeIndex } from '../shared/weapons.js';
 import { killPlayerState } from '../shared/playerState.js';
+import { dropAmmo } from './ammoDrops.js';
 import { tickChallenges } from './accounts/live.js';
 import { weaponTally, endLife } from './matchStats.js';
 
@@ -193,6 +194,8 @@ export function killPlayer(match, victim, killerId, cause, headshot, sx, sy, sz)
     match.mode.onKill(match, killer, victim, cause);
   }
   match.mode.onDeath?.(match, killer, victim);
+  // A kill by another player leaves its ammo (6.4a). The mode decides whether its kills drop one.
+  if (killer && match.ammoDrops) dropAmmo(match, victim);
   clearDamageLog(victim);
   match.scoresDirty = true;
   match.emit({
