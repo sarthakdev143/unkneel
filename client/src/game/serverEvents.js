@@ -310,7 +310,10 @@ export function createServerEvents(g) {
       case 'ammotake':
         forgetAmmo(ev.id);
         bus.emit(EV.AMMO_DROP, { action: 'take', id: ev.id });
-        if (emit && ev.by === you) bus.emit(EV.RESUPPLY, { local: true, slot: ev.slot, rounds: ev.rounds });
+        if (emit && ev.by === you) {
+          bus.emit(EV.RESUPPLY, { local: true, slot: ev.slot, rounds: ev.rounds });
+          bus.emit(EV.SCORE_POPUP, { points: 0, label: `+${ev.rounds} AMMO`, medals: [] });
+        }
         return;
       case 'ammoend':
         forgetAmmo(ev.id);

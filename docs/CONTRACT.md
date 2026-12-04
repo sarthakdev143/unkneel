@@ -3463,15 +3463,17 @@ the Kill Confirmed dog tags; the simulation never sees a box.
   tags): a living player with an entity within `AMMO_DROP_RADIUS` (1.2 m) of the box centre,
   measured in 3D from a body point 0.9 m above the feet, takes it. The lowest id in range wins, and
   one box is taken once. The gun in the hands is the slot; the knife tops up slot 0 (the primary).
-  The payout is `min(magSize, weapon.reserve − reserve[slot])` **reserve rounds** (never into the
-  magazine), capped at the gun's spawn reserve. A full reserve adds nothing and leaves the box for
-  someone else, so a box is consumed only when it would add rounds.
+  The payout is `min(magSize, 2 × weapon.reserve − reserve[slot])` **reserve rounds** (never into the
+  magazine): a box may lift a gun to twice its spawn reserve, so a player who has just spawned (a
+  full reserve) still gets the magazine. At that ceiling a box adds nothing and is left for someone
+  else, so a box is consumed only when it adds rounds.
 - **Expiry.** A box older than `AMMO_DROP_LIFE_MS` (30 s) is removed with `ammoend`. A mid-match
   joiner receives the live boxes in `matchStart.ammoDrops` (id, x, y, z).
 - **Wire.** `ammo` (19) on the drop, `ammotake` (20) with the collector, gun slot and rounds, and
   `ammoend` (21) on expiry or when the cap makes room. The client's `AMMO_DROP` event carries the
   same three actions for the instanced can (9.9); `RESUPPLY` (8) reaches the local collector alone
-  and drives the HUD's ammo pulse and the kit's foley.
+  and drives the HUD's ammo pulse, the kit's foley and a `+N AMMO` row in the HUD's score popups
+  (`SCORE_POPUP` with 0 points, as RISE's "Dropped ..." row).
 
 ### 6.5 Bots: lifecycle on the server
 
@@ -6393,8 +6395,9 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   them. `onMatchStart` does not clear them: it shows every entry of `match.tags` (a joiner's
   match info, and any tag event applied while the world was loading). `WORLD_UNLOADED`,
   `MATCH_CLOSED` and `onMatchEnd` clear them. At most 2 draws.
-- **Ammo boxes** (6.4a, PROTOCOL 19): one shared `BoxGeometry` (0.34 × 0.2 × 0.24 m) and one
-  `InstancedMesh` (`MeshBasicMaterial`, unlit olive `#9a8f57`, no shadow, at most 16 instances).
+- **Ammo boxes** (6.4a, PROTOCOL 19): one shared `BoxGeometry` (0.5 × 0.3 × 0.36 m) and one
+  `InstancedMesh` (`MeshBasicMaterial`, unlit brass `#d8c25a`, no shadow, at most 16 instances),
+  drawn 0.03 m above the server's resting height so its base clears the floor.
   They spin and bob together. Empty counts stay at 0 and the group is hidden, so a match with no
   boxes draws nothing, and the program is compiled at `characters.init` through `engine.precompile`
   before the first drop. `AMMO_DROP` spawns, takes and ends them. `onMatchStart` shows every entry

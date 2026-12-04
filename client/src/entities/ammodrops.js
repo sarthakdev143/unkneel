@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 
 const CAP = 16;
-const OLIVE = 0x9a8f57;
+const OLIVE = 0xd8c25a;
 
 const _m = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
@@ -14,7 +14,7 @@ const _p = new THREE.Vector3();
 const _s = new THREE.Vector3(1, 1, 1);
 
 export function createAmmoDrops() {
-  const geo = new THREE.BoxGeometry(0.34, 0.2, 0.24);
+  const geo = new THREE.BoxGeometry(0.5, 0.3, 0.36);
   const mat = new THREE.MeshBasicMaterial({ color: OLIVE, toneMapped: false });
   const cans = new THREE.InstancedMesh(geo, mat, CAP);
   cans.frustumCulled = false;
@@ -62,7 +62,8 @@ export function createAmmoDrops() {
       spin += dt * 1.1;
       _e.y = spin;
       _q.setFromEuler(_e);
-      const bob = Math.sin(spin * 1.6) * 0.02;
+      // The can is 0.3 m tall on a centre 0.12 m above the floor: 0.03 m lifts its base clear of it.
+      const bob = 0.03 + Math.sin(spin * 1.6) * 0.02;
       let n = 0;
       for (let i = 0; i < boxes.length; i++) {
         const b = boxes[i];

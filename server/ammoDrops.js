@@ -11,6 +11,8 @@ import { deathDropHeight } from './deathDrop.js';
 const RADIUS2 = AMMO_DROP_RADIUS * AMMO_DROP_RADIUS;
 /** Body point a pickup is measured from: about the chest, so a player standing on the box is inside it. */
 const BODY = 0.9;
+/** A box may lift a gun's reserve to this many times its spawn reserve: a player on a full reserve still gets the magazine. */
+const RESERVE_CEILING = 2;
 /** Modes whose kills leave a box. Gun Game's ladder already hands out full ammo at every rung. */
 const MODES = new Set(['tdm', 'ffa', 'killconfirmed', 'rise']);
 
@@ -37,8 +39,9 @@ export function dropAmmo(match, victim) {
 }
 
 /**
- * Top the player's held gun up from `box`, capped at its spawn reserve. The knife
- * in the hands tops up the primary. Nothing happens when the gun can take nothing.
+ * Top the player's held gun up from `box`: one magazine of reserve, up to twice the
+ * gun's spawn reserve. The knife in the hands tops up the primary. Nothing happens
+ * only at the ceiling.
  * @returns {boolean} whether the box was used
  */
 function takeBox(match, box, player) {
@@ -46,7 +49,7 @@ function takeBox(match, box, player) {
   const slot = s.slot === KNIFE_SLOT ? 0 : s.slot;
   const def = WEAPONS[s.weapons[slot]];
   if (!def) return false;
-  const rounds = Math.min(def.magSize, def.reserve - s.reserve[slot]);
+  const rounds = Math.min(def.magSize, def.reserve * RESERVE_CEILING - s.reserve[slot]);
   if (rounds <= 0) return false;
   s.reserve[slot] += rounds;
   match.emit({ type: 'ammotake', id: box.id, by: player.id, slot, rounds });

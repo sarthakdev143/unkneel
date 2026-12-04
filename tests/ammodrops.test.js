@@ -12,6 +12,8 @@ test('an ammo event becomes a box, and a take or an end removes it', () => {
   events.on(EV.AMMO_DROP, (e) => seen.push({ ...e }));
   const resupply = [];
   events.on(EV.RESUPPLY, (e) => resupply.push({ ...e }));
+  const popups = [];
+  events.on(EV.SCORE_POPUP, (e) => popups.push({ ...e }));
   const match = { ammoDrops: [] };
   const g = { ctx: {}, events, match, you: 3 };
   const se = createServerEvents(g);
@@ -30,6 +32,7 @@ test('an ammo event becomes a box, and a take or an end removes it', () => {
   assert.equal(match.ammoDrops.length, 0, 'a taken box is forgotten, so match start does not put it back');
   assert.equal(seen[1].action, 'take');
   assert.deepEqual(resupply[0], { local: true, slot: 0, rounds: 30 }, 'the local collector is told what it gained');
+  assert.deepEqual(popups[0], { points: 0, label: '+30 AMMO', medals: [] }, 'and sees it as a popup row');
   drops.remove(seen[1].id);
   drops.update(0.016);
   assert.equal(drops.object.children[0].count, 0);
@@ -40,6 +43,7 @@ test('an ammo event becomes a box, and a take or an end removes it', () => {
   assert.equal(drops.object.children[0].count, 1);
   se.handle({ type: 'ammotake', id: 8, by: 9, slot: 1, rounds: 12 }, snap, true);
   assert.equal(resupply.length, 1, 'someone else taking one is not a local resupply');
+  assert.equal(popups.length, 1, 'nor a popup');
   se.handle({ type: 'ammoend', id: 8 }, snap, true);
   assert.equal(seen.at(-1).action, 'end');
   drops.remove(seen.at(-1).id);

@@ -123,7 +123,7 @@ test('a living player in reach takes one magazine of reserve, and the box goes',
   assert.equal(take.rounds, def.magSize);
 });
 
-test('the top-up is capped at the gun\'s spawn reserve', () => {
+test('a player on a full spawn reserve still takes the box (the fresh-spawn case)', () => {
   const h = start('tdm');
   const [a, b] = h.clients;
   const pa = h.player(a);
@@ -131,14 +131,29 @@ test('the top-up is capped at the gun\'s spawn reserve', () => {
   die(h.match, pb, pa.id);
   const s = pa.state;
   const def = WEAPONS[s.weapons[s.slot]];
-  s.reserve[s.slot] = def.reserve - 1;
+  assert.equal(s.reserve[s.slot], def.reserve, 'a spawned player starts with a full reserve');
   standOn(pa, boxes(h.match)[0]);
   h.tick();
-  assert.equal(s.reserve[s.slot], def.reserve, 'only the last round fits');
+  assert.equal(s.reserve[s.slot], def.reserve + def.magSize, 'a magazine on top of the full reserve');
+  assert.equal(boxes(h.match).length, 0, 'the box is taken');
+});
+
+test('the top-up is capped at twice the gun\'s spawn reserve', () => {
+  const h = start('tdm');
+  const [a, b] = h.clients;
+  const pa = h.player(a);
+  const pb = h.player(b);
+  die(h.match, pb, pa.id);
+  const s = pa.state;
+  const def = WEAPONS[s.weapons[s.slot]];
+  s.reserve[s.slot] = def.reserve * 2 - 1;
+  standOn(pa, boxes(h.match)[0]);
+  h.tick();
+  assert.equal(s.reserve[s.slot], def.reserve * 2, 'only the last round fits');
   assert.equal(boxes(h.match).length, 0);
 });
 
-test('a full reserve leaves the box for someone else', () => {
+test('a reserve at the ceiling leaves the box for someone else', () => {
   const h = start('tdm');
   const [a, b] = h.clients;
   const pa = h.player(a);
@@ -146,10 +161,10 @@ test('a full reserve leaves the box for someone else', () => {
   die(h.match, pb, pa.id);
   const s = pa.state;
   const def = WEAPONS[s.weapons[s.slot]];
-  s.reserve[s.slot] = def.reserve;
+  s.reserve[s.slot] = def.reserve * 2;
   standOn(pa, boxes(h.match)[0]);
   h.tick();
-  assert.equal(s.reserve[s.slot], def.reserve);
+  assert.equal(s.reserve[s.slot], def.reserve * 2);
   assert.equal(boxes(h.match).length, 1, 'nothing to add, so nothing taken');
 });
 
