@@ -2,7 +2,7 @@
 // 6.1). Also the entry point of every room request: create, join, Quick Play,
 // leave, and the routing of in-room messages.
 
-import { TICK_MS, ERR, DEFAULT_SCORE_LIMIT } from '../shared/constants.js';
+import { TICK_MS, ERR, DEFAULT_SCORE_LIMIT, QUICK_PLAY_MODES } from '../shared/constants.js';
 import {
   C2S, sanitizeName, normalizeRoomCode, generateRoomCode, defaultRoomSettings, applyRoomSettings,
 } from '../shared/protocol.js';
@@ -207,11 +207,11 @@ export class RoomManager {
   _openPublicMatch(conn, skip = null, pool = 'rise') {
     const rooms = [];
     const candidates = [];
-    const rise = pool === 'rise';
     for (const room of this.rooms.values()) {
       const match = room.openMatch();
       if (room === skip || !room.settings.isPublic || !match || match.guided || !room.hasHumanSlot() || room.joinError(conn)) continue;
-      if ((room.settings.mode === 'rise') !== rise) continue;
+      // One pool per mode (2026-12-06): a mode's pool seats nobody in another mode's match.
+      if (room.settings.mode !== pool) continue;
       rooms.push(room);
       candidates.push({ avg: room.humanRating(), humans: room.playingCount() });
     }
@@ -249,7 +249,8 @@ export class RoomManager {
     const name = sanitizeName(msg.name);
     if (!name) return conn.error(ERR.NAME_INVALID);
     if (!this._mayJoin(conn)) return undefined;
-    const pool = msg.mode === 'tdm' ? 'tdm' : 'rise';
+    // The pool is the mode asked for; no mode (an older client) is Rise (CONTRACT 4.2).
+    const pool = QUICK_PLAY_MODES.includes(msg.mode) ? msg.mode : 'rise';
     if (pool === 'rise' && conn.skill && conn.skill.matches === 0 && this._guidedRunning() < MAX_GUIDED_ROOMS) {
       // Its own room when one can be opened; else (MAX_GUIDED_ROOMS running, the creation budget, a full
       // server) an ordinary Quick Play: a running match, or a new ordinary room. Never stranded.
@@ -274,10 +275,9 @@ export class RoomManager {
     if (!this._mayCreate(conn, guided)) return guided ? null : undefined;
     const mapId = guided ? defaultMapId() : this._quickPlayMap(avoid);
     const settings = { ...defaultRoomSettings(defaultMapId()), mapId, botCount: QUICK_PLAY_BOTS, isPublic: true };
-    if (pool === 'rise') {
-      settings.mode = 'rise';
-      settings.scoreLimit = DEFAULT_SCORE_LIMIT.rise;
-    }
+    // The new room plays the pool's mode, with that mode's default score limit (2026-12-06).
+    settings.mode = pool;
+    settings.scoreLimit = DEFAULT_SCORE_LIMIT[pool];
     const room = this._newRoom(settings);
     room.quickPlay = true;
     room.guidedNext = guided;
@@ -320,7 +320,7 @@ export class RoomManager {
     const loadout = msg.loadout || record.loadout;
     if (!room.openMatch()) {
       // PLAY AGAIN stays in the pool it was played in (a Rise summary finds another Rise match).
-      const pool = room.settings.mode === 'rise' ? 'rise' : 'tdm';
+      const pool = QUICK_PLAY_MODES.includes(room.settings.mode) ? room.settings.mode : 'rise';
       const other = this._openPublicMatch(conn, room, pool);
       if (other) {
         const played = room.settings.mapId;

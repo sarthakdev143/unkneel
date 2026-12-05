@@ -1,6 +1,6 @@
 // Polish pass 3 (2026-11-26, the owner: "more micro interactions, find more improvements"): the shell's
 // side on the small DOM of tests/support/v3dom.js, the whole shell as a browser runs it. A press says
-// its sound once even when its own handler disables it (PLAY, TEAM DEATHMATCH, PLAY AGAIN); Esc's
+// its sound once even when its own handler disables it (PLAY, a mode label, PLAY AGAIN); Esc's
 // cancel says "back" as the ✕ does; a match found after a real search says "complete"; PLAY AGAIN
 // keeps its colour on its way; a RISE newcomer's drops count for the first Debrief's line; one word,
 // kills, for the score; and the sheets' small motions (the tile press, the loading screen's fade in,
@@ -133,8 +133,9 @@ function fadeOn(el) {
 }
 const clicks = (sounds) => sounds.filter((s) => s !== 'hover');
 
-test('PLAY and TEAM DEATHMATCH say confirm exactly once per press, though their own handler disables them', opts, () => {
-  for (const id of ['play', 'tdm']) {
+test('PLAY and a mode label say confirm exactly once per press, though their own handler disables them', opts, () => {
+  // The mode row's labels are the doors (2026-12-06): one press starts that mode's Quick Play.
+  for (const id of ['play', 'mode-tdm']) {
     withShell({}, ({ dom, shellLayer, sounds, sent, errors }) => {
       const b = shellLayer.querySelector(`[data-id="${id}"]`);
       assert.ok(b && !b.disabled, `${id} is ready`);
