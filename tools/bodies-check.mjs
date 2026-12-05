@@ -1,6 +1,6 @@
 // Is every living player's body drawn at spawn? A brand-new guest's first PLAY (the guided room) and an
 // ordinary match, on its own server in this process with a fresh DATA_DIR (never port 3000: the live game).
-//   npx vite build && node tools/bodies-check.mjs [--port 3171] [--dist dist] [--headed] [--quality low|medium|high|ultra]
+//   npx vite build && node tools/bodies-check.mjs [--port 3171] [--dist dist] [--headed] [--quality low|medium|high|ultra] [--map drydock]
 //        [--shots <dir>] [--respawns 0..n] [--normal-only] [--guided-only] [--downed-only] [--no-downed]
 // RISE (--downed-only, or after the others unless --no-downed): a Rise match whose bots, both teams,
 // are all dropped to their knees through the server object (and held there: no bleed-out, standing
@@ -31,6 +31,7 @@ if (PORT === 3000 || PORT === 3100) throw new Error('never 3000 (the live game) 
 const DIST = resolve(ROOT, arg('dist', 'dist'));
 const HEADED = process.argv.includes('--headed');
 const QUALITY = arg('quality', '');
+/** --map <id>: the map of the ordinary match and the RISE check (Drydock by default; a new map checks its own). */
 const SHOTS = arg('shots', '.shots/bodies');
 const RESPAWNS = Number(arg('respawns', 0));
 const STILL = process.argv.includes('--still');
@@ -392,7 +393,7 @@ try {
     const context = await browser.newContext({ viewport: VIEW });
     const page = await context.newPage();
     page.on('pageerror', (e) => console.log('[pageerror]', e.message));
-    await page.goto(`http://127.0.0.1:${PORT}/?mute=1&autoplay=1&map=drydock&bots=7${QUALITY ? `&quality=${QUALITY}` : ''}`);
+    await page.goto(`http://127.0.0.1:${PORT}/?mute=1&autoplay=1&map=${MAP}&bots=7${QUALITY ? `&quality=${QUALITY}` : ''}`);
     await page.waitForFunction(() => ['preround', 'live'].includes(window.__bl?.ctx?.app?.getState?.()), null, { timeout: 180000, polling: 200 });
     const room = server.rooms.get(await page.evaluate(() => window.__bl.ctx.game.getRoom()?.code || null));
     console.log(`normal: guided ${!!room?.match?.guided}, mode ${room?.match?.mode}, players ${room?.match?.players.size}`);
@@ -407,7 +408,7 @@ try {
     const context = await browser.newContext({ viewport: VIEW });
     const page = await context.newPage();
     page.on('pageerror', (e) => console.log('[pageerror]', e.message));
-    await page.goto(`http://127.0.0.1:${PORT}/?mute=1&autoplay=1&map=drydock&mode=rise&bots=7${QUALITY ? `&quality=${QUALITY}` : ''}`);
+    await page.goto(`http://127.0.0.1:${PORT}/?mute=1&autoplay=1&map=${MAP}&mode=rise&bots=7${QUALITY ? `&quality=${QUALITY}` : ''}`);
     await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'live', null, { timeout: 180000, polling: 200 });
     const room = server.rooms.get(await page.evaluate(() => window.__bl.ctx.game.getRoom()?.code || null));
     const match = room.match;

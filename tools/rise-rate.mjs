@@ -11,6 +11,7 @@
 // MOST WANTED (6.4 "Bounty"): the bounty's tallies per match (how often one starts, who ends it and how, how
 // long it is held, and how the holder's own downs end); --bounty-streak sets the threshold (0 = no bounty: the
 // same seeds with and without it, for an A/B of the rise rate).
+//        [--tiers recruit,regular,veteran] [--bots 8] [--seed 1] [--json out.json] [--quiet] [--downs downs.json]
 //   node tools/rise-rate.mjs --guided [--matches 60] [--newcomer recruit] [--seed 1] [--json out.json]
 //
 // --guided (firstmin-2): a newcomer's guided first match instead (Match guided and matchmade: every bot a
@@ -21,6 +22,10 @@
 // before / after on the same seeds, not as what a newcomer will see. --passive: the stand-in freezes once
 // down (no brain from its first down: a lost first-timer who never shoots back); the summary gives how long
 // a first down that ended in a death was spent on the knees (mean and median).
+//
+// --downs: every resolved down of the run as JSON ({map, tier, x, z, by: [x, z] of whoever dropped it,
+// outcome rose|finished|bled, and for a rise the [x, z] of the player the downed one dropped to rise}),
+// for a heat map of where a map's downs end each way.
 //
 // The RISE values are shared/constants.js's own (tune there, then run this). Runs at the lowest CPU
 // priority: the live game may share the machine.
@@ -48,6 +53,19 @@ const GUIDED = process.argv.includes('--guided');
 const NEWCOMER = arg('newcomer', 'recruit');
 const PASSIVE = process.argv.includes('--passive');
 const BOUNTY_STREAK = Number(arg('bounty-streak', constants.BOUNTY.STREAK));
+const DOWNS_OUT = arg('downs', '');
+// --occupancy: where the living bots are, sampled each second of play, as shares of 4 m x 4 m cells
+// (written into the --json summary as occupancy: {["x,z"]: share}) and, for Cordon, its lanes.
+const OCCUPANCY = process.argv.includes('--occupancy');
+/** --occupancy: samples per 4 m cell, keyed "cx,cz" (the cell's west / north edge). */
+const occupancy = new Map();
+let occupancySamples = 0;
+/** --occupancy: what the bots are doing (errand) and where their goal is (Cordon's lanes), per sample. */
+const errandGoals = new Map();
+const ERRANDS = ['none', 'push', 'patrol', 'hold', 'hunt', 'check', 'cover', 'peek', 'tag'];
+const cordonLane = (x, z) => (Math.abs(x) >= 37 ? 'gates' : z < -23 ? 'alley' : z < -12 ? 'north row' : z < 6 ? 'street' : z < 16 ? 'south row' : 'car park');
+/** --downs: every down of the run, see the header. */
+const downLog = [];
 try {
   setPriority(19);
 } catch {
@@ -148,8 +166,21 @@ async function playOne(mapId, tier, seed) {
   const wantedDown = new Set();
   const downedNow = new Set();
   const firedThisDown = new Set();
+  /** --downs: the open down of each player id. */
+  const openDown = new Map();
+  const at = (id) => {
+    const p = match.players.get(id);
+    return p && p.state ? [Math.round(p.state.x * 10) / 10, Math.round(p.state.z * 10) / 10] : null;
+  };
   const emit = match.emit.bind(match);
   match.emit = (ev) => {
+    if (DOWNS_OUT && (ev.type === 'rise' || ev.type === 'finish') && openDown.has(ev.id)) {
+      const d = openDown.get(ev.id);
+      openDown.delete(ev.id);
+      d.outcome = ev.type === 'rise' ? 'rose' : ev.bleed ? 'bled' : 'finished';
+      if (ev.type === 'rise') d.target = at(ev.by);
+      downLog.push(d);
+    }
     if (ev.type === 'down') {
       t.downs++;
       downedNow.add(ev.id);
@@ -171,6 +202,10 @@ async function playOne(mapId, tier, seed) {
         heldFrom = match.time;
       }
       holder = ev.id;
+      if (DOWNS_OUT) {
+        const p = at(ev.id);
+        if (p) openDown.set(ev.id, { map: mapId, tier, x: p[0], z: p[1], by: ev.by && ev.by !== ev.id ? at(ev.by) : null });
+      }
     } else if (ev.type === 'fire') {
       if (downedNow.has(ev.id)) {
         t.downedShots++;
@@ -209,6 +244,19 @@ async function playOne(mapId, tier, seed) {
     time += TICK_MS;
     match.step(time);
     if (match.phase === PHASE.LIVE) liveTicks++;
+    if (OCCUPANCY && match.phase === PHASE.LIVE && liveTicks % Math.round(1000 / TICK_MS) === 0) {
+      for (const p of match.players.values()) {
+        if (!p.hasEntity || !p.state.alive) continue;
+        const key = `${Math.floor(p.state.x / 4) * 4},${Math.floor(p.state.z / 4) * 4}`;
+        occupancy.set(key, (occupancy.get(key) || 0) + 1);
+        occupancySamples++;
+        const bot = p.brain && p.brain.bot;
+        if (bot && mapId === 'cordon') {
+          const k = `${ERRANDS[bot.errand] || bot.errand} -> ${bot.goalNode >= 0 ? cordonLane(bot.goalX, bot.goalZ) : 'none'}`;
+          errandGoals.set(k, (errandGoals.get(k) || 0) + 1);
+        }
+      }
+    }
   }
   t.open = downedNow.size;
   if (holder) t.bountyHeldMs += match.time - heldFrom;
@@ -299,5 +347,22 @@ console.log(`by tier: ${Object.entries(summary.byTier).map(([k, v]) => `${k} ${(
       `ended paid ${b.paid}, overtaken ${b.overtaken}, unpaid ${b.unpaid}, at the end ${b.atEnd}; the holder's downs ${b.holderDowns}: ` +
       `rose ${b.holderRises}, finished ${b.holderFinished}, bled out ${b.holderBled} (rise rate ${(100 * b.holderRiseRate).toFixed(1)}%)`,
   );
+if (OCCUPANCY && occupancySamples > 0) {
+  summary.occupancy = Object.fromEntries([...occupancy].map(([k, n]) => [k, Math.round((n / occupancySamples) * 1e5) / 1e5]));
+  if (mapIds.length === 1 && mapIds[0] === 'cordon') {
+    // Cordon's lanes by z (CONTRACT maps: alley -31..-23, street -12..6, car park 16..32), the gate yards by x.
+    const lane = (x, z) => (Math.abs(x) >= 37 ? 'gates' : z < -23 ? 'alley' : z < -12 ? 'north row' : z < 6 ? 'street' : z < 16 ? 'south row' : 'car park');
+    const share = {};
+    for (const [k, n] of occupancy) {
+      const [x, z] = k.split(',').map(Number);
+      const l = lane(x + 2, z + 2);
+      share[l] = (share[l] || 0) + n / occupancySamples;
+    }
+    summary.lanes = share;
+    console.log(`occupancy: ${Object.entries(share).map(([k, v]) => `${k} ${(100 * v).toFixed(1)}%`).join('  ')}`);
+    const eg = [...errandGoals].sort((a, b) => b[1] - a[1]).slice(0, 24);
+    console.log(`errand -> goal lane: ${eg.map(([k, n]) => `${k} ${((100 * n) / occupancySamples).toFixed(1)}%`).join(' | ')}`);
+  }
 }
 if (JSON_OUT) writeFileSync(JSON_OUT, JSON.stringify({ summary, rows }, null, 2));
+if (DOWNS_OUT) writeFileSync(DOWNS_OUT, JSON.stringify(downLog));

@@ -46,6 +46,34 @@ const DEBRIS = {
   soft: [0xb8b09c, 0.3],
 };
 
+/**
+ * The browser's decoder of a photo surface's files (CONTRACT 9.5): fetched, decoded off the main
+ * thread (createImageBitmap), read back as RGBA rows (row 0 the image's top). Null where there is
+ * no such thing (Node): photo surfaces then fall back to their generated stand-in.
+ * @returns {((url: string) => Promise<{width: number, height: number, data: Uint8ClampedArray}>) | null}
+ */
+function browserImageDecoder() {
+  if (typeof fetch !== 'function' || typeof createImageBitmap !== 'function') return null;
+  const canvasFor = (w, h) => {
+    if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h);
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    return c;
+  };
+  return async (url) => {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
+    const bitmap = await createImageBitmap(await res.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+    // Its size is read first: a closed bitmap reports 0 x 0.
+    const { width, height } = bitmap;
+    const g = /** @type {any} */ (canvasFor(width, height)).getContext('2d', { willReadFrequently: true });
+    g.drawImage(bitmap, 0, 0);
+    bitmap.close?.();
+    return g.getImageData(0, 0, width, height);
+  };
+}
+
 function mixHex(a, b, t) {
   const ch = (shift) => Math.round(((a >> shift) & 255) + (((b >> shift) & 255) - ((a >> shift) & 255)) * t);
   return (ch(16) << 16) | (ch(8) << 8) | ch(0);
@@ -71,6 +99,8 @@ export function createMaterials(options = {}) {
   /** @type {THREE.DataTexture | null} */
   let macroTexture = null;
   const reported = new Set();
+  /** Photo surfaces' files (9.5); options.decodeImage replaces it (tests), null turns them off. */
+  const decodeImage = options.decodeImage !== undefined ? options.decodeImage : browserImageDecoder();
 
   const report = (source, err) => {
     if (ctx?.debug?.reportError) ctx.debug.reportError(source, err);
@@ -292,7 +322,19 @@ export function createMaterials(options = {}) {
       if (cancelled()) break;
       try {
         const sent = remote.get(rec);
-        if (sent && (await sent)) {
+        if (store === surfaces && surfaces.isPhoto(rec) && surfaces.isStale(rec)) {
+          // A photo surface (9.5): its files, fetched and decoded here; the generated fallback where they fail.
+          try {
+            if (!decodeImage) throw new Error('no image decoder here');
+            await surfaces.loadPhoto(rec, decodeImage);
+            const upload = uploadJob(Object.values(rec.textures));
+            if (upload) await scheduler.run(upload);
+          } catch (err) {
+            rec.photoFailed = true;
+            if (decodeImage) report(`materials: photo surface ${rec.id}`, err);
+            if (!cancelled()) await generate(store, rec, (f) => tell((done + f) / total));
+          }
+        } else if (sent && (await sent)) {
           if (rec.textures) {
             const upload = uploadJob(Object.values(rec.textures));
             if (upload) await scheduler.run(upload);

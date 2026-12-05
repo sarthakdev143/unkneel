@@ -5,12 +5,15 @@
 //
 //   npx vite build && node tools/world-shots.mjs --out <dir> [--dist dist] [--port 3160]
 //       [--size 1366x768] [--quality low] [--query worldbake=0] [--maps drydock,sandhaven,railyard]
+//       [--poses "name:x,y,z,yawDeg,pitchDeg;..."]  these free-camera spots instead of the cinematic keys
+//       (a lane from a standing eye at 1.62 m and a kneeling one at 1.05 m: the maps brief's stills)
 //   node tools/world-shots.mjs --compare <dirA> <dirB> [--diff <dir>]
 //   node tools/world-shots.mjs --parity --out <dir> [...]   every map twice, from the build-time world
 //       assets and by code (?worldbake=0): the world meshes' hashes must be equal (exit 1 if not),
 //       and the pictures are compared
 //
-// Headless Chrome with the GPU (AGENTS.md rule 8). Never port 3000 (the live game).
+// Headless Chrome with the GPU (AGENTS.md rule 8), or as tools/lib/chrome.mjs says (CHROME, UNKNEEL_GL=swiftshader
+// on a GitHub runner). Never port 3000 (the live game).
 import { createRequire } from 'node:module';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,8 +27,8 @@ const arg = (name, fallback) => {
   return at >= 0 ? argv[at + 1] : fallback;
 };
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
-const LAUNCH = { executablePath: CHROME, headless: true, args: ['--use-angle=d3d11', '--enable-gpu'] };
+const { chromePath, glArgs } = await import('./lib/chrome.mjs');
+const LAUNCH = { executablePath: chromePath(), headless: true, args: glArgs() };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function shoot(overrides = {}) {
@@ -50,7 +53,13 @@ async function shoot(overrides = {}) {
       await page.goto(`http://127.0.0.1:${PORT}/?offline=1&map=${map}&dummies=0&mute=1&nohud=1&time=12&quality=${QUALITY}${EXTRA ? `&${EXTRA}` : ''}`);
       await page.waitForFunction(() => ['preround', 'live'].includes(window.__bl?.state?.()), null, { timeout: 180000, polling: 100 });
       await sleep(2500);
-      const shots = await page.evaluate(() => window.__bl.ctx.mapDef.cinematic.map((s) => ({ pos: s.pos, look: s.look })));
+      const POSES = arg('poses', '');
+      const named = POSES ? POSES.split(';').filter(Boolean).map((p) => {
+        const [name, c] = p.split(':');
+        const [x, y, z, yawDeg, pitchDeg] = c.split(',').map(Number);
+        return { name, at: [x, y, z, (yawDeg * Math.PI) / 180, (pitchDeg * Math.PI) / 180] };
+      }) : null;
+      const shots = named ? named : await page.evaluate(() => window.__bl.ctx.mapDef.cinematic.map((s) => ({ pos: s.pos, look: s.look })));
       const stats = await page.evaluate(() => {
         try {
           return window.__bl.exec('environment.stats');
@@ -75,17 +84,26 @@ async function shoot(overrides = {}) {
         return (h >>> 0).toString(16);
       });
       for (let i = 0; i < shots.length; i++) {
-        const { pos, look } = shots[i];
-        const dx = look[0] - pos[0];
-        const dy = look[1] - pos[1];
-        const dz = look[2] - pos[2];
-        const yaw = Math.atan2(-dx, -dz);
-        const pitch = Math.atan2(dy, Math.hypot(dx, dz));
-        await page.evaluate(([x, y, z, yw, p]) => window.__bl.ctx.game.setFreeCamera({ x, y, z, yaw: yw, pitch: p }), [pos[0], pos[1], pos[2], yaw, pitch]);
+        let at;
+        if (named) at = shots[i].at;
+        else {
+          const { pos, look } = shots[i];
+          const dx = look[0] - pos[0];
+          const dy = look[1] - pos[1];
+          const dz = look[2] - pos[2];
+          at = [pos[0], pos[1], pos[2], Math.atan2(-dx, -dz), Math.atan2(dy, Math.hypot(dx, dz))];
+        }
+        await page.evaluate(([x, y, z, yw, p]) => window.__bl.ctx.game.setFreeCamera({ x, y, z, yaw: yw, pitch: p }), at);
         // The eye adaptation (render/look.js) settles over a few seconds; particles drift regardless.
-        await sleep(6000);
-        await page.screenshot({ path: join(OUT, `${map}-${i}.png`) });
+        await sleep(Number(arg('settle', 6000)));
+        const file = named ? `${map}-${shots[i].name}.png` : `${map}-${i}.png`;
+        await page.screenshot({ path: join(OUT, file) });
+        const info = await page.evaluate(() => window.__bl.ctx.engine.getStats?.() ?? null).catch(() => null);
+        console.log(`SHOT ${file} ${JSON.stringify(info)}`);
       }
+      // What went wrong in the page (a texture that failed, a pack that timed out): the shots alone hide it.
+      const pageErrors = await page.evaluate(() => (window.__bl.errors || []).map((e) => `${e.source || ''}: ${e.message || e}`).slice(0, 12)).catch(() => []);
+      if (pageErrors.length) console.log(`ERRORS ${map}: ${JSON.stringify(pageErrors)}`);
       hashes[map] = { hash, asset: stats?.asset ?? null };
       console.log(`${map}: world hash ${hash}, ${shots.length} shots${stats ? `, build ${stats.buildMs} ms${stats.asset ? ` (asset ${stats.asset})` : ''}` : ''}${errors.length ? `, page errors: ${errors.join(' | ')}` : ''}`);
       await page.close();

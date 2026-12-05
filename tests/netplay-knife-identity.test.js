@@ -29,6 +29,8 @@
 // knife's streams and events are unchanged (this run's hand-built match has no ammo-drop list).
 // 2026-12-05 (killcam, MOST WANTED): `buildId` only again, for the killcam's `lag` (PROTOCOL 20) and
 // MOST WANTED's BOUNTY and SCORE.BOUNTY (PROTOCOL 21); the knife's streams and events are unchanged.
+// 2026-11-30 (maps): `buildId` only, for the Cordon kit's props and the photo surfaces (BUILD_ID hashes the
+// prop and surface catalogues); every stream hash as before.
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

@@ -9,7 +9,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PROPS, PROP_IDS } from '../shared/props.js';
-import { createEnvironment } from '../client/src/world/index.js';
+import { createEnvironment, kitsOf } from '../client/src/world/index.js';
 
 /** Props that draw parts no bullet-stopping box covers, which a player sees through. */
 const SEE_THROUGH = {
@@ -28,9 +28,31 @@ const SEE_THROUGH = {
   desk: 'a monitor and keyboard on top',
   antenna: 'an open lattice mast and a small dish, on a roof',
   dead_tree: 'bare branches',
+  // Kit props (Cordon): wall fixtures over a wall that stops what they would, and low soft dressing.
+  kit_aircon: 'a condenser on a wall, 2.5 m up',
+  kit_shutter_door: 'a shutter on a wall face',
+  kit_shutter_wide: 'a shutter on a wall face',
+  kit_shutter_low: 'a shutter on a wall face',
+  kit_security_light: 'a lamp on a wall',
+  kit_wall_lamp: 'a lamp on a wall',
+  kit_trash_bags: 'soft rubbish bags below the knee (0.57 m)',
+  kit_fire_escape: 'open steel grating and rails; the map floors and clips it',
+  kit_window: 'a glazed window on a wall face',
+  kit_shopfront: 'a shop window on a wall face',
+  kit_door: 'a door on a wall face',
+  kit_door_glass: 'a door on a wall face',
+  kit_pipe: 'a downpipe on a wall',
+  kit_pipe_head: 'a downpipe hopper on a wall, under the eaves',
+  kit_camera: 'a camera on a wall, 2.2 m up',
+  kit_power_box: 'a fuse box on a wall',
+  kit_shutter_graffiti: 'a shutter on a wall face',
+  kit_manhole: 'a cover flat in the road (4 cm)',
+  kit_tyres: 'dumped tyres below the knee (0.6 m)',
+  kit_crates_plastic: 'a plastic crate below the knee (0.25 m)',
+  kit_boxes: 'cardboard boxes (0.68 m): a kneeling head stays above them',
 };
 /** Props whose drawn-only parts hide what is behind them. */
-const SIGHT = ['sign_board', 'market_stall', 'awning', 'clothesline', 'bush', 'palm_tree'];
+const SIGHT = ['sign_board', 'market_stall', 'awning', 'clothesline', 'bush', 'palm_tree', 'kit_chalkboard'];
 
 /**
  * Share of rays through a sight box that must meet the model inside it, along its thinnest axis
@@ -45,6 +67,8 @@ async function make() {
   const env = createEnvironment();
   env.init({ debug: { reportError: (source, err) => assert.fail(`${source}: ${(err && err.message) || err}`), registerCommand() {} } });
   await env.dev.ready();
+  // Kit props are their packs' meshes (CONTRACT 9.7): every kit's, checked as drawn, not as stand-ins.
+  await env.dev.kits(kitsOf({ props: PROP_IDS.map((type) => ({ type })) }));
   return env;
 }
 

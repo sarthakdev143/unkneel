@@ -16,6 +16,7 @@ import { hexToLinear } from './util.js';
 import { withBakedAmbient } from './materialAccess.js';
 import { canPaint, createDecalAtlas, loadDecalFont } from './decalAtlas.js';
 import { DECAL_ART, GRAFFITI_COLORS } from './decalArt.js';
+import { loadDecalPhotos, paintPhoto } from './decalPhotos.js';
 
 const STENCIL_DEFAULT = 0xe6e2d6;
 const _lin = [0, 0, 0];
@@ -57,6 +58,8 @@ export function createDecalLayer(opts) {
   const requests = [];
   const contacts = [];
   const unknown = new Set();
+  /** Photo kinds a collected decal uses: build() fetches their photos before it paints the atlas. */
+  const photoKinds = new Set();
 
   /** Cell + colour of a decal kind. */
   function resolveArt(kind, text, colorHex, seed) {
@@ -71,6 +74,10 @@ export function createDecalLayer(opts) {
     }
     const variant = seed % art.variants;
     const name = art.alias || kind;
+    if (art.photo) {
+      photoKinds.add(name);
+      return { art, cell: atlas.cell(`${name}:${variant}`, art.w, art.h, paintPhoto(name, variant), 0), color: colorHex >= 0 ? colorHex : 0xffffff };
+    }
     const cell = atlas.cell(`${name}:${variant}`, art.w, art.h, art.paint, (variant + 1) * 7919 + name.length * 131);
     let color = colorHex >= 0 ? colorHex : art.tinted ? art.color : 0xffffff;
     if (kind === 'graffiti' && colorHex < 0) color = GRAFFITI_COLORS[(seed >>> 3) % GRAFFITI_COLORS.length];
@@ -97,7 +104,7 @@ export function createDecalLayer(opts) {
     const r = resolveArt(kind, text, colorHex, seed);
     if (!r) return;
     let mode = 'one';
-    if (kind === 'road_dash') mode = 'dash';
+    if (kind === 'road_dash' || kind === 'photo_dash') mode = 'dash';
     else if (r.art.tile) mode = 'tile';
     else if (r.art.tileU) mode = 'tileU';
     requests.push({ cell: r.cell, pos, n, u, v, w, h, color: r.color, alpha: opacity, mode, wet: !!r.art.wet, aspect: r.art.w / r.art.h });
@@ -292,7 +299,7 @@ export function createDecalLayer(opts) {
       if (layer.empty || !canPaint()) return null;
       if (contacts.length > 0) atlas.white();
       slicer.suspend();
-      await loadDecalFont();
+      await Promise.all([loadDecalFont(), loadDecalPhotos(photoKinds, opts.report)]);
       slicer.resume();
       if (await slicer.pause()) return null;
       const texture = await atlas.render(slicer);

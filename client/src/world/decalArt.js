@@ -425,5 +425,11 @@ export const DECAL_ART = {
   road_dash: { w: 192, h: 24, variants: 2, paint: paint.road_line, tinted: true, color: 0xd8d4c4, alias: 'road_line' },
   arrow: { w: 256, h: 128, variants: 1, paint: paint.arrow, tinted: true, color: 0xd8d4c4 },
   graffiti: { w: 352, h: 176, variants: 3, paint: paint.graffiti, tinted: true, color: 0xd8d4c4 },
+  // Photo kinds (decalPhotos.js): the cell is the photo, untinted; `variants` is how many photos the kind has.
+  photo_streaks: { w: 256, h: 128, variants: 3, photo: true },
+  photo_streak: { w: 64, h: 256, variants: 1, photo: true },
+  photo_patch: { w: 256, h: 256, variants: 1, photo: true },
+  photo_line: { w: 256, h: 32, variants: 1, photo: true, tileU: true },
+  photo_dash: { w: 256, h: 32, variants: 1, photo: true, alias: 'photo_line' },
 };
 export const GRAFFITI_COLORS = [0xd8d4c4, 0x8a2f28, 0x1c1c1c, 0x2e4a66, 0x3f6b4a];

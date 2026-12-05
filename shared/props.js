@@ -325,6 +325,102 @@ const RAW = [
     light: { offset: [0, 1.2, 0], color: 0xff9a4a, intensity: 14, range: 9, flicker: 0.6 },
     desc: 'Scorched, perforated oil drum with a low flame, embers and heat shimmer above the rim.',
   },
+  // ------------------------------------------------------------- kit ----
+  // Real CC0 models (Poly Haven), decimated and baked onto the Cordon atlas (tools/assets/kit,
+  // client/src/world/kits/pack.js): no builder file. The boxes hug the source mesh in bands
+  // (`node build.mjs cordon --boxes`); wall fixtures (shutters, lamps, AC) do not collide.
+  {
+    id: 'kit_barrier', kit: 'cordon', name: 'Road Barrier', category: 'barrier', size: [1.56, 0.84, 0.65], surface: 'concrete',
+    boxes: [box(-0.778, 0, -0.324, 0.778, 0.3, 0.324), box(-0.776, 0.3, -0.18, 0.776, 0.55, 0.185), box(-0.775, 0.55, -0.13, 0.775, 0.831, 0.11)],
+    desc: 'Weathered precast concrete road barrier, striped, kneel shoot-over height.',
+  },
+  {
+    id: 'kit_barrier_tall', kit: 'cordon', name: 'Tall Road Barrier', category: 'barrier', size: [1.58, 1.12, 0.46], surface: 'concrete',
+    boxes: [box(-0.788, 0, -0.226, 0.788, 0.35, 0.226), box(-0.785, 0.35, -0.165, 0.785, 0.75, 0.205), box(-0.788, 0.75, -0.08, 0.788, 1.112, 0.17)],
+    desc: 'Tall concrete traffic barrier with a sloped face.',
+  },
+  {
+    id: 'kit_car', kit: 'cordon', name: 'Covered Car', category: 'vehicle', size: [1.8, 1.42, 4.4], surface: 'fabric', pen: INF,
+    boxes: [box(-0.899, 0, -2.195, 0.899, 0.62, 2.195), box(-0.892, 0.62, -2.175, 0.892, 1.0, 2.105), box(-0.772, 1.0, -1.895, 0.772, 1.411, 0.935)],
+    desc: 'Parked car under a dusty fitted cover, kneel-hide height.',
+  },
+  {
+    id: 'kit_utility_box', kit: 'cordon', name: 'Utility Cabinet', category: 'industrial', size: [0.92, 1.12, 0.43], surface: 'painted_metal',
+    desc: 'Green street utility cabinet with warning labels.',
+  },
+  {
+    id: 'kit_trash_can', kit: 'cordon', name: 'Metal Bin', category: 'street', size: [0.66, 0.91, 0.56], surface: 'metal_rust', pen: 0.6,
+    boxes: [box(-0.328, 0, -0.279, 0.328, 0.906, 0.279)],
+    desc: 'Rusted galvanised dustbin with side handles.',
+  },
+  { id: 'kit_aircon', kit: 'cordon', name: 'Wall AC Unit', category: 'industrial', size: [0.8, 0.93, 0.38], surface: 'painted_metal', collide: false, bulletPass: true, desc: 'Rusted outdoor AC condenser on a wall bracket; origin at the wall, reaching -Z.' },
+  { id: 'kit_shutter_door', kit: 'cordon', name: 'Roller Shutter Door', category: 'street', size: [1.08, 2.4, 0.3], surface: 'metal_corrugated', collide: false, bulletPass: true, desc: 'Closed steel roller shutter with its box; origin at the wall, reaching -Z.' },
+  { id: 'kit_shutter_wide', kit: 'cordon', name: 'Roller Shutter Front', category: 'street', size: [2.1, 1.85, 0.3], surface: 'metal_corrugated', collide: false, bulletPass: true, desc: 'Wide shop-front roller shutter; origin at the wall, reaching -Z.' },
+  { id: 'kit_shutter_low', kit: 'cordon', name: 'Roller Shutter Window', category: 'street', size: [1.6, 1.56, 0.17], surface: 'metal_corrugated', collide: false, bulletPass: true, desc: 'Window roller shutter; origin at the wall, reaching -Z.' },
+  {
+    id: 'kit_street_lamp', kit: 'cordon', name: 'Street Lamp', category: 'street', size: [0.72, 3.88, 0.4], surface: 'metal_plate',
+    boxes: [box(-0.155, 0, -0.155, 0.155, 2.6, 0.155), box(-0.357, 2.6, -0.198, 0.357, 3.871, 0.198)],
+    desc: 'Old cast-iron street lamp with a lantern head.',
+  },
+  { id: 'kit_security_light', kit: 'cordon', name: 'Security Light', category: 'street', size: [0.32, 0.53, 0.42], surface: 'painted_metal', collide: false, bulletPass: true, desc: 'Wall-mounted security floodlight; origin at the wall, reaching -Z.' },
+  { id: 'kit_wall_lamp', kit: 'cordon', name: 'Wall Lamp', category: 'industrial', size: [0.27, 0.43, 0.14], surface: 'metal_plate', collide: false, bulletPass: true, desc: 'Caged industrial wall lamp; origin at the wall, reaching -Z.' },
+  {
+    id: 'kit_hydrant', kit: 'cordon', name: 'Fire Hydrant', category: 'street', size: [0.29, 0.8, 0.33], surface: 'painted_metal',
+    boxes: [box(-0.142, 0, -0.164, 0.142, 0.799, 0.164)],
+    desc: 'Aged cast-iron fire hydrant with chained caps.',
+  },
+  {
+    id: 'kit_sandbags', kit: 'cordon', name: 'Bagged Wall', category: 'barrier', size: [2.12, 0.84, 0.54], surface: 'sandbag',
+    boxes: [box(-1.059, 0, -0.266, 1.059, 0.84, 0.266)],
+    desc: 'Low wall of stacked cement sacks, kneel shoot-over height.',
+  },
+  { id: 'kit_trash_bags', kit: 'cordon', name: 'Rubbish Bags', category: 'street', size: [1.08, 0.58, 0.94], surface: 'fabric', collide: false, bulletPass: true, desc: 'Three tied black rubbish bags.' },
+  {
+    id: 'kit_barrel', kit: 'cordon', name: 'Steel Drum', category: 'crate', size: [0.65, 0.93, 0.65], surface: 'painted_metal', pen: 0.7,
+    boxes: [box(-0.322, 0, -0.324, 0.322, 0.93, 0.324)],
+    desc: 'Worn, dented steel oil drum.',
+  },
+  {
+    id: 'kit_crates', kit: 'cordon', name: 'Crate Stack', category: 'crate', size: [1.28, 0.92, 0.6], surface: 'wood_crate', pen: 0.35,
+    boxes: [box(-0.626, 0, -0.265, 0.626, 0.455, 0.265), box(-0.637, 0.455, -0.297, 0.637, 0.92, 0.297)],
+    desc: 'Two stacked wooden military crates, kneel shoot-over height.',
+  },
+  {
+    id: 'kit_crates_tall', kit: 'cordon', name: 'Tall Crate Stack', category: 'crate', size: [1.28, 1.38, 0.61], surface: 'wood_crate', pen: 0.35,
+    boxes: [box(-0.626, 0, -0.265, 0.626, 0.455, 0.265), box(-0.635, 0.455, -0.289, 0.635, 0.91, 0.289), box(-0.64, 0.91, -0.305, 0.64, 1.375, 0.305)],
+    desc: 'Three stacked wooden military crates, kneel-hide height.',
+  },
+  {
+    id: 'kit_planter', kit: 'cordon', name: 'Planter Box', category: 'street', size: [0.93, 0.86, 0.67], surface: 'wood_planks', pen: INF,
+    boxes: [box(-0.462, 0, -0.333, 0.462, 0.855, 0.333)],
+    desc: 'Weathered timber planter full of earth.',
+  },
+  { id: 'kit_fire_escape', kit: 'cordon', name: 'Fire Escape Landing', category: 'industrial', size: [4.8, 1.76, 1.39], surface: 'metal_plate', collide: false, bulletPass: true, desc: 'Steel fire-escape landing with its railing; the map builds its floor and clips.' },
+  // Facade and street dressing (2026-11-30): nothing here collides; the walls and the cover do.
+  { id: 'kit_window', kit: 'cordon', name: 'Steel Window', category: 'street', size: [1.56, 1.75, 0.22], surface: 'glass', collide: false, bulletPass: true, desc: 'Steel-framed factory window, glazed; origin at the wall, reaching -Z.' },
+  { id: 'kit_shopfront', kit: 'cordon', name: 'Shop Window', category: 'street', size: [2.84, 2.02, 0.27], surface: 'glass', collide: false, bulletPass: true, desc: 'Wide glazed shop window with its sill; origin at the wall, reaching -Z.' },
+  { id: 'kit_door', kit: 'cordon', name: 'Door', category: 'street', size: [1.12, 2.26, 0.23], surface: 'wood_planks', collide: false, bulletPass: true, desc: 'Panelled street door in its frame; origin at the wall, reaching -Z.' },
+  { id: 'kit_door_glass', kit: 'cordon', name: 'Glazed Door', category: 'street', size: [1.48, 2.81, 0.44], surface: 'glass', collide: false, bulletPass: true, desc: 'Glazed entrance door with a fanlight; origin at the wall, reaching -Z.' },
+  { id: 'kit_pipe', kit: 'cordon', name: 'Downpipe', category: 'industrial', size: [0.16, 3.0, 0.16], surface: 'metal_plate', collide: false, bulletPass: true, desc: 'Three metres of galvanised downpipe, 11 cm off the wall (origin on the wall, reaching -Z); stacked by the map.' },
+  { id: 'kit_pipe_head', kit: 'cordon', name: 'Downpipe Head', category: 'industrial', size: [0.34, 0.37, 0.34], surface: 'metal_plate', collide: false, bulletPass: true, desc: 'The hopper at the top of a downpipe; origin on the wall, reaching -Z.' },
+  {
+    id: 'kit_pole', kit: 'cordon', name: 'Utility Pole', category: 'street', size: [1.21, 6.13, 0.87], surface: 'wood_planks',
+    boxes: [box(-0.082, 0, -0.082, 0.082, 3.6, 0.082), box(-0.355, 3.6, -0.431, 0.355, 5.2, 0.431), box(-0.605, 5.2, -0.431, 0.605, 6.13, 0.431)],
+    desc: 'Timber utility pole with its fittings and cross-arm (out of reach overhead).',
+  },
+  { id: 'kit_tyres', kit: 'cordon', name: 'Old Tyres', category: 'street', size: [1.05, 0.6, 0.75], surface: 'rubber', collide: false, bulletPass: true, anyYaw: true, desc: 'Three dumped tyres and one leaning on them.' },
+  { id: 'kit_crates_plastic', kit: 'cordon', name: 'Plastic Crate', category: 'street', size: [0.51, 0.25, 0.41], surface: 'rubber', collide: false, bulletPass: true, anyYaw: true, desc: 'A plastic delivery crate left out.' },
+  { id: 'kit_boxes', kit: 'cordon', name: 'Cardboard Boxes', category: 'street', size: [0.88, 0.68, 0.58], surface: 'fabric', collide: false, bulletPass: true, anyYaw: true, desc: 'Three cardboard boxes left out.' },
+  { id: 'kit_manhole', kit: 'cordon', name: 'Manhole Cover', category: 'street', size: [0.69, 0.07, 0.69], surface: 'metal_plate', collide: false, bulletPass: true, anyYaw: true, desc: 'Cast-iron cover in its frame, 4 cm proud of the ground (origin at ground level).' },
+  { id: 'kit_camera', kit: 'cordon', name: 'Security Camera', category: 'street', size: [0.14, 0.21, 0.39], surface: 'painted_metal', collide: false, bulletPass: true, desc: 'Wall-mounted CCTV camera; origin at the wall, reaching -Z.' },
+  { id: 'kit_power_box', kit: 'cordon', name: 'Fuse Box', category: 'industrial', size: [0.46, 0.5, 0.4], surface: 'painted_metal', collide: false, bulletPass: true, desc: 'Wall fuse box with its door hanging open; origin at the wall, reaching -Z.' },
+  { id: 'kit_shutter_graffiti', kit: 'cordon', name: 'Tagged Shutter', category: 'street', size: [0.98, 1.55, 0.15], surface: 'metal_corrugated', collide: false, bulletPass: true, desc: 'Narrow roller shutter covered in graffiti; origin at the wall, reaching -Z.' },
+  {
+    id: 'kit_chalkboard', kit: 'cordon', name: 'Pavement Sign', category: 'street', size: [0.92, 1.51, 0.76], surface: 'wood_planks', collide: false, bulletPass: true,
+    // The two boards of the A-frame hide what is behind them. Quarter turns only (an axis-aligned box).
+    sight: [box(-0.44, 0.12, -0.3, 0.44, 1.45, 0.3)],
+    desc: 'A-frame chalkboard sign outside a shop.',
+  },
 ];
 
 function freezeBox(b, def) {
@@ -361,6 +457,7 @@ export const PROP_LIST = Object.freeze(
       sway: raw.sway === true,
       decals: raw.decals === true,
       desc: raw.desc,
+      kit: raw.kit || null,
       boxes: /** @type {any} */ (null),
       sight: /** @type {any} */ (null),
     };

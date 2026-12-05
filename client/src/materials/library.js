@@ -125,10 +125,69 @@ export function createSurfaceStore(env) {
 
   const wantedSize = (meta) => pow2(env.textureSize() * (meta.res ?? 1));
 
+  /**
+   * A photo surface's maps (meta.photo: {[size]: [colour, normal, orm] urls}, CONTRACT 9.5): the set
+   * for the largest size not above the one the preset wants (else the smallest there is).
+   */
+  function photoSizeFor(meta) {
+    const sizes = Object.keys(meta.photo).map(Number).sort((a, b) => a - b);
+    // The preset's texture size, not meta.res (that sizes only the generated fallback).
+    const want = pow2(env.textureSize());
+    return sizes.filter((n) => n <= want).pop() || sizes[0];
+  }
+  /** A surface drawn from photographs that have not failed to load. */
+  const isPhoto = (rec) => !rec.photoFailed && !!defOf(rec.id).meta.photo;
+
   /** True when the record has no textures or they no longer match the quality / generator. */
   function isStale(rec) {
     const def = rec.failed ? rec.def : defOf(rec.id);
+    if (isPhoto(rec)) return !rec.textures || rec.photoSize !== photoSizeFor(def.meta);
     return !rec.textures || rec.def !== def || rec.size !== wantedSize(def.meta);
+  }
+
+  /**
+   * Load a photo surface's maps for the preset (warmup, on the main thread: they are files, not
+   * generated) and swap them into its materials in place. `decode(url)` gives RGBA pixels, row 0 the
+   * image's top; the library's rows start at v = 0, the bottom, so they are flipped. The colour keeps
+   * its four channels (alpha 255: tinted everywhere); normal and ORM keep two (x, y; occlusion,
+   * roughness), as generated surfaces have them, so both kinds share their programs.
+   * @param {any} rec @param {(url: string) => Promise<{width: number, height: number, data: Uint8ClampedArray}>} decode
+   */
+  async function loadPhoto(rec, decode) {
+    const def = defOf(rec.id);
+    const size = photoSizeFor(def.meta);
+    const images = await Promise.all(def.meta.photo[size].map((url) => decode(url)));
+    const rows = (img, channels) => {
+      const { width: w, height: h, data } = img;
+      if (w !== h) throw new Error(`${rec.id}: a photo map must be square (${w} x ${h})`);
+      const out = new Uint8Array(w * h * channels);
+      for (let y = 0; y < h; y++) {
+        const from = (h - 1 - y) * w * 4;
+        for (let x = 0; x < w; x++) for (let c = 0; c < channels; c++) out[(y * w + x) * channels + c] = data[from + x * 4 + c];
+      }
+      return out;
+    };
+    const [a, n, o] = images;
+    const aniso = env.anisotropy();
+    const old = rec.textures;
+    rec.textures = {
+      map: makeDataTexture(rows(a, 4), a.width, 4, true, aniso, `${rec.id}:photo`),
+      normal: makeDataTexture(rows(n, 2), n.width, 2, false, aniso, `${rec.id}:photo-normal`),
+      orm: makeDataTexture(rows(o, 2), o.width, 2, false, aniso, `${rec.id}:photo-orm`),
+    };
+    rec.def = def;
+    rec.size = wantedSize(def.meta);
+    rec.photoSize = size;
+    rec.standIn = false;
+    if (rec.job && !rec.job.remote) rec.job = null;
+    rec.bytes = textureBytes(a.width, 4) + textureBytes(n.width, 2) + textureBytes(o.width, 2);
+    // The colour averages 0.5 in linear light per channel (tools/assets/kit): twice the tint is the photo.
+    rec.uniforms.blGain.value = 2;
+    rec.uniforms.blCoatMetal.value = 0;
+    rec.uniforms.blTileInv.value = 1 / def.meta.tile;
+    for (const mat of rec.materials) point(mat, rec);
+    if (old) for (const tex of Object.values(old)) tex.dispose();
+    return rec.textures;
   }
 
   function startJob(rec) {
@@ -144,7 +203,7 @@ export function createSurfaceStore(env) {
    * null when there is nothing to make or it must be made here (a record that already failed).
    */
   function workerRequest(rec) {
-    if (rec.failed || !isStale(rec)) return null;
+    if (rec.failed || isPhoto(rec) || !isStale(rec)) return null;
     const def = defOf(rec.id);
     return { req: { kind: 'surface', id: rec.id, size: wantedSize(def.meta), source: def.source === 'file' ? 'file' : 'generic' }, def };
   }
@@ -260,6 +319,8 @@ export function createSurfaceStore(env) {
     record,
     ensure,
     isStale,
+    isPhoto,
+    loadPhoto,
     startJob,
     workerRequest,
     complete,

@@ -227,6 +227,7 @@
  * @property {boolean} sway          has wind-animated parts
  * @property {boolean} decals        at least one box takes bullet-hole decals (see PropBox.decals)
  * @property {string} desc           one-line visual description (the visual brief)
+ * @property {string|null} kit       the map kit whose pack draws it (CONTRACT 9.7, Kit packs); null: a procedural builder in client/src/world/props/
  */
 /** @typedef {'floor'|'wall'|'roof'|'block'|'step'|'trim'|'barrier'|'prop'} SolidKind */
 /**
@@ -365,8 +366,10 @@
  * @property {number} skyRayleigh
  * @property {number} skyMie         mieCoefficient
  * @property {number} skyMieG        mieDirectionalG
+ * @property {number} skyClouds      cloud cover of the visible sky, 0..1 (the Sky addon's cloudCoverage; 0 = clear)
  * @property {number} ambientIntensity  image-based lighting multiplier
  * @property {number} interiorAmbient  0..1 extra ambient the baker adds under roofs (0 = none)
+ * @property {{color: number, intensity: number}} groundBounce  warm light off the ground and sunlit walls into the shade: a hemisphere light's ground half (sRGB colour; intensity 0 = none), occluded by the bake like the sky
  * @property {number} fogColor       sRGB 0xRRGGBB
  * @property {number} fogDensity     exponential fog density
  * @property {number} exposure       tone mapping exposure

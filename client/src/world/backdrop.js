@@ -31,10 +31,12 @@ const THEMES = {
   harbour: { near: 0x6f6e68, far: 0x5c5f58, relief: 0.6, hills: 10, berm: 0, seabed: 0x1c2a2c, foliage: 0xc4c8b4 },
   desert: { near: 0xb9a47c, far: 0xc4ac82, relief: 3.2, hills: 46, berm: 0, seabed: 0x6a5c44, foliage: 0xd6d0b0 },
   range: { near: 0x5c5546, far: 0x4c5038, relief: 2.0, hills: 22, berm: 3.6, seabed: 0x2a3028, foliage: 0xc8ccb8 },
+  // Cordon (maps 2026-11-30): the rest of a cold city, flat streets of photo asphalt out to the haze.
+  city: { near: 0x6a6a68, far: 0x5e6064, relief: 0.15, hills: 4, berm: 0, seabed: 0x2a2c30, foliage: 0xb8bcb4 },
 };
 
 const themeOf = (mapDef) => (THEMES[mapDef.lighting?.backdrop] ? mapDef.lighting.backdrop : 'range');
-const terrainSurface = (themeId) => (themeId === 'desert' ? 'sand' : themeId === 'harbour' ? 'concrete' : 'dirt');
+const terrainSurface = (themeId) => (themeId === 'desert' ? 'sand' : themeId === 'harbour' ? 'concrete' : themeId === 'city' ? 'city_asphalt' : 'dirt');
 
 /**
  * Surface ids the backdrop of a map draws with, so the build can warm them up
@@ -332,7 +334,7 @@ export async function buildBackdrop(mapDef, env) {
   } else atlas?.texture.dispose();
 
   // ---- smoke on the horizon ------------------------------------------------------
-  const plumeCount = themeId === 'harbour' ? 4 : themeId === 'desert' ? 2 : 2;
+  const plumeCount = themeId === 'harbour' ? 4 : themeId === 'city' ? 3 : 2;
   const plumes = new MeshBuilder({ color: 0 }, 256);
   const plumeAttr = [];
   for (let n = 0; n < plumeCount; n++) {

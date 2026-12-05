@@ -431,7 +431,8 @@ test('createEngine exposes every member of CONTRACT 9.4 before init', () => {
     });
     return n;
   };
-  assert.deepEqual(kinds(engine.scene), { dir: 1, spot: 9, other: 0 }, '1 sun + 6 static + 3 dynamic');
+  // other: the ground bounce (LightingPreset.groundBounce), a hemisphere light that is dark on a map without one.
+  assert.deepEqual(kinds(engine.scene), { dir: 1, spot: 9, other: 1 }, '1 sun + 6 static + 3 dynamic + the ground bounce');
   assert.deepEqual(kinds(engine.viewScene), { dir: 1, spot: 5, other: 0 });
   // Calls that peers may make before or without a renderer never throw.
   engine.setStaticLights([]);
@@ -1031,10 +1032,20 @@ test('firstmin-2, sun glare: the sun\'s place on screen and a strength that fade
   assert.match(glare[1], /smoothstep\( [\d.]+, [\d.]+, luma\( col \) \* uExposure \)/, 'gated by the pixel\'s brightness');
 });
 
+/**
+ * Maps that keep a shade floor instead of the sky-fill cap (the lead, 2026-11-30): what the shaded wall at
+ * eye level measured against the sunlit one on the map's HD 4000 stills, and the most sky fill allowed.
+ */
+const SHADE_FLOOR = {
+  // Cordon: the alley's shaded wall at eye level 0.32 of its sunlit one on high, 0.25 on low (HD 4000 stills,
+  // 2026-11-30; 0.03 and 0.01 under the cap), the two gates' views within 2 of each other in mean brightness.
+  cordon: { maxSky: 0.75 },
+};
+
 test('firstmin-2, the world\'s look: every map is graded (contrast, split tone, vignette) and hazed with depth, its shade no flat wash of sky light', async () => {
   const { initMaps, loadMap, availableMapIds } = await import('../shared/maps/index.js');
   await initMaps({ build: true });
-  for (const id of ['drydock', 'sandhaven', 'railyard', 'testrange']) {
+  for (const id of ['drydock', 'sandhaven', 'railyard', 'cordon', 'testrange']) {
     assert.ok(availableMapIds().includes(id), id);
     const L = (await loadMap(id)).lighting;
     // Haze you can see at fighting range: 7-16% of the fog's colour at 40 m (FogExp2); Railyard's no more than main's.
@@ -1052,7 +1063,21 @@ test('firstmin-2, the world\'s look: every map is graded (contrast, split tone, 
     assert.ok(L.grade.splitTone >= 0.55, `${id}: split tone ${L.grade.splitTone}`);
     assert.ok(L.grade.vignette >= 0.32, `${id}: vignette ${L.grade.vignette}`);
     assert.ok(L.grade.saturation <= 0.92, `${id}: saturation ${L.grade.saturation}`);
-    // The sky's fill no more than 0.36 of the sun: the shade side reads as shade.
-    assert.ok(L.ambientIntensity / L.sunIntensity <= 0.36, `${id}: sky ${L.ambientIntensity} to sun ${L.sunIntensity}`);
+    // The sky's fill no more than 0.36 of the sun: the shade side reads as shade. Except on a map whose
+    // streets are canyons: there half of every frame is a wall facing away from the sun, and capped like the
+    // open maps it went near black (an enemy stood against it unseen). Such a map holds a shade floor
+    // instead, measured on its stills: the shaded wall at eye level at least a quarter of the sunlit one
+    // (SHADE_FLOOR), with its sky fill and a warm ground bounce (groundBounce) still under the sun.
+    if (SHADE_FLOOR[id]) {
+      assert.ok(L.ambientIntensity / L.sunIntensity <= SHADE_FLOOR[id].maxSky, `${id}: sky ${L.ambientIntensity} to sun ${L.sunIntensity}`);
+      // The bounce's light (intensity times its colour's linear luminance) stays under the sun's.
+      const lin = (c) => ((c / 255) <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4);
+      const g = L.groundBounce ? L.groundBounce.color : 0;
+      const lum = 0.2126 * lin((g >> 16) & 255) + 0.7152 * lin((g >> 8) & 255) + 0.0722 * lin(g & 255);
+      assert.ok(L.groundBounce && L.groundBounce.intensity > 0 && L.groundBounce.intensity * lum < L.sunIntensity, `${id}: a ground bounce under the sun`);
+    } else {
+      assert.ok(L.ambientIntensity / L.sunIntensity <= 0.36, `${id}: sky ${L.ambientIntensity} to sun ${L.sunIntensity}`);
+      assert.ok(!L.groundBounce || L.groundBounce.intensity === 0, `${id}: no ground bounce`);
+    }
   }
 });
