@@ -373,7 +373,7 @@ test('player: a queued cue keeps its bus and send, and is dropped when its momen
 });
 
 /** A minimal ctx for the wiring: real bus, fake game. */
-function wire() {
+function wire(extra = {}) {
   const r = rig();
   const events = createEventBus({ onError: (err) => { throw err; } });
   const calls = { muffle: [], tinnitus: [], ui: [] };
@@ -381,7 +381,7 @@ function wire() {
   const ctx = { events, world: null, game: { getLocalView: () => ({ active: true, alive: true, x: 0, y: 1.6, z: 0, health: 100 }), getLocalState: () => local } };
   const vitals = { setMuffle: (a, s) => calls.muffle.push([a, s]), tinnitus: (a, s) => calls.tinnitus.push([a, s]), reset() {} };
   let clock = 100;
-  const wiring = createWiring({ ctx, bank: r.bank, player: r.player, vitals, graph: r.graph, playUi: (id) => calls.ui.push(id), now: () => clock, random: steady });
+  const wiring = createWiring({ ctx, bank: r.bank, player: r.player, vitals, graph: r.graph, playUi: (id) => calls.ui.push(id), now: () => clock, random: steady, music: extra.music });
   return { ...r, ctx, events, calls, wiring, local, tick: (s) => (clock += s) };
 }
 const idOf = (bank, started) => bank.records.find((rec) => rec.buffers.includes(started.buffer))?.id;
@@ -956,6 +956,17 @@ test('wiring: victory and defeat start on the audio clock at once, never through
     assert.ok(Math.abs(s.when - (w.graph.ac.currentTime + OUTCOME_STING_DELAY)) < 1e-9, 'scheduled on the audio clock');
     assert.equal(s.bus, 'stings');
   }
+});
+
+test('wiring: the win still lands when a victory track plays under it: the sting is the moment, the track is the bed', () => {
+  const played = [];
+  const music = { has: (slot) => slot === 'victory', play: (slot) => played.push(slot) };
+  const w = wire({ music });
+  w.bank.buffer(w.bank.get('sting:victory'), 0, w.graph.ac, true);
+  w.events.emit(EV.MATCH_END, { result: {}, outcome: 'victory' });
+  const s = w.graph.started.at(-1);
+  assert.equal(idOf(w.bank, s), 'sting:victory', 'the hit at the win is not silenced by a track');
+  assert.equal(s.bus, 'stings');
 });
 
 test('wiring: KILL_STEPS are gentle: five steps up from the recorded pitch, 5 semitones at most in all', () => {

@@ -6864,12 +6864,17 @@ getSoundIds() -> string[]
   (0.7²), so at the default sliders every sting is exactly as loud as before (tests/audio-mix: each sting's effective
   default gain equals main's). The alert stings (the rise, medals, announcements, the countdown) stay on `ui`.
 - **Reactive music** (`audio/reactiveMusic.js`, a chunk; the decisions in `audio/musicIntensity.js`, pure; bounty,
-  2026-11-30). **Nothing ships**: no track and nothing synthesised; the owner picks recorded tracks. The manifest's
+  2026-11-30). **The three beds ship** (recorded music, never synthesised: the Dark Sci-Fi Audio Pack by SRG774,
+  CC0 1.0; the owner, 2026-12-06, "good bg music", and the house's rule, recorded or silent): `calm` (Airy),
+  `lift` (Pulse), `final` (Urgent). The manifest's
   reactive slots `calm`, `lift`, `final` (files `client/public/music/<slot>.<ext>`, their tempo from
   `client/public/music/tempo.json`, `{"calm": 96}` or `{"calm": {"bpm": 96, "beats": 4}}`, listed as the manifest's
   `tempo`, `parseTempo`: 40–240 BPM, 2–12 beats) are played in a match instead of `match`; an empty or missing manifest
   lists none, the chunk is never fetched and nothing plays (`scene.js` hands the match to it only when
-  `music.reactive()`). **States**: `calm` (normal play, the pre-round), `lift` (the local player's life streak
+  `music.reactive()`). **No tempo ships with them**: the pack's beds have no beat a grid explains (the measured
+  share of onsets a grid catches is under half on all three, `tools/music/measured.json`), so a switch is the
+  1.5 s crossfade from now, not a bar-aligned one; a track with a tempo (a drop-in of the owner's, or a
+  future pack) is still read from `tempo.json` and crossfades on its bar line. **States**: `calm` (normal play, the pre-round), `lift` (the local player's life streak
   `LIFT_STREAK` 3+, from its score row, or it holds the bounty), `final` (`LIVE` only: the last `FINAL_MS` 60 s of a
   timed match, or either side within `FINAL_KILLS` 5 of the score limit (FFA: the leader; Gun Game: the leader's kills,
   `scoreAlpha`, within `FINAL_RUNGS` 2 of the ladder's 9, about two rungs from the knife since a promotion is a kill); once final, final to the match's end); lift goes back to calm `LIFT_HOLD_MS` (4 s) after its reason went.
@@ -6886,7 +6891,15 @@ getSoundIds() -> string[]
   match decides); `audio.stats` reports `reactive`.
   Drop-in tracks (`client/public/music/<menu|match|victory|defeat|calm|lift|final>.<ext>`, listed by the build in
   `music/manifest.json`, see docs/MUSIC.md) stream through the music bus in place of the synthesised
-  menu theme and end-of-match stings. The synthesised catalogue renders in the bank's worker from the first gesture (or a
+  menu theme and end-of-match stings. **Six ship** (2026-12-06): `menu` (Title), `calm` (Airy), `lift` (Pulse),
+  `final` (Urgent), `victory` (Victory), `defeat` (Transmission), all from the Dark Sci-Fi Audio Pack by SRG774
+  (CC0 1.0: `client/public/music/LICENSES.md`, and the game's own licence page lists it). No `match` bed ships:
+  the reactive slots play in a match. Each file is an Ogg Vorbis loop (the pack's own note: a slight crossfade
+  when looping these tracks), cut to its slot's length, mastered at -14 LUFS (BS.1770) like every other track
+  and measured from the encoded file (`tools/music/measured.json`); the build is `tools/music/build.mjs` and
+  the fetch `tools/music/fetch.mjs`, which reads the licence off the pack's page before it downloads anything.
+  A track does **not** silence the end-of-match sting: the sting is the moment (the hit at the win), the track
+  the bed under the results (`wiring.js`, `MATCH_END`). The synthesised catalogue renders in the bank's worker from the first gesture (or a
   page that already had one) in priority order, the menu theme second, except when the page is not on its way to Home
   (CrazyGames' boot, whose launch goes into a match, or a match): then it is last of the first takes (coldstart: its
   2 s of rendering ran through the match load) and Home asks for it when it shows. 3D sources use
@@ -7009,9 +7022,21 @@ getSoundIds() -> string[]
   mono. A surface's footsteps are six steps of one walk (consecutive where the walk allows), and each player's steps alternate
   the even and the odd takes (`bank.foot`: the two feet), never the take played last.
 - **Recorded or silent** (`RECORDED_OR_SILENT` in `audio/index.js`; the owner, 2026-11-30: silence beats synth): `ui:xp`, `ui:unlock` and
-  `ui:complete` have no recorded file yet, and their recipes never play: `playUi` stays silent for them until a
+  `ui:complete` play their recording or nothing, and their recipes never play: `playUi` stays silent for them until a
   recorded file is in `SAMPLE_FILES` and installed (`sampled`; a one-line manifest change), and if its files cannot be had.
-  tests/audio-graph fails if a UI id with no recorded file is left out of the set.
+  tests/audio-graph fails if a UI id with no recorded file is left out of the set. (Their recordings came with the rest of
+  the stings on 2026-12-06: see below.)
+- **The stings that had no recording** (2026-12-06; `tools/sfx/stingRecipes.mjs`, the family's DNA in `tools/sfx/dna.mjs`).
+  Fifteen ids the game has always asked for and the player never heard: `sting:medal`, `sting:medal_big`, `sting:score`,
+  `sting:sweep`, `sting:sweep_enemy`, `sting:announce`, `sting:announce_good`, `sting:announce_bad`, `sting:death`,
+  `sting:countdown`, `sting:countdown_final`, `sting:draw`, `ui:xp`, `ui:unlock`, `ui:complete`. Each is a **recording**
+  (the struck anvil, the glockenspiel in D, the cinematic hits, the struck pot, the Kenney impacts), cut and levelled to
+  the synthesised sound it replaces (`STING_REFERENCE_LUFS`: what the synth measured on 2026-12-05), so it sits in the mix
+  where that one did; a note is a recording played at another rate, a room is a filter, an envelope is a fade: none of them
+  is generated. They load with the interface and the hits (the front batch), so the countdown is there when the match goes
+  live. `tests/audio-stings` pins the files, the loudness, the credits and the load order; `tools/sfx/fetch.mjs --set sting`
+  fetches their recordings from their pages (each page's licence read there: a page naming any licence but CC0 1.0 stops
+  the fetch).
 - Everything else is synthesised, and so is every recorded id's fallback but a recorded-only one's. Each weapon `soundClass`
   is a distinct layered recipe (crack, body, thump, mechanism, tail) with per-shot variation.
 
@@ -7033,7 +7058,7 @@ getSoundIds() -> string[]
 | `MEDAL`, `SCORE_POPUP`, `SWEEP`, `ANNOUNCE`, `COUNTDOWN` | stings and beeps |
 | `RESUPPLY` | the local player took an ammo box (6.4a): the kit's own `gear` foley, flat, at gain 1.6 |
 | `APP_STATE` `live` | `sting:match_start`, once per match, when the player enters play: the preround running out in front of them, or a match already live when its load finished (Quick Play into a running match, or a load that outlasted the preround, whose `PHASE_CHANGED` the loading screen never sees); armed again by any state but `preround` and `live` |
-| `MATCH_END` | `sting:victory` / `sting:defeat` / `sting:draw` by `outcome`, started on the audio clock `OUTCOME_STING_DELAY` (60 ms) ahead, never through the cue queue (which drops a cue the frame loop reaches late, as it may while the results screen builds); a drop-in `victory` / `defeat` track replaces it |
+| `MATCH_END` | `sting:victory` / `sting:defeat` / `sting:draw` by `outcome`, started on the audio clock `OUTCOME_STING_DELAY` (60 ms) ahead, never through the cue queue (which drops a cue the frame loop reaches late, as it may while the results screen builds); a drop-in `victory` / `defeat` track plays under it (the sting is the moment), not instead of it |
 | `UI_SOUND` | `playUi(id)` |
 | `APP_STATE` | low tense drone in `menu` / `lobby`, faded out in a match |
 | `WORLD_LOADED` / `WORLD_UNLOADED` | ambience bed for `mapDef.lighting.ambience` + looping 3D emitters at props with `PropDef.emitter` (`generator`, `ac`, `fire`) |

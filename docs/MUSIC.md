@@ -1,124 +1,95 @@
-# Music: adding your own tracks
+# Music: the tracks the game ships, and how to replace them
 
-BREACHLINE ships with a synthesised menu theme and synthesised stings for the
-start and end of a match. Any track you drop in replaces the synthesised one
-for its moment. Nothing else needs changing.
+UNKNEEL's music is **recorded music**, never synthesised and never generated: the house's rule is
+"recorded or silent", and the owner said it again on 2026-12-06 ("good bg music"). The tracks below
+are one CC0 pack, cut and mastered by the game's own build.
 
-## 1. Where the files go
+## 1. What ships
 
-Put the files in `client/public/music/` (create the folder) and name each one
-after its slot:
+| Slot | Pack track | When it plays | Length |
+||---|---|---|---|
+| `menu` | Title | The main menu and the lobby, looped | 120 s |
+| `calm` | Airy | Under a match: normal play and the pre-round | 56 s |
+| `lift` | Pulse | Under a match: a life streak of 3 or more, or MOST WANTED | 64 s |
+| `final` | Urgent | Under a match: the last minute, or either side near the score limit | 50 s |
+| `victory` | Victory | The results after a win | 4.4 s |
+| `defeat` | Transmission | The results after a loss | 40 s |
 
-| File            | When it plays                                   | Length      | Loops |
-|-----------------|-------------------------------------------------|-------------|-------|
-| `menu.<ext>`    | Main menu and lobby                             | 2–4 min     | yes   |
-| `match.<ext>`   | Under a live match, quietly (optional; most shooters leave this silent) | 3–5 min | yes |
-| `victory.<ext>` | End screen after a win (about 10 s, then back to the lobby) | 20–40 s | yes |
-| `defeat.<ext>`  | End screen after a loss                         | 20–40 s     | yes   |
+There is no `match` bed: in a match the three reactive slots play, one at a time, and the engine
+crossfades between them (CONTRACT 9.11 "Reactive music").
 
-`<ext>` can be `ogg`, `opus`, `m4a`, `mp3`, `webm`, `flac` or `wav`. If two
-files share a slot, the first in that order wins. Prefer `.ogg` or `.m4a` at
-160–192 kbps. They loop more cleanly than MP3 and stay small. Avoid `.wav`
-and `.flac`, because every player has to download the whole file.
+The pack is **Dark Sci-Fi Audio Pack** by **SRG774** (OpenGameArt), **CC0 1.0 Universal**:
+public domain, no attribution required, no restriction on commercial use. The licence is in
+`client/public/music/LICENSES.md`, and the game's own licence page (Settings → About → Licences)
+lists it.
 
-Then rebuild and restart: `npm run play`. The build writes
-`music/manifest.json` listing what it found. Players must reload the page.
+## 2. Replacing a track
 
-Levels: produced tracks are mastered much louder than the game's synth, so the
-game plays them lower (menu 42 %, match 20 %, end screens 50 %, then the
-**Music** slider in Settings → Sound, 35 % by default). Aim for about −14 LUFS
-integrated when you export.
+Put a file in `client/public/music/` named after its slot (`menu.ogg`, `calm.ogg`, `lift.ogg`,
+`final.ogg`, `victory.ogg`, `defeat.ogg`, and `match.ogg` if you ever want a plain bed), then
+rebuild. The build writes `music/manifest.json`, listing what it found; the game fetches that and
+streams the file. Players must reload the page.
 
-### Reactive match music (calm, lift, final)
+`<ext>` can be `ogg`, `opus`, `m4a`, `mp3`, `webm`, `flac` or `wav`. Two rules worth keeping:
 
-Three more slots replace `match` with music that follows the match
-(CONTRACT 9.11 "Reactive music"):
+- **Ogg Vorbis or Opus**, if the track loops: they carry the encoder's priming in the file, so the
+  loop has no gap. MP3 and AAC do not, and the loop ticks every time round.
+- **Not too long**: the whole set is a player-facing payload, and the menu's 120 s loop is the
+  biggest file at 1.1 MB. The budget is in `tests/music-files.test.js`.
 
-| File | When it plays |
-|---|---|
-| `calm.<ext>` | Normal play and the pre-round |
-| `lift.<ext>` | You are on a streak of 3 or more, or you are MOST WANTED |
-| `final.<ext>` | The last minute, or either side within 5 kills of the limit |
+### A track with a beat
 
-A state without its own file plays the one under it (final → lift → calm).
-With none of the three, nothing plays in a match and the engine is never
-downloaded. Add `tempo.json` beside them for bar-aligned crossfades:
+The reactive slots crossfade over 1.5 s, because the shipped beds have no beat a grid can explain
+(the build measures it: `tools/music/measured.json`). If you drop in a track that *does* have a
+steady pulse, put its tempo beside it in `client/public/music/tempo.json`:
 
 ```json
 { "calm": 96, "lift": { "bpm": 96, "beats": 4 }, "final": 110 }
 ```
 
-Tracks with the same BPM are treated as stems of one piece: the next one picks
-up at the same bar. Without a BPM the crossfade is 1.5 s. The music ducks under
-gunfire, your kills and the medal sounds. Each plays at 22 %, then the slider.
+Then the switch waits for the next bar line and fades over one bar, and tracks of the same tempo
+pick up at the same place in the bar (stems of one piece).
 
-To try a file before it ships, open the game with `?debug=1` and run
-`__bl.exec('audio.musictry', 'lift')` in the console: a button appears to
-choose a local file (or pass a URL and a BPM as the next two arguments).
-`__bl.exec('audio.musicstate', 'final')` holds a state; with no argument the
-match decides again.
+## 3. Loudness
 
-## 2. Licence check (important for a product)
+Every track is mastered at **-14 LUFS integrated** (BS.1770) and peaks below -1.5 dBFS, so the
+slot gains in `client/src/audio/musicFiles.js` set the mix and nothing else does:
 
-Before shipping, read the terms of the tool you generate with. Many AI music
-services only grant commercial rights on a paid plan, and some keep ownership.
-Keep the receipt or plan page for each track you ship. Don't upload or
-reference commercial game soundtracks in your prompts.
+| Slot | Gain |
+|---|---|
+| `menu` | 0.42 |
+| `calm`, `lift`, `final` | 0.22 |
+| `victory`, `defeat` | 0.5 |
 
-## 3. Prompts
+The **Music** slider in Settings → Sound (35 % by default) is the player's own level on top of that.
 
-All prompts are in **D minor**, the key the game's own stings and menu theme use,
-so your tracks and the in-game cues sit together. Paste one prompt per track.
-Generate several takes and keep the best.
+## 4. For a maintainer: the pipeline
 
-### Menu (main menu and lobby, loop)
+```
+node tools/music/fetch.mjs --out <dir>      # download the pack, after reading its licence off the page
+node tools/music/build.mjs --sources <dir>  # cut, master and encode the slots into client/public/music/
+```
 
-> Instrumental only, no vocals. Modern tactical-shooter main-menu theme, 96 BPM,
-> D minor, 3 minutes, built to loop seamlessly (the ending flows back into the
-> opening). Atmospheric and confident, not aggressive: wide analog synth pads,
-> a muted plucked synth arpeggio in eighth notes, deep sub bass, soft
-> cinematic percussion with brushed hi-hats and a distant low tom pattern, a
-> sparse glassy bell melody on top. Clean, spacious mix with a long reverb.
-> Builds gently in the middle with a tighter drum groove, then settles back.
-> No risers, no drops, no brass, no choir.
+The fetch **reads the licence from the pack's page** and refuses anything but CC0, so a file whose
+licence was never checked cannot reach the game. The build is deterministic: the same sources give
+the same bytes.
 
-Variation, darker:
+It measures what it made and writes `tools/music/measured.json` (the loudness, the peak, the size,
+the measured tempo of each track), which `tests/music-files.test.js` pins.
 
-> Instrumental, no vocals. Dark ambient electronic menu loop for a military
-> shooter, 90 BPM, D minor, 3 minutes, seamless loop. Slow-evolving pads,
-> pulsing filtered bass on the off-beat, ticking clock-like percussion, tense
-> but calm, sparse piano notes with heavy reverb. Polished, minimal, no lead
-> melody that repeats too often, no brass.
+Each loop is cut at the point where the music after the cut matches the music at its head, and the
+two are joined with an equal-power crossfade (the pack's own note: *"for the absolute smoothest
+loops and transitions, I recommend applying a slight crossfade element when looping these tracks"*).
 
-### Match (optional, very quiet under gameplay)
+## 5. Trying a file before it ships
 
-> Instrumental, no vocals. Low-intensity background bed for a competitive
-> shooter, 100 BPM, D minor, 4 minutes, seamless loop. Mostly texture: muted
-> pulsing synth bass, soft filtered percussion, occasional airy pad swells.
-> Leaves the 1–5 kHz range empty so footsteps and gunfire stay clear. No
-> melody, no vocals, no big hits, no builds.
+Open the game with `?debug=1` and run `__bl.exec('audio.musictry', 'lift')` in the console: a button
+appears to choose a local file (or pass a URL and a BPM as the next two arguments).
+`__bl.exec('audio.musicstate', 'final')` holds a state; with no argument the match decides again.
 
-### Victory (end screen after a win)
+## 6. What is not allowed
 
-> Instrumental, no vocals. Short triumphant victory theme for a tactical
-> shooter, 100 BPM, D major (a lift from D minor), 30 seconds. Opens on a
-> punchy cinematic impact with a bright synth chord stab, then a confident
-> driving groove with big drums, warm pads and a soaring glassy synth lead
-> that resolves on D major. Modern, clean, celebratory but not cheesy. No
-> brass fanfare, no choir. Ends so that it can loop.
-
-### Defeat (end screen after a loss)
-
-> Instrumental, no vocals. Short reflective defeat theme for a tactical
-> shooter, 80 BPM, D minor, 30 seconds. Soft low impact, then slow warm pads
-> moving D minor → B-flat major 7 → D minor (add 9), a gentle piano or bell
-> melody falling D-A-F-D, subtle filtered percussion. Melancholic and
-> dignified, not depressing or harsh. No brass, no dissonant stabs. Ends so
-> that it can loop.
-
-## 4. Trying it out
-
-Settings → Audio → **Sound check** plays the hit, kill, medal, match-start,
-victory and defeat sounds at your current levels. A dropped-in victory or
-defeat track replaces the sting at the end of a real match. Play one against
-bots to hear it.
+- **No generated music.** No AI music service, no synthesised stems: the owner's rule is recorded
+  or silent, and a generated track has no licence the player can ship with.
+- **No licence that restricts use.** CC0 only, the same as the recorded sounds. The fetch reads the
+  licence off the page and stops on anything else.

@@ -18,13 +18,13 @@ const fs = (id, user, title, note) => ({
   licence: CC0,
   note,
 });
-const kenney = (pack, packTitle, name) => ({
+const kenney = (pack, packTitle, name, note = '') => ({
   file: `kenney-${pack}/Audio/${name}`,
   url: `https://kenney.nl/assets/${pack}`,
   title: `${packTitle}: ${name}`,
   author: 'Kenney (kenney.nl)',
   licence: CC0,
-  note: '',
+  note,
 });
 
 // ---- rec-world: the world, impacts, body and ambience (tools/sfx/world.mjs) ----
@@ -42,7 +42,7 @@ const wfs = (id, user, uid, title, note) => ({
   get: `https://cdn.freesound.org/previews/${Math.floor(id / 1000)}/${id}_${uid}-hq.ogg`,
 });
 /** A file of Kenney's Impact Sounds (fetch.mjs downloads the pack). */
-const wkenney = (name, note) => ({ ...kenney('impact-sounds', 'Impact Sounds', name), note, quote: KENNEY_CC0_QUOTE, get: 'kenney:impact-sounds' });
+const wkenney = (name, note) => ({ ...kenney('impact-sounds', 'Impact Sounds', name, note), quote: KENNEY_CC0_QUOTE, get: 'kenney:impact-sounds' });
 // ---- end rec-world ----
 
 /** @type {Record<string, {file: string, url: string, title: string, author: string, licence: string, note: string, quote?: string, get?: string}>} */
@@ -73,16 +73,17 @@ export const SOURCES = {
     licence: `${CC0}: the repository's LICENSE is "CC0 1.0 Universal"`,
     note: 'the kill: a triangle, fully muted, hit hard (VSCO 2: CE, http://vis.versilstudios.net/vsco-community.html)',
   },
-  punchMed0: kenney('impact-sounds', 'Impact Sounds', 'impactPunch_medium_000.ogg'),
-  punchMed1: kenney('impact-sounds', 'Impact Sounds', 'impactPunch_medium_001.ogg'),
-  punchMed2: kenney('impact-sounds', 'Impact Sounds', 'impactPunch_medium_002.ogg'),
-  punchMed3: kenney('impact-sounds', 'Impact Sounds', 'impactPunch_medium_003.ogg'),
-  punchHeavy0: kenney('impact-sounds', 'Impact Sounds', 'impactPunch_heavy_000.ogg'),
-  punchHeavy1: kenney('impact-sounds', 'Impact Sounds', 'impactPunch_heavy_001.ogg'),
-  softHeavy0: kenney('impact-sounds', 'Impact Sounds', 'impactSoft_heavy_000.ogg'),
-  softHeavy1: kenney('impact-sounds', 'Impact Sounds', 'impactSoft_heavy_001.ogg'),
-  metalLight0: kenney('impact-sounds', 'Impact Sounds', 'impactMetal_light_000.ogg'),
-  metalLight1: kenney('impact-sounds', 'Impact Sounds', 'impactMetal_light_001.ogg'),
+  punchMed0: kenney('impact-sounds', 'Impact Sounds', 'impactPunch_medium_000.ogg', 'the hit marker: a punch'),
+  punchMed1: kenney('impact-sounds', 'Impact Sounds', 'impactPunch_medium_001.ogg', 'the hit marker: a punch'),
+  punchMed2: kenney('impact-sounds', 'Impact Sounds', 'impactPunch_medium_002.ogg', 'the hit marker: a punch'),
+  punchMed3: kenney('impact-sounds', 'Impact Sounds', 'impactPunch_medium_003.ogg', 'the hit marker: a punch'),
+  punchHeavy0: kenney('impact-sounds', 'Impact Sounds', 'impactPunch_heavy_000.ogg', 'the hit marker: a heavier punch'),
+  punchHeavy1: kenney('impact-sounds', 'Impact Sounds', 'impactPunch_heavy_001.ogg', 'the hit marker: a heavier punch'),
+  softHeavy0: kenney('impact-sounds', 'Impact Sounds', 'impactSoft_heavy_000.ogg', 'the announcements: the body under the bad news'),
+  softHeavy1: kenney('impact-sounds', 'Impact Sounds', 'impactSoft_heavy_001.ogg', 'the world: a soft thud'),
+  metalLight0: kenney('impact-sounds', 'Impact Sounds', 'impactMetal_light_000.ogg', 'the announcements: the tick a radio makes when it keys up'),
+  woodTock: wkenney('impactWood_medium_000.ogg', 'the countdown\'s clock: a wooden knock (Kenney Impact Sounds)'),
+  metalLight1: kenney('impact-sounds', 'Impact Sounds', 'impactMetal_light_001.ogg', 'the headshot ring: a metal tick on its edge'),
   // ---- stingers ----
   riser: fs(244249, 'soramoosic', 'impact riser 01', 'match start: the rise'),
   hardHit: fs(328448, 'Vendarro', 'Hard Cinematic Hit', 'match start and victory: the hit'),
@@ -107,18 +108,18 @@ export const SOURCES = {
   casingsTile: fs(318964, 'GryffDavid', 'Bouncing Shell Casings (Various Sizes)', 'Judge .44 empties falling (range casings bouncing on a tiled floor)'),
   casingsConcrete: fs(210102, 'GrayJoy', 'Brass bullet shell casing drop onto concrete, multiple takes', 'Judge .44 empties falling (brass dropped on concrete)'),
   // ---- interface ----
-  uiTick1: kenney('interface-sounds', 'Interface Sounds', 'tick_001.ogg'),
-  uiTick2: kenney('interface-sounds', 'Interface Sounds', 'tick_002.ogg'),
-  uiSelect1: kenney('interface-sounds', 'Interface Sounds', 'select_001.ogg'),
-  uiSelect2: kenney('interface-sounds', 'Interface Sounds', 'select_002.ogg'),
-  uiBack2: kenney('interface-sounds', 'Interface Sounds', 'back_002.ogg'),
-  uiBack4: kenney('interface-sounds', 'Interface Sounds', 'back_004.ogg'),
-  uiConfirm3: kenney('interface-sounds', 'Interface Sounds', 'confirmation_003.ogg'),
-  uiConfirm2: kenney('interface-sounds', 'Interface Sounds', 'confirmation_002.ogg'),
-  uiError4: kenney('interface-sounds', 'Interface Sounds', 'error_004.ogg'),
-  uiError3: kenney('interface-sounds', 'Interface Sounds', 'error_003.ogg'),
-  uiToggle1: kenney('interface-sounds', 'Interface Sounds', 'toggle_001.ogg'),
-  uiToggle2: kenney('interface-sounds', 'Interface Sounds', 'toggle_002.ogg'),
+  uiTick1: kenney('interface-sounds', 'Interface Sounds', 'tick_001.ogg', 'the interface: a tick'),
+  uiTick2: kenney('interface-sounds', 'Interface Sounds', 'tick_002.ogg', 'the interface: a tick'),
+  uiSelect1: kenney('interface-sounds', 'Interface Sounds', 'select_001.ogg', 'the interface: a click'),
+  uiSelect2: kenney('interface-sounds', 'Interface Sounds', 'select_002.ogg', 'the interface: a click'),
+  uiBack2: kenney('interface-sounds', 'Interface Sounds', 'back_002.ogg', 'the interface: back'),
+  uiBack4: kenney('interface-sounds', 'Interface Sounds', 'back_004.ogg', 'the interface: back'),
+  uiConfirm3: kenney('interface-sounds', 'Interface Sounds', 'confirmation_003.ogg', 'the interface: confirm'),
+  uiConfirm2: kenney('interface-sounds', 'Interface Sounds', 'confirmation_002.ogg', 'the interface: confirm'),
+  uiError4: kenney('interface-sounds', 'Interface Sounds', 'error_004.ogg', 'the interface: an error'),
+  uiError3: kenney('interface-sounds', 'Interface Sounds', 'error_003.ogg', 'the interface: an error'),
+  uiToggle1: kenney('interface-sounds', 'Interface Sounds', 'toggle_001.ogg', 'the interface: a toggle'),
+  uiToggle2: kenney('interface-sounds', 'Interface Sounds', 'toggle_002.ogg', 'the interface: a toggle'),
   // ---- the weapon handling and movement foley (foley.mjs, rec-foley 2026-11-30) ----
   ...FOLEY_SOURCES,
   // ---- rec-world: the world, impacts, body and ambience (each page read 2026-11-30: CC0 1.0 and nothing else) ----

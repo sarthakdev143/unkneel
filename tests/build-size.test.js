@@ -14,6 +14,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { gzipSync } from 'node:zlib';
@@ -22,6 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { loadScanSoldier, clearScanSoldier } from '../client/src/models/character/scanSoldier.js';
 import { FLYOVERS, FLYOVER_MAX_BYTES } from '../client/src/ui/shell/livingPlate.js';
 import { SAMPLE_FILES } from '../client/src/audio/sampleFiles.js';
+import { SLOTS as MUSIC_SLOTS } from '../tools/music/sources.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 /** @type {string} */
@@ -416,6 +418,23 @@ test('the build ships only the map flyovers as video, each within its budget', a
   }
 });
 
+/**
+ * The music (CONTRACT 9.11): the six recorded tracks, fetched by URL when their moment comes. They are
+ * not part of the JS and CSS budgets above (those measure code), but they are a player-facing payload,
+ * so the build has to ship them and nothing may name them up front.
+ */
+test('the build ships the music: every slot has its file, the manifest lists them, and nothing preloads one', async () => {
+  const manifest = JSON.parse(await readFile(join(DIST, 'music', 'manifest.json'), 'utf8'));
+  for (const slot of Object.keys(MUSIC_SLOTS)) {
+    const file = join(DIST, 'music', slot + '.ogg');
+    assert.ok(existsSync(file), `${slot}.ogg is in the build`);
+    assert.equal(manifest[slot], slot + '.ogg', `${slot} is listed in the manifest`);
+  }
+  assert.equal(manifest.match, undefined, 'no "match" bed: the reactive slots play in a match');
+  const html = await readFile(join(DIST, 'index.html'), 'utf8');
+  assert.doesNotMatch(html, /music\/[a-z]+\.ogg/i, 'index.html neither preloads nor names a music file');
+});
+
 test('the flyovers load lazily: index.html names no video, the initial JS and CSS carry none', async () => {
   const html = await readFile(join(DIST, 'index.html'), 'utf8');
   assert.doesNotMatch(html, /\.(?:mp4|webm|mov|m4v)\b/i, 'index.html neither preloads nor embeds a video');
@@ -528,9 +547,9 @@ test('soldier preload hrefs in the built index.html are the urls the loader requ
   assert.equal(soldierPreloadHrefs(html, '?classicsoldier=1').length, 0, '?classicsoldier=1 preloads nothing');
 });
 
-test('the build ships the licences of what it bundles, each once (Phosphor, MIT; Archivo and Barlow Condensed, OFL; the ambientCG detail textures, the recorded sounds and the Poly Haven kit, CC0) under licenses/, with a page that links them', async () => {
+test('the build ships the licences of what it bundles, each once (Phosphor, MIT; Archivo and Barlow Condensed, OFL; the ambientCG detail textures, the recorded sounds, the music and the Poly Haven kit, CC0) under licenses/, with a page that links them', async () => {
   const { LICENSES } = await import('../client/src/ui/shell/licenses.js');
-  assert.deepEqual(LICENSES.map((l) => l.file).sort(), ['archivo-OFL.txt', 'barlow-condensed-OFL.txt', 'phosphor.txt', 'polyhaven-bluestone-CC0.txt', 'polyhaven-cordon-CC0.txt', 'sounds-CC0.txt', 'textures-CC0.txt']);
+  assert.deepEqual(LICENSES.map((l) => l.file).sort(), ['archivo-OFL.txt', 'barlow-condensed-OFL.txt', 'music-CC0.txt', 'phosphor.txt', 'polyhaven-bluestone-CC0.txt', 'polyhaven-cordon-CC0.txt', 'sounds-CC0.txt', 'textures-CC0.txt']);
   const index = await readFile(join(DIST, 'licenses', 'index.html'), 'utf8');
   for (const l of LICENSES) {
     const shipped = await readFile(join(DIST, 'licenses', l.file), 'utf8');
@@ -545,16 +564,21 @@ test('the build ships the licences of what it bundles, each once (Phosphor, MIT;
   const textures = await readFile(join(DIST, 'licenses', 'textures-CC0.txt'), 'utf8');
   assert.match(textures, /CC0 1\.0 Universal/);
   for (const asset of ['Concrete040', 'Asphalt031', 'PaintedMetal004']) assert.ok(textures.includes(`https://ambientcg.com/a/${asset}`), `names ${asset} with its page`);
-  assert.deepEqual((await readdir(join(DIST, 'licenses'))).filter((n) => !/\.(br|gz)$/.test(n)).sort(), ['archivo-OFL.txt', 'barlow-condensed-OFL.txt', 'index.html', 'phosphor.txt', 'polyhaven-bluestone-CC0.txt', 'polyhaven-cordon-CC0.txt', 'sounds-CC0.txt', 'textures-CC0.txt'], 'nothing twice');
+  assert.deepEqual((await readdir(join(DIST, 'licenses'))).filter((n) => !/\.(br|gz)$/.test(n)).sort(), ['archivo-OFL.txt', 'barlow-condensed-OFL.txt', 'index.html', 'music-CC0.txt', 'phosphor.txt', 'polyhaven-bluestone-CC0.txt', 'polyhaven-cordon-CC0.txt', 'sounds-CC0.txt', 'textures-CC0.txt'], 'nothing twice');
   const sounds = await readFile(join(DIST, 'licenses', 'sounds-CC0.txt'), 'utf8');
   assert.match(sounds, /https:\/\/freesound\.org\/people\//, "the recorded sounds' credits: each recording's page");
   assert.match(sounds, /The world, impacts, body and ambience/, 'the world block among them');
   assert.ok(sounds.includes('https://freesound.org/people/jackthemurray/sounds/393732/'), 'and the foley\'s recordings');
 
+  const music = await readFile(join(DIST, 'licenses', 'music-CC0.txt'), 'utf8');
+  assert.match(music, /Dark Sci-Fi Audio Pack/, "the music's pack, by name");
+  assert.match(music, /SRG774/, 'and its author');
+  assert.match(music, /CC0/, 'and its licence');
+
   const kit = await readFile(join(DIST, 'licenses', 'polyhaven-cordon-CC0.txt'), 'utf8');
   assert.match(kit, /CC0 1\.0 Universal/);
   assert.match(kit, /https:\/\/polyhaven\.com\/a\/covered_car/);
-  assert.deepEqual((await readdir(join(DIST, 'licenses'))).filter((n) => !/\.(br|gz)$/.test(n)).sort(), ['archivo-OFL.txt', 'barlow-condensed-OFL.txt', 'index.html', 'phosphor.txt', 'polyhaven-bluestone-CC0.txt', 'polyhaven-cordon-CC0.txt', 'sounds-CC0.txt', 'textures-CC0.txt'], 'nothing twice');
+  assert.deepEqual((await readdir(join(DIST, 'licenses'))).filter((n) => !/\.(br|gz)$/.test(n)).sort(), ['archivo-OFL.txt', 'barlow-condensed-OFL.txt', 'index.html', 'music-CC0.txt', 'phosphor.txt', 'polyhaven-bluestone-CC0.txt', 'polyhaven-cordon-CC0.txt', 'sounds-CC0.txt', 'textures-CC0.txt'], 'nothing twice');
 });
 
 test('the close-range detail textures ship as hashed JPEG assets, one per class and size, within their budget, and nothing names them up front', async () => {
