@@ -69,8 +69,8 @@ function streak(match, p, victim, n) {
   for (let i = 0; i < n; i++) kill(match, p, victim);
 }
 
-test('the bounty is on the wire: event 19 with its four fields, and on MatchInfo', () => {
-  assert.equal(EVENT_CODES.bounty, 19);
+test('the bounty is on the wire: event 22 with its four fields, and on MatchInfo', () => {
+  assert.equal(EVENT_CODES.bounty, 22);
   const ev = { type: 'bounty', id: 3, prev: 5, by: 7, score: SCORE.BOUNTY, tick: 40 };
   const back = unpackEvent(packEvent(ev, 41), 41, 1000);
   assert.deepEqual({ type: back.type, id: back.id, prev: back.prev, by: back.by, score: back.score }, { type: 'bounty', id: 3, prev: 5, by: 7, score: 150 });
