@@ -76,6 +76,7 @@ export function createSession(g) {
     g.scores = [];
     g.smokes = [];
     g.sweeps = [];
+    g.bounty = 0;
     g.deathInfo = null;
     g.rise?.clear();
     g.localDead = false;
@@ -160,6 +161,8 @@ export function createSession(g) {
 
   // ----------------------------------------------------------------- match ---
   function beginMatch(m) {
+    // Play of the Match still playing (7.5) gives way first: its MATCH_END (and the Debrief) before the new match.
+    g.killcam?.flush?.();
     resetMatchState();
     g.match = m;
     g.phase = m.phase;
@@ -169,6 +172,7 @@ export function createSession(g) {
     m.scores = g.scores;
     g.sweeps = (m.sweeps || []).slice();
     m.sweeps = g.sweeps;
+    g.bounty = Number.isInteger(m.bounty) && m.bounty > 0 ? m.bounty : 0;
     if (!Array.isArray(m.tags)) m.tags = [];
     // Always announced, also while loading: a newer match supersedes the load in progress (CONTRACT 7.1).
     bus.emit(EV.MATCH_INCOMING, { match: m });
@@ -182,7 +186,11 @@ export function createSession(g) {
     let outcome = 'defeat';
     if (r.draw) outcome = 'draw';
     else if ((r.mode === 'ffa' || r.mode === 'gungame') ? r.winnerId === g.you : r.winnerTeam === g.getTeamOf(g.you)) outcome = 'victory';
-    bus.emit(EV.MATCH_END, { result: r, outcome });
+    const announce = () => bus.emit(EV.MATCH_END, { result: r, outcome });
+    // Play of the Match (7.5): when this client holds the match's moment it plays first, and MATCH_END (the Debrief,
+    // the outcome's sting) comes when it is over; else at once. `g.result` is held either way (the summary's rule).
+    if (g.killcam?.matchEnd) g.killcam.matchEnd(r, announce);
+    else announce();
   }
 
   /** Diff a SmokeState list against the known clouds -> SMOKE_START / SMOKE_END. */
@@ -231,6 +239,8 @@ export function createSession(g) {
     if (!m) return;
     const emit = !g.silent();
     g.remotes.push(snap, recvAt);
+    // The killcam's recorder (7.5): every snapshot, before its events (a local kill starts it).
+    g.killcam?.record(snap);
     const prevPhase = g.phase;
     g.phase = snap.phase;
     g.phaseEndsAt = snap.timeLeft > 0 ? snap.time + snap.timeLeft : 0;

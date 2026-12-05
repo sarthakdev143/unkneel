@@ -319,11 +319,15 @@ test('the lens never sits inside a body (firstrun-2): in the death camera a sold
   cam.set(chest.x, chest.y + 0.3, chest.z);
   t.frame(1);
   assert.equal(body.visible, false, 'a lying body under the lens');
-  // A lens 0.92 m past its head along the body (firstrun-2 review): far from the feet, near the head. A tall
-  // body (scaled up here: this rig's lies 1.4 m from feet to head anchor) puts it past a 2.65 m first check.
-  body.scale.setScalar(1.35);
-  body.updateMatrixWorld(true);
+  // A lens 0.92 m past its head along the body (firstrun-2 review): far from the feet, near the head, so the
+  // head is what hides the body and not the feet. The fall's pose is random (death.js: a body lies where it
+  // lands), so the body is scaled to this pose's length: the lens has to stand past the feet check whatever
+  // the pose is, or the feet would hide the body and the head check would never be the one at work.
   const head = new THREE.Vector3();
+  body.getObjectByName('head').getWorldPosition(head);
+  const len0 = Math.hypot(head.x - body.position.x, head.z - body.position.z);
+  body.scale.setScalar(Math.max(1.35, (2.75 - 0.92) / len0));
+  body.updateMatrixWorld(true);
   body.getObjectByName('head').getWorldPosition(head);
   const len = Math.hypot(head.x - body.position.x, head.z - body.position.z);
   const ux = (head.x - body.position.x) / len;

@@ -908,6 +908,45 @@ export function levelTrack(xp) {
   return { level: info.level, into: info.into, need: info.need, max: stops.length === 0, fill, stops };
 }
 
+/**
+ * The "next unlock" pull (progression, 2026-11-29: Home under the chip, the Debrief under the XP bar):
+ * nextUnlock's reward and its XP to go as one line, "1,240 XP to Crimson camo", and how far along the
+ * road from the last level that unlocked something to the next one (the small bar). From the server's
+ * XP and the shared table only; null once every unlock is the player's.
+ * @param {number} xp
+ */
+export function unlockPull(xp) {
+  const next = nextUnlock(xp);
+  if (!next) return null;
+  const have = Math.max(0, Number(xp) || 0);
+  const level = levelInfo(have).level;
+  let from = 1;
+  for (const u of UNLOCKS) if (u.level <= level && u.level > from) from = u.level;
+  const a = totalXpFor(from);
+  const b = totalXpFor(next.level);
+  return { ...next, fraction: b > a ? Math.min(1, Math.max(0, (have - a) / (b - a))) : 1, text: `${formatXp(next.xp)} XP to ${next.label}` };
+}
+
+/**
+ * Home's CHALLENGES tile (progression): today's three as bars (each its progress), how many are left
+ * and the time to the 00:00 UTC reset: "2 left · 9h 12m", "All done · 9h 12m". null with no dailies.
+ * @param {any} profile @param {number} now ms epoch
+ */
+export function dailyTile(profile, now) {
+  const days = profile && Array.isArray(profile.challenges) ? profile.challenges.filter((c) => c.period === 'daily').slice(0, 3) : [];
+  // Past 00:00 UTC these are yesterday's: nothing until the new day's profile (pushed at the turn), never "now".
+  if (!days.length || !(days[0].endsAt > now)) return null;
+  const left = days.filter((c) => !c.done).length;
+  const clock = timeLeftLabel(days[0].endsAt - now);
+  return {
+    fills: days.map((c) => (c.done ? 1 : c.target > 0 ? Math.min(1, Math.max(0, c.progress / c.target)) : 0)),
+    done: days.map((c) => !!c.done),
+    left,
+    line: `${left > 0 ? `${left} left` : 'All done'} · ${clock}`,
+    aria: left > 0 ? `Challenges: ${left} of ${days.length} left today, new ones in ${clock}` : `Challenges: all done today, new ones in ${clock}`,
+  };
+}
+
 /** "Crimson camo · 3,400 XP" @param {ReturnType<typeof nextUnlock>} next */
 export function nextUnlockLine(next) {
   return next ? `${next.label} · ${formatXp(next.xp)} XP` : '';
@@ -954,7 +993,8 @@ export function challengeGroups(profile, now) {
   const out = [];
   for (const [period, title, verb, max] of [['daily', 'Today', 'Resets in', 3], ['weekly', 'This week', 'Ends in', 3]]) {
     const rows = all.filter((c) => c.period === period).slice(0, max);
-    if (!rows.length) continue;
+    // An ended period (past 00:00 UTC, past Monday's): gone until the server's new profile, never "Resets in now".
+    if (!rows.length || !(rows[0].endsAt > now)) continue;
     out.push({ period, title, resets: `${verb} ${timeLeftLabel(rows[0].endsAt - now)}`, rows });
   }
   return out;

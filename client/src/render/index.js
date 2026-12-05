@@ -205,6 +205,12 @@ export function createEngine() {
   const sun = shadowRig.sun;
   sun.shadow.intensity = 1 - SUN_BOUNCE;
   scene.add(sun, sun.target);
+  // The ground's bounce (LightingPreset.groundBounce): a hemisphere light whose ground half is the warm
+  // light off the asphalt and the sunlit walls. Always in the scene (dark on a map without one), so the
+  // light counts in every shader stay the same from map to map. Indirect light: the bake occludes it.
+  const bounce = new THREE.HemisphereLight(0x000000, 0x000000, 0);
+  bounce.name = 'engine-ground-bounce';
+  scene.add(bounce);
   const viewSun = new THREE.DirectionalLight(0xfff1dc, 4.2);
   viewSun.name = 'engine-view-sun';
   viewSun.castShadow = false;
@@ -642,6 +648,9 @@ export function createEngine() {
     shadowRig.setSun(p.sunDir, p.sunColor, p.sunIntensity);
     shadowRig.setBounds(ctx?.mapDef?.bounds);
     sunBase = p.sunIntensity;
+    const g = p.groundBounce;
+    bounce.groundColor.setHex(g ? g.color : 0);
+    bounce.intensity = g ? Math.max(0, g.intensity) : 0;
     viewSun.color.copy(sun.color);
     viewSun.position.copy(shadowRig.direction);
     viewSun.target.position.set(0, 0, 0);

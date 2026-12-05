@@ -47,7 +47,8 @@ const url = app
 const browser = await chromium.launch({
   executablePath: findChrome(),
   headless: true,
-  args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-webgl', '--mute-audio', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'],
+  // --gpu: the machine's GPU through ANGLE on D3D11 (Windows, AGENTS.md rule 8) instead of SwiftShader.
+  args: ['--no-sandbox', '--use-gl=angle', ...(flags.gpu ? ['--use-angle=d3d11', '--enable-gpu'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']), '--ignore-gpu-blocklist', '--enable-webgl', '--mute-audio', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'],
 });
 let failed = false;
 try {

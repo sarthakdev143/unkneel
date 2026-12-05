@@ -19,7 +19,8 @@ const catalogue = buildCatalogue();
 const ids = new Set(catalogue.map((e) => e.id));
 
 test('volume settings map to the buses of CONTRACT 9.11', () => {
-  assert.deepEqual([...BUSES], ['weapons', 'foley', 'impacts', 'ambience', 'ui', 'music']);
+  assert.deepEqual([...BUSES], ['weapons', 'foley', 'impacts', 'ambience', 'ui', 'music', 'stings']);
+  assert.equal(BUS_VOLUME_KEY.stings, 'volEffects', 'the mood stings are recorded effects (bounty review): never the Music slider');
   for (const b of ['weapons', 'foley', 'impacts']) assert.equal(BUS_VOLUME_KEY[b], 'volEffects');
   assert.equal(BUS_VOLUME_KEY.ambience, 'volAmbience');
   assert.equal(BUS_VOLUME_KEY.music, 'volMusic', 'music has its own slider');
@@ -53,22 +54,43 @@ test('every catalogue sound has a category on a real bus', () => {
   // every bus joins the master chain somewhere: the world behind the muffle filter, music and the
   // player's own body straight into the dynamics, the interface after them
   for (const b of [...BUSES, 'body']) assert.ok(['world', 'pre', 'direct'].includes(BUS_PATH[b]), b);
-  assert.deepEqual([BUS_PATH.weapons, BUS_PATH.foley, BUS_PATH.impacts, BUS_PATH.ambience, BUS_PATH.music, BUS_PATH.body, BUS_PATH.ui], ['world', 'world', 'world', 'world', 'pre', 'pre', 'direct']);
+  assert.deepEqual([BUS_PATH.weapons, BUS_PATH.foley, BUS_PATH.impacts, BUS_PATH.ambience, BUS_PATH.music, BUS_PATH.stings, BUS_PATH.body, BUS_PATH.ui], ['world', 'world', 'world', 'world', 'pre', 'pre', 'pre', 'direct']);
 });
 
-test('gameplay information follows the interface volume, mood follows the music volume', () => {
+test('gameplay information follows the interface volume, the mood stings the effects volume, music alone the music volume', () => {
   const busOf = (id) => CATEGORY[catalogue.find((e) => e.id === id).cat].bus;
   for (const id of ['sting:countdown', 'sting:countdown_final', 'sting:announce', 'sting:announce_good', 'sting:announce_bad', 'sting:sweep', 'sting:sweep_enemy', 'sting:medal', 'sting:medal_big', 'sting:score']) {
     assert.equal(busOf(id), 'ui', `${id} must survive an ambience slider at zero`);
   }
-  for (const id of ['sting:match_start', 'sting:victory', 'sting:defeat', 'sting:draw', 'sting:death', 'music:menu']) assert.equal(busOf(id), 'music', id);
+  for (const id of ['sting:match_start', 'sting:victory', 'sting:defeat', 'sting:draw', 'sting:death']) assert.equal(busOf(id), 'stings', id);
+  assert.equal(busOf('music:menu'), 'music');
   const s = { volMaster: 0.8, volEffects: 1, volAmbience: 0.7, volMusic: 0, volUi: 0.8, muted: false };
-  assert.equal(busVolume(busOf('sting:victory'), s), 0);
+  assert.equal(busVolume(busOf('music:menu'), s), 0);
+  assert.ok(busVolume(busOf('sting:victory'), s) > 0.9, 'music at zero leaves the stings alone');
   assert.ok(busVolume(busOf('sting:sweep_enemy'), s) > 0.5);
   assert.ok(busVolume('ambience', s) > 0.4, 'music at zero leaves the ambience alone');
-  // at the default sliders an alert is as loud as it was on the music bus (0.7^2 there, 0.8^2 here)
-  const d = { volMaster: 0.8, volEffects: 1, volAmbience: 0.7, volMusic: 0.7, volUi: 0.8, muted: false };
-  assert.ok(Math.abs(CATEGORY.alert.gain * busVolume('ui', d) - CATEGORY.sting.gain * busVolume('music', d)) < 0.02);
+  // at the default sliders an alert is as loud as a mood sting
+  const d = { volMaster: 0.8, volEffects: 1, volAmbience: 0.7, volMusic: 0.35, volUi: 0.8, muted: false };
+  assert.ok(Math.abs(CATEGORY.alert.gain * busVolume('ui', d) - CATEGORY.sting.gain * busVolume('stings', d)) < 0.02);
+});
+
+test("every existing sting's effective gain at the default settings is main's (bounty review: Music's new 35 % moves no sting)", async () => {
+  const { createSettings } = await import('../client/src/core/settings.js');
+  const defaults = createSettings({ storage: null }).defaults;
+  assert.equal(defaults.volMusic, 0.35);
+  // main (dca75b0): every sting at its category's gain on its bus, at main's default sliders (Music 0.7, Effects 1,
+  // Interface 0.8): the mood stings 1 x 0.7^2 on the music bus, the alerts 0.78 x 0.8^2 on the interface bus.
+  const MAIN_DEFAULT = { mood: 1 * 0.7 * 0.7, alert: 0.78 * 0.8 * 0.8 };
+  const effective = (id) => {
+    const c = CATEGORY[catalogue.find((e) => e.id === id).cat];
+    return c.gain * busVolume(c.bus, defaults);
+  };
+  const stings = catalogue.filter((e) => e.id.startsWith('sting:'));
+  assert.ok(stings.length >= 15);
+  for (const e of stings) {
+    const want = e.cat === 'sting' ? MAIN_DEFAULT.mood : MAIN_DEFAULT.alert;
+    assert.ok(Math.abs(effective(e.id) - want) < 1e-9, `${e.id}: ${effective(e.id)} at today's defaults, main had ${want}`);
+  }
 });
 
 test('the tail of sustained fire: every round feeds one reverb, a little less each', () => {

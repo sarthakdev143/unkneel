@@ -16,7 +16,7 @@ import { WEAPONS, MELEE } from '../../../../shared/weapons.js';
 import { heldGunDef } from '../../../../shared/playerState.js';
 import { hudSizeScale, hudScaleFor } from '../../../../shared/hudSize.js';
 import { aimFeel, scopeAlpha } from '../../../../shared/aimFeel.js';
-import { h, flag, opacityCell, pulse } from './util.js';
+import { h, flag, opacityCell, pulse, textCell, scaleCell, boundKey } from './util.js';
 import { createScope } from './scope.js';
 import { createDamage } from './damage.js';
 import { createCrosshair } from './crosshair.js';
@@ -34,7 +34,6 @@ import { createWeapon } from './weapon.js';
 import { createChat } from './chat.js';
 import { createDeathCard } from './deathCard.js';
 import { createScoreboard } from './scoreboard.js';
-import { createProgressToast } from './progressToast.js';
 import { createControlsCard } from './controlsCard.js';
 import { createGuidePrompt } from './guide.js';
 import { registerHudCommands } from './commands.js';
@@ -88,6 +87,46 @@ export function createHud() {
     );
     return riseLoad;
   }
+  /**
+   * The progression lane (lane.js: the challenge toast and the level stamp): a chunk of its own, loaded with
+   * the first CHALLENGE_TICK or LEVEL_UP (progression); what came meanwhile waits in hud.ticksDue / hud.levelDue.
+   */
+  let laneLoad = null;
+  function loadLane() {
+    laneLoad ||= import('./lane.js').then(
+      (m) => {
+        const kit = { h, flag, scaleCell, textCell, pulse };
+        // The stamp first: on a frame that brings both a level and a tick, it takes the lane before the toast
+        // would show (the toast then waits, its sound with it).
+        add('level', (hh) => m.createLevelStamp(hh, kit));
+        add('progressToast', (hh) => m.createProgressToast(hh, kit));
+      },
+      (err) => {
+        laneLoad = null;
+        ctx.debug?.reportError('hud.lane', err);
+      },
+    );
+    return laneLoad;
+  }
+
+  /** The killcam's frame (7.5): a chunk of its own, asked for with the first online match. */
+  let killcamLoad = null;
+  function loadKillcam() {
+    killcamLoad ||= import('./killcam.js').then(
+      (m) => add('killcam', (host) => m.createKillcam(host, { h, flag, textCell, scaleCell, pulse, boundKey })),
+      (err) => ctx.debug?.reportError('hud.killcam', err),
+    );
+  }
+
+  /** MOST WANTED (6.4 "Bounty"): its HUD is a chunk too, loaded with the first online match (Training has no bounty). */
+  let bountyLoad = null;
+  function loadBounty() {
+    bountyLoad ||= import('./bounty.js').then(
+      (m) => add('bounty', (h) => m.createBounty(h, named.feed, named.minimap)),
+      (err) => ctx.debug?.reportError('hud.bounty', err),
+    );
+    return bountyLoad;
+  }
 
   /** The per-frame sample: filled once in update(), read by every widget. */
   const S = {
@@ -130,6 +169,12 @@ export function createHud() {
     shownAt: -1,
     /** The Rise start card is up (rise.js): the status line and the guided prompts wait for it. */
     cardUp: false,
+    /** The level stamp holds the progression lane until then (frame time): the challenge toast waits. */
+    laneUntil: 0,
+    /** A level told (LEVEL_UP) that the level stamp has not shown yet: it may come before its chunk. */
+    levelDue: 0,
+    /** Challenge ticks (CHALLENGE_TICK) the toast has not taken yet: they may come before its chunk. */
+    ticksDue: [],
   };
 
   function add(name, factory) {
@@ -172,6 +217,8 @@ export function createHud() {
   }
 
   function resetAll() {
+    hud.ticksDue.length = 0;
+    hud.levelDue = 0;
     for (const entry of widgets) {
       try {
         entry.widget.reset?.();
@@ -204,7 +251,8 @@ export function createHud() {
     S.cosYaw = Math.cos(view.yaw);
     S.tanHalfFov = Math.tan((view.fov || 60) * 0.5 * DEG2RAD);
     S.focal = S.h / 2 / S.tanHalfFov;
-    S.scope = S.alive ? game.getScopeOverlay() : 0;
+    // The killcam's subject through its scope too (7.5): getScopeOverlay answers for it while the replay plays.
+    S.scope = S.alive || game.getReplay?.() ? game.getScopeOverlay() : 0;
     S.lens = scopeAlpha(S.scope, S.feel);
     S.chatOpen = !!named.chat && named.chat.isOpen();
     // Unlocked, no panel, alive: one click plays (CONTRACT 7.7). Only for keyboard and mouse: touch and a
@@ -307,7 +355,6 @@ export function createHud() {
       add('chat', createChat);
       add('deathCard', createDeathCard);
       add('scoreboard', createScoreboard);
-      add('progressToast', createProgressToast);
       add('controlsCard', createControlsCard);
       add('guide', createGuidePrompt);
       add('touchControls', createTouchControls);
@@ -349,6 +396,8 @@ export function createHud() {
         const dead = view.active && !view.alive;
         // Gun Game equips the ladder. The loadout panel answers NOT_ALLOWED, so the key stays shut.
         if (game.getMatch()?.mode === 'gungame') return;
+        // Play of the Match (7.5): the match is over, its Debrief comes next.
+        if (game.getReplay?.()?.kind === 'potm') return;
         // Alive in the live round only in the spawn swap window (4.3), while a change still applies at once.
         const swap = view.active && view.alive && (game.getSpawnSwap?.() || 0) > 0;
         if (dead || swap || phase === PHASE.LOADING || phase === PHASE.PREROUND) ctx.events.emit(EV.UI_OPEN_PANEL, { panel: 'loadout' });
@@ -360,6 +409,19 @@ export function createHud() {
       // for at onMatchStart, after the world's build, it could come after its start card's moment).
       hud.on(EV.MATCH_INCOMING, (p) => {
         if (p?.match?.mode === 'rise') loadRise();
+        if (!ctx.session?.offline) loadKillcam();
+        if (p?.match && !ctx.session?.offline) loadBounty();
+      });
+      // The live level (6.7): the stamp's chunk comes with the first one; the level waits for it.
+      hud.on(EV.LEVEL_UP, (p) => {
+        hud.levelDue = Math.max(hud.levelDue, p.level);
+        loadLane();
+      });
+      hud.on(EV.CHALLENGE_TICK, (p) => {
+        if (!p || (!p.tick && !p.setComplete)) return;
+        // The set beat is the server's (setComplete): the toast queues it after the tick that finished it.
+        hud.ticksDue.push(p.tick ? { ...p.tick } : { id: '__set', label: '', progress: 1, target: 1, done: true, set: true });
+        loadLane();
       });
       hud.on(EV.POINTER_LOCK, (p) => {
         if (p && !p.locked) engaged = true;
@@ -386,6 +448,7 @@ export function createHud() {
     },
     onMatchStart(match) {
       if (match && match.mode === 'rise') loadRise();
+      if (match && !ctx.session?.offline) loadBounty();
       engaged = false;
       died = false;
       setBehind(false);
@@ -406,6 +469,10 @@ export function createHud() {
     },
     /** Private (tests, dev): the Rise HUD, loaded now; resolves once it is in. */
     loadRise,
+    /** Private (tests, dev): the progression lane (the toast and the level stamp), loaded now; resolves once it is in. */
+    loadLane,
+    /** Private (tests, dev): the MOST WANTED HUD, loaded now; resolves once it is in. */
+    loadBounty,
     setVisible(visible) {
       allowed = !!visible;
     },

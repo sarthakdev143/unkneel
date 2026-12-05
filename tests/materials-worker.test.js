@@ -53,6 +53,11 @@ test('every surface: the worker makes the bytes the library makes on the main th
   for (const id of SURFACE_IDS) {
     const rec = store.record(id);
     const ask = store.workerRequest(rec);
+    // A photo surface (9.5) is loaded from its files on the main thread, never sent to the worker.
+    if (store.isPhoto(rec)) {
+      assert.equal(ask, null, `${id}: a photo surface is never the worker's`);
+      continue;
+    }
     assert.ok(ask, `${id}: nothing to ask for`);
     const here = store.startJob(rec).finish();
     assert.equal(here.error, null, `${id}: ${here.error}`);

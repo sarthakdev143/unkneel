@@ -38,6 +38,19 @@ const RAW = [
   ['fabric', 'Fabric', 'soft', 'soft', 0.3, 0.08, [0x6b6f4e, 0xa58e63, 0x7a2e2a, 0x3e5870, 0xd8d0bc]],
   ['sandbag', 'Sandbag', 'soft', 'soft', INF, 0.06, [0x9c8a66, 0x86785a, 0x77805a]],
   ['painted_metal', 'Painted Steel', 'metal', 'metal', 8, 0.44, [0x4f6a4a, 0x2e4a66, 0xb8b8b0, 0x8a2f28, 0xc29a2e, 0x3a3c3e, 0xb5622a]],
+  // Photo surfaces (maps 2026-11-30, CONTRACT 9.5): CC0 Poly Haven texture sets, not generated. Palette 0
+  // is the photo's own mean colour, so the default tint shows the photo as it was taken.
+  ['city_brick', 'Brick Facade', 'concrete', 'stone', INF, 0.4, [0xaf7858, 0x9a6a50, 0x8c8079]],
+  ['city_asphalt', 'Road Asphalt', 'concrete', 'stone', INF, 0.38, [0x5c5b56]],
+  ['city_pavement', 'Paving Slabs', 'concrete', 'stone', INF, 0.42, [0x807467]],
+  ['city_concrete', 'Cast Concrete', 'concrete', 'stone', INF, 0.42, [0x8d856f]],
+  // Bluestone's (maps 2026-11-30): ambientCG Rock023 and Granite003B, Poly Haven ground_grey, metal_plate_02, corrugated_iron_02.
+  ['granite', 'Granite Face', 'concrete', 'stone', INF, 0.4, [0x8e8d8a, 0x9a9995, 0x84837f]],
+  ['granite_block', 'Sawn Granite', 'concrete', 'stone', INF, 0.42, [0xa4a0a0, 0xaeaaa8, 0x9a9796]],
+  ['quarry_ground', 'Quarry Floor', 'gravel', 'dirt', INF, 0.22, [0x948b80, 0x7c7770, 0x8a8984]],
+  ['steel_plate', 'Rolled Steel', 'metal', 'metal', 40, 0.45, [0x54493e, 0x6a6e72, 0xc29a2e]],
+  ['steel_corrugated', 'Corrugated Sheet', 'metal', 'metal', 6, 0.45, [0x585851, 0x6b6e70, 0x4d5a50]],
+  ['quarry_gravel', 'Quarry Gravel', 'gravel', 'dirt', INF, 0.22, [0x65655d, 0x707068, 0x5c5b55]],
 ];
 
 /** @type {ReadonlyArray<SurfaceDef>} in wire-index order */

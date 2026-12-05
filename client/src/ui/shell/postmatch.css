@@ -333,6 +333,7 @@
   transform: scaleX(0);
   transform-origin: 0 50%;
 }
+
 .sh-post__details {
   display: flex;
   align-items: center;
@@ -355,6 +356,45 @@
   color: var(--sh-accent);
 }
 
+/* The next unlock pull (progression): "1,240 XP to Crimson camo" in the quiet ink, on a 1 u bar of its
+   own under the XP bar's; it moves with the fill. */
+.sh-post__pull {
+  display: flex;
+  align-items: center;
+  gap: calc(12 * var(--u));
+  margin: calc(10 * var(--u)) 0 0;
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  color: var(--sh-v-ink-2);
+  animation: sh-post-rise 300ms 160ms var(--sh-ease) both;
+}
+.sh-post__pulltext {
+  flex: none;
+  max-width: 72%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.sh-post__pullbar {
+  position: relative;
+  flex: 1;
+  min-width: calc(40 * var(--u));
+  height: 1px;
+  background: var(--sh-v-rule-2);
+  overflow: hidden;
+}
+.sh-post__pullfill {
+  position: absolute;
+  inset: 0;
+  background: var(--sh-v-ink-2);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+}
 /* At most one unlock line; a guest's sign-in line; a degraded store's quiet line. */
 /* The first Debrief of a guided first match says it in the unlock line's voice (onboarding.js). */
 .sh-post__ready,
@@ -663,6 +703,7 @@
   .sh-post__banner,
   .sh-post__figs,
   .sh-post__xp,
+  .sh-post__pull,
   .sh-post__menu,
   .sh-post__breakdown {
     animation: none;

@@ -44,6 +44,7 @@ const BATTLE_WEAPONS = WEAPON_IDS.filter((id) => id === 'kr7' || id === 'warden'
  *   getWorld: () => any,
  *   random?: () => number,
  *   music?: ReturnType<typeof import('./musicFiles.js').createMusicFiles>|null,
+ *   reactive?: (on: boolean, fade: number) => void,
  * }} deps
  */
 export function createScene(deps) {
@@ -110,7 +111,8 @@ export function createScene(deps) {
 
   /**
    * Music: a drop-in file for the moment (musicFiles.js) when there is one, the synthesised
-   * menu theme otherwise. While the file list is still unknown, nothing starts.
+   * menu theme otherwise. While the file list is still unknown, nothing starts. In a match whose
+   * manifest lists a reactive slot (calm, lift, final) the reactive engine plays instead (9.11).
    */
   function applyMusic() {
     const mode = outcome || (menu ? 'menu' : inMatch ? 'match' : null);
@@ -120,6 +122,13 @@ export function createScene(deps) {
       files.onKnown(() => {
         loopsDirty = true;
       });
+      return;
+    }
+    const reactive = mode === 'match' && !!files && files.reactive();
+    deps.reactive?.(reactive, fade);
+    if (reactive) {
+      graph.setLoop('music', null, null, 0, fade);
+      files.stop(fade);
       return;
     }
     if (files && mode && files.has(mode)) {

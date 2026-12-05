@@ -1,0 +1,197 @@
+// The killcam's frame (CONTRACT 9.13, 7.5 "Killcam"), a chunk of its own the HUD loads with the first
+// online match: a thin letterbox, a small KILLCAM tag (and the shot's word in a two-shot: DROPPED, then
+// FINISHED), who did it in the death card's quiet type, the gun and the health they had left and the
+// medals they earned on you held for the moment, a 2 px progress hairline, the keys (skip, loadout), the
+// killer's own small reticle and its hit ticks. Everything else of the HUD steps aside while it plays
+// (the kill feed and the chat stay). All from game.getReplay(); writes only on change; motion is
+// transform and opacity. The HUD's DOM helpers (util.js) come from index.js: this chunk imports none of the HUD's.
+//
+// Play of the Match (7.5 "Play of the Match", `kind` 'potm') is the same frame with its own words: a title card
+// first (black, PLAY OF THE MATCH, the player's name, what the moment was: the replay's guns are made under it),
+// then the letterbox with PLAY OF THE MATCH in the brass, the name and the moment's words over the bottom bar, the
+// skip key alone (no loadout), and at the end the frame fades to black for the Debrief. The kill feed steps aside
+// too. With the pointer free (the jump key reaches the game only in game mode) its key or a tap skips it here.
+
+import './hudKillcam.css';
+import { momentLine, plateName, potmLine } from './killcamText.js';
+import { EV } from '../../../../shared/events.js';
+
+/** The tag's word and the plate's kicker per shot. */
+const WORD = Object.freeze({ killed: '', dropped: 'Dropped', finished: 'Finished', bled: 'Dropped' });
+const KICKER = Object.freeze({ killed: 'Killed by', dropped: 'Dropped by', finished: 'Finished by', bled: 'Dropped by' });
+/** The moment's line comes in at this point of the clip (the slowed run into the kill). */
+const MOMENT_AT = 0.62;
+/** Play of the Match's title. */
+export const POTM_TITLE = 'Play of the Match';
+
+/** @param {any} hud @param {any} u util.js's h, flag, textCell, scaleCell, pulse, boundKey */
+export function createKillcam(hud, u) {
+  const { h, flag, textCell, scaleCell, pulse, boundKey } = u;
+  const ctx = hud.ctx;
+  const el = h('div', 'hud-kc', hud.root);
+  h('div', 'hud-kc__bar hud-kc__bar--top', el);
+  const bottom = h('div', 'hud-kc__bar hud-kc__bar--bottom', el);
+  const tag = h('div', 'hud-kc__tag', el);
+  const setTagMain = textCell(h('span', 'hud-kc__tagmain', tag), 'Killcam');
+  const wordEl = h('span', 'hud-kc__word', tag);
+  const setWord = textCell(wordEl);
+  const setHasWord = flag(tag, 'has-word');
+
+  const plate = h('div', 'hud-kc__plate', el);
+  const setKicker = textCell(h('div', 'hud-kc__kicker', plate));
+  const setName = textCell(h('div', 'hud-kc__name', plate));
+  const momentEl = h('div', 'hud-kc__moment', plate);
+  const setMoment = textCell(h('span', 'hud-kc__line', momentEl));
+  const setMedals = textCell(h('span', 'hud-kc__medals', momentEl));
+  const setMomentOn = flag(momentEl, 'is-on');
+
+  const progress = h('div', 'hud-kc__progress', bottom);
+  const setFill = scaleCell(h('i', null, progress));
+  const keys = h('div', 'hud-kc__keys', bottom);
+  const skipKey = h('span', 'hud-kc__key', keys);
+  const setSkipKey = textCell(skipKey, 'Space');
+  h('span', 'hud-kc__keylabel', keys, 'Skip');
+  const boardKey = h('span', 'hud-kc__key', keys);
+  const setBoardKey = textCell(boardKey, 'L');
+  const boardLabel = h('span', 'hud-kc__keylabel', keys, 'Loadout');
+  // Gun Game equips the ladder: its loadout key does nothing (index.js), so it is not offered.
+  const setBoardKeyOff = flag(boardKey, 'is-off');
+  const setBoardLabelOff = flag(boardLabel, 'is-off');
+
+  const reticle = h('div', 'hud-kc__reticle', el);
+  for (let i = 0; i < 4; i++) h('i', `hud-kc__tick hud-kc__tick--${i}`, reticle);
+  const marker = h('div', 'hud-kc__marker', el);
+  for (let i = 0; i < 4; i++) h('i', `hud-kc__x hud-kc__x--${i}`, marker);
+  const tick = pulse(marker, [{ opacity: 1, transform: 'scale(1.15)' }, { opacity: 0, transform: 'scale(1)' }], { duration: 220 });
+
+  // Play of the Match's title card (over everything of the frame) and the black it fades out to.
+  const card = h('div', 'hud-kc__card', el);
+  const cardInner = h('div', 'hud-kc__cardin', card);
+  h('div', 'hud-kc__cardlabel', cardInner, POTM_TITLE);
+  h('i', 'hud-kc__cardrule', cardInner);
+  const setCardName = textCell(h('div', 'hud-kc__cardname', cardInner));
+  const setCardWords = textCell(h('div', 'hud-kc__cardwords', cardInner));
+  const black = h('div', 'hud-kc__black', el);
+  const setCard = flag(card, 'is-on');
+  const setBlack = flag(black, 'is-on');
+
+  const setOn = flag(el, 'is-on');
+  const setPotm = flag(el, 'is-potm');
+  const setPlaying = flag(el, 'is-playing');
+  const setRootKillcam = flag(hud.root, 'is-killcam');
+  const setRootPotm = flag(hud.root, 'is-potm');
+  const setReticle = flag(reticle, 'is-on');
+  let hits = 0;
+  let shot = -1;
+  let wasOn = false;
+  /** Play of the Match is playing its replay (the skip of a free pointer applies). */
+  let potmPlaying = false;
+
+  const skipNow = () => ctx.events?.emit?.(EV.UI_SKIP_REPLAY, {});
+  /** The jump key's codes as bound (Space by default), and Enter. */
+  function skipCodes() {
+    const row = (ctx.input?.getBindings?.() || []).find((b) => b.action === 'jump');
+    return new Set([...(row?.codes || ['Space']), 'Enter', 'NumpadEnter']);
+  }
+  let codes = null;
+  const onKey = (e) => {
+    if (!potmPlaying || e.repeat || e.altKey || e.ctrlKey || e.metaKey) return;
+    // Typed into a field (the chat) is no skip; a captured pointer is the game's (its jump key is read there).
+    const tag = e.target && e.target.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (ctx.input?.isPointerLocked?.()) return;
+    if (!(codes || (codes = skipCodes())).has(e.code)) return;
+    e.preventDefault();
+    skipNow();
+  };
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') window.addEventListener('keydown', onKey);
+  el.addEventListener('pointerdown', () => {
+    if (potmPlaying) skipNow();
+  });
+
+  return {
+    /** @param {any} S the HUD's frame sample */
+    update(S) {
+      const r = S.game?.getReplay?.() || null;
+      const on = !!r;
+      const isPotm = on && r.kind === 'potm';
+      setOn(on);
+      setPotm(isPotm);
+      setRootKillcam(on);
+      setRootPotm(isPotm);
+      if (!on) {
+        wasOn = false;
+        potmPlaying = false;
+        setCard(false);
+        setBlack(false);
+        setPlaying(false);
+        return;
+      }
+      if (!wasOn) {
+        wasOn = true;
+        hits = r.hits;
+        shot = -1;
+        codes = null;
+        setSkipKey(boundKey(ctx, 'jump', 'Space') || 'Space');
+        setBoardKey(boundKey(ctx, 'loadout', 'L') || 'L');
+        // Gun Game's ladder, and Play of the Match (the match is over): no loadout key.
+        const noBoard = isPotm || S.game?.getMatch?.()?.mode === 'gungame';
+        setBoardKeyOff(noBoard);
+        setBoardLabelOff(noBoard);
+        setTagMain(isPotm ? POTM_TITLE : 'Killcam');
+        if (isPotm) {
+          setCardName(r.subjectName || r.killerName || '');
+          setCardWords(potmLine(r));
+        }
+      }
+      // Play of the Match: its card until the cut is over (the replay's first frame, its uploads, drawn under it), then
+      // the frame; the black at the end of its hold.
+      const title = isPotm && (r.phase === 'title' || r.phase === 'cut');
+      setCard(title);
+      setPlaying(!title);
+      setBlack(isPotm && !!r.outro);
+      potmPlaying = isPotm && r.phase === 'play';
+      if (r.shot !== shot) {
+        shot = r.shot;
+        if (isPotm) {
+          setWord('');
+          setHasWord(false);
+          setKicker('');
+          setName(r.subjectName || r.killerName || '');
+          setMoment(potmLine(r));
+          setMedals('');
+        } else {
+          const word = r.shots > 1 || r.label === 'bled' ? WORD[r.label] || '' : '';
+          setWord(word);
+          setHasWord(word !== '');
+          setKicker(KICKER[r.label] || 'Killed by');
+          setName(plateName(r));
+          setMoment(momentLine(r));
+          setMedals(r.label === 'dropped' ? '' : r.medals.join('  ·  '));
+        }
+      }
+      // The moment: the gun, the health left, the medals, as the clip slows into the kill (Play of the Match: its words throughout).
+      setMomentOn(isPotm ? r.phase === 'play' : r.label !== 'dropped' && (r.progress >= MOMENT_AT || r.held) && r.phase === 'play');
+      setFill(r.progress);
+      // The killer's reticle, off while it aims down its sights (its gun's sights are the aim) or through the scope.
+      const subject = S.game?.getViewSubject?.();
+      setReticle(!r.scoped && !!subject && subject.view.adsProgress < 0.5);
+      if (r.hits !== hits) {
+        hits = r.hits;
+        tick.play();
+      }
+    },
+    hidden() {
+      // Leaving the match after Play of the Match: its black stays under the HUD's own fade (the Debrief comes over it).
+      const keepBlack = black.classList.contains('is-on');
+      setOn(keepBlack);
+      setCard(false);
+      setPlaying(false);
+      setRootKillcam(false);
+      setRootPotm(false);
+      wasOn = false;
+      potmPlaying = false;
+      if (!keepBlack) setBlack(false);
+    },
+  };
+}

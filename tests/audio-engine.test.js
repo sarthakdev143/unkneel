@@ -101,6 +101,26 @@ test('player: nothing plays while the context is locked or muted', () => {
   assert.equal(player.queued(), 0);
 });
 
+test('player: onVoice hears every voice it starts, with its buffer, delay, gain, rate and bus (audio.trace, a preview\'s sound track)', () => {
+  const graph = fakeGraph();
+  const bank = createRecipeBank({ useWorker: false });
+  const heard = [];
+  const player = createPlayer({ graph, bank, isRunning: () => true, getWorld: () => null, random: steady, force: true, onVoice: (...a) => heard.push(a) });
+  player.flat(bank.get('ui:click'));
+  assert.equal(heard.length, 1);
+  const [id, buffer, delay, gain, rate, bus] = heard[0];
+  const s = graph.started[0];
+  assert.deepEqual([id, buffer, delay, gain, rate, bus], ['ui:click', s.buffer, 0, s.gain, s.rate, s.bus]);
+  // A sound due a moment later (inside the direct window) says when: the trace places it where it is heard.
+  player.flat(bank.get('ui:confirm'), 1, 1, 0.05);
+  assert.equal(heard[1][0], 'ui:confirm');
+  assert.equal(heard[1][2], 0.05);
+  // Nothing started, nothing heard: a locked context stays silent in the trace too.
+  const quiet = createPlayer({ graph: fakeGraph(), bank, isRunning: () => false, getWorld: () => null, random: steady, force: true, onVoice: (...a) => heard.push(a) });
+  quiet.flat(bank.get('ui:click'));
+  assert.equal(heard.length, 2);
+});
+
 test('player: positional sounds get distance gain, air absorption and occlusion from the mix table', () => {
   const blocked = { lineOfSight: () => false };
   const open = { lineOfSight: () => true };
@@ -894,7 +914,7 @@ test('wiring: movement, hits, grenades and match flow', () => {
   w.bank.buffer(w.bank.get('sting:match_start'), 0, w.graph.ac, true); // long stings are rendered in the background
   w.events.emit(EV.APP_STATE, { state: 'live', prev: 'preround' });
   assert.equal(idOf(w.bank, last()), 'sting:match_start');
-  assert.equal(last().bus, 'music', 'mood stays with the music volume');
+  assert.equal(last().bus, 'stings', 'a mood sting is a recorded effect on its own bus (never the Music slider)');
   w.wiring.dispose();
   const m = w.graph.started.length;
   w.events.emit(EV.COUNTDOWN, { seconds: 2, final: false });
@@ -920,7 +940,7 @@ test('wiring: the match-start stinger plays when the player enters play, once pe
   w.events.emit(EV.PHASE_CHANGED, { phase: PHASE.LIVE, prev: PHASE.PREROUND, endsAt: 0 });
   w.events.emit(EV.APP_STATE, { state: 'live', prev: 'preround' });
   assert.equal(starts(), 2, 'the preround ran out: the next match begins');
-  assert.equal(w.graph.started.at(-1).bus, 'music');
+  assert.equal(w.graph.started.at(-1).bus, 'stings');
 });
 
 test('wiring: victory and defeat start on the audio clock at once, never through the cue queue', () => {
@@ -934,7 +954,7 @@ test('wiring: victory and defeat start on the audio clock at once, never through
     const s = w.graph.started.at(-1);
     assert.equal(idOf(w.bank, s), `sting:${outcome}`);
     assert.ok(Math.abs(s.when - (w.graph.ac.currentTime + OUTCOME_STING_DELAY)) < 1e-9, 'scheduled on the audio clock');
-    assert.equal(s.bus, 'music');
+    assert.equal(s.bus, 'stings');
   }
 });
 
@@ -1276,4 +1296,19 @@ test('coldstart wiring: the audio init asks for the menu theme last unless Home 
   const fn = src.slice(src.indexOf('function homeAhead() {'), src.indexOf('/** Bring the context in line'));
   assert.match(fn, /if \(state === 'boot'\) return ctx\?\.portal\?\.name !== 'crazygames';/);
   assert.match(fn, /return state === 'menu' \|\| state === 'lobby' \|\| state === undefined;/);
+});
+
+test("wiring: a kill scored after the death (the player's frag in the air) is not heard over the killcam; without one it is", () => {
+  const w = wire();
+  let replay = { active: true };
+  w.ctx.game.getReplay = () => replay;
+  const kill = () => {
+    w.graph.started.length = 0;
+    w.events.emit(EV.KILL, { killerId: 1, victimId: 2, killerRelation: 'self', victimRelation: 'hostile', streak: 0 });
+    return w.graph.started.map((s) => idOf(w.bank, s));
+  };
+  assert.deepEqual(kill(), [], 'nothing over the replay');
+  replay = null;
+  w.tick(1);
+  assert.deepEqual(kill(), ['hit:kill'], 'heard without a killcam');
 });

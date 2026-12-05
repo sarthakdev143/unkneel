@@ -1,0 +1,887 @@
+{
+  "kit": "cordon",
+  "modelRes": "1k",
+  "lods": [
+    {
+      "res": 2048,
+      "normal": 1024,
+      "orm": 512,
+      "padding": 6,
+      "quality": [
+        80,
+        82,
+        80
+      ]
+    },
+    {
+      "res": 1024,
+      "normal": 512,
+      "orm": 256,
+      "padding": 3,
+      "quality": [
+        78,
+        80,
+        78
+      ]
+    }
+  ],
+  "props": [
+    {
+      "id": "kit_barrier",
+      "source": "concrete_road_barrier",
+      "tris": [
+        1500,
+        600
+      ],
+      "bands": [
+        0.3,
+        0.55
+      ],
+      "texel": 1.3
+    },
+    {
+      "id": "kit_barrier_tall",
+      "source": "concrete_road_barrier_02",
+      "tris": [
+        1500,
+        600
+      ],
+      "bands": [
+        0.35,
+        0.75
+      ],
+      "texel": 1.2
+    },
+    {
+      "id": "kit_car",
+      "source": "covered_car",
+      "tris": [
+        4000,
+        1600
+      ],
+      "bands": [
+        0.62,
+        1
+      ],
+      "texel": 1.2
+    },
+    {
+      "id": "kit_utility_box",
+      "source": "utility_box_02",
+      "tris": [
+        1500,
+        600
+      ],
+      "texel": 1.3
+    },
+    {
+      "id": "kit_trash_can",
+      "source": "metal_trash_can",
+      "nodes": "^metal_trash_can_rust(_handle_left|_handle_right)?$",
+      "tris": [
+        900,
+        360
+      ],
+      "texel": 1.1
+    },
+    {
+      "id": "kit_aircon",
+      "source": "exterior_aircon_unit",
+      "nodes": "^exterior_aircon_unit_rusted$",
+      "anchor": "wall",
+      "tris": [
+        900,
+        360
+      ],
+      "texel": 0.7
+    },
+    {
+      "id": "kit_shutter_door",
+      "source": "rollershutter_door",
+      "nodes": "^rollershutter_door$",
+      "yaw": 180,
+      "anchor": "wall",
+      "tris": [
+        300,
+        160
+      ]
+    },
+    {
+      "id": "kit_shutter_wide",
+      "source": "rollershutter_window_01",
+      "nodes": "^rollershutter_window_01$",
+      "yaw": 180,
+      "anchor": "wall",
+      "tris": [
+        300,
+        160
+      ]
+    },
+    {
+      "id": "kit_shutter_low",
+      "source": "rollershutter_window_02",
+      "nodes": "^rollershutter_window_02 ?$",
+      "yaw": 180,
+      "anchor": "wall",
+      "tris": [
+        200,
+        120
+      ],
+      "texel": 0.6
+    },
+    {
+      "id": "kit_street_lamp",
+      "source": "street_lamp_01",
+      "tris": [
+        1500,
+        600
+      ],
+      "bands": [
+        2.6
+      ],
+      "texel": 0.8
+    },
+    {
+      "id": "kit_security_light",
+      "source": "security_light",
+      "yaw": 180,
+      "anchor": "wall",
+      "tris": [
+        400,
+        180
+      ],
+      "texel": 0.7
+    },
+    {
+      "id": "kit_wall_lamp",
+      "source": "industrial_wall_lamp",
+      "yaw": 180,
+      "anchor": "wall",
+      "tris": [
+        300,
+        140
+      ],
+      "texel": 0.7
+    },
+    {
+      "id": "kit_hydrant",
+      "source": "fire_hydrant",
+      "nodes": "aged",
+      "tris": [
+        800,
+        320
+      ]
+    },
+    {
+      "id": "kit_sandbags",
+      "parts": [
+        {
+          "source": "cement_bag",
+          "at": [
+            -0.7,
+            0,
+            -0.015
+          ],
+          "yaw": 93
+        },
+        {
+          "source": "cement_bag",
+          "at": [
+            0,
+            0,
+            0.015
+          ],
+          "yaw": 86
+        },
+        {
+          "source": "cement_bag",
+          "at": [
+            0.7,
+            0,
+            -0.015
+          ],
+          "yaw": 92
+        },
+        {
+          "source": "cement_bag",
+          "at": [
+            -0.35,
+            0.165,
+            0.015
+          ],
+          "yaw": 88
+        },
+        {
+          "source": "cement_bag",
+          "at": [
+            0.35,
+            0.165,
+            -0.015
+          ],
+          "yaw": 94
+        },
+        {
+          "source": "cement_bag",
+          "at": [
+            -0.7,
+            0.33,
+            0.015
+          ],
+          "yaw": 87
+        },
+        {
+          "source": "cement_bag",
+          "at": [
+            0,
+            0.33,
+            -0.015
+          ],
+          "yaw": 91
+        },
+        {
+          "source": "cement_bag",
+          "at": [
+            0.7,
+            0.33,
+            0.015
+          ],
+          "yaw": 89
+        },
+        {
+          "source": "cement_bag",
+          "at": [
+            -0.35,
+            0.495,
+            -0.015
+          ],
+          "yaw": 93
+        },
+        {
+          "source": "cement_bag",
+          "at": [
+            0.35,
+            0.495,
+            0.015
+          ],
+          "yaw": 86
+        },
+        {
+          "source": "cement_bag",
+          "at": [
+            -0.7,
+            0.66,
+            -0.015
+          ],
+          "yaw": 92
+        },
+        {
+          "source": "cement_bag",
+          "at": [
+            0,
+            0.66,
+            0.015
+          ],
+          "yaw": 87
+        },
+        {
+          "source": "cement_bag",
+          "at": [
+            0.7,
+            0.66,
+            -0.015
+          ],
+          "yaw": 91
+        }
+      ],
+      "tris": [
+        2000,
+        800
+      ],
+      "bands": [
+        0.3,
+        0.6
+      ],
+      "texel": 1.3
+    },
+    {
+      "id": "kit_trash_bags",
+      "parts": [
+        {
+          "source": "trashbag",
+          "at": [
+            -0.3,
+            0,
+            0.05
+          ],
+          "yaw": 0
+        },
+        {
+          "source": "trashbag",
+          "at": [
+            0.28,
+            0,
+            -0.08
+          ],
+          "yaw": 140
+        },
+        {
+          "source": "trashbag",
+          "at": [
+            0.02,
+            0,
+            0.36
+          ],
+          "yaw": 260
+        }
+      ],
+      "tris": [
+        800,
+        320
+      ]
+    },
+    {
+      "id": "kit_barrel",
+      "source": "barrel_03",
+      "tris": [
+        800,
+        320
+      ],
+      "texel": 1.1
+    },
+    {
+      "id": "kit_crates",
+      "parts": [
+        {
+          "source": "wooden_military_crate",
+          "at": [
+            0,
+            0,
+            0
+          ],
+          "yaw": 0
+        },
+        {
+          "source": "wooden_military_crate",
+          "at": [
+            0,
+            0.455,
+            0
+          ],
+          "yaw": 4
+        }
+      ],
+      "tris": [
+        1400,
+        480
+      ],
+      "bands": [
+        0.455
+      ],
+      "texel": 1.3
+    },
+    {
+      "id": "kit_crates_tall",
+      "parts": [
+        {
+          "source": "wooden_military_crate",
+          "at": [
+            0,
+            0,
+            0
+          ],
+          "yaw": 0
+        },
+        {
+          "source": "wooden_military_crate",
+          "at": [
+            0,
+            0.455,
+            0
+          ],
+          "yaw": -3
+        },
+        {
+          "source": "wooden_military_crate",
+          "at": [
+            0,
+            0.91,
+            0
+          ],
+          "yaw": 5
+        }
+      ],
+      "tris": [
+        1800,
+        600
+      ],
+      "bands": [
+        0.455,
+        0.91
+      ],
+      "texel": 1.3
+    },
+    {
+      "id": "kit_planter",
+      "source": "planter_box_03",
+      "tris": [
+        700,
+        300
+      ],
+      "texel": 1.2
+    },
+    {
+      "id": "kit_fire_escape",
+      "parts": [
+        {
+          "source": "modular_fire_escape",
+          "nodes": "^modular_fire_escape_platform_middle$"
+        },
+        {
+          "source": "modular_fire_escape",
+          "nodes": "^modular_fire_escape_railing_middle$",
+          "at": [
+            0,
+            -1,
+            0
+          ]
+        }
+      ],
+      "tris": [
+        2500,
+        1000
+      ],
+      "texel": 0.7
+    },
+    {
+      "id": "kit_window",
+      "source": "modular_factory_facade",
+      "nodes": "^window_centered_medium_01$",
+      "yaw": 180,
+      "anchor": "wall",
+      "materials": [
+        {
+          "match": "_glass$",
+          "tint": [
+            0.16,
+            0.18,
+            0.2
+          ],
+          "orm": [
+            255,
+            20,
+            0
+          ]
+        }
+      ],
+      "tris": [
+        360,
+        150
+      ],
+      "texel": 0.45
+    },
+    {
+      "id": "kit_shopfront",
+      "source": "modular_factory_facade",
+      "nodes": "^window_tall_large_01$",
+      "yaw": 180,
+      "anchor": "wall",
+      "materials": [
+        {
+          "match": "_glass$",
+          "tint": [
+            0.16,
+            0.18,
+            0.2
+          ],
+          "orm": [
+            255,
+            20,
+            0
+          ]
+        }
+      ],
+      "tris": [
+        500,
+        200
+      ],
+      "texel": 0.6
+    },
+    {
+      "id": "kit_door",
+      "source": "modular_urban_apartments_facade",
+      "nodes": "^door_centered_small_02$",
+      "yaw": 180,
+      "anchor": "wall",
+      "tris": [
+        300,
+        120
+      ],
+      "texel": 0.6
+    },
+    {
+      "id": "kit_door_glass",
+      "source": "modular_urban_apartments_facade",
+      "nodes": "^door_centered_small_01$",
+      "yaw": 180,
+      "anchor": "wall",
+      "materials": [
+        {
+          "match": "_glass$",
+          "tint": [
+            0.16,
+            0.18,
+            0.2
+          ],
+          "orm": [
+            255,
+            20,
+            0
+          ]
+        }
+      ],
+      "tris": [
+        450,
+        180
+      ],
+      "texel": 0.6
+    },
+    {
+      "id": "kit_pipe",
+      "parts": [
+        {
+          "source": "modular_metal_gutter",
+          "nodes": "^modular_metal_gutter_section$",
+          "at": [
+            0.35,
+            0,
+            0
+          ]
+        },
+        {
+          "source": "modular_metal_gutter",
+          "nodes": "^modular_metal_gutter_section$",
+          "at": [
+            0.35,
+            1,
+            0
+          ]
+        },
+        {
+          "source": "modular_metal_gutter",
+          "nodes": "^modular_metal_gutter_section$",
+          "at": [
+            0.35,
+            2,
+            0
+          ]
+        }
+      ],
+      "anchor": "none",
+      "tris": [
+        150,
+        60
+      ],
+      "texel": 0.35
+    },
+    {
+      "id": "kit_pipe_head",
+      "parts": [
+        {
+          "source": "modular_metal_gutter",
+          "nodes": "^modular_metal_gutter_funnel$",
+          "at": [
+            0.35,
+            -1.47,
+            0
+          ]
+        }
+      ],
+      "anchor": "none",
+      "tris": [
+        200,
+        80
+      ],
+      "texel": 0.35
+    },
+    {
+      "id": "kit_pole",
+      "source": "modular_electricity_poles",
+      "nodes": "^preset_02_",
+      "tris": [
+        900,
+        360
+      ],
+      "texel": 0.35,
+      "bands": [
+        3.6,
+        5.2
+      ]
+    },
+    {
+      "id": "kit_tyres",
+      "parts": [
+        {
+          "source": "old_tyre",
+          "at": [
+            0,
+            0.08,
+            0
+          ],
+          "tilt": [
+            90,
+            0
+          ]
+        },
+        {
+          "source": "old_tyre",
+          "at": [
+            0.04,
+            0.24,
+            -0.03
+          ],
+          "yaw": 25,
+          "tilt": [
+            90,
+            0
+          ]
+        },
+        {
+          "source": "old_tyre",
+          "at": [
+            -0.03,
+            0.4,
+            0.02
+          ],
+          "yaw": 60,
+          "tilt": [
+            86,
+            3
+          ]
+        },
+        {
+          "source": "old_tyre",
+          "at": [
+            0.58,
+            0.3,
+            0.12
+          ],
+          "yaw": 75,
+          "tilt": [
+            0,
+            10
+          ]
+        }
+      ],
+      "tris": [
+        700,
+        280
+      ],
+      "texel": 0.8
+    },
+    {
+      "id": "kit_crates_plastic",
+      "parts": [
+        {
+          "source": "plastic_crate_02",
+          "at": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "tris": [
+        600,
+        300
+      ],
+      "texel": 0.8
+    },
+    {
+      "id": "kit_boxes",
+      "parts": [
+        {
+          "source": "cardboard_box_01",
+          "at": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "source": "cardboard_box_01",
+          "at": [
+            0.45,
+            0,
+            0.06
+          ],
+          "yaw": 12
+        },
+        {
+          "source": "cardboard_box_01",
+          "at": [
+            0.2,
+            0.34,
+            0.02
+          ],
+          "yaw": -8
+        }
+      ],
+      "tris": [
+        400,
+        160
+      ],
+      "texel": 0.8
+    },
+    {
+      "id": "kit_manhole",
+      "source": "water_manhole_cover",
+      "anchor": "none",
+      "tris": [
+        300,
+        250
+      ],
+      "texel": 0.6
+    },
+    {
+      "id": "kit_camera",
+      "source": "security_camera_02",
+      "yaw": 180,
+      "anchor": "wall",
+      "materials": [
+        {
+          "match": "_glass$",
+          "tint": [
+            0.16,
+            0.18,
+            0.2
+          ],
+          "orm": [
+            255,
+            20,
+            0
+          ]
+        }
+      ],
+      "tris": [
+        300,
+        120
+      ],
+      "texel": 0.4
+    },
+    {
+      "id": "kit_fuse_box",
+      "source": "power_box_01",
+      "yaw": 180,
+      "anchor": "wall",
+      "tris": [
+        300,
+        120
+      ],
+      "texel": 0.5
+    },
+    {
+      "id": "kit_shutter_graffiti",
+      "source": "rollershutter_window_03",
+      "nodes": "^rollershutter_window_03_graffiti$",
+      "yaw": 180,
+      "anchor": "wall",
+      "tris": [
+        160,
+        80
+      ],
+      "texel": 0.9
+    },
+    {
+      "id": "kit_chalkboard",
+      "source": "standing_chalkboard_01",
+      "tris": [
+        240,
+        100
+      ],
+      "texel": 0.7
+    }
+  ],
+  "surfaces": [
+    {
+      "id": "city_brick",
+      "source": "brick_wall_006",
+      "metres": 3
+    },
+    {
+      "id": "city_asphalt",
+      "source": "asphalt_02",
+      "metres": 3
+    },
+    {
+      "id": "city_pavement",
+      "source": "concrete_pavement",
+      "metres": 1.8
+    },
+    {
+      "id": "city_concrete",
+      "source": "concrete_wall_008",
+      "metres": 2.71
+    }
+  ],
+  "decals": [
+    {
+      "id": "photo_streaks",
+      "sources": [
+        "Leaking001",
+        "Leaking004",
+        "Leaking002"
+      ],
+      "res": "1K-JPG",
+      "size": [
+        256,
+        128
+      ]
+    },
+    {
+      "id": "photo_streak",
+      "sources": [
+        "Leaking006"
+      ],
+      "res": "1K-JPG",
+      "size": [
+        64,
+        256
+      ],
+      "crop": [
+        0.12,
+        0,
+        0.88,
+        1
+      ]
+    },
+    {
+      "id": "photo_patch",
+      "sources": [
+        "AsphaltDamage001"
+      ],
+      "res": "1K-JPG",
+      "size": [
+        256,
+        256
+      ]
+    },
+    {
+      "id": "photo_line",
+      "sources": [
+        "RoadLines003"
+      ],
+      "res": "1K-JPG",
+      "size": [
+        256,
+        32
+      ],
+      "crop": [
+        0.27,
+        0,
+        0.75,
+        1
+      ],
+      "rotate": 90
+    }
+  ]
+}

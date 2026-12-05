@@ -6,7 +6,11 @@
 // the denominator.
 //
 //   node tools/rise-rate.mjs [--matches 30] [--maps drydock,sandhaven,railyard]
-//        [--tiers recruit,regular,veteran] [--bots 8] [--seed 1] [--json out.json] [--quiet]
+//        [--tiers recruit,regular,veteran] [--bots 8] [--seed 1] [--json out.json] [--quiet] [--bounty-streak 5] [--downs downs.json]
+//
+// MOST WANTED (6.4 "Bounty"): the bounty's tallies per match (how often one starts, who ends it and how, how
+// long it is held, and how the holder's own downs end); --bounty-streak sets the threshold (0 = no bounty: the
+// same seeds with and without it, for an A/B of the rise rate).
 //   node tools/rise-rate.mjs --guided [--matches 60] [--newcomer recruit] [--seed 1] [--json out.json]
 //
 // --guided (firstmin-2): a newcomer's guided first match instead (Match guided and matchmade: every bot a
@@ -43,6 +47,20 @@ const TIERS = arg('tiers', 'recruit,regular,veteran').split(',').filter(Boolean)
 const GUIDED = process.argv.includes('--guided');
 const NEWCOMER = arg('newcomer', 'recruit');
 const PASSIVE = process.argv.includes('--passive');
+const BOUNTY_STREAK = Number(arg('bounty-streak', constants.BOUNTY.STREAK));
+const DOWNS_OUT = arg('downs', '');
+// --occupancy: where the living bots are, sampled each second of play, as shares of 4 m x 4 m cells
+// (written into the --json summary as occupancy: {["x,z"]: share}) and, for Cordon, its lanes.
+const OCCUPANCY = process.argv.includes('--occupancy');
+/** --occupancy: samples per 4 m cell, keyed "cx,cz" (the cell's west / north edge). */
+const occupancy = new Map();
+let occupancySamples = 0;
+/** --occupancy: what the bots are doing (errand) and where their goal is (Cordon's lanes), per sample. */
+const errandGoals = new Map();
+const ERRANDS = ['none', 'push', 'patrol', 'hold', 'hunt', 'check', 'cover', 'peek', 'tag'];
+const cordonLane = (x, z) => (Math.abs(x) >= 37 ? 'gates' : z < -23 ? 'alley' : z < -12 ? 'north row' : z < 6 ? 'street' : z < 16 ? 'south row' : 'car park');
+/** --downs: every down of the run, see the header. */
+const downLog = [];
 try {
   setPriority(19);
 } catch {
@@ -127,12 +145,20 @@ async function playOne(mapId, tier, seed) {
   const mapDef = await loadMap(mapId);
   const settings = { mapId, mode: 'rise', scoreLimit: constants.DEFAULT_SCORE_LIMIT.rise, timeLimit: constants.DEFAULT_TIME_LIMIT, botCount: BOTS, botDifficulty: tier, isPublic: false };
   let time = 1000;
-  const match = new Match(null, { mapDef, settings, seed, startTime: time, bots });
+  const match = new Match(null, { mapDef, settings, seed, startTime: time, bots, bountyStreak: BOUNTY_STREAK });
   for (let i = 1; i <= BOTS; i++) {
     match.addPlayer({ id: i, name: bots.BOT_NAMES[i - 1], team: i % 2 === 1 ? TEAM.ALPHA : TEAM.BRAVO, isBot: true, loadout: botLoadout(i), conn: null, loaded: true });
   }
   ensureNav(match.world, mapDef);
-  const t = { downs: 0, rises: 0, finishes: 0, bleeds: 0, kills: 0, errors: 0, minutes: 0, scores: [0, 0], open: 0, downedShots: 0, downsThatFired: 0, downedHits: 0 };
+  const t = {
+    downs: 0, rises: 0, finishes: 0, bleeds: 0, kills: 0, errors: 0, minutes: 0, scores: [0, 0], open: 0, downedShots: 0, downsThatFired: 0, downedHits: 0,
+    // MOST WANTED: bounties taken, ended by an elimination (paid) or otherwise (overtaken, unpaid, the end), ms held;
+    // the holder's own downs and how they ended.
+    bounties: 0, bountyPaid: 0, bountyOvertaken: 0, bountyUnpaid: 0, bountyAtEnd: 0, bountyHeldMs: 0, wantedDowns: 0, wantedRises: 0, wantedFinished: 0, wantedBled: 0,
+  };
+  let holder = 0;
+  let heldFrom = 0;
+  const wantedDown = new Set();
   const downedNow = new Set();
   const firedThisDown = new Set();
   const emit = match.emit.bind(match);
@@ -141,6 +167,27 @@ async function playOne(mapId, tier, seed) {
       t.downs++;
       downedNow.add(ev.id);
       firedThisDown.delete(ev.id);
+      if (ev.id === holder) {
+        t.wantedDowns++;
+        wantedDown.add(ev.id);
+      }
+      if (DOWNS_OUT) {
+        const p = at(ev.id);
+        if (p) openDown.set(ev.id, { map: mapId, tier, x: p[0], z: p[1], by: ev.by && ev.by !== ev.id ? at(ev.by) : null });
+      }
+    } else if (ev.type === 'bounty') {
+      if (ev.prev) {
+        t.bountyHeldMs += match.time - heldFrom;
+        if (ev.by) t.bountyPaid++;
+        else if (ev.id) t.bountyOvertaken++;
+        else if (match.phase === PHASE.POST) t.bountyAtEnd++;
+        else t.bountyUnpaid++;
+      }
+      if (ev.id) {
+        t.bounties++;
+        heldFrom = match.time;
+      }
+      holder = ev.id;
     } else if (ev.type === 'fire') {
       if (downedNow.has(ev.id)) {
         t.downedShots++;
@@ -154,10 +201,15 @@ async function playOne(mapId, tier, seed) {
     } else if (ev.type === 'rise') {
       t.rises++;
       downedNow.delete(ev.id);
+      if (wantedDown.delete(ev.id)) t.wantedRises++;
     } else if (ev.type === 'finish') {
       if (ev.bleed) t.bleeds++;
       else t.finishes++;
       downedNow.delete(ev.id);
+      if (wantedDown.delete(ev.id)) {
+        if (ev.bleed) t.wantedBled++;
+        else t.wantedFinished++;
+      }
     } else if (ev.type === 'kill') {
       t.kills++;
     }
@@ -176,6 +228,7 @@ async function playOne(mapId, tier, seed) {
     if (match.phase === PHASE.LIVE) liveTicks++;
   }
   t.open = downedNow.size;
+  if (holder) t.bountyHeldMs += match.time - heldFrom;
   t.minutes = (liveTicks * TICK_MS) / 60000;
   t.scores = [match.teamScores[0], match.teamScores[1]];
   t.reason = match.result ? match.result.reason : 'unfinished';
@@ -184,7 +237,10 @@ async function playOne(mapId, tier, seed) {
 }
 
 const rows = [];
-const total = { downs: 0, rises: 0, finishes: 0, bleeds: 0, kills: 0, open: 0, errors: 0, minutes: 0, downedShots: 0, downsThatFired: 0, downedHits: 0 };
+const total = {
+  downs: 0, rises: 0, finishes: 0, bleeds: 0, kills: 0, open: 0, errors: 0, minutes: 0, downedShots: 0, downsThatFired: 0, downedHits: 0,
+  bounties: 0, bountyPaid: 0, bountyOvertaken: 0, bountyUnpaid: 0, bountyAtEnd: 0, bountyHeldMs: 0, wantedDowns: 0, wantedRises: 0, wantedFinished: 0, wantedBled: 0,
+};
 const wall0 = Date.now();
 for (let m = 0; m < MATCHES; m++) {
   const mapId = mapIds[m % mapIds.length];
@@ -199,7 +255,8 @@ for (let m = 0; m < MATCHES; m++) {
     console.log(
       `#${String(m + 1).padStart(2)} ${mapId.padEnd(9)} ${tier.padEnd(8)} ${t.scores.join('-').padStart(5)} ${t.reason.padEnd(5)} ` +
         `${t.minutes.toFixed(1).padStart(4)} min  downs ${String(t.downs).padStart(3)}  rises ${String(t.rises).padStart(3)}  finishes ${String(t.finishes).padStart(3)}  ` +
-        `bleeds ${String(t.bleeds).padStart(3)}  open ${t.open}  fired ${t.downsThatFired} (${t.downedShots} shots, ${t.downedHits} hits)  rate ${(100 * (resolved ? t.rises / resolved : 0)).toFixed(1)}%  (${((Date.now() - t0) / 1000).toFixed(0)} s)`,
+        `bleeds ${String(t.bleeds).padStart(3)}  open ${t.open}  fired ${t.downsThatFired} (${t.downedShots} shots, ${t.downedHits} hits)  rate ${(100 * (resolved ? t.rises / resolved : 0)).toFixed(1)}%  ` +
+        `bounties ${t.bounties} (paid ${t.bountyPaid})  (${((Date.now() - t0) / 1000).toFixed(0)} s)`,
     );
   }
 }
@@ -223,6 +280,14 @@ const summary = {
   bleedRate: resolved ? total.bleeds / resolved : 0,
   minutes: total.minutes,
   wallSeconds: (Date.now() - wall0) / 1000,
+  bountyStreak: BOUNTY_STREAK,
+  bounty: {
+    perMatch: total.bounties / Math.max(1, MATCHES),
+    paid: total.bountyPaid, overtaken: total.bountyOvertaken, unpaid: total.bountyUnpaid, atEnd: total.bountyAtEnd,
+    meanHeldS: total.bounties ? total.bountyHeldMs / 1000 / total.bounties : 0,
+    holderDowns: total.wantedDowns, holderRises: total.wantedRises, holderFinished: total.wantedFinished, holderBled: total.wantedBled,
+    holderRiseRate: total.wantedRises + total.wantedFinished + total.wantedBled ? total.wantedRises / (total.wantedRises + total.wantedFinished + total.wantedBled) : 0,
+  },
 };
 // The spread of the per-match rate, for a sense of how steady the total is.
 const rates = rows.filter((r) => r.rises + r.finishes + r.bleeds > 0).map((r) => r.rate);
@@ -244,4 +309,29 @@ for (const r of rows) {
 }
 summary.byTier = Object.fromEntries(Object.entries(tiers).map(([k, t]) => [k, t.resolved ? t.rises / t.resolved : 0]));
 console.log(`by tier: ${Object.entries(summary.byTier).map(([k, v]) => `${k} ${(100 * v).toFixed(1)}%`).join('  ')}`);
+{
+  const b = summary.bounty;
+  console.log(
+    `bounty (streak ${BOUNTY_STREAK || 'off'}): ${total.bounties} taken (${b.perMatch.toFixed(2)} a match), held ${b.meanHeldS.toFixed(1)} s on average; ` +
+      `ended paid ${b.paid}, overtaken ${b.overtaken}, unpaid ${b.unpaid}, at the end ${b.atEnd}; the holder's downs ${b.holderDowns}: ` +
+      `rose ${b.holderRises}, finished ${b.holderFinished}, bled out ${b.holderBled} (rise rate ${(100 * b.holderRiseRate).toFixed(1)}%)`,
+  );
+if (OCCUPANCY && occupancySamples > 0) {
+  summary.occupancy = Object.fromEntries([...occupancy].map(([k, n]) => [k, Math.round((n / occupancySamples) * 1e5) / 1e5]));
+  if (mapIds.length === 1 && mapIds[0] === 'cordon') {
+    // Cordon's lanes by z (CONTRACT maps: alley -31..-23, street -12..6, car park 16..32), the gate yards by x.
+    const lane = (x, z) => (Math.abs(x) >= 37 ? 'gates' : z < -23 ? 'alley' : z < -12 ? 'north row' : z < 6 ? 'street' : z < 16 ? 'south row' : 'car park');
+    const share = {};
+    for (const [k, n] of occupancy) {
+      const [x, z] = k.split(',').map(Number);
+      const l = lane(x + 2, z + 2);
+      share[l] = (share[l] || 0) + n / occupancySamples;
+    }
+    summary.lanes = share;
+    console.log(`occupancy: ${Object.entries(share).map(([k, v]) => `${k} ${(100 * v).toFixed(1)}%`).join('  ')}`);
+    const eg = [...errandGoals].sort((a, b) => b[1] - a[1]).slice(0, 24);
+    console.log(`errand -> goal lane: ${eg.map(([k, n]) => `${k} ${((100 * n) / occupancySamples).toFixed(1)}%`).join(' | ')}`);
+  }
+}
+}
 if (JSON_OUT) writeFileSync(JSON_OUT, JSON.stringify({ summary, rows }, null, 2));

@@ -19,10 +19,18 @@
 // Rewritten 2026-11-24 for the slash's new timing (MELEE.slash: strike 0.2 s, swing 0.48, cooldown
 // 0.6; it was 0.1 / 0.38 / 0.5): every stream is that code's but the drawn camera's, which stays
 // main's before the feel pass (what the feel pass is held to differ from).
+// 2026-11-30 (potm): `buildId` only, for the new shared constant POTM (Play of the Match's points); written with
+// KNIFE_GOLDEN=write, every other stream hash came out as before (the cam kept as main's).
+// 2026-11-29 (killcam): `buildId` and `serverEvents` (the kill now ends in `lag`, PROTOCOL 20); rewritten with
+// KNIFE_GOLDEN=write, every other stream hash came out as before (the cam kept as main's).
 // 2026-11-28 (spawn-swap): `buildId` only, for the new shared constant SPAWN_SWAP_MS (BUILD_ID hashes
 // the constants); rewritten with KNIFE_GOLDEN=write, every stream hash came out as before.
 // 2026-12-04 (ammo drops): `buildId` only again, for the AMMO_DROP_* constants and PROTOCOL 19; the
 // knife's streams and events are unchanged (this run's hand-built match has no ammo-drop list).
+// 2026-12-05 (killcam, MOST WANTED): `buildId` only again, for the killcam's `lag` (PROTOCOL 20) and
+// MOST WANTED's BOUNTY and SCORE.BOUNTY (PROTOCOL 21); the knife's streams and events are unchanged.
+// 2026-11-30 (maps): `buildId` only, for the Cordon kit's props and the photo surfaces (BUILD_ID hashes the
+// prop and surface catalogues); every stream hash as before.
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

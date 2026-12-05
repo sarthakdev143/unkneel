@@ -8,14 +8,19 @@
 //            few towers), palms and scrub, water towers, masts
 //   range    woodland (single trees in front of three belts of tree line),
 //            sheds, a range tower, a water tower, lattice masts
+//   quarry   highland round Bluestone: conifer plantation up the hills, scrub, no buildings
+//   city     the rest of a cold city round Cordon: brick tenements and concrete
+//            blocks on photo surfaces, rooftop tanks, masts, a high-rise skyline
 
-import { containerBlock, freighter, latticeMast, quayCrane, rangeTower, shed, skyline, tankFarm, townBlock, townTower, waterTower } from './backdropParts.js';
+import { cityBlock, containerBlock, freighter, latticeMast, quayCrane, rangeTower, shed, skyline, tankFarm, townBlock, townTower, waterTower } from './backdropParts.js';
 
 /** World surfaces the structures of a theme are built from: at most three, one draw call each. */
 export const SET_SURFACES = Object.freeze({
   harbour: ['metal_corrugated', 'painted_metal', 'concrete'],
   desert: ['plaster', 'wood_planks', 'painted_metal'],
   range: ['metal_corrugated', 'painted_metal', 'concrete'],
+  city: ['city_brick', 'city_concrete', 'painted_metal'],
+  quarry: [],
 });
 
 /** Tree portraits a theme plants (backdropCards.js paints only these). */
@@ -23,6 +28,8 @@ export const SET_CARDS = Object.freeze({
   harbour: [],
   desert: ['palm', 'scrub', 'dead'],
   range: ['conifer', 'broadleaf', 'dead', 'scrub', 'treeline'],
+  city: [],
+  quarry: ['conifer', 'dead', 'scrub', 'treeline'],
 });
 
 /**
@@ -39,12 +46,12 @@ export const SET_CARDS = Object.freeze({
  */
 
 /** One painted tree of the woodland, sized by `scale`. */
-function tree(site, p, scale, crossed) {
+function tree(site, p, scale, crossed, broadleaf = 0.44) {
   const { rng } = site;
   if (!site.card) return;
   const h = (8 + rng() * 7) * scale;
   const roll = rng();
-  const kind = roll < 0.46 ? 'conifer' : roll < 0.9 ? 'broadleaf' : 'dead';
+  const kind = roll < 0.9 - broadleaf ? 'conifer' : roll < 0.9 ? 'broadleaf' : 'dead';
   const tall = kind === 'conifer' ? h * 1.2 : kind === 'dead' ? h * 0.7 : h;
   // The cells are square: a conifer is drawn slim inside its cell, a broadleaf fills it.
   site.card(kind, p.x, p.y - 0.3, p.z, tall * (kind === 'conifer' ? 0.62 : 0.98), tall, 0.82 + rng() * 0.36, crossed);
@@ -92,6 +99,28 @@ export async function buildSet(site) {
       [5, 30, 110, (p) => waterTower(site.frame(p, rng() * 1.5), rng), { phase: 0.6 }],
       [6, 25, 120, (p, a) => townTower(site.frame(p, turn(a, 0.8)), rng), { phase: 0.8 }],
       [7, 60, 200, (p) => latticeMast(site.frame(p, rng() * 1.5), 22 + rng() * 10, 0x9a9488), { phase: 1.1 }],
+    ];
+  } else if (theme === 'city') {
+    // Blocks of five to nine storeys hard against the cordon, taller and plainer further out, a
+    // high-rise skyline in the haze. Nothing nearer than 8 m: the map's own facades are the near wall.
+    plan = [
+      [26, 8, 40, (p, a) => cityBlock(site.frame(p, site.facing(a)), rng, true)],
+      [30, 40, 120, (p, a) => cityBlock(site.frame(p, turn(a, 0.3)), rng, false), { phase: 0.35 }],
+      [16, 220, 400, (p) => skyline(site.frame({ x: p.x, y: 0, z: p.z }, 0), rng, 'city_concrete'), { phase: 0.1 }],
+      [4, 50, 160, (p) => latticeMast(site.frame(p, rng() * 1.5), 26 + rng() * 12, 0x8a8c8e), { phase: 0.8 }],
+      [3, 30, 90, (p) => waterTower(site.frame(p, rng() * 1.5), rng), { phase: 1.9 }],
+    ];
+  } else if (theme === 'quarry') {
+    // Highland round the quarry (Bluestone): no buildings, conifer plantation up the hills behind the
+    // faces, scrub on the spoil. Nothing nearer than 30 m to the wall, as for the range's woodland.
+    plan = [
+      [34, 190, 235, (p) => site.card && site.card('treeline', p.x, p.y - 1.5, p.z, 52, 21 + rng() * 5, 0.8 + rng() * 0.2), { phase: 0.4 }],
+      [28, 118, 140, (p) => site.card && site.card('treeline', p.x, p.y - 1.2, p.z, 40, 17 + rng() * 4, 0.8 + rng() * 0.2), { phase: 0.15 }],
+      [24, 64, 80, (p) => site.card && site.card('treeline', p.x, p.y - 1.0, p.z, 30, 13 + rng() * 3, 0.82 + rng() * 0.2)],
+      [150, 100, 230, (p) => tree(site, p, 1.2 + rng() * 0.8, false, 0), { phase: 0.9 }],
+      [110, 45, 110, (p) => tree(site, p, 1.0 + rng() * 0.6, false, 0), { phase: 0.3 }],
+      [48, 30, 66, (p) => tree(site, p, 0.85 + rng() * 0.5, false, 0)],
+      [64, 9, 40, (p) => site.card && site.card('scrub', p.x, p.y - 0.15, p.z, 3 + rng() * 2.5, 1.0 + rng() * 1.0, 0.8 + rng() * 0.3), { phase: 0.7 }],
     ];
   } else {
     plan = [

@@ -1,11 +1,19 @@
-// Live challenge ticks during a match (CONTRACT 6.7): when a kill or an
-// assist moves one of a human's active challenges, that human gets a small
-// `challenge` message for the HUD toast. Display only: what counts is
-// recorded from the MatchReport at the end. Called from killPlayer, so it
-// costs nothing for bots and players without challenges.
+// Live progress during a match (CONTRACT 6.7): when a kill, an assist or a rise moves one of a
+// human's active challenges, that human gets a small `challenge { tick }` for the HUD toast; when the
+// XP the match is sure to pay so far crosses a level, it gets `challenge { level }` for the HUD's
+// level stamp; when the day's last daily is done and the record is sure to pay the set (the same
+// guarantee, the same UTC day, not paid today), `challenge { setComplete: true }`, once. Past 00:00 UTC
+// a running match shows no tick of the old day's draw. Display only: what counts is recorded from the MatchReport at the end. Called from
+// killPlayer (server/scoring.js) and risePlayer (server/downs.js), so it costs nothing for bots.
+// Each kill is priced here as it happens (rules.js xpForKill, the one place medal XP plugs in) and
+// banked on the match player; the report carries the sum (MatchTally.killXp).
 
 import { S2C } from '../../shared/protocol.js';
-import { metricValue, advance } from './rules.js';
+import { levelInfo } from '../../shared/progression.js';
+import { metricValue, advance, xpForKill, liveXp, guaranteedFactor, XP, BOTS_ONLY_EXEMPT_MATCHES, COUNTED_MATCH_MIN_MS } from './rules.js';
+
+/** One presence sample (matchFlow.js samples live time once a second): the most it can add past the time left. */
+const SAMPLE_SLACK_MS = 1000;
 
 /** Do two identities name the same person (a second tab of one guest, or one account)? */
 function samePerson(a, b) {
@@ -38,30 +46,137 @@ export function qualifiesNow(match, p) {
   return p.liveMs > 0 ? p.companyMs * 2 >= p.liveMs : hasHumanCompany(match, p);
 }
 
+/** Live play since the later of the join and the live start, as buildMatchReport counts it (COUNTED_MATCH_MIN_MS). */
+const playedMs = (match, p) => match.time - Math.max(p.joinedAt, match.liveStartedAt);
+
+/**
+ * A first-3 player (ruling A4) whose match is sure to count: its challenges move even with bots only,
+ * so its ticks show (the guided first matches are bots only).
+ */
+function exemptSure(match, p) {
+  return !!p.liveXp && p.liveXp.matches < BOTS_ONLY_EXEMPT_MATCHES && playedMs(match, p) >= COUNTED_MATCH_MIN_MS;
+}
+
+/** The kill event this player just made: the newest `kill` of this tick naming it (killPlayer emits it before it calls here). */
+function lastKillOf(match, id) {
+  const events = match.events || [];
+  for (let i = events.length - 1; i >= 0; i--) {
+    const ev = events[i];
+    if (ev.type === 'kill' && ev.killer === id) return ev;
+  }
+  return null;
+}
+
+/**
+ * Price the kills this player made since the last call (xpForKill), banked on the match player.
+ * @param {import('../match.js').Match} match @param {any} p MatchPlayer
+ */
+function creditKills(match, p) {
+  while (p.killXpCount < p.score.kills) {
+    // The newest kill has its event at hand; any older one missed (never, today) is priced without it.
+    p.killXp += xpForKill(p.killXpCount === p.score.kills - 1 ? lastKillOf(match, p.id) : null);
+    p.killXpCount += 1;
+  }
+}
+
+/**
+ * What a match player's kills are worth for the record: what xpForKill credited, plus XP.KILL for
+ * any kill it was not asked about (a kill path that did not call here).
+ * @param {any} p MatchPlayer @returns {number}
+ */
+export function creditedKillXp(p) {
+  const kills = p.score ? p.score.kills : 0;
+  return (p.killXp || 0) + Math.max(0, kills - (p.killXpCount || 0)) * XP.KILL;
+}
+
 /** What the match has added so far, as a MatchTally (not won, not counted: those are decided at the end). */
 function liveTally(p) {
   return {
     kills: p.score.kills, deaths: p.score.deaths, assists: p.score.assists, headshots: p.headshots, bestStreak: p.bestStreak,
+    confirms: p.confirms || 0, denies: p.denies || 0, rises: p.rises || 0, killXp: creditedKillXp(p),
     shots: p.shots, hits: p.shotsHit, killsBy: p.killsBy, won: false, counted: false, botsOnly: false,
   };
 }
 
 /**
- * Send a `challenge` tick for every active challenge of `p` this match has moved since the last tick.
- * @param {import('../match.js').Match} match @param {any} p MatchPlayer (anything without `live` is ignored)
+ * The level the XP this match is sure to pay so far reaches (rules.js liveXp at guaranteedFactor),
+ * told once per new level: `challenge { level }`. Never above the level the record will give a
+ * player who stays to the end. A socket that became someone else (a sign-in mid-match) stops here:
+ * its base XP is no longer this person's.
+ * @param {import('../match.js').Match} match @param {any} p MatchPlayer @param {any} conn @param {any} tally liveTally(p)
+ */
+function tickLevel(match, p, conn, tally, factor) {
+  const lx = p.liveXp;
+  const level = levelInfo(lx.xp + liveXp(tally, factor)).level;
+  if (level <= lx.said) return;
+  lx.said = level;
+  conn.sendMsg(S2C.CHALLENGE, { level });
+}
+
+/** The most live time still to come: the time left, plus one presence sample; unbounded with no end set. */
+const remainingOf = (match) => (match.phaseEndsAt > 0 ? Math.max(0, match.phaseEndsAt - match.time) + SAMPLE_SLACK_MS : Infinity);
+
+/** The wall clock now, read through the match clock from the moment the live state was taken (liveXp). */
+const wallOf = (match, lx) => (lx.wallAt || 0) + (match.time - (lx.timeAt ?? match.time));
+
+/**
+ * The daily set, said by the server alone (`challenge { setComplete }`, once): every daily of the draw the
+ * match began in is done (before it, or by this match's progress), none was paid today, the record is sure
+ * to pay in full (`factor` 1: not bots only, A5/A4), and the match ends before the day does (the record
+ * credits the day of its end).
+ */
+function tickSet(match, p, conn, tally, factor) {
+  const lx = p.liveXp;
+  if (lx.setSaid || lx.setPaid || factor !== 1 || !Array.isArray(lx.dailies) || lx.dailies.length === 0) return;
+  if (!(wallOf(match, lx) + remainingOf(match) < lx.dayEndsAt)) return;
+  const live = p.live || [];
+  for (const id of lx.dailies) {
+    if ((lx.dailiesDone || []).includes(id)) continue;
+    const c = live.find((x) => x.id === id);
+    if (!c || advance(c, c.base, metricValue(c.metric, tally)) < c.target) return;
+  }
+  lx.setSaid = true;
+  conn.sendMsg(S2C.CHALLENGE, { setComplete: true });
+}
+
+/**
+ * The live step for one human after a kill, an assist or a rise (killPlayer, risePlayer): price its
+ * new kills, tick every active challenge the match has moved since the last tick, and say a new level.
+ * The name stays for its callers (scoring.js, downs.js).
+ * @param {import('../match.js').Match} match @param {any} p MatchPlayer (a bot, or anything without a socket, is ignored)
  */
 export function tickChallenges(match, p) {
-  const live = p && p.live;
-  if (!live || live.length === 0) return;
+  if (!p || p.brain || !p.room || !p.room.conn || !p.score) return;
+  creditKills(match, p);
   const conn = p.room.conn;
-  if (!conn || !qualifiesNow(match, p)) return;
+  const live = p.live;
+  if (!live && !p.liveXp) return;
   const tally = liveTally(p);
+  const lx = p.liveXp;
+  // A socket that became someone else (a sign-in mid-match): its base XP and its draw are not this person's.
+  if (lx && (!conn.identity || (conn.identity.profileId || 0) !== lx.profileId)) p.liveXp = null;
+  if (p.liveXp) {
+    const factor = guaranteedFactor({ companyMs: p.companyMs, liveMs: p.liveMs, remainingMs: remainingOf(match), matches: lx.matches, playedMs: playedMs(match, p) });
+    tickLevel(match, p, conn, tally, factor);
+    // Past 00:00 UTC the draw the match began with is yesterday's: the record credits the new day.
+    if (lx.dayEndsAt > 0 && wallOf(match, lx) >= lx.dayEndsAt) return;
+    tickChallengeList(match, p, conn, tally);
+    tickSet(match, p, conn, tally, factor);
+    return;
+  }
+  tickChallengeList(match, p, conn, tally);
+}
+
+/** The ticks of the active challenges this step moved, while the match qualifies (A5) or a first-3 player's is sure to count (A4). */
+function tickChallengeList(match, p, conn, tally) {
+  const live = p.live;
+  if (!live || live.length === 0 || !(qualifiesNow(match, p) || exemptSure(match, p))) return;
   for (let i = 0; i < live.length; i++) {
     const c = live[i];
     const progress = advance(c, c.base, metricValue(c.metric, tally));
     const last = p.liveSent[c.id] ?? c.base;
     if (progress <= last) continue;
     p.liveSent[c.id] = progress;
-    conn.sendMsg(S2C.CHALLENGE, { tick: { id: c.id, label: c.label, progress, target: c.target, done: progress >= c.target } });
+    conn.sendMsg(S2C.CHALLENGE, { tick: { id: c.id, label: c.label, progress, target: c.target, done: progress >= c.target, period: c.period } });
   }
 }

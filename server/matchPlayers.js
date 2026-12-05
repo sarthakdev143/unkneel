@@ -76,6 +76,10 @@ export function createMatchPlayer(match, roomPlayer) {
     confirms: 0,
     denies: 0,
     bestStreak: 0,
+    /** MOST WANTED (bounty.js): when the streak last rose, in the match's kill order (the tie rule); holds the bounty; bounties ended. */
+    streakSeq: 0,
+    wanted: false,
+    bounties: 0,
     firingUntil: 0,
     lastKillAt: -1e9,
     chainKills: 0,
@@ -114,6 +118,11 @@ export function createMatchPlayer(match, roomPlayer) {
     live: null,
     /** @type {Record<string, number>} challenge id -> progress last sent in a tick */
     liveSent: {},
+    /** XP its kills earned so far, priced as each happened (rules.js xpForKill); and how many kills that covers. */
+    killXp: 0,
+    killXpCount: 0,
+    /** The live level of a human (accounts.liveXp: its XP and level at the match start); null for bots. */
+    liveXp: null,
     /** Live-phase ms this human had a body (sampled once a second, ruling A5). */
     liveMs: 0,
     /** Of those, the ms another human (a different person) with a body was in the match too. */
@@ -131,6 +140,8 @@ export function createMatchPlayer(match, roomPlayer) {
     downSx: 0,
     downSy: 0,
     downSz: 0,
+    /** The killcam: the rewind of the strike that dropped this player (a bleed-out's kill carries it). */
+    downLag: 0,
     /** RISE tallies: times downed, enemies dropped, downed enemies finished by hand, rises. */
     downs: 0,
     drops: 0,
@@ -219,6 +230,8 @@ function runCmd(match, p, cmd) {
   if (p.swapUntil !== 0 && (out.fired || out.thrown || out.meleeStart)) closeSwap(match, p);
   // Bots shoot at what is there now; humans at what they saw (lag compensation, 6.4).
   const rewind = p.brain || cmd.rt <= 0 ? time : clamp(cmd.rt, time - LAG_COMP_MAX_MS, time);
+  // The killcam (4.5): a kill or down this strike makes carries how far it was rewound.
+  match.hitLag = time - rewind;
   if (out.fired) {
     p.shots += 1;
     weaponTally(p, out.shot.weapon).shots += 1;
@@ -234,6 +247,7 @@ function runCmd(match, p, cmd) {
     match.hear('reload', s.x, s.y, s.z, p.id, team, HEAR_RELOAD);
   }
   if (meleeStrike) resolveMelee(match, p, rewind);
+  match.hitLag = 0;
   if (thrown) spawnProjectile(match, p, out.throwAction);
   if (footstep && footstepKind !== STEP_KIND.CROUCH) {
     match.hear('footstep', s.x, s.y, s.z, p.id, team, footstepKind === STEP_KIND.SPRINT ? HEAR_SPRINT_STEP : HEAR_WALK_STEP);

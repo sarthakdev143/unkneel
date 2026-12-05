@@ -19,7 +19,7 @@ const accountProfile = (extra = {}) => ({ ...guestProfile(), kind: 'account', ..
 function setup({ state = 'menu', config = CONFIG, params = {}, guest = 'g.tok', offline = false, status = undefined } = {}) {
   const events = createEventBus();
   const log = [];
-  for (const name of [EV.PROFILE, EV.MATCH_PROGRESS, EV.CHALLENGE_TICK, EV.ACCOUNT_STATUS, EV.NET_ERROR]) {
+  for (const name of [EV.PROFILE, EV.MATCH_PROGRESS, EV.CHALLENGE_TICK, EV.LEVEL_UP, EV.ACCOUNT_STATUS, EV.NET_ERROR]) {
     events.on(name, (p) => log.push([name, JSON.parse(JSON.stringify(p))]));
   }
   const t = { now: 1000, list: [], next: 1 };
@@ -110,6 +110,20 @@ test('account: profile / progress / challenge messages update the getters and em
   assert.equal(a.account.handleMessage({ t: S2C.CHALLENGE, tick }), true);
   assert.deepEqual(a.of(EV.CHALLENGE_TICK), [{ tick }]);
   assert.equal(a.account.handleMessage({ t: S2C.ROOM_STATE, room: null, you: 0 }), false, 'other messages are not consumed');
+});
+
+test('account: a level message (the live level, 6.7) emits LEVEL_UP with the level; a tick-only message never does, nor a bad level', () => {
+  const a = setup({ state: 'live' });
+  a.open();
+  assert.equal(a.account.handleMessage({ t: S2C.CHALLENGE, level: 5 }), true);
+  assert.deepEqual(a.of(EV.LEVEL_UP), [{ level: 5 }]);
+  assert.deepEqual(a.of(EV.CHALLENGE_TICK), [], 'no tick in a level message');
+  a.account.handleMessage({ t: S2C.CHALLENGE, tick: { id: 'd_kills', label: 'Get 25 kills', progress: 1, target: 25, done: false } });
+  for (const level of [0, 1, -3, 2.5, '6', null]) a.account.handleMessage({ t: S2C.CHALLENGE, level });
+  assert.deepEqual(a.of(EV.LEVEL_UP), [{ level: 5 }]);
+  // The set beat is the server's (review): setComplete rides the challenge event, alone.
+  a.account.handleMessage({ t: S2C.CHALLENGE, setComplete: true });
+  assert.deepEqual(a.of(EV.CHALLENGE_TICK).at(-1), { setComplete: true });
 });
 
 test('account on CrazyGames (9.14): no Google sign-in and no donation link; the normal site keeps both', () => {

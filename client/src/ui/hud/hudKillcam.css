@@ -1,0 +1,385 @@
+/* The killcam's frame (killcam.js, CONTRACT 7.5 "Killcam"): cinematic and quiet, in the death card's type.
+   Two thin black bars, the KILLCAM tag in the top one, who did it over the bottom one, the keys and a
+   2 px hairline of the clip's progress in it, the killer's small reticle at the aim point. No plates, no
+   boxes. Motion is transform and opacity only; the HUD's reduced-motion rule cuts it to nothing. */
+/* In with the cut (the bars close in), out at once: the way back to the death camera is a hard cut too. */
+.hud-kc {
+  --hud-kc-bar: 6.5%;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+}
+.hud-kc.is-on {
+  opacity: 1;
+  visibility: visible;
+}
+.hud-kc__bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: var(--hud-kc-bar);
+  background: #000;
+  transform: scaleY(0);
+}
+.hud-kc.is-on.is-playing .hud-kc__bar {
+  transition: transform 200ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.hud-kc__bar--top {
+  top: 0;
+  transform-origin: 50% 0;
+}
+.hud-kc__bar--bottom {
+  bottom: 0;
+  transform-origin: 50% 100%;
+}
+.hud-kc.is-on.is-playing .hud-kc__bar {
+  transform: scaleY(1);
+}
+/* The frame's words and marks only while a replay plays (Play of the Match's card, and its black after, stand alone). */
+.hud-kc:not(.is-playing) .hud-kc__tag,
+.hud-kc:not(.is-playing) .hud-kc__plate,
+.hud-kc:not(.is-playing) .hud-kc__bar--bottom,
+.hud-kc:not(.is-playing) .hud-kc__reticle,
+.hud-kc:not(.is-playing) .hud-kc__marker {
+  visibility: hidden;
+}
+
+/* The tag, inside the top bar: KILLCAM, and the shot's word in the accent (DROPPED, FINISHED). */
+.hud-kc__tag {
+  position: absolute;
+  top: 0;
+  left: var(--hud-m);
+  height: var(--hud-kc-bar);
+  display: flex;
+  align-items: center;
+  gap: calc(var(--hud-px) * 12);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--hud-text-2);
+}
+.hud-kc__word {
+  display: none;
+  color: var(--hud-accent);
+}
+.hud-kc__tag.has-word .hud-kc__word {
+  display: inline;
+}
+.hud-kc__tag.has-word .hud-kc__word::before {
+  content: '';
+  display: inline-block;
+  width: calc(var(--hud-px) * 18);
+  height: var(--hud-hair);
+  margin: 0 calc(var(--hud-px) * 12) 0 0;
+  vertical-align: middle;
+  background: var(--hud-rule);
+}
+
+/* Who did it, over the bottom bar, at the edge margin. */
+.hud-kc__plate {
+  position: absolute;
+  left: var(--hud-m);
+  bottom: calc(var(--hud-kc-bar) + var(--hud-px) * 18);
+  max-width: 46%;
+  text-shadow: var(--hud-shadow);
+  isolation: isolate;
+}
+/* A soft shade under the plate (a band that fades out, never a box): it reads on a bright floor. */
+.hud-kc__plate::before {
+  content: '';
+  position: absolute;
+  left: calc(var(--hud-m) * -1);
+  right: -30%;
+  top: -40%;
+  bottom: calc(var(--hud-px) * -18);
+  z-index: -1;
+  background: radial-gradient(ellipse 80% 90% at 0% 100%, rgba(6, 8, 10, 0.5), rgba(6, 8, 10, 0) 100%);
+}
+.hud-kc__kicker {
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  color: var(--hud-text-3);
+  white-space: nowrap;
+}
+.hud-kc__name {
+  margin: calc(var(--hud-px) * 6) 0 0 calc(var(--hud-px) * -1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-num);
+  font-size: var(--bl-size-hud-m);
+  font-weight: var(--bl-weight-num);
+  letter-spacing: var(--bl-track-title);
+  line-height: var(--bl-leading-title);
+  text-transform: uppercase;
+  color: var(--hud-text);
+}
+.hud-kc__moment {
+  display: flex;
+  gap: calc(var(--hud-px) * 16);
+  margin-top: calc(var(--hud-px) * 8);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--hud-text-2);
+  opacity: 0;
+  transform: translate3d(0, calc(var(--hud-px) * 4), 0);
+  transition: opacity 180ms linear, transform 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.hud-kc__moment.is-on {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+.hud-kc__medals {
+  color: var(--hud-accent);
+}
+
+/* In the bottom bar: the clip's progress along its top edge, the keys at the right. */
+.hud-kc__progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 2px;
+  background: rgba(236, 234, 230, 0.08);
+}
+.hud-kc__progress > i {
+  position: absolute;
+  inset: 0;
+  background: rgba(236, 234, 230, 0.55);
+  transform-origin: 0 50%;
+  transform: scaleX(0);
+}
+.hud-kc__keys {
+  position: absolute;
+  right: var(--hud-m);
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--hud-px) * 8);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.hud-kc__key {
+  color: var(--hud-text);
+}
+.hud-kc__keylabel {
+  color: var(--hud-text-3);
+}
+.hud-kc__keylabel + .hud-kc__key {
+  margin-left: calc(var(--hud-px) * 18);
+}
+.hud-kc__key.is-off,
+.hud-kc__keylabel.is-off {
+  display: none;
+}
+
+/* The killer's reticle: four short ticks round the aim point, keylined; its hit ticks a small X. */
+.hud-kc__reticle,
+.hud-kc__marker {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+}
+.hud-kc__reticle {
+  opacity: 0;
+  transition: opacity 90ms linear;
+}
+.hud-kc__reticle.is-on {
+  opacity: 0.9;
+}
+.hud-kc__tick,
+.hud-kc__x {
+  position: absolute;
+  left: calc(var(--hud-line) / -2);
+  top: calc(var(--hud-px0) * -4);
+  width: var(--hud-line);
+  height: calc(var(--hud-px0) * 8);
+  background: var(--hud-text);
+  box-shadow: 0 0 0 1px var(--hud-ink);
+}
+.hud-kc__tick--0 {
+  transform: translate3d(0, calc(var(--hud-px0) * -10), 0);
+}
+.hud-kc__tick--1 {
+  transform: translate3d(0, calc(var(--hud-px0) * 10), 0);
+}
+.hud-kc__tick--2 {
+  transform: translate3d(calc(var(--hud-px0) * -10), 0, 0) rotate(90deg);
+}
+.hud-kc__tick--3 {
+  transform: translate3d(calc(var(--hud-px0) * 10), 0, 0) rotate(90deg);
+}
+.hud-kc__marker {
+  opacity: 0;
+}
+.hud-kc__x--0 {
+  transform: rotate(45deg) translate3d(0, calc(var(--hud-px0) * -9), 0);
+}
+.hud-kc__x--1 {
+  transform: rotate(135deg) translate3d(0, calc(var(--hud-px0) * -9), 0);
+}
+.hud-kc__x--2 {
+  transform: rotate(225deg) translate3d(0, calc(var(--hud-px0) * -9), 0);
+}
+.hud-kc__x--3 {
+  transform: rotate(315deg) translate3d(0, calc(var(--hud-px0) * -9), 0);
+}
+
+/* The kill feed stays, below the top bar. */
+.hud-root.is-killcam .hud-feed {
+  transform: translate3d(0, calc(6.5vh + var(--hud-px) * 4), 0);
+}
+
+/* The rest of the HUD steps aside while the killcam plays: the kill feed, the chat and the scope stay. */
+.hud-root.is-killcam .hud-top,
+.hud-root.is-killcam .hud-map,
+.hud-root.is-killcam .hud-scrim,
+.hud-root.is-killcam .hud-vitals,
+.hud-root.is-killcam .hud-weapon,
+.hud-root.is-killcam .hud-hints,
+.hud-root.is-killcam .hud-pop,
+.hud-root.is-killcam .hud-medal,
+.hud-root.is-killcam .hud-practice,
+.hud-root.is-killcam .hud-status,
+.hud-root.is-killcam .hud-pre,
+.hud-root.is-killcam .hud-net,
+.hud-root.is-killcam .hud-dmg,
+.hud-root.is-killcam .hud-guide,
+.hud-root.is-killcam .hud-intro,
+.hud-root.is-killcam .hud-ptoast,
+.hud-root.is-killcam .hud-death,
+.hud-root.is-killcam .hud-cross,
+.hud-root.is-killcam .hud-hit,
+.hud-root.is-killcam .hud-rise {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  transition: none !important;
+}
+
+/* Play of the Match (7.5): its tag in the brass; the kill feed steps aside too (the match is over; the chat stays). */
+.hud-kc.is-potm .hud-kc__tagmain {
+  color: var(--hud-accent);
+}
+.hud-root.is-potm .hud-feed {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  transition: none !important;
+}
+/* A tap on its frame skips it (while the pointer is free): the frame takes the pointer, never the canvas behind. */
+.hud-kc.is-potm.is-on.is-playing {
+  pointer-events: auto;
+}
+
+/* Its title card: black over the world, the title in the brass label, a short brass rule, the name in the HUD's
+   largest numeral size, the moment's words in the quiet ink. In with an opacity fade (150 ms); out over the cut. */
+.hud-kc__card,
+.hud-kc__black {
+  position: absolute;
+  inset: 0;
+  background: #050607;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 160ms linear, visibility 0s linear 160ms;
+}
+.hud-kc__card.is-on {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 150ms linear, visibility 0s;
+}
+.hud-kc__black.is-on {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 350ms cubic-bezier(0.4, 0, 0.6, 1), visibility 0s;
+}
+.hud-kc__cardin {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 80%;
+  transform: translate3d(-50%, -50%, 0);
+  text-align: center;
+}
+.hud-kc__cardlabel {
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--hud-accent);
+}
+.hud-kc__cardrule {
+  display: block;
+  width: calc(var(--hud-px) * 36);
+  height: var(--hud-hair);
+  margin: calc(var(--hud-px) * 12) 0 calc(var(--hud-px) * 14);
+  background: var(--hud-accent);
+  opacity: 0.7;
+}
+.hud-kc__cardname {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-num);
+  font-size: var(--bl-size-hud-l);
+  font-weight: var(--bl-weight-num);
+  letter-spacing: var(--bl-track-title);
+  line-height: var(--bl-leading-title);
+  text-transform: uppercase;
+  color: var(--hud-text);
+}
+.hud-kc__cardwords {
+  margin-top: calc(var(--hud-px) * 12);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--hud-text-2);
+}
+.hud-kc__card.is-on .hud-kc__cardin {
+  animation: hud-kc-card-in 420ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@keyframes hud-kc-card-in {
+  from {
+    opacity: 0;
+    transform: translate3d(-50%, calc(-50% + var(--hud-px) * 6), 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(-50%, -50%, 0);
+  }
+}

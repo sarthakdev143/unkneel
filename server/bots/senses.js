@@ -28,6 +28,12 @@ export const FINISH_HURT_MS = 1500;
 export const FINISH_WALK_HEALTH = 50;
 /** RISE: a downed enemy a bot gave up finishing (it could not get at it: fight.js) is no finish of its own this long (ms). */
 export const FINISH_LEAVE_MS = 4000;
+/**
+ * MOST WANTED (6.4 "Bounty"): the bounty's holder counts this much nearer (metres) when a bot picks whom to fight:
+ * a tie-breaker between close options, less than sticking with the current target (7) or answering whoever shoots
+ * at the bot (9), so it never pulls a bot off the fight it is in.
+ */
+export const WANTED_PULL = 4;
 /** An enemy firing with its view within this (radians) of a bot is firing at it. */
 const FIRING_AT = 0.35;
 
@@ -390,7 +396,8 @@ export class Senses {
    * first for the one member of the side that may finish it (`side`, team.js:
    * the pick claims it, `finishId`); for the others it is no target unless it
    * is the one shooting at them; and nobody finishes anyone while an enemy on
-   * its feet is shooting at it. On its knees a bot claims nothing.
+   * its feet is shooting at it. On its knees a bot claims nothing. MOST WANTED: the bounty's
+   * holder counts WANTED_PULL nearer (a close call goes its way).
    * @param {import('../../shared/types.js').PlayerState} me
    * @param {number} currentId @param {number} now
    * @param {any} [side] the bot's side board (team.js), or null
@@ -447,6 +454,7 @@ export class Senses {
             pull = true;
           }
         }
+        if (p.wanted) score -= WANTED_PULL;
         if (score < bestScore) {
           bestScore = score;
           best = pid;

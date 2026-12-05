@@ -11,12 +11,14 @@
 import * as THREE from 'three';
 import { PROPS, PROP_IDS } from '../../../shared/props.js';
 import { MAP_IDS, loadMap } from '../../../shared/maps/index.js';
-import { createEnvironment } from './index.js';
+import { createEnvironment, kitsOf } from './index.js';
 
 async function ready(stage) {
   const env = createEnvironment();
   env.init(stage.ctx);
   await env.dev.ready();
+  // Kit props are their packs' meshes (CONTRACT 9.7): every kit's pack, for the viewer's preset.
+  await env.dev.kits(kitsOf({ props: PROP_IDS.map((type) => ({ type })) })).catch((err) => console.error('kit packs', err));
   return env;
 }
 

@@ -31,6 +31,11 @@ export const DOWNED_RIM = 0.62;
  */
 export const DOWNED_PULSE = Object.freeze({ every: 0.82, amount: 0.14 });
 export const RISE_FLASH = Object.freeze({ intensity: 0.22, seconds: (RISE_BEAT_MS / 1000) * 0.85 });
+/** The killcam (7.5): its replay a little drained of colour, the cut into it and out of it a short soft flash. */
+export const KILLCAM_GRADE = Object.freeze({ desaturation: 0.2, vignette: 0 });
+export const KILLCAM_CUT = Object.freeze({ intensity: 0.24, seconds: 0.2 });
+/** Play of the Match (7.5): a lighter grade (a celebration, not a death); its end goes to black (the HUD's), no flash. */
+export const POTM_GRADE = Object.freeze({ desaturation: 0.08, vignette: 0 });
 const PENDING = 12;
 const SLIDE_PUFF_SECONDS = 0.07;
 const clamp01 = (v) => (v > 0 ? (v < 1 ? v : 1) : 0);
@@ -125,7 +130,30 @@ export function wireEvents(ctx, fx, parts) {
     fx.spawnShell(view.x + rx * 0.16 + rz * 0.35, view.y - 0.14, view.z + rz * 0.16 - rx * 0.35, rx, 0.3, rz, def.shell);
   }
 
-  on(EV.LOCAL_FIRE, (shot) => {
+  /** The killcam's grade (7.5): a slight drain of colour while its replay plays; the cut in and out is a flash. */
+  let replaying = false;
+  let grade = KILLCAM_GRADE;
+  on(EV.REPLAY_STATE, (p) => {
+    if (p.phase === 'lead') return;
+    replaying = !!p.active;
+    grade = p.kind === 'potm' ? POTM_GRADE : KILLCAM_GRADE;
+    lastDesat = -1;
+    if (!p.active && p.kind === 'potm') return;
+    screen.flash(p.active ? KILLCAM_CUT.intensity : KILLCAM_CUT.intensity * 0.7, KILLCAM_CUT.seconds);
+  });
+  // The replay's shots, hits, blasts and strikes: the subject's own as the local player's (its muzzle is the
+  // viewmodel's), everyone else's as a remote player's.
+  const replayFx = {
+    fire: (ev) => (ev.subject ? ownShot(ev.shot, false) : remoteShot(ev.shot)),
+    hit: (ev) => blood(ev, false),
+    explode: blast,
+    melee: strikeDust,
+    bounce: bounceDust,
+  };
+  on(EV.REPLAY_EVENT, (ev) => replayFx[ev.type]?.(ev));
+
+  on(EV.LOCAL_FIRE, (shot) => ownShot(shot, isHeavy(ctx.settings?.get?.('gunFeel'))));
+  function ownShot(shot, heavy) {
     const def = WEAPONS[shot.weaponId];
     if (!def || shot.pelletCount < 1) return;
     const p0 = shot.pellets[0];
@@ -134,9 +162,9 @@ export function wireEvents(ctx, fx, parts) {
     const my = m ? muzzle.y : shot.oy + p0.dy * 0.5 - 0.12;
     const mz = m ? muzzle.z : shot.oz + p0.dz * 0.5;
     fx.spawnMuzzleFlash(mx, my, mz, p0.dx, p0.dy, p0.dz, def.id, true);
-    tracersAndImpacts(shot, def, mx, my, mz, isHeavy(ctx.settings?.get?.('gunFeel')));
+    tracersAndImpacts(shot, def, mx, my, mz, heavy);
     if (def.ejectOn === 'fire') localCasing(def);
-  });
+  }
 
   // The viewmodel opens a pump or bolt a moment after LOCAL_CYCLE; the case
   // leaves when the port is open, read from the port at that moment.
@@ -149,7 +177,8 @@ export function wireEvents(ctx, fx, parts) {
     localCycleAt = clock + def.cycleTime * (def.action === 'pump' ? 0.15 : 0.2);
   });
 
-  on(EV.REMOTE_FIRE, (shot) => {
+  on(EV.REMOTE_FIRE, (shot) => remoteShot(shot));
+  function remoteShot(shot) {
     const def = WEAPONS[shot.weaponId];
     if (!def || shot.pelletCount < 1) return;
     const p0 = shot.pellets[0];
@@ -184,7 +213,7 @@ export function wireEvents(ctx, fx, parts) {
       slot.shell = def.shell;
       break;
     }
-  });
+  }
 
   /** A knife wound's point (knifeWound), when the victim's stance is known; false leaves the hit point. */
   function woundOf(ev) {
@@ -206,10 +235,11 @@ export function wireEvents(ctx, fx, parts) {
     knifeWound(wound, ev.x, ev.y, ev.z, ev.sx, ev.sz, feetY, crouchT);
     return true;
   }
-  on(EV.HIT, (ev) => {
+  on(EV.HIT, (ev) => blood(ev, true));
+  function blood(ev, live) {
     if (ev.cause === 'fall' || ev.cause === 'world') return;
     // The local player's own blood would be inside the camera.
-    if (ev.victimLocal && peers.localView()?.firstPerson) return;
+    if (live && ev.victimLocal && peers.localView()?.firstPerson) return;
     let x = ev.x;
     let y = ev.y;
     let z = ev.z;
@@ -220,12 +250,13 @@ export function wireEvents(ctx, fx, parts) {
     }
     fx.spawnBlood(x, y, z, x - ev.sx, y - ev.sy, z - ev.sz);
     if (ev.fatal) fx.spawnBlood(x, y, z, x - ev.sx, y - ev.sy + 0.4, z - ev.sz);
-  });
+  }
 
-  on(EV.EXPLOSION, (ev) => {
+  on(EV.EXPLOSION, blast);
+  function blast(ev) {
     fx.spawnExplosion(ev.kind, ev.x, ev.y, ev.z);
     if (ev.kind === 'frag') screen.shock(clamp01(1 - ev.distance / 14), 0.5);
-  });
+  }
   on(EV.FLASHED, (ev) => screen.flash(ev.intensity, ev.duration));
   on(EV.LOCAL_DAMAGED, (ev) => screen.pulseDamage(clamp01(ev.damage / 50)));
   on(EV.PLAYER_ROSE, (ev) => {
@@ -285,14 +316,16 @@ export function wireEvents(ctx, fx, parts) {
     if (ev.impact && near(ev.ix, ev.iy, ev.iz, NEAR_MISS_RANGE)) nearMissAt(ev.ix, ev.iy, ev.iz);
   });
 
-  on(EV.MELEE, (ev) => {
+  on(EV.MELEE, strikeDust);
+  function strikeDust(ev) {
     if (ev.hit !== HIT_KIND.WORLD || !near(ev.x, ev.y, ev.z, DUST_RANGE)) return;
     const d = Math.hypot(eye.x - ev.x, eye.y - ev.y, eye.z - ev.z) || 1;
     puffAt(ev.x, ev.y, ev.z, (eye.x - ev.x) / d, (eye.y - ev.y) / d + 0.3, (eye.z - ev.z) / d, ev.surface, 0.8);
-  });
-  on(EV.PROJECTILE_BOUNCE, (ev) => {
+  }
+  on(EV.PROJECTILE_BOUNCE, bounceDust);
+  function bounceDust(ev) {
     if (ev.speed > 1.5 && near(ev.x, ev.y, ev.z, DUST_RANGE * 1.5)) puffAt(ev.x, ev.y, ev.z, 0, 1, 0, ev.surface, Math.min(1.3, 0.5 + ev.speed * 0.06));
-  });
+  }
   function puffAt(x, y, z, nx, ny, nz, surfaceId, k) {
     const l = Math.hypot(nx, ny, nz) || 1;
     const env = fx.dev.env();
@@ -340,8 +373,8 @@ export function wireEvents(ctx, fx, parts) {
       // Colour drains and the vignette closes in below 40 hp; nothing when dead or absent.
       const living = view && view.active && view.alive;
       const hp = living ? view.health : LOW_HEALTH;
-      // On the knees (RISE) the level is past any health's: 2 marks it apart from a full 1.
-      const level = living && view.downed ? 2 : clamp01((LOW_HEALTH - hp) / LOW_HEALTH);
+      // On the knees (RISE) the level is past any health's: 2 marks it apart from a full 1; the killcam's grade is 3.
+      const level = replaying ? 3 : living && view.downed ? 2 : clamp01((LOW_HEALTH - hp) / LOW_HEALTH);
       if (level === 2) {
         beatTimer -= dt;
         if (beatTimer <= 0) {
@@ -352,7 +385,10 @@ export function wireEvents(ctx, fx, parts) {
       } else beatTimer = 0;
       if (Math.abs(level - lastDesat) > 0.004) {
         lastDesat = level;
-        if (level === 2) {
+        if (level === 3) {
+          screen.setDesaturation(grade.desaturation);
+          screen.setDamage(grade.vignette);
+        } else if (level === 2) {
           screen.setDesaturation(DOWNED_DESAT);
           screen.setDamage(DOWNED_RIM);
         } else {

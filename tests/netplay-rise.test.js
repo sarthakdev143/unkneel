@@ -214,3 +214,30 @@ test('firstmin-2: the rise\'s beat lifts the eye off the knee and punches the FO
   r.handle({ type: 'rise', id: 4, by: 1, hp: 50, time: 5000 }, snap, true);
   assert.equal(r.kneelEye(true, 1, dt), 1);
 });
+
+test("while the killcam plays, the live match's downs, rises and the player's own late hits, popups and medals are held back; their state is kept and the feed keeps its kills", async () => {
+  const { g, events, seen } = stubGame();
+  for (const name of [EV.HIT_DEALT, EV.MEDAL]) events.on(name, (p) => seen.push([name, { ...p }]));
+  const se = createServerEvents(g);
+  events.emit(EV.MATCH_INCOMING, { match: { mode: 'rise' } });
+  await g.riseLoad;
+  let viewing = true;
+  g.killcam = { viewing: () => viewing, phase: () => 'play' };
+  const hit = { type: 'hit', victim: 4, attacker: 1, dmg: 40, zone: 1, x: 0, y: 1, z: 0, hp: 0, fatal: true, cause: 0, sx: 0, sy: 1, sz: 0, time: 5000 };
+  const play = () => {
+    seen.length = 0;
+    // The local player's frag, thrown before its death, drops 4 and finishes 5 (a medal on it).
+    se.handle(hit, snap, true);
+    se.handle({ type: 'down', id: 4, by: 1, cause: 0, ms: 4000, time: 5000 }, snap, true);
+    se.handle({ type: 'rise', id: 5, by: 4, hp: 50, time: 5000 }, snap, true);
+    se.handle({ type: 'finish', id: 5, by: 1, bleed: false }, snap, true);
+    se.handle(kill({ victim: 5, medals: 1 }), snap, true);
+    return seen.map(([n]) => n);
+  };
+  const held = play();
+  assert.deepEqual(held, [EV.KILL], 'only the feed\'s kill while it plays');
+  assert.equal(seen[0][1].finished, true, 'the finish was kept (state), the kill line says so');
+  viewing = false;
+  const live = play();
+  for (const name of [EV.HIT_DEALT, EV.PLAYER_DOWNED, EV.PLAYER_ROSE, EV.KILL, EV.SCORE_POPUP, EV.MEDAL]) assert.ok(live.includes(name), `${name} when no killcam plays`);
+});

@@ -10,7 +10,8 @@
 //   --start <phase>  where on the path the loop starts (0..1; default the map's entry in START)
 //   --preroll <s>    3: the dissolve that closes the loop (see below)
 //   --warm <s>       6: frames run before the first one kept (exposure, lights and fires settle)
-//   --scale <n>      2: rendered at n x 1600 x 900 and averaged down (anti-aliasing on top of SMAA)
+//   --scale <n>      2: rendered at n x the output size and averaged down (anti-aliasing on top of SMAA)
+//   --size <WxH>     1600x900: the output size
 //   --blur <n>       3: sub-frames per frame, spread over --shutter (0.5) of the frame interval (motion blur)
 //   --quality <q>    ultra
 //   --pilot <phase>:<s>  render only that stretch (no dissolve) to judge pace and bitrate
@@ -60,9 +61,9 @@ if (!map || map.startsWith('--')) {
 }
 
 /** Where each map's loop starts: a strong establishing view (the video always fades in on frame 0). */
-const START = { drydock: 0, sandhaven: 0, railyard: 0, testrange: 0 };
-const W = 1600;
-const H = 900;
+const START = { drydock: 0, sandhaven: 0, railyard: 0, testrange: 0, cordon: 0 };
+// --size WxH: the output size (1600 x 900 by default; the maps brief's owner checkpoint is 1280 x 720).
+const [W, H] = String(opt('size', '1600x900')).split('x').map(Number);
 const fps = Number(opt('fps', 30));
 const scale = Number(opt('scale', 2));
 const quality = opt('quality', 'ultra');
@@ -106,12 +107,14 @@ const stopServer = () => {
 };
 
 // ------------------------------------------------------------ browser ---
+// The system Chrome on the GPU (Windows), or what tools/lib/chrome.mjs says (CHROME, UNKNEEL_GL=swiftshader
+// on a GitHub runner: slower per frame, but frames are stepped by hand, so the loop is the same).
+const { chromePath, glArgs, glChosen } = await import('../lib/chrome.mjs');
 const browser = await chromium.launch({
-  executablePath: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+  executablePath: chromePath(),
   args: [
     '--headless=new',
-    '--use-angle=d3d11',
-    '--enable-gpu',
+    ...glArgs(),
     '--ignore-gpu-blocklist',
     '--mute-audio',
     '--autoplay-policy=no-user-gesture-required',
@@ -217,7 +220,8 @@ const setup = await page.evaluate(
 const { lap: pathLap, info, canvas } = setup;
 console.log(`${map}: gpu ${info.gpu}`);
 console.log(`  preset ${info.preset} (auto ${info.auto}), pixel ratio ${info.pixelRatio}, canvas ${canvas.join('x')}, post ${info.post?.passes?.join(' | ')} grain ${info.post?.grain}`);
-if (/swiftshader|llvmpipe|software/i.test(info.gpu || '')) throw new Error('software rendering: no GPU');
+// Software rendering by accident is refused; asked for (UNKNEEL_GL=swiftshader on a runner) it only takes longer.
+if (!glChosen() && /swiftshader|llvmpipe|software/i.test(info.gpu || '')) throw new Error('software rendering: no GPU');
 if (info.preset !== quality || info.auto) throw new Error(`preset is ${info.preset} (auto ${info.auto}), wanted ${quality}`);
 if (!pathLap || pathLap.cuts !== 0) console.warn('  the path has cuts:', pathLap);
 const lapS = Number(opt('lap', Math.min(45, pathLap.duration)));

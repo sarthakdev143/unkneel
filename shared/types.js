@@ -227,6 +227,7 @@
  * @property {boolean} sway          has wind-animated parts
  * @property {boolean} decals        at least one box takes bullet-hole decals (see PropBox.decals)
  * @property {string} desc           one-line visual description (the visual brief)
+ * @property {string|null} kit       the map kit whose pack draws it (CONTRACT 9.7, Kit packs); null: a procedural builder in client/src/world/props/
  */
 /** @typedef {'floor'|'wall'|'roof'|'block'|'step'|'trim'|'barrier'|'prop'} SolidKind */
 /**
@@ -241,6 +242,8 @@
  * @property {number} pen            -1: cost derived from surface and path length; >= 0: fixed cost (Infinity = never)
  * @property {SolidKind} kind
  * @property {number} prop           index into MapDef.props for kind 'prop', else -1
+ * @property {number} [bevel]        drawn with its visible edges rounded off by this many metres (a cut block: 0.03-0.05;
+ *                                   collision stays the box; client/src/world/staticWorld.js)
  */
 /**
  * Axis-aligned box that stops the eye and nothing else: a bush, cloth, a sign panel, a canopy
@@ -365,8 +368,10 @@
  * @property {number} skyRayleigh
  * @property {number} skyMie         mieCoefficient
  * @property {number} skyMieG        mieDirectionalG
+ * @property {number} skyClouds      cloud cover of the visible sky, 0..1 (the Sky addon's cloudCoverage; 0 = clear)
  * @property {number} ambientIntensity  image-based lighting multiplier
  * @property {number} interiorAmbient  0..1 extra ambient the baker adds under roofs (0 = none)
+ * @property {{color: number, intensity: number}} groundBounce  warm light off the ground and sunlit walls into the shade: a hemisphere light's ground half (sRGB colour; intensity 0 = none), occluded by the bake like the sky
  * @property {number} fogColor       sRGB 0xRRGGBB
  * @property {number} fogDensity     exponential fog density
  * @property {number} exposure       tone mapping exposure
@@ -717,6 +722,7 @@
  * @property {Array<{id:number, x:number, y:number, z:number, team:number}>} tags  dog tags on the ground when the message is sent; empty outside Kill Confirmed
  * @property {Array<{id:number, x:number, y:number, z:number}>} ammoDrops  ammo boxes on the ground when the message is sent; empty outside the modes that drop them (6.4a)
  * @property {boolean} guided      a newcomer's guided first match (6.1): recruit bots, nobody else seated; the client hides the room code and its Debrief says the ready line
+ * @property {number} bounty      MOST WANTED: who holds the bounty when the message is built, 0 = nobody (6.4 "Bounty")
  */
 /**
  * @typedef {Object} ResultRow  final scoreboard row (self-contained: survives players leaving)
@@ -1047,7 +1053,18 @@
  * @property {'ammoend'} type
  * @property {number} id
  */
-/** @typedef {(FireEvent|HitEvent|KillEvent|SpawnEvent|ThrowEvent|ExplodeEvent|MeleeEvent|ReloadEvent|AnnounceEvent|StreakEvent|BounceEvent|RungEvent|TagEvent|TagTakeEvent|TagEndEvent|DownEvent|FinishEvent|RiseEvent|AmmoEvent|AmmoTakeEvent|AmmoEndEvent) & EventStamp} GameEvent */
+/**
+ * MOST WANTED (6.4 "Bounty"): who holds the bounty changed. One holder at a time: the highest life streak of at
+ * least BOUNTY.STREAK, the earliest to reach it on a tie. `prev`'s bounty ended: `by` eliminated it and was paid
+ * `score` (SCORE.BOUNTY), or `by` is 0 (it died with nobody credited, left, was overtaken, or the match ended).
+ * @typedef {Object} BountyEvent
+ * @property {'bounty'} type
+ * @property {number} id     the holder now, 0 = nobody
+ * @property {number} prev   the holder before, 0 = nobody (a first holder)
+ * @property {number} by     who ended prev's bounty by eliminating it (the kill's credit), 0 = nobody
+ * @property {number} score  the bonus paid to `by` (0 when by is 0)
+ */
+/** @typedef {(FireEvent|HitEvent|KillEvent|SpawnEvent|ThrowEvent|ExplodeEvent|MeleeEvent|ReloadEvent|AnnounceEvent|StreakEvent|BounceEvent|RungEvent|TagEvent|TagTakeEvent|TagEndEvent|DownEvent|FinishEvent|RiseEvent|AmmoEvent|AmmoTakeEvent|AmmoEndEvent|BountyEvent) & EventStamp} GameEvent */
 
 // ================================================================= client ===
 
@@ -1067,7 +1084,7 @@
  * @property {number} volMaster         0..1, default 0.8
  * @property {number} volEffects        0..1, default 1
  * @property {number} volAmbience       0..1 ambience (wind, machinery, room tone), default 0.7
- * @property {number} volMusic          0..1 menu music and match stings, default 0.7
+ * @property {number} volMusic          0..1 music only: the menu and the match's (reactive, 9.11); the stings follow volEffects; default 0.35
  * @property {number} volUi             0..1, default 0.8
  * @property {boolean} muted            default false
  * @property {'auto'|'low'|'medium'|'high'|'ultra'} quality  default 'auto'
@@ -1076,6 +1093,7 @@
  * @property {boolean} leanToggle       false = hold to lean (default); true = press to lean, the same key again comes back, the other key switches sides
  * @property {boolean} showFps          default false
  * @property {boolean} showPing         default false (off: the HUD shows the ping only while it is slow)
+ * @property {boolean} killcam          default true (a death replays from the killer's eyes, 7.5 "Killcam")
  * @property {'small'|'medium'|'large'} hudSize  how large the HUD is drawn (shared/hudSize.js), default 'medium'
  * @property {boolean} sprintToggle     true = tap sprint once and keep sprinting while moving forward (default)
  * @property {'off'|'subtle'|'strong'} enemyHighlight  edge glow on enemy soldiers, default 'subtle'
@@ -1273,6 +1291,7 @@
  * @property {boolean} firing     fired within FIRING_FLAG_MS
  * @property {boolean} downed     RISE: on its knees (PlayerState.downed)
  * @property {boolean} newcomer   RISE: the human of a newcomer's guided match (MatchPlayer.newcomer), finished gently (6.6)
+ * @property {boolean} wanted     MOST WANTED: it holds the bounty (6.4 "Bounty"); a bot fights it first when the choice is close (6.6)
  */
 /**
  * @typedef {Object} HeardSound
@@ -1326,6 +1345,9 @@
  * @property {Record<CauseId, number>} killsBy  kills per cause
  * @property {number} confirms   Kill Confirmed tags taken from the enemy
  * @property {number} denies     Kill Confirmed tags denied for a teammate
+ * @property {number} [rises]    RISE: times the player rose from its knees (the rise challenge)
+ * @property {number} [killXp]   what its kills earned, each priced by xpForKill as it happened (server/accounts/rules.js); absent = XP.KILL a kill
+ * @property {number} bounties   MOST WANTED bounties this player ended (6.4 "Bounty")
  * @property {boolean} won
  * @property {boolean} counted   had a body, is in the final rows, present >= COUNTED_MATCH_MIN_MS of live play
  * @property {boolean} botsOnly  other humans were present for less than half of the player's own live time (ruling A5): XP x0.25, no first-of-day or challenges, except in its first 3 counted matches (A4)
@@ -1333,11 +1355,11 @@
 /**
  * One line of the post-match XP breakdown.
  * @typedef {Object} XpLine
- * @property {'kills'|'assists'|'win'|'complete'|'firstOfDay'|'streak'|'challenge'|'confirms'|'denies'} key
+ * @property {'kills'|'assists'|'win'|'complete'|'firstOfDay'|'streak'|'challenge'|'dailySet'|'confirms'|'denies'|'bounty'} key
  * @property {string} label
  * @property {number} count
  * @property {number} xp
- * @property {boolean} held   a guest's challenge XP: kept for them, banked when they sign in
+ * @property {boolean} held   held XP, banked at sign-in; false on every line since 2026-11-29 (a guest's challenge XP is paid as an account's)
  */
 /**
  * @typedef {Object} ChallengeView
@@ -1403,8 +1425,8 @@
  * @property {number} levelAfter
  * @property {string[]} unlocked  unlocksBetween(levelBefore, levelAfter)
  * @property {Array<{id: string, label: string, period: 'daily'|'weekly', before: number, after: number, target: number, done: boolean, xp: number}>} challenges
- * @property {boolean} held       the player is a guest (its challenge XP waits for sign-in; its unlocks are its own, by level)
- * @property {number} heldXp      the guest's held XP after this match
+ * @property {boolean} held       the player is a guest (paid as an account is; its unlocks are its own, by level)
+ * @property {number} heldXp      the guest's held XP after this match (only XP held before 2026-11-29; banked at sign-in)
  */
 /**
  * A live challenge tick during a match.
@@ -1414,6 +1436,7 @@
  * @property {number} progress
  * @property {number} target
  * @property {boolean} done
+ * @property {'daily'|'weekly'} [period] its period (optional, additive: the toast shows weeklies only when done)
  */
 /**
  * What the server's accounts can do (in `welcome`).

@@ -21,6 +21,8 @@ const HALF_RATE_RANGE = 45;
 const TAG_RANGE = 120;
 const _v = new THREE.Vector3();
 const NO_VIEWS = Object.freeze([]);
+/** The replay roster's entries have no name tag. */
+const NO_TAG = Object.freeze({ sprite: null, hide() {}, dispose() {}, set() {}, update() {}, measure() {}, visibility: () => 0 });
 /** Enemy highlight colour (linear light, a warm red) and the strength of each setting. */
 /** Outline colours (settings.enemyColor): yellow and magenta for players who lose red against the maps' rust and brick. */
 export const ENEMY_COLORS = Object.freeze({
@@ -74,9 +76,10 @@ const SIGHT_RATE = 8;
 const HEAD_BELOW_TAG = 0.28;
 
 /**
- * @param {{ctx: any, pool: {acquire: (team: number, weaponId: string, lod: number) => any, release: (soldier: any) => void}, tags: ReturnType<import('./nameTags.js').createNameTags>}} env
+ * @param {{ctx: any, pool: {acquire: (team: number, weaponId: string, lod: number, id?: number) => any, release: (soldier: any, id?: number) => void}, tags: ReturnType<import('./nameTags.js').createNameTags>}} env
+ * @param {{views?: () => any[], tags?: boolean}} [opts] the killcam's replay roster (7.5): its own views, no name tags
  */
-export function createRemotePlayers(env) {
+export function createRemotePlayers(env, { views: viewsOf = null, tags: tagsOn = true } = {}) {
   const ctx = env.ctx;
   /** A remote player's equipped camo (LobbyPlayer.camo; 'stock' when unknown). */
   const camoOf = (id) => ctx?.game?.getPlayer?.(id)?.camo || 'stock';
@@ -119,7 +122,7 @@ export function createRemotePlayers(env) {
   }
 
   function makeEntry(id) {
-    const tag = env.tags.create();
+    const tag = tagsOn ? env.tags.create() : NO_TAG;
     return {
       id,
       /** @type {any} */
@@ -144,6 +147,8 @@ export function createRemotePlayers(env) {
       /** The frame its head was last checked for a wall in between (0: never), and the answer. */
       sightAt: 0,
       inSight: true,
+      /** The frame its tag was last placed over the helmet (the MOST WANTED marker stands on it). */
+      tagAt: 0,
       x: 0,
       y: 0,
       z: 0,
@@ -159,7 +164,7 @@ export function createRemotePlayers(env) {
   function remove(id) {
     const e = entries.get(id);
     if (!e) return;
-    if (e.soldier) env.pool.release(e.soldier);
+    if (e.soldier) env.pool.release(e.soldier, id);
     e.tag.dispose();
     entries.delete(id);
     const at = list.indexOf(e);
@@ -245,7 +250,7 @@ export function createRemotePlayers(env) {
     const setting = ctx.settings?.get?.('enemyHighlight');
     highlightNow = HIGHLIGHT_STRENGTH[setting] ?? HIGHLIGHT_STRENGTH.subtle;
     rimColor = enemyRimColor(ctx.settings?.get?.('enemyColor'));
-    const views = game.getRemotePlayers?.() || NO_VIEWS;
+    const views = (viewsOf ? viewsOf() : game.getRemotePlayers?.()) || NO_VIEWS;
     const cam = ctx.engine.camera?.position;
     const target = game.getCrosshairTarget?.() || null;
     const targetId = target ? target.id : 0;
@@ -260,7 +265,7 @@ export function createRemotePlayers(env) {
         e = makeEntry(view.id);
         entries.set(view.id, e);
         list.push(e);
-        scene.add(e.tag.sprite);
+        if (tagsOn) scene.add(e.tag.sprite);
       }
       e.seen = frameNo;
       if (!view.alive) {
@@ -281,7 +286,7 @@ export function createRemotePlayers(env) {
       const lod = wantNear ? 0 : 1;
       if (!e.soldier) {
         // What the player holds now (the gun, or the knife), the spawn weapon only when the view has none.
-        e.soldier = env.pool.acquire(view.team, view.weaponId || e.spawnWeapon, lod);
+        e.soldier = env.pool.acquire(view.team, view.weaponId || e.spawnWeapon, lod, view.id);
         e.soldier.animator.setCamo?.(camoOf(view.id));
         e.soldier.object.visible = false;
         e.shown = false;
@@ -324,7 +329,7 @@ export function createRemotePlayers(env) {
       e.z = view.z;
 
       // Name tag above the helmet.
-      if (dist < TAG_RANGE) {
+      if (tagsOn && dist < TAG_RANGE) {
         e.tag.set(view.name || game.getPlayerName?.(view.id) || '', !view.enemy);
         animator.headModel(_v);
         const c = Math.cos(view.yaw);
@@ -337,10 +342,11 @@ export function createRemotePlayers(env) {
         tag.zoom = tagZoom;
         tag.angle = tagAngle;
         e.targeted = view.id === targetId;
+        e.tagAt = frameNo;
         tagList[tagCount++] = e;
       } else e.tag.hide();
     }
-    placeTags(dt, tagZoom);
+    if (tagsOn) placeTags(dt, tagZoom);
     for (let i = list.length - 1; i >= 0; i--) if (list[i].seen !== frameNo) remove(list[i].id);
   }
 
@@ -399,6 +405,11 @@ export function createRemotePlayers(env) {
   return {
     update,
     get: (id) => entries.get(id) || null,
+    /** A living, drawn soldier whose name tag was placed over its helmet this frame (its tag), else null (bountyMarker.js). */
+    placedTag(id) {
+      const e = entries.get(id);
+      return e && e.shown && e.tagAt === frameNo && e.soldier && e.soldier.object.visible ? e.tag : null;
+    },
     remove,
     /** Hand the living soldier of `id` over (to become its corpse); the entry builds a new one on respawn. */
     take(id) {

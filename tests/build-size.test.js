@@ -14,6 +14,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises';
+import { readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { gzipSync } from 'node:zlib';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
@@ -78,17 +79,26 @@ after(async () => {
  *     non-entry chunk reaches only through import() (Training's knife lab, the lobby preview). The
  *     bytes a player who visits every screen downloads. Baselined at main's total on 2026-11-22
  *     (d3b2d23: 861,194 bytes, measured as the one budget then was), plus 10%, when the budgets split.
+ *     Re-baselined for the release-e features (2026-12-05: the killcam, Play of the Match, MOST
+ *     WANTED, the progression and the two new maps): 966,526 bytes measured, plus 10% as before. The
+ *     first load is not moved past its own budget by them (821,727 bytes, under the 861,307 cap): what
+ *     grew is the code a player reaches only on a screen, not the boot every player pays for.
  */
 const FIRST_LOAD_GZIP = 783007;
-const TOTAL_GZIP = 861194;
+const TOTAL_GZIP = 966526;
 /**
  * The world assets (CONTRACT 9.7, 2026-11-23): not JS, not in the budgets above, and counted here.
  * They are gzip already, so the bytes on disk are the bytes sent. A first match downloads one mesh
  * and one light file; the whole set is every map at every preset's ray count. Measured at 1,250 KB
  * (sandhaven, the largest map, at 8 rays) and 5,680 KB, plus 10%.
+ * Re-baselined for the two new maps (maps 2026-11-30, Cordon and Bluestone): each map's files (its
+ * mesh and every light file) stay within WORLD_MAP_BYTES (Sandhaven, the largest today, is 2,349 KB),
+ * and the whole set within the four maps of 2026-11-23 (5,679 KB) plus two maps at that cap. A
+ * player still downloads one mesh and one light: WORLD_FIRST_MATCH_BYTES does not move.
  */
 const WORLD_FIRST_MATCH_BYTES = 1375000;
-const WORLD_TOTAL_BYTES = 6250000;
+const WORLD_MAP_BYTES = 2600000;
+const WORLD_TOTAL_BYTES = 10900000;
 /**
  * The texture worker (materials/genWorker.js, CONTRACT 9.5): a module worker is named in its chunk
  * by a template literal, which the reachability scan above does not follow, so the total does not
@@ -518,9 +528,9 @@ test('soldier preload hrefs in the built index.html are the urls the loader requ
   assert.equal(soldierPreloadHrefs(html, '?classicsoldier=1').length, 0, '?classicsoldier=1 preloads nothing');
 });
 
-test('the build ships the licences of what it bundles, each once (Phosphor, MIT; Archivo and Barlow Condensed, OFL; the ambientCG detail textures and the recorded sounds, CC0) under licenses/, with a page that links them', async () => {
+test('the build ships the licences of what it bundles, each once (Phosphor, MIT; Archivo and Barlow Condensed, OFL; the ambientCG detail textures, the recorded sounds and the Poly Haven kit, CC0) under licenses/, with a page that links them', async () => {
   const { LICENSES } = await import('../client/src/ui/shell/licenses.js');
-  assert.deepEqual(LICENSES.map((l) => l.file).sort(), ['archivo-OFL.txt', 'barlow-condensed-OFL.txt', 'phosphor.txt', 'sounds-CC0.txt', 'textures-CC0.txt']);
+  assert.deepEqual(LICENSES.map((l) => l.file).sort(), ['archivo-OFL.txt', 'barlow-condensed-OFL.txt', 'phosphor.txt', 'polyhaven-bluestone-CC0.txt', 'polyhaven-cordon-CC0.txt', 'sounds-CC0.txt', 'textures-CC0.txt']);
   const index = await readFile(join(DIST, 'licenses', 'index.html'), 'utf8');
   for (const l of LICENSES) {
     const shipped = await readFile(join(DIST, 'licenses', l.file), 'utf8');
@@ -535,11 +545,16 @@ test('the build ships the licences of what it bundles, each once (Phosphor, MIT;
   const textures = await readFile(join(DIST, 'licenses', 'textures-CC0.txt'), 'utf8');
   assert.match(textures, /CC0 1\.0 Universal/);
   for (const asset of ['Concrete040', 'Asphalt031', 'PaintedMetal004']) assert.ok(textures.includes(`https://ambientcg.com/a/${asset}`), `names ${asset} with its page`);
-  assert.deepEqual((await readdir(join(DIST, 'licenses'))).filter((n) => !/\.(br|gz)$/.test(n)).sort(), ['archivo-OFL.txt', 'barlow-condensed-OFL.txt', 'index.html', 'phosphor.txt', 'sounds-CC0.txt', 'textures-CC0.txt'], 'nothing twice');
+  assert.deepEqual((await readdir(join(DIST, 'licenses'))).filter((n) => !/\.(br|gz)$/.test(n)).sort(), ['archivo-OFL.txt', 'barlow-condensed-OFL.txt', 'index.html', 'phosphor.txt', 'polyhaven-bluestone-CC0.txt', 'polyhaven-cordon-CC0.txt', 'sounds-CC0.txt', 'textures-CC0.txt'], 'nothing twice');
   const sounds = await readFile(join(DIST, 'licenses', 'sounds-CC0.txt'), 'utf8');
   assert.match(sounds, /https:\/\/freesound\.org\/people\//, "the recorded sounds' credits: each recording's page");
   assert.match(sounds, /The world, impacts, body and ambience/, 'the world block among them');
   assert.ok(sounds.includes('https://freesound.org/people/jackthemurray/sounds/393732/'), 'and the foley\'s recordings');
+
+  const kit = await readFile(join(DIST, 'licenses', 'polyhaven-cordon-CC0.txt'), 'utf8');
+  assert.match(kit, /CC0 1\.0 Universal/);
+  assert.match(kit, /https:\/\/polyhaven\.com\/a\/covered_car/);
+  assert.deepEqual((await readdir(join(DIST, 'licenses'))).filter((n) => !/\.(br|gz)$/.test(n)).sort(), ['archivo-OFL.txt', 'barlow-condensed-OFL.txt', 'index.html', 'phosphor.txt', 'polyhaven-bluestone-CC0.txt', 'polyhaven-cordon-CC0.txt', 'sounds-CC0.txt', 'textures-CC0.txt'], 'nothing twice');
 });
 
 test('the close-range detail textures ship as hashed JPEG assets, one per class and size, within their budget, and nothing names them up front', async () => {
@@ -574,6 +589,9 @@ test('world assets: every playable map has its mesh and a light file per preset 
     const entry = manifest.maps[m.id];
     assert.ok(entry, `${m.id}: no world asset`);
     const mesh = await size(entry.mesh);
+    let mapBytes = mesh;
+    for (const r of rays) mapBytes += await size(entry.light[r]);
+    assert.ok(mapBytes <= WORLD_MAP_BYTES, `${m.id}: mesh and light files ${mapBytes} bytes; the cap per map is ${WORLD_MAP_BYTES}`);
     for (const r of rays) {
       assert.ok(entry.light[r], `${m.id}: no light file for ${r} rays`);
       const first = mesh + (await size(entry.light[r]));
@@ -593,6 +611,57 @@ test('world assets: every playable map has its mesh and a light file per preset 
   const { edgeRoute } = await import('../tools/pages-assets.mjs');
   assert.equal(COMPRESSIBLE_EXTENSIONS.has('.gzbin'), false);
   for (const url of named) assert.equal(edgeRoute(url), 'immutable');
+});
+
+/**
+ * Kit packs and photo surfaces (CONTRACT 9.5, 9.7; maps 2026-11-30): not JS, gzip or JPEG already, and
+ * lazy: a match on a map with kit props downloads its kit's geometry and atlas for the preset's LOD
+ * and the photo surfaces its world uses at the preset's size. Budgets per kit for a first match on
+ * the low preset (LOD 1, 512 px surfaces) and the high one (LOD 0, 1024 px), and for every file.
+ */
+const KIT_LOW_BYTES = 1000000;
+const KIT_HIGH_BYTES = 3200000;
+const KIT_ALL_BYTES = 4150000;
+/** Every kit of tools/assets/kit/kits/ (Cordon's, Bluestone's): the same caps for each. */
+const KIT_BUDGETS = Object.fromEntries(
+  readdirSync(fileURLToPath(new URL('../tools/assets/kit/kits/', import.meta.url)))
+    .filter((f) => /^[a-z]+\.json$/.test(f))
+    .map((f) => [f.slice(0, -5), { low: KIT_LOW_BYTES, high: KIT_HIGH_BYTES, all: KIT_ALL_BYTES }]),
+);
+
+test('kit packs and photo surfaces ship as hashed assets that nothing names up front, each kit within its first-match budgets (low and high)', async () => {
+  const assets = await readdir(join(DIST, 'assets'));
+  const html = await readFile(join(DIST, 'index.html'), 'utf8');
+  const size = async (f) => (await stat(join(DIST, 'assets', f))).size;
+  for (const [kit, budget] of Object.entries(KIT_BUDGETS)) {
+    const files = assets.filter((f) => f.startsWith(`${kit}-`) && /\.(gzbin|webp)$/.test(f));
+    const pick = (re) => files.filter((f) => re.test(f));
+    assert.equal(files.length, 8, `${kit}: geometry, colour, normal and ORM of two LODs (${files.join(', ')})`);
+    // The photo surfaces a kit's map uses: every surface file that names photos of this kit's sets.
+    const manifest = JSON.parse(await readFile(fileURLToPath(new URL(`../tools/assets/kit/kits/${kit}.json`, import.meta.url)), 'utf8'));
+    const photo = (px) => assets.filter((f) => manifest.surfaces.some((s) => f.startsWith(`${s.id}-${px}-`)) && f.endsWith('.webp'));
+    assert.equal(photo(512).length, manifest.surfaces.length * 3);
+    assert.equal(photo(1024).length, manifest.surfaces.length * 3);
+    let low = 0;
+    let high = 0;
+    let all = 0;
+    for (const f of pick(/-(geo|color|normal|orm)1-/)) low += await size(f);
+    for (const f of photo(512)) low += await size(f);
+    for (const f of pick(/-(geo|color|normal|orm)0-/)) high += await size(f);
+    for (const f of photo(1024)) high += await size(f);
+    for (const f of [...files, ...photo(512), ...photo(1024)]) all += await size(f);
+    assert.ok(low <= budget.low, `${kit}: a first match on low downloads ${low} bytes of kit and photo surfaces; budget ${budget.low}`);
+    assert.ok(high <= budget.high, `${kit}: a first match on high downloads ${high} bytes; budget ${budget.high}`);
+    assert.ok(all <= budget.all, `${kit}: every kit and photo file ${all} bytes; budget ${budget.all}`);
+    for (const f of [...files, ...photo(512)]) assert.ok(!html.includes(f), `index.html names ${f}`);
+    // Hashed names: the edge keeps them for good.
+    const { edgeRoute } = await import('../tools/pages-assets.mjs');
+    for (const f of files) assert.equal(edgeRoute(`/assets/${f}`), 'immutable', f);
+  }
+  // The pack's code is a lazy chunk, never the first load.
+  const first = await reachable(DIST, { firstLoad: true });
+  assert.equal(first.some((f) => /[\\/]pack-[\w-]+\.js$/.test(f)), false, 'kits/pack.js is not in the first load');
+  assert.equal((await initialAssets()).some((f) => /[\\/]pack-[\w-]+\.js$/.test(f)), true, 'kits/pack.js is a chunk of its own');
 });
 
 test("fx's sheet worker is a chunk of its own (the two painters), within its own gzip budget, preloaded by nothing", async () => {
@@ -635,5 +704,32 @@ test('no recipe reaches the game: no built script holds the synth catalogue, and
   for (const name of names.filter((n) => n.endsWith('.js'))) {
     const text = await readFile(join(DIST, 'assets', name), 'utf8');
     assert.ok(!text.includes('synth catalogue'), `${name} holds the recipes (synth/catalogue.js)`);
+    }
+  });
+
+test('every map file is lazy (maps 2026-11-30): a chunk of its own in the total, never in the first load, and no first-load file carries a map\'s zone names', async () => {
+  // The spike found the four map files in the boot `shared` chunk (33 KB gzip); a new map would have
+  // added its whole file to every player's first load.
+  const chunk = (files, name) => files.some((f) => new RegExp(`[\\\\/]${name}-[\\w-]+\\.js$`).test(f));
+  const first = await reachable(DIST, { firstLoad: true });
+  const all = await initialAssets();
+  const { MAP_IDS, loadMap } = await import('../shared/maps/index.js');
+  for (const id of MAP_IDS) {
+    let def;
+    try {
+      def = await loadMap(id);
+    } catch {
+      continue; // a catalogue id whose file is not written yet ships nothing
+    }
+    assert.equal(chunk(first, id), false, `${id}: not in the first load`);
+    assert.equal(chunk(all, id), true, `${id}: a chunk of its own, in the total`);
+    // The names are the map's own text: a copy of the file in a boot chunk would carry them.
+    const names = def.zones.map((z) => z.name).filter((n) => n.length >= 8 && / /.test(n));
+    assert.ok(names.length > 0, `${id}: has zone names to look for`);
+    for (const file of first) {
+      if (!file.endsWith('.js')) continue;
+      const text = await readFile(file, 'utf8');
+      for (const n of names) assert.equal(text.includes(n), false, `${id}: zone "${n}" is in the first-load file ${relative(DIST, file)}`);
+    }
   }
 });

@@ -162,9 +162,13 @@ test('maps: mantling opens no container tops, roofs or anything else at their he
  * Sandhaven: its rooftop layer, the first-floor terraces (3.2 m) with their parapets (to 4.1 m), and
  * the ruin's broken wall tops (to 4.4 m). Railyard: nothing. The flatcars, the tower floor and
  * the catwalks are already on the walked route, and the boxcar and shed roofs are clipped, so a
- * gap jump opens no new ground. Every map must be listed.
+ * gap jump opens no new ground. Cordon: nothing. The fire escape and the clinic (+3.2) are reached by
+ * their stairs, every kiosk, T-wall and the hut is lidded, and the rails of the fire escape are a clip
+ * taller than a jump. Bluestone: nothing. Its tiers, the crusher deck and roof and the
+ * gantry are on the walked route, and every stack, machine and lip kerb is capped by a clip.
+ * Every map must be listed.
  */
-const GAP_TOP = { drydock: 2.6, testrange: 0, sandhaven: 4.45, railyard: 0 };
+const GAP_TOP = { drydock: 2.6, testrange: 0, sandhaven: 4.45, railyard: 0, cordon: 0, bluestone: 0 };
 /** Roofs are play space only at first-floor level (terraces, the office's floor): never above this. */
 const ROOF_TOP = 3.3;
 

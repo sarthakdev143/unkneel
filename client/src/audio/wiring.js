@@ -224,7 +224,8 @@ export function createWiring(deps) {
     if (h.def.ejectOn === 'fire') casing(h, ev.ox, ev.oy, ev.oz, ev.delay + shellDelay(rnd()), true);
   });
 
-  on(EV.REMOTE_FIRE, (ev) => {
+  on(EV.REMOTE_FIRE, remoteShot);
+  function remoteShot(ev) {
     const h = handling[ev.weaponId];
     if (!h) return;
     player.shotRemote(ev.weaponId, ev.playerId, ev.ox, ev.oy, ev.oz, ev.delay);
@@ -243,7 +244,7 @@ export function createWiring(deps) {
         if (h.def.ejectOn === 'cycle') casing(h, ev.ox, ev.oy, ev.oz, ev.delay + h.def.cycleDelay + shellDelay(rnd()), false);
       }
     }
-  });
+  }
 
   on(EV.NEAR_MISS, (ev) => {
     const supersonic = player.weapons[ev.weaponId]?.mix.supersonic;
@@ -292,14 +293,15 @@ export function createWiring(deps) {
     }
   });
 
-  on(EV.REMOTE_RELOAD, (ev) => {
+  on(EV.REMOTE_RELOAD, remoteReload);
+  function remoteReload(ev) {
     const h = handling[ev.weaponId];
     if (!h) return;
     const group = GROUP.RELOAD_REMOTE + (ev.playerId & 255);
     player.cancelGroup(group, 0.05);
     const cues = ev.empty ? h.reloadEmpty : h.reload;
     for (const c of cues) player.emit(c.rec, true, ev.x, ev.y + 1.2, ev.z, c.gain, 1, c.t, group, 1, -1, null);
-  });
+  }
 
   // ---------------------------------------------------------- handling ----
   on(EV.LOCAL_SWITCH, (ev) => {
@@ -398,7 +400,8 @@ export function createWiring(deps) {
     player.at(bounce[groundKindOfSurface(ev.surface)] || bounce.hard, ev.x, ev.y, ev.z, g, ev.kind === 'frag' ? 1 : 1.12);
   });
 
-  on(EV.EXPLOSION, (ev) => {
+  on(EV.EXPLOSION, blast);
+  function blast(ev) {
     const dx = ev.x - L.x;
     const dy = ev.y - L.y;
     const dz = ev.z - L.z;
@@ -421,7 +424,7 @@ export function createWiring(deps) {
     } else {
       player.emit(sounds.smoke, true, ev.x, y, ev.z, 1, 1, late, 0, 1, -1, null);
     }
-  });
+  }
 
   on(EV.FLASHED, (ev) => {
     const k = Math.min(1, Math.max(0, ev.intensity || 0));
@@ -496,7 +499,8 @@ export function createWiring(deps) {
   });
   on(EV.LOCAL_DAMAGED, (ev) => player.flat(sounds.taken, Math.min(1.2, 0.55 + (ev.damage || 0) / 90)));
   on(EV.KILL, (ev) => {
-    if (ev.killerRelation !== 'self' || ev.victimRelation === 'self') return;
+    // A kill scored after the death (a frag in the air) is not heard over the killcam (7.5).
+    if (ev.killerRelation !== 'self' || ev.victimRelation === 'self' || ctx.game?.getReplay?.()) return;
     // The server's count of the life is the truth: 0 for a kill scored after the player's own death.
     const known = Number.isInteger(ev.streak);
     // kills that produced no hit event for us (the tick it lands on, a cooked frag)
@@ -523,6 +527,11 @@ export function createWiring(deps) {
     player.flat(sounds.bodyFall, 0.9, 1, 0.1);
     player.flat(sting('death'));
     vitals.setMuffle(0.75, 3);
+  });
+  // The killcam (7.5): its sounds are killcam.js's, a chunk loaded with the first online match.
+  let killcam = null;
+  on(EV.MATCH_INCOMING, () => {
+    if (!ctx.session?.offline) killcam ||= import('./killcam.js').then((m) => m.wireKillcam({ on, player, vitals, handling, sounds, impacts, remoteShot, remoteReload, blast, headKillDelay: HEAD_KILL_DELAY, heavy: () => isHeavy(ctx.settings?.get?.('gunFeel')) }), (err) => ctx.debug?.reportError('audio.killcam', err));
   });
   on(EV.LOCAL_SPAWNED, () => {
     vitals.reset();

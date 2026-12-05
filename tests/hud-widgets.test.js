@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import * as nodeModule from 'node:module';
 import { readFileSync } from 'node:fs';
 import { EV, createEventBus } from '../shared/events.js';
-import { PHASE, TEAM, TEAM_NAMES, ANNOUNCE, RELOAD, EQUIP_PHASE, EQUIP_KIND, MEDALS, MINIMAP_FIRE_PING, RESPAWN_DELAY, SCORE, KNIFE_SLOT, HIT_KIND, MELEE_KIND } from '../shared/constants.js';
+import { PHASE, TEAM, TEAM_NAMES, ANNOUNCE, RELOAD, EQUIP_PHASE, EQUIP_KIND, MEDALS, MINIMAP_FIRE_PING, RESPAWN_DELAY, SCORE, KNIFE_SLOT, HIT_KIND, MELEE_KIND, BOUNTY, PFLAG } from '../shared/constants.js';
 import { RISE_BEAT_MS } from '../shared/riseBeat.js';
 import { WEAPONS, CAUSE_IDS, causeName, MELEE } from '../shared/weapons.js';
 import { DEFAULT_LOADOUT } from '../shared/loadouts.js';
@@ -83,6 +83,8 @@ function mockGame() {
     swap: 0,
     serverTime: 500000,
     ffa: false,
+    /** MOST WANTED: the bounty's holder (game.getMostWanted), 0 = nobody. */
+    wanted: 0,
   };
   const teamOf = (id) => (g.ffa ? TEAM.NONE : g.room.players.find((p) => p.id === id)?.team || TEAM.NONE);
   return Object.assign(g, {
@@ -113,6 +115,7 @@ function mockGame() {
     getSpawnSwap: () => g.swap,
     getRemotePlayers: () => g.remotes,
     getRemotePlayer: (id) => g.remotes.find((r) => r.id === id) || null,
+    getMostWanted: () => g.wanted,
   });
 }
 
@@ -2221,12 +2224,15 @@ test('survives a missing peer and a full match cycle without reporting an error'
 
 // ------------------------------------------------------------- accounts ---
 
-test('progress toast: a tick shows label and 4/10 with the bar at 0.4; a second tick of the same id updates in place; a different id waits; done says Challenge complete; 2400 ms later it hides; steady state writes nothing', opts, () => {
+test('progress toast: a tick shows label and 4/10 with the bar at 0.4; a second tick of the same id updates in place; a different id waits; done says Challenge complete; 2400 ms later it hides; steady state writes nothing', opts, async () => {
   const h = harness();
   const shown = () => h.has('hud-ptoast', 'is-active');
   const tick = (id, label, progress, target, done = false) => h.emit(EV.CHALLENGE_TICK, { tick: { id, label, progress, target, done } });
-  assert.equal(shown(), false);
+  assert.equal(h.el('hud-ptoast'), null, 'progression: the toast is in the lane chunk, not on the first screen');
   tick('d_kills', 'Get 10 kills', 4, 10);
+  // The first tick alone brings the lane's chunk (lane.js); the tick waited for it.
+  for (let i = 0; i < 200 && !h.el('hud-ptoast'); i++) await new Promise((r) => setTimeout(r, 5));
+  assert.equal(shown(), false);
   h.frames(1);
   assert.equal(shown(), true);
   assert.equal(h.text('hud-ptoast__label'), 'Get 10 kills');
@@ -2265,6 +2271,163 @@ test('progress toast: a tick shows label and 4/10 with the bar at 0.4; a second 
   h.emit(EV.INPUT_ACTION, { action: 'scoreboard', down: false });
   h.frames(1);
   assert.equal(h.has('hud-ptoast', 'is-held'), false);
+  h.ok();
+});
+
+test('progress toast (progression): never noisy: a weekly shows only when done, a long daily at each fifth, a short one every step', opts, async () => {
+  const h = harness();
+  await h.hud.loadLane();
+  const shown = () => h.has('hud-ptoast', 'is-active');
+  const tick = (id, progress, target, period = 'daily', done = progress >= target) => h.emit(EV.CHALLENGE_TICK, { tick: { id, label: id, progress, target, done, period } });
+  const wait = () => h.frames(Math.ceil(2400 / 16) + 4);
+  tick('w_kills', 60, 150, 'weekly');
+  tick('w_wins', 3, 10, 'weekly');
+  h.frames(1);
+  assert.equal(shown(), false, 'a weekly step is not toasted, a fifth or a short one');
+  for (let k = 1; k <= 4; k++) {
+    tick('d_kills', k, 25);
+    h.frames(1);
+    assert.equal(shown(), false, 'kills 1..4 of 25: quiet');
+  }
+  tick('d_kills', 5, 25);
+  h.frames(1);
+  assert.equal(shown(), true, 'a fifth of the way');
+  assert.equal(h.text('hud-ptoast__count'), '5/25');
+  wait();
+  assert.equal(shown(), false);
+  tick('d_kills', 6, 25);
+  h.frames(1);
+  assert.equal(shown(), false, '6 of 25: quiet again');
+  tick('d_headshots', 2, 8);
+  h.frames(1);
+  assert.equal(h.text('hud-ptoast__label'), 'd_headshots', 'a short one shows every step');
+  assert.equal(h.text('hud-ptoast__count'), '2/8');
+  wait();
+  tick('w_kills', 150, 150, 'weekly');
+  h.frames(1);
+  assert.equal(h.text('hud-ptoast__title'), 'Challenge complete', 'a weekly done is toasted');
+  h.ok();
+});
+
+test('progress toast (progression): the Daily set beat is the server\'s (setComplete), after the challenge\'s own toast: +1,000 XP, once a match, and no synthesised sound (recorded only, 2026-11-30)', opts, async () => {
+  const h = harness();
+  await h.hud.loadLane();
+  const sounds = (id) => h.emitted.filter(([name, p]) => name === EV.UI_SOUND && p.id === id).length;
+  const tick = (id, progress, target) => h.emit(EV.CHALLENGE_TICK, { tick: { id, label: id, progress, target, done: progress >= target, period: 'daily' } });
+  tick('d_c', 3, 3);
+  h.emit(EV.CHALLENGE_TICK, { setComplete: true });
+  h.frames(1);
+  assert.equal(h.text('hud-ptoast__title'), 'Challenge complete');
+  h.frames(Math.ceil(2400 / 16) + 2);
+  assert.equal(h.text('hud-ptoast__title'), 'Daily set complete');
+  assert.equal(h.text('hud-ptoast__count'), '+1,000 XP');
+  assert.ok(h.has('hud-ptoast', 'is-set'));
+  assert.equal(sounds('unlock'), 0, 'the set beat plays no synthesised sting');
+  assert.equal(sounds('complete'), 1, 'the challenge\'s own toast keeps main\'s chirp');
+  h.frames(Math.ceil(3200 / 16) + 4);
+  assert.equal(h.has('hud-ptoast', 'is-active'), false);
+  // Said once a match.
+  h.emit(EV.CHALLENGE_TICK, { setComplete: true });
+  h.frames(Math.ceil(3200 / 16) + 4);
+  assert.equal(sounds('unlock'), 0);
+  assert.equal(sounds('complete'), 1);
+  h.ok();
+});
+
+test('progress toast (review): never a set beat the server did not say: a stale profile with every daily done, and today\'s last daily done live', opts, async () => {
+  const h = harness();
+  await h.hud.loadLane();
+  // Yesterday's draw, all done, still in the profile the page holds; today's other daily completes.
+  h.game.getProfile = () => ({ challenges: [
+    { id: 'd_a', period: 'daily', done: true }, { id: 'd_b', period: 'daily', done: true }, { id: 'd_c', period: 'daily', done: true },
+  ] });
+  h.emit(EV.CHALLENGE_TICK, { tick: { id: 'd_x', label: 'd_x', progress: 2, target: 2, done: true, period: 'daily' } });
+  h.frames(Math.ceil(2400 / 16) + 4);
+  h.frames(Math.ceil(3200 / 16) + 4);
+  assert.equal(h.has('hud-ptoast', 'is-set'), false, 'no Daily set complete');
+  assert.equal(h.emitted.filter(([name, p]) => name === EV.UI_SOUND && p.id === 'unlock').length, 0);
+  h.ok();
+});
+
+test('level stamp (progression): LEVEL_UP brings the lazy lane (lane.js), whose stamp stands in the left lane: "Level up", the level, what it unlocks, the levelup sting once; it holds the toast lane, leaves on its own, and a steady state writes nothing', opts, async () => {
+  const h = harness();
+  const sounds = (id) => h.emitted.filter(([name, p]) => name === EV.UI_SOUND && p.id === id).length;
+  h.emit(EV.LEVEL_UP, { level: 5 });
+  // The level alone brings the lane's chunk (nothing else asks for it here).
+  for (let i = 0; i < 200 && !h.el('hud-lvl'); i++) await new Promise((r) => setTimeout(r, 5));
+  assert.ok(h.el('hud-lvl'), 'the lane came with the level');
+  h.frames(1);
+  assert.ok(h.has('hud-lvl', 'is-active'));
+  assert.equal(h.text('hud-lvl__kicker'), 'Level up');
+  assert.equal(h.text('hud-lvl__n'), '5');
+  assert.equal(h.text('hud-lvl__unlock'), 'Loadout slot 2 unlocked');
+  assert.equal(sounds('levelup'), 1, 'the recorded sting');
+  assert.equal(sounds('rankup'), 0, 'no synthesized stinger');
+  assert.equal(h.el('hud-lvl__flare'), null, 'no flare');
+  // A tick meanwhile waits for the lane.
+  h.emit(EV.CHALLENGE_TICK, { tick: { id: 'd_headshots', label: 'Get 8 headshot kills', progress: 3, target: 8, done: false, period: 'daily' } });
+  h.frames(2);
+  assert.equal(h.has('hud-ptoast', 'is-active'), false, 'the toast waits while the stamp holds the lane');
+  h.frames(Math.ceil(1500 / 16) + 4);
+  assert.equal(h.has('hud-lvl', 'is-active'), false, 'the stamp leaves by itself');
+  h.frames(2);
+  assert.equal(h.has('hud-ptoast', 'is-active'), true, 'then the toast has the lane');
+  // A level with nothing new: no unlock line.
+  h.frames(Math.ceil(2400 / 16) + 4);
+  h.emit(EV.LEVEL_UP, { level: 11 });
+  h.frames(1);
+  assert.equal(h.text('hud-lvl__n'), '11');
+  assert.equal(h.el('hud-lvl__unlock').hidden, true);
+  assert.equal(sounds('levelup'), 2);
+  // Held scoreboard: stepped aside, as the toast.
+  h.emit(EV.INPUT_ACTION, { action: 'scoreboard', down: true });
+  h.frames(1);
+  assert.ok(h.has('hud-lvl', 'is-held'));
+  h.emit(EV.INPUT_ACTION, { action: 'scoreboard', down: false });
+  h.frames(Math.ceil(1500 / 16) + 4);
+  const before = { ...h.dom.writes };
+  h.frames(240);
+  assert.deepEqual(h.dom.writes, before, 'a steady state writes nothing');
+  h.ok();
+});
+
+test('progression lane: a level and a done tick on one frame: the stamp first, then the toast with its own chirp; never one under the other', opts, async () => {
+  const h = harness();
+  await h.hud.loadLane();
+  const sounds = (id) => h.emitted.filter(([name, p]) => name === EV.UI_SOUND && p.id === id).length;
+  h.emit(EV.LEVEL_UP, { level: 18 });
+  h.emit(EV.CHALLENGE_TICK, { tick: { id: 'd_kills', label: 'Get 25 kills', progress: 25, target: 25, done: true, period: 'daily' } });
+  h.frames(1);
+  assert.ok(h.has('hud-lvl', 'is-active'));
+  assert.equal(h.has('hud-ptoast', 'is-active'), false, 'the toast waits');
+  assert.equal(sounds('complete'), 0, 'and its chirp with it');
+  assert.equal(sounds('levelup'), 1);
+  h.frames(Math.ceil(1500 / 16) + 4);
+  assert.equal(h.has('hud-lvl', 'is-active'), false);
+  assert.ok(h.has('hud-ptoast', 'is-active'), 'then the toast');
+  assert.equal(sounds('complete'), 1, 'with its chirp');
+  // A stamp over a toast already up: the toast is gone at once (is-yield), and back after it, quietly.
+  h.frames(Math.ceil(2400 / 16) + 4);
+  h.emit(EV.CHALLENGE_TICK, { tick: { id: 'd_headshots', label: 'Get 8 headshot kills', progress: 3, target: 8, done: false, period: 'daily' } });
+  h.frames(2);
+  assert.ok(h.has('hud-ptoast', 'is-active'));
+  h.emit(EV.LEVEL_UP, { level: 19 });
+  h.frames(2);
+  assert.ok(h.has('hud-ptoast', 'is-yield'), 'stepped aside at once');
+  h.ok();
+});
+
+test('level stamp (review): it waits while the Rise start card is up (their boxes meet), then plays in full', opts, async () => {
+  const h = await riseStart();
+  await h.hud.loadLane();
+  assert.ok(cardOn(h), 'the start card is up');
+  h.emit(EV.LEVEL_UP, { level: 7 });
+  h.frames(30);
+  assert.equal(h.has('hud-lvl', 'is-active'), false, 'not over the start card');
+  h.frames(Math.ceil(START_CARD_MS / 16) + 4);
+  assert.ok(!cardOn(h), 'the card has gone');
+  assert.ok(h.has('hud-lvl', 'is-active'), 'then the stamp, in full');
+  assert.equal(h.text('hud-lvl__n'), '7');
   h.ok();
 });
 
@@ -3620,5 +3783,122 @@ test('polish 3: with mute unbound (the default) the Sound off line points to Set
   h.ctx.settings.set('muted', true);
   h.frames(1);
   assert.equal(line(), 'Sound off|N to turn it on', 'the player\'s own key');
+  h.ok();
+});
+
+// ---- MOST WANTED (6.4 "Bounty", 9.13 "Most wanted") ---------------------------------------------------
+const bountyEv = (over = {}) => ({ playerId: 0, prevId: 0, byId: 0, score: 0, local: false, name: '', prevName: '', byName: '', relation: '', prevRelation: '', byRelation: '', ...over });
+const { WANTED_LINE, possessive } = canStubCss ? await import('../client/src/ui/hud/bounty.js') : {};
+
+test('MOST WANTED: its HUD is a chunk loaded with an online match, never in Training', opts, async () => {
+  const h = harness();
+  await h.hud.loadBounty();
+  h.frames(1);
+  assert.ok(h.el('hud-wanted'), 'loaded with the match');
+  const t = harness({ params: { offline: true } });
+  t.hud.onMatchStart(t.game.match, mapDef);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(t.el('hud-wanted'), null, 'Training has no bounty');
+  h.ok();
+});
+
+test("MOST WANTED: the killfeed says 'NAME is MOST WANTED' and 'BY ended NAME's bounty'; the quiet ends say nothing", opts, async () => {
+  const h = harness();
+  await h.hud.loadBounty();
+  const rows = () => h.el('hud-feed').querySelectorAll('.hud-feed__row').filter((r) => !r.classList.contains('is-free'));
+  const box = () => h.dom.byClass(rows().at(-1), 'hud-feed__box');
+  h.emit(EV.BOUNTY, bountyEv({ playerId: 4, name: 'Marlow', relation: 'hostile' }));
+  h.frames(1);
+  assert.equal(h.dom.textOf(rows().at(-1)), 'Marlow is MOST WANTED');
+  assert.ok(box().classList.contains('is-bounty'));
+  assert.equal(h.dom.byClass(box(), 'hud-feed__tail').textContent, 'MOST WANTED');
+  // The local player ends it: its line, with your own hairline.
+  h.emit(EV.BOUNTY, bountyEv({ playerId: 0, prevId: 4, byId: 1, score: SCORE.BOUNTY, prevName: 'Marlow', byName: 'Vasquez', prevRelation: 'hostile', byRelation: 'self' }));
+  h.frames(1);
+  assert.equal(h.dom.textOf(rows().at(-1)), "Vasquez ended Marlow's bounty");
+  assert.ok(box().classList.contains('is-mine'));
+  const n = rows().length;
+  // Quiet: a death nobody was credited with, a leave, the match's end.
+  h.emit(EV.BOUNTY, bountyEv({ playerId: 0, prevId: 5, prevName: 'Lindqvist', prevRelation: 'hostile' }));
+  h.frames(1);
+  assert.equal(rows().length, n, 'no line');
+  // An elimination with a successor: both lines, the end first.
+  h.emit(EV.BOUNTY, bountyEv({ playerId: 5, prevId: 6, byId: 4, score: SCORE.BOUNTY, name: 'Lindqvist', relation: 'hostile', prevName: 'Tanaka', prevRelation: 'hostile', byName: 'Marlow', byRelation: 'hostile' }));
+  h.frames(1);
+  assert.deepEqual(rows().slice(-2).map((r) => h.dom.textOf(r)), ["Marlow ended Tanaka's bounty", 'Lindqvist is MOST WANTED']);
+  // Overtaken: only the new holder's line.
+  h.emit(EV.BOUNTY, bountyEv({ playerId: 6, prevId: 5, name: 'Tanaka', relation: 'hostile', prevName: 'Lindqvist' }));
+  h.frames(1);
+  assert.equal(h.dom.textOf(rows().at(-1)), 'Tanaka is MOST WANTED');
+  assert.equal(possessive('Brandt'), "Brandt's");
+  assert.equal(possessive('Rhys'), "Rhys'");
+  // A RISE line or a kill after them never carries a bounty's words (rows are reused).
+  await h.hud.loadRise();
+  h.emit(EV.PLAYER_ROSE, { playerId: 6, local: false, byId: 2, hp: 50, name: 'Okafor', relation: 'hostile' });
+  h.frames(1);
+  assert.equal(h.dom.textOf(rows().at(-1)), 'Okafor UNKNEELED');
+  h.emit(EV.KILL, kill({}));
+  h.frames(1);
+  assert.equal(h.dom.textOf(rows().at(-1)), 'Marlow Okafor');
+  assert.equal(box().classList.contains('is-bounty'), false);
+  h.ok();
+});
+
+test("MOST WANTED: the holder's own quiet line while alive, gone for anyone else and in death", opts, async () => {
+  const h = harness();
+  await h.hud.loadBounty();
+  h.frames(1);
+  assert.equal(h.has('hud-wanted', 'is-on'), false);
+  assert.equal(WANTED_LINE, 'You are most wanted');
+  assert.equal(h.text('hud-wanted'), WANTED_LINE);
+  h.game.wanted = 1;
+  h.frames(1);
+  assert.ok(h.has('hud-wanted', 'is-on'), 'you hold it');
+  h.game.view.alive = false;
+  h.frames(1);
+  assert.equal(h.has('hud-wanted', 'is-on'), false, 'dead: gone');
+  h.game.view.alive = true;
+  h.game.wanted = 4;
+  h.frames(1);
+  assert.equal(h.has('hud-wanted', 'is-on'), false, 'an enemy holds it');
+  const css = readFileSync(new URL('../client/src/ui/hud/hudBounty.css', import.meta.url), 'utf8');
+  assert.match(css, /\.hud-wanted \{[^}]*color: var\(--hud-accent\)/, 'in the brass');
+  assert.doesNotMatch(css, /backdrop-filter/);
+  h.ok();
+});
+
+test('MOST WANTED: the minimap pings an enemy holder every BOUNTY.PING_EVERY seconds, not on its knees nor a teammate', opts, async () => {
+  const h = harness();
+  await h.hud.loadBounty();
+  h.frames(30);
+  const canvas = () => h.dom.writes.canvas;
+  const settle = () => h.frames(Math.ceil((MINIMAP_FIRE_PING * 1000) / 16) + 10);
+  h.game.wanted = 4;
+  h.frames(3);
+  let before = canvas();
+  h.frames(5);
+  assert.ok(canvas() > before, 'a new holder is pinged at once: the dial animates');
+  settle();
+  before = canvas();
+  h.frames(30);
+  assert.equal(canvas(), before, 'between pings the dial sleeps');
+  h.game.serverTime += BOUNTY.PING_EVERY * 1000;
+  h.frames(3);
+  assert.ok(canvas() > before, 'the next ping, on the server clock');
+  // On its knees: no ping (the last one fades out first).
+  h.game.remotes.find((r) => r.id === 4).flags = PFLAG.DOWNED;
+  settle();
+  h.game.serverTime += BOUNTY.PING_EVERY * 1000;
+  before = canvas();
+  h.frames(30);
+  assert.equal(canvas(), before, 'no ping for a kneeling holder');
+  // A teammate holder: no ping either.
+  h.game.wanted = 2;
+  h.frames(3);
+  settle();
+  h.game.serverTime += BOUNTY.PING_EVERY * 1000;
+  before = canvas();
+  h.frames(30);
+  assert.equal(canvas(), before, 'no ping for a teammate');
   h.ok();
 });

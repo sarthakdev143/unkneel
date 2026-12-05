@@ -8,7 +8,7 @@
 // facing is the server's to send (the `spawn` event's yaw), so this is the whole of the rule.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MAP_IDS, getMapMeta } from '../shared/maps/index.js';
+import { MAP_IDS } from '../shared/maps/index.js';
 import { createWorld, createRayHit } from '../shared/sim/world.js';
 import { simStatus } from '../shared/simStatus.js';
 import { RAY } from '../shared/constants.js';
@@ -36,7 +36,7 @@ function view(world, hit, x, y, z, yaw) {
 }
 
 test('the rule covers every map of the catalogue', () => {
-  assert.deepEqual([...MAP_IDS].sort(), ['drydock', 'railyard', 'sandhaven', 'testrange'], 'a new map: it is checked below like the others');
+  assert.deepEqual([...MAP_IDS].sort(), ['bluestone', 'cordon', 'drydock', 'railyard', 'sandhaven', 'testrange'], 'a new map: it is checked below like the others');
 });
 
 for (const name of MAP_IDS) {
@@ -67,10 +67,12 @@ for (const name of MAP_IDS) {
 const SPAWN_AIM_DEG = 10;
 const SPAWN_AIM_RANGE = 30;
 const RIVALS = { alpha: ['bravo', 'ffa'], bravo: ['alpha', 'ffa'], ffa: ['alpha', 'bravo', 'ffa'] };
-const PLAYED = MAP_IDS.filter((id) => !getMapMeta(id).devOnly);
+// Every map but the Proving Ground: a map that is dev-only until the owner signs it off (Cordon
+// and Bluestone, 2026-11-30) is still checked.
+const PLAYED = MAP_IDS.filter((id) => id !== 'testrange');
 
-test('spawn-on-spawn: every map players meet on is checked (all but the dev map)', () => {
-  assert.deepEqual([...PLAYED].sort(), ['drydock', 'railyard', 'sandhaven']);
+test('spawn-on-spawn: every map players meet on is checked (all but the dev maps)', () => {
+  assert.deepEqual([...PLAYED].sort(), ['bluestone', 'cordon', 'drydock', 'railyard', 'sandhaven']);
 });
 
 for (const name of PLAYED) {

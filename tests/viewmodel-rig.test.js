@@ -1033,7 +1033,7 @@ test('camo programs: at its init the view compiles the camo warm-up (weaponModel
   await new Promise((resolve) => setTimeout(resolve, 0));
   const warm = compiled.filter((c) => c.name === 'camo-warmup');
   assert.equal(warm.length, 1, 'compiled at init, before any gun');
-  assert.deepEqual(asked, [{ skinned: true }], 'plain and skinned meshes: a rig draws shared finishes skinned');
+  assert.deepEqual(asked, [{ skinned: true, lens: true }], 'plain and skinned meshes (a rig draws shared finishes skinned), and the scope glass (a killcam can put a Longbow in the hands of a player who never held one)');
   assert.ok(warm[0].inView, 'in the first-person scene');
   assert.equal(warm[0].visible, false, 'never drawn');
   release();
@@ -1070,6 +1070,11 @@ test('camo programs (I1): the warm-up holds every (pattern kind program, plain o
   const have = pairs(warm);
   for (const p of needed) assert.ok(have.has(p), `the warm-up misses ${p}`);
   assert.equal(warm.visible, false);
+  const lens = [];
+  models.buildCamoWarmup({ skinned: true, lens: true }).traverse((o) => {
+    if (o.isMesh && /glass_lens/.test(o.material?.name || o.name)) lens.push(o.isSkinnedMesh ? 'skinned' : 'plain');
+  });
+  assert.deepEqual(lens.sort(), ['plain', 'skinned'], 'with `lens`: the scope glass, plain and skinned');
   const plainOnly = pairs(models.buildCamoWarmup());
   assert.ok([...plainOnly].every((p) => p.endsWith('|plain')) && plainOnly.size === CAMO_WARMUP.length, 'the world warm-up: one plain mesh per kind');
   models.dispose();
@@ -1116,3 +1121,97 @@ test('the smear never draws the knife going to the wound: a kill\'s finisher add
   for (let i = from + 1; i < kill.length; i++) if (kill[i].on && kill[i - 1].on && kill[i].head.distanceTo(kill[i - 1].head) > 1e-6) moved++;
   assert.equal(moved, 0, `the smear followed the finisher for ${moved} frames`);
 }));
+
+/** A stage whose game can hand the viewmodel a killcam subject, and the subject's P9 (CONTRACT 7.5). */
+function killcamStage() {
+  const st = stage('kr7', 'idle');
+  const { driver } = st;
+  let release;
+  const linked = new Promise((r) => (release = r));
+  driver.ctx.engine.precompile = () => linked;
+  const box = { subject: null };
+  driver.ctx.game.getViewSubject = () => box.subject;
+  driver.ctx.game.getPlayer = () => null;
+  driver.ctx.game.getLocalId = () => 1;
+  const view = { ...driver.view, weaponId: 'p9', active: true, alive: true, firstPerson: true, adsProgress: 0, lean: 0 };
+  const state = { ...driver.state, weapons: ['p9', 'p9'], slot: 0, reloadPhase: 0, reloadTimer: 0, switchTimer: 0, nextSlot: -1, meleeTimer: 0, equipPhase: 0, cycleTimer: 0, team: 2 };
+  const replay = (phase, active) => driver.ctx.events.emit(EV.REPLAY_STATE, { active, phase, kind: 'killcam', subjectId: 5, victimId: 1, label: 'killed', shot: 0, shots: 1, reason: '', weapons: phase === 'lead' ? [WEAPONS.p9.index] : [], camo: 'stock', team: 2 });
+  const sized = () => st.rig.children.filter((c) => c.name.startsWith('viewmodel-weapon:')).every((c) => Math.abs(c.scale.x - 1) < 1e-9);
+  const armsShown = () => st.rig.getObjectByName('viewmodel-arms')?.visible !== false;
+  return { ...st, release, box, view, state, replay, sized, armsShown, settle: () => new Promise((r) => setTimeout(r, 0)) };
+}
+
+test('the killcam beat warm draw never strands the hands: a cut in the middle of it draws arms and a full-size gun', { skip }, async () => {
+  const k = killcamStage();
+  k.driver.stepTo(0.2, (dt, fr) => k.vm.update(dt, fr));
+  k.replay('lead', false);
+  // Not drawn before its program has linked (a draw would link it on that frame).
+  k.vm.update(DT, k.driver.frame);
+  await k.settle();
+  k.vm.update(DT, k.driver.frame);
+  assert.ok(k.sized(), 'no warm draw before the link');
+  k.release();
+  await k.settle();
+  k.vm.update(DT, k.driver.frame);
+  assert.ok(!k.sized(), 'linked: the warm draw runs');
+  // The cut, one frame into the warm draw.
+  k.box.subject = { id: 5, view: k.view, state: k.state, team: 2, camo: 'stock' };
+  k.replay('play', true);
+  k.vm.update(DT, k.driver.frame);
+  const gun = k.rig.children.find((c) => c.name === 'viewmodel-weapon:p9' && c.visible);
+  assert.ok(gun, 'the P9 of the killer drawn');
+  assert.ok(k.sized(), 'every gun at its size');
+  assert.ok(k.armsShown(), 'the arms drawn');
+  k.vm.dispose();
+});
+
+test("a two-shot's guns are warmed each in its holder's camo: neither cut builds a gun (the dropper in Crimson, the finisher stock)", { skip }, async () => {
+  const k = killcamStage();
+  const made = [];
+  k.driver.ctx.engine.precompile = (model) => {
+    made.push(model.name);
+    return Promise.resolve();
+  };
+  k.driver.stepTo(0.2, (dt, fr) => k.vm.update(dt, fr));
+  const emit = (phase, active, shot, label) =>
+    k.driver.ctx.events.emit(EV.REPLAY_STATE, { active, phase, kind: 'killcam', subjectId: 5, victimId: 1, label, shot, shots: 2, reason: '', weapons: [WEAPONS.vesper.index, WEAPONS.warden.index], camos: ['crimson', 'stock'], team: 2 });
+  emit('lead', false, 0, 'dropped');
+  await k.settle();
+  for (let i = 0; i < 4; i++) k.vm.update(DT, k.driver.frame);
+  const warmed = made.length;
+  assert.ok(warmed >= 2, `the beat built both guns: ${made.join(', ')}`);
+  // DROPPED: the dropper's Vesper in Crimson.
+  k.box.subject = { id: 7, view: { ...k.view, weaponId: 'vesper' }, state: { ...k.state, weapons: ['vesper', 'p9'] }, team: 2, camo: 'crimson' };
+  emit('play', true, 0, 'dropped');
+  k.vm.update(DT, k.driver.frame);
+  assert.ok(k.rig.children.find((c) => c.name === 'viewmodel-weapon:vesper' && c.visible), 'the Vesper drawn');
+  assert.deepEqual(made.slice(warmed), [], 'nothing built on the cut into the dropper');
+  // FINISHED: the finisher's stock Warden.
+  k.box.subject = { id: 5, view: { ...k.view, weaponId: 'warden' }, state: { ...k.state, weapons: ['warden', 'p9'] }, team: 2, camo: 'stock' };
+  emit('play', true, 1, 'finished');
+  k.vm.update(DT, k.driver.frame);
+  assert.ok(k.rig.children.find((c) => c.name === 'viewmodel-weapon:warden' && c.visible), 'the Warden drawn');
+  assert.deepEqual(made.slice(warmed), [], 'nothing built on the cut into the finisher');
+  k.vm.dispose();
+});
+
+test('the killcam beat warm draw never runs on the living: a link that comes after the killcam warms nothing', { skip }, async () => {
+  const k = killcamStage();
+  k.driver.stepTo(0.2, (dt, fr) => k.vm.update(dt, fr));
+  k.replay('lead', false);
+  k.box.subject = { id: 5, view: k.view, state: k.state, team: 2, camo: 'stock' };
+  k.replay('play', true);
+  k.vm.update(DT, k.driver.frame);
+  k.box.subject = null;
+  k.replay('end', false);
+  k.vm.update(DT, k.driver.frame);
+  // Linked only now, back in the player's own hands.
+  k.release();
+  await k.settle();
+  for (let i = 0; i < 3; i++) {
+    k.vm.update(DT, k.driver.frame);
+    assert.ok(k.sized(), `frame ${i}: every gun at its size`);
+    assert.ok(k.armsShown(), `frame ${i}: the arms drawn`);
+  }
+  k.vm.dispose();
+});

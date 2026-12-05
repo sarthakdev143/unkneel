@@ -3,7 +3,7 @@
 // matchPlayers.js, combat in combat.js / scoring.js, snapshots in snapshot.js
 // and the bots' view of all this in botApi.js.
 
-import { DT, PHASE, SNAPSHOT_EVERY, LOAD_WAIT_MS } from '../shared/constants.js';
+import { DT, PHASE, SNAPSHOT_EVERY, LOAD_WAIT_MS, BOUNTY } from '../shared/constants.js';
 import { mulberry32 } from '../shared/math.js';
 import { createWorld } from '../shared/sim/world.js';
 import { pushCmds } from '../shared/cmdQueue.js';
@@ -22,6 +22,7 @@ import { gungame } from './modes/gungame.js';
 import { killconfirmed } from './modes/killconfirmed.js';
 import { rise } from './modes/rise.js';
 import { stepDowns, finishDowned } from './downs.js';
+import { bountyOnLeave } from './bounty.js';
 import { botDifficulty } from './accounts/rating.js';
 
 /** @typedef {import('../shared/types.js').GameEvent} GameEvent */
@@ -52,9 +53,10 @@ export class Match {
    *   bots = the bots module loaded at boot, or null (bots then stand still); matchmade = a Quick Play match: the server
    *   chooses its bots from the humans' hidden rating and that rating moves after it (6.5, 6.7); guided = a new
    *   profile's first match: recruit bots only, and Quick Play seats nobody else in it (6.1); quickStart = the first
-   *   match of a room Quick Play opened (its pre-round is QUICK_PREROUND_MS from its opener's load while they are its only human, matchFlow.preroundMs)
+   *   match of a room Quick Play opened (its pre-round is QUICK_PREROUND_MS from its opener's load while they are its only human, matchFlow.preroundMs);
+   *   bountyStreak = the MOST WANTED threshold (tools' A/B runs: 0 = no bounty; BOUNTY.STREAK otherwise)
    */
-  constructor(room, { mapDef, settings, seed, startTime, bots, matchmade = false, guided = false, quickStart = false }) {
+  constructor(room, { mapDef, settings, seed, startTime, bots, matchmade = false, guided = false, quickStart = false, bountyStreak = BOUNTY.STREAK }) {
     this.room = room;
     this.matchId = nextMatchId++;
     this.mapDef = mapDef;
@@ -87,6 +89,8 @@ export class Match {
     this.projectiles = [];
     this.projectilePool = [];
     this.nextProjectileId = 1;
+    /** The killcam's rewind (6.4): ms the strike being resolved now was rewound by (runCmd), 0 outside one. */
+    this.hitLag = 0;
     this.smokes = [];
     this.smokesDirty = true;
     /** The smoke table of the last snapshot (snapshot.js), rebuilt when smokesDirty. @type {number[]} */
@@ -111,6 +115,10 @@ export class Match {
     this.history = new History();
     this.spawnUsedAt = new Map();
     this.firstBlood = false;
+    /** MOST WANTED (6.4 "Bounty", bounty.js): the holder (0 = nobody), the kill order of streaks (its tie rule), the threshold. */
+    this.bounty = 0;
+    this.streakSeq = 0;
+    this.bountyStreak = Number.isInteger(bountyStreak) && bountyStreak >= 0 ? bountyStreak : BOUNTY.STREAK;
     this.scoresDirty = true;
     this.lastScoresTick = 0;
     this.flow = createFlowState();
@@ -174,8 +182,13 @@ export class Match {
     this.players.set(p.id, p);
     const accounts = this.room?.manager?.accounts;
     if (accounts && !roomPlayer.isBot && roomPlayer.conn) {
-      // A human's active challenges, for the live ticks of this match (6.7).
+      // A human's active challenges and its XP, for the live ticks and the live level of this match (6.7).
       p.live = accounts.liveChallenges(roomPlayer.conn.identity);
+      p.liveXp = accounts.liveXp?.(roomPlayer.conn.identity) || null;
+      // Its wall clock is read through the match clock from here (the set beat, the day's end).
+      if (p.liveXp) p.liveXp.timeAt = this.time;
+      // A fresh profile as the match begins: today's draw, never one a past midnight left behind.
+      accounts.sendProfile?.(roomPlayer.conn);
     }
     if (roomPlayer.isBot) {
       p.botDifficulty = this.botDifficultyFor(p.id);
@@ -216,6 +229,8 @@ export class Match {
     if (this.phase === PHASE.LIVE && p.hasEntity && p.state.alive && p.state.downed) {
       finishDowned(this, p, 0, p.downCause, false, p.downSx, p.downSy, p.downSz, true);
     }
+    // MOST WANTED: a holder who leaves takes no bounty with it (6.4 "Bounty"; after the result nothing moves).
+    if (this.phase !== PHASE.POST) bountyOnLeave(this, p);
     try {
       p.brain?.dispose();
     } catch {
@@ -288,6 +303,7 @@ export class Match {
       tags: this.tags ? this.tags.map((t) => ({ id: t.id, x: t.x, y: t.y, z: t.z, team: t.team })) : [],
       ammoDrops: ammoDropsInfo(this),
       guided: this.guided,
+      bounty: this.bounty,
     };
   }
 

@@ -30,8 +30,10 @@ export const DEFAULT_LIGHTING = Object.freeze({
   skyRayleigh: 1.6,
   skyMie: 0.005,
   skyMieG: 0.8,
+  skyClouds: 0,
   ambientIntensity: 1.0,
   interiorAmbient: 0,
+  groundBounce: Object.freeze({ color: 0x000000, intensity: 0 }),
   fogColor: 0xb9c2c8,
   fogDensity: 0.006,
   exposure: 1.0,
@@ -316,8 +318,9 @@ export class MapBuilder {
    * @param {number[]} min [x, y, z]
    * @param {number[]} max [x, y, z]
    * @param {string} surface surface id
-   * @param {{tint?: number, flags?: number, kind?: string, pen?: number}} [opts]
-   *   tint: palette index 0..15 or 0xRRGGBB; pen: fixed penetration cost (default -1 = from surface and thickness)
+   * @param {{tint?: number, flags?: number, kind?: string, pen?: number, bevel?: number}} [opts]
+   *   tint: palette index 0..15 or 0xRRGGBB; pen: fixed penetration cost (default -1 = from surface and thickness);
+   *   bevel: metres the drawn edges are rounded off (a cut block; collision stays the box)
    * @returns {number} solid index
    */
   box(min, max, surface, opts = {}) {
@@ -338,6 +341,7 @@ export class MapBuilder {
       pen: opts.pen !== undefined ? opts.pen : -1,
       kind,
       prop: -1,
+      ...(opts.bevel > 0 ? { bevel: opts.bevel } : {}),
     });
     return this._solids.length - 1;
   }

@@ -34,8 +34,10 @@ export const GAME_VERSION = '1.0.0';
  *     carries that acknowledgement: [1, ack, cmd, ...] (CONTRACT 4.5).
  * 18: `spawnSwap`, the spawn swap window: a loadout change in the first SPAWN_SWAP_MS of a life applies at once (4.3).
  * 19: ammo drops from a kill (`ammo`, `ammotake`, `ammoend`) and the live boxes on `matchStart`.
+ * 20: the killcam's `lag` at the end of `kill` and `down` (branch killcam).
+ * 21: MOST WANTED: the `bounty` event (code 22) and `bounty` on MatchInfo (6.4 "Bounty").
  */
-export const PROTOCOL_VERSION = 19;
+export const PROTOCOL_VERSION = 21;
 /**
  * Bumped whenever the BEHAVIOUR of the shared simulation changes without a
  * table changing (shared/sim, the det* trigonometry, ballistics, pose). It is
@@ -291,7 +293,7 @@ export const RISE = Object.freeze({ GRACE: 1.5, DOWN_HEALTH: 70, BLEED_OUT: 9, R
 export const KILL_PLANE_MARGIN = 6; // below bounds.min.y - this => death by 'world'
 
 // ------------------------------------------------------------- scoring ----
-export const SCORE = Object.freeze({ KILL: 100, HEADSHOT: 25, ASSIST: 50, CONFIRM: 100, DENY: 50 });
+export const SCORE = Object.freeze({ KILL: 100, HEADSHOT: 25, ASSIST: 50, CONFIRM: 100, DENY: 50, BOUNTY: 150 });
 export const ASSIST_MIN_DAMAGE = 30;
 export const ASSIST_WINDOW = 8;
 export const MULTIKILL_WINDOW = 4;
@@ -299,6 +301,31 @@ export const LONGSHOT_DISTANCE = 45;
 export const SWEEP_EVERY_KILLS = 3;
 export const SWEEP_DURATION = 15;
 export const MINIMAP_FIRE_PING = 2;
+/**
+ * Play of the Match (CONTRACT 7.5 "Play of the Match"): the points every client gives the match's moments, from the
+ * same kill stream, so every client picks the same one (here, in BUILD_ID's hash: two builds that play together score
+ * alike; REVISION is bumped when the scoring code changes without a number here). A moment is one player's chain of
+ * takedowns (a kill, or RISE's drop), each within MULTIKILL_WINDOW s of the one before and CHAIN_SPAN s of the first.
+ *   TAKEDOWN  each enemy taken down in the chain (counted once: a drop and its finish are one)
+ *   CLEANUP   RISE: finishing an enemy somebody else dropped (not a takedown of the chain's count)
+ *   DOUBLE, TRIPLE, QUAD, FIVE  the multi-takedown bonus by the chain's count; MORE for each one past five
+ *   HEADSHOT, LONGSHOT (LONGSHOT_DISTANCE m and over), KNIFE  for each takedown so made
+ *   RISE      a rise in the chain: a takedown made from the knees (RISE's comeback)
+ *   BOUNTY    MOST WANTED's bounty ended in the chain (its `bounty` event, when it exists)
+ *   CLUTCH    a kill made with CLUTCH_HP health or less (kill.killerHp), once a chain
+ *   DECIDER   the kill that won the match on its score limit (MatchResult.reason 'score')
+ *   REVENGE   for each kill with the REVENGE medal
+ */
+export const POTM = Object.freeze({
+  REVISION: 1, CHAIN_SPAN: 5, TAKEDOWN: 100, CLEANUP: 40, DOUBLE: 150, TRIPLE: 400, QUAD: 700, FIVE: 1000, MORE: 300,
+  HEADSHOT: 40, LONGSHOT: 120, KNIFE: 80, RISE: 350, BOUNTY: 300, CLUTCH_HP: 25, CLUTCH: 150, DECIDER: 250, REVENGE: 50,
+});
+
+/**
+ * MOST WANTED (CONTRACT 6.4 "Bounty"): a life streak of STREAK kills marks a player (one at a time); its
+ * enemies' minimaps ping it every PING_EVERY seconds. Ending it pays SCORE.BOUNTY (and XP, 6.7).
+ */
+export const BOUNTY = Object.freeze({ STREAK: 5, PING_EVERY: 4 });
 
 /** Medal bit flags carried in `kill` events. */
 export const MEDAL = Object.freeze({
@@ -519,6 +546,12 @@ export const DECAL_KINDS = Object.freeze([
   'graffiti', // abstract spray scribble (no real-world symbols), walls
   'patch', // rectangular repair patch of different-toned material
   'puddle', // glossy dark water film, ground
+  // Photo decals (CONTRACT 9.7): CC0 ambientCG photos, not painted (client/src/world/decalPhotos.js).
+  'photo_streaks', // rain and moss streaks hanging from a wall's top edge, walls; wide (2:1)
+  'photo_streak', // one leak streak down from a hole or a pipe, walls; tall (1:4)
+  'photo_patch', // a patch of different, worn asphalt, ground
+  'photo_line', // a worn white road line, ground; repeats along size[0]
+  'photo_dash', // the same line dashed (1.5 m on, 1.5 m off) along size[0]
 ]);
 
 // ------------------------------------------------------ room settings -----

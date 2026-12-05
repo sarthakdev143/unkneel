@@ -33,7 +33,7 @@ test('cold messages round trip and malformed frames decode to null', () => {
   for (const bad of ['', '{', 'null', '42', '"str"', '{"x":1}', '[99,1]', '[]', '[3]', `[${HOT.INPUT}]`, `[${HOT.PING},"a"]`]) {
     assert.equal(decode(bad), null, `should reject ${bad}`);
   }
-  assert.equal(PROTOCOL_VERSION, 19, '19: ammo drops from a kill (ammo, ammotake, ammoend and matchStart.ammoDrops); 18: spawnSwap (the spawn swap window: a loadout change in the first SPAWN_SWAP_MS of a life applies at once); 17: the snapshot is a binary frame, a delta against the newest frame the input acknowledged ([1, ack, cmd...]); 16: the match report (ResultRow damage, damageTaken, aliveMs, downs, drops, bleedOuts, weapons); 15: RISE (downed in self, PFLAG.DOWNED, down / finish / rise, ResultRow rises and finishes, quickPlay.mode); 14: ResultRow carries shots and hits (the Debrief recap\'s accuracy); 13: idleWarning (the idle kick is announced IDLE_WARN_MS ahead, and lifted by a move); 12: holdRespawn (a dead player on the loadout board holds its respawn, up to RESPAWN_HOLD_MAX); 11: the match flow (no MatchResult.returnAt, LobbyPlayer.onSummary for sittingOut, kicked summary, backToRoom); 10: gameplay is free (no roomState.lean, no ProfileView.access, ReferralView { code, path }, AccountConfig { google, dev, support }); 9: Kill Confirmed dog tags (tag, tagtake, tagend); 8: Gun Game rung event; 7: lean in self and players, LEAN_LEFT / LEAN_RIGHT; 6 was accounts (hello.guest, welcome.accounts / guestToken, profile, progress, challenge); 5 stamina');
+  assert.equal(PROTOCOL_VERSION, 21, '21: MOST WANTED (the bounty event, MatchInfo.bounty); 20: lag at the end of kill and down (the killcam rewind); 19: ammo drops from a kill (ammo, ammotake, ammoend and matchStart.ammoDrops); 18: spawnSwap (the spawn swap window: a loadout change in the first SPAWN_SWAP_MS of a life applies at once); 17: the snapshot is a binary frame, a delta against the newest frame the input acknowledged ([1, ack, cmd...]); 16: the match report (ResultRow damage, damageTaken, aliveMs, downs, drops, bleedOuts, weapons); 15: RISE (downed in self, PFLAG.DOWNED, down / finish / rise, ResultRow rises and finishes, quickPlay.mode); 14: ResultRow carries shots and hits (the Debrief recap\'s accuracy); 13: idleWarning (the idle kick is announced IDLE_WARN_MS ahead, and lifted by a move); 12: holdRespawn (a dead player on the loadout board holds its respawn, up to RESPAWN_HOLD_MAX); 11: the match flow (no MatchResult.returnAt, LobbyPlayer.onSummary for sittingOut, kicked summary, backToRoom); 10: gameplay is free (no roomState.lean, no ProfileView.access, ReferralView { code, path }, AccountConfig { google, dev, support }); 9: Kill Confirmed dog tags (tag, tagtake, tagend); 8: Gun Game rung event; 7: lean in self and players, LEAN_LEFT / LEAN_RIGHT; 6 was accounts (hello.guest, welcome.accounts / guestToken, profile, progress, challenge); 5 stamina');
   for (const t of ['profile', 'progress', 'challenge']) assert.ok(Object.values(S2C).includes(t), `S2C has ${t}`);
   assert.equal(S2C.PROFILE, 'profile');
   assert.equal(S2C.PROGRESS, 'progress');
@@ -228,7 +228,7 @@ const SNAP_TIME = 20000;
 const SAMPLE_EVENTS = [
   { type: 'fire', id: 3, w: 3, seq: 991, ox: 1.234, oy: 1.62, oz: -7.891, ends: [10.123, 0, -20.456, 1, 9.5, 1.2, -19.75, 2] },
   { type: 'hit', victim: 4, attacker: 3, dmg: 34, zone: 0, x: 9.5, y: 1.2, z: -19.75, hp: 66, fatal: false, cause: 3, sx: 1.23, sy: 1.62, sz: -7.89 },
-  { type: 'kill', killer: 3, victim: 4, cause: 9, headshot: true, assists: [5, 6], dist: 23.4, medals: 2 | 16, streak: 3, score: 125, killerHp: 80, x: 9.5, y: 0, z: -19.75, dx: 0.6, dz: -0.8 },
+  { type: 'kill', killer: 3, victim: 4, cause: 9, headshot: true, assists: [5, 6], dist: 23.4, medals: 2 | 16, streak: 3, score: 125, killerHp: 80, x: 9.5, y: 0, z: -19.75, dx: 0.6, dz: -0.8, lag: 140 },
   { type: 'spawn', id: 4, x: -20.5, y: 0, z: 6.5, yaw: -1.571, w0: 0, w1: 6, tac: 1 },
   { type: 'throw', id: 3, kind: 0, projId: 17, x: 1.1, y: 1.5, z: -2.25, vx: -12.34, vy: 4.5, vz: 9.87, fuse: 2.45 },
   { type: 'explode', kind: 0, x: 2.5, y: 0.06, z: 3.5, owner: 3, projId: 17 },
@@ -241,12 +241,13 @@ const SAMPLE_EVENTS = [
   { type: 'tag', id: 7, x: 1.25, y: 0.55, z: -3.5, team: 2 },
   { type: 'tagtake', id: 7, by: 3, confirm: true },
   { type: 'tagend', id: 8 },
-  { type: 'down', id: 4, by: 3, cause: 1, ms: 4000 },
+  { type: 'down', id: 4, by: 3, cause: 1, ms: 4000, lag: 300 },
   { type: 'finish', id: 4, by: 3, bleed: true },
   { type: 'rise', id: 3, by: 5, hp: 50 },
   { type: 'ammo', id: 7, x: 1.25, y: 0.12, z: -3.5 },
   { type: 'ammotake', id: 7, by: 3, slot: 0, rounds: 30 },
   { type: 'ammoend', id: 8 },
+  { type: 'bounty', id: 4, prev: 3, by: 5, score: 150 },
 ].map((ev, i) => ({ ...ev, tick: SNAP_TICK - (i % SNAPSHOT_EVERY) }));
 
 test('every event type packs, unpacks and re-packs identically', () => {
