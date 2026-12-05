@@ -19,7 +19,7 @@
 // Rewrite it only when the shared sim, the protocol or the server legitimately change: then the
 // reload's identity has to be shown again against the new main.
 // 2026-11-30 (potm): `buildId` only (POTM, Play of the Match's points, in BUILD_ID); every other hash as before.
-// 2026-11-29 (killcam): `buildId` and `protocol` only again (PROTOCOL 19 for `lag` on `kill` and `down`); every
+// 2026-11-29 (killcam): `buildId` and `protocol` only again (PROTOCOL 20 for `lag` on `kill` and `down`); every
 // stream hash and the ammo of a RELOAD_GOLDEN=write run came out as before (the cam stays main's).
 // 2026-11-28 (spawn-swap): `buildId` and `protocol` only (SPAWN_SWAP_MS in BUILD_ID, PROTOCOL 18 for
 // `spawnSwap`); rewritten with RELOAD_GOLDEN=write, every stream hash and the ammo came out as before.

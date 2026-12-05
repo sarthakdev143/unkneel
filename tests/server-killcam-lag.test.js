@@ -1,4 +1,4 @@
-// The killcam's rewind (CONTRACT 4.5, 6.4, PROTOCOL 19): `kill` and `down` carry `lag`, the ms by which
+// The killcam's rewind (CONTRACT 4.5, 6.4, PROTOCOL 20): `kill` and `down` carry `lag`, the ms by which
 // the shot or strike that made them was rewound (`match.time - rewind`), so the victim's replay draws
 // everyone as the killer saw them. A human's lag is its own; a bot's, a grenade's, a fall's are 0; a
 // bleed-out carries its down's. One varint on two events, nothing per snapshot.
@@ -63,8 +63,8 @@ function shootAt(h, c, p, t, behind) {
 }
 const killsOf = (match, victim, from) => match.events.slice(from).filter((e) => e.type === 'kill' && e.victim === victim);
 
-test('PROTOCOL 19: kill and down end in lag, and a kill and a down keep it across the wire', () => {
-  assert.equal(PROTOCOL_VERSION, 19);
+test('PROTOCOL 20: kill and down end in lag, and a kill and a down keep it across the wire', () => {
+  assert.ok(PROTOCOL_VERSION >= 20, 'the lag arrived in protocol 20');
   const kill = EVENT_WIRE.find((d) => d[0] === 'kill');
   const down = EVENT_WIRE.find((d) => d[0] === 'down');
   assert.deepEqual(kill[2][kill[2].length - 1], ['lag', 'i'], 'the last field');

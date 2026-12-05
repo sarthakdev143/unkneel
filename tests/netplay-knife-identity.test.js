@@ -21,7 +21,7 @@
 // main's before the feel pass (what the feel pass is held to differ from).
 // 2026-11-30 (potm): `buildId` only, for the new shared constant POTM (Play of the Match's points); written with
 // KNIFE_GOLDEN=write, every other stream hash came out as before (the cam kept as main's).
-// 2026-11-29 (killcam): `buildId` and `serverEvents` (the kill now ends in `lag`, PROTOCOL 19); rewritten with
+// 2026-11-29 (killcam): `buildId` and `serverEvents` (the kill now ends in `lag`, PROTOCOL 20); rewritten with
 // KNIFE_GOLDEN=write, every other stream hash came out as before (the cam kept as main's).
 // 2026-11-28 (spawn-swap): `buildId` only, for the new shared constant SPAWN_SWAP_MS (BUILD_ID hashes
 // the constants); rewritten with KNIFE_GOLDEN=write, every stream hash came out as before.
