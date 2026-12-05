@@ -27,8 +27,8 @@ test('cordon builds, validates and is registered under its catalogue entry', asy
   assert.equal(def.id, 'cordon');
   assert.equal(def.name, 'Cordon');
   const meta = getMapMeta('cordon');
-  // Dev-only until the owner signs it off (2026-11-30): the lobby does not offer it; ?map=cordon plays it.
-  assert.equal(meta.devOnly, true);
+  // Signed off by the owner (2026-12-06): it is in the rotation and the lobby offers it.
+  assert.equal(meta.devOnly, false);
   assert.equal(def.blurb, meta.blurb);
   assert.match(def.blurb, /city/i);
   const loaded = await loadMap('cordon');

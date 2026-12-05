@@ -2911,7 +2911,7 @@ with the catalogue id / name, authors the map and returns `b.finish()`. Nothing 
 the registry finds the file by id. `build()` MUST be deterministic and side-effect free.
 
 **Registry** (`shared/maps/index.js`): known ids are `drydock`, `sandhaven`, `railyard`, `cordon`,
-`bluestone` (dev-only while it is a blockout), `testrange` (dev-only), in that lobby order. Files are loaded lazily inside `try/catch`, so a missing or broken map file just
+`bluestone`, `testrange` (dev-only), in that lobby order. Files are loaded lazily inside `try/catch`, so a missing or broken map file just
 leaves that map unavailable. Under Vite the
 loader is an `import.meta.glob` over the literal file names, one per catalogue id (one lazy chunk per map file
 that exists, no request and no 404 for one that does not); the list must name every catalogue id.
@@ -8792,11 +8792,14 @@ parts 6 m up), `pipe_run` (on a wall face), `traffic_cone` (below the knee), `se
 | `drydock` | Drydock | no | `shared/maps/drydock.js` | Container port at golden hour. A long quay sight line, a tight container maze and a warehouse interior. |
 | `sandhaven` | Sandhaven | no | `shared/maps/sandhaven.js` | Sun-bleached desert town. A market square, narrow alleys, rooftops and a walled courtyard. |
 | `railyard` | Railyard | no | `shared/maps/railyard.js` | Freight yard at dusk. Wagon sight lines, a two-floor switch tower and an engine house of pits and catwalks. |
-
+| `cordon` | Cordon | no | `shared/maps/cordon.js` | Quarantined city block on a cold morning. A shuttered alley with a fire escape, a checkpoint street and a walled car park. |
+| `bluestone` | Bluestone | no | `shared/maps/bluestone.js` | Working granite quarry under a grey highland sky. A rim road, a pit of cut-block stacks round the crusher, and benches that shoot down into it. |
 
 | `testrange` | Proving Ground | yes | `shared/maps/testrange.js` | Compact training yard with a two-storey office, cover lanes and a vehicle ramp. |
 
 Cordon (92 × 72 m, mirrored about x = 0) is drawn only with photo surfaces (`city_*`), the Cordon kit (`kit_*`) and CC0 photo decals (`photo_*`, 9.7): no procedural prop, no painted decal (its overhead wires, thin catenaries, are the one modelled exception), and every light `fixture: 'none'` (no generated fixture mesh; its sodium lights stand at `kit_street_lamp` posts) (`tests/map-cordon-design`). Its three lanes (alley 8 m, street 18 m, courtyard 16 m) hold no open standing sight line over 60 m, and its cover keeps the RISE heights (kneel shoot-over 0.8–1.0 m, kneel-hide 1.2–1.42 m, full from 1.6 m).
+
+Bluestone (104 × 80 m, mirrored about x = 0) is a working granite quarry played east-west on three tiers: the rim (+6.4 m: a haul road, block stacks and crane trucks), the pit (+0 m: cut-block stacks, the crusher plant and the block yard) and two benches (+3.2 m and +6.4 m). It is drawn only with photo surfaces (`granite*`, `quarry_ground`, `steel_*`) and the Bluestone kit (`kit_*`): no procedural prop, no decal, and every light `fixture: 'none'` (`tests/map-bluestone-design`). Its cover keeps the RISE heights (kneel shoot-over 0.8–1.0 m, kneel-hide 1.2–1.4 m, full 2.4 m and up), and every lip carries a 0.45 m kerb, low enough that a downed player on a tier can still shoot down into the one below.
 
 Lighting presets carry `ambience` and `backdrop` ids: `harbour` (Drydock, Railyard at dusk, and Cordon's ambience), `desert` (Sandhaven), `range` (Proving Ground, and Bluestone's ambience), the `city` backdrop (Cordon) and the `quarry` backdrop (Bluestone). `DEFAULT_LIGHTING` in `shared/maps/builder.js` lists every field with a neutral value.
 
