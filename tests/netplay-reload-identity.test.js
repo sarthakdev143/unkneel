@@ -30,6 +30,8 @@
 // out as before.
 // 2026-11-30 (maps): `buildId` only, for the Cordon kit's props and the photo surfaces (BUILD_ID hashes the
 // prop and surface catalogues); every stream hash as before.
+// 2026-12-06 (the mode row): `buildId` only again, for the new shared constant QUICK_PLAY_MODES (one Quick
+// Play pool per mode; BUILD_ID hashes the constants); every stream hash, the ammo and the events come out as before.
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
