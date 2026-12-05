@@ -7009,9 +7009,21 @@ getSoundIds() -> string[]
   mono. A surface's footsteps are six steps of one walk (consecutive where the walk allows), and each player's steps alternate
   the even and the odd takes (`bank.foot`: the two feet), never the take played last.
 - **Recorded or silent** (`RECORDED_OR_SILENT` in `audio/index.js`; the owner, 2026-11-30: silence beats synth): `ui:xp`, `ui:unlock` and
-  `ui:complete` have no recorded file yet, and their recipes never play: `playUi` stays silent for them until a
+  `ui:complete` play their recording or nothing, and their recipes never play: `playUi` stays silent for them until a
   recorded file is in `SAMPLE_FILES` and installed (`sampled`; a one-line manifest change), and if its files cannot be had.
-  tests/audio-graph fails if a UI id with no recorded file is left out of the set.
+  tests/audio-graph fails if a UI id with no recorded file is left out of the set. (Their recordings came with the rest of
+  the stings on 2026-12-06: see below.)
+- **The stings that had no recording** (2026-12-06; `tools/sfx/stingRecipes.mjs`, the family's DNA in `tools/sfx/dna.mjs`).
+  Fifteen ids the game has always asked for and the player never heard: `sting:medal`, `sting:medal_big`, `sting:score`,
+  `sting:sweep`, `sting:sweep_enemy`, `sting:announce`, `sting:announce_good`, `sting:announce_bad`, `sting:death`,
+  `sting:countdown`, `sting:countdown_final`, `sting:draw`, `ui:xp`, `ui:unlock`, `ui:complete`. Each is a **recording**
+  (the struck anvil, the glockenspiel in D, the cinematic hits, the struck pot, the Kenney impacts), cut and levelled to
+  the synthesised sound it replaces (`STING_REFERENCE_LUFS`: what the synth measured on 2026-12-05), so it sits in the mix
+  where that one did; a note is a recording played at another rate, a room is a filter, an envelope is a fade: none of them
+  is generated. They load with the interface and the hits (the front batch), so the countdown is there when the match goes
+  live. `tests/audio-stings` pins the files, the loudness, the credits and the load order; `tools/sfx/fetch.mjs --set sting`
+  fetches their recordings from their pages (each page's licence read there: a page naming any licence but CC0 1.0 stops
+  the fetch).
 - Everything else is synthesised, and so is every recorded id's fallback but a recorded-only one's. Each weapon `soundClass`
   is a distinct layered recipe (crack, body, thump, mechanism, tail) with per-shot variation.
 

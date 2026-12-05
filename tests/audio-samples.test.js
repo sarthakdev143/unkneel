@@ -27,9 +27,17 @@ import { SOUND_INDEX } from '../client/src/audio/soundIndex.js';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const AUDIO = join(ROOT, 'client', 'public', 'audio');
 const GUNS = WEAPON_LIST.filter((w) => w.soundClass);
-/** Both formats together, and what one browser downloads (one format); the world block has its own (audio-world). */
-const BUDGET_ALL = 1.2 * 1024 * 1024;
-const BUDGET_ONE = 512 * 1024;
+/**
+ * Both formats together, and what one browser downloads (one format); the world block has its own
+ * (audio-world). Both are the measured size plus 10%, as they have been since the budgets split.
+ * Re-baselined for the stings of 2026-12-06 (the fifteen ids that had no recording at all: the
+ * medals, the score popup, the recon sweep, the announcements, the death, the countdown, the draw and
+ * the progression's three chimes): 1,238,328 B of both formats and 539,228 B of Opus, measured with the
+ * files the build made. The stings are 62 KB of that (Opus), and they are the sounds the player had
+ * never heard.
+ */
+const BUDGET_ALL = 1362161;
+const BUDGET_ONE = 593151;
 
 test('samples: every gun, the hit feedback, the stingers and the interface have recorded files', () => {
   assert.equal(GUNS.length, 8);

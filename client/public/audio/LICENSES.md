@@ -59,6 +59,8 @@ The freesound files used are the site's high-quality previews of the CC0 origina
 | uiError3 | Interface Sounds: error_003.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | - |
 | uiToggle1 | Interface Sounds: toggle_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | - |
 | uiToggle2 | Interface Sounds: toggle_002.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | - |
+| woodTock | Impact Sounds: impactWood_medium_000.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the countdown's clock: a wooden knock (Kenney Impact Sounds) |
+| softHeavy0 | Impact Sounds: impactSoft_heavy_000.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | - |
 | stoneBoots | Hiking Boot Footsteps on Stone | Fission9 | https://freesound.org/people/Fission9/sounds/521590/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | concrete steps and landings (six steps in hiking boots, H4n Pro) |
 | dirtSteps | Footsteps_6_Dirt_shoe.wav | monte32 | https://freesound.org/people/monte32/sounds/353799/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | dirt steps and landings (six steps on gravel and dirt, RME UCX, NT55) |
 | wetSand | Footsteps_Mountain_Boots_Wet_Sand_Sequence_Mono.wav | Nox_Sound | https://freesound.org/people/Nox_Sound/sounds/564893/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | sand steps, the sand landings (its jumps), the push-off of a jump (its scuffs) |
@@ -133,6 +135,21 @@ The freesound files used are the site's high-quality previews of the CC0 origina
 | `ui:error` | ui-error-1, ui-error-2 | uiError4, uiError3 |
 | `ui:toggle` | ui-toggle-1, ui-toggle-2 | uiToggle1, uiToggle2 |
 | `ui:tick` | ui-tick-1 | uiTick1 |
+| `sting:medal` | sting-medal-1 | anvil1, glock |
+| `sting:medal_big` | sting-medal-big-1 | anvil2, glock, hardHit |
+| `sting:score` | sting-score-1 | woodTock, glock |
+| `sting:sweep` | sting-sweep-1 | bulletPing |
+| `sting:sweep_enemy` | sting-sweep-enemy-1 | glock |
+| `sting:announce` | sting-announce-1 | metalLight0, glock |
+| `sting:announce_good` | sting-announce-good-1 | metalLight0, glock |
+| `sting:announce_bad` | sting-announce-bad-1 | glock, softHeavy0 |
+| `sting:death` | sting-death-1 | lowImpact, glock |
+| `sting:countdown` | sting-countdown-1 | woodTock |
+| `sting:countdown_final` | sting-countdown-final-1 | woodTock, glock |
+| `sting:draw` | sting-draw-1 | braam, glock |
+| `ui:xp` | ui-xp-1, ui-xp-2, ui-xp-3 | glock |
+| `ui:unlock` | ui-unlock-1, ui-unlock-2 | anvil1, glock |
+| `ui:complete` | ui-complete-1, ui-complete-2 | glock |
 | `step:concrete` | step-concrete-1, step-concrete-2, step-concrete-3, step-concrete-4, step-concrete-5, step-concrete-6 | stoneBoots |
 | `step:dirt` | step-dirt-1, step-dirt-2, step-dirt-3, step-dirt-4, step-dirt-5, step-dirt-6 | dirtSteps |
 | `step:sand` | step-sand-1, step-sand-2, step-sand-3, step-sand-4, step-sand-5, step-sand-6 | wetSand |

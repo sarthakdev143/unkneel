@@ -8,10 +8,14 @@
 
 import { WEAPONS } from '../../shared/weapons.js';
 import { ACTIONS } from '../../client/src/audio/synth/weaponAction.js';
-import { makeRng, biquad, hp1, lp1, reverb } from '../../client/src/audio/synth/dsp.js';
+import { makeRng, biquad, hp1, lp1 } from '../../client/src/audio/synth/dsp.js';
 import { sub, pad, midi } from '../../client/src/audio/synth/tonal.js';
 import { click, thunk } from '../../client/src/audio/synth/parts.js';
 import { FOLEY_RECIPES, FOLEY_REFERENCE_LUFS } from './foley.mjs';
+// ---- the stings that had no recording (2026-12-06) ----
+import { STING_RECIPES, STING_REFERENCE_LUFS } from './stingRecipes.mjs';
+// ---- end ----
+import { bell, room } from './dna.mjs';
 // ---- rec-world ----
 import { WORLD_RECIPES } from './world.mjs';
 // ---- end rec-world ----
@@ -35,6 +39,8 @@ export const REFERENCE_LUFS = Object.freeze({
   'cyl:open': -24.5, 'cyl:eject': -22.3, 'cyl:load': -21.6, 'cyl:close': -23.3,
   // the weapon handling and movement foley (foley.mjs)
   ...FOLEY_REFERENCE_LUFS,
+  // the stings that had no recording until 2026-12-06 (stingRecipes.mjs)
+  ...STING_REFERENCE_LUFS,
 });
 
 /** Seconds into the knife's swing sound at which the whoosh peaks (mix.js KNIFE_SWING_CUT: the cut). */
@@ -237,23 +243,6 @@ const ui = (id, file, picks, lift = 0) => ({
     return [h.endOnZero(h.envelope(y, { pre: 0.001, hold: 10, tau: 10 }))];
   },
 });
-
-/** The glockenspiel note (about 2795 Hz) at `rate`, cut to `len` seconds. */
-function bell(h, rate, len, tau) {
-  const x = h.mono('glock');
-  const on = h.onset(x, 0, 0.2);
-  const y = h.resample(x.slice(Math.max(0, on - h.ms(1)), on + h.sec(len / rate + 0.05)), rate);
-  return h.envelope(y.slice(0, h.sec(len)), { pre: 0.001, hold: 0.02, tau });
-}
-
-/** Stereo from mono with a little baked room: dry centre, decorrelated reverb either side. */
-function room(h, x, wet, size, seed) {
-  const l = Float32Array.from(x);
-  const r = Float32Array.from(x);
-  h.mixInPlace(l, reverb(x, { size, decay: 0.8, damp: 0.45, seed }), wet);
-  h.mixInPlace(r, reverb(x, { size: size * 1.07, decay: 0.8, damp: 0.45, seed: seed + 9 }), wet);
-  return [l, r];
-}
 
 export const RECIPES = [
   ...Object.entries(GUNS).map(([id, g]) => gunRecipe(id, g)),
@@ -622,6 +611,8 @@ export const RECIPES = [
   ui('ui:toggle', 'ui-toggle', ['uiToggle1', 'uiToggle2']),
   ui('ui:tick', 'ui-tick', ['uiTick1']),
 
+  // ---- the stings that had no recording until 2026-12-06 (stingRecipes.mjs) ----
+  ...STING_RECIPES,
   // ---- the weapon handling and movement foley: recordings only (foley.mjs) ----
   ...FOLEY_RECIPES,
   // ---- rec-world: the world, impacts, body and ambience, recorded only (world.mjs, its own sorted block) ----
