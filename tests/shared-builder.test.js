@@ -592,7 +592,7 @@ test('map registry tolerates missing map files and falls back to the dev map', a
   assert.equal(isMapId('drydock'), true);
   assert.equal(isMapId('nope'), false);
   assert.equal(isMapAvailable('nope'), false);
-  assert.deepEqual(listMaps().map((m) => m.id), ['drydock', 'sandhaven', 'railyard'], 'dev maps are hidden by default (cordon is dev-only until signed off)');
+  assert.deepEqual(listMaps().map((m) => m.id), ['drydock', 'sandhaven', 'railyard', 'cordon', 'bluestone'], 'dev maps are hidden by default (only the Proving Ground is dev-only)');
   assert.equal(getMapMeta('testrange').devOnly, true);
   assert.equal(getMapMeta('nope'), null);
   const selectable = selectableMaps();
@@ -604,6 +604,7 @@ test('map registry tolerates missing map files and falls back to the dev map', a
     assert.equal(defaultMapId(), 'testrange');
   } else {
     assert.ok(selectable.every((m) => !m.devOnly));
+    assert.deepEqual(real.map((m) => m.id), ['drydock', 'sandhaven', 'railyard', 'cordon', 'bluestone'], 'the rotation: Cordon and Bluestone joined it on the owner\'s word (2026-12-06)');
     assert.equal(defaultMapId(), real[0].id);
   }
   for (const m of metas) {
