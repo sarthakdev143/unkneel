@@ -1424,6 +1424,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {'ammoend'} type
  * @property {number} id
  */
+/**
  * MOST WANTED (6.4 "Bounty"): who holds the bounty changed. One holder at a time: the highest life streak of at
  * least BOUNTY.STREAK, the earliest to reach it on a tie. `prev`'s bounty ended: `by` eliminated it and was paid
  * `score` (SCORE.BOUNTY), or `by` is 0 (it died with nobody credited, left, was overtaken, or the match ended).
