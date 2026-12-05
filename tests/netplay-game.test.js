@@ -474,6 +474,8 @@ test('match flow: the result outcome is relative to the local player; a stopped 
   c.link.push({ t: S2C.MATCH_END, result });
   c.frame();
   assert.equal(c.h.last(EV.MATCH_END).outcome, 'defeat');
+  assert.equal(c.h.count(EV.MATCH_RESULT), 1, 'the result is announced once');
+  assert.equal(c.h.last(EV.MATCH_RESULT).outcome, 'defeat', 'and its outcome with it: the moment starts here');
   assert.equal(c.h.getState(), 'postmatch');
   assert.equal(c.game.getResult().winnerTeam, TEAM.BRAVO);
   assert.equal(c.game.getCameraMode(), 'cinematic', 'the end screen sits over the cinematic');

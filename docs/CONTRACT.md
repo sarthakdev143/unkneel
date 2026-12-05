@@ -4561,7 +4561,9 @@ event stream** (the server packs every event once for every recipient, 4.5), wit
   instead), nobody took anybody down (`none`), a panel is up at the end (`panel`), or in an offline session.
 - **The timeline** (`POTM_SHOW`, client presentation; from `session.onMatchEnd` -> `killcam.matchEnd(result, emit)`):
   `BEAT` 0.4 s of the live world as it stands (the last kill lands); then **the title card** (the HUD's, black, in over
-  `TITLE_IN` 0.15 s): `REPLAY_STATE` `lead` is emitted once it is opaque, and what the replay draws is made under it
+  `TITLE_IN` 0.15 s): the match's outcome in its big word (`VICTORY`, `DEFEAT` or `DRAW`, from `MATCH_RESULT`), the
+  feature's title above it, the star's name and the moment's words below; `REPLAY_STATE` `lead` is emitted once it is
+  opaque, and what the replay draws is made under it
   (the star's guns in its camo, its scope glass, the knife and frag, the spare soldiers: one a frame); the card holds
   `TITLE` (0.5 s) at least, until every promise the lead's consumers put in its `wait` list has settled and
   `WARM_FRAMES` (4) frames more are drawn (the warm draw's), but never past `WARM_MAX` (2 s); then the killcam's cut (the
@@ -4576,9 +4578,11 @@ event stream** (the server packs every event once for every recipient, 4.5), wit
   back longer; the most it takes where frames keep up is under 10 s): each emits `MATCH_END` once, at once. A match or room that goes away under it (`MATCH_CLOSED`, `ROOM_LEFT`, no match) ends it with no `MATCH_END`
   (`abort`: there is no Debrief to go to). A killcam under way at the end gives way to it. The local player's loadout key
   does nothing during it (the HUD).
-- **Audio**: no sound of its own (no sting: the owner picks one later): the live world under the beat and the card, then
-  the replay's own recorded game audio as a killcam's (the world's muffle open), and `MATCH_END`'s outcome sting with the
-  Debrief, after it.
+- **Audio**: the moment's own sounds start with it: at `MATCH_RESULT` (the result is known, before the replay) the
+  outcome's music swells in (the victory / defeat track, 9.11) and the outcome's sting lands with it
+  (`sting:victory` / `sting:defeat` / `sting:draw`, the hit at the win); then the live world under the beat and the
+  card, and the replay's own recorded game audio as a killcam's (the world's muffle open). `MATCH_END` comes when the
+  replay is over, and brings the Debrief.
 - **Check**: `tools/killcam-check.mjs --only potm` (a bot's triple ends a TDM match on its score limit: the card, the
   replay from its eyes, the last victim's body drawn and the crosshair on it, no program linked on a frame of it, the app
   `live` until it is over, then the Debrief; its CI leg `potm`) and `--only potm-rise` (RISE's comeback: dropped, it drops
@@ -5042,7 +5046,8 @@ modules read the current state from the getters in their `onMatchStart`.
 | `MATCH_CLOSED` | `match:closed` | `{}` the match no longer exists for this client: left, kicked, the match was stopped (the room is in its lobby and no result is held), or BACK TO ROOM was answered (the room is in its lobby and this player's own `roomState` row no longer has `onSummary`). Never because a room went back to its lobby while this player is on their summary; never on a room switch (a public PLAY AGAIN: the new match's `MATCH_INCOMING` replaces the summary); `ctx.game.getRoom()` already tells whether a room remains | game | core (app) | FLOW |
 | `PHASE_CHANGED` | `match:phase` | `{ phase, prev, endsAt }` (`PHASE.*`, server ms or 0) | game | core (app), hud, shell | FLOW |
 | `COUNTDOWN` | `match:countdown` | `{ seconds: number, final: boolean }` 5…1 before `LIVE` (`final: false`); 10…1 before the time limit (`final: true`) | game | hud, audio | FLOW |
-| `MATCH_END` | `match:end` | `{ result: MatchResult, outcome: 'victory'\|'defeat'\|'draw' }` | game | core (app), shell (end screen), audio, hud | FLOW |
+| `MATCH_RESULT` | `match:result` | `{ result: MatchResult, outcome: 'victory'\|'defeat'\|'draw' }` the match is over and the outcome is known: the end-of-match moment (7.5) starts here, under the replay that leads to the Debrief (its music swells in and its hit lands); `MATCH_END` still comes when that replay is over | game | audio (the outcome's music and hit), hud (the card) | FLOW |
+| `MATCH_END` | `match:end` | `{ result: MatchResult, outcome: 'victory'\|'defeat'\|'draw' }` the Debrief's way in: the match's replay (Play of the Match) is over, or there was none. The outcome's sting and its music came at `MATCH_RESULT`, under that replay (the sting is the moment, a drop-in `victory` / `defeat` track the bed under the results) | game | core (app), shell (end screen), audio, hud | FLOW |
 | `SCORE_CHANGED` | `match:score` | `{ teamScores: [a, b], scores: ScoreRow[] }` | game | hud | FLOW |
 | `ANNOUNCE` | `match:announce` | `{ code (ANNOUNCE.*), team, id, relation: 'friendly'\|'hostile'\|'neutral' }` | game | hud (status line), audio | FLOW |
 | `GUN_RUNG` | `match:rung` | `{ playerId, rung, up: boolean, weaponId }` a Gun Game promotion (`up: true`) or demotion. `weaponId` is the ladder weapon for `rung` | game | hud (the local player's rung line), viewmodel (prebuilds the next rung's rig) | FLOW |
@@ -7058,7 +7063,7 @@ getSoundIds() -> string[]
 | `MEDAL`, `SCORE_POPUP`, `SWEEP`, `ANNOUNCE`, `COUNTDOWN` | stings and beeps |
 | `RESUPPLY` | the local player took an ammo box (6.4a): the kit's own `gear` foley, flat, at gain 1.6 |
 | `APP_STATE` `live` | `sting:match_start`, once per match, when the player enters play: the preround running out in front of them, or a match already live when its load finished (Quick Play into a running match, or a load that outlasted the preround, whose `PHASE_CHANGED` the loading screen never sees); armed again by any state but `preround` and `live` |
-| `MATCH_END` | `sting:victory` / `sting:defeat` / `sting:draw` by `outcome`, started on the audio clock `OUTCOME_STING_DELAY` (60 ms) ahead, never through the cue queue (which drops a cue the frame loop reaches late, as it may while the results screen builds); a drop-in `victory` / `defeat` track plays under it (the sting is the moment), not instead of it |
+| `MATCH_RESULT` | `sting:victory` / `sting:defeat` / `sting:draw` by `outcome`, started on the audio clock `OUTCOME_STING_DELAY` (60 ms) ahead, never through the cue queue (which drops a cue the frame loop reaches late, as it may while the results screen builds): the hit at the win, with the outcome's music swelling in under it (the end-of-match moment, 7.5). `MATCH_END` clears the cues and brings the Debrief; the sting is not played again |
 | `UI_SOUND` | `playUi(id)` |
 | `APP_STATE` | low tense drone in `menu` / `lobby`, faded out in a match |
 | `WORLD_LOADED` / `WORLD_UNLOADED` | ambience bed for `mapDef.lighting.ambience` + looping 3D emitters at props with `PropDef.emitter` (`generator`, `ac`, `fire`) |

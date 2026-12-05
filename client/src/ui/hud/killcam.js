@@ -68,12 +68,16 @@ export function createKillcam(hud, u) {
   const card = h('div', 'hud-kc__card', el);
   const cardInner = h('div', 'hud-kc__cardin', card);
   h('div', 'hud-kc__cardlabel', cardInner, POTM_TITLE);
+  // The match's outcome, the card's big word: VICTORY, DEFEAT or DRAW (the end-of-match moment, 7.5).
+  const setCardOutcome = textCell(h('div', 'hud-kc__cardoutcome', cardInner));
   h('i', 'hud-kc__cardrule', cardInner);
   const setCardName = textCell(h('div', 'hud-kc__cardname', cardInner));
   const setCardWords = textCell(h('div', 'hud-kc__cardwords', cardInner));
   const black = h('div', 'hud-kc__black', el);
   const setCard = flag(card, 'is-on');
   const setBlack = flag(black, 'is-on');
+  const setCardWin = flag(cardInner, 'is-win');
+  const setCardLoss = flag(cardInner, 'is-loss');
 
   const setOn = flag(el, 'is-on');
   const setPotm = flag(el, 'is-potm');
@@ -148,6 +152,16 @@ export function createKillcam(hud, u) {
       // the frame; the black at the end of its hold.
       const title = isPotm && (r.phase === 'title' || r.phase === 'cut');
       setCard(title);
+      // The end-of-match card: the outcome's word over the moment (the letterbox's tag names the feature).
+      if (isPotm) {
+        const outcome = (r.outcome || '').toUpperCase();
+        setCardOutcome(outcome);
+        setCardWin(outcome === 'VICTORY');
+        setCardLoss(outcome === 'DEFEAT');
+        setTagMain(POTM_TITLE);
+      } else {
+        setTagMain('Killcam');
+      }
       setPlaying(!title);
       setBlack(isPotm && !!r.outro);
       potmPlaying = isPotm && r.phase === 'play';
