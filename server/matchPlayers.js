@@ -136,6 +136,8 @@ export function createMatchPlayer(match, roomPlayer) {
     downSx: 0,
     downSy: 0,
     downSz: 0,
+    /** The killcam: the rewind of the strike that dropped this player (a bleed-out's kill carries it). */
+    downLag: 0,
     /** RISE tallies: times downed, enemies dropped, downed enemies finished by hand, rises. */
     downs: 0,
     drops: 0,
@@ -224,6 +226,8 @@ function runCmd(match, p, cmd) {
   if (p.swapUntil !== 0 && (out.fired || out.thrown || out.meleeStart)) closeSwap(match, p);
   // Bots shoot at what is there now; humans at what they saw (lag compensation, 6.4).
   const rewind = p.brain || cmd.rt <= 0 ? time : clamp(cmd.rt, time - LAG_COMP_MAX_MS, time);
+  // The killcam (4.5): a kill or down this strike makes carries how far it was rewound.
+  match.hitLag = time - rewind;
   if (out.fired) {
     p.shots += 1;
     weaponTally(p, out.shot.weapon).shots += 1;
@@ -239,6 +243,7 @@ function runCmd(match, p, cmd) {
     match.hear('reload', s.x, s.y, s.z, p.id, team, HEAR_RELOAD);
   }
   if (meleeStrike) resolveMelee(match, p, rewind);
+  match.hitLag = 0;
   if (thrown) spawnProjectile(match, p, out.throwAction);
   if (footstep && footstepKind !== STEP_KIND.CROUCH) {
     match.hear('footstep', s.x, s.y, s.z, p.id, team, footstepKind === STEP_KIND.SPRINT ? HEAR_SPRINT_STEP : HEAR_WALK_STEP);

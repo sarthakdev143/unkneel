@@ -19,6 +19,8 @@
 // Rewritten 2026-11-24 for the slash's new timing (MELEE.slash: strike 0.2 s, swing 0.48, cooldown
 // 0.6; it was 0.1 / 0.38 / 0.5): every stream is that code's but the drawn camera's, which stays
 // main's before the feel pass (what the feel pass is held to differ from).
+// 2026-11-29 (killcam): `buildId` and `serverEvents` (the kill now ends in `lag`, PROTOCOL 19); rewritten with
+// KNIFE_GOLDEN=write, every other stream hash came out as before (the cam kept as main's).
 // 2026-11-28 (spawn-swap): `buildId` only, for the new shared constant SPAWN_SWAP_MS (BUILD_ID hashes
 // the constants); rewritten with KNIFE_GOLDEN=write, every stream hash came out as before.
 // 2026-12-04 (ammo drops): `buildId` only again, for the AMMO_DROP_* constants and PROTOCOL 19; the

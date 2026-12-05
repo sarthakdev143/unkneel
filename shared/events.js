@@ -85,6 +85,8 @@ export const EV = Object.freeze({
   SMOKE_END: 'smoke:end',
   NEAR_MISS: 'combat:nearmiss',
   RESUPPLY: 'combat:resupply',
+  REPLAY_STATE: 'replay:state',
+  REPLAY_EVENT: 'replay:event',
   // ---- 8.6 UI intents -------------------------------------------------------
   UI_CREATE_ROOM: 'ui:createroom',
   UI_JOIN_ROOM: 'ui:joinroom',

@@ -285,7 +285,7 @@ What the skeletons do **not** do yet (so you know what a peer can show you today
 
 | Clock | Unit | Source | Used for |
 |---|---|---|---|
-| **Server time** | integer ms, monotonic from process start | ONE process-wide clock: `serverNow()` in `server/clock.js` = `Math.round(performance.now())`. `pong.serverTime`, `welcome.serverTime`, `MatchInfo.serverTime` are `serverNow()`; `Match.time` (the `time` of every snapshot) is driven by the same clock and never lags it by more than 2 ticks (6.1) | `rt` in cmds, `until` / `phaseEndsAt` stamps, interpolation, event times |
+| **Server time** | integer ms, monotonic from process start | ONE process-wide clock: `serverNow()` in `server/clock.js` = `Math.round(performance.now())` (a tool may drive it instead through `setServerClock(fn)`, never the game: tools/killcam-check.mjs steps an in-process server and its page in lockstep). `pong.serverTime`, `welcome.serverTime`, `MatchInfo.serverTime` are `serverNow()`; `Match.time` (the `time` of every snapshot) is driven by the same clock and never lags it by more than 2 ticks (6.1) | `rt` in cmds, `until` / `phaseEndsAt` stamps, interpolation, event times |
 | **Tick** | integer per match, +1 per simulated step (60 per second; a stalled server skips time, never ticks) | `Match.tick` | snapshot ordering, event `age` |
 | **Client frame time** | `performance.now()` ms | `FrameInfo.now` | local timing only; never sent except in `ping` |
 | **Estimated server time** | ms | `ctx.net.serverNow()` = `performance.now() + offset` (min-RTT filtered) | converting server stamps to "seconds from now", `renderTime` |
@@ -1447,6 +1447,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {boolean} leanToggle       false = hold to lean (default); true = press to lean, the same key again comes back, the other key switches sides
  * @property {boolean} showFps          default false
  * @property {boolean} showPing         default false (off: the HUD shows the ping only while it is slow)
+ * @property {boolean} killcam          default true (a death replays from the killer's eyes, 7.5 "Killcam")
  * @property {'small'|'medium'|'large'} hudSize  how large the HUD is drawn (shared/hudSize.js), default 'medium'
  * @property {boolean} sprintToggle     true = tap sprint once and keep sprinting while moving forward (default)
  * @property {'off'|'subtle'|'strong'} enemyHighlight  edge glow on enemy soldiers, default 'subtle'
@@ -1877,8 +1878,10 @@ endpoint with the account left out (`/accounts/…/…`).
   (finite numbers, wrapped / clamped angles, `slot` 0, 1 or `KNIFE_SLOT` (2) with anything else
   read as 0, `seq` an integer 1..`MAX_SEQ`) and no input message carries more than
   `MAX_CMDS_PER_MESSAGE` cmds.
-- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **19**: ammo drops from a kill (6.4a), the events
-  `ammo` (19), `ammotake` (20) and `ammoend` (21), and the live boxes on `matchStart`; 18 was `spawnSwap` (4.3), the spawn swap window, in which a
+- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **20**: `lag` at the end of `kill` and `down` (4.5), the ms
+  the strike that made them was rewound (6.4), from which the victim's killcam draws everyone as the killer saw them (7.5
+  "Killcam"); 19 was ammo drops from a kill (6.4a), the events `ammo` (19), `ammotake` (20) and `ammoend` (21), and the
+  live boxes on `matchStart`; 18 was `spawnSwap` (4.3), the spawn swap window, in which a
   loadout change re-equips a living player at once (4.2 `setLoadout`); 17 was the snapshot as a binary frame, a delta
   against the newest frame the recipient acknowledged, and every `input` carries that acknowledgement
   (`[1, ack, cmd, ...]`, 4.5); 16 was the match report (9.12), i.e. every
@@ -2204,7 +2207,7 @@ pellet with positions in cm). The table lists the fields after `age`:
 |---|---|---|
 | `fire` | 1 | `id:i` `w:i` `seq:i` `ox:p` `oy:p` `oz:p` `ends:E` |
 | `hit` | 2 | `victim:i` `attacker:i` `dmg:i` `zone:i` `x:p` `y:p` `z:p` `hp:i` `fatal:b` `cause:i` `sx:p` `sy:p` `sz:p` |
-| `kill` | 3 | `killer:i` `victim:i` `cause:i` `headshot:b` `assists:a` `dist:d` `medals:i` `streak:i` `score:i` `killerHp:i` `x:p` `y:p` `z:p` `dx:u` `dz:u` |
+| `kill` | 3 | `killer:i` `victim:i` `cause:i` `headshot:b` `assists:a` `dist:d` `medals:i` `streak:i` `score:i` `killerHp:i` `x:p` `y:p` `z:p` `dx:u` `dz:u` `lag:i` |
 | `spawn` | 4 | `id:i` `x:p` `y:p` `z:p` `yaw:r` `w0:i` `w1:i` `tac:i` |
 | `throw` | 5 | `id:i` `kind:i` `projId:i` `x:p` `y:p` `z:p` `vx:u` `vy:u` `vz:u` `fuse:u` |
 | `explode` | 6 | `kind:i` `x:p` `y:p` `z:p` `owner:i` `projId:i` |
@@ -2217,7 +2220,7 @@ pellet with positions in cm). The table lists the fields after `age`:
 | `tag` | 13 | `id:i` `x:p` `y:p` `z:p` `team:i` |
 | `tagtake` | 14 | `id:i` `by:i` `confirm:b` |
 | `tagend` | 15 | `id:i` |
-| `down` | 16 | `id:i` `by:i` `cause:i` `ms:i` |
+| `down` | 16 | `id:i` `by:i` `cause:i` `ms:i` `lag:i` |
 | `finish` | 17 | `id:i` `by:i` `bleed:b` |
 | `rise` | 18 | `id:i` `by:i` `hp:i` |
 | `ammo` | 19 | `id:i` `x:p` `y:p` `z:p` |
@@ -3339,7 +3342,9 @@ Budget: `Match.step` ≤ 2 ms for 12 players (bots included) on a mid-range CPU.
   `rayVsPlayer(…, out, yaw, lean, hx, hy, hz)` sees the body as it was, leaned or not, its head where its posture
   had it (5.5); a body not in the history is tested live, with its posture now. The shooter's own
   origin is the un-rewound `out.shot.o*` (its leaned eye, 5.3). Favour the shooter: no further
-  validation. Bot sight (`canSee`, `sightMask`: the head, chest and legs points) and bot aim (a
+  validation. The killcam's `lag` (4.5, PROTOCOL 20): a `kill` or `down` made by that shot or strike carries
+  `time - rewind` in ms (`match.hitLag`, set by `runCmd` around the strike and 0 outside one), so 0 for a bot, a blast,
+  a fall and the world; a bleed-out's `kill` carries its `down`'s (`MatchPlayer.downLag`). Bot sight (`canSee`, `sightMask`: the head, chest and legs points) and bot aim (a
   zone in this tick's `sightMask` only)
   use `zoneCenter(…, zone, target.yaw, target.lean)`, so bots see and aim at a leaned head where
   it is. Frag exposure aims at the same leaned chest and head (6.3 step 4; `?offline=1` likewise). The
@@ -4404,6 +4409,64 @@ restores the true spacing of automatic fire (without it a 720 rpm rifle is heard
 66 / 100 ms gaps); `LOCAL_FIRE` carries `delay = DT − shot.subTick` (5.3 rule 7). `audio` passes
 `delay` to `play()`; visual consumers may ignore it (≤ 17 ms).
 
+**Killcam** (2026-11-29: see how you died, from your killer's eyes). `game/killcam.js`, a chunk `serverEvents.js`
+loads with the first online match (`g.killcam`; never in Training), and the HUD's frame (`ui/hud/killcam.js`) and
+characters' roster (`entities/replayRoster.js`) are chunks of their own too: nothing of it is on the first load but
+optional-chained seams. It is presentation only: it never writes the local player's angles, `frame.renderTime` or a
+cmd, never sends `holdRespawn`, and **never delays the respawn**.
+- **The recorder** (`game/replayRecorder.js`): `session.onSnapshot` feeds it every snapshot before its events. A ring
+  of typed arrays, `RING_FRAMES` 400 frames (13.3 s at 30 Hz), of every public row and the local player's own
+  `self` packed like a row (`playerFlags`, the held weapon's wire index, the health ceiled), the projectile rows, and
+  a ring of `RING_EVENTS` 4096 decoded events by reference (`fire hit kill reload melee throw explode bounce spawn down
+  finish rise`; `decodeSnapshot` makes fresh objects): the frames' whole 13.3 s at a full room's worst, so a DROPPED or
+  bleed-out shot from the ring's oldest frames still has its subject's fire. Nothing is allocated per snapshot. **The down bookmark**: the local
+  player's own `down` (time, by, `lag`), cleared by its `rise` or a spawn: a bleed-out's down is up to
+  `RISE.BLEED_OUT` (9 s) before its kill.
+- **The clip** (`game/replayClip.js` `chooseClip`, at the local `kill`): a list of shots `{ subject, from, to, moment,
+  lag, slow, freeze, label }`. A gun, knife or headshot kill: the killer's eyes, `[T − 2.3 s, T]`, slowed into the kill
+  and held on it (`killed`). A frag kill: the thrower's, from 0.4 s before its `throw` (never more than 2.73 s before the
+  kill, at 1x then). RISE, a finish whose down is more than `TWO_SHOT_GAP` (1.5 s) back (`finish` with `bleed` false
+  in the same snapshot): **two shots**, DROPPED `[down − 0.8 s, down + 0.2 s]` from the dropper's eyes with the down's
+  `lag`, a 0.12 s cut, then FINISHED `[T − 1.1 s, T]` from the finisher's (slowed and held), 2.90 s in all; a down
+  closer to the kill is one shot (`finished`); dropped by its own grenade, the finish alone. A bleed-out: the down
+  `[down − 2.0 s, down + 0.4 s]` from the dropper's eyes, slowed into the down (`bled`). **None** for a `fall` or
+  `world` cause, killer 0, your own hand (the death card is the short card), a killer not alive on record at the
+  moment (just joined, already dead), or a shot under 0.6 s; a subject that spawned inside its window starts at its
+  spawn (never a lerp across the teleport). Setting `killcam` off: none. **A panel up at the death** (the spawn swap's
+  board, the Pause: `shell.getPanel()`): none (`reason` `panel`), the player is in it and a replay would play unseen behind it.
+- **The timeline** (wall seconds from the drained `kill`): 0 to `LEAD` 0.55 the death camera, unchanged (the
+  killer's guns and two spare soldiers are made then: `REPLAY_STATE` `lead`); then the shots are frozen out of the
+  ring (copied, so the ring may move on) and the camera cuts into the subject's eye under a soft flash, its first
+  frame held `CUT` 0.12 s; then the clock: 1x, `SLOW` 0.45x over the last `SLOW_SPAN` 0.35 s, a `FREEZE` 0.25 s on the
+  moment (a gun kill: 2.98 s); then a hard cut back to the death camera (its `death` record kept: never an ease out of
+  the killer's eye) until the spawn. It ends at once at the local `spawn` (the same frame), `MATCH_END`,
+  `MATCH_CLOSED`, `ROOM_LEFT`, the loadout board opening (`UI_PANEL_CHANGED` `loadout`: [L] or the death card's
+  button skips it and the board takes the screen; the respawn hold is the board's as ever), or **a fresh jump press**
+  (the jump key as `localPlayer` read it this step, `g.buttonsNow`: released at least once since the replay began,
+  never in its first `SKIP_GUARD` 0.3 s; fire is never a skip).
+- **Drawing it** (`game/replay.js`): the subject's eye from its 30 Hz rows (linear, the yaw the short way round; never
+  across a step over 2 m or a death), the eye height of its crouch eased from `CROUCHED` / `DOWNED` at
+  `MOVE.CROUCH_TIME`, its lean's offset; ADS eased from its flag at the gun's `adsTime`. **The hold rule**: a human's
+  rows carry its kick from the cmd after a shot, so from the row before one of its own `fire` events between two rows
+  the aim is held on (along its turn, at most 12 rad/s) until the shot, then eased to the next row: the crosshair is
+  where the bullet went, less its spread. **Everyone else at `t − lag`** (the shot's `kill.lag` / `down.lag`, 4.5): as
+  the subject saw them when it fired, so the tracer meets the body; `enemy` as the subject saw them; the victim (from
+  its own `self` rows) held in its last living pose through the freeze. The grenades from the projectile rows. **The
+  ghost**: a `PlayerState` rebuilt each frame from the rows and the events (the held gun or knife, ADS, a reload from its
+  `reload` event to its `RELOADING` flag's end, a shell gun's start, loop and end, the bolt or pump after its shot, the
+  holster before a weapon change and the draw after it, a knife swing from its strike back by `strikeDelay`, a grenade's
+  cook, wind-up and recover from its `throw`), so the viewmodel's `sampleState` draws it as the local player's.
+  The events of the shot are emitted as `REPLAY_EVENT` when the replay shows them: the subject's own and its hits at
+  their time, everyone else's `lag` later, blasts and bounces at theirs; never a live event. While the replay plays
+  the live world's shots, hits, reloads, strikes, throws, bounces and blasts are not emitted (`serverEvents`: no live
+  tracer crosses it, no live sound plays), nor RISE's downs and rises (`PLAYER_DOWNED`, `PLAYER_ROSE`, the drop's
+  popup), nor the local player's own late hits (`HIT_DEALT`: its frag still in the air), a kill's `SCORE_POPUP` and
+  `MEDAL`s; their state still applies, and the kill feed goes on (`KILL` is emitted: audio does not confirm a kill of the
+  local player's while `getReplay()` is on).
+- **Getters**: `getReplay()`, `getReplayViews()`, `getViewSubject()`; `getProjectiles()`, `getScopeOverlay()` and
+  `getScopeZoom()` answer for the replay while it plays (9.3). Dev: `game.killcam` plays the last clip again (its
+  frozen copy, alive too). Check: `tools/killcam-check.mjs` (12).
+
 ### 7.6 Camera ownership
 
 `ctx.engine` creates `engine.camera` (world, `PerspectiveCamera`, near 0.05, far 800) and
@@ -4428,6 +4491,7 @@ writes `viewCamera`'s transform. Modes of the world camera:
 | `'cinematic'` | `menu`, `lobby`, `loading`, `postmatch`, or no world | slow drift along `mapDef.cinematic` (Catmull-Rom through the shots, ~40 s loop), gentle sway. For renders that must loop (`tools/flyover`), `game.flyover phase lapSeconds` pins it to that phase of its lap with a sway that closes over the lap (`cinematicSwayLoop`: each channel's pace rounded to whole noise cells per lap, so phase 1 is phase 0); `game.flyover off` hands it back to the clock |
 | `'first'` | local player alive | eye position (the leaned sim eye: `leanOffset` of each state from its own yaw, lerped between the two, so at `alpha = 1` it is `getEyePos(cur)` plus the crouch easing and step smoothing) + view angles, roll += `leanRoll(view.lean)` (the viewmodel is head-locked and rolls with it, plus its own peek cant, 9.8) + step smoothing, head bob with a footfall impact on each local `FOOTSTEP` (by gait), landing dip (with the fall speed, at most 0.22 m), recoil punch, damage flinch, explosion shake, knife kick; `fov = adsFov(verticalFov(settings.fov), def, adsProgress, zoom)` with `zoom = game.getScopeZoom()` (the chosen lens step, else `def.adsZoom`), except on a `scopeOverlay` gun, whose world `fov` is the hip FOV `verticalFov(settings.fov)` (both × the cosmetic kicks): its zoom is the scope lens's alone. Every frame the scope is up the rig arms `engine.setScopeLens(scopeAlpha(getScopeOverlay(), feel), LocalView.scopeFov)` (9.4; the overlay itself in Classic, see Aim feel below); no other mode arms it, so death, a switch or the free camera ends the lens that frame |
 | `'death'` | local player dead | **the first frame is already outside the body** (firstrun-2: the eye is inside the corpse that takes the player's place): `DEATH_START` (1.2 m, less where the reach is shorter) along the pull-back line chosen below, never in the eye; the view stops being first person on that same frame (`LocalView.firstPerson` false: no viewmodel). From there it eases over 0.6 s out to a third-person position 3 m behind and 1.5 m above the ground the body lies on (straight behind the way the player faced, else the nearest of eight directions with room, each pulled in until it has 0.2 m of air on every side, never closer than 0.4 m; firstrun-2: **a clear view first**, the nearest direction with room whose camera place also has `DEATH_CLEAR` (0.6 m) of open air all round and sees (`world.sightLine`) the ground `DEATH_FRAME` (1 m) either side of the body, so it never sits with half the frame a wall at grazing range, nor behind a wall end that cuts across the frame, when a side is open; else the nearest with room; else the longest reach), then turns to look at the killer **only while the killer is in sight** (`world.sightLine` from the camera to the killer's chest, and the killer more than 1.5 m from the lens across the ground, every 4th frame, the turn eased in and out at 3/s): a killer behind a wall leaves it on the body, never on the wall, and a killer who walks through it (not drawn there) does not whip it round; collision-checked with `world.raycast(RAY.OBJECT)` (player clips do not stop it). A soldier whose body comes within about 0.7 m of it is not drawn (9.9, `NEAR_LENS`) |
+| `'replay'` | the killcam plays (7.5 "Killcam"), `preround` / `live`: a sub-mode of the death | the subject's eye (`g.killcam.cameraPose`): its position, yaw and pitch, its lean's roll, the FOV this player's own settings give its gun and ADS (`adsFov` at the zoom step chosen for the gun; the hip FOV for a scope gun, whose lens is armed as in play, `engine.setScopeLens`). Back to `'death'` the death record is not re-seeded: a hard cut |
 | `'free'` | `?cam=` or `ctx.game.setFreeCamera(pose)` | fixed pose |
 
 `engine` only updates `aspect` on resize (both cameras). The `viewmodel` is the only writer of
@@ -4928,6 +4992,8 @@ a `LOCAL_MELEE` is: `state.meleeKind` (5.3 rule 3).
 | `SMOKE_END` | `smoke:end` | `{ id }` | game | fx | SRV |
 | `NEAR_MISS` | `combat:nearmiss` | `{ x, y, z, distance, weaponId, shooterId, ix, iy, iz, impact: boolean }` an enemy pellet passed within 2.5 m of the camera; `x, y, z` = the closest point on its path, `ix, iy, iz` = where that pellet hit the world (valid when `impact`) | game | audio (crack), fx (dust kick at the impact) | SRV |
 | `RESUPPLY` | `combat:resupply` | `{ local: true, slot, rounds }` the local player took an ammo box: `slot` is the gun topped up and `rounds` the reserve rounds it gained (6.4a) | game | hud (one ammo-cluster pulse), audio (the kit's foley) | SRV |
+| `REPLAY_STATE` | `replay:state` | `{ active, phase: 'lead'|'play'|'end', kind: 'killcam', subjectId, victimId, label: 'killed'|'dropped'|'finished'|'bled', shot, shots, reason, weapons: number[], camos: string[], team }` the killcam (7.5 "Killcam"): `lead` at the local death that has a clip (the death camera's beat; `weapons` the wire indices the subjects hold in it, `camos[i]` the camo of the subject holding `weapons[i]` (one entry per gun and camo: a two-shot's dropper and finisher can differ), `team` the last subject's: build them now), `play` (`active`) at the cut into it and at each shot after the first, `end` when it stops (`reason`: `done`, `skip`, `loadout`, `spawn`, `abort`, `missing`) | game (`game/killcam.js`) | characters (the replay roster borrows the soldiers), viewmodel (the subject's gun), fx (the grade, the cuts), audio (the duck), hud (the killcam frame) | SRV |
+| `REPLAY_EVENT` | `replay:event` | `{ type: 'fire'|'hit'|'reload'|'melee'|'throw'|'explode'|'bounce', subject: boolean, ... }` an event of the replay, at the time the replay shows it: `fire` `{ playerId, shot: ShotEvent, weaponId }`; `hit` `{ victimId, attackerId, damage, zone, x, y, z, fatal, cause, victimHp, sx, sy, sz, victimSubject }`; `reload` `{ playerId, weaponId, empty, x, y, z }`; `melee` `{ playerId, hit, x, y, z, victimId, kill, kind }`; `throw` `{ playerId, kind, projId, x, y, z, vx, vy, vz, fuse }`; `explode` `{ kind, x, y, z, ownerId, projId, distance }`; `bounce` `{ kind, projId, x, y, z, speed }`. `subject`: the subject's own (its shot, its hit). Never a live event: no live consumer sees it | game (`game/killcam.js`) | characters, viewmodel (the subject's recoil), fx, audio, hud | SRV |
 
 World impacts are not separate events: they are `ShotEvent.pellets[i].impacts[0..count-1]` of
 `LOCAL_FIRE` / `REMOTE_FIRE`; `fx` and `audio` iterate them. Remote weapon switches have no event:
@@ -5265,7 +5331,12 @@ getSpawnSwap() -> number   // ms left of the local player's spawn swap window (4
                            // grenades (FIRE, LETHAL, TACTICAL cleared from the cmds, `heldButtons()`) until the first snapshot after the
                            // server's answer (its re-equip is then in the prediction), or at once on an answer of 0, at most 2 s: a press
                            // within that round trip would be predicted with the old gun and never happen on the server (a phantom shot)
-getCameraMode() -> 'cinematic' | 'first' | 'death' | 'free'
+getCameraMode() -> 'cinematic' | 'first' | 'death' | 'replay' | 'free'
+getReplay() -> object | null              // the killcam while it plays (7.5): { active, phase: 'cut'|'play', shot, shots, label, subjectId, killerId, killerName,
+                                          // dropperId, dropperName, cause, weapon (in words), headshot, killerHp, medals: string[] (the kill's medals bits by name:
+                                          // what the killer earned on you), progress 0..1, held, rate (the clock's: 0 held, 0.45 slowed), scoped, hits }; null otherwise
+getReplayViews() -> RemotePlayerView[]    // the killcam's views of everyone but its subject (characters' replay roster); empty when none plays
+getViewSubject() -> { id, view, state, team, camo } | null   // whose hands the viewmodel draws while the killcam plays (its eye as a LocalView, its ghost PlayerState)
 
 // remote entities (interpolated at frame.renderTime; `alive` reconciled with events per 7.5)
 getRemotePlayers() -> RemotePlayerView[]  // every other entity, alive or dead; array and objects reused each frame
@@ -6392,6 +6463,16 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   loops are index loops. A finisher who walks through the death camera, or a corpse
   falling toward it, is never a screen of its own insides. Never in first person, where an enemy at
   arm's length must stay in view. Corpses are shown by this rule every frame.
+- **The killcam's roster** (7.5 "Killcam"; `entities/replayRoster.js`, a chunk `onMatchStart` asks for online): a second
+  `RemotePlayers` drawing `getReplayViews()` (no name tags), with **the live soldiers borrowed by id** (`lend` / `restore`):
+  a pool soldier only for one that is a corpse now or the victim, and two spares made in the pool during the death's beat
+  (`REPLAY_STATE` `lead`), so the cut builds no soldier. While it plays the live roster is suspended and hidden (not
+  updated: the live handlers find no borrowed soldier, so the live timeline never poses a replay body; a live
+  `PLAYER_DIED` builds its corpse from a pool soldier posed from the live view); corpses and dog tags are hidden; the
+  replay's bodies animate at the replay clock's rate (`getReplay().rate`: held on the freeze); `REPLAY_EVENT`s reach
+  them (fire, reload, melee, throw, a non-fatal hit's flinch; the subject's hit flashes the body). `NEAR_LENS` never
+  culls in `'replay'`. At the end every borrowed body goes back to its entry (posed afresh), the rest to the pool;
+  `getMuzzleWorld` / `getHeadWorld` answer from the replay roster while it plays.
 - **Events consumed**: `REMOTE_FIRE` (recoil twitch), `REMOTE_RELOAD`, `MELEE` (remote only: the
   strike of a swing, by its `kind`) and `THROW` (remote only), `HIT` (flinch on a remote victim; a knife hit, `cause` the knife's, `KNIFE_FLINCH` 1.8 times a bullet's on the same eased springs, so a slash that does not kill still lands with weight: 2026-11-24), `PLAYER_DIED` (spawn a corpse posed from the
   soldier's last rendered pose and thrown along `dx, dz`; **also for the local player**, built
@@ -6569,6 +6650,11 @@ and `decalMax` (`QUALITY_CHANGED`). Budgets: ≤ 8 draw calls for all particles,
 ≤ 0.6 ms per frame with 2000 live particles. Reads: `ctx.engine`, `ctx.viewmodel`,
 `ctx.characters`, `ctx.game.getLocalView()`, `ctx.materials`, `ctx.mapDef`, `ctx.world`.
 
+**The killcam** (7.5): `REPLAY_EVENT` `fire` of the subject is drawn as the local player's shot (its muzzle the
+viewmodel's, its casing from the port), anyone else's as a remote shot; `hit` blood, `explode`, `melee` and `bounce`
+dust as their live events. While it plays the grade is `KILLCAM_GRADE` (desaturation 0.2, no vignette); each
+`REPLAY_STATE` cut (into it, between its shots, out of it) is a soft `screenFx.flash` (`KILLCAM_CUT` 0.24 over 0.2 s; 0.7 of it out).
+
 ### 9.11 audio — `ctx.audio`
 
 ```js
@@ -6729,6 +6815,7 @@ getSoundIds() -> string[]
 | `FOOTSTEP`, `JUMP`, `LAND`, `SLIDE` | per surface footstep class and kind; the local player's at 50% volume, non-positional. A local `LAND` faster than 4 m/s also plays `land_thud` (the body), flat, at `min(1, 0.4 + (speed − 4) / 8)`; a remote one never does |
 | `HIT_DEALT`, `LOCAL_DAMAGED`, `KILL`, `LOCAL_DIED`, `LOCAL_SPAWNED` | three sounds that share no layer: a body hit plays `hit:marker` (a dry low-mid thwack), a headshot `hit:head` (a bright metal ring), a kill (`fatal`, or a `KILL` by the local player with no hit event in the last 0.3 s) one sound, `hit:kill` (the muted triangle; killsound, 2026-11-30: no glockenspiel tone over it, no body thud under it), raised `KILL_STEPS` (0, 1, 2, 3, 4 semitones: gentle, 4 in all, so the top step is still the same recorded triangle) for kills 1–5 of the local player's life and held at the top after that, however far apart the kills are (the life's count is the `KILL` event's `streak`, which the fatal hit just before it counts on by one: a kill scored after the player's own death has `streak` 0), from the bottom again only after a `LOCAL_DIED` or in a new match; a headshot kill plays `hit:head`, then the kill `HEAD_KILL_DELAY` (30 ms) later; never `hit:marker` on a kill. Hit-taken thud, death and respawn cues |
 | `PLAYER_DOWNED`, `PLAYER_ROSE` (RISE, 6.4: `audio/rise.js`, a chunk `MATCH_INCOMING` of the first Rise match loads) | a drop: the knee meeting the ground (`body_fall`), flat for the local player with the world muffled, at the feet for another; **the drop confirm** (polish 3): a drop the local player made standing (`byRelation` `self`, not `local`, not `fromKnees`: a drop made from the knees belongs to the rise) plays the glockenspiel tone `hit:confirm` (the kill's tone until killsound) a fourth lower (`DROP_CONFIRM_RATE` 2^(−5/12)) at `DROP_CONFIRM_GAIN` 0.7, `DROP_CONFIRM_DELAY` (25 ms) after the hit's own sound (a drop's `hit` is not `fatal`: `hit:marker` or `hit:head`). The local rise: the rise stinger over the world held under `RISE_DUCK` 0.62 (`vitals.setMuffle`), open again by the end of the rise's beat (`RISE_BEAT_MS`, firstmin-2) |
+| `REPLAY_STATE`, `REPLAY_EVENT` (the killcam, 7.5: `audio/killcam.js`, a chunk `MATCH_INCOMING` of the first online match loads) | the death's muffle opens while its replay plays (`setMuffle(0, 0.12)`) and closes to `KILLCAM_MUFFLE` 0.6 after it; the subject's own shots close and dry from its ear (`shotLocal`, its bolt or pump), its hits ticking (`hit:marker`, `hit:head` at `KILLCAM_MARKER_GAIN` 0.8; the killing one the kill's own sound `hit:kill` at its first step, never through the player's kill streak); everyone else's shots, reloads, throws and blasts where they are drawn (the listener is the replay's camera). No live sound plays under it (7.5) |
 | `MEDAL`, `SCORE_POPUP`, `SWEEP`, `ANNOUNCE`, `COUNTDOWN` | stings and beeps |
 | `RESUPPLY` | the local player took an ammo box (6.4a): the kit's own `gear` foley, flat, at gain 1.6 |
 | `APP_STATE` `live` | `sting:match_start`, once per match, when the player enters play: the preround running out in front of them, or a match already live when its load finished (Quick Play into a running match, or a load that outlasted the preround, whose `PHASE_CHANGED` the loading screen never sees); armed again by any state but `preround` and `live` |
@@ -7047,6 +7134,7 @@ steps back: `.hud-root.is-behind`, an opacity fade like `is-hidden`, cleared whe
 | Chat (Enter = all, Y = team) | `INPUT_ACTION chat_*` → opens the field, emits `UI_CHAT_OPEN`; submit → `UI_CHAT_SEND` with the UI `confirm`; Esc cancels with `back`; Tab switches the channel with `toggle` (polish 4); lines from `CHAT` |
 | Scoreboard (hold Tab) | `INPUT_ACTION scoreboard`, `getScores()`, `getTeamScores()`, `getRoom().players`. One table in FFA and Gun Game (Gun Game's limit reads "Climb to the knife", Kill Confirmed's "First to N confirms", the others "First to N kills"; no score line); two team tables in TDM under the score line (the team totals are said there, not in the tables' heads). A row's tag: BOT for a bot; HOST for the host only in a private room (firstrun-1: never in a matchmade room, where nobody hosts, nor in Training) |
 | Death card (killer, weapon, their health, respawn countdown, the loadout line; dead and unlocked with keyboard and mouse driving, it says `Click to play` / `Click to resume` by the prompt's rule, where the next-life line was). Its small line over the name is KILLED BY ("Killed by your own" over a Frag); **a RISE bleed-out never says KILLED BY** (firstrun-2, `getDeathInfo().bleed`): "Bled out · dropped by" over the dropper's name and the drop's weapon, "Bled out · your own" over a Frag that dropped its own thrower, "Bled out" over the drop's weapon when the dropper has left | `getDeathInfo()`, `getServerTime()`; the key is `ctx.input.keyFor('loadout')` (default L), read when the card appears. The loadout line follows the cursor, each frame: a free one (keyboard and mouse with `ctx.input.isPointerLocked()` false: Esc pressed, autoplay; touch) gets the framed button `[L] CHANGE LOADOUT` (unbound: no key, the button still opens the panel); the mouse captured (a death keeps the lock, so the respawn costs no click) or a pad gets a key prompt, nothing clickable (`.is-prompt`, `disabled`, no frame, no pointer): the key as every key hint shows it and `LOADOUT` (`[L] LOADOUT`), or `Change loadout from the pause menu` with no key (unbound, or a pad, which has no loadout button). The key opens the board, which frees the mouse (a blocking panel releases the lock); the click that takes it back after is not a shot. Gun Game hides the button (`is-hidden`): a loadout save is `NOT_ALLOWED`. Pressed (polish 4), the button sits one `--hud-px` lower (160 ms, transform; 1 ms under reduced motion) |
+| Killcam frame (`ui/hud/killcam.js`, `hudKillcam.css`; 7.5): a chunk the HUD asks for with an online match (its DOM helpers handed in by `index.js`). While `getReplay()`: **a thin letterbox** (two black bars, 6.5% of the height each, closing in with the cut, 200 ms, transform; gone at once with the hard cut back), **KILLCAM** in the top bar (tracked label capitals) and in a two-shot or a bleed-out the shot's word after a short rule in the brass accent (DROPPED, FINISHED); over the bottom bar at the edge margin **who did it** in the death card's type ("Killed by" / "Dropped by" / "Finished by" over the name in the numeral size) on a soft shade that fades out (never a box); **the moment's line** as the clip slows into the kill (from 62% of it, or held): the gun in words, Headshot (unless a medal of the kill says it), their health left ("Bled out" for a bleed-out), and the medals the kill carries (`kill.medals`, what the killer earned on you) in the brass; in the bottom bar a 2 px hairline of the clip's progress (scaleX) and the keys (the jump key Skip, the loadout key Loadout, but not in Gun Game, where the key does nothing: the ladder equips); at the aim point the killer's small reticle (four keylined ticks; off while it aims down its sights or through the scope, whose overlay the HUD draws for the subject) and a small X on each of its hits. The rest of the HUD steps aside (`.hud-root.is-killcam`: everything but the kill feed, moved below the top bar, the chat and the scope) | `getReplay()`, `getViewSubject()`, `getScopeOverlay()`, `ctx.input.keyFor('jump' / 'loadout')` |
 | Loadout key | the HUD is the single owner of `INPUT_ACTION {action:'loadout', down:true}`: it emits `UI_OPEN_PANEL {panel:'loadout'}` when the local player is dead, **or** alive with its spawn swap window open (`getSpawnSwap() > 0`, 4.2), **or** `getPhase()` is `LOADING` / `PREROUND` (the pre-round status line shows `[key] LOADOUT`, or `Change loadout from the pause menu` when the key is unbound or touch drives, refreshed on a bindings change and on a change of device; while the touch layer is up the line is hidden, since it would sit on the weapon cluster at the bottom centre), and ignores the key otherwise. Gun Game hides that pre-round line (`is-hidden`) |
 | Flash fade of HUD elements | `FLASHED` |
 | Respawn veil (`.hud-veil`, polish 3): a black layer over the world, under every widget, that fades from opaque to clear in 160 ms (opacity, linear) on a `LOCAL_SPAWNED` that follows a `LOCAL_DIED` of this match, so the death camera no longer cuts hard to the spawn view; never for a match's first spawn or a pre-round re-equip; none under reduced motion (`display: none`) | `LOCAL_DIED`, `LOCAL_SPAWNED` |
@@ -7885,7 +7973,7 @@ Generated from `shared/`. If a number here ever differs from the code, the code 
 
 ```js
 GAME_VERSION = '1.0.0'          // BUILD_ID (shared/build.js) = GAME_VERSION + '+' + RULES_HASH
-PROTOCOL_VERSION = 19
+PROTOCOL_VERSION = 20
 SIM_REVISION = 5                // bump when simulation behaviour changes without a table change (4.1)
 TICK_RATE = 60
 SNAPSHOT_RATE = 30

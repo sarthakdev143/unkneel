@@ -35,7 +35,7 @@ export const GAME_VERSION = '1.0.0';
  * 18: `spawnSwap`, the spawn swap window: a loadout change in the first SPAWN_SWAP_MS of a life applies at once (4.3).
  * 19: ammo drops from a kill (`ammo`, `ammotake`, `ammoend`) and the live boxes on `matchStart`.
  */
-export const PROTOCOL_VERSION = 19;
+export const PROTOCOL_VERSION = 20;
 /**
  * Bumped whenever the BEHAVIOUR of the shared simulation changes without a
  * table changing (shared/sim, the det* trigonometry, ballistics, pose). It is

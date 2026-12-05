@@ -196,6 +196,9 @@ export function createLocalPlayer(g) {
     // Always read the devices, so a press made while input is gated cannot fire later. A pick in the
     // spawn swap window holds the trigger until its re-equip is in the prediction (no phantom shot).
     const buttons = ctx.input.getButtons() & ~(g.spawnSwap?.heldButtons() || 0);
+    // What the devices gave this step (the killcam's skip reads the jump key from it while dead).
+    g.buttonsNow = buttons;
+    g.buttonSteps = (g.buttonSteps | 0) + 1;
     // Gun Game's ladder slot is applied inside the predictor from the authoritative rung.
     const slot = ctx.input.getDesiredSlot();
     const cmd = pred.step(ctx.world, aim.getYaw(), aim.getPitch(), frame.renderTime, buttons, slot, g.phase === PHASE.LIVE);

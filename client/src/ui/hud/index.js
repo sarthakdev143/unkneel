@@ -16,7 +16,7 @@ import { WEAPONS, MELEE } from '../../../../shared/weapons.js';
 import { heldGunDef } from '../../../../shared/playerState.js';
 import { hudSizeScale, hudScaleFor } from '../../../../shared/hudSize.js';
 import { aimFeel, scopeAlpha } from '../../../../shared/aimFeel.js';
-import { h, flag, opacityCell, pulse, textCell, scaleCell } from './util.js';
+import { h, flag, opacityCell, pulse, textCell, scaleCell, boundKey } from './util.js';
 import { createScope } from './scope.js';
 import { createDamage } from './damage.js';
 import { createCrosshair } from './crosshair.js';
@@ -107,6 +107,15 @@ export function createHud() {
       },
     );
     return laneLoad;
+  }
+
+  /** The killcam's frame (7.5): a chunk of its own, asked for with the first online match. */
+  let killcamLoad = null;
+  function loadKillcam() {
+    killcamLoad ||= import('./killcam.js').then(
+      (m) => add('killcam', (host) => m.createKillcam(host, { h, flag, textCell, scaleCell, pulse, boundKey })),
+      (err) => ctx.debug?.reportError('hud.killcam', err),
+    );
   }
 
   /** The per-frame sample: filled once in update(), read by every widget. */
@@ -232,7 +241,8 @@ export function createHud() {
     S.cosYaw = Math.cos(view.yaw);
     S.tanHalfFov = Math.tan((view.fov || 60) * 0.5 * DEG2RAD);
     S.focal = S.h / 2 / S.tanHalfFov;
-    S.scope = S.alive ? game.getScopeOverlay() : 0;
+    // The killcam's subject through its scope too (7.5): getScopeOverlay answers for it while the replay plays.
+    S.scope = S.alive || game.getReplay?.() ? game.getScopeOverlay() : 0;
     S.lens = scopeAlpha(S.scope, S.feel);
     S.chatOpen = !!named.chat && named.chat.isOpen();
     // Unlocked, no panel, alive: one click plays (CONTRACT 7.7). Only for keyboard and mouse: touch and a
@@ -387,6 +397,7 @@ export function createHud() {
       // for at onMatchStart, after the world's build, it could come after its start card's moment).
       hud.on(EV.MATCH_INCOMING, (p) => {
         if (p?.match?.mode === 'rise') loadRise();
+        if (!ctx.session?.offline) loadKillcam();
       });
       // The live level (6.7): the stamp's chunk comes with the first one; the level waits for it.
       hud.on(EV.LEVEL_UP, (p) => {

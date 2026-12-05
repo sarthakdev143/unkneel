@@ -231,6 +231,8 @@ export function createSession(g) {
     if (!m) return;
     const emit = !g.silent();
     g.remotes.push(snap, recvAt);
+    // The killcam's recorder (7.5): every snapshot, before its events (a local kill starts it).
+    g.killcam?.record(snap);
     const prevPhase = g.phase;
     g.phase = snap.phase;
     g.phaseEndsAt = snap.timeLeft > 0 ? snap.time + snap.timeLeft : 0;

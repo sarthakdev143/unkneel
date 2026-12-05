@@ -21,7 +21,7 @@
 import * as THREE from 'three';
 import { EV } from '../../../shared/events.js';
 import { HIT_KIND, MELEE_KIND } from '../../../shared/constants.js';
-import { WEAPONS, meleeParams } from '../../../shared/weapons.js';
+import { WEAPONS, meleeParams, heldWeaponFromWire } from '../../../shared/weapons.js';
 import { gunGameWeapon, rungOfWeapon } from '../../../shared/gungame.js';
 import { aimFeel } from '../../../shared/aimFeel.js';
 import { isHeavy, HEAVY_STIFF } from '../../../shared/gunFeel.js';
@@ -80,6 +80,20 @@ export function createViewmodel() {
   const props = new Map();
   /** @type {ReturnType<typeof createWeaponRig>|null} */
   let cur = null;
+  /**
+   * The killcam's subject (game.getViewSubject: { id, view, state, team, camo }) whose hands are drawn this
+   * frame, else null (the local player's). Its guns are their own rigs, by weapon and camo (a killer with
+   * your gun in another camo never rebuilds yours), the last few kept.
+   */
+  let subjectNow = null;
+  let subjectId = 0;
+  /** The killcam's guns made in the death's beat, drawn once as specks so the cut uploads nothing (their buffers, their maps). */
+  const warmList = [];
+  let warmFrames = 0;
+  /** The death's beat the warm draw belongs to: a new beat, its cut or its end makes an older link's warm stale. */
+  let warmBeat = 0;
+  /** @type {Map<string, ReturnType<typeof createWeaponRig>>} */
+  const subjectRigs = new Map();
   let visible = false;
   let clock = 0;
   let sky = -1;
@@ -265,6 +279,33 @@ export function createViewmodel() {
   /** A reload is in progress: the gun in the hands is not swapped under it. */
   const reloading = () => ctx.game?.getLocalState?.()?.reloadPhase > 0;
 
+  /** The killcam subject's gun in its camo, built (and compiled) once; the local player's own when it is the same. */
+  function subjectRig(id, camo) {
+    const own = rigs.get(id);
+    if (own && own.camo === camo) return own;
+    const key = `${id}|${camo}`;
+    let w = subjectRigs.get(key);
+    if (!w && WEAPONS[id]) {
+      w = createWeaponRig(ctx, id, camo);
+      w.camo = camo;
+      w.model.visible = false;
+      rig.add(w.model);
+      subjectRigs.set(key, w);
+      // Linked through the engine's queue; the beat's warm draw waits for it (a draw before would link it then).
+      w.ready = Promise.resolve(ctx.engine?.precompile?.(w.model)).catch(() => {});
+      // The last six kept: the oldest goes (never the one in the hands, nor one this beat asked for).
+      for (const [k, old] of subjectRigs) {
+        if (subjectRigs.size <= 6) break;
+        if (old === cur || old === w || old.beat === warmBeat) continue;
+        rig.remove(old.model);
+        old.dispose();
+        subjectRigs.delete(k);
+      }
+    }
+    if (w) w.beat = warmBeat;
+    return w || null;
+  }
+
   function weaponRig(id) {
     let w = rigs.get(id);
     // A new camo rebuilds the gun on its next draw, never in the middle of a reload.
@@ -333,9 +374,10 @@ export function createViewmodel() {
   }
 
   function show(id) {
-    if (cur && cur.id === id && (cur.camo === localCamo() || reloading())) return;
+    const camo = subjectNow ? subjectNow.camo : localCamo();
+    if (cur && cur.id === id && (cur.camo === camo || (!subjectNow && reloading()))) return;
     if (cur) cur.model.visible = false;
-    cur = weaponRig(id);
+    cur = subjectNow ? subjectRig(id, camo) : weaponRig(id);
     if (cur) cur.model.visible = true;
   }
 
@@ -665,14 +707,58 @@ export function createViewmodel() {
     finishFrame(view, HIP_FOV, dt);
   }
 
+  /** One frame of the beat: the killcam's guns drawn a speck in the view (a thousandth of their size), the arms not. */
+  function warmDraw() {
+    warmFrames--;
+    if (warmFrames <= 0) {
+      endWarm();
+      rig.visible = false;
+      return;
+    }
+    rig.visible = true;
+    if (arms) arms.object.visible = false;
+    if (cur) cur.model.visible = false;
+    for (const w of warmList) {
+      w.model.visible = true;
+      w.model.position.set(0, 0, -1);
+      w.model.scale.setScalar(1e-3);
+    }
+    rig.updateMatrixWorld(true);
+  }
+  /** The warm draw over, whenever it stops: every gun at its size and hidden, the arms back. */
+  function endWarm() {
+    warmFrames = 0;
+    for (const w of warmList) {
+      w.model.scale.setScalar(1);
+      w.model.visible = false;
+    }
+    warmList.length = 0;
+    if (arms) arms.object.visible = true;
+  }
+
   function update(dt, frameInfo) {
     const game = ctx.game;
-    const view = game?.getLocalView?.();
+    if (warmFrames > 0) {
+      // The cut came in the middle of it: over at once (the killcam draws its hands whole).
+      if (game?.getViewSubject?.()) endWarm();
+      else {
+        warmDraw();
+        return;
+      }
+    }
+    // The killcam (7.5): its subject's hands, from its ghost state (its timers are at the drawn instant already).
+    const subject = game?.getViewSubject?.() || null;
+    if (subject !== subjectNow || (subject && subject.id !== subjectId)) {
+      subjectNow = subject;
+      subjectId = subject ? subject.id : 0;
+      if (visible) hide();
+    }
+    const view = subject ? subject.view : game?.getLocalView?.();
     if (!arms || !view || !view.active || !view.firstPerson || view.alive === false) {
       hide();
       return;
     }
-    sampleState(S, game.getLocalState?.() || null, view, frameInfo ? frameInfo.alpha : 1);
+    sampleState(S, subject ? subject.state : game.getLocalState?.() || null, view, subject ? 1 : frameInfo ? frameInfo.alpha : 1);
     S.frame = (S.frame + 1) | 0;
     if (!S.valid) {
       hide();
@@ -829,7 +915,7 @@ export function createViewmodel() {
         // (weaponModels.buildCamoWarmup; a rig draws a finish shared by several meshes skinned),
         // compiled hidden in the first-person scene and dropped. The engine's lighting, environment
         // and the five view lights exist from its init on, so these are the match's programs.
-        const camos = ctx.weaponModels?.buildCamoWarmup?.({ skinned: true }) || null;
+        const camos = ctx.weaponModels?.buildCamoWarmup?.({ skinned: true, lens: true }) || null;
         if (camos && engine.precompile) {
           rig.add(camos);
           const drop = () => camos.removeFromParent();
@@ -852,7 +938,7 @@ export function createViewmodel() {
         const low = payload?.preset === 'low';
         if (low === camoProgramsLow || !engine?.precompile) return;
         camoProgramsLow = low;
-        const next = ctx.weaponModels?.buildCamoWarmup?.({ skinned: true }) || null;
+        const next = ctx.weaponModels?.buildCamoWarmup?.({ skinned: true, lens: true }) || null;
         if (!next) return;
         rig.add(next);
         const drop = () => next.removeFromParent();
@@ -865,6 +951,48 @@ export function createViewmodel() {
         if (w) recoil.fire(w.def, w.tune.kick, shot, S.ads, aimFeel(ctx.settings?.get?.('aimFeel')).gunAds, isHeavy(ctx.settings?.get?.('gunFeel')) ? HEAVY_STIFF[shot.weaponId] : undefined);
       });
       on(EV.LOCAL_DRY_FIRE, () => recoil.dry());
+      // The killcam: its subject's gun built during the death's beat; its shots kick it; its strikes hold the knife.
+      on(EV.REPLAY_STATE, (p) => {
+        if (p.phase !== 'lead') {
+          // Its cut or its end: the beat is over, and a link still to come warms nothing.
+          warmBeat++;
+          if (warmFrames > 0) endWarm();
+          return;
+        }
+        const beat = ++warmBeat;
+        const built = [];
+        const list = p.weapons || [];
+        for (let i = 0; i < list.length; i++) {
+          // Each gun in its holder's camo: a two-shot's dropper and finisher can differ.
+          const id = heldWeaponFromWire(list[i]);
+          const rigOf = WEAPONS[id] ? subjectRig(id, p.camos?.[i] || 'stock') : null;
+          if (rigOf && !built.includes(rigOf)) built.push(rigOf);
+        }
+        // Drawn once their programs are linked (never before: that would link them on the frame), for a few frames
+        // (the last puts them back), if the beat is still on.
+        Promise.all(built.map((b) => b.ready)).then(() => {
+          if (beat !== warmBeat || subjectNow || built.length === 0) return;
+          warmList.length = 0;
+          warmList.push(...built);
+          warmFrames = 3;
+        });
+        prop('knife');
+        prop('frag');
+      });
+      on(EV.REPLAY_EVENT, (p) => {
+        if (!subjectNow || !p.subject) return;
+        if (p.type === 'fire') {
+          const w = subjectRig(p.weaponId, subjectNow.camo);
+          if (w) recoil.fire(w.def, w.tune.kick, p.shot, S.ads, aimFeel(ctx.settings?.get?.('aimFeel')).gunAds, isHeavy(ctx.settings?.get?.('gunFeel')) ? HEAVY_STIFF[p.weaponId] : undefined);
+        } else if (p.type === 'melee' && p.hit !== HIT_KIND.NONE) {
+          // The server's answer about the swing on show: its hold, and a kill's finisher.
+          newSwing();
+          struck = true;
+          answer.pending = true;
+          answer.kind = p.kind;
+          answer.kill = p.kill === true;
+        }
+      });
       on(EV.JUMP, (p) => {
         if (p.local) layers.onJump();
       });
@@ -1010,6 +1138,8 @@ export function createViewmodel() {
       offs.length = 0;
       for (const w of rigs.values()) w.dispose();
       rigs.clear();
+      for (const w of subjectRigs.values()) w.dispose();
+      subjectRigs.clear();
       for (const model of props.values()) model?.removeFromParent();
       props.clear();
       cases?.dispose();

@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       checks:
-        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, firstmin, rise (commas or spaces)'
+        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, firstmin, rise, killcam (commas or spaces)'
         required: false
         default: all
 concurrency:
@@ -64,6 +64,13 @@ jobs:
           - check: rise
             group: rise
             run: xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" node tools/rise-check.mjs --out=ci-out --quality=low --view=821x462 --slow=4
+          # The killcam (7.5): every kind of death, its page and its server stepped a frame at a time (lockstep), so a
+          # software frame's seconds change nothing; the rendered-pixel checks fail it, frame costs are reported only.
+          - check: killcam
+            group: killcam
+            # A software frame takes seconds: a smaller page and the deaths that cover every path (a gun, the knife, the
+            # real jump and L keys, a fall, RISE's two-shot); the owner's laptop runs them all on its GPU.
+            run: node tools/killcam-check.mjs --quality low --view 821x462 --only gun,knife,skip,board,fall,twoshot --shots ci-out
     name: browser (${{ matrix.check }})
     defaults:
       run:

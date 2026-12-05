@@ -87,6 +87,8 @@ export class Match {
     this.projectiles = [];
     this.projectilePool = [];
     this.nextProjectileId = 1;
+    /** The killcam's rewind (6.4): ms the strike being resolved now was rewound by (runCmd), 0 outside one. */
+    this.hitLag = 0;
     this.smokes = [];
     this.smokesDirty = true;
     /** The smoke table of the last snapshot (snapshot.js), rebuilt when smokesDirty. @type {number[]} */

@@ -63,9 +63,13 @@ export function createServerEvents(g) {
   const pDamaged = { attackerId: 0, damage: 0, health: 0, cause: '', zone: 0, sx: 0, sy: 0, sz: 0 };
   const pMiss = { x: 0, y: 0, z: 0, distance: 0, weaponId: '', shooterId: 0, ix: 0, iy: 0, iz: 0, impact: false };
   const relation = (id) => (id === g.you ? 'self' : g.isEnemy(id) ? 'hostile' : 'friendly');
+  /** The killcam is on screen (7.5): the live world's presentation is held back. */
+  const replay = () => !!g.killcam?.viewing();
   // RISE (6.4): its events are game/rise.js's, a chunk loaded with the first Rise match (g.rise).
   g.events.on(EV.MATCH_INCOMING, (p) => {
     if (p?.match?.mode === 'rise' && !g.riseLoad) g.riseLoad = import('./rise.js').then((m) => (g.rise = m.createRiseGame(g)), (err) => ctx.debug?.reportError('game.rise', err));
+    // The killcam (7.5): its chunk with the first online match; it records from then on.
+    if (!g.offline && !g.killcamLoad) g.killcamLoad = import('./killcam.js').then((m) => (g.killcam = m.createKillcam(g)), (err) => ctx.debug?.reportError('game.killcam', err));
   });
   /** The live tag list on the match. Tag events keep it current, including while loading. */
   const tagList = () => {
@@ -136,7 +140,8 @@ export function createServerEvents(g) {
     const bus = g.events;
     switch (ev.type) {
       case 'fire': {
-        if (ev.id === you || !emit || !ctx.world) return;
+        // While the killcam plays (7.5) the live world's shots, blasts and sounds are held back: the replay's are shown.
+        if (ev.id === you || !emit || !ctx.world || replay()) return;
         const view = g.getRemoteView(ev.id);
         const delay = Math.max(0, SNAPSHOT_EVERY - 1 - (snap.tick - ev.tick)) * DT;
         fillRemoteShot(shot, ev, ctx.world, !!view && (view.flags & PFLAG.ADS) !== 0, delay);
@@ -167,8 +172,10 @@ export function createServerEvents(g) {
         pHit.sz = ev.sz;
         pHit.victimLocal = ev.victim === you;
         pHit.attackerLocal = ev.attacker === you;
-        bus.emit(EV.HIT, pHit);
-        if (ev.attacker === you && ev.victim !== you) {
+        const held = replay();
+        if (!held) bus.emit(EV.HIT, pHit);
+        // The local player's own hits after its death (its frag still in the air): held back too.
+        if (ev.attacker === you && ev.victim !== you && !held) {
           pDealt.victimId = ev.victim;
           pDealt.damage = ev.dmg;
           pDealt.zone = ev.zone;
@@ -221,6 +228,8 @@ export function createServerEvents(g) {
           const d = g.deathInfo;
           bus.emit(EV.LOCAL_DIED, { killerId: d.killerId, killerName: d.killerName, cause, headshot: d.headshot, killerHp: d.killerHp, respawnAt: d.respawnAt });
         }
+        // The kill itself stays for the feed; its popup and medals (a kill scored after the death) are held back.
+        if (replay()) return;
         if (ev.killer === you && !local) {
           const ids = medalIds(ev.medals);
           bus.emit(EV.SCORE_POPUP, { points: ev.score, label: ev.headshot ? 'HEADSHOT' : 'KILL', medals: ids });
@@ -253,7 +262,7 @@ export function createServerEvents(g) {
       case 'throw': {
         const local = ev.id === you;
         g.grenades.onThrow(ev, local);
-        if (emit) {
+        if (emit && !replay()) {
           bus.emit(EV.THROW, {
             playerId: ev.id, local, kind: EQUIPMENT_IDS[ev.kind] || 'frag', projId: ev.projId,
             x: ev.x, y: ev.y, z: ev.z, vx: ev.vx, vy: ev.vy, vz: ev.vz, fuse: ev.fuse,
@@ -265,17 +274,17 @@ export function createServerEvents(g) {
         // The local player's blade met something (a body or the world): the view takes the blow,
         // unless the strike's own guess already gave it (meleeFeel.js).
         if (ev.id === you) g.melee.onConfirmed({ local: true, hit: ev.hit, kind: ev.kind });
-        if (emit) bus.emit(EV.MELEE, { playerId: ev.id, local: ev.id === you, hit: ev.hit, x: ev.x, y: ev.y, z: ev.z, surface: surfaceId(ev.surface), victimId: ev.victim, kill: ev.kill === true, kind: ev.kind });
+        if (emit && !replay()) bus.emit(EV.MELEE, { playerId: ev.id, local: ev.id === you, hit: ev.hit, x: ev.x, y: ev.y, z: ev.z, surface: surfaceId(ev.surface), victimId: ev.victim, kill: ev.kill === true, kind: ev.kind });
         return;
       case 'reload': {
-        if (!emit || ev.id === you) return;
+        if (!emit || ev.id === you || replay()) return;
         const view = g.getRemoteView(ev.id);
         bus.emit(EV.REMOTE_RELOAD, { playerId: ev.id, weaponId: WEAPON_IDS[ev.w] || WEAPON_IDS[0], empty: ev.empty, x: view ? view.x : 0, y: view ? view.y : 0, z: view ? view.z : 0 });
         return;
       }
       case 'bounce':
         // The bounces of the local player's own predicted grenade were presented when they were simulated.
-        if (emit && !g.grenades.owns(ev.projId)) {
+        if (emit && !g.grenades.owns(ev.projId) && !replay()) {
           bus.emit(EV.PROJECTILE_BOUNCE, { projId: ev.projId, kind: EQUIPMENT_IDS[ev.kind] || 'frag', x: ev.x, y: ev.y, z: ev.z, speed: ev.speed, surface: surfaceId(ev.surface) });
         }
         return;
@@ -337,7 +346,7 @@ export function createServerEvents(g) {
       case 'explode': {
         // First the grenade goes, then the blast is shown: no model keeps flying after its own explosion.
         g.grenades.onExplode(ev.projId);
-        if (!emit) return;
+        if (!emit || replay()) return;
         const kind = EQUIPMENT_IDS[ev.kind] || 'frag';
         const cam = g.rig.pose;
         const distance = cam.valid ? Math.hypot(ev.x - cam.x, ev.y - cam.y, ev.z - cam.z) : 0;
@@ -357,7 +366,8 @@ export function createServerEvents(g) {
         return;
       }
       default:
-        g.rise?.handle(ev, snap, emit);
+        // RISE's downs and rises: their state always, their presentation held back while the killcam plays.
+        g.rise?.handle(ev, snap, emit && !replay());
     }
   }
 
