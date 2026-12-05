@@ -8,8 +8,9 @@ import assert from 'node:assert/strict';
 import { EV, createEventBus } from '../shared/events.js';
 import { FakeAudioContext } from '../client/src/audio/dev/fakeContext.mjs';
 import { createGraph } from '../client/src/audio/graph.js';
-import { createAudio } from '../client/src/audio/index.js';
+import { createAudio, RECORDED_OR_SILENT, UI_IDS } from '../client/src/audio/index.js';
 import { recipes } from '../client/src/audio/synth/recipes.js';
+import { SAMPLE_FILES } from '../client/src/audio/sampleFiles.js';
 import { CATEGORY, ONE_SHOT_VOICES, HRTF_VOICES, MASK_RATIO, HEARD_FLOOR, HEAVY_BODY_HZ, HEAVY_BODY_Q, heardSeconds } from '../client/src/audio/mix.js';
 
 function rig() {
@@ -325,6 +326,29 @@ function engine(store = {}) {
   };
   return { audio, ac, events, commands, errors, settings, set, restore, stats: () => commands['audio.stats']() };
 }
+
+// The owner (2026-11-30): silence beats synth. A UI sound with no recorded file never plays its recipe.
+test('engine: recorded or silent: xp, unlock and complete never render through synth; every synth-only UI id is in the set', () => {
+  for (const id of UI_IDS) {
+    if (!SAMPLE_FILES[`ui:${id}`]) assert.ok(RECORDED_OR_SILENT.has(`ui:${id}`), `ui:${id} has no recorded file: recorded or silent`);
+  }
+  assert.deepEqual([...RECORDED_OR_SILENT].sort(), ['ui:complete', 'ui:unlock', 'ui:xp']);
+  const e = engine();
+  try {
+    e.events.emit(EV.FIRST_GESTURE, {});
+    // In Node every sound is its recipe: the three stay silent, a recorded id's recipe still plays here.
+    for (const id of ['xp', 'unlock', 'complete']) {
+      e.audio.playUi(id);
+      e.events.emit(EV.UI_SOUND, { id });
+    }
+    assert.equal(e.ac.sources.length, 0, 'not one synthesised voice');
+    e.audio.playUi('levelup');
+    assert.equal(e.ac.sources.length, 1);
+    assert.deepEqual(e.errors, []);
+  } finally {
+    e.restore();
+  }
+});
 
 test('engine: created suspended, runs from the first gesture, and the public API of 9.11 plays', () => {
   const e = engine();

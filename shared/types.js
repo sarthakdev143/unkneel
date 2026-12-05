@@ -1321,6 +1321,8 @@
  * @property {Record<CauseId, number>} killsBy  kills per cause
  * @property {number} confirms   Kill Confirmed tags taken from the enemy
  * @property {number} denies     Kill Confirmed tags denied for a teammate
+ * @property {number} [rises]    RISE: times the player rose from its knees (the rise challenge)
+ * @property {number} [killXp]   what its kills earned, each priced by xpForKill as it happened (server/accounts/rules.js); absent = XP.KILL a kill
  * @property {boolean} won
  * @property {boolean} counted   had a body, is in the final rows, present >= COUNTED_MATCH_MIN_MS of live play
  * @property {boolean} botsOnly  other humans were present for less than half of the player's own live time (ruling A5): XP x0.25, no first-of-day or challenges, except in its first 3 counted matches (A4)
@@ -1328,11 +1330,11 @@
 /**
  * One line of the post-match XP breakdown.
  * @typedef {Object} XpLine
- * @property {'kills'|'assists'|'win'|'complete'|'firstOfDay'|'streak'|'challenge'|'confirms'|'denies'} key
+ * @property {'kills'|'assists'|'win'|'complete'|'firstOfDay'|'streak'|'challenge'|'dailySet'|'confirms'|'denies'} key
  * @property {string} label
  * @property {number} count
  * @property {number} xp
- * @property {boolean} held   a guest's challenge XP: kept for them, banked when they sign in
+ * @property {boolean} held   held XP, banked at sign-in; false on every line since 2026-11-29 (a guest's challenge XP is paid as an account's)
  */
 /**
  * @typedef {Object} ChallengeView
@@ -1398,8 +1400,8 @@
  * @property {number} levelAfter
  * @property {string[]} unlocked  unlocksBetween(levelBefore, levelAfter)
  * @property {Array<{id: string, label: string, period: 'daily'|'weekly', before: number, after: number, target: number, done: boolean, xp: number}>} challenges
- * @property {boolean} held       the player is a guest (its challenge XP waits for sign-in; its unlocks are its own, by level)
- * @property {number} heldXp      the guest's held XP after this match
+ * @property {boolean} held       the player is a guest (paid as an account is; its unlocks are its own, by level)
+ * @property {number} heldXp      the guest's held XP after this match (only XP held before 2026-11-29; banked at sign-in)
  */
 /**
  * A live challenge tick during a match.
@@ -1409,6 +1411,7 @@
  * @property {number} progress
  * @property {number} target
  * @property {boolean} done
+ * @property {'daily'|'weekly'} [period] its period (optional, additive: the toast shows weeklies only when done)
  */
 /**
  * What the server's accounts can do (in `welcome`).

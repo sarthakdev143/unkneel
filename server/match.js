@@ -174,8 +174,13 @@ export class Match {
     this.players.set(p.id, p);
     const accounts = this.room?.manager?.accounts;
     if (accounts && !roomPlayer.isBot && roomPlayer.conn) {
-      // A human's active challenges, for the live ticks of this match (6.7).
+      // A human's active challenges and its XP, for the live ticks and the live level of this match (6.7).
       p.live = accounts.liveChallenges(roomPlayer.conn.identity);
+      p.liveXp = accounts.liveXp?.(roomPlayer.conn.identity) || null;
+      // Its wall clock is read through the match clock from here (the set beat, the day's end).
+      if (p.liveXp) p.liveXp.timeAt = this.time;
+      // A fresh profile as the match begins: today's draw, never one a past midnight left behind.
+      accounts.sendProfile?.(roomPlayer.conn);
     }
     if (roomPlayer.isBot) {
       p.botDifficulty = this.botDifficultyFor(p.id);

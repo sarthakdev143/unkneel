@@ -42,6 +42,13 @@ export function levelInfo(xp) {
   return { level, into: x - TOTAL[level], need: xpToNext(level) };
 }
 
+/**
+ * The daily set bonus (CONTRACT 6.7): all three of the day's challenges done pays this once, in the
+ * match that finishes the set. The server pays it (server/accounts/rules.js XP.DAILY_SET); the
+ * client only names it (Home, Challenges).
+ */
+export const DAILY_SET_XP = 1000;
+
 /** The level each loadout slot opens at: the first at 1, a second at 5, a third at 15. */
 export const LOADOUT_SLOT_LEVELS = Object.freeze([1, 5, 15]);
 

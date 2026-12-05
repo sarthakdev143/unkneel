@@ -564,10 +564,10 @@ test('menu: PLAY waits for the server and the status line says why only once it 
 test('menu: today\'s unfinished challenges are a count on the CHALLENGES tile; the level is the chip\'s emblem; both gone without a profile', domOpts, async () => {
   await withScreenDom(async (dom) => {
     const { screen } = await menuFixture();
-    assert.equal(dom.textOf(all(screen.el, 'sh-count')[0]), '2', 'the daily ones only');
+    assert.match(dom.textOf(all(screen.el, 'sh-home__dayline')[0]), /^2 left · /, 'the daily ones only (progression: bars and the time to the reset)');
     assert.equal(dom.textOf(all(screen.el, 'sh-emblem__n')[0]), String(GUEST.level ?? 2));
     const none = await menuFixture({ profile: null });
-    assert.ok(all(none.screen.el, 'sh-count')[0].classList.contains('is-hidden'));
+    assert.ok(all(none.screen.el, 'sh-home__dayline')[0].classList.contains('is-hidden'));
     assert.ok(all(none.screen.el, 'sh-emblem')[0].classList.contains('is-hidden'));
   });
 });

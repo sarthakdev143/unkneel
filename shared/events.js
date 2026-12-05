@@ -109,6 +109,7 @@ export const EV = Object.freeze({
   PROFILE: 'account:profile',
   MATCH_PROGRESS: 'account:progress',
   CHALLENGE_TICK: 'account:challenge',
+  LEVEL_UP: 'account:levelup',
   ACCOUNT_STATUS: 'account:status',
   UI_SIGN_IN: 'ui:signin',
   UI_SIGN_OUT: 'ui:signout',

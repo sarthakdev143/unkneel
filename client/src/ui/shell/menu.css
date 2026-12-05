@@ -102,6 +102,52 @@
   line-height: var(--bl-leading-text);
   pointer-events: none;
 }
+/* The next unlock (progression): one quiet line under the chip, right-aligned, on a 1 px bar of its own. */
+.sh-home__pull {
+  position: absolute;
+  top: calc(100% + 10 * var(--u));
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: calc(6 * var(--u));
+  width: calc(260 * var(--u));
+  margin: 0;
+  color: var(--sh-m-ink-2);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+.sh-home__pulltext {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.sh-home__pullbar {
+  position: relative;
+  width: calc(120 * var(--u));
+  height: 1px;
+  background: rgba(236, 234, 230, 0.22);
+  overflow: hidden;
+}
+.sh-home__pullfill {
+  position: absolute;
+  inset: 0;
+  background: var(--sh-accent);
+  transform: scaleX(0);
+  transform-origin: 100% 50%;
+}
+/* The 40 Hz line steps below the pull when both are up. */
+.sh-home__corner.has-pull .sh-home__screen {
+  top: calc(100% + 48 * var(--u));
+}
 .sh-home__chip {
   align-items: center;
   gap: calc(12 * var(--u));
@@ -426,11 +472,45 @@
   letter-spacing: var(--bl-track-label);
   line-height: var(--bl-leading-line);
 }
-/* Challenges: today's count, top right. */
-.sh-home__badge {
+/* Challenges (progression): today's three as short bars, top right (each its progress, brass when done),
+   and "2 left · 9h 12m" right under them (the label keeps the foot of the tile to itself). */
+.sh-home__days {
   position: absolute;
-  top: calc(14 * var(--u));
-  right: calc(18 * var(--u));
+  top: calc(18 * var(--u));
+  right: calc(16 * var(--u));
+  display: flex;
+  gap: calc(5 * var(--u));
+}
+.sh-home__day {
+  position: relative;
+  display: block;
+  width: calc(26 * var(--u));
+  height: calc(3 * var(--u));
+  background: rgba(236, 234, 230, 0.18);
+  overflow: hidden;
+}
+.sh-home__dayfill {
+  position: absolute;
+  inset: 0;
+  background: var(--sh-m-ink-2);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+}
+.sh-home__day.is-done .sh-home__dayfill {
+  background: var(--sh-accent);
+}
+.sh-home__dayline {
+  position: absolute;
+  top: calc(30 * var(--u));
+  right: calc(16 * var(--u));
+  color: var(--sh-m-ink-3);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 /* The blocks enter from the left (12 u), one after another. */
@@ -497,9 +577,13 @@
     right: calc(12 * var(--u));
     bottom: calc(10 * var(--u));
   }
-  .sh-home__badge {
-    top: calc(10 * var(--u));
-    right: calc(14 * var(--u));
+  /* A short tile: the words alone, in the bars' place (the label keeps the foot). */
+  .sh-home__days {
+    display: none;
+  }
+  .sh-home__dayline {
+    top: calc(12 * var(--u));
+    right: calc(12 * var(--u));
   }
   .sh-home__logo,
   .sh-home__corner {
