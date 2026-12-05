@@ -43,6 +43,17 @@ const NO_SCORES = Object.freeze([0, 0]);
 /**
  * @param {{loadOffline?: () => Promise<any>}} [opts] loadOffline: the authority's chunk (tests refuse it)
  */
+/**
+ * The app's call ahead of init, once the engine is up (CONTRACT 7.3 `prepare`, coldstart): on CrazyGames the
+ * platform's chunk is asked for now, not at this init (the boot's last steps), so the launch's Quick Play from Home
+ * never waits on its download (measured: queued 1.2 s behind the boot's other requests). init's import() of it is the
+ * same module, fetched once.
+ * @param {any} ctx
+ */
+export function prepare(ctx) {
+  if (ctx?.portal?.name === 'crazygames' && typeof ctx.portal.install === 'function') import('../platform/crazygames.js').catch(() => {});
+}
+
 export function createGame({ loadOffline = () => import('./offline.js') } = {}) {
   /** Shared by the files of this module. */
   const g = {

@@ -191,7 +191,8 @@ test('app restores audio, input, and UI interactivity after an ad', async (t) =>
   assert.equal(app.ctx.portal.name, 'crazygames');
   assert.equal(win.CrazyGames?.SDK, sdk.CrazyGames.SDK);
   const booting = app.boot();
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  // A few tasks, the SDK's init still unanswered (the boot gives the page a task between inits: coldstart).
+  for (let i = 0; i < 8 && app.getState() !== 'menu'; i++) await new Promise((resolve) => setTimeout(resolve, 0));
   const readyWithoutSdk = app.getState() === 'menu' && !!app.ctx.input && shellInitialized;
   releaseSdkInit?.();
   await booting;

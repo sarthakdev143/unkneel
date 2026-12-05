@@ -56,6 +56,17 @@ const KNIFE_RETRY_MAX = 30000;
 /** Seconds the knife takes to come out of the sprint pose (the sim's knife has no sprint-out). */
 const KNIFE_SPRINT_OUT = 0.12;
 
+/**
+ * The app's call ahead of init, once the engine is up (CONTRACT 7.3 `prepare`, coldstart): both knives' chunks asked
+ * for now. Asked for at this init, mid-boot, their requests were held in the page 3-5 s (the network saw them only
+ * then, Chrome's net log), and a match load reached its warm-up first and waited up to KNIFE_WAIT_MAX_MS for them.
+ * init's import()s are the same modules, fetched once.
+ */
+export function prepare() {
+  import('./knifeOld.js').catch(() => {});
+  import('./knifeArc.js').catch(() => {});
+}
+
 export function createViewmodel() {
   /** @type {any} */
   let ctx = null;

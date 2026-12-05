@@ -40,6 +40,7 @@ function fakeWorker({ fail = false, silent = false, slowMs = 5 } = {}) {
       made.push(this);
     }
     postMessage(msg) {
+      (this.posted ||= []).push(msg);
       if (silent) return;
       // As the real one: it says it has started, then paints.
       if (!fail) setTimeout(() => this.onmessage?.({ data: { started: true } }), 1);
@@ -55,22 +56,29 @@ function fakeWorker({ fail = false, silent = false, slowMs = 5 } = {}) {
   return { FakeWorker, made };
 }
 
-async function initFx(opts) {
+function fxCtx(textureSize = 512) {
   const commands = {};
   const errors = [];
-  const ctx = {
+  return {
+    commands,
+    errors,
     events: createEventBus(),
     debug: { reportError: (s, e) => errors.push(`${s}: ${e?.message}`), registerCommand: (name, fn) => (commands[name] = fn) },
     engine: {
       scene: new THREE.Scene(),
       viewScene: new THREE.Scene(),
       camera: new THREE.PerspectiveCamera(),
-      getQuality: () => ({ preset: 'low', params: { particleScale: 1, decalMax: 256, textureSize: 512 } }),
+      getQuality: () => ({ preset: textureSize <= 512 ? 'low' : 'high', params: { particleScale: 1, decalMax: 256, textureSize } }),
       getMaxAnisotropy: () => 4,
     },
   };
+}
+
+async function initFx(opts, ctx = fxCtx()) {
+  const { commands, errors } = ctx;
   const fx = createFx(opts);
-  await fx.init(ctx);
+  fx.init(ctx);
+  await fx.whenReady();
   return { fx, stats: () => commands['fx.stats'](), errors };
 }
 
@@ -146,5 +154,26 @@ test('the worker says it has started before it paints (so a slow machine is told
     assert.equal(posted[1]?.atlas?.size, 512);
   } finally {
     globalThis.self = had;
+  }
+});
+
+test('coldstart: init returns at once (the boot does not wait for the painting); whenReady resolves once fx is set up, or false after its cap', async () => {
+  const saved = globalThis.Worker;
+  const { FakeWorker } = fakeWorker({ slowMs: 120 });
+  globalThis.Worker = FakeWorker;
+  try {
+    const ctx = fxCtx(512);
+    const fx = createFx();
+    const back = fx.init(ctx);
+    assert.equal(back, undefined, 'nothing to await');
+    assert.equal(await fx.whenReady(10), false, 'not set up within 10 ms (the painting takes 120)');
+    fx.clear();
+    fx.update(0.016, null);
+    assert.equal(await fx.whenReady(), true);
+    assert.equal(ctx.commands['fx.stats']().sheets, 'worker');
+    assert.equal(await fx.whenReady(1), true, 'ready: at once');
+    assert.equal(await createFx().whenReady(5), false, 'never inited: false at once');
+  } finally {
+    globalThis.Worker = saved;
   }
 });

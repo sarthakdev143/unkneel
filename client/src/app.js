@@ -92,6 +92,11 @@ export const MATCH_WARM_MAX_MS = 8000;
  */
 export const KNIFE_WAIT_MAX_MS = 3000;
 /**
+ * fx sets itself up beside the boot (its sheets painted in a worker: coldstart, CONTRACT 9.10): a match load waits
+ * for it this long at most before its warm-up, so fx's batches are in the scene when the warm-up is planned.
+ */
+export const FX_WAIT_MAX_MS = 8000;
+/**
  * A match joined in progress is live the moment the loading screen goes, with no pre-round to take its
  * first frames: the engine draws this many frames of it behind the loading screen first (their links,
  * first-draw variants and uploads), waited for at most LIVE_WARM_MAX_MS (load-2 review).
@@ -116,6 +121,21 @@ const ERROR_REPORT_INTERVAL_MS = 1000;
 /** A frame hook that has thrown this many frames in a row is switched off. */
 const DISABLE_AFTER_FAILURES = 240;
 const MATCH_STATES = new Set(['loading', 'preround', 'live', 'postmatch']);
+
+/** Resolve in a fresh task: a MessageChannel message, unclamped (setTimeout without one). */
+let taskChannel = null;
+const taskWaiters = [];
+function nextTask() {
+  if (typeof MessageChannel !== 'function' || typeof window === 'undefined') return new Promise((resolve) => setTimeout(resolve, 0));
+  if (!taskChannel) {
+    taskChannel = new MessageChannel();
+    taskChannel.port1.onmessage = () => taskWaiters.shift()?.();
+  }
+  return new Promise((resolve) => {
+    taskWaiters.push(resolve);
+    taskChannel.port2.postMessage(0);
+  });
+}
 
 function browserEnv() {
   return {
@@ -144,6 +164,7 @@ function browserEnv() {
  * @param {(mapDef: any) => any} [options.createWorld]
  * @param {number} [options.launchHoldMs] tests: LAUNCH_HOLD_MS
  * @param {number} [options.launchSayMs] tests: LAUNCH_SAY_MS
+ * @param {() => Promise<void>} [options.yieldTask] tests: the boot's yield between two inits (nextTask)
  */
 export function createApp(options = {}) {
   const env = options.env || browserEnv();
@@ -151,6 +172,7 @@ export function createApp(options = {}) {
   const maps = options.maps || { initMaps, loadMap, isMapAvailable, selectableMaps };
   const launchHoldMs = options.launchHoldMs || LAUNCH_HOLD_MS;
   const launchSayMs = options.launchSayMs || LAUNCH_SAY_MS;
+  const yieldTask = options.yieldTask || nextTask;
   const doc = env.document;
 
   const params = parseParams(env.location.search);
@@ -413,7 +435,14 @@ export function createApp(options = {}) {
     const net = ctx.net;
     // No token: the server makes a new guest, whose Quick Play is the guided match on the default map (6.1).
     early = launching && !!net?.getGuestToken?.();
-    if (!early) return;
+    if (!launching) return;
+    // A first visit's socket opens now too (coldstart): its connect, hello and welcome (about 0.7 s through the
+    // public tunnel) go on beside the boot, and Home's Quick Play goes out the moment Home is up. Only its match
+    // waits for the boot (the guided match's load clock, 6.3).
+    if (!early) {
+      guard('net.connect', () => net?.connect?.());
+      return;
+    }
     if (net.watch) {
       launchOffs.push(
         net.watch(S2C.MATCH_START, (m) => {
@@ -497,6 +526,9 @@ export function createApp(options = {}) {
     const deploying = (f) => {
       if (!stale()) events.emit(EV.LOAD_PROGRESS, { progress: WORLD_LOAD_SHARE + (1 - WORLD_LOAD_SHARE) * Math.min(1, Math.max(0, f)), label: 'Deploying' });
     };
+    // fx first (FX_WAIT_MAX_MS at most): its batches go in the scene before the warm-up is planned.
+    await Promise.race([Promise.resolve(ctx.fx?.whenReady?.(FX_WAIT_MAX_MS)).catch(() => false), new Promise((r) => setTimeout(r, FX_WAIT_MAX_MS))]);
+    if (stale()) return;
     // The knife's choreography is waited for alongside (KNIFE_WAIT_MAX_MS at most): never a swing without it.
     const knife = Promise.resolve(ctx.viewmodel?.whenKnifeReady?.(KNIFE_WAIT_MAX_MS)).catch(() => false);
     const warm = Promise.resolve(ctx.engine?.prepareScenes?.(deploying)).catch(() => false);
@@ -821,11 +853,17 @@ export function createApp(options = {}) {
         debug.reportError(`${entry.key}.init`, err);
       }
       if (disposed) return app;
+      if (entry.key === 'engine' && ctx.engine) prepareAhead(i);
       if (entry.key === 'net') watchLaunch();
       if (entry.key === 'environment') {
         environmentUp = true;
         startEarlyWorld();
       }
+      // A task of the page's own before the next init (coldstart): inits that return at once ran back to back in one
+      // task (2 s on the HD 4000 laptop: viewmodel to shell), and the world build's slices, the world asset's download
+      // and the workers' answers waited behind it.
+      await yieldTask();
+      if (disposed) return app;
     }
     bootStep(bootTotal);
     // The platform may have asked for silence before the audio existed.
@@ -852,6 +890,23 @@ export function createApp(options = {}) {
     frameId = env.requestFrame(onAnimationFrame);
     if (doc.hidden) onVisibility();
     return app;
+  }
+
+  /**
+   * Once the engine is up (CONTRACT 7.3, coldstart): every later subsystem whose module exports `prepare(ctx)`
+   * is told, before its own init, so work that needs only the engine starts beside the boot instead of
+   * when its init comes (fx's sheets). Each as its module arrives (the boot never waits for it); a module whose
+   * init has begun is past it; a throw is only reported.
+   * @param {number} at the engine's index in the init order
+   */
+  function prepareAhead(at) {
+    for (const entry of subsystems.slice(at + 1)) {
+      void pendingLoads.get(entry).then((loaded) => {
+        const prepare = loaded?.mod?.prepare;
+        if (disposed || ctx[entry.key] || typeof prepare !== 'function') return;
+        guard(`${entry.key}.prepare`, () => prepare(ctx));
+      });
+    }
   }
 
   /** Home's logo mark, where the splash's mark glides to (null: none on screen, a fade). */
