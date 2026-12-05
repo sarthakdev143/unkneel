@@ -3,7 +3,9 @@
 // by id, so the cut builds no soldier; a pool soldier only for one that is a corpse now (or the victim,
 // you), two spares made during the death's beat. While it plays the live roster is suspended (nothing
 // poses or updates it, its handlers find no borrowed soldier); at the end every body goes back to its
-// owner, the rest to the pool. The replay's events reach the replay's bodies.
+// owner, the rest to the pool. The replay's events reach the replay's bodies: a body it drew that its `kill` takes
+// falls as a corpse of the replay's own (Play of the Match's multi-kill, a killer's earlier kill in a killcam), never
+// one of the live match's; at the end the bodies stand again for their owners.
 // What it needs comes from entities/index.js (no static import of the entities chunk).
 
 /**
@@ -11,12 +13,28 @@
  * @param {any} d.ctx @param {any} d.env the characters' soldier env @param {any} d.players the live roster
  * @param {any} d.pool the soldier pool @param {(env: any, opts?: any) => any} d.createRemotePlayers
  * @param {(env: any, opts: any) => any} d.createSoldier @param {number} d.knifeFlinch
+ * @param {(env: any) => any} [d.createCorpses] the corpses' module (its falls), for the replay's own
  */
-export function createReplayRoster({ ctx, env, players, pool, createRemotePlayers, createSoldier, knifeFlinch }) {
+export function createReplayRoster({ ctx, env, players, pool, createRemotePlayers, createSoldier, knifeFlinch, createCorpses = null }) {
   /** @type {Map<number, any>} */
   const lent = new Map();
   let active = false;
   let warmSpare = 0;
+  /** How many soldiers the pool should hold for this replay (REPLAY_STATE `lead`'s `spares`), and its promise. */
+  let warmWant = 2;
+  let warmDone = null;
+  /** The replay's corpses: a borrowed body goes back to its owner at the end (the end restores it), a pooled one to the pool. */
+  const lentSoldiers = new Set();
+  const corpses = createCorpses
+    ? createCorpses({
+      ctx,
+      pool: {
+        release(soldier) {
+          if (!lentSoldiers.has(soldier)) pool.release(soldier);
+        },
+      },
+    })
+    : null;
   const roster = createRemotePlayers({
     ...env,
     pool: {
@@ -77,9 +95,26 @@ export function createReplayRoster({ ctx, env, players, pool, createRemotePlayer
   function end() {
     if (!active) return;
     active = false;
+    // The replay's corpses first (a borrowed one stands again below, for its owner).
+    corpses?.clear();
     roster.clear();
-    for (const [id, soldier] of lent) if (!restore(id, soldier)) pool.release(soldier);
+    for (const [id, soldier] of lent) {
+      soldier.setHighlight?.(0, 0, 0, 0, 0);
+      soldier.animator.reset();
+      if (!restore(id, soldier)) pool.release(soldier);
+    }
     lent.clear();
+    lentSoldiers.clear();
+  }
+
+  /** A body the replay drew is killed (its `kill`, as the replay shows it): it falls, as the live game's do. */
+  function fall(p) {
+    if (!corpses || p.held) return;
+    const soldier = roster.take(p.victimId);
+    if (!soldier) return;
+    if (lent.get(p.victimId) === soldier) lentSoldiers.add(soldier);
+    soldier.object.visible = true;
+    corpses.add(soldier, p.dx || 0, p.dz || 0, !!p.headshot);
   }
 
   return {
@@ -89,8 +124,13 @@ export function createReplayRoster({ ctx, env, players, pool, createRemotePlayer
     end,
     /** REPLAY_STATE: `lead` gets spare soldiers ready; `play` suspends the live roster; `end` gives it all back. */
     state(p) {
-      if (p.phase === 'lead') warmSpare = 2;
-      else if (p.active) {
+      if (p.phase === 'lead') {
+        // Spares for whoever the replay may draw without a live body (a corpse now, gone, the victim), one a frame.
+        warmWant = Math.max(2, Math.min(8, p.spares | 0));
+        warmSpare = warmWant;
+        // Play of the Match's card waits for them (p.wait): resolved when the last is made.
+        if (Array.isArray(p.wait)) p.wait.push(new Promise((resolve) => (warmDone = resolve)));
+      } else if (p.active) {
         if (!active) hideLive();
         active = true;
       } else end();
@@ -116,6 +156,9 @@ export function createReplayRoster({ ctx, env, players, pool, createRemotePlayer
           // The subject's hit: its confirmation on the body, as it saw it.
           if (p.subject) roster.flash(p.victimId);
           return;
+        case 'kill':
+          fall(p);
+          return;
         default:
       }
     },
@@ -126,10 +169,16 @@ export function createReplayRoster({ ctx, env, players, pool, createRemotePlayer
     update(dt, lodBudget) {
       if (warmSpare > 0) {
         warmSpare--;
-        if (pool.size() < 2) pool.release(createSoldier(env, { team: 0, lod: 0, weaponId: 'kr7' }));
+        if (pool.size() < warmWant) pool.release(createSoldier(env, { team: 0, lod: 0, weaponId: 'kr7' }));
+        if (warmSpare === 0 && warmDone) {
+          warmDone();
+          warmDone = null;
+        }
       }
       if (!active) return false;
-      roster.update(dt * rate(), lodBudget);
+      const step = dt * rate();
+      roster.update(step, lodBudget);
+      corpses?.update(step);
       return true;
     },
   };

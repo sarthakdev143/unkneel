@@ -209,5 +209,8 @@ test('grenades in flight between their rows; the shown time of each event', () =
   assert.equal(shownAt({ type: 'fire', id: 9, time: 1000 }, shot), 1120, 'another\'s shot when its body is drawn');
   assert.equal(shownAt({ type: 'hit', attacker: S, time: 1000 }, shot), 1000);
   assert.equal(shownAt({ type: 'explode', owner: 9, time: 1000 }, shot), 1000);
-  assert.equal(shownAt({ type: 'kill', time: 1000 }, shot), -1, 'never re-shown: the feed has it');
+  // A kill is shown to the replay's bodies (its corpse falls: REPLAY_EVENT `kill`), when its body is drawn; never to the feed.
+  assert.equal(shownAt({ type: 'kill', killer: S, time: 1000 }, shot), 1000);
+  assert.equal(shownAt({ type: 'kill', killer: 9, time: 1000 }, shot), 1120);
+  assert.equal(shownAt({ type: 'spawn', id: 9, time: 1000 }, shot), -1, 'never re-shown');
 });

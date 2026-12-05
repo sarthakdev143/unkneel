@@ -17,10 +17,16 @@
 //   - two shots for the two-shot, their labels DROPPED then FINISHED.
 // Screenshots of each death's beats, and with --video a clip (two killcams, one a two-shot).
 //
+// Play of the Match (7.5, `--only potm`): a bot's triple, its team's score limit reached by its third kill, so the
+// match ends on it. Asserted: the title card in BEAT after it, the cut into the star's eyes, its victims' bodies drawn
+// and the crosshair on the last one at the moment (RENDERED PIXELS), no program linked on a frame of it, the app in
+// `live` until it is over, then `postmatch` (the Debrief). With `--video`: the owner's clip of it, its sound the game's
+// own (the page's Web Audio rendered in the same lockstep through an OfflineAudioContext: --audio <file.wav> too).
+//
 // CI: tools/lib/chrome.mjs picks the Chrome and its WebGL (UNKNEEL_GL=swiftshader on a runner); the lockstep makes
 // software WebGL's slow frames harmless, and only the frame-cost comparison is reported there instead of failed.
 //   npx vite build && node tools/killcam-check.mjs [--port 3173] [--dist dist] [--quality low] [--shots <dir>]
-//        [--only gun,knife,...] [--view 1280x720] [--video <file.mp4>] [--headed]
+//        [--only gun,knife,...,potm] [--view 1280x720] [--video <file.mp4>] [--headed]
 import { chromium } from 'playwright-core';
 import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -42,6 +48,8 @@ const QUALITY = arg('quality', 'low');
 const SHOTS = resolve(arg('shots', '.shots/killcam'));
 const ONLY = arg('only', '') ? new Set(arg('only', '').split(',')) : null;
 const VIDEO = arg('video', '');
+/** The clip's sound: the page's own audio, rendered offline in the lockstep (video runs only; the page is not muted then). */
+const AUDIO = !!VIDEO && !process.argv.includes('--no-audio');
 /** Software WebGL (CI's SwiftShader): frame costs are a runner's, not a player's. */
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
 const imp = (p) => import(pathToFileURL(resolve(ROOT, p)).href);
@@ -55,6 +63,7 @@ const { BUTTON, KNIFE_SLOT, RAY, ZONE, TICK_MS, PHASE } = await imp('shared/cons
 const { eyeHeight, chestHeight, headHeight } = await imp('shared/pose.js');
 const { yawFromDir, pitchFromDir } = await imp('shared/math.js');
 const { WEAPONS } = await imp('shared/weapons.js');
+const { heldGunDef } = await imp('shared/playerState.js');
 
 /** The page's size (`--view 821x462` on CI, CrazyGames' smallest frame: software WebGL pays per pixel). */
 const [VIEW_W, VIEW_H] = String(arg('view', '1280x720')).split('x').map(Number);
@@ -108,9 +117,10 @@ const TAKE_OVER = () => {
       // What a slow frame did: buffers, textures or programs made (a hitch's cause), the scene's soldier count.
       const made = { geometries: info.memory.geometries - g0, textures: info.memory.textures - x0, programs: (info.programs || []).length - p0 };
       const r = ctx.game.getReplay?.();
-      last = { mode: ctx.game.getCameraMode(), app: ctx.app.getState(), dead: !!ctx.game.getDeathInfo(), ms, replay: r ? { phase: r.phase, label: r.label, shot: r.shot, shots: r.shots, progress: r.progress, held: r.held, killer: r.killerName, dropper: r.dropperName } : null };
+      last = { mode: ctx.game.getCameraMode(), app: ctx.app.getState(), dead: !!ctx.game.getDeathInfo(), ms, replay: r ? { kind: r.kind, subject: r.subjectId, phase: r.phase, label: r.label, shot: r.shot, shots: r.shots, progress: r.progress, held: r.held, killer: r.killerName, dropper: r.dropperName } : null };
       if (ms > 30) last.slow = made;
       last.linked = made.programs;
+      last.made = made.geometries + made.textures;
       window.__costs.push([last.mode, ms]);
       if (!window.__worst[last.mode] || ms > window.__worst[last.mode].ms) window.__worst[last.mode] = { ms: +ms.toFixed(1), made, frame: window.__costs.length };
     }
@@ -120,9 +130,9 @@ const TAKE_OVER = () => {
 };
 
 /** In the page, at the moment: is the victim's replay body drawn, and where is it from the crosshair? */
-const PIXELS = () => {
+const PIXELS = (victimId) => {
   const ctx = window.__bl.ctx;
-  const id = ctx.game.getLocalId();
+  const id = victimId || ctx.game.getLocalId();
   const soldier = ctx.characters._dev.replaySoldier(id);
   if (!soldier) return { body: -1, off: -1, why: 'no replay body for the victim' };
   const r = ctx.engine.renderer;
@@ -164,6 +174,116 @@ const PIXELS = () => {
   return { body: Math.round(changed / (css * css)), off: Math.round(off), inFront: ndc.z < 1 };
 };
 
+/** The page's audio is being rendered in the lockstep (a video run with --audio). */
+let audioOn = false;
+/**
+ * In the page, before anything loads: its AudioContext is an OfflineAudioContext the script renders a frame at a time
+ * (suspend at the next frame's time, resume), so the clip's sound is the game's own at the frames' times, whatever a
+ * frame costs to draw. A Proxy: the engine makes its nodes through the context's factory methods (no constructors).
+ */
+const AUDIO_CAPTURE = () => {
+  const SR = 48000;
+  const SECONDS = 90;
+  const OAC = window.OfflineAudioContext;
+  const cap = { on: false, oac: null, t: 0, rendering: null, played: [] };
+  window.__audioCap = cap;
+  function FakeAudioContext() {
+    const oac = new OAC(2, SR * SECONDS, SR);
+    cap.oac = oac;
+    return new Proxy(oac, {
+      get(target, key) {
+        if (key === 'state') return cap.on ? 'running' : 'suspended';
+        if (key === 'resume' || key === 'suspend' || key === 'close') return () => Promise.resolve();
+        if (key === 'baseLatency' || key === 'outputLatency') return 0;
+        if (key === 'createBufferSource') {
+          return () => {
+            const node = target.createBufferSource();
+            const start = node.start.bind(node);
+            node.start = (...a) => {
+              if (cap.on && node.buffer) cap.played.push({ t: target.currentTime, len: +node.buffer.duration.toFixed(3), tag: node.buffer.__id || '' });
+              return start(...a);
+            };
+            return node;
+          };
+        }
+        const v = Reflect.get(target, key, target);
+        return typeof v === 'function' ? v.bind(target) : v;
+      },
+      set(target, key, value) {
+        target[key] = value;
+        return true;
+      },
+    });
+  }
+  window.AudioContext = FakeAudioContext;
+  window.webkitAudioContext = FakeAudioContext;
+  const q = (t) => Math.round((t * SR) / 128) * (128 / SR);
+  /** The rendering starts now (audio time 0 = this frame). */
+  window.__audioStart = async (dt) => {
+    cap.on = true;
+    cap.t = q(dt);
+    const p = cap.oac.suspend(cap.t);
+    cap.rendering = cap.oac.startRendering();
+    await p;
+  };
+  /** One frame on: rendered up to the next frame's time (a quantum's rounding). */
+  window.__audioAdvance = async (dt) => {
+    if (!cap.on) return;
+    // Past the context's end there is no more sound to render: the clip is longer than the window.
+    if (cap.t + dt >= cap.oac.length / SR) {
+      cap.on = false;
+      console.warn(`the clip is longer than the audio window (${SECONDS} s): the sound stops there`);
+      return;
+    }
+    const next = q(cap.t + dt);
+    if (next <= cap.oac.currentTime) {
+      cap.t += dt;
+      return;
+    }
+    cap.t += dt;
+    const p = cap.oac.suspend(next);
+    cap.oac.resume();
+    await p;
+  };
+  /** The sound from `from` s to `to` s of the rendering, as a 16-bit stereo WAV (base64). */
+  window.__audioFinish = async (from, to) => {
+    cap.on = false;
+    cap.oac.resume();
+    const buf = await cap.rendering;
+    const a = Math.max(0, Math.floor(from * SR));
+    const b = Math.min(buf.length, Math.floor(to * SR));
+    const n = Math.max(0, b - a);
+    const L = buf.getChannelData(0);
+    const R = buf.getChannelData(1);
+    const out = new DataView(new ArrayBuffer(44 + n * 4));
+    const str = (o, s) => [...s].forEach((c, i) => out.setUint8(o + i, c.charCodeAt(0)));
+    str(0, 'RIFF');
+    out.setUint32(4, 36 + n * 4, true);
+    str(8, 'WAVEfmt ');
+    out.setUint32(16, 16, true);
+    out.setUint16(20, 1, true);
+    out.setUint16(22, 2, true);
+    out.setUint32(24, SR, true);
+    out.setUint32(28, SR * 4, true);
+    out.setUint16(32, 4, true);
+    out.setUint16(34, 16, true);
+    str(36, 'data');
+    out.setUint32(40, n * 4, true);
+    let peak = 0;
+    for (let i = 0; i < n; i++) {
+      const l = Math.max(-1, Math.min(1, L[a + i]));
+      const r = Math.max(-1, Math.min(1, R[a + i]));
+      peak = Math.max(peak, Math.abs(l), Math.abs(r));
+      out.setInt16(44 + i * 4, l * 32767, true);
+      out.setInt16(46 + i * 4, r * 32767, true);
+    }
+    const bytes = new Uint8Array(out.buffer);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return { b64: btoa(bin), peak, played: cap.played.length };
+  };
+};
+
 let failures = 0;
 const report = [];
 /** The page's console errors (the game reports every caught error there), newest last, deduplicated. */
@@ -195,6 +315,8 @@ async function step(page, n = 1) {
     server.rooms.pump();
     await sleep(2);
     last = await page.evaluate(([dt]) => window.__step(1, dt), [DT]);
+    // The audio capture's clock is in seconds (the OfflineAudioContext's); DT is the step's milliseconds.
+    if (audioOn) await page.evaluate(([dt]) => window.__audioAdvance(dt), [DT / 1000]);
   }
   return last;
 }
@@ -259,15 +381,59 @@ function spotAt(match, me, dist) {
 function place(p, at) {
   Object.assign(p.state, { x: at.x, y: at.y, z: at.z, vx: 0, vy: 0, vz: 0, spawnProt: 0 });
 }
+/** A brain that holds its pose and does nothing: a bot out of the staged moment stands still. */
+function stillBrain(bot) {
+  bot.brain = {
+    think() {
+      const s = bot.state;
+      return { buttons: 0, yaw: s.yaw, pitch: s.pitch, slot: s.slot };
+    },
+    onEvent() {},
+    dispose() {},
+  };
+}
+
+/**
+ * The trigger of a gun that fires on a press (semi, pump, bolt): held down, it fires once and never
+ * again. The press is made fresh every other tick, and never while the weapon is still coming up: a
+ * press made during a draw is remembered for FIRE_BUFFER (0.1 s) only, and the sidearm that comes up
+ * on the knees (RISE) takes longer than that to draw.
+ * @returns {(s: any, want: number, buttons: number) => number} the buttons for this tick
+ */function pressTrigger() {
+  let up = true;
+  return (s, want, buttons) => {
+    if (!want || !buttons) {
+      up = true;
+      return 0;
+    }
+    const def = heldGunDef(s);
+    if (def && def.fireMode !== 'auto') {
+      if (s.switchTimer > 0) {
+        up = true;
+        return 0;
+      }
+      if (up) {
+        up = false;
+        return buttons;
+      }
+      up = true;
+      return 0;
+    }
+    return buttons;
+  };
+}
+
 /** A brain that faces `target` and holds `buttons` (with `slot`), aiming at its chest or its head. */
 function aimBrain(bot, target, { buttons = BUTTON.FIRE, slot = 0, zone = 'chest' } = {}) {
+  const trigger = pressTrigger();
   bot.brain = {
     think() {
       const s = bot.state;
       const t = target.state;
       const ey = s.y + eyeHeight(s.crouchT);
       const ty = t.y + (zone === 'head' ? headHeight(t.crouchT) : chestHeight(t.crouchT));
-      return { buttons: target.state.alive ? buttons : 0, yaw: yawFromDir(t.x - s.x, t.z - s.z), pitch: pitchFromDir(t.x - s.x, ty - ey, t.z - s.z), slot };
+      const want = t.alive ? buttons : 0;
+      return { buttons: trigger(s, want, buttons), yaw: yawFromDir(t.x - s.x, t.z - s.z), pitch: pitchFromDir(t.x - s.x, ty - ey, t.z - s.z), slot };
     },
     onEvent() {},
     dispose() {},
@@ -371,6 +537,7 @@ async function followDeath(page, name, { expectKillcam = true, shots = 1, onLead
   const wantLabels = shots > 1 ? ['dropped', 'finished'] : null;
   if (wantLabels && rec.labels.join() !== wantLabels.join()) fail(`${name}: labels ${rec.labels.join()} (want ${wantLabels.join()})`);
   if (rec.linked) fail(`${name}: ${rec.linked} shader program(s) linked on a frame of the replay`);
+  if (rec.uploads) console.log(`INFO ${name}: buffers or maps uploaded on frames of the visible replay at ${rec.uploads.join(', ')} s`);
   if (key) {
     if (!(rec.keyEnded > 0 && rec.keyEnded <= 3)) fail(`${name}: ${key} did not end the replay (${rec.keyEnded})`);
     if (key === 'KeyL' && rec.panel !== 'loadout') fail(`${name}: L opened ${rec.panel}, not the loadout board`);
@@ -413,8 +580,9 @@ async function untilDowned(page, me, limit = 6) {
 }
 
 /** A page in a match of `mode`, the bots idle, the clocks taken over. */
-async function openMatch(mode) {
+async function openMatch(mode, { bots = 3, audio = false } = {}) {
   const context = await browser.newContext({ viewport: VIEW });
+  if (audio) await context.addInitScript(AUDIO_CAPTURE);
   const page = await context.newPage();
   page.on('pageerror', (e) => console.log('[pageerror]', e.message));
   page.on('console', (msg) => {
@@ -425,9 +593,25 @@ async function openMatch(mode) {
     console.log(`INFO page console error: ${text}`);
   });
   stepped = false;
-  await page.goto(`http://127.0.0.1:${PORT}/?mute=1&autoplay=1&map=drydock&bots=3${mode === 'rise' ? '&mode=rise' : ''}&quality=${QUALITY}`);
-  await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'live', null, { timeout: 240000, polling: 250 });
-  const room = server.rooms.get(await page.evaluate(() => window.__bl.ctx.game.getRoom()?.code || null));
+  await page.goto(`http://127.0.0.1:${PORT}/?${audio ? '' : 'mute=1&'}autoplay=1&map=drydock&bots=${bots}${mode === 'rise' ? '&mode=rise' : ''}&quality=${QUALITY}`);
+  try {
+    await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'live', null, { timeout: 240000, polling: 250 });
+  } catch (err) {
+    const where = await page.evaluate(() => ({ app: window.__bl?.ctx?.app?.getState?.(), room: window.__bl?.ctx?.game?.getRoom?.()?.code || null, phase: window.__bl?.ctx?.game?.getPhase?.(), panel: window.__bl?.ctx?.shell?.getPanel?.() || null })).catch(() => null);
+    await shot(page, `never-live-${mode}`);
+    console.log(`INFO the page never went live: ${JSON.stringify(where)}; console errors ${JSON.stringify(consoleErrors.slice(-3))}`);
+    await context.close();
+    throw err;
+  }
+  const code = await page.evaluate(() => window.__bl.ctx.game.getRoom()?.code || null);
+  let room = server.rooms.get(code);
+  if (!room) {
+    // Say what the page and the server hold, then take the server's one room with a match (this script's own server).
+    const page0 = await page.evaluate(() => ({ app: window.__bl.ctx.app.getState(), room: window.__bl.ctx.game.getRoom(), match: !!window.__bl.ctx.game.getMatch?.() }));
+    const all = [...(server.rooms.rooms?.values?.() || [])];
+    console.log(`INFO no room for code ${code}: page ${JSON.stringify(page0).slice(0, 300)}; server rooms ${all.map((r) => `${r.code}:${r.match ? 'match' : 'lobby'}`).join(', ')}`);
+    room = all.find((r) => r.match) || null;
+  }
   const live = liveMatch(room);
   held = live.match;
   hold();
@@ -452,6 +636,8 @@ async function openMatch(mode) {
   for (const b of live.bots) b.brain = IDLE_BRAIN;
   // The local player stands still (its input is the autoplay's: replaced).
   await page.evaluate(() => window.__bl.ctx.input.setOverride(() => ({ buttons: 0, dx: 0, dy: 0, slot: 0 })));
+  // The clip's sound: unlocked as a click would (the page's first gesture), rendered from the clip's start.
+  if (audio) await page.evaluate(() => window.__bl.ctx.debug.exec('audio.unlock'));
   await sleep(1500);
   // From here on one timeline, stepped: the server's from now, the page's from its now.
   vt = performance.now();
@@ -582,6 +768,316 @@ async function bleedOut(m, name) {
   return followDeath(page, name);
 }
 
+/** A clear spot `dist` m from `from` along spotAt's angle `a`, searched within ±`spread` rad of it. */
+function spotToward(match, from, a, dist, spread = 0.6) {
+  for (let k = 0; k <= 12; k++) {
+    for (const sign of k ? [1, -1] : [1]) {
+      const at = spotAtAngle(match, from, dist, a + sign * k * (spread / 12));
+      if (at) return at;
+    }
+  }
+  return null;
+}
+function spotAtAngle(match, me, dist, a) {
+  const w = match.world;
+  const s = me.state;
+  const x = s.x + Math.sin(a) * dist;
+  const z = s.z + Math.cos(a) * dist;
+  if (!free(w, x, s.y, z)) return null;
+  if (!w.lineOfSight(s.x, s.y + 1.6, s.z, x, s.y + 1.6, z, RAY.ALL) || !w.lineOfSight(s.x, s.y + 1.0, s.z, x, s.y + 1.0, z, RAY.ALL)) return null;
+  for (let d = 0.5; d < dist; d += 0.5) if (!free(w, s.x + Math.sin(a) * d, s.y, s.z + Math.cos(a) * d)) return null;
+  return { x, y: s.y, z };
+}
+const wrapPi = (v) => Math.atan2(Math.sin(v), Math.cos(v));
+/**
+ * A brain that turns to each target in turn at a human's rate (never a snap: the replay is its eyes), and fires once it
+ * is on it; the next target when that one is down.
+ */
+function sweepBrain(bot, targets, { rate = 4.5, within = 0.03 } = {}) {
+  let i = 0;
+  const trigger = pressTrigger();
+  bot.brain = {
+    think(dt) {
+      const s = bot.state;
+      while (i < targets.length && !targets[i].state.alive) i++;
+      const t = targets[i];
+      if (!t) return { buttons: 0, yaw: s.yaw, pitch: s.pitch, slot: 0 };
+      const ey = s.y + eyeHeight(s.crouchT);
+      const ty = t.state.y + chestHeight(t.state.crouchT);
+      const wantYaw = yawFromDir(t.state.x - s.x, t.state.z - s.z);
+      const wantPitch = pitchFromDir(t.state.x - s.x, ty - ey, t.state.z - s.z);
+      const step = rate * (dt > 0 && dt < 1 ? dt : DT / 1000);
+      const dy = wrapPi(wantYaw - s.yaw);
+      const yaw = s.yaw + Math.max(-step, Math.min(step, dy));
+      const pitch = s.pitch + Math.max(-step, Math.min(step, wantPitch - s.pitch));
+      const on = Math.abs(wrapPi(wantYaw - yaw)) < within && Math.abs(wantPitch - pitch) < within;
+      return { buttons: trigger(s, on ? BUTTON.FIRE : 0, BUTTON.FIRE), yaw, pitch, slot: 0 };
+    },
+    onEvent() {},
+    dispose() {},
+  };
+}
+
+/**
+ * Set up Play of the Match's triple: the local player's teammate (the star) beside it, three enemies in a fan ahead of
+ * them, the score limit its team's score plus three. Returns what it placed, or null.
+ */
+async function stagePotm(m) {
+  const { page, me, bots, match } = m;
+  await untilAlive(page, me);
+  const star = bots.find((b) => b.state.team === me.state.team);
+  const foes = bots.filter((b) => b.state.team !== me.state.team).slice(0, 3);
+  if (!star || foes.length < 3) return null;
+  // An open arena: from the map's spawn points (the local player's own spot first), the first way round with three
+  // clear spots in a fan 10-14 m off. The live part is filmed from a spectator's pose behind the star (the free camera).
+  const spawns = match.mapDef.spawns;
+  // Never the local player's own spot (its body would stand in the star's eye in the replay), nor a fan it stands in.
+  const others = [...match.players.values()].filter((p) => p !== star && !foes.includes(p) && p.state.alive);
+  const clearOf = (from, to) => others.every((p) => {
+    const dx = to.x - from.x;
+    const dz = to.z - from.z;
+    const len = Math.hypot(dx, dz) || 1;
+    const px = p.state.x - from.x;
+    const pz = p.state.z - from.z;
+    const along = (px * dx + pz * dz) / len;
+    return Math.hypot(px, pz) > 3 && (along < -1 || along > len + 1 || Math.abs(px * dz - pz * dx) / len > 2);
+  });
+  const starts = [...spawns.ffa, ...spawns.alpha, ...spawns.bravo].filter((p) => Math.hypot(p.x - me.state.x, p.z - me.state.z) > 6);
+  const probe = { state: { x: 0, y: 0, z: 0 } };
+  for (const at0 of starts) {
+    Object.assign(probe.state, { x: at0.x, y: at0.y, z: at0.z });
+    if (!free(match.world, at0.x, at0.y, at0.z)) continue;
+    for (let k = 0; k < 16; k++) {
+      const a = (k / 16) * Math.PI * 2;
+      const spots = [];
+      for (const [off, d] of [[-0.42, 12], [0.06, 13.5], [0.46, 10.5]]) {
+        const at = spotToward(match, probe, a + off, d, 0.22);
+        if (!at || !clearOf(probe.state, at)) break;
+        spots.push(at);
+      }
+      if (spots.length < 3) continue;
+      // The spectator: 3.2 m behind and 1 m to the side of the star, a little above its eye.
+      const cam = spotToward(match, probe, a + Math.PI + 0.3, 3.2, 0.4);
+      if (!cam) continue;
+      place(star, { x: at0.x, y: at0.y, z: at0.z });
+      star.__arena = { a, cam: { x: cam.x, y: cam.y + 2.05, z: cam.z, yaw: yawFromDir(Math.sin(a) * 12 + at0.x - cam.x, Math.cos(a) * 12 + at0.z - cam.z), pitch: -0.08 } };
+      return finishStage(match, star, foes, spots, a);
+    }
+  }
+  return null;
+}
+function finishStage(match, star, foes, spots, a) {
+  {
+    foes.forEach((f, i) => place(f, spots[i]));
+    for (const f of foes) aimBrain(f, star, { buttons: 0 });
+    // The star faces the fan's middle, still: the sweep turns it from there.
+    const mid = { state: { x: star.state.x + Math.sin(a) * 10, y: star.state.y, z: star.state.z + Math.cos(a) * 10, crouchT: 0, alive: true } };
+    aimBrain(star, mid, { buttons: 0 });
+    const idx = star.state.team - 1;
+    match.settings.scoreLimit = Math.max(match.teamScores[0], match.teamScores[1]) + 3;
+    if (match.teamScores[idx] < Math.max(match.teamScores[0], match.teamScores[1])) match.settings.scoreLimit = match.teamScores[idx] + 3;
+    return { star, foes, a };
+  }
+}
+/** The live part seen from the arena's spectator pose (the free camera), until Play of the Match's card is up. */
+const spectate = (page, pose) => page.evaluate((p) => window.__bl.ctx.game.setFreeCamera(p), pose);
+
+/** Play of the Match: the triple, the match's end on it, the title card, the replay from the star's eyes, the Debrief. */
+async function potmStage(m, name, { film = null } = {}) {
+  const { page } = m;
+  const set = await stagePotm(m);
+  if (!set) {
+    fail(`${name}: no room for the triple`);
+    return null;
+  }
+  const { star, foes } = set;
+  // Only the star fights: the bots out of the staged moment stand still, so the match ends on its
+  // triple and not on a kill another bot made (the score limit is three kills away).
+  for (const other of m.bots) if (other !== star && !foes.includes(other)) stillBrain(other);
+  await spectate(page, star.__arena.cam);
+  if (film) await film.run(page, 1.6);
+  else await step(page, 90);
+  for (const p of [star, ...foes]) p.state.spawnProt = 0;
+  for (const f of foes) f.state.health = 60;
+  sweepBrain(star, foes);
+  // The moment is the star's three kills, not the three foes lying still: a killed bot respawns, and
+  // by the time the third kill lands the first one is back on its feet.
+  const kills = star.score.kills;
+  return followPotm(m, name, { film, star, victim: foes[2], done: () => star.score.kills - kills >= 3 });
+}
+
+/**
+ * A brain that takes its targets in turn, each `until` it is downed or dead, turning at a human's rate (RISE's Play of
+ * the Match: drop one, drop another, finish the first).
+ */
+function chainBrain(bot, steps, { rate = 4.5, within = 0.03 } = {}) {
+  let i = 0;
+  const done = (s) => (s.until === 'down' ? s.target.state.downed || !s.target.state.alive : !s.target.state.alive);
+  const trigger = pressTrigger();
+  bot.brain = {
+    think(dt) {
+      const s = bot.state;
+      while (i < steps.length && done(steps[i])) i++;
+      const step = steps[i];
+      if (!step) return { buttons: 0, yaw: s.yaw, pitch: s.pitch, slot: 0 };
+      const t = step.target.state;
+      const ey = s.y + eyeHeight(s.crouchT);
+      const ty = t.y + chestHeight(t.crouchT);
+      const wantYaw = yawFromDir(t.x - s.x, t.z - s.z);
+      const wantPitch = pitchFromDir(t.x - s.x, ty - ey, t.z - s.z);
+      const turn = rate * (dt > 0 && dt < 1 ? dt : DT / 1000);
+      const yaw = s.yaw + Math.max(-turn, Math.min(turn, wrapPi(wantYaw - s.yaw)));
+      const pitch = s.pitch + Math.max(-turn, Math.min(turn, wantPitch - s.pitch));
+      const on = Math.abs(wrapPi(wantYaw - yaw)) < within && Math.abs(wantPitch - pitch) < within;
+      return { buttons: trigger(s, on ? BUTTON.FIRE : 0, BUTTON.FIRE), yaw, pitch, slot: s.slot };
+    },
+    onEvent() {},
+    dispose() {},
+  };
+}
+
+/**
+ * RISE's Play of the Match: the star is dropped by the enemy in the middle, drops it back from its knees (it rises),
+ * drops a second enemy and finishes the first: that finish is its team's last kill (the score limit). Its chain: two
+ * takedowns, a rise, the deciding kill.
+ */
+async function potmRise(m, name, { film = null } = {}) {
+  const { page, match } = m;
+  const set = await stagePotm(m);
+  if (!set) {
+    fail(`${name}: no room for the moment`);
+    return null;
+  }
+  const { star, foes } = set;
+  const [b, a] = foes;
+  await spectate(page, star.__arena.cam);
+  if (film) await film.run(page, 1.2);
+  else await step(page, 60);
+  for (const p of [star, ...foes]) p.state.spawnProt = 0;
+  star.state.health = 30;
+  a.state.health = 40;
+  b.state.health = 40;
+  // Only the star fights: every other bot stands still, so no other kill can end the match before the
+  // moment does (the score limit is one kill away, and the match ends on whoever reaches it).
+  for (const other of m.bots) if (other !== star && other !== a) stillBrain(other);
+  const frame = film ? () => film.frame(page) : () => step(page);
+  // The enemy in the middle drops the star (its chest: a drop, never a head's kill), then holds its fire.
+  aimBrain(a, star);
+  const say = (p) => ({ id: p.id, alive: p.state.alive, downed: p.state.downed, hp: Math.round(p.state.health), prot: +(p.state.spawnProt || 0).toFixed(2), w: p.state.weapons?.[p.state.slot] || p.state.slot, ammo: p.state.ammo?.[p.state.slot], reload: p.state.reloadPhase });
+  for (let i = 0; i < 240 && !star.state.downed; i++) {
+    await frame();
+    if (i % 60 === 59) console.log(`   ${name}: dropping the star: ${JSON.stringify([say(star), say(a)])}`);
+  }
+  if (!star.state.downed) {
+    fail(`${name}: the star was never dropped (${JSON.stringify([say(star), say(a)])})`);
+    return null;
+  }
+  aimBrain(a, star, { buttons: 0 });
+  for (let i = 0; i < (film ? 12 : 24); i++) await frame();
+  // From its knees: the dropper, then the one on the left, then the dropper finished (its grace gone).
+  match.settings.scoreLimit = match.teamScores[star.state.team - 1] + 1;
+  chainBrain(star, [{ target: a, until: 'down' }, { target: b, until: 'down' }, { target: a, until: 'dead' }]);
+  stillBrain(a);
+  const graceOff = setInterval(() => {
+    if (a.state.downed) a.downGraceUntil = 0;
+    if (b.state.downed) b.downGraceUntil = 0;
+  }, 20);
+  try {
+    // The moment ends with the star's own elimination (the finish of the dropper): a killed bot
+    // respawns, so "the dropper is down" stops being true before the card is up.
+    const kills = star.score.kills;
+    return await followPotm(m, name, { film, star, victim: a, done: () => star.score.kills - kills >= 1, rose: true });
+  } finally {
+    clearInterval(graceOff);
+  }
+}
+
+/** After the staged moment: its end (`done`), the card, the replay, the Debrief; checked, the beats kept. */
+async function followPotm(m, name, { film = null, star, victim, done, rose = false }) {
+  const { page } = m;
+  const rec = { name, star: star.id, frames: 0, killedAt: -1, titleAt: -1, firstReplay: -1, lastReplay: -1, postmatch: -1, pixels: null, replayMs: [], linked: 0 };
+  let t = 0;
+  const shots = { title: false, cut: false, mid: false, moment: false };
+  for (let i = 0; i < 60 * 20; i++) {
+    const f = film ? await film.frame(page) : await step(page);
+    t += film ? 2 / 60 : 1 / 60;
+    rec.frames++;
+    if (rec.killedAt < 0 && done()) {
+      rec.killedAt = t;
+      star.brain = IDLE_BRAIN;
+    }
+    const r = f.replay;
+    if (r && r.kind === 'potm') {
+      if (r.phase === 'title' && rec.titleAt < 0) rec.titleAt = t;
+      // The spectator's camera goes under the card (it would hold the replay off the screen: 'free' first).
+      if (r.phase === 'title' && t - rec.titleAt > 0.15 && !rec.unspectated) {
+        rec.unspectated = true;
+        await spectate(page, null);
+      }
+      if (!film && r.phase === 'title' && !shots.title && t - rec.titleAt > 0.3) {
+        shots.title = true;
+        await shot(page, `${name}-1-title`);
+        rec.card = await page.evaluate(() => document.querySelector('.hud-kc__card.is-on')?.textContent || '');
+      }
+      rec.subject = r.subject;
+    }
+    if (f.mode === 'replay') {
+      if (rec.firstReplay < 0) rec.firstReplay = t;
+      rec.lastReplay = t;
+      rec.replayMs.push(f.ms);
+      if (f.linked > 0) rec.linked += f.linked;
+      if (f.app !== 'live') rec.notLive = f.app;
+      // Buffers or maps uploaded on a frame the player sees (after the card): a hitch the warm missed.
+      if (f.made > 0 && r && r.phase === 'play') (rec.uploads ||= []).push(+(t - rec.firstReplay).toFixed(2));
+      if (!rec.worst || f.ms > rec.worst.ms) rec.worst = { at: +(t - rec.firstReplay).toFixed(3), ms: +f.ms.toFixed(1), made: f.slow || null };
+      if (!film && !shots.cut && r && r.progress > 0.03) {
+        shots.cut = true;
+        await shot(page, `${name}-2-cut`);
+      }
+      if (!film && !shots.mid && r && r.progress > 0.45) {
+        shots.mid = true;
+        await shot(page, `${name}-3-mid`);
+      }
+      if (!shots.moment && r && r.held && r.progress > 0.86) {
+        shots.moment = true;
+        if (!film) await shot(page, `${name}-4-moment`);
+        rec.pixels = await page.evaluate(PIXELS, victim.id);
+        rec.words = await page.evaluate(() => [...(window.__bl.ctx.game.getReplay()?.words || [])]);
+      }
+    }
+    if (f.app === 'postmatch' && rec.postmatch < 0) rec.postmatch = t;
+    if (rec.postmatch > 0 && t - rec.postmatch > (film ? 1.6 : 1.2)) {
+      if (!film) await shot(page, `${name}-5-debrief`);
+      break;
+    }
+  }
+  const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
+  rec.replayMean = +mean(rec.replayMs).toFixed(2);
+  rec.replayMax = +Math.max(0, ...rec.replayMs).toFixed(2);
+  delete rec.replayMs;
+  console.log(`   ${name}: triple done at ${rec.killedAt.toFixed(2)} s, card at ${rec.titleAt.toFixed(2)} s ("${rec.card || ''}"), replay ${rec.firstReplay.toFixed(2)}..${rec.lastReplay.toFixed(2)} s, Debrief at ${rec.postmatch.toFixed(2)} s, pixels ${JSON.stringify(rec.pixels)}, replay frame ${rec.replayMean} / ${rec.replayMax} ms (worst ${JSON.stringify(rec.worst)})`);
+  if (rose && !(rec.words || []).includes('Risen')) fail(`${name}: the moment's words ${JSON.stringify(rec.words)} do not say Risen`);
+  if (rec.killedAt < 0) {
+    fail(`${name}: the moment never finished`);
+    return rec;
+  }
+  if (rec.subject !== undefined && rec.subject !== star.id) fail(`${name}: the replay is ${rec.subject}'s, not the star's (${star.id})`);
+  if (rec.titleAt < 0) fail(`${name}: no title card`);
+  else if (rec.titleAt - rec.killedAt > 0.7) fail(`${name}: the card ${(rec.titleAt - rec.killedAt).toFixed(2)} s after the last kill`);
+  if (rec.card !== undefined && !/play of the match/i.test(rec.card)) fail(`${name}: the card says "${rec.card}"`);
+  if (rec.firstReplay < 0) fail(`${name}: no replay`);
+  if (rec.linked) fail(`${name}: ${rec.linked} shader program(s) linked on a frame of the replay`);
+  if (rec.notLive) fail(`${name}: the app was ${rec.notLive} during the replay`);
+  const len = rec.lastReplay - rec.firstReplay;
+  if (rec.firstReplay > 0 && (len < 4.5 || len > 7.6)) fail(`${name}: the replay ran ${len.toFixed(2)} s`);
+  if (rec.postmatch < 0) fail(`${name}: never reached the Debrief`);
+  else if (rec.postmatch < rec.lastReplay) fail(`${name}: the Debrief came before the replay ended`);
+  if (!rec.pixels) fail(`${name}: never reached the moment`);
+  else if (rec.pixels.body < 80) fail(`${name}: the last victim's body drew ${rec.pixels.body} px at the moment`);
+  else if (rec.pixels.off > 40) fail(`${name}: the crosshair ${rec.pixels.off} px off the last victim`);
+  return rec;
+}
+
 /** Diagnostics: the cost of the local player's own first shot (the first-person shot path, cold). */
 async function firstShot(m) {
   const { page, me } = m;
@@ -613,7 +1109,9 @@ const costs = (page) => page.evaluate(() => {
 
 const want = (name) => !ONLY || ONLY.has(name);
 try {
-  if (VIDEO) {
+  if (VIDEO && ONLY && (ONLY.has('potm') || ONLY.has('potm-rise'))) {
+    await recordPotmVideo();
+  } else if (VIDEO) {
     await recordVideo();
   } else {
     if (['gun', 'headshot', 'knife', 'frag', 'ads', 'skip', 'board', 'scoped', 'fall', 'left'].some(want)) {
@@ -645,6 +1143,32 @@ try {
       }
       report.push({ name: `tdm-${QUALITY}`, programs: [before.length, after.length], made, costs: c });
       await m.context.close();
+    }
+    if (want('potm')) {
+      console.log(`Play of the Match at ${QUALITY}`);
+      const m = await openMatch('tdm', { bots: 5 });
+      const before = await programs(m.page);
+      report.push(await potmStage(m, `potm-${QUALITY}`));
+      const after = await programs(m.page);
+      const c = await costs(m.page);
+      const made = after.filter((x) => !before.includes(x));
+      console.log(`   programs ${before.length} -> ${after.length}${made.length ? ` (new: ${made.join(', ')})` : ''}; frame cost by camera mode ${JSON.stringify(c)}`);
+      if (c.replay && c.first && c.replay.mean > c.first.mean * 1.1 + 0.5) {
+        if (SOFTWARE) console.log(`INFO replay frames ${c.replay.mean} ms against ${c.first.mean} ms alive (software WebGL: timing reported only)`);
+        else fail(`potm: replay frames ${c.replay.mean} ms against ${c.first.mean} ms alive`);
+      }
+      report.push({ name: `potm-${QUALITY}-costs`, programs: [before.length, after.length], made, costs: c });
+      await m.context.close();
+    }
+    if (want('potm-rise')) {
+      console.log(`Play of the Match, RISE, at ${QUALITY}`);
+      try {
+        const m = await openMatch('rise', { bots: 5 });
+        report.push(await potmRise(m, `potm-rise-${QUALITY}`));
+        await m.context.close();
+      } catch (err) {
+        fail(`potm-rise: ${String(err.message || err).split('\n')[0]}`);
+      }
     }
     if (['twoshot', 'bleed'].some(want)) {
       console.log(`RISE at ${QUALITY}`);
@@ -744,4 +1268,72 @@ async function recordVideo() {
   execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-framerate', '30', '-i', join(frames, 'f%05d.jpg'), '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '18', '-movflags', '+faststart', out]);
   console.log(`video: ${n} frames (${(n / 30).toFixed(1)} s) -> ${out}`);
   report.push({ name: 'video', frames: n, seconds: +(n / 30).toFixed(1), out });
+}
+
+/**
+ * The owner's clip of Play of the Match: the triple from the local player's eyes (its teammate's), the match's end on
+ * it, the title card, the replay, the Debrief; 30 fps, and its sound the page's own (AUDIO_CAPTURE), cut to the frames.
+ */
+async function recordPotmVideo() {
+  const frames = join(SHOTS, 'potm-frames');
+  rmSync(frames, { recursive: true, force: true });
+  mkdirSync(frames, { recursive: true });
+  let n = 0;
+  const rise = ONLY.has('potm-rise');
+  const m = await openMatch(rise ? 'rise' : 'tdm', { bots: 5, audio: AUDIO });
+  const { page } = m;
+  const grab = async () => {
+    await page.screenshot({ path: join(frames, `f${String(n++).padStart(5, '0')}.jpg`), type: 'jpeg', quality: 92 });
+  };
+  let started = false;
+  const heard = new Set();
+  const film = {
+    async frame(pg) {
+      if (!started) {
+        started = true;
+        if (AUDIO) {
+          try {
+            await pg.evaluate((dt) => window.__audioStart(dt), DT / 1000);
+            audioOn = true;
+          } catch (err) {
+            console.log(`INFO the clip's sound did not start (${String(err.message || err).split('\n')[0]}): the video alone`);
+          }
+        }
+      }
+      const f = await step(pg, 2);
+      await grab();
+      // Which sounds play (the engine's voices), to say which are recorded files and which the bank's recipes.
+      if (AUDIO) for (const id of await pg.evaluate(() => (window.__bl.ctx.debug.exec('audio.voices') || []).map((v) => v.id))) heard.add(id);
+      return f;
+    },
+    async run(pg, seconds) {
+      for (let i = 0; i < seconds * 30; i++) await film.frame(pg);
+    },
+  };
+  const rec = rise ? await potmRise(m, `potm-rise-video-${QUALITY}`, { film }) : await potmStage(m, `potm-video-${QUALITY}`, { film });
+  report.push(rec);
+  const out = resolve(VIDEO);
+  const args = ['-loglevel', 'error', '-y', '-framerate', '30', '-i', join(frames, 'f%05d.jpg')];
+  if (AUDIO && audioOn) {
+    // Video frame k shows the world after its two steps: the sound of those steps belongs to it, a frame earlier.
+    const wav = await page.evaluate(([a, b]) => window.__audioFinish(a, b), [1 / 30, (n + 1) / 30]);
+    audioOn = false;
+    const wavPath = arg('audio', join(SHOTS, 'potm-audio.wav'));
+    writeFileSync(wavPath, Buffer.from(wav.b64, 'base64'));
+    console.log(`audio: ${wav.played} sounds started, peak ${wav.peak.toFixed(3)} -> ${wavPath}`);
+    report.push({ name: 'audio', played: wav.played, peak: wav.peak, out: wavPath });
+    if (!(wav.peak > 0.01)) fail('the clip\'s sound is silent');
+    const { SAMPLE_FILES } = await imp('client/src/audio/sampleFiles.js');
+    const ids = [...heard].filter(Boolean).sort();
+    const recorded = ids.filter((id) => SAMPLE_FILES[id]);
+    const recipes = ids.filter((id) => !SAMPLE_FILES[id]);
+    console.log(`audio: recorded files ${recorded.join(', ') || '-'}; the bank's recipes ${recipes.join(', ') || '-'}`);
+    report.push({ name: 'audio-ids', recorded, recipes });
+    args.push('-i', wavPath, '-c:a', 'aac', '-b:a', '192k', '-shortest');
+  }
+  args.push('-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '18', '-movflags', '+faststart', out);
+  execFileSync('ffmpeg', args);
+  console.log(`video: ${n} frames (${(n / 30).toFixed(1)} s) -> ${out}`);
+  report.push({ name: 'video', frames: n, seconds: +(n / 30).toFixed(1), out });
+  await m.context.close();
 }

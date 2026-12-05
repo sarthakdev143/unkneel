@@ -9,6 +9,12 @@
 // The game's seams (all optional-chained): session.onSnapshot -> record; game.update -> update; the camera
 // rig's 'replay' mode -> cameraPose; the getters getReplay / getReplayViews / getViewSubject /
 // getProjectiles / getScopeOverlay; serverEvents holds the live world's fx and sounds back while it plays.
+//
+// Play of the Match (7.5 "Play of the Match") is this same player with `kind` 'potm': potm.js keeps the match's best
+// moment as it happens (fed here, after the recorder), and at the match's end (session.onMatchEnd -> matchEnd) it plays
+// before the Debrief: the live world's beat, a title card (the replay's guns and bodies made under it), the replay from
+// its player's eyes, a hold on the moment that fades out, then MATCH_END (held back until then) takes the app to the
+// Debrief. No clip (a late joiner, nothing scored): MATCH_END at once, as before.
 
 import { EV } from '../../../shared/events.js';
 import { BUTTON, PFLAG, MEDALS, medalIds } from '../../../shared/constants.js';
@@ -17,11 +23,12 @@ import { verticalFov, adsFov } from '../../../shared/ballistics.js';
 import { aimFeel, scopeOverlayFor, scopeAlpha } from '../../../shared/aimFeel.js';
 import { leanRoll } from '../../../shared/pose.js';
 import { createShotEvent, fillRemoteShot } from '../../../shared/simEvents.js';
-import { createRecorder } from './replayRecorder.js';
+import { createRecorder, ROW, MAX_ROWS } from './replayRecorder.js';
 import { KILLCAM, chooseClip, buildTimeline, sampleTimeline, createSkipGate } from './replayClip.js';
 import { createShotStore, freezeShot, subjectView, ghostState, otherViews, projectileViews, shownAt, createGhost } from './replay.js';
+import { createPotmTracker, momentWords, POTM_SHOW, POTM_FRAMES } from './potm.js';
 
-export { KILLCAM };
+export { KILLCAM, POTM_SHOW };
 const MEDAL_NAMES = Object.fromEntries(MEDALS.map((m) => [m.id, m.name]));
 const NONE = Object.freeze([]);
 
@@ -49,6 +56,18 @@ export function createKillcam(g) {
   const ctx = g.ctx;
   const rec = createRecorder();
   const stores = [createShotStore(), createShotStore()];
+  /** Play of the Match: the match's best moment (potm.js) and the store its replay plays from (made at its first use). */
+  const potm = createPotmTracker();
+  let potmStores = null;
+  /** The saved slot as freezeShot reads a recorder (its track as the ring, its events). */
+  const slotSource = {
+    ring: potm.slot.track,
+    eventsBetween(t0, t1, out) {
+      out.length = 0;
+      for (const ev of potm.slot.events) if (ev.time >= t0 && ev.time <= t1) out.push(ev);
+      return out;
+    },
+  };
   const ghost = createGhost();
   const subject = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, lean: 0, crouchT: 0, adsProgress: 0, weaponId: '', speed: 0, vx: 0, vy: 0, vz: 0, onGround: true, sprinting: false, sliding: false, downed: false, health: 100, alive: true, active: true, firstPerson: true, flags: 0, feetX: 0, feetY: 0, feetZ: 0, fov: 60, scopeFov: 60 };
   const subjectRecord = { id: 0, view: subject, state: ghost, team: 0, camo: 'stock' };
@@ -65,10 +84,29 @@ export function createKillcam(g) {
     active: false, phase: 'idle', kind: 'killcam', shot: 0, shots: 0, label: 'killed', subjectId: 0, subjectName: '', killerId: 0, killerName: '',
     dropperId: 0, dropperName: '', cause: '', weapon: '', headshot: false, killerHp: 0, medals: NONE, progress: 0, held: false, rate: 1, scoped: false,
     hits: 0, reason: '',
+    /** Play of the Match: the moment's words (momentWords), and its hold's last OUTRO seconds (the fade to black). */
+    words: NONE, outro: false,
   };
-  const stateEv = { active: false, phase: 'idle', kind: 'killcam', subjectId: 0, victimId: 0, label: '', shot: 0, shots: 0, reason: '', weapons: NONE, camos: NONE, team: 0 };
+  const stateEv = {
+    active: false, phase: 'idle', kind: 'killcam', subjectId: 0, victimId: 0, label: '', shot: 0, shots: 0, reason: '', weapons: NONE, camos: NONE, team: 0,
+    /** `lead`: soldiers the replay may draw (the roster makes spares for them), and promises a consumer adds that the card waits for. */
+    spares: 2, wait: [],
+  };
 
-  /** idle | lead | cut | play */
+  /** killcam (a local death) | potm (Play of the Match) */
+  let kind = 'killcam';
+  /** Play of the Match's MATCH_END, held back until its replay is over (null: none waits). */
+  let pendingEnd = null;
+  /** Play of the Match's warm: the lead sent, its consumers' promises settled, frames drawn since. */
+  let leadSent = false;
+  let warmReady = false;
+  let warmFrames = 0;
+  let titleAt = 0;
+  let cutAt = 0;
+  /** Play of the Match's start on the wall clock (performance.now ms; a tool's lockstep drives that clock too). */
+  let wallStart = 0;
+  const wallNow = () => (g.wallNow ? g.wallNow() : performance.now());
+  /** idle | lead | cut | play; Play of the Match: beat | title | cut | play */
   let phase = 'idle';
   let since = 0;
   let wall = 0;
@@ -97,9 +135,11 @@ export function createKillcam(g) {
   }
   const who = { you: 0, info: infoOf, enemies };
 
-  /** The first server ms from t0 at which `id` is on record alive, through to t1; -1 when it is not alive at t1. */
-  function availableFrom(id, t0, t1) {
-    const ring = rec.ring;
+  /**
+   * The first server ms from t0 at which `id` is on record alive, through to t1; -1 when it is not alive at t1.
+   * `ring`: the recorder's (a death), or Play of the Match's saved track.
+   */
+  function availableFrom(id, t0, t1, ring = rec.ring) {
     let i = ring.indexAt(t1);
     if (i < 0) return -1;
     const alive = (k) => {
@@ -118,6 +158,7 @@ export function createKillcam(g) {
   function emitState(p) {
     stateEv.active = p === 'play';
     stateEv.phase = p;
+    stateEv.kind = kind;
     stateEv.subjectId = hud.subjectId;
     stateEv.victimId = g.you;
     stateEv.label = hud.label;
@@ -129,6 +170,8 @@ export function createKillcam(g) {
 
   /** The local player was killed (its `kill` drained): choose the clip, start the beat. */
   function onLocalKill(ev, snap) {
+    // Play of the Match has the screen (no kill comes after the match's end; a dev replay of one only).
+    if (kind === 'potm' && phase !== 'idle') return;
     end('');
     if (!setting() || g.offline) return;
     // A panel up at the death (the spawn swap's board, the Pause): the player is in it, and a killcam would
@@ -149,10 +192,9 @@ export function createKillcam(g) {
     if (picked.shots.length === 0) return;
     const info = new Map();
     for (const p of g.room?.players || []) info.set(p.id, { name: p.name, team: p.team, isBot: !!p.isBot, camo: p.camo || 'stock' });
-    clip = { shots: picked.shots, timeline: buildTimeline(picked.shots), info, kill: ev, mode: g.room?.settings?.mode || '' };
+    clip = { shots: picked.shots, timeline: buildTimeline(picked.shots), info, kill: ev, mode: g.room?.settings?.mode || '', kind: 'killcam', stores, source: rec, victim: g.you };
     lastClip = clip;
     const first = picked.shots[0];
-    const last = picked.shots[picked.shots.length - 1];
     hud.killerId = ev.killer;
     hud.killerName = info.get(ev.killer)?.name || g.getPlayerName(ev.killer);
     hud.dropperId = picked.shots.length > 1 || first.label === 'bled' ? first.subject : 0;
@@ -162,6 +204,9 @@ export function createKillcam(g) {
     hud.headshot = !!ev.headshot;
     hud.killerHp = ev.killerHp | 0;
     hud.medals = medalsOnYou(ev);
+    hud.kind = 'killcam';
+    hud.words = NONE;
+    hud.subjectName = '';
     hud.shots = picked.shots.length;
     hud.shot = 0;
     hud.label = first.label;
@@ -170,17 +215,25 @@ export function createKillcam(g) {
     phase = 'lead';
     since = 0;
     forced = false;
-    // The guns the subjects hold in the clip, each in its holder's camo (a two-shot's dropper and finisher
-    // can differ), built during the beat (viewmodel, characters): `weapons[i]` in `camos[i]`.
+    lead(picked.shots, rec.ring, info, 2);
+    emitState('lead');
+  }
+
+  /**
+   * The lead's record: the guns the subjects hold in the clip, each in its holder's camo (a two-shot's dropper and
+   * finisher can differ), built during the beat (viewmodel, characters): `weapons[i]` in `camos[i]`; the soldiers the
+   * roster may need (`spares`); a fresh `wait` list for the promises of what is being made.
+   */
+  function lead(shots, ring, info, spares) {
     const weapons = [];
     const camos = [];
-    for (const s of picked.shots) {
+    for (const s of shots) {
       const camo = info.get(s.subject)?.camo || 'stock';
-      const i = rec.ring.indexAt(s.moment);
-      for (let k = Math.max(0, rec.ring.indexAt(s.from)); k <= i && k >= 0; k++) {
-        const o = rec.ring.rowOf(k, s.subject);
+      const i = ring.indexAt(s.moment);
+      for (let k = Math.max(0, ring.indexAt(s.from)); k <= i && k >= 0; k++) {
+        const o = ring.rowOf(k, s.subject);
         if (o < 0) continue;
-        const w = rec.ring.rows[o + 7];
+        const w = ring.rows[o + 7];
         let seen = false;
         for (let j = 0; j < weapons.length && !seen; j++) seen = weapons[j] === w && camos[j] === camo;
         if (!seen) {
@@ -191,31 +244,36 @@ export function createKillcam(g) {
     }
     stateEv.weapons = weapons;
     stateEv.camos = camos;
-    stateEv.team = info.get(last.subject)?.team || 0;
-    emitState('lead');
+    stateEv.team = info.get(shots[shots.length - 1].subject)?.team || 0;
+    stateEv.spares = spares;
+    stateEv.wait = [];
   }
 
   /** Into the replay: the shots frozen out of the ring (not again for a dev replay), the flash, the first frame held. */
   function begin(fresh = true) {
     const shots = clip.shots;
+    const into = clip.stores;
     for (let i = 0; i < shots.length; i++) {
-      if (fresh) freezeShot(stores[i], shots[i], rec, KILLCAM.POST_ROLL_MS);
-      if (stores[i].track.size < 2 || stores[i].shot !== shots[i]) {
+      if (fresh) freezeShot(into[i], shots[i], clip.source, KILLCAM.POST_ROLL_MS);
+      if (into[i].track.size < 2 || into[i].shot !== shots[i]) {
         end('missing');
         return;
       }
     }
     phase = 'cut';
+    cutAt = since;
     wall = 0;
     shotIndex = 0;
     lastTime = shots[0].from - 1;
     prevTime = shots[0].from;
     skip.reset();
-    who.you = g.you;
+    // Held in its last living pose through the hold: the local player (a death), the moment's last victim (Play of the Match).
+    who.you = clip.victim;
     hud.active = true;
     hud.phase = 'cut';
     // Nothing of the last killcam on its first frame (its progress, its moment, its lens).
     hud.progress = 0;
+    hud.outro = false;
     hud.held = true;
     hud.rate = 0;
     hud.scoped = false;
@@ -239,7 +297,7 @@ export function createKillcam(g) {
 
   /** The shot `index` at server time `t`: the subject's eye and ghost, everyone else, the grenades, the events since the last frame. */
   function sample(index, t, dt) {
-    const store = stores[index];
+    const store = clip.stores[index];
     if (!subjectView(store, t, subject)) return;
     ghostState(store, t, subject, ghost);
     otherViews(store, t, who, views, viewPool);
@@ -295,6 +353,11 @@ export function createKillcam(g) {
       case 'bounce':
         out = { type: 'bounce', subject: false, kind: EQUIPMENT_IDS[ev.kind] || 'frag', projId: ev.projId, x: ev.x, y: ev.y, z: ev.z, speed: ev.speed, surface: '' };
         break;
+      case 'kill':
+        // A body the replay drew falls (characters' replay corpses); the held victim stays as it stood.
+        if (ev.victim === shot.subject) return;
+        out = { type: 'kill', subject: own(ev.killer), killerId: ev.killer, victimId: ev.victim, dx: ev.dx || 0, dz: ev.dz || 0, headshot: !!ev.headshot, held: ev.victim === who.you };
+        break;
       default:
         return;
     }
@@ -313,24 +376,86 @@ export function createKillcam(g) {
   function end(reason) {
     if (phase === 'idle') return;
     const wasPlaying = phase === 'cut' || phase === 'play';
+    const wasLead = kind === 'potm' && leadSent;
     phase = 'idle';
     forced = false;
     hud.active = false;
     hud.phase = 'idle';
     hud.reason = reason;
+    hud.outro = false;
     views.length = 0;
     projs.length = 0;
-    if (wasPlaying || reason) emitState('end');
+    if (wasPlaying || wasLead || reason) emitState('end');
+    leadSent = false;
+    // Play of the Match: the MATCH_END it held back goes now (once), and the Debrief follows; never when the match
+    // or the room went away under it (abort): there is no Debrief to go to then.
+    const after = pendingEnd;
+    pendingEnd = null;
+    kind = 'killcam';
+    if (after && reason !== 'abort') after();
+  }
+
+  /** Play of the Match's frames before its replay: the live world's beat, then the title card and the warm under it. */
+  function potmIntro() {
+    const S = POTM_SHOW;
+    if (phase === 'beat') {
+      if (since < S.BEAT) return;
+      phase = 'title';
+      titleAt = since;
+      hud.active = true;
+      hud.phase = 'title';
+      return;
+    }
+    const t = since - titleAt;
+    if (!leadSent && t >= S.TITLE_IN) {
+      // The card is opaque now: what the replay draws is made under it (the subject's guns, the bodies), and
+      // the cut waits for its consumers' promises (stateEv.wait) and a few frames more.
+      leadSent = true;
+      warmReady = false;
+      warmFrames = 0;
+      const slot = potm.slot;
+      lead(clip.shots, slot.track, clip.info, clip.spares);
+      emitState('lead');
+      const beat = clip;
+      Promise.all(stateEv.wait).then(
+        () => {
+          if (clip === beat) warmReady = true;
+        },
+        () => {
+          if (clip === beat) warmReady = true;
+        },
+      );
+      return;
+    }
+    if (!leadSent) return;
+    if (warmReady) warmFrames++;
+    const ready = warmReady && warmFrames >= S.WARM_FRAMES;
+    if (t >= S.TITLE && (ready || t >= S.TITLE_IN + S.WARM_MAX)) begin();
   }
 
   /** Per frame (game.update, before the camera rig decides). */
   function update(dt) {
     if (phase === 'idle') return;
-    if (!forced && (!g.match || !g.localDead)) {
+    if (kind === 'potm') {
+      // Play of the Match plays while its match is still the game's (no death, no spawn ends it).
+      if (!g.match) {
+        end('abort');
+        return;
+      }
+      // A machine too slow to play it in time: the Debrief at MAX_WALL whatever the replay's clock says.
+      if (!forced && wallNow() - wallStart > POTM_SHOW.MAX_WALL * 1000) {
+        end('late');
+        return;
+      }
+    } else if (!forced && (!g.match || !g.localDead)) {
       end(g.match ? 'spawn' : 'abort');
       return;
     }
     since += dt;
+    if (phase === 'beat' || phase === 'title') {
+      potmIntro();
+      return;
+    }
     if (phase === 'lead') {
       if (since >= KILLCAM.LEAD) begin();
       return;
@@ -338,7 +463,7 @@ export function createKillcam(g) {
     if (phase === 'cut') {
       hud.held = true;
       hud.progress = 0;
-      if (since < KILLCAM.LEAD + KILLCAM.CUT) return;
+      if (since < (kind === 'potm' ? cutAt + KILLCAM.CUT : KILLCAM.LEAD + KILLCAM.CUT)) return;
       phase = 'play';
       hud.phase = 'play';
     }
@@ -348,6 +473,8 @@ export function createKillcam(g) {
       end('done');
       return;
     }
+    // Play of the Match fades to black over the hold's last seconds (the HUD's card), then the Debrief.
+    if (kind === 'potm') hud.outro = wall >= clip.timeline.duration - POTM_SHOW.OUTRO;
     if (at.shot !== shotIndex) {
       shotIndex = at.shot;
       const s = clip.shots[shotIndex];
@@ -393,16 +520,112 @@ export function createKillcam(g) {
     if (amount > 0) ctx.engine?.setScopeLens?.(amount, aim);
   }
 
+  /** Who is who now (the room), as a moment is saved with it. */
+  function infoNow() {
+    const info = new Map();
+    for (const p of g.room?.players || []) info.set(p.id, { name: p.name, team: p.team, isBot: !!p.isBot, camo: p.camo || 'stock' });
+    return info;
+  }
+
+  /**
+   * The match is over (session.onMatchEnd, MatchResult): Play of the Match, if this client holds the moment every
+   * client chose. `emitEnd` emits MATCH_END: now when there is none, after the replay when there is.
+   * @param {any} result MatchResult @param {() => void} emitEnd @returns {boolean} a replay plays (MATCH_END waits for it)
+   */
+  function matchEnd(result, emitEnd) {
+    // A killcam still under way gives way (the match is over).
+    end('');
+    const picked = potm.finish(result, rec, infoNow);
+    hud.reason = picked.reason;
+    const none = () => {
+      emitEnd();
+      return false;
+    };
+    if (!picked.pick || g.offline) return none();
+    // A panel up at the end (the Pause): the player is in it; the Debrief comes as ever.
+    if (ctx.shell?.getPanel?.()) {
+      hud.reason = 'panel';
+      return none();
+    }
+    const slot = picked.pick;
+    const c = slot.chain;
+    const lagMs = Math.max(0, c.lag | 0);
+    const at = availableFrom(c.subject, slot.from, slot.to, slot.track);
+    const start = at < 0 ? -1 : Math.max(slot.from, at);
+    if (start < 0 || slot.to - start < KILLCAM.MIN_SHOT * 1000) {
+      hud.reason = 'missing';
+      return none();
+    }
+    const shot = { subject: c.subject, from: start, to: slot.to, moment: slot.to, lag: lagMs, slow: true, freeze: true, hold: POTM_SHOW.HOLD, label: 'potm' };
+    potmStores ||= [createShotStore(POTM_FRAMES)];
+    // The soldiers the replay may draw: everyone in its frames (the roster makes spares for those with no live body).
+    const ids = new Set();
+    const tr = slot.track;
+    for (let i = 0; i < tr.size; i++) {
+      const s = tr.slot(i);
+      for (let k = 0; k < tr.counts[s]; k++) ids.add(tr.rows[(s * MAX_ROWS + k) * ROW]);
+    }
+    ids.delete(c.subject);
+    const info = slot.info;
+    clip = {
+      shots: [shot], timeline: buildTimeline([shot]), info, kill: null, mode: g.room?.settings?.mode || result?.mode || '', kind: 'potm',
+      stores: potmStores, source: slotSource, victim: c.victim, spares: Math.min(8, ids.size),
+    };
+    lastClip = clip;
+    kind = 'potm';
+    pendingEnd = emitEnd;
+    const name = info.get(c.subject)?.name || g.getPlayerName?.(c.subject) || '';
+    hud.kind = 'potm';
+    hud.killerId = c.subject;
+    hud.killerName = name;
+    hud.subjectName = name;
+    hud.dropperId = 0;
+    hud.dropperName = '';
+    hud.cause = CAUSE_IDS[c.cause] || '';
+    hud.weapon = c.cause >= 0 ? weaponWords(CAUSE_IDS[c.cause]) : '';
+    hud.headshot = c.headshots > 0;
+    hud.killerHp = 0;
+    hud.medals = NONE;
+    hud.words = momentWords(c, (cause) => weaponWords(CAUSE_IDS[cause]));
+    hud.shots = 1;
+    hud.shot = 0;
+    hud.label = 'potm';
+    hud.subjectId = c.subject;
+    hud.hits = 0;
+    hud.progress = 0;
+    hud.held = true;
+    hud.outro = false;
+    phase = 'beat';
+    wallStart = wallNow();
+    since = 0;
+    forced = false;
+    leadSent = false;
+    return true;
+  }
+
   const on = (name, fn) => offs.push(g.events.on(name, fn));
   on(EV.UI_PANEL_CHANGED, (p) => {
-    if (p && p.panel === 'loadout') end('loadout');
+    if (!p || !p.panel) return;
+    if (p.panel === 'loadout') end('loadout');
+    // Play of the Match: a panel (the Pause) takes the screen; the Debrief comes next, as after a skip.
+    else if (kind === 'potm') end('panel');
   });
-  on(EV.MATCH_END, () => end('abort'));
+  // The HUD's skip (a key or a tap while the pointer is free: the jump key is read from the devices only in game mode).
+  on(EV.UI_SKIP_REPLAY, () => {
+    if (kind === 'potm' && phase === 'play' && wall >= KILLCAM.SKIP_GUARD) end('skip');
+  });
+  // MATCH_END ends a killcam; Play of the Match emits it itself, once its replay is over.
+  on(EV.MATCH_END, () => {
+    if (kind !== 'potm') end('abort');
+  });
   on(EV.MATCH_CLOSED, () => {
     end('abort');
     rec.clear();
+    potm.reset();
   });
   on(EV.ROOM_LEFT, () => end('abort'));
+  // A new match: its moments are its own.
+  on(EV.MATCH_INCOMING, () => potm.reset());
 
   const api = {
     recorder: rec,
@@ -411,6 +634,8 @@ export function createKillcam(g) {
     record(snap) {
       if (rec.getLocalId() !== g.you) rec.setLocalId(g.you);
       rec.record(snap);
+      // Play of the Match's moments, from the same snapshot (after the ring has it: a moment closing now is saved from it).
+      potm.observe(snap, rec, infoNow);
       const list = snap.events;
       for (let i = 0; i < list.length; i++) {
         const ev = list[i];
@@ -421,6 +646,14 @@ export function createKillcam(g) {
     update,
     end,
     cameraPose,
+    potm,
+    matchEnd,
+    /** A new match is coming (session.beginMatch): Play of the Match still playing gives way, its MATCH_END first. */
+    flush() {
+      if (kind === 'potm' && phase !== 'idle') end('flush');
+    },
+    /** Play of the Match is under way (its beat and card included): MATCH_END waits for it. */
+    holdsEnd: () => kind === 'potm' && phase !== 'idle',
     /** The camera shows the replay (its cut or its play). */
     viewing: () => phase === 'cut' || phase === 'play',
     /** A killcam is under way (its beat included): live world fx are held back from the cut on. */
@@ -428,10 +661,13 @@ export function createKillcam(g) {
     getViews: () => (phase === 'cut' || phase === 'play' ? views : NONE),
     getProjectiles: () => projs,
     getSubject: () => (phase === 'cut' || phase === 'play' ? subjectRecord : null),
-    /** Dev (game.killcam): replay the last clip again from its cut, while alive too. */
+    /** Dev (game.killcam): replay the last clip (a killcam's or Play of the Match's) again from its cut, while alive too. */
     replayLast() {
       if (!lastClip || phase !== 'idle') return false;
       clip = lastClip;
+      // A Play of the Match again plays as one (its frame, its hold), with no MATCH_END to hold back.
+      kind = clip.kind || 'killcam';
+      hud.kind = kind;
       phase = 'lead';
       since = KILLCAM.LEAD;
       begin(false);

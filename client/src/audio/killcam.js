@@ -1,4 +1,5 @@
-// The killcam's sounds (CONTRACT 9.11, 7.5 "Killcam"), a chunk wiring.js loads with the first online match:
+// The killcam's sounds (CONTRACT 9.11, 7.5 "Killcam"; Play of the Match's too, no sound of its own: silence and the
+// replay's recorded game audio), a chunk wiring.js loads with the first online match:
 // the death's muffle opens while its replay plays and closes again after it; the subject's own shots close
 // and dry from its ear (its gun's sound, its bolt or pump), its hits ticking as it heard them (the killing
 // one the kill's own sound at its first step: never the player's kill streak, which is theirs alone); everyone else's shots, reloads, throws and blasts where they are drawn (the
@@ -15,7 +16,9 @@ export const KILLCAM_MARKER_GAIN = 0.8;
 export function wireKillcam({ on, player, vitals, handling, sounds, impacts, remoteShot, remoteReload, blast, headKillDelay, heavy }) {
   on(EV.REPLAY_STATE, (p) => {
     if (p.phase === 'lead') return;
-    vitals.setMuffle(p.active ? 0 : KILLCAM_MUFFLE, p.active ? 0.12 : 0.6);
+    // Play of the Match (7.5) ends into the Debrief: the world is opened, never left under the death's muffle.
+    if (!p.active && p.kind === 'potm') vitals.setMuffle(0, 0.3);
+    else vitals.setMuffle(p.active ? 0 : KILLCAM_MUFFLE, p.active ? 0.12 : 0.6);
   });
   on(EV.REPLAY_EVENT, (ev) => {
     switch (ev.type) {

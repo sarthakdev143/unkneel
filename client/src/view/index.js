@@ -970,12 +970,14 @@ export function createViewmodel() {
         }
         // Drawn once their programs are linked (never before: that would link them on the frame), for a few frames
         // (the last puts them back), if the beat is still on.
-        Promise.all(built.map((b) => b.ready)).then(() => {
+        const linked = Promise.all(built.map((b) => b.ready)).then(() => {
           if (beat !== warmBeat || subjectNow || built.length === 0) return;
           warmList.length = 0;
           warmList.push(...built);
           warmFrames = 3;
         });
+        // Play of the Match's card waits for the links (and its few frames after, the warm draw's).
+        if (Array.isArray(p.wait)) p.wait.push(linked);
         prop('knife');
         prop('frag');
       });

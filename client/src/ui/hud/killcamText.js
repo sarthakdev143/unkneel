@@ -19,3 +19,8 @@ export function momentLine(r) {
 export function plateName(r) {
   return r.label === 'dropped' || r.label === 'bled' ? r.dropperName || r.killerName : r.killerName;
 }
+
+/** Play of the Match's words (its card, its plate): what the moment was, its weapon (game/potm.js momentWords). */
+export function potmLine(r) {
+  return (r.words || []).filter(Boolean).join('  ·  ');
+}

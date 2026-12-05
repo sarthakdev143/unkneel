@@ -160,6 +160,8 @@ export function createSession(g) {
 
   // ----------------------------------------------------------------- match ---
   function beginMatch(m) {
+    // Play of the Match still playing (7.5) gives way first: its MATCH_END (and the Debrief) before the new match.
+    g.killcam?.flush?.();
     resetMatchState();
     g.match = m;
     g.phase = m.phase;
@@ -182,7 +184,11 @@ export function createSession(g) {
     let outcome = 'defeat';
     if (r.draw) outcome = 'draw';
     else if ((r.mode === 'ffa' || r.mode === 'gungame') ? r.winnerId === g.you : r.winnerTeam === g.getTeamOf(g.you)) outcome = 'victory';
-    bus.emit(EV.MATCH_END, { result: r, outcome });
+    const announce = () => bus.emit(EV.MATCH_END, { result: r, outcome });
+    // Play of the Match (7.5): when this client holds the match's moment it plays first, and MATCH_END (the Debrief,
+    // the outcome's sting) comes when it is over; else at once. `g.result` is held either way (the summary's rule).
+    if (g.killcam?.matchEnd) g.killcam.matchEnd(r, announce);
+    else announce();
   }
 
   /** Diff a SmokeState list against the known clouds -> SMOKE_START / SMOKE_END. */

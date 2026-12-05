@@ -206,3 +206,48 @@ test('a borrowed body\'s player leaves mid-replay: the replay draws it to the en
   assert.ok(soldiers(t.scene).filter((o) => o.visible).length <= before - 1, 'no stray body');
   assert.deepEqual(t.errors, []);
 });
+
+test('a body the replay drew that its kill takes falls as the replay\'s own corpse; at the end it stands again, live, for its owner', async () => {
+  const t = await setup();
+  t.frame(3);
+  const live2 = t.characters._dev.liveSoldier(2);
+  start(t, [view(2), view(6)]);
+  t.frame(2);
+  assert.equal(t.characters._dev.replaySoldier(2), live2, 'borrowed');
+  // Play of the Match's earlier victim: its kill as the replay shows it, then its view drawn dead.
+  t.events.emit(EV.REPLAY_EVENT, { type: 'kill', subject: true, killerId: 4, victimId: 2, dx: 0, dz: 1, headshot: false, held: false });
+  t.state.replay = [view(2, { alive: false, flags: PFLAG.ON_GROUND }), view(6)];
+  t.frame(30);
+  assert.equal(live2.animator.dead, true, 'it fell');
+  assert.equal(live2.object.visible, true, 'its corpse is drawn in the replay');
+  assert.ok(live2.object.parent, 'still in the scene');
+  // The held victim never falls.
+  const s6 = t.characters._dev.replaySoldier(6);
+  t.events.emit(EV.REPLAY_EVENT, { type: 'kill', subject: true, killerId: 4, victimId: 6, dx: 0, dz: 1, headshot: false, held: true });
+  t.frame(2);
+  assert.equal(s6.animator.dead, false);
+  // A live corpse is none of it.
+  assert.ok(!t.characters._dev.corpses().includes(live2));
+  stop(t);
+  t.frame(2);
+  assert.equal(t.characters._dev.liveSoldier(2), live2, 'back to its owner');
+  assert.equal(live2.animator.dead, false, 'standing, posed live again');
+  assert.equal(live2.object.visible, true);
+  assert.deepEqual(t.errors, []);
+});
+
+test('the lead makes spares for the bodies the replay may draw (`spares`), one a frame, and says when they are made (`wait`)', async () => {
+  const t = await setup();
+  t.frame(2);
+  const wait = [];
+  t.events.emit(EV.REPLAY_STATE, { active: false, phase: 'lead', kind: 'potm', subjectId: 4, victimId: YOU, label: 'potm', shot: 0, shots: 1, reason: '', weapons: [], camos: [], team: 0, spares: 5, wait });
+  assert.equal(wait.length, 1);
+  let made = false;
+  wait[0].then(() => (made = true));
+  t.frame(4);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(made, false, 'one a frame: five frames');
+  t.frame(1);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(made, true);
+});

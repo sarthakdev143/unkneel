@@ -23,7 +23,7 @@
   background: #000;
   transform: scaleY(0);
 }
-.hud-kc.is-on .hud-kc__bar {
+.hud-kc.is-on.is-playing .hud-kc__bar {
   transition: transform 200ms cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 .hud-kc__bar--top {
@@ -34,8 +34,16 @@
   bottom: 0;
   transform-origin: 50% 100%;
 }
-.hud-kc.is-on .hud-kc__bar {
+.hud-kc.is-on.is-playing .hud-kc__bar {
   transform: scaleY(1);
+}
+/* The frame's words and marks only while a replay plays (Play of the Match's card, and its black after, stand alone). */
+.hud-kc:not(.is-playing) .hud-kc__tag,
+.hud-kc:not(.is-playing) .hud-kc__plate,
+.hud-kc:not(.is-playing) .hud-kc__bar--bottom,
+.hud-kc:not(.is-playing) .hud-kc__reticle,
+.hud-kc:not(.is-playing) .hud-kc__marker {
+  visibility: hidden;
 }
 
 /* The tag, inside the top bar: KILLCAM, and the shot's word in the accent (DROPPED, FINISHED). */
@@ -271,4 +279,107 @@
   opacity: 0 !important;
   visibility: hidden !important;
   transition: none !important;
+}
+
+/* Play of the Match (7.5): its tag in the brass; the kill feed steps aside too (the match is over; the chat stays). */
+.hud-kc.is-potm .hud-kc__tagmain {
+  color: var(--hud-accent);
+}
+.hud-root.is-potm .hud-feed {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  transition: none !important;
+}
+/* A tap on its frame skips it (while the pointer is free): the frame takes the pointer, never the canvas behind. */
+.hud-kc.is-potm.is-on.is-playing {
+  pointer-events: auto;
+}
+
+/* Its title card: black over the world, the title in the brass label, a short brass rule, the name in the HUD's
+   largest numeral size, the moment's words in the quiet ink. In with an opacity fade (150 ms); out over the cut. */
+.hud-kc__card,
+.hud-kc__black {
+  position: absolute;
+  inset: 0;
+  background: #050607;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 160ms linear, visibility 0s linear 160ms;
+}
+.hud-kc__card.is-on {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 150ms linear, visibility 0s;
+}
+.hud-kc__black.is-on {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 350ms cubic-bezier(0.4, 0, 0.6, 1), visibility 0s;
+}
+.hud-kc__cardin {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 80%;
+  transform: translate3d(-50%, -50%, 0);
+  text-align: center;
+}
+.hud-kc__cardlabel {
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--hud-accent);
+}
+.hud-kc__cardrule {
+  display: block;
+  width: calc(var(--hud-px) * 36);
+  height: var(--hud-hair);
+  margin: calc(var(--hud-px) * 12) 0 calc(var(--hud-px) * 14);
+  background: var(--hud-accent);
+  opacity: 0.7;
+}
+.hud-kc__cardname {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-num);
+  font-size: var(--bl-size-hud-l);
+  font-weight: var(--bl-weight-num);
+  letter-spacing: var(--bl-track-title);
+  line-height: var(--bl-leading-title);
+  text-transform: uppercase;
+  color: var(--hud-text);
+}
+.hud-kc__cardwords {
+  margin-top: calc(var(--hud-px) * 12);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--hud-text-2);
+}
+.hud-kc__card.is-on .hud-kc__cardin {
+  animation: hud-kc-card-in 420ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@keyframes hud-kc-card-in {
+  from {
+    opacity: 0;
+    transform: translate3d(-50%, calc(-50% + var(--hud-px) * 6), 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(-50%, -50%, 0);
+  }
 }

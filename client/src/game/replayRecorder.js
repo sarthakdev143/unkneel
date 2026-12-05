@@ -24,8 +24,8 @@ export const RING_FRAMES = 400;
  * players firing 920 rpm SMGs with every shot a hit is ~370 events a second; eight rifles at 720 rpm, ~190.
  */
 export const RING_EVENTS = 4096;
-/** The event types a replay uses. */
-const KEPT = new Set(['fire', 'hit', 'kill', 'reload', 'melee', 'throw', 'explode', 'bounce', 'spawn', 'down', 'finish', 'rise']);
+/** The event types a replay (and Play of the Match's scorer, potm.js) uses; MOST WANTED's `bounty` once it exists. */
+const KEPT = new Set(['fire', 'hit', 'kill', 'reload', 'melee', 'throw', 'explode', 'bounce', 'spawn', 'down', 'finish', 'rise', 'bounty']);
 
 /**
  * A run of frames in typed arrays: the recorder's ring, or a clip's frozen copy.
