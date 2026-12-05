@@ -4007,7 +4007,7 @@ its backdrop builds.
      always on the default map (6.1). As soon as the `environment` subsystem's `init` has returned (step 2,
      the subsystems after it still to come), `loadWorld(selectableMaps()[0], undefined, {share:
      WORLD_LOAD_SHARE, announceAfter: <its match load asking for its world>})` starts, unawaited (load-2); the
-     socket opens at step 3 and the Quick Play goes out from Home (9.14). The match's load takes the build
+     socket opens right after the `net` subsystem's `init`, as a returning browser's (coldstart, 2026-11-30: its connect, `hello` and `welcome`, about 0.7 s through the public tunnel, no longer follow the boot), and the Quick Play still goes out from Home (9.14), at once when the `welcome` is already in. The match's load takes the build
      over (7.4: the same map in flight is the same build); another map (no guided room free) supersedes it.
      Its match is created only when the boot is over, so the server's load clock (`LOAD_WAIT_MS`, 6.3: a guided
      match keeps 10 s) is never spent on the boot.
@@ -4107,7 +4107,8 @@ differs):
    characters hides a soldier per team (0, 1, 2) and level of detail (0, 1), holding the player's
    primary, and a name tag in the world until MATCH_READY; the soldiers then go into the pool, so the
    players who spawn take them already built and drawn once.
-4. `await ctx.engine.prepareScenes(onProgress)` (9.4), at most `MATCH_WARM_MAX_MS` (8000): every
+4. First `await ctx.fx.whenReady(FX_WAIT_MAX_MS)` (8000; coldstart: fx sets itself up beside the boot, 9.10), so its
+   batches are in the scene when the warm-up is planned. Then `await ctx.engine.prepareScenes(onProgress)` (9.4), at most `MATCH_WARM_MAX_MS` (8000): every
    program the match draws with is compiled, linked and drawn once behind the loading screen, so its
    first frame builds no shader (0.8-1.2 s of it on an Intel HD 4000 before). The world build of step 2
    fills `WORLD_LOAD_SHARE` (0.85) of the Deploying line (`loadWorld(mapDef, onProgress, {share})`,
@@ -4188,7 +4189,9 @@ Every object returned by a `create<Name>()` factory implements (all optional exc
 **Init order** (also the `onMatchStart` order; `onMatchEnd` runs in reverse):
 `net, engine, materials, weaponModels, environment, characters, viewmodel, fx, audio, game, hud, shell`.
 
-`app` starts every subsystem download together when the app is created (`entry.load()`, rule I6), so the chunks fetch during the font wait in `main.js`. It then initialises each, in the order above, inside `try/catch`: `ctx[key] = mod.create<Name>(); await ctx[key].init(ctx)`. On failure (the file is missing, the import throws, `init` throws or rejects) `ctx[key] = null`, the error goes to `ctx.debug.reportError` as `${key}.init`, and boot continues. After `init`, any module may use any peer through `ctx` at any time (guarded).
+`app` starts every subsystem download together when the app is created (`entry.load()`, rule I6), so the chunks fetch during the font wait in `main.js`. It then initialises each, in the order above, inside `try/catch`: `ctx[key] = mod.create<Name>(); await ctx[key].init(ctx)`. Between one subsystem's `init` and the next it yields a task (a `MessageChannel` message; coldstart: inits that return at once ran back to back in one task, 2 s on the HD 4000 laptop, and the world build's slices, the world asset's download and the workers' answers waited behind it). On failure (the file is missing, the import throws, `init` throws or rejects) `ctx[key] = null`, the error goes to `ctx.debug.reportError` as `${key}.init`, and boot continues. After `init`, any module may use any peer through `ctx` at any time (guarded).
+
+**`prepare(ctx)`** (optional, a module export beside the factory; coldstart, 2026-11-30): once the `engine`'s `init` has returned, `app` calls the `prepare` of every later subsystem's module as that module arrives and before that subsystem's own `init` begins (never once it has, never awaited, a throw only reported as `${key}.prepare`). It may only start work that needs `ctx.engine` and nothing of its own instance, so it runs beside the boot instead of when its `init` comes. Today: `viewmodel` asks for both knives' chunks (9.8; asked for at its init, mid-boot, their requests were held in the page 3-5 s and a match load could reach its warm-up first), and `game` asks for CrazyGames' chunk on a CrazyGames page (9.14: its init's `import()` is the same module, so the launch's Quick Play from Home never waits on that download).
 
 World-scoped work (ambience, prop audio emitters, minimap bake, decal reset) keys off
 `EV.WORLD_LOADED {mapDef}` / `EV.WORLD_UNLOADED`, which fire for the menu backdrop as well as for
@@ -5551,6 +5554,18 @@ order 1000 (after every other opaque object, before the sky dome) on every prese
   implementation is `client/dev/stage.js` (`desaturateSky`, `measureSkyIrradiance`): the viewer
   stage of 11.3 is this recipe for `DEFAULT_LIGHTING`, so an asset tuned in the viewer looks the
   same in the game. The engine owner ports those functions (modules cannot import each other).
+  Both captures, this sky's and the first-person studio's (below), go through one `PMREMGenerator` per renderer
+  (`render/pmrem.js` `pmremFor`, coldstart), kept for the context's life: its GGX and integration programs link once,
+  not twice per `setLighting`; a lost context drops it, the sky's `dispose` frees it.
+  **The capture is put off** (coldstart): every `setLighting` (`init`'s `DEFAULT_LIGHTING`, a world's load, a context
+  restored) does everything but the sky's capture, and until the first capture both scenes' environment is a stand-in (`sky.standIn`: a target the shared generator allocates
+  as a capture does, same size, mip levels and mapping, never drawn into), so every program compiled before the
+  first capture is the one the captured environment uses; meanwhile `sky.warmCapture` asks for every program a
+  capture draws with (the lighting sky, the GGX and integration passes, the studio) without waiting for a link.
+  The capture is made just before the world is first drawn: a frame that draws it, `prepareScenes`, `warmFrames`
+  (`ensureCapture`). The boot's capture had the main thread wait about 1.2 s on those links on the HD 4000 laptop,
+  before any later subsystem's `init`; a world's, at its build's start, held its downloads back (about 1 s at a
+  warm boot, the links still running).
 - **First-person layer.** `viewScene` is in world coordinates (7.6) and holds a non-shadow-casting
   directional light with the sun's direction and colour (re-set by `setLighting`). Its
   `environment` is its own **studio** (`render/viewProbe.js`), not the world's sky: the lighting
@@ -5893,7 +5908,12 @@ asset downloads and arrived up to 3.9 s late, the firstmin-2 review) and asked f
 `worldAsset.js` sends both requests in the task `buildMap` starts in, and only the decoding waits for
 the chunk, firstmin-2) of a small container whose filters are lossless (float planes with shuffled bytes,
 delta + zigzag integers), so decoding gives back the bits the mesher wrote. `buildMap` starts
-fetching its map's mesh and its preset's light at its start; when the mesher is due it waits at
+fetching its map's mesh and its preset's light at its start (the first world's are already on their way: an inline script
+the build writes after the manifest, `world/assetPreload.js`, preloads them as the page starts, with the request that
+fetch makes, `as=fetch` and CORS anonymous; only a map sure to be built first, the backdrop's or a CrazyGames first visit's
+guided default map, never a returning CrazyGames browser's, Training's or a dev run's; the light only for a preset it can
+know, CrazyGames' low for a player who never chose, else the URL's or the saved one; coldstart: fetched at the build's
+start, in a busy boot, their answer came 2-3 s late on the HD 4000 laptop); when the mesher is due it waits at
 most `ASSET_WAIT_MS` (1.5 s) more, and uses the files only if the mesh's key (format, map id and
 hash, every world surface's tile size) and the light's key (that, `BAKE_VERSION`, the ray count,
 the map's indoor ambient) equal the ones it computes itself; then it skips the mesher and the bake
@@ -6498,9 +6518,13 @@ exactly what `segmentBlockedBySmoke` treats as opaque for bots, the crosshair an
 The two procedural sheets (the sprite atlas, `fx/atlas.js`, and the bullet-hole sheet, `fx/decalAtlas.js`, 512 px on low
 and medium, else 1024) are painted in a module worker (`fx/sheetWorker.js`, load-2: about a second of the boot's main
 thread on the HD 4000 laptop), byte for byte what the main thread paints (tests/fx-sheets); without a worker, or when it
-fails or has not said it started (`{started: true}`, its first message) within `SHEET_WORKER_MS` (4 s: the boot waits on it),
+fails or has not said it started (`{started: true}`, its first message) within `SHEET_WORKER_MS` (4 s),
 or has not finished `SHEET_PAINT_MS` (20 s) after starting (a slow machine's worker is waited for: a second painting would
-only cost it more), `init` paints them itself in slices as before. `fx.stats` says which (`sheets`).
+only cost it more), fx paints them itself in slices as before. `fx.stats` says which (`sheets`). **`init` returns at once**
+(coldstart): the painting and then every pool, its place in the scenes and its programs go on beside the boot (the boot
+waited 2-4 s for the painting on the HD 4000 laptop), every call a no-op until then; `whenReady(maxMs)` resolves true once
+set up, false after `maxMs`; a match load awaits it (`FX_WAIT_MAX_MS`, 8 s, 7.1) before its warm-up is planned. (A worker
+started earlier, from `prepare`, was measured and dropped: beside the world build and the texture workers it slowed both.)
 
 Everything is pooled and preallocated in `init`; counts scale with `QualityParams.particleScale`
 and `decalMax` (`QUALITY_CHANGED`). Budgets: ≤ 8 draw calls for all particles, ≤ 2 for decals,
@@ -6524,13 +6548,18 @@ getSoundIds() -> string[]
   as does `setTransientMute(true)` without changing settings.
   Drop-in tracks (`client/public/music/<menu|match|victory|defeat>.<ext>`, listed by the build in
   `music/manifest.json`, see docs/MUSIC.md) stream through the music bus in place of the synthesised
-  menu theme and end-of-match stings. 3D sources use
+  menu theme and end-of-match stings. The synthesised catalogue renders in the bank's worker from the first gesture (or a
+  page that already had one) in priority order, the menu theme second, except when the page is not on its way to Home
+  (CrazyGames' boot, whose launch goes into a match, or a match): then it is last of the first takes (coldstart: its
+  2 s of rendering ran through the match load) and Home asks for it when it shows. 3D sources use
   HRTF panners (≤ 12, the rest equal-power), distance low-pass (air absorption), and for gunfire
   beyond 60 m a delayed (distance / 343 s), duller "distant report". Reverb send to one of two
   generated impulse responses: outdoor slap or interior room, chosen by
   `ctx.world?.isCovered(listener)`.
 - Listener = `ctx.engine.camera` every frame. The context is created suspended and resumed on
-  `FIRST_GESTURE`. `VISIBILITY {hidden}` ducks the master.
+  `FIRST_GESTURE`. It is opened as the page starts (`main.js`, before the app: `core/audioContext.js`, coldstart) and
+  taken by `init` (which makes its own without it): `new AudioContext()` waits synchronously on the browser's audio
+  service, about 60 ms on the idle HD 4000 laptop but 1.3 s at `init` in a cold boot, every core busy. `VISIBILITY {hidden}` ducks the master.
 - **Recorded sounds.** The ids in `client/src/audio/sampleFiles.js` play recorded, processed files
   from `client/public/audio/`: every gun's shot (`shot:<weapon>`: one firearm per weapon, 2–3 takes
   or variants each, the gun's synthesised mechanism and a low thump layered in, a short tail: the

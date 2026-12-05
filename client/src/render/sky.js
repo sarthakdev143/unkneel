@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { createViewProbe, viewProbeLevels } from './viewProbe.js';
+import { pmremFor, releasePmrem } from './pmrem.js';
 
 /** Clear-sky fill relative to direct sun on a horizontal surface (about 1 : 5 outdoors). */
 export const SKY_TO_SUN = 0.19;
@@ -225,6 +226,67 @@ export function createSky(renderer) {
 
   /** Numbers of the last apply(), for engine.info. */
   const last = { irradiance: SKY_IRRADIANCE_DEFAULT, median: 0, cap: 0, measured: false, skyScale: 0 };
+  /** The stand-in environment (standIn) and the captures' programs asked for ahead (warmCapture). */
+  let standInTarget = null;
+  let warming = null;
+
+  /**
+   * Compile every program a capture draws with (the lighting sky into a float target, the PMREM's GGX and
+   * integration passes, the studio), without waiting for one link (coldstart): with KHR_parallel_shader_compile
+   * they link on the GPU process while the boot goes on, and the first capture's draws find them ready. The boot's
+   * capture linked them in its draws instead, the main thread waiting about 1.2 s on the HD 4000 laptop.
+   * The PMREM's two materials are made through its private steps (three r187, tests/render-sky-standin pins them).
+   */
+  function warmCapture() {
+    if (warming) return warming;
+    const jobs = [];
+    const previous = renderer.getRenderTarget();
+    const pmrem = pmremFor(renderer);
+    const target = standIn().target;
+    try {
+      // Any render target: the programs a capture draws with are for one (linear output, no tone mapping).
+      renderer.setRenderTarget(target);
+      jobs.push(renderer.compileAsync(lightScene, new THREE.PerspectiveCamera(90, 1, 1, DOME_SIZE * 2)));
+      jobs.push(viewProbe.compile());
+      pmrem._setSize(256);
+      pmrem._getSourceTarget(true);
+      if (!pmrem._ggxMaterial) {
+        const renderCube = pmrem._renderCube;
+        pmrem._renderCube = () => {};
+        try {
+          pmrem._applyPMREM(target);
+        } finally {
+          pmrem._renderCube = renderCube;
+        }
+      }
+      const camera = pmrem._cubeCamera.children[0];
+      for (const material of [pmrem._ggxMaterial, pmrem._integrationMaterial]) {
+        if (material) jobs.push(renderer.compileAsync(new THREE.Mesh(pmrem._boxMesh.geometry, material), camera));
+      }
+    } catch (err) {
+      jobs.push(Promise.reject(err));
+    } finally {
+      renderer.setRenderTarget(previous);
+    }
+    warming = Promise.all(jobs.map((job) => Promise.resolve(job).catch(() => undefined)));
+    return warming;
+  }
+
+  /**
+   * What a capture returns, before any (engine init: the boot's capture put off, coldstart). Its texture is a
+   * PMREM target of the capture's own shape (the generator's own allocation: same size, mip levels and mapping),
+   * never drawn into, so every program compiled against it is the one the captured environment uses.
+   * @param {import('../../../shared/types.js').LightingPreset} preset
+   */
+  function standIn(preset) {
+    if (!standInTarget) {
+      const pmrem = pmremFor(renderer);
+      pmrem._setSize(256);
+      standInTarget = pmrem._allocateTarget();
+    }
+    const intensity = preset ? (preset.ambientIntensity * SKY_TO_SUN * preset.sunIntensity) / SKY_IRRADIANCE_DEFAULT : 0;
+    return { target: standInTarget, texture: standInTarget.texture, viewTexture: standInTarget.texture, intensity, irradiance: SKY_IRRADIANCE_DEFAULT, measured: false };
+  }
 
   return {
     dome,
@@ -255,9 +317,8 @@ export function createSky(renderer) {
         capUniform.value = median * LIGHT_CAP_MEDIANS;
         measured = measureSkyIrradiance(renderer, lightScene);
       }
-      const pmrem = new THREE.PMREMGenerator(renderer);
-      const next = pmrem.fromScene(lightScene, 0, 1, DOME_SIZE * 2);
-      pmrem.dispose();
+      // The renderer's one generator (pmrem.js): its programs stay linked from one capture to the next.
+      const next = pmremFor(renderer).fromScene(lightScene, 0, 1, DOME_SIZE * 2);
       const irradiance = measured > 1e-3 ? measured : SKY_IRRADIANCE_DEFAULT;
       // With ambientIntensity 1 the sky lights an upward surface with 19% of the sun's irradiance.
       const physical = (SKY_TO_SUN * preset.sunIntensity) / irradiance;
@@ -285,10 +346,16 @@ export function createSky(renderer) {
       return { texture: next.texture, viewTexture, intensity, irradiance, measured: last.measured };
     },
 
+    standIn,
+    warmCapture,
+
     /** After a context loss the captured environment no longer exists on the GPU: drop it without deleting. */
     forget() {
       envTarget = null;
+      standInTarget = null;
+      warming = null;
       viewProbe.forget();
+      releasePmrem(renderer);
     },
 
     /** Keep the dome centred on the eye (its shader pins depth to the far plane). */
@@ -302,6 +369,9 @@ export function createSky(renderer) {
       envTarget?.dispose();
       envTarget = null;
       viewProbe.dispose();
+      standInTarget?.dispose();
+      standInTarget = null;
+      releasePmrem(renderer, true);
       dome.geometry.dispose();
       dome.material.dispose();
       lightSky.geometry.dispose();

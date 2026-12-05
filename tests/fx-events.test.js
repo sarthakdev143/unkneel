@@ -62,7 +62,8 @@ async function makeCtx(over = {}) {
     ...over,
   };
   const fx = createFx();
-  await fx.init(ctx);
+  fx.init(ctx);
+  await fx.whenReady();
   const frame = ctx.debug.frame;
   const step = (seconds, dt = 1 / 60) => {
     for (let t = 0; t < seconds - 1e-9; t += dt) fx.update(dt, frame);
@@ -106,8 +107,9 @@ function shotAt(world, weaponId, from, to, local) {
 test('fx initialises and runs with no engine, no game and no world at all', async () => {
   const ctx = { events: createEventBus(), debug: { frame: {}, reportError: () => assert.fail('nothing to report'), registerCommand() {} }, engine: null, game: null, world: null, mapDef: null };
   const fx = createFx();
-  // Before init has finished (the sheets are painted in slices) every call is a harmless no-op.
-  const ready = fx.init(ctx);
+  // Before fx is set up (the sheets are painted in slices) every call is a harmless no-op.
+  fx.init(ctx);
+  const ready = fx.whenReady();
   fx.spawnDust(0, 0, 0, 1);
   fx.update(1 / 60, { serverTime: 0 });
   fx.clear();

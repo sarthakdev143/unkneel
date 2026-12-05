@@ -1238,3 +1238,42 @@ test('RISE vitals: on the knees a soft, steady heartbeat and a muffle, whatever 
   assert.ok(beats.every(([, gain]) => gain === DOWNED_BEAT.gain), 'soft and steady');
   assert.ok(muffles.length > 0, 'and the world is muffled');
 });
+
+test('coldstart: the bank\'s background render puts the menu theme last when the page is not on its way to Home (CrazyGames\' launch, a match): its 2 s of rendering went to the match load', () => {
+  const saved = globalThis.Worker;
+  const posted = [];
+  globalThis.Worker = class {
+    postMessage(m) {
+      posted.push(m);
+    }
+    terminate() {}
+  };
+  try {
+    const order = (opts) => {
+      posted.length = 0;
+      const bank = createBank({});
+      bank.warm(true, opts);
+      const jobs = posted.flatMap((m) => m.jobs || []);
+      const firsts = jobs.filter(([, v]) => v === 0).map(([i]) => bank.records[i].id);
+      bank.dispose?.();
+      return firsts;
+    };
+    const home = order();
+    assert.ok(home.indexOf('music:menu') >= 0 && home.indexOf('music:menu') < home.findIndex((id) => id.startsWith('amb:')), 'for Home: right after the interface sounds, as before');
+    const launch = order({ menuLast: true });
+    assert.equal(launch[launch.length - 1], 'music:menu', 'last of the first takes');
+    assert.ok(launch.indexOf('hit:body') >= 0 || launch.some((id) => id.startsWith('hit:')));
+    assert.ok(launch.findIndex((id) => id.startsWith('amb:')) < launch.indexOf('music:menu'));
+  } finally {
+    globalThis.Worker = saved;
+  }
+});
+
+test('coldstart wiring: the audio init asks for the menu theme last unless Home is what the page shows next (never through CrazyGames\' boot, never in a match)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../client/src/audio/index.js', import.meta.url), 'utf8');
+  assert.match(src, /if \(unlocked\) bank\.warm\(wanted, \{ menuLast: !homeAhead\(\) \}\);/);
+  const fn = src.slice(src.indexOf('function homeAhead() {'), src.indexOf('/** Bring the context in line'));
+  assert.match(fn, /if \(state === 'boot'\) return ctx\?\.portal\?\.name !== 'crazygames';/);
+  assert.match(fn, /return state === 'menu' \|\| state === 'lobby' \|\| state === undefined;/);
+});
