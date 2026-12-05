@@ -1,0 +1,2735 @@
+{
+ "ads:in": {
+  "target": -29.6,
+  "variants": [
+   {
+    "leadMs": 4.1,
+    "onsetMs": 98.7,
+    "peakMs": 100,
+    "lufs": -29.6,
+    "peakDb": -14.4,
+    "decodedDb": -14.35,
+    "decodeTrimDb": 0,
+    "lenMs": 254,
+    "limited": 0
+   },
+   {
+    "leadMs": 3.9,
+    "onsetMs": 96.7,
+    "peakMs": 100,
+    "lufs": -29.6,
+    "peakDb": -5.5,
+    "decodedDb": -5.44,
+    "decodeTrimDb": 0,
+    "lenMs": 229,
+    "limited": 0
+   },
+   {
+    "leadMs": 3.5,
+    "onsetMs": 33.5,
+    "peakMs": 100,
+    "lufs": -29.6,
+    "peakDb": -7.9,
+    "decodedDb": -8.22,
+    "decodeTrimDb": 0,
+    "lenMs": 237,
+    "limited": 0
+   }
+  ]
+ },
+ "ads:out": {
+  "target": -31.4,
+  "variants": [
+   {
+    "leadMs": 4.2,
+    "onsetMs": 23,
+    "peakMs": 38.5,
+    "lufs": -31.4,
+    "peakDb": -10.1,
+    "decodedDb": -10.4,
+    "decodeTrimDb": 0,
+    "lenMs": 196,
+    "limited": 0
+   },
+   {
+    "leadMs": 3.6,
+    "onsetMs": 7.8,
+    "peakMs": 98.5,
+    "lufs": -31.4,
+    "peakDb": -12.4,
+    "decodedDb": -12.96,
+    "decodeTrimDb": 0,
+    "lenMs": 189,
+    "limited": 0
+   },
+   {
+    "leadMs": 3.4,
+    "onsetMs": 4.7,
+    "peakMs": 50,
+    "lufs": -31.4,
+    "peakDb": -15.6,
+    "decodedDb": -16.34,
+    "decodeTrimDb": 0,
+    "lenMs": 229,
+    "limited": 0
+   }
+  ]
+ },
+ "belt:box_off": {
+  "target": -18.6,
+  "variants": [
+   {
+    "leadMs": 3.8,
+    "onsetMs": 6.9,
+    "peakMs": 7,
+    "lufs": -23.1,
+    "peakDb": -2.9,
+    "decodedDb": -1.12,
+    "decodeTrimDb": -1.9,
+    "lenMs": 129,
+    "limited": 1.5
+   },
+   {
+    "leadMs": 4.3,
+    "onsetMs": 6,
+    "peakMs": 12.2,
+    "lufs": -20.4,
+    "peakDb": -3.2,
+    "decodedDb": -0.31,
+    "decodeTrimDb": -1.8,
+    "lenMs": 333,
+    "limited": 0
+   }
+  ]
+ },
+ "belt:box_on": {
+  "target": -21.9,
+  "variants": [
+   {
+    "leadMs": 4,
+    "onsetMs": 6.8,
+    "peakMs": 9,
+    "lufs": -21.9,
+    "peakDb": -1.7,
+    "decodedDb": -1.33,
+    "decodeTrimDb": 0,
+    "lenMs": 173,
+    "limited": 0
+   },
+   {
+    "leadMs": 3.8,
+    "onsetMs": 6.3,
+    "peakMs": 12.5,
+    "lufs": -21.9,
+    "peakDb": -2.7,
+    "decodedDb": -0.7,
+    "decodeTrimDb": 0,
+    "lenMs": 244,
+    "limited": 0
+   }
+  ]
+ },
+ "belt:close": {
+  "target": -23.6,
+  "variants": [
+   {
+    "leadMs": 58.9,
+    "onsetMs": 65.8,
+    "peakMs": 81.6,
+    "lufs": -23.6,
+    "peakDb": -3.9,
+    "decodedDb": -3.43,
+    "decodeTrimDb": 0,
+    "lenMs": 435,
+    "limited": 0
+   },
+   {
+    "leadMs": 62.9,
+    "onsetMs": 69.4,
+    "peakMs": 71.1,
+    "lufs": -23.6,
+    "peakDb": -4.9,
+    "decodedDb": -4.26,
+    "decodeTrimDb": 0,
+    "lenMs": 356,
+    "limited": 0
+   }
+  ]
+ },
+ "belt:lay": {
+  "target": -24.4,
+  "variants": [
+   {
+    "leadMs": 3.3,
+    "onsetMs": 29.5,
+    "peakMs": 195,
+    "lufs": -24.4,
+    "peakDb": -1.2,
+    "decodedDb": -1.42,
+    "decodeTrimDb": 0,
+    "lenMs": 327,
+    "limited": 0
+   },
+   {
+    "leadMs": 3.6,
+    "onsetMs": 29.7,
+    "peakMs": 30,
+    "lufs": -25.7,
+    "peakDb": -1,
+    "decodedDb": -2.12,
+    "decodeTrimDb": 0,
+    "lenMs": 432,
+    "limited": 1.5
+   }
+  ]
+ },
+ "belt:open": {
+  "target": -24.5,
+  "variants": [
+   {
+    "leadMs": 3.5,
+    "onsetMs": 107.5,
+    "peakMs": 149.8,
+    "lufs": -26,
+    "peakDb": -2.8,
+    "decodedDb": -0.74,
+    "decodeTrimDb": -1.5,
+    "lenMs": 271,
+    "limited": 0
+   },
+   {
+    "leadMs": 9.7,
+    "onsetMs": 147.2,
+    "peakMs": 147.3,
+    "lufs": -25.5,
+    "peakDb": -1,
+    "decodedDb": -1.44,
+    "decodeTrimDb": 0,
+    "lenMs": 238,
+    "limited": 1.5
+   }
+  ]
+ },
+ "body_fall": {
+  "target": -17.6,
+  "variants": [
+   {
+    "leadMs": 3.5,
+    "onsetMs": 48.7,
+    "peakMs": 71.4,
+    "lufs": -21.3,
+    "peakDb": -1,
+    "decodedDb": -1.29,
+    "decodeTrimDb": 0,
+    "lenMs": 913,
+    "limited": 1.5
+   },
+   {
+    "leadMs": 64.9,
+    "onsetMs": 146.4,
+    "peakMs": 159.4,
+    "lufs": -17.6,
+    "peakDb": -4.4,
+    "decodedDb": -3.8,
+    "decodeTrimDb": 0,
+    "lenMs": 913,
+    "limited": 0
+   }
+  ]
+ },
+ "bolt:close": {
+  "target": -20.5,
+  "variants": [
+   {
+    "leadMs": 108.7,
+    "onsetMs": 163.9,
+    "peakMs": 169.2,
+    "lufs": -23.5,
+    "peakDb": -1,
+    "decodedDb": -0.83,
+    "decodeTrimDb": 0,
+    "lenMs": 315,
+    "limited": 1.5
+   },
+   {
+    "leadMs": 106.8,
+    "onsetMs": 163.7,
+    "peakMs": 169.1,
+    "lufs": -23,
+    "peakDb": -1,
+    "decodedDb": -0.64,
+    "decodeTrimDb": 0,
+    "lenMs": 321,
+    "limited": 1.5
+   }
+  ]
+ },
+ "bolt:open": {
+  "target": -20.7,
+  "variants": [
+   {
+    "leadMs": 115.6,
+    "onsetMs": 125.6,
+    "peakMs": 258,
+    "lufs": -20.8,
+    "peakDb": -1,
+    "decodedDb": -0.86,
+    "decodeTrimDb": 0,
+    "lenMs": 362,
+    "limited": 1.5
+   },
+   {
+    "leadMs": 111.2,
+    "onsetMs": 121.5,
+    "peakMs": 257.9,
+    "lufs": -21,
+    "peakDb": -1.2,
+    "decodedDb": -0.97,
+    "decodeTrimDb": -0.2,
+    "lenMs": 365,
+    "limited": 1.5
+   }
+  ]
+ },
+ "charge:lmg": {
+  "target": -19.3,
+  "variants": [
+   {
+    "leadMs": 11.9,
+    "onsetMs": 47.3,
+    "peakMs": 259,
+    "lufs": -19.4,
+    "peakDb": -1,
+    "decodedDb": -1.93,
+    "decodeTrimDb": 0,
+    "lenMs": 456,
+    "limited": 0.2
+   },
+   {
+    "leadMs": 68.6,
+    "onsetMs": 190.3,
+    "peakMs": 259,
+    "lufs": -20.2,
+    "peakDb": -1.8,
+    "decodedDb": -0.61,
+    "decodeTrimDb": -0.8,
+    "lenMs": 448,
+    "limited": 1.5
+   }
+  ]
+ },
+ "charge:pistol": {
+  "target": -22.4,
+  "variants": [
+   {
+    "leadMs": 12.4,
+    "onsetMs": 34.2,
+    "peakMs": 151.5,
+    "lufs": -22.4,
+    "peakDb": -5.3,
+    "decodedDb": -3.01,
+    "decodeTrimDb": 0,
+    "lenMs": 209,
+    "limited": 0
+   },
+   {
+    "leadMs": 14.6,
+    "onsetMs": 50.5,
+    "peakMs": 151.2,
+    "lufs": -22.4,
+    "peakDb": -2.7,
+    "decodedDb": -0.52,
+    "decodeTrimDb": 0,
+    "lenMs": 204,
+    "limited": 0
+   }
+  ]
+ },
+ "charge:rifle": {
+  "target": -20.8,
+  "variants": [
+   {
+    "leadMs": 4.4,
+    "onsetMs": 23.9,
+    "peakMs": 205,
+    "lufs": -20.8,
+    "peakDb": -1.2,
+    "decodedDb": -0.89,
+    "decodeTrimDb": 0,
+    "lenMs": 373,
+    "limited": 0
+   },
+   {
+    "leadMs": 41.8,
+    "onsetMs": 144.1,
+    "peakMs": 205,
+    "lufs": -20.9,
+    "peakDb": -1,
+    "decodedDb": -0.57,
+    "decodeTrimDb": 0,
+    "lenMs": 366,
+    "limited": 0.1
+   }
+  ]
+ },
+ "charge:smg": {
+  "target": -21.9,
+  "variants": [
+   {
+    "leadMs": 24.3,
+    "onsetMs": 120.7,
+    "peakMs": 178,
+    "lufs": -21.9,
+    "peakDb": -1.8,
+    "decodedDb": -2.18,
+    "decodeTrimDb": 0,
+    "lenMs": 332,
+    "limited": 0
+   },
+   {
+    "leadMs": 3.5,
+    "onsetMs": 8.4,
+    "peakMs": 182.6,
+    "lufs": -21.9,
+    "peakDb": -2.4,
+    "decodedDb": -2.62,
+    "decodeTrimDb": 0,
+    "lenMs": 335,
+    "limited": 0
+   }
+  ]
+ },
+ "cycle:bolt_manual": {
+  "target": -18.4,
+  "variants": [
+   {
+    "leadMs": 152.6,
+    "onsetMs": 177,
+    "peakMs": 296.6,
+    "lufs": -20.8,
+    "peakDb": -1,
+    "decodedDb": -0.84,
+    "decodeTrimDb": 0,
+    "lenMs": 748,
+    "limited": 1.5
+   },
+   {
+    "leadMs": 148.2,
+    "onsetMs": 172.9,
+    "peakMs": 294.9,
+    "lufs": -20.3,
+    "peakDb": -1,
+    "decodedDb": -0.92,
+    "decodeTrimDb": 0,
+    "lenMs": 754,
+    "limited": 1.5
+   }
+  ]
+ },
+ "cycle:pump": {
+  "target": -17.7,
+  "variants": [
+   {
+    "leadMs": 147,
+    "onsetMs": 183.9,
+    "peakMs": 431.3,
+    "lufs": -20.2,
+    "peakDb": -1.5,
+    "decodedDb": -0.47,
+    "decodeTrimDb": -0.5,
+    "lenMs": 503,
+    "limited": 1.5
+   },
+   {
+    "leadMs": 130.5,
+    "onsetMs": 169.4,
+    "peakMs": 429.9,
+    "lufs": -21.1,
+    "peakDb": -1,
+    "decodedDb": -0.33,
+    "decodeTrimDb": 0,
+    "lenMs": 500,
+    "limited": 1.5
+   },
+   {
+    "leadMs": 152.3,
+    "onsetMs": 171.1,
+    "peakMs": 428.8,
+    "lufs": -22.2,
+    "peakDb": -1,
+    "decodedDb": -0.42,
+    "decodeTrimDb": 0,
+    "lenMs": 491,
+    "limited": 1.5
+   }
+  ]
+ },
+ "draw:pistol": {
+  "target": -25,
+  "variants": [
+   {
+    "leadMs": 4.8,
+    "onsetMs": 154.3,
+    "peakMs": 264.9,
+    "lufs": -25,
+    "peakDb": -6.4,
+    "decodedDb": -6.05,
+    "decodeTrimDb": 0,
+    "lenMs": 462,
+    "limited": 0
+   },
+   {
+    "leadMs": 41.1,
+    "onsetMs": 259.4,
+    "peakMs": 260,
+    "lufs": -25.3,
+    "peakDb": -1,
+    "decodedDb": -1.06,
+    "decodeTrimDb": 0,
+    "lenMs": 459,
+    "limited": 1.2
+   }
+  ]
+ },
+ "draw:rifle": {
+  "target": -21.8,
+  "variants": [
+   {
+    "leadMs": 3.8,
+    "onsetMs": 199.5,
+    "peakMs": 260,
+    "lufs": -22.8,
+    "peakDb": -1,
+    "decodedDb": -0.8,
+    "decodeTrimDb": 0,
+    "lenMs": 420,
+    "limited": 1.5
+   },
+   {
+    "leadMs": 3.6,
+    "onsetMs": 55,
+    "peakMs": 340.2,
+    "lufs": -21.8,
+    "peakDb": -1.4,
+    "decodedDb": -0.66,
+    "decodeTrimDb": 0,
+    "lenMs": 385,
+    "limited": 0
+   }
+  ]
+ },
+ "dry:pistol": {
+  "target": -30.1,
+  "variants": [
+   {
+    "leadMs": 4.4,
+    "onsetMs": 6.1,
+    "peakMs": 7,
+    "lufs": -30.1,
+    "peakDb": -7.5,
+    "decodedDb": -6.01,
+    "decodeTrimDb": 0,
+    "lenMs": 72,
+    "limited": 0
+   },
+   {
+    "leadMs": 4,
+    "onsetMs": 5.6,
+    "peakMs": 6.6,
+    "lufs": -30.1,
+    "peakDb": -6.8,
+    "decodedDb": -6.75,
+    "decodeTrimDb": 0,
+    "lenMs": 84,
+    "limited": 0
+   },
+   {
+    "leadMs": 3.4,
+    "onsetMs": 5.2,
+    "peakMs": 7,
+    "lufs": -30.1,
+    "peakDb": -3.3,
+    "decodedDb": -3.21,
+    "decodeTrimDb": 0,
+    "lenMs": 133,
+    "limited": 0
+   }
+  ]
+ },
+ "dry:rifle": {
+  "target": -30.4,
+  "variants": [
+   {
+    "leadMs": 3.5,
+    "onsetMs": 5.2,
+    "peakMs": 5.8,
+    "lufs": -30.4,
+    "peakDb": -9.8,
+    "decodedDb": -8.12,
+    "decodeTrimDb": 0,
+    "lenMs": 62,
+    "limited": 0
+   },
+   {
+    "leadMs": 3.4,
+    "onsetMs": 5.6,
+    "peakMs": 6.2,
+    "lufs": -30.4,
+    "peakDb": -10,
+    "decodedDb": -7.78,
+    "decodeTrimDb": 0,
+    "lenMs": 80,
+    "limited": 0
+   },
+   {
+    "leadMs": 3.6,
+    "onsetMs": 5.5,
+    "peakMs": 7,
+    "lufs": -30.4,
+    "peakDb": -10.1,
+    "decodedDb": -8.61,
+    "decodeTrimDb": 0,
+    "lenMs": 67,
+    "limited": 0
+   }
+  ]
+ },
+ "gear": {
+  "target": -28.2,
+  "variants": [
+   {
+    "leadMs": 4.4,
+    "onsetMs": 58.9,
+    "peakMs": 60,
+    "lufs": -28.2,
+    "peakDb": -9.5,
+    "decodedDb": -9.63,
+    "decodeTrimDb": 0,
+    "lenMs": 310,
+    "limited": 0
+   },
+   {
+    "leadMs": 4.6,
+    "onsetMs": 48.2,
+    "peakMs": 58.9,
+    "lufs": -28.2,
+    "peakDb": -12.3,
+    "decodedDb": -12.58,
+    "decodeTrimDb": 0,
+    "lenMs": 312,
+    "limited": 0
+   },
+   {
+    "leadMs": 3.7,
+    "onsetMs": 11.8,
+    "peakMs": 60,
+    "lufs": -28.2,
+    "peakDb": -6,
+    "decodedDb": -6.93,
+    "decodeTrimDb": 0,
+    "lenMs": 288,
+    "limited": 0
+   },
+   {
+    "leadMs": 4.1,
+    "onsetMs": 59.8,
+    "peakMs": 130,
+    "lufs": -28.2,
+    "peakDb": -6.9,
+    "decodedDb": -6.2,
+    "decodeTrimDb": 0,
+    "lenMs": 310,
+    "limited": 0
+   }
+  ]
+ },
+ "holster": {
+  "target": -24.2,
+  "variants": [
+   {
+    "leadMs": 3.9,
+    "onsetMs": 148,
+    "peakMs": 220,
+    "lufs": -24.3,
+    "peakDb": -1,
+    "decodedDb": -1.21,
+    "decodeTrimDb": 0,
+    "lenMs": 507,
+    "limited": 0.3
+   },
+   {
+    "leadMs": 129.1,
+    "onsetMs": 219.4,
+    "peakMs": 220,
+    "lufs": -25.8,
+    "peakDb": -2.3,
+    "decodedDb": -0.77,
+    "decodeTrimDb": -1.3,
+    "lenMs": 495,
+    "limited": 0.9
+   }
+  ]
+ },
+ "jump": {
+  "target": -22.6,
+  "variants": [
+   {
+    "leadMs": 3.3,
+    "onsetMs": 5.5,
+    "peakMs": 12,
+    "lufs": -22.7,
+    "peakDb": -1,
+    "decodedDb": -1.29,
+    "decodeTrimDb": 0,
+    "lenMs": 317,
+    "limited": 0.3
+   },
+   {
+    "leadMs": 3.4,
+    "onsetMs": 8.7,
+    "peakMs": 78.7,
+    "lufs": -22.6,
+    "peakDb": -1.8,
+    "decodedDb": -1.61,
+    "decodeTrimDb": 0,
+    "lenMs": 292,
+    "limited": 0
+   }
+  ]
+ },
+ "knife:concrete": {
+  "target": -23.2,
+  "variants": [
+   {
+    "leadMs": 3.9,
+    "onsetMs": 4.5,
+    "peakMs": 7,
+    "lufs": -23.2,
+    "peakDb": -1.3,
+    "decodedDb": -0.57,
+    "decodeTrimDb": 0,
+    "lenMs": 140,
+    "limited": 0
+   },
+   {
+    "leadMs": 3.3,
+    "onsetMs": 3.9,
+    "peakMs": 7,
+    "lufs": -23.2,
+    "peakDb": -1.5,
+    "decodedDb": -0.96,
+    "decodeTrimDb": 0,
+    "lenMs": 190,
+    "limited": 0
+   },
+   {
+    "leadMs": 3.3,
+    "onsetMs": 4.1,
+    "peakMs": 8.4,
+    "lufs": -23.2,
+    "peakDb": -1.9,
+    "decodedDb": -2.08,
+    "decodeTrimDb": 0,
+    "lenMs": 207,
+    "limited": 0
+   }
+  ]
+ },
+ "knife:draw": {
+  "target": -21.1,
+  "variants": [
+   {
+    "leadMs": 3.9,
+    "onsetMs": 119.2,
+    "peakMs": 130,
+    "lufs": -21.1,
+    "peakDb": -3.5,
+    "decodedDb": -4.12,
+    "decodeTrimDb": 0,
+    "lenMs": 313,
+    "limited": 0
+   },
+   {
+    "leadMs": 4,
+    "onsetMs": 116.5,
+    "peakMs": 130,
+    "lufs": -21.1,
+    "peakDb": -4.6,
+    "decodedDb": -5.15,
+    "decodeTrimDb": 0,
+    "lenMs": 313,
+    "limited": 0
+   }
+  ]
+ },
+ "knife:metal": {
+  "target": -23.9,
+  "variants": [
+   {
+    "leadMs": 3.2,
+    "onsetMs": 4,
+    "peakMs": 7,
+    "lufs": -23.9,
+    "peakDb": -5.8,
+    "decodedDb": -6.06,
+    "decodeTrimDb": 0,
+    "lenMs": 254,
+    "limited": 0
+   },
+   {
+    "leadMs": 3.3,
+    "onsetMs": 4,
+    "peakMs": 7,
+    "lufs": -23.9,
+    "peakDb": -5,
+    "decodedDb": -5.05,
+    "decodeTrimDb": 0,
+    "lenMs": 314,
+    "limited": 0
+   },
+   {
+    "leadMs": 3.3,
+    "onsetMs": 4.2,
+    "peakMs": 7,
+    "lufs": -23.9,
+    "peakDb": -8.2,
+    "decodedDb": -7.15,
+    "decodeTrimDb": 0,
+    "lenMs": 332,
+    "limited": 0
+   }
+  ]
+ },
+ "knife:stab": {
+  "target": -21.5,
+  "variants": [
+   {
+    "leadMs": 3.9,
+    "onsetMs": 57.6,
+    "peakMs": 72.7,
+    "lufs": -21.5,
+    "peakDb": -1.3,
+    "decodedDb": -1.85,
+    "decodeTrimDb": 0,
+    "lenMs": 212,
+    "limited": 0
+   },
+   {
+    "leadMs": 4.1,
+    "onsetMs": 48.5,
+    "peakMs": 75.9,
+    "lufs": -21.5,
+    "peakDb": -3.9,
+    "decodedDb": -4.3,
+    "decodeTrimDb": 0,
+    "lenMs": 313,
+    "limited": 0
+   },
+   {
+    "leadMs": 3.6,
+    "onsetMs": 19.3,
+    "peakMs": 75.7,
+    "lufs": -21.5,
+    "peakDb": -5.7,
+    "decodedDb": -5.83,
+    "decodeTrimDb": 0,
+    "lenMs": 313,
+    "limited": 0
+   }
+  ]
+ },
+ "knife:wood": {
+  "target": -23.7,
+  "variants": [
+   {
+    "leadMs": 3.2,
+    "onsetMs": 4.5,
+    "peakMs": 7.4,
+    "lufs": -23.7,
+    "peakDb": -2.8,
+    "decodedDb": -3.12,
+    "decodeTrimDb": 0,
+    "lenMs": 228,
+    "limited": 0
+   },
+   {
+    "leadMs": 3.9,
+    "onsetMs": 5.4,
+    "peakMs": 7,
+    "lufs": -23.7,
+    "peakDb": -1.4,
+    "decodedDb": -2.18,
+    "decodeTrimDb": 0,
+    "lenMs": 225,
+    "limited": 0
+   },
+   {
+    "leadMs": 3.2,
+    "onsetMs": 4,
+    "peakMs": 6.1,
+    "lufs": -23.8,
+    "peakDb": -1,
+    "decodedDb": -0.92,
+    "decodeTrimDb": 0,
+    "lenMs": 215,
+    "limited": 0.6
+   }
+  ]
+ },
+ "knife:world": {
+  "target": -22.9,
+  "variants": [
+   {
+    "leadMs": 3.3,
+    "onsetMs": 4.3,
+    "peakMs": 7.2,
+    "lufs": -22.9,
+    "peakDb": -4.4,
+    "decodedDb": -4.26,
+    "decodeTrimDb": 0,
+    "lenMs": 309,
+    "limited": 0
+   },
+   {
+    "leadMs": 6.3,
+    "onsetMs": 6.7,
+    "peakMs": 7,
+    "lufs": -22.9,
+    "peakDb": -2.5,
+    "decodedDb": -2.53,
+    "decodeTrimDb": 0,
+    "lenMs": 301,
+    "limited": 0
+   }
+  ]
+ },
+ "land:concrete": {
+  "target": -17.8,
+  "variants": [
+   {
+    "leadMs": 4.7,
+    "onsetMs": 5.9,
+    "peakMs": 7.1,
+    "lufs": -18,
+    "peakDb": -1,
+    "decodedDb": -0.67,
+    "decodeTrimDb": 0,
+    "lenMs": 175,
+    "limited": 6.3,
+    "chain": {
+     "5": -33.3,
+     "15": -41.5,
+     "30": -63.3
+    },
+    "chainBlocked": {
+     "5": -39.2,
+     "15": -47.5,
+     "30": -69.3
+    }
+   },
+   {
+    "leadMs": 3.6,
+    "onsetMs": 5,
+    "peakMs": 7.2,
+    "lufs": -18,
+    "peakDb": -1,
+    "decodedDb": -0.39,
+    "decodeTrimDb": 0,
+    "lenMs": 176,
+    "limited": 6.6,
+    "chain": {
+     "5": -33.3,
+     "15": -41.5,
+     "30": -63.3
+    },
+    "chainBlocked": {
+     "5": -39.2,
+     "15": -47.5,
+     "30": -69.3
+    }
+   }
+  ]
+ },
+ "land:dirt": {
+  "target": -16,
+  "variants": [
+   {
+    "leadMs": 4.5,
+    "onsetMs": 6.8,
+    "peakMs": 7.8,
+    "lufs": -16.1,
+    "peakDb": -1,
+    "decodedDb": -0.75,
+    "decodeTrimDb": 0,
+    "lenMs": 439,
+    "limited": 2.9,
+    "chain": {
+     "5": -31.4,
+     "15": -39.7,
+     "30": -61.4
+    },
+    "chainBlocked": {
+     "5": -37.5,
+     "15": -45.7,
+     "30": -67.5
+    }
+   },
+   {
+    "leadMs": 3.6,
+    "onsetMs": 5.9,
+    "peakMs": 8.3,
+    "lufs": -16.1,
+    "peakDb": -1,
+    "decodedDb": -0.91,
+    "decodeTrimDb": 0,
+    "lenMs": 420,
+    "limited": 2.4,
+    "chain": {
+     "5": -31.4,
+     "15": -39.7,
+     "30": -61.4
+    },
+    "chainBlocked": {
+     "5": -37.7,
+     "15": -46,
+     "30": -67.8
+    }
+   }
+  ]
+ },
+ "land:gravel": {
+  "target": -12.8,
+  "variants": [
+   {
+    "leadMs": 3.4,
+    "onsetMs": 5.4,
+    "peakMs": 6.1,
+    "lufs": -12.9,
+    "peakDb": -1,
+    "decodedDb": -0.72,
+    "decodeTrimDb": 0,
+    "lenMs": 461,
+    "limited": 8.5,
+    "chain": {
+     "5": -28.2,
+     "15": -36.4,
+     "30": -58.2
+    },
+    "chainBlocked": {
+     "5": -34.3,
+     "15": -42.6,
+     "30": -64.4
+    }
+   },
+   {
+    "leadMs": 3.4,
+    "onsetMs": 5.4,
+    "peakMs": 7.1,
+    "lufs": -13.3,
+    "peakDb": -1.3,
+    "decodedDb": -0.83,
+    "decodeTrimDb": -0.3,
+    "lenMs": 469,
+    "limited": 8.1,
+    "chain": {
+     "5": -28.6,
+     "15": -36.8,
+     "30": -58.6
+    },
+    "chainBlocked": {
+     "5": -34.5,
+     "15": -42.8,
+     "30": -64.6
+    }
+   }
+  ]
+ },
+ "land:metal": {
+  "target": -14.8,
+  "variants": [
+   {
+    "leadMs": 4.3,
+    "onsetMs": 5.8,
+    "peakMs": 7,
+    "lufs": -14.9,
+    "peakDb": -1,
+    "decodedDb": -0.61,
+    "decodeTrimDb": 0,
+    "lenMs": 253,
+    "limited": 5.8,
+    "chain": {
+     "5": -30.2,
+     "15": -38.5,
+     "30": -60.2
+    },
+    "chainBlocked": {
+     "5": -37.1,
+     "15": -45.4,
+     "30": -67.2
+    }
+   },
+   {
+    "leadMs": 3.3,
+    "onsetMs": 5.3,
+    "peakMs": 7,
+    "lufs": -14.9,
+    "peakDb": -1,
+    "decodedDb": -0.99,
+    "decodeTrimDb": 0,
+    "lenMs": 289,
+    "limited": 6.8,
+    "chain": {
+     "5": -30.2,
+     "15": -38.5,
+     "30": -60.2
+    },
+    "chainBlocked": {
+     "5": -36.8,
+     "15": -45.1,
+     "30": -66.9
+    }
+   }
+  ]
+ },
+ "land:sand": {
+  "target": -12.2,
+  "variants": [
+   {
+    "leadMs": 3.1,
+    "onsetMs": 3.4,
+    "peakMs": 3.8,
+    "lufs": -13.4,
+    "peakDb": -2.1,
+    "decodedDb": -1.14,
+    "decodeTrimDb": -1.1,
+    "lenMs": 446,
+    "limited": 8.3,
+    "chain": {
+     "5": -28.7,
+     "15": -36.9,
+     "30": -58.6
+    },
+    "chainBlocked": {
+     "5": -36,
+     "15": -44.3,
+     "30": -66.1
+    }
+   },
+   {
+    "leadMs": 3.2,
+    "onsetMs": 4.1,
+    "peakMs": 8.1,
+    "lufs": -17.8,
+    "peakDb": -1,
+    "decodedDb": -0.37,
+    "decodeTrimDb": 0,
+    "lenMs": 451,
+    "limited": 10,
+    "chain": {
+     "5": -33.1,
+     "15": -41.2,
+     "30": -62.9
+    },
+    "chainBlocked": {
+     "5": -40.5,
+     "15": -48.8,
+     "30": -70.6
+    }
+   },
+   {
+    "leadMs": 3.2,
+    "onsetMs": 3.4,
+    "peakMs": 4.6,
+    "lufs": -13.9,
+    "peakDb": -1.2,
+    "decodedDb": -0.54,
+    "decodeTrimDb": -0.2,
+    "lenMs": 442,
+    "limited": 10,
+    "chain": {
+     "5": -29.2,
+     "15": -37.4,
+     "30": -59.2
+    },
+    "chainBlocked": {
+     "5": -36.4,
+     "15": -44.6,
+     "30": -66.4
+    }
+   }
+  ]
+ },
+ "land:soft": {
+  "target": -17.2,
+  "variants": [
+   {
+    "leadMs": 3.4,
+    "onsetMs": 5,
+    "peakMs": 7.2,
+    "lufs": -17.3,
+    "peakDb": -1,
+    "decodedDb": -0.93,
+    "decodeTrimDb": 0,
+    "lenMs": 255,
+    "limited": 3.7,
+    "chain": {
+     "5": -32.6,
+     "15": -40.9,
+     "30": -62.7
+    },
+    "chainBlocked": {
+     "5": -38.8,
+     "15": -47.1,
+     "30": -68.9
+    }
+   },
+   {
+    "leadMs": 4.3,
+    "onsetMs": 5.5,
+    "peakMs": 7.1,
+    "lufs": -17.3,
+    "peakDb": -1,
+    "decodedDb": -0.49,
+    "decodeTrimDb": 0,
+    "lenMs": 239,
+    "limited": 2.9,
+    "chain": {
+     "5": -32.6,
+     "15": -40.8,
+     "30": -62.7
+    },
+    "chainBlocked": {
+     "5": -39,
+     "15": -47.2,
+     "30": -69
+    }
+   }
+  ]
+ },
+ "land:tile": {
+  "target": -19,
+  "variants": [
+   {
+    "leadMs": 3.7,
+    "onsetMs": 7,
+    "peakMs": 7.1,
+    "lufs": -19.1,
+    "peakDb": -1,
+    "decodedDb": -0.72,
+    "decodeTrimDb": 0,
+    "lenMs": 236,
+    "limited": 5.5,
+    "chain": {
+     "5": -34.4,
+     "15": -42.7,
+     "30": -64.5
+    },
+    "chainBlocked": {
+     "5": -40.3,
+     "15": -48.6,
+     "30": -70.3
+    }
+   },
+   {
+    "leadMs": 3.9,
+    "onsetMs": 7,
+    "peakMs": 7.1,
+    "lufs": -19.1,
+    "peakDb": -1,
+    "decodedDb": -0.4,
+    "decodeTrimDb": 0,
+    "lenMs": 232,
+    "limited": 5.8,
+    "chain": {
+     "5": -34.4,
+     "15": -42.7,
+     "30": -64.5
+    },
+    "chainBlocked": {
+     "5": -40.3,
+     "15": -48.5,
+     "30": -70.3
+    }
+   }
+  ]
+ },
+ "land:wood": {
+  "target": -16.2,
+  "variants": [
+   {
+    "leadMs": 4.5,
+    "onsetMs": 6.5,
+    "peakMs": 7.1,
+    "lufs": -16.3,
+    "peakDb": -1,
+    "decodedDb": -0.95,
+    "decodeTrimDb": 0,
+    "lenMs": 261,
+    "limited": 4.5,
+    "chain": {
+     "5": -31.6,
+     "15": -39.9,
+     "30": -61.7
+    },
+    "chainBlocked": {
+     "5": -37.5,
+     "15": -45.7,
+     "30": -67.5
+    }
+   },
+   {
+    "leadMs": 4.8,
+    "onsetMs": 6.9,
+    "peakMs": 7.2,
+    "lufs": -16.3,
+    "peakDb": -1,
+    "decodedDb": -0.98,
+    "decodeTrimDb": 0,
+    "lenMs": 269,
+    "limited": 3.9,
+    "chain": {
+     "5": -31.6,
+     "15": -39.9,
+     "30": -61.7
+    },
+    "chainBlocked": {
+     "5": -37.5,
+     "15": -45.8,
+     "30": -67.6
+    }
+   }
+  ]
+ },
+ "mag_in:bolt": {
+  "target": -23.7,
+  "variants": [
+   {
+    "leadMs": 3.4,
+    "onsetMs": 22.2,
+    "peakMs": 22.5,
+    "lufs": -26.2,
+    "peakDb": -1,
+    "decodedDb": -1.29,
+    "decodeTrimDb": 0,
+    "lenMs": 168,
+    "limited": 1.5
+   },
+   {
+    "leadMs": 3.5,
+    "onsetMs": 22,
+    "peakMs": 22.4,
+    "lufs": -24.7,
+    "peakDb": -1,
+    "decodedDb": -0.36,
+    "decodeTrimDb": 0,
+    "lenMs": 193,
+    "limited": 1.5
+   }
+  ]
+ },
+ "mag_in:rifle": {
+  "target": -24.2,
+  "variants": [
+   {
+    "leadMs": 3.5,
+    "onsetMs": 27.3,
+    "peakMs": 27.5,
+    "lufs": -28.2,
+    "peakDb": -2.7,
+    "decodedDb": -1.15,
+    "decodeTrimDb": -1.6,
+    "lenMs": 160,
+    "limited": 1.5
+   },
+   {
+    "leadMs": 3.6,
+    "onsetMs": 27.1,
+    "peakMs": 27.4,
+    "lufs": -25.3,
+    "peakDb": -1.2,
+    "decodedDb": -1.17,
+    "decodeTrimDb": -0.2,
+    "lenMs": 183,
+    "limited": 1.5
+   },
+   {
+    "leadMs": 3.5,
+    "onsetMs": 25.9,
+    "peakMs": 26.2,
+    "lufs": -26.1,
+    "peakDb": -1,
+    "decodedDb": -0.84,
+    "decodeTrimDb": 0,
+    "lenMs": 194,
+    "limited": 1.5
+   }
+  ]
+ },
+ "mag_in:smg": {
+  "target": -25.4,
+  "variants": [
+   {
+    "leadMs": 11.5,
+    "onsetMs": 22.8,
+    "peakMs": 22.9,
+    "lufs": -27.8,
+    "peakDb": -1,
+    "decodedDb": -2.56,
+    "decodeTrimDb": 0,
+    "lenMs": 272,
+    "limited": 1.5
+   },
+   {
+    "leadMs": 3.2,
+    "onsetMs": 5,
+    "peakMs": 20.3,
+    "lufs": -25.5,
+    "peakDb": -1,
+    "decodedDb": -0.85,
+    "decodeTrimDb": 0,
+    "lenMs": 157,
+    "limited": 1.5
+   }
+  ]
+ },
+ "mag_out:bolt": {
+  "target": -22.9,
+  "variants": [
+   {
+    "leadMs": 3.4,
+    "onsetMs": 4.6,
+    "peakMs": 7,
+    "lufs": -26.1,
+    "peakDb": -1,
+    "decodedDb": -0.81,
+    "decodeTrimDb": 0,
+    "lenMs": 128,
+    "limited": 1.5
+   },
+   {
+    "leadMs": 3.5,
+    "onsetMs": 4.9,
+    "peakMs": 5.1,
+    "lufs": -23.9,
+    "peakDb": -1,
+    "decodedDb": -0.47,
+    "decodeTrimDb": 0,
+    "lenMs": 163,
+    "limited": 1.5
+   }
+  ]
+ },
+ "mag_out:rifle": {
+  "target": -24.2,
+  "variants": [
+   {
+    "leadMs": 3.5,
+    "onsetMs": 5.2,
+    "peakMs": 5.3,
+    "lufs": -24.6,
+    "peakDb": -1,
+    "decodedDb": -1.02,
+    "decodeTrimDb": 0,
+    "lenMs": 149,
+    "limited": 0.6
+   },
+   {
+    "leadMs": 3.4,
+    "onsetMs": 4.9,
+    "peakMs": 7,
+    "lufs": -26.2,
+    "peakDb": -1,
+    "decodedDb": -0.89,
+    "decodeTrimDb": 0,
+    "lenMs": 121,
+    "limited": 1.5
+   }
+  ]
+ },
+ "mag_out:smg": {
+  "target": -25,
+  "variants": [
+   {
+    "leadMs": 3.4,
+    "onsetMs": 6.7,
+    "peakMs": 7,
+    "lufs": -27.7,
+    "peakDb": -1,
+    "decodedDb": -1.17,
+    "decodeTrimDb": 0,
+    "lenMs": 272,
+    "limited": 1.5
+   },
+   {
+    "leadMs": 3.4,
+    "onsetMs": 5.9,
+    "peakMs": 6.2,
+    "lufs": -25,
+    "peakDb": -2.1,
+    "decodedDb": -1.59,
+    "decodeTrimDb": 0,
+    "lenMs": 139,
+    "limited": 0
+   }
+  ]
+ },
+ "pin_pull": {
+  "target": -21.9,
+  "variants": [
+   {
+    "leadMs": 4.4,
+    "onsetMs": 39.5,
+    "peakMs": 39.7,
+    "lufs": -23.2,
+    "peakDb": -2.1,
+    "decodedDb": -1.06,
+    "decodeTrimDb": -1,
+    "lenMs": 313,
+    "limited": 1.4
+   },
+   {
+    "leadMs": 4.6,
+    "onsetMs": 39.4,
+    "peakMs": 39.7,
+    "lufs": -23.8,
+    "peakDb": -2.5,
+    "decodedDb": -1.2,
+    "decodeTrimDb": -1.5,
+    "lenMs": 346,
+    "limited": 1.5
+   }
+  ]
+ },
+ "release:rifle": {
+  "target": -23.6,
+  "variants": [
+   {
+    "leadMs": 4.8,
+    "onsetMs": 35.5,
+    "peakMs": 36,
+    "lufs": -23.7,
+    "peakDb": -1,
+    "decodedDb": -1.38,
+    "decodeTrimDb": 0,
+    "lenMs": 201,
+    "limited": 0.1
+   },
+   {
+    "leadMs": 12,
+    "onsetMs": 34.7,
+    "peakMs": 39.9,
+    "lufs": -23.6,
+    "peakDb": -2.7,
+    "decodedDb": -0.79,
+    "decodeTrimDb": 0,
+    "lenMs": 194,
+    "limited": 0
+   }
+  ]
+ },
+ "respawn": {
+  "target": -20.1,
+  "variants": [
+   {
+    "leadMs": 3.5,
+    "onsetMs": 229.6,
+    "peakMs": 300.4,
+    "lufs": -20.1,
+    "peakDb": -2,
+    "decodedDb": -1.73,
+    "decodeTrimDb": 0,
+    "lenMs": 665,
+    "limited": 0
+   }
+  ]
+ },
+ "shell_insert": {
+  "target": -25,
+  "variants": [
+   {
+    "leadMs": 3.8,
+    "onsetMs": 15.2,
+    "peakMs": 23.1,
+    "lufs": -25.5,
+    "peakDb": -1.2,
+    "decodedDb": -0.33,
+    "decodeTrimDb": -0.2,
+    "lenMs": 183,
+    "limited": 1.5
+   },
+   {
+    "leadMs": 3.5,
+    "onsetMs": 9.3,
+    "peakMs": 22.7,
+    "lufs": -25.8,
+    "peakDb": -1.3,
+    "decodedDb": -0.52,
+    "decodeTrimDb": -0.3,
+    "lenMs": 157,
+    "limited": 1.5
+   },
+   {
+    "leadMs": 3.8,
+    "onsetMs": 22.9,
+    "peakMs": 23,
+    "lufs": -25.8,
+    "peakDb": -1.6,
+    "decodedDb": -0.95,
+    "decodeTrimDb": -0.6,
+    "lenMs": 193,
+    "limited": 0.4
+   },
+   {
+    "leadMs": 4,
+    "onsetMs": 17,
+    "peakMs": 21.1,
+    "lufs": -27.4,
+    "peakDb": -3,
+    "decodedDb": -3.12,
+    "decodeTrimDb": -2,
+    "lenMs": 169,
+    "limited": 1.5
+   }
+  ]
+ },
+ "slide": {
+  "target": -13.4,
+  "variants": [
+   {
+    "leadMs": 3.4,
+    "onsetMs": 21,
+    "peakMs": 248.1,
+    "lufs": -17.5,
+    "peakDb": -1,
+    "decodedDb": -1.17,
+    "decodeTrimDb": 0,
+    "lenMs": 963,
+    "limited": 1.5
+   },
+   {
+    "leadMs": 3.6,
+    "onsetMs": 19.5,
+    "peakMs": 263.7,
+    "lufs": -17.6,
+    "peakDb": -1,
+    "decodedDb": -0.69,
+    "decodeTrimDb": 0,
+    "lenMs": 963,
+    "limited": 1.5
+   }
+  ]
+ },
+ "step:concrete": {
+  "target": -23.7,
+  "variants": [
+   {
+    "leadMs": 4.7,
+    "onsetMs": 6.2,
+    "peakMs": 7.4,
+    "lufs": -23.9,
+    "peakDb": -3.5,
+    "decodedDb": -3.18,
+    "decodeTrimDb": 0,
+    "lenMs": 131,
+    "limited": 4.8,
+    "chain": {
+     "5": -39.6,
+     "15": -47.9,
+     "30": -69.6
+    },
+    "chainBlocked": {
+     "5": -45.5,
+     "15": -53.8,
+     "30": -75.6
+    }
+   },
+   {
+    "leadMs": 4.2,
+    "onsetMs": 5.7,
+    "peakMs": 7.1,
+    "lufs": -23.8,
+    "peakDb": -3.5,
+    "decodedDb": -3.55,
+    "decodeTrimDb": 0,
+    "lenMs": 121,
+    "limited": 3.6,
+    "chain": {
+     "5": -39.5,
+     "15": -47.8,
+     "30": -69.6
+    },
+    "chainBlocked": {
+     "5": -45.7,
+     "15": -53.9,
+     "30": -75.7
+    }
+   },
+   {
+    "leadMs": 5.3,
+    "onsetMs": 6.7,
+    "peakMs": 7,
+    "lufs": -24.1,
+    "peakDb": -2.5,
+    "decodedDb": -2.61,
+    "decodeTrimDb": 0,
+    "lenMs": 120,
+    "limited": 2.3,
+    "chain": {
+     "5": -39.8,
+     "15": -48.1,
+     "30": -69.8
+    },
+    "chainBlocked": {
+     "5": -45.7,
+     "15": -53.9,
+     "30": -75.7
+    }
+   },
+   {
+    "leadMs": 4.1,
+    "onsetMs": 6.9,
+    "peakMs": 7.2,
+    "lufs": -23.9,
+    "peakDb": -2.5,
+    "decodedDb": -2.84,
+    "decodeTrimDb": 0,
+    "lenMs": 137,
+    "limited": 3.9,
+    "chain": {
+     "5": -39.6,
+     "15": -47.8,
+     "30": -69.6
+    },
+    "chainBlocked": {
+     "5": -45.4,
+     "15": -53.7,
+     "30": -75.5
+    }
+   },
+   {
+    "leadMs": 3.9,
+    "onsetMs": 5,
+    "peakMs": 7.2,
+    "lufs": -23.8,
+    "peakDb": -3.5,
+    "decodedDb": -3.43,
+    "decodeTrimDb": 0,
+    "lenMs": 147,
+    "limited": 5.7,
+    "chain": {
+     "5": -39.5,
+     "15": -47.8,
+     "30": -69.5
+    },
+    "chainBlocked": {
+     "5": -45.6,
+     "15": -53.9,
+     "30": -75.7
+    }
+   },
+   {
+    "leadMs": 3.9,
+    "onsetMs": 5.4,
+    "peakMs": 7.2,
+    "lufs": -23.9,
+    "peakDb": -3.5,
+    "decodedDb": -3.4,
+    "decodeTrimDb": 0,
+    "lenMs": 175,
+    "limited": 5.2,
+    "chain": {
+     "5": -39.6,
+     "15": -47.9,
+     "30": -69.6
+    },
+    "chainBlocked": {
+     "5": -45.6,
+     "15": -53.8,
+     "30": -75.6
+    }
+   }
+  ]
+ },
+ "step:dirt": {
+  "target": -22.8,
+  "variants": [
+   {
+    "leadMs": 3.5,
+    "onsetMs": 9.2,
+    "peakMs": 30,
+    "lufs": -22.8,
+    "peakDb": -4.3,
+    "decodedDb": -4.85,
+    "decodeTrimDb": 0,
+    "lenMs": 313,
+    "limited": 0,
+    "chain": {
+     "5": -38.5,
+     "15": -46.7,
+     "30": -68.5
+    },
+    "chainBlocked": {
+     "5": -45.1,
+     "15": -53.4,
+     "30": -75.2
+    }
+   },
+   {
+    "leadMs": 3.7,
+    "onsetMs": 6.5,
+    "peakMs": 71.3,
+    "lufs": -22.8,
+    "peakDb": -5.6,
+    "decodedDb": -5.94,
+    "decodeTrimDb": 0,
+    "lenMs": 313,
+    "limited": 0,
+    "chain": {
+     "5": -38.5,
+     "15": -46.7,
+     "30": -68.5
+    },
+    "chainBlocked": {
+     "5": -45.5,
+     "15": -53.7,
+     "30": -75.5
+    }
+   },
+   {
+    "leadMs": 4.3,
+    "onsetMs": 6.7,
+    "peakMs": 7.8,
+    "lufs": -22.9,
+    "peakDb": -3.5,
+    "decodedDb": -3.29,
+    "decodeTrimDb": 0,
+    "lenMs": 313,
+    "limited": 2.8,
+    "chain": {
+     "5": -38.6,
+     "15": -46.9,
+     "30": -68.7
+    },
+    "chainBlocked": {
+     "5": -44.8,
+     "15": -53.1,
+     "30": -74.9
+    }
+   },
+   {
+    "leadMs": 4,
+    "onsetMs": 7,
+    "peakMs": 11.6,
+    "lufs": -22.9,
+    "peakDb": -2.5,
+    "decodedDb": -3.18,
+    "decodeTrimDb": 0,
+    "lenMs": 313,
+    "limited": 0.3,
+    "chain": {
+     "5": -38.6,
+     "15": -46.9,
+     "30": -68.6
+    },
+    "chainBlocked": {
+     "5": -45.4,
+     "15": -53.6,
+     "30": -75.4
+    }
+   },
+   {
+    "leadMs": 3.7,
+    "onsetMs": 7,
+    "peakMs": 14,
+    "lufs": -22.8,
+    "peakDb": -2.9,
+    "decodedDb": -3.65,
+    "decodeTrimDb": 0,
+    "lenMs": 313,
+    "limited": 0,
+    "chain": {
+     "5": -38.5,
+     "15": -46.8,
+     "30": -68.5
+    },
+    "chainBlocked": {
+     "5": -44.8,
+     "15": -53.1,
+     "30": -74.9
+    }
+   },
+   {
+    "leadMs": 3.7,
+    "onsetMs": 7,
+    "peakMs": 21.1,
+    "lufs": -22.8,
+    "peakDb": -5.2,
+    "decodedDb": -5.46,
+    "decodeTrimDb": 0,
+    "lenMs": 313,
+    "limited": 0,
+    "chain": {
+     "5": -38.5,
+     "15": -46.7,
+     "30": -68.5
+    },
+    "chainBlocked": {
+     "5": -44.9,
+     "15": -53.1,
+     "30": -74.9
+    }
+   }
+  ]
+ },
+ "step:gravel": {
+  "target": -18.5,
+  "variants": [
+   {
+    "leadMs": 3.7,
+    "onsetMs": 5.4,
+    "peakMs": 6.1,
+    "lufs": -20.1,
+    "peakDb": -3.5,
+    "decodedDb": -3.52,
+    "decodeTrimDb": 0,
+    "lenMs": 294,
+    "limited": 7,
+    "chain": {
+     "5": -35.8,
+     "15": -44,
+     "30": -65.8
+    },
+    "chainBlocked": {
+     "5": -42.5,
+     "15": -50.8,
+     "30": -72.6
+    }
+   },
+   {
+    "leadMs": 4,
+    "onsetMs": 4.9,
+    "peakMs": 7.5,
+    "lufs": -18.6,
+    "peakDb": -3.5,
+    "decodedDb": -3.22,
+    "decodeTrimDb": 0,
+    "lenMs": 313,
+    "limited": 3.6,
+    "chain": {
+     "5": -34.3,
+     "15": -42.5,
+     "30": -64.4
+    },
+    "chainBlocked": {
+     "5": -40.8,
+     "15": -49,
+     "30": -70.8
+    }
+   },
+   {
+    "leadMs": 3.7,
+    "onsetMs": 5.4,
+    "peakMs": 10.7,
+    "lufs": -20.9,
+    "peakDb": -2.5,
+    "decodedDb": -2.53,
+    "decodeTrimDb": 0,
+    "lenMs": 281,
+    "limited": 7,
+    "chain": {
+     "5": -36.6,
+     "15": -44.9,
+     "30": -66.6
+    },
+    "chainBlocked": {
+     "5": -42.4,
+     "15": -50.7,
+     "30": -72.5
+    }
+   },
+   {
+    "leadMs": 3.4,
+    "onsetMs": 5.4,
+    "peakMs": 7.1,
+    "lufs": -18.6,
+    "peakDb": -3.5,
+    "decodedDb": -2.83,
+    "decodeTrimDb": 0,
+    "lenMs": 313,
+    "limited": 6.5,
+    "chain": {
+     "5": -34.4,
+     "15": -42.6,
+     "30": -64.4
+    },
+    "chainBlocked": {
+     "5": -40.3,
+     "15": -48.5,
+     "30": -70.3
+    }
+   },
+   {
+    "leadMs": 3.4,
+    "onsetMs": 4.6,
+    "peakMs": 7,
+    "lufs": -18.6,
+    "peakDb": -3.5,
+    "decodedDb": -2.64,
+    "decodeTrimDb": 0,
+    "lenMs": 313,
+    "limited": 6.8,
+    "chain": {
+     "5": -34.4,
+     "15": -42.6,
+     "30": -64.4
+    },
+    "chainBlocked": {
+     "5": -40.6,
+     "15": -48.8,
+     "30": -70.6
+    }
+   },
+   {
+    "leadMs": 3.3,
+    "onsetMs": 4.4,
+    "peakMs": 5.6,
+    "lufs": -18.9,
+    "peakDb": -3.5,
+    "decodedDb": -3.11,
+    "decodeTrimDb": 0,
+    "lenMs": 275,
+    "limited": 7,
+    "chain": {
+     "5": -34.6,
+     "15": -42.8,
+     "30": -64.5
+    },
+    "chainBlocked": {
+     "5": -41.6,
+     "15": -49.9,
+     "30": -71.7
+    }
+   }
+  ]
+ },
+ "step:metal": {
+  "target": -21.1,
+  "variants": [
+   {
+    "leadMs": 3.3,
+    "onsetMs": 4.8,
+    "peakMs": 7.6,
+    "lufs": -21.2,
+    "peakDb": -3.5,
+    "decodedDb": -3.28,
+    "decodeTrimDb": 0,
+    "lenMs": 178,
+    "limited": 5.2,
+    "chain": {
+     "5": -37,
+     "15": -45.2,
+     "30": -67
+    },
+    "chainBlocked": {
+     "5": -43.1,
+     "15": -51.4,
+     "30": -73.2
+    }
+   },
+   {
+    "leadMs": 4.3,
+    "onsetMs": 5.8,
+    "peakMs": 8.4,
+    "lufs": -21.2,
+    "peakDb": -3.5,
+    "decodedDb": -3.22,
+    "decodeTrimDb": 0,
+    "lenMs": 175,
+    "limited": 4,
+    "chain": {
+     "5": -36.9,
+     "15": -45.2,
+     "30": -66.9
+    },
+    "chainBlocked": {
+     "5": -43.2,
+     "15": -51.5,
+     "30": -73.3
+    }
+   },
+   {
+    "leadMs": 4.6,
+    "onsetMs": 6.4,
+    "peakMs": 12.6,
+    "lufs": -21.2,
+    "peakDb": -2.5,
+    "decodedDb": -2.85,
+    "decodeTrimDb": 0,
+    "lenMs": 187,
+    "limited": 1.6,
+    "chain": {
+     "5": -36.9,
+     "15": -45.2,
+     "30": -67
+    },
+    "chainBlocked": {
+     "5": -43,
+     "15": -51.2,
+     "30": -73
+    }
+   },
+   {
+    "leadMs": 3.3,
+    "onsetMs": 4.9,
+    "peakMs": 5.4,
+    "lufs": -21.2,
+    "peakDb": -3.5,
+    "decodedDb": -3.41,
+    "decodeTrimDb": 0,
+    "lenMs": 161,
+    "limited": 6,
+    "chain": {
+     "5": -36.9,
+     "15": -45.2,
+     "30": -67
+    },
+    "chainBlocked": {
+     "5": -42.9,
+     "15": -51.1,
+     "30": -72.9
+    }
+   },
+   {
+    "leadMs": 4.2,
+    "onsetMs": 5.5,
+    "peakMs": 7,
+    "lufs": -21.2,
+    "peakDb": -3.5,
+    "decodedDb": -3.06,
+    "decodeTrimDb": 0,
+    "lenMs": 159,
+    "limited": 5.1,
+    "chain": {
+     "5": -37,
+     "15": -45.2,
+     "30": -66.9
+    },
+    "chainBlocked": {
+     "5": -43.3,
+     "15": -51.6,
+     "30": -73.4
+    }
+   },
+   {
+    "leadMs": 3.5,
+    "onsetMs": 5.1,
+    "peakMs": 5.5,
+    "lufs": -21.2,
+    "peakDb": -3.5,
+    "decodedDb": -2.99,
+    "decodeTrimDb": 0,
+    "lenMs": 170,
+    "limited": 5,
+    "chain": {
+     "5": -37,
+     "15": -45.2,
+     "30": -67
+    },
+    "chainBlocked": {
+     "5": -43,
+     "15": -51.3,
+     "30": -73.1
+    }
+   }
+  ]
+ },
+ "step:sand": {
+  "target": -16.5,
+  "variants": [
+   {
+    "leadMs": 3.3,
+    "onsetMs": 4.5,
+    "peakMs": 5.6,
+    "lufs": -18.2,
+    "peakDb": -3.5,
+    "decodedDb": -2.54,
+    "decodeTrimDb": 0,
+    "lenMs": 333,
+    "limited": 7,
+    "chain": {
+     "5": -33.9,
+     "15": -42.1,
+     "30": -63.8
+    },
+    "chainBlocked": {
+     "5": -40.4,
+     "15": -48.7,
+     "30": -70.5
+    }
+   },
+   {
+    "leadMs": 3.3,
+    "onsetMs": 5.6,
+    "peakMs": 15.4,
+    "lufs": -16.6,
+    "peakDb": -3.5,
+    "decodedDb": -2.85,
+    "decodeTrimDb": 0,
+    "lenMs": 333,
+    "limited": 5.4,
+    "chain": {
+     "5": -32.3,
+     "15": -40.6,
+     "30": -62.3
+    },
+    "chainBlocked": {
+     "5": -38.8,
+     "15": -47,
+     "30": -68.8
+    }
+   },
+   {
+    "leadMs": 3.5,
+    "onsetMs": 5.4,
+    "peakMs": 7.4,
+    "lufs": -16.6,
+    "peakDb": -3.5,
+    "decodedDb": -2.57,
+    "decodeTrimDb": 0,
+    "lenMs": 333,
+    "limited": 5,
+    "chain": {
+     "5": -32.3,
+     "15": -40.5,
+     "30": -62.2
+    },
+    "chainBlocked": {
+     "5": -39.7,
+     "15": -48,
+     "30": -69.8
+    }
+   },
+   {
+    "leadMs": 3.4,
+    "onsetMs": 4.9,
+    "peakMs": 6.6,
+    "lufs": -16.6,
+    "peakDb": -3.5,
+    "decodedDb": -2.81,
+    "decodeTrimDb": 0,
+    "lenMs": 331,
+    "limited": 6.1,
+    "chain": {
+     "5": -32.3,
+     "15": -40.6,
+     "30": -62.3
+    },
+    "chainBlocked": {
+     "5": -38.8,
+     "15": -47.1,
+     "30": -68.9
+    }
+   },
+   {
+    "leadMs": 3.3,
+    "onsetMs": 4.6,
+    "peakMs": 5.7,
+    "lufs": -16.6,
+    "peakDb": -3.5,
+    "decodedDb": -2.92,
+    "decodeTrimDb": 0,
+    "lenMs": 330,
+    "limited": 6.4,
+    "chain": {
+     "5": -32.3,
+     "15": -40.6,
+     "30": -62.3
+    },
+    "chainBlocked": {
+     "5": -38.3,
+     "15": -46.6,
+     "30": -68.3
+    }
+   },
+   {
+    "leadMs": 3.4,
+    "onsetMs": 4.7,
+    "peakMs": 7,
+    "lufs": -18.1,
+    "peakDb": -3.5,
+    "decodedDb": -3.1,
+    "decodeTrimDb": 0,
+    "lenMs": 333,
+    "limited": 7,
+    "chain": {
+     "5": -33.9,
+     "15": -42.1,
+     "30": -63.8
+    },
+    "chainBlocked": {
+     "5": -39.9,
+     "15": -48.1,
+     "30": -69.9
+    }
+   }
+  ]
+ },
+ "step:soft": {
+  "target": -23.7,
+  "variants": [
+   {
+    "leadMs": 3.6,
+    "onsetMs": 7.3,
+    "peakMs": 11.4,
+    "lufs": -23.7,
+    "peakDb": -3.2,
+    "decodedDb": -3.36,
+    "decodeTrimDb": 0,
+    "lenMs": 191,
+    "limited": 0,
+    "chain": {
+     "5": -39.4,
+     "15": -47.7,
+     "30": -69.5
+    },
+    "chainBlocked": {
+     "5": -45.3,
+     "15": -53.6,
+     "30": -75.4
+    }
+   },
+   {
+    "leadMs": 3.5,
+    "onsetMs": 5.9,
+    "peakMs": 8.1,
+    "lufs": -23.8,
+    "peakDb": -3.5,
+    "decodedDb": -3.7,
+    "decodeTrimDb": 0,
+    "lenMs": 162,
+    "limited": 2.5,
+    "chain": {
+     "5": -39.5,
+     "15": -47.8,
+     "30": -69.6
+    },
+    "chainBlocked": {
+     "5": -45.9,
+     "15": -54.2,
+     "30": -76
+    }
+   },
+   {
+    "leadMs": 3.4,
+    "onsetMs": 6.1,
+    "peakMs": 23.2,
+    "lufs": -23.8,
+    "peakDb": -3.5,
+    "decodedDb": -3.28,
+    "decodeTrimDb": 0,
+    "lenMs": 182,
+    "limited": 2.3,
+    "chain": {
+     "5": -39.6,
+     "15": -47.8,
+     "30": -69.6
+    },
+    "chainBlocked": {
+     "5": -45.7,
+     "15": -54,
+     "30": -75.7
+    }
+   },
+   {
+    "leadMs": 3.4,
+    "onsetMs": 5,
+    "peakMs": 7.2,
+    "lufs": -23.8,
+    "peakDb": -3.5,
+    "decodedDb": -3.17,
+    "decodeTrimDb": 0,
+    "lenMs": 185,
+    "limited": 2.6,
+    "chain": {
+     "5": -39.5,
+     "15": -47.8,
+     "30": -69.6
+    },
+    "chainBlocked": {
+     "5": -45.7,
+     "15": -54,
+     "30": -75.8
+    }
+   },
+   {
+    "leadMs": 4.5,
+    "onsetMs": 8,
+    "peakMs": 12.6,
+    "lufs": -23.7,
+    "peakDb": -3.3,
+    "decodedDb": -3.12,
+    "decodeTrimDb": 0,
+    "lenMs": 204,
+    "limited": 0,
+    "chain": {
+     "5": -39.4,
+     "15": -47.7,
+     "30": -69.5
+    },
+    "chainBlocked": {
+     "5": -45.6,
+     "15": -53.8,
+     "30": -75.6
+    }
+   },
+   {
+    "leadMs": 3.4,
+    "onsetMs": 6.2,
+    "peakMs": 15.6,
+    "lufs": -23.8,
+    "peakDb": -2.5,
+    "decodedDb": -2.68,
+    "decodeTrimDb": 0,
+    "lenMs": 180,
+    "limited": 1,
+    "chain": {
+     "5": -39.5,
+     "15": -47.7,
+     "30": -69.6
+    },
+    "chainBlocked": {
+     "5": -45.7,
+     "15": -54,
+     "30": -75.8
+    }
+   }
+  ]
+ },
+ "step:tile": {
+  "target": -25.9,
+  "variants": [
+   {
+    "leadMs": 3.8,
+    "onsetMs": 6.8,
+    "peakMs": 8.5,
+    "lufs": -26,
+    "peakDb": -2.5,
+    "decodedDb": -2.58,
+    "decodeTrimDb": 0,
+    "lenMs": 194,
+    "limited": 1,
+    "chain": {
+     "5": -41.7,
+     "15": -50,
+     "30": -71.8
+    },
+    "chainBlocked": {
+     "5": -47.6,
+     "15": -55.9,
+     "30": -77.7
+    }
+   },
+   {
+    "leadMs": 4.6,
+    "onsetMs": 7,
+    "peakMs": 7.1,
+    "lufs": -26,
+    "peakDb": -3.5,
+    "decodedDb": -3.59,
+    "decodeTrimDb": 0,
+    "lenMs": 185,
+    "limited": 3.2,
+    "chain": {
+     "5": -41.7,
+     "15": -50,
+     "30": -71.7
+    },
+    "chainBlocked": {
+     "5": -47.7,
+     "15": -55.9,
+     "30": -77.7
+    }
+   },
+   {
+    "leadMs": 4.4,
+    "onsetMs": 7,
+    "peakMs": 7.1,
+    "lufs": -26,
+    "peakDb": -2.5,
+    "decodedDb": -2.81,
+    "decodeTrimDb": 0,
+    "lenMs": 167,
+    "limited": 2.8,
+    "chain": {
+     "5": -41.8,
+     "15": -50,
+     "30": -71.8
+    },
+    "chainBlocked": {
+     "5": -47.7,
+     "15": -55.9,
+     "30": -77.7
+    }
+   },
+   {
+    "leadMs": 4,
+    "onsetMs": 7,
+    "peakMs": 7.2,
+    "lufs": -26,
+    "peakDb": -2.5,
+    "decodedDb": -2.81,
+    "decodeTrimDb": 0,
+    "lenMs": 159,
+    "limited": 3.8,
+    "chain": {
+     "5": -41.7,
+     "15": -50,
+     "30": -71.7
+    },
+    "chainBlocked": {
+     "5": -47.7,
+     "15": -56,
+     "30": -77.8
+    }
+   },
+   {
+    "leadMs": 5.2,
+    "onsetMs": 7,
+    "peakMs": 14.7,
+    "lufs": -25.9,
+    "peakDb": -3.2,
+    "decodedDb": -3.56,
+    "decodeTrimDb": 0,
+    "lenMs": 186,
+    "limited": 0,
+    "chain": {
+     "5": -41.6,
+     "15": -49.9,
+     "30": -71.6
+    },
+    "chainBlocked": {
+     "5": -47.7,
+     "15": -55.9,
+     "30": -77.7
+    }
+   },
+   {
+    "leadMs": 5.5,
+    "onsetMs": 7,
+    "peakMs": 10.5,
+    "lufs": -26,
+    "peakDb": -2.5,
+    "decodedDb": -2.59,
+    "decodeTrimDb": 0,
+    "lenMs": 253,
+    "limited": 0.3,
+    "chain": {
+     "5": -41.8,
+     "15": -50,
+     "30": -71.8
+    },
+    "chainBlocked": {
+     "5": -47.7,
+     "15": -56,
+     "30": -77.8
+    }
+   }
+  ]
+ },
+ "step:wood": {
+  "target": -21.3,
+  "variants": [
+   {
+    "leadMs": 4.8,
+    "onsetMs": 6.9,
+    "peakMs": 7.1,
+    "lufs": -21.4,
+    "peakDb": -3.5,
+    "decodedDb": -3.31,
+    "decodeTrimDb": 0,
+    "lenMs": 193,
+    "limited": 3.7,
+    "chain": {
+     "5": -37.2,
+     "15": -45.4,
+     "30": -67.2
+    },
+    "chainBlocked": {
+     "5": -43,
+     "15": -51.3,
+     "30": -73.1
+    }
+   },
+   {
+    "leadMs": 3.2,
+    "onsetMs": 4.4,
+    "peakMs": 5.4,
+    "lufs": -21.9,
+    "peakDb": -3.5,
+    "decodedDb": -3.38,
+    "decodeTrimDb": 0,
+    "lenMs": 123,
+    "limited": 7,
+    "chain": {
+     "5": -37.6,
+     "15": -45.9,
+     "30": -67.7
+    },
+    "chainBlocked": {
+     "5": -43.5,
+     "15": -51.8,
+     "30": -73.6
+    }
+   },
+   {
+    "leadMs": 4.5,
+    "onsetMs": 6.5,
+    "peakMs": 7.1,
+    "lufs": -21.4,
+    "peakDb": -3.5,
+    "decodedDb": -3.07,
+    "decodeTrimDb": 0,
+    "lenMs": 193,
+    "limited": 3,
+    "chain": {
+     "5": -37.2,
+     "15": -45.4,
+     "30": -67.2
+    },
+    "chainBlocked": {
+     "5": -43.1,
+     "15": -51.4,
+     "30": -73.1
+    }
+   },
+   {
+    "leadMs": 3.5,
+    "onsetMs": 7,
+    "peakMs": 7.2,
+    "lufs": -21.4,
+    "peakDb": -3.5,
+    "decodedDb": -3.53,
+    "decodeTrimDb": 0,
+    "lenMs": 179,
+    "limited": 6.7,
+    "chain": {
+     "5": -37.2,
+     "15": -45.4,
+     "30": -67.2
+    },
+    "chainBlocked": {
+     "5": -43.2,
+     "15": -51.5,
+     "30": -73.2
+    }
+   },
+   {
+    "leadMs": 4.2,
+    "onsetMs": 7,
+    "peakMs": 7.1,
+    "lufs": -21.4,
+    "peakDb": -2.5,
+    "decodedDb": -2.61,
+    "decodeTrimDb": 0,
+    "lenMs": 145,
+    "limited": 3.2,
+    "chain": {
+     "5": -37.2,
+     "15": -45.4,
+     "30": -67.2
+    },
+    "chainBlocked": {
+     "5": -43,
+     "15": -51.2,
+     "30": -73
+    }
+   },
+   {
+    "leadMs": 4.6,
+    "onsetMs": 6.8,
+    "peakMs": 7,
+    "lufs": -21.4,
+    "peakDb": -3.5,
+    "decodedDb": -3.39,
+    "decodeTrimDb": 0,
+    "lenMs": 185,
+    "limited": 5.4,
+    "chain": {
+     "5": -37.2,
+     "15": -45.4,
+     "30": -67.2
+    },
+    "chainBlocked": {
+     "5": -43.6,
+     "15": -51.8,
+     "30": -73.6
+    }
+   }
+  ]
+ },
+ "throw": {
+  "target": -19.6,
+  "variants": [
+   {
+    "leadMs": 4.3,
+    "onsetMs": 106.6,
+    "peakMs": 160.4,
+    "lufs": -19.6,
+    "peakDb": -2.3,
+    "decodedDb": -2.71,
+    "decodeTrimDb": 0,
+    "lenMs": 410,
+    "limited": 0
+   },
+   {
+    "leadMs": 4.9,
+    "onsetMs": 115.4,
+    "peakMs": 160.5,
+    "lufs": -19.6,
+    "peakDb": -3.1,
+    "decodedDb": -3.39,
+    "decodeTrimDb": 0,
+    "lenMs": 420,
+    "limited": 0
+   },
+   {
+    "leadMs": 4.3,
+    "onsetMs": 102.8,
+    "peakMs": 174.1,
+    "lufs": -19.6,
+    "peakDb": -3.3,
+    "decodedDb": -3.57,
+    "decodeTrimDb": 0,
+    "lenMs": 408,
+    "limited": 0
+   }
+  ]
+ },
+ "vault": {
+  "target": -19.5,
+  "variants": [
+   {
+    "leadMs": 3.4,
+    "onsetMs": 11.9,
+    "peakMs": 12,
+    "lufs": -22.6,
+    "peakDb": -1,
+    "decodedDb": -1.33,
+    "decodeTrimDb": 0,
+    "lenMs": 633,
+    "limited": 1.5
+   },
+   {
+    "leadMs": 3.4,
+    "onsetMs": 11.9,
+    "peakMs": 12,
+    "lufs": -22.6,
+    "peakDb": -1,
+    "decodedDb": -1.48,
+    "decodeTrimDb": 0,
+    "lenMs": 633,
+    "limited": 1.5
+   }
+  ]
+ }
+}

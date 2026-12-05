@@ -1,23 +1,22 @@
-// ctx.audio (CONTRACT 9.11): the Web Audio engine. The guns, the hit feedback,
-// the match stingers and the interface clicks are recorded sounds, fetched and
-// decoded from client/public/audio/ (samples.js); everything else, and the
-// fallback for any file that cannot be had, is synthesised at run time (synth/).
+// ctx.audio (CONTRACT 9.11): the Web Audio engine. Every sound is a recording, fetched and decoded
+// from client/public/audio/ (samples.js), or silence: until its files land, or for good when an id has
+// none. The game holds no recipe (synth/ is for the tests, the tools and the dev pages, which hand
+// them in as `recipes`; then a sound without files is rendered).
 // All of it is mixed through buses into a compressor and
 // a limiter (graph.js), placed with HRTF panners, distance attenuation, air
 // absorption and occlusion (player.js, mix.js), and driven by the event bus
 // (wiring.js). The context is created suspended and starts on the first user
 // gesture. While muted the context is suspended and nothing is queued or
-// left sounding, so nothing stale can play when sound comes back; the sound
-// bank keeps rendering in its worker so that it is ready when it does.
+// left sounding, so nothing stale can play when sound comes back.
 
 import { EV } from '../../../shared/events.js';
 import { BUSES, busVolume, masterVolume } from './mix.js';
-import { soundIds } from './synth/catalogue.js';
+import { SOUND_INDEX } from './soundIndex.js';
 import { createBank } from './bank.js';
 import { createGraph } from './graph.js';
 import { createMusicFiles } from './musicFiles.js';
 import { SAMPLE_FILES } from './sampleFiles.js';
-import { createSamples, gunSampleIds, sampleOrder } from './samples.js';
+import { createSamples, gunSampleIds, sampleOrder, mapSampleIds, matchFoleyIds } from './samples.js';
 import { createPlayer } from './player.js';
 import { createScene } from './scene.js';
 import { createVitals } from './vitals.js';
@@ -30,10 +29,11 @@ const NO_OPTS = Object.freeze({});
 const MENU_IDLE_MS = 3000;
 
 /**
- * @param {{fetchImpl?: (url: string, init?: any) => Promise<any>, canPlayType?: (type: string) => string, timeoutMs?: number, idleMs?: number}} [opts]
- *   for tests: how recorded files are fetched and which formats play (in a browser: fetch and an
- *   audio element; without a document, and without these, everything stays synthesised), the
- *   per-request timeout and the menu idle time before loading starts
+ * @param {{fetchImpl?: (url: string, init?: any) => Promise<any>, canPlayType?: (type: string) => string, timeoutMs?: number, criticalMs?: number, idleMs?: number, table?: Record<string, any>, recipes?: any[]|null}} [opts]
+ *   for tests and tools: how recorded files are fetched and which formats play (in a browser: fetch
+ *   and an audio element), the loader's patience per request (samples.js), the menu idle time before
+ *   loading starts, the table of files, and `recipes` (synth/recipes.js recipes()): where no file can
+ *   be fetched (no document, no fetchImpl) the recipes are rendered instead; without them, silence
  */
 export function createAudio(opts = {}) {
   /** @type {any} */
@@ -68,6 +68,9 @@ export function createAudio(opts = {}) {
   let clock = 0; // seconds, for rate limits
   let resumeAskedAt = -1e9; // wall-clock ms of the last resume() request
   let idleTimer = 0;
+  /** The recorded files have started loading (a gesture, or the menu went idle). */
+  let loadingStarted = false;
+  const table = opts.table || SAMPLE_FILES;
 
   const wallMs = () => (typeof performance !== 'undefined' ? performance.now() : 0);
   /**
@@ -137,15 +140,42 @@ export function createAudio(opts = {}) {
     return l ? [l.primary, l.secondary].filter(Boolean) : [];
   }
 
-  /** Every recorded sound, from the first gesture or a few idle seconds on the menu: the loadout's guns first. */
+  /** Every recorded sound, from the first gesture or a few idle seconds on the menu: the loadout's guns first, the loaded map's place last. */
   function loadAll() {
     clearTimeout(idleTimer);
-    if (samples) samples.load(sampleOrder(loadoutWeapons()));
+    if (!samples) return;
+    loadingStarted = true;
+    samples.load(sampleOrder(loadoutWeapons(), table));
+    loadMap();
   }
 
-  /** A match is loading: its guns (the loadout's first) go ahead of whatever still waits. */
-  function loadGuns() {
-    if (samples) samples.load(gunSampleIds(loadoutWeapons()), { urgent: true });
+  /** The sounds of the loaded map's place (its beds, emitters and far one-shots), once loading has begun. */
+  function loadMap() {
+    if (samples && loadingStarted && scene) samples.load(mapSampleIds(scene.wantedIds(), table));
+  }
+
+  /** A match is loading. */
+  let matchLoading = false;
+  /**
+   * A match is loading (its world not known yet: `mapDef` null). What it needs first goes ahead of
+   * everything waiting (urgent: the hold on the rest of the foley does not keep it back), in this
+   * order: the loadout's own shots, the hit feedback and the map's footsteps (critical: each holds its
+   * place longer, samples.js CRITICAL_TIMEOUT_MS), the other guns' shots, then the rest of the match's
+   * foley (samples.js matchFoleyIds: landings, spawn, movement, the handling). Every sound is its
+   * recording or silence, so none of these may wait behind the menu's.
+   */
+  function loadMatch(mapDef) {
+    if (!samples) return;
+    const weapons = loadoutWeapons();
+    const guns = gunSampleIds(weapons, table);
+    const own = weapons.map((w) => `shot:${w}`).filter((id) => guns.includes(id));
+    const hits = Object.keys(table).filter((id) => id.startsWith('hit:'));
+    const foley = mapDef ? matchFoleyIds(mapDef, weapons, table) : [];
+    const steps = foley.filter((id) => id.startsWith('step:'));
+    // urgent ids go ahead of everything waiting: asked for last to first
+    samples.load(foley.filter((id) => !steps.includes(id)), { urgent: true });
+    samples.load(guns.filter((id) => !own.includes(id)), { urgent: true });
+    samples.load([...own, ...hits, ...steps], { urgent: true, critical: true });
   }
 
   /** Start loading after a few seconds idle on the menu (nothing plays: only fetch and decode). */
@@ -185,8 +215,12 @@ export function createAudio(opts = {}) {
       ctx = c;
       const AC = typeof window !== 'undefined' ? window.AudioContext || window.webkitAudioContext : null;
       const files = !!AC && (!!opts.fetchImpl || (typeof document !== 'undefined' && typeof fetch === 'function'));
-      // ids with recorded files wait for them instead of rendering their recipes in the background
-      bank = createBank({ onError: report, deferred: files ? Object.keys(SAMPLE_FILES) : [] });
+      // ids with recorded files wait for them instead of rendering their recipes in the background;
+      // the recorded-only ids (one gate: both builders' blocks, their cut ids, and any row marked
+      // `synth: false`) never render theirs where the files can be fetched
+      // a sound is its recording or silence; only where nothing can be fetched (Node, a tool) do the
+      // recipes handed in play
+      bank = createBank({ onError: report, recipes: files ? null : opts.recipes || null });
       readSettings();
       if (!AC) return; // no Web Audio: the API stays, silently
       ac = new AC({ latencyHint: 'interactive' });
@@ -198,7 +232,7 @@ export function createAudio(opts = {}) {
       }
       if (files) {
         const canPlayType = opts.canPlayType || (typeof Audio !== 'undefined' ? (t) => new Audio().canPlayType(t) : null);
-        samples = createSamples({ ac, bank, fetchImpl: opts.fetchImpl, canPlayType, timeoutMs: opts.timeoutMs, onError: report });
+        samples = createSamples({ ac, bank, table, fetchImpl: opts.fetchImpl, canPlayType, timeoutMs: opts.timeoutMs, criticalMs: opts.criticalMs, onError: report });
       }
       const deps = { graph, bank, isRunning, getWorld: () => ctx.world };
       player = createPlayer(deps);
@@ -220,7 +254,10 @@ export function createAudio(opts = {}) {
         if (e.key === 'muted') syncRunState();
       });
       on(EV.APP_STATE, (e) => {
-        if (e.state === 'loading') loadGuns();
+        // a match loading: its guns first, and no foley request takes bandwidth from its assets
+        samples?.pause(e.state === 'loading');
+        matchLoading = e.state === 'loading';
+        if (e.state === 'loading') loadMatch(null);
         else if (e.state === 'menu' && !unlocked) armIdle();
         scene.setMenu(e.state === 'menu' || e.state === 'lobby');
         const playing = e.state === 'preround' || e.state === 'live';
@@ -232,7 +269,11 @@ export function createAudio(opts = {}) {
         }
       });
       on(EV.MATCH_END, (e) => scene.setOutcome(e.outcome));
-      on(EV.WORLD_LOADED, (e) => scene.setWorld(e.mapDef || ctx.mapDef || null));
+      on(EV.WORLD_LOADED, (e) => {
+        scene.setWorld(e.mapDef || ctx.mapDef || null);
+        loadMap();
+        if (matchLoading) loadMatch(e.mapDef || ctx.mapDef || null);
+      });
       on(EV.WORLD_UNLOADED, () => {
         scene.setWorld(null);
         player.clear();
@@ -272,11 +313,11 @@ export function createAudio(opts = {}) {
     onMatchStart(matchInfo, mapDef) {
       if (!player) return;
       void matchInfo;
-      void mapDef;
       player.clear();
       vitals.reset();
       vitals.setMuffle(0, 0.2);
-      loadGuns();
+      // the match's map and loadout: its footsteps and handling (nothing fetched twice), the guns ahead
+      loadMatch(mapDef || ctx.mapDef || null);
       const l = ctx.game?.getLoadout?.();
       if (l && bank) {
         const ids = [];
@@ -358,7 +399,7 @@ export function createAudio(opts = {}) {
     isUnlocked: () => unlocked && !!ac && ac.state !== 'closed',
 
     getSoundIds() {
-      if (!idCache) idCache = bank ? bank.ids() : soundIds();
+      if (!idCache) idCache = bank ? bank.ids() : SOUND_INDEX.map((e) => e.id);
       return idCache.slice();
     },
 

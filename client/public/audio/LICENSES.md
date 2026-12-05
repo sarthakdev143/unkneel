@@ -59,6 +59,40 @@ The freesound files used are the site's high-quality previews of the CC0 origina
 | uiError3 | Interface Sounds: error_003.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | - |
 | uiToggle1 | Interface Sounds: toggle_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | - |
 | uiToggle2 | Interface Sounds: toggle_002.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | - |
+| stoneBoots | Hiking Boot Footsteps on Stone | Fission9 | https://freesound.org/people/Fission9/sounds/521590/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | concrete steps and landings (six steps in hiking boots, H4n Pro) |
+| dirtSteps | Footsteps_6_Dirt_shoe.wav | monte32 | https://freesound.org/people/monte32/sounds/353799/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | dirt steps and landings (six steps on gravel and dirt, RME UCX, NT55) |
+| wetSand | Footsteps_Mountain_Boots_Wet_Sand_Sequence_Mono.wav | Nox_Sound | https://freesound.org/people/Nox_Sound/sounds/564893/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | sand steps, the sand landings (its jumps), the push-off of a jump (its scuffs) |
+| gravelBoots | Footsteps_Boots_Gritty_Ground_(Gravel).wav | Nox_Sound | https://freesound.org/people/Nox_Sound/sounds/530589/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | gravel steps and landings (boots, walk and run, Tascam DR-05) |
+| metalPlate | Metal Steps | Phil25 | https://freesound.org/people/Phil25/sounds/208101/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | metal steps and landings (stepping on a metal plate) |
+| hollowWood | Footsteps on hollow wood | florianreichelt | https://freesound.org/people/florianreichelt/sounds/459970/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | wood steps and landings |
+| tiles | Footsteps on Tiles.wav | RutgerMuller | https://freesound.org/people/RutgerMuller/sounds/50725/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | tile steps and landings (Edirol R-1, Sennheiser ME66) |
+| grassBoots | Hiking Boot Footsteps on Grass | Fission9 | https://freesound.org/people/Fission9/sounds/521587/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | soft steps and landings: rubber, fabric, sandbags (six steps in hiking boots) |
+| harness | Harness Armour straps - Baldric or military equipment | Vrymaa | https://freesound.org/people/Vrymaa/sounds/805470/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | kit rattle: gear, aiming, rifle draw, respawn (straps against carabiners and hooks) |
+| jacket | Foley_Cloth_Movement_Jacket_96khz.wav | Nox_Sound | https://freesound.org/people/Nox_Sound/sounds/555307/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | cloth: rifle draw, aiming, jump, respawn |
+| ledgeClimb | Recording of a Ledge Climb (climbing to a concrete roof from a wall jump) | modusmogulus | https://freesound.org/people/modusmogulus/sounds/812599/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | vault (Portacapture X8) |
+| bootSlide | Boots Gravel Feet Slide  1_5 | Joao_Janz | https://freesound.org/people/Joao_Janz/sounds/504383/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | slide (boots sliding on gravel, Tascam DR-40; a second take a little slower) |
+| bodyFallDirt | BODY FALL - V HVY - DIRT | leonelmail | https://freesound.org/people/leonelmail/sounds/504626/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | body fall |
+| runFallWood | Run & Fall - Wooden surface | Vrymaa | https://freesound.org/people/Vrymaa/sounds/810885/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | body fall, second take (a fall onto a wooden floor) |
+| holsterPistol | Holster Pistol | nioczkus | https://freesound.org/people/nioczkus/sounds/388819/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | holster |
+| leatherHolster | EQUIPTact_Leather Revolver Holster Equip_HvD_OwSFX | Hano_van_Dalen | https://freesound.org/people/Hano_van_Dalen/sounds/767308/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | holster and pistol draw, second takes (leather holster, Zoom H6) |
+| drawPistol | Pistol Draw Unholster | nioczkus | https://freesound.org/people/nioczkus/sounds/377145/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | pistol draw |
+| ar15Handling | AR15 M4 Gun Hardware Magazine Movement Sounds | jackthemurray | https://freesound.org/people/jackthemurray/sounds/393732/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | rifle magazine out and in, charging handle, bolt release; stand-ins: the bolt gun's magazine out and in (slowed), the SMG's and the machine gun's charging handles (other tape speeds) (an AR-15 handled, no shots) |
+| r870Trigger | Remington870_Trigger | Stoniac | https://freesound.org/people/Stoniac/sounds/842738/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | rifle dry fire (a Remington 870's trigger) |
+| g17Trigger | Glock17_Trigger | Stoniac | https://freesound.org/people/Stoniac/sounds/842732/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | pistol dry fire (a Glock 17's trigger) |
+| g17Mag2 | Glock17_Magazine.1 | Stoniac | https://freesound.org/people/Stoniac/sounds/842728/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | SMG magazine out and in (a stand-in: a Glock 17's 9 mm magazine, the size of a pistol-calibre SMG's) |
+| g17Slide2 | Glock17_Slide.1 | Stoniac | https://freesound.org/people/Stoniac/sounds/842730/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | pistol slide racked (its pull and its slam) |
+| m98k | Mauser 98k - bolt-action mechanism sound | Walking.With.Microphones | https://freesound.org/people/Walking.With.Microphones/sounds/802673/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the bolt gun's bolt: lifted, drawn back, pushed home, locked (RODE NT5 pair, NTG3) |
+| r870Pump | Remington870_Pump | Stoniac | https://freesound.org/people/Stoniac/sounds/842736/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | shotgun pump: each rack's back stroke and forward slam |
+| shotgunLoading | Loading Shotgun.wav | Dentrabert | https://freesound.org/people/Dentrabert/sounds/673317/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | shotgun shells pushed into the tube (the handling rumble under 350 Hz taken off) |
+| ammoBox | Ammo Box, Open-Close, Moving Handle.wav | DanielPickens | https://freesound.org/people/DanielPickens/sounds/586544/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the machine gun's feed cover opened and slammed, its box off and on (a stand-in: an old steel ammunition box's lid, latch and handle) |
+| snapCaps | 223 SnapCaps into Metal Mag Handling | loganzsound | https://freesound.org/people/loganzsound/sounds/870997/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the belt laid on the feed tray (a stand-in: .223 rounds rattling in a steel magazine, AKG C414) |
+| grenadePin | Grenade with Pin Handling | loganzsound | https://freesound.org/people/loganzsound/sounds/876008/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the pin pulled (a dummy grenade's pin and ring, AKG C414) |
+| flickSpring | Metal Flick Spring | WasabiWielder | https://freesound.org/people/WasabiWielder/sounds/323372/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the grenade's lever springing off |
+| throwSwish | throw swish x12 HZA 07-03-2019.wav | hz37 | https://freesound.org/people/hz37/sounds/463763/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | grenade throw; the knife stab's thrust |
+| knifeSheath | pulling out a sword or knife and putting it back | JoeDoe22 | https://freesound.org/people/JoeDoe22/sounds/462579/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | knife draw (out of its sheath, Zoom H4n) |
+| anvilKnife | Knife scrape and hit | draftcraft | https://freesound.org/people/draftcraft/sounds/434338/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | knife on metal and on an unknown surface (a large knife blade on an anvil) |
+| bladeWood | cheap blade metal on wood clank.wav | rsellick | https://freesound.org/people/rsellick/sounds/545557/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | knife on wood |
+| shovelBlock | Shovel Strikes Cinderblock | loganzsound | https://freesound.org/people/loganzsound/sounds/881646/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | knife on concrete (a steel blade on cinderblock) |
 
 ## Files
 
@@ -99,6 +133,233 @@ The freesound files used are the site's high-quality previews of the CC0 origina
 | `ui:error` | ui-error-1, ui-error-2 | uiError4, uiError3 |
 | `ui:toggle` | ui-toggle-1, ui-toggle-2 | uiToggle1, uiToggle2 |
 | `ui:tick` | ui-tick-1 | uiTick1 |
+| `step:concrete` | step-concrete-1, step-concrete-2, step-concrete-3, step-concrete-4, step-concrete-5, step-concrete-6 | stoneBoots |
+| `step:dirt` | step-dirt-1, step-dirt-2, step-dirt-3, step-dirt-4, step-dirt-5, step-dirt-6 | dirtSteps |
+| `step:sand` | step-sand-1, step-sand-2, step-sand-3, step-sand-4, step-sand-5, step-sand-6 | wetSand |
+| `step:gravel` | step-gravel-1, step-gravel-2, step-gravel-3, step-gravel-4, step-gravel-5, step-gravel-6 | gravelBoots |
+| `step:metal` | step-metal-1, step-metal-2, step-metal-3, step-metal-4, step-metal-5, step-metal-6 | metalPlate |
+| `step:wood` | step-wood-1, step-wood-2, step-wood-3, step-wood-4, step-wood-5, step-wood-6 | hollowWood |
+| `step:tile` | step-tile-1, step-tile-2, step-tile-3, step-tile-4, step-tile-5, step-tile-6 | tiles |
+| `step:soft` | step-soft-1, step-soft-2, step-soft-3, step-soft-4, step-soft-5, step-soft-6 | grassBoots |
+| `land:concrete` | land-concrete-1, land-concrete-2 | stoneBoots |
+| `land:dirt` | land-dirt-1, land-dirt-2 | dirtSteps |
+| `land:sand` | land-sand-1, land-sand-2, land-sand-3 | wetSand |
+| `land:gravel` | land-gravel-1, land-gravel-2 | gravelBoots |
+| `land:metal` | land-metal-1, land-metal-2 | metalPlate |
+| `land:wood` | land-wood-1, land-wood-2 | hollowWood |
+| `land:tile` | land-tile-1, land-tile-2 | tiles |
+| `land:soft` | land-soft-1, land-soft-2 | grassBoots |
+| `gear` | gear-1, gear-2, gear-3, gear-4 | harness, jacket |
+| `jump` | jump-1, jump-2 | wetSand, jacket |
+| `vault` | vault-1, vault-2 | ledgeClimb |
+| `slide` | slide-1, slide-2 | bootSlide |
+| `body_fall` | body-fall-1, body-fall-2 | bodyFallDirt, runFallWood |
+| `respawn` | respawn-1 | jacket, harness |
+| `holster` | holster-1, holster-2 | holsterPistol, leatherHolster |
+| `draw:pistol` | draw-pistol-1, draw-pistol-2 | drawPistol, leatherHolster |
+| `draw:rifle` | draw-rifle-1, draw-rifle-2 | jacket, ar15Handling, harness |
+| `ads:in` | ads-in-1, ads-in-2, ads-in-3 | jacket, harness |
+| `ads:out` | ads-out-1, ads-out-2, ads-out-3 | jacket, harness |
+| `dry:rifle` | dry-rifle-1, dry-rifle-2, dry-rifle-3 | r870Trigger |
+| `dry:pistol` | dry-pistol-1, dry-pistol-2, dry-pistol-3 | g17Trigger |
+| `mag_out:rifle` | rifle-mag-out-1, rifle-mag-out-2 | ar15Handling |
+| `mag_in:rifle` | rifle-mag-in-1, rifle-mag-in-2, rifle-mag-in-3 | ar15Handling |
+| `mag_out:smg` | smg-mag-out-1, smg-mag-out-2 | g17Mag2 |
+| `mag_in:smg` | smg-mag-in-1, smg-mag-in-2 | g17Mag2 |
+| `mag_out:bolt` | bolt-mag-out-1, bolt-mag-out-2 | ar15Handling |
+| `mag_in:bolt` | bolt-mag-in-1, bolt-mag-in-2 | ar15Handling |
+| `charge:rifle` | rifle-charge-1, rifle-charge-2 | ar15Handling |
+| `charge:smg` | smg-charge-1, smg-charge-2 | ar15Handling |
+| `charge:pistol` | pistol-charge-1, pistol-charge-2 | g17Slide2 |
+| `charge:lmg` | lmg-charge-1, lmg-charge-2 | ar15Handling |
+| `release:rifle` | rifle-release-1, rifle-release-2 | ar15Handling |
+| `bolt:open` | bolt-open-1, bolt-open-2 | m98k |
+| `bolt:close` | bolt-close-1, bolt-close-2 | m98k |
+| `cycle:bolt_manual` | bolt-cycle-1, bolt-cycle-2 | m98k |
+| `cycle:pump` | pump-1, pump-2, pump-3 | r870Pump |
+| `shell_insert` | shell-insert-1, shell-insert-2, shell-insert-3, shell-insert-4 | shotgunLoading |
+| `belt:open` | belt-open-1, belt-open-2 | ammoBox |
+| `belt:close` | belt-close-1, belt-close-2 | ammoBox |
+| `belt:box_off` | belt-box-off-1, belt-box-off-2 | ammoBox |
+| `belt:box_on` | belt-box-on-1, belt-box-on-2 | ammoBox |
+| `belt:lay` | belt-lay-1, belt-lay-2 | snapCaps |
+| `pin_pull` | pin-pull-1, pin-pull-2 | grenadePin, flickSpring |
+| `throw` | throw-1, throw-2, throw-3 | throwSwish |
+| `knife:draw` | knife-draw-1, knife-draw-2 | knifeSheath |
+| `knife:stab` | knife-stab-1, knife-stab-2, knife-stab-3 | whipWoosh, cableSwoosh, throwSwish |
+| `knife:metal` | knife-metal-1, knife-metal-2, knife-metal-3 | anvilKnife |
+| `knife:world` | knife-world-1, knife-world-2 | anvilKnife |
+| `knife:wood` | knife-wood-1, knife-wood-2, knife-wood-3 | bladeWood |
+| `knife:concrete` | knife-concrete-1, knife-concrete-2, knife-concrete-3 | shovelBlock |
+
+## The world, impacts, body and ambience (rec-world)
+
+Each a field or studio recording, its licence quoted from its source page; cut, faded, filtered, resampled and
+loudness-matched, never synthesised (`tools/sfx/world.mjs`). An id with no recording good enough is silent:
+`client/src/audio/recordedOnly.js` (`WORLD_CUT`) says why.
+
+| Key | Recording | Author | Source | Licence (quoted from the page) | Used for |
+|---|---|---|---|---|---|
+| acUnit | Air Conditioning Unit 2.wav | Ligidium | https://freesound.org/people/Ligidium/sounds/192240/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | emit:ac: an outdoor air-conditioning unit |
+| bagWall | Body_Hit_Coat_Against_Wall.wav | jcdecha | https://freesound.org/people/jcdecha/sounds/235451/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | hit:taken: a body or cloth bag hitting a wall |
+| brassConcrete | Brass bullet shell casing drop onto concrete, multiple takes | GrayJoy | https://freesound.org/people/GrayJoy/sounds/210102/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | shell:*:hard: brass casings dropped onto concrete, many takes |
+| breathSport | intense and very intimate breathing after sport | florianreichelt | https://freesound.org/people/florianreichelt/sounds/434828/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | breath: intense breathing after sport, close and clean |
+| casing30Desk | .30 Shell Bouncing | Danwardvs | https://freesound.org/people/Danwardvs/sounds/205126/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | shell:*:wood: a .30 carbine case dropped onto a wooden desk |
+| casing30Range | BLLTShel_30CAL BULLET DROP_MP.wav | MPierluissi | https://freesound.org/people/MPierluissi/sounds/460859/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | shell:*:metal: a .30 calibre case dropped at a range, ringing |
+| casingsConcrete2 | Bullet casings falling | barryshamir | https://freesound.org/people/barryshamir/sounds/834236/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | shell:*:hard: empty casings dropped on a concrete floor |
+| cherryBomb | Cherry Bomb Explodes, Normal Speed | CHallSmith | https://freesound.org/people/CHallSmith/sounds/870713/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | explosion:flash: a cherry bomb set off in an empty street |
+| clothThud | Light Body thud (on clothing) | JonasTisell | https://freesound.org/people/JonasTisell/sounds/496187/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | impact:flesh: a light body thud on clothing |
+| crowHooded | Hooded Crow: Cawing | Mish7913 | https://freesound.org/people/Mish7913/sounds/741366/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | amb:crow: a hooded crow cawing |
+| desertGrass | Dry grass rustling in the wind, in the desert of Chile. | felix.blume | https://freesound.org/people/felix.blume/sounds/146436/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | amb:desert: dry grass rustling in the wind, Atacama desert |
+| dieselGen | large diesel emergency generator is running | Garuda1982 | https://freesound.org/people/Garuda1982/sounds/606933/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | emit:generator: a large diesel emergency generator running |
+| dist9mm | gun_9mm_15m_in_front_m10.wav | johanwestling | https://freesound.org/people/johanwestling/sounds/377789/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | distant:vesper, p9 and judge: a 9 mm pistol on an outdoor range, 15 m from the recorder |
+| distAr15 | AR15 rifle shot from 50 yards away | michorvath | https://freesound.org/people/michorvath/sounds/427597/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | distant:kr7 and bulwark: an AR-15 fired and recorded about 50 yards away |
+| distHunt | Distant Gunfire | iainmccurdy | https://freesound.org/people/iainmccurdy/sounds/842326/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | distant:longbow: two shots of distant gunfire, a boar hunt in Provence |
+| distM110 | Sniper Shot Echoey | qubodup | https://freesound.org/people/qubodup/sounds/815476/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | distant:warden: an M110 (7.62 NATO) at a sniper competition, its echo (US Army footage, public domain) |
+| distShotguns | Side by side multiple shooters.wav | moosegravy | https://freesound.org/people/moosegravy/sounds/435411/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | distant:hammer: shotguns at a pheasant shoot, from various shooters at varying distances |
+| dogEcho | dog barks far echo.flac | kyles | https://freesound.org/people/kyles/sounds/453433/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | amb:dog: dog barks far off, with echo |
+| dogFar | Angry big dog barking - Far [d15].wav | v23 | https://freesound.org/people/v23/sounds/440865/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | amb:dog: a big dog barking, 30-40 m away |
+| dynamiteFar | Dynamite explosion in the mountain | felix.blume | https://freesound.org/people/felix.blume/sounds/251401/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | explosion:frag_far: dynamite blasting rock on a mountain road, its echoes |
+| fireAmb | fire ambience, flames, crackles, pops, burning | ahriik | https://freesound.org/people/ahriik/sounds/508110/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | emit:fire: a fire burning, crackles and pops |
+| firecrackerCity | Firecracker Explosion | unfa | https://freesound.org/people/unfa/sounds/609588/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | explosion:flash: a firecracker in a concrete city street |
+| flagHighWind | flag flaps back and forth between 2 flags in high wind on mountain good crisp fabric detail.flac | kyles | https://freesound.org/people/kyles/sounds/451958/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | amb:flap: flags flapping in high wind on a mountain |
+| flagVillage | A flag flapping in the wind, at the small village of Assem Souk, in the High Atlas (Morocco). | felix.blume | https://freesound.org/people/felix.blume/sounds/154794/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | amb:flap: a flag flapping in the wind, a village in the High Atlas |
+| flagWireMast | A flag flapping in the wind, the wire is knocking the metal mast, on the top of the chilean cliff. | felix.blume | https://freesound.org/people/felix.blume/sounds/146272/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | amb:halyard: a flag's wire knocking a metal mast in the wind |
+| gaspRun | gasp after a run | launemax | https://freesound.org/people/launemax/sounds/249925/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | gasp: gasping into the microphone after a heavy run |
+| glassBreak | Glass Hit FF221.aif | martinimeniscus | https://freesound.org/people/martinimeniscus/sounds/164462/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | impact:glass: a small glass hit and shattering |
+| glassClatter | Clatter of glass falling onto glass from a short distance, no shatter | Wigglesworth | https://freesound.org/people/Wigglesworth/sounds/828101/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | impact:glass: glass falling onto glass |
+| gravelThrow | Gravel Throwing | Zeinel-2-and-Hope-sounds-3 | https://freesound.org/people/Zeinel-2-and-Hope-sounds-3/sounds/787857/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | impact:dirt and sand: gravel thrown on the ground |
+| gullCall | Gull.wav | nigelcoop | https://freesound.org/people/nigelcoop/sounds/73497/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | amb:gull: a single herring gull call |
+| gullPass | Herring Gull passing over roof | genghisattenborough | https://freesound.org/people/genghisattenborough/sounds/744592/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | amb:gull: a herring gull passing over a roof at night |
+| gullRoof | Herring Gull 1.wav | Canardo55 | https://freesound.org/people/Canardo55/sounds/538016/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | amb:gull: a herring gull calling from a rooftop |
+| gustCorridor | wind_gust.aif | joseph.larralde | https://freesound.org/people/joseph.larralde/sounds/352421/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | amb:gust: a wind gust from a corridor in a storm |
+| hallTone | Room tone: hall: empy space: elevator: heavy air.WAV | detringer | https://freesound.org/people/detringer/sounds/399168/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | amb:room: room tone of an empty hall |
+| halyardClang | Halyard | Tomkin90 | https://freesound.org/people/Tomkin90/sounds/585388/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | amb:halyard: halyards clanging on sailboats in the wind |
+| halyardsPort | halyards clattering port.wav | bruno.auzet | https://freesound.org/people/bruno.auzet/sounds/538010/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | amb:halyard: halyards clattering on masts in a river port |
+| heartbeat | Heart Beating | michorvath | https://freesound.org/people/michorvath/sounds/273150/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | heartbeat: a steady heartbeat |
+| hull12Concrete | 12 Gauge Shell drop | rammbostein | https://freesound.org/people/rammbostein/sounds/436070/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | shell:shotgun: an empty 12 gauge hull dropped on concrete |
+| hull12Garage | 12 guage shotgun shell drop | MrGungus | https://freesound.org/people/MrGungus/sounds/773860/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | shell:shotgun: a 12 gauge hull dropped on a garage floor |
+| hull12Wood | empty shotgun shells/casings hitting ground bouncing | Metrolynn | https://freesound.org/people/Metrolynn/sounds/620929/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | shell:shotgun:wood: two empty shotgun hulls bouncing on a wood floor |
+| kImpGeneric1 | Impact Sounds: impactGeneric_light_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "This content is free to use in personal, educational and commercial projects." | impact:plaster: a light generic knock |
+| kImpGlass1 | Impact Sounds: impactGlass_light_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "This content is free to use in personal, educational and commercial projects." | impact:glass: glass struck lightly |
+| kImpGlass3 | Impact Sounds: impactGlass_light_003.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "This content is free to use in personal, educational and commercial projects." | impact:glass: glass struck lightly |
+| kImpMetalH1 | Impact Sounds: impactMetal_heavy_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "This content is free to use in personal, educational and commercial projects." | bounce:metal: heavy metal struck |
+| kImpMining0 | Impact Sounds: impactMining_000.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "This content is free to use in personal, educational and commercial projects." | impact:stone: a pick into rock |
+| kImpMining2 | Impact Sounds: impactMining_002.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "This content is free to use in personal, educational and commercial projects." | impact:stone: a pick into rock |
+| kImpMining4 | Impact Sounds: impactMining_004.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "This content is free to use in personal, educational and commercial projects." | impact:stone: a pick into rock |
+| kImpPlank1 | Impact Sounds: impactPlank_medium_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "This content is free to use in personal, educational and commercial projects." | impact:wood: a plank struck |
+| kImpPlate1 | Impact Sounds: impactPlate_light_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "This content is free to use in personal, educational and commercial projects." | impact:metal: a metal plate struck lightly |
+| kImpPunchH2 | Impact Sounds: impactPunch_heavy_002.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "This content is free to use in personal, educational and commercial projects." | impact:flesh: a heavy punch |
+| kImpPunchH3 | Impact Sounds: impactPunch_heavy_003.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "This content is free to use in personal, educational and commercial projects." | impact:flesh: a heavy punch |
+| kImpPunchH4 | Impact Sounds: impactPunch_heavy_004.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "This content is free to use in personal, educational and commercial projects." | impact:flesh: a heavy punch |
+| kImpSoft0 | Impact Sounds: impactSoft_medium_000.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "This content is free to use in personal, educational and commercial projects." | impact:soft: something soft struck |
+| kImpSoft1 | Impact Sounds: impactSoft_medium_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "This content is free to use in personal, educational and commercial projects." | impact:soft: something soft struck |
+| kImpSoftH0 | Impact Sounds: impactSoft_heavy_000.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "This content is free to use in personal, educational and commercial projects." | impact:soft: something soft struck hard |
+| kImpTin0 | Impact Sounds: impactTin_medium_000.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "This content is free to use in personal, educational and commercial projects." | shell:shotgun:metal: a tin struck |
+| kImpTin1 | Impact Sounds: impactTin_medium_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "This content is free to use in personal, educational and commercial projects." | shell:shotgun:metal: a tin struck |
+| kImpTin2 | Impact Sounds: impactTin_medium_002.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "This content is free to use in personal, educational and commercial projects." | shell:shotgun:metal: a tin struck |
+| kImpWood1 | Impact Sounds: impactWood_light_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "This content is free to use in personal, educational and commercial projects." | impact:wood: wood struck lightly |
+| landJump | jump_land.wav | nhill2003 | https://freesound.org/people/nhill2003/sounds/572459/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | land_thud: landing on the ground after a jump |
+| landSticks | Human Impact on Ground | alegemaate | https://freesound.org/people/alegemaate/sounds/364690/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | land_thud: landing on the ground after a jump onto sticks |
+| marinaWind | Stronger wind at a marina, rattling at masts and rigging of the yachts. | Pfannkuchn | https://freesound.org/people/Pfannkuchn/sounds/360633/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | amb:wind: stronger wind at a marina, masts and rigging rattling |
+| metalDirt | Heavy Metal Thud on Ground | 7of9Designs | https://freesound.org/people/7of9Designs/sounds/640204/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | bounce:soft: a heavy metal object hitting dirt |
+| metalFoley | Foley bullet hit metal 02.wav | martian | https://freesound.org/people/martian/sounds/182263/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | impact:metal: foley of bullets hitting metal |
+| metalGarage | Metal Drop in Garage | loganzsound | https://freesound.org/people/loganzsound/sounds/874472/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | bounce:metal: metal dropped in a garage, bouncing and rolling |
+| mooringRope | Mooring Rope.wav | Rmutt | https://freesound.org/people/Rmutt/sounds/145721/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | amb:creak: a ferry's mooring rope creaking on its cleat, San Francisco Bay |
+| pebbles | Stone - Throwing pebbles | Vrymaa | https://freesound.org/people/Vrymaa/sounds/734669/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | impact:stone: little stones thrown on pebbles |
+| plateHammer | Metal Plate Hit 6 | loganzsound | https://freesound.org/people/loganzsound/sounds/784157/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | impact:metal: a thick metal plate struck with a small hammer |
+| ricoDesert | 22 caliber gunfire with ricochet.wav | C-V | https://freesound.org/people/C-V/sounds/523404/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | whizz: a .22 semi-automatic with ricochets, recorded in the desert (the bullets' whine) |
+| ricoSet | ricochet.mp3 | cedarstudios | https://freesound.org/people/cedarstudios/sounds/148840/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | ricochet: .22 ricochets, separated from the shots |
+| roadFlare | ROAD FLARE.wav | frankelmedico | https://freesound.org/people/frankelmedico/sounds/348766/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | explosion:smoke: a road flare igniting and burning |
+| rockDirt1 | Single Rock hit Dirt.wav | worthahep88 | https://freesound.org/people/worthahep88/sounds/319222/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | impact:dirt: a rock hitting dirt |
+| rockDirt2 | Single Rock hit dirt 2.wav | worthahep88 | https://freesound.org/people/worthahep88/sounds/319229/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | impact:dirt and sand: a rock hitting dirt |
+| rockWood1 | Single rock hitting wood.wav | worthahep88 | https://freesound.org/people/worthahep88/sounds/319226/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | impact:wood: a rock hitting wood |
+| rockWood2 | Single Rock hitting wood 2.wav | worthahep88 | https://freesound.org/people/worthahep88/sounds/319228/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | impact:wood: a rock hitting wood |
+| rockWood4 | Single Rock hitting wood 4.wav | worthahep88 | https://freesound.org/people/worthahep88/sounds/319227/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | impact:wood: a rock hitting wood |
+| sandWall | OsVaDuThDustThrowThud.wav | The_Sean_ | https://freesound.org/people/The_Sean_/sounds/340307/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | impact:plaster and sand: sand thrown at a wall |
+| shipBell | Ship Bell Single Ring | Sojan | https://freesound.org/people/Sojan/sounds/353233/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | amb:buoy: one ring of a small ship bell, dulled for distance |
+| shutterWind | Wind Howling and whistling and banging louder.wav | markdmurray | https://freesound.org/people/markdmurray/sounds/468209/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | amb:shutter: a window shutter banging in a howling wind |
+| slingFlyby | Slingshot flyby.wav | saturdaysoundguy | https://freesound.org/people/saturdaysoundguy/sounds/394208/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | whizz: a washer shot past the microphone from a slingshot |
+| snapper | Whipper Snappers/Bullet Hits.wav | deleted_user_1371021 | https://freesound.org/people/deleted_user_1371021/sounds/161001/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | impact:stone and plaster: the snap of a whipper-snapper firecracker on concrete |
+| steelHammer | Anvil - Lokomo 125 kg - Hammer on 6mm steel 1 time short | ldezem | https://freesound.org/people/ldezem/sounds/386130/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | impact:metal: a 6 mm steel plate struck with a hammer on an anvil |
+| tanneriteNear | Light explosion near in forest.flac | wyskoj | https://freesound.org/people/wyskoj/sounds/530162/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | explosion:frag: Tannerite strapped to a tree, set off by a rifle shot, near |
+| tanneriteTree | Heavy explosion in forest debris tree falling.flac | wyskoj | https://freesound.org/people/wyskoj/sounds/530163/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | explosion:frag: Tannerite inside a hollow tree, its debris |
+| toolboxDrops | Foley_Object_Toolbox_Metal_Drop_Mono.wav | Nox_Sound | https://freesound.org/people/Nox_Sound/sounds/556648/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | bounce:*: a steel toolbox dropped on concrete, wood, gravel and grass |
+| tuningForks | tim ring tone sharp.wav | martian | https://freesound.org/people/martian/sounds/19308/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | tinnitus: very large tuning forks ringing |
+| tyreBike | tire_thump.wav | ChemiCatz | https://freesound.org/people/ChemiCatz/sounds/267921/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | impact:rubber: bicycle tyre hits |
+| tyrePunch | Punching rubber tire.WAV | DDT197 | https://freesound.org/people/DDT197/sounds/445781/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | impact:rubber: a rubber tyre punched (a see-saw's shock absorber) |
+| wharfWater | Hollow Wharf | Travesia_Sonora | https://freesound.org/people/Travesia_Sonora/sounds/332268/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | amb:harbour: water sloshing under a wharf, Auckland harbour |
+| whipChain | Real Steel Chain-whip  (Multiple cracks) | modusmogulus | https://freesound.org/people/modusmogulus/sounds/791469/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | crack: a steel chain-whip cracking (a whip's crack is a sonic boom, like a passing round's) |
+| whipCracks | Whip Cracks.WAV | G.Lamont | https://freesound.org/people/G.Lamont/sounds/118068/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | crack: a whip cracked again and again |
+| windAnatolia | Strong wind blowing in the plain in Anatolia (Turkey) | felix.blume | https://freesound.org/people/felix.blume/sounds/167684/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | amb:gust: strong wind on a plain in Anatolia |
+| windGrass | Wind is blowing in the grass of a patagonian plain. Wind is blowing in the trees in background. (Tierra del fuego, Argentina). | felix.blume | https://freesound.org/people/felix.blume/sounds/139337/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | amb:range: wind blowing in the grass of a Patagonian plain, trees behind |
+| woodCrack | Woodcrack (1) | Sheyvan | https://freesound.org/people/Sheyvan/sounds/567053/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | impact:wood: wood cracking |
+
+| Sound id | Files (`.webm` Opus and `.mp3`) | Made from |
+|---|---|---|
+| `amb:buoy` | amb-buoy-1, amb-buoy-2, amb-buoy-3 | shipBell |
+| `amb:creak` | amb-creak-1, amb-creak-2, amb-creak-3 | mooringRope |
+| `amb:crow` | amb-crow-1, amb-crow-2, amb-crow-3 | crowHooded |
+| `amb:desert` | bed-desert-1 | desertGrass |
+| `amb:dog` | amb-dog-1, amb-dog-2, amb-dog-3 | dogFar, dogEcho |
+| `amb:flap` | amb-flap-1, amb-flap-2, amb-flap-3 | flagHighWind, flagVillage |
+| `amb:gull` | amb-gull-1, amb-gull-2, amb-gull-3 | gullCall, gullPass, gullRoof |
+| `amb:gust` | amb-gust-1, amb-gust-2, amb-gust-3 | gustCorridor, windAnatolia |
+| `amb:halyard` | amb-halyard-1, amb-halyard-2, amb-halyard-3 | halyardsPort, halyardClang, flagWireMast |
+| `amb:harbour` | bed-harbour-1 | wharfWater |
+| `amb:range` | bed-range-1 | windGrass |
+| `amb:room` | bed-room-1 | hallTone |
+| `amb:shutter` | amb-shutter-1, amb-shutter-2, amb-shutter-3 | shutterWind |
+| `amb:wind` | bed-wind-1 | marinaWind |
+| `bounce:hard` | bounce-hard-1, bounce-hard-2 | toolboxDrops |
+| `bounce:metal` | bounce-metal-1, bounce-metal-2 | metalGarage, kImpMetalH1 |
+| `bounce:soft` | bounce-soft-1, bounce-soft-2 | toolboxDrops, metalDirt |
+| `bounce:wood` | bounce-wood-1, bounce-wood-2 | toolboxDrops |
+| `breath` | breath-1, breath-2, breath-3, breath-4 | breathSport |
+| `crack` | crack-1, crack-2, crack-3, crack-4 | whipChain, whipCracks |
+| `distant:bulwark` | dist-bulwark-1, dist-bulwark-2 | distAr15 |
+| `distant:hammer` | dist-hammer-1, dist-hammer-2 | distShotguns |
+| `distant:judge` | dist-judge-1, dist-judge-2 | dist9mm |
+| `distant:kr7` | dist-kr7-1, dist-kr7-2 | distAr15 |
+| `distant:longbow` | dist-longbow-1, dist-longbow-2 | distHunt |
+| `distant:p9` | dist-p9-1, dist-p9-2 | dist9mm |
+| `distant:vesper` | dist-vesper-1, dist-vesper-2 | dist9mm |
+| `distant:warden` | dist-warden-1, dist-warden-2 | distM110 |
+| `emit:ac` | emit-ac-1 | acUnit |
+| `emit:fire` | emit-fire-1 | fireAmb |
+| `emit:generator` | emit-generator-1 | dieselGen |
+| `explosion:flash` | flash-1, flash-2 | firecrackerCity, cherryBomb |
+| `explosion:frag` | frag-1, frag-2 | tanneriteNear, tanneriteTree |
+| `explosion:frag_far` | frag-far-1, frag-far-2 | dynamiteFar |
+| `explosion:smoke` | smoke-1 | roadFlare |
+| `gasp` | gasp-1, gasp-2 | gaspRun |
+| `heartbeat` | heartbeat-1, heartbeat-2, heartbeat-3 | heartbeat |
+| `hit:taken` | hit-taken-1, hit-taken-2, hit-taken-3 | bagWall |
+| `impact:dirt` | imp-dirt-1, imp-dirt-2, imp-dirt-3 | rockDirt1, gravelThrow, rockDirt2 |
+| `impact:flesh` | imp-flesh-1, imp-flesh-2, imp-flesh-3 | kImpPunchH2, clothThud, kImpPunchH3, kImpPunchH4 |
+| `impact:glass` | imp-glass-1, imp-glass-2, imp-glass-3 | glassBreak, kImpGlass1, glassClatter, kImpGlass3 |
+| `impact:metal` | imp-metal-1, imp-metal-2, imp-metal-3 | plateHammer, steelHammer, metalFoley, kImpPlate1 |
+| `impact:plaster` | imp-plaster-1, imp-plaster-2, imp-plaster-3 | sandWall, snapper, kImpGeneric1 |
+| `impact:rubber` | imp-rubber-1, imp-rubber-2, imp-rubber-3 | tyrePunch, tyreBike |
+| `impact:sand` | imp-sand-1, imp-sand-2, imp-sand-3 | sandWall, gravelThrow, rockDirt2 |
+| `impact:soft` | imp-soft-1, imp-soft-2, imp-soft-3 | kImpSoft0, kImpSoft1, kImpSoftH0 |
+| `impact:stone` | imp-stone-1, imp-stone-2, imp-stone-3 | snapper, kImpMining0, pebbles, kImpMining2, kImpMining4 |
+| `impact:wood` | imp-wood-1, imp-wood-2, imp-wood-3 | rockWood1, woodCrack, kImpWood1, rockWood2, rockWood4, kImpPlank1 |
+| `land_thud` | land-thud-1, land-thud-2 | landSticks, landJump |
+| `ricochet` | ricochet-1, ricochet-2, ricochet-3, ricochet-4 | ricoSet |
+| `shell:pistol:hard` | shell-pistol-hard-1, shell-pistol-hard-2, shell-pistol-hard-3 | casingsConcrete2, brassConcrete |
+| `shell:pistol:metal` | shell-pistol-metal-1, shell-pistol-metal-2, shell-pistol-metal-3 | casing30Range |
+| `shell:pistol:wood` | shell-pistol-wood-1, shell-pistol-wood-2, shell-pistol-wood-3 | casing30Desk |
+| `shell:rifle:hard` | shell-rifle-hard-1, shell-rifle-hard-2, shell-rifle-hard-3 | casingsConcrete2, brassConcrete |
+| `shell:rifle:metal` | shell-rifle-metal-1, shell-rifle-metal-2, shell-rifle-metal-3 | casing30Range |
+| `shell:rifle:wood` | shell-rifle-wood-1, shell-rifle-wood-2, shell-rifle-wood-3 | casing30Desk |
+| `shell:shotgun:hard` | shell-shotgun-hard-1, shell-shotgun-hard-2, shell-shotgun-hard-3 | hull12Concrete, hull12Garage |
+| `shell:shotgun:metal` | shell-shotgun-metal-1, shell-shotgun-metal-2, shell-shotgun-metal-3 | hull12Garage, kImpTin0, hull12Concrete, kImpTin1, kImpTin2 |
+| `shell:shotgun:wood` | shell-shotgun-wood-1, shell-shotgun-wood-2, shell-shotgun-wood-3 | hull12Wood |
+| `tinnitus` | tinnitus-1 | tuningForks |
+| `whizz` | whizz-1, whizz-2, whizz-3 | ricoDesert, slingFlyby |
 
 Layers marked as synthesised in `tools/sfx/recipes.mjs` (gun mechanisms, low thumps, pads) are made
 by the game's own synthesiser (`client/src/audio/synth/`).
+The weapon handling and movement foley (`tools/sfx/foley.mjs`; `synth: false` in the table) has no
+synthesised layer at all: each file is cut, faded, filtered and levelled from the recordings named.

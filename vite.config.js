@@ -112,8 +112,9 @@ function licencePages() {
   const pages = () => {
     /** @type {Map<string, {type: string, body: () => string}>} */
     const out = new Map([['index.html', { type: 'text/html; charset=utf-8', body: () => licencePage(GAME_NAME) }]]);
-    // A text already in client/public/licenses/ is served and copied by Vite itself.
-    for (const l of LICENSES) if (!l.source.startsWith('client/public/')) out.set(l.file, { type: 'text/plain; charset=utf-8', body: () => readFileSync(resolve(import.meta.dirname, l.source), 'utf8') });
+    // A text already in client/public/licenses/ is served and copied by Vite itself (any other, the
+    // recorded sounds' list in client/public/audio/ among them, is copied here under its own name).
+    for (const l of LICENSES) if (!l.source.startsWith('client/public/licenses/')) out.set(l.file, { type: 'text/plain; charset=utf-8', body: () => readFileSync(resolve(import.meta.dirname, l.source), 'utf8') });
     return out;
   };
   return {

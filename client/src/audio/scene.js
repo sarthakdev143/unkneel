@@ -234,7 +234,15 @@ export function createScene(deps) {
     battleGap = 0;
   }
 
+  /** The sounds of the loaded place: its beds, the room tone, its far one-shots and its emitters ([] without a world). */
+  function wantedIds() {
+    if (!preset) return [];
+    return [...new Set([...preset.beds.map((b) => b[0]), 'amb:room', ...preset.shots.map((x) => x[0]), ...emitters.map((e) => EMITTER_SOUND[e.kind])])];
+  }
+
   return {
+    wantedIds,
+
     /** A world was loaded (mapDef) or unloaded (null). */
     setWorld(mapDef) {
       preset = mapDef ? AMBIENCE[mapDef.lighting?.ambience] || AMBIENCE.range : null;
@@ -249,9 +257,7 @@ export function createScene(deps) {
           if (kind && EMITTER_SOUND[kind]) emitters.push({ kind, x: p.x, y: p.y + (EMITTER_HEIGHT[kind] || 0.6), z: p.z, slot: -1, d: 0 });
         }
       }
-      if (preset) {
-        bank.prioritise([...preset.beds.map((b) => b[0]), 'amb:room', ...preset.shots.map((s) => s[0]), ...emitters.map((e) => EMITTER_SOUND[e.kind])]);
-      }
+      if (preset) bank.prioritise(wantedIds());
       shotTimer = 4 + rnd() * 6;
       battleTimer = 8 + rnd() * 10;
       battleLeft = 0;

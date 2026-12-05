@@ -9,6 +9,7 @@ import { EV, createEventBus } from '../shared/events.js';
 import { FakeAudioContext } from '../client/src/audio/dev/fakeContext.mjs';
 import { createGraph } from '../client/src/audio/graph.js';
 import { createAudio } from '../client/src/audio/index.js';
+import { recipes } from '../client/src/audio/synth/recipes.js';
 import { CATEGORY, ONE_SHOT_VOICES, HRTF_VOICES, MASK_RATIO, HEARD_FLOOR, HEAVY_BODY_HZ, HEAVY_BODY_Q, heardSeconds } from '../client/src/audio/mix.js';
 
 function rig() {
@@ -310,7 +311,7 @@ function engine(store = {}) {
   const had = Object.prototype.hasOwnProperty.call(globalThis, 'window');
   const before = globalThis.window;
   globalThis.window = { AudioContext: FakeAudioContext };
-  const audio = createAudio();
+  const audio = createAudio({ recipes: recipes() });
   audio.init(ctx);
   const ac = FakeAudioContext.last;
   const restore = () => {

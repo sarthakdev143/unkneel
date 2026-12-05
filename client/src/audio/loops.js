@@ -4,7 +4,10 @@
 //   source (looping) -> vol -> lp -> [panner] -> ambience bus | music bus
 //
 // A slot changes its sound by fading the old source out and starting the new
-// one on the clean strip afterwards; nothing is ever cut.
+// one on the clean strip afterwards; nothing is ever cut. A recorded loop names
+// its loop points (`rec.loop`, seconds: the file has a margin of the loop's own
+// sound on either side, so the codec's padding never reaches the seam); a
+// synthesised one loops whole.
 
 import { makePanner, onSourceEnded, stopSource } from './nodes.js';
 
@@ -86,11 +89,18 @@ export function createLoops(ac, buses) {
       const src = ac.createBufferSource();
       src.buffer = buffer;
       src.loop = true;
+      const lp = rec.loop && rec.loop[1] > rec.loop[0] && rec.loop[1] <= buffer.duration ? rec.loop : null;
+      if (lp) {
+        src.loopStart = lp[0];
+        src.loopEnd = lp[1];
+      }
       src.onended = onSourceEnded;
       src.connect(l.vol);
       // beds start somewhere inside the loop so two visits never open identically;
       // music starts on its downbeat, a piece heard from the middle sounds broken
-      src.start(startAt, slot === 'music' ? 0 : (buffer.duration * ((t * 7.31) % 1)) % buffer.duration);
+      const from = lp ? lp[0] : 0;
+      const len = lp ? lp[1] - lp[0] : buffer.duration;
+      src.start(startAt, slot === 'music' ? 0 : from + ((len * ((t * 7.31) % 1)) % len));
       l.src = src;
       l.gain = gain;
       l.vol.gain.setValueAtTime(0, startAt);

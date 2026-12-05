@@ -10,6 +10,8 @@ export const LICENSES = Object.freeze([
   { name: 'Barlow Condensed', licence: 'SIL Open Font License 1.1', file: 'barlow-condensed-OFL.txt', source: 'client/src/ui/fonts/OFL-barlow-condensed.txt' },
   // The close-range detail textures of walls, floors and containers (client/src/materials/detail.js).
   { name: 'ambientCG textures (Concrete040, Asphalt031, PaintedMetal004)', licence: 'CC0 1.0 Universal', file: 'textures-CC0.txt', source: 'client/src/materials/detail/LICENSE-CC0.txt' },
+  // The recorded sounds (client/src/audio/sampleFiles.js): every recording, its page, author and licence.
+  { name: 'Recorded sounds (freesound.org, Kenney, VSCO 2: CE)', licence: 'CC0 1.0, credited', file: 'sounds-CC0.txt', source: 'client/public/audio/LICENSES.md' },
 ]);
 
 /** Settings' link: page-relative, since a portal serves the game under a path. */

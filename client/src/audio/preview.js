@@ -8,7 +8,7 @@
 //   &indoor=1                    listener under a roof (interior tail and reverb)
 //   &dry=1                       the raw recipe output, bypassing the engine graph
 
-import { createBank } from './bank.js';
+import { createRecipeBank as createBank } from './synth/recipes.js';
 import { renderSound } from './offline.js';
 import { describe, spectrogram, toMono } from './synth/analysis.js';
 import { soundIds } from './synth/catalogue.js';
@@ -120,7 +120,7 @@ export const previews = {
       const { id, distance } = parseId(rawId);
       const indoor = stage.params?.get?.('indoor') === '1';
       const dry = stage.params?.get?.('dry') === '1';
-      const bank = createBank({ useWorker: false });
+      const bank = createBank();
       const rec = bank.get(id);
       if (!rec) throw new Error(`"${id}" is not a sound id (${bank.ids().length} registered; add &list=1 for the index)`);
       let out;

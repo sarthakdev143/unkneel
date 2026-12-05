@@ -7,15 +7,10 @@ import { WEAPONS } from '../../../../shared/weapons.js';
 import { KNIFE_STAB_THRUST } from '../mix.js';
 import { SR, makeRng, jit, rr, biquad, lp1, mixInto, normalize, trimTail, rendered, modal, white, decay, dcBlock, grains } from './dsp.js';
 import { click, thunk, scrape, rattle, cloth, whoosh, thud, ringNoise, assemble } from './parts.js';
+import { FAMILY, chargeHome, releaseHome, BOLT_OPEN_BACK, BOLT_CLOSE_PUSHED, BOLT_CLOSE_LOCK, PUMP_BACK, PUMP_FWD, BELT_HIT, CYL_HIT } from '../beats.js';
 
-/** Sizes of the magazine-fed families: pitch of the small parts, body resonance, weight. */
-const FAMILY = {
-  rifle: { hz: 2600, body: 240, weight: 1 },
-  smg: { hz: 3300, body: 330, weight: 0.8 },
-  pistol: { hz: 4200, body: 460, weight: 0.6 },
-  bolt: { hz: 2200, body: 200, weight: 1.15 },
-  lmg: { hz: 1900, body: 170, weight: 1.4 },
-};
+// the beats live in ../beats.js (the client needs them without the recipes)
+export { accentOf } from '../beats.js';
 
 function magOut(rnd, f) {
   return assemble(0.32, [
@@ -35,49 +30,6 @@ function magIn(rnd, f) {
   ]);
 }
 
-// The hit of each reload sound (seconds from its start to what it depicts): the reload timeline
-// starts a sound that much ahead of its first-person beat (mix.js reloadTimeline, accentOf below).
-/** Charging handle: drawn back over 0.085 s per unit of weight, let go, home this long after its start. */
-const chargeHome = (f) => 0.085 * f.weight + 0.07 + 0.05 * f.weight;
-/** Bolt or slide let go off its catch: no pull, a short run home. */
-const releaseHome = (f) => 0.022 + 0.014 * f.weight;
-/** The longbow's bolt: drawn fully back (bolt:open), its handle turned down and locked (bolt:close). */
-const BOLT_OPEN_BACK = 0.26;
-const BOLT_CLOSE_PUSHED = 0.17;
-const BOLT_CLOSE_LOCK = 0.26;
-/** The pump's forward slam, as a share of the hammer's cycle time. */
-const PUMP_FWD = 0.58;
-/** The belt box's feed cover hits its stop open, and is slammed shut. */
-const BELT_HIT = Object.freeze({ open: 0.15, close: 0.07 });
-/** The cylinder's crane hits its stop, the ejector rod bottoms, the cylinder latches. */
-const CYL_HIT = Object.freeze({ open: 0.09, eject: 0.05, close: 0.045 });
-
-/**
- * Seconds from the start of a reload sound to the hit it depicts. 0 for the sounds whose hit is
- * their start (magazine out, magazine in, the box hooking on, the loader's rounds, a shell).
- * @param {string} id
- */
-export function accentOf(id) {
-  const c = id.indexOf(':');
-  const kind = c < 0 ? id : id.slice(0, c);
-  const sub = c < 0 ? '' : id.slice(c + 1);
-  switch (kind) {
-    case 'charge':
-      return FAMILY[sub] ? chargeHome(FAMILY[sub]) : 0;
-    case 'release':
-      return FAMILY[sub] ? releaseHome(FAMILY[sub]) : 0;
-    case 'bolt':
-      return sub === 'open' ? BOLT_OPEN_BACK : sub === 'close' ? BOLT_CLOSE_LOCK : 0;
-    case 'cycle':
-      return sub === 'pump' ? PUMP_FWD * (WEAPONS.hammer?.cycleTime || 0.62) : 0;
-    case 'belt':
-      return BELT_HIT[sub] ?? 0;
-    case 'cyl':
-      return CYL_HIT[sub] ?? 0;
-    default:
-      return 0;
-  }
-}
 
 /** Charging handle / slide: pulled back against the spring, released, slams home. */
 function charge(rnd, f) {
@@ -133,7 +85,7 @@ function boltClose(rnd) {
 /** Pump action over the weapon's own cycle time: back (shuck), forward (clack). */
 function pump(rnd) {
   const total = WEAPONS.hammer?.cycleTime || 0.62;
-  const back = total * 0.2;
+  const back = total * PUMP_BACK;
   const fwd = total * PUMP_FWD;
   return assemble(total + 0.2, [
     [scrape(rnd, 0.1, 900, 1700, 1.3, 0.8), back - 0.1, 0.75],
