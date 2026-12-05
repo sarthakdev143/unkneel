@@ -81,7 +81,7 @@ export function createAnimator(soldier) {
     x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vx: 0, vy: 0, vz: 0, flags: PFLAG.ALIVE | PFLAG.ON_GROUND,
     // Peek & fire: the view's lean (already interpolated), -1 left .. 1 right.
     lean: 0,
-    time: 0, mvx: 0, mvz: 0, speed: 0, dyaw: 0, crouch: 0, crouchIn: 0, crouchTo: 0, flagsAge: /** @type {number|undefined} */ (undefined), flagsNext: 0, sprint: 0, slide: 0, slideIn: 0, sliding: false, air: 0, airborne: false, aim: 0, switching: false,
+    time: 0, mvx: 0, mvz: 0, speed: 0, dyaw: 0, crouch: 0, crouchIn: 0, crouchTo: 0, flagsAge: /** @type {number|undefined} */ (undefined), flagsNext: 0, posed: false, poseAhead: 0, poseRight: 0, poseUp: 0, sprint: 0, slide: 0, slideIn: 0, sliding: false, air: 0, airborne: false, aim: 0, switching: false,
     /** RISE: 0..1, on the knees (PFLAG.DOWNED), smoothed. */
     down: 0,
     /** This update's time was cut to 0.1 s (a hitch): locomotion.rootStep. */
@@ -368,6 +368,7 @@ export function createAnimator(soldier) {
     _head.set(0, HEAD_ANCHOR_Y, HEAD_ANCHOR_Z).applyQuaternion(pose.mq[B.HEAD]).add(pose.mp[B.HEAD]);
     loco.headRelY = _head.y - pose.mp[B.PELVIS].y;
     loco.headRelZ = _head.z - pose.mp[B.PELVIS].z;
+    loco.headRelX = _head.x - pose.mp[B.PELVIS].x;
   }
 
   function updateAlive(dt) {
@@ -475,6 +476,11 @@ export function createAnimator(soldier) {
       S.lean = view.lean || 0;
       S.flagsAge = view.flagsAge;
       S.flagsNext = view.flagsNext === undefined ? S.flags : view.flagsNext;
+      // hitbox-pose: the head's posture offset of a remote view (undefined elsewhere: none, and the walk keeps its own pose)
+      S.posed = view.poseAhead !== undefined;
+      S.poseAhead = view.poseAhead || 0;
+      S.poseRight = view.poseRight || 0;
+      S.poseUp = view.poseUp || 0;
       S.flags = view.flags === undefined ? PFLAG.ALIVE | PFLAG.ON_GROUND : view.flags;
       if (view.weaponId && view.weaponId !== weaponId) setWeapon(view.weaponId);
       if (death.active) return;

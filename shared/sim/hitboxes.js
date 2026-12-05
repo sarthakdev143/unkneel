@@ -23,11 +23,11 @@ const _layout = { legsTop: 0, torsoTop: 0, headY: 0 };
 const _lean = { x: 0, y: 0, z: 0 };
 /**
  * rayVsPlayer's numeric arguments on their way into hitZones:
- * [ox, oy, oz, dx, dy, dz, maxDist, px, py, pz, crouchT, yaw, lean]. Passed in a typed
+ * [ox, oy, oz, dx, dy, dz, maxDist, px, py, pz, crouchT, yaw, lean, hx, hy, hz]. Passed in a typed
  * array because a double handed to a function the JIT did not inline is boxed
  * on the heap, once per argument and call.
  */
-const _in = new Float64Array(13);
+const _in = new Float64Array(16);
 
 /** @returns {PlayerHit} */
 export function createPlayerHit() {
@@ -50,9 +50,12 @@ export function createPlayerHit() {
  * @param {PlayerHit} out filled only when the function returns true
  * @param {number} [yaw] the target's facing (only read with a lean)
  * @param {number} [lean] the target's lean, -1 .. 1
+ * @param {number} [hx] hitbox-pose: the head sphere's posture offset (shared/sim/posture.js postureOffset), world m
+ * @param {number} [hy]
+ * @param {number} [hz]
  * @returns {boolean}
  */
-export function rayVsPlayer(ox, oy, oz, dx, dy, dz, maxDist, px, py, pz, crouchT, out, yaw = 0, lean = 0) {
+export function rayVsPlayer(ox, oy, oz, dx, dy, dz, maxDist, px, py, pz, crouchT, out, yaw = 0, lean = 0, hx = 0, hy = 0, hz = 0) {
   _in[0] = ox;
   _in[1] = oy;
   _in[2] = oz;
@@ -66,6 +69,9 @@ export function rayVsPlayer(ox, oy, oz, dx, dy, dz, maxDist, px, py, pz, crouchT
   _in[10] = crouchT;
   _in[11] = yaw;
   _in[12] = lean || 0;
+  _in[13] = hx || 0;
+  _in[14] = hy || 0;
+  _in[15] = hz || 0;
   return hitZones(out);
 }
 
@@ -158,16 +164,17 @@ function hitZones(out) {
     }
   }
 
-  // The head sphere (leaned: its centre moved by the whole offset).
+  // The head sphere (leaned: its centre moved by the whole offset; hitbox-pose: and by the posture's).
   let hb0 = b0;
   let haxis = axis0;
-  if (leaned) {
-    const qx = rx - lx;
-    const qz = rz - lz;
+  const posed = _in[13] !== 0 || _in[14] !== 0 || _in[15] !== 0;
+  if (leaned || posed) {
+    const qx = rx - lx - _in[13];
+    const qz = rz - lz - _in[15];
     hb0 = qx * dx + qz * dz;
     haxis = qx * qx + qz * qz;
   }
-  const hy = leaned ? ry - (_layout.headY + ly) : ry - _layout.headY;
+  const hy = ry - (_layout.headY + ly + _in[14]);
   const d2 = a + dy * dy;
   if (d2 > PARALLEL) {
     const hb = hb0 + hy * dy;
