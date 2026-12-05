@@ -26,8 +26,37 @@ Then rebuild and restart: `npm run play`. The build writes
 
 Levels: produced tracks are mastered much louder than the game's synth, so the
 game plays them lower (menu 42 %, match 20 %, end screens 50 %, then the
-**Music** slider in Settings → Audio). Aim for about −14 LUFS integrated when
-you export.
+**Music** slider in Settings → Sound, 35 % by default). Aim for about −14 LUFS
+integrated when you export.
+
+### Reactive match music (calm, lift, final)
+
+Three more slots replace `match` with music that follows the match
+(CONTRACT 9.11 "Reactive music"):
+
+| File | When it plays |
+|---|---|
+| `calm.<ext>` | Normal play and the pre-round |
+| `lift.<ext>` | You are on a streak of 3 or more, or you are MOST WANTED |
+| `final.<ext>` | The last minute, or either side within 5 kills of the limit |
+
+A state without its own file plays the one under it (final → lift → calm).
+With none of the three, nothing plays in a match and the engine is never
+downloaded. Add `tempo.json` beside them for bar-aligned crossfades:
+
+```json
+{ "calm": 96, "lift": { "bpm": 96, "beats": 4 }, "final": 110 }
+```
+
+Tracks with the same BPM are treated as stems of one piece: the next one picks
+up at the same bar. Without a BPM the crossfade is 1.5 s. The music ducks under
+gunfire, your kills and the medal sounds. Each plays at 22 %, then the slider.
+
+To try a file before it ships, open the game with `?debug=1` and run
+`__bl.exec('audio.musictry', 'lift')` in the console: a button appears to
+choose a local file (or pass a URL and a BPM as the next two arguments).
+`__bl.exec('audio.musicstate', 'final')` holds a state; with no argument the
+match decides again.
 
 ## 2. Licence check (important for a product)
 

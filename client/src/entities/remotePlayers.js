@@ -147,6 +147,8 @@ export function createRemotePlayers(env, { views: viewsOf = null, tags: tagsOn =
       /** The frame its head was last checked for a wall in between (0: never), and the answer. */
       sightAt: 0,
       inSight: true,
+      /** The frame its tag was last placed over the helmet (the MOST WANTED marker stands on it). */
+      tagAt: 0,
       x: 0,
       y: 0,
       z: 0,
@@ -340,6 +342,7 @@ export function createRemotePlayers(env, { views: viewsOf = null, tags: tagsOn =
         tag.zoom = tagZoom;
         tag.angle = tagAngle;
         e.targeted = view.id === targetId;
+        e.tagAt = frameNo;
         tagList[tagCount++] = e;
       } else e.tag.hide();
     }
@@ -402,6 +405,11 @@ export function createRemotePlayers(env, { views: viewsOf = null, tags: tagsOn =
   return {
     update,
     get: (id) => entries.get(id) || null,
+    /** A living, drawn soldier whose name tag was placed over its helmet this frame (its tag), else null (bountyMarker.js). */
+    placedTag(id) {
+      const e = entries.get(id);
+      return e && e.shown && e.tagAt === frameNo && e.soldier && e.soldier.object.visible ? e.tag : null;
+    },
     remove,
     /** Hand the living soldier of `id` over (to become its corpse); the entry builds a new one on respawn. */
     take(id) {

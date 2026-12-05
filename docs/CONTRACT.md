@@ -1088,6 +1088,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {Array<{id:number, x:number, y:number, z:number, team:number}>} tags  dog tags on the ground when the message is sent; empty outside Kill Confirmed
  * @property {Array<{id:number, x:number, y:number, z:number}>} ammoDrops  ammo boxes on the ground when the message is sent; empty outside the modes that drop them (6.4a)
  * @property {boolean} guided      a newcomer's guided first match (6.1): recruit bots, nobody else seated; the client hides the room code and its Debrief says the ready line
+ * @property {number} bounty      MOST WANTED: who holds the bounty when the message is built, 0 = nobody (6.4 "Bounty")
  */
 /**
  * @typedef {Object} ResultRow  final scoreboard row (self-contained: survives players leaving)
@@ -1418,7 +1419,17 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {'ammoend'} type
  * @property {number} id
  */
-/** @typedef {(FireEvent|HitEvent|KillEvent|SpawnEvent|ThrowEvent|ExplodeEvent|MeleeEvent|ReloadEvent|AnnounceEvent|StreakEvent|BounceEvent|RungEvent|TagEvent|TagTakeEvent|TagEndEvent|DownEvent|FinishEvent|RiseEvent|AmmoEvent|AmmoTakeEvent|AmmoEndEvent) & EventStamp} GameEvent */
+ * MOST WANTED (6.4 "Bounty"): who holds the bounty changed. One holder at a time: the highest life streak of at
+ * least BOUNTY.STREAK, the earliest to reach it on a tie. `prev`'s bounty ended: `by` eliminated it and was paid
+ * `score` (SCORE.BOUNTY), or `by` is 0 (it died with nobody credited, left, was overtaken, or the match ended).
+ * @typedef {Object} BountyEvent
+ * @property {'bounty'} type
+ * @property {number} id     the holder now, 0 = nobody
+ * @property {number} prev   the holder before, 0 = nobody (a first holder)
+ * @property {number} by     who ended prev's bounty by eliminating it (the kill's credit), 0 = nobody
+ * @property {number} score  the bonus paid to `by` (0 when by is 0)
+ */
+/** @typedef {(FireEvent|HitEvent|KillEvent|SpawnEvent|ThrowEvent|ExplodeEvent|MeleeEvent|ReloadEvent|AnnounceEvent|StreakEvent|BounceEvent|RungEvent|TagEvent|TagTakeEvent|TagEndEvent|DownEvent|FinishEvent|RiseEvent|AmmoEvent|AmmoTakeEvent|AmmoEndEvent|BountyEvent) & EventStamp} GameEvent */
 
 // ================================================================= client ===
 
@@ -1438,7 +1449,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} volMaster         0..1, default 0.8
  * @property {number} volEffects        0..1, default 1
  * @property {number} volAmbience       0..1 ambience (wind, machinery, room tone), default 0.7
- * @property {number} volMusic          0..1 menu music and match stings, default 0.7
+ * @property {number} volMusic          0..1 music only: the menu and the match's (reactive, 9.11); the stings follow volEffects; default 0.35
  * @property {number} volUi             0..1, default 0.8
  * @property {boolean} muted            default false
  * @property {'auto'|'low'|'medium'|'high'|'ultra'} quality  default 'auto'
@@ -1645,6 +1656,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {boolean} firing     fired within FIRING_FLAG_MS
  * @property {boolean} downed     RISE: on its knees (PlayerState.downed)
  * @property {boolean} newcomer   RISE: the human of a newcomer's guided match (MatchPlayer.newcomer), finished gently (6.6)
+ * @property {boolean} wanted     MOST WANTED: it holds the bounty (6.4 "Bounty"); a bot fights it first when the choice is close (6.6)
  */
 /**
  * @typedef {Object} HeardSound
@@ -1700,6 +1712,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} denies     Kill Confirmed tags denied for a teammate
  * @property {number} [rises]    RISE: times the player rose from its knees (the rise challenge)
  * @property {number} [killXp]   what its kills earned, each priced by xpForKill as it happened (server/accounts/rules.js); absent = XP.KILL a kill
+ * @property {number} bounties   MOST WANTED bounties this player ended (6.4 "Bounty")
  * @property {boolean} won
  * @property {boolean} counted   had a body, is in the final rows, present >= COUNTED_MATCH_MIN_MS of live play
  * @property {boolean} botsOnly  other humans were present for less than half of the player's own live time (ruling A5): XP x0.25, no first-of-day or challenges, except in its first 3 counted matches (A4)
@@ -1707,7 +1720,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
 /**
  * One line of the post-match XP breakdown.
  * @typedef {Object} XpLine
- * @property {'kills'|'assists'|'win'|'complete'|'firstOfDay'|'streak'|'challenge'|'dailySet'|'confirms'|'denies'} key
+ * @property {'kills'|'assists'|'win'|'complete'|'firstOfDay'|'streak'|'challenge'|'dailySet'|'confirms'|'denies'|'bounty'} key
  * @property {string} label
  * @property {number} count
  * @property {number} xp
@@ -1878,7 +1891,8 @@ endpoint with the account left out (`/accounts/…/…`).
   (finite numbers, wrapped / clamped angles, `slot` 0, 1 or `KNIFE_SLOT` (2) with anything else
   read as 0, `seq` an integer 1..`MAX_SEQ`) and no input message carries more than
   `MAX_CMDS_PER_MESSAGE` cmds.
-- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **20**: `lag` at the end of `kill` and `down` (4.5), the ms
+- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **21**: MOST WANTED, the `bounty` event (code 22, 4.5) and
+  `bounty` on `MatchInfo` (6.4 "Bounty"); 20 is the killcam's `lag` at the end of `kill` and `down` (4.5), the ms
   the strike that made them was rewound (6.4), from which the victim's killcam draws everyone as the killer saw them (7.5
   "Killcam"); 19 was ammo drops from a kill (6.4a), the events `ammo` (19), `ammotake` (20) and `ammoend` (21), and the
   live boxes on `matchStart`; 18 was `spawnSwap` (4.3), the spawn swap window, in which a
@@ -2161,6 +2175,8 @@ column following as sv. Rows are in the order of the Snapshot's lists.
   every frame (a byte while it stays as it was).
 - Every event is delivered to every recipient exactly once (snapshots are reliable): events are never
   part of a delta, never repeated.
+- MOST WANTED (6.4 "Bounty") costs the snapshot nothing per player: the holder travels only as a `bounty` event
+  when it changes (a handful a match) and on `MatchInfo.bounty` for a joiner; no row, flag or header field.
 - Every event starts with `[code, age]`: `age` = the snapshot's `tick` minus the tick the event
   happened on (0..`SNAPSHOT_EVERY` − 1). `Match.emit` stamps `ev.tick`; the server packs with
   `packEvent(ev, snapshotTick)`; `decodeSnapshot` restores `ev.tick` and
@@ -2226,6 +2242,7 @@ pellet with positions in cm). The table lists the fields after `age`:
 | `ammo` | 19 | `id:i` `x:p` `y:p` `z:p` |
 | `ammotake` | 20 | `id:i` `by:i` `slot:i` `rounds:i` |
 | `ammoend` | 21 | `id:i` |
+| `bounty` | 22 | `id:i` `prev:i` `by:i` `score:i` |
 
 ### 4.6 `shared/protocol.js` API
 
@@ -3439,6 +3456,27 @@ Budget: `Match.step` ≤ 2 ms for 12 players (bots included) on a mid-range CPU.
 - **Recon Sweep**: when a killer's streak reaches a multiple of `SWEEP_EVERY_KILLS` emit `streak`
   with `sweepUntil = time + SWEEP_DURATION·1000` (FFA: `team = 0`, only that player benefits).
   Other streak milestones emit nothing.
+- **Bounty (MOST WANTED; `server/bounty.js`, every mode).** A player whose life streak (`score.streak`, kills since its
+  last death) reaches `match.bountyStreak` (`BOUNTY.STREAK`, 5; 0 turns it off, a tools-only Match option) **holds the
+  bounty**: one player at a time, the highest streak among the living, a tie to whoever reached that streak first
+  (`MatchPlayer.streakSeq`, the match's kill order of streaks: so the holder keeps it on a tie and only a strictly higher
+  streak takes it). Every change is one `bounty` event (`id` the holder now, `prev` the one before, `by`, `score`),
+  emitted in `killPlayer` after the kill's own `kill` (the killfeed's order); `MatchInfo.bounty` tells a joiner. It is
+  checked only at a kill, a leave and the match's end (never per tick).
+  - **Ending it.** The holder's elimination ends it and pays **whoever the kill credits** (an enemy of the holder: no
+    teammate is ever credited with a kill, frags spare teammates, and the payout checks `mode.isEnemy` too) `SCORE.BOUNTY` (150) on its own
+    `score.score` (never the team score: kills decide matches) and one `bounties` (`XP.BOUNTY`, 6.7): `by` = that
+    player, `score` = 150. A death nobody is credited with (a fall, the kill plane, its own grenade) ends it unpaid
+    (`by` 0), as do leaving the match (`Match.removePlayer`), being overtaken by a higher streak (`prev` → `id`, `by` 0)
+    and the result (`enterPost`, after the result rows are fixed: `id` 0, nothing paid). The next highest streak at the
+    threshold takes it in the same event (`id` ≠ 0).
+  - **RISE (decided 2026-11-30, the fairness of a hunted kneel).** A drop is not a death: **a downed holder keeps the
+    bounty** and its streak. Its marker over the head stays (9.9: the bounty is there to be finished), but **the enemies'
+    minimap pings pause while it is on its knees** (9.13: the map never leads a hunt to a player who cannot move, so the
+    comeback stays a fight in sight). **A finish by hand pays the finisher; a bleed-out pays the dropper** (the
+    elimination's own credit, as above); a downed holder who leaves bleeds out first, so its dropper is paid. **A rise
+    keeps the bounty**: a drop from the knees leaves the streak as it was, an elimination from the knees adds one;
+    nobody is paid for a rise. (tests/server-bounty; tools/rise-rate.mjs counts the bounty and the holder's own downs.)
 - **`kill.dx, dz`**: unit horizontal direction from the damage source to the victim (0, 0 for
   falls).
 - **Rise** (`mode: 'rise'`, `server/modes/rise.js` + `server/downs.js`; Team Deathmatch otherwise: teams,
@@ -3593,6 +3631,9 @@ holds the claim on the side's board (`Side.mayFinish` in `team.js`: the chosen f
 `FINISH_CLAIM_MS` (700) after its holder last picked the target, and a member `FINISH_STEAL` (5 m) nearer than the
 holder takes it over), no enemy on its feet has hurt it within `FINISH_HURT_MS` (1.5 s), and it is fit to walk up
 (health at least `FINISH_WALK_HEALTH`, 50) or within twice its tier's `finishFrom` (below) of the downed enemy.
+**MOST WANTED** (6.4 "Bounty"): `BotPlayerView.wanted` marks the bounty's holder, and `pickTarget` counts it `WANTED_PULL`
+(4 m) nearer, after the RISE rules: a close call between noticed enemies goes its way, never more than sticking with
+the current target (7) or answering whoever shoots at the bot (9). One subtraction per candidate: nothing else costs.
 Hurt by one, the bot takes no downed enemy at all, so it turns to whoever shot it. A downed enemy that another member is finishing is
 no target either, unless it is the one hurting this bot or firing at it (`firingAt`: firing, its view within 0.35 rad
 of the bot): the others keep fighting, and a fight that ends on a
@@ -3784,6 +3825,7 @@ before the end is not in the report and gets nothing.
 | `challenge` | the challenge's XP | a challenge this match completed; a guest's is paid as an account's (2026-11-29: it was **held** until sign-in, and CrazyGames, which has no sign-in, and a server without `GOOGLE_CLIENT_ID` could never bank it; `heldXp` held before then is still banked at sign-in) |
 | `dailySet` | `XP.DAILY_SET` (`DAILY_SET_XP`, 1000, `shared/progression.js`) | the match that finishes the last of the day's three challenges (every daily of the draw done, one of them in this match): once a day by construction, since a challenge completes once; nothing stored for it |
 | `confirms` / `denies` | 100 / 50 each | a Kill Confirmed confirm or deny (`XP.CONFIRM`, `XP.DENY`); a zero count adds no line |
+| `bounty` | 250 each | a MOST WANTED bounty this player ended (`XP.BOUNTY`, `MatchTally.bounties` from `MatchPlayer.bounties`, 6.4 "Bounty"); "Bounty" / "Bounties"; a zero count adds no line |
 
 **Bots only (rulings A1, A4, A5).** A bots-only match (other people with the player for less than
 half of its live time, A5) pays every line × 0.25 (`BOTS_ONLY_XP_FACTOR`, rounded;
@@ -5041,6 +5083,7 @@ a `LOCAL_MELEE` is: `state.meleeKind` (5.3 rule 3).
 | `KILL` | `combat:kill` | `{ killerId, victimId, cause, headshot, assists: number[], distance, medals: number, streak, killerName, victimName, killerRelation, victimRelation, finished, bleed }` relations: `'self'\|'friendly'\|'hostile'` (`killerId 0` → `killerName ''`); RISE: `finished` the victim was downed (a `finish` event came just before this `kill`), `bleed` its down timer ran out (6.4); one killfeed line either way | game | hud (killfeed), audio | SRV |
 | `PLAYER_DOWNED` | `combat:downed` | `{ playerId, local, byId, cause, until, ms, name, byName, relation, byRelation, fromKnees, x, y, z }` RISE: lethal damage dropped `playerId` to its knees (wire `down`, 6.4); `until` = server ms of its bleed-out; `fromKnees`: the local player made this drop on its own knees (the drop that rises it, its `rise` right behind; false for anyone else's drop); `x, y, z` its feet (the local player's eye less 1 m) | game (`game/rise.js`, a chunk loaded with the first Rise match: `g.rise`, which also keeps the local down for `getDownInfo` and eases the camera's drop to the knees) | hud (killfeed "A dropped B", the one-time line, the drop confirm), audio (the knee, the drop confirm), shell | SRV |
 | `PLAYER_ROSE` | `combat:rose` | `{ playerId, local, byId, hp, name, relation }` RISE: a downed player got a kill and is back on its feet (wire `rise`); `byId` the enemy it was earned on | game | hud (killfeed "B UNKNEELED", the RISEN stamp), audio (the rise stinger, the duck), fx (the rise's flash), game (the camera's beat) | SRV |
+| `BOUNTY` | `combat:bounty` | `{ playerId, prevId, byId, score, local, name, prevName, byName, relation, prevRelation, byRelation }` MOST WANTED (wire `bounty`, 6.4 "Bounty"): the holder is now `playerId` (0 = nobody), `prevId`'s bounty ended (`byId` eliminated it and was paid `score`, else 0); `local`: the local player holds it now; relations as `KILL`'s ('' for id 0). `game.getMostWanted()` holds the holder (also while loading, and from `MatchInfo.bounty`); the local player's payout is a `SCORE_POPUP` `{ points: score, label: 'Bounty' }` | game | hud (killfeed, the holder's line, the minimap ping: `hud/bounty.js`), characters (the marker), audio (the reactive music's lift and duck) | SRV |
 | `PLAYER_DIED` | `player:died` | `{ playerId, local, killerId, cause, headshot, x, y, z, dx, dz }`; the player's `RemotePlayerView.alive` is already `false` when this is emitted (7.5) | game | characters (corpse), audio, fx | SRV |
 | `PLAYER_SPAWNED` | `player:spawned` | `{ playerId, local, x, y, z, yaw, primary, secondary, tactical }`; for a remote player the soldier becomes visible later, when its view turns `alive` (7.5) | game | characters, audio, fx | SRV |
 | `LOCAL_DIED` | `local:died` | `{ killerId, killerName, cause, headshot, killerHp, respawnAt }` | game | hud (death card), viewmodel, audio, shell, core (input clears its toggle latches) | SRV |
@@ -5360,6 +5403,7 @@ getScores() -> ScoreRow[]                 // sorted by score desc, then id
 getScore(id) -> ScoreRow | null
 getResult() -> MatchResult | null
 isSweepActive() -> boolean                // enemies currently revealed to the local player
+getMostWanted() -> number                 // MOST WANTED: the bounty's holder (the local player's own id too), 0 = nobody (6.4 "Bounty")
 getServerTime() -> number                 // same as ctx.net.serverNow()
 
 // account (game/account.js; the server's progression, 6.7)
@@ -6574,6 +6618,18 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
 - **Events emitted** (DER, `local: false`): `FOOTSTEP` (stride by accumulated distance, surface
   from `ctx.world.groundAt`), `JUMP` / `LAND` (`ON_GROUND` flag edges), `SLIDE` (`SLIDING` flag
   edges). Only for players within 40 m of the camera.
+- **Bounty marker** (`entities/bountyMarker.js`, a chunk the first online match's `MATCH_INCOMING` loads: `loadBountyMarker()`;
+  6.4 "Bounty"): one sprite, a small brass diamond (`MARKER_FILL` `#c9a66b`, the HUD's accent, a dark keyline) over the
+  head of the bounty's holder (`game.getMostWanted()`), **for its enemies only**, never a beacon: depth-tested, and shown
+  only while the holder's head is in sight from the camera (`world.sightLine` to the head every 4th frame, as a
+  teammate's tag, and not through smoke: `segmentBlockedBySmoke` with `getSmokes()`, the crosshair's and the bots' one
+  smoke test), fading in and out; the holder's name tag is its stand (`remotePlayers.placedTag(id)`: a drawn soldier
+  whose tag was placed this frame, within its range), its height `MARKER_SHARE` (0.6) of the tag's (so the tag's one
+  readable angle and the lens's zoom carry over: a diamond about 14 px tall at 1280 x 720; the first stills' third of a
+  tag was a 7 px dot), its foot `MARKER_GAP` (−10 cm) from the tag's `y` (which stands about 16 cm over the helmet: the diamond a few pixels over it), eased to `MARKER_HIGH` (0.72 of a tag over
+  its anchor), over the letters, while the enemy's own tag shows (under the crosshair): the two never overlap.
+  A downed holder keeps it (RISE). One draw call; the name tags' sprite program (warmed with them), its 64 px texture
+  uploaded when the chunk loads.
 - **Name tags** (sprites in the world scene, `renderOrder = RENDER_ORDER.NAME_TAG`): teammates
   always (name + small friendly-blue marker, drawn through walls with `depthTest: false`, faded
   with distance); an enemy only while it is `ctx.game.getCrosshairTarget()` (+ 0.4 s),
@@ -6734,11 +6790,38 @@ isUnlocked() -> boolean
 getSoundIds() -> string[]
 ```
 
-- Graph: sources → bus (`weapons`, `foley`, `impacts`, `ambience`, `ui`, `music`) → compressor /
-  limiter → master. Volumes: `volMaster` × (`volEffects` for weapons / foley / impacts,
+- Graph: sources → bus (`weapons`, `foley`, `impacts`, `ambience`, `ui`, `music`, `stings`) → compressor /
+  limiter → master. Volumes: `volMaster` × (`volEffects` for weapons / foley / impacts and the stings,
   `volAmbience` for ambience, `volMusic` for music, `volUi` for ui); `muted` silences the master,
-  as does `setTransientMute(true)` without changing settings.
-  Drop-in tracks (`client/public/music/<menu|match|victory|defeat>.<ext>`, listed by the build in
+  as does `setTransientMute(true)` without changing settings. **Music is 35 % by default** (bounty, 2026-11-30:
+  settings version 8 moves a stored 0.7, the old default, to 0.35) and moves **music only**: the menu theme, the
+  drop-in tracks and the reactive match music. **The mood stings** (`sting` category: match start, victory, defeat,
+  draw, death; recorded effects) left the music bus for a bus of their own, `stings` (into the dynamics like music,
+  never muffled), at the Effects volume, their category gain 0.49: what the music bus gave them at its old default
+  (0.7²), so at the default sliders every sting is exactly as loud as before (tests/audio-mix: each sting's effective
+  default gain equals main's). The alert stings (the rise, medals, announcements, the countdown) stay on `ui`.
+- **Reactive music** (`audio/reactiveMusic.js`, a chunk; the decisions in `audio/musicIntensity.js`, pure; bounty,
+  2026-11-30). **Nothing ships**: no track and nothing synthesised; the owner picks recorded tracks. The manifest's
+  reactive slots `calm`, `lift`, `final` (files `client/public/music/<slot>.<ext>`, their tempo from
+  `client/public/music/tempo.json`, `{"calm": 96}` or `{"calm": {"bpm": 96, "beats": 4}}`, listed as the manifest's
+  `tempo`, `parseTempo`: 40–240 BPM, 2–12 beats) are played in a match instead of `match`; an empty or missing manifest
+  lists none, the chunk is never fetched and nothing plays (`scene.js` hands the match to it only when
+  `music.reactive()`). **States**: `calm` (normal play, the pre-round), `lift` (the local player's life streak
+  `LIFT_STREAK` 3+, from its score row, or it holds the bounty), `final` (`LIVE` only: the last `FINAL_MS` 60 s of a
+  timed match, or either side within `FINAL_KILLS` 5 of the score limit (FFA: the leader; Gun Game: the leader's kills,
+  `scoreAlpha`, within `FINAL_RUNGS` 2 of the ladder's 9, about two rungs from the knife since a promotion is a kill); once final, final to the match's end); lift goes back to calm `LIFT_HOLD_MS` (4 s) after its reason went.
+  A state without its own track plays the one under it (final → lift → calm; calm has none: silence). **Switches** are
+  equal-power crossfades: from the playing track's next bar line (its `currentTime`; one closer than `BAR_LEAD_S`
+  0.12 s is the next) and one bar long (held to 0.75–4 s) when it has a BPM, an incoming track of the same BPM picking up
+  at the same place (stems of one piece), another from its top; `DEFAULT_FADE_S` (1.5 s) from now without a BPM.
+  Each track streams through its own `<audio>` element at `MUSIC_FILE_GAIN` 0.22 into a duck gain, then the music
+  bus. **The duck** (`DUCKS`, the lowest envelope wins): the local player's shot and any shot within `DUCK_FIRE_M`
+  (20 m) to 0.62 (held 0.18 s, back over 0.6 s), its kill and its bounty to 0.45 (0.55 s, 0.9 s), a medal to 0.5
+  (0.7 s, 0.9 s). A broken file is silence for its state, never retried. **Dev only** (`?debug=1`): `audio.musictry
+  [slot] [url] [bpm]` plays a file as a slot's track (a URL, or with none a "Choose a music file" button opens the
+  file picker for a local file) and holds that state; `audio.musicstate [calm|lift|final]` holds a state (none: the
+  match decides); `audio.stats` reports `reactive`.
+  Drop-in tracks (`client/public/music/<menu|match|victory|defeat|calm|lift|final>.<ext>`, listed by the build in
   `music/manifest.json`, see docs/MUSIC.md) stream through the music bus in place of the synthesised
   menu theme and end-of-match stings. The synthesised catalogue renders in the bank's worker from the first gesture (or a
   page that already had one) in priority order, the menu theme second, except when the page is not on its way to Home
@@ -7186,7 +7269,7 @@ steps back: `.hud-root.is-behind`, an opacity fade like `is-hidden`, cleared whe
 | Crosshair (figure from `crosshairStyle`, Auto = per weapon class, and the other `crosshair*` settings; dynamic gap = projected spread, else the base gap `crosshairGap`; the knife is always a centre dot in the player's colour; hidden while aiming, sprinting, dead, or scoped; red on an enemy, the knife dot included). It is the shared `.bl-xhair` component, styled from `crosshairVars`; the vars are written only at init and on a `SETTINGS_CHANGED` for a `crosshair*` key | `getSpread()` → pixels via `tan(spread) / tan(vfov / 2) × canvasHeight / 2`, `LocalView.adsProgress`, `getCrosshairTarget()`, settings `crosshair*` (`shared/crosshair.js`) |
 | Hitmarker (colour from `crosshairHitColor`; red when `fatal`; distinct for `headshot`) | `HIT_DEALT`, setting `crosshairHitColor` |
 | Damage direction arcs | `LOCAL_DAMAGED` (`sx, sz` vs. the current view yaw, re-evaluated each frame for 1.5 s) |
-| Minimap (rotating with the view, north marker) | walls / blocks / props from `ctx.mapDef.solids` (baked once per `WORLD_LOADED` to a canvas), zones, `LocalView`, teammates from `getRemotePlayers()` always, enemies for `MINIMAP_FIRE_PING` s after their `REMOTE_FIRE` or while `isSweepActive()` |
+| Minimap (rotating with the view, north marker) | walls / blocks / props from `ctx.mapDef.solids` (baked once per `WORLD_LOADED` to a canvas), zones, `LocalView`, teammates from `getRemotePlayers()` always, enemies for `MINIMAP_FIRE_PING` s after their `REMOTE_FIRE` or while `isSweepActive()`; the MOST WANTED enemy (`getMostWanted()`) in the brass (`--hud-accent`), its diamond 1.2 times, pinged where its view stands every `BOUNTY.PING_EVERY` (4) s of server time (`floor(getServerTime() / 4000)`: the same instant on every screen; a new holder at once; never while `PFLAG.DOWNED`: RISE's fairness rule, 6.4; never a teammate), the ping `MINIMAP_FIRE_PING` long and a double ring; the minimap sets that ping in the frame that draws it (a software renderer's multi-second frame lost one set after the draw) |
 | Touch controls (during a match while touch is enabled; hidden while dead, while a blocking panel is open, and while chat is open): floating joystick, drag-look zone and action buttons; the weapon cluster sits at bottom centre | `ctx.input` touch methods; sizes and opacity from settings |
 | Compass strip + bearing | `LocalView.yaw` (2.1) |
 | Score header + timer | `getTeamScores()`, `getMatch()`, `getPhaseTimeLeft()`; FFA and Gun Game: own kills vs. the leader. Gun Game's limit line is the rung, `N / 9 · NEXT: NAME` (the knife rung says `NEXT: WIN`), from the held weapon while alive and from the local player's `GUN_RUNG` while dead (another player's rung is ignored). The string is kept and rewritten only when that rung changes. Kill Confirmed's limit line is `First to N confirms`; Team Deathmatch, Free-For-All and Rise say `First to N kills` (polish 3: one word for the score everywhere a player reads it, a finish is a kill: the HUD, the lobby, the loading screen and the report). Offline (Practice): "Targets down" (own kills) next to "Practice range", no opposing side |
@@ -7207,6 +7290,7 @@ steps back: `.hud-root.is-behind`, an opacity fade like `is-hidden`, cleared whe
 | Flash fade of HUD elements | `FLASHED` |
 | Respawn veil (`.hud-veil`, polish 3): a black layer over the world, under every widget, that fades from opaque to clear in 160 ms (opacity, linear) on a `LOCAL_SPAWNED` that follows a `LOCAL_DIED` of this match, so the death camera no longer cuts hard to the spawn view; never for a match's first spawn or a pre-round re-equip; none under reduced motion (`display: none`) | `LOCAL_DIED`, `LOCAL_SPAWNED` |
 | Controls card (`controlsCard.js`; v4: small, at the bottom left over the vitals; **in a player's first `CONTROLS_MATCHES` (3) matches**, from the local match count `ui/matchCount.js`): in the app state `preround` (match phase `LOADING` or `PREROUND`) while alive, unless `params.autoplay`. Keyboard and mouse, **the essentials only** (firstmin-1: nine rows read as a wall in a 2 s pre-round): MOVE, AIM, FIRE, RELOAD, CROUCH with the player's own keys (sprint, jump, lean, the menu and the gear are on Settings > Controls) (`ctx.input.keyFor`, read when it appears and after a bindings change; a row whose keys are all unbound is left out). Touch: the icons (`touchGlyph`) of FIRE, AIM, RELOAD and CROUCH with their names, and the pause button as "Menu & loadout", and "Drag left to move, right to look". A gamepad gets nothing. It stands through the pre-round and the first `CONTROLS_LIVE_MS` (5 s) of the live play that follows, moving or not (non-blocking, at the bottom left; it fades out by the sheet's opacity), then goes for that match, and a death puts it away for the match too (a quick respawn inside the window does not bring it back); while it is up the guide prompts nothing (`hud.controlsUp`), so MOVE never repeats its "MOVE WASD": each prompt's wait starts when it goes; a match joined live gets none (firstrun-1: a fresh Quick Play room's pre-round is 2 s, too short to read it); `onMatchStart` brings it back for the next while the count allows (a player who saw the old one-time card, `unkneel.controlsSeen`, is past the limit). Storage that throws reads 0 (it shows). Writes only on a change | `getLocalState()`, `getPhase()`, `ctx.input.getDevice()`, `ctx.input.keyFor`, `SETTINGS_CHANGED {key:'bindings'}`, `matchCount()` |
+| Most wanted (`bounty.js`, `hudBounty.css`; bounty, 2026-11-30, 6.4 "Bounty"): a chunk of its own, loaded with every online match (`MATCH_INCOMING`, `onMatchStart`: `loadBounty()`; never in Training), added as the widget `bounty`. **The killfeed** (through the feed's `push(fill)`; a row's `tail`, the words after the second name, starts empty for every pushed row): "NAME is MOST WANTED" when a player takes it (`FEED_WORDS`; "is" in the quiet ink, MOST WANTED in the brass caps, as RISE's gold UNKNEELED), "BY ended NAME's BOUNTY" when an elimination ends it (your own with its brass hairline, `mine`); an elimination with a successor writes both, the end first; the quiet ends (unpaid, a leave, the result) write no line of their own, and being overtaken writes the new holder's only (`feedRows`). **The holder's own line** (`.hud-wanted`): `WANTED_LINE` "YOU ARE MOST WANTED", one quiet line under the minimap (`top: 172 × --hud-px`) in the brass tracked label caps on the soft left band the practice tally and the challenge toast stand on, a small brass diamond before it, while the local player holds it and is alive; the challenge toast steps down under it (`.hud-fade.is-wanted`). **The minimap ping** is the minimap's own ("Minimap" above: every 4 s of server time, **never while the holder is on its knees**); at each of those instants the holder's own line's diamond blinks once (opacity, 700 ms: you were just shown). The dev command `hud.bounty` reports the holder, the ping slot, the line and the minimap's ping count. Opacity and transform only; no backdrop-filter | `BOUNTY`, `getMostWanted()`, `getServerTime()` |
 | Rise (`rise.js`, `hudRise.css`; 2026-11-22, 6.4): **on the knees and back up.** A chunk of its own, never on the first screen: a Rise match's `MATCH_INCOMING` (firstmin-1: with the whole load to arrive in) and `onMatchStart(match)` load it (`loadRise()`, once) and adds it as the widget `rise`, with RISE's killfeed lines (through the feed's `push(fill)` and `decorate(item, kill)`). **The start card** (`.hud-rcard`, firstmin-1: the hook was invisible at match start, RISE a one-second grey loading line): at the start of every Rise match (**the page's first card always shows**, however late the chunk comes: review, a slow machine's came 4.07 s in; a later one only in its match's first `START_CARD_LATE_MS`, 4 s, on screen: `hud.shownAt`, set when the HUD comes up and at `onMatchStart` while it is up; a match joined in progress too; never in Training, never while downed), in the pre-round banner's place, just under the top stack (`top: 128 × --hud-px`) and short (about 127 u), so it ends above the crosshair in every CrazyGames frame (907 x 510, 821 x 462), on the banner's own band `--hud-band-strong` (no box, no glass): the gold Rise mark and **RISE** (the HUD's numeral size, `--bl-size-hud-m`, tracked as a label), a short gold rule, **the three steps in one line**, each an icon from Phosphor's bold paths (Phosphor's `caret-down` twice, 80 apart, composed in `rise.js`; `crosshair-simple`; and the double caret turned up in the gold for the rise) beside its words, thin chevrons between: `RISE_STEPS` "Get downed", "Fight from one knee", "Drop one, stand back up"; then **the goal in Rise's terms**, `riseGoal` "First team to 50 kills" (a finish or a bleed-out is a kill, a drop is not). Readable in 2 s; it goes **by itself after `START_CARD_MS` (5.5 s)**, or at the player's **first press** once `START_CARD_MIN_MS` (1.5 s) has given it a glance (`LOCAL_FIRE`, `LOCAL_ADS {on}`, `LOCAL_RELOAD {start}`, a movement key held: `ctx.input.isDown` of forward, back, left, right, jump, crouch or sprint; the view turning or the body pushed is no press), at a death or a down, or with its match; once per match. It rises 6 u into place and fades (opacity and transform, 260 ms; 320 ms out). While it is up `hud.cardUp` is set: the status line and the guided prompts wait for it. While `game.getDownInfo()` (the local player's down: `{ at, until, byId, byName }` server ms, from the `down` event; null when not downed) **a bold gold ring** round the aim point (firstmin-2: the down read as a status effect; `RING_R` 44 × `--hud-px`, a 3.2 u gold arc over a dark 4.5 u track, wide enough to leave a target at the aim point clear) shows the time left to the bleed-out, emptying clockwise, its dash written only on a step (240 a down), and **beats with the heart** (`hud-rise-beat`, 0.82 s: audio's `DOWNED_BEAT` interval, a lub and a dub in scale, transform only). Under it, **on every down**, one line on the banner's band: `RISE_LINE` "Drop one to rise" (tracked capitals). **The health number gives way to the bleed-out** (on the knees it is the stale down health): `.hud-fade.is-downed .hud-vitals` is hidden and `.hud-rise__bleed` stands in its place and shape, the seconds left in the gold, "Bleeding out", over a 2 px gold line that drains with the ring. On the local `PLAYER_ROSE`: `RISE_STAMP` "RISEN" (your state; the killfeed's "B UNKNEELED", `FEED_VERBS.rise`, names the event for everyone: two words on purpose) stamps across the upper middle with the gold Rise mark (the logo mark's path; the word at `--bl-size-hud-l`, the lockup scaled 1.35), in hard and gone inside **the rise's beat** (`RISE_BEAT_MS` 700, `shared/riseBeat.js`), transform and opacity only. The gold is the mark's own `#c9a66b` (no token). The killfeed writes RISE's lines in words instead of the weapon: "A dropped B" (`is-drop`, quiet), "A finished B", "B bled out" and "B UNKNEELED" in the gold (`FEED_VERBS`); a drop with nobody else behind it is "B" and the cause's glyph (`is-selfdrop`, quiet). The grey, the rim and the heartbeat are fx's and audio's (`LocalView.downed`: `DOWNED_DESAT` 0.82, grey but not gone, so an enemy's highlight keeps some colour; `DOWNED_RIM` 0.62, throbbing with the heart: `DOWNED_PULSE` a 0.14 `pulseDamage` every 0.82 s; `DOWNED_BEAT`, `DOWNED_MUFFLE`); the camera's drop to the knees is the game's (`KNEEL_DROP_TIME` 0.25 s, an ease-out with a 4.5 cm give at its middle: `game/rise.js` through `localPlayer.js`). **The rise's beat** (firstmin-2, `RISE_BEAT_MS` 700): presentation only, never a slowed sim and never a blocked control; every layer at rest by its end: the colour snaps back (fx's levels follow in 0.12 s), fx flashes a soft white with the kneeling frame burned in behind it (`RISE_FLASH` 0.22 over 0.85 of the beat: `screenFx.flash`'s afterimage), the camera lifts off the knee on an ease-in-out over `RISE_LIFT` 0.28 of the beat, and never trails the sim's eye (the eye the shots leave from) by more than `RISE_EYE_LAG` 5.5 cm, main's own crouch easing (`kneelEye(downed, eye, dt, simCrouch)`; the review of firstmin-2: a 0.42 s lift trailed the 0.16 s stand by up to 43 cm and the first shot after a rise landed 10-35 cm over the crosshair; checked at 0, 60 and 150 ms of latency) while the field of view punches in by `RISE_FOV_PUNCH` 6% and eases back out over the beat (`game/rise.js` `fov`, multiplied into `render.worldFov` by `localPlayer.js`; the aim maths and a scope lens untouched), and audio holds the world under `RISE_DUCK` 0.62 and opens it by the beat's end under the stinger; RISE's sounds (the knee, the stinger) are `audio/rise.js`, a chunk loaded with the first Rise match too. Polish 3: **the drop confirm**, RISE's main payoff: a `PLAYER_DOWNED` the local player caused standing (`byRelation` `self`, not `local`, not `fromKnees`: a drop made from the knees belongs to the rise and its stamp) plays a white marker in the kill marker's shape round the aim point (`.hud-rise__drop`: the hit marker's four arms at the kill's length, 11 × `--hud-px0`, in white whatever `crosshairHitColor`; the kill pulse's 480 ms of opacity and scale), in place of the plain hit marker the drop's `hit` started (it is cancelled; a kill marker still playing, `is-kill` / `is-killhead`, is left alone); audio plays its tone (9.11). **Bleed-out urgency**: in the last `BLEED_URGENT_MS` (3000) of the down (`until − getServerTime()`) the arc blinks once a second (`is-urgent`: opacity 1 → 0.3 → 1, ease-in-out; opacity only; none under reduced motion). `LOCAL_DIED` clears everything of it: the arc, the line, the drop marker, and a stamp still playing with its `is-rising` (a death within the stamp never plays RISEN over the death; game's `clear()` puts the camera's beat at rest at once) | `getDownInfo()`, `getServerTime()`, `PLAYER_DOWNED`, `PLAYER_ROSE`, `LOCAL_DIED` |
 | Guide (`guide.js`, the pure sequencer `guideSteps.js`, the state `ui/onboarding.js`; 2026-11-22): **the guided first match's prompts.** In a match the player starts while `profile.stats.matches` is 0 (not degraded; latched on `MATCH_INCOMING`: `noteMatchStart`, with `MatchInfo.guided` for the Debrief; the prompts run in a first match whether or not the server could make it guided), never in Training, `params.autoplay` or on a gamepad, **one line at a time**, low in the middle (`bottom: 176 × --hud-px`), never near the crosshair, `pointer-events: none`: the player's own key as a cap and the word, "[R] RELOAD" (touch: the button's icon and the touch words). **The five essentials, then nothing** (firstmin-1: seven prompts in 43 s taught keys, not the goal, and THROW A FRAG downed a newcomer with their own frag), in order, each when relevant and only after the player has gone its wait without doing it: MOVE (live, 2 s), LOOK AROUND (2.5 s), FIRE (after move and look), AIM DOWN SIGHTS (after fire), RELOAD (40 % of the magazine spent or more, not empty: the empty one has the hints line; with reserve). No sprint, crouch, sidearm, frag or scoreboard prompt (Settings > Controls lists them). **One prompt every `SPACING` (8 s) at most**, counted from one's start to the next one's, however quickly the player answers. Nothing is prompted while the controls card or the Rise start card is up (`hud.controlsUp`, `hud.cardUp`): MOVE comes its 2 s after the card goes. Dead, nothing is prompted: the death card's own `[L] CHANGE LOADOUT` / `[L] LOADOUT` teaches the key (firstrun-1: a CHANGE LOADOUT prompt over it said it twice). **On the knees** (RISE, 6.4: `PlayerState.downed`; the guided first match is Rise since 2026-11-24) the player is not fighting: no prompt shows (the HUD's own one-time line, "Down, not out. Get a kill to rise.", has the screen; a prompt on screen goes, to come back after the rise if still relevant), and the kneel's stillness is the sim's, not the player's (looking, firing, aiming and reloading on the knees are the player's own and count). Read from the predicted state and the bus: a 0.5 s move over 1 m/s (standing only), 1.2 rad of turning (a spawn's turn is not a look), `LOCAL_FIRE`, `LOCAL_ADS {on}`, `LOCAL_RELOAD {start}`. **An action done before its prompt showed means it never shows**; a prompt shown goes the moment it is done (0.6 s in the accent, with the UI `tick` as it turns: polish 3, `UI_SOUND`; then a 1.2 s gap before the next); one on screen `MAX_SHOW` (20 s) in all without the action rests for that match. Done actions are kept (`unkneel.tips`) and never taught again; Pause's SKIP TIPS ends them all. No prompt wall, no text panel, nothing blocks input; the rest of the match plays normally. Writes only on a change | `getLocalState()`, `getPhase()`, `getProfile()`, `ctx.input.getDevice()`, `ctx.input.keyFor`, the events named |
 
@@ -8041,7 +8125,7 @@ Generated from `shared/`. If a number here ever differs from the code, the code 
 
 ```js
 GAME_VERSION = '1.0.0'          // BUILD_ID (shared/build.js) = GAME_VERSION + '+' + RULES_HASH
-PROTOCOL_VERSION = 20
+PROTOCOL_VERSION = 21
 SIM_REVISION = 5                // bump when simulation behaviour changes without a table change (4.1)
 TICK_RATE = 60
 SNAPSHOT_RATE = 30
@@ -8095,7 +8179,7 @@ SPAWN_SWAP_MS = 5000          // the spawn swap window (4.2 setLoadout, 4.3 spaw
 CORPSE_LINGER = 10
 RISE = {GRACE: 1.5, DOWN_HEALTH: 70, BLEED_OUT: 9, RISE_HEALTH: 50, RISE_PROTECTION: 0.5}
 KILL_PLANE_MARGIN = 6
-SCORE = {KILL: 100, HEADSHOT: 25, ASSIST: 50, CONFIRM: 100, DENY: 50}
+SCORE = {KILL: 100, HEADSHOT: 25, ASSIST: 50, CONFIRM: 100, DENY: 50, BOUNTY: 150}
 ASSIST_MIN_DAMAGE = 30
 ASSIST_WINDOW = 8
 MULTIKILL_WINDOW = 4
@@ -8104,6 +8188,7 @@ SWEEP_EVERY_KILLS = 3
 SWEEP_DURATION = 15
 MINIMAP_FIRE_PING = 2
 POTM = {REVISION: 1, CHAIN_SPAN: 5, TAKEDOWN: 100, CLEANUP: 40, DOUBLE: 150, TRIPLE: 400, QUAD: 700, FIVE: 1000, MORE: 300, HEADSHOT: 40, LONGSHOT: 120, KNIFE: 80, RISE: 350, BOUNTY: 300, CLUTCH_HP: 25, CLUTCH: 150, DECIDER: 250, REVENGE: 50}
+BOUNTY = {STREAK: 5, PING_EVERY: 4}
 MEDAL = {FIRST_BLOOD: 1, HEADSHOT: 2, DOUBLE_KILL: 4, TRIPLE_KILL: 8, LONGSHOT: 16, REVENGE: 32, STREAK_5: 64, STREAK_10: 128}
 PHASE = {LOADING: 0, PREROUND: 1, LIVE: 2, POST: 3}
 PHASE_NAMES = ['loading', 'preround', 'live', 'post']

@@ -108,6 +108,8 @@ const EVENT_SAMPLES = [
   { type: 'ammo', id: 7, x: 1.25, y: 0.12, z: -3.5 },
   { type: 'ammotake', id: 7, by: 3, slot: 0, rounds: 30 },
   { type: 'ammoend', id: 8 },
+  // MOST WANTED (6.4 "Bounty"): a holder's bounty ended by an elimination, a successor taking it.
+  { type: 'bounty', id: 4, prev: 3, by: 6, score: 150 },
 ];
 
 /**

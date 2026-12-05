@@ -343,6 +343,19 @@ export function createServerEvents(g) {
         if (emit) bus.emit(EV.SWEEP, { playerId: ev.id, team: ev.team, until: ev.sweepUntil, friendly });
         return;
       }
+      case 'bounty': {
+        // MOST WANTED (6.4 "Bounty"): the holder changed; the state goes on while loading, the news only after.
+        g.bounty = ev.id;
+        if (!emit) return;
+        const name = (id) => (id ? g.getPlayerName(id) : '');
+        const rel = (id) => (id ? relation(id) : '');
+        bus.emit(EV.BOUNTY, {
+          playerId: ev.id, prevId: ev.prev, byId: ev.by, score: ev.score, local: ev.id !== 0 && ev.id === you,
+          name: name(ev.id), prevName: name(ev.prev), byName: name(ev.by), relation: rel(ev.id), prevRelation: rel(ev.prev), byRelation: rel(ev.by),
+        });
+        if (ev.by === you && ev.score > 0) bus.emit(EV.SCORE_POPUP, { points: ev.score, label: 'Bounty', medals: [] });
+        return;
+      }
       case 'explode': {
         // First the grenade goes, then the blast is shown: no model keeps flying after its own explosion.
         g.grenades.onExplode(ev.projId);

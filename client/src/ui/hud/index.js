@@ -118,6 +118,16 @@ export function createHud() {
     );
   }
 
+  /** MOST WANTED (6.4 "Bounty"): its HUD is a chunk too, loaded with the first online match (Training has no bounty). */
+  let bountyLoad = null;
+  function loadBounty() {
+    bountyLoad ||= import('./bounty.js').then(
+      (m) => add('bounty', (h) => m.createBounty(h, named.feed, named.minimap)),
+      (err) => ctx.debug?.reportError('hud.bounty', err),
+    );
+    return bountyLoad;
+  }
+
   /** The per-frame sample: filled once in update(), read by every widget. */
   const S = {
     /** k: the canvas scale (crosshair, hit marker, damage arcs, scope); u: k times the HUD size (everything else). */
@@ -400,6 +410,7 @@ export function createHud() {
       hud.on(EV.MATCH_INCOMING, (p) => {
         if (p?.match?.mode === 'rise') loadRise();
         if (!ctx.session?.offline) loadKillcam();
+        if (p?.match && !ctx.session?.offline) loadBounty();
       });
       // The live level (6.7): the stamp's chunk comes with the first one; the level waits for it.
       hud.on(EV.LEVEL_UP, (p) => {
@@ -437,6 +448,7 @@ export function createHud() {
     },
     onMatchStart(match) {
       if (match && match.mode === 'rise') loadRise();
+      if (match && !ctx.session?.offline) loadBounty();
       engaged = false;
       died = false;
       setBehind(false);
@@ -459,6 +471,8 @@ export function createHud() {
     loadRise,
     /** Private (tests, dev): the progression lane (the toast and the level stamp), loaded now; resolves once it is in. */
     loadLane,
+    /** Private (tests, dev): the MOST WANTED HUD, loaded now; resolves once it is in. */
+    loadBounty,
     setVisible(visible) {
       allowed = !!visible;
     },

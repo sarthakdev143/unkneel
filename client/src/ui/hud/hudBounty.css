@@ -1,0 +1,69 @@
+/* MOST WANTED (bounty.js, CONTRACT 9.13 "Most wanted"): the bounty is the brass of the HUD's one accent,
+   the same brass as its marker over the head and its diamond on the minimap. */
+
+/* The killfeed's lines: "A is MOST WANTED", "B ended A's BOUNTY". Words in place of the weapon, the last
+   ones in the brass caps (as RISE's gold UNKNEELED). */
+.hud-feed__box.is-bounty .hud-feed__glyph {
+  display: none;
+}
+.hud-feed__box.is-bounty .hud-feed__verb {
+  display: inline;
+  color: var(--hud-text-3);
+}
+.hud-feed__box.is-bounty .hud-feed__tail {
+  display: inline;
+  color: var(--hud-accent);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  text-transform: uppercase;
+}
+
+/* The holder's own line: one quiet line under the minimap, on the soft band the practice tally and the
+   challenge toast stand on there (static: only its mark's opacity moves, at each ping). */
+.hud-wanted {
+  position: absolute;
+  left: 0;
+  top: calc(var(--hud-px) * 172);
+  display: flex;
+  align-items: center;
+  gap: calc(var(--hud-px) * 8);
+  padding: calc(var(--hud-px) * 5) calc(var(--hud-px) * 28) calc(var(--hud-px) * 6) var(--hud-m);
+  background: linear-gradient(to right, rgba(6, 8, 10, 0.56), rgba(6, 8, 10, 0.34) 70%, rgba(6, 8, 10, 0));
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  color: var(--hud-accent);
+  text-shadow: var(--hud-shadow);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--bl-dur-base) var(--bl-ease), visibility 0s linear var(--bl-dur-base);
+  pointer-events: none;
+}
+.hud-wanted.is-on {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity var(--bl-dur-base) var(--bl-ease);
+}
+/* The mark: the marker's diamond, small. */
+.hud-wanted__mark {
+  flex: none;
+  width: calc(var(--hud-px) * 7);
+  height: calc(var(--hud-px) * 7);
+  background: var(--hud-accent);
+  box-shadow: 0 0 0 1px rgba(6, 8, 10, 0.7);
+  transform: rotate(45deg);
+}
+/* The challenge toast keeps its place under the line while the line is up. */
+.hud-fade.is-wanted .hud-ptoast {
+  top: calc(var(--hud-px) * 206);
+}
+/* With touch the practice tally's place under the minimap moves down (hudTouch.css): the line goes with it. */
+.hud-root.is-touch .hud-wanted {
+  top: calc(var(--hud-m) + var(--hud-px) * 268);
+}

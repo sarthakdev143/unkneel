@@ -27,6 +27,8 @@
 // the constants); rewritten with KNIFE_GOLDEN=write, every stream hash came out as before.
 // 2026-12-04 (ammo drops): `buildId` only again, for the AMMO_DROP_* constants and PROTOCOL 19; the
 // knife's streams and events are unchanged (this run's hand-built match has no ammo-drop list).
+// 2026-12-05 (killcam, MOST WANTED): `buildId` only again, for the killcam's `lag` (PROTOCOL 20) and
+// MOST WANTED's BOUNTY and SCORE.BOUNTY (PROTOCOL 21); the knife's streams and events are unchanged.
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

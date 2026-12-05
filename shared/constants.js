@@ -34,8 +34,10 @@ export const GAME_VERSION = '1.0.0';
  *     carries that acknowledgement: [1, ack, cmd, ...] (CONTRACT 4.5).
  * 18: `spawnSwap`, the spawn swap window: a loadout change in the first SPAWN_SWAP_MS of a life applies at once (4.3).
  * 19: ammo drops from a kill (`ammo`, `ammotake`, `ammoend`) and the live boxes on `matchStart`.
+ * 20: the killcam's `lag` at the end of `kill` and `down` (branch killcam).
+ * 21: MOST WANTED: the `bounty` event (code 22) and `bounty` on MatchInfo (6.4 "Bounty").
  */
-export const PROTOCOL_VERSION = 20;
+export const PROTOCOL_VERSION = 21;
 /**
  * Bumped whenever the BEHAVIOUR of the shared simulation changes without a
  * table changing (shared/sim, the det* trigonometry, ballistics, pose). It is
@@ -291,7 +293,7 @@ export const RISE = Object.freeze({ GRACE: 1.5, DOWN_HEALTH: 70, BLEED_OUT: 9, R
 export const KILL_PLANE_MARGIN = 6; // below bounds.min.y - this => death by 'world'
 
 // ------------------------------------------------------------- scoring ----
-export const SCORE = Object.freeze({ KILL: 100, HEADSHOT: 25, ASSIST: 50, CONFIRM: 100, DENY: 50 });
+export const SCORE = Object.freeze({ KILL: 100, HEADSHOT: 25, ASSIST: 50, CONFIRM: 100, DENY: 50, BOUNTY: 150 });
 export const ASSIST_MIN_DAMAGE = 30;
 export const ASSIST_WINDOW = 8;
 export const MULTIKILL_WINDOW = 4;
@@ -318,6 +320,12 @@ export const POTM = Object.freeze({
   REVISION: 1, CHAIN_SPAN: 5, TAKEDOWN: 100, CLEANUP: 40, DOUBLE: 150, TRIPLE: 400, QUAD: 700, FIVE: 1000, MORE: 300,
   HEADSHOT: 40, LONGSHOT: 120, KNIFE: 80, RISE: 350, BOUNTY: 300, CLUTCH_HP: 25, CLUTCH: 150, DECIDER: 250, REVENGE: 50,
 });
+
+/**
+ * MOST WANTED (CONTRACT 6.4 "Bounty"): a life streak of STREAK kills marks a player (one at a time); its
+ * enemies' minimaps ping it every PING_EVERY seconds. Ending it pays SCORE.BOUNTY (and XP, 6.7).
+ */
+export const BOUNTY = Object.freeze({ STREAK: 5, PING_EVERY: 4 });
 
 /** Medal bit flags carried in `kill` events. */
 export const MEDAL = Object.freeze({

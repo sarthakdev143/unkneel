@@ -18,13 +18,18 @@ export const ONE_SHOT_VOICES = 24;
 export const HRTF_VOICES = 10;
 export const LOOP_VOICES = MAX_VOICES - ONE_SHOT_VOICES;
 
-export const BUSES = Object.freeze(['weapons', 'foley', 'impacts', 'ambience', 'ui', 'music']);
+/**
+ * `stings`: the mood stings (match start, victory, defeat, draw, death), recorded effects with a bus of their own
+ * (bounty review, 2026-11-30): they left the music bus when Music's default fell to 35 %, so the Music slider moves
+ * music alone and every sting stays at main's level (CATEGORY.sting).
+ */
+export const BUSES = Object.freeze(['weapons', 'foley', 'impacts', 'ambience', 'ui', 'music', 'stings']);
 /** Which Settings volume key scales each bus. */
 export const BUS_VOLUME_KEY = Object.freeze({
-  weapons: 'volEffects', foley: 'volEffects', impacts: 'volEffects', ambience: 'volAmbience', music: 'volMusic', ui: 'volUi',
+  weapons: 'volEffects', foley: 'volEffects', impacts: 'volEffects', ambience: 'volAmbience', music: 'volMusic', ui: 'volUi', stings: 'volEffects',
 });
 /** Buses that the master muffle (flash, low health, shell shock) does not touch. */
-export const UNMUFFLED_BUSES = Object.freeze(['ui', 'music']);
+export const UNMUFFLED_BUSES = Object.freeze(['ui', 'music', 'stings']);
 /**
  * Where each bus joins the master chain: `world` through the muffle filter
  * into the compressor, `pre` straight into the compressor, `direct` after
@@ -32,7 +37,7 @@ export const UNMUFFLED_BUSES = Object.freeze(['ui', 'music']);
  * (heartbeat, tinnitus, hits taken): effects volume, never muffled.
  */
 export const BUS_PATH = Object.freeze({
-  weapons: 'world', foley: 'world', impacts: 'world', ambience: 'world', music: 'pre', body: 'pre', ui: 'direct',
+  weapons: 'world', foley: 'world', impacts: 'world', ambience: 'world', music: 'pre', stings: 'pre', body: 'pre', ui: 'direct',
 });
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -95,8 +100,10 @@ export const CATEGORY = Object.freeze({
   feedback: { bus: 'ui', gain: 1, ref: 1, max: 1, rolloff: 1, send: 0, prio: 10, pitchVar: 0.02, gainVar: 0.04, air: 0 },
   // gameplay information (countdown, announcements, recon sweep, medals): interface volume, not music
   alert: { bus: 'ui', gain: 0.78, ref: 1, max: 1, rolloff: 1, send: 0, prio: 9, pitchVar: 0, gainVar: 0, air: 0 },
-  // mood (match start, victory, defeat, death): music volume
-  sting: { bus: 'music', gain: 1, ref: 1, max: 1, rolloff: 1, send: 0, prio: 9, pitchVar: 0, gainVar: 0, air: 0 },
+  // mood (match start, victory, defeat, draw, death): recorded stings on their own bus at the effects volume; the
+  // gain is what the music bus gave them at its old default (0.7^2 = 0.49), so at the default sliders each is as
+  // loud as on main (Effects 1); the Music slider (35 % since the reactive music) never moves them
+  sting: { bus: 'stings', gain: 0.49, ref: 1, max: 1, rolloff: 1, send: 0, prio: 9, pitchVar: 0, gainVar: 0, air: 0 },
   music: { bus: 'music', gain: 0.55, ref: 1, max: 1, rolloff: 1, send: 0, prio: 10, pitchVar: 0, gainVar: 0, air: 0 },
   bed: { bus: 'ambience', gain: 0.7, ref: 1, max: 1, rolloff: 1, send: 0, prio: 10, pitchVar: 0, gainVar: 0, air: 0 },
   ambient: { bus: 'ambience', gain: 0.55, ref: 60, max: 1000, rolloff: 0.35, send: 0.05, prio: 1, pitchVar: 0.06, gainVar: 0.2, air: 0 },

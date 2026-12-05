@@ -7,16 +7,23 @@
 //   match     under a live match, looped and quiet (optional: silence otherwise)
 //   victory   the end screen after a win, looped while it lasts
 //   defeat    the end screen after a loss
+//   calm, lift, final   the reactive in-match music (CONTRACT 9.11 "Reactive music", reactiveMusic.js: a chunk
+//             loaded only when one of them is listed): normal play, a streak or the bounty, the match's end.
+//             Their BPM and beats per bar come from client/public/music/tempo.json ({"calm": 96} or
+//             {"calm": {"bpm": 96, "beats": 4}}), listed in the manifest as `tempo`; a track without one
+//             crossfades over 1.5 s instead of on a bar line.
 //
 // Files stream through an <audio> element into the music bus, so a three-minute
 // track costs a few hundred kilobytes of buffer instead of ~60 MB decoded.
 // A missing manifest, a missing file or a decode error falls back silently to
 // the synthesised music.
 
-export const MUSIC_SLOTS = Object.freeze(['menu', 'match', 'victory', 'defeat']);
+export const MUSIC_SLOTS = Object.freeze(['menu', 'match', 'victory', 'defeat', 'calm', 'lift', 'final']);
+/** The reactive in-match slots (musicIntensity.js INTENSITIES). */
+export const REACTIVE_SLOTS = Object.freeze(['calm', 'lift', 'final']);
 export const MUSIC_EXTENSIONS = Object.freeze(['.ogg', '.opus', '.m4a', '.mp3', '.webm', '.flac', '.wav']);
 /** Level of each slot on the music bus: produced tracks are mastered far louder than the synth. */
-export const MUSIC_FILE_GAIN = Object.freeze({ menu: 0.42, match: 0.2, victory: 0.5, defeat: 0.5 });
+export const MUSIC_FILE_GAIN = Object.freeze({ menu: 0.42, match: 0.2, victory: 0.5, defeat: 0.5, calm: 0.22, lift: 0.22, final: 0.22 });
 
 const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9._ -]{0,79}$/;
 const SAFE_STAMP = /^[a-z0-9]{1,24}$/;
@@ -44,6 +51,26 @@ export function parseManifest(raw) {
 }
 
 /**
+ * The tempo of the reactive slots (the manifest's `tempo`): slot -> { bpm, beats }, only sane values.
+ * @param {any} raw the manifest
+ * @returns {Record<string, {bpm: number, beats: number}>}
+ */
+export function parseTempo(raw) {
+  /** @type {Record<string, {bpm: number, beats: number}>} */
+  const out = {};
+  const t = raw && typeof raw === 'object' && raw.tempo && typeof raw.tempo === 'object' ? raw.tempo : null;
+  if (!t) return out;
+  for (const slot of REACTIVE_SLOTS) {
+    const v = t[slot];
+    const bpm = Number(v && typeof v === 'object' ? v.bpm : v);
+    const beats = Number(v && typeof v === 'object' ? v.beats : 4);
+    if (!(bpm >= 40 && bpm <= 240)) continue;
+    out[slot] = { bpm, beats: Number.isInteger(beats) && beats >= 2 && beats <= 12 ? beats : 4 };
+  }
+  return out;
+}
+
+/**
  * @param {{
  *   ac: AudioContext,
  *   bus: AudioNode,
@@ -61,6 +88,8 @@ export function createMusicFiles(deps) {
   const onError = deps.onError || (() => {});
   /** @type {Record<string, string>|null} null until the manifest is known */
   let manifest = null;
+  /** @type {Record<string, {bpm: number, beats: number}>} the reactive slots' tempo */
+  let tempo = {};
   let started = false;
   /** @type {Array<() => void>} */
   let waiters = [];
@@ -108,7 +137,10 @@ export function createMusicFiles(deps) {
       doFetch(`${base}manifest.json`, { cache: 'no-cache' })
         .then((r) => (r && r.ok ? r.json() : {}))
         .catch(() => ({}))
-        .then((raw) => known(parseManifest(raw)));
+        .then((raw) => {
+          tempo = parseTempo(raw);
+          known(parseManifest(raw));
+        });
     },
     /** Is the manifest known yet? */
     known: () => manifest !== null,
@@ -119,6 +151,15 @@ export function createMusicFiles(deps) {
     },
     /** A playable file exists for the slot. */
     has: (slot) => !!(manifest && manifest[slot] && !broken.has(slot)),
+    /** Any reactive in-match slot is listed (then the reactive engine plays the match, not `match`). */
+    reactive: () => REACTIVE_SLOTS.some((s) => api.has(s)),
+    /** The reactive slots: slot -> { url, bpm, beats } for each listed one. */
+    reactiveTracks() {
+      /** @type {Record<string, {url: string, bpm: number, beats: number}>} */
+      const out = {};
+      for (const s of REACTIVE_SLOTS) if (api.has(s)) out[s] = { url: base + manifest[s], bpm: tempo[s]?.bpm || 0, beats: tempo[s]?.beats || 4 };
+      return out;
+    },
     /** The slot playing now, or null. */
     playing: () => (current ? current.slot : null),
 

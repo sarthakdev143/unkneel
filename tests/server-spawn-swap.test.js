@@ -51,10 +51,10 @@ function respawned(settings = {}) {
 
 const setLoadout = (c, loadout) => c.send(C2S.SET_LOADOUT, { loadout });
 
-test('the wire: spawnSwap is a server message of its own, protocol 20, and the window is a shared constant (BUILD_ID)', () => {
+test('the wire: spawnSwap is a server message of its own, protocol 21, and the window is a shared constant (BUILD_ID)', () => {
   assert.equal(S2C.SPAWN_SWAP, 'spawnSwap');
   assert.deepEqual(decode(encode(S2C.SPAWN_SWAP, { ms: 5000 })), { t: 'spawnSwap', ms: 5000 });
-  assert.equal(PROTOCOL_VERSION, 20);
+  assert.equal(PROTOCOL_VERSION, 21);
   assert.equal(SPAWN_SWAP_MS, 5000);
 });
 

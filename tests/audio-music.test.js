@@ -35,7 +35,7 @@ test('a manifest from the network is trusted only for plain file names of known 
   );
   assert.deepEqual(parseManifest({ menu: 'menu theme.mp3', v: { menu: 'k2x9' } }), { menu: 'menu%20theme.mp3?v=k2x9' }, 'stamped and URL-safe');
   assert.deepEqual(parseManifest({ menu: 'menu.mp3', v: { menu: '../x' } }), { menu: 'menu.mp3' }, 'a bad stamp is dropped');
-  assert.deepEqual(MUSIC_SLOTS, ['menu', 'match', 'victory', 'defeat']);
+  assert.deepEqual(MUSIC_SLOTS, ['menu', 'match', 'victory', 'defeat', 'calm', 'lift', 'final'], 'the moments, then the reactive in-match slots (9.11)');
   for (const s of MUSIC_SLOTS) assert.ok(MUSIC_FILE_GAIN[s] > 0 && MUSIC_FILE_GAIN[s] <= 1, s);
   assert.ok(MUSIC_FILE_GAIN.match < MUSIC_FILE_GAIN.menu, 'music under a match sits below the menu level');
 });

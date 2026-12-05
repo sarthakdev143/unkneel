@@ -11,6 +11,7 @@ import { killPlayerState } from '../shared/playerState.js';
 import { dropAmmo } from './ammoDrops.js';
 import { tickChallenges } from './accounts/live.js';
 import { weaponTally, endLife } from './matchStats.js';
+import { noteStreak, bountyAfterKill } from './bounty.js';
 
 /** Entries kept per victim: more distinct hits than anyone survives inside the assist window. */
 const DAMAGE_LOG_SIZE = 16;
@@ -181,6 +182,7 @@ export function killPlayer(match, victim, killerId, cause, headshot, sx, sy, sz)
     killer.killsBy[cause] = (killer.killsBy[cause] || 0) + 1;
     if (inLife) {
       killer.score.streak += 1;
+      noteStreak(match, killer);
       if (killer.score.streak > killer.bestStreak) killer.bestStreak = killer.score.streak;
     }
     if (headshot) killer.headshots += 1;
@@ -203,6 +205,8 @@ export function killPlayer(match, victim, killerId, cause, headshot, sx, sy, sz)
     assists: assists || [], dist, medals, streak: inLife ? killer.score.streak : 0, score: points,
     killerHp: killer ? Math.ceil(Math.max(killer.state.health, 0)) : 0, x: s.x, y: s.y, z: s.z, dx, dz, lag: match.hitLag | 0,
   });
+  // MOST WANTED (6.4 "Bounty"): after the kill's own line, the victim's bounty ends (paid to the credit) or the killer's streak takes it.
+  bountyAfterKill(match, victim, killer);
   if (inLife && killer.score.streak % SWEEP_EVERY_KILLS === 0) grantSweep(match, killer);
   // Live challenge ticks for the humans this kill moved (accounts, 6.7).
   if (killer) {

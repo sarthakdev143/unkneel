@@ -2,7 +2,8 @@
 // victim. Names are coloured by their relationship to the local player; your own
 // name is set off in full ink (hud.css .hud-feed__name.is-self). Joins and departures appear in
 // the same list as quiet notes. A row may carry words in place of the weapon (`verb`, its look
-// `kind`): RISE's lines, written by its own module (rise.js) through push() and decorate. Your own kill
+// `kind`): RISE's lines, written by its own module (rise.js) through push() and decorate, and MOST WANTED's
+// (bounty.js), whose last words (`tail`: "MOST WANTED", "bounty") follow the second name. Your own kill
 // (`mine`) carries a brass hairline under its row, drawn in with scaleX as the row comes in, once.
 
 import { EV } from '../../../../shared/events.js';
@@ -25,7 +26,7 @@ export function createFeed(hud) {
     life: LIFE_MS,
     insert: 'end',
     rowVar: 'var(--hud-feed-row)',
-    createItem: () => ({ note: '', killer: '', victim: '', cause: 'world', headshot: false, killerTone: '', victimTone: '', verb: '', kind: '', mine: false, drawn: true }),
+    createItem: () => ({ note: '', killer: '', victim: '', cause: 'world', headshot: false, killerTone: '', victimTone: '', verb: '', kind: '', tail: '', mine: false, drawn: true }),
     createCells(row) {
       const box = h('div', 'hud-feed__box', row);
       const killer = h('span', 'hud-feed__name', box);
@@ -35,6 +36,7 @@ export function createFeed(hud) {
       box.append(head);
       const verb = h('span', 'hud-feed__verb', box);
       const victim = h('span', 'hud-feed__name', box);
+      const tail = h('span', 'hud-feed__tail', box);
       const line = h('i', 'hud-feed__line', box);
       return {
         draw: pulse(line, [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: 320 }),
@@ -42,6 +44,7 @@ export function createFeed(hud) {
         drawFor: null,
         glyph,
         setVerb: textCell(verb),
+        setTail: textCell(tail),
         setKind: variant(box),
         setNoVictim: flag(victim, 'is-hidden'),
         setKiller: textCell(killer),
@@ -63,6 +66,7 @@ export function createFeed(hud) {
       c.setVictimTone(note ? '' : item.victimTone);
       c.setNoVictim(!note && !item.victim);
       c.setVerb(note ? '' : item.verb);
+      c.setTail(note ? '' : item.tail);
       c.setKind(note ? '' : item.kind);
       c.setHead(!note && !item.verb && item.headshot);
       setGlyph(c.glyph, item.cause);
@@ -96,6 +100,7 @@ export function createFeed(hud) {
     item.victimTone = TONE[p.victimRelation] || '';
     item.verb = '';
     item.kind = '';
+    item.tail = '';
     item.mine = p.killerRelation === 'self' && !solo;
     item.drawn = false;
     if (api.decorate) api.decorate(item, p);
@@ -108,7 +113,14 @@ export function createFeed(hud) {
     item.cause = 'world';
     item.headshot = false;
     item.verb = '';
+    item.tail = '';
     item.mine = false;
+  };
+  /** Another module's row: a reused item's tail never carries over into a row that says none. */
+  let extFill = null;
+  const fillExt = (item) => {
+    item.tail = '';
+    extFill(item);
   };
   function note(text) {
     noteText = text;
@@ -134,9 +146,11 @@ export function createFeed(hud) {
     reset() {
       list.clear();
     },
-    /** A row of another module's (RISE): `fill(item)` writes it, synchronously. */
+    /** A row of another module's (RISE, MOST WANTED): `fill(item)` writes it, synchronously (its `tail` starts empty). */
     push(fill) {
-      list.push(fill, hud.now());
+      extFill = fill;
+      list.push(fillExt, hud.now());
+      extFill = null;
     },
     /** @type {((item: any, kill: any) => void)|null} rewrites a kill row (RISE: a finish, a bleed-out) */
     decorate: null,

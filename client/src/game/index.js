@@ -78,6 +78,8 @@ export function createGame({ loadOffline = () => import('./offline.js') } = {}) 
     scores: [],
     smokes: [],
     sweeps: [],
+    /** MOST WANTED (6.4 "Bounty"): who holds the bounty, 0 = nobody (MatchInfo.bounty, then each `bounty` event). */
+    bounty: 0,
     deathInfo: null,
     localDead: false,
     localSpawned: false,
@@ -446,6 +448,8 @@ export function createGame({ loadOffline = () => import('./offline.js') } = {}) 
       return null;
     },
     getResult: () => g.result,
+    /** MOST WANTED: the bounty's holder (the local player's id when it is the local player), 0 = nobody. */
+    getMostWanted: () => (g.match ? g.bounty : 0),
     isSweepActive() {
       const team = getTeamOf(g.you);
       for (let i = 0; i < g.sweeps.length; i++) {

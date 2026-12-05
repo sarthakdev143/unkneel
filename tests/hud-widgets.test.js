@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import * as nodeModule from 'node:module';
 import { readFileSync } from 'node:fs';
 import { EV, createEventBus } from '../shared/events.js';
-import { PHASE, TEAM, TEAM_NAMES, ANNOUNCE, RELOAD, EQUIP_PHASE, EQUIP_KIND, MEDALS, MINIMAP_FIRE_PING, RESPAWN_DELAY, SCORE, KNIFE_SLOT, HIT_KIND, MELEE_KIND } from '../shared/constants.js';
+import { PHASE, TEAM, TEAM_NAMES, ANNOUNCE, RELOAD, EQUIP_PHASE, EQUIP_KIND, MEDALS, MINIMAP_FIRE_PING, RESPAWN_DELAY, SCORE, KNIFE_SLOT, HIT_KIND, MELEE_KIND, BOUNTY, PFLAG } from '../shared/constants.js';
 import { RISE_BEAT_MS } from '../shared/riseBeat.js';
 import { WEAPONS, CAUSE_IDS, causeName, MELEE } from '../shared/weapons.js';
 import { DEFAULT_LOADOUT } from '../shared/loadouts.js';
@@ -83,6 +83,8 @@ function mockGame() {
     swap: 0,
     serverTime: 500000,
     ffa: false,
+    /** MOST WANTED: the bounty's holder (game.getMostWanted), 0 = nobody. */
+    wanted: 0,
   };
   const teamOf = (id) => (g.ffa ? TEAM.NONE : g.room.players.find((p) => p.id === id)?.team || TEAM.NONE);
   return Object.assign(g, {
@@ -113,6 +115,7 @@ function mockGame() {
     getSpawnSwap: () => g.swap,
     getRemotePlayers: () => g.remotes,
     getRemotePlayer: (id) => g.remotes.find((r) => r.id === id) || null,
+    getMostWanted: () => g.wanted,
   });
 }
 
@@ -3780,5 +3783,122 @@ test('polish 3: with mute unbound (the default) the Sound off line points to Set
   h.ctx.settings.set('muted', true);
   h.frames(1);
   assert.equal(line(), 'Sound off|N to turn it on', 'the player\'s own key');
+  h.ok();
+});
+
+// ---- MOST WANTED (6.4 "Bounty", 9.13 "Most wanted") ---------------------------------------------------
+const bountyEv = (over = {}) => ({ playerId: 0, prevId: 0, byId: 0, score: 0, local: false, name: '', prevName: '', byName: '', relation: '', prevRelation: '', byRelation: '', ...over });
+const { WANTED_LINE, possessive } = canStubCss ? await import('../client/src/ui/hud/bounty.js') : {};
+
+test('MOST WANTED: its HUD is a chunk loaded with an online match, never in Training', opts, async () => {
+  const h = harness();
+  await h.hud.loadBounty();
+  h.frames(1);
+  assert.ok(h.el('hud-wanted'), 'loaded with the match');
+  const t = harness({ params: { offline: true } });
+  t.hud.onMatchStart(t.game.match, mapDef);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(t.el('hud-wanted'), null, 'Training has no bounty');
+  h.ok();
+});
+
+test("MOST WANTED: the killfeed says 'NAME is MOST WANTED' and 'BY ended NAME's bounty'; the quiet ends say nothing", opts, async () => {
+  const h = harness();
+  await h.hud.loadBounty();
+  const rows = () => h.el('hud-feed').querySelectorAll('.hud-feed__row').filter((r) => !r.classList.contains('is-free'));
+  const box = () => h.dom.byClass(rows().at(-1), 'hud-feed__box');
+  h.emit(EV.BOUNTY, bountyEv({ playerId: 4, name: 'Marlow', relation: 'hostile' }));
+  h.frames(1);
+  assert.equal(h.dom.textOf(rows().at(-1)), 'Marlow is MOST WANTED');
+  assert.ok(box().classList.contains('is-bounty'));
+  assert.equal(h.dom.byClass(box(), 'hud-feed__tail').textContent, 'MOST WANTED');
+  // The local player ends it: its line, with your own hairline.
+  h.emit(EV.BOUNTY, bountyEv({ playerId: 0, prevId: 4, byId: 1, score: SCORE.BOUNTY, prevName: 'Marlow', byName: 'Vasquez', prevRelation: 'hostile', byRelation: 'self' }));
+  h.frames(1);
+  assert.equal(h.dom.textOf(rows().at(-1)), "Vasquez ended Marlow's bounty");
+  assert.ok(box().classList.contains('is-mine'));
+  const n = rows().length;
+  // Quiet: a death nobody was credited with, a leave, the match's end.
+  h.emit(EV.BOUNTY, bountyEv({ playerId: 0, prevId: 5, prevName: 'Lindqvist', prevRelation: 'hostile' }));
+  h.frames(1);
+  assert.equal(rows().length, n, 'no line');
+  // An elimination with a successor: both lines, the end first.
+  h.emit(EV.BOUNTY, bountyEv({ playerId: 5, prevId: 6, byId: 4, score: SCORE.BOUNTY, name: 'Lindqvist', relation: 'hostile', prevName: 'Tanaka', prevRelation: 'hostile', byName: 'Marlow', byRelation: 'hostile' }));
+  h.frames(1);
+  assert.deepEqual(rows().slice(-2).map((r) => h.dom.textOf(r)), ["Marlow ended Tanaka's bounty", 'Lindqvist is MOST WANTED']);
+  // Overtaken: only the new holder's line.
+  h.emit(EV.BOUNTY, bountyEv({ playerId: 6, prevId: 5, name: 'Tanaka', relation: 'hostile', prevName: 'Lindqvist' }));
+  h.frames(1);
+  assert.equal(h.dom.textOf(rows().at(-1)), 'Tanaka is MOST WANTED');
+  assert.equal(possessive('Brandt'), "Brandt's");
+  assert.equal(possessive('Rhys'), "Rhys'");
+  // A RISE line or a kill after them never carries a bounty's words (rows are reused).
+  await h.hud.loadRise();
+  h.emit(EV.PLAYER_ROSE, { playerId: 6, local: false, byId: 2, hp: 50, name: 'Okafor', relation: 'hostile' });
+  h.frames(1);
+  assert.equal(h.dom.textOf(rows().at(-1)), 'Okafor UNKNEELED');
+  h.emit(EV.KILL, kill({}));
+  h.frames(1);
+  assert.equal(h.dom.textOf(rows().at(-1)), 'Marlow Okafor');
+  assert.equal(box().classList.contains('is-bounty'), false);
+  h.ok();
+});
+
+test("MOST WANTED: the holder's own quiet line while alive, gone for anyone else and in death", opts, async () => {
+  const h = harness();
+  await h.hud.loadBounty();
+  h.frames(1);
+  assert.equal(h.has('hud-wanted', 'is-on'), false);
+  assert.equal(WANTED_LINE, 'You are most wanted');
+  assert.equal(h.text('hud-wanted'), WANTED_LINE);
+  h.game.wanted = 1;
+  h.frames(1);
+  assert.ok(h.has('hud-wanted', 'is-on'), 'you hold it');
+  h.game.view.alive = false;
+  h.frames(1);
+  assert.equal(h.has('hud-wanted', 'is-on'), false, 'dead: gone');
+  h.game.view.alive = true;
+  h.game.wanted = 4;
+  h.frames(1);
+  assert.equal(h.has('hud-wanted', 'is-on'), false, 'an enemy holds it');
+  const css = readFileSync(new URL('../client/src/ui/hud/hudBounty.css', import.meta.url), 'utf8');
+  assert.match(css, /\.hud-wanted \{[^}]*color: var\(--hud-accent\)/, 'in the brass');
+  assert.doesNotMatch(css, /backdrop-filter/);
+  h.ok();
+});
+
+test('MOST WANTED: the minimap pings an enemy holder every BOUNTY.PING_EVERY seconds, not on its knees nor a teammate', opts, async () => {
+  const h = harness();
+  await h.hud.loadBounty();
+  h.frames(30);
+  const canvas = () => h.dom.writes.canvas;
+  const settle = () => h.frames(Math.ceil((MINIMAP_FIRE_PING * 1000) / 16) + 10);
+  h.game.wanted = 4;
+  h.frames(3);
+  let before = canvas();
+  h.frames(5);
+  assert.ok(canvas() > before, 'a new holder is pinged at once: the dial animates');
+  settle();
+  before = canvas();
+  h.frames(30);
+  assert.equal(canvas(), before, 'between pings the dial sleeps');
+  h.game.serverTime += BOUNTY.PING_EVERY * 1000;
+  h.frames(3);
+  assert.ok(canvas() > before, 'the next ping, on the server clock');
+  // On its knees: no ping (the last one fades out first).
+  h.game.remotes.find((r) => r.id === 4).flags = PFLAG.DOWNED;
+  settle();
+  h.game.serverTime += BOUNTY.PING_EVERY * 1000;
+  before = canvas();
+  h.frames(30);
+  assert.equal(canvas(), before, 'no ping for a kneeling holder');
+  // A teammate holder: no ping either.
+  h.game.wanted = 2;
+  h.frames(3);
+  settle();
+  h.game.serverTime += BOUNTY.PING_EVERY * 1000;
+  before = canvas();
+  h.frames(30);
+  assert.equal(canvas(), before, 'no ping for a teammate');
   h.ok();
 });
