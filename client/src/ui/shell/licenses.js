@@ -12,6 +12,8 @@ export const LICENSES = Object.freeze([
   { name: 'ambientCG textures (Concrete040, Asphalt031, PaintedMetal004)', licence: 'CC0 1.0 Universal', file: 'textures-CC0.txt', source: 'client/src/materials/detail/LICENSE-CC0.txt' },
   // The recorded sounds (client/src/audio/sampleFiles.js): every recording, its page, author and licence.
   { name: 'Recorded sounds (freesound.org, Kenney, VSCO 2: CE)', licence: 'CC0 1.0, credited', file: 'sounds-CC0.txt', source: 'client/public/audio/LICENSES.md' },
+  // The music (client/public/music/): one pack, CC0.
+  { name: 'The music (Dark Sci-Fi Audio Pack by SRG774)', licence: 'CC0 1.0 Universal', file: 'music-CC0.txt', source: 'client/public/music/LICENSES.md' },
   // Cordon's kit: Poly Haven models and texture sets (client/src/world/kits/cordon/, client/src/materials/photo/).
   { name: 'Poly Haven models and textures (the Cordon kit)', licence: 'CC0 1.0 Universal', file: 'polyhaven-cordon-CC0.txt', source: 'client/src/world/kits/cordon/LICENSE-CC0.txt' },
   // Bluestone's kit: Poly Haven models and texture sets, ambientCG texture sets (client/src/world/kits/bluestone/, client/src/materials/photo/).

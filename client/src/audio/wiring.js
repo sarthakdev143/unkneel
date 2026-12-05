@@ -581,8 +581,8 @@ export function createWiring(deps) {
   on(EV.MATCH_END, (ev) => {
     player.clear();
     const name = ev.outcome === 'victory' ? 'victory' : ev.outcome === 'defeat' ? 'defeat' : 'draw';
-    // a drop-in victory / defeat track takes over from the sting (scene.js plays it)
-    if (deps.music && deps.music.has(name)) return;
+    // The sting is the moment: the hit at the win. A drop-in victory / defeat track is the bed under
+    // the results (scene.js plays it) and plays with the sting, not instead of it (CONTRACT 9.11).
     player.flat(sting(name), 1, 1, OUTCOME_STING_DELAY);
   });
   on(EV.UI_SOUND, (ev) => {
