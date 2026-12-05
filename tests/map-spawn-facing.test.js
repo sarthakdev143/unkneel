@@ -67,8 +67,8 @@ for (const name of MAP_IDS) {
 const SPAWN_AIM_DEG = 10;
 const SPAWN_AIM_RANGE = 30;
 const RIVALS = { alpha: ['bravo', 'ffa'], bravo: ['alpha', 'ffa'], ffa: ['alpha', 'bravo', 'ffa'] };
-// Every map but the Proving Ground: a map that is dev-only until the owner signs it off (Cordon
-// and Bluestone, 2026-11-30) is still checked.
+// Every map but the Proving Ground: the rotation (Cordon and Bluestone joined it on the owner's
+// word, 2026-12-06) and any map that is dev-only, which is still checked.
 const PLAYED = MAP_IDS.filter((id) => id !== 'testrange');
 
 test('spawn-on-spawn: every map players meet on is checked (all but the dev maps)', () => {
