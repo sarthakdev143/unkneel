@@ -1132,6 +1132,11 @@
  * @property {WeaponId|'knife'} weaponId what is in the hands ('knife' while the knife is out: heldWeaponFromWire)
  * @property {number} health
  * @property {number} lean       −1 left .. 1 right: interpolated between snapshots, held while coasting or starved, 0 in a fresh record
+ * @property {number} [flagsAge] seconds the drawn moment is past the snapshot `flags` came from
+ * @property {number} [flagsNext] the flags of the snapshot after it (= flags when there is none): with flagsAge, where the sim's stance ramp is (hitbox-sync)
+ * @property {number} [poseAhead] hitbox-pose: the head's posture offset (shared/sim/posture.js), body frame, m: ahead
+ * @property {number} [poseRight] ... right
+ * @property {number} [poseUp] ... up
  */
 /**
  * The local camera / player as rendered this frame.

@@ -121,8 +121,11 @@ const _zoneLean = { x: 0, y: 0, z: 0 };
  * @param {number} zone ZONE.HEAD | ZONE.TORSO | ZONE.LIMB
  * @param {number} [yaw] the body's facing (only read with a lean)
  * @param {number} [lean] -1 .. 1
+ * @param {number} [hx] hitbox-pose: the head's posture offset (shared/sim/posture.js postureOffset), world m
+ * @param {number} [hy]
+ * @param {number} [hz]
  */
-export function zoneCenter(out, x, y, z, crouchT, zone, yaw = 0, lean = 0) {
+export function zoneCenter(out, x, y, z, crouchT, zone, yaw = 0, lean = 0, hx = 0, hy = 0, hz = 0) {
   const t = clamp01(crouchT);
   const legs = lerp(HITBOX.STAND.legsTop, HITBOX.CROUCH.legsTop, t);
   out.x = x;
@@ -130,6 +133,11 @@ export function zoneCenter(out, x, y, z, crouchT, zone, yaw = 0, lean = 0) {
   if (zone === ZONE.HEAD) out.y = y + lerp(HITBOX.STAND.headY, HITBOX.CROUCH.headY, t);
   else if (zone === ZONE.LIMB) out.y = y + legs * 0.5;
   else out.y = y + chestHeight(t);
+  if (zone === ZONE.HEAD) {
+    out.x += hx || 0;
+    out.y += hy || 0;
+    out.z += hz || 0;
+  }
   if (lean !== 0 && zone !== ZONE.LIMB) {
     leanOffset(_zoneLean, yaw, lean);
     if (zone === ZONE.HEAD) {

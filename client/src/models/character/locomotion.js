@@ -14,12 +14,12 @@
 // the spot, the end of a run) and then step back one at a time.
 
 import * as THREE from 'three';
-import { MOVE } from '../../../../shared/constants.js';
+import { MOVE, PFLAG } from '../../../../shared/constants.js';
 import { B, FOOT } from './rig.js';
 import { GAIT_ON, GAIT_OFF, STANCE_LEN, STANCE_LEN_CROUCH, LEG_REACH, HOME, KNEEL, makeFoot, strideFor } from './gait.js';
 import { startGait, stopGait, touchDown, cycleFoot, idleFoot } from './footwork.js';
 import { solveLimb, ikResult, ANG, quatYXZ, BLEND, slerpBy, lerpBy, lerp, smooth, decay, SPRING_STEP } from './pose.js';
-import { leanAmount } from '../../../../shared/pose.js';
+import { headHeight, leanAmount } from '../../../../shared/pose.js';
 
 const TAU = Math.PI * 2;
 /**
@@ -30,6 +30,26 @@ const TAU = Math.PI * 2;
  * one for the same reach; measured, it made the drop worse.)
  */
 export const LEAN_HIP_SHIFT = 0.2;
+/**
+ * hitbox-sync: while crouched, downed or changing stance the drawn head is held within HEAD_TOL of the
+ * server's head sphere centre (shared/pose.js headHeight(crouchT) less the lean's drop, over the feet): the
+ * pelvis moves up, down, forward or back (the feet stay where they are, the upper body goes with it), by what
+ * this frame's head would be over the tolerance, from where the head sat on the pelvis last frame (animator.js
+ * headToHitbox). The offset relaxes at HEAD_LEAK /s, so a pose that is already on the sphere keeps its own shape,
+ * and whenever it is on no knee joint goes under KNEE_MIN (the authored kneel's 6 cm; KNEE_MIN_STEP while the back
+ * knee is still on its way down): the pelvis comes up instead.
+ */
+export const HEAD_TOL = 0.02;
+export const HEAD_LEAK = 3;
+export const KNEE_MIN = 0.06;
+export const KNEE_MIN_STEP = 0.03;
+export const WALK_EASE = 2;
+export const SLIDE_SETTLE = 0.4;
+/** Pelvis offset range at full stance weight (m): down / up, and back (+z) / forward. */
+const HEAD_FIX_Y = [-0.25, 0.3];
+const HEAD_FIX_Z = [-0.15, 0.32];
+/** hitbox-pose: and sideways (either way), for a posed view. */
+const HEAD_FIX_X = 0.12;
 /** RISE: the forward lean of the hips on the knee when downed (S.down): the torso upright, the sidearm aimed. */
 export const DOWN_LEAN = 0.04;
 /**
@@ -111,6 +131,21 @@ export class Locomotion {
     this.snap = true;
     /** 0..1: the rear foot is behind the hips, so the body may come down onto that knee. */
     this.kneelDown = 0;
+    /** hitbox-sync: the pelvis offset that holds the head on the hit sphere (m, model space). */
+    this.headFixY = 0;
+    this.headFixZ = 0;
+    this.headFixX = 0;
+    /** Head anchor relative to the pelvis last frame (model space); NaN until measured. */
+    this.headRelY = NaN;
+    this.headRelZ = NaN;
+    this.headRelX = NaN;
+    this.headW = 0;
+    /** 0..1: how much of the drawn pose is the crouch-walk's (its lean): the correction gives way to it. */
+    this.walkW = 0;
+    /** The share of the offset let in: 1 − walkW, eased at WALK_EASE /s. */
+    this.walkG = 1;
+    /** Seconds since the SLIDING flag. */
+    this.sinceSlide = 9;
     /** (loco) reads loco.probeX / probeZ and writes loco.ground; set by the animator. */
     this.probe = null;
     this.probeX = 0;
@@ -173,6 +208,16 @@ export class Locomotion {
     this.landVel = 0;
     this.run = 0;
     this.lean = kneeling ? 0.2 : 0.12;
+    this.headFixY = 0;
+    this.headFixZ = 0;
+    this.headFixX = 0;
+    this.headRelY = NaN;
+    this.headRelZ = NaN;
+    this.headRelX = NaN;
+    this.headW = kneeling ? 1 : 0;
+    this.walkW = 0;
+    this.walkG = 1;
+    this.sinceSlide = 9;
     this.reachDrop = 0;
     this.idleStepCool = 0;
     this.hasRoot = false;
@@ -414,8 +459,65 @@ export class Locomotion {
     const sideLean = (S.mvx / Math.max(S.speed, 1)) * 0.05 * this.run;
     // A lean carries the hips a little toward it; the planted feet do not follow (their targets are their own).
     pose.pelvis.x = this.sway + leanAmount(S.lean || 0) * LEAN_HIP_SHIFT;
-    pose.pelvis.y = this.height;
-    pose.pelvis.z = this.hipZ;
+    // hitbox-sync: the stance weight (crouched, downed, or still on the way up or down) gates the correction.
+    let w = S.crouch > S.down ? S.crouch : S.down;
+    // from the first frame of a crouch or a down (the hit zones start moving on that tick)
+    // (or the animator has started the ramp toward the next snapshot's crouch: S.crouchTo; not into a slide)
+    if (((S.flags & (PFLAG.CROUCHED | PFLAG.DOWNED)) !== 0 || S.crouchTo === 1) && ((S.flags | S.flagsNext) & PFLAG.SLIDING) === 0) w = 1;
+    if (this.kneel > w) w = this.kneel;
+    if (this.kneelDown > w) w = this.kneelDown;
+    // it comes in at once and lets go slowly, so the lean and hips that ease out after a stand-up stay held
+    this.headW = w >= this.headW ? w : w + (this.headW - w) * decay(3, dt);
+    // A slide has its own pose (sat back on the hip, far under the crouched head sphere), and so has the crouch-walk
+    // (its lean carries the head 17 to 30 cm ahead of the sphere, as on main: a known mismatch, CONTRACT 9.9): no
+    // correction. The walk's weight comes in with the gait and goes out only as its lean does, with the kneel coming
+    // back (S.crouch × (1 − kneelDown), up to 0.9 s after a stop); the offset is let in or out with it no faster than
+    // WALK_EASE /s, so the hips never lurch on a start, a stop or a reversal. A down or a slide is never a walk.
+    const notWalk = ((S.flags | S.flagsNext) & (PFLAG.DOWNED | PFLAG.SLIDING)) !== 0;
+    // (nor is the gait a slide's last speed starts: a walk only SLIDE_SETTLE s after the slide)
+    this.sinceSlide = (S.flags & PFLAG.SLIDING) !== 0 ? 0 : this.sinceSlide + dt;
+    const gaitW = notWalk || this.sinceSlide < SLIDE_SETTLE ? 0 : this.run;
+    const lean = notWalk ? 0 : S.crouch * (1 - this.kneelDown);
+    const held = this.walkW < lean ? this.walkW : lean;
+    this.walkW = gaitW > held ? gaitW : held;
+    // a posed view holds the head on its sphere through a crouch-walk (its lean is in the target), coming in as the
+    // body crouches out of a run (and only while it is heading into a crouch), eased like the rest
+    const gate = S.posed ? 1 - this.walkW * (1 - (S.crouchTo === 1 ? S.crouch * S.crouch : 0)) : 1 - this.walkW;
+    const ease = WALK_EASE * dt;
+    // (a view with the posture offset holds the head on its sphere through the walk too: the lean is in the target)
+    this.walkG = notWalk ? 1 : gate > this.walkG + ease ? this.walkG + ease : gate < this.walkG - ease ? this.walkG - ease : gate;
+    w = this.headW * (1 - S.slideIn);
+    // This frame's head before any offset: last frame's head on the pelvis, on this frame's pelvis (with last frame's
+    // reach drop). The offset relaxes, then takes whatever of that is past the tolerance, held inside the stance
+    // weight's share of its range so it fades out with the stance and never winds up.
+    const leak = decay(HEAD_LEAK, dt);
+    let fy = this.headFixY * leak;
+    let fz = this.headFixZ * leak;
+    let fx = this.headFixX * leak;
+    if (this.headRelY === this.headRelY) {
+      const a = leanAmount(S.lean);
+      // hitbox-pose: a remote view carries the head's posture offset (shared/sim/posture.js): the sphere is there
+      const ey = this.height - this.reachDrop + this.headRelY + fy - (headHeight(S.crouch) - MOVE.LEAN_DROP * (a < 0 ? -a : a) + S.poseUp);
+      const ez = this.hipZ + this.headRelZ + fz + S.poseAhead;
+      fy -= ey > HEAD_TOL ? ey - HEAD_TOL : ey < -HEAD_TOL ? ey + HEAD_TOL : 0;
+      fz -= ez > HEAD_TOL ? ez - HEAD_TOL : ez < -HEAD_TOL ? ez + HEAD_TOL : 0;
+      if (S.posed) {
+        const ex = pose.pelvis.x + this.headRelX + fx - (S.poseRight + a * MOVE.LEAN_DIST);
+        fx -= ex > HEAD_TOL ? ex - HEAD_TOL : ex < -HEAD_TOL ? ex + HEAD_TOL : 0;
+      } else fx = 0;
+    }
+    const loY = HEAD_FIX_Y[0] * w;
+    // never up past the standing hips (a leg near full stretch turns fast for a centimetre of hip)
+    const hiY = HEAD_FIX_Y[1] * w * S.crouch;
+    const loZ = HEAD_FIX_Z[0] * w;
+    const hiZ = HEAD_FIX_Z[1] * w;
+    const hiX = HEAD_FIX_X * w;
+    this.headFixY = (fy < loY ? loY : fy > hiY ? hiY : fy) * this.walkG;
+    this.headFixZ = (fz < loZ ? loZ : fz > hiZ ? hiZ : fz) * this.walkG;
+    this.headFixX = (fx < -hiX ? -hiX : fx > hiX ? hiX : fx) * this.walkG;
+    pose.pelvis.x += this.headFixX;
+    pose.pelvis.y = this.height + this.headFixY;
+    pose.pelvis.z = this.hipZ + this.headFixZ;
     // Sliding: sat back on the right hip.
     ANG[0] = -this.lean * (1 - S.slide) + 0.55 * S.slide + S.air * 0.06;
     ANG[1] = this.hipYaw + this.twist;
@@ -458,6 +560,35 @@ export class Locomotion {
     }
     this.solveLeg(this.feet[0], pose, B.THIGH_L, B.KNEE_L, B.SHIN_L, B.FOOT_L);
     this.solveLeg(this.feet[1], pose, B.THIGH_R, B.KNEE_R, B.SHIN_R, B.FOOT_R);
+    // hitbox-sync: whenever the head correction is on, no knee goes under the floor: the pelvis comes up instead,
+    // just enough (secant steps: with a planted foot a knee rises faster or slower than the hips). The floor is
+    // KNEE_MIN_STEP while the back knee is still on its way down and KNEE_MIN once the kneel has planted it.
+    const on = this.headFixY > 1e-4 || this.headFixY < -1e-4 || this.headFixZ > 1e-4 || this.headFixZ < -1e-4 || this.headFixX > 1e-4 || this.headFixX < -1e-4;
+    const floor = KNEE_MIN_STEP + (KNEE_MIN - KNEE_MIN_STEP) * this.kneelDown;
+    let raised = 0;
+    let lastLow = 0;
+    let lastRaised = 0;
+    for (let pass = 0; on && pass < 4; pass++) {
+      const kl = pose.mp[B.SHIN_L].y;
+      const kr = pose.mp[B.SHIN_R].y;
+      const low = kl < kr ? kl : kr;
+      if (low >= floor && (raised === 0 || low <= floor + 0.003)) break;
+      let step = floor - low;
+      if (raised > 0) {
+        const slope = (low - lastLow) / (raised - lastRaised);
+        if (slope > 0.25) step = (floor - low) / slope;
+      }
+      if (raised + step < 0) step = -raised;
+      if (pass === 3 && step < 0) break;
+      lastLow = low;
+      lastRaised = raised;
+      raised += step;
+      pose.pelvis.y += step;
+      this.headFixY += step;
+      pose.fk(B.PELVIS);
+      this.solveLeg(this.feet[0], pose, B.THIGH_L, B.KNEE_L, B.SHIN_L, B.FOOT_L);
+      this.solveLeg(this.feet[1], pose, B.THIGH_R, B.KNEE_R, B.SHIN_R, B.FOOT_R);
+    }
   }
 
   /**

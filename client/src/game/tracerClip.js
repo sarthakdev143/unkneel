@@ -8,12 +8,14 @@
 
 import { HIT_KIND, PFLAG, ZONE } from '../../../shared/constants.js';
 import { rayVsPlayer, rayNearPlayer, createPlayerHit } from '../../../shared/sim/hitboxes.js';
+import { postureOffset } from '../../../shared/sim/posture.js';
 import { MAX_PELLETS } from '../../../shared/simEvents.js';
 
 /** @typedef {import('../../../shared/types.js').ShotEvent} ShotEvent */
 /** @typedef {import('../../../shared/types.js').RemotePlayerView} RemotePlayerView */
 
 const _hit = createPlayerHit();
+const _poseOff = { x: 0, y: 0, z: 0 };
 
 /** @returns {Array<{id:number, zone:number, t:number, mul:number, x:number, y:number, z:number}>} one record per pellet */
 export function createClipResults() {
@@ -48,8 +50,9 @@ export function clipShotOnPlayers(shot, views, results) {
       if (!isTarget(v)) continue;
       if (!rayNearPlayer(shot.ox, shot.oy, shot.oz, p.dx, p.dy, p.dz, best, v.x, v.y, v.z)) continue;
       const crouchT = (v.flags & PFLAG.CROUCHED) !== 0 ? 1 : 0;
-      // The leaned body as drawn (CONTRACT 5.5): the interpolated yaw and lean.
-      if (rayVsPlayer(shot.ox, shot.oy, shot.oz, p.dx, p.dy, p.dz, best, v.x, v.y, v.z, crouchT, _hit, v.yaw, v.lean) && _hit.t < best) {
+      // The leaned body as drawn (CONTRACT 5.5): the interpolated yaw and lean, the head where its posture has it.
+      postureOffset(_poseOff, v.poseAhead || 0, v.poseRight || 0, v.poseUp || 0, v.yaw);
+      if (rayVsPlayer(shot.ox, shot.oy, shot.oz, p.dx, p.dy, p.dz, best, v.x, v.y, v.z, crouchT, _hit, v.yaw, v.lean, _poseOff.x, _poseOff.y, _poseOff.z) && _hit.t < best) {
         best = _hit.t;
         victim = v.id;
         zone = _hit.zone;

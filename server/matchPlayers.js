@@ -10,6 +10,7 @@ import {
 } from '../shared/constants.js';
 import { clamp, roundTo, wrapAngle } from '../shared/math.js';
 import { stepPlayer } from '../shared/sim/playerSim.js';
+import { createPosture } from '../shared/sim/posture.js';
 import { stepMovement } from '../shared/sim/movement.js';
 import { createPlayerState, resetForSpawn, createInputCmd, copyInputCmd, createSimOut, resetSimOut } from '../shared/playerState.js';
 import { createCmdQueue, planTick, shiftCmd, flushCmdQueue, TICK_IDLE, CMD_CREDIT_START } from '../shared/cmdQueue.js';
@@ -51,6 +52,8 @@ export function createMatchPlayer(match, roomPlayer) {
     id: roomPlayer.id,
     room: roomPlayer,
     state: createPlayerState(roomPlayer.id),
+    /** hitbox-pose: the head's posture offset (shared/sim/posture.js), stepped on snapshot ticks. */
+    posture: createPosture(),
     hasEntity: false,
     loaded: isBot,
     cmdQueue: createCmdQueue(),
