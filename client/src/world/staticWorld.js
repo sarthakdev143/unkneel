@@ -101,10 +101,12 @@ export async function meshStaticWorld(mapDef, opts) {
   /** Authored solids first (indices match ctx.world), then the visual-only extras. */
   const solids = opts.extraSolids && opts.extraSolids.length ? mapDef.solids.concat(opts.extraSolids) : mapDef.solids;
   const rendered = [];
+  /** Solids drawn with rounded edges (Solid.bevel): meshed by meshBevelled, not by the cells. */
+  const bevelled = [];
   const hash = createSolidHash(solids, bounds);
   for (let i = 0; i < solids.length; i++) {
     hash.add(i);
-    if ((solids[i].flags & SOLID.NO_RENDER) === 0) rendered.push(i);
+    if ((solids[i].flags & SOLID.NO_RENDER) === 0) (solids[i].bevel > 0 ? bevelled : rendered).push(i);
   }
 
   // ---- bake samples -------------------------------------------------------
@@ -112,7 +114,7 @@ export async function meshStaticWorld(mapDef, opts) {
   const addSample = samples.add;
 
   // ---- batches: one mesh per surface (and per map quarter on large maps) ----
-  const surfaceCount = new Set(rendered.map((i) => solids[i].surface)).size + mapDef.ramps.length;
+  const surfaceCount = new Set(rendered.concat(bevelled).map((i) => solids[i].surface)).size + mapDef.ramps.length;
   const spanX = bounds.max[0] - bounds.min[0];
   const spanZ = bounds.max[2] - bounds.min[2];
   const quarters = spanX * spanZ > 2500 && surfaceCount * 4 <= 52 ? 2 : 1;
@@ -155,7 +157,7 @@ export async function meshStaticWorld(mapDef, opts) {
   const covers = [];
   const refineU = [];
   const refineV = [];
-  const stats = { solids: rendered.length, faces: 0, culledFaces: 0, cells: 0, quads: 0, fans: 0 };
+  const stats = { solids: rendered.length, faces: 0, culledFaces: 0, cells: 0, quads: 0, fans: 0, bevelled: 0, bevelFaces: 0, bevelEdges: 0 };
   const bmin = bounds.min;
   const bmax = bounds.max;
 
@@ -466,6 +468,12 @@ export async function meshStaticWorld(mapDef, opts) {
     }
   }
 
+  if (bevelled.length > 0) {
+    slicer.stage = `${stage}: bevels`;
+    if (await slicer.pause()) return null;
+    if (!(await meshBevelled(bevelled, { solids, hash, bmin, bmax, batchFor, addSample, tileSize, stats, slicer }))) return null;
+  }
+
   slicer.stage = stage;
   return {
     batches,
@@ -474,4 +482,236 @@ export async function meshStaticWorld(mapDef, opts) {
     samples,
     stats,
   };
+}
+
+// ---- bevelled solids (Solid.bevel) ------------------------------------------------------------------
+/** Segments of a bevelled edge's rounded profile: two, so the edge catches the light as a curve. */
+const BEVEL_SEGS = 2;
+
+/** World-aligned cuts across [lo, hi], at most CELL apart (the same rule as the faces above). */
+function cutsBetween(lo, hi) {
+  const out = [lo];
+  if (hi - lo >= SMALL) for (let k = Math.ceil((lo + EDGE_MERGE) / CELL); k * CELL < hi - EDGE_MERGE; k++) out.push(k * CELL);
+  out.push(hi);
+  return out;
+}
+
+/**
+ * A solid with `bevel` is meshed here, not by the cells above: its faces inset where an edge is rounded,
+ * a strip of BEVEL_SEGS quads along each rounded edge, a patch at each corner where three meet. A face is
+ * hidden where a solid drawn square covers it (a floor, a wall), drawn square-edged where one covers part
+ * of it, and rounded where it is open or meets another bevelled solid (two cut blocks make a V joint).
+ * Where a rounded edge runs into a hidden face (a block's foot on the floor), a cap in that face's plane
+ * closes the notch. The collision stays the box; the drawn edges stand back by `bevel`.
+ * @returns {Promise<boolean>} false when cancelled
+ */
+async function meshBevelled(list, ctx) {
+  const { solids, hash, bmin, bmax, batchFor, addSample, tileSize, stats, slicer } = ctx;
+  const near = [];
+  const tint = [0, 0, 0];
+  const p = [0, 0, 0];
+  const w = [0, 0, 0];
+  const state = new Int8Array(6);
+  const unit = (axis, sign, out) => {
+    out[0] = out[1] = out[2] = 0;
+    out[axis] = sign;
+    return out;
+  };
+  for (let r = 0; r < list.length; r++) {
+    const si = list[r];
+    const s = solids[si];
+    const lo = s.min;
+    const hi = s.max;
+    const b = Math.min(s.bevel, (hi[0] - lo[0]) / 2.5, (hi[1] - lo[1]) / 2.5, (hi[2] - lo[2]) / 2.5);
+    hash.query(lo[0] - 0.01, lo[2] - 0.01, hi[0] + 0.01, hi[2] + 0.01, near);
+    // Face state: -1 looks out of the map, 0 covered, 1 partly covered (drawn square), 2 open (rounded edges).
+    for (let axis = 0; axis < 3; axis++) {
+      const ua = AXIS_U[axis];
+      const va = AXIS_V[axis];
+      for (let k = 0; k < 2; k++) {
+        const sign = k ? 1 : -1;
+        const c = sign > 0 ? hi[axis] : lo[axis];
+        const f = axis * 2 + k;
+        if (sign > 0 ? c >= bmax[axis] - 1e-3 && axis !== 1 : c <= bmin[axis] + 1e-3) {
+          state[f] = -1;
+          continue;
+        }
+        let covered = 0;
+        for (let j = 0; j < 5; j++) {
+          for (let i = 0; i < 5; i++) {
+            p[axis] = c + sign * 0.002;
+            p[ua] = lo[ua] + (hi[ua] - lo[ua]) * (0.02 + (0.96 * i) / 4);
+            p[va] = lo[va] + (hi[va] - lo[va]) * (0.02 + (0.96 * j) / 4);
+            for (let q = 0; q < near.length; q++) {
+              const o = solids[near[q]];
+              if (near[q] === si || o.bevel > 0 || o.flags & SOLID.NO_RENDER || o.surface === 'glass' || o.kind === 'trim') continue;
+              if (p[0] > o.min[0] - EPS && p[0] < o.max[0] + EPS && p[1] > o.min[1] - EPS && p[1] < o.max[1] + EPS && p[2] > o.min[2] - EPS && p[2] < o.max[2] + EPS) {
+                covered++;
+                break;
+              }
+            }
+          }
+        }
+        state[f] = covered === 25 ? 0 : covered > 0 ? 1 : 2;
+      }
+    }
+    const open = (f) => state[f] === 2;
+    const rounded = (f, g) => open(f) && open(g);
+    const mesh = batchFor(s.surface, (lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2);
+    const tile = 1 / tileSize(s.surface);
+    hexToLinear(s.tint, tint);
+    const vert = (x, y, z, nx, ny, nz) => {
+      const i = mesh.vertex(x, y, z, nx, ny, nz);
+      mesh.setColor(i, tint[0], tint[1], tint[2]);
+      // World UVs on the plane the normal leans toward most (a strip a few centimetres wide shows no seam).
+      const ax = Math.abs(nx) >= Math.abs(ny) && Math.abs(nx) >= Math.abs(nz) ? 0 : Math.abs(ny) >= Math.abs(nz) ? 1 : 2;
+      w[0] = x;
+      w[1] = y;
+      w[2] = z;
+      mesh.setUv(i, w[AXIS_U[ax]] * tile, w[AXIS_V[ax]] * tile);
+      mesh.setSample(i, addSample(x, y, z, nx, ny, nz));
+      return i;
+    };
+    // The winding that faces (nx, ny, nz): the builder's positions are read back, so it is set per polygon.
+    const facing = (a, bq, c, nx, ny, nz) => {
+      const P = mesh.position;
+      const e1x = P[bq * 3] - P[a * 3];
+      const e1y = P[bq * 3 + 1] - P[a * 3 + 1];
+      const e1z = P[bq * 3 + 2] - P[a * 3 + 2];
+      const e2x = P[c * 3] - P[a * 3];
+      const e2y = P[c * 3 + 1] - P[a * 3 + 1];
+      const e2z = P[c * 3 + 2] - P[a * 3 + 2];
+      return (e1y * e2z - e1z * e2y) * nx + (e1z * e2x - e1x * e2z) * ny + (e1x * e2y - e1y * e2x) * nz >= 0;
+    };
+    const quadOut = (a, bq, c, d, nx, ny, nz) => {
+      if (facing(a, bq, c, nx, ny, nz)) mesh.quad(a, bq, c, d);
+      else mesh.quad(a, d, c, bq);
+    };
+    const triOut = (a, bq, c, nx, ny, nz) => {
+      if (facing(a, bq, c, nx, ny, nz)) mesh.tri(a, bq, c);
+      else mesh.tri(a, c, bq);
+    };
+    const n = [0, 0, 0];
+    // Faces.
+    for (let axis = 0; axis < 3; axis++) {
+      const ua = AXIS_U[axis];
+      const va = AXIS_V[axis];
+      for (let k = 0; k < 2; k++) {
+        const f = axis * 2 + k;
+        if (state[f] < 1) continue;
+        const sign = k ? 1 : -1;
+        const c = sign > 0 ? hi[axis] : lo[axis];
+        unit(axis, sign, n);
+        const us = cutsBetween(lo[ua] + (rounded(f, ua * 2) ? b : 0), hi[ua] - (rounded(f, ua * 2 + 1) ? b : 0));
+        const vs = cutsBetween(lo[va] + (rounded(f, va * 2) ? b : 0), hi[va] - (rounded(f, va * 2 + 1) ? b : 0));
+        const idx = [];
+        for (let j = 0; j < vs.length; j++) {
+          for (let i = 0; i < us.length; i++) {
+            p[axis] = c;
+            p[ua] = us[i];
+            p[va] = vs[j];
+            idx.push(vert(p[0], p[1], p[2], n[0], n[1], n[2]));
+          }
+        }
+        const nu = us.length;
+        for (let j = 0; j + 1 < vs.length; j++) {
+          for (let i = 0; i + 1 < nu; i++) quadOut(idx[j * nu + i], idx[j * nu + i + 1], idx[(j + 1) * nu + i + 1], idx[(j + 1) * nu + i], n[0], n[1], n[2]);
+        }
+        stats.bevelFaces++;
+      }
+    }
+    // Rounded edges, with a cap where one runs into a covered face.
+    const nA = [0, 0, 0];
+    const nB = [0, 0, 0];
+    const dir = [0, 0, 0];
+    const K = [0, 0, 0];
+    for (let a = 0; a < 3; a++) {
+      for (let bb = a + 1; bb < 3; bb++) {
+        const e = 3 - a - bb;
+        for (let ka = 0; ka < 2; ka++) {
+          for (let kb = 0; kb < 2; kb++) {
+            const fA = a * 2 + ka;
+            const fB = bb * 2 + kb;
+            if (!rounded(fA, fB)) continue;
+            const sa = ka ? 1 : -1;
+            const sb = kb ? 1 : -1;
+            unit(a, sa, nA);
+            unit(bb, sb, nB);
+            K[a] = (sa > 0 ? hi[a] : lo[a]) - b * sa;
+            K[bb] = (sb > 0 ? hi[bb] : lo[bb]) - b * sb;
+            const e0 = lo[e] + (open(e * 2) ? b : 0);
+            const e1 = hi[e] - (open(e * 2 + 1) ? b : 0);
+            const ts = cutsBetween(e0, e1);
+            const rows = [];
+            for (let t = 0; t < ts.length; t++) {
+              const row = [];
+              for (let q = 0; q <= BEVEL_SEGS; q++) {
+                const th = (Math.PI / 2) * (q / BEVEL_SEGS);
+                for (let x = 0; x < 3; x++) dir[x] = Math.cos(th) * nA[x] + Math.sin(th) * nB[x];
+                p[a] = K[a] + b * dir[a];
+                p[bb] = K[bb] + b * dir[bb];
+                p[e] = ts[t];
+                row.push(vert(p[0], p[1], p[2], dir[0], dir[1], dir[2]));
+              }
+              rows.push(row);
+            }
+            for (let t = 0; t + 1 < ts.length; t++) {
+              for (let q = 0; q < BEVEL_SEGS; q++) {
+                const th = (Math.PI / 2) * ((q + 0.5) / BEVEL_SEGS);
+                for (let x = 0; x < 3; x++) dir[x] = Math.cos(th) * nA[x] + Math.sin(th) * nB[x];
+                quadOut(rows[t][q], rows[t + 1][q], rows[t + 1][q + 1], rows[t][q + 1], dir[0], dir[1], dir[2]);
+              }
+            }
+            // Caps: the notch the rounding leaves in a covered face's plane (a block's foot on the floor).
+            for (let end = 0; end < 2; end++) {
+              if (state[e * 2 + end] !== 0) continue;
+              const row = end ? rows[rows.length - 1] : rows[0];
+              p[a] = sa > 0 ? hi[a] : lo[a];
+              p[bb] = sb > 0 ? hi[bb] : lo[bb];
+              p[e] = end ? e1 : e0;
+              unit(e, end ? -1 : 1, dir);
+              // Read the profile before adding vertices (the builder may grow and move its arrays).
+              const P = mesh.position;
+              const pts = row.map((v) => [P[v * 3], P[v * 3 + 1], P[v * 3 + 2]]);
+              const q0 = vert(p[0], p[1], p[2], dir[0], dir[1], dir[2]);
+              const ring = pts.map((v) => vert(v[0], v[1], v[2], dir[0], dir[1], dir[2]));
+              for (let q = 0; q < BEVEL_SEGS; q++) triOut(q0, ring[q], ring[q + 1], dir[0], dir[1], dir[2]);
+            }
+            stats.bevelEdges++;
+          }
+        }
+      }
+    }
+    // Corners where three rounded edges meet: a patch of the sphere the strips are cut from.
+    const r3 = 1 / Math.sqrt(3);
+    for (let kx = 0; kx < 2; kx++) {
+      for (let ky = 0; ky < 2; ky++) {
+        for (let kz = 0; kz < 2; kz++) {
+          if (!open(kx) || !open(2 + ky) || !open(4 + kz)) continue;
+          const sg = [kx ? 1 : -1, ky ? 1 : -1, kz ? 1 : -1];
+          for (let x = 0; x < 3; x++) K[x] = (sg[x] > 0 ? hi[x] : lo[x]) - b * sg[x];
+          const ring = [];
+          for (let side = 0; side < 3; side++) {
+            const s1 = side;
+            const s2 = (side + 1) % 3;
+            for (let q = 0; q < BEVEL_SEGS; q++) {
+              const th = (Math.PI / 2) * (q / BEVEL_SEGS);
+              dir[0] = dir[1] = dir[2] = 0;
+              dir[s1] += Math.cos(th) * sg[s1];
+              dir[s2] += Math.sin(th) * sg[s2];
+              ring.push(vert(K[0] + b * dir[0], K[1] + b * dir[1], K[2] + b * dir[2], dir[0], dir[1], dir[2]));
+            }
+          }
+          const cx = sg[0] * r3;
+          const cy = sg[1] * r3;
+          const cz = sg[2] * r3;
+          const centre = vert(K[0] + b * cx, K[1] + b * cy, K[2] + b * cz, cx, cy, cz);
+          for (let q = 0; q < ring.length; q++) triOut(centre, ring[q], ring[(q + 1) % ring.length], cx, cy, cz);
+        }
+      }
+    }
+    stats.bevelled++;
+    if (slicer.due() && (await slicer.pause())) return false;
+  }
+  return true;
 }

@@ -36,7 +36,7 @@ function view(world, hit, x, y, z, yaw) {
 }
 
 test('the rule covers every map of the catalogue', () => {
-  assert.deepEqual([...MAP_IDS].sort(), ['cordon', 'drydock', 'railyard', 'sandhaven', 'testrange'], 'a new map: it is checked below like the others');
+  assert.deepEqual([...MAP_IDS].sort(), ['bluestone', 'cordon', 'drydock', 'railyard', 'sandhaven', 'testrange'], 'a new map: it is checked below like the others');
 });
 
 for (const name of MAP_IDS) {

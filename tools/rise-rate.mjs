@@ -6,12 +6,11 @@
 // the denominator.
 //
 //   node tools/rise-rate.mjs [--matches 30] [--maps drydock,sandhaven,railyard]
-//        [--tiers recruit,regular,veteran] [--bots 8] [--seed 1] [--json out.json] [--quiet] [--bounty-streak 5]
+//        [--tiers recruit,regular,veteran] [--bots 8] [--seed 1] [--json out.json] [--quiet] [--bounty-streak 5] [--downs downs.json]
 //
 // MOST WANTED (6.4 "Bounty"): the bounty's tallies per match (how often one starts, who ends it and how, how
 // long it is held, and how the holder's own downs end); --bounty-streak sets the threshold (0 = no bounty: the
 // same seeds with and without it, for an A/B of the rise rate).
-//        [--tiers recruit,regular,veteran] [--bots 8] [--seed 1] [--json out.json] [--quiet] [--downs downs.json]
 //   node tools/rise-rate.mjs --guided [--matches 60] [--newcomer recruit] [--seed 1] [--json out.json]
 //
 // --guided (firstmin-2): a newcomer's guided first match instead (Match guided and matchmade: every bot a
@@ -22,10 +21,6 @@
 // before / after on the same seeds, not as what a newcomer will see. --passive: the stand-in freezes once
 // down (no brain from its first down: a lost first-timer who never shoots back); the summary gives how long
 // a first down that ended in a death was spent on the knees (mean and median).
-//
-// --downs: every resolved down of the run as JSON ({map, tier, x, z, by: [x, z] of whoever dropped it,
-// outcome rose|finished|bled, and for a rise the [x, z] of the player the downed one dropped to rise}),
-// for a heat map of where a map's downs end each way.
 //
 // The RISE values are shared/constants.js's own (tune there, then run this). Runs at the lowest CPU
 // priority: the live game may share the machine.
@@ -166,21 +161,8 @@ async function playOne(mapId, tier, seed) {
   const wantedDown = new Set();
   const downedNow = new Set();
   const firedThisDown = new Set();
-  /** --downs: the open down of each player id. */
-  const openDown = new Map();
-  const at = (id) => {
-    const p = match.players.get(id);
-    return p && p.state ? [Math.round(p.state.x * 10) / 10, Math.round(p.state.z * 10) / 10] : null;
-  };
   const emit = match.emit.bind(match);
   match.emit = (ev) => {
-    if (DOWNS_OUT && (ev.type === 'rise' || ev.type === 'finish') && openDown.has(ev.id)) {
-      const d = openDown.get(ev.id);
-      openDown.delete(ev.id);
-      d.outcome = ev.type === 'rise' ? 'rose' : ev.bleed ? 'bled' : 'finished';
-      if (ev.type === 'rise') d.target = at(ev.by);
-      downLog.push(d);
-    }
     if (ev.type === 'down') {
       t.downs++;
       downedNow.add(ev.id);
@@ -188,6 +170,10 @@ async function playOne(mapId, tier, seed) {
       if (ev.id === holder) {
         t.wantedDowns++;
         wantedDown.add(ev.id);
+      }
+      if (DOWNS_OUT) {
+        const p = at(ev.id);
+        if (p) openDown.set(ev.id, { map: mapId, tier, x: p[0], z: p[1], by: ev.by && ev.by !== ev.id ? at(ev.by) : null });
       }
     } else if (ev.type === 'bounty') {
       if (ev.prev) {
@@ -202,10 +188,6 @@ async function playOne(mapId, tier, seed) {
         heldFrom = match.time;
       }
       holder = ev.id;
-      if (DOWNS_OUT) {
-        const p = at(ev.id);
-        if (p) openDown.set(ev.id, { map: mapId, tier, x: p[0], z: p[1], by: ev.by && ev.by !== ev.id ? at(ev.by) : null });
-      }
     } else if (ev.type === 'fire') {
       if (downedNow.has(ev.id)) {
         t.downedShots++;
@@ -244,19 +226,6 @@ async function playOne(mapId, tier, seed) {
     time += TICK_MS;
     match.step(time);
     if (match.phase === PHASE.LIVE) liveTicks++;
-    if (OCCUPANCY && match.phase === PHASE.LIVE && liveTicks % Math.round(1000 / TICK_MS) === 0) {
-      for (const p of match.players.values()) {
-        if (!p.hasEntity || !p.state.alive) continue;
-        const key = `${Math.floor(p.state.x / 4) * 4},${Math.floor(p.state.z / 4) * 4}`;
-        occupancy.set(key, (occupancy.get(key) || 0) + 1);
-        occupancySamples++;
-        const bot = p.brain && p.brain.bot;
-        if (bot && mapId === 'cordon') {
-          const k = `${ERRANDS[bot.errand] || bot.errand} -> ${bot.goalNode >= 0 ? cordonLane(bot.goalX, bot.goalZ) : 'none'}`;
-          errandGoals.set(k, (errandGoals.get(k) || 0) + 1);
-        }
-      }
-    }
   }
   t.open = downedNow.size;
   if (holder) t.bountyHeldMs += match.time - heldFrom;
@@ -364,5 +333,5 @@ if (OCCUPANCY && occupancySamples > 0) {
     console.log(`errand -> goal lane: ${eg.map(([k, n]) => `${k} ${((100 * n) / occupancySamples).toFixed(1)}%`).join(' | ')}`);
   }
 }
+}
 if (JSON_OUT) writeFileSync(JSON_OUT, JSON.stringify({ summary, rows }, null, 2));
-if (DOWNS_OUT) writeFileSync(DOWNS_OUT, JSON.stringify(downLog));

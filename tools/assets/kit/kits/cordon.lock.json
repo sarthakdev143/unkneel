@@ -546,8 +546,8 @@
     "client/src/materials/photo/city_pavement-512-orm.webp": "b486a8712047b3e8dbe93df0e3f353b331344bb8dbc66b70f63efab6f81f5521",
     "client/src/world/kits/cordon/cordon-color0.webp": "18f22962d104b1acb6d2802d59f088de5ba9ead102494971438748f9ef7cc4b3",
     "client/src/world/kits/cordon/cordon-color1.webp": "42f36d3cfe3e6d989f2bfe743e829c4b2fac338f515eacfb994d542c88bfd51d",
-    "client/src/world/kits/cordon/cordon-geo0.gzbin": "3c1223ab166f0f3562ecbca46dfc183cbc1d44bba0fadb2e8c0820a806f1ba1e",
-    "client/src/world/kits/cordon/cordon-geo1.gzbin": "5115d207c24b296f9e74af38dec4197549eeb9f64b06bdf77429544b718c313c",
+    "client/src/world/kits/cordon/cordon-geo0.gzbin": "faafe6ff8b2283427f78dfe240dcc51591ec38eddb9c42a6604c66718d2e45c0",
+    "client/src/world/kits/cordon/cordon-geo1.gzbin": "631fefa482ab1e46bca8b6916175780e78b2b11f2cb4136090a35738a2a7966d",
     "client/src/world/kits/cordon/cordon-normal0.webp": "baa8bc1ab6b0f1d07be151855e792ea6a5a1b07d1eae5e48645d491d441598b4",
     "client/src/world/kits/cordon/cordon-normal1.webp": "4f94b1461bb10e2dfa154a148c0dba689f66486685416df14d754f3428d4811d",
     "client/src/world/kits/cordon/cordon-orm0.webp": "0ffb100f3adee070f3d7be59e9b2354d198142cbe40d07c185834bf867d6d136",
@@ -558,7 +558,7 @@
     "client/src/world/kits/cordon/decal-photo_streaks-0.webp": "224a457179d07778787531fd0441806806d1afa30b2d1d0ea9e28d4fabb3127e",
     "client/src/world/kits/cordon/decal-photo_streaks-1.webp": "f391c3f02dd3c65cbe239e903121e99ecbfa8dccc154a96d4d45883bb08fd0fb",
     "client/src/world/kits/cordon/decal-photo_streaks-2.webp": "108700aeac6ace1c50a170c975ad39add5cdd86c8fc49a7017eacb54ef91ff2a",
-    "client/src/world/kits/cordon/LICENSE-CC0.txt": "64aa9770b19d9a9c043f080045fff1edaa6f390fa323e3f34f167b1a94c4fb44"
+    "client/src/world/kits/cordon/LICENSE-CC0.txt": "6955db33508e8efa3b49ab95590340b0c21614f6d15ce894629bc17dd4036a00"
   },
   "props": {
     "kit_barrier": {
@@ -1505,7 +1505,7 @@
         ]
       ]
     },
-    "kit_power_box": {
+    "kit_fuse_box": {
       "min": [
         -0.226,
         0,

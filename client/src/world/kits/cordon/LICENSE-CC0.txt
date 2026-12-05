@@ -98,7 +98,7 @@ Sources (name, source id, authors, page, what the game made of it):
     -> kit_crates_plastic
   Power Box 01 (power_box_01), by Rico Cilliers, Yann Kervran
     https://polyhaven.com/a/power_box_01
-    -> kit_power_box
+    -> kit_fuse_box
   RoadLines003 (RoadLines003), by ambientCG (Lennart Demes)
     https://ambientcg.com/a/RoadLines003
     -> decal photo_line

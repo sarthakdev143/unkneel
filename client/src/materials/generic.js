@@ -36,6 +36,12 @@ export const SURFACE_DEFAULTS = Object.freeze({
   city_asphalt: { tile: 3, res: 1, kind: 'granular' },
   city_pavement: { tile: 1.8, res: 1, kind: 'mineral' },
   city_concrete: { tile: 2.71, res: 1, kind: 'mineral' },
+  granite: { tile: 3, res: 1, kind: 'mineral' },
+  granite_block: { tile: 2, res: 1, kind: 'mineral' },
+  quarry_ground: { tile: 2.5, res: 1, kind: 'granular' },
+  quarry_gravel: { tile: 2.2, res: 1, kind: 'granular' },
+  steel_plate: { tile: 2, res: 1, kind: 'metal', metal: true },
+  steel_corrugated: { tile: 2.7, res: 1, kind: 'metal', metal: true },
 });
 
 const FALLBACK = SURFACE_DEFAULTS.concrete;

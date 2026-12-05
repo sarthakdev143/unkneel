@@ -769,7 +769,7 @@
       "texel": 0.4
     },
     {
-      "id": "kit_power_box",
+      "id": "kit_fuse_box",
       "source": "power_box_01",
       "yaw": 180,
       "anchor": "wall",

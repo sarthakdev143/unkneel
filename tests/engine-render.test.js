@@ -1045,7 +1045,7 @@ const SHADE_FLOOR = {
 test('firstmin-2, the world\'s look: every map is graded (contrast, split tone, vignette) and hazed with depth, its shade no flat wash of sky light', async () => {
   const { initMaps, loadMap, availableMapIds } = await import('../shared/maps/index.js');
   await initMaps({ build: true });
-  for (const id of ['drydock', 'sandhaven', 'railyard', 'cordon', 'testrange']) {
+  for (const id of ['drydock', 'sandhaven', 'railyard', 'cordon', 'bluestone', 'testrange']) {
     assert.ok(availableMapIds().includes(id), id);
     const L = (await loadMap(id)).lighting;
     // Haze you can see at fighting range: 7-16% of the fog's colour at 40 m (FogExp2); Railyard's no more than main's.

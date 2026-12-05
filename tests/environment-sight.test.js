@@ -44,12 +44,27 @@ const SEE_THROUGH = {
   kit_pipe: 'a downpipe on a wall',
   kit_pipe_head: 'a downpipe hopper on a wall, under the eaves',
   kit_camera: 'a camera on a wall, 2.2 m up',
-  kit_power_box: 'a fuse box on a wall',
+  kit_fuse_box: 'a fuse box on a wall',
   kit_shutter_graffiti: 'a shutter on a wall face',
   kit_manhole: 'a cover flat in the road (4 cm)',
   kit_tyres: 'dumped tyres below the knee (0.6 m)',
   kit_crates_plastic: 'a plastic crate below the knee (0.25 m)',
   kit_boxes: 'cardboard boxes (0.68 m): a kneeling head stays above them',
+  // Kit props (Bluestone): an open tripod light, low cans and bottles, a hoist overhead.
+  kit_flood_tower: 'an open tripod with two lamp heads',
+  kit_crane_winch: 'a hoist under the crane girder, its hook 2.6 m up and more',
+  // Kit props (Bluestone): rock skins on the quarry faces, whose boxes stop what they would; talus, rubble and stores below the knee.
+  kit_cliff_big: 'a rock skin on a quarry face',
+  kit_cliff: 'a rock skin on a quarry face',
+  kit_rockface: 'a rock skin on a quarry face',
+  kit_rockface_small: 'a rock skin on a quarry face',
+  kit_talus: 'rubble below the knee (0.46 m) against a face',
+  kit_rubble: 'stones ankle high (0.22 m)',
+  kit_cement_bags: 'sacks below the knee (0.36 m)',
+  kit_wood_crates: 'crates below the knee (0.35 m)',
+  kit_power_box: 'a box on a wall',
+  kit_pipes: 'pipes on a wall face',
+  kit_rack: 'open steel shelves against a wall',
 };
 /** Props whose drawn-only parts hide what is behind them. */
 const SIGHT = ['sign_board', 'market_stall', 'awning', 'clothesline', 'bush', 'palm_tree', 'kit_chalkboard'];

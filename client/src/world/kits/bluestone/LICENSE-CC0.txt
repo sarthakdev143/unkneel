@@ -1,0 +1,231 @@
+UNKNEEL: the bluestone kit (client/src/world/kits/bluestone/, client/src/materials/photo/)
+
+Every model and texture below is from Poly Haven (https://polyhaven.com) or ambientCG (https://ambientcg.com), released under CC0. The
+props were decimated and their maps re-baked onto one atlas by tools/assets/kit; the texture sets
+were resampled and their colour divided by its mean (kits/bluestone.json says how).
+
+Licence checked at the source on 2026-11-30, https://polyhaven.com/license:
+  "Our assets are all licensed as CC0, which is effectively Public Domain even in jurisdictions that
+  do not support the Public Domain." "You can use our assets for any purpose, including commercial
+  work." "You do not need to give credit or attribution when using them (although it is appreciated)."
+
+ambientCG (https://ambientcg.com) texture sets, checked at the source on 2026-11-30,
+https://docs.ambientcg.com/license/: "All ambientCG assets are provided under the Creative Commons
+CC0 1.0 Universal License." "You can copy, modify, distribute and perform the assets, even for
+commercial purposes, all without asking permission."
+
+Sources (name, source id, authors, page, what the game made of it):
+  Barrel_01 (Barrel_01), by Jorge Camacho
+    https://polyhaven.com/a/Barrel_01
+    -> kit_drums
+  Barrel 02 (Barrel_02), by Jorge Camacho
+    https://polyhaven.com/a/Barrel_02
+    -> kit_drums
+  Boulder 01 (boulder_01), by Rico Cilliers
+    https://polyhaven.com/a/boulder_01
+    -> kit_boulder
+  Cement Bag (cement_bag), by PierreB3D
+    https://polyhaven.com/a/cement_bag
+    -> kit_cement_bags
+  Concrete Road Barrier (concrete_road_barrier), by Amal Kumar
+    https://polyhaven.com/a/concrete_road_barrier
+    -> kit_quarry_barrier
+  Corrugated Iron 02 (corrugated_iron_02), by Jenelle van Heerden, Sergej Majboroda
+    https://polyhaven.com/a/corrugated_iron_02
+    -> surface steel_corrugated
+  Flood Lights (flood_lights), by James Ray Cock
+    https://polyhaven.com/a/flood_lights
+    -> kit_flood_tower
+  Granite003B (Granite003B), by ambientCG (Lennart Demes)
+    https://ambientcg.com/a/Granite003B
+    -> surface granite_block
+  Gravel040 (Gravel040), by ambientCG (Lennart Demes)
+    https://ambientcg.com/a/Gravel040
+    -> surface quarry_gravel
+  Ground Grey (ground_grey), by Rob Tuytel
+    https://polyhaven.com/a/ground_grey
+    -> surface quarry_ground
+  Industrial Storage Cart (industrial_storage_cart), by Jule Bielitz
+    https://polyhaven.com/a/industrial_storage_cart
+    -> kit_storage_cart
+  Metal Plate 02 (metal_plate_02), by Rob Tuytel
+    https://polyhaven.com/a/metal_plate_02
+    -> surface steel_plate
+  Modular Industrial Pipes 01 (modular_industrial_pipes_01), by Jorge Camacho
+    https://polyhaven.com/a/modular_industrial_pipes_01
+    -> kit_pipes
+  Namaqualand Cliff 01 (namaqualand_cliff_01), by Jenelle van Heerden, Rico Cilliers
+    https://polyhaven.com/a/namaqualand_cliff_01
+    -> kit_cliff
+  Namaqualand Cliff 02 (namaqualand_cliff_02), by Dario Barresi, Rico Cilliers
+    https://polyhaven.com/a/namaqualand_cliff_02
+    -> kit_cliff_big
+  Namaqualand Rocks 01 (namaqualand_rocks_01), by Greg Zaal, Jenelle van Heerden
+    https://polyhaven.com/a/namaqualand_rocks_01
+    -> kit_talus, kit_rubble
+  Namaqualand Stones 01 (namaqualand_stones_01), by Greg Zaal, Jenelle van Heerden
+    https://polyhaven.com/a/namaqualand_stones_01
+    -> kit_talus, kit_rubble
+  Old Military Compressor (old_military_compressor), by Brian Speight
+    https://polyhaven.com/a/old_military_compressor
+    -> kit_compressor
+  Old Military Crate (old_military_crate), by Jack Mava
+    https://polyhaven.com/a/old_military_crate
+    -> kit_long_crates
+  Overhead Crane (overhead_crane), by Timothy3D
+    https://polyhaven.com/a/overhead_crane
+    -> kit_crane_winch
+  Portable Generator (portable_generator), by James Ray Cock
+    https://polyhaven.com/a/portable_generator
+    -> kit_generator
+  Portable Welding Cart (portable_welding_cart), by Georgii Gorbunov
+    https://polyhaven.com/a/portable_welding_cart
+    -> kit_welding_cart
+  Power Box 01 (power_box_01), by Rico Cilliers, Yann Kervran
+    https://polyhaven.com/a/power_box_01
+    -> kit_power_box
+  Rock Face 01 (rock_face_01), by Dario Barresi
+    https://polyhaven.com/a/rock_face_01
+    -> kit_rockface
+  Rock Face 02 (rock_face_02), by Dario Barresi, Rico Cilliers
+    https://polyhaven.com/a/rock_face_02
+    -> kit_rockface_small
+  Rock023 (Rock023), by ambientCG (Lennart Demes)
+    https://ambientcg.com/a/Rock023
+    -> surface granite
+  Tool Cart (tool_cart), by Savva Zakharov
+    https://polyhaven.com/a/tool_cart
+    -> kit_tool_cart
+  Wooden Crate 01 (wooden_crate_01), by James Ray Cock
+    https://polyhaven.com/a/wooden_crate_01
+    -> kit_wood_crates
+  Wooden Military Crate (wooden_military_crate), by Prabhjinder Singh
+    https://polyhaven.com/a/wooden_military_crate
+    -> kit_ammo_crates, kit_ammo_crates_tall
+  Worn Metal Rack (worn_metal_rack), by Luca B
+    https://polyhaven.com/a/worn_metal_rack
+    -> kit_rack
+
+The licence (https://creativecommons.org/publicdomain/zero/1.0/legalcode.txt):
+
+Creative Commons Legal Code
+
+CC0 1.0 Universal
+
+    CREATIVE COMMONS CORPORATION IS NOT A LAW FIRM AND DOES NOT PROVIDE
+    LEGAL SERVICES. DISTRIBUTION OF THIS DOCUMENT DOES NOT CREATE AN
+    ATTORNEY-CLIENT RELATIONSHIP. CREATIVE COMMONS PROVIDES THIS
+    INFORMATION ON AN "AS-IS" BASIS. CREATIVE COMMONS MAKES NO WARRANTIES
+    REGARDING THE USE OF THIS DOCUMENT OR THE INFORMATION OR WORKS
+    PROVIDED HEREUNDER, AND DISCLAIMS LIABILITY FOR DAMAGES RESULTING FROM
+    THE USE OF THIS DOCUMENT OR THE INFORMATION OR WORKS PROVIDED
+    HEREUNDER.
+
+Statement of Purpose
+
+The laws of most jurisdictions throughout the world automatically confer
+exclusive Copyright and Related Rights (defined below) upon the creator
+and subsequent owner(s) (each and all, an "owner") of an original work of
+authorship and/or a database (each, a "Work").
+
+Certain owners wish to permanently relinquish those rights to a Work for
+the purpose of contributing to a commons of creative, cultural and
+scientific works ("Commons") that the public can reliably and without fear
+of later claims of infringement build upon, modify, incorporate in other
+works, reuse and redistribute as freely as possible in any form whatsoever
+and for any purposes, including without limitation commercial purposes.
+These owners may contribute to the Commons to promote the ideal of a free
+culture and the further production of creative, cultural and scientific
+works, or to gain reputation or greater distribution for their Work in
+part through the use and efforts of others.
+
+For these and/or other purposes and motivations, and without any
+expectation of additional consideration or compensation, the person
+associating CC0 with a Work (the "Affirmer"), to the extent that he or she
+is an owner of Copyright and Related Rights in the Work, voluntarily
+elects to apply CC0 to the Work and publicly distribute the Work under its
+terms, with knowledge of his or her Copyright and Related Rights in the
+Work and the meaning and intended legal effect of CC0 on those rights.
+
+1. Copyright and Related Rights. A Work made available under CC0 may be
+protected by copyright and related or neighboring rights ("Copyright and
+Related Rights"). Copyright and Related Rights include, but are not
+limited to, the following:
+
+  i. the right to reproduce, adapt, distribute, perform, display,
+     communicate, and translate a Work;
+ ii. moral rights retained by the original author(s) and/or performer(s);
+iii. publicity and privacy rights pertaining to a person's image or
+     likeness depicted in a Work;
+ iv. rights protecting against unfair competition in regards to a Work,
+     subject to the limitations in paragraph 4(a), below;
+  v. rights protecting the extraction, dissemination, use and reuse of data
+     in a Work;
+ vi. database rights (such as those arising under Directive 96/9/EC of the
+     European Parliament and of the Council of 11 March 1996 on the legal
+     protection of databases, and under any national implementation
+     thereof, including any amended or successor version of such
+     directive); and
+vii. other similar, equivalent or corresponding rights throughout the
+     world based on applicable law or treaty, and any national
+     implementations thereof.
+
+2. Waiver. To the greatest extent permitted by, but not in contravention
+of, applicable law, Affirmer hereby overtly, fully, permanently,
+irrevocably and unconditionally waives, abandons, and surrenders all of
+Affirmer's Copyright and Related Rights and associated claims and causes
+of action, whether now known or unknown (including existing as well as
+future claims and causes of action), in the Work (i) in all territories
+worldwide, (ii) for the maximum duration provided by applicable law or
+treaty (including future time extensions), (iii) in any current or future
+medium and for any number of copies, and (iv) for any purpose whatsoever,
+including without limitation commercial, advertising or promotional
+purposes (the "Waiver"). Affirmer makes the Waiver for the benefit of each
+member of the public at large and to the detriment of Affirmer's heirs and
+successors, fully intending that such Waiver shall not be subject to
+revocation, rescission, cancellation, termination, or any other legal or
+equitable action to disrupt the quiet enjoyment of the Work by the public
+as contemplated by Affirmer's express Statement of Purpose.
+
+3. Public License Fallback. Should any part of the Waiver for any reason
+be judged legally invalid or ineffective under applicable law, then the
+Waiver shall be preserved to the maximum extent permitted taking into
+account Affirmer's express Statement of Purpose. In addition, to the
+extent the Waiver is so judged Affirmer hereby grants to each affected
+person a royalty-free, non transferable, non sublicensable, non exclusive,
+irrevocable and unconditional license to exercise Affirmer's Copyright and
+Related Rights in the Work (i) in all territories worldwide, (ii) for the
+maximum duration provided by applicable law or treaty (including future
+time extensions), (iii) in any current or future medium and for any number
+of copies, and (iv) for any purpose whatsoever, including without
+limitation commercial, advertising or promotional purposes (the
+"License"). The License shall be deemed effective as of the date CC0 was
+applied by Affirmer to the Work. Should any part of the License for any
+reason be judged legally invalid or ineffective under applicable law, such
+partial invalidity or ineffectiveness shall not invalidate the remainder
+of the License, and in such case Affirmer hereby affirms that he or she
+will not (i) exercise any of his or her remaining Copyright and Related
+Rights in the Work or (ii) assert any associated claims and causes of
+action with respect to the Work, in either case contrary to Affirmer's
+express Statement of Purpose.
+
+4. Limitations and Disclaimers.
+
+ a. No trademark or patent rights held by Affirmer are waived, abandoned,
+    surrendered, licensed or otherwise affected by this document.
+ b. Affirmer offers the Work as-is and makes no representations or
+    warranties of any kind concerning the Work, express, implied,
+    statutory or otherwise, including without limitation warranties of
+    title, merchantability, fitness for a particular purpose, non
+    infringement, or the absence of latent or other defects, accuracy, or
+    the present or absence of errors, whether or not discoverable, all to
+    the greatest extent permissible under applicable law.
+ c. Affirmer disclaims responsibility for clearing rights of other persons
+    that may apply to the Work or any use thereof, including without
+    limitation any person's Copyright and Related Rights in the Work.
+    Further, Affirmer disclaims responsibility for obtaining any necessary
+    consents, permissions or other rights required for any use of the
+    Work.
+ d. Affirmer understands and acknowledges that Creative Commons is not a
+    party to this document and has no duty or obligation with respect to
+    this CC0 or use of the Work.

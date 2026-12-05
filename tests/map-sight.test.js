@@ -11,7 +11,7 @@ import { PROPS, propSightBoxes } from '../shared/props.js';
 import { createWorld, createRayHit } from '../shared/sim/world.js';
 import { SOLID, RAY } from '../shared/constants.js';
 
-const IDS = ['drydock', 'sandhaven', 'railyard', 'cordon', 'testrange'];
+const IDS = ['drydock', 'sandhaven', 'railyard', 'cordon', 'bluestone', 'testrange'];
 /** @type {Record<string, any>} */
 const maps = {};
 

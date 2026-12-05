@@ -1,0 +1,704 @@
+{
+  "kit": "bluestone",
+  "modelRes": "1k",
+  "lods": [
+    {
+      "res": 2048,
+      "normal": 1024,
+      "orm": 512,
+      "padding": 6,
+      "quality": [
+        74,
+        78,
+        76
+      ]
+    },
+    {
+      "res": 1024,
+      "normal": 512,
+      "orm": 256,
+      "padding": 3,
+      "quality": [
+        70,
+        74,
+        72
+      ]
+    }
+  ],
+  "props": [
+    {
+      "id": "kit_flood_tower",
+      "source": "flood_lights",
+      "tris": [
+        1000,
+        420
+      ],
+      "nodes": "^flood_lights_standing_double_a_(bar|handle_0[12]|light_0[12]|stand|support_0[12])$",
+      "texel": 0.9
+    },
+    {
+      "id": "kit_generator",
+      "source": "portable_generator",
+      "tris": [
+        1400,
+        600
+      ],
+      "texel": 1.1
+    },
+    {
+      "id": "kit_compressor",
+      "source": "old_military_compressor",
+      "tris": [
+        1200,
+        520
+      ],
+      "texel": 1.1
+    },
+    {
+      "id": "kit_storage_cart",
+      "source": "industrial_storage_cart",
+      "tris": [
+        1100,
+        480
+      ],
+      "texel": 1.25
+    },
+    {
+      "id": "kit_tool_cart",
+      "source": "tool_cart",
+      "tris": [
+        1000,
+        440
+      ],
+      "texel": 1.25
+    },
+    {
+      "id": "kit_welding_cart",
+      "source": "portable_welding_cart",
+      "tris": [
+        1000,
+        440
+      ],
+      "texel": 1.1
+    },
+    {
+      "id": "kit_drums",
+      "parts": [
+        {
+          "source": "Barrel_01",
+          "at": [
+            -0.3,
+            0,
+            0
+          ],
+          "yaw": 0
+        },
+        {
+          "source": "Barrel_02",
+          "at": [
+            0.3,
+            0,
+            0.02
+          ],
+          "yaw": 40
+        }
+      ],
+      "tris": [
+        900,
+        400
+      ],
+      "texel": 1.25
+    },
+    {
+      "id": "kit_ammo_crates",
+      "parts": [
+        {
+          "source": "wooden_military_crate",
+          "at": [
+            0,
+            0,
+            0
+          ],
+          "yaw": 0
+        },
+        {
+          "source": "wooden_military_crate",
+          "at": [
+            0,
+            0.455,
+            0
+          ],
+          "yaw": 3
+        }
+      ],
+      "tris": [
+        1200,
+        520
+      ],
+      "bands": [
+        0.455
+      ],
+      "texel": 1.25
+    },
+    {
+      "id": "kit_ammo_crates_tall",
+      "parts": [
+        {
+          "source": "wooden_military_crate",
+          "at": [
+            0,
+            0,
+            0
+          ],
+          "yaw": 0
+        },
+        {
+          "source": "wooden_military_crate",
+          "at": [
+            0,
+            0.455,
+            0
+          ],
+          "yaw": -3
+        },
+        {
+          "source": "wooden_military_crate",
+          "at": [
+            0,
+            0.91,
+            0
+          ],
+          "yaw": 4
+        }
+      ],
+      "tris": [
+        1700,
+        650
+      ],
+      "bands": [
+        0.455,
+        0.91
+      ],
+      "texel": 1.25
+    },
+    {
+      "id": "kit_long_crates",
+      "parts": [
+        {
+          "source": "old_military_crate",
+          "at": [
+            0,
+            0,
+            0
+          ],
+          "yaw": 0
+        },
+        {
+          "source": "old_military_crate",
+          "at": [
+            0,
+            0.3,
+            0
+          ],
+          "yaw": 1
+        },
+        {
+          "source": "old_military_crate",
+          "at": [
+            0,
+            0.6,
+            0
+          ],
+          "yaw": -1
+        }
+      ],
+      "tris": [
+        1900,
+        760
+      ],
+      "bands": [
+        0.3,
+        0.6
+      ],
+      "texel": 1.25
+    },
+    {
+      "id": "kit_quarry_barrier",
+      "source": "concrete_road_barrier",
+      "tris": [
+        900,
+        400
+      ],
+      "bands": [
+        0.3,
+        0.55
+      ],
+      "texel": 1.25
+    },
+    {
+      "id": "kit_boulder",
+      "source": "boulder_01",
+      "tris": [
+        1300,
+        520
+      ],
+      "bands": [
+        0.5
+      ],
+      "texel": 1.1
+    },
+    {
+      "id": "kit_crane_winch",
+      "source": "overhead_crane",
+      "nodes": "^overhead_crane_winch$",
+      "anchor": "none",
+      "tris": [
+        1600,
+        700
+      ],
+      "texel": 0.7
+    },
+    {
+      "id": "kit_cliff_big",
+      "parts": [
+        {
+          "source": "namaqualand_cliff_02",
+          "yaw": 180,
+          "scale": [
+            0.5,
+            0.75,
+            0.25
+          ],
+          "at": [
+            0.218,
+            0.12,
+            0.547
+          ],
+          "grade": {
+            "saturation": 0.16,
+            "gain": [
+              1.12,
+              1.12,
+              1.16
+            ]
+          }
+        }
+      ],
+      "anchor": "none",
+      "tris": [
+        2000,
+        800
+      ],
+      "texel": 0.55
+    },
+    {
+      "id": "kit_cliff",
+      "parts": [
+        {
+          "source": "namaqualand_cliff_01",
+          "yaw": 180,
+          "scale": [
+            0.9,
+            0.9,
+            0.3
+          ],
+          "at": [
+            0.243,
+            0.378,
+            0.234
+          ],
+          "grade": {
+            "saturation": 0.16,
+            "gain": [
+              1.12,
+              1.12,
+              1.16
+            ]
+          }
+        }
+      ],
+      "anchor": "none",
+      "tris": [
+        1400,
+        560
+      ],
+      "texel": 0.55
+    },
+    {
+      "id": "kit_rockface",
+      "parts": [
+        {
+          "source": "rock_face_01",
+          "yaw": 180,
+          "scale": [
+            1,
+            0.9,
+            0.3
+          ],
+          "at": [
+            0.345,
+            0.027,
+            0.108
+          ],
+          "grade": {
+            "saturation": 0.16,
+            "gain": [
+              1.12,
+              1.12,
+              1.16
+            ]
+          }
+        }
+      ],
+      "anchor": "none",
+      "tris": [
+        900,
+        360
+      ],
+      "texel": 0.55
+    },
+    {
+      "id": "kit_rockface_small",
+      "parts": [
+        {
+          "source": "rock_face_02",
+          "yaw": 180,
+          "scale": [
+            1.2,
+            1,
+            0.35
+          ],
+          "at": [
+            -1.086,
+            0.14,
+            0.329
+          ],
+          "grade": {
+            "saturation": 0.16,
+            "gain": [
+              1.12,
+              1.12,
+              1.16
+            ]
+          }
+        }
+      ],
+      "anchor": "none",
+      "tris": [
+        700,
+        300
+      ],
+      "texel": 0.55
+    },
+    {
+      "id": "kit_talus",
+      "anchor": "ground",
+      "tris": [
+        800,
+        340
+      ],
+      "parts": [
+        {
+          "source": "namaqualand_rocks_01",
+          "scale": 3,
+          "at": [
+            0,
+            0,
+            0
+          ],
+          "grade": {
+            "saturation": 0.2,
+            "gain": [
+              0.95,
+              0.95,
+              0.98
+            ]
+          }
+        },
+        {
+          "source": "namaqualand_stones_01",
+          "scale": 3,
+          "at": [
+            0.4,
+            0,
+            0.45
+          ],
+          "yaw": 12,
+          "grade": {
+            "saturation": 0.2,
+            "gain": [
+              0.95,
+              0.95,
+              0.98
+            ]
+          }
+        },
+        {
+          "source": "namaqualand_rocks_01",
+          "scale": 2.2,
+          "at": [
+            -0.6,
+            0,
+            0.7
+          ],
+          "yaw": 170,
+          "grade": {
+            "saturation": 0.2,
+            "gain": [
+              0.95,
+              0.95,
+              0.98
+            ]
+          }
+        }
+      ],
+      "texel": 0.7
+    },
+    {
+      "id": "kit_rubble",
+      "anchor": "ground",
+      "tris": [
+        500,
+        220
+      ],
+      "parts": [
+        {
+          "source": "namaqualand_stones_01",
+          "scale": 2.2,
+          "at": [
+            0,
+            0,
+            0
+          ],
+          "grade": {
+            "saturation": 0.2,
+            "gain": [
+              0.95,
+              0.95,
+              0.98
+            ]
+          }
+        },
+        {
+          "source": "namaqualand_stones_01",
+          "scale": 1.8,
+          "at": [
+            0.3,
+            0,
+            0.5
+          ],
+          "yaw": 140,
+          "grade": {
+            "saturation": 0.2,
+            "gain": [
+              0.95,
+              0.95,
+              0.98
+            ]
+          }
+        },
+        {
+          "source": "namaqualand_rocks_01",
+          "scale": 1.4,
+          "at": [
+            -0.4,
+            0,
+            -0.35
+          ],
+          "yaw": 60,
+          "grade": {
+            "saturation": 0.2,
+            "gain": [
+              0.95,
+              0.95,
+              0.98
+            ]
+          }
+        }
+      ],
+      "texel": 0.7
+    },
+    {
+      "id": "kit_cement_bags",
+      "anchor": "ground",
+      "tris": [
+        1000,
+        420
+      ],
+      "parts": [
+        {
+          "source": "cement_bag",
+          "at": [
+            -0.24,
+            0,
+            0
+          ],
+          "yaw": 0
+        },
+        {
+          "source": "cement_bag",
+          "at": [
+            0.24,
+            0,
+            0
+          ],
+          "yaw": 0
+        },
+        {
+          "source": "cement_bag",
+          "at": [
+            0.72,
+            0,
+            0.02
+          ],
+          "yaw": 3
+        },
+        {
+          "source": "cement_bag",
+          "at": [
+            0,
+            0.18,
+            0
+          ],
+          "yaw": 88
+        },
+        {
+          "source": "cement_bag",
+          "at": [
+            0.5,
+            0.18,
+            -0.05
+          ],
+          "yaw": 92
+        }
+      ]
+    },
+    {
+      "id": "kit_wood_crates",
+      "anchor": "ground",
+      "tris": [
+        900,
+        400
+      ],
+      "parts": [
+        {
+          "source": "wooden_crate_01",
+          "at": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "source": "wooden_crate_01",
+          "at": [
+            0.9,
+            0,
+            0.05
+          ],
+          "yaw": 7
+        }
+      ]
+    },
+    {
+      "id": "kit_power_box",
+      "source": "power_box_01",
+      "yaw": 180,
+      "anchor": "wall",
+      "tris": [
+        500,
+        220
+      ],
+      "texel": 0.9
+    },
+    {
+      "id": "kit_pipes",
+      "source": "modular_industrial_pipes_01",
+      "yaw": 180,
+      "anchor": "wall",
+      "tris": [
+        1200,
+        520
+      ],
+      "texel": 0.9
+    },
+    {
+      "id": "kit_rack",
+      "source": "worn_metal_rack",
+      "anchor": "ground",
+      "tris": [
+        700,
+        300
+      ],
+      "texel": 0.9
+    }
+  ],
+  "surfaces": [
+    {
+      "id": "granite",
+      "source": "Rock023",
+      "from": "ambientcg",
+      "res": "2K-JPG",
+      "metres": 3,
+      "quality": [
+        70,
+        76,
+        74
+      ]
+    },
+    {
+      "id": "granite_block",
+      "source": "Granite003B",
+      "from": "ambientcg",
+      "res": "2K-JPG",
+      "metres": 2,
+      "quality": [
+        70,
+        76,
+        74
+      ]
+    },
+    {
+      "id": "quarry_ground",
+      "source": "ground_grey",
+      "metres": 2.5,
+      "quality": [
+        70,
+        76,
+        74
+      ]
+    },
+    {
+      "id": "steel_plate",
+      "source": "metal_plate_02",
+      "metres": 2,
+      "quality": [
+        70,
+        76,
+        74
+      ]
+    },
+    {
+      "id": "steel_corrugated",
+      "source": "corrugated_iron_02",
+      "metres": 2.7,
+      "quality": [
+        70,
+        76,
+        74
+      ]
+    },
+    {
+      "id": "quarry_gravel",
+      "source": "Gravel040",
+      "from": "ambientcg",
+      "res": "2K-JPG",
+      "metres": 2.2,
+      "quality": [
+        70,
+        76,
+        74
+      ]
+    }
+  ]
+}

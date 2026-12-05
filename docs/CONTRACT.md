@@ -613,6 +613,8 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} pen            -1: cost derived from surface and path length; >= 0: fixed cost (Infinity = never)
  * @property {SolidKind} kind
  * @property {number} prop           index into MapDef.props for kind 'prop', else -1
+ * @property {number} [bevel]        drawn with its visible edges rounded off by this many metres (a cut block: 0.03-0.05;
+ *                                   collision stays the box; client/src/world/staticWorld.js)
  */
 /**
  * Axis-aligned box that stops the eye and nothing else: a bush, cloth, a sign panel, a canopy
@@ -2908,7 +2910,7 @@ with the catalogue id / name, authors the map and returns `b.finish()`. Nothing 
 the registry finds the file by id. `build()` MUST be deterministic and side-effect free.
 
 **Registry** (`shared/maps/index.js`): known ids are `drydock`, `sandhaven`, `railyard`, `cordon`,
-`testrange` (dev-only), in that lobby order. Files are loaded lazily inside `try/catch`, so a missing or broken map file just
+`bluestone` (dev-only while it is a blockout), `testrange` (dev-only), in that lobby order. Files are loaded lazily inside `try/catch`, so a missing or broken map file just
 leaves that map unavailable. Under Vite the
 loader is an `import.meta.glob` over the literal file names, one per catalogue id (one lazy chunk per map file
 that exists, no request and no 404 for one that does not); the list must name every catalogue id.
@@ -5764,7 +5766,7 @@ order 1000 (after every other opaque object, before the sky dome) on every prese
   blows everything out and turns every shadow navy. `setLighting(preset)` therefore builds two
   things from the preset's `skyTurbidity`, `skyRayleigh`, `skyMie`, `skyMieG` and `sunDir`:
   1. the **visible sky** (dome or background): the addon as it is, with `cloudCoverage` the preset's
-     `skyClouds` (0 on every map but Cordon's overcast, 2026-11-30: r187 draws clouds by default);
+     `skyClouds` (0 on every map but the overcast of Cordon and Bluestone, 2026-11-30: r187 draws clouds by default);
   2. the **lighting sky**, a second `Sky` instance captured into the PMREM, with
      `cloudCoverage = 0`, `showSunDisc = 0` (the `DirectionalLight` is the sun; the disc would
      count it twice) and its output desaturated to 30%:
@@ -5901,7 +5903,7 @@ listSurfaces() -> string[] ;  listFinishes() -> string[]
   space), at the preset's anisotropy capped by the GPU's; a loaded one is re-filtered by the sliced
   anisotropy job below with every other texture, never on the way to low. A file that fails is
   reported once and not retried.
-- **Photo surfaces** (maps 2026-11-30): `city_brick`, `city_asphalt`, `city_pavement`, `city_concrete`
+- **Photo surfaces** (maps 2026-11-30): `city_brick`, `city_asphalt`, `city_pavement`, `city_concrete` (Cordon), `granite`, `granite_block`, `quarry_ground`, `steel_plate`, `steel_corrugated`, `quarry_gravel` (Bluestone)
   (13.4, appended) are photographed CC0 texture sets (Poly Haven or ambientCG, `client/src/world/kits/<kit>/LICENSE-CC0.txt`),
   not generated: their surface file's `meta.photo` names, per preset size (512, 1024), a colour WebP at that
   size, the normal map at half and occlusion / roughness at a quarter (`client/src/materials/photo/`, made by
@@ -6102,7 +6104,12 @@ progress (`'Generating materials'`, `'Building geometry'`, `'Baking light'`, `'P
    table: world UVs, `color` = the solid's linear tint, `bake.x` = sky visibility / AO
    (hemisphere rays against `ctx.world` with `RAY.BULLET`, `QualityParams.aoBakeSamples` rays per
    vertex, read once at the start of the build), `bake.y` = height above the nearest walkable
-   surface below (`ctx.world.groundAt`, clamped to 0..4).
+   surface below (`ctx.world.groundAt`, clamped to 0..4). A solid with `bevel` (metres, 2026-11-30)
+   is drawn with its edges rounded off (two segments, a sphere patch at each corner where three
+   rounded edges meet): a face covered by a square solid is hidden, one partly covered is drawn
+   square-edged, one against another bevelled solid is rounded too (two cut blocks make a V joint),
+   and a rounded edge that runs into a covered face is closed by a cap in that face's plane. The
+   collision stays the box (`tests/environment-bevel`).
 2. **Ramps** from `mapDef.ramps` as wedges; **opening trim** from `mapDef.openings` (frames,
    sills, lintels in the `frame` surface; no glass); **cables**; **water**.
 3. **Props**: one visual per `PropInstance` (`buildProp`), instanced per type + variant where
@@ -6119,7 +6126,7 @@ progress (`'Generating materials'`, `'Building geometry'`, `'Baking light'`, `'P
    `renderOrder = RENDER_ORDER.STATIC_DECAL`.
 5. **Light fixtures** for `mapDef.lights` per `fixture` (emissive; the light itself is the
    engine's). A `tube` runs along world X, or along Z when `|dir.z| > |dir.x|`.
-6. **Backdrop** per `lighting.backdrop` (`harbour`, `desert`, `range`, `city`: the brick and concrete blocks round Cordon on its photo surfaces, generated geometry kept beyond the walls and in the haze): geometry beyond the walls
+6. **Backdrop** per `lighting.backdrop` (`harbour`, `desert`, `range`, `city`: the brick and concrete blocks round Cordon on its photo surfaces, generated geometry kept beyond the walls and in the haze; `quarry`: Bluestone's highland, hills of the photo `quarry_ground` and conifer plantation, no buildings): geometry beyond the walls
    out to the fog so no void is ever visible from any reachable point, plus distant life (smoke
    plumes, haze).
 
@@ -8524,8 +8531,14 @@ SMG / pistol / shotgun); concrete, brick, sandstone, sandbags never.
 | 21 | `city_asphalt` | Road Asphalt | concrete | stone | ∞ | 0.38 | `#5c5b56` |
 | 22 | `city_pavement` | Paving Slabs | concrete | stone | ∞ | 0.42 | `#807467` |
 | 23 | `city_concrete` | Cast Concrete | concrete | stone | ∞ | 0.42 | `#8d856f` |
+| 24 | `granite` | Granite Face | concrete | stone | ∞ | 0.4 | `#8e8d8a` `#9a9995` `#84837f` |
+| 25 | `granite_block` | Sawn Granite | concrete | stone | ∞ | 0.42 | `#a4a0a0` `#aeaaa8` `#9a9796` |
+| 26 | `quarry_ground` | Quarry Floor | gravel | dirt | ∞ | 0.22 | `#948b80` `#7c7770` `#8a8984` |
+| 27 | `steel_plate` | Rolled Steel | metal | metal | 40 | 0.45 | `#54493e` `#6a6e72` `#c29a2e` |
+| 28 | `steel_corrugated` | Corrugated Sheet | metal | metal | 6 | 0.45 | `#585851` `#6b6e70` `#4d5a50` |
+| 29 | `quarry_gravel` | Quarry Gravel | gravel | dirt | ∞ | 0.22 | `#65655d` `#707068` `#5c5b55` |
 
-Rows 20 to 23 are photo surfaces (9.5): palette 0 is the photo's own mean colour.
+Rows 20 to 29 are photo surfaces (9.5): palette 0 is the photo's own mean colour (20 to 23 Cordon's, 24 to 29 Bluestone's).
 
 Footstep classes: `concrete`, `dirt`, `sand`, `gravel`, `metal`, `wood`, `tile`, `soft`. Impact classes: `stone`, `plaster`, `dirt`, `sand`, `metal`, `wood`, `glass`, `rubber`, `soft`, `flesh` (`flesh` is used for player hits only).
 
@@ -8583,7 +8596,7 @@ Every other prop that draws more than its bullet-stopping boxes is seen through,
 parts 6 m up), `pipe_run` (on a wall face), `traffic_cone` (below the knee), `sedan`, `pickup`,
 `table`, `desk` (small trim and odds and ends).
 
-90 props.
+114 props.
 
 **container**
 
@@ -8716,9 +8729,33 @@ parts 6 m up), `pipe_run` (on a wall face), `traffic_cone` (below the knee), `se
 | `kit_boxes` | 0.88 × 0.68 × 0.58 | no | yes | no | — | cordon | Three cardboard boxes left out. |
 | `kit_manhole` | 0.69 × 0.07 × 0.69 | no | yes | no | — | cordon | Cast-iron cover in its frame, 4 cm proud of the ground (origin at ground level). |
 | `kit_camera` | 0.14 × 0.21 × 0.39 | no | yes | no | — | cordon | Wall-mounted CCTV camera; origin at the wall, reaching -Z. |
-| `kit_power_box` | 0.46 × 0.5 × 0.4 | no | yes | no | — | cordon | Wall fuse box with its door hanging open; origin at the wall, reaching -Z. |
+| `kit_fuse_box` | 0.46 × 0.5 × 0.4 | no | yes | no | — | cordon | Wall fuse box with its door hanging open; origin at the wall, reaching -Z. |
 | `kit_shutter_graffiti` | 0.98 × 1.55 × 0.15 | no | yes | no | — | cordon | Narrow roller shutter covered in graffiti; origin at the wall, reaching -Z. |
 | `kit_chalkboard` | 0.92 × 1.51 × 0.76 | no | yes | no | — | cordon | A-frame chalkboard sign outside a shop (its boards a sight box). |
+| `kit_flood_tower` | 0.79 × 1.79 × 0.77 | no | yes | no | — | bluestone | Yellow twin-head site floodlight on a tripod stand. |
+| `kit_generator` | 0.83 × 0.58 × 0.58 | yes | no | yes | [-0.414, 0, -0.287] → [0.414, 0.577, 0.287] painted_metal pen 0.8 | bluestone | Yellow portable petrol generator in its tube frame. |
+| `kit_compressor` | 0.61 × 1.18 × 1.69 | yes | no | yes | [-0.304, 0, -0.843] → [0.304, 1.179, 0.843] painted_metal pen 0.8 | bluestone | Old wheeled air compressor: a pale tank under a rusty motor and pump. |
+| `kit_storage_cart` | 1.62 × 1.38 × 1.12 | yes | no | yes | [-0.807, 0, -0.556] → [0.807, 1.377, 0.556] painted_metal pen 0.6 | bluestone | Green steel storage cart with two shelves and a locker, kneel-hide height. |
+| `kit_tool_cart` | 1.29 × 0.97 × 0.77 | yes | no | yes | [-0.642, 0, -0.382] → [0.642, 0.965, 0.382] painted_metal pen 0.6 | bluestone | Workshop tool cart with drawers, kneel shoot-over height. |
+| `kit_welding_cart` | 0.85 × 1.57 × 0.67 | yes | no | yes | [-0.424, 0, -0.332] → [0.424, 1.563, 0.332] painted_metal pen 0.6 | bluestone | Welding trolley with two gas bottles chained upright. |
+| `kit_drums` | 1.14 × 0.9 × 0.58 | yes | no | yes | [-0.568, 0, -0.287] → [0.568, 0.891, 0.287] metal_rust pen 0.7 | bluestone | Two worn steel oil drums, kneel shoot-over height. |
+| `kit_ammo_crates` | 1.27 × 0.92 × 0.58 | yes | no | yes | [-0.626, 0, -0.265] → [0.626, 0.455, 0.265] wood_crate pen 0.35<br>[-0.635, 0.455, -0.289] → [0.635, 0.92, 0.289] wood_crate pen 0.35 | bluestone | Two stencilled wooden military crates, stacked: the quarry magazine's stores, kneel shoot-over height. |
+| `kit_ammo_crates_tall` | 1.28 × 1.38 × 0.6 | yes | no | yes | [-0.626, 0, -0.265] → [0.626, 0.455, 0.265] wood_crate pen 0.35<br>[-0.635, 0.455, -0.289] → [0.635, 0.91, 0.289] wood_crate pen 0.35<br>[-0.637, 0.91, -0.297] → [0.637, 1.375, 0.297] wood_crate pen 0.35 | bluestone | Three stencilled wooden military crates, stacked, kneel-hide height. |
+| `kit_long_crates` | 1.83 × 0.91 × 1.02 | yes | no | yes | [-0.913, 0, -0.495] → [0.912, 0.3, 0.491] wood_crate pen 0.35<br>[-0.913, 0.3, -0.507] → [0.913, 0.6, 0.507] wood_crate pen 0.35<br>[-0.913, 0.6, -0.489] → [0.913, 0.901, 0.493] wood_crate pen 0.35 | bluestone | Three flat olive military crates, stacked, kneel shoot-over height. |
+| `kit_quarry_barrier` | 1.56 × 0.84 × 0.65 | yes | no | no | [-0.778, 0, -0.324] → [0.778, 0.3, 0.324] concrete<br>[-0.775, 0.3, -0.176] → [0.776, 0.55, 0.184] concrete<br>[-0.775, 0.55, -0.13] → [0.773, 0.831, 0.108] concrete | bluestone | Precast concrete barrier on the haul road, kneel shoot-over height. |
+| `kit_boulder` | 1.29 × 1.01 × 1.84 | yes | no | no | [-0.631, 0, -0.92] → [0.641, 0.5, 0.912] concrete<br>[-0.641, 0.5, -0.718] → [0.502, 1.004, 0.92] concrete | bluestone | A weathered boulder knocked off the face, kneel shoot-over height. |
+| `kit_crane_winch` | 4.59 × 4.54 × 1.23 | no | yes | no | — | bluestone | The hoist trolley of an overhead crane, its hook hanging below; origin at the underside of the girder it rides. |
+| `kit_cliff_big` | 10.12 × 5.39 × 1.66 | no | yes | no | — | bluestone | Scanned cliff face, graded to the grey of the quarry, skinning a tall face. |
+| `kit_cliff` | 7.46 × 4.47 × 1.33 | no | yes | no | — | bluestone | Scanned boulder cliff, graded grey, skinning a quarry face. |
+| `kit_rockface` | 4.97 × 3.21 × 1.16 | no | yes | no | — | bluestone | Scanned rock face, graded grey, skinning a bench face. |
+| `kit_rockface_small` | 3.27 × 2.48 × 0.76 | no | yes | no | — | bluestone | Small scanned rock face, graded grey, for a low face or a gap. |
+| `kit_talus` | 6.4 × 0.47 × 1.76 | no | yes | no | — | bluestone | A low line of scanned rubble at the foot of a quarry face. |
+| `kit_rubble` | 3.7 × 0.22 × 2.13 | no | yes | no | — | bluestone | Broken stone scattered on the floor, ankle high. |
+| `kit_cement_bags` | 1.43 × 0.36 × 0.73 | no | yes | no | — | bluestone | Five paper sacks of cement, two layers on the ground. |
+| `kit_wood_crates` | 1.73 × 0.35 × 0.49 | no | yes | no | — | bluestone | Two small wooden tool crates on the ground. |
+| `kit_power_box` | 0.47 × 0.51 × 0.41 | no | yes | no | — | bluestone | A site distribution box on a wall, its door ajar. |
+| `kit_pipes` | 1.42 × 1.96 × 0.32 | no | yes | no | — | bluestone | Flanged steel pipes and a valve on a plant wall. |
+| `kit_rack` | 0.93 × 1.9 × 0.62 | yes | yes | no | [-0.463, 0, -0.305] → [0.463, 1.9, 0.305] metal_plate | bluestone | A worn steel shelving rack against a wall: it stops a player, not a bullet or the eye. |
 
 ### 13.6 Medals, room settings, maps
 
@@ -8754,12 +8791,15 @@ parts 6 m up), `pipe_run` (on a wall face), `traffic_cone` (below the knee), `se
 | `drydock` | Drydock | no | `shared/maps/drydock.js` | Container port at golden hour. A long quay sight line, a tight container maze and a warehouse interior. |
 | `sandhaven` | Sandhaven | no | `shared/maps/sandhaven.js` | Sun-bleached desert town. A market square, narrow alleys, rooftops and a walled courtyard. |
 | `railyard` | Railyard | no | `shared/maps/railyard.js` | Freight yard at dusk. Wagon sight lines, a two-floor switch tower and an engine house of pits and catwalks. |
-| `cordon` | Cordon | yes (until the owner signs it off) | `shared/maps/cordon.js` | Quarantined city block on a cold morning. A shuttered alley with a fire escape, a checkpoint street and a walled car park. |
+
+
 | `testrange` | Proving Ground | yes | `shared/maps/testrange.js` | Compact training yard with a two-storey office, cover lanes and a vehicle ramp. |
 
 Cordon (92 × 72 m, mirrored about x = 0) is drawn only with photo surfaces (`city_*`), the Cordon kit (`kit_*`) and CC0 photo decals (`photo_*`, 9.7): no procedural prop, no painted decal (its overhead wires, thin catenaries, are the one modelled exception), and every light `fixture: 'none'` (no generated fixture mesh; its sodium lights stand at `kit_street_lamp` posts) (`tests/map-cordon-design`). Its three lanes (alley 8 m, street 18 m, courtyard 16 m) hold no open standing sight line over 60 m, and its cover keeps the RISE heights (kneel shoot-over 0.8–1.0 m, kneel-hide 1.2–1.42 m, full from 1.6 m).
 
-Lighting presets carry `ambience` and `backdrop` ids: `harbour` (Drydock, Railyard at dusk, and Cordon's ambience), `desert` (Sandhaven), `range` (Proving Ground), and the `city` backdrop (Cordon). `DEFAULT_LIGHTING` in `shared/maps/builder.js` lists every field with a neutral value.
+Lighting presets carry `ambience` and `backdrop` ids: `harbour` (Drydock, Railyard at dusk, and Cordon's ambience), `desert` (Sandhaven), `range` (Proving Ground, and Bluestone's ambience), the `city` backdrop (Cordon) and the `quarry` backdrop (Bluestone). `DEFAULT_LIGHTING` in `shared/maps/builder.js` lists every field with a neutral value.
+
+**Bluestone** (2026-11-30, dressed with ambientCG granite, Poly Haven surfaces and its kit of Poly Haven props; `tests/map-bluestone-*` pin it): three tiers, the pit at 0 m, bench 1 and the spawn strips at 3.2 m, the rim and bench 2 at 6.4 m. Every lip carries a 0.45 m kerb under a player clip: nobody walks off a lip or stands on its kerb, and a downed player kneeling against it shoots down over it (nothing between 0.5 and 1.6 m tall stands within 1.5 m of a lip). Stacks, machines, cabins and the kneel-hide blocks up on the tiers are capped by a clip (no gap jump lands on them). A gantry crane at x = ±20 spans the pit from the rim lip to bench 2 with its beam at 7.2-9.4 m, across a kneeling or standing eye on a +6.4 tier, so the level lines between the two high tiers stop at it while every line down into the pit passes under it. Open lines (standing eyes, sampled every 2 m): at most 60 m inside a lane, 62 m across the tiers. Each spawn strip opens only at its ramps and onto bench 1, behind screens: no spawn sees 30 m into a lane.
 
 **Concealment per map** (sight blockers, 5.1 / 5.6; `tests/map-sight` pins the counts): Sandhaven
 35 bushes (some on planters, which hide a crouched player whole), 26 awnings, 12 washing lines, 5

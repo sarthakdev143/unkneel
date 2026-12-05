@@ -14,6 +14,8 @@ export const LICENSES = Object.freeze([
   { name: 'Recorded sounds (freesound.org, Kenney, VSCO 2: CE)', licence: 'CC0 1.0, credited', file: 'sounds-CC0.txt', source: 'client/public/audio/LICENSES.md' },
   // Cordon's kit: Poly Haven models and texture sets (client/src/world/kits/cordon/, client/src/materials/photo/).
   { name: 'Poly Haven models and textures (the Cordon kit)', licence: 'CC0 1.0 Universal', file: 'polyhaven-cordon-CC0.txt', source: 'client/src/world/kits/cordon/LICENSE-CC0.txt' },
+  // Bluestone's kit: Poly Haven models and texture sets, ambientCG texture sets (client/src/world/kits/bluestone/, client/src/materials/photo/).
+  { name: 'Poly Haven models and textures, ambientCG textures (the Bluestone kit)', licence: 'CC0 1.0 Universal', file: 'polyhaven-bluestone-CC0.txt', source: 'client/src/world/kits/bluestone/LICENSE-CC0.txt' },
 ]);
 
 /** Settings' link: page-relative, since a portal serves the game under a path. */

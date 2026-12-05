@@ -636,8 +636,8 @@ function northRow(b) {
   fix(b, 'kit_aircon', -12, 2.6, -12, 's');
   fix(b, 'kit_aircon', -33.5, 2.7, -12, 's');
   fix(b, 'kit_wall_lamp', -24, 2.5, -17.5, 'w');
-  fix(b, 'kit_power_box', -27.6, 1.25, -23, 'n');
-  fix(b, 'kit_power_box', -31.2, 1.25, -12, 's');
+  fix(b, 'kit_fuse_box', -27.6, 1.25, -23, 'n');
+  fix(b, 'kit_fuse_box', -31.2, 1.25, -12, 's');
   // Kneel-hide cover inside the pass: a finisher coming through it has to round the stack.
   b.prop('kit_crates_tall', -26.4, 0, -17.5, 90);
 }
@@ -791,7 +791,7 @@ function courtyard(b) {
   fix(b, 'kit_shutter_door', -9, 0, 28.6, 'w');
   b.box([-10.12, 0, 26.0], [-9.0, 0.12, 27.0], CONC, { kind: 'block' });
   b.prop('kit_utility_box', -9.43, 0.12, 26.5, 90);
-  fix(b, 'kit_power_box', -9, 1.35, 30.9, 'w');
+  fix(b, 'kit_fuse_box', -9, 1.35, 30.9, 'w');
   kiosk(b, -7, 16.2, -4, 19.0, 2.6);
   fix(b, 'kit_shutter_wide', -7, 0.3, 17.6, 'w');
   b.prop('kit_street_lamp', -15, 0, 30.4, 0);
