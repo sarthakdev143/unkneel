@@ -81,8 +81,11 @@ export const TEAM_NAMES = Object.freeze(['', 'CROWN', 'UNBOWED']);
 export const TEAM_KEYS = Object.freeze(['ffa', 'alpha', 'bravo']);
 export const MODE = Object.freeze({ TDM: 'tdm', FFA: 'ffa', GUNGAME: 'gungame', KILLCONFIRMED: 'killconfirmed', RISE: 'rise' });
 export const MODE_IDS = Object.freeze(['tdm', 'ffa', 'gungame', 'killconfirmed', 'rise']);
-/** The Quick Play pools (`quickPlay.mode`): PLAY's is rise (also when no mode is sent); Home's TEAM DEATHMATCH row asks for tdm. */
-export const QUICK_PLAY_MODES = Object.freeze(['tdm', 'rise']);
+/**
+ * The Quick Play pools (`quickPlay.mode`): one per mode (2026-12-06, Home's mode row). PLAY's is rise
+ * (also when no mode is sent, so an older client still lands in Rise).
+ */
+export const QUICK_PLAY_MODES = Object.freeze(['tdm', 'ffa', 'gungame', 'killconfirmed', 'rise']);
 export const MODE_NAMES = Object.freeze({ tdm: 'Team Deathmatch', ffa: 'Free-For-All', gungame: 'Gun Game', killconfirmed: 'Kill Confirmed', rise: 'Rise' });
 
 /** Team Deathmatch, Kill Confirmed and Rise share a side. Free-for-all and Gun Game do not. @param {string} mode */

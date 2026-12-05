@@ -507,7 +507,7 @@ test('Quick Play pools (RISE first): PLAY, which sends no mode, is the Rise pool
   assert.notEqual(t1.roomCode, p1.roomCode, 'TEAM DEATHMATCH never seats in a Rise match');
   assert.equal(manager.get(t1.roomCode).settings.mode, 'tdm');
   // A mode outside QUICK_PLAY_MODES never reaches the rooms: the gateway answers BAD_MESSAGE.
-  assert.ok(validateMessage({ t: C2S.QUICK_PLAY, name: 'Bad', mode: 'gungame' }));
+  assert.ok(validateMessage({ t: C2S.QUICK_PLAY, name: 'Bad', mode: 'nope' }));
   assert.equal(validateMessage({ t: C2S.QUICK_PLAY, name: 'Good', mode: 'tdm' }), null);
   assert.equal(validateMessage({ t: C2S.QUICK_PLAY, name: 'Good' }), null);
 });

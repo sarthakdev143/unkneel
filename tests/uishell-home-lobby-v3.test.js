@@ -452,21 +452,21 @@ function visibleText(node) {
   return node.children.map(visibleText).join(' ');
 }
 
-test('home v4: eight things: the logo, the chip and the gear, PLAY (the one filled button: RISE, its line and TEAM DEATHMATCH inside its card), four tiles; nothing else', opts, async () => {
+test('home v4: eight things: the logo, the chip and the gear, PLAY (the one filled button: RISE, its line and the mode row under it), four tiles; nothing else', opts, async () => {
   await withScreen(homeV4(), ({ screen }) => {
     const logo = one(screen.el, 'sh-logo');
     assert.equal(logo.getAttribute('aria-label'), 'UNKNEEL');
     assert.deepEqual(all(logo, 'sh-logo__mark').concat(all(logo, 'sh-logo__word')).map((i) => i.getAttribute('src')), ['./brand/logo-mark.svg', './brand/wordmark.svg'], 'the two identity slots');
     const buttons = screen.el.querySelectorAll('button').filter((b) => !b.classList.contains('is-hidden'));
-    assert.deepEqual(buttons.map((b) => b.dataset.id), ['play', 'tdm', 'loadout', 'challenges', 'private', 'training', 'profile', 'settings'], 'PLAY and TEAM DEATHMATCH in its card, the grid, then the corner (Tab order too)');
-    // RISE first (2026-11-24): PLAY is RISE. TEAM DEATHMATCH is no ninth element: the small second
-    // button inside the PLAY card where RISE · NEW MODE was, not a fill.
-    assert.equal(screen.el.querySelector('[data-id="rise"]'), null, 'no RISE button of its own: PLAY is RISE');
-    const tdm = item(screen, 'tdm');
-    assert.ok(tdm.parentElement === item(screen, 'play').parentElement && tdm.parentElement.classList.contains('sh-home__playwrap'), 'TEAM DEATHMATCH lives in PLAY\'s block (the row under it)');
-    assert.ok(!tdm.classList.contains('sh-fill') && !tdm.classList.contains('sh-tile'), 'TEAM DEATHMATCH is neither a fill nor a tile');
-    assert.equal(textOf(tdm), 'Team Deathmatch', 'its words alone, said plainly');
-    assert.equal(tdm.querySelectorAll('img').length, 0, 'no Rise mark on it: the mark went with RISE');
+    assert.deepEqual(buttons.map((b) => b.dataset.id), ['play', 'mode-rise', 'mode-tdm', 'mode-ffa', 'mode-gungame', 'mode-killconfirmed', 'loadout', 'challenges', 'private', 'training', 'profile', 'settings'], 'PLAY, the mode row under it, the grid, then the corner (Tab order too)');
+    // One pool per mode (2026-12-06): the mode row under PLAY holds every mode, one press from Home.
+    assert.equal(screen.el.querySelector('[data-id="tdm"]'), null, 'no TEAM DEATHMATCH button of its own: the row holds every mode');
+    const row = one(screen.el, 'sh-home__modes');
+    assert.ok(row.parentElement === item(screen, 'play').parentElement && row.parentElement.classList.contains('sh-home__playwrap'), 'the mode row lives in PLAY\'s block (the row under it)');
+    for (const b of row.querySelectorAll('button')) {
+      assert.ok(!b.classList.contains('sh-fill') && !b.classList.contains('sh-tile'), 'a mode label is neither a fill nor a tile');
+      assert.equal(b.querySelectorAll('img').length, 0, 'no mark on a mode label');
+    }
     assert.equal(all(screen.el, 'sh-fill').length, 1, 'one filled button');
     assert.ok(item(screen, 'play').classList.contains('sh-fill'), 'and it is PLAY');
     for (const id of ['loadout', 'challenges', 'private', 'training', 'profile', 'settings']) assert.ok(item(screen, id).classList.contains('sh-tile'), `${id} is a tile`);
@@ -593,7 +593,7 @@ test('home v4: every door is one press: PLAY, Loadout, Challenges, Private room,
     assert.equal(went, '', 'never a page load');
     item(screen, 'play').focus();
     dom.press('Enter');
-    assert.deepEqual(sent.at(-1), [EV.UI_QUICK_PLAY, { name: 'Vik' }], 'PLAY sends no mode: the server\'s PLAY pool, Rise');
+    assert.deepEqual(sent.at(-1), [EV.UI_QUICK_PLAY, { name: 'Vik', mode: 'rise' }], 'PLAY plays the chosen mode: Rise to begin with');
   });
 });
 
@@ -700,9 +700,9 @@ test('home v4: TRAINING pressed after a while on Home says it is opening (its ow
   }
 });
 
-test('home v4: TEAM DEATHMATCH is one press into a Team Deathmatch Quick Play; while a match is found it keeps its place, disabled, PLAY\'s line names Team Deathmatch, and the ✕ gives the focus back to it', opts, async () => {
+test('home v4: a mode in the row is one press into that mode\'s Quick Play; while a match is found it keeps its place, disabled, PLAY\'s line names the mode, and the ✕ gives the focus back to it', opts, async () => {
   await withScreen(homeV4(), ({ screen, dom, sent }) => {
-    const tdm = item(screen, 'tdm');
+    const tdm = item(screen, 'mode-tdm');
     const sub = () => textOf(one(item(screen, 'play'), 'sh-fill__sub'));
     assert.ok(!tdm.classList.contains('is-hidden'));
     tdm.focus();
@@ -710,7 +710,7 @@ test('home v4: TEAM DEATHMATCH is one press into a Team Deathmatch Quick Play; w
     assert.deepEqual(sent.at(-1), [EV.UI_QUICK_PLAY, { name: 'Vik', mode: 'tdm' }], 'the Team Deathmatch pool');
     // Never display: none (that would collapse its row): menu.css hides it by visibility, and only in
     // the card's corner, where the ✕ stands while a match is found.
-    assert.ok(!tdm.classList.contains('is-hidden'), 'finding: TEAM DEATHMATCH keeps its place');
+    assert.ok(!tdm.classList.contains('is-hidden'), 'finding: the mode row keeps its place');
     assert.equal(tdm.disabled, true, 'and is disabled: one search at a time');
     assert.equal(sub(), mod.menu.TDM_PLAY_LINE, 'PLAY\'s line says which match is being found');
     assert.equal(sub(), 'Team Deathmatch · Quick match');
@@ -718,39 +718,61 @@ test('home v4: TEAM DEATHMATCH is one press into a Team Deathmatch Quick Play; w
     assert.equal(name(dom), 'cancel', 'the ✕ has the focus');
     const asked = sent.length;
     tdm.click();
-    assert.equal(sent.length, asked, 'a press on TEAM DEATHMATCH while a match is found asks for nothing');
+    assert.equal(sent.length, asked, 'a press on a mode while a match is found asks for nothing');
     dom.press('Enter');
     assert.equal(sub(), 'Quick match', 'PLAY\'s own line is back');
     assert.equal(tdm.disabled, false);
-    assert.equal(name(dom), 'tdm', 'the focus goes back to the button that started the search (Enter, Enter, Enter is never TDM, cancel, Rise)');
+    assert.equal(name(dom), 'mode-tdm', 'the focus goes back to the button that started the search (Enter, Enter, Enter is never a mode, a cancel, then PLAY)');
   });
   await withScreen(homeV4(), ({ screen, dom }) => {
-    item(screen, 'tdm').focus();
+    item(screen, 'mode-tdm').focus();
     dom.press('Enter');
     dom.press('Escape');
-    assert.equal(name(dom), 'tdm', 'Esc (pad B) gives it back too');
+    assert.equal(name(dom), 'mode-tdm', 'Esc (pad B) gives it back too');
   });
 });
 
-test('home v4: where TEAM DEATHMATCH is a row under PLAY (a short window), Down from PLAY reaches it and Up comes back', opts, async () => {
+test('home v4: the mode row is under PLAY; Down from PLAY reaches it, the arrows walk it, and Up comes back', opts, async () => {
   await withScreen(homeV4(), ({ screen, dom }) => {
     const play = item(screen, 'play');
-    const tdm = item(screen, 'tdm');
-    // The short window's layout (menu.css): PLAY's card, then the row 8 px under it.
+    const rise = item(screen, 'mode-rise');
+    const tdm = item(screen, 'mode-tdm');
+    // The row's layout (menu.css): PLAY's card, then the row under it.
     const box = (top, height) => () => ({ top, bottom: top + height, height, left: 600, right: 900, width: 300, x: 600, y: top });
     play.getBoundingClientRect = box(300, 100);
+    rise.getBoundingClientRect = box(408, 44);
     tdm.getBoundingClientRect = box(408, 44);
     play.focus();
     dom.press('ArrowDown');
-    assert.equal(dom.doc.activeElement, tdm, 'Down: TEAM DEATHMATCH');
+    assert.equal(dom.doc.activeElement, rise, 'Down: the row, on the chosen mode');
+    dom.press('ArrowRight');
+    assert.equal(dom.doc.activeElement, tdm, 'Right: the next mode');
     dom.press('ArrowUp');
     assert.equal(dom.doc.activeElement, play, 'Up: PLAY again');
   });
   await withScreen(homeV4(), ({ screen, dom }) => {
-    // The row in the card's corner (or no layout at all): Down goes to the grid as before.
-    item(screen, 'play').focus();
+    // Down from the row goes to the grid, as before.
+    item(screen, 'mode-rise').focus();
     dom.press('ArrowDown');
     assert.equal(dom.doc.activeElement, item(screen, 'loadout'));
+  });
+});
+
+test('home v4: the mode row offers every mode the game has, the chosen one is lit, and a press on one plays that mode', opts, async () => {
+  await withScreen(homeV4(), ({ screen, dom, sent }) => {
+    const row = one(screen.el, 'sh-home__modes');
+    assert.ok(row, 'the row under PLAY');
+    const ids = [...row.querySelectorAll('button')].map((b) => b.getAttribute('data-id'));
+    assert.deepEqual(ids, ['mode-rise', 'mode-tdm', 'mode-ffa', 'mode-gungame', 'mode-killconfirmed'], 'every mode, one press from Home');
+    assert.ok(item(screen, 'mode-rise').classList.contains('is-on'), 'Rise is the chosen one to begin with');
+    assert.equal(textOf(one(item(screen, 'play'), 'sh-home__mode')), 'Rise', "PLAY's corner names it");
+    // A press on a mode plays that mode, and it becomes the chosen one.
+    const ffa = item(screen, 'mode-ffa');
+    ffa.focus();
+    dom.press('Enter');
+    assert.deepEqual(sent.at(-1), [EV.UI_QUICK_PLAY, { name: 'Vik', mode: 'ffa' }], 'the Free-For-All pool');
+    assert.ok(ffa.classList.contains('is-on'), 'and it is the chosen one now');
+    assert.equal(textOf(one(item(screen, 'play'), 'sh-home__mode')), 'Free-For-All', "PLAY's corner follows");
   });
 });
 
@@ -763,7 +785,7 @@ test('home v4: a nameless player sees a generated callsign in the chip; it is sa
     item(screen, 'play').focus();
     dom.press('Enter');
     assert.deepEqual(sent[0], [EV.UI_SET_SETTING, { key: 'callsign', value: shown }], 'PLAY saves the name the chip showed');
-    assert.deepEqual(sent[1], [EV.UI_QUICK_PLAY, { name: shown }]);
+    assert.deepEqual(sent[1], [EV.UI_QUICK_PLAY, { name: shown, mode: 'rise' }]);
   });
   await withScreen(homeV4({ callsign: '', profile: { ...GUEST, name: 'Raven' } }), ({ screen, sent, events }) => {
     assert.equal(textOf(one(item(screen, 'profile'), 'sh-home__name')), 'Raven', 'a returning player on a new browser keeps their name');
@@ -780,11 +802,11 @@ test('home v4 keys and pad: the screen opens on PLAY; the arrows walk it as draw
       dom.press(k);
       walk.push(name(dom));
     }
-    assert.deepEqual(walk, ['loadout', 'challenges', 'training', 'private', 'loadout', 'play', 'profile', 'settings', 'play', 'loadout', 'challenges']);
+    assert.deepEqual(walk, ['mode-rise', 'mode-tdm', 'loadout', 'loadout', 'mode-rise', 'play', 'profile', 'settings', 'play', 'mode-rise', 'mode-tdm']);
     // The edges hold (and say nothing moved): Down from the last row, Right from the last column.
     dom.press('ArrowDown');
     dom.press('ArrowDown');
-    assert.equal(name(dom), 'training');
+    assert.equal(name(dom), 'private');
     dom.press('ArrowRight');
     assert.equal(name(dom), 'training');
     // Esc (pad B) on Home with nothing to cancel is not the screen's.
@@ -818,13 +840,13 @@ test('home v4: PLAY reads FINDING MATCH with the time and a ✕ in its corner (n
     const label = () => textOf(one(item(screen, 'play'), 'sh-fill__label'));
     item(screen, 'play').focus();
     dom.press('Enter');
-    assert.deepEqual(sent.at(-1), [EV.UI_QUICK_PLAY, { name: 'Vik' }]);
+    assert.deepEqual(sent.at(-1), [EV.UI_QUICK_PLAY, { name: 'Vik', mode: 'rise' }]);
     assert.equal('finding' in screen.el.dataset, true);
     assert.equal(label(), 'Finding match');
     assert.equal(textOf(one(screen.el, 'sh-home__clock')), '0:00', 'with the time it has taken');
     assert.equal(textOf(one(item(screen, 'play'), 'sh-fill__sub')), 'Rise · Quick match', 'PLAY\'s line: the match being found, Rise');
-    assert.equal(item(screen, 'tdm').disabled, true, 'TEAM DEATHMATCH waits too');
-    assert.ok(!item(screen, 'tdm').classList.contains('is-hidden'), 'and keeps its place');
+    assert.equal(item(screen, 'mode-tdm').disabled, true, 'the mode row waits too');
+    assert.ok(!item(screen, 'mode-tdm').classList.contains('is-hidden'), 'and keeps its place');
     assert.equal(item(screen, 'play').disabled, true, 'one search at a time');
     assert.equal(item(screen, 'private').disabled, true, 'and no room request beside it');
     assert.equal(item(screen, 'cancel').classList.contains('is-hidden'), false);
@@ -1318,7 +1340,7 @@ test('home chip (firstrun-2): the avatar is always the profile glyph on its card
   assert.equal(mod.model.avatarInitial, undefined, 'no letter rule left');
 });
 
-test('home v4: on a phone, upright or on its side, RISE · NEW MODE is a thumb\'s target (44 px, whatever the shell\'s scale)', () => {
+test('home v4: on a phone, upright or on its side, the mode row is a thumb\'s target (44 px, whatever the shell\'s scale)', () => {
   const sheet = css('client/src/ui/shell/menu.css');
   const blocks = [
     '@media (orientation: landscape) and (max-height: 560px), (orientation: landscape) and (pointer: coarse) {',
@@ -1328,9 +1350,11 @@ test('home v4: on a phone, upright or on its side, RISE · NEW MODE is a thumb\'
     const at = sheet.indexOf(head);
     assert.ok(at >= 0, head);
     const body = sheet.slice(at, sheet.indexOf('\n}\n', at));
-    const rule = body.match(/\.sh-home__rise \{([^}]*)\}/);
-    assert.ok(rule, `${head} sizes the TEAM DEATHMATCH button (the row RISE · NEW MODE had)`);
+    const rule = body.match(/\.sh-home__modes \{([^}]*)\}/);
+    assert.ok(rule, `${head} sizes the mode row under PLAY`);
     assert.match(rule[1], /height: 44px;/);
-    assert.match(rule[1], /min-width: 44px;/);
+    const btn = body.match(/\.sh-home__modebtn \{([^}]*)\}/);
+    assert.ok(btn, `${head}: every mode label is a thumb's target`);
+    assert.match(btn[1], /min-width: 44px;/);
   }
 });

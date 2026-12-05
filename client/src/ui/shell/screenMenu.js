@@ -4,8 +4,8 @@
 //     and a gear (Settings; Controls and About live there);
 //   - lower left, PLAY: the one filled button, "Rise · Quick match" inside it (RISE first: RISE is the
 //     game's main mode). A press goes straight into a match: PLAY itself reads "FINDING MATCH · 0:07"
-//     on one line in its title's row, and a small ✕ at the card's right, on that line, cancels. In its
-//     card a small second button, TEAM DEATHMATCH, is a Team Deathmatch Quick Play;
+//     on one line in its title's row, and a small ✕ at the card's right, on that line, cancels. Under
+//     the card a row of the five modes: a press on one starts that mode's Quick Play (2026-12-06);
 //   - under PLAY a 2 x 2 grid of tiles: LOADOUT (the primary's engine render and name), CHALLENGES
 //     (today's three as bars and "2 left · 9h 12m", the time to the 00:00 UTC reset; progression),
 //     PRIVATE ROOM (create, or join with a code, in one panel) and TRAINING (the firing range);
@@ -26,7 +26,7 @@
 import './brand.css';
 import './menu.css';
 import { EV } from '../../../../shared/events.js';
-import { GAME_NAME } from '../../../../shared/constants.js';
+import { GAME_NAME, MODE_NAMES } from '../../../../shared/constants.js';
 import { sanitizeName } from '../../../../shared/protocol.js';
 import { WEAPONS } from '../../../../shared/weapons.js';
 import { sanitizeLoadout } from '../../../../shared/loadouts.js';
@@ -75,6 +75,49 @@ export const TDM_LINE = 'Team Deathmatch';
 /** PLAY's line while a Team Deathmatch match is being found (PLAY's own line says Rise). */
 export const TDM_PLAY_LINE = 'Team Deathmatch · Quick match';
 
+/**
+ * The modes Home's row offers, in the row's order (2026-12-06, CONTRACT 4.2): one Quick Play pool per
+ * mode, so every mode the game has is one press from Home. Rise is first: it is the game's main mode.
+ */
+export const HOME_MODES = Object.freeze(['rise', 'tdm', 'ffa', 'gungame', 'killconfirmed']);
+/** The row's short label for each mode (the design's small tracked caps; the CSS uppercases it). */
+export const MODE_ROW_LINES = Object.freeze({
+  rise: 'Rise',
+  tdm: 'TDM',
+  ffa: 'FFA',
+  gungame: 'Gun Game',
+  killconfirmed: 'Kill Confirmed',
+});
+/** The mode Home opens on, and the one a browser that has chosen none plays. */
+export const DEFAULT_HOME_MODE = 'rise';
+/** Where the chosen mode is remembered (the browser's own store, like the other bits of Home). */
+const HOME_MODE_KEY = 'unkneel.homeMode';
+
+/**
+ * The mode Home plays: the one this browser chose, else Rise. A store that keeps nothing gives Rise.
+ * @returns {string}
+ */
+function readHomeMode() {
+  try {
+    const v = localStorage.getItem(HOME_MODE_KEY);
+    return HOME_MODES.includes(v) ? v : DEFAULT_HOME_MODE;
+  } catch {
+    return DEFAULT_HOME_MODE;
+  }
+}
+
+/**
+ * Remember the chosen mode, so the next Home opens on it.
+ * @param {string} id
+ */
+function writeHomeMode(id) {
+  try {
+    localStorage.setItem(HOME_MODE_KEY, id);
+  } catch {
+    // A browser that keeps nothing: the mode is chosen again next time.
+  }
+}
+
 const ARROWS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 
 /** The logo: the mark and the wordmark, as one image for a screen reader. */
@@ -114,26 +157,48 @@ export function createMenuScreen(ctx, shell) {
   const markPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
   markPath.setAttribute('d', RISE_MARK);
   markSvg.append(markPath);
-  const modeTag = h('span.sh-home__mode', null, [markSvg, h('span.sh-home__modeword', { text: MODE_TAG })]);
+  const modeTagWord = h('span.sh-home__modeword', { text: MODE_TAG });
+  const modeTag = h('span.sh-home__mode', null, [markSvg, modeTagWord]);
   const quick = h('button.sh-fill.sh-home__play.sh-menu__play', { type: 'button', data: { id: 'play', sound: 'confirm' } }, [h('span.sh-home__playline', null, [playLabel, playClock]), playSub, modeTag]);
   armClick(quick, () => play());
   // The ✕ sits at PLAY's right, on its line, while a match is being found (a button of its own, never
   // inside PLAY).
   const cancelFind = h('button.sh-home__cancel.is-hidden', { type: 'button', 'aria-label': 'Cancel', title: 'Stop looking for a match', data: { id: 'cancel', sound: 'back' } }, [uiIcon('close')]);
   armClick(cancelFind, () => cancelFinding());
-  // TEAM DEATHMATCH, in PLAY's corner (a short window: a row under PLAY), where RISE · NEW MODE was
-  // (its `.sh-home__rise` box, unchanged). While a match is found it is disabled and keeps its place:
-  // menu.css hides it in the corner (the ✕'s side of the card) by visibility, never display, and leaves
-  // its row drawn, dimmed. Its words alone: the Rise mark went with RISE to PLAY.
-  const tdmBtn = h('button.sh-home__rise', { type: 'button', data: { id: 'tdm', sound: 'confirm' } }, [
-    h('span.sh-home__riselabel', { text: TDM_LINE }),
-  ]);
-  armClick(tdmBtn, () => play('tdm'));
+  // The mode row under PLAY (the slot the TEAM DEATHMATCH row had, 2026-12-06): one Quick Play pool
+  // per mode, so every mode the game has is one press from Home. A press on a mode starts that mode's
+  // Quick Play and remembers it; PLAY plays the remembered mode. While a match is found every label is
+  // disabled and keeps its place: the row stays drawn, dimmed, so nothing moves.
+  let mode = readHomeMode();
+  const modeButtons = new Map();
+  const modeIds = new Map();
+  const modeRow = h('div.sh-home__modes', { role: 'group', 'aria-label': 'Game mode' });
+  for (const id of HOME_MODES) {
+    const b = h('button.sh-home__modebtn', { type: 'button', data: { id: `mode-${id}`, sound: 'confirm' } }, [
+      h('span.sh-home__modelabel', { text: MODE_ROW_LINES[id] }),
+    ]);
+    armClick(b, () => play(id, b));
+    modeButtons.set(id, b);
+    modeIds.set(b, id);
+    modeRow.append(b);
+  }
+
+  /** The chosen mode: the row's lit label, and the tag in PLAY's corner. */
+  function paintMode() {
+    for (const [id, b] of modeButtons) {
+      const on = id === mode;
+      setClass(b, 'is-on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      b.setAttribute('aria-label', `${MODE_NAMES[id]} quick match`);
+    }
+    setText(modeTagWord, MODE_NAMES[mode]);
+  }
+  paintMode();
   // PLAY and CANCEL take a fresh press only: a held Enter or Space (its auto-repeat) is swallowed, so
   // a key held on PLAY never flips it to CANCEL and back (each flip would be a room request). A pad's A
   // clicks on its press edge only (core/input.js), so it never repeats.
   let swallowSpace = false;
-  for (const b of [quick, cancelFind, tdmBtn]) {
+  for (const b of [quick, cancelFind, ...modeButtons.values()]) {
     b.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter' && e.key !== ' ') return;
       if (e.key === ' ') swallowSpace = !!e.repeat;
@@ -148,20 +213,26 @@ export function createMenuScreen(ctx, shell) {
   // The first session's one soft glow behind PLAY (a class for one animation, never a loop).
   const pulse = h('span.sh-home__pulse', { 'aria-hidden': 'true' });
   pulse.addEventListener('animationend', () => setClass(pulse, 'is-on', false));
-  const playWrap = h('div.sh-home__playwrap', null, [pulse, quick, cancelFind, tdmBtn]);
+  const playWrap = h('div.sh-home__playwrap', null, [pulse, quick, cancelFind, modeRow]);
 
   /**
    * PLAY never stops for a name: a nameless player plays under the one the chip shows.
-   * @param {'tdm'} [mode] TEAM DEATHMATCH asks for the Team Deathmatch pool; PLAY sends no mode (the
-   *   server's PLAY pool, Rise)
+   * @param {string} [chosen] the mode asked for (the row); PLAY plays the remembered mode
+   * @param {Element|null} [from] the button that started it
    */
-  function play(mode) {
+  function play(chosen, from) {
     if (quick.disabled) return;
     // A panel still on its way (a lazy chunk: the Private room) must not open over the search (firstrun-2 review).
     shell.closeAll?.();
     const name = nameToUse();
-    setFinding(true, mode);
-    emit(EV.UI_QUICK_PLAY, mode === 'tdm' ? { name, mode: 'tdm' } : { name });
+    const id = HOME_MODES.includes(chosen) ? chosen : mode;
+    if (id !== mode) {
+      mode = id;
+      writeHomeMode(id);
+      paintMode();
+    }
+    setFinding(true, id, from);
+    emit(EV.UI_QUICK_PLAY, { name, mode: id });
   }
   // "Finding match": a state of PLAY itself (`data-finding` on the screen), with the time it has
   // taken; never a lobby. CANCEL, Esc or pad B, and a refusal bring PLAY back.
@@ -169,8 +240,8 @@ export function createMenuScreen(ctx, shell) {
   let findingSince = 0;
   /** The button that started the search (PLAY or TEAM DEATHMATCH): the focus goes back to it. */
   let startedBy = quick;
-  /** @param {boolean} on @param {'tdm'} [mode] */
-  function setFinding(on, mode) {
+  /** @param {boolean} on @param {string} [which] the mode being found @param {Element|null} [from] the button that started it */
+  function setFinding(on, which, from) {
     if (finding === on) return;
     finding = on;
     findingSince = performance.now();
@@ -178,13 +249,12 @@ export function createMenuScreen(ctx, shell) {
     else delete el.dataset.finding;
     setText(playLabel, on ? 'Finding match' : 'Play');
     setText(playClock, on ? '0:00' : '');
-    // PLAY's line names the match being found (TEAM DEATHMATCH's search is not Rise): the tag, in the ✕'s
-    // corner, steps aside meanwhile (menu.css).
-    setText(playSub, on ? (mode === 'tdm' ? TDM_PLAY_LINE : RISE_PLAY_LINE) : PLAY_LINE);
+    // PLAY's line names the match being found (the tag, in the ✕'s corner, steps aside meanwhile).
+    setText(playSub, on ? `${MODE_NAMES[which] || MODE_ROW_LINES[which]} · Quick match` : PLAY_LINE);
     setClass(quick, 'is-busy', on);
     syncEnabled(true);
     if (on) {
-      startedBy = mode === 'tdm' ? tdmBtn : quick;
+      startedBy = from || quick;
       focusEl(cancelFind);
     } else if (document.activeElement === cancelFind || document.activeElement === document.body) {
       // Back where the search began, so Enter, Enter, Enter is never Team Deathmatch, cancel, Rise.
@@ -346,7 +416,7 @@ export function createMenuScreen(ctx, shell) {
     const ready = view.online && !pending;
     // One room request at a time: while a match is being found PLAY waits (the ✕ cancels).
     quick.disabled = !ready || finding;
-    tdmBtn.disabled = !ready || finding;
+    for (const b of modeButtons.values()) b.disabled = !ready || finding;
     room.disabled = finding;
     // One range at a time: never while a match is found or while Training opens.
     training.disabled = finding || offline;
@@ -393,28 +463,27 @@ export function createMenuScreen(ctx, shell) {
   }
 
   // ------------------------------------------------------------ keys ---
-  /** TEAM DEATHMATCH is drawn under PLAY (a short window's row), not in its card's corner. */
-  function rowBelow() {
-    const p = quick.getBoundingClientRect?.();
-    const r = tdmBtn.getBoundingClientRect?.();
-    return !!p && !!r && p.height > 0 && r.top >= p.bottom - 1;
-  }
   // The arrows walk the screen as drawn: PLAY over the grid; the chip and the gear above both.
   function neighbour(from, key) {
     const at = (b) => grid.findIndex((row) => row.includes(b));
     const shown = (b) => b && !b.disabled && !b.classList.contains('is-hidden');
     const top = shown(quick) ? quick : shown(cancelFind) ? cancelFind : null;
-    if (from === quick || from === cancelFind || from === tdmBtn) {
-      // A short window draws TEAM DEATHMATCH as a row under PLAY (menu.css): Down from PLAY reaches it, Up comes back.
-      if (shown(tdmBtn) && rowBelow()) {
-        if (key === 'ArrowDown' && from === quick) return tdmBtn;
-        if (key === 'ArrowUp' && from === tdmBtn) return shown(quick) ? quick : profileBtn;
+    const mid = modeIds.get(from);
+    if (from === quick || from === cancelFind || mid) {
+      // The mode row is under PLAY (menu.css): Down from PLAY reaches it, the arrows walk it, Up comes back.
+      if (mid) {
+        const at = HOME_MODES.indexOf(mid);
+        if (key === 'ArrowLeft') return modeButtons.get(HOME_MODES[(at - 1 + HOME_MODES.length) % HOME_MODES.length]);
+        if (key === 'ArrowRight') return modeButtons.get(HOME_MODES[(at + 1) % HOME_MODES.length]);
+        if (key === 'ArrowUp') return shown(quick) ? quick : profileBtn;
+        if (key === 'ArrowDown') return grid[0][0];
+        return null;
       }
+      if (key === 'ArrowDown' && from === quick) return modeButtons.get(mode) || grid[0][0];
       if (key === 'ArrowDown') return grid[0][0];
       if (key === 'ArrowUp') return profileBtn;
       if (key === 'ArrowRight' && from === quick && shown(cancelFind)) return cancelFind;
-      if (key === 'ArrowRight' && from === quick && shown(tdmBtn)) return tdmBtn;
-      if (key === 'ArrowLeft' && (from === cancelFind || from === tdmBtn) && shown(quick)) return quick;
+      if (key === 'ArrowLeft' && from === cancelFind && shown(quick)) return quick;
       return null;
     }
     const r = at(from);
@@ -423,7 +492,7 @@ export function createMenuScreen(ctx, shell) {
       if (key === 'ArrowLeft') return grid[r][c - 1] || null;
       if (key === 'ArrowRight') return grid[r][c + 1] || null;
       if (key === 'ArrowDown') return grid[r + 1]?.[c] || null;
-      if (key === 'ArrowUp') return r > 0 ? grid[r - 1][c] : top || profileBtn;
+      if (key === 'ArrowUp') return r > 0 ? grid[r - 1][c] : modeButtons.get(mode) || top || profileBtn;
     }
     if (from === profileBtn) {
       if (key === 'ArrowRight') return gear;
@@ -447,7 +516,7 @@ export function createMenuScreen(ctx, shell) {
     focusEl(next);
     shell.sound('hover');
   }, true);
-  for (const b of [quick, cancelFind, tdmBtn, ...grid.flat(), profileBtn, gear]) {
+  for (const b of [quick, cancelFind, ...modeButtons.values(), ...grid.flat(), profileBtn, gear]) {
     // The pointer and the keys move one selection: hovering a control focuses it.
     b.addEventListener('pointerenter', () => {
       if (b.disabled) return;
