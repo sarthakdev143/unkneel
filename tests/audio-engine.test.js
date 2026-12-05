@@ -101,7 +101,7 @@ test('player: nothing plays while the context is locked or muted', () => {
 
 test('player: onVoice hears every voice it starts, with its buffer, delay, gain, rate and bus (audio.trace, a preview\'s sound track)', () => {
   const graph = fakeGraph();
-  const bank = createBank({ useWorker: false });
+  const bank = createRecipeBank({ useWorker: false });
   const heard = [];
   const player = createPlayer({ graph, bank, isRunning: () => true, getWorld: () => null, random: steady, force: true, onVoice: (...a) => heard.push(a) });
   player.flat(bank.get('ui:click'));
