@@ -666,13 +666,18 @@ function strip(b) {
  * many pieces. The bands keep a metre and a half off every lip.
  */
 const SCATTER = [
-  { y: T0, z0: -25.2, z1: 7.2, n: 30 },
-  { y: T1, z0: 8.9, z1: 16.3, n: 8 },
-  { y: T2, z0: 17.9, z1: 24.7, n: 8 },
-  { y: T2, z0: -34.8, z1: -26.9, n: 10 },
+  { y: T0, z0: -25.2, z1: 7.2, n: 11 },
+  { y: T1, z0: 8.9, z1: 16.3, n: 3 },
+  { y: T2, z0: 17.9, z1: 24.7, n: 3 },
+  { y: T2, z0: -34.8, z1: -26.9, n: 4 },
 ];
-/** What lies about, by weight: broken stone mostly, a few split sacks and loose crate boards. */
-const SCATTER_KINDS = ['kit_rubble', 'kit_rubble', 'kit_rubble', 'kit_rubble', 'kit_rubble', 'kit_cement_bags', 'kit_cement_bags', 'kit_wood_crates', 'kit_wood_crates'];
+/**
+ * What lies about, by weight: broken stone mostly, a few split sacks and loose crate boards.
+ * The counts are the map's triangle budget, not the art's: every piece is drawn twice (the map is
+ * mirrored), and the floor dressing is the cheapest thing to give back (it is below the knee, it
+ * collides with nothing and it changes no lane). The faces are the map's silhouette and stay whole.
+ */
+const SCATTER_KINDS = ['kit_rubble', 'kit_rubble', 'kit_rubble', 'kit_rubble', 'kit_rubble', 'kit_rubble', 'kit_cement_bags', 'kit_wood_crates'];
 
 /** mulberry32: a small seeded generator, so the same map comes out of every build. */
 function seeded(seed) {
