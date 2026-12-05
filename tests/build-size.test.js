@@ -79,9 +79,13 @@ after(async () => {
  *     non-entry chunk reaches only through import() (Training's knife lab, the lobby preview). The
  *     bytes a player who visits every screen downloads. Baselined at main's total on 2026-11-22
  *     (d3b2d23: 861,194 bytes, measured as the one budget then was), plus 10%, when the budgets split.
+ *     Re-baselined for the release-e features (2026-12-05: the killcam, Play of the Match, MOST
+ *     WANTED, the progression and the two new maps): 966,526 bytes measured, plus 10% as before. The
+ *     first load is not moved past its own budget by them (821,727 bytes, under the 861,307 cap): what
+ *     grew is the code a player reaches only on a screen, not the boot every player pays for.
  */
 const FIRST_LOAD_GZIP = 783007;
-const TOTAL_GZIP = 861194;
+const TOTAL_GZIP = 966526;
 /**
  * The world assets (CONTRACT 9.7, 2026-11-23): not JS, not in the budgets above, and counted here.
  * They are gzip already, so the bytes on disk are the bytes sent. A first match downloads one mesh
@@ -541,7 +545,7 @@ test('the build ships the licences of what it bundles, each once (Phosphor, MIT;
   const textures = await readFile(join(DIST, 'licenses', 'textures-CC0.txt'), 'utf8');
   assert.match(textures, /CC0 1\.0 Universal/);
   for (const asset of ['Concrete040', 'Asphalt031', 'PaintedMetal004']) assert.ok(textures.includes(`https://ambientcg.com/a/${asset}`), `names ${asset} with its page`);
-  assert.deepEqual((await readdir(join(DIST, 'licenses'))).filter((n) => !/\.(br|gz)$/.test(n)).sort(), ['archivo-OFL.txt', 'barlow-condensed-OFL.txt', 'index.html', 'phosphor.txt', 'polyhaven-cordon-CC0.txt', 'sounds-CC0.txt', 'textures-CC0.txt'], 'nothing twice');
+  assert.deepEqual((await readdir(join(DIST, 'licenses'))).filter((n) => !/\.(br|gz)$/.test(n)).sort(), ['archivo-OFL.txt', 'barlow-condensed-OFL.txt', 'index.html', 'phosphor.txt', 'polyhaven-bluestone-CC0.txt', 'polyhaven-cordon-CC0.txt', 'sounds-CC0.txt', 'textures-CC0.txt'], 'nothing twice');
   const sounds = await readFile(join(DIST, 'licenses', 'sounds-CC0.txt'), 'utf8');
   assert.match(sounds, /https:\/\/freesound\.org\/people\//, "the recorded sounds' credits: each recording's page");
   assert.match(sounds, /The world, impacts, body and ambience/, 'the world block among them');
@@ -656,8 +660,8 @@ test('kit packs and photo surfaces ship as hashed assets that nothing names up f
   }
   // The pack's code is a lazy chunk, never the first load.
   const first = await reachable(DIST, { firstLoad: true });
-  assert.equal(first.some((f) => /[\/]pack-[\w-]+\.js$/.test(f)), false, 'kits/pack.js is not in the first load');
-  assert.equal((await initialAssets()).some((f) => /[\/]pack-[\w-]+\.js$/.test(f)), true, 'kits/pack.js is a chunk of its own');
+  assert.equal(first.some((f) => /[\\/]pack-[\w-]+\.js$/.test(f)), false, 'kits/pack.js is not in the first load');
+  assert.equal((await initialAssets()).some((f) => /[\\/]pack-[\w-]+\.js$/.test(f)), true, 'kits/pack.js is a chunk of its own');
 });
 
 test("fx's sheet worker is a chunk of its own (the two painters), within its own gzip budget, preloaded by nothing", async () => {
@@ -700,6 +704,9 @@ test('no recipe reaches the game: no built script holds the synth catalogue, and
   for (const name of names.filter((n) => n.endsWith('.js'))) {
     const text = await readFile(join(DIST, 'assets', name), 'utf8');
     assert.ok(!text.includes('synth catalogue'), `${name} holds the recipes (synth/catalogue.js)`);
+    }
+  });
+
 test('every map file is lazy (maps 2026-11-30): a chunk of its own in the total, never in the first load, and no first-load file carries a map\'s zone names', async () => {
   // The spike found the four map files in the boot `shared` chunk (33 KB gzip); a new map would have
   // added its whole file to every player's first load.
