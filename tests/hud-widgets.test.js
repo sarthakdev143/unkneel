@@ -2221,12 +2221,15 @@ test('survives a missing peer and a full match cycle without reporting an error'
 
 // ------------------------------------------------------------- accounts ---
 
-test('progress toast: a tick shows label and 4/10 with the bar at 0.4; a second tick of the same id updates in place; a different id waits; done says Challenge complete; 2400 ms later it hides; steady state writes nothing', opts, () => {
+test('progress toast: a tick shows label and 4/10 with the bar at 0.4; a second tick of the same id updates in place; a different id waits; done says Challenge complete; 2400 ms later it hides; steady state writes nothing', opts, async () => {
   const h = harness();
   const shown = () => h.has('hud-ptoast', 'is-active');
   const tick = (id, label, progress, target, done = false) => h.emit(EV.CHALLENGE_TICK, { tick: { id, label, progress, target, done } });
-  assert.equal(shown(), false);
+  assert.equal(h.el('hud-ptoast'), null, 'progression: the toast is in the lane chunk, not on the first screen');
   tick('d_kills', 'Get 10 kills', 4, 10);
+  // The first tick alone brings the lane's chunk (lane.js); the tick waited for it.
+  for (let i = 0; i < 200 && !h.el('hud-ptoast'); i++) await new Promise((r) => setTimeout(r, 5));
+  assert.equal(shown(), false);
   h.frames(1);
   assert.equal(shown(), true);
   assert.equal(h.text('hud-ptoast__label'), 'Get 10 kills');
@@ -2265,6 +2268,163 @@ test('progress toast: a tick shows label and 4/10 with the bar at 0.4; a second 
   h.emit(EV.INPUT_ACTION, { action: 'scoreboard', down: false });
   h.frames(1);
   assert.equal(h.has('hud-ptoast', 'is-held'), false);
+  h.ok();
+});
+
+test('progress toast (progression): never noisy: a weekly shows only when done, a long daily at each fifth, a short one every step', opts, async () => {
+  const h = harness();
+  await h.hud.loadLane();
+  const shown = () => h.has('hud-ptoast', 'is-active');
+  const tick = (id, progress, target, period = 'daily', done = progress >= target) => h.emit(EV.CHALLENGE_TICK, { tick: { id, label: id, progress, target, done, period } });
+  const wait = () => h.frames(Math.ceil(2400 / 16) + 4);
+  tick('w_kills', 60, 150, 'weekly');
+  tick('w_wins', 3, 10, 'weekly');
+  h.frames(1);
+  assert.equal(shown(), false, 'a weekly step is not toasted, a fifth or a short one');
+  for (let k = 1; k <= 4; k++) {
+    tick('d_kills', k, 25);
+    h.frames(1);
+    assert.equal(shown(), false, 'kills 1..4 of 25: quiet');
+  }
+  tick('d_kills', 5, 25);
+  h.frames(1);
+  assert.equal(shown(), true, 'a fifth of the way');
+  assert.equal(h.text('hud-ptoast__count'), '5/25');
+  wait();
+  assert.equal(shown(), false);
+  tick('d_kills', 6, 25);
+  h.frames(1);
+  assert.equal(shown(), false, '6 of 25: quiet again');
+  tick('d_headshots', 2, 8);
+  h.frames(1);
+  assert.equal(h.text('hud-ptoast__label'), 'd_headshots', 'a short one shows every step');
+  assert.equal(h.text('hud-ptoast__count'), '2/8');
+  wait();
+  tick('w_kills', 150, 150, 'weekly');
+  h.frames(1);
+  assert.equal(h.text('hud-ptoast__title'), 'Challenge complete', 'a weekly done is toasted');
+  h.ok();
+});
+
+test('progress toast (progression): the Daily set beat is the server\'s (setComplete), after the challenge\'s own toast: +1,000 XP, once a match, and no synthesised sound (recorded only, 2026-11-30)', opts, async () => {
+  const h = harness();
+  await h.hud.loadLane();
+  const sounds = (id) => h.emitted.filter(([name, p]) => name === EV.UI_SOUND && p.id === id).length;
+  const tick = (id, progress, target) => h.emit(EV.CHALLENGE_TICK, { tick: { id, label: id, progress, target, done: progress >= target, period: 'daily' } });
+  tick('d_c', 3, 3);
+  h.emit(EV.CHALLENGE_TICK, { setComplete: true });
+  h.frames(1);
+  assert.equal(h.text('hud-ptoast__title'), 'Challenge complete');
+  h.frames(Math.ceil(2400 / 16) + 2);
+  assert.equal(h.text('hud-ptoast__title'), 'Daily set complete');
+  assert.equal(h.text('hud-ptoast__count'), '+1,000 XP');
+  assert.ok(h.has('hud-ptoast', 'is-set'));
+  assert.equal(sounds('unlock'), 0, 'the set beat plays no synthesised sting');
+  assert.equal(sounds('complete'), 1, 'the challenge\'s own toast keeps main\'s chirp');
+  h.frames(Math.ceil(3200 / 16) + 4);
+  assert.equal(h.has('hud-ptoast', 'is-active'), false);
+  // Said once a match.
+  h.emit(EV.CHALLENGE_TICK, { setComplete: true });
+  h.frames(Math.ceil(3200 / 16) + 4);
+  assert.equal(sounds('unlock'), 0);
+  assert.equal(sounds('complete'), 1);
+  h.ok();
+});
+
+test('progress toast (review): never a set beat the server did not say: a stale profile with every daily done, and today\'s last daily done live', opts, async () => {
+  const h = harness();
+  await h.hud.loadLane();
+  // Yesterday's draw, all done, still in the profile the page holds; today's other daily completes.
+  h.game.getProfile = () => ({ challenges: [
+    { id: 'd_a', period: 'daily', done: true }, { id: 'd_b', period: 'daily', done: true }, { id: 'd_c', period: 'daily', done: true },
+  ] });
+  h.emit(EV.CHALLENGE_TICK, { tick: { id: 'd_x', label: 'd_x', progress: 2, target: 2, done: true, period: 'daily' } });
+  h.frames(Math.ceil(2400 / 16) + 4);
+  h.frames(Math.ceil(3200 / 16) + 4);
+  assert.equal(h.has('hud-ptoast', 'is-set'), false, 'no Daily set complete');
+  assert.equal(h.emitted.filter(([name, p]) => name === EV.UI_SOUND && p.id === 'unlock').length, 0);
+  h.ok();
+});
+
+test('level stamp (progression): LEVEL_UP brings the lazy lane (lane.js), whose stamp stands in the left lane: "Level up", the level, what it unlocks, the levelup sting once; it holds the toast lane, leaves on its own, and a steady state writes nothing', opts, async () => {
+  const h = harness();
+  const sounds = (id) => h.emitted.filter(([name, p]) => name === EV.UI_SOUND && p.id === id).length;
+  h.emit(EV.LEVEL_UP, { level: 5 });
+  // The level alone brings the lane's chunk (nothing else asks for it here).
+  for (let i = 0; i < 200 && !h.el('hud-lvl'); i++) await new Promise((r) => setTimeout(r, 5));
+  assert.ok(h.el('hud-lvl'), 'the lane came with the level');
+  h.frames(1);
+  assert.ok(h.has('hud-lvl', 'is-active'));
+  assert.equal(h.text('hud-lvl__kicker'), 'Level up');
+  assert.equal(h.text('hud-lvl__n'), '5');
+  assert.equal(h.text('hud-lvl__unlock'), 'Loadout slot 2 unlocked');
+  assert.equal(sounds('levelup'), 1, 'the recorded sting');
+  assert.equal(sounds('rankup'), 0, 'no synthesized stinger');
+  assert.equal(h.el('hud-lvl__flare'), null, 'no flare');
+  // A tick meanwhile waits for the lane.
+  h.emit(EV.CHALLENGE_TICK, { tick: { id: 'd_headshots', label: 'Get 8 headshot kills', progress: 3, target: 8, done: false, period: 'daily' } });
+  h.frames(2);
+  assert.equal(h.has('hud-ptoast', 'is-active'), false, 'the toast waits while the stamp holds the lane');
+  h.frames(Math.ceil(1500 / 16) + 4);
+  assert.equal(h.has('hud-lvl', 'is-active'), false, 'the stamp leaves by itself');
+  h.frames(2);
+  assert.equal(h.has('hud-ptoast', 'is-active'), true, 'then the toast has the lane');
+  // A level with nothing new: no unlock line.
+  h.frames(Math.ceil(2400 / 16) + 4);
+  h.emit(EV.LEVEL_UP, { level: 11 });
+  h.frames(1);
+  assert.equal(h.text('hud-lvl__n'), '11');
+  assert.equal(h.el('hud-lvl__unlock').hidden, true);
+  assert.equal(sounds('levelup'), 2);
+  // Held scoreboard: stepped aside, as the toast.
+  h.emit(EV.INPUT_ACTION, { action: 'scoreboard', down: true });
+  h.frames(1);
+  assert.ok(h.has('hud-lvl', 'is-held'));
+  h.emit(EV.INPUT_ACTION, { action: 'scoreboard', down: false });
+  h.frames(Math.ceil(1500 / 16) + 4);
+  const before = { ...h.dom.writes };
+  h.frames(240);
+  assert.deepEqual(h.dom.writes, before, 'a steady state writes nothing');
+  h.ok();
+});
+
+test('progression lane: a level and a done tick on one frame: the stamp first, then the toast with its own chirp; never one under the other', opts, async () => {
+  const h = harness();
+  await h.hud.loadLane();
+  const sounds = (id) => h.emitted.filter(([name, p]) => name === EV.UI_SOUND && p.id === id).length;
+  h.emit(EV.LEVEL_UP, { level: 18 });
+  h.emit(EV.CHALLENGE_TICK, { tick: { id: 'd_kills', label: 'Get 25 kills', progress: 25, target: 25, done: true, period: 'daily' } });
+  h.frames(1);
+  assert.ok(h.has('hud-lvl', 'is-active'));
+  assert.equal(h.has('hud-ptoast', 'is-active'), false, 'the toast waits');
+  assert.equal(sounds('complete'), 0, 'and its chirp with it');
+  assert.equal(sounds('levelup'), 1);
+  h.frames(Math.ceil(1500 / 16) + 4);
+  assert.equal(h.has('hud-lvl', 'is-active'), false);
+  assert.ok(h.has('hud-ptoast', 'is-active'), 'then the toast');
+  assert.equal(sounds('complete'), 1, 'with its chirp');
+  // A stamp over a toast already up: the toast is gone at once (is-yield), and back after it, quietly.
+  h.frames(Math.ceil(2400 / 16) + 4);
+  h.emit(EV.CHALLENGE_TICK, { tick: { id: 'd_headshots', label: 'Get 8 headshot kills', progress: 3, target: 8, done: false, period: 'daily' } });
+  h.frames(2);
+  assert.ok(h.has('hud-ptoast', 'is-active'));
+  h.emit(EV.LEVEL_UP, { level: 19 });
+  h.frames(2);
+  assert.ok(h.has('hud-ptoast', 'is-yield'), 'stepped aside at once');
+  h.ok();
+});
+
+test('level stamp (review): it waits while the Rise start card is up (their boxes meet), then plays in full', opts, async () => {
+  const h = await riseStart();
+  await h.hud.loadLane();
+  assert.ok(cardOn(h), 'the start card is up');
+  h.emit(EV.LEVEL_UP, { level: 7 });
+  h.frames(30);
+  assert.equal(h.has('hud-lvl', 'is-active'), false, 'not over the start card');
+  h.frames(Math.ceil(START_CARD_MS / 16) + 4);
+  assert.ok(!cardOn(h), 'the card has gone');
+  assert.ok(h.has('hud-lvl', 'is-active'), 'then the stamp, in full');
+  assert.equal(h.text('hud-lvl__n'), '7');
   h.ok();
 });
 

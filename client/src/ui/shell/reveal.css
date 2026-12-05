@@ -1,0 +1,266 @@
+/* The unlock reveal (unlockReveal.js, CONTRACT 9.12): in the Debrief's column, where the unlock line
+   stood. The thing itself on the left (a camo on the gun in use, a card, a title's plate, a badge, a
+   slot), "UNLOCKED · CAMO" over its name, and one outlined button at the right: EQUIP / SET UP. A brass
+   wash fading to the right on a hairline, never a panel or a filled slab. It comes in as the sequence
+   rests: the card rises, the picture settles, one light sweep crosses it. Transform and opacity only. */
+/* Its slot in the Debrief's column (screenPostmatch.js): in the unlock line's place from the start, clear
+   until the sequence rests, as the line is (here, not in postmatch.css: the slot shows only once this sheet is in). */
+.sh-post__reveal {
+  margin: calc(16 * var(--u)) 0 0;
+  transition: opacity 250ms linear;
+}
+.sh-post:not([data-phase='rest']) .sh-post__reveal {
+  opacity: 0;
+}
+/* The Debrief's daily line (screenPostmatch.js): the unlock line's brass caps, clear until the rest. */
+.sh-post__daily {
+  margin: calc(12 * var(--u)) 0 0;
+  color: var(--sh-accent);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  transition: opacity 250ms linear;
+}
+.sh-post:not([data-phase='rest']) .sh-post__daily {
+  opacity: 0;
+}
+.sh-rv {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: calc(14 * var(--u));
+  padding: calc(10 * var(--u)) calc(10 * var(--u)) calc(10 * var(--u)) 0;
+  background: linear-gradient(to right, rgba(201, 166, 107, 0.16), rgba(201, 166, 107, 0.04) 62%, rgba(201, 166, 107, 0));
+  box-shadow: inset 0 1px 0 rgba(201, 166, 107, 0.55);
+  pointer-events: auto;
+}
+.sh-rv__pic {
+  position: relative;
+  width: calc(140 * var(--u));
+  height: calc(58 * var(--u));
+  overflow: hidden;
+}
+.sh-rv__art {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+/* A camo on the gun in use: the finish the engine bakes, masked to the gun's render, and the render over
+   it, brightened and multiplied, so the gun's own shading lies on the paint. */
+.sh-rv__gun {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  isolation: isolate;
+}
+.sh-rv__paint {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background-repeat: repeat;
+  background-size: calc(30 * var(--u)) calc(30 * var(--u));
+  -webkit-mask: var(--sh-rv-mask) center / contain no-repeat;
+  mask: var(--sh-rv-mask) center / contain no-repeat;
+}
+.sh-rv__render {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: brightness(1.75) contrast(1.1);
+  mix-blend-mode: multiply;
+}
+.sh-rv__card {
+  display: block;
+  width: calc(76 * var(--u));
+  height: calc(50 * var(--u));
+  border-radius: var(--bl-radius-1);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22), 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+.sh-rv__plate {
+  padding: calc(6 * var(--u)) calc(10 * var(--u));
+  color: var(--bl-color-text);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-title);
+  letter-spacing: var(--bl-track-title);
+  line-height: var(--bl-leading-title);
+  text-transform: uppercase;
+  white-space: nowrap;
+  box-shadow: inset 0 1px 0 var(--sh-accent), inset 0 -1px 0 var(--sh-accent);
+}
+.sh-rv__slot {
+  display: flex;
+  align-items: center;
+  gap: calc(6 * var(--u));
+  color: var(--bl-color-text);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-num);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-num);
+}
+.sh-rv__slot .sh-ui-icon {
+  width: calc(26 * var(--u));
+  height: calc(26 * var(--u));
+  color: var(--sh-accent);
+}
+/* One light band across the picture as it lands. */
+.sh-rv__sweep {
+  position: absolute;
+  top: -20%;
+  left: 0;
+  width: 34%;
+  height: 140%;
+  background: linear-gradient(to right, rgba(255, 238, 205, 0), rgba(255, 238, 205, 0.4), rgba(255, 238, 205, 0));
+  transform: translate3d(-130%, 0, 0) skewX(-18deg);
+  pointer-events: none;
+}
+.sh-rv__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: calc(3 * var(--u));
+}
+.sh-rv__kicker,
+.sh-rv__more,
+.sh-rv__note {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.sh-rv__kicker {
+  color: var(--sh-accent);
+}
+.sh-rv__more,
+.sh-rv__note {
+  color: var(--bl-color-text-3);
+}
+.sh-rv__name {
+  overflow: hidden;
+  color: var(--bl-color-text);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-title);
+  letter-spacing: var(--bl-track-item);
+  line-height: var(--bl-leading-title);
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+/* EQUIP: outlined in brass with the motif's notch; brass-washed under the pointer or the focus; once
+   worn it reads EQUIPPED in the quiet ink. */
+.sh-rv__equip {
+  --sh-notch: calc(6 * var(--u));
+  min-width: calc(86 * var(--u));
+  height: calc(36 * var(--u));
+  padding: 0 calc(12 * var(--u));
+  border: 0;
+  color: var(--bl-color-text);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--sh-accent);
+  clip-path: polygon(var(--sh-notch) 0, 100% 0, 100% 100%, 0 100%, 0 var(--sh-notch));
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background-color 160ms var(--sh-ease), color 160ms var(--sh-ease);
+}
+.sh-rv__equip:hover:not(:disabled),
+.sh-rv__equip:focus-visible:not(:disabled) {
+  outline: none;
+  background: rgba(201, 166, 107, 0.22);
+}
+.sh-rv__equip:focus {
+  outline: none;
+}
+.sh-rv__equip:disabled {
+  cursor: default;
+}
+.sh-rv.is-pending .sh-rv__equip {
+  color: var(--bl-color-text-2);
+}
+.sh-rv.is-equipped .sh-rv__equip {
+  color: var(--bl-color-text-3);
+  box-shadow: inset 0 0 0 1px rgba(236, 234, 230, 0.24);
+}
+
+/* The entrance, once, as the sequence rests (and none on a skip, a seek or under reduced motion). */
+.sh-rv.is-in.is-playing {
+  animation: sh-rv-in 460ms var(--sh-ease) both;
+}
+.sh-rv.is-in.is-playing .sh-rv__art {
+  animation: sh-rv-land 620ms 80ms var(--sh-ease) both;
+}
+.sh-rv.is-in.is-playing .sh-rv__sweep {
+  animation: sh-rv-sweep 900ms 260ms ease-in-out both;
+}
+@keyframes sh-rv-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, calc(8 * var(--u)), 0);
+  }
+}
+@keyframes sh-rv-land {
+  from {
+    opacity: 0;
+    transform: scale(1.14);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(0.98);
+  }
+}
+@keyframes sh-rv-sweep {
+  to {
+    transform: translate3d(330%, 0, 0) skewX(-18deg);
+  }
+}
+
+/* In a compact window (on its side, 540 px tall or less) the picture and the button take less room. */
+@media (orientation: landscape) and (max-height: 540px) {
+  .sh-rv {
+    gap: calc(10 * var(--u));
+    padding: calc(6 * var(--u)) calc(6 * var(--u)) calc(6 * var(--u)) 0;
+  }
+  .sh-rv__pic {
+    width: calc(104 * var(--u));
+    height: calc(44 * var(--u));
+  }
+  .sh-rv__equip {
+    min-width: calc(80 * var(--u));
+    height: calc(32 * var(--u));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sh-post__reveal,
+  .sh-post__daily {
+    transition-duration: 0s;
+  }
+  .sh-rv.is-in.is-playing,
+  .sh-rv.is-in.is-playing .sh-rv__art,
+  .sh-rv.is-in.is-playing .sh-rv__sweep {
+    animation: none;
+  }
+}

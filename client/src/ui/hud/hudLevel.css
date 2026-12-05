@@ -1,0 +1,125 @@
+/* The level stamp (levelStamp.js, CONTRACT 9.13): in the progression lane under the minimap, where the
+   challenge toast stands (it waits meanwhile). The new level in the emblem's notched frame, LEVEL UP
+   over what it unlocks, a brass rule under both; on the HUD's lane scrim, never a panel. Motion is
+   transform and opacity only (the entrance, the numeral settling, the rule drawing). */
+.hud-lvl {
+  --hud-lvl-notch: calc(var(--hud-px) * 10);
+  position: absolute;
+  left: 0;
+  top: calc(var(--hud-px) * 182);
+  display: flex;
+  align-items: center;
+  gap: calc(var(--hud-px) * 14);
+  width: calc(var(--hud-m) + var(--hud-px) * 268);
+  padding: calc(var(--hud-px) * 10) calc(var(--hud-px) * 24) calc(var(--hud-px) * 14) var(--hud-m);
+  background: linear-gradient(to right, rgba(6, 8, 10, 0.62), rgba(6, 8, 10, 0.4) 68%, rgba(6, 8, 10, 0));
+  text-shadow: var(--hud-shadow);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity var(--bl-dur-base) var(--bl-ease), visibility 0s linear var(--bl-dur-base);
+}
+.hud-lvl.is-active {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity var(--bl-dur-base) var(--bl-ease);
+}
+.hud-lvl.is-active.is-held {
+  opacity: 0;
+}
+.hud-lvl__frame {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--hud-px) * 78);
+  height: calc(var(--hud-px) * 78);
+  overflow: hidden;
+  color: var(--hud-text);
+  background:
+    linear-gradient(to bottom right, transparent calc(50% - 1px), var(--hud-accent) calc(50% - 1px), var(--hud-accent) calc(50% + 1px), transparent calc(50% + 1px)) 0 0 / var(--hud-lvl-notch) var(--hud-lvl-notch) no-repeat,
+    linear-gradient(to bottom, rgba(201, 166, 107, 0.2), rgba(201, 166, 107, 0.04));
+  box-shadow: inset 0 0 0 calc(var(--hud-hair) * 2) var(--hud-accent);
+  clip-path: polygon(var(--hud-lvl-notch) 0, 100% 0, 100% 100%, 0 100%, 0 var(--hud-lvl-notch));
+}
+.hud-lvl__n {
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-num);
+  font-size: var(--bl-size-hud-l);
+  font-weight: var(--bl-weight-title);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--bl-leading-title);
+  /* A size up from the HUD's largest figure (a static scale: the frame's own transform is the animation). */
+  transform: scale(1.5);
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6);
+}
+
+.hud-lvl__words {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--hud-px) * 4);
+}
+.hud-lvl__kicker {
+  color: var(--hud-accent);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-num);
+  font-size: var(--bl-size-hud-m);
+  font-weight: var(--bl-weight-title);
+  letter-spacing: var(--bl-track-title);
+  line-height: var(--bl-leading-title);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+/* Up to two lines, never cut: "Hazard Stripe player card unlocked" (the longest) and "Crimson camo unlocked" both read whole. */
+.hud-lvl__unlock {
+  max-height: calc(var(--bl-size-label) * var(--bl-leading-line) * 2);
+  overflow: hidden;
+  color: var(--hud-text);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+.hud-lvl__rule {
+  position: absolute;
+  left: var(--hud-m);
+  right: calc(var(--hud-px) * 24);
+  bottom: calc(var(--hud-px) * 6);
+  height: var(--hud-hair);
+  background: linear-gradient(to right, var(--hud-accent), rgba(201, 166, 107, 0));
+  transform-origin: left center;
+}
+
+/* The challenge toast steps aside at once while the stamp holds the lane (progressToast.js is-yield): never under it. */
+.hud-ptoast.is-yield {
+  opacity: 0;
+  visibility: hidden;
+  transition: none;
+}
+/* The Daily set beat (progressToast.js is-set): the toast in brass, the day's reward. */
+.hud-ptoast.is-set {
+  background: linear-gradient(to right, rgba(201, 166, 107, 0.36), rgba(201, 166, 107, 0.14) 70%, rgba(201, 166, 107, 0));
+}
+.hud-ptoast.is-set .hud-ptoast__title,
+.hud-ptoast.is-set .hud-ptoast__count {
+  color: var(--hud-accent);
+}
+.hud-ptoast.is-set .hud-ptoast__fill {
+  background: var(--hud-accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-lvl,
+  .hud-lvl.is-active {
+    transition: none;
+  }
+  .hud-lvl__rule {
+    transform: none;
+  }
+}

@@ -429,7 +429,7 @@ export function makeProfile(o = {}) {
 }
 
 /** XP lines of a good match (x0.25 when bots-only), challenge lines appended. */
-function xpLines({ kills, assists, won, firstOfDay, streakDays, challenges, botsOnly, held }) {
+function xpLines({ kills, assists, won, firstOfDay, streakDays, challenges, botsOnly }) {
   const k = botsOnly ? 0.25 : 1;
   const lines = [
     { key: 'kills', label: 'Kills', count: kills, xp: Math.round(kills * 100 * k), held: false },
@@ -439,7 +439,8 @@ function xpLines({ kills, assists, won, firstOfDay, streakDays, challenges, bots
   lines.push({ key: 'complete', label: 'Match complete', count: 1, xp: Math.round(250 * k), held: false });
   if (firstOfDay && !botsOnly) lines.push({ key: 'firstOfDay', label: 'First match of the day', count: 1, xp: 750, held: false });
   if (streakDays >= 2 && firstOfDay && !botsOnly) lines.push({ key: 'streak', label: `Streak day ${streakDays}`, count: streakDays, xp: Math.min(600, 100 * (streakDays - 1)), held: false });
-  if (!botsOnly) for (const c of challenges) if (c.done && c.before < c.target) lines.push({ key: 'challenge', label: c.label, count: 1, xp: c.xp, held });
+  // A guest's challenge XP is paid as an account's since 2026-11-29 (progression): never held.
+  if (!botsOnly) for (const c of challenges) if (c.done && c.before < c.target) lines.push({ key: 'challenge', label: c.label, count: 1, xp: c.xp, held: false });
   // As the server: a line that earned nothing is not sent.
   return lines.filter((l) => l.xp > 0);
 }
@@ -458,7 +459,7 @@ export function makeProgress(o = {}) {
     const [id, label, target, xp] = DAILY[i];
     return { id, label, period: 'daily', before, after: Math.min(target, after), target, done: after >= target, xp };
   });
-  const lines = xpLines({ kills: o.kills ?? 24, assists: o.assists ?? 6, won: o.won ?? true, firstOfDay: o.firstOfDay ?? true, streakDays: o.streakDays ?? 4, challenges, botsOnly: !!o.botsOnly, held });
+  const lines = xpLines({ kills: o.kills ?? 24, assists: o.assists ?? 6, won: o.won ?? true, firstOfDay: o.firstOfDay ?? true, streakDays: o.streakDays ?? 4, challenges, botsOnly: !!o.botsOnly });
   const gained = lines.reduce((n, l) => n + (l.held ? 0 : l.xp), 0);
   const xpAfter = xpBefore + gained;
   const levelAfter = levelInfo(xpAfter).level;

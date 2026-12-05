@@ -206,3 +206,25 @@
 .sh-room__note.is-invalid {
   color: #cf8f84;
 }
+
+/* The daily set (progression): under today's three, on a brass hairline, its name in the display caps; done,
+   it keeps the brass (the set is the day's reward, not a row that greys out). In this sheet, which the shell
+   loads, as the rest of the panel's rules (tests/build-size: a lazy panel has no sheet of its own). */
+.sh-chl__set {
+  margin-top: calc(4 * var(--u));
+  padding-bottom: calc(14 * var(--u));
+  box-shadow: inset 0 1px 0 rgba(201, 166, 107, 0.5);
+}
+.sh-chl__set .sh-chl__name {
+  color: var(--sh-accent);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  text-transform: uppercase;
+}
+.sh-chl__set.is-done .sh-chl__name,
+.sh-chl__set.is-done .sh-chl__xp {
+  color: var(--sh-accent);
+}

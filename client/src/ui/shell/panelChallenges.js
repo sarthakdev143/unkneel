@@ -1,15 +1,25 @@
 // Challenges (CONTRACT 9.12): Home's CHALLENGES tile opens this small dialog. Today's challenges
 // (at most three) and, when the server has them, this week's: each a row with its name, "N / M", the
 // XP it pays and its progress as a bar under it; a done one says "Done" with a check mark. Never a
-// checkbox (an empty square read as something to tick). Each group says when it resets. Nothing to
-// press but the ✕ (Esc, a pad's B).
+// checkbox (an empty square read as something to tick). Each group says when it resets. Under today's
+// three, the daily set (progression, 2026-11-29): "All three", what is left ("2 to go") or Done, and
+// what finishing the set pays (DAILY_SET_XP). Nothing to press but the ✕ (Esc, a pad's B).
 
 import './challenges.css';
 import { EV } from '../../../../shared/events.js';
 import { h, setClass } from './dom.js';
 import { dialog } from './frame.js';
 import { uiIcon } from './phosphor.js';
+import { DAILY_SET_XP } from '../../../../shared/progression.js';
 import { challengeGroups, formatXp } from './model.js';
+
+/** The daily set row: what all three pay (DAILY_SET_XP), whether today's is done, how many are left. @param {any} profile */
+export function dailySet(profile) {
+  const days = profile && Array.isArray(profile.challenges) ? profile.challenges.filter((c) => c.period === 'daily') : [];
+  if (!days.length) return null;
+  const left = days.filter((c) => !c.done).length;
+  return { xp: DAILY_SET_XP, done: left === 0, left };
+}
 
 const EMPTY = 'Challenges show up once the server answers.';
 
@@ -32,17 +42,28 @@ export function createChallengesPanel(ctx, shell) {
     ]);
   }
 
+  /** The daily set: all three done pays the bonus once. */
+  function setRow(set) {
+    const count = set.done ? [uiIcon('check', 'sh-chl__check'), h('span', { text: 'Done' })] : [h('span', { text: `${set.left} to go` })];
+    return h(`div.sh-chl__row.sh-chl__set${set.done ? '.is-done' : ''}`, { role: 'listitem' }, [
+      h('span.sh-chl__name', { text: 'All three' }),
+      h('span.sh-chl__count.sh-num', null, count),
+      h('span.sh-chl__xp.sh-num', { text: `+${formatXp(set.xp)} XP` }),
+    ]);
+  }
+
   function paint() {
     const profile = ctx.game?.getProfile?.() || null;
     const groups = challengeGroups(profile, Date.now());
-    const next = JSON.stringify(groups.map((g) => [g.title, g.resets, g.rows.map((c) => [c.id, c.label, c.progress, c.target, c.xp, c.done])]));
+    const set = dailySet(profile);
+    const next = JSON.stringify([set, groups.map((g) => [g.title, g.resets, g.rows.map((c) => [c.id, c.label, c.progress, c.target, c.xp, c.done])])]);
     if (next === key) return;
     key = next;
     list.replaceChildren(
       ...groups.map((g) =>
         h(`section.sh-chl__group.sh-chl__group--${g.period}`, { 'aria-label': g.title }, [
           h('div.sh-chl__head', null, [h('span.sh-chl__title', { text: g.title }), h('span.sh-chl__resets', { text: g.resets })]),
-          h('div.sh-chl__rows', { role: 'list' }, g.rows.map(row)),
+          h('div.sh-chl__rows', { role: 'list' }, [...g.rows.map(row), ...(g.period === 'daily' && set ? [setRow(set)] : [])]),
         ]),
       ),
     );

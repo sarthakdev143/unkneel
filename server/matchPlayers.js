@@ -114,6 +114,11 @@ export function createMatchPlayer(match, roomPlayer) {
     live: null,
     /** @type {Record<string, number>} challenge id -> progress last sent in a tick */
     liveSent: {},
+    /** XP its kills earned so far, priced as each happened (rules.js xpForKill); and how many kills that covers. */
+    killXp: 0,
+    killXpCount: 0,
+    /** The live level of a human (accounts.liveXp: its XP and level at the match start); null for bots. */
+    liveXp: null,
     /** Live-phase ms this human had a body (sampled once a second, ruling A5). */
     liveMs: 0,
     /** Of those, the ms another human (a different person) with a body was in the match too. */

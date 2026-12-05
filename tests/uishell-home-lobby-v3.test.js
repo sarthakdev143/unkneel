@@ -486,8 +486,11 @@ test('home v4: eight things: the logo, the chip and the gear, PLAY (the one fill
     assert.equal(textOf(one(item(screen, 'profile'), 'sh-emblem__n')), '14', 'the level emblem');
     assert.ok(one(screen.el, 'sh-home__status').classList.contains('is-hidden'), 'nothing is wrong: no status line');
     const words = visibleText(screen.el);
-    for (const gone of [/up to 12/i, /Join a public/, /\bv\d+\.\d/, /\d+ ms/, /\[Enter\]/, /\bXP\b/, /Next/, /Daily/, /Guest/, /streak/i, /Enter a callsign/, /New mode/i])
+    for (const gone of [/up to 12/i, /Join a public/, /\bv\d+\.\d/, /\d+ ms/, /\[Enter\]/, /Next/, /Daily/, /Guest/, /streak/i, /Enter a callsign/, /New mode/i])
       assert.doesNotMatch(words, gone, `cut from Home: ${gone}`);
+    // progression (2026-11-29): XP is said once, in the next unlock pull under the chip, never anywhere else.
+    assert.equal(words.match(/\bXP\b/g)?.length, 1, 'one XP: the pull');
+    assert.match(textOf(one(screen.el, 'sh-home__pulltext')), /^[\d,]+ XP to /);
     assert.equal(screen.el.querySelectorAll('input').length, 0, 'no callsign field on Home');
     for (const gone of ['sh-menu__kicker', 'sh-menu__playsub', 'sh-menu__daily', 'sh-menu__foot', 'sh-me__xp', 'sh-mid__callsign']) assert.equal(all(screen.el, gone).length, 0, gone);
   });
@@ -552,16 +555,23 @@ test('home v4: LOADOUT shows the primary (its silhouette and name); CHALLENGES c
     store.loadout = { ...DEFAULT_LOADOUT, primary: 'longbow' };
     events.emit(EV.LOADOUT_CHANGED, {});
     assert.equal(textOf(one(loadout, 'sh-home__gun')), 'Longbow .338');
-    const badge = one(item(screen, 'challenges'), 'sh-count');
-    assert.equal(textOf(badge), '2', 'two of today\'s challenges left (the weekly one is not counted)');
-    assert.equal(badge.classList.contains('is-hidden'), false);
+    // progression: today's dailies as bars (the weekly one is not one of them) and the time to the reset.
+    const tile = item(screen, 'challenges');
+    assert.match(textOf(one(tile, 'sh-home__dayline')), /^2 left · \d+h \d+m$/, 'two of today\'s challenges left, and when new ones come');
+    const bars = all(tile, 'sh-home__day');
+    assert.deepEqual(bars.map((b) => b.classList.contains('is-hidden')), [false, false, true], 'one bar a daily');
+    assert.equal(bars[0].firstChild.style.transform, 'scaleX(0.680)', '17 of 25');
+    assert.match(tile.getAttribute('aria-label'), /^Challenges: 2 of 2 left today, new ones in /);
   });
   const allDone = { ...GUEST, challenges: GUEST.challenges.map((c) => ({ ...c, done: true })) };
   await withScreen(homeV4({ profile: allDone }), ({ screen }) => {
-    assert.ok(one(item(screen, 'challenges'), 'sh-count').classList.contains('is-hidden'), 'nothing left: no badge');
+    const tile = item(screen, 'challenges');
+    assert.match(textOf(one(tile, 'sh-home__dayline')), /^All done · /, 'all done, and when new ones come');
+    assert.ok(all(tile, 'sh-home__day').slice(0, 2).every((b) => b.classList.contains('is-done')));
   });
   await withScreen(homeV4({ profile: null }), ({ screen }) => {
-    assert.ok(one(item(screen, 'challenges'), 'sh-count').classList.contains('is-hidden'), 'no profile: no badge');
+    assert.ok(one(item(screen, 'challenges'), 'sh-home__dayline').classList.contains('is-hidden'), 'no profile: no line');
+    assert.ok(one(screen.el, 'sh-home__pull').classList.contains('is-hidden'), 'no profile: no pull');
     assert.ok(one(item(screen, 'profile'), 'sh-emblem').classList.contains('is-hidden'), 'no profile: no level');
   });
 });

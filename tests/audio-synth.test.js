@@ -556,3 +556,10 @@ test('the knife: a draw, a stab, three surfaces and a miss, short and never abov
   assert.ok(d['knife:miss'].at < d.swing.at * 0.5, `the miss is loudest at ${(d['knife:miss'].at * 1000).toFixed(0)} ms, the swing at ${(d.swing.at * 1000).toFixed(0)}`);
   assert.ok(mean(takes('knife:miss'), loudness) < swingLoud - 2, 'a tail sits under the swing');
 });
+
+// progression (2026-11-29, the owner's ruling): no synthesized level-up stinger. The level-up plays the
+// existing recorded ui:levelup until a recorded, licence-checked sound is chosen and approved by ear.
+test('catalogue: no ui:rankup (the level-up keeps the recorded ui:levelup)', () => {
+  assert.equal(byId.has('ui:rankup'), false);
+  assert.ok(byId.has('ui:levelup'));
+});

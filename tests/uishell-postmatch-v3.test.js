@@ -29,6 +29,7 @@ const mod = canStubCss
       timeline: await import('../client/src/ui/shell/rewardTimeline.js'),
       fixtures: await import('../client/src/ui/shell/dev/fixtures.js'),
       progression: await import('../shared/progression.js'),
+      model: await import('../client/src/ui/shell/model.js'),
     }
   : null;
 const css = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
@@ -150,6 +151,7 @@ test('debrief timing: everything is up at once; the XP fills by 3 s; LEVEL UP on
     assert.equal(screen.phase(), 'rest', 'done within 3 s of the screen showing');
     assert.ok(screen.el.classList.contains('is-levelup'), 'LEVEL UP');
     assert.equal(sounds.filter((s) => s === 'levelup').length, 1, 'one sting, however many levels');
+    assert.equal(sounds.filter((s) => s === 'rankup').length, 0, 'no synthesized stinger');
     assert.equal(q('.sh-post__fill').style.transform, `scaleX(${(() => {
       const info = mod.progression.levelInfo(mod.fixtures.makeProgress({ level: 4, frac: 0.9, kills: 60 }).xpAfter);
       return (info.into / info.need).toFixed(4);
@@ -242,11 +244,12 @@ test('debrief keys and pad: Up / Down walk the XP bar and the buttons, PLAY AGAI
     run(3000);
     assert.equal(focusName(dom), 'Play again');
     const walk = [];
-    for (const k of ['ArrowDown', 'ArrowDown', 'ArrowUp', 'ArrowUp', 'ArrowUp']) {
+    for (const k of ['ArrowDown', 'ArrowDown', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp']) {
       dom.pad(k);
       walk.push(focusName(dom));
     }
-    assert.deepEqual(walk, ['Scoreboard', 'Main menu', 'Scoreboard', 'Play again', 'xp']);
+    // progression: the match unlocked the Dusk card, so its reveal's EQUIP stands between the XP bar and the buttons.
+    assert.deepEqual(walk, ['Scoreboard', 'Main menu', 'Scoreboard', 'Play again', 'Equip Dusk', 'xp']);
   });
 });
 
@@ -301,7 +304,7 @@ test('debrief: no progress yet holds no XP bar (never a spinner); a degraded sto
   await withPost({ progress: { level: 4, frac: 0.9, kills: 60 }, reduced: true }, ({ screen, sounds }) => {
     screen.update();
     assert.equal(screen.phase(), 'rest');
-    assert.deepEqual(sounds.filter((s) => s === 'levelup' || s === 'xp'), []);
+    assert.deepEqual(sounds.filter((s) => s === 'levelup' || s === 'rankup' || s === 'xp'), []);
   });
 });
 
@@ -367,24 +370,28 @@ test('debrief polish 4: the unlock line waits for the rest, then comes in with o
   await withPost({ progress: unlocking }, ({ q, screen, run, sounds }) => {
     run(400);
     assert.equal(screen.phase(), 'xp');
-    assert.equal(q('.sh-post__unlock').hidden, false, 'in its place from the start (nothing moves when it shows)');
+    assert.equal(q('.sh-post__reveal').hidden, false, 'the reveal in its place from the start (nothing moves when it shows)');
+    assert.equal(q('.sh-post__unlock').hidden, true, 'the line it stands in for steps aside');
+    assert.equal(q('.sh-rv').classList.contains('is-in'), false, 'not in yet');
     assert.deepEqual(sounds.filter((s) => s === 'unlock'), [], 'not yet');
     run(2600);
     assert.equal(screen.phase(), 'rest');
-    assert.deepEqual(sounds.filter((s) => s === 'unlock'), ['unlock'], 'at the rest, once');
+    assert.deepEqual(sounds.filter((s) => s === 'unlock'), [], 'the reveal comes in silent: no synthesised sound (recorded only, 2026-11-30)');
+    assert.ok(q('.sh-rv').classList.contains('is-in') && q('.sh-rv').classList.contains('is-playing'), 'the reveal comes in, played');
     run(1000);
-    assert.deepEqual(sounds.filter((s) => s === 'unlock'), ['unlock'], 'and never again');
-    assert.ok(sounds.indexOf('levelup') < sounds.indexOf('unlock'), 'after the sting');
+    assert.deepEqual(sounds.filter((s) => s === 'unlock'), [], 'and never after');
+    assert.deepEqual(sounds.filter((s) => s === 'levelup'), ['levelup'], 'the recorded level-up sting, once');
   });
-  await withPost({ progress: {} }, ({ screen, run, sounds }) => {
+  await withPost({ progress: {} }, ({ q, screen, run, sounds }) => {
     run(3000);
     assert.equal(screen.phase(), 'rest');
-    assert.equal(sounds.includes('unlock'), mod.fixtures.makeProgress({}).unlocked.length > 0, 'only when something was unlocked');
+    assert.equal(sounds.includes('unlock'), q('.sh-post__unlock').hidden === false, "only main's unlock line (no reveal) keeps its unlock");
   });
   await withPost({ progress: { level: 20, frac: 0.1, kills: 2 } }, ({ q, screen, run, sounds }) => {
     run(3000);
     assert.equal(screen.phase(), 'rest');
     assert.equal(q('.sh-post__unlock').hidden, true, 'nothing unlocked: no line');
+    assert.equal(q('.sh-post__reveal').hidden, true, 'and no reveal');
     assert.deepEqual(sounds.filter((s) => s === 'unlock'), [], 'and no sound');
   });
   await withPost({ progress: unlocking }, ({ screen, run, sounds, dom }) => {
@@ -404,5 +411,98 @@ test('debrief polish 4: the unlock line waits for the rest, then comes in with o
     run(100);
     assert.equal(screen.phase(), 'rest');
     assert.deepEqual(sounds.filter((s) => s === 'unlock'), [], 'a viewer seek: silent');
+  });
+});
+
+// progression (2026-11-29): the next unlock pull under the XP bar, and the unlock reveal in the unlock
+// line's place: the thing itself, its name, EQUIP (one press for the next match); PLAY AGAIN untouched.
+test('debrief progression: "N XP to <next unlock>" on its small bar moves with the fill; the reveal names the unlock and EQUIP sends it once', opts, async () => {
+  await withPost({}, ({ q, run, prog, events, dom }) => {
+    run(3000);
+    const pull = textOf(q('.sh-post__pulltext'));
+    assert.match(pull, /^[\d,]+ XP to .+$/);
+    const after = Math.max(prog.xpBefore, prog.xpAfter);
+    const want = mod.model.unlockPull(after);
+    assert.equal(pull, want.text, 'the reward after the match\'s XP');
+    assert.equal(q('.sh-post__pullfill').style.transform, `scaleX(${want.fraction.toFixed(3)})`);
+    assert.equal(textOf(q('.sh-rv__kicker')), 'Unlocked');
+    assert.equal(textOf(q('.sh-rv__name')), 'Dusk');
+    assert.equal(textOf(q('.sh-rv__more')), `Player card · +${prog.unlocked.length - 1} more`);
+    const sent = [];
+    events.on(EV.UI_EQUIP, (p) => sent.push(p));
+    dom.tap(q('.sh-rv__equip'));
+    dom.tap(q('.sh-rv__equip'));
+    assert.deepEqual(sent, [{ kind: 'card', id: 'card_dusk' }]);
+    assert.equal(textOf(q('.sh-post__again .sh-fill__label')), 'Play again', 'PLAY AGAIN is untouched');
+  });
+  // Mid-fill the pull counts with the bar.
+  await withPost({ progress: { level: 4, frac: 0.2, kills: 30 } }, ({ q, run }) => {
+    run(500);
+    const early = textOf(q('.sh-post__pulltext'));
+    run(2600);
+    assert.notEqual(textOf(q('.sh-post__pulltext')), early, 'the XP to go moves as the bar fills');
+  });
+  // A skip: the reveal stands, never played.
+  await withPost({ progress: { level: 4, frac: 0.9, kills: 60 } }, ({ q, screen, run, dom }) => {
+    run(600);
+    dom.key('x', { code: 'KeyX' });
+    run(50);
+    assert.equal(screen.phase(), 'rest');
+    assert.ok(q('.sh-rv').classList.contains('is-in'));
+    assert.equal(q('.sh-rv').classList.contains('is-playing'), false, 'a skip: it simply stands');
+  });
+});
+
+test('debrief progression: the level-up beat stays clean: no flash along the bar, no landing, the recorded sting', opts, async () => {
+  await withPost({ progress: { level: 4, frac: 0.9, kills: 60 } }, ({ q, run, screen, sounds }) => {
+    run(3000);
+    assert.ok(screen.el.classList.contains('is-levelup'));
+    assert.equal(q('.sh-post__bar').classList.contains('is-flash'), false);
+    assert.equal(screen.el.classList.contains('is-rankup'), false);
+    assert.equal(sounds.filter((s) => s === 'levelup').length, 1);
+  });
+});
+
+// progression: a challenge the match finished (a win or a match played: those never tick live) and the
+// daily set say so on the surface, once the sequence rests, with one "complete" (silent on a skip).
+test('debrief progression: a daily done in the match gets one line at rest ("Daily set complete" first), with one complete', opts, async () => {
+  let dailyCompletes = -1;
+  let setCompletes = -1;
+  const daily = (o) => {
+    const p = mod.fixtures.makeProgress({ level: 20, frac: 0.1, kills: 4, ...o });
+    return p;
+  };
+  // A daily finished in this match (no unlock): its line, and the chirp at the rest.
+  await withPost({ progress: { level: 20, frac: 0.1, kills: 4, challenges: [[1, 7, 8]] } }, async ({ q, screen, run, sounds, prog }) => {
+    await screen.ready();
+    assert.equal(prog.unlocked.length, 0);
+    const done = prog.challenges.find((c) => c.done && c.before < c.target);
+    run(3000);
+    assert.equal(screen.phase(), 'rest');
+    assert.equal(textOf(q('.sh-post__daily')), `Daily done · ${done.label} · +${done.xp} XP`);
+    assert.equal(q('.sh-post__daily').hidden, false);
+    // The report's honours chirp too (SUMMARY): the daily line adds none (no synthesised sound, 2026-11-30).
+    dailyCompletes = sounds.filter((s) => s === 'complete').length;
+  });
+  // The set beats a single challenge; with an unlock too, the reveal's sound is the rest's one sound.
+  await withPost({ progress: null }, async ({ q, screen, run, sounds, setProgress }) => {
+    const p = daily({ level: 4, frac: 0.9, kills: 60, challenges: [[1, 7, 8]] });
+    p.lines.push({ key: 'dailySet', label: 'Daily set complete', count: 1, xp: 1000, held: false });
+    setProgress(p);
+    screen.update();
+    await screen.ready();
+    run(3200);
+    assert.equal(textOf(q('.sh-post__daily')), 'Daily set complete · +1,000 XP');
+    assert.equal(sounds.filter((s) => s === 'unlock').length, 0, 'the reveal: silent');
+    setCompletes = sounds.filter((s) => s === 'complete').length;
+  });
+  // Nothing finished: no line.
+  await withPost({ progress: { level: 20, frac: 0.1, kills: 4, challenges: [[0, 3, 5]] } }, async ({ q, screen, run, sounds }) => {
+    await screen.ready();
+    run(3000);
+    assert.equal(q('.sh-post__daily').hidden, true);
+    const base = sounds.filter((s) => s === 'complete').length;
+    assert.equal(dailyCompletes, base, 'the daily line: no synthesised complete of its own');
+    assert.equal(setCompletes, base, 'the set line: none either');
   });
 });

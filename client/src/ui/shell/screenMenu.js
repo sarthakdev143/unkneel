@@ -6,16 +6,18 @@
 //     game's main mode). A press goes straight into a match: PLAY itself reads "FINDING MATCH · 0:07"
 //     on one line in its title's row, and a small ✕ at the card's right, on that line, cancels. In its
 //     card a small second button, TEAM DEATHMATCH, is a Team Deathmatch Quick Play;
-//   - under PLAY a 2 x 2 grid of tiles: LOADOUT (the primary's engine render and name), CHALLENGES (a
-//     count of today's unfinished ones), PRIVATE ROOM (create, or join with a code, in one panel)
-//     and TRAINING (the firing range);
+//   - under PLAY a 2 x 2 grid of tiles: LOADOUT (the primary's engine render and name), CHALLENGES
+//     (today's three as bars and "2 left · 9h 12m", the time to the 00:00 UTC reset; progression),
+//     PRIVATE ROOM (create, or join with a code, in one panel) and TRAINING (the firing range);
+//   - under the profile chip, one quiet line: the next unlock, "1,240 XP to Crimson camo", on a small
+//     bar (progression: the "one more match" pull);
 //   - a status line, only when something is wrong (no server, reconnecting, offline);
 //   - "Update available · Refresh" under it, only when the server serves a newer client than this
 //     tab runs (updateLine.js);
 //   - the first session (ui/onboarding.js): PLAY pulses once, the first time Home shows to a browser
 //     that has never loaded a match; after a rough first match, one quiet line under the grid
 //     suggests Training, once (never a modal).
-// Nothing else: no kicker, no sentences, no XP, no key hints, no ping, no version.
+// Nothing else: no kicker, no sentences, no key hints, no ping, no version.
 //
 // Keys and a pad (the d-pad arrives as the arrows, B as Esc, A clicks): the arrows walk the
 // screen as it is drawn (PLAY, the grid under it, the chip and the gear above); Esc cancels a
@@ -30,7 +32,7 @@ import { WEAPONS } from '../../../../shared/weapons.js';
 import { sanitizeLoadout } from '../../../../shared/loadouts.js';
 import { h, setText, setClass, focusEl } from './dom.js';
 import { uiIcon, avatarMark } from './phosphor.js';
-import { netStatusView, refreshHintDue, levelTrack, homeStatus, dailyLeft, formatClock } from './model.js';
+import { netStatusView, refreshHintDue, levelTrack, homeStatus, dailyTile, unlockPull, formatClock } from './model.js';
 import { playerCallsign, claimCallsign } from './callsign.js';
 import { armClick } from './menuNav.js';
 import { createLivingPlate, menuFlyover, coversFlyover, heldByWorld } from './livingPlate.js';
@@ -212,8 +214,12 @@ export function createMenuScreen(ctx, shell) {
   const gunArt = h('span.sh-home__art', { 'aria-hidden': 'true' });
   let gunId = '';
   const loadout = tile('loadout', 'Loadout', 'loadout', [gunArt, gunName], () => shell.openPanel('loadout'));
-  const badge = h('span.sh-count.sh-home__badge.is-hidden', { 'aria-hidden': 'true' });
-  const challenges = tile('challenges', 'Challenges', 'challenges', [badge], () => shell.openPanel('challenges'));
+  // Today's three as bars (each its progress, brass when done) and "2 left · 9h 12m" (progression).
+  const dayBars = [0, 1, 2].map(() => h('i.sh-home__day', null, [h('b.sh-home__dayfill')]));
+  const days = h('span.sh-home__days.is-hidden', { 'aria-hidden': 'true' }, dayBars);
+  const dayLine = h('span.sh-home__dayline.is-hidden', { 'aria-hidden': 'true' });
+  let dayKey = '';
+  const challenges = tile('challenges', 'Challenges', 'challenges', [days, dayLine], () => shell.openPanel('challenges'));
   const room = tile('private', 'Private room', 'room', [], () => shell.openPanel('room'));
   // Training opens in the page (CONTRACT 7.1 UI_TRAINING): no reload, no debug address.
   const training = tile('training', 'Training', 'training', [], () => emit(EV.UI_TRAINING, {}));
@@ -260,7 +266,12 @@ export function createMenuScreen(ctx, shell) {
   // A 40 Hz screen's one line (checkRefresh), under the chip: it covers nothing (firstrun-1: a toast sat on Training).
   const screenNote = h('p.sh-home__screen', { role: 'status', text: REFRESH_HINT });
   screenNote.hidden = true;
-  const corner = h('div.sh-home__corner.sh-block', { style: '--sh-i: 0' }, [profileBtn, gear, screenNote]);
+  // The next unlock (progression): "1,240 XP to Crimson camo" on a small bar, under the chip.
+  const pullText = h('span.sh-home__pulltext');
+  const pullFill = h('i.sh-home__pullfill');
+  const pull = h('p.sh-home__pull.is-hidden', null, [pullText, h('span.sh-home__pullbar', { 'aria-hidden': 'true' }, [pullFill])]);
+  let pullKey = '';
+  const corner = h('div.sh-home__corner.sh-block', { style: '--sh-i: 0' }, [profileBtn, gear, pull, screenNote]);
   let cardId = 'card_basic';
   let chipKey = '';
 
@@ -353,10 +364,32 @@ export function createMenuScreen(ctx, shell) {
   function paintAccount() {
     const profile = ctx.game?.getProfile?.() || null;
     paintChip(profile);
-    const left = dailyLeft(profile);
-    setText(badge, left > 0 ? String(left) : '');
-    setClass(badge, 'is-hidden', left <= 0);
-    challenges.setAttribute('aria-label', left > 0 ? `Challenges: ${left} left today` : 'Challenges');
+    const t = dailyTile(profile, Date.now());
+    const dk = t ? `${t.fills.map((f) => f.toFixed(3)).join(',')}|${t.done.join(',')}|${t.line}` : '';
+    if (dk !== dayKey) {
+      dayKey = dk;
+      setClass(days, 'is-hidden', !t);
+      setClass(dayLine, 'is-hidden', !t);
+      dayBars.forEach((bar, i) => {
+        setClass(bar, 'is-hidden', !t || i >= t.fills.length);
+        if (!t || i >= t.fills.length) return;
+        setClass(bar, 'is-done', t.done[i]);
+        bar.firstChild.style.transform = `scaleX(${t.fills[i].toFixed(3)})`;
+      });
+      if (t) setText(dayLine, t.line);
+      challenges.setAttribute('aria-label', t ? t.aria : 'Challenges');
+    }
+    const p = profile ? unlockPull(profile.xp) : null;
+    const pk = p ? `${p.text}|${p.fraction.toFixed(3)}` : '';
+    if (pk !== pullKey) {
+      pullKey = pk;
+      setClass(pull, 'is-hidden', !p);
+      setClass(corner, 'has-pull', !!p);
+      if (p) {
+        setText(pullText, p.text);
+        pullFill.style.transform = `scaleX(${p.fraction.toFixed(3)})`;
+      }
+    }
   }
 
   // ------------------------------------------------------------ keys ---

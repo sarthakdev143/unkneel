@@ -23,7 +23,13 @@ import { createVitals } from './vitals.js';
 import { createWiring } from './wiring.js';
 import { takeAudioContext } from '../core/audioContext.js';
 
-const UI_IDS = new Set(['hover', 'click', 'back', 'confirm', 'error', 'toggle', 'tick', 'xp', 'levelup', 'unlock', 'complete']);
+export const UI_IDS = new Set(['hover', 'click', 'back', 'confirm', 'error', 'toggle', 'tick', 'xp', 'levelup', 'unlock', 'complete']);
+/**
+ * Recorded or silent (the owner, 2026-11-30: silence beats synth): UI sounds with no recorded file yet. Their
+ * recipes never play: each is heard once its files are in SAMPLE_FILES and installed (`sampled`, a one-line
+ * manifest change), and nothing until then, nor if its files cannot be had.
+ */
+export const RECORDED_OR_SILENT = new Set(['ui:xp', 'ui:unlock', 'ui:complete']);
 const VOLUME_KEYS = ['volMaster', 'volEffects', 'volAmbience', 'volMusic', 'volUi', 'muted'];
 const NO_OPTS = Object.freeze({});
 /** The recorded sounds start loading after this long on the menu without a gesture. */
@@ -247,7 +253,12 @@ export function createAudio(opts = {}) {
         const canPlayType = opts.canPlayType || (typeof Audio !== 'undefined' ? (t) => new Audio().canPlayType(t) : null);
         samples = createSamples({ ac, bank, table, fetchImpl: opts.fetchImpl, canPlayType, timeoutMs: opts.timeoutMs, criticalMs: opts.criticalMs, onError: report });
       }
-      const deps = { graph, bank, isRunning, getWorld: () => ctx.world };
+      // audio.trace on|off: every voice started while on, with its buffer and the page time it is heard (a preview's sound track).
+      let trace = null;
+      const onVoice = (id, buffer, delay, gain, rate, bus) => {
+        if (trace) trace.push({ id, buffer, at: performance.now() + delay * 1000, gain, rate, bus });
+      };
+      const deps = { graph, bank, isRunning, getWorld: () => ctx.world, onVoice };
       player = createPlayer(deps);
       scene = createScene({ ...deps, player, music });
       vitals = createVitals({ ...deps, player });
@@ -303,6 +314,12 @@ export function createAudio(opts = {}) {
       if (reg) {
         reg('audio.play', (id, x, y, z) => api.play(String(id), x === undefined ? undefined : { x: Number(x), y: Number(y), z: Number(z) }));
         reg('audio.ids', () => api.getSoundIds());
+        reg('audio.trace', (cmd) => {
+          const was = trace;
+          if (cmd === 'on') trace = [];
+          else if (cmd === 'off') trace = null;
+          return was;
+        });
         reg('audio.unlock', () => unlock());
         reg('audio.voices', () => graph.voices.filter((v) => v.active).map((v) => ({ id: v.id, bus: v.bus, spatial: v.spatial, prio: v.prio, group: v.group, start: v.startTime, end: v.endTime })));
         reg('audio.stats', () => ({
@@ -384,6 +401,7 @@ export function createAudio(opts = {}) {
     /** @param {'hover'|'click'|'back'|'confirm'|'error'|'toggle'|'tick'|'xp'|'levelup'|'unlock'|'complete'} id */
     playUi(id) {
       if (!player || !UI_IDS.has(id)) return;
+      if (RECORDED_OR_SILENT.has(`ui:${id}`) && !bank.get(`ui:${id}`)?.sampled) return;
       if (id === 'hover' || id === 'tick' || id === 'xp') {
         // a pointer raking across a list must not machine-gun the hover tick
         const t = typeof performance !== 'undefined' ? performance.now() : 0;
