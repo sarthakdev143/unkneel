@@ -74,7 +74,8 @@ const body = (text, start, end) => {
 test('view probe wiring: setLighting gives the first-person scene the studio texture, and the sun colour to tint it', () => {
   const engine = source('../client/src/render/index.js');
   const setLighting = body(engine, 'function setLighting(', '\n  }\n');
-  assert.match(setLighting, /const env = sky\.apply\(p, fogColor, sun\.color\);/);
+  // (Or the stand-in, at engine init only: coldstart, tests/render-sky-standin.)
+  assert.match(setLighting, /const env = later \? sky\.standIn\(p\) : sky\.apply\(p, fogColor, sun\.color\);/);
   assert.match(setLighting, /viewScene\.environment = env\.viewTexture \|\| env\.texture;/, 'the view scene takes the studio, not the world sky');
   assert.doesNotMatch(setLighting, /viewScene\.environment = env\.texture;/);
 });

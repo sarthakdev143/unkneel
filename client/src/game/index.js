@@ -22,6 +22,7 @@ import { dirFromAngles } from '../../../shared/math.js';
 import { segmentBlockedBySmoke } from '../../../shared/ballistics.js';
 import { aimFeel, scopeOverlayFor, scopeZoomActiveFor } from '../../../shared/aimFeel.js';
 import { rayVsPlayer, createPlayerHit } from '../../../shared/sim/hitboxes.js';
+import { postureOffset } from '../../../shared/sim/posture.js';
 import { createRayHit } from '../../../shared/sim/world.js';
 import { selectableMaps } from '../../../shared/maps/index.js';
 import { createSession } from './session.js';
@@ -43,6 +44,17 @@ const NO_SCORES = Object.freeze([0, 0]);
 /**
  * @param {{loadOffline?: () => Promise<any>}} [opts] loadOffline: the authority's chunk (tests refuse it)
  */
+/**
+ * The app's call ahead of init, once the engine is up (CONTRACT 7.3 `prepare`, coldstart): on CrazyGames the
+ * platform's chunk is asked for now, not at this init (the boot's last steps), so the launch's Quick Play from Home
+ * never waits on its download (measured: queued 1.2 s behind the boot's other requests). init's import() of it is the
+ * same module, fetched once.
+ * @param {any} ctx
+ */
+export function prepare(ctx) {
+  if (ctx?.portal?.name === 'crazygames' && typeof ctx.portal.install === 'function') import('../platform/crazygames.js').catch(() => {});
+}
+
 export function createGame({ loadOffline = () => import('./offline.js') } = {}) {
   /** Shared by the files of this module. */
   const g = {
@@ -115,6 +127,7 @@ export function createGame({ loadOffline = () => import('./offline.js') } = {}) 
   let crosshair = null;
   const crosshairOut = { id: 0, enemy: false, distance: 0 };
   const playerHit = createPlayerHit();
+  const _poseOff = { x: 0, y: 0, z: 0 };
   const rayHit = createRayHit();
   const aim = { x: 0, y: 0, z: -1 };
   const offs = [];
@@ -238,7 +251,9 @@ export function createGame({ loadOffline = () => import('./offline.js') } = {}) 
     for (let i = 0; i < views.length; i++) {
       const v = views[i];
       if (!v.alive) continue;
-      if (rayVsPlayer(view.x, view.y, view.z, aim.x, aim.y, aim.z, best, v.x, v.y, v.z, v.flags & PFLAG.CROUCHED ? 1 : 0, playerHit, v.yaw, v.lean) && playerHit.t < best) {
+      // hitbox-pose: the head where its posture has it (the view's offset)
+      postureOffset(_poseOff, v.poseAhead || 0, v.poseRight || 0, v.poseUp || 0, v.yaw);
+      if (rayVsPlayer(view.x, view.y, view.z, aim.x, aim.y, aim.z, best, v.x, v.y, v.z, v.flags & PFLAG.CROUCHED ? 1 : 0, playerHit, v.yaw, v.lean, _poseOff.x, _poseOff.y, _poseOff.z) && playerHit.t < best) {
         best = playerHit.t;
         found = v;
       }

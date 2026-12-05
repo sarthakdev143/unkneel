@@ -271,3 +271,32 @@ test('interp: a first spawn hides the newcomer until the render time reaches it;
   assert.equal(interp.update(joinTime, 0.016).length, 0);
   assert.equal(interp.size(), 0);
 });
+
+test('interp (hitbox-sync): flagsAge is how far the drawn moment is past the snapshot the flags came from, flagsNext the next snapshot\'s flags', () => {
+  const CROUCHED = ALIVE | PFLAG.CROUCHED;
+  const { interp } = setup();
+  interp.push(snap(2, 1000, [player(2, 0)]), 1005);
+  interp.push(snap(4, 1040, [player(2, 0.4, { flags: CROUCHED })]), 1045);
+  let v = interp.update(1010, 0.016)[0];
+  assert.equal(v.flags, ALIVE, 'flags of the older snapshot');
+  assert.ok(Math.abs(v.flagsAge - 0.01) < 1e-9, `flagsAge ${v.flagsAge}`);
+  assert.equal(v.flagsNext, CROUCHED, 'the next snapshot shows the crouch');
+  v = interp.update(1039, 0.016)[0];
+  assert.ok(Math.abs(v.flagsAge - 0.039) < 1e-9);
+  // past the newest snapshot: its own flags, nothing next
+  v = interp.update(1050, 0.016)[0];
+  assert.equal(v.flags, CROUCHED);
+  assert.equal(v.flagsNext, CROUCHED);
+  assert.ok(Math.abs(v.flagsAge - 0.01) < 1e-9, `flagsAge ${v.flagsAge}`);
+});
+
+test('interp (hitbox-sync): a player first seen in the newer snapshot of the pair takes its flags with no age and nothing next', () => {
+  const { interp } = setup();
+  interp.push(snap(2, 1000, [player(3, 5)]), 1005);
+  interp.push(snap(4, 1040, [player(2, 0.4, { flags: ALIVE | PFLAG.CROUCHED }), player(3, 5)]), 1045);
+  const v = interp.update(1010, 0.016).find((x) => x.id === 2);
+  assert.ok(v, 'drawn from the newer snapshot');
+  assert.equal(v.flags, ALIVE | PFLAG.CROUCHED);
+  assert.equal(v.flagsAge, 0, 'the drawn moment is before that snapshot: no age');
+  assert.equal(v.flagsNext, v.flags);
+});

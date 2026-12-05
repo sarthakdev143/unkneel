@@ -21,6 +21,7 @@ import { createPlayer } from './player.js';
 import { createScene } from './scene.js';
 import { createVitals } from './vitals.js';
 import { createWiring } from './wiring.js';
+import { takeAudioContext } from '../core/audioContext.js';
 
 const UI_IDS = new Set(['hover', 'click', 'back', 'confirm', 'error', 'toggle', 'tick', 'xp', 'levelup', 'unlock', 'complete']);
 const VOLUME_KEYS = ['volMaster', 'volEffects', 'volAmbience', 'volMusic', 'volUi', 'muted'];
@@ -98,13 +99,24 @@ export function createAudio(opts = {}) {
     graph.setBus('body', busVolume('weapons', settings));
   }
 
+  /**
+   * Is Home (or a lobby) what the page shows now or next? Not during a match, nor through CrazyGames' boot, whose
+   * launch goes from the boot straight into a match (its Home is under the splash, CONTRACT 7.1).
+   */
+  function homeAhead() {
+    const state = ctx?.app?.getState?.();
+    if (state === 'boot') return ctx?.portal?.name !== 'crazygames';
+    return state === 'menu' || state === 'lobby' || state === undefined;
+  }
+
   /** Bring the context in line with "unlocked and not muted". */
   function syncRunState() {
     if (!ac || ac.state === 'closed') return;
     clearTimeout(suspendTimer);
     const wanted = unlocked && !settings.muted;
-    // the bank renders from the first gesture on, muted or not; on the main thread only when sound is wanted
-    if (unlocked) bank.warm(wanted);
+    // the bank renders from the first gesture on, muted or not; on the main thread only when sound is wanted.
+    // The menu theme early only when Home is to be heard (coldstart: not CrazyGames' launch, nor in a match).
+    if (unlocked) bank.warm(wanted, { menuLast: !homeAhead() });
     if (wanted) {
       if (ac.state !== 'running') {
         resumeAskedAt = wallMs();
@@ -223,7 +235,8 @@ export function createAudio(opts = {}) {
       bank = createBank({ onError: report, recipes: files ? null : opts.recipes || null });
       readSettings();
       if (!AC) return; // no Web Audio: the API stays, silently
-      ac = new AC({ latencyHint: 'interactive' });
+      // The one main.js opened as the page started, when there is one (coldstart: core/audioContext.js).
+      ac = takeAudioContext() || new AC({ latencyHint: 'interactive' });
       // Created suspended: nothing runs before a user gesture.
       if (ac.state === 'running') ac.suspend().catch(() => {});
       graph = createGraph(ac);

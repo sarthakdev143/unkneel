@@ -9,6 +9,8 @@ import { MELEE, WEAPONS, meleeParams } from '../shared/weapons.js';
 import { IMPACT_CLASSES, SURFACES, SURFACE_IDS } from '../shared/materials.js';
 import { createShotEvent } from '../shared/simEvents.js';
 import { createRecipeBank, recipes } from '../client/src/audio/synth/recipes.js';
+import { createBank } from '../client/src/audio/bank.js';
+import { SOUND_INDEX } from '../client/src/audio/soundIndex.js';
 import { createPlayer, GROUP } from '../client/src/audio/player.js';
 import { createWiring, KILL_STEPS, HEAD_KILL_DELAY, OUTCOME_STING_DELAY, KNIFE_FLESH_GAIN, KNIFE_KILL_GAIN, STANCE_FOLEY_GAIN, STANCE_FOLEY_GAP } from '../client/src/audio/wiring.js';
 import { createVitals, DOWNED_BEAT } from '../client/src/audio/vitals.js';
@@ -1237,4 +1239,41 @@ test('RISE vitals: on the knees a soft, steady heartbeat and a muffle, whatever 
   assert.ok(beats.length >= 6 && beats.length <= 9, `downed: about one beat every ${DOWNED_BEAT.interval} s (${beats.length} in 6 s)`);
   assert.ok(beats.every(([, gain]) => gain === DOWNED_BEAT.gain), 'soft and steady');
   assert.ok(muffles.length > 0, 'and the world is muffled');
+});
+
+test('coldstart: the bank\'s background render puts the menu theme last when the page is not on its way to Home (CrazyGames\' launch, a match): its 2 s of rendering went to the match load', async () => {
+  // The bank renders the recipes; the client plays the recorded files (recorded or silent, never synth),
+  // so the order is the bank\'s. Its queue runs on this thread in slices: the order is read from the renders.
+  const order = async (opts) => {
+    const rendered = [];
+    const recipes = SOUND_INDEX.map((e) => ({
+      ...e,
+      render: (variant) => {
+        if (variant === 0) rendered.push(e.id);
+        return null;
+      },
+    }));
+    const bank = createBank({ recipes });
+    bank.warm(true, opts);
+    for (let i = 0; i < 400 && rendered.length < recipes.length; i += 1) {
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    bank.dispose?.();
+    return rendered;
+  };
+  const home = await order();
+  assert.ok(home.indexOf('music:menu') >= 0 && home.indexOf('music:menu') < home.findIndex((id) => id.startsWith('amb:')), 'for Home: right after the interface sounds, as before');
+  const launch = await order({ menuLast: true });
+  assert.equal(launch[launch.length - 1], 'music:menu', 'last of the first takes');
+  assert.ok(launch.indexOf('hit:body') >= 0 || launch.some((id) => id.startsWith('hit:')));
+  assert.ok(launch.findIndex((id) => id.startsWith('amb:')) < launch.indexOf('music:menu'));
+});
+
+test('coldstart wiring: the audio init asks for the menu theme last unless Home is what the page shows next (never through CrazyGames\' boot, never in a match)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../client/src/audio/index.js', import.meta.url), 'utf8');
+  assert.match(src, /if \(unlocked\) bank\.warm\(wanted, \{ menuLast: !homeAhead\(\) \}\);/);
+  const fn = src.slice(src.indexOf('function homeAhead() {'), src.indexOf('/** Bring the context in line'));
+  assert.match(fn, /if \(state === 'boot'\) return ctx\?\.portal\?\.name !== 'crazygames';/);
+  assert.match(fn, /return state === 'menu' \|\| state === 'lobby' \|\| state === undefined;/);
 });

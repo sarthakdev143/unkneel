@@ -15,7 +15,7 @@ import { createBotApi, hearSound, IDLE_BRAIN } from './botApi.js';
 import { ammoDropsFor, ammoDropsInfo, stepAmmoDrops } from './ammoDrops.js';
 import { createFlowState, preroundOnLoad, stepPhase } from './matchFlow.js';
 import { createMatchPlayer, createEntity, emitSpawn, stepPlayers, stepRegenAndRespawn } from './matchPlayers.js';
-import { sendSnapshots, scoreRows } from './snapshot.js';
+import { sendSnapshots, scoreRows, stepPostures } from './snapshot.js';
 import { tdm } from './modes/tdm.js';
 import { ffa } from './modes/ffa.js';
 import { gungame } from './modes/gungame.js';
@@ -330,8 +330,13 @@ export class Match {
     stepAmmoDrops(this);
     this._expire(time);
     stepRegenAndRespawn(this);
+    // hitbox-pose: every snapshot tick (whoever is listening) steps each body's posture on the row a snapshot
+    // carries, then the history holds it for rewinds
+    const snapTick = enteredPost || this.tick % SNAPSHOT_EVERY === 0;
+    if (snapTick) stepPostures(this);
     this.history.record(time, this.players);
-    if (enteredPost || this.tick % SNAPSHOT_EVERY === 0) sendSnapshots(this);
+    if (snapTick) this.history.patchPosture();
+    if (snapTick) sendSnapshots(this);
     // After the forced snapshot, so every client has seen the deciding kill first.
     if (enteredPost) {
       // To the humans who played it only: a player still on the summary of an earlier match keeps it.

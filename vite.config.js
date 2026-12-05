@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import { resolve } from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { musicManifest } from './tools/music.mjs';
 import { fillTokens } from './shared/siteTokens.js';
 import { writePrecompressed } from './server/precompress.js';
@@ -10,6 +11,8 @@ import { GAME_NAME } from './shared/constants.js';
 import { LICENSES, licencePage } from './client/src/ui/shell/licenses.js';
 import { buildWorldAssets, assetFileName } from './tools/worldAssets.mjs';
 import { WORLD_ASSET_FORMAT, WORLD_ASSET_META } from './client/src/world/worldAsset.js';
+import { assetPreloadScript } from './client/src/world/assetPreload.js';
+import { QUALITY } from './client/src/render/quality.js';
 
 const SERVER_PORT = Number(process.env.PORT || 3000);
 
@@ -142,7 +145,7 @@ function licencePages() {
  * world is always built by code. UNKNEEL_WORLD_ASSETS=0 leaves them out of a build.
  */
 function worldAssets() {
-  /** @type {{files: Array<{fileName: string, source: Uint8Array}>, manifest: any} | null} */
+  /** @type {{files: Array<{fileName: string, source: Uint8Array}>, manifest: any, defaultMap: string} | null} */
   let made = null;
   return {
     name: 'world-assets',
@@ -164,14 +167,22 @@ function worldAssets() {
         }
         maps[a.id] = { mesh: `/${mesh}`, light };
       }
-      made = { files, manifest: { format: WORLD_ASSET_FORMAT, maps } };
+      // The default map as the client's boot finds it (initMaps, then the first selectable map), from the maps module
+      // itself: an absolute URL, so the config's bundler cannot inline a copy whose map imports would not resolve (a
+      // build once preloaded testrange: that copy found no map available).
+      const mapsModule = await import(pathToFileURL(resolve(import.meta.dirname, 'shared/maps/index.js')).href);
+      await mapsModule.initMaps();
+      made = { files, manifest: { format: WORLD_ASSET_FORMAT, maps }, defaultMap: mapsModule.defaultMapId() };
     },
     transformIndexHtml: {
       order: 'post',
       handler(html) {
         if (!made) return html;
         const content = JSON.stringify(made.manifest).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
+        // And, after it, the first world's files asked for as the page starts (coldstart: world/assetPreload.js).
+        const rays = Object.fromEntries(Object.entries(QUALITY).map(([name, q]) => [name, q.aoBakeSamples]));
         return html.replace('</head>', `  <meta name="${WORLD_ASSET_META}" content="${content}">
+  <script>${assetPreloadScript(WORLD_ASSET_META, made.defaultMap, rays)}</script>
   </head>`);
       },
     },

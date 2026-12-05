@@ -1503,6 +1503,11 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {WeaponId|'knife'} weaponId what is in the hands ('knife' while the knife is out: heldWeaponFromWire)
  * @property {number} health
  * @property {number} lean       −1 left .. 1 right: interpolated between snapshots, held while coasting or starved, 0 in a fresh record
+ * @property {number} [flagsAge] seconds the drawn moment is past the snapshot `flags` came from
+ * @property {number} [flagsNext] the flags of the snapshot after it (= flags when there is none): with flagsAge, where the sim's stance ramp is (hitbox-sync)
+ * @property {number} [poseAhead] hitbox-pose: the head's posture offset (shared/sim/posture.js), body frame, m: ahead
+ * @property {number} [poseRight] ... right
+ * @property {number} [poseUp] ... up
  */
 /**
  * The local camera / player as rendered this frame.
@@ -2826,7 +2831,7 @@ protection)`: `downed` false, the primary drawn in slot 0, `spawnProt = protecti
 ### 5.5 `shared/sim/hitboxes.js`
 
 ```js
-export function rayVsPlayer(ox, oy, oz, dx, dy, dz, maxDist, px, py, pz, crouchT, out: PlayerHit, yaw = 0, lean = 0) -> boolean   // .length 12
+export function rayVsPlayer(ox, oy, oz, dx, dy, dz, maxDist, px, py, pz, crouchT, out: PlayerHit, yaw = 0, lean = 0, hx = 0, hy = 0, hz = 0) -> boolean   // .length 12
 export function rayNearPlayer(ox, oy, oz, dx, dy, dz, maxDist, px, py, pz, radius = 1.0) -> boolean
 export function createPlayerHit() -> PlayerHit
 ```
@@ -2848,7 +2853,26 @@ unchanged. **Lean 0 is the old body**, on the old code path (one torso cylinder)
 is at most 0.54 m from the axis, so `rayNearPlayer`'s default radius (1.0) stays a sound broad
 phase. `zoneCenter(out, x, y, z, crouchT, zone, yaw = 0, lean = 0)` (`shared/pose.js`) follows
 the same body: `HEAD` adds `(hx, hy, hz)`, `TORSO` adds `(hx/2, 0, hz/2)` (its chest point lies
-above `mid`), `LIMB` adds nothing. The knife (`meleeTarget`, `shared/ballistics.js`, 5.7 and 6.4) aims at the unleaned body axis: at its reach (2 m or
+above `mid`), `LIMB` adds nothing.
+
+**A posed head** (hitbox-pose, `shared/sim/posture.js`; `hx, hy, hz` = `postureOffset(ahead, right, up, yaw)` of the
+body's posture). A crouch-walk carries the head ahead of the axis and over the crouched head height (17 to 30 cm
+ahead, 8 to 11 cm up, sideways when strafing: the walk's own lean), a slide sits it 32 cm behind and 18 cm under:
+the head sphere's centre moves by the whole offset (on top of a lean's), `zoneCenter(…, yaw, lean, hx, hy, hz)`
+`HEAD` adds it, the legs and torso stay on the axis. The posture is one state per body (`createPosture`,
+`stepPosture(p, tick, flags, qx, qz, qyaw, seed)`), stepped only on snapshot ticks from exactly what a snapshot row
+carries (the PFLAG bits, the position in whole cm, the facing in mrad; the velocity the difference from the last
+step): the server on the rows it sends (`Match.step`, `stepPostures`, every snapshot tick whoever listens), a client
+on the rows it receives (`interp.js` push), so both reach the same numbers (the WebSocket delivers every row in
+order); a client that starts watching mid-life seeds it from its first two rows. The offset moves toward its
+target at `POSTURE_RATE_IN` 0.6 / `POSTURE_RATE_OUT` 0.3 m/s; into a slide's at 2 m/s; out of it (after holding the first
+step, as the drawn body leaves the slide a snapshot later) at 5 m/s to the crouch a slide comes up into
+(`POSTURE_SETTLE`, 22 cm ahead and 9 cm up, for `POSTURE_SLIDE_HOLD` 8 steps), then `POSTURE_RATE_AFTER` 0.5 m/s. Plain arithmetic, `Math.sqrt` and `detSinCos` only. The offset is at most 0.37 m,
+so `rayNearPlayer`'s default radius stays sound. The legs and torso zones do not follow a posture: a shot from in
+front (or diagonally) at a slider's head, sat back behind the axis, still meets the upright torso cylinder first and
+scores TORSO (decided: no balance change to the torso), from the side or behind it scores HEAD. Recruit and regular
+bots aim at and look for the head at today's point (no posture offset, `server/bots/fight.js`, `botApi.js`
+`posedEye`): a newcomer facing them sees no change; veterans use the posed point. The knife (`meleeTarget`, `shared/ballistics.js`, 5.7 and 6.4) aims at the unleaned body axis: at its reach (2 m or
 less) a lean round a corner is rare, and the stab and slash keep their simple axis rule.
 
 ### 5.6 `shared/maps/` — builder and registry
@@ -3005,7 +3029,7 @@ spacing and sight lines before any 3D exists (recipe P in section 12).
 | `shared/ui/tokens.css`, `shared/ui/layers.css` | design tokens and the page skeleton (10.2, 10.3) |
 | `shared/math.js` | `clamp clamp01 lerp invLerp remap smoothstep damp approach sign roundTo detSinCos detSin detCos detTan wrapAngle angleDiff lerpAngle dampAngle deg dirFromAngles rightFromYaw forwardFromYaw yawFromDir pitchFromDir v3 v3set v3copy v3add v3sub v3scale v3addScaled v3dot v3cross v3lenSq v3len v3distSq v3dist v3normalize v3lerp dist3 distPointSegment mulberry32 hash32 hash2 hash3 hashToUnit hashString randRange randInt randPick` and `PI TAU DEG2RAD RAD2DEG EPS` |
 | `shared/ballistics.js` | `shotSeed(playerId, seq)`, `computeSpread(def, adsProgress, speedFrac, onGround, crouched, bloom)`, `spreadDirection(out, yaw, pitch, spread, seed, pellet)`, `damageAtDistance(def, dist)`, `zoneMultiplier(def, zone)`, `computeDamage(def, dist, zone, penMul)`, `meleeAxisPoint(out, ex, ey, ez, dx, dy, dz, x, z, bottom, top)`, `meleeTarget(out, world, kind, ex, ey, ez, dx, dy, dz, xs, ys, zs, crouchTs, count)`, `isBackstab(ax, az, vx, vz, victimYaw)`, `meleeDamage(kind, ax, az, vx, vz, victimYaw)` (6.4), `penetrationCost(surface, pathLength, solidPen)`, `penetrationDamageMul(powerLeft, penPower)`, `recoilKick(out, def, burstIndex, seed, adsProgress, crouched)`, `verticalFov(hFovDeg)`, `zoomedFov(vFovDeg, zoom)`, `adsFov(vFovDeg, def, adsProgress, zoom = def.adsZoom)` (`zoom`: the lens step chosen on the client, 9.3 `getScopeZoom`), `nextZoomStep(def, zoom, dir)` (the step nearest `zoom`, a tie to the lower, moved by `sign(dir)` and held at the ends; `def.adsZoom` without steps), `zoomSensitivityScale(vFovDeg, currentFovDeg)`, `throwVelocity(out, yaw, pitch, eq, pvx, pvz)`, `throwOrigin(out, ex, ey, ez, yaw)`, `explosionDamage(eq, dist, exposure)`, `flashEffect(out, eq, dist, facing, lineOfSight)`, `smokeRadiusAt(eq, age)`, `smokeAge(smoke, serverTimeMs)`, `smokeRadiusNow(smoke, serverTimeMs)`, `segmentBlockedBySmoke(ax, ay, az, bx, by, bz, smokes, serverTimeMs)`, `moveSpeed(def, sprinting, crouched, adsProgress)`, `fallDamage(height)`, `isHardLanding(speed)` (5.2 rule 7) |
-| `shared/pose.js` | `eyeHeight(crouchT)`, `hullHeight(crouched)`, `getEyePos(out, state)` (the leaned eye), `hitboxLayout(out, crouchT)`, `chestHeight(crouchT)`, `headHeight(crouchT)`, `zoneCenter(out, x, y, z, crouchT, zone, yaw = 0, lean = 0)`, `leanAmount(lean)`, `leanOffset(out, yaw, lean)`, `leanRoll(lean)` (5.2 rule 14, 5.5) |
+| `shared/pose.js` | `eyeHeight(crouchT)`, `hullHeight(crouched)`, `getEyePos(out, state)` (the leaned eye), `hitboxLayout(out, crouchT)`, `chestHeight(crouchT)`, `headHeight(crouchT)`, `zoneCenter(out, x, y, z, crouchT, zone, yaw = 0, lean = 0, hx = 0, hy = 0, hz = 0)`, `leanAmount(lean)`, `leanOffset(out, yaw, lean)`, `leanRoll(lean)` (5.2 rule 14, 5.5) |
 | `shared/weapons.js` | `WEAPON_LIST WEAPON_IDS WEAPONS WEAPON_ANCHORS PRIMARY_IDS SECONDARY_IDS getWeapon getWeaponByIndex weaponIndex EQUIPMENT_LIST EQUIPMENT_IDS EQUIPMENT LETHAL_ID TACTICAL_IDS getEquipment getEquipmentByIndex equipmentIndex MELEE meleeParams meleeBaseParams setMeleeOverride KNIFE_WIRE_INDEX heldWeaponWireIndex heldWeaponFromWire CAUSE_IDS causeIndex causeName` |
 | `shared/loadouts.js` | `LOADOUT_PRESETS DEFAULT_LOADOUT validateLoadout sanitizeLoadout loadoutsEqual matchPreset getPreset loadoutLabel botLoadout` |
 | `shared/materials.js` | `SURFACE_LIST SURFACE_IDS SURFACES FOOTSTEP_CLASSES IMPACT_CLASSES getSurface getSurfaceByIndex surfaceIndex isSurfaceId resolveTint DEFAULT_SURFACE_ID` |
@@ -3307,8 +3331,10 @@ Budget: `Match.step` ≤ 2 ms for 12 players (bots included) on a mid-range CPU.
   (`rt <= 0` = unknown → `time`); for a bot `rewind = time`. `cmd` is the cmd whose step produced
   the shot or the melee strike. Each candidate target is tested at
   `history.sample(target, rewind)` (linear interpolation between recorded ticks: position, stance,
-  the facing the knife's back-stab reads, `yaw` the short way round, and the `lean`, linearly), and
-  `rayVsPlayer(…, out, yaw, lean)` sees the body as it was, leaned or not (5.5). The shooter's own
+  the facing the knife's back-stab reads, `yaw` the short way round, the `lean`, linearly, and the posture's head
+  offset in the body frame, the tick between two snapshot ticks holding their mean: `History.patchPosture`), and
+  `rayVsPlayer(…, out, yaw, lean, hx, hy, hz)` sees the body as it was, leaned or not, its head where its posture
+  had it (5.5); a body not in the history is tested live, with its posture now. The shooter's own
   origin is the un-rewound `out.shot.o*` (its leaned eye, 5.3). Favour the shooter: no further
   validation. Bot sight (`canSee`, `sightMask`: the head, chest and legs points) and bot aim (a
   zone in this tick's `sightMask` only)
@@ -3981,7 +4007,7 @@ its backdrop builds.
      always on the default map (6.1). As soon as the `environment` subsystem's `init` has returned (step 2,
      the subsystems after it still to come), `loadWorld(selectableMaps()[0], undefined, {share:
      WORLD_LOAD_SHARE, announceAfter: <its match load asking for its world>})` starts, unawaited (load-2); the
-     socket opens at step 3 and the Quick Play goes out from Home (9.14). The match's load takes the build
+     socket opens right after the `net` subsystem's `init`, as a returning browser's (coldstart, 2026-11-30: its connect, `hello` and `welcome`, about 0.7 s through the public tunnel, no longer follow the boot), and the Quick Play still goes out from Home (9.14), at once when the `welcome` is already in. The match's load takes the build
      over (7.4: the same map in flight is the same build); another map (no guided room free) supersedes it.
      Its match is created only when the boot is over, so the server's load clock (`LOAD_WAIT_MS`, 6.3: a guided
      match keeps 10 s) is never spent on the boot.
@@ -4081,7 +4107,8 @@ differs):
    characters hides a soldier per team (0, 1, 2) and level of detail (0, 1), holding the player's
    primary, and a name tag in the world until MATCH_READY; the soldiers then go into the pool, so the
    players who spawn take them already built and drawn once.
-4. `await ctx.engine.prepareScenes(onProgress)` (9.4), at most `MATCH_WARM_MAX_MS` (8000): every
+4. First `await ctx.fx.whenReady(FX_WAIT_MAX_MS)` (8000; coldstart: fx sets itself up beside the boot, 9.10), so its
+   batches are in the scene when the warm-up is planned. Then `await ctx.engine.prepareScenes(onProgress)` (9.4), at most `MATCH_WARM_MAX_MS` (8000): every
    program the match draws with is compiled, linked and drawn once behind the loading screen, so its
    first frame builds no shader (0.8-1.2 s of it on an Intel HD 4000 before). The world build of step 2
    fills `WORLD_LOAD_SHARE` (0.85) of the Deploying line (`loadWorld(mapDef, onProgress, {share})`,
@@ -4162,7 +4189,9 @@ Every object returned by a `create<Name>()` factory implements (all optional exc
 **Init order** (also the `onMatchStart` order; `onMatchEnd` runs in reverse):
 `net, engine, materials, weaponModels, environment, characters, viewmodel, fx, audio, game, hud, shell`.
 
-`app` starts every subsystem download together when the app is created (`entry.load()`, rule I6), so the chunks fetch during the font wait in `main.js`. It then initialises each, in the order above, inside `try/catch`: `ctx[key] = mod.create<Name>(); await ctx[key].init(ctx)`. On failure (the file is missing, the import throws, `init` throws or rejects) `ctx[key] = null`, the error goes to `ctx.debug.reportError` as `${key}.init`, and boot continues. After `init`, any module may use any peer through `ctx` at any time (guarded).
+`app` starts every subsystem download together when the app is created (`entry.load()`, rule I6), so the chunks fetch during the font wait in `main.js`. It then initialises each, in the order above, inside `try/catch`: `ctx[key] = mod.create<Name>(); await ctx[key].init(ctx)`. Between one subsystem's `init` and the next it yields a task (a `MessageChannel` message; coldstart: inits that return at once ran back to back in one task, 2 s on the HD 4000 laptop, and the world build's slices, the world asset's download and the workers' answers waited behind it). On failure (the file is missing, the import throws, `init` throws or rejects) `ctx[key] = null`, the error goes to `ctx.debug.reportError` as `${key}.init`, and boot continues. After `init`, any module may use any peer through `ctx` at any time (guarded).
+
+**`prepare(ctx)`** (optional, a module export beside the factory; coldstart, 2026-11-30): once the `engine`'s `init` has returned, `app` calls the `prepare` of every later subsystem's module as that module arrives and before that subsystem's own `init` begins (never once it has, never awaited, a throw only reported as `${key}.prepare`). It may only start work that needs `ctx.engine` and nothing of its own instance, so it runs beside the boot instead of when its `init` comes. Today: `viewmodel` asks for both knives' chunks (9.8; asked for at its init, mid-boot, their requests were held in the page 3-5 s and a match load could reach its warm-up first), and `game` asks for CrazyGames' chunk on a CrazyGames page (9.14: its init's `import()` is the same module, so the launch's Quick Play from Home never waits on that download).
 
 World-scoped work (ambience, prop audio emitters, minimap bake, decal reset) keys off
 `EV.WORLD_LOADED {mapDef}` / `EV.WORLD_UNLOADED`, which fire for the menu backdrop as well as for
@@ -5525,6 +5554,18 @@ order 1000 (after every other opaque object, before the sky dome) on every prese
   implementation is `client/dev/stage.js` (`desaturateSky`, `measureSkyIrradiance`): the viewer
   stage of 11.3 is this recipe for `DEFAULT_LIGHTING`, so an asset tuned in the viewer looks the
   same in the game. The engine owner ports those functions (modules cannot import each other).
+  Both captures, this sky's and the first-person studio's (below), go through one `PMREMGenerator` per renderer
+  (`render/pmrem.js` `pmremFor`, coldstart), kept for the context's life: its GGX and integration programs link once,
+  not twice per `setLighting`; a lost context drops it, the sky's `dispose` frees it.
+  **The capture is put off** (coldstart): every `setLighting` (`init`'s `DEFAULT_LIGHTING`, a world's load, a context
+  restored) does everything but the sky's capture, and until the first capture both scenes' environment is a stand-in (`sky.standIn`: a target the shared generator allocates
+  as a capture does, same size, mip levels and mapping, never drawn into), so every program compiled before the
+  first capture is the one the captured environment uses; meanwhile `sky.warmCapture` asks for every program a
+  capture draws with (the lighting sky, the GGX and integration passes, the studio) without waiting for a link.
+  The capture is made just before the world is first drawn: a frame that draws it, `prepareScenes`, `warmFrames`
+  (`ensureCapture`). The boot's capture had the main thread wait about 1.2 s on those links on the HD 4000 laptop,
+  before any later subsystem's `init`; a world's, at its build's start, held its downloads back (about 1 s at a
+  warm boot, the links still running).
 - **First-person layer.** `viewScene` is in world coordinates (7.6) and holds a non-shadow-casting
   directional light with the sun's direction and colour (re-set by `setLighting`). Its
   `environment` is its own **studio** (`render/viewProbe.js`), not the world's sky: the lighting
@@ -5867,7 +5908,12 @@ asset downloads and arrived up to 3.9 s late, the firstmin-2 review) and asked f
 `worldAsset.js` sends both requests in the task `buildMap` starts in, and only the decoding waits for
 the chunk, firstmin-2) of a small container whose filters are lossless (float planes with shuffled bytes,
 delta + zigzag integers), so decoding gives back the bits the mesher wrote. `buildMap` starts
-fetching its map's mesh and its preset's light at its start; when the mesher is due it waits at
+fetching its map's mesh and its preset's light at its start (the first world's are already on their way: an inline script
+the build writes after the manifest, `world/assetPreload.js`, preloads them as the page starts, with the request that
+fetch makes, `as=fetch` and CORS anonymous; only a map sure to be built first, the backdrop's or a CrazyGames first visit's
+guided default map, never a returning CrazyGames browser's, Training's or a dev run's; the light only for a preset it can
+know, CrazyGames' low for a player who never chose, else the URL's or the saved one; coldstart: fetched at the build's
+start, in a busy boot, their answer came 2-3 s late on the HD 4000 laptop); when the mesher is due it waits at
 most `ASSET_WAIT_MS` (1.5 s) more, and uses the files only if the mesh's key (format, map id and
 hash, every world surface's tile size) and the light's key (that, `BAKE_VERSION`, the ray count,
 the map's indoor ambient) equal the ones it computes itself; then it skips the mesher and the bake
@@ -6255,7 +6301,7 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   toes down by what is left of it (`1 - s0`) of a full swing's, and a swing cut short (the stride
   shortening under it as the speed falls) comes down out of its own height and pitch even on its spot;
   tests/characters-gait, from 24 points of the stride through 30 Hz snapshots), stance from `PFLAG` bits (crouched, sprinting, sliding, airborne = no
-  `ON_GROUND`, ADS, reloading, switching, equip, melee; RISE's `DOWNED`: the one-knee kneel of a crouch held still, taken whatever the speed and quicker, with the torso upright (`DOWN_LEAN` 0.04 instead of 0.2 at the hips, the hips `DOWN_HIP_LIFT` 3.5 cm higher on the knee so the kneeling knee rests where a crouch's does and a finish never dips it into the floor) and the sidearm up in the aim; losing the flag stands it up through the same filters), weapon from `weaponId` (`holdPose`; gait-1: a long gun's blade, the right shoulder turned back, gives way as the hips turn left, all of it once they are at `HIP_YAW_MAX` 0.85 rad, so strafing left the spine twists at most 60 degrees against the hips (56; it was 82), tests/characters-gait; a change of weapon, a switch or the RISE drop and rise that change it at once, takes the gun's frame and the left hand from where they were drawn to the new hold over `SWAP_BLEND` 0.2 s, in the chest's frame, so no arm bone turns more than 30 degrees a frame: the left hand jumped 115 from a fore-end to the pistol),
+  `ON_GROUND`, ADS, reloading, switching, equip, melee; RISE's `DOWNED`: the one-knee kneel of a crouch held still, taken whatever the speed and quicker, with the torso upright (`DOWN_LEAN` 0.04 instead of 0.2 at the hips, the hips `DOWN_HIP_LIFT` 3.5 cm higher on the knee so the kneeling knee rests where a crouch's does and a finish never dips it into the floor) and the sidearm up in the aim; losing the flag stands it up through the same filters; hitbox-sync, 2026-11-30: the crouch amount follows the sim's `crouchT` exactly, `1 / CROUCH_TIME` per second toward the flag (it went through two 24/s filters), starting where the sim is: a remote view says how far the drawn moment is past its flags' snapshot (`flagsAge`) and what the next snapshot shows (`flagsNext`, interp.js), so the ramp starts toward a new stance once the drawn moment is `STANCE_EARLY` (half a tick) past the older snapshot, from the sim's average position by then (a view without them, the preview, ramps from its own flip); and while crouched, downed or still changing stance (`locomotion.js`, the weight let go at 3/s after a stand-up) the pelvis is moved up, down, forward or back, the feet staying put and the legs solved after it, by what this frame's `head` anchor would be over `HEAD_TOL` 2 cm from the server's head sphere centre (from where the head sat on the pelvis last frame), relaxing at `HEAD_LEAK` 3/s, never up past the standing hips; whenever it is on no knee joint goes under `KNEE_MIN` 6 cm (`KNEE_MIN_STEP` 3 cm while the back knee is still on its way down): the pelvis comes up instead. A slide and a crouch-walk keep main's pose: no offset in a slide or the first `SLIDE_SETTLE` 0.4 s after it, and none while the drawn pose is the crouch-walk's (`walkW`: in with the gait, out only as its lean goes with the kneel coming back, up to 0.9 s after a stop; let in and out at `WALK_EASE` 2/s, so the hips never lurch on a start, a stop or a reversal). A shot at the visible head scores HEAD through every crouch, stand, down and rise: the head lagged the sphere by up to 25 cm for half a second and 52 of 792 shots at it missed the head; now within 8 cm at 30, 60 and 144 fps through 30 Hz snapshots, tests/characters-hitbox-sync. Known mismatches, already on main and not changed here: the crouch-walk's lean carries the drawn head 17 to 30 cm ahead of the sphere and 8 to 11 cm above it (by direction and speed); a slide's pose has it 37 cm off, and about 90% of shots at the visible head of a sliding player miss it (main and this alike); going down from a run the back knee reaches the floor before the hips reach the sphere, 10 to 12 cm for about 0.1 s and, from a 4.6 m/s run with the back foot left 48 cm behind, up to 11 cm settled (main 8.5 to 25) — open), weapon from `weaponId` (`holdPose`; gait-1: a long gun's blade, the right shoulder turned back, gives way as the hips turn left, all of it once they are at `HIP_YAW_MAX` 0.85 rad, so strafing left the spine twists at most 60 degrees against the hips (56; it was 82), tests/characters-gait; a change of weapon, a switch or the RISE drop and rise that change it at once, takes the gun's frame and the left hand from where they were drawn to the new hold over `SWAP_BLEND` 0.2 s, in the chest's frame, so no arm bone turns more than 30 degrees a frame: the left hand jumped 115 from a fore-end to the pistol),
   and the lean from `view.lean` (already interpolated, 7.5; missing = 0): with `a =
   leanAmount(lean)` the pelvis shifts `a × LEAN_HIP_SHIFT` (0.20 m, so the drawn head drops about the sim's 4 cm) toward it while the feet stay
   planted, the upper body turns about the forward axis at the lumbar joint until the drawn head
@@ -6472,9 +6518,13 @@ exactly what `segmentBlockedBySmoke` treats as opaque for bots, the crosshair an
 The two procedural sheets (the sprite atlas, `fx/atlas.js`, and the bullet-hole sheet, `fx/decalAtlas.js`, 512 px on low
 and medium, else 1024) are painted in a module worker (`fx/sheetWorker.js`, load-2: about a second of the boot's main
 thread on the HD 4000 laptop), byte for byte what the main thread paints (tests/fx-sheets); without a worker, or when it
-fails or has not said it started (`{started: true}`, its first message) within `SHEET_WORKER_MS` (4 s: the boot waits on it),
+fails or has not said it started (`{started: true}`, its first message) within `SHEET_WORKER_MS` (4 s),
 or has not finished `SHEET_PAINT_MS` (20 s) after starting (a slow machine's worker is waited for: a second painting would
-only cost it more), `init` paints them itself in slices as before. `fx.stats` says which (`sheets`).
+only cost it more), fx paints them itself in slices as before. `fx.stats` says which (`sheets`). **`init` returns at once**
+(coldstart): the painting and then every pool, its place in the scenes and its programs go on beside the boot (the boot
+waited 2-4 s for the painting on the HD 4000 laptop), every call a no-op until then; `whenReady(maxMs)` resolves true once
+set up, false after `maxMs`; a match load awaits it (`FX_WAIT_MAX_MS`, 8 s, 7.1) before its warm-up is planned. (A worker
+started earlier, from `prepare`, was measured and dropped: beside the world build and the texture workers it slowed both.)
 
 Everything is pooled and preallocated in `init`; counts scale with `QualityParams.particleScale`
 and `decalMax` (`QUALITY_CHANGED`). Budgets: ≤ 8 draw calls for all particles, ≤ 2 for decals,
@@ -6498,13 +6548,18 @@ getSoundIds() -> string[]
   as does `setTransientMute(true)` without changing settings.
   Drop-in tracks (`client/public/music/<menu|match|victory|defeat>.<ext>`, listed by the build in
   `music/manifest.json`, see docs/MUSIC.md) stream through the music bus in place of the synthesised
-  menu theme and end-of-match stings. 3D sources use
+  menu theme and end-of-match stings. The synthesised catalogue renders in the bank's worker from the first gesture (or a
+  page that already had one) in priority order, the menu theme second, except when the page is not on its way to Home
+  (CrazyGames' boot, whose launch goes into a match, or a match): then it is last of the first takes (coldstart: its
+  2 s of rendering ran through the match load) and Home asks for it when it shows. 3D sources use
   HRTF panners (≤ 12, the rest equal-power), distance low-pass (air absorption), and for gunfire
   beyond 60 m a delayed (distance / 343 s), duller "distant report". Reverb send to one of two
   generated impulse responses: outdoor slap or interior room, chosen by
   `ctx.world?.isCovered(listener)`.
 - Listener = `ctx.engine.camera` every frame. The context is created suspended and resumed on
-  `FIRST_GESTURE`. `VISIBILITY {hidden}` ducks the master.
+  `FIRST_GESTURE`. It is opened as the page starts (`main.js`, before the app: `core/audioContext.js`, coldstart) and
+  taken by `init` (which makes its own without it): `new AudioContext()` waits synchronously on the browser's audio
+  service, about 60 ms on the idle HD 4000 laptop but 1.3 s at `init` in a cold boot, every core busy. `VISIBILITY {hidden}` ducks the master.
 - **Recorded sounds.** The ids in `client/src/audio/sampleFiles.js` play recorded, processed files
   from `client/public/audio/`: every gun's shot (`shot:<weapon>`: one firearm per weapon, 2–3 takes
   or variants each, the gun's synthesised mechanism and a low thump layered in, a short tail: the

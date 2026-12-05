@@ -6,6 +6,7 @@
 import { PFLAG, MAX_EXTRAPOLATE_MS, INTERP_DELAY_MS, INTERP_DELAY_MAX_MS, SNAPSHOT_RATE } from '../../../shared/constants.js';
 import { lerp, lerpAngle, clamp } from '../../../shared/math.js';
 import { WEAPON_IDS, heldWeaponFromWire } from '../../../shared/weapons.js';
+import { createPosture, stepPosture } from '../../../shared/sim/posture.js';
 
 /** @typedef {import('../../../shared/types.js').Snapshot} Snapshot */
 /** @typedef {import('../../../shared/types.js').RemotePlayerView} RemotePlayerView */
@@ -59,6 +60,8 @@ export function interpDelayTarget(downLag, jitter = 0) {
 export function createInterpolation({ isEnemy, getPlayerInfo }) {
   /** @type {Snapshot[]} oldest first */
   const snaps = [];
+  /** hitbox-pose: each player's posture, stepped on every snapshot row (shared/sim/posture.js). */
+  const postures = new Map();
   /** @type {Map<number, any>} */
   const records = new Map();
   /** @type {RemotePlayerView[]} */
@@ -91,7 +94,7 @@ export function createInterpolation({ isEnemy, getPlayerInfo }) {
     if (!r) {
       r = {
         /** @type {RemotePlayerView} */
-        view: { id, name: '', team: 0, isBot: false, enemy: true, alive: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, flags: 0, weaponId: WEAPON_IDS[0], health: 0, lean: 0 },
+        view: { id, name: '', team: 0, isBot: false, enemy: true, alive: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, flags: 0, weaponId: WEAPON_IDS[0], health: 0, lean: 0, flagsAge: 0, flagsNext: 0, poseAhead: 0, poseRight: 0, poseUp: 0 },
         dead: false,
         spawnAt: 0,
         minTime: 0,
@@ -131,7 +134,11 @@ export function createInterpolation({ isEnemy, getPlayerInfo }) {
    */
   function push(snap, arrivalServerTime) {
     // The transport is ordered, so a time that does not increase is a new timeline (another match on the same socket).
-    if (snaps.length > 0 && snap.time <= snaps[snaps.length - 1].time) snaps.length = 0;
+    if (snaps.length > 0 && snap.time <= snaps[snaps.length - 1].time) {
+      snaps.length = 0;
+      postures.clear();
+    }
+    stepPostures(snap);
     snaps.push(snap);
     if (snaps.length > BUFFER) snaps.shift();
     stats.snapshots += 1;
@@ -151,6 +158,26 @@ export function createInterpolation({ isEnemy, getPlayerInfo }) {
       }
       if (lag > interpDelay) stats.late += 1;
     }
+  }
+
+  /**
+   * hitbox-pose: step every player's posture on its row, as the server stepped it on the same row
+   * (shared/sim/posture.js); the row keeps the result for update() to interpolate. A player first seen
+   * mid-life is seeded from its first two rows; one gone from the snapshot is forgotten (the server resets it).
+   * @param {Snapshot} snap
+   */
+  function stepPostures(snap) {
+    const rows = snap.players;
+    for (let i = 0; i < rows.length; i++) {
+      const row = /** @type {any} */ (rows[i]);
+      let pp = postures.get(row.id);
+      if (!pp) postures.set(row.id, (pp = createPosture()));
+      stepPosture(pp, snap.tick, row.flags, Math.round(row.x * 100), Math.round(row.z * 100), Math.round(row.yaw * 1000), true);
+      row.poseAhead = pp.ahead;
+      row.poseRight = pp.right;
+      row.poseUp = pp.up;
+    }
+    if (postures.size > rows.length) for (const id of postures.keys()) if (!findById(rows, id)) postures.delete(id);
   }
 
   /** Advance the delay toward its target; call once per frame before update(). */
@@ -282,12 +309,20 @@ export function createInterpolation({ isEnemy, getPlayerInfo }) {
       // Never interpolate across a respawn teleport: only snapshots at or after the spawn count.
       let pa = a.time >= r.minTime ? findById(a.players, id) : null;
       let pb = b && b.time >= r.minTime ? findById(b.players, id) : null;
+      // the time of the snapshot pa comes from (flagsAge)
+      let paTime = a.time;
       if (!pa && !pb) {
-        for (let k = 0; k < count && !pa; k++) if (snaps[k].time >= r.minTime && snaps[k].time >= a.time) pa = findById(snaps[k].players, id);
+        for (let k = 0; k < count && !pa; k++) {
+          if (snaps[k].time >= r.minTime && snaps[k].time >= a.time) {
+            pa = findById(snaps[k].players, id);
+            paTime = snaps[k].time;
+          }
+        }
         if (!pa) continue;
       } else if (!pa) {
         pa = pb;
         pb = null;
+        paTime = b ? b.time : a.time;
       }
       const lastX = v.x;
       const lastY = v.y;
@@ -355,6 +390,15 @@ export function createInterpolation({ isEnemy, getPlayerInfo }) {
       v.y = y + r.offY;
       v.z = z + r.offZ;
       v.flags = pa.flags;
+      v.flagsAge = rt > paTime ? (rt - paTime) / 1000 : 0;
+      v.flagsNext = pb ? pb.flags : pa.flags;
+      // hitbox-pose: the head's posture offset (body frame), between the two rows as the history interpolates it
+      const qa = /** @type {any} */ (pa);
+      const qb = /** @type {any} */ (pb);
+      const pu = pb ? t : 0;
+      v.poseAhead = qb ? qa.poseAhead + (qb.poseAhead - qa.poseAhead) * pu : qa.poseAhead || 0;
+      v.poseRight = qb ? qa.poseRight + (qb.poseRight - qa.poseRight) * pu : qa.poseRight || 0;
+      v.poseUp = qb ? qa.poseUp + (qb.poseUp - qa.poseUp) * pu : qa.poseUp || 0;
       v.alive = (pa.flags & PFLAG.ALIVE) !== 0;
       v.weaponId = heldWeaponFromWire(pa.weapon);
       v.health = pa.health;
