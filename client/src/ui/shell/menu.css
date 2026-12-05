@@ -356,6 +356,7 @@
   display: flex;
   align-items: stretch;
   justify-content: space-between;
+  gap: 10px;
   height: 44px;
   padding: 0 12px;
   color: var(--sh-accent);
@@ -366,6 +367,7 @@
   align-items: center;
   justify-content: center;
   min-width: 0;
+  flex-shrink: 0;
   margin: 0;
   padding: 0;
   border: 0;
@@ -382,10 +384,14 @@
   white-space: nowrap;
   cursor: pointer;
 }
-/* The chosen mode: lit, under a hairline rule (the accent chevron's place in a row of labels). */
+/* The chosen mode: lit, under a hairline rule (the accent chevron's place in a row of labels). The
+   rule is under the word, not the label's box: the row's own border runs along the bottom. */
 .sh-home__modebtn.is-on {
   opacity: 1;
+}
+.sh-home__modebtn.is-on .sh-home__modelabel {
   box-shadow: inset 0 -1.5px 0 var(--sh-accent);
+  padding-bottom: 2px;
 }
 /* Waiting (the server, a match being found): plainly off, grey, no hand. */
 .sh-home__modebtn:disabled {
