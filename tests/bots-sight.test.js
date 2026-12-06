@@ -68,12 +68,12 @@ function lab({ bush = true } = {}) {
  * (id 2, bravo) whose brain returns `script(tick)`. Both bodies are pinned where the test puts
  * them (the brains still turn, aim and shoot).
  */
-function duel(mapDef, { bot, target, botYaw = SOUTH, difficulty = 'veteran', seed = 1, script = () => ({ buttons: 0, yaw: 0, pitch: 0, slot: 0 }) }) {
+function duel(mapDef, { bot, target, botYaw = SOUTH, difficulty = 'veteran', seed = 1, targetLoadout = null, script = () => ({ buttons: 0, yaw: 0, pitch: 0, slot: 0 }) }) {
   const settings = { mapId: mapDef.id, mode: 'tdm', scoreLimit: 1000, timeLimit: 600, botCount: 2, botDifficulty: difficulty, public: false };
   let time = 1000;
   const match = new Match(null, { mapDef, settings, seed, startTime: time, bots });
   const me = match.addPlayer({ id: 1, name: 'Bot', team: TEAM.ALPHA, isBot: true, loadout: botLoadout(1), conn: null, loaded: true });
-  const them = match.addPlayer({ id: 2, name: 'Target', team: TEAM.BRAVO, isBot: true, loadout: botLoadout(2), conn: null, loaded: true });
+  const them = match.addPlayer({ id: 2, name: 'Target', team: TEAM.BRAVO, isBot: true, loadout: targetLoadout || botLoadout(2), conn: null, loaded: true });
   ensureNav(match.world, mapDef);
   let tick = 0;
   them.brain = { think: () => script(tick), onEvent() {}, dispose() {} };
@@ -238,8 +238,12 @@ test('a bot sees an enemy partly in view and aims only at what shows: the chest 
 test('a hidden enemy that fires is heard: the bot turns toward the noise, never shoots, never sees him', { skip }, () => {
   // The target fires short bursts into the sky from behind the bush; the bot faces away to begin with.
   const script = (tick) => ({ buttons: BUTTON.CROUCH | (tick % 40 < 6 ? BUTTON.FIRE : 0) | (tick % 400 === 200 ? BUTTON.RELOAD : 0), yaw: 0, pitch: 1.2, slot: 0 });
+  // The target's gun is pinned here: the scenario is about hearing a gun, not about which gun
+  // it is (the presets rotate as they are added, and a semi-automatic rifle fires one round a
+  // burst, which is fewer than the scenario needs).
+  const targetLoadout = { primary: 'kr7', secondary: 'p9', tactical: 'flash' };
   for (const seed of [1, 2]) {
-    const d = duel(lab(), { bot: [0, 0, -12], target: [0, 0, 1.2], botYaw: 0, script, seed });
+    const d = duel(lab(), { bot: [0, 0, -12], target: [0, 0, 1.2], botYaw: 0, targetLoadout, script, seed });
     d.run(480);
     assert.ok(d.log.targetShots > 10, `the target fired (${d.log.targetShots} shots)`);
     assert.ok(d.log.minTurn < 0.45, `seed ${seed}: the bot turned toward the gunfire (closest ${d.log.minTurn.toFixed(2)} rad)`);

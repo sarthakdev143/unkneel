@@ -16,6 +16,7 @@ import { circularBody, alignedLength } from './lib.mjs';
 export const WORLD_REFERENCE = Object.freeze({
   'distant:kr7': -20.6, 'distant:warden': -18.4, 'distant:vesper': -21.1, 'distant:hammer': -19.1,
   'distant:longbow': -17.6, 'distant:bulwark': -19.6, 'distant:p9': -22.8, 'distant:judge': -19.4,
+  'distant:meridian': -18.0,
   'impact:stone': -18.8, 'impact:plaster': -18.1, 'impact:dirt': -17.7, 'impact:sand': -15.5, 'impact:metal': -18.0,
   'impact:wood': -19.0, 'impact:glass': -15.7, 'impact:rubber': -21.2, 'impact:soft': -18.0, 'impact:flesh': -20.7,
   ricochet: -13.9, crack: -29.1, whizz: -18.7,
@@ -194,6 +195,12 @@ const DISTANT = [
   oneShot('distant:bulwark', 'dist-bulwark', [
     [['distAr15', 0.6, { len: 0.8, hold: 0.04, tau: 0.2, hp: 110, rate: 0.93, eq: [['peak', 900, 0.8, 3]] }]],
     [['distAr15', 0.6, { len: 0.8, hold: 0.04, tau: 0.2, hp: 110, rate: 0.9, eq: [['peak', 800, 0.8, 3]] }]],
+  ], { rate: RATE.tail }),
+  // Meridian .300: the AR-15 at 50 yards, a different round of it (the second and third firing of
+  // that recording), cut darker and longer than the KR-7's: a .300 keeps its weight further out
+  oneShot('distant:meridian', 'dist-meridian', [
+    [['distAr15', 0.91, { len: 1.4, hold: 0.08, tau: 0.4, hp: 100, eq: [['peak', 900, 0.9, 4], ['peak', 2400, 0.9, -3]] }]],
+    [['distAr15', 1.18, { len: 1.4, hold: 0.08, tau: 0.4, hp: 100, rate: 0.94, eq: [['peak', 800, 0.9, 4], ['peak', 2400, 0.9, -3]] }]],
   ], { rate: RATE.tail }),
   // P9 (9 mm pistol): the 9 mm range takes, thinner
   oneShot('distant:p9', 'dist-p9', [

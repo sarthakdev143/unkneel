@@ -340,6 +340,7 @@ loudness-matched, never synthesised (`tools/sfx/world.mjs`). An id with no recor
 | `distant:judge` | dist-judge-1, dist-judge-2 | dist9mm |
 | `distant:kr7` | dist-kr7-1, dist-kr7-2 | distAr15 |
 | `distant:longbow` | dist-longbow-1, dist-longbow-2 | distHunt |
+| `distant:meridian` | dist-meridian-1, dist-meridian-2 | distAr15 |
 | `distant:p9` | dist-p9-1, dist-p9-2 | dist9mm |
 | `distant:vesper` | dist-vesper-1, dist-vesper-2 | dist9mm |
 | `distant:warden` | dist-warden-1, dist-warden-2 | distM110 |

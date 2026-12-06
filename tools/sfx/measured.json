@@ -464,6 +464,33 @@
    }
   ]
  },
+ "distant:meridian": {
+  "target": -18,
+  "variants": [
+   {
+    "leadMs": 3.3,
+    "onsetMs": 4,
+    "peakMs": 12,
+    "lufs": -18,
+    "peakDb": -7.4,
+    "decodedDb": -7.38,
+    "decodeTrimDb": 0,
+    "lenMs": 1415,
+    "limited": 0
+   },
+   {
+    "leadMs": 3.3,
+    "onsetMs": 4.1,
+    "peakMs": 47.7,
+    "lufs": -18,
+    "peakDb": -2.9,
+    "decodedDb": -3.32,
+    "decodeTrimDb": 0,
+    "lenMs": 1504,
+    "limited": 0
+   }
+  ]
+ },
  "draw:pistol": {
   "target": -25,
   "variants": [
@@ -1593,15 +1620,15 @@
   ]
  },
  "shot:meridian": {
-  "target": -18.2,
+  "target": -18.4,
   "variants": [
    {
     "leadMs": 3.4,
     "onsetMs": 4.7,
     "peakMs": 15.7,
-    "lufs": -18.2,
-    "peakDb": -3.4,
-    "decodedDb": -3.53,
+    "lufs": -18.4,
+    "peakDb": -3.6,
+    "decodedDb": -3.22,
     "decodeTrimDb": 0,
     "lenMs": 635,
     "limited": 0
@@ -1610,9 +1637,9 @@
     "leadMs": 3.4,
     "onsetMs": 4,
     "peakMs": 15.4,
-    "lufs": -18.2,
-    "peakDb": -3.4,
-    "decodedDb": -3.92,
+    "lufs": -18.4,
+    "peakDb": -3.6,
+    "decodedDb": -4.44,
     "decodeTrimDb": 0,
     "lenMs": 619,
     "limited": 0
@@ -1621,9 +1648,9 @@
     "leadMs": 3.4,
     "onsetMs": 4.7,
     "peakMs": 16,
-    "lufs": -18.2,
-    "peakDb": -3.2,
-    "decodedDb": -3.56,
+    "lufs": -18.4,
+    "peakDb": -3.4,
+    "decodedDb": -3.77,
     "decodeTrimDb": 0,
     "lenMs": 650,
     "limited": 0

@@ -6923,8 +6923,12 @@ getSoundIds() -> string[]
   service, about 60 ms on the idle HD 4000 laptop but 1.3 s at `init` in a cold boot, every core busy. `VISIBILITY {hidden}` ducks the master.
 - **Recorded sounds.** The ids in `client/src/audio/sampleFiles.js` play recorded, processed files
   from `client/public/audio/`: every gun's shot (`shot:<weapon>`: one firearm per weapon, 2–3 takes
-  or variants each, the gun's synthesised mechanism and a low thump layered in, a short tail: the
-  engine's reverb is the room), the hit feedback (`hit:marker`, `hit:head`, `hit:kill`: the kill, one
+  or variants each, the gun's synthesised mechanism and a low thump layered in (the Meridian .300 has
+  neither: a bolt-action rifle's bolt is its own sound, `cycle:bolt_manual`), a short tail: the
+  engine's reverb is the room). **One take, two cuts**: the .30-calibre family shares one .308
+  recording — the Warden-H and the Meridian .300, cut two ways, the Warden's bark (579 Hz) and the
+  Meridian's crack over a rolling boom (1728 Hz) — and the test pins the two apart (their centroids
+  at least 1.8× apart), so no two guns' reports sound alike; the hit feedback (`hit:marker`, `hit:head`, `hit:kill`: the kill, one
   take of a fully muted triangle struck hard (VSCO 2: CE, CC0; killsound, 2026-11-30, the owner's pick
   from a listening clip), cut as the clip cut it and nothing more (from 3 ms before its onset, 250 ms,
   a 2 ms fade in, an 80 ms raised-cosine fade out; down 40 dB within 250 ms), stereo as recorded, at
@@ -6943,7 +6947,8 @@ getSoundIds() -> string[]
   `cyl:load` and `cyl:close` (a thump under the latch), the stingers (`sting:match_start`, `sting:victory`, `sting:defeat`, `ui:levelup`)
   and the interface clicks (`ui:hover`, `click`, `back`, `confirm`, `error`, `toggle`, `tick`), and
   **the world** (rec-world, `tools/sfx/world.mjs`, recorded only): the distant reports by weapon class
-  (real shots heard from far off: an AR-15 at 50 yards (the KR-7, and slowed the Bulwark), an M110 on a
+  (real shots heard from far off: an AR-15 at 50 yards (the KR-7, slowed the Bulwark, and a different
+  round of that same recording, cut darker and longer, for the Meridian .300), an M110 on a
   range, a 9 mm at 15 m (the Vesper and P9, and slowed the Judge), a pheasant shoot's shotguns, a boar
   hunt's rifle), the impacts by material (a snap, a knock or a strike
   and what the material does after it: grit, splinters, a ring, a shatter, dust), the ricochet (a .22's,
