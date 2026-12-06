@@ -41,8 +41,10 @@ export const GAME_VERSION = '1.0.0';
  *     (the knife, the frag, the fall and the world move down one).
  * 23: the medal catalogue (6.4 "Medals"): the `kill` event's MEDAL bits name the medals it won (the
  *     life streak rides on the event's `streak`), and every ResultRow carries the medals it won.
+ * 24: the props that burn (6.4 "Destructible props"): the `propblown` event (code 23) names the prop and
+ *     who blew it up, and a burnt-out prop's solid no longer stops a bullet.
  */
-export const PROTOCOL_VERSION = 23;
+export const PROTOCOL_VERSION = 24;
 /**
  * Bumped whenever the BEHAVIOUR of the shared simulation changes without a
  * table changing (shared/sim, the det* trigonometry, ballistics, pose). It is
@@ -491,14 +493,34 @@ export const SOLID = Object.freeze({
   STEP: 16, // stair / ramp step
   NO_DECAL: 32, // its faces are not the visible surface: fx spawns debris but never a bullet-hole decal on it
   CLIP: 64, // player clip: only movement (players, bots) collides with it
+  HOLLOW: 128, // burnt out: the solid no longer stops a bullet (it still stops a player, and the eye)
 });
 /** Ray masks for CollisionWorld queries: a solid is skipped if (solid.flags & mask) != 0. */
 export const RAY = Object.freeze({
-  BULLET: SOLID.BULLET_PASS, // bullets, vision, explosions
+  BULLET: SOLID.BULLET_PASS, // vision, explosions, the melee's reach
+  SHOT: SOLID.BULLET_PASS | SOLID.HOLLOW, // a bullet: it goes through a burnt-out prop, never through a wall
   PLAYER: SOLID.PLAYER_PASS, // movement of players and bots (player clips included)
   OBJECT: SOLID.PLAYER_PASS | SOLID.CLIP, // grenades, shell casings, bodies, camera collision
   ALL: 0, // hit everything
 });
+
+// ------------------------------------------------------ destructible props ----
+/**
+ * What a prop that goes up does to what is near it (CONTRACT 6.4 "Destructible props"): the blast of
+ * a burnt-out car. The radii are metres, the damages hit points. Every prop scales this by its own
+ * `blast` (a car is a car, an oil drum is an oil drum).
+ */
+export const PROP_BLAST = Object.freeze({
+  radius: 4.0,
+  innerRadius: 1.0,
+  maxDamage: 55,
+  minDamage: 8,
+});
+/**
+ * How much of a bullet's damage a prop takes: a KR-7 round (30) takes 12 off a car, so a sedan (70)
+ * takes six rounds and a shotgun blast one.
+ */
+export const PROP_DAMAGE_SCALE = 0.4;
 
 /** PublicPlayerState.flags bit values. */
 export const PFLAG = Object.freeze({

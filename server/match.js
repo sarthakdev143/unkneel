@@ -32,18 +32,6 @@ const MODES = { tdm, ffa, gungame, killconfirmed, rise };
 const BLAST_SLOTS = 8;
 let nextMatchId = 1;
 
-// A CollisionWorld is read-only, so every match on a map shares one: a second
-// match on the same map never rebuilds the grid inside the shared loop.
-const WORLDS = new WeakMap();
-function worldFor(mapDef) {
-  let world = WORLDS.get(mapDef);
-  if (!world) {
-    world = createWorld(mapDef);
-    WORLDS.set(mapDef, world);
-  }
-  return world;
-}
-
 const byId = (a, b) => a.id - b.id;
 
 export class Match {
@@ -60,7 +48,15 @@ export class Match {
     this.room = room;
     this.matchId = nextMatchId++;
     this.mapDef = mapDef;
-    this.world = worldFor(mapDef);
+    // Its own collision world: a match may burn a car, and that must not burn in another match on the
+    // same map. The grid is built once, here, at the match's start (about a millisecond), never in a tick.
+    this.world = createWorld(mapDef);
+    /** @type {Map<number, number>} prop index -> the hit points it has left */
+    this.propHp = new Map();
+    /** @type {Map<number, number>} prop index -> the player whose shot hit it last (the credit) */
+    this.propCredit = new Map();
+    /** @type {Set<number>} the props that have burnt */
+    this.destroyedProps = new Set();
     this.settings = { ...settings };
     this.mode = MODES[settings.mode] || tdm;
     this.bots = bots || null;

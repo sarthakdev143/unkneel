@@ -28,7 +28,11 @@ const PAINT = ['red', 'blue', 'green', 'grey', 'white', 'yellow', 'orange'];
  * Raw rows. Omitted fields default to: collide true, bulletPass false,
  * pen Infinity (impenetrable), variants ['default'], anyYaw false,
  * emitter null, light null, sway false, decals false, boxes = one box of `size`,
- * sight = none.
+ * sight = none, hp 0 (it cannot be destroyed), blast 1 (a car's blast).
+ *
+ * `hp` is the prop's own hit points (CONTRACT 6.4 "Destructible props"): a bullet that hits it does
+ * PROP_DAMAGE_SCALE of the damage it would do to a player, and when the hit points are gone the prop
+ * goes up. `blast` scales the blast it makes (PROP_BLAST): a car is 1, an oil drum 0.55.
  *
  * `decals: true` is a promise by the visual: the faces the player sees
  * coincide with the collision box (within 2 cm), so a bullet-hole decal placed
@@ -77,7 +81,7 @@ const RAW = [
     desc: 'Chest-high plywood export crate on skids with steel banding and handling marks.',
   },
   {
-    id: 'ammo_crate', decals: true, name: 'Ammo Crate', category: 'crate', size: [0.9, 0.4, 0.45], surface: 'painted_metal', variants: ['olive', 'tan'],
+    id: 'ammo_crate', decals: true, name: 'Ammo Crate', category: 'crate', size: [0.9, 0.4, 0.45], surface: 'painted_metal', variants: ['olive', 'tan'], hp: 40, blast: 0.6,
     desc: 'Low steel ammunition can with latches, rope handles and yellow stencil text.',
   },
   {
@@ -93,7 +97,7 @@ const RAW = [
     desc: 'Seven pallets stacked slightly askew.',
   },
   {
-    id: 'barrel', name: 'Oil Barrel', category: 'crate', size: [0.6, 0.9, 0.6], surface: 'painted_metal', pen: 0.7, variants: ['blue', 'red', 'rust', 'olive'],
+    id: 'barrel', name: 'Oil Barrel', category: 'crate', size: [0.6, 0.9, 0.6], surface: 'painted_metal', pen: 0.7, variants: ['blue', 'red', 'rust', 'olive'], hp: 45, blast: 0.55,
     desc: '200 litre steel drum with rolling hoops, bung caps and dented, chipped paint.',
   },
   {
@@ -153,7 +157,7 @@ const RAW = [
   },
   // --------------------------------------------------------- vehicles ----
   {
-    id: 'sedan', name: 'Sedan', category: 'vehicle', size: [1.8, 1.45, 4.5], surface: 'painted_metal', variants: ['white', 'grey', 'blue', 'red'],
+    id: 'sedan', name: 'Sedan', category: 'vehicle', size: [1.8, 1.45, 4.5], surface: 'painted_metal', variants: ['white', 'grey', 'blue', 'red'], hp: 70, blast: 1,
     // The collision is what is drawn (2026-12-07: the owner's "invisible edges of objects block the
     // bullet"): the nose, the flank from the sills up, the shoulder over the belt, the cabin's glass
     // and the four wheels. The air under the car and under the nose is open, so a bullet may pass
@@ -169,7 +173,7 @@ const RAW = [
     desc: 'Dusty four-door saloon, front toward -Z, flat tyres, one cracked window. Bonnet and boot are jumpable; the cabin glass is penetrable.',
   },
   {
-    id: 'pickup', name: 'Pickup Truck', category: 'vehicle', size: [1.9, 1.8, 5.3], surface: 'painted_metal', variants: ['white', 'tan', 'green'],
+    id: 'pickup', name: 'Pickup Truck', category: 'vehicle', size: [1.9, 1.8, 5.3], surface: 'painted_metal', variants: ['white', 'tan', 'green'], hp: 70, blast: 1,
     // The collision is what is drawn (2026-12-07): the nose, the cab's flank, the cab's glass, the
     // underbody panel, the bed's floor and its four walls, and the four wheels. The load bed is OPEN:
     // a bullet may go down into it and stop at its floor, and a bullet may pass under the truck.
@@ -196,7 +200,7 @@ const RAW = [
     desc: 'Single-cab utility pickup, front toward -Z, open load bed with a tarp roll and jerry cans.',
   },
   {
-    id: 'cargo_truck', name: 'Cargo Truck', category: 'vehicle', size: [2.5, 3.2, 7.6], surface: 'painted_metal', variants: ['olive', 'white', 'blue'],
+    id: 'cargo_truck', name: 'Cargo Truck', category: 'vehicle', size: [2.5, 3.2, 7.6], surface: 'painted_metal', variants: ['olive', 'white', 'blue'], hp: 110, blast: 1.3,
     // Its roofs are no vantage point: clips over the cab and the cargo body (tests/shared-reach).
     boxes: [
       box(-1.2, 0, -3.8, 1.2, 2.7, -1.9),
@@ -207,7 +211,7 @@ const RAW = [
     desc: 'Two-axle box truck, cab toward -Z, ribbed cargo body with roll-up rear door, side skirts down to the wheels.',
   },
   {
-    id: 'forklift', name: 'Forklift', category: 'vehicle', size: [1.2, 2.15, 2.6], surface: 'painted_metal', variants: ['yellow', 'orange'],
+    id: 'forklift', name: 'Forklift', category: 'vehicle', size: [1.2, 2.15, 2.6], surface: 'painted_metal', variants: ['yellow', 'orange'], hp: 60, blast: 0.75,
     // The clip keeps players off the body and the mast: from mantled cover they would be stepping
     // stones to the racks and container tops. Above a jump from the 5.18 m container stacks, so its
     // top is never a perch (tests/shared-reach).
@@ -216,7 +220,7 @@ const RAW = [
   },
   // ------------------------------------------------------- industrial ----
   {
-    id: 'generator', decals: true, name: 'Generator', category: 'industrial', size: [1.8, 1.2, 0.9], surface: 'painted_metal', emitter: 'generator',
+    id: 'generator', decals: true, name: 'Generator', category: 'industrial', size: [1.8, 1.2, 0.9], surface: 'painted_metal', emitter: 'generator', hp: 60, blast: 0.8,
     desc: 'Skid-mounted diesel generator in a louvred enclosure with exhaust stack and control panel.',
   },
   {
@@ -381,7 +385,7 @@ const RAW = [
     desc: 'Mound of broken masonry, bent rebar and dust. Two walkable tiers (0.35 m steps).',
   },
   {
-    id: 'burning_barrel', name: 'Burning Barrel', category: 'nature', size: [0.6, 0.9, 0.6], surface: 'metal_rust', pen: 0.7, emitter: 'fire',
+    id: 'burning_barrel', name: 'Burning Barrel', category: 'nature', size: [0.6, 0.9, 0.6], surface: 'metal_rust', pen: 0.7, emitter: 'fire', hp: 40, blast: 0.65,
     light: { offset: [0, 1.2, 0], color: 0xff9a4a, intensity: 14, range: 9, flicker: 0.6 },
     desc: 'Scorched, perforated oil drum with a low flame, embers and heat shimmer above the rim.',
   },
@@ -595,6 +599,8 @@ export const PROP_LIST = Object.freeze(
       light: raw.light ? Object.freeze({ ...raw.light, offset: Object.freeze(raw.light.offset.slice()) }) : null,
       sway: raw.sway === true,
       decals: raw.decals === true,
+      hp: raw.hp || 0,
+      blast: raw.blast !== undefined ? raw.blast : 1,
       desc: raw.desc,
       kit: raw.kit || null,
       boxes: /** @type {any} */ (null),

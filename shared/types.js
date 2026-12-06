@@ -226,6 +226,8 @@
  * @property {{offset:Vec3Tuple, color:number, intensity:number, range:number, flicker:number}|null} light  auto-added LightDef
  * @property {boolean} sway          has wind-animated parts
  * @property {boolean} decals        at least one box takes bullet-hole decals (see PropBox.decals)
+ * @property {number} hp             hit points; 0: it cannot be destroyed (CONTRACT 6.4 "Destructible props")
+ * @property {number} blast          the blast of the prop that goes up, as a multiple of PROP_BLAST
  * @property {string} desc           one-line visual description (the visual brief)
  * @property {string|null} kit       the map kit whose pack draws it (CONTRACT 9.7, Kit packs); null: a procedural builder in client/src/world/props/
  */
@@ -751,7 +753,7 @@
  */
 /**
  * @typedef {Object} WeaponStat  one weapon of a ResultRow (the server's own count, PROTOCOL 16)
- * @property {string} id         a CAUSE_IDS id: a weapon id, `knife` or `frag`
+ * @property {string} id         a CAUSE_IDS id: a weapon id, `knife`, `frag` or `prop` (a prop that went up)
  * @property {number} kills
  * @property {number} shots      trigger pulls (a shotgun shell is one; the knife and the frag none)
  * @property {number} hits       of those, the shots that damaged anyone (one however many pellets landed)
@@ -1065,7 +1067,18 @@
  * @property {number} by     who ended prev's bounty by eliminating it (the kill's credit), 0 = nobody
  * @property {number} score  the bonus paid to `by` (0 when by is 0)
  */
-/** @typedef {(FireEvent|HitEvent|KillEvent|SpawnEvent|ThrowEvent|ExplodeEvent|MeleeEvent|ReloadEvent|AnnounceEvent|StreakEvent|BounceEvent|RungEvent|TagEvent|TagTakeEvent|TagEndEvent|DownEvent|FinishEvent|RiseEvent|AmmoEvent|AmmoTakeEvent|AmmoEndEvent|BountyEvent) & EventStamp} GameEvent */
+/**
+ * A prop went up (CONTRACT 6.4 "Destructible props"): the prop that burnt, where it burnt, and who
+ * shot it there. Its solid no longer stops a bullet, and its blast is what it does to what is near it.
+ * @typedef {Object} PropBlownEvent
+ * @property {'propblown'} type
+ * @property {number} prop  the map's prop index (MapDef.props)
+ * @property {number} x
+ * @property {number} y
+ * @property {number} z
+ * @property {number} by    the player whose shot blew it up (the last one to hit it), 0: nobody
+ */
+/** @typedef {(FireEvent|HitEvent|KillEvent|SpawnEvent|ThrowEvent|ExplodeEvent|MeleeEvent|ReloadEvent|AnnounceEvent|StreakEvent|BounceEvent|RungEvent|TagEvent|TagTakeEvent|TagEndEvent|DownEvent|FinishEvent|RiseEvent|AmmoEvent|AmmoTakeEvent|AmmoEndEvent|BountyEvent|PropBlownEvent) & EventStamp} GameEvent */
 
 // ================================================================= client ===
 

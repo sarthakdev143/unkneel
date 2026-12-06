@@ -597,6 +597,8 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {{offset:Vec3Tuple, color:number, intensity:number, range:number, flicker:number}|null} light  auto-added LightDef
  * @property {boolean} sway          has wind-animated parts
  * @property {boolean} decals        at least one box takes bullet-hole decals (see PropBox.decals)
+ * @property {number} hp             hit points; 0: it cannot be destroyed (CONTRACT 6.4 "Destructible props")
+ * @property {number} blast          the blast of the prop that goes up, as a multiple of PROP_BLAST
  * @property {string} desc           one-line visual description (the visual brief)
  * @property {string|null} kit       the map kit whose pack draws it (CONTRACT 9.7, Kit packs); null: a procedural builder in client/src/world/props/
  */
@@ -1122,7 +1124,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  */
 /**
  * @typedef {Object} WeaponStat  one weapon of a ResultRow (the server's own count, PROTOCOL 16)
- * @property {string} id         a CAUSE_IDS id: a weapon id, `knife` or `frag`
+ * @property {string} id         a CAUSE_IDS id: a weapon id, `knife`, `frag` or `prop` (a prop that went up)
  * @property {number} kills
  * @property {number} shots      trigger pulls (a shotgun shell is one; the knife and the frag none)
  * @property {number} hits       of those, the shots that damaged anyone (one however many pellets landed)
@@ -1436,7 +1438,18 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} by     who ended prev's bounty by eliminating it (the kill's credit), 0 = nobody
  * @property {number} score  the bonus paid to `by` (0 when by is 0)
  */
-/** @typedef {(FireEvent|HitEvent|KillEvent|SpawnEvent|ThrowEvent|ExplodeEvent|MeleeEvent|ReloadEvent|AnnounceEvent|StreakEvent|BounceEvent|RungEvent|TagEvent|TagTakeEvent|TagEndEvent|DownEvent|FinishEvent|RiseEvent|AmmoEvent|AmmoTakeEvent|AmmoEndEvent|BountyEvent) & EventStamp} GameEvent */
+/**
+ * A prop went up (CONTRACT 6.4 "Destructible props"): the prop that burnt, where it burnt, and who
+ * shot it there. Its solid no longer stops a bullet, and its blast is what it does to what is near it.
+ * @typedef {Object} PropBlownEvent
+ * @property {'propblown'} type
+ * @property {number} prop  the map's prop index (MapDef.props)
+ * @property {number} x
+ * @property {number} y
+ * @property {number} z
+ * @property {number} by    the player whose shot blew it up (the last one to hit it), 0: nobody
+ */
+/** @typedef {(FireEvent|HitEvent|KillEvent|SpawnEvent|ThrowEvent|ExplodeEvent|MeleeEvent|ReloadEvent|AnnounceEvent|StreakEvent|BounceEvent|RungEvent|TagEvent|TagTakeEvent|TagEndEvent|DownEvent|FinishEvent|RiseEvent|AmmoEvent|AmmoTakeEvent|AmmoEndEvent|BountyEvent|PropBlownEvent) & EventStamp} GameEvent */
 
 // ================================================================= client ===
 
@@ -1899,7 +1912,7 @@ endpoint with the account left out (`/accounts/…/…`).
   (finite numbers, wrapped / clamped angles, `slot` 0, 1 or `KNIFE_SLOT` (2) with anything else
   read as 0, `seq` an integer 1..`MAX_SEQ`) and no input message carries more than
   `MAX_CMDS_PER_MESSAGE` cmds.
-- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **23**: the medal catalogue (6.4 "Medals"), the kill event's MEDAL bits name the medals the kill won, the life streak rides on the event's `streak` and every `ResultRow` carries its medals; 22 was the Meridian .300 marksman rifle, a seventh primary — the guns keep their wire indices, the knife’s moves to `KNIFE_WIRE_INDEX` 9 and the kill-cause table gains the Meridian as row 8; 21 was MOST WANTED, the `bounty` event (code 22, 4.5) and
+- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **24**: the props that burn (6.4 "Destructible props"), the `propblown` event (code 23) names the prop that burnt, where it burnt and who set it off, and a burnt-out prop's solid no longer stops a bullet; 23 was the medal catalogue (6.4 "Medals"), the kill event's MEDAL bits name the medals the kill won, the life streak rides on the event's `streak` and every `ResultRow` carries its medals; 22 was the Meridian .300 marksman rifle, a seventh primary — the guns keep their wire indices, the knife’s moves to `KNIFE_WIRE_INDEX` 9 and the kill-cause table gains the Meridian as row 8; 21 was MOST WANTED, the `bounty` event (code 22, 4.5) and
   `bounty` on `MatchInfo` (6.4 "Bounty"); 20 is the killcam's `lag` at the end of `kill` and `down` (4.5), the ms
   the strike that made them was rewound (6.4), from which the victim's killcam draws everyone as the killer saw them (7.5
   "Killcam"); 19 was ammo drops from a kill (6.4a), the events `ammo` (19), `ammotake` (20) and `ammoend` (21), and the
@@ -2251,6 +2264,7 @@ pellet with positions in cm). The table lists the fields after `age`:
 | `ammotake` | 20 | `id:i` `by:i` `slot:i` `rounds:i` |
 | `ammoend` | 21 | `id:i` |
 | `bounty` | 22 | `id:i` `prev:i` `by:i` `score:i` |
+| `propblown` | 23 | `prop:i` `x:p` `y:p` `z:p` `by:i` |
 
 ### 4.6 `shared/protocol.js` API
 
@@ -2380,7 +2394,9 @@ Semantics:
   (= `SOLID.PLAYER_PASS`) for the movement of players and bots, player clips included;
   `RAY.OBJECT` (= `PLAYER_PASS | CLIP`) for grenades, shell casings, bodies and camera collision,
   which pass player clips; `RAY.BULLET`
-  (= `SOLID.BULLET_PASS`) for bullets, vision, explosions, AO, audio occlusion; `RAY.ALL` (0) hits
+  (= `SOLID.BULLET_PASS`) for vision, explosions, AO, audio occlusion; `RAY.SHOT`
+  (= `BULLET_PASS | HOLLOW`) for a bullet, which also goes through a burnt-out prop (6.4b);
+  `RAY.ALL` (0) hits
   everything. `NO_RENDER` solids collide like any other.
 - **Directions are unit vectors**; `t` and `maxDist` are metres. Rays starting inside a solid
   report that solid at `t = 0` with the normal opposing the ray.
@@ -3592,6 +3608,39 @@ the Kill Confirmed dog tags; the simulation never sees a box.
   same three actions for the instanced can (9.9); `RESUPPLY` (8) reaches the local collector alone
   and drives the HUD's ammo pulse, the kit's foley and a `+N AMMO` row in the HUD's score popups
   (`SCORE_POPUP` with 0 points, as RISE's "Dropped ..." row).
+
+#### 6.4b Destructible props
+
+**PROTOCOL 24.** Some props can be shot until they go up: a car, an oil drum, a generator. This is
+the owner's "cars exploding on some random x amount of hits", and the count is fixed and published,
+not random: a prop's own hit points (`PropDef.hp`, 13.5) and the damage a bullet does to it.
+
+- **What a bullet does.** A bullet that hits a prop does to it `PROP_DAMAGE_SCALE` (0.4) of what it
+  would do to a player: a KR-7 round (30) takes 12 off a car, so a sedan (70) takes six rounds and
+  a shotgun blast one. The damage is the bullet's own damage at that distance, after the
+  penetrations it went through. One pellet counts a prop once (a car has several boxes); the pellets
+  of a shotgun add up.
+- **In Training.** The range is the client's own authority (9.3 "Offline sessions"), and it keeps the
+  props' hit points the same way: a car on the range is shot until it goes up, its wreck stops a player and
+  not a bullet, and its blast is heard.
+- **When it goes up.** Its hit points are gone: the prop is hollowed (`SOLID.HOLLOW`, 5.1), it makes
+  its blast (`PROP_BLAST`, scaled by the prop's own `blast`), everyone hears it, and the `propblown`
+  event (23) says which prop burnt, where and who set it off (the player whose shot hit it last).
+  The blast hurts what is near it as a frag does, by distance and by how much of the body it can
+  reach (the hollow prop does not shield it: a wreck is a shell), and a kill it makes is credited to
+  that player, with the cause `prop` ("Explosion").
+- **The wreck.** The burnt-out prop's solid no longer stops a bullet: it still stops a player and the
+  eye, so it is cover, but a round goes through it (the owner's "wallbang"). The model stays: what is
+  left is a burnt-out shell, smoking.
+- **Per match.** A match has its own collision world (built per match, about a millisecond, at the
+  match's start), so a car one match burnt is whole in the next, and one match on a map never bleeds
+  into another.
+- **Check**: `tools/killcam-check.mjs --only props` (a car is shot until it goes up in the real game,
+  in a browser: the blast and its smoke are the picture, the server marks the car as burnt, and the
+  client's own world is hollow - a bullet goes through the wreck, a player does not; its CI leg `props`),
+  and `tests/prop-damage.test.js` (the hit points, the hollow wreck, the blast and its credit, and that a
+  prop without hit points cannot be destroyed) and `tests/netplay-training-inline.test.js` (the training
+  range's own authority: a car there is shot until it goes up, and its wreck is hollow).
 
 ### 6.5 Bots: lifecycle on the server
 
@@ -7474,7 +7523,7 @@ steps back: `.hud-root.is-behind`, an opacity fade like `is-hidden`, cleared whe
 | Killfeed with weapon glyphs (inline SVG silhouettes keyed by `CAUSE_IDS`). Six rows; three when `ctx.input.isTouchEnabled()`, and while the touch layer is up (`.hud-root.is-touch`) it sits under the scoreboard and pause buttons and left of the right-edge column (`top` and `right` from `--touch-scale`), so no line runs over a button. **A death with nobody else behind it** (one's own frag, a fall, the kill plane: no `killerId` or the victim's own) reads the player's name in its relation's colour, then the cause's glyph, no victim (firstrun-1: it read "dropped Operator-4287"); RISE's drop by one's own frag or a fall reads the same, quiet as a drop (`is-selfdrop`: the glyph, no words), its bleed-out "B bled out", and its own frag finishing it never says "finished". **Your own kill** (polish 3: `killerRelation` `self`, another player's death; a finish and a bleed-out credited to you are kills; RISE's drop and rise lines never) carries a 1 px hairline in the brass `--hud-accent` under its row (`.hud-feed__line`, `is-mine`), drawn in from the right with `scaleX` (0 to 1, 320 ms, transform only) when the row comes in and standing after it, never drawn again as the rows shift; a row repainted with another item inside the 320 ms (the list shifting) stops the draw running in it, so no line ever runs under another's row | `KILL`, `PLAYER_JOINED`, `PLAYER_LEFT` |
 | Score popups (under the crosshair, quiet: the flurry's total in full ink over the lines that earned it, **each line with its own points** in full ink before its words in small tracked capitals, newest on top: "+100 ELIMINATED NAME" with "+25 HEADSHOT" under it (streaks: the popup stacks; the game sends the bonus first); 126 px under the centre, clear of the damage ring) | `SCORE_POPUP`. A `KILL` popup right after the local player's own `KILL` names the player it took: "Eliminated NAME" (`game` emits the `KILL` first); a headshot kill's headshot points are a line of their own (`HEADSHOT`). Kill Confirmed uses the same rows: "Kill confirmed" with +`SCORE.CONFIRM`, "Kill denied" with +`SCORE.DENY` |
 | The medal stamp (`medals.js`, `hudMedals.css`; streaks, 6.4 Medals: **a chunk of its own**, `loadMedals()` at `MATCH_INCOMING` and `onMatchStart` of any match, never on the first screen) | `KILL`, `LOCAL_DIED`. A kill of yours that earned anything stamps under the score lines (214 out in `--hud-px0` or `--hud-px`, whichever is further: below the popup's last row): **one stamp at a time**, the best of the kill's medals and its life streak step (`killMedals`) in Archivo capitals by tier (common at the HUD's text size in white, skill the HUD's numeral size, rare the large size in the brass over the band, both figures at 62%), the rest as **chips** in one row under it ("HEADSHOT · LONGSHOT · REVENGE", at most `MAX_CHIPS` 3). A stamp of a higher tier replaces the one standing; a lower one joins its chips. It snaps in (`STAMP_IN_MS` 130, scale 1.35 → 1) and out (`STAMP_OUT_MS` 180) on transform and opacity alone and stands `STAMP_MS` (1.1 / 1.5 / 2 s by tier); under reduced motion it only fades. **UNKNEELED** takes over from RISEN in the rise's one beat: it lands `RISE_HANDOFF_MS` (490 ms, `RISE_LIFT` 0.7 of `RISE_BEAT_MS`) after its kill, as RISEN starts lifting away above it, so RISEN goes up as UNKNEELED comes down below, with no dead air and no flash or duck of its own (they are the rise's); never a second stamp over RISEN's held word. A death clears it. **The killfeed**: a kill that earned a rare medal or a rare streak word carries that word after the victim (`.hud-feed__tag`, in the brass, for everyone: `feedTag`, through the feed's `addDecorator`), never UNKNEELED (RISE's own line "B UNKNEELED" says it). The crosshair's kill pulse is the crosshair's own (`killPulse`). |
-| Status line / announcements, countdown, team splash (v4 pre-round: the team ("Team CROWN"), one rules line, the countdown, and `[L] LOADOUT` as one small hint (no "round": a team deathmatch has none); no mode-and-map kicker, no click-to-play). **A Rise match has no team splash** (firstmin-1: TEAM CROWN / FIRST TO 50 KILLS read as a plain team deathmatch): its start card stands there (the Rise row); the countdown and the loadout hint stay. **One line of status at a time** (firstmin-1): while the start card is up (`hud.cardUp`) the status line shows nothing: announcements wait their turn, and what the card held is news from the moment it goes (their age restarts then, since the card outlasts `STALE_MS`: a live join's side line, a lead), the first of it shown at once; MATCH LIVE is never said under it (the card names the mode and the goal), but a muted player's "Sound off" line still comes after it | `ANNOUNCE`, `COUNTDOWN`, `PHASE_CHANGED`, `SWEEP`; "WAITING FOR PLAYERS" while phase is `LOADING` (its title alone: its second half was clipped, "WAITING FOR PLAYE… · STARTS WHEN EVERYONE HAS LOAD…"; never in a guided match, where nobody else is loading, nor under the Rise start card); `SETTINGS_CHANGED` of `aimFeel` while the HUD shows (Settings, from the Pause): "Aim feel: Steady" / "Aim feel: Classic" for 1.5 s, newer news of its kind replacing it; the gun feel has no line (one feel, polish 5). **Sound** (2026-11-26): `SETTINGS_CHANGED` of `muted` while the HUD shows (the mute key, which has none by default since polish 3, or Settings > Sound): "Sound off · Turn it on in Settings" while the mute action has no key (the default; also where there are no bindings to ask), "Sound off · M to turn it on" with the player's own key when they bound one / "Sound on", 1.5 s; and a match going live while `muted` is set (from an earlier session) says the same "Sound off" line after "Match live": a muted game is never silent with nothing on screen to say why. Gun Game's splash says "Climb the ladder to the knife" and the match-live line says "First kill with the knife wins" (not a kill limit). Kill Confirmed's splash and match-live line say "First to N confirms" |
+| Status line / announcements, countdown, team splash (v4 pre-round: the team ("Team CROWN"), one rules line, the countdown, and `[L] LOADOUT` as one small hint (no "round": a team deathmatch has none); no mode-and-map kicker, no click-to-play). **A Rise match has no team splash** (firstmin-1: TEAM CROWN / FIRST TO 50 KILLS read as a plain team deathmatch): its start card stands there (the Rise row); the countdown and the loadout hint stay. **One line of status at a time** (firstmin-1): while the start card is up (`hud.cardUp`) the status line shows nothing: announcements wait their turn, and what the card held is news from the moment it goes (their age restarts then, since the card outlasts `STALE_MS`: a live join's side line, a lead), the first of it shown at once; MATCH LIVE is never said under it (the card names the mode and the goal), but a muted player's "Sound off" line still comes after it | `ANNOUNCE`, `COUNTDOWN`, `PHASE_CHANGED`, `SWEEP`; "WAITING FOR PLAYERS" while phase is `LOADING` (its title alone: its second half was clipped, "WAITING FOR PLAYE… · STARTS WHEN EVERYONE HAS LOAD…"; never in a guided match, where nobody else is loading, nor under the Rise start card); `SETTINGS_CHANGED` of `aimFeel` while the HUD shows (Settings, from the Pause): "Aim feel: Steady" / "Aim feel: Classic" for 1.5 s, newer news of its kind replacing it; the gun feel has no line (one feel, polish 5). **Sound** (2026-11-26): `SETTINGS_CHANGED` of `muted` while the HUD shows (the mute key, which has none by default since polish 3, or Settings > Sound): "Sound off · Turn it on in Settings" while the mute action has no key (the default; also where there are no bindings to ask), "Sound off · M to turn it on" with the player's own key when they bound one / "Sound on", 1.5 s; and a match going live while `muted` is set (from an earlier session) says the same "Sound off" line after "Match live": a muted game is never silent with nothing on screen to say why. **The master volume at zero is silence too** (the slider, or a stored setting): "Sound off · Turn it up in Settings" when the slider crosses zero, "Sound on" when it comes back, and a match going live with the master at zero says it after "Match live" - a silent game is never silent with nothing on screen to say why. Gun Game's splash says "Climb the ladder to the knife" and the match-live line says "First kill with the knife wins" (not a kill limit). Kill Confirmed's splash and match-live line say "First to N confirms" |
 | Spawn swap prompt (2026-11-28): a line of the weapon corner right over the name line (under the inventory strip, which shows only after a change of weapon), on the corner's chip of shade (the same rule: 4.5:1 over any world), while the spawn swap window is open in `LIVE` (never in the pre-round, which has its own loadout line): `[key] CHANGE LOADOUT · 5`, the seconds left counting down (one text write a second); the key as bound (unbound: "Change loadout from the pause menu"), read when it appears; hidden while touch drives (`.hud-root.is-touch`), like the pre-round's loadout line: the weapon cluster is at the bottom centre there, and the Pause's LOADOUT says "Applies now". Gone the frame the window closes (the first shot, throw or swing, damage, or the end of `SPAWN_SWAP_MS`). `weapon.js` | `getSpawnSwap()` |
 | Hints under the crosshair: `RELOAD`, spawn protection, grenade cook meter. Low ammo and no ammo are the caps on the ammo block (the row above), same priority, same sources. One line at a time (`hints.js`): the cook meter; then the gun in the hands' magazine **when it is empty** (firstrun-2: no ammo with no rounds left; a gun coming up empty, its draw, says RELOADING, since the sim starts its reload as the draw ends, 5.3 rule 6, and a rise draws the primary as it was, 6.4; an empty one at rest `RELOAD`; its reload RELOADING), so a `0` never stands alone; then spawn protection (over a reload of a magazine that was not empty); then RELOADING and LOW AMMO. One message, the corner's cap or the line, never both (review: tests/hud-widgets walks 144 states). **None while CLICK TO PLAY is up** (firstrun-2: `S.resume`, the prompt's rule below; it stands on that spot, and nothing can be done before the click: coldeyes-4 had SPAWN PROTECTION across it on every Training entry). On the knees (RISE: no swap is possible) the no-ammo cap says "No ammo" alone, without its swap key and "Swap weapon": the Rise chunk marks `.hud-fade` `is-downed` while `getDownInfo()` (its rule is in `hudRise.css`, nothing of it on the first load) | `getLocalState()` (`ammo`, `spawnProt`, `equipPhase`, `cookTimer`) |
 | Challenge toast (`progressToast.js`, under the minimap: the **progression lane**; with the level stamp **the lane chunk** `lane.js`, progression 2026-11-29: `import()`ed (`hud.loadLane`) with a session's first `CHALLENGE_TICK` or `LEVEL_UP`, which wait in `hud.ticksDue` / `hud.levelDue` meanwhile and are dropped with the match; both take the HUD's DOM helpers from `index.js`, so `util.js` stays in the HUD's first-load chunk): "Challenge" + label + `progress/target` + a thin bar for `TOAST_MS` (2400); a tick of the shown challenge updates it in place, others queue one at a time (at most two steps waiting: a burst never builds a line); `done` reads "Challenge complete" with `UI_SOUND complete`. **Never noisy** (progression, 2026-11-29, `toastWorthy`): a weekly shows only when done; a daily of at most `STEP_EVERY_MAX` (10) every step ("Get 8 headshot kills 2/8"); a longer one at each fifth of its target (25 kills: 5, 10, 15, 20) and when done. **The Daily set beat**: the server's `CHALLENGE_TICK { setComplete }` (6.7, sent only once the +1,000 is sure; never inferred from the profile) queues, after the challenge's own toast, "Daily set complete" · "All three done" · "+1,000 XP" (`DAILY_SET_XP`), the card in brass (a brass wash, title and count) on a full brass bar for `SET_MS` (3200), once a match, with **no sound**: only recorded sounds may play, and none is picked for it yet (the owner bans synthesised sounds, 2026-11-30; the challenge's own toast keeps main's `complete`). It waits while the level stamp holds the lane (`hud.laneUntil`; a toast it set aside comes back after it, silently); hidden while the scoreboard is held | `CHALLENGE_TICK`, `INPUT_ACTION scoreboard` |
@@ -8416,8 +8465,10 @@ MAX_PENETRATIONS = 3
 MAX_PEN_PATH = 0.3
 PEN_MIN_DAMAGE_MUL = 0.4
 HITBOX = {LEGS_RADIUS: 0.24, TORSO_RADIUS: 0.3, HEAD_RADIUS: 0.16, STAND: {legsTop: 0.95, torsoTop: 1.5, headY: 1.64}, CROUCH: {legsTop: 0.5, torsoTop: 0.9, headY: 1.04}}
-SOLID = {NO_RENDER: 1, PLAYER_PASS: 2, BULLET_PASS: 4, PROP: 8, STEP: 16, NO_DECAL: 32, CLIP: 64}
-RAY = {BULLET: 4, PLAYER: 2, OBJECT: 66, ALL: 0}
+SOLID = {NO_RENDER: 1, PLAYER_PASS: 2, BULLET_PASS: 4, PROP: 8, STEP: 16, NO_DECAL: 32, CLIP: 64, HOLLOW: 128}
+RAY = {BULLET: 4, SHOT: 132, PLAYER: 2, OBJECT: 66, ALL: 0}
+PROP_BLAST = {radius: 4.0, innerRadius: 1.0, maxDamage: 55, minDamage: 8}
+PROP_DAMAGE_SCALE = 0.4
 PFLAG = {ALIVE: 1, CROUCHED: 2, SPRINTING: 4, SLIDING: 8, ADS: 16, RELOADING: 32, FIRING: 64, ON_GROUND: 128, SPAWN_PROT: 256, SWITCHING: 512, EQUIP: 1024, MELEE: 2048, STAB: 4096, DOWNED: 8192}
 FIRING_FLAG_MS = 150
 RELOAD = {NONE: 0, MAG: 1, SHELL_START: 2, SHELL_LOOP: 3, SHELL_END: 4}
@@ -8738,6 +8789,12 @@ measured. A swaying part counts as solid: a tree's branches are drawn moving and
 reached past what they hold and are fixed: the `street_light`'s column is drawn 6.26 m tall and its box
 reached 6.5 m (24 cm of invisible collider above the lantern), and the `kit_compressor`'s box stood 45 cm
 behind the machine. Every other prop holds. A box also lies inside its prop's size and is no bigger than it, but it need not be centred on the origin: an imported kit part keeps the asset's own pivot (the compressor's tank is 20 cm behind its origin), and the collider has to hold the machine where it is drawn.
+
+**Destructible props** (`PropDef.hp`, `PropDef.blast`): a prop with hit points can be
+shot until it goes up (6.4b). `hp` is what it takes: the sedan, the pickup and the generator 60 to
+70, the cargo truck 110, the forklift 60, an oil drum 45, a burning drum 40, an ammo crate 40.
+`blast` scales the blast of the prop that goes up: a car 1, the cargo truck 1.3, an oil drum 0.55.
+Every other prop has no hit points and cannot be destroyed.
 
 **decals** (`PropDef.decals` / `PropBox.decals`): the visible faces coincide with the collision
 box within 2 cm, so bullet-hole decals may be placed on it. True for: `container_20`,

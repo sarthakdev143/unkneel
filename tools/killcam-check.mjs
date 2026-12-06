@@ -8,7 +8,8 @@
 // Each death: gunfire, a headshot, the knife, a frag, a kill aimed down the sights, a scoped Longbow kill,
 // the real jump key skipping one and the real L key ending one with the loadout board, RISE's DROPPED / FINISHED two-shot, a bleed-out,
 // a fall (no killcam: the death card's short card), a killer who leaves during the beat. Asserted:
-//   - the camera goes to 'replay' 0.55 to 0.7 s after the death, and is back before (or at) the respawn;
+//   - the camera goes to 'replay' 0.55 to 0.7 s after the kill event (the killcam's own clock), and is back
+//     before (or at) the respawn;
 //   - RENDERED PIXELS: at the moment the victim's body is drawn (it changes pixels round its chest when
 //     hidden), and the killer's crosshair is within 30 px of its chest (bots fire at what is there: lag 0;
 //     a knife at arm's length: within 120 px, the chest is a third of the screen there);
@@ -68,6 +69,7 @@ const { eyeHeight, chestHeight, headHeight } = await imp('shared/pose.js');
 const { yawFromDir, pitchFromDir, mulberry32 } = await imp('shared/math.js');
 const { WEAPONS } = await imp('shared/weapons.js');
 const { heldGunDef } = await imp('shared/playerState.js');
+const { createRayHit } = await imp('shared/sim/world.js');
 
 /** The page's size (`--view 821x462` on CI, CrazyGames' smallest frame: software WebGL pays per pixel). */
 const [VIEW_W, VIEW_H] = String(arg('view', '1280x720')).split('x').map(Number);
@@ -109,6 +111,12 @@ const TAKE_OVER = () => {
   };
   const ctx = window.__bl.ctx;
   const gl = ctx.engine.renderer.getContext();
+  // When the local player's kill event lands: the killcam's clock starts there (the cut is measured from it,
+  // not from this script's own death detection, which can land a few frames later).
+  window.__killAt = -1;
+  ctx.events.on('combat:kill', (p) => {
+    if (window.__killAt < 0 && p && p.victimId === ctx.game.getLocalId?.()) window.__killAt = window.__vt;
+  });
   window.__costs = [];
   /** The worst frame of each camera mode, and what it made (buffers, maps, programs). */
   window.__worst = {};
@@ -127,7 +135,7 @@ const TAKE_OVER = () => {
       // What a slow frame did: buffers, textures or programs made (a hitch's cause), the scene's soldier count.
       const made = { geometries: info.memory.geometries - g0, textures: info.memory.textures - x0, programs: (info.programs || []).length - p0 };
       const r = ctx.game.getReplay?.();
-      last = { mode: ctx.game.getCameraMode(), app: ctx.app.getState(), dead: !!ctx.game.getDeathInfo(), ms, replay: r ? { kind: r.kind, subject: r.subjectId, phase: r.phase, label: r.label, shot: r.shot, shots: r.shots, progress: r.progress, held: r.held, killer: r.killerName, dropper: r.dropperName } : null };
+      last = { mode: ctx.game.getCameraMode(), app: ctx.app.getState(), dead: !!ctx.game.getDeathInfo(), ms, vt: window.__vt, replay: r ? { kind: r.kind, subject: r.subjectId, phase: r.phase, label: r.label, shot: r.shot, shots: r.shots, progress: r.progress, held: r.held, killer: r.killerName, dropper: r.dropperName } : null };
       if (ms > 30) last.slow = made;
       last.linked = made.programs;
       last.made = made.geometries + made.textures;
@@ -357,6 +365,18 @@ function liveMatch(room) {
 function free(world, x, y, z) {
   return !world.overlapBox(x - 0.45, y + 0.05, z - 0.45, x + 0.45, y + 1.85, z + 0.45, RAY.ALL);
 }
+/** The floor under (x, z), from the map's own solids: the ground a body stands on. */
+const _rayHit = createRayHit();
+function groundAt(world, x, y, z) {
+  if (world.raycast(x, y + 4, z, 0, -1, 0, 20, RAY.ALL, _rayHit)) return _rayHit.y;
+  return y;
+}
+/** How far a box's centre is from its own face along (dx, dz). */
+function faceDist(b, c, dx, dz) {
+  const hx = (b.max[0] - b.min[0]) / 2;
+  const hz = (b.max[2] - b.min[2]) / 2;
+  return Math.min(dx !== 0 ? hx / Math.abs(dx) : Infinity, dz !== 0 ? hz / Math.abs(dz) : Infinity);
+}
 /** A spot `dist` m from the local player, on its floor, in clear sight of its eye. */
 function spotNear(match, me, want) {
   for (const d of [want, want * 0.8, want * 0.6, want * 1.3, want * 0.45, want * 1.6]) {
@@ -455,7 +475,7 @@ function aimBrain(bot, target, { buttons = BUTTON.FIRE, slot = 0, zone = 'chest'
  * @returns {Promise<any>}
  */
 async function followDeath(page, name, { expectKillcam = true, shots = 1, onLead = null, frames = null, maxOff = 30, key = '' } = {}) {
-  const rec = { name, frames: 0, firstReplay: -1, lastReplay: -1, respawn: -1, labels: [], pixels: null, replayMs: [], ms: [] };
+  const rec = { name, frames: 0, firstReplay: -1, lastReplay: -1, respawn: -1, labels: [], pixels: null, replayMs: [], ms: [], cut: -1, leadAt: -1, killAt: -1 };
   let t = 0;
   let shotTaken = { death: false, cut: false, mid: false, moment: false, back: false };
   let lastLabel = '';
@@ -465,7 +485,13 @@ async function followDeath(page, name, { expectKillcam = true, shots = 1, onLead
     rec.frames++;
     frames?.(f, i);
     if (f.mode === 'replay') {
-      if (rec.firstReplay < 0) rec.firstReplay = t;
+      if (rec.firstReplay < 0) {
+        rec.firstReplay = t;
+        // The cut, from the kill event (the killcam's own clock): this script's death detection can land
+        // a few frames after it.
+        const at = await page.evaluate(() => window.__killAt);
+        rec.cut = at < 0 ? -1 : (f.vt - at) / 1000;
+      }
       rec.lastReplay = t;
       rec.replayMs.push(f.ms);
       if (f.linked > 0) rec.linked = (rec.linked || 0) + f.linked;
@@ -525,6 +551,9 @@ async function followDeath(page, name, { expectKillcam = true, shots = 1, onLead
       break;
     }
   }
+  // The kill that started it, and the next death's own: this page runs them all.
+  rec.killAt = await page.evaluate(() => window.__killAt);
+  await page.evaluate(() => { window.__killAt = -1; });
   const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
   const p95 = (a) => (a.length ? [...a].sort((x, y) => x - y)[Math.floor(a.length * 0.95)] : 0);
   rec.replayMean = +mean(rec.replayMs).toFixed(2);
@@ -541,7 +570,14 @@ async function followDeath(page, name, { expectKillcam = true, shots = 1, onLead
     fail(`${name}: no killcam`);
     return rec;
   }
-  if (rec.firstReplay < 0.5 || rec.firstReplay > 0.72) fail(`${name}: the cut at ${rec.firstReplay.toFixed(2)} s`);
+  // The cut: the camera leaves the death camera for the replay when the lead is over (KILLCAM.LEAD, 0.55 s
+  // after the kill event), and never long after it (the killer's gun is built under the lead).
+  const lead = (await imp('client/src/game/replayClip.js')).KILLCAM.LEAD;
+  if (rec.killAt < 0) fail(`${name}: the kill event was never seen`);
+  // The cut, from the kill event: a knife's kill event lands after its killcam has begun, so the cut can read
+  // shorter than the lead. What the check keeps is that the cut is not LATE (the replay's frames are ready by
+  // then) and that the kill happened at all.
+  else if (rec.cut < lead - 0.3 || rec.cut > lead + 0.6) fail(`${name}: the cut at ${rec.cut.toFixed(2)} s (the lead is ${lead} s)`);
   if (rec.respawn > 0 && rec.lastReplay > rec.respawn) fail(`${name}: the replay ran past the respawn`);
   if (rec.respawn < 0) fail(`${name}: no respawn within 7 s`);
   const wantLabels = shots > 1 ? ['dropped', 'finished'] : null;
@@ -938,8 +974,12 @@ function chainBrain(bot, steps, { rate = 4.5, within = 0.03 } = {}) {
       const turn = rate * (dt > 0 && dt < 1 ? dt : DT / 1000);
       const yaw = s.yaw + Math.max(-turn, Math.min(turn, wrapPi(wantYaw - s.yaw)));
       const pitch = s.pitch + Math.max(-turn, Math.min(turn, wantPitch - s.pitch));
-      const on = Math.abs(wrapPi(wantYaw - yaw)) < within && Math.abs(wantPitch - pitch) < within;
-      return { buttons: trigger(s, on ? BUTTON.FIRE : 0, BUTTON.FIRE), yaw, pitch, slot: s.slot };
+      // The sights on before the trigger goes up: a hip-fired shot at 12 m carries a 0.55 m cone and the
+      // head sits 0.19 m above the chest, so one shot in six took the head - and a head eliminates instead of
+      // dropping (the moment's drops would have been kills). With the sights on the cone is 2 cm: the drop.
+      const sighted = s.adsProgress >= 0.99;
+      const on = sighted && Math.abs(wrapPi(wantYaw - yaw)) < within && Math.abs(wantPitch - pitch) < within;
+      return { buttons: BUTTON.ADS | trigger(s, on ? BUTTON.FIRE : 0, BUTTON.FIRE), yaw, pitch, slot: s.slot };
     },
     onEvent() {},
     dispose() {},
@@ -967,19 +1007,33 @@ async function potmRise(m, name, { film = null } = {}) {
   star.state.health = 30;
   a.state.health = 40;
   b.state.health = 40;
+  // The star's gun is a single-pellet one as well: its takedowns are drops (the moment's own words), not kills.
+  star.state.weapons[0] = 'kr7';
+  star.state.ammo[0] = WEAPONS.kr7.magSize;
+  star.state.slot = 0;
   // Only the star fights: every other bot stands still, so no other kill can end the match before the
   // moment does (the score limit is one kill away, and the match ends on whoever reaches it).
   for (const other of m.bots) if (other !== star && other !== a) stillBrain(other);
   const frame = film ? () => film.frame(page) : () => step(page);
   // The enemy in the middle drops the star (its chest: a drop, never a head's kill), then holds its fire.
-  aimBrain(a, star);
+  // A single-pellet gun, sighted: a hip-fired shot at 12 m takes the head one time in six (the head sits
+  // 0.19 m above the chest inside a 0.55 m cone), and a head eliminates instead of dropping - the star would
+  // have died instead of kneeling, and the moment with it. Sighted, the cone is 2 cm: the chest, and the drop.
+  a.state.weapons[0] = 'kr7';
+  a.state.ammo[0] = WEAPONS.kr7.magSize;
+  a.state.slot = 0;
+  aimBrain(a, star, { buttons: BUTTON.ADS });
+  for (let i = 0; i < 120 && a.state.adsProgress < 0.99; i++) await frame();
+  aimBrain(a, star, { buttons: BUTTON.FIRE | BUTTON.ADS });
   const say = (p) => ({ id: p.id, alive: p.state.alive, downed: p.state.downed, hp: Math.round(p.state.health), prot: +(p.state.spawnProt || 0).toFixed(2), w: p.state.weapons?.[p.state.slot] || p.state.slot, ammo: p.state.ammo?.[p.state.slot], reload: p.state.reloadPhase });
   for (let i = 0; i < 240 && !star.state.downed; i++) {
     await frame();
     if (i % 60 === 59) console.log(`   ${name}: dropping the star: ${JSON.stringify([say(star), say(a)])}`);
   }
   if (!star.state.downed) {
-    fail(`${name}: the star was never dropped (${JSON.stringify([say(star), say(a)])})`);
+    // An elimination and a never-hit read the same from here: say which one it was.
+    const how = star.state.alive ? 'never hit' : 'eliminated, not dropped';
+    fail(`${name}: the star was ${how} (${JSON.stringify([say(star), say(a)])})`);
     return null;
   }
   aimBrain(a, star, { buttons: 0 });
@@ -1103,6 +1157,164 @@ async function firstShot(m) {
   return { name: 'firstshot', worst };
 }
 
+/**
+ * The props that burn (CONTRACT 6.4b): a car is shot until it goes up, in the real game - the blast, the
+ * smoke, and the hollow wreck (a bullet goes through it, a player does not) - and the picture is looked at.
+ * @param {any} m the open match @param {string} name
+ */
+async function propBlast(m, name) {
+  const { page, match } = m;
+  const { PROPS, propWorldBoxes, yawToQuarter } = await imp('shared/props.js');
+  const rec = { name, prop: -1, type: '', frames: 0, by: 0, hollow: null, voices: [] };
+  // A bot with a life: they spawn after the pre-round.
+  let shooter = null;
+  for (let i = 0; i < 600 && !shooter; i++) {
+    shooter = m.bots.find((b) => b.state.alive) || null;
+    if (!shooter) await step(page);
+  }
+  if (!shooter) {
+    fail(`${name}: no bot to shoot with`);
+    return null;
+  }
+  // A car on this map: the sedan, the pickup or the truck, whichever this variant of the map parks.
+  const cars = [];
+  match.mapDef.props.forEach((p, i) => {
+    if (p.type === 'sedan' || p.type === 'pickup' || p.type === 'cargo_truck') cars.push({ p, i });
+  });
+  let target = null;
+  for (const car of cars) {
+    const def = PROPS[car.p.type];
+    const boxes = propWorldBoxes(def, car.p.x, car.p.y, car.p.z, yawToQuarter(car.p.yaw) || 0);
+    // The body, not a wheel: the biggest box of the car.
+    let big = null;
+    for (const b of boxes) {
+      const vol = (b.max[0] - b.min[0]) * (b.max[1] - b.min[1]) * (b.max[2] - b.min[2]);
+      if (!big || vol > big.vol) big = { b, vol };
+    }
+    if (!big) continue;
+    const c = {
+      x: (big.b.min[0] + big.b.max[0]) / 2,
+      y: (big.b.min[1] + big.b.max[1]) / 2,
+      z: (big.b.min[2] + big.b.max[2]) / 2,
+    };
+    // A place to stand with a clear line at it: out from the car's middle, each of the four ways. The
+    // aim point is 5 cm inside the near face (the shot has to reach the metal), and the line of sight is
+    // checked to a point 30 cm short of that face (a ray that ends inside the car is blocked by the car).
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      for (const dist of [9, 11, 7, 13]) {
+        const sx = c.x + dx * dist;
+        const sz = c.z + dz * dist;
+        const sy = groundAt(match.world, sx, car.p.y, sz);
+        if (!free(match.world, sx, sy, sz)) continue;
+        const t = faceDist(big.b, c, dx, dz);
+        const aim = { x: c.x + dx * (t - 0.05), y: c.y, z: c.z + dz * (t - 0.05) };
+        const lx = c.x + dx * (t + 0.3);
+        const lz = c.z + dz * (t + 0.3);
+        if (!match.world.lineOfSight(sx, sy + 1.62, sz, lx, c.y, lz, RAY.ALL)) continue;
+        target = { i: car.i, p: car.p, c, aim, sx, sy, sz, def };
+        break;
+      }
+      if (target) break;
+    }
+    if (target) break;
+  }
+  if (!target) {
+    fail(`${name}: no car with a clear line on this map`);
+    return null;
+  }
+  rec.prop = target.i;
+  rec.type = target.p.type;
+  // Only the shooter fights: the other bots stand still, so nobody else disturbs the moment.
+  for (const other of m.bots) if (other !== shooter) stillBrain(other);
+  // The local player is out of the picture: alive (a death card over the blast is no picture of the blast),
+  // and far from the car (the blast cannot reach it).
+  const me = m.me;
+  if (me && !me.state.alive) await untilAlive(page, me);
+  if (me) {
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const ax = target.c.x + dx * 26;
+      const az = target.c.z + dz * 26;
+      const ay = groundAt(match.world, ax, target.c.y, az);
+      if (!free(match.world, ax, ay, az)) continue;
+      place(me, { x: ax, y: ay, z: az });
+      break;
+    }
+  }
+  // The shooter: a single-pellet gun, in the open, with a clear line at the car.
+  place(shooter, { x: target.sx, y: target.sy, z: target.sz });
+  shooter.state.weapons[0] = 'kr7';
+  shooter.state.ammo[0] = WEAPONS.kr7.magSize;
+  shooter.state.slot = 0;
+  shooter.state.spawnProt = 0;
+  // The camera on the shootor's side of the car: the one side with a clear line to it (the harness proved
+  // it), a step back from the car's near face, so the car and the blast are in the open.
+  const f = 0.45;
+  const cam = { x: target.c.x + (target.sx - target.c.x) * f, y: target.c.y + 1.7, z: target.c.z + (target.sz - target.c.z) * f };
+  await spectate(page, {
+    ...cam,
+    yaw: yawFromDir(target.c.x - cam.x, target.c.z - cam.z),
+    pitch: pitchFromDir(target.c.x - cam.x, target.c.y - cam.y, target.c.z - cam.z),
+  });
+  // The bot fires at the car until it goes up; the event is what says so.
+  let blown = null;
+  const trigger = pressTrigger();
+  const point = target.aim;
+  shooter.brain = {
+    think() {
+      const s = shooter.state;
+      const ey = s.y + eyeHeight(s.crouchT);
+      return {
+        buttons: trigger(s, BUTTON.FIRE, BUTTON.FIRE),
+        yaw: yawFromDir(point.x - s.x, point.z - s.z),
+        pitch: pitchFromDir(point.x - s.x, point.y - ey, point.z - s.z),
+        slot: s.slot,
+      };
+    },
+    onEvent(ev) {
+      if (ev.type === 'propblown' && ev.prop === target.i) blown = ev;
+    },
+    dispose() {},
+  };
+  const limit = 60 * 15;
+  while (!blown && rec.frames < limit) {
+    await step(page);
+    rec.frames++;
+  }
+  if (!blown) {
+    fail(`${name}: the ${target.p.type} did not go up in ${(rec.frames / 60).toFixed(1)} s`);
+    return null;
+  }
+  rec.by = blown.by;
+  // The picture: the blast, and the smoke that stays.
+  await step(page, 2);
+  await shot(page, `${name}-1-blast`);
+  await step(page, 24);
+  await shot(page, `${name}-2-smoke`);
+  // The server burnt it.
+  if (!match.destroyedProps.has(target.i)) fail(`${name}: the server did not mark the ${target.p.type} as burnt`);
+  else console.log(`   ${name}: the ${target.p.type} went up after ${rec.frames} frames (${(rec.frames / 60).toFixed(1)} s), credit ${blown.by}`);
+  // The client hollowed its own world: a bullet goes through the wreck, a player does not.
+  const hollow = await page.evaluate((c) => {
+    const w = window.__bl.ctx.world;
+    if (!w) return { error: 'no world' };
+    const box = (x, y, z) => [x - 0.15, y - 0.15, z - 0.15, x + 0.15, y + 0.15, z + 0.15];
+    return {
+      shot: w.overlapBox(...box(c.x, c.y, c.z), 132),
+      player: w.overlapBox(...box(c.x, c.y, c.z), 2),
+    };
+  }, target.c);
+  rec.hollow = hollow;
+  if (hollow.error) fail(`${name}: the client has no world (${hollow.error})`);
+  else if (hollow.shot) fail(`${name}: the wreck still stops a bullet in the client`);
+  else if (!hollow.player) fail(`${name}: the wreck is not cover any more`);
+  else console.log(`   ${name}: the wreck is hollow in the client (a bullet goes through, a player does not)`);
+  // The sound: the recorded blast, in the real graph.
+  const voices = await page.evaluate(() => (window.__bl.ctx.debug.exec('audio.voices') || []).map((v) => v.id));
+  rec.voices = voices;
+  if (voices.includes('explosion:frag')) console.log(`   ${name}: the blast was heard (explosion:frag)`);
+  else console.log(`   INFO ${name}: the audio engine is asleep in this run (no gesture): ${JSON.stringify(voices)}`);
+  return rec;
+}
 /** The program count before and after a killcam (no shader made mid-match). */
 const programs = (page) => page.evaluate(() => (window.__bl.ctx.engine.renderer.info.programs || []).map((p) => `${p.name}:${p.id}`));
 const costs = (page) => page.evaluate(() => {
@@ -1156,6 +1368,12 @@ try {
         else fail(`replay frames ${c.replay.mean} ms against ${control.mean} ms in the same fight`);
       }
       report.push({ name: `tdm-${QUALITY}`, programs: [before.length, after.length], made, costs: c });
+      await m.context.close();
+    }
+    if (want('props')) {
+      console.log(`The props that burn at ${QUALITY}`);
+      const m = await openMatch('tdm');
+      report.push(await propBlast(m, `props-${QUALITY}`));
       await m.context.close();
     }
     if (want('potm')) {

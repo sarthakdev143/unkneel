@@ -408,11 +408,14 @@ export function createWiring(deps) {
     const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
     const late = d / SPEED_OF_SOUND;
     const y = ev.y + 0.4;
-    if (ev.kind === 'frag') {
+    if (ev.kind === 'frag' || ev.kind === 'prop') {
+      // A prop that went up is the same recorded blast, a little lower and heavier.
+      const rate = ev.kind === 'prop' ? 0.82 : 1;
+      const far = ev.kind === 'prop' ? 0.88 : 1;
       explosionLayers(d, layers);
       const occ = player.occluded(ev.x, y, ev.z);
-      if (layers.near > 0.01) player.emit(sounds.frag, true, ev.x, y, ev.z, layers.near, 1, late, 0, 1, occ, null);
-      if (layers.far > 0.01) player.emit(sounds.fragFar, true, ev.x, y, ev.z, layers.far, 1, late, 0, 1, occ, null);
+      if (layers.near > 0.01) player.emit(sounds.frag, true, ev.x, y, ev.z, layers.near, rate, late, 0, 1, occ, null);
+      if (layers.far > 0.01) player.emit(sounds.fragFar, true, ev.x, y, ev.z, layers.far, far, late, 0, 1, occ, null);
       const v = localView();
       shellShock(d, shock);
       if (shock.amount > 0.05 && v && v.active && v.alive) {

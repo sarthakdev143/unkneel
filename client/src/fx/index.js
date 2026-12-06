@@ -418,7 +418,7 @@ export function createFx(opts = {}) {
       shells.spawn(x, y, z, dx / l, dy / l, dz / l, shellType);
     },
 
-    /** @param {'frag'|'flash'|'smoke'} kind */
+    /** @param {'frag'|'flash'|'smoke'|'prop'} kind */
     spawnExplosion(kind, x, y, z) {
       if (!ready) return;
       const world = ctx.world;
@@ -431,20 +431,27 @@ export function createFx(opts = {}) {
         env.dustColor('dirt');
       }
       P.setEnv(e.sun, e.sky, e.ground, e.lamp);
+      /** The scorch of a blast on the floor under it: only where the floor really continues. */
+      const scorch = (start) => {
+        const solid = onGround ? ctx.mapDef?.solids?.[hit.solid] : null;
+        if (!solid || (solid.flags & SOLID.NO_DECAL) !== 0) return;
+        let half = start;
+        while (half > 0.5) {
+          const c = half * 0.72;
+          if (flatAt(x + c, hit.y, z + c) && flatAt(x - c, hit.y, z + c) && flatAt(x + c, hit.y, z - c) && flatAt(x - c, hit.y, z - c)) break;
+          half *= 0.7;
+        }
+        if (half > 0.5) decals.add(x, hit.y, z, 0, 1, 0, half, half, DECAL.scorch[0] + randInt(DECAL.scorch[1]), 0.95, SCORCH_SECONDS, 0);
+      };
       if (kind === 'frag') {
         blasts.frag(x, y, z);
         peers.flashLight(x, y + 0.7, z, 0xffb060, 260, 22, 0.32);
-        const solid = onGround ? ctx.mapDef?.solids?.[hit.solid] : null;
-        if (solid && (solid.flags & SOLID.NO_DECAL) === 0) {
-          // The scorch only goes where the floor really continues under it.
-          let half = 1.9;
-          while (half > 0.5) {
-            const c = half * 0.72;
-            if (flatAt(x + c, hit.y, z + c) && flatAt(x - c, hit.y, z + c) && flatAt(x + c, hit.y, z - c) && flatAt(x - c, hit.y, z - c)) break;
-            half *= 0.7;
-          }
-          if (half > 0.5) decals.add(x, hit.y, z, 0, 1, 0, half, half, DECAL.scorch[0] + randInt(DECAL.scorch[1]), 0.95, SCORCH_SECONDS, 0);
-        }
+        scorch(1.9);
+      } else if (kind === 'prop') {
+        // A prop that went up: the same blast, heavier, and it leaves a bigger scorch.
+        blasts.prop(x, y, z);
+        peers.flashLight(x, y + 0.9, z, 0xffa040, 360, 26, 0.42);
+        scorch(2.4);
       } else if (kind === 'flash') {
         blasts.flash(x, y + 0.05, z);
         peers.flashLight(x, y + 0.3, z, 0xffffff, 520, 26, 0.16);

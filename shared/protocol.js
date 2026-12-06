@@ -367,6 +367,7 @@ const EVENT_DEFS = [
   ['ammotake', 20, [['id', 'i'], ['by', 'i'], ['slot', 'i'], ['rounds', 'i']]],
   ['ammoend', 21, [['id', 'i']]],
   ['bounty', 22, [['id', 'i'], ['prev', 'i'], ['by', 'i'], ['score', 'i']]],
+  ['propblown', 23, [['prop', 'i'], ['x', 'p'], ['y', 'p'], ['z', 'p'], ['by', 'i']]],
 ];
 const EVENT_BY_TYPE = new Map(EVENT_DEFS.map((d) => [d[0], d]));
 const EVENT_BY_CODE = new Map(EVENT_DEFS.map((d) => [d[1], d]));

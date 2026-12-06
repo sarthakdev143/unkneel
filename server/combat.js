@@ -3,7 +3,8 @@
 // place health changes. Nothing here allocates per shot except the event
 // records that travel in the next snapshot.
 
-import { ZONE, HIT_KIND, RAY, PROJECTILE_RADIUS, MAX_PLAYERS, PHASE, RISE } from '../shared/constants.js';
+import { ZONE, HIT_KIND, RAY, PROJECTILE_RADIUS, MAX_PLAYERS, PHASE, RISE, PROP_BLAST, PROP_DAMAGE_SCALE } from '../shared/constants.js';
+import { PROPS } from '../shared/props.js';
 import { WEAPONS, EQUIPMENT, causeIndex, meleeParams } from '../shared/weapons.js';
 import { spreadDirection, computeDamage, explosionDamage, flashEffect, meleeDamage, meleeTarget } from '../shared/ballistics.js';
 import { createBulletTrace, createRayHit, traceDamageMul } from '../shared/sim/world.js';
@@ -53,6 +54,18 @@ const _hx = new Float64Array(SLOTS);
 const _hy = new Float64Array(SLOTS);
 const _hz = new Float64Array(SLOTS);
 let _targetCount = 0;
+
+// The props this shot hit, and what it did to them: a pellet counts a prop once (a car has several
+// boxes), the pellets of a shotgun add up.
+const PROP_SLOTS = 8;
+/** @type {Int32Array} the prop each entry is (the map's prop index) */
+const _propIdx = new Int32Array(PROP_SLOTS);
+/** @type {Float64Array} what this shot did to it */
+const _propDmg = new Float64Array(PROP_SLOTS);
+let _propCount = 0;
+/** @type {Int32Array} the props this pellet hit */
+const _pelletIdx = new Int32Array(PROP_SLOTS);
+let _pelletCount = 0;
 
 /**
  * Living enemies of `shooter` that can be damaged, each where (and facing the
@@ -125,12 +138,26 @@ export function resolveShot(match, shooter, shot, rewindTime) {
   gatherTargets(match, shooter, rewindTime);
   const count = _targetCount;
   const ends = new Array(shot.pellets * 4);
+  _propCount = 0;
   for (let i = 0; i < shot.pellets; i++) {
     spreadDirection(_dir, shot.yaw, shot.pitch, shot.spread, shot.seed, i);
     const dx = _dir.x;
     const dy = _dir.y;
     const dz = _dir.z;
     world.traceBullet(ox, oy, oz, dx, dy, dz, def.maxRange, def.penPower, _trace);
+    // A bullet that hit a prop damages it: the prop takes a share of what the round would do to a
+    // player. The multiplier is the one the bullet carried INTO the prop (the impact's own is what is
+    // left after it, and a bullet that stops there carries none).
+    _pelletCount = 0;
+    let mul = 1;
+    for (let k = 0; k < _trace.count; k++) {
+      const imp = _trace.impacts[k];
+      const solid = world.solids[imp.solid];
+      if (!imp.exit && solid && solid.kind === 'prop') {
+        addPropDamage(solid.prop, computeDamage(def, imp.t, ZONE.BODY, mul) * PROP_DAMAGE_SCALE);
+      }
+      mul = imp.mul;
+    }
     let bestT = _trace.endT;
     let best = -1;
     let bestZone = ZONE.NONE;
@@ -178,6 +205,9 @@ export function resolveShot(match, shooter, shot, rewindTime) {
     shooter.shotsHit += 1;
     weaponTally(shooter, def.id).hits += 1;
   }
+  // The props this shot hit: the shot's own damage lands on the players first, then the props go up.
+  for (let q = 0; q < _propCount; q++) damageProp(match, _propIdx[q], _propDmg[q], shooter.id);
+  _propCount = 0;
   releaseTargets();
 }
 
@@ -282,6 +312,102 @@ function fragDamage(match, p, eq) {
   }
   const thrower = match.players.get(p.owner);
   if (thrower) fragOne(match, p, eq, thrower, cy);
+}
+
+/**
+ * What the prop's blast does to one player: scaled by distance and by how much of the body the blast
+ * can reach. The burnt-out prop is hollow, so it does not shield the blast (a wreck is a shell).
+ * @param {import('./match.js').Match} match @param {any} target @param {any} blast the prop's blast
+ * @param {number} x @param {number} y @param {number} z the centre of the blast @param {number} by the credit
+ */
+function propBlastOne(match, target, blast, x, y, z, by) {
+  if (!target.hasEntity) return;
+  const t = target.state;
+  if (!t.alive) return;
+  const world = match.world;
+  zoneCenter(_chest, t.x, t.y, t.z, t.crouchT, ZONE.TORSO, t.yaw, t.lean);
+  const ddx = _chest.x - x;
+  const ddy = _chest.y - y;
+  const ddz = _chest.z - z;
+  const dist = Math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz);
+  if (dist >= blast.radius) return;
+  let open = 0;
+  if (world.lineOfSight(x, y, z, t.x, t.y + 0.2, t.z, RAY.SHOT)) open++;
+  if (world.lineOfSight(x, y, z, _chest.x, _chest.y, _chest.z, RAY.SHOT)) open++;
+  const pp = target.posture;
+  if (pp) postureOffset(_po, pp.ahead, pp.right, pp.up, t.yaw);
+  else _po.x = _po.y = _po.z = 0;
+  zoneCenter(_headPt, t.x, t.y, t.z, t.crouchT, ZONE.HEAD, t.yaw, t.lean, _po.x, _po.y, _po.z);
+  if (world.lineOfSight(x, y, z, _headPt.x, _headPt.y, _headPt.z, RAY.SHOT)) open++;
+  const amount = Math.round(explosionDamage(blast, dist, open / 3));
+  if (amount > 0) applyDamage(match, target, by, amount, 'prop', ZONE.NONE, _chest.x, _chest.y, _chest.z, x, y, z);
+}
+
+/**
+ * The prop goes up (CONTRACT 6.4 "Destructible props"): its solid stops stopping bullets, its blast
+ * hurts what is near it, everyone hears it, and the credit is the player whose shot set it off.
+ * @param {import('./match.js').Match} match @param {number} index the map's prop index @param {number} by the credit
+ */
+function blowProp(match, index, by) {
+  const prop = match.mapDef.props[index];
+  const def = PROPS[prop.type];
+  const y = prop.y + Math.min(def.size[1], 2.2) * 0.5;
+  match.world.hollowProp(index);
+  match.emit({ type: 'propblown', prop: index, x: prop.x, y, z: prop.z, by });
+  const shooter = match.players.get(by);
+  match.hear('explosion', prop.x, y, prop.z, by, shooter ? shooter.state.team : 0, 70);
+  const blast = {
+    radius: PROP_BLAST.radius * def.blast,
+    innerRadius: PROP_BLAST.innerRadius * def.blast,
+    maxDamage: PROP_BLAST.maxDamage * def.blast,
+    minDamage: PROP_BLAST.minDamage * def.blast,
+  };
+  match.addBlast(prop.x, y, prop.z, blast.radius, match.time + BLAST_AVOID_MS);
+  for (const target of match.players.values()) propBlastOne(match, target, blast, prop.x, y, prop.z, by);
+}
+
+/**
+ * A bullet that hit a prop: the prop takes a share of the bullet's damage, and when it has taken
+ * enough it goes up (CONTRACT 6.4 "Destructible props").
+ * @param {import('./match.js').Match} match @param {number} index the map's prop index
+ * @param {number} amount the damage this shot does to it @param {number} by the shooter
+ */
+export function damageProp(match, index, amount, by) {
+  if (match.destroyedProps.has(index)) return;
+  const prop = match.mapDef.props[index];
+  const def = prop ? PROPS[prop.type] : null;
+  if (!def || !def.hp) return;
+  const left = (match.propHp.get(index) ?? def.hp) - amount;
+  if (left > 0) {
+    match.propHp.set(index, left);
+    match.propCredit.set(index, by);
+    return;
+  }
+  match.propHp.delete(index);
+  match.destroyedProps.add(index);
+  const credit = match.propCredit.get(index) ?? by;
+  match.propCredit.delete(index);
+  blowProp(match, index, credit);
+}
+
+/**
+ * The prop took `amount` from this shot: the first hit of a prop in a pellet counts once (a car has
+ * several boxes), and the pellets of a shotgun add up.
+ * @param {number} index the map's prop index @param {number} amount
+ */
+function addPropDamage(index, amount) {
+  for (let q = 0; q < _pelletCount; q++) if (_pelletIdx[q] === index) return;
+  if (_pelletCount < PROP_SLOTS) _pelletIdx[_pelletCount++] = index;
+  for (let q = 0; q < _propCount; q++) {
+    if (_propIdx[q] === index) {
+      _propDmg[q] += amount;
+      return;
+    }
+  }
+  if (_propCount >= PROP_SLOTS) return;
+  _propIdx[_propCount] = index;
+  _propDmg[_propCount] = amount;
+  _propCount++;
 }
 
 /**

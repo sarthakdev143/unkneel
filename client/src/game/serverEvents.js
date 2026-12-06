@@ -382,6 +382,17 @@ export function createServerEvents(g) {
         }
         return;
       }
+      case 'propblown': {
+        // The prop burnt out (CONTRACT 6.4 "Destructible props"): its solid no longer stops a bullet
+        // (the same flag the server set, in this client's own world), and the blast goes up where it did.
+        ctx.world?.hollowProp(ev.prop);
+        if (!emit || replay()) return;
+        const cam = g.rig.pose;
+        const distance = cam.valid ? Math.hypot(ev.x - cam.x, ev.y - cam.y, ev.z - cam.z) : 0;
+        if (cam.valid && g.local.hasEntity()) g.rig.feel.onExplosion('prop', distance);
+        bus.emit(EV.EXPLOSION, { kind: 'prop', x: ev.x, y: ev.y, z: ev.z, ownerId: ev.by, distance });
+        return;
+      }
       default:
         // RISE's downs and rises: their state always, their presentation held back while the killcam plays.
         g.rise?.handle(ev, snap, emit && !replay());

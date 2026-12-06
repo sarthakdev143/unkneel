@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       checks:
-        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, firstmin, rise, killcam, potm, scope, music, sfx (commas or spaces)'
+        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, firstmin, rise, killcam, potm, props, scope, music, sfx (commas or spaces)'
         required: false
         default: all
 concurrency:
@@ -91,6 +91,11 @@ jobs:
           - check: potm-rise
             group: potm
             run: node tools/killcam-check.mjs --quality low --view 821x462 --only potm-rise --shots ci-out
+          # The props that burn (6.4b): a car is shot until it goes up - the blast, the smoke, and the hollow
+          # wreck (a bullet goes through it, a player does not) - in the real game, with the picture looked at.
+          - check: props
+            group: props
+            run: node tools/killcam-check.mjs --quality low --view 821x462 --only props --shots ci-out
           # The music (9.11): every track rendered through the real graph at the default settings (the
           # level that reaches the speaker) and the music in the game itself (that it starts at all).
           # The owner's complaint, 2026-12-29: "the music is muted" - the menu track was -44 dBFS at

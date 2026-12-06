@@ -149,7 +149,7 @@ export function createShake() {
 }
 
 /** [reach in metres, trauma at the centre] per grenade kind. */
-const BLAST = { frag: [26, 0.95], flash: [12, 0.45], smoke: [6, 0.15] };
+const BLAST = { frag: [26, 0.95], prop: [18, 0.85], flash: [12, 0.45], smoke: [6, 0.15] };
 
 /**
  * Trauma an explosion adds for a camera `distance` metres away: quadratic
