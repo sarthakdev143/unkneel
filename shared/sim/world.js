@@ -8,7 +8,7 @@
 // MapDef.sightBlockers (foliage, cloth, sign panels) sit in a grid of their
 // own: only sightLine / sightBlocked read them, never the simulation.
 
-import { RAY, MAX_PENETRATIONS } from '../constants.js';
+import { RAY, MAX_PENETRATIONS, SOLID } from '../constants.js';
 import { penetrationCost, penetrationDamageMul } from '../ballistics.js';
 import { getSurfaceByIndex } from '../materials.js';
 import { SolidGrid, RAY_OX, RAY_OY, RAY_OZ, RAY_DX, RAY_DY, RAY_DZ, RAY_TMIN, RAY_TMAX, RAY_HIT, RAY_EXIT } from './grid.js';
@@ -95,6 +95,15 @@ export class CollisionWorld {
     this.bounds = mapDef.bounds;
     this._grid = new SolidGrid(this.solids);
     this._mover = new BoxMover(this._grid);
+    /** @type {Map<number, number[]>} prop index -> the solids that prop put in the world */
+    this._propSolids = new Map();
+    for (let i = 0; i < this.solids.length; i++) {
+      const s = this.solids[i];
+      if (s.kind !== 'prop') continue;
+      const list = this._propSolids.get(s.prop);
+      if (list) list.push(i);
+      else this._propSolids.set(s.prop, [i]);
+    }
     /** Scratch box for overlap queries. */
     this._box = new Float64Array(6);
     /** traceBullet's penetration power on its way into _trace. */
@@ -103,6 +112,21 @@ export class CollisionWorld {
     this.sightBlockers = mapDef.sightBlockers || NO_BLOCKERS;
     /** Their grid (a SolidGrid reads only min / max; flags and surface read as 0); null when there are none. */
     this._sight = this.sightBlockers.length > 0 ? new SolidGrid(/** @type {any} */ (this.sightBlockers)) : null;
+  }
+
+  /**
+   * The prop at `propIndex` is burnt out: its solid no longer stops a bullet (it still stops a
+   * player, and the eye). The flag lives in the grid, so every query sees it at once, and it lives in
+   * THIS world only: a match that burns a car does not burn it in another match on the same map.
+   * @param {number} propIndex the map's prop index (MapDef.props)
+   * @returns {number} how many solids it opened
+   */
+  hollowProp(propIndex) {
+    const list = this._propSolids.get(propIndex);
+    if (!list) return 0;
+    const flags = this._grid.flags;
+    for (let i = 0; i < list.length; i++) flags[list[i]] |= SOLID.HOLLOW;
+    return list.length;
   }
 
   /**
@@ -247,7 +271,7 @@ export class CollisionWorld {
     out.endT = maxDist;
     out.stopped = false;
     for (;;) {
-      const i = g.castRay(RAY.BULLET, ex0, ex1, ex2, false);
+      const i = g.castRay(RAY.SHOT, ex0, ex1, ex2, false);
       if (i < 0) break;
       const tIn = ray[RAY_HIT];
       const tOut = ray[RAY_EXIT];

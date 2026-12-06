@@ -858,10 +858,10 @@ export function heldWeaponFromWire(index) {
 // --------------------------------------------------------- kill causes ----
 /**
  * Everything that can appear as the `cause` of a hit or kill, in wire-index
- * order: the eight weapons, then knife, frag, fall, world (kill plane).
+ * order: the eight weapons, then knife, frag, fall, world (kill plane), prop (a prop that went up).
  */
-export const CAUSE_IDS = Object.freeze([...WEAPON_IDS, 'knife', 'frag', 'fall', 'world']);
-const CAUSE_NAMES = { knife: MELEE.name, frag: 'Frag Grenade', fall: 'Fall', world: 'Out of Bounds' };
+export const CAUSE_IDS = Object.freeze([...WEAPON_IDS, 'knife', 'frag', 'fall', 'world', 'prop']);
+const CAUSE_NAMES = { knife: MELEE.name, frag: 'Frag Grenade', fall: 'Fall', world: 'Out of Bounds', prop: 'Explosion' };
 
 /** @param {string} id @returns {number} wire index or -1 */
 export function causeIndex(id) {

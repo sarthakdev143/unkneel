@@ -597,6 +597,8 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {{offset:Vec3Tuple, color:number, intensity:number, range:number, flicker:number}|null} light  auto-added LightDef
  * @property {boolean} sway          has wind-animated parts
  * @property {boolean} decals        at least one box takes bullet-hole decals (see PropBox.decals)
+ * @property {number} hp             hit points; 0: it cannot be destroyed (CONTRACT 6.4 "Destructible props")
+ * @property {number} blast          the blast of the prop that goes up, as a multiple of PROP_BLAST
  * @property {string} desc           one-line visual description (the visual brief)
  * @property {string|null} kit       the map kit whose pack draws it (CONTRACT 9.7, Kit packs); null: a procedural builder in client/src/world/props/
  */
@@ -1436,7 +1438,18 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} by     who ended prev's bounty by eliminating it (the kill's credit), 0 = nobody
  * @property {number} score  the bonus paid to `by` (0 when by is 0)
  */
-/** @typedef {(FireEvent|HitEvent|KillEvent|SpawnEvent|ThrowEvent|ExplodeEvent|MeleeEvent|ReloadEvent|AnnounceEvent|StreakEvent|BounceEvent|RungEvent|TagEvent|TagTakeEvent|TagEndEvent|DownEvent|FinishEvent|RiseEvent|AmmoEvent|AmmoTakeEvent|AmmoEndEvent|BountyEvent) & EventStamp} GameEvent */
+/**
+ * A prop went up (CONTRACT 6.4 "Destructible props"): the prop that burnt, where it burnt, and who
+ * shot it there. Its solid no longer stops a bullet, and its blast is what it does to what is near it.
+ * @typedef {Object} PropBlownEvent
+ * @property {'propblown'} type
+ * @property {number} prop  the map's prop index (MapDef.props)
+ * @property {number} x
+ * @property {number} y
+ * @property {number} z
+ * @property {number} by    the player whose shot blew it up (the last one to hit it), 0: nobody
+ */
+/** @typedef {(FireEvent|HitEvent|KillEvent|SpawnEvent|ThrowEvent|ExplodeEvent|MeleeEvent|ReloadEvent|AnnounceEvent|StreakEvent|BounceEvent|RungEvent|TagEvent|TagTakeEvent|TagEndEvent|DownEvent|FinishEvent|RiseEvent|AmmoEvent|AmmoTakeEvent|AmmoEndEvent|BountyEvent|PropBlownEvent) & EventStamp} GameEvent */
 
 // ================================================================= client ===
 
@@ -1899,7 +1912,7 @@ endpoint with the account left out (`/accounts/…/…`).
   (finite numbers, wrapped / clamped angles, `slot` 0, 1 or `KNIFE_SLOT` (2) with anything else
   read as 0, `seq` an integer 1..`MAX_SEQ`) and no input message carries more than
   `MAX_CMDS_PER_MESSAGE` cmds.
-- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **23**: the medal catalogue (6.4 "Medals"), the kill event's MEDAL bits name the medals the kill won, the life streak rides on the event's `streak` and every `ResultRow` carries its medals; 22 was the Meridian .300 marksman rifle, a seventh primary — the guns keep their wire indices, the knife’s moves to `KNIFE_WIRE_INDEX` 9 and the kill-cause table gains the Meridian as row 8; 21 was MOST WANTED, the `bounty` event (code 22, 4.5) and
+- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **24**: the props that burn (6.4 "Destructible props"), the `propblown` event (code 23) names the prop that burnt, where it burnt and who set it off, and a burnt-out prop's solid no longer stops a bullet; 23 was the medal catalogue (6.4 "Medals"), the kill event's MEDAL bits name the medals the kill won, the life streak rides on the event's `streak` and every `ResultRow` carries its medals; 22 was the Meridian .300 marksman rifle, a seventh primary — the guns keep their wire indices, the knife’s moves to `KNIFE_WIRE_INDEX` 9 and the kill-cause table gains the Meridian as row 8; 21 was MOST WANTED, the `bounty` event (code 22, 4.5) and
   `bounty` on `MatchInfo` (6.4 "Bounty"); 20 is the killcam's `lag` at the end of `kill` and `down` (4.5), the ms
   the strike that made them was rewound (6.4), from which the victim's killcam draws everyone as the killer saw them (7.5
   "Killcam"); 19 was ammo drops from a kill (6.4a), the events `ammo` (19), `ammotake` (20) and `ammoend` (21), and the
@@ -2251,6 +2264,7 @@ pellet with positions in cm). The table lists the fields after `age`:
 | `ammotake` | 20 | `id:i` `by:i` `slot:i` `rounds:i` |
 | `ammoend` | 21 | `id:i` |
 | `bounty` | 22 | `id:i` `prev:i` `by:i` `score:i` |
+| `propblown` | 23 | `prop:i` `x:p` `y:p` `z:p` `by:i` |
 
 ### 4.6 `shared/protocol.js` API
 
@@ -2380,7 +2394,9 @@ Semantics:
   (= `SOLID.PLAYER_PASS`) for the movement of players and bots, player clips included;
   `RAY.OBJECT` (= `PLAYER_PASS | CLIP`) for grenades, shell casings, bodies and camera collision,
   which pass player clips; `RAY.BULLET`
-  (= `SOLID.BULLET_PASS`) for bullets, vision, explosions, AO, audio occlusion; `RAY.ALL` (0) hits
+  (= `SOLID.BULLET_PASS`) for vision, explosions, AO, audio occlusion; `RAY.SHOT`
+  (= `BULLET_PASS | HOLLOW`) for a bullet, which also goes through a burnt-out prop (6.4b);
+  `RAY.ALL` (0) hits
   everything. `NO_RENDER` solids collide like any other.
 - **Directions are unit vectors**; `t` and `maxDist` are metres. Rays starting inside a solid
   report that solid at `t = 0` with the normal opposing the ray.
@@ -3592,6 +3608,30 @@ the Kill Confirmed dog tags; the simulation never sees a box.
   same three actions for the instanced can (9.9); `RESUPPLY` (8) reaches the local collector alone
   and drives the HUD's ammo pulse, the kit's foley and a `+N AMMO` row in the HUD's score popups
   (`SCORE_POPUP` with 0 points, as RISE's "Dropped ..." row).
+
+#### 6.4b Destructible props
+
+**PROTOCOL 24.** Some props can be shot until they go up: a car, an oil drum, a generator. This is
+the owner's "cars exploding on some random x amount of hits", and the count is fixed and published,
+not random: a prop's own hit points (`PropDef.hp`, 13.5) and the damage a bullet does to it.
+
+- **What a bullet does.** A bullet that hits a prop does to it `PROP_DAMAGE_SCALE` (0.4) of what it
+  would do to a player: a KR-7 round (30) takes 12 off a car, so a sedan (70) takes six rounds and
+  a shotgun blast one. The damage is the bullet's own damage at that distance, after the
+  penetrations it went through. One pellet counts a prop once (a car has several boxes); the pellets
+  of a shotgun add up.
+- **When it goes up.** Its hit points are gone: the prop is hollowed (`SOLID.HOLLOW`, 5.1), it makes
+  its blast (`PROP_BLAST`, scaled by the prop's own `blast`), everyone hears it, and the `propblown`
+  event (23) says which prop burnt, where and who set it off (the player whose shot hit it last).
+  The blast hurts what is near it as a frag does, by distance and by how much of the body it can
+  reach (the hollow prop does not shield it: a wreck is a shell), and a kill it makes is credited to
+  that player, with the cause `prop` ("Explosion").
+- **The wreck.** The burnt-out prop's solid no longer stops a bullet: it still stops a player and the
+  eye, so it is cover, but a round goes through it (the owner's "wallbang"). The model stays: what is
+  left is a burnt-out shell, smoking.
+- **Per match.** A match has its own collision world (built per match, about a millisecond, at the
+  match's start), so a car one match burnt is whole in the next, and one match on a map never bleeds
+  into another.
 
 ### 6.5 Bots: lifecycle on the server
 
@@ -8416,8 +8456,10 @@ MAX_PENETRATIONS = 3
 MAX_PEN_PATH = 0.3
 PEN_MIN_DAMAGE_MUL = 0.4
 HITBOX = {LEGS_RADIUS: 0.24, TORSO_RADIUS: 0.3, HEAD_RADIUS: 0.16, STAND: {legsTop: 0.95, torsoTop: 1.5, headY: 1.64}, CROUCH: {legsTop: 0.5, torsoTop: 0.9, headY: 1.04}}
-SOLID = {NO_RENDER: 1, PLAYER_PASS: 2, BULLET_PASS: 4, PROP: 8, STEP: 16, NO_DECAL: 32, CLIP: 64}
-RAY = {BULLET: 4, PLAYER: 2, OBJECT: 66, ALL: 0}
+SOLID = {NO_RENDER: 1, PLAYER_PASS: 2, BULLET_PASS: 4, PROP: 8, STEP: 16, NO_DECAL: 32, CLIP: 64, HOLLOW: 128}
+RAY = {BULLET: 4, SHOT: 132, PLAYER: 2, OBJECT: 66, ALL: 0}
+PROP_BLAST = {radius: 4.0, innerRadius: 1.0, maxDamage: 55, minDamage: 8}
+PROP_DAMAGE_SCALE = 0.4
 PFLAG = {ALIVE: 1, CROUCHED: 2, SPRINTING: 4, SLIDING: 8, ADS: 16, RELOADING: 32, FIRING: 64, ON_GROUND: 128, SPAWN_PROT: 256, SWITCHING: 512, EQUIP: 1024, MELEE: 2048, STAB: 4096, DOWNED: 8192}
 FIRING_FLAG_MS = 150
 RELOAD = {NONE: 0, MAG: 1, SHELL_START: 2, SHELL_LOOP: 3, SHELL_END: 4}
@@ -8738,6 +8780,12 @@ measured. A swaying part counts as solid: a tree's branches are drawn moving and
 reached past what they hold and are fixed: the `street_light`'s column is drawn 6.26 m tall and its box
 reached 6.5 m (24 cm of invisible collider above the lantern), and the `kit_compressor`'s box stood 45 cm
 behind the machine. Every other prop holds. A box also lies inside its prop's size and is no bigger than it, but it need not be centred on the origin: an imported kit part keeps the asset's own pivot (the compressor's tank is 20 cm behind its origin), and the collider has to hold the machine where it is drawn.
+
+**Destructible props** (`PropDef.hp`, `PropDef.blast`): a prop with hit points can be
+shot until it goes up (6.4b). `hp` is what it takes: the sedan, the pickup and the generator 60 to
+70, the cargo truck 110, the forklift 60, an oil drum 45, a burning drum 40, an ammo crate 40.
+`blast` scales the blast of the prop that goes up: a car 1, the cargo truck 1.3, an oil drum 0.55.
+Every other prop has no hit points and cannot be destroyed.
 
 **decals** (`PropDef.decals` / `PropBox.decals`): the visible faces coincide with the collision
 box within 2 cm, so bullet-hole decals may be placed on it. True for: `container_20`,

@@ -102,6 +102,73 @@ export function createBlasts(P, env, getScale) {
       }
     },
 
+    /**
+     * A prop that went up (CONTRACT 6.4 "Destructible props"): a car, an oil drum. The frag's blast,
+     * but heavier and slower, and what stays over the wreck is a long column of smoke.
+     */
+    prop(x, y, z) {
+      const gy = E.ground > env.NO_GROUND && y - E.ground < 1.2 ? E.ground : y - 0.1;
+      const cy = Math.max(y, gy + 0.25);
+      // The flash: one frame of white that the bloom takes over.
+      P.emit(KIND.GLOW, x, cy + 0.4, z, 0, 0, 0, 7.4, 2.2, 0.17, 1, 1, 1, 1, 2.2);
+      P.emit(KIND.STAR, x, cy + 0.3, z, 0, 0, 0, 4.6, 2.4, 0.12, 1, 1, 1, 1, 2.3);
+
+      // Fireball lobes: thrown out hard, stalled by drag, then they rise as soot.
+      for (let i = n(16); i > 0; i--) {
+        hemisphere(0.05);
+        const sp = randRange(2.6, 7.6);
+        const tone = randRange(0.05, 0.09);
+        P.emit(KIND.FIREBALL, x + hx * 0.35, cy + hy * 0.35, z + hz * 0.35, hx * sp, hy * sp * 0.85 + 1, hz * sp,
+          randRange(1.3, 2.0), randRange(2.4, 3.2), randRange(2.0, 3.2), tone * 1.1, tone, tone * 0.92, randRange(0.8, 0.94), randRange(1.15, 1.6));
+      }
+      for (let i = n(9); i > 0; i--) {
+        hemisphere(0.3);
+        const sp = randRange(0.8, 3.2);
+        const tone = randRange(0.04, 0.07);
+        P.emit(KIND.FIREBALL, x + hx * 0.15, cy + 0.1 + hy * 0.2, z + hz * 0.15, hx * sp, hy * sp + 1.2, hz * sp,
+          randRange(1.1, 1.6), randRange(2.4, 3.2), randRange(1.8, 2.6), tone * 1.1, tone, tone * 0.92, 0.92, randRange(1.6, 2.1));
+      }
+
+      // The dust ring: the ground's own dust driven outward along the surface.
+      const ringCount = n(24);
+      const offset = rand() * TAU;
+      const dr = E.r * 1.2 + 0.03;
+      const dg = E.g * 1.2 + 0.028;
+      const db = E.b * 1.2 + 0.026;
+      for (let i = 0; i < ringCount; i++) {
+        const a = offset + (i / ringCount) * TAU + randSigned() * 0.12;
+        const cx = Math.cos(a);
+        const cz = Math.sin(a);
+        const sp = randRange(7, 11);
+        P.emit(KIND.DUST, x + cx * 0.6, gy + 0.22, z + cz * 0.6, cx * sp, randRange(0.1, 0.7), cz * sp,
+          randRange(0.5, 0.8), randRange(3, 4.2), randRange(1.2, 2), dr, dg, db, randRange(0.4, 0.56), 0);
+      }
+
+      // Earth and fragments thrown up, and burning metal.
+      for (let i = n(20); i > 0; i--) {
+        hemisphere(0.25);
+        const sp = randRange(5, 14);
+        const tone = randRange(0.03, 0.09);
+        P.emit(KIND.CHIP, x + hx * 0.2, cy + hy * 0.2, z + hz * 0.2, hx * sp, hy * sp, hz * sp, randRange(0.03, 0.085), 1, randRange(1.2, 2.1), tone, tone, tone, 1, 0);
+      }
+      for (let i = n(26); i > 0; i--) {
+        hemisphere(0.02);
+        const sp = randRange(7, 20);
+        P.emit(KIND.SPARK, x + hx * 0.3, cy + hy * 0.3, z + hz * 0.3, hx * sp, hy * sp, hz * sp, randRange(0.012, 0.022), 1, randRange(0.3, 0.75), 1, 1, 1, 1, randRange(1.1, 1.5));
+      }
+
+      // What stays: the wreck smokes for a long while, and the air over it is hazy.
+      for (let i = n(12); i > 0; i--) {
+        const tone = randRange(0.05, 0.1);
+        P.emit(KIND.SMOKE, x + randSigned() * 1.1, cy + rand() * 1.1, z + randSigned() * 1.1, randSigned() * 0.5, randRange(0.6, 1.7), randSigned() * 0.5,
+          randRange(1.5, 2.4), randRange(2.2, 2.8), randRange(5, 8), tone, tone, tone * 0.97, randRange(0.4, 0.58), 0);
+      }
+      for (let i = n(5); i > 0; i--) {
+        P.emit(KIND.HAZE, x + randSigned() * 1.8, gy + 0.5 + rand() * 0.7, z + randSigned() * 1.8, randSigned() * 0.6, 0.2, randSigned() * 0.6,
+          randRange(2, 2.8), randRange(2, 2.5), randRange(4, 6), E.r * 0.8, E.g * 0.8, E.b * 0.8, 0.2, 0);
+      }
+    },
+
     flash(x, y, z) {
       P.emit(KIND.GLOW, x, y, z, 0, 0, 0, 3.2, 2.4, 0.16, 1, 1, 1, 1, 2.3);
       P.emit(KIND.FLARE, x, y, z, 0, 0, 0, 6.5, 1.3, 0.14, 1, 1, 1, 0.95, 2.3);
