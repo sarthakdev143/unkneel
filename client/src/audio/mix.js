@@ -52,10 +52,23 @@ export function sliderGain(v) {
   return c * c;
 }
 
+/**
+ * The Music slider is a straight line, the other sliders a square law. Music is a bed that has to
+ * stay audible: with the square law the default (35 %) is 12 % of the level, and the drop-in tracks
+ * (mastered loud) reached the speaker 18 dB under the interface sounds: silence in practice (the
+ * owner, 2026-12-29: "the music is muted"). A straight line puts the menu track about -16 dBFS at
+ * the speaker and still lets a player take the music down to a whisper (CONTRACT 9.11).
+ */
+export function musicGain(v) {
+  return clamp01(Number(v) || 0);
+}
+
 /** Linear gain of one bus for the given settings object. */
 export function busVolume(bus, settings) {
   const key = BUS_VOLUME_KEY[bus];
-  return key ? sliderGain(settings?.[key] ?? 1) : 1;
+  if (!key) return 1;
+  const v = settings?.[key] ?? 1;
+  return bus === 'music' ? musicGain(v) : sliderGain(v);
 }
 
 /** Linear master gain: `muted` wins, a hidden tab is ducked to silence. */

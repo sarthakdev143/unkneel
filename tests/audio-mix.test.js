@@ -7,7 +7,7 @@ import {
   BUSES, BUS_VOLUME_KEY, CATEGORY, DISTANT_REPORT_M, HRTF_VOICES, LOOP_VOICES, MAX_VOICES, ONE_SHOT_VOICES, SPEED_OF_SOUND,
   STEP_KIND, WEAPON_LEVEL, WEAPON_REACH, airAbsorptionHz, busVolume, distanceGain, explosionLayers, footstepClass,
   groundKind, groundKindOfSurface, gunfireLayers, healthMuffle, heartbeat, breathing, BREATH_FROM, impactClassByIndex, masterVolume, muffleHz,
-  pickVoice, reloadTimeline, shellDelay, shellShock, sliderGain, weaponMix, BUS_PATH, WEAPON_TAIL, TAIL_MEMORY, tailFeed, pumpDelay, equipFoley,
+  pickVoice, reloadTimeline, shellDelay, shellShock, sliderGain, musicGain, weaponMix, BUS_PATH, WEAPON_TAIL, TAIL_MEMORY, tailFeed, pumpDelay, equipFoley,
 } from '../client/src/audio/mix.js';
 import { buildCatalogue } from '../client/src/audio/synth/catalogue.js';
 import { accentOf } from '../client/src/audio/synth/mech.js';
@@ -27,7 +27,7 @@ test('volume settings map to the buses of CONTRACT 9.11', () => {
   assert.equal(BUS_VOLUME_KEY.ui, 'volUi');
   const s = { volMaster: 0.8, volEffects: 0.5, volAmbience: 0.25, volMusic: 0.25, volUi: 1, muted: false };
   assert.equal(busVolume('weapons', s), 0.25);
-  assert.equal(busVolume('music', s), 0.0625);
+  assert.equal(busVolume('music', s), 0.25, 'the Music slider is a straight line: 25 % is a quarter of the music, not a sixteenth');
   assert.equal(busVolume('ui', s), 1);
   assert.ok(Math.abs(masterVolume(s) - 0.64) < 1e-9);
   assert.equal(masterVolume({ ...s, muted: true }), 0, 'muted silences the master');
@@ -36,6 +36,12 @@ test('volume settings map to the buses of CONTRACT 9.11', () => {
   assert.equal(sliderGain(1), 1);
   assert.equal(sliderGain(7), 1, 'clamped');
   assert.equal(sliderGain(NaN), 0);
+  // The Music slider is the one straight line: a bed that has to stay audible (CONTRACT 9.11).
+  assert.equal(musicGain(0), 0);
+  assert.equal(musicGain(0.35), 0.35);
+  assert.equal(musicGain(1), 1);
+  assert.equal(musicGain(7), 1, 'clamped');
+  assert.equal(musicGain(NaN), 0);
 });
 
 test('voice budget: 32 voices, at most 12 HRTF', () => {
