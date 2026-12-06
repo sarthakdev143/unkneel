@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       checks:
-        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, firstmin, rise, killcam, potm, scope (commas or spaces)'
+        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, firstmin, rise, killcam, potm, scope, music (commas or spaces)'
         required: false
         default: all
 concurrency:
@@ -88,6 +88,13 @@ jobs:
           - check: potm-rise
             group: potm
             run: node tools/killcam-check.mjs --quality low --view 821x462 --only potm-rise --shots ci-out
+          # The music (9.11): every track rendered through the real graph at the default settings (the
+          # level that reaches the speaker) and the music in the game itself (that it starts at all).
+          # The owner's complaint, 2026-12-29: "the music is muted" - the menu track was -44 dBFS at
+          # the speaker. Its own runner: the level is a render, the live check drives the built client.
+          - check: music
+            group: music
+            run: node tools/music-check.mjs --mode=both --out=ci-out/music --port 3151
     name: browser (${{ matrix.check }})
     defaults:
       run:

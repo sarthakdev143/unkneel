@@ -23,7 +23,7 @@
 import { chromium } from 'playwright-core';
 import { createServer } from 'node:http';
 import { readFile, writeFile } from 'node:fs/promises';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, existsSync } from 'node:fs';
 import { extname, join, normalize, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromePath, glArgs } from './lib/chrome.mjs';
@@ -109,7 +109,7 @@ window.__levels = async ({ manifest, volumes, seconds }) => {
 window.__ready = true;
 </script>`;
 
-const MIME = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.wav': 'audio/wav', '.webm': 'audio/webm', '.html': 'text/html' };
+const MIME = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.html': 'text/html', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.bin': 'application/octet-stream', '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.wav': 'audio/wav', '.webm': 'audio/webm' };
 /** The checkout over http: the client modules and the music files. */
 function serveFiles() {
   const PORT = PORT_BASE;
@@ -133,6 +133,35 @@ function serveFiles() {
     } catch {
       res.writeHead(404);
       res.end();
+    }
+  });
+}
+
+/** The built client (dist/): what a player gets. The dev server is the fallback. */
+function serveDist() {
+  const dir = resolve(ROOT, 'dist');
+  return createServer(async (req, res) => {
+    const url = new URL(req.url, 'http://127.0.0.1:1');
+    const path = normalize(join(dir, decodeURIComponent(url.pathname)));
+    if (!path.startsWith(dir)) {
+      res.writeHead(404);
+      res.end();
+      return;
+    }
+    try {
+      const body = await readFile(path);
+      res.writeHead(200, { 'content-type': MIME[extname(path)] || 'application/octet-stream' });
+      res.end(body);
+    } catch {
+      // a folder or a missing file: the page itself
+      try {
+        const body = await readFile(join(dir, 'index.html'));
+        res.writeHead(200, { 'content-type': 'text/html' });
+        res.end(body);
+      } catch {
+        res.writeHead(404);
+        res.end();
+      }
     }
   });
 }
@@ -187,9 +216,19 @@ async function levelMode() {
 // ---------------------------------------------------------------------- the live mode ----
 async function liveMode() {
   const PORT = PORT_BASE + 1;
-  const { createServer: createVite } = await import('vite');
-  const vite = await createVite({ configFile: resolve(ROOT, 'vite.config.js'), server: { port: PORT, strictPort: true, host: '127.0.0.1' }, logLevel: 'warn' });
-  await vite.listen();
+  // The built client when it is there (what a player gets), the dev server otherwise.
+  const useDist = arg('serve', 'auto') !== 'dev' && existsSync(resolve(ROOT, 'dist', 'index.html'));
+  let vite = null;
+  let server = null;
+  if (useDist) {
+    server = serveDist();
+    await new Promise((r) => server.listen(PORT, '127.0.0.1', r));
+  } else {
+    const { createServer: createVite } = await import('vite');
+    vite = await createVite({ configFile: resolve(ROOT, 'vite.config.js'), server: { port: PORT, strictPort: true, host: '127.0.0.1' }, logLevel: 'warn' });
+    await vite.listen();
+  }
+  console.log('the game is served from ' + (useDist ? 'the built client (dist/)' : 'the dev server'));
   const browser = await chromium.launch({ executablePath: chromePath(), headless: true, args: ['--headless=new', ...glArgs(), '--window-size=1280,760'] });
   const report = {};
   let failed = false;
@@ -239,16 +278,26 @@ async function liveMode() {
         return { rms: Math.sqrt(sq / Math.max(1, n)), peak, samples: n };
       };
     });
-    await page.goto('http://127.0.0.1:' + PORT + '/?debug=1', { waitUntil: 'load', timeout: 120000 });
-    await page.waitForFunction(() => window.__bl && window.__bl.ready, null, { timeout: 120000, polling: 250 });
+    await page.goto('http://127.0.0.1:' + PORT + '/?debug=1', { waitUntil: 'load', timeout: 180000 });
+    // The app is up when its context is (window.__bl): the whole boot can take minutes in
+    // software WebGL on a runner, and the music does not wait for the first frame.
+    await page.waitForFunction(() => !!window.__bl, null, { timeout: 240000, polling: 250 });
     const state = await page.evaluate(() => window.__bl.state());
     console.log('the app is up: ' + state);
     // A click is the gesture that unlocks the sound.
     await page.mouse.click(640, 360);
-    await page.waitForTimeout(4000);
+    // The music starts when the manifest is known and the scene asks for it.
+    let slot = null;
+    for (let i = 0; i < 90 && !slot; i++) {
+      await page.waitForTimeout(1000);
+      slot = await page.evaluate(() => {
+        try { return window.__bl.exec('audio.stats').musicFile; } catch { return null; }
+      });
+    }
     const measured = await page.evaluate(() => window.__sample(4000));
     const stats = await page.evaluate(() => {
-      const s = window.__bl.exec('audio.stats');
+      let s = null;
+      try { s = window.__bl.exec('audio.stats'); } catch { s = null; }
       const media = (window.__media || []).map((el) => ({ src: el.currentSrc || el.src, paused: el.paused, currentTime: +el.currentTime.toFixed(2), readyState: el.readyState, error: el.error ? el.error.code : null }));
       return { stats: s, media, plays: window.__playLog || [], meter: !!window.__meter };
     });
@@ -257,7 +306,7 @@ async function liveMode() {
     report.media = stats.media;
     report.plays = stats.plays;
     report.measured = measured;
-    const slot = stats.stats && stats.stats.musicFile;
+    slot = (stats.stats && stats.stats.musicFile) || slot;
     const rms = measured ? db(measured.rms) : -Infinity;
     const peak = measured ? db(measured.peak) : -Infinity;
     console.log('the music playing: ' + (slot || 'nothing'));
@@ -272,7 +321,8 @@ async function liveMode() {
     if (refused.length) { console.log('  FAIL: the browser refused to play the music'); failed = true; }
   } finally {
     await browser.close();
-    await vite.close();
+    if (vite) await vite.close();
+    if (server) server.close();
   }
   await writeFile(join(OUT, 'music-live.json'), JSON.stringify(report, null, 2) + '\n');
   console.log(failed ? 'FAIL: the music does not play at a level a player can hear' : 'PASS: the music plays at a level a player can hear');

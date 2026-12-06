@@ -6900,7 +6900,19 @@ getSoundIds() -> string[]
   `volAmbience` for ambience, `volMusic` for music, `volUi` for ui); `muted` silences the master,
   as does `setTransientMute(true)` without changing settings. **Music is 35 % by default** (bounty, 2026-11-30:
   settings version 8 moves a stored 0.7, the old default, to 0.35) and moves **music only**: the menu theme, the
-  drop-in tracks and the reactive match music. **The mood stings** (`sting` category: match start, victory, defeat,
+  drop-in tracks and the reactive match music. **The Music slider is a straight line; the other sliders are a
+  square law** (`mix.js` `musicGain`): music is a bed that has to stay audible, and the square law took the
+  default (35 %) to 12 % of the level. The tracks are mastered loud (their peaks about -1.5 dBFS), so the slider's
+  9 dB and the old slot gains' 7 dB put the menu track at **-44 dBFS RMS (-31 dBFS peak) at the speaker**:
+  silence in practice (the owner, 2026-12-29, "the music is muted"). A straight line and the slot gains as the
+  balance between the moments (`musicFiles.js` `MUSIC_FILE_GAIN`: 1.0 is the reference - the menu, the victory,
+  the end of a match; the beds of a match a little under it) bring it to **-27 dBFS RMS (-15 dBFS peak)**: under
+  the interface sounds, far under the gunfire, and the slider still takes the music down to a whisper. **A play
+  the browser refuses** (its autoplay policy) is tried again on the same element (`musicFiles.js`
+  `startElement`), never left silent for the rest of the session. `tools/music-check.mjs` measures it: every
+  track rendered through the real graph at the default settings (the level that reaches the speaker) and the
+  music in the game itself (that it starts at all); the check fails when the menu music is under -34 dBFS or
+  over -20 dBFS RMS at the speaker. **The mood stings** (`sting` category: match start, victory, defeat,
   draw, death; recorded effects) left the music bus for a bus of their own, `stings` (into the dynamics like music,
   never muffled), at the Effects volume, their category gain 0.49: what the music bus gave them at its old default
   (0.7²), so at the default sliders every sting is exactly as loud as before (tests/audio-mix: each sting's effective
