@@ -17,7 +17,7 @@ import { PROTOCOL_VERSION, C2S, S2C, encode, decode } from '../shared/protocol.j
 import { BUILD_ID } from '../shared/build.js';
 import { EV, createEventBus } from '../shared/events.js';
 import { TEAM } from '../shared/constants.js';
-import { ownClientBuild, setOwnClientBuild, clientUpdateDue } from '../client/src/ui/shell/updateLine.js';
+import { ownClientBuild, setOwnClientBuild, clientUpdateDue, pollClientUpdate, POLL_MS } from '../client/src/ui/shell/updateLine.js';
 import { installDom, textOf } from './support/v3dom.js';
 
 const canStubCss = typeof nodeModule.registerHooks === 'function';
@@ -82,6 +82,30 @@ const pageNaming = (entry) => async () => `<!doctype html><script type="module" 
 const settle = async () => {
   for (let i = 0; i < 10; i++) await null;
 };
+
+test('the page asks what a refresh would load once a minute: a tab left open across a ship learns of it without the socket', async () => {
+  // The socket says nothing new (no reconnect since the ship), but the page a refresh would load
+  // names another bundle: the line must still show (the owner, 2026-12-29: "i see no diff").
+  const SAME = { getWelcome: () => ({ client: 'main-OLD.js' }) };
+  let fetches = 0;
+  setOwnClientBuild('main-OLD.js', () => {
+    fetches++;
+    return Promise.resolve(pageNaming('main-NEW.js')());
+  });
+  assert.equal(pollClientUpdate(0), true, 'the first ask goes out');
+  assert.equal(pollClientUpdate(1000), false, 'not again straight away');
+  await settle();
+  assert.equal(clientUpdateDue(SAME), true, 'a refresh would load the newer bundle');
+  assert.equal(fetches, 1);
+  assert.equal(pollClientUpdate(POLL_MS + 1), true, 'and again after a minute');
+  await settle();
+  assert.equal(fetches, 2, 'one fetch a minute, never a flood');
+  // A page that names the running bundle: nothing to clear with, no line.
+  setOwnClientBuild('main-OLD.js', pageNaming('main-OLD.js'));
+  pollClientUpdate(0);
+  await settle();
+  assert.equal(clientUpdateDue(SAME), false, 'its own page names the running entry: no prompt');
+});
 
 test('the page reads its own entry from its document; the welcome is the trigger, its own page fetched afresh the proof', async () => {
   const script = (src, type = 'module') => ({ getAttribute: (n) => (n === 'src' ? src : n === 'type' ? type : null) });

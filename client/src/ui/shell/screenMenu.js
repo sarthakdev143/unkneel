@@ -40,7 +40,7 @@ import { createLivingPlate, menuFlyover, coversFlyover, heldByWorld } from './li
 import { REFRESH_HINT } from './copy.js';
 import { matchCount } from '../matchCount.js';
 import { takePlayPulse, takeTrainingHint, TRAINING_LINE } from '../onboarding.js';
-import { createUpdateLine } from './updateLine.js';
+import { createUpdateLine, pollClientUpdate } from './updateLine.js';
 import { HOME_MODES, readHomeMode, onHomeMode, modeGlyph } from './homeMode.js';
 
 const PENDING_MS = 2500;
@@ -584,7 +584,9 @@ export function createMenuScreen(ctx, shell) {
       if (now - clockAt > 1000) {
         clockAt = now;
         paintAccount();
-        // A reconnect's welcome may name a newer client while Home shows.
+        // A reconnect's welcome may name a newer client while Home shows, and the page asks what a
+        // refresh would load once a minute (a tab left open across a ship).
+        pollClientUpdate();
         updateLine.sync();
       }
     },
