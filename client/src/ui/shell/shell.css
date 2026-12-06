@@ -3,6 +3,15 @@
 /* A phone or a portal's frame (540 px tall or less): the mode tag under PLAY is a thumb's target,
    so it is never shorter than 44 px (portal-qa's check). Top level, so no media query can hide it. */
 @media (max-height: 540px) {
+
+/* A phone or a portal's frame (540 px tall or less): the mode tag under PLAY is a thumb's target,
+   so it is never shorter than 44 px (portal-qa's check). */
+@media (max-height: 540px) {
+  [data-id='modes'] {
+    min-height: 44px;
+  }
+}
+
   [data-id='modes'] {
     min-height: 44px;
   }
