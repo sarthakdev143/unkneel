@@ -253,7 +253,11 @@ const RAW = [
   },
   // ----------------------------------------------------------- street ----
   {
-    id: 'street_light', name: 'Street Light', category: 'street', size: [0.24, 6.5, 0.24], surface: 'metal_plate',
+    id: 'street_light', name: 'Street Light', category: 'street', size: [0.24, 6.26, 0.24], surface: 'metal_plate',
+    // The column is 6.26 m tall as it is drawn; the arm and the lantern are declared non-solid by the
+    // builder (a lamp arm must not stop a bullet), so only the column has a box (the hold measure, 13.5:
+    // a box may not reach past what is drawn - 24 cm of the old box stood above the lamp).
+    boxes: [box(-0.12, 0, -0.12, 0.12, 6.26, 0.12)],
     desc: 'Tapered steel lamp post with a 1.6 m arm and lantern head reaching toward -Z.',
   },
   {
@@ -486,8 +490,10 @@ const RAW = [
     desc: 'Yellow portable petrol generator in its tube frame.',
   },
   {
-    id: 'kit_compressor', kit: 'bluestone', name: 'Air Compressor', category: 'industrial', size: [0.61, 1.18, 1.69], surface: 'painted_metal', pen: 0.8,
-    boxes: [box(-0.304, 0, -0.843, 0.304, 1.179, 0.843)],
+    id: 'kit_compressor', kit: 'bluestone', name: 'Air Compressor', category: 'industrial', size: [0.48, 1.15, 1.19], surface: 'painted_metal', pen: 0.8,
+    // The compressor as the kit draws it: 0.48 x 1.15 x 1.19 m, its origin at the front left (the hold
+    // measure, 13.5: the box is the drawn bounds - the old box stood 45 cm behind the machine).
+    boxes: [box(-0.23, 0, -0.39, 0.25, 1.15, 0.8)],
     desc: 'Old wheeled air compressor: a pale tank under a rusty motor and pump.',
   },
   {
