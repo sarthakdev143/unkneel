@@ -164,53 +164,81 @@ function loop(id, file, src, { from, len, xfade = 1.5, channels = 2, rate, gain 
 // matched by class. The engine adds the distance (delay, air absorption, its outdoor reverb), so each is cut
 // with only its own first echo and the mid-band bite that says what fired.
 const DISTANT = [
-  // KR-7 (5.56 assault rifle): an AR-15 fired 50 yards from the microphone; the same take a hair slower
+  // KR-7 (5.56 assault rifle): an AR-15 fired 50 yards from the microphone; the same take a hair slower,
+  // then a rifle on a range with its natural reverb and a semi-automatic rifle shot: four takes, so a
+  // match does not hear the same far shot again and again (the owner, 2026-12-06).
   oneShot('distant:kr7', 'dist-kr7', [
     [['distAr15', 0.6, { len: 1.25, hold: 0.06, tau: 0.32, hp: 140, eq: [['peak', 1800, 0.9, 2]] }]],
     [['distAr15', 0.6, { len: 1.25, hold: 0.06, tau: 0.32, hp: 140, rate: 0.96, eq: [['peak', 1500, 0.9, 2]] }]],
+    [['distRifleNat', 4.23, { len: 1.25, hold: 0.06, tau: 0.32, hp: 140, eq: [['peak', 1700, 0.9, 2]] }]],
+    [['distSemi', 0.09, { len: 1.25, hold: 0.06, tau: 0.32, hp: 140, rate: 1.02, eq: [['peak', 1600, 0.9, 2]] }]],
   ], { rate: RATE.tail }),
-  // Warden (.308 battle rifle): an M110 (7.62 NATO) on a range, its echo off the hills
+  // Warden (.308 battle rifle): an M110 (7.62 NATO) on a range, its echo off the hills; then a rifle
+  // whose blasts boom off the range and shots in the woods, both cut a shade slower than the M110.
   oneShot('distant:warden', 'dist-warden', [
     [['distM110', 0.02, { len: 1.3, hold: 0.08, tau: 0.38, hp: 110, eq: [['peak', 900, 0.8, 2]] }]],
     [['distM110', 0.02, { len: 1.3, hold: 0.08, tau: 0.38, hp: 110, rate: 0.95, eq: [['peak', 800, 0.8, 2]] }]],
+    [['distRifleBoom', 12.24, { len: 1.3, hold: 0.08, tau: 0.38, hp: 110, eq: [['peak', 850, 0.8, 2]] }]],
+    [['distWoods', 8.4, { len: 1.3, hold: 0.08, tau: 0.38, hp: 110, rate: 0.94, eq: [['peak', 800, 0.8, 2]] }]],
   ], { rate: RATE.tail }),
-  // Vesper-9 (9 mm SMG): a 9 mm pistol on an outdoor range, 15 m off
+  // Vesper-9 (9 mm SMG): a 9 mm pistol on an outdoor range, 15 m off, then a single distant pistol
+  // gunshot and another round of the same range session.
   oneShot('distant:vesper', 'dist-vesper', [
     [['dist9mm', 0.62, { len: 0.8, hold: 0.03, tau: 0.16, hp: 220, eq: [['peak', 2200, 0.9, 3]] }]],
     [['dist9mm', 6.87, { len: 0.8, hold: 0.03, tau: 0.16, hp: 220, eq: [['peak', 2200, 0.9, 3]] }]],
+    [['distPistolFar', 0.02, { len: 0.8, hold: 0.03, tau: 0.16, hp: 220, eq: [['peak', 2100, 0.9, 3]] }]],
+    [['distRange9mm', 3.54, { len: 0.8, hold: 0.03, tau: 0.16, hp: 220, rate: 1.03, eq: [['peak', 2200, 0.9, 3]] }]],
   ], { rate: RATE.tail }),
-  // Hammer-12 (12 gauge): shotguns at a pheasant shoot, at their varying distances
+  // Hammer-12 (12 gauge): shotguns at a pheasant shoot, at their varying distances, then a war scene's
+  // distant shotguns and a very distant shot.
   oneShot('distant:hammer', 'dist-hammer', [
     [['distShotguns', 2.42, { len: 1.0, hold: 0.05, tau: 0.3, hp: 90, eq: [['peak', 450, 0.9, 2]] }]],
     [['distShotguns', 4.17, { len: 0.72, hold: 0.05, tau: 0.25, hp: 90, eq: [['peak', 450, 0.9, 2]] }]],
+    [['distShotgunWar', 172.52, { len: 1.0, hold: 0.05, tau: 0.3, hp: 90, eq: [['peak', 420, 0.9, 2]] }]],
+    [['distVeryFar', 1.47, { len: 0.72, hold: 0.05, tau: 0.25, hp: 90, rate: 1.04, eq: [['peak', 450, 0.9, 2]] }]],
   ], { rate: RATE.tail }),
-  // Longbow (.338): a hunting rifle in Provence, heard across the valley
+  // Longbow (.338): a hunting rifle in Provence, heard across the valley, then a shot in a big reverb
+  // and shots in the woods, the longest tails of the far layer.
   oneShot('distant:longbow', 'dist-longbow', [
     [['distHunt', 0.02, { len: 1.6, hold: 0.08, tau: 0.5, hp: 60, eq: [['peak', 1200, 0.8, 4]] }]],
     [['distHunt', 2.66, { len: 1.6, hold: 0.08, tau: 0.5, hp: 60, eq: [['peak', 1200, 0.8, 4]] }]],
+    [['distBigReverb', 0.18, { len: 1.6, hold: 0.08, tau: 0.5, hp: 60, eq: [['peak', 1100, 0.8, 4]] }]],
+    [['distWoods', 13.06, { len: 1.6, hold: 0.08, tau: 0.5, hp: 60, rate: 0.97, eq: [['peak', 1200, 0.8, 4]] }]],
   ], { rate: RATE.tail }),
   // Bulwark (5.56 LMG): the same cartridge as the KR-7, so the same far AR-15, heavier and shorter (a burst's
   // rounds tread on each other's tails); the cadence says machine gun. (A far M240 recording was tried: its
-  // rounds are 0.18 s apart, and no single round's tail can be cut free.)
+  // rounds are 0.18 s apart, and no single round's tail can be cut free.) Then two rounds of a distant
+  // three round burst: the machine gun's own report, one round each.
   oneShot('distant:bulwark', 'dist-bulwark', [
     [['distAr15', 0.6, { len: 0.8, hold: 0.04, tau: 0.2, hp: 110, rate: 0.93, eq: [['peak', 900, 0.8, 3]] }]],
     [['distAr15', 0.6, { len: 0.8, hold: 0.04, tau: 0.2, hp: 110, rate: 0.9, eq: [['peak', 800, 0.8, 3]] }]],
+    [['distBurst', 0.11, { len: 0.8, hold: 0.04, tau: 0.2, hp: 110, rate: 0.95, eq: [['peak', 900, 0.8, 3]] }]],
+    [['distBurst', 0.36, { len: 0.8, hold: 0.04, tau: 0.2, hp: 110, rate: 0.92, eq: [['peak', 850, 0.8, 3]] }]],
   ], { rate: RATE.tail }),
   // Meridian .300: the AR-15 at 50 yards, a different round of it (the second and third firing of
-  // that recording), cut darker and longer than the KR-7's: a .300 keeps its weight further out
+  // that recording), cut darker and longer than the KR-7's: a .300 keeps its weight further out. Then a
+  // rifle with a natural reverb and a plain distant gunshot, the same weight kept.
   oneShot('distant:meridian', 'dist-meridian', [
     [['distAr15', 0.91, { len: 1.4, hold: 0.08, tau: 0.4, hp: 100, eq: [['peak', 900, 0.9, 4], ['peak', 2400, 0.9, -3]] }]],
     [['distAr15', 1.18, { len: 1.4, hold: 0.08, tau: 0.4, hp: 100, rate: 0.94, eq: [['peak', 800, 0.9, 4], ['peak', 2400, 0.9, -3]] }]],
+    [['distRifleNat', 21.38, { len: 1.4, hold: 0.08, tau: 0.4, hp: 100, eq: [['peak', 900, 0.9, 4], ['peak', 2400, 0.9, -3]] }]],
+    [['distGunFar1', 0.06, { len: 1.4, hold: 0.08, tau: 0.4, hp: 100, rate: 0.96, eq: [['peak', 850, 0.9, 4], ['peak', 2300, 0.9, -3]] }]],
   ], { rate: RATE.tail }),
-  // P9 (9 mm pistol): the 9 mm range takes, thinner
+  // P9 (9 mm pistol): the 9 mm range takes, thinner, then pistol shots at a medium distance and another
+  // round of the range session.
   oneShot('distant:p9', 'dist-p9', [
     [['dist9mm', 10.75, { len: 0.7, hold: 0.02, tau: 0.14, hp: 300, eq: [['peak', 2600, 0.9, 3]] }]],
     [['dist9mm', 15.32, { len: 0.7, hold: 0.02, tau: 0.14, hp: 300, eq: [['peak', 2600, 0.9, 3]] }]],
+    [['distPistolMid', 2.75, { len: 0.7, hold: 0.02, tau: 0.14, hp: 300, eq: [['peak', 2500, 0.9, 3]] }]],
+    [['distRange9mm', 10.11, { len: 0.7, hold: 0.02, tau: 0.14, hp: 300, rate: 1.03, eq: [['peak', 2600, 0.9, 3]] }]],
   ], { rate: RATE.tail }),
-  // Judge (.44 revolver): the 9 mm range takes played slower: a bigger, rounder handgun
+  // Judge (.44 revolver): the 9 mm range takes played slower: a bigger, rounder handgun. Then a set of
+  // pistol shots and a pistol at a medium distance, both played slower still.
   oneShot('distant:judge', 'dist-judge', [
     [['dist9mm', 20.3, { len: 0.9, hold: 0.04, tau: 0.2, hp: 140, rate: 0.84, eq: [['peak', 1400, 0.9, 2]] }]],
     [['dist9mm', 6.87, { len: 0.9, hold: 0.04, tau: 0.2, hp: 140, rate: 0.82, eq: [['peak', 1400, 0.9, 2]] }]],
+    [['distPistolSet', 1.2, { len: 0.9, hold: 0.04, tau: 0.2, hp: 140, rate: 0.86, eq: [['peak', 1300, 0.9, 2]] }]],
+    [['distPistolMid', 8.65, { len: 0.9, hold: 0.04, tau: 0.2, hp: 140, rate: 0.8, eq: [['peak', 1400, 0.9, 2]] }]],
   ], { rate: RATE.tail }),
 ];
 
