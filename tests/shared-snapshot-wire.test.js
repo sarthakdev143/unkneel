@@ -110,6 +110,8 @@ const EVENT_SAMPLES = [
   { type: 'ammoend', id: 8 },
   // MOST WANTED (6.4 "Bounty"): a holder's bounty ended by an elimination, a successor taking it.
   { type: 'bounty', id: 4, prev: 3, by: 6, score: 150 },
+  // The props that burn (6.4b): the prop that went up, where, and who set it off.
+  { type: 'propblown', prop: 12, x: 1.5, y: 0.8, z: -3.25, by: 3 },
 ];
 
 /**

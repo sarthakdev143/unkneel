@@ -1124,7 +1124,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  */
 /**
  * @typedef {Object} WeaponStat  one weapon of a ResultRow (the server's own count, PROTOCOL 16)
- * @property {string} id         a CAUSE_IDS id: a weapon id, `knife` or `frag`
+ * @property {string} id         a CAUSE_IDS id: a weapon id, `knife`, `frag` or `prop` (a prop that went up)
  * @property {number} kills
  * @property {number} shots      trigger pulls (a shotgun shell is one; the knife and the frag none)
  * @property {number} hits       of those, the shots that damaged anyone (one however many pellets landed)
