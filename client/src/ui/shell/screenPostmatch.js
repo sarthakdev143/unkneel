@@ -37,7 +37,7 @@ import { outcomeOf, formatXp, nextUnlock, unlockLine, unlockPull, debriefScore, 
 import { DEBRIEF, debriefSample, rewardsState, createAgainButton, createPlayAgainSender, againWords, factorNote, createSkipGate } from './rewardTimeline.js';
 import { mountGoogleButton } from './googleButton.js';
 import { firstDebrief, readyLine, landedHits, READY_LINE } from '../onboarding.js';
-import { createUpdateLine } from './updateLine.js';
+import { createUpdateLine, pollClientUpdate } from './updateLine.js';
 
 const BANNER = { victory: 'Victory', defeat: 'Defeat', draw: 'Draw' };
 /** The refusals of the main button (M1): it comes back with "Couldn't join" / "Couldn't go back". */
@@ -714,6 +714,8 @@ export function createPostmatchScreen(ctx, shell) {
     },
     onEscape,
     update() {
+      // The page asks what a refresh would load once a minute (a tab left open across a ship).
+      pollClientUpdate();
       updateLine.sync();
       // A report chunk that failed to come: asked for again, every few seconds, never every frame.
       if (!report && !reportLoad && performance.now() - reportTriedAt >= REPORT_RETRY_MS) loadReport();

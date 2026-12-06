@@ -31,11 +31,18 @@ function fetchOwnPage() {
   return fetch(url, { cache: 'no-store', credentials: 'same-origin' }).then((r) => (r.ok ? r.text() : ''));
 }
 
+/** How often the page asks what a refresh would load (ms). */
+export const POLL_MS = 60000;
+
 /** This page's own bundle, read once; null: not read yet. */
 let own = null;
 /** The bundle the server named that the last fetch was for, and the entry that page named ('' until it answers). */
 let asked = '';
 let served = '';
+/** The entry the page a refresh would load named at the last poll ('' until it answers). */
+let polled = '';
+/** When the page was last asked (ms). */
+let polledAt = -Infinity;
 let fetchPage = fetchOwnPage;
 /**
  * Tests and the dev viewer: pretend this page runs `name` (null: read the document again), and fetch
@@ -47,6 +54,32 @@ export function setOwnClientBuild(name, fetcher = null) {
   fetchPage = fetcher || fetchOwnPage;
   asked = '';
   served = '';
+  polled = '';
+  polledAt = -Infinity;
+}
+
+/**
+ * What a refresh would load now, asked at most once a minute: the page's own `index.html`, fetched
+ * afresh. The welcome is the first hint that a ship happened; this is the standing one, so a tab left
+ * open across a ship learns of it without the socket having to reconnect (the owner, 2026-12-29: "i see
+ * no diff" - the tab was running the client of the morning). Nothing in a match, and never a prompt a
+ * refresh cannot clear: the page read is the very page a refresh would load.
+ * @param {number} [now] ms (the clock of the caller)
+ * @returns {boolean} true when a fetch was started
+ */
+export function pollClientUpdate(now = Date.now()) {
+  if (own === null) own = ownClientBuild();
+  if (!own) return false;
+  if (now - polledAt < POLL_MS) return false;
+  polledAt = now;
+  const mine = own;
+  Promise.resolve()
+    .then(() => fetchPage())
+    .then((html) => {
+      if (own === mine) polled = entryOfHtml(html);
+    })
+    .catch(() => {});
+  return true;
 }
 /**
  * A refresh would load a newer client: the server's welcome names another bundle (the trigger), and
@@ -56,19 +89,24 @@ export function setOwnClientBuild(name, fetcher = null) {
 export function clientUpdateDue(net) {
   if (own === null) own = ownClientBuild();
   const named = net?.getWelcome?.()?.client;
-  if (!updateAvailable(named, own)) return false;
-  if (named !== asked) {
-    asked = named;
+  if (updateAvailable(named, own)) {
+    if (named !== asked) {
+      asked = named;
+      served = '';
+      const mine = named;
+      Promise.resolve()
+        .then(() => fetchPage())
+        .then((html) => {
+          if (asked === mine) served = entryOfHtml(html);
+        })
+        .catch(() => {});
+    }
+  } else {
+    // The server serves what this page runs: nothing to show (the poll's answer still counts).
     served = '';
-    const mine = named;
-    Promise.resolve()
-      .then(() => fetchPage())
-      .then((html) => {
-        if (asked === mine) served = entryOfHtml(html);
-      })
-      .catch(() => {});
   }
-  return updateAvailable(served, own);
+  // The poll's answer counts too: the page a refresh would load names another bundle (the ship).
+  return updateAvailable(served, own) || updateAvailable(polled, own);
 }
 
 /**
