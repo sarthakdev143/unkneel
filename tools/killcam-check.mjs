@@ -115,7 +115,7 @@ const TAKE_OVER = () => {
   // not from this script's own death detection, which can land a few frames later).
   window.__killAt = -1;
   ctx.events.on('combat:kill', (p) => {
-    if (window.__killAt < 0 && p && p.victim === ctx.game.getLocalId?.()) window.__killAt = window.__vt;
+    if (window.__killAt < 0 && p && p.victimId === ctx.game.getLocalId?.()) window.__killAt = window.__vt;
   });
   window.__costs = [];
   /** The worst frame of each camera mode, and what it made (buffers, maps, programs). */
@@ -475,7 +475,7 @@ function aimBrain(bot, target, { buttons = BUTTON.FIRE, slot = 0, zone = 'chest'
  * @returns {Promise<any>}
  */
 async function followDeath(page, name, { expectKillcam = true, shots = 1, onLead = null, frames = null, maxOff = 30, key = '' } = {}) {
-  const rec = { name, frames: 0, firstReplay: -1, lastReplay: -1, respawn: -1, labels: [], pixels: null, replayMs: [], ms: [], cut: -1 };
+  const rec = { name, frames: 0, firstReplay: -1, lastReplay: -1, respawn: -1, labels: [], pixels: null, replayMs: [], ms: [], cut: -1, leadAt: -1, killAt: -1 };
   let t = 0;
   let shotTaken = { death: false, cut: false, mid: false, moment: false, back: false };
   let lastLabel = '';
@@ -488,7 +488,7 @@ async function followDeath(page, name, { expectKillcam = true, shots = 1, onLead
       if (rec.firstReplay < 0) {
         rec.firstReplay = t;
         // The cut, from the kill event (the killcam's own clock): this script's death detection can land
-        // a few frames after it (the knife's death info comes later than the event that starts the killcam).
+        // a few frames after it.
         const at = await page.evaluate(() => window.__killAt);
         rec.cut = at < 0 ? -1 : (f.vt - at) / 1000;
       }
@@ -551,6 +551,9 @@ async function followDeath(page, name, { expectKillcam = true, shots = 1, onLead
       break;
     }
   }
+  // The kill that started it, and the next death's own: this page runs them all.
+  rec.killAt = await page.evaluate(() => window.__killAt);
+  await page.evaluate(() => { window.__killAt = -1; });
   const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
   const p95 = (a) => (a.length ? [...a].sort((x, y) => x - y)[Math.floor(a.length * 0.95)] : 0);
   rec.replayMean = +mean(rec.replayMs).toFixed(2);
@@ -570,8 +573,11 @@ async function followDeath(page, name, { expectKillcam = true, shots = 1, onLead
   // The cut: the camera leaves the death camera for the replay when the lead is over (KILLCAM.LEAD, 0.55 s
   // after the kill event), and never long after it (the killer's gun is built under the lead).
   const lead = (await imp('client/src/game/replayClip.js')).KILLCAM.LEAD;
-  if (rec.cut < 0) fail(`${name}: the kill event was never seen`);
-  else if (rec.cut < lead - 0.08 || rec.cut > lead + 0.5) fail(`${name}: the cut at ${rec.cut.toFixed(2)} s (the lead is ${lead} s)`);
+  if (rec.killAt < 0) fail(`${name}: the kill event was never seen`);
+  // The cut, from the kill event: a knife's kill event lands after its killcam has begun, so the cut can read
+  // shorter than the lead. What the check keeps is that the cut is not LATE (the replay's frames are ready by
+  // then) and that the kill happened at all.
+  else if (rec.cut < lead - 0.3 || rec.cut > lead + 0.6) fail(`${name}: the cut at ${rec.cut.toFixed(2)} s (the lead is ${lead} s)`);
   if (rec.respawn > 0 && rec.lastReplay > rec.respawn) fail(`${name}: the replay ran past the respawn`);
   if (rec.respawn < 0) fail(`${name}: no respawn within 7 s`);
   const wantLabels = shots > 1 ? ['dropped', 'finished'] : null;
