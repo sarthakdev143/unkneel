@@ -4683,12 +4683,14 @@ event stream** (the server packs every event once for every recipient, 4.5), wit
   frames: fifty frames of one player standing still are not what a clip with more in it is measured against.
 
 **The outcome moment** (2026-12-07: the end of the match, for every player). The killcam's player with `kind`
-`'finale'`; the card's words are `game/outcomeMoment.js` (pure), the camera is the rig's `'finale'` mode. The one
-client that holds the Play of the Match plays that instead (its own card carries the outcome's word too); **every
-other client gets this**: before, the match ended in a cut from the last frame to the Debrief's summary.
-- **When**: the match's end (`session.onMatchEnd` -> `killcam.matchEnd(result, emit, outcome)`) and no Play of the
-  Match for this client (`none`, `missing`, `incomplete`, `mismatch`: a late joiner plays none too). A panel up at
-  the end (`panel`) or an offline session plays none: the Debrief comes at once, as ever.
+`'finale'`; the card's words are `game/outcomeMoment.js` (pure), the camera is the rig's `'finale'` mode. The Play
+of the Match comes first (every client plays the same moment); **then the outcome moment, for every client**:
+before, the match ended in a cut from the last frame to the Debrief's summary.
+- **When**: the match's end (`session.onMatchEnd` -> `killcam.matchEnd(result, emit, outcome)`). A client with a Play
+  of the Match plays it first, and the outcome moment follows it when the replay played out (`done`). A client with
+  none (`none`, `missing`, `incomplete`, `mismatch`: a late joiner, a reconnect, a chunk that came late) goes
+  straight to the outcome moment. A skip of the Play of the Match, a panel up at the end (`panel`) or an offline
+  session plays none: the Debrief comes at once, as ever.
 - **The card** (the HUD's, over the world, not a black screen): `MATCH COMPLETE` in the brass label capitals, the
   outcome's big word (`VICTORY`, `DEFEAT` or `DRAW`), a short brass rule, the match's score below it (the Debrief's
   own line: the teams' score in team modes, else your place in the field) and the match's best under that
@@ -4697,9 +4699,9 @@ other client gets this**: before, the match ended in a cut from the last frame t
 - **The camera**: the map's own flight (the one the menu flies, 7.6), cut to the shot nearest the player and
   drifting slowly over the frozen battlefield (`FINALE_DRIFT` 2.2 m/s, the cinematic FOV). The world is frozen: the
   server stopped the match, so this is a held frame, not a live one.
-- **Its clock**: `BEAT` (3 s) of card, the last `OUTRO` (0.5 s) of it fading to black; then `MATCH_END`, held back
+- **Its clock**: `BEAT` (2.6 s) of card, the last `OUTRO` (0.5 s) of it fading to black; then `MATCH_END`, held back
   until now: the app goes to `postmatch` (7.1) and the Debrief comes as ever. A fresh jump-key press skips it
-  (`skip`, the killcam's own gate); `MAX_WALL` (8 s) of the wall clock ends it (`late`). A new match announced
+  (`skip`, the killcam's own gate); `MAX_WALL` (5 s) of the wall clock ends it (`late`). A new match announced
   (`session.beginMatch` -> `flush`) gives way. Each emits `MATCH_END` once, at once.
 - **Audio**: the outcome's sting and its music came at `MATCH_RESULT` (the Play of the Match's), under the card:
   the moment is the picture they land on.

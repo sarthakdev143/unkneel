@@ -11,11 +11,11 @@ import { TEAM, TEAM_NAMES, isTeamMode } from '../../../shared/constants.js';
 /** The moment's own clock (seconds). */
 export const FINALE = Object.freeze({
   /** The card is up this long. */
-  BEAT: 3,
+  BEAT: 2.6,
   /** The picture fades to black over the last OUTRO seconds of it. */
   OUTRO: 0.5,
   /** The most wall-clock time it may take: a machine that cannot keep up goes to the Debrief at once. */
-  MAX_WALL: 8,
+  MAX_WALL: 5,
 });
 
 /** The card's label, above the outcome's word. */

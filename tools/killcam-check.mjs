@@ -1055,7 +1055,7 @@ async function followPotm(m, name, { film = null, star, victim, done, rose = fal
   const { page } = m;
   const rec = { name, star: star.id, frames: 0, killedAt: -1, titleAt: -1, firstReplay: -1, lastReplay: -1, postmatch: -1, pixels: null, replayMs: [], linked: 0 };
   let t = 0;
-  const shots = { title: false, cut: false, mid: false, moment: false };
+  const shots = { title: false, cut: false, mid: false, moment: false, finale: false };
   for (let i = 0; i < 60 * 20; i++) {
     const f = film ? await film.frame(page) : await step(page);
     t += film ? 2 / 60 : 1 / 60;
@@ -1078,6 +1078,16 @@ async function followPotm(m, name, { film = null, star, victim, done, rose = fal
         rec.card = await page.evaluate(() => document.querySelector('.hud-kc__card.is-on')?.textContent || '');
       }
       rec.subject = r.subject;
+    }
+    // The outcome moment (CONTRACT 7.5): the card over the frozen battlefield, after the Play of the Match.
+    if (r && r.kind === 'finale') {
+      if (rec.finaleAt < 0) rec.finaleAt = t;
+      if (!film && !shots.finale && t - rec.finaleAt > 0.45) {
+        shots.finale = true;
+        await shot(page, `${name}-5-outcome`);
+        rec.outcome = await page.evaluate(() => document.querySelector('.hud-kc__card.is-over')?.textContent || '');
+        rec.outcomeMode = await page.evaluate(() => window.__bl.ctx.game.getReplay()?.outcome || '');
+      }
     }
     if (f.mode === 'replay') {
       if (rec.firstReplay < 0) rec.firstReplay = t;
@@ -1105,7 +1115,7 @@ async function followPotm(m, name, { film = null, star, victim, done, rose = fal
     }
     if (f.app === 'postmatch' && rec.postmatch < 0) rec.postmatch = t;
     if (rec.postmatch > 0 && t - rec.postmatch > (film ? 1.6 : 1.2)) {
-      if (!film) await shot(page, `${name}-5-debrief`);
+      if (!film) await shot(page, `${name}-6-debrief`);
       break;
     }
   }
@@ -1113,7 +1123,7 @@ async function followPotm(m, name, { film = null, star, victim, done, rose = fal
   rec.replayMean = +mean(rec.replayMs).toFixed(2);
   rec.replayMax = +Math.max(0, ...rec.replayMs).toFixed(2);
   delete rec.replayMs;
-  console.log(`   ${name}: triple done at ${rec.killedAt.toFixed(2)} s, card at ${rec.titleAt.toFixed(2)} s ("${rec.card || ''}"), replay ${rec.firstReplay.toFixed(2)}..${rec.lastReplay.toFixed(2)} s, Debrief at ${rec.postmatch.toFixed(2)} s, pixels ${JSON.stringify(rec.pixels)}, replay frame ${rec.replayMean} / ${rec.replayMax} ms (worst ${JSON.stringify(rec.worst)})`);
+  console.log(`   ${name}: triple done at ${rec.killedAt.toFixed(2)} s, card at ${rec.titleAt.toFixed(2)} s ("${rec.card || ''}"), replay ${rec.firstReplay.toFixed(2)}..${rec.lastReplay.toFixed(2)} s, outcome at ${(rec.finaleAt || -1).toFixed(2)} s ("${rec.outcome || ''}"), Debrief at ${rec.postmatch.toFixed(2)} s, pixels ${JSON.stringify(rec.pixels)}, replay frame ${rec.replayMean} / ${rec.replayMax} ms (worst ${JSON.stringify(rec.worst)})`);
   if (rose && !(rec.words || []).includes('Risen')) fail(`${name}: the moment's words ${JSON.stringify(rec.words)} do not say Risen`);
   if (rec.killedAt < 0) {
     fail(`${name}: the moment never finished`);
@@ -1128,6 +1138,9 @@ async function followPotm(m, name, { film = null, star, victim, done, rose = fal
   if (rec.notLive) fail(`${name}: the app was ${rec.notLive} during the replay`);
   const len = rec.lastReplay - rec.firstReplay;
   if (rec.firstReplay > 0 && (len < 4.5 || len > 7.6)) fail(`${name}: the replay ran ${len.toFixed(2)} s`);
+  if (rec.finaleAt < 0) fail(`${name}: no outcome moment (the card over the frozen field)`);
+  else if (rec.outcomeMode !== 'victory' && rec.outcomeMode !== 'defeat' && rec.outcomeMode !== 'draw') fail(`${name}: the outcome moment says "${rec.outcomeMode}"`);
+  else if (!/victory|defeat|draw/i.test(rec.outcome || '')) fail(`${name}: the card says "${rec.outcome}"`);
   if (rec.postmatch < 0) fail(`${name}: never reached the Debrief`);
   else if (rec.postmatch < rec.lastReplay) fail(`${name}: the Debrief came before the replay ended`);
   if (!rec.pixels) fail(`${name}: never reached the moment`);

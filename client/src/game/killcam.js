@@ -102,6 +102,9 @@ export function createKillcam(g) {
   let kind = 'killcam';
   /** Play of the Match's MATCH_END, held back until its replay is over (null: none waits). */
   let pendingEnd = null;
+  /** The match's result and outcome, kept for the outcome moment that follows the Play of the Match. */
+  let finaleResult = null;
+  let finaleOutcome = '';
   /** Play of the Match's warm: the lead sent, its consumers' promises settled, frames drawn since. */
   let leadSent = false;
   let warmReady = false;
@@ -385,6 +388,7 @@ export function createKillcam(g) {
     if (phase === 'idle') return;
     const wasPlaying = phase === 'cut' || phase === 'play';
     const wasLead = kind === 'potm' && leadSent;
+    const wasPotm = kind === 'potm';
     phase = 'idle';
     forced = false;
     hud.active = false;
@@ -401,7 +405,12 @@ export function createKillcam(g) {
     const after = pendingEnd;
     pendingEnd = null;
     kind = 'killcam';
-    if (after && reason !== 'abort') after();
+    if (after && reason !== 'abort') {
+      // The Play of the Match is over: the outcome moment comes now (CONTRACT 7.5), the Debrief after it.
+      // A skip, a panel, a flush or a late end go straight to the Debrief: the player asked for no more.
+      if (wasPotm && reason === 'done' && finaleResult) startFinale(finaleResult, after, finaleOutcome);
+      else after();
+    }
   }
 
   /** Play of the Match's frames before its replay: the live world's beat, then the title card and the warm under it. */
@@ -627,6 +636,8 @@ export function createKillcam(g) {
     }
     // The outcome moment (CONTRACT 7.5): every player gets it, not only the one who holds the Play of the
     // Match. The Debrief waits for it.
+    finaleResult = result;
+    finaleOutcome = outcome || '';
     if (!picked.pick) return startFinale(result, emitEnd, outcome);
     const slot = picked.pick;
     const c = slot.chain;
