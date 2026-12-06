@@ -357,3 +357,49 @@ test('a machine too slow to play it in time: the Debrief at MAX_WALL on the wall
   assert.ok(wall > POTM_SHOW.MAX_WALL * 1000 && wall <= POTM_SHOW.MAX_WALL * 1000 + 500, `the Debrief at ${wall} ms`);
   assert.ok(POTM_SHOW.MAX_WALL >= POTM_SHOW.BEAT + POTM_SHOW.TITLE_IN + POTM_SHOW.WARM_MAX + POTM_SHOW.MAX_SPAN + 1.4, 'never on a machine that keeps up');
 });
+test('the moment is never cut: the wall clock ends a machine that cannot keep up, but not the held kill', () => {
+  const s = stub();
+  let wall = 0;
+  s.g.wallNow = () => wall;
+  const m = match();
+  for (const snap of m.snaps) s.kc.record(snap);
+  assert.equal(s.kc.matchEnd(m.result, () => s.events.emit(EV.MATCH_END, {})), true);
+  // The replay plays until the moment is held.
+  let held = false;
+  for (let i = 0; i < 60 * 20 && !held; i++) {
+    wall += 16.7;
+    s.kc.update(1 / 60);
+    held = s.kc.phase() === 'play' && s.kc.hud.held;
+  }
+  assert.ok(held, 'the moment is held at the end of the replay');
+  // The wall clock runs past MAX_WALL while the moment is held: the Debrief waits for it.
+  wall = POTM_SHOW.MAX_WALL * 1000 + 1000;
+  s.kc.update(1 / 60);
+  assert.equal(s.ends.length, 0, 'the held moment is not cut');
+  assert.equal(s.kc.phase(), 'play', 'the replay is still playing');
+  // And it ends when the hold is over: the kill was seen whole.
+  for (let i = 0; i < 60 * 10 && s.ends.length === 0; i++) {
+    wall += 16.7;
+    s.kc.update(1 / 60);
+  }
+  assert.equal(s.ends.length, 1);
+  assert.equal(s.kc.hud.reason, 'done', 'the moment played out');
+});
+
+test('the replay clock is the wall clock: a slow machine plays the moment at the pace it was shot', () => {
+  const s = stub();
+  let now = 0;
+  s.g.wallNow = () => now;
+  const m = match();
+  for (const snap of m.snaps) s.kc.record(snap);
+  assert.equal(s.kc.matchEnd(m.result, () => s.events.emit(EV.MATCH_END, {})), true);
+  // Five frames a second, each clamped to 0.1 s of game time: with the game's clock the replay would run at
+  // half speed (and the Debrief would come before the kill). With the frame's own wall clock it plays in time.
+  for (let i = 0; i < 60 * 20 && s.ends.length === 0; i++) {
+    now += 200;
+    s.kc.update(0.1, { now });
+  }
+  assert.equal(s.ends.length, 1);
+  assert.equal(s.kc.hud.reason, 'done', 'the moment played out, not cut short');
+  assert.ok(now < POTM_SHOW.MAX_WALL * 1000, 'the Debrief at ' + now + ' ms, inside the cap');
+});

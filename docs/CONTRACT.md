@@ -4491,8 +4491,11 @@ cmd, never sends `holdRespawn`, and **never delays the respawn**.
   killer's guns and two spare soldiers are made then: `REPLAY_STATE` `lead`); then the shots are frozen out of the
   ring (copied, so the ring may move on) and the camera cuts into the subject's eye under a soft flash, its first
   frame held `CUT` 0.12 s; then the clock: 1x, `SLOW` 0.45x over the last `SLOW_SPAN` 0.35 s, a `FREEZE` 0.25 s on the
-  moment (a gun kill: 2.98 s); then a hard cut back to the death camera (its `death` record kept: never an ease out of
-  the killer's eye) until the spawn. It ends at once at the local `spawn` (the same frame), `MATCH_END`,
+  moment (a gun kill: 2.98 s). **The replay's clock is the wall clock's own** (the frame's own timestamp, one step
+  bounded to 0.25 s so a tab in the background cannot jump it): 1x is one second of the recording per second of the
+  wall, on a machine that draws five frames a second as much as on one that draws sixty - the picture judders, the
+  timing does not drift. Then a hard cut back to the death camera (its `death` record kept: never an ease out of the
+  killer's eye) until the spawn. It ends at once at the local `spawn` (the same frame), `MATCH_END`,
   `MATCH_CLOSED`, `ROOM_LEFT`, the loadout board opening (`UI_PANEL_CHANGED` `loadout`: [L] or the death card's
   button skips it and the board takes the screen; the respawn hold is the board's as ever), or **a fresh jump press**
   (the jump key as `localPlayer` read it this step, `g.buttonsNow`: released at least once since the replay began,
@@ -4550,8 +4553,8 @@ event stream** (the server packs every event once for every recipient, 4.5), wit
   by reference (the newest kept), and who was who then (name, team, camo: the star may have left by the end). A better
   moment overwrites it; nothing grows with the match. The replay plays from a second store of the same size
   (`createShotStore(POTM_FRAMES)`, made at the first Play of the Match): 303 KB in all, plus the events.
-- **The window**: from the chain's first takedown less `LEAD_IN` (1.0 s), but at least `MIN_SPAN` (4 s) and at most
-  `MAX_SPAN` (6 s) of server time before the moment (its last takedown), from where its player is on record alive
+- **The window**: from the chain's first takedown less `LEAD_IN` (1.0 s), but at least `MIN_SPAN` (3.4 s) and at most
+  `MAX_SPAN` (4.9 s) of server time before the moment (its last takedown), from where its player is on record alive
   (a spawn inside it starts it there); everyone else drawn `lag` behind (the last takedown's `lag`), as a killcam.
 - **Only the whole match**: a client plays none (and `MATCH_END` comes at once, as before) unless it saw the match from
   before `LIVE` (its first snapshot in `LOADING` or `PREROUND`), every snapshot since (ticks never more than
@@ -4568,16 +4571,19 @@ event stream** (the server packs every event once for every recipient, 4.5), wit
   `TITLE` (0.5 s) at least, until every promise the lead's consumers put in its `wait` list has settled and
   `WARM_FRAMES` (4) frames more are drawn (the warm draw's), but never past `WARM_MAX` (2 s); then the killcam's cut (the
   soft flash, its first frame held `CUT`), the replay at 1x, slowed into the moment (`SLOW` over `SLOW_SPAN`), and **held
-  on it** `HOLD` (0.85 s) with the last victim standing, its last `OUTRO` (0.35 s) fading to black (`getReplay().outro`).
-  Its wall length: 4.93 s (a 4 s window) to 6.93 s (6 s). Then `REPLAY_STATE` `end` and **`MATCH_END`, held back until now**:
-  the app goes to `postmatch` (7.1) and the Debrief comes as ever (Play again, Main menu; nothing is started or queued).
+  on it** `HOLD` (1.6 s) with the last victim standing, its last `OUTRO` (0.55 s) fading to black (`getReplay().outro`).
+  Its wall length: 5.43 s (a 3.4 s window) to 6.93 s (4.9 s). Then `REPLAY_STATE` `end` and **`MATCH_END`, held back
+  until now**: the app goes to `postmatch` (7.1) and the Debrief comes as ever (Play again, Main menu; nothing is
+  started or queued).
 - **It ends** at its end (`done`), a skip (`skip`: a fresh jump-key press as the killcam's, after `SKIP_GUARD` of the
   replay; with the pointer free the HUD's `UI_SKIP_REPLAY`: the jump key, Enter or a tap on its frame), a panel opened
-  (`panel`, the Pause), a new match announced (`session.beginMatch` -> `flush`), or `MAX_WALL` (11 s) of the wall clock
-  since the match's end (`late`: a machine drawing a few frames a second, its frame time clamped, never holds the Debrief
-  back longer; the most it takes where frames keep up is under 10 s): each emits `MATCH_END` once, at once. A match or room that goes away under it (`MATCH_CLOSED`, `ROOM_LEFT`, no match) ends it with no `MATCH_END`
-  (`abort`: there is no Debrief to go to). A killcam under way at the end gives way to it. The local player's loadout key
-  does nothing during it (the HUD).
+  (`panel`, the Pause), a new match announced (`session.beginMatch` -> `flush`), or `MAX_WALL` (12 s) of the wall clock
+  since the match's end (`late`: a machine that cannot keep up never holds the Debrief back longer; the most it takes
+  where frames keep up is under 10 s): each emits `MATCH_END` once, at once. **The cap never cuts the held moment**: the
+  kill the player came to see is always seen whole, and a replay that played out ends `done`, never `late`. A match or
+  room that goes away under it (`MATCH_CLOSED`, `ROOM_LEFT`, no match) ends it with no `MATCH_END` (`abort`: there is no
+  Debrief to go to). A killcam under way at the end gives way to it. The local player's loadout key does nothing during
+  it (the HUD).
 - **Audio**: the moment's own sounds start with it: at `MATCH_RESULT` (the result is known, before the replay) the
   outcome's music swells in (the victory / defeat track, 9.11) and the outcome's sting lands with it
   (`sting:victory` / `sting:defeat` / `sting:draw`, the hit at the win); then the live world under the beat and the

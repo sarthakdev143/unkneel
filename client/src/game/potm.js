@@ -18,8 +18,8 @@ export const POTM_SHOW = Object.freeze({
   /** The chain's first takedown, this long before it (server s)... */
   LEAD_IN: 1.0,
   /** ...but the replay is at least MIN_SPAN and at most MAX_SPAN of server time before the moment (its last takedown). */
-  MIN_SPAN: 4.0,
-  MAX_SPAN: 6.0,
+  MIN_SPAN: 3.4,
+  MAX_SPAN: 4.9,
   /** The live world after the last kill, before the title card. */
   BEAT: 0.4,
   /** The title card: in over TITLE_IN, on screen TITLE at least (the replay's guns and bodies are made under it). */
@@ -30,13 +30,15 @@ export const POTM_SHOW = Object.freeze({
   /** Frames drawn under the card after the warm is ready (the warm draw's own frames). */
   WARM_FRAMES: 4,
   /** The moment held at the end; its last OUTRO seconds fade to black. */
-  HOLD: 0.85,
-  OUTRO: 0.35,
+  HOLD: 1.6,
+  OUTRO: 0.55,
   /**
-   * The most wall-clock time it may take, from the match's end to the Debrief: on a machine that draws a few frames a
-   * second (its frame time clamped, the replay's clock runs slow) it ends there, never holding the Debrief back longer.
+   * The most wall-clock time it may take, from the match's end to the Debrief: a machine that cannot keep up ends
+   * there, never holding the Debrief back longer. The replay's clock is the wall clock's own, so a slow machine plays
+   * the moment at the pace it was shot (its picture judders, its timing does not drift) - and the held moment itself
+   * is never cut: the kill the player came to see is always seen.
    */
-  MAX_WALL: 11,
+  MAX_WALL: 12,
 });
 
 /** Server ms of frames and events kept past the moment (the interpolation margin; KILLCAM.POST_ROLL_MS). */

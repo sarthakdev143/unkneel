@@ -108,6 +108,8 @@ export function createKillcam(g) {
   /** Play of the Match's start on the wall clock (performance.now ms; a tool's lockstep drives that clock too). */
   let wallStart = 0;
   const wallNow = () => (g.wallNow ? g.wallNow() : performance.now());
+  /** The frame's own wall clock (ms): the replay's clock follows it, not the game's clamped frame time. */
+  let frameNow = 0;
   /** idle | lead | cut | play; Play of the Match: beat | title | cut | play */
   let phase = 'idle';
   let since = 0;
@@ -265,6 +267,7 @@ export function createKillcam(g) {
     phase = 'cut';
     cutAt = since;
     wall = 0;
+    frameNow = 0;
     shotIndex = 0;
     lastTime = shots[0].from - 1;
     prevTime = shots[0].from;
@@ -436,42 +439,87 @@ export function createKillcam(g) {
     if (t >= S.TITLE && (ready || t >= S.TITLE_IN + S.WARM_MAX)) begin();
   }
 
+  /**
+   * The step the replay's clock takes: the wall clock's own, not the game's clamped frame time. A machine that
+   * draws a few frames a second plays the moment at the pace it was shot (its picture judders, its timing does
+   * not drift); a tab that was in the background does not jump it (the step is bounded).
+   * @param {number} dt the game's clamped frame time @param {any} [frame] the frame (its `now`)
+   */
+  function stepOf(dt, frame) {
+    if (!frame || typeof frame.now !== 'number') return dt;
+    if (!frameNow) {
+      frameNow = frame.now;
+      return 0;
+    }
+    const d = (frame.now - frameNow) / 1000;
+    frameNow = frame.now;
+    return Math.min(0.25, Math.max(0, d));
+  }
+
+  /**
+   * The wall clock's cap: a machine that cannot keep up ends here, whatever the replay's clock says. It never
+   * ends the held moment (the kill the player came to see is always seen): that is the one thing the cap may
+   * not take away.
+   * @returns {boolean}
+   */
+  function tooLate() {
+    return kind === 'potm' && !forced && wallNow() - wallStart > POTM_SHOW.MAX_WALL * 1000;
+  }
+
   /** Per frame (game.update, before the camera rig decides). */
-  function update(dt) {
+  function update(dt, frame) {
     if (phase === 'idle') return;
+    // The replay's clock is the wall clock's own: a machine that draws a few frames a second plays the moment
+    // at the pace it was shot (its picture judders, its timing does not drift).
+    const step = stepOf(dt, frame);
     if (kind === 'potm') {
       // Play of the Match plays while its match is still the game's (no death, no spawn ends it).
       if (!g.match) {
         end('abort');
         return;
       }
-      // A machine too slow to play it in time: the Debrief at MAX_WALL whatever the replay's clock says.
-      if (!forced && wallNow() - wallStart > POTM_SHOW.MAX_WALL * 1000) {
-        end('late');
-        return;
-      }
     } else if (!forced && (!g.match || !g.localDead)) {
       end(g.match ? 'spawn' : 'abort');
       return;
     }
-    since += dt;
+    since += step;
     if (phase === 'beat' || phase === 'title') {
       potmIntro();
+      if (tooLate()) {
+        end('late');
+        return;
+      }
       return;
     }
     if (phase === 'lead') {
       if (since >= KILLCAM.LEAD) begin();
+      if (tooLate()) {
+        end('late');
+        return;
+      }
       return;
     }
     if (phase === 'cut') {
       hud.held = true;
       hud.progress = 0;
-      if (since < (kind === 'potm' ? cutAt + KILLCAM.CUT : KILLCAM.LEAD + KILLCAM.CUT)) return;
+      if (since < (kind === 'potm' ? cutAt + KILLCAM.CUT : KILLCAM.LEAD + KILLCAM.CUT)) {
+        if (tooLate()) {
+          end('late');
+          return;
+        }
+        return;
+      }
       phase = 'play';
       hud.phase = 'play';
     }
-    wall += dt;
+    wall += step;
     sampleTimeline(clip.timeline, wall, at);
+    // The cap: the machine gives up here, whatever the replay's clock says - but never on the held moment
+    // (the kill the player came to see is always seen) and never on a replay that played out (a 'done').
+    if (!at.held && !at.done && tooLate()) {
+      end('late');
+      return;
+    }
     if (at.done) {
       end('done');
       return;
@@ -491,7 +539,7 @@ export function createKillcam(g) {
     }
     hud.held = at.held;
     hud.progress = clip.timeline.duration > 0 ? Math.min(1, wall / clip.timeline.duration) : 1;
-    sample(shotIndex, at.time, dt);
+    sample(shotIndex, at.time, step);
     // Skip: a fresh press of the jump key (localPlayer reads the devices every fixed step, even while dead).
     if (g.buttonSteps !== steps) {
       steps = g.buttonSteps;
