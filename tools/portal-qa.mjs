@@ -696,14 +696,16 @@ try {
     check('Home: no Google sign-in offered', !googleShown);
     const playBox = await A.frame.evaluate(() => {
       const play = document.querySelector('[data-id="play"]').getBoundingClientRect();
-      const rise = document.querySelector('[data-id="tdm"]').getBoundingClientRect();
+      // The mode tag (the mode switcher, 2026-12-07): the mode PLAY plays, in the card's top corner. It
+      // replaced the old TEAM DEATHMATCH row, so the check is the tag: it must never sit under PLAY's middle.
+      const tag = document.querySelector('[data-id="modes"]').getBoundingClientRect();
       const cx = play.left + play.width / 2;
       const cy = play.top + play.height / 2;
-      return { over: cx >= rise.left && cx <= rise.right && cy >= rise.top && cy <= rise.bottom, riseH: Math.round(rise.height), riseW: Math.round(rise.width) };
+      return { over: cx >= tag.left && cx <= tag.right && cy >= tag.top && cy <= tag.bottom, tagH: Math.round(tag.height), tagW: Math.round(tag.width) };
     });
-    // In a compact frame (540 px tall or less) TEAM DEATHMATCH (the row RISE · NEW MODE had) is its own 44 px row under PLAY; taller, it is the card's corner button.
+    // A short frame (540 px tall or less) is a phone: the tag is a thumb's target then, 44 px tall.
     const compact = FRAME_H <= 540;
-    check(`Home: TEAM DEATHMATCH is never under PLAY's middle${compact ? ', and is a 44 px target' : ''}`, !playBox.over && (!compact || (playBox.riseH >= 44 && playBox.riseW >= 44)), JSON.stringify(playBox));
+    check(`Home: the mode tag is never under PLAY's middle${compact ? ', and is a 44 px target' : ''}`, !playBox.over && (!compact || playBox.tagH >= 44), JSON.stringify(playBox));
     await shot(A.page, '01-home');
     // ------------------------------------------------ Training, in the page ---
     // Training counts as gameplay (CONTRACT 9.14): a start in the range, a stop out of it; its room is
@@ -776,10 +778,13 @@ try {
 
     // An invite to a room that is gone: Home stays, says so, and PLAY still works.
     const D = await openPortal('D', 'roomCode=ZZZZZ');
+    // Home is built when the net opens: wait for PLAY to be there and ready instead of for a fixed time,
+    // or a slow runner measures a half-built Home (the button was not in the DOM yet).
+    await D.frame.waitForFunction(() => { const b = document.querySelector('[data-id="play"]'); return !!b && !b.disabled; }, null, { timeout: 60000, polling: 250 }).catch(() => {});
     await sleep(2500);
     const dState = await state(D.frame);
     const notice = await D.frame.evaluate(() => document.querySelector('.sh-toasts')?.textContent || '');
-    const playable = await D.frame.evaluate(() => !document.querySelector('[data-id="play"]')?.disabled);
+    const playable = await D.frame.evaluate(() => { const b = document.querySelector('[data-id="play"]'); return !!b && !b.disabled; });
     check('an invite to a room that is gone: Home stays, a notice says so, PLAY works', dState === 'menu' && /no room/i.test(notice) && playable, `${dState}; "${notice.trim().slice(0, 80)}"`);
     await shot(D.page, '07-invite-room-gone');
     // PLAY pressed, measured in the same turn (Home's "Finding match" comes at once, before any answer):

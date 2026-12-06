@@ -40,7 +40,10 @@ jobs:
   browser:
     needs: test
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # 90, not 45: a leg that draws in software WebGL is slow, and two of them sit at the edge (bodies-high
+    # took 43 min; the killcam was killed by the 45-minute timeout at exactly 45). A gate that cuts a leg
+    # off mid-run is not a gate.
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:

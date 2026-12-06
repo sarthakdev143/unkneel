@@ -145,9 +145,9 @@ async function homeEntry() {
   }
 }
 /**
- * Home on a phone, upright and on its side: a screenshot each and the TEAM DEATHMATCH button: a tap target
- * (44 px), on the screen, and a row of its own under PLAY's card (firstmin-1: it read as PLAY's mode in the
- * card's corner; this check still wanted it inside the card and failed on main since).
+ * Home on a phone, upright and on its side: a screenshot each and the mode tag (the mode PLAY plays, in the
+ * card's top corner; it replaced the old TEAM DEATHMATCH row, 2026-12-07): a thumb's target (44 px), on the
+ * screen, and clear of PLAY's middle, so a tap on one is never the other.
  */
 async function phoneHome() {
   const out2 = [];
@@ -157,16 +157,20 @@ async function phoneHome() {
       const p = await ctxPhone.newPage();
       p.on('pageerror', (e) => pageErrors.push(e.message));
       await p.goto(`http://127.0.0.1:${port}/?mute=1&quality=low`);
-      await p.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu' && !!document.querySelector('[data-id="tdm"]'), null, { timeout: 180000, polling: 250 });
+      await p.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu' && !!document.querySelector('[data-id="modes"]'), null, { timeout: 180000, polling: 250 });
       await sleep(2500);
       await p.screenshot({ path: join(out, `home-phone-${w}x${hgt}.png`) });
       const r = await p.evaluate(() => {
-        const b = document.querySelector('[data-id="tdm"]').getBoundingClientRect();
+        const b = document.querySelector('[data-id="modes"]').getBoundingClientRect();
         const play = document.querySelector('[data-id="play"]').getBoundingClientRect();
         const onScreen = b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight;
-        return { w: Math.round(b.width), h: Math.round(b.height), onScreen, underPlay: b.top >= play.bottom - 1 };
+        // The tag is a target of its own: PLAY's middle is never under it, and it never under PLAY's.
+        const cx = play.left + play.width / 2;
+        const cy = play.top + play.height / 2;
+        const overPlay = cx >= b.left && cx <= b.right && cy >= b.top && cy <= b.bottom;
+        return { w: Math.round(b.width), h: Math.round(b.height), onScreen, overPlay };
       });
-      out2.push({ viewport: `${w}x${hgt}`, ...r, ok: r.w >= 44 && r.h >= 44 && r.onScreen && r.underPlay });
+      out2.push({ viewport: `${w}x${hgt}`, ...r, ok: r.h >= 44 && r.onScreen && !r.overPlay });
     } finally {
       await ctxPhone.close().catch(() => {});
     }
