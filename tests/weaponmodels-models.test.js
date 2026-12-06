@@ -91,6 +91,26 @@ for (const id of WEAPON_IDS) {
   });
 }
 
+// The scope the shooter looks down must also be OPEN: a lathe caps its ends with a disc, and the
+// Meridian's 4x put its magnification ring's cap across the bore, so the aim was a flat painted
+// disc (the owner, 2026-12-29). Nothing opaque may stand between the eye and the world.
+for (const id of WEAPON_IDS) {
+  const def = WEAPONS[id];
+  if (def.scopeOverlay || (def.optic !== 'scope3x' && def.optic !== 'scope4x')) continue;
+  test(`weapon ${id}: nothing opaque closes the scope the eye looks down`, { skip }, () => {
+    const model = models.buildWeaponModel(id, { lod: 0 });
+    model.updateMatrixWorld(true);
+    // The eye sits at the sight anchor, 8 cm behind the eyepiece; the bore runs along the model's -Z.
+    const eye = model.getObjectByName('sight').position.clone();
+    const ray = new THREE.Raycaster(eye, new THREE.Vector3(0, 0, -1), 0.0005, 0.45);
+    const closed = ray
+      .intersectObject(model, true)
+      .filter((hit) => hit.object.material && !hit.object.material.transparent)
+      .map((hit) => `${hit.object.name} at ${hit.distance.toFixed(3)} m`);
+    assert.deepEqual(closed, [], `${id}: the scope is closed (${closed.join(', ')})`);
+  });
+}
+
 for (const id of WEAPON_IDS) {
   for (const lod of [0, 1]) {
     test(`weapon ${id} lod ${lod}: anchors, parts, budgets, length`, { skip }, () => {

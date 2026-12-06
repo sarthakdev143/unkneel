@@ -6087,8 +6087,15 @@ listModels() -> string[]
   ends: the eyepiece 8 cm from the eye and the objective, which fills the bore. The opaque coated
   glass (`glass_lens`) dresses a sight's body, never the glass between the eye and the world: an
   opaque eyepiece is a black disc in the middle of the aim (the owner's report, 2026-12-29, the
-  Meridian's 4×). `tools/scope-check.mjs` photographs every scoped gun at full ADS and measures the
-  luma at the centre of the picture; `tests/weaponmodels-models.test.js` holds the glass itself.
+  Meridian's 4×).
+- **A scope the shooter looks down is open**: nothing opaque may stand between the eye and the
+  world. A lathe caps its ends with a disc, so a ring or a collar around a scope's tube is bored
+  through (`cyl` with a `bore`), never a disc across the bore — the Meridian's magnification ring
+  sealed its tube, and the aim was a flat painted plate (the owner, 2026-12-29).
+  `tests/weaponmodels-models.test.js` casts a ray from the `sight` anchor down the bore and fails if
+  anything opaque is in it; `tools/scope-check.mjs` photographs every scoped gun at full ADS and
+  compares the middle of the picture with the same view without the rig: what shows through a scope
+  must be the world that is there.
 - Materials through `ctx.materials.getFinish` when available. Reads: `ctx.materials`. No events.
 - Budget: building any model ≤ 30 ms the first time, ≤ 2 ms afterwards.
 
