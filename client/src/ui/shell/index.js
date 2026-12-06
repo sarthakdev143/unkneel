@@ -37,6 +37,8 @@ import './profile.css';
 import './progress.css';
 // Challenges and the Private room are chunks of their own too (firstrun-2); their one sheet is here.
 import './challenges.css';
+// The mode picker (2026-12-07) is a chunk of its own too; its sheet is here, like the others'.
+import './modes.css';
 import { createSigninPanel } from './panelSignin.js';
 import { claimCallsign } from './callsign.js';
 
@@ -62,6 +64,8 @@ export const LAZY_PANELS = {
   profile: () => import('./panelProfile.js').then((m) => m.createProfilePanel),
   challenges: () => import('./panelChallenges.js').then((m) => m.createChallengesPanel),
   room: () => import('./panelRoom.js').then((m) => m.createRoomPanel),
+  // The mode picker (2026-12-07): the mode switcher, a chunk of its own like the other Home panels.
+  modes: () => import('./panelModes.js').then((m) => m.createModesPanel),
   // slim-boot: with gentle.js, settingsModel.js and what only they use (Controls' key list is Settings' too).
   settings: () => import('./panelSettings.js').then((m) => m.createSettingsPanel),
   controls: () => import('./panelControls.js').then((m) => m.createControlsPanel),
@@ -79,6 +83,7 @@ const PANEL_STATES = {
   signin: ['menu', 'lobby', 'postmatch'],
   challenges: ['menu'],
   room: ['menu'],
+  modes: ['menu'],
 };
 const PAUSE_ESC_GUARD_MS = 150;
 /** Home fetches the lazy panels this long after it shows, then when the browser is idle (firstrun-2 review). */

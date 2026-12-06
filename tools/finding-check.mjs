@@ -1,20 +1,24 @@
-// Real-browser check of Home's "Finding match" (CONTRACT 9.12), on its own server in this process
-// (never port 3000: the live game). The server's Quick Play is held from here (the server object this
-// script owns), so FINDING MATCH stays up as long as it is measured; nothing a client can reach.
+// Real-browser check of Home's "Finding match" and the mode picker (CONTRACT 9.12), on its own
+// server in this process (never port 3000: the live game). The server's Quick Play is held from here
+// (the server object this script owns), so FINDING MATCH stays up as long as it is measured; nothing
+// a client can reach.
 //   npx vite build && node tools/finding-check.mjs [--port 3153] [--shots <dir>] [--headless] [--chrome <chrome.exe>] [--sizes 1366x768,844x390t]
-// (a tablet on its side, 1024x768t, is the eighth default size). The mode row is a 44 px row under PLAY at every size.
-// For each window size (a trailing "t" is a phone: touch, a coarse pointer), Home idle, then PLAY
-// (Rise: PLAY is RISE since 2026-11-24) and TEAM DEATHMATCH (the row in PLAY's card where RISE · NEW
-// MODE was) while a match is found, at 0:07 and at 10:00 (the widest clock):
-//   - no two of PLAY's line (the label, the clock), its sub-line, the ✕, the row and the four tiles overlap;
-//   - the line, the sub-line and the ✕ stay inside PLAY's card, and the ✕ is centred on the line;
-//   - PLAY's line is one line (at 10:00 too), and nothing moves between idle and finding (PLAY, the row,
-//     the tiles, the title row's top and bottom);
-//   - the row is disabled and keeps its box: where it is a row under PLAY (a short window) it stays drawn,
-//     dimmed, with no hand; in the card's corner it gives that side to the ✕ (hidden by visibility);
-//   - the ✕ has the focus; the sub-line names the mode;
-//   - the ✕ brings PLAY back, where it was, and the focus to the button that started the search.
-// Then one real PLAY (the hold lifted) still lands in a match, and it is a Rise match. Exits 1 on any failure.
+// (a tablet on its side, 1024x768t, is the eighth default size). The mode switcher (2026-12-07) is
+// PLAY's corner tag: a button that opens the picker, where the modes are big cards and the chosen
+// one is lit. The row of labels under PLAY is gone.
+// For each window size (a trailing "t" is a phone: touch, a coarse pointer), Home idle, then the
+// picker: a card per mode, the chosen one lit, Down and Up walk the cards and the choice follows,
+// a card chooses (the browser remembers it and PLAY's tag follows at once), and the picker's PLAY
+// starts the search in the chosen mode, at 0:07 and at 10:00 (the widest clock):
+//   - no two of PLAY's line (the label, the clock), its sub-line, the X, the tag and the four tiles
+//     overlap;
+//   - the line, the sub-line and the X stay inside PLAY's card, and the X is centred on the line;
+//   - PLAY's line is one line (at 10:00 too), and nothing moves between idle and finding (PLAY, the
+//     tag, the tiles, the title row's top and bottom);
+//   - the tag gives its corner to the X (hidden by visibility) and is disabled;
+//   - the X has the focus; the sub-line names the mode;
+//   - the X brings PLAY back, where it was, and the focus to PLAY.
+// Then one real PLAY (the hold lifted) still lands in a match, in the chosen mode. Exits 1 on any failure.
 import { chromium } from 'playwright-core';
 import { mkdirSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -93,10 +97,8 @@ function measure() {
   };
   const q = (s) => document.querySelector(s);
   const play = q('[data-id="play"]');
-  // The mode row under PLAY (2026-12-06): the row, and the Team Deathmatch label in it (the measure
-  // keeps its old name, rise).
-  const rise = q('[data-id="mode-tdm"]');
-  const modeRow = q('.sh-home__modes');
+  // The mode tag in PLAY's corner (2026-12-07): a button that opens the picker.
+  const tag = q('[data-id="modes"]');
   const cancel = q('[data-id="cancel"]');
   const label = play.querySelector('.sh-fill__label');
   const lines = (() => {
@@ -108,8 +110,19 @@ function measure() {
   const line = play.querySelector('.sh-home__playline');
   const clock = play.querySelector('.sh-home__clock');
   const sub = play.querySelector('.sh-fill__sub');
-  const cs = rise ? getComputedStyle(rise) : null;
+  const cs = tag ? getComputedStyle(tag) : null;
   const overflows = [label, clock, sub].filter((e) => e && e.offsetParent !== null && e.scrollWidth > e.clientWidth + 1).map((e) => e.className);
+  // The picker (panelModes.js), when it is open.
+  const dialog = q('.sh-dialog--modes');
+  const cards = dialog
+    ? [...dialog.querySelectorAll('.sh-mode__card')].map((c) => ({
+        id: c.dataset.id,
+        lit: c.classList.contains('is-sel'),
+        checked: c.getAttribute('aria-checked'),
+        name: c.querySelector('.sh-mode__name')?.textContent || '',
+      }))
+    : [];
+  const pickerPlay = q('[data-id="play-mode"]');
   return {
     finding: 'finding' in q('.sh-menu').dataset,
     play: r(play),
@@ -118,16 +131,17 @@ function measure() {
     clock: text(clock),
     sub: text(sub),
     cancel: r(cancel),
-    rise: r(rise),
+    tag: r(tag),
     tiles: [...document.querySelectorAll('.sh-home__tiles > button')].map((b) => ({ id: b.dataset.id, box: r(b) })),
-    texts: { label: label?.textContent || '', clock: clock?.textContent || '', sub: sub?.textContent || '', row: modeRow?.textContent || '', tag: document.querySelector('.sh-home__mode')?.textContent || '' },
-    riseDisabled: !!rise?.disabled,
-    riseVisible: !!cs && cs.visibility === 'visible' && cs.display !== 'none',
+    texts: { label: label?.textContent || '', clock: clock?.textContent || '', sub: sub?.textContent || '', tag: tag?.textContent || '' },
+    tagVisible: !!cs && cs.visibility === 'visible' && cs.display !== 'none',
+    tagDisabled: !!tag?.disabled,
+    rows: document.querySelectorAll('.sh-home__modes').length,
     lines,
-    riseOpacity: cs ? Number(cs.opacity) : 1,
-    riseCursor: cs?.cursor || '',
     focus: document.activeElement?.dataset?.id || '',
     overflows,
+    picker: { open: !!dialog, cards, playDisabled: !!pickerPlay?.disabled },
+    stored: (() => { try { return localStorage.getItem('unkneel.homeMode') || ''; } catch { return ''; } })(),
   };
 }
 
@@ -142,7 +156,7 @@ function overlaps(m) {
     ['clock', m.clock],
     ['sub', m.sub],
     ['cancel', m.cancel],
-    ['rise', m.riseVisible ? m.rise : null],
+    ['tag', m.tagVisible ? m.tag : null],
     ...m.tiles.map((t) => [`tile:${t.id}`, t.box]),
   ].filter(([, b]) => b);
   const bad = [];
@@ -152,7 +166,7 @@ function overlaps(m) {
       if (hit(parts[i][1], parts[j][1])) bad.push(`${parts[i][0]}~${parts[j][0]}`);
     }
   }
-  // PLAY's card itself against the tiles, and RISE where it is a row of its own.
+  // PLAY's card itself against the tiles.
   for (const t of m.tiles) if (hit(m.play, t.box)) bad.push(`play~tile:${t.id}`);
   return bad;
 }
@@ -165,6 +179,13 @@ const skipClock = (page, ms) => page.evaluate((add) => {
     performance.now = () => window.__realNow() + window.__clockAdd;
   }
 }, ms);
+
+/** A press on a shell control, in the page (the pointer's own actionability waits are not wanted here). */
+const press = (page, id) => page.evaluate((x) => {
+  const el = document.querySelector(`[data-id="${x}"]`);
+  if (!el) throw new Error(`no control ${x}`);
+  el.click();
+}, id);
 
 try {
   for (const size of SIZES) {
@@ -181,70 +202,84 @@ try {
     const tag = size.name.replace(/t$/, '-phone');
     if (SHOTS) await page.screenshot({ path: resolve(SHOTS, `${tag}-0-idle.png`) });
     check(`${size.name} idle: nothing overlaps`, overlaps(idle).length === 0, overlaps(idle).join(', '));
-    check(`${size.name} idle: the mode row shown and enabled`, !!idle.rise && idle.riseVisible && !idle.riseDisabled, JSON.stringify(idle.rise));
-    // firstmin-1: PLAY's card carries its mode's tag (RISE) over "Quick match"; the mode row is under it.
-    check(`${size.name} idle: PLAY's card says Rise, the row holds every mode ("${idle.texts.tag}" / "${idle.texts.sub}", "${idle.texts.row}")`, /^Rise$/i.test(idle.texts.tag) && /^Quick match$/i.test(idle.texts.sub) && /^RISE\s*TDM\s*FFA\s*GUN GAME\s*KILL CONFIRMED$/i.test(idle.texts.row), JSON.stringify(idle.texts));
-    // TEAM DEATHMATCH is a row under PLAY at every size since firstmin-1 (before, only in a short window).
-    const row = !!idle.rise && idle.rise.t >= idle.play.b - 1;
+    check(`${size.name} idle: the mode tag is drawn, enabled and names Rise ("${idle.texts.tag}")`, !!idle.tag && idle.tagVisible && !idle.tagDisabled && /^Rise$/i.test(idle.texts.tag), JSON.stringify(idle.texts));
+    check(`${size.name} idle: the old mode row is gone`, idle.rows === 0, String(idle.rows));
 
-    for (const mode of ['play', 'mode-tdm']) {
-      hold(true);
-      // The press and Home's answer in one turn.
-      // The focus is read in the same turn as the press: in a headed window a real cursor resting over
-      // the tiles would take it a moment later (hovering a control focuses it, by design).
-      const focusOnPress = await page.evaluate((id) => {
-        document.querySelector(`[data-id="${id}"]`).click();
-        return document.activeElement?.dataset?.id || '';
-      }, mode);
-      await page.mouse.move(2, 2);
-      const at7 = await (async () => {
-        await skipClock(page, 7000);
-        await sleep(400);
-        return page.evaluate(measure);
-      })();
-      if (SHOTS) await page.screenshot({ path: resolve(SHOTS, `${tag}-1-${mode}-0m07.png`) });
-      await skipClock(page, 593000);
-      await sleep(400);
-      const at10 = await page.evaluate(measure);
-      if (SHOTS) await page.screenshot({ path: resolve(SHOTS, `${tag}-2-${mode}-10m00.png`) });
-      const who = `${size.name} ${mode === 'play' ? 'PLAY (Rise)' : 'TEAM DEATHMATCH'} finding`;
-      check(`${who}: finding, clock ${at7.texts.clock} then ${at10.texts.clock}`, at7.finding && at10.finding && /^0:(0[7-9]|1[0-9])$/.test(at7.texts.clock) && /^10:0\d$/.test(at10.texts.clock), JSON.stringify(at7.texts));
-      for (const [when, m] of [['0:07', at7], ['10:00', at10]]) {
-        const bad = overlaps(m);
-        check(`${who} ${when}: nothing overlaps (line, clock, sub-line, ✕, the TDM row, tiles)`, bad.length === 0, bad.join(', '));
-        check(`${who} ${when}: FINDING MATCH and its clock on one line`, m.lines === 1 && !!m.clock && Math.abs((m.clock.t + m.clock.b) / 2 - (m.label.t + m.label.b) / 2) <= 2, JSON.stringify({ lines: m.lines, label: m.label, clock: m.clock }));
-        check(`${who} ${when}: the line, the clock, the sub-line and the ✕ inside PLAY's card, no text cut`, inside(m.label, m.play) && inside(m.clock, m.play) && inside(m.sub, m.play) && inside(m.cancel, m.play) && m.overflows.length === 0, JSON.stringify({ play: m.play, label: m.label, clock: m.clock, cancel: m.cancel, overflows: m.overflows }));
-      }
-      const lineMid = (at7.label.t + at7.label.b) / 2;
-      const xMid = (at7.cancel.t + at7.cancel.b) / 2;
-      check(`${who}: the ✕ is centred on the line (±3 px)`, Math.abs(lineMid - xMid) <= 3, `line ${lineMid}, ✕ ${xMid}`);
-      check(`${who}: nothing moved (PLAY, the mode row, the tiles, the line)`, same(idle.play, at7.play) && same(idle.rise, at7.rise) && idle.tiles.every((t, i) => same(t.box, at7.tiles[i].box)) && same(idle.line, at7.line, ['l', 't', 'b']), JSON.stringify({ play: [idle.play, at7.play], rise: [idle.rise, at7.rise], line: [idle.line, at7.line] }));
-      const riseState = JSON.stringify({ row, rise: at7.rise, visible: at7.riseVisible, disabled: at7.riseDisabled, opacity: at7.riseOpacity, cursor: at7.riseCursor });
-      if (row) check(`${who}: the mode row keeps its place, drawn, disabled and dimmed (no hand)`, same(idle.rise, at7.rise) && at7.riseVisible && at7.riseDisabled && at7.riseOpacity <= 0.5 && at7.riseCursor !== 'pointer', riseState);
-      else check(`${who}: the mode row is disabled and gives that side to the ✕ (its box kept)`, same(idle.rise, at7.rise) && !at7.riseVisible && at7.riseDisabled, riseState);
-      check(`${who}: the ✕ has the focus`, focusOnPress === 'cancel', focusOnPress);
-      const sub = mode === 'mode-tdm' ? /^Team Deathmatch\b/i : /^Rise\b/i;
-      check(`${who}: the sub-line names the mode ("${at7.texts.sub}")`, sub.test(at7.texts.sub), at7.texts.sub);
-      // A click on TEAM DEATHMATCH while finding does nothing (it is disabled): still finding, no second request.
-      const asked = await page.evaluate(() => {
-        let n = 0;
-        const off = window.__bl.ctx.events.on('ui:quickplay', () => n++);
-        document.querySelector('[data-id="mode-tdm"]').click();
-        off();
-        return n;
-      });
-      check(`${who}: TEAM DEATHMATCH asks for nothing while a match is found`, asked === 0, String(asked));
-      const focusOnCancel = await page.evaluate(() => {
-        document.querySelector('[data-id="cancel"]').click();
-        return document.activeElement?.dataset?.id || '';
-      });
-      await sleep(300);
-      const back = await page.evaluate(measure);
-      check(`${who}: the ✕ brings PLAY back, where it was`, !back.finding && back.texts.label === 'Play' && back.texts.clock === '' && same(idle.play, back.play) && same(idle.line, back.line) && same(idle.label, back.label) && same(idle.rise, back.rise) && back.riseVisible && !back.riseDisabled && back.texts.sub === idle.texts.sub, JSON.stringify(back.texts));
-      check(`${who}: and the focus to the button that started it`, focusOnCancel === mode, focusOnCancel);
-      hold(false);
-      await page.waitForFunction(() => !document.querySelector('[data-id="play"]').disabled, null, { timeout: 30000 });
+    // The tag opens the picker (a lazy chunk: it may take a moment to come).
+    await press(page, 'modes');
+    await page.waitForSelector('.sh-dialog--modes', { timeout: 60000 });
+    await sleep(400);
+    const picker = await page.evaluate(measure);
+    if (SHOTS) await page.screenshot({ path: resolve(SHOTS, `${tag}-1-picker.png`) });
+    const ids = picker.picker.cards.map((c) => c.id).join(',');
+    check(`${size.name} picker: a card for every mode ("${ids}")`, ids === 'mode-rise,mode-tdm,mode-ffa,mode-gungame,mode-killconfirmed', ids);
+    check(`${size.name} picker: the chosen card (Rise) is lit`, picker.picker.cards[0]?.lit === true && picker.picker.cards[0]?.checked === 'true', JSON.stringify(picker.picker.cards[0]));
+    check(`${size.name} picker: the foot's PLAY is ready`, picker.picker.playDisabled === false, String(picker.picker.playDisabled));
+
+    // The picker's keys: Down walks the cards and the choice follows (the radio pattern).
+    await page.evaluate(() => document.querySelector('.sh-dialog--modes .sh-mode__card')?.focus());
+    await page.keyboard.press('ArrowDown');
+    await sleep(200);
+    const down = await page.evaluate(measure);
+    check(`${size.name} picker: Down walks the cards and the choice follows`, down.focus === 'mode-tdm' && down.picker.cards[1]?.lit === true, JSON.stringify({ focus: down.focus, lit: down.picker.cards.map((c) => c.lit) }));
+    await page.keyboard.press('ArrowUp');
+    await sleep(200);
+    const up = await page.evaluate(measure);
+    check(`${size.name} picker: Up walks back and the choice follows`, up.focus === 'mode-rise' && up.picker.cards[0]?.lit === true, JSON.stringify({ focus: up.focus, lit: up.picker.cards.map((c) => c.lit) }));
+
+    // A card chooses: the browser remembers it, and PLAY's tag behind follows at once.
+    await press(page, 'mode-tdm');
+    await sleep(200);
+    const chosen = await page.evaluate(measure);
+    check(`${size.name} picker: a card chooses (TDM lit, the tag follows, the browser remembers)`, chosen.picker.cards[1]?.lit === true && chosen.picker.cards[1]?.checked === 'true' && chosen.picker.cards[0]?.lit === false && /^Team Deathmatch$/i.test(chosen.texts.tag) && chosen.stored === 'tdm', JSON.stringify({ cards: chosen.picker.cards.map((c) => [c.id, c.lit]), tag: chosen.texts.tag, stored: chosen.stored }));
+
+    // The picker's PLAY plays the chosen mode: the panel closes and Home shows the search.
+    hold(true);
+    await press(page, 'play-mode');
+    await page.waitForFunction(() => 'finding' in document.querySelector('.sh-menu').dataset, null, { timeout: 30000 });
+    await sleep(300);
+    await skipClock(page, 7000);
+    await sleep(400);
+    const at7 = await page.evaluate(measure);
+    if (SHOTS) await page.screenshot({ path: resolve(SHOTS, `${tag}-2-finding-0m07.png`) });
+    await skipClock(page, 593000);
+    await sleep(400);
+    const at10 = await page.evaluate(measure);
+    if (SHOTS) await page.screenshot({ path: resolve(SHOTS, `${tag}-3-finding-10m00.png`) });
+    const who = `${size.name} the picker finding`;
+    check(`${who}: finding, clock ${at7.texts.clock} then ${at10.texts.clock}`, at7.finding && at10.finding && /^0:(0[7-9]|1[0-9])$/.test(at7.texts.clock) && /^10:0\d$/.test(at10.texts.clock), JSON.stringify(at7.texts));
+    for (const [when, m] of [['0:07', at7], ['10:00', at10]]) {
+      const bad = overlaps(m);
+      check(`${who} ${when}: nothing overlaps (line, clock, sub-line, the X, the tag, the tiles)`, bad.length === 0, bad.join(', '));
+      check(`${who} ${when}: FINDING MATCH and its clock on one line`, m.lines === 1 && !!m.clock && Math.abs((m.clock.t + m.clock.b) / 2 - (m.label.t + m.label.b) / 2) <= 2, JSON.stringify({ lines: m.lines, label: m.label, clock: m.clock }));
+      check(`${who} ${when}: the line, the clock, the sub-line and the X inside PLAY's card, no text cut`, inside(m.label, m.play) && inside(m.clock, m.play) && inside(m.sub, m.play) && inside(m.cancel, m.play) && m.overflows.length === 0, JSON.stringify({ play: m.play, label: m.label, clock: m.clock, cancel: m.cancel, overflows: m.overflows }));
     }
+    const lineMid = (at7.label.t + at7.label.b) / 2;
+    const xMid = (at7.cancel.t + at7.cancel.b) / 2;
+    check(`${who}: the X is centred on the line (±3 px)`, Math.abs(lineMid - xMid) <= 3, `line ${lineMid}, X ${xMid}`);
+    check(`${who}: nothing moved (PLAY, the tag, the tiles, the line)`, same(idle.play, at7.play) && same(idle.tag, at7.tag) && idle.tiles.every((t, i) => same(t.box, at7.tiles[i].box)) && same(idle.line, at7.line, ['l', 't', 'b']), JSON.stringify({ play: [idle.play, at7.play], tag: [idle.tag, at7.tag], line: [idle.line, at7.line] }));
+    check(`${who}: the tag gives its corner to the X and is disabled`, !at7.tagVisible && at7.tagDisabled, JSON.stringify({ visible: at7.tagVisible, disabled: at7.tagDisabled }));
+    check(`${who}: the X has the focus`, at7.focus === 'cancel', at7.focus);
+    check(`${who}: the sub-line names the mode ("${at7.texts.sub}")`, /^Team Deathmatch · Quick match$/i.test(at7.texts.sub), at7.texts.sub);
+    // A press on the tag while a match is found does nothing (it is disabled).
+    const asked = await page.evaluate(() => {
+      let n = 0;
+      const off = window.__bl.ctx.events.on('ui:quickplay', () => n++);
+      document.querySelector('[data-id="modes"]').click();
+      off();
+      return n;
+    });
+    check(`${who}: the tag asks for nothing while a match is found`, asked === 0, String(asked));
+    const focusOnCancel = await page.evaluate(() => {
+      document.querySelector('[data-id="cancel"]').click();
+      return document.activeElement?.dataset?.id || '';
+    });
+    await sleep(300);
+    const back = await page.evaluate(measure);
+    check(`${who}: the X brings PLAY back, where it was`, !back.finding && back.texts.label === 'Play' && back.texts.clock === '' && same(idle.play, back.play) && same(idle.line, back.line) && same(idle.label, back.label) && back.texts.tag === idle.texts.tag && back.tagVisible && !back.tagDisabled && back.texts.sub === idle.texts.sub, JSON.stringify(back.texts));
+    check(`${who}: and the focus to PLAY (the picker's PLAY is gone by now)`, focusOnCancel === 'play', focusOnCancel);
+    hold(false);
+    await page.waitForFunction(() => !document.querySelector('[data-id="play"]').disabled, null, { timeout: 30000 });
     await page.close();
   }
   // The hold lifted: a real Quick Play still lands in a match (the fix is the look only).
@@ -258,7 +293,7 @@ try {
   await page.waitForFunction(() => ['loading', 'preround', 'live'].includes(window.__bl.ctx.app.getState()), null, { timeout: 120000 });
   check('a real PLAY still lands in a match', true);
   const mode = await page.evaluate(() => window.__bl.ctx.game?.getMatch?.()?.mode || '');
-  check(`and PLAY's match is Rise ("${mode}")`, mode === 'rise', mode);
+  check(`and PLAY's match is the chosen mode ("${mode}")`, mode === 'tdm', mode);
   await page.close();
 } catch (err) {
   check('the check ran to the end', false, err.message);

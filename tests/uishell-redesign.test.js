@@ -531,11 +531,11 @@ test('menu: PLAY first, then the grid, then the corner\'s chip (Profile) and gea
     const { screen, opened } = await menuFixture();
     // The ✕ shows only while a match is found, "Update available" only for a newer client (both hidden here).
     const ids = screen.el.querySelectorAll('button').map((b) => b.dataset.id).filter((id) => id !== 'cancel' && id !== 'update');
-    // The mode row lives under the PLAY card, right after PLAY (the five modes, 2026-12-06; CONTRACT 9.12).
-    assert.deepEqual(ids, ['play', 'mode-rise', 'mode-tdm', 'mode-ffa', 'mode-gungame', 'mode-killconfirmed', 'loadout', 'challenges', 'private', 'training', 'profile', 'settings']);
+    // The mode tag lives in the PLAY card's corner, right after PLAY (the picker, 2026-12-07; CONTRACT 9.12).
+    assert.deepEqual(ids, ['play', 'modes', 'loadout', 'challenges', 'private', 'training', 'profile', 'settings']);
     assert.equal(all(screen.el, 'bl-card').length, 0, 'no art cards: the flyover is the picture');
-    for (const id of ['loadout', 'challenges', 'private', 'profile', 'settings']) screen.el.querySelectorAll('button').find((b) => b.dataset.id === id).fire('click');
-    assert.deepEqual(opened, ['loadout', 'challenges', 'room', 'profile', 'settings']);
+    for (const id of ['modes', 'loadout', 'challenges', 'private', 'profile', 'settings']) screen.el.querySelectorAll('button').find((b) => b.dataset.id === id).fire('click');
+    assert.deepEqual(opened, ['modes', 'loadout', 'challenges', 'room', 'profile', 'settings']);
   });
 });
 

@@ -133,21 +133,32 @@ function fadeOn(el) {
 }
 const clicks = (sounds) => sounds.filter((s) => s !== 'hover');
 
-test('PLAY and a mode label say confirm exactly once per press, though their own handler disables them', opts, () => {
-  // The mode row's labels are the doors (2026-12-06): one press starts that mode's Quick Play.
-  for (const id of ['play', 'mode-tdm']) {
-    withShell({}, ({ dom, shellLayer, sounds, sent, errors }) => {
-      const b = shellLayer.querySelector(`[data-id="${id}"]`);
-      assert.ok(b && !b.disabled, `${id} is ready`);
-      dom.tap(b);
-      assert.deepEqual(sent, [EV.UI_QUICK_PLAY], `${id}: one request`);
-      assert.ok(b.disabled || shellLayer.querySelector('[data-id="play"]').disabled, 'the press disabled it');
-      assert.deepEqual(clicks(sounds), ['confirm'], `${id}: its confirm, once`);
-      dom.tap(b);
-      assert.deepEqual(clicks(sounds), ['confirm'], 'a disabled control says nothing');
-      assert.deepEqual(errors, []);
-    });
-  }
+test('PLAY says confirm exactly once per press, though its own handler disables it', opts, () => {
+  withShell({}, ({ dom, shellLayer, sounds, sent, errors }) => {
+    const b = shellLayer.querySelector('[data-id="play"]');
+    assert.ok(b && !b.disabled, 'PLAY is ready');
+    dom.tap(b);
+    assert.deepEqual(sent, [EV.UI_QUICK_PLAY], 'one request');
+    assert.ok(b.disabled, 'the press disabled it');
+    assert.deepEqual(clicks(sounds), ['confirm'], 'its confirm, once');
+    dom.tap(b);
+    assert.deepEqual(clicks(sounds), ['confirm'], 'a disabled control says nothing');
+    assert.deepEqual(errors, []);
+  });
+});
+
+test('the mode tag says click once per press, and asks for nothing', opts, () => {
+  // The tag opens the picker (2026-12-07): the picker is not a match request, and the tag is never disabled.
+  withShell({}, ({ dom, shellLayer, sounds, sent, errors }) => {
+    const b = shellLayer.querySelector('[data-id="modes"]');
+    assert.ok(b && !b.disabled, 'the tag is ready');
+    dom.tap(b);
+    assert.deepEqual(sent, [], 'the picker asks for nothing yet');
+    assert.deepEqual(clicks(sounds), ['click'], 'its click, once');
+    dom.tap(b);
+    assert.deepEqual(clicks(sounds), ['click', 'click'], 'a second press says click again');
+    assert.deepEqual(errors, []);
+  });
 });
 
 test('a control that was disabled before the press, or one whose sound its handler picks, still behaves as before', opts, () => {
