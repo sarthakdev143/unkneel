@@ -3632,6 +3632,11 @@ not random: a prop's own hit points (`PropDef.hp`, 13.5) and the damage a bullet
 - **Per match.** A match has its own collision world (built per match, about a millisecond, at the
   match's start), so a car one match burnt is whole in the next, and one match on a map never bleeds
   into another.
+- **Check**: `tools/killcam-check.mjs --only props` (a car is shot until it goes up in the real game,
+  in a browser: the blast and its smoke are the picture, the server marks the car as burnt, and the
+  client's own world is hollow - a bullet goes through the wreck, a player does not; its CI leg `props`),
+  and `tests/prop-damage.test.js` (the hit points, the hollow wreck, the blast and its credit, and that a
+  prop without hit points cannot be destroyed).
 
 ### 6.5 Bots: lifecycle on the server
 

@@ -68,6 +68,7 @@ const { eyeHeight, chestHeight, headHeight } = await imp('shared/pose.js');
 const { yawFromDir, pitchFromDir, mulberry32 } = await imp('shared/math.js');
 const { WEAPONS } = await imp('shared/weapons.js');
 const { heldGunDef } = await imp('shared/playerState.js');
+const { createRayHit } = await imp('shared/sim/world.js');
 
 /** The page's size (`--view 821x462` on CI, CrazyGames' smallest frame: software WebGL pays per pixel). */
 const [VIEW_W, VIEW_H] = String(arg('view', '1280x720')).split('x').map(Number);
@@ -356,6 +357,18 @@ function liveMatch(room) {
 }
 function free(world, x, y, z) {
   return !world.overlapBox(x - 0.45, y + 0.05, z - 0.45, x + 0.45, y + 1.85, z + 0.45, RAY.ALL);
+}
+/** The floor under (x, z), from the map's own solids: the ground a body stands on. */
+const _rayHit = createRayHit();
+function groundAt(world, x, y, z) {
+  if (world.raycast(x, y + 4, z, 0, -1, 0, 20, RAY.ALL, _rayHit)) return _rayHit.y;
+  return y;
+}
+/** How far a box's centre is from its own face along (dx, dz). */
+function faceDist(b, c, dx, dz) {
+  const hx = (b.max[0] - b.min[0]) / 2;
+  const hz = (b.max[2] - b.min[2]) / 2;
+  return Math.min(dx !== 0 ? hx / Math.abs(dx) : Infinity, dz !== 0 ? hz / Math.abs(dz) : Infinity);
 }
 /** A spot `dist` m from the local player, on its floor, in clear sight of its eye. */
 function spotNear(match, me, want) {
@@ -1121,6 +1134,146 @@ async function firstShot(m) {
   return { name: 'firstshot', worst };
 }
 
+/**
+ * The props that burn (CONTRACT 6.4b): a car is shot until it goes up, in the real game - the blast, the
+ * smoke, and the hollow wreck (a bullet goes through it, a player does not) - and the picture is looked at.
+ * @param {any} m the open match @param {string} name
+ */
+async function propBlast(m, name) {
+  const { page, match } = m;
+  const { PROPS, propWorldBoxes, yawToQuarter } = await imp('shared/props.js');
+  const rec = { name, prop: -1, type: '', frames: 0, by: 0, hollow: null, voices: [] };
+  // A bot with a life: they spawn after the pre-round.
+  let shooter = null;
+  for (let i = 0; i < 600 && !shooter; i++) {
+    shooter = m.bots.find((b) => b.state.alive) || null;
+    if (!shooter) await step(page);
+  }
+  if (!shooter) {
+    fail(`${name}: no bot to shoot with`);
+    return null;
+  }
+  // A car on this map: the sedan, the pickup or the truck, whichever this variant of the map parks.
+  const cars = [];
+  match.mapDef.props.forEach((p, i) => {
+    if (p.type === 'sedan' || p.type === 'pickup' || p.type === 'cargo_truck') cars.push({ p, i });
+  });
+  let target = null;
+  for (const car of cars) {
+    const def = PROPS[car.p.type];
+    const boxes = propWorldBoxes(def, car.p.x, car.p.y, car.p.z, yawToQuarter(car.p.yaw) || 0);
+    // The body, not a wheel: the biggest box of the car.
+    let big = null;
+    for (const b of boxes) {
+      const vol = (b.max[0] - b.min[0]) * (b.max[1] - b.min[1]) * (b.max[2] - b.min[2]);
+      if (!big || vol > big.vol) big = { b, vol };
+    }
+    if (!big) continue;
+    const c = {
+      x: (big.b.min[0] + big.b.max[0]) / 2,
+      y: (big.b.min[1] + big.b.max[1]) / 2,
+      z: (big.b.min[2] + big.b.max[2]) / 2,
+    };
+    // A place to stand with a clear line at it: out from the car's middle, each of the four ways. The
+    // aim point is 5 cm inside the near face (the shot has to reach the metal), and the line of sight is
+    // checked to a point 30 cm short of that face (a ray that ends inside the car is blocked by the car).
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      for (const dist of [9, 11, 7, 13]) {
+        const sx = c.x + dx * dist;
+        const sz = c.z + dz * dist;
+        const sy = groundAt(match.world, sx, car.p.y, sz);
+        if (!free(match.world, sx, sy, sz)) continue;
+        const t = faceDist(big.b, c, dx, dz);
+        const aim = { x: c.x + dx * (t - 0.05), y: c.y, z: c.z + dz * (t - 0.05) };
+        const lx = c.x + dx * (t + 0.3);
+        const lz = c.z + dz * (t + 0.3);
+        if (!match.world.lineOfSight(sx, sy + 1.62, sz, lx, c.y, lz, RAY.ALL)) continue;
+        target = { i: car.i, p: car.p, c, aim, sx, sy, sz, def };
+        break;
+      }
+      if (target) break;
+    }
+    if (target) break;
+  }
+  if (!target) {
+    fail(`${name}: no car with a clear line on this map`);
+    return null;
+  }
+  rec.prop = target.i;
+  rec.type = target.p.type;
+  // The shooter: a single-pellet gun, in the open, with a clear line at the car.
+  place(shooter, { x: target.sx, y: target.sy, z: target.sz });
+  shooter.state.weapons[0] = 'kr7';
+  shooter.state.ammo[0] = WEAPONS.kr7.magSize;
+  shooter.state.slot = 0;
+  shooter.state.spawnProt = 0;
+  // The camera watches the car from over its shoulder.
+  const cam = { x: target.c.x + 6, y: target.c.y + 2.4, z: target.c.z + 6 };
+  await spectate(page, {
+    ...cam,
+    yaw: yawFromDir(target.c.x - cam.x, target.c.z - cam.z),
+    pitch: pitchFromDir(target.c.x - cam.x, target.c.y - cam.y, target.c.z - cam.z),
+  });
+  // The bot fires at the car until it goes up; the event is what says so.
+  let blown = null;
+  const trigger = pressTrigger();
+  const point = target.aim;
+  shooter.brain = {
+    think() {
+      const s = shooter.state;
+      const ey = s.y + eyeHeight(s.crouchT);
+      return {
+        buttons: trigger(s, BUTTON.FIRE, BUTTON.FIRE),
+        yaw: yawFromDir(point.x - s.x, point.z - s.z),
+        pitch: pitchFromDir(point.x - s.x, point.y - ey, point.z - s.z),
+        slot: s.slot,
+      };
+    },
+    onEvent(ev) {
+      if (ev.type === 'propblown' && ev.prop === target.i) blown = ev;
+    },
+    dispose() {},
+  };
+  const limit = 60 * 15;
+  while (!blown && rec.frames < limit) {
+    await step(page);
+    rec.frames++;
+  }
+  if (!blown) {
+    fail(`${name}: the ${target.p.type} did not go up in ${(rec.frames / 60).toFixed(1)} s`);
+    return null;
+  }
+  rec.by = blown.by;
+  // The picture: the blast, and the smoke that stays.
+  await step(page, 2);
+  await shot(page, `${name}-1-blast`);
+  await step(page, 24);
+  await shot(page, `${name}-2-smoke`);
+  // The server burnt it.
+  if (!match.destroyedProps.has(target.i)) fail(`${name}: the server did not mark the ${target.p.type} as burnt`);
+  else console.log(`   ${name}: the ${target.p.type} went up after ${rec.frames} frames (${(rec.frames / 60).toFixed(1)} s), credit ${blown.by}`);
+  // The client hollowed its own world: a bullet goes through the wreck, a player does not.
+  const hollow = await page.evaluate((c) => {
+    const w = window.__bl.ctx.world;
+    if (!w) return { error: 'no world' };
+    const box = (x, y, z) => [x - 0.15, y - 0.15, z - 0.15, x + 0.15, y + 0.15, z + 0.15];
+    return {
+      shot: w.overlapBox(...box(c.x, c.y, c.z), 132),
+      player: w.overlapBox(...box(c.x, c.y, c.z), 2),
+    };
+  }, target.c);
+  rec.hollow = hollow;
+  if (hollow.error) fail(`${name}: the client has no world (${hollow.error})`);
+  else if (hollow.shot) fail(`${name}: the wreck still stops a bullet in the client`);
+  else if (!hollow.player) fail(`${name}: the wreck is not cover any more`);
+  else console.log(`   ${name}: the wreck is hollow in the client (a bullet goes through, a player does not)`);
+  // The sound: the recorded blast, in the real graph.
+  const voices = await page.evaluate(() => (window.__bl.ctx.debug.exec('audio.voices') || []).map((v) => v.id));
+  rec.voices = voices;
+  if (voices.includes('explosion:frag')) console.log(`   ${name}: the blast was heard (explosion:frag)`);
+  else console.log(`   INFO ${name}: the audio engine is asleep in this run (no gesture): ${JSON.stringify(voices)}`);
+  return rec;
+}
 /** The program count before and after a killcam (no shader made mid-match). */
 const programs = (page) => page.evaluate(() => (window.__bl.ctx.engine.renderer.info.programs || []).map((p) => `${p.name}:${p.id}`));
 const costs = (page) => page.evaluate(() => {
@@ -1174,6 +1327,12 @@ try {
         else fail(`replay frames ${c.replay.mean} ms against ${control.mean} ms in the same fight`);
       }
       report.push({ name: `tdm-${QUALITY}`, programs: [before.length, after.length], made, costs: c });
+      await m.context.close();
+    }
+    if (want('props')) {
+      console.log(`The props that burn at ${QUALITY}`);
+      const m = await openMatch('tdm');
+      report.push(await propBlast(m, `props-${QUALITY}`));
       await m.context.close();
     }
     if (want('potm')) {
