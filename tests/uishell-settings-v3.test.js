@@ -98,7 +98,7 @@ test('settings: a category shows all its rows; device rows only with the device;
   const get = (k) => values[k];
   const keys = (rows) => rows.map((r) => r.key);
   const none = { touch: false, gamepad: false };
-  assert.deepEqual(keys(visibleRows('graphics', { devices: none, get })), ['quality', 'fov'], 'Field of view stands under Quality, no fold');
+  assert.deepEqual(keys(visibleRows('graphics', { devices: none, get })), ['quality', 'fov', 'fullscreen'], 'Field of view stands under Quality, no fold, and the fullscreen switch with them');
   assert.deepEqual(keys(visibleRows('mouse', { devices: none, get })), ['sensitivity', 'adsSensitivity', 'invertY', 'aimFeel']);
   assert.deepEqual(keys(visibleRows('mouse', { devices: { touch: true, gamepad: false }, get })), ['sensitivity', 'adsSensitivity', 'invertY', 'aimFeel', 'touchSensitivity', 'touchButtonOpacity', 'touchButtonSize']);
   assert.deepEqual(keys(visibleRows('mouse', { devices: { touch: false, gamepad: true }, get })), ['sensitivity', 'adsSensitivity', 'invertY', 'aimFeel', 'gamepadSensitivity']);
