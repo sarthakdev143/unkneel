@@ -107,7 +107,7 @@ function match({ joinAtTick = 2, end = 13.05 } = {}) {
 /** Feed the match, end it, and step frames of 1/60 s until `until` wall seconds (or the end). */
 function play(s, m, { frames = 60 * 12, onFrame = () => {} } = {}) {
   for (const snap of m.snaps) s.kc.record(snap);
-  const plays = s.kc.matchEnd(m.result, () => s.events.emit(EV.MATCH_END, { result: m.result, outcome: 'victory' }));
+  const plays = s.kc.matchEnd(m.result, () => s.events.emit(EV.MATCH_END, { result: m.result, outcome: 'victory' }), 'victory');
   for (let i = 0; i < frames && s.ends.length === 0; i++) {
     s.clock.wall = (i + 1) / 60;
     s.kc.update(1 / 60);
@@ -157,6 +157,22 @@ test('the match ends: beat, title card, the lead\'s warm, the cut, the replay fr
   assert.ok(Math.abs(lastView - outroAt - POTM_SHOW.OUTRO) < 0.05, 'the last OUTRO seconds fade');
   assert.ok(s.ends[0].at - lastView < 0.05, 'MATCH_END as soon as it is over');
   assert.equal(s.ends[0].outcome, 'victory');
+});
+
+test('the card carries the outcome: the match\'s word while the moment plays, gone with it', () => {
+  const s = stub();
+  const m = match();
+  let onCard = '';
+  let duringReplay = '';
+  play(s, m, {
+    onFrame: () => {
+      if (s.kc.hud.phase === 'title' && !onCard) onCard = s.kc.hud.outcome;
+      if (s.kc.viewing() && !duringReplay) duringReplay = s.kc.hud.outcome;
+    },
+  });
+  assert.equal(onCard, 'victory', 'the card says how the match ended');
+  assert.equal(duringReplay, 'victory', 'and the letterbox keeps it while the moment plays');
+  assert.equal(s.kc.hud.outcome, '', 'the Debrief takes it: its own plate says it now');
 });
 
 test('the replay: the star\'s shots, the earlier victims fall when it kills them, the last is held as it stood', () => {

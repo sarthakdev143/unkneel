@@ -24,6 +24,10 @@ const MOMENT_AT = 0.62;
 /** Play of the Match's title. */
 export const POTM_TITLE = 'Play of the Match';
 
+/** The match's outcome in caps: the card's big word. The same string for the same outcome, so the HUD's steady state allocates nothing. */
+const OUTCOME_WORDS = Object.freeze({ victory: 'VICTORY', defeat: 'DEFEAT', draw: 'DRAW' });
+const outcomeWord = (outcome) => OUTCOME_WORDS[outcome] || '';
+
 /** @param {any} hud @param {any} u util.js's h, flag, textCell, scaleCell, pulse, boundKey */
 export function createKillcam(hud, u) {
   const { h, flag, textCell, scaleCell, pulse, boundKey } = u;
@@ -68,12 +72,16 @@ export function createKillcam(hud, u) {
   const card = h('div', 'hud-kc__card', el);
   const cardInner = h('div', 'hud-kc__cardin', card);
   h('div', 'hud-kc__cardlabel', cardInner, POTM_TITLE);
+  // The match's outcome, the card's big word: VICTORY, DEFEAT or DRAW (the end-of-match moment, 7.5).
+  const setCardOutcome = textCell(h('div', 'hud-kc__cardoutcome', cardInner));
   h('i', 'hud-kc__cardrule', cardInner);
   const setCardName = textCell(h('div', 'hud-kc__cardname', cardInner));
   const setCardWords = textCell(h('div', 'hud-kc__cardwords', cardInner));
   const black = h('div', 'hud-kc__black', el);
   const setCard = flag(card, 'is-on');
   const setBlack = flag(black, 'is-on');
+  const setCardWin = flag(cardInner, 'is-win');
+  const setCardLoss = flag(cardInner, 'is-loss');
 
   const setOn = flag(el, 'is-on');
   const setPotm = flag(el, 'is-potm');
@@ -138,7 +146,6 @@ export function createKillcam(hud, u) {
         const noBoard = isPotm || S.game?.getMatch?.()?.mode === 'gungame';
         setBoardKeyOff(noBoard);
         setBoardLabelOff(noBoard);
-        setTagMain(isPotm ? POTM_TITLE : 'Killcam');
         if (isPotm) {
           setCardName(r.subjectName || r.killerName || '');
           setCardWords(potmLine(r));
@@ -148,6 +155,16 @@ export function createKillcam(hud, u) {
       // the frame; the black at the end of its hold.
       const title = isPotm && (r.phase === 'title' || r.phase === 'cut');
       setCard(title);
+      // The letterbox's tag names the feature. It is written here, every frame the replay is on: the kind can
+      // change under the HUD (the killcam gives way to the moment) without the HUD ever seeing the frame between.
+      setTagMain(isPotm ? POTM_TITLE : 'Killcam');
+      // The end-of-match card: the outcome's word over the moment (the match's result, 7.5).
+      if (isPotm) {
+        const outcome = outcomeWord(r.outcome);
+        setCardOutcome(outcome);
+        setCardWin(outcome === 'VICTORY');
+        setCardLoss(outcome === 'DEFEAT');
+      }
       setPlaying(!title);
       setBlack(isPotm && !!r.outro);
       potmPlaying = isPotm && r.phase === 'play';

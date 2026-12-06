@@ -40,6 +40,7 @@ export const EV = Object.freeze({
   MATCH_CLOSED: 'match:closed',
   PHASE_CHANGED: 'match:phase',
   COUNTDOWN: 'match:countdown',
+  MATCH_RESULT: 'match:result',
   MATCH_END: 'match:end',
   SCORE_CHANGED: 'match:score',
   ANNOUNCE: 'match:announce',

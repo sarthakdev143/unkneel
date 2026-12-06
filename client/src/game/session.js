@@ -187,9 +187,12 @@ export function createSession(g) {
     if (r.draw) outcome = 'draw';
     else if ((r.mode === 'ffa' || r.mode === 'gungame') ? r.winnerId === g.you : r.winnerTeam === g.getTeamOf(g.you)) outcome = 'victory';
     const announce = () => bus.emit(EV.MATCH_END, { result: r, outcome });
-    // Play of the Match (7.5): when this client holds the match's moment it plays first, and MATCH_END (the Debrief,
-    // the outcome's sting) comes when it is over; else at once. `g.result` is held either way (the summary's rule).
-    if (g.killcam?.matchEnd) g.killcam.matchEnd(r, announce);
+    // The end-of-match moment (7.5): the outcome is known now, so its music and its hit start here, under the
+    // replay that leads to the Debrief. MATCH_END still comes when the replay is over (the Debrief).
+    bus.emit(EV.MATCH_RESULT, { result: r, outcome });
+    // Play of the Match (7.5): when this client holds the match's moment it plays first, and MATCH_END (the Debrief)
+    // comes when it is over; else at once. `g.result` is held either way (the summary's rule).
+    if (g.killcam?.matchEnd) g.killcam.matchEnd(r, announce, outcome);
     else announce();
   }
 

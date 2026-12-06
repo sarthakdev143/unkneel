@@ -322,6 +322,9 @@ export function createAudio(opts = {}) {
           vitals.setMuffle(0, 0.3);
         }
       });
+      // The end-of-match moment (7.5): the outcome's music starts when the result is known, under the
+      // replay that leads to the Debrief (MATCH_END, held back until then).
+      on(EV.MATCH_RESULT, (e) => scene.setOutcome(e.outcome));
       on(EV.MATCH_END, (e) => scene.setOutcome(e.outcome));
       on(EV.WORLD_LOADED, (e) => {
         scene.setWorld(e.mapDef || ctx.mapDef || null);

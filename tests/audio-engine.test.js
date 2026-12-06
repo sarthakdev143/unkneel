@@ -943,12 +943,13 @@ test('wiring: the match-start stinger plays when the player enters play, once pe
   assert.equal(w.graph.started.at(-1).bus, 'stings');
 });
 
-test('wiring: victory and defeat start on the audio clock at once, never through the cue queue', () => {
+test('wiring: the outcome\'s hit starts on the audio clock at once, never through the cue queue', () => {
   const w = wire();
   for (const id of ['sting:victory', 'sting:defeat', 'sting:draw']) w.bank.buffer(w.bank.get(id), 0, w.graph.ac, true);
   assert.ok(OUTCOME_STING_DELAY <= 0.1, 'short enough to be scheduled directly (player DIRECT_MAX)');
   for (const outcome of ['victory', 'defeat', 'draw']) {
-    w.events.emit(EV.MATCH_END, { result: {}, outcome });
+    // The moment, not the Debrief: the result is known first (CONTRACT 7.5).
+    w.events.emit(EV.MATCH_RESULT, { result: {}, outcome });
     // the queue drops a cue the frame loop reaches late (the results screen building): nothing may wait there
     assert.equal(w.player.queued(), 0, `${outcome}: not queued`);
     const s = w.graph.started.at(-1);
@@ -958,12 +959,24 @@ test('wiring: victory and defeat start on the audio clock at once, never through
   }
 });
 
+test('wiring: the outcome\'s hit lands with the moment (MATCH_RESULT), once, and not again at the Debrief', () => {
+  const w = wire();
+  w.bank.buffer(w.bank.get('sting:victory'), 0, w.graph.ac, true);
+  w.events.emit(EV.MATCH_RESULT, { result: {}, outcome: 'victory' });
+  const s = w.graph.started.at(-1);
+  assert.equal(idOf(w.bank, s), 'sting:victory', 'the hit at the win');
+  assert.equal(s.bus, 'stings');
+  const n = w.graph.started.length;
+  w.events.emit(EV.MATCH_END, { result: {}, outcome: 'victory' });
+  assert.equal(w.graph.started.length, n, 'not played again when the Debrief comes');
+});
+
 test('wiring: the win still lands when a victory track plays under it: the sting is the moment, the track is the bed', () => {
   const played = [];
   const music = { has: (slot) => slot === 'victory', play: (slot) => played.push(slot) };
   const w = wire({ music });
   w.bank.buffer(w.bank.get('sting:victory'), 0, w.graph.ac, true);
-  w.events.emit(EV.MATCH_END, { result: {}, outcome: 'victory' });
+  w.events.emit(EV.MATCH_RESULT, { result: {}, outcome: 'victory' });
   const s = w.graph.started.at(-1);
   assert.equal(idOf(w.bank, s), 'sting:victory', 'the hit at the win is not silenced by a track');
   assert.equal(s.bus, 'stings');

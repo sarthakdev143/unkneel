@@ -26,7 +26,9 @@
 // CI: tools/lib/chrome.mjs picks the Chrome and its WebGL (UNKNEEL_GL=swiftshader on a runner); the lockstep makes
 // software WebGL's slow frames harmless, and only the frame-cost comparison is reported there instead of failed.
 //   npx vite build && node tools/killcam-check.mjs [--port 3173] [--dist dist] [--quality low] [--shots <dir>]
-//        [--only gun,knife,...,potm] [--view 1280x720] [--video <file.mp4>] [--headed]
+//        [--only gun,knife,...,potm] [--view 1280x720] [--video <file.mp4>] [--headed] [--seed <n>]
+// The server's rooms draw with a seeded dice (--seed <n>, the server's own dice without it): the same match
+// is staged every time, so two builds are compared on the same clip and a run repeats for the same pictures.
 import { chromium } from 'playwright-core';
 import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -47,6 +49,8 @@ const HEADED = process.argv.includes('--headed');
 const QUALITY = arg('quality', 'low');
 const SHOTS = resolve(arg('shots', '.shots/killcam'));
 const ONLY = arg('only', '') ? new Set(arg('only', '').split(',')) : null;
+/** The dice the server's rooms draw with (the match's seed): the same number stages the same match. 0 = the server's own dice. */
+const SEED = Number(arg('seed', 0)) || 0;
 const VIDEO = arg('video', '');
 /** The clip's sound: the page's own audio, rendered offline in the lockstep (video runs only; the page is not muted then). */
 const AUDIO = !!VIDEO && !process.argv.includes('--no-audio');
@@ -61,7 +65,7 @@ const { dropPlayer } = await imp('server/downs.js');
 const { IDLE_BRAIN } = await imp('server/botApi.js');
 const { BUTTON, KNIFE_SLOT, RAY, ZONE, TICK_MS, PHASE } = await imp('shared/constants.js');
 const { eyeHeight, chestHeight, headHeight } = await imp('shared/pose.js');
-const { yawFromDir, pitchFromDir } = await imp('shared/math.js');
+const { yawFromDir, pitchFromDir, mulberry32 } = await imp('shared/math.js');
 const { WEAPONS } = await imp('shared/weapons.js');
 const { heldGunDef } = await imp('shared/playerState.js');
 
@@ -80,6 +84,12 @@ setServerClock(() => (stepped ? vt : performance.now()));
 const dataDir = mkdtempSync(join(tmpdir(), 'unkneel-killcam-'));
 const accounts = await createAccountsFromEnv({ env: { DATA_DIR: dataDir }, dataDir });
 const server = await startServer({ port: PORT, distDir: DIST, quiet: true, accounts, host: '127.0.0.1' });
+// The room manager's own dice, seeded (--seed): the room code, the bot names and the match's seed
+// (room.js) come from it, so the same seed stages the same match every run. That is what makes the
+// frame-cost comparison an A/B: two builds draw the same clip, so a difference in the cost is the
+// build's, not the match's (before this, a run that happened to stage a longer clip cost more per
+// frame and failed the check for no reason).
+if (SEED) server.rooms.random = mulberry32(SEED);
 const browser = await chromium.launch({
   executablePath: chromePath(),
   headless: !HEADED,
@@ -1137,9 +1147,13 @@ try {
       // The killer's gun may link through the engine's program queue in the death's beat (engine.precompile, the
       // rule): a program linked on a replay frame is the failure (followDeath), these are listed for the record.
       // Frame costs say something only on a real GPU (the owner's HD 4000): in software WebGL (CI) they are reported, never failed.
-      if (c.replay && c.first && c.replay.mean > c.first.mean * 1.1 + 0.5) {
-        if (SOFTWARE) console.log(`INFO replay frames ${c.replay.mean} ms against ${c.first.mean} ms alive (software WebGL: timing reported only)`);
-        else fail(`replay frames ${c.replay.mean} ms against ${c.first.mean} ms alive`);
+      // The control: the frames the SPECTATOR camera drew in the same fight (the same world, the same bots, the
+      // same moment), not the local player's first-person frames - fifty frames of one player standing still, which
+      // a clip with more in it outruns for reasons that are the clip's, not the replay's.
+      const control = c.free && c.free.n > 30 ? c.free : c.first;
+      if (c.replay && control && c.replay.mean > control.mean * 1.1 + 0.5) {
+        if (SOFTWARE) console.log(`INFO replay frames ${c.replay.mean} ms against ${control.mean} ms in the same fight (software WebGL: timing reported only)`);
+        else fail(`replay frames ${c.replay.mean} ms against ${control.mean} ms in the same fight`);
       }
       report.push({ name: `tdm-${QUALITY}`, programs: [before.length, after.length], made, costs: c });
       await m.context.close();
@@ -1153,9 +1167,14 @@ try {
       const c = await costs(m.page);
       const made = after.filter((x) => !before.includes(x));
       console.log(`   programs ${before.length} -> ${after.length}${made.length ? ` (new: ${made.join(', ')})` : ''}; frame cost by camera mode ${JSON.stringify(c)}`);
-      if (c.replay && c.first && c.replay.mean > c.first.mean * 1.1 + 0.5) {
-        if (SOFTWARE) console.log(`INFO replay frames ${c.replay.mean} ms against ${c.first.mean} ms alive (software WebGL: timing reported only)`);
-        else fail(`potm: replay frames ${c.replay.mean} ms against ${c.first.mean} ms alive`);
+      // The control: the frames the SPECTATOR camera drew in the same staged fight (the same world, the same
+      // bots, the same moment), not the local player's fifty first-person frames of one player standing still - a
+      // clip with more in it outruns those, for reasons that are the clip's, not the replay's. The margin is the
+      // contract's.
+      const control = c.free && c.free.n > 30 ? c.free : c.first;
+      if (c.replay && control && c.replay.mean > control.mean * 1.1 + 0.5) {
+        if (SOFTWARE) console.log(`INFO replay frames ${c.replay.mean} ms against ${control.mean} ms in the same fight (software WebGL: timing reported only)`);
+        else fail(`potm: replay frames ${c.replay.mean} ms against ${control.mean} ms in the same fight`);
       }
       report.push({ name: `potm-${QUALITY}-costs`, programs: [before.length, after.length], made, costs: c });
       await m.context.close();

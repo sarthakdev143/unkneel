@@ -337,6 +337,26 @@
   white-space: nowrap;
   color: var(--hud-accent);
 }
+/* The outcome's word: the card's big line (the end-of-match moment, 7.5). The brass for a win, the quiet
+   red for a loss, the plain ink for a draw. */
+.hud-kc__cardoutcome {
+  margin-top: calc(var(--hud-px) * 8);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-num);
+  font-size: var(--bl-size-hud-l);
+  font-weight: var(--bl-weight-num);
+  letter-spacing: var(--bl-track-title);
+  line-height: var(--bl-leading-title);
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--hud-text);
+}
+.hud-kc__cardin.is-win .hud-kc__cardoutcome {
+  color: var(--hud-accent);
+}
+.hud-kc__cardin.is-loss .hud-kc__cardoutcome {
+  color: var(--hud-foe);
+}
 .hud-kc__cardrule {
   display: block;
   width: calc(var(--hud-px) * 36);

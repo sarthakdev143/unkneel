@@ -578,12 +578,15 @@ export function createWiring(deps) {
       lifeKills = 0;
     }
   });
-  on(EV.MATCH_END, (ev) => {
-    player.clear();
+  // The end-of-match moment (7.5): the outcome's hit lands now, with its music, under the replay that
+  // leads to the Debrief. A drop-in victory / defeat track is the bed under the results (scene.js plays
+  // it) and plays with the sting, not instead of it (CONTRACT 9.11).
+  on(EV.MATCH_RESULT, (ev) => {
     const name = ev.outcome === 'victory' ? 'victory' : ev.outcome === 'defeat' ? 'defeat' : 'draw';
-    // The sting is the moment: the hit at the win. A drop-in victory / defeat track is the bed under
-    // the results (scene.js plays it) and plays with the sting, not instead of it (CONTRACT 9.11).
     player.flat(sting(name), 1, 1, OUTCOME_STING_DELAY);
+  });
+  on(EV.MATCH_END, () => {
+    player.clear();
   });
   on(EV.UI_SOUND, (ev) => {
     // An equip on the Arsenal Board: the item's own mechanism, at the interface volume; the confirm

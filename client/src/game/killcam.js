@@ -86,6 +86,8 @@ export function createKillcam(g) {
     hits: 0, reason: '',
     /** Play of the Match: the moment's words (momentWords), and its hold's last OUTRO seconds (the fade to black). */
     words: NONE, outro: false,
+    /** The match's outcome ('victory' | 'defeat' | 'draw'), for the end-of-match card. */
+    outcome: '',
   };
   const stateEv = {
     active: false, phase: 'idle', kind: 'killcam', subjectId: 0, victimId: 0, label: '', shot: 0, shots: 0, reason: '', weapons: NONE, camos: NONE, team: 0,
@@ -383,6 +385,7 @@ export function createKillcam(g) {
     hud.phase = 'idle';
     hud.reason = reason;
     hud.outro = false;
+    hud.outcome = '';
     views.length = 0;
     projs.length = 0;
     if (wasPlaying || wasLead || reason) emitState('end');
@@ -530,9 +533,10 @@ export function createKillcam(g) {
   /**
    * The match is over (session.onMatchEnd, MatchResult): Play of the Match, if this client holds the moment every
    * client chose. `emitEnd` emits MATCH_END: now when there is none, after the replay when there is.
-   * @param {any} result MatchResult @param {() => void} emitEnd @returns {boolean} a replay plays (MATCH_END waits for it)
+   * @param {any} result MatchResult @param {() => void} emitEnd @param {string} [outcome] the match's outcome, for the card
+   * @returns {boolean} a replay plays (MATCH_END waits for it)
    */
-  function matchEnd(result, emitEnd) {
+  function matchEnd(result, emitEnd, outcome) {
     // A killcam still under way gives way (the match is over).
     end('');
     const picked = potm.finish(result, rec, infoNow);
@@ -576,6 +580,7 @@ export function createKillcam(g) {
     pendingEnd = emitEnd;
     const name = info.get(c.subject)?.name || g.getPlayerName?.(c.subject) || '';
     hud.kind = 'potm';
+    hud.outcome = outcome || '';
     hud.killerId = c.subject;
     hud.killerName = name;
     hud.subjectName = name;
