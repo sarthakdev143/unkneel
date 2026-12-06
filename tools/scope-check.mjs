@@ -144,9 +144,10 @@ async function measure(page, shot, ref) {
 /** The same view with the rig hidden: the world behind the scope, known. */
 async function referenceShot(page, gun) {
   await page.evaluate(() => {
-    const vs = window.__viewer.dev.ctx.engine.viewScene;
+    // The rig hangs off the view camera (9.8), not off the view scene: that is what to hide.
+    const cam = window.__viewer.dev.ctx.engine.viewCamera;
     window.__rigHidden = [];
-    for (const o of vs.children) {
+    for (const o of cam.children) {
       if (o.isLight || o.isCamera) continue;
       window.__rigHidden.push(o);
       o.visible = false;
@@ -188,7 +189,10 @@ try {
     let behind = 0;
     for (const p of [PITCH, -PITCH]) {
       await page.evaluate((v) => {
-        if (window.__vm && window.__vm.driver) window.__vm.driver.view.pitch = v;
+        // The camera's pitch comes from the viewer's mock game. The rig is drawn in camera space, so
+        // it follows the camera on its own and stays on the bore's axis.
+        const game = window.__viewer.dev.ctx.game;
+        if (game && game.dev && game.dev.setPitch) game.dev.setPitch(v);
       }, p);
       await settle(page);
       const probe = await referenceShot(page, gun);
@@ -202,7 +206,8 @@ try {
     }
     // The rig back, at the same pitch: the picture through the scope.
     await page.evaluate((v) => {
-      if (window.__vm && window.__vm.driver) window.__vm.driver.view.pitch = v;
+      const game = window.__viewer.dev.ctx.game;
+      if (game && game.dev && game.dev.setPitch) game.dev.setPitch(v);
     }, pitch);
     await settle(page);
     const shot = await page.screenshot({ path: join(OUT, `${gun}-ads.png`) });
