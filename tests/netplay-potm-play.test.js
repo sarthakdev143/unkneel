@@ -98,7 +98,7 @@ function match({ joinAtTick = 2, end = 13.05 } = {}) {
   const kills = new Map();
   for (const k of fights) if (k.type === 'kill') kills.set(k.killer, (kills.get(k.killer) || 0) + 1);
   const result = {
-    mode: 'tdm', reason: 'score', draw: false, winnerTeam: 1, winnerId: 0,
+    mode: 'tdm', reason: 'score', draw: false, winnerTeam: 1, winnerId: 0, teamScores: [0, 0],
     rows: Object.keys(NAMES).map(Number).map((id) => ({ id, team: id === YOU || id === STAR ? 1 : 2, kills: kills.get(id) || 0, drops: 0, rises: 0 })),
   };
   return { snaps, result };
@@ -289,15 +289,17 @@ test('a match or room that goes away under it: no MATCH_END (no Debrief to go to
   assert.equal(f.ends.length, 1, 'once');
 });
 
-test('none to play: a late joiner, a panel up at the end: MATCH_END at once, no replay', () => {
+test('none to play: a late joiner plays no replay but gets the outcome moment; a panel up at the end: MATCH_END at once, no moment', () => {
   const late = stub();
   const m = match({ joinAtTick: at(6) });
   for (const snap of m.snaps) late.kc.record(snap);
   const plays = late.kc.matchEnd(m.result, () => late.events.emit(EV.MATCH_END, {}));
-  assert.equal(plays, false);
-  assert.equal(late.ends.length, 1);
-  assert.equal(late.kc.hud.reason, 'incomplete');
-  assert.equal(late.seen.length, 0);
+  assert.equal(plays, true, 'the outcome moment plays (it is not the replay)');
+  assert.equal(late.ends.length, 0, 'the Debrief waits for it');
+  assert.equal(late.kc.hud.reason, 'finale');
+  assert.equal(late.seen.length, 0, 'no replay was played');
+  for (let i = 0; i < 60 * 4; i++) late.kc.update(1 / 60);
+  assert.equal(late.ends.length, 1, 'MATCH_END came once');
   const paused = stub({ panel: 'pause' });
   const n = match();
   for (const snap of n.snaps) paused.kc.record(snap);

@@ -71,7 +71,7 @@ export function createKillcam(hud, u) {
   // Play of the Match's title card (over everything of the frame) and the black it fades out to.
   const card = h('div', 'hud-kc__card', el);
   const cardInner = h('div', 'hud-kc__cardin', card);
-  h('div', 'hud-kc__cardlabel', cardInner, POTM_TITLE);
+  const setCardLabel = textCell(h('div', 'hud-kc__cardlabel', cardInner));
   // The match's outcome, the card's big word: VICTORY, DEFEAT or DRAW (the end-of-match moment, 7.5).
   const setCardOutcome = textCell(h('div', 'hud-kc__cardoutcome', cardInner));
   h('i', 'hud-kc__cardrule', cardInner);
@@ -79,6 +79,8 @@ export function createKillcam(hud, u) {
   const setCardWords = textCell(h('div', 'hud-kc__cardwords', cardInner));
   const black = h('div', 'hud-kc__black', el);
   const setCard = flag(card, 'is-on');
+  /** The outcome moment's card stands on the battlefield, not on a black screen. */
+  const setCardOver = flag(card, 'is-over');
   const setBlack = flag(black, 'is-on');
   const setCardWin = flag(cardInner, 'is-win');
   const setCardLoss = flag(cardInner, 'is-loss');
@@ -123,14 +125,17 @@ export function createKillcam(hud, u) {
       const r = S.game?.getReplay?.() || null;
       const on = !!r;
       const isPotm = on && r.kind === 'potm';
+      const isFinale = on && r.kind === 'finale';
+      const staged = isPotm || isFinale;
       setOn(on);
-      setPotm(isPotm);
+      setPotm(staged);
       setRootKillcam(on);
-      setRootPotm(isPotm);
+      setRootPotm(staged);
       if (!on) {
         wasOn = false;
         potmPlaying = false;
         setCard(false);
+        setCardOver(false);
         setBlack(false);
         setPlaying(false);
         return;
@@ -143,7 +148,7 @@ export function createKillcam(hud, u) {
         setSkipKey(boundKey(ctx, 'jump', 'Space') || 'Space');
         setBoardKey(boundKey(ctx, 'loadout', 'L') || 'L');
         // Gun Game's ladder, and Play of the Match (the match is over): no loadout key.
-        const noBoard = isPotm || S.game?.getMatch?.()?.mode === 'gungame';
+        const noBoard = staged || S.game?.getMatch?.()?.mode === 'gungame';
         setBoardKeyOff(noBoard);
         setBoardLabelOff(noBoard);
         if (isPotm) {
@@ -154,12 +159,22 @@ export function createKillcam(hud, u) {
       // Play of the Match: its card until the cut is over (the replay's first frame, its uploads, drawn under it), then
       // the frame; the black at the end of its hold.
       const title = isPotm && (r.phase === 'title' || r.phase === 'cut');
-      setCard(title);
+      // The card: the Play of the Match's over the world (black, its title), the outcome moment's over the
+      // battlefield it stands on (the same type, a scrim under it).
+      setCard(title || isFinale);
+      setCardOver(isFinale);
+      if (isFinale) {
+        setCardLabel(r.cardLabel || '');
+        setCardName(r.cardName || '');
+        setCardWords(r.cardWords || '');
+      } else if (isPotm) {
+        setCardLabel(POTM_TITLE);
+      }
       // The letterbox's tag names the feature. It is written here, every frame the replay is on: the kind can
       // change under the HUD (the killcam gives way to the moment) without the HUD ever seeing the frame between.
-      setTagMain(isPotm ? POTM_TITLE : 'Killcam');
+      setTagMain(isFinale ? (r.cardLabel || 'Match End') : (isPotm ? POTM_TITLE : 'Killcam'));
       // The end-of-match card: the outcome's word over the moment (the match's result, 7.5).
-      if (isPotm) {
+      if (staged) {
         const outcome = outcomeWord(r.outcome);
         setCardOutcome(outcome);
         setCardWin(outcome === 'VICTORY');
@@ -167,7 +182,7 @@ export function createKillcam(hud, u) {
       }
       setPlaying(!title);
       setBlack(isPotm && !!r.outro);
-      potmPlaying = isPotm && r.phase === 'play';
+      potmPlaying = staged && (isFinale || r.phase === 'play');
       if (r.shot !== shot) {
         shot = r.shot;
         if (isPotm) {
@@ -203,6 +218,7 @@ export function createKillcam(hud, u) {
       const keepBlack = black.classList.contains('is-on');
       setOn(keepBlack);
       setCard(false);
+      setCardOver(false);
       setPlaying(false);
       setRootKillcam(false);
       setRootPotm(false);

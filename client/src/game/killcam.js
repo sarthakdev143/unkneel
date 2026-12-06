@@ -27,8 +27,9 @@ import { createRecorder, ROW, MAX_ROWS } from './replayRecorder.js';
 import { KILLCAM, chooseClip, buildTimeline, sampleTimeline, createSkipGate } from './replayClip.js';
 import { createShotStore, freezeShot, subjectView, ghostState, otherViews, projectileViews, shownAt, createGhost } from './replay.js';
 import { createPotmTracker, momentWords, POTM_SHOW, POTM_FRAMES } from './potm.js';
+import { outcomeCard, FINALE } from './outcomeMoment.js';
 
-export { KILLCAM, POTM_SHOW };
+export { KILLCAM, POTM_SHOW, FINALE };
 const MEDAL_NAMES = Object.fromEntries(MEDALS.map((m) => [m.id, m.name]));
 const NONE = Object.freeze([]);
 
@@ -88,6 +89,8 @@ export function createKillcam(g) {
     words: NONE, outro: false,
     /** The match's outcome ('victory' | 'defeat' | 'draw'), for the end-of-match card. */
     outcome: '',
+    /** The outcome moment's card: its label, the score line and the MVP's line. */
+    cardLabel: '', cardName: '', cardWords: '',
   };
   const stateEv = {
     active: false, phase: 'idle', kind: 'killcam', subjectId: 0, victimId: 0, label: '', shot: 0, shots: 0, reason: '', weapons: NONE, camos: NONE, team: 0,
@@ -472,6 +475,29 @@ export function createKillcam(g) {
     // The replay's clock is the wall clock's own: a machine that draws a few frames a second plays the moment
     // at the pace it was shot (its picture judders, its timing does not drift).
     const step = stepOf(dt, frame);
+    // The outcome moment: the card is up, the camera drifts over the frozen field, the Debrief waits for it.
+    if (phase === 'finale') {
+      since += step;
+      hud.progress = FINALE.BEAT > 0 ? Math.min(1, since / FINALE.BEAT) : 1;
+      hud.outro = since >= FINALE.BEAT - FINALE.OUTRO;
+      // A fresh jump press skips it (the killcam's own gate: a key held down is no press).
+      if (g.buttonSteps !== steps) {
+        steps = g.buttonSteps;
+        if (skip.update(((g.buttonsNow || 0) & BUTTON.JUMP) !== 0, since)) {
+          end('skip');
+          return;
+        }
+      }
+      if (since >= FINALE.BEAT) {
+        end('done');
+        return;
+      }
+      if (wallNow() - wallStart > FINALE.MAX_WALL * 1000) {
+        end('late');
+        return;
+      }
+      return;
+    }
     if (kind === 'potm') {
       // Play of the Match plays while its match is still the game's (no death, no spawn ends it).
       if (!g.match) {
@@ -593,12 +619,15 @@ export function createKillcam(g) {
       emitEnd();
       return false;
     };
-    if (!picked.pick || g.offline) return none();
+    if (g.offline) return none();
     // A panel up at the end (the Pause): the player is in it; the Debrief comes as ever.
     if (ctx.shell?.getPanel?.()) {
       hud.reason = 'panel';
       return none();
     }
+    // The outcome moment (CONTRACT 7.5): every player gets it, not only the one who holds the Play of the
+    // Match. The Debrief waits for it.
+    if (!picked.pick) return startFinale(result, emitEnd, outcome);
     const slot = picked.pick;
     const c = slot.chain;
     const lagMs = Math.max(0, c.lag | 0);
@@ -656,6 +685,49 @@ export function createKillcam(g) {
     return true;
   }
 
+  /**
+   * The outcome moment (CONTRACT 7.5 "The outcome moment"): the card over the frozen battlefield, the
+   * camera on the map's own flight, the Debrief after it. Every player gets it; the one client that holds
+   * the Play of the Match plays that instead (its card carries the outcome's word too).
+   * @param {any} result MatchResult @param {() => void} emitEnd @param {string} [outcome]
+   * @returns {boolean} true (the Debrief waits for it)
+   */
+  function startFinale(result, emitEnd, outcome) {
+    const card = outcomeCard(result, g.you);
+    kind = 'finale';
+    pendingEnd = emitEnd;
+    hud.kind = 'finale';
+    hud.active = true;
+    hud.phase = 'finale';
+    hud.outcome = outcome || '';
+    hud.cardLabel = card.label;
+    hud.cardName = card.name;
+    hud.cardWords = card.words;
+    hud.subjectId = 0;
+    hud.subjectName = '';
+    hud.killerId = 0;
+    hud.killerName = '';
+    hud.dropperId = 0;
+    hud.dropperName = '';
+    hud.medals = NONE;
+    hud.words = NONE;
+    hud.shots = 0;
+    hud.shot = 0;
+    hud.label = '';
+    hud.progress = 0;
+    hud.held = true;
+    hud.outro = false;
+    hud.reason = 'finale';
+    phase = 'finale';
+    since = 0;
+    wallStart = wallNow();
+    forced = false;
+    leadSent = false;
+    steps = g.buttonSteps;
+    skip.reset();
+    return true;
+  }
+
   const on = (name, fn) => offs.push(g.events.on(name, fn));
   on(EV.UI_PANEL_CHANGED, (p) => {
     if (!p || !p.panel) return;
@@ -666,6 +738,8 @@ export function createKillcam(g) {
   // The HUD's skip (a key or a tap while the pointer is free: the jump key is read from the devices only in game mode).
   on(EV.UI_SKIP_REPLAY, () => {
     if (kind === 'potm' && phase === 'play' && wall >= KILLCAM.SKIP_GUARD) end('skip');
+    // The outcome moment: a key or a tap skips it too (the same guard, so a trigger finger cannot).
+    else if (kind === 'finale' && since >= KILLCAM.SKIP_GUARD) end('skip');
   });
   // MATCH_END ends a killcam; Play of the Match emits it itself, once its replay is over.
   on(EV.MATCH_END, () => {
@@ -703,10 +777,12 @@ export function createKillcam(g) {
     matchEnd,
     /** A new match is coming (session.beginMatch): Play of the Match still playing gives way, its MATCH_END first. */
     flush() {
-      if (kind === 'potm' && phase !== 'idle') end('flush');
+      if ((kind === 'potm' || kind === 'finale') && phase !== 'idle') end('flush');
     },
-    /** Play of the Match is under way (its beat and card included): MATCH_END waits for it. */
-    holdsEnd: () => kind === 'potm' && phase !== 'idle',
+    /** Play of the Match or the outcome moment is under way: MATCH_END waits for it. */
+    holdsEnd: () => (kind === 'potm' || kind === 'finale') && phase !== 'idle',
+    /** The outcome moment is on (CONTRACT 7.5): the camera flies the map's own flight for it. */
+    finaleActive: () => kind === 'finale' && phase === 'finale',
     /** The camera shows the replay (its cut or its play). */
     viewing: () => phase === 'cut' || phase === 'play',
     /** A killcam is under way (its beat included): live world fx are held back from the cut on. */
