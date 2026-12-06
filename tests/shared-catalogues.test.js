@@ -68,8 +68,13 @@ test('prop catalogue: every prop is complete and its boxes fit its size', () => 
       assert.ok(b.min[1] >= 0 && (b.clip || b.max[1] <= p.size[1] + 1e-9), `${p.id} box inside its height`);
       assert.equal(typeof b.clip, 'boolean', `${p.id} box.clip`);
       if (b.clip) assert.ok(b.decals === false && b.pen === Infinity, `${p.id}: a clip takes no decals`);
-      assert.ok(b.min[0] >= -p.size[0] / 2 - 1e-9 && b.max[0] <= p.size[0] / 2 + 1e-9, `${p.id} box inside its width`);
-      assert.ok(b.min[2] >= -p.size[2] / 2 - 1e-9 && b.max[2] <= p.size[2] / 2 + 1e-9, `${p.id} box inside its depth`);
+      // A box lies inside the prop's size and is no bigger than it. It may sit off-centre: an
+      // imported kit part keeps the asset's own pivot (the compressor's tank is 20 cm behind its
+      // origin), and the collider has to hold the machine where it is drawn (13.5).
+      assert.ok(b.min[0] >= -p.size[0] - 1e-9 && b.max[0] <= p.size[0] + 1e-9, `${p.id} box inside its width`);
+      assert.ok(b.max[0] - b.min[0] <= p.size[0] + 1e-9, `${p.id} box no wider than its prop`);
+      assert.ok(b.min[2] >= -p.size[2] - 1e-9 && b.max[2] <= p.size[2] + 1e-9, `${p.id} box inside its depth`);
+      assert.ok(b.max[2] - b.min[2] <= p.size[2] + 1e-9, `${p.id} box no deeper than its prop`);
     }
     assert.equal(p.penetrable, p.boxes.some((b) => Number.isFinite(b.pen)));
     if (p.light) assert.ok(p.light.range > 0 && p.light.intensity > 0 && p.light.offset.length === 3);

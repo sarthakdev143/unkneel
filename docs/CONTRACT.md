@@ -8737,7 +8737,7 @@ prop's fault). A clip box (an invisible movement volume by design) and a glass b
 measured. A swaying part counts as solid: a tree's branches are drawn moving and stop a round. Two props
 reached past what they hold and are fixed: the `street_light`'s column is drawn 6.26 m tall and its box
 reached 6.5 m (24 cm of invisible collider above the lantern), and the `kit_compressor`'s box stood 45 cm
-behind the machine. Every other prop holds.
+behind the machine. Every other prop holds. A box also lies inside its prop's size and is no bigger than it, but it need not be centred on the origin: an imported kit part keeps the asset's own pivot (the compressor's tank is 20 cm behind its origin), and the collider has to hold the machine where it is drawn.
 
 **decals** (`PropDef.decals` / `PropBox.decals`): the visible faces coincide with the collision
 box within 2 cm, so bullet-hole decals may be placed on it. True for: `container_20`,

@@ -491,8 +491,10 @@ const RAW = [
   },
   {
     id: 'kit_compressor', kit: 'bluestone', name: 'Air Compressor', category: 'industrial', size: [0.48, 1.15, 1.19], surface: 'painted_metal', pen: 0.8,
-    // The compressor as the kit draws it: 0.48 x 1.15 x 1.19 m, its origin at the front left (the hold
-    // measure, 13.5: the box is the drawn bounds - the old box stood 45 cm behind the machine).
+    // The compressor as the kit draws it: 0.48 x 1.15 x 1.19 m (the hold measure, 13.5: the box is
+    // the drawn bounds - the old box stood 45 cm behind the machine). The imported part keeps the
+    // asset's own pivot (its tank sits 20 cm behind the origin), so the collider is off-centre: a
+    // box lies inside its prop's size, not necessarily centred on the origin.
     boxes: [box(-0.23, 0, -0.39, 0.25, 1.15, 0.8)],
     desc: 'Old wheeled air compressor: a pale tank under a rusty motor and pump.',
   },
