@@ -302,6 +302,53 @@ export function scope3x(t, o) {
 }
 
 /**
+ * Compact 4x telescopic sight on a rail: a short tube with an objective bell, a turret and
+ * the fine mil-dot `reticle` (this gun has no HUD scope overlay, so the sight carries its own
+ * cross). The tube has no inner faces, so the shooter looks straight through it.
+ * @param {object} t the kit
+ * @param {{z: number, y: number, len?: number, finish?: string, color?: number, height?: number, objective?: number, tube?: number}} o
+ * @returns {{axisY: number, rearZ: number, frontZ: number}}
+ */
+export function scope4x(t, o) {
+  const kit = t.kit || t;
+  const finish = o.finish || 'alloy';
+  const pen = t.pen(finish);
+  const len = o.len ?? 0.2;
+  const R = o.tube ?? 0.0128;
+  const obj = o.objective ?? 0.0225;
+  const zr = o.z + len / 2;
+  const zf = o.z - len / 2;
+  const axisY = o.y + (o.height ?? 0.032);
+  const at = [0, axisY, 0];
+  const eye = 0.0148;
+  const saddle = o.z + len * 0.06;
+  // The tube: an eyepiece, a straight body and an objective bell.
+  pen.lathe(
+    [[zr, eye], [zr, R + 0.004], [zr - 0.012, R + 0.004], [zr - 0.016, R], [zf + 0.058, R], [zf + 0.046, obj], [zf + 0.004, obj], [zf, obj - 0.002], [zf, obj - 0.004]],
+    { at, seg: 22, cap0: false, cap1: false },
+  );
+  // The elevation turret on top and the windage on the side.
+  knob(pen, { axis: 'y', at: [0, axisY + 0.013, saddle], r: 0.0092, h: 0.012, seg: 14 });
+  knob(pen, { axis: 'x', at: [0.0152, axisY, saddle], r: 0.0082, h: 0.011, seg: 14 });
+  const steel = t.hardware();
+  if (kit.detail) {
+    // The magnification ring under the tube and the turret's index cap.
+    pen.lathe([[zr - 0.03, R + 0.0052], [zr - 0.019, R + 0.0052]], { at, seg: 18, flat: true, fine: true });
+    steel.cyl(0.0062, 0.0018, { axis: 'y', at: [0, axisY + 0.0195, saddle], seg: 10, fine: true });
+  }
+  lensFace(t.pen('glass_lens'), { at: [0, axisY, zr - 0.004], r: eye - 0.0012, facing: 1, bulge: 0.0012 });
+  lensFace(t.pen('glass_lens'), { at: [0, axisY, zf + 0.006], r: obj - 0.003, facing: -1, bulge: 0.0022, seg: 20 });
+  // One ring clamps the tube to the rail.
+  const ringOut = kit.round([[-R - 0.004, o.y + 0.002], [R + 0.004, o.y + 0.002], [R + 0.004, axisY + R * 0.4, 0.005], [R * 0.6, axisY + R + 0.004, 0.005], [-R * 0.6, axisY + R + 0.004, 0.005], [-R - 0.004, axisY + R * 0.4, 0.005]], 2);
+  const ringHole = circlePts(0, axisY, R * 0.985, kit.seg(16));
+  pen.extrudeZ(ringOut, saddle - 0.007, saddle + 0.007, { holes: [ringHole], bevel: 0.001, bevelHoles: false });
+  pen.box(0.028, 0.007, 0.018, { at: [0, o.y + 0.004, saddle], bevel: 0.0012 });
+  // The sight's own cross: this gun has no HUD scope overlay.
+  kit.reticle({ at: [0, axisY, zr - 0.0055], kind: 'mil', r: eye * 0.99, color: o.color });
+  return { axisY, rearZ: zr, frontZ: zf };
+}
+
+/**
  * Long 8x telescopic sight in two rings. No reticle mesh: the HUD scope
  * overlay draws it (CONTRACT 9.6).
  * @param {object} t the kit

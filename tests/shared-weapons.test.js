@@ -19,8 +19,8 @@ const near = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) <= eps, `${a} !~ ${
 const DEG = Math.PI / 180;
 
 test('arsenal matches the spec table', () => {
-  assert.deepEqual(WEAPON_IDS, ['kr7', 'warden', 'vesper', 'hammer', 'longbow', 'bulwark', 'p9', 'judge']);
-  assert.deepEqual(PRIMARY_IDS, ['kr7', 'warden', 'vesper', 'hammer', 'longbow', 'bulwark']);
+  assert.deepEqual(WEAPON_IDS, ['kr7', 'warden', 'vesper', 'hammer', 'longbow', 'bulwark', 'p9', 'judge', 'meridian']);
+  assert.deepEqual(PRIMARY_IDS, ['kr7', 'warden', 'vesper', 'hammer', 'longbow', 'bulwark', 'meridian']);
   assert.deepEqual(SECONDARY_IDS, ['p9', 'judge']);
   const spec = {
     kr7: ['auto', 30, 720, 30, 22, 1],
@@ -31,6 +31,7 @@ test('arsenal matches the spec table', () => {
     bulwark: ['auto', 75, 640, 32, 26, 1],
     p9: ['semi', 15, 420, 34, 20, 1],
     judge: ['semi', 6, 180, 70, 45, 1],
+    meridian: ['semi', 10, 240, 62, 46, 1],
   };
   for (const [id, [mode, mag, rpm, near_, far, pellets]] of Object.entries(spec)) {
     const w = WEAPONS[id];
@@ -42,6 +43,9 @@ test('arsenal matches the spec table', () => {
     assert.equal(w.pellets, pellets, id);
   }
   assert.equal(WEAPONS.longbow.scopeOverlay, true);
+  assert.equal(WEAPONS.meridian.scopeOverlay, false, 'the marksman rifle keeps its own scope, no full-screen overlay');
+  assert.equal(WEAPONS.meridian.adsZoom, 4);
+  assert.equal(WEAPONS.meridian.optic, 'scope4x');
   assert.equal(WEAPONS.longbow.adsZoom, 8);
   assert.equal(WEAPONS.warden.adsZoom, 3);
   assert.equal(WEAPONS.longbow.headMult, 2);
@@ -286,7 +290,8 @@ test('equipment, melee and kill causes', () => {
   assert.equal(MELEE.cooldown, 0.9);
   assert.ok(MELEE.damage >= HEALTH_MAX && MELEE.strikeDelay < MELEE.swingTime && MELEE.swingTime < MELEE.cooldown);
   assert.deepEqual(CAUSE_IDS, [...WEAPON_IDS, 'knife', 'frag', 'fall', 'world']);
-  assert.equal(causeIndex('knife'), 8);
+  assert.equal(causeIndex('knife'), 9);
+  assert.equal(causeIndex('meridian'), 8, 'the Meridian is the eighth kill cause');
   assert.equal(causeIndex('nope'), -1);
   assert.equal(causeName('kr7'), 'KR-7');
   assert.equal(causeName('knife'), MELEE.name);

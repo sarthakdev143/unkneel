@@ -120,7 +120,7 @@ export const CATEGORY = Object.freeze({
  * 7.5 dB under.
  */
 export const WEAPON_LEVEL = Object.freeze({
-  sniper: 0.65, shotgun: 0.5, br: 0.57, lmg: 0.53, revolver: 0.56, ar: 0.65, smg: 0.57, pistol: 0.5,
+  sniper: 0.65, dmr: 0.61, shotgun: 0.5, br: 0.57, lmg: 0.53, revolver: 0.56, ar: 0.65, smg: 0.57, pistol: 0.5,
 });
 
 /**
@@ -128,7 +128,7 @@ export const WEAPON_LEVEL = Object.freeze({
  * reverb send. A long rifle rolls around the valley; a pistol barely does.
  */
 export const WEAPON_TAIL = Object.freeze({
-  sniper: 1.3, shotgun: 1.15, br: 1.1, lmg: 1.05, revolver: 1.05, ar: 1, smg: 0.8, pistol: 0.75,
+  sniper: 1.3, dmr: 1.25, shotgun: 1.15, br: 1.1, lmg: 1.05, revolver: 1.05, ar: 1, smg: 0.8, pistol: 0.75,
 });
 
 /** Seconds over which a shooter's recent rounds are remembered by tailFeed. */
@@ -145,7 +145,7 @@ export function tailFeed(heat) {
 
 /** How much further than an assault rifle a weapon class carries (scales ref / max). */
 export const WEAPON_REACH = Object.freeze({
-  sniper: 1.35, shotgun: 1.05, br: 1.15, lmg: 1.15, revolver: 1, ar: 1, smg: 0.8, pistol: 0.75,
+  sniper: 1.35, dmr: 1.25, shotgun: 1.05, br: 1.15, lmg: 1.15, revolver: 1, ar: 1, smg: 0.8, pistol: 0.75,
 });
 
 /**
@@ -485,7 +485,7 @@ const RELOAD_KINDS = {
   },
 };
 /** Which row set a gun uses: by id, else by its reload style (the view's reloadKind, mirrored). */
-const RELOAD_KIND_BY_ID = { kr7: 'rifle', warden: 'marksman', vesper: 'smg', longbow: 'bolt', bulwark: 'box', p9: 'pistol', judge: 'cylinder' };
+const RELOAD_KIND_BY_ID = { kr7: 'rifle', warden: 'marksman', meridian: 'marksman', vesper: 'smg', longbow: 'bolt', bulwark: 'box', p9: 'pistol', judge: 'cylinder' };
 const RELOAD_KIND_BY_STYLE = { mag_rifle: 'rifle', mag_smg: 'smg', mag_bolt: 'bolt', belt_box: 'box', mag_pistol: 'pistol', cylinder: 'cylinder' };
 /** The rack's forward slam in a shell gun's close, as a share of reloadEndEmptyTime (view/reloadsHand.js RACK). */
 const RACK_SLAM = 0.8;
@@ -540,7 +540,7 @@ export function reloadTimeline(def, empty, shells = 0) {
  * the slide of the pistol, the cylinder of the revolver, a grenade's pin. null: no sound of its own.
  */
 const EQUIP_FOLEY = Object.freeze({
-  kr7: 'charge:rifle', warden: 'charge:rifle', vesper: 'charge:smg', hammer: 'cycle:pump', longbow: 'bolt:close', bulwark: 'belt:close',
+  kr7: 'charge:rifle', warden: 'charge:rifle', meridian: 'charge:rifle', vesper: 'charge:smg', hammer: 'cycle:pump', longbow: 'bolt:close', bulwark: 'belt:close',
   p9: 'release:pistol', judge: 'cyl:close', flash: 'pin_pull', smoke: 'pin_pull',
 });
 /** @param {any} id a weapon or tactical id @returns {string|null} a catalogue sound id */

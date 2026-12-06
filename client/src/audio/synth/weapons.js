@@ -86,6 +86,14 @@ export const SHOT_VOICES = {
     field: { len: 0.5, first: 0.004, dense: 2200, grow: 0.06, tau1: 0.02, tau2: 0.14, mix: 0.35, level: 0.44, lp0: 9000, lp1: 1300, fixed: [[0.0046, -0.5, 6000], [0.031, 0.3, 3500], [0.058, -0.22, 2600]] }, layout: 5,
     action: null, actionLevel: 0, drive: 3, lowShelf: 1, highShelf: 2, farHz: 1000, farLen: 0.9,
   },
+  // .300 marksman rifle: the bullet's shock wave snaps first and the boom rolls under it; the bolt
+  // cycles back while the report is still going, so the next round is ready
+  dmr: {
+    len: 0.44, tPos: 0.00058, low: [0.0021, 0.55], pre: null, crack: { lead: 0.0028, dur: 0.00024, amt: 1.0 }, gap: null,
+    formants: [[210, 1.2, 7], [900, 1.2, -4], [2600, 1.5, 6]], srcLp: 0, direct: 1,
+    field: { len: 0.4, first: 0.0034, dense: 2300, grow: 0.045, tau1: 0.017, tau2: 0.115, mix: 0.34, level: 0.43, lp0: 9500, lp1: 1500, fixed: [[0.004, -0.48, 6500], [0.028, 0.28, 3800]] }, layout: 4,
+    action: 'br', actionLevel: 0.07, drive: 2.8, lowShelf: 2, highShelf: 2, farHz: 1150, farLen: 0.8,
+  },
   // belt-fed 7.62: every round thumps around 100 Hz, and the belt, the links and a heavy bolt fill the gaps
   lmg: {
     len: 0.34, tPos: 0.00042, low: [0.0017, 0.55], pre: [0.0007, 0.1], crack: null, gap: null,

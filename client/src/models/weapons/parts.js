@@ -174,5 +174,5 @@ export { picatinny, handguard, facePlate, slotRow, RAIL_HEIGHT } from './lib/rai
 export { receiver, pins, button, screw, lever, pad, portCover, deflector, slingLoop } from './lib/receivers.js';
 export { pistolGrip, triggerGuard, trigger, stockFixed, stockCollapsible, stockSkeletal, stockChassis, extrudeWithWell } from './lib/furniture.js';
 export { magazine, drumMag, beltBox, beltLinks, cartridge } from './lib/magazines.js';
-export { frontSight, rearSight, foldedSight, pistolSights, redDot, holoSight, scope3x, scope8x, lensFace, sightAnchor } from './lib/optics.js';
+export { frontSight, rearSight, foldedSight, pistolSights, redDot, holoSight, scope3x, scope4x, scope8x, lensFace, sightAnchor } from './lib/optics.js';
 export { boltCarrier, chargingHandle, boltHandle, ballPts } from './lib/action.js';

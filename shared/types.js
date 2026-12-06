@@ -13,7 +13,7 @@
 /** @typedef {[number, number]} Vec2Tuple  [x, z] metres (map data) */
 /** @typedef {0|1|2} TeamId  0 none / FFA, 1 ALPHA, 2 BRAVO */
 /** @typedef {'tdm'|'ffa'|'gungame'|'killconfirmed'|'rise'} ModeId */
-/** @typedef {'kr7'|'warden'|'vesper'|'hammer'|'longbow'|'bulwark'|'p9'|'judge'} WeaponId */
+/** @typedef {'kr7'|'warden'|'vesper'|'hammer'|'longbow'|'bulwark'|'p9'|'judge'|'meridian'} WeaponId */
 /** @typedef {'frag'|'flash'|'smoke'} EquipmentId */
 /** @typedef {WeaponId|'knife'|'frag'|'fall'|'world'} CauseId  what dealt damage / killed */
 
@@ -27,7 +27,7 @@
  */
 /**
  * @typedef {Object} LoadoutPreset
- * @property {string} id   'assault'|'cqb'|'breacher'|'marksman'|'recon'|'support'
+ * @property {string} id   'assault'|'cqb'|'breacher'|'marksman'|'recon'|'precision'|'support'
  * @property {string} name
  * @property {string} desc
  * @property {Loadout} loadout
@@ -53,7 +53,7 @@
  * @property {WeaponId} id
  * @property {number} index           wire index (position in WEAPON_IDS)
  * @property {string} name            display name
- * @property {'ar'|'br'|'smg'|'shotgun'|'sniper'|'lmg'|'pistol'|'revolver'} class
+ * @property {'ar'|'br'|'smg'|'shotgun'|'sniper'|'dmr'|'lmg'|'pistol'|'revolver'} class
  * @property {string} classLabel      e.g. 'ASSAULT RIFLE'
  * @property {'primary'|'secondary'} slotType
  * @property {string} desc            one-line loadout description
@@ -78,7 +78,7 @@
  * @property {number} adsZoom         optical magnification at full ADS
  * @property {number[]} zoomSteps     lens zoom steps the player picks from while scoped (ascending, includes adsZoom); [] = fixed at adsZoom
  * @property {number} adsMoveMult     move speed multiplier at full ADS
- * @property {'irons'|'bead'|'reddot'|'holo'|'scope3x'|'scope8x'} optic
+ * @property {'irons'|'bead'|'reddot'|'holo'|'scope3x'|'scope4x'|'scope8x'} optic
  * @property {boolean} scopeOverlay   true: full-screen scope overlay replaces the model at full ADS
  * @property {number} mobility        move speed multiplier
  * @property {number} sprintOutTime   seconds after sprint before the weapon can fire
@@ -110,7 +110,7 @@
  * @property {number} tracerEvery     draw a tracer every Nth shot (1 = all, 0 = never)
  * @property {'rifle'|'pistol'|'shotgun'|'none'} shell   ejected casing type
  * @property {'fire'|'cycle'|'none'} ejectOn             when the casing leaves
- * @property {'ar'|'br'|'smg'|'shotgun'|'sniper'|'lmg'|'pistol'|'revolver'} soundClass
+ * @property {'ar'|'br'|'smg'|'shotgun'|'sniper'|'dmr'|'lmg'|'pistol'|'revolver'} soundClass
  * @property {number} loudness        metres at which bots hear the shot
  * @property {'rifle'|'smg'|'shotgun'|'sniper'|'lmg'|'pistol'} holdPose  third-person hold
  * @property {'mag_rifle'|'mag_smg'|'shell'|'mag_bolt'|'belt_box'|'mag_pistol'|'cylinder'} reloadStyle  choreography id

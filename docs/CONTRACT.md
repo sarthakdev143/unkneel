@@ -384,7 +384,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
 /** @typedef {[number, number]} Vec2Tuple  [x, z] metres (map data) */
 /** @typedef {0|1|2} TeamId  0 none / FFA, 1 ALPHA, 2 BRAVO */
 /** @typedef {'tdm'|'ffa'|'gungame'|'killconfirmed'|'rise'} ModeId */
-/** @typedef {'kr7'|'warden'|'vesper'|'hammer'|'longbow'|'bulwark'|'p9'|'judge'} WeaponId */
+/** @typedef {'kr7'|'warden'|'vesper'|'hammer'|'longbow'|'bulwark'|'p9'|'judge'|'meridian'} WeaponId */
 /** @typedef {'frag'|'flash'|'smoke'} EquipmentId */
 /** @typedef {WeaponId|'knife'|'frag'|'fall'|'world'} CauseId  what dealt damage / killed */
 
@@ -398,7 +398,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  */
 /**
  * @typedef {Object} LoadoutPreset
- * @property {string} id   'assault'|'cqb'|'breacher'|'marksman'|'recon'|'support'
+ * @property {string} id   'assault'|'cqb'|'breacher'|'marksman'|'recon'|'precision'|'support'
  * @property {string} name
  * @property {string} desc
  * @property {Loadout} loadout
@@ -424,7 +424,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {WeaponId} id
  * @property {number} index           wire index (position in WEAPON_IDS)
  * @property {string} name            display name
- * @property {'ar'|'br'|'smg'|'shotgun'|'sniper'|'lmg'|'pistol'|'revolver'} class
+ * @property {'ar'|'br'|'smg'|'shotgun'|'sniper'|'dmr'|'lmg'|'pistol'|'revolver'} class
  * @property {string} classLabel      e.g. 'ASSAULT RIFLE'
  * @property {'primary'|'secondary'} slotType
  * @property {string} desc            one-line loadout description
@@ -449,7 +449,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} adsZoom         optical magnification at full ADS
  * @property {number[]} zoomSteps     lens zoom steps the player picks from while scoped (ascending, includes adsZoom); [] = fixed at adsZoom
  * @property {number} adsMoveMult     move speed multiplier at full ADS
- * @property {'irons'|'bead'|'reddot'|'holo'|'scope3x'|'scope8x'} optic
+ * @property {'irons'|'bead'|'reddot'|'holo'|'scope3x'|'scope4x'|'scope8x'} optic
  * @property {boolean} scopeOverlay   true: full-screen scope overlay replaces the model at full ADS
  * @property {number} mobility        move speed multiplier
  * @property {number} sprintOutTime   seconds after sprint before the weapon can fire
@@ -481,7 +481,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} tracerEvery     draw a tracer every Nth shot (1 = all, 0 = never)
  * @property {'rifle'|'pistol'|'shotgun'|'none'} shell   ejected casing type
  * @property {'fire'|'cycle'|'none'} ejectOn             when the casing leaves
- * @property {'ar'|'br'|'smg'|'shotgun'|'sniper'|'lmg'|'pistol'|'revolver'} soundClass
+ * @property {'ar'|'br'|'smg'|'shotgun'|'sniper'|'dmr'|'lmg'|'pistol'|'revolver'} soundClass
  * @property {number} loudness        metres at which bots hear the shot
  * @property {'rifle'|'smg'|'shotgun'|'sniper'|'lmg'|'pistol'} holdPose  third-person hold
  * @property {'mag_rifle'|'mag_smg'|'shell'|'mag_bolt'|'belt_box'|'mag_pistol'|'cylinder'} reloadStyle  choreography id
@@ -1897,7 +1897,7 @@ endpoint with the account left out (`/accounts/…/…`).
   (finite numbers, wrapped / clamped angles, `slot` 0, 1 or `KNIFE_SLOT` (2) with anything else
   read as 0, `seq` an integer 1..`MAX_SEQ`) and no input message carries more than
   `MAX_CMDS_PER_MESSAGE` cmds.
-- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **21**: MOST WANTED, the `bounty` event (code 22, 4.5) and
+- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **22**: the Meridian .300 marksman rifle, a seventh primary — the guns keep their wire indices, the knife’s moves to `KNIFE_WIRE_INDEX` 9 and the kill-cause table gains the Meridian as row 8; 21 was MOST WANTED, the `bounty` event (code 22, 4.5) and
   `bounty` on `MatchInfo` (6.4 "Bounty"); 20 is the killcam's `lag` at the end of `kill` and `down` (4.5), the ms
   the strike that made them was rewound (6.4), from which the victim's killcam draws everyone as the killer saw them (7.5
   "Killcam"); 19 was ammo drops from a kill (6.4a), the events `ammo` (19), `ammotake` (20) and `ammoend` (21), and the
@@ -2169,7 +2169,7 @@ column following as sv. Rows are in the order of the Snapshot's lists.
 - `players` contains every other player that currently has an entity, alive or dead (dead = no
   `PFLAG.ALIVE`; position = where the body fell). A player with no entity (still loading) is absent.
 - `weapon` in `players` is what is in the hands: a gun's `WeaponDef.index`, or
-  `KNIFE_WIRE_INDEX` (= `WEAPON_IDS.length`, 8) while the knife is out. `heldWeaponWireIndex(id)`
+  `KNIFE_WIRE_INDEX` (= `WEAPON_IDS.length`, 9) while the knife is out. `heldWeaponWireIndex(id)`
   packs it, `heldWeaponFromWire(index)` gives back the `WeaponId` or `'knife'` (the first gun for
   anything unknown); `RemotePlayerView.weaponId` is that id.
 - `timeLeft`: ms left in the current phase; 0 when open-ended (`LOADING`).
@@ -6059,8 +6059,8 @@ listModels() -> string[]
 
 | Part | On | Motion (in the part's parent frame) | `userData` |
 |---|---|---|---|
-| `mag` | kr7, warden, vesper, longbow, p9; bulwark (ammo box) | free: the viewmodel translates / rotates it for mag-out, mag-in | `{ drop: [x, y, z] }` unit direction it leaves the well |
-| `bolt` | kr7, warden, vesper, bulwark | translate +Z by `travel` (reciprocates when firing; worked on an empty reload: charged, released off its catch or raked, per gun) | `{ travel }` metres |
+| `mag` | kr7, warden, meridian, vesper, longbow, p9; bulwark (ammo box) | free: the viewmodel translates / rotates it for mag-out, mag-in | `{ drop: [x, y, z] }` unit direction it leaves the well |
+| `bolt` | kr7, warden, meridian, vesper, bulwark | translate +Z by `travel` (reciprocates when firing; worked on an empty reload: charged, released off its catch or raked, per gun) | `{ travel }` metres |
 | `bolt` | longbow | rotate about local Z by `lift`, then translate +Z by `travel` | `{ lift, travel }` |
 | `slide` | p9 | translate +Z by `travel`; stays back when empty | `{ travel }` |
 | `pump` | hammer | translate +Z by `travel` and back | `{ travel }` |
@@ -6073,7 +6073,7 @@ listModels() -> string[]
   `tests/weaponmodels-*.test.js` assert, for every weapon and both LODs, that every name of
   `WeaponDef.anchors` and `WeaponDef.parts` is present and that every part has a finite
   `userData.grab` triple.
-- Red-dot / holo / 3× optics include a child named `reticle` (emissive, additive, depth-tested
+- Red-dot / holo / 3× / 4× optics include a child named `reticle` (emissive, additive, depth-tested
   off against the lens) placed so it sits on the `sight` axis. The 8× scope needs no reticle mesh
   (the HUD overlay draws it).
 - Materials through `ctx.materials.getFinish` when available. Reads: `ctx.materials`. No events.
@@ -7162,7 +7162,7 @@ video where it is and starts none; showing it again plays on. Leaving the screen
 screens are opaque (`shared/screens.js`, 9.4 `setWorldVisible`): the engine draws no world under a
 flyover. Loading and victory / defeat keep their stills.
 
-Panels (modal, over the current screen; open one at a time): `loadout` (v4, **the Arsenal Board**, 2026-11-21; `panelLoadout.js`, `loadout.css`, the pure `arsenalModel.js`; tests/uishell-loadout-v4 and tests/uishell-arsenal-model; the browser run is `tools/loadout-v4-check.mjs`): **every choice is visible at once as a picture, and one click equips it.** Every weapon and piece of gear is an engine-baked render (`art/arsenal/`), never a drawn icon; the few UI glyphs (the back caret, the lock, the check, the DETAILS caret, the person) are Phosphor Icons (`phosphor.js`: those five only, bold weight, MIT; the licence ships with the build as `licenses/phosphor.txt`, from `client/public/licenses/`). Every card, tab, button and badge carries the identity notch (10.3). The armoury plate, dark, under a veil. **The head**: "‹ HOME" (a real button that closes the page; "‹ ROOM" over the lobby, "‹ BACK" over a match; Esc and pad B do the same), a small LOADOUT, and on the right the three **loadout tabs** as cards (`tabView`): the number and the name of its Primary ("1 · Longbow .338": never a role, which once renamed tab 1 RECON beside the shut RECON of tab 3; two tabs with one Primary differ by their numbers) and a small picture of that Primary. The selected tab is the kit you take into the match (there is no separate "in use"): a brass frame and a check. A shut tab (`slotStates`: slot 2 at level 5, slot 3 at 15) is dimmed with a lock, says "Locked" and "Level 5" / "Level 15" (it names no gun, so it never repeats an open tab's name) and shows its slot's default as the picture (`LOADOUT_SLOT_DEFAULTS`: 1 Assault KR-7 / P9 / Flashbang, 2 CQB Vesper-9 / P9 / Flashbang, 3 Recon Longbow .338 / Judge .44 / Smoke Grenade); a guest's slots open by its level as an account's do (the server keeps both and says `loadoutSlots`). A press on a shut tab changes nothing and says on the line under the tabs (`.sh-arsenal__note`) "Unlocks at level N"; a press on an open one puts `profile.loadouts[slot]` in use through `UI_SET_LOADOUT` (an empty slot its default, which is then saved into it). **The hero**: the card under the mouse, else the focused card, else the Primary in use: its name at the title size, its class and range ("Sniper rifle · Long range": `classLine`, `rangeBand`), four bars (Damage, Range, Fire rate, Mobility, from `WeaponDef.ui`; `statBars`: against the item in use in that slot, the gain in green and the loss in red), each with its **real number** on its label's line (`statNumbers`, 2026-11-22: from the shared weapon data, never invented; tests/uishell-arsenal-model works each one out from `WEAPONS` and `computeDamage` for every gun): Damage, one hit at close range as the server rounds it, "Body 30 · Head 45" (the head by the gun's own `headMult`), the shotgun "17 × 8 pellets" (per pellet × pellets); Range, the distance before the damage falls off (`rangeNear`), "25 m"; Fire rate "720 RPM"; Mobility, the move speed as a share of the base speed (`mobility`), "100%". A gun previewed against the one in its slot also shows the difference in the number's own unit after it, green or red as its bar ("+80", "−675 RPM", "−8%"; a shotgun against a one-bullet gun shows no damage difference: per pellet against per bullet is no comparison, and the bar's colours still say it). A small DETAILS button shows the rest of the numbers in place of the bars (`detailRows`: magazine, falloff "30 → 22 by 60 m" (the damage far away and the distance it has fallen to it by), aim time, reload, recoil; closed on every visit); a Tactical shows its line instead of bars. In the middle the item itself on the panel's own stage, wearing the camo on show. On the right **CAMO · ALL WEAPONS** (one camo for every weapon: `equipped.camo`; firstrun-2: **a camo is called a camo wherever a player reads it**, here, Profile's CAMOS tab and level road, the unlock line "Unlocked: Sand camo", the breakdown's "Next: Sand camo in 420 XP", the next-unlock chip and Sign in's perks; "finish" read as jargon, and RISE's finish is a kill. The code's own names, `finishView`, `ARSENAL_FINISHES`, `art/arsenal/finish-<id>.webp`, are unchanged): the twelve Finishes in `UNLOCKS` order, each a swatch baked on a plate by the weapon finish shader (`art/arsenal/finish-<id>.webp`); `finishView`: the one worn framed in brass with a check; an owned one plain; a locked one dimmed with a lock and its level under it ("24", readable without hover). A guest wears what its level unlocked exactly as an account does. A press on an owned Finish equips it (`UI_EQUIP {kind: 'camo'}`) and the gun wears it at once; a press on a locked one tries it on the gun (on this page only: forgotten when it closes, never sent) and says under the strip "Cobalt: Unlocks at level 24"; a guest reads one quiet line under the strip, "Sign in to keep your progress on any device", only where Google sign-in is set up. **The picks**: PRIMARY, six cards in `PRIMARY_IDS` order, each an engine-baked side view (`art/arsenal/<id>.webp`, `tools/bake-arsenal.mjs`), the class in small caps ("Sniper rifle"; on a phone `SHORT_CLASS`, "Sniper"), the name, and the role as its subtitle ("Recon"); then SIDEARM (two cards), TACTICAL (two cards, the Flashbang and the Smoke Grenade as renders) and ALWAYS: two quiet tiles that are not buttons, "Frag ×1" and "Knife" (the second row in fifths: Sidearm and Tactical two each, ALWAYS one, so at 1280 × 720 no card's words are cut, "Revolver" and "Smoke Grenade" were at sixths, firstrun-1; nothing on the board is cut from 1180 px wide up, and a short window keeps its one column), each with its render and no lock (everyone carries them; a padlock read as "locked"). The kit in use is lit: a brass frame, the brass tick in its notch, a brass check, the picture at full strength; the other cards are hairline-framed with the picture at about 60%. **A press on a card equips it at once** (`UI_SET_LOADOUT` with only that slot changed: changing the Primary never touches the Sidearm or the Tactical; no Save, Done or confirm), plays the item's own mechanism (`UI_SOUND {id: 'equip', item}`: audio's `equipFoley`, the charging handle, the bolt, the pump, the feed cover, the slide, the cylinder, a grenade's pin) and draws the brass frame on (transform only; its class stays past the whole draw, 300 ms plus the sides' 40 ms delay: `DRAW_MS` 360, polish 4, so no edge snaps off mid-fade); the card keeps the focus and the page stays. A mouse over a card, or the focus on it, previews it in the hero without equipping; a finger has no hover (a tap equips). An account's change is saved to the selected slot with `UI_SAVE_LOADOUT`, one save per burst (`slotSaver`, 1200 ms trailing, flushed on a tab switch and when the page closes: the server allows 6 account writes per 3 s; a change back to the saved copy drops the pending save). Which slot is selected is the shell's `createSlotModel` (one per page): an account's first `PROFILE` on the page (once: a rename does not re-sync; signing out reloads) selects the slot whose saved loadout is the one in use; if none is, `profile.loadouts[0]` is put in use (`UI_SET_LOADOUT`: the server wins over this browser); nothing is saved into a slot before it is selected this way, so a second device never overwrites slot 1 with its local kit. **Keys**: the page takes its own arrows (no `data-nav` group): they walk the board as it is laid out (`spatialNext` over the controls' boxes: Left / Right stay in a row and stop at its ends, Up / Down go to the nearest control of the next row), Enter and pad A press the focused control, 1 / 2 / 3 pick a tab, Esc and pad B close the page; it opens on the Primary in use; Tab follows the screen. **Two clicks from anywhere** (measured with a real mouse in a visible Chrome by `tools/loadout-v4-check.mjs`): Home's LOADOUT, the private-room lobby's LOADOUT, the Pause's LOADOUT and the death card's "Change loadout" are each a visible button, and the card is the second click. **Over a match** (the Pause, the death card, the key) it is the same board without the gun and the Finish strip (no stage is made), with one line that says what a pick does now (`model.boardPick`): "Applies at next spawn"; "Applies now" over the pre-round and in Training (the living player is re-equipped at once; the board stays); and **in the spawn swap window** (4.2, `game.getSpawnSwap() > 0`) "Applies now · 4", its seconds counting down, where a pick puts the new gun in the hands at once and **closes every panel by the click** (`shell.closeAll(true)`: the click takes the mouse back, as the dead flow's; a tab only switches the kit, the board stays). The line follows the window while the board is up (`update`, written only when it changes, so a shut tab's note stays until then). **The board taken up in the live round's window lasts only as long as the window** (review 2026-11-28: it is opaque, and the protection is gone after 1.5 s): the moment the window closes for any reason (damage taken or dealt, its end, the life ending) the shell closes every panel and asks the pointer back (`syncSwapBoard`, every frame while the board is up; where the browser refuses, the HUD's CLICK TO RESUME), so a hit, or a death, is seen at once. A board up with no window (the Pause's LOADOUT later in a life), one taken up dead, and the pre-round's keep their own rules. **A player is never alive behind the board**, with one exception chosen by the player: L (or the Pause's LOADOUT) in the spawn swap window, where the board stays up at most as long as the window (below). While it is up with the local player dead (opened from the death card, by the key, or from the Pause while dead, or up when the death came), the server holds that player's respawn (`holdRespawn`, 4.5), at most `RESPAWN_HOLD_MAX` (10 s) after the death, and the line says "Pick a weapon to respawn with it". A card picked then goes out and closes the board (by the player: the click takes the mouse back), and the player spawns with it at once, or at the normal respawn time if that is still ahead; ‹ BACK or Esc closes it the same way, with the kit in use, straight back to the death card (never to the Pause it came from); a tab only switches the kit, the board stays. At the cap the server spawns the player with the kit in use, and a respawn after a death closes every panel (`LOCAL_SPAWNED` after a `LOCAL_DIED`; a pre-round re-equip closes nothing). The board taken into the pre-round (L before the round) closes when the round goes live (`closesOnLive`): the pick already went in (a pre-round change re-equips in place and that body plays on), and the close has no gesture, so for a mouse player the HUD's "Click to resume" is up (only when the pointer really is free: 9.13) and that click only takes the pointer back, never a shot. Offline the client's authority holds the same way. The death card's "Change loadout" is a button for a free cursor (touch, a mouse not captured); with the mouse captured (it keeps the lock while dead) the card shows the key's prompt instead, "[L] LOADOUT" (9.13), and the key opens the board with the mouse freed: 2 inputs. Releasing the lock at death was tried and left out: Chrome refuses to take it back at the respawn without a click, so every life would start with one. **A phone held sideways** (under 600 px of height): the gun, its bars and the Finish strip on the left, the cards on the right (the primaries 3 x 2), each half scrolling on its own under one head. **Held upright** (under 760 px of width): one scrolling column, the gun on top, the Finish strip a row that scrolls sideways, the primaries a strip that snaps, the next card peeking in. The page opens at its top; the focused control is kept in view. The live 3D preview is on the panel's own transparent stage
+Panels (modal, over the current screen; open one at a time): `loadout` (v4, **the Arsenal Board**, 2026-11-21; `panelLoadout.js`, `loadout.css`, the pure `arsenalModel.js`; tests/uishell-loadout-v4 and tests/uishell-arsenal-model; the browser run is `tools/loadout-v4-check.mjs`): **every choice is visible at once as a picture, and one click equips it.** Every weapon and piece of gear is an engine-baked render (`art/arsenal/`), never a drawn icon; the few UI glyphs (the back caret, the lock, the check, the DETAILS caret, the person) are Phosphor Icons (`phosphor.js`: those five only, bold weight, MIT; the licence ships with the build as `licenses/phosphor.txt`, from `client/public/licenses/`). Every card, tab, button and badge carries the identity notch (10.3). The armoury plate, dark, under a veil. **The head**: "‹ HOME" (a real button that closes the page; "‹ ROOM" over the lobby, "‹ BACK" over a match; Esc and pad B do the same), a small LOADOUT, and on the right the three **loadout tabs** as cards (`tabView`): the number and the name of its Primary ("1 · Longbow .338": never a role, which once renamed tab 1 RECON beside the shut RECON of tab 3; two tabs with one Primary differ by their numbers) and a small picture of that Primary. The selected tab is the kit you take into the match (there is no separate "in use"): a brass frame and a check. A shut tab (`slotStates`: slot 2 at level 5, slot 3 at 15) is dimmed with a lock, says "Locked" and "Level 5" / "Level 15" (it names no gun, so it never repeats an open tab's name) and shows its slot's default as the picture (`LOADOUT_SLOT_DEFAULTS`: 1 Assault KR-7 / P9 / Flashbang, 2 CQB Vesper-9 / P9 / Flashbang, 3 Recon Longbow .338 / Judge .44 / Smoke Grenade); a guest's slots open by its level as an account's do (the server keeps both and says `loadoutSlots`). A press on a shut tab changes nothing and says on the line under the tabs (`.sh-arsenal__note`) "Unlocks at level N"; a press on an open one puts `profile.loadouts[slot]` in use through `UI_SET_LOADOUT` (an empty slot its default, which is then saved into it). **The hero**: the card under the mouse, else the focused card, else the Primary in use: its name at the title size, its class and range ("Sniper rifle · Long range": `classLine`, `rangeBand`), four bars (Damage, Range, Fire rate, Mobility, from `WeaponDef.ui`; `statBars`: against the item in use in that slot, the gain in green and the loss in red), each with its **real number** on its label's line (`statNumbers`, 2026-11-22: from the shared weapon data, never invented; tests/uishell-arsenal-model works each one out from `WEAPONS` and `computeDamage` for every gun): Damage, one hit at close range as the server rounds it, "Body 30 · Head 45" (the head by the gun's own `headMult`), the shotgun "17 × 8 pellets" (per pellet × pellets); Range, the distance before the damage falls off (`rangeNear`), "25 m"; Fire rate "720 RPM"; Mobility, the move speed as a share of the base speed (`mobility`), "100%". A gun previewed against the one in its slot also shows the difference in the number's own unit after it, green or red as its bar ("+80", "−675 RPM", "−8%"; a shotgun against a one-bullet gun shows no damage difference: per pellet against per bullet is no comparison, and the bar's colours still say it). A small DETAILS button shows the rest of the numbers in place of the bars (`detailRows`: magazine, falloff "30 → 22 by 60 m" (the damage far away and the distance it has fallen to it by), aim time, reload, recoil; closed on every visit); a Tactical shows its line instead of bars. In the middle the item itself on the panel's own stage, wearing the camo on show. On the right **CAMO · ALL WEAPONS** (one camo for every weapon: `equipped.camo`; firstrun-2: **a camo is called a camo wherever a player reads it**, here, Profile's CAMOS tab and level road, the unlock line "Unlocked: Sand camo", the breakdown's "Next: Sand camo in 420 XP", the next-unlock chip and Sign in's perks; "finish" read as jargon, and RISE's finish is a kill. The code's own names, `finishView`, `ARSENAL_FINISHES`, `art/arsenal/finish-<id>.webp`, are unchanged): the twelve Finishes in `UNLOCKS` order, each a swatch baked on a plate by the weapon finish shader (`art/arsenal/finish-<id>.webp`); `finishView`: the one worn framed in brass with a check; an owned one plain; a locked one dimmed with a lock and its level under it ("24", readable without hover). A guest wears what its level unlocked exactly as an account does. A press on an owned Finish equips it (`UI_EQUIP {kind: 'camo'}`) and the gun wears it at once; a press on a locked one tries it on the gun (on this page only: forgotten when it closes, never sent) and says under the strip "Cobalt: Unlocks at level 24"; a guest reads one quiet line under the strip, "Sign in to keep your progress on any device", only where Google sign-in is set up. **The picks**: PRIMARY, seven cards in `PRIMARY_IDS` order (one column per primary, `--cols`, so the row grows with the guns and a new one never strands a card of its own on a second row), each an engine-baked side view (`art/arsenal/<id>.webp`, `tools/bake-arsenal.mjs`), the class in small caps ("Sniper rifle"; a card too narrow for its class says it the short way, `SHORT_CLASS` — "AR", "DMR", "LMG" — as a phone's does, never a cut word: the card is a container and asks its own width, and under 10.05 em (140.6 u of content, the room the class needs) it says the short one; measured with `tools/board-width-check.mjs`), the name, and the role as its subtitle ("Recon"); then SIDEARM (two cards), TACTICAL (two cards, the Flashbang and the Smoke Grenade as renders) and ALWAYS: two quiet tiles that are not buttons, "Frag ×1" and "Knife" (the second row in fifths: Sidearm and Tactical two each, ALWAYS one, so at 1280 × 720 no card's words are cut, "Revolver" and "Smoke Grenade" were at sixths, firstrun-1; nothing on the board is cut from 1180 px wide up (the seventh gun narrowed every card, so the class line said the shooter's short word instead of a cut one, 2026-12-06), and a short window keeps its one column), each with its render and no lock (everyone carries them; a padlock read as "locked"). The kit in use is lit: a brass frame, the brass tick in its notch, a brass check, the picture at full strength; the other cards are hairline-framed with the picture at about 60%. **A press on a card equips it at once** (`UI_SET_LOADOUT` with only that slot changed: changing the Primary never touches the Sidearm or the Tactical; no Save, Done or confirm), plays the item's own mechanism (`UI_SOUND {id: 'equip', item}`: audio's `equipFoley`, the charging handle, the bolt, the pump, the feed cover, the slide, the cylinder, a grenade's pin) and draws the brass frame on (transform only; its class stays past the whole draw, 300 ms plus the sides' 40 ms delay: `DRAW_MS` 360, polish 4, so no edge snaps off mid-fade); the card keeps the focus and the page stays. A mouse over a card, or the focus on it, previews it in the hero without equipping; a finger has no hover (a tap equips). An account's change is saved to the selected slot with `UI_SAVE_LOADOUT`, one save per burst (`slotSaver`, 1200 ms trailing, flushed on a tab switch and when the page closes: the server allows 6 account writes per 3 s; a change back to the saved copy drops the pending save). Which slot is selected is the shell's `createSlotModel` (one per page): an account's first `PROFILE` on the page (once: a rename does not re-sync; signing out reloads) selects the slot whose saved loadout is the one in use; if none is, `profile.loadouts[0]` is put in use (`UI_SET_LOADOUT`: the server wins over this browser); nothing is saved into a slot before it is selected this way, so a second device never overwrites slot 1 with its local kit. **Keys**: the page takes its own arrows (no `data-nav` group): they walk the board as it is laid out (`spatialNext` over the controls' boxes: Left / Right stay in a row and stop at its ends, Up / Down go to the nearest control of the next row), Enter and pad A press the focused control, 1 / 2 / 3 pick a tab, Esc and pad B close the page; it opens on the Primary in use; Tab follows the screen. **Two clicks from anywhere** (measured with a real mouse in a visible Chrome by `tools/loadout-v4-check.mjs`): Home's LOADOUT, the private-room lobby's LOADOUT, the Pause's LOADOUT and the death card's "Change loadout" are each a visible button, and the card is the second click. **Over a match** (the Pause, the death card, the key) it is the same board without the gun and the Finish strip (no stage is made), with one line that says what a pick does now (`model.boardPick`): "Applies at next spawn"; "Applies now" over the pre-round and in Training (the living player is re-equipped at once; the board stays); and **in the spawn swap window** (4.2, `game.getSpawnSwap() > 0`) "Applies now · 4", its seconds counting down, where a pick puts the new gun in the hands at once and **closes every panel by the click** (`shell.closeAll(true)`: the click takes the mouse back, as the dead flow's; a tab only switches the kit, the board stays). The line follows the window while the board is up (`update`, written only when it changes, so a shut tab's note stays until then). **The board taken up in the live round's window lasts only as long as the window** (review 2026-11-28: it is opaque, and the protection is gone after 1.5 s): the moment the window closes for any reason (damage taken or dealt, its end, the life ending) the shell closes every panel and asks the pointer back (`syncSwapBoard`, every frame while the board is up; where the browser refuses, the HUD's CLICK TO RESUME), so a hit, or a death, is seen at once. A board up with no window (the Pause's LOADOUT later in a life), one taken up dead, and the pre-round's keep their own rules. **A player is never alive behind the board**, with one exception chosen by the player: L (or the Pause's LOADOUT) in the spawn swap window, where the board stays up at most as long as the window (below). While it is up with the local player dead (opened from the death card, by the key, or from the Pause while dead, or up when the death came), the server holds that player's respawn (`holdRespawn`, 4.5), at most `RESPAWN_HOLD_MAX` (10 s) after the death, and the line says "Pick a weapon to respawn with it". A card picked then goes out and closes the board (by the player: the click takes the mouse back), and the player spawns with it at once, or at the normal respawn time if that is still ahead; ‹ BACK or Esc closes it the same way, with the kit in use, straight back to the death card (never to the Pause it came from); a tab only switches the kit, the board stays. At the cap the server spawns the player with the kit in use, and a respawn after a death closes every panel (`LOCAL_SPAWNED` after a `LOCAL_DIED`; a pre-round re-equip closes nothing). The board taken into the pre-round (L before the round) closes when the round goes live (`closesOnLive`): the pick already went in (a pre-round change re-equips in place and that body plays on), and the close has no gesture, so for a mouse player the HUD's "Click to resume" is up (only when the pointer really is free: 9.13) and that click only takes the pointer back, never a shot. Offline the client's authority holds the same way. The death card's "Change loadout" is a button for a free cursor (touch, a mouse not captured); with the mouse captured (it keeps the lock while dead) the card shows the key's prompt instead, "[L] LOADOUT" (9.13), and the key opens the board with the mouse freed: 2 inputs. Releasing the lock at death was tried and left out: Chrome refuses to take it back at the respawn without a click, so every life would start with one. **A phone held sideways** (under 600 px of height): the gun, its bars and the Finish strip on the left, the cards on the right (the primaries three to a row), each half scrolling on its own under one head. **Held upright** (under 760 px of width): one scrolling column, the gun on top, the Finish strip a row that scrolls sideways, the primaries a strip that snaps, the next card peeking in. The page opens at its top; the focused control is kept in view. The live 3D preview is on the panel's own transparent stage
 (`previewStage.js`; the page paints an opaque plate, so a window onto the main canvas would show nothing) with `ctx.weaponModels.buildWeaponModel(id, {lod: 0, camo})` (a Tactical: `buildEquipmentModel`), lit as the cards were baked (`addStudioLights`, `studioEnvironment`).
 `stageHost.js` keeps that stage: made when the panel first shows a weapon (never after the panel closed
 while the module loaded), with the caps of `model.stageQuality(ctx.engine.getQuality(), devicePixelRatio, overMatch)`:
@@ -8040,7 +8040,7 @@ second frame; and not before every contact sheet the preview opened is complete)
   the frame is drawn from the victim's eye toward the killer with and without him, and the
   killer's visible pixels counted; pictures of the kills with the killer hidden.
 - `tools/bake-arsenal.mjs` (owner `uishell`) — bakes the Arsenal Board's pictures from the engine into
-  `client/public/art/arsenal/` (WebP, transparent): the eight weapons' side views, lit as the loadout stage, in the stock
+  `client/public/art/arsenal/` (WebP, transparent): the nine weapons' side views, lit as the loadout stage, in the stock
   finish, at about twice a card's size (`<id>.webp`; the primaries and the sidearms each drawn between their own fit
   and their group's common scale, so the long rifle stays the longest), and the twelve Finishes on a plate in the
   weapon finish shader (`finish-<id>.webp`). It serves `client/dev/arsenal.html` with Vite on `VITE_PORT` (never 3000)
@@ -8051,6 +8051,13 @@ second frame; and not before every contact sheet the preview opened is complete)
   with `--death` the death card in a match against bots: ten tries, each ending alive with the new primary and the board closed, through the door a player has: the card's button with a free cursor, [L] with the mouse captured; then the held respawn: a pick made past the normal respawn time spawns at once, ‹ BACK spawns with the kit in use, a board left alone closes at the cap, and a death left alone respawns at the normal time; `--hold-only` runs only that part; `--preround` presses L in a real pre-round, picks, and checks that the board closes when the round goes live and one click gives the player back the game, not a shot; the death card is measured once settled, since it rises 14 px as it comes in), `--headed` in a visible Chrome and `--video <dir>` an MP4 of each (Chrome's screencast, the system ffmpeg);
   then on the board with the mouse only (the Sidearm; a locked Finish and its level; the tabs; ‹ HOME; a reload keeping the
   kit), the keys and a pad, an account's tabs and a level-6 guest's finish and second loadout on the viewer, and the four sizes (`--shots`).
+- `tools/board-width-check.mjs` (owner `uishell`) — the Arsenal Board's widths, measured in a real
+  Chrome: for every size it opens the board, writes the picture and measures every card's own text
+  against the room it has (a clipped line is one whose text is wider than its box), and says which card
+  is cut. It is how the seventh gun's narrower cards were found: the class line said "LIGHT MACHINE
+  G..." at 1280 and below, so a card too narrow for its class now says the shooter's short word
+  (`SHORT_CLASS`) instead, and nothing on the board is cut from 1180 px wide up. Takes a running build
+  on a free port (never 3000); exits 1 when a card is cut.
 - `tools/nav-check-home-lobby.mjs`, `tools/settings-nav-check.mjs` and `tools/nav-check-screens-v3.mjs` (owner
   `uishell`) — real-browser keyboard and gamepad checks of the v3 screens (Home and the Lobby; Settings and
   Controls; Post-match and Profile): real keys, and a pad played the way `core/input.js` plays it (the
@@ -8223,7 +8230,7 @@ Generated from `shared/`. If a number here ever differs from the code, the code 
 
 ```js
 GAME_VERSION = '1.0.0'          // BUILD_ID (shared/build.js) = GAME_VERSION + '+' + RULES_HASH
-PROTOCOL_VERSION = 21
+PROTOCOL_VERSION = 22
 SIM_REVISION = 5                // bump when simulation behaviour changes without a table change (4.1)
 TICK_RATE = 60
 SNAPSHOT_RATE = 30
@@ -8366,19 +8373,21 @@ Wire index = row order. Angles are shown in **degrees** here; the defs store rad
 | 5 | `bulwark` | Bulwark | lmg | primary | auto | 75 | 150 | 640 | 1 | 32→26 | 30 / 70 / 350 | 1.5 | 0.9 | 1.3 |
 | 6 | `p9` | P9 | pistol | secondary | semi | 15 | 60 | 420 | 1 | 34→20 | 12 / 35 / 150 | 1.5 | 0.9 | 0.5 |
 | 7 | `judge` | Judge .44 | revolver | secondary | semi | 6 | 36 | 180 | 1 | 70→45 | 15 / 40 / 200 | 1.5 | 0.9 | 0.9 |
+| 8 | `meridian` | Meridian .300 | dmr | primary | semi | 10 | 40 | 240 | 1 | 62→46 | 50 / 140 / 550 | 2 | 0.85 | 1.8 |
 
 **Handling** (seconds)
 
 | id | adsTime | adsZoom | optic | scopeOverlay | adsMoveMult | mobility | sprintOut | draw | holster | cycleDelay + cycleTime |
 |---|---|---|---|---|---|---|---|---|---|---|
-| `kr7` | 0.24 | 1.25× | reddot | no | 0.8 | 1 | 0.2 | 0.5 | 0.3 | — |
-| `warden` | 0.3 | 3× | scope3x | no | 0.7 | 0.96 | 0.24 | 0.55 | 0.32 | — |
-| `vesper` | 0.17 | 1.15× | holo | no | 0.9 | 1.06 | 0.14 | 0.4 | 0.25 | — |
-| `hammer` | 0.26 | 1.1× | bead | no | 0.8 | 0.98 | 0.22 | 0.5 | 0.3 | 0.12 + 0.62 |
-| `longbow` | 0.4 | 8× (steps 4 / 6 / 8 / 10) | scope8x | yes | 0.45 | 0.92 | 0.3 | 0.65 | 0.38 | 0.22 + 1.1 |
-| `bulwark` | 0.42 | 1.35× | holo | no | 0.55 | 0.86 | 0.34 | 0.75 | 0.42 | — |
-| `p9` | 0.14 | 1.1× | irons | no | 0.95 | 1.08 | 0.1 | 0.28 | 0.2 | — |
-| `judge` | 0.18 | 1.15× | irons | no | 0.9 | 1.06 | 0.12 | 0.32 | 0.22 | — |
+| `kr7` | 0.24 | 1.25× | reddot | no | 0.8 | 1 | 0.2 | 0.36 | 0.18 | — |
+| `warden` | 0.3 | 3× | scope3x | no | 0.7 | 0.96 | 0.24 | 0.4 | 0.2 | — |
+| `vesper` | 0.17 | 1.15× | holo | no | 0.9 | 1.06 | 0.14 | 0.3 | 0.15 | — |
+| `hammer` | 0.26 | 1.1× | bead | no | 0.8 | 0.98 | 0.22 | 0.36 | 0.18 | 0.12 + 0.62 |
+| `longbow` | 0.4 | 8× (steps 4 / 6 / 8 / 10) | scope8x | yes | 0.45 | 0.92 | 0.3 | 0.46 | 0.23 | 0.22 + 1.1 |
+| `bulwark` | 0.42 | 1.35× | holo | no | 0.55 | 0.86 | 0.34 | 0.54 | 0.26 | — |
+| `p9` | 0.14 | 1.1× | irons | no | 0.95 | 1.08 | 0.1 | 0.22 | 0.13 | — |
+| `judge` | 0.18 | 1.15× | irons | no | 0.9 | 1.06 | 0.12 | 0.25 | 0.14 | — |
+| `meridian` | 0.32 | 4× | scope4x | no | 0.5 | 0.94 | 0.28 | 0.44 | 0.22 | — |
 
 **Reload** (seconds; "ammoAt" = the ammo-in point)
 
@@ -8392,6 +8401,7 @@ Wire index = row order. Angles are shown in **degrees** here; the defs store rad
 | `bulwark` | mag | 4.6 | 3.4 | 5.4 | 3.5 | — |
 | `p9` | mag | 1.5 | 1 | 1.85 | 1.05 | — |
 | `judge` | mag | 2.6 | 1.9 | 2.6 | 1.9 | — |
+| `meridian` | mag | 2.6 | 1.8 | 3.2 | 1.9 | — |
 
 **Spread** (cone half-angles; `computeSpread` in 5.7)
 
@@ -8405,6 +8415,7 @@ Wire index = row order. Angles are shown in **degrees** here; the defs store rad
 | `bulwark` | 3.6 | 0.14 | 2.4 | 0.3 | 5 | 0.8 | 0 | 0.18 | 1.5 | 4 | 0.4 |
 | `p9` | 1.8 | 0.25 | 0.8 | 0.12 | 2 | 0.8 | 0 | 0.45 | 1.6 | 6 | 0.45 |
 | `judge` | 2.2 | 0.12 | 1 | 0.15 | 2.5 | 0.8 | 0 | 0.9 | 1.8 | 4 | 0.4 |
+| `meridian` | 4.2 | 0.02 | 2.6 | 0.4 | 5 | 0.8 | 0 | 0.9 | 2.4 | 4 | 0.25 |
 
 **Recoil** (client view kick; `recoilKick`)
 
@@ -8418,6 +8429,7 @@ Wire index = row order. Angles are shown in **degrees** here; the defs store rad
 | `bulwark` | 0.46 | 0.22 | 1.6 1.3 1.1 1 0.9 0.8 0.75 | 0.2 0.5 0.3 -0.2 -0.5 -0.4 0.1 0.45 0.2 -0.35 -0.55 0 0.4 -0.15 | 0.65 | 0.7 | 7 | 0.32 | 0.42 |
 | `p9` | 0.95 | 0.25 | 1 1.05 1.1 | 0.2 -0.3 0.4 -0.2 | 0.85 | 0.9 | 12 | 0.35 | 0.6 |
 | `judge` | 2.6 | 0.5 | 1 | 0.3 -0.4 0.2 -0.3 | 0.9 | 0.9 | 12 | 0.6 | 1.4 |
+| `meridian` | 2.1 | 0.32 | 1 1.1 1.2 | 0.35 -0.45 0.55 -0.25 | 0.85 | 0.85 | 9 | 0.5 | 1.1 |
 
 **Presentation**
 
@@ -8431,6 +8443,7 @@ Wire index = row order. Angles are shown in **degrees** here; the defs store rad
 | `bulwark` | 1 | rifle | fire | lmg | 80 | lmg | belt_box | bolt | `mag` `bolt` `trigger` | 1.1 | 8.2 | 7.62 mm |
 | `p9` | 3 | pistol | fire | pistol | 50 | pistol | mag_pistol | slide | `mag` `slide` `trigger` | 0.2 | 0.9 | 9 mm |
 | `judge` | 2 | none | none | revolver | 65 | pistol | cylinder | cylinder | `cylinder` `hammer` `trigger` | 0.27 | 1.3 | .44 |
+| `meridian` | 1 | rifle | fire | dmr | 95 | rifle | mag_rifle | bolt | `mag` `bolt` `trigger` | 1.1 | 5.2 | .300 Magnum |
 
 **UI** (stat bars 0–100)
 
@@ -8444,6 +8457,7 @@ Wire index = row order. Angles are shown in **degrees** here; the defs store rad
 | `bulwark` | LIGHT MACHINE GUN | AUTO | 62 | 70 | 64 | 30 | 60 | Seventy-five rounds of sustained fire. Slow to raise, slower to reload, hard to argue with. |
 | `p9` | PISTOL | SEMI | 46 | 30 | 46 | 94 | 72 | Fifteen-round service pistol. Faster to draw than any reload. |
 | `judge` | REVOLVER | SEMI | 80 | 40 | 26 | 90 | 38 | Six heavy rounds. Hits like a rifle, kicks like one too. |
+| `meridian` | MARKSMAN RIFLE | SEMI | 92 | 92 | 28 | 50 | 42 | Semi-automatic marksman rifle with a 4x scope. One round to the head at any range. |
 
 ### 13.3 Equipment, melee, kill causes, loadout presets
 
@@ -8512,12 +8526,13 @@ body by `atan(r / d)`, `r` the torso's radius or, over the head, the head's (`me
 | 5 | `bulwark` | Bulwark |
 | 6 | `p9` | P9 |
 | 7 | `judge` | Judge .44 |
-| 8 | `knife` | Combat Knife |
-| 9 | `frag` | Frag Grenade |
-| 10 | `fall` | Fall |
-| 11 | `world` | Out of Bounds |
+| 8 | `meridian` | Meridian .300 |
+| 9 | `knife` | Combat Knife |
+| 10 | `frag` | Frag Grenade |
+| 11 | `fall` | Fall |
+| 12 | `world` | Out of Bounds |
 
-**Loadout presets** (`LOADOUT_PRESETS`; default loadout = `assault`; the loadout slots start as `LOADOUT_SLOT_DEFAULTS` = assault, cqb, recon; `primaryRole(id)` is the name of the preset built on a Primary, the Arsenal Board's card subtitle). A loadout is valid when `primary` ∈ `PRIMARY_IDS` (kr7, warden, vesper, hammer, longbow, bulwark), `secondary` ∈ `SECONDARY_IDS` (p9, judge), `tactical` ∈ `TACTICAL_IDS` (flash, smoke).
+**Loadout presets** (`LOADOUT_PRESETS`; default loadout = `assault`; the loadout slots start as `LOADOUT_SLOT_DEFAULTS` = assault, cqb, recon; `primaryRole(id)` is the name of the preset built on a Primary, the Arsenal Board's card subtitle). A loadout is valid when `primary` ∈ `PRIMARY_IDS` (kr7, warden, vesper, hammer, longbow, bulwark, meridian), `secondary` ∈ `SECONDARY_IDS` (p9, judge), `tactical` ∈ `TACTICAL_IDS` (flash, smoke).
 
 | preset id | name | primary | secondary | tactical | desc |
 |---|---|---|---|---|---|
@@ -8526,6 +8541,7 @@ body by `atan(r / d)`, `r` the torso's radius or, over the head, the head's (`me
 | `breacher` | Breacher | `hammer` | `judge` | `flash` | Opens rooms and closes arguments. |
 | `marksman` | Marksman | `warden` | `p9` | `smoke` | Holds long sight lines from cover. |
 | `recon` | Recon | `longbow` | `judge` | `smoke` | One round at a time, from far away. |
+| `precision` | Precision | `meridian` | `p9` | `flash` | Semi-automatic reach: a head shot at any distance. |
 | `support` | Support | `bulwark` | `p9` | `smoke` | Sustained fire to pin a lane down. |
 
 ### 13.4 Surfaces (`shared/materials.js`)

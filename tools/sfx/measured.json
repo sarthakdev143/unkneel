@@ -1592,6 +1592,44 @@
    }
   ]
  },
+ "shot:meridian": {
+  "target": -18.2,
+  "variants": [
+   {
+    "leadMs": 3.4,
+    "onsetMs": 4.7,
+    "peakMs": 15.7,
+    "lufs": -18.2,
+    "peakDb": -3.4,
+    "decodedDb": -3.53,
+    "decodeTrimDb": 0,
+    "lenMs": 635,
+    "limited": 0
+   },
+   {
+    "leadMs": 3.4,
+    "onsetMs": 4,
+    "peakMs": 15.4,
+    "lufs": -18.2,
+    "peakDb": -3.4,
+    "decodedDb": -3.92,
+    "decodeTrimDb": 0,
+    "lenMs": 619,
+    "limited": 0
+   },
+   {
+    "leadMs": 3.4,
+    "onsetMs": 4.7,
+    "peakMs": 16,
+    "lufs": -18.2,
+    "peakDb": -3.2,
+    "decodedDb": -3.56,
+    "decodeTrimDb": 0,
+    "lenMs": 650,
+    "limited": 0
+   }
+  ]
+ },
  "slide": {
   "target": -13.4,
   "variants": [

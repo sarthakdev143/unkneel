@@ -217,6 +217,9 @@ export function createLoadoutPanel(ctx, shell) {
     h('div.sh-arsenal__label', { text: 'Primary' }),
     h('div.sh-arsenal__cards', null, PRIMARY_IDS.map((id) => makeCard('primary', id))),
   ]);
+  // One column per primary: the row grows with the guns (seven today), so a new one never
+  // strands a card of its own on a second row.
+  primaryRow.style.setProperty('--cols', String(PRIMARY_IDS.length));
   const secondRow = h('section.sh-arsenal__row.sh-arsenal__row--second', { data: { row: 'second' } }, [
     group('secondary', 'Sidearm', SECONDARY_IDS.map((id) => makeCard('secondary', id))),
     group('tactical', 'Tactical', TACTICAL_IDS.map((id) => makeCard('tactical', id))),

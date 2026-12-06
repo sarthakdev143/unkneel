@@ -33,6 +33,9 @@
 // prop and surface catalogues); every stream hash as before.
 // 2026-12-06 (the mode row): `buildId` only again, for the new shared constant QUICK_PLAY_MODES (one Quick
 // Play pool per mode; BUILD_ID hashes the constants); the knife's streams and events are unchanged.
+// 2026-12-06 (the Meridian): `buildId` and the knife's own cause row again: the Meridian .300 takes cause
+// row 8, so the knife moves from 8 to 9 (PROTOCOL 22); rewritten with KNIFE_GOLDEN=write and every other
+// stream hash came out as before (the cam kept as main's).
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

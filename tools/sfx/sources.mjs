@@ -49,7 +49,7 @@ const wkenney = (name, note) => ({ ...kenney('impact-sounds', 'Impact Sounds', n
 export const SOURCES = {
   // ---- guns: one firearm per weapon, each recorded by the person who fired it ----
   ar15: fs(427596, 'michorvath', 'AR15 rifle shot', 'KR-7 assault rifle'),
-  saiga308: fs(696023, 'areniporgen', 'Izhmash Saiga MK-106.wav', 'Warden-H battle rifle (.308, recorded close, outdoors)'),
+  saiga308: fs(696023, 'areniporgen', 'Izhmash Saiga MK-106.wav', 'Warden-H battle rifle and Meridian .300 marksman rifle (a .308 take, recorded close, outdoors; cut two ways)'),
   mp5: fs(201671, 'Franki-01234', 'MP5 submachine gun down the street.aif', 'Vesper-9 sub-machine gun (live blanks, recorded for a film)'),
   mossberg: fs(159710, 'AnthonyChan0', 'Mossberg 500A - 1 shot and pump', 'Hammer-12 shotgun (12 gauge, woodland)'),
   sako: fs(452154, 'bananplyte', 'Rifle Shots', 'Longbow .338 sniper rifle (Sako 85 hunting rifle)'),

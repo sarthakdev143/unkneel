@@ -36,6 +36,7 @@ export const SHORT_CLASS = Object.freeze({
   vesper: 'SMG',
   hammer: 'Shotgun',
   longbow: 'Sniper',
+  meridian: 'DMR',
   bulwark: 'LMG',
   p9: 'Pistol',
   judge: 'Revolver',

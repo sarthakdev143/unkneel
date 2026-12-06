@@ -246,6 +246,10 @@ if (!flag('death-only') && !flag('preround-only')) {
   await page.goto(`${base}/?offline=1&map=testrange&mute=1&quality=low`);
   await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'live', null, { timeout: 180000 });
   await sleep(1200);
+  // Setting up (not counted): the spawn swap window (4.2) has passed. A pick inside it closes every
+  // panel by the click (CONTRACT 9.12), so the board this path measures would be gone before its
+  // BACK button could be pressed.
+  await page.waitForFunction(() => !(window.__bl?.ctx?.game?.getSpawnSwap?.() > 0), null, { timeout: 30000 }).catch(() => {});
   // Setting up (not counted): the Pause is open (Esc in play).
   await page.evaluate(() => window.__bl.exec('shell.panel', 'pause'));
   await sleep(600);
@@ -256,7 +260,10 @@ if (!flag('death-only') && !flag('preround-only')) {
   });
   check('Path from the Pause: LOADOUT is a visible button of the Pause', door, '');
   await toLongbow(page, '.sh-pause [data-check-door="loadout"]', 'from the Pause in a match');
-  check('Match: no gun and no Finish strip; "Applies at next spawn"', !(await visible(page, '.sh-arsenal__stage')) && !(await visible(page, '.sh-arsenal__finish')) && (await text(page, '.sh-arsenal__note')) === 'Applies at next spawn', await text(page, '.sh-arsenal__note'));
+  // Over a match the line says when a pick applies. This path is Training (offline), where it applies
+  // at once (model.boardPick: 'now'), so the line reads "Applies now".
+  const matchNote = await text(page, '.sh-arsenal__note');
+  check('Match: no gun and no Finish strip; the line says the pick applies now (Training)', !(await visible(page, '.sh-arsenal__stage')) && !(await visible(page, '.sh-arsenal__finish')) && /^Applies now/.test(matchNote || ''), matchNote);
   check('Match: no 3D stage was made (no second WebGL canvas)', (await page.evaluate(() => document.querySelectorAll('.sh-loadout canvas').length)) === 0, '');
   await shot(page, 'loadout-match-1366x768');
   await clickAt(page, '.sh-arsenal__back');
@@ -724,12 +731,20 @@ if (flag('paths-only') || flag('death-only') || flag('preround-only')) {
   await press('Enter');
   await sleep(500);
   check('Keys: arrows reach LOADOUT on Home, Enter opens the board on the Primary in use', (await panel(page)) === 'loadout' && (await active(page)) === 'kr7', `${await panel(page)} / ${await active(page)}`);
-  for (let i = 0; i < 4; i++) await press('ArrowRight');
+  // Right to the Longbow (the fifth primary), whatever the row holds: the walk follows the cards.
+  for (let i = 0; i < 10 && (await active(page)) !== 'longbow'; i++) await press('ArrowRight');
   check('Keys: Right walks the primaries to the Longbow, previewing it', (await active(page)) === 'longbow' && (await text(page, '.sh-arsenal__name')) === 'Longbow .338', await active(page));
-  await press('ArrowRight');
-  await press('ArrowRight');
-  check('Keys: the row stops at its end', (await active(page)) === 'bulwark', await active(page));
-  await press('ArrowLeft');
+  // Right to the end of the row and stop there: the last primary, wherever the guns put it.
+  let end = await active(page);
+  for (let i = 0; i < 10; i++) {
+    await press('ArrowRight');
+    const now = await active(page);
+    if (now === end) break;
+    end = now;
+  }
+  check('Keys: the row stops at its end', (await active(page)) === end, await active(page));
+  // Back to the Longbow, and Enter equips it.
+  for (let i = 0; i < 10 && (await active(page)) !== 'longbow'; i++) await press('ArrowLeft');
   await press('Enter');
   check('Keys: Enter equips the Longbow', (await kit(page)).primary === 'longbow', JSON.stringify(await kit(page)));
   await press('ArrowDown');

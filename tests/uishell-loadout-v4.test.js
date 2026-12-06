@@ -106,11 +106,11 @@ async function withBoard({ profile = { kind: 'guest', level: 1 }, config = { goo
 const shown = (el) => !!el && el.offsetParent !== null;
 const card = (q, id) => q(`.sh-card[data-id="${id}"]`);
 
-test('arsenal: every choice is a picture card on one screen: six primaries, two sidearms, two tacticals; the frag and the knife as Always tiles', opts, async () => {
+test('arsenal: every choice is a picture card on one screen: seven primaries, two sidearms, two tacticals; the frag and the knife as Always tiles', opts, async () => {
   await withBoard({}, async ({ q, qa }) => {
     const primaries = qa('.sh-arsenal__row[data-row="primary"] .sh-card');
     assert.deepEqual(primaries.map((c) => c.dataset.id), [...PRIMARY_IDS]);
-    assert.deepEqual(primaries.map((c) => textOf(c.querySelector('.sh-card__sub'))), ['Assault', 'Marksman', 'CQB', 'Breacher', 'Recon', 'Support'], 'the role is each card\'s subtitle');
+    assert.deepEqual(primaries.map((c) => textOf(c.querySelector('.sh-card__sub'))), ['Assault', 'Marksman', 'CQB', 'Breacher', 'Recon', 'Support', 'Precision'], 'the role is each card\'s subtitle');
     assert.equal(textOf(card(q, 'longbow').querySelector('.sh-card__class')), 'Sniper rifle', 'the class in small caps (CSS), on the card, no hover needed');
     assert.equal(textOf(card(q, 'longbow').querySelector('.sh-card__short')), 'Sniper', 'and short, for the narrow card of a phone');
     assert.equal(textOf(card(q, 'longbow').querySelector('.sh-card__name')), 'Longbow .338');
@@ -234,9 +234,9 @@ test('arsenal keys: arrows walk the grid (rows of unequal length), Enter and pad
     dom.press('ArrowLeft');
     assert.equal(focusName(dom), 'kr7', 'the row stops at its first card');
     for (let i = 0; i < 6; i++) dom.pad('ArrowRight');
-    assert.equal(focusName(dom), 'bulwark', 'and at its last');
+    assert.equal(focusName(dom), 'meridian', 'and at its last');
     dom.pad('ArrowDown');
-    assert.ok(['smoke', 'flash'].includes(focusName(dom)), `down from the Bulwark lands under it (${focusName(dom)})`);
+    assert.ok(['smoke', 'flash'].includes(focusName(dom)), `down from the Meridian lands under it (${focusName(dom)})`);
     dom.press('ArrowUp');
     assert.ok(PRIMARY_IDS.includes(focusName(dom)), 'and back up');
     card(q, 'longbow').focus();
@@ -480,6 +480,19 @@ test('arsenal sheet: no plates, no glass, square corners; four type sizes; motio
   assert.match(sheet, /@media[^{]*max-height:\s*600px/, 'a phone held sideways: the split board');
   assert.match(sheet, /@media[^{]*max-width:\s*760px/, 'a phone held upright: the stacked board');
   assert.match(sheet, /scroll-snap-type:\s*x/, 'the primaries snap-scroll on a phone held upright');
+});
+
+test('arsenal sheet: a card too narrow for its class says the short word, never a cut one (the card asks its own width)', () => {
+  const sheet = css('client/src/ui/shell/loadout.css');
+  assert.match(sheet, /\.sh-card\s*\{[^}]*container-type:\s*inline-size/, 'the card is a container, so it can ask how wide it is');
+  const rule = sheet.match(/@container\s*\(max-width:\s*([\d.]+)em\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(rule, 'a rule for a card that cannot hold its class');
+  // The class is the longest line on a card ("LIGHT MACHINE GUN" is 122.6 u at the label size) and the
+  // room a card has for it is its content less the room the brass check keeps (18 u): 140.6 u of
+  // content, which is 10.05 em at the card's 14 u type (measured, tools/board-width-check.mjs).
+  assert.equal(Number(rule[1]), 10.05, 'the width a card needs to hold the longest class');
+  assert.match(rule[2], /\.sh-card__class\s*\{\s*display:\s*none\s*;/, 'the full class gives way');
+  assert.match(rule[2], /\.sh-card__short\s*\{\s*display:\s*block\s*;/, 'the short class takes its place');
 });
 
 test('arsenal sheet: the identity notch, one 45° cut on the top-left of every card, tab, button and badge (S 6, M 10, L 14), a brass tick in a selected one', () => {

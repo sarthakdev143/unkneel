@@ -19,6 +19,7 @@ export const MUZZLE = Object.freeze({
   smg: { k: 0.78, light: 9, range: 6, ports: false },
   shotgun: { k: 1.45, light: 22, range: 9, ports: false },
   sniper: { k: 1.6, light: 26, range: 10, ports: true },
+  dmr: { k: 1.35, light: 21, range: 9, ports: true },
   lmg: { k: 1.15, light: 16, range: 8, ports: false },
   pistol: { k: 0.62, light: 7, range: 5, ports: false },
   revolver: { k: 0.9, light: 12, range: 6.5, ports: false },

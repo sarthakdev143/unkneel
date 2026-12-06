@@ -668,7 +668,7 @@
 }
 .sh-arsenal__row[data-row='primary'] .sh-arsenal__cards {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--cols, 6), minmax(0, 1fr));
   gap: var(--sh-a-gap);
 }
 /* Sidearm and Tactical two fifths each, ALWAYS (no choice, two small tiles) the last fifth: at a sixth
@@ -698,6 +698,8 @@
   grid-template-rows: auto minmax(0, 1fr) auto auto;
   height: var(--sh-a-card-h);
   min-width: 0;
+  /* A card is a container, so it can ask how wide it is (the narrow-card rule below). */
+  container-type: inline-size;
   margin: 0;
   padding: calc(9 * var(--u)) calc(12 * var(--u)) calc(10 * var(--u)) calc(16 * var(--u));
   border: 0;
@@ -726,6 +728,21 @@
 }
 .sh-card__short {
   display: none;
+}
+/* A card too narrow for its class says the class the short way, never a cut one. The class is the
+   longest line on the card ("LIGHT MACHINE GUN" is 122.6 u at the label size) and the room a card has
+   for it is its content width less the room the brass check keeps (18 u), so a card needs 140.6 u of
+   content (10.05 em at the card's 14 u type) to hold the longest of them. Under that it says the
+   shooter's word instead ("AR", "DMR", "LMG"), as a phone's does. The em scale follows the shell's
+   --sh-k, so the rule holds at every size; measured with tools/board-width-check.mjs, which says a
+   card is cut when it is. */
+@container (max-width: 10.05em) {
+  .sh-card__class {
+    display: none;
+  }
+  .sh-card__short {
+    display: block;
+  }
 }
 .sh-card__pic {
   display: flex;
