@@ -1,7 +1,7 @@
 // The music the player hears (CONTRACT 9.11): the level of the drop-in tracks in the
 // real mix, and the music that must actually start in the game.
 //
-//   node tools/music-check.mjs [--mode=level|live] [--port=3141] [--slots=menu,victory]
+//   node tools/music-check.mjs [--mode=level|live|both] [--port=3141] [--slots=menu,victory]
 //
 // --mode=level (the default): every track the manifest lists, decoded and rendered
 // through the real graph (the music bus, the compressor, the limiter, the safety clip,
@@ -23,6 +23,7 @@
 import { chromium } from 'playwright-core';
 import { createServer } from 'node:http';
 import { readFile, writeFile } from 'node:fs/promises';
+import { mkdirSync } from 'node:fs';
 import { extname, join, normalize, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromePath, glArgs } from './lib/chrome.mjs';
@@ -34,8 +35,8 @@ const arg = (name, def) => {
   return a ? a.slice(name.length + 3) : def;
 };
 const MODE = arg('mode', 'level');
-const PORT = Number(arg('port', 3141));
-if (PORT === 3000 || PORT === 3100) throw new Error('never 3000 (the live game) or 3100 (the preview)');
+const PORT_BASE = Number(arg('port', 3141));
+if (PORT_BASE === 3000 || PORT_BASE === 3100 || PORT_BASE === 3099) throw new Error('never 3000 (the live game) or 3100 (the preview)');
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = resolve(ROOT, arg('out', '.shots/music'));
 /** The menu music under this at the speaker is music nobody hears (the bar of the check). */
@@ -43,6 +44,9 @@ const MIN_RMS_DB = -34;
 /** Over this at the speaker the music would fight the effects. */
 const MAX_RMS_DB = -20;
 const SR = 48000;
+/** The volume settings a fresh install has (client/src/core/settings.js): what the level is measured at. */
+const DEFAULTS = { volMaster: 0.8, volEffects: 1, volAmbience: 0.7, volMusic: 0.35, volUi: 0.8, muted: false };
+mkdirSync(OUT, { recursive: true });
 
 // ------------------------------------------------------------------ the level page ----
 // The real modules, imported as they are: the graph, the mix table and the slot gains.
@@ -81,9 +85,10 @@ window.__levels = async ({ manifest, volumes, seconds }) => {
     const len = Math.max(1, Math.min(decoded.duration, seconds));
     const oac = new OfflineAudioContext(2, Math.ceil(len * SR), SR);
     const graph = createGraph(oac);
-    const busGains = { body: busVolume('weapons', volumes) };
-    for (const b of BUSES) busGains[b] = busVolume(b, volumes);
-    graph.prime(masterVolume(volumes), busGains, 0);
+    const vol = volumes || DEFAULTS;
+    const busGains = { body: busVolume('weapons', vol) };
+    for (const b of BUSES) busGains[b] = busVolume(b, vol);
+    graph.prime(masterVolume(vol), busGains, 0);
     const src = oac.createBufferSource();
     src.buffer = decoded;
     const gain = oac.createGain();
@@ -107,6 +112,7 @@ window.__ready = true;
 const MIME = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.wav': 'audio/wav', '.webm': 'audio/webm', '.html': 'text/html' };
 /** The checkout over http: the client modules and the music files. */
 function serveFiles() {
+  const PORT = PORT_BASE;
   return createServer(async (req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1:' + PORT);
     if (url.pathname === '/' || url.pathname === '/music.html') {
@@ -151,11 +157,9 @@ async function levelMode() {
     page.on('pageerror', (e) => console.log('[pageerror] ' + e.message));
     await page.goto('http://127.0.0.1:' + PORT + '/music.html', { waitUntil: 'load', timeout: 60000 });
     await page.waitForFunction('window.__ready === true', null, { timeout: 30000 });
-    const levels = await page.evaluate((o) => window.__levels(o), { manifest, volumes: null, seconds: 12 });
-    report.volumes = await page.evaluate(() => {
-      const s = { volMaster: 0.8, volEffects: 1, volAmbience: 0.7, volMusic: 0.35, volUi: 0.8, muted: false };
-      return s;
-    });
+    const levels = await page.evaluate((o) => window.__levels(o), { manifest, volumes: DEFAULTS, seconds: 12 });
+    report.volumes = DEFAULTS;
+    console.log('the volumes of a fresh install: ' + JSON.stringify(DEFAULTS));
     console.log('slot        file RMS / peak      at the speaker RMS / peak    attenuation');
     let failed = false;
     for (const slot of slots) {
@@ -181,6 +185,7 @@ async function levelMode() {
 
 // ---------------------------------------------------------------------- the live mode ----
 async function liveMode() {
+  const PORT = PORT_BASE + 1;
   const { createServer: createVite } = await import('vite');
   const vite = await createVite({ configFile: resolve(ROOT, 'vite.config.js'), server: { port: PORT, strictPort: true, host: '127.0.0.1' }, logLevel: 'warn' });
   await vite.listen();
@@ -273,5 +278,7 @@ async function liveMode() {
   return failed ? 1 : 0;
 }
 
-const code = MODE === 'live' ? await liveMode() : await levelMode();
+let code = 0;
+if (MODE === 'level' || MODE === 'both') code |= await levelMode();
+if (MODE === 'live' || MODE === 'both') code |= await liveMode();
 process.exit(code);
