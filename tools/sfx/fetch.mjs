@@ -28,8 +28,10 @@ const OUT = opt('--out') || opt('--sources');
 const GROUP = opt('--group', 'world');
 /** --set sting: the stings of 2026-12-06; --set main: every recipe outside the world's block. */
 const SET = opt('--set', null);
+/** --keys a,b: only these source keys (the ones a new recipe reads, without the whole block). */
+const KEYS = opt('--keys', null);
 if (!OUT) {
-  console.error('usage: node tools/sfx/fetch.mjs --out <dir> [--group world] [--set sting|main]');
+  console.error('usage: node tools/sfx/fetch.mjs --out <dir> [--group world] [--set sting|main] [--keys a,b]');
   process.exit(2);
 }
 const UA = { 'User-Agent': 'Mozilla/5.0 (unkneel sfx build)' };
@@ -81,7 +83,9 @@ function recipesFor() {
   return RECIPES.filter((r) => r.group === GROUP);
 }
 
-const keys = [...new Set(recipesFor().flatMap((r) => r.sources))];
+const keys = KEYS
+  ? KEYS.split(',').map((k) => k.trim()).filter(Boolean)
+  : [...new Set(recipesFor().flatMap((r) => r.sources))];
 const packs = new Set();
 let fetched = 0;
 for (const key of keys) {

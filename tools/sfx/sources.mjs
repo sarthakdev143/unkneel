@@ -151,6 +151,25 @@ export const SOURCES = {
   distHunt: wfs(842326, 'iainmccurdy', 3655844, 'Distant Gunfire', 'distant:longbow: two shots of distant gunfire, a boar hunt in Provence'),
   distM110: wfs(815476, 'qubodup', 71257, 'Sniper Shot Echoey', 'distant:warden: an M110 (7.62 NATO) at a sniper competition, its echo (US Army footage, public domain)'),
   distShotguns: wfs(435411, 'moosegravy', 6138164, 'Side by side multiple shooters.wav', 'distant:hammer: shotguns at a pheasant shoot, from various shooters at varying distances'),
+  // ---- the far reports' second pool (2026-12-29: the owner: "many of them are repeatative and boring") ----
+  // The five recordings above carried nine far reports between them, so a match heard the same two takes
+  // again and again. These fourteen are a second pool: each one's page names CC0 1.0 and nothing else
+  // (read on the page on 2026-12-29), and most of them hold several shots, so each far report can take
+  // a different one.
+  distRange9mm: wfs(377786, 'johanwestling', 4817223, 'gun_.22mm_7.5mm_9mm_close_single_shots_m10.wav', 'distant:vesper, p9 and judge: the 9 mm range session\'s other single shots'),
+  distPistolMid: wfs(675649, 'craigsmith', 2524442, 'S19-17 Exterior pistol shots; medium distance.wav', 'distant:p9 and judge: exterior pistol shots at a medium distance'),
+  distPistolSet: wfs(825955, 'MalikArsYasakani', 16860678, 'Pistol Shot Sounds', 'distant:vesper and judge: a set of pistol shots'),
+  distPistolFar: wfs(385812, 'morganpurkis', 5937039, 'Single Distant Pistol Gunshot.wav', 'distant:vesper and p9: a single distant pistol gunshot'),
+  distRifleNat: wfs(486063, 'craigsmith', 2524442, 'R12-09-Rifle Shots, Natural Reverb.wav', 'distant:kr7, warden and meridian: rifle shots with a natural reverb'),
+  distRifleBoom: wfs(438579, 'craigsmith', 2524442, 'G35-14-Booming Rifle Blasts.wav', 'distant:warden, meridian and longbow: booming rifle blasts'),
+  distSemi: wfs(421710, 'SuperPhat', 7542558, 'SemiAutoRifleShot.wav', 'distant:kr7, vesper and meridian: a semi-automatic rifle shot'),
+  distGunShot: wfs(794816, 'Waqar.khan', 17087671, 'A_Gun_shot', 'distant:kr7: a gun shot'),
+  distBurst: wfs(337242, 'adrilahan', 3221261, 'Distant Three Round Burst', 'distant:bulwark: a distant three round burst (the cadence of a machine gun)'),
+  distShotgunWar: wfs(751279, 'Julien_Matthey', 1535323, 'JM_WEAPON_Shotgun 01 - Multiple shots (war scene ambience distant)', 'distant:hammer: a war scene\'s distant shotgun shots'),
+  distVeryFar: wfs(431828, 'moosegravy', 6138164, 'Very distant shot.wav', 'distant:hammer and longbow: a very distant shot'),
+  distWoods: wfs(274745, 'ameslynn', 3556036, 'Shots in the woods.wav', 'distant:kr7, warden, bulwark and meridian: shots in the woods'),
+  distBigReverb: wfs(164668, 'deleted_user_2104797', 2104797, 'Gun_big_reverb 3.wav', 'distant:longbow and warden: a gunshot in a big reverb'),
+  distGunFar1: wfs(384717, 'morganpurkis', 5937039, 'Distant Gunshot 1.wav', 'distant:meridian: a distant gunshot'),
   dogEcho: wfs(453433, 'kyles', 612689, 'dog barks far echo.flac', 'amb:dog: dog barks far off, with echo'),
   dogFar: wfs(440865, 'v23', 1751509, 'Angry big dog barking - Far [d15].wav', 'amb:dog: a big dog barking, 30-40 m away'),
   dynamiteFar: wfs(251401, 'felix.blume', 1661766, 'Dynamite explosion in the mountain', 'explosion:frag_far: dynamite blasting rock on a mountain road, its echoes'),
