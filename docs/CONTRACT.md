@@ -1458,8 +1458,6 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} volAmbience       0..1 ambience (wind, machinery, room tone), default 0.7
  * @property {number} volMusic          0..1 music only: the menu and the match's (reactive, 9.11); the stings follow volEffects; default 0.35
  * @property {number} volUi             0..1, default 0.8
- * @property {number} volVoice          0..1, default 0.8: the barks (streaks, 9.11)
- * @property {number} volAnnouncer      0..1, default 0.8: the medal announcer (streaks, 9.11)
  * @property {boolean} muted            default false
  * @property {'auto'|'low'|'medium'|'high'|'ultra'} quality  default 'auto'
  * @property {boolean} adsToggle        false = hold to aim (default)

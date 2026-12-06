@@ -429,7 +429,7 @@ test('copy: tips are real sentences that agree with the catalogue, every setting
   }
   const loadout = TIPS.find((t) => /loadout/i.test(t));
   assert.match(loadout, /while dead, before the match, or just after you spawn/, 'when L opens the loadout (the HUD\'s rule, the spawn swap window included)');
-  for (const key of ['sensitivity', 'adsSensitivity', 'invertY', 'adsToggle', 'crouchToggle', 'fov', 'quality', 'showFps', 'showPing', 'hudSize', 'volMaster', 'volEffects', 'volAmbience', 'volMusic', 'volUi', 'volVoice', 'volAnnouncer', 'muted', 'soundCheck',
+  for (const key of ['sensitivity', 'adsSensitivity', 'invertY', 'adsToggle', 'crouchToggle', 'fov', 'quality', 'showFps', 'showPing', 'hudSize', 'volMaster', 'volEffects', 'volAmbience', 'volMusic', 'volUi', 'muted', 'soundCheck',
     'crosshairPreview', 'crosshairStyle', 'crosshairColor', 'crosshairSize', 'crosshairThickness', 'crosshairGap', 'crosshairDynamic', 'crosshairOutline',
     'crosshairOutlineOpacity', 'crosshairDot', 'crosshairDotSize', 'crosshairOpacity', 'crosshairHitColor', 'crosshairCode', 'scopeSurround']) {
     assert.ok(SETTING_NOTES[key] && SETTING_NOTES[key].length > 10, `setting "${key}" has no explanatory note`);
