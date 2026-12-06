@@ -153,6 +153,7 @@ async function levelMode() {
   await new Promise((r) => server.listen(PORT, '127.0.0.1', r));
   const browser = await chromium.launch({ executablePath: chromePath(), headless: true, args: ['--headless=new', '--mute-audio', ...glArgs()] });
   const report = { slots: {}, volumes: null };
+  let failed = false;
   try {
     const page = await browser.newPage();
     page.on('pageerror', (e) => console.log('[pageerror] ' + e.message));
@@ -162,7 +163,6 @@ async function levelMode() {
     report.volumes = DEFAULTS;
     console.log('the volumes of a fresh install: ' + JSON.stringify(DEFAULTS));
     console.log('slot        file RMS / peak      at the speaker RMS / peak    attenuation');
-    let failed = false;
     for (const slot of slots) {
       const m = levels[slot];
       if (!m || m.error) { console.log(slot.padEnd(10) + ' ERROR ' + (m ? m.error : 'no measurement')); failed = true; continue; }

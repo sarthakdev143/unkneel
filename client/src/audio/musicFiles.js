@@ -22,9 +22,16 @@ export const MUSIC_SLOTS = Object.freeze(['menu', 'match', 'victory', 'defeat', 
 /** The reactive in-match slots (musicIntensity.js INTENSITIES). */
 export const REACTIVE_SLOTS = Object.freeze(['calm', 'lift', 'final']);
 export const MUSIC_EXTENSIONS = Object.freeze(['.ogg', '.opus', '.m4a', '.mp3', '.webm', '.flac', '.wav']);
-/** Level of each slot on the music bus: produced tracks are mastered far louder than the synth. */
-export const MUSIC_FILE_GAIN = Object.freeze({ menu: 0.42, match: 0.2, victory: 0.5, defeat: 0.5, calm: 0.22, lift: 0.22, final: 0.22 });
+/**
+ * Level of each slot on the music bus: the balance between the moments, not the loudness.
+ * The tracks are mastered loud (their peaks are about -1.5 dBFS), so 1.0 is the reference: the
+ * menu, the victory and the end of a match sit at it, the beds of a match a little under it.
+ * The loudness in the mix is the Music slider (a straight line, mix.js musicGain) and the master.
+ */
+export const MUSIC_FILE_GAIN = Object.freeze({ menu: 1.0, match: 0.85, victory: 1.0, defeat: 0.9, calm: 0.8, lift: 0.9, final: 1.0 });
 
+/** How often a track the browser refuses is tried again before it is left to the fallback. */
+const REFUSALS = 3;
 const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9._ -]{0,79}$/;
 const SAFE_STAMP = /^[a-z0-9]{1,24}$/;
 
@@ -95,6 +102,8 @@ export function createMusicFiles(deps) {
   let waiters = [];
   /** @type {Set<string>} slots whose file failed to play: never tried again this session */
   const broken = new Set();
+  /** @type {Map<string, number>} slot -> how often the browser refused to play its file */
+  const refusedCount = new Map();
   /** @type {{slot: string, el: HTMLAudioElement, src: AudioNode, gain: GainNode}|null} */
   let current = null;
 
@@ -123,6 +132,50 @@ export function createMusicFiles(deps) {
         // already gone
       }
     }, after);
+  }
+
+  /**
+   * Start (or start again) a track's element: the fade up and the play. A play the browser refuses
+   * (its autoplay policy) is not a broken file: the element is kept and tried again, so a music
+   * refused once is not silent for the rest of the session.
+   * @param {{slot: string, el: HTMLAudioElement, src: AudioNode, gain: GainNode}} c
+   * @param {number} fade seconds
+   */
+  function startElement(c, fade) {
+    const t = ac.currentTime;
+    try {
+      c.gain.gain.cancelScheduledValues(t);
+      c.gain.gain.setValueAtTime(c.gain.gain.value, t);
+      c.gain.gain.setTargetAtTime(MUSIC_FILE_GAIN[c.slot] ?? 0.4, t, Math.max(0.02, fade / 3));
+    } catch {
+      // the context is closed
+    }
+    let p = null;
+    try {
+      p = c.el.play();
+    } catch (err) {
+      refused(c, err);
+      return;
+    }
+    if (p && typeof p.then === 'function') p.then(() => refusedCount.delete(c.slot), (err) => refused(c, err));
+  }
+
+  /** The browser refused to play the track: try again a few times, then leave it to the fallback. */
+  function refused(c, err) {
+    const n = (refusedCount.get(c.slot) || 0) + 1;
+    refusedCount.set(c.slot, n);
+    onError(new Error(`the browser refused to play the music for "${c.slot}" (${err && err.name ? err.name : err})`));
+    if (n > REFUSALS) {
+      // it is not going to play: the slot is left to the fallback (the synthesised theme)
+      broken.add(c.slot);
+      if (current === c) current = null;
+      release(c, 0);
+      return;
+    }
+    setTimeout(() => {
+      if (current !== c) return;
+      startElement(c, 0.5);
+    }, 400);
   }
 
   const api = {
@@ -168,7 +221,14 @@ export function createMusicFiles(deps) {
      * @param {string|null} slot @param {number} [fade] seconds
      */
     play(slot, fade = 1.5) {
-      if (current && current.slot === slot) return;
+      if (current && current.slot === slot) {
+        // The same track. It plays unless the browser refused it (its autoplay policy) or the element
+        // stopped: then it is started again on the same element, so a music refused once is not
+        // silent for the rest of the session.
+        if (!current.el.paused) return;
+        startElement(current, fade);
+        return;
+      }
       api.stop(fade);
       if (!slot || !api.has(slot) || typeof ac.createMediaElementSource !== 'function') return;
       try {
@@ -181,9 +241,6 @@ export function createMusicFiles(deps) {
         gain.gain.value = 0;
         src.connect(gain);
         gain.connect(bus);
-        const t = ac.currentTime;
-        gain.gain.setValueAtTime(0, t);
-        gain.gain.setTargetAtTime(MUSIC_FILE_GAIN[slot] ?? 0.4, t, Math.max(0.02, fade / 3));
         const c = { slot, el, src, gain };
         current = c;
         el.addEventListener('error', () => {
@@ -192,8 +249,7 @@ export function createMusicFiles(deps) {
           if (current === c) current = null;
           release(c, 0);
         });
-        const p = el.play();
-        if (p && typeof p.catch === 'function') p.catch(() => {});
+        startElement(c, fade);
       } catch (err) {
         broken.add(slot);
         onError(err);

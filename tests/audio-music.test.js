@@ -6,7 +6,7 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { scanMusic } from '../tools/music.mjs';
-import { createMusicFiles, parseManifest, MUSIC_SLOTS, MUSIC_FILE_GAIN } from '../client/src/audio/musicFiles.js';
+import { createMusicFiles, parseManifest, MUSIC_SLOTS, MUSIC_FILE_GAIN, REACTIVE_SLOTS } from '../client/src/audio/musicFiles.js';
 
 test('the manifest lists one file per known slot, preferring the better codec', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'breachline-music-'));
@@ -105,6 +105,60 @@ test('the player waits for the manifest, streams the slot it is asked for and fa
   f.made[1].listeners.error();
   assert.equal(music.playing(), null);
   assert.equal(music.has('victory'), false);
+});
+
+test('the music is loud enough to hear: the chain from the file to the speaker', async () => {
+  const { busVolume, masterVolume } = await import('../client/src/audio/mix.js');
+  const { createSettings } = await import('../client/src/core/settings.js');
+  const defaults = createSettings({ storage: null }).defaults;
+  // From the file to the speaker: the slot gain, the Music slider and the master (the graph's own
+  // trim and the compressor take a little more). The tracks are mastered loud, so the menu track
+  // must not lose much on the way: it lost 18 dB to the slider's square law alone and the music was
+  // muted (the owner, 2026-12-29: "the music is muted").
+  const chain = MUSIC_FILE_GAIN.menu * busVolume('music', defaults) * masterVolume(defaults);
+  const db = 20 * Math.log10(chain);
+  assert.ok(db > -20 && db < -8, `the menu music is ${db.toFixed(1)} dB from the file to the speaker`);
+  // The Music slider is a straight line, the other sliders a square law (CONTRACT 9.11).
+  assert.equal(busVolume('music', { volMusic: 0.5 }), 0.5);
+  assert.equal(busVolume('music', { volMusic: 0 }), 0, 'zero is silence');
+  // The beds of a match sit under the menu, never above it: the music of a match is under the gunfire.
+  for (const s of REACTIVE_SLOTS) assert.ok(MUSIC_FILE_GAIN[s] <= MUSIC_FILE_GAIN.menu, s);
+  assert.ok(MUSIC_FILE_GAIN.menu >= 0.8, 'the menu track is the reference of the balance');
+});
+
+test('a play the browser refuses is tried again, not left silent', async () => {
+  const f = fakeAudio();
+  let refuse = true;
+  const createElement = () => {
+    const el = {
+      src: '', loop: false, preload: '', played: 0, paused: false, listeners: {},
+      play() { this.played++; return refuse ? Promise.reject(new Error('NotAllowedError')) : Promise.resolve(); },
+      pause() { this.paused = true; },
+      load() {},
+      removeAttribute(k) { if (k === 'src') this.src = ''; },
+      addEventListener(t, fn) { this.listeners[t] = fn; },
+    };
+    f.made.push(el);
+    return el;
+  };
+  const errors = [];
+  const music = createMusicFiles({
+    ac: f.ac,
+    bus: f.bus,
+    createElement,
+    fetchImpl: async () => ({ ok: true, json: async () => ({ menu: 'menu.ogg' }) }),
+    onError: (err) => errors.push(err),
+  });
+  music.start();
+  await new Promise((r) => setTimeout(r, 0));
+  music.play('menu', 0.1);
+  await new Promise((r) => setTimeout(r, 700));
+  assert.ok(errors.length >= 1, 'the refusal is reported, not swallowed');
+  assert.ok(f.made[0].played >= 2, 'the track is tried again');
+  refuse = false;
+  await new Promise((r) => setTimeout(r, 700));
+  assert.ok(f.made[0].played >= 3, 'and again until it plays');
+  assert.equal(music.has('menu'), true, 'a refused play is not a broken file');
 });
 
 test('no manifest, or a failing fetch, means no files', async () => {
