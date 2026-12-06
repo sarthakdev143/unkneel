@@ -69,6 +69,28 @@ test('the registry loads without reporting an error', { skip }, () => {
   assert.deepEqual(models.listModels(), [...WEAPON_IDS, ...EQUIPMENT]);
 });
 
+// The scope the shooter looks down (not the HUD overlay's) must be glass the eye can see through
+// (CONTRACT 9.6): the Meridian's 4x drew its eyepiece in the opaque coated glass, so the aim was a black
+// disc in the middle of the picture (the owner, 2026-12-29).
+for (const id of WEAPON_IDS) {
+  const def = WEAPONS[id];
+  if (def.scopeOverlay || (def.optic !== 'scope3x' && def.optic !== 'scope4x')) continue;
+  test(`weapon ${id}: the scope the eye looks down is see-through glass`, { skip }, () => {
+    const model = models.buildWeaponModel(id, { lod: 0 });
+    model.updateMatrixWorld(true);
+    // The lens faces of one finish are merged into one mesh, so the glass is judged by its material.
+    const opaque = [];
+    let seeThrough = 0;
+    model.traverse((o) => {
+      if (!o.isMesh) return;
+      if (/:glass_lens$/.test(o.name)) opaque.push(o.name);
+      if (/:sight_glass$/.test(o.name)) seeThrough++;
+    });
+    assert.ok(seeThrough >= 1, `${id}: the scope has no see-through glass`);
+    assert.deepEqual(opaque, [], `${id}: opaque glass on the sight (${opaque.join(', ')})`);
+  });
+}
+
 for (const id of WEAPON_IDS) {
   for (const lod of [0, 1]) {
     test(`weapon ${id} lod ${lod}: anchors, parts, budgets, length`, { skip }, () => {

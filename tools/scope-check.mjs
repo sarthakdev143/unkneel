@@ -34,7 +34,8 @@ const VIEW = { width: 1280, height: 720 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 mkdirSync(OUT, { recursive: true });
 
-const vite = await createServer({ root: ROOT, server: { port: PORT, strictPort: true }, logLevel: 'warn' });
+// The project's own vite config (root: client), so the dev pages are served where they live (/dev/...).
+const vite = await createServer({ configFile: resolve(ROOT, 'vite.config.js'), server: { port: PORT, strictPort: true, host: '127.0.0.1' }, logLevel: 'warn' });
 await vite.listen();
 const browser = await chromium.launch({
   executablePath: chromePath(),

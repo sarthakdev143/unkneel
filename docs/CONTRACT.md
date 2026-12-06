@@ -6082,6 +6082,13 @@ listModels() -> string[]
 - Red-dot / holo / 3× / 4× optics include a child named `reticle` (emissive, additive, depth-tested
   off against the lens) placed so it sits on the `sight` axis. The 8× scope needs no reticle mesh
   (the HUD overlay draws it).
+- **The glass of a scope the shooter looks down** (the 3× prism and the 4× telescopic sight, the guns
+  whose own model the eye looks through, not the HUD overlay's) is the see-through sight glass at both
+  ends: the eyepiece 8 cm from the eye and the objective, which fills the bore. The opaque coated
+  glass (`glass_lens`) dresses a sight's body, never the glass between the eye and the world: an
+  opaque eyepiece is a black disc in the middle of the aim (the owner's report, 2026-12-29, the
+  Meridian's 4×). `tools/scope-check.mjs` photographs every scoped gun at full ADS and measures the
+  luma at the centre of the picture; `tests/weaponmodels-models.test.js` holds the glass itself.
 - Materials through `ctx.materials.getFinish` when available. Reads: `ctx.materials`. No events.
 - Budget: building any model ≤ 30 ms the first time, ≤ 2 ms afterwards.
 
