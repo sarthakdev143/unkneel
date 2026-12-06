@@ -1240,8 +1240,10 @@ async function propBlast(m, name) {
   shooter.state.ammo[0] = WEAPONS.kr7.magSize;
   shooter.state.slot = 0;
   shooter.state.spawnProt = 0;
-  // The camera watches the car from over its shoulder.
-  const cam = { x: target.c.x + 6, y: target.c.y + 2.4, z: target.c.z + 6 };
+  // The camera on the shootor's side of the car: the one side with a clear line to it (the harness proved
+  // it), a step back from the car's near face, so the car and the blast are in the open.
+  const f = 0.45;
+  const cam = { x: target.c.x + (target.sx - target.c.x) * f, y: target.c.y + 1.7, z: target.c.z + (target.sz - target.c.z) * f };
   await spectate(page, {
     ...cam,
     yaw: yawFromDir(target.c.x - cam.x, target.c.z - cam.z),
