@@ -142,6 +142,7 @@ const fixed = (v, n = 1) => (Number.isFinite(v) ? v.toFixed(n) : String(v));
 
 // --------------------------------------------------------------------- the level mode ----
 async function levelMode() {
+  const PORT = PORT_BASE;
   const manifest = scanMusic();
   const slots = Object.keys(manifest).filter((k) => k !== 'v' && k !== 'tempo');
   if (!slots.length) {
