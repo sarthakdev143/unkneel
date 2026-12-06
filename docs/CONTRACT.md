@@ -3620,6 +3620,9 @@ not random: a prop's own hit points (`PropDef.hp`, 13.5) and the damage a bullet
   a shotgun blast one. The damage is the bullet's own damage at that distance, after the
   penetrations it went through. One pellet counts a prop once (a car has several boxes); the pellets
   of a shotgun add up.
+- **In Training.** The range is the client's own authority (9.3 "Offline sessions"), and it keeps the
+  props' hit points the same way: a car on the range is shot until it goes up, its wreck stops a player and
+  not a bullet, and its blast is heard.
 - **When it goes up.** Its hit points are gone: the prop is hollowed (`SOLID.HOLLOW`, 5.1), it makes
   its blast (`PROP_BLAST`, scaled by the prop's own `blast`), everyone hears it, and the `propblown`
   event (23) says which prop burnt, where and who set it off (the player whose shot hit it last).
@@ -3636,7 +3639,8 @@ not random: a prop's own hit points (`PropDef.hp`, 13.5) and the damage a bullet
   in a browser: the blast and its smoke are the picture, the server marks the car as burnt, and the
   client's own world is hollow - a bullet goes through the wreck, a player does not; its CI leg `props`),
   and `tests/prop-damage.test.js` (the hit points, the hollow wreck, the blast and its credit, and that a
-  prop without hit points cannot be destroyed).
+  prop without hit points cannot be destroyed) and `tests/netplay-training-inline.test.js` (the training
+  range's own authority: a car there is shot until it goes up, and its wreck is hollow).
 
 ### 6.5 Bots: lifecycle on the server
 

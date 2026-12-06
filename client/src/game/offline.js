@@ -1,6 +1,7 @@
 // An offline session (CONTRACT 9.3 "Offline sessions": Training, and ?offline=1): a match without a
 // server. The client is its own authority: it fabricates the room and a LIVE match, spawns the
-// local player, resolves its shots, knife and grenades against the dummies and
+// local player, resolves its shots, knife and grenades against the dummies, the props
+// (6.4b: a car on the range is shot until it goes up) and
 // against itself, and respawns whoever died. Everything it decides is phrased
 // as the authoritative events a server would send and goes through
 // serverEvents.js, so every other module sees exactly what it sees online.
@@ -14,15 +15,17 @@
 import {
   DT, PHASE, TEAM, PFLAG, ZONE, HIT_KIND, RAY, SCORE, MAX_PLAYERS, HEALTH_MAX, REGEN_DELAY, REGEN_RATE, RESPAWN_DELAY, RESPAWN_HOLD_MAX,
   SPAWN_PROTECTION, SPAWN_SWAP_MS, KILL_PLANE_MARGIN, PROJECTILE_RADIUS, MULTIKILL_WINDOW, REVENGE_WINDOW, SWEEP_EVERY_KILLS, SWEEP_DURATION, MOVE,
+  PROP_BLAST, PROP_DAMAGE_SCALE,
 } from '../../../shared/constants.js';
 import { createKillFacts, decideMedals } from '../../../shared/medals.js';
 import { defaultRoomSettings } from '../../../shared/protocol.js';
 import { WEAPONS, EQUIPMENT, weaponIndex, equipmentIndex, causeIndex, meleeParams } from '../../../shared/weapons.js';
-import { computeDamage, explosionDamage, meleeDamage, meleeTarget } from '../../../shared/ballistics.js';
+import { PROPS } from '../../../shared/props.js';
+import { computeDamage, explosionDamage, meleeDamage, meleeTarget, spreadDirection } from '../../../shared/ballistics.js';
 import { resetForSpawn, killPlayerState, createPlayerState } from '../../../shared/playerState.js';
 import { chestHeight, getEyePos, zoneCenter } from '../../../shared/pose.js';
 import { dirFromAngles } from '../../../shared/math.js';
-import { createRayHit, createMoveResult } from '../../../shared/sim/world.js';
+import { createRayHit, createMoveResult, createBulletTrace } from '../../../shared/sim/world.js';
 import { loadMap, defaultMapId } from '../../../shared/maps/index.js';
 
 const LOCAL_ID = 1;
@@ -36,6 +39,9 @@ const _strafe = createMoveResult();
 /** The knife lab's walking target goes to and fro over this many seconds (knifeLab.js KNIFE_PIT walk). */
 const WALK_PERIOD = 7;
 const _placed = createMoveResult();
+/** The world trace of one shot (the server's own trace: the props take the same damage). */
+const _trace = createBulletTrace();
+const _dir = { x: 0, y: 0, z: 0 };
 /** Training's range (Home's TRAINING, CONTRACT 9.3): the test range, five moving hostile targets, the knife targets. */
 export const TRAINING = Object.freeze({ map: 'testrange', dummies: 5, moving: true, hostile: true, knife: true });
 /** Offline sessions this page has fabricated: each match's id is -n, never a server's nor the last one's. */
@@ -56,6 +62,9 @@ export function createOfflineAuthority(g) {
   const ray = createRayHit();
   /** Per-shot damage tally: [dummy, damage, best pellet damage, zone, x, y, z]. */
   const tally = [];
+  /** The props' hit points (CONTRACT 6.4b), and the ones that have burnt: this authority's own. */
+  const propHp = new Map();
+  const destroyedProps = new Set();
   /** The knife's candidates (meleeTarget): dummies that can be hurt, their feet, their stance (they stand). */
   const knife = { index: -1, x: 0, y: 0, z: 0, dist: 0 };
   const knifeTargets = new Array(MAX_PLAYERS).fill(null);
@@ -129,6 +138,8 @@ export function createOfflineAuthority(g) {
     const players = [{ id: LOCAL_ID, name: ctx.settings.get('callsign') || 'Operator', team: TEAM.ALPHA, isBot: false, isHost: true, loadout: kit, ping: 0, loaded: true }];
     dummies.length = 0;
     rows.clear();
+    propHp.clear();
+    destroyedProps.clear();
     rows.set(LOCAL_ID, { id: LOCAL_ID, kills: 0, deaths: 0, assists: 0, score: 0, ping: 0, streak: 0 });
     for (let i = 0; i < count; i++) {
       const sp = spots[i];
@@ -318,6 +329,79 @@ export function createOfflineAuthority(g) {
       }
     }
     for (const e of tally) damageDummy(e.d, Math.round(e.dmg), def.id, e.zone, e.x, e.y, e.z, shot.ox, shot.oy, shot.oz);
+    // The props this shot hit (CONTRACT 6.4b): the same world trace the server does, pellet by pellet,
+    // so a car takes here exactly the damage it would take online. The multiplier is the one the bullet
+    // carried INTO the prop, not what was left of it.
+    const props = new Map();
+    for (let i = 0; i < shot.pellets; i++) {
+      spreadDirection(_dir, shot.yaw, shot.pitch, shot.spread, shot.seed, i);
+      ctx.world.traceBullet(shot.ox, shot.oy, shot.oz, _dir.x, _dir.y, _dir.z, def.maxRange, def.penPower, _trace);
+      let mul = 1;
+      for (let k = 0; k < _trace.count; k++) {
+        const imp = _trace.impacts[k];
+        const solid = ctx.world.solids[imp.solid];
+        if (!imp.exit && solid && solid.kind === 'prop') {
+          const amount = computeDamage(def, imp.t, ZONE.BODY, mul) * PROP_DAMAGE_SCALE;
+          props.set(solid.prop, (props.get(solid.prop) || 0) + amount);
+        }
+        mul = imp.mul;
+      }
+    }
+    for (const [index, amount] of props) damageProp(index, amount);
+  }
+
+  /**
+   * A bullet that hit a prop (CONTRACT 6.4b): the prop takes a share of the round's damage, and when
+   * its hit points are gone it goes up - its solid stops stopping bullets, its blast hurts what is near
+   * it, and the credit is the player whose shot set it off.
+   * @param {number} index the map's prop index @param {number} amount
+   */
+  function damageProp(index, amount) {
+    if (destroyedProps.has(index)) return;
+    const prop = ctx.mapDef?.props?.[index];
+    const def = prop ? PROPS[prop.type] : null;
+    if (!def || !def.hp) return;
+    const left = (propHp.get(index) ?? def.hp) - amount;
+    if (left > 0) {
+      propHp.set(index, left);
+      return;
+    }
+    propHp.delete(index);
+    destroyedProps.add(index);
+    blowProp(index, prop, def);
+  }
+
+  /**
+   * The prop goes up: the event (the client hollows its own world and plays the blast), and the blast
+   * itself - what is near it takes the damage, by distance and by how much of the body it can reach.
+   * @param {number} index the map's prop index @param {any} prop the map's prop @param {any} def its definition
+   */
+  function blowProp(index, prop, def) {
+    const y = prop.y + Math.min(def.size[1], 2.2) * 0.5;
+    emit({ type: 'propblown', prop: index, x: prop.x, y, z: prop.z, by: LOCAL_ID });
+    const blast = {
+      radius: PROP_BLAST.radius * def.blast,
+      innerRadius: PROP_BLAST.innerRadius * def.blast,
+      maxDamage: PROP_BLAST.maxDamage * def.blast,
+      minDamage: PROP_BLAST.minDamage * def.blast,
+    };
+    for (const d of dummies) {
+      if (!d.alive || !d.enemy) continue;
+      const chest = d.y + chestHeight(0);
+      const dist = Math.hypot(d.x - prop.x, chest - y, d.z - prop.z);
+      if (dist >= blast.radius) continue;
+      const open = exposure(prop.x, y, prop.z, d.x, d.y, d.z, 0, d.yaw, 0);
+      damageDummy(d, Math.round(explosionDamage(blast, dist, open)), 'prop', ZONE.NONE, d.x, chest, d.z, prop.x, y, prop.z);
+    }
+    const s = local();
+    if (g.local.hasEntity() && s.alive) {
+      zoneCenter(zonePt, s.x, s.y, s.z, s.crouchT, ZONE.TORSO, s.yaw, s.lean);
+      const dist = Math.hypot(zonePt.x - prop.x, zonePt.y - y, zonePt.z - prop.z);
+      if (dist < blast.radius) {
+        const open = exposure(prop.x, y, prop.z, s.x, s.y, s.z, s.crouchT, s.yaw, s.lean);
+        damageLocal(Math.round(explosionDamage(blast, dist, open)), LOCAL_ID, 'prop', zonePt.x, zonePt.y, zonePt.z, prop.x, y, prop.z);
+      }
+    }
   }
 
   /**

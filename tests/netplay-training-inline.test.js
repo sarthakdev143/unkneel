@@ -10,7 +10,8 @@ import { createFakeCtx, createMiniServer, createLink } from '../client/src/game/
 import { TRAINING_FAILED } from '../client/src/core/sessionKind.js';
 import { EV } from '../shared/events.js';
 import { C2S, S2C } from '../shared/protocol.js';
-import { TEAM, TICK_MS, BUTTON, ERR } from '../shared/constants.js';
+import { TEAM, TICK_MS, BUTTON, ERR, RAY } from '../shared/constants.js';
+import { yawFromDir, pitchFromDir } from '../shared/math.js';
 import { loadMap } from '../shared/maps/index.js';
 import { createWorld } from '../shared/sim/world.js';
 import { simStatus } from '../shared/simStatus.js';
@@ -198,6 +199,49 @@ test('Training left while its authority starts (its map and the knife targets ch
   assert.equal(h.errors.length, 0);
 });
 
+
+test('Training: a car on the range is shot until it goes up (this authority keeps its own hit points, 6.4b)', { skip: needSim }, async () => {
+  const p = onlinePage();
+  const { h, game } = p;
+  p.openTraining();
+  await p.untilLoading();
+  h.finishLoading(world, mapDef);
+  p.run(3);
+  const index = mapDef.props.findIndex((x) => x.type === 'cargo_truck');
+  assert.ok(index >= 0, 'the range has a cargo truck');
+  const prop = mapDef.props[index];
+  const at = { x: prop.x, y: prop.y + 1.2, z: prop.z };
+  const box = (x, y, z) => [x - 0.1, y - 0.1, z - 0.1, x + 0.1, y + 0.1, z + 0.1];
+  assert.equal(world.overlapBox(...box(at.x, at.y, at.z), RAY.SHOT), true, 'the truck stops a bullet');
+  // Turn towards it: the look deltas, a closed loop (the recoil kick moves the aim while firing).
+  const look = (wantYaw, wantPitch) => {
+    for (let i = 0; i < 40; i++) {
+      const v = game.getLocalView();
+      let dy = wantYaw - v.yaw;
+      while (dy > Math.PI) dy -= 2 * Math.PI;
+      while (dy < -Math.PI) dy += 2 * Math.PI;
+      const dp = wantPitch - v.pitch;
+      if (Math.abs(dy) < 0.004 && Math.abs(dp) < 0.004) return true;
+      h.input.dx = -dy / 0.0022;
+      h.input.dy = -dp / 0.0022;
+      p.frame();
+    }
+    return false;
+  };
+  let boom = null;
+  for (let i = 0; i < 400 && !boom; i++) {
+    const v = game.getLocalView();
+    look(yawFromDir(at.x - v.x, at.z - v.z), pitchFromDir(at.x - v.x, at.y - v.y, at.z - v.z));
+    h.input.buttons = BUTTON.FIRE;
+    p.frame();
+    boom = h.log.find((e) => e.name === EV.EXPLOSION && e.payload && e.payload.kind === 'prop') || null;
+  }
+  h.input.buttons = 0;
+  assert.ok(boom, 'the truck went up');
+  assert.equal(world.overlapBox(...box(at.x, at.y, at.z), RAY.SHOT), false, 'and a bullet goes through the wreck');
+  assert.equal(world.overlapBox(...box(at.x, at.y, at.z), RAY.PLAYER), true, 'but the wreck is still cover');
+  assert.equal(h.errors.length, 0, 'no page error');
+});
 test('Training then PLAY: the online match is the server\'s again (LOADED sent, input sent, no targets, no local resolution)', { skip: needSim }, async () => {
   const p = onlinePage();
   const { h, game, server, link } = p;
