@@ -3848,6 +3848,40 @@ test('polish 3: one word for the score: the header and the scoreboard say "First
   h.ok();
 });
 
+test('the master at zero is silence too: the line says so when the slider crosses it, and when a match goes live', opts, () => {
+  const h = harness();
+  const line = () => (h.has('hud-status', 'is-on') ? `${h.text('hud-status__title')}|${h.text('hud-status__sub')}` : '');
+  // The master slider at zero: the game is silent, and it says so (the owner heard silence and nothing else).
+  h.ctx.settings.set('volMaster', 0);
+  h.frames(1);
+  assert.equal(line(), 'Sound off|Turn it up in Settings');
+  h.ctx.settings.set('volMaster', 0.4);
+  h.frames(1);
+  assert.equal(line(), 'Sound on|', 'the sound is back');
+  // A slider that moves inside the silent range says nothing again (one line, not a stream of them).
+  h.ctx.settings.set('volMaster', 0);
+  h.frames(1);
+  h.ctx.settings.set('volMaster', 0.2);
+  h.frames(1);
+  h.ctx.settings.set('volMaster', 0.3);
+  h.frames(1);
+  // A match going live with the master at zero says it too, after 'Match live'.
+  const m = harness({ settings: { volMaster: 0 } });
+  m.game.phase = PHASE.LIVE;
+  m.game.timeLeft = 600000;
+  m.env.appState = 'live';
+  m.emit(EV.PHASE_CHANGED, { phase: PHASE.LIVE, prev: PHASE.PREROUND, endsAt: 0 });
+  assert.deepEqual(lineRun(m), ['Match live', 'Sound off']);
+  // A game with sound says nothing about it.
+  const n = harness({ settings: { volMaster: 0.8 } });
+  n.game.phase = PHASE.LIVE;
+  n.game.timeLeft = 600000;
+  n.env.appState = 'live';
+  n.emit(EV.PHASE_CHANGED, { phase: PHASE.LIVE, prev: PHASE.PREROUND, endsAt: 0 });
+  assert.deepEqual(lineRun(n), ['Match live']);
+  h.ok();
+});
+
 test('polish 3: with mute unbound (the default) the Sound off line points to Settings; a key the player bound is named', opts, () => {
   const h = harness();
   const line = () => (h.has('hud-status', 'is-on') ? `${h.text('hud-status__title')}|${h.text('hud-status__sub')}` : '');

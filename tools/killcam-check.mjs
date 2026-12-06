@@ -1201,6 +1201,22 @@ async function propBlast(m, name) {
   }
   rec.prop = target.i;
   rec.type = target.p.type;
+  // Only the shooter fights: the other bots stand still, so nobody else disturbs the moment.
+  for (const other of m.bots) if (other !== shooter) stillBrain(other);
+  // The local player is out of the picture: alive (a death card over the blast is no picture of the blast),
+  // and far from the car (the blast cannot reach it).
+  const me = [...match.players.values()].find((p) => !p.room?.isBot);
+  if (me && !me.state.alive) await untilAlive(page, me);
+  if (me) {
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const ax = target.c.x + dx * 26;
+      const az = target.c.z + dz * 26;
+      const ay = groundAt(match.world, ax, target.c.y, az);
+      if (!free(match.world, ax, ay, az)) continue;
+      place(me, { x: ax, y: ay, z: az });
+      break;
+    }
+  }
   // The shooter: a single-pellet gun, in the open, with a clear line at the car.
   place(shooter, { x: target.sx, y: target.sy, z: target.sz });
   shooter.state.weapons[0] = 'kr7';

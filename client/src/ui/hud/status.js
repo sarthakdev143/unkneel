@@ -235,15 +235,29 @@ export function createStatus(hud) {
     }
     // Muted from an earlier session (the M key, Settings): say so, or a match is silent with nothing to tell why
     // (under the card it waits for it, review).
-    if (hud.ctx.settings?.get?.('muted')) announceSound(true);
+    if (isSilent()) announceSound(true, !hud.ctx.settings?.get?.('muted'));
   }
   /**
    * The sound went off or on (a mute key, Settings): one line, with the key that turns it back on, or
    * Settings while mute has none (its default since polish 3, and where there are no bindings to ask).
    */
-  function announceSound(off) {
+  function announceSound(off, atZero = false) {
     const key = boundKey(hud.ctx, 'mute', '');
-    announce('sound', off ? 'Sound off' : 'Sound on', off ? (key ? `${key} to turn it on` : 'Turn it on in Settings') : '', '', 1500);
+    // The master at zero is not the mute key: the line points at the slider, never at a key that is not bound.
+    const sub = off ? (atZero ? 'Turn it up in Settings' : key ? `${key} to turn it on` : 'Turn it on in Settings') : '';
+    announce('sound', off ? 'Sound off' : 'Sound on', sub, '', 1500);
+  }
+  /**
+   * The game is silent: the mute key (or the mute setting), or the master volume at zero (a slider, a stored
+   * setting). A silent game says so on screen: the owner heard a game with no sound and nothing to tell why
+   * (2026-12-30). The master alone is silence: the effects at zero leave the interface sounds.
+   */
+  function isSilent() {
+    const s = hud.ctx.settings;
+    if (!s?.get) return false;
+    if (s.get('muted')) return true;
+    const master = s.get('volMaster');
+    return typeof master === 'number' && !(master > 0);
   }
   // A key rebound or removed in Controls (the pause menu works during the pre-round): read it again.
   hud.on(EV.SETTINGS_CHANGED, (p) => {
@@ -251,6 +265,13 @@ export function createStatus(hud) {
     // The aim feel changed in a match (Settings > Mouse & Aim, from the Pause): say which one is on now.
     if (p && p.key === 'aimFeel' && p.value !== p.prev && hud.isShown()) announce('feel', `Aim feel: ${aimFeelLabel(p.value)}`, '', '', 1500);
     if (p && p.key === 'muted' && p.value !== p.prev && hud.isShown()) announceSound(!!p.value);
+    // The master at zero is silence too: the line says so when the slider crosses it, and when it comes back.
+    if (p && p.key === 'volMaster' && hud.isShown()) {
+      const silentAt = (v) => typeof v === 'number' && !(v > 0);
+      const now = silentAt(p.value);
+      const was = silentAt(p.prev);
+      if (now !== was) announceSound(now, now);
+    }
   });
   hud.on(EV.PHASE_CHANGED, (p) => {
     if (p.phase === PHASE.LIVE && p.prev === PHASE.PREROUND) announceLive();
