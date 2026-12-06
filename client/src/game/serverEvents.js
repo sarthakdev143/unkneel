@@ -10,6 +10,7 @@ import { gunGameWeapon } from '../../../shared/gungame.js';
 import { getSurfaceByIndex } from '../../../shared/materials.js';
 import { createShotEvent, fillRemoteShot } from '../../../shared/simEvents.js';
 import { flashEffect } from '../../../shared/ballistics.js';
+import { killMedals } from '../../../shared/medals.js';
 import { distPointSegment, dirFromAngles } from '../../../shared/math.js';
 
 /** An enemy pellet passing closer than this to the camera is a near miss. */
@@ -237,7 +238,10 @@ export function createServerEvents(g) {
           const head = ev.headshot ? Math.min(SCORE.HEADSHOT, ev.score) : 0;
           if (head > 0) bus.emit(EV.SCORE_POPUP, { points: head, label: 'HEADSHOT', medals: [] });
           bus.emit(EV.SCORE_POPUP, { points: ev.score - head, label: 'KILL', medals: ids });
-          for (const id of ids) bus.emit(EV.MEDAL, { id, name: MEDAL_NAMES[id] || id.toUpperCase() });
+          // One sound for the one stamp: the kill's best medal is the one the HUD shows, so the
+          // moment is heard once, not once per medal on the kill (the owner, 2026-12-07).
+          const best = killMedals(ev.medals | 0, ev.streak | 0).best;
+          if (best) bus.emit(EV.MEDAL, { id: best, name: MEDAL_NAMES[best] || best.toUpperCase() });
         }
         if (ev.assists.includes(you)) bus.emit(EV.SCORE_POPUP, { points: SCORE.ASSIST, label: 'ASSIST', medals: [] });
         return;

@@ -57,6 +57,7 @@ export const SETTING_NOTES = Object.freeze({
   soundCheck: 'Play the feedback sounds at your current levels.',
   volUi: 'Menu and interface sounds.',
   muted: 'Silences the game. M toggles this at any time.',
+  fullscreen: 'Fills the screen when a match starts. F toggles it.',
   crosshairPreview: 'Your crosshair at the centre of the screen. Auto follows the weapon.',
   crosshairStyle: 'Auto: a different figure for each weapon class.',
   crosshairColor: 'Pick a preset, or any colour.',

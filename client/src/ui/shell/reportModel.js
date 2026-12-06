@@ -169,9 +169,12 @@ export function reportWeapons(result, me) {
  * score; one table (FFA, Gun Game) for headshots too.
  * @param {boolean} wide @returns {Array<[string, string, string]>}
  */
-export function boardColumns(wide) {
+export function boardColumns(wide, mode) {
   const cols = [['K', 'Kills', 'kills'], ['D', 'Deaths', 'deaths'], ['A', 'Assists', 'assists']];
   if (wide) cols.push(['HS', 'Headshots', 'headshots']);
+  // Kill Confirmed scores by confirms (the dog tags taken), not by kills: the team's number at the
+  // head of the board is confirms, so the confirms get their own column and the head says so.
+  if (mode === 'killconfirmed') cols.push(['C', 'Confirms', 'confirms']);
   cols.push(['DMG', 'Damage dealt', 'damage'], ['Pts', 'Score', 'score']);
   return cols;
 }

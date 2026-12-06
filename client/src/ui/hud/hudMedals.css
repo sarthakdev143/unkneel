@@ -45,6 +45,26 @@
   background: var(--hud-band);
   padding: 0 calc(var(--hud-px) * 48);
 }
+/* The count line under a life-streak step: what it counts, in words ("5 KILLS WITHOUT DYING").
+   The ladder's names (BACK TO BACK, ON A ROLL) read like the kill medals' names and the two count
+   different things, so the count is spelled out where the step lands. */
+.hud-stamp__count {
+  margin-top: calc(var(--hud-px) * 3);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--hud-text);
+  text-shadow: var(--hud-shadow);
+}
+.hud-stamp__count:empty {
+  display: none;
+}
+
 /* The kill's other medals, in one row: small tracked capitals at the second ink. */
 .hud-stamp__chips {
   margin-top: calc(var(--hud-px) * 4);

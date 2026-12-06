@@ -83,6 +83,9 @@ export function createScoreboard(hud) {
   const left = table(body, 'own');
   const right = table(body, 'foe');
   const foot = h('div', 'hud-board__foot', panel);
+  // What the score counts, when it is not kills (Kill Confirmed): one line under the tables.
+  const note = h('div', 'hud-board__note', panel);
+  const setNote = textCell(note);
   const setRoom = textCell(h('span', 'hud-board__room', foot));
   const setPlayers = textCell(h('span', 'hud-board__players', foot));
   const setOn = flag(el, 'is-on');
@@ -148,6 +151,13 @@ export function createScoreboard(hud) {
     // A newcomer's guided match takes nobody by its code (6.1): it shows none.
     setRoom(room && !match.guided ? roomStr(room.code) : '');
     setSolo(ffa);
+
+    // Kill Confirmed scores by confirms (the tags taken), not by kills: the team's numbers at the
+    // head of the board and in the score line above it are confirms, while the K column counts
+    // kills. The board said so nowhere (the owner read it as broken math), so it says it here.
+    const kc = match.mode === 'killconfirmed';
+    setNote(kc ? 'Kill Confirmed: the team score counts tags taken, not kills.' : '');
+    state.title = kc ? 'The team score counts confirms (tags taken), not kills' : '';
 
     const scores = game.getScores();
     left.used = 0;
