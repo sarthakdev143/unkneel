@@ -20,10 +20,13 @@ import { REPORT_TABS, stepTab, reportSummary, reportMedals, reportWeapons, board
 
 /** One team's (or everyone's) final table: a head, then a hairline row a player. */
 function board(rows, opts) {
-  const cols = boardColumns(!!opts.wide);
+  const cols = boardColumns(!!opts.wide, opts.mode);
   const head = h('div.sh-pb__head', null, [
     h(`span.sh-pb__name${opts.tone ? `.is-${opts.tone}` : ''}`, { text: opts.title }),
-    opts.total === undefined ? null : h('b.sh-pb__total.sh-num', { text: String(opts.total) }),
+    opts.total === undefined ? null : h('span.sh-pb__totalwrap', null, [
+      h('b.sh-pb__total.sh-num', { text: String(opts.total) }),
+      opts.totalLabel ? h('span.sh-pb__totallabel', { text: opts.totalLabel }) : null,
+    ]),
   ]);
   const colRow = h('div.sh-pb__cols', null, [h('span', { text: 'Player' }), ...cols.map(([short, long]) => h('span', { text: short, title: long }))]);
   const body = rows.map((row) =>
@@ -96,8 +99,11 @@ export function createMatchReport(opts) {
     const m = reportMedals(result, me);
     const items = m.plan.map((p) =>
       h(`div.sh-rp__medal.is-${p.tier}`, { data: { medal: p.id } }, [
-        h('span.sh-rp__mname', { text: p.name }),
-        p.count > 1 ? h('b.sh-rp__mcount.sh-num', { text: `×${p.count}` }) : null,
+        h('span.sh-rp__mrow', null, [
+          h('span.sh-rp__mname', { text: p.name }),
+          p.count > 1 ? h('b.sh-rp__mcount.sh-num', { text: `×${p.count}` }) : null,
+        ]),
+        p.desc ? h('span.sh-rp__mdesc', { text: p.desc }) : null,
       ]),
     );
     medalList.replaceChildren(...(items.length ? items : [h('p.sh-pb__empty', { text: 'No medals this match. The next one is yours.' })]));
@@ -232,13 +238,17 @@ export function createMatchReport(opts) {
     const ownTeam = mine ? mine.team : TEAM.NONE;
     const tone = (team) => (ownTeam === TEAM.NONE ? (team === TEAM.ALPHA ? 'friend' : 'foe') : team === ownTeam ? 'friend' : 'foe');
     const teams = isTeamMode(r.mode);
+    // Kill Confirmed: the team's number is the confirms (the tags taken), not the kills, and the
+    // board said so nowhere - the owner's read of it as broken math. The head names it now, and the
+    // confirms have their own column, so the team's total is the sum of its rows.
+    const label = r.mode === 'killconfirmed' ? 'CONFIRMS' : '';
     if (teams) {
       boards.replaceChildren(
-        board(r.rows.filter((row) => row.team === TEAM.ALPHA), { title: TEAM_NAMES[TEAM.ALPHA], tone: tone(TEAM.ALPHA), total: r.teamScores[0], you: me, mvp: r.mvpId }),
-        board(r.rows.filter((row) => row.team === TEAM.BRAVO), { title: TEAM_NAMES[TEAM.BRAVO], tone: tone(TEAM.BRAVO), total: r.teamScores[1], you: me, mvp: r.mvpId }),
+        board(r.rows.filter((row) => row.team === TEAM.ALPHA), { title: TEAM_NAMES[TEAM.ALPHA], tone: tone(TEAM.ALPHA), total: r.teamScores[0], totalLabel: label, mode: r.mode, you: me, mvp: r.mvpId }),
+        board(r.rows.filter((row) => row.team === TEAM.BRAVO), { title: TEAM_NAMES[TEAM.BRAVO], tone: tone(TEAM.BRAVO), total: r.teamScores[1], totalLabel: label, mode: r.mode, you: me, mvp: r.mvpId }),
       );
     } else {
-      boards.replaceChildren(board(r.rows, { title: 'Players', tone: '', you: me, mvp: r.mvpId, wide: true }));
+      boards.replaceChildren(board(r.rows, { title: 'Players', tone: '', mode: r.mode, you: me, mvp: r.mvpId, wide: true }));
     }
     setClass(boards, 'is-teams', teams);
     // Team boards are never dense: six rows a side fit, and both boards keep one row height (firstrun-1).

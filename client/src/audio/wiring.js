@@ -14,8 +14,10 @@ import {
 } from './mix.js';
 import { GROUP } from './player.js';
 import { isHeavy } from '../../../shared/gunFeel.js';
+import { medalTier } from '../../../shared/medals.js';
 
 const BIG_MEDALS = new Set(['triple_kill', 'streak_10', 'streak_5']);
+/** The medals that earn the heavy sting: the rare tier (the brass, the big stamp). */
 /**
  * The kill (`hit:kill`: one recorded hit of a muted triangle, the only sound a kill plays) rises a
  * step for each kill of the local player's life (the kill event's `streak`), in semitones: kills
@@ -546,11 +548,12 @@ export function createWiring(deps) {
 
   // -------------------------------------------------------- match flow ----
   on(EV.MEDAL, (ev) => {
-    // medals earned on one kill are heard one after another, not as a chord
+    // The stamp's own sound: the medal the HUD shows, once. A rare medal (the brass, the big stamp)
+    // gets the heavy sting; the rest the light one.
     const t = deps.now();
     const delay = Math.max(0.25, nextMedalAt - t);
     nextMedalAt = t + delay + 0.42;
-    player.flat(sting(BIG_MEDALS.has(ev.id) ? 'medal_big' : 'medal'), 1, 1, delay);
+    player.flat(sting(medalTier(ev.id) === 'rare' ? 'medal_big' : 'medal'), 1, 1, delay);
   });
   on(EV.SCORE_POPUP, (ev) => {
     if (ev.label === 'ASSIST' || ev.label === 'KILL CONFIRMED' || ev.label === 'KILL DENIED') player.flat(sting('score'));

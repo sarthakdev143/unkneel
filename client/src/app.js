@@ -10,6 +10,7 @@ import { simProbe } from '../../shared/simProbe.js';
 import { parseParams } from './core/params.js';
 import { createSessionKind } from './core/sessionKind.js';
 import { createSettings } from './core/settings.js';
+import { wireFullscreen } from './core/fullscreen.js';
 import { createInput } from './core/input.js';
 import { createDebug } from './core/debug.js';
 import { createWorldLoader } from './core/worldLoader.js';
@@ -244,6 +245,9 @@ export function createApp(options = {}) {
   const portalEnv = { ...env };
   const portal = createPortal(params, portalEnv);
   ctx.portal = portal;
+  // Fullscreen (the owner, 2026-12-07): the F key toggles it, and a match start asks for it (the
+  // browser grants it only from the click that starts the match).
+  ctx.fullscreen = wireFullscreen(ctx);
   // CrazyGames times load to play (9.14): a player who never chose a preset starts on low, Ultra on auto.
   if (portal.name === 'crazygames' && !params.quality) {
     const chosen = ctx.settings.get('quality');

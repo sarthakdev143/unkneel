@@ -25,7 +25,7 @@ test('defaults cover every key of the Settings typedef', () => {
   const { settings } = make();
   assert.deepEqual(SETTING_KEYS, [
     'callsign', 'loadout', 'sensitivity', 'adsSensitivity', 'invertY', 'touchSensitivity', 'touchButtonOpacity', 'touchButtonSize', 'gamepadSensitivity', 'fov', 'volMaster', 'volEffects', 'volAmbience', 'volMusic', 'volUi',
-    'muted', 'quality', 'adsToggle', 'crouchToggle', 'leanToggle', 'showFps', 'showPing', 'killcam', 'hudSize', 'sprintToggle', 'enemyHighlight', 'enemyColor',
+    'muted', 'fullscreen', 'quality', 'adsToggle', 'crouchToggle', 'leanToggle', 'showFps', 'showPing', 'killcam', 'hudSize', 'sprintToggle', 'enemyHighlight', 'enemyColor',
     'crosshairStyle', 'crosshairColor', 'crosshairSize', 'crosshairThickness', 'crosshairGap', 'crosshairOutline',
     'crosshairOutlineOpacity', 'crosshairDot', 'crosshairDotSize', 'crosshairOpacity', 'crosshairDynamic', 'crosshairHitColor',
     'scopeSurround', 'aimFeel', 'gunFeel', 'bindings',
@@ -157,7 +157,7 @@ test('migration (version 7, firstmin-1): the ping is off by default; a stored on
 // bounty (9.11): the reactive in-match music plays under the gunfire; Music is 35 % by default. A stored 0.7 is the old
 // default, never a choice: it follows; anything else is the player's own.
 test('migration (version 8): Music is 35 % by default; a stored 70 % that is only the old default follows; a choice is kept', () => {
-  assert.equal(SETTINGS_VERSION, 8);
+  assert.ok(SETTINGS_VERSION >= 8);
   const { settings } = make();
   assert.equal(settings.get('volMusic'), 0.35);
   assert.equal(settings.defaults.volMusic, 0.35);
@@ -166,10 +166,27 @@ test('migration (version 8): Music is 35 % by default; a stored 70 % that is onl
     const { settings: s } = make({ storage });
     assert.equal(s.get('volMusic'), 0.35, `a v${v} record's 0.7 was the default`);
     assert.equal(s.get('volMaster'), 0.5, 'the rest is kept');
-    assert.deepEqual([storage.read().volMusic, storage.read()._v], [0.35, 8], 'written back at once');
+    assert.deepEqual([storage.read().volMusic, storage.read()._v], [0.35, SETTINGS_VERSION], 'written back at once');
   }
   assert.equal(make({ stored: { volMusic: 0.7, _v: 8 } }).settings.get('volMusic'), 0.7, 'set to 70 % since: kept');
   assert.equal(make({ stored: { volMusic: 0.5, _v: 7 } }).settings.get('volMusic'), 0.5, 'a choice before: kept');
+});
+
+// The owner's pass (2026-12-07): the game asks for the whole screen when a match starts, and F
+// toggles it. A record that never knew the switch is on (it was never a choice before).
+test('migration (version 9): the fullscreen switch is on by default; a stored off is kept', () => {
+  assert.equal(SETTINGS_VERSION, 9);
+  const { settings } = make();
+  assert.equal(settings.get('fullscreen'), true, 'a fresh guest: the game asks for the whole screen');
+  assert.equal(settings.defaults.fullscreen, true);
+  for (const v of [8, 3, undefined]) {
+    const storage = memoryStorage({ volMaster: 0.5, _v: v });
+    const { settings: s } = make({ storage });
+    assert.equal(s.get('fullscreen'), true, `a v${v} record never chose it`);
+    assert.equal(s.get('volMaster'), 0.5, 'the rest is kept');
+    assert.equal(storage.read()._v, SETTINGS_VERSION, 'written back at once');
+  }
+  assert.equal(make({ stored: { fullscreen: false, _v: 9 } }).settings.get('fullscreen'), false, 'turned off since: kept');
 });
 
 test('migration (version 5, polish 3): the mute key that was only ever the default M is unbound; a player\'s own mute key is kept', () => {

@@ -1230,11 +1230,23 @@ test('UNKNEELED takes over from RISEN in one beat: it lands as RISEN lifts away 
   h.ok();
 });
 
+test('a life-streak stamp says what it counts, and the killfeed word carries the count', opts, async () => {
+  const h = harness();
+  await h.hud.loadMedals();
+  // Five kills in one life: the ladder's step, and the count under it (the owner, 2026-12-07: two
+  // streaks called streaks, and the player could not tell which was which).
+  h.emit(EV.KILL, kill({ killerId: 1, killerName: 'Vasquez', killerRelation: 'self', victimRelation: 'hostile', medals: 0, streak: 5 }));
+  h.frames(1);
+  assert.equal(h.text('hud-stamp__name'), 'UNSTOPPABLE', 'the ladder names it');
+  assert.equal(h.text('hud-stamp__count'), '5 KILLS WITHOUT DYING', 'and the count is spelled out');
+  h.ok();
+});
+
 test('the killfeed: the word of a rare medal after the victim, in the brass, for everyone; a plain kill none', opts, async () => {
   const { MEDAL } = await import('../shared/constants.js');
   const { feedTag } = await import('../client/src/ui/hud/medals.js');
   assert.equal(feedTag(MEDAL.SHUTDOWN | MEDAL.HEADSHOT, 1), 'SHUTDOWN');
-  assert.equal(feedTag(MEDAL.HEADSHOT, 6), 'DOMINATING', 'a rare streak word');
+  assert.equal(feedTag(MEDAL.HEADSHOT, 6), 'DOMINATING ×6', 'a rare streak word, with the count it means');
   assert.equal(feedTag(MEDAL.REVENGE | MEDAL.HEADSHOT, 2), '', 'skill and common medals: no word');
   assert.equal(feedTag(MEDAL.UNKNEELED, 1), '');
   const h = harness();

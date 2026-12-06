@@ -83,6 +83,7 @@ export const SETTING_ROWS = Object.freeze({
   volMusic: pct('Music', 0, 1, 0.01),
   volUi: pct('Interface', 0, 1, 0.01),
   muted: choice('Mute all sound', OFF_ON),
+  fullscreen: choice('Fullscreen when a match starts (F toggles it)', OFF_ON),
   soundCheck: { label: 'Sound check', kind: 'action' },
   sensitivity: slider('Mouse sensitivity', 0.1, 10, 0.05, (n) => n.toFixed(2), { curve: 'log', fine: 0.01 }),
   adsSensitivity: slider('Aim sensitivity', 0.2, 2, 0.05, (n) => `${n.toFixed(2)}x`, { fine: 0.01 }),
@@ -120,7 +121,7 @@ export const SETTING_ROWS = Object.freeze({
  * rows are the Controls list.
  */
 export const SETTINGS_CATEGORIES = Object.freeze([
-  { id: 'graphics', label: 'Graphics', essentials: ['quality'], rows: ['quality', 'fov'] },
+  { id: 'graphics', label: 'Graphics', essentials: ['quality'], rows: ['quality', 'fov', 'fullscreen'] },
   { id: 'sound', label: 'Sound', essentials: ['volMaster'], rows: ['volMaster', 'volEffects', 'volAmbience', 'volMusic', 'volUi', 'muted', 'soundCheck'] },
   { id: 'mouse', label: 'Mouse & Aim', essentials: ['sensitivity', 'adsSensitivity'], rows: ['sensitivity', 'adsSensitivity', 'invertY', 'aimFeel', 'touchSensitivity', 'touchButtonOpacity', 'touchButtonSize', 'gamepadSensitivity'] },
   { id: 'controls', label: 'Controls', keys: true, essentials: [], rows: [] },

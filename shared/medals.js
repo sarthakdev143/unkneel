@@ -95,6 +95,42 @@ export function streakStep(n) {
   return n > TOP_STEP.streak && n % 5 === 0 ? TOP_STEP : null;
 }
 
+/**
+ * What a life streak counts, in words: "5 KILLS WITHOUT DYING". The ladder's names (BACK TO BACK,
+ * ON A ROLL, HEATING UP) say nothing about what they count, and the kill medals count a different
+ * thing again (kills within 4 s), so wherever a step lands the count is spelled out under it.
+ * @param {number} n @returns {string} '' under two kills
+ */
+export function streakLine(n) {
+  const c = Math.floor(Number(n) || 0);
+  if (c < 2) return '';
+  return `${c} KILL${c === 1 ? '' : 'S'} WITHOUT DYING`;
+}
+
+/**
+ * The two streaks the game counts, told apart (the owner, 2026-12-07: "there was a separate kind of
+ * streak for kills doing in recent time and kills doing in gaps"). The window one counts kills
+ * within 4 s of each other (DOUBLE KILL, TRIPLE KILL, QUAD KILL, MASSACRE); the life one counts
+ * kills in one life (the ladder). Every other medal is a single kill and belongs to neither.
+ */
+export const MEDAL_GROUPS = Object.freeze([
+  Object.freeze({ id: 'in-a-row', label: 'IN A ROW', note: 'Kills within 4 seconds of each other' }),
+  Object.freeze({ id: 'without-dying', label: 'WITHOUT DYING', note: 'Kills in one life' }),
+]);
+
+/** The window streak's medals: kills within 4 s of each other. */
+const WINDOW_MEDALS = Object.freeze(['double_kill', 'triple_kill', 'quad_kill', 'massacre']);
+
+/**
+ * Which of the two streaks a medal counts: its group id, '' for a medal that counts neither.
+ * @param {string} id @returns {'in-a-row'|'without-dying'|''}
+ */
+export function medalGroup(id) {
+  if (WINDOW_MEDALS.includes(id)) return 'in-a-row';
+  if (id.startsWith('streak_')) return 'without-dying';
+  return '';
+}
+
 /** What earns each medal, in a sentence (the reel, CONTRACT 13.6): here, not in the first load's constants. */
 export const MEDAL_DESC = Object.freeze({
   unkneeled: 'An elimination from your knees that rose you',
@@ -184,9 +220,10 @@ export function bestMedal(ids, streak) {
 /**
  * What one kill earns on screen and in sound (the HUD's stamp, audio/medals.js's stinger and announcer).
  * @param {number} bits the kill event's MEDAL bits @param {number} streak its life streak
- * @returns {{ids: string[], best: string|null, tier: string, voice: string|null, unkneeled: boolean}}
+ * @returns {{ids: string[], best: string|null, tier: string, voice: string|null, unkneeled: boolean, streak: number}}
  *   ids: the medals in display order, then the streak step; best: the one stamped big and played;
- *   voice: the best voiced id, if any (the announcer's word)
+ *   voice: the best voiced id, if any (the announcer's word); streak: the kill's life streak, the
+ *   count the ladder counts (shared/medals.js streakLine spells it out)
  */
 export function killMedals(bits, streak) {
   const ids = medalIds(bits);
@@ -194,7 +231,7 @@ export function killMedals(bits, streak) {
   if (step) ids.push(step.id);
   const best = bestOf(ids);
   const voiced = ids.filter((id) => medalVoiced(id));
-  return { ids, best, tier: best ? medalTier(best) : '', voice: voiced.length ? bestOf(voiced) : null, unkneeled: ids.includes('unkneeled') };
+  return { ids, best, tier: best ? medalTier(best) : '', voice: voiced.length ? bestOf(voiced) : null, unkneeled: ids.includes('unkneeled'), streak: Math.floor(Number(streak) || 0) };
 }
 
 /** The best (lowest rank) of a list of medal and step ids. */
@@ -228,5 +265,15 @@ export function reelPlan(medals) {
   }
   rows.sort((a, b) => b.rank - a.rank);
   const step = rows.length > 1 ? Math.min(REEL_STEP, REEL_SPAN / (rows.length - 1)) : 0;
-  return rows.map((r, i) => ({ id: r.id, name: r.name, tier: r.tier, count: r.count, at: Math.round(i * step * 1000) / 1000 }));
+  return rows.map((r, i) => ({
+    id: r.id,
+    name: r.name,
+    tier: r.tier,
+    count: r.count,
+    // The two streaks are told apart where they land: the group (which of the two) and, for them
+    // only, what they count. The other medals' names say what they are (HEADSHOT, LONGSHOT).
+    group: medalGroup(r.id),
+    desc: medalGroup(r.id) ? medalInfo(r.id).desc : '',
+    at: Math.round(i * step * 1000) / 1000,
+  }));
 }

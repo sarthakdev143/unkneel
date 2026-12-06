@@ -33,7 +33,7 @@ const SAVE_DELAY_MS = 250;
  * Version 8 moved the default Music volume from 0.7 to 0.35 (the reactive in-match music, 9.11, plays under the
  * gunfire by default): a stored volMusic that is still exactly the old default follows.
  */
-export const SETTINGS_VERSION = 8;
+export const SETTINGS_VERSION = 9;
 const OLD_DEFAULT_MUSIC = 0.7;
 export const DEFAULT_FOV = 103;
 const OLD_DEFAULT_FOV = 90;
@@ -75,6 +75,9 @@ const SCHEMA = {
   volMusic: num(0, 1, 0.35),
   volUi: num(0, 1, 0.8),
   muted: bool(false),
+  // Fullscreen (2026-12-07): the game asks for the whole screen when a match starts, and the F key
+  // toggles it. Off for the players who would rather have the browser's own window.
+  fullscreen: bool(true),
   quality: oneOf(['auto', 'low', 'medium', 'high', 'ultra'], 'auto'),
   adsToggle: bool(false),
   crouchToggle: bool(false),
