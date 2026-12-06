@@ -8668,6 +8668,17 @@ above first-floor level (3.3 m; Sandhaven's market hall roofs carry clip lids).
 
 **The boxes are what is drawn** (2026-12-07, the owner: "there are bugs where invisible edges of objects block the bullet, physics makes no sense there, the bullet should pass through the edges no?"). A prop's collision may not stand in the open air the player can see through: the space under a table, a bench or a car is air, and so is the load bed of a pickup (its lid used to be a solid box the player never saw). The five props that are drawn as open things say so with several boxes: the `sedan` (snout, body deck, cabin glass), the `pickup` (nose, bonnet, cab, glass, the underbody panel, the bed's floor and walls, the bulkhead, the tailgate, the wheel housings), the `bench` (seat and two end frames), the `table` (top and four legs) and the `desk` (top, panel leg, modesty panel, pedestal). What a prop draws but does not collide says so in the visual (`kit.nonSolid`, `{ solid: false }`): the wheels and their liners (rubber and alloy do not stop a round), the cargo in a bed, the bumpers, the exhaust, the mirrors, the mud flaps and the small trim on a desk. `tests/props-collision` traces real bullets through each of them: a round passes the open air and stops at the material. **A vehicle's front is ONE flat deck at its cowl line** (the sedan's 0.905, the pickup's 1.012): the drawn nose slopes down to its tip, and a stepped deck would be a ledge no player can climb (the mantle needs the whole ledge clear above it, 5.2 rule 12; `tests/sim-movement` walks every move the reach grid claims), so the deck stands a little above the drawn tip of the nose (the sedan by 20 cm, the pickup by 7 cm) and a round may stop there, as it did before the pass. **No box is thinner than 5 cm** (a drawn board is 2 to 4 cm): the extra thickness is under the drawn part or inside the prop, where no one sees it. The props that still carry a solid block over an open structure (a pallet's slats, a rack's beams, a barrier's flare, a pole) are named by the fit report's `air` measure and are a backlog, not a rule broken.
 
+**A box holds what is drawn** (2026-12-07): the other half of the same rule - a box may not stand where
+nothing is drawn. The hold measure (`client/src/world/propHold.js`, printed by
+`tools/prop-hold-check.mjs`, gated by `tests/prop-hold`) builds every prop at three seeds and measures
+each of its boxes against the triangles drawn inside it: a box may reach at most 8 cm past the geometry it
+holds, and a box that stands on the ground is not asked about its underside (the ground under it is not the
+prop's fault). A clip box (an invisible movement volume by design) and a glass box hold nothing and are not
+measured. A swaying part counts as solid: a tree's branches are drawn moving and stop a round. Two props
+reached past what they hold and are fixed: the `street_light`'s column is drawn 6.26 m tall and its box
+reached 6.5 m (24 cm of invisible collider above the lantern), and the `kit_compressor`'s box stood 45 cm
+behind the machine. Every other prop holds.
+
 **decals** (`PropDef.decals` / `PropBox.decals`): the visible faces coincide with the collision
 box within 2 cm, so bullet-hole decals may be placed on it. True for: `container_20`,
 `container_40`, `container_20_open`, `crate_wood_s`, `crate_wood_m`, `crate_wood_l`, `ammo_crate`,
@@ -8765,7 +8776,7 @@ parts 6 m up), `pipe_run` (on a wall face), `traffic_cone` (below the knee), `se
 
 | id | size x × y × z | collide | bulletPass | penetrable | collision boxes (local) + surface + pen | extras | visual description |
 |---|---|---|---|---|---|---|---|
-| `street_light` | 0.24 × 6.5 × 0.24 | yes | no | no | [-0.12, 0, -0.12] → [0.12, 6.5, 0.12] metal_plate | — | Tapered steel lamp post with a 1.6 m arm and lantern head reaching toward -Z. |
+| `street_light` | 0.24 × 6.26 × 0.24 | yes | no | no | [-0.12, 0, -0.12] → [0.12, 6.26, 0.12] metal_plate | — | Tapered steel lamp post with a 1.6 m arm and lantern head reaching toward -Z. |
 | `power_pole` | 0.3 × 8.5 × 0.3 | yes | no | no | [-0.15, 0, -0.15] → [0.15, 8.5, 0.15] wood_planks | — | Timber utility pole with a crossarm along X, ceramic insulators and a pole-mounted transformer. |
 | `traffic_cone` | 0.36 × 0.7 × 0.36 | no | yes | no | — | any yaw | Orange cone with a grubby white reflective collar. Decorative. |
 | `sign_board` | 1.8 × 2.4 × 0.12 | no | yes | no | — | sight: the panel | Freestanding sign: two steel posts carrying a 1.8 x 0.9 m panel (1.5-2.4 m up) facing -Z, lettered with the instance `text` in a fictional utility typeface. |
@@ -8837,7 +8848,7 @@ parts 6 m up), `pipe_run` (on a wall face), `traffic_cone` (below the knee), `se
 | `kit_chalkboard` | 0.92 × 1.51 × 0.76 | no | yes | no | — | cordon | A-frame chalkboard sign outside a shop (its boards a sight box). |
 | `kit_flood_tower` | 0.79 × 1.79 × 0.77 | no | yes | no | — | bluestone | Yellow twin-head site floodlight on a tripod stand. |
 | `kit_generator` | 0.83 × 0.58 × 0.58 | yes | no | yes | [-0.414, 0, -0.287] → [0.414, 0.577, 0.287] painted_metal pen 0.8 | bluestone | Yellow portable petrol generator in its tube frame. |
-| `kit_compressor` | 0.61 × 1.18 × 1.69 | yes | no | yes | [-0.304, 0, -0.843] → [0.304, 1.179, 0.843] painted_metal pen 0.8 | bluestone | Old wheeled air compressor: a pale tank under a rusty motor and pump. |
+| `kit_compressor` | 0.48 × 1.15 × 1.19 | yes | no | yes | [-0.23, 0, -0.39] → [0.25, 1.15, 0.8] painted_metal pen 0.8 | bluestone | Old wheeled air compressor: a pale tank under a rusty motor and pump. |
 | `kit_storage_cart` | 1.62 × 1.38 × 1.12 | yes | no | yes | [-0.807, 0, -0.556] → [0.807, 1.377, 0.556] painted_metal pen 0.6 | bluestone | Green steel storage cart with two shelves and a locker, kneel-hide height. |
 | `kit_tool_cart` | 1.29 × 0.97 × 0.77 | yes | no | yes | [-0.642, 0, -0.382] → [0.642, 0.965, 0.382] painted_metal pen 0.6 | bluestone | Workshop tool cart with drawers, kneel shoot-over height. |
 | `kit_welding_cart` | 0.85 × 1.57 × 0.67 | yes | no | yes | [-0.424, 0, -0.332] → [0.424, 1.563, 0.332] painted_metal pen 0.6 | bluestone | Welding trolley with two gas bottles chained upright. |
